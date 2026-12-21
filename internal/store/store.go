@@ -25,6 +25,9 @@ import (
 // ErrNotFound is returned when a requested record does not exist.
 var ErrNotFound = errors.New("record not found")
 
+// ErrClosed is returned when a Store method is called after Close.
+var ErrClosed = errors.New("store closed")
+
 // Store is a strictly encapsulated, zero-migration universal entity-property-relation
 // store backed by SQLite in WAL mode. All fields are private; interaction happens
 // solely through methods.
@@ -75,6 +78,13 @@ func (s *Store) Close() error {
 	err := s.db.Close()
 	s.db = nil
 	return err
+}
+
+func (s *Store) openDBLocked() (*sql.DB, error) {
+	if s.db == nil {
+		return nil, ErrClosed
+	}
+	return s.db, nil
 }
 
 // Path returns the configured database path.
@@ -188,11 +198,16 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 
 	s.mu.Lock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
 	var schema domain.NounSchema
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
 		schema = nRec.NounSchema()
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
 		return domain.Record{}, err
@@ -256,9 +271,13 @@ func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) 
 }
 
 func (s *Store) getLocked(ctx context.Context, ref domain.Ref) (domain.Record, error) {
+	db, err := s.openDBLocked()
+	if err != nil {
+		return domain.Record{}, err
+	}
 	var raw, createdStr, updatedStr string
 	var ep int64
-	err := s.db.QueryRowContext(ctx,
+	err = db.QueryRowContext(ctx,
 		`SELECT props_json, created_at, updated_at, epoch FROM records WHERE kind = ? AND id = ?`,
 		ref.Kind, ref.ID,
 	).Scan(&raw, &createdStr, &updatedStr, &ep)
@@ -326,11 +345,16 @@ func (s *Store) Patch(ctx context.Context, ref domain.Ref, patch map[string]any)
 		return domain.Record{}, err
 	}
 
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
 	var schema domain.NounSchema
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: after.Kind}); err == nil {
 		schema = nRec.NounSchema()
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
 		return domain.Record{}, err
@@ -412,7 +436,12 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 		return err
 	}
 	incidentRels, _ := s.relatedLocked(ctx, ref)
-	tx, err := s.db.BeginTx(ctx, nil)
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
 		return err
@@ -455,15 +484,18 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	db, err := s.openDBLocked()
+	if err != nil {
+		return nil, err
+	}
 	var rows *sql.Rows
-	var err error
 	if q.Kind != "" {
-		rows, err = s.db.QueryContext(ctx,
+		rows, err = db.QueryContext(ctx,
 			`SELECT kind, id, props_json, created_at, updated_at, epoch FROM records WHERE kind=? ORDER BY updated_at DESC`,
 			q.Kind,
 		)
 	} else {
-		rows, err = s.db.QueryContext(ctx,
+		rows, err = db.QueryContext(ctx,
 			`SELECT kind, id, props_json, created_at, updated_at, epoch FROM records ORDER BY kind ASC, updated_at DESC`,
 		)
 	}
@@ -533,8 +565,12 @@ func (s *Store) Kinds(ctx context.Context) ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	db, err := s.openDBLocked()
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]struct{}{}
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT kind FROM records`)
+	rows, err := db.QueryContext(ctx, `SELECT DISTINCT kind FROM records`)
 	if err != nil {
 		return nil, err
 	}
@@ -547,7 +583,7 @@ func (s *Store) Kinds(ctx context.Context) ([]string, error) {
 	rows.Close()
 
 	// Include declared noun schemas even if they have 0 instances yet.
-	nRows, err := s.db.QueryContext(ctx, `SELECT id FROM records WHERE kind='noun'`)
+	nRows, err := db.QueryContext(ctx, `SELECT id FROM records WHERE kind='noun'`)
 	if err == nil {
 		for nRows.Next() {
 			var id string
@@ -575,8 +611,12 @@ func (s *Store) CountByKind(ctx context.Context) (map[string]int, error) {
 func (s *Store) CountByKindOptions(ctx context.Context, includeArchived bool) (map[string]int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		return nil, err
+	}
 	if includeArchived {
-		rows, err := s.db.QueryContext(ctx, `SELECT kind, COUNT(*) FROM records GROUP BY kind`)
+		rows, err := db.QueryContext(ctx, `SELECT kind, COUNT(*) FROM records GROUP BY kind`)
 		if err != nil {
 			return nil, err
 		}
@@ -592,7 +632,7 @@ func (s *Store) CountByKindOptions(ctx context.Context, includeArchived bool) (m
 		}
 		return counts, rows.Err()
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT kind, id, props_json, created_at, updated_at, epoch FROM records`)
+	rows, err := db.QueryContext(ctx, `SELECT kind, id, props_json, created_at, updated_at, epoch FROM records`)
 	if err != nil {
 		return nil, err
 	}
@@ -632,7 +672,12 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 	now := time.Now().UTC()
 
 	s.mu.Lock()
-	tx, err := s.db.BeginTx(ctx, nil)
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Relation{}, err
+	}
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
 		return domain.Relation{}, err
@@ -669,7 +714,12 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 // Unrelate removes a directed edge between two records.
 func (s *Store) Unrelate(ctx context.Context, from domain.Ref, edge string, to domain.Ref) error {
 	s.mu.Lock()
-	tx, err := s.db.BeginTx(ctx, nil)
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
 		return err
@@ -708,10 +758,13 @@ func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) ([]dom
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	db, err := s.openDBLocked()
+	if err != nil {
+		return nil, err
+	}
 	var rows *sql.Rows
-	var err error
 	if edge != "" {
-		rows, err = s.db.QueryContext(ctx,
+		rows, err = db.QueryContext(ctx,
 			`SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at
 			 FROM relations
 			 WHERE ((from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)) AND edge=?
@@ -719,7 +772,7 @@ func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) ([]dom
 			ref.Kind, ref.ID, ref.Kind, ref.ID, edge,
 		)
 	} else {
-		rows, err = s.db.QueryContext(ctx,
+		rows, err = db.QueryContext(ctx,
 			`SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at
 			 FROM relations
 			 WHERE (from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)
@@ -760,7 +813,11 @@ func (s *Store) Events(ctx context.Context, limit int) ([]domain.Event, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	rows, err := s.db.QueryContext(ctx,
+	db, err := s.openDBLocked()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx,
 		`SELECT seq, ts, kind, ref_kind, ref_id, payload_json FROM events ORDER BY seq DESC LIMIT ?`,
 		limit,
 	)
@@ -916,11 +973,16 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 	}
 
 	s.mu.Lock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	var schema domain.NounSchema
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: rec.Kind}); err == nil {
 		schema = nRec.NounSchema()
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
 		return err
@@ -975,7 +1037,12 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 
 func (s *Store) applyUndoDeleteRecord(ctx context.Context, undoneSeq int64, ref domain.Ref) error {
 	s.mu.Lock()
-	tx, err := s.db.BeginTx(ctx, nil)
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
 		return err

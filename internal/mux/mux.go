@@ -353,9 +353,11 @@ func (m *Multiplexer) StopAll() {
 	m.stopOnce.Do(func() {
 		close(m.stopCh)
 	})
-	m.mu.RLock()
+	m.mu.Lock()
+	m.onStateChange = nil
+	m.onDirty = nil
 	ids := append([]string(nil), m.order...)
-	m.mu.RUnlock()
+	m.mu.Unlock()
 	for _, id := range ids {
 		_ = m.Stop(id)
 	}

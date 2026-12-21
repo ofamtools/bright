@@ -166,7 +166,12 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 	}
 
 	s.mu.Lock()
-	tx, err := s.db.BeginTx(ctx, nil)
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
 		return err
@@ -338,7 +343,11 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 }
 
 func (s *Store) relatedLocked(ctx context.Context, ref domain.Ref) ([]domain.Relation, error) {
-	rows, err := s.db.QueryContext(ctx,
+	db, err := s.openDBLocked()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.QueryContext(ctx,
 		`SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at
 		 FROM relations
 		 WHERE (from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)
