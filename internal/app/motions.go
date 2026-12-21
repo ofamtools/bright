@@ -207,6 +207,8 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return list(&a.ui.dataRowIdx, len(u.cache.dataRows), body-7)
 	case pageConfig:
 		return list(&a.ui.cfgRowIdx, len(a.configTabRows()), body-5)
+	case pageShow:
+		return list(&a.ui.showIdx, len(a.showPageItems()), body-8)
 	}
 	return motionTarget{}
 }

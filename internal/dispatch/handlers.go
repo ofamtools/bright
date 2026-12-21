@@ -144,6 +144,31 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Related %s -[%s]-> %s", from, rel.Edge, to), Data: rel}, nil
 
+	case "relation.remove":
+		from := domain.Ref{Kind: strArg(args, "fromKind"), ID: strArg(args, "fromId")}
+		to := domain.Ref{Kind: strArg(args, "toKind"), ID: strArg(args, "toId")}
+		edge := strArg(args, "edge")
+		if err := d.store.Unrelate(ctx, from, edge, to); err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Unrelated %s -[%s]-> %s", from, edge, to)}, nil
+
+	case "record.graph":
+		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
+		depth := intArg(args, "depth")
+		if depth <= 0 {
+			depth = 2
+		}
+		g, err := d.store.ConnectedGraph(ctx, ref, depth)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{
+			ActionID: actionID,
+			Message:  fmt.Sprintf("%s: %d direct, %d indirect connected record(s)", ref, len(g.Direct), len(g.Indirect)),
+			Data:     g,
+		}, nil
+
 	case "relation.list":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
 		rels, err := d.store.Related(ctx, ref, strArg(args, "edge"))

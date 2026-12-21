@@ -354,6 +354,8 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawDataPage(mainRect, pal)
 	case pageConfig:
 		a.drawConfigPage(mainRect, pal)
+	case pageShow:
+		a.drawShowPage(mainRect, pal)
 	}
 
 	if inspW > 0 {
@@ -385,6 +387,17 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		} else {
 			x = a.screen.DrawText(x, 0, sw-28-x, label+" ", pal.Muted, pal.Surface, 0) + 1
 		}
+	}
+	if a.ui.page == pageShow && a.ui.showRef.ID != "" {
+		sIcon, sCol, _ := a.nounStyle(a.ui.showRef.Kind, pal)
+		sTitle := a.ui.cache.showGraph.Root.Title()
+		if sTitle == "" {
+			sTitle = a.ui.showRef.ID
+		}
+		if len(sTitle) > 22 {
+			sTitle = sTitle[:21] + "…"
+		}
+		x = a.screen.DrawBadge(x, 0, sw-28, sIcon+" "+sTitle, pal.Bg, sCol, true) + 1
 	}
 
 	// Right-aligned live status: Pomodoro countdown + open questions + minor mode + major mode + frame telemetry
@@ -768,8 +781,24 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				a.moveCursor(1)
 			}
 			return
+		case "backspace", "ctrl+o":
+			if a.ui.page == pageShow {
+				a.ui.vimCount = 0
+				a.popRecordShow()
+				return
+			}
 		case "enter":
 			a.ui.vimCount = 0
+			if a.ui.page == pageShow {
+				a.activateShowRow()
+				return
+			}
+			if a.ui.page == pageFocus {
+				if rec, ok := a.focusedRecord(); ok {
+					a.openRecordShow(rec.Ref())
+				}
+				return
+			}
 			if a.ui.page == pageFeed {
 				a.toggleFeedExpand()
 				return
@@ -778,8 +807,12 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				a.activateConfigRow()
 				return
 			}
-			if a.ui.page == pageData && a.ui.dataSidebar {
-				a.ui.dataSidebar = false
+			if a.ui.page == pageData {
+				if a.ui.dataSidebar {
+					a.ui.dataSidebar = false
+				} else if rec, ok := a.focusedRecord(); ok {
+					a.openRecordShow(rec.Ref())
+				}
 				return
 			}
 		}
@@ -809,6 +842,28 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 
 	// Interactive prompt forms for actions that benefit from quick text entry
 	switch actionID {
+	case "record.show":
+		if k, id := domain.FormatValue(args["kind"]), domain.FormatValue(args["id"]); k != "" && id != "" {
+			a.openRecordShow(domain.Ref{Kind: k, ID: id})
+			return
+		}
+		rec, ok := a.focusedRecord()
+		if !ok {
+			a.setStatus("No focused record to show", true)
+			return
+		}
+		a.openRecordShow(rec.Ref())
+		return
+
+	case "relation.add":
+		rec, ok := a.focusedRecord()
+		if !ok {
+			a.setStatus("No focused record to relate", true)
+			return
+		}
+		a.openRelatePicker(rec)
+		return
+
 	case "record.set":
 		rec, ok := a.focusedRecord()
 		if !ok {

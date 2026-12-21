@@ -759,3 +759,122 @@ func TestAllActionBindingsSeededUnfilteredInDataAndRebindable(t *testing.T) {
 		t.Fatalf("expected Config -> Bindings `/pane` filter to show minor.pane + pane.zoom bindings")
 	}
 }
+
+func TestFocusStyleDynamicRecordShowAndDeepGraph(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	parent, _ := st.Create(ctx, "task", "task-root", map[string]any{"title": "Deep Graph Root", "status": "in_progress", "level": 1})
+	child, _ := st.Create(ctx, "task", "task-child", map[string]any{"title": "Child Subtask", "status": "todo", "level": 2, "parentId": parent.ID})
+	doc, _ := st.Create(ctx, "document", "doc-spec", map[string]any{"title": "Architecture Spec", "taskId": parent.ID, "status": "draft"})
+	pr, _ := st.Create(ctx, "pr", "pr-42", map[string]any{"title": "PR #42 Graph Engine", "taskId": parent.ID, "status": "open"})
+	_, _ = st.Create(ctx, "turn", "turn-1", map[string]any{"prompt": "Wire dynamic Show page", "taskId": parent.ID, "status": "done"})
+	_, _ = st.Relate(ctx, parent.Ref(), "tagged", domain.Ref{Kind: "tag", ID: "tag-urgent"}, nil)
+
+	// 1. Auto-synced bidirectional graph works immediately for both 1-hop and 2-hop!
+	gRoot, err := st.ConnectedGraph(ctx, parent.Ref(), 2)
+	if err != nil {
+		t.Fatalf("ConnectedGraph root: %v", err)
+	}
+	if len(gRoot.Direct) < 5 {
+		t.Fatalf("expected >=5 direct connections on root task (child, doc, pr, turn, tag), got %d", len(gRoot.Direct))
+	}
+	gDoc, err := st.ConnectedGraph(ctx, doc.Ref(), 2)
+	if err != nil {
+		t.Fatalf("ConnectedGraph doc: %v", err)
+	}
+	found2HopPR := false
+	for _, n := range gDoc.Indirect {
+		if n.Record.Ref() == pr.Ref() && n.ViaRef == parent.Ref() {
+			found2HopPR = true
+		}
+	}
+	if !found2HopPR {
+		t.Fatalf("expected 2-hop indirect graph from doc to discover sibling PR via parent task, got %+v", gDoc.Indirect)
+	}
+
+	// 2. Focus-style Show page opens via `g o` with dynamic sections and infinite drill-down + backspace trail!
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(140, 44)
+	a.ui.page = pageTasks
+	a.refreshCacheIfNeeded()
+
+	// Press `g o` on the focused root task -> opens Focus-style Show page!
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+	if a.ui.page != pageShow || a.ui.showRef != parent.Ref() {
+		t.Fatalf("expected g o to open Show page for %s, got page=%s ref=%s", parent.Ref(), a.ui.page, a.ui.showRef)
+	}
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+	frame := sink.String()
+	for _, want := range []string{"Deep Graph Root", "PROPERTIES", "DOCUMENTS & ARTIFACTS (1)", "PULL REQUESTS (1)", "TASKS (1)", "Architecture Spec"} {
+		if !strings.Contains(frame, want) {
+			t.Fatalf("expected Show page frame to contain %q", want)
+		}
+	}
+	// Sections with zero connected records (e.g. VIDEOS, SLACK MESSAGES) must NOT appear!
+	if strings.Contains(frame, "VIDEOS (") || strings.Contains(frame, "SLACK MESSAGES (") {
+		t.Fatalf("expected dynamic Show page to omit unconnected sections")
+	}
+
+	// Drill into doc-spec via Show items and verify 2-hop section appears + backspace pops back!
+	items := a.showPageItems()
+	docRow := -1
+	for i, it := range items {
+		if it.jumpTarget == doc.Ref() {
+			docRow = i
+			break
+		}
+	}
+	if docRow < 0 {
+		t.Fatalf("expected doc-spec row in parent task Show page items")
+	}
+	a.ui.showIdx = docRow
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.showRef != doc.Ref() || len(a.ui.showStack) != 1 || a.ui.showStack[0] != parent.Ref() {
+		t.Fatalf("expected enter to drill into doc-spec and push parent onto stack, got ref=%s stack=%v", a.ui.showRef, a.ui.showStack)
+	}
+	sink.Reset()
+	a.RenderFrame(&sink)
+	if !strings.Contains(sink.String(), "CONNECTED VIA NEIGHBORS") || !strings.Contains(sink.String(), child.Title()) {
+		t.Fatalf("expected doc Show page to surface 2-hop connected neighbors via parent task")
+	}
+
+	// Opt-out setting `ui.show_2hop=false` hides 2-hop section cleanly!
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.show_2hop"}, "value", false)
+	a.refreshCacheIfNeeded()
+	sink.Reset()
+	a.RenderFrame(&sink)
+	if strings.Contains(sink.String(), "CONNECTED VIA NEIGHBORS") {
+		t.Fatalf("expected ui.show_2hop=false to hide 2-hop section")
+	}
+
+	// Backspace pops back to parent task, second backspace returns to Tasks page!
+	a.HandleKeyForTest(keymap.Key{Name: "backspace"})
+	if a.ui.page != pageShow || a.ui.showRef != parent.Ref() {
+		t.Fatalf("expected first backspace to pop back to parent task, got page=%s ref=%s", a.ui.page, a.ui.showRef)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "backspace"})
+	if a.ui.page != pageTasks {
+		t.Fatalf("expected second backspace to return to originating Tasks page, got %s", a.ui.page)
+	}
+
+	// Verify CLI/MCP `record.graph` parity!
+	res, err := disp.Execute(ctx, "record.graph", map[string]any{"kind": "document", "id": doc.ID, "depth": 2})
+	if err != nil {
+		t.Fatalf("record.graph failed: %v", err)
+	}
+	if !strings.Contains(res.Message, "direct") {
+		t.Fatalf("unexpected record.graph message: %q", res.Message)
+	}
+}

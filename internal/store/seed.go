@@ -144,7 +144,12 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}
 
 	// Default first-class universal tags (including queue:* tags for multi-queue unloading)
-	return seedDefaultTags(ctx, s)
+	if err := seedDefaultTags(ctx, s); err != nil {
+		return err
+	}
+	// Materialize all existing ref properties into bidirectional relation edges so
+	// every record immediately surfaces dynamic connected sections on its Show page.
+	return s.BackfillRefRelations(ctx)
 }
 
 func seedDefaultTags(ctx context.Context, s *Store) error {
@@ -1080,6 +1085,13 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "bool",
 			"category":    "layout",
 			"description": "Display live right-hand Inspector showing Top Actions and editable Properties.",
+		},
+		"ui.show_2hop": {
+			"title":       "Show 2-Hop Connected Graph",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "Include 2-hop indirect neighbor records on every Record Show page.",
 		},
 		"ui.fps_cap": {
 			"title":       "Frame Rate Cap (Hz)",

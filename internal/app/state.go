@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/render"
+	"bright/internal/store"
 	"bright/internal/textedit"
 	"bright/internal/vt"
 )
@@ -22,6 +23,7 @@ const (
 	pagePipelines pageID = "pipelines"
 	pageData      pageID = "data"
 	pageConfig    pageID = "config"
+	pageShow      pageID = "show"
 )
 
 var pageOrder = []struct {
@@ -111,6 +113,11 @@ type dataCache struct {
 	dataSearch string
 	mainSearch string
 	cfgSearch  string
+	showGraph  store.ConnectedGraph
+	showRef    domain.Ref
+	showEpoch  int64
+	showDepth  int
+	showLoaded bool
 	palette    render.Palette
 }
 
@@ -177,6 +184,10 @@ type uiState struct {
 	dataRowIdx     int
 	cfgTabIdx      int
 	cfgRowIdx      int
+	showRef        domain.Ref
+	showStack      []domain.Ref
+	showPrevPage   pageID
+	showIdx        int
 	scrolls        map[string]int
 
 	// Single reusable overlay
@@ -715,6 +726,8 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 			return domain.Record{}, false
 		}
 		return rows[clampIdx(a.ui.cfgRowIdx, len(rows))], true
+	case pageShow:
+		return a.showFocusedRecord()
 	}
 	return domain.Record{}, false
 }

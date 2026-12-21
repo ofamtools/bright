@@ -182,6 +182,10 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 
 	s.mu.Lock()
+	var schema domain.NounSchema
+	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
+		schema = nRec.NounSchema()
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -203,6 +207,11 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		CreatedAt: now,
 		UpdatedAt: now,
 		Epoch:     ep,
+	}
+	if err := syncRefRelationsTx(ctx, tx, rec, schema, now); err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return domain.Record{}, err
 	}
 	ev, err := s.appendEventTx(ctx, tx, "record.created", rec.Ref(), map[string]any{
 		"after": rec,
@@ -311,6 +320,10 @@ func (s *Store) Patch(ctx context.Context, ref domain.Ref, patch map[string]any)
 		return domain.Record{}, err
 	}
 
+	var schema domain.NounSchema
+	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: after.Kind}); err == nil {
+		schema = nRec.NounSchema()
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -334,6 +347,9 @@ func (s *Store) Patch(ctx context.Context, ref domain.Ref, patch map[string]any)
 			string(raw), after.CreatedAt.Format(time.RFC3339Nano), after.UpdatedAt.Format(time.RFC3339Nano), after.Epoch,
 			before.Kind, before.ID,
 		)
+	}
+	if err == nil {
+		err = syncRefRelationsTx(ctx, tx, after, schema, now)
 	}
 	if err != nil {
 		_ = tx.Rollback()

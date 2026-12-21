@@ -1,0 +1,533 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/render"
+	"bright/internal/store"
+	"bright/internal/vt"
+)
+
+type showItemKind int
+
+const (
+	showItemProp showItemKind = iota
+	showItemDirect
+	showItemIndirect
+)
+
+type showItem struct {
+	section     string
+	sectionKind string // noun kind for icon/color, or "" for meta sections
+	itemKind    showItemKind
+	propName    string
+	propValue   string
+	jumpTarget  domain.Ref
+	node        store.ConnectedNode
+}
+
+func (a *App) show2HopEnabled() bool {
+	for _, s := range a.ui.cache.settings {
+		if s.ID == "ui.show_2hop" {
+			return s.BoolProp("value")
+		}
+	}
+	return true
+}
+
+// openRecordShow navigates to the Focus-style dynamic Show page for any record.
+func (a *App) openRecordShow(ref domain.Ref) {
+	if ref.Kind == "" || ref.ID == "" {
+		return
+	}
+	if a.ui.page != pageShow {
+		a.ui.showPrevPage = a.ui.page
+		a.ui.showStack = nil
+	} else if a.ui.showRef.Kind != "" && a.ui.showRef != ref {
+		a.ui.showStack = append(a.ui.showStack, a.ui.showRef)
+		if len(a.ui.showStack) > 32 {
+			a.ui.showStack = a.ui.showStack[len(a.ui.showStack)-32:]
+		}
+	}
+	a.ui.page = pageShow
+	a.ui.showRef = ref
+	a.ui.showIdx = 0
+	a.ui.tasksDrawerFocus = false
+	a.ui.cache.showLoaded = false
+	a.refreshShowGraph()
+	lbl := a.ui.cache.showGraph.Root.Title()
+	if lbl == "" {
+		lbl = ref.String()
+	}
+	a.setStatus(fmt.Sprintf("Show %s: %s (%d direct · %d 2-hop)", ref.Kind, lbl, len(a.ui.cache.showGraph.Direct), len(a.ui.cache.showGraph.Indirect)), false)
+}
+
+// popRecordShow walks backward through the Show breadcrumb history stack.
+func (a *App) popRecordShow() {
+	if a.ui.page != pageShow {
+		return
+	}
+	if len(a.ui.showStack) > 0 {
+		prev := a.ui.showStack[len(a.ui.showStack)-1]
+		a.ui.showStack = a.ui.showStack[:len(a.ui.showStack)-1]
+		a.ui.showRef = prev
+		a.ui.showIdx = 0
+		a.ui.cache.showLoaded = false
+		a.refreshShowGraph()
+		a.setStatus("Back -> "+a.ui.cache.showGraph.Root.Title(), false)
+		return
+	}
+	back := a.ui.showPrevPage
+	if back == "" || back == pageShow {
+		back = pageFocus
+	}
+	a.ui.page = back
+	a.setStatus("Returned to "+string(back), false)
+}
+
+func (a *App) refreshShowGraph() {
+	if a.ui.page != pageShow || a.ui.showRef.Kind == "" || a.ui.showRef.ID == "" {
+		return
+	}
+	ep := a.store.Epoch()
+	depth := 1
+	if a.show2HopEnabled() {
+		depth = 2
+	}
+	if a.ui.cache.showLoaded && a.ui.cache.showRef == a.ui.showRef && a.ui.cache.showEpoch == ep && a.ui.cache.showDepth == depth {
+		return
+	}
+	ctx := context.Background()
+	g, err := a.store.ConnectedGraph(ctx, a.ui.showRef, depth)
+	if err != nil {
+		// Fallback for ephemeral live mux panes not yet persisted in SQLite.
+		if a.ui.showRef.Kind == "pane" && a.mux != nil {
+			if p, ok := a.mux.Get(a.ui.showRef.ID); ok {
+				g = store.ConnectedGraph{Root: paneToRecord(p)}
+				if p.TaskID != "" {
+					if tk, err := a.store.Get(ctx, domain.Ref{Kind: "task", ID: p.TaskID}); err == nil {
+						g.Direct = append(g.Direct, store.ConnectedNode{
+							Record: tk, Direction: "out", Edge: "taskId", Auto: true, Depth: 1,
+						})
+					}
+				}
+			}
+		}
+	}
+
+	// Merge any live mux panes referencing this record (e.g., taskId == root.ID) if not already linked.
+	if a.mux != nil && g.Root.Kind == "task" {
+		seenPane := map[string]bool{}
+		for _, n := range g.Direct {
+			if n.Record.Kind == "pane" {
+				seenPane[n.Record.ID] = true
+			}
+		}
+		for _, p := range a.mux.List() {
+			if p.TaskID == g.Root.ID && !seenPane[p.ID] {
+				g.Direct = append(g.Direct, store.ConnectedNode{
+					Record: paneToRecord(p), Direction: "in", Edge: "taskId", Auto: true, Depth: 1,
+				})
+			}
+		}
+	}
+
+	a.ui.cache.showGraph = g
+	a.ui.cache.showRef = a.ui.showRef
+	a.ui.cache.showEpoch = ep
+	a.ui.cache.showDepth = depth
+	a.ui.cache.showLoaded = true
+}
+
+func (a *App) showPageItems() []showItem {
+	a.refreshShowGraph()
+	g := a.ui.cache.showGraph
+	root := g.Root
+	if root.Kind == "" || root.ID == "" {
+		return nil
+	}
+
+	var items []showItem
+
+	// 1. PROPERTIES section (all properties visible — zero hidden fields!)
+	schemaByKind := map[string]domain.NounSchema{}
+	for _, sc := range a.ui.cache.schemas {
+		schemaByKind[sc.Kind] = sc
+	}
+	sc := schemaByKind[root.Kind]
+	refTargets := map[string]string{
+		"parentId":          root.Kind,
+		"taskId":            "task",
+		"paneId":            "pane",
+		"activePaneId":      "pane",
+		"pipelineId":        "pipeline",
+		"defaultPipelineId": "pipeline",
+		"runId":             "run",
+		"turnId":            "turn",
+		"harness":           "harness",
+		"profileId":         "profile",
+	}
+	for _, ps := range sc.Properties {
+		if ps.Type == domain.PropRef && ps.TargetKind != "" {
+			refTargets[ps.Name] = ps.TargetKind
+		}
+	}
+
+	seenProp := map[string]bool{}
+	addProp := func(name string, raw any) {
+		if seenProp[name] {
+			return
+		}
+		seenProp[name] = true
+		val := domain.FormatValue(raw)
+		if val == "" {
+			val = "—"
+		}
+		var jump domain.Ref
+		if tk := refTargets[name]; tk != "" {
+			if idStr, ok := raw.(string); ok && strings.TrimSpace(idStr) != "" {
+				cand := domain.Ref{Kind: tk, ID: strings.TrimSpace(idStr)}
+				if cand != root.Ref() {
+					jump = cand
+					val = "↗ " + a.labelForRef(cand)
+				}
+			}
+		}
+		items = append(items, showItem{
+			section:    "PROPERTIES",
+			itemKind:   showItemProp,
+			propName:   name,
+			propValue:  val,
+			jumpTarget: jump,
+		})
+	}
+
+	for _, ps := range sc.Properties {
+		if raw, ok := root.Props[ps.Name]; ok {
+			addProp(ps.Name, raw)
+		}
+	}
+	extraKeys := make([]string, 0, len(root.Props))
+	for k := range root.Props {
+		if !seenProp[k] {
+			extraKeys = append(extraKeys, k)
+		}
+	}
+	sort.Strings(extraKeys)
+	for _, k := range extraKeys {
+		addProp(k, root.Props[k])
+	}
+	addProp("id", root.ID)
+	addProp("kind", root.Kind)
+
+	// 2. Dynamic 1-Hop Relation Sections grouped by connected noun kind (zero hardcoding!)
+	if len(g.Direct) > 0 {
+		byKind := map[string][]store.ConnectedNode{}
+		var kindOrder []string
+		for _, node := range g.Direct {
+			k := node.Record.Kind
+			if _, ok := byKind[k]; !ok {
+				kindOrder = append(kindOrder, k)
+			}
+			byKind[k] = append(byKind[k], node)
+		}
+		sort.Strings(kindOrder)
+		for _, k := range kindOrder {
+			nodes := byKind[k]
+			secTitle := strings.ToUpper(k) + "S"
+			if nsc, ok := schemaByKind[k]; ok && nsc.Plural != "" {
+				secTitle = strings.ToUpper(nsc.Plural)
+			}
+			secHeader := fmt.Sprintf("%s (%d)", secTitle, len(nodes))
+			for _, node := range nodes {
+				items = append(items, showItem{
+					section:     secHeader,
+					sectionKind: k,
+					itemKind:    showItemDirect,
+					jumpTarget:  node.Record.Ref(),
+					node:        node,
+				})
+			}
+		}
+	}
+
+	// 3. Dynamic 2-Hop Deep Graph Section (opt-out via setting `ui.show_2hop`)
+	if len(g.Indirect) > 0 {
+		secHeader := fmt.Sprintf("CONNECTED VIA NEIGHBORS (%d)", len(g.Indirect))
+		for _, node := range g.Indirect {
+			items = append(items, showItem{
+				section:    secHeader,
+				itemKind:   showItemIndirect,
+				jumpTarget: node.Record.Ref(),
+				node:       node,
+			})
+		}
+	}
+
+	return items
+}
+
+func (a *App) labelForRef(ref domain.Ref) string {
+	if lbl, ok := a.ui.cache.labels[ref]; ok && lbl != "" {
+		return lbl
+	}
+	if rec, err := a.store.Get(context.Background(), ref); err == nil {
+		lbl := rec.Title()
+		if a.ui.cache.labels != nil {
+			a.ui.cache.labels[ref] = lbl
+		}
+		return lbl
+	}
+	return ref.ID
+}
+
+func (a *App) showFocusedRecord() (domain.Record, bool) {
+	items := a.showPageItems()
+	if len(items) == 0 {
+		if a.ui.cache.showGraph.Root.ID != "" {
+			return a.ui.cache.showGraph.Root, true
+		}
+		return domain.Record{}, false
+	}
+	it := items[clampIdx(a.ui.showIdx, len(items))]
+	if it.itemKind == showItemDirect || it.itemKind == showItemIndirect {
+		return it.node.Record, true
+	}
+	return a.ui.cache.showGraph.Root, true
+}
+
+func (a *App) activateShowRow() {
+	items := a.showPageItems()
+	if len(items) == 0 {
+		return
+	}
+	it := items[clampIdx(a.ui.showIdx, len(items))]
+	if it.jumpTarget.Kind != "" && it.jumpTarget.ID != "" {
+		a.openRecordShow(it.jumpTarget)
+		return
+	}
+	if a.ui.cache.showGraph.Root.ID != "" {
+		a.openRecordForm(a.ui.cache.showGraph.Root)
+	}
+}
+
+// drawShowPage renders the Focus-style universal Record Show page with dynamic relation sections.
+func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
+	if r.W < 24 || r.H < 10 {
+		return
+	}
+	a.refreshShowGraph()
+	g := a.ui.cache.showGraph
+	root := g.Root
+
+	padX := r.X + 4
+	contentW := r.W - 8
+	if contentW > 104 {
+		padX = r.X + (r.W-104)/2
+		contentW = 104
+	}
+	y := r.Y + 1
+
+	// Breadcrumb trail
+	trail := []string{string(a.ui.showPrevPage)}
+	if trail[0] == "" || trail[0] == string(pageShow) {
+		trail[0] = "focus"
+	}
+	for _, ref := range a.ui.showStack {
+		trail = append(trail, a.labelForRef(ref))
+	}
+	trail = append(trail, root.Title())
+	crumb := "← backspace back  ·  " + strings.Join(trail, " › ")
+	a.screen.DrawTruncated(padX, y, contentW, crumb, pal.Muted, pal.Bg, vt.AttrItalic)
+	y++
+
+	// Hero Header: Icon + Kind Badge + Record Title + Status + Tag Chips
+	nIcon, nCol, _ := a.nounStyle(root.Kind, pal)
+	hx := a.screen.DrawBadge(padX, y, padX+contentW, nIcon+" "+strings.ToUpper(root.Kind), pal.Bg, nCol, true) + 2
+	titleStr := root.Title()
+	if titleStr == "" {
+		titleStr = root.ID
+	}
+	hx = a.screen.DrawTruncated(hx, y, max(12, padX+contentW-hx-18), titleStr, pal.Text, pal.Bg, vt.AttrBold) + 2
+	if st := root.StringProp("status"); st != "" {
+		hx = a.screen.DrawBadge(hx, y, padX+contentW, st, pal.Bg, pal.SemanticColor(st), true) + 1
+	} else if rst := root.StringProp("runStatus"); rst != "" {
+		hx = a.screen.DrawBadge(hx, y, padX+contentW, rst, pal.Bg, pal.SemanticColor(rst), true) + 1
+	}
+	y++
+
+	// Subtitle: connection counts + tag chips + action hints
+	sub := fmt.Sprintf("%d direct · %d 2-hop  │  e edit · # tags · g r relate · enter open link",
+		len(g.Direct), len(g.Indirect))
+	sx := a.screen.DrawTruncated(padX, y, contentW, sub, pal.Muted, pal.Bg, 0) + 2
+	for _, tg := range root.Tags() {
+		if sx >= padX+contentW-4 {
+			break
+		}
+		tc, _ := a.tagColor(tg, pal)
+		sx = a.screen.DrawBadge(sx, y, padX+contentW, "#"+tg, pal.Bg, tc, false) + 1
+	}
+	y += 2
+
+	items := a.showPageItems()
+	if len(items) == 0 {
+		a.screen.DrawText(padX, y, contentW, "Record not found — press backspace to go back.", pal.Muted, pal.Bg, vt.AttrItalic)
+		return
+	}
+
+	curIdx := clampIdx(a.ui.showIdx, len(items))
+	avail := max(1, (r.Y+r.H-2)-y)
+	start := a.computeVariableScrollWindow("show_"+root.Kind+"_"+root.ID, curIdx, len(items), avail, func(i, st int) int {
+		if i == st {
+			return 3
+		}
+		if items[i].section != items[i-1].section {
+			return 4
+		}
+		return 1
+	})
+
+	lastSection := ""
+	rendered := 0
+	for i := start; i < len(items); i++ {
+		it := items[i]
+		if y >= r.Y+r.H-1 {
+			break
+		}
+		if it.section != lastSection {
+			if lastSection != "" {
+				y++
+			}
+			if y+2 >= r.Y+r.H-1 {
+				break
+			}
+			hdrCol := pal.Blue
+			hdrPrefix := ""
+			if it.sectionKind != "" {
+				sIcon, sCol, _ := a.nounStyle(it.sectionKind, pal)
+				hdrPrefix = sIcon + " "
+				hdrCol = sCol
+			} else if strings.HasPrefix(it.section, "CONNECTED VIA") {
+				hdrCol = pal.Violet
+			}
+			a.screen.DrawText(padX, y, contentW, hdrPrefix+it.section, hdrCol, pal.Bg, vt.AttrBold)
+			y++
+			a.screen.DrawHLine(padX, y, contentW, pal.Border, pal.Bg)
+			y++
+			lastSection = it.section
+		}
+		rendered++
+
+		selected := !a.ui.tasksDrawerFocus && i == curIdx
+		rowBG := pal.Bg
+		if selected {
+			rowBG = pal.FocusBg
+			a.screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, rowBG, 0)
+			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
+		}
+
+		switch it.itemKind {
+		case showItemProp:
+			a.screen.DrawTruncated(padX+1, y, 20, it.propName, pal.Muted, rowBG, vt.AttrBold)
+			valFG := pal.Text
+			if it.jumpTarget.Kind != "" {
+				valFG = pal.Cyan
+			} else if it.propName == "status" || it.propName == "runStatus" || it.propName == "priority" {
+				valFG = pal.SemanticColor(it.propValue)
+			}
+			a.screen.DrawTruncated(padX+22, y, contentW-23, it.propValue, valFG, rowBG, 0)
+
+		case showItemDirect:
+			rec := it.node.Record
+			cIcon, cCol, _ := a.nounStyle(rec.Kind, pal)
+			arrow := "→"
+			if it.node.Direction == "in" {
+				arrow = "←"
+			}
+			edgeLbl := arrow + " " + it.node.Edge
+			a.screen.DrawText(padX+1, y, 2, cIcon, cCol, rowBG, vt.AttrBold)
+			a.screen.DrawTruncated(padX+3, y, 16, edgeLbl, pal.Muted, rowBG, 0)
+			a.screen.DrawTruncated(padX+20, y, contentW-36, rec.Title(), pal.Text, rowBG, vt.AttrBold)
+			detail := showRecordSummary(rec)
+			a.screen.DrawTruncated(padX+contentW-15, y, 15, detail, pal.SemanticColor(detail), rowBG, 0)
+
+		case showItemIndirect:
+			rec := it.node.Record
+			cIcon, cCol, _ := a.nounStyle(rec.Kind, pal)
+			viaIcon, _, _ := a.nounStyle(it.node.ViaRef.Kind, pal)
+			a.screen.DrawText(padX+1, y, 2, cIcon, cCol, rowBG, vt.AttrBold)
+			a.screen.DrawTruncated(padX+3, y, 12, rec.Kind, cCol, rowBG, 0)
+			a.screen.DrawTruncated(padX+16, y, contentW-44, rec.Title(), pal.Text, rowBG, 0)
+			viaTxt := fmt.Sprintf("via %s %s", viaIcon, it.node.ViaLabel)
+			a.screen.DrawTruncated(padX+contentW-27, y, 27, viaTxt, pal.Muted, rowBG, vt.AttrItalic)
+		}
+		y++
+	}
+	a.drawScrollBadge(padX+contentW, r.Y+1, start, rendered, len(items), pal, pal.Bg)
+}
+
+func showRecordSummary(rec domain.Record) string {
+	for _, k := range []string{"status", "runStatus", "priority", "key", "harness", "category"} {
+		if v := strings.TrimSpace(rec.StringProp(k)); v != "" {
+			return v
+		}
+	}
+	return rec.Kind
+}
+
+// openRelatePicker opens a 2-step fuzzy picker (target record -> relation edge) with zero IDs.
+func (a *App) openRelatePicker(from domain.Record) {
+	ctx := context.Background()
+	all, _ := a.store.List(ctx, domain.Query{})
+	items := make([]pickerItem, 0, len(all))
+	for _, r := range all {
+		if r.Kind == "noun" || r.Kind == "binding" || r.Ref() == from.Ref() {
+			continue
+		}
+		items = append(items, pickerItem{
+			id:     r.Kind + "\x00" + r.ID,
+			label:  r.Title(),
+			badge:  r.Kind,
+			detail: showRecordSummary(r),
+			color:  a.nounColorName(r.Kind),
+		})
+	}
+	a.openPicker("Relate "+from.Title()+" to…", "Fuzzy search any record across all nouns", items, func(chosen pickerItem) {
+		parts := strings.SplitN(chosen.id, "\x00", 2)
+		if len(parts) != 2 {
+			return
+		}
+		toKind, toID := parts[0], parts[1]
+		edgeChoices := []pickerItem{
+			{id: "relates_to", label: "relates_to", badge: "edge", detail: "General bidirectional link", color: "cyan"},
+			{id: "blocks", label: "blocks", badge: "edge", detail: "This record blocks the target", color: "rose"},
+			{id: "depends_on", label: "depends_on", badge: "edge", detail: "This record depends on the target", color: "amber"},
+			{id: "implements", label: "implements", badge: "edge", detail: "Implements or fulfills the target", color: "emerald"},
+			{id: "references", label: "references", badge: "edge", detail: "Cites or references the target", color: "blue"},
+			{id: "derived_from", label: "derived_from", badge: "edge", detail: "Produced or derived from target", color: "violet"},
+			{id: "tracks", label: "tracks", badge: "edge", detail: "Tracks work or context for target", color: "pink"},
+		}
+		a.openPicker("Choose Relation Edge -> "+chosen.label, "Pick edge label (enter confirm)", edgeChoices, func(edgeIt pickerItem) {
+			a.runAction("relation.add", map[string]any{
+				"fromKind": from.Kind,
+				"fromId":   from.ID,
+				"edge":     edgeIt.id,
+				"toKind":   toKind,
+				"toId":     toID,
+			})
+		})
+	})
+}
+
+func (a *App) nounColorName(kind string) string {
+	for _, sc := range a.ui.cache.schemas {
+		if sc.Kind == kind && sc.Color != "" {
+			return sc.Color
+		}
+	}
+	return "cyan"
+}

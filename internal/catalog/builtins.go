@@ -41,11 +41,21 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "record.show", Noun: "record", Verb: "show",
-			Title: "Show record", Description: "Inspect all properties and relations of any record.",
+			Title: "Open record Show page", Description: "Open a Focus-style page for any record with live editable properties and dynamic relation sections.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g o", ShortLabel: "show page",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+			},
+		},
+		{
+			ID: "record.graph", Noun: "record", Verb: "graph",
+			Title: "Inspect connected record graph", Description: "Return 1-hop direct and 2-hop indirect connected records across all relations for any record.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
 				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
 				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+				{Name: "depth", Type: "int", Default: 2},
 			},
 		},
 		{
@@ -95,7 +105,19 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "relation.add", Noun: "relation", Verb: "add",
-			Title: "Relate records", Description: "Create a directed typed edge between any two records.",
+			Title: "Relate records", Description: "Create a directed typed edge connecting any two records.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g r", ShortLabel: "relate",
+			Params: []ParamSpec{
+				{Name: "fromKind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "fromId", Type: "ref", TargetKindFrom: "fromKind", Required: true},
+				{Name: "edge", Type: "string", Required: true},
+				{Name: "toKind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "toId", Type: "ref", TargetKindFrom: "toKind", Required: true},
+			},
+		},
+		{
+			ID: "relation.remove", Noun: "relation", Verb: "remove",
+			Title: "Unrelate records", Description: "Remove a directed typed edge between two records.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
 				{Name: "fromKind", Type: "ref", TargetKind: "noun", Required: true},
