@@ -18,7 +18,7 @@ type ink = vt.Color
 type palette = render.Palette
 type buffer = textedit.Buffer
 
-func Sets() []proto.Set { return []proto.Set{agentSet(), gfargoSet(), hyperSet()} }
+func Sets() []proto.Set { return []proto.Set{agentSet(), gfargoSet(), hyperSet(), folioSet()} }
 
 func set(id, title, thesis string, constructors ...build) proto.Set {
 	for _, s := range proto.Skills() {

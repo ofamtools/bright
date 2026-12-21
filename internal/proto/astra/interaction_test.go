@@ -37,3 +37,22 @@ func TestPoolSelection(t *testing.T) {
 	press(c, "esc", "esc", "esc", "down", "up", "enter", "enter")
 	expect(t, c, "512 MiB")
 }
+
+func TestCatalogRefinement(t *testing.T) {
+	c := catalog()
+	press(c, "]", "/", "r", "e", "p", "+", "l", "i", "n")
+	expect(t, c, "Replay notes", "1 of 1")
+	press(c, "z")
+	expect(t, c, "No matching documents")
+	press(c, "esc")
+	expect(t, c, "1–6 of 12")
+}
+func TestDocumentDraft(t *testing.T) {
+	c := newDoc()
+	press(c, "ctrl+s")
+	expect(t, c, "Enter a title")
+	press(c, "界", "面", "tab", "right", "tab", "space", "enter")
+	expect(t, c, "界面", "Decision", "pinned")
+	press(c, "esc", "ctrl+s")
+	expect(t, c, "Saved Decision and pinned", "界面")
+}
