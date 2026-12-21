@@ -1,9 +1,6 @@
 package archtest
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,72 +15,32 @@ import (
 	"bright/internal/store"
 )
 
-// TestStrictEncapsulationBoundaries statically enforces that every stateful service,
-// engine, store, emulator, multiplexer, renderer, and controller struct keeps 100%
-// of its internal state private (zero exported fields).
 func TestStrictEncapsulationBoundaries(t *testing.T) {
-	wd, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("getwd: %v", err)
-	}
-	repoRoot := filepath.Clean(filepath.Join(wd, "..", ".."))
-
-	encapsulated := map[string][]string{
-		"internal/store/store.go":         {"Store"},
-		"internal/catalog/catalog.go":     {"Catalog"},
-		"internal/keymap/keymap.go":       {"Resolver"},
-		"internal/vt/terminal.go":         {"Terminal"},
-		"internal/mux/mux.go":             {"Multiplexer", "paneSession"},
-		"internal/pipeline/engine.go":     {"Engine"},
-		"internal/signals/extractor.go":   {"Extractor"},
-		"internal/scheduler/engine.go":    {"Engine"},
-		"internal/dispatch/dispatcher.go": {"Dispatcher"},
-		"internal/render/screen.go":       {"Screen"},
-		"internal/textedit/buffer.go":     {"Buffer"},
-		"internal/cli/cli.go":             {"Runner"},
-		"internal/mcp/server.go":          {"Server"},
-		"internal/app/app.go":             {"App"},
-		"internal/app/state.go":           {"uiState"},
-	}
-
-	fset := token.NewFileSet()
-	for rel, structNames := range encapsulated {
-		abs := filepath.Join(repoRoot, rel)
-		f, err := parser.ParseFile(fset, abs, nil, 0)
+	rootDir := os.Getenv("BRIGHT_ARCHTEST_ROOT")
+	var registry map[string][]string
+	if rootDir == "" {
+		wd, err := os.Getwd()
 		if err != nil {
-			t.Fatalf("parse %s: %v", rel, err)
+			t.Fatalf("getwd: %v", err)
 		}
-		targets := map[string]bool{}
-		for _, name := range structNames {
-			targets[name] = false
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			ts, ok := n.(*ast.TypeSpec)
-			if !ok {
-				return true
-			}
-			if _, watched := targets[ts.Name.Name]; !watched {
-				return true
-			}
-			st, ok := ts.Type.(*ast.StructType)
-			if !ok {
-				return true
-			}
-			targets[ts.Name.Name] = true
-			for _, field := range st.Fields.List {
-				for _, ident := range field.Names {
-					if ident.IsExported() {
-						t.Errorf("ENCAPSULATION VIOLATION: %s.%s exposes exported field %q", rel, ts.Name.Name, ident.Name)
-					}
-				}
-			}
-			return true
-		})
-		for name, found := range targets {
-			if !found {
-				t.Errorf("expected struct %s in %s not found", name, rel)
-			}
-		}
+		rootDir = filepath.Clean(filepath.Join(wd, "..", ".."))
+		registry = StatefulStructs()
+	} else if raw := os.Getenv("BRIGHT_ARCHTEST_STATEFUL"); raw != "" {
+		registry = ParseStatefulSpec(raw)
+	}
+
+	structViolations, err := CheckStatefulStructs(rootDir, registry)
+	if err != nil {
+		t.Fatalf("check stateful structs: %v", err)
+	}
+	crossViolations, err := CheckCrossReceiverAccess(rootDir)
+	if err != nil {
+		t.Fatalf("check cross-receiver access: %v", err)
+	}
+	all := append(structViolations, crossViolations...)
+	sortViolations(all)
+	for _, v := range all {
+		t.Errorf("%s:%d [%s] %s", v.File, v.Line, v.Rule, v.Message)
 	}
 }
 

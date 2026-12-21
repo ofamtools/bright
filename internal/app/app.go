@@ -354,6 +354,8 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawDataPage(mainRect, pal)
 	case pageConfig:
 		a.drawConfigPage(mainRect, pal)
+	case pageQuestions:
+		a.drawQuestionsPage(mainRect, pal)
 	case pageShow:
 		a.drawShowPage(mainRect, pal)
 	}
@@ -570,6 +572,12 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
+	// 4b. Inline Question Answer Editing on [8] Questions — full GNU Readline + Tab next Q!
+	if a.ui.page == pageQuestions && a.ui.qEditing && a.ui.majorMode == "insert" {
+		a.handleQuestionEditKey(k)
+		return
+	}
+
 	// 5. Feed Prompt Composer Vim INSERT mode (full GNU Readline editing + history + draft autosave)
 	if a.ui.majorMode == "insert" && a.ui.page == pageFeed {
 		switch k.Name {
@@ -672,6 +680,9 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			if a.ui.page == pageAgents && a.ui.agentContextFocus {
 				a.ui.agentContextFocus = false
 				a.setStatus("Focus -> Agents Terminals", false)
+			} else if a.ui.page == pageQuestions && !a.ui.qSidebarFocus {
+				a.ui.qSidebarFocus = true
+				a.setStatus("Focus -> Question Groups", false)
 			} else if a.ui.tasksDrawerOpen {
 				a.ui.tasksDrawerFocus = true
 				a.setStatus("Focus -> Tasks Drawer", false)
@@ -681,6 +692,9 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
 				a.ui.tasksDrawerFocus = false
 				a.setStatus("Focus -> Main ("+string(a.ui.page)+")", false)
+			} else if a.ui.page == pageQuestions && a.ui.qSidebarFocus {
+				a.ui.qSidebarFocus = false
+				a.setStatus("Focus -> Question Group Sheet", false)
 			} else if a.ui.page == pageAgents {
 				a.ui.agentContextFocus = true
 				a.setStatus("Focus -> Pane Context & Artifacts", false)
@@ -755,6 +769,12 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
+		if !a.ui.tasksDrawerFocus && a.ui.page == pageQuestions {
+			if a.handleQuestionsNormalKey(k) {
+				return
+			}
+		}
+
 		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode.
 		// Keep `e` free so `record.set` works consistently on EVERY page!
 		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
@@ -810,7 +830,11 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 			if a.ui.page == pageFocus {
 				if rec, ok := a.focusedRecord(); ok {
-					a.openRecordShow(rec.Ref())
+					if rec.Kind == "question" {
+						a.openQuestionsPageFor(rec)
+					} else {
+						a.openRecordShow(rec.Ref())
+					}
 				}
 				return
 			}

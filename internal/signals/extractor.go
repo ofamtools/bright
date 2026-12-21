@@ -150,7 +150,8 @@ func (e *Extractor) Scan(ctx context.Context, paneID, taskID, text string) int {
 		}
 	}
 
-	// 5. Agent Questions / Needs Input prompts
+	// 5. Agent Questions / Needs Input prompts (grouped when multiple arrive together)
+	var foundQuestions []string
 	for _, line := range strings.Split(text, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if len(trimmed) < 6 || len(trimmed) > 220 {
@@ -162,13 +163,28 @@ func (e *Extractor) Scan(ctx context.Context, paneID, taskID, text string) int {
 		if !e.markOnce("q:" + paneID + ":" + trimmed) {
 			continue
 		}
-		rec, err := e.store.Upsert(ctx, "question", shortID("qst", paneID+trimmed), map[string]any{
+		foundQuestions = append(foundQuestions, trimmed)
+	}
+	groupID := ""
+	groupTitle := ""
+	if len(foundQuestions) > 1 {
+		groupID = shortID("grp", paneID+strings.Join(foundQuestions, "\n"))
+		groupTitle = fmt.Sprintf("Agent questions (%d)", len(foundQuestions))
+	}
+	for idx, trimmed := range foundQuestions {
+		props := map[string]any{
 			"title":     trimmed,
 			"direction": "from_agent",
 			"status":    "open",
 			"paneId":    paneID,
 			"taskId":    taskID,
-		})
+		}
+		if groupID != "" {
+			props["groupId"] = groupID
+			props["groupTitle"] = groupTitle
+			props["groupOrder"] = idx + 1
+		}
+		rec, err := e.store.Upsert(ctx, "question", shortID("qst", paneID+trimmed), props)
 		if err == nil {
 			e.wire(ctx, rec.Ref(), paneID, taskID)
 			captured++

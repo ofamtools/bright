@@ -232,25 +232,142 @@ func (a *App) helpBindings(facts domain.Facts) []keymap.Binding {
 	return rows
 }
 
-func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
-	w := min(76, r.W-6)
-	h := min(24, r.H-4)
-	if a.ui.overlay == overlayInput {
-		h = 8
-	} else if a.ui.overlay == overlayForm {
-		w = min(92, r.W-4)
-		h = min(28, r.H-4)
-	}
-	box := render.Rect{
+func (a *App) modalBox(r render.Rect) render.Rect {
+	wPct := max(30, min(95, a.settingInt("ui.modal_width_pct", 60)))
+	hPct := max(30, min(95, a.settingInt("ui.modal_height_pct", 60)))
+	maxW := max(r.W-4, 24)
+	maxH := max(r.H-2, 10)
+	w := min(maxW, max(r.W*wPct/100, min(64, maxW)))
+	h := min(maxH, max(r.H*hPct/100, min(18, maxH)))
+	return render.Rect{
 		X: r.X + (r.W-w)/2,
 		Y: r.Y + (r.H-h)/2,
 		W: w,
 		H: h,
 	}
+}
+
+// wrapMultiline wraps multi-paragraph text to width, preserving explicit newlines
+// and breaking long unspaced tokens cleanly so modal info never clips off-screen.
+func wrapMultiline(text string, width int) []string {
+	if width < 8 {
+		width = 8
+	}
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	if text == "" {
+		return nil
+	}
+	var out []string
+	for _, para := range strings.Split(text, "\n") {
+		if strings.TrimSpace(para) == "" {
+			out = append(out, "")
+			continue
+		}
+		var cur []rune
+		flush := func() {
+			out = append(out, string(cur))
+			cur = cur[:0]
+		}
+		for _, word := range strings.Fields(para) {
+			wr := []rune(word)
+			if len(cur) > 0 && len(cur)+1+len(wr) <= width {
+				cur = append(cur, ' ')
+				cur = append(cur, wr...)
+				continue
+			}
+			if len(cur) > 0 {
+				flush()
+			}
+			for len(wr) > width {
+				out = append(out, string(wr[:width]))
+				wr = wr[width:]
+			}
+			cur = append(cur, wr...)
+		}
+		if len(cur) > 0 {
+			flush()
+		}
+	}
+	return out
+}
+
+// windowLine slices a single-line input buffer around its cursor so long queries
+// scroll smoothly horizontally instead of hiding characters past width.
+func windowLine(text string, cursor, width int) (string, int) {
+	if width < 2 {
+		return "", 0
+	}
+	runes := []rune(text)
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor > len(runes) {
+		cursor = len(runes)
+	}
+	if len(runes) < width {
+		return string(runes), cursor
+	}
+	start := 0
+	if cursor >= width-1 {
+		start = cursor - (width - 2)
+	}
+	if start+width > len(runes)+1 {
+		start = max(0, len(runes)+1-width)
+	}
+	end := min(len(runes), start+width)
+	return string(runes[start:end]), cursor - start
+}
+
+// drawModalPreview draws a separated wrapped detail pane at the bottom of a modal
+// so the focused item's full text, detail, or description is always viewable.
+func (a *App) drawModalPreview(x, y, w, h int, heading string, lines []string, pal render.Palette) {
+	if h < 2 || w < 10 {
+		return
+	}
+	a.screen.DrawHLine(x, y, w, pal.Border, pal.Surface)
+	if heading != "" {
+		a.screen.DrawTruncated(x+1, y, max(w-2, 4), " "+heading+" ", pal.Blue, pal.Surface, vt.AttrBold)
+	}
+	avail := h - 1
+	for i := 0; i < avail && i < len(lines); i++ {
+		fg := pal.TextDim
+		var attrs vt.Attr
+		if i == 0 {
+			fg = pal.Text
+			attrs = vt.AttrBold
+		}
+		line := lines[i]
+		if i == avail-1 && len(lines) > avail {
+			more := fmt.Sprintf(" (+%d more lines)", len(lines)-avail)
+			line = truncateTitle(line, max(w-len(more), 4)) + more
+		}
+		a.screen.DrawTruncated(x, y+1+i, w, line, fg, pal.Surface, attrs)
+	}
+}
+
+func (a *App) inputDialogContextLines(d *inputDialog, width int) []string {
+	if d == nil {
+		return nil
+	}
+	var lines []string
+	lines = append(lines, wrapMultiline(d.title, width)...)
+	if strings.TrimSpace(d.body) != "" {
+		lines = append(lines, "")
+		lines = append(lines, wrapMultiline(d.body, width)...)
+	}
+	if strings.TrimSpace(d.hint) != "" {
+		lines = append(lines, wrapMultiline(d.hint, width)...)
+	}
+	return lines
+}
+
+func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
+	box := a.modalBox(r)
 	a.screen.DrawBox(box, pal.Focus, pal.Surface, true)
 	x := box.X + 2
 	iw := box.W - 4
 	y := box.Y + 1
+	footerY := box.Y + box.H - 2
 
 	switch a.ui.overlay {
 	case overlayForm:
@@ -260,11 +377,53 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		if a.ui.dialog == nil {
 			return
 		}
-		a.screen.DrawTruncated(x, y, iw, a.ui.dialog.title, pal.Accent, pal.Surface, vt.AttrBold)
+		d := a.ui.dialog
+		titleLines := wrapMultiline(d.title, iw)
+		bodyLines := wrapMultiline(d.body, iw)
+		hintLines := wrapMultiline(d.hint, iw)
+
+		type ctxLine struct {
+			text  string
+			color vt.Color
+			attrs vt.Attr
+		}
+		var ctx []ctxLine
+		for _, l := range titleLines {
+			ctx = append(ctx, ctxLine{text: l, color: pal.Accent, attrs: vt.AttrBold})
+		}
+		if len(bodyLines) > 0 {
+			ctx = append(ctx, ctxLine{})
+			for _, l := range bodyLines {
+				ctx = append(ctx, ctxLine{text: l, color: pal.Text})
+			}
+		}
+		if len(hintLines) > 0 {
+			for _, l := range hintLines {
+				ctx = append(ctx, ctxLine{text: l, color: pal.Muted, attrs: vt.AttrItalic})
+			}
+		}
+
+		// Reserve space for divider(1) + editor mode bar(1) + minimum 4 editor lines + footer(1)
+		innerTotalH := max(1, footerY-y)
+		maxCtxH := max(2, min(len(ctx), max(innerTotalH-6, innerTotalH*45/100)))
+		maxScroll := max(0, len(ctx)-maxCtxH)
+		d.bodyScroll = max(0, min(d.bodyScroll, maxScroll))
+		for i := 0; i < maxCtxH && d.bodyScroll+i < len(ctx); i++ {
+			cl := ctx[d.bodyScroll+i]
+			if cl.text != "" {
+				a.screen.DrawText(x, y, iw, cl.text, cl.color, pal.Surface, cl.attrs)
+			}
+			y++
+		}
+		if len(ctx) > maxCtxH {
+			badge := fmt.Sprintf("info %d-%d/%d", d.bodyScroll+1, min(len(ctx), d.bodyScroll+maxCtxH), len(ctx))
+			a.screen.DrawText(x+max(0, iw-len(badge)), box.Y+1, len(badge), badge, pal.Amber, pal.Surface, vt.AttrBold)
+		}
+
+		a.screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
 		y++
-		a.screen.DrawTruncated(x, y, iw, a.ui.dialog.hint, pal.Muted, pal.Surface, vt.AttrItalic)
-		y += 2
-		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
+
+		// Multi-line wrapped input editor filling the rest of the modal
 		modeTag := "NORMAL"
 		tagBG, tagFG := pal.SurfaceHi, pal.Cyan
 		if a.ui.overlayInsert {
@@ -272,12 +431,45 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			tagBG, tagFG = pal.Emerald, pal.Bg
 		}
 		tx := a.screen.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
-		a.screen.DrawTruncated(tx, y, iw-(tx-x)-1, a.ui.dialog.buf.String(), pal.Text, pal.Bg, 0)
-		if a.ui.overlayInsert {
-			a.screen.SetCursor(tx+min(a.ui.dialog.buf.Cursor(), max(iw-(tx-x)-2, 0)), y, true)
-			a.screen.DrawText(x, box.Y+box.H-2, iw, "enter confirm · esc normal · Readline (ctrl+a/e/w/u/k/y)", pal.Muted, pal.Surface, 0)
+		inputText := d.buf.String()
+		editorW := max(iw-2, 12)
+		wrapped, curRow, curCol := wrapComposerText(inputText, d.buf.Cursor(), editorW)
+		meta := fmt.Sprintf("%d chars · %d lines", len([]rune(inputText)), len(wrapped))
+		a.screen.DrawTruncated(tx, y, max(x+iw-tx, 0), meta, pal.Muted, pal.Surface, 0)
+		y++
+
+		editorH := max(1, footerY-y)
+		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: editorH}, ' ', pal.Text, pal.Bg, 0)
+		scrollRow := 0
+		if curRow >= editorH {
+			scrollRow = curRow - editorH + 1
+		}
+		if inputText == "" {
+			a.screen.DrawTruncated(x+1, y, editorW, "type your response… (alt+enter newline)", pal.Muted, pal.Bg, vt.AttrItalic)
+			if a.ui.overlayInsert {
+				a.screen.SetCursor(x+1, y, true)
+			}
 		} else {
-			a.screen.DrawText(x, box.Y+box.H-2, iw, "h/l/w/b/0/$/x/C Vim motions · i/a insert · enter confirm · esc close", pal.Muted, pal.Surface, 0)
+			for row := 0; row < editorH; row++ {
+				idx := scrollRow + row
+				if idx >= len(wrapped) {
+					break
+				}
+				a.screen.DrawText(x+1, y+row, editorW, wrapped[idx], pal.Text, pal.Bg, 0)
+			}
+			if a.ui.overlayInsert {
+				a.screen.SetCursor(x+1+min(curCol, editorW-1), y+(curRow-scrollRow), true)
+			}
+		}
+		if len(wrapped) > editorH {
+			badge := fmt.Sprintf("L%d-%d/%d", scrollRow+1, min(len(wrapped), scrollRow+editorH), len(wrapped))
+			a.screen.DrawText(x+max(0, iw-len(badge)), y-1, len(badge), badge, pal.Cyan, pal.Surface, 0)
+		}
+
+		if a.ui.overlayInsert {
+			a.screen.DrawTruncated(x, footerY, iw, "enter confirm · alt+enter newline · esc normal · Readline (ctrl+a/e/w/u/k/y)", pal.Muted, pal.Surface, 0)
+		} else {
+			a.screen.DrawTruncated(x, footerY, iw, "j/k scroll info · h/l/w/b/0/$ Vim motions · i/a insert · enter confirm · esc close", pal.Muted, pal.Surface, 0)
 		}
 
 	case overlayPalette, overlayActions:
@@ -285,7 +477,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		if a.ui.overlay == overlayActions {
 			title = "Contextual Minor-Mode Actions (;)"
 		}
-		a.screen.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
+		items := a.overlayActionsList(facts)
+		cur := clampIdx(a.ui.overlayIdx, len(items))
+		a.screen.DrawTruncated(x, y, iw-14, title, pal.Accent, pal.Surface, vt.AttrBold)
 		y++
 		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
 		modeTag := "NORMAL"
@@ -295,36 +489,61 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			tagBG, tagFG = pal.Emerald, pal.Bg
 		}
 		tx := a.screen.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
-		a.screen.DrawTruncated(tx, y, iw-(tx-x)-1, "> "+a.ui.overlayBuf.String(), pal.Amber, pal.Bg, vt.AttrBold)
+		filterW := max(iw-(tx-x)-3, 8)
+		visFilter, visCur := windowLine(a.ui.overlayBuf.String(), a.ui.overlayBuf.Cursor(), filterW)
+		a.screen.DrawText(tx, y, filterW+2, "> "+visFilter, pal.Amber, pal.Bg, vt.AttrBold)
 		if a.ui.overlayInsert {
-			a.screen.SetCursor(tx+2+min(a.ui.overlayBuf.Cursor(), max(iw-(tx-x)-4, 0)), y, true)
+			a.screen.SetCursor(tx+2+min(visCur, filterW-1), y, true)
 		}
 		y += 2
 
-		items := a.overlayActionsList(facts)
-		cur := clampIdx(a.ui.overlayIdx, len(items))
-		maxRows := box.H - 6
+		previewH := 0
+		if box.H >= 15 && len(items) > 0 {
+			previewH = 4
+		}
+		maxRows := max(1, footerY-y-previewH)
 		start := 0
 		if cur >= maxRows {
 			start = cur - maxRows + 1
 		}
+		rendered := 0
 		for i := start; i < len(items) && i < start+maxRows; i++ {
 			sp := items[i]
+			rendered++
 			bg := pal.Surface
 			if i == cur {
 				bg = pal.FocusBg
 				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
 				a.screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
-			a.screen.DrawTruncated(x+1, y, 22, sp.ID, pal.Cyan, bg, vt.AttrBold)
-			a.screen.DrawTruncated(x+24, y, iw-36, sp.Title, pal.Text, bg, 0)
-			a.screen.DrawTruncated(x+iw-11, y, 10, sp.DefaultKey, pal.Amber, bg, 0)
+			idW := min(26, max(16, iw/4))
+			keyW := 12
+			a.screen.DrawTruncated(x+1, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold)
+			a.screen.DrawTruncated(x+idW+2, y, max(iw-idW-keyW-3, 8), sp.Title, pal.Text, bg, 0)
+			a.screen.DrawTruncated(x+iw-keyW, y, keyW, sp.DefaultKey, pal.Amber, bg, 0)
 			y++
 		}
+		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(items), pal, pal.Surface)
+		if previewH > 0 {
+			sp := items[cur]
+			head := sp.ID
+			if sp.Mode != "" {
+				head += " · " + sp.Mode
+			}
+			if sp.DefaultKey != "" {
+				head += " · key " + sp.DefaultKey
+			}
+			var plines []string
+			plines = append(plines, wrapMultiline(sp.Title, iw)...)
+			if sp.Description != "" {
+				plines = append(plines, wrapMultiline(sp.Description, iw)...)
+			}
+			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
+		}
 		if a.ui.overlayInsert {
-			a.screen.DrawText(x, box.Y+box.H-2, iw, "↑↓ or ctrl+n/p move · enter run · esc normal (for j/k)", pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x, footerY, iw, "↑↓ or ctrl+n/p move · enter run · esc normal (for j/k)", pal.Muted, pal.Surface, 0)
 		} else {
-			a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k/gg/G/ctrl+d/u move · i or / filter · enter run · esc close", pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G/ctrl+d/u move · i or / filter · enter run · esc close", pal.Muted, pal.Surface, 0)
 		}
 
 	case overlayPicker:
@@ -333,8 +552,14 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		}
 		filtered := a.filteredPickerItems()
 		title := fmt.Sprintf("%s  (%d / %d)", a.ui.picker.title, len(filtered), len(a.ui.picker.items))
-		a.screen.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
-		y++
+		titleLines := wrapMultiline(title, max(iw-14, 16))
+		if len(titleLines) > 2 {
+			titleLines = titleLines[:2]
+		}
+		for _, tl := range titleLines {
+			a.screen.DrawText(x, y, iw, tl, pal.Accent, pal.Surface, vt.AttrBold)
+			y++
+		}
 		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
 		modeTag := "NORMAL"
 		tagBG, tagFG := pal.SurfaceHi, pal.Cyan
@@ -343,14 +568,20 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			tagBG, tagFG = pal.Emerald, pal.Bg
 		}
 		tx := a.screen.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
-		a.screen.DrawTruncated(tx, y, iw-(tx-x)-1, "> "+a.ui.overlayBuf.String(), pal.Amber, pal.Bg, vt.AttrBold)
+		filterW := max(iw-(tx-x)-3, 8)
+		visFilter, visCur := windowLine(a.ui.overlayBuf.String(), a.ui.overlayBuf.Cursor(), filterW)
+		a.screen.DrawText(tx, y, filterW+2, "> "+visFilter, pal.Amber, pal.Bg, vt.AttrBold)
 		if a.ui.overlayInsert {
-			a.screen.SetCursor(tx+2+min(a.ui.overlayBuf.Cursor(), max(iw-(tx-x)-4, 0)), y, true)
+			a.screen.SetCursor(tx+2+min(visCur, filterW-1), y, true)
 		}
 		y += 2
 
 		cur := clampIdx(a.ui.overlayIdx, len(filtered))
-		maxRows := box.H - 6
+		previewH := 0
+		if box.H >= 15 && len(filtered) > 0 {
+			previewH = 4
+		}
+		maxRows := max(1, footerY-y-previewH)
 		start := 0
 		if cur >= maxRows {
 			start = cur - maxRows + 1
@@ -358,8 +589,10 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		if len(filtered) == 0 {
 			a.screen.DrawText(x+1, y, iw-2, "No matching items.", pal.Muted, pal.Surface, vt.AttrItalic)
 		}
+		rendered := 0
 		for i := start; i < len(filtered) && i < start+maxRows; i++ {
 			it := filtered[i]
+			rendered++
 			bg := pal.Surface
 			if i == cur {
 				bg = pal.FocusBg
@@ -369,40 +602,82 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			col := pal.SemanticColor(it.color)
 			lx := x + 2
 			if it.badge != "" {
-				lx = a.screen.DrawText(lx, y, 12, it.badge+" ", col, bg, vt.AttrBold)
+				lx = a.screen.DrawText(lx, y, 16, it.badge+" ", col, bg, vt.AttrBold)
 			}
-			a.screen.DrawTruncated(lx, y, iw-(lx-x)-20, it.label, pal.Text, bg, vt.AttrBold)
+			detailW := 0
 			if it.detail != "" {
-				a.screen.DrawTruncated(x+iw-19, y, 18, it.detail, pal.Muted, bg, 0)
+				detailW = min(36, iw/3)
+			}
+			lblW := max(iw-(lx-x)-detailW-1, 10)
+			a.screen.DrawTruncated(lx, y, lblW, it.label, pal.Text, bg, vt.AttrBold)
+			if detailW > 0 {
+				a.screen.DrawTruncated(x+iw-detailW, y, detailW, it.detail, pal.Muted, bg, 0)
 			}
 			y++
 		}
+		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(filtered), pal, pal.Surface)
+		if previewH > 0 {
+			it := filtered[cur]
+			head := "SELECTED"
+			if it.badge != "" {
+				head = it.badge
+			}
+			var plines []string
+			plines = append(plines, wrapMultiline(it.label, iw)...)
+			if it.detail != "" {
+				plines = append(plines, wrapMultiline(it.detail, iw)...)
+			}
+			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
+		}
 		if a.ui.overlayInsert {
-			a.screen.DrawText(x, box.Y+box.H-2, iw, "type to autocomplete · ↑↓ or ctrl+n/p · enter select · esc normal", pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x, footerY, iw, "type to autocomplete · ↑↓ or ctrl+n/p · enter select · esc normal", pal.Muted, pal.Surface, 0)
 		} else {
-			a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k/gg/G/ctrl+d/u move · i or / filter · enter select · esc close", pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G/ctrl+d/u move · i or / filter · enter select · esc close", pal.Muted, pal.Surface, 0)
 		}
 
 	case overlayHelp:
 		facts.MajorMode = a.ui.majorMode
-		a.screen.DrawText(x, y, iw, "Contextual Help — Active Major & Emacs Minor Modes (?)", pal.Accent, pal.Surface, vt.AttrBold)
+		a.screen.DrawTruncated(x, y, iw-14, "Contextual Help — Active Major & Emacs Minor Modes (?)", pal.Accent, pal.Surface, vt.AttrBold)
 		y++
 		a.screen.DrawTruncated(x, y, iw, fmt.Sprintf("Page: %s · Major: %s · Minor: %s", facts.Page, facts.MajorMode, strings.Join(facts.MinorModes, ", ")), pal.Emerald, pal.Surface, 0)
 		y += 2
 		bindings := a.helpBindings(facts)
-		for i, b := range bindings {
-			if y >= box.Y+box.H-2 {
-				break
+		cur := clampIdx(a.ui.overlayIdx, len(bindings))
+		previewH := 0
+		if box.H >= 15 && len(bindings) > 0 {
+			previewH = 3
+		}
+		maxRows := max(1, footerY-y-previewH)
+		start := 0
+		if cur >= maxRows {
+			start = cur - maxRows + 1
+		}
+		rendered := 0
+		for i := start; i < len(bindings) && i < start+maxRows; i++ {
+			b := bindings[i]
+			rendered++
+			bg := pal.Surface
+			if i == cur {
+				bg = pal.FocusBg
+				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
+				a.screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
-			if i < a.ui.overlayIdx {
-				continue
-			}
-			a.screen.DrawText(x+1, y, 10, b.Key, pal.Amber, pal.Surface, vt.AttrBold)
-			a.screen.DrawTruncated(x+12, y, 24, b.Action, pal.Cyan, pal.Surface, 0)
-			a.screen.DrawTruncated(x+37, y, iw-38, fmt.Sprintf("[%s] %s", b.Mode, b.Label), pal.TextDim, pal.Surface, 0)
+			a.screen.DrawText(x+1, y, 12, b.Key, pal.Amber, bg, vt.AttrBold)
+			a.screen.DrawTruncated(x+14, y, 26, b.Action, pal.Cyan, bg, 0)
+			a.screen.DrawTruncated(x+41, y, max(iw-42, 8), fmt.Sprintf("[%s] %s", b.Mode, b.Label), pal.TextDim, bg, 0)
 			y++
 		}
-		a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k scroll · esc close", pal.Muted, pal.Surface, 0)
+		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(bindings), pal, pal.Surface)
+		if previewH > 0 {
+			b := bindings[cur]
+			head := fmt.Sprintf("%s  ·  %s  ·  [%s]", b.Key, b.Action, b.Mode)
+			desc := b.Label
+			if sp, ok := a.catalog.Get(b.Action); ok && sp.Description != "" {
+				desc = sp.Title + " — " + sp.Description
+			}
+			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, wrapMultiline(desc, iw), pal)
+		}
+		a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G/ctrl+d/u scroll · esc close", pal.Muted, pal.Surface, 0)
 	}
 	if a.ui.vimCount > 0 || a.keymap.Pending() != "" {
 		a.screen.FillRect(render.Rect{X: x, Y: box.Y + box.H - 2, W: iw, H: 1}, ' ', pal.Text, pal.Surface, 0)
@@ -475,6 +750,10 @@ func fuzzySubseq(hay, needle string) bool {
 }
 
 func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)) {
+	a.openInputDialogWithContext(title, "", hint, initial, onSubmit)
+}
+
+func (a *App) openInputDialogWithContext(title, body, hint, initial string, onSubmit func(string)) {
 	if initial == "" && a.ui.overlayDrafts != nil {
 		if saved := a.ui.overlayDrafts[title]; saved != "" {
 			initial = saved
@@ -484,6 +763,7 @@ func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)
 	a.ui.overlayInsert = true
 	a.ui.dialog = &inputDialog{
 		title:    title,
+		body:     body,
 		hint:     hint,
 		buf:      textedit.New(initial),
 		onSubmit: onSubmit,

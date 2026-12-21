@@ -24,6 +24,7 @@ const (
 	pagePipelines pageID = "pipelines"
 	pageData      pageID = "data"
 	pageConfig    pageID = "config"
+	pageQuestions pageID = "questions"
 	pageShow      pageID = "show"
 )
 
@@ -39,6 +40,7 @@ var pageOrder = []struct {
 	{pagePipelines, "5", "Pipelines"},
 	{pageData, "6", "Data"},
 	{pageConfig, "7", "Config"},
+	{pageQuestions, "8", "Questions"},
 }
 
 type overlayKind string
@@ -54,10 +56,12 @@ const (
 )
 
 type inputDialog struct {
-	title    string
-	hint     string
-	buf      *textedit.Buffer
-	onSubmit func(val string)
+	title      string
+	body       string
+	hint       string
+	bodyScroll int
+	buf        *textedit.Buffer
+	onSubmit   func(val string)
 }
 
 type pickerItem struct {
@@ -174,7 +178,7 @@ type uiState struct {
 	agentContextIdx    int
 	muxLayout          string // grid, columns, stack, focus
 
-	// Tasks, Pipelines (with focusable first-class steps), Data, Config
+	// Tasks, Pipelines (with focusable first-class steps), Data, Config, Questions
 	taskIdx        int
 	pipeIdx        int
 	pipeRunIdx     int
@@ -185,6 +189,15 @@ type uiState struct {
 	dataRowIdx     int
 	cfgTabIdx      int
 	cfgRowIdx      int
+	qGroupIdx      int
+	qItemIdx       int
+	qSidebarFocus  bool
+	qFilter        string // open, all, answered
+	qEditing       bool
+	qEditID        string
+	qEditBuf       *textedit.Buffer
+	qDrafts        map[string]string
+	qScroll        int
 	showRef        domain.Ref
 	showStack      []domain.Ref
 	showPrevPage   pageID
@@ -222,6 +235,9 @@ func newUIState() *uiState {
 		overlayBuf:        textedit.New(""),
 		overlayDrafts:     map[string]string{},
 		taskEditBuf:       textedit.New(""),
+		qFilter:           "open",
+		qEditBuf:          textedit.New(""),
+		qDrafts:           map[string]string{},
 		composerProfileID: "claude-opus",
 		muxLayout:         "grid",
 		dataSidebar:       true,
@@ -387,6 +403,31 @@ func (a *App) openAgentQuestionCount() int {
 		}
 	}
 	return n
+}
+
+func (a *App) settingInt(id string, fallback int) int {
+	for _, s := range a.ui.cache.settings {
+		if s.ID == id {
+			if v, ok := s.Prop("value"); ok && v != nil {
+				n := formFieldInt(v)
+				if n > 0 || domain.FormatValue(v) == "0" {
+					return n
+				}
+			}
+		}
+	}
+	return fallback
+}
+
+func (a *App) settingBool(id string, fallback bool) bool {
+	for _, s := range a.ui.cache.settings {
+		if s.ID == id {
+			if v, ok := s.Prop("value"); ok && v != nil {
+				return formFieldBool(v)
+			}
+		}
+	}
+	return fallback
 }
 
 // nounStyle resolves a noun's declarative icon, color, and color token name from its
@@ -718,6 +759,8 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 			return domain.Record{}, false
 		}
 		return rows[clampIdx(a.ui.cfgRowIdx, len(rows))], true
+	case pageQuestions:
+		return a.focusedQuestionRecord()
 	case pageShow:
 		return a.showFocusedRecord()
 	}

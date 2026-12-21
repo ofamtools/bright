@@ -87,8 +87,8 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 				lbl = rec.StringProp("paneId")
 			}
 			a.screen.DrawTruncated(padX+3, y, 22, lbl, pal.Cyan, rowBG, vt.AttrBold)
-			a.screen.DrawTruncated(padX+26, y, contentW-36, rec.Title(), pal.Text, rowBG, 0)
-			a.screen.DrawText(padX+contentW-9, y, 9, "a answer", pal.Amber, rowBG, vt.AttrBold)
+			a.screen.DrawTruncated(padX+26, y, contentW-45, rec.Title(), pal.Text, rowBG, 0)
+			a.screen.DrawText(padX+contentW-18, y, 18, "enter group · a Q", pal.Amber, rowBG, vt.AttrBold)
 
 		case "RECENT PROMPTS":
 			// Lead with Task title or Pane name (not harness/model!)
@@ -144,7 +144,7 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 
 	if y+3 < r.Y+r.H {
 		y++
-		a.screen.DrawText(padX, y, contentW, "QUICK JUMP  (g1..g7 · alt+1..7 · [ ] · g p pomodoro)", pal.Blue, pal.Bg, vt.AttrBold)
+		a.screen.DrawText(padX, y, contentW, "QUICK JUMP  (g1..g8 · g q questions · alt+1..8 · [ ] · g p pomodoro)", pal.Blue, pal.Bg, vt.AttrBold)
 		y++
 		qx := padX
 		for _, p := range pageOrder {
@@ -269,7 +269,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	if openQ := a.openAgentQuestionCount(); openQ > 0 && y+2 < r.Y+r.H {
 		a.screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Bg, pal.RunningBg, 0)
 		a.screen.DrawTruncated(padX+1, y, contentW-2,
-			fmt.Sprintf("? %d open agent question(s) waiting on you — press Q to view & answer inline", openQ),
+			fmt.Sprintf("? %d open agent question(s) waiting on you — press g q for [8] Questions (batch answer) · Q signals", openQ),
 			pal.Amber, pal.RunningBg, vt.AttrBold)
 		y += 2
 	}

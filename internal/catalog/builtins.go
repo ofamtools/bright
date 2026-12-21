@@ -731,15 +731,20 @@ func BuiltinActions() []ActionSpec {
 		// 7) Questions & Q&A (minor.question)
 		{
 			ID: "question.ask", Noun: "question", Verb: "ask",
-			Title: "Record question or Q&A", Description: "Capture an agent question awaiting input or a user Q&A linked to a task and pane.",
+			Title: "Record question or Q&A", Description: "Capture one or a grouped batch of agent questions awaiting input or a user Q&A linked to a task and pane.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
-				{Name: "title", Type: "string", Required: true},
+				{Name: "title", Type: "string"},
+				{Name: "details", Type: "string"},
 				{Name: "direction", Type: "string", Enum: []string{"from_agent", "from_user"}, Default: "from_agent"},
 				{Name: "answer", Type: "string"},
+				{Name: "groupId", Type: "string", Description: "Optional group identifier for related questions"},
+				{Name: "groupTitle", Type: "string", Description: "Human-readable heading for the question group"},
+				{Name: "recommended", Type: "string", Description: "Recommended choice option"},
 				{Name: "taskId", Type: "ref", TargetKind: "task"},
 				{Name: "paneId", Type: "ref", TargetKind: "pane"},
 				{Name: "choices", Type: "json", Multiple: true},
+				{Name: "questions", Type: "json", Description: "Optional batch array of question objects ({title, details, choices, recommended})"},
 			},
 		},
 		{
@@ -750,6 +755,14 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "question", Required: true},
 				{Name: "answer", Type: "string", Required: true},
+			},
+		},
+		{
+			ID: "question.answer_batch", Noun: "question", Verb: "answer_batch",
+			Title: "Submit grouped question answers", Description: "Save answers for multiple questions at once and send one consolidated reply per waiting agent PTY.",
+			Tier: "high", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "answers", Type: "json", Required: true, Description: "Array of {id, answer} objects (or id->answer map)"},
 			},
 		},
 		{
@@ -900,7 +913,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config"}}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions"}}},
 		},
 		{
 			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",

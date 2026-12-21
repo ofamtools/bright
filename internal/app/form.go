@@ -374,17 +374,103 @@ func (a *App) openFormDropdown(f *recordForm, fieldIdx int, multi bool) {
 		}
 	}
 
-	f.dropdown = &formDropdown{
-		fieldIdx:    fieldIdx,
-		title:       title,
-		multiSelect: multi,
-		items:       items,
-		selected:    sel,
-		buf:         textedit.New(""),
-		idx:         startIdx,
-		insertMode:  true,
-	}
+	f.dropdown = newFormDropdown(fieldIdx, title, multi, false, items, sel, startIdx, nil, nil)
 	a.ui.overlayInsert = true
+}
+
+func newFormDropdown(fieldIdx int, title string, multiSelect, allowCreate bool, items []pickerItem, selected map[string]bool, startIdx int, onConfirm func([]string), onCancel func()) *formDropdown {
+	if selected == nil {
+		selected = make(map[string]bool)
+	}
+	return &formDropdown{
+		fieldIdx: fieldIdx, title: title, multiSelect: multiSelect, allowCreate: allowCreate,
+		items: items, selected: selected, buf: textedit.New(""), idx: clampIdx(startIdx, len(items)),
+		insertMode: true, onConfirm: onConfirm, onCancel: onCancel,
+	}
+}
+
+func (d *formDropdown) titleText() string              { return d.title }
+func (d *formDropdown) isMultiSelect() bool            { return d.multiSelect }
+func (d *formDropdown) isInsertMode() bool             { return d.insertMode }
+func (d *formDropdown) fieldIndex() int                { return d.fieldIdx }
+func (d *formDropdown) filterBuffer() *textedit.Buffer { return d.buf }
+func (d *formDropdown) itemCount() int                 { return len(d.filtered()) }
+func (d *formDropdown) cursor() int                    { return d.cursorFor(d.itemCount()) }
+func (d *formDropdown) cursorFor(count int) int {
+	d.idx = clampIdx(d.idx, count)
+	return d.idx
+}
+func (d *formDropdown) setCursor(idx int)                  { d.idx = clampIdx(idx, d.itemCount()) }
+func (d *formDropdown) resetCursor()                       { d.idx = 0 }
+func (d *formDropdown) stepCursor(delta int)               { d.setCursor(d.idx + delta) }
+func (d *formDropdown) isSelected(id string) bool          { return d.selected[id] }
+func (d *formDropdown) confirmCallback() func([]string)    { return d.onConfirm }
+func (d *formDropdown) cancelCallback() func()             { return d.onCancel }
+func (d *formDropdown) relabelItems(fn func([]pickerItem)) { fn(d.items) }
+func (d *formDropdown) enterInsertMode()                   { d.insertMode = true }
+func (d *formDropdown) exitInsertMode() {
+	d.insertMode = false
+	d.buf.ClampNormal()
+}
+
+func (d *formDropdown) selectedIDs() []string {
+	var chosen []string
+	for _, it := range d.items {
+		if d.selected[it.id] {
+			chosen = append(chosen, it.id)
+		}
+	}
+	return chosen
+}
+
+func (d *formDropdown) handleFilterReadline(k keymap.Key) bool {
+	if !d.buf.HandleReadline(k) {
+		return false
+	}
+	d.resetCursor()
+	return true
+}
+
+func (d *formDropdown) currentID() (string, bool) {
+	items := d.filtered()
+	if len(items) == 0 {
+		return "", false
+	}
+	return items[d.cursorFor(len(items))].id, true
+}
+
+func (d *formDropdown) createTag(id string) bool {
+	tag, ok := strings.CutPrefix(id, "__create__:")
+	if !d.allowCreate || !ok || tag == "" {
+		return false
+	}
+	d.items = append(d.items, pickerItem{id: tag, label: "#" + tag, badge: "tag", color: "pink"})
+	d.selected[tag] = true
+	d.buf.Clear()
+	d.resetCursor()
+	return true
+}
+
+func (d *formDropdown) toggleCurrent() bool {
+	id, ok := d.currentID()
+	if !ok || !d.multiSelect {
+		return false
+	}
+	if !d.createTag(id) {
+		d.selected[id] = !d.selected[id]
+	}
+	return true
+}
+
+func (d *formDropdown) confirmCurrent() (createdTag bool, multiChosen []string, singlePicked string, ok bool) {
+	id, found := d.currentID()
+	if !d.multiSelect {
+		return false, nil, id, found
+	}
+	if found && d.createTag(id) {
+		return true, nil, "", true
+	}
+	return false, d.selectedIDs(), "", true
 }
 
 func (d *formDropdown) filtered() []pickerItem {
@@ -489,7 +575,12 @@ func (a *App) drawRecordForm(box render.Rect, pal render.Palette) {
 	a.screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
 	y++
 
-	avail := box.Y + box.H - 2 - y
+	footerY := box.Y + box.H - 2
+	previewH := 0
+	if box.H >= 15 && len(f.fields) > 0 {
+		previewH = 5
+	}
+	avail := footerY - y - previewH
 	if avail < 1 {
 		avail = 1
 	}
@@ -502,13 +593,15 @@ func (a *App) drawRecordForm(box render.Rect, pal render.Palette) {
 		f.scroll = cur - avail + 1
 	}
 
-	labelW := min(20, iw/3)
+	labelW := min(22, iw/3)
 	typeW := 8
 	valX := x + labelW + typeW + 1
 	valW := max(10, x+iw-valX)
 
-	for i := f.scroll; i < len(f.fields) && y < box.Y+box.H-2; i++ {
+	rendered := 0
+	for i := f.scroll; i < len(f.fields) && rendered < avail; i++ {
 		fld := f.fields[i]
+		rendered++
 		focused := i == cur
 		rowBG := pal.Surface
 		if focused {
@@ -539,9 +632,11 @@ func (a *App) drawRecordForm(box render.Rect, pal render.Palette) {
 		// Render real widget per PropertyType
 		if focused && f.editingText {
 			a.screen.FillRect(render.Rect{X: valX, Y: y, W: valW, H: 1}, ' ', pal.Text, pal.Bg, 0)
-			txt := f.editBuf.String()
-			a.screen.DrawTruncated(valX+1, y, valW-2, txt, pal.Amber, pal.Bg, vt.AttrBold)
-			a.screen.SetCursor(valX+1+min(f.editBuf.Cursor(), max(valW-3, 0)), y, true)
+			visTxt, visCur := windowLine(f.editBuf.String(), f.editBuf.Cursor(), max(valW-2, 4))
+			a.screen.DrawText(valX+1, y, max(valW-2, 4), visTxt, pal.Amber, pal.Bg, vt.AttrBold)
+			if previewH == 0 {
+				a.screen.SetCursor(valX+1+min(visCur, max(valW-3, 0)), y, true)
+			}
 			y++
 			continue
 		}
@@ -549,13 +644,50 @@ func (a *App) drawRecordForm(box render.Rect, pal render.Palette) {
 		a.drawFormFieldWidget(valX, y, valW, fld, enumStyle, focused, rowBG, pal)
 		y++
 	}
+	a.drawScrollBadge(x+iw, box.Y+1, f.scroll, rendered, len(f.fields), pal, pal.Surface)
+
+	if previewH > 0 {
+		fld := f.fields[cur]
+		py := footerY - previewH
+		if f.editingText && !fld.isAddRow {
+			a.screen.DrawHLine(x, py, iw, pal.Focus, pal.Surface)
+			head := fmt.Sprintf(" EDIT %s (%s) · alt+enter newline ", fld.label, fld.propType)
+			a.screen.DrawTruncated(x+1, py, max(iw-2, 8), head, pal.Emerald, pal.Surface, vt.AttrBold)
+			edH := previewH - 1
+			edW := max(iw-2, 10)
+			a.screen.FillRect(render.Rect{X: x, Y: py + 1, W: iw, H: edH}, ' ', pal.Text, pal.Bg, 0)
+			wrapped, curRow, curCol := wrapComposerText(f.editBuf.String(), f.editBuf.Cursor(), edW)
+			scrollRow := 0
+			if curRow >= edH {
+				scrollRow = curRow - edH + 1
+			}
+			for row := 0; row < edH; row++ {
+				idx := scrollRow + row
+				if idx >= len(wrapped) {
+					break
+				}
+				a.screen.DrawText(x+1, py+1+row, edW, wrapped[idx], pal.Amber, pal.Bg, vt.AttrBold)
+			}
+			a.screen.SetCursor(x+1+min(curCol, edW-1), py+1+(curRow-scrollRow), true)
+		} else if !fld.isAddRow {
+			valText := domain.FormatValue(fld.value)
+			if fld.propType == domain.PropRef && fld.targetKind != "" {
+				valText = a.formRefLabel(fld.targetKind, valText)
+			}
+			if valText == "" {
+				valText = "(empty — press enter/i to edit)"
+			}
+			head := fmt.Sprintf("%s (%s)", fld.label, fld.propType)
+			a.drawModalPreview(x, py, iw, previewH, head, wrapMultiline(valText, iw), pal)
+		}
+	}
 
 	// Footer
 	foot := "j/k or tab move · space/h/l toggle/cycle/step · enter pick/edit · esc close"
 	if f.editingText {
-		foot = "INSERT · enter save · esc back to fields · ctrl+_ undo"
+		foot = "INSERT · enter save · alt+enter newline · esc back to fields · ctrl+_ undo"
 	}
-	a.screen.DrawTruncated(x, box.Y+box.H-2, iw, foot, pal.Muted, pal.Surface, 0)
+	a.screen.DrawTruncated(x, footerY, iw, foot, pal.Muted, pal.Surface, 0)
 }
 
 func (a *App) drawFormFieldWidget(x, y, w int, fld formField, enumStyle string, focused bool, rowBG vt.Color, pal render.Palette) {
@@ -679,85 +811,6 @@ func (a *App) drawFormFieldWidget(x, y, w int, fld formField, enumStyle string, 
 	}
 }
 
-func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDropdown) {
-	x := box.X + 2
-	iw := box.W - 4
-	y := box.Y + 1
-
-	title := dd.title
-	if dd.multiSelect {
-		title += " (multi-select)"
-	}
-	a.screen.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
-	y++
-
-	// Search / filter input row
-	a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
-	modeTag := "NORMAL"
-	modeBG := pal.Cyan
-	if dd.insertMode {
-		modeTag = "FILTER"
-		modeBG = pal.Emerald
-	}
-	tx := a.screen.DrawBadge(x, y, x+iw, modeTag, pal.Bg, modeBG, true) + 1
-	a.screen.DrawTruncated(tx, y, iw-(tx-x)-1, "> "+dd.buf.String(), pal.Amber, pal.Bg, vt.AttrBold)
-	if dd.insertMode {
-		a.screen.SetCursor(tx+2+min(dd.buf.Cursor(), max(iw-(tx-x)-4, 0)), y, true)
-	}
-	y += 2
-
-	items := dd.filtered()
-	cur := clampIdx(dd.idx, len(items))
-	dd.idx = cur
-	avail := box.Y + box.H - 2 - y
-	start := 0
-	if cur >= avail && avail > 0 {
-		start = cur - avail + 1
-	}
-
-	if len(items) == 0 {
-		a.screen.DrawText(x, y, iw, "No matching options.", pal.Muted, pal.Surface, vt.AttrItalic)
-	} else {
-		for i := start; i < len(items) && y < box.Y+box.H-2; i++ {
-			it := items[i]
-			bg := pal.Surface
-			if i == cur {
-				bg = pal.FocusBg
-			}
-			a.screen.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1}, ' ', pal.Text, bg, 0)
-			if i == cur {
-				a.screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-			}
-			cx := x + 1
-			if dd.multiSelect {
-				if dd.selected[it.id] {
-					cx = a.screen.DrawText(cx, y, 4, "[✓] ", pal.Emerald, bg, vt.AttrBold)
-				} else {
-					cx = a.screen.DrawText(cx, y, 4, "[ ] ", pal.Muted, bg, 0)
-				}
-			} else if dd.selected[it.id] {
-				cx = a.screen.DrawText(cx, y, 3, "● ", pal.Emerald, bg, vt.AttrBold)
-			} else {
-				cx = a.screen.DrawText(cx, y, 3, "○ ", pal.Muted, bg, 0)
-			}
-			cx = a.screen.DrawTruncated(cx, y, 32, it.label, pal.Text, bg, vt.AttrBold) + 1
-			if it.detail != "" && cx < x+iw-4 {
-				a.screen.DrawTruncated(cx, y, x+iw-cx, it.detail, pal.Muted, bg, 0)
-			}
-			y++
-		}
-	}
-
-	foot := "type filter · ↑/↓ move · enter select · esc normal"
-	if dd.multiSelect {
-		foot = "type filter · space/tab toggle check · enter save selection · esc normal"
-	}
-	if !dd.insertMode {
-		foot = "NORMAL · j/k move · space toggle · enter confirm · i filter · esc back"
-	}
-	a.screen.DrawTruncated(x, box.Y+box.H-2, iw, foot, pal.Muted, pal.Surface, 0)
-}
-
 func (a *App) handleFormKey(k keymap.Key) {
 	f := a.ui.form
 	if f == nil {
@@ -777,6 +830,9 @@ func (a *App) handleFormKey(k keymap.Key) {
 		case "esc":
 			f.editingText = false
 			a.ui.overlayInsert = false
+			return
+		case "alt+enter", "shift+enter", "ctrl+j":
+			f.editBuf.InsertText("\n")
 			return
 		case "enter":
 			fld := f.fields[f.fieldIdx]
@@ -944,127 +1000,5 @@ func (a *App) adjustFormFieldHorizontal(delta int) {
 		}
 		nextIdx := ((pos+delta)%len(fld.options) + len(fld.options)) % len(fld.options)
 		a.commitFormFieldValue(f, idx, fld.options[nextIdx])
-	}
-}
-
-func (a *App) handleFormDropdownKey(f *recordForm, k keymap.Key) {
-	dd := f.dropdown
-	items := dd.filtered()
-
-	if k.Name == "esc" {
-		if dd.insertMode {
-			dd.insertMode = false
-			a.ui.overlayInsert = false
-			dd.buf.ClampNormal()
-			return
-		}
-		cancelFn := dd.onCancel
-		f.dropdown = nil
-		a.ui.overlayInsert = false
-		if cancelFn != nil {
-			cancelFn()
-		}
-		return
-	}
-
-	if k.Name == "enter" {
-		if dd.multiSelect {
-			// If highlighted row is the "+ Create #new" row, create & select it right away!
-			if len(items) > 0 {
-				curIt := items[clampIdx(dd.idx, len(items))]
-				if newTag, ok := strings.CutPrefix(curIt.id, "__create__:"); ok && newTag != "" {
-					dd.items = append(dd.items, pickerItem{
-						id:    newTag,
-						label: "#" + newTag,
-						badge: "tag",
-						color: "pink",
-					})
-					dd.selected[newTag] = true
-					dd.buf.Clear()
-					dd.idx = 0
-					return
-				}
-			}
-			var chosen []string
-			for _, it := range dd.items {
-				if dd.selected[it.id] {
-					chosen = append(chosen, it.id)
-				}
-			}
-			fieldIdx := dd.fieldIdx
-			confirmFn := dd.onConfirm
-			f.dropdown = nil
-			a.ui.overlayInsert = false
-			if confirmFn != nil {
-				confirmFn(chosen)
-				return
-			}
-			a.commitFormFieldValue(f, fieldIdx, chosen)
-			return
-		}
-		if len(items) > 0 {
-			picked := items[clampIdx(dd.idx, len(items))]
-			fieldIdx := dd.fieldIdx
-			f.dropdown = nil
-			a.ui.overlayInsert = false
-			a.commitFormFieldValue(f, fieldIdx, picked.id)
-		}
-		return
-	}
-
-	// Toggle check in multiselect mode
-	if dd.multiSelect && ((!dd.insertMode && k.Name == "space") || k.Name == "tab") {
-		if len(items) > 0 {
-			it := items[clampIdx(dd.idx, len(items))]
-			if newTag, ok := strings.CutPrefix(it.id, "__create__:"); ok && newTag != "" {
-				dd.items = append(dd.items, pickerItem{
-					id:    newTag,
-					label: "#" + newTag,
-					badge: "tag",
-					color: "pink",
-				})
-				dd.selected[newTag] = true
-				dd.buf.Clear()
-				dd.idx = 0
-				return
-			}
-			dd.selected[it.id] = !dd.selected[it.id]
-		}
-		return
-	}
-
-	if dd.insertMode {
-		switch k.Name {
-		case "down", "ctrl+n":
-			dd.idx = clampIdx(dd.idx+1, len(items))
-		case "up", "ctrl+p":
-			dd.idx = clampIdx(dd.idx-1, len(items))
-		default:
-			if dd.buf.HandleReadline(k) {
-				dd.idx = 0
-			}
-		}
-		return
-	}
-
-	switch k.Name {
-	case "j", "down":
-		dd.idx = clampIdx(dd.idx+1, len(items))
-	case "k", "up":
-		dd.idx = clampIdx(dd.idx-1, len(items))
-	case "g":
-		dd.idx = 0
-	case "G":
-		dd.idx = clampIdx(len(items)-1, len(items))
-	case "i", "a", "/":
-		dd.insertMode = true
-		a.ui.overlayInsert = true
-	case "q":
-		cancelFn := dd.onCancel
-		f.dropdown = nil
-		a.ui.overlayInsert = false
-		if cancelFn != nil {
-			cancelFn()
-		}
 	}
 }

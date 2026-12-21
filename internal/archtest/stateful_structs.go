@@ -1,0 +1,186 @@
+package archtest
+
+import (
+	"cmp"
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"maps"
+	"slices"
+	"strings"
+)
+
+type EncapsulationViolation struct {
+	File    string
+	Line    int
+	Rule    string
+	Message string
+}
+
+func sortViolations(v []EncapsulationViolation) {
+	slices.SortFunc(v, func(a, b EncapsulationViolation) int {
+		return cmp.Or(cmp.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line), cmp.Compare(a.Rule, b.Rule), cmp.Compare(a.Message, b.Message))
+	})
+}
+
+// StatefulStructs includes state holders even when they have no methods.
+func StatefulStructs() map[string][]string {
+	return map[string][]string{
+		"internal/store/store.go":         {"Store"},
+		"internal/catalog/catalog.go":     {"Catalog"},
+		"internal/keymap/keymap.go":       {"Resolver"},
+		"internal/vt/terminal.go":         {"Terminal"},
+		"internal/mux/mux.go":             {"Multiplexer", "paneSession"},
+		"internal/pipeline/engine.go":     {"Engine"},
+		"internal/signals/extractor.go":   {"Extractor"},
+		"internal/scheduler/engine.go":    {"Engine"},
+		"internal/dispatch/dispatcher.go": {"Dispatcher"},
+		"internal/render/screen.go":       {"Screen"},
+		"internal/textedit/buffer.go":     {"Buffer"},
+		"internal/cli/cli.go":             {"Runner"},
+		"internal/mcp/server.go":          {"Server"},
+		"internal/app/app.go":             {"App"},
+		"internal/app/state.go":           {"uiState", "dataCache"},
+		"internal/app/form.go":            {"recordForm", "formDropdown"},
+		"internal/app/forms.go":           {"formDraft"},
+	}
+}
+
+// ParseStatefulSpec reads "a.go=One,Two;sub/b.go=Three".
+func ParseStatefulSpec(raw string) map[string][]string {
+	registry := map[string][]string{}
+	for entry := range strings.SplitSeq(raw, ";") {
+		path, names, ok := strings.Cut(entry, "=")
+		path = strings.TrimSpace(path)
+		if !ok || path == "" {
+			continue
+		}
+		for name := range strings.SplitSeq(names, ",") {
+			if name = strings.TrimSpace(name); name != "" {
+				registry[path] = append(registry[path], name)
+			}
+		}
+	}
+	return registry
+}
+
+func uninstantiated(expr ast.Expr) ast.Expr {
+	switch x := ast.Unparen(expr).(type) {
+	case *ast.IndexExpr:
+		return x.X
+	case *ast.IndexListExpr:
+		return x.X
+	default:
+		return x
+	}
+}
+
+func pointerReceivers(files []*ast.File) map[string]bool {
+	names := map[string]bool{}
+	for _, file := range files {
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil || len(fn.Recv.List) == 0 {
+				continue
+			}
+			if ptr, ok := ast.Unparen(fn.Recv.List[0].Type).(*ast.StarExpr); ok {
+				if id, ok := uninstantiated(ptr.X).(*ast.Ident); ok {
+					names[id.Name] = true
+				}
+			}
+		}
+	}
+	return names
+}
+
+func hasState(st *ast.StructType) bool {
+	for _, field := range st.Fields.List {
+		for _, id := range field.Names {
+			if !id.IsExported() {
+				return true
+			}
+		}
+		if len(field.Names) > 0 {
+			continue
+		}
+		expr := field.Type
+		if ptr, ok := expr.(*ast.StarExpr); ok {
+			expr = ptr.X
+		}
+		switch typ := uninstantiated(expr).(type) {
+		case *ast.Ident:
+			if !typ.IsExported() {
+				return true
+			}
+		case *ast.SelectorExpr:
+			if pkg, ok := typ.X.(*ast.Ident); ok && (pkg.Name == "sync" || pkg.Name == "atomic") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// CheckStatefulStructs enforces privacy on registered structs and checks
+// embedding on both registered and inferred state holders in one pass.
+func CheckStatefulStructs(rootDir string, registry map[string][]string) ([]EncapsulationViolation, error) {
+	var out []EncapsulationViolation
+	seen := map[string]bool{}
+	err := walkPackages(rootDir, func(dir string, fset *token.FileSet, files []*ast.File) {
+		pointers := pointerReceivers(files)
+		for _, file := range files {
+			path := sourcePath(dir, fset, file)
+			seen[path] = true
+			found := map[string]bool{}
+			for _, decl := range file.Decls {
+				gen, ok := decl.(*ast.GenDecl)
+				if !ok || gen.Tok != token.TYPE {
+					continue
+				}
+				for _, spec := range gen.Specs {
+					ts := spec.(*ast.TypeSpec)
+					st, ok := ts.Type.(*ast.StructType)
+					if !ok {
+						continue
+					}
+					name := ts.Name.Name
+					found[name] = true
+					registered := slices.Contains(registry[path], name)
+					if !registered && !pointers[name] && !hasState(st) {
+						continue
+					}
+					for _, field := range st.Fields.List {
+						if len(field.Names) == 0 {
+							msg := fmt.Sprintf("EMBEDDING VIOLATION: %s.%s uses anonymous struct embedding %q; use an explicit private field", path, name, types.ExprString(field.Type))
+							out = append(out, EncapsulationViolation{path, fset.Position(field.Pos()).Line, "struct_embedding", msg})
+						}
+						if registered {
+							for _, id := range field.Names {
+								if id.IsExported() {
+									msg := fmt.Sprintf("ENCAPSULATION VIOLATION: %s.%s exposes exported field %q", path, name, id.Name)
+									out = append(out, EncapsulationViolation{path, fset.Position(id.Pos()).Line, "exported_field", msg})
+								}
+							}
+						}
+					}
+				}
+			}
+			for _, name := range registry[path] {
+				if !found[name] {
+					out = append(out, EncapsulationViolation{path, 1, "missing_struct", fmt.Sprintf("expected struct %s in %s not found", name, path)})
+				}
+			}
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, path := range slices.Sorted(maps.Keys(registry)) {
+		if !seen[path] {
+			return nil, fmt.Errorf("registered file %s not found under %s", path, rootDir)
+		}
+	}
+	sortViolations(out)
+	return slices.Compact(out), nil
+}

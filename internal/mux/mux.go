@@ -3,7 +3,6 @@ package mux
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"sort"
@@ -53,6 +52,7 @@ type PaneInfo struct {
 }
 
 type paneSession struct {
+	resizeMu   sync.Mutex
 	mu         sync.RWMutex
 	id         string
 	title      string
@@ -175,6 +175,22 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 		return PaneInfo{}, fmt.Errorf("spawn %s: %w", cmdStr, err)
 	}
 
+	sess := newPaneSession(opts, cmdStr, cmd, ptmx)
+	m.mu.Lock()
+	if _, exists := m.panes[opts.ID]; !exists {
+		m.order = append(m.order, opts.ID)
+	}
+	m.panes[opts.ID] = sess
+	m.mu.Unlock()
+
+	go sess.readLoop(ptmx, m.fireDirty)
+	go sess.waitLoop(m.onSessionExit)
+
+	m.fireDirty(opts.ID)
+	return sess.info(), nil
+}
+
+func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.File) *paneSession {
 	now := time.Now().UTC()
 	sess := &paneSession{
 		id:         opts.ID,
@@ -195,29 +211,13 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	}
 	// Answer VT100 DSR/DA/OSC terminal queries directly back to the PTY so TUI agents
 	// (claude, codex, agy, omp) initialize immediately without blocking.
-	sess.term.SetReplyHandler(func(reply []byte) {
-		sess.mu.RLock()
-		f := sess.ptmx
-		alive := sess.alive
-		sess.mu.RUnlock()
-		if alive && f != nil {
-			_, _ = f.Write(reply)
-		}
-	})
-
-	m.mu.Lock()
-	if _, exists := m.panes[opts.ID]; !exists {
-		m.order = append(m.order, opts.ID)
-	}
-	m.panes[opts.ID] = sess
-	m.mu.Unlock()
-
-	go m.readLoop(sess, ptmx)
-	go m.waitLoop(sess)
-
-	m.fireDirty(opts.ID)
-	return sess.info(), nil
+	sess.term.SetReplyHandler(sess.replyToPTY)
+	return sess
 }
+
+func (s *paneSession) paneID() string { return s.id }
+
+func (s *paneSession) replyToPTY(reply []byte) { _ = s.write(reply) }
 
 // Write forwards raw keystrokes directly into the pane's PTY with zero buffering delay.
 func (m *Multiplexer) Write(paneID string, data []byte) error {
@@ -225,14 +225,18 @@ func (m *Multiplexer) Write(paneID string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	sess.mu.RLock()
-	ptmx := sess.ptmx
-	alive := sess.alive
-	sess.mu.RUnlock()
+	return sess.write(data)
+}
+
+func (s *paneSession) write(data []byte) error {
+	s.mu.RLock()
+	ptmx := s.ptmx
+	alive := s.alive
+	s.mu.RUnlock()
 	if !alive || ptmx == nil {
 		return errors.New("pane is not running")
 	}
-	_, err = ptmx.Write(data)
+	_, err := ptmx.Write(data)
 	return err
 }
 
@@ -261,22 +265,31 @@ func (m *Multiplexer) Resize(paneID string, cols, rows int) error {
 	if err != nil {
 		return err
 	}
-	sess.mu.Lock()
-	if sess.cols == cols && sess.rows == rows {
-		sess.mu.Unlock()
-		return nil
-	}
-	sess.cols = cols
-	sess.rows = rows
-	ptmx := sess.ptmx
-	alive := sess.alive
-	sess.mu.Unlock()
-
-	sess.term.Resize(cols, rows)
-	if alive && ptmx != nil {
-		_ = pty.Setsize(ptmx, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
-	}
+	sess.resize(cols, rows)
 	return nil
+}
+
+func (s *paneSession) resize(cols, rows int) {
+	// Serialize grid and kernel changes without holding mu across VT calls.
+	s.resizeMu.Lock()
+	defer s.resizeMu.Unlock()
+
+	s.mu.RLock()
+	unchanged := s.cols == cols && s.rows == rows
+	s.mu.RUnlock()
+	if unchanged {
+		return
+	}
+
+	s.term.Resize(cols, rows)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cols, s.rows = cols, rows
+	// Setsize uses the raw descriptor. Keep it locked until the ioctl returns
+	// so neither exit nor stop can detach and close the file in the meantime.
+	if s.alive && s.ptmx != nil {
+		_ = pty.Setsize(s.ptmx, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
+	}
 }
 
 // Stop terminates a running pane cleanly (SIGTERM -> SIGKILL fallback) and closes its PTY.
@@ -285,7 +298,7 @@ func (m *Multiplexer) Stop(paneID string) error {
 	if err != nil {
 		return err
 	}
-	terminateSession(sess)
+	sess.terminate()
 	m.fireDirty(paneID)
 	return nil
 }
@@ -309,19 +322,16 @@ func (m *Multiplexer) Close(paneID string) error {
 	m.order = filtered
 	m.mu.Unlock()
 
-	terminateSession(sess)
+	sess.terminate()
 	m.fireDirty(paneID)
 	return nil
 }
 
-func terminateSession(sess *paneSession) {
-	sess.mu.Lock()
-	cmd := sess.cmd
-	ptmx := sess.ptmx
-	sess.alive = false
-	sess.ptmx = nil
-	sess.mu.Unlock()
-
+func (s *paneSession) terminate() {
+	s.mu.Lock()
+	cmd := s.cmd
+	ptmx := s.detachLocked()
+	s.mu.Unlock()
 	if ptmx != nil {
 		_ = ptmx.Close()
 	}
@@ -357,8 +367,10 @@ func (m *Multiplexer) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, 
 	if err != nil {
 		return vt.Snapshot{}, err
 	}
-	return sess.term.Snapshot(dst), nil
+	return sess.snapshotCells(dst), nil
 }
+
+func (s *paneSession) snapshotCells(dst []vt.Cell) vt.Snapshot { return s.term.Snapshot(dst) }
 
 // SnapshotText captures trimmed plain text from a live pane.
 func (m *Multiplexer) SnapshotText(paneID string) (string, error) {
@@ -366,8 +378,10 @@ func (m *Multiplexer) SnapshotText(paneID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return sess.term.PlainText(), nil
+	return sess.snapshotText(), nil
 }
+
+func (s *paneSession) snapshotText() string { return s.term.PlainText() }
 
 // RecentLines returns the last n non-empty lines for compact Feed/Focus cards.
 func (m *Multiplexer) RecentLines(paneID string, n int) ([]string, error) {
@@ -375,8 +389,10 @@ func (m *Multiplexer) RecentLines(paneID string, n int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sess.term.RecentLines(n), nil
+	return sess.recentLines(n), nil
 }
+
+func (s *paneSession) recentLines(n int) []string { return s.term.RecentLines(n) }
 
 // Get returns immutable PaneInfo for one pane.
 func (m *Multiplexer) Get(paneID string) (PaneInfo, bool) {
@@ -418,32 +434,29 @@ func (m *Multiplexer) session(paneID string) (*paneSession, error) {
 	return sess, nil
 }
 
-func (m *Multiplexer) readLoop(sess *paneSession, ptmx *os.File) {
+func (s *paneSession) readLoop(ptmx *os.File, onDirty func(string)) {
 	buf := make([]byte, 32*1024)
 	for {
 		n, err := ptmx.Read(buf)
 		if n > 0 {
 			chunk := buf[:n]
-			_, _ = sess.term.Write(chunk)
+			_, _ = s.term.Write(chunk)
 			now := time.Now().UTC()
 			needs := detectNeedsInput(chunk)
-			sess.mu.Lock()
-			sess.lastOutput = now
-			sess.needsInput = needs
-			sess.mu.Unlock()
-			m.fireDirty(sess.id)
+			s.mu.Lock()
+			s.lastOutput = now
+			s.needsInput = needs
+			s.mu.Unlock()
+			onDirty(s.paneID())
 		}
 		if err != nil {
-			if !errors.Is(err, io.EOF) {
-				// Expected on PTY close
-			}
 			return
 		}
 	}
 }
 
-func (m *Multiplexer) waitLoop(sess *paneSession) {
-	err := sess.cmd.Wait()
+func (s *paneSession) waitLoop(onExit func(*paneSession)) {
+	err := s.cmd.Wait()
 	code := 0
 	if err != nil {
 		var exitErr *exec.ExitError
@@ -453,15 +466,26 @@ func (m *Multiplexer) waitLoop(sess *paneSession) {
 			code = 1
 		}
 	}
-	sess.mu.Lock()
-	sess.alive = false
-	sess.exitCode = code
-	if sess.ptmx != nil {
-		_ = sess.ptmx.Close()
-		sess.ptmx = nil
+	s.mu.Lock()
+	ptmx := s.detachLocked()
+	s.exitCode = code
+	s.mu.Unlock()
+	if ptmx != nil {
+		_ = ptmx.Close()
 	}
-	sess.mu.Unlock()
-	m.fireDirty(sess.id)
+	onExit(s)
+}
+
+// detachLocked transfers responsibility for closing the PTY to the caller.
+func (s *paneSession) detachLocked() *os.File {
+	ptmx := s.ptmx
+	s.alive = false
+	s.ptmx = nil
+	return ptmx
+}
+
+func (m *Multiplexer) onSessionExit(sess *paneSession) {
+	m.fireDirty(sess.paneID())
 	m.notifyStateChange(sess)
 }
 
@@ -484,20 +508,11 @@ func (m *Multiplexer) monitorLoop() {
 				continue
 			}
 			for _, sess := range sessions {
-				info := sess.info()
-				ep := sess.term.Epoch()
-				sess.mu.Lock()
-				changed := info.Status != sess.lastStatus
-				newOutput := ep != sess.lastScanEp
-				if changed || newOutput {
-					sess.lastStatus = info.Status
-					sess.lastScanEp = ep
-				}
-				sess.mu.Unlock()
-				if changed || newOutput {
-					cb(info, sess.term.PlainText())
+				info, text, changed, notify := sess.pollStateChange()
+				if notify {
+					cb(info, text)
 					if changed {
-						m.fireDirty(sess.id)
+						m.fireDirty(sess.paneID())
 					}
 				}
 			}
@@ -512,12 +527,31 @@ func (m *Multiplexer) notifyStateChange(sess *paneSession) {
 	if cb == nil {
 		return
 	}
-	info := sess.info()
-	sess.mu.Lock()
-	sess.lastStatus = info.Status
-	sess.lastScanEp = sess.term.Epoch()
-	sess.mu.Unlock()
-	cb(info, sess.term.PlainText())
+	cb(sess.captureStateChange())
+}
+
+func (s *paneSession) recordState(info PaneInfo) (changed, notify bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	changed = info.Status != s.lastStatus
+	notify = changed || info.Epoch != s.lastScanEp
+	s.lastStatus, s.lastScanEp = info.Status, info.Epoch
+	return changed, notify
+}
+
+func (s *paneSession) pollStateChange() (info PaneInfo, text string, changed, notify bool) {
+	info = s.info()
+	changed, notify = s.recordState(info)
+	if notify {
+		text = s.snapshotText()
+	}
+	return
+}
+
+func (s *paneSession) captureStateChange() (PaneInfo, string) {
+	info := s.info()
+	s.recordState(info)
+	return info, s.snapshotText()
 }
 
 func (m *Multiplexer) fireDirty(paneID string) {

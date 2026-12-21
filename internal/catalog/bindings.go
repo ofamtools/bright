@@ -148,5 +148,8 @@ const bindingJSON = `[
   {"id":"bind.page.g6","key":"g 6","mode":"normal","action":"ui.page.goto","label":"page 6","args":{"page":"6"},"priority":10},
   {"id":"bind.page.alt6","key":"alt+6","mode":"normal","action":"ui.page.goto","label":"page 6","args":{"page":"6"},"priority":10},
   {"id":"bind.page.g7","key":"g 7","mode":"normal","action":"ui.page.goto","label":"page 7","args":{"page":"7"},"priority":10},
-  {"id":"bind.page.alt7","key":"alt+7","mode":"normal","action":"ui.page.goto","label":"page 7","args":{"page":"7"},"priority":10}
+  {"id":"bind.page.alt7","key":"alt+7","mode":"normal","action":"ui.page.goto","label":"page 7","args":{"page":"7"},"priority":10},
+  {"id":"bind.page.g8","key":"g 8","mode":"normal","action":"ui.page.goto","label":"page 8","args":{"page":"8"},"priority":10},
+  {"id":"bind.page.alt8","key":"alt+8","mode":"normal","action":"ui.page.goto","label":"page 8","args":{"page":"8"},"priority":10},
+  {"id":"bind.page.gq","key":"g q","mode":"normal","action":"ui.page.goto","label":"questions","args":{"page":"questions"},"priority":10}
 ]`

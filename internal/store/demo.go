@@ -384,12 +384,42 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		return err
 	}
 	if err := ensure(ctx, s, "question", "qst-agent-01", map[string]any{
-		"title":     "Should pr.approve run `gh pr review --approve` immediately or ask for confirmation first?",
-		"direction": "from_agent",
-		"status":    "open",
-		"choices":   []string{"Run immediately via gh CLI", "Prompt confirm dialog first"},
-		"taskId":    "task-01",
-		"paneId":    "pane-shell",
+		"title":       "Should pr.approve run `gh pr review --approve` immediately or ask for confirmation first?",
+		"details":     "Approving immediately saves a keypress when triaging small PRs; a confirmation dialog adds a safety check before posting to GitHub.",
+		"direction":   "from_agent",
+		"status":      "open",
+		"choices":     []string{"Run immediately via gh CLI", "Prompt confirm dialog first"},
+		"recommended": "Run immediately via gh CLI",
+		"groupId":     "grp-pr-workflow",
+		"groupTitle":  "PR Review & Approval Workflow",
+		"taskId":      "task-01",
+		"paneId":      "pane-shell",
+	}); err != nil {
+		return err
+	}
+	if err := ensure(ctx, s, "question", "qst-agent-02", map[string]any{
+		"title":       "After approving a PR, should bright automatically mark linked tasks as done or keep them in review?",
+		"details":     "Keeping tasks in review waits for CI merge; marking done immediately closes the loop right from the PR action.",
+		"direction":   "from_agent",
+		"status":      "open",
+		"choices":     []string{"Keep in review until merged", "Mark linked tasks done immediately"},
+		"recommended": "Keep in review until merged",
+		"groupId":     "grp-pr-workflow",
+		"groupTitle":  "PR Review & Approval Workflow",
+		"taskId":      "task-01",
+		"paneId":      "pane-shell",
+	}); err != nil {
+		return err
+	}
+	if err := ensure(ctx, s, "question", "qst-agent-03", map[string]any{
+		"title":      "Any default review comment template or checklist items to include when approving PRs?",
+		"details":    "Leave blank to approve without a body, or enter a short template / checklist note.",
+		"direction":  "from_agent",
+		"status":     "open",
+		"groupId":    "grp-pr-workflow",
+		"groupTitle": "PR Review & Approval Workflow",
+		"taskId":     "task-01",
+		"paneId":     "pane-shell",
 	}); err != nil {
 		return err
 	}

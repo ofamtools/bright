@@ -85,35 +85,23 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 	targetRef := rec.Ref()
 	a.ui.overlay = overlayForm
 	a.ui.overlayInsert = true
+	closePicker := func() {
+		a.ui.overlay = overlayNone
+		a.ui.overlayInsert = false
+		a.ui.form = nil
+	}
+	confirm := func(chosen []string) {
+		a.runAction("tag.set", map[string]any{
+			"kind": targetRef.Kind,
+			"id":   targetRef.ID,
+			"tags": chosen,
+		})
+		closePicker()
+	}
+	title := "Tags for " + truncateTitle(rec.Title(), 36)
 	a.ui.form = &recordForm{
-		rec:     rec,
-		editBuf: textedit.New(""),
-		dropdown: &formDropdown{
-			fieldIdx:    -1,
-			title:       "Tags for " + truncateTitle(rec.Title(), 36),
-			multiSelect: true,
-			allowCreate: true,
-			items:       items,
-			selected:    sel,
-			buf:         textedit.New(""),
-			idx:         0,
-			insertMode:  true,
-			onConfirm: func(chosen []string) {
-				a.runAction("tag.set", map[string]any{
-					"kind": targetRef.Kind,
-					"id":   targetRef.ID,
-					"tags": chosen,
-				})
-				a.ui.overlay = overlayNone
-				a.ui.overlayInsert = false
-				a.ui.form = nil
-			},
-			onCancel: func() {
-				a.ui.overlay = overlayNone
-				a.ui.overlayInsert = false
-				a.ui.form = nil
-			},
-		},
+		rec: rec, editBuf: textedit.New(""),
+		dropdown: newFormDropdown(-1, title, true, true, items, sel, 0, confirm, closePicker),
 	}
 }
 

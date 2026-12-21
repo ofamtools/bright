@@ -12,6 +12,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/render"
 	"bright/internal/textedit"
+	"bright/internal/vt"
 )
 
 // Drafts share the live record form widgets. Their values stay local until
@@ -80,23 +81,33 @@ func summary(v any) string {
 	return domain.FormatValue(v)
 }
 
+func questionFullText(rec domain.Record) string {
+	if s := strings.TrimSpace(rec.StringProp("title")); s != "" {
+		return s
+	}
+	return rec.Title()
+}
+
 func (a *App) answerQuestion(rec domain.Record) {
 	send := func(val string) {
 		if strings.TrimSpace(val) != "" {
 			a.runAction("question.answer", map[string]any{"id": rec.ID, "answer": val})
 		}
 	}
-	title := "Answer · " + truncateTitle(rec.Title(), 46)
-	custom := func() { a.openInputDialog(title, "Enter answer", rec.StringProp("answer"), send) }
+	title := "Answer · " + questionFullText(rec)
+	details := rec.StringProp("details")
+	custom := func() {
+		a.openInputDialogWithContext(title, details, "Enter answer (g q opens the grouped Questions page)", rec.StringProp("answer"), send)
+	}
 	var items []pickerItem
 	for _, s := range extractStringSlice(rec.Props["choices"]) {
-		items = append(items, pickerItem{id: s, label: s})
+		items = append(items, pickerItem{id: s, label: s, detail: details})
 	}
 	if len(items) == 0 {
 		custom()
 		return
 	}
-	items = append(items, pickerItem{label: "✎ Custom answer…"})
+	items = append(items, pickerItem{label: "✎ Custom answer…", detail: "Type a freeform response"})
 	a.openPicker(title, "Select an answer", items, func(it pickerItem) {
 		if it.id == "" {
 			custom()
@@ -391,14 +402,7 @@ func (a *App) adjustField(delta int) {
 func (a *App) structuredKey(k keymap.Key) {
 	f, d := a.ui.form, a.ui.draft
 	if f != nil && f.dropdown != nil && d != nil && k.Name == "enter" {
-		dd := f.dropdown
-		var selected []string
-		for _, it := range dd.items {
-			if dd.selected[it.id] {
-				selected = append(selected, it.id)
-			}
-		}
-		a.setField(selected)
+		a.setField(f.dropdown.selectedIDs())
 		a.ui.overlayInsert = false
 		f.dropdown = nil
 		return
@@ -475,7 +479,7 @@ func (a *App) structuredKey(k keymap.Key) {
 	}
 	a.handleFormKey(k)
 	if f.dropdown != nil && field.propType == domain.PropRef {
-		a.labelChoices(field.targetKind, f.dropdown.items)
+		f.dropdown.relabelItems(func(items []pickerItem) { a.labelChoices(field.targetKind, items) })
 	}
 }
 
@@ -640,4 +644,163 @@ func (a *App) editEntries(field formField) {
 		a.beginDraft("Entry", fields, d)
 	})
 	a.ui.picker.nested = true
+}
+
+func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDropdown) {
+	x := box.X + 2
+	iw := box.W - 4
+	y := box.Y + 1
+
+	title := dd.titleText()
+	if dd.isMultiSelect() {
+		title += " (multi-select)"
+	}
+	a.screen.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
+	y++
+
+	// Search / filter input row
+	a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
+	modeTag := "NORMAL"
+	modeBG := pal.Cyan
+	if dd.isInsertMode() {
+		modeTag = "FILTER"
+		modeBG = pal.Emerald
+	}
+	tx := a.screen.DrawBadge(x, y, x+iw, modeTag, pal.Bg, modeBG, true) + 1
+	filterW := max(iw-(tx-x)-3, 8)
+	visFilter, visCur := windowLine(dd.filterBuffer().String(), dd.filterBuffer().Cursor(), filterW)
+	a.screen.DrawText(tx, y, filterW+2, "> "+visFilter, pal.Amber, pal.Bg, vt.AttrBold)
+	if dd.isInsertMode() {
+		a.screen.SetCursor(tx+2+min(visCur, filterW-1), y, true)
+	}
+	y += 2
+
+	items := dd.filtered()
+	cur := dd.cursorFor(len(items))
+	footerY := box.Y + box.H - 2
+	previewH := 0
+	if box.H >= 15 && len(items) > 0 {
+		previewH = 3
+	}
+	avail := max(1, footerY-y-previewH)
+	start := 0
+	if cur >= avail && avail > 0 {
+		start = cur - avail + 1
+	}
+
+	rendered := 0
+	if len(items) == 0 {
+		a.screen.DrawText(x, y, iw, "No matching options.", pal.Muted, pal.Surface, vt.AttrItalic)
+	} else {
+		for i := start; i < len(items) && i < start+avail; i++ {
+			it := items[i]
+			rendered++
+			bg := pal.Surface
+			if i == cur {
+				bg = pal.FocusBg
+			}
+			a.screen.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1}, ' ', pal.Text, bg, 0)
+			if i == cur {
+				a.screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+			}
+			cx := x + 1
+			if dd.isMultiSelect() {
+				if dd.isSelected(it.id) {
+					cx = a.screen.DrawText(cx, y, 4, "[✓] ", pal.Emerald, bg, vt.AttrBold)
+				} else {
+					cx = a.screen.DrawText(cx, y, 4, "[ ] ", pal.Muted, bg, 0)
+				}
+			} else if dd.isSelected(it.id) {
+				cx = a.screen.DrawText(cx, y, 3, "● ", pal.Emerald, bg, vt.AttrBold)
+			} else {
+				cx = a.screen.DrawText(cx, y, 3, "○ ", pal.Muted, bg, 0)
+			}
+			lblW := min(44, max(24, iw/2))
+			cx = a.screen.DrawTruncated(cx, y, lblW, it.label, pal.Text, bg, vt.AttrBold) + 1
+			if it.detail != "" && cx < x+iw-4 {
+				a.screen.DrawTruncated(cx, y, x+iw-cx, it.detail, pal.Muted, bg, 0)
+			}
+			y++
+		}
+	}
+	a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(items), pal, pal.Surface)
+	if previewH > 0 {
+		it := items[cur]
+		var plines []string
+		plines = append(plines, wrapMultiline(it.label, iw)...)
+		if it.detail != "" {
+			plines = append(plines, wrapMultiline(it.detail, iw)...)
+		}
+		a.drawModalPreview(x, footerY-previewH, iw, previewH, "OPTION", plines, pal)
+	}
+
+	foot := "type filter · ↑/↓ move · enter select · esc normal"
+	if dd.isMultiSelect() {
+		foot = "type filter · space/tab toggle check · enter save selection · esc normal"
+	}
+	if !dd.isInsertMode() {
+		foot = "NORMAL · j/k move · space toggle · enter confirm · i filter · esc back"
+	}
+	a.screen.DrawTruncated(x, box.Y+box.H-2, iw, foot, pal.Muted, pal.Surface, 0)
+}
+
+func (a *App) handleFormDropdownKey(f *recordForm, k keymap.Key) {
+	dd := f.dropdown
+	if k.Name == "esc" && dd.isInsertMode() {
+		dd.exitInsertMode()
+		a.ui.overlayInsert = false
+		return
+	}
+	if k.Name == "esc" || (k.Name == "q" && !dd.isInsertMode()) {
+		f.dropdown = nil
+		a.ui.overlayInsert = false
+		if cancel := dd.cancelCallback(); cancel != nil {
+			cancel()
+		}
+		return
+	}
+	if k.Name == "enter" {
+		created, chosen, single, ok := dd.confirmCurrent()
+		if created || !ok {
+			return
+		}
+		f.dropdown = nil
+		a.ui.overlayInsert = false
+		if !dd.isMultiSelect() {
+			a.commitFormFieldValue(f, dd.fieldIndex(), single)
+		} else if confirm := dd.confirmCallback(); confirm != nil {
+			confirm(chosen)
+		} else {
+			a.commitFormFieldValue(f, dd.fieldIndex(), chosen)
+		}
+		return
+	}
+	if dd.isMultiSelect() && ((!dd.isInsertMode() && k.Name == "space") || k.Name == "tab") {
+		dd.toggleCurrent()
+		return
+	}
+	if dd.isInsertMode() {
+		switch k.Name {
+		case "down", "ctrl+n":
+			dd.stepCursor(1)
+		case "up", "ctrl+p":
+			dd.stepCursor(-1)
+		default:
+			dd.handleFilterReadline(k)
+		}
+		return
+	}
+	switch k.Name {
+	case "j", "down":
+		dd.stepCursor(1)
+	case "k", "up":
+		dd.stepCursor(-1)
+	case "g":
+		dd.resetCursor()
+	case "G":
+		dd.setCursor(dd.itemCount() - 1)
+	case "i", "a", "/":
+		dd.enterInsertMode()
+		a.ui.overlayInsert = true
+	}
 }

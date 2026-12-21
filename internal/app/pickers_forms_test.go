@@ -421,8 +421,16 @@ func TestAddStepForm(t *testing.T) {
 	h.fill("go vet ./...", "command", "prompt")
 	h.submit()
 	step := h.find("step", "name", "Vet it")
-	if step.StringProp("stepKind") != "shell" || step.StringProp("command") != "go vet ./..." || step.StringProp("pipelineId") != pipe.ID {
-		t.Errorf("step = %v, want a shell step of %s", step.Props, pipe.ID)
+	rels, _ := h.st.Related(context.Background(), pipe.Ref(), "has_step")
+	attached := false
+	for _, r := range rels {
+		if r.From == pipe.Ref() && r.To == step.Ref() {
+			attached = true
+			break
+		}
+	}
+	if step.StringProp("stepKind") != "shell" || step.StringProp("command") != "go vet ./..." || !attached {
+		t.Errorf("step = %v (attached=%v), want a shell step attached to %s via has_step", step.Props, attached, pipe.ID)
 	}
 }
 

@@ -3,6 +3,7 @@ package app
 import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/render"
 	"bright/internal/textedit"
 )
 
@@ -61,7 +62,7 @@ func (a *App) inputBuffer() *textedit.Buffer {
 	case overlayForm:
 		if a.ui.form != nil {
 			if a.ui.form.dropdown != nil {
-				return a.ui.form.dropdown.buf
+				return a.ui.form.dropdown.filterBuffer()
 			}
 			if a.ui.form.editingText {
 				return a.ui.form.editBuf
@@ -79,6 +80,8 @@ func (a *App) inputBuffer() *textedit.Buffer {
 			return a.activeSearchBuf()
 		case a.ui.taskEditing:
 			return a.ui.taskEditBuf
+		case a.ui.page == pageQuestions && a.ui.qEditing:
+			return a.ui.qEditBuf
 		case a.ui.page == pageFeed:
 			return a.ui.composerBuf
 		}
@@ -99,8 +102,8 @@ func (a *App) afterInput(buf *textedit.Buffer) {
 		a.ui.dataRowIdx = 0
 	case buf == a.ui.cfgSearchBuf:
 		a.ui.cfgRowIdx = 0
-	case a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.buf:
-		a.ui.form.dropdown.idx = 0
+	case a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer():
+		a.ui.form.dropdown.resetCursor()
 	}
 }
 
@@ -117,7 +120,7 @@ func (a *App) applyReadline(op string) {
 		switch {
 		case buf == a.ui.composerBuf:
 			a.composerHistoryStep(delta)
-		case buf == a.ui.overlayBuf || (a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.buf):
+		case buf == a.ui.overlayBuf || (a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer()):
 			a.moveCursor(delta)
 		}
 		return
@@ -134,33 +137,58 @@ func (a *App) applyReadline(op string) {
 // The same target describes the selected record for motion and for binding guards.
 type motionTarget struct {
 	index            *int
+	get              func() int
+	set              func(int)
 	size, rows, cols int
 }
 
+func motionTargetHasCursor(t motionTarget) bool {
+	return t.index != nil || (t.get != nil && t.set != nil)
+}
+
+func motionTargetPos(t motionTarget) int {
+	if t.get != nil {
+		return t.get()
+	}
+	if t.index != nil {
+		return *t.index
+	}
+	return 0
+}
+
 func (a *App) motionTarget(facts domain.Facts) motionTarget {
-	_, h := a.screen.Size()
+	sw, h := a.screen.Size()
 	body := max(4, h-2)
 	u := a.ui
-	list := func(idx *int, n, rows int) motionTarget { return motionTarget{idx, n, max(1, rows), 1} }
-	boxH := min(24, body-4)
+	list := func(idx *int, n, rows int) motionTarget {
+		return motionTarget{index: idx, size: n, rows: max(1, rows), cols: 1}
+	}
+	box := a.modalBox(render.Rect{X: 0, Y: 1, W: sw, H: body})
+	boxH := box.H
 	switch u.overlay {
 	case overlayForm:
 		if u.form != nil {
-			if u.form.dropdown != nil {
-				return list(&u.form.dropdown.idx, len(u.form.dropdown.filtered()), boxH-6)
+			if dd := u.form.dropdown; dd != nil {
+				return motionTarget{get: dd.cursor, set: dd.setCursor, size: dd.itemCount(), rows: max(1, boxH-9), cols: 1}
 			}
 			if !u.form.editingText {
-				return list(&u.form.fieldIdx, len(u.form.fields), boxH-5)
+				return list(&u.form.fieldIdx, len(u.form.fields), max(1, boxH-10))
 			}
 		}
 		return motionTarget{}
 	case overlayPalette, overlayActions:
-		return list(&a.ui.overlayIdx, len(a.overlayActionsList(facts)), boxH-6)
+		return list(&a.ui.overlayIdx, len(a.overlayActionsList(facts)), max(1, boxH-10))
 	case overlayHelp:
-		return list(&a.ui.overlayIdx, len(a.helpBindings(facts)), boxH-5)
+		return list(&a.ui.overlayIdx, len(a.helpBindings(facts)), max(1, boxH-9))
 	case overlayPicker:
-		return list(&a.ui.overlayIdx, len(a.filteredPickerItems()), boxH-6)
+		return list(&a.ui.overlayIdx, len(a.filteredPickerItems()), max(1, boxH-10))
 	case overlayInput:
+		if u.dialog != nil && !u.overlayInsert {
+			ctxLines := a.inputDialogContextLines(u.dialog, max(box.W-4, 16))
+			if len(ctxLines) > 0 {
+				return list(&u.dialog.bodyScroll, len(ctxLines), max(1, boxH/3))
+			}
+		}
 		return motionTarget{}
 	}
 	if a.taskFocusActive() {
@@ -207,6 +235,15 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return list(&a.ui.dataRowIdx, len(u.cache.dataRows), body-7)
 	case pageConfig:
 		return list(&a.ui.cfgRowIdx, len(a.configTabRows()), body-5)
+	case pageQuestions:
+		if u.qSidebarFocus {
+			return list(&a.ui.qGroupIdx, len(a.questionGroups()), body-6)
+		}
+		if g, ok := a.activeQuestionGroup(); ok {
+			// Questions + 1 bottom Submit All button row
+			return list(&a.ui.qItemIdx, len(g.questions)+1, max(1, (body-6)/5))
+		}
+		return motionTarget{}
 	case pageShow:
 		return list(&a.ui.showIdx, len(a.showPageItems()), body-8)
 	}
@@ -215,15 +252,24 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 
 func (a *App) moveCursor(delta int) {
 	t := a.motionTarget(a.baseFacts())
-	if t.index != nil {
-		a.selectIndex(t, *t.index+delta)
+	if motionTargetHasCursor(t) {
+		a.selectIndex(t, motionTargetPos(t)+delta)
 	}
 }
 
 func (a *App) selectIndex(t motionTarget, idx int) {
-	*t.index = clampIdx(idx, t.size)
+	clamped := clampIdx(idx, t.size)
+	if t.set != nil {
+		t.set(clamped)
+	} else {
+		*t.index = clamped
+	}
 	if t.index == &a.ui.dataKindIdx {
 		a.ui.dataRowIdx = 0
+	}
+	if t.index == &a.ui.qGroupIdx {
+		a.ui.qItemIdx = 0
+		a.ui.qScroll = 0
 	}
 }
 
@@ -250,6 +296,8 @@ func (a *App) moveColumn(step int) {
 	case pageConfig:
 		a.ui.cfgTabIdx = cycle(a.ui.cfgTabIdx, step, 7)
 		a.ui.cfgRowIdx = 0
+	case pageQuestions:
+		a.questionHorizontal(step)
 	case pagePipelines:
 		if n := len(a.ui.cache.pipelines); n > 0 {
 			a.ui.pipeIdx = cycle(a.ui.pipeIdx, step, n)
@@ -290,10 +338,10 @@ func (a *App) applyMotion(args domain.Record) {
 		}
 	}
 	t := a.motionTarget(a.baseFacts())
-	if t.index == nil {
+	if !motionTargetHasCursor(t) {
 		return
 	}
-	pos := clampIdx(*t.index, t.size)
+	pos := clampIdx(motionTargetPos(t), t.size)
 	rowStart := pos - pos%t.cols
 	rowEnd := min(t.size-1, rowStart+t.cols-1)
 	next := pos

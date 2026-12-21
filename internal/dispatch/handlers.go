@@ -1351,13 +1351,80 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		return Result{ActionID: actionID, Message: "Copied snippet " + rec.Title(), Data: rec}, nil
 
 	case "question.ask":
-		title := strArg(args, "title")
-		if title == "" {
-			return Result{}, errors.New("title is required")
-		}
 		dir := strArg(args, "direction")
 		if dir == "" {
 			dir = "from_agent"
+		}
+		taskID := strArg(args, "taskId")
+		paneID := strArg(args, "paneId")
+		groupID := strArg(args, "groupId")
+		groupTitle := strArg(args, "groupTitle")
+
+		if batch, ok := args["questions"].([]any); ok && len(batch) > 0 {
+			if groupID == "" {
+				groupID = fmt.Sprintf("grp-%d", time.Now().UnixNano())
+			}
+			if groupTitle == "" {
+				groupTitle = strArg(args, "title")
+			}
+			created := make([]domain.Record, 0, len(batch))
+			for idx, raw := range batch {
+				item, ok := raw.(map[string]any)
+				if !ok {
+					return Result{}, errors.New("each item in questions must be an object")
+				}
+				qTitle := strArg(item, "title")
+				if qTitle == "" {
+					qTitle = strArg(item, "question")
+				}
+				if qTitle == "" {
+					return Result{}, errors.New("each question in batch requires title")
+				}
+				qDir := strArg(item, "direction")
+				if qDir == "" {
+					qDir = dir
+				}
+				qAns := strArg(item, "answer")
+				qSt := "open"
+				if qAns != "" {
+					qSt = "answered"
+				}
+				props := map[string]any{
+					"title":       qTitle,
+					"details":     strArg(item, "details"),
+					"direction":   qDir,
+					"choices":     item["choices"],
+					"recommended": strArg(item, "recommended"),
+					"groupId":     groupID,
+					"groupTitle":  groupTitle,
+					"groupOrder":  idx + 1,
+					"status":      qSt,
+					"answer":      qAns,
+					"taskId":      taskID,
+					"paneId":      paneID,
+				}
+				rec, err := d.store.Create(ctx, "question", "", props)
+				if err != nil {
+					return Result{}, err
+				}
+				if taskID != "" {
+					_, _ = d.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, "asks", rec.Ref(), nil)
+				}
+				if paneID != "" {
+					_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", rec.Ref(), nil)
+				}
+				created = append(created, rec)
+			}
+			return Result{
+				ActionID: actionID,
+				Message:  fmt.Sprintf("Recorded %d grouped questions (%s)", len(created), groupID),
+				Data:     map[string]any{"groupId": groupID, "questions": created},
+			}, nil
+		}
+
+		title := strArg(args, "title")
+		if title == "" {
+			return Result{}, errors.New("title is required")
 		}
 		ans := strArg(args, "answer")
 		st := "open"
@@ -1365,19 +1432,26 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			st = "answered"
 		}
 		rec, err := d.store.Create(ctx, "question", "", map[string]any{
-			"title":     title,
-			"direction": dir,
-			"choices":   args["choices"],
-			"status":    st,
-			"answer":    ans,
-			"taskId":    strArg(args, "taskId"),
-			"paneId":    strArg(args, "paneId"),
+			"title":       title,
+			"details":     strArg(args, "details"),
+			"direction":   dir,
+			"choices":     args["choices"],
+			"recommended": strArg(args, "recommended"),
+			"groupId":     groupID,
+			"groupTitle":  groupTitle,
+			"status":      st,
+			"answer":      ans,
+			"taskId":      taskID,
+			"paneId":      paneID,
 		})
 		if err != nil {
 			return Result{}, err
 		}
-		if tid := strArg(args, "taskId"); tid != "" {
-			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "task", ID: tid}, "asks", rec.Ref(), nil)
+		if taskID != "" {
+			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, "asks", rec.Ref(), nil)
+		}
+		if paneID != "" {
+			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", rec.Ref(), nil)
 		}
 		return Result{ActionID: actionID, Message: "Recorded question " + rec.ID, Data: rec}, nil
 
@@ -1401,6 +1475,104 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			}
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Answered %s", rec.ID), Data: rec}, nil
+
+	case "question.answer_batch":
+		type answerPair struct {
+			id     string
+			answer string
+		}
+		var pairs []answerPair
+		switch raw := args["answers"].(type) {
+		case []any:
+			for _, item := range raw {
+				m, ok := item.(map[string]any)
+				if !ok {
+					continue
+				}
+				id := strArg(m, "id")
+				ans := strings.TrimSpace(strArg(m, "answer"))
+				if id != "" && ans != "" {
+					pairs = append(pairs, answerPair{id: id, answer: ans})
+				}
+			}
+		case map[string]any:
+			keys := make([]string, 0, len(raw))
+			for k := range raw {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, id := range keys {
+				ans := strings.TrimSpace(domain.FormatValue(raw[id]))
+				if id != "" && ans != "" {
+					pairs = append(pairs, answerPair{id: id, answer: ans})
+				}
+			}
+		case map[string]string:
+			keys := make([]string, 0, len(raw))
+			for k := range raw {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, id := range keys {
+				ans := strings.TrimSpace(raw[id])
+				if id != "" && ans != "" {
+					pairs = append(pairs, answerPair{id: id, answer: ans})
+				}
+			}
+		}
+		if len(pairs) == 0 {
+			return Result{}, errors.New("answers is required")
+		}
+		updated := make([]domain.Record, 0, len(pairs))
+		byPane := map[string][]domain.Record{}
+		var paneOrder []string
+		for _, p := range pairs {
+			rec, err := d.store.Patch(ctx, domain.Ref{Kind: "question", ID: p.id}, map[string]any{
+				"answer": p.answer,
+				"status": "answered",
+			})
+			if err != nil {
+				return Result{}, err
+			}
+			updated = append(updated, rec)
+			if pid := rec.StringProp("paneId"); pid != "" {
+				if _, seen := byPane[pid]; !seen {
+					paneOrder = append(paneOrder, pid)
+				}
+				byPane[pid] = append(byPane[pid], rec)
+			}
+		}
+		forwarded := 0
+		if d.mux != nil {
+			for _, pid := range paneOrder {
+				pInfo, ok := d.mux.Get(pid)
+				if !ok || !pInfo.Alive {
+					continue
+				}
+				qs := byPane[pid]
+				var msg string
+				if len(qs) == 1 {
+					msg = qs[0].StringProp("answer")
+				} else {
+					var b strings.Builder
+					for i, q := range qs {
+						if i > 0 {
+							b.WriteByte('\n')
+						}
+						fmt.Fprintf(&b, "%d. %s -> %s", i+1, q.Title(), q.StringProp("answer"))
+					}
+					msg = b.String()
+				}
+				if err := d.mux.SendLine(pid, msg, true); err == nil {
+					forwarded++
+				}
+			}
+		}
+		msg := fmt.Sprintf("Answered %d question(s)", len(updated))
+		if forwarded > 0 {
+			msg += fmt.Sprintf(" · sent to %d live pane(s)", forwarded)
+		}
+		return Result{ActionID: actionID, Message: msg, Data: updated}, nil
 
 	case "question.dismiss":
 		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "question", ID: strArg(args, "id")}, "status", "dismissed")
