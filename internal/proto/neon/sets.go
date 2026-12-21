@@ -75,5 +75,21 @@ func Sets() []proto.Set {
 				newPagetonFeedback,
 			},
 		},
+		{
+			ModelID:    modelID,
+			ModelLabel: modelLabel,
+			SkillID:    "tui-experiences-ofam",
+			SkillLabel: "OFAM",
+			Title:      "OFAM Interconnected Canvas",
+			Thesis:     "Spacious web-grade horizontal bands weaving pipelines, tasks, lanes, panes, and PRs with flat card focus, 2-char lane dots, 1-key '.' scoped fuzzy action menus, zero raw IDs, and Law-1 all-properties parity.",
+			New: []func() proto.Component{
+				newOfamPage,
+				newOfamList,
+				newOfamRecord,
+				newOfamForm,
+				newOfamOverlay,
+				newOfamFeedback,
+			},
+		},
 	}
 }
