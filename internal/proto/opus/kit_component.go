@@ -1,7 +1,6 @@
 package opus
 
 import (
-	"strings"
 	"time"
 
 	"bright/internal/keymap"
@@ -73,19 +72,6 @@ func keys(pairs ...string) []proto.Hint {
 	var out []proto.Hint
 	for i := 0; i+1 < len(pairs); i += 2 {
 		out = append(out, proto.Hint{Key: pairs[i], Label: pairs[i+1]})
-	}
-	return out
-}
-
-// hintLine renders hints as spans for sets that show their own key bar.
-func hintLine(hs []proto.Hint, p render.Palette) []span {
-	var out []span
-	for i, h := range hs {
-		if i > 0 {
-			out = append(out, tx("   ", p.Muted))
-		}
-		key := strings.NewReplacer("up/down", "↑↓", "left/right", "←→", "enter", "⏎").Replace(h.Key)
-		out = append(out, bo(key, p.TextDim), tx(" "+h.Label, p.Muted))
 	}
 	return out
 }

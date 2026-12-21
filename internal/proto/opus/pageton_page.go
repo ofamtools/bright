@@ -300,15 +300,19 @@ func (o *overview) drawRows(c canvas, p render.Palette) {
 	s := o.stats[o.card.at()]
 	bigDigits(c, 0, 0, s.value, p.Text)
 	c.text(0, 4, s.name+", "+s.note, p.TextDim)
+	nameW := 0
+	for _, r := range s.rows {
+		nameW = max(nameW, width(r[0]))
+	}
 	for i, r := range s.rows {
 		row := c.sub(0, 6+i, min(c.w(), 76), 1)
 		if i == o.row.at() {
 			row.fill(p.FocusBg)
 			row.cell(0, 0, '▸', p.Focus, 0)
 		}
-		row.put(2, 0, 26, r[0], p.Text, 0)
-		row.put(29, 0, 9, r[1], p.TextDim, 0)
-		row.put(39, 0, row.w()-40, r[2], p.TextDim, 0)
+		row.put(2, 0, nameW, r[0], p.Text, 0)
+		row.put(nameW+4, 0, 9, r[1], p.TextDim, 0)
+		row.put(nameW+14, 0, row.w()-nameW-15, r[2], p.TextDim, 0)
 	}
 	c.text(0, 7+len(s.rows), fmt.Sprintf("%d of %d", o.row.at()+1, len(s.rows)), p.Muted)
 }

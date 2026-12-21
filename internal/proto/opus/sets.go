@@ -18,5 +18,8 @@ func Sets() []proto.Set {
 		newSet("tui-design-pageton", "Every state designed",
 			"The skill asks for a premium product, not a debug console: one accent, two cells of margin, the same status bar everywhere, and a designed screen for empty, loading, failed and finished.",
 			newOverview, newGrid, newTaskRecord, newTaskForm, newPalette, newImporter),
+		newSet("tui-experiences-ofam", "A living web of work",
+			"Your own rules: every record carries its whole web, focus goes card to card, nothing has a border, button or raw id, and the . key does anything to whatever is lit.",
+			newWebPage, newFlow, newDecision, newSentence, newAnything, newRiver),
 	}
 }
