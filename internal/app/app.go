@@ -430,6 +430,14 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 			a.screen.DrawBadge(rx, 0, rx+len(qLabel)+2, qLabel, pal.Bg, pal.Amber, true)
 		}
 	}
+	if a.ui.activeTagFilter != "" {
+		tLabel := "#" + a.ui.activeTagFilter
+		tCol, _ := a.tagColor(a.ui.activeTagFilter, pal)
+		rx -= len(tLabel) + 3
+		if rx > x {
+			a.screen.DrawBadge(rx, 0, rx+len(tLabel)+2, tLabel, pal.Bg, tCol, true)
+		}
+	}
 	if len(facts.MinorModes) > 0 {
 		minorTxt := "λ " + strings.Join(facts.MinorModes, ",") + " "
 		if rx-len(minorTxt)-1 > x {
@@ -809,6 +817,41 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		a.openRecordForm(rec)
 		return
 
+	case "tag.set":
+		rec, ok := a.focusedRecord()
+		if !ok {
+			a.setStatus("No focused record to tag", true)
+			return
+		}
+		a.openTagMultiPicker(rec)
+		return
+
+	case "tag.records":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "tag" {
+			a.openTagFilterPicker()
+			return
+		}
+		name := rec.StringProp("name")
+		if name == "" {
+			name = rec.Title()
+		}
+		a.ui.activeTagFilter = name
+		a.ui.cache.epoch = -1
+		a.refreshCacheIfNeeded()
+		a.ui.page = pageTasks
+		a.setStatus("Filtered by #"+name+" (g # to clear)", false)
+		return
+
+	case "tag.run_action":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "tag" {
+			a.setStatus("Focus a tag record to run tag actions", true)
+			return
+		}
+		a.openTagRunActionPicker(rec)
+		return
+
 	case "record.create":
 		kind := "task"
 		if a.ui.page == pageData {
@@ -1037,6 +1080,15 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.search.open":
 		a.ui.searchEditing = true
 		return dispatch.Result{Message: "Filter mode"}, true, nil
+	case "ui.filter_tag":
+		if tagArg, ok := args["tag"].(string); ok && strings.TrimSpace(tagArg) != "" {
+			a.ui.activeTagFilter = domain.NormalizeTagName(tagArg)
+			a.ui.cache.epoch = -1
+			a.refreshCacheIfNeeded()
+			return dispatch.Result{Message: "Filtered by #" + a.ui.activeTagFilter}, true, nil
+		}
+		a.openTagFilterPicker()
+		return dispatch.Result{Message: "Tag filter picker"}, true, nil
 	case "ui.quit":
 		a.quit.Store(true)
 		return dispatch.Result{Message: "Quitting bright"}, true, nil

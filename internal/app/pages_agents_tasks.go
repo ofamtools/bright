@@ -387,6 +387,10 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 		}
 
 		rx := padX + contentW - 32
+		if tags := tk.Tags(); len(tags) > 0 && rx > titleX+18 {
+			chipStart := max(titleX+18, rx-22)
+			a.drawTagChips(chipStart, y, rx-1, tags, pal)
+		}
 		a.screen.DrawText(rx, y, 5, tk.StringProp("priority"), pal.SemanticColor(tk.StringProp("priority")), bg, vt.AttrBold)
 		arts := a.artifactsForPaneOrTask("", tk.ID)
 		if len(arts) > 0 {

@@ -59,6 +59,7 @@ type NounSchema struct {
 type Query struct {
 	Kind    string            `json:"kind,omitempty"`
 	Search  string            `json:"search,omitempty"`
+	Tag     string            `json:"tag,omitempty"`
 	Filters map[string]string `json:"filters,omitempty"`
 	SortBy  string            `json:"sortBy,omitempty"`
 	Desc    bool              `json:"desc,omitempty"`
@@ -149,8 +150,11 @@ func (n NounSchema) HasLabelProp() bool {
 	return ok && (p.Type == PropString || p.Type == PropText)
 }
 
-// MatchesFilters checks equality constraints without interpreting search text.
+// MatchesFilters checks equality constraints and optional tag filter without interpreting search text.
 func (q Query) MatchesFilters(rec Record) bool {
+	if q.Tag != "" && !rec.HasTag(q.Tag) {
+		return false
+	}
 	for k, want := range q.Filters {
 		if want == "" {
 			continue

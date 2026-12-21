@@ -104,6 +104,7 @@ type dataCache struct {
 	themes     []domain.Record
 	settings   []domain.Record
 	harnesses  []domain.Record
+	tags       []domain.Record
 	dataRows   []domain.Record
 	dataKind   string
 	dataSearch string
@@ -121,6 +122,7 @@ type uiState struct {
 	winPrefixPending bool
 	searchBuf        *textedit.Buffer
 	searchEditing    bool
+	activeTagFilter  string
 	statusMsg        string
 	statusIsErr      bool
 	leaderPending    bool
@@ -226,20 +228,21 @@ func (a *App) refreshCacheIfNeeded() {
 	c.dataKind = dataKind
 	c.dataSearch = searchQ
 
+	tagFilter := a.ui.activeTagFilter
 	c.schemas, _ = a.store.NounSchemas(ctx)
 	c.counts, _ = a.store.CountByKind(ctx)
-	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ})
-	c.turns, _ = a.store.List(ctx, domain.Query{Kind: "turn", Search: searchQ})
+	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Tag: tagFilter})
+	c.turns, _ = a.store.List(ctx, domain.Query{Kind: "turn", Search: searchQ, Tag: tagFilter})
 	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ})
 	c.steps, _ = a.store.List(ctx, domain.Query{Kind: "step"})
 	c.runs, _ = a.store.List(ctx, domain.Query{Kind: "run"})
-	c.prs, _ = a.store.List(ctx, domain.Query{Kind: "pr"})
-	c.slackMsgs, _ = a.store.List(ctx, domain.Query{Kind: "slack_message"})
-	c.videos, _ = a.store.List(ctx, domain.Query{Kind: "video"})
-	c.links, _ = a.store.List(ctx, domain.Query{Kind: "link"})
-	c.documents, _ = a.store.List(ctx, domain.Query{Kind: "document"})
-	c.snippets, _ = a.store.List(ctx, domain.Query{Kind: "snippet"})
-	c.questions, _ = a.store.List(ctx, domain.Query{Kind: "question"})
+	c.prs, _ = a.store.List(ctx, domain.Query{Kind: "pr", Tag: tagFilter})
+	c.slackMsgs, _ = a.store.List(ctx, domain.Query{Kind: "slack_message", Tag: tagFilter})
+	c.videos, _ = a.store.List(ctx, domain.Query{Kind: "video", Tag: tagFilter})
+	c.links, _ = a.store.List(ctx, domain.Query{Kind: "link", Tag: tagFilter})
+	c.documents, _ = a.store.List(ctx, domain.Query{Kind: "document", Tag: tagFilter})
+	c.snippets, _ = a.store.List(ctx, domain.Query{Kind: "snippet", Tag: tagFilter})
+	c.questions, _ = a.store.List(ctx, domain.Query{Kind: "question", Tag: tagFilter})
 	c.profiles, _ = a.store.List(ctx, domain.Query{Kind: "profile", SortBy: "id"})
 	c.schedules, _ = a.store.List(ctx, domain.Query{Kind: "schedule", SortBy: "id"})
 	c.pomodoros, _ = a.store.List(ctx, domain.Query{Kind: "pomodoro", SortBy: "id"})
@@ -248,11 +251,16 @@ func (a *App) refreshCacheIfNeeded() {
 	c.themes, _ = a.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id"})
 	c.settings, _ = a.store.List(ctx, domain.Query{Kind: "setting", SortBy: "id"})
 	c.harnesses, _ = a.store.List(ctx, domain.Query{Kind: "harness", SortBy: "id"})
+	c.tags, _ = a.store.List(ctx, domain.Query{Kind: "tag", SortBy: "id"})
 
 	c.tasks = orderTaskTree(c.tasks)
 
 	if dataKind != "" {
-		c.dataRows, _ = a.store.List(ctx, domain.Query{Kind: dataKind, Search: searchQ})
+		rowTag := tagFilter
+		if dataKind == "tag" || dataKind == "noun" {
+			rowTag = ""
+		}
+		c.dataRows, _ = a.store.List(ctx, domain.Query{Kind: dataKind, Search: searchQ, Tag: rowTag})
 	} else {
 		c.dataRows = nil
 	}

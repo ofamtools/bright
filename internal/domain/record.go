@@ -190,6 +190,70 @@ func (r Record) SearchText(labelProp string) string {
 	return strings.ToLower(strings.Join(append(parts, r.Kind, r.ID), " "))
 }
 
+// NormalizeTagName normalizes a tag name by trimming whitespace and any leading '#'.
+func NormalizeTagName(s string) string {
+	s = strings.TrimSpace(s)
+	s = strings.TrimLeft(s, "#")
+	return strings.TrimSpace(s)
+}
+
+// Tags returns all unique normalized tag names attached to this record (sorted).
+func (r Record) Tags() []string {
+	if r.Props == nil {
+		return nil
+	}
+	raw, ok := r.Props["tags"]
+	if !ok || raw == nil {
+		return nil
+	}
+	var rawList []string
+	switch t := raw.(type) {
+	case []string:
+		rawList = t
+	case []any:
+		for _, v := range t {
+			if s := NormalizeTagName(FormatValue(v)); s != "" {
+				rawList = append(rawList, s)
+			}
+		}
+	case string:
+		for _, part := range strings.Split(t, ",") {
+			if s := NormalizeTagName(part); s != "" {
+				rawList = append(rawList, s)
+			}
+		}
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, item := range rawList {
+		norm := NormalizeTagName(item)
+		if norm == "" {
+			continue
+		}
+		key := strings.ToLower(norm)
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, norm)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// HasTag reports whether the record carries the given tag name (case-insensitive, leading '#' optional).
+func (r Record) HasTag(tag string) bool {
+	want := strings.ToLower(NormalizeTagName(tag))
+	if want == "" {
+		return true
+	}
+	for _, t := range r.Tags() {
+		if strings.ToLower(t) == want {
+			return true
+		}
+	}
+	return false
+}
+
 // AllProperties returns every property (core + declared/ad-hoc) sorted by key.
 // Nothing is hidden or omitted.
 func (r Record) AllProperties() []PropertyEntry {

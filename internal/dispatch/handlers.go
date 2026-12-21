@@ -27,6 +27,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		recs, err := d.store.List(ctx, domain.Query{
 			Kind:   strArg(args, "kind"),
 			Search: strArg(args, "search"),
+			Tag:    strArg(args, "tag"),
 			Limit:  intArg(args, "limit"),
 		})
 		if err != nil {
@@ -196,7 +197,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if st := strArg(args, "status"); st != "" {
 			filters["status"] = st
 		}
-		recs, err := d.store.List(ctx, domain.Query{Kind: "task", Filters: filters})
+		recs, err := d.store.List(ctx, domain.Query{Kind: "task", Tag: strArg(args, "tag"), Filters: filters})
 		if err != nil {
 			return Result{}, err
 		}
@@ -1368,6 +1369,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return d.updatePomodoro(ctx, rec.ID, "paused")
 		}
 		return d.updatePomodoro(ctx, rec.ID, "focus")
+
+	case "tag.list", "tag.create", "tag.add", "tag.remove", "tag.set", "tag.records", "tag.run_action":
+		return d.dispatchTagAction(ctx, actionID, args)
 
 	case "catalog.list":
 		all := d.catalog.All()

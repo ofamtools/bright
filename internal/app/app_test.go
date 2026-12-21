@@ -597,3 +597,54 @@ func TestAllPagesScrollWithCursor(t *testing.T) {
 		t.Fatalf("expected Config bindings tab scroll > 0 after G, got %d", a.ui.scrolls["cfg_1"])
 	}
 }
+
+func TestUniversalTagPickerAndFilter(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	t1, _ := st.Create(ctx, "task", "task-tag-1", map[string]any{"title": "Alpha task", "status": "todo", "level": 1, "order": 10})
+	_, _ = st.Create(ctx, "task", "task-tag-2", map[string]any{"title": "Beta task", "status": "todo", "level": 1, "order": 20})
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(140, 42)
+	a.ui.page = pageTasks
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	// Press `#` on Alpha task -> opens multi-select tag picker!
+	a.HandleKeyForTest(keymap.Key{Name: "#", Rune: '#'})
+	if a.ui.overlay != overlayForm || a.ui.form == nil || a.ui.form.dropdown == nil || !a.ui.form.dropdown.multiSelect {
+		t.Fatalf("expected # to open multiselect tag picker")
+	}
+	// Type "queue:tdd", toggle with Tab, confirm with Enter!
+	for _, r := range "queue:tdd" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "tab"})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	reloaded, _ := st.Get(ctx, t1.Ref())
+	if !reloaded.HasTag("queue:tdd") {
+		t.Fatalf("expected #queue:tdd attached via picker, got tags=%v", reloaded.Tags())
+	}
+
+	// Global tag filter (`g #`) -> filter to queue:tdd -> only Alpha task remains in cache.tasks!
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "#", Rune: '#'})
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected g # to open global tag filter picker")
+	}
+	for _, r := range "queue:tdd" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.activeTagFilter != "queue:tdd" || len(a.ui.cache.tasks) != 1 || a.ui.cache.tasks[0].ID != t1.ID {
+		t.Fatalf("expected activeTagFilter=queue:tdd showing only Alpha, filter=%q count=%d", a.ui.activeTagFilter, len(a.ui.cache.tasks))
+	}
+}

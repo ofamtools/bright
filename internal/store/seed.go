@@ -106,7 +106,76 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}
 
 	// Default reusable pipelines (available in normal mode — run on any task via `p`)
-	return seedDefaultPipelines(ctx, s)
+	if err := seedDefaultPipelines(ctx, s); err != nil {
+		return err
+	}
+
+	// Default first-class universal tags (including queue:* tags for multi-queue unloading)
+	return seedDefaultTags(ctx, s)
+}
+
+func seedDefaultTags(ctx context.Context, s *Store) error {
+	tags := []struct {
+		id    string
+		props map[string]any
+	}{
+		{
+			id: "tag-queue-tdd",
+			props: map[string]any{
+				"name":              "queue:tdd",
+				"color":             "violet",
+				"description":       "Queue for the 7-Step TDD & Hill-Climbing pipeline",
+				"defaultPipelineId": "pipe-tdd-7step",
+			},
+		},
+		{
+			id: "tag-queue-quick",
+			props: map[string]any{
+				"name":              "queue:quick",
+				"color":             "cyan",
+				"description":       "Queue for quick single-agent delegation",
+				"defaultPipelineId": "pipe-delegate",
+			},
+		},
+		{
+			id: "tag-urgent",
+			props: map[string]any{
+				"name":        "urgent",
+				"color":       "rose",
+				"description": "High-priority item requiring immediate attention",
+			},
+		},
+		{
+			id: "tag-today",
+			props: map[string]any{
+				"name":        "today",
+				"color":       "amber",
+				"description": "Committed for today's focus queue",
+			},
+		},
+		{
+			id: "tag-review",
+			props: map[string]any{
+				"name":        "review",
+				"color":       "emerald",
+				"description": "Ready for human review or QA sign-off",
+			},
+		},
+		{
+			id: "tag-blocked",
+			props: map[string]any{
+				"name":        "blocked",
+				"color":       "rose",
+				"description": "Blocked on external input or dependency",
+			},
+		},
+	}
+	for _, tg := range tags {
+		if err := ensure(ctx, s, "tag", tg.id, tg.props); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func seedDefaultPipelines(ctx context.Context, s *Store) error {
@@ -574,6 +643,23 @@ func defaultNouns() []domain.NounSchema {
 			},
 		},
 		{
+			Kind:        "tag",
+			LabelProp:   "name",
+			Plural:      "Tags",
+			Icon:        "#",
+			Color:       "pink",
+			Description: "Universal first-class tags attachable to any record for filtering, queues, and tag-driven batch actions.",
+			MinorMode:   "minor.tag",
+			Columns:     []string{"name", "color", "defaultPipelineId", "description"},
+			Properties: []domain.PropertySpec{
+				{Name: "name", Type: domain.PropString},
+				{Name: "color", Type: domain.PropEnum, Options: []string{"pink", "cyan", "emerald", "amber", "violet", "blue", "rose", "muted"}, Default: "pink"},
+				{Name: "defaultPipelineId", Type: domain.PropRef, TargetKind: "pipeline"},
+				{Name: "defaultAction", Type: domain.PropString},
+				{Name: "description", Type: domain.PropText},
+			},
+		},
+		{
 			Kind:        "harness",
 			LabelProp:   "title",
 			Plural:      "Agent Harnesses",
@@ -768,6 +854,13 @@ func defaultMinorModes() map[string]map[string]any {
 			"enabled":     true,
 			"priority":    60,
 			"description": "Automation controls: run deterministic+AI pipeline, inspect last run, add step.",
+		},
+		"minor.tag": {
+			"title":       "Tag Mode",
+			"targetKind":  "tag",
+			"enabled":     true,
+			"priority":    65,
+			"description": "Tag & queue controls: list tagged records, run tag-driven actions or unload queue pipeline.",
 		},
 		"minor.pr": {
 			"title":       "Pull Request Mode",

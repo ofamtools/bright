@@ -41,11 +41,14 @@ type formDropdown struct {
 	fieldIdx    int
 	title       string
 	multiSelect bool
+	allowCreate bool
 	items       []pickerItem
 	selected    map[string]bool
 	buf         *textedit.Buffer
 	idx         int
 	insertMode  bool
+	onConfirm   func(chosen []string)
+	onCancel    func()
 }
 
 func (a *App) enumWidgetMode() string {
@@ -394,10 +397,30 @@ func (d *formDropdown) filtered() []pickerItem {
 			fuzzyHits = append(fuzzyHits, it)
 		}
 	}
-	out := make([]pickerItem, 0, len(prefixHits)+len(subHits)+len(fuzzyHits))
+	out := make([]pickerItem, 0, len(prefixHits)+len(subHits)+len(fuzzyHits)+1)
 	out = append(out, prefixHits...)
 	out = append(out, subHits...)
 	out = append(out, fuzzyHits...)
+	if d.allowCreate {
+		norm := domain.NormalizeTagName(d.buf.String())
+		if norm != "" {
+			exists := false
+			for _, it := range d.items {
+				if strings.EqualFold(it.id, norm) {
+					exists = true
+					break
+				}
+			}
+			if !exists {
+				out = append(out, pickerItem{
+					id:     "__create__:" + norm,
+					label:  "+ Create #" + norm,
+					detail: "Create new tag & attach",
+					color:  "emerald",
+				})
+			}
+		}
+	}
 	return out
 }
 
@@ -928,13 +951,33 @@ func (a *App) handleFormDropdownKey(f *recordForm, k keymap.Key) {
 			dd.buf.ClampNormal()
 			return
 		}
+		cancelFn := dd.onCancel
 		f.dropdown = nil
 		a.ui.overlayInsert = false
+		if cancelFn != nil {
+			cancelFn()
+		}
 		return
 	}
 
 	if k.Name == "enter" {
 		if dd.multiSelect {
+			// If highlighted row is the "+ Create #new" row, create & select it right away!
+			if len(items) > 0 {
+				curIt := items[clampIdx(dd.idx, len(items))]
+				if newTag, ok := strings.CutPrefix(curIt.id, "__create__:"); ok && newTag != "" {
+					dd.items = append(dd.items, pickerItem{
+						id:    newTag,
+						label: "#" + newTag,
+						badge: "tag",
+						color: "pink",
+					})
+					dd.selected[newTag] = true
+					dd.buf.Clear()
+					dd.idx = 0
+					return
+				}
+			}
 			var chosen []string
 			for _, it := range dd.items {
 				if dd.selected[it.id] {
@@ -942,8 +985,13 @@ func (a *App) handleFormDropdownKey(f *recordForm, k keymap.Key) {
 				}
 			}
 			fieldIdx := dd.fieldIdx
+			confirmFn := dd.onConfirm
 			f.dropdown = nil
 			a.ui.overlayInsert = false
+			if confirmFn != nil {
+				confirmFn(chosen)
+				return
+			}
 			a.commitFormFieldValue(f, fieldIdx, chosen)
 			return
 		}
@@ -961,6 +1009,18 @@ func (a *App) handleFormDropdownKey(f *recordForm, k keymap.Key) {
 	if dd.multiSelect && ((!dd.insertMode && k.Name == "space") || k.Name == "tab") {
 		if len(items) > 0 {
 			it := items[clampIdx(dd.idx, len(items))]
+			if newTag, ok := strings.CutPrefix(it.id, "__create__:"); ok && newTag != "" {
+				dd.items = append(dd.items, pickerItem{
+					id:    newTag,
+					label: "#" + newTag,
+					badge: "tag",
+					color: "pink",
+				})
+				dd.selected[newTag] = true
+				dd.buf.Clear()
+				dd.idx = 0
+				return
+			}
 			dd.selected[it.id] = !dd.selected[it.id]
 		}
 		return
@@ -993,7 +1053,11 @@ func (a *App) handleFormDropdownKey(f *recordForm, k keymap.Key) {
 		dd.insertMode = true
 		a.ui.overlayInsert = true
 	case "q":
+		cancelFn := dd.onCancel
 		f.dropdown = nil
 		a.ui.overlayInsert = false
+		if cancelFn != nil {
+			cancelFn()
+		}
 	}
 }

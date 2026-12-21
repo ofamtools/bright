@@ -35,6 +35,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "kind", Type: "ref", TargetKind: "noun", Description: "Noun kind (task, pane, pr, slack_message, video, link, or custom)"},
 				{Name: "search", Type: "string", Description: "Case-insensitive substring filter"},
+				{Name: "tag", Type: "string", Description: "Filter to records carrying this tag name"},
 				{Name: "limit", Type: "int", Description: "Maximum rows to return"},
 			},
 		},
@@ -141,6 +142,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "minor.task",
 			Params: []ParamSpec{
 				{Name: "status", Type: "string", Enum: []string{"todo", "in_progress", "review", "blocked", "done"}},
+				{Name: "tag", Type: "string", Description: "Filter to tasks carrying this tag"},
 			},
 		},
 		{
@@ -816,6 +818,87 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.search.open", Noun: "ui", Verb: "search",
 			Title: "Search / filter", Description: "Filter items on the current page.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "/", ShortLabel: "search",
+		},
+		{
+			ID: "ui.filter_tag", Noun: "ui", Verb: "filter_tag",
+			Title: "Filter by tag", Description: "Open fuzzy tag picker to filter views globally by tag (or clear tag filter).",
+			Tier: "mid", Mode: "normal", DefaultKey: "g #", ShortLabel: "tag filter",
+			Params: []ParamSpec{
+				{Name: "tag", Type: "string", Description: "Optional tag name (empty clears filter)"},
+			},
+		},
+
+		// --- Universal Tagging & Tag-Driven Actions ---
+		{
+			ID: "tag.list", Noun: "tag", Verb: "list",
+			Title: "List tags", Description: "List all first-class tags with usage counts and queue defaults.",
+			Tier: "atomic", Mode: "normal",
+		},
+		{
+			ID: "tag.create", Noun: "tag", Verb: "create",
+			Title: "Create tag", Description: "Create a new universal tag (optionally bound to a default pipeline or action).",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "name", Type: "string", Required: true},
+				{Name: "color", Type: "string", Enum: []string{"pink", "cyan", "emerald", "amber", "violet", "blue", "rose", "muted"}, Default: "pink"},
+				{Name: "description", Type: "string"},
+				{Name: "defaultPipelineId", Type: "ref", TargetKind: "pipeline"},
+				{Name: "defaultAction", Type: "string"},
+			},
+		},
+		{
+			ID: "tag.add", Noun: "tag", Verb: "add",
+			Title: "Add tag to record", Description: "Attach a tag to any record (auto-creating the tag if new).",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+				{Name: "tag", Type: "string", Required: true},
+			},
+		},
+		{
+			ID: "tag.remove", Noun: "tag", Verb: "remove",
+			Title: "Remove tag from record", Description: "Detach a tag from any record.",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+				{Name: "tag", Type: "string", Required: true},
+			},
+		},
+		{
+			ID: "tag.set", Noun: "tag", Verb: "set",
+			Title: "Edit record tags", Description: "Open multi-select tag picker or set the full tag list on any record.",
+			Tier: "mid", Mode: "normal", DefaultKey: "#", ShortLabel: "tags",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+				{Name: "tags", Type: "string", Description: "Comma-separated tag names (or array in MCP)"},
+			},
+		},
+		{
+			ID: "tag.records", Noun: "tag", Verb: "records",
+			Title: "List records with tag", Description: "List every record across all nouns carrying the given tag.",
+			Tier: "atomic", Mode: "minor.tag", DefaultKey: "v", ShortLabel: "tagged items",
+			When: "focusedKind==tag",
+			Params: []ParamSpec{
+				{Name: "tag", Type: "string", Required: true},
+				{Name: "kind", Type: "ref", TargetKind: "noun"},
+			},
+		},
+		{
+			ID: "tag.run_action", Noun: "tag", Verb: "run_action",
+			Title: "Run action on tagged records", Description: "Execute a catalog action (or the tag's default pipeline/action) across records carrying this tag; supports limit and removeTagAfter for queue unloading.",
+			Tier: "high", Mode: "minor.tag", DefaultKey: "r", ShortLabel: "run on tag",
+			When: "focusedKind==tag",
+			Params: []ParamSpec{
+				{Name: "tag", Type: "string", Required: true},
+				{Name: "action", Type: "string", Description: "Catalog action name (defaults to tag's defaultPipelineId or defaultAction)"},
+				{Name: "kind", Type: "ref", TargetKind: "noun", Description: "Optional noun kind filter (e.g. task)"},
+				{Name: "limit", Type: "int", Description: "Max items to process (0 = all; 1 = pop next queued item)"},
+				{Name: "removeTagAfter", Type: "bool", Description: "Remove the tag from each processed record after running"},
+				{Name: "args", Type: "json", Description: "Extra arguments merged into each action invocation"},
+			},
 		},
 		{
 			ID: "ui.theme.cycle", Noun: "ui", Verb: "cycle_theme",

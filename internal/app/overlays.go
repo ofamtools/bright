@@ -47,7 +47,12 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		meta += " · " + st
 	}
 	a.screen.DrawTruncated(x, y, w, meta, recCol, pal.Surface, 0)
-	y += 2
+	y++
+	if tags := rec.Tags(); len(tags) > 0 {
+		a.drawTagChips(x, y, x+w, tags, pal)
+		y++
+	}
+	y++
 
 	// Active Emacs Minor Modes for this focused element
 	if len(facts.MinorModes) > 0 {
