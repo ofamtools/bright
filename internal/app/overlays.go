@@ -81,6 +81,25 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	}
 	y++
 
+	if a.dotStyle() != domain.DotStyleOff {
+		count := fmt.Sprint(a.ui.dots.Count())
+		if a.ui.dots.IsLoading() {
+			count = "…"
+		} else if a.ui.dots.Error() != "" {
+			count = "!"
+		}
+		a.screen.DrawTruncated(x, y, w, "DOTS ("+count+")   ,/. focus · g D style", pal.Blue, pal.Surface, vt.AttrBold)
+		y++
+		a.drawRecordDotStrip(x, y, w, rec, true, pal.Surface, pal, "No linked dots (g r to relate)")
+		y++
+		if a.ui.dots.HasFocus() {
+			a.screen.DrawText(x, y, w, "FOCUSED DOT", pal.Blue, pal.Surface, vt.AttrBold)
+			y++
+			a.drawDotDetail(x, y, w, pal.Surface, pal)
+			y++
+		}
+		y++
+	}
 	// LINKED ARTIFACTS preview right inside Inspector (when focused on task, turn, or pane)
 	if rec.Kind == "task" || rec.Kind == "turn" || rec.Kind == "pane" {
 		var pID, tID string
@@ -476,6 +495,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		title := "Command Palette — 100% Catalog Parity (:)"
 		if a.ui.overlay == overlayActions {
 			title = "Contextual Minor-Mode Actions (;)"
+			if dot, ok := a.ui.dots.Focused(); ok {
+				title = "Contextual Actions · " + dot.Label + " (;)"
+			}
 		}
 		items := a.overlayActionsList(facts)
 		cur := clampIdx(a.ui.overlayIdx, len(items))
@@ -695,6 +717,9 @@ func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
 	if a.ui.overlay != overlayActions {
 		return all
 	}
+	if dot, ok := a.ui.dots.Focused(); ok {
+		facts.MinorModes = a.minorModes(dot.Kind, true)
+	}
 	var filtered []catalog.ActionSpec
 	for _, sp := range all {
 		if facts.HasMinorMode(sp.Mode) || sp.Mode == "normal" {
@@ -869,8 +894,18 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		if k.Name == "enter" {
 			if len(items) > 0 {
 				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
+				useDot := a.ui.overlay == overlayActions && a.ui.dots.HasFocus()
 				a.ui.overlay = overlayNone
-				a.paletteAction(chosen)
+				if useDot {
+					target, ok := a.dotActionTarget()
+					if !ok {
+						a.setStatus("Dot target no longer exists", true)
+						return
+					}
+					a.paletteActionForTarget(chosen, target, true)
+				} else {
+					a.paletteAction(chosen)
+				}
 			}
 			return
 		}

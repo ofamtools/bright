@@ -22,6 +22,9 @@ import (
 
 func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	switch actionID {
+	case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":
+		return d.dispatchDotAction(ctx, actionID, args)
+
 	// --- Universal Record & Schema ---
 	case "record.list":
 		recs, err := d.store.List(ctx, domain.Query{

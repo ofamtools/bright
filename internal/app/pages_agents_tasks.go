@@ -310,7 +310,11 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 	tasks := a.ui.cache.tasks
 	curIdx := clampIdx(a.ui.taskIdx, len(tasks))
 	avail := (r.Y + r.H - 1) - y
-	start := a.computeVariableScrollWindow("tasks_page", curIdx, len(tasks), avail, func(i, st int) int {
+	dotRows := 0
+	if !a.ui.tasksDrawerFocus && len(tasks) > 0 {
+		dotRows = a.inlineDotRows(tasks[curIdx])
+	}
+	start := a.computeVariableScrollWindow("tasks_page", curIdx, len(tasks), avail-dotRows, func(i, st int) int {
 		lvl := tasks[i].IntProp("level")
 		if lvl < 1 {
 			lvl = 1
@@ -403,6 +407,10 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 		}
 		a.screen.DrawText(padX+contentW-12, y, 12, status, pal.SemanticColor(status), bg, vt.AttrBold)
 		y++
+		if selected {
+			a.drawInlineDots(padX+2, y, contentW-2, dotRows, tk, pal.Bg, pal)
+			y += dotRows
+		}
 	}
 	a.drawScrollBadge(padX+contentW, r.Y+1, start, rendered, len(tasks), pal, pal.Bg)
 }

@@ -371,7 +371,10 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 		tc, _ := a.tagColor(tg, pal)
 		sx = a.screen.DrawBadge(sx, y, padX+contentW, "#"+tg, pal.Bg, tc, false) + 1
 	}
-	y += 2
+	y++
+	rows := a.inlineDotRows(root)
+	a.drawInlineDots(padX, y, contentW, rows, root, pal.Bg, pal)
+	y += rows + 1
 
 	items := a.showPageItems()
 	if len(items) == 0 {

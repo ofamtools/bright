@@ -127,13 +127,18 @@ func needsInput(sp catalog.ActionSpec, args map[string]any) bool {
 }
 
 func (a *App) paletteAction(sp catalog.ActionSpec) {
+	rec, ok := a.focusedRecord()
+	a.paletteActionForTarget(sp, rec, ok)
+}
+
+func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, ok bool) {
 	a.ui.overlayInsert = false
 	if sp.ID == "record.create" {
 		a.openPicker(sp.Title, "Choose noun", a.referenceItems("noun", true), func(it pickerItem) { a.createForm(it.id) })
 		return
 	}
 	args := map[string]any{}
-	if rec, ok := a.focusedRecord(); ok && (sp.Noun == rec.Kind || sp.Noun == "record" || sp.Noun == "relation" || sp.Noun == "slack" && rec.Kind == "slack_message") {
+	if ok && (sp.Noun == rec.Kind || sp.Noun == "record" || sp.Noun == "relation" || sp.Noun == "slack" && rec.Kind == "slack_message") {
 		for _, p := range sp.Params {
 			if p.Name == "id" && p.Type == "ref" {
 				args[p.Name] = rec.ID
@@ -159,7 +164,7 @@ func (a *App) paletteAction(sp catalog.ActionSpec) {
 		a.actionForm(sp.ID, args)
 		return
 	}
-	a.executeBoundAction(sp.ID, nil)
+	a.executeActionForTarget(sp.ID, args, rec, ok)
 }
 
 func (a *App) pickRecord() {

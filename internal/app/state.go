@@ -88,6 +88,9 @@ type focusItem struct {
 }
 
 type dataCache struct {
+	dotRecords map[domain.Ref]domain.Record
+	dotRels    []domain.Relation
+	dotLoadErr string
 	epoch      int64
 	labels     map[domain.Ref]string
 	schemas    []domain.NounSchema
@@ -129,6 +132,7 @@ type dataCache struct {
 // uiState holds all private mutable UI state owned exclusively by App's event loop.
 // Zero exported fields.
 type uiState struct {
+	dots             *DotStrip
 	page             pageID
 	majorMode        string // normal, insert, terminal, command, search
 	inspectorOpen    bool
@@ -223,6 +227,7 @@ type uiState struct {
 
 func newUIState() *uiState {
 	return &uiState{
+		dots:              NewDotStrip(),
 		page:              pageFocus,
 		majorMode:         "normal",
 		inspectorOpen:     true,
@@ -286,6 +291,22 @@ func (a *App) refreshCacheIfNeeded() {
 	}
 	ctx := context.Background()
 	c := &a.ui.cache
+	if c.epoch != ep || c.dotRecords == nil {
+		// The neighborhood can include any noun and is independent of page filters.
+		records, err := a.store.List(ctx, domain.Query{})
+		c.dotRecords = make(map[domain.Ref]domain.Record, len(records))
+		for _, rec := range records {
+			c.dotRecords[rec.Ref()] = rec
+		}
+		c.dotRels = nil
+		c.dotLoadErr = ""
+		if err == nil {
+			c.dotRels, err = a.store.AllRelations(ctx)
+		}
+		if err != nil {
+			c.dotLoadErr = err.Error()
+		}
+	}
 	c.epoch = ep
 	c.labels = make(map[domain.Ref]string)
 	c.dataKind = dataKind
@@ -815,21 +836,12 @@ func (a *App) currentFacts() domain.Facts {
 
 func (a *App) baseFacts() domain.Facts {
 	rec, hasFocus := a.focusedRecord()
-	var minors []string
-	if hasFocus {
-		for _, m := range a.ui.cache.modes {
-			if !m.BoolProp("enabled") {
-				continue
-			}
-			if m.StringProp("targetKind") == rec.Kind {
-				minors = append(minors, m.ID)
-			}
-		}
-	}
+	dot, focused := a.ui.dots.Focused()
 	return domain.Facts{
+		DotFocused: focused, DotCount: a.ui.dots.Count(), DotKind: dot.Kind, DotID: dot.Ref.ID,
 		Page:        string(a.ui.page),
 		MajorMode:   a.inputMode(),
-		MinorModes:  minors,
+		MinorModes:  a.minorModes(rec.Kind, hasFocus),
 		FocusedKind: rec.Kind,
 		FocusedID:   rec.ID,
 		HasFocus:    hasFocus,
@@ -940,4 +952,48 @@ func clampIdx(idx, n int) int {
 		return n - 1
 	}
 	return idx
+}
+
+func (a *App) minorModes(kind string, hasFocus bool) []string {
+	var minors []string
+	if hasFocus {
+		for _, m := range a.ui.cache.modes {
+			if !m.BoolProp("enabled") {
+				continue
+			}
+			if m.StringProp("targetKind") == kind {
+				minors = append(minors, m.ID)
+			}
+		}
+	}
+	return minors
+}
+
+// inlineDotRows reserves space only for visible neighborhoods. The focused
+// record already has a synchronized strip, shared with the inspector.
+func (a *App) inlineDotRows(rec domain.Record) int {
+	if a.dotStyle() == domain.DotStyleOff || a.ui.cache.dotLoadErr != "" {
+		return 0
+	}
+	if rec.Ref() == a.ui.dots.Owner() {
+		if a.ui.dots.HasFocus() {
+			return 2
+		}
+		if a.ui.dots.Count() == 0 && !a.ui.dots.IsLoading() {
+			return 0
+		}
+	} else if len(a.dotsForRecord(rec)) == 0 {
+		return 0
+	}
+	return 1
+}
+
+func (a *App) drawInlineDots(x, y, w, rows int, rec domain.Record, bg vt.Color, pal render.Palette) {
+	if rows == 0 {
+		return
+	}
+	a.drawRecordDotStrip(x, y, w, rec, rec.Ref() == a.ui.dots.Owner(), bg, pal, "")
+	if rows == 2 {
+		a.drawDotDetail(x, y+1, w, bg, pal)
+	}
 }
