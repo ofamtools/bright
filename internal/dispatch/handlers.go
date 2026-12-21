@@ -1092,6 +1092,8 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, fmt.Errorf("paneId %q does not match active step pane %q", paneID, matched.PaneID)
 		}
 		sigID := pipeline.StepSignalID(runID, stepID)
+		reportedArtifacts := pipeline.ParseArtifactPaths(args["artifacts"])
+		registeredArtifacts := pipeline.RegisterArtifacts(ctx, d.store, runID, runRec.StringProp("taskId"), paneID, stepID, reportedArtifacts)
 		sigRec, err := d.store.Upsert(ctx, "step_signal", sigID, map[string]any{
 			"title":       fmt.Sprintf("Step %s (%s)", stepID, status),
 			"runId":       runID,
@@ -1100,6 +1102,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			"token":       token,
 			"status":      status,
 			"summary":     summary,
+			"artifacts":   registeredArtifacts,
 			"completedAt": time.Now().UTC().Format(time.RFC3339),
 		})
 		if err != nil {
@@ -1107,9 +1110,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{
 			ActionID: actionID,
-			Message:  fmt.Sprintf("Recorded %s completion for run %s step %s", status, runID, stepID),
+			Message:  fmt.Sprintf("Recorded %s completion for run %s step %s (%d artifact(s))", status, runID, stepID, len(registeredArtifacts)),
 			Data:     sigRec,
 		}, nil
+
+	case "pipeline.report_artifact", "worktree.register", "worktree.cleanup", "pr.create", "pr.babysit":
+		return d.dispatchWorktreeAction(ctx, actionID, args)
 
 	// --- Element-Specific Minor Mode Handlers (PR, Slack, Video, Link, Doc, Snippet, Question, Step, Schedule, Pomodoro) ---
 	case "pr.diff":

@@ -51,6 +51,8 @@ var standardRefTargets = map[string]string{
 	"questionId":        "question",
 	"scheduleId":        "schedule",
 	"pomodoroId":        "pomodoro",
+	"repoId":            "repo",
+	"worktreeId":        "worktree",
 }
 
 func refEdgesForRecord(schema domain.NounSchema, rec domain.Record) []refEdge {
@@ -370,7 +372,7 @@ func (s *Store) relatedLocked(ctx context.Context, ref domain.Ref) ([]domain.Rel
 
 func hubRank(kind string) int {
 	switch kind {
-	case "task", "pane", "turn", "run", "pipeline", "step", "document", "pr", "question", "snippet", "link", "slack_message", "video":
+	case "task", "pane", "turn", "run", "pipeline", "step", "document", "pr", "question", "snippet", "link", "slack_message", "video", "repo", "worktree":
 		return 0
 	case "tag", "harness", "profile", "mode", "binding", "theme", "setting":
 		return 2

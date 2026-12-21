@@ -586,7 +586,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "pipeline.complete_step", Noun: "pipeline", Verb: "complete_step",
-			Title: "Report pipeline step completion", Description: "Signal completion of a pipeline stage via MCP or CLI using BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, and BRIGHT_STEP_TOKEN.",
+			Title: "Report pipeline step completion", Description: "Signal completion of a pipeline stage via MCP or CLI using BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, and BRIGHT_STEP_TOKEN, with optional artifact file paths.",
 			Tier: "atomic", Mode: "minor.pipeline",
 			Params: []ParamSpec{
 				{Name: "runId", Type: "ref", TargetKind: "run", Description: "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"},
@@ -595,11 +595,76 @@ func BuiltinActions() []ActionSpec {
 				{Name: "token", Type: "string", Description: "Per-step verification token (defaults to $BRIGHT_STEP_TOKEN)"},
 				{Name: "status", Type: "string", Enum: []string{"passed", "failed"}, Default: "passed"},
 				{Name: "summary", Type: "string", Description: "Concise stage outcome passed as {{lastOutput}} to the next step"},
+				{Name: "artifacts", Type: "string", Description: "Comma- or newline-separated file paths created by this stage (registered as linked documents & handed off to next stages)"},
+			},
+		},
+		{
+			ID: "pipeline.report_artifact", Noun: "pipeline", Verb: "report_artifact",
+			Title: "Report stage artifact file", Description: "Register a file path created by a pipeline stage as a linked document associated with the run, task, pane, worktree, and repo.",
+			Tier: "atomic", Mode: "minor.pipeline",
+			Params: []ParamSpec{
+				{Name: "path", Type: "string", Required: true, Description: "Path to the created artifact file on disk"},
+				{Name: "title", Type: "string", Description: "Optional human title (defaults to filename)"},
+				{Name: "runId", Type: "ref", TargetKind: "run", Description: "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"},
+				{Name: "stepId", Type: "string", Description: "Pipeline step ID (defaults to $BRIGHT_STEP_ID)"},
+				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Agent pane ID (defaults to $BRIGHT_PANE_ID)"},
+				{Name: "taskId", Type: "ref", TargetKind: "task", Description: "Task ID (defaults to $BRIGHT_TASK_ID)"},
+			},
+		},
+		{
+			ID: "worktree.register", Noun: "worktree", Verb: "register",
+			Title: "Register git worktree for run", Description: "Register a git worktree and its parent repo, attach them to the active pipeline run and task, and associate all run artifacts with them.",
+			Tier: "atomic", Mode: "minor.worktree",
+			Params: []ParamSpec{
+				{Name: "path", Type: "string", Required: true, Description: "Absolute path to the created git worktree directory"},
+				{Name: "branch", Type: "string", Required: true, Description: "Git branch checked out in the worktree"},
+				{Name: "repoPath", Type: "string", Description: "Optional primary git repository root (auto-detected from worktree if omitted)"},
+				{Name: "baseBranch", Type: "string", Default: "main", Description: "Base branch used for merge-safety checks before cleanup"},
+				{Name: "runId", Type: "ref", TargetKind: "run", Description: "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"},
+				{Name: "taskId", Type: "ref", TargetKind: "task", Description: "Task ID (defaults to $BRIGHT_TASK_ID)"},
+				{Name: "autoDelete", Type: "bool", Default: true, Description: "Allow delayed automatic cleanup once the pipeline run passes and branch is merged"},
+			},
+		},
+		{
+			ID: "worktree.cleanup", Noun: "worktree", Verb: "cleanup",
+			Title: "Clean up git worktree", Description: "Safely remove a clean, merged git worktree and its branch (refuses dirty/unmerged unless force=true).",
+			Tier: "atomic", Mode: "minor.worktree", DefaultKey: "x", ShortLabel: "cleanup worktree", Destructive: true,
+			When: "focusedKind==worktree",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "worktree", Required: true},
+				{Name: "force", Type: "bool", Default: false, Description: "Override clean/merged safety checks"},
 			},
 		},
 
 		// --- Element-Specific Emacs Minor Mode Catalogs ---
 		// 1) Pull Requests (minor.pr)
+		{
+			ID: "pr.create", Noun: "pr", Verb: "create",
+			Title: "Create GitHub PR (optional draft)", Description: "Push active worktree branch, open a GitHub PR (draft by default), record a linked pr noun, and attach it to the pipeline run.",
+			Tier: "high", Mode: "minor.pr",
+			Params: []ParamSpec{
+				{Name: "title", Type: "string", Description: "PR title (defaults to linked task title)"},
+				{Name: "body", Type: "string", Description: "PR description body"},
+				{Name: "base", Type: "string", Default: "main"},
+				{Name: "draft", Type: "bool", Default: true},
+				{Name: "cwd", Type: "string", Description: "Optional checkout/worktree directory (defaults to active run worktree)"},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
+				{Name: "runId", Type: "ref", TargetKind: "run"},
+			},
+		},
+		{
+			ID: "pr.babysit", Noun: "pr", Verb: "babysit",
+			Title: "Babysit PR CI -> ready & reviewers", Description: "Deterministically wait for GitHub CI checks on a PR; when all green, promote draft PR to ready and request reviewers.",
+			Tier: "high", Mode: "minor.pr",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "pr", Description: "PR record (defaults to active run's prId)"},
+				{Name: "runId", Type: "ref", TargetKind: "run"},
+				{Name: "readyOnGreen", Type: "bool", Default: true, Description: "Run gh pr ready when CI passes on a draft PR"},
+				{Name: "reviewers", Type: "string", Description: "Comma-separated GitHub reviewers to request once green"},
+				{Name: "pollSeconds", Type: "int", Default: 15},
+				{Name: "timeoutSeconds", Type: "int", Default: 900},
+			},
+		},
 		{
 			ID: "pr.diff", Noun: "pr", Verb: "diff",
 			Title: "Inspect PR diff", Description: "Open or log a diff summary for the focused pull request.",

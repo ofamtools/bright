@@ -319,6 +319,34 @@ func seedDefaultPipelines(ctx context.Context, s *Store) error {
 			return err
 		}
 	}
+
+	// Standalone reusable PR steps (attachable to any pipeline via `A` / pipeline.attach_step):
+	// 1) Create Draft PR (invokes bright `pr.create` action directly!)
+	if err := ensure(ctx, s, "step", "step-pr-create", map[string]any{
+		"name":     "Create Draft PR",
+		"title":    "Create Draft PR",
+		"stepKind": "record",
+		"action":   "pr.create",
+		"args": map[string]any{
+			"title":  "{{taskTitle}}",
+			"draft":  true,
+			"taskId": "{{taskId}}",
+		},
+	}); err != nil {
+		return err
+	}
+	// 2) Babysit PR CI -> Mark Ready & Request Reviewers (deterministic `pr.babysit` action!)
+	if err := ensure(ctx, s, "step", "step-pr-babysit", map[string]any{
+		"name":     "Babysit PR CI",
+		"title":    "Babysit PR CI",
+		"stepKind": "record",
+		"action":   "pr.babysit",
+		"args": map[string]any{
+			"readyOnGreen": true,
+		},
+	}); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -519,6 +547,47 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "status", Type: domain.PropEnum, Options: []string{"captured", "draft", "final"}, Default: "captured"},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
+				{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
+				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
+			},
+		},
+		{
+			Kind:        "repo",
+			LabelProp:   "title",
+			Plural:      "Git Repos",
+			Icon:        "⎇",
+			Color:       "cyan",
+			Description: "First-class Git repositories associated with worktrees, pipeline runs, and artifacts.",
+			Columns:     []string{"title", "defaultBranch", "path", "remote"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "remote", Type: domain.PropString},
+				{Name: "defaultBranch", Type: domain.PropString, Default: "main"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "archived"}, Default: "active"},
+			},
+		},
+		{
+			Kind:        "worktree",
+			LabelProp:   "title",
+			Plural:      "Git Worktrees",
+			Icon:        "⌥",
+			Color:       "emerald",
+			Description: "Isolated Git worktrees registered by pipeline runs, linked to repo, task, run, and artifacts with safe delayed auto-cleanup.",
+			MinorMode:   "minor.worktree",
+			Columns:     []string{"title", "branch", "status", "repoId", "path"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "branch", Type: domain.PropString},
+				{Name: "baseBranch", Type: domain.PropString, Default: "main"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "merged", "cleanup_scheduled", "removed"}, Default: "active"},
+				{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "autoDelete", Type: domain.PropBool, Default: true},
+				{Name: "deleteAfter", Type: domain.PropString},
 			},
 		},
 		{
@@ -536,6 +605,47 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "code", Type: domain.PropText},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
+				{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
+				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
+			},
+		},
+		{
+			Kind:        "repo",
+			LabelProp:   "title",
+			Plural:      "Git Repos",
+			Icon:        "⎇",
+			Color:       "cyan",
+			Description: "First-class Git repositories associated with worktrees, pipeline runs, and artifacts.",
+			Columns:     []string{"title", "defaultBranch", "path", "remote"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "remote", Type: domain.PropString},
+				{Name: "defaultBranch", Type: domain.PropString, Default: "main"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "archived"}, Default: "active"},
+			},
+		},
+		{
+			Kind:        "worktree",
+			LabelProp:   "title",
+			Plural:      "Git Worktrees",
+			Icon:        "⌥",
+			Color:       "emerald",
+			Description: "Isolated Git worktrees registered by pipeline runs, linked to repo, task, run, and artifacts with safe delayed auto-cleanup.",
+			MinorMode:   "minor.worktree",
+			Columns:     []string{"title", "branch", "status", "repoId", "path"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "branch", Type: domain.PropString},
+				{Name: "baseBranch", Type: domain.PropString, Default: "main"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "merged", "cleanup_scheduled", "removed"}, Default: "active"},
+				{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "autoDelete", Type: domain.PropBool, Default: true},
+				{Name: "deleteAfter", Type: domain.PropString},
 			},
 		},
 		{
@@ -559,6 +669,47 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "groupTitle", Type: domain.PropString},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
+				{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
+				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
+			},
+		},
+		{
+			Kind:        "repo",
+			LabelProp:   "title",
+			Plural:      "Git Repos",
+			Icon:        "⎇",
+			Color:       "cyan",
+			Description: "First-class Git repositories associated with worktrees, pipeline runs, and artifacts.",
+			Columns:     []string{"title", "defaultBranch", "path", "remote"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "remote", Type: domain.PropString},
+				{Name: "defaultBranch", Type: domain.PropString, Default: "main"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "archived"}, Default: "active"},
+			},
+		},
+		{
+			Kind:        "worktree",
+			LabelProp:   "title",
+			Plural:      "Git Worktrees",
+			Icon:        "⌥",
+			Color:       "emerald",
+			Description: "Isolated Git worktrees registered by pipeline runs, linked to repo, task, run, and artifacts with safe delayed auto-cleanup.",
+			MinorMode:   "minor.worktree",
+			Columns:     []string{"title", "branch", "status", "repoId", "path"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "branch", Type: domain.PropString},
+				{Name: "baseBranch", Type: domain.PropString, Default: "main"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "merged", "cleanup_scheduled", "removed"}, Default: "active"},
+				{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "autoDelete", Type: domain.PropBool, Default: true},
+				{Name: "deleteAfter", Type: domain.PropString},
 			},
 		},
 		{
@@ -993,6 +1144,13 @@ func defaultMinorModes() map[string]map[string]any {
 			"priority":    75,
 			"description": "Start/pause/stop/reset focus timers that dynamically tint UI theme colors.",
 		},
+		"minor.worktree": {
+			"title":       "Git Worktree Mode",
+			"targetKind":  "worktree",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Register or safely clean up isolated git worktrees linked to pipeline runs and repos.",
+		},
 	}
 }
 
@@ -1181,6 +1339,13 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "bool",
 			"category":    "tasks",
 			"description": "When a parent task is marked done, automatically mark all of its descendant subtasks done too.",
+		},
+		"pipeline.worktree_cleanup_delay_sec": {
+			"title":       "Worktree Auto-Cleanup Delay (sec)",
+			"value":       300,
+			"valueType":   "int",
+			"category":    "pipelines",
+			"description": "Seconds to wait after a pipeline run passes before auto-removing its clean, merged worktree (0 disables auto-delete).",
 		},
 	}
 }
