@@ -95,3 +95,44 @@ func TestUniversalTaggingAndQueueUnloading(t *testing.T) {
 		t.Fatalf("expected p2 task still queued in queue:quick, status=%q tags=%v", afterLow.StringProp("status"), afterLow.Tags())
 	}
 }
+
+func TestTaskCompleteCascadesWholeTree(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	cat := catalog.NewDefault()
+	disp := New(st, cat, nil, nil)
+
+	parent, _ := st.Create(ctx, "task", "task-tree-root", map[string]any{"title": "Root epic", "status": "todo", "level": 1})
+	child, _ := st.Create(ctx, "task", "task-tree-child", map[string]any{"title": "Child step", "status": "todo", "level": 2, "parentId": parent.ID})
+	grand, _ := st.Create(ctx, "task", "task-tree-grand", map[string]any{"title": "Grandchild detail", "status": "in_progress", "level": 3, "parentId": child.ID})
+
+	// Completing parent via task.complete cascades through entire nested tree!
+	if _, err := disp.Execute(ctx, "task.complete", map[string]any{"id": parent.ID}); err != nil {
+		t.Fatalf("task.complete: %v", err)
+	}
+	for _, ref := range []domain.Ref{parent.Ref(), child.Ref(), grand.Ref()} {
+		got, _ := st.Get(ctx, ref)
+		if got.StringProp("status") != "done" {
+			t.Fatalf("expected %s done after cascade, got %q", ref, got.StringProp("status"))
+		}
+	}
+
+	// Turning task.cascade_done off prevents record.set status=done from cascading.
+	p2, _ := st.Create(ctx, "task", "task-tree-root2", map[string]any{"title": "Root 2", "status": "todo", "level": 1})
+	c2, _ := st.Create(ctx, "task", "task-tree-child2", map[string]any{"title": "Child 2", "status": "todo", "level": 2, "parentId": p2.ID})
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "task.cascade_done"}, "value", false)
+	if _, err := disp.Execute(ctx, "record.set", map[string]any{"kind": "task", "id": p2.ID, "key": "status", "value": "done"}); err != nil {
+		t.Fatalf("record.set: %v", err)
+	}
+	gotC2, _ := st.Get(ctx, c2.Ref())
+	if gotC2.StringProp("status") != "todo" {
+		t.Fatalf("expected child untouched when task.cascade_done=false, got %q", gotC2.StringProp("status"))
+	}
+}

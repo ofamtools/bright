@@ -214,6 +214,16 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "task.complete", Noun: "task", Verb: "complete",
+			Title: "Complete task tree", Description: "Mark a task (and by default its entire descendant subtask tree) done.",
+			Tier: "mid", Mode: "minor.task",
+			When: "focusedKind==task",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
+				{Name: "cascadeSubtasks", Type: "bool", Default: true},
+			},
+		},
+		{
 			ID: "task.dispatch_agent", Noun: "task", Verb: "dispatch_agent",
 			Title: "Dispatch agent to task", Description: "Spawn a live CLI agent pane (claude/codex/antigravity/omp), link it to the task, and send the prompt.",
 			Tier: "high", Mode: "minor.task", DefaultKey: "a", ShortLabel: "dispatch agent",

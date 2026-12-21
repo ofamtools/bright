@@ -87,6 +87,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		if ref.Kind == "task" && key == "status" && strings.EqualFold(domain.FormatValue(props[key]), "done") && d.taskCascadeDoneEnabled(ctx) {
+			if n := d.cascadeTaskDone(ctx, ref.ID); n > 0 {
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.status=done (+%d subtask(s))", rec.Ref(), n), Data: rec}, nil
+			}
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.%s", rec.Ref(), key), Data: rec}, nil
 
 	case "record.delete":
@@ -253,7 +258,32 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		if next == "done" && d.taskCascadeDoneEnabled(ctx) {
+			if n := d.cascadeTaskDone(ctx, id); n > 0 {
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> done (+%d subtask(s))", id, n), Data: updated}, nil
+			}
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> %s", id, next), Data: updated}, nil
+
+	case "task.complete":
+		id := strArg(args, "id")
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		updated, err := d.store.SetProperty(ctx, rec.Ref(), "status", "done")
+		if err != nil {
+			return Result{}, err
+		}
+		cascaded := 0
+		if boolArg(args, "cascadeSubtasks", true) {
+			cascaded = d.cascadeTaskDone(ctx, id)
+		}
+		msg := fmt.Sprintf("Completed %s", updated.Title())
+		if cascaded > 0 {
+			msg = fmt.Sprintf("Completed %s (+%d subtask(s))", updated.Title(), cascaded)
+		}
+		return Result{ActionID: actionID, Message: msg, Data: updated}, nil
 
 	case "task.tree":
 		id := strArg(args, "id")
@@ -420,7 +450,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		prompt := strArg(args, "prompt")
 		treeBlock := store.FormatTaskTreePrompt(tree)
 		if prompt == "" {
-			prompt = "Work on this task and all its subtasks:\n\n" + treeBlock
+			prompt = "Work through this entire task tree (parent + every subtask) and mark each subtask done via bright/MCP as you finish it:\n\n" + treeBlock
 		} else {
 			prompt = prompt + "\n\n" + treeBlock
 		}
@@ -1405,6 +1435,32 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	}
 
 	return Result{}, fmt.Errorf("no handler registered for action %q", actionID)
+}
+
+func (d *Dispatcher) taskCascadeDoneEnabled(ctx context.Context) bool {
+	s, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "task.cascade_done"})
+	if err != nil {
+		return true
+	}
+	v := strings.ToLower(strings.TrimSpace(s.StringProp("value")))
+	return v != "false" && v != "0" && v != "no" && v != "off"
+}
+
+func (d *Dispatcher) cascadeTaskDone(ctx context.Context, parentID string) int {
+	tree, err := d.store.TaskTree(ctx, parentID)
+	if err != nil || len(tree) <= 1 {
+		return 0
+	}
+	n := 0
+	for _, sub := range tree[1:] {
+		if sub.StringProp("status") == "done" {
+			continue
+		}
+		if _, err := d.store.SetProperty(ctx, sub.Ref(), "status", "done"); err == nil {
+			n++
+		}
+	}
+	return n
 }
 
 func (d *Dispatcher) resolvePomodoro(ctx context.Context, id string) (domain.Record, error) {

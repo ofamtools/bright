@@ -190,7 +190,7 @@ func seedDefaultPipelines(ctx context.Context, s *Store) error {
 		},
 		{
 			"id": "s3-impl", "name": "3. Hill-Climb Impl", "kind": "agent", "harness": "codex",
-			"prompt": "Implement {{taskTitle}} ({{taskId}}) strictly inside ownedGlobs until all locked contract tests turn green. Never modify lockedFiles[].",
+			"prompt": "Implement the entire task tree (parent + every subtask) for {{taskTitle}} ({{taskId}}) strictly inside ownedGlobs until all locked contract tests turn green. Mark each subtask done via bright/MCP as you finish it. Never modify lockedFiles[].",
 		},
 		{
 			"id": "s4-gate", "name": "4. Affected Tests & UX Gate", "kind": "shell",
@@ -207,8 +207,8 @@ func seedDefaultPipelines(ctx context.Context, s *Store) error {
 		},
 		{
 			"id": "s7-land", "name": "7. Conflict-Safe Merge", "kind": "record",
-			"action": "record.set",
-			"args":   map[string]any{"kind": "task", "id": "{{taskId}}", "key": "status", "value": "done"},
+			"action": "task.complete",
+			"args":   map[string]any{"id": "{{taskId}}", "cascadeSubtasks": true},
 		},
 	}
 	if err := ensure(ctx, s, "pipeline", "pipe-tdd-7step", map[string]any{
@@ -1085,6 +1085,13 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "int",
 			"category":    "input",
 			"description": "Milliseconds before an in-progress key chord cancels (0 = no timer; press Esc to cancel).",
+		},
+		"task.cascade_done": {
+			"title":       "Cascade Done to Subtasks",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "tasks",
+			"description": "When a parent task is marked done, automatically mark all of its descendant subtasks done too.",
 		},
 	}
 }

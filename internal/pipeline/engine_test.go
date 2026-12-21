@@ -266,18 +266,19 @@ func TestPipelineEnvVarsAndSignalStepCompletion(t *testing.T) {
 		t.Fatalf("expected running step 1 with paneId and stepToken")
 	}
 
-	// Verify the spawned shell pane actually inherited BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, BRIGHT_STEP_TOKEN!
+	// Wait briefly for login shell prompt to initialize, then verify BRIGHT_* env vars!
+	time.Sleep(250 * time.Millisecond)
 	_ = m.SendLine(paneID, "echo ENV:$BRIGHT_RUN_ID:$BRIGHT_STEP_ID:$BRIGHT_PANE_ID:$BRIGHT_STEP_TOKEN", true)
 	wantLine := "ENV:" + runID + ":st-env:" + paneID + ":" + stepToken
 	sawEnv := false
-	deadline = time.Now().Add(3 * time.Second)
+	deadline = time.Now().Add(4 * time.Second)
 	for time.Now().Before(deadline) {
 		snap, _ := m.SnapshotText(paneID)
 		if len(snap) > 0 && containsText(snap, wantLine) {
 			sawEnv = true
 			break
 		}
-		time.Sleep(40 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 	}
 	if !sawEnv {
 		snap, _ := m.SnapshotText(paneID)
