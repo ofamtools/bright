@@ -49,7 +49,12 @@ func DecodeKeys(buf []byte) []Key {
 				i += 3
 				continue
 			}
-			// Alt + backspace or Alt + rune
+			// Alt + enter (newline without submit) or Alt + backspace or Alt + rune
+			if next == '\r' || next == '\n' {
+				out = append(out, Key{Name: "alt+enter", Raw: []byte{0x1b, next}})
+				i += 2
+				continue
+			}
 			if next == 0x7f || next == 0x08 {
 				out = append(out, Key{Name: "alt+backspace", Raw: []byte{0x1b, next}})
 				i += 2
@@ -64,14 +69,20 @@ func DecodeKeys(buf []byte) []Key {
 
 		// Control bytes
 		switch b {
-		case '\r', '\n':
+		case '\r':
 			out = append(out, Key{Name: "enter", Raw: []byte{b}})
+			i++
+		case '\n':
+			out = append(out, Key{Name: "ctrl+j", Raw: []byte{b}})
 			i++
 		case '\t':
 			out = append(out, Key{Name: "tab", Raw: []byte{b}})
 			i++
 		case 0x7f, 0x08:
 			out = append(out, Key{Name: "backspace", Raw: []byte{b}})
+			i++
+		case 0x1f:
+			out = append(out, Key{Name: "ctrl+_", Raw: []byte{b}})
 			i++
 		case ' ':
 			out = append(out, Key{Name: "space", Rune: ' ', Raw: []byte{' '}})
@@ -128,6 +139,14 @@ func decodeCSI(seq []byte) Key {
 		return Key{Name: "alt+right", Raw: raw}
 	case "1;3D":
 		return Key{Name: "alt+left", Raw: raw}
+	case "200~":
+		return Key{Name: "paste_start", Raw: raw}
+	case "201~":
+		return Key{Name: "paste_end", Raw: raw}
+	case "13;2u", "27;2;13~":
+		return Key{Name: "shift+enter", Raw: raw}
+	case "13;3u", "27;3;13~":
+		return Key{Name: "alt+enter", Raw: raw}
 	default:
 		return Key{Name: "csi:" + body, Raw: raw}
 	}

@@ -138,9 +138,14 @@ type uiState struct {
 	feedTaskOnly      bool
 	feedSignalsView   bool
 	composerBuf       *textedit.Buffer
+	composerHistory   []string
+	composerHistIdx   int
+	composerDraft     string
 	composerProfileID string
 	composerTaskID    string
 	composerTgt       string // "" = new pane, else pane ID
+	pasting           bool
+	overlayDrafts     map[string]string
 
 	// Agents multiplexer workspaces, zoom, and interactive context sidebar
 	agentIdx           int
@@ -186,6 +191,7 @@ func newUIState() *uiState {
 		searchBuf:         textedit.New(""),
 		composerBuf:       textedit.New(""),
 		overlayBuf:        textedit.New(""),
+		overlayDrafts:     map[string]string{},
 		taskEditBuf:       textedit.New(""),
 		composerProfileID: "claude-opus",
 		muxLayout:         "grid",

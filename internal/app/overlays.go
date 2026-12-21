@@ -441,6 +441,11 @@ func fuzzySubseq(hay, needle string) bool {
 }
 
 func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)) {
+	if initial == "" && a.ui.overlayDrafts != nil {
+		if saved := a.ui.overlayDrafts[title]; saved != "" {
+			initial = saved
+		}
+	}
 	a.ui.overlay = overlayInput
 	a.ui.overlayInsert = true
 	a.ui.dialog = &inputDialog{
@@ -449,6 +454,22 @@ func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)
 		buf:      textedit.New(initial),
 		onSubmit: onSubmit,
 	}
+}
+
+func (a *App) saveOverlayInputDraft() {
+	if a.ui.dialog == nil {
+		return
+	}
+	text := strings.TrimSpace(a.ui.dialog.buf.String())
+	if text == "" {
+		return
+	}
+	if a.ui.overlayDrafts == nil {
+		a.ui.overlayDrafts = map[string]string{}
+	}
+	a.ui.overlayDrafts[a.ui.dialog.title] = a.ui.dialog.buf.String()
+	a.recordPromptHistory(text)
+	a.saveComposerDraft()
 }
 
 func (a *App) handleOverlayKey(k keymap.Key) {
@@ -464,13 +485,30 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 				a.ui.dialog.buf.ClampNormal()
 				return
 			}
+			a.saveOverlayInputDraft()
 			a.ui.overlay = overlayNone
 			a.ui.dialog = nil
 			return
 		}
+		if k.Name == "alt+enter" || k.Name == "shift+enter" || k.Name == "ctrl+j" {
+			if a.ui.overlayInsert {
+				a.ui.dialog.buf.InsertText("\n")
+				return
+			}
+		}
 		if k.Name == "enter" {
+			if a.ui.pasting {
+				a.ui.dialog.buf.InsertText(" ")
+				return
+			}
 			fn := a.ui.dialog.onSubmit
+			title := a.ui.dialog.title
 			val := a.ui.dialog.buf.String()
+			if strings.TrimSpace(val) != "" {
+				a.recordPromptHistory(val)
+				a.saveComposerDraft()
+			}
+			delete(a.ui.overlayDrafts, title)
 			a.ui.overlay = overlayNone
 			a.ui.dialog = nil
 			if fn != nil {
@@ -483,6 +521,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			return
 		}
 		if k.Name == "q" {
+			a.saveOverlayInputDraft()
 			a.ui.overlay = overlayNone
 			a.ui.dialog = nil
 			return

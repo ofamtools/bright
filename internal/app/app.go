@@ -89,6 +89,7 @@ func New(opts Options) *App {
 	a.store.Subscribe(func(_ domain.Event) {
 		a.markDirty()
 	})
+	a.loadComposerDraft()
 	return a
 }
 
@@ -163,7 +164,8 @@ func (a *App) Run(ctx context.Context) error {
 		return fmt.Errorf("enter raw mode: %w", err)
 	}
 	defer func() {
-		_, _ = os.Stdout.WriteString("\x1b[?25h\x1b[?1049l\x1b[0m")
+		a.saveComposerDraft()
+		_, _ = os.Stdout.WriteString("\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
 		if a.scheduler != nil {
 			a.scheduler.Stop()
@@ -177,8 +179,9 @@ func (a *App) Run(ctx context.Context) error {
 		a.scheduler.Start()
 	}
 
-	// Enter alternate screen buffer and hide cursor cleanly.
-	_, _ = os.Stdout.WriteString("\x1b[?1049h\x1b[?25l\x1b[2J")
+	// Enter alternate screen buffer, enable bracketed paste so pasted newlines never
+	// accidentally submit prompts, and hide cursor cleanly.
+	_, _ = os.Stdout.WriteString("\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[2J")
 	if w, h, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
 		a.screen.Resize(w, h)
 	}
@@ -480,6 +483,19 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
+	// Track bracketed paste boundaries so pasted newlines never accidentally submit!
+	if k.Name == "paste_start" {
+		a.ui.pasting = true
+		return
+	}
+	if k.Name == "paste_end" {
+		a.ui.pasting = false
+		if a.ui.page == pageFeed && a.ui.majorMode == "insert" {
+			a.saveComposerDraft()
+		}
+		return
+	}
+
 	// 2. Overlay input mode
 	if a.ui.overlay != overlayNone {
 		a.handleOverlayKey(k)
@@ -493,7 +509,11 @@ func (a *App) handleKey(k keymap.Key) {
 			a.ui.searchEditing = false
 			a.ui.searchBuf.Clear()
 		case "enter":
-			a.ui.searchEditing = false
+			if a.ui.pasting {
+				a.ui.searchBuf.InsertText(" ")
+			} else {
+				a.ui.searchEditing = false
+			}
 		default:
 			a.ui.searchBuf.HandleReadline(k)
 		}
@@ -506,17 +526,37 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
-	// 5. Feed Prompt Composer Vim INSERT mode (full GNU Readline editing)
+	// 5. Feed Prompt Composer Vim INSERT mode (full GNU Readline editing + history + draft autosave)
 	if a.ui.majorMode == "insert" && a.ui.page == pageFeed {
 		switch k.Name {
 		case "esc":
 			a.ui.majorMode = "normal"
 			a.ui.composerBuf.ClampNormal()
-		case "enter", "ctrl+s":
+			a.saveComposerDraft()
+		case "alt+enter", "shift+enter", "ctrl+j":
+			a.ui.composerBuf.InsertText("\n")
+			a.saveComposerDraft()
+		case "enter":
+			if a.ui.pasting {
+				a.ui.composerBuf.InsertText("\n")
+				return
+			}
 			a.submitFeedPrompt()
 			a.ui.majorMode = "normal"
+		case "ctrl+s":
+			a.submitFeedPrompt()
+			a.ui.majorMode = "normal"
+		case "ctrl+p", "up":
+			a.composerHistoryStep(-1)
+		case "ctrl+n", "down":
+			a.composerHistoryStep(1)
 		default:
-			a.ui.composerBuf.HandleReadline(k)
+			if a.ui.composerBuf.HandleReadline(k) {
+				a.ui.composerHistIdx = len(a.ui.composerHistory)
+				if !a.ui.pasting {
+					a.saveComposerDraft()
+				}
+			}
 		}
 		return
 	}
@@ -760,12 +800,13 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode
 		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
 			switch k.Name {
-			case "i", "a", "A", "C", "D", "x", "w", "b", "e", "0", "^", "$", "h", "l", "left", "right":
+			case "i", "a", "A", "C", "D", "x", "u", "w", "b", "e", "0", "^", "$", "h", "l", "left", "right":
 				cnt := a.takeVimCount(1)
 				if consumed, enterIns := a.ui.composerBuf.HandleVimMotion(k.Name, cnt); consumed {
 					if enterIns {
 						a.ui.majorMode = "insert"
 					}
+					a.saveComposerDraft()
 					return
 				}
 			}
@@ -1794,14 +1835,101 @@ func (a *App) cycleComposerTarget() {
 	a.ui.composerTgt = ""
 }
 
+func (a *App) loadComposerDraft() {
+	if a.store == nil {
+		return
+	}
+	rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "draft", ID: "composer"})
+	if err != nil {
+		return
+	}
+	if text := rec.StringProp("text"); text != "" {
+		a.ui.composerBuf.Set(text)
+	}
+	if hist, ok := rec.Props["history"].([]any); ok {
+		for _, item := range hist {
+			if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
+				a.ui.composerHistory = append(a.ui.composerHistory, s)
+			}
+		}
+		a.ui.composerHistIdx = len(a.ui.composerHistory)
+	}
+}
+
+func (a *App) saveComposerDraft() {
+	if a.store == nil {
+		return
+	}
+	hist := a.ui.composerHistory
+	if len(hist) > 50 {
+		hist = hist[len(hist)-50:]
+	}
+	_, _ = a.store.Upsert(context.Background(), "draft", "composer", map[string]any{
+		"title":   "Feed Prompt Draft",
+		"text":    a.ui.composerBuf.String(),
+		"history": hist,
+	})
+}
+
+func (a *App) recordPromptHistory(text string) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return
+	}
+	if n := len(a.ui.composerHistory); n == 0 || a.ui.composerHistory[n-1] != text {
+		a.ui.composerHistory = append(a.ui.composerHistory, text)
+		if len(a.ui.composerHistory) > 50 {
+			a.ui.composerHistory = a.ui.composerHistory[len(a.ui.composerHistory)-50:]
+		}
+	}
+	a.ui.composerHistIdx = len(a.ui.composerHistory)
+}
+
+func (a *App) composerHistoryStep(delta int) {
+	h := a.ui.composerHistory
+	if len(h) == 0 {
+		return
+	}
+	if a.ui.composerHistIdx == len(h) {
+		a.ui.composerDraft = a.ui.composerBuf.String()
+	}
+	next := a.ui.composerHistIdx + delta
+	if next < 0 {
+		next = 0
+	}
+	if next > len(h) {
+		next = len(h)
+	}
+	a.ui.composerHistIdx = next
+	if next == len(h) {
+		a.ui.composerBuf.Set(a.ui.composerDraft)
+	} else {
+		a.ui.composerBuf.Set(h[next])
+	}
+	a.saveComposerDraft()
+}
+
 func (a *App) submitFeedPrompt() {
 	text := strings.TrimSpace(a.ui.composerBuf.String())
 	if text == "" {
 		return
 	}
-	a.ui.composerBuf.Clear()
+	// Always preserve in prompt history BEFORE attempting send/spawn so text can NEVER be lost.
+	a.recordPromptHistory(text)
+
 	if a.ui.composerTgt != "" {
-		a.runAction("pane.send", map[string]any{"id": a.ui.composerTgt, "text": text})
+		res, err := a.dispatcher.Execute(context.Background(), "pane.send", map[string]any{"id": a.ui.composerTgt, "text": text})
+		if err != nil {
+			// Target pane may have exited — KEEP the prompt intact and reset stale target!
+			a.ui.composerTgt = ""
+			a.saveComposerDraft()
+			a.setStatus("Send failed ("+err.Error()+") — prompt kept! Press Enter to launch fresh pane", true)
+			return
+		}
+		a.ui.composerBuf.Clear()
+		a.ui.composerDraft = ""
+		a.saveComposerDraft()
+		a.setStatus(res.Message, false)
 		return
 	}
 	prof := a.activeProfile()
@@ -1827,9 +1955,14 @@ func (a *App) submitFeedPrompt() {
 		"prompt":  fullPrompt,
 	})
 	if err != nil {
-		a.setStatus("Agent spawn failed: "+err.Error(), true)
+		// NEVER clear composerBuf when spawn fails!
+		a.saveComposerDraft()
+		a.setStatus("Agent spawn failed ("+err.Error()+") — prompt kept in composer", true)
 		return
 	}
+	a.ui.composerBuf.Clear()
+	a.ui.composerDraft = ""
+	a.saveComposerDraft()
 	if pRec, ok := res.Data.(domain.Record); ok {
 		a.ui.composerTgt = pRec.ID
 	}

@@ -157,7 +157,18 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	y += 2
 
 	// Embedded Vim-modal Task-Anchored Prompt Composer Box
-	compH := 5
+	// Task-Anchored Multi-Line Prompt Composer (auto-grows up to 6 lines so long prompts are never clipped)
+	compText := a.ui.composerBuf.String()
+	textW := max(contentW-4, 16)
+	wrapped, curRow, curCol := wrapComposerText(compText, a.ui.composerBuf.Cursor(), textW)
+	visLines := len(wrapped)
+	if visLines < 1 {
+		visLines = 1
+	}
+	if visLines > 6 {
+		visLines = 6
+	}
+	compH := visLines + 4 // border top + header row + visLines + pills row + border bottom
 	compRect := render.Rect{X: padX, Y: y, W: contentW, H: compH}
 	borderCol := pal.Border
 	modeBadgeBG := pal.SurfaceHi
@@ -170,21 +181,40 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		modeLabel = "INSERT · FOCUSED"
 	}
 	a.screen.DrawBox(compRect, borderCol, pal.Surface, true)
-	mx := a.screen.DrawBadge(padX+2, y+1, padX+contentW-2, modeLabel, modeBadgeFG, modeBadgeBG, true) + 1
-	compText := a.ui.composerBuf.String()
+	hx := a.screen.DrawBadge(padX+2, y+1, padX+contentW-2, modeLabel, modeBadgeFG, modeBadgeBG, true) + 1
+	hintText := "enter send · alt+enter newline · ctrl+p history · ctrl+_ undo"
+	if compText != "" {
+		hintText = fmt.Sprintf("%d chars · draft auto-saved · %s", len([]rune(compText)), hintText)
+	}
+	a.screen.DrawTruncated(hx, y+1, padX+contentW-2-hx, hintText, pal.Muted, pal.Surface, 0)
+
+	// Render wrapped composer lines (scrolling to keep cursor row visible)
+	scrollRow := 0
+	if curRow >= visLines {
+		scrollRow = curRow - visLines + 1
+	}
 	if compText == "" {
-		a.screen.DrawTruncated(mx, y+1, contentW-16, "compose prompt (auto-includes task & subtasks) — i insert · enter sends", pal.Muted, pal.Surface, vt.AttrItalic)
+		a.screen.DrawTruncated(padX+2, y+2, textW, "compose prompt (auto-includes task & subtasks) — i insert · enter sends", pal.Muted, pal.Surface, vt.AttrItalic)
 		if a.ui.majorMode == "insert" && !a.ui.taskEditing {
-			a.screen.SetCursor(mx, y+1, true)
+			a.screen.SetCursor(padX+2, y+2, true)
 		}
 	} else {
-		a.screen.DrawTruncated(mx, y+1, contentW-16, compText, pal.Text, pal.Surface, 0)
+		for row := 0; row < visLines; row++ {
+			idx := scrollRow + row
+			if idx >= len(wrapped) {
+				break
+			}
+			a.screen.DrawTruncated(padX+2, y+2+row, textW, wrapped[idx], pal.Text, pal.Surface, 0)
+		}
 		if a.ui.majorMode == "insert" && !a.ui.taskEditing {
-			a.screen.SetCursor(mx+min(a.ui.composerBuf.Cursor(), contentW-17), y+1, true)
+			screenRow := y + 2 + (curRow - scrollRow)
+			screenCol := padX + 2 + min(curCol, textW-1)
+			a.screen.SetCursor(screenCol, screenRow, true)
 		}
 	}
 
 	// Task + Target + Model Profile pills row
+	pillsY := y + 2 + visLines
 	taskPill := a.taskTitleByID(a.ui.composerTaskID)
 	if taskPill == "" {
 		taskPill = "none"
@@ -201,12 +231,12 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	}
 	prof := a.activeProfile()
 	px := padX + 2
-	px = a.screen.DrawText(px, y+3, 8, "p Task ", pal.Amber, pal.Surface, vt.AttrBold)
-	px = a.screen.DrawBadge(px, y+3, padX+contentW-2, taskPill, pal.Bg, pal.Amber, true) + 1
-	px = a.screen.DrawText(px, y+3, 10, "t Target ", pal.Cyan, pal.Surface, vt.AttrBold)
-	px = a.screen.DrawBadge(px, y+3, padX+contentW-2, tgt, pal.Bg, pal.Cyan, true) + 1
-	px = a.screen.DrawText(px, y+3, 11, "m Profile ", pal.Violet, pal.Surface, vt.AttrBold)
-	a.screen.DrawBadge(px, y+3, padX+contentW-2, prof.Title(), pal.Bg, pal.Violet, true)
+	px = a.screen.DrawText(px, pillsY, 8, "p Task ", pal.Amber, pal.Surface, vt.AttrBold)
+	px = a.screen.DrawBadge(px, pillsY, padX+contentW-2, taskPill, pal.Bg, pal.Amber, true) + 1
+	px = a.screen.DrawText(px, pillsY, 10, "t Target ", pal.Cyan, pal.Surface, vt.AttrBold)
+	px = a.screen.DrawBadge(px, pillsY, padX+contentW-2, tgt, pal.Bg, pal.Cyan, true) + 1
+	px = a.screen.DrawText(px, pillsY, 11, "m Profile ", pal.Violet, pal.Surface, vt.AttrBold)
+	a.screen.DrawBadge(px, pillsY, padX+contentW-2, prof.Title(), pal.Bg, pal.Violet, true)
 	y += compH + 1
 
 	// Signals / Questions / Artifacts View (`Q` toggle)
@@ -502,4 +532,48 @@ func splitNonEmpty(s string) []string {
 		}
 	}
 	return out
+}
+
+// wrapComposerText wraps a rune buffer into fixed-width lines while computing the
+// visual (row, col) of the rune cursor so multi-line prompts never vanish off-screen.
+func wrapComposerText(text string, cursor, width int) ([]string, int, int) {
+	if width < 4 {
+		width = 4
+	}
+	runes := []rune(text)
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor > len(runes) {
+		cursor = len(runes)
+	}
+	lines := []string{""}
+	var cur []rune
+	curRow, curCol := 0, 0
+	placed := false
+	for i, r := range runes {
+		if i == cursor {
+			curRow = len(lines) - 1
+			curCol = len(cur)
+			placed = true
+		}
+		if r == '\n' {
+			lines[len(lines)-1] = string(cur)
+			lines = append(lines, "")
+			cur = cur[:0]
+			continue
+		}
+		if len(cur) >= width {
+			lines[len(lines)-1] = string(cur)
+			lines = append(lines, "")
+			cur = cur[:0]
+		}
+		cur = append(cur, r)
+	}
+	lines[len(lines)-1] = string(cur)
+	if !placed {
+		curRow = len(lines) - 1
+		curCol = len(cur)
+	}
+	return lines, curRow, curCol
 }

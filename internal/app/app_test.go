@@ -316,3 +316,77 @@ func TestTaskRunPipelineOpensReusablePicker(t *testing.T) {
 		t.Fatalf("expected default reusable pipe-tdd-7step in picker, got %+v", a.ui.picker.items)
 	}
 }
+
+func TestPromptNeverLostDraftUndoPasteAndHistory(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(140, 42)
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	// Switch to Feed and enter INSERT mode
+	a.HandleKeyForTest(keymap.Key{Name: "]", Rune: ']'})
+	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+
+	// 1. Bracketed paste with newlines must NOT submit prematurely!
+	a.HandleKeyForTest(keymap.Key{Name: "paste_start"})
+	for _, r := range "line one" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	for _, r := range "line two" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "paste_end"})
+	if a.ui.majorMode != "insert" || a.ui.composerBuf.String() != "line one\nline two" {
+		t.Fatalf("bracketed paste broke prompt: mode=%s buf=%q", a.ui.majorMode, a.ui.composerBuf.String())
+	}
+
+	// 2. Accidental ctrl+u in INSERT is recoverable with ctrl+_ undo
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+	if a.ui.composerBuf.String() != "" {
+		t.Fatalf("expected ctrl+u to clear before undo, got %q", a.ui.composerBuf.String())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+_"})
+	if a.ui.composerBuf.String() != "line one\nline two" {
+		t.Fatalf("ctrl+_ undo failed to restore prompt: %q", a.ui.composerBuf.String())
+	}
+
+	// 3. Accidental D in NORMAL mode is recoverable with u
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	a.HandleKeyForTest(keymap.Key{Name: "0", Rune: '0'})
+	a.HandleKeyForTest(keymap.Key{Name: "D", Rune: 'D'})
+	if a.ui.composerBuf.String() != "" {
+		t.Fatalf("expected D to delete prompt before undo, got %q", a.ui.composerBuf.String())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	if a.ui.composerBuf.String() != "line one\nline two" {
+		t.Fatalf("Vim u undo failed to restore prompt: %q", a.ui.composerBuf.String())
+	}
+
+	// 4. Failed send to a dead/stale target pane MUST KEEP prompt intact!
+	a.ui.composerTgt = "pane-dead-999"
+	a.HandleKeyForTest(keymap.Key{Name: "A", Rune: 'A'})
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.composerBuf.String() != "line one\nline two" {
+		t.Fatalf("failed send wiped composer prompt! got %q", a.ui.composerBuf.String())
+	}
+	if a.ui.composerTgt != "" {
+		t.Fatalf("expected stale target cleared after failed send, got %q", a.ui.composerTgt)
+	}
+
+	// 5. Draft auto-persists in SQLite and restores into a fresh App instance!
+	a2 := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	if got := a2.ui.composerBuf.String(); got != "line one\nline two" {
+		t.Fatalf("expected persisted draft restored on restart, got %q", got)
+	}
+}

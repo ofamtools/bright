@@ -6,13 +6,20 @@ import (
 	"bright/internal/keymap"
 )
 
-// Buffer is a strictly encapsulated single-line text editor supporting full
-// GNU Readline bindings in insert/input modes and Vim motions in normal mode.
+type undoSnap struct {
+	runes  []rune
+	cursor int
+}
+
+// Buffer is a strictly encapsulated text editor supporting full
+// GNU Readline bindings in insert/input modes, Vim motions in normal mode,
+// and an undo stack so accidental deletions are always recoverable.
 // Zero exported fields.
 type Buffer struct {
-	runes    []rune
-	cursor   int
-	killRing string
+	runes     []rune
+	cursor    int
+	killRing  string
+	undoStack []undoSnap
 }
 
 // New creates a Buffer initialized with text and cursor at the end.
@@ -41,14 +48,58 @@ func (b *Buffer) Cursor() int {
 
 // Set replaces the buffer content and places the cursor at the end.
 func (b *Buffer) Set(s string) {
+	if len(b.runes) > 0 {
+		b.pushUndo()
+	}
 	b.runes = []rune(s)
 	b.cursor = len(b.runes)
 }
 
 // Clear empties the buffer and resets the cursor to 0.
 func (b *Buffer) Clear() {
+	if len(b.runes) > 0 {
+		b.pushUndo()
+	}
 	b.runes = nil
 	b.cursor = 0
+}
+
+// InsertText inserts arbitrary text (including pasted text or newlines) at the cursor.
+func (b *Buffer) InsertText(s string) {
+	if s == "" {
+		return
+	}
+	b.pushUndo()
+	b.insertRunes([]rune(s))
+}
+
+// CanUndo reports whether the buffer has a recorded undo snapshot.
+func (b *Buffer) CanUndo() bool {
+	return len(b.undoStack) > 0
+}
+
+// Undo restores the previous buffer state from the undo stack.
+func (b *Buffer) Undo() bool {
+	if len(b.undoStack) == 0 {
+		return false
+	}
+	last := b.undoStack[len(b.undoStack)-1]
+	b.undoStack = b.undoStack[:len(b.undoStack)-1]
+	b.runes = last.runes
+	b.cursor = last.cursor
+	if b.cursor > len(b.runes) {
+		b.cursor = len(b.runes)
+	}
+	return true
+}
+
+func (b *Buffer) pushUndo() {
+	cp := make([]rune, len(b.runes))
+	copy(cp, b.runes)
+	b.undoStack = append(b.undoStack, undoSnap{runes: cp, cursor: b.cursor})
+	if len(b.undoStack) > 64 {
+		b.undoStack = b.undoStack[len(b.undoStack)-64:]
+	}
 }
 
 // ClampNormal ensures cursor sits on a valid rune in Vim normal mode (0..Len-1).
@@ -93,17 +144,20 @@ func (b *Buffer) HandleReadline(k keymap.Key) bool {
 		return true
 	case "backspace", "ctrl+h":
 		if b.cursor > 0 {
+			b.pushUndo()
 			b.runes = append(b.runes[:b.cursor-1], b.runes[b.cursor:]...)
 			b.cursor--
 		}
 		return true
 	case "delete", "ctrl+d":
 		if b.cursor < len(b.runes) {
+			b.pushUndo()
 			b.runes = append(b.runes[:b.cursor], b.runes[b.cursor+1:]...)
 		}
 		return true
 	case "ctrl+w", "alt+backspace":
 		if b.cursor > 0 {
+			b.pushUndo()
 			start := b.prevWordPos(b.cursor)
 			b.killRing = string(b.runes[start:b.cursor])
 			b.runes = append(b.runes[:start], b.runes[b.cursor:]...)
@@ -112,6 +166,7 @@ func (b *Buffer) HandleReadline(k keymap.Key) bool {
 		return true
 	case "alt+d":
 		if b.cursor < len(b.runes) {
+			b.pushUndo()
 			end := b.nextWordEndPos(b.cursor)
 			b.killRing = string(b.runes[b.cursor:end])
 			b.runes = append(b.runes[:b.cursor], b.runes[end:]...)
@@ -119,6 +174,7 @@ func (b *Buffer) HandleReadline(k keymap.Key) bool {
 		return true
 	case "ctrl+u":
 		if b.cursor > 0 {
+			b.pushUndo()
 			b.killRing = string(b.runes[:b.cursor])
 			b.runes = append([]rune(nil), b.runes[b.cursor:]...)
 			b.cursor = 0
@@ -126,17 +182,23 @@ func (b *Buffer) HandleReadline(k keymap.Key) bool {
 		return true
 	case "ctrl+k":
 		if b.cursor < len(b.runes) {
+			b.pushUndo()
 			b.killRing = string(b.runes[b.cursor:])
 			b.runes = b.runes[:b.cursor]
 		}
 		return true
 	case "ctrl+y":
 		if b.killRing != "" {
+			b.pushUndo()
 			b.insertRunes([]rune(b.killRing))
 		}
 		return true
+	case "ctrl+_":
+		b.Undo()
+		return true
 	case "ctrl+t":
 		if len(b.runes) >= 2 && b.cursor > 0 {
+			b.pushUndo()
 			pos := b.cursor
 			if pos == len(b.runes) {
 				pos--
@@ -205,6 +267,9 @@ func (b *Buffer) HandleVimMotion(keyName string, count int) (bool, bool) {
 		b.ClampNormal()
 		return true, false
 	case "x":
+		if b.cursor < len(b.runes) {
+			b.pushUndo()
+		}
 		for i := 0; i < count && b.cursor < len(b.runes); i++ {
 			b.killRing = string(b.runes[b.cursor : b.cursor+1])
 			b.runes = append(b.runes[:b.cursor], b.runes[b.cursor+1:]...)
@@ -213,6 +278,7 @@ func (b *Buffer) HandleVimMotion(keyName string, count int) (bool, bool) {
 		return true, false
 	case "D":
 		if b.cursor < len(b.runes) {
+			b.pushUndo()
 			b.killRing = string(b.runes[b.cursor:])
 			b.runes = b.runes[:b.cursor]
 		}
@@ -220,10 +286,17 @@ func (b *Buffer) HandleVimMotion(keyName string, count int) (bool, bool) {
 		return true, false
 	case "C":
 		if b.cursor < len(b.runes) {
+			b.pushUndo()
 			b.killRing = string(b.runes[b.cursor:])
 			b.runes = b.runes[:b.cursor]
 		}
 		return true, true
+	case "u":
+		if b.Undo() {
+			b.ClampNormal()
+			return true, false
+		}
+		return false, false
 	case "a":
 		if b.cursor < len(b.runes) {
 			b.cursor++
