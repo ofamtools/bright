@@ -15,5 +15,8 @@ func Sets() []proto.Set {
 		newSet("tui-design-hyperskills", "Honest instruments",
 			"The skill starts from the data and its state, so these are measuring tools: charts with units and ages, gaps that are not zeros, and operations that say sent, done or unknown.",
 			newDashboard, newColumns, newWaterfall, newWorkspace, newBatch, newScope),
+		newSet("tui-design-pageton", "Every state designed",
+			"The skill asks for a premium product, not a debug console: one accent, two cells of margin, the same status bar everywhere, and a designed screen for empty, loading, failed and finished.",
+			newOverview, newGrid, newTaskRecord, newTaskForm, newPalette, newImporter),
 	}
 }
