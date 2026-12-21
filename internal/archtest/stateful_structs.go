@@ -46,6 +46,7 @@ func StatefulStructs() map[string][]string {
 		"internal/app/state.go":           {"uiState", "dataCache"},
 		"internal/app/form.go":            {"recordForm", "formDropdown"},
 		"internal/app/forms.go":           {"formDraft"},
+		"internal/app/prototype_shelf.go": {"prototypesPage", "prototypeShelf", "prototypeSlot"},
 	}
 }
 

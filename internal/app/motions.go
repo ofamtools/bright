@@ -54,6 +54,9 @@ func (a *App) inputMode() string {
 	if a.ui.searchEditing {
 		return "insert"
 	}
+	if a.prototypeLive() {
+		return "live"
+	}
 	return a.ui.majorMode
 }
 
@@ -244,6 +247,8 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 			return list(&a.ui.qItemIdx, len(g.questions)+1, max(1, (body-6)/5))
 		}
 		return motionTarget{}
+	case pagePrototypes:
+		return a.prototypeTarget(body)
 	case pageShow:
 		return list(&a.ui.showIdx, len(a.showPageItems()), body-8)
 	}
@@ -298,6 +303,8 @@ func (a *App) moveColumn(step int) {
 		a.ui.cfgRowIdx = 0
 	case pageQuestions:
 		a.questionHorizontal(step)
+	case pagePrototypes:
+		a.prototypes.stepSkill(step)
 	case pagePipelines:
 		if n := len(a.ui.cache.pipelines); n > 0 {
 			a.ui.pipeIdx = cycle(a.ui.pipeIdx, step, n)
@@ -336,6 +343,10 @@ func (a *App) applyMotion(args domain.Record) {
 			buf.HandleVimMotion(key, max(step, -step))
 			return
 		}
+	}
+	if unit == "group" {
+		a.moveGroup(step)
+		return
 	}
 	t := a.motionTarget(a.baseFacts())
 	if !motionTargetHasCursor(t) {

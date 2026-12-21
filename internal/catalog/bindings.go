@@ -151,5 +151,11 @@ const bindingJSON = `[
   {"id":"bind.page.alt7","key":"alt+7","mode":"normal","action":"ui.page.goto","label":"page 7","args":{"page":"7"},"priority":10},
   {"id":"bind.page.g8","key":"g 8","mode":"normal","action":"ui.page.goto","label":"page 8","args":{"page":"8"},"priority":10},
   {"id":"bind.page.alt8","key":"alt+8","mode":"normal","action":"ui.page.goto","label":"page 8","args":{"page":"8"},"priority":10},
-  {"id":"bind.page.gq","key":"g q","mode":"normal","action":"ui.page.goto","label":"questions","args":{"page":"questions"},"priority":10}
+  {"id":"bind.page.gq","key":"g q","mode":"normal","action":"ui.page.goto","label":"questions","args":{"page":"questions"},"priority":10},
+  {"id":"bind.page.g9","key":"g 9","mode":"normal","action":"ui.page.goto","label":"page 9","args":{"page":"9"},"priority":10},
+  {"id":"bind.page.alt9","key":"alt+9","mode":"normal","action":"ui.page.goto","label":"page 9","args":{"page":"9"},"priority":10},
+  {"id":"bind.page.gm","key":"g m","mode":"normal","action":"ui.page.goto","label":"prototypes","args":{"page":"prototypes"},"priority":10},
+  {"id":"bind.prototype.model_prev","key":"H","mode":"normal","action":"ui.motion","label":"prev model","when":"page==prototypes && !hasFocus","args":{"unit":"group","delta":-1},"priority":30},
+  {"id":"bind.prototype.model_next","key":"L","mode":"normal","action":"ui.motion","label":"next model","when":"page==prototypes && !hasFocus","args":{"unit":"group","delta":1},"priority":30},
+  {"id":"bind.prototype.leave","key":"ctrl+g","mode":"live","action":"ui.prototype.live","label":"back to browsing","args":{"live":false},"priority":10}
 ]`
