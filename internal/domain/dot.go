@@ -146,7 +146,7 @@ func BuildDotSpecs(owner Record, propNames []string, rels []Relation, lookup fun
 		}
 		seen[ref] = true
 		rec, ok := lookup(ref)
-		if !ok {
+		if !ok || rec.BoolProp("archived") {
 			return
 		}
 		schema, _ := schemaOf(rec.Kind)

@@ -587,15 +587,20 @@ func TestDotDeleteSparesTheParent(t *testing.T) {
 	h.focusDot(dotsDoc)
 	h.press(";")
 	h.chooseAction("record.delete")
-	ctx := context.Background()
-	if _, err := h.st.Get(ctx, dotsOwner); err != nil {
-		t.Errorf("deleting a Dot's record deleted its parent: %v", err)
+	if h.a.ui.overlay != overlayConfirm {
+		t.Fatalf("expected confirmation dialog for destructive record.delete, got overlay %q", h.a.ui.overlay)
 	}
-	if _, err := h.st.Get(ctx, dotsDoc); err == nil {
-		t.Errorf("the focused Dot's record still exists (status %q)", h.a.ui.statusMsg)
+	h.press("y")
+	ctx := context.Background()
+	owner, err := h.st.Get(ctx, dotsOwner)
+	if err != nil || owner.BoolProp("archived") {
+		t.Errorf("deleting a Dot's record affected its parent: err=%v archived=%v", err, owner.BoolProp("archived"))
+	}
+	if doc, err := h.st.Get(ctx, dotsDoc); err == nil && !doc.BoolProp("archived") {
+		t.Errorf("the focused Dot's record is still active (status %q)", h.a.ui.statusMsg)
 	}
 	if f := h.dotFacts(); f.Count != 3 || f.ID == dotsDoc.ID {
-		t.Errorf("facts = %+v, want the deleted Dot gone", f)
+		t.Errorf("facts = %+v, want the deleted/archived Dot gone", f)
 	}
 }
 
