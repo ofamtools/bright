@@ -71,30 +71,51 @@ type paneSession struct {
 	startedAt  time.Time
 	lastOutput time.Time
 	needsInput bool
+	lastStatus string
+	lastScanEp uint64
 }
 
+// StateChangeFunc is notified off-thread whenever a live pane changes lifecycle state
+// (running -> idle / needs_input / exited) or produces new screen text to scan.
+type StateChangeFunc func(info PaneInfo, plainText string)
+
 // Multiplexer manages multiple concurrent PTY agent/shell sessions with zero-lag
-// background I/O readers and coalesced dirty notifications. Strictly encapsulated.
+// background I/O readers, coalesced dirty notifications, and active agent state tracking.
+// Strictly encapsulated.
 type Multiplexer struct {
-	mu      sync.RWMutex
-	panes   map[string]*paneSession
-	order   []string
-	onDirty func(paneID string)
+	mu            sync.RWMutex
+	panes         map[string]*paneSession
+	order         []string
+	onDirty       func(paneID string)
+	onStateChange StateChangeFunc
+	stopCh        chan struct{}
+	stopOnce      sync.Once
 }
 
 // New creates a new Multiplexer. onDirty is called (non-blocking) whenever a pane
 // produces output or changes lifecycle state.
 func New(onDirty func(paneID string)) *Multiplexer {
-	return &Multiplexer{
+	m := &Multiplexer{
 		panes:   make(map[string]*paneSession),
 		onDirty: onDirty,
+		stopCh:  make(chan struct{}),
 	}
+	go m.monitorLoop()
+	return m
 }
 
 // SetDirtyCallback updates the dirty notification handler.
 func (m *Multiplexer) SetDirtyCallback(fn func(paneID string)) {
 	m.mu.Lock()
 	m.onDirty = fn
+	m.mu.Unlock()
+}
+
+// SetStateChangeCallback registers a handler invoked off-thread when a pane transitions
+// state (running -> idle / needs_input / exited) or emits new scannable output.
+func (m *Multiplexer) SetStateChangeCallback(fn StateChangeFunc) {
+	m.mu.Lock()
+	m.onStateChange = fn
 	m.mu.Unlock()
 }
 
@@ -317,8 +338,11 @@ func terminateSession(sess *paneSession) {
 	}
 }
 
-// StopAll cleanly shuts down every active PTY pane.
+// StopAll cleanly shuts down every active PTY pane and the background state monitor.
 func (m *Multiplexer) StopAll() {
+	m.stopOnce.Do(func() {
+		close(m.stopCh)
+	})
 	m.mu.RLock()
 	ids := append([]string(nil), m.order...)
 	m.mu.RUnlock()
@@ -434,9 +458,66 @@ func (m *Multiplexer) waitLoop(sess *paneSession) {
 	sess.exitCode = code
 	if sess.ptmx != nil {
 		_ = sess.ptmx.Close()
+		sess.ptmx = nil
 	}
 	sess.mu.Unlock()
 	m.fireDirty(sess.id)
+	m.notifyStateChange(sess)
+}
+
+func (m *Multiplexer) monitorLoop() {
+	ticker := time.NewTicker(400 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-m.stopCh:
+			return
+		case <-ticker.C:
+			m.mu.RLock()
+			cb := m.onStateChange
+			sessions := make([]*paneSession, 0, len(m.panes))
+			for _, s := range m.panes {
+				sessions = append(sessions, s)
+			}
+			m.mu.RUnlock()
+			if cb == nil {
+				continue
+			}
+			for _, sess := range sessions {
+				info := sess.info()
+				ep := sess.term.Epoch()
+				sess.mu.Lock()
+				changed := info.Status != sess.lastStatus
+				newOutput := ep != sess.lastScanEp
+				if changed || newOutput {
+					sess.lastStatus = info.Status
+					sess.lastScanEp = ep
+				}
+				sess.mu.Unlock()
+				if changed || newOutput {
+					cb(info, sess.term.PlainText())
+					if changed {
+						m.fireDirty(sess.id)
+					}
+				}
+			}
+		}
+	}
+}
+
+func (m *Multiplexer) notifyStateChange(sess *paneSession) {
+	m.mu.RLock()
+	cb := m.onStateChange
+	m.mu.RUnlock()
+	if cb == nil {
+		return
+	}
+	info := sess.info()
+	sess.mu.Lock()
+	sess.lastStatus = info.Status
+	sess.lastScanEp = sess.term.Epoch()
+	sess.mu.Unlock()
+	cb(info, sess.term.PlainText())
 }
 
 func (m *Multiplexer) fireDirty(paneID string) {
@@ -450,30 +531,50 @@ func (m *Multiplexer) fireDirty(paneID string) {
 
 func (s *paneSession) info() PaneInfo {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
+	alive := s.alive
+	needsInput := s.needsInput
+	lastOut := s.lastOutput
+	title := s.title
+	harness := s.harness
+	model := s.model
+	command := s.command
+	cwd := s.cwd
+	taskID := s.taskID
+	exitCode := s.exitCode
+	cols := s.cols
+	rows := s.rows
+	startedAt := s.startedAt
+	id := s.id
+	s.mu.RUnlock()
+
 	status := "idle"
-	if !s.alive {
+	if !alive {
 		status = "exited"
-	} else if s.needsInput {
+	} else if needsInput {
 		status = "needs_input"
-	} else if time.Since(s.lastOutput) < 1500*time.Millisecond {
-		status = "running"
+	} else {
+		since := time.Since(lastOut)
+		if since < 1200*time.Millisecond {
+			status = "running"
+		} else if since < 2500*time.Millisecond && !detectIdlePrompt(s.term.RecentLines(3)) {
+			status = "running"
+		}
 	}
 	return PaneInfo{
-		ID:         s.id,
-		Title:      s.title,
-		Harness:    s.harness,
-		Model:      s.model,
-		Command:    s.command,
-		Cwd:        s.cwd,
-		TaskID:     s.taskID,
+		ID:         id,
+		Title:      title,
+		Harness:    harness,
+		Model:      model,
+		Command:    command,
+		Cwd:        cwd,
+		TaskID:     taskID,
 		Status:     status,
-		Alive:      s.alive,
-		ExitCode:   s.exitCode,
-		Cols:       s.cols,
-		Rows:       s.rows,
-		StartedAt:  s.startedAt,
-		LastOutput: s.lastOutput,
+		Alive:      alive,
+		ExitCode:   exitCode,
+		Cols:       cols,
+		Rows:       rows,
+		StartedAt:  startedAt,
+		LastOutput: lastOut,
 		Epoch:      s.term.Epoch(),
 	}
 }
@@ -484,5 +585,23 @@ func detectNeedsInput(chunk []byte) bool {
 		strings.Contains(s, "(y/n)") ||
 		strings.Contains(s, "approve?") ||
 		strings.Contains(s, "allow?") ||
-		strings.Contains(s, "continue?")
+		strings.Contains(s, "continue?") ||
+		strings.Contains(s, "do you want to") ||
+		strings.Contains(s, "press enter to")
+}
+
+func detectIdlePrompt(lines []string) bool {
+	for i := len(lines) - 1; i >= 0; i-- {
+		t := strings.TrimSpace(lines[i])
+		if t == "" {
+			continue
+		}
+		if strings.HasPrefix(t, "❯") || strings.HasPrefix(t, "›") ||
+			strings.HasSuffix(t, "$") || strings.HasSuffix(t, "%") ||
+			strings.HasSuffix(t, ">") || strings.Contains(t, "? for shortcuts") {
+			return true
+		}
+		break
+	}
+	return false
 }

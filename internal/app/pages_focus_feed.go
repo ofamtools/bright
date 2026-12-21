@@ -10,23 +10,23 @@ import (
 	"bright/internal/vt"
 )
 
-// drawFocusPage renders the executive dashboard modeled after e2.png.
+// drawFocusPage renders the task-anchored executive dashboard.
 func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 	if r.W < 20 || r.H < 10 {
 		return
 	}
 	padX := r.X + 4
 	contentW := r.W - 8
-	if contentW > 96 {
-		padX = r.X + (r.W-96)/2
-		contentW = 96
+	if contentW > 100 {
+		padX = r.X + (r.W-100)/2
+		contentW = 100
 	}
 	y := r.Y + 1
 
-	// Greeting & date
 	a.screen.DrawText(padX, y, contentW, greetingForNow(), pal.Text, pal.Bg, vt.AttrBold)
 	y++
-	sub := fmt.Sprintf("bright · %s · %d tasks · %d live panes", time.Now().Format("Monday, 2 January"), len(a.ui.cache.tasks), len(a.mux.List()))
+	sub := fmt.Sprintf("bright · %s · %d tasks · %d live panes · %d open questions",
+		time.Now().Format("Monday, 2 January"), len(a.ui.cache.tasks), len(a.mux.List()), a.openAgentQuestionCount())
 	a.screen.DrawText(padX, y, contentW, sub, pal.Muted, pal.Bg, vt.AttrItalic)
 	y += 2
 
@@ -42,14 +42,18 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 			if lastSection != "" {
 				y++
 			}
-			a.screen.DrawText(padX, y, contentW, it.section, pal.Blue, pal.Bg, vt.AttrBold)
+			hdrCol := pal.Blue
+			if it.section == "NEEDS YOUR INPUT" {
+				hdrCol = pal.Amber
+			}
+			a.screen.DrawText(padX, y, contentW, it.section, hdrCol, pal.Bg, vt.AttrBold)
 			y++
 			a.screen.DrawHLine(padX, y, contentW, pal.Border, pal.Bg)
 			y++
 			lastSection = it.section
 		}
 
-		selected := i == curIdx
+		selected := !a.ui.tasksDrawerFocus && i == curIdx
 		rowBG := pal.Bg
 		if selected {
 			rowBG = pal.SurfaceHi
@@ -59,11 +63,31 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 
 		rec := it.record
 		switch it.section {
+		case "NEEDS YOUR INPUT":
+			a.screen.DrawText(padX+1, y, 2, "?", pal.Amber, rowBG, vt.AttrBold)
+			lbl := a.taskTitleByID(rec.StringProp("taskId"))
+			if lbl == "" {
+				lbl = rec.StringProp("paneId")
+			}
+			a.screen.DrawTruncated(padX+3, y, 22, lbl, pal.Cyan, rowBG, vt.AttrBold)
+			a.screen.DrawTruncated(padX+26, y, contentW-36, rec.Title(), pal.Text, rowBG, 0)
+			a.screen.DrawText(padX+contentW-9, y, 9, "a answer", pal.Amber, rowBG, vt.AttrBold)
+
 		case "RECENT PROMPTS":
+			// Lead with Task title or Pane name (not harness/model!)
 			st := rec.StringProp("status")
 			a.screen.DrawText(padX+1, y, 2, "●", pal.SemanticColor(st), rowBG, vt.AttrBold)
-			a.screen.DrawText(padX+3, y, 10, rec.StringProp("harness"), pal.Accent, rowBG, 0)
-			a.screen.DrawTruncated(padX+15, y, contentW-29, rec.StringProp("prompt"), pal.Text, rowBG, 0)
+			anchor := a.taskTitleByID(rec.StringProp("taskId"))
+			if pTitle := a.paneTitleByID(rec.StringProp("paneId")); pTitle != "" {
+				if anchor == "" {
+					anchor = pTitle
+				}
+			}
+			if anchor == "" {
+				anchor = "Unassigned"
+			}
+			a.screen.DrawTruncated(padX+3, y, 24, anchor, pal.Accent, rowBG, vt.AttrBold)
+			a.screen.DrawTruncated(padX+28, y, contentW-42, rec.StringProp("prompt"), pal.Text, rowBG, 0)
 			a.screen.DrawText(padX+contentW-12, y, 12, st, pal.SemanticColor(st), rowBG, vt.AttrBold)
 
 		case "RECENT TASKS":
@@ -80,21 +104,27 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 			st := rec.StringProp("runStatus")
 			a.screen.DrawText(padX+1, y, 2, "▸", pal.SemanticColor(st), rowBG, vt.AttrBold)
 			a.screen.DrawTruncated(padX+4, y, 24, rec.Title(), pal.Text, rowBG, vt.AttrBold)
-			a.screen.DrawTruncated(padX+30, y, 24, rec.StringProp("harness")+" · "+rec.StringProp("model"), pal.Muted, rowBG, 0)
+			taskLbl := a.taskTitleByID(rec.StringProp("taskId"))
+			if taskLbl != "" {
+				taskLbl = "◆ " + taskLbl
+			} else {
+				taskLbl = rec.StringProp("harness")
+			}
+			a.screen.DrawTruncated(padX+30, y, contentW-46, taskLbl, pal.Muted, rowBG, 0)
 			a.screen.DrawText(padX+contentW-14, y, 14, st, pal.SemanticColor(st), rowBG, vt.AttrBold)
 
-		default: // RECENT CONTEXT (pr, slack_message, video, link)
-			a.screen.DrawText(padX+1, y, 14, rec.Kind, pal.Cyan, rowBG, vt.AttrBold)
-			a.screen.DrawTruncated(padX+16, y, contentW-28, rec.Title(), pal.Text, rowBG, 0)
-			a.screen.DrawText(padX+contentW-10, y, 10, rec.StringProp("status"), pal.SemanticColor(rec.StringProp("status")), rowBG, 0)
+		default: // ARTIFACTS & CONTEXT (document, pr, snippet, link, slack_message, video)
+			a.screen.DrawText(padX+1, y, 13, rec.Kind, pal.Cyan, rowBG, vt.AttrBold)
+			a.screen.DrawTruncated(padX+15, y, contentW-36, rec.Title(), pal.Text, rowBG, 0)
+			tLbl := a.taskTitleByID(rec.StringProp("taskId"))
+			a.screen.DrawTruncated(padX+contentW-20, y, 20, tLbl, pal.Muted, rowBG, 0)
 		}
 		y++
 	}
 
-	// Quick Jump footer inside Focus page
 	if y+3 < r.Y+r.H {
 		y++
-		a.screen.DrawText(padX, y, contentW, "QUICK JUMP  (g1..g7 · alt+1..7 · [ ])", pal.Blue, pal.Bg, vt.AttrBold)
+		a.screen.DrawText(padX, y, contentW, "QUICK JUMP  (g1..g7 · alt+1..7 · [ ] · g p pomodoro)", pal.Blue, pal.Bg, vt.AttrBold)
 		y++
 		qx := padX
 		for _, p := range pageOrder {
@@ -104,7 +134,8 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 	}
 }
 
-// drawFeedPage renders the single-screen multi-agent command center modeled after example.png.
+// drawFeedPage renders the Task-First Multi-Agent Feed with multi-facet filter controls,
+// configurable Model/Profile selector, and captured Signals/Questions/Artifacts view.
 func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	if r.W < 30 || r.H < 12 {
 		return
@@ -113,26 +144,26 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	contentW := r.W - 6
 	y := r.Y + 1
 
-	// Header + filter pills
-	a.screen.DrawText(padX, y, 12, "Feed", pal.Text, pal.Bg, vt.AttrBold)
-	fx := padX + 8
-	for _, f := range []string{"all", "unread", "starred", "claude", "codex", "antigravity", "omp"} {
-		if f == a.ui.feedFilter {
-			fx = a.screen.DrawBadge(fx, y, padX+contentW, f, pal.Bg, pal.Accent, true) + 1
-		} else {
-			fx = a.screen.DrawText(fx, y, 14, f+"  ", pal.Muted, pal.Bg, 0)
-		}
-	}
+	// Multi-facet toggleable filter strip
+	a.screen.DrawText(padX, y, 6, "Feed", pal.Text, pal.Bg, vt.AttrBold)
+	fx := padX + 6
+	fx = a.drawFilterChip(fx, y, padX+contentW, "U Unread", a.ui.feedUnreadOnly, pal)
+	fx = a.drawFilterChip(fx, y, padX+contentW, "S Starred", a.ui.feedStarredOnly, pal)
+	fx = a.drawFilterChip(fx, y, padX+contentW, "W Active", a.ui.feedActiveOnly, pal)
+	fx = a.drawFilterChip(fx, y, padX+contentW, "K This Task", a.ui.feedTaskOnly, pal)
+	qLabel := fmt.Sprintf("Q Signals/Q&A (%d)", len(a.feedSignalRecords()))
+	fx = a.drawFilterChip(fx, y, padX+contentW, qLabel, a.ui.feedSignalsView, pal)
+	a.screen.DrawText(fx+1, y, padX+contentW-fx-1, "/ search", pal.Muted, pal.Bg, 0)
 	y += 2
 
-	// Embedded Vim-modal Prompt Composer Box
+	// Embedded Vim-modal Task-Anchored Prompt Composer Box
 	compH := 5
 	compRect := render.Rect{X: padX, Y: y, W: contentW, H: compH}
 	borderCol := pal.Border
 	modeBadgeBG := pal.SurfaceHi
 	modeBadgeFG := pal.Cyan
 	modeLabel := "NORMAL"
-	if a.ui.majorMode == "insert" {
+	if a.ui.majorMode == "insert" && !a.ui.taskEditing {
 		borderCol = pal.Emerald
 		modeBadgeBG = pal.Emerald
 		modeBadgeFG = pal.Bg
@@ -142,38 +173,65 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	mx := a.screen.DrawBadge(padX+2, y+1, padX+contentW-2, modeLabel, modeBadgeFG, modeBadgeBG, true) + 1
 	compText := a.ui.composerBuf.String()
 	if compText == "" {
-		a.screen.DrawTruncated(mx, y+1, contentW-16, "compose a prompt — i insert (Readline) · h/l/w/b/0/$ Vim motions", pal.Muted, pal.Surface, vt.AttrItalic)
-		if a.ui.majorMode == "insert" {
+		a.screen.DrawTruncated(mx, y+1, contentW-16, "compose prompt (auto-includes task & subtasks) — i insert · enter sends", pal.Muted, pal.Surface, vt.AttrItalic)
+		if a.ui.majorMode == "insert" && !a.ui.taskEditing {
 			a.screen.SetCursor(mx, y+1, true)
 		}
 	} else {
 		a.screen.DrawTruncated(mx, y+1, contentW-16, compText, pal.Text, pal.Surface, 0)
-		if a.ui.majorMode == "insert" {
+		if a.ui.majorMode == "insert" && !a.ui.taskEditing {
 			a.screen.SetCursor(mx+min(a.ui.composerBuf.Cursor(), contentW-17), y+1, true)
 		}
 	}
-	// Target + Profile pills row
+
+	// Task + Target + Model Profile pills row
+	taskPill := a.taskTitleByID(a.ui.composerTaskID)
+	if taskPill == "" {
+		taskPill = "none"
+	}
+	if len(taskPill) > 22 {
+		taskPill = taskPill[:21] + "…"
+	}
 	tgt := "New pane"
 	if a.ui.composerTgt != "" {
-		tgt = a.ui.composerTgt
+		tgt = a.paneTitleByID(a.ui.composerTgt)
+		if len(tgt) > 16 {
+			tgt = tgt[:15] + "…"
+		}
 	}
+	prof := a.activeProfile()
 	px := padX + 2
-	px = a.screen.DrawText(px, y+3, 10, "t Target ", pal.Amber, pal.Surface, vt.AttrBold)
-	px = a.screen.DrawBadge(px, y+3, padX+contentW-2, tgt, pal.Bg, pal.Cyan, true) + 2
-	px = a.screen.DrawText(px, y+3, 11, "m Profile ", pal.Amber, pal.Surface, vt.AttrBold)
-	px = a.screen.DrawBadge(px, y+3, padX+contentW-2, a.ui.composerHarn, pal.Bg, pal.Violet, true) + 2
-	a.screen.DrawText(px, y+3, contentW-(px-padX)-2, fmt.Sprintf("%d live panes · space/enter expand · E expand all · v open pane", len(a.mux.List())), pal.Muted, pal.Surface, 0)
+	px = a.screen.DrawText(px, y+3, 8, "k Task ", pal.Amber, pal.Surface, vt.AttrBold)
+	px = a.screen.DrawBadge(px, y+3, padX+contentW-2, taskPill, pal.Bg, pal.Amber, true) + 1
+	px = a.screen.DrawText(px, y+3, 10, "t Target ", pal.Cyan, pal.Surface, vt.AttrBold)
+	px = a.screen.DrawBadge(px, y+3, padX+contentW-2, tgt, pal.Bg, pal.Cyan, true) + 1
+	px = a.screen.DrawText(px, y+3, 11, "m Profile ", pal.Violet, pal.Surface, vt.AttrBold)
+	a.screen.DrawBadge(px, y+3, padX+contentW-2, prof.Title(), pal.Bg, pal.Violet, true)
 	y += compH + 1
 
-	// Live multi-agent turn cards with scroll-to-selection & expand/collapse support
-	turns := a.filteredTurns()
-	curIdx := clampIdx(a.ui.feedIdx, len(turns))
-	if len(turns) == 0 {
-		a.screen.DrawText(padX, y+1, contentW, "No turns matching filter. Press i to compose a prompt.", pal.Muted, pal.Bg, vt.AttrItalic)
+	// Signals / Questions / Artifacts View (`Q` toggle)
+	if a.ui.feedSignalsView {
+		a.drawFeedSignalsList(render.Rect{X: padX, Y: y, W: contentW, H: (r.Y + r.H) - y}, pal)
 		return
 	}
 
-	// Keep focused card scrolled into view.
+	// Compact Needs-Your-Input banner at top of Feed whenever an agent has an open question
+	if openQ := a.openAgentQuestionCount(); openQ > 0 && y+2 < r.Y+r.H {
+		a.screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Bg, pal.RunningBg, 0)
+		a.screen.DrawTruncated(padX+1, y, contentW-2,
+			fmt.Sprintf("? %d open agent question(s) waiting on you — press Q to view & answer inline", openQ),
+			pal.Amber, pal.RunningBg, vt.AttrBold)
+		y += 2
+	}
+
+	// Task-First Multi-Agent Turn Cards
+	turns := a.filteredTurns()
+	curIdx := clampIdx(a.ui.feedIdx, len(turns))
+	if len(turns) == 0 {
+		a.screen.DrawText(padX, y+1, contentW, "No turns matching current filters. Press i to compose or Q for captured signals.", pal.Muted, pal.Bg, vt.AttrItalic)
+		return
+	}
+
 	if curIdx < a.ui.feedScroll {
 		a.ui.feedScroll = curIdx
 	}
@@ -183,7 +241,6 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		innerW = 20
 	}
 
-	// Ensure curIdx fits inside availH by advancing feedScroll if needed.
 	for a.ui.feedScroll < curIdx {
 		used := 0
 		for i := a.ui.feedScroll; i <= curIdx; i++ {
@@ -201,7 +258,6 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		expanded := a.ui.feedExpanded[tr.ID]
 		promptLines, respLines, cardH := a.measureFeedCard(tr, innerW, availH)
 		if y+cardH > r.Y+r.H {
-			// If this is the focused expanded card, fit it cleanly into remaining height.
 			if i == curIdx && r.Y+r.H-y >= 5 {
 				cardH = r.Y + r.H - y
 				maxResp := cardH - 3 - len(promptLines)
@@ -217,10 +273,10 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		}
 
 		status := tr.StringProp("status")
-		selected := i == curIdx
+		selected := !a.ui.tasksDrawerFocus && i == curIdx
 		bg := pal.Surface
 		border := pal.Border
-		if status == "working" {
+		if status == "working" || status == "needs_input" {
 			bg = pal.RunningBg
 			border = pal.Amber
 		}
@@ -230,38 +286,43 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 
 		a.screen.DrawBox(render.Rect{X: padX, Y: y, W: contentW, H: cardH}, border, bg, true)
 
-		// Card header line
+		// Task-first header: ◆ Task Title · ▸ Pane Name  [STATUS]  (attached artifacts)
 		hx := padX + 2
-		dot := "○"
-		if tr.BoolProp("unread") || status == "working" {
-			dot = "●"
-		}
 		foldGlyph := "▸"
 		if expanded {
 			foldGlyph = "▾"
 		}
 		hx = a.screen.DrawText(hx, y+1, 2, foldGlyph, pal.Muted, bg, 0)
+		dot := "○"
+		if tr.BoolProp("unread") || status == "working" || status == "needs_input" {
+			dot = "●"
+		}
 		hx = a.screen.DrawText(hx, y+1, 2, dot, pal.SemanticColor(status), bg, vt.AttrBold)
-		hx = a.screen.DrawText(hx, y+1, 14, tr.StringProp("harness")+" · ", pal.Accent, bg, vt.AttrBold)
-		hx = a.screen.DrawText(hx, y+1, 12, status+"  ", pal.SemanticColor(status), bg, vt.AttrBold)
-		if status == "working" {
-			hx = a.screen.DrawBadge(hx, y+1, padX+contentW-2, "● RUNNING", pal.Bg, pal.Amber, true) + 2
+
+		taskLbl := a.taskTitleByID(tr.StringProp("taskId"))
+		if taskLbl != "" {
+			hx = a.screen.DrawTruncated(hx, y+1, 28, "◆ "+taskLbl, pal.Text, bg, vt.AttrBold) + 2
 		}
-		if tid := tr.StringProp("taskId"); tid != "" {
-			hx = a.screen.DrawText(hx, y+1, 16, "◆ "+tid+"  ", pal.Muted, bg, 0)
+		if pTitle := a.paneTitleByID(tr.StringProp("paneId")); pTitle != "" {
+			hx = a.screen.DrawTruncated(hx, y+1, 20, "▸ "+pTitle, pal.Cyan, bg, 0) + 2
 		}
-		if pid := tr.StringProp("paneId"); pid != "" {
-			hx = a.screen.DrawText(hx, y+1, 18, "▸ "+pid, pal.Cyan, bg, 0)
+		statusLabel := strings.ToUpper(status)
+		hx = a.screen.DrawBadge(hx, y+1, padX+contentW-2, statusLabel, pal.Bg, pal.SemanticColor(status), true) + 1
+
+		// Inline artifact count summary for this turn's pane/task
+		arts := a.artifactsForPaneOrTask(tr.StringProp("paneId"), tr.StringProp("taskId"))
+		if len(arts) > 0 && hx < padX+contentW-24 {
+			hx = a.screen.DrawText(hx, y+1, 18, fmt.Sprintf("▤ %d artifacts", len(arts)), pal.Emerald, bg, 0)
 		}
-		hint := "space expand"
+
+		hint := "space expand · v pane"
 		if expanded {
-			hint = "space collapse · v live pane"
+			hint = "space collapse · v pane"
 		}
 		if len(hint)+2 < contentW-(hx-padX) {
 			a.screen.DrawText(padX+contentW-len(hint)-2, y+1, len(hint), hint, pal.Muted, bg, 0)
 		}
 
-		// Prompt lines (single line when collapsed, full wrapped when expanded)
 		rowY := y + 2
 		for _, pl := range promptLines {
 			if rowY >= y+cardH-1 {
@@ -270,8 +331,6 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 			a.screen.DrawTruncated(padX+2, rowY, innerW, pl, pal.Text, bg, vt.AttrBold)
 			rowY++
 		}
-
-		// Response / live PTY output lines
 		for li, line := range respLines {
 			if rowY >= y+cardH-1 {
 				break
@@ -286,6 +345,52 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 
 		y += cardH + 1
 	}
+}
+
+func (a *App) drawFeedSignalsList(r render.Rect, pal render.Palette) {
+	sigs := a.feedSignalRecords()
+	y := r.Y
+	a.screen.DrawText(r.X, y, r.W, fmt.Sprintf("CAPTURED SIGNALS, QUESTIONS & ARTIFACTS (%d) — a answer · o open · D diff · c copy · Q back to turns", len(sigs)), pal.Emerald, pal.Bg, vt.AttrBold)
+	y += 2
+	if len(sigs) == 0 {
+		a.screen.DrawText(r.X, y, r.W, "No captured signals yet. PRs, links, docs, snippets, and agent questions appear here automatically.", pal.Muted, pal.Bg, vt.AttrItalic)
+		return
+	}
+	cur := clampIdx(a.ui.feedIdx, len(sigs))
+	for i, rec := range sigs {
+		if y >= r.Y+r.H-1 {
+			break
+		}
+		selected := !a.ui.tasksDrawerFocus && i == cur
+		bg := pal.Bg
+		if selected {
+			bg = pal.SurfaceHi
+			a.screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
+			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+		}
+		badgeCol := pal.Cyan
+		if rec.Kind == "question" {
+			badgeCol = pal.Amber
+		} else if rec.Kind == "pr" {
+			badgeCol = pal.Focus
+		} else if rec.Kind == "document" {
+			badgeCol = pal.Emerald
+		} else if rec.Kind == "snippet" {
+			badgeCol = pal.Violet
+		}
+		x := a.screen.DrawBadge(r.X+2, y, r.X+r.W, strings.ToUpper(rec.Kind), pal.Bg, badgeCol, true) + 1
+		x = a.screen.DrawTruncated(x, y, 22, a.taskTitleByID(rec.StringProp("taskId")), pal.Accent, bg, 0) + 1
+		x = a.screen.DrawTruncated(x, y, r.X+r.W-x-12, rec.Title(), pal.Text, bg, vt.AttrBold)
+		a.screen.DrawText(r.X+r.W-11, y, 11, rec.StringProp("status"), pal.SemanticColor(rec.StringProp("status")), bg, 0)
+		y++
+	}
+}
+
+func (a *App) drawFilterChip(x, y, maxX int, label string, active bool, pal render.Palette) int {
+	if active {
+		return a.screen.DrawBadge(x, y, maxX, label, pal.Bg, pal.Accent, true) + 1
+	}
+	return a.screen.DrawBadge(x, y, maxX, label, pal.Muted, pal.Surface, false) + 1
 }
 
 func (a *App) measureFeedCard(tr domain.Record, innerW, availH int) (promptLines []string, respLines []string, cardH int) {
@@ -309,13 +414,15 @@ func (a *App) measureFeedCard(tr domain.Record, innerW, availH int) (promptLines
 	}
 
 	rawLines := splitNonEmpty(tr.StringProp("response"))
-	if pid := tr.StringProp("paneId"); pid != "" && a.mux != nil {
-		fetchN := maxRespLines
-		if fetchN < 3 {
-			fetchN = 3
-		}
-		if liveTail, err := a.mux.RecentLines(pid, fetchN); err == nil && len(liveTail) > 0 {
-			rawLines = liveTail
+	if len(rawLines) == 0 {
+		if pid := tr.StringProp("paneId"); pid != "" && a.mux != nil {
+			fetchN := maxRespLines
+			if fetchN < 3 {
+				fetchN = 3
+			}
+			if liveTail, err := a.mux.RecentLines(pid, fetchN); err == nil && len(liveTail) > 0 {
+				rawLines = liveTail
+			}
 		}
 	}
 
@@ -330,7 +437,7 @@ func (a *App) measureFeedCard(tr domain.Record, innerW, availH int) (promptLines
 		if len(rawLines) > 3 {
 			more := len(rawLines) - 3
 			respLines = append([]string(nil), rawLines[:3]...)
-			respLines[2] = fmt.Sprintf("%s  (+%d more lines — space to expand)", respLines[2], more)
+			respLines[2] = fmt.Sprintf("%s  (+%d more — space to expand)", respLines[2], more)
 		} else {
 			respLines = rawLines
 		}

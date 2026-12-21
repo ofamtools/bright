@@ -120,6 +120,25 @@ func SeedDemo(ctx context.Context, s *Store) error {
 	}); err != nil {
 		return err
 	}
+	// Seed first-class editable `step` records for pipe-tdd-7step
+	for i, stp := range tddSteps {
+		stepID, _ := stp["id"].(string)
+		props := map[string]any{
+			"pipelineId": "pipe-tdd-7step",
+			"order":      (i + 1) * 10,
+			"name":       stp["name"],
+			"title":      stp["name"],
+			"stepKind":   stp["kind"],
+			"harness":    stp["harness"],
+			"prompt":     stp["prompt"],
+			"command":    stp["command"],
+			"expect":     stp["expect"],
+			"action":     stp["action"],
+		}
+		if err := ensure(ctx, s, "step", "step-tdd-"+stepID, props); err != nil {
+			return err
+		}
+	}
 
 	// 5 Realistic Tasks in Various Stages of the 7-Step Pipeline!
 	demoRuns := []struct {
@@ -308,12 +327,94 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		"url":    "https://gist.github.com/christianparpart/d8a62cc1ab659194337d73e399004036",
 		"topic":  "terminal-performance",
 		"status": "saved",
+		"taskId": "task-01",
+		"paneId": "pane-shell",
+	}); err != nil {
+		return err
+	}
+
+	// Captured Documents, Code Snippets, Agent Questions & Owner Q&As (all task-anchored!)
+	if err := ensure(ctx, s, "document", "doc-arch", map[string]any{
+		"title":  "Design Principles & DB Schema",
+		"path":   "docs/design-principles-and-architecture.md",
+		"format": "md",
+		"status": "final",
+		"taskId": "task-01",
+		"paneId": "pane-shell",
+	}); err != nil {
+		return err
+	}
+	if err := ensure(ctx, s, "document", "doc-state", map[string]any{
+		"title":  "State, Focus & Motion Mechanics",
+		"path":   "docs/state-focus-and-motions.md",
+		"format": "md",
+		"status": "final",
+		"taskId": "task-01",
+		"paneId": "pane-shell",
+	}); err != nil {
+		return err
+	}
+	if err := ensure(ctx, s, "snippet", "snp-diff", map[string]any{
+		"title":    "[go] Mode-2026 zero-alloc diff flush",
+		"language": "go",
+		"code":     "s.buf.WriteString(\"\\x1b[?2026h\\x1b[?25l\")\n// emit only changed cells\ns.buf.WriteString(\"\\x1b[?2026l\")",
+		"taskId":   "task-01",
+		"paneId":   "pane-shell",
+	}); err != nil {
+		return err
+	}
+	if err := ensure(ctx, s, "question", "qst-agent-01", map[string]any{
+		"title":     "Should pr.approve run `gh pr review --approve` immediately or ask for confirmation first?",
+		"direction": "from_agent",
+		"status":    "open",
+		"choices":   []string{"Run immediately via gh CLI", "Prompt confirm dialog first"},
+		"taskId":    "task-01",
+		"paneId":    "pane-shell",
+	}); err != nil {
+		return err
+	}
+	if err := ensure(ctx, s, "question", "qst-user-01", map[string]any{
+		"title":     "How fast is the 220x60 cell framebuffer diff?",
+		"direction": "from_user",
+		"status":    "answered",
+		"answer":    "29.6 microseconds per frame (0 B/op, 0 allocs/op) on Apple M1 Max.",
+		"taskId":    "task-01",
+	}); err != nil {
+		return err
+	}
+
+	// Demo recurring schedule / agent loop & reminder
+	if err := ensure(ctx, s, "schedule", "sched-pr-watch", map[string]any{
+		"title":        "PR Checks & Review Loop (every 10m)",
+		"enabled":      false,
+		"everySeconds": 600,
+		"maxRuns":      0,
+		"runCount":     0,
+		"action":       "pane.spawn",
+		"harness":      "claude",
+		"prompt":       "Check open PRs for task-01, summarize any failing CI checks, and report back.",
+		"taskId":       "task-01",
+	}); err != nil {
+		return err
+	}
+	if err := ensure(ctx, s, "schedule", "sched-standup", map[string]any{
+		"title":        "Hourly Focus Check-In Reminder",
+		"enabled":      false,
+		"everySeconds": 3600,
+		"maxRuns":      0,
+		"runCount":     0,
+		"action":       "question.ask",
+		"args":         map[string]any{"title": "Hourly check-in: are all active agents still aligned with top priority?", "direction": "from_agent"},
+		"taskId":       "task-01",
 	}); err != nil {
 		return err
 	}
 
 	// Wire semantic relations
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "tracks", domain.Ref{Kind: "pr", ID: "pr-142"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "has_artifact", domain.Ref{Kind: "document", ID: "doc-arch"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "has_artifact", domain.Ref{Kind: "snippet", ID: "snp-diff"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "asks", domain.Ref{Kind: "question", ID: "qst-agent-01"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-05"}, "automates", domain.Ref{Kind: "pipeline", ID: "pipe-tdd-7step"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "automates", domain.Ref{Kind: "pipeline", ID: "pipe-verify"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-04"}, "tracks", domain.Ref{Kind: "pr", ID: "pr-145"}, nil)

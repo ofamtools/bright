@@ -11,6 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
+	"bright/internal/scheduler"
 	"bright/internal/store"
 )
 
@@ -30,12 +31,29 @@ type UIEffectHandler func(actionID string, args map[string]any) (Result, bool, e
 // (Keybindings, Command Palette, Help/Config, CLI, and MCP).
 // Strictly encapsulated: zero exported fields.
 type Dispatcher struct {
-	mu       sync.RWMutex
-	store    *store.Store
-	catalog  *catalog.Catalog
-	mux      *mux.Multiplexer
-	pipeline *pipeline.Engine
-	uiHook   UIEffectHandler
+	mu        sync.RWMutex
+	store     *store.Store
+	catalog   *catalog.Catalog
+	mux       *mux.Multiplexer
+	pipeline  *pipeline.Engine
+	scheduler *scheduler.Engine
+	uiHook    UIEffectHandler
+}
+
+// SetScheduler attaches the recurring schedule/loop/pomodoro engine to the dispatcher.
+func (d *Dispatcher) SetScheduler(sched *scheduler.Engine) {
+	d.mu.Lock()
+	d.scheduler = sched
+	d.mu.Unlock()
+	if sched != nil {
+		sched.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
+			res, err := d.Execute(ctx, actionID, args)
+			if err != nil {
+				return nil, err
+			}
+			return res.Data, nil
+		})
+	}
 }
 
 // New constructs a Dispatcher wiring store, catalog, multiplexer, and pipeline engine.
@@ -117,7 +135,7 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 	}
 
 	// UI actions route through the active TUI hook when attached.
-	if strings.HasPrefix(actionID, "ui.") || actionID == "pane.attach" || actionID == "pane.cycle_layout" || actionID == "turn.toggle_expand" || actionID == "turn.open_pane" {
+	if strings.HasPrefix(actionID, "ui.") || actionID == "pane.attach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "turn.toggle_expand" || actionID == "turn.open_pane" {
 		d.mu.RLock()
 		hook := d.uiHook
 		d.mu.RUnlock()

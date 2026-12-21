@@ -14,6 +14,7 @@ import (
 	"bright/internal/mcp"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
+	"bright/internal/scheduler"
 	"bright/internal/store"
 )
 
@@ -74,7 +75,9 @@ func run(args []string) error {
 		m = mux.New(nil)
 	}
 	pipe := pipeline.NewEngine(st, m, nil)
+	sched := scheduler.NewEngine(st, nil)
 	disp := dispatch.New(st, cat, m, pipe)
+	disp.SetScheduler(sched)
 	mcpSrv := mcp.NewServer(cat, disp)
 
 	// No subcommands -> launch interactive zero-lag TUI!
@@ -84,6 +87,7 @@ func run(args []string) error {
 			Catalog:    cat,
 			Mux:        m,
 			Pipeline:   pipe,
+			Scheduler:  sched,
 			Dispatcher: disp,
 			Demo:       demo,
 		})

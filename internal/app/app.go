@@ -18,6 +18,8 @@ import (
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/render"
+	"bright/internal/scheduler"
+	"bright/internal/signals"
 	"bright/internal/store"
 	"bright/internal/vt"
 
@@ -33,6 +35,8 @@ type App struct {
 	keymap     *keymap.Resolver
 	mux        *mux.Multiplexer
 	pipeline   *pipeline.Engine
+	scheduler  *scheduler.Engine
+	signals    *signals.Extractor
 	dispatcher *dispatch.Dispatcher
 	screen     *render.Screen
 	ui         *uiState
@@ -48,12 +52,13 @@ type Options struct {
 	Catalog    *catalog.Catalog
 	Mux        *mux.Multiplexer
 	Pipeline   *pipeline.Engine
+	Scheduler  *scheduler.Engine
 	Dispatcher *dispatch.Dispatcher
 	Demo       bool
 }
 
 // New creates a strictly encapsulated TUI App wired to the unified Store, Catalog,
-// Multiplexer, Pipeline Engine, and Dispatcher.
+// Multiplexer, Pipeline Engine, Scheduler, Signal Extractor, and Dispatcher.
 func New(opts Options) *App {
 	a := &App{
 		store:      opts.Store,
@@ -61,6 +66,8 @@ func New(opts Options) *App {
 		keymap:     keymap.NewResolver(opts.Catalog, nil),
 		mux:        opts.Mux,
 		pipeline:   opts.Pipeline,
+		scheduler:  opts.Scheduler,
+		signals:    signals.NewExtractor(opts.Store),
 		dispatcher: opts.Dispatcher,
 		screen:     render.NewScreen(140, 42),
 		ui:         newUIState(),
@@ -72,11 +79,77 @@ func New(opts Options) *App {
 		a.mux.SetDirtyCallback(func(_ string) {
 			a.markDirty()
 		})
+		a.mux.SetStateChangeCallback(a.onPaneStateChange)
+	}
+	if a.scheduler != nil {
+		a.scheduler.SetTickCallback(func() {
+			a.markDirty()
+		})
 	}
 	a.store.Subscribe(func(_ domain.Event) {
 		a.markDirty()
 	})
 	return a
+}
+
+// onPaneStateChange runs off the UI thread whenever a live PTY changes state or emits
+// new output: persists pane.runStatus, updates active Feed turn status + clean summary,
+// and scans output for PRs, links, documents, code snippets, and agent questions.
+func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
+	ctx := context.Background()
+	_, _ = a.store.Upsert(ctx, "pane", info.ID, map[string]any{
+		"title":     info.Title,
+		"harness":   info.Harness,
+		"model":     info.Model,
+		"runStatus": info.Status,
+		"command":   info.Command,
+		"cwd":       info.Cwd,
+		"taskId":    info.TaskID,
+	})
+
+	turns, err := a.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": info.ID}, Limit: 1})
+	if err == nil && len(turns) > 0 {
+		tr := turns[0]
+		newStatus := tr.StringProp("status")
+		switch info.Status {
+		case "running":
+			newStatus = "working"
+		case "needs_input":
+			newStatus = "needs_input"
+		case "idle":
+			if newStatus == "working" || newStatus == "queued" {
+				newStatus = "answered"
+			}
+		case "exited":
+			if info.ExitCode != 0 {
+				newStatus = "failed"
+			} else {
+				newStatus = "done"
+			}
+		}
+		tail := cleanTailLines(plainText, 12)
+		patch := map[string]any{"status": newStatus}
+		if tail != "" {
+			patch["response"] = tail
+		}
+		_, _ = a.store.Patch(ctx, tr.Ref(), patch)
+	}
+
+	if a.signals != nil && plainText != "" {
+		a.signals.Scan(ctx, info.ID, info.TaskID, plainText)
+	}
+	a.markDirty()
+}
+
+func cleanTailLines(plain string, maxLines int) string {
+	lines := splitNonEmpty(plain)
+	if len(lines) == 0 {
+		return ""
+	}
+	if len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Run starts the raw terminal event loop until the user quits (ctrl+q) or SIGINT/SIGTERM.
@@ -92,10 +165,17 @@ func (a *App) Run(ctx context.Context) error {
 	defer func() {
 		_, _ = os.Stdout.WriteString("\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
+		if a.scheduler != nil {
+			a.scheduler.Stop()
+		}
 		if a.mux != nil {
 			a.mux.StopAll()
 		}
 	}()
+
+	if a.scheduler != nil {
+		a.scheduler.Start()
+	}
 
 	// Enter alternate screen buffer and hide cursor cleanly.
 	_, _ = os.Stdout.WriteString("\x1b[?1049h\x1b[?25l\x1b[2J")
@@ -300,7 +380,7 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		}
 	}
 
-	// Right-aligned live status: active minor mode + major mode + sub-ms frame telemetry
+	// Right-aligned live status: Pomodoro countdown + open questions + minor mode + major mode + frame telemetry
 	right := fmt.Sprintf("%.1fms", float64(a.ui.lastFrameUs)/1000.0)
 	modeLabel := strings.ToUpper(a.ui.majorMode)
 	modeBG := pal.SurfaceHi
@@ -313,18 +393,41 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		modeBG = pal.Amber
 		modeFG = pal.Bg
 	}
-	minorTxt := ""
-	if len(facts.MinorModes) > 0 {
-		minorTxt = "λ " + strings.Join(facts.MinorModes, ",") + "  "
-	}
 	rx := sw - len(right) - 2
 	a.screen.DrawText(rx, 0, len(right)+1, right, pal.Muted, pal.Surface, 0)
 	rx -= len(modeLabel) + 3
 	if rx > x {
 		a.screen.DrawBadge(rx, 0, rx+len(modeLabel)+2, modeLabel, modeFG, modeBG, true)
 	}
-	if minorTxt != "" && rx-len(minorTxt)-1 > x {
-		a.screen.DrawText(rx-len(minorTxt)-1, 0, len(minorTxt), minorTxt, pal.Emerald, pal.Surface, 0)
+	if pomo, ok := a.activePomodoro(); ok {
+		pst := pomo.StringProp("state")
+		if pst == "focus" || pst == "break" || pst == "paused" {
+			rem := pomo.IntProp("remainingSec")
+			pLabel := fmt.Sprintf("◉ %s %02d:%02d", strings.ToUpper(pst), rem/60, rem%60)
+			pBG := pal.Emerald
+			if pst == "break" {
+				pBG = pal.Amber
+			} else if pst == "paused" {
+				pBG = pal.Muted
+			}
+			rx -= len(pLabel) + 3
+			if rx > x {
+				a.screen.DrawBadge(rx, 0, rx+len(pLabel)+2, pLabel, pal.Bg, pBG, true)
+			}
+		}
+	}
+	if openQ := a.openAgentQuestionCount(); openQ > 0 {
+		qLabel := fmt.Sprintf("? %dQ", openQ)
+		rx -= len(qLabel) + 3
+		if rx > x {
+			a.screen.DrawBadge(rx, 0, rx+len(qLabel)+2, qLabel, pal.Bg, pal.Amber, true)
+		}
+	}
+	if len(facts.MinorModes) > 0 {
+		minorTxt := "λ " + strings.Join(facts.MinorModes, ",") + " "
+		if rx-len(minorTxt)-1 > x {
+			a.screen.DrawText(rx-len(minorTxt)-1, 0, len(minorTxt), minorTxt, pal.Emerald, pal.Surface, 0)
+		}
 	}
 }
 
@@ -470,26 +573,40 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		return
 	}
 
-	// Vim window switching: ctrl+w w / ctrl+w h / ctrl+w l toggles Tasks Drawer <-> Main Content.
+	// Vim window switching: ctrl+w w / ctrl+w h / ctrl+w l cycles Tasks Drawer <-> Main <-> Agents Context Sidebar.
 	if a.ui.winPrefixPending {
 		a.ui.winPrefixPending = false
 		switch k.Name {
 		case "w", "ctrl+w":
-			if a.ui.tasksDrawerOpen {
-				a.ui.tasksDrawerFocus = !a.ui.tasksDrawerFocus
-				a.setStatus(a.focusPaneLabel(), false)
+			if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
+				a.ui.tasksDrawerFocus = false
+				a.ui.agentContextFocus = false
+			} else if a.ui.page == pageAgents && !a.ui.agentContextFocus {
+				a.ui.agentContextFocus = true
+			} else if a.ui.tasksDrawerOpen {
+				a.ui.agentContextFocus = false
+				a.ui.tasksDrawerFocus = true
+			} else {
+				a.ui.agentContextFocus = false
 			}
+			a.setStatus(a.focusPaneLabel(), false)
 			return
 		case "h", "left":
-			if a.ui.tasksDrawerOpen {
+			if a.ui.page == pageAgents && a.ui.agentContextFocus {
+				a.ui.agentContextFocus = false
+				a.setStatus("Focus -> Agents Terminals", false)
+			} else if a.ui.tasksDrawerOpen {
 				a.ui.tasksDrawerFocus = true
 				a.setStatus("Focus -> Tasks Drawer", false)
 			}
 			return
 		case "l", "right":
-			if a.ui.tasksDrawerOpen {
+			if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
 				a.ui.tasksDrawerFocus = false
 				a.setStatus("Focus -> Main ("+string(a.ui.page)+")", false)
+			} else if a.ui.page == pageAgents {
+				a.ui.agentContextFocus = true
+				a.setStatus("Focus -> Pane Context & Artifacts", false)
 			}
 			return
 		}
@@ -611,6 +728,68 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
+		// Multi-facet Feed filter toggles + task/profile selectors
+		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
+			switch k.Name {
+			case "U":
+				a.ui.vimCount = 0
+				a.ui.feedUnreadOnly = !a.ui.feedUnreadOnly
+				a.ui.feedIdx = 0
+				return
+			case "S":
+				if !a.ui.feedSignalsView {
+					a.ui.vimCount = 0
+					a.ui.feedStarredOnly = !a.ui.feedStarredOnly
+					a.ui.feedIdx = 0
+					return
+				}
+			case "W":
+				a.ui.vimCount = 0
+				a.ui.feedActiveOnly = !a.ui.feedActiveOnly
+				a.ui.feedIdx = 0
+				return
+			case "K":
+				a.ui.vimCount = 0
+				a.ui.feedTaskOnly = !a.ui.feedTaskOnly
+				a.ui.feedIdx = 0
+				return
+			case "Q":
+				a.ui.vimCount = 0
+				a.ui.feedSignalsView = !a.ui.feedSignalsView
+				a.ui.feedIdx = 0
+				return
+			}
+		}
+
+		// Agents workspace switcher (`W`) & Pipelines step-editing controls (`o`, `J`, `K`)
+		if !a.ui.tasksDrawerFocus && a.ui.page == pageAgents && k.Name == "W" {
+			a.ui.vimCount = 0
+			a.cycleAgentWorkspace()
+			return
+		}
+		if !a.ui.tasksDrawerFocus && a.ui.page == pagePipelines && a.ui.pipeFocusSteps {
+			switch k.Name {
+			case "o":
+				a.ui.vimCount = 0
+				a.openAddStepDialog()
+				return
+			case "J":
+				a.ui.vimCount = 0
+				if rec, ok := a.focusedRecord(); ok && rec.Kind == "step" {
+					a.runAction("step.move", map[string]any{"id": rec.ID, "direction": "down"})
+					a.moveCursor(1)
+				}
+				return
+			case "K":
+				a.ui.vimCount = 0
+				if rec, ok := a.focusedRecord(); ok && rec.Kind == "step" {
+					a.runAction("step.move", map[string]any{"id": rec.ID, "direction": "up"})
+					a.moveCursor(-1)
+				}
+				return
+			}
+		}
+
 		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode
 		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
 			switch k.Name {
@@ -679,11 +858,14 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		case "tab":
 			a.ui.vimCount = 0
 			if a.ui.page == pageFeed {
-				a.cycleFeedFilter()
+				a.cycleComposerTask()
+			} else if a.ui.page == pagePipelines {
+				a.ui.pipeFocusSteps = !a.ui.pipeFocusSteps
+				a.setStatus(fmt.Sprintf("Pipelines focus -> steps=%v", a.ui.pipeFocusSteps), false)
 			} else if a.ui.page == pageData {
 				a.ui.dataSidebar = !a.ui.dataSidebar
 			} else if a.ui.page == pageConfig {
-				a.ui.cfgTabIdx = (a.ui.cfgTabIdx + 1) % 5
+				a.ui.cfgTabIdx = (a.ui.cfgTabIdx + 1) % 7
 				a.ui.cfgRowIdx = 0
 			} else if a.ui.page == pageAgents {
 				a.moveCursor(1)
@@ -692,7 +874,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		case "m":
 			if a.ui.page == pageFeed {
 				a.ui.vimCount = 0
-				a.cycleComposerHarness()
+				a.cycleComposerProfile()
 				return
 			}
 		case "t":
@@ -810,6 +992,32 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		})
 		return
 
+	case "question.answer":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "question" {
+			return
+		}
+		a.openInputDialog("Answer: "+truncateTitle(rec.Title(), 46), "Enter answer (forwards straight to agent PTY if live)", "", func(val string) {
+			if strings.TrimSpace(val) == "" {
+				return
+			}
+			a.runAction("question.answer", map[string]any{"id": rec.ID, "answer": val})
+		})
+		return
+
+	case "task.add_subtask":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "task" {
+			return
+		}
+		a.openInputDialog("Add Subtask under "+rec.Title(), "Enter subtask title", "", func(val string) {
+			if strings.TrimSpace(val) == "" {
+				return
+			}
+			a.runAction("task.add_subtask", map[string]any{"id": rec.ID, "title": val})
+		})
+		return
+
 	case "pipeline.run":
 		if id, ok := args["id"].(string); ok && id != "" {
 			a.pipeline.RunAsync(id)
@@ -915,6 +1123,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.page = pageAgents
 		a.ui.majorMode = "terminal"
 		return dispatch.Result{Message: "Attached live PTY (ctrl+a d to detach)"}, true, nil
+	case "pane.zoom":
+		a.ui.agentZoom = !a.ui.agentZoom
+		return dispatch.Result{Message: fmt.Sprintf("Pane zoom=%v", a.ui.agentZoom)}, true, nil
 	case "pane.cycle_layout":
 		layouts := []string{"grid", "columns", "stack", "focus"}
 		next := layouts[0]
@@ -1011,12 +1222,23 @@ func (a *App) currentListLen() int {
 	case pageFocus:
 		return len(a.focusItems())
 	case pageFeed:
+		if a.ui.feedSignalsView {
+			return len(a.feedSignalRecords())
+		}
 		return len(a.filteredTurns())
 	case pageAgents:
-		return len(a.mux.List())
+		panes := a.visibleWorkspacePanes()
+		if a.ui.agentContextFocus && len(panes) > 0 {
+			p := panes[clampIdx(a.ui.agentIdx, len(panes))]
+			return len(a.artifactsForPaneOrTask(p.ID, p.TaskID))
+		}
+		return len(panes)
 	case pageTasks:
 		return len(a.ui.cache.tasks)
 	case pagePipelines:
+		if a.ui.pipeFocusSteps {
+			return len(a.stepsForSelectedPipeline())
+		}
 		runs := a.runsForSelectedPipeline()
 		if len(runs) > 0 {
 			return len(runs)
@@ -1042,17 +1264,31 @@ func (a *App) setCursorAbsolute(pos int) {
 	case pageFocus:
 		a.ui.focusIdx = clampIdx(pos, len(a.focusItems()))
 	case pageFeed:
-		a.ui.feedIdx = clampIdx(pos, len(a.filteredTurns()))
+		if a.ui.feedSignalsView {
+			a.ui.feedIdx = clampIdx(pos, len(a.feedSignalRecords()))
+		} else {
+			a.ui.feedIdx = clampIdx(pos, len(a.filteredTurns()))
+		}
 	case pageAgents:
-		a.ui.agentIdx = clampIdx(pos, len(a.mux.List()))
+		panes := a.visibleWorkspacePanes()
+		if a.ui.agentContextFocus && len(panes) > 0 {
+			p := panes[clampIdx(a.ui.agentIdx, len(panes))]
+			a.ui.agentContextIdx = clampIdx(pos, len(a.artifactsForPaneOrTask(p.ID, p.TaskID)))
+		} else {
+			a.ui.agentIdx = clampIdx(pos, len(panes))
+		}
 	case pageTasks:
 		a.ui.taskIdx = clampIdx(pos, len(a.ui.cache.tasks))
 	case pagePipelines:
-		runs := a.runsForSelectedPipeline()
-		if len(runs) > 0 {
-			a.ui.pipeRunIdx = clampIdx(pos, len(runs))
+		if a.ui.pipeFocusSteps {
+			a.ui.pipeStepIdx = clampIdx(pos, len(a.stepsForSelectedPipeline()))
 		} else {
-			a.ui.pipeIdx = clampIdx(pos, len(a.ui.cache.pipelines))
+			runs := a.runsForSelectedPipeline()
+			if len(runs) > 0 {
+				a.ui.pipeRunIdx = clampIdx(pos, len(runs))
+			} else {
+				a.ui.pipeIdx = clampIdx(pos, len(a.ui.cache.pipelines))
+			}
 		}
 	case pageData:
 		if a.ui.dataSidebar {
@@ -1075,17 +1311,31 @@ func (a *App) moveCursor(delta int) {
 	case pageFocus:
 		a.ui.focusIdx = clampIdx(a.ui.focusIdx+delta, len(a.focusItems()))
 	case pageFeed:
-		a.ui.feedIdx = clampIdx(a.ui.feedIdx+delta, len(a.filteredTurns()))
+		if a.ui.feedSignalsView {
+			a.ui.feedIdx = clampIdx(a.ui.feedIdx+delta, len(a.feedSignalRecords()))
+		} else {
+			a.ui.feedIdx = clampIdx(a.ui.feedIdx+delta, len(a.filteredTurns()))
+		}
 	case pageAgents:
-		a.ui.agentIdx = clampIdx(a.ui.agentIdx+delta, len(a.mux.List()))
+		panes := a.visibleWorkspacePanes()
+		if a.ui.agentContextFocus && len(panes) > 0 {
+			p := panes[clampIdx(a.ui.agentIdx, len(panes))]
+			a.ui.agentContextIdx = clampIdx(a.ui.agentContextIdx+delta, len(a.artifactsForPaneOrTask(p.ID, p.TaskID)))
+		} else {
+			a.ui.agentIdx = clampIdx(a.ui.agentIdx+delta, len(panes))
+		}
 	case pageTasks:
 		a.ui.taskIdx = clampIdx(a.ui.taskIdx+delta, len(a.ui.cache.tasks))
 	case pagePipelines:
-		runs := a.runsForSelectedPipeline()
-		if len(runs) > 0 {
-			a.ui.pipeRunIdx = clampIdx(a.ui.pipeRunIdx+delta, len(runs))
+		if a.ui.pipeFocusSteps {
+			a.ui.pipeStepIdx = clampIdx(a.ui.pipeStepIdx+delta, len(a.stepsForSelectedPipeline()))
 		} else {
-			a.ui.pipeIdx = clampIdx(a.ui.pipeIdx+delta, len(a.ui.cache.pipelines))
+			runs := a.runsForSelectedPipeline()
+			if len(runs) > 0 {
+				a.ui.pipeRunIdx = clampIdx(a.ui.pipeRunIdx+delta, len(runs))
+			} else {
+				a.ui.pipeIdx = clampIdx(a.ui.pipeIdx+delta, len(a.ui.cache.pipelines))
+			}
 		}
 	case pageData:
 		if a.ui.dataSidebar {
@@ -1273,27 +1523,85 @@ func (a *App) insertTaskRelative(above bool) {
 	a.ui.majorMode = "insert"
 }
 
-func (a *App) cycleFeedFilter() {
-	order := []string{"all", "unread", "starred", "claude", "codex", "antigravity", "omp"}
-	for i, v := range order {
-		if v == a.ui.feedFilter {
-			a.ui.feedFilter = order[(i+1)%len(order)]
-			a.ui.feedIdx = 0
+func (a *App) cycleComposerProfile() {
+	profs := a.ui.cache.profiles
+	if len(profs) == 0 {
+		return
+	}
+	for i, p := range profs {
+		if p.ID == a.ui.composerProfileID {
+			next := profs[(i+1)%len(profs)]
+			a.ui.composerProfileID = next.ID
+			a.setStatus("Profile -> "+next.Title(), false)
 			return
 		}
 	}
-	a.ui.feedFilter = "all"
+	a.ui.composerProfileID = profs[0].ID
 }
 
-func (a *App) cycleComposerHarness() {
-	order := []string{"claude", "codex", "antigravity", "omp", "shell"}
-	for i, v := range order {
-		if v == a.ui.composerHarn {
-			a.ui.composerHarn = order[(i+1)%len(order)]
+func (a *App) cycleComposerTask() {
+	tasks := a.ui.cache.tasks
+	if len(tasks) == 0 {
+		return
+	}
+	for i, t := range tasks {
+		if t.ID == a.ui.composerTaskID {
+			next := tasks[(i+1)%len(tasks)]
+			a.ui.composerTaskID = next.ID
+			a.setStatus("Feed task -> "+next.Title(), false)
 			return
 		}
 	}
-	a.ui.composerHarn = "claude"
+	a.ui.composerTaskID = tasks[0].ID
+}
+
+func (a *App) cycleAgentWorkspace() {
+	tasks := a.ui.cache.tasks
+	if len(tasks) == 0 {
+		a.ui.agentWorkspaceTask = ""
+		return
+	}
+	if a.ui.agentWorkspaceTask == "" {
+		a.ui.agentWorkspaceTask = tasks[0].ID
+		a.ui.agentIdx = 0
+		a.setStatus("Workspace -> "+tasks[0].Title(), false)
+		return
+	}
+	for i, t := range tasks {
+		if t.ID == a.ui.agentWorkspaceTask {
+			if i+1 < len(tasks) {
+				a.ui.agentWorkspaceTask = tasks[i+1].ID
+				a.setStatus("Workspace -> "+tasks[i+1].Title(), false)
+			} else {
+				a.ui.agentWorkspaceTask = ""
+				a.setStatus("Workspace -> All Panes", false)
+			}
+			a.ui.agentIdx = 0
+			return
+		}
+	}
+	a.ui.agentWorkspaceTask = ""
+	a.ui.agentIdx = 0
+}
+
+func (a *App) openAddStepDialog() {
+	if len(a.ui.cache.pipelines) == 0 {
+		return
+	}
+	selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
+	a.openInputDialog("Add Step to "+selPipe.Title(), "Format: kind name  (agent|shell|gate|record)", "agent ", func(val string) {
+		fields := strings.Fields(val)
+		if len(fields) < 2 {
+			a.setStatus("Format: kind name", true)
+			return
+		}
+		a.runAction("step.create", map[string]any{
+			"pipelineId": selPipe.ID,
+			"stepKind":   fields[0],
+			"name":       strings.Join(fields[1:], " "),
+			"harness":    "claude",
+		})
+	})
 }
 
 func (a *App) cycleComposerTarget() {
@@ -1329,11 +1637,27 @@ func (a *App) submitFeedPrompt() {
 		a.runAction("pane.send", map[string]any{"id": a.ui.composerTgt, "text": text})
 		return
 	}
-	// Spawn a REAL live agent PTY (claude / codex / antigravity / omp / shell) linked to the Feed turn!
+	prof := a.activeProfile()
+	harness := prof.StringProp("harness")
+	if harness == "" {
+		harness = "claude"
+	}
+	taskID := a.ui.composerTaskID
+	fullPrompt := text
+	if taskID != "" {
+		if tree, err := a.store.TaskTree(context.Background(), taskID); err == nil && len(tree) > 0 {
+			fullPrompt = text + "\n\n" + store.FormatTaskTreePrompt(tree)
+		}
+	}
+	paneTitle := truncateTitle(text, 24)
+	if taskID != "" {
+		paneTitle = truncateTitle(a.taskTitleByID(taskID), 24)
+	}
 	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", map[string]any{
-		"harness": a.ui.composerHarn,
-		"title":   fmt.Sprintf("%s · %s", a.ui.composerHarn, truncateTitle(text, 24)),
-		"prompt":  text,
+		"harness": harness,
+		"title":   paneTitle,
+		"taskId":  taskID,
+		"prompt":  fullPrompt,
 	})
 	if err != nil {
 		a.setStatus("Agent spawn failed: "+err.Error(), true)
@@ -1363,6 +1687,13 @@ func (a *App) activateConfigRow() {
 		a.runAction("ui.minor_mode.toggle", map[string]any{"mode": rec.ID})
 	case "theme":
 		a.runAction("record.set", map[string]any{"kind": "setting", "id": "ui.theme", "key": "value", "value": rec.ID})
+	case "profile":
+		a.ui.composerProfileID = rec.ID
+		a.setStatus("Active profile -> "+rec.Title(), false)
+	case "schedule":
+		a.runAction("schedule.toggle", map[string]any{"id": rec.ID})
+	case "pomodoro":
+		a.runAction("pomodoro.toggle", map[string]any{"id": rec.ID})
 	default:
 		a.executeBoundAction("record.set", nil)
 	}

@@ -32,6 +32,12 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
+	for id, props := range defaultProfiles() {
+		if err := ensure(ctx, s, "profile", id, props); err != nil {
+			return err
+		}
+	}
+
 	for id, props := range defaultMinorModes() {
 		if err := ensure(ctx, s, "mode", id, props); err != nil {
 			return err
@@ -48,6 +54,23 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		if err := ensure(ctx, s, "setting", id, props); err != nil {
 			return err
 		}
+	}
+
+	// Default first-class customizable Pomodoro timer (starts stopped; start via `pomodoro.start` or Config/Data)
+	if err := ensure(ctx, s, "pomodoro", "pomo-default", map[string]any{
+		"title":           "Deep Work Session",
+		"state":           "stopped",
+		"focusMinutes":    25,
+		"breakMinutes":    5,
+		"remainingSec":    1500,
+		"cyclesCompleted": 0,
+		"focusBg":         "#0D1B17",
+		"focusAccent":     "#34D399",
+		"breakBg":         "#1D160F",
+		"breakAccent":     "#F59E0B",
+		"pausedBg":        "#1B1526",
+	}); err != nil {
+		return err
 	}
 
 	return nil
@@ -161,6 +184,144 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "currentStep", Type: domain.PropString},
 				{Name: "summary", Type: domain.PropText},
 				{Name: "stepLogs", Type: domain.PropJSON},
+			},
+		},
+		{
+			Kind:        "step",
+			Plural:      "Pipeline Steps",
+			Icon:        "→",
+			Color:       "cyan",
+			Description: "First-class editable steps belonging to a pipeline (shell, gate, record, or agent).",
+			MinorMode:   "minor.step",
+			Columns:     []string{"order", "name", "stepKind", "harness", "pipelineId"},
+			Properties: []domain.PropertySpec{
+				{Name: "name", Type: domain.PropString},
+				{Name: "pipelineId", Type: domain.PropRef, TargetKind: "pipeline"},
+				{Name: "order", Type: domain.PropInt, Default: 10},
+				{Name: "stepKind", Type: domain.PropEnum, Options: []string{"agent", "shell", "gate", "record"}, Default: "agent"},
+				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
+				{Name: "prompt", Type: domain.PropText},
+				{Name: "command", Type: domain.PropString},
+				{Name: "expect", Type: domain.PropString},
+				{Name: "action", Type: domain.PropString},
+				{Name: "loopBackTo", Type: domain.PropString},
+			},
+		},
+		{
+			Kind:        "document",
+			Plural:      "Documents & Artifacts",
+			Icon:        "▤",
+			Color:       "emerald",
+			Description: "Markdown docs, specs, reports, and files created or referenced by agents and tasks.",
+			MinorMode:   "minor.document",
+			Columns:     []string{"title", "format", "path", "taskId", "paneId"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "format", Type: domain.PropString, Default: "md"},
+				{Name: "body", Type: domain.PropText},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"captured", "draft", "final"}, Default: "captured"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+			},
+		},
+		{
+			Kind:        "snippet",
+			Plural:      "Code Snippets",
+			Icon:        "⌘",
+			Color:       "violet",
+			Description: "Code snippets captured from agent sessions or saved for reuse.",
+			MinorMode:   "minor.snippet",
+			Columns:     []string{"title", "language", "taskId", "paneId"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "language", Type: domain.PropString, Default: "go"},
+				{Name: "code", Type: domain.PropText},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+			},
+		},
+		{
+			Kind:        "question",
+			Plural:      "Questions & Q&A",
+			Icon:        "?",
+			Color:       "amber",
+			Description: "Open questions agents need answered from you, plus recorded Q&As you asked.",
+			MinorMode:   "minor.question",
+			Columns:     []string{"direction", "status", "title", "taskId", "paneId"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "direction", Type: domain.PropEnum, Options: []string{"from_agent", "from_user"}, Default: "from_agent"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"open", "answered", "dismissed"}, Default: "open"},
+				{Name: "answer", Type: domain.PropText},
+				{Name: "choices", Type: domain.PropJSON},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+			},
+		},
+		{
+			Kind:        "profile",
+			Plural:      "Model Profiles",
+			Icon:        "◈",
+			Color:       "cyan",
+			Description: "Configurable agent+model+effort+permission presets selectable from Feed & Agents.",
+			Columns:     []string{"title", "harness", "model", "effort", "permissionMode"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
+				{Name: "model", Type: domain.PropString},
+				{Name: "effort", Type: domain.PropEnum, Options: []string{"low", "medium", "high", "max"}, Default: "high"},
+				{Name: "permissionMode", Type: domain.PropEnum, Options: []string{"default", "auto", "plan", "bypass"}, Default: "default"},
+				{Name: "extraArgs", Type: domain.PropString},
+				{Name: "cwd", Type: domain.PropPath},
+			},
+		},
+		{
+			Kind:        "schedule",
+			Plural:      "Schedules & Loops",
+			Icon:        "⏱",
+			Color:       "cyan",
+			Description: "Customizable recurring timers, reminders, and agent prompt loops invoking any catalog action.",
+			MinorMode:   "minor.schedule",
+			Columns:     []string{"title", "enabled", "everySeconds", "action", "runCount"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "enabled", Type: domain.PropBool, Default: true},
+				{Name: "everySeconds", Type: domain.PropInt, Default: 300},
+				{Name: "maxRuns", Type: domain.PropInt, Default: 0},
+				{Name: "runCount", Type: domain.PropInt, Default: 0},
+				{Name: "action", Type: domain.PropString, Default: "pane.spawn"},
+				{Name: "harness", Type: domain.PropRef, TargetKind: "harness", Default: "claude"},
+				{Name: "prompt", Type: domain.PropText},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "args", Type: domain.PropJSON},
+				{Name: "nextRunAt", Type: domain.PropDateTime},
+				{Name: "lastStatus", Type: domain.PropString},
+			},
+		},
+		{
+			Kind:        "pomodoro",
+			Plural:      "Pomodoros",
+			Icon:        "◉",
+			Color:       "rose",
+			Description: "First-class focus/break timers that dynamically tint UI background & accent colors while running.",
+			MinorMode:   "minor.pomodoro",
+			Columns:     []string{"title", "state", "remainingSec", "cyclesCompleted", "taskId"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "state", Type: domain.PropEnum, Options: []string{"stopped", "focus", "break", "paused"}, Default: "stopped"},
+				{Name: "focusMinutes", Type: domain.PropInt, Default: 25},
+				{Name: "breakMinutes", Type: domain.PropInt, Default: 5},
+				{Name: "remainingSec", Type: domain.PropInt, Default: 1500},
+				{Name: "cyclesCompleted", Type: domain.PropInt, Default: 0},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "focusBg", Type: domain.PropColor, Default: "#0F1B17"},
+				{Name: "focusAccent", Type: domain.PropColor, Default: "#34D399"},
+				{Name: "breakBg", Type: domain.PropColor, Default: "#1D1610"},
+				{Name: "breakAccent", Type: domain.PropColor, Default: "#F59E0B"},
+				{Name: "pausedBg", Type: domain.PropColor, Default: "#191523"},
+				{Name: "onCompleteAction", Type: domain.PropString},
 			},
 		},
 		{
@@ -445,6 +606,101 @@ func defaultMinorModes() map[string]map[string]any {
 			"enabled":     true,
 			"priority":    70,
 			"description": "Custom link actions: open in browser, fetch metadata, summarize with agent, attach to task.",
+		},
+		"minor.document": {
+			"title":       "Document & Artifact Mode",
+			"targetKind":  "document",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Artifact actions: open in MTM Web / default app, attach to task, inspect.",
+		},
+		"minor.snippet": {
+			"title":       "Code Snippet Mode",
+			"targetKind":  "snippet",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Snippet actions: copy to clipboard, send to agent pane, attach to task.",
+		},
+		"minor.question": {
+			"title":       "Question & Q&A Mode",
+			"targetKind":  "question",
+			"enabled":     true,
+			"priority":    75,
+			"description": "Question actions: answer (forwards reply to waiting agent PTY), dismiss, promote to task.",
+		},
+		"minor.step": {
+			"title":       "Pipeline Step Mode",
+			"targetKind":  "step",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Edit pipeline step fields inline, add step above/below, reorder, delete.",
+		},
+		"minor.schedule": {
+			"title":       "Schedule & Loop Mode",
+			"targetKind":  "schedule",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Toggle recurring agent loops/reminders on/off, trigger immediately, customize interval & action.",
+		},
+		"minor.pomodoro": {
+			"title":       "Pomodoro Timer Mode",
+			"targetKind":  "pomodoro",
+			"enabled":     true,
+			"priority":    75,
+			"description": "Start/pause/stop/reset focus timers that dynamically tint UI theme colors.",
+		},
+	}
+}
+
+func defaultProfiles() map[string]map[string]any {
+	return map[string]map[string]any{
+		"claude-opus": {
+			"title":          "Claude · Opus (high)",
+			"harness":        "claude",
+			"model":          "opus",
+			"effort":         "high",
+			"permissionMode": "default",
+			"extraArgs":      "",
+		},
+		"claude-sonnet": {
+			"title":          "Claude · Sonnet (med)",
+			"harness":        "claude",
+			"model":          "sonnet",
+			"effort":         "medium",
+			"permissionMode": "auto",
+			"extraArgs":      "",
+		},
+		"codex-high": {
+			"title":          "Codex · Default (high)",
+			"harness":        "codex",
+			"model":          "default",
+			"effort":         "high",
+			"permissionMode": "auto",
+			"extraArgs":      "",
+		},
+		"agy-neon": {
+			"title":          "Antigravity · Neon (high)",
+			"harness":        "antigravity",
+			"model":          "default",
+			"effort":         "high",
+			"permissionMode": "auto",
+			"extraArgs":      "--effort high",
+		},
+		"omp-auto": {
+			"title":          "OMP · Auto (high)",
+			"harness":        "omp",
+			"model":          "auto",
+			"effort":         "high",
+			"permissionMode": "default",
+			"extraArgs":      "",
+		},
+		"shell-local": {
+			"title":          "Local Shell (zsh)",
+			"harness":        "shell",
+			"model":          "local",
+			"effort":         "low",
+			"permissionMode": "default",
+			"extraArgs":      "",
 		},
 	}
 }

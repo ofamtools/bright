@@ -1,0 +1,203 @@
+package signals
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+
+	"bright/internal/domain"
+	"bright/internal/store"
+)
+
+var (
+	rePRURL     = regexp.MustCompile(`https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d+)`)
+	reHTTPURL   = regexp.MustCompile(`https?://[^\s<>"'\)\]]+`)
+	reDocPath   = regexp.MustCompile(`(?:~/|/Users/[^\s'"\)\]]+|docs/[^\s'"\)\]]+)\.(?:md|json|html|pdf|png|svg)`)
+	reCodeFence = regexp.MustCompile("(?s)```([a-zA-Z0-9_+-]*)\n(.*?)\n```")
+	reAgentAsk  = regexp.MustCompile(`(?i)(?:should i|would you like|which (?:option|approach)|do you want|please confirm|approve\?|allow\?|\[y/n\]|\(y/n\))`)
+)
+
+// Extractor inspects live PTY or turn output off-thread and automatically captures
+// GitHub PRs, URLs, documents/artifacts, code snippets, and agent questions into
+// the universal store — wired directly to the source pane and task.
+// Strictly encapsulated: zero exported fields.
+type Extractor struct {
+	mu    sync.Mutex
+	store *store.Store
+	seen  map[string]struct{}
+}
+
+// NewExtractor creates a strictly encapsulated signal Extractor backed by Store.
+func NewExtractor(st *store.Store) *Extractor {
+	return &Extractor{
+		store: st,
+		seen:  make(map[string]struct{}),
+	}
+}
+
+// Scan parses text from a pane/turn and persists any newly discovered PRs, links,
+// documents, code snippets, and agent questions, returning the count of new items captured.
+func (e *Extractor) Scan(ctx context.Context, paneID, taskID, text string) int {
+	if e.store == nil || strings.TrimSpace(text) == "" {
+		return 0
+	}
+	captured := 0
+
+	// 1. GitHub PR URLs
+	for _, m := range rePRURL.FindAllStringSubmatch(text, -1) {
+		url, repo, numStr := m[0], m[1], m[2]
+		if !e.markOnce("pr:" + url) {
+			continue
+		}
+		num, _ := strconv.Atoi(numStr)
+		id := fmt.Sprintf("pr-%s", numStr)
+		rec, err := e.store.Upsert(ctx, "pr", id, map[string]any{
+			"title":  fmt.Sprintf("PR #%s (%s)", numStr, repo),
+			"repo":   repo,
+			"number": num,
+			"status": "open",
+			"checks": "pending",
+			"url":    url,
+			"paneId": paneID,
+			"taskId": taskID,
+		})
+		if err == nil {
+			e.wire(ctx, rec.Ref(), paneID, taskID)
+			captured++
+		}
+	}
+
+	// 2. General HTTP/HTTPS Links (excluding PR URLs already captured)
+	for _, rawURL := range reHTTPURL.FindAllString(text, -1) {
+		url := strings.TrimRight(rawURL, ".,;:)")
+		if rePRURL.MatchString(url) {
+			continue
+		}
+		if !e.markOnce("link:" + url) {
+			continue
+		}
+		rec, err := e.store.Upsert(ctx, "link", shortID("lnk", url), map[string]any{
+			"title":  url,
+			"url":    url,
+			"topic":  "captured",
+			"status": "saved",
+			"paneId": paneID,
+			"taskId": taskID,
+		})
+		if err == nil {
+			e.wire(ctx, rec.Ref(), paneID, taskID)
+			captured++
+		}
+	}
+
+	// 3. Documents / Artifacts (.md, .json, .html, .pdf, .png, .svg)
+	for _, p := range reDocPath.FindAllString(text, -1) {
+		clean := strings.TrimRight(p, ".,;:)")
+		if !e.markOnce("doc:" + clean) {
+			continue
+		}
+		ext := strings.TrimPrefix(filepath.Ext(clean), ".")
+		rec, err := e.store.Upsert(ctx, "document", shortID("doc", clean), map[string]any{
+			"title":  filepath.Base(clean),
+			"path":   clean,
+			"format": ext,
+			"status": "captured",
+			"paneId": paneID,
+			"taskId": taskID,
+		})
+		if err == nil {
+			e.wire(ctx, rec.Ref(), paneID, taskID)
+			captured++
+		}
+	}
+
+	// 4. Fenced Code Snippets
+	for _, m := range reCodeFence.FindAllStringSubmatch(text, -1) {
+		lang := strings.TrimSpace(m[1])
+		code := strings.TrimSpace(m[2])
+		if len(code) < 8 {
+			continue
+		}
+		if !e.markOnce("snip:" + code) {
+			continue
+		}
+		firstLine := code
+		if nl := strings.IndexByte(firstLine, '\n'); nl > 0 {
+			firstLine = firstLine[:nl]
+		}
+		if len(firstLine) > 60 {
+			firstLine = firstLine[:60] + "…"
+		}
+		if lang == "" {
+			lang = "text"
+		}
+		rec, err := e.store.Upsert(ctx, "snippet", shortID("snp", code), map[string]any{
+			"title":    fmt.Sprintf("[%s] %s", lang, firstLine),
+			"language": lang,
+			"code":     code,
+			"paneId":   paneID,
+			"taskId":   taskID,
+		})
+		if err == nil {
+			e.wire(ctx, rec.Ref(), paneID, taskID)
+			captured++
+		}
+	}
+
+	// 5. Agent Questions / Needs Input prompts
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if len(trimmed) < 6 || len(trimmed) > 220 {
+			continue
+		}
+		if !reAgentAsk.MatchString(trimmed) {
+			continue
+		}
+		if !e.markOnce("q:" + paneID + ":" + trimmed) {
+			continue
+		}
+		rec, err := e.store.Upsert(ctx, "question", shortID("qst", paneID+trimmed), map[string]any{
+			"title":     trimmed,
+			"direction": "from_agent",
+			"status":    "open",
+			"paneId":    paneID,
+			"taskId":    taskID,
+		})
+		if err == nil {
+			e.wire(ctx, rec.Ref(), paneID, taskID)
+			captured++
+		}
+	}
+
+	return captured
+}
+
+func (e *Extractor) wire(ctx context.Context, ref domain.Ref, paneID, taskID string) {
+	if paneID != "" {
+		_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", ref, nil)
+	}
+	if taskID != "" {
+		_, _ = e.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, "has_artifact", ref, nil)
+	}
+}
+
+func (e *Extractor) markOnce(key string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, exists := e.seen[key]; exists {
+		return false
+	}
+	e.seen[key] = struct{}{}
+	return true
+}
+
+func shortID(prefix, key string) string {
+	sum := sha1.Sum([]byte(key))
+	return prefix + "-" + hex.EncodeToString(sum[:4])
+}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -42,7 +43,8 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 	a.screen.DrawTruncated(padX, y, contentW, selPipe.StringProp("description")+"  (h/l pipeline · j/k task run · r run live)", pal.Muted, pal.Bg, vt.AttrItalic)
 	y += 2
 
-	steps := pipeline.ParseSteps(selPipe)
+	steps := pipeline.LoadSteps(context.Background(), a.store, selPipe)
+	stepRecords := a.stepsForSelectedPipeline()
 	runs := a.runsForSelectedPipeline()
 
 	// Multi-Task Pipeline Matrix (shows 5+ tasks across all 7 stages simultaneously!)
@@ -137,14 +139,28 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 	if latestRun != nil {
 		runLabel = fmt.Sprintf("Selected Run %s (%s) · %s · %s", latestRun.ID, latestRun.StringProp("taskId"), latestRun.StringProp("status"), latestRun.StringProp("summary"))
 	}
-	a.screen.DrawTruncated(padX, y, contentW, runLabel, pal.Cyan, pal.Bg, vt.AttrBold)
+	stepHdrCol := pal.Cyan
+	if a.ui.pipeFocusSteps {
+		stepHdrCol = pal.Focus
+		runLabel = "STEPS · FOCUSED (tab runs · o add step · e edit · J/K reorder · d del) — " + runLabel
+	} else {
+		runLabel = runLabel + "  (tab edit steps)"
+	}
+	a.screen.DrawTruncated(padX, y, contentW, runLabel, stepHdrCol, pal.Bg, vt.AttrBold)
 	y++
 	a.screen.DrawHLine(padX, y, contentW, pal.Border, pal.Bg)
 	y++
 
+	selStepIdx := clampIdx(a.ui.pipeStepIdx, len(stepRecords))
 	for i, step := range steps {
 		if y >= r.Y+r.H-1 {
 			break
+		}
+		rowBG := pal.Bg
+		if a.ui.pipeFocusSteps && i == selStepIdx {
+			rowBG = pal.SurfaceHi
+			a.screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Text, rowBG, 0)
+			a.screen.SetCell(padX, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: rowBG, Width: 1})
 		}
 		st := "pending"
 		out := ""
@@ -171,15 +187,15 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 			kindCol = pal.Emerald
 		}
 
-		x := a.screen.DrawText(padX+1, y, 2, glyph, stCol, pal.Bg, vt.AttrBold)
+		x := a.screen.DrawText(padX+1, y, 2, glyph, stCol, rowBG, vt.AttrBold)
 		badge := strings.ToUpper(step.Kind)
 		if step.Kind == "agent" && step.Harness != "" {
 			badge = strings.ToUpper(step.Harness)
 		}
 		x = a.screen.DrawBadge(x+1, y, padX+contentW, badge, pal.Bg, kindCol, true) + 1
-		x = a.screen.DrawTruncated(x, y, 28, step.Name, pal.Text, pal.Bg, vt.AttrBold) + 1
+		x = a.screen.DrawTruncated(x, y, 28, step.Name, pal.Text, rowBG, vt.AttrBold) + 1
 		if dur != "" {
-			x = a.screen.DrawText(x, y, 7, dur+" ", pal.Muted, pal.Bg, 0)
+			x = a.screen.DrawText(x, y, 7, dur+" ", pal.Muted, rowBG, 0)
 		}
 		detail := out
 		if detail == "" {
@@ -194,7 +210,7 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 				detail = step.Action
 			}
 		}
-		a.screen.DrawTruncated(x, y, padX+contentW-x, strings.ReplaceAll(detail, "\n", " · "), pal.TextDim, pal.Bg, 0)
+		a.screen.DrawTruncated(x, y, padX+contentW-x, strings.ReplaceAll(detail, "\n", " · "), pal.TextDim, rowBG, 0)
 		y++
 	}
 }
@@ -383,16 +399,16 @@ func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
 	contentW := r.W - 6
 	y := r.Y + 1
 
-	tabs := []string{"Minor Modes", "Bindings", "Themes", "Settings", "Harnesses"}
+	tabs := []string{"Modes", "Bindings", "Themes", "Settings", "Profiles", "Schedules", "Pomodoros"}
 	tx := padX
 	for i, t := range tabs {
-		if i == a.ui.cfgTabIdx%5 {
-			tx = a.screen.DrawBadge(tx, y, padX+contentW, t, pal.Bg, pal.Accent, true) + 2
+		if i == a.ui.cfgTabIdx%7 {
+			tx = a.screen.DrawBadge(tx, y, padX+contentW, t, pal.Bg, pal.Accent, true) + 1
 		} else {
-			tx = a.screen.DrawText(tx, y, 16, t+"  ", pal.Muted, pal.Bg, 0)
+			tx = a.screen.DrawText(tx, y, 12, t+" ", pal.Muted, pal.Bg, 0) + 1
 		}
 	}
-	a.screen.DrawText(padX+contentW-34, y, 34, "h/l tabs · enter apply · e edit", pal.Muted, pal.Bg, 0)
+	a.screen.DrawText(padX+contentW-34, y, 34, "h/l tabs · enter toggle · e edit", pal.Muted, pal.Bg, 0)
 	y += 2
 
 	rows := a.configTabRows()
@@ -401,31 +417,41 @@ func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
 		if y >= r.Y+r.H-1 {
 			break
 		}
-		selected := i == cur
+		selected := !a.ui.tasksDrawerFocus && i == cur
 		bg := pal.Bg
 		if selected {
 			bg = pal.SurfaceHi
 			a.screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, bg, 0)
 			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
 		}
-		a.screen.DrawTruncated(padX+1, y, 22, rec.ID, pal.Accent, bg, vt.AttrBold)
-		a.screen.DrawTruncated(padX+24, y, 28, rec.Title(), pal.Text, bg, 0)
+		a.screen.DrawTruncated(padX+1, y, 20, rec.ID, pal.Accent, bg, vt.AttrBold)
+		a.screen.DrawTruncated(padX+22, y, 28, rec.Title(), pal.Text, bg, 0)
 		summary := rec.StringProp("value")
 		if summary == "" {
 			summary = rec.StringProp("description")
 		}
-		if rec.Kind == "mode" {
+		switch rec.Kind {
+		case "mode":
 			en := "OFF"
 			if rec.BoolProp("enabled") {
 				en = "ON"
 			}
 			summary = fmt.Sprintf("[%s] target=%s · %s", en, rec.StringProp("targetKind"), rec.StringProp("description"))
-		} else if rec.Kind == "harness" {
-			summary = fmt.Sprintf("bin=%s model=%s effort=%s", rec.StringProp("binary"), rec.StringProp("model"), rec.StringProp("effort"))
-		} else if rec.Kind == "theme" {
+		case "profile":
+			summary = fmt.Sprintf("harness=%s model=%s effort=%s perm=%s", rec.StringProp("harness"), rec.StringProp("model"), rec.StringProp("effort"), rec.StringProp("permissionMode"))
+		case "schedule":
+			en := "OFF"
+			if rec.BoolProp("enabled") {
+				en = "ON"
+			}
+			summary = fmt.Sprintf("[%s] every %ds · %s · runs=%d · %s", en, rec.IntProp("everySeconds"), rec.StringProp("action"), rec.IntProp("runCount"), rec.StringProp("lastStatus"))
+		case "pomodoro":
+			rem := rec.IntProp("remainingSec")
+			summary = fmt.Sprintf("[%s] %02d:%02d · focus=%dm break=%dm · cycles=%d · bg=%s", strings.ToUpper(rec.StringProp("state")), rem/60, rem%60, rec.IntProp("focusMinutes"), rec.IntProp("breakMinutes"), rec.IntProp("cyclesCompleted"), rec.StringProp("focusBg"))
+		case "theme":
 			summary = fmt.Sprintf("bg=%s accent=%s focus=%s", rec.StringProp("bg"), rec.StringProp("accent"), rec.StringProp("focus"))
 		}
-		a.screen.DrawTruncated(padX+53, y, contentW-54, summary, pal.TextDim, bg, 0)
+		a.screen.DrawTruncated(padX+51, y, contentW-52, summary, pal.TextDim, bg, 0)
 		y++
 	}
 }

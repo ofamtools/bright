@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"sort"
-	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
@@ -68,11 +67,18 @@ type dataCache struct {
 	tasks      []domain.Record
 	turns      []domain.Record
 	pipelines  []domain.Record
+	steps      []domain.Record
 	runs       []domain.Record
 	prs        []domain.Record
 	slackMsgs  []domain.Record
 	videos     []domain.Record
 	links      []domain.Record
+	documents  []domain.Record
+	snippets   []domain.Record
+	questions  []domain.Record
+	profiles   []domain.Record
+	schedules  []domain.Record
+	pomodoros  []domain.Record
 	modes      []domain.Record
 	bindings   []domain.Record
 	themes     []domain.Record
@@ -100,30 +106,45 @@ type uiState struct {
 	leaderPending    bool
 	vimCount         int
 
-	// Outliner inline task editing (works identically in Tasks Drawer and [4] Tasks)
+	// Outliner inline task editing (Tasks Drawer and [4] Tasks)
 	taskEditing bool
 	taskEditID  string
 	taskEditBuf *textedit.Buffer
 
-	// Per-page cursors
-	focusIdx     int
-	feedIdx      int
-	feedScroll   int
-	feedExpanded map[string]bool
-	feedFilter   string // all, unread, starred, claude, codex, antigravity, omp
-	composerBuf  *textedit.Buffer
-	composerHarn string
-	composerTgt  string // "" = new pane, else pane ID
-	agentIdx     int
-	muxLayout    string // grid, columns, stack, focus
-	taskIdx      int
-	pipeIdx      int
-	pipeRunIdx   int
-	dataSidebar  bool
-	dataKindIdx  int
-	dataRowIdx   int
-	cfgTabIdx    int
-	cfgRowIdx    int
+	// Focus & Feed state (multi-facet filters + task-anchored composer + profiles)
+	focusIdx          int
+	feedIdx           int
+	feedScroll        int
+	feedExpanded      map[string]bool
+	feedUnreadOnly    bool
+	feedStarredOnly   bool
+	feedActiveOnly    bool
+	feedTaskOnly      bool
+	feedSignalsView   bool
+	composerBuf       *textedit.Buffer
+	composerProfileID string
+	composerTaskID    string
+	composerTgt       string // "" = new pane, else pane ID
+
+	// Agents multiplexer workspaces, zoom, and interactive context sidebar
+	agentIdx           int
+	agentZoom          bool
+	agentWorkspaceTask string // "" = all panes, else filtered to taskId
+	agentContextFocus  bool
+	agentContextIdx    int
+	muxLayout          string // grid, columns, stack, focus
+
+	// Tasks, Pipelines (with focusable first-class steps), Data, Config
+	taskIdx        int
+	pipeIdx        int
+	pipeRunIdx     int
+	pipeFocusSteps bool
+	pipeStepIdx    int
+	dataSidebar    bool
+	dataKindIdx    int
+	dataRowIdx     int
+	cfgTabIdx      int
+	cfgRowIdx      int
 
 	// Single reusable overlay
 	overlay    overlayKind
@@ -140,18 +161,17 @@ type uiState struct {
 
 func newUIState() *uiState {
 	return &uiState{
-		page:          pageFocus,
-		majorMode:     "normal",
-		inspectorOpen: true,
-		feedExpanded:  map[string]bool{},
-		feedFilter:    "all",
-		searchBuf:     textedit.New(""),
-		composerBuf:   textedit.New(""),
-		overlayBuf:    textedit.New(""),
-		taskEditBuf:   textedit.New(""),
-		composerHarn:  "claude",
-		muxLayout:     "grid",
-		dataSidebar:   true,
+		page:              pageFocus,
+		majorMode:         "normal",
+		inspectorOpen:     true,
+		feedExpanded:      map[string]bool{},
+		searchBuf:         textedit.New(""),
+		composerBuf:       textedit.New(""),
+		overlayBuf:        textedit.New(""),
+		taskEditBuf:       textedit.New(""),
+		composerProfileID: "claude-opus",
+		muxLayout:         "grid",
+		dataSidebar:       true,
 		cache: dataCache{
 			epoch:   -1,
 			palette: render.DefaultPalette(),
@@ -178,19 +198,28 @@ func (a *App) refreshCacheIfNeeded() {
 	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ})
 	c.turns, _ = a.store.List(ctx, domain.Query{Kind: "turn", Search: searchQ})
 	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ})
+	c.steps, _ = a.store.List(ctx, domain.Query{Kind: "step"})
 	c.runs, _ = a.store.List(ctx, domain.Query{Kind: "run"})
 	c.prs, _ = a.store.List(ctx, domain.Query{Kind: "pr"})
 	c.slackMsgs, _ = a.store.List(ctx, domain.Query{Kind: "slack_message"})
 	c.videos, _ = a.store.List(ctx, domain.Query{Kind: "video"})
 	c.links, _ = a.store.List(ctx, domain.Query{Kind: "link"})
+	c.documents, _ = a.store.List(ctx, domain.Query{Kind: "document"})
+	c.snippets, _ = a.store.List(ctx, domain.Query{Kind: "snippet"})
+	c.questions, _ = a.store.List(ctx, domain.Query{Kind: "question"})
+	c.profiles, _ = a.store.List(ctx, domain.Query{Kind: "profile", SortBy: "id"})
+	c.schedules, _ = a.store.List(ctx, domain.Query{Kind: "schedule", SortBy: "id"})
+	c.pomodoros, _ = a.store.List(ctx, domain.Query{Kind: "pomodoro", SortBy: "id"})
 	c.modes, _ = a.store.List(ctx, domain.Query{Kind: "mode", SortBy: "id"})
 	c.bindings, _ = a.store.List(ctx, domain.Query{Kind: "binding", SortBy: "id"})
 	c.themes, _ = a.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id"})
 	c.settings, _ = a.store.List(ctx, domain.Query{Kind: "setting", SortBy: "id"})
 	c.harnesses, _ = a.store.List(ctx, domain.Query{Kind: "harness", SortBy: "id"})
 
-	// Keep tasks in deterministic hierarchical order (parent followed by children).
 	c.tasks = orderTaskTree(c.tasks)
+	if a.ui.composerTaskID == "" && len(c.tasks) > 0 {
+		a.ui.composerTaskID = c.tasks[0].ID
+	}
 
 	if dataKind != "" {
 		c.dataRows, _ = a.store.List(ctx, domain.Query{Kind: dataKind, Search: searchQ})
@@ -198,7 +227,7 @@ func (a *App) refreshCacheIfNeeded() {
 		c.dataRows = nil
 	}
 
-	// Reload active theme tokens immediately on change!
+	// Reload active theme tokens immediately, plus reactive Pomodoro background/accent tint!
 	themeName := "obsidian"
 	for _, s := range c.settings {
 		if s.ID == "ui.theme" && s.StringProp("value") != "" {
@@ -206,16 +235,110 @@ func (a *App) refreshCacheIfNeeded() {
 			break
 		}
 	}
-	c.palette = render.DefaultPalette()
+	pal := render.DefaultPalette()
 	for _, th := range c.themes {
 		if th.ID == themeName {
-			c.palette = render.PaletteFromRecord(th)
+			pal = render.PaletteFromRecord(th)
 			break
 		}
 	}
+	if pomo, ok := a.activePomodoro(); ok {
+		switch pomo.StringProp("state") {
+		case "focus":
+			if bg := render.Hex(pomo.StringProp("focusBg")); !bg.IsDefault() {
+				pal.Bg = bg
+			}
+			if acc := render.Hex(pomo.StringProp("focusAccent")); !acc.IsDefault() {
+				pal.Accent = acc
+			}
+		case "break":
+			if bg := render.Hex(pomo.StringProp("breakBg")); !bg.IsDefault() {
+				pal.Bg = bg
+			}
+			if acc := render.Hex(pomo.StringProp("breakAccent")); !acc.IsDefault() {
+				pal.Accent = acc
+			}
+		case "paused":
+			if bg := render.Hex(pomo.StringProp("pausedBg")); !bg.IsDefault() {
+				pal.Bg = bg
+			}
+		}
+	}
+	c.palette = pal
 
 	// Reload custom bindings from store dynamically!
 	a.keymap.Reload(a.catalog, c.bindings)
+}
+
+func (a *App) activePomodoro() (domain.Record, bool) {
+	for _, p := range a.ui.cache.pomodoros {
+		st := p.StringProp("state")
+		if st == "focus" || st == "break" || st == "paused" {
+			return p, true
+		}
+	}
+	if len(a.ui.cache.pomodoros) > 0 {
+		return a.ui.cache.pomodoros[0], true
+	}
+	return domain.Record{}, false
+}
+
+func (a *App) openAgentQuestionCount() int {
+	n := 0
+	for _, q := range a.ui.cache.questions {
+		if q.StringProp("status") == "open" {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *App) activeProfile() domain.Record {
+	for _, p := range a.ui.cache.profiles {
+		if p.ID == a.ui.composerProfileID {
+			return p
+		}
+	}
+	if len(a.ui.cache.profiles) > 0 {
+		return a.ui.cache.profiles[0]
+	}
+	return domain.Record{
+		ID:   "claude-opus",
+		Kind: "profile",
+		Props: map[string]any{
+			"title":   "Claude · Default",
+			"harness": "claude",
+			"model":   "default",
+			"effort":  "high",
+		},
+	}
+}
+
+func (a *App) taskTitleByID(id string) string {
+	if id == "" {
+		return ""
+	}
+	for _, t := range a.ui.cache.tasks {
+		if t.ID == id {
+			if title := t.StringProp("title"); title != "" {
+				return title
+			}
+			return t.ID
+		}
+	}
+	return id
+}
+
+func (a *App) paneTitleByID(id string) string {
+	if id == "" {
+		return ""
+	}
+	if a.mux != nil {
+		if p, ok := a.mux.Get(id); ok {
+			return p.Title
+		}
+	}
+	return id
 }
 
 func (a *App) selectedDataKind() string {
@@ -229,7 +352,7 @@ func (a *App) selectedDataKind() string {
 
 func (a *App) dataKinds() []string {
 	if len(a.ui.cache.schemas) == 0 {
-		return []string{"task", "pane", "turn", "pipeline", "pr", "slack_message", "video", "link", "noun"}
+		return []string{"task", "pane", "turn", "pipeline", "step", "document", "snippet", "question", "pr", "slack_message", "video", "link", "schedule", "pomodoro", "profile", "noun"}
 	}
 	out := make([]string, 0, len(a.ui.cache.schemas))
 	for _, sc := range a.ui.cache.schemas {
@@ -240,6 +363,11 @@ func (a *App) dataKinds() []string {
 
 func (a *App) focusItems() []focusItem {
 	var items []focusItem
+	for _, q := range a.ui.cache.questions {
+		if q.StringProp("status") == "open" {
+			items = append(items, focusItem{section: "NEEDS YOUR INPUT", record: q})
+		}
+	}
 	for i, tr := range a.ui.cache.turns {
 		if i >= 4 {
 			break
@@ -258,42 +386,162 @@ func (a *App) focusItems() []focusItem {
 		rec := paneToRecord(p)
 		items = append(items, focusItem{section: "LIVE PANES", record: rec, pane: &p})
 	}
+	for _, d := range a.ui.cache.documents {
+		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: d})
+	}
 	for _, pr := range a.ui.cache.prs {
-		items = append(items, focusItem{section: "RECENT CONTEXT", record: pr})
+		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: pr})
 	}
-	for _, sl := range a.ui.cache.slackMsgs {
-		items = append(items, focusItem{section: "RECENT CONTEXT", record: sl})
-	}
-	for _, v := range a.ui.cache.videos {
-		items = append(items, focusItem{section: "RECENT CONTEXT", record: v})
+	for _, sn := range a.ui.cache.snippets {
+		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: sn})
 	}
 	for _, l := range a.ui.cache.links {
-		items = append(items, focusItem{section: "RECENT CONTEXT", record: l})
+		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: l})
+	}
+	for _, sl := range a.ui.cache.slackMsgs {
+		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: sl})
+	}
+	for _, v := range a.ui.cache.videos {
+		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: v})
 	}
 	return items
 }
 
 func (a *App) filteredTurns() []domain.Record {
 	var out []domain.Record
-	f := a.ui.feedFilter
 	for _, tr := range a.ui.cache.turns {
-		switch f {
-		case "all", "":
-			out = append(out, tr)
-		case "unread":
-			if tr.BoolProp("unread") {
-				out = append(out, tr)
-			}
-		case "starred":
-			if tr.BoolProp("starred") {
-				out = append(out, tr)
-			}
-		default:
-			if strings.EqualFold(tr.StringProp("harness"), f) {
-				out = append(out, tr)
+		if a.ui.feedUnreadOnly && !tr.BoolProp("unread") {
+			continue
+		}
+		if a.ui.feedStarredOnly && !tr.BoolProp("starred") {
+			continue
+		}
+		if a.ui.feedActiveOnly {
+			st := tr.StringProp("status")
+			if st != "working" && st != "needs_input" && st != "queued" {
+				continue
 			}
 		}
+		if a.ui.feedTaskOnly && a.ui.composerTaskID != "" && tr.StringProp("taskId") != a.ui.composerTaskID {
+			continue
+		}
+		out = append(out, tr)
 	}
+	return out
+}
+
+func (a *App) feedSignalRecords() []domain.Record {
+	var out []domain.Record
+	matchTask := func(r domain.Record) bool {
+		if !a.ui.feedTaskOnly || a.ui.composerTaskID == "" {
+			return true
+		}
+		return r.StringProp("taskId") == a.ui.composerTaskID
+	}
+	for _, q := range a.ui.cache.questions {
+		if matchTask(q) {
+			out = append(out, q)
+		}
+	}
+	for _, pr := range a.ui.cache.prs {
+		if matchTask(pr) {
+			out = append(out, pr)
+		}
+	}
+	for _, d := range a.ui.cache.documents {
+		if matchTask(d) {
+			out = append(out, d)
+		}
+	}
+	for _, sn := range a.ui.cache.snippets {
+		if matchTask(sn) {
+			out = append(out, sn)
+		}
+	}
+	for _, l := range a.ui.cache.links {
+		if matchTask(l) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func (a *App) visibleWorkspacePanes() []mux.PaneInfo {
+	all := a.mux.List()
+	if a.ui.agentWorkspaceTask == "" {
+		return all
+	}
+	var out []mux.PaneInfo
+	for _, p := range all {
+		if p.TaskID == a.ui.agentWorkspaceTask {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
+	var out []domain.Record
+	match := func(r domain.Record) bool {
+		if paneID != "" && r.StringProp("paneId") == paneID {
+			return true
+		}
+		if taskID != "" && r.StringProp("taskId") == taskID {
+			return true
+		}
+		return false
+	}
+	for _, q := range a.ui.cache.questions {
+		if match(q) {
+			out = append(out, q)
+		}
+	}
+	for _, pr := range a.ui.cache.prs {
+		if match(pr) {
+			out = append(out, pr)
+		}
+	}
+	for _, d := range a.ui.cache.documents {
+		if match(d) {
+			out = append(out, d)
+		}
+	}
+	for _, l := range a.ui.cache.links {
+		if match(l) {
+			out = append(out, l)
+		}
+	}
+	for _, sn := range a.ui.cache.snippets {
+		if match(sn) {
+			out = append(out, sn)
+		}
+	}
+	for _, v := range a.ui.cache.videos {
+		if match(v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func (a *App) stepsForSelectedPipeline() []domain.Record {
+	if len(a.ui.cache.pipelines) == 0 {
+		return nil
+	}
+	selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
+	var out []domain.Record
+	for _, s := range a.ui.cache.steps {
+		if s.StringProp("pipelineId") == selPipe.ID {
+			out = append(out, s)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		oi, oj := out[i].IntProp("order"), out[j].IntProp("order")
+		if oi != oj {
+			return oi < oj
+		}
+		return out[i].ID < out[j].ID
+	})
 	return out
 }
 
@@ -312,23 +560,43 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 		}
 		return items[clampIdx(a.ui.focusIdx, len(items))].record, true
 	case pageFeed:
+		if a.ui.feedSignalsView {
+			sigs := a.feedSignalRecords()
+			if len(sigs) == 0 {
+				return domain.Record{}, false
+			}
+			return sigs[clampIdx(a.ui.feedIdx, len(sigs))], true
+		}
 		turns := a.filteredTurns()
 		if len(turns) == 0 {
 			return domain.Record{}, false
 		}
 		return turns[clampIdx(a.ui.feedIdx, len(turns))], true
 	case pageAgents:
-		panes := a.mux.List()
+		panes := a.visibleWorkspacePanes()
 		if len(panes) == 0 {
 			return domain.Record{}, false
 		}
-		return paneToRecord(panes[clampIdx(a.ui.agentIdx, len(panes))]), true
+		curPane := panes[clampIdx(a.ui.agentIdx, len(panes))]
+		if a.ui.agentContextFocus {
+			arts := a.artifactsForPaneOrTask(curPane.ID, curPane.TaskID)
+			if len(arts) > 0 {
+				return arts[clampIdx(a.ui.agentContextIdx, len(arts))], true
+			}
+		}
+		return paneToRecord(curPane), true
 	case pageTasks:
 		if len(a.ui.cache.tasks) == 0 {
 			return domain.Record{}, false
 		}
 		return a.ui.cache.tasks[clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))], true
 	case pagePipelines:
+		if a.ui.pipeFocusSteps {
+			steps := a.stepsForSelectedPipeline()
+			if len(steps) > 0 {
+				return steps[clampIdx(a.ui.pipeStepIdx, len(steps))], true
+			}
+		}
 		if len(a.ui.cache.pipelines) == 0 {
 			return domain.Record{}, false
 		}
@@ -349,7 +617,7 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 }
 
 func (a *App) configTabRows() []domain.Record {
-	switch a.ui.cfgTabIdx % 5 {
+	switch a.ui.cfgTabIdx % 7 {
 	case 0:
 		return a.ui.cache.modes
 	case 1:
@@ -358,8 +626,12 @@ func (a *App) configTabRows() []domain.Record {
 		return a.ui.cache.themes
 	case 3:
 		return a.ui.cache.settings
+	case 4:
+		return a.ui.cache.profiles
+	case 5:
+		return a.ui.cache.schedules
 	default:
-		return a.ui.cache.harnesses
+		return a.ui.cache.pomodoros
 	}
 }
 
@@ -367,7 +639,6 @@ func (a *App) currentFacts() domain.Facts {
 	rec, hasFocus := a.focusedRecord()
 	var minors []string
 	if hasFocus {
-		// Activate Emacs minor mode matching focused record's kind if enabled in store.
 		for _, m := range a.ui.cache.modes {
 			if !m.BoolProp("enabled") {
 				continue

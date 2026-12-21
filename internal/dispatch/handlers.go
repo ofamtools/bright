@@ -1,10 +1,15 @@
 package dispatch
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"sort"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
@@ -228,12 +233,161 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> %s", id, next), Data: updated}, nil
 
-	case "task.dispatch_agent":
+	case "task.tree":
 		id := strArg(args, "id")
-		taskRec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
+		tree, err := d.store.TaskTree(ctx, id)
 		if err != nil {
 			return Result{}, err
 		}
+		return Result{
+			ActionID: actionID,
+			Message:  fmt.Sprintf("Task tree for %s (%d items)", id, len(tree)),
+			Data:     map[string]any{"tasks": tree, "prompt": store.FormatTaskTreePrompt(tree)},
+		}, nil
+
+	case "task.add_subtask":
+		parentID := strArg(args, "id")
+		parent, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: parentID})
+		if err != nil {
+			return Result{}, err
+		}
+		title := strArg(args, "title")
+		level := parent.IntProp("level") + 1
+		if level < 2 {
+			level = 2
+		}
+		sub, err := d.store.Create(ctx, "task", "", map[string]any{
+			"title":    title,
+			"status":   "todo",
+			"priority": parent.StringProp("priority"),
+			"level":    level,
+			"parentId": parentID,
+			"harness":  parent.StringProp("harness"),
+			"cwd":      parent.StringProp("cwd"),
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		_, _ = d.store.Relate(ctx, sub.Ref(), "child_of", parent.Ref(), nil)
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Added subtask %s under %s", sub.ID, parentID), Data: sub}, nil
+
+	case "task.indent":
+		id := strArg(args, "id")
+		all, err := d.store.List(ctx, domain.Query{Kind: "task"})
+		if err != nil {
+			return Result{}, err
+		}
+		sort.SliceStable(all, func(i, j int) bool {
+			oi, oj := all[i].IntProp("order"), all[j].IntProp("order")
+			if oi != oj {
+				return oi < oj
+			}
+			return all[i].CreatedAt.Before(all[j].CreatedAt)
+		})
+		var prev *domain.Record
+		var cur *domain.Record
+		for i := range all {
+			if all[i].ID == id {
+				cur = &all[i]
+				break
+			}
+			prev = &all[i]
+		}
+		if cur == nil {
+			return Result{}, store.ErrNotFound
+		}
+		if prev == nil {
+			return Result{ActionID: actionID, Message: "Cannot indent top task"}, nil
+		}
+		newLevel := prev.IntProp("level") + 1
+		if newLevel < 2 {
+			newLevel = 2
+		}
+		updated, err := d.store.Patch(ctx, cur.Ref(), map[string]any{
+			"parentId": prev.ID,
+			"level":    newLevel,
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		_, _ = d.store.Relate(ctx, cur.Ref(), "child_of", prev.Ref(), nil)
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Indented %s under %s", cur.ID, prev.ID), Data: updated}, nil
+
+	case "task.outdent":
+		id := strArg(args, "id")
+		cur, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		pid := cur.StringProp("parentId")
+		if pid == "" {
+			return Result{ActionID: actionID, Message: "Already a top-level task"}, nil
+		}
+		newParent := ""
+		newLevel := 1
+		if parent, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: pid}); err == nil {
+			newParent = parent.StringProp("parentId")
+			newLevel = parent.IntProp("level")
+			if newLevel < 1 {
+				newLevel = 1
+			}
+		}
+		updated, err := d.store.Patch(ctx, cur.Ref(), map[string]any{
+			"parentId": newParent,
+			"level":    newLevel,
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Outdented %s to level %d", cur.ID, newLevel), Data: updated}, nil
+
+	case "task.mark_today":
+		id := strArg(args, "id")
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		today := time.Now().Format("2006-01-02")
+		history := appendUniqueDate(rec.Props["todayHistory"], today)
+		patch := map[string]any{
+			"todayDate":    today,
+			"todayHistory": history,
+		}
+		if boolArg(args, "temporary", false) {
+			patch["temporary"] = true
+		}
+		updated, err := d.store.Patch(ctx, rec.Ref(), patch)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Marked %s for Today (%s)", rec.Title(), today), Data: updated}, nil
+
+	case "task.rollover_today":
+		id := strArg(args, "id")
+		orig, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		today := time.Now().Format("2006-01-02")
+		cpProps := orig.Clone().Props
+		cpProps["todayDate"] = today
+		cpProps["todayHistory"] = appendUniqueDate(cpProps["todayHistory"], today)
+		cpProps["rolledOverFrom"] = orig.ID
+		cpProps["status"] = "todo"
+		promoted, err := d.store.Create(ctx, "task", "", cpProps)
+		if err != nil {
+			return Result{}, err
+		}
+		_, _ = d.store.Relate(ctx, promoted.Ref(), "rolled_over_from", orig.Ref(), nil)
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Data: promoted}, nil
+
+	case "task.dispatch_agent":
+		id := strArg(args, "id")
+		tree, err := d.store.TaskTree(ctx, id)
+		if err != nil {
+			return Result{}, err
+		}
+		taskRec := tree[0]
 		harness := strArg(args, "harness")
 		if harness == "" {
 			harness = taskRec.StringProp("harness")
@@ -242,8 +396,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			harness = "claude"
 		}
 		prompt := strArg(args, "prompt")
+		treeBlock := store.FormatTaskTreePrompt(tree)
 		if prompt == "" {
-			prompt = fmt.Sprintf("Work on task %s: %s", taskRec.ID, taskRec.Title())
+			prompt = "Work on this task and all its subtasks:\n\n" + treeBlock
+		} else {
+			prompt = prompt + "\n\n" + treeBlock
 		}
 		cwd := strArg(args, "cwd")
 		if cwd == "" {
@@ -251,7 +408,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		spawnRes, err := d.Execute(ctx, "pane.spawn", map[string]any{
 			"harness": harness,
-			"title":   fmt.Sprintf("%s · %s", harness, taskRec.Title()),
+			"title":   fmt.Sprintf("%s · %s", taskRec.Title(), harness),
 			"cwd":     cwd,
 			"taskId":  taskRec.ID,
 			"prompt":  prompt,
@@ -262,7 +419,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		_, _ = d.store.SetProperty(ctx, taskRec.Ref(), "status", "in_progress")
 		return Result{
 			ActionID: actionID,
-			Message:  fmt.Sprintf("Dispatched %s for %s", harness, taskRec.ID),
+			Message:  fmt.Sprintf("Dispatched %s for %s (+%d subtasks)", harness, taskRec.ID, len(tree)-1),
 			Data:     spawnRes.Data,
 			UIEffect: "focus_agents",
 		}, nil
@@ -372,6 +529,36 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			})
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Data: paneRec}, nil
+
+	case "agent.event":
+		paneID := strArg(args, "pane")
+		state := strArg(args, "state")
+		summary := strArg(args, "summary")
+		if paneID == "" || state == "" {
+			return Result{}, errors.New("pane and state are required")
+		}
+		_, _ = d.store.Upsert(ctx, "pane", paneID, map[string]any{"runStatus": state})
+		// Sync the latest active turn linked to this pane!
+		turns, _ := d.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": paneID}, Limit: 1})
+		if len(turns) > 0 {
+			turnSt := "done"
+			switch state {
+			case "running":
+				turnSt = "working"
+			case "needs_input":
+				turnSt = "needs_input"
+			case "failed":
+				turnSt = "failed"
+			case "idle", "done":
+				turnSt = "done"
+			}
+			patch := map[string]any{"status": turnSt}
+			if summary != "" {
+				patch["response"] = summary
+			}
+			_, _ = d.store.Patch(ctx, turns[0].Ref(), patch)
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Agent %s -> %s", paneID, state)}, nil
 
 	case "pane.send":
 		id := strArg(args, "id")
@@ -560,13 +747,27 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Run %s: %s", runRec.ID, runRec.StringProp("status")), Data: runRec}, nil
 
-	// --- Element-Specific Minor Mode Handlers (PR, Slack, Video, Link) ---
+	// --- Element-Specific Minor Mode Handlers (PR, Slack, Video, Link, Doc, Snippet, Question, Step, Schedule, Pomodoro) ---
 	case "pr.diff":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})
 		if err != nil {
 			return Result{}, err
 		}
-		msg := fmt.Sprintf("PR #%s (%s) on branch %s · checks=%s", rec.StringProp("number"), rec.StringProp("repo"), rec.StringProp("branch"), rec.StringProp("checks"))
+		repo := rec.StringProp("repo")
+		num := rec.StringProp("number")
+		if os.Getenv("BRIGHT_NO_EXEC") != "1" && repo != "" && num != "" {
+			if ghBin, err := exec.LookPath("gh"); err == nil {
+				cmdCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+				defer cancel()
+				out, err := exec.CommandContext(cmdCtx, ghBin, "pr", "diff", num, "-R", repo, "--stat").CombinedOutput()
+				if err == nil && len(bytes.TrimSpace(out)) > 0 {
+					diffTxt := strings.TrimSpace(string(out))
+					_, _ = d.store.SetProperty(ctx, rec.Ref(), "diffStat", diffTxt)
+					return Result{ActionID: actionID, Message: fmt.Sprintf("PR #%s diff loaded (%d bytes)", num, len(diffTxt)), Data: diffTxt}, nil
+				}
+			}
+		}
+		msg := fmt.Sprintf("PR #%s (%s) on branch %s · checks=%s", num, repo, rec.StringProp("branch"), rec.StringProp("checks"))
 		return Result{ActionID: actionID, Message: msg, Data: rec}, nil
 
 	case "pr.review":
@@ -609,18 +810,35 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Queued %s review for %s", harness, rec.ID), Data: turnRec}, nil
 
 	case "pr.approve":
-		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")}, "status", "approved")
+		ref := domain.Ref{Kind: "pr", ID: strArg(args, "id")}
+		rec, err := d.store.Get(ctx, ref)
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Approved %s", rec.ID), Data: rec}, nil
+		ghNote := ""
+		if os.Getenv("BRIGHT_NO_EXEC") != "1" && rec.StringProp("repo") != "" && rec.StringProp("number") != "" {
+			if ghBin, err := exec.LookPath("gh"); err == nil {
+				cmdCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+				defer cancel()
+				if err := exec.CommandContext(cmdCtx, ghBin, "pr", "review", rec.StringProp("number"), "-R", rec.StringProp("repo"), "--approve").Run(); err == nil {
+					ghNote = " (via gh)"
+				}
+			}
+		}
+		updated, err := d.store.SetProperty(ctx, ref, "status", "approved")
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Approved %s%s", updated.ID, ghNote), Data: updated}, nil
 
 	case "pr.open":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: "PR URL: " + rec.StringProp("url"), Data: rec.StringProp("url")}, nil
+		u := rec.StringProp("url")
+		openExternalAsync(u)
+		return Result{ActionID: actionID, Message: "Opened PR: " + u, Data: u}, nil
 
 	case "slack.reply":
 		ref := domain.Ref{Kind: "slack_message", ID: strArg(args, "id")}
@@ -668,7 +886,8 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Play %s (%s)", rec.StringProp("path"), rec.StringProp("duration")), Data: rec}, nil
+		openExternalAsync(rec.StringProp("path"))
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Playing %s (%s)", rec.StringProp("path"), rec.StringProp("duration")), Data: rec}, nil
 
 	case "video.transcribe":
 		ref := domain.Ref{Kind: "video", ID: strArg(args, "id")}
@@ -697,7 +916,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: "Open URL: " + rec.StringProp("url"), Data: rec.StringProp("url")}, nil
+		u := rec.StringProp("url")
+		openExternalAsync(u)
+		return Result{ActionID: actionID, Message: "Opened URL: " + u, Data: u}, nil
 
 	case "link.summarize":
 		ref := domain.Ref{Kind: "link", ID: strArg(args, "id")}
@@ -714,6 +935,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			_, _ = d.Execute(ctx, "pane.spawn", map[string]any{
 				"harness": harness,
 				"title":   "Summarize · " + rec.Title(),
+				"taskId":  rec.StringProp("taskId"),
 				"prompt":  prompt,
 			})
 		}
@@ -738,11 +960,240 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if taskID == "" {
 			return Result{}, errors.New("taskId is required")
 		}
+		_, _ = d.store.SetProperty(ctx, ref, "taskId", taskID)
 		rel, err := d.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, "references", ref, nil)
 		if err != nil {
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached %s -> task:%s", ref.ID, taskID), Data: rel}, nil
+
+	case "document.open":
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "document", ID: strArg(args, "id")})
+		if err != nil {
+			return Result{}, err
+		}
+		p := rec.StringProp("path")
+		if p != "" {
+			openExternalAsync(p)
+		}
+		return Result{ActionID: actionID, Message: "Opened doc: " + p, Data: rec}, nil
+
+	case "snippet.copy":
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "snippet", ID: strArg(args, "id")})
+		if err != nil {
+			return Result{}, err
+		}
+		copyClipboardAsync(rec.StringProp("code"))
+		return Result{ActionID: actionID, Message: "Copied snippet " + rec.Title(), Data: rec}, nil
+
+	case "question.ask":
+		title := strArg(args, "title")
+		if title == "" {
+			return Result{}, errors.New("title is required")
+		}
+		dir := strArg(args, "direction")
+		if dir == "" {
+			dir = "from_agent"
+		}
+		ans := strArg(args, "answer")
+		st := "open"
+		if ans != "" {
+			st = "answered"
+		}
+		rec, err := d.store.Create(ctx, "question", "", map[string]any{
+			"title":     title,
+			"direction": dir,
+			"status":    st,
+			"answer":    ans,
+			"taskId":    strArg(args, "taskId"),
+			"paneId":    strArg(args, "paneId"),
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		if tid := strArg(args, "taskId"); tid != "" {
+			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "task", ID: tid}, "asks", rec.Ref(), nil)
+		}
+		return Result{ActionID: actionID, Message: "Recorded question " + rec.ID, Data: rec}, nil
+
+	case "question.answer":
+		ref := domain.Ref{Kind: "question", ID: strArg(args, "id")}
+		ans := strArg(args, "answer")
+		if ans == "" {
+			return Result{}, errors.New("answer is required")
+		}
+		rec, err := d.store.Patch(ctx, ref, map[string]any{
+			"answer": ans,
+			"status": "answered",
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		// If the question came from a live agent pane, forward the answer right into its PTY!
+		if pid := rec.StringProp("paneId"); pid != "" && d.mux != nil {
+			if pInfo, ok := d.mux.Get(pid); ok && pInfo.Alive {
+				_ = d.mux.SendLine(pid, ans, true)
+			}
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Answered %s", rec.ID), Data: rec}, nil
+
+	case "question.dismiss":
+		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "question", ID: strArg(args, "id")}, "status", "dismissed")
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: "Dismissed " + rec.ID, Data: rec}, nil
+
+	case "step.create":
+		pipeID := strArg(args, "pipelineId")
+		name := strArg(args, "name")
+		if pipeID == "" || name == "" {
+			return Result{}, errors.New("pipelineId and name are required")
+		}
+		order := intArg(args, "order")
+		if order == 0 {
+			existing, _ := d.store.List(ctx, domain.Query{Kind: "step", Filters: map[string]string{"pipelineId": pipeID}})
+			order = (len(existing) + 1) * 10
+		}
+		rec, err := d.store.Create(ctx, "step", "", map[string]any{
+			"pipelineId": pipeID,
+			"name":       name,
+			"title":      name,
+			"stepKind":   strArg(args, "stepKind"),
+			"harness":    strArg(args, "harness"),
+			"prompt":     strArg(args, "prompt"),
+			"command":    strArg(args, "command"),
+			"order":      order,
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Added step %s to %s", rec.Title(), pipeID), Data: rec}, nil
+
+	case "step.move":
+		id := strArg(args, "id")
+		dir := strArg(args, "direction")
+		cur, err := d.store.Get(ctx, domain.Ref{Kind: "step", ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		pipeID := cur.StringProp("pipelineId")
+		steps, err := d.store.List(ctx, domain.Query{Kind: "step", Filters: map[string]string{"pipelineId": pipeID}})
+		if err != nil {
+			return Result{}, err
+		}
+		sort.SliceStable(steps, func(i, j int) bool {
+			return steps[i].IntProp("order") < steps[j].IntProp("order")
+		})
+		idx := -1
+		for i, s := range steps {
+			if s.ID == id {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 {
+			return Result{}, store.ErrNotFound
+		}
+		swapIdx := idx - 1
+		if dir == "down" {
+			swapIdx = idx + 1
+		}
+		if swapIdx >= 0 && swapIdx < len(steps) {
+			steps[idx], steps[swapIdx] = steps[swapIdx], steps[idx]
+			for i, s := range steps {
+				_, _ = d.store.SetProperty(ctx, s.Ref(), "order", (i+1)*10)
+			}
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Moved step %s %s", cur.Title(), dir)}, nil
+
+	case "schedule.create":
+		title := strArg(args, "title")
+		if title == "" {
+			return Result{}, errors.New("title is required")
+		}
+		every := intArg(args, "everySeconds")
+		if every <= 0 {
+			every = 300
+		}
+		rec, err := d.store.Create(ctx, "schedule", "", map[string]any{
+			"title":        title,
+			"enabled":      boolArg(args, "enabled", true),
+			"everySeconds": every,
+			"maxRuns":      intArg(args, "maxRuns"),
+			"runCount":     0,
+			"action":       strArg(args, "action"),
+			"harness":      strArg(args, "harness"),
+			"prompt":       strArg(args, "prompt"),
+			"taskId":       strArg(args, "taskId"),
+			"nextRunAt":    time.Now().UTC().Add(time.Duration(every) * time.Second).Format(time.RFC3339),
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created schedule %s (every %ds)", rec.Title(), every), Data: rec}, nil
+
+	case "schedule.toggle":
+		ref := domain.Ref{Kind: "schedule", ID: strArg(args, "id")}
+		rec, err := d.store.Get(ctx, ref)
+		if err != nil {
+			return Result{}, err
+		}
+		next := !rec.BoolProp("enabled")
+		patch := map[string]any{"enabled": next}
+		if next && rec.StringProp("nextRunAt") == "" {
+			every := rec.IntProp("everySeconds")
+			if every <= 0 {
+				every = 300
+			}
+			patch["nextRunAt"] = time.Now().UTC().Add(time.Duration(every) * time.Second).Format(time.RFC3339)
+		}
+		updated, err := d.store.Patch(ctx, ref, patch)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Schedule %s enabled=%v", rec.Title(), next), Data: updated}, nil
+
+	case "schedule.run_now":
+		ref := domain.Ref{Kind: "schedule", ID: strArg(args, "id")}
+		rec, err := d.store.Get(ctx, ref)
+		if err != nil {
+			return Result{}, err
+		}
+		d.mu.RLock()
+		sched := d.scheduler
+		d.mu.RUnlock()
+		if sched == nil {
+			return Result{}, errors.New("scheduler not attached")
+		}
+		st, err := sched.FireSchedule(ctx, rec, time.Now().UTC())
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Triggered %s -> %s", rec.Title(), st)}, nil
+
+	case "pomodoro.start":
+		return d.updatePomodoro(ctx, strArg(args, "id"), "focus")
+	case "pomodoro.pause":
+		return d.updatePomodoro(ctx, strArg(args, "id"), "paused")
+	case "pomodoro.stop":
+		return d.updatePomodoro(ctx, strArg(args, "id"), "stopped")
+	case "pomodoro.reset":
+		return d.updatePomodoro(ctx, strArg(args, "id"), "reset")
+	case "pomodoro.toggle":
+		id := strArg(args, "id")
+		if id == "" {
+			id = "pomo-default"
+		}
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		st := rec.StringProp("state")
+		if st == "focus" || st == "break" {
+			return d.updatePomodoro(ctx, id, "paused")
+		}
+		return d.updatePomodoro(ctx, id, "focus")
 
 	case "catalog.list":
 		all := d.catalog.All()
@@ -750,6 +1201,87 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	}
 
 	return Result{}, fmt.Errorf("no handler registered for action %q", actionID)
+}
+
+func (d *Dispatcher) updatePomodoro(ctx context.Context, id, target string) (Result, error) {
+	if id == "" {
+		id = "pomo-default"
+	}
+	ref := domain.Ref{Kind: "pomodoro", ID: id}
+	rec, err := d.store.Get(ctx, ref)
+	if err != nil {
+		return Result{}, err
+	}
+	mins := rec.IntProp("focusMinutes")
+	if mins <= 0 {
+		mins = 25
+	}
+	patch := map[string]any{}
+	switch target {
+	case "focus":
+		patch["state"] = "focus"
+		if rec.IntProp("remainingSec") <= 0 || rec.StringProp("state") == "stopped" {
+			patch["remainingSec"] = mins * 60
+		}
+	case "paused":
+		patch["state"] = "paused"
+	case "stopped":
+		patch["state"] = "stopped"
+		patch["remainingSec"] = mins * 60
+	case "reset":
+		patch["state"] = "stopped"
+		patch["remainingSec"] = mins * 60
+	}
+	updated, err := d.store.Patch(ctx, ref, patch)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{ActionID: "pomodoro." + target, Message: fmt.Sprintf("Pomodoro %s -> %s", updated.Title(), updated.StringProp("state")), Data: updated}, nil
+}
+
+func openExternalAsync(target string) {
+	if target == "" || os.Getenv("BRIGHT_NO_EXEC") == "1" {
+		return
+	}
+	go func() {
+		if strings.HasSuffix(strings.ToLower(target), ".md") {
+			if mtmBin, err := exec.LookPath("mtm"); err == nil {
+				if err := exec.Command(mtmBin, "web", "open", target).Run(); err == nil {
+					return
+				}
+			}
+		}
+		_ = exec.Command("open", target).Start()
+	}()
+}
+
+func copyClipboardAsync(text string) {
+	if text == "" || os.Getenv("BRIGHT_NO_EXEC") == "1" {
+		return
+	}
+	go func() {
+		cmd := exec.Command("pbcopy")
+		cmd.Stdin = strings.NewReader(text)
+		_ = cmd.Run()
+	}()
+}
+
+func appendUniqueDate(raw any, date string) []string {
+	var out []string
+	switch t := raw.(type) {
+	case []string:
+		out = append(out, t...)
+	case []any:
+		for _, v := range t {
+			out = append(out, domain.FormatValue(v))
+		}
+	}
+	for _, d := range out {
+		if d == date {
+			return out
+		}
+	}
+	return append(out, date)
 }
 
 func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args map[string]any) (Result, error) {

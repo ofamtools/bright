@@ -746,6 +746,91 @@ func (s *Store) Undo(ctx context.Context) (string, error) {
 	return "", errors.New("nothing to undo")
 }
 
+// TaskTree returns the requested task followed by all recursive descendant subtasks
+// in deterministic depth-first order (sorted by `order`, then creation time).
+func (s *Store) TaskTree(ctx context.Context, rootID string) ([]domain.Record, error) {
+	root, err := s.Get(ctx, domain.Ref{Kind: "task", ID: rootID})
+	if err != nil {
+		return nil, err
+	}
+	all, err := s.List(ctx, domain.Query{Kind: "task"})
+	if err != nil {
+		return nil, err
+	}
+	children := map[string][]domain.Record{}
+	for _, t := range all {
+		if pid := t.StringProp("parentId"); pid != "" {
+			children[pid] = append(children[pid], t)
+		}
+	}
+	lessTask := func(a, b domain.Record) bool {
+		oa, ob := a.IntProp("order"), b.IntProp("order")
+		if oa != ob {
+			if oa == 0 {
+				return false
+			}
+			if ob == 0 {
+				return true
+			}
+			return oa < ob
+		}
+		return a.CreatedAt.Before(b.CreatedAt)
+	}
+	var out []domain.Record
+	visited := map[string]bool{}
+	var walk func(rec domain.Record)
+	walk = func(rec domain.Record) {
+		if visited[rec.ID] {
+			return
+		}
+		visited[rec.ID] = true
+		out = append(out, rec)
+		kids := children[rec.ID]
+		sort.SliceStable(kids, func(i, j int) bool { return lessTask(kids[i], kids[j]) })
+		for _, k := range kids {
+			walk(k)
+		}
+	}
+	walk(root)
+	return out, nil
+}
+
+// FormatTaskTreePrompt renders a task and all its subtasks into a crisp checklist block
+// so any dispatched agent immediately sees every subtask and its current state.
+func FormatTaskTreePrompt(tree []domain.Record) string {
+	if len(tree) == 0 {
+		return ""
+	}
+	root := tree[0]
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Task [%s] (%s): %s", root.ID, root.StringProp("status"), root.Title())
+	if notes := strings.TrimSpace(root.StringProp("notes")); notes != "" {
+		fmt.Fprintf(&sb, "\nNotes: %s", notes)
+	}
+	if len(tree) > 1 {
+		sb.WriteString("\nSubtasks:")
+		baseLevel := root.IntProp("level")
+		if baseLevel < 1 {
+			baseLevel = 1
+		}
+		for _, sub := range tree[1:] {
+			lvl := sub.IntProp("level") - baseLevel
+			if lvl < 1 {
+				lvl = 1
+			}
+			indent := strings.Repeat("  ", lvl)
+			box := "[ ]"
+			if sub.StringProp("status") == "done" {
+				box = "[x]"
+			} else if sub.StringProp("status") == "in_progress" {
+				box = "[~]"
+			}
+			fmt.Fprintf(&sb, "\n%s- %s (%s) %s", indent, box, sub.ID, sub.Title())
+		}
+	}
+	return sb.String()
+}
+
 // NounSchemas decodes all first-class `noun` records into NounSchema snapshots.
 func (s *Store) NounSchemas(ctx context.Context) ([]domain.NounSchema, error) {
 	recs, err := s.List(ctx, domain.Query{Kind: "noun", SortBy: "id"})

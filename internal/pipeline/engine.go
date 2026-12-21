@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -75,7 +76,7 @@ func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, err
 	if err != nil {
 		return domain.Record{}, fmt.Errorf("load pipeline %s: %w", pipelineID, err)
 	}
-	steps := ParseSteps(pipeRec)
+	steps := LoadSteps(ctx, e.store, pipeRec)
 	taskID := pipeRec.StringProp("taskId")
 	cwd := pipeRec.StringProp("cwd")
 
@@ -224,6 +225,11 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, pi
 		prompt := strings.ReplaceAll(step.Prompt, "{{lastOutput}}", lastOutput)
 		prompt = strings.ReplaceAll(prompt, "{{taskId}}", taskID)
 		prompt = strings.ReplaceAll(prompt, "{{pipelineTitle}}", pipeTitle)
+		if taskID != "" && e.store != nil {
+			if tree, err := e.store.TaskTree(ctx, taskID); err == nil && len(tree) > 0 {
+				prompt += "\n\n" + store.FormatTaskTreePrompt(tree)
+			}
+		}
 
 		if e.mux == nil {
 			return "agent step queued (headless): " + prompt, nil
@@ -264,6 +270,49 @@ func (e *Engine) persistRun(ctx context.Context, ref domain.Ref, status, curStep
 		"summary":     summary,
 		"stepLogs":    logs,
 	})
+}
+
+// LoadSteps prefers first-class `kind="step"` records belonging to pipeRec (sorted by `order`),
+// falling back to the embedded `steps` JSON array when no standalone step records exist.
+func LoadSteps(ctx context.Context, st *store.Store, pipeRec domain.Record) []StepSpec {
+	if st != nil {
+		recs, err := st.List(ctx, domain.Query{
+			Kind:    "step",
+			Filters: map[string]string{"pipelineId": pipeRec.ID},
+		})
+		if err == nil && len(recs) > 0 {
+			sort.SliceStable(recs, func(i, j int) bool {
+				oi, oj := recs[i].IntProp("order"), recs[j].IntProp("order")
+				if oi != oj {
+					return oi < oj
+				}
+				return recs[i].ID < recs[j].ID
+			})
+			out := make([]StepSpec, 0, len(recs))
+			for _, rec := range recs {
+				name := rec.StringProp("name")
+				if name == "" {
+					name = rec.Title()
+				}
+				kind := rec.StringProp("stepKind")
+				if kind == "" {
+					kind = "agent"
+				}
+				out = append(out, StepSpec{
+					ID:      rec.ID,
+					Name:    name,
+					Kind:    kind,
+					Command: rec.StringProp("command"),
+					Expect:  rec.StringProp("expect"),
+					Harness: rec.StringProp("harness"),
+					Prompt:  rec.StringProp("prompt"),
+					Action:  rec.StringProp("action"),
+				})
+			}
+			return out
+		}
+	}
+	return ParseSteps(pipeRec)
 }
 
 // ParseSteps decodes a pipeline record's `steps` property into typed StepSpecs.

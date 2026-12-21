@@ -127,7 +127,7 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "task.create", Noun: "task", Verb: "create",
 			Title: "Create task", Description: "Create a new root or child task.",
-			Tier: "atomic", Mode: "minor.task", DefaultKey: "c", ShortLabel: "new task",
+			Tier: "atomic", Mode: "minor.task",
 			Params: []ParamSpec{
 				{Name: "title", Type: "string", Required: true},
 				{Name: "parentId", Type: "string"},
@@ -135,6 +135,53 @@ func BuiltinActions() []ActionSpec {
 				{Name: "harness", Type: "string", Enum: []string{"claude", "codex", "antigravity", "omp", "shell"}, Default: "claude"},
 				{Name: "cwd", Type: "string"},
 			},
+		},
+		{
+			ID: "task.tree", Noun: "task", Verb: "tree",
+			Title: "Inspect task & subtasks", Description: "Return a task and all its recursive subtasks in tree order.",
+			Tier: "atomic", Mode: "minor.task",
+			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+		},
+		{
+			ID: "task.add_subtask", Noun: "task", Verb: "add_subtask",
+			Title: "Add child subtask", Description: "Create a child subtask under the focused task.",
+			Tier: "atomic", Mode: "minor.task", DefaultKey: "c", ShortLabel: "subtask",
+			When: "focusedKind==task",
+			Params: []ParamSpec{
+				{Name: "id", Type: "string", Required: true},
+				{Name: "title", Type: "string"},
+			},
+		},
+		{
+			ID: "task.indent", Noun: "task", Verb: "indent",
+			Title: "Indent into subtask", Description: "Nest focused task as a subtask of the task above it.",
+			Tier: "atomic", Mode: "minor.task", DefaultKey: ">", ShortLabel: "indent",
+			When:   "focusedKind==task",
+			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+		},
+		{
+			ID: "task.outdent", Noun: "task", Verb: "outdent",
+			Title: "Outdent subtask", Description: "Promote a subtask up one hierarchy level.",
+			Tier: "atomic", Mode: "minor.task", DefaultKey: "<", ShortLabel: "outdent",
+			When:   "focusedKind==task",
+			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+		},
+		{
+			ID: "task.mark_today", Noun: "task", Verb: "mark_today",
+			Title: "Mark task for Today", Description: "Add today's date to the task's non-destructive todayHistory (never erases past days).",
+			Tier: "atomic", Mode: "minor.task", DefaultKey: "t", ShortLabel: "today",
+			When: "focusedKind==task",
+			Params: []ParamSpec{
+				{Name: "id", Type: "string", Required: true},
+				{Name: "temporary", Type: "bool", Default: false},
+			},
+		},
+		{
+			ID: "task.rollover_today", Noun: "task", Verb: "rollover_today",
+			Title: "Roll over past Today task", Description: "Promote a copy (or link) of an unfinished task from a past day into Today while preserving history.",
+			Tier: "mid", Mode: "minor.task", DefaultKey: "R", ShortLabel: "rollover",
+			When:   "focusedKind==task",
+			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
 		},
 		{
 			ID: "task.cycle_status", Noun: "task", Verb: "cycle_status",
@@ -237,6 +284,22 @@ func BuiltinActions() []ActionSpec {
 			ID: "pane.cycle_layout", Noun: "pane", Verb: "cycle_layout",
 			Title: "Cycle mux layout", Description: "Switch simultaneous multi-agent screen layout (grid / columns / stack / focus).",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g L", ShortLabel: "layout",
+		},
+		{
+			ID: "pane.zoom", Noun: "pane", Verb: "zoom",
+			Title: "Toggle pane zoom", Description: "Fullscreen the focused live terminal pane and snap back to tiled view.",
+			Tier: "atomic", Mode: "minor.pane", DefaultKey: "z", ShortLabel: "zoom",
+			When: "focusedKind==pane",
+		},
+		{
+			ID: "agent.event", Noun: "agent", Verb: "event",
+			Title: "Report agent lifecycle event", Description: "Hook endpoint for CLI agents (claude/codex/agy/omp) to report exact done/needs_input/running transitions.",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "pane", Type: "string", Required: true},
+				{Name: "state", Type: "string", Required: true, Enum: []string{"running", "idle", "needs_input", "done", "failed"}},
+				{Name: "summary", Type: "string"},
+			},
 		},
 
 		// --- Multi-Agent Feed Turn Actions (minor.turn) ---
@@ -433,6 +496,147 @@ func BuiltinActions() []ActionSpec {
 				{Name: "id", Type: "string", Required: true},
 				{Name: "taskId", Type: "string"},
 			},
+		},
+
+		// 5) Documents & Artifacts (minor.document)
+		{
+			ID: "document.open", Noun: "document", Verb: "open",
+			Title: "Open document", Description: "Open the focused document/artifact in MTM Web or default system viewer.",
+			Tier: "atomic", Mode: "minor.document", DefaultKey: "o", ShortLabel: "open doc",
+			When:   "focusedKind==document",
+			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+		},
+
+		// 6) Code Snippets (minor.snippet)
+		{
+			ID: "snippet.copy", Noun: "snippet", Verb: "copy",
+			Title: "Copy code snippet", Description: "Copy the focused code snippet to the system clipboard.",
+			Tier: "atomic", Mode: "minor.snippet", DefaultKey: "c", ShortLabel: "copy code",
+			When:   "focusedKind==snippet",
+			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+		},
+
+		// 7) Questions & Q&A (minor.question)
+		{
+			ID: "question.ask", Noun: "question", Verb: "ask",
+			Title: "Record question or Q&A", Description: "Capture an agent question awaiting input or a user Q&A linked to a task and pane.",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "title", Type: "string", Required: true},
+				{Name: "direction", Type: "string", Enum: []string{"from_agent", "from_user"}, Default: "from_agent"},
+				{Name: "answer", Type: "string"},
+				{Name: "taskId", Type: "string"},
+				{Name: "paneId", Type: "string"},
+			},
+		},
+		{
+			ID: "question.answer", Noun: "question", Verb: "answer",
+			Title: "Answer question", Description: "Save your answer and forward it directly to the waiting agent PTY if linked.",
+			Tier: "high", Mode: "minor.question", DefaultKey: "a", ShortLabel: "answer",
+			When: "focusedKind==question",
+			Params: []ParamSpec{
+				{Name: "id", Type: "string", Required: true},
+				{Name: "answer", Type: "string", Required: true},
+			},
+		},
+		{
+			ID: "question.dismiss", Noun: "question", Verb: "dismiss",
+			Title: "Dismiss question", Description: "Mark an open question dismissed.",
+			Tier: "atomic", Mode: "minor.question", DefaultKey: "x", ShortLabel: "dismiss",
+			When:   "focusedKind==question",
+			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+		},
+
+		// 8) First-Class Pipeline Steps (minor.step)
+		{
+			ID: "step.create", Noun: "step", Verb: "create",
+			Title: "Add pipeline step", Description: "Create a first-class step belonging to a pipeline.",
+			Tier: "atomic", Mode: "minor.step",
+			Params: []ParamSpec{
+				{Name: "pipelineId", Type: "string", Required: true},
+				{Name: "name", Type: "string", Required: true},
+				{Name: "stepKind", Type: "string", Enum: []string{"agent", "shell", "gate", "record"}, Default: "agent"},
+				{Name: "harness", Type: "string"},
+				{Name: "prompt", Type: "string"},
+				{Name: "command", Type: "string"},
+				{Name: "order", Type: "int"},
+			},
+		},
+		{
+			ID: "step.move", Noun: "step", Verb: "move",
+			Title: "Reorder pipeline step", Description: "Move a pipeline step up or down in execution order.",
+			Tier: "atomic", Mode: "minor.step",
+			Params: []ParamSpec{
+				{Name: "id", Type: "string", Required: true},
+				{Name: "direction", Type: "string", Enum: []string{"up", "down"}, Required: true},
+			},
+		},
+
+		// 9) Recurring Schedules, Agent Loops & Reminders (minor.schedule)
+		{
+			ID: "schedule.create", Noun: "schedule", Verb: "create",
+			Title: "Create recurring schedule / loop", Description: "Create a customizable recurring timer or agent prompt loop that runs any catalog action.",
+			Tier: "atomic", Mode: "minor.schedule",
+			Params: []ParamSpec{
+				{Name: "title", Type: "string", Required: true},
+				{Name: "everySeconds", Type: "int", Default: 300},
+				{Name: "action", Type: "string", Default: "pane.spawn"},
+				{Name: "harness", Type: "string", Default: "claude"},
+				{Name: "prompt", Type: "string"},
+				{Name: "taskId", Type: "string"},
+				{Name: "maxRuns", Type: "int", Default: 0},
+				{Name: "enabled", Type: "bool", Default: true},
+			},
+		},
+		{
+			ID: "schedule.toggle", Noun: "schedule", Verb: "toggle",
+			Title: "Enable / disable schedule", Description: "Toggle a recurring schedule or agent loop active/paused.",
+			Tier: "atomic", Mode: "minor.schedule", DefaultKey: "space", ShortLabel: "toggle",
+			When:   "focusedKind==schedule",
+			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+		},
+		{
+			ID: "schedule.run_now", Noun: "schedule", Verb: "run_now",
+			Title: "Run schedule now", Description: "Immediately trigger the scheduled action or agent loop once.",
+			Tier: "high", Mode: "minor.schedule", DefaultKey: "r", ShortLabel: "run now",
+			When:   "focusedKind==schedule",
+			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+		},
+
+		// 10) First-Class Pomodoro Timers (minor.pomodoro + global `g p`)
+		{
+			ID: "pomodoro.start", Noun: "pomodoro", Verb: "start",
+			Title: "Start Pomodoro focus", Description: "Start or resume Pomodoro focus timer (tints UI background/accent to focus colors).",
+			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "s", ShortLabel: "start pomo",
+			When:   "focusedKind==pomodoro",
+			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
+		},
+		{
+			ID: "pomodoro.pause", Noun: "pomodoro", Verb: "pause",
+			Title: "Pause Pomodoro", Description: "Pause the running Pomodoro timer (tints UI to paused color).",
+			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "p", ShortLabel: "pause pomo",
+			When:   "focusedKind==pomodoro",
+			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
+		},
+		{
+			ID: "pomodoro.stop", Noun: "pomodoro", Verb: "stop",
+			Title: "Stop Pomodoro", Description: "Stop Pomodoro and restore normal theme colors.",
+			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "x", ShortLabel: "stop pomo",
+			When:   "focusedKind==pomodoro",
+			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
+		},
+		{
+			ID: "pomodoro.toggle", Noun: "pomodoro", Verb: "toggle",
+			Title: "Toggle Pomodoro focus/pause", Description: "Quickly start, pause, or resume the active Pomodoro timer from anywhere.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g p", ShortLabel: "pomodoro",
+			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
+		},
+		{
+			ID: "pomodoro.reset", Noun: "pomodoro", Verb: "reset",
+			Title: "Reset Pomodoro", Description: "Reset Pomodoro countdown to full focusMinutes.",
+			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "R", ShortLabel: "reset pomo",
+			When:   "focusedKind==pomodoro",
+			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
 		},
 
 		// --- Navigation, UI, Modes & Config Actions ---

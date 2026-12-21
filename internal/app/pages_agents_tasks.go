@@ -2,31 +2,81 @@ package app
 
 import (
 	"fmt"
+	"strings"
 
 	"bright/internal/mux"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
 
-// drawAgentsPage renders simultaneous multi-agent live VT100 PTY terminals on ONE screen
-// with tiled layouts (grid / columns / stack / focus) and zero-lag cell blitting.
+// drawAgentsPage renders simultaneous multi-agent live VT100 PTY terminals with:
+//   - Task-scoped workspaces (zero browser tabs!)
+//   - Instant fullscreen zoom (`z`) + tiled grid/columns/stack (`g L`)
+//   - Interactive Pane Context & Artifacts Sidebar (associated task + captured questions, PRs, docs, links, snippets!)
 func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
-	if r.W < 20 || r.H < 8 {
+	if r.W < 24 || r.H < 8 {
 		return
 	}
-	panes := a.mux.List()
+
+	// Top Workspace Strip (row r.Y)
+	a.screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, ' ', pal.Text, pal.Surface, 0)
+	wsLabel := "All Workspaces"
+	if a.ui.agentWorkspaceTask != "" {
+		wsLabel = "◆ " + a.taskTitleByID(a.ui.agentWorkspaceTask)
+	}
+	wx := r.X + 2
+	wx = a.screen.DrawBadge(wx, r.Y, r.X+r.W-2, "WORKSPACE: "+wsLabel, pal.Bg, pal.Cyan, true) + 2
+	if a.ui.agentZoom {
+		wx = a.screen.DrawBadge(wx, r.Y, r.X+r.W-2, "ZOOMED (z)", pal.Bg, pal.Amber, true) + 2
+	}
+	a.screen.DrawTruncated(wx, r.Y, r.X+r.W-wx-2, "W switch workspace · z zoom · g L layout · ctrl+w l pane artifacts · n spawn · d close", pal.Muted, pal.Surface, 0)
+
+	body := render.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: r.H - 1}
+	panes := a.visibleWorkspacePanes()
 	if len(panes) == 0 {
-		a.screen.DrawText(r.X+4, r.Y+3, r.W-8, "No active agent panes yet.", pal.Text, pal.Bg, vt.AttrBold)
-		a.screen.DrawText(r.X+4, r.Y+5, r.W-8, "Press  n  to spawn a live PTY for claude, codex, antigravity, omp, or zsh.", pal.Muted, pal.Bg, 0)
+		a.screen.DrawText(body.X+4, body.Y+2, body.W-8, "No active agent panes in this workspace.", pal.Text, pal.Bg, vt.AttrBold)
+		a.screen.DrawText(body.X+4, body.Y+4, body.W-8, "Press  n  to spawn claude/codex/antigravity/omp/shell, or  W  to switch workspace.", pal.Muted, pal.Bg, 0)
 		return
 	}
 
 	activeIdx := clampIdx(a.ui.agentIdx, len(panes))
-	tiles := computePaneTiles(r, len(panes), activeIdx, a.ui.muxLayout)
+	activePane := panes[activeIdx]
+
+	// Reserve interactive Pane Context & Artifacts Sidebar on the right when room permits
+	ctxW := 0
+	if body.W >= 90 && !a.ui.agentZoom {
+		ctxW = 34
+		body.W -= ctxW
+	}
+
+	// If more than 4 panes exist in this workspace, reserve 1 bottom dock row for parked panes
+	displayPanes := panes
+	parked := []mux.PaneInfo(nil)
+	if len(panes) > 4 && !a.ui.agentZoom && a.ui.muxLayout != "focus" {
+		body.H--
+		start := activeIdx - (activeIdx % 4)
+		end := start + 4
+		if end > len(panes) {
+			end = len(panes)
+		}
+		displayPanes = panes[start:end]
+		for i, p := range panes {
+			if i < start || i >= end {
+				parked = append(parked, p)
+			}
+		}
+		activeIdx = activeIdx - start
+	}
+
+	layout := a.ui.muxLayout
+	if a.ui.agentZoom {
+		layout = "focus"
+	}
+	tiles := computePaneTiles(body, len(displayPanes), activeIdx, layout)
 
 	for _, t := range tiles {
-		p := panes[t.paneIdx]
-		focused := t.paneIdx == activeIdx
+		p := displayPanes[t.paneIdx]
+		focused := !a.ui.tasksDrawerFocus && !a.ui.agentContextFocus && t.paneIdx == activeIdx
 		borderCol := pal.Border
 		headerBG := pal.Surface
 		if focused {
@@ -39,7 +89,6 @@ func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
 
 		a.screen.DrawBox(t.rect, borderCol, pal.Bg, true)
 
-		// Tile Header Row inside box
 		hx := t.rect.X + 2
 		maxX := t.rect.X + t.rect.W - 2
 		if maxX > hx {
@@ -48,11 +97,10 @@ func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
 			hx = a.screen.DrawTruncated(hx, t.rect.Y+1, 24, p.Title, pal.Text, headerBG, vt.AttrBold) + 1
 			hx = a.screen.DrawBadge(hx, t.rect.Y+1, maxX, p.Status, pal.Bg, pal.SemanticColor(p.Status), true) + 1
 			if p.TaskID != "" && hx < maxX-8 {
-				a.screen.DrawTruncated(hx, t.rect.Y+1, maxX-hx, "◆ "+p.TaskID, pal.Muted, headerBG, 0)
+				a.screen.DrawTruncated(hx, t.rect.Y+1, maxX-hx, "◆ "+a.taskTitleByID(p.TaskID), pal.Amber, headerBG, 0)
 			}
 		}
 
-		// Inner VT100 Viewport
 		inner := render.Rect{
 			X: t.rect.X + 1,
 			Y: t.rect.Y + 2,
@@ -69,6 +117,105 @@ func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
 				}
 			}
 		}
+	}
+
+	// Parked panes live-status dock (when >4 panes exist)
+	if len(parked) > 0 {
+		dy := body.Y + body.H
+		a.screen.FillRect(render.Rect{X: body.X, Y: dy, W: body.W, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+		dx := a.screen.DrawText(body.X+2, dy, 10, "DOCK: ", pal.Blue, pal.Surface, vt.AttrBold)
+		for _, pk := range parked {
+			if dx >= body.X+body.W-8 {
+				break
+			}
+			dx = a.screen.DrawText(dx, dy, 2, "●", pal.SemanticColor(pk.Status), pal.Surface, vt.AttrBold)
+			dx = a.screen.DrawTruncated(dx, dy, 18, pk.Title+"  ", pal.TextDim, pal.Surface, 0)
+		}
+	}
+
+	// Interactive Pane Context & Artifacts Sidebar!
+	if ctxW > 0 {
+		a.drawPaneContextSidebar(render.Rect{X: body.X + body.W, Y: r.Y + 1, W: ctxW, H: r.H - 1}, activePane, pal)
+	}
+}
+
+func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal render.Palette) {
+	a.screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
+	borderCol := pal.Border
+	hdrCol := pal.Blue
+	hdrText := "PANE CONTEXT (ctrl+w l)"
+	if a.ui.agentContextFocus {
+		borderCol = pal.Focus
+		hdrCol = pal.Focus
+		hdrText = "PANE CONTEXT · FOCUSED"
+	}
+	a.screen.DrawVLine(r.X, r.Y, r.H, borderCol, pal.Surface)
+	x := r.X + 2
+	w := r.W - 3
+	y := r.Y + 1
+
+	a.screen.DrawTruncated(x, y, w, hdrText, hdrCol, pal.Surface, vt.AttrBold)
+	y += 2
+
+	// 1. Associated Task + Subtask count
+	a.screen.DrawText(x, y, w, "ASSOCIATED TASK", pal.Amber, pal.Surface, vt.AttrBold)
+	y++
+	if pane.TaskID != "" {
+		a.screen.DrawTruncated(x, y, w, "◆ "+a.taskTitleByID(pane.TaskID), pal.Text, pal.Surface, vt.AttrBold)
+		y++
+		subCnt := 0
+		for _, t := range a.ui.cache.tasks {
+			if t.StringProp("parentId") == pane.TaskID {
+				subCnt++
+			}
+		}
+		a.screen.DrawTruncated(x, y, w, fmt.Sprintf("%s · %d subtask(s) · A reassign", pane.TaskID, subCnt), pal.Muted, pal.Surface, 0)
+	} else {
+		a.screen.DrawTruncated(x, y, w, "No task linked (press A)", pal.Muted, pal.Surface, vt.AttrItalic)
+	}
+	y += 2
+
+	// 2. Interactive Captured Artifacts (Questions, PRs, Docs, Links, Snippets)
+	arts := a.artifactsForPaneOrTask(pane.ID, pane.TaskID)
+	a.screen.DrawTruncated(x, y, w, fmt.Sprintf("CAPTURED ARTIFACTS (%d)", len(arts)), pal.Emerald, pal.Surface, vt.AttrBold)
+	y++
+	a.screen.DrawTruncated(x, y, w, "a answer · o open · D diff · c copy", pal.Muted, pal.Surface, 0)
+	y += 2
+
+	if len(arts) == 0 {
+		a.screen.DrawTruncated(x, y, w, "PRs, links, docs, snippets & questions emitted by this pane appear here.", pal.Muted, pal.Surface, vt.AttrItalic)
+		return
+	}
+
+	cur := clampIdx(a.ui.agentContextIdx, len(arts))
+	for i, rec := range arts {
+		if y >= r.Y+r.H-1 {
+			break
+		}
+		selected := a.ui.agentContextFocus && i == cur
+		bg := pal.Surface
+		if selected {
+			bg = pal.SurfaceHi
+			a.screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1}, ' ', pal.Text, bg, 0)
+			a.screen.SetCell(r.X+1, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+		}
+		glyph := "◆"
+		col := pal.Cyan
+		switch rec.Kind {
+		case "question":
+			glyph, col = "?", pal.Amber
+		case "pr":
+			glyph, col = "⎇", pal.Focus
+		case "document":
+			glyph, col = "▤", pal.Emerald
+		case "link":
+			glyph, col = "↗", pal.Cyan
+		case "snippet":
+			glyph, col = "⌘", pal.Violet
+		}
+		a.screen.DrawText(x, y, 2, glyph, col, bg, vt.AttrBold)
+		a.screen.DrawTruncated(x+2, y, w-2, rec.Title(), pal.Text, bg, 0)
+		y++
 	}
 }
 
@@ -117,11 +264,8 @@ func computePaneTiles(r render.Rect, count, activeIdx int, layout string) []pane
 		}
 		return out
 
-	default: // grid (2xN balanced matrix — view 2, 4, or 6 agents simultaneously!)
+	default:
 		cols := 2
-		if count > 4 {
-			cols = 3
-		}
 		rows := (count + cols - 1) / cols
 		cellW := r.W / cols
 		cellH := r.H / rows
@@ -146,7 +290,7 @@ func computePaneTiles(r render.Rect, count, activeIdx int, layout string) []pane
 	}
 }
 
-// drawTasksPage renders the hierarchical tree of tasks wired to agents & pipelines.
+// drawTasksPage renders the hierarchical tree/outliner of tasks & subtasks wired to agents & pipelines.
 func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 	if r.W < 24 || r.H < 8 {
 		return
@@ -155,7 +299,7 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 	contentW := r.W - 6
 	y := r.Y + 1
 
-	a.screen.DrawText(padX, y, contentW, fmt.Sprintf("Tasks Outliner (%d)   i/enter edit · o below · O above · a dispatch · p pipeline · s status · d del", len(a.ui.cache.tasks)), pal.Text, pal.Bg, vt.AttrBold)
+	a.screen.DrawTruncated(padX, y, contentW, fmt.Sprintf("Tasks Outliner (%d)   i/enter edit · o/O new · c subtask · >/< indent · a dispatch (+subtasks) · p pipeline · d del", len(a.ui.cache.tasks)), pal.Text, pal.Bg, vt.AttrBold)
 	y += 2
 
 	panes := a.mux.List()
@@ -172,7 +316,6 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 		if level < 1 {
 			level = 1
 		}
-		// Blank line before top-level tree roots for rich, scannable hierarchy!
 		if level == 1 && i > 0 {
 			y++
 		}
@@ -236,10 +379,14 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 			a.screen.DrawTruncated(titleX, y, titleW, title, titleFG, bg, attrs)
 		}
 
-		// Right-aligned semantic pills: priority, harness, live pane count, status
 		rx := padX + contentW - 32
 		a.screen.DrawText(rx, y, 5, tk.StringProp("priority"), pal.SemanticColor(tk.StringProp("priority")), bg, vt.AttrBold)
-		a.screen.DrawText(rx+5, y, 12, tk.StringProp("harness"), pal.Accent, bg, 0)
+		arts := a.artifactsForPaneOrTask("", tk.ID)
+		if len(arts) > 0 {
+			a.screen.DrawText(rx+5, y, 12, fmt.Sprintf("▤%d art", len(arts)), pal.Emerald, bg, 0)
+		} else {
+			a.screen.DrawText(rx+5, y, 12, tk.StringProp("harness"), pal.Accent, bg, 0)
+		}
 		if cnt := panesByTask[tk.ID]; cnt > 0 {
 			a.screen.DrawBadge(rx+17, y, rx+25, fmt.Sprintf("%dpty", cnt), pal.Bg, pal.Cyan, true)
 		}
@@ -248,5 +395,4 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 	}
 }
 
-// Keep unused import check satisfied cleanly.
-var _ = mux.PaneInfo{}
+var _ = strings.TrimSpace

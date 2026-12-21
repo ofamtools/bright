@@ -33,6 +33,8 @@ func TestStrictEncapsulationBoundaries(t *testing.T) {
 		"internal/vt/terminal.go":         {"Terminal"},
 		"internal/mux/mux.go":             {"Multiplexer", "paneSession"},
 		"internal/pipeline/engine.go":     {"Engine"},
+		"internal/signals/extractor.go":   {"Extractor"},
+		"internal/scheduler/engine.go":    {"Engine"},
 		"internal/dispatch/dispatcher.go": {"Dispatcher"},
 		"internal/render/screen.go":       {"Screen"},
 		"internal/textedit/buffer.go":     {"Buffer"},
