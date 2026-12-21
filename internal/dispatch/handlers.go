@@ -1271,19 +1271,15 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "pomodoro.reset":
 		return d.updatePomodoro(ctx, strArg(args, "id"), "reset")
 	case "pomodoro.toggle":
-		id := strArg(args, "id")
-		if id == "" {
-			id = "pomo-default"
-		}
-		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: id})
+		rec, err := d.resolvePomodoro(ctx, strArg(args, "id"))
 		if err != nil {
 			return Result{}, err
 		}
 		st := rec.StringProp("state")
 		if st == "focus" || st == "break" {
-			return d.updatePomodoro(ctx, id, "paused")
+			return d.updatePomodoro(ctx, rec.ID, "paused")
 		}
-		return d.updatePomodoro(ctx, id, "focus")
+		return d.updatePomodoro(ctx, rec.ID, "focus")
 
 	case "catalog.list":
 		all := d.catalog.All()
@@ -1319,15 +1315,28 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	return Result{}, fmt.Errorf("no handler registered for action %q", actionID)
 }
 
-func (d *Dispatcher) updatePomodoro(ctx context.Context, id, target string) (Result, error) {
-	if id == "" {
-		id = "pomo-default"
+func (d *Dispatcher) resolvePomodoro(ctx context.Context, id string) (domain.Record, error) {
+	if id != "" {
+		if rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: id}); err == nil {
+			return rec, nil
+		}
 	}
-	ref := domain.Ref{Kind: "pomodoro", ID: id}
-	rec, err := d.store.Get(ctx, ref)
+	if rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: "pomo-default"}); err == nil {
+		return rec, nil
+	}
+	list, err := d.store.List(ctx, domain.Query{Kind: "pomodoro", Limit: 1})
+	if err == nil && len(list) > 0 {
+		return list[0], nil
+	}
+	return domain.Record{}, errors.New("no pomodoro timer configured")
+}
+
+func (d *Dispatcher) updatePomodoro(ctx context.Context, id, target string) (Result, error) {
+	rec, err := d.resolvePomodoro(ctx, id)
 	if err != nil {
 		return Result{}, err
 	}
+	ref := rec.Ref()
 	mins := rec.IntProp("focusMinutes")
 	if mins <= 0 {
 		mins = 25

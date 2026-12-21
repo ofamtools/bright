@@ -781,11 +781,16 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		args[k] = v
 	}
 	if rec, ok := a.focusedRecord(); ok {
-		if _, has := args["id"]; !has {
-			args["id"] = rec.ID
-		}
-		if _, has := args["kind"]; !has {
-			args["kind"] = rec.Kind
+		spec, hasSpec := a.catalog.Get(actionID)
+		nounMatches := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
+			(spec.Noun == "slack" && rec.Kind == "slack_message")
+		if nounMatches {
+			if _, has := args["id"]; !has {
+				args["id"] = rec.ID
+			}
+			if _, has := args["kind"]; !has {
+				args["kind"] = rec.Kind
+			}
 		}
 	}
 

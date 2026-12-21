@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
+	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
@@ -388,5 +389,34 @@ func TestPromptNeverLostDraftUndoPasteAndHistory(t *testing.T) {
 	a2 := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
 	if got := a2.ui.composerBuf.String(); got != "line one\nline two" {
 		t.Fatalf("expected persisted draft restored on restart, got %q", got)
+	}
+}
+
+func TestPomodoroToggleWorksWhenFocusedOnOtherNoun(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+	_, _ = st.Create(ctx, "task", "task-focus-1", map[string]any{"title": "Some task", "status": "todo"})
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(140, 42)
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	// Press `g p` while focused on a task -> must toggle pomo-default (never error with task ID!)
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	if a.ui.statusIsErr {
+		t.Fatalf("g p failed while focused on task: %q", a.ui.statusMsg)
+	}
+	pomo, err := st.Get(ctx, domain.Ref{Kind: "pomodoro", ID: "pomo-default"})
+	if err != nil || pomo.StringProp("state") != "focus" {
+		t.Fatalf("expected pomo-default state=focus, got err=%v state=%q", err, pomo.StringProp("state"))
 	}
 }
