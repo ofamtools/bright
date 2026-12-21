@@ -43,5 +43,21 @@ func Sets() []proto.Set {
 				newGfargoFeedback,
 			},
 		},
+		{
+			ModelID:    modelID,
+			ModelLabel: modelLabel,
+			SkillID:    "tui-design-hyperskills",
+			SkillLabel: "Hyperskills",
+			Title:      "Telemetry, Miller & Jump-Mode Studio",
+			Thesis:     "High-contrast telemetry and hierarchy studio pairing mixed-weight headers, Yazi Miller columns, Posting direct-jump labels, braille/block sparklines, and explicit freshness/operation state.",
+			New: []func() proto.Component{
+				newHyperPage,
+				newHyperList,
+				newHyperRecord,
+				newHyperForm,
+				newHyperOverlay,
+				newHyperFeedback,
+			},
+		},
 	}
 }

@@ -209,6 +209,74 @@ func (c canvas) asciiBox(x, y, w, h int, borderFG, fillBG vt.Color, fill bool) {
 	c.drawBoxRunes(x, y, w, h, '+', '+', '+', '+', '-', '|', borderFG, fillBG, fill)
 }
 
+func (c canvas) mixedHeaderBox(x, y, w, h int, title string, headFG, bodyFG, fillBG vt.Color) {
+	if w < 4 || h < 4 {
+		c.sharpBox(x, y, w, h, headFG, fillBG, true)
+		return
+	}
+	c.fillRect(x, y, w, h, ' ', c.pal.Text, fillBG, 0)
+	c.cell(x, y, '┏', headFG, fillBG, 0)
+	c.cell(x+w-1, y, '┓', headFG, fillBG, 0)
+	c.hline(x+1, y, w-2, '━', headFG, fillBG)
+	c.cell(x, y+1, '┃', headFG, fillBG, 0)
+	c.cell(x+w-1, y+1, '┃', headFG, fillBG, 0)
+	c.trunc(x+2, y+1, w-4, title, c.pal.Text, fillBG, vt.AttrBold)
+	c.cell(x, y+2, '┡', headFG, fillBG, 0)
+	c.cell(x+w-1, y+2, '┩', headFG, fillBG, 0)
+	c.hline(x+1, y+2, w-2, '━', headFG, fillBG)
+	c.vline(x, y+3, h-4, '│', bodyFG, fillBG)
+	c.vline(x+w-1, y+3, h-4, '│', bodyFG, fillBG)
+	c.cell(x, y+h-1, '└', bodyFG, fillBG, 0)
+	c.cell(x+w-1, y+h-1, '┘', bodyFG, fillBG, 0)
+	c.hline(x+1, y+h-1, w-2, '─', bodyFG, fillBG)
+}
+
+func (c canvas) drawLabeledRule(x, y, w int, label string, lineFG, labelFG, bg vt.Color) {
+	if w <= 0 || y < 0 || y >= c.rect.H {
+		return
+	}
+	c.hline(x, y, w, '─', lineFG, bg)
+	if w > 6 && label != "" {
+		c.trunc(x+2, y, w-4, " "+label+" ", labelFG, bg, vt.AttrBold)
+	}
+}
+
+func (c canvas) drawSparkline(x, y, w int, vals []int, maxVal int, fg, bg vt.Color) {
+	if w <= 0 || len(vals) == 0 || maxVal <= 0 {
+		return
+	}
+	blocks := []rune{'▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'}
+	start := max(0, len(vals)-w)
+	cx := x
+	for i := start; i < len(vals) && cx < x+w; i++ {
+		idx := vals[i] * (len(blocks) - 1) / maxVal
+		idx = clamp(idx, 0, len(blocks)-1)
+		c.cell(cx, y, blocks[idx], fg, bg, 0)
+		cx++
+	}
+}
+
+func (c canvas) drawBrailleSpark(x, y, w int, vals []int, maxVal int, fg, bg vt.Color) {
+	if w <= 0 || len(vals) == 0 || maxVal <= 0 {
+		return
+	}
+	leftBits := [5]rune{0, 0x40, 0x44, 0x46, 0x47}
+	rightBits := [5]rune{0, 0x80, 0xA0, 0xB0, 0xB8}
+	need := w * 2
+	start := max(0, len(vals)-need)
+	cx := x
+	for i := start; i < len(vals) && cx < x+w; i += 2 {
+		lv := clamp(vals[i]*4/maxVal, 0, 4)
+		rv := 0
+		if i+1 < len(vals) {
+			rv = clamp(vals[i+1]*4/maxVal, 0, 4)
+		}
+		ch := rune(0x2800) | leftBits[lv] | rightBits[rv]
+		c.cell(cx, y, ch, fg, bg, 0)
+		cx++
+	}
+}
+
 func (c canvas) drawSubCellBar(x, y, w int, ratio float64, ascii bool, fillFG, emptyFG, bg vt.Color) {
 	if w <= 0 || y < 0 || y >= c.rect.H {
 		return
