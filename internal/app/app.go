@@ -33,8 +33,8 @@ type App struct {
 	store      *store.Store
 	catalog    *catalog.Catalog
 	keymap     *keymap.Resolver
-	mux        *mux.Multiplexer
-	pipeline   *pipeline.Engine
+	mux        mux.Backend
+	pipeline   pipeline.Runner
 	scheduler  *scheduler.Engine
 	signals    *signals.Extractor
 	dispatcher *dispatch.Dispatcher
@@ -50,8 +50,8 @@ type App struct {
 type Options struct {
 	Store      *store.Store
 	Catalog    *catalog.Catalog
-	Mux        *mux.Multiplexer
-	Pipeline   *pipeline.Engine
+	Mux        mux.Backend
+	Pipeline   pipeline.Runner
 	Scheduler  *scheduler.Engine
 	Dispatcher *dispatch.Dispatcher
 	Demo       bool
@@ -60,6 +60,12 @@ type Options struct {
 // New creates a strictly encapsulated TUI App wired to the unified Store, Catalog,
 // Multiplexer, Pipeline Engine, Scheduler, Signal Extractor, and Dispatcher.
 func New(opts Options) *App {
+	if lm, ok := opts.Mux.(*mux.Multiplexer); ok && lm == nil {
+		opts.Mux = nil
+	}
+	if pe, ok := opts.Pipeline.(*pipeline.Engine); ok && pe == nil {
+		opts.Pipeline = nil
+	}
 	a := &App{
 		store:      opts.Store,
 		catalog:    opts.Catalog,
@@ -76,10 +82,15 @@ func New(opts Options) *App {
 	}
 	a.dispatcher.SetUIHandler(a.handleUIAction)
 	if a.mux != nil {
-		a.mux.SetDirtyCallback(func(_ string) {
+		a.mux.SetDirtyCallback(func(paneID string) {
+			if paneID == "__store__" {
+				a.store.BumpEpoch()
+			}
 			a.markDirty()
 		})
-		a.mux.SetStateChangeCallback(a.onPaneStateChange)
+		if !a.mux.IsRemote() {
+			a.mux.SetStateChangeCallback(a.onPaneStateChange)
+		}
 	}
 	if a.scheduler != nil {
 		a.scheduler.SetTickCallback(func() {
@@ -175,7 +186,11 @@ func (a *App) Run(ctx context.Context) error {
 			a.scheduler.Stop()
 		}
 		if a.mux != nil {
-			a.mux.StopAll()
+			if a.mux.IsRemote() {
+				_ = a.mux.Detach()
+			} else {
+				a.mux.StopAll()
+			}
 		}
 	}()
 

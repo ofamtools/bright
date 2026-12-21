@@ -1,0 +1,511 @@
+package daemon
+
+import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"bright/internal/buildinfo"
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/mux"
+	"bright/internal/pipeline"
+	"bright/internal/scheduler"
+	"bright/internal/signals"
+	"bright/internal/store"
+)
+
+// Server is the detached background multiplexer, pipeline, scheduler, and signal-capture host.
+// Strictly encapsulated: zero exported fields.
+type Server struct {
+	mu         sync.RWMutex
+	sockPath   string
+	dbPath     string
+	startedAt  time.Time
+	store      *store.Store
+	catalog    *catalog.Catalog
+	mux        *mux.Multiplexer
+	pipeline   *pipeline.Engine
+	scheduler  *scheduler.Engine
+	signals    *signals.Extractor
+	dispatcher *dispatch.Dispatcher
+	listener   net.Listener
+	subs       map[chan pushEvent]struct{}
+	stopCh     chan struct{}
+	stopOnce   sync.Once
+	stopping   atomic.Bool
+}
+
+// NewServer constructs a detached bright daemon Server bound to st and sockPath.
+func NewServer(st *store.Store, sockPath string) *Server {
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	pipe := pipeline.NewEngine(st, m, nil)
+	sched := scheduler.NewEngine(st, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	disp.SetScheduler(sched)
+
+	s := &Server{
+		sockPath:   sockPath,
+		dbPath:     st.Path(),
+		startedAt:  time.Now().UTC(),
+		store:      st,
+		catalog:    cat,
+		mux:        m,
+		pipeline:   pipe,
+		scheduler:  sched,
+		signals:    signals.NewExtractor(st),
+		dispatcher: disp,
+		subs:       make(map[chan pushEvent]struct{}),
+		stopCh:     make(chan struct{}),
+	}
+
+	m.SetDirtyCallback(func(paneID string) {
+		s.broadcast(pushEvent{Event: "dirty", PaneID: paneID, Panes: m.List()})
+	})
+	m.SetStateChangeCallback(s.onPaneStateChange)
+	sched.SetTickCallback(func() {
+		s.broadcast(pushEvent{Event: "store"})
+	})
+	st.Subscribe(func(_ domain.Event) {
+		s.broadcast(pushEvent{Event: "store"})
+	})
+	return s
+}
+
+// Start binds the Unix domain socket, starts the background scheduler, and serves
+// connections until Stop() is called or ctx is cancelled.
+func (s *Server) Start(ctx context.Context) error {
+	if err := os.MkdirAll(filepath.Dir(s.sockPath), 0o755); err != nil {
+		return err
+	}
+	// Remove stale socket only if no live daemon responds on it.
+	if _, err := os.Stat(s.sockPath); err == nil {
+		if conn, derr := net.DialTimeout("unix", s.sockPath, 200*time.Millisecond); derr == nil {
+			_ = conn.Close()
+			return fmt.Errorf("bright daemon already listening on %s", s.sockPath)
+		}
+		_ = os.Remove(s.sockPath)
+	}
+
+	ln, err := net.Listen("unix", s.sockPath)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", s.sockPath, err)
+	}
+	_ = os.Chmod(s.sockPath, 0o600)
+	_ = os.WriteFile(PIDPath(s.sockPath), []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600)
+
+	s.mu.Lock()
+	s.listener = ln
+	s.mu.Unlock()
+
+	s.scheduler.Start()
+
+	go func() {
+		select {
+		case <-ctx.Done():
+			s.Stop()
+		case <-s.stopCh:
+		}
+	}()
+
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			if s.stopping.Load() || errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			continue
+		}
+		go s.handleConn(conn)
+	}
+}
+
+// Stop gracefully shuts down the daemon listener, scheduler, subscribers, and live PTYs.
+func (s *Server) Stop() {
+	s.stopOnce.Do(func() {
+		s.stopping.Store(true)
+		close(s.stopCh)
+		s.scheduler.Stop()
+
+		s.mu.Lock()
+		ln := s.listener
+		s.listener = nil
+		for ch := range s.subs {
+			close(ch)
+			delete(s.subs, ch)
+		}
+		s.mu.Unlock()
+
+		if ln != nil {
+			_ = ln.Close()
+		}
+		s.mux.SetDirtyCallback(nil)
+		s.mux.SetStateChangeCallback(nil)
+		s.mux.StopAll()
+		_ = os.Remove(s.sockPath)
+		_ = os.Remove(PIDPath(s.sockPath))
+	})
+}
+
+func (s *Server) broadcast(ev pushEvent) {
+	s.mu.RLock()
+	for ch := range s.subs {
+		select {
+		case ch <- ev:
+		default:
+			// Coalesce: drop redundant dirty push if subscriber already has one queued.
+		}
+	}
+	s.mu.RUnlock()
+}
+
+func (s *Server) handleConn(conn net.Conn) {
+	defer conn.Close()
+	reader := bufio.NewReaderSize(conn, 64*1024)
+	enc := json.NewEncoder(conn)
+
+	for {
+		line, err := reader.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		var req rpcReq
+		if err := json.Unmarshal(line, &req); err != nil {
+			_ = enc.Encode(rpcResp{Error: "invalid json: " + err.Error()})
+			continue
+		}
+		if req.Method == "subscribe" {
+			s.serveSubscriber(conn, enc)
+			return
+		}
+		resp := s.dispatchRPC(req)
+		if err := enc.Encode(resp); err != nil {
+			return
+		}
+		if req.Method == "daemon.stop" && resp.Error == "" {
+			go func() {
+				time.Sleep(40 * time.Millisecond)
+				s.Stop()
+			}()
+			return
+		}
+	}
+}
+
+func (s *Server) serveSubscriber(conn net.Conn, enc *json.Encoder) {
+	ch := make(chan pushEvent, 32)
+	s.mu.Lock()
+	if s.stopping.Load() {
+		s.mu.Unlock()
+		return
+	}
+	s.subs[ch] = struct{}{}
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		delete(s.subs, ch)
+		s.mu.Unlock()
+	}()
+
+	// Push immediate initial pane list so the attaching client has 0-RTT live state.
+	_ = enc.Encode(pushEvent{Event: "panes", Panes: s.mux.List()})
+
+	for ev := range ch {
+		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		if err := enc.Encode(ev); err != nil {
+			return
+		}
+	}
+}
+
+func (s *Server) dispatchRPC(req rpcReq) rpcResp {
+	okResp := func(v any) rpcResp {
+		b, _ := json.Marshal(v)
+		return rpcResp{ID: req.ID, Data: b}
+	}
+	errResp := func(err error) rpcResp {
+		return rpcResp{ID: req.ID, Error: err.Error()}
+	}
+
+	switch req.Method {
+	case "daemon.ping":
+		return okResp(map[string]any{"pong": true, "pid": os.Getpid()})
+
+	case "daemon.status":
+		info := buildinfo.Current()
+		panes := s.mux.List()
+		activeRuns := 0
+		if runs, err := s.store.List(context.Background(), domain.Query{Kind: "run", Limit: 50}); err == nil {
+			for _, r := range runs {
+				st := r.StringProp("status")
+				if st == "running" || st == "needs_input" {
+					activeRuns++
+				}
+			}
+		}
+		return okResp(Status{
+			PID:        os.Getpid(),
+			Version:    info.Version,
+			Commit:     info.Commit,
+			StartedAt:  s.startedAt,
+			UptimeSec:  int64(time.Since(s.startedAt).Seconds()),
+			SocketPath: s.sockPath,
+			DBPath:     s.dbPath,
+			PaneCount:  len(panes),
+			Panes:      panes,
+			ActiveRuns: activeRuns,
+		})
+
+	case "daemon.stop":
+		return okResp(map[string]any{"stopping": true})
+
+	case "mux.list":
+		return okResp(s.mux.List())
+
+	case "mux.get":
+		var p struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		info, found := s.mux.Get(p.ID)
+		return okResp(map[string]any{"found": found, "pane": info})
+
+	case "mux.spawn":
+		var opts mux.SpawnOptions
+		if err := json.Unmarshal(req.Params, &opts); err != nil {
+			return errResp(err)
+		}
+		info, err := s.mux.Spawn(opts)
+		if err != nil {
+			return errResp(err)
+		}
+		s.broadcast(pushEvent{Event: "panes", Panes: s.mux.List()})
+		return okResp(info)
+
+	case "mux.write":
+		var p struct {
+			ID      string `json:"id"`
+			DataB64 string `json:"dataB64"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return errResp(err)
+		}
+		raw, err := base64.StdEncoding.DecodeString(p.DataB64)
+		if err != nil {
+			return errResp(err)
+		}
+		if err := s.mux.Write(p.ID, raw); err != nil {
+			return errResp(err)
+		}
+		return okResp(map[string]bool{"ok": true})
+
+	case "mux.send_line":
+		var p struct {
+			ID     string `json:"id"`
+			Text   string `json:"text"`
+			Submit bool   `json:"submit"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return errResp(err)
+		}
+		if err := s.mux.SendLine(p.ID, p.Text, p.Submit); err != nil {
+			return errResp(err)
+		}
+		return okResp(map[string]bool{"ok": true})
+
+	case "mux.resize":
+		var p struct {
+			ID   string `json:"id"`
+			Cols int    `json:"cols"`
+			Rows int    `json:"rows"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return errResp(err)
+		}
+		if err := s.mux.Resize(p.ID, p.Cols, p.Rows); err != nil {
+			return errResp(err)
+		}
+		return okResp(map[string]bool{"ok": true})
+
+	case "mux.stop":
+		var p struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		if err := s.mux.Stop(p.ID); err != nil {
+			return errResp(err)
+		}
+		s.broadcast(pushEvent{Event: "panes", Panes: s.mux.List()})
+		return okResp(map[string]bool{"ok": true})
+
+	case "mux.close":
+		var p struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		if err := s.mux.Close(p.ID); err != nil {
+			return errResp(err)
+		}
+		s.broadcast(pushEvent{Event: "panes", Panes: s.mux.List()})
+		return okResp(map[string]bool{"ok": true})
+
+	case "mux.snapshot_cells":
+		var p struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		snap, err := s.mux.SnapshotCells(p.ID, nil)
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(snapshotWire{
+			Cols:          snap.Cols,
+			Rows:          snap.Rows,
+			CursorX:       snap.CursorX,
+			CursorY:       snap.CursorY,
+			CursorVisible: snap.CursorVisible,
+			Title:         snap.Title,
+			Epoch:         snap.Epoch,
+			CellsB64:      EncodeCells(snap.Cells),
+		})
+
+	case "mux.snapshot_text":
+		var p struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		txt, err := s.mux.SnapshotText(p.ID)
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(map[string]string{"text": txt})
+
+	case "mux.recent_lines":
+		var p struct {
+			ID string `json:"id"`
+			N  int    `json:"n"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		lines, err := s.mux.RecentLines(p.ID, p.N)
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(map[string][]string{"lines": lines})
+
+	case "pipeline.run":
+		var p struct {
+			PipelineID string `json:"pipelineId"`
+			TaskID     string `json:"taskId"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		rec, err := s.pipeline.RunForTask(context.Background(), p.PipelineID, p.TaskID)
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(rec)
+
+	case "pipeline.run_async":
+		var p struct {
+			PipelineID string `json:"pipelineId"`
+			TaskID     string `json:"taskId"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		s.pipeline.RunAsyncForTask(p.PipelineID, p.TaskID)
+		return okResp(map[string]bool{"started": true})
+
+	case "pipeline.advance":
+		var p struct {
+			RunID string `json:"runId"`
+			Note  string `json:"note"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		return okResp(map[string]bool{"ok": s.pipeline.Advance(p.RunID, p.Note)})
+
+	case "pipeline.cancel":
+		var p struct {
+			RunID string `json:"runId"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		return okResp(map[string]bool{"ok": s.pipeline.Cancel(p.RunID)})
+
+	default:
+		return errResp(fmt.Errorf("unknown daemon method %q", req.Method))
+	}
+}
+
+func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
+	if s.stopping.Load() {
+		return
+	}
+	ctx := context.Background()
+	_, _ = s.store.Upsert(ctx, "pane", info.ID, map[string]any{
+		"title":     info.Title,
+		"harness":   info.Harness,
+		"model":     info.Model,
+		"runStatus": info.Status,
+		"command":   info.Command,
+		"cwd":       info.Cwd,
+		"taskId":    info.TaskID,
+	})
+
+	turns, err := s.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": info.ID}, Limit: 1})
+	if err == nil && len(turns) > 0 {
+		tr := turns[0]
+		newStatus := tr.StringProp("status")
+		switch info.Status {
+		case "running":
+			newStatus = "working"
+		case "needs_input":
+			newStatus = "needs_input"
+		case "idle":
+			if newStatus == "working" || newStatus == "queued" {
+				newStatus = "answered"
+			}
+		case "exited":
+			if newStatus == "answered" || newStatus == "done" {
+			} else if info.ExitCode == 0 || info.ExitCode == -1 || info.ExitCode == 129 || info.ExitCode == 130 || info.ExitCode == 143 {
+				newStatus = "done"
+			} else {
+				newStatus = "failed"
+			}
+		}
+		tail := trimLastLines(plainText, 12)
+		patch := map[string]any{"status": newStatus}
+		if tail != "" {
+			patch["response"] = tail
+		}
+		_, _ = s.store.Patch(ctx, tr.Ref(), patch)
+	}
+
+	if s.signals != nil && plainText != "" {
+		s.signals.Scan(ctx, info.ID, info.TaskID, plainText)
+	}
+	s.broadcast(pushEvent{Event: "panes", PaneID: info.ID, Panes: s.mux.List()})
+}
+
+func trimLastLines(plain string, maxLines int) string {
+	var lines []string
+	for _, l := range strings.Split(plain, "\n") {
+		if t := strings.TrimSpace(l); t != "" {
+			lines = append(lines, t)
+		}
+	}
+	if len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
+	}
+	return strings.Join(lines, "\n")
+}

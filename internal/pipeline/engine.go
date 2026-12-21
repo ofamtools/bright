@@ -66,14 +66,17 @@ type ActionInvoker func(ctx context.Context, actionID string, args map[string]an
 type Engine struct {
 	mu        sync.Mutex
 	store     *store.Store
-	mux       *mux.Multiplexer
+	mux       mux.Backend
 	invoker   ActionInvoker
 	cancels   map[string]context.CancelFunc
 	advancers map[string]chan string
 }
 
 // NewEngine creates a strictly encapsulated Pipeline Engine.
-func NewEngine(st *store.Store, m *mux.Multiplexer, invoker ActionInvoker) *Engine {
+func NewEngine(st *store.Store, m mux.Backend, invoker ActionInvoker) *Engine {
+	if lm, ok := m.(*mux.Multiplexer); ok && lm == nil {
+		m = nil
+	}
 	return &Engine{
 		store:     st,
 		mux:       m,

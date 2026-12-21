@@ -37,8 +37,8 @@ type Dispatcher struct {
 	mu        sync.RWMutex
 	store     *store.Store
 	catalog   *catalog.Catalog
-	mux       *mux.Multiplexer
-	pipeline  *pipeline.Engine
+	mux       mux.Backend
+	pipeline  pipeline.Runner
 	scheduler *scheduler.Engine
 	uiHook    UIEffectHandler
 }
@@ -60,15 +60,21 @@ func (d *Dispatcher) SetScheduler(sched *scheduler.Engine) {
 }
 
 // New constructs a Dispatcher wiring store, catalog, multiplexer, and pipeline engine.
-func New(st *store.Store, cat *catalog.Catalog, m *mux.Multiplexer, pipe *pipeline.Engine) *Dispatcher {
+func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Runner) *Dispatcher {
+	if lm, ok := m.(*mux.Multiplexer); ok && lm == nil {
+		m = nil
+	}
+	if pe, ok := pipe.(*pipeline.Engine); ok && pe == nil {
+		pipe = nil
+	}
 	d := &Dispatcher{
 		store:    st,
 		catalog:  cat,
 		mux:      m,
 		pipeline: pipe,
 	}
-	if pipe != nil {
-		pipe.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
+	if eng, ok := pipe.(*pipeline.Engine); ok && eng != nil {
+		eng.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
 			res, err := d.Execute(ctx, actionID, args)
 			if err != nil {
 				return nil, err

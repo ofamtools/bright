@@ -361,6 +361,12 @@ func (m *Multiplexer) StopAll() {
 	}
 }
 
+// Detach is a no-op for an in-process Multiplexer (used by remote daemon clients).
+func (m *Multiplexer) Detach() error { return nil }
+
+// IsRemote reports false for an in-process Multiplexer.
+func (m *Multiplexer) IsRemote() bool { return false }
+
 // SnapshotCells captures the visible VT100 cells for zero-lag blitting into the framebuffer.
 func (m *Multiplexer) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error) {
 	sess, err := m.session(paneID)

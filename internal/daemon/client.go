@@ -1,0 +1,428 @@
+package daemon
+
+import (
+	"bufio"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/mux"
+	"bright/internal/vt"
+)
+
+// Client connects to a detached bright daemon over a Unix domain socket.
+// It implements BOTH mux.Backend and pipeline.Runner with zero-lag push-cached
+// pane lists and epoch-keyed VT100 snapshot caching.
+// Strictly encapsulated: zero exported fields.
+type Client struct {
+	sockPath string
+
+	reqMu   sync.Mutex
+	reqConn net.Conn
+	reqRdr  *bufio.Reader
+	reqEnc  *json.Encoder
+	nextID  atomic.Uint64
+
+	subMu   sync.Mutex
+	subConn net.Conn
+
+	cacheMu sync.RWMutex
+	panes   []mux.PaneInfo
+	snaps   map[string]vt.Snapshot
+	onDirty func(paneID string)
+	closed  atomic.Bool
+}
+
+// Dial connects to an already-running bright daemon on sockPath.
+func Dial(sockPath string) (*Client, error) {
+	conn, err := net.DialTimeout("unix", sockPath, 800*time.Millisecond)
+	if err != nil {
+		return nil, err
+	}
+	c := &Client{
+		sockPath: sockPath,
+		reqConn:  conn,
+		reqRdr:   bufio.NewReaderSize(conn, 64*1024),
+		reqEnc:   json.NewEncoder(conn),
+		snaps:    make(map[string]vt.Snapshot),
+	}
+	// Prime local pane list immediately so first TUI frame is 0-RTT.
+	if list, err := c.fetchList(); err == nil {
+		c.cacheMu.Lock()
+		c.panes = list
+		c.cacheMu.Unlock()
+	}
+	c.startSubscriber()
+	return c, nil
+}
+
+// EnsureRunning connects to the daemon for (dbPath, sockPath), automatically launching
+// a detached background `bright daemon serve` process if none is listening yet.
+func EnsureRunning(dbPath, sockPath string) (*Client, error) {
+	if c, err := Dial(sockPath); err == nil {
+		return c, nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("resolve executable: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(sockPath), 0o755); err != nil {
+		return nil, err
+	}
+	logFile, err := os.OpenFile(LogPath(sockPath), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(exe, "daemon", "serve", "--db", dbPath, "--socket", sockPath)
+	cmd.Stdin = nil
+	cmd.Stdout = logFile
+	cmd.Stderr = logFile
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		_ = logFile.Close()
+		return nil, fmt.Errorf("spawn bright daemon: %w", err)
+	}
+	_ = cmd.Process.Release()
+	_ = logFile.Close()
+
+	deadline := time.Now().Add(3 * time.Second)
+	var lastErr error
+	for time.Now().Before(deadline) {
+		c, derr := Dial(sockPath)
+		if derr == nil {
+			return c, nil
+		}
+		lastErr = derr
+		time.Sleep(35 * time.Millisecond)
+	}
+	return nil, fmt.Errorf("bright daemon did not start within 3s: %w", lastErr)
+}
+
+func (c *Client) startSubscriber() {
+	sub, err := net.DialTimeout("unix", c.sockPath, 800*time.Millisecond)
+	if err != nil {
+		return
+	}
+	enc := json.NewEncoder(sub)
+	if err := enc.Encode(rpcReq{Method: "subscribe"}); err != nil {
+		_ = sub.Close()
+		return
+	}
+	c.subMu.Lock()
+	c.subConn = sub
+	c.subMu.Unlock()
+
+	go func() {
+		defer sub.Close()
+		rdr := bufio.NewReaderSize(sub, 64*1024)
+		for {
+			line, err := rdr.ReadBytes('\n')
+			if err != nil {
+				return
+			}
+			var ev pushEvent
+			if err := json.Unmarshal(line, &ev); err != nil {
+				continue
+			}
+			c.cacheMu.Lock()
+			if ev.Panes != nil {
+				c.panes = ev.Panes
+			}
+			cb := c.onDirty
+			c.cacheMu.Unlock()
+
+			if cb != nil {
+				if ev.Event == "store" {
+					cb("__store__")
+				} else {
+					cb(ev.PaneID)
+				}
+			}
+		}
+	}()
+}
+
+func (c *Client) call(method string, params any, out any) error {
+	if c.closed.Load() {
+		return errors.New("daemon client detached")
+	}
+	var rawParams json.RawMessage
+	if params != nil {
+		b, err := json.Marshal(params)
+		if err != nil {
+			return err
+		}
+		rawParams = b
+	}
+	id := c.nextID.Add(1)
+
+	c.reqMu.Lock()
+	defer c.reqMu.Unlock()
+	if c.reqConn == nil {
+		return errors.New("daemon connection closed")
+	}
+	if err := c.reqEnc.Encode(rpcReq{ID: id, Method: method, Params: rawParams}); err != nil {
+		return err
+	}
+	line, err := c.reqRdr.ReadBytes('\n')
+	if err != nil {
+		return err
+	}
+	var resp rpcResp
+	if err := json.Unmarshal(line, &resp); err != nil {
+		return err
+	}
+	if resp.Error != "" {
+		return errors.New(resp.Error)
+	}
+	if out != nil && len(resp.Data) > 0 {
+		return json.Unmarshal(resp.Data, out)
+	}
+	return nil
+}
+
+// Status queries daemon runtime status, PID, pane count, and active runs.
+func (c *Client) Status() (Status, error) {
+	var st Status
+	err := c.call("daemon.status", nil, &st)
+	return st, err
+}
+
+// StopDaemon requests the detached daemon process to shut down gracefully.
+func (c *Client) StopDaemon() error {
+	return c.call("daemon.stop", nil, nil)
+}
+
+// --- mux.Backend implementation ---
+
+func (c *Client) IsRemote() bool { return true }
+
+// Detach closes the client's Unix socket connections without stopping ANY daemon panes or runs.
+func (c *Client) Detach() error {
+	c.closed.Store(true)
+	c.reqMu.Lock()
+	if c.reqConn != nil {
+		_ = c.reqConn.Close()
+		c.reqConn = nil
+	}
+	c.reqMu.Unlock()
+
+	c.subMu.Lock()
+	if c.subConn != nil {
+		_ = c.subConn.Close()
+		c.subConn = nil
+	}
+	c.subMu.Unlock()
+	return nil
+}
+
+// StopAll detaches the client cleanly so quitting the TUI NEVER kills daemon-owned PTYs.
+func (c *Client) StopAll() {
+	_ = c.Detach()
+}
+
+func (c *Client) SetDirtyCallback(fn func(paneID string)) {
+	c.cacheMu.Lock()
+	c.onDirty = fn
+	c.cacheMu.Unlock()
+}
+
+func (c *Client) SetStateChangeCallback(_ mux.StateChangeFunc) {
+	// State change persistence and signal extraction run inside the daemon itself.
+}
+
+func (c *Client) fetchList() ([]mux.PaneInfo, error) {
+	var list []mux.PaneInfo
+	if err := c.call("mux.list", nil, &list); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (c *Client) List() []mux.PaneInfo {
+	c.cacheMu.RLock()
+	out := append([]mux.PaneInfo(nil), c.panes...)
+	c.cacheMu.RUnlock()
+	return out
+}
+
+func (c *Client) Get(paneID string) (mux.PaneInfo, bool) {
+	c.cacheMu.RLock()
+	for _, p := range c.panes {
+		if p.ID == paneID {
+			c.cacheMu.RUnlock()
+			return p, true
+		}
+	}
+	c.cacheMu.RUnlock()
+	var res struct {
+		Found bool         `json:"found"`
+		Pane  mux.PaneInfo `json:"pane"`
+	}
+	if err := c.call("mux.get", map[string]string{"id": paneID}, &res); err == nil && res.Found {
+		return res.Pane, true
+	}
+	return mux.PaneInfo{}, false
+}
+
+func (c *Client) Spawn(opts mux.SpawnOptions) (mux.PaneInfo, error) {
+	var info mux.PaneInfo
+	if err := c.call("mux.spawn", opts, &info); err != nil {
+		return mux.PaneInfo{}, err
+	}
+	if list, err := c.fetchList(); err == nil {
+		c.cacheMu.Lock()
+		c.panes = list
+		c.cacheMu.Unlock()
+	}
+	return info, nil
+}
+
+func (c *Client) Write(paneID string, data []byte) error {
+	return c.call("mux.write", map[string]string{
+		"id":      paneID,
+		"dataB64": base64.StdEncoding.EncodeToString(data),
+	}, nil)
+}
+
+func (c *Client) SendLine(paneID, text string, submit bool) error {
+	return c.call("mux.send_line", map[string]any{
+		"id":     paneID,
+		"text":   text,
+		"submit": submit,
+	}, nil)
+}
+
+func (c *Client) Resize(paneID string, cols, rows int) error {
+	if p, ok := c.Get(paneID); ok && p.Cols == cols && p.Rows == rows {
+		return nil
+	}
+	return c.call("mux.resize", map[string]any{
+		"id":   paneID,
+		"cols": cols,
+		"rows": rows,
+	}, nil)
+}
+
+func (c *Client) Stop(paneID string) error {
+	err := c.call("mux.stop", map[string]string{"id": paneID}, nil)
+	if list, lerr := c.fetchList(); lerr == nil {
+		c.cacheMu.Lock()
+		c.panes = list
+		c.cacheMu.Unlock()
+	}
+	return err
+}
+
+func (c *Client) Close(paneID string) error {
+	err := c.call("mux.close", map[string]string{"id": paneID}, nil)
+	c.cacheMu.Lock()
+	delete(c.snaps, paneID)
+	c.cacheMu.Unlock()
+	if list, lerr := c.fetchList(); lerr == nil {
+		c.cacheMu.Lock()
+		c.panes = list
+		c.cacheMu.Unlock()
+	}
+	return err
+}
+
+func (c *Client) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error) {
+	// Zero-network fast path: if cached snapshot epoch matches live PaneInfo epoch, reuse directly!
+	var liveEpoch uint64
+	if p, ok := c.Get(paneID); ok {
+		liveEpoch = p.Epoch
+	}
+	c.cacheMu.RLock()
+	if cached, ok := c.snaps[paneID]; ok && liveEpoch > 0 && cached.Epoch == liveEpoch {
+		c.cacheMu.RUnlock()
+		return cached, nil
+	}
+	c.cacheMu.RUnlock()
+
+	var wire snapshotWire
+	if err := c.call("mux.snapshot_cells", map[string]string{"id": paneID}, &wire); err != nil {
+		return vt.Snapshot{}, err
+	}
+	cells, err := DecodeCells(wire.CellsB64, dst)
+	if err != nil {
+		return vt.Snapshot{}, err
+	}
+	snap := vt.Snapshot{
+		Cols:          wire.Cols,
+		Rows:          wire.Rows,
+		CursorX:       wire.CursorX,
+		CursorY:       wire.CursorY,
+		CursorVisible: wire.CursorVisible,
+		Title:         wire.Title,
+		Epoch:         wire.Epoch,
+		Cells:         cells,
+	}
+	c.cacheMu.Lock()
+	c.snaps[paneID] = snap
+	c.cacheMu.Unlock()
+	return snap, nil
+}
+
+func (c *Client) SnapshotText(paneID string) (string, error) {
+	var res struct {
+		Text string `json:"text"`
+	}
+	if err := c.call("mux.snapshot_text", map[string]string{"id": paneID}, &res); err != nil {
+		return "", err
+	}
+	return res.Text, nil
+}
+
+func (c *Client) RecentLines(paneID string, n int) ([]string, error) {
+	var res struct {
+		Lines []string `json:"lines"`
+	}
+	if err := c.call("mux.recent_lines", map[string]any{"id": paneID, "n": n}, &res); err != nil {
+		return nil, err
+	}
+	return res.Lines, nil
+}
+
+// --- pipeline.Runner implementation ---
+
+func (c *Client) RunForTask(_ context.Context, pipelineID, taskID string) (domain.Record, error) {
+	var rec domain.Record
+	err := c.call("pipeline.run", map[string]string{"pipelineId": pipelineID, "taskId": taskID}, &rec)
+	return rec, err
+}
+
+func (c *Client) RunAsyncForTask(pipelineID, taskID string) {
+	_ = c.call("pipeline.run_async", map[string]string{"pipelineId": pipelineID, "taskId": taskID}, nil)
+}
+
+func (c *Client) Advance(runID, note string) bool {
+	var res struct {
+		OK bool `json:"ok"`
+	}
+	if err := c.call("pipeline.advance", map[string]string{"runId": runID, "note": note}, &res); err != nil {
+		return false
+	}
+	return res.OK
+}
+
+func (c *Client) Cancel(runID string) bool {
+	var res struct {
+		OK bool `json:"ok"`
+	}
+	if err := c.call("pipeline.cancel", map[string]string{"runId": runID}, &res); err != nil {
+		return false
+	}
+	return res.OK
+}

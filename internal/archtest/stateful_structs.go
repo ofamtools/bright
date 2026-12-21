@@ -32,6 +32,8 @@ func StatefulStructs() map[string][]string {
 		"internal/keymap/keymap.go":       {"Resolver"},
 		"internal/vt/terminal.go":         {"Terminal"},
 		"internal/mux/mux.go":             {"Multiplexer", "paneSession"},
+		"internal/daemon/server.go":       {"Server"},
+		"internal/daemon/client.go":       {"Client"},
 		"internal/pipeline/engine.go":     {"Engine"},
 		"internal/signals/extractor.go":   {"Extractor"},
 		"internal/scheduler/engine.go":    {"Engine"},
