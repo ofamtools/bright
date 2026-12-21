@@ -59,5 +59,21 @@ func Sets() []proto.Set {
 				newHyperFeedback,
 			},
 		},
+		{
+			ModelID:    modelID,
+			ModelLabel: modelLabel,
+			SkillID:    "tui-design-pageton",
+			SkillLabel: "Pageton",
+			Title:      "Editorial Product Workspace",
+			Thesis:     "Restrained monochrome-first product craft with generous padding, sidebar navigation, paginated master-detail browsing, boxed form inputs with radios/dropdowns, and quiet status bars.",
+			New: []func() proto.Component{
+				newPagetonPage,
+				newPagetonList,
+				newPagetonRecord,
+				newPagetonForm,
+				newPagetonOverlay,
+				newPagetonFeedback,
+			},
+		},
 	}
 }
