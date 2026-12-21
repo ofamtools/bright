@@ -12,5 +12,8 @@ func Sets() []proto.Set {
 		newSet("tui-design-gfargo", "Proven shapes",
 			"The skill teaches from apps that work, so each template borrows one: lazygit, k9s, a diff viewer, huh, fzf and less +F, each with one border at most and a plan for narrow screens.",
 			newWorkbench, newDrill, newDiffReview, newStepForm, newFinder, newFollow),
+		newSet("tui-design-hyperskills", "Honest instruments",
+			"The skill starts from the data and its state, so these are measuring tools: charts with units and ages, gaps that are not zeros, and operations that say sent, done or unknown.",
+			newDashboard, newColumns, newWaterfall, newWorkspace, newBatch, newScope),
 	}
 }

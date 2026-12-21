@@ -31,7 +31,7 @@ func TestShow(t *testing.T) {
 		fmt.Sscanf(s, "%dx%d", &w, &h)
 	}
 	var page strings.Builder
-	page.WriteString(`<body style="background:#000;margin:8px;width:2090px"><style>pre span{display:inline-block;height:17px}pre{font:14px/17px Menlo;margin:0 8px 8px 0;display:inline-block;vertical-align:top}</style>`)
+	page.WriteString(`<body style="background:#000;margin:8px;width:2090px"><style>pre span{display:inline-block;height:17px;width:8.43px;overflow:hidden;white-space:pre}pre{font:14px/17px Menlo;margin:0 8px 8px 0;display:inline-block;vertical-align:top}</style>`)
 	skill, kind, _ := strings.Cut(want, "/")
 	for _, set := range Sets() {
 		for _, build := range set.New {
