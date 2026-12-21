@@ -1,0 +1,132 @@
+{
+  "task": "task-9134db53",
+  "spec": "docs/spec-dots-component.md",
+  "baseCommit": "3cabb92f28c87f35fbdaff78b1ac9b65bc2a41dd",
+  "lockedFiles": [
+    {
+      "path": "internal/app/dots_ui_contract_test.go",
+      "sha256": "559ec3b2d18eb4c85d648d4f1c9ea843c7f4e8256535b0a0f40152db83c11283",
+      "subtask": "S2 + S3",
+      "criteria": [
+        "AC-3",
+        "AC-6",
+        "AC-7",
+        "AC-8",
+        "AC-9",
+        "AC-10",
+        "AC-11",
+        "AC-12"
+      ],
+      "red": [
+        "TestDotsRenderInlineAndInInspector",
+        "TestDotsInspectorCoversEveryPage",
+        "TestDotsFollowTheLiveNounSchema",
+        "TestDotsStepThroughEveryDotAndBackOut",
+        "TestDotFocusIsVisibleWithoutTheInspector",
+        "TestDotsOpenLinkedRecords",
+        "TestDotsOpenAQuestionOnTheQuestionsPage",
+        "TestDotsOpenALivePane",
+        "TestOpenChordWithoutADotChangesNothing",
+        "TestDotActionsTargetTheFocusedDot",
+        "TestDotEditOpensTheDotsForm",
+        "TestDotDeleteSparesTheParent",
+        "TestDotStyleCyclesLive",
+        "TestDotStyleIsReachableFromThePalette",
+        "TestUnknownDotStyleFallsBackToBlocks",
+        "TestDotMaxWindowFollowsTheFocus",
+        "TestDotPropsChooseTheOrder",
+        "TestDotsEmptyState",
+        "TestDotsSurviveADeletedTarget",
+        "TestDotsReportAStoreFailureAndRecover",
+        "TestEscClearsTheDotBeforeTheFilter",
+        "TestEscClearsPrefixesBeforeTheDot",
+        "TestEscClosesDotActionsBeforeTheDot",
+        "TestMovingToAnotherRowDropsTheDot",
+        "TestDotsFramesNeedNoQueries",
+        "TestDotsStayInsideTheFrameBudget"
+      ],
+      "greenGuards": []
+    },
+    {
+      "path": "internal/dispatch/handlers_dots_contract_test.go",
+      "sha256": "4565e2fb2820471a706c7c61277f6ede853b3db8c222f87fe021d03e630a8caa",
+      "subtask": "S1 + S3",
+      "criteria": [
+        "AC-1",
+        "AC-3",
+        "AC-4",
+        "AC-7",
+        "AC-10"
+      ],
+      "red": [
+        "TestDotActionsReachEverySurface",
+        "TestDotListThroughCLIAndMCP",
+        "TestDotSettingsAreSeededRecords",
+        "TestDotCycleStylePersistsAndUndoes",
+        "TestDotListResolvesTheNeighborhood",
+        "TestDotListHonoursDotPropsAndMultipleValues",
+        "TestDotListOfAnUnlinkedRecord",
+        "TestDotOpenHeadless",
+        "TestDotFocusActionsExplainThemselvesHeadless"
+      ],
+      "greenGuards": []
+    },
+    {
+      "path": "internal/archtest/dots_contract_test.go",
+      "sha256": "1fac3696ab65f024c2b6eb14b5c03ac560bfa030057b45341787eea11c30831c",
+      "subtask": "S1 + S2 + S3",
+      "criteria": [
+        "AC-2",
+        "AC-5"
+      ],
+      "red": [
+        "TestDotGuardsReadTheFacts",
+        "TestDotKeysNeverClash",
+        "TestDotStripIsARegisteredStatefulStruct",
+        "TestUnfocusedDotsNeverUseTheFocusColour",
+        "TestDotRendererKnowsNoNouns"
+      ],
+      "greenGuards": []
+    }
+  ],
+  "notes": [
+    "SAFETY: at the base commit `g d` falls through to `d` (record.delete) and deletes the focused record. With the spec's when=dotFocused on `g d`, that still happens whenever no Dot is focused, including after `.` steps past the last Dot. TestOpenChordWithoutADotChangesNothing forbids it. Fix it in owned files: swallow a failed chord in internal/keymap/keymap.go, or leave `g d` unguarded and let dot.open report that no Dot is focused.",
+    "The spec guards only the page-default `enter` case in app.go. On [4] Tasks, `enter` is taken earlier by inline task editing, so that branch needs the same Dot guard.",
+    "pane.attach already has when=focusedKind==pane at the base commit (the spec says it is empty). Extend it to focusedKind==pane && !dotFocused.",
+    "paletteAction ends in executeBoundAction, which reads the parent record again. Dot-scoped actions must pass the Dot's id and kind through.",
+    "The spec clamps focus when a focused Dot's target disappears, so `enter` then opens a neighboring Dot. The contract only requires that the deleted record never opens.",
+    "NOT COVERED: the loading state. Relations load synchronously, so no keystroke reaches it and no existing symbol can set it. Cover DotStrip.SetLoading/IsLoading and the loading text in S2's own dots_test.go files.",
+    "The contract was checked against a throwaway implementation outside the repository: every locked test passed there, also under -race."
+  ],
+  "existingTestsUnchanged": [
+    "internal/app/app_test.go",
+    "internal/app/dropdown_boundary_test.go",
+    "internal/app/pickers_forms_test.go",
+    "internal/app/questions_modal_test.go",
+    "internal/archtest/architecture_test.go",
+    "internal/archtest/encapsulation_contract_test.go",
+    "internal/archtest/human_labels_test.go",
+    "internal/catalog/catalog_test.go",
+    "internal/cli/cli_test.go",
+    "internal/cli/fuzzy_flags_test.go",
+    "internal/daemon/daemon_test.go",
+    "internal/dispatch/dispatcher_test.go",
+    "internal/dispatch/handlers_tags_test.go",
+    "internal/dispatch/resolve_test.go",
+    "internal/dispatch/worktree_artifacts_test.go",
+    "internal/keymap/keymap_test.go",
+    "internal/mcp/server_test.go",
+    "internal/mux/mux_test.go",
+    "internal/mux/session_boundary_test.go",
+    "internal/pipeline/engine_test.go",
+    "internal/render/screen_test.go",
+    "internal/scheduler/engine_test.go",
+    "internal/signals/extractor_test.go",
+    "internal/store/labels_test.go",
+    "internal/store/store_test.go",
+    "internal/store/undo_test.go",
+    "internal/textedit/buffer_test.go",
+    "internal/vt/terminal_test.go"
+  ],
+  "verify": "go vet ./... && go test -race -count=1 ./..."
+}

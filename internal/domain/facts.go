@@ -8,6 +8,10 @@ type Facts struct {
 	MinorModes  []string          `json:"minorModes"`
 	FocusedKind string            `json:"focusedKind"`
 	FocusedID   string            `json:"focusedId"`
+	DotFocused  bool              `json:"dotFocused"`
+	DotCount    int               `json:"dotCount,omitempty"`
+	DotKind     string            `json:"dotKind,omitempty"`
+	DotID       string            `json:"dotId,omitempty"`
 	HasFocus    bool              `json:"hasFocus"`
 	AtTop       bool              `json:"atTop"`
 	AtBottom    bool              `json:"atBottom"`

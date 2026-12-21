@@ -1280,6 +1280,19 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "appearance",
 			"description": "Name of active theme record (obsidian, midnight, emerald).",
 		},
+		"ui.dot_style": {
+			"title": "Dot Strip Style", "value": "blocks", "valueType": "enum",
+			"options": []string{"blocks", "labels", "off"}, "category": "appearance",
+			"description": "Display links as status blocks or labels, or turn off the strip.",
+		},
+		"ui.dot_props": {
+			"title": "Dot Reference Properties", "value": strings.Join(domain.DefaultDotProps(), ","), "valueType": "string",
+			"category": "appearance", "description": "Reference properties to show first, separated by commas or spaces.",
+		},
+		"ui.dot_max": {
+			"title": "Max Dots Per Row", "value": 8, "valueType": "int",
+			"category": "appearance", "description": "Maximum visible dots per row (1 to 24).",
+		},
 		"ui.enum_widget": {
 			"title":       "Enum Field Style",
 			"value":       "radio",

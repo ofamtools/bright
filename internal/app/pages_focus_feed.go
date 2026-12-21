@@ -294,7 +294,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	for a.ui.feedScroll < curIdx {
 		used := 0
 		for i := a.ui.feedScroll; i <= curIdx; i++ {
-			_, _, h := a.measureFeedCard(turns[i], innerW, availH)
+			_, _, h, _ := a.measureFeedCard(turns[i], innerW, availH)
 			used += h + 1
 		}
 		if used <= availH {
@@ -306,11 +306,11 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	for i := a.ui.feedScroll; i < len(turns); i++ {
 		tr := turns[i]
 		expanded := a.ui.feedExpanded[tr.ID]
-		promptLines, respLines, cardH := a.measureFeedCard(tr, innerW, availH)
+		promptLines, respLines, cardH, dotRows := a.measureFeedCard(tr, innerW, availH)
 		if y+cardH > r.Y+r.H {
 			if i == curIdx && r.Y+r.H-y >= 5 {
 				cardH = r.Y + r.H - y
-				maxResp := cardH - 3 - len(promptLines)
+				maxResp := cardH - dotRows - 3 - len(promptLines)
 				if maxResp < 1 {
 					maxResp = 1
 				}
@@ -381,14 +381,14 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 
 		rowY := y + 2
 		for _, pl := range promptLines {
-			if rowY >= y+cardH-1 {
+			if rowY >= y+cardH-dotRows-1 {
 				break
 			}
 			a.screen.DrawTruncated(padX+2, rowY, innerW, pl, pal.Text, bg, vt.AttrBold)
 			rowY++
 		}
 		for li, line := range respLines {
-			if rowY >= y+cardH-1 {
+			if rowY >= y+cardH-dotRows-1 {
 				break
 			}
 			prefix := "  "
@@ -399,6 +399,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 			rowY++
 		}
 
+		a.drawInlineDots(padX+2, y+cardH-dotRows-1, innerW, dotRows, tr, bg, pal)
 		y += cardH + 1
 	}
 }
@@ -446,11 +447,12 @@ func (a *App) drawFilterChip(x, y, maxX int, label string, active bool, pal rend
 	return a.screen.DrawBadge(x, y, maxX, label, pal.Muted, pal.Surface, false) + 1
 }
 
-func (a *App) measureFeedCard(tr domain.Record, innerW, availH int) (promptLines []string, respLines []string, cardH int) {
+func (a *App) measureFeedCard(tr domain.Record, innerW, availH int) (promptLines []string, respLines []string, cardH, dotRows int) {
+	dotRows = a.inlineDotRows(tr)
 	expanded := a.ui.feedExpanded[tr.ID]
 	maxRespLines := 3
 	if expanded {
-		maxRespLines = availH - 6
+		maxRespLines = availH - dotRows - 6
 		if maxRespLines < 12 {
 			maxRespLines = 12
 		}
@@ -500,7 +502,7 @@ func (a *App) measureFeedCard(tr domain.Record, innerW, availH int) (promptLines
 	if cardH < 4 {
 		cardH = 4
 	}
-	return promptLines, respLines, cardH
+	return promptLines, respLines, cardH + dotRows, dotRows
 }
 
 func wrapText(s string, width int) []string {

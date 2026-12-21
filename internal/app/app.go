@@ -321,6 +321,7 @@ func (a *App) spawnDemoPanes() {
 func (a *App) renderAndFlush(w io.Writer) {
 	start := time.Now()
 	a.refreshCacheIfNeeded()
+	a.syncFocusedDots()
 
 	sw, sh := a.screen.Size()
 	pal := a.ui.cache.palette
@@ -494,7 +495,10 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	if a.ui.leaderPending {
 		x = a.screen.DrawBadge(x, y, sw, "LEADER ctrl+a … (d detach | any outside key)", pal.Bg, pal.Amber, true) + 2
 	}
-	if a.ui.statusMsg != "" {
+	if a.ui.dots.HasFocus() {
+		x = a.screen.DrawTruncated(x, y, sw-x, a.ui.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2
+	}
+	if a.ui.statusMsg != "" && x < sw-2 {
 		fg := pal.Emerald
 		if a.ui.statusIsErr {
 			fg = pal.Rose
@@ -518,6 +522,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 
 func (a *App) handleKey(k keymap.Key) {
 	a.refreshCacheIfNeeded()
+	a.syncFocusedDots()
 
 	// 1. Live PTY passthrough mode (with universal ctrl+a leader mirroring outside keys!)
 	if a.ui.majorMode == "terminal" {
@@ -670,6 +675,11 @@ func (a *App) handleNormalKey(k keymap.Key) {
 	if k.Name == "esc" {
 		hadPrefix := a.ui.vimCount > 0 || a.ui.winPrefixPending || a.keymap.Pending() != ""
 		a.resetPrefixes()
+		if !hadPrefix && a.ui.dots.HasFocus() {
+			a.ui.dots.ClearFocus()
+			a.setStatus("Cleared dot focus", false)
+			return
+		}
 		if !hadPrefix && a.activeSearchBuf().Len() > 0 {
 			a.activeSearchBuf().Clear()
 			a.setStatus("Cleared filter", false)
@@ -778,6 +788,10 @@ func (a *App) handleNormalKey(k keymap.Key) {
 	}
 
 	if a.keymap.Pending() == "" {
+		if k.Name == "enter" && a.ui.dots.HasFocus() {
+			a.resolveKey(k)
+			return
+		}
 		// Effortless Outliner Task Editing in Tasks Drawer OR [4] Tasks
 		// Keep `a` free so `minor.task`'s `task.dispatch_agent` works consistently as shown in Inspector!
 		if a.taskFocusActive() {
@@ -919,11 +933,16 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 	if a.hubAction(actionID, staticArgs) {
 		return
 	}
+	rec, ok := a.focusedRecord()
+	a.executeActionForTarget(actionID, staticArgs, rec, ok)
+}
+
+func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any, rec domain.Record, ok bool) {
 	args := map[string]any{}
 	for k, v := range staticArgs {
 		args[k] = v
 	}
-	if rec, ok := a.focusedRecord(); ok {
+	if ok {
 		spec, hasSpec := a.catalog.Get(actionID)
 		nounMatches := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
@@ -944,7 +963,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 			a.openRecordShow(domain.Ref{Kind: k, ID: id})
 			return
 		}
-		rec, ok := a.focusedRecord()
 		if !ok {
 			a.setStatus("No focused record to show", true)
 			return
@@ -953,7 +971,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		return
 
 	case "relation.add":
-		rec, ok := a.focusedRecord()
 		if !ok {
 			a.setStatus("No focused record to relate", true)
 			return
@@ -970,7 +987,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		return
 
 	case "record.set":
-		rec, ok := a.focusedRecord()
 		if !ok {
 			a.pickRecord()
 			return
@@ -979,7 +995,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		return
 
 	case "tag.set":
-		rec, ok := a.focusedRecord()
 		if !ok {
 			a.setStatus("No focused record to tag", true)
 			return
@@ -988,7 +1003,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		return
 
 	case "tag.records":
-		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "tag" {
 			a.openTagFilterPicker()
 			return
@@ -1005,7 +1019,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		return
 
 	case "tag.run_action":
-		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "tag" {
 			a.setStatus("Focus a tag record to run tag actions", true)
 			return
@@ -1061,7 +1074,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		a.openPageJumpPicker()
 		return
 	case "task.pick_status":
-		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "task" {
 			a.setStatus("Focus a task to pick its status", true)
 			return
@@ -1073,7 +1085,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		a.openTaskStatusPicker(rec)
 		return
 	case "task.pick_priority":
-		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "task" {
 			a.setStatus("Focus a task to pick its priority", true)
 			return
@@ -1091,12 +1102,14 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		}
 		a.openPomodoroPicker()
 		return
-	case "task.indent":
-		a.indentTaskInPlace(false)
+	case "task.indent", "task.outdent":
+		if a.ui.dots.HasFocus() && rec.Ref() != a.ui.dots.Owner() {
+			a.runAction(actionID, args)
+			return
+		}
+		a.indentTaskInPlace(actionID == "task.outdent")
 		return
-	case "task.outdent":
-		a.indentTaskInPlace(true)
-		return
+
 	case "pipeline.attach_step":
 		if len(a.ui.cache.pipelines) == 0 {
 			a.setStatus("No pipelines available", true)
@@ -1110,7 +1123,7 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 			return
 		}
 		selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
-		if rec, ok := a.focusedRecord(); ok && rec.Kind == "step" {
+		if ok && rec.Kind == "step" {
 			a.runAction("pipeline.detach_step", map[string]any{"pipelineId": selPipe.ID, "stepId": rec.ID})
 		}
 		return
@@ -1131,7 +1144,7 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		a.actionForm(actionID, nil)
 		return
 	case "link.attach_task":
-		if rec, ok := a.focusedRecord(); ok && rec.Kind == "link" {
+		if ok && rec.Kind == "link" {
 			a.openPicker("Attach to task", "Choose task", a.taskPickerItems(false), func(it pickerItem) { a.runAction(actionID, map[string]any{"id": rec.ID, "taskId": it.id}) })
 			return
 		}
@@ -1140,7 +1153,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		return
 
 	case "pane.send":
-		rec, ok := a.focusedRecord()
 		if !ok {
 			return
 		}
@@ -1153,7 +1165,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		return
 
 	case "pane.assign_task":
-		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "pane" {
 			return
 		}
@@ -1163,14 +1174,12 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		return
 
 	case "question.answer":
-		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "question" {
 			return
 		}
 		a.answerQuestion(rec)
 		return
 	case "task.add_subtask":
-		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "task" {
 			return
 		}
@@ -1183,7 +1192,6 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		return
 
 	case "task.run_pipeline":
-		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "task" {
 			return
 		}
@@ -1285,6 +1293,39 @@ func (a *App) runAction(actionID string, args map[string]any) {
 
 func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
 	switch actionID {
+	case "dot.next", "dot.prev":
+		if a.dotStyle() == domain.DotStyleOff {
+			return dispatch.Result{Message: "Dots hidden · g D to change style"}, true, nil
+		}
+		if err := a.ui.dots.Error(); err != "" {
+			return dispatch.Result{}, true, fmt.Errorf("dots unavailable: %s", err)
+		}
+		if a.ui.dots.IsLoading() {
+			return dispatch.Result{Message: "Loading linked dots…"}, true, nil
+		}
+		delta := 1
+		if actionID == "dot.prev" {
+			delta = -1
+		}
+		if !a.ui.dots.Step(delta) {
+			rec, _ := a.focusedRecord()
+			return dispatch.Result{Message: "No linked dots on " + rec.Title()}, true, nil
+		}
+		a.setStatus("", false)
+		return dispatch.Result{}, true, nil
+	case "dot.clear":
+		a.ui.dots.ClearFocus()
+		return dispatch.Result{Message: "Cleared dot focus"}, true, nil
+	case "dot.open":
+		ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
+		if ref == (domain.Ref{}) {
+			dot, ok := a.ui.dots.Focused()
+			if !ok {
+				return dispatch.Result{Message: "No focused dot"}, true, nil
+			}
+			ref = dot.Ref
+		}
+		return dispatch.Result{}, true, a.openDotTarget(ref)
 	case "ui.motion", "ui.readline":
 		if err := a.dispatcher.ValidateUIInput(actionID, args); err != nil {
 			return dispatch.Result{}, true, err

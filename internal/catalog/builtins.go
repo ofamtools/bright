@@ -41,6 +41,44 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "dot.list", Noun: "dot", Verb: "list", Tier: "atomic", Mode: "normal",
+			Title: "List linked dots", Description: "Resolve linked records in display order.",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+			},
+		},
+		{
+			ID: "dot.next", Noun: "dot", Verb: "next", Tier: "atomic", Mode: "normal",
+			Title: "Focus next dot", Description: "Move forward through linked records.",
+			DefaultKey: ".", ShortLabel: "focus next dot",
+		},
+		{
+			ID: "dot.prev", Noun: "dot", Verb: "prev", Tier: "atomic", Mode: "normal",
+			Title: "Focus previous dot", Description: "Move backward through linked records.",
+			DefaultKey: ",", ShortLabel: "focus previous dot",
+		},
+		{
+			ID: "dot.open", Noun: "dot", Verb: "open", Tier: "atomic", Mode: "normal",
+			Title: "Open dot", Description: "Open the focused dot or a specified record.",
+			DefaultKey: "g d", ShortLabel: "open dot",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: false},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: false},
+			},
+		},
+		{
+			ID: "dot.clear", Noun: "dot", Verb: "clear", Tier: "atomic", Mode: "normal",
+			Title: "Clear dot focus", Description: "Return focus to the parent record.",
+			When: "dotFocused",
+		},
+		{
+			ID: "dot.cycle_style", Noun: "dot", Verb: "cycle_style", Tier: "atomic", Mode: "normal",
+			Title: "Cycle dot style", Description: "Switch between blocks, labels and off.",
+			DefaultKey: "g D", ShortLabel: "cycle dot style",
+			Params: []ParamSpec{{Name: "style", Type: "string", Enum: []string{"blocks", "labels", "off"}}},
+		},
+		{
 			ID: "record.show", Noun: "record", Verb: "show",
 			Title: "Open record Show page", Description: "Open a Focus-style page for any record with live editable properties and dynamic relation sections.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g o", ShortLabel: "show page",
@@ -382,7 +420,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "pane.attach", Noun: "pane", Verb: "attach",
 			Title: "Attach live terminal", Description: "Enter live PTY keyboard passthrough mode (ctrl+a d to detach).",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "enter", ShortLabel: "attach",
-			When: "focusedKind==pane",
+			When: "focusedKind==pane && !dotFocused",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "pane"},
 			},

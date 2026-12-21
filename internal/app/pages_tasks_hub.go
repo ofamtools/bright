@@ -82,6 +82,9 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 		if len(strips[tasks[i].ID]) > 0 {
 			h++
 		}
+		if !a.hubSplit() && i == a.ui.taskIdx && !a.ui.tasksDrawerFocus {
+			h += a.inlineDotRows(tasks[i])
+		}
 		return h
 	})
 	rendered := 0
@@ -97,7 +100,8 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 		}
 		rendered++
 		bg := p.Bg
-		if i == a.ui.taskIdx && !a.ui.tasksDrawerFocus {
+		selected := i == a.ui.taskIdx && !a.ui.tasksDrawerFocus
+		if selected {
 			bg = p.SurfaceHi
 			if !a.ui.taskHubFocus {
 				bg = p.FocusBg
@@ -181,35 +185,40 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 			a.screen.DrawTruncated(x, y, width, cmp.Or(t.StringProp("title"), "(empty task)"), p.Text, bg, vt.AttrBold)
 		}
 		y++
-		if len(strips[t.ID]) == 0 || y >= r.Y+r.H {
-			continue
-		}
-		for _, chip := range strips[t.ID] {
-			for j, s := range chip {
-				if x >= end {
-					break
-				}
-				mark, color := "▪", p.Muted
-				switch s {
-				case "passed", "done", "merged":
-					color = p.Emerald
-				case "running", "working", "active", "waiting":
-					color = p.Amber
-				case "review", "gate_api":
-					color = p.Cyan
-				case "blocked", "failed", "cancelled":
-					color = p.Rose
-				default:
-					if j > 0 {
-						mark = "▫"
+		if len(strips[t.ID]) > 0 && y < r.Y+r.H {
+			for _, chip := range strips[t.ID] {
+				for j, s := range chip {
+					if x >= end {
+						break
 					}
+					mark, color := "▪", p.Muted
+					switch s {
+					case "passed", "done", "merged":
+						color = p.Emerald
+					case "running", "working", "active", "waiting":
+						color = p.Amber
+					case "review", "gate_api":
+						color = p.Cyan
+					case "blocked", "failed", "cancelled":
+						color = p.Rose
+					default:
+						if j > 0 {
+							mark = "▫"
+						}
+					}
+					a.screen.DrawText(x, y, 1, mark, color, p.Bg, 0)
+					x++
 				}
-				a.screen.DrawText(x, y, 1, mark, color, p.Bg, 0)
-				x++
+				x += 2
 			}
-			x += 2
+			y++
 		}
-		y++
+		if !a.hubSplit() && selected {
+			if dotRows := a.inlineDotRows(t); dotRows > 0 && y+dotRows <= r.Y+r.H {
+				a.drawInlineDots(r.X+2, y, r.W-3, dotRows, t, p.Bg, p)
+				y += dotRows
+			}
+		}
 	}
 	if r.W >= 86 {
 		a.drawScrollBadge(end, r.Y-1, start, rendered, len(tasks), p, p.Surface)
@@ -427,6 +436,10 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 	bottom := a.drawHubComposer(r, p, t)
 	if bottom <= y {
 		return
+	}
+	if dotRows := a.inlineDotRows(t); dotRows > 0 && y+dotRows <= bottom {
+		a.drawInlineDots(x, y, w, dotRows, t, p.Bg, p)
+		y += dotRows
 	}
 	if bottom-y >= 6 {
 		a.screen.DrawHLine(x, y, w, p.Border, p.Bg)

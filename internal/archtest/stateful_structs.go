@@ -27,6 +27,7 @@ func sortViolations(v []EncapsulationViolation) {
 // StatefulStructs includes state holders even when they have no methods.
 func StatefulStructs() map[string][]string {
 	return map[string][]string{
+		"internal/app/dots.go":            {"DotStrip"},
 		"internal/store/store.go":         {"Store"},
 		"internal/catalog/catalog.go":     {"Catalog"},
 		"internal/keymap/keymap.go":       {"Resolver"},
