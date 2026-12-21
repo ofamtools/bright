@@ -104,7 +104,7 @@ func (a *App) dotProps() []string        { return domain.ParseDotProps(a.dotSett
 func (a *App) dotMax() int               { return min(24, max(1, a.settingInt("ui.dot_max", 8))) }
 
 func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
-	if ref.Kind == "pane" {
+	if a.mux != nil && ref.Kind == "pane" {
 		if p, ok := a.mux.Get(ref.ID); ok && p.Alive {
 			return paneToRecord(p), true
 		}
@@ -116,7 +116,7 @@ func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
 func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 	rels := slices.Clip(a.ui.cache.dotRels)
 	// A newly spawned pane may not have been persisted yet.
-	if rec.Kind == "task" {
+	if a.mux != nil && rec.Kind == "task" {
 		for _, p := range a.mux.List() {
 			if p.Alive && p.TaskID == rec.ID {
 				rels = append(rels, domain.Relation{From: rec.Ref(), Edge: "taskId", To: domain.Ref{Kind: "pane", ID: p.ID}})
@@ -150,7 +150,7 @@ func (a *App) syncFocusedDots() {
 
 func (a *App) openDotTarget(ref domain.Ref) error {
 	a.ui.dots.ClearFocus()
-	if ref.Kind == "pane" {
+	if a.mux != nil && ref.Kind == "pane" {
 		if p, ok := a.mux.Get(ref.ID); ok && p.Alive {
 			if a.ui.agentWorkspaceTask != p.TaskID {
 				a.ui.agentWorkspaceTask = ""
