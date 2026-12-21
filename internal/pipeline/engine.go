@@ -34,8 +34,9 @@ type StepResult struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	Kind       string `json:"kind"`
-	Status     string `json:"status"` // pending, running, passed, failed
+	Status     string `json:"status"` // pending, running, needs_input, passed, failed, cancelled
 	Output     string `json:"output"`
+	PaneID     string `json:"paneId,omitempty"`
 	DurationMs int64  `json:"durationMs"`
 }
 
@@ -46,20 +47,22 @@ type ActionInvoker func(ctx context.Context, actionID string, args map[string]an
 // steps natively and delegating AI steps to managed agent panes in the Multiplexer.
 // Strictly encapsulated: zero exported fields.
 type Engine struct {
-	mu      sync.Mutex
-	store   *store.Store
-	mux     *mux.Multiplexer
-	invoker ActionInvoker
-	cancels map[string]context.CancelFunc
+	mu        sync.Mutex
+	store     *store.Store
+	mux       *mux.Multiplexer
+	invoker   ActionInvoker
+	cancels   map[string]context.CancelFunc
+	advancers map[string]chan string
 }
 
 // NewEngine creates a strictly encapsulated Pipeline Engine.
 func NewEngine(st *store.Store, m *mux.Multiplexer, invoker ActionInvoker) *Engine {
 	return &Engine{
-		store:   st,
-		mux:     m,
-		invoker: invoker,
-		cancels: make(map[string]context.CancelFunc),
+		store:     st,
+		mux:       m,
+		invoker:   invoker,
+		cancels:   make(map[string]context.CancelFunc),
+		advancers: make(map[string]chan string),
 	}
 }
 
@@ -127,13 +130,16 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)
+	advanceCh := make(chan string, 1)
 	e.mu.Lock()
 	e.cancels[runRec.ID] = cancel
+	e.advancers[runRec.ID] = advanceCh
 	e.mu.Unlock()
 	defer func() {
 		cancel()
 		e.mu.Lock()
 		delete(e.cancels, runRec.ID)
+		delete(e.advancers, runRec.ID)
 		e.mu.Unlock()
 	}()
 
@@ -151,10 +157,35 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		logs[i].Status = "running"
 		e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
 
-		out, stepErr := e.executeStep(runCtx, step, cwd, taskID, taskTitle, pipeRec.Title(), lastOutput)
+		onProgress := func(stepStatus, paneID, summary, output string) {
+			if stepStatus != "" {
+				logs[i].Status = stepStatus
+			}
+			if paneID != "" {
+				logs[i].PaneID = paneID
+			}
+			logs[i].DurationMs = time.Since(started).Milliseconds()
+			if output != "" {
+				logs[i].Output = truncate(output, 2000)
+			}
+			runSt := "running"
+			if stepStatus == "needs_input" {
+				runSt = "needs_input"
+			}
+			e.persistRun(ctx, runRec.Ref(), runSt, step.Name, summary, logs)
+		}
+
+		out, stepErr := e.executeStep(runCtx, step, cwd, taskID, taskTitle, pipeRec.Title(), lastOutput, advanceCh, onProgress)
 		logs[i].DurationMs = time.Since(started).Milliseconds()
 		logs[i].Output = truncate(out, 2000)
 
+		if runCtx.Err() != nil {
+			logs[i].Status = "cancelled"
+			finalStatus = "cancelled"
+			finalSummary = "Cancelled during " + step.Name
+			e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
+			break
+		}
 		if stepErr != nil {
 			logs[i].Status = "failed"
 			if logs[i].Output == "" {
@@ -209,7 +240,24 @@ func (e *Engine) Cancel(runID string) bool {
 	return ok
 }
 
-func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, taskTitle, pipeTitle, lastOutput string) (string, error) {
+// Advance approves or completes the currently waiting step (agent step or QA gate)
+// of an active pipeline run so execution advances serially to the next stage.
+func (e *Engine) Advance(runID, note string) bool {
+	e.mu.Lock()
+	ch, ok := e.advancers[runID]
+	e.mu.Unlock()
+	if !ok {
+		return false
+	}
+	select {
+	case ch <- note:
+		return true
+	default:
+		return false
+	}
+}
+
+func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, taskTitle, pipeTitle, lastOutput string, advanceCh <-chan string, onProgress func(stepStatus, paneID, summary, output string)) (string, error) {
 	expandText := func(s string) string {
 		s = strings.ReplaceAll(s, "{{lastOutput}}", lastOutput)
 		s = strings.ReplaceAll(s, "{{taskId}}", taskID)
@@ -230,9 +278,21 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, ta
 		return strings.TrimSpace(buf.String()), err
 
 	case "gate":
-		want := step.Expect
-		if want == "" {
-			return "gate passed (no expect predicate)", nil
+		want := strings.TrimSpace(step.Expect)
+		if want == "" || strings.EqualFold(want, "APPROVE") {
+			// Interactive approval / QA checklist gate: block serially until approved or cancelled.
+			if onProgress != nil {
+				onProgress("needs_input", "", "Waiting for QA approval — press a (approve) or x (cancel)", expandText(step.Prompt))
+			}
+			select {
+			case note := <-advanceCh:
+				if strings.TrimSpace(note) == "" {
+					return "Approved by reviewer", nil
+				}
+				return "Approved: " + note, nil
+			case <-ctx.Done():
+				return "Gate cancelled", ctx.Err()
+			}
 		}
 		if !strings.Contains(strings.ToLower(lastOutput), strings.ToLower(want)) {
 			return lastOutput, fmt.Errorf("gate failed: expected %q in prior output", want)
@@ -272,6 +332,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, ta
 				prompt += "\n\n" + store.FormatTaskTreePrompt(tree)
 			}
 		}
+		prompt += "\n\nWhen this stage is complete, print BRIGHT_STEP_DONE on its own line (or exit cleanly)."
 
 		if e.mux == nil {
 			return "agent step queued (headless): " + prompt, nil
@@ -298,11 +359,110 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, ta
 		if taskID != "" {
 			_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: info.ID}, "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
-		return fmt.Sprintf("dispatched %s pane %s", harness, info.ID), nil
+		if onProgress != nil {
+			onProgress("running", info.ID, fmt.Sprintf("Running %s in %s — v open pane · a advance · x cancel", harness, info.ID), fmt.Sprintf("Spawned %s pane %s (running serially)...", harness, info.ID))
+		}
+		return e.waitForAgentStep(ctx, info.ID, harness, advanceCh, onProgress)
 
 	default:
 		return "", fmt.Errorf("unknown step kind %q", step.Kind)
 	}
+}
+
+// waitForAgentStep blocks serially until the spawned agent pane exits, emits the
+// BRIGHT_STEP_DONE completion sentinel on its own line, is manually advanced (a),
+// or the pipeline run is cancelled (x). It never fires the next stage prematurely.
+func (e *Engine) waitForAgentStep(ctx context.Context, paneID, harness string, advanceCh <-chan string, onProgress func(stepStatus, paneID, summary, output string)) (string, error) {
+	started := time.Now()
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	lastReport := time.Time{}
+
+	for {
+		select {
+		case <-ctx.Done():
+			_ = e.mux.Stop(paneID)
+			return fmt.Sprintf("Cancelled %s pane %s", harness, paneID), ctx.Err()
+
+		case note := <-advanceCh:
+			snap, _ := e.mux.SnapshotText(paneID)
+			tail := lastNonEmptyLines(snap, 8)
+			if strings.TrimSpace(note) != "" {
+				return note + "\n" + tail, nil
+			}
+			if tail == "" {
+				return fmt.Sprintf("Completed %s (%s) — advanced", harness, paneID), nil
+			}
+			return tail, nil
+
+		case <-ticker.C:
+			info, ok := e.mux.Get(paneID)
+			if !ok {
+				return fmt.Sprintf("Pane %s closed", paneID), nil
+			}
+			snap, _ := e.mux.SnapshotText(paneID)
+			tail := lastNonEmptyLines(snap, 6)
+
+			if !info.Alive {
+				if info.ExitCode != 0 {
+					return tail, fmt.Errorf("%s pane %s exited with code %d", harness, paneID, info.ExitCode)
+				}
+				if tail == "" {
+					tail = fmt.Sprintf("%s pane %s completed (exit 0)", harness, paneID)
+				}
+				return tail, nil
+			}
+
+			// Detect standalone BRIGHT_STEP_DONE completion marker emitted by the agent
+			// (ignore the echoed instruction line by requiring a standalone trimmed line
+			// and at least 2s after spawn).
+			if time.Since(started) > 2*time.Second && hasStandaloneMarker(snap, "BRIGHT_STEP_DONE") {
+				if tail == "" {
+					tail = fmt.Sprintf("%s pane %s signaled BRIGHT_STEP_DONE", harness, paneID)
+				}
+				return tail, nil
+			}
+
+			if onProgress != nil && time.Since(lastReport) >= 1500*time.Millisecond {
+				lastReport = time.Now()
+				summary := fmt.Sprintf("Running %s in %s (%s) — v open pane · a advance · x cancel", harness, paneID, time.Since(started).Truncate(time.Second))
+				stepSt := "running"
+				if info.Status == "needs_input" {
+					stepSt = "needs_input"
+					summary = fmt.Sprintf("%s (%s) waiting for input — press v to open pane", harness, paneID)
+				}
+				outText := tail
+				if outText == "" {
+					outText = fmt.Sprintf("Running %s in %s...", harness, paneID)
+				}
+				onProgress(stepSt, paneID, summary, outText)
+			}
+		}
+	}
+}
+
+func hasStandaloneMarker(text, marker string) bool {
+	for _, line := range strings.Split(text, "\n") {
+		if strings.TrimSpace(line) == marker {
+			return true
+		}
+	}
+	return false
+}
+
+func lastNonEmptyLines(text string, maxLines int) string {
+	raw := strings.Split(text, "\n")
+	var kept []string
+	for _, l := range raw {
+		t := strings.TrimSpace(l)
+		if t != "" {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) > maxLines {
+		kept = kept[len(kept)-maxLines:]
+	}
+	return strings.Join(kept, "\n")
 }
 
 func (e *Engine) persistRun(ctx context.Context, ref domain.Ref, status, curStep, summary string, logs []StepResult) {

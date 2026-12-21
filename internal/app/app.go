@@ -1055,6 +1055,38 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 			a.setStatus("Started pipeline "+id+" asynchronously", false)
 			return
 		}
+
+	case "pipeline.advance", "pipeline.cancel", "pipeline.open_pane":
+		if _, hasRun := args["runId"]; !hasRun {
+			runs := a.runsForSelectedPipeline()
+			if len(runs) > 0 {
+				sel := runs[clampIdx(a.ui.pipeRunIdx, len(runs))]
+				if args == nil {
+					args = map[string]any{}
+				}
+				args["runId"] = sel.ID
+			}
+		}
+		if actionID == "pipeline.open_pane" {
+			res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+			if err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+			if data, ok := res.Data.(map[string]any); ok {
+				if pid, ok := data["paneId"].(string); ok && pid != "" {
+					for i, p := range a.mux.List() {
+						if p.ID == pid {
+							a.ui.agentIdx = i
+							break
+						}
+					}
+				}
+			}
+			a.ui.page = pageAgents
+			a.setStatus(res.Message, false)
+			return
+		}
 	}
 
 	a.runAction(actionID, args)

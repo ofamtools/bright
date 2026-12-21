@@ -101,8 +101,8 @@ func seedDefaultPipelines(ctx context.Context, s *Store) error {
 		},
 		{
 			"id": "s5-qa", "name": "5. 1-by-1 QA Checklist", "kind": "gate",
-			"expect": "PASS",
-			"prompt": "Build isolated trial binary and verify How-to-Get-There, What-to-Test, Expected Result, and 8 standing UX checks.",
+			"expect": "APPROVE",
+			"prompt": "Verify trial binary 1-by-1 QA checklist (How-to-Get-There, What-to-Test, Expected Result, 8 UX checks). Press a to approve & continue to Arch Review.",
 		},
 		{
 			"id": "s6-review", "name": "6. Arch Review", "kind": "agent", "harness": "antigravity",

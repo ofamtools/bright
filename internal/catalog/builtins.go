@@ -453,6 +453,34 @@ func BuiltinActions() []ActionSpec {
 				{Name: "runId", Type: "string", Required: true},
 			},
 		},
+		{
+			ID: "pipeline.advance", Noun: "pipeline", Verb: "advance",
+			Title: "Approve / advance pipeline step", Description: "Approve the waiting QA gate or mark the active serial agent step done to advance to the next stage.",
+			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "a", ShortLabel: "approve step",
+			When: "focusedKind==pipeline",
+			Params: []ParamSpec{
+				{Name: "runId", Type: "string"},
+				{Name: "note", Type: "string"},
+			},
+		},
+		{
+			ID: "pipeline.cancel", Noun: "pipeline", Verb: "cancel",
+			Title: "Cancel active pipeline run", Description: "Stop the active stage's agent pane and cancel the running pipeline.",
+			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "x", ShortLabel: "cancel run",
+			When: "focusedKind==pipeline",
+			Params: []ParamSpec{
+				{Name: "runId", Type: "string"},
+			},
+		},
+		{
+			ID: "pipeline.open_pane", Noun: "pipeline", Verb: "open_pane",
+			Title: "Open active stage pane", Description: "Jump directly to the live terminal pane of the running pipeline stage.",
+			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "v", ShortLabel: "view pane",
+			When: "focusedKind==pipeline",
+			Params: []ParamSpec{
+				{Name: "runId", Type: "string"},
+			},
+		},
 
 		// --- Element-Specific Emacs Minor Mode Catalogs ---
 		// 1) Pull Requests (minor.pr)

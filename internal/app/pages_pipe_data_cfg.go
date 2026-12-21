@@ -250,8 +250,12 @@ func stageCellStyle(st string, pal render.Palette) (string, vt.Color) {
 		return "✓ done", pal.Emerald
 	case "running":
 		return "● run", pal.Amber
+	case "needs_input":
+		return "? gate", pal.Focus
 	case "queued":
 		return "◷ prep", pal.Cyan
+	case "cancelled":
+		return "⊘ stop", pal.Muted
 	case "failed":
 		return "✗ fail", pal.Rose
 	default:
