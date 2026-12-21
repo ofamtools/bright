@@ -207,20 +207,7 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 			a.screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1}, ' ', pal.Text, bg, 0)
 			a.screen.SetCell(r.X+1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
-		glyph := "◆"
-		col := pal.Cyan
-		switch rec.Kind {
-		case "question":
-			glyph, col = "?", pal.Amber
-		case "pr":
-			glyph, col = "⎇", pal.Pink
-		case "document":
-			glyph, col = "▤", pal.Emerald
-		case "link":
-			glyph, col = "↗", pal.Cyan
-		case "snippet":
-			glyph, col = "⌘", pal.Violet
-		}
+		glyph, col, _ := a.nounStyle(rec.Kind, pal)
 		a.screen.DrawText(x, y, 2, glyph, col, bg, vt.AttrBold)
 		a.screen.DrawTruncated(x+2, y, w-2, rec.Title(), pal.Text, bg, 0)
 		y++
@@ -357,11 +344,10 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 		}
 
 		indent := (level - 1) * 3
-		levelCol := pal.Amber
-		switch level {
-		case 2:
+		glyph, levelCol, _ := a.nounStyle("task", pal)
+		if level == 2 {
 			levelCol = pal.Blue
-		case 3:
+		} else if level >= 3 {
 			levelCol = pal.Emerald
 		}
 		status := tk.StringProp("status")
@@ -373,10 +359,6 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 		if status == "done" {
 			titleFG = pal.Muted
 			attrs = vt.AttrDim
-		}
-
-		glyph := "◆"
-		if status == "done" {
 			glyph = "✓"
 		} else if status == "in_progress" {
 			glyph = "●"

@@ -35,8 +35,10 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		return
 	}
 
-	// Title + kind/status badge
-	a.screen.DrawTruncated(x, y, w, "▸ "+rec.Title(), pal.Text, pal.Surface, vt.AttrBold)
+	// Title + kind/status badge (using noun's live schema icon & color!)
+	recIcon, recCol, _ := a.nounStyle(rec.Kind, pal)
+	a.screen.DrawText(x, y, 2, recIcon, recCol, pal.Surface, vt.AttrBold)
+	a.screen.DrawTruncated(x+2, y, w-2, rec.Title(), pal.Text, pal.Surface, vt.AttrBold)
 	y++
 	meta := rec.Kind
 	if st := rec.StringProp("status"); st != "" {
@@ -44,7 +46,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	} else if st := rec.StringProp("runStatus"); st != "" {
 		meta += " · " + st
 	}
-	a.screen.DrawTruncated(x, y, w, meta, pal.Muted, pal.Surface, 0)
+	a.screen.DrawTruncated(x, y, w, meta, recCol, pal.Surface, 0)
 	y += 2
 
 	// Active Emacs Minor Modes for this focused element
@@ -95,20 +97,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 				if ai >= 4 || y >= r.Y+r.H-6 {
 					break
 				}
-				g := "◆"
-				col := pal.Cyan
-				switch art.Kind {
-				case "question":
-					g, col = "?", pal.Amber
-				case "pr":
-					g, col = "⎇", pal.Pink
-				case "document":
-					g, col = "▤", pal.Emerald
-				case "link":
-					g, col = "↗", pal.Cyan
-				case "snippet":
-					g, col = "⌘", pal.Violet
-				}
+				g, col, _ := a.nounStyle(art.Kind, pal)
 				a.screen.DrawText(x, y, 2, g, col, pal.Surface, vt.AttrBold)
 				a.screen.DrawTruncated(x+2, y, w-2, art.Title(), pal.TextDim, pal.Surface, 0)
 				y++
@@ -179,7 +168,13 @@ func (a *App) drawTasksDrawer(r render.Rect, pal render.Palette) {
 			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 		st := tk.StringProp("status")
-		a.screen.DrawText(x+indent, y, 2, "◆", pal.SemanticColor(st), bg, 0)
+		tIcon, tCol, _ := a.nounStyle("task", pal)
+		if st == "done" {
+			tIcon, tCol = "✓", pal.Muted
+		} else if st == "in_progress" {
+			tCol = pal.SemanticColor(st)
+		}
+		a.screen.DrawText(x+indent, y, 2, tIcon, tCol, bg, vt.AttrBold)
 
 		textX := x + indent + 2
 		textW := w - indent - 2

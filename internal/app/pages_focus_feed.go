@@ -78,9 +78,10 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 		}
 
 		rec := it.record
+		nIcon, nCol, _ := a.nounStyle(rec.Kind, pal)
 		switch it.section {
 		case "NEEDS YOUR INPUT":
-			a.screen.DrawText(padX+1, y, 2, "?", pal.Amber, rowBG, vt.AttrBold)
+			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
 			lbl := a.taskTitleByID(rec.StringProp("taskId"))
 			if lbl == "" {
 				lbl = rec.StringProp("paneId")
@@ -92,7 +93,7 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 		case "RECENT PROMPTS":
 			// Lead with Task title or Pane name (not harness/model!)
 			st := rec.StringProp("status")
-			a.screen.DrawText(padX+1, y, 2, "●", pal.SemanticColor(st), rowBG, vt.AttrBold)
+			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
 			anchor := a.taskTitleByID(rec.StringProp("taskId"))
 			if pTitle := a.paneTitleByID(rec.StringProp("paneId")); pTitle != "" {
 				if anchor == "" {
@@ -112,17 +113,18 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 			if st == "done" {
 				fg = pal.Muted
 			}
-			a.screen.DrawText(padX+1, y, 2, "◆", pal.SemanticColor(st), rowBG, 0)
+			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
 			a.screen.DrawTruncated(padX+4, y, contentW-20, rec.Title(), fg, rowBG, 0)
 			a.screen.DrawText(padX+contentW-14, y, 14, st, pal.SemanticColor(st), rowBG, 0)
 
 		case "LIVE PANES":
 			st := rec.StringProp("runStatus")
-			a.screen.DrawText(padX+1, y, 2, "▸", pal.SemanticColor(st), rowBG, vt.AttrBold)
+			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
 			a.screen.DrawTruncated(padX+4, y, 24, rec.Title(), pal.Text, rowBG, vt.AttrBold)
 			taskLbl := a.taskTitleByID(rec.StringProp("taskId"))
 			if taskLbl != "" {
-				taskLbl = "◆ " + taskLbl
+				tIcon, _, _ := a.nounStyle("task", pal)
+				taskLbl = tIcon + " " + taskLbl
 			} else {
 				taskLbl = rec.StringProp("harness")
 			}
@@ -130,8 +132,9 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 			a.screen.DrawText(padX+contentW-14, y, 14, st, pal.SemanticColor(st), rowBG, vt.AttrBold)
 
 		default: // ARTIFACTS & CONTEXT (document, pr, snippet, link, slack_message, video)
-			a.screen.DrawText(padX+1, y, 13, rec.Kind, pal.Cyan, rowBG, vt.AttrBold)
-			a.screen.DrawTruncated(padX+15, y, contentW-36, rec.Title(), pal.Text, rowBG, 0)
+			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
+			a.screen.DrawText(padX+3, y, 12, rec.Kind, nCol, rowBG, vt.AttrBold)
+			a.screen.DrawTruncated(padX+16, y, contentW-37, rec.Title(), pal.Text, rowBG, 0)
 			tLbl := a.taskTitleByID(rec.StringProp("taskId"))
 			a.screen.DrawTruncated(padX+contentW-20, y, 20, tLbl, pal.Muted, rowBG, 0)
 		}
@@ -426,17 +429,8 @@ func (a *App) drawFeedSignalsList(r render.Rect, pal render.Palette) {
 			a.screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
 			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
-		badgeCol := pal.Cyan
-		if rec.Kind == "question" {
-			badgeCol = pal.Amber
-		} else if rec.Kind == "pr" {
-			badgeCol = pal.Pink
-		} else if rec.Kind == "document" {
-			badgeCol = pal.Emerald
-		} else if rec.Kind == "snippet" {
-			badgeCol = pal.Violet
-		}
-		x := a.screen.DrawBadge(r.X+2, y, r.X+r.W, strings.ToUpper(rec.Kind), pal.Bg, badgeCol, true) + 1
+		sIcon, badgeCol, _ := a.nounStyle(rec.Kind, pal)
+		x := a.screen.DrawBadge(r.X+2, y, r.X+r.W, sIcon+" "+strings.ToUpper(rec.Kind), pal.Bg, badgeCol, true) + 1
 		x = a.screen.DrawTruncated(x, y, 22, a.taskTitleByID(rec.StringProp("taskId")), pal.Accent, bg, 0) + 1
 		x = a.screen.DrawTruncated(x, y, r.X+r.W-x-12, rec.Title(), pal.Text, bg, vt.AttrBold)
 		a.screen.DrawText(r.X+r.W-11, y, 11, rec.StringProp("status"), pal.SemanticColor(rec.StringProp("status")), bg, 0)

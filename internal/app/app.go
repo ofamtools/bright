@@ -1486,12 +1486,13 @@ func (a *App) openArtifactsPickerForFocused() {
 		} else if lang := art.StringProp("language"); lang != "" {
 			detail = lang
 		}
+		icon, _, colName := a.nounStyle(art.Kind, a.ui.cache.palette)
 		items = append(items, pickerItem{
 			id:     key,
 			label:  art.Title(),
-			badge:  strings.ToUpper(art.Kind),
+			badge:  icon + " " + strings.ToUpper(art.Kind),
 			detail: detail,
-			color:  artifactBadgeColor(art.Kind),
+			color:  colName,
 		})
 	}
 	a.openPicker("Artifacts · "+truncateTitle(scopeLabel, 32), "Enter to open / answer / copy / inspect", items, func(chosen pickerItem) {
@@ -1501,21 +1502,6 @@ func (a *App) openArtifactsPickerForFocused() {
 		}
 		a.actOnArtifact(art)
 	})
-}
-
-func artifactBadgeColor(kind string) string {
-	switch kind {
-	case "question":
-		return "amber"
-	case "pr":
-		return "pink"
-	case "document":
-		return "emerald"
-	case "snippet":
-		return "violet"
-	default:
-		return "cyan"
-	}
 }
 
 func (a *App) actOnArtifact(art domain.Record) {

@@ -28,12 +28,13 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 	}
 
 	// Pipeline tabs bar (h/l switches between pipelines)
+	pipeIcon, pipeCol, _ := a.nounStyle("pipeline", pal)
 	curPipeIdx := clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))
 	px := padX
 	for i, p := range a.ui.cache.pipelines {
-		label := "⚡ " + p.Title()
+		label := pipeIcon + " " + p.Title()
 		if i == curPipeIdx {
-			px = a.screen.DrawBadge(px, y, padX+contentW, label, pal.Bg, pal.Accent, true) + 2
+			px = a.screen.DrawBadge(px, y, padX+contentW, label, pal.Bg, pipeCol, true) + 2
 		} else {
 			px = a.screen.DrawTruncated(px, y, 36, label+"  ", pal.Muted, pal.Bg, 0) + 1
 		}
@@ -490,8 +491,10 @@ func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
 			a.screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, bg, 0)
 			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
-		a.screen.DrawTruncated(padX+1, y, 20, rec.Title(), pal.Text, bg, vt.AttrBold)
-		a.screen.DrawTruncated(padX+22, y, 28, rec.ID, pal.Muted, bg, 0)
+		rIcon, rCol, _ := a.nounStyle(rec.Kind, pal)
+		a.screen.DrawText(padX+1, y, 2, rIcon, rCol, bg, vt.AttrBold)
+		a.screen.DrawTruncated(padX+3, y, 20, rec.Title(), pal.Text, bg, vt.AttrBold)
+		a.screen.DrawTruncated(padX+24, y, 26, rec.ID, pal.Muted, bg, 0)
 		summary := rec.StringProp("value")
 		if summary == "" {
 			summary = rec.StringProp("description")

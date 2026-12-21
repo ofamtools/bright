@@ -8,6 +8,7 @@ import (
 	"bright/internal/mux"
 	"bright/internal/render"
 	"bright/internal/textedit"
+	"bright/internal/vt"
 )
 
 type pageID string
@@ -320,6 +321,25 @@ func (a *App) openAgentQuestionCount() int {
 		}
 	}
 	return n
+}
+
+// nounStyle resolves a noun's declarative icon, color, and color token name from its
+// live NounSchema record so editing a noun's icon/color updates every surface at once.
+func (a *App) nounStyle(kind string, pal render.Palette) (string, vt.Color, string) {
+	for _, sc := range a.ui.cache.schemas {
+		if sc.Kind == kind {
+			icon := sc.Icon
+			if icon == "" {
+				icon = "◆"
+			}
+			colName := sc.Color
+			if colName == "" {
+				colName = "cyan"
+			}
+			return icon, pal.SemanticColor(colName), colName
+		}
+	}
+	return "◆", pal.Cyan, "cyan"
 }
 
 func (a *App) activeProfile() domain.Record {

@@ -436,9 +436,10 @@ func (a *App) drawRecordForm(box render.Rect, pal render.Palette) {
 		return
 	}
 
-	// Header
-	hx := a.screen.DrawTruncated(x, y, iw-18, "Edit "+f.rec.Title(), pal.Accent, pal.Surface, vt.AttrBold) + 1
-	a.screen.DrawBadge(hx, y, x+iw, f.rec.Kind, pal.Bg, pal.Cyan, true)
+	// Header (using noun's live schema icon & color!)
+	hIcon, hCol, _ := a.nounStyle(f.rec.Kind, pal)
+	hx := a.screen.DrawTruncated(x, y, iw-20, "Edit "+f.rec.Title(), pal.Accent, pal.Surface, vt.AttrBold) + 1
+	a.screen.DrawBadge(hx, y, x+iw, hIcon+" "+f.rec.Kind, pal.Bg, hCol, true)
 	y++
 
 	enumStyle := a.enumWidgetMode()
@@ -556,13 +557,14 @@ func (a *App) drawFormFieldWidget(x, y, w int, fld formField, enumStyle string, 
 
 	case domain.PropRef:
 		lbl := a.formRefLabel(fld.targetKind, domain.FormatValue(fld.value))
+		rIcon, rCol, _ := a.nounStyle(fld.targetKind, pal)
 		bg := pal.SurfaceHi
-		fg := pal.Cyan
+		fg := rCol
 		if focused {
-			bg = pal.Cyan
+			bg = rCol
 			fg = pal.Bg
 		}
-		a.screen.DrawBadge(x, y, x+w, "◆ "+lbl+" ▾", fg, bg, true)
+		a.screen.DrawBadge(x, y, x+w, rIcon+" "+lbl+" ▾", fg, bg, true)
 
 	case domain.PropMultiEnum, domain.PropTags:
 		selected := map[string]bool{}
