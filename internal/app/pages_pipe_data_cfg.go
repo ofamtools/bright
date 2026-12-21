@@ -213,12 +213,13 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 		}
 
 		x := a.screen.DrawText(padX+1, y, 2, glyph, stCol, rowBG, vt.AttrBold)
+		x = a.screen.DrawText(x+1, y, 4, fmt.Sprintf("%2d. ", i+1), pal.Muted, rowBG, vt.AttrBold)
 		badge := strings.ToUpper(step.Kind)
 		if step.Kind == "agent" && step.Harness != "" {
 			badge = strings.ToUpper(step.Harness)
 		}
-		x = a.screen.DrawBadge(x+1, y, padX+contentW, badge, pal.Bg, kindCol, true) + 1
-		x = a.screen.DrawTruncated(x, y, 28, step.Name, pal.Text, rowBG, vt.AttrBold) + 1
+		x = a.screen.DrawBadge(x, y, padX+contentW, badge, pal.Bg, kindCol, true) + 1
+		x = a.screen.DrawTruncated(x, y, 26, cleanStepName(step.Name), pal.Text, rowBG, vt.AttrBold) + 1
 		if dur != "" {
 			x = a.screen.DrawText(x, y, 7, dur+" ", pal.Muted, rowBG, 0)
 		}
@@ -241,11 +242,25 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 	a.drawScrollBadge(padX+contentW, r.Y+r.H-1, stepStart, stepRendered, len(steps), pal, pal.Bg)
 }
 
-func shortStageWord(name string) string {
+func cleanStepName(name string) string {
 	cleaned := strings.TrimSpace(name)
-	if idx := strings.Index(cleaned, ". "); idx >= 0 && idx < 4 {
-		cleaned = strings.TrimSpace(cleaned[idx+2:])
+	if idx := strings.Index(cleaned, ". "); idx > 0 && idx < 4 {
+		allDigits := true
+		for i := 0; i < idx; i++ {
+			if cleaned[i] < '0' || cleaned[i] > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			return strings.TrimSpace(cleaned[idx+2:])
+		}
 	}
+	return cleaned
+}
+
+func shortStageWord(name string) string {
+	cleaned := cleanStepName(name)
 	fields := strings.Fields(cleaned)
 	if len(fields) == 0 {
 		return ""

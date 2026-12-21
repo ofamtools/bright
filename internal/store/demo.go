@@ -82,32 +82,32 @@ func SeedDemo(ctx context.Context, s *Store) error {
 	// 1. Flagship 7-Step Deterministic TDD + Hill-Climbing Pipeline (adapted from mtm-next)
 	tddSteps := []map[string]any{
 		{
-			"id": "s1-spec", "name": "1. Spec & Design", "kind": "agent", "harness": "antigravity",
+			"id": "s1-spec", "name": "Spec & Design", "kind": "agent", "harness": "antigravity",
 			"prompt": "Write zero-ambiguity spec with disjoint ownedGlobs, all UI states (empty/loading/populated/error/esc), wiring map, and observable acceptance criteria for {{taskId}}.",
 		},
 		{
-			"id": "s2-tdd", "name": "2. Red TDD Contract", "kind": "agent", "harness": "claude",
+			"id": "s2-tdd", "name": "Red TDD Contract", "kind": "agent", "harness": "claude",
 			"prompt": "Translate acceptance criteria for {{taskId}} into deterministic failing behavioral + keystroke tests before production code. Emit lockedFiles[] manifest.",
 		},
 		{
-			"id": "s3-impl", "name": "3. Hill-Climb Impl", "kind": "agent", "harness": "codex",
+			"id": "s3-impl", "name": "Hill-Climb Impl", "kind": "agent", "harness": "codex",
 			"prompt": "Implement {{taskId}} strictly inside ownedGlobs until all locked contract tests turn green. Never modify lockedFiles[].",
 		},
 		{
-			"id": "s4-gate", "name": "4. Affected Tests & UX Gate", "kind": "shell",
+			"id": "s4-gate", "name": "Affected Tests & UX Gate", "kind": "shell",
 			"command": "go vet ./... && go test -count=1 ./internal/archtest ./internal/keymap ./internal/render",
 		},
 		{
-			"id": "s5-qa", "name": "5. 1-by-1 QA Checklist", "kind": "gate",
+			"id": "s5-qa", "name": "1-by-1 QA Checklist", "kind": "gate",
 			"expect": "PASS",
 			"prompt": "Build isolated trial binary and verify How-to-Get-There, What-to-Test, Expected Result, and 8 standing UX checks.",
 		},
 		{
-			"id": "s6-review", "name": "6. Arch Review", "kind": "agent", "harness": "antigravity",
+			"id": "s6-review", "name": "Arch Review", "kind": "agent", "harness": "antigravity",
 			"prompt": "Strictly read-only 8-point architecture & encapsulation review of {{taskId}} diff. Emit ACCEPT or REVISE with Before/After fixes.",
 		},
 		{
-			"id": "s7-land", "name": "7. Conflict-Safe Merge", "kind": "record",
+			"id": "s7-land", "name": "Conflict-Safe Merge", "kind": "record",
 			"action": "record.set",
 			"args":   map[string]any{"kind": "task", "id": "task-05", "key": "status", "value": "done"},
 		},
