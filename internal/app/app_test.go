@@ -648,3 +648,114 @@ func TestUniversalTagPickerAndFilter(t *testing.T) {
 		t.Fatalf("expected activeTagFilter=queue:tdd showing only Alpha, filter=%q count=%d", a.ui.activeTagFilter, len(a.ui.cache.tasks))
 	}
 }
+
+func TestAllActionBindingsSeededUnfilteredInDataAndRebindable(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(140, 42)
+
+	// Activate both a global tag filter and a main-page search query to prove Data NEVER silently filters!
+	a.ui.activeTagFilter = "queue:tdd"
+	a.ui.searchBuf.Set("nonexistent-xyz")
+	a.ui.page = pageData
+	a.refreshCacheIfNeeded()
+
+	// Select `binding` in Data Explorer
+	kinds := a.dataKinds()
+	bindIdx := -1
+	for i, k := range kinds {
+		if k == "binding" {
+			bindIdx = i
+			break
+		}
+	}
+	if bindIdx < 0 {
+		t.Fatalf("expected binding kind in Data Explorer, got %v", kinds)
+	}
+	a.ui.dataKindIdx = bindIdx
+	a.ui.dataSidebar = false
+	a.refreshCacheIfNeeded()
+
+	wantPaneBindings := []string{
+		"spec.pane.spawn",
+		"spec.pane.send",
+		"spec.pane.attach",
+		"spec.pane.stop",
+		"spec.pane.assign_task",
+		"spec.pane.cycle_layout",
+		"spec.pane.zoom",
+		"spec.pane.switch_workspace",
+	}
+	found := map[string]bool{}
+	for _, rec := range a.ui.cache.dataRows {
+		found[rec.ID] = true
+	}
+	for _, id := range wantPaneBindings {
+		if !found[id] {
+			t.Fatalf("expected Data -> binding to contain %q even with activeTagFilter+mainSearch set (total=%d)", id, len(a.ui.cache.dataRows))
+		}
+	}
+	if len(a.ui.cache.dataRows) != a.ui.cache.counts["binding"] {
+		t.Fatalf("expected Data -> binding to show ALL %d bindings unfiltered, got %d", a.ui.cache.counts["binding"], len(a.ui.cache.dataRows))
+	}
+
+	// Explicit `/` inside Data narrows to pane bindings, and `esc` restores all bindings!
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
+	for _, r := range "pane" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.refreshCacheIfNeeded()
+	if len(a.ui.cache.dataRows) < len(wantPaneBindings) || len(a.ui.cache.dataRows) >= a.ui.cache.counts["binding"] {
+		t.Fatalf("expected explicit Data /pane filter to narrow rows, got %d of %d", len(a.ui.cache.dataRows), a.ui.cache.counts["binding"])
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	a.refreshCacheIfNeeded()
+	if len(a.ui.cache.dataRows) != a.ui.cache.counts["binding"] {
+		t.Fatalf("expected esc to clear Data filter and restore all %d bindings, got %d", a.ui.cache.counts["binding"], len(a.ui.cache.dataRows))
+	}
+
+	// Rebind `spec.pane.zoom` from `z` -> `Z` and verify keymap.Resolver immediately switches!
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.pane.zoom"}, "key", "Z"); err != nil {
+		t.Fatalf("rebind spec.pane.zoom: %v", err)
+	}
+	a.refreshCacheIfNeeded()
+	paneFacts := domain.Facts{Page: "agents", MajorMode: "normal", MinorModes: []string{"minor.pane"}, FocusedKind: "pane", HasFocus: true}
+	if res := a.keymap.Feed("z", paneFacts); res.Matched && res.Binding.Action == "pane.zoom" {
+		t.Fatalf("expected old key `z` to stop firing pane.zoom after rebind, got %+v", res)
+	}
+	if res := a.keymap.Feed("Z", paneFacts); !res.Matched || res.Binding.Action != "pane.zoom" {
+		t.Fatalf("expected new key `Z` to fire pane.zoom after rebind, got %+v", res)
+	}
+
+	// Config -> Bindings tab renders binding details cleanly (never blank) and supports `/` filter!
+	a.ui.page = pageConfig
+	a.ui.cfgTabIdx = 1
+	a.refreshCacheIfNeeded()
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+	if !strings.Contains(sink.String(), "[ON]") || !strings.Contains(sink.String(), "insert") {
+		t.Fatalf("expected Config -> Bindings tab to display binding status/mode details")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "/", Rune: '/'})
+	for _, r := range "pane" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	sink.Reset()
+	a.RenderFrame(&sink)
+	if !strings.Contains(sink.String(), "minor.pane") || !strings.Contains(sink.String(), "pane.zoom") {
+		t.Fatalf("expected Config -> Bindings `/pane` filter to show minor.pane + pane.zoom bindings")
+	}
+}

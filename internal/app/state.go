@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"sort"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
@@ -108,6 +109,8 @@ type dataCache struct {
 	dataRows   []domain.Record
 	dataKind   string
 	dataSearch string
+	mainSearch string
+	cfgSearch  string
 	palette    render.Palette
 }
 
@@ -121,6 +124,8 @@ type uiState struct {
 	tasksDrawerFocus bool
 	winPrefixPending bool
 	searchBuf        *textedit.Buffer
+	dataSearchBuf    *textedit.Buffer
+	cfgSearchBuf     *textedit.Buffer
 	searchEditing    bool
 	activeTagFilter  string
 	statusMsg        string
@@ -199,6 +204,8 @@ func newUIState() *uiState {
 		feedExpanded:      map[string]bool{},
 		scrolls:           map[string]int{},
 		searchBuf:         textedit.New(""),
+		dataSearchBuf:     textedit.New(""),
+		cfgSearchBuf:      textedit.New(""),
 		composerBuf:       textedit.New(""),
 		overlayBuf:        textedit.New(""),
 		overlayDrafts:     map[string]string{},
@@ -214,11 +221,39 @@ func newUIState() *uiState {
 	}
 }
 
+func (a *App) activeSearchBuf() *textedit.Buffer {
+	switch a.ui.page {
+	case pageData:
+		return a.ui.dataSearchBuf
+	case pageConfig:
+		return a.ui.cfgSearchBuf
+	default:
+		return a.ui.searchBuf
+	}
+}
+
+func sortBindings(rows []domain.Record) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		mi, mj := strings.ToLower(rows[i].StringProp("mode")), strings.ToLower(rows[j].StringProp("mode"))
+		if mi != mj {
+			return mi < mj
+		}
+		ki, kj := strings.ToLower(rows[i].StringProp("key")), strings.ToLower(rows[j].StringProp("key"))
+		if ki != kj {
+			return ki < kj
+		}
+		return rows[i].ID < rows[j].ID
+	})
+}
+
 func (a *App) refreshCacheIfNeeded() {
 	ep := a.store.Epoch()
 	dataKind := a.selectedDataKind()
 	searchQ := a.ui.searchBuf.String()
-	if a.ui.cache.epoch == ep && a.ui.cache.dataKind == dataKind && a.ui.cache.dataSearch == searchQ {
+	dataSearchQ := a.ui.dataSearchBuf.String()
+	cfgSearchQ := a.ui.cfgSearchBuf.String()
+	if a.ui.cache.epoch == ep && a.ui.cache.dataKind == dataKind &&
+		a.ui.cache.mainSearch == searchQ && a.ui.cache.dataSearch == dataSearchQ && a.ui.cache.cfgSearch == cfgSearchQ {
 		return
 	}
 	ctx := context.Background()
@@ -226,7 +261,9 @@ func (a *App) refreshCacheIfNeeded() {
 	c.epoch = ep
 	c.labels = make(map[domain.Ref]string)
 	c.dataKind = dataKind
-	c.dataSearch = searchQ
+	c.mainSearch = searchQ
+	c.dataSearch = dataSearchQ
+	c.cfgSearch = cfgSearchQ
 
 	tagFilter := a.ui.activeTagFilter
 	c.schemas, _ = a.store.NounSchemas(ctx)
@@ -254,13 +291,22 @@ func (a *App) refreshCacheIfNeeded() {
 	c.tags, _ = a.store.List(ctx, domain.Query{Kind: "tag", SortBy: "id"})
 
 	c.tasks = orderTaskTree(c.tasks)
+	sortBindings(c.bindings)
 
+	// Data Explorer NEVER silently filters out records via global tag/page filters;
+	// only an explicit Data-local filter (`/` inside Data) narrows c.dataRows.
 	if dataKind != "" {
-		rowTag := tagFilter
-		if dataKind == "tag" || dataKind == "noun" {
-			rowTag = ""
+		q := domain.Query{Kind: dataKind, Search: dataSearchQ}
+		if dataSearchQ == "" {
+			switch dataKind {
+			case "binding", "mode", "setting", "theme", "profile", "harness", "noun", "tag":
+				q.SortBy = "id"
+			}
 		}
-		c.dataRows, _ = a.store.List(ctx, domain.Query{Kind: dataKind, Search: searchQ, Tag: rowTag})
+		c.dataRows, _ = a.store.List(ctx, q)
+		if dataKind == "binding" && dataSearchQ == "" {
+			sortBindings(c.dataRows)
+		}
 	} else {
 		c.dataRows = nil
 	}
@@ -674,22 +720,35 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 }
 
 func (a *App) configTabRows() []domain.Record {
+	var base []domain.Record
+	var labelProp string
 	switch a.ui.cfgTabIdx % 7 {
 	case 0:
-		return a.ui.cache.modes
+		base, labelProp = a.ui.cache.modes, "title"
 	case 1:
-		return a.ui.cache.bindings
+		base, labelProp = a.ui.cache.bindings, "label"
 	case 2:
-		return a.ui.cache.themes
+		base, labelProp = a.ui.cache.themes, "title"
 	case 3:
-		return a.ui.cache.settings
+		base, labelProp = a.ui.cache.settings, "title"
 	case 4:
-		return a.ui.cache.profiles
+		base, labelProp = a.ui.cache.profiles, "title"
 	case 5:
-		return a.ui.cache.schedules
+		base, labelProp = a.ui.cache.schedules, "title"
 	default:
-		return a.ui.cache.pomodoros
+		base, labelProp = a.ui.cache.pomodoros, "title"
 	}
+	needle := strings.ToLower(strings.TrimSpace(a.ui.cfgSearchBuf.String()))
+	if needle == "" {
+		return base
+	}
+	out := make([]domain.Record, 0, len(base))
+	for _, rec := range base {
+		if _, ok := domain.MatchRecord(rec, labelProp, needle); ok {
+			out = append(out, rec)
+		}
+	}
+	return out
 }
 
 func (a *App) currentFacts() domain.Facts {
@@ -729,7 +788,7 @@ func (a *App) baseFacts() domain.Facts {
 		OverlayOpen: a.ui.overlay != overlayNone,
 		OverlayKind: string(a.ui.overlay),
 		LiveAttach:  a.ui.majorMode == "terminal",
-		Filtering:   a.ui.searchBuf.Len() > 0 || a.ui.searchEditing,
+		Filtering:   a.activeSearchBuf().Len() > 0 || a.ui.searchEditing,
 	}
 }
 

@@ -85,6 +85,9 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 		}
 		key, action := rec.StringProp("key"), strings.TrimSpace(rec.StringProp("action"))
 		if strings.TrimSpace(key) == "" || action == "" {
+			if exists && strings.TrimSpace(key) == "" {
+				list[i].Key = ""
+			}
 			continue
 		}
 		label := rec.StringProp("label")

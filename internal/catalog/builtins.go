@@ -324,6 +324,12 @@ func BuiltinActions() []ActionSpec {
 			When: "focusedKind==pane",
 		},
 		{
+			ID: "pane.switch_workspace", Noun: "pane", Verb: "switch_workspace",
+			Title: "Switch pane workspace", Description: "Open fuzzy task workspace switcher on the Agents multiplexer page.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "W", ShortLabel: "workspace",
+			When: "page==agents",
+		},
+		{
 			ID: "agent.event", Noun: "agent", Verb: "event",
 			Title: "Report agent lifecycle event", Description: "Hook endpoint for CLI agents (claude/codex/agy/omp) to report exact done/needs_input/running transitions.",
 			Tier: "atomic", Mode: "normal",

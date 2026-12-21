@@ -371,12 +371,23 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 
 	activeKind := a.selectedDataKind()
 	sc := schemaByKind[activeKind]
+	totalCnt := a.ui.cache.counts[activeKind]
+	dataFilter := strings.TrimSpace(a.ui.dataSearchBuf.String())
 	hdr := fmt.Sprintf("%s %s (%d records)", sc.Icon, activeKind, len(a.ui.cache.dataRows))
+	if dataFilter != "" {
+		hdr = fmt.Sprintf("%s %s (%d/%d matching)", sc.Icon, activeKind, len(a.ui.cache.dataRows), totalCnt)
+	}
+	hx := tblX
 	if tableFocused {
-		hx := a.screen.DrawBadge(tblX, y, tblX+tblW, "TABLE · FOCUSED", pal.Bg, pal.Focus, true) + 2
+		hx = a.screen.DrawBadge(tblX, y, tblX+tblW, "TABLE · FOCUSED", pal.Bg, pal.Focus, true) + 2
+	}
+	if dataFilter != "" {
+		hx = a.screen.DrawBadge(hx, y, tblX+tblW, fmt.Sprintf("FILTER: %s · esc clear", dataFilter), pal.Bg, pal.Amber, true) + 2
+	}
+	if tableFocused {
 		a.screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr, pal.Text, pal.Bg, vt.AttrBold)
 	} else {
-		a.screen.DrawText(tblX, y, tblW, hdr+"  (l / enter to focus table)", pal.Text, pal.Bg, vt.AttrBold)
+		a.screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr+"  (l / enter to focus table · / filter)", pal.Text, pal.Bg, vt.AttrBold)
 	}
 	y++
 	if sc.Description != "" {
@@ -412,7 +423,11 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 			a.screen.FillRect(render.Rect{X: tblX, Y: y, W: tblW, H: 1}, ' ', pal.Text, emptyBG, 0)
 			a.screen.SetCell(tblX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: emptyBG, Width: 1})
 		}
-		a.screen.DrawTruncated(tblX+2, y, tblW-3, "No records yet — press n to create one.", pal.Muted, emptyBG, vt.AttrItalic)
+		emptyMsg := "No records yet — press n to create one."
+		if dataFilter != "" {
+			emptyMsg = fmt.Sprintf("No %s records match %q — press esc to clear filter.", activeKind, dataFilter)
+		}
+		a.screen.DrawTruncated(tblX+2, y, tblW-3, emptyMsg, pal.Muted, emptyBG, vt.AttrItalic)
 		return
 	}
 	curRow := clampIdx(a.ui.dataRowIdx, len(a.ui.cache.dataRows))
@@ -440,9 +455,24 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 		for ci, col := range cols {
 			val := a.propertyText(rec, col, false)
 			fg := pal.Text
-			if col == "id" {
+			switch col {
+			case "id":
 				fg = pal.Muted
-			} else if col == "status" || col == "checks" || col == "runStatus" || col == "priority" {
+			case "key":
+				fg = pal.Amber
+			case "mode":
+				if strings.HasPrefix(val, "minor.") {
+					fg = pal.Emerald
+				} else {
+					fg = pal.Cyan
+				}
+			case "enabled":
+				if val == "true" {
+					fg = pal.Emerald
+				} else {
+					fg = pal.Rose
+				}
+			case "status", "checks", "runStatus", "priority":
 				fg = pal.SemanticColor(val)
 			}
 			a.screen.DrawTruncated(tblX+ci*colW+1, y, colW-2, val, fg, bg, 0)
@@ -470,7 +500,10 @@ func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
 			tx = a.screen.DrawText(tx, y, 12, t+" ", pal.Muted, pal.Bg, 0) + 1
 		}
 	}
-	a.screen.DrawText(padX+contentW-34, y, 34, "h/l tabs · enter toggle · e edit", pal.Muted, pal.Bg, 0)
+	if cfgFilter := strings.TrimSpace(a.ui.cfgSearchBuf.String()); cfgFilter != "" {
+		tx = a.screen.DrawBadge(tx+1, y, padX+contentW, fmt.Sprintf("FILTER: %s · esc clear", cfgFilter), pal.Bg, pal.Amber, true) + 1
+	}
+	a.screen.DrawText(padX+contentW-42, y, 42, "h/l tabs · / filter · enter edit/toggle", pal.Muted, pal.Bg, 0)
 	y += 2
 
 	rows := a.configTabRows()
@@ -506,6 +539,16 @@ func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
 				en = "ON"
 			}
 			summary = fmt.Sprintf("[%s] target=%s · %s", en, rec.StringProp("targetKind"), rec.StringProp("description"))
+		case "binding":
+			en := "ON"
+			if enabled, ok := rec.Props["enabled"].(bool); ok && !enabled {
+				en = "OFF"
+			}
+			when := rec.StringProp("when")
+			if when != "" {
+				when = " · " + when
+			}
+			summary = fmt.Sprintf("[%s] %s · %s · %s%s", en, rec.StringProp("key"), rec.StringProp("mode"), rec.StringProp("action"), when)
 		case "profile":
 			summary = fmt.Sprintf("harness=%s model=%s effort=%s perm=%s", rec.StringProp("harness"), rec.StringProp("model"), rec.StringProp("effort"), rec.StringProp("permissionMode"))
 		case "schedule":

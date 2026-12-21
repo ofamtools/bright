@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"bright/internal/catalog"
@@ -38,6 +39,38 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		if err := ensure(ctx, s, "binding", b.ID, map[string]any{
 			"key": b.Key, "mode": b.Mode, "action": b.Action, "when": b.When,
 			"label": b.Label, "args": b.Args, "priority": b.Priority, "enabled": true, "builtin": true,
+		}); err != nil {
+			return err
+		}
+	}
+
+	// Seed every catalog action default binding as a real inspectable/rebindable `binding` record
+	// using the exact `"spec." + spec.ID` key that keymap.Resolver deduplicates on.
+	for _, spec := range catalog.BuiltinActions() {
+		if strings.TrimSpace(spec.DefaultKey) == "" {
+			continue
+		}
+		mode := spec.Mode
+		if mode == "" {
+			mode = "normal"
+		}
+		label := spec.ShortLabel
+		if label == "" {
+			label = spec.Title
+		}
+		prio := 10
+		if strings.HasPrefix(mode, "minor.") {
+			prio = 60
+		}
+		if err := ensure(ctx, s, "binding", "spec."+spec.ID, map[string]any{
+			"key":      spec.DefaultKey,
+			"mode":     mode,
+			"action":   spec.ID,
+			"when":     spec.When,
+			"label":    label,
+			"priority": prio,
+			"enabled":  true,
+			"builtin":  true,
 		}); err != nil {
 			return err
 		}
@@ -700,7 +733,7 @@ func defaultNouns() []domain.NounSchema {
 			Icon:        "⌘",
 			Color:       "amber",
 			Description: "Data-driven keybinding rows overriding or extending major and minor modes.",
-			Columns:     []string{"label", "key", "mode", "action", "when"},
+			Columns:     []string{"label", "key", "mode", "action", "when", "enabled"},
 			Properties: []domain.PropertySpec{
 				{Name: "key", Type: domain.PropString},
 				{Name: "mode", Type: domain.PropString},

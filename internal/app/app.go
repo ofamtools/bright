@@ -451,8 +451,8 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	x := 1
 
 	if a.ui.searchEditing {
-		x = a.screen.DrawText(x, y, sw-2, "/ "+a.ui.searchBuf.String()+"  (enter apply · esc clear · Readline)", pal.Amber, pal.Surface, vt.AttrBold)
-		a.screen.SetCursor(3+min(a.ui.searchBuf.Cursor(), sw-6), y, true)
+		x = a.screen.DrawText(x, y, sw-2, "/ "+a.activeSearchBuf().String()+"  (enter apply · esc clear · Readline)", pal.Amber, pal.Surface, vt.AttrBold)
+		a.screen.SetCursor(3+min(a.activeSearchBuf().Cursor(), sw-6), y, true)
 		return
 	}
 	if a.ui.vimCount > 0 {
@@ -536,13 +536,14 @@ func (a *App) handleKey(k keymap.Key) {
 
 	// 3. Inline search filter mode (full GNU Readline editing)
 	if a.ui.searchEditing {
+		sbuf := a.activeSearchBuf()
 		switch k.Name {
 		case "esc":
 			a.ui.searchEditing = false
-			a.ui.searchBuf.Clear()
+			sbuf.Clear()
 		case "enter":
 			if a.ui.pasting {
-				a.ui.searchBuf.InsertText(" ")
+				sbuf.InsertText(" ")
 			} else {
 				a.ui.searchEditing = false
 			}
@@ -624,9 +625,15 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 }
 
 func (a *App) handleNormalKey(k keymap.Key) {
-	// Esc clears any in-progress count, window prefix, or chord prefix.
+	// Esc clears any in-progress count, window prefix, or chord prefix first;
+	// if none were pending, it clears an active page-local `/` search filter.
 	if k.Name == "esc" {
+		hadPrefix := a.ui.vimCount > 0 || a.ui.winPrefixPending || a.keymap.Pending() != ""
 		a.resetPrefixes()
+		if !hadPrefix && a.activeSearchBuf().Len() > 0 {
+			a.activeSearchBuf().Clear()
+			a.setStatus("Cleared filter", false)
+		}
 		return
 	}
 
@@ -700,12 +707,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		// Agents workspace switcher (`W`) opens fuzzy Task/Workspace Picker!
-		if !a.ui.tasksDrawerFocus && a.ui.page == pageAgents && k.Name == "W" {
-			a.ui.vimCount = 0
-			a.openWorkspacePicker()
-			return
-		}
 		if !a.ui.tasksDrawerFocus && a.ui.page == pagePipelines && a.ui.pipeFocusSteps {
 			switch k.Name {
 			case "o":
@@ -1103,6 +1104,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "pane.zoom":
 		a.ui.agentZoom = !a.ui.agentZoom
 		return dispatch.Result{Message: fmt.Sprintf("Pane zoom=%v", a.ui.agentZoom)}, true, nil
+	case "pane.switch_workspace":
+		a.openWorkspacePicker()
+		return dispatch.Result{Message: "Workspace picker"}, true, nil
 	case "pane.cycle_layout":
 		layouts := []string{"grid", "columns", "stack", "focus"}
 		next := layouts[0]

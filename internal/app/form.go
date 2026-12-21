@@ -180,6 +180,13 @@ func (a *App) openRecordForm(rec domain.Record) {
 				break
 			}
 		}
+	} else if rec.Kind == "binding" {
+		for i, f := range fields {
+			if f.name == "key" {
+				startIdx = i
+				break
+			}
+		}
 	}
 
 	a.ui.overlay = overlayForm

@@ -76,7 +76,7 @@ func (a *App) inputBuffer() *textedit.Buffer {
 	case overlayNone:
 		switch {
 		case a.ui.searchEditing:
-			return a.ui.searchBuf
+			return a.activeSearchBuf()
 		case a.ui.taskEditing:
 			return a.ui.taskEditBuf
 		case a.ui.page == pageFeed:
@@ -95,6 +95,10 @@ func (a *App) afterInput(buf *textedit.Buffer) {
 		}
 	case buf == a.ui.overlayBuf:
 		a.ui.overlayIdx = 0
+	case buf == a.ui.dataSearchBuf:
+		a.ui.dataRowIdx = 0
+	case buf == a.ui.cfgSearchBuf:
+		a.ui.cfgRowIdx = 0
 	case a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.buf:
 		a.ui.form.dropdown.idx = 0
 	}
