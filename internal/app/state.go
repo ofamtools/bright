@@ -147,10 +147,11 @@ type uiState struct {
 	cfgRowIdx      int
 
 	// Single reusable overlay
-	overlay    overlayKind
-	overlayBuf *textedit.Buffer
-	overlayIdx int
-	dialog     *inputDialog
+	overlay       overlayKind
+	overlayBuf    *textedit.Buffer
+	overlayIdx    int
+	overlayInsert bool
+	dialog        *inputDialog
 
 	// Cached snapshot data reloaded when store epoch advances
 	cache       dataCache

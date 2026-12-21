@@ -55,14 +55,28 @@ func TestAppAllSevenPagesOverlaysAndZeroLagPerf(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: "]", Rune: ']'})
 	}
 
-	// Open command palette `:`, search, and close `esc`
+	// Open command palette `:`, verify 2-step Esc (INSERT -> NORMAL -> j/k works -> Esc closes)
 	a.HandleKeyForTest(keymap.Key{Name: ":", Rune: ':'})
 	out.Reset()
 	a.RenderFrame(&out)
 	if !strings.Contains(out.String(), "Command Palette") {
 		t.Fatalf("expected Command Palette overlay rendered")
 	}
+	// First Esc switches INSERT -> NORMAL without closing the modal
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.overlay != overlayPalette || a.ui.overlayInsert {
+		t.Fatalf("first esc should enter NORMAL inside modal, got overlay=%s insert=%v", a.ui.overlay, a.ui.overlayInsert)
+	}
+	// Now j moves down inside the modal without typing into the filter!
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+	if a.ui.overlayIdx != 1 || a.ui.overlayBuf.String() != "" {
+		t.Fatalf("j in modal NORMAL should move selection (idx=%d buf=%q)", a.ui.overlayIdx, a.ui.overlayBuf.String())
+	}
+	// Second Esc closes the modal
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("second esc should close modal, got %s", a.ui.overlay)
+	}
 
 	// Toggle Tasks drawer `T` and render
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})

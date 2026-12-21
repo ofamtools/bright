@@ -1084,11 +1084,13 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.overlay = overlayPalette
 		a.ui.overlayBuf.Clear()
 		a.ui.overlayIdx = 0
+		a.ui.overlayInsert = true
 		return dispatch.Result{Message: "Opened command palette"}, true, nil
 	case "ui.actions.open":
 		a.ui.overlay = overlayActions
 		a.ui.overlayBuf.Clear()
 		a.ui.overlayIdx = 0
+		a.ui.overlayInsert = true
 		return dispatch.Result{Message: "Opened contextual actions"}, true, nil
 	case "ui.help.open":
 		a.ui.overlay = overlayHelp

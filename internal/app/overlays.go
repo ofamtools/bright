@@ -183,9 +183,20 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		a.screen.DrawTruncated(x, y, iw, a.ui.dialog.hint, pal.Muted, pal.Surface, vt.AttrItalic)
 		y += 2
 		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
-		a.screen.DrawTruncated(x+1, y, iw-2, a.ui.dialog.buf.String(), pal.Text, pal.Bg, 0)
-		a.screen.SetCursor(x+1+min(a.ui.dialog.buf.Cursor(), iw-3), y, true)
-		a.screen.DrawText(x, box.Y+box.H-2, iw, "enter confirm · esc cancel · Readline (ctrl+a/e/w/u/k/y, alt+b/f)", pal.Muted, pal.Surface, 0)
+		modeTag := "NORMAL"
+		tagBG, tagFG := pal.SurfaceHi, pal.Cyan
+		if a.ui.overlayInsert {
+			modeTag = "INSERT"
+			tagBG, tagFG = pal.Emerald, pal.Bg
+		}
+		tx := a.screen.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
+		a.screen.DrawTruncated(tx, y, iw-(tx-x)-1, a.ui.dialog.buf.String(), pal.Text, pal.Bg, 0)
+		if a.ui.overlayInsert {
+			a.screen.SetCursor(tx+min(a.ui.dialog.buf.Cursor(), max(iw-(tx-x)-2, 0)), y, true)
+			a.screen.DrawText(x, box.Y+box.H-2, iw, "enter confirm · esc normal · Readline (ctrl+a/e/w/u/k/y)", pal.Muted, pal.Surface, 0)
+		} else {
+			a.screen.DrawText(x, box.Y+box.H-2, iw, "h/l/w/b/0/$/x/C Vim motions · i/a insert · enter confirm · esc close", pal.Muted, pal.Surface, 0)
+		}
 
 	case overlayPalette, overlayActions:
 		title := "Command Palette — 100% Catalog Parity (:)"
@@ -195,8 +206,17 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		a.screen.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
 		y++
 		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
-		a.screen.DrawTruncated(x+1, y, iw-2, "> "+a.ui.overlayBuf.String(), pal.Amber, pal.Bg, vt.AttrBold)
-		a.screen.SetCursor(x+3+min(a.ui.overlayBuf.Cursor(), iw-5), y, true)
+		modeTag := "NORMAL"
+		tagBG, tagFG := pal.SurfaceHi, pal.Cyan
+		if a.ui.overlayInsert {
+			modeTag = "INSERT"
+			tagBG, tagFG = pal.Emerald, pal.Bg
+		}
+		tx := a.screen.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
+		a.screen.DrawTruncated(tx, y, iw-(tx-x)-1, "> "+a.ui.overlayBuf.String(), pal.Amber, pal.Bg, vt.AttrBold)
+		if a.ui.overlayInsert {
+			a.screen.SetCursor(tx+2+min(a.ui.overlayBuf.Cursor(), max(iw-(tx-x)-4, 0)), y, true)
+		}
 		y += 2
 
 		items := a.overlayActionsList(facts)
@@ -218,7 +238,11 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.screen.DrawTruncated(x+iw-11, y, 10, sp.DefaultKey, pal.Amber, bg, 0)
 			y++
 		}
-		a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k or arrows move · enter run · esc close", pal.Muted, pal.Surface, 0)
+		if a.ui.overlayInsert {
+			a.screen.DrawText(x, box.Y+box.H-2, iw, "↑↓ or ctrl+n/p move · enter run · esc normal (for j/k)", pal.Muted, pal.Surface, 0)
+		} else {
+			a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k/g/G/ctrl+d/u move · i or / filter · enter run · esc close", pal.Muted, pal.Surface, 0)
+		}
 
 	case overlayHelp:
 		a.screen.DrawText(x, y, iw, "Contextual Help — Active Major & Emacs Minor Modes (?)", pal.Accent, pal.Surface, vt.AttrBold)
@@ -258,6 +282,7 @@ func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
 
 func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)) {
 	a.ui.overlay = overlayInput
+	a.ui.overlayInsert = true
 	a.ui.dialog = &inputDialog{
 		title:    title,
 		hint:     hint,
@@ -267,15 +292,20 @@ func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)
 }
 
 func (a *App) handleOverlayKey(k keymap.Key) {
-	if k.Name == "esc" {
-		a.ui.overlay = overlayNone
-		a.ui.dialog = nil
-		return
-	}
 	switch a.ui.overlay {
 	case overlayInput:
 		if a.ui.dialog == nil {
 			a.ui.overlay = overlayNone
+			return
+		}
+		if k.Name == "esc" {
+			if a.ui.overlayInsert {
+				a.ui.overlayInsert = false
+				a.ui.dialog.buf.ClampNormal()
+				return
+			}
+			a.ui.overlay = overlayNone
+			a.ui.dialog = nil
 			return
 		}
 		if k.Name == "enter" {
@@ -288,10 +318,24 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			}
 			return
 		}
-		// Full GNU Readline editing inside every input dialog!
-		a.ui.dialog.buf.HandleReadline(k)
+		if a.ui.overlayInsert {
+			a.ui.dialog.buf.HandleReadline(k)
+			return
+		}
+		if k.Name == "q" {
+			a.ui.overlay = overlayNone
+			a.ui.dialog = nil
+			return
+		}
+		if _, enterIns := a.ui.dialog.buf.HandleVimMotion(k.Name, 1); enterIns {
+			a.ui.overlayInsert = true
+		}
 
 	case overlayHelp:
+		if k.Name == "esc" || k.Name == "q" || k.Name == "?" {
+			a.ui.overlay = overlayNone
+			return
+		}
 		total := len(a.keymap.ActiveBindings(a.currentFacts()))
 		switch k.Name {
 		case "j", "down":
@@ -306,29 +350,63 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			a.ui.overlayIdx = 0
 		case "G":
 			a.ui.overlayIdx = clampIdx(total-1, total)
-		case "q", "?":
-			a.ui.overlay = overlayNone
 		}
 
 	case overlayPalette, overlayActions:
 		facts := a.currentFacts()
 		items := a.overlayActionsList(facts)
-		switch k.Name {
-		case "down", "ctrl+n":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
-		case "up", "ctrl+p":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
-		case "enter":
+		if k.Name == "esc" {
+			if a.ui.overlayInsert {
+				// Step 1: Escape leaves INSERT -> NORMAL inside modal so j/k/gg/G work!
+				a.ui.overlayInsert = false
+				a.ui.overlayBuf.ClampNormal()
+				return
+			}
+			// Step 2: Escape in NORMAL mode closes the modal.
+			a.ui.overlay = overlayNone
+			return
+		}
+		if k.Name == "enter" {
 			if len(items) > 0 {
 				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
 				a.ui.overlay = overlayNone
 				a.executeBoundAction(chosen.ID, nil)
 			}
-		default:
-			// Full Readline editing in Command Palette & Action Picker!
-			if a.ui.overlayBuf.HandleReadline(k) {
-				a.ui.overlayIdx = 0
+			return
+		}
+		if a.ui.overlayInsert {
+			switch k.Name {
+			case "down", "ctrl+n":
+				a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
+			case "up", "ctrl+p":
+				a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
+			default:
+				if a.ui.overlayBuf.HandleReadline(k) {
+					a.ui.overlayIdx = 0
+				}
 			}
+			return
+		}
+		// NORMAL mode inside Palette / Actions modal: full Vim navigation!
+		switch k.Name {
+		case "j", "down":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
+		case "k", "up":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
+		case "ctrl+d":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+8, len(items))
+		case "ctrl+u":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-8, len(items))
+		case "g", "H":
+			a.ui.overlayIdx = 0
+		case "M":
+			a.ui.overlayIdx = clampIdx(len(items)/2, len(items))
+		case "G", "L":
+			a.ui.overlayIdx = clampIdx(len(items)-1, len(items))
+		case "i", "a", "A", "/":
+			a.ui.overlayInsert = true
+		case "q":
+			a.ui.overlay = overlayNone
 		}
 	}
 }
