@@ -78,6 +78,8 @@ func (a *App) inputBuffer() *textedit.Buffer {
 		switch {
 		case a.ui.searchEditing:
 			return a.activeSearchBuf()
+		case a.ui.composingTask != "":
+			return a.ui.taskHubBuf
 		case a.ui.taskEditing:
 			return a.ui.taskEditBuf
 		case a.ui.page == pageQuestions && a.ui.qEditing:
@@ -91,6 +93,8 @@ func (a *App) inputBuffer() *textedit.Buffer {
 
 func (a *App) afterInput(buf *textedit.Buffer) {
 	switch {
+	case buf == a.ui.taskHubBuf:
+		a.ui.hubHistoryIdx = len(a.ui.hubHistory)
 	case buf == a.ui.composerBuf:
 		a.ui.composerHistIdx = len(a.ui.composerHistory)
 		if !a.ui.pasting {
@@ -120,6 +124,8 @@ func (a *App) applyReadline(op string) {
 		switch {
 		case buf == a.ui.composerBuf:
 			a.composerHistoryStep(delta)
+		case buf == a.ui.taskHubBuf:
+			a.hubHistoryStep(delta)
 		case buf == a.ui.overlayBuf || (a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer()):
 			a.moveCursor(delta)
 		}
@@ -196,8 +202,12 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		}
 		return motionTarget{}
 	}
+	if a.hubFocused() {
+		tk, _ := a.hubTask()
+		return list(&u.taskHubIdx, len(a.hubRows(tk)), max(1, body-8))
+	}
 	if a.taskFocusActive() {
-		return list(&a.ui.taskIdx, len(u.cache.tasks), body-4)
+		return list(&a.ui.taskIdx, len(a.visibleTasks()), body-4)
 	}
 	switch u.page {
 	case pageFocus:
@@ -300,6 +310,8 @@ func (a *App) moveColumn(step int) {
 		return
 	}
 	switch a.ui.page {
+	case pageTasks:
+		a.ui.taskHubFocus = step > 0 && a.hubSplit()
 	case pageData:
 		a.ui.dataSidebar = step < 0
 	case pageConfig:

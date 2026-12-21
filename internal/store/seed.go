@@ -407,6 +407,27 @@ func ensure(ctx context.Context, s *Store, kind, id string, props map[string]any
 func defaultNouns() []domain.NounSchema {
 	return []domain.NounSchema{
 		{
+			Kind:        "lane",
+			LabelProp:   "title",
+			Plural:      "Lanes",
+			Icon:        "∥",
+			Color:       "cyan",
+			Description: "Tracked agent workstreams/lanes linked to tasks, panes, worktrees, and PRs.",
+			MinorMode:   "minor.lane",
+			ParentProp:  "parentId",
+			Columns:     []string{"title", "laneStatus", "taskId", "paneId", "branch"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "laneStatus", Type: domain.PropEnum, Options: []string{"planned", "running", "review", "done", "merged", "parked", "cancelled"}, Default: "planned"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "parentId", Type: domain.PropRef, TargetKind: "lane"},
+				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
+				{Name: "branch", Type: domain.PropString},
+				{Name: "summary", Type: domain.PropText},
+			},
+		},
+		{
 			Kind:        "task",
 			LabelProp:   "title",
 			Plural:      "Tasks",
@@ -1039,6 +1060,13 @@ func defaultHarnesses() map[string]map[string]any {
 
 func defaultMinorModes() map[string]map[string]any {
 	return map[string]map[string]any{
+		"minor.lane": {
+			"title":       "Lane Mode",
+			"targetKind":  "lane",
+			"enabled":     true,
+			"priority":    65,
+			"description": "Contextual actions for tracked workstream lanes linked to tasks, panes, and worktrees.",
+		},
 		"minor.task": {
 			"title":       "Task Mode",
 			"targetKind":  "task",
@@ -1259,6 +1287,14 @@ func defaultSettings() map[string]map[string]any {
 			"options":     []string{"radio", "dropdown", "multiselect"},
 			"category":    "appearance",
 			"description": "How enum fields render in forms: radio (inline multiple choice), dropdown (fuzzy autocomplete), or multiselect.",
+		},
+		"ui.tasks_hub_split": {
+			"title": "Show Tasks Hub", "value": true, "valueType": "bool", "category": "layout",
+			"description": "Show the task hub beside the outliner when there is room.",
+		},
+		"ui.tasks_lane_strip": {
+			"title": "Show task lane progress", "value": true, "valueType": "bool", "category": "layout",
+			"description": "Show a lane progress strip under each task with linked work.",
 		},
 		"ui.inspector": {
 			"title":       "Show Inspector Drawer",

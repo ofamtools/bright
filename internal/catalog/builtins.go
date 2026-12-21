@@ -278,6 +278,46 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "task.send_prompt", Noun: "task", Verb: "send_prompt",
+			Title: "Send task prompt", Description: "Send text to a chosen pane, a live agent in the task tree, or a new agent.",
+			Tier: "atomic", Mode: "minor.task", ShortLabel: "send prompt", When: "focusedKind==task",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
+				{Name: "text", Type: "string", Required: true},
+				{Name: "paneId", Type: "ref", TargetKind: "pane"},
+				{Name: "harness", Type: "ref", TargetKind: "harness"},
+				{Name: "spawnNew", Type: "bool", Default: false},
+			},
+		},
+		{
+			ID: "task.hub_compose", Noun: "task", Verb: "hub_compose",
+			Title: "Compose a prompt for the selected task", Description: "Compose a prompt for the selected task.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "m", ShortLabel: "message agent", When: "page==tasks",
+		},
+		{
+			ID: "task.hub_pick_target", Noun: "task", Verb: "hub_pick_target",
+			Title: "Choose a target pane for task prompts", Description: "Choose a target pane for task prompts.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "W", ShortLabel: "target pane", When: "page==tasks",
+			Params: []ParamSpec{{Name: "paneId", Type: "ref", TargetKind: "pane"}},
+		},
+		{
+			ID: "task.hub_cycle_view", Noun: "task", Verb: "hub_cycle_view",
+			Title: "Switch the task work view", Description: "Switch the task work view.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "alt+v", ShortLabel: "work view", When: "page==tasks",
+			Params: []ParamSpec{{Name: "view", Type: "string", Enum: []string{"all", "active", "needs_you", "done"}}},
+		},
+		{
+			ID: "task.hub_cycle_tab", Noun: "task", Verb: "hub_cycle_tab",
+			Title: "Switch the task hub tab", Description: "Switch the task hub tab.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "alt+t", ShortLabel: "hub tab", When: "page==tasks",
+			Params: []ParamSpec{{Name: "tab", Type: "string", Enum: []string{"overview", "lanes", "panes", "artifacts", "thread"}}},
+		},
+		{
+			ID: "task.hub_toggle_split", Noun: "task", Verb: "hub_toggle_split",
+			Title: "Toggle the task hub split", Description: "Toggle the task hub split.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g H", ShortLabel: "toggle hub", When: "page==tasks",
+		},
+		{
 			ID: "task.dispatch_agent", Noun: "task", Verb: "dispatch_agent",
 			Title: "Dispatch agent to task", Description: "Spawn a live CLI agent pane (claude/codex/antigravity/omp), link it to the task, and send the prompt.",
 			Tier: "high", Mode: "minor.task", DefaultKey: "a", ShortLabel: "dispatch agent",

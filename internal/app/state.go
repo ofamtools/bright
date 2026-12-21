@@ -108,6 +108,11 @@ type dataCache struct {
 	labels     map[domain.Ref]string
 	schemas    []domain.NounSchema
 	counts     map[string]int
+	lanes      []domain.Record
+	worktrees  []domain.Record
+	savedPanes []domain.Record
+	taskTree   []domain.Record
+	tracks     map[domain.Ref][]string
 	tasks      []domain.Record
 	turns      []domain.Record
 	pipelines  []domain.Record
@@ -195,6 +200,15 @@ type uiState struct {
 	muxLayout          string // grid, columns, stack, focus
 
 	// Tasks, Pipelines (with focusable first-class steps), Data, Config, Questions
+	taskHubFocus                     bool
+	taskView, taskHubTab, taskHubIdx int
+	taskHubBuf                       *textedit.Buffer
+	composingTask                    string
+	hubDrafts, hubTargets            map[string]string
+	hubHistory                       []string
+	hubHistoryIdx                    int
+	hubScratch                       string
+
 	taskIdx        int
 	pipeIdx        int
 	pipeRunIdx     int
@@ -251,6 +265,9 @@ func newUIState() *uiState {
 		composerBuf:       textedit.New(""),
 		overlayBuf:        textedit.New(""),
 		overlayDrafts:     map[string]string{},
+		taskHubBuf:        textedit.New(""),
+		hubDrafts:         map[string]string{},
+		hubTargets:        map[string]string{},
 		taskEditBuf:       textedit.New(""),
 		qFilter:           "open",
 		qEditBuf:          textedit.New(""),
@@ -337,7 +354,30 @@ func (a *App) refreshCacheIfNeeded() {
 	c.harnesses, _ = a.store.List(ctx, domain.Query{Kind: "harness", SortBy: "id", IncludeArchived: showArchived})
 	c.tags, _ = a.store.List(ctx, domain.Query{Kind: "tag", SortBy: "id", IncludeArchived: showArchived})
 
+	c.lanes, _ = a.store.List(ctx, domain.Query{Kind: "lane", IncludeArchived: showArchived})
+	c.worktrees, _ = a.store.List(ctx, domain.Query{Kind: "worktree", IncludeArchived: showArchived})
+	c.savedPanes, _ = a.store.List(ctx, domain.Query{Kind: "pane", IncludeArchived: showArchived})
+	c.tracks = map[domain.Ref][]string{}
+	for _, group := range [][]domain.Record{c.lanes, c.runs} {
+		for _, rec := range group {
+			links, _ := a.store.Related(ctx, rec.Ref(), "tracks")
+			for _, link := range links {
+				ref := link.To
+				if ref == rec.Ref() {
+					ref = link.From
+				}
+				if ref.Kind == "task" {
+					c.tracks[rec.Ref()] = append(c.tracks[rec.Ref()], ref.ID)
+				}
+			}
+		}
+	}
 	c.tasks = orderTaskTree(c.tasks)
+	c.taskTree = c.tasks
+	if searchQ != "" || tagFilter != "" || showArchived {
+		all, _ := a.store.List(ctx, domain.Query{Kind: "task"})
+		c.taskTree = orderTaskTree(all)
+	}
 	sortBindings(c.bindings)
 
 	// Data Explorer NEVER silently filters out records via global tag/page filters;
@@ -771,10 +811,14 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 		}
 		return paneToRecord(curPane), true
 	case pageTasks:
-		if len(a.ui.cache.tasks) == 0 {
-			return domain.Record{}, false
+		tk, ok := a.hubTask()
+		if ok && a.hubFocused() {
+			rows := a.hubRows(tk)
+			if len(rows) > 0 {
+				return rows[clampIdx(a.ui.taskHubIdx, len(rows))], true
+			}
 		}
-		return a.ui.cache.tasks[clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))], true
+		return tk, ok
 	case pagePipelines:
 		if a.ui.pipeFocusSteps {
 			steps := a.stepsForSelectedPipeline()
@@ -900,7 +944,7 @@ func paneToRecord(p mux.PaneInfo) domain.Record {
 }
 
 func (a *App) taskFocusActive() bool {
-	return (a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus) || a.ui.page == pageTasks
+	return (a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus) || (a.ui.page == pageTasks && !a.hubFocused())
 }
 
 func (a *App) runsForSelectedPipeline() []domain.Record {

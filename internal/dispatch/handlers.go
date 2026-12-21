@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -633,6 +634,13 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		_, _ = d.store.Relate(ctx, promoted.Ref(), "rolled_over_from", orig.Ref(), nil)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Data: promoted}, nil
+
+	case "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_tab", "task.hub_toggle_split":
+		spec, _ := d.catalog.Get(actionID)
+		return Result{ActionID: actionID, Message: spec.Title, UIEffect: actionID, Meta: args}, nil
+
+	case "task.send_prompt":
+		return d.sendTaskPrompt(ctx, args)
 
 	case "task.dispatch_agent":
 		id := strArg(args, "id")
@@ -2177,4 +2185,92 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			Meta:     args,
 		}, nil
 	}
+}
+
+// TaskPromptTarget picks a live pane for a rooted task tree, preferring direct
+// attachments and then the most recently active pane in the subtree.
+func TaskPromptTarget(tree []domain.Record, panes []mux.PaneInfo) string {
+	ids := make(map[string]bool, len(tree))
+	for _, t := range tree {
+		ids[t.ID] = true
+	}
+	var best mux.PaneInfo
+	for _, p := range panes {
+		if !p.Alive || !ids[p.TaskID] {
+			continue
+		}
+		direct, own := p.TaskID == tree[0].ID, best.TaskID == tree[0].ID
+		newer := cmp.Or(p.LastOutput, p.StartedAt).After(cmp.Or(best.LastOutput, best.StartedAt))
+		if best.ID == "" || direct && !own || direct == own && newer {
+			best = p
+		}
+	}
+	return best.ID
+}
+
+func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (Result, error) {
+	id, text := strArg(args, "id"), strArg(args, "text")
+	tree, err := d.store.TaskTree(ctx, id)
+	if err != nil {
+		return Result{}, fmt.Errorf("task %q: %w", id, err)
+	}
+	if strings.TrimSpace(text) == "" {
+		return Result{}, errors.New("prompt text is required")
+	}
+	task := tree[0]
+	paneID := strArg(args, "paneId")
+	if boolArg(args, "spawnNew", false) {
+		paneID = ""
+	} else if paneID == "" && d.mux != nil {
+		paneID = TaskPromptTarget(tree, d.mux.List())
+	}
+	data := map[string]any{"taskId": id, "spawned": paneID == ""}
+	var message string
+	if paneID == "" {
+		harness := cmp.Or(strArg(args, "harness"), task.StringProp("harness"), d.store.DefaultHarness(ctx))
+		res, err := d.Execute(ctx, "pane.spawn", map[string]any{
+			"harness": harness, "title": fmt.Sprintf("%s · %s", task.Title(), harness),
+			"cwd": task.StringProp("cwd"), "taskId": id, "prompt": text,
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		paneID = res.Data.(domain.Record).ID
+		message = fmt.Sprintf("Spawned %s pane and sent prompt for %s", harness, task.Title())
+	} else {
+		pane, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID})
+		title, harness := pane.Title(), pane.StringProp("harness")
+		if d.mux != nil {
+			info, ok := d.mux.Get(paneID)
+			if !ok || !info.Alive {
+				return Result{}, fmt.Errorf("pane %q is not running", paneID)
+			}
+			title, harness = cmp.Or(info.Title, title), cmp.Or(info.Harness, harness)
+			if err := d.mux.SendLine(paneID, text, true); err != nil {
+				return Result{}, err
+			}
+		} else if err != nil {
+			return Result{}, fmt.Errorf("pane %q not found: %w", paneID, err)
+		}
+		turn, err := d.store.Create(ctx, "turn", "", map[string]any{
+			"role": "user", "status": "working", "prompt": text, "unread": false,
+			"harness": cmp.Or(harness, task.StringProp("harness"), d.store.DefaultHarness(ctx)),
+			"paneId":  paneID, "taskId": id,
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		if _, err := d.store.Relate(ctx, turn.Ref(), "about", task.Ref(), nil); err != nil {
+			return Result{}, err
+		}
+		data["turnId"] = turn.ID
+		message = fmt.Sprintf("Sent prompt to %s for %s", title, task.Title())
+	}
+	if task.StringProp("status") == "todo" {
+		if _, err := d.store.SetProperty(ctx, task.Ref(), "status", "in_progress"); err != nil {
+			return Result{}, err
+		}
+	}
+	data["paneId"] = paneID
+	return Result{ActionID: "task.send_prompt", Message: message, Data: data}, nil
 }
