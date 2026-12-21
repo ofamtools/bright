@@ -46,6 +46,9 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	} else if st := rec.StringProp("runStatus"); st != "" {
 		meta += " · " + st
 	}
+	if rec.BoolProp("archived") {
+		meta += " · ARCHIVED"
+	}
 	a.screen.DrawTruncated(x, y, w, meta, recCol, pal.Surface, 0)
 	y++
 	if tags := rec.Tags(); len(tags) > 0 {
@@ -363,7 +366,15 @@ func (a *App) inputDialogContextLines(d *inputDialog, width int) []string {
 
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
 	box := a.modalBox(r)
-	a.screen.DrawBox(box, pal.Focus, pal.Surface, true)
+	borderCol := pal.Focus
+	if a.ui.overlay == overlayConfirm && a.ui.confirm != nil {
+		if a.ui.confirm.hardDanger {
+			borderCol = pal.Rose
+		} else {
+			borderCol = pal.Amber
+		}
+	}
+	a.screen.DrawBox(box, borderCol, pal.Surface, true)
 	x := box.X + 2
 	iw := box.W - 4
 	y := box.Y + 1
@@ -372,6 +383,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	switch a.ui.overlay {
 	case overlayForm:
 		a.drawStructuredForm(box, pal)
+		return
+	case overlayConfirm:
+		a.drawConfirmOverlay(box, pal)
 		return
 	case overlayInput:
 		if a.ui.dialog == nil {
@@ -790,6 +804,9 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 	switch a.ui.overlay {
 	case overlayForm:
 		a.structuredKey(k)
+		return
+	case overlayConfirm:
+		a.handleConfirmKey(k)
 		return
 	case overlayInput:
 		if a.ui.dialog == nil {

@@ -525,7 +525,7 @@ func (e *Engine) executeStep(ctx context.Context, pipelineID, runID string, step
 	case "agent":
 		harness := step.Harness
 		if harness == "" {
-			harness = "claude"
+			harness = e.store.DefaultHarness(ctx)
 		}
 		stepToken := newStepToken()
 		prompt := expandText(step.Prompt)
@@ -568,9 +568,17 @@ func (e *Engine) executeStep(ctx context.Context, pipelineID, runID string, step
 			return "agent step queued (headless): " + prompt, nil
 		}
 		env := append(append([]string(nil), baseEnv...), "BRIGHT_STEP_TOKEN="+stepToken)
+		var hSpec *mux.HarnessSpec
+		if e.store != nil {
+			if rec, herr := e.store.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); herr == nil {
+				hs := mux.HarnessFromRecord(rec)
+				hSpec = &hs
+			}
+		}
 		info, err := e.mux.Spawn(mux.SpawnOptions{
 			Title:         fmt.Sprintf("%s · %s", pipeTitle, step.Name),
 			Harness:       harness,
+			HarnessSpec:   hSpec,
 			Cwd:           cwd,
 			TaskID:        taskID,
 			InitialPrompt: prompt,

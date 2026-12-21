@@ -132,6 +132,10 @@ func (a *App) paletteAction(sp catalog.ActionSpec) {
 		a.openPicker(sp.Title, "Choose noun", a.referenceItems("noun", true), func(it pickerItem) { a.createForm(it.id) })
 		return
 	}
+	if sp.ID == "record.restore" {
+		a.executeBoundAction(sp.ID, nil)
+		return
+	}
 	args := map[string]any{}
 	if rec, ok := a.focusedRecord(); ok && (sp.Noun == rec.Kind || sp.Noun == "record" || sp.Noun == "relation" || sp.Noun == "slack" && rec.Kind == "slack_message") {
 		for _, p := range sp.Params {
@@ -262,6 +266,9 @@ func (a *App) actionForm(id string, args map[string]any) {
 		v, ok := args[p.Name]
 		if !ok {
 			v = p.Default
+			if v == nil && p.Name == "harness" {
+				v = a.defaultHarness()
+			}
 		}
 		if p.TargetKindFrom != "" {
 			d.depends[p.Name] = p.TargetKindFrom
@@ -276,7 +283,7 @@ func (a *App) actionForm(id string, args map[string]any) {
 		}
 		fields = append(fields, formField{name: p.Name, label: p.Name, propType: typ, options: p.Enum, targetKind: target, value: v})
 	}
-	d.submit = func(values map[string]any) { a.runAction(id, values) }
+	d.submit = func(values map[string]any) { a.confirmOrRunAction(id, values) }
 	if len(fields) == 1 {
 		f := fields[0]
 		switch f.propType {

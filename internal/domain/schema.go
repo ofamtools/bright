@@ -57,13 +57,14 @@ type NounSchema struct {
 
 // Query specifies filter/sort options for listing records.
 type Query struct {
-	Kind    string            `json:"kind,omitempty"`
-	Search  string            `json:"search,omitempty"`
-	Tag     string            `json:"tag,omitempty"`
-	Filters map[string]string `json:"filters,omitempty"`
-	SortBy  string            `json:"sortBy,omitempty"`
-	Desc    bool              `json:"desc,omitempty"`
-	Limit   int               `json:"limit,omitempty"`
+	Kind            string            `json:"kind,omitempty"`
+	Search          string            `json:"search,omitempty"`
+	Tag             string            `json:"tag,omitempty"`
+	Filters         map[string]string `json:"filters,omitempty"`
+	SortBy          string            `json:"sortBy,omitempty"`
+	Desc            bool              `json:"desc,omitempty"`
+	Limit           int               `json:"limit,omitempty"`
+	IncludeArchived bool              `json:"includeArchived,omitempty"`
 }
 
 func formatScalar(v any) string {
@@ -150,8 +151,11 @@ func (n NounSchema) HasLabelProp() bool {
 	return ok && (p.Type == PropString || p.Type == PropText)
 }
 
-// MatchesFilters checks equality constraints and optional tag filter without interpreting search text.
+// MatchesFilters checks equality constraints, archive visibility, and optional tag filter without interpreting search text.
 func (q Query) MatchesFilters(rec Record) bool {
+	if !q.IncludeArchived && q.Filters["archived"] == "" && rec.BoolProp("archived") {
+		return false
+	}
 	if q.Tag != "" && !rec.HasTag(q.Tag) {
 		return false
 	}

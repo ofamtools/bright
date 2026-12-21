@@ -36,6 +36,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "kind", Type: "ref", TargetKind: "noun", Description: "Noun kind (task, pane, pr, slack_message, video, link, or custom)"},
 				{Name: "search", Type: "string", Description: "Case-insensitive substring filter"},
 				{Name: "tag", Type: "string", Description: "Filter to records carrying this tag name"},
+				{Name: "includeArchived", Type: "bool", Default: false, Description: "Include archived records"},
 				{Name: "limit", Type: "int", Description: "Maximum rows to return"},
 			},
 		},
@@ -82,8 +83,18 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "record.delete", Noun: "record", Verb: "delete",
-			Title: "Delete record", Description: "Delete a record and its incident relations.",
-			Tier: "atomic", Mode: "normal", DefaultKey: "d", ShortLabel: "delete", Destructive: true,
+			Title: "Archive / delete record", Description: "Archive a record (preserving all properties and relations; undoable with u). Pass permanent=true to permanently delete.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "d", ShortLabel: "archive", Destructive: true,
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+				{Name: "permanent", Type: "bool", Default: false, Description: "Permanently delete instead of archiving"},
+			},
+		},
+		{
+			ID: "record.restore", Noun: "record", Verb: "restore",
+			Title: "Restore archived record", Description: "Unarchive an archived record so it reappears in active views.",
+			Tier: "atomic", Mode: "normal", ShortLabel: "restore",
 			Params: []ParamSpec{
 				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
 				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
@@ -165,6 +176,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "status", Type: "string", Enum: []string{"todo", "in_progress", "review", "blocked", "done"}},
 				{Name: "tag", Type: "string", Description: "Filter to tasks carrying this tag"},
+				{Name: "includeArchived", Type: "bool", Default: false, Description: "Include archived tasks"},
 			},
 		},
 		{
@@ -175,7 +187,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "title", Type: "string", Required: true},
 				{Name: "parentId", Type: "ref", TargetKind: "task"},
 				{Name: "priority", Type: "string", Enum: []string{"p0", "p1", "p2", "p3"}, Default: "p1"},
-				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
+				{Name: "harness", Type: "ref", TargetKind: "harness"},
 				{Name: "cwd", Type: "string"},
 			},
 		},
@@ -272,7 +284,7 @@ func BuiltinActions() []ActionSpec {
 			When: "focusedKind==task",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
-				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
+				{Name: "harness", Type: "ref", TargetKind: "harness"},
 				{Name: "prompt", Type: "string"},
 				{Name: "cwd", Type: "string"},
 			},
@@ -299,7 +311,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Spawn agent pane", Description: "Launch a real PTY session for claude, codex, antigravity, omp, or shell.",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "s", ShortLabel: "spawn pane",
 			Params: []ParamSpec{
-				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
+				{Name: "harness", Type: "ref", TargetKind: "harness"},
 				{Name: "title", Type: "string"},
 				{Name: "command", Type: "string", Description: "Optional explicit command override"},
 				{Name: "cwd", Type: "string"},
@@ -405,7 +417,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "minor.turn",
 			Params: []ParamSpec{
 				{Name: "prompt", Type: "string", Required: true},
-				{Name: "harness", Type: "string", Default: "claude"},
+				{Name: "harness", Type: "string"},
 				{Name: "role", Type: "string", Default: "user"},
 				{Name: "status", Type: "string", Default: "queued"},
 				{Name: "paneId", Type: "ref", TargetKind: "pane"},
@@ -569,7 +581,7 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "pipeline.cancel", Noun: "pipeline", Verb: "cancel",
 			Title: "Cancel active pipeline run", Description: "Stop the active stage's agent pane and cancel the running pipeline.",
-			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "x", ShortLabel: "cancel run",
+			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "x", ShortLabel: "cancel run", Destructive: true,
 			When: "focusedKind==pipeline",
 			Params: []ParamSpec{
 				{Name: "runId", Type: "ref", TargetKind: "run"},
@@ -679,7 +691,7 @@ func BuiltinActions() []ActionSpec {
 			When: "focusedKind==pr",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "pr", Required: true},
-				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
+				{Name: "harness", Type: "ref", TargetKind: "harness"},
 			},
 		},
 		{
@@ -761,7 +773,7 @@ func BuiltinActions() []ActionSpec {
 			When: "focusedKind==link",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "link", Required: true},
-				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
+				{Name: "harness", Type: "ref", TargetKind: "harness"},
 			},
 		},
 		{
@@ -896,7 +908,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "title", Type: "string", Required: true},
 				{Name: "everySeconds", Type: "int", Default: 300},
 				{Name: "action", Type: "string", Default: "pane.spawn"},
-				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
+				{Name: "harness", Type: "ref", TargetKind: "harness"},
 				{Name: "prompt", Type: "string"},
 				{Name: "taskId", Type: "ref", TargetKind: "task"},
 				{Name: "maxRuns", Type: "int", Default: 0},

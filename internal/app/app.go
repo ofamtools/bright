@@ -918,6 +918,14 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		a.openRelatePicker(rec)
 		return
 
+	case "record.restore":
+		if rec, ok := a.focusedRecord(); ok && rec.BoolProp("archived") {
+			a.runAction("record.restore", map[string]any{"kind": rec.Kind, "id": rec.ID})
+			return
+		}
+		a.openRestorePicker()
+		return
+
 	case "record.set":
 		rec, ok := a.focusedRecord()
 		if !ok {
@@ -1206,7 +1214,7 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		a.actionForm(actionID, args)
 		return
 	}
-	a.runAction(actionID, args)
+	a.confirmOrRunAction(actionID, args)
 }
 
 func (a *App) openSpawnDialog() {

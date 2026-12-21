@@ -1267,6 +1267,20 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Display live right-hand Inspector showing Top Actions and editable Properties.",
 		},
+		"ui.confirm_destructive": {
+			"title":       "Confirm Destructive Actions",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "safety",
+			"description": "Show a confirmation dialog before archiving/deleting records, stopping panes, cancelling runs, or cleaning up worktrees.",
+		},
+		"ui.show_archived": {
+			"title":       "Show Archived Records",
+			"value":       false,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "Include archived records across lists and Data Explorer so you can inspect or restore them.",
+		},
 		"ui.show_2hop": {
 			"title":       "Show 2-Hop Connected Graph",
 			"value":       true,

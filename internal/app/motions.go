@@ -182,6 +182,11 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return list(&a.ui.overlayIdx, len(a.helpBindings(facts)), max(1, boxH-9))
 	case overlayPicker:
 		return list(&a.ui.overlayIdx, len(a.filteredPickerItems()), max(1, boxH-10))
+	case overlayConfirm:
+		if u.confirm != nil {
+			return list(&u.confirm.selected, 2, 2)
+		}
+		return motionTarget{}
 	case overlayInput:
 		if u.dialog != nil && !u.overlayInsert {
 			ctxLines := a.inputDialogContextLines(u.dialog, max(box.W-4, 16))
@@ -278,6 +283,10 @@ func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
 func (a *App) moveColumn(step int) {
 	if a.ui.overlay == overlayForm && a.ui.form != nil && a.ui.form.dropdown == nil && !a.ui.form.editingText {
 		a.adjustField(step)
+		return
+	}
+	if a.ui.overlay == overlayConfirm && a.ui.confirm != nil {
+		a.ui.confirm.selected = clampIdx(a.ui.confirm.selected+step, 2)
 		return
 	}
 	if a.ui.overlay != overlayNone {

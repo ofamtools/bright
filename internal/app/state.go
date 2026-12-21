@@ -53,7 +53,23 @@ const (
 	overlayInput   overlayKind = "input"
 	overlayPicker  overlayKind = "picker"
 	overlayForm    overlayKind = "form"
+	overlayConfirm overlayKind = "confirm"
 )
+
+type confirmDialog struct {
+	title        string
+	badge        string
+	targetLabel  string
+	targetMeta   string
+	targetIcon   string
+	targetColor  string
+	body         string
+	confirmLabel string
+	cancelLabel  string
+	hardDanger   bool
+	selected     int // 0 = Cancel (safe default), 1 = Confirm
+	onConfirm    func()
+}
 
 type inputDialog struct {
 	title      string
@@ -211,6 +227,7 @@ type uiState struct {
 	overlayInsert bool
 	dialog        *inputDialog
 	picker        *pickerDialog
+	confirm       *confirmDialog
 	form          *recordForm
 	draft         *formDraft
 
@@ -238,7 +255,7 @@ func newUIState() *uiState {
 		qFilter:           "open",
 		qEditBuf:          textedit.New(""),
 		qDrafts:           map[string]string{},
-		composerProfileID: "claude-opus",
+		composerProfileID: "",
 		muxLayout:         "grid",
 		dataSidebar:       true,
 		cache: dataCache{
@@ -294,29 +311,31 @@ func (a *App) refreshCacheIfNeeded() {
 	c.cfgSearch = cfgSearchQ
 
 	tagFilter := a.ui.activeTagFilter
-	c.schemas, _ = a.store.NounSchemas(ctx)
-	c.counts, _ = a.store.CountByKind(ctx)
-	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Tag: tagFilter})
-	c.turns, _ = a.store.List(ctx, domain.Query{Kind: "turn", Search: searchQ, Tag: tagFilter})
-	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ})
-	c.steps, _ = a.store.List(ctx, domain.Query{Kind: "step"})
-	c.runs, _ = a.store.List(ctx, domain.Query{Kind: "run"})
-	c.prs, _ = a.store.List(ctx, domain.Query{Kind: "pr", Tag: tagFilter})
-	c.slackMsgs, _ = a.store.List(ctx, domain.Query{Kind: "slack_message", Tag: tagFilter})
-	c.videos, _ = a.store.List(ctx, domain.Query{Kind: "video", Tag: tagFilter})
-	c.links, _ = a.store.List(ctx, domain.Query{Kind: "link", Tag: tagFilter})
-	c.documents, _ = a.store.List(ctx, domain.Query{Kind: "document", Tag: tagFilter})
-	c.snippets, _ = a.store.List(ctx, domain.Query{Kind: "snippet", Tag: tagFilter})
-	c.questions, _ = a.store.List(ctx, domain.Query{Kind: "question", Tag: tagFilter})
-	c.profiles, _ = a.store.List(ctx, domain.Query{Kind: "profile", SortBy: "id"})
-	c.schedules, _ = a.store.List(ctx, domain.Query{Kind: "schedule", SortBy: "id"})
-	c.pomodoros, _ = a.store.List(ctx, domain.Query{Kind: "pomodoro", SortBy: "id"})
-	c.modes, _ = a.store.List(ctx, domain.Query{Kind: "mode", SortBy: "id"})
-	c.bindings, _ = a.store.List(ctx, domain.Query{Kind: "binding", SortBy: "id"})
-	c.themes, _ = a.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id"})
 	c.settings, _ = a.store.List(ctx, domain.Query{Kind: "setting", SortBy: "id"})
-	c.harnesses, _ = a.store.List(ctx, domain.Query{Kind: "harness", SortBy: "id"})
-	c.tags, _ = a.store.List(ctx, domain.Query{Kind: "tag", SortBy: "id"})
+	showArchived := a.settingBool("ui.show_archived", false)
+
+	c.schemas, _ = a.store.NounSchemas(ctx)
+	c.counts, _ = a.store.CountByKindOptions(ctx, showArchived)
+	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
+	c.turns, _ = a.store.List(ctx, domain.Query{Kind: "turn", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
+	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ, IncludeArchived: showArchived})
+	c.steps, _ = a.store.List(ctx, domain.Query{Kind: "step", IncludeArchived: showArchived})
+	c.runs, _ = a.store.List(ctx, domain.Query{Kind: "run", IncludeArchived: showArchived})
+	c.prs, _ = a.store.List(ctx, domain.Query{Kind: "pr", Tag: tagFilter, IncludeArchived: showArchived})
+	c.slackMsgs, _ = a.store.List(ctx, domain.Query{Kind: "slack_message", Tag: tagFilter, IncludeArchived: showArchived})
+	c.videos, _ = a.store.List(ctx, domain.Query{Kind: "video", Tag: tagFilter, IncludeArchived: showArchived})
+	c.links, _ = a.store.List(ctx, domain.Query{Kind: "link", Tag: tagFilter, IncludeArchived: showArchived})
+	c.documents, _ = a.store.List(ctx, domain.Query{Kind: "document", Tag: tagFilter, IncludeArchived: showArchived})
+	c.snippets, _ = a.store.List(ctx, domain.Query{Kind: "snippet", Tag: tagFilter, IncludeArchived: showArchived})
+	c.questions, _ = a.store.List(ctx, domain.Query{Kind: "question", Tag: tagFilter, IncludeArchived: showArchived})
+	c.profiles, _ = a.store.List(ctx, domain.Query{Kind: "profile", SortBy: "id", IncludeArchived: showArchived})
+	c.schedules, _ = a.store.List(ctx, domain.Query{Kind: "schedule", SortBy: "id", IncludeArchived: showArchived})
+	c.pomodoros, _ = a.store.List(ctx, domain.Query{Kind: "pomodoro", SortBy: "id", IncludeArchived: showArchived})
+	c.modes, _ = a.store.List(ctx, domain.Query{Kind: "mode", SortBy: "id", IncludeArchived: showArchived})
+	c.bindings, _ = a.store.List(ctx, domain.Query{Kind: "binding", SortBy: "id", IncludeArchived: showArchived})
+	c.themes, _ = a.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id", IncludeArchived: showArchived})
+	c.harnesses, _ = a.store.List(ctx, domain.Query{Kind: "harness", SortBy: "id", IncludeArchived: showArchived})
+	c.tags, _ = a.store.List(ctx, domain.Query{Kind: "tag", SortBy: "id", IncludeArchived: showArchived})
 
 	c.tasks = orderTaskTree(c.tasks)
 	sortBindings(c.bindings)
@@ -324,7 +343,7 @@ func (a *App) refreshCacheIfNeeded() {
 	// Data Explorer NEVER silently filters out records via global tag/page filters;
 	// only an explicit Data-local filter (`/` inside Data) narrows c.dataRows.
 	if dataKind != "" {
-		q := domain.Query{Kind: dataKind, Search: dataSearchQ}
+		q := domain.Query{Kind: dataKind, Search: dataSearchQ, IncludeArchived: showArchived}
 		if dataSearchQ == "" {
 			switch dataKind {
 			case "binding", "mode", "setting", "theme", "profile", "harness", "noun", "tag":
@@ -449,9 +468,28 @@ func (a *App) nounStyle(kind string, pal render.Palette) (string, vt.Color, stri
 	return "◆", pal.Cyan, "cyan"
 }
 
+func (a *App) defaultHarness() string {
+	for _, s := range a.ui.cache.settings {
+		if s.ID == "agent.default_harness" {
+			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
+				return v
+			}
+		}
+	}
+	return "claude"
+}
+
 func (a *App) activeProfile() domain.Record {
+	if a.ui.composerProfileID != "" {
+		for _, p := range a.ui.cache.profiles {
+			if p.ID == a.ui.composerProfileID {
+				return p
+			}
+		}
+	}
+	defH := a.defaultHarness()
 	for _, p := range a.ui.cache.profiles {
-		if p.ID == a.ui.composerProfileID {
+		if p.StringProp("harness") == defH {
 			return p
 		}
 	}
@@ -459,11 +497,11 @@ func (a *App) activeProfile() domain.Record {
 		return a.ui.cache.profiles[0]
 	}
 	return domain.Record{
-		ID:   "claude-opus",
+		ID:   defH + "-default",
 		Kind: "profile",
 		Props: map[string]any{
-			"title":   "Claude · Default",
-			"harness": "claude",
+			"title":   strings.ToUpper(defH) + " · Default",
+			"harness": defH,
 			"model":   "default",
 			"effort":  "high",
 		},

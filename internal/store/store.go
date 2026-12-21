@@ -386,6 +386,23 @@ func (s *Store) SetProperty(ctx context.Context, ref domain.Ref, key string, val
 	return s.Patch(ctx, ref, map[string]any{key: value})
 }
 
+// Archive soft-archives a record by setting ordinary inspectable properties (`archived`
+// and `archivedAt`) while preserving all record data and relations. Undoable via Undo.
+func (s *Store) Archive(ctx context.Context, ref domain.Ref) (domain.Record, error) {
+	return s.Patch(ctx, ref, map[string]any{
+		"archived":   true,
+		"archivedAt": time.Now().UTC().Format(time.RFC3339),
+	})
+}
+
+// Unarchive restores a previously archived record back to active views.
+func (s *Store) Unarchive(ctx context.Context, ref domain.Ref) (domain.Record, error) {
+	return s.Patch(ctx, ref, map[string]any{
+		"archived":   false,
+		"archivedAt": "",
+	})
+}
+
 // Delete removes a record and all incident relations atomically.
 func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 	s.mu.Lock()
@@ -549,23 +566,52 @@ func (s *Store) Kinds(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// CountByKind returns a map of record count per kind.
+// CountByKind returns a map of active (non-archived) record counts per kind.
 func (s *Store) CountByKind(ctx context.Context) (map[string]int, error) {
+	return s.CountByKindOptions(ctx, false)
+}
+
+// CountByKindOptions returns a map of record counts per kind, optionally including archived records.
+func (s *Store) CountByKindOptions(ctx context.Context, includeArchived bool) (map[string]int, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.QueryContext(ctx, `SELECT kind, COUNT(*) FROM records GROUP BY kind`)
+	if includeArchived {
+		rows, err := s.db.QueryContext(ctx, `SELECT kind, COUNT(*) FROM records GROUP BY kind`)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		counts := map[string]int{}
+		for rows.Next() {
+			var k string
+			var n int
+			if err := rows.Scan(&k, &n); err != nil {
+				return nil, err
+			}
+			counts[k] = n
+		}
+		return counts, rows.Err()
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT kind, id, props_json, created_at, updated_at, epoch FROM records`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	counts := map[string]int{}
 	for rows.Next() {
-		var k string
-		var n int
-		if err := rows.Scan(&k, &n); err != nil {
+		var kind, id, raw, createdStr, updatedStr string
+		var ep int64
+		if err := rows.Scan(&kind, &id, &raw, &createdStr, &updatedStr, &ep); err != nil {
 			return nil, err
 		}
-		counts[k] = n
+		rec, err := decodeRecord(kind, id, raw, createdStr, updatedStr, ep)
+		if err != nil {
+			return nil, err
+		}
+		if rec.BoolProp("archived") {
+			continue
+		}
+		counts[kind]++
 	}
 	return counts, rows.Err()
 }
@@ -1069,12 +1115,26 @@ func RecordToNounSchema(rec domain.Record) domain.NounSchema {
 	return rec.NounSchema()
 }
 
+// LabelPropForKind resolves the declared label property for a noun kind.
 func (s *Store) LabelPropForKind(ctx context.Context, kind string) string {
 	rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: kind})
 	if err != nil {
 		return "title"
 	}
 	return rec.NounSchema().EffectiveLabelProp()
+}
+
+// DefaultHarness returns the user's configured `setting:agent.default_harness` value,
+// falling back to "claude" when unset.
+func (s *Store) DefaultHarness(ctx context.Context) string {
+	if s != nil {
+		if rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: "agent.default_harness"}); err == nil {
+			if v := strings.TrimSpace(rec.StringProp("value")); v != "" {
+				return v
+			}
+		}
+	}
+	return "claude"
 }
 
 func (s *Store) SearchFuzzy(ctx context.Context, kind, query string, limit int) ([]domain.Record, error) {
@@ -1128,7 +1188,16 @@ func (s *Store) ResolveRef(ctx context.Context, kind, query string) (domain.Reco
 	if err != nil {
 		return domain.Record{}, err
 	}
-	return ResolveCandidates(kind, s.LabelPropForKind(ctx, kind), query, records)
+	labelProp := s.LabelPropForKind(ctx, kind)
+	rec, err = ResolveCandidates(kind, labelProp, query, records)
+	if !errors.Is(err, ErrNotFound) {
+		return rec, err
+	}
+	allRecords, err := s.List(ctx, domain.Query{Kind: kind, IncludeArchived: true})
+	if err != nil {
+		return domain.Record{}, err
+	}
+	return ResolveCandidates(kind, labelProp, query, allRecords)
 }
 
 func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref domain.Ref, payload map[string]any) (domain.Event, error) {

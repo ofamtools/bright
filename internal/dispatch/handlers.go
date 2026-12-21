@@ -25,10 +25,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	// --- Universal Record & Schema ---
 	case "record.list":
 		recs, err := d.store.List(ctx, domain.Query{
-			Kind:   strArg(args, "kind"),
-			Search: strArg(args, "search"),
-			Tag:    strArg(args, "tag"),
-			Limit:  intArg(args, "limit"),
+			Kind:            strArg(args, "kind"),
+			Search:          strArg(args, "search"),
+			Tag:             strArg(args, "tag"),
+			Limit:           intArg(args, "limit"),
+			IncludeArchived: boolArg(args, "includeArchived", false),
 		})
 		if err != nil {
 			return Result{}, err
@@ -96,21 +97,54 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 
 	case "record.delete":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
+		permanent := boolArg(args, "permanent", false)
 		closedLive := false
 		if ref.Kind == "pane" && d.mux != nil {
 			if err := d.mux.Close(ref.ID); err == nil {
 				closedLive = true
 			}
 		}
-		if err := d.store.Delete(ctx, ref); err != nil {
-			if !(closedLive && errors.Is(err, store.ErrNotFound)) {
+		if permanent {
+			if err := d.store.Delete(ctx, ref); err != nil {
+				if !(closedLive && errors.Is(err, store.ErrNotFound)) {
+					return Result{}, err
+				}
+			}
+			if closedLive {
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Killed & permanently deleted %s", ref), Data: ref}, nil
+			}
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Permanently deleted %s (u to undo)", ref), Data: ref}, nil
+		}
+		if ref.Kind == "pane" {
+			rec, err := d.store.Patch(ctx, ref, map[string]any{
+				"archived":   true,
+				"archivedAt": time.Now().UTC().Format(time.RFC3339),
+				"runStatus":  "archived",
+			})
+			if err != nil {
+				if closedLive && errors.Is(err, store.ErrNotFound) {
+					return Result{ActionID: actionID, Message: fmt.Sprintf("Archived & closed %s", ref), Data: ref}, nil
+				}
 				return Result{}, err
 			}
+			if closedLive {
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Archived & closed %s (u to undo)", ref), Data: rec}, nil
+			}
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Archived %s (u to undo)", ref), Data: rec}, nil
 		}
-		if closedLive {
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Killed & closed %s", ref), Data: ref}, nil
+		rec, err := d.store.Archive(ctx, ref)
+		if err != nil {
+			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Deleted %s", ref), Data: ref}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Archived %s (u to undo)", ref), Data: rec}, nil
+
+	case "record.restore":
+		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
+		rec, err := d.store.Unarchive(ctx, ref)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Restored %s", ref), Data: rec}, nil
 
 	case "record.duplicate":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -227,7 +261,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if st := strArg(args, "status"); st != "" {
 			filters["status"] = st
 		}
-		recs, err := d.store.List(ctx, domain.Query{Kind: "task", Tag: strArg(args, "tag"), Filters: filters})
+		recs, err := d.store.List(ctx, domain.Query{
+			Kind:            "task",
+			Tag:             strArg(args, "tag"),
+			Filters:         filters,
+			IncludeArchived: boolArg(args, "includeArchived", false),
+		})
 		if err != nil {
 			return Result{}, err
 		}
@@ -247,13 +286,17 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				level = 2
 			}
 		}
+		harness := strArg(args, "harness")
+		if harness == "" {
+			harness = d.store.DefaultHarness(ctx)
+		}
 		rec, err := d.store.Create(ctx, "task", "", map[string]any{
 			"title":    title,
 			"status":   "todo",
 			"priority": strArg(args, "priority"),
 			"level":    level,
 			"parentId": parentID,
-			"harness":  strArg(args, "harness"),
+			"harness":  harness,
 			"cwd":      strArg(args, "cwd"),
 		})
 		if err != nil {
@@ -603,7 +646,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			harness = taskRec.StringProp("harness")
 		}
 		if harness == "" {
-			harness = "claude"
+			harness = d.store.DefaultHarness(ctx)
 		}
 		prompt := strArg(args, "prompt")
 		treeBlock := store.FormatTaskTreePrompt(tree)
@@ -670,7 +713,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "pane.spawn":
 		harness := strArg(args, "harness")
 		if harness == "" {
-			harness = "claude"
+			harness = d.store.DefaultHarness(ctx)
 		}
 		title := strArg(args, "title")
 		cmdOverride := strArg(args, "command")
@@ -711,6 +754,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			}
 		} else {
 			h := mux.BuiltinHarness(harness)
+			if rec, err := d.store.Get(ctx, domain.Ref{Kind: "harness", ID: harness}); err == nil {
+				h = mux.HarnessFromRecord(rec)
+			}
 			if title == "" {
 				title = h.Title
 			}
@@ -832,10 +878,14 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 
 	// --- Feed Turns ---
 	case "turn.create":
+		harness := strArg(args, "harness")
+		if harness == "" {
+			harness = d.store.DefaultHarness(ctx)
+		}
 		rec, err := d.store.Create(ctx, "turn", "", map[string]any{
 			"role":    strArg(args, "role"),
 			"status":  strArg(args, "status"),
-			"harness": strArg(args, "harness"),
+			"harness": harness,
 			"prompt":  strArg(args, "prompt"),
 			"paneId":  strArg(args, "paneId"),
 			"taskId":  strArg(args, "taskId"),
@@ -859,7 +909,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		paneID := orig.StringProp("paneId")
 		harness := orig.StringProp("harness")
 		if harness == "" {
-			harness = "claude"
+			harness = d.store.DefaultHarness(ctx)
 		}
 		if d.mux != nil {
 			if paneID != "" {
@@ -1147,7 +1197,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		harness := strArg(args, "harness")
 		if harness == "" {
-			harness = "claude"
+			harness = d.store.DefaultHarness(ctx)
 		}
 		prompt := fmt.Sprintf("Review PR #%s (%s): %s [%s]", rec.StringProp("number"), rec.StringProp("repo"), rec.Title(), rec.StringProp("url"))
 		if d.mux != nil {
@@ -1231,7 +1281,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		taskRes, err := d.Execute(ctx, "task.create", map[string]any{
 			"title":    fmt.Sprintf("[%s] %s", msgRec.StringProp("channel"), msgRec.Title()),
 			"priority": "p1",
-			"harness":  "claude",
+			"harness":  d.store.DefaultHarness(ctx),
 		})
 		if err != nil {
 			return Result{}, err
@@ -1298,7 +1348,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		harness := strArg(args, "harness")
 		if harness == "" {
-			harness = "claude"
+			harness = d.store.DefaultHarness(ctx)
 		}
 		if d.mux != nil {
 			prompt := fmt.Sprintf("Summarize this link concisely: %s (%s)", rec.StringProp("url"), rec.Title())
@@ -1721,6 +1771,10 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if every <= 0 {
 			every = 300
 		}
+		harness := strArg(args, "harness")
+		if harness == "" {
+			harness = d.store.DefaultHarness(ctx)
+		}
 		rec, err := d.store.Create(ctx, "schedule", "", map[string]any{
 			"title":        title,
 			"enabled":      boolArg(args, "enabled", true),
@@ -1728,7 +1782,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			"maxRuns":      intArg(args, "maxRuns"),
 			"runCount":     0,
 			"action":       strArg(args, "action"),
-			"harness":      strArg(args, "harness"),
+			"harness":      harness,
 			"prompt":       strArg(args, "prompt"),
 			"taskId":       strArg(args, "taskId"),
 			"nextRunAt":    time.Now().UTC().Add(time.Duration(every) * time.Second).Format(time.RFC3339),
