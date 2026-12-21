@@ -977,9 +977,40 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		})
 		return
 
+	case "task.run_pipeline":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "task" {
+			return
+		}
+		pipes := a.ui.cache.pipelines
+		if len(pipes) == 0 {
+			a.setStatus("No reusable pipelines defined yet — add one on Pipelines page", true)
+			return
+		}
+		items := make([]pickerItem, 0, len(pipes))
+		for _, p := range pipes {
+			steps := pipeline.LoadSteps(context.Background(), a.store, p)
+			items = append(items, pickerItem{
+				id:     p.ID,
+				label:  p.Title(),
+				badge:  fmt.Sprintf("%d steps", len(steps)),
+				detail: truncateTitle(p.StringProp("description"), 56),
+				color:  "cyan",
+			})
+		}
+		taskID := rec.ID
+		taskTitle := rec.Title()
+		a.openPicker("Run Pipeline on "+truncateTitle(taskTitle, 32), "Fuzzy search reusable pipelines (Enter to launch)", items, func(chosen pickerItem) {
+			a.pipeline.RunAsyncForTask(chosen.id, taskID)
+			a.ui.page = pagePipelines
+			a.setStatus("Started "+chosen.label+" on "+truncateTitle(taskTitle, 28), false)
+		})
+		return
+
 	case "pipeline.run":
 		if id, ok := args["id"].(string); ok && id != "" {
-			a.pipeline.RunAsync(id)
+			taskID, _ := args["taskId"].(string)
+			a.pipeline.RunAsyncForTask(id, taskID)
 			a.setStatus("Started pipeline "+id+" asynchronously", false)
 			return
 		}

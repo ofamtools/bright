@@ -73,6 +73,109 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		return err
 	}
 
+	// Default reusable pipelines (available in normal mode — run on any task via `p`)
+	if err := seedDefaultPipelines(ctx, s); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func seedDefaultPipelines(ctx context.Context, s *Store) error {
+	tddSteps := []map[string]any{
+		{
+			"id": "s1-spec", "name": "1. Spec & Design", "kind": "agent", "harness": "antigravity",
+			"prompt": "Write zero-ambiguity spec with disjoint ownedGlobs, all UI states (empty/loading/populated/error/esc), wiring map, and observable acceptance criteria for {{taskTitle}} ({{taskId}}).",
+		},
+		{
+			"id": "s2-tdd", "name": "2. Red TDD Contract", "kind": "agent", "harness": "claude",
+			"prompt": "Translate acceptance criteria for {{taskTitle}} ({{taskId}}) into deterministic failing behavioral + keystroke tests before production code. Emit lockedFiles[] manifest.",
+		},
+		{
+			"id": "s3-impl", "name": "3. Hill-Climb Impl", "kind": "agent", "harness": "codex",
+			"prompt": "Implement {{taskTitle}} ({{taskId}}) strictly inside ownedGlobs until all locked contract tests turn green. Never modify lockedFiles[].",
+		},
+		{
+			"id": "s4-gate", "name": "4. Affected Tests & UX Gate", "kind": "shell",
+			"command": "go vet ./... && go test -count=1 ./internal/archtest ./internal/keymap ./internal/render",
+		},
+		{
+			"id": "s5-qa", "name": "5. 1-by-1 QA Checklist", "kind": "gate",
+			"expect": "PASS",
+			"prompt": "Build isolated trial binary and verify How-to-Get-There, What-to-Test, Expected Result, and 8 standing UX checks.",
+		},
+		{
+			"id": "s6-review", "name": "6. Arch Review", "kind": "agent", "harness": "antigravity",
+			"prompt": "Strictly read-only 8-point architecture & encapsulation review of {{taskTitle}} ({{taskId}}) diff. Emit ACCEPT or REVISE with Before/After fixes.",
+		},
+		{
+			"id": "s7-land", "name": "7. Conflict-Safe Merge", "kind": "record",
+			"action": "record.set",
+			"args":   map[string]any{"kind": "task", "id": "{{taskId}}", "key": "status", "value": "done"},
+		},
+	}
+	if err := ensure(ctx, s, "pipeline", "pipe-tdd-7step", map[string]any{
+		"title":       "OFAM 7-Step TDD & Hill-Climbing Pipeline",
+		"description": "Reusable template: Spec -> Red TDD -> Hill-Climb -> Affected Tests/UX Gate -> 1-by-1 QA -> Arch Review -> Merge.",
+		"status":      "ready",
+		"steps":       tddSteps,
+	}); err != nil {
+		return err
+	}
+	for i, stp := range tddSteps {
+		stepID, _ := stp["id"].(string)
+		if err := ensure(ctx, s, "step", "step-tdd-"+stepID, map[string]any{
+			"pipelineId": "pipe-tdd-7step",
+			"order":      (i + 1) * 10,
+			"name":       stp["name"],
+			"title":      stp["name"],
+			"stepKind":   stp["kind"],
+			"harness":    stp["harness"],
+			"prompt":     stp["prompt"],
+			"command":    stp["command"],
+			"expect":     stp["expect"],
+			"action":     stp["action"],
+			"args":       stp["args"],
+		}); err != nil {
+			return err
+		}
+	}
+
+	delegateSteps := []map[string]any{
+		{
+			"id": "d1-start", "name": "1. Mark Task In Progress", "kind": "record",
+			"action": "record.set",
+			"args":   map[string]any{"kind": "task", "id": "{{taskId}}", "key": "status", "value": "in_progress"},
+		},
+		{
+			"id": "d2-agent", "name": "2. Dispatch Agent", "kind": "agent", "harness": "claude",
+			"prompt": "Work on task: {{taskTitle}} ({{taskId}}). Review notes and subtasks below, implement cleanly, verify with tests, and summarize results.",
+		},
+	}
+	if err := ensure(ctx, s, "pipeline", "pipe-delegate", map[string]any{
+		"title":       "Delegate to Agent (Quick)",
+		"description": "Reusable 2-step template: mark the chosen task in_progress and launch an agent pane with its full subtask tree.",
+		"status":      "ready",
+		"steps":       delegateSteps,
+	}); err != nil {
+		return err
+	}
+	for i, stp := range delegateSteps {
+		stepID, _ := stp["id"].(string)
+		if err := ensure(ctx, s, "step", "step-del-"+stepID, map[string]any{
+			"pipelineId": "pipe-delegate",
+			"order":      (i + 1) * 10,
+			"name":       stp["name"],
+			"title":      stp["name"],
+			"stepKind":   stp["kind"],
+			"harness":    stp["harness"],
+			"prompt":     stp["prompt"],
+			"action":     stp["action"],
+			"args":       stp["args"],
+		}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

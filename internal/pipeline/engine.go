@@ -72,27 +72,48 @@ func (e *Engine) SetInvoker(inv ActionInvoker) {
 
 // Run executes a pipeline synchronously (for CLI/MCP/tests) and persists live `run` state.
 func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, error) {
+	return e.RunForTask(ctx, pipelineID, "")
+}
+
+// RunForTask executes a reusable pipeline template against a specific task (optional).
+// When taskID is supplied, the task's title, cwd, notes, and subtask tree are bound to the run.
+func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (domain.Record, error) {
 	pipeRec, err := e.store.Get(ctx, domain.Ref{Kind: "pipeline", ID: pipelineID})
 	if err != nil {
 		return domain.Record{}, fmt.Errorf("load pipeline %s: %w", pipelineID, err)
 	}
 	steps := LoadSteps(ctx, e.store, pipeRec)
-	taskID := pipeRec.StringProp("taskId")
+	if taskID == "" {
+		taskID = pipeRec.StringProp("taskId")
+	}
 	cwd := pipeRec.StringProp("cwd")
+	taskTitle := ""
+	if taskID != "" {
+		if tRec, err := e.store.Get(ctx, domain.Ref{Kind: "task", ID: taskID}); err == nil {
+			taskTitle = tRec.Title()
+			if tc := tRec.StringProp("cwd"); tc != "" {
+				cwd = tc
+			}
+		}
+	}
 
 	logs := make([]StepResult, len(steps))
 	for i, st := range steps {
 		logs[i] = StepResult{ID: st.ID, Name: st.Name, Kind: st.Kind, Status: "pending"}
 	}
 
-	runRec, err := e.store.Create(ctx, "run", "", map[string]any{
+	runProps := map[string]any{
 		"pipelineId":  pipelineID,
 		"taskId":      taskID,
 		"status":      "running",
 		"currentStep": firstStepName(steps),
 		"summary":     "Running deterministic & AI steps...",
 		"stepLogs":    logs,
-	})
+	}
+	if taskTitle != "" {
+		runProps["taskTitle"] = taskTitle
+	}
+	runRec, err := e.store.Create(ctx, "run", "", runProps)
 	if err != nil {
 		return domain.Record{}, err
 	}
@@ -101,6 +122,9 @@ func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, err
 		"lastRunId": runRec.ID,
 	})
 	_, _ = e.store.Relate(ctx, runRec.Ref(), "executes", pipeRec.Ref(), nil)
+	if taskID != "" {
+		_, _ = e.store.Relate(ctx, runRec.Ref(), "tracks", domain.Ref{Kind: "task", ID: taskID}, nil)
+	}
 
 	runCtx, cancel := context.WithCancel(ctx)
 	e.mu.Lock()
@@ -127,7 +151,7 @@ func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, err
 		logs[i].Status = "running"
 		e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
 
-		out, stepErr := e.executeStep(runCtx, step, cwd, taskID, pipeRec.Title(), lastOutput)
+		out, stepErr := e.executeStep(runCtx, step, cwd, taskID, taskTitle, pipeRec.Title(), lastOutput)
 		logs[i].DurationMs = time.Since(started).Milliseconds()
 		logs[i].Output = truncate(out, 2000)
 
@@ -164,8 +188,13 @@ func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, err
 
 // RunAsync launches a pipeline off the UI thread and returns immediately.
 func (e *Engine) RunAsync(pipelineID string) {
+	e.RunAsyncForTask(pipelineID, "")
+}
+
+// RunAsyncForTask launches a reusable pipeline against a specific task off the UI thread.
+func (e *Engine) RunAsyncForTask(pipelineID, taskID string) {
 	go func() {
-		_, _ = e.Run(context.Background(), pipelineID)
+		_, _ = e.RunForTask(context.Background(), pipelineID, taskID)
 	}()
 }
 
@@ -180,10 +209,17 @@ func (e *Engine) Cancel(runID string) bool {
 	return ok
 }
 
-func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, pipeTitle, lastOutput string) (string, error) {
+func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, taskTitle, pipeTitle, lastOutput string) (string, error) {
+	expandText := func(s string) string {
+		s = strings.ReplaceAll(s, "{{lastOutput}}", lastOutput)
+		s = strings.ReplaceAll(s, "{{taskId}}", taskID)
+		s = strings.ReplaceAll(s, "{{taskTitle}}", taskTitle)
+		s = strings.ReplaceAll(s, "{{pipelineTitle}}", pipeTitle)
+		return s
+	}
 	switch strings.ToLower(step.Kind) {
 	case "shell":
-		cmd := exec.CommandContext(ctx, "sh", "-c", step.Command)
+		cmd := exec.CommandContext(ctx, "sh", "-c", expandText(step.Command))
 		if cwd != "" {
 			cmd.Dir = cwd
 		}
@@ -210,7 +246,15 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, pi
 		if inv == nil {
 			return "", fmt.Errorf("no action invoker wired for record step")
 		}
-		res, err := inv(ctx, step.Action, step.Args)
+		expandedArgs := make(map[string]any, len(step.Args))
+		for k, v := range step.Args {
+			if sv, ok := v.(string); ok {
+				expandedArgs[k] = expandText(sv)
+			} else {
+				expandedArgs[k] = v
+			}
+		}
+		res, err := inv(ctx, step.Action, expandedArgs)
 		if err != nil {
 			return "", err
 		}
@@ -222,9 +266,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, pi
 		if harness == "" {
 			harness = "claude"
 		}
-		prompt := strings.ReplaceAll(step.Prompt, "{{lastOutput}}", lastOutput)
-		prompt = strings.ReplaceAll(prompt, "{{taskId}}", taskID)
-		prompt = strings.ReplaceAll(prompt, "{{pipelineTitle}}", pipeTitle)
+		prompt := expandText(step.Prompt)
 		if taskID != "" && e.store != nil {
 			if tree, err := e.store.TaskTree(ctx, taskID); err == nil && len(tree) > 0 {
 				prompt += "\n\n" + store.FormatTaskTreePrompt(tree)

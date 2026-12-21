@@ -427,18 +427,22 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 
 	case "task.run_pipeline":
 		id := strArg(args, "id")
-		pipes, err := d.store.List(ctx, domain.Query{Kind: "pipeline", Filters: map[string]string{"taskId": id}})
-		if err != nil {
-			return Result{}, err
-		}
-		if len(pipes) == 0 {
-			allPipes, _ := d.store.List(ctx, domain.Query{Kind: "pipeline"})
-			if len(allPipes) == 0 {
-				return Result{}, fmt.Errorf("no pipelines configured for task %s", id)
+		pipeID := strArg(args, "pipelineId")
+		if pipeID == "" {
+			pipes, err := d.store.List(ctx, domain.Query{Kind: "pipeline", Filters: map[string]string{"taskId": id}})
+			if err != nil {
+				return Result{}, err
 			}
-			pipes = allPipes[:1]
+			if len(pipes) == 0 {
+				allPipes, _ := d.store.List(ctx, domain.Query{Kind: "pipeline"})
+				if len(allPipes) == 0 {
+					return Result{}, errors.New("no reusable pipelines defined yet — create one on the Pipelines page")
+				}
+				pipes = allPipes[:1]
+			}
+			pipeID = pipes[0].ID
 		}
-		return d.Execute(ctx, "pipeline.run", map[string]any{"id": pipes[0].ID})
+		return d.Execute(ctx, "pipeline.run", map[string]any{"id": pipeID, "taskId": id})
 
 	// --- Panes & Multiplexer ---
 	case "pane.list":
@@ -732,10 +736,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 
 	case "pipeline.run":
 		id := strArg(args, "id")
+		taskID := strArg(args, "taskId")
 		if d.pipeline == nil {
 			return Result{}, errors.New("pipeline engine not configured")
 		}
-		runRec, err := d.pipeline.Run(ctx, id)
+		runRec, err := d.pipeline.RunForTask(ctx, id, taskID)
 		if err != nil {
 			return Result{}, err
 		}

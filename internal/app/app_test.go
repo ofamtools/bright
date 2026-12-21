@@ -281,3 +281,38 @@ func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {
 		t.Fatalf("O did not push current task down: [1]=%q [2]=%q", a.ui.cache.tasks[1].StringProp("title"), a.ui.cache.tasks[2].StringProp("title"))
 	}
 }
+
+func TestTaskRunPipelineOpensReusablePicker(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+	_, _ = st.Create(ctx, "task", "t-only", map[string]any{"title": "Any normal task", "status": "todo", "level": 1, "order": 10})
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(160, 48)
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	// Open Tasks Drawer (focused on t-only) and press `p` -> opens reusable pipeline picker with 7-step pipeline!
+	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	if a.ui.overlay != overlayPicker || a.ui.picker == nil {
+		t.Fatalf("expected p on task to open pipeline picker, got overlay=%s status=%q", a.ui.overlay, a.ui.statusMsg)
+	}
+	found7Step := false
+	for _, it := range a.ui.picker.items {
+		if it.id == "pipe-tdd-7step" {
+			found7Step = true
+			break
+		}
+	}
+	if !found7Step {
+		t.Fatalf("expected default reusable pipe-tdd-7step in picker, got %+v", a.ui.picker.items)
+	}
+}

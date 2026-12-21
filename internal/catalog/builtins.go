@@ -206,11 +206,12 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "task.run_pipeline", Noun: "task", Verb: "run_pipeline",
-			Title: "Run linked pipeline", Description: "Trigger the deterministic + AI pipeline associated with this task.",
+			Title: "Run pipeline on task", Description: "Pick and run any reusable deterministic + AI pipeline against this task.",
 			Tier: "high", Mode: "minor.task", DefaultKey: "p", ShortLabel: "run pipeline",
 			When: "focusedKind==task",
 			Params: []ParamSpec{
 				{Name: "id", Type: "string", Required: true},
+				{Name: "pipelineId", Type: "string"},
 			},
 		},
 
@@ -436,11 +437,12 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "pipeline.run", Noun: "pipeline", Verb: "run",
-			Title: "Run pipeline", Description: "Execute a pipeline's deterministic shell/gate/record steps and AI agent steps.",
+			Title: "Run pipeline", Description: "Execute a reusable pipeline's deterministic shell/gate/record steps and AI agent steps (optionally bound to a task).",
 			Tier: "high", Mode: "minor.pipeline", DefaultKey: "r", ShortLabel: "run pipeline",
 			When: "focusedKind==pipeline",
 			Params: []ParamSpec{
 				{Name: "id", Type: "string", Required: true},
+				{Name: "taskId", Type: "string"},
 			},
 		},
 		{
