@@ -7,4 +7,4 @@ import (
 )
 
 // Switch to prototest.CheckComplete when all five sets are finished.
-func TestSets(t *testing.T) { prototest.Check(t, Sets()) }
+func TestSets(t *testing.T) { prototest.CheckComplete(t, Sets()) }
