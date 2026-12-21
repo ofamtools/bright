@@ -894,5 +894,11 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "agents",
 			"description": "Default harness when composing new prompts (claude, codex, antigravity, omp).",
 		},
+		"input.chord_timeout_ms": {
+			"title":       "Chord Sequence Timeout (ms)",
+			"value":       "0",
+			"category":    "input",
+			"description": "Milliseconds before an in-progress key chord cancels (0 = no timer; press Esc to cancel).",
+		},
 	}
 }

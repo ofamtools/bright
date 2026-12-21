@@ -63,3 +63,25 @@ func TestDecodeKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestReloadPreservesPendingChord(t *testing.T) {
+	cat := catalog.NewDefault()
+	res := NewResolver(cat, nil)
+	facts := domain.Facts{Page: "feed", MajorMode: "normal"}
+
+	m1 := res.Feed("g", facts)
+	if !m1.Pending || res.Pending() != "g" {
+		t.Fatalf("expected pending chord g, got %+v", m1)
+	}
+
+	// Simulate a background store refresh (e.g., agent output / pipeline tick) calling Reload.
+	res.Reload(cat, nil)
+	if res.Pending() != "g" {
+		t.Fatalf("Reload wiped in-progress chord! pending=%q", res.Pending())
+	}
+
+	m2 := res.Feed("t", facts)
+	if !m2.Matched || m2.Binding.Action != "ui.theme.cycle" {
+		t.Fatalf("expected g t to complete after Reload, got %+v", m2)
+	}
+}

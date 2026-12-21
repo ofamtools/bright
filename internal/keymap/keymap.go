@@ -125,7 +125,8 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 
 	r.mu.Lock()
 	r.bindings = list
-	r.pending = nil
+	// Preserve r.pending across live store refreshes (e.g. background pane/pipeline
+	// status updates) so an in-progress chord never silently cancels mid-sequence.
 	r.mu.Unlock()
 }
 
