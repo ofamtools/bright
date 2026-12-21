@@ -42,20 +42,23 @@ func formatSelectedRunHeader(run domain.Record, tasks []domain.Record) string {
 }
 
 // cachedPipelineSteps uses the same attachment order and legacy fallbacks as LoadSteps.
-func (c *dataCache) cachedPipelineSteps(pipe domain.Record) []pipeline.StepSpec {
+func cachedPipelineSteps(pipe domain.Record, relations []domain.Relation, byRef map[domain.Ref]domain.Record, steps []domain.Record) []pipeline.StepSpec {
 	var records []domain.Record
 	order := make(map[string]int)
-	for _, rel := range c.dotRels {
+	for _, rel := range relations {
 		if rel.From != pipe.Ref() || rel.Edge != "has_step" || rel.To.Kind != "step" {
 			continue
 		}
-		if rec, ok := c.dotRecords[rel.To]; ok {
+		if _, seen := order[rel.To.ID]; seen {
+			continue
+		}
+		if rec, ok := byRef[rel.To]; ok {
 			records = append(records, rec)
 			order[rec.ID] = pipeline.RelationOrder(rel.Meta, rec.IntProp("order"))
 		}
 	}
 	if len(records) == 0 {
-		for _, rec := range c.steps {
+		for _, rec := range steps {
 			if rec.StringProp("pipelineId") == pipe.ID {
 				records = append(records, rec)
 				order[rec.ID] = rec.IntProp("order")
@@ -104,7 +107,7 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 	a.screen.DrawTruncated(padX, y, contentW, selPipe.StringProp("description")+"  (h/l pipeline · j/k task run · r run live)", pal.Muted, pal.Bg, vt.AttrItalic)
 	y += 2
 
-	steps := a.ui.cache.cachedPipelineSteps(selPipe)
+	steps := cachedPipelineSteps(selPipe, a.ui.cache.dotRels, a.ui.cache.dotRecords, a.ui.cache.steps)
 	runs := a.runsForSelectedPipeline()
 
 	// Multi-Task Pipeline Matrix (shows 5+ tasks across all 7 stages simultaneously!)
