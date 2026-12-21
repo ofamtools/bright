@@ -13,7 +13,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.motion", Noun: "ui", Verb: "motion", Tier: "atomic", Mode: "normal",
 			Title: "Move selection", ShortLabel: "move", Description: "Move by a relative distance or jump to a position.",
 			Params: []ParamSpec{
-				{Name: "unit", Type: "string", Required: true, Enum: []string{"row", "item", "column", "first", "last", "start", "end", "half", "screen", "viewport_top", "viewport_mid", "viewport_bottom"}},
+				{Name: "unit", Type: "string", Required: true, Enum: []string{"row", "item", "column", "first", "last", "start", "end", "half", "screen", "viewport_top", "viewport_mid", "viewport_bottom", "group"}},
 				{Name: "delta", Type: "int", Default: 1},
 				{Name: "count", Type: "int", Default: 1},
 				{Name: "hasCount", Type: "bool", Default: false},
@@ -1068,13 +1068,39 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions"}}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "prototypes"}}},
 		},
 		{
 			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",
 			Title: "Pick page / tab / noun", Description: "Open fuzzy picker to jump directly to any workspace page, Config tab, or Data noun table.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g j", ShortLabel: "pick page",
 			Params: []ParamSpec{{Name: "page", Type: "string"}},
+		},
+		{
+			ID: "ui.prototype.show", Noun: "ui", Verb: "prototype_show",
+			Title: "Show prototype", Description: "Open the Prototypes page on a model tab, a design skill tab and a component kind. Omitted choices stay as they are.",
+			Tier: "mid", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "model", Type: "string", Enum: []string{"neon", "astra", "opus", "fable"}},
+				{Name: "skill", Type: "string", Enum: []string{"create-agent-tui", "tui-design-gfargo", "tui-design-hyperskills", "tui-design-pageton", "tui-experiences-ofam"}},
+				{Name: "component", Type: "string", Enum: []string{"page", "list", "record", "form", "overlay", "feedback"}},
+			},
+		},
+		{
+			ID: "ui.prototype.live", Noun: "ui", Verb: "prototype_live",
+			Title: "Play with prototype", Description: "Give the keyboard to the prototype on stage, or take it back with live=false.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "enter", ShortLabel: "play", When: "page==prototypes && !hasFocus",
+			Params: []ParamSpec{{Name: "live", Type: "bool", Default: true}},
+		},
+		{
+			ID: "ui.prototype.reset", Noun: "ui", Verb: "prototype_reset",
+			Title: "Reset prototype", Description: "Rebuild the prototype on stage with fresh state.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "r", ShortLabel: "reset", When: "page==prototypes && !hasFocus",
+		},
+		{
+			ID: "ui.prototype.full", Noun: "ui", Verb: "prototype_full",
+			Title: "Toggle full stage", Description: "Hide or show the component list and Inspector beside the prototype stage.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "f", ShortLabel: "full stage", When: "page==prototypes && !hasFocus",
 		},
 		{
 			ID: "ui.palette.open", Noun: "ui", Verb: "palette",

@@ -17,6 +17,8 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
+	"bright/internal/proto"
+	"bright/internal/proto/gallery"
 	"bright/internal/render"
 	"bright/internal/scheduler"
 	"bright/internal/signals"
@@ -40,6 +42,7 @@ type App struct {
 	dispatcher *dispatch.Dispatcher
 	screen     *render.Screen
 	ui         *uiState
+	prototypes *prototypesPage
 	demo       bool
 
 	dirtyCh chan struct{}
@@ -54,6 +57,7 @@ type Options struct {
 	Pipeline   pipeline.Runner
 	Scheduler  *scheduler.Engine
 	Dispatcher *dispatch.Dispatcher
+	Prototypes func() []proto.Set // nil shows gallery.All
 	Demo       bool
 }
 
@@ -66,6 +70,9 @@ func New(opts Options) *App {
 	if pe, ok := opts.Pipeline.(*pipeline.Engine); ok && pe == nil {
 		opts.Pipeline = nil
 	}
+	if opts.Prototypes == nil {
+		opts.Prototypes = gallery.All
+	}
 	a := &App{
 		store:      opts.Store,
 		catalog:    opts.Catalog,
@@ -77,6 +84,7 @@ func New(opts Options) *App {
 		dispatcher: opts.Dispatcher,
 		screen:     render.NewScreen(140, 42),
 		ui:         newUIState(),
+		prototypes: newPrototypesPage(opts.Prototypes()),
 		demo:       opts.Demo,
 		dirtyCh:    make(chan struct{}, 1),
 	}
@@ -269,7 +277,7 @@ func (a *App) Run(ctx context.Context) error {
 		case <-a.dirtyCh:
 			needsRender = true
 		case <-frameTick.C:
-			if needsRender {
+			if a.tickPrototypes(time.Now()) || needsRender {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}
@@ -349,7 +357,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	}
 
 	inspW := 0
-	if a.ui.inspectorOpen && availW >= 86 {
+	if a.ui.inspectorOpen && availW >= 86 && !a.prototypeFullStage() {
 		inspW = 36
 		availW -= inspW
 	}
@@ -372,6 +380,8 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawConfigPage(mainRect, pal)
 	case pageQuestions:
 		a.drawQuestionsPage(mainRect, pal)
+	case pagePrototypes:
+		a.drawPrototypesPage(mainRect, pal)
 	case pageShow:
 		a.drawShowPage(mainRect, pal)
 	}
@@ -399,7 +409,7 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	x = a.screen.DrawBadge(x, 0, sw, "bright", pal.Bg, pal.Accent, true) + 1
 
 	for _, p := range pageOrder {
-		label := fmt.Sprintf("[%s] %s", p.num, p.label)
+		label := a.topTabLabel(p.num, p.label, p.id == a.ui.page, sw)
 		if p.id == a.ui.page {
 			x = a.screen.DrawBadge(x, 0, sw-28, label, pal.Bg, pal.Accent, true) + 1
 		} else {
@@ -429,6 +439,10 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	} else if a.ui.majorMode == "terminal" {
 		modeLabel = "LIVE PTY (ctrl+a d)"
 		modeBG = pal.Amber
+		modeFG = pal.Bg
+	} else if facts.MajorMode == "live" {
+		modeLabel = "LIVE (ctrl+g)"
+		modeBG = pal.Focus
 		modeFG = pal.Bg
 	}
 	rx := sw - len(right) - 2
@@ -540,6 +554,11 @@ func (a *App) handleKey(k keymap.Key) {
 		if a.ui.page == pageFeed && a.ui.majorMode == "insert" {
 			a.saveComposerDraft()
 		}
+		return
+	}
+
+	if a.prototypeLive() {
+		a.handlePrototypeKey(k)
 		return
 	}
 
@@ -1326,6 +1345,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			ref = dot.Ref
 		}
 		return dispatch.Result{}, true, a.openDotTarget(ref)
+	case "ui.prototype.show", "ui.prototype.live", "ui.prototype.reset", "ui.prototype.full":
+		return a.handlePrototypeAction(actionID, args)
 	case "ui.motion", "ui.readline":
 		if err := a.dispatcher.ValidateUIInput(actionID, args); err != nil {
 			return dispatch.Result{}, true, err

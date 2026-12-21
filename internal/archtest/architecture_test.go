@@ -118,8 +118,8 @@ func TestNoBindingClashes(t *testing.T) {
 	res := keymap.NewResolver(cat, nil)
 	all := res.AllBindings()
 
-	pages := []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config"}
-	kinds := []string{"task", "pane", "turn", "pipeline", "step", "pr", "slack_message", "video", "link", "document", "snippet", "question", "schedule", "pomodoro"}
+	pages := []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "prototypes"}
+	kinds := []string{"task", "pane", "turn", "pipeline", "step", "pr", "slack_message", "video", "link", "document", "snippet", "question", "schedule", "pomodoro", ""}
 
 	for _, page := range pages {
 		for _, kind := range kinds {
@@ -128,7 +128,7 @@ func TestNoBindingClashes(t *testing.T) {
 				MajorMode:   "normal",
 				MinorModes:  []string{"minor." + kind},
 				FocusedKind: kind,
-				HasFocus:    true,
+				HasFocus:    kind != "",
 			}
 			seen := map[string]string{}
 			for _, b := range all {

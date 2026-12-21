@@ -41,6 +41,7 @@ var pageOrder = []struct {
 	{pageData, "6", "Data"},
 	{pageConfig, "7", "Config"},
 	{pageQuestions, "8", "Questions"},
+	{pagePrototypes, "9", "Prototypes"},
 }
 
 type overlayKind string
@@ -294,6 +295,8 @@ func (a *App) activeSearchBuf() *textedit.Buffer {
 		return a.ui.dataSearchBuf
 	case pageConfig:
 		return a.ui.cfgSearchBuf
+	case pagePrototypes:
+		return a.prototypes.searchBuffer()
 	default:
 		return a.ui.searchBuf
 	}
