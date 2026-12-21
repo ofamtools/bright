@@ -78,7 +78,7 @@ func newDrill() proto.Component {
 	flow := func(name, state string, done, total, secs, cents int, kids []job) job {
 		return job{id: name, name: name, state: state, done: done, total: total, secs: secs, cents: cents, kids: kids}
 	}
-	d := &drill{sortBy: "", entry: newInput(""), root: []job{
+	d := &drill{stack: []*level{{kind: "pipelines"}}, entry: newInput(""), root: []job{
 		flow("nightly-triage", "running", 2, 5, 128, 21, triage),
 		flow("pr-review", "running", 3, 4, 412, 88, []job{run("run 96", "running", 3, 412, 88, steps("passed", "passed", "passed", "running")), run("run 95", "passed", 5, 530, 91, pass)}),
 		flow("worktree-cleanup", "passed", 3, 3, 14, 2, []job{run("run 31", "passed", 5, 14, 2, pass)}),
@@ -87,7 +87,6 @@ func newDrill() proto.Component {
 		flow("slack-digest", "queued", 0, 3, 0, 0, nil),
 		flow("dependency-audit", "passed", 6, 6, 655, 140, []job{run("run 4", "passed", 5, 655, 140, pass)}),
 	}}
-	d.stack = []*level{{kind: "pipelines"}}
 	return newComponent(proto.KindList, "Pipelines, runs, steps",
 		"The k9s shape: one live table at a time. Enter goes in, esc comes back, : jumps, and the selection never slips.", d)
 }

@@ -84,8 +84,7 @@ type agentSession struct {
 }
 
 func newAgentSession() proto.Component {
-	a := &agentSession{prompt: newInput(""), display: "grouped", style: "block", loading: "gradient", in: 12400, out: 1830}
-	a.entries = []entry{
+	entries := []entry{
 		{who: "user", text: "why did the nightly triage pipeline stop at step 3?"},
 		{who: "agent", text: "I'll look at the run and the step definition."},
 		{who: "tools", calls: []call{
@@ -95,6 +94,7 @@ func newAgentSession() proto.Component {
 		}},
 		{who: "agent", text: "Step 3 (`label issues`) hit its $0.50 limit after 41 issues; 9 are unlabelled. Raise `maxCost` to $0.75, or split the step so that each run takes 25 issues."},
 	}
+	a := &agentSession{entries: entries, prompt: newInput(""), display: "grouped", style: "block", loading: "gradient", in: 12400, out: 1830}
 	return newComponent(proto.KindPage, "Agent session",
 		"A whole agent conversation in one column. Send a message, then approve or refuse the shell command.", a)
 }

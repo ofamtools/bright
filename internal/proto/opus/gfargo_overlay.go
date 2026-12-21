@@ -35,8 +35,8 @@ type finder struct {
 }
 
 func newFinder() proto.Component {
-	f := &finder{query: newInput(""), marked: map[int]bool{}, open: true}
-	add := func(kind, name string, text ...string) { f.items = append(f.items, found{kind, name, text}) }
+	var items []found
+	add := func(kind, name string, text ...string) { items = append(items, found{kind, name, text}) }
 	add("doc", "Hooks guide", "docs/hooks.md, 214 lines", "", "Events arrive in order for one pane.", "`agent.done` clears the state unless a", "question is waiting.")
 	add("pr", "#222 Keep a waiting question", "claude ⋅ in review ⋅ +31 −6", "", "✓ 4 checks passed", "A waiting question now wins over the", "event that ends the turn.")
 	add("pr", "#221 Schedule catch-up runs", "codex ⋅ failing ⋅ +212 −48", "", "✗ TestCatchUpSkipsPausedSchedules")
@@ -53,7 +53,8 @@ func newFinder() proto.Component {
 	add("link", "Go 1.27 release notes", "go.dev/doc/go1.27")
 	add("link", "DEC mode 2026, synchronized output", "github.com/contour-terminal")
 	return newComponent(proto.KindOverlay, "Find and link",
-		"The fzf shape: type to narrow, tab marks several, enter links them and leaves one line behind.", f)
+		"The fzf shape: type to narrow, tab marks several, enter links them and leaves one line behind.",
+		&finder{items: items, query: newInput(""), marked: map[int]bool{}, open: true})
 }
 
 func (f *finder) matches() []match {

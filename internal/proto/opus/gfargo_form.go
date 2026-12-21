@@ -196,7 +196,7 @@ func (f *stepForm) handle(k keymap.Key) bool {
 		f.forward(q)
 		return true
 	case "backtab":
-		q.touched = q.touched || q.text.buf != nil && !q.text.empty()
+		q.touched = q.touched || q.options == nil && !q.text.empty()
 		if f.at > 0 {
 			f.at--
 		} else if f.step > 0 {
