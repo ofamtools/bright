@@ -443,7 +443,11 @@ func (e *Engine) waitForAgentStep(ctx context.Context, paneID, harness string, a
 
 func hasStandaloneMarker(text, marker string) bool {
 	for _, line := range strings.Split(text, "\n") {
-		if strings.TrimSpace(line) == marker {
+		t := strings.TrimSpace(line)
+		if t == marker {
+			return true
+		}
+		if strings.HasPrefix(t, marker) && !strings.Contains(t, "When this stage is complete") && !strings.Contains(t, "print "+marker) {
 			return true
 		}
 	}

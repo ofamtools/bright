@@ -241,9 +241,6 @@ func (a *App) refreshCacheIfNeeded() {
 	c.harnesses, _ = a.store.List(ctx, domain.Query{Kind: "harness", SortBy: "id"})
 
 	c.tasks = orderTaskTree(c.tasks)
-	if a.ui.composerTaskID == "" && len(c.tasks) > 0 {
-		a.ui.composerTaskID = c.tasks[0].ID
-	}
 
 	if dataKind != "" {
 		c.dataRows, _ = a.store.List(ctx, domain.Query{Kind: dataKind, Search: searchQ})

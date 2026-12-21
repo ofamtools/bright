@@ -559,6 +559,16 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 	case 'D':
 		t.wrapPending = false
 		t.curX = clamp(t.curX-p0(1), 0, t.cols-1)
+	case 'E':
+		// CNL: Cursor Next Line (move down n lines and to column 0)
+		t.wrapPending = false
+		t.curY = clamp(t.curY+p0(1), 0, t.scrollBot)
+		t.curX = 0
+	case 'F':
+		// CPL: Cursor Previous Line (move up n lines and to column 0)
+		t.wrapPending = false
+		t.curY = clamp(t.curY-p0(1), t.scrollTop, t.rows-1)
+		t.curX = 0
 	case 'G':
 		t.wrapPending = false
 		t.curX = clamp(p0(1)-1, 0, t.cols-1)
@@ -619,6 +629,17 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 			}
 		case 2:
 			fillRow(grid, t.curY, t.cols, blank)
+		}
+	case 'X':
+		// ECH: Erase Characters — replace n cells from cursor with blanks (used by Ink/agy)
+		n := p0(1)
+		rowOff := t.curY * t.cols
+		end := t.curX + n
+		if end > t.cols {
+			end = t.cols
+		}
+		for x := t.curX; x < end; x++ {
+			grid[rowOff+x] = blank
 		}
 	case 'S':
 		t.scrollUp(p0(1))

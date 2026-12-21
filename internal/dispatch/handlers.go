@@ -646,8 +646,8 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		if text == "" {
-			text = "Continue and summarize next steps."
+		if strings.TrimSpace(text) == "" {
+			return Result{}, errors.New("reply text is required (never sends fabricated filler)")
 		}
 		paneID := orig.StringProp("paneId")
 		harness := orig.StringProp("harness")

@@ -1684,13 +1684,16 @@ func (a *App) composerHistoryStep(delta int) {
 
 func (a *App) submitFeedPrompt() {
 	text := strings.TrimSpace(a.ui.composerBuf.String())
-	if text == "" {
-		return
+	if text != "" {
+		// Always preserve in prompt history BEFORE attempting send/spawn so text can NEVER be lost.
+		a.recordPromptHistory(text)
 	}
-	// Always preserve in prompt history BEFORE attempting send/spawn so text can NEVER be lost.
-	a.recordPromptHistory(text)
 
 	if a.ui.composerTgt != "" {
+		if text == "" {
+			a.setStatus("Nothing typed to send (clear Target with t to launch a blank pane)", false)
+			return
+		}
 		res, err := a.dispatcher.Execute(context.Background(), "pane.send", map[string]any{"id": a.ui.composerTgt, "text": text})
 		if err != nil {
 			// Target pane may have exited — KEEP the prompt intact and reset stale target!
@@ -1711,15 +1714,19 @@ func (a *App) submitFeedPrompt() {
 		harness = "claude"
 	}
 	taskID := a.ui.composerTaskID
+	// If composer is empty, spawn a clean interactive session with an empty prompt ("") —
+	// never inject filler text or unasked-for task context into an empty launch.
 	fullPrompt := text
-	if taskID != "" {
+	if text != "" && taskID != "" {
 		if tree, err := a.store.TaskTree(context.Background(), taskID); err == nil && len(tree) > 0 {
 			fullPrompt = text + "\n\n" + store.FormatTaskTreePrompt(tree)
 		}
 	}
-	paneTitle := truncateTitle(text, 24)
+	paneTitle := prof.Title()
 	if taskID != "" {
 		paneTitle = truncateTitle(a.taskTitleByID(taskID), 24)
+	} else if text != "" {
+		paneTitle = truncateTitle(text, 24)
 	}
 	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", map[string]any{
 		"harness": harness,
@@ -1733,9 +1740,11 @@ func (a *App) submitFeedPrompt() {
 		a.setStatus("Agent spawn failed ("+err.Error()+") — prompt kept in composer", true)
 		return
 	}
-	a.ui.composerBuf.Clear()
-	a.ui.composerDraft = ""
-	a.saveComposerDraft()
+	if text != "" {
+		a.ui.composerBuf.Clear()
+		a.ui.composerDraft = ""
+		a.saveComposerDraft()
+	}
 	if pRec, ok := res.Data.(domain.Record); ok {
 		a.ui.composerTgt = pRec.ID
 	}
