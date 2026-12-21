@@ -995,3 +995,151 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 		t.Fatalf("expected g k to jump to Pipelines page, got %s", a.ui.page)
 	}
 }
+
+func TestTaskIndentOutdentInPlaceNormalAndInsertMode(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	p1, _ := st.Create(ctx, "task", "t-p1", map[string]any{"title": "P1", "level": 1, "order": 10})
+	tA, _ := st.Create(ctx, "task", "t-a", map[string]any{"title": "A", "parentId": p1.ID, "level": 2, "order": 10})
+	tX, _ := st.Create(ctx, "task", "t-x", map[string]any{"title": "X", "parentId": p1.ID, "level": 2, "order": 20})
+	tB, _ := st.Create(ctx, "task", "t-b", map[string]any{"title": "B", "parentId": p1.ID, "level": 2, "order": 30})
+	p2, _ := st.Create(ctx, "task", "t-p2", map[string]any{"title": "P2", "level": 1, "order": 20})
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(140, 42)
+	a.ui.page = pageTasks
+	a.refreshCacheIfNeeded()
+
+	wantOrder := []string{p1.ID, tA.ID, tX.ID, tB.ID, p2.ID}
+	checkOrder := func(step string) {
+		t.Helper()
+		a.refreshCacheIfNeeded()
+		got := make([]string, len(a.ui.cache.tasks))
+		for i, tk := range a.ui.cache.tasks {
+			got[i] = tk.ID
+		}
+		if strings.Join(got, ",") != strings.Join(wantOrder, ",") {
+			t.Fatalf("%s: visual order jumped! got=%v want=%v", step, got, wantOrder)
+		}
+	}
+	checkOrder("initial")
+
+	// Focus X (row 2) -> Tab in NORMAL mode indents X under A, exact same row 2, level 3!
+	a.ui.taskIdx = 2
+	a.HandleKeyForTest(keymap.Key{Name: "tab"})
+	checkOrder("after normal Tab indent")
+	gotX, _ := st.Get(ctx, tX.Ref())
+	if gotX.StringProp("parentId") != tA.ID || gotX.IntProp("level") != 3 || a.ui.taskIdx != 2 {
+		t.Fatalf("expected X indented under A at level 3 row 2, got parent=%q level=%d idx=%d", gotX.StringProp("parentId"), gotX.IntProp("level"), a.ui.taskIdx)
+	}
+
+	// Enter INSERT mode on X -> Shift+Tab (backtab) outdents X in place while STAYING in INSERT mode!
+	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+	if !a.ui.taskEditing || a.ui.majorMode != "insert" {
+		t.Fatalf("expected INSERT mode on X")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "backtab"})
+	checkOrder("after insert Shift+Tab outdent #1")
+	if !a.ui.taskEditing || a.ui.majorMode != "insert" {
+		t.Fatalf("expected Shift+Tab in insert mode to stay in insert mode")
+	}
+	gotX, _ = st.Get(ctx, tX.Ref())
+	if gotX.StringProp("parentId") != p1.ID || gotX.IntProp("level") != 2 || a.ui.taskIdx != 2 {
+		t.Fatalf("expected X back under P1 at level 2 row 2, got parent=%q level=%d idx=%d", gotX.StringProp("parentId"), gotX.IntProp("level"), a.ui.taskIdx)
+	}
+
+	// Shift+Tab AGAIN in INSERT mode -> X becomes root right after P1 (level 1), adopts B (level 2), ZERO row jump!
+	a.HandleKeyForTest(keymap.Key{Name: "backtab"})
+	checkOrder("after insert Shift+Tab outdent #2")
+	gotX, _ = st.Get(ctx, tX.Ref())
+	gotB, _ := st.Get(ctx, tB.Ref())
+	if gotX.StringProp("parentId") != "" || gotX.IntProp("level") != 1 {
+		t.Fatalf("expected X root level 1, got parent=%q level=%d", gotX.StringProp("parentId"), gotX.IntProp("level"))
+	}
+	if gotB.StringProp("parentId") != tX.ID || gotB.IntProp("level") != 2 {
+		t.Fatalf("expected trailing sibling B adopted under X at same level 2, got parent=%q level=%d", gotB.StringProp("parentId"), gotB.IntProp("level"))
+	}
+
+	// Tab in INSERT mode re-indents X back under P1 without jumping!
+	a.HandleKeyForTest(keymap.Key{Name: "tab"})
+	checkOrder("after insert Tab re-indent")
+	gotX, _ = st.Get(ctx, tX.Ref())
+	if gotX.StringProp("parentId") != p1.ID || gotX.IntProp("level") != 2 {
+		t.Fatalf("expected X re-indented under P1 level 2, got parent=%q level=%d", gotX.StringProp("parentId"), gotX.IntProp("level"))
+	}
+}
+
+func TestManyToManyPipelineStepsAttachReorderDetach(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	cat := catalog.NewDefault()
+	disp := dispatch.New(st, cat, nil, nil)
+
+	// 1. Create a standalone reusable step (NO single pipelineId FK!)
+	res, err := disp.Execute(ctx, "step.create", map[string]any{
+		"name":     "Security Audit",
+		"stepKind": "shell",
+		"command":  "go vet ./...",
+	})
+	if err != nil {
+		t.Fatalf("step.create standalone: %v", err)
+	}
+	stepRec := res.Data.(domain.Record)
+	if stepRec.StringProp("pipelineId") != "" {
+		t.Fatalf("expected standalone step with empty pipelineId, got %q", stepRec.StringProp("pipelineId"))
+	}
+
+	// 2. Attach the same step to BOTH pipe-tdd-7step and pipe-delegate!
+	if _, err := disp.Execute(ctx, "pipeline.attach_step", map[string]any{"pipelineId": "pipe-tdd-7step", "stepId": stepRec.ID}); err != nil {
+		t.Fatalf("attach to tdd: %v", err)
+	}
+	if _, err := disp.Execute(ctx, "pipeline.attach_step", map[string]any{"pipelineId": "pipe-delegate", "stepId": stepRec.ID}); err != nil {
+		t.Fatalf("attach to delegate: %v", err)
+	}
+
+	// 3. Reorder step up in pipe-delegate -> must ONLY affect pipe-delegate, not pipe-tdd-7step!
+	if _, err := disp.Execute(ctx, "step.move", map[string]any{"id": stepRec.ID, "direction": "up", "pipelineId": "pipe-delegate"}); err != nil {
+		t.Fatalf("step.move in delegate: %v", err)
+	}
+	delPipe, _ := st.Get(ctx, domain.Ref{Kind: "pipeline", ID: "pipe-delegate"})
+	tddPipe, _ := st.Get(ctx, domain.Ref{Kind: "pipeline", ID: "pipe-tdd-7step"})
+	delSteps, _ := pipeline.LoadStepRecords(ctx, st, delPipe)
+	tddSteps, _ := pipeline.LoadStepRecords(ctx, st, tddPipe)
+	if len(delSteps) != 3 || delSteps[1].ID != stepRec.ID {
+		t.Fatalf("expected Security Audit at index 1 of pipe-delegate (len 3), got len=%d ids=%v", len(delSteps), delSteps)
+	}
+	if len(tddSteps) != 8 || tddSteps[7].ID != stepRec.ID {
+		t.Fatalf("expected Security Audit untouched at end (index 7) of pipe-tdd-7step, got len=%d", len(tddSteps))
+	}
+
+	// 4. Detach from pipe-delegate -> removed from pipe-delegate, STILL in pipe-tdd-7step & step preserved!
+	if _, err := disp.Execute(ctx, "pipeline.detach_step", map[string]any{"pipelineId": "pipe-delegate", "stepId": stepRec.ID}); err != nil {
+		t.Fatalf("detach from delegate: %v", err)
+	}
+	delSteps, _ = pipeline.LoadStepRecords(ctx, st, delPipe)
+	tddSteps, _ = pipeline.LoadStepRecords(ctx, st, tddPipe)
+	if len(delSteps) != 2 {
+		t.Fatalf("expected 2 steps in pipe-delegate after detach, got %d", len(delSteps))
+	}
+	if len(tddSteps) != 8 {
+		t.Fatalf("expected 8 steps still in pipe-tdd-7step after detach from delegate, got %d", len(tddSteps))
+	}
+	if _, err := st.Get(ctx, stepRec.Ref()); err != nil {
+		t.Fatalf("expected shared step record preserved after detach: %v", err)
+	}
+}

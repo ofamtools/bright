@@ -381,69 +381,175 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		sort.SliceStable(all, func(i, j int) bool {
-			oi, oj := all[i].IntProp("order"), all[j].IntProp("order")
-			if oi != oj {
-				return oi < oj
-			}
-			return all[i].CreatedAt.Before(all[j].CreatedAt)
-		})
-		var prev *domain.Record
-		var cur *domain.Record
-		for i := range all {
-			if all[i].ID == id {
-				cur = &all[i]
-				break
-			}
-			prev = &all[i]
+		byID := make(map[string]domain.Record, len(all))
+		for _, t := range all {
+			byID[t.ID] = t
 		}
-		if cur == nil {
+		cur, ok := byID[id]
+		if !ok {
 			return Result{}, store.ErrNotFound
 		}
-		if prev == nil {
-			return Result{ActionID: actionID, Message: "Cannot indent top task"}, nil
+		curParent := cur.StringProp("parentId")
+		if curParent != "" {
+			if _, exists := byID[curParent]; !exists {
+				curParent = ""
+			}
 		}
-		newLevel := prev.IntProp("level") + 1
-		if newLevel < 2 {
-			newLevel = 2
+		// Find cur's immediately preceding sibling under the same parent in true visual order.
+		sibs := orderedTaskChildren(all, byID, curParent)
+		curPos := -1
+		for i, s := range sibs {
+			if s.ID == cur.ID {
+				curPos = i
+				break
+			}
+		}
+		if curPos <= 0 {
+			return Result{ActionID: actionID, Message: "Cannot indent: no previous sibling"}, nil
+		}
+		prevSib := sibs[curPos-1]
+		newParentLevel := prevSib.IntProp("level")
+		if newParentLevel < 1 {
+			newParentLevel = 1
+		}
+		newLevel := newParentLevel + 1
+		oldLevel := cur.IntProp("level")
+		if oldLevel < 1 {
+			oldLevel = 1
+		}
+		deltaLevel := newLevel - oldLevel
+
+		// Append cur as the LAST child of prevSib so cur stays on the EXACT same visual row!
+		prevKids := orderedTaskChildren(all, byID, prevSib.ID)
+		newOrder := 10
+		for _, k := range prevKids {
+			if o := k.IntProp("order"); o >= newOrder {
+				newOrder = o + 10
+			}
 		}
 		updated, err := d.store.Patch(ctx, cur.Ref(), map[string]any{
-			"parentId": prev.ID,
+			"parentId": prevSib.ID,
 			"level":    newLevel,
+			"order":    newOrder,
 		})
 		if err != nil {
 			return Result{}, err
 		}
-		_, _ = d.store.Relate(ctx, cur.Ref(), "child_of", prev.Ref(), nil)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Indented %s under %s", cur.ID, prev.ID), Data: updated}, nil
+		if deltaLevel != 0 {
+			shiftDescendantLevels(ctx, d.store, cur.ID, deltaLevel)
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Indented %s under %s", cur.Title(), prevSib.Title()), Data: updated}, nil
 
 	case "task.outdent":
 		id := strArg(args, "id")
-		cur, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
+		all, err := d.store.List(ctx, domain.Query{Kind: "task"})
 		if err != nil {
 			return Result{}, err
+		}
+		byID := make(map[string]domain.Record, len(all))
+		for _, t := range all {
+			byID[t.ID] = t
+		}
+		cur, ok := byID[id]
+		if !ok {
+			return Result{}, store.ErrNotFound
 		}
 		pid := cur.StringProp("parentId")
-		if pid == "" {
+		parent, hasParent := byID[pid]
+		if pid == "" || !hasParent {
 			return Result{ActionID: actionID, Message: "Already a top-level task"}, nil
 		}
-		newParent := ""
-		newLevel := 1
-		if parent, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: pid}); err == nil {
-			newParent = parent.StringProp("parentId")
-			newLevel = parent.IntProp("level")
-			if newLevel < 1 {
-				newLevel = 1
+		grandparentID := parent.StringProp("parentId")
+		if grandparentID != "" {
+			if _, exists := byID[grandparentID]; !exists {
+				grandparentID = ""
 			}
 		}
-		updated, err := d.store.Patch(ctx, cur.Ref(), map[string]any{
-			"parentId": newParent,
-			"level":    newLevel,
-		})
-		if err != nil {
-			return Result{}, err
+		newLevel := parent.IntProp("level")
+		if newLevel < 1 {
+			newLevel = 1
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Outdented %s to level %d", cur.ID, newLevel), Data: updated}, nil
+		oldLevel := cur.IntProp("level")
+		if oldLevel < 1 {
+			oldLevel = 2
+		}
+		deltaLevel := newLevel - oldLevel
+
+		// Capture siblings that currently sit visually AFTER cur under parent.
+		// Adopting them as trailing children of cur keeps BOTH cur AND every following
+		// sibling on their EXACT same visual row & indentation level (Workflowy/Logseq invariant)!
+		parentKids := orderedTaskChildren(all, byID, parent.ID)
+		var afterSibs []domain.Record
+		seenCur := false
+		for _, k := range parentKids {
+			if k.ID == cur.ID {
+				seenCur = true
+				continue
+			}
+			if seenCur {
+				afterSibs = append(afterSibs, k)
+			}
+		}
+
+		// Shift cur's existing descendants first (before adopting afterSibs, whose level does NOT change).
+		if deltaLevel != 0 {
+			shiftDescendantLevels(ctx, d.store, cur.ID, deltaLevel)
+		}
+
+		// Reindex grandparent's children with cur inserted IMMEDIATELY AFTER parent so cur stays in place!
+		gpKids := orderedTaskChildren(all, byID, grandparentID)
+		newGPOrder := make([]domain.Record, 0, len(gpKids)+1)
+		inserted := false
+		for _, k := range gpKids {
+			if k.ID == cur.ID {
+				continue
+			}
+			newGPOrder = append(newGPOrder, k)
+			if k.ID == parent.ID {
+				newGPOrder = append(newGPOrder, cur)
+				inserted = true
+			}
+		}
+		if !inserted {
+			newGPOrder = append(newGPOrder, cur)
+		}
+
+		var updated domain.Record
+		for i, k := range newGPOrder {
+			ord := (i + 1) * 10
+			if k.ID == cur.ID {
+				updated, err = d.store.Patch(ctx, cur.Ref(), map[string]any{
+					"parentId": grandparentID,
+					"level":    newLevel,
+					"order":    ord,
+				})
+				if err != nil {
+					return Result{}, err
+				}
+			} else if k.IntProp("order") != ord {
+				_, _ = d.store.SetProperty(ctx, k.Ref(), "order", ord)
+			}
+		}
+
+		// Attach any following siblings as trailing children of cur (same row, same level!).
+		if len(afterSibs) > 0 {
+			curKids := orderedTaskChildren(all, byID, cur.ID)
+			nextOrd := 10
+			for _, k := range curKids {
+				if o := k.IntProp("order"); o >= nextOrd {
+					nextOrd = o + 10
+				}
+			}
+			for _, sib := range afterSibs {
+				_, _ = d.store.Patch(ctx, sib.Ref(), map[string]any{
+					"parentId": cur.ID,
+					"level":    newLevel + 1,
+					"order":    nextOrd,
+				})
+				nextOrd += 10
+			}
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Outdented %s to level %d", cur.Title(), newLevel), Data: updated}, nil
 
 	case "task.mark_today":
 		id := strArg(args, "id")
@@ -1306,30 +1412,76 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "step.create":
 		pipeID := strArg(args, "pipelineId")
 		name := strArg(args, "name")
-		if pipeID == "" || name == "" {
-			return Result{}, errors.New("pipelineId and name are required")
+		if name == "" {
+			return Result{}, errors.New("name is required")
 		}
-		order := intArg(args, "order")
-		if order == 0 {
-			existing, _ := d.store.List(ctx, domain.Query{Kind: "step", Filters: map[string]string{"pipelineId": pipeID}})
-			order = (len(existing) + 1) * 10
+		stepKind := strArg(args, "stepKind")
+		if stepKind == "" {
+			stepKind = "agent"
 		}
 		rec, err := d.store.Create(ctx, "step", "", map[string]any{
-			"pipelineId": pipeID,
-			"name":       name,
-			"title":      name,
-			"expect":     strArg(args, "expect"),
-			"action":     strArg(args, "action"),
-			"stepKind":   strArg(args, "stepKind"),
-			"harness":    strArg(args, "harness"),
-			"prompt":     strArg(args, "prompt"),
-			"command":    strArg(args, "command"),
-			"order":      order,
+			"name":     name,
+			"title":    name,
+			"expect":   strArg(args, "expect"),
+			"action":   strArg(args, "action"),
+			"stepKind": stepKind,
+			"harness":  strArg(args, "harness"),
+			"prompt":   strArg(args, "prompt"),
+			"command":  strArg(args, "command"),
 		})
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Added step %s to %s", rec.Title(), pipeID), Data: rec}, nil
+		if pipeID != "" {
+			order := intArg(args, "order")
+			if order <= 0 {
+				if pipeRec, perr := d.store.Get(ctx, domain.Ref{Kind: "pipeline", ID: pipeID}); perr == nil {
+					existing, _ := pipeline.LoadStepRecords(ctx, d.store, pipeRec)
+					order = (len(existing) + 1) * 10
+				} else {
+					order = 10
+				}
+			}
+			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pipeline", ID: pipeID}, "has_step", rec.Ref(), map[string]any{"order": order})
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Created & attached step %s to %s", rec.Title(), pipeID), Data: rec}, nil
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created reusable step %s", rec.Title()), Data: rec}, nil
+
+	case "pipeline.attach_step":
+		pipeID := strArg(args, "pipelineId")
+		stepID := strArg(args, "stepId")
+		if pipeID == "" || stepID == "" {
+			return Result{}, errors.New("pipelineId and stepId are required")
+		}
+		pipeRec, err := d.store.Get(ctx, domain.Ref{Kind: "pipeline", ID: pipeID})
+		if err != nil {
+			return Result{}, err
+		}
+		stepRec, err := d.store.Get(ctx, domain.Ref{Kind: "step", ID: stepID})
+		if err != nil {
+			return Result{}, err
+		}
+		order := intArg(args, "order")
+		if order <= 0 {
+			existing, _ := pipeline.LoadStepRecords(ctx, d.store, pipeRec)
+			order = (len(existing) + 1) * 10
+		}
+		rel, err := d.store.Relate(ctx, pipeRec.Ref(), "has_step", stepRec.Ref(), map[string]any{"order": order})
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached step %s to %s (order=%d)", stepRec.Title(), pipeRec.Title(), order), Data: rel}, nil
+
+	case "pipeline.detach_step":
+		pipeID := strArg(args, "pipelineId")
+		stepID := strArg(args, "stepId")
+		if pipeID == "" || stepID == "" {
+			return Result{}, errors.New("pipelineId and stepId are required")
+		}
+		if err := d.store.Unrelate(ctx, domain.Ref{Kind: "pipeline", ID: pipeID}, "has_step", domain.Ref{Kind: "step", ID: stepID}); err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Detached step %s from %s (step preserved)", stepID, pipeID)}, nil
 
 	case "step.move":
 		id := strArg(args, "id")
@@ -1338,14 +1490,28 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		pipeID := cur.StringProp("pipelineId")
-		steps, err := d.store.List(ctx, domain.Query{Kind: "step", Filters: map[string]string{"pipelineId": pipeID}})
+		pipeID := strArg(args, "pipelineId")
+		if pipeID == "" {
+			pipeID = cur.StringProp("pipelineId")
+		}
+		if pipeID == "" {
+			// Infer from first incoming has_step relation.
+			rels, _ := d.store.Related(ctx, cur.Ref(), "has_step")
+			for _, r := range rels {
+				if r.To == cur.Ref() && r.From.Kind == "pipeline" {
+					pipeID = r.From.ID
+					break
+				}
+			}
+		}
+		pipeRec, err := d.store.Get(ctx, domain.Ref{Kind: "pipeline", ID: pipeID})
 		if err != nil {
 			return Result{}, err
 		}
-		sort.SliceStable(steps, func(i, j int) bool {
-			return steps[i].IntProp("order") < steps[j].IntProp("order")
-		})
+		steps, err := pipeline.LoadStepRecords(ctx, d.store, pipeRec)
+		if err != nil {
+			return Result{}, err
+		}
 		idx := -1
 		for i, s := range steps {
 			if s.ID == id {
@@ -1363,10 +1529,10 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if swapIdx >= 0 && swapIdx < len(steps) {
 			steps[idx], steps[swapIdx] = steps[swapIdx], steps[idx]
 			for i, s := range steps {
-				_, _ = d.store.SetProperty(ctx, s.Ref(), "order", (i+1)*10)
+				_, _ = d.store.Relate(ctx, pipeRec.Ref(), "has_step", s.Ref(), map[string]any{"order": (i + 1) * 10})
 			}
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Moved step %s %s", cur.Title(), dir)}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Moved step %s %s in %s", cur.Title(), dir, pipeRec.Title())}, nil
 
 	case "schedule.create":
 		title := strArg(args, "title")
@@ -1540,6 +1706,53 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	}
 
 	return Result{}, fmt.Errorf("no handler registered for action %q", actionID)
+}
+
+func orderedTaskChildren(all []domain.Record, byID map[string]domain.Record, parentID string) []domain.Record {
+	var kids []domain.Record
+	for _, t := range all {
+		pid := t.StringProp("parentId")
+		if pid != "" {
+			if _, ok := byID[pid]; !ok {
+				pid = ""
+			}
+		}
+		if pid == parentID {
+			kids = append(kids, t)
+		}
+	}
+	sort.SliceStable(kids, func(i, j int) bool {
+		oi, oj := kids[i].IntProp("order"), kids[j].IntProp("order")
+		if oi != oj {
+			if oi == 0 {
+				return false
+			}
+			if oj == 0 {
+				return true
+			}
+			return oi < oj
+		}
+		return kids[i].CreatedAt.Before(kids[j].CreatedAt)
+	})
+	return kids
+}
+
+func shiftDescendantLevels(ctx context.Context, st *store.Store, rootID string, delta int) {
+	tree, err := st.TaskTree(ctx, rootID)
+	if err != nil || len(tree) <= 1 {
+		return
+	}
+	for _, desc := range tree[1:] {
+		lvl := desc.IntProp("level")
+		if lvl < 1 {
+			lvl = 2
+		}
+		next := lvl + delta
+		if next < 1 {
+			next = 1
+		}
+		_, _ = st.SetProperty(ctx, desc.Ref(), "level", next)
+	}
 }
 
 func (d *Dispatcher) taskCascadeDoneEnabled(ctx context.Context) bool {

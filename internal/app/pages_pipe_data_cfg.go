@@ -155,7 +155,7 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 	stepsFocused := !a.ui.tasksDrawerFocus && a.ui.pipeFocusSteps
 	if stepsFocused {
 		sx := a.screen.DrawBadge(padX, y, padX+contentW, "STEPS · FOCUSED", pal.Bg, pal.Focus, true) + 1
-		a.screen.DrawTruncated(sx, y, contentW-(sx-padX), "o add · e edit · J/K reorder · d del · tab runs", pal.Text, pal.Bg, vt.AttrBold)
+		a.screen.DrawTruncated(sx, y, contentW-(sx-padX), "o new · A attach existing · e edit · J/K reorder · x detach · d del · tab runs", pal.Text, pal.Bg, vt.AttrBold)
 	} else {
 		a.screen.DrawTruncated(padX, y, contentW, runLabel+"  (tab edit steps)", pal.Cyan, pal.Bg, vt.AttrBold)
 	}

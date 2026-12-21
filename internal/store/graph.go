@@ -188,6 +188,40 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 	return nil
 }
 
+// BackfillPipelineStepRelations migrates any legacy 1:N `step.pipelineId` references
+// into ordered many-to-many `pipeline -[has_step {order}]-> step` relations so every
+// step can be freely reused across multiple pipelines in independent positions.
+func (s *Store) BackfillPipelineStepRelations(ctx context.Context) error {
+	steps, err := s.List(ctx, domain.Query{Kind: "step"})
+	if err != nil {
+		return err
+	}
+	for _, stp := range steps {
+		pid := strings.TrimSpace(stp.StringProp("pipelineId"))
+		if pid == "" {
+			continue
+		}
+		pipeRef := domain.Ref{Kind: "pipeline", ID: pid}
+		existing, _ := s.Related(ctx, pipeRef, "has_step")
+		already := false
+		for _, rel := range existing {
+			if rel.From == pipeRef && rel.To == stp.Ref() {
+				already = true
+				break
+			}
+		}
+		if already {
+			continue
+		}
+		order := stp.IntProp("order")
+		if order <= 0 {
+			order = (len(existing) + 1) * 10
+		}
+		_, _ = s.Relate(ctx, pipeRef, "has_step", stp.Ref(), map[string]any{"order": order})
+	}
+	return nil
+}
+
 // ConnectedGraph returns the hydrated 1-hop direct and optional 2-hop indirect
 // relation graph around ref across all noun kinds.
 func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int) (ConnectedGraph, error) {

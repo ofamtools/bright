@@ -760,13 +760,12 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "question", Required: true}},
 		},
 
-		// 8) First-Class Pipeline Steps (minor.step)
+		// 8) First-Class Reusable Pipeline Steps (minor.step — M:N via has_step)
 		{
 			ID: "step.create", Noun: "step", Verb: "create",
-			Title: "Add pipeline step", Description: "Create a first-class step belonging to a pipeline.",
+			Title: "Create reusable pipeline step", Description: "Create a standalone reusable step and optionally attach it to a pipeline via a has_step relation.",
 			Tier: "atomic", Mode: "minor.step",
 			Params: []ParamSpec{
-				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Required: true},
 				{Name: "name", Type: "string", Required: true},
 				{Name: "stepKind", Type: "string", Enum: []string{"agent", "shell", "gate", "record"}, Default: "agent"},
 				{Name: "harness", Type: "ref", TargetKind: "harness"},
@@ -774,16 +773,39 @@ func BuiltinActions() []ActionSpec {
 				{Name: "command", Type: "string"},
 				{Name: "expect", Type: "string"},
 				{Name: "action", Type: "string"},
-				{Name: "order", Type: "int"},
+				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Description: "Optional pipeline to attach this step to via has_step"},
+				{Name: "order", Type: "int", Description: "Optional position order on the has_step relation"},
 			},
 		},
 		{
 			ID: "step.move", Noun: "step", Verb: "move",
-			Title: "Reorder pipeline step", Description: "Move a pipeline step up or down in execution order.",
+			Title: "Reorder pipeline step", Description: "Move a step up or down in a specific pipeline's has_step order without affecting other pipelines.",
 			Tier: "atomic", Mode: "minor.step",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "step", Required: true},
 				{Name: "direction", Type: "string", Enum: []string{"up", "down"}, Required: true},
+				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Description: "Pipeline whose has_step order to update"},
+			},
+		},
+		{
+			ID: "pipeline.attach_step", Noun: "pipeline", Verb: "attach_step",
+			Title: "Attach reusable step to pipeline", Description: "Attach any existing standalone step to a pipeline via an ordered has_step relation (many-to-many).",
+			Tier: "atomic", Mode: "minor.step", DefaultKey: "A", ShortLabel: "attach step",
+			When: "focusedKind==step",
+			Params: []ParamSpec{
+				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Required: true},
+				{Name: "stepId", Type: "ref", TargetKind: "step", Required: true},
+				{Name: "order", Type: "int", Description: "Optional position order in this pipeline"},
+			},
+		},
+		{
+			ID: "pipeline.detach_step", Noun: "pipeline", Verb: "detach_step",
+			Title: "Detach step from pipeline", Description: "Remove a step from this pipeline's has_step relations without deleting the reusable step record.",
+			Tier: "atomic", Mode: "minor.step", DefaultKey: "x", ShortLabel: "detach step",
+			When: "focusedKind==step",
+			Params: []ParamSpec{
+				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Required: true},
+				{Name: "stepId", Type: "ref", TargetKind: "step", Required: true},
 			},
 		},
 

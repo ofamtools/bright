@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/mux"
+	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
 	"bright/internal/textedit"
@@ -643,20 +644,11 @@ func (a *App) stepsForSelectedPipeline() []domain.Record {
 		return nil
 	}
 	selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
-	var out []domain.Record
-	for _, s := range a.ui.cache.steps {
-		if s.StringProp("pipelineId") == selPipe.ID {
-			out = append(out, s)
-		}
+	recs, err := pipeline.LoadStepRecords(context.Background(), a.store, selPipe)
+	if err != nil {
+		return nil
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		oi, oj := out[i].IntProp("order"), out[j].IntProp("order")
-		if oi != oj {
-			return oi < oj
-		}
-		return out[i].ID < out[j].ID
-	})
-	return out
+	return recs
 }
 
 func (a *App) focusedRecord() (domain.Record, bool) {
@@ -769,8 +761,8 @@ func (a *App) currentFacts() domain.Facts {
 	var pos, n int
 	if buf := a.inputBuffer(); buf != nil && (facts.MajorMode == "insert" || a.ui.overlay == overlayInput) {
 		pos, n = buf.Cursor(), buf.Len()
-	} else if t := a.motionTarget(facts); t.index != nil {
-		pos, n = *t.index, t.size
+	} else if t := a.motionTarget(facts); motionTargetHasCursor(t) {
+		pos, n = motionTargetPos(t), t.size
 	}
 	facts.Empty = n == 0
 	facts.AtTop = pos <= 0

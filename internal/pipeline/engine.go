@@ -583,20 +583,90 @@ func (e *Engine) persistRun(ctx context.Context, ref domain.Ref, status, curStep
 
 // LoadSteps prefers first-class `kind="step"` records belonging to pipeRec (sorted by `order`),
 // falling back to the embedded `steps` JSON array when no standalone step records exist.
+// LoadStepRecords resolves the ordered step records attached to pipeRec via many-to-many
+// `has_step` relations (ordered by edge `meta.order`), falling back to legacy `pipelineId`
+// links only if no `has_step` relations exist yet.
+func LoadStepRecords(ctx context.Context, st *store.Store, pipeRec domain.Record) ([]domain.Record, error) {
+	if st == nil {
+		return nil, nil
+	}
+	rels, err := st.Related(ctx, pipeRec.Ref(), "has_step")
+	if err == nil {
+		type orderedStep struct {
+			rec   domain.Record
+			order int
+		}
+		var attached []orderedStep
+		seen := map[string]bool{}
+		for _, rel := range rels {
+			if rel.From != pipeRec.Ref() || rel.To.Kind != "step" || seen[rel.To.ID] {
+				continue
+			}
+			rec, gerr := st.Get(ctx, rel.To)
+			if gerr != nil {
+				continue
+			}
+			seen[rel.To.ID] = true
+			ord := relationOrder(rel.Meta, rec.IntProp("order"))
+			attached = append(attached, orderedStep{rec: rec, order: ord})
+		}
+		if len(attached) > 0 {
+			sort.SliceStable(attached, func(i, j int) bool {
+				if attached[i].order != attached[j].order {
+					return attached[i].order < attached[j].order
+				}
+				return attached[i].rec.ID < attached[j].rec.ID
+			})
+			out := make([]domain.Record, len(attached))
+			for i, item := range attached {
+				out[i] = item.rec
+			}
+			return out, nil
+		}
+	}
+
+	// Legacy 1:N fallback for records/tests that set step.pipelineId directly.
+	recs, err := st.List(ctx, domain.Query{
+		Kind:    "step",
+		Filters: map[string]string{"pipelineId": pipeRec.ID},
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(recs, func(i, j int) bool {
+		oi, oj := recs[i].IntProp("order"), recs[j].IntProp("order")
+		if oi != oj {
+			return oi < oj
+		}
+		return recs[i].ID < recs[j].ID
+	})
+	return recs, nil
+}
+
+func relationOrder(meta map[string]any, fallback int) int {
+	if meta != nil {
+		switch v := meta["order"].(type) {
+		case int:
+			if v > 0 {
+				return v
+			}
+		case int64:
+			if v > 0 {
+				return int(v)
+			}
+		case float64:
+			if v > 0 {
+				return int(v)
+			}
+		}
+	}
+	return fallback
+}
+
 func LoadSteps(ctx context.Context, st *store.Store, pipeRec domain.Record) []StepSpec {
 	if st != nil {
-		recs, err := st.List(ctx, domain.Query{
-			Kind:    "step",
-			Filters: map[string]string{"pipelineId": pipeRec.ID},
-		})
+		recs, err := LoadStepRecords(ctx, st, pipeRec)
 		if err == nil && len(recs) > 0 {
-			sort.SliceStable(recs, func(i, j int) bool {
-				oi, oj := recs[i].IntProp("order"), recs[j].IntProp("order")
-				if oi != oj {
-					return oi < oj
-				}
-				return recs[i].ID < recs[j].ID
-			})
 			out := make([]StepSpec, 0, len(recs))
 			for _, rec := range recs {
 				name := rec.StringProp("name")

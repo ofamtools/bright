@@ -694,11 +694,18 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		a.ui.winPrefixPending = true
 		return
 	}
-	if k.Name == "backtab" && a.ui.tasksDrawerOpen {
-		a.ui.vimCount = 0
-		a.ui.tasksDrawerFocus = !a.ui.tasksDrawerFocus
-		a.setStatus(a.focusPaneLabel(), false)
-		return
+	if k.Name == "backtab" {
+		if a.taskFocusActive() {
+			a.ui.vimCount = 0
+			a.indentTaskInPlace(true)
+			return
+		}
+		if a.ui.tasksDrawerOpen {
+			a.ui.vimCount = 0
+			a.ui.tasksDrawerFocus = !a.ui.tasksDrawerFocus
+			a.setStatus(a.focusPaneLabel(), false)
+			return
+		}
 	}
 
 	if a.keymap.Pending() == "" {
@@ -722,6 +729,10 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		}
 
 		if !a.ui.tasksDrawerFocus && a.ui.page == pagePipelines && a.ui.pipeFocusSteps {
+			var selPipeID string
+			if len(a.ui.cache.pipelines) > 0 {
+				selPipeID = a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))].ID
+			}
 			switch k.Name {
 			case "o":
 				a.ui.vimCount = 0
@@ -730,14 +741,14 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			case "J":
 				a.ui.vimCount = 0
 				if rec, ok := a.focusedRecord(); ok && rec.Kind == "step" {
-					a.runAction("step.move", map[string]any{"id": rec.ID, "direction": "down"})
+					a.runAction("step.move", map[string]any{"id": rec.ID, "direction": "down", "pipelineId": selPipeID})
 					a.moveCursor(1)
 				}
 				return
 			case "K":
 				a.ui.vimCount = 0
 				if rec, ok := a.focusedRecord(); ok && rec.Kind == "step" {
-					a.runAction("step.move", map[string]any{"id": rec.ID, "direction": "up"})
+					a.runAction("step.move", map[string]any{"id": rec.ID, "direction": "up", "pipelineId": selPipeID})
 					a.moveCursor(-1)
 				}
 				return
@@ -769,7 +780,9 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			return
 		case "tab":
 			a.ui.vimCount = 0
-			if a.ui.page == pageFeed {
+			if a.taskFocusActive() {
+				a.indentTaskInPlace(false)
+			} else if a.ui.page == pageFeed {
 				a.openTaskPickerForFeed()
 			} else if a.ui.page == pagePipelines {
 				a.ui.pipeFocusSteps = !a.ui.pipeFocusSteps
@@ -987,6 +1000,29 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 			return
 		}
 		a.openPomodoroPicker()
+		return
+	case "task.indent":
+		a.indentTaskInPlace(false)
+		return
+	case "task.outdent":
+		a.indentTaskInPlace(true)
+		return
+	case "pipeline.attach_step":
+		if len(a.ui.cache.pipelines) == 0 {
+			a.setStatus("No pipelines available", true)
+			return
+		}
+		selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
+		a.openAttachStepPicker(selPipe)
+		return
+	case "pipeline.detach_step":
+		if len(a.ui.cache.pipelines) == 0 {
+			return
+		}
+		selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
+		if rec, ok := a.focusedRecord(); ok && rec.Kind == "step" {
+			a.runAction("pipeline.detach_step", map[string]any{"pipelineId": selPipe.ID, "stepId": rec.ID})
+		}
 		return
 	case "pipeline.pick":
 		if id := domain.FormatValue(args["id"]); id != "" {
@@ -1431,6 +1467,43 @@ func (a *App) handleTaskEditKey(k keymap.Key) {
 		a.commitTaskEdit()
 		a.insertTaskRelative(false)
 		return
+
+	case "tab":
+		// Tab indents the task in place while staying in INSERT mode at the same text cursor!
+		a.indentTaskInPlace(false)
+		return
+
+	case "backtab":
+		// Shift+Tab dedents the task in place while staying in INSERT mode at the same text cursor!
+		a.indentTaskInPlace(true)
+		return
+	}
+}
+
+func (a *App) indentTaskInPlace(outdent bool) {
+	a.refreshCacheIfNeeded()
+	targetID := ""
+	if a.ui.taskEditing && a.ui.taskEditID != "" {
+		targetID = a.ui.taskEditID
+		// Persist any in-progress title edits without leaving INSERT mode!
+		_, _ = a.store.SetProperty(context.Background(), domain.Ref{Kind: "task", ID: targetID}, "title", a.ui.taskEditBuf.String())
+	} else if rec, ok := a.focusedRecord(); ok && rec.Kind == "task" {
+		targetID = rec.ID
+	}
+	if targetID == "" {
+		return
+	}
+	act := "task.indent"
+	if outdent {
+		act = "task.outdent"
+	}
+	a.runAction(act, map[string]any{"id": targetID})
+	a.refreshCacheIfNeeded()
+	for i, t := range a.ui.cache.tasks {
+		if t.ID == targetID {
+			a.ui.taskIdx = i
+			break
+		}
 	}
 }
 

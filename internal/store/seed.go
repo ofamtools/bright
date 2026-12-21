@@ -149,7 +149,11 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}
 	// Materialize all existing ref properties into bidirectional relation edges so
 	// every record immediately surfaces dynamic connected sections on its Show page.
-	return s.BackfillRefRelations(ctx)
+	if err := s.BackfillRefRelations(ctx); err != nil {
+		return err
+	}
+	// Ensure legacy 1:N step.pipelineId links are represented as M:N `has_step` relations.
+	return s.BackfillPipelineStepRelations(ctx)
 }
 
 func seedDefaultTags(ctx context.Context, s *Store) error {
@@ -259,19 +263,21 @@ func seedDefaultPipelines(ctx context.Context, s *Store) error {
 	}
 	for i, stp := range tddSteps {
 		stepID, _ := stp["id"].(string)
-		if err := ensure(ctx, s, "step", "step-tdd-"+stepID, map[string]any{
-			"pipelineId": "pipe-tdd-7step",
-			"order":      (i + 1) * 10,
-			"name":       stp["name"],
-			"title":      stp["name"],
-			"stepKind":   stp["kind"],
-			"harness":    stp["harness"],
-			"prompt":     stp["prompt"],
-			"command":    stp["command"],
-			"expect":     stp["expect"],
-			"action":     stp["action"],
-			"args":       stp["args"],
+		fullStepID := "step-tdd-" + stepID
+		if err := ensure(ctx, s, "step", fullStepID, map[string]any{
+			"name":     stp["name"],
+			"title":    stp["name"],
+			"stepKind": stp["kind"],
+			"harness":  stp["harness"],
+			"prompt":   stp["prompt"],
+			"command":  stp["command"],
+			"expect":   stp["expect"],
+			"action":   stp["action"],
+			"args":     stp["args"],
 		}); err != nil {
+			return err
+		}
+		if err := ensureHasStep(ctx, s, "pipe-tdd-7step", fullStepID, (i+1)*10); err != nil {
 			return err
 		}
 	}
@@ -297,21 +303,36 @@ func seedDefaultPipelines(ctx context.Context, s *Store) error {
 	}
 	for i, stp := range delegateSteps {
 		stepID, _ := stp["id"].(string)
-		if err := ensure(ctx, s, "step", "step-del-"+stepID, map[string]any{
-			"pipelineId": "pipe-delegate",
-			"order":      (i + 1) * 10,
-			"name":       stp["name"],
-			"title":      stp["name"],
-			"stepKind":   stp["kind"],
-			"harness":    stp["harness"],
-			"prompt":     stp["prompt"],
-			"action":     stp["action"],
-			"args":       stp["args"],
+		fullStepID := "step-del-" + stepID
+		if err := ensure(ctx, s, "step", fullStepID, map[string]any{
+			"name":     stp["name"],
+			"title":    stp["name"],
+			"stepKind": stp["kind"],
+			"harness":  stp["harness"],
+			"prompt":   stp["prompt"],
+			"action":   stp["action"],
+			"args":     stp["args"],
 		}); err != nil {
+			return err
+		}
+		if err := ensureHasStep(ctx, s, "pipe-delegate", fullStepID, (i+1)*10); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func ensureHasStep(ctx context.Context, s *Store, pipeID, stepID string, order int) error {
+	pipeRef := domain.Ref{Kind: "pipeline", ID: pipeID}
+	stepRef := domain.Ref{Kind: "step", ID: stepID}
+	rels, _ := s.Related(ctx, pipeRef, "has_step")
+	for _, r := range rels {
+		if r.From == pipeRef && r.To == stepRef {
+			return nil
+		}
+	}
+	_, err := s.Relate(ctx, pipeRef, "has_step", stepRef, map[string]any{"order": order})
+	return err
 }
 
 // Upgrade only legacy schemas. Write the labelProp marker last so an
@@ -467,13 +488,11 @@ func defaultNouns() []domain.NounSchema {
 			Plural:      "Pipeline Steps",
 			Icon:        "→",
 			Color:       "cyan",
-			Description: "First-class editable steps belonging to a pipeline (shell, gate, record, or agent).",
+			Description: "Standalone reusable pipeline steps (shell, gate, record, or agent) attached many-to-many via has_step relations.",
 			MinorMode:   "minor.step",
-			Columns:     []string{"name", "order", "stepKind", "harness", "pipelineId"},
+			Columns:     []string{"name", "stepKind", "harness", "command"},
 			Properties: []domain.PropertySpec{
 				{Name: "name", Type: domain.PropString},
-				{Name: "pipelineId", Type: domain.PropRef, TargetKind: "pipeline"},
-				{Name: "order", Type: domain.PropInt, Default: 10},
 				{Name: "stepKind", Type: domain.PropEnum, Options: []string{"agent", "shell", "gate", "record"}, Default: "agent"},
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
 				{Name: "prompt", Type: domain.PropText},

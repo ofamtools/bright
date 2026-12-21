@@ -337,3 +337,37 @@ func (a *App) openPipelineJumpPicker() {
 		}
 	})
 }
+
+func (a *App) openAttachStepPicker(pipe domain.Record) {
+	if len(a.ui.cache.steps) == 0 {
+		a.setStatus("No reusable steps exist yet — press o to create one", true)
+		return
+	}
+	items := make([]pickerItem, 0, len(a.ui.cache.steps))
+	for _, stp := range a.ui.cache.steps {
+		kind := stp.StringProp("stepKind")
+		if kind == "" {
+			kind = "agent"
+		}
+		detail := stp.StringProp("harness")
+		if detail == "" {
+			detail = stp.StringProp("command")
+		}
+		if detail == "" {
+			detail = stp.StringProp("prompt")
+		}
+		items = append(items, pickerItem{
+			id:     stp.ID,
+			label:  stp.Title(),
+			badge:  kind,
+			detail: detail,
+			color:  "cyan",
+		})
+	}
+	a.openPicker("Attach Reusable Step -> "+pipe.Title(), "Pick any existing step (many-to-many)", items, func(it pickerItem) {
+		a.runAction("pipeline.attach_step", map[string]any{
+			"pipelineId": pipe.ID,
+			"stepId":     it.id,
+		})
+	})
+}
