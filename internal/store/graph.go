@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -34,81 +35,12 @@ type refEdge struct {
 	target domain.Ref
 }
 
-// standardRefTargets maps universal cross-noun reference property names to their target noun kind
-// so even schemaless or user-defined records automatically join the connected graph.
-var standardRefTargets = map[string]string{
-	"taskId":            "task",
-	"paneId":            "pane",
-	"activePaneId":      "pane",
-	"pipelineId":        "pipeline",
-	"defaultPipelineId": "pipeline",
-	"runId":             "run",
-	"turnId":            "turn",
-	"harness":           "harness",
-	"profileId":         "profile",
-	"documentId":        "document",
-	"prId":              "pr",
-	"questionId":        "question",
-	"scheduleId":        "schedule",
-	"pomodoroId":        "pomodoro",
-	"repoId":            "repo",
-	"worktreeId":        "worktree",
-}
-
 func refEdgesForRecord(schema domain.NounSchema, rec domain.Record) []refEdge {
-	targetByProp := map[string]string{}
-	for k, v := range standardRefTargets {
-		targetByProp[k] = v
-	}
-	if rec.Kind != "" {
-		targetByProp["parentId"] = rec.Kind
-	}
-	if schema.ParentProp != "" && rec.Kind != "" {
-		targetByProp[schema.ParentProp] = rec.Kind
-	}
-	for _, ps := range schema.Properties {
-		if ps.Type == domain.PropRef && ps.TargetKind != "" {
-			targetByProp[ps.Name] = ps.TargetKind
-		}
-	}
-
 	var out []refEdge
-	seen := map[string]bool{}
-	add := func(prop, kind, id string) {
-		kind = strings.TrimSpace(kind)
-		id = strings.TrimSpace(id)
-		if kind == "" || id == "" {
-			return
-		}
-		tgt := domain.Ref{Kind: kind, ID: id}
-		if tgt == rec.Ref() {
-			return
-		}
-		key := prop + "|" + tgt.String()
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		out = append(out, refEdge{prop: prop, target: tgt})
-	}
-
-	for prop, raw := range rec.Props {
-		targetKind := targetByProp[prop]
-		if targetKind == "" {
-			continue
-		}
-		switch v := raw.(type) {
-		case string:
-			add(prop, targetKind, v)
-		case []string:
-			for _, id := range v {
-				add(prop, targetKind, id)
-			}
-		case []any:
-			for _, item := range v {
-				if id, ok := item.(string); ok {
-					add(prop, targetKind, id)
-				}
+	for prop := range rec.Props {
+		for target := range domain.PropertyRefs(schema, rec, prop) {
+			if target != rec.Ref() {
+				out = append(out, refEdge{prop: prop, target: target})
 			}
 		}
 	}
@@ -284,7 +216,7 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 		neighbors := make([]ConnectedNode, len(g.Direct))
 		copy(neighbors, g.Direct)
 		sort.SliceStable(neighbors, func(i, j int) bool {
-			return hubRank(neighbors[i].Record.Kind) < hubRank(neighbors[j].Record.Kind)
+			return domain.HubRank(neighbors[i].Record.Kind) < domain.HubRank(neighbors[j].Record.Kind)
 		})
 
 		seenIndirect := map[domain.Ref]bool{}
@@ -294,7 +226,7 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 				break
 			}
 			// Skip traversing through global hub nouns unless the root itself is that hub.
-			if hubRank(nb.Record.Kind) >= 2 && root.Kind != nb.Record.Kind {
+			if domain.HubRank(nb.Record.Kind) >= 2 && root.Kind != nb.Record.Kind {
 				continue
 			}
 			nbRels, err := s.relatedLocked(ctx, nb.Record.Ref())
@@ -338,13 +270,18 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 }
 
 func (s *Store) relatedLocked(ctx context.Context, ref domain.Ref) ([]domain.Relation, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at
-		 FROM relations
-		 WHERE (from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)
-		 ORDER BY created_at DESC`,
-		ref.Kind, ref.ID, ref.Kind, ref.ID,
-	)
+	return s.relationsLocked(ctx, " WHERE (from_kind=? AND from_id=?) OR (to_kind=? AND to_id=?)", ref.Kind, ref.ID, ref.Kind, ref.ID)
+}
+
+// AllRelations returns newest edges first for the shared UI index.
+func (s *Store) AllRelations(ctx context.Context) ([]domain.Relation, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.relationsLocked(ctx, "")
+}
+
+func (s *Store) relationsLocked(ctx context.Context, where string, args ...any) ([]domain.Relation, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at FROM relations`+where+" ORDER BY created_at DESC, from_kind, from_id, edge, to_kind, to_id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -370,17 +307,6 @@ func (s *Store) relatedLocked(ctx context.Context, ref domain.Ref) ([]domain.Rel
 	return out, rows.Err()
 }
 
-func hubRank(kind string) int {
-	switch kind {
-	case "task", "pane", "turn", "run", "pipeline", "step", "document", "pr", "question", "snippet", "link", "slack_message", "video", "repo", "worktree":
-		return 0
-	case "tag", "harness", "profile", "mode", "binding", "theme", "setting":
-		return 2
-	default:
-		return 1
-	}
-}
-
 func sortConnectedNodes(nodes []ConnectedNode) {
 	sort.SliceStable(nodes, func(i, j int) bool {
 		if nodes[i].Record.Kind != nodes[j].Record.Kind {
@@ -394,4 +320,46 @@ func sortConnectedNodes(nodes []ConnectedNode) {
 		}
 		return strings.ToLower(nodes[i].Record.Title()) < strings.ToLower(nodes[j].Record.Title())
 	})
+}
+
+// ResolveDots reads the owner and its neighborhood under one store read lock.
+func (s *Store) ResolveDots(ctx context.Context, ref domain.Ref, propNames []string) ([]domain.DotSpec, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	owner, err := s.getLocked(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	rels, err := s.relatedLocked(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	lookup := func(target domain.Ref) (domain.Record, bool) {
+		if err != nil {
+			return domain.Record{}, false
+		}
+		rec, e := s.getLocked(ctx, target)
+		if e != nil && !errors.Is(e, ErrNotFound) {
+			err = e
+		}
+		return rec, e == nil
+	}
+	schemas := map[string]domain.NounSchema{}
+	schemaOf := func(kind string) (domain.NounSchema, bool) {
+		if schema, ok := schemas[kind]; ok {
+			return schema, true
+		}
+		noun, ok := lookup(domain.Ref{Kind: "noun", ID: kind})
+		if !ok {
+			return domain.NounSchema{}, false
+		}
+		schema := noun.NounSchema()
+		schemas[kind] = schema
+		return schema, true
+	}
+	dots := domain.BuildDotSpecs(owner, propNames, rels, lookup, schemaOf)
+	if err != nil {
+		return nil, err
+	}
+	return dots, nil
 }

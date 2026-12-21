@@ -306,6 +306,10 @@ func factField(name string, f domain.Facts) string {
 		return f.Page
 	case "majorMode":
 		return f.MajorMode
+	case "dotKind":
+		return f.DotKind
+	case "dotId":
+		return f.DotID
 	case "focusedKind":
 		return f.FocusedKind
 	case "focusedId":
@@ -325,6 +329,10 @@ func factBool(name string, f domain.Facts) bool {
 		return f.HasMinorMode(strings.TrimPrefix(name, "minor:"))
 	}
 	switch name {
+	case "dotFocused":
+		return f.DotFocused
+	case "hasDots":
+		return f.DotCount > 0
 	case "hasFocus":
 		return f.HasFocus
 	case "atTop":

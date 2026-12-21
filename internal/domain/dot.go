@@ -1,0 +1,187 @@
+package domain
+
+import (
+	"cmp"
+	"iter"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// standardRefTargets maps universal cross-noun reference property names to their target noun kind
+// so even schemaless or user-defined records automatically join the connected graph.
+var standardRefTargets = map[string]string{
+	"taskId":            "task",
+	"paneId":            "pane",
+	"activePaneId":      "pane",
+	"pipelineId":        "pipeline",
+	"defaultPipelineId": "pipeline",
+	"runId":             "run",
+	"turnId":            "turn",
+	"harness":           "harness",
+	"profileId":         "profile",
+	"documentId":        "document",
+	"prId":              "pr",
+	"questionId":        "question",
+	"scheduleId":        "schedule",
+	"pomodoroId":        "pomodoro",
+	"repoId":            "repo",
+	"worktreeId":        "worktree",
+}
+
+// HubRank sorts operational records first and shared metadata last.
+func HubRank(kind string) int {
+	switch kind {
+	case "task", "pane", "turn", "run", "pipeline", "step", "document", "pr", "question", "snippet", "link", "slack_message", "video", "repo", "worktree":
+		return 0
+	case "tag", "harness", "profile", "mode", "binding", "theme", "setting":
+		return 2
+	default:
+		return 1
+	}
+}
+
+// PropertyRefs provides the same schema-first reference resolution to the
+// stored graph and the ordered property portion of a dot strip.
+func PropertyRefs(schema NounSchema, owner Record, prop string) iter.Seq[Ref] {
+	return func(yield func(Ref) bool) {
+		kind := standardRefTargets[prop]
+		if prop == "parentId" || prop == schema.ParentProp {
+			kind = owner.Kind
+		}
+		for _, ps := range schema.Properties {
+			if ps.Name == prop && ps.Type == PropRef && ps.TargetKind != "" {
+				kind = ps.TargetKind
+			}
+		}
+		kind = strings.TrimSpace(kind)
+		if kind == "" {
+			return
+		}
+		seen := map[string]bool{}
+		emit := func(id string) bool {
+			id = strings.TrimSpace(id)
+			if id == "" || seen[id] {
+				return true
+			}
+			seen[id] = true
+			return yield(Ref{Kind: kind, ID: id})
+		}
+		switch v := owner.Props[prop].(type) {
+		case string:
+			emit(v)
+		case []string:
+			for _, id := range v {
+				if !emit(id) {
+					return
+				}
+			}
+		case []any:
+			for _, item := range v {
+				if id, ok := item.(string); ok && !emit(id) {
+					return
+				}
+			}
+		}
+	}
+}
+
+type DotStyle string
+
+const (
+	DotStyleBlocks DotStyle = "blocks"
+	DotStyleLabels DotStyle = "labels"
+	DotStyleOff    DotStyle = "off"
+)
+
+func ParseDotStyle(raw string) DotStyle {
+	switch style := DotStyle(strings.ToLower(strings.TrimSpace(raw))); style {
+	case DotStyleLabels, DotStyleOff:
+		return style
+	default:
+		return DotStyleBlocks
+	}
+}
+
+func NextDotStyle(cur DotStyle) DotStyle {
+	switch cur {
+	case DotStyleBlocks:
+		return DotStyleLabels
+	case DotStyleLabels:
+		return DotStyleOff
+	default:
+		return DotStyleBlocks
+	}
+}
+
+type DotSpec struct {
+	Ref    Ref    `json:"ref"`
+	Kind   string `json:"kind"`
+	Glyph  string `json:"glyph"`
+	Color  string `json:"color"`
+	Status string `json:"status,omitempty"`
+	Label  string `json:"label"`
+	Edge   string `json:"edge,omitempty"`
+}
+
+func DefaultDotProps() []string {
+	return []string{"paneId", "taskId", "runId", "pipelineId", "worktreeId", "repoId", "prId", "documentId", "questionId", "parentId"}
+}
+
+func ParseDotProps(raw string) []string {
+	names := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	if len(names) == 0 {
+		return DefaultDotProps()
+	}
+	return names
+}
+
+// BuildDotSpecs projects property links first, then remaining direct neighbors.
+func BuildDotSpecs(owner Record, propNames []string, rels []Relation, lookup func(Ref) (Record, bool), schemaOf func(string) (NounSchema, bool)) []DotSpec {
+	dots := []DotSpec{}
+	seen := map[Ref]bool{owner.Ref(): true}
+	add := func(ref Ref, edge string) {
+		if seen[ref] {
+			return
+		}
+		seen[ref] = true
+		rec, ok := lookup(ref)
+		if !ok {
+			return
+		}
+		schema, _ := schemaOf(rec.Kind)
+		label := rec.Title()
+		if label == "" || label == rec.ID {
+			label = rec.DerivedLabel()
+		}
+		dots = append(dots, DotSpec{
+			Ref: rec.Ref(), Kind: rec.Kind, Glyph: cmp.Or(schema.Icon, "◆"), Color: cmp.Or(schema.Color, "cyan"),
+			Status: cmp.Or(rec.StringProp("status"), rec.StringProp("runStatus"), rec.StringProp("state")),
+			Label:  label, Edge: edge,
+		})
+	}
+	schema, _ := schemaOf(owner.Kind)
+	for _, name := range propNames {
+		for target := range PropertyRefs(schema, owner, name) {
+			add(target, name)
+		}
+	}
+	n := len(dots)
+	for _, rel := range rels {
+		switch owner.Ref() {
+		case rel.From:
+			add(rel.To, rel.Edge)
+		case rel.To:
+			add(rel.From, rel.Edge)
+		}
+	}
+	slices.SortFunc(dots[n:], func(a, b DotSpec) int {
+		return cmp.Or(
+			cmp.Compare(HubRank(a.Kind), HubRank(b.Kind)),
+			cmp.Compare(a.Kind, b.Kind),
+			cmp.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)),
+			cmp.Compare(a.Ref.ID, b.Ref.ID),
+		)
+	})
+	return dots
+}
