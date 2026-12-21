@@ -660,6 +660,20 @@ func (a *App) configTabRows() []domain.Record {
 }
 
 func (a *App) currentFacts() domain.Facts {
+	facts := a.baseFacts()
+	var pos, n int
+	if buf := a.inputBuffer(); buf != nil && (facts.MajorMode == "insert" || a.ui.overlay == overlayInput) {
+		pos, n = buf.Cursor(), buf.Len()
+	} else if t := a.motionTarget(facts); t.index != nil {
+		pos, n = *t.index, t.size
+	}
+	facts.Empty = n == 0
+	facts.AtTop = pos <= 0
+	facts.AtBottom = pos >= n-1
+	return facts
+}
+
+func (a *App) baseFacts() domain.Facts {
 	rec, hasFocus := a.focusedRecord()
 	var minors []string
 	if hasFocus {
@@ -674,7 +688,7 @@ func (a *App) currentFacts() domain.Facts {
 	}
 	return domain.Facts{
 		Page:        string(a.ui.page),
-		MajorMode:   a.ui.majorMode,
+		MajorMode:   a.inputMode(),
 		MinorModes:  minors,
 		FocusedKind: rec.Kind,
 		FocusedID:   rec.ID,
