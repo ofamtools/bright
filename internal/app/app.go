@@ -496,6 +496,26 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
+	mode := a.inputMode()
+	if mode != "normal" {
+		if k.Name == "esc" {
+			cancel := mode == "picker" && (a.ui.vimCount > 0 || a.keymap.Pending() != "")
+			a.resetPrefixes()
+			if cancel {
+				return
+			}
+		} else if a.resolveKey(k) {
+			return
+		}
+		if mode == "insert" && k.Rune != 0 {
+			if buf := a.inputBuffer(); buf != nil {
+				// Only pass literal text. A disabled binding must stay disabled.
+				buf.HandleReadline(keymap.Key{Rune: k.Rune})
+				a.afterInput(buf)
+			}
+			return
+		}
+	}
 	// 2. Overlay input mode
 	if a.ui.overlay != overlayNone {
 		a.handleOverlayKey(k)
@@ -514,8 +534,6 @@ func (a *App) handleKey(k keymap.Key) {
 			} else {
 				a.ui.searchEditing = false
 			}
-		default:
-			a.ui.searchBuf.HandleReadline(k)
 		}
 		return
 	}
@@ -546,21 +564,9 @@ func (a *App) handleKey(k keymap.Key) {
 		case "ctrl+s":
 			a.submitFeedPrompt()
 			a.ui.majorMode = "normal"
-		case "ctrl+p", "up":
-			a.composerHistoryStep(-1)
-		case "ctrl+n", "down":
-			a.composerHistoryStep(1)
-		default:
-			if a.ui.composerBuf.HandleReadline(k) {
-				a.ui.composerHistIdx = len(a.ui.composerHistory)
-				if !a.ui.pasting {
-					a.saveComposerDraft()
-				}
-			}
 		}
 		return
 	}
-
 	// 6. Normal mode Vim motions + data-driven keymap resolver
 	a.handleNormalKey(k)
 }
@@ -579,6 +585,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		switch k.Name {
 		case "d", "esc":
 			a.ui.majorMode = "normal"
+			a.resetPrefixes()
 			a.setStatus("Detached from "+pane.Title, false)
 			return
 		case "ctrl+a":
@@ -607,9 +614,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 func (a *App) handleNormalKey(k keymap.Key) {
 	// Esc clears any in-progress count, window prefix, or chord prefix.
 	if k.Name == "esc" {
-		a.ui.vimCount = 0
-		a.ui.winPrefixPending = false
-		a.keymap.Reset()
+		a.resetPrefixes()
 		return
 	}
 
@@ -653,103 +658,18 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		return
 	}
 	if k.Name == "ctrl+w" {
+		a.ui.vimCount = 0
 		a.ui.winPrefixPending = true
 		return
 	}
 	if k.Name == "backtab" && a.ui.tasksDrawerOpen {
+		a.ui.vimCount = 0
 		a.ui.tasksDrawerFocus = !a.ui.tasksDrawerFocus
 		a.setStatus(a.focusPaneLabel(), false)
 		return
 	}
 
-	// Alt+1..Alt+7 jump directly to pages 1..7 from anywhere.
-	for _, p := range pageOrder {
-		if k.Name == "alt+"+p.num {
-			a.ui.vimCount = 0
-			a.ui.page = p.id
-			a.setStatus("Page -> "+p.label, false)
-			return
-		}
-	}
-
-	// When a `g` chord is pending: `g g` jumps to top (or `<count>gg`), `g 1..7` jumps to page.
-	if a.keymap.Pending() == "g" {
-		if k.Name == "g" {
-			cnt := a.takeVimCount(0)
-			a.keymap.Reset()
-			if cnt > 0 {
-				a.setCursorAbsolute(cnt - 1)
-			} else {
-				a.setCursorAbsolute(0)
-			}
-			return
-		}
-		for _, p := range pageOrder {
-			if k.Name == p.num {
-				a.ui.vimCount = 0
-				a.keymap.Reset()
-				a.ui.page = p.id
-				a.setStatus("Page -> "+p.label, false)
-				return
-			}
-		}
-	}
-
-	// Numeric Vim count accumulation (1..9 start count; 0 extends count, else BOL motion).
-	if a.keymap.Pending() == "" && len(k.Name) == 1 && k.Name[0] >= '0' && k.Name[0] <= '9' {
-		d := int(k.Name[0] - '0')
-		if d > 0 || a.ui.vimCount > 0 {
-			if a.ui.vimCount < 10000 {
-				a.ui.vimCount = a.ui.vimCount*10 + d
-			}
-			return
-		}
-	}
-
-	// Vim motions & page-local controls when no chord is pending
 	if a.keymap.Pending() == "" {
-		// Vertical Vim motions across EVERY page outside insert mode
-		switch k.Name {
-		case "j", "down":
-			a.moveCursor(a.takeVimCount(1))
-			return
-		case "k", "up":
-			a.moveCursor(-a.takeVimCount(1))
-			return
-		case "G":
-			cnt := a.takeVimCount(0)
-			if cnt > 0 {
-				a.setCursorAbsolute(cnt - 1)
-			} else {
-				a.setCursorAbsolute(a.currentListLen() - 1)
-			}
-			return
-		case "ctrl+d", "pgdn":
-			a.moveCursor(a.takeVimCount(1) * 10)
-			return
-		case "ctrl+u", "pgup":
-			a.moveCursor(-a.takeVimCount(1) * 10)
-			return
-		case "ctrl+f":
-			a.moveCursor(a.takeVimCount(1) * 20)
-			return
-		case "ctrl+b":
-			a.moveCursor(-a.takeVimCount(1) * 20)
-			return
-		case "H":
-			a.ui.vimCount = 0
-			a.setCursorAbsolute(0)
-			return
-		case "M":
-			a.ui.vimCount = 0
-			a.setCursorAbsolute(a.currentListLen() / 2)
-			return
-		case "L":
-			a.ui.vimCount = 0
-			a.setCursorAbsolute(a.currentListLen() - 1)
-			return
-		}
-
 		// Effortless Outliner Task Editing in Tasks Drawer OR [4] Tasks
 		if a.taskFocusActive() {
 			switch k.Name {
@@ -800,7 +720,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode
 		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
 			switch k.Name {
-			case "i", "a", "A", "C", "D", "x", "u", "w", "b", "e", "0", "^", "$", "h", "l", "left", "right":
+			case "i", "a", "A", "C", "D", "x", "u", "w", "b", "e":
 				cnt := a.takeVimCount(1)
 				if consumed, enterIns := a.ui.composerBuf.HandleVimMotion(k.Name, cnt); consumed {
 					if enterIns {
@@ -813,50 +733,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		}
 
 		switch k.Name {
-		case "h", "left":
-			a.ui.vimCount = 0
-			if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
-				return
-			}
-			if a.ui.page == pageData {
-				a.ui.dataSidebar = true
-			} else if a.ui.page == pageConfig {
-				a.ui.cfgTabIdx = (a.ui.cfgTabIdx + 4) % 5
-				a.ui.cfgRowIdx = 0
-			} else if a.ui.page == pagePipelines && len(a.ui.cache.pipelines) > 0 {
-				a.ui.pipeIdx = (a.ui.pipeIdx + len(a.ui.cache.pipelines) - 1) % len(a.ui.cache.pipelines)
-				a.ui.pipeRunIdx = 0
-			} else if a.ui.page == pageAgents {
-				a.moveCursor(-1)
-			}
-			return
-		case "l", "right":
-			a.ui.vimCount = 0
-			if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
-				a.ui.tasksDrawerFocus = false
-				a.setStatus("Focus -> Main ("+string(a.ui.page)+")", false)
-				return
-			}
-			if a.ui.page == pageData {
-				a.ui.dataSidebar = false
-			} else if a.ui.page == pageConfig {
-				a.ui.cfgTabIdx = (a.ui.cfgTabIdx + 1) % 5
-				a.ui.cfgRowIdx = 0
-			} else if a.ui.page == pagePipelines && len(a.ui.cache.pipelines) > 0 {
-				a.ui.pipeIdx = (a.ui.pipeIdx + 1) % len(a.ui.cache.pipelines)
-				a.ui.pipeRunIdx = 0
-			} else if a.ui.page == pageAgents {
-				a.moveCursor(1)
-			}
-			return
-		case "0", "^":
-			a.ui.vimCount = 0
-			a.setCursorAbsolute(0)
-			return
-		case "$":
-			a.ui.vimCount = 0
-			a.setCursorAbsolute(a.currentListLen() - 1)
-			return
 		case "w":
 			a.moveCursor(a.takeVimCount(1) * 3)
 			return
@@ -896,16 +772,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		}
 	}
 
-	// Data-driven Keymap Resolver (Vim major + Emacs stackable minor modes!)
-	facts := a.currentFacts()
-	res := a.keymap.Feed(k.Name, facts)
-	if res.Pending {
-		return
-	}
-	a.ui.vimCount = 0
-	if res.Matched {
-		a.executeBoundAction(res.Binding.Action, res.Binding.Args)
-	}
+	a.resolveKey(k)
 }
 
 func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
@@ -1120,7 +987,9 @@ func (a *App) runAction(actionID string, args map[string]any) {
 		}
 		a.ui.agentIdx = clampIdx(a.ui.agentIdx, len(a.mux.List()))
 	}
-	a.setStatus(res.Message, false)
+	if res.Message != "" {
+		a.setStatus(res.Message, false)
+	}
 	if res.UIEffect == "focus_agents" {
 		a.ui.page = pageAgents
 	}
@@ -1128,6 +997,16 @@ func (a *App) runAction(actionID string, args map[string]any) {
 
 func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
 	switch actionID {
+	case "ui.motion", "ui.readline":
+		if err := a.dispatcher.ValidateUIInput(actionID, args); err != nil {
+			return dispatch.Result{}, true, err
+		}
+		if actionID == "ui.motion" {
+			a.applyMotion(domain.Record{Props: args})
+		} else {
+			a.applyReadline(domain.FormatValue(args["operation"]))
+		}
+		return dispatch.Result{}, true, nil
 	case "ui.page.prev":
 		a.stepPage(-1)
 		return dispatch.Result{Message: "Page -> " + string(a.ui.page)}, true, nil
@@ -1157,6 +1036,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Opened contextual actions"}, true, nil
 	case "ui.help.open":
 		a.ui.overlay = overlayHelp
+		a.ui.overlayInsert = false
 		a.ui.overlayIdx = 0
 		return dispatch.Result{Message: "Opened contextual help"}, true, nil
 	case "ui.inspector.toggle":
@@ -1322,141 +1202,6 @@ func (a *App) takeVimCount(def int) int {
 	return c
 }
 
-func (a *App) currentListLen() int {
-	if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
-		return len(a.ui.cache.tasks)
-	}
-	switch a.ui.page {
-	case pageFocus:
-		return len(a.focusItems())
-	case pageFeed:
-		if a.ui.feedSignalsView {
-			return len(a.feedSignalRecords())
-		}
-		return len(a.filteredTurns())
-	case pageAgents:
-		panes := a.visibleWorkspacePanes()
-		if a.ui.agentContextFocus && len(panes) > 0 {
-			p := panes[clampIdx(a.ui.agentIdx, len(panes))]
-			return len(a.artifactsForPaneOrTask(p.ID, p.TaskID))
-		}
-		return len(panes)
-	case pageTasks:
-		return len(a.ui.cache.tasks)
-	case pagePipelines:
-		if a.ui.pipeFocusSteps {
-			return len(a.stepsForSelectedPipeline())
-		}
-		runs := a.runsForSelectedPipeline()
-		if len(runs) > 0 {
-			return len(runs)
-		}
-		return len(a.ui.cache.pipelines)
-	case pageData:
-		if a.ui.dataSidebar {
-			return len(a.dataKinds())
-		}
-		return len(a.ui.cache.dataRows)
-	case pageConfig:
-		return len(a.configTabRows())
-	}
-	return 0
-}
-
-func (a *App) setCursorAbsolute(pos int) {
-	if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
-		a.ui.taskIdx = clampIdx(pos, len(a.ui.cache.tasks))
-		return
-	}
-	switch a.ui.page {
-	case pageFocus:
-		a.ui.focusIdx = clampIdx(pos, len(a.focusItems()))
-	case pageFeed:
-		if a.ui.feedSignalsView {
-			a.ui.feedIdx = clampIdx(pos, len(a.feedSignalRecords()))
-		} else {
-			a.ui.feedIdx = clampIdx(pos, len(a.filteredTurns()))
-		}
-	case pageAgents:
-		panes := a.visibleWorkspacePanes()
-		if a.ui.agentContextFocus && len(panes) > 0 {
-			p := panes[clampIdx(a.ui.agentIdx, len(panes))]
-			a.ui.agentContextIdx = clampIdx(pos, len(a.artifactsForPaneOrTask(p.ID, p.TaskID)))
-		} else {
-			a.ui.agentIdx = clampIdx(pos, len(panes))
-		}
-	case pageTasks:
-		a.ui.taskIdx = clampIdx(pos, len(a.ui.cache.tasks))
-	case pagePipelines:
-		if a.ui.pipeFocusSteps {
-			a.ui.pipeStepIdx = clampIdx(pos, len(a.stepsForSelectedPipeline()))
-		} else {
-			runs := a.runsForSelectedPipeline()
-			if len(runs) > 0 {
-				a.ui.pipeRunIdx = clampIdx(pos, len(runs))
-			} else {
-				a.ui.pipeIdx = clampIdx(pos, len(a.ui.cache.pipelines))
-			}
-		}
-	case pageData:
-		if a.ui.dataSidebar {
-			a.ui.dataKindIdx = clampIdx(pos, len(a.dataKinds()))
-			a.ui.dataRowIdx = 0
-		} else {
-			a.ui.dataRowIdx = clampIdx(pos, len(a.ui.cache.dataRows))
-		}
-	case pageConfig:
-		a.ui.cfgRowIdx = clampIdx(pos, len(a.configTabRows()))
-	}
-}
-
-func (a *App) moveCursor(delta int) {
-	if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
-		a.ui.taskIdx = clampIdx(a.ui.taskIdx+delta, len(a.ui.cache.tasks))
-		return
-	}
-	switch a.ui.page {
-	case pageFocus:
-		a.ui.focusIdx = clampIdx(a.ui.focusIdx+delta, len(a.focusItems()))
-	case pageFeed:
-		if a.ui.feedSignalsView {
-			a.ui.feedIdx = clampIdx(a.ui.feedIdx+delta, len(a.feedSignalRecords()))
-		} else {
-			a.ui.feedIdx = clampIdx(a.ui.feedIdx+delta, len(a.filteredTurns()))
-		}
-	case pageAgents:
-		panes := a.visibleWorkspacePanes()
-		if a.ui.agentContextFocus && len(panes) > 0 {
-			p := panes[clampIdx(a.ui.agentIdx, len(panes))]
-			a.ui.agentContextIdx = clampIdx(a.ui.agentContextIdx+delta, len(a.artifactsForPaneOrTask(p.ID, p.TaskID)))
-		} else {
-			a.ui.agentIdx = clampIdx(a.ui.agentIdx+delta, len(panes))
-		}
-	case pageTasks:
-		a.ui.taskIdx = clampIdx(a.ui.taskIdx+delta, len(a.ui.cache.tasks))
-	case pagePipelines:
-		if a.ui.pipeFocusSteps {
-			a.ui.pipeStepIdx = clampIdx(a.ui.pipeStepIdx+delta, len(a.stepsForSelectedPipeline()))
-		} else {
-			runs := a.runsForSelectedPipeline()
-			if len(runs) > 0 {
-				a.ui.pipeRunIdx = clampIdx(a.ui.pipeRunIdx+delta, len(runs))
-			} else {
-				a.ui.pipeIdx = clampIdx(a.ui.pipeIdx+delta, len(a.ui.cache.pipelines))
-			}
-		}
-	case pageData:
-		if a.ui.dataSidebar {
-			a.ui.dataKindIdx = clampIdx(a.ui.dataKindIdx+delta, len(a.dataKinds()))
-			a.ui.dataRowIdx = 0
-		} else {
-			a.ui.dataRowIdx = clampIdx(a.ui.dataRowIdx+delta, len(a.ui.cache.dataRows))
-		}
-	case pageConfig:
-		a.ui.cfgRowIdx = clampIdx(a.ui.cfgRowIdx+delta, len(a.configTabRows()))
-	}
-}
-
 func (a *App) focusPaneLabel() string {
 	if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
 		return "Focus -> Tasks Drawer"
@@ -1478,7 +1223,7 @@ func (a *App) startTaskEdit(trigger string) {
 	a.ui.taskEditBuf.Set(tk.StringProp("title"))
 	if trigger == "i" {
 		// Position at start of line for `i`, end of line for `a`/`A`/`enter`.
-		a.ui.taskEditBuf.HandleReadline(keymap.Key{Name: "ctrl+a"})
+		a.ui.taskEditBuf.ApplyReadline("start")
 	}
 	a.ui.taskEditing = true
 	a.ui.majorMode = "insert"
@@ -1512,38 +1257,34 @@ func (a *App) handleTaskEditKey(k keymap.Key) {
 		a.commitTaskEdit()
 		a.insertTaskRelative(false)
 		return
+	}
+}
 
-	case "backspace", "ctrl+h":
-		// Backspace on a blank task deletes it and jumps to the end of the previous task in INSERT mode!
-		if a.ui.taskEditBuf.Len() == 0 {
-			a.refreshCacheIfNeeded()
-			idx := clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))
-			if idx > 0 {
-				delID := a.ui.taskEditID
-				prevTask := a.ui.cache.tasks[idx-1]
-				if delID != "" {
-					_ = a.store.Delete(context.Background(), domain.Ref{Kind: "task", ID: delID})
-				}
-				a.refreshCacheIfNeeded()
-				// Find prevTask index after deletion and place cursor at end of its title.
-				for i, t := range a.ui.cache.tasks {
-					if t.ID == prevTask.ID {
-						a.ui.taskIdx = i
-						break
-					}
-				}
-				a.ui.taskEditID = prevTask.ID
-				a.ui.taskEditBuf.Set(prevTask.StringProp("title"))
-				a.ui.taskEditing = true
-				a.ui.majorMode = "insert"
-				return
+func (a *App) mergeBlankTask() {
+	// Backspace on a blank task deletes it and jumps to the end of the previous task in INSERT mode!
+	if a.ui.taskEditBuf.Len() == 0 {
+		a.refreshCacheIfNeeded()
+		idx := clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))
+		if idx > 0 {
+			delID := a.ui.taskEditID
+			prevTask := a.ui.cache.tasks[idx-1]
+			if delID != "" {
+				_ = a.store.Delete(context.Background(), domain.Ref{Kind: "task", ID: delID})
 			}
+			a.refreshCacheIfNeeded()
+			// Find prevTask index after deletion and place cursor at end of its title.
+			for i, t := range a.ui.cache.tasks {
+				if t.ID == prevTask.ID {
+					a.ui.taskIdx = i
+					break
+				}
+			}
+			a.ui.taskEditID = prevTask.ID
+			a.ui.taskEditBuf.Set(prevTask.StringProp("title"))
+			a.ui.taskEditing = true
+			a.ui.majorMode = "insert"
+			return
 		}
-		a.ui.taskEditBuf.HandleReadline(k)
-		return
-
-	default:
-		a.ui.taskEditBuf.HandleReadline(k)
 	}
 }
 

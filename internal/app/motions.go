@@ -1,0 +1,311 @@
+package app
+
+import (
+	"bright/internal/domain"
+	"bright/internal/keymap"
+	"bright/internal/textedit"
+)
+
+const maxCount = 999999
+
+func (a *App) resetPrefixes() {
+	a.ui.vimCount = 0
+	a.ui.winPrefixPending = false
+	a.keymap.Reset()
+}
+
+// Digits belong to an open chord first (g 2, F 0), then to a motion.
+func (a *App) resolveKey(k keymap.Key) bool {
+	if a.inputMode() != "insert" && a.keymap.Pending() == "" && len(k.Name) == 1 && k.Name[0] >= '0' && k.Name[0] <= '9' {
+		d := int(k.Name[0] - '0')
+		if d > 0 || a.ui.vimCount > 0 {
+			a.ui.vimCount = min(maxCount, a.ui.vimCount*10+d)
+			return true
+		}
+	}
+	res := a.keymap.Feed(k.Name, a.currentFacts())
+	if res.Pending {
+		return true
+	}
+	count := a.takeVimCount(0)
+	if res.Matched {
+		args := res.Binding.Args
+		if res.Binding.Action == "ui.motion" && count > 0 {
+			args = map[string]any{}
+			for key, v := range res.Binding.Args {
+				args[key] = v
+			}
+			args["count"] = count
+			args["hasCount"] = true
+		}
+		a.executeBoundAction(res.Binding.Action, args)
+	}
+	return res.Matched
+}
+
+func (a *App) inputMode() string {
+	if a.ui.overlay != overlayNone {
+		if a.ui.overlayInsert {
+			return "insert"
+		}
+		return "picker"
+	}
+	if a.ui.searchEditing {
+		return "insert"
+	}
+	return a.ui.majorMode
+}
+
+func (a *App) inputBuffer() *textedit.Buffer {
+	switch a.ui.overlay {
+	case overlayInput:
+		if a.ui.dialog != nil {
+			return a.ui.dialog.buf
+		}
+	case overlayPalette, overlayActions, overlayPicker:
+		return a.ui.overlayBuf
+	case overlayNone:
+		switch {
+		case a.ui.searchEditing:
+			return a.ui.searchBuf
+		case a.ui.taskEditing:
+			return a.ui.taskEditBuf
+		case a.ui.page == pageFeed:
+			return a.ui.composerBuf
+		}
+	}
+	return nil
+}
+
+func (a *App) afterInput(buf *textedit.Buffer) {
+	switch buf {
+	case a.ui.composerBuf:
+		a.ui.composerHistIdx = len(a.ui.composerHistory)
+		if !a.ui.pasting {
+			a.saveComposerDraft()
+		}
+	case a.ui.overlayBuf:
+		a.ui.overlayIdx = 0
+	}
+}
+
+func (a *App) applyReadline(op string) {
+	buf := a.inputBuffer()
+	if buf == nil {
+		return
+	}
+	if op == "previous" || op == "next" {
+		delta := 1
+		if op == "previous" {
+			delta = -1
+		}
+		switch buf {
+		case a.ui.composerBuf:
+			a.composerHistoryStep(delta)
+		case a.ui.overlayBuf:
+			a.moveCursor(delta)
+		}
+		return
+	}
+	if op == "backspace" && buf == a.ui.taskEditBuf && buf.Len() == 0 {
+		a.mergeBlankTask()
+		return
+	}
+	if buf.ApplyReadline(op) {
+		a.afterInput(buf)
+	}
+}
+
+// The same target describes the selected record for motion and for binding guards.
+type motionTarget struct {
+	index            *int
+	size, rows, cols int
+}
+
+func (a *App) motionTarget(facts domain.Facts) motionTarget {
+	_, h := a.screen.Size()
+	body := max(4, h-2)
+	u := a.ui
+	list := func(idx *int, n, rows int) motionTarget { return motionTarget{idx, n, max(1, rows), 1} }
+	boxH := min(24, body-4)
+	switch u.overlay {
+	case overlayPalette, overlayActions:
+		return list(&a.ui.overlayIdx, len(a.overlayActionsList(facts)), boxH-6)
+	case overlayHelp:
+		return list(&a.ui.overlayIdx, len(a.helpBindings(facts)), boxH-5)
+	case overlayPicker:
+		return list(&a.ui.overlayIdx, len(a.filteredPickerItems()), boxH-6)
+	case overlayInput:
+		return motionTarget{}
+	}
+	if a.taskFocusActive() {
+		return list(&a.ui.taskIdx, len(u.cache.tasks), body-4)
+	}
+	switch u.page {
+	case pageFocus:
+		return list(&a.ui.focusIdx, len(a.focusItems()), body-8)
+	case pageFeed:
+		if u.feedSignalsView {
+			return list(&a.ui.feedIdx, len(a.feedSignalRecords()), body-12)
+		}
+		return list(&a.ui.feedIdx, len(a.filteredTurns()), (body-10)/5)
+	case pageAgents:
+		panes := a.visibleWorkspacePanes()
+		n := len(panes)
+		if u.agentContextFocus && n > 0 {
+			p := panes[clampIdx(u.agentIdx, n)]
+			return list(&a.ui.agentContextIdx, len(a.artifactsForPaneOrTask(p.ID, p.TaskID)), body-10)
+		}
+		t := list(&a.ui.agentIdx, n, 1)
+		if !u.agentZoom {
+			switch u.muxLayout {
+			case "grid":
+				t.cols = 2
+				t.rows = max(1, (body-3)/10)
+			case "columns":
+				t.cols = max(1, min(n, 4))
+			}
+		}
+		return t
+	case pagePipelines:
+		if u.pipeFocusSteps {
+			return list(&a.ui.pipeStepIdx, len(a.stepsForSelectedPipeline()), body-12)
+		}
+		if n := len(a.runsForSelectedPipeline()); n > 0 {
+			return list(&a.ui.pipeRunIdx, n, body-12)
+		}
+		return list(&a.ui.pipeIdx, len(u.cache.pipelines), body-12)
+	case pageData:
+		if u.dataSidebar {
+			return list(&a.ui.dataKindIdx, len(a.dataKinds()), body-4)
+		}
+		return list(&a.ui.dataRowIdx, len(u.cache.dataRows), body-7)
+	case pageConfig:
+		return list(&a.ui.cfgRowIdx, len(a.configTabRows()), body-5)
+	}
+	return motionTarget{}
+}
+
+func (a *App) moveCursor(delta int) {
+	t := a.motionTarget(a.baseFacts())
+	if t.index != nil {
+		a.selectIndex(t, *t.index+delta)
+	}
+}
+
+func (a *App) selectIndex(t motionTarget, idx int) {
+	*t.index = clampIdx(idx, t.size)
+	if t.index == &a.ui.dataKindIdx {
+		a.ui.dataRowIdx = 0
+	}
+}
+
+func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
+
+func (a *App) moveColumn(step int) {
+	if a.ui.overlay != overlayNone {
+		return
+	}
+	if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
+		if step > 0 {
+			a.ui.tasksDrawerFocus = false
+			a.setStatus(a.focusPaneLabel(), false)
+		}
+		return
+	}
+	switch a.ui.page {
+	case pageData:
+		a.ui.dataSidebar = step < 0
+	case pageConfig:
+		a.ui.cfgTabIdx = cycle(a.ui.cfgTabIdx, step, 7)
+		a.ui.cfgRowIdx = 0
+	case pagePipelines:
+		if n := len(a.ui.cache.pipelines); n > 0 {
+			a.ui.pipeIdx = cycle(a.ui.pipeIdx, step, n)
+			a.ui.pipeRunIdx = 0
+			a.ui.pipeStepIdx = 0
+		}
+	case pageAgents:
+		if !a.ui.agentContextFocus {
+			a.moveCursor(step)
+		}
+	}
+}
+
+func (a *App) applyMotion(args domain.Record) {
+	count := max(1, min(args.IntProp("count"), maxCount))
+	step := args.IntProp("delta") * count
+	unit := args.StringProp("unit")
+	buf := a.inputBuffer()
+	if buf != nil && (a.ui.overlay == overlayInput || (buf == a.ui.composerBuf && !a.ui.feedSignalsView && !a.ui.tasksDrawerFocus && buf.Len() > 0)) {
+		var key string
+		switch unit {
+		case "column":
+			key = "right"
+			if step < 0 {
+				key = "left"
+			}
+		case "start":
+			key = "0"
+			if args.BoolProp("firstNonBlank") {
+				key = "^"
+			}
+		case "end":
+			key = "$"
+		}
+		if key != "" {
+			buf.HandleVimMotion(key, max(step, -step))
+			return
+		}
+	}
+	t := a.motionTarget(a.baseFacts())
+	if t.index == nil {
+		return
+	}
+	pos := clampIdx(*t.index, t.size)
+	rowStart := pos - pos%t.cols
+	rowEnd := min(t.size-1, rowStart+t.cols-1)
+	next := pos
+	switch unit {
+	case "item", "row":
+		next = pos + step
+		if t.cols > 1 && a.ui.muxLayout == "grid" {
+			row := clampIdx(pos/t.cols+step, (t.size+t.cols-1)/t.cols)
+			next = row*t.cols + pos%t.cols
+		}
+	case "column":
+		if t.cols == 1 {
+			a.moveColumn(step)
+			return
+		}
+		next = max(rowStart, min(rowEnd, pos+step))
+	case "first", "last":
+		next = 0
+		if args.BoolProp("hasCount") {
+			next = count - 1
+		} else if unit == "last" {
+			next = t.size - 1
+		}
+	case "start":
+		next = 0
+		if t.cols > 1 {
+			next = rowStart
+		}
+	case "end":
+		next = t.size - 1
+		if t.cols > 1 {
+			next = rowEnd
+		}
+	case "half":
+		next += step * max(1, t.rows/2) * t.cols
+	case "screen":
+		next += step * t.rows * t.cols
+	case "viewport_top":
+		next = 0
+	case "viewport_mid":
+		next = t.size / 2
+	case "viewport_bottom":
+		next = t.size - 1
+	}
+	a.selectIndex(t, next)
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1399,8 +1400,27 @@ func appendUniqueDate(raw any, date string) []string {
 	return append(out, date)
 }
 
+// ValidateUIInput checks the catalog vocabulary for both interactive and headless calls.
+func (d *Dispatcher) ValidateUIInput(id string, args map[string]any) error {
+	spec, _ := d.catalog.Get(id)
+	for _, param := range spec.Params {
+		if len(param.Enum) > 0 {
+			value, _ := args[param.Name].(string)
+			if !slices.Contains(param.Enum, value) {
+				return fmt.Errorf("invalid %s %s %q", spec.Verb, param.Name, value)
+			}
+		}
+	}
+	return nil
+}
+
 func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	switch actionID {
+	case "ui.motion", "ui.readline":
+		if err := d.ValidateUIInput(actionID, args); err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: actionID + " validated (no active UI)", Data: args}, nil
 	case "ui.theme.cycle":
 		themes, _ := d.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id"})
 		curRec, _ := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"})

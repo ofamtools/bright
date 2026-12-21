@@ -200,6 +200,31 @@ func (a *App) drawTasksDrawer(r render.Rect, pal render.Palette) {
 }
 
 // drawOverlay renders the single reusable modal container (Palette, Actions, Help, or Input).
+// Help describes the page plus each editing and navigation mode. Only
+// picker bindings are active for input while the help overlay is open.
+func (a *App) helpBindings(facts domain.Facts) []keymap.Binding {
+	facts.OverlayOpen = false
+	facts.OverlayKind = ""
+	facts.MajorMode = a.ui.majorMode
+	rows := a.keymap.ActiveBindings(facts)
+	modes := map[string]bool{facts.MajorMode: true, "global": true, "": true}
+	facts.OverlayOpen = true
+	facts.OverlayKind = string(a.ui.overlay)
+	for _, b := range a.keymap.AllBindings() {
+		if modes[b.Mode] || strings.HasPrefix(b.Mode, "minor.") {
+			continue
+		}
+		modes[b.Mode] = true
+		facts.MajorMode = b.Mode
+		for _, row := range a.keymap.ActiveBindings(facts) {
+			if row.Mode == b.Mode {
+				rows = append(rows, row)
+			}
+		}
+	}
+	return rows
+}
+
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
 	w := min(76, r.W-6)
 	h := min(24, r.H-4)
@@ -286,7 +311,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		if a.ui.overlayInsert {
 			a.screen.DrawText(x, box.Y+box.H-2, iw, "↑↓ or ctrl+n/p move · enter run · esc normal (for j/k)", pal.Muted, pal.Surface, 0)
 		} else {
-			a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k/g/G/ctrl+d/u move · i or / filter · enter run · esc close", pal.Muted, pal.Surface, 0)
+			a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k/gg/G/ctrl+d/u move · i or / filter · enter run · esc close", pal.Muted, pal.Surface, 0)
 		}
 
 	case overlayPicker:
@@ -342,15 +367,16 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		if a.ui.overlayInsert {
 			a.screen.DrawText(x, box.Y+box.H-2, iw, "type to autocomplete · ↑↓ or ctrl+n/p · enter select · esc normal", pal.Muted, pal.Surface, 0)
 		} else {
-			a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k/g/G/ctrl+d/u move · i or / filter · enter select · esc close", pal.Muted, pal.Surface, 0)
+			a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k/gg/G/ctrl+d/u move · i or / filter · enter select · esc close", pal.Muted, pal.Surface, 0)
 		}
 
 	case overlayHelp:
+		facts.MajorMode = a.ui.majorMode
 		a.screen.DrawText(x, y, iw, "Contextual Help — Active Major & Emacs Minor Modes (?)", pal.Accent, pal.Surface, vt.AttrBold)
 		y++
 		a.screen.DrawTruncated(x, y, iw, fmt.Sprintf("Page: %s · Major: %s · Minor: %s", facts.Page, facts.MajorMode, strings.Join(facts.MinorModes, ", ")), pal.Emerald, pal.Surface, 0)
 		y += 2
-		bindings := a.keymap.ActiveBindings(facts)
+		bindings := a.helpBindings(facts)
 		for i, b := range bindings {
 			if y >= box.Y+box.H-2 {
 				break
@@ -364,6 +390,15 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			y++
 		}
 		a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k scroll · esc close", pal.Muted, pal.Surface, 0)
+	}
+	if a.ui.vimCount > 0 || a.keymap.Pending() != "" {
+		a.screen.FillRect(render.Rect{X: x, Y: box.Y + box.H - 2, W: iw, H: 1}, ' ', pal.Text, pal.Surface, 0)
+		if a.ui.vimCount > 0 {
+			x = a.screen.DrawBadge(x, box.Y+box.H-2, box.X+box.W-1, fmt.Sprintf("COUNT: %d", a.ui.vimCount), pal.Bg, pal.Cyan, true) + 1
+		}
+		if pending := a.keymap.Pending(); pending != "" {
+			a.screen.DrawBadge(x, box.Y+box.H-2, box.X+box.W-1, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true)
+		}
 	}
 }
 
@@ -517,7 +552,6 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			return
 		}
 		if a.ui.overlayInsert {
-			a.ui.dialog.buf.HandleReadline(k)
 			return
 		}
 		if k.Name == "q" {
@@ -526,8 +560,9 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			a.ui.dialog = nil
 			return
 		}
-		if _, enterIns := a.ui.dialog.buf.HandleVimMotion(k.Name, 1); enterIns {
-			a.ui.overlayInsert = true
+		switch k.Name {
+		case "i", "a", "A", "I", "C", "D", "x", "u", "w", "b", "e":
+			_, a.ui.overlayInsert = a.ui.dialog.buf.HandleVimMotion(k.Name, 1)
 		}
 
 	case overlayHelp:
@@ -535,22 +570,6 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			a.ui.overlay = overlayNone
 			return
 		}
-		total := len(a.keymap.ActiveBindings(a.currentFacts()))
-		switch k.Name {
-		case "j", "down":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, total)
-		case "k", "up":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, total)
-		case "ctrl+d":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+8, total)
-		case "ctrl+u":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-8, total)
-		case "g":
-			a.ui.overlayIdx = 0
-		case "G":
-			a.ui.overlayIdx = clampIdx(total-1, total)
-		}
-
 	case overlayPalette, overlayActions:
 		facts := a.currentFacts()
 		items := a.overlayActionsList(facts)
@@ -574,34 +593,9 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			return
 		}
 		if a.ui.overlayInsert {
-			switch k.Name {
-			case "down", "ctrl+n":
-				a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
-			case "up", "ctrl+p":
-				a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
-			default:
-				if a.ui.overlayBuf.HandleReadline(k) {
-					a.ui.overlayIdx = 0
-				}
-			}
 			return
 		}
-		// NORMAL mode inside Palette / Actions modal: full Vim navigation!
 		switch k.Name {
-		case "j", "down":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
-		case "k", "up":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
-		case "ctrl+d":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+8, len(items))
-		case "ctrl+u":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-8, len(items))
-		case "g", "H":
-			a.ui.overlayIdx = 0
-		case "M":
-			a.ui.overlayIdx = clampIdx(len(items)/2, len(items))
-		case "G", "L":
-			a.ui.overlayIdx = clampIdx(len(items)-1, len(items))
 		case "i", "a", "A", "/":
 			a.ui.overlayInsert = true
 		case "q":
@@ -637,33 +631,9 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			return
 		}
 		if a.ui.overlayInsert {
-			switch k.Name {
-			case "down", "ctrl+n":
-				a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
-			case "up", "ctrl+p":
-				a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
-			default:
-				if a.ui.overlayBuf.HandleReadline(k) {
-					a.ui.overlayIdx = 0
-				}
-			}
 			return
 		}
 		switch k.Name {
-		case "j", "down":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
-		case "k", "up":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
-		case "ctrl+d":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+8, len(items))
-		case "ctrl+u":
-			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-8, len(items))
-		case "g", "H":
-			a.ui.overlayIdx = 0
-		case "M":
-			a.ui.overlayIdx = clampIdx(len(items)/2, len(items))
-		case "G", "L":
-			a.ui.overlayIdx = clampIdx(len(items)-1, len(items))
 		case "i", "a", "A", "/":
 			a.ui.overlayInsert = true
 		case "q":
