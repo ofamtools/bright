@@ -84,6 +84,19 @@ func (s *Screen) SetCursor(x, y int, visible bool) {
 	s.cursorShow = visible
 }
 
+// Cursor returns the hardware cursor requested for this frame.
+func (s *Screen) Cursor() (x, y int, visible bool) {
+	return s.cursorX, s.cursorY, s.cursorShow
+}
+
+// CellAt returns the cell drawn into the back buffer, or a zero Cell out of bounds.
+func (s *Screen) CellAt(x, y int) vt.Cell {
+	if x < 0 || y < 0 || x >= s.width || y >= s.height {
+		return vt.Cell{}
+	}
+	return s.back[y*s.width+x]
+}
+
 // SetCell writes a single cell into the back buffer with bounds clipping.
 func (s *Screen) SetCell(x, y int, c vt.Cell) {
 	if x < 0 || y < 0 || x >= s.width || y >= s.height {
