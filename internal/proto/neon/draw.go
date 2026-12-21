@@ -201,6 +201,49 @@ func (c canvas) doubleBox(x, y, w, h int, borderFG, fillBG vt.Color, fill bool) 
 	c.drawBoxRunes(x, y, w, h, '╔', '╗', '╚', '╝', '═', '║', borderFG, fillBG, fill)
 }
 
+func (c canvas) heavyBox(x, y, w, h int, borderFG, fillBG vt.Color, fill bool) {
+	c.drawBoxRunes(x, y, w, h, '┏', '┓', '┗', '┛', '━', '┃', borderFG, fillBG, fill)
+}
+
+func (c canvas) asciiBox(x, y, w, h int, borderFG, fillBG vt.Color, fill bool) {
+	c.drawBoxRunes(x, y, w, h, '+', '+', '+', '+', '-', '|', borderFG, fillBG, fill)
+}
+
+func (c canvas) drawSubCellBar(x, y, w int, ratio float64, ascii bool, fillFG, emptyFG, bg vt.Color) {
+	if w <= 0 || y < 0 || y >= c.rect.H {
+		return
+	}
+	if ratio < 0 {
+		ratio = 0
+	}
+	if ratio > 1 {
+		ratio = 1
+	}
+	if ascii {
+		filled := int(ratio*float64(w) + 0.5)
+		for i := range w {
+			if i < filled {
+				c.cell(x+i, y, '#', fillFG, bg, 0)
+			} else {
+				c.cell(x+i, y, '-', emptyFG, bg, 0)
+			}
+		}
+		return
+	}
+	blocks := []rune{' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉', '█'}
+	totalEighths := int(ratio*float64(w*8) + 0.5)
+	for i := range w {
+		rem := totalEighths - i*8
+		if rem >= 8 {
+			c.cell(x+i, y, '█', fillFG, bg, 0)
+		} else if rem > 0 {
+			c.cell(x+i, y, blocks[rem], fillFG, bg, 0)
+		} else {
+			c.cell(x+i, y, '░', emptyFG, bg, 0)
+		}
+	}
+}
+
 func (c canvas) cursor(x, y int) {
 	if !c.live || x < 0 || y < 0 || x >= c.rect.W || y >= c.rect.H {
 		return

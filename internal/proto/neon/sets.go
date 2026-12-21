@@ -27,5 +27,21 @@ func Sets() []proto.Set {
 				newAgentFeedback,
 			},
 		},
+		{
+			ModelID:    modelID,
+			ModelLabel: modelLabel,
+			SkillID:    "tui-design-gfargo",
+			SkillLabel: "gfargo",
+			Title:      "Calm Multi-Panel Systems TUI",
+			Thesis:     "Disciplined lazygit/k9s ergonomics with numeric panel jumps, clutter-audited signal budgets, responsive single-pane collapse, blur-validated forms, and ASCII fallback.",
+			New: []func() proto.Component{
+				newGfargoPage,
+				newGfargoList,
+				newGfargoRecord,
+				newGfargoForm,
+				newGfargoOverlay,
+				newGfargoFeedback,
+			},
+		},
 	}
 }
