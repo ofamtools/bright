@@ -188,6 +188,19 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 	if !strings.Contains(sink.String(), "space collapse") {
 		t.Fatalf("expected expanded card hint in rendered Feed")
 	}
+
+	// Open fuzzy Task Picker on Feed via `p`, type "outliner", hit enter -> selects task-08!
+	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	if a.ui.overlay != overlayPicker || !a.ui.overlayInsert {
+		t.Fatalf("expected fuzzy task picker open in INSERT mode")
+	}
+	for _, r := range "outliner" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.overlay != overlayNone || a.ui.composerTaskID != "task-08" {
+		t.Fatalf("expected task-08 picked via autocomplete, got overlay=%s taskID=%q", a.ui.overlay, a.ui.composerTaskID)
+	}
 }
 
 func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {

@@ -44,6 +44,7 @@ const (
 	overlayActions overlayKind = "actions"
 	overlayHelp    overlayKind = "help"
 	overlayInput   overlayKind = "input"
+	overlayPicker  overlayKind = "picker"
 )
 
 type inputDialog struct {
@@ -51,6 +52,21 @@ type inputDialog struct {
 	hint     string
 	buf      *textedit.Buffer
 	onSubmit func(val string)
+}
+
+type pickerItem struct {
+	id     string
+	label  string
+	detail string
+	badge  string
+	color  string
+}
+
+type pickerDialog struct {
+	title    string
+	hint     string
+	items    []pickerItem
+	onSelect func(item pickerItem)
 }
 
 type focusItem struct {
@@ -152,6 +168,7 @@ type uiState struct {
 	overlayIdx    int
 	overlayInsert bool
 	dialog        *inputDialog
+	picker        *pickerDialog
 
 	// Cached snapshot data reloaded when store epoch advances
 	cache       dataCache

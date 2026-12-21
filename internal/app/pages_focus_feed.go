@@ -201,7 +201,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	}
 	prof := a.activeProfile()
 	px := padX + 2
-	px = a.screen.DrawText(px, y+3, 8, "k Task ", pal.Amber, pal.Surface, vt.AttrBold)
+	px = a.screen.DrawText(px, y+3, 8, "p Task ", pal.Amber, pal.Surface, vt.AttrBold)
 	px = a.screen.DrawBadge(px, y+3, padX+contentW-2, taskPill, pal.Bg, pal.Amber, true) + 1
 	px = a.screen.DrawText(px, y+3, 10, "t Target ", pal.Cyan, pal.Surface, vt.AttrBold)
 	px = a.screen.DrawBadge(px, y+3, padX+contentW-2, tgt, pal.Bg, pal.Cyan, true) + 1

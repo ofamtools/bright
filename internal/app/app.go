@@ -761,10 +761,10 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		// Agents workspace switcher (`W`) & Pipelines step-editing controls (`o`, `J`, `K`)
+		// Agents workspace switcher (`W`) opens fuzzy Task/Workspace Picker!
 		if !a.ui.tasksDrawerFocus && a.ui.page == pageAgents && k.Name == "W" {
 			a.ui.vimCount = 0
-			a.cycleAgentWorkspace()
+			a.openWorkspacePicker()
 			return
 		}
 		if !a.ui.tasksDrawerFocus && a.ui.page == pagePipelines && a.ui.pipeFocusSteps {
@@ -858,7 +858,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		case "tab":
 			a.ui.vimCount = 0
 			if a.ui.page == pageFeed {
-				a.cycleComposerTask()
+				a.openTaskPickerForFeed()
 			} else if a.ui.page == pagePipelines {
 				a.ui.pipeFocusSteps = !a.ui.pipeFocusSteps
 				a.setStatus(fmt.Sprintf("Pipelines focus -> steps=%v", a.ui.pipeFocusSteps), false)
@@ -871,16 +871,22 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				a.moveCursor(1)
 			}
 			return
+		case "p":
+			if a.ui.page == pageFeed {
+				a.ui.vimCount = 0
+				a.openTaskPickerForFeed()
+				return
+			}
 		case "m":
 			if a.ui.page == pageFeed {
 				a.ui.vimCount = 0
-				a.cycleComposerProfile()
+				a.openProfilePickerForFeed()
 				return
 			}
 		case "t":
 			if a.ui.page == pageFeed {
 				a.ui.vimCount = 0
-				a.cycleComposerTarget()
+				a.openTargetPickerForFeed()
 				return
 			}
 		case "enter":
@@ -989,6 +995,16 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 				return
 			}
 			a.runAction("pane.send", map[string]any{"id": rec.ID, "text": val})
+		})
+		return
+
+	case "pane.assign_task":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "pane" {
+			return
+		}
+		a.openPicker("Assign Task to "+rec.Title(), "Fuzzy search tasks", a.taskPickerItems(false), func(it pickerItem) {
+			a.runAction("pane.assign_task", map[string]any{"id": rec.ID, "taskId": it.id})
 		})
 		return
 
@@ -1525,65 +1541,99 @@ func (a *App) insertTaskRelative(above bool) {
 	a.ui.majorMode = "insert"
 }
 
-func (a *App) cycleComposerProfile() {
-	profs := a.ui.cache.profiles
-	if len(profs) == 0 {
-		return
+func (a *App) taskPickerItems(includeAll bool) []pickerItem {
+	var items []pickerItem
+	if includeAll {
+		items = append(items, pickerItem{
+			id:     "",
+			label:  "All Workspaces (every pane)",
+			badge:  "ALL",
+			detail: fmt.Sprintf("%d live", len(a.mux.List())),
+			color:  "cyan",
+		})
 	}
-	for i, p := range profs {
-		if p.ID == a.ui.composerProfileID {
-			next := profs[(i+1)%len(profs)]
-			a.ui.composerProfileID = next.ID
-			a.setStatus("Profile -> "+next.Title(), false)
-			return
+	for _, t := range a.ui.cache.tasks {
+		lvl := t.IntProp("level")
+		if lvl < 1 {
+			lvl = 1
 		}
+		indent := strings.Repeat("  ", lvl-1)
+		title := t.StringProp("title")
+		if title == "" {
+			title = "(empty task)"
+		}
+		items = append(items, pickerItem{
+			id:     t.ID,
+			label:  indent + title,
+			badge:  t.ID,
+			detail: t.StringProp("status"),
+			color:  t.StringProp("status"),
+		})
 	}
-	a.ui.composerProfileID = profs[0].ID
+	return items
 }
 
-func (a *App) cycleComposerTask() {
-	tasks := a.ui.cache.tasks
-	if len(tasks) == 0 {
-		return
-	}
-	for i, t := range tasks {
-		if t.ID == a.ui.composerTaskID {
-			next := tasks[(i+1)%len(tasks)]
-			a.ui.composerTaskID = next.ID
-			a.setStatus("Feed task -> "+next.Title(), false)
-			return
-		}
-	}
-	a.ui.composerTaskID = tasks[0].ID
+func (a *App) openTaskPickerForFeed() {
+	a.openPicker("Pick Task for Prompt", "Type to fuzzy-filter hundreds of tasks", a.taskPickerItems(false), func(it pickerItem) {
+		a.ui.composerTaskID = it.id
+		a.setStatus("Feed task -> "+strings.TrimSpace(it.label), false)
+	})
 }
 
-func (a *App) cycleAgentWorkspace() {
-	tasks := a.ui.cache.tasks
-	if len(tasks) == 0 {
-		a.ui.agentWorkspaceTask = ""
-		return
+func (a *App) openTargetPickerForFeed() {
+	items := []pickerItem{{
+		id:     "",
+		label:  "New pane (spawn fresh agent session)",
+		badge:  "NEW",
+		detail: a.activeProfile().Title(),
+		color:  "emerald",
+	}}
+	for _, p := range a.mux.List() {
+		items = append(items, pickerItem{
+			id:     p.ID,
+			label:  p.Title,
+			badge:  p.Status,
+			detail: a.taskTitleByID(p.TaskID),
+			color:  p.Status,
+		})
 	}
-	if a.ui.agentWorkspaceTask == "" {
-		a.ui.agentWorkspaceTask = tasks[0].ID
+	a.openPicker("Pick Target Pane", "Fuzzy search live panes", items, func(it pickerItem) {
+		a.ui.composerTgt = it.id
+		if it.id == "" {
+			a.setStatus("Target -> New pane", false)
+		} else {
+			a.setStatus("Target -> "+it.label, false)
+		}
+	})
+}
+
+func (a *App) openProfilePickerForFeed() {
+	var items []pickerItem
+	for _, p := range a.ui.cache.profiles {
+		items = append(items, pickerItem{
+			id:     p.ID,
+			label:  p.Title(),
+			badge:  p.StringProp("harness"),
+			detail: p.StringProp("effort") + " · " + p.StringProp("permissionMode"),
+			color:  "violet",
+		})
+	}
+	a.openPicker("Pick Model Profile", "Fuzzy search profiles", items, func(it pickerItem) {
+		a.ui.composerProfileID = it.id
+		a.setStatus("Profile -> "+it.label, false)
+	})
+}
+
+func (a *App) openWorkspacePicker() {
+	a.openPicker("Switch Agent Workspace", "Filter panes by Task (fuzzy search)", a.taskPickerItems(true), func(it pickerItem) {
+		a.ui.agentWorkspaceTask = it.id
 		a.ui.agentIdx = 0
-		a.setStatus("Workspace -> "+tasks[0].Title(), false)
-		return
-	}
-	for i, t := range tasks {
-		if t.ID == a.ui.agentWorkspaceTask {
-			if i+1 < len(tasks) {
-				a.ui.agentWorkspaceTask = tasks[i+1].ID
-				a.setStatus("Workspace -> "+tasks[i+1].Title(), false)
-			} else {
-				a.ui.agentWorkspaceTask = ""
-				a.setStatus("Workspace -> All Panes", false)
-			}
-			a.ui.agentIdx = 0
-			return
+		if it.id == "" {
+			a.setStatus("Workspace -> All Panes", false)
+		} else {
+			a.setStatus("Workspace -> "+strings.TrimSpace(it.label), false)
 		}
-	}
-	a.ui.agentWorkspaceTask = ""
-	a.ui.agentIdx = 0
+	})
 }
 
 func (a *App) openAddStepDialog() {

@@ -244,6 +244,62 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k/g/G/ctrl+d/u move · i or / filter · enter run · esc close", pal.Muted, pal.Surface, 0)
 		}
 
+	case overlayPicker:
+		if a.ui.picker == nil {
+			return
+		}
+		filtered := a.filteredPickerItems()
+		title := fmt.Sprintf("%s  (%d / %d)", a.ui.picker.title, len(filtered), len(a.ui.picker.items))
+		a.screen.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
+		y++
+		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
+		modeTag := "NORMAL"
+		tagBG, tagFG := pal.SurfaceHi, pal.Cyan
+		if a.ui.overlayInsert {
+			modeTag = "INSERT"
+			tagBG, tagFG = pal.Emerald, pal.Bg
+		}
+		tx := a.screen.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
+		a.screen.DrawTruncated(tx, y, iw-(tx-x)-1, "> "+a.ui.overlayBuf.String(), pal.Amber, pal.Bg, vt.AttrBold)
+		if a.ui.overlayInsert {
+			a.screen.SetCursor(tx+2+min(a.ui.overlayBuf.Cursor(), max(iw-(tx-x)-4, 0)), y, true)
+		}
+		y += 2
+
+		cur := clampIdx(a.ui.overlayIdx, len(filtered))
+		maxRows := box.H - 6
+		start := 0
+		if cur >= maxRows {
+			start = cur - maxRows + 1
+		}
+		if len(filtered) == 0 {
+			a.screen.DrawText(x+1, y, iw-2, "No matching items.", pal.Muted, pal.Surface, vt.AttrItalic)
+		}
+		for i := start; i < len(filtered) && i < start+maxRows; i++ {
+			it := filtered[i]
+			bg := pal.Surface
+			if i == cur {
+				bg = pal.SurfaceHi
+				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
+				a.screen.SetCell(x, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			}
+			col := pal.SemanticColor(it.color)
+			lx := x + 2
+			if it.badge != "" {
+				lx = a.screen.DrawText(lx, y, 12, it.badge+" ", col, bg, vt.AttrBold)
+			}
+			a.screen.DrawTruncated(lx, y, iw-(lx-x)-20, it.label, pal.Text, bg, vt.AttrBold)
+			if it.detail != "" {
+				a.screen.DrawTruncated(x+iw-19, y, 18, it.detail, pal.Muted, bg, 0)
+			}
+			y++
+		}
+		if a.ui.overlayInsert {
+			a.screen.DrawText(x, box.Y+box.H-2, iw, "type to autocomplete · ↑↓ or ctrl+n/p · enter select · esc normal", pal.Muted, pal.Surface, 0)
+		} else {
+			a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k/g/G/ctrl+d/u move · i or / filter · enter select · esc close", pal.Muted, pal.Surface, 0)
+		}
+
 	case overlayHelp:
 		a.screen.DrawText(x, y, iw, "Contextual Help — Active Major & Emacs Minor Modes (?)", pal.Accent, pal.Surface, vt.AttrBold)
 		y++
@@ -278,6 +334,65 @@ func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
 		}
 	}
 	return filtered
+}
+
+func (a *App) openPicker(title, hint string, items []pickerItem, onSelect func(pickerItem)) {
+	a.ui.overlay = overlayPicker
+	a.ui.overlayInsert = true
+	a.ui.overlayBuf.Clear()
+	a.ui.overlayIdx = 0
+	a.ui.picker = &pickerDialog{
+		title:    title,
+		hint:     hint,
+		items:    items,
+		onSelect: onSelect,
+	}
+}
+
+func (a *App) filteredPickerItems() []pickerItem {
+	if a.ui.picker == nil {
+		return nil
+	}
+	q := strings.ToLower(strings.TrimSpace(a.ui.overlayBuf.String()))
+	if q == "" {
+		return a.ui.picker.items
+	}
+	var prefixHits, subHits, fuzzyHits []pickerItem
+	for _, it := range a.ui.picker.items {
+		hay := strings.ToLower(it.label + " " + it.id + " " + it.detail + " " + it.badge)
+		lbl := strings.ToLower(it.label)
+		if strings.HasPrefix(lbl, q) || strings.HasPrefix(strings.ToLower(it.id), q) {
+			prefixHits = append(prefixHits, it)
+		} else if strings.Contains(hay, q) {
+			subHits = append(subHits, it)
+		} else if fuzzySubseq(hay, q) {
+			fuzzyHits = append(fuzzyHits, it)
+		}
+	}
+	out := make([]pickerItem, 0, len(prefixHits)+len(subHits)+len(fuzzyHits))
+	out = append(out, prefixHits...)
+	out = append(out, subHits...)
+	out = append(out, fuzzyHits...)
+	return out
+}
+
+func fuzzySubseq(hay, needle string) bool {
+	hi := 0
+	for _, nr := range needle {
+		found := false
+		for hi < len(hay) {
+			if rune(hay[hi]) == nr {
+				hi++
+				found = true
+				break
+			}
+			hi++
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)) {
@@ -407,6 +522,69 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			a.ui.overlayInsert = true
 		case "q":
 			a.ui.overlay = overlayNone
+		}
+
+	case overlayPicker:
+		if a.ui.picker == nil {
+			a.ui.overlay = overlayNone
+			return
+		}
+		items := a.filteredPickerItems()
+		if k.Name == "esc" {
+			if a.ui.overlayInsert {
+				a.ui.overlayInsert = false
+				a.ui.overlayBuf.ClampNormal()
+				return
+			}
+			a.ui.overlay = overlayNone
+			a.ui.picker = nil
+			return
+		}
+		if k.Name == "enter" {
+			if len(items) > 0 {
+				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
+				fn := a.ui.picker.onSelect
+				a.ui.overlay = overlayNone
+				a.ui.picker = nil
+				if fn != nil {
+					fn(chosen)
+				}
+			}
+			return
+		}
+		if a.ui.overlayInsert {
+			switch k.Name {
+			case "down", "ctrl+n":
+				a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
+			case "up", "ctrl+p":
+				a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
+			default:
+				if a.ui.overlayBuf.HandleReadline(k) {
+					a.ui.overlayIdx = 0
+				}
+			}
+			return
+		}
+		switch k.Name {
+		case "j", "down":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
+		case "k", "up":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
+		case "ctrl+d":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+8, len(items))
+		case "ctrl+u":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-8, len(items))
+		case "g", "H":
+			a.ui.overlayIdx = 0
+		case "M":
+			a.ui.overlayIdx = clampIdx(len(items)/2, len(items))
+		case "G", "L":
+			a.ui.overlayIdx = clampIdx(len(items)-1, len(items))
+		case "i", "a", "A", "/":
+			a.ui.overlayInsert = true
+		case "q":
+			a.ui.overlay = overlayNone
+			a.ui.picker = nil
 		}
 	}
 }
