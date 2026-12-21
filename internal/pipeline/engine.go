@@ -111,12 +111,11 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	}
 	cwd := pipeRec.StringProp("cwd")
 	taskTitle := ""
-	if taskID != "" {
-		if tRec, err := e.store.Get(ctx, domain.Ref{Kind: "task", ID: taskID}); err == nil {
-			taskTitle = tRec.Title()
-			if tc := tRec.StringProp("cwd"); tc != "" {
-				cwd = tc
-			}
+	taskSnap := BuildTaskManifest(ctx, e.store, taskID)
+	if taskSnap != nil {
+		taskTitle = taskSnap.Title
+		if taskSnap.Cwd != "" {
+			cwd = taskSnap.Cwd
 		}
 	}
 
@@ -171,6 +170,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		PipelineID:   pipelineID,
 		TaskID:       taskID,
 		TaskTitle:    taskTitle,
+		Task:         taskSnap,
 		Cwd:          cwd,
 		ArtifactsDir: artifactsDir,
 		Steps:        make([]StepArtifactEntry, len(steps)),
@@ -201,31 +201,13 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 			finalSummary = "Cancelled before " + step.Name
 			break
 		}
-		// Reload live run state so worktree/repo/artifacts registered by earlier stages
-		// automatically propagate into this stage's cwd, env vars, and handoff block!
-		effectiveCwd := cwd
-		var wtID, wtPath, branch, repoID string
-		var knownArtifacts []string
-		if freshRun, ferr := e.store.Get(ctx, runRec.Ref()); ferr == nil {
-			wtID = freshRun.StringProp("worktreeId")
-			wtPath = freshRun.StringProp("worktreePath")
-			branch = freshRun.StringProp("branch")
-			repoID = freshRun.StringProp("repoId")
-			if wtPath != "" {
-				effectiveCwd = wtPath
-			}
-			knownArtifacts = ParseArtifactPaths(freshRun.Props["artifacts"])
-		}
-		manifest.RepoID = repoID
-		manifest.WorktreeID = wtID
-		manifest.WorktreePath = wtPath
-		manifest.Branch = branch
-		manifest.AllArtifacts = knownArtifacts
+		manifest = refreshManifest(ctx, e.store, manifest, cwd)
+		manifest.Steps[i].Status = "running"
 		manifestPath = WriteManifest(artifactsDir, manifest)
 
 		started := time.Now()
 		logs[i].Status = "running"
-		manifest.Steps[i].Status = "running"
+
 		e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
 
 		onProgress := func(stepStatus, paneID, token, summary, output string) {
@@ -251,18 +233,11 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 
 		handoff := stepHandoff{
 			stepIndex:      i,
-			artifactsDir:   artifactsDir,
+			manifest:       manifest,
 			manifestPath:   manifestPath,
 			prevOutputPath: prevOutputPath,
-			worktreeID:     wtID,
-			worktreePath:   wtPath,
-			branch:         branch,
-			repoID:         repoID,
-			priorSteps:     manifest.Steps[:i],
-			allArtifacts:   knownArtifacts,
 		}
-
-		out, stepErr := e.executeStep(runCtx, pipelineID, runRec.ID, step, effectiveCwd, taskID, taskTitle, pipeRec.Title(), lastOutput, handoff, advanceCh, onProgress)
+		out, stepErr := e.executeStep(runCtx, step, pipeRec.Title(), lastOutput, handoff, advanceCh, onProgress)
 		logs[i].DurationMs = time.Since(started).Milliseconds()
 		logs[i].Output = truncate(out, 2000)
 
@@ -276,15 +251,10 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 			}
 		}
 		if outFile != "" {
-			_ = RegisterArtifacts(ctx, e.store, runRec.ID, taskID, logs[i].PaneID, step.ID, []string{outFile})
+			_ = RegisterArtifacts(ctx, e.store, runRec.ID, manifest.TaskID, logs[i].PaneID, step.ID, []string{outFile})
 		}
-		if freshRun, ferr := e.store.Get(ctx, runRec.Ref()); ferr == nil {
-			manifest.RepoID = freshRun.StringProp("repoId")
-			manifest.WorktreeID = freshRun.StringProp("worktreeId")
-			manifest.WorktreePath = freshRun.StringProp("worktreePath")
-			manifest.Branch = freshRun.StringProp("branch")
-			manifest.AllArtifacts = ParseArtifactPaths(freshRun.Props["artifacts"])
-		}
+		manifest.Steps[i].Summary = truncate(strings.TrimSpace(out), 500)
+		manifest = refreshManifest(ctx, e.store, manifest, cwd)
 
 		if runCtx.Err() != nil {
 			logs[i].Status = "cancelled"
@@ -405,52 +375,48 @@ func (e *Engine) Advance(runID, note string) bool {
 
 type stepHandoff struct {
 	stepIndex      int
-	artifactsDir   string
+	manifest       RunManifest
 	manifestPath   string
 	prevOutputPath string
-	worktreeID     string
-	worktreePath   string
-	branch         string
-	repoID         string
-	priorSteps     []StepArtifactEntry
-	allArtifacts   []string
 }
 
-func (e *Engine) executeStep(ctx context.Context, pipelineID, runID string, step StepSpec, cwd, taskID, taskTitle, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (string, error) {
-	expandText := func(s string) string {
-		s = strings.ReplaceAll(s, "{{lastOutput}}", lastOutput)
-		s = strings.ReplaceAll(s, "{{taskId}}", taskID)
-		s = strings.ReplaceAll(s, "{{taskTitle}}", taskTitle)
-		s = strings.ReplaceAll(s, "{{pipelineTitle}}", pipeTitle)
-		s = strings.ReplaceAll(s, "{{artifactsDir}}", handoff.artifactsDir)
-		s = strings.ReplaceAll(s, "{{manifestPath}}", handoff.manifestPath)
-		s = strings.ReplaceAll(s, "{{prevOutputPath}}", handoff.prevOutputPath)
-		s = strings.ReplaceAll(s, "{{artifactPaths}}", strings.Join(handoff.allArtifacts, "\n"))
-		s = strings.ReplaceAll(s, "{{worktreePath}}", handoff.worktreePath)
-		s = strings.ReplaceAll(s, "{{branch}}", handoff.branch)
-		return s
+func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (string, error) {
+	m := handoff.manifest
+	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, m.Cwd
+	t := m.Task
+	if t == nil {
+		t = &TaskManifest{}
 	}
-	stepOutTarget := filepath.Join(handoff.artifactsDir, fmt.Sprintf("%02d-%s.md", handoff.stepIndex+1, slugify(step.Name)))
+	expandText := strings.NewReplacer(
+		"{{lastOutput}}", lastOutput, "{{taskId}}", taskID, "{{taskTitle}}", m.TaskTitle,
+		"{{pipelineTitle}}", pipeTitle, "{{artifactsDir}}", m.ArtifactsDir,
+		"{{manifestPath}}", handoff.manifestPath, "{{prevOutputPath}}", handoff.prevOutputPath,
+		"{{artifactPaths}}", strings.Join(m.AllArtifacts, "\n"), "{{worktreePath}}", m.WorktreePath,
+		"{{branch}}", m.Branch, "{{taskStatus}}", t.Status, "{{taskPriority}}", t.Priority,
+		"{{taskNotes}}", t.Notes, "{{taskCwd}}", t.Cwd, "{{taskTags}}", strings.Join(t.Tags, ", "),
+		"{{taskParentId}}", t.ParentID, "{{taskParentTitle}}", t.ParentTitle,
+	).Replace
+	stepOutTarget := filepath.Join(m.ArtifactsDir, fmt.Sprintf("%02d-%s.md", handoff.stepIndex+1, slugify(step.Name)))
 	baseEnv := []string{
 		"BRIGHT_PIPELINE_ID=" + pipelineID,
 		"BRIGHT_RUN_ID=" + runID,
 		"BRIGHT_STEP_ID=" + step.ID,
 		"BRIGHT_TASK_ID=" + taskID,
-		"BRIGHT_ARTIFACTS_DIR=" + handoff.artifactsDir,
+		"BRIGHT_ARTIFACTS_DIR=" + m.ArtifactsDir,
 		"BRIGHT_MANIFEST=" + handoff.manifestPath,
 		"BRIGHT_STEP_OUTPUT=" + stepOutTarget,
 	}
-	if handoff.worktreePath != "" {
-		baseEnv = append(baseEnv, "BRIGHT_WORKTREE_PATH="+handoff.worktreePath)
+	if m.WorktreePath != "" {
+		baseEnv = append(baseEnv, "BRIGHT_WORKTREE_PATH="+m.WorktreePath)
 	}
-	if handoff.worktreeID != "" {
-		baseEnv = append(baseEnv, "BRIGHT_WORKTREE_ID="+handoff.worktreeID)
+	if m.WorktreeID != "" {
+		baseEnv = append(baseEnv, "BRIGHT_WORKTREE_ID="+m.WorktreeID)
 	}
-	if handoff.branch != "" {
-		baseEnv = append(baseEnv, "BRIGHT_BRANCH="+handoff.branch)
+	if m.Branch != "" {
+		baseEnv = append(baseEnv, "BRIGHT_BRANCH="+m.Branch)
 	}
-	if handoff.repoID != "" {
-		baseEnv = append(baseEnv, "BRIGHT_REPO_ID="+handoff.repoID)
+	if m.RepoID != "" {
+		baseEnv = append(baseEnv, "BRIGHT_REPO_ID="+m.RepoID)
 	}
 	if e.store != nil {
 		if p := e.store.Path(); p != "" && p != ":memory:" {
@@ -512,8 +478,8 @@ func (e *Engine) executeStep(ctx context.Context, pipelineID, runID string, step
 		if _, hasRun := expandedArgs["runId"]; !hasRun && (strings.HasPrefix(step.Action, "pr.") || strings.HasPrefix(step.Action, "worktree.") || strings.HasPrefix(step.Action, "pipeline.")) {
 			expandedArgs["runId"] = runID
 		}
-		if _, hasCwd := expandedArgs["cwd"]; !hasCwd && handoff.worktreePath != "" && step.Action == "pr.create" {
-			expandedArgs["cwd"] = handoff.worktreePath
+		if _, hasCwd := expandedArgs["cwd"]; !hasCwd && m.WorktreePath != "" && step.Action == "pr.create" {
+			expandedArgs["cwd"] = m.WorktreePath
 		}
 		res, err := inv(ctx, step.Action, expandedArgs)
 		if err != nil {
@@ -529,39 +495,20 @@ func (e *Engine) executeStep(ctx context.Context, pipelineID, runID string, step
 		}
 		stepToken := newStepToken()
 		prompt := expandText(step.Prompt)
-		if taskID != "" && e.store != nil {
-			if tree, err := e.store.TaskTree(ctx, taskID); err == nil && len(tree) > 0 {
-				prompt += "\n\n" + store.FormatTaskTreePrompt(tree)
-			}
-		}
-		if handoff.stepIndex == 0 && handoff.worktreePath == "" {
+		if handoff.stepIndex == 0 && m.WorktreePath == "" {
 			prompt += "\n\nGit Worktree Policy: If this pipeline changes code in a git repo, create an isolated git worktree first and register it with bright:\n" +
 				"  bright worktree register --path <worktree-path> --branch <branch>\n" +
 				"(auto-reads $BRIGHT_RUN_ID and $BRIGHT_TASK_ID; all downstream stages will run inside that worktree and attach their artifacts to it)."
 		}
-		if handoff.worktreePath != "" || len(handoff.allArtifacts) > 0 || handoff.manifestPath != "" {
-			var hb strings.Builder
-			hb.WriteString("\n\nPrior Stage Handoff & Disk Artifacts:")
-			if handoff.worktreePath != "" {
-				hb.WriteString(fmt.Sprintf("\n- Active worktree: %s (branch: %s)", handoff.worktreePath, handoff.branch))
-			}
-			if handoff.manifestPath != "" {
-				hb.WriteString(fmt.Sprintf("\n- Run manifest: %s", handoff.manifestPath))
-			}
-			if handoff.artifactsDir != "" {
-				hb.WriteString(fmt.Sprintf("\n- Save new artifacts in: %s", handoff.artifactsDir))
-			}
-			for _, p := range handoff.allArtifacts {
-				hb.WriteString("\n- Artifact: " + p)
-			}
-			prompt += hb.String()
+		if block := FormatHandoffPrompt(handoff.manifest, handoff.manifestPath, handoff.stepIndex); block != "" {
+			prompt += "\n\n" + block
 		}
 		prompt += fmt.Sprintf(
 			"\n\nStage identity env vars are set: BRIGHT_RUN_ID=%s BRIGHT_STEP_ID=%s BRIGHT_STEP_TOKEN=%s BRIGHT_ARTIFACTS_DIR=%s (plus BRIGHT_PANE_ID, BRIGHT_TASK_ID, BRIGHT_MANIFEST).\n"+
 				"When this stage is complete, report completion + any created file paths via CLI:\n"+
 				"  bright pipeline complete_step --summary \"<summary>\" --artifacts \"<path1>,<path2>\"\n"+
 				"(or report files mid-stage with `bright pipeline report_artifact --path <file>`).",
-			runID, step.ID, stepToken, handoff.artifactsDir,
+			runID, step.ID, stepToken, m.ArtifactsDir,
 		)
 
 		if e.mux == nil {
@@ -599,11 +546,11 @@ func (e *Engine) executeStep(ctx context.Context, pipelineID, runID string, step
 			"runId":      runID,
 			"stepId":     step.ID,
 		}
-		if handoff.worktreeID != "" {
-			paneProps["worktreeId"] = handoff.worktreeID
+		if m.WorktreeID != "" {
+			paneProps["worktreeId"] = m.WorktreeID
 		}
-		if handoff.repoID != "" {
-			paneProps["repoId"] = handoff.repoID
+		if m.RepoID != "" {
+			paneProps["repoId"] = m.RepoID
 		}
 		_, _ = e.store.Upsert(ctx, "pane", info.ID, paneProps)
 		if taskID != "" {
@@ -817,7 +764,7 @@ func LoadStepRecords(ctx context.Context, st *store.Store, pipeRec domain.Record
 				continue
 			}
 			seen[rel.To.ID] = true
-			ord := relationOrder(rel.Meta, rec.IntProp("order"))
+			ord := RelationOrder(rel.Meta, rec.IntProp("order"))
 			attached = append(attached, orderedStep{rec: rec, order: ord})
 		}
 		if len(attached) > 0 {
@@ -853,7 +800,8 @@ func LoadStepRecords(ctx context.Context, st *store.Store, pipeRec domain.Record
 	return recs, nil
 }
 
-func relationOrder(meta map[string]any, fallback int) int {
+// RelationOrder resolves step order from a pipeline edge.
+func RelationOrder(meta map[string]any, fallback int) int {
 	if meta != nil {
 		switch v := meta["order"].(type) {
 		case int:
@@ -877,38 +825,43 @@ func LoadSteps(ctx context.Context, st *store.Store, pipeRec domain.Record) []St
 	if st != nil {
 		recs, err := LoadStepRecords(ctx, st, pipeRec)
 		if err == nil && len(recs) > 0 {
-			out := make([]StepSpec, 0, len(recs))
-			for _, rec := range recs {
-				name := rec.StringProp("name")
-				if name == "" {
-					name = rec.Title()
-				}
-				kind := rec.StringProp("stepKind")
-				if kind == "" {
-					kind = "agent"
-				}
-				var stepArgs map[string]any
-				if rawArgs, ok := rec.Props["args"]; ok && rawArgs != nil {
-					if b, err := json.Marshal(rawArgs); err == nil {
-						_ = json.Unmarshal(b, &stepArgs)
-					}
-				}
-				out = append(out, StepSpec{
-					ID:      rec.ID,
-					Name:    name,
-					Kind:    kind,
-					Command: rec.StringProp("command"),
-					Expect:  rec.StringProp("expect"),
-					Harness: rec.StringProp("harness"),
-					Prompt:  rec.StringProp("prompt"),
-					Action:  rec.StringProp("action"),
-					Args:    stepArgs,
-				})
-			}
-			return out
+			return StepSpecs(recs)
 		}
 	}
 	return ParseSteps(pipeRec)
+}
+
+// StepSpecs converts ordered step records to executable specs.
+func StepSpecs(recs []domain.Record) []StepSpec {
+	out := make([]StepSpec, 0, len(recs))
+	for _, rec := range recs {
+		name := rec.StringProp("name")
+		if name == "" {
+			name = rec.Title()
+		}
+		kind := rec.StringProp("stepKind")
+		if kind == "" {
+			kind = "agent"
+		}
+		var stepArgs map[string]any
+		if rawArgs, ok := rec.Props["args"]; ok && rawArgs != nil {
+			if b, err := json.Marshal(rawArgs); err == nil {
+				_ = json.Unmarshal(b, &stepArgs)
+			}
+		}
+		out = append(out, StepSpec{
+			ID:      rec.ID,
+			Name:    name,
+			Kind:    kind,
+			Command: rec.StringProp("command"),
+			Expect:  rec.StringProp("expect"),
+			Harness: rec.StringProp("harness"),
+			Prompt:  rec.StringProp("prompt"),
+			Action:  rec.StringProp("action"),
+			Args:    stepArgs,
+		})
+	}
+	return out
 }
 
 // ParseSteps decodes a pipeline record's `steps` property into typed StepSpecs.
@@ -952,5 +905,11 @@ func truncate(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}
-	return s[:max] + "…"
+	for i := range s {
+		if max == 0 {
+			return s[:i] + "…"
+		}
+		max--
+	}
+	return s
 }

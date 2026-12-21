@@ -529,6 +529,8 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "currentStep", Type: domain.PropString},
 				{Name: "summary", Type: domain.PropText},
 				{Name: "stepLogs", Type: domain.PropJSON},
+				{Name: "artifactsDir", Type: domain.PropPath},
+				{Name: "manifestPath", Type: domain.PropPath},
 			},
 		},
 		{

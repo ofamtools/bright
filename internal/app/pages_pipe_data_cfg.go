@@ -1,8 +1,9 @@
 package app
 
 import (
-	"context"
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -10,6 +11,68 @@ import (
 	"bright/internal/render"
 	"bright/internal/vt"
 )
+
+func runTaskLabel(run domain.Record, tasks []domain.Record) (string, string) {
+	id := run.StringProp("taskId")
+	if id == "" {
+		return "", ""
+	}
+	for _, task := range tasks {
+		if task.ID == id {
+			return task.Title(), strings.TrimSpace(task.StringProp("status") + " " + task.StringProp("priority"))
+		}
+	}
+	return cmp.Or(run.StringProp("taskTitle"), id), ""
+}
+
+func formatSelectedRunHeader(run domain.Record, tasks []domain.Record) string {
+	title, state := runTaskLabel(run, tasks)
+	task := "no task"
+	if title != "" {
+		task = "◆ " + title
+		if state != "" {
+			task += " [" + state + "]"
+		}
+	}
+	label := fmt.Sprintf("Selected Run %s · %s · %s · %s", run.Title(), task, run.StringProp("status"), run.StringProp("summary"))
+	if run.StringProp("manifestPath") != "" {
+		label += " · manifest"
+	}
+	return label
+}
+
+// cachedPipelineSteps uses the same attachment order and legacy fallbacks as LoadSteps.
+func cachedPipelineSteps(pipe domain.Record, relations []domain.Relation, byRef map[domain.Ref]domain.Record, steps []domain.Record) []pipeline.StepSpec {
+	var records []domain.Record
+	order := make(map[string]int)
+	for _, rel := range relations {
+		if rel.From != pipe.Ref() || rel.Edge != "has_step" || rel.To.Kind != "step" {
+			continue
+		}
+		if _, seen := order[rel.To.ID]; seen {
+			continue
+		}
+		if rec, ok := byRef[rel.To]; ok {
+			records = append(records, rec)
+			order[rec.ID] = pipeline.RelationOrder(rel.Meta, rec.IntProp("order"))
+		}
+	}
+	if len(records) == 0 {
+		for _, rec := range steps {
+			if rec.StringProp("pipelineId") == pipe.ID {
+				records = append(records, rec)
+				order[rec.ID] = rec.IntProp("order")
+			}
+		}
+	}
+	if len(records) == 0 {
+		return pipeline.ParseSteps(pipe)
+	}
+	slices.SortFunc(records, func(a, b domain.Record) int {
+		return cmp.Or(cmp.Compare(order[a.ID], order[b.ID]), cmp.Compare(a.ID, b.ID))
+	})
+	return pipeline.StepSpecs(records)
+}
 
 // drawPipelinesPage renders the 7-Step Deterministic + AI Automation Studio with a
 // multi-task pipeline matrix showing all tasks in flight (queued, running, QA, passed)
@@ -44,8 +107,7 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 	a.screen.DrawTruncated(padX, y, contentW, selPipe.StringProp("description")+"  (h/l pipeline · j/k task run · r run live)", pal.Muted, pal.Bg, vt.AttrItalic)
 	y += 2
 
-	steps := pipeline.LoadSteps(context.Background(), a.store, selPipe)
-	stepRecords := a.stepsForSelectedPipeline()
+	steps := cachedPipelineSteps(selPipe, a.ui.cache.dotRels, a.ui.cache.dotRecords, a.ui.cache.steps)
 	runs := a.runsForSelectedPipeline()
 
 	// Multi-Task Pipeline Matrix (shows 5+ tasks across all 7 stages simultaneously!)
@@ -108,13 +170,8 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 				a.screen.SetCell(padX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 
-			taskLabel := run.StringProp("taskTitle")
-			if taskLabel == "" {
-				taskLabel = a.taskTitleByID(run.StringProp("taskId"))
-			}
-			if taskLabel == "" {
-				taskLabel = run.Title()
-			}
+			taskLabel, _ := runTaskLabel(run, a.ui.cache.tasks)
+			taskLabel = cmp.Or(taskLabel, run.Title())
 			runSt := run.StringProp("status")
 			a.screen.DrawTruncated(padX+2, y, taskColW-3, taskLabel, pal.Text, bg, vt.AttrBold)
 			a.screen.DrawText(padX+taskColW, y, stateColW-1, runSt, pal.SemanticColor(runSt), bg, vt.AttrBold)
@@ -148,16 +205,17 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 		logs = pipeline.ParseStepLogs(*latestRun)
 	}
 
-	runLabel := "No runs yet — press r to execute deterministically"
+	runLabel, runColor := "No runs yet — press r to execute deterministically", pal.Cyan
 	if latestRun != nil {
-		runLabel = fmt.Sprintf("Selected Run %s (%s) · %s · %s", latestRun.Title(), a.taskTitleByID(latestRun.StringProp("taskId")), latestRun.StringProp("status"), latestRun.StringProp("summary"))
+		runLabel = formatSelectedRunHeader(*latestRun, a.ui.cache.tasks)
+		runColor = pal.SemanticColor(latestRun.StringProp("status"))
 	}
 	stepsFocused := !a.ui.tasksDrawerFocus && a.ui.pipeFocusSteps
 	if stepsFocused {
 		sx := a.screen.DrawBadge(padX, y, padX+contentW, "STEPS · FOCUSED", pal.Bg, pal.Focus, true) + 1
 		a.screen.DrawTruncated(sx, y, contentW-(sx-padX), "o new · A attach existing · e edit · J/K reorder · x detach · d del · tab runs", pal.Text, pal.Bg, vt.AttrBold)
 	} else {
-		a.screen.DrawTruncated(padX, y, contentW, runLabel+"  (tab edit steps)", pal.Cyan, pal.Bg, vt.AttrBold)
+		a.screen.DrawTruncated(padX, y, contentW, runLabel+"  (tab edit steps)", runColor, pal.Bg, vt.AttrBold)
 	}
 	y++
 	divCol := pal.Border
@@ -167,11 +225,7 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 	a.screen.DrawHLine(padX, y, contentW, divCol, pal.Bg)
 	y++
 
-	stepTotal := len(stepRecords)
-	if stepTotal == 0 {
-		stepTotal = len(steps)
-	}
-	selStepIdx := clampIdx(a.ui.pipeStepIdx, stepTotal)
+	selStepIdx := clampIdx(a.ui.pipeStepIdx, len(steps))
 	stepsAvail := max(1, (r.Y+r.H-1)-y)
 	stepStart := a.computeScrollWindow("pipe_steps", selStepIdx, len(steps), stepsAvail)
 	stepRendered := 0
