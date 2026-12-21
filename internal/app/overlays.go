@@ -74,6 +74,49 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	}
 	y++
 
+	// LINKED ARTIFACTS preview right inside Inspector (when focused on task, turn, or pane)
+	if rec.Kind == "task" || rec.Kind == "turn" || rec.Kind == "pane" {
+		var pID, tID string
+		switch rec.Kind {
+		case "task":
+			tID = rec.ID
+		case "pane":
+			pID = rec.ID
+			tID = rec.StringProp("taskId")
+		default:
+			pID = rec.StringProp("paneId")
+			tID = rec.StringProp("taskId")
+		}
+		arts := a.artifactsForPaneOrTask(pID, tID)
+		if len(arts) > 0 && y < r.Y+r.H-6 {
+			a.screen.DrawText(x, y, w, fmt.Sprintf("ARTIFACTS (%d)  V open", len(arts)), pal.Emerald, pal.Surface, vt.AttrBold)
+			y++
+			for ai, art := range arts {
+				if ai >= 4 || y >= r.Y+r.H-6 {
+					break
+				}
+				g := "◆"
+				col := pal.Cyan
+				switch art.Kind {
+				case "question":
+					g, col = "?", pal.Amber
+				case "pr":
+					g, col = "⎇", pal.Pink
+				case "document":
+					g, col = "▤", pal.Emerald
+				case "link":
+					g, col = "↗", pal.Cyan
+				case "snippet":
+					g, col = "⌘", pal.Violet
+				}
+				a.screen.DrawText(x, y, 2, g, col, pal.Surface, vt.AttrBold)
+				a.screen.DrawTruncated(x+2, y, w-2, art.Title(), pal.TextDim, pal.Surface, 0)
+				y++
+			}
+			y++
+		}
+	}
+
 	// ALL PROPERTIES (Complete Transparency — zero hidden fields!)
 	a.screen.DrawText(x, y, w, "PROPERTIES   e edit", pal.Blue, pal.Surface, vt.AttrBold)
 	y++

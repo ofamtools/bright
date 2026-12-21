@@ -1101,6 +1101,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "turn.toggle_expand":
 		a.toggleFeedExpand()
 		return dispatch.Result{Message: "Toggled Feed card expand"}, true, nil
+	case "artifacts.browse":
+		a.openArtifactsPickerForFocused()
+		return dispatch.Result{Message: "Opened artifacts picker"}, true, nil
 	case "feed.pick_task":
 		a.openTaskPickerForFeed()
 		return dispatch.Result{Message: "Opened task picker"}, true, nil
@@ -1617,6 +1620,104 @@ func (a *App) openWorkspacePicker() {
 			a.setStatus("Workspace -> "+strings.TrimSpace(it.label), false)
 		}
 	})
+}
+
+func (a *App) openArtifactsPickerForFocused() {
+	rec, ok := a.focusedRecord()
+	var paneID, taskID, scopeLabel string
+	if ok {
+		scopeLabel = rec.Title()
+		switch rec.Kind {
+		case "task":
+			taskID = rec.ID
+		case "pane":
+			paneID = rec.ID
+			taskID = rec.StringProp("taskId")
+		default:
+			paneID = rec.StringProp("paneId")
+			taskID = rec.StringProp("taskId")
+		}
+	}
+	arts := a.artifactsForPaneOrTask(paneID, taskID)
+	if len(arts) == 0 {
+		// Fall back to all workspace signals so V is always useful!
+		arts = a.feedSignalRecords()
+		scopeLabel = "All Workspace"
+	}
+	if len(arts) == 0 {
+		a.setStatus("No captured artifacts yet", false)
+		return
+	}
+	byKey := map[string]domain.Record{}
+	var items []pickerItem
+	for _, art := range arts {
+		key := art.Ref().String()
+		byKey[key] = art
+		detail := art.StringProp("status")
+		if p := art.StringProp("path"); p != "" {
+			detail = p
+		} else if u := art.StringProp("url"); u != "" {
+			detail = u
+		} else if lang := art.StringProp("language"); lang != "" {
+			detail = lang
+		}
+		items = append(items, pickerItem{
+			id:     key,
+			label:  art.Title(),
+			badge:  strings.ToUpper(art.Kind),
+			detail: detail,
+			color:  artifactBadgeColor(art.Kind),
+		})
+	}
+	a.openPicker("Artifacts · "+truncateTitle(scopeLabel, 32), "Enter to open / answer / copy / inspect", items, func(chosen pickerItem) {
+		art, found := byKey[chosen.id]
+		if !found {
+			return
+		}
+		a.actOnArtifact(art)
+	})
+}
+
+func artifactBadgeColor(kind string) string {
+	switch kind {
+	case "question":
+		return "amber"
+	case "pr":
+		return "pink"
+	case "document":
+		return "emerald"
+	case "snippet":
+		return "violet"
+	default:
+		return "cyan"
+	}
+}
+
+func (a *App) actOnArtifact(art domain.Record) {
+	switch art.Kind {
+	case "question":
+		a.openInputDialog("Answer: "+truncateTitle(art.Title(), 46), "Enter answer (forwards straight to agent PTY if live)", art.StringProp("answer"), func(val string) {
+			if strings.TrimSpace(val) == "" {
+				return
+			}
+			a.runAction("question.answer", map[string]any{"id": art.ID, "answer": val})
+		})
+	case "document":
+		a.runAction("document.open", map[string]any{"id": art.ID})
+	case "pr":
+		a.runAction("pr.open", map[string]any{"id": art.ID})
+	case "link":
+		a.runAction("link.open", map[string]any{"id": art.ID})
+	case "video":
+		a.runAction("video.play", map[string]any{"id": art.ID})
+	case "snippet":
+		a.runAction("snippet.copy", map[string]any{"id": art.ID})
+	default:
+		// Jump straight to Data explorer focused on this record!
+		a.ui.page = pageData
+		a.ui.dataSidebar = false
+		a.setStatus("Inspecting "+art.Ref().String(), false)
+	}
 }
 
 func (a *App) openAddStepDialog() {

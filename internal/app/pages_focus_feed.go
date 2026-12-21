@@ -318,7 +318,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		// Inline artifact count summary for this turn's pane/task
 		arts := a.artifactsForPaneOrTask(tr.StringProp("paneId"), tr.StringProp("taskId"))
 		if len(arts) > 0 && hx < padX+contentW-24 {
-			hx = a.screen.DrawText(hx, y+1, 18, fmt.Sprintf("▤ %d artifacts", len(arts)), pal.Emerald, bg, 0)
+			hx = a.screen.DrawText(hx, y+1, 20, fmt.Sprintf("▤ %d artifacts (V)", len(arts)), pal.Emerald, bg, vt.AttrBold)
 		}
 
 		hint := "space expand · v pane"

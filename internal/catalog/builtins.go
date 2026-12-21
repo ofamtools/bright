@@ -361,6 +361,11 @@ func BuiltinActions() []ActionSpec {
 			When:   "focusedKind==turn",
 			Params: []ParamSpec{{Name: "id", Type: "string"}},
 		},
+		{
+			ID: "artifacts.browse", Noun: "artifacts", Verb: "browse",
+			Title: "Browse & act on artifacts", Description: "Open fuzzy picker for all questions, PRs, docs, links, and code snippets linked to the focused task, turn, or pane.",
+			Tier: "mid", Mode: "normal", DefaultKey: "V", ShortLabel: "artifacts",
+		},
 		// Feed composer pickers & multi-facet filter chords (all data-driven, zero clash with minor.turn!)
 		{
 			ID: "feed.pick_task", Noun: "feed", Verb: "pick_task",
