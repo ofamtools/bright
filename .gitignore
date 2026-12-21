@@ -1,0 +1,15 @@
+# Compiled binary
+/bright
+*.exe
+*.test
+*.out
+
+# Local runtime databases
+*.db
+*.db-wal
+*.db-shm
+
+# OS / editor noise
+.DS_Store
+*.swp
+*~
