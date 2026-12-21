@@ -1,0 +1,645 @@
+package app
+
+import (
+	"cmp"
+	"fmt"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/pipeline"
+	"bright/internal/render"
+	"bright/internal/vt"
+)
+
+func (a *App) drawTasksPage(r render.Rect, p render.Palette) {
+	u := a.ui
+	idx := a.hubIndex()
+	views := taskViews(u.cache.tasks, idx)
+	tasks := views[u.taskView]
+	u.taskIdx = clampIdx(u.taskIdx, len(tasks))
+	split := a.hubSplit()
+	if !split {
+		u.taskHubFocus = false
+	}
+	if u.composingTask != "" && (!split || len(tasks) == 0 || tasks[u.taskIdx].ID != u.composingTask) {
+		a.stopHubInput()
+	}
+	a.screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, ' ', p.Text, p.Surface, 0)
+	tx := a.screen.DrawText(r.X+1, r.Y, min(7, r.W), "Tasks ", p.Text, p.Surface, vt.AttrBold) + 1
+	maxX := r.X + r.W - 1
+	for i, v := range views {
+		if tx >= maxX {
+			break
+		}
+		label := fmt.Sprintf("%s (%d)", viewLabels[i], len(v))
+		if i == u.taskView {
+			tx = a.screen.DrawBadge(tx, r.Y, maxX, "["+label+"]", p.Bg, p.Accent, true) + 1
+		} else {
+			fg := p.TextDim
+			var attr vt.Attr
+			if i == 2 && len(v) > 0 {
+				fg = p.Amber
+				attr = vt.AttrBold
+			}
+			tx = a.screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), label, fg, p.Surface, attr) + 2
+		}
+	}
+	if tx+6 < maxX {
+		a.screen.DrawTruncated(tx, r.Y, maxX-tx, "· alt+v view · m message · g H hub", p.Muted, p.Surface, 0)
+	}
+	r.Y++
+	r.H--
+	if split {
+		left := max(36, r.W*42/100)
+		right := render.Rect{X: r.X + left, Y: r.Y, W: r.W - left, H: r.H}
+		r.W = left
+		if len(tasks) == 0 {
+			a.screen.DrawVLine(right.X, right.Y, right.H, p.Border, p.Bg)
+			a.screen.DrawTruncated(right.X+3, right.Y+1, max(0, right.W-4), "Select or create a task to inspect its lanes, panes, artifacts and thread.", p.Muted, p.Bg, vt.AttrItalic)
+		} else {
+			t := tasks[u.taskIdx]
+			a.drawHub(right, p, t, idx[t.ID])
+		}
+	}
+	if len(tasks) == 0 {
+		msg := "No tasks yet. Press o or n to create your first task."
+		if u.taskView != 0 || u.searchBuf.Len() > 0 || len(u.cache.tasks) > 0 {
+			msg = "No tasks in " + viewLabels[u.taskView] + " view — alt+v switch · esc clear"
+		}
+		a.screen.DrawTruncated(r.X+1, r.Y, r.W-2, msg, p.Muted, p.Bg, vt.AttrItalic)
+		return
+	}
+	a.drawTaskOutline(r, p, tasks, idx)
+}
+
+func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Record, idx map[string]hubGroups) {
+	strips := a.laneStrips()
+	start := a.computeVariableScrollWindow("tasks_page", a.ui.taskIdx, len(tasks), r.H, func(i, first int) int {
+		h := 1
+		if i > first && tasks[i].IntProp("level") <= 1 {
+			h++
+		}
+		if len(strips[tasks[i].ID]) > 0 {
+			h++
+		}
+		return h
+	})
+	rendered := 0
+	y, end := r.Y, r.X+r.W-1
+	for i := start; i < len(tasks); i++ {
+		t := tasks[i]
+		level := max(1, t.IntProp("level"))
+		if level == 1 && i > start {
+			y++
+		}
+		if y >= r.Y+r.H {
+			break
+		}
+		rendered++
+		bg := p.Bg
+		if i == a.ui.taskIdx && !a.ui.tasksDrawerFocus {
+			bg = p.SurfaceHi
+			if !a.ui.taskHubFocus {
+				bg = p.FocusBg
+				a.screen.DrawText(r.X, y, 1, "▌", p.Focus, bg, vt.AttrBold)
+			}
+			a.screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1}, ' ', p.Text, bg, 0)
+		}
+		x := r.X + 1 + min(3*(level-1), max(0, r.W-40))
+		status := t.StringProp("status")
+		glyph, col, _ := a.nounStyle("task", p)
+		if status == "done" {
+			glyph = "✓"
+			col = p.Muted
+		} else if status == "in_progress" {
+			glyph = "●"
+		}
+		a.screen.DrawText(x, y, 2, glyph, col, bg, 0)
+		x += 2
+		g := idx[t.ID]
+		right := end
+		if r.W >= 66 {
+			right -= 12
+			a.screen.DrawTruncated(right+1, y, 11, status, p.SemanticColor(status), bg, 0)
+		}
+		if r.W >= 43 {
+			open := 0
+			for _, rec := range g[2] {
+				if rec.Kind == "question" && rec.StringProp("status") == "open" {
+					open++
+				}
+			}
+			type badge struct {
+				text string
+				col  vt.Color
+				bold bool
+			}
+			var badges []badge
+			specs := []struct {
+				n    int
+				sym  string
+				col  vt.Color
+				bold bool
+			}{
+				{len(g[1]), "▸", p.Cyan, false},
+				{len(g[0]), "⟳", p.Blue, false},
+				{len(g[2]), "▤", p.Emerald, false},
+				{len(g[3]), "≡", p.TextDim, false},
+				{open, "?", p.Amber, true},
+			}
+			badgeW := 0
+			for _, sp := range specs {
+				if sp.n > 0 {
+					s := fmt.Sprintf("%s%d", sp.sym, sp.n)
+					badges = append(badges, badge{s, sp.col, sp.bold})
+					badgeW += len([]rune(s)) + 1
+				}
+			}
+			if badgeW > 0 && right-badgeW-4 > x+10 {
+				right -= badgeW
+				bx := right + 1
+				for _, b := range badges {
+					var attr vt.Attr
+					if b.bold {
+						attr = vt.AttrBold
+					}
+					bx = a.screen.DrawText(bx, y, len([]rune(b.text)), b.text, b.col, bg, attr) + 1
+				}
+			}
+		}
+		right -= 4
+		a.screen.DrawText(right+1, y, 3, t.StringProp("priority"), p.SemanticColor(t.StringProp("priority")), bg, vt.AttrBold)
+		width := max(1, right-x)
+		if a.ui.taskEditing && t.ID == a.ui.taskEditID && !a.ui.tasksDrawerFocus {
+			a.screen.DrawTruncated(x, y, width, a.ui.taskEditBuf.String(), p.Emerald, bg, vt.AttrBold)
+			a.screen.SetCursor(x+min(width-1, a.ui.taskEditBuf.Cursor()), y, true)
+		} else {
+			if tags := t.Tags(); len(tags) > 0 && width > 33 {
+				a.drawTagChips(right-15, y, right-1, tags, p)
+				width -= 16
+			}
+			a.screen.DrawTruncated(x, y, width, cmp.Or(t.StringProp("title"), "(empty task)"), p.Text, bg, vt.AttrBold)
+		}
+		y++
+		if len(strips[t.ID]) == 0 || y >= r.Y+r.H {
+			continue
+		}
+		for _, chip := range strips[t.ID] {
+			for j, s := range chip {
+				if x >= end {
+					break
+				}
+				mark, color := "▪", p.Muted
+				switch s {
+				case "passed", "done", "merged":
+					color = p.Emerald
+				case "running", "working", "active", "waiting":
+					color = p.Amber
+				case "review", "gate_api":
+					color = p.Cyan
+				case "blocked", "failed", "cancelled":
+					color = p.Rose
+				default:
+					if j > 0 {
+						mark = "▫"
+					}
+				}
+				a.screen.DrawText(x, y, 1, mark, color, p.Bg, 0)
+				x++
+			}
+			x += 2
+		}
+		y++
+	}
+	if r.W >= 86 {
+		a.drawScrollBadge(end, r.Y-1, start, rendered, len(tasks), p, p.Surface)
+	}
+}
+
+type hubLine struct {
+	owner     int
+	prefix    string
+	prefixCol vt.Color
+	prefixB   bool
+	text      string
+	textCol   vt.Color
+	textAttr  vt.Attr
+	tag       string
+	tagCol    vt.Color
+	meta      string
+}
+
+func stepGlyph(status string, p render.Palette) (string, vt.Color) {
+	switch status {
+	case "passed", "done", "merged":
+		return "✓ ", p.Emerald
+	case "running", "working", "active", "waiting":
+		return "● ", p.Amber
+	case "review", "gate_api":
+		return "◉ ", p.Cyan
+	case "failed", "blocked", "cancelled":
+		return "✗ ", p.Rose
+	default:
+		return "○ ", p.Muted
+	}
+}
+
+func (a *App) hubLines(r domain.Record, w int, p render.Palette) []hubLine {
+	prop := r.StringProp
+	detailed := a.ui.taskHubTab != 0
+	switch r.Kind {
+	case "turn":
+		var lines []hubLine
+		parts := []struct {
+			label, text string
+			lCol, tCol  vt.Color
+			tAttr       vt.Attr
+		}{
+			{"[You] ", prop("prompt"), p.Cyan, p.Text, vt.AttrBold},
+			{"[Agent · " + cmp.Or(prop("harness"), "agent") + "] ", prop("response"), p.Emerald, p.TextDim, 0},
+		}
+		for _, part := range parts {
+			if part.text == "" {
+				continue
+			}
+			if a.ui.feedExpanded[r.ID] {
+				for li, wl := range wrapMultiline(part.text, max(10, w-len([]rune(part.label)))) {
+					pref, pCol, pB := "  ", p.Muted, false
+					if li == 0 {
+						pref, pCol, pB = part.label, part.lCol, true
+					}
+					lines = append(lines, hubLine{prefix: pref, prefixCol: pCol, prefixB: pB, text: wl, textCol: part.tCol, textAttr: part.tAttr})
+				}
+			} else {
+				first := strings.SplitN(part.text, "\n", 2)[0]
+				lines = append(lines, hubLine{prefix: part.label, prefixCol: part.lCol, prefixB: true, text: first, textCol: part.tCol, textAttr: part.tAttr})
+			}
+		}
+		if len(lines) == 0 {
+			lines = append(lines, hubLine{text: r.Title(), textCol: p.Text})
+		}
+		if detailed {
+			pref, pCol := "  ", p.Muted
+			if r.BoolProp("unread") {
+				pref, pCol = "● ", p.Amber
+			}
+			st := prop("status")
+			meta := a.paneTitleByID(prop("paneId"))
+			if meta != "" {
+				meta = "· " + meta
+			}
+			lines = append(lines, hubLine{prefix: pref, prefixCol: pCol, prefixB: true, tag: st, tagCol: p.SemanticColor(st), meta: meta})
+		}
+		return lines
+	case "pane":
+		status := "exited"
+		if info, ok := a.mux.Get(r.ID); ok && info.Alive {
+			status = info.Status
+		}
+		meta := strings.TrimSpace(prop("harness") + " " + prop("model"))
+		lines := []hubLine{{
+			prefix: "▸ ", prefixCol: p.SemanticColor(status), prefixB: true,
+			text: r.Title(), textCol: p.Text, textAttr: vt.AttrBold,
+			tag: "[" + status + "]", tagCol: p.SemanticColor(status), meta: meta,
+		}}
+		if detailed && prop("cwd") != "" {
+			lines = append(lines, hubLine{prefix: "  ", prefixCol: p.Muted, text: prop("cwd"), textCol: p.Muted})
+		}
+		if status != "exited" {
+			tail, _ := a.mux.RecentLines(r.ID, 4)
+			if len(tail) == 0 {
+				lines = append(lines, hubLine{prefix: "  │ ", prefixCol: p.Border, text: "(awaiting agent output…)", textCol: p.Muted, textAttr: vt.AttrItalic})
+			} else {
+				if !detailed {
+					tail = tail[len(tail)-1:]
+				}
+				for _, tl := range tail {
+					lines = append(lines, hubLine{prefix: "  │ ", prefixCol: p.Border, text: tl, textCol: p.TextDim})
+				}
+			}
+		}
+		return lines
+	case "lane", "run":
+		st := cmp.Or(prop("laneStatus"), prop("status"))
+		pref, pCol := "∥ ", p.Cyan
+		if r.Kind == "run" {
+			pref, pCol = "⟳ ", p.Blue
+		}
+		if prop("parentId") != "" {
+			pref, pCol = "  └ ", p.Muted
+		}
+		meta := strings.TrimSpace(prop("currentStep") + " " + prop("branch"))
+		lines := []hubLine{{
+			prefix: pref, prefixCol: pCol, prefixB: prop("parentId") == "",
+			text: r.Title(), textCol: p.Text, textAttr: vt.AttrBold,
+			tag: st, tagCol: p.SemanticColor(st), meta: meta,
+		}}
+		if detailed {
+			for _, s := range pipeline.ParseStepLogs(r) {
+				sg, sc := stepGlyph(s.Status, p)
+				lines = append(lines, hubLine{prefix: "  " + sg, prefixCol: sc, text: s.Name, textCol: p.TextDim, tag: s.Status, tagCol: sc})
+			}
+			if id := hubPaneID(r); id != "" {
+				lines = append(lines, hubLine{prefix: "  ▸ ", prefixCol: p.Cyan, text: a.paneTitleByID(id), textCol: p.Cyan})
+			}
+			for _, wt := range a.ui.cache.worktrees {
+				if wt.ID == prop("worktreeId") || wt.StringProp("runId") == r.ID || (prop("taskId") != "" && wt.StringProp("taskId") == prop("taskId")) {
+					lines = append(lines, hubLine{prefix: "  ⎇ ", prefixCol: p.Muted, text: strings.TrimSpace(wt.StringProp("branch") + " " + wt.StringProp("path")), textCol: p.Muted})
+				}
+			}
+		}
+		return lines
+	}
+	icon, nCol, _ := a.nounStyle(r.Kind, p)
+	st := prop("status")
+	return []hubLine{{
+		prefix: icon + " ", prefixCol: nCol, prefixB: true,
+		text: r.Title(), textCol: p.Text, textAttr: vt.AttrBold,
+		tag: st, tagCol: p.SemanticColor(st),
+		meta: cmp.Or(prop("path"), prop("url"), prop("body")),
+	}}
+}
+
+func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups hubGroups) {
+	if r.W < 6 || r.H < 3 {
+		return
+	}
+	x, y, w := r.X+3, r.Y, r.W-4
+	active := a.hubFocused()
+	border := p.Border
+	if active {
+		border = p.Focus
+	}
+	a.screen.DrawVLine(r.X, r.Y, r.H, border, p.Bg)
+
+	// Band 1: Hero Task Header (glyph + bold title + semantic status & priority pills)
+	status := t.StringProp("status")
+	prio := t.StringProp("priority")
+	tGlyph, tCol, _ := a.nounStyle("task", p)
+	if status == "done" {
+		tGlyph, tCol = "✓", p.Muted
+	} else if status == "in_progress" {
+		tGlyph = "●"
+	}
+	hx := a.screen.DrawText(x, y, 2, tGlyph+" ", tCol, p.Bg, vt.AttrBold)
+	maxX := x + w
+	pillReserve := len(status) + len(prio) + 12
+	titleW := max(8, w-pillReserve-2)
+	hx = a.screen.DrawTruncated(hx, y, titleW, t.Title(), p.Text, p.Bg, vt.AttrBold) + 2
+	if status != "" && hx < maxX-4 {
+		hx = a.screen.DrawBadge(hx, y, maxX, "["+status+"]", p.Bg, p.SemanticColor(status), true) + 1
+	}
+	if prio != "" && hx < maxX-2 {
+		a.screen.DrawBadge(hx, y, maxX, "["+prio+"]", p.Bg, p.SemanticColor(prio), true)
+	}
+
+	// Hub Tab Bar (keeps live counts visible down to w >= 48)
+	labels := []string{"Overview", "Lanes", "Panes", "Artifacts", "Thread"}
+	if w >= 48 {
+		for i, g := range groups {
+			labels[i+1] += fmt.Sprintf("(%d)", len(g))
+		}
+	}
+	gap := 2
+	if w < 62 {
+		gap = 1
+	}
+	tx := x
+	for i, lbl := range labels {
+		if tx >= maxX {
+			break
+		}
+		if i == a.ui.taskHubTab {
+			tabBG := p.Cyan
+			if active && a.ui.composingTask == "" {
+				tabBG = p.Focus
+			}
+			tx = a.screen.DrawBadge(tx, y+1, maxX, "["+lbl+"]", p.Bg, tabBG, true) + 1
+		} else {
+			fg := p.Muted
+			if i > 0 && len(groups[i-1]) > 0 {
+				fg = p.TextDim
+			}
+			tx = a.screen.DrawTruncated(tx, y+1, max(0, maxX-tx), lbl, fg, p.Bg, 0) + gap
+		}
+	}
+	y += 2
+	bottom := a.drawHubComposer(r, p, t)
+	if bottom <= y {
+		return
+	}
+	if bottom-y >= 6 {
+		a.screen.DrawHLine(x, y, w, p.Border, p.Bg)
+		y++
+	}
+
+	var lines []hubLine
+	row := 0
+	avail := bottom - y
+	spaced := avail >= 14
+	secHeads := []struct {
+		sym, title string
+		col        vt.Color
+	}{
+		{"∥ ", "LANES & RUNS", p.Cyan},
+		{"▸ ", "AGENT PANES", p.Blue},
+		{"▤ ", "ARTIFACTS & QUESTIONS", p.Emerald},
+		{"≡ ", "AGENT THREAD", p.Accent},
+	}
+	emptyHints := []string{
+		"No lanes or runs yet — p run pipeline",
+		"No panes attached — a dispatch · m prompt",
+		"No artifacts captured yet",
+		"No agent messages yet — m compose",
+	}
+	for i, rs := range hubSections(groups, a.ui.taskHubTab) {
+		if a.ui.taskHubTab != 0 && a.ui.taskHubTab != i+1 {
+			continue
+		}
+		if a.ui.taskHubTab == 0 && len(lines) > 0 && spaced {
+			lines = append(lines, hubLine{owner: -1})
+		}
+		if len(rs) == 0 {
+			lines = append(lines, hubLine{owner: -1, text: emptyHints[i], textCol: p.Muted, textAttr: vt.AttrItalic})
+			continue
+		}
+		if a.ui.taskHubTab == 0 {
+			h := secHeads[i]
+			lines = append(lines, hubLine{
+				owner: -1, prefix: h.sym, prefixCol: h.col, prefixB: true,
+				text: fmt.Sprintf("%s (%d)", h.title, len(groups[i])), textCol: h.col, textAttr: vt.AttrBold,
+			})
+		}
+		for ri, rec := range rs {
+			if a.ui.taskHubTab == 4 && ri > 0 && spaced {
+				lines = append(lines, hubLine{owner: -1})
+			}
+			for _, ln := range a.hubLines(rec, w, p) {
+				ln.owner = row
+				lines = append(lines, ln)
+			}
+			row++
+		}
+	}
+	a.ui.taskHubIdx = clampIdx(a.ui.taskHubIdx, row)
+	first := 0
+	for i, ln := range lines {
+		if ln.owner == a.ui.taskHubIdx {
+			first = i
+			break
+		}
+	}
+	last := first
+	for last+1 < len(lines) && lines[last+1].owner == a.ui.taskHubIdx {
+		last++
+	}
+	scrollKey := fmt.Sprintf("hub:%s:%d", t.ID, a.ui.taskHubTab)
+	start := a.ui.scrolls[scrollKey]
+	if a.ui.taskHubIdx == 0 && first <= 2 {
+		start = 0
+	} else {
+		if first < start {
+			start = first
+		}
+		if last >= start+avail {
+			start = min(first, last-avail+1)
+		}
+	}
+	start = max(0, min(start, max(0, len(lines)-avail)))
+	a.ui.scrolls[scrollKey] = start
+
+	rendered := 0
+	for j := start; j < len(lines) && y < bottom; j++ {
+		ln := lines[j]
+		rendered++
+		bg := p.Bg
+		focusedRow := active && ln.owner >= 0 && ln.owner == a.ui.taskHubIdx && a.ui.composingTask == ""
+		if focusedRow {
+			bg = p.FocusBg
+			a.screen.FillRect(render.Rect{X: x - 1, Y: y, W: w + 1, H: 1}, ' ', p.Text, bg, 0)
+			a.screen.DrawText(x-1, y, 1, "▌", p.Focus, bg, vt.AttrBold)
+		}
+		cx := x
+		if ln.prefix != "" && cx < maxX {
+			var pAttr vt.Attr
+			if ln.prefixB {
+				pAttr = vt.AttrBold
+			}
+			cx = a.screen.DrawTruncated(cx, y, maxX-cx, ln.prefix, ln.prefixCol, bg, pAttr)
+		}
+		if ln.text != "" && cx < maxX {
+			tCol := ln.textCol
+			if tCol.IsDefault() {
+				tCol = p.Text
+			}
+			reserve := 0
+			if ln.tag != "" {
+				reserve += len([]rune(ln.tag)) + 2
+			}
+			tW := maxX - cx
+			if reserve > 0 && tW-reserve >= 12 {
+				tW -= reserve
+			}
+			cx = a.screen.DrawTruncated(cx, y, tW, ln.text, tCol, bg, ln.textAttr)
+		}
+		if ln.tag != "" && cx+2 < maxX {
+			if ln.text != "" {
+				cx += 2
+			}
+			cx = a.screen.DrawTruncated(cx, y, maxX-cx, ln.tag, ln.tagCol, bg, vt.AttrBold)
+		}
+		if ln.meta != "" && cx+2 < maxX {
+			if ln.text != "" || ln.tag != "" {
+				cx += 2
+			}
+			a.screen.DrawTruncated(cx, y, maxX-cx, ln.meta, p.Muted, bg, 0)
+		}
+		y++
+	}
+	if len(lines) > avail {
+		a.drawScrollBadge(maxX, r.Y+1, start, rendered, len(lines), p, p.Bg)
+	}
+}
+
+func (a *App) drawHubComposer(r render.Rect, p render.Palette, t domain.Record) int {
+	x, w := r.X+3, r.W-4
+	if w < 6 || r.H < 3 {
+		return r.Y + r.H
+	}
+	text := a.ui.hubDrafts[t.ID]
+	cursor := len([]rune(text))
+	composing := a.ui.composingTask != ""
+	if composing {
+		text = a.ui.taskHubBuf.String()
+		cursor = a.ui.taskHubBuf.Cursor()
+	}
+	textW := max(4, w-3)
+	lines, row, column := wrapComposerText(text, cursor, textW)
+	maxLines := 4
+	if r.H >= 24 {
+		maxLines = 5
+	}
+	hasRule := r.H >= 6
+	overhead := 2
+	if hasRule {
+		overhead = 3
+	}
+	height := min(maxLines, len(lines), max(1, r.H-overhead))
+	y := r.Y + r.H - height - overhead
+	top := y
+	if hasRule {
+		ruleCol := p.Border
+		if composing {
+			ruleCol = p.Focus
+		}
+		a.screen.DrawHLine(x, y, w, ruleCol, p.Bg)
+		y++
+	}
+	a.screen.FillRect(render.Rect{X: x, Y: y, W: w, H: height + 2}, ' ', p.Text, p.Surface, 0)
+	maxX := x + w
+	var hx int
+	if composing {
+		hx = a.screen.DrawBadge(x, y, maxX, "INSERT · FOCUSED", p.Bg, p.Focus, true) + 1
+		hint := "enter send · alt+enter newline · esc save draft"
+		if len([]rune(text)) > 0 {
+			hint = fmt.Sprintf("%d chars · %s", len([]rune(text)), hint)
+		}
+		a.screen.DrawTruncated(hx, y, max(0, maxX-hx), hint, p.Muted, p.Surface, 0)
+	} else {
+		hx = a.screen.DrawBadge(x, y, maxX, "NORMAL", p.Cyan, p.SurfaceHi, true) + 1
+		hint := "m compose · W target"
+		if len([]rune(text)) > 0 {
+			hint = fmt.Sprintf("draft (%d chars) · %s", len([]rune(text)), hint)
+		}
+		a.screen.DrawTruncated(hx, y, max(0, maxX-hx), hint, p.Muted, p.Surface, 0)
+	}
+	start := max(0, row-height+1)
+	if text == "" {
+		a.screen.DrawTruncated(x, y+1, w, "> Type prompt for agent… (m compose, alt+enter newline)", p.Muted, p.Surface, vt.AttrItalic)
+		if composing {
+			a.screen.SetCursor(x+2, y+1, true)
+		}
+	} else {
+		for i := 0; i < height; i++ {
+			pref := "  "
+			if start+i == 0 {
+				pref = "> "
+			}
+			a.screen.DrawText(x, y+i+1, 2, pref, p.Cyan, p.Surface, vt.AttrBold)
+			a.screen.DrawTruncated(x+2, y+i+1, max(0, w-2), lines[start+i], p.Text, p.Surface, 0)
+		}
+		if composing {
+			a.screen.SetCursor(x+2+min(column, max(0, textW-1)), y+1+row-start, true)
+		}
+	}
+	tgt := a.hubTarget(t)
+	tgtCol := p.Cyan
+	if strings.Contains(tgt, "(exited)") {
+		tgtCol = p.Rose
+	} else if strings.HasPrefix(tgt, "New ") {
+		tgtCol = p.Amber
+	}
+	tx := a.screen.DrawText(x, r.Y+r.H-1, min(8, w), "Target: ", p.Muted, p.Surface, 0)
+	a.screen.DrawTruncated(tx, r.Y+r.H-1, max(0, maxX-tx), tgt, tgtCol, p.Surface, vt.AttrBold)
+	return top
+}

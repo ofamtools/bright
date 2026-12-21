@@ -581,6 +581,10 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
+	if a.ui.composingTask != "" {
+		a.hubInput(k)
+		return
+	}
 	// 4. Inline Outliner Task Editing (Tasks Drawer OR [4] Tasks) — full GNU Readline!
 	if a.ui.taskEditing && a.ui.majorMode == "insert" {
 		a.handleTaskEditKey(k)
@@ -669,6 +673,8 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		if !hadPrefix && a.activeSearchBuf().Len() > 0 {
 			a.activeSearchBuf().Clear()
 			a.setStatus("Cleared filter", false)
+		} else if !hadPrefix && a.hubFocused() {
+			a.ui.taskHubFocus = false
 		}
 		return
 	}
@@ -676,6 +682,24 @@ func (a *App) handleNormalKey(k keymap.Key) {
 	// Vim window switching: ctrl+w w / ctrl+w h / ctrl+w l cycles Tasks Drawer <-> Main <-> Agents Context Sidebar.
 	if a.ui.winPrefixPending {
 		a.ui.winPrefixPending = false
+		if a.ui.page == pageTasks && !a.ui.tasksDrawerFocus {
+			switch k.Name {
+			case "h", "left":
+				if a.ui.taskHubFocus {
+					a.moveColumn(-1)
+					return
+				}
+			case "l", "right":
+				a.moveColumn(1)
+				return
+			case "ctrl+w", "w":
+				if !a.ui.taskHubFocus && a.hubSplit() {
+					a.moveColumn(1)
+					return
+				}
+				a.ui.taskHubFocus = false
+			}
+		}
 		switch k.Name {
 		case "w", "ctrl+w":
 			if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
@@ -722,6 +746,22 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		a.ui.vimCount = 0
 		a.ui.winPrefixPending = true
 		return
+	}
+	if a.hubFocused() && a.keymap.Pending() == "" {
+		switch k.Name {
+		case "tab", "backtab":
+			delta := 1
+			if k.Name == "backtab" {
+				delta = -1
+			}
+			a.ui.taskHubTab = cycle(a.ui.taskHubTab, delta, len(taskTabs))
+			a.ui.taskHubIdx = 0
+			a.resetPrefixes()
+			return
+		case "enter", "space":
+			a.activateHubRow()
+			return
+		}
 	}
 	if k.Name == "backtab" {
 		if a.taskFocusActive() {
@@ -876,6 +916,9 @@ func (a *App) handleNormalKey(k keymap.Key) {
 }
 
 func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
+	if a.hubAction(actionID, staticArgs) {
+		return
+	}
 	args := map[string]any{}
 	for k, v := range staticArgs {
 		args[k] = v
@@ -1470,12 +1513,13 @@ func (a *App) focusPaneLabel() string {
 
 func (a *App) startTaskEdit(trigger string) {
 	a.refreshCacheIfNeeded()
-	if len(a.ui.cache.tasks) == 0 {
+	visible := a.visibleTasks()
+	if len(visible) == 0 {
 		a.insertTaskRelative(false)
 		return
 	}
-	idx := clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))
-	tk := a.ui.cache.tasks[idx]
+	idx := clampIdx(a.ui.taskIdx, len(visible))
+	tk := visible[idx]
 	a.ui.taskEditID = tk.ID
 	a.ui.taskEditBuf.Set(tk.StringProp("title"))
 	if trigger == "i" {
@@ -1546,7 +1590,7 @@ func (a *App) indentTaskInPlace(outdent bool) {
 	}
 	a.runAction(act, map[string]any{"id": targetID})
 	a.refreshCacheIfNeeded()
-	for i, t := range a.ui.cache.tasks {
+	for i, t := range a.visibleTasks() {
 		if t.ID == targetID {
 			a.ui.taskIdx = i
 			break
@@ -1558,16 +1602,17 @@ func (a *App) mergeBlankTask() {
 	// Backspace on a blank task deletes it and jumps to the end of the previous task in INSERT mode!
 	if a.ui.taskEditBuf.Len() == 0 {
 		a.refreshCacheIfNeeded()
-		idx := clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))
+		visible := a.visibleTasks()
+		idx := clampIdx(a.ui.taskIdx, len(visible))
 		if idx > 0 {
 			delID := a.ui.taskEditID
-			prevTask := a.ui.cache.tasks[idx-1]
+			prevTask := visible[idx-1]
 			if delID != "" {
 				_ = a.store.Delete(context.Background(), domain.Ref{Kind: "task", ID: delID})
 			}
 			a.refreshCacheIfNeeded()
 			// Find prevTask index after deletion and place cursor at end of its title.
-			for i, t := range a.ui.cache.tasks {
+			for i, t := range a.visibleTasks() {
 				if t.ID == prevTask.ID {
 					a.ui.taskIdx = i
 					break
@@ -1588,13 +1633,14 @@ func (a *App) mergeBlankTask() {
 func (a *App) insertTaskRelative(above bool) {
 	ctx := context.Background()
 	a.refreshCacheIfNeeded()
+	visible := a.visibleTasks()
 
 	parentID := ""
 	level := 1
 	targetIdx := 0
-	if len(a.ui.cache.tasks) > 0 {
-		curIdx := clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))
-		cur := a.ui.cache.tasks[curIdx]
+	if len(visible) > 0 {
+		curIdx := clampIdx(a.ui.taskIdx, len(visible))
+		cur := visible[curIdx]
 		parentID = cur.StringProp("parentId")
 		level = cur.IntProp("level")
 		if level < 1 {
@@ -1627,8 +1673,8 @@ func (a *App) insertTaskRelative(above bool) {
 	// Build desired sibling order with newRec inserted right before (O) or after (o/Enter) cur.
 	var siblings []domain.Record
 	curID := ""
-	if len(a.ui.cache.tasks) > 0 {
-		curID = a.ui.cache.tasks[clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))].ID
+	if len(visible) > 0 {
+		curID = visible[clampIdx(a.ui.taskIdx, len(visible))].ID
 	}
 	inserted := false
 	for _, t := range a.ui.cache.tasks {
@@ -1653,7 +1699,10 @@ func (a *App) insertTaskRelative(above bool) {
 	}
 
 	a.refreshCacheIfNeeded()
-	for i, t := range a.ui.cache.tasks {
+	if !a.ui.tasksDrawerFocus && a.ui.taskView >= 2 {
+		a.ui.taskView = 0
+	}
+	for i, t := range a.visibleTasks() {
 		if t.ID == newRec.ID {
 			targetIdx = i
 			break
