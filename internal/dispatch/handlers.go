@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/buildinfo"
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/store"
@@ -1198,6 +1199,32 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "catalog.list":
 		all := d.catalog.All()
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%d catalog action(s)", len(all)), Data: all}, nil
+
+	case "app.version":
+		info := buildinfo.Current()
+		return Result{ActionID: actionID, Message: info.VersionLine(), Data: info}, nil
+
+	case "app.about":
+		info := buildinfo.Current()
+		counts, _ := d.store.CountByKind(ctx)
+		totalRecs := 0
+		for _, n := range counts {
+			totalRecs += n
+		}
+		harnesses := mux.SupportedHarnesses()
+		about := map[string]any{
+			"build":     info,
+			"dbPath":    d.store.Path(),
+			"nouns":     len(counts),
+			"records":   totalRecs,
+			"actions":   len(d.catalog.All()),
+			"harnesses": harnesses,
+		}
+		return Result{
+			ActionID: actionID,
+			Message:  fmt.Sprintf("%s · %d actions · %d records · db=%s", info.VersionLine(), len(d.catalog.All()), totalRecs, d.store.Path()),
+			Data:     about,
+		}, nil
 	}
 
 	return Result{}, fmt.Errorf("no handler registered for action %q", actionID)

@@ -7,10 +7,12 @@ import (
 	"io"
 	"strings"
 
+	"bright/internal/buildinfo"
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/mcp"
+	"bright/internal/mux"
 )
 
 // Runner dispatches CLI subcommands directly from the universal Catalog —
@@ -39,6 +41,27 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		}
 		r.printHelp(stdout, filter)
 		return nil
+	}
+
+	// Top-level version & about shortcuts (backed by the exact same catalog actions!)
+	if args[0] == "version" || args[0] == "--version" || args[0] == "-v" {
+		_, asJSON := parseFlags(args[1:])
+		res, err := r.dispatcher.Execute(ctx, "app.version", nil)
+		if err != nil {
+			return err
+		}
+		return writeResult(stdout, res, asJSON)
+	}
+	if args[0] == "about" {
+		_, asJSON := parseFlags(args[1:])
+		res, err := r.dispatcher.Execute(ctx, "app.about", nil)
+		if err != nil {
+			return err
+		}
+		if asJSON {
+			return writeResult(stdout, res, true)
+		}
+		return writeAbout(stdout, res)
 	}
 
 	// MCP gateway subcommands
@@ -114,6 +137,8 @@ func (r *Runner) printHelp(w io.Writer, nounFilter string) {
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  bright [--demo] [--db path]          Launch interactive TUI dashboard")
+	fmt.Fprintln(w, "  bright version | --version | -v      Show version, commit, and build info")
+	fmt.Fprintln(w, "  bright about [--json]                Show architecture, DB, and harness status")
 	fmt.Fprintln(w, "  bright <noun> <verb> [--param val]   Execute any catalog action via CLI")
 	fmt.Fprintln(w, "  bright action run <id> [--param val] Execute any action by full catalog ID")
 	fmt.Fprintln(w, "  bright mcp serve|list|call           JSON-RPC 2.0 MCP gateway (100% catalog parity)")
@@ -155,6 +180,34 @@ func parseFlags(args []string) (map[string]any, bool) {
 		}
 	}
 	return out, asJSON
+}
+
+func writeAbout(w io.Writer, res dispatch.Result) error {
+	m, ok := res.Data.(map[string]any)
+	if !ok {
+		_, err := fmt.Fprintln(w, res.Message)
+		return err
+	}
+	info, _ := m["build"].(buildinfo.Info)
+	fmt.Fprintf(w, "%s %s\n", info.Name, info.Version)
+	fmt.Fprintf(w, "%s\n\n", info.Summary)
+	fmt.Fprintf(w, "  Commit:    %s\n", info.Commit)
+	fmt.Fprintf(w, "  Built:     %s\n", info.BuildDate)
+	fmt.Fprintf(w, "  Runtime:   %s (%s)\n", info.GoVersion, info.Platform)
+	fmt.Fprintf(w, "  Repo:      %s\n", info.RepoURL)
+	fmt.Fprintf(w, "  Store DB:  %v\n", m["dbPath"])
+	fmt.Fprintf(w, "  Catalog:   %v actions · %v nouns · %v records\n", m["actions"], m["nouns"], m["records"])
+	if harnesses, ok := m["harnesses"].([]mux.HarnessSpec); ok && len(harnesses) > 0 {
+		fmt.Fprintln(w, "\nAgent Harnesses:")
+		for _, h := range harnesses {
+			st := "missing"
+			if h.Installed {
+				st = "installed"
+			}
+			fmt.Fprintf(w, "  %-12s %-8s  %s (%s)\n", h.ID, st, h.Title, h.Binary)
+		}
+	}
+	return nil
 }
 
 func writeResult(w io.Writer, res dispatch.Result, asJSON bool) error {

@@ -49,4 +49,22 @@ func TestCLICatalogParity(t *testing.T) {
 	if len(tools) != len(cat.All()) {
 		t.Fatalf("want %d tools, got %d", len(cat.All()), len(tools))
 	}
+
+	// Verify version, --version, -v, and about subcommands
+	for _, args := range [][]string{{"version"}, {"--version"}, {"-v"}} {
+		out.Reset()
+		if err := runner.Execute(ctx, args, nil, &out); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if !strings.Contains(out.String(), "bright ") {
+			t.Fatalf("%v unexpected output: %q", args, out.String())
+		}
+	}
+	out.Reset()
+	if err := runner.Execute(ctx, []string{"about"}, nil, &out); err != nil {
+		t.Fatalf("about: %v", err)
+	}
+	if !strings.Contains(out.String(), "Agent Harnesses:") || !strings.Contains(out.String(), "https://github.com/ofamtools/bright") {
+		t.Fatalf("about unexpected output: %q", out.String())
+	}
 }

@@ -773,5 +773,15 @@ func BuiltinActions() []ActionSpec {
 			Title: "Inspect action catalog", Description: "Dump every registered action with its params, mode, and default key.",
 			Tier: "atomic", Mode: "normal",
 		},
+		{
+			ID: "app.version", Noun: "app", Verb: "version",
+			Title: "Show version", Description: "Display bright version, commit SHA, build date, and target platform.",
+			Tier: "atomic", Mode: "normal",
+		},
+		{
+			ID: "app.about", Noun: "app", Verb: "about",
+			Title: "About bright", Description: "Display version, architecture summary, database path, catalog size, and installed agent CLIs.",
+			Tier: "atomic", Mode: "normal",
+		},
 	}
 }
