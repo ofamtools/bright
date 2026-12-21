@@ -10,6 +10,8 @@ import (
 
 // Palette holds resolved 24-bit TrueColor semantic tokens for the active theme.
 // Immutable value object passed to pure view renderers.
+// Focus and FocusBg are RESERVED EXCLUSIVELY for active keyboard focus — no noun,
+// status, or badge ever uses them.
 type Palette struct {
 	Name        string
 	Bg          vt.Color
@@ -18,7 +20,8 @@ type Palette struct {
 	Border      vt.Color
 	BorderFocus vt.Color
 	Accent      vt.Color
-	Focus       vt.Color
+	Focus       vt.Color // Exclusive focus accent (#FF2E97) — nothing else uses this color!
+	FocusBg     vt.Color // Exclusive focus row fill (#361433) — unmistakable contrast!
 	Text        vt.Color
 	TextDim     vt.Color
 	Muted       vt.Color
@@ -26,12 +29,13 @@ type Palette struct {
 	Emerald     vt.Color
 	Cyan        vt.Color
 	Rose        vt.Color
+	Pink        vt.Color // Semantic magenta/pink for PRs/themes (distinct from Focus)
 	Blue        vt.Color
 	Violet      vt.Color
 	RunningBg   vt.Color
 }
 
-// DefaultPalette returns the Obsidian Violet palette inspired by example.png / e2.png.
+// DefaultPalette returns the Obsidian Violet palette with an exclusive, high-contrast Focus color.
 func DefaultPalette() Palette {
 	return Palette{
 		Name:        "obsidian",
@@ -39,9 +43,10 @@ func DefaultPalette() Palette {
 		Surface:     Hex("#181825"),
 		SurfaceHi:   Hex("#222236"),
 		Border:      Hex("#2A2A3E"),
-		BorderFocus: Hex("#EC4899"),
+		BorderFocus: Hex("#FF2E97"),
 		Accent:      Hex("#A78BFA"),
-		Focus:       Hex("#EC4899"),
+		Focus:       Hex("#FF2E97"),
+		FocusBg:     Hex("#361433"),
 		Text:        Hex("#E2E8F0"),
 		TextDim:     Hex("#94A3B8"),
 		Muted:       Hex("#64748B"),
@@ -49,8 +54,9 @@ func DefaultPalette() Palette {
 		Emerald:     Hex("#34D399"),
 		Cyan:        Hex("#38BDF8"),
 		Rose:        Hex("#FB7185"),
+		Pink:        Hex("#C084FC"),
 		Blue:        Hex("#60A5FA"),
-		Violet:      Hex("#C084FC"),
+		Violet:      Hex("#A78BFA"),
 		RunningBg:   Hex("#231D15"),
 	}
 }
@@ -74,6 +80,9 @@ func PaletteFromRecord(rec domain.Record) Palette {
 		p.Focus = c
 		p.BorderFocus = c
 	}
+	if c, ok := parseHex(rec.StringProp("focusBg")); ok {
+		p.FocusBg = c
+	}
 	if c, ok := parseHex(rec.StringProp("text")); ok {
 		p.Text = c
 	}
@@ -84,6 +93,7 @@ func PaletteFromRecord(rec domain.Record) Palette {
 }
 
 // SemanticColor resolves a noun/status color name into a Palette token.
+// It NEVER returns Focus or FocusBg so keyboard focus always owns an exclusive hue.
 func (p Palette) SemanticColor(name string) vt.Color {
 	switch strings.ToLower(strings.TrimSpace(name)) {
 	case "amber", "yellow", "orange", "working", "running", "needs_input", "review", "p0":
@@ -96,10 +106,10 @@ func (p Palette) SemanticColor(name string) vt.Color {
 		return p.Rose
 	case "blue", "queued", "open", "p1":
 		return p.Blue
-	case "magenta", "pink", "focus":
-		return p.Focus
+	case "magenta", "pink":
+		return p.Pink
 	case "violet", "purple", "accent":
-		return p.Accent
+		return p.Violet
 	default:
 		return p.TextDim
 	}

@@ -257,21 +257,36 @@ func SeedDemo(ctx context.Context, s *Store) error {
 	}
 
 	// 2. Fast runnable deterministic smoke pipeline (press `r` to watch live execution!)
+	verifySteps := []map[string]any{
+		{"id": "step-1", "name": "Check workspace status", "kind": "shell", "command": "pwd && ls -la | head -n 8"},
+		{"id": "step-2", "name": "Verify Go toolchain", "kind": "shell", "command": "go version"},
+		{"id": "step-3", "name": "Gate: output contains go1", "kind": "gate", "expect": "go1"},
+		{"id": "step-4", "name": "Mark task in_progress", "kind": "record", "action": "record.set", "args": map[string]any{"kind": "task", "id": "task-01", "key": "status", "value": "in_progress"}},
+		{"id": "step-5", "name": "Log pipeline turn", "kind": "record", "action": "turn.create", "args": map[string]any{"role": "system", "status": "done", "harness": "pipeline", "taskId": "task-01", "prompt": "Deterministic pipeline verification completed."}},
+	}
 	if err := ensure(ctx, s, "pipeline", "pipe-verify", map[string]any{
 		"title":       "Deterministic Build, Test & Record Gate",
 		"description": "Runnable local deterministic pipeline: executes shell checks, gates output, and updates task/turn records with zero LLM cost.",
 		"status":      "ready",
 		"taskId":      "task-01",
 		"cwd":         cwd,
-		"steps": []map[string]any{
-			{"id": "step-1", "name": "Check workspace status", "kind": "shell", "command": "pwd && ls -la | head -n 8"},
-			{"id": "step-2", "name": "Verify Go toolchain", "kind": "shell", "command": "go version"},
-			{"id": "step-3", "name": "Gate: output contains go1", "kind": "gate", "expect": "go1"},
-			{"id": "step-4", "name": "Mark task in_progress", "kind": "record", "action": "record.set", "args": map[string]any{"kind": "task", "id": "task-01", "key": "status", "value": "in_progress"}},
-			{"id": "step-5", "name": "Log pipeline turn", "kind": "record", "action": "turn.create", "args": map[string]any{"role": "system", "status": "done", "harness": "pipeline", "taskId": "task-01", "prompt": "Deterministic pipeline verification completed."}},
-		},
+		"steps":       verifySteps,
 	}); err != nil {
 		return err
+	}
+	for i, stp := range verifySteps {
+		stepID, _ := stp["id"].(string)
+		_ = ensure(ctx, s, "step", "step-ver-"+stepID, map[string]any{
+			"pipelineId": "pipe-verify",
+			"order":      (i + 1) * 10,
+			"name":       stp["name"],
+			"title":      stp["name"],
+			"stepKind":   stp["kind"],
+			"command":    stp["command"],
+			"expect":     stp["expect"],
+			"action":     stp["action"],
+			"args":       stp["args"],
+		})
 	}
 
 	// Custom minor-mode domain elements: PR, Slack message, Video, Link

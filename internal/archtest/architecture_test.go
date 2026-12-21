@@ -13,6 +13,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/mcp"
 	"bright/internal/mux"
+	"bright/internal/render"
 	"bright/internal/store"
 )
 
@@ -148,6 +149,16 @@ func TestSupportedHarnesses(t *testing.T) {
 	for id, ok := range want {
 		if !ok {
 			t.Errorf("required agent harness %q missing", id)
+		}
+	}
+}
+
+// TestExclusiveFocusColor verifies that no semantic noun/status color ever collides with Focus.
+func TestExclusiveFocusColor(t *testing.T) {
+	pal := render.DefaultPalette()
+	for _, token := range []string{"amber", "emerald", "cyan", "rose", "blue", "magenta", "pink", "violet", "running", "done", "open", "queued", "review", "failed"} {
+		if pal.SemanticColor(token) == pal.Focus {
+			t.Errorf("semantic color %q collides with exclusive Focus color %v", token, pal.Focus)
 		}
 	}
 }

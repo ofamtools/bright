@@ -94,22 +94,23 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 // drawTasksDrawer renders the focusable, inline-editable Tasks outliner drawer (`T`).
 func (a *App) drawTasksDrawer(r render.Rect, pal render.Palette) {
 	a.screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
-	borderCol := pal.Border
-	hdrCol := pal.Blue
-	hdrText := "TASKS  (ctrl+w w focus)"
+	a.screen.DrawVLine(r.X+r.W-1, r.Y, r.H, pal.Border, pal.Surface)
 	if a.ui.tasksDrawerFocus {
-		borderCol = pal.Focus
-		hdrCol = pal.Focus
-		hdrText = "TASKS · FOCUSED  (ctrl+w w)"
+		for ry := r.Y; ry < r.Y+r.H; ry++ {
+			a.screen.SetCell(r.X+r.W-1, ry, vt.Cell{Rune: '▐', FG: pal.Focus, BG: pal.Surface, Width: 1})
+		}
 	}
-	a.screen.DrawVLine(r.X+r.W-1, r.Y, r.H, borderCol, pal.Surface)
 	x := r.X + 2
 	w := r.W - 3
 	y := r.Y + 1
 
-	a.screen.DrawTruncated(x, y, w, hdrText, hdrCol, pal.Surface, vt.AttrBold)
+	if a.ui.tasksDrawerFocus {
+		a.screen.DrawBadge(x, y, x+w, "TASKS · FOCUSED", pal.Bg, pal.Focus, true)
+	} else {
+		a.screen.DrawTruncated(x, y, w, "TASKS  (ctrl+w h focus)", pal.Muted, pal.Surface, vt.AttrBold)
+	}
 	y++
-	a.screen.DrawTruncated(x, y, w, "o/O new · enter edit · d del", pal.Muted, pal.Surface, 0)
+	a.screen.DrawTruncated(x, y, w, "o/O new · enter edit · ctrl+w w", pal.Muted, pal.Surface, 0)
 	y += 2
 
 	curIdx := clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))
@@ -124,9 +125,9 @@ func (a *App) drawTasksDrawer(r render.Rect, pal render.Palette) {
 		selected := a.ui.tasksDrawerFocus && i == curIdx
 		bg := pal.Surface
 		if selected {
-			bg = pal.SurfaceHi
+			bg = pal.FocusBg
 			a.screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W - 1, H: 1}, ' ', pal.Text, bg, 0)
-			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 		st := tk.StringProp("status")
 		a.screen.DrawText(x+indent, y, 2, "◆", pal.SemanticColor(st), bg, 0)
@@ -230,8 +231,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			sp := items[i]
 			bg := pal.Surface
 			if i == cur {
-				bg = pal.SurfaceHi
+				bg = pal.FocusBg
 				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
+				a.screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 			a.screen.DrawTruncated(x+1, y, 22, sp.ID, pal.Cyan, bg, vt.AttrBold)
 			a.screen.DrawTruncated(x+24, y, iw-36, sp.Title, pal.Text, bg, 0)
@@ -279,9 +281,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			it := filtered[i]
 			bg := pal.Surface
 			if i == cur {
-				bg = pal.SurfaceHi
+				bg = pal.FocusBg
 				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
-				a.screen.SetCell(x, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+				a.screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 			col := pal.SemanticColor(it.color)
 			lx := x + 2

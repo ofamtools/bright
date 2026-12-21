@@ -81,13 +81,15 @@ func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
 		headerBG := pal.Surface
 		if focused {
 			borderCol = pal.Focus
-			if a.ui.majorMode == "terminal" {
-				borderCol = pal.Amber
-			}
-			headerBG = pal.SurfaceHi
+			headerBG = pal.FocusBg
 		}
 
 		a.screen.DrawBox(t.rect, borderCol, pal.Bg, true)
+		if focused {
+			for ry := t.rect.Y + 1; ry < t.rect.Y+t.rect.H-1; ry++ {
+				a.screen.SetCell(t.rect.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Bg, Width: 1})
+			}
+		}
 
 		hx := t.rect.X + 2
 		maxX := t.rect.X + t.rect.W - 2
@@ -142,19 +144,21 @@ func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
 func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal render.Palette) {
 	a.screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
 	borderCol := pal.Border
-	hdrCol := pal.Blue
-	hdrText := "PANE CONTEXT (ctrl+w l)"
-	if a.ui.agentContextFocus {
-		borderCol = pal.Focus
-		hdrCol = pal.Focus
-		hdrText = "PANE CONTEXT · FOCUSED"
-	}
 	a.screen.DrawVLine(r.X, r.Y, r.H, borderCol, pal.Surface)
+	if a.ui.agentContextFocus {
+		for ry := r.Y; ry < r.Y+r.H; ry++ {
+			a.screen.SetCell(r.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Surface, Width: 1})
+		}
+	}
 	x := r.X + 2
 	w := r.W - 3
 	y := r.Y + 1
 
-	a.screen.DrawTruncated(x, y, w, hdrText, hdrCol, pal.Surface, vt.AttrBold)
+	if a.ui.agentContextFocus {
+		a.screen.DrawBadge(x, y, x+w, "PANE CONTEXT · FOCUSED", pal.Bg, pal.Focus, true)
+	} else {
+		a.screen.DrawTruncated(x, y, w, "PANE CONTEXT (ctrl+w l)", pal.Blue, pal.Surface, vt.AttrBold)
+	}
 	y += 2
 
 	// 1. Associated Task + Subtask count
@@ -195,9 +199,9 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 		selected := a.ui.agentContextFocus && i == cur
 		bg := pal.Surface
 		if selected {
-			bg = pal.SurfaceHi
+			bg = pal.FocusBg
 			a.screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1}, ' ', pal.Text, bg, 0)
-			a.screen.SetCell(r.X+1, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			a.screen.SetCell(r.X+1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 		glyph := "◆"
 		col := pal.Cyan
@@ -205,7 +209,7 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 		case "question":
 			glyph, col = "?", pal.Amber
 		case "pr":
-			glyph, col = "⎇", pal.Focus
+			glyph, col = "⎇", pal.Pink
 		case "document":
 			glyph, col = "▤", pal.Emerald
 		case "link":
@@ -326,9 +330,9 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 		selected := !a.ui.tasksDrawerFocus && i == curIdx
 		bg := pal.Bg
 		if selected {
-			bg = pal.SurfaceHi
+			bg = pal.FocusBg
 			a.screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, bg, 0)
-			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 
 		indent := (level - 1) * 3

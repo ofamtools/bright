@@ -56,9 +56,9 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 		selected := !a.ui.tasksDrawerFocus && i == curIdx
 		rowBG := pal.Bg
 		if selected {
-			rowBG = pal.SurfaceHi
+			rowBG = pal.FocusBg
 			a.screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, rowBG, 0)
-			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: rowBG, Width: 1})
+			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
 		}
 
 		rec := it.record
@@ -164,10 +164,10 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	modeBadgeFG := pal.Cyan
 	modeLabel := "NORMAL"
 	if a.ui.majorMode == "insert" && !a.ui.taskEditing {
-		borderCol = pal.Emerald
-		modeBadgeBG = pal.Emerald
+		borderCol = pal.Focus
+		modeBadgeBG = pal.Focus
 		modeBadgeFG = pal.Bg
-		modeLabel = "INSERT"
+		modeLabel = "INSERT · FOCUSED"
 	}
 	a.screen.DrawBox(compRect, borderCol, pal.Surface, true)
 	mx := a.screen.DrawBadge(padX+2, y+1, padX+contentW-2, modeLabel, modeBadgeFG, modeBadgeBG, true) + 1
@@ -281,10 +281,16 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 			border = pal.Amber
 		}
 		if selected {
+			bg = pal.FocusBg
 			border = pal.Focus
 		}
 
 		a.screen.DrawBox(render.Rect{X: padX, Y: y, W: contentW, H: cardH}, border, bg, true)
+		if selected {
+			for ry := y + 1; ry < y+cardH-1; ry++ {
+				a.screen.SetCell(padX, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+			}
+		}
 
 		// Task-first header: ◆ Task Title · ▸ Pane Name  [STATUS]  (attached artifacts)
 		hx := padX + 2
@@ -364,15 +370,15 @@ func (a *App) drawFeedSignalsList(r render.Rect, pal render.Palette) {
 		selected := !a.ui.tasksDrawerFocus && i == cur
 		bg := pal.Bg
 		if selected {
-			bg = pal.SurfaceHi
+			bg = pal.FocusBg
 			a.screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
-			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 		badgeCol := pal.Cyan
 		if rec.Kind == "question" {
 			badgeCol = pal.Amber
 		} else if rec.Kind == "pr" {
-			badgeCol = pal.Focus
+			badgeCol = pal.Pink
 		} else if rec.Kind == "document" {
 			badgeCol = pal.Emerald
 		} else if rec.Kind == "snippet" {

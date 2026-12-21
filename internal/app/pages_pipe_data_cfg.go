@@ -49,7 +49,13 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 
 	// Multi-Task Pipeline Matrix (shows 5+ tasks across all 7 stages simultaneously!)
 	if len(runs) > 0 {
-		a.screen.DrawText(padX, y, contentW, fmt.Sprintf("TASKS IN PIPELINE (%d) — Multi-Stage Live Matrix", len(runs)), pal.Blue, pal.Bg, vt.AttrBold)
+		runsFocused := !a.ui.tasksDrawerFocus && !a.ui.pipeFocusSteps
+		if runsFocused {
+			mx := a.screen.DrawBadge(padX, y, padX+contentW, "FOCUSED", pal.Bg, pal.Focus, true) + 1
+			a.screen.DrawText(mx, y, contentW-(mx-padX), fmt.Sprintf("TASKS IN PIPELINE (%d) — Multi-Stage Live Matrix", len(runs)), pal.Text, pal.Bg, vt.AttrBold)
+		} else {
+			a.screen.DrawText(padX, y, contentW, fmt.Sprintf("TASKS IN PIPELINE (%d) — Multi-Stage Live Matrix  (tab to focus)", len(runs)), pal.Muted, pal.Bg, vt.AttrBold)
+		}
 		y++
 
 		// Matrix header row
@@ -83,17 +89,17 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 			if y >= r.Y+r.H-10 {
 				break
 			}
-			selected := ri == curRunIdx
+			selected := !a.ui.tasksDrawerFocus && !a.ui.pipeFocusSteps && ri == curRunIdx
 			bg := pal.Bg
 			if ri%2 == 1 {
 				bg = pal.Surface
 			}
 			if selected {
-				bg = pal.SurfaceHi
+				bg = pal.FocusBg
 			}
 			a.screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Text, bg, 0)
 			if selected {
-				a.screen.SetCell(padX, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+				a.screen.SetCell(padX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 
 			taskLabel := run.StringProp("taskTitle")
@@ -139,28 +145,35 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 	if latestRun != nil {
 		runLabel = fmt.Sprintf("Selected Run %s (%s) · %s · %s", latestRun.ID, latestRun.StringProp("taskId"), latestRun.StringProp("status"), latestRun.StringProp("summary"))
 	}
-	stepHdrCol := pal.Cyan
-	if a.ui.pipeFocusSteps {
-		stepHdrCol = pal.Focus
-		runLabel = "STEPS · FOCUSED (tab runs · o add step · e edit · J/K reorder · d del) — " + runLabel
+	stepsFocused := !a.ui.tasksDrawerFocus && a.ui.pipeFocusSteps
+	if stepsFocused {
+		sx := a.screen.DrawBadge(padX, y, padX+contentW, "STEPS · FOCUSED", pal.Bg, pal.Focus, true) + 1
+		a.screen.DrawTruncated(sx, y, contentW-(sx-padX), "o add · e edit · J/K reorder · d del · tab runs", pal.Text, pal.Bg, vt.AttrBold)
 	} else {
-		runLabel = runLabel + "  (tab edit steps)"
+		a.screen.DrawTruncated(padX, y, contentW, runLabel+"  (tab edit steps)", pal.Cyan, pal.Bg, vt.AttrBold)
 	}
-	a.screen.DrawTruncated(padX, y, contentW, runLabel, stepHdrCol, pal.Bg, vt.AttrBold)
 	y++
-	a.screen.DrawHLine(padX, y, contentW, pal.Border, pal.Bg)
+	divCol := pal.Border
+	if stepsFocused {
+		divCol = pal.Focus
+	}
+	a.screen.DrawHLine(padX, y, contentW, divCol, pal.Bg)
 	y++
 
-	selStepIdx := clampIdx(a.ui.pipeStepIdx, len(stepRecords))
+	stepTotal := len(stepRecords)
+	if stepTotal == 0 {
+		stepTotal = len(steps)
+	}
+	selStepIdx := clampIdx(a.ui.pipeStepIdx, stepTotal)
 	for i, step := range steps {
 		if y >= r.Y+r.H-1 {
 			break
 		}
 		rowBG := pal.Bg
-		if a.ui.pipeFocusSteps && i == selStepIdx {
-			rowBG = pal.SurfaceHi
+		if stepsFocused && i == selStepIdx {
+			rowBG = pal.FocusBg
 			a.screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Text, rowBG, 0)
-			a.screen.SetCell(padX, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: rowBG, Width: 1})
+			a.screen.SetCell(padX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
 		}
 		st := "pending"
 		out := ""
@@ -272,16 +285,22 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 	}
 
 	// Left Noun Sidebar
+	sideFocused := !a.ui.tasksDrawerFocus && a.ui.dataSidebar
+	tableFocused := !a.ui.tasksDrawerFocus && !a.ui.dataSidebar
 	sideRect := render.Rect{X: r.X, Y: r.Y, W: sideW, H: r.H}
 	a.screen.FillRect(sideRect, ' ', pal.Text, pal.Surface, 0)
-	a.screen.DrawVLine(r.X+sideW-1, r.Y, r.H, pal.Border, pal.Surface)
+	divCol := pal.Border
+	if sideFocused || tableFocused {
+		divCol = pal.Focus
+	}
+	a.screen.DrawVLine(r.X+sideW-1, r.Y, r.H, divCol, pal.Surface)
 
 	sy := r.Y + 1
-	sideHeaderCol := pal.Blue
-	if a.ui.dataSidebar {
-		sideHeaderCol = pal.Focus
+	if sideFocused {
+		a.screen.DrawBadge(r.X+1, sy, r.X+sideW-1, "NOUNS · FOCUSED", pal.Bg, pal.Focus, true)
+	} else {
+		a.screen.DrawText(r.X+2, sy, sideW-3, "NOUNS  (h focus)", pal.Muted, pal.Surface, vt.AttrBold)
 	}
-	a.screen.DrawText(r.X+2, sy, sideW-3, "NOUNS  (g N new)", sideHeaderCol, pal.Surface, vt.AttrBold)
 	sy += 2
 
 	kinds := a.dataKinds()
@@ -300,10 +319,13 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 		fg := pal.TextDim
 		if selected {
 			bg = pal.SurfaceHi
+			if sideFocused {
+				bg = pal.FocusBg
+			}
 			fg = pal.Text
 			a.screen.FillRect(render.Rect{X: r.X, Y: sy, W: sideW - 1, H: 1}, ' ', fg, bg, 0)
-			if a.ui.dataSidebar {
-				a.screen.SetCell(r.X, sy, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			if sideFocused {
+				a.screen.SetCell(r.X, sy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 		}
 		icon := "◆"
@@ -330,7 +352,12 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 	activeKind := a.selectedDataKind()
 	sc := schemaByKind[activeKind]
 	hdr := fmt.Sprintf("%s %s (%d records)", sc.Icon, activeKind, len(a.ui.cache.dataRows))
-	a.screen.DrawText(tblX, y, tblW, hdr, pal.Text, pal.Bg, vt.AttrBold)
+	if tableFocused {
+		hx := a.screen.DrawBadge(tblX, y, tblX+tblW, "TABLE · FOCUSED", pal.Bg, pal.Focus, true) + 2
+		a.screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr, pal.Text, pal.Bg, vt.AttrBold)
+	} else {
+		a.screen.DrawText(tblX, y, tblW, hdr+"  (l / enter to focus table)", pal.Text, pal.Bg, vt.AttrBold)
+	}
 	y++
 	if sc.Description != "" {
 		a.screen.DrawTruncated(tblX, y, tblW, sc.Description, pal.Muted, pal.Bg, vt.AttrItalic)
@@ -359,22 +386,32 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 	y++
 
 	// Table rows
+	if len(a.ui.cache.dataRows) == 0 {
+		emptyBG := pal.Bg
+		if tableFocused {
+			emptyBG = pal.FocusBg
+			a.screen.FillRect(render.Rect{X: tblX, Y: y, W: tblW, H: 1}, ' ', pal.Text, emptyBG, 0)
+			a.screen.SetCell(tblX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: emptyBG, Width: 1})
+		}
+		a.screen.DrawTruncated(tblX+2, y, tblW-3, "No records yet — press n to create one.", pal.Muted, emptyBG, vt.AttrItalic)
+		return
+	}
 	curRow := clampIdx(a.ui.dataRowIdx, len(a.ui.cache.dataRows))
 	for ri, rec := range a.ui.cache.dataRows {
 		if y >= r.Y+r.H-1 {
 			break
 		}
-		selected := !a.ui.dataSidebar && ri == curRow
+		selected := tableFocused && ri == curRow
 		bg := pal.Bg
 		if ri%2 == 1 {
 			bg = pal.Surface
 		}
 		if selected {
-			bg = pal.SurfaceHi
+			bg = pal.FocusBg
 		}
 		a.screen.FillRect(render.Rect{X: tblX, Y: y, W: tblW, H: 1}, ' ', pal.Text, bg, 0)
 		if selected {
-			a.screen.SetCell(tblX, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			a.screen.SetCell(tblX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 		for ci, col := range cols {
 			val := rec.StringProp(col)
@@ -420,9 +457,9 @@ func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
 		selected := !a.ui.tasksDrawerFocus && i == cur
 		bg := pal.Bg
 		if selected {
-			bg = pal.SurfaceHi
+			bg = pal.FocusBg
 			a.screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, bg, 0)
-			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 		a.screen.DrawTruncated(padX+1, y, 20, rec.ID, pal.Accent, bg, vt.AttrBold)
 		a.screen.DrawTruncated(padX+22, y, 28, rec.Title(), pal.Text, bg, 0)

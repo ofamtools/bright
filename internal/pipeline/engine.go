@@ -298,6 +298,12 @@ func LoadSteps(ctx context.Context, st *store.Store, pipeRec domain.Record) []St
 				if kind == "" {
 					kind = "agent"
 				}
+				var stepArgs map[string]any
+				if rawArgs, ok := rec.Props["args"]; ok && rawArgs != nil {
+					if b, err := json.Marshal(rawArgs); err == nil {
+						_ = json.Unmarshal(b, &stepArgs)
+					}
+				}
 				out = append(out, StepSpec{
 					ID:      rec.ID,
 					Name:    name,
@@ -307,6 +313,7 @@ func LoadSteps(ctx context.Context, st *store.Store, pipeRec domain.Record) []St
 					Harness: rec.StringProp("harness"),
 					Prompt:  rec.StringProp("prompt"),
 					Action:  rec.StringProp("action"),
+					Args:    stepArgs,
 				})
 			}
 			return out
