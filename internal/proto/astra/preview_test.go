@@ -38,9 +38,9 @@ func TestPreview(t *testing.T) {
 	for _, s := range Sets() {
 		t.Run(s.SkillID, func(t *testing.T) {
 			for _, makeView := range s.New {
-				for _, w := range []int{120, 80} {
+				for _, w := range []int{120, 80, 60} {
 					c := makeView()
-					before := snapshot(c, w, w*3/10)
+					before := snapshot(c, w, max(24, w*3/10))
 					key := strings.Split(c.Hints()[0].Key, "/")[0]
 					if key == "type" {
 						key = "r"
@@ -49,7 +49,7 @@ func TestPreview(t *testing.T) {
 						key = "/"
 					}
 					press(c, key)
-					after := snapshot(c, w, w*3/10)
+					after := snapshot(c, w, max(24, w*3/10))
 					t.Logf("%s %d\n%sKEY %s\n%s", c.Title(), w, before, key, after)
 				}
 			}

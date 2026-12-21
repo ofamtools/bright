@@ -18,7 +18,9 @@ type ink = vt.Color
 type palette = render.Palette
 type buffer = textedit.Buffer
 
-func Sets() []proto.Set { return []proto.Set{agentSet(), gfargoSet(), hyperSet(), folioSet()} }
+func Sets() []proto.Set {
+	return []proto.Set{agentSet(), gfargoSet(), hyperSet(), folioSet(), ofamSet()}
+}
 
 func set(id, title, thesis string, constructors ...build) proto.Set {
 	for _, s := range proto.Skills() {
@@ -169,3 +171,21 @@ func choose[T any](ok bool, a, b T) T {
 func toggle(v *bool) func()             { return func() { *v = !*v } }
 func cycle(i *int, n int) func()        { return func() { *i = (*i + 1) % n } }
 func (b bindings) labels() []proto.Hint { return b.hints }
+
+func fuzzy(q string, labels []string) []int {
+	var out []int
+	for i, t := range labels {
+		rest := strings.ToLower(t)
+		ok := true
+		for _, ch := range strings.ToLower(q) {
+			_, rest, ok = strings.Cut(rest, string(ch))
+			if !ok {
+				break
+			}
+		}
+		if ok {
+			out = append(out, i)
+		}
+	}
+	return out
+}

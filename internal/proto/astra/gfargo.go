@@ -211,23 +211,6 @@ func actionFinder() proto.Component {
 	buf := textedit.New("")
 	pos := 0
 	receipt := ""
-	filter := func() []int {
-		var ids []int
-		for i, t := range names {
-			rest := strings.ToLower(t)
-			ok := true
-			for _, ch := range strings.ToLower(buf.String()) {
-				_, rest, ok = strings.Cut(rest, string(ch))
-				if !ok {
-					break
-				}
-			}
-			if ok {
-				ids = append(ids, i)
-			}
-		}
-		return ids
-	}
 	return view{proto.KindOverlay, "Quick action", "Type initials to find a pull request action.", func(c canvas, p palette, w, h int) {
 		x, y := max(2, (w-52)/2), max(1, (h-10)/2)
 		c.line(x, y, p.TextDim, "#184   /   Resize replay")
@@ -239,7 +222,7 @@ func actionFinder() proto.Component {
 		r := c.strip(x, y+2, min(w-4, 52), p.SurfaceHi)
 		r.title(x+1, y+2, p.Focus, ":")
 		r.input(x+4, y+2, min(46, w-7), p.Text, buf, true)
-		ids := filter()
+		ids := fuzzy(buf.String(), names)
 		if len(ids) == 0 {
 			c.line(x, y+4, p.Amber, "No action matches · shorten the query")
 		}
@@ -251,7 +234,7 @@ func actionFinder() proto.Component {
 			b.add("enter", "open", func() { receipt = "" })
 			return
 		}
-		ids := filter()
+		ids := fuzzy(buf.String(), names)
 		b.input(buf, "find", func() { pos = 0 })
 		b.move(&pos, len(ids))
 		close := func() { pos = 0; buf.Clear() }

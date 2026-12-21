@@ -56,3 +56,21 @@ func TestDocumentDraft(t *testing.T) {
 	press(c, "esc", "ctrl+s")
 	expect(t, c, "Saved Decision and pinned", "界面")
 }
+
+func TestLinkedEdit(t *testing.T) {
+	c := ofamSet().New[1]()
+	press(c, "/", "a", "t", "l", "enter", ".", "g", "o", "d", "o", "c")
+	expect(t, c, "No matches")
+	press(c, "esc", ".", "g", "o", "h", "a", "n", "d", "enter", "p", "enter", "!", "enter", "esc", "esc")
+	expect(t, c, "Atlas · replay")
+	press(c, ".")
+	expect(t, c, "Reconnect handoff!")
+}
+
+func TestReferenceChoice(t *testing.T) {
+	c := ofamSet().New[3]()
+	press(c, "k", "enter", "t", "e", "r", "m", "enter")
+	expect(t, c, "Saved Reviewer · Terminal polish")
+	press(c, "esc", ".", "g", "o", "p", "o", "l", "enter")
+	expect(t, c, "Queue", "Terminal polish")
+}

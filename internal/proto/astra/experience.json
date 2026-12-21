@@ -1,0 +1,24 @@
+{
+  "views": [
+    ["page", "Release room", "Move from pipeline to question in one step, then jump to related work.", "bands", "run", "task", "review", "ask"],
+    ["list", "Work outline", "Filter the work tree by title or mark individual records done.", "tree", "task", "lane", "pane", "review", "doc"],
+    ["record", "Decision brief", "Read a decision in context and follow its supporting evidence.", "brief", "ask"],
+    ["form", "Edit handoff", "Edit any property, including the handoff’s owner and linked work.", "properties", "doc"],
+    ["overlay", "Scoped actions", "Find an action or a linked record by typing a few letters.", "menu", "review"],
+    ["feedback", "Lane signals", "Select a lane dot to see its latest event and inspect the live record.", "signals", "lane", "lint", "write"]
+  ],
+  "records": [
+    {"id":"run","kind":"Pipeline","title":"Evening release","status":"running","owner":"Mina","note":"Replay is the last check before review.","@Task":"task","@Checks":"lane","@Notes":"doc"},
+    {"id":"task","kind":"Task","title":"Keep focus on reconnect","status":"active","owner":"Rui","note":"Return to the last active split.","@Queue":"queue","@Lane":"lane","@Review":"review","@Delivery":"run"},
+    {"id":"review","kind":"Pull request","title":"Restore the active split","status":"review","owner":"Kai","note":"Two approvals needed for the pane change.","@Patch":"lane","@Question":"ask","@Plan":"doc","@Task":"task"},
+    {"id":"ask","kind":"Question","title":"Keep draft input after reconnect?","status":"open","owner":"Lin","note":"A stale draft could target a different shell.","@Evidence":"doc","@Review":"review","@Agent":"pane"},
+    {"id":"lane","kind":"Lane","title":"Replay resize","status":"running","owner":"Rui","note":"Checking cursor position at three widths.","@Agent":"pane","@Task":"task","@Pipeline":"run"},
+    {"id":"pane","kind":"Pane","title":"Atlas · replay","status":"active","owner":"Rui","note":"Agent captured a failing frame.","@Lane":"lane","@Log":"doc"},
+    {"id":"doc","kind":"Document","title":"Reconnect handoff","status":"draft","owner":"Mina","note":"Retain text only for the same session.","@Parent":"task","@Reviewer":"pane","@Decision":"ask"},
+    {"id":"queue","kind":"Queue","title":"Terminal polish","status":"active","owner":"Lin","note":"One change at a time.","@Next":"task"},
+    {"id":"lint","kind":"Lane","title":"Inspect bindings","status":"review","owner":"Kai","note":"Looking for duplicate shortcuts.","@Agent":"pane","@Review":"review"},
+    {"id":"write","kind":"Lane","title":"Update the guide","status":"active","owner":"Mina","note":"Adding the reconnect example.","@Draft":"doc","@Task":"task"}
+  ],
+  "depth":[0,1,2,1,1],
+  "events":[["Captured resize","Verified cursor","Compared frames"],["Read keymap","Checked conflicts","Prepared review"],["Opened draft","Updated examples","Linked decision"]]
+}
