@@ -124,7 +124,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		if y >= r.Y+r.H-1 {
 			break
 		}
-		valStr := domain.FormatValue(prop.Value)
+		valStr := a.propertyText(rec, prop.Name, true)
 		if valStr == "" {
 			valStr = "—"
 		}
@@ -156,11 +156,17 @@ func (a *App) drawTasksDrawer(r render.Rect, pal render.Palette) {
 	a.screen.DrawTruncated(x, y, w, "o/O new · enter edit · ctrl+w w", pal.Muted, pal.Surface, 0)
 	y += 2
 
-	curIdx := clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))
-	for i, tk := range a.ui.cache.tasks {
+	tasks := a.ui.cache.tasks
+	curIdx := clampIdx(a.ui.taskIdx, len(tasks))
+	avail := max(1, (r.Y+r.H-1)-y)
+	start := a.computeScrollWindow("tasks_drawer", curIdx, len(tasks), avail)
+	rendered := 0
+	for i := start; i < len(tasks); i++ {
 		if y >= r.Y+r.H-1 {
 			break
 		}
+		tk := tasks[i]
+		rendered++
 		indent := (tk.IntProp("level") - 1) * 2
 		if indent < 0 {
 			indent = 0
@@ -197,6 +203,7 @@ func (a *App) drawTasksDrawer(r render.Rect, pal render.Palette) {
 		}
 		y++
 	}
+	a.drawScrollBadge(r.X+r.W-2, r.Y+2, start, rendered, len(tasks), pal, pal.Surface)
 }
 
 // drawOverlay renders the single reusable modal container (Palette, Actions, Help, or Input).
@@ -247,7 +254,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 
 	switch a.ui.overlay {
 	case overlayForm:
-		a.drawRecordForm(box, pal)
+		a.drawStructuredForm(box, pal)
 		return
 	case overlayInput:
 		if a.ui.dialog == nil {
@@ -463,22 +470,8 @@ func (a *App) filteredPickerItems() []pickerItem {
 }
 
 func fuzzySubseq(hay, needle string) bool {
-	hi := 0
-	for _, nr := range needle {
-		found := false
-		for hi < len(hay) {
-			if rune(hay[hi]) == nr {
-				hi++
-				found = true
-				break
-			}
-			hi++
-		}
-		if !found {
-			return false
-		}
-	}
-	return true
+	_, ok := domain.FuzzySubseq(hay, needle)
+	return ok
 }
 
 func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)) {
@@ -516,7 +509,7 @@ func (a *App) saveOverlayInputDraft() {
 func (a *App) handleOverlayKey(k keymap.Key) {
 	switch a.ui.overlay {
 	case overlayForm:
-		a.handleFormKey(k)
+		a.structuredKey(k)
 		return
 	case overlayInput:
 		if a.ui.dialog == nil {
@@ -597,7 +590,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			if len(items) > 0 {
 				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
 				a.ui.overlay = overlayNone
-				a.executeBoundAction(chosen.ID, nil)
+				a.paletteAction(chosen)
 			}
 			return
 		}
@@ -623,16 +616,14 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 				a.ui.overlayBuf.ClampNormal()
 				return
 			}
-			a.ui.overlay = overlayNone
-			a.ui.picker = nil
+			a.closePicker()
 			return
 		}
 		if k.Name == "enter" {
 			if len(items) > 0 {
 				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
 				fn := a.ui.picker.onSelect
-				a.ui.overlay = overlayNone
-				a.ui.picker = nil
+				a.closePicker()
 				if fn != nil {
 					fn(chosen)
 				}
@@ -646,8 +637,7 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		case "i", "a", "A", "/":
 			a.ui.overlayInsert = true
 		case "q":
-			a.ui.overlay = overlayNone
-			a.ui.picker = nil
+			a.closePicker()
 		}
 	}
 }

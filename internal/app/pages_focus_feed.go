@@ -32,15 +32,30 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 
 	items := a.focusItems()
 	curIdx := clampIdx(a.ui.focusIdx, len(items))
+	focusAvail := max(1, (r.Y+r.H-4)-y)
+	focusStart := a.computeVariableScrollWindow("focus_page", curIdx, len(items), focusAvail, func(i, st int) int {
+		if i == st {
+			return 3 // section header + rule + row
+		}
+		if items[i].section != items[i-1].section {
+			return 4 // blank spacer + section header + rule + row
+		}
+		return 1
+	})
 	lastSection := ""
+	focusRendered := 0
 
-	for i, it := range items {
+	for i := focusStart; i < len(items); i++ {
+		it := items[i]
 		if y >= r.Y+r.H-4 {
 			break
 		}
 		if it.section != lastSection {
 			if lastSection != "" {
 				y++
+			}
+			if y+2 >= r.Y+r.H-4 {
+				break
 			}
 			hdrCol := pal.Blue
 			if it.section == "NEEDS YOUR INPUT" {
@@ -52,6 +67,7 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 			y++
 			lastSection = it.section
 		}
+		focusRendered++
 
 		selected := !a.ui.tasksDrawerFocus && i == curIdx
 		rowBG := pal.Bg
@@ -121,6 +137,7 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 		}
 		y++
 	}
+	a.drawScrollBadge(padX+contentW, r.Y+1, focusStart, focusRendered, len(items), pal, pal.Bg)
 
 	if y+3 < r.Y+r.H {
 		y++
@@ -393,10 +410,15 @@ func (a *App) drawFeedSignalsList(r render.Rect, pal render.Palette) {
 		return
 	}
 	cur := clampIdx(a.ui.feedIdx, len(sigs))
-	for i, rec := range sigs {
+	sigAvail := max(1, (r.Y+r.H-1)-y)
+	sigStart := a.computeScrollWindow("feed_signals", cur, len(sigs), sigAvail)
+	sigRendered := 0
+	for i := sigStart; i < len(sigs); i++ {
 		if y >= r.Y+r.H-1 {
 			break
 		}
+		rec := sigs[i]
+		sigRendered++
 		selected := !a.ui.tasksDrawerFocus && i == cur
 		bg := pal.Bg
 		if selected {
@@ -420,6 +442,7 @@ func (a *App) drawFeedSignalsList(r render.Rect, pal render.Palette) {
 		a.screen.DrawText(r.X+r.W-11, y, 11, rec.StringProp("status"), pal.SemanticColor(rec.StringProp("status")), bg, 0)
 		y++
 	}
+	a.drawScrollBadge(r.X+r.W, r.Y, sigStart, sigRendered, len(sigs), pal, pal.Bg)
 }
 
 func (a *App) drawFilterChip(x, y, maxX int, label string, active bool, pal render.Palette) int {

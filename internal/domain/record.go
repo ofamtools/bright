@@ -3,7 +3,9 @@ package domain
 import (
 	"maps"
 	"sort"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // Ref uniquely identifies any record in the universal store.
@@ -123,14 +125,69 @@ func (r Record) IntProp(name string) int {
 	}
 }
 
-// Title returns the best human display label for any record.
+func firstLine(s string, limit int) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	chars := []rune(strings.TrimSpace(line))
+	if len(chars) > limit {
+		return string(chars[:limit]) + "…"
+	}
+	return string(chars)
+}
+
+// Title returns the best single-line display label for any record.
 func (r Record) Title() string {
-	for _, key := range []string{"title", "name", "label", "prompt", "subject", "url", "command"} {
-		if s := r.StringProp(key); s != "" {
-			return s
+	for _, key := range []string{"title", "name", "label", "plural", "taskTitle", "prompt", "subject", "summary", "url", "command"} {
+		if s, ok := r.Props[key].(string); ok && strings.TrimSpace(s) != "" {
+			return firstLine(s, 96)
 		}
 	}
 	return r.ID
+}
+
+func (r Record) Label(labelProp string) string {
+	if text, ok := r.Props[labelProp].(string); ok && strings.TrimSpace(text) != "" {
+		return text
+	}
+	return r.Title()
+}
+
+// DerivedLabel supplies an initial value only when the property is absent.
+func (r Record) DerivedLabel() string {
+	humanize := func(s string) string {
+		chars := []rune(strings.ReplaceAll(s, "_", " "))
+		if len(chars) > 0 {
+			chars[0] = unicode.ToUpper(chars[0])
+		}
+		return string(chars)
+	}
+	if text := r.Title(); text != "" && text != r.ID {
+		return firstLine(text, 72)
+	}
+	if action := r.StringProp("action"); action != "" {
+		if key := r.StringProp("key"); key != "" {
+			return action + " (" + key + ")"
+		}
+		return action
+	}
+	if r.Kind == "noun" {
+		return humanize(r.ID)
+	}
+	return humanize(r.Kind) + " " + r.ID
+}
+
+// SearchText indexes scalar values in deterministic property order.
+func (r Record) SearchText(labelProp string) string {
+	parts := []string{r.Label(labelProp), r.Title()}
+	for _, p := range r.AllProperties() {
+		if _, ok := r.Props[p.Name]; !ok {
+			continue
+		}
+		switch p.Value.(type) {
+		case string, bool, int, int64, float64:
+			parts = append(parts, FormatValue(p.Value))
+		}
+	}
+	return strings.ToLower(strings.Join(append(parts, r.Kind, r.ID), " "))
 }
 
 // AllProperties returns every property (core + declared/ad-hoc) sorted by key.

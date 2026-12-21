@@ -48,6 +48,8 @@ func run(args []string) error {
 	if dbPath == "" {
 		if demo {
 			dbPath = ":memory:"
+		} else if envDB := strings.TrimSpace(os.Getenv("BRIGHT_DB")); envDB != "" {
+			dbPath = envDB
 		} else {
 			home, _ := os.UserHomeDir()
 			dbPath = filepath.Join(home, ".local", "share", "bright", "bright.db")

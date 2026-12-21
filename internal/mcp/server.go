@@ -74,6 +74,18 @@ func (s *Server) Tools() []ToolDefinition {
 				"type":        jsonType,
 				"description": p.Description,
 			}
+			if p.Multiple {
+				field["type"] = "array"
+				field["items"] = map[string]any{"type": "string"}
+			}
+			if p.Type == "ref" {
+				field["description"] = p.Description + " (accepts exact ID or fuzzy human label)"
+				if p.TargetKind != "" {
+					field["x-targetKind"] = p.TargetKind
+				} else {
+					field["x-targetKindFrom"] = p.TargetKindFrom
+				}
+			}
 			if len(p.Enum) > 0 {
 				field["enum"] = p.Enum
 			}

@@ -1,8 +1,12 @@
 package domain
 
 import (
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
+	"time"
 )
 
 // PropertyType describes the UI/validation hint for a property.
@@ -39,6 +43,7 @@ type PropertySpec struct {
 // NounSchema defines a first-class noun stored as a "noun" record in the database.
 // Adding or editing a noun requires zero database migrations.
 type NounSchema struct {
+	LabelProp   string         `json:"labelProp,omitempty"`
 	Kind        string         `json:"kind"`
 	Plural      string         `json:"plural"`
 	Icon        string         `json:"icon"`
@@ -86,4 +91,94 @@ func FormatValue(v any) string {
 		return ""
 	}
 	return formatScalar(v)
+}
+
+func (rec Record) NounSchema() NounSchema {
+	ns := NounSchema{
+		LabelProp:   rec.StringProp("labelProp"),
+		Kind:        rec.ID,
+		Plural:      rec.StringProp("plural"),
+		Icon:        rec.StringProp("icon"),
+		Color:       rec.StringProp("color"),
+		Description: rec.StringProp("description"),
+		MinorMode:   rec.StringProp("minorMode"),
+		ParentProp:  rec.StringProp("parentProp"),
+	}
+	if ns.Plural == "" {
+		ns.Plural = ns.Kind + "s"
+	}
+	if ns.Icon == "" {
+		ns.Icon = "◆"
+	}
+	if cols, ok := rec.Props["columns"]; ok {
+		b, _ := json.Marshal(cols)
+		_ = json.Unmarshal(b, &ns.Columns)
+	}
+	if props, ok := rec.Props["properties"]; ok {
+		b, _ := json.Marshal(props)
+		_ = json.Unmarshal(b, &ns.Properties)
+	}
+	ns.LabelProp = ns.EffectiveLabelProp()
+	return ns
+}
+
+func (n NounSchema) EffectiveLabelProp() string {
+	if name := strings.TrimSpace(n.LabelProp); name != "" {
+		return name
+	}
+	for _, p := range n.Properties {
+		switch p.Name {
+		case "title", "name", "label":
+			return p.Name
+		}
+	}
+	return "title"
+}
+
+func (n NounSchema) PropertySpec(name string) (PropertySpec, bool) {
+	for _, p := range n.Properties {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return PropertySpec{}, false
+}
+
+func (n NounSchema) HasLabelProp() bool {
+	p, ok := n.PropertySpec(n.EffectiveLabelProp())
+	return ok && (p.Type == PropString || p.Type == PropText)
+}
+
+// MatchesFilters checks equality constraints without interpreting search text.
+func (q Query) MatchesFilters(rec Record) bool {
+	for k, want := range q.Filters {
+		if want == "" {
+			continue
+		}
+		got := strings.ToLower(rec.StringProp(k))
+		if got != strings.ToLower(want) {
+			return false
+		}
+	}
+	return true
+}
+
+// LabelSchemaDefaults preserves raw property objects, including custom metadata
+// outside PropertySpec, when extending a legacy persisted noun.
+func (n NounSchema) LabelSchemaDefaults(rec Record) map[string]any {
+	patch := map[string]any{"labelProp": n.LabelProp, "updatedAt": rec.UpdatedAt.UTC().Format(time.RFC3339Nano)}
+	if _, exists := rec.Props["title"]; !exists {
+		patch["title"] = rec.DerivedLabel()
+	}
+	if _, declared := n.PropertySpec(n.LabelProp); !declared {
+		if props, ok := rec.Props["properties"].([]any); ok || rec.Props["properties"] == nil {
+			patch["properties"] = append(slices.Clone(props), PropertySpec{Name: n.LabelProp, Type: PropString})
+		}
+	}
+	if !slices.Contains(n.Columns, n.LabelProp) {
+		if cols, ok := rec.Props["columns"].([]any); ok || rec.Props["columns"] == nil {
+			patch["columns"] = append([]any{n.LabelProp}, cols...)
+		}
+	}
+	return patch
 }

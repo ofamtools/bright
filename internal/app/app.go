@@ -122,10 +122,14 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 				newStatus = "answered"
 			}
 		case "exited":
-			if info.ExitCode != 0 {
-				newStatus = "failed"
-			} else {
+			// Never downgrade an already-answered/done turn to failed when the user closes
+			// or stops an interactive pane (SIGTERM/SIGHUP produce non-zero exit codes).
+			if newStatus == "answered" || newStatus == "done" {
+				// Preserve completed status.
+			} else if info.ExitCode == 0 || info.ExitCode == -1 || info.ExitCode == 129 || info.ExitCode == 130 || info.ExitCode == 143 {
 				newStatus = "done"
+			} else {
+				newStatus = "failed"
 			}
 		}
 		tail := cleanTailLines(plainText, 12)
@@ -799,7 +803,7 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 	case "record.set":
 		rec, ok := a.focusedRecord()
 		if !ok {
-			a.setStatus("No focused record to edit", true)
+			a.pickRecord()
 			return
 		}
 		a.openRecordForm(rec)
@@ -813,23 +817,16 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 			a.openSpawnDialog()
 			return
 		}
-		a.openInputDialog("Create New "+kind, "Enter title (zero-migration record)", "", func(val string) {
-			if strings.TrimSpace(val) == "" {
-				return
-			}
-			a.runAction("record.create", map[string]any{"kind": kind, "title": val})
-		})
+		a.createForm(kind)
 		return
-
 	case "noun.define":
-		a.openInputDialog("Define New Noun (Zero Migrations)", "Enter singular noun kind (e.g. deployment, incident, note)", "", func(val string) {
-			if strings.TrimSpace(val) == "" {
-				return
-			}
-			a.runAction("noun.define", map[string]any{"kind": strings.TrimSpace(val)})
-		})
+		a.actionForm(actionID, nil)
 		return
-
+	case "link.attach_task":
+		if rec, ok := a.focusedRecord(); ok && rec.Kind == "link" {
+			a.openPicker("Attach to task", "Choose task", a.taskPickerItems(false), func(it pickerItem) { a.runAction(actionID, map[string]any{"id": rec.ID, "taskId": it.id}) })
+			return
+		}
 	case "pane.spawn":
 		a.openSpawnDialog()
 		return
@@ -839,7 +836,7 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		if !ok {
 			return
 		}
-		a.openInputDialog("Prompt Pane "+rec.ID, "Enter prompt to send to live PTY", "", func(val string) {
+		a.openInputDialog("Prompt Pane "+rec.Title(), "Enter prompt to send to live PTY", "", func(val string) {
 			if strings.TrimSpace(val) == "" {
 				return
 			}
@@ -862,14 +859,8 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		if !ok || rec.Kind != "question" {
 			return
 		}
-		a.openInputDialog("Answer: "+truncateTitle(rec.Title(), 46), "Enter answer (forwards straight to agent PTY if live)", "", func(val string) {
-			if strings.TrimSpace(val) == "" {
-				return
-			}
-			a.runAction("question.answer", map[string]any{"id": rec.ID, "answer": val})
-		})
+		a.answerQuestion(rec)
 		return
-
 	case "task.add_subtask":
 		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "task" {
@@ -954,25 +945,16 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		}
 	}
 
+	if sp, ok := a.catalog.Get(actionID); ok && needsInput(sp, args) {
+		a.actionForm(actionID, args)
+		return
+	}
 	a.runAction(actionID, args)
 }
 
 func (a *App) openSpawnDialog() {
-	a.openInputDialog("Spawn Agent Pane", "Format: harness [title]  (claude | codex | antigravity | omp | shell)", "claude ", func(val string) {
-		fields := strings.Fields(val)
-		if len(fields) == 0 {
-			return
-		}
-		harness := fields[0]
-		title := ""
-		if len(fields) > 1 {
-			title = strings.Join(fields[1:], " ")
-		}
-		a.runAction("pane.spawn", map[string]any{"harness": harness, "title": title})
-		a.ui.page = pageAgents
-	})
+	a.actionForm("pane.spawn", nil)
 }
-
 func (a *App) runAction(actionID string, args map[string]any) {
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
 	if err != nil {
@@ -1394,7 +1376,7 @@ func (a *App) taskPickerItems(includeAll bool) []pickerItem {
 		items = append(items, pickerItem{
 			id:     t.ID,
 			label:  indent + title,
-			badge:  t.ID,
+			badge:  strings.ToUpper(t.StringProp("priority")),
 			detail: t.StringProp("status"),
 			color:  t.StringProp("status"),
 		})
@@ -1539,12 +1521,7 @@ func artifactBadgeColor(kind string) string {
 func (a *App) actOnArtifact(art domain.Record) {
 	switch art.Kind {
 	case "question":
-		a.openInputDialog("Answer: "+truncateTitle(art.Title(), 46), "Enter answer (forwards straight to agent PTY if live)", art.StringProp("answer"), func(val string) {
-			if strings.TrimSpace(val) == "" {
-				return
-			}
-			a.runAction("question.answer", map[string]any{"id": art.ID, "answer": val})
-		})
+		a.answerQuestion(art)
 	case "document":
 		a.runAction("document.open", map[string]any{"id": art.ID})
 	case "pr":
@@ -1568,21 +1545,8 @@ func (a *App) openAddStepDialog() {
 		return
 	}
 	selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
-	a.openInputDialog("Add Step to "+selPipe.Title(), "Format: kind name  (agent|shell|gate|record)", "agent ", func(val string) {
-		fields := strings.Fields(val)
-		if len(fields) < 2 {
-			a.setStatus("Format: kind name", true)
-			return
-		}
-		a.runAction("step.create", map[string]any{
-			"pipelineId": selPipe.ID,
-			"stepKind":   fields[0],
-			"name":       strings.Join(fields[1:], " "),
-			"harness":    "claude",
-		})
-	})
+	a.actionForm("step.create", map[string]any{"pipelineId": selPipe.ID})
 }
-
 func (a *App) cycleComposerTarget() {
 	panes := a.mux.List()
 	if len(panes) == 0 {

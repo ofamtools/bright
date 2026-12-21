@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
@@ -14,6 +15,8 @@ import (
 func SeedDefaults(ctx context.Context, s *Store) error {
 	for _, n := range defaultNouns() {
 		if err := ensure(ctx, s, "noun", n.Kind, map[string]any{
+			"title":       n.Plural,
+			"labelProp":   n.EffectiveLabelProp(),
 			"plural":      n.Plural,
 			"icon":        n.Icon,
 			"color":       n.Color,
@@ -25,6 +28,10 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}); err != nil {
 			return err
 		}
+	}
+
+	if err := seedMissingLabels(ctx, s); err != nil {
+		return err
 	}
 
 	for _, b := range catalog.BuiltinBindings() {
@@ -99,11 +106,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}
 
 	// Default reusable pipelines (available in normal mode — run on any task via `p`)
-	if err := seedDefaultPipelines(ctx, s); err != nil {
-		return err
-	}
-
-	return nil
+	return seedDefaultPipelines(ctx, s)
 }
 
 func seedDefaultPipelines(ctx context.Context, s *Store) error {
@@ -204,11 +207,40 @@ func seedDefaultPipelines(ctx context.Context, s *Store) error {
 	return nil
 }
 
+// Upgrade only legacy schemas. Write the labelProp marker last so an
+// interrupted seed can resume without overwriting edits or explicit blanks.
+func seedMissingLabels(ctx context.Context, s *Store) error {
+	nouns, err := s.List(ctx, domain.Query{Kind: "noun"})
+	if err != nil {
+		return err
+	}
+	for _, n := range nouns {
+		if _, declared := n.Props["labelProp"]; declared {
+			continue
+		}
+		schema := n.NounSchema()
+		records, err := s.List(ctx, domain.Query{Kind: schema.Kind})
+		if err != nil {
+			return err
+		}
+		for _, rec := range records {
+			if _, ok := rec.Prop(schema.LabelProp); ok {
+				continue
+			}
+			patch := map[string]any{schema.LabelProp: rec.DerivedLabel(), "updatedAt": rec.UpdatedAt.UTC().Format(time.RFC3339Nano)}
+			if _, err := s.Patch(ctx, rec.Ref(), patch); err != nil {
+				return err
+			}
+		}
+		if _, err := s.Patch(ctx, n.Ref(), schema.LabelSchemaDefaults(n)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func ensure(ctx context.Context, s *Store, kind, id string, props map[string]any) error {
 	_, err := s.Get(ctx, domain.Ref{Kind: kind, ID: id})
-	if err == nil {
-		return nil
-	}
 	if !errors.Is(err, ErrNotFound) {
 		return err
 	}
@@ -220,6 +252,7 @@ func defaultNouns() []domain.NounSchema {
 	return []domain.NounSchema{
 		{
 			Kind:        "task",
+			LabelProp:   "title",
 			Plural:      "Tasks",
 			Icon:        "◆",
 			Color:       "amber",
@@ -241,6 +274,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "pane",
+			LabelProp:   "title",
 			Plural:      "Agent Panes",
 			Icon:        "▸",
 			Color:       "violet",
@@ -261,13 +295,15 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "turn",
+			LabelProp:   "title",
 			Plural:      "Feed Turns",
 			Icon:        "●",
 			Color:       "cyan",
 			Description: "Prompt and response turns streamed across all active agent sessions.",
 			MinorMode:   "minor.turn",
-			Columns:     []string{"role", "status", "harness", "prompt", "taskId"},
+			Columns:     []string{"title", "status", "harness", "taskId"},
 			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
 				{Name: "role", Type: domain.PropEnum, Options: []string{"user", "agent", "system"}, Default: "user"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"working", "queued", "answered", "done", "failed"}, Default: "queued"},
 				{Name: "harness", Type: domain.PropString},
@@ -282,6 +318,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "pipeline",
+			LabelProp:   "title",
 			Plural:      "Pipelines",
 			Icon:        "⚡",
 			Color:       "emerald",
@@ -300,12 +337,15 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "run",
+			LabelProp:   "title",
 			Plural:      "Pipeline Runs",
 			Icon:        "⟳",
 			Color:       "blue",
 			Description: "Execution records for deterministic and agent-assisted pipeline runs.",
-			Columns:     []string{"pipelineId", "status", "currentStep", "summary"},
+			Columns:     []string{"title", "status", "currentStep", "summary"},
 			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "taskTitle", Type: domain.PropString},
 				{Name: "pipelineId", Type: domain.PropRef, TargetKind: "pipeline"},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"queued", "running", "passed", "failed", "cancelled"}},
@@ -316,12 +356,13 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "step",
+			LabelProp:   "name",
 			Plural:      "Pipeline Steps",
 			Icon:        "→",
 			Color:       "cyan",
 			Description: "First-class editable steps belonging to a pipeline (shell, gate, record, or agent).",
 			MinorMode:   "minor.step",
-			Columns:     []string{"order", "name", "stepKind", "harness", "pipelineId"},
+			Columns:     []string{"name", "order", "stepKind", "harness", "pipelineId"},
 			Properties: []domain.PropertySpec{
 				{Name: "name", Type: domain.PropString},
 				{Name: "pipelineId", Type: domain.PropRef, TargetKind: "pipeline"},
@@ -337,6 +378,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "document",
+			LabelProp:   "title",
 			Plural:      "Documents & Artifacts",
 			Icon:        "▤",
 			Color:       "emerald",
@@ -355,6 +397,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "snippet",
+			LabelProp:   "title",
 			Plural:      "Code Snippets",
 			Icon:        "⌘",
 			Color:       "violet",
@@ -371,12 +414,13 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "question",
+			LabelProp:   "title",
 			Plural:      "Questions & Q&A",
 			Icon:        "?",
 			Color:       "amber",
 			Description: "Open questions agents need answered from you, plus recorded Q&As you asked.",
 			MinorMode:   "minor.question",
-			Columns:     []string{"direction", "status", "title", "taskId", "paneId"},
+			Columns:     []string{"title", "direction", "status", "taskId", "paneId"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "direction", Type: domain.PropEnum, Options: []string{"from_agent", "from_user"}, Default: "from_agent"},
@@ -389,6 +433,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "profile",
+			LabelProp:   "title",
 			Plural:      "Model Profiles",
 			Icon:        "◈",
 			Color:       "cyan",
@@ -406,6 +451,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "schedule",
+			LabelProp:   "title",
 			Plural:      "Schedules & Loops",
 			Icon:        "⏱",
 			Color:       "cyan",
@@ -430,6 +476,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "pomodoro",
+			LabelProp:   "title",
 			Plural:      "Pomodoros",
 			Icon:        "◉",
 			Color:       "rose",
@@ -454,6 +501,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "pr",
+			LabelProp:   "title",
 			Plural:      "Pull Requests",
 			Icon:        "⎇",
 			Color:       "magenta",
@@ -473,12 +521,13 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "slack_message",
+			LabelProp:   "title",
 			Plural:      "Slack Messages",
 			Icon:        "#",
 			Color:       "blue",
 			Description: "Slack threads and alerts with dedicated minor-mode actions (reply, promote to task, summarize).",
 			MinorMode:   "minor.slack_message",
-			Columns:     []string{"channel", "author", "title", "status", "unread"},
+			Columns:     []string{"title", "channel", "author", "status", "unread"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "channel", Type: domain.PropString},
@@ -491,6 +540,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "video",
+			LabelProp:   "title",
 			Plural:      "Videos",
 			Icon:        "▶",
 			Color:       "rose",
@@ -508,6 +558,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "link",
+			LabelProp:   "title",
 			Plural:      "Links",
 			Icon:        "↗",
 			Color:       "cyan",
@@ -524,6 +575,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "harness",
+			LabelProp:   "title",
 			Plural:      "Agent Harnesses",
 			Icon:        "⚙",
 			Color:       "violet",
@@ -541,6 +593,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "mode",
+			LabelProp:   "title",
 			Plural:      "Minor Modes",
 			Icon:        "λ",
 			Color:       "emerald",
@@ -556,11 +609,12 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "binding",
+			LabelProp:   "label",
 			Plural:      "Keybindings",
 			Icon:        "⌘",
 			Color:       "amber",
 			Description: "Data-driven keybinding rows overriding or extending major and minor modes.",
-			Columns:     []string{"key", "mode", "action", "when", "label"},
+			Columns:     []string{"label", "key", "mode", "action", "when"},
 			Properties: []domain.PropertySpec{
 				{Name: "key", Type: domain.PropString},
 				{Name: "mode", Type: domain.PropString},
@@ -575,6 +629,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "theme",
+			LabelProp:   "title",
 			Plural:      "Themes",
 			Icon:        "◐",
 			Color:       "magenta",
@@ -592,6 +647,7 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "setting",
+			LabelProp:   "title",
 			Plural:      "Settings",
 			Icon:        "≡",
 			Color:       "blue",
@@ -606,12 +662,15 @@ func defaultNouns() []domain.NounSchema {
 		},
 		{
 			Kind:        "noun",
+			LabelProp:   "title",
 			Plural:      "Noun Schemas",
 			Icon:        "◈",
 			Color:       "violet",
 			Description: "First-class metadata defining every entity type in bright — create new nouns on the fly.",
-			Columns:     []string{"plural", "icon", "color", "minorMode", "description"},
+			Columns:     []string{"title", "plural", "icon", "color", "minorMode"},
 			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "labelProp", Type: domain.PropString},
 				{Name: "plural", Type: domain.PropString},
 				{Name: "icon", Type: domain.PropString},
 				{Name: "color", Type: domain.PropString},

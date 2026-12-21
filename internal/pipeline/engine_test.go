@@ -212,3 +212,109 @@ func TestPipelineStepsExecuteStrictlySerially(t *testing.T) {
 		t.Fatalf("expected task status=done after step 3, got %q", reloaded.StringProp("status"))
 	}
 }
+
+func TestPipelineEnvVarsAndSignalStepCompletion(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+
+	task, _ := st.Create(ctx, "task", "task-sig-1", map[string]any{"title": "Signal completion check", "status": "todo"})
+	_, err = st.Create(ctx, "pipeline", "pipe-signal", map[string]any{
+		"title": "Env+MCP Signal Test",
+		"steps": []map[string]any{
+			{"id": "st-env", "name": "1. Env Agent Stage", "kind": "agent", "harness": "shell", "prompt": "run stage"},
+			{"id": "st-gate", "name": "2. Verify Summary Passed", "kind": "gate", "expect": "SPEC_VERIFIED_OK"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create pipeline: %v", err)
+	}
+
+	m := mux.New(nil)
+	defer m.StopAll()
+	eng := NewEngine(st, m, nil)
+
+	doneCh := make(chan domain.Record, 1)
+	go func() {
+		r, _ := eng.RunForTask(ctx, "pipe-signal", task.ID)
+		doneCh <- r
+	}()
+
+	// Wait until Step 1 spawns and persists its paneId + token.
+	var runID, paneID, stepToken string
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		runs, _ := st.List(ctx, domain.Query{Kind: "run", Filters: map[string]string{"pipelineId": "pipe-signal"}})
+		if len(runs) > 0 {
+			logs := ParseStepLogs(runs[0])
+			if len(logs) == 2 && logs[0].Status == "running" && logs[0].PaneID != "" && logs[0].Token != "" {
+				runID = runs[0].ID
+				paneID = logs[0].PaneID
+				stepToken = logs[0].Token
+				break
+			}
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	if runID == "" || paneID == "" || stepToken == "" {
+		t.Fatalf("expected running step 1 with paneId and stepToken")
+	}
+
+	// Verify the spawned shell pane actually inherited BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, BRIGHT_STEP_TOKEN!
+	_ = m.SendLine(paneID, "echo ENV:$BRIGHT_RUN_ID:$BRIGHT_STEP_ID:$BRIGHT_PANE_ID:$BRIGHT_STEP_TOKEN", true)
+	wantLine := "ENV:" + runID + ":st-env:" + paneID + ":" + stepToken
+	sawEnv := false
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		snap, _ := m.SnapshotText(paneID)
+		if len(snap) > 0 && containsText(snap, wantLine) {
+			sawEnv = true
+			break
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	if !sawEnv {
+		snap, _ := m.SnapshotText(paneID)
+		t.Fatalf("expected child pane to inherit BRIGHT_* env vars %q, got:\n%s", wantLine, snap)
+	}
+
+	// A wrong token signal must be IGNORED (pipeline stays blocked on Step 1).
+	_, _ = st.Upsert(ctx, "step_signal", StepSignalID(runID, "st-env"), map[string]any{
+		"runId": runID, "stepId": "st-env", "paneId": paneID, "token": "wrong-token", "status": "passed", "summary": "BAD",
+	})
+	time.Sleep(150 * time.Millisecond)
+	select {
+	case r := <-doneCh:
+		t.Fatalf("pipeline advanced on wrong token! %+v", r)
+	default:
+	}
+
+	// Now submit the valid signal (same write performed by MCP `pipeline.complete_step` / CLI `bright pipeline complete_step`).
+	_, _ = st.Upsert(ctx, "step_signal", StepSignalID(runID, "st-env"), map[string]any{
+		"runId": runID, "stepId": "st-env", "paneId": paneID, "token": stepToken, "status": "passed", "summary": "SPEC_VERIFIED_OK",
+	})
+
+	select {
+	case finalRun := <-doneCh:
+		if finalRun.StringProp("status") != "passed" {
+			t.Fatalf("expected pipeline passed via step_signal -> gate, got %+v", finalRun)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatalf("timed out waiting for pipeline to advance after valid step_signal")
+	}
+}
+
+func containsText(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}

@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -509,5 +510,90 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	a.RenderFrame(&sink)
 	if a.ui.form.dropdown != nil {
 		t.Fatalf("expected multiselect dropdown closed after confirm")
+	}
+}
+
+func TestAllPagesScrollWithCursor(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	for i := 1; i <= 60; i++ {
+		_, _ = st.Create(ctx, "task", fmt.Sprintf("task-s-%02d", i), map[string]any{
+			"title":  fmt.Sprintf("Scrollable Task #%02d", i),
+			"status": "todo",
+			"level":  1,
+			"order":  i * 10,
+		})
+	}
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(120, 24) // small viewport height so 60 tasks overflow heavily!
+
+	// 1. Tasks page: jump to last task (#60) with `G` -> viewport MUST scroll so Task #60 renders!
+	a.ui.page = pageTasks
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
+	sink.Reset()
+	a.RenderFrame(&sink)
+	if a.ui.scrolls["tasks_page"] <= 0 {
+		t.Fatalf("expected tasks_page scroll > 0 after G on 60 tasks, got %d", a.ui.scrolls["tasks_page"])
+	}
+	if !strings.Contains(sink.String(), "Scrollable Task #60") {
+		t.Fatalf("expected Scrollable Task #60 rendered on screen after G")
+	}
+	// Jump back to top with `g g` -> scroll resets to 0 and Task #01 renders!
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	sink.Reset()
+	a.RenderFrame(&sink)
+	if a.ui.scrolls["tasks_page"] != 0 || !strings.Contains(sink.String(), "Scrollable Task #01") {
+		t.Fatalf("expected gg to return scroll to 0 and show Task #01, scroll=%d", a.ui.scrolls["tasks_page"])
+	}
+
+	// 2. Tasks Drawer (`T`): jump to bottom with `G` -> drawer scrolls to Task #60!
+	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
+	sink.Reset()
+	a.RenderFrame(&sink)
+	if a.ui.scrolls["tasks_drawer"] <= 0 {
+		t.Fatalf("expected tasks_drawer scroll > 0 after G, got %d", a.ui.scrolls["tasks_drawer"])
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+
+	// 3. Data Explorer: jump to bottom row of tasks -> table scrolls!
+	a.ui.page = pageData
+	a.ui.dataSidebar = false
+	a.refreshCacheIfNeeded()
+	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
+	sink.Reset()
+	a.RenderFrame(&sink)
+	foundScroll := false
+	for k, v := range a.ui.scrolls {
+		if strings.HasPrefix(k, "data_rows_") && v > 0 {
+			foundScroll = true
+			break
+		}
+	}
+	if !foundScroll {
+		t.Fatalf("expected Data table scroll > 0 after G on 60 rows, scrolls=%+v", a.ui.scrolls)
+	}
+
+	// 4. Config page (Bindings tab has 50+ rows): jump to bottom with `G` -> Config scrolls!
+	a.ui.page = pageConfig
+	a.ui.cfgTabIdx = 1 // Bindings tab
+	a.refreshCacheIfNeeded()
+	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
+	sink.Reset()
+	a.RenderFrame(&sink)
+	if a.ui.scrolls["cfg_1"] <= 0 {
+		t.Fatalf("expected Config bindings tab scroll > 0 after G, got %d", a.ui.scrolls["cfg_1"])
 	}
 }

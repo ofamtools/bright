@@ -10,12 +10,16 @@ import (
 // ParamSpec describes one typed parameter of an ActionSpec.
 // Used identically by CLI flag parsing, MCP JSON Schema generation, and Help/Palette UI.
 type ParamSpec struct {
-	Name        string   `json:"name"`
-	Type        string   `json:"type"` // string, int, bool, json, ref
-	Required    bool     `json:"required,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Enum        []string `json:"enum,omitempty"`
-	Default     any      `json:"default,omitempty"`
+	TargetKind     string   `json:"targetKind,omitempty"`
+	TargetKindFrom string   `json:"targetKindFrom,omitempty"`
+	Multiple       bool     `json:"multiple,omitempty"`
+	AllowNew       bool     `json:"allowNew,omitempty"`
+	Name           string   `json:"name"`
+	Type           string   `json:"type"` // string, int, bool, json, ref
+	Required       bool     `json:"required,omitempty"`
+	Description    string   `json:"description,omitempty"`
+	Enum           []string `json:"enum,omitempty"`
+	Default        any      `json:"default,omitempty"`
 }
 
 // CompositionStep lets mid/high-level actions be defined purely as data compositions

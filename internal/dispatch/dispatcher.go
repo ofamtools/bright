@@ -3,7 +3,10 @@ package dispatch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -110,6 +113,10 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 		}
 	}
 
+	if err := d.resolveRefParams(ctx, spec, merged); err != nil {
+		return Result{}, err
+	}
+
 	// Declarative data-driven compositions execute through this exact same Execute gateway.
 	if len(spec.Composes) > 0 {
 		var stepResults []Result
@@ -149,6 +156,119 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 	}
 
 	return d.dispatchBuiltin(ctx, actionID, merged)
+}
+
+// Resolve static targets first so dynamic targets use canonical noun kinds.
+func (d *Dispatcher) resolveRefParams(ctx context.Context, spec catalog.ActionSpec, args map[string]any) error {
+	for _, dynamic := range []bool{false, true} {
+		for _, p := range spec.Params {
+			if (p.TargetKindFrom != "") != dynamic {
+				continue
+			}
+			kind := p.TargetKind
+			if dynamic {
+				kind = strArg(args, p.TargetKindFrom)
+			}
+			if kind == "" {
+				continue
+			}
+			query := strArg(args, p.Name)
+			if query == "" {
+				continue
+			}
+			id, err := d.resolveTargetRef(ctx, kind, query, p.AllowNew)
+			if err != nil {
+				if p.AllowNew && errors.Is(err, store.ErrNotFound) {
+					continue
+				}
+				return fmt.Errorf("resolve --%s (%s %q): %w", p.Name, kind, query, err)
+			}
+			args[p.Name] = id
+		}
+	}
+	return nil
+}
+
+func (d *Dispatcher) resolveTargetRef(ctx context.Context, kind, query string, allowNew bool) (string, error) {
+	if kind == "noun" {
+		// A kind can already have records without having a schema.
+		rows, err := d.store.List(ctx, domain.Query{Kind: query, Limit: 1})
+		if err != nil {
+			return "", err
+		}
+		if len(rows) > 0 {
+			return query, nil
+		}
+	}
+	live := kind == "pane" && d.mux != nil
+	if !live && !allowNew {
+		rec, err := d.store.ResolveRef(ctx, kind, query)
+		return rec.ID, err
+	}
+	rows, err := d.store.List(ctx, domain.Query{Kind: kind})
+	if err != nil {
+		return "", err
+	}
+	if live {
+		if _, ok := d.mux.Get(query); ok {
+			return query, nil
+		}
+		seen := map[string]bool{}
+		for _, row := range rows {
+			seen[row.ID] = true
+		}
+		for _, pane := range d.mux.List() {
+			if !seen[pane.ID] {
+				rows = append(rows, domain.Record{Kind: kind, ID: pane.ID, Props: map[string]any{"title": pane.Title}})
+			}
+		}
+	}
+	label := d.store.LabelPropForKind(ctx, kind)
+	if allowNew {
+		// A new name must never bind to text buried in unrelated properties.
+		rows = slices.DeleteFunc(rows, func(row domain.Record) bool {
+			score, _ := domain.MatchRecord(row, label, query)
+			return score < domain.ScoreLabelFuzzy
+		})
+	}
+	rec, err := store.ResolveCandidates(kind, label, query, rows)
+	return rec.ID, err
+}
+
+// Resolve references in property updates and creation using the same schema.
+func (d *Dispatcher) resolveProperties(ctx context.Context, kind string, props map[string]any, parseScalar bool) error {
+	noun, err := d.store.Get(ctx, domain.Ref{Kind: "noun", ID: kind})
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	schema := store.RecordToNounSchema(noun)
+	for name, value := range props {
+		query, ok := value.(string)
+		if !ok || query == "" {
+			continue
+		}
+		prop, ok := schema.PropertySpec(name)
+		if prop.Type == domain.PropInt {
+			n, err := strconv.Atoi(strings.TrimSpace(query))
+			if err != nil {
+				return fmt.Errorf("%s requires an integer: %w", name, err)
+			}
+			props[name] = n
+			continue
+		}
+		if !ok || prop.Type != domain.PropRef || prop.TargetKind == "" {
+			if parseScalar && (!ok || prop.Type == domain.PropBool || prop.Type == domain.PropJSON) {
+				props[name] = parseTypedValue(query)
+			}
+			continue
+		}
+		id, err := d.resolveTargetRef(ctx, prop.TargetKind, query, false)
+		if err != nil {
+			return fmt.Errorf("resolve %s (%s %q): %w", name, prop.TargetKind, query, err)
+		}
+		props[name] = id
+	}
+	return nil
 }
 
 func strArg(args map[string]any, key string) string {

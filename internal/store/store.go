@@ -169,6 +169,10 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 	cleanProps := make(map[string]any, len(props))
 	maps.Copy(cleanProps, props)
+	label := s.LabelPropForKind(ctx, kind)
+	if _, explicit := cleanProps[label]; !explicit {
+		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
+	}
 	now := time.Now().UTC()
 	ep := s.epoch.Add(1)
 
@@ -439,10 +443,7 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 		if err != nil {
 			return nil, err
 		}
-		if !matchesFilters(rec, q.Filters) {
-			continue
-		}
-		if needle != "" && !matchesSearch(rec, needle) {
+		if !q.MatchesFilters(rec) {
 			continue
 		}
 		out = append(out, rec)
@@ -451,6 +452,25 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 		return nil, err
 	}
 
+	if needle != "" {
+		labels := map[string]string{}
+		scores := map[domain.Ref]int{}
+		filtered := out[:0]
+		for _, rec := range out {
+			if labels[rec.Kind] == "" {
+				schema, _ := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: rec.Kind})
+				labels[rec.Kind] = schema.NounSchema().EffectiveLabelProp()
+			}
+			if score, ok := domain.MatchRecord(rec, labels[rec.Kind], needle); ok {
+				filtered = append(filtered, rec)
+				scores[rec.Ref()] = score
+			}
+		}
+		out = filtered
+		if q.SortBy == "" {
+			sort.SliceStable(out, func(i, j int) bool { return scores[out[i].Ref()] > scores[out[j].Ref()] })
+		}
+	}
 	if q.SortBy != "" {
 		sort.SliceStable(out, func(i, j int) bool {
 			a := strings.ToLower(out[i].StringProp(q.SortBy))
@@ -846,30 +866,69 @@ func (s *Store) NounSchemas(ctx context.Context) ([]domain.NounSchema, error) {
 
 // RecordToNounSchema converts a universal `noun` record into a NounSchema value object.
 func RecordToNounSchema(rec domain.Record) domain.NounSchema {
-	ns := domain.NounSchema{
-		Kind:        rec.ID,
-		Plural:      rec.StringProp("plural"),
-		Icon:        rec.StringProp("icon"),
-		Color:       rec.StringProp("color"),
-		Description: rec.StringProp("description"),
-		MinorMode:   rec.StringProp("minorMode"),
-		ParentProp:  rec.StringProp("parentProp"),
+	return rec.NounSchema()
+}
+
+func (s *Store) LabelPropForKind(ctx context.Context, kind string) string {
+	rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: kind})
+	if err != nil {
+		return "title"
 	}
-	if ns.Plural == "" {
-		ns.Plural = ns.Kind + "s"
+	return rec.NounSchema().EffectiveLabelProp()
+}
+
+func (s *Store) SearchFuzzy(ctx context.Context, kind, query string, limit int) ([]domain.Record, error) {
+	return s.List(ctx, domain.Query{Kind: kind, Search: query, Limit: limit})
+}
+
+var ErrAmbiguous = errors.New("ambiguous reference")
+
+type AmbiguousRefError struct {
+	Kind, Query string
+	Candidates  []domain.Record
+	labelProp   string
+}
+
+func (e *AmbiguousRefError) Unwrap() error { return ErrAmbiguous }
+func (e *AmbiguousRefError) Error() string {
+	var items []string
+	for _, rec := range e.Candidates[:min(5, len(e.Candidates))] {
+		items = append(items, fmt.Sprintf("%q (%s)", rec.Label(e.labelProp), rec.ID))
 	}
-	if ns.Icon == "" {
-		ns.Icon = "◆"
+	return fmt.Sprintf("ambiguous %s %q: matches %d records — %s; refine query or specify ID", e.Kind, e.Query, len(e.Candidates), strings.Join(items, ", "))
+}
+
+// ResolveCandidates applies the same resolution rules to live and persisted records.
+func ResolveCandidates(kind, labelProp, query string, recs []domain.Record) (domain.Record, error) {
+	query = strings.TrimSpace(query)
+	if query == "" || kind == "" {
+		return domain.Record{}, ErrNotFound
 	}
-	if cols, ok := rec.Props["columns"]; ok {
-		b, _ := json.Marshal(cols)
-		_ = json.Unmarshal(b, &ns.Columns)
+	matches := domain.ReferenceMatches(recs, labelProp, query)
+	switch len(matches) {
+	case 0:
+		return domain.Record{}, fmt.Errorf("%w: no %s matching %q", ErrNotFound, kind, query)
+	case 1:
+		return matches[0], nil
+	default:
+		return domain.Record{}, &AmbiguousRefError{Kind: kind, Query: query, Candidates: matches, labelProp: labelProp}
 	}
-	if props, ok := rec.Props["properties"]; ok {
-		b, _ := json.Marshal(props)
-		_ = json.Unmarshal(b, &ns.Properties)
+}
+
+func (s *Store) ResolveRef(ctx context.Context, kind, query string) (domain.Record, error) {
+	query = strings.TrimSpace(query)
+	if query == "" || kind == "" {
+		return domain.Record{}, ErrNotFound
 	}
-	return ns
+	rec, err := s.Get(ctx, domain.Ref{Kind: kind, ID: strings.TrimPrefix(query, kind+":")})
+	if !errors.Is(err, ErrNotFound) {
+		return rec, err
+	}
+	records, err := s.List(ctx, domain.Query{Kind: kind})
+	if err != nil {
+		return domain.Record{}, err
+	}
+	return ResolveCandidates(kind, s.LabelPropForKind(ctx, kind), query, records)
 }
 
 func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref domain.Ref, payload map[string]any) (domain.Event, error) {
@@ -922,31 +981,6 @@ func decodeRecord(kind, id, raw, createdStr, updatedStr string, ep int64) (domai
 		UpdatedAt: updatedAt,
 		Epoch:     ep,
 	}, nil
-}
-
-func matchesFilters(rec domain.Record, filters map[string]string) bool {
-	for k, want := range filters {
-		if want == "" {
-			continue
-		}
-		got := strings.ToLower(rec.StringProp(k))
-		if got != strings.ToLower(want) {
-			return false
-		}
-	}
-	return true
-}
-
-func matchesSearch(rec domain.Record, needle string) bool {
-	if strings.Contains(strings.ToLower(rec.ID), needle) || strings.Contains(strings.ToLower(rec.Kind), needle) {
-		return true
-	}
-	for k, v := range rec.Props {
-		if strings.Contains(strings.ToLower(k), needle) || strings.Contains(strings.ToLower(domain.FormatValue(v)), needle) {
-			return true
-		}
-	}
-	return false
 }
 
 func generateID(kind string) string {

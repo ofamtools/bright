@@ -3,6 +3,8 @@ package pipeline
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os/exec"
@@ -37,7 +39,19 @@ type StepResult struct {
 	Status     string `json:"status"` // pending, running, needs_input, passed, failed, cancelled
 	Output     string `json:"output"`
 	PaneID     string `json:"paneId,omitempty"`
+	Token      string `json:"token,omitempty"`
 	DurationMs int64  `json:"durationMs"`
+}
+
+// StepSignalID returns the deterministic store record ID for a run+step completion signal.
+func StepSignalID(runID, stepID string) string {
+	return runID + ":" + stepID
+}
+
+func newStepToken() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
 }
 
 // ActionInvoker abstracts catalog action execution so pipeline has zero cyclic imports.
@@ -106,6 +120,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	}
 
 	runProps := map[string]any{
+		"title":       pipeRec.Title(),
 		"pipelineId":  pipelineID,
 		"taskId":      taskID,
 		"status":      "running",
@@ -115,6 +130,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	}
 	if taskTitle != "" {
 		runProps["taskTitle"] = taskTitle
+		runProps["title"] = pipeRec.Title() + " · " + taskTitle
 	}
 	runRec, err := e.store.Create(ctx, "run", "", runProps)
 	if err != nil {
@@ -157,12 +173,15 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		logs[i].Status = "running"
 		e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
 
-		onProgress := func(stepStatus, paneID, summary, output string) {
+		onProgress := func(stepStatus, paneID, token, summary, output string) {
 			if stepStatus != "" {
 				logs[i].Status = stepStatus
 			}
 			if paneID != "" {
 				logs[i].PaneID = paneID
+			}
+			if token != "" {
+				logs[i].Token = token
 			}
 			logs[i].DurationMs = time.Since(started).Milliseconds()
 			if output != "" {
@@ -175,7 +194,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 			e.persistRun(ctx, runRec.Ref(), runSt, step.Name, summary, logs)
 		}
 
-		out, stepErr := e.executeStep(runCtx, step, cwd, taskID, taskTitle, pipeRec.Title(), lastOutput, advanceCh, onProgress)
+		out, stepErr := e.executeStep(runCtx, pipelineID, runRec.ID, step, cwd, taskID, taskTitle, pipeRec.Title(), lastOutput, advanceCh, onProgress)
 		logs[i].DurationMs = time.Since(started).Milliseconds()
 		logs[i].Output = truncate(out, 2000)
 
@@ -257,7 +276,7 @@ func (e *Engine) Advance(runID, note string) bool {
 	}
 }
 
-func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, taskTitle, pipeTitle, lastOutput string, advanceCh <-chan string, onProgress func(stepStatus, paneID, summary, output string)) (string, error) {
+func (e *Engine) executeStep(ctx context.Context, pipelineID, runID string, step StepSpec, cwd, taskID, taskTitle, pipeTitle, lastOutput string, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (string, error) {
 	expandText := func(s string) string {
 		s = strings.ReplaceAll(s, "{{lastOutput}}", lastOutput)
 		s = strings.ReplaceAll(s, "{{taskId}}", taskID)
@@ -282,7 +301,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, ta
 		if want == "" || strings.EqualFold(want, "APPROVE") {
 			// Interactive approval / QA checklist gate: block serially until approved or cancelled.
 			if onProgress != nil {
-				onProgress("needs_input", "", "Waiting for QA approval — press a (approve) or x (cancel)", expandText(step.Prompt))
+				onProgress("needs_input", "", "", "Waiting for QA approval — press a (approve) or x (cancel)", expandText(step.Prompt))
 			}
 			select {
 			case note := <-advanceCh:
@@ -326,16 +345,33 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, ta
 		if harness == "" {
 			harness = "claude"
 		}
+		stepToken := newStepToken()
 		prompt := expandText(step.Prompt)
 		if taskID != "" && e.store != nil {
 			if tree, err := e.store.TaskTree(ctx, taskID); err == nil && len(tree) > 0 {
 				prompt += "\n\n" + store.FormatTaskTreePrompt(tree)
 			}
 		}
-		prompt += "\n\nWhen this stage is complete, print BRIGHT_STEP_DONE on its own line (or exit cleanly)."
+		prompt += fmt.Sprintf(
+			"\n\nStage identity env vars are set: BRIGHT_RUN_ID=%s BRIGHT_STEP_ID=%s BRIGHT_STEP_TOKEN=%s (plus BRIGHT_PANE_ID and BRIGHT_TASK_ID).\n"+
+				"When this stage is complete, report completion via MCP tool `pipeline.complete_step` (or CLI: `bright pipeline complete_step --summary \"<summary>\"`) "+
+				"passing runId=$BRIGHT_RUN_ID, stepId=$BRIGHT_STEP_ID, paneId=$BRIGHT_PANE_ID, token=$BRIGHT_STEP_TOKEN (all auto-default from env).",
+			runID, step.ID, stepToken,
+		)
 
 		if e.mux == nil {
 			return "agent step queued (headless): " + prompt, nil
+		}
+		env := []string{
+			"BRIGHT_PIPELINE_ID=" + pipelineID,
+			"BRIGHT_RUN_ID=" + runID,
+			"BRIGHT_STEP_ID=" + step.ID,
+			"BRIGHT_STEP_TOKEN=" + stepToken,
+		}
+		if e.store != nil {
+			if p := e.store.Path(); p != "" && p != ":memory:" {
+				env = append(env, "BRIGHT_DB="+p)
+			}
 		}
 		info, err := e.mux.Spawn(mux.SpawnOptions{
 			Title:         fmt.Sprintf("%s · %s", pipeTitle, step.Name),
@@ -343,42 +379,95 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, ta
 			Cwd:           cwd,
 			TaskID:        taskID,
 			InitialPrompt: prompt,
+			Env:           env,
 		})
 		if err != nil {
 			return "", err
 		}
 		_, _ = e.store.Upsert(ctx, "pane", info.ID, map[string]any{
-			"title":     info.Title,
-			"harness":   info.Harness,
-			"model":     info.Model,
-			"runStatus": info.Status,
-			"command":   info.Command,
-			"cwd":       info.Cwd,
-			"taskId":    taskID,
+			"title":      info.Title,
+			"harness":    info.Harness,
+			"model":      info.Model,
+			"runStatus":  info.Status,
+			"command":    info.Command,
+			"cwd":        info.Cwd,
+			"taskId":     taskID,
+			"pipelineId": pipelineID,
+			"runId":      runID,
+			"stepId":     step.ID,
 		})
 		if taskID != "" {
 			_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: info.ID}, "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
 		if onProgress != nil {
-			onProgress("running", info.ID, fmt.Sprintf("Running %s in %s — v open pane · a advance · x cancel", harness, info.ID), fmt.Sprintf("Spawned %s pane %s (running serially)...", harness, info.ID))
+			onProgress("running", info.ID, stepToken, fmt.Sprintf("Running %s in %s — waiting for MCP pipeline.complete_step (v pane · a advance · x cancel)", harness, info.ID), fmt.Sprintf("Spawned %s pane %s (run=%s step=%s)...", harness, info.ID, runID, step.ID))
 		}
-		return e.waitForAgentStep(ctx, info.ID, harness, advanceCh, onProgress)
+		return e.waitForAgentStep(ctx, runID, step.ID, info.ID, stepToken, harness, advanceCh, onProgress)
 
 	default:
 		return "", fmt.Errorf("unknown step kind %q", step.Kind)
 	}
 }
 
-// waitForAgentStep blocks serially until the spawned agent pane exits, emits the
-// BRIGHT_STEP_DONE completion sentinel on its own line, is manually advanced (a),
-// or the pipeline run is cancelled (x). It never fires the next stage prematurely.
-func (e *Engine) waitForAgentStep(ctx context.Context, paneID, harness string, advanceCh <-chan string, onProgress func(stepStatus, paneID, summary, output string)) (string, error) {
+// waitForAgentStep blocks serially until the spawned agent reports completion via
+// MCP/CLI `pipeline.complete_step` (persisted as a verified `step_signal` record in
+// SQLite WAL using BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, BRIGHT_STEP_TOKEN),
+// exits cleanly, is manually advanced (`a`), or the pipeline run is cancelled (`x`).
+func (e *Engine) waitForAgentStep(ctx context.Context, runID, stepID, paneID, stepToken, harness string, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (string, error) {
 	started := time.Now()
-	ticker := time.NewTicker(500 * time.Millisecond)
+	ticker := time.NewTicker(300 * time.Millisecond)
 	defer ticker.Stop()
 	lastReport := time.Time{}
 	var idleSince time.Time
 	sawWorking := false
+	signalRef := domain.Ref{Kind: "step_signal", ID: StepSignalID(runID, stepID)}
+
+	// Fast wakeup channel triggered by in-process store events for step_signal.
+	sigWake := make(chan struct{}, 1)
+	var unsub func()
+	if e.store != nil {
+		unsub = e.store.Subscribe(func(ev domain.Event) {
+			if ev.Ref.Kind == "step_signal" && ev.Ref.ID == signalRef.ID {
+				select {
+				case sigWake <- struct{}{}:
+				default:
+				}
+			}
+		})
+		defer unsub()
+	}
+
+	checkSignal := func() (done bool, out string, err error) {
+		if e.store == nil {
+			return false, "", nil
+		}
+		sig, getErr := e.store.Get(ctx, signalRef)
+		if getErr != nil {
+			return false, "", nil
+		}
+		// Verify token & pane identity when present so stale/wrong signals never match.
+		if tok := sig.StringProp("token"); tok != "" && stepToken != "" && tok != stepToken {
+			return false, "", nil
+		}
+		if pid := sig.StringProp("paneId"); pid != "" && pid != paneID {
+			return false, "", nil
+		}
+		summary := strings.TrimSpace(sig.StringProp("summary"))
+		if summary == "" {
+			snap, _ := e.mux.SnapshotText(paneID)
+			summary = lastNonEmptyLines(snap, 8)
+		}
+		if strings.EqualFold(sig.StringProp("status"), "failed") {
+			if summary == "" {
+				summary = fmt.Sprintf("%s reported step %s failed via MCP", harness, stepID)
+			}
+			return true, summary, fmt.Errorf("%s failed: %s", stepID, summary)
+		}
+		if summary == "" {
+			summary = fmt.Sprintf("Completed %s (%s) via pipeline.complete_step", harness, paneID)
+		}
+		return true, summary, nil
+	}
 
 	for {
 		select {
@@ -397,7 +486,18 @@ func (e *Engine) waitForAgentStep(ctx context.Context, paneID, harness string, a
 			}
 			return tail, nil
 
+		case <-sigWake:
+			if done, out, err := checkSignal(); done {
+				return out, err
+			}
+
 		case <-ticker.C:
+			// 1. Primary deterministic completion path: cross-process SQLite WAL `step_signal`
+			// written by MCP `pipeline.complete_step` or `bright pipeline complete_step`.
+			if done, out, err := checkSignal(); done {
+				return out, err
+			}
+
 			info, ok := e.mux.Get(paneID)
 			if !ok {
 				return fmt.Sprintf("Pane %s closed", paneID), nil
@@ -422,31 +522,22 @@ func (e *Engine) waitForAgentStep(ctx context.Context, paneID, harness string, a
 				idleSince = time.Now()
 			}
 
-			// Detect BRIGHT_STEP_DONE emitted by the agent (handles standalone, backticks,
-			// bold, bullets, or trailing TUI status text, while ignoring the echoed prompt).
-			if time.Since(started) > 2*time.Second && hasStandaloneMarker(snap, "BRIGHT_STEP_DONE") {
-				if tail == "" {
-					tail = fmt.Sprintf("%s pane %s signaled BRIGHT_STEP_DONE", harness, paneID)
-				}
-				return tail, nil
-			}
-
 			if onProgress != nil && time.Since(lastReport) >= 1500*time.Millisecond {
 				lastReport = time.Now()
-				summary := fmt.Sprintf("Running %s in %s (%s) — v open pane · a advance · x cancel", harness, paneID, time.Since(started).Truncate(time.Second))
+				summary := fmt.Sprintf("Running %s in %s (%s) — awaiting pipeline.complete_step (v pane · a advance · x cancel)", harness, paneID, time.Since(started).Truncate(time.Second))
 				stepSt := "running"
 				if info.Status == "needs_input" {
 					stepSt = "needs_input"
 					summary = fmt.Sprintf("%s (%s) waiting for input — press v to open pane", harness, paneID)
 				} else if !idleSince.IsZero() && time.Since(idleSince) >= 10*time.Second {
 					stepSt = "needs_input"
-					summary = fmt.Sprintf("%s (%s) is idle — looks finished! Press a to advance or v to inspect", harness, paneID)
+					summary = fmt.Sprintf("%s (%s) is idle — press a to advance or v to inspect", harness, paneID)
 				}
 				outText := tail
 				if outText == "" {
 					outText = fmt.Sprintf("Running %s in %s...", harness, paneID)
 				}
-				onProgress(stepSt, paneID, summary, outText)
+				onProgress(stepSt, paneID, stepToken, summary, outText)
 			}
 		}
 	}

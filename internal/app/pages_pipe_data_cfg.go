@@ -85,10 +85,15 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 		y++
 
 		curRunIdx := clampIdx(a.ui.pipeRunIdx, len(runs))
-		for ri, run := range runs {
+		runsAvail := max(1, (r.Y+r.H-10)-y)
+		runStart := a.computeScrollWindow("pipe_runs", curRunIdx, len(runs), runsAvail)
+		runRendered := 0
+		for ri := runStart; ri < len(runs); ri++ {
 			if y >= r.Y+r.H-10 {
 				break
 			}
+			run := runs[ri]
+			runRendered++
 			selected := !a.ui.tasksDrawerFocus && !a.ui.pipeFocusSteps && ri == curRunIdx
 			bg := pal.Bg
 			if ri%2 == 1 {
@@ -104,10 +109,10 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 
 			taskLabel := run.StringProp("taskTitle")
 			if taskLabel == "" {
-				taskLabel = run.StringProp("taskId")
+				taskLabel = a.taskTitleByID(run.StringProp("taskId"))
 			}
 			if taskLabel == "" {
-				taskLabel = run.ID
+				taskLabel = run.Title()
 			}
 			runSt := run.StringProp("status")
 			a.screen.DrawTruncated(padX+2, y, taskColW-3, taskLabel, pal.Text, bg, vt.AttrBold)
@@ -127,6 +132,7 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 			}
 			y++
 		}
+		a.drawScrollBadge(padX+contentW, r.Y+4, runStart, runRendered, len(runs), pal, pal.Bg)
 		y++
 	}
 
@@ -143,7 +149,7 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 
 	runLabel := "No runs yet — press r to execute deterministically"
 	if latestRun != nil {
-		runLabel = fmt.Sprintf("Selected Run %s (%s) · %s · %s", latestRun.ID, latestRun.StringProp("taskId"), latestRun.StringProp("status"), latestRun.StringProp("summary"))
+		runLabel = fmt.Sprintf("Selected Run %s (%s) · %s · %s", latestRun.Title(), a.taskTitleByID(latestRun.StringProp("taskId")), latestRun.StringProp("status"), latestRun.StringProp("summary"))
 	}
 	stepsFocused := !a.ui.tasksDrawerFocus && a.ui.pipeFocusSteps
 	if stepsFocused {
@@ -165,10 +171,15 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 		stepTotal = len(steps)
 	}
 	selStepIdx := clampIdx(a.ui.pipeStepIdx, stepTotal)
-	for i, step := range steps {
+	stepsAvail := max(1, (r.Y+r.H-1)-y)
+	stepStart := a.computeScrollWindow("pipe_steps", selStepIdx, len(steps), stepsAvail)
+	stepRendered := 0
+	for i := stepStart; i < len(steps); i++ {
 		if y >= r.Y+r.H-1 {
 			break
 		}
+		step := steps[i]
+		stepRendered++
 		rowBG := pal.Bg
 		if stepsFocused && i == selStepIdx {
 			rowBG = pal.FocusBg
@@ -226,6 +237,7 @@ func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
 		a.screen.DrawTruncated(x, y, padX+contentW-x, strings.ReplaceAll(detail, "\n", " · "), pal.TextDim, rowBG, 0)
 		y++
 	}
+	a.drawScrollBadge(padX+contentW, r.Y+r.H-1, stepStart, stepRendered, len(steps), pal, pal.Bg)
 }
 
 func shortStageWord(name string) string {
@@ -314,10 +326,13 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 		schemaByKind[sc.Kind] = sc
 	}
 
-	for i, k := range kinds {
+	kindsAvail := max(1, (r.Y+r.H-1)-sy)
+	kindStart := a.computeScrollWindow("data_kinds", selKindIdx, len(kinds), kindsAvail)
+	for i := kindStart; i < len(kinds); i++ {
 		if sy >= r.Y+r.H-1 {
 			break
 		}
+		k := kinds[i]
 		selected := i == selKindIdx
 		bg := pal.Surface
 		fg := pal.TextDim
@@ -368,15 +383,14 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 	}
 	y += 2
 
-	cols := sc.Columns
-	if len(cols) == 0 {
-		cols = []string{"id", "title", "status"}
-	} else {
-		cols = append([]string{"id"}, cols...)
+	label := sc.EffectiveLabelProp()
+	cols := []string{label}
+	for _, col := range sc.Columns {
+		if col != label && col != "id" {
+			cols = append(cols, col)
+		}
 	}
-	if len(cols) > 5 {
-		cols = cols[:5]
-	}
+	cols = append(cols, "id")
 	colW := tblW / len(cols)
 	if colW < 10 {
 		colW = 10
@@ -401,10 +415,15 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 		return
 	}
 	curRow := clampIdx(a.ui.dataRowIdx, len(a.ui.cache.dataRows))
-	for ri, rec := range a.ui.cache.dataRows {
+	dataAvail := max(1, (r.Y+r.H-1)-y)
+	dataStart := a.computeScrollWindow("data_rows_"+activeKind, curRow, len(a.ui.cache.dataRows), dataAvail)
+	dataRendered := 0
+	for ri := dataStart; ri < len(a.ui.cache.dataRows); ri++ {
 		if y >= r.Y+r.H-1 {
 			break
 		}
+		rec := a.ui.cache.dataRows[ri]
+		dataRendered++
 		selected := tableFocused && ri == curRow
 		bg := pal.Bg
 		if ri%2 == 1 {
@@ -418,7 +437,7 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 			a.screen.SetCell(tblX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 		for ci, col := range cols {
-			val := rec.StringProp(col)
+			val := a.propertyText(rec, col, false)
 			fg := pal.Text
 			if col == "id" {
 				fg = pal.Muted
@@ -429,6 +448,7 @@ func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
 		}
 		y++
 	}
+	a.drawScrollBadge(tblX+tblW, r.Y+1, dataStart, dataRendered, len(a.ui.cache.dataRows), pal, pal.Bg)
 }
 
 // drawConfigPage renders the live Config Studio for Modes, Bindings, Themes, Settings & Harnesses.
@@ -454,10 +474,15 @@ func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
 
 	rows := a.configTabRows()
 	cur := clampIdx(a.ui.cfgRowIdx, len(rows))
-	for i, rec := range rows {
+	cfgAvail := max(1, (r.Y+r.H-1)-y)
+	cfgStart := a.computeScrollWindow(fmt.Sprintf("cfg_%d", a.ui.cfgTabIdx%7), cur, len(rows), cfgAvail)
+	cfgRendered := 0
+	for i := cfgStart; i < len(rows); i++ {
 		if y >= r.Y+r.H-1 {
 			break
 		}
+		rec := rows[i]
+		cfgRendered++
 		selected := !a.ui.tasksDrawerFocus && i == cur
 		bg := pal.Bg
 		if selected {
@@ -465,8 +490,8 @@ func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
 			a.screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, bg, 0)
 			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
-		a.screen.DrawTruncated(padX+1, y, 20, rec.ID, pal.Accent, bg, vt.AttrBold)
-		a.screen.DrawTruncated(padX+22, y, 28, rec.Title(), pal.Text, bg, 0)
+		a.screen.DrawTruncated(padX+1, y, 20, rec.Title(), pal.Text, bg, vt.AttrBold)
+		a.screen.DrawTruncated(padX+22, y, 28, rec.ID, pal.Muted, bg, 0)
 		summary := rec.StringProp("value")
 		if summary == "" {
 			summary = rec.StringProp("description")
@@ -495,4 +520,5 @@ func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
 		a.screen.DrawTruncated(padX+51, y, contentW-52, summary, pal.TextDim, bg, 0)
 		y++
 	}
+	a.drawScrollBadge(padX+contentW, r.Y+2, cfgStart, cfgRendered, len(rows), pal, pal.Bg)
 }

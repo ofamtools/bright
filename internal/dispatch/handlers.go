@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -51,7 +52,13 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if kind == "" {
 			return Result{}, errors.New("kind is required")
 		}
-		props := jsonMapArg(args, "props")
+		props := maps.Clone(jsonMapArg(args, "props"))
+		if props == nil {
+			props = map[string]any{}
+		}
+		if err := d.resolveProperties(ctx, kind, props, false); err != nil {
+			return Result{}, err
+		}
 		if title := strArg(args, "title"); title != "" {
 			props["title"] = title
 		}
@@ -67,7 +74,15 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if ref.IsZero() || key == "" {
 			return Result{}, errors.New("kind, id, and key are required")
 		}
-		rec, err := d.store.SetProperty(ctx, ref, key, parseTypedValue(strArg(args, "value")))
+		value := args["value"]
+		if value == nil {
+			value = ""
+		}
+		props := map[string]any{key: value}
+		if err := d.resolveProperties(ctx, ref.Kind, props, true); err != nil {
+			return Result{}, err
+		}
+		rec, err := d.store.SetProperty(ctx, ref, key, props[key])
 		if err != nil {
 			return Result{}, err
 		}
@@ -148,15 +163,18 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if color == "" {
 			color = "cyan"
 		}
+		label := strArg(args, "labelProp")
 		rec, err := d.store.Upsert(ctx, "noun", kind, map[string]any{
+			"title":       plural,
+			"labelProp":   label,
 			"plural":      plural,
 			"icon":        icon,
 			"color":       color,
 			"minorMode":   strArg(args, "minorMode"),
 			"description": strArg(args, "description"),
-			"columns":     []string{"title", "status"},
+			"columns":     []string{label, "status"},
 			"properties": []map[string]any{
-				{"name": "title", "type": "string"},
+				{"name": label, "type": "string"},
 				{"name": "status", "type": "string"},
 			},
 		})
@@ -837,6 +855,73 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			UIEffect: "focus_agents",
 		}, nil
 
+	case "pipeline.complete_step":
+		runID := strArg(args, "runId")
+		if runID == "" {
+			runID = strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID"))
+		}
+		stepID := strArg(args, "stepId")
+		if stepID == "" {
+			stepID = strings.TrimSpace(os.Getenv("BRIGHT_STEP_ID"))
+		}
+		paneID := strArg(args, "paneId")
+		if paneID == "" {
+			paneID = strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID"))
+		}
+		token := strArg(args, "token")
+		if token == "" {
+			token = strings.TrimSpace(os.Getenv("BRIGHT_STEP_TOKEN"))
+		}
+		status := strArg(args, "status")
+		if status == "" {
+			status = "passed"
+		}
+		summary := strArg(args, "summary")
+		if runID == "" || stepID == "" {
+			return Result{}, errors.New("runId and stepId are required (pass args or inherit BRIGHT_RUN_ID / BRIGHT_STEP_ID)")
+		}
+		runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+		if err != nil {
+			return Result{}, fmt.Errorf("unknown pipeline run %q: %w", runID, err)
+		}
+		// Verify step identity, pane ID, and per-step token against the run's stepLogs.
+		logs := pipeline.ParseStepLogs(runRec)
+		var matched *pipeline.StepResult
+		for i := range logs {
+			if logs[i].ID == stepID {
+				matched = &logs[i]
+				break
+			}
+		}
+		if matched == nil {
+			return Result{}, fmt.Errorf("step %q not found on run %q", stepID, runID)
+		}
+		if matched.Token != "" && token != matched.Token {
+			return Result{}, fmt.Errorf("invalid step token for run %s step %s", runID, stepID)
+		}
+		if matched.PaneID != "" && paneID != "" && paneID != matched.PaneID {
+			return Result{}, fmt.Errorf("paneId %q does not match active step pane %q", paneID, matched.PaneID)
+		}
+		sigID := pipeline.StepSignalID(runID, stepID)
+		sigRec, err := d.store.Upsert(ctx, "step_signal", sigID, map[string]any{
+			"title":       fmt.Sprintf("Step %s (%s)", stepID, status),
+			"runId":       runID,
+			"stepId":      stepID,
+			"paneId":      paneID,
+			"token":       token,
+			"status":      status,
+			"summary":     summary,
+			"completedAt": time.Now().UTC().Format(time.RFC3339),
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{
+			ActionID: actionID,
+			Message:  fmt.Sprintf("Recorded %s completion for run %s step %s", status, runID, stepID),
+			Data:     sigRec,
+		}, nil
+
 	// --- Element-Specific Minor Mode Handlers (PR, Slack, Video, Link, Doc, Snippet, Question, Step, Schedule, Pomodoro) ---
 	case "pr.diff":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})
@@ -1093,6 +1178,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		rec, err := d.store.Create(ctx, "question", "", map[string]any{
 			"title":     title,
 			"direction": dir,
+			"choices":   args["choices"],
 			"status":    st,
 			"answer":    ans,
 			"taskId":    strArg(args, "taskId"),
@@ -1149,6 +1235,8 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			"pipelineId": pipeID,
 			"name":       name,
 			"title":      name,
+			"expect":     strArg(args, "expect"),
+			"action":     strArg(args, "action"),
 			"stepKind":   strArg(args, "stepKind"),
 			"harness":    strArg(args, "harness"),
 			"prompt":     strArg(args, "prompt"),

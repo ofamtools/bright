@@ -68,6 +68,7 @@ type pickerDialog struct {
 	hint     string
 	items    []pickerItem
 	onSelect func(item pickerItem)
+	nested   bool
 }
 
 type focusItem struct {
@@ -79,6 +80,7 @@ type focusItem struct {
 
 type dataCache struct {
 	epoch      int64
+	labels     map[domain.Ref]string
 	schemas    []domain.NounSchema
 	counts     map[string]int
 	tasks      []domain.Record
@@ -167,6 +169,7 @@ type uiState struct {
 	dataRowIdx     int
 	cfgTabIdx      int
 	cfgRowIdx      int
+	scrolls        map[string]int
 
 	// Single reusable overlay
 	overlay       overlayKind
@@ -176,6 +179,7 @@ type uiState struct {
 	dialog        *inputDialog
 	picker        *pickerDialog
 	form          *recordForm
+	draft         *formDraft
 
 	// Cached snapshot data reloaded when store epoch advances
 	cache       dataCache
@@ -190,6 +194,7 @@ func newUIState() *uiState {
 		majorMode:         "normal",
 		inspectorOpen:     true,
 		feedExpanded:      map[string]bool{},
+		scrolls:           map[string]int{},
 		searchBuf:         textedit.New(""),
 		composerBuf:       textedit.New(""),
 		overlayBuf:        textedit.New(""),
@@ -216,6 +221,7 @@ func (a *App) refreshCacheIfNeeded() {
 	ctx := context.Background()
 	c := &a.ui.cache
 	c.epoch = ep
+	c.labels = make(map[domain.Ref]string)
 	c.dataKind = dataKind
 	c.dataSearch = searchQ
 

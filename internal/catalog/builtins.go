@@ -33,7 +33,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "List records", Description: "Query records of any noun kind with optional search and filters.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
-				{Name: "kind", Type: "string", Description: "Noun kind (task, pane, pr, slack_message, video, link, or custom)"},
+				{Name: "kind", Type: "ref", TargetKind: "noun", Description: "Noun kind (task, pane, pr, slack_message, video, link, or custom)"},
 				{Name: "search", Type: "string", Description: "Case-insensitive substring filter"},
 				{Name: "limit", Type: "int", Description: "Maximum rows to return"},
 			},
@@ -43,8 +43,8 @@ func BuiltinActions() []ActionSpec {
 			Title: "Show record", Description: "Inspect all properties and relations of any record.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
-				{Name: "kind", Type: "string", Required: true},
-				{Name: "id", Type: "string", Required: true},
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
 			},
 		},
 		{
@@ -52,7 +52,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Create record", Description: "Create a record of any noun kind (even brand new kinds without migrations).",
 			Tier: "atomic", Mode: "normal", DefaultKey: "n", ShortLabel: "new",
 			Params: []ParamSpec{
-				{Name: "kind", Type: "string", Required: true},
+				{Name: "kind", Type: "string", TargetKind: "noun", AllowNew: true, Required: true},
 				{Name: "id", Type: "string", Description: "Optional explicit ID"},
 				{Name: "title", Type: "string", Description: "Primary title"},
 				{Name: "props", Type: "json", Description: "Additional arbitrary JSON properties"},
@@ -63,8 +63,8 @@ func BuiltinActions() []ActionSpec {
 			Title: "Set property", Description: "Edit or add any property on any record on the fly.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "e", ShortLabel: "edit",
 			Params: []ParamSpec{
-				{Name: "kind", Type: "string", Required: true},
-				{Name: "id", Type: "string", Required: true},
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
 				{Name: "key", Type: "string", Required: true},
 				{Name: "value", Type: "string", Required: true},
 			},
@@ -74,8 +74,8 @@ func BuiltinActions() []ActionSpec {
 			Title: "Delete record", Description: "Delete a record and its incident relations.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "d", ShortLabel: "delete", Destructive: true,
 			Params: []ParamSpec{
-				{Name: "kind", Type: "string", Required: true},
-				{Name: "id", Type: "string", Required: true},
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
 			},
 		},
 		{
@@ -83,8 +83,8 @@ func BuiltinActions() []ActionSpec {
 			Title: "Duplicate record", Description: "Clone a record with all its properties under a new ID.",
 			Tier: "mid", Mode: "normal", DefaultKey: "y", ShortLabel: "duplicate",
 			Params: []ParamSpec{
-				{Name: "kind", Type: "string", Required: true},
-				{Name: "id", Type: "string", Required: true},
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
 			},
 		},
 		{
@@ -97,11 +97,11 @@ func BuiltinActions() []ActionSpec {
 			Title: "Relate records", Description: "Create a directed typed edge between any two records.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
-				{Name: "fromKind", Type: "string", Required: true},
-				{Name: "fromId", Type: "string", Required: true},
+				{Name: "fromKind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "fromId", Type: "ref", TargetKindFrom: "fromKind", Required: true},
 				{Name: "edge", Type: "string", Required: true},
-				{Name: "toKind", Type: "string", Required: true},
-				{Name: "toId", Type: "string", Required: true},
+				{Name: "toKind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "toId", Type: "ref", TargetKindFrom: "toKind", Required: true},
 			},
 		},
 		{
@@ -109,8 +109,8 @@ func BuiltinActions() []ActionSpec {
 			Title: "List relations", Description: "List all incoming and outgoing edges for a record.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
-				{Name: "kind", Type: "string", Required: true},
-				{Name: "id", Type: "string", Required: true},
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
 				{Name: "edge", Type: "string"},
 			},
 		},
@@ -121,8 +121,9 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "kind", Type: "string", Required: true},
 				{Name: "plural", Type: "string"},
-				{Name: "icon", Type: "string"},
-				{Name: "color", Type: "string"},
+				{Name: "labelProp", Type: "string", Default: "title"},
+				{Name: "icon", Type: "string", Default: "◆"},
+				{Name: "color", Type: "string", Default: "cyan", Enum: []string{"amber", "blue", "cyan", "emerald", "magenta", "pink", "rose", "violet"}},
 				{Name: "minorMode", Type: "string"},
 				{Name: "description", Type: "string"},
 			},
@@ -148,9 +149,9 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "minor.task",
 			Params: []ParamSpec{
 				{Name: "title", Type: "string", Required: true},
-				{Name: "parentId", Type: "string"},
+				{Name: "parentId", Type: "ref", TargetKind: "task"},
 				{Name: "priority", Type: "string", Enum: []string{"p0", "p1", "p2", "p3"}, Default: "p1"},
-				{Name: "harness", Type: "string", Enum: []string{"claude", "codex", "antigravity", "omp", "shell"}, Default: "claude"},
+				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
 				{Name: "cwd", Type: "string"},
 			},
 		},
@@ -158,7 +159,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "task.tree", Noun: "task", Verb: "tree",
 			Title: "Inspect task & subtasks", Description: "Return a task and all its recursive subtasks in tree order.",
 			Tier: "atomic", Mode: "minor.task",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
 		},
 		{
 			ID: "task.add_subtask", Noun: "task", Verb: "add_subtask",
@@ -166,7 +167,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "c", ShortLabel: "subtask",
 			When: "focusedKind==task",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
 				{Name: "title", Type: "string"},
 			},
 		},
@@ -175,14 +176,14 @@ func BuiltinActions() []ActionSpec {
 			Title: "Indent into subtask", Description: "Nest focused task as a subtask of the task above it.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: ">", ShortLabel: "indent",
 			When:   "focusedKind==task",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
 		},
 		{
 			ID: "task.outdent", Noun: "task", Verb: "outdent",
 			Title: "Outdent subtask", Description: "Promote a subtask up one hierarchy level.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "<", ShortLabel: "outdent",
 			When:   "focusedKind==task",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
 		},
 		{
 			ID: "task.mark_today", Noun: "task", Verb: "mark_today",
@@ -190,7 +191,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "t", ShortLabel: "today",
 			When: "focusedKind==task",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
 				{Name: "temporary", Type: "bool", Default: false},
 			},
 		},
@@ -199,7 +200,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Roll over past Today task", Description: "Promote a copy (or link) of an unfinished task from a past day into Today while preserving history.",
 			Tier: "mid", Mode: "minor.task", DefaultKey: "R", ShortLabel: "rollover",
 			When:   "focusedKind==task",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
 		},
 		{
 			ID: "task.cycle_status", Noun: "task", Verb: "cycle_status",
@@ -207,7 +208,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "s", ShortLabel: "cycle status",
 			When: "focusedKind==task",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
 			},
 		},
 		{
@@ -216,8 +217,8 @@ func BuiltinActions() []ActionSpec {
 			Tier: "high", Mode: "minor.task", DefaultKey: "a", ShortLabel: "dispatch agent",
 			When: "focusedKind==task",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
-				{Name: "harness", Type: "string", Enum: []string{"claude", "codex", "antigravity", "omp", "shell"}, Default: "claude"},
+				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
+				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
 				{Name: "prompt", Type: "string"},
 				{Name: "cwd", Type: "string"},
 			},
@@ -228,8 +229,8 @@ func BuiltinActions() []ActionSpec {
 			Tier: "high", Mode: "minor.task", DefaultKey: "p", ShortLabel: "run pipeline",
 			When: "focusedKind==task",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
-				{Name: "pipelineId", Type: "string"},
+				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
+				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline"},
 			},
 		},
 
@@ -244,11 +245,11 @@ func BuiltinActions() []ActionSpec {
 			Title: "Spawn agent pane", Description: "Launch a real PTY session for claude, codex, antigravity, omp, or shell.",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "s", ShortLabel: "spawn pane",
 			Params: []ParamSpec{
-				{Name: "harness", Type: "string", Enum: []string{"claude", "codex", "antigravity", "omp", "shell"}, Default: "claude"},
+				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
 				{Name: "title", Type: "string"},
 				{Name: "command", Type: "string", Description: "Optional explicit command override"},
 				{Name: "cwd", Type: "string"},
-				{Name: "taskId", Type: "string"},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
 				{Name: "prompt", Type: "string"},
 			},
 		},
@@ -258,7 +259,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "mid", Mode: "minor.pane", DefaultKey: "p", ShortLabel: "prompt pane",
 			When: "focusedKind==pane",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "pane", Required: true},
 				{Name: "text", Type: "string", Required: true},
 				{Name: "submit", Type: "bool", Default: true},
 			},
@@ -268,7 +269,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Snapshot pane screen", Description: "Capture current visible VT100 terminal text from a live pane.",
 			Tier: "atomic", Mode: "minor.pane",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "pane", Required: true},
 			},
 		},
 		{
@@ -277,7 +278,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "enter", ShortLabel: "attach",
 			When: "focusedKind==pane",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string"},
+				{Name: "id", Type: "ref", TargetKind: "pane"},
 			},
 		},
 		{
@@ -286,7 +287,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "x", ShortLabel: "stop pane", Destructive: true,
 			When: "focusedKind==pane",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "pane", Required: true},
 			},
 		},
 		{
@@ -295,8 +296,8 @@ func BuiltinActions() []ActionSpec {
 			Tier: "mid", Mode: "minor.pane", DefaultKey: "A", ShortLabel: "assign task",
 			When: "focusedKind==pane",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
-				{Name: "taskId", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "pane", Required: true},
+				{Name: "taskId", Type: "ref", TargetKind: "task", Required: true},
 			},
 		},
 		{
@@ -315,7 +316,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Report agent lifecycle event", Description: "Hook endpoint for CLI agents (claude/codex/agy/omp) to report exact done/needs_input/running transitions.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
-				{Name: "pane", Type: "string", Required: true},
+				{Name: "pane", Type: "ref", TargetKind: "pane", AllowNew: true, Required: true},
 				{Name: "state", Type: "string", Required: true, Enum: []string{"running", "idle", "needs_input", "done", "failed"}},
 				{Name: "summary", Type: "string"},
 			},
@@ -331,8 +332,8 @@ func BuiltinActions() []ActionSpec {
 				{Name: "harness", Type: "string", Default: "claude"},
 				{Name: "role", Type: "string", Default: "user"},
 				{Name: "status", Type: "string", Default: "queued"},
-				{Name: "paneId", Type: "string"},
-				{Name: "taskId", Type: "string"},
+				{Name: "paneId", Type: "ref", TargetKind: "pane"},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
 			},
 		},
 		{
@@ -341,7 +342,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "high", Mode: "minor.turn", DefaultKey: "r", ShortLabel: "reply",
 			When: "focusedKind==turn",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "turn", Required: true},
 				{Name: "text", Type: "string", Required: true},
 			},
 		},
@@ -350,35 +351,35 @@ func BuiltinActions() []ActionSpec {
 			Title: "Toggle read state", Description: "Mark a feed turn read or unread.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "U", ShortLabel: "toggle read",
 			When:   "focusedKind==turn",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn", Required: true}},
 		},
 		{
 			ID: "turn.toggle_star", Noun: "turn", Verb: "toggle_star",
 			Title: "Toggle star", Description: "Star or unstar a feed turn.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "f", ShortLabel: "star",
 			When:   "focusedKind==turn",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn", Required: true}},
 		},
 		{
 			ID: "turn.summarize", Noun: "turn", Verb: "summarize",
 			Title: "Summarize turn", Description: "Generate a concise deterministic summary of a feed turn.",
 			Tier: "mid", Mode: "minor.turn", DefaultKey: "S", ShortLabel: "summarize",
 			When:   "focusedKind==turn",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn", Required: true}},
 		},
 		{
 			ID: "turn.toggle_expand", Noun: "turn", Verb: "toggle_expand",
 			Title: "Expand / collapse turn card", Description: "Expand the focused Feed card to show full live agent output and response.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "space", ShortLabel: "expand",
 			When:   "focusedKind==turn",
-			Params: []ParamSpec{{Name: "id", Type: "string"}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn"}},
 		},
 		{
 			ID: "turn.open_pane", Noun: "turn", Verb: "open_pane",
 			Title: "Open turn live pane", Description: "Jump to the Agents multiplexer focused on this turn's live PTY session.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "v", ShortLabel: "open pane",
 			When:   "focusedKind==turn",
-			Params: []ParamSpec{{Name: "id", Type: "string"}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn"}},
 		},
 		{
 			ID: "artifacts.browse", Noun: "artifacts", Verb: "browse",
@@ -459,8 +460,8 @@ func BuiltinActions() []ActionSpec {
 			Tier: "high", Mode: "minor.pipeline", DefaultKey: "r", ShortLabel: "run pipeline",
 			When: "focusedKind==pipeline",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
-				{Name: "taskId", Type: "string"},
+				{Name: "id", Type: "ref", TargetKind: "pipeline", Required: true},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
 			},
 		},
 		{
@@ -468,7 +469,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Inspect pipeline run", Description: "Show step-by-step execution status and logs for a pipeline run.",
 			Tier: "atomic", Mode: "minor.pipeline",
 			Params: []ParamSpec{
-				{Name: "runId", Type: "string", Required: true},
+				{Name: "runId", Type: "ref", TargetKind: "run", Required: true},
 			},
 		},
 		{
@@ -477,7 +478,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "a", ShortLabel: "approve step",
 			When: "focusedKind==pipeline",
 			Params: []ParamSpec{
-				{Name: "runId", Type: "string"},
+				{Name: "runId", Type: "ref", TargetKind: "run"},
 				{Name: "note", Type: "string"},
 			},
 		},
@@ -487,7 +488,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "x", ShortLabel: "cancel run",
 			When: "focusedKind==pipeline",
 			Params: []ParamSpec{
-				{Name: "runId", Type: "string"},
+				{Name: "runId", Type: "ref", TargetKind: "run"},
 			},
 		},
 		{
@@ -496,7 +497,20 @@ func BuiltinActions() []ActionSpec {
 			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "v", ShortLabel: "view pane",
 			When: "focusedKind==pipeline",
 			Params: []ParamSpec{
-				{Name: "runId", Type: "string"},
+				{Name: "runId", Type: "ref", TargetKind: "run"},
+			},
+		},
+		{
+			ID: "pipeline.complete_step", Noun: "pipeline", Verb: "complete_step",
+			Title: "Report pipeline step completion", Description: "Signal completion of a pipeline stage via MCP or CLI using BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, and BRIGHT_STEP_TOKEN.",
+			Tier: "atomic", Mode: "minor.pipeline",
+			Params: []ParamSpec{
+				{Name: "runId", Type: "ref", TargetKind: "run", Description: "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"},
+				{Name: "stepId", Type: "string", Description: "Pipeline step ID (defaults to $BRIGHT_STEP_ID)"},
+				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Agent pane ID (defaults to $BRIGHT_PANE_ID)"},
+				{Name: "token", Type: "string", Description: "Per-step verification token (defaults to $BRIGHT_STEP_TOKEN)"},
+				{Name: "status", Type: "string", Enum: []string{"passed", "failed"}, Default: "passed"},
+				{Name: "summary", Type: "string", Description: "Concise stage outcome passed as {{lastOutput}} to the next step"},
 			},
 		},
 
@@ -507,7 +521,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Inspect PR diff", Description: "Open or log a diff summary for the focused pull request.",
 			Tier: "mid", Mode: "minor.pr", DefaultKey: "D", ShortLabel: "PR diff",
 			When:   "focusedKind==pr",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pr", Required: true}},
 		},
 		{
 			ID: "pr.review", Noun: "pr", Verb: "review",
@@ -515,8 +529,8 @@ func BuiltinActions() []ActionSpec {
 			Tier: "high", Mode: "minor.pr", DefaultKey: "r", ShortLabel: "PR review",
 			When: "focusedKind==pr",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
-				{Name: "harness", Type: "string", Default: "claude"},
+				{Name: "id", Type: "ref", TargetKind: "pr", Required: true},
+				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
 			},
 		},
 		{
@@ -524,14 +538,14 @@ func BuiltinActions() []ActionSpec {
 			Title: "Approve PR", Description: "Mark pull request status as approved.",
 			Tier: "atomic", Mode: "minor.pr", DefaultKey: "a", ShortLabel: "approve PR",
 			When:   "focusedKind==pr",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pr", Required: true}},
 		},
 		{
 			ID: "pr.open", Noun: "pr", Verb: "open",
 			Title: "Open PR URL", Description: "Record/open the pull request URL in browser.",
 			Tier: "atomic", Mode: "minor.pr", DefaultKey: "o", ShortLabel: "open PR",
 			When:   "focusedKind==pr",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pr", Required: true}},
 		},
 
 		// 2) Slack Messages (minor.slack_message)
@@ -541,7 +555,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "mid", Mode: "minor.slack_message", DefaultKey: "r", ShortLabel: "reply Slack",
 			When: "focusedKind==slack_message",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "slack_message", Required: true},
 				{Name: "text", Type: "string", Default: "Acknowledged — tracked in bright."},
 			},
 		},
@@ -550,14 +564,14 @@ func BuiltinActions() []ActionSpec {
 			Title: "Promote Slack message to task", Description: "Create a linked task from this Slack message and relate them.",
 			Tier: "high", Mode: "minor.slack_message", DefaultKey: "t", ShortLabel: "-> task",
 			When:   "focusedKind==slack_message",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "slack_message", Required: true}},
 		},
 		{
 			ID: "slack.resolve", Noun: "slack", Verb: "resolve",
 			Title: "Resolve Slack thread", Description: "Mark the Slack message resolved and read.",
 			Tier: "atomic", Mode: "minor.slack_message", DefaultKey: "x", ShortLabel: "resolve",
 			When:   "focusedKind==slack_message",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "slack_message", Required: true}},
 		},
 
 		// 3) Videos (minor.video)
@@ -566,21 +580,21 @@ func BuiltinActions() []ActionSpec {
 			Title: "Play video", Description: "Launch or log playback for the focused video file.",
 			Tier: "atomic", Mode: "minor.video", DefaultKey: "p", ShortLabel: "play video",
 			When:   "focusedKind==video",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "video", Required: true}},
 		},
 		{
 			ID: "video.transcribe", Noun: "video", Verb: "transcribe",
 			Title: "Transcribe video", Description: "Dispatch an agent/pipeline job to transcribe the video and store transcript.",
 			Tier: "high", Mode: "minor.video", DefaultKey: "x", ShortLabel: "transcribe",
 			When:   "focusedKind==video",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "video", Required: true}},
 		},
 		{
 			ID: "video.extract_frames", Noun: "video", Verb: "extract_frames",
 			Title: "Extract video keyframes", Description: "Create a deterministic frame-extraction step for this video.",
 			Tier: "mid", Mode: "minor.video", DefaultKey: "f", ShortLabel: "keyframes",
 			When:   "focusedKind==video",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "video", Required: true}},
 		},
 
 		// 4) Links (minor.link)
@@ -589,7 +603,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Open link", Description: "Open the focused URL.",
 			Tier: "atomic", Mode: "minor.link", DefaultKey: "o", ShortLabel: "open link",
 			When:   "focusedKind==link",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "link", Required: true}},
 		},
 		{
 			ID: "link.summarize", Noun: "link", Verb: "summarize",
@@ -597,8 +611,8 @@ func BuiltinActions() []ActionSpec {
 			Tier: "high", Mode: "minor.link", DefaultKey: "s", ShortLabel: "summarize link",
 			When: "focusedKind==link",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
-				{Name: "harness", Type: "string", Default: "claude"},
+				{Name: "id", Type: "ref", TargetKind: "link", Required: true},
+				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
 			},
 		},
 		{
@@ -607,8 +621,8 @@ func BuiltinActions() []ActionSpec {
 			Tier: "mid", Mode: "minor.link", DefaultKey: "t", ShortLabel: "attach task",
 			When: "focusedKind==link",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
-				{Name: "taskId", Type: "string"},
+				{Name: "id", Type: "ref", TargetKind: "link", Required: true},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
 			},
 		},
 
@@ -618,7 +632,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Open document", Description: "Open the focused document/artifact in MTM Web or default system viewer.",
 			Tier: "atomic", Mode: "minor.document", DefaultKey: "o", ShortLabel: "open doc",
 			When:   "focusedKind==document",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "document", Required: true}},
 		},
 
 		// 6) Code Snippets (minor.snippet)
@@ -627,7 +641,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Copy code snippet", Description: "Copy the focused code snippet to the system clipboard.",
 			Tier: "atomic", Mode: "minor.snippet", DefaultKey: "c", ShortLabel: "copy code",
 			When:   "focusedKind==snippet",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "snippet", Required: true}},
 		},
 
 		// 7) Questions & Q&A (minor.question)
@@ -639,8 +653,9 @@ func BuiltinActions() []ActionSpec {
 				{Name: "title", Type: "string", Required: true},
 				{Name: "direction", Type: "string", Enum: []string{"from_agent", "from_user"}, Default: "from_agent"},
 				{Name: "answer", Type: "string"},
-				{Name: "taskId", Type: "string"},
-				{Name: "paneId", Type: "string"},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
+				{Name: "paneId", Type: "ref", TargetKind: "pane"},
+				{Name: "choices", Type: "json", Multiple: true},
 			},
 		},
 		{
@@ -649,7 +664,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "high", Mode: "minor.question", DefaultKey: "a", ShortLabel: "answer",
 			When: "focusedKind==question",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "question", Required: true},
 				{Name: "answer", Type: "string", Required: true},
 			},
 		},
@@ -658,7 +673,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Dismiss question", Description: "Mark an open question dismissed.",
 			Tier: "atomic", Mode: "minor.question", DefaultKey: "x", ShortLabel: "dismiss",
 			When:   "focusedKind==question",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "question", Required: true}},
 		},
 
 		// 8) First-Class Pipeline Steps (minor.step)
@@ -667,12 +682,14 @@ func BuiltinActions() []ActionSpec {
 			Title: "Add pipeline step", Description: "Create a first-class step belonging to a pipeline.",
 			Tier: "atomic", Mode: "minor.step",
 			Params: []ParamSpec{
-				{Name: "pipelineId", Type: "string", Required: true},
+				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Required: true},
 				{Name: "name", Type: "string", Required: true},
 				{Name: "stepKind", Type: "string", Enum: []string{"agent", "shell", "gate", "record"}, Default: "agent"},
-				{Name: "harness", Type: "string"},
+				{Name: "harness", Type: "ref", TargetKind: "harness"},
 				{Name: "prompt", Type: "string"},
 				{Name: "command", Type: "string"},
+				{Name: "expect", Type: "string"},
+				{Name: "action", Type: "string"},
 				{Name: "order", Type: "int"},
 			},
 		},
@@ -681,7 +698,7 @@ func BuiltinActions() []ActionSpec {
 			Title: "Reorder pipeline step", Description: "Move a pipeline step up or down in execution order.",
 			Tier: "atomic", Mode: "minor.step",
 			Params: []ParamSpec{
-				{Name: "id", Type: "string", Required: true},
+				{Name: "id", Type: "ref", TargetKind: "step", Required: true},
 				{Name: "direction", Type: "string", Enum: []string{"up", "down"}, Required: true},
 			},
 		},
@@ -695,9 +712,9 @@ func BuiltinActions() []ActionSpec {
 				{Name: "title", Type: "string", Required: true},
 				{Name: "everySeconds", Type: "int", Default: 300},
 				{Name: "action", Type: "string", Default: "pane.spawn"},
-				{Name: "harness", Type: "string", Default: "claude"},
+				{Name: "harness", Type: "ref", TargetKind: "harness", Default: "claude"},
 				{Name: "prompt", Type: "string"},
-				{Name: "taskId", Type: "string"},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
 				{Name: "maxRuns", Type: "int", Default: 0},
 				{Name: "enabled", Type: "bool", Default: true},
 			},
@@ -707,14 +724,14 @@ func BuiltinActions() []ActionSpec {
 			Title: "Enable / disable schedule", Description: "Toggle a recurring schedule or agent loop active/paused.",
 			Tier: "atomic", Mode: "minor.schedule", DefaultKey: "space", ShortLabel: "toggle",
 			When:   "focusedKind==schedule",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "schedule", Required: true}},
 		},
 		{
 			ID: "schedule.run_now", Noun: "schedule", Verb: "run_now",
 			Title: "Run schedule now", Description: "Immediately trigger the scheduled action or agent loop once.",
 			Tier: "high", Mode: "minor.schedule", DefaultKey: "r", ShortLabel: "run now",
 			When:   "focusedKind==schedule",
-			Params: []ParamSpec{{Name: "id", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "schedule", Required: true}},
 		},
 
 		// 10) First-Class Pomodoro Timers (minor.pomodoro + global `g p`)
@@ -723,34 +740,34 @@ func BuiltinActions() []ActionSpec {
 			Title: "Start Pomodoro focus", Description: "Start or resume Pomodoro focus timer (tints UI background/accent to focus colors).",
 			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "s", ShortLabel: "start pomo",
 			When:   "focusedKind==pomodoro",
-			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 		{
 			ID: "pomodoro.pause", Noun: "pomodoro", Verb: "pause",
 			Title: "Pause Pomodoro", Description: "Pause the running Pomodoro timer (tints UI to paused color).",
 			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "p", ShortLabel: "pause pomo",
 			When:   "focusedKind==pomodoro",
-			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 		{
 			ID: "pomodoro.stop", Noun: "pomodoro", Verb: "stop",
 			Title: "Stop Pomodoro", Description: "Stop Pomodoro and restore normal theme colors.",
 			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "x", ShortLabel: "stop pomo",
 			When:   "focusedKind==pomodoro",
-			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 		{
 			ID: "pomodoro.toggle", Noun: "pomodoro", Verb: "toggle",
 			Title: "Toggle Pomodoro focus/pause", Description: "Quickly start, pause, or resume the active Pomodoro timer from anywhere.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g p", ShortLabel: "pomodoro",
-			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 		{
 			ID: "pomodoro.reset", Noun: "pomodoro", Verb: "reset",
 			Title: "Reset Pomodoro", Description: "Reset Pomodoro countdown to full focusMinutes.",
 			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "R", ShortLabel: "reset pomo",
 			When:   "focusedKind==pomodoro",
-			Params: []ParamSpec{{Name: "id", Type: "string", Default: "pomo-default"}},
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 
 		// --- Navigation, UI, Modes & Config Actions ---
@@ -768,7 +785,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config"}}},
 		},
 		{
 			ID: "ui.palette.open", Noun: "ui", Verb: "palette",
@@ -809,7 +826,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.minor_mode.toggle", Noun: "ui", Verb: "toggle_minor_mode",
 			Title: "Toggle minor mode", Description: "Enable or disable an Emacs-style minor mode by name.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "mode", Type: "string", Required: true}},
+			Params: []ParamSpec{{Name: "mode", Type: "ref", TargetKind: "mode", Required: true}},
 		},
 		{
 			ID: "ui.quit", Noun: "ui", Verb: "quit",

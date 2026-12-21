@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
+	"strconv"
 	"strings"
 
 	"bright/internal/buildinfo"
@@ -45,7 +47,7 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 
 	// Top-level version & about shortcuts (backed by the exact same catalog actions!)
 	if args[0] == "version" || args[0] == "--version" || args[0] == "-v" {
-		_, asJSON := parseFlags(args[1:])
+		asJSON := slices.Contains(args[1:], "--json")
 		res, err := r.dispatcher.Execute(ctx, "app.version", nil)
 		if err != nil {
 			return err
@@ -53,7 +55,7 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		return writeResult(stdout, res, asJSON)
 	}
 	if args[0] == "about" {
-		_, asJSON := parseFlags(args[1:])
+		asJSON := slices.Contains(args[1:], "--json")
 		res, err := r.dispatcher.Execute(ctx, "app.about", nil)
 		if err != nil {
 			return err
@@ -72,7 +74,11 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 	// Explicit `bright action run <id> [--k v ...]`
 	if args[0] == "action" && len(args) >= 3 && args[1] == "run" {
 		actionID := args[2]
-		parsed, asJSON := parseFlags(args[3:])
+		spec, _ := r.catalog.Get(actionID)
+		parsed, asJSON, err := parseFlags(spec, args[3:])
+		if err != nil {
+			return err
+		}
 		res, err := r.dispatcher.Execute(ctx, actionID, parsed)
 		if err != nil {
 			return err
@@ -92,7 +98,10 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		return fmt.Errorf("unknown command %q %q (run `bright help` to inspect catalog)", noun, verb)
 	}
 
-	parsed, asJSON := parseFlags(args[2:])
+	parsed, asJSON, err := parseFlags(spec, args[2:])
+	if err != nil {
+		return err
+	}
 	res, err := r.dispatcher.Execute(ctx, spec.ID, parsed)
 	if err != nil {
 		return err
@@ -111,11 +120,18 @@ func (r *Runner) runMCP(ctx context.Context, args []string, stdin io.Reader, std
 		return err
 	case "call":
 		if len(args) < 2 {
-			return fmt.Errorf("usage: bright mcp call <tool-name> ['{\"arg\":\"val\"}']")
+			return fmt.Errorf("usage: bright mcp call <tool-name> [--param value ...]")
 		}
 		toolName := args[1]
 		argMap := map[string]any{}
-		if len(args) >= 3 && strings.TrimSpace(args[2]) != "" {
+		if len(args) >= 3 && !strings.HasPrefix(strings.TrimSpace(args[2]), "{") {
+			spec, _ := r.catalog.Get(toolName)
+			parsed, _, err := parseFlags(spec, args[2:])
+			if err != nil {
+				return err
+			}
+			argMap = parsed
+		} else if len(args) >= 3 {
 			if err := json.Unmarshal([]byte(args[2]), &argMap); err != nil {
 				return fmt.Errorf("parse json args: %w", err)
 			}
@@ -153,33 +169,139 @@ func (r *Runner) printHelp(w io.Writer, nounFilter string) {
 			key = "-"
 		}
 		fmt.Fprintf(w, "  %-13s %-16s  %-8s  [%-18s]  %s\n", spec.Noun, spec.Verb, key, spec.Mode, spec.Title)
+		if nounFilter != "" {
+			for _, p := range spec.Params {
+				hint := ""
+				switch {
+				case p.Multiple:
+					hint = " (repeat for each item)"
+				case p.Type == "ref":
+					hint = " (ID or label)"
+				case p.Name == "props":
+					hint = " (repeat --prop key=val or --field key=val)"
+				}
+				fmt.Fprintf(w, "      --%s%s\n", p.Name, hint)
+			}
+		}
+
 	}
 }
 
-func parseFlags(args []string) (map[string]any, bool) {
+func parseFlags(spec catalog.ActionSpec, args []string) (map[string]any, bool, error) {
 	out := map[string]any{}
+	overrides := map[string]any{}
 	asJSON := false
+	multiple := map[string]bool{}
+	for _, p := range spec.Params {
+		multiple[p.Name] = p.Multiple
+	}
+	var positional []string
 	for i := 0; i < len(args); i++ {
 		tok := args[i]
 		if tok == "--json" {
 			asJSON = true
 			continue
 		}
-		if strings.HasPrefix(tok, "--") {
-			body := strings.TrimPrefix(tok, "--")
-			if eq := strings.IndexByte(body, '='); eq > 0 {
-				out[body[:eq]] = body[eq+1:]
-				continue
+		if !strings.HasPrefix(tok, "--") {
+			positional = append(positional, tok)
+			continue
+		}
+		key, value, hasValue := strings.Cut(tok[2:], "=")
+		if !hasValue && i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+			i++
+			value = args[i]
+			hasValue = true
+		}
+		if multiple[key] {
+			if !hasValue {
+				return nil, false, fmt.Errorf("--%s requires a value", key)
 			}
-			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
-				out[body] = args[i+1]
-				i++
+			items, _ := out[key].([]string)
+			out[key] = append(items, value)
+			continue
+		}
+		switch key {
+		case "prop", "field":
+			name, raw, ok := strings.Cut(value, "=")
+			if !ok || strings.TrimSpace(name) == "" {
+				return nil, false, fmt.Errorf("--%s requires key=value", key)
+			}
+			var v any = raw
+			if raw == "true" || raw == "false" {
+				v = raw == "true"
+			} else if n, err := strconv.Atoi(raw); err == nil {
+				v = n
+			}
+			overrides[name] = v
+		default:
+			if hasValue {
+				out[key] = value
 			} else {
-				out[body] = true
+				out[key] = true
 			}
 		}
 	}
-	return out, asJSON
+	if len(overrides) > 0 {
+		props := map[string]any{}
+		if raw, ok := out["props"]; ok {
+			if err := json.Unmarshal([]byte(fmt.Sprint(raw)), &props); err != nil || props == nil {
+				return nil, false, fmt.Errorf("--props requires an object")
+			}
+		}
+		for k, v := range overrides {
+			props[k] = v
+		}
+		out["props"] = props
+	}
+	normalizeParams(spec.Params, out, positional)
+	return out, asJSON, nil
+}
+
+func normalizeParams(params []catalog.ParamSpec, out map[string]any, positional []string) {
+	declared := map[string]bool{}
+	for _, p := range params {
+		declared[p.Name] = true
+	}
+	var primary string
+	var required []string
+	for _, p := range params {
+		var aliases []string
+		switch {
+		case strings.HasSuffix(p.Name, "Id"):
+			aliases = []string{strings.TrimSuffix(p.Name, "Id")}
+		case p.Name == "title":
+			aliases = []string{"name", "label"}
+		case p.Name == "name":
+			aliases = []string{"title", "label"}
+		}
+		for _, alias := range aliases {
+			if declared[alias] {
+				continue
+			}
+			if val, ok := out[alias]; ok {
+				if _, set := out[p.Name]; !set {
+					out[p.Name] = val
+				}
+				delete(out, alias)
+			}
+		}
+		if !p.Required {
+			continue
+		}
+		if p.Type == "ref" {
+			if p.Name == "id" || p.Name == "runId" || p.Name == "mode" {
+				primary = p.Name
+			}
+		} else {
+			required = append(required, p.Name)
+		}
+	}
+	if primary == "" && len(required) == 1 {
+		primary = required[0]
+	}
+	if _, set := out[primary]; primary != "" && !set && len(positional) > 0 {
+		out[primary] = positional[0]
+	}
 }
 
 func writeAbout(w io.Writer, res dispatch.Result) error {

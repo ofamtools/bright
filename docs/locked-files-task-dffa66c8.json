@@ -1,0 +1,134 @@
+{
+  "task": "task-dffa66c8",
+  "spec": "docs/spec-zero-raw-json-or-ids.md",
+  "baseCommit": "9125aa794a139e4b1820a21334474d2aa554c785",
+  "lockedFiles": [
+    {
+      "path": "internal/store/labels_test.go",
+      "sha256": "f552323ce75a3d622d564a43883e0d574055866a5de9ae71c16b777711b789be",
+      "subtask": "task-71471b0e",
+      "criteria": [
+        "AC-1",
+        "AC-2",
+        "AC-6"
+      ],
+      "red": [
+        "TestEveryNounSchemaDeclaresHumanLabel",
+        "TestEffectiveLabelPropPrecedence",
+        "TestEveryRecordExposesHumanLabel",
+        "TestCreateGuaranteesHumanLabel",
+        "TestTitleIsASingleScannableLine",
+        "TestFuzzyLabelSearchAcrossNouns",
+        "TestSearchRanksLabelsAboveOtherFields",
+        "TestResolveRefByIDOrHumanLabel",
+        "TestResolveRefReportsMissesAndAmbiguity"
+      ],
+      "greenGuards": []
+    },
+    {
+      "path": "internal/app/pickers_forms_test.go",
+      "sha256": "a06c24812f2e7f12a026b33a4680804916d7d0dcbb76b633b8002540543bb731",
+      "subtask": "task-758ed592",
+      "criteria": [
+        "AC-3",
+        "AC-4",
+        "AC-5"
+      ],
+      "red": [
+        "TestEditJSONObjectIsStructured",
+        "TestEditJSONListIsStructured",
+        "TestAddCustomPropertyForm",
+        "TestSpawnPaneForm",
+        "TestAddStepForm",
+        "TestAnswerQuestionFromChoices",
+        "TestAttachLinkPicksTask",
+        "TestCreateRecordFormFollowsSchema",
+        "TestPromptPaneShowsHumanTitle",
+        "TestPaletteRelationAddNeedsNoTypedIDs",
+        "TestChangingKindClearsDependentReference",
+        "TestPaletteCreateRecordPicksNounFirst",
+        "TestPalettePromptsForEveryMissingArgument",
+        "TestMissingRequiredFieldKeepsFormOpen",
+        "TestInvalidIntegerKeepsFormOpen",
+        "TestEscUnwindsChildPickerThenForm",
+        "TestBracketsNeverSwitchPageInsideForm",
+        "TestPickerWithoutMatchesIsSafe",
+        "TestTaskPickerBadgeIsNotAnID",
+        "TestPagesLeadWithHumanLabels",
+        "TestInspectorResolvesReferences"
+      ],
+      "greenGuards": [
+        "TestEditPropertyNeverAsksForSyntax"
+      ]
+    },
+    {
+      "path": "internal/dispatch/resolve_test.go",
+      "sha256": "c4058ca483e949417ff259659b0df5530e262bc590552c5f61cbdbf2ea7689bd",
+      "subtask": "task-c4a5623e",
+      "criteria": [
+        "AC-1",
+        "AC-6"
+      ],
+      "red": [
+        "TestExecuteResolvesHumanLabels",
+        "TestRelationAddResolvesBothEnds",
+        "TestFailedResolutionMutatesNothing",
+        "TestAdHocKindsNeedNoSchema",
+        "TestAgentEventPaneResolution",
+        "TestLiveOnlyPaneResolvesByTitle",
+        "TestDefinedNounHasHumanLabel",
+        "TestMCPReportsReferencesAndResolutionErrors"
+      ],
+      "greenGuards": []
+    },
+    {
+      "path": "internal/cli/fuzzy_flags_test.go",
+      "sha256": "6f5cc28a76010b9c1e1a9ef74c9dbcd9f32a4080cb623a1dd5aa4cb3b68fc0d5",
+      "subtask": "task-c4a5623e",
+      "criteria": [
+        "AC-6"
+      ],
+      "red": [
+        "TestCLITargetsByLabelFlagOrPosition",
+        "TestCLIPipelineRunByLabels",
+        "TestCLIShowByHumanKindAndLabel",
+        "TestCLITitleAliases",
+        "TestCLIPropsWithoutJSON",
+        "TestCLIUnresolvedLabelsFailCleanly",
+        "TestCLIHelpExplainsLabels"
+      ],
+      "greenGuards": []
+    },
+    {
+      "path": "internal/archtest/human_labels_test.go",
+      "sha256": "7f73ade68368dc2697916ed8109b56dd681f6f748521eed420f78359b95647c7",
+      "subtask": "task-c4a5623e + task-758ed592",
+      "criteria": [
+        "AC-7"
+      ],
+      "red": [
+        "TestReferenceParamsDeclareTheirTarget",
+        "TestNoRawSyntaxPromptsInApp"
+      ],
+      "greenGuards": []
+    }
+  ],
+  "existingTestsUnchanged": [
+    "internal/app/app_test.go",
+    "internal/archtest/architecture_test.go",
+    "internal/catalog/catalog_test.go",
+    "internal/cli/cli_test.go",
+    "internal/dispatch/dispatcher_test.go",
+    "internal/keymap/keymap_test.go",
+    "internal/mcp/server_test.go",
+    "internal/mux/mux_test.go",
+    "internal/pipeline/engine_test.go",
+    "internal/render/screen_test.go",
+    "internal/scheduler/engine_test.go",
+    "internal/signals/extractor_test.go",
+    "internal/store/store_test.go",
+    "internal/textedit/buffer_test.go",
+    "internal/vt/terminal_test.go"
+  ],
+  "verify": "go vet ./... && go test -race -count=1 ./..."
+}

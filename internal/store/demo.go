@@ -45,25 +45,29 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		props map[string]any
 	}{
 		{"turn-01", map[string]any{
-			"role": "user", "status": "working", "harness": "claude", "taskId": "task-01",
+			"title": "Wire Mode-2026 framebuffer",
+			"role":  "user", "status": "working", "harness": "claude", "taskId": "task-01",
 			"prompt":   "Wire the double-buffered framebuffer and coalesced PTY dirty-bit wakeup.",
 			"response": "Step 1: attach VT100 flat cell grid\nStep 2: coalesce 32KB PTY chunks at 60Hz\nStep 3: emit minimal SGR diff wrapped in Mode 2026\nStep 4: benchmark 220x60 frame under 0.03ms (0 B/op)",
 			"unread":   true, "pinned": true, "starred": true,
 		}},
 		{"turn-02", map[string]any{
-			"role": "user", "status": "queued", "harness": "codex", "taskId": "task-03",
+			"title": "Verify CLI/MCP/Keymap parity",
+			"role":  "user", "status": "queued", "harness": "codex", "taskId": "task-03",
 			"prompt":   "Run parity verification across CLI subcommands, MCP tools/list, and keybindings.",
 			"response": "Queued for codex runner...",
 			"unread":   true,
 		}},
 		{"turn-03", map[string]any{
-			"role": "agent", "status": "done", "harness": "antigravity", "taskId": "task-04",
+			"title": "Implement stackable minor modes",
+			"role":  "agent", "status": "done", "harness": "antigravity", "taskId": "task-04",
 			"prompt":   "Implement stackable Emacs minor modes for PR, Slack, Video, and Link elements.",
 			"response": "Added minor.pr, minor.slack_message, minor.video, minor.link with single-key contextual actions, Inspector top actions, and footer hints.",
 			"unread":   false,
 		}},
 		{"turn-04", map[string]any{
-			"role": "user", "status": "answered", "harness": "omp", "taskId": "task-05",
+			"title": "Repaint theme colours immediately",
+			"role":  "user", "status": "answered", "harness": "omp", "taskId": "task-05",
 			"prompt":   "Editing a theme colour in Config should repaint the running app immediately.",
 			"response": "Theme records are subscribed via store.Subscribe; any commit reloads active tokens and marks the screen dirty.",
 			"unread":   false,
@@ -247,6 +251,7 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		},
 	}
 	for _, r := range demoRuns {
+		r.props["title"] = "7-Step TDD · " + domain.FormatValue(r.props["taskTitle"])
 		if err := ensure(ctx, s, "run", r.id, r.props); err != nil {
 			return err
 		}

@@ -225,7 +225,7 @@ func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
 
 func (a *App) moveColumn(step int) {
 	if a.ui.overlay == overlayForm && a.ui.form != nil && a.ui.form.dropdown == nil && !a.ui.form.editingText {
-		a.adjustFormFieldHorizontal(step)
+		a.adjustField(step)
 		return
 	}
 	if a.ui.overlay != overlayNone {

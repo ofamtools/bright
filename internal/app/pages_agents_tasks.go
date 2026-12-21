@@ -173,7 +173,7 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 				subCnt++
 			}
 		}
-		a.screen.DrawTruncated(x, y, w, fmt.Sprintf("%s · %d subtask(s) · A reassign", pane.TaskID, subCnt), pal.Muted, pal.Surface, 0)
+		a.screen.DrawTruncated(x, y, w, fmt.Sprintf("%d subtask(s) · A reassign", subCnt), pal.Muted, pal.Surface, 0)
 	} else {
 		a.screen.DrawTruncated(x, y, w, "No task linked (press A)", pal.Muted, pal.Surface, vt.AttrItalic)
 	}
@@ -192,10 +192,14 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 	}
 
 	cur := clampIdx(a.ui.agentContextIdx, len(arts))
-	for i, rec := range arts {
+	avail := (r.Y + r.H - 1) - y
+	start := a.computeScrollWindow("agent_context", cur, len(arts), avail)
+	rendered := 0
+	for i := start; i < len(arts); i++ {
 		if y >= r.Y+r.H-1 {
 			break
 		}
+		rec := arts[i]
 		selected := a.ui.agentContextFocus && i == cur
 		bg := pal.Surface
 		if selected {
@@ -220,7 +224,9 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 		a.screen.DrawText(x, y, 2, glyph, col, bg, vt.AttrBold)
 		a.screen.DrawTruncated(x+2, y, w-2, rec.Title(), pal.Text, bg, 0)
 		y++
+		rendered++
 	}
+	a.drawScrollBadge(r.X+r.W-1, r.Y+7, start, rendered, len(arts), pal, pal.Surface)
 }
 
 type paneTile struct {
@@ -314,18 +320,33 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 		}
 	}
 
-	curIdx := clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))
-	for i, tk := range a.ui.cache.tasks {
+	tasks := a.ui.cache.tasks
+	curIdx := clampIdx(a.ui.taskIdx, len(tasks))
+	avail := (r.Y + r.H - 1) - y
+	start := a.computeVariableScrollWindow("tasks_page", curIdx, len(tasks), avail, func(i, st int) int {
+		lvl := tasks[i].IntProp("level")
+		if lvl < 1 {
+			lvl = 1
+		}
+		if lvl == 1 && i > st {
+			return 2
+		}
+		return 1
+	})
+	rendered := 0
+	for i := start; i < len(tasks); i++ {
+		tk := tasks[i]
 		level := tk.IntProp("level")
 		if level < 1 {
 			level = 1
 		}
-		if level == 1 && i > 0 {
+		if level == 1 && i > start {
 			y++
 		}
 		if y >= r.Y+r.H-1 {
 			break
 		}
+		rendered++
 
 		selected := !a.ui.tasksDrawerFocus && i == curIdx
 		bg := pal.Bg
@@ -363,9 +384,9 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 
 		x := padX + indent
 		x = a.screen.DrawText(x, y, 2, glyph, levelCol, bg, vt.AttrBold)
-		x = a.screen.DrawText(x+1, y, 8, tk.ID, pal.Muted, bg, 0)
+
 		titleX := x + 1
-		titleW := contentW - indent - 42
+		titleW := contentW - indent - 33
 		if titleW < 12 {
 			titleW = 12
 		}
@@ -397,6 +418,7 @@ func (a *App) drawTasksPage(r render.Rect, pal render.Palette) {
 		a.screen.DrawText(padX+contentW-12, y, 12, status, pal.SemanticColor(status), bg, vt.AttrBold)
 		y++
 	}
+	a.drawScrollBadge(padX+contentW, r.Y+1, start, rendered, len(tasks), pal, pal.Bg)
 }
 
 var _ = strings.TrimSpace
