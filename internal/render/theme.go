@@ -134,3 +134,19 @@ func parseHex(s string) (vt.Color, bool) {
 	}
 	return vt.RGB(uint8((v>>16)&0xFF), uint8((v>>8)&0xFF), uint8(v&0xFF)), true
 }
+
+// DotBlockBg gives status precedence over noun colour. A custom theme
+// may assign the focus colours to any of our usual semantic tokens.
+func (p Palette) DotBlockBg(status, nounColor string) vt.Color {
+	for _, name := range []string{status, nounColor} {
+		if c := p.SemanticColor(name); c != p.TextDim && c != p.Focus && c != p.FocusBg {
+			return c
+		}
+	}
+	for _, c := range []vt.Color{p.SurfaceHi, p.Surface, p.Border, vt.ColorDefault, vt.Indexed(0)} {
+		if c != p.Focus && c != p.FocusBg {
+			return c
+		}
+	}
+	return vt.Indexed(8)
+}
