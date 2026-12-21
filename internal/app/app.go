@@ -728,39 +728,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		// Multi-facet Feed filter toggles + task/profile selectors
-		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
-			switch k.Name {
-			case "U":
-				a.ui.vimCount = 0
-				a.ui.feedUnreadOnly = !a.ui.feedUnreadOnly
-				a.ui.feedIdx = 0
-				return
-			case "S":
-				if !a.ui.feedSignalsView {
-					a.ui.vimCount = 0
-					a.ui.feedStarredOnly = !a.ui.feedStarredOnly
-					a.ui.feedIdx = 0
-					return
-				}
-			case "W":
-				a.ui.vimCount = 0
-				a.ui.feedActiveOnly = !a.ui.feedActiveOnly
-				a.ui.feedIdx = 0
-				return
-			case "K":
-				a.ui.vimCount = 0
-				a.ui.feedTaskOnly = !a.ui.feedTaskOnly
-				a.ui.feedIdx = 0
-				return
-			case "Q":
-				a.ui.vimCount = 0
-				a.ui.feedSignalsView = !a.ui.feedSignalsView
-				a.ui.feedIdx = 0
-				return
-			}
-		}
-
 		// Agents workspace switcher (`W`) opens fuzzy Task/Workspace Picker!
 		if !a.ui.tasksDrawerFocus && a.ui.page == pageAgents && k.Name == "W" {
 			a.ui.vimCount = 0
@@ -871,24 +838,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				a.moveCursor(1)
 			}
 			return
-		case "p":
-			if a.ui.page == pageFeed {
-				a.ui.vimCount = 0
-				a.openTaskPickerForFeed()
-				return
-			}
-		case "m":
-			if a.ui.page == pageFeed {
-				a.ui.vimCount = 0
-				a.openProfilePickerForFeed()
-				return
-			}
-		case "t":
-			if a.ui.page == pageFeed {
-				a.ui.vimCount = 0
-				a.openTargetPickerForFeed()
-				return
-			}
 		case "enter":
 			a.ui.vimCount = 0
 			if a.ui.page == pageFeed {
@@ -901,12 +850,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 			if a.ui.page == pageData && a.ui.dataSidebar {
 				a.ui.dataSidebar = false
-				return
-			}
-		case "E":
-			if a.ui.page == pageFeed {
-				a.ui.vimCount = 0
-				a.toggleExpandAllFeed()
 				return
 			}
 		}
@@ -1158,6 +1101,46 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "turn.toggle_expand":
 		a.toggleFeedExpand()
 		return dispatch.Result{Message: "Toggled Feed card expand"}, true, nil
+	case "feed.pick_task":
+		a.openTaskPickerForFeed()
+		return dispatch.Result{Message: "Opened task picker"}, true, nil
+	case "feed.pick_target":
+		a.openTargetPickerForFeed()
+		return dispatch.Result{Message: "Opened target pane picker"}, true, nil
+	case "feed.pick_profile":
+		a.openProfilePickerForFeed()
+		return dispatch.Result{Message: "Opened model profile picker"}, true, nil
+	case "feed.expand_all":
+		a.toggleExpandAllFeed()
+		return dispatch.Result{Message: "Toggled expand all Feed cards"}, true, nil
+	case "feed.toggle_signals":
+		a.ui.feedSignalsView = !a.ui.feedSignalsView
+		a.ui.feedIdx = 0
+		return dispatch.Result{Message: fmt.Sprintf("Feed signals view=%v", a.ui.feedSignalsView)}, true, nil
+	case "feed.filter_unread":
+		a.ui.feedUnreadOnly = !a.ui.feedUnreadOnly
+		a.ui.feedIdx = 0
+		return dispatch.Result{Message: fmt.Sprintf("Filter unread=%v", a.ui.feedUnreadOnly)}, true, nil
+	case "feed.filter_starred":
+		a.ui.feedStarredOnly = !a.ui.feedStarredOnly
+		a.ui.feedIdx = 0
+		return dispatch.Result{Message: fmt.Sprintf("Filter starred=%v", a.ui.feedStarredOnly)}, true, nil
+	case "feed.filter_active":
+		a.ui.feedActiveOnly = !a.ui.feedActiveOnly
+		a.ui.feedIdx = 0
+		return dispatch.Result{Message: fmt.Sprintf("Filter active=%v", a.ui.feedActiveOnly)}, true, nil
+	case "feed.filter_task":
+		a.ui.feedTaskOnly = !a.ui.feedTaskOnly
+		a.ui.feedIdx = 0
+		return dispatch.Result{Message: fmt.Sprintf("Filter this task=%v", a.ui.feedTaskOnly)}, true, nil
+	case "feed.filter_reset":
+		a.ui.feedUnreadOnly = false
+		a.ui.feedStarredOnly = false
+		a.ui.feedActiveOnly = false
+		a.ui.feedTaskOnly = false
+		a.ui.feedSignalsView = false
+		a.ui.feedIdx = 0
+		return dispatch.Result{Message: "Cleared all Feed filters"}, true, nil
 	case "turn.open_pane":
 		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "turn" {

@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
+	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mcp"
 	"bright/internal/mux"
@@ -149,6 +150,42 @@ func TestSupportedHarnesses(t *testing.T) {
 	for id, ok := range want {
 		if !ok {
 			t.Errorf("required agent harness %q missing", id)
+		}
+	}
+}
+
+// TestNoBindingClashes verifies that no two actions claim the same key in any
+// (page, focusedKind, minorMode) context — preventing Inspector vs runtime mismatches.
+func TestNoBindingClashes(t *testing.T) {
+	cat := catalog.NewDefault()
+	res := keymap.NewResolver(cat, nil)
+	all := res.AllBindings()
+
+	pages := []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config"}
+	kinds := []string{"task", "pane", "turn", "pipeline", "step", "pr", "slack_message", "video", "link", "document", "snippet", "question", "schedule", "pomodoro"}
+
+	for _, page := range pages {
+		for _, kind := range kinds {
+			facts := domain.Facts{
+				Page:        page,
+				MajorMode:   "normal",
+				MinorModes:  []string{"minor." + kind},
+				FocusedKind: kind,
+				HasFocus:    true,
+			}
+			seen := map[string]string{}
+			for _, b := range all {
+				if b.Mode != "normal" && b.Mode != "global" && b.Mode != "minor."+kind {
+					continue
+				}
+				if !keymap.EvalWhen(b.When, facts) {
+					continue
+				}
+				if prev, dup := seen[b.Key]; dup && prev != b.Action {
+					t.Errorf("BINDING CLASH on page=%s kind=%s key=%q: %s vs %s", page, kind, b.Key, prev, b.Action)
+				}
+				seen[b.Key] = b.Action
+			}
 		}
 	}
 }

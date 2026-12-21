@@ -361,6 +361,67 @@ func BuiltinActions() []ActionSpec {
 			When:   "focusedKind==turn",
 			Params: []ParamSpec{{Name: "id", Type: "string"}},
 		},
+		// Feed composer pickers & multi-facet filter chords (all data-driven, zero clash with minor.turn!)
+		{
+			ID: "feed.pick_task", Noun: "feed", Verb: "pick_task",
+			Title: "Pick task for prompt", Description: "Open fuzzy autocomplete task picker for the Feed composer.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "p", ShortLabel: "pick task",
+			When: "page==feed && focusedKind==turn",
+		},
+		{
+			ID: "feed.pick_target", Noun: "feed", Verb: "pick_target",
+			Title: "Pick target pane", Description: "Open fuzzy autocomplete target pane picker for the Feed composer.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "t", ShortLabel: "pick target",
+			When: "page==feed && focusedKind==turn",
+		},
+		{
+			ID: "feed.pick_profile", Noun: "feed", Verb: "pick_profile",
+			Title: "Pick model profile", Description: "Open fuzzy autocomplete model profile picker for the Feed composer.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "m", ShortLabel: "pick profile",
+			When: "page==feed && focusedKind==turn",
+		},
+		{
+			ID: "feed.expand_all", Noun: "feed", Verb: "expand_all",
+			Title: "Expand / collapse all cards", Description: "Toggle expanding or collapsing all visible Feed cards.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "E", ShortLabel: "expand all",
+			When: "page==feed",
+		},
+		{
+			ID: "feed.toggle_signals", Noun: "feed", Verb: "toggle_signals",
+			Title: "Toggle Signals & Q&A view", Description: "Switch Feed between Turn cards and captured Signals/Questions/Artifacts.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "Q", ShortLabel: "signals/Q&A",
+			When: "page==feed",
+		},
+		{
+			ID: "feed.filter_unread", Noun: "feed", Verb: "filter_unread",
+			Title: "Filter Feed: Unread only", Description: "Toggle Unread-only filter chip on Feed.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "F u", ShortLabel: "filter unread",
+			When: "page==feed",
+		},
+		{
+			ID: "feed.filter_starred", Noun: "feed", Verb: "filter_starred",
+			Title: "Filter Feed: Starred only", Description: "Toggle Starred-only filter chip on Feed.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "F s", ShortLabel: "filter starred",
+			When: "page==feed",
+		},
+		{
+			ID: "feed.filter_active", Noun: "feed", Verb: "filter_active",
+			Title: "Filter Feed: Active/Working", Description: "Toggle Active/Working filter chip on Feed.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "F w", ShortLabel: "filter active",
+			When: "page==feed",
+		},
+		{
+			ID: "feed.filter_task", Noun: "feed", Verb: "filter_task",
+			Title: "Filter Feed: This Task", Description: "Toggle filter scoping Feed to the selected composer task.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "F k", ShortLabel: "filter task",
+			When: "page==feed",
+		},
+		{
+			ID: "feed.filter_reset", Noun: "feed", Verb: "filter_reset",
+			Title: "Reset Feed filters", Description: "Clear all active Feed filter toggles.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "F 0", ShortLabel: "clear filters",
+			When: "page==feed",
+		},
 
 		// --- Deterministic + AI Pipeline Automation Actions (minor.pipeline) ---
 		{

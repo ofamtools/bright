@@ -144,16 +144,16 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	contentW := r.W - 6
 	y := r.Y + 1
 
-	// Multi-facet toggleable filter strip
+	// Multi-facet toggleable filter strip (data-driven F-chords — zero clash with minor.turn S/U/f!)
 	a.screen.DrawText(padX, y, 6, "Feed", pal.Text, pal.Bg, vt.AttrBold)
 	fx := padX + 6
-	fx = a.drawFilterChip(fx, y, padX+contentW, "U Unread", a.ui.feedUnreadOnly, pal)
-	fx = a.drawFilterChip(fx, y, padX+contentW, "S Starred", a.ui.feedStarredOnly, pal)
-	fx = a.drawFilterChip(fx, y, padX+contentW, "W Active", a.ui.feedActiveOnly, pal)
-	fx = a.drawFilterChip(fx, y, padX+contentW, "K This Task", a.ui.feedTaskOnly, pal)
-	qLabel := fmt.Sprintf("Q Signals/Q&A (%d)", len(a.feedSignalRecords()))
+	fx = a.drawFilterChip(fx, y, padX+contentW, "F u Unread", a.ui.feedUnreadOnly, pal)
+	fx = a.drawFilterChip(fx, y, padX+contentW, "F s Starred", a.ui.feedStarredOnly, pal)
+	fx = a.drawFilterChip(fx, y, padX+contentW, "F w Active", a.ui.feedActiveOnly, pal)
+	fx = a.drawFilterChip(fx, y, padX+contentW, "F k Task", a.ui.feedTaskOnly, pal)
+	qLabel := fmt.Sprintf("Q Signals (%d)", len(a.feedSignalRecords()))
 	fx = a.drawFilterChip(fx, y, padX+contentW, qLabel, a.ui.feedSignalsView, pal)
-	a.screen.DrawText(fx+1, y, padX+contentW-fx-1, "/ search", pal.Muted, pal.Bg, 0)
+	a.screen.DrawText(fx+1, y, padX+contentW-fx-1, "F 0 clear · / search", pal.Muted, pal.Bg, 0)
 	y += 2
 
 	// Embedded Vim-modal Task-Anchored Prompt Composer Box

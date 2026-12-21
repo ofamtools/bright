@@ -135,7 +135,7 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 	}
 
 	// UI actions route through the active TUI hook when attached.
-	if strings.HasPrefix(actionID, "ui.") || actionID == "pane.attach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "turn.toggle_expand" || actionID == "turn.open_pane" {
+	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || actionID == "pane.attach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "turn.toggle_expand" || actionID == "turn.open_pane" {
 		d.mu.RLock()
 		hook := d.uiHook
 		d.mu.RUnlock()
