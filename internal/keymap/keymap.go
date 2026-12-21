@@ -1,0 +1,324 @@
+package keymap
+
+import (
+	"sort"
+	"strings"
+	"sync"
+
+	"bright/internal/catalog"
+	"bright/internal/domain"
+)
+
+// Binding maps a key sequence in a major or minor mode (optionally guarded by a `when`
+// predicate over domain.Facts) to an Action ID and optional static args.
+type Binding struct {
+	Key      string         `json:"key"`
+	Mode     string         `json:"mode"`
+	Action   string         `json:"action"`
+	Label    string         `json:"label"`
+	When     string         `json:"when,omitempty"`
+	Args     map[string]any `json:"args,omitempty"`
+	Priority int            `json:"priority"`
+}
+
+// MatchResult describes the result of feeding a key into the Resolver.
+type MatchResult struct {
+	Matched  bool
+	Pending  bool
+	Binding  Binding
+	Sequence string
+}
+
+// Resolver evaluates Vim major modes, Emacs stackable minor modes, multi-key chord
+// prefixes (`g g`, `\ r`), and leader-key fallback from live terminal mode.
+// Strictly encapsulated: zero exported fields.
+type Resolver struct {
+	mu       sync.RWMutex
+	bindings []Binding
+	pending  []string
+}
+
+// NewResolver constructs a Resolver seeded directly from the data-driven Catalog
+// plus any custom user binding records from the store.
+func NewResolver(cat *catalog.Catalog, customRecords []domain.Record) *Resolver {
+	r := &Resolver{}
+	r.Reload(cat, customRecords)
+	return r
+}
+
+// Reload rebuilds the binding table from Catalog defaults + store `binding` records.
+func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
+	var list []Binding
+	if cat != nil {
+		for _, spec := range cat.All() {
+			if strings.TrimSpace(spec.DefaultKey) == "" {
+				continue
+			}
+			prio := 10
+			if strings.HasPrefix(spec.Mode, "minor.") {
+				prio = 60
+			}
+			list = append(list, Binding{
+				Key:      normalizeSeq(spec.DefaultKey),
+				Mode:     spec.Mode,
+				Action:   spec.ID,
+				Label:    spec.ShortLabel,
+				When:     spec.When,
+				Priority: prio,
+			})
+		}
+	}
+	// Custom bindings from the database override built-in defaults (higher priority).
+	for _, rec := range customRecords {
+		k := normalizeSeq(rec.StringProp("key"))
+		act := strings.TrimSpace(rec.StringProp("action"))
+		if k == "" || act == "" {
+			continue
+		}
+		mode := rec.StringProp("mode")
+		if mode == "" {
+			mode = "normal"
+		}
+		label := rec.StringProp("label")
+		if label == "" {
+			label = act
+		}
+		list = append(list, Binding{
+			Key:      k,
+			Mode:     mode,
+			Action:   act,
+			Label:    label,
+			When:     rec.StringProp("when"),
+			Priority: 100,
+		})
+	}
+
+	// Sort descending by priority so minor modes and user overrides win deterministically.
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].Priority != list[j].Priority {
+			return list[i].Priority > list[j].Priority
+		}
+		return list[i].Key < list[j].Key
+	})
+
+	r.mu.Lock()
+	r.bindings = list
+	r.pending = nil
+	r.mu.Unlock()
+}
+
+// Reset clears any in-progress multi-key chord prefix.
+func (r *Resolver) Reset() {
+	r.mu.Lock()
+	r.pending = nil
+	r.mu.Unlock()
+}
+
+// Pending returns the currently buffered multi-key prefix (e.g., `\` or `g`).
+func (r *Resolver) Pending() string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return strings.Join(r.pending, " ")
+}
+
+// Feed pushes one key into the resolver against current Facts.
+// Returns Matched=true on exact binding hit, Pending=true if more keys can complete a chord.
+func (r *Resolver) Feed(keyName string, facts domain.Facts) MatchResult {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	if keyName == "esc" && len(r.pending) > 0 {
+		r.pending = nil
+		return MatchResult{}
+	}
+
+	seqTokens := append(append([]string(nil), r.pending...), keyName)
+	seq := strings.Join(seqTokens, " ")
+
+	active := r.activeLocked(facts)
+	var exact *Binding
+	hasPrefix := false
+	prefix := seq + " "
+	for i := range active {
+		b := active[i]
+		if b.Key == seq {
+			if exact == nil {
+				cp := b
+				exact = &cp
+			}
+		} else if strings.HasPrefix(b.Key, prefix) {
+			hasPrefix = true
+		}
+	}
+
+	if exact != nil && !hasPrefix {
+		r.pending = nil
+		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
+	}
+	if hasPrefix {
+		r.pending = seqTokens
+		return MatchResult{Pending: true, Sequence: seq}
+	}
+	if exact != nil {
+		r.pending = nil
+		return MatchResult{Matched: true, Binding: *exact, Sequence: seq}
+	}
+
+	// No match on extended sequence; reset pending and retry single key if we had a prefix.
+	if len(r.pending) > 0 {
+		r.pending = nil
+		for i := range active {
+			b := active[i]
+			if b.Key == keyName {
+				return MatchResult{Matched: true, Binding: b, Sequence: keyName}
+			}
+			if strings.HasPrefix(b.Key, keyName+" ") {
+				r.pending = []string{keyName}
+				return MatchResult{Pending: true, Sequence: keyName}
+			}
+		}
+	}
+	return MatchResult{}
+}
+
+// ActiveBindings returns every currently applicable binding for Inspector Top Actions,
+// contextual footer hints, and the Help overlay — ordered highest-priority (minor modes) first.
+func (r *Resolver) ActiveBindings(facts domain.Facts) []Binding {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.activeLocked(facts)
+}
+
+// AllBindings returns the complete binding table (for architectural hygiene tests and Config view).
+func (r *Resolver) AllBindings() []Binding {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]Binding, len(r.bindings))
+	copy(out, r.bindings)
+	return out
+}
+
+func (r *Resolver) activeLocked(facts domain.Facts) []Binding {
+	seenKey := map[string]struct{}{}
+	var out []Binding
+	for _, b := range r.bindings {
+		if !modeMatches(b.Mode, facts) {
+			continue
+		}
+		if !EvalWhen(b.When, facts) {
+			continue
+		}
+		if _, dup := seenKey[b.Key]; dup {
+			continue
+		}
+		seenKey[b.Key] = struct{}{}
+		out = append(out, b)
+	}
+	return out
+}
+
+func modeMatches(mode string, facts domain.Facts) bool {
+	if mode == "" || mode == "global" {
+		return true
+	}
+	if mode == facts.MajorMode {
+		return true
+	}
+	// Leader mirror: when terminal mode evaluates outside keys, facts.MajorMode is set to "normal".
+	if strings.HasPrefix(mode, "minor.") {
+		return facts.MajorMode == "normal" && facts.HasMinorMode(mode)
+	}
+	return false
+}
+
+// EvalWhen evaluates a simple, pure-data guard expression over Facts.
+// Supports AND clauses separated by `&&`, `!flag`, `field==value`, `field!=value`, and `minor:<name>`.
+func EvalWhen(expr string, facts domain.Facts) bool {
+	expr = strings.TrimSpace(expr)
+	if expr == "" {
+		return true
+	}
+	clauses := strings.Split(expr, "&&")
+	for _, raw := range clauses {
+		c := strings.TrimSpace(raw)
+		if c == "" {
+			continue
+		}
+		if strings.Contains(c, "!=") {
+			parts := strings.SplitN(c, "!=", 2)
+			if factField(strings.TrimSpace(parts[0]), facts) == strings.TrimSpace(parts[1]) {
+				return false
+			}
+			continue
+		}
+		if strings.Contains(c, "==") {
+			parts := strings.SplitN(c, "==", 2)
+			if factField(strings.TrimSpace(parts[0]), facts) != strings.TrimSpace(parts[1]) {
+				return false
+			}
+			continue
+		}
+		neg := false
+		if strings.HasPrefix(c, "!") {
+			neg = true
+			c = strings.TrimSpace(c[1:])
+		}
+		val := factBool(c, facts)
+		if neg {
+			val = !val
+		}
+		if !val {
+			return false
+		}
+	}
+	return true
+}
+
+func factField(name string, f domain.Facts) string {
+	switch name {
+	case "page":
+		return f.Page
+	case "majorMode":
+		return f.MajorMode
+	case "focusedKind":
+		return f.FocusedKind
+	case "focusedId":
+		return f.FocusedID
+	case "overlayKind":
+		return f.OverlayKind
+	default:
+		if f.Extra != nil {
+			return f.Extra[name]
+		}
+		return ""
+	}
+}
+
+func factBool(name string, f domain.Facts) bool {
+	if strings.HasPrefix(name, "minor:") {
+		return f.HasMinorMode(strings.TrimPrefix(name, "minor:"))
+	}
+	switch name {
+	case "hasFocus":
+		return f.HasFocus
+	case "atTop":
+		return f.AtTop
+	case "atBottom":
+		return f.AtBottom
+	case "empty":
+		return f.Empty
+	case "filtering":
+		return f.Filtering
+	case "overlayOpen":
+		return f.OverlayOpen
+	case "liveAttach":
+		return f.LiveAttach
+	default:
+		return factField(name, f) != ""
+	}
+}
+
+func normalizeSeq(seq string) string {
+	fields := strings.Fields(strings.TrimSpace(seq))
+	return strings.Join(fields, " ")
+}

@@ -1,0 +1,431 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/pipeline"
+	"bright/internal/render"
+	"bright/internal/vt"
+)
+
+// drawPipelinesPage renders the 7-Step Deterministic + AI Automation Studio with a
+// multi-task pipeline matrix showing all tasks in flight (queued, running, QA, passed)
+// plus a detailed step-by-step rail for the focused run.
+func (a *App) drawPipelinesPage(r render.Rect, pal render.Palette) {
+	if r.W < 30 || r.H < 10 {
+		return
+	}
+	padX := r.X + 3
+	contentW := r.W - 6
+	y := r.Y + 1
+
+	if len(a.ui.cache.pipelines) == 0 {
+		a.screen.DrawText(padX, y, contentW, "No pipelines defined yet.", pal.Muted, pal.Bg, 0)
+		return
+	}
+
+	// Pipeline tabs bar (h/l switches between pipelines)
+	curPipeIdx := clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))
+	px := padX
+	for i, p := range a.ui.cache.pipelines {
+		label := "⚡ " + p.Title()
+		if i == curPipeIdx {
+			px = a.screen.DrawBadge(px, y, padX+contentW, label, pal.Bg, pal.Accent, true) + 2
+		} else {
+			px = a.screen.DrawTruncated(px, y, 36, label+"  ", pal.Muted, pal.Bg, 0) + 1
+		}
+	}
+	y++
+	selPipe := a.ui.cache.pipelines[curPipeIdx]
+	a.screen.DrawTruncated(padX, y, contentW, selPipe.StringProp("description")+"  (h/l pipeline · j/k task run · r run live)", pal.Muted, pal.Bg, vt.AttrItalic)
+	y += 2
+
+	steps := pipeline.ParseSteps(selPipe)
+	runs := a.runsForSelectedPipeline()
+
+	// Multi-Task Pipeline Matrix (shows 5+ tasks across all 7 stages simultaneously!)
+	if len(runs) > 0 {
+		a.screen.DrawText(padX, y, contentW, fmt.Sprintf("TASKS IN PIPELINE (%d) — Multi-Stage Live Matrix", len(runs)), pal.Blue, pal.Bg, vt.AttrBold)
+		y++
+
+		// Matrix header row
+		a.screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+		taskColW := 34
+		if contentW < 95 {
+			taskColW = 24
+		}
+		stateColW := 10
+		a.screen.DrawText(padX+1, y, taskColW-1, "TASK", pal.Blue, pal.Surface, vt.AttrBold)
+		a.screen.DrawText(padX+taskColW, y, stateColW, "STATE", pal.Blue, pal.Surface, vt.AttrBold)
+		stageX := padX + taskColW + stateColW
+		stageColW := 9
+		if len(steps) > 0 && (contentW-taskColW-stateColW)/len(steps) > 6 {
+			stageColW = (contentW - taskColW - stateColW) / len(steps)
+			if stageColW > 11 {
+				stageColW = 11
+			}
+		}
+		for si, st := range steps {
+			if stageX+si*stageColW >= padX+contentW-2 {
+				break
+			}
+			short := fmt.Sprintf("S%d %s", si+1, shortStageWord(st.Name))
+			a.screen.DrawTruncated(stageX+si*stageColW, y, stageColW-1, short, pal.Cyan, pal.Surface, vt.AttrBold)
+		}
+		y++
+
+		curRunIdx := clampIdx(a.ui.pipeRunIdx, len(runs))
+		for ri, run := range runs {
+			if y >= r.Y+r.H-10 {
+				break
+			}
+			selected := ri == curRunIdx
+			bg := pal.Bg
+			if ri%2 == 1 {
+				bg = pal.Surface
+			}
+			if selected {
+				bg = pal.SurfaceHi
+			}
+			a.screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Text, bg, 0)
+			if selected {
+				a.screen.SetCell(padX, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			}
+
+			taskLabel := run.StringProp("taskTitle")
+			if taskLabel == "" {
+				taskLabel = run.StringProp("taskId")
+			}
+			if taskLabel == "" {
+				taskLabel = run.ID
+			}
+			runSt := run.StringProp("status")
+			a.screen.DrawTruncated(padX+2, y, taskColW-3, taskLabel, pal.Text, bg, vt.AttrBold)
+			a.screen.DrawText(padX+taskColW, y, stateColW-1, runSt, pal.SemanticColor(runSt), bg, vt.AttrBold)
+
+			rLogs := pipeline.ParseStepLogs(run)
+			for si := range steps {
+				if stageX+si*stageColW >= padX+contentW-2 {
+					break
+				}
+				sst := "pending"
+				if si < len(rLogs) {
+					sst = rLogs[si].Status
+				}
+				glyph, fg := stageCellStyle(sst, pal)
+				a.screen.DrawTruncated(stageX+si*stageColW, y, stageColW-1, glyph, fg, bg, vt.AttrBold)
+			}
+			y++
+		}
+		y++
+	}
+
+	// Step-by-step detail rail for the selected task run (or pipeline template if no runs yet)
+	var latestRun *domain.Record
+	if len(runs) > 0 {
+		sel := runs[clampIdx(a.ui.pipeRunIdx, len(runs))]
+		latestRun = &sel
+	}
+	var logs []pipeline.StepResult
+	if latestRun != nil {
+		logs = pipeline.ParseStepLogs(*latestRun)
+	}
+
+	runLabel := "No runs yet — press r to execute deterministically"
+	if latestRun != nil {
+		runLabel = fmt.Sprintf("Selected Run %s (%s) · %s · %s", latestRun.ID, latestRun.StringProp("taskId"), latestRun.StringProp("status"), latestRun.StringProp("summary"))
+	}
+	a.screen.DrawTruncated(padX, y, contentW, runLabel, pal.Cyan, pal.Bg, vt.AttrBold)
+	y++
+	a.screen.DrawHLine(padX, y, contentW, pal.Border, pal.Bg)
+	y++
+
+	for i, step := range steps {
+		if y >= r.Y+r.H-1 {
+			break
+		}
+		st := "pending"
+		out := ""
+		dur := ""
+		if i < len(logs) {
+			st = logs[i].Status
+			out = logs[i].Output
+			if logs[i].DurationMs > 0 {
+				if logs[i].DurationMs >= 1000 {
+					dur = fmt.Sprintf("%.1fs", float64(logs[i].DurationMs)/1000.0)
+				} else {
+					dur = fmt.Sprintf("%dms", logs[i].DurationMs)
+				}
+			}
+		}
+		glyph, stCol := stageGlyphOnly(st, pal)
+		kindCol := pal.Blue
+		switch step.Kind {
+		case "agent":
+			kindCol = pal.Violet
+		case "gate":
+			kindCol = pal.Amber
+		case "record":
+			kindCol = pal.Emerald
+		}
+
+		x := a.screen.DrawText(padX+1, y, 2, glyph, stCol, pal.Bg, vt.AttrBold)
+		badge := strings.ToUpper(step.Kind)
+		if step.Kind == "agent" && step.Harness != "" {
+			badge = strings.ToUpper(step.Harness)
+		}
+		x = a.screen.DrawBadge(x+1, y, padX+contentW, badge, pal.Bg, kindCol, true) + 1
+		x = a.screen.DrawTruncated(x, y, 28, step.Name, pal.Text, pal.Bg, vt.AttrBold) + 1
+		if dur != "" {
+			x = a.screen.DrawText(x, y, 7, dur+" ", pal.Muted, pal.Bg, 0)
+		}
+		detail := out
+		if detail == "" {
+			detail = step.Prompt
+			if detail == "" {
+				detail = step.Command
+			}
+			if detail == "" {
+				detail = step.Expect
+			}
+			if detail == "" {
+				detail = step.Action
+			}
+		}
+		a.screen.DrawTruncated(x, y, padX+contentW-x, strings.ReplaceAll(detail, "\n", " · "), pal.TextDim, pal.Bg, 0)
+		y++
+	}
+}
+
+func shortStageWord(name string) string {
+	cleaned := strings.TrimSpace(name)
+	if idx := strings.Index(cleaned, ". "); idx >= 0 && idx < 4 {
+		cleaned = strings.TrimSpace(cleaned[idx+2:])
+	}
+	fields := strings.Fields(cleaned)
+	if len(fields) == 0 {
+		return ""
+	}
+	w := fields[0]
+	if len(w) > 5 {
+		w = w[:5]
+	}
+	return w
+}
+
+func stageCellStyle(st string, pal render.Palette) (string, vt.Color) {
+	switch st {
+	case "passed":
+		return "✓ done", pal.Emerald
+	case "running":
+		return "● run", pal.Amber
+	case "queued":
+		return "◷ prep", pal.Cyan
+	case "failed":
+		return "✗ fail", pal.Rose
+	default:
+		return "· wait", pal.Muted
+	}
+}
+
+func stageGlyphOnly(st string, pal render.Palette) (string, vt.Color) {
+	switch st {
+	case "passed":
+		return "✓", pal.Emerald
+	case "running":
+		return "●", pal.Amber
+	case "queued":
+		return "◷", pal.Cyan
+	case "failed":
+		return "✗", pal.Rose
+	default:
+		return "○", pal.Muted
+	}
+}
+
+// drawDataPage renders the Web-Admin-Dashboard-Style Schema-Free Data Explorer.
+func (a *App) drawDataPage(r render.Rect, pal render.Palette) {
+	if r.W < 40 || r.H < 10 {
+		return
+	}
+	sideW := 24
+	if r.W < 70 {
+		sideW = 18
+	}
+
+	// Left Noun Sidebar
+	sideRect := render.Rect{X: r.X, Y: r.Y, W: sideW, H: r.H}
+	a.screen.FillRect(sideRect, ' ', pal.Text, pal.Surface, 0)
+	a.screen.DrawVLine(r.X+sideW-1, r.Y, r.H, pal.Border, pal.Surface)
+
+	sy := r.Y + 1
+	sideHeaderCol := pal.Blue
+	if a.ui.dataSidebar {
+		sideHeaderCol = pal.Focus
+	}
+	a.screen.DrawText(r.X+2, sy, sideW-3, "NOUNS  (g N new)", sideHeaderCol, pal.Surface, vt.AttrBold)
+	sy += 2
+
+	kinds := a.dataKinds()
+	selKindIdx := clampIdx(a.ui.dataKindIdx, len(kinds))
+	schemaByKind := map[string]domain.NounSchema{}
+	for _, sc := range a.ui.cache.schemas {
+		schemaByKind[sc.Kind] = sc
+	}
+
+	for i, k := range kinds {
+		if sy >= r.Y+r.H-1 {
+			break
+		}
+		selected := i == selKindIdx
+		bg := pal.Surface
+		fg := pal.TextDim
+		if selected {
+			bg = pal.SurfaceHi
+			fg = pal.Text
+			a.screen.FillRect(render.Rect{X: r.X, Y: sy, W: sideW - 1, H: 1}, ' ', fg, bg, 0)
+			if a.ui.dataSidebar {
+				a.screen.SetCell(r.X, sy, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+			}
+		}
+		icon := "◆"
+		col := pal.Accent
+		if sc, ok := schemaByKind[k]; ok {
+			if sc.Icon != "" {
+				icon = sc.Icon
+			}
+			col = pal.SemanticColor(sc.Color)
+		}
+		cnt := a.ui.cache.counts[k]
+		a.screen.DrawText(r.X+2, sy, 2, icon, col, bg, vt.AttrBold)
+		a.screen.DrawTruncated(r.X+4, sy, sideW-10, k, fg, bg, 0)
+		cntStr := fmt.Sprintf("%d", cnt)
+		a.screen.DrawText(r.X+sideW-len(cntStr)-2, sy, len(cntStr)+1, cntStr, pal.Muted, bg, 0)
+		sy++
+	}
+
+	// Center Admin Table
+	tblX := r.X + sideW + 2
+	tblW := r.W - sideW - 4
+	y := r.Y + 1
+
+	activeKind := a.selectedDataKind()
+	sc := schemaByKind[activeKind]
+	hdr := fmt.Sprintf("%s %s (%d records)", sc.Icon, activeKind, len(a.ui.cache.dataRows))
+	a.screen.DrawText(tblX, y, tblW, hdr, pal.Text, pal.Bg, vt.AttrBold)
+	y++
+	if sc.Description != "" {
+		a.screen.DrawTruncated(tblX, y, tblW, sc.Description, pal.Muted, pal.Bg, vt.AttrItalic)
+	}
+	y += 2
+
+	cols := sc.Columns
+	if len(cols) == 0 {
+		cols = []string{"id", "title", "status"}
+	} else {
+		cols = append([]string{"id"}, cols...)
+	}
+	if len(cols) > 5 {
+		cols = cols[:5]
+	}
+	colW := tblW / len(cols)
+	if colW < 10 {
+		colW = 10
+	}
+
+	// Table header row
+	a.screen.FillRect(render.Rect{X: tblX, Y: y, W: tblW, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+	for ci, col := range cols {
+		a.screen.DrawTruncated(tblX+ci*colW+1, y, colW-2, strings.ToUpper(col), pal.Blue, pal.Surface, vt.AttrBold)
+	}
+	y++
+
+	// Table rows
+	curRow := clampIdx(a.ui.dataRowIdx, len(a.ui.cache.dataRows))
+	for ri, rec := range a.ui.cache.dataRows {
+		if y >= r.Y+r.H-1 {
+			break
+		}
+		selected := !a.ui.dataSidebar && ri == curRow
+		bg := pal.Bg
+		if ri%2 == 1 {
+			bg = pal.Surface
+		}
+		if selected {
+			bg = pal.SurfaceHi
+		}
+		a.screen.FillRect(render.Rect{X: tblX, Y: y, W: tblW, H: 1}, ' ', pal.Text, bg, 0)
+		if selected {
+			a.screen.SetCell(tblX, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+		}
+		for ci, col := range cols {
+			val := rec.StringProp(col)
+			fg := pal.Text
+			if col == "id" {
+				fg = pal.Muted
+			} else if col == "status" || col == "checks" || col == "runStatus" || col == "priority" {
+				fg = pal.SemanticColor(val)
+			}
+			a.screen.DrawTruncated(tblX+ci*colW+1, y, colW-2, val, fg, bg, 0)
+		}
+		y++
+	}
+}
+
+// drawConfigPage renders the live Config Studio for Modes, Bindings, Themes, Settings & Harnesses.
+func (a *App) drawConfigPage(r render.Rect, pal render.Palette) {
+	if r.W < 30 || r.H < 10 {
+		return
+	}
+	padX := r.X + 3
+	contentW := r.W - 6
+	y := r.Y + 1
+
+	tabs := []string{"Minor Modes", "Bindings", "Themes", "Settings", "Harnesses"}
+	tx := padX
+	for i, t := range tabs {
+		if i == a.ui.cfgTabIdx%5 {
+			tx = a.screen.DrawBadge(tx, y, padX+contentW, t, pal.Bg, pal.Accent, true) + 2
+		} else {
+			tx = a.screen.DrawText(tx, y, 16, t+"  ", pal.Muted, pal.Bg, 0)
+		}
+	}
+	a.screen.DrawText(padX+contentW-34, y, 34, "h/l tabs · enter apply · e edit", pal.Muted, pal.Bg, 0)
+	y += 2
+
+	rows := a.configTabRows()
+	cur := clampIdx(a.ui.cfgRowIdx, len(rows))
+	for i, rec := range rows {
+		if y >= r.Y+r.H-1 {
+			break
+		}
+		selected := i == cur
+		bg := pal.Bg
+		if selected {
+			bg = pal.SurfaceHi
+			a.screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, bg, 0)
+			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+		}
+		a.screen.DrawTruncated(padX+1, y, 22, rec.ID, pal.Accent, bg, vt.AttrBold)
+		a.screen.DrawTruncated(padX+24, y, 28, rec.Title(), pal.Text, bg, 0)
+		summary := rec.StringProp("value")
+		if summary == "" {
+			summary = rec.StringProp("description")
+		}
+		if rec.Kind == "mode" {
+			en := "OFF"
+			if rec.BoolProp("enabled") {
+				en = "ON"
+			}
+			summary = fmt.Sprintf("[%s] target=%s · %s", en, rec.StringProp("targetKind"), rec.StringProp("description"))
+		} else if rec.Kind == "harness" {
+			summary = fmt.Sprintf("bin=%s model=%s effort=%s", rec.StringProp("binary"), rec.StringProp("model"), rec.StringProp("effort"))
+		} else if rec.Kind == "theme" {
+			summary = fmt.Sprintf("bg=%s accent=%s focus=%s", rec.StringProp("bg"), rec.StringProp("accent"), rec.StringProp("focus"))
+		}
+		a.screen.DrawTruncated(padX+53, y, contentW-54, summary, pal.TextDim, bg, 0)
+		y++
+	}
+}

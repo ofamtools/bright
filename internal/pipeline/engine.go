@@ -1,0 +1,311 @@
+package pipeline
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os/exec"
+	"strings"
+	"sync"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/mux"
+	"bright/internal/store"
+)
+
+// StepSpec defines one step in a deterministic + AI pipeline.
+type StepSpec struct {
+	ID      string         `json:"id"`
+	Name    string         `json:"name"`
+	Kind    string         `json:"kind"` // shell, gate, record, agent
+	Command string         `json:"command,omitempty"`
+	Expect  string         `json:"expect,omitempty"`
+	Harness string         `json:"harness,omitempty"`
+	Prompt  string         `json:"prompt,omitempty"`
+	Action  string         `json:"action,omitempty"`
+	Args    map[string]any `json:"args,omitempty"`
+}
+
+// StepResult captures the outcome of a single executed step.
+type StepResult struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Status     string `json:"status"` // pending, running, passed, failed
+	Output     string `json:"output"`
+	DurationMs int64  `json:"durationMs"`
+}
+
+// ActionInvoker abstracts catalog action execution so pipeline has zero cyclic imports.
+type ActionInvoker func(ctx context.Context, actionID string, args map[string]any) (any, error)
+
+// Engine runs pipelines deterministically in the background, invoking shell/gate/record
+// steps natively and delegating AI steps to managed agent panes in the Multiplexer.
+// Strictly encapsulated: zero exported fields.
+type Engine struct {
+	mu      sync.Mutex
+	store   *store.Store
+	mux     *mux.Multiplexer
+	invoker ActionInvoker
+	cancels map[string]context.CancelFunc
+}
+
+// NewEngine creates a strictly encapsulated Pipeline Engine.
+func NewEngine(st *store.Store, m *mux.Multiplexer, invoker ActionInvoker) *Engine {
+	return &Engine{
+		store:   st,
+		mux:     m,
+		invoker: invoker,
+		cancels: make(map[string]context.CancelFunc),
+	}
+}
+
+// SetInvoker sets or updates the catalog action invoker used by `record` steps.
+func (e *Engine) SetInvoker(inv ActionInvoker) {
+	e.mu.Lock()
+	e.invoker = inv
+	e.mu.Unlock()
+}
+
+// Run executes a pipeline synchronously (for CLI/MCP/tests) and persists live `run` state.
+func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, error) {
+	pipeRec, err := e.store.Get(ctx, domain.Ref{Kind: "pipeline", ID: pipelineID})
+	if err != nil {
+		return domain.Record{}, fmt.Errorf("load pipeline %s: %w", pipelineID, err)
+	}
+	steps := ParseSteps(pipeRec)
+	taskID := pipeRec.StringProp("taskId")
+	cwd := pipeRec.StringProp("cwd")
+
+	logs := make([]StepResult, len(steps))
+	for i, st := range steps {
+		logs[i] = StepResult{ID: st.ID, Name: st.Name, Kind: st.Kind, Status: "pending"}
+	}
+
+	runRec, err := e.store.Create(ctx, "run", "", map[string]any{
+		"pipelineId":  pipelineID,
+		"taskId":      taskID,
+		"status":      "running",
+		"currentStep": firstStepName(steps),
+		"summary":     "Running deterministic & AI steps...",
+		"stepLogs":    logs,
+	})
+	if err != nil {
+		return domain.Record{}, err
+	}
+	_, _ = e.store.Patch(ctx, pipeRec.Ref(), map[string]any{
+		"status":    "running",
+		"lastRunId": runRec.ID,
+	})
+	_, _ = e.store.Relate(ctx, runRec.Ref(), "executes", pipeRec.Ref(), nil)
+
+	runCtx, cancel := context.WithCancel(ctx)
+	e.mu.Lock()
+	e.cancels[runRec.ID] = cancel
+	e.mu.Unlock()
+	defer func() {
+		cancel()
+		e.mu.Lock()
+		delete(e.cancels, runRec.ID)
+		e.mu.Unlock()
+	}()
+
+	lastOutput := ""
+	finalStatus := "passed"
+	finalSummary := fmt.Sprintf("Completed all %d steps.", len(steps))
+
+	for i, step := range steps {
+		if runCtx.Err() != nil {
+			finalStatus = "cancelled"
+			finalSummary = "Cancelled before " + step.Name
+			break
+		}
+		started := time.Now()
+		logs[i].Status = "running"
+		e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
+
+		out, stepErr := e.executeStep(runCtx, step, cwd, taskID, pipeRec.Title(), lastOutput)
+		logs[i].DurationMs = time.Since(started).Milliseconds()
+		logs[i].Output = truncate(out, 2000)
+
+		if stepErr != nil {
+			logs[i].Status = "failed"
+			if logs[i].Output == "" {
+				logs[i].Output = stepErr.Error()
+			}
+			finalStatus = "failed"
+			finalSummary = fmt.Sprintf("Failed at %s: %v", step.Name, stepErr)
+			e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
+			break
+		}
+		logs[i].Status = "passed"
+		lastOutput = out
+		e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Passed "+step.Name, logs)
+	}
+
+	updatedRun, err := e.store.Patch(ctx, runRec.Ref(), map[string]any{
+		"status":      finalStatus,
+		"currentStep": "",
+		"summary":     finalSummary,
+		"stepLogs":    logs,
+	})
+	_, _ = e.store.Patch(ctx, pipeRec.Ref(), map[string]any{
+		"status":    finalStatus,
+		"lastRunId": runRec.ID,
+	})
+	if err != nil {
+		return runRec, err
+	}
+	return updatedRun, nil
+}
+
+// RunAsync launches a pipeline off the UI thread and returns immediately.
+func (e *Engine) RunAsync(pipelineID string) {
+	go func() {
+		_, _ = e.Run(context.Background(), pipelineID)
+	}()
+}
+
+// Cancel aborts an in-flight pipeline run by run ID.
+func (e *Engine) Cancel(runID string) bool {
+	e.mu.Lock()
+	cancel, ok := e.cancels[runID]
+	e.mu.Unlock()
+	if ok {
+		cancel()
+	}
+	return ok
+}
+
+func (e *Engine) executeStep(ctx context.Context, step StepSpec, cwd, taskID, pipeTitle, lastOutput string) (string, error) {
+	switch strings.ToLower(step.Kind) {
+	case "shell":
+		cmd := exec.CommandContext(ctx, "sh", "-c", step.Command)
+		if cwd != "" {
+			cmd.Dir = cwd
+		}
+		var buf bytes.Buffer
+		cmd.Stdout = &buf
+		cmd.Stderr = &buf
+		err := cmd.Run()
+		return strings.TrimSpace(buf.String()), err
+
+	case "gate":
+		want := step.Expect
+		if want == "" {
+			return "gate passed (no expect predicate)", nil
+		}
+		if !strings.Contains(strings.ToLower(lastOutput), strings.ToLower(want)) {
+			return lastOutput, fmt.Errorf("gate failed: expected %q in prior output", want)
+		}
+		return fmt.Sprintf("gate matched %q", want), nil
+
+	case "record":
+		e.mu.Lock()
+		inv := e.invoker
+		e.mu.Unlock()
+		if inv == nil {
+			return "", fmt.Errorf("no action invoker wired for record step")
+		}
+		res, err := inv(ctx, step.Action, step.Args)
+		if err != nil {
+			return "", err
+		}
+		b, _ := json.Marshal(res)
+		return string(b), nil
+
+	case "agent":
+		harness := step.Harness
+		if harness == "" {
+			harness = "claude"
+		}
+		prompt := strings.ReplaceAll(step.Prompt, "{{lastOutput}}", lastOutput)
+		prompt = strings.ReplaceAll(prompt, "{{taskId}}", taskID)
+		prompt = strings.ReplaceAll(prompt, "{{pipelineTitle}}", pipeTitle)
+
+		if e.mux == nil {
+			return "agent step queued (headless): " + prompt, nil
+		}
+		info, err := e.mux.Spawn(mux.SpawnOptions{
+			Title:         fmt.Sprintf("%s · %s", pipeTitle, step.Name),
+			Harness:       harness,
+			Cwd:           cwd,
+			TaskID:        taskID,
+			InitialPrompt: prompt,
+		})
+		if err != nil {
+			return "", err
+		}
+		_, _ = e.store.Upsert(ctx, "pane", info.ID, map[string]any{
+			"title":     info.Title,
+			"harness":   info.Harness,
+			"model":     info.Model,
+			"runStatus": info.Status,
+			"command":   info.Command,
+			"cwd":       info.Cwd,
+			"taskId":    taskID,
+		})
+		if taskID != "" {
+			_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: info.ID}, "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
+		}
+		return fmt.Sprintf("dispatched %s pane %s", harness, info.ID), nil
+
+	default:
+		return "", fmt.Errorf("unknown step kind %q", step.Kind)
+	}
+}
+
+func (e *Engine) persistRun(ctx context.Context, ref domain.Ref, status, curStep, summary string, logs []StepResult) {
+	_, _ = e.store.Patch(ctx, ref, map[string]any{
+		"status":      status,
+		"currentStep": curStep,
+		"summary":     summary,
+		"stepLogs":    logs,
+	})
+}
+
+// ParseSteps decodes a pipeline record's `steps` property into typed StepSpecs.
+func ParseSteps(rec domain.Record) []StepSpec {
+	raw, ok := rec.Props["steps"]
+	if !ok || raw == nil {
+		return nil
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var out []StepSpec
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+// ParseStepLogs decodes a run record's `stepLogs` property into StepResults.
+func ParseStepLogs(rec domain.Record) []StepResult {
+	raw, ok := rec.Props["stepLogs"]
+	if !ok || raw == nil {
+		return nil
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var out []StepResult
+	_ = json.Unmarshal(b, &out)
+	return out
+}
+
+func firstStepName(steps []StepSpec) string {
+	if len(steps) == 0 {
+		return ""
+	}
+	return steps[0].Name
+}
+
+func truncate(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return s[:max] + "…"
+}

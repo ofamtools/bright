@@ -1,0 +1,228 @@
+package catalog
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// ParamSpec describes one typed parameter of an ActionSpec.
+// Used identically by CLI flag parsing, MCP JSON Schema generation, and Help/Palette UI.
+type ParamSpec struct {
+	Name        string   `json:"name"`
+	Type        string   `json:"type"` // string, int, bool, json, ref
+	Required    bool     `json:"required,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Enum        []string `json:"enum,omitempty"`
+	Default     any      `json:"default,omitempty"`
+}
+
+// CompositionStep lets mid/high-level actions be defined purely as data compositions
+// over atomic catalog actions.
+type CompositionStep struct {
+	Action string         `json:"action"`
+	Args   map[string]any `json:"args,omitempty"`
+}
+
+// ActionSpec is the single data-driven definition of an action across all 5 surfaces:
+// keybindings, command palette, contextual help/settings, CLI subcommands, and MCP tools.
+type ActionSpec struct {
+	ID          string            `json:"id"`
+	Noun        string            `json:"noun"`
+	Verb        string            `json:"verb"`
+	Title       string            `json:"title"`
+	Description string            `json:"description"`
+	Tier        string            `json:"tier"` // atomic, mid, high
+	Mode        string            `json:"mode"` // normal, terminal, minor.<kind>, global
+	DefaultKey  string            `json:"defaultKey,omitempty"`
+	ShortLabel  string            `json:"shortLabel,omitempty"`
+	When        string            `json:"when,omitempty"`
+	Params      []ParamSpec       `json:"params,omitempty"`
+	Composes    []CompositionStep `json:"composes,omitempty"`
+	Destructive bool              `json:"destructive,omitempty"`
+}
+
+// Catalog holds the live registry of all ActionSpecs. Strictly encapsulated.
+type Catalog struct {
+	mu      sync.RWMutex
+	actions map[string]ActionSpec
+	order   []string
+}
+
+// New creates an empty Catalog.
+func New() *Catalog {
+	return &Catalog{
+		actions: make(map[string]ActionSpec),
+	}
+}
+
+// NewDefault creates a Catalog populated with all built-in atomic, mid, and high-level actions.
+func NewDefault() *Catalog {
+	c := New()
+	for _, spec := range BuiltinActions() {
+		_ = c.Register(spec)
+	}
+	return c
+}
+
+// Register adds or updates an ActionSpec in the catalog.
+func (c *Catalog) Register(spec ActionSpec) error {
+	if strings.TrimSpace(spec.ID) == "" {
+		return fmt.Errorf("action id is required")
+	}
+	if spec.Noun == "" || spec.Verb == "" {
+		parts := strings.SplitN(spec.ID, ".", 2)
+		if len(parts) == 2 {
+			if spec.Noun == "" {
+				spec.Noun = parts[0]
+			}
+			if spec.Verb == "" {
+				spec.Verb = parts[1]
+			}
+		}
+	}
+	if spec.Tier == "" {
+		spec.Tier = "atomic"
+	}
+	if spec.Mode == "" {
+		spec.Mode = "normal"
+	}
+	if spec.ShortLabel == "" {
+		spec.ShortLabel = spec.Title
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, exists := c.actions[spec.ID]; !exists {
+		c.order = append(c.order, spec.ID)
+	}
+	c.actions[spec.ID] = spec
+	return nil
+}
+
+// Get returns a single ActionSpec by ID.
+func (c *Catalog) Get(id string) (ActionSpec, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	spec, ok := c.actions[id]
+	return spec, ok
+}
+
+// FindByNounVerb looks up an action by its CLI noun + verb pair.
+func (c *Catalog) FindByNounVerb(noun, verb string) (ActionSpec, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if spec, ok := c.actions[noun+"."+verb]; ok {
+		return spec, true
+	}
+	for _, id := range c.order {
+		spec := c.actions[id]
+		if spec.Noun == noun && spec.Verb == verb {
+			return spec, true
+		}
+	}
+	return ActionSpec{}, false
+}
+
+// All returns every registered ActionSpec in deterministic order.
+func (c *Catalog) All() []ActionSpec {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	out := make([]ActionSpec, 0, len(c.order))
+	for _, id := range c.order {
+		out = append(out, c.actions[id])
+	}
+	return out
+}
+
+// ForMode returns all actions scoped to a specific mode (e.g., "minor.pr").
+func (c *Catalog) ForMode(mode string) []ActionSpec {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	var out []ActionSpec
+	for _, id := range c.order {
+		spec := c.actions[id]
+		if spec.Mode == mode {
+			out = append(out, spec)
+		}
+	}
+	return out
+}
+
+// Search performs fast fuzzy/substring matching across ID, Title, Description, Noun, and Mode.
+func (c *Catalog) Search(query string) []ActionSpec {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		out := make([]ActionSpec, 0, len(c.order))
+		for _, id := range c.order {
+			out = append(out, c.actions[id])
+		}
+		return out
+	}
+
+	type scored struct {
+		spec  ActionSpec
+		score int
+	}
+	var hits []scored
+	for _, id := range c.order {
+		spec := c.actions[id]
+		hay := strings.ToLower(spec.ID + " " + spec.Title + " " + spec.Description + " " + spec.Mode)
+		if strings.Contains(strings.ToLower(spec.ID), q) {
+			hits = append(hits, scored{spec: spec, score: 100})
+		} else if strings.Contains(strings.ToLower(spec.Title), q) {
+			hits = append(hits, scored{spec: spec, score: 80})
+		} else if strings.Contains(hay, q) {
+			hits = append(hits, scored{spec: spec, score: 50})
+		} else if fuzzyMatch(hay, q) {
+			hits = append(hits, scored{spec: spec, score: 20})
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		return hits[i].score > hits[j].score
+	})
+	out := make([]ActionSpec, len(hits))
+	for i, h := range hits {
+		out[i] = h.spec
+	}
+	return out
+}
+
+// Nouns returns all distinct nouns registered in the catalog.
+func (c *Catalog) Nouns() []string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	seen := map[string]struct{}{}
+	for _, spec := range c.actions {
+		if spec.Noun != "" {
+			seen[spec.Noun] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func fuzzyMatch(haystack, needle string) bool {
+	hi := 0
+	for _, nr := range needle {
+		found := false
+		for hi < len(haystack) {
+			if rune(haystack[hi]) == nr {
+				hi++
+				found = true
+				break
+			}
+			hi++
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}

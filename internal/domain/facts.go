@@ -1,0 +1,30 @@
+package domain
+
+// Facts represents truthful, read-only UI and focus state evaluated by keymap
+// guards (`when` expressions) and minor-mode activation rules.
+type Facts struct {
+	Page        string            `json:"page"`
+	MajorMode   string            `json:"majorMode"`
+	MinorModes  []string          `json:"minorModes"`
+	FocusedKind string            `json:"focusedKind"`
+	FocusedID   string            `json:"focusedId"`
+	HasFocus    bool              `json:"hasFocus"`
+	AtTop       bool              `json:"atTop"`
+	AtBottom    bool              `json:"atBottom"`
+	Empty       bool              `json:"empty"`
+	Filtering   bool              `json:"filtering"`
+	OverlayOpen bool              `json:"overlayOpen"`
+	OverlayKind string            `json:"overlayKind"`
+	LiveAttach  bool              `json:"liveAttach"`
+	Extra       map[string]string `json:"extra,omitempty"`
+}
+
+// HasMinorMode reports whether the named minor mode is currently active.
+func (f Facts) HasMinorMode(name string) bool {
+	for _, m := range f.MinorModes {
+		if m == name {
+			return true
+		}
+	}
+	return false
+}

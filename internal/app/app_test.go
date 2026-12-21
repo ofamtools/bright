@@ -1,0 +1,256 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
+	"bright/internal/keymap"
+	"bright/internal/mux"
+	"bright/internal/pipeline"
+	"bright/internal/store"
+)
+
+func TestAppAllSevenPagesOverlaysAndZeroLagPerf(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+	_ = store.SeedDemo(ctx, st)
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+
+	a := New(Options{
+		Store:      st,
+		Catalog:    cat,
+		Mux:        m,
+		Pipeline:   pipe,
+		Dispatcher: disp,
+		Demo:       false,
+	})
+	a.SetSize(200, 56)
+
+	var out bytes.Buffer
+	// Cycle through all 7 pages using `]` and verify every page renders cleanly.
+	for i := 0; i < 7; i++ {
+		out.Reset()
+		a.RenderFrame(&out)
+		if out.Len() == 0 {
+			t.Fatalf("empty output on page %d", i)
+		}
+		if !strings.Contains(out.String(), "\x1b[?2026h") {
+			t.Fatalf("missing synchronized output marker on page %d", i)
+		}
+		a.HandleKeyForTest(keymap.Key{Name: "]", Rune: ']'})
+	}
+
+	// Open command palette `:`, search, and close `esc`
+	a.HandleKeyForTest(keymap.Key{Name: ":", Rune: ':'})
+	out.Reset()
+	a.RenderFrame(&out)
+	if !strings.Contains(out.String(), "Command Palette") {
+		t.Fatalf("expected Command Palette overlay rendered")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// Toggle Tasks drawer `T` and render
+	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+	out.Reset()
+	a.RenderFrame(&out)
+	if !strings.Contains(out.String(), "TASKS · FOCUSED") {
+		t.Fatalf("expected focused Tasks drawer rendered")
+	}
+	if !a.ui.tasksDrawerFocus {
+		t.Fatalf("expected Tasks drawer to immediately take focus on T")
+	}
+	// Close drawer cleanly before running Focus-page benchmark
+	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+
+	// Benchmark steady-state incremental dashboard render budget at 200x56
+	start := time.Now()
+	const frames = 60
+	for i := 0; i < frames; i++ {
+		out.Reset()
+		a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+		a.RenderFrame(&out)
+	}
+	avg := time.Since(start) / frames
+	if avg > 5*time.Millisecond {
+		t.Fatalf("average dashboard frame too slow: %v (want <5ms)", avg)
+	}
+}
+
+func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+	_ = store.SeedDemo(ctx, st)
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(160, 48)
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	// Vim count motion: 3j moves cursor down 3 items on Focus page
+	a.HandleKeyForTest(keymap.Key{Name: "3", Rune: '3'})
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+	if a.ui.focusIdx != 3 {
+		t.Fatalf("3j expected focusIdx=3, got %d", a.ui.focusIdx)
+	}
+
+	// G jumps to bottom, g g jumps to top
+	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
+	if a.ui.focusIdx != len(a.focusItems())-1 {
+		t.Fatalf("G expected bottom, got %d", a.ui.focusIdx)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	if a.ui.focusIdx != 0 {
+		t.Fatalf("gg expected top=0, got %d", a.ui.focusIdx)
+	}
+
+	// Jump to Feed with `g 2`
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "2", Rune: '2'})
+	if a.ui.page != pageFeed {
+		t.Fatalf("g 2 expected pageFeed, got %s", a.ui.page)
+	}
+
+	// Enter INSERT mode (`i`), type text, use Readline (`ctrl+a`, `alt+f`, `ctrl+k`, `ctrl+y`, `ctrl+w`)
+	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+	for _, r := range "ship fast terminal" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+w"})
+	if got := a.ui.composerBuf.String(); got != "ship fast " {
+		t.Fatalf("Readline ctrl+w got %q", got)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+y"})
+	if got := a.ui.composerBuf.String(); got != "ship fast terminal" {
+		t.Fatalf("Readline ctrl+y got %q", got)
+	}
+
+	// Escape back to NORMAL mode and use Vim word motions (`0`, `w`, `C`)
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.majorMode != "normal" {
+		t.Fatalf("expected normal mode after esc, got %s", a.ui.majorMode)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "0", Rune: '0'})
+	a.HandleKeyForTest(keymap.Key{Name: "w", Rune: 'w'})
+	a.HandleKeyForTest(keymap.Key{Name: "C", Rune: 'C'})
+	if a.ui.majorMode != "insert" || a.ui.composerBuf.String() != "ship " {
+		t.Fatalf("Vim 0 w C failed: mode=%s buf=%q", a.ui.majorMode, a.ui.composerBuf.String())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// Expand focused Feed card with space and verify expanded state renders cleanly
+	rec, ok := a.focusedRecord()
+	if !ok {
+		t.Fatal("expected focused turn on Feed")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
+	if !a.ui.feedExpanded[rec.ID] {
+		t.Fatalf("expected turn %s expanded after space", rec.ID)
+	}
+	sink.Reset()
+	a.RenderFrame(&sink)
+	if !strings.Contains(sink.String(), "space collapse") {
+		t.Fatalf("expected expanded card hint in rendered Feed")
+	}
+}
+
+func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+	_, _ = st.Create(ctx, "task", "t1", map[string]any{"title": "Alpha", "status": "todo", "level": 1, "order": 10})
+	_, _ = st.Create(ctx, "task", "t2", map[string]any{"title": "Beta", "status": "todo", "level": 1, "order": 20})
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(160, 48)
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	// 1. Opening drawer with T immediately gives it focus
+	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+	if !a.ui.tasksDrawerOpen || !a.ui.tasksDrawerFocus {
+		t.Fatalf("expected drawer open and focused")
+	}
+
+	// 2. ctrl+w w switches focus to main and back to drawer
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+w"})
+	a.HandleKeyForTest(keymap.Key{Name: "w", Rune: 'w'})
+	if a.ui.tasksDrawerFocus {
+		t.Fatalf("expected ctrl+w w to move focus to main")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+w"})
+	a.HandleKeyForTest(keymap.Key{Name: "w", Rune: 'w'})
+	if !a.ui.tasksDrawerFocus {
+		t.Fatalf("expected second ctrl+w w to focus drawer again")
+	}
+
+	// 3. `o` inserts new blank task BELOW Alpha (idx 0 -> idx 1) in INSERT mode
+	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+	if !a.ui.taskEditing || a.ui.majorMode != "insert" || a.ui.taskIdx != 1 {
+		t.Fatalf("o failed: editing=%v mode=%s idx=%d", a.ui.taskEditing, a.ui.majorMode, a.ui.taskIdx)
+	}
+	for _, r := range "Inserted" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+
+	// 4. `enter` in INSERT mode commits "Inserted" and creates another blank task below (idx 2)
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if !a.ui.taskEditing || a.ui.taskIdx != 2 || len(a.ui.cache.tasks) != 4 {
+		t.Fatalf("enter in insert failed: editing=%v idx=%d count=%d", a.ui.taskEditing, a.ui.taskIdx, len(a.ui.cache.tasks))
+	}
+
+	// 5. `esc` on a BLANK task leaves insert mode and DOES NOT delete the blank task!
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.taskEditing || a.ui.majorMode != "normal" {
+		t.Fatalf("esc should exit insert mode")
+	}
+	if len(a.ui.cache.tasks) != 4 || a.ui.cache.tasks[2].StringProp("title") != "" {
+		t.Fatalf("esc must preserve blank task, got count=%d title=%q", len(a.ui.cache.tasks), a.ui.cache.tasks[2].StringProp("title"))
+	}
+
+	// 6. Re-enter INSERT on the blank task and press `backspace` -> deletes blank task & jumps to end of previous ("Inserted")
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.HandleKeyForTest(keymap.Key{Name: "backspace"})
+	if !a.ui.taskEditing || a.ui.taskIdx != 1 || a.ui.taskEditBuf.String() != "Inserted" || a.ui.taskEditBuf.Cursor() != len("Inserted") {
+		t.Fatalf("backspace merge failed: idx=%d buf=%q cur=%d", a.ui.taskIdx, a.ui.taskEditBuf.String(), a.ui.taskEditBuf.Cursor())
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// 7. `O` inserts a new blank task in the SAME spot (idx 1), pushing "Inserted" down to idx 2
+	a.HandleKeyForTest(keymap.Key{Name: "O", Rune: 'O'})
+	if !a.ui.taskEditing || a.ui.taskIdx != 1 {
+		t.Fatalf("O failed: editing=%v idx=%d", a.ui.taskEditing, a.ui.taskIdx)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.cache.tasks[1].StringProp("title") != "" || a.ui.cache.tasks[2].StringProp("title") != "Inserted" {
+		t.Fatalf("O did not push current task down: [1]=%q [2]=%q", a.ui.cache.tasks[1].StringProp("title"), a.ui.cache.tasks[2].StringProp("title"))
+	}
+}

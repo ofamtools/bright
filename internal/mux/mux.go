@@ -1,0 +1,488 @@
+package mux
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"bright/internal/vt"
+
+	"github.com/creack/pty"
+)
+
+// SpawnOptions configures a new multiplexed PTY session.
+type SpawnOptions struct {
+	ID            string
+	Title         string
+	Harness       string
+	HarnessSpec   *HarnessSpec
+	Model         string
+	Command       string
+	Cwd           string
+	TaskID        string
+	InitialPrompt string
+	Cols          int
+	Rows          int
+	Env           []string
+}
+
+// PaneInfo is an immutable snapshot of a live multiplexed pane's metadata.
+type PaneInfo struct {
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	Harness    string    `json:"harness"`
+	Model      string    `json:"model"`
+	Command    string    `json:"command"`
+	Cwd        string    `json:"cwd"`
+	TaskID     string    `json:"taskId"`
+	Status     string    `json:"runStatus"` // running, idle, needs_input, exited
+	Alive      bool      `json:"alive"`
+	ExitCode   int       `json:"exitCode"`
+	Cols       int       `json:"cols"`
+	Rows       int       `json:"rows"`
+	StartedAt  time.Time `json:"startedAt"`
+	LastOutput time.Time `json:"lastOutput"`
+	Epoch      uint64    `json:"epoch"`
+}
+
+type paneSession struct {
+	mu         sync.RWMutex
+	id         string
+	title      string
+	harness    string
+	model      string
+	command    string
+	cwd        string
+	taskID     string
+	cmd        *exec.Cmd
+	ptmx       *os.File
+	term       *vt.Terminal
+	alive      bool
+	exitCode   int
+	cols       int
+	rows       int
+	startedAt  time.Time
+	lastOutput time.Time
+	needsInput bool
+}
+
+// Multiplexer manages multiple concurrent PTY agent/shell sessions with zero-lag
+// background I/O readers and coalesced dirty notifications. Strictly encapsulated.
+type Multiplexer struct {
+	mu      sync.RWMutex
+	panes   map[string]*paneSession
+	order   []string
+	onDirty func(paneID string)
+}
+
+// New creates a new Multiplexer. onDirty is called (non-blocking) whenever a pane
+// produces output or changes lifecycle state.
+func New(onDirty func(paneID string)) *Multiplexer {
+	return &Multiplexer{
+		panes:   make(map[string]*paneSession),
+		onDirty: onDirty,
+	}
+}
+
+// SetDirtyCallback updates the dirty notification handler.
+func (m *Multiplexer) SetDirtyCallback(fn func(paneID string)) {
+	m.mu.Lock()
+	m.onDirty = fn
+	m.mu.Unlock()
+}
+
+// Spawn launches a new live PTY process managed by the multiplexer.
+func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
+	if strings.TrimSpace(opts.ID) == "" {
+		opts.ID = fmt.Sprintf("pane-%d", time.Now().UnixNano()%100000)
+	}
+	if opts.Cols < 20 {
+		opts.Cols = 100
+	}
+	if opts.Rows < 6 {
+		opts.Rows = 28
+	}
+	if opts.Harness == "" {
+		opts.Harness = "shell"
+	}
+	h := BuiltinHarness(opts.Harness)
+	if opts.HarnessSpec != nil {
+		h = *opts.HarnessSpec
+	}
+	if opts.Model == "" {
+		opts.Model = h.Model
+	}
+	if opts.Title == "" {
+		opts.Title = h.Title
+	}
+	if opts.Cwd == "" {
+		if wd, err := os.Getwd(); err == nil {
+			opts.Cwd = wd
+		}
+	}
+
+	bin, args := h.BuildCommand(opts.Command, opts.InitialPrompt)
+	cmdStr := bin
+	if len(args) > 0 {
+		cmdStr += " " + strings.Join(args, " ")
+	}
+
+	cmd := exec.Command(bin, args...)
+	cmd.Dir = opts.Cwd
+	cmd.Env = append(os.Environ(),
+		"TERM=xterm-256color",
+		"COLORTERM=truecolor",
+		"BRIGHT_PANE_ID="+opts.ID,
+		"BRIGHT_TASK_ID="+opts.TaskID,
+	)
+	if len(opts.Env) > 0 {
+		cmd.Env = append(cmd.Env, opts.Env...)
+	}
+
+	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{
+		Rows: uint16(opts.Rows),
+		Cols: uint16(opts.Cols),
+	})
+	if err != nil {
+		return PaneInfo{}, fmt.Errorf("spawn %s: %w", cmdStr, err)
+	}
+
+	now := time.Now().UTC()
+	sess := &paneSession{
+		id:         opts.ID,
+		title:      opts.Title,
+		harness:    opts.Harness,
+		model:      opts.Model,
+		command:    cmdStr,
+		cwd:        opts.Cwd,
+		taskID:     opts.TaskID,
+		cmd:        cmd,
+		ptmx:       ptmx,
+		term:       vt.New(opts.Cols, opts.Rows),
+		alive:      true,
+		cols:       opts.Cols,
+		rows:       opts.Rows,
+		startedAt:  now,
+		lastOutput: now,
+	}
+	// Answer VT100 DSR/DA/OSC terminal queries directly back to the PTY so TUI agents
+	// (claude, codex, agy, omp) initialize immediately without blocking.
+	sess.term.SetReplyHandler(func(reply []byte) {
+		sess.mu.RLock()
+		f := sess.ptmx
+		alive := sess.alive
+		sess.mu.RUnlock()
+		if alive && f != nil {
+			_, _ = f.Write(reply)
+		}
+	})
+
+	m.mu.Lock()
+	if _, exists := m.panes[opts.ID]; !exists {
+		m.order = append(m.order, opts.ID)
+	}
+	m.panes[opts.ID] = sess
+	m.mu.Unlock()
+
+	go m.readLoop(sess, ptmx)
+	go m.waitLoop(sess)
+
+	m.fireDirty(opts.ID)
+	return sess.info(), nil
+}
+
+// Write forwards raw keystrokes directly into the pane's PTY with zero buffering delay.
+func (m *Multiplexer) Write(paneID string, data []byte) error {
+	sess, err := m.session(paneID)
+	if err != nil {
+		return err
+	}
+	sess.mu.RLock()
+	ptmx := sess.ptmx
+	alive := sess.alive
+	sess.mu.RUnlock()
+	if !alive || ptmx == nil {
+		return errors.New("pane is not running")
+	}
+	_, err = ptmx.Write(data)
+	return err
+}
+
+// SendLine writes text to a pane and optionally presses Enter (\r) after a brief settle
+// pause so interactive agent TUIs (claude, codex, agy, omp) submit cleanly instead of
+// treating CR as part of a pasted burst.
+func (m *Multiplexer) SendLine(paneID, text string, submit bool) error {
+	if err := m.Write(paneID, []byte(text)); err != nil {
+		return err
+	}
+	if submit {
+		go func() {
+			time.Sleep(60 * time.Millisecond)
+			_ = m.Write(paneID, []byte{'\r'})
+		}()
+	}
+	return nil
+}
+
+// Resize updates both the VT100 grid and the kernel PTY window size (TIOCSWINSZ).
+func (m *Multiplexer) Resize(paneID string, cols, rows int) error {
+	if cols < 10 || rows < 4 {
+		return nil
+	}
+	sess, err := m.session(paneID)
+	if err != nil {
+		return err
+	}
+	sess.mu.Lock()
+	if sess.cols == cols && sess.rows == rows {
+		sess.mu.Unlock()
+		return nil
+	}
+	sess.cols = cols
+	sess.rows = rows
+	ptmx := sess.ptmx
+	alive := sess.alive
+	sess.mu.Unlock()
+
+	sess.term.Resize(cols, rows)
+	if alive && ptmx != nil {
+		_ = pty.Setsize(ptmx, &pty.Winsize{Rows: uint16(rows), Cols: uint16(cols)})
+	}
+	return nil
+}
+
+// Stop terminates a running pane cleanly (SIGTERM -> SIGKILL fallback) and closes its PTY.
+func (m *Multiplexer) Stop(paneID string) error {
+	sess, err := m.session(paneID)
+	if err != nil {
+		return err
+	}
+	terminateSession(sess)
+	m.fireDirty(paneID)
+	return nil
+}
+
+// Close kills the pane's process group, closes its PTY, and removes it from the multiplexer
+// so it disappears immediately from all live views.
+func (m *Multiplexer) Close(paneID string) error {
+	m.mu.Lock()
+	sess, ok := m.panes[paneID]
+	if !ok {
+		m.mu.Unlock()
+		return fmt.Errorf("pane %q not found", paneID)
+	}
+	delete(m.panes, paneID)
+	filtered := m.order[:0]
+	for _, id := range m.order {
+		if id != paneID {
+			filtered = append(filtered, id)
+		}
+	}
+	m.order = filtered
+	m.mu.Unlock()
+
+	terminateSession(sess)
+	m.fireDirty(paneID)
+	return nil
+}
+
+func terminateSession(sess *paneSession) {
+	sess.mu.Lock()
+	cmd := sess.cmd
+	ptmx := sess.ptmx
+	sess.alive = false
+	sess.ptmx = nil
+	sess.mu.Unlock()
+
+	if ptmx != nil {
+		_ = ptmx.Close()
+	}
+	if cmd != nil && cmd.Process != nil {
+		pid := cmd.Process.Pid
+		_ = syscall.Kill(-pid, syscall.SIGHUP)
+		_ = syscall.Kill(-pid, syscall.SIGTERM)
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+		go func(p *os.Process, pgid int) {
+			time.Sleep(150 * time.Millisecond)
+			_ = syscall.Kill(-pgid, syscall.SIGKILL)
+			_ = p.Kill()
+		}(cmd.Process, pid)
+	}
+}
+
+// StopAll cleanly shuts down every active PTY pane.
+func (m *Multiplexer) StopAll() {
+	m.mu.RLock()
+	ids := append([]string(nil), m.order...)
+	m.mu.RUnlock()
+	for _, id := range ids {
+		_ = m.Stop(id)
+	}
+}
+
+// SnapshotCells captures the visible VT100 cells for zero-lag blitting into the framebuffer.
+func (m *Multiplexer) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error) {
+	sess, err := m.session(paneID)
+	if err != nil {
+		return vt.Snapshot{}, err
+	}
+	return sess.term.Snapshot(dst), nil
+}
+
+// SnapshotText captures trimmed plain text from a live pane.
+func (m *Multiplexer) SnapshotText(paneID string) (string, error) {
+	sess, err := m.session(paneID)
+	if err != nil {
+		return "", err
+	}
+	return sess.term.PlainText(), nil
+}
+
+// RecentLines returns the last n non-empty lines for compact Feed/Focus cards.
+func (m *Multiplexer) RecentLines(paneID string, n int) ([]string, error) {
+	sess, err := m.session(paneID)
+	if err != nil {
+		return nil, err
+	}
+	return sess.term.RecentLines(n), nil
+}
+
+// Get returns immutable PaneInfo for one pane.
+func (m *Multiplexer) Get(paneID string) (PaneInfo, bool) {
+	sess, err := m.session(paneID)
+	if err != nil {
+		return PaneInfo{}, false
+	}
+	return sess.info(), true
+}
+
+// List returns immutable PaneInfo snapshots for all managed panes in creation order.
+func (m *Multiplexer) List() []PaneInfo {
+	m.mu.RLock()
+	sessions := make([]*paneSession, 0, len(m.order))
+	for _, id := range m.order {
+		if s, ok := m.panes[id]; ok {
+			sessions = append(sessions, s)
+		}
+	}
+	m.mu.RUnlock()
+
+	out := make([]PaneInfo, len(sessions))
+	for i, s := range sessions {
+		out[i] = s.info()
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].StartedAt.Before(out[j].StartedAt)
+	})
+	return out
+}
+
+func (m *Multiplexer) session(paneID string) (*paneSession, error) {
+	m.mu.RLock()
+	sess, ok := m.panes[paneID]
+	m.mu.RUnlock()
+	if !ok {
+		return nil, fmt.Errorf("pane %q not found", paneID)
+	}
+	return sess, nil
+}
+
+func (m *Multiplexer) readLoop(sess *paneSession, ptmx *os.File) {
+	buf := make([]byte, 32*1024)
+	for {
+		n, err := ptmx.Read(buf)
+		if n > 0 {
+			chunk := buf[:n]
+			_, _ = sess.term.Write(chunk)
+			now := time.Now().UTC()
+			needs := detectNeedsInput(chunk)
+			sess.mu.Lock()
+			sess.lastOutput = now
+			sess.needsInput = needs
+			sess.mu.Unlock()
+			m.fireDirty(sess.id)
+		}
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				// Expected on PTY close
+			}
+			return
+		}
+	}
+}
+
+func (m *Multiplexer) waitLoop(sess *paneSession) {
+	err := sess.cmd.Wait()
+	code := 0
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			code = exitErr.ExitCode()
+		} else {
+			code = 1
+		}
+	}
+	sess.mu.Lock()
+	sess.alive = false
+	sess.exitCode = code
+	if sess.ptmx != nil {
+		_ = sess.ptmx.Close()
+	}
+	sess.mu.Unlock()
+	m.fireDirty(sess.id)
+}
+
+func (m *Multiplexer) fireDirty(paneID string) {
+	m.mu.RLock()
+	fn := m.onDirty
+	m.mu.RUnlock()
+	if fn != nil {
+		fn(paneID)
+	}
+}
+
+func (s *paneSession) info() PaneInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	status := "idle"
+	if !s.alive {
+		status = "exited"
+	} else if s.needsInput {
+		status = "needs_input"
+	} else if time.Since(s.lastOutput) < 1500*time.Millisecond {
+		status = "running"
+	}
+	return PaneInfo{
+		ID:         s.id,
+		Title:      s.title,
+		Harness:    s.harness,
+		Model:      s.model,
+		Command:    s.command,
+		Cwd:        s.cwd,
+		TaskID:     s.taskID,
+		Status:     status,
+		Alive:      s.alive,
+		ExitCode:   s.exitCode,
+		Cols:       s.cols,
+		Rows:       s.rows,
+		StartedAt:  s.startedAt,
+		LastOutput: s.lastOutput,
+		Epoch:      s.term.Epoch(),
+	}
+}
+
+func detectNeedsInput(chunk []byte) bool {
+	s := strings.ToLower(string(chunk))
+	return strings.Contains(s, "[y/n]") ||
+		strings.Contains(s, "(y/n)") ||
+		strings.Contains(s, "approve?") ||
+		strings.Contains(s, "allow?") ||
+		strings.Contains(s, "continue?")
+}

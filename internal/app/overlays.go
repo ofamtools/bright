@@ -1,0 +1,334 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"bright/internal/catalog"
+	"bright/internal/domain"
+	"bright/internal/keymap"
+	"bright/internal/render"
+	"bright/internal/textedit"
+	"bright/internal/vt"
+)
+
+// drawInspector renders the right-hand live Inspector modeled on example.png & e2.png:
+// focused item badge, active Emacs minor modes, TOP ACTIONS, and ALL editable PROPERTIES.
+func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Facts) {
+	a.screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
+	a.screen.DrawVLine(r.X, r.Y, r.H, pal.Border, pal.Surface)
+
+	x := r.X + 2
+	w := r.W - 3
+	y := r.Y + 1
+
+	rec, ok := a.focusedRecord()
+	hdr := "INSPECTOR  " + string(a.ui.page)
+	if ok {
+		hdr += " › " + rec.Kind
+	}
+	a.screen.DrawTruncated(x, y, w, hdr, pal.Blue, pal.Surface, vt.AttrBold)
+	y += 2
+
+	if !ok {
+		a.screen.DrawText(x, y, w, "No focused item", pal.Muted, pal.Surface, vt.AttrItalic)
+		return
+	}
+
+	// Title + kind/status badge
+	a.screen.DrawTruncated(x, y, w, "▸ "+rec.Title(), pal.Text, pal.Surface, vt.AttrBold)
+	y++
+	meta := rec.Kind
+	if st := rec.StringProp("status"); st != "" {
+		meta += " · " + st
+	} else if st := rec.StringProp("runStatus"); st != "" {
+		meta += " · " + st
+	}
+	a.screen.DrawTruncated(x, y, w, meta, pal.Muted, pal.Surface, 0)
+	y += 2
+
+	// Active Emacs Minor Modes for this focused element
+	if len(facts.MinorModes) > 0 {
+		a.screen.DrawText(x, y, w, "MINOR MODES", pal.Emerald, pal.Surface, vt.AttrBold)
+		y++
+		a.screen.DrawTruncated(x, y, w, "λ "+strings.Join(facts.MinorModes, ", "), pal.Emerald, pal.Surface, 0)
+		y += 2
+	}
+
+	// TOP ACTIONS from active minor modes + keymap
+	a.screen.DrawText(x, y, w, "TOP ACTIONS   ; all", pal.Blue, pal.Surface, vt.AttrBold)
+	y++
+	bindings := a.keymap.ActiveBindings(facts)
+	shown := 0
+	for _, b := range bindings {
+		if shown >= 6 || y >= r.Y+r.H-8 {
+			break
+		}
+		if !strings.HasPrefix(b.Mode, "minor.") && b.Action != "record.set" && b.Action != "record.delete" {
+			continue
+		}
+		a.screen.DrawText(x, y, 7, b.Key, pal.Amber, pal.Surface, vt.AttrBold)
+		a.screen.DrawTruncated(x+7, y, w-7, b.Label, pal.TextDim, pal.Surface, 0)
+		y++
+		shown++
+	}
+	y++
+
+	// ALL PROPERTIES (Complete Transparency — zero hidden fields!)
+	a.screen.DrawText(x, y, w, "PROPERTIES   e edit", pal.Blue, pal.Surface, vt.AttrBold)
+	y++
+	for _, prop := range rec.AllProperties() {
+		if y >= r.Y+r.H-1 {
+			break
+		}
+		valStr := domain.FormatValue(prop.Value)
+		if valStr == "" {
+			valStr = "—"
+		}
+		a.screen.DrawTruncated(x, y, 12, prop.Name, pal.Muted, pal.Surface, 0)
+		a.screen.DrawTruncated(x+13, y, w-13, valStr, pal.Text, pal.Surface, 0)
+		y++
+	}
+}
+
+// drawTasksDrawer renders the focusable, inline-editable Tasks outliner drawer (`T`).
+func (a *App) drawTasksDrawer(r render.Rect, pal render.Palette) {
+	a.screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
+	borderCol := pal.Border
+	hdrCol := pal.Blue
+	hdrText := "TASKS  (ctrl+w w focus)"
+	if a.ui.tasksDrawerFocus {
+		borderCol = pal.Focus
+		hdrCol = pal.Focus
+		hdrText = "TASKS · FOCUSED  (ctrl+w w)"
+	}
+	a.screen.DrawVLine(r.X+r.W-1, r.Y, r.H, borderCol, pal.Surface)
+	x := r.X + 2
+	w := r.W - 3
+	y := r.Y + 1
+
+	a.screen.DrawTruncated(x, y, w, hdrText, hdrCol, pal.Surface, vt.AttrBold)
+	y++
+	a.screen.DrawTruncated(x, y, w, "o/O new · enter edit · d del", pal.Muted, pal.Surface, 0)
+	y += 2
+
+	curIdx := clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))
+	for i, tk := range a.ui.cache.tasks {
+		if y >= r.Y+r.H-1 {
+			break
+		}
+		indent := (tk.IntProp("level") - 1) * 2
+		if indent < 0 {
+			indent = 0
+		}
+		selected := a.ui.tasksDrawerFocus && i == curIdx
+		bg := pal.Surface
+		if selected {
+			bg = pal.SurfaceHi
+			a.screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W - 1, H: 1}, ' ', pal.Text, bg, 0)
+			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▎', FG: pal.Focus, BG: bg, Width: 1})
+		}
+		st := tk.StringProp("status")
+		a.screen.DrawText(x+indent, y, 2, "◆", pal.SemanticColor(st), bg, 0)
+
+		textX := x + indent + 2
+		textW := w - indent - 2
+		if a.ui.taskEditing && a.ui.taskEditID == tk.ID && a.ui.tasksDrawerFocus {
+			val := a.ui.taskEditBuf.String()
+			a.screen.DrawTruncated(textX, y, textW, val, pal.Emerald, bg, vt.AttrBold)
+			a.screen.SetCursor(textX+min(a.ui.taskEditBuf.Cursor(), max(textW-1, 0)), y, true)
+		} else {
+			title := tk.StringProp("title")
+			fg := pal.Text
+			var attrs vt.Attr
+			if title == "" {
+				title = "(empty task)"
+				fg = pal.Muted
+				attrs = vt.AttrItalic
+			} else if st == "done" {
+				fg = pal.Muted
+				attrs = vt.AttrDim
+			}
+			a.screen.DrawTruncated(textX, y, textW, title, fg, bg, attrs)
+		}
+		y++
+	}
+}
+
+// drawOverlay renders the single reusable modal container (Palette, Actions, Help, or Input).
+func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
+	w := min(76, r.W-6)
+	h := min(24, r.H-4)
+	if a.ui.overlay == overlayInput {
+		h = 8
+	}
+	box := render.Rect{
+		X: r.X + (r.W-w)/2,
+		Y: r.Y + (r.H-h)/2,
+		W: w,
+		H: h,
+	}
+	a.screen.DrawBox(box, pal.Focus, pal.Surface, true)
+	x := box.X + 2
+	iw := box.W - 4
+	y := box.Y + 1
+
+	switch a.ui.overlay {
+	case overlayInput:
+		if a.ui.dialog == nil {
+			return
+		}
+		a.screen.DrawTruncated(x, y, iw, a.ui.dialog.title, pal.Accent, pal.Surface, vt.AttrBold)
+		y++
+		a.screen.DrawTruncated(x, y, iw, a.ui.dialog.hint, pal.Muted, pal.Surface, vt.AttrItalic)
+		y += 2
+		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
+		a.screen.DrawTruncated(x+1, y, iw-2, a.ui.dialog.buf.String(), pal.Text, pal.Bg, 0)
+		a.screen.SetCursor(x+1+min(a.ui.dialog.buf.Cursor(), iw-3), y, true)
+		a.screen.DrawText(x, box.Y+box.H-2, iw, "enter confirm · esc cancel · Readline (ctrl+a/e/w/u/k/y, alt+b/f)", pal.Muted, pal.Surface, 0)
+
+	case overlayPalette, overlayActions:
+		title := "Command Palette — 100% Catalog Parity (:)"
+		if a.ui.overlay == overlayActions {
+			title = "Contextual Minor-Mode Actions (;)"
+		}
+		a.screen.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
+		y++
+		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
+		a.screen.DrawTruncated(x+1, y, iw-2, "> "+a.ui.overlayBuf.String(), pal.Amber, pal.Bg, vt.AttrBold)
+		a.screen.SetCursor(x+3+min(a.ui.overlayBuf.Cursor(), iw-5), y, true)
+		y += 2
+
+		items := a.overlayActionsList(facts)
+		cur := clampIdx(a.ui.overlayIdx, len(items))
+		maxRows := box.H - 6
+		start := 0
+		if cur >= maxRows {
+			start = cur - maxRows + 1
+		}
+		for i := start; i < len(items) && i < start+maxRows; i++ {
+			sp := items[i]
+			bg := pal.Surface
+			if i == cur {
+				bg = pal.SurfaceHi
+				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
+			}
+			a.screen.DrawTruncated(x+1, y, 22, sp.ID, pal.Cyan, bg, vt.AttrBold)
+			a.screen.DrawTruncated(x+24, y, iw-36, sp.Title, pal.Text, bg, 0)
+			a.screen.DrawTruncated(x+iw-11, y, 10, sp.DefaultKey, pal.Amber, bg, 0)
+			y++
+		}
+		a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k or arrows move · enter run · esc close", pal.Muted, pal.Surface, 0)
+
+	case overlayHelp:
+		a.screen.DrawText(x, y, iw, "Contextual Help — Active Major & Emacs Minor Modes (?)", pal.Accent, pal.Surface, vt.AttrBold)
+		y++
+		a.screen.DrawTruncated(x, y, iw, fmt.Sprintf("Page: %s · Major: %s · Minor: %s", facts.Page, facts.MajorMode, strings.Join(facts.MinorModes, ", ")), pal.Emerald, pal.Surface, 0)
+		y += 2
+		bindings := a.keymap.ActiveBindings(facts)
+		for i, b := range bindings {
+			if y >= box.Y+box.H-2 {
+				break
+			}
+			if i < a.ui.overlayIdx {
+				continue
+			}
+			a.screen.DrawText(x+1, y, 10, b.Key, pal.Amber, pal.Surface, vt.AttrBold)
+			a.screen.DrawTruncated(x+12, y, 24, b.Action, pal.Cyan, pal.Surface, 0)
+			a.screen.DrawTruncated(x+37, y, iw-38, fmt.Sprintf("[%s] %s", b.Mode, b.Label), pal.TextDim, pal.Surface, 0)
+			y++
+		}
+		a.screen.DrawText(x, box.Y+box.H-2, iw, "j/k scroll · esc close", pal.Muted, pal.Surface, 0)
+	}
+}
+
+func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
+	all := a.catalog.Search(a.ui.overlayBuf.String())
+	if a.ui.overlay != overlayActions {
+		return all
+	}
+	var filtered []catalog.ActionSpec
+	for _, sp := range all {
+		if facts.HasMinorMode(sp.Mode) || sp.Mode == "normal" {
+			filtered = append(filtered, sp)
+		}
+	}
+	return filtered
+}
+
+func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)) {
+	a.ui.overlay = overlayInput
+	a.ui.dialog = &inputDialog{
+		title:    title,
+		hint:     hint,
+		buf:      textedit.New(initial),
+		onSubmit: onSubmit,
+	}
+}
+
+func (a *App) handleOverlayKey(k keymap.Key) {
+	if k.Name == "esc" {
+		a.ui.overlay = overlayNone
+		a.ui.dialog = nil
+		return
+	}
+	switch a.ui.overlay {
+	case overlayInput:
+		if a.ui.dialog == nil {
+			a.ui.overlay = overlayNone
+			return
+		}
+		if k.Name == "enter" {
+			fn := a.ui.dialog.onSubmit
+			val := a.ui.dialog.buf.String()
+			a.ui.overlay = overlayNone
+			a.ui.dialog = nil
+			if fn != nil {
+				fn(val)
+			}
+			return
+		}
+		// Full GNU Readline editing inside every input dialog!
+		a.ui.dialog.buf.HandleReadline(k)
+
+	case overlayHelp:
+		total := len(a.keymap.ActiveBindings(a.currentFacts()))
+		switch k.Name {
+		case "j", "down":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, total)
+		case "k", "up":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, total)
+		case "ctrl+d":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+8, total)
+		case "ctrl+u":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-8, total)
+		case "g":
+			a.ui.overlayIdx = 0
+		case "G":
+			a.ui.overlayIdx = clampIdx(total-1, total)
+		case "q", "?":
+			a.ui.overlay = overlayNone
+		}
+
+	case overlayPalette, overlayActions:
+		facts := a.currentFacts()
+		items := a.overlayActionsList(facts)
+		switch k.Name {
+		case "down", "ctrl+n":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx+1, len(items))
+		case "up", "ctrl+p":
+			a.ui.overlayIdx = clampIdx(a.ui.overlayIdx-1, len(items))
+		case "enter":
+			if len(items) > 0 {
+				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
+				a.ui.overlay = overlayNone
+				a.executeBoundAction(chosen.ID, nil)
+			}
+		default:
+			// Full Readline editing in Command Palette & Action Picker!
+			if a.ui.overlayBuf.HandleReadline(k) {
+				a.ui.overlayIdx = 0
+			}
+		}
+	}
+}

@@ -1,0 +1,114 @@
+package mux
+
+import (
+	"os/exec"
+	"strings"
+
+	"bright/internal/domain"
+)
+
+// HarnessSpec describes how to launch one of the supported CLI AI agents or shell.
+type HarnessSpec struct {
+	ID              string `json:"id"`
+	Title           string `json:"title"`
+	Binary          string `json:"binary"`
+	Model           string `json:"model"`
+	Effort          string `json:"effort"`
+	InteractiveArgs string `json:"interactiveArgs"`
+	BatchArgs       string `json:"batchArgs"`
+	Installed       bool   `json:"installed"`
+}
+
+// BuiltinHarness returns the default HarnessSpec for claude, codex, antigravity, omp, or shell.
+func BuiltinHarness(id string) HarnessSpec {
+	var spec HarnessSpec
+	switch strings.ToLower(strings.TrimSpace(id)) {
+	case "claude":
+		spec = HarnessSpec{
+			ID: "claude", Title: "Claude Code", Binary: "claude", Model: "default", Effort: "high",
+			InteractiveArgs: "", BatchArgs: "-p --output-format text",
+		}
+	case "codex":
+		spec = HarnessSpec{
+			ID: "codex", Title: "OpenAI Codex", Binary: "codex", Model: "default", Effort: "high",
+			InteractiveArgs: "", BatchArgs: "exec",
+		}
+	case "antigravity", "agy":
+		spec = HarnessSpec{
+			ID: "antigravity", Title: "Antigravity (agy)", Binary: "agy", Model: "default", Effort: "high",
+			InteractiveArgs: "", BatchArgs: "-p --output-format text",
+		}
+	case "omp":
+		spec = HarnessSpec{
+			ID: "omp", Title: "Oh My Pi (omp)", Binary: "omp", Model: "default", Effort: "high",
+			InteractiveArgs: "", BatchArgs: "-p",
+		}
+	default:
+		spec = HarnessSpec{
+			ID: "shell", Title: "Interactive Shell", Binary: "zsh", Model: "local", Effort: "none",
+			InteractiveArgs: "-l", BatchArgs: "-lc",
+		}
+	}
+	_, err := exec.LookPath(spec.Binary)
+	spec.Installed = err == nil
+	return spec
+}
+
+// HarnessFromRecord builds a HarnessSpec from a store `harness` record.
+func HarnessFromRecord(rec domain.Record) HarnessSpec {
+	base := BuiltinHarness(rec.ID)
+	if v := rec.StringProp("title"); v != "" {
+		base.Title = v
+	}
+	if v := rec.StringProp("binary"); v != "" {
+		base.Binary = v
+	}
+	if v := rec.StringProp("model"); v != "" {
+		base.Model = v
+	}
+	if v := rec.StringProp("effort"); v != "" {
+		base.Effort = v
+	}
+	if v := rec.StringProp("interactiveArgs"); v != "" {
+		base.InteractiveArgs = v
+	}
+	if v := rec.StringProp("batchArgs"); v != "" {
+		base.BatchArgs = v
+	}
+	_, err := exec.LookPath(base.Binary)
+	base.Installed = err == nil
+	return base
+}
+
+// SupportedHarnesses returns the four required CLI AI agents plus interactive shell.
+func SupportedHarnesses() []HarnessSpec {
+	ids := []string{"claude", "codex", "antigravity", "omp", "shell"}
+	out := make([]HarnessSpec, len(ids))
+	for i, id := range ids {
+		out[i] = BuiltinHarness(id)
+	}
+	return out
+}
+
+// BuildCommand constructs the argv slice for launching a harness interactively in a PTY.
+func (h HarnessSpec) BuildCommand(overrideCmd string, initialPrompt string) (string, []string) {
+	if strings.TrimSpace(overrideCmd) != "" {
+		return "sh", []string{"-c", overrideCmd}
+	}
+	var args []string
+	if strings.TrimSpace(h.InteractiveArgs) != "" {
+		args = append(args, strings.Fields(h.InteractiveArgs)...)
+	}
+	prompt := strings.TrimSpace(initialPrompt)
+	if prompt != "" && h.ID != "shell" {
+		switch h.ID {
+		case "antigravity":
+			// agy uses -i / --prompt-interactive to run an initial prompt and keep the session open.
+			args = append(args, "-i", prompt)
+		default:
+			// claude, codex, and omp accept the initial prompt as a positional argument.
+			args = append(args, prompt)
+		}
+	}
+	return h.Binary, args
+}

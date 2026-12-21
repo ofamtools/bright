@@ -1,0 +1,523 @@
+package store
+
+import (
+	"context"
+	"errors"
+
+	"bright/internal/domain"
+)
+
+// SeedDefaults ensures every built-in first-class noun, harness, minor mode,
+// theme, and setting exists in the store as inspectable, editable data.
+// Existing records are preserved so user edits are never overwritten.
+func SeedDefaults(ctx context.Context, s *Store) error {
+	for _, n := range defaultNouns() {
+		if err := ensure(ctx, s, "noun", n.Kind, map[string]any{
+			"plural":      n.Plural,
+			"icon":        n.Icon,
+			"color":       n.Color,
+			"description": n.Description,
+			"minorMode":   n.MinorMode,
+			"parentProp":  n.ParentProp,
+			"columns":     n.Columns,
+			"properties":  n.Properties,
+		}); err != nil {
+			return err
+		}
+	}
+
+	for id, props := range defaultHarnesses() {
+		if err := ensure(ctx, s, "harness", id, props); err != nil {
+			return err
+		}
+	}
+
+	for id, props := range defaultMinorModes() {
+		if err := ensure(ctx, s, "mode", id, props); err != nil {
+			return err
+		}
+	}
+
+	for id, props := range defaultThemes() {
+		if err := ensure(ctx, s, "theme", id, props); err != nil {
+			return err
+		}
+	}
+
+	for id, props := range defaultSettings() {
+		if err := ensure(ctx, s, "setting", id, props); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func ensure(ctx context.Context, s *Store, kind, id string, props map[string]any) error {
+	_, err := s.Get(ctx, domain.Ref{Kind: kind, ID: id})
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	_, err = s.Create(ctx, kind, id, props)
+	return err
+}
+
+func defaultNouns() []domain.NounSchema {
+	return []domain.NounSchema{
+		{
+			Kind:        "task",
+			Plural:      "Tasks",
+			Icon:        "◆",
+			Color:       "amber",
+			Description: "Hierarchical work items linked to agent panes, turns, pipelines, and context.",
+			MinorMode:   "minor.task",
+			ParentProp:  "parentId",
+			Columns:     []string{"title", "status", "priority", "harness", "level"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"todo", "in_progress", "review", "blocked", "done"}, Default: "todo"},
+				{Name: "priority", Type: domain.PropEnum, Options: []string{"p0", "p1", "p2", "p3"}, Default: "p1"},
+				{Name: "level", Type: domain.PropInt, Default: 1},
+				{Name: "parentId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "harness", Type: domain.PropRef, TargetKind: "harness", Default: "claude"},
+				{Name: "cwd", Type: domain.PropPath},
+				{Name: "notes", Type: domain.PropText},
+				{Name: "starred", Type: domain.PropBool, Default: false},
+			},
+		},
+		{
+			Kind:        "pane",
+			Plural:      "Agent Panes",
+			Icon:        "▸",
+			Color:       "violet",
+			Description: "Live multiplexed PTY sessions running CLI AI agents or shells.",
+			MinorMode:   "minor.pane",
+			Columns:     []string{"title", "harness", "model", "runStatus", "cwd"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
+				{Name: "model", Type: domain.PropString},
+				{Name: "runStatus", Type: domain.PropEnum, Options: []string{"running", "idle", "needs_input", "exited"}, Default: "idle"},
+				{Name: "command", Type: domain.PropString},
+				{Name: "cwd", Type: domain.PropPath},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "unread", Type: domain.PropBool, Default: false},
+				{Name: "pinned", Type: domain.PropBool, Default: false},
+			},
+		},
+		{
+			Kind:        "turn",
+			Plural:      "Feed Turns",
+			Icon:        "●",
+			Color:       "cyan",
+			Description: "Prompt and response turns streamed across all active agent sessions.",
+			MinorMode:   "minor.turn",
+			Columns:     []string{"role", "status", "harness", "prompt", "taskId"},
+			Properties: []domain.PropertySpec{
+				{Name: "role", Type: domain.PropEnum, Options: []string{"user", "agent", "system"}, Default: "user"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"working", "queued", "answered", "done", "failed"}, Default: "queued"},
+				{Name: "harness", Type: domain.PropString},
+				{Name: "prompt", Type: domain.PropText},
+				{Name: "response", Type: domain.PropText},
+				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "unread", Type: domain.PropBool, Default: true},
+				{Name: "pinned", Type: domain.PropBool, Default: false},
+				{Name: "starred", Type: domain.PropBool, Default: false},
+			},
+		},
+		{
+			Kind:        "pipeline",
+			Plural:      "Pipelines",
+			Icon:        "⚡",
+			Color:       "emerald",
+			Description: "Deterministic + AI task automation workflows mixing shell, gate, record, and agent steps.",
+			MinorMode:   "minor.pipeline",
+			Columns:     []string{"title", "status", "taskId", "lastRunId"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "description", Type: domain.PropText},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"ready", "running", "passed", "failed"}, Default: "ready"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "cwd", Type: domain.PropPath},
+				{Name: "steps", Type: domain.PropJSON},
+				{Name: "lastRunId", Type: domain.PropRef, TargetKind: "run"},
+			},
+		},
+		{
+			Kind:        "run",
+			Plural:      "Pipeline Runs",
+			Icon:        "⟳",
+			Color:       "blue",
+			Description: "Execution records for deterministic and agent-assisted pipeline runs.",
+			Columns:     []string{"pipelineId", "status", "currentStep", "summary"},
+			Properties: []domain.PropertySpec{
+				{Name: "pipelineId", Type: domain.PropRef, TargetKind: "pipeline"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"queued", "running", "passed", "failed", "cancelled"}},
+				{Name: "currentStep", Type: domain.PropString},
+				{Name: "summary", Type: domain.PropText},
+				{Name: "stepLogs", Type: domain.PropJSON},
+			},
+		},
+		{
+			Kind:        "pr",
+			Plural:      "Pull Requests",
+			Icon:        "⎇",
+			Color:       "magenta",
+			Description: "GitHub pull requests with custom PR minor-mode actions (diff, review, checkout, merge).",
+			MinorMode:   "minor.pr",
+			Columns:     []string{"title", "repo", "number", "status", "checks"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "repo", Type: domain.PropString},
+				{Name: "number", Type: domain.PropInt},
+				{Name: "branch", Type: domain.PropString},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"draft", "open", "approved", "merged", "closed"}, Default: "open"},
+				{Name: "checks", Type: domain.PropEnum, Options: []string{"pending", "passing", "failing"}, Default: "pending"},
+				{Name: "url", Type: domain.PropURL},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+			},
+		},
+		{
+			Kind:        "slack_message",
+			Plural:      "Slack Messages",
+			Icon:        "#",
+			Color:       "blue",
+			Description: "Slack threads and alerts with dedicated minor-mode actions (reply, promote to task, summarize).",
+			MinorMode:   "minor.slack_message",
+			Columns:     []string{"channel", "author", "title", "status", "unread"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "channel", Type: domain.PropString},
+				{Name: "author", Type: domain.PropString},
+				{Name: "body", Type: domain.PropText},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"open", "replied", "resolved"}, Default: "open"},
+				{Name: "unread", Type: domain.PropBool, Default: true},
+				{Name: "url", Type: domain.PropURL},
+			},
+		},
+		{
+			Kind:        "video",
+			Plural:      "Videos",
+			Icon:        "▶",
+			Color:       "rose",
+			Description: "Video files and recordings with media minor-mode actions (play, extract frames, transcribe, clip).",
+			MinorMode:   "minor.video",
+			Columns:     []string{"title", "duration", "resolution", "path", "status"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "duration", Type: domain.PropString},
+				{Name: "resolution", Type: domain.PropString},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"raw", "transcribed", "clipped", "published"}, Default: "raw"},
+				{Name: "transcript", Type: domain.PropText},
+			},
+		},
+		{
+			Kind:        "link",
+			Plural:      "Links",
+			Icon:        "↗",
+			Color:       "cyan",
+			Description: "Web links, docs, and references with link minor-mode actions (open, fetch, summarize, attach).",
+			MinorMode:   "minor.link",
+			Columns:     []string{"title", "url", "topic", "status"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "url", Type: domain.PropURL},
+				{Name: "topic", Type: domain.PropString},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"saved", "fetched", "summarized"}, Default: "saved"},
+				{Name: "summary", Type: domain.PropText},
+			},
+		},
+		{
+			Kind:        "harness",
+			Plural:      "Agent Harnesses",
+			Icon:        "⚙",
+			Color:       "violet",
+			Description: "Configured CLI AI agent runners (claude, codex, antigravity, omp, shell).",
+			Columns:     []string{"title", "binary", "model", "effort", "mode"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "binary", Type: domain.PropString},
+				{Name: "model", Type: domain.PropString},
+				{Name: "effort", Type: domain.PropString},
+				{Name: "mode", Type: domain.PropString},
+				{Name: "interactiveArgs", Type: domain.PropString},
+				{Name: "batchArgs", Type: domain.PropString},
+			},
+		},
+		{
+			Kind:        "mode",
+			Plural:      "Minor Modes",
+			Icon:        "λ",
+			Color:       "emerald",
+			Description: "Emacs-like stackable minor modes attaching contextual keybindings to focused element kinds.",
+			Columns:     []string{"title", "targetKind", "enabled", "priority"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "targetKind", Type: domain.PropString},
+				{Name: "enabled", Type: domain.PropBool, Default: true},
+				{Name: "priority", Type: domain.PropInt, Default: 50},
+				{Name: "description", Type: domain.PropText},
+			},
+		},
+		{
+			Kind:        "binding",
+			Plural:      "Keybindings",
+			Icon:        "⌘",
+			Color:       "amber",
+			Description: "Data-driven keybinding rows overriding or extending major and minor modes.",
+			Columns:     []string{"key", "mode", "action", "when", "label"},
+			Properties: []domain.PropertySpec{
+				{Name: "key", Type: domain.PropString},
+				{Name: "mode", Type: domain.PropString},
+				{Name: "action", Type: domain.PropString},
+				{Name: "when", Type: domain.PropString},
+				{Name: "label", Type: domain.PropString},
+				{Name: "args", Type: domain.PropJSON},
+			},
+		},
+		{
+			Kind:        "theme",
+			Plural:      "Themes",
+			Icon:        "◐",
+			Color:       "magenta",
+			Description: "Live-editable UI color token themes; editing repaints immediately.",
+			Columns:     []string{"title", "bg", "surface", "accent", "focus"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "bg", Type: domain.PropColor},
+				{Name: "surface", Type: domain.PropColor},
+				{Name: "accent", Type: domain.PropColor},
+				{Name: "focus", Type: domain.PropColor},
+				{Name: "text", Type: domain.PropColor},
+				{Name: "muted", Type: domain.PropColor},
+			},
+		},
+		{
+			Kind:        "setting",
+			Plural:      "Settings",
+			Icon:        "≡",
+			Color:       "blue",
+			Description: "App configuration settings stored as ordinary inspectable records.",
+			Columns:     []string{"title", "value", "category", "description"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "value", Type: domain.PropString},
+				{Name: "category", Type: domain.PropString},
+				{Name: "description", Type: domain.PropText},
+			},
+		},
+		{
+			Kind:        "noun",
+			Plural:      "Noun Schemas",
+			Icon:        "◈",
+			Color:       "violet",
+			Description: "First-class metadata defining every entity type in bright — create new nouns on the fly.",
+			Columns:     []string{"plural", "icon", "color", "minorMode", "description"},
+			Properties: []domain.PropertySpec{
+				{Name: "plural", Type: domain.PropString},
+				{Name: "icon", Type: domain.PropString},
+				{Name: "color", Type: domain.PropString},
+				{Name: "minorMode", Type: domain.PropString},
+				{Name: "parentProp", Type: domain.PropString},
+				{Name: "description", Type: domain.PropText},
+				{Name: "columns", Type: domain.PropJSON},
+				{Name: "properties", Type: domain.PropJSON},
+			},
+		},
+	}
+}
+
+func defaultHarnesses() map[string]map[string]any {
+	return map[string]map[string]any{
+		"claude": {
+			"title":           "Claude Code",
+			"binary":          "claude",
+			"model":           "default",
+			"effort":          "high",
+			"mode":            "pty",
+			"interactiveArgs": "",
+			"batchArgs":       "-p --output-format text",
+			"description":     "Anthropic Claude Code CLI agent",
+		},
+		"codex": {
+			"title":           "OpenAI Codex",
+			"binary":          "codex",
+			"model":           "default",
+			"effort":          "high",
+			"mode":            "pty",
+			"interactiveArgs": "",
+			"batchArgs":       "exec",
+			"description":     "OpenAI Codex CLI coding agent",
+		},
+		"antigravity": {
+			"title":           "Antigravity (agy)",
+			"binary":          "agy",
+			"model":           "default",
+			"effort":          "high",
+			"mode":            "pty",
+			"interactiveArgs": "",
+			"batchArgs":       "-p --output-format text",
+			"description":     "Google Antigravity CLI agent",
+		},
+		"omp": {
+			"title":           "Oh My Pi (omp)",
+			"binary":          "omp",
+			"model":           "default",
+			"effort":          "high",
+			"mode":            "pty",
+			"interactiveArgs": "",
+			"batchArgs":       "-p",
+			"description":     "Oh My Pi multi-model CLI agent",
+		},
+		"shell": {
+			"title":           "Interactive Shell",
+			"binary":          "zsh",
+			"model":           "local",
+			"effort":          "none",
+			"mode":            "pty",
+			"interactiveArgs": "-l",
+			"batchArgs":       "-lc",
+			"description":     "Local interactive shell pane",
+		},
+	}
+}
+
+func defaultMinorModes() map[string]map[string]any {
+	return map[string]map[string]any{
+		"minor.task": {
+			"title":       "Task Mode",
+			"targetKind":  "task",
+			"enabled":     true,
+			"priority":    60,
+			"description": "Contextual actions for task trees: dispatch agent, run pipeline, cycle status, add child task.",
+		},
+		"minor.pane": {
+			"title":       "Agent Pane Mode",
+			"targetKind":  "pane",
+			"enabled":     true,
+			"priority":    60,
+			"description": "Multiplexer pane controls: attach live PTY, prompt pane, assign task, stop/restart, change layout.",
+		},
+		"minor.turn": {
+			"title":       "Feed Turn Mode",
+			"targetKind":  "turn",
+			"enabled":     true,
+			"priority":    60,
+			"description": "Feed card controls: reply to turn, toggle read/star/pin, assign to task, summarize.",
+		},
+		"minor.pipeline": {
+			"title":       "Pipeline Mode",
+			"targetKind":  "pipeline",
+			"enabled":     true,
+			"priority":    60,
+			"description": "Automation controls: run deterministic+AI pipeline, inspect last run, add step.",
+		},
+		"minor.pr": {
+			"title":       "Pull Request Mode",
+			"targetKind":  "pr",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Custom PR actions: diff, review with AI agent, checkout branch, mark approved, open URL.",
+		},
+		"minor.slack_message": {
+			"title":       "Slack Message Mode",
+			"targetKind":  "slack_message",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Custom Slack actions: reply, promote message to task, summarize with agent, mark resolved.",
+		},
+		"minor.video": {
+			"title":       "Video Media Mode",
+			"targetKind":  "video",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Custom video actions: play, extract keyframes, transcribe, create clip task.",
+		},
+		"minor.link": {
+			"title":       "Link Reference Mode",
+			"targetKind":  "link",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Custom link actions: open in browser, fetch metadata, summarize with agent, attach to task.",
+		},
+	}
+}
+
+func defaultThemes() map[string]map[string]any {
+	return map[string]map[string]any{
+		"obsidian": {
+			"title":   "Obsidian Violet",
+			"bg":      "#11111B",
+			"surface": "#181825",
+			"accent":  "#A78BFA",
+			"focus":   "#EC4899",
+			"text":    "#E2E8F0",
+			"muted":   "#64748B",
+		},
+		"midnight": {
+			"title":   "Midnight Cyan",
+			"bg":      "#0B1120",
+			"surface": "#131C31",
+			"accent":  "#38BDF8",
+			"focus":   "#F59E0B",
+			"text":    "#F1F5F9",
+			"muted":   "#64748B",
+		},
+		"emerald": {
+			"title":   "Emerald Terminal",
+			"bg":      "#0B1312",
+			"surface": "#121E1C",
+			"accent":  "#34D399",
+			"focus":   "#A78BFA",
+			"text":    "#ECFDF5",
+			"muted":   "#6B7280",
+		},
+	}
+}
+
+func defaultSettings() map[string]map[string]any {
+	return map[string]map[string]any{
+		"ui.theme": {
+			"title":       "Active Theme",
+			"value":       "obsidian",
+			"category":    "appearance",
+			"description": "Name of active theme record (obsidian, midnight, emerald).",
+		},
+		"ui.inspector": {
+			"title":       "Show Inspector Drawer",
+			"value":       "true",
+			"category":    "layout",
+			"description": "Display live right-hand Inspector showing Top Actions and editable Properties.",
+		},
+		"ui.fps_cap": {
+			"title":       "Frame Rate Cap (Hz)",
+			"value":       "60",
+			"category":    "performance",
+			"description": "Maximum coalesced PTY redraw frequency to guarantee zero terminal lag.",
+		},
+		"mux.layout": {
+			"title":       "Multiplexer Layout",
+			"value":       "grid",
+			"category":    "multiplexer",
+			"description": "Default multi-agent terminal layout (grid, columns, stack, focus).",
+		},
+		"mux.leader": {
+			"title":       "Terminal Leader Key",
+			"value":       "ctrl+a",
+			"category":    "multiplexer",
+			"description": "Leader prefix inside live PTY passthrough mode that mirrors outside keys.",
+		},
+		"agent.default_harness": {
+			"title":       "Default Agent Harness",
+			"value":       "claude",
+			"category":    "agents",
+			"description": "Default harness when composing new prompts (claude, codex, antigravity, omp).",
+		},
+	}
+}
