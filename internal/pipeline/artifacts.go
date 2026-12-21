@@ -16,30 +16,33 @@ import (
 	"bright/internal/store"
 )
 
-// StepArtifactEntry records one stage's disk output path and explicitly reported artifacts.
+// StepArtifactEntry records one stage's status, summary, disk output path, and reported artifacts.
 type StepArtifactEntry struct {
 	Index      int      `json:"index"`
 	StepID     string   `json:"stepId"`
 	Name       string   `json:"name"`
 	Kind       string   `json:"kind"`
 	Status     string   `json:"status"`
+	Summary    string   `json:"summary,omitempty"`
 	OutputPath string   `json:"outputPath,omitempty"`
 	Artifacts  []string `json:"artifacts,omitempty"`
 }
 
 // RunManifest is the structured JSON handoff written to disk for every pipeline run
-// so downstream stages read deterministic file paths rather than scraping scrollback.
+// so downstream stages read deterministic task details and file paths rather than scraping scrollback.
 type RunManifest struct {
 	RunID        string              `json:"runId"`
 	PipelineID   string              `json:"pipelineId"`
 	TaskID       string              `json:"taskId,omitempty"`
 	TaskTitle    string              `json:"taskTitle,omitempty"`
+	Task         *TaskManifest       `json:"task,omitempty"`
 	Cwd          string              `json:"cwd,omitempty"`
 	RepoID       string              `json:"repoId,omitempty"`
 	WorktreeID   string              `json:"worktreeId,omitempty"`
 	WorktreePath string              `json:"worktreePath,omitempty"`
 	Branch       string              `json:"branch,omitempty"`
 	ArtifactsDir string              `json:"artifactsDir"`
+	ManifestPath string              `json:"manifestPath,omitempty"`
 	UpdatedAt    string              `json:"updatedAt"`
 	Steps        []StepArtifactEntry `json:"steps"`
 	AllArtifacts []string            `json:"allArtifacts,omitempty"`
@@ -91,17 +94,29 @@ func WriteManifest(dir string, m RunManifest) string {
 	if dir == "" {
 		return ""
 	}
-	_ = os.MkdirAll(dir, 0o755)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return ""
+	}
+	m.ManifestPath = filepath.Join(dir, "manifest.json")
 	m.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	raw, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return ""
 	}
-	fullPath := filepath.Join(dir, "manifest.json")
-	if err := os.WriteFile(fullPath, raw, 0o644); err != nil {
+	tmp, err := os.CreateTemp(dir, "manifest-*.tmp")
+	if err != nil {
 		return ""
 	}
-	return fullPath
+	name := tmp.Name()
+	defer os.Remove(name)
+	_, err = tmp.Write(append(raw, '\n'))
+	if closeErr := tmp.Close(); err != nil || closeErr != nil {
+		return ""
+	}
+	if os.Chmod(name, 0o644) != nil || os.Rename(name, m.ManifestPath) != nil {
+		return ""
+	}
+	return m.ManifestPath
 }
 
 // ParseArtifactPaths normalizes comma/newline-separated string or []any/[]string path lists.
