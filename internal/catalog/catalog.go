@@ -45,9 +45,10 @@ type ActionSpec struct {
 
 // Catalog holds the live registry of all ActionSpecs. Strictly encapsulated.
 type Catalog struct {
-	mu      sync.RWMutex
-	actions map[string]ActionSpec
-	order   []string
+	mu       sync.RWMutex
+	actions  map[string]ActionSpec
+	order    []string
+	bindings []DefaultBinding
 }
 
 // New creates an empty Catalog.
@@ -62,6 +63,11 @@ func NewDefault() *Catalog {
 	c := New()
 	for _, spec := range BuiltinActions() {
 		_ = c.Register(spec)
+	}
+	for _, b := range BuiltinBindings() {
+		if err := c.RegisterBinding(b); err != nil {
+			panic(err)
+		}
 	}
 	return c
 }

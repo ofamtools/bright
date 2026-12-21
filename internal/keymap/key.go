@@ -125,6 +125,10 @@ func decodeCSI(seq []byte) Key {
 		return Key{Name: "end", Raw: raw}
 	case "Z":
 		return Key{Name: "backtab", Raw: raw}
+	case "3;5~":
+		return Key{Name: "ctrl+delete", Raw: raw}
+	case "3;3~":
+		return Key{Name: "alt+delete", Raw: raw}
 	case "3~":
 		return Key{Name: "delete", Raw: raw}
 	case "5~":

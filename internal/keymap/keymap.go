@@ -1,6 +1,9 @@
 package keymap
 
 import (
+	"encoding/json"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -11,15 +14,7 @@ import (
 
 // Binding maps a key sequence in a major or minor mode (optionally guarded by a `when`
 // predicate over domain.Facts) to an Action ID and optional static args.
-type Binding struct {
-	Key      string         `json:"key"`
-	Mode     string         `json:"mode"`
-	Action   string         `json:"action"`
-	Label    string         `json:"label"`
-	When     string         `json:"when,omitempty"`
-	Args     map[string]any `json:"args,omitempty"`
-	Priority int            `json:"priority"`
-}
+type Binding = catalog.DefaultBinding
 
 // MatchResult describes the result of feeding a key into the Resolver.
 type MatchResult struct {
@@ -49,56 +44,83 @@ func NewResolver(cat *catalog.Catalog, customRecords []domain.Record) *Resolver 
 // Reload rebuilds the binding table from Catalog defaults + store `binding` records.
 func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 	var list []Binding
+	byID := map[string]int{}
+	add := func(b Binding) {
+		b.Key = normalizeSeq(b.Key)
+		if b.Mode == "" {
+			b.Mode = "normal"
+		}
+		if b.Priority <= 0 {
+			b.Priority = 10
+			if strings.HasPrefix(b.Mode, "minor.") {
+				b.Priority = 60
+			}
+		}
+		if b.ID != "" {
+			if i, exists := byID[b.ID]; exists {
+				list[i] = b
+				return
+			}
+			byID[b.ID] = len(list)
+		}
+		list = append(list, b)
+	}
 	if cat != nil {
 		for _, spec := range cat.All() {
-			if strings.TrimSpace(spec.DefaultKey) == "" {
-				continue
+			if strings.TrimSpace(spec.DefaultKey) != "" {
+				add(Binding{ID: "spec." + spec.ID, Key: spec.DefaultKey, Mode: spec.Mode, Action: spec.ID, Label: spec.ShortLabel, When: spec.When})
 			}
-			prio := 10
-			if strings.HasPrefix(spec.Mode, "minor.") {
-				prio = 60
-			}
-			list = append(list, Binding{
-				Key:      normalizeSeq(spec.DefaultKey),
-				Mode:     spec.Mode,
-				Action:   spec.ID,
-				Label:    spec.ShortLabel,
-				When:     spec.When,
-				Priority: prio,
-			})
+		}
+		for _, b := range cat.DefaultBindings() {
+			add(b)
 		}
 	}
-	// Custom bindings from the database override built-in defaults (higher priority).
 	for _, rec := range customRecords {
-		k := normalizeSeq(rec.StringProp("key"))
-		act := strings.TrimSpace(rec.StringProp("action"))
-		if k == "" || act == "" {
+		i, exists := byID[rec.ID]
+		if enabled, ok := rec.Props["enabled"].(bool); ok && !enabled {
+			if exists {
+				list[i].Key = ""
+			}
 			continue
 		}
-		mode := rec.StringProp("mode")
-		if mode == "" {
-			mode = "normal"
+		key, action := rec.StringProp("key"), strings.TrimSpace(rec.StringProp("action"))
+		if strings.TrimSpace(key) == "" || action == "" {
+			continue
 		}
 		label := rec.StringProp("label")
 		if label == "" {
-			label = act
+			label = action
 		}
-		list = append(list, Binding{
-			Key:      k,
-			Mode:     mode,
-			Action:   act,
-			Label:    label,
-			When:     rec.StringProp("when"),
-			Priority: 100,
-		})
+		prio := rec.IntProp("priority")
+		if prio <= 0 {
+			if !rec.BoolProp("builtin") {
+				prio = 100
+			} else if exists {
+				prio = list[i].Priority
+			}
+		}
+		var args map[string]any
+		switch raw := rec.Props["args"].(type) {
+		case map[string]any:
+			args = maps.Clone(raw)
+		case string:
+			if err := json.Unmarshal([]byte(raw), &args); err != nil {
+				args = nil
+			}
+		}
+		add(Binding{ID: rec.ID, Key: key, Mode: rec.StringProp("mode"), Action: action, Label: label, When: rec.StringProp("when"), Args: args, Priority: prio})
 	}
+	list = slices.DeleteFunc(list, func(b Binding) bool { return b.Key == "" })
 
 	// Sort descending by priority so minor modes and user overrides win deterministically.
 	sort.SliceStable(list, func(i, j int) bool {
 		if list[i].Priority != list[j].Priority {
 			return list[i].Priority > list[j].Priority
 		}
-		return list[i].Key < list[j].Key
+		if list[i].Key != list[j].Key {
+			return list[i].Key < list[j].Key
+		}
+		return list[i].ID < list[j].ID
 	})
 
 	r.mu.Lock()

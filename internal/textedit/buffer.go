@@ -1,8 +1,11 @@
 package textedit
 
 import (
+	"sync"
 	"unicode"
 
+	"bright/internal/catalog"
+	"bright/internal/domain"
 	"bright/internal/keymap"
 )
 
@@ -116,46 +119,69 @@ func (b *Buffer) ClampNormal() {
 	}
 }
 
-// HandleReadline applies GNU Readline insert-mode keybindings and printable text input.
-// Returns true if the key was consumed.
+var defaultReadline = sync.OnceValue(func() map[string]string {
+	r := keymap.NewResolver(catalog.NewDefault(), nil)
+	ops := map[string]string{}
+	for _, binding := range r.ActiveBindings(domain.Facts{MajorMode: "insert"}) {
+		if binding.Action == "ui.readline" {
+			ops[binding.Key], _ = binding.Args["operation"].(string)
+		}
+	}
+	return ops
+})
+
+// HandleReadline is the standalone buffer entry point. Application input
+// resolves live user bindings before calling ApplyReadline directly.
 func (b *Buffer) HandleReadline(k keymap.Key) bool {
-	switch k.Name {
-	case "ctrl+a", "home":
+	if op, ok := defaultReadline()[k.Name]; ok {
+		return b.ApplyReadline(op)
+	}
+	if k.Rune != 0 {
+		b.insertRunes([]rune{k.Rune})
+		return true
+	}
+	return false
+}
+
+// ApplyReadline applies a semantic editing operation to this buffer.
+func (b *Buffer) ApplyReadline(op string) bool {
+	switch op {
+	case "start":
 		b.cursor = 0
 		return true
-	case "ctrl+e", "end":
+	case "end":
 		b.cursor = len(b.runes)
 		return true
-	case "ctrl+b", "left":
+	case "left":
 		if b.cursor > 0 {
 			b.cursor--
 		}
 		return true
-	case "ctrl+f", "right":
+	case "right":
 		if b.cursor < len(b.runes) {
 			b.cursor++
 		}
 		return true
-	case "alt+b", "ctrl+left", "alt+left":
+	case "word-left":
 		b.cursor = b.prevWordPos(b.cursor)
 		return true
-	case "alt+f", "ctrl+right", "alt+right":
+	case "word-right":
 		b.cursor = b.nextWordEndPos(b.cursor)
 		return true
-	case "backspace", "ctrl+h":
+	case "backspace":
 		if b.cursor > 0 {
 			b.pushUndo()
 			b.runes = append(b.runes[:b.cursor-1], b.runes[b.cursor:]...)
 			b.cursor--
 		}
 		return true
-	case "delete", "ctrl+d":
+	case "delete":
 		if b.cursor < len(b.runes) {
 			b.pushUndo()
 			b.runes = append(b.runes[:b.cursor], b.runes[b.cursor+1:]...)
 		}
 		return true
-	case "ctrl+w", "alt+backspace":
+	case "kill-word":
 		if b.cursor > 0 {
 			b.pushUndo()
 			start := b.prevWordPos(b.cursor)
@@ -164,7 +190,7 @@ func (b *Buffer) HandleReadline(k keymap.Key) bool {
 			b.cursor = start
 		}
 		return true
-	case "alt+d":
+	case "kill-next":
 		if b.cursor < len(b.runes) {
 			b.pushUndo()
 			end := b.nextWordEndPos(b.cursor)
@@ -172,7 +198,7 @@ func (b *Buffer) HandleReadline(k keymap.Key) bool {
 			b.runes = append(b.runes[:b.cursor], b.runes[end:]...)
 		}
 		return true
-	case "ctrl+u":
+	case "kill-start":
 		if b.cursor > 0 {
 			b.pushUndo()
 			b.killRing = string(b.runes[:b.cursor])
@@ -180,23 +206,23 @@ func (b *Buffer) HandleReadline(k keymap.Key) bool {
 			b.cursor = 0
 		}
 		return true
-	case "ctrl+k":
+	case "kill-end":
 		if b.cursor < len(b.runes) {
 			b.pushUndo()
 			b.killRing = string(b.runes[b.cursor:])
 			b.runes = b.runes[:b.cursor]
 		}
 		return true
-	case "ctrl+y":
+	case "yank":
 		if b.killRing != "" {
 			b.pushUndo()
 			b.insertRunes([]rune(b.killRing))
 		}
 		return true
-	case "ctrl+_":
+	case "undo":
 		b.Undo()
 		return true
-	case "ctrl+t":
+	case "transpose":
 		if len(b.runes) >= 2 && b.cursor > 0 {
 			b.pushUndo()
 			pos := b.cursor
@@ -211,10 +237,6 @@ func (b *Buffer) HandleReadline(k keymap.Key) bool {
 		return true
 	}
 
-	if k.Rune != 0 {
-		b.insertRunes([]rune{k.Rune})
-		return true
-	}
 	return false
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"bright/internal/catalog"
 	"bright/internal/domain"
 )
 
@@ -21,6 +22,15 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 			"parentProp":  n.ParentProp,
 			"columns":     n.Columns,
 			"properties":  n.Properties,
+		}); err != nil {
+			return err
+		}
+	}
+
+	for _, b := range catalog.BuiltinBindings() {
+		if err := ensure(ctx, s, "binding", b.ID, map[string]any{
+			"key": b.Key, "mode": b.Mode, "action": b.Action, "when": b.When,
+			"label": b.Label, "args": b.Args, "priority": b.Priority, "enabled": true, "builtin": true,
 		}); err != nil {
 			return err
 		}
@@ -542,6 +552,9 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "action", Type: domain.PropString},
 				{Name: "when", Type: domain.PropString},
 				{Name: "label", Type: domain.PropString},
+				{Name: "enabled", Type: domain.PropBool, Default: true},
+				{Name: "priority", Type: domain.PropInt, Default: 0},
+				{Name: "builtin", Type: domain.PropBool, Default: false},
 				{Name: "args", Type: domain.PropJSON},
 			},
 		},

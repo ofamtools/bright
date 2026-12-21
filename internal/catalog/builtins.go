@@ -9,6 +9,24 @@ package catalog
 //  5. MCP Server Tools ('bright mcp serve')
 func BuiltinActions() []ActionSpec {
 	return []ActionSpec{
+		{
+			ID: "ui.motion", Noun: "ui", Verb: "motion", Tier: "atomic", Mode: "normal",
+			Title: "Move selection", ShortLabel: "move", Description: "Move by a relative distance or jump to a position.",
+			Params: []ParamSpec{
+				{Name: "unit", Type: "string", Required: true, Enum: []string{"row", "item", "column", "first", "last", "start", "end", "half", "screen", "viewport_top", "viewport_mid", "viewport_bottom"}},
+				{Name: "delta", Type: "int", Default: 1},
+				{Name: "count", Type: "int", Default: 1},
+				{Name: "hasCount", Type: "bool", Default: false},
+				{Name: "firstNonBlank", Type: "bool", Default: false},
+			},
+		},
+		{
+			ID: "ui.readline", Noun: "ui", Verb: "readline", Tier: "atomic", Mode: "insert",
+			Title: "Readline text edit", ShortLabel: "readline", Description: "Apply an editing operation to the active input.",
+			Params: []ParamSpec{
+				{Name: "operation", Type: "string", Required: true, Enum: []string{"start", "end", "left", "right", "word-left", "word-right", "backspace", "delete", "kill-word", "kill-next", "kill-start", "kill-end", "yank", "transpose", "undo", "previous", "next"}},
+			},
+		},
 		// --- Universal Atomic Record & Schema Actions ---
 		{
 			ID: "record.list", Noun: "record", Verb: "list",
