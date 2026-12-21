@@ -29,7 +29,7 @@ func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
 	if a.ui.agentZoom {
 		wx = a.screen.DrawBadge(wx, r.Y, r.X+r.W-2, "ZOOMED (z)", pal.Bg, pal.Amber, true) + 2
 	}
-	a.screen.DrawTruncated(wx, r.Y, r.X+r.W-wx-2, "W switch workspace · z zoom · g L layout · ctrl+w l pane artifacts · n spawn · d close", pal.Muted, pal.Surface, 0)
+	a.screen.DrawTruncated(wx, r.Y, r.X+r.W-wx-2, "W workspace · g a pick pane · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
 
 	body := render.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: r.H - 1}
 	panes := a.visibleWorkspacePanes()

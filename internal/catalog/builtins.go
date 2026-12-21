@@ -236,6 +236,26 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "task.pick_status", Noun: "task", Verb: "pick_status",
+			Title: "Pick task status", Description: "Open fuzzy picker to set task status directly (todo, in_progress, review, blocked, done).",
+			Tier: "atomic", Mode: "minor.task", DefaultKey: "S", ShortLabel: "pick status",
+			When: "focusedKind==task",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
+				{Name: "status", Type: "string", Enum: []string{"todo", "in_progress", "review", "blocked", "done"}},
+			},
+		},
+		{
+			ID: "task.pick_priority", Noun: "task", Verb: "pick_priority",
+			Title: "Pick task priority", Description: "Open fuzzy picker to set task priority directly (p0, p1, p2, p3).",
+			Tier: "atomic", Mode: "minor.task", DefaultKey: "P", ShortLabel: "pick priority",
+			When: "focusedKind==task",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
+				{Name: "priority", Type: "string", Enum: []string{"p0", "p1", "p2", "p3"}},
+			},
+		},
+		{
 			ID: "task.complete", Noun: "task", Verb: "complete",
 			Title: "Complete task tree", Description: "Mark a task (and by default its entire descendant subtask tree) done.",
 			Tier: "mid", Mode: "minor.task",
@@ -338,6 +358,22 @@ func BuiltinActions() []ActionSpec {
 			ID: "pane.cycle_layout", Noun: "pane", Verb: "cycle_layout",
 			Title: "Cycle mux layout", Description: "Switch simultaneous multi-agent screen layout (grid / columns / stack / focus).",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g L", ShortLabel: "layout",
+		},
+		{
+			ID: "pane.pick_layout", Noun: "pane", Verb: "pick_layout",
+			Title: "Pick mux layout", Description: "Open fuzzy picker to select a multi-agent screen layout directly (grid, columns, stack, focus).",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g l", ShortLabel: "pick layout",
+			Params: []ParamSpec{
+				{Name: "layout", Type: "string", Enum: []string{"grid", "columns", "stack", "focus"}},
+			},
+		},
+		{
+			ID: "pane.pick", Noun: "pane", Verb: "pick",
+			Title: "Pick live agent pane", Description: "Open fuzzy picker to jump directly to any live multiplexed agent pane.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g a", ShortLabel: "pick pane",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "pane"},
+			},
 		},
 		{
 			ID: "pane.zoom", Noun: "pane", Verb: "zoom",
@@ -493,6 +529,14 @@ func BuiltinActions() []ActionSpec {
 			ID: "pipeline.list", Noun: "pipeline", Verb: "list",
 			Title: "List pipelines", Description: "List all configured deterministic and AI pipelines.",
 			Tier: "atomic", Mode: "minor.pipeline",
+		},
+		{
+			ID: "pipeline.pick", Noun: "pipeline", Verb: "pick",
+			Title: "Pick pipeline", Description: "Open fuzzy picker to jump directly to any configured pipeline.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g k", ShortLabel: "pick pipeline",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "pipeline"},
+			},
 		},
 		{
 			ID: "pipeline.run", Noun: "pipeline", Verb: "run",
@@ -803,6 +847,15 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 		{
+			ID: "pomodoro.pick", Noun: "pomodoro", Verb: "pick",
+			Title: "Pick Pomodoro mode / timer", Description: "Open fuzzy picker to choose a Pomodoro timer or set its exact state (focus, break, paused, stopped).",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g P", ShortLabel: "pick pomo",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "pomodoro"},
+				{Name: "state", Type: "string", Enum: []string{"focus", "break", "paused", "stopped"}},
+			},
+		},
+		{
 			ID: "pomodoro.reset", Noun: "pomodoro", Verb: "reset",
 			Title: "Reset Pomodoro", Description: "Reset Pomodoro countdown to full focusMinutes.",
 			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "R", ShortLabel: "reset pomo",
@@ -826,6 +879,12 @@ func BuiltinActions() []ActionSpec {
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config"}}},
+		},
+		{
+			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",
+			Title: "Pick page / tab / noun", Description: "Open fuzzy picker to jump directly to any workspace page, Config tab, or Data noun table.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g j", ShortLabel: "pick page",
+			Params: []ParamSpec{{Name: "page", Type: "string"}},
 		},
 		{
 			ID: "ui.palette.open", Noun: "ui", Verb: "palette",
@@ -942,6 +1001,12 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.theme.cycle", Noun: "ui", Verb: "cycle_theme",
 			Title: "Cycle theme", Description: "Cycle active color theme and repaint immediately.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g t", ShortLabel: "theme",
+		},
+		{
+			ID: "ui.theme.pick", Noun: "ui", Verb: "pick_theme",
+			Title: "Pick theme", Description: "Open fuzzy picker to select any color theme directly and repaint immediately.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g T", ShortLabel: "pick theme",
+			Params: []ParamSpec{{Name: "theme", Type: "ref", TargetKind: "theme"}},
 		},
 		{
 			ID: "ui.minor_mode.toggle", Noun: "ui", Verb: "toggle_minor_mode",

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mattn/go-runewidth"
@@ -18,6 +19,8 @@ const (
 	stateCSI
 	stateOSC
 	stateOSCESC
+	stateString    // DCS (ESC P), APC (ESC _), PM (ESC ^), SOS (ESC X)
+	stateStringESC // saw ESC inside DCS/APC/PM/SOS waiting for '\'
 	stateCharset
 )
 
@@ -54,7 +57,18 @@ type Terminal struct {
 	attrs         Attr
 	cursorVisible bool
 	wrapPending   bool
+	lastRune      rune
 	title         string
+
+	// DEC Mode 2026 synchronized output buffer prevents mid-frame tearing on Ink/agy/claude/codex.
+	syncMode   bool
+	syncStart  time.Time
+	syncCells  []Cell
+	syncCols   int
+	syncRows   int
+	syncCurX   int
+	syncCurY   int
+	syncCurVis bool
 
 	scrollback [][]Cell
 	maxScroll  int
@@ -124,13 +138,11 @@ func (t *Terminal) Resize(cols, rows int) {
 	t.rows = rows
 	t.scrollTop = 0
 	t.scrollBot = rows - 1
-	if t.curX >= cols {
-		t.curX = cols - 1
-	}
-	if t.curY >= rows {
-		t.curY = rows - 1
-	}
+	t.curX = clamp(t.curX, 0, cols-1)
+	t.curY = clamp(t.curY, 0, rows-1)
 	t.wrapPending = false
+	t.syncMode = false
+	t.syncCells = nil
 	t.epoch.Add(1)
 }
 
@@ -152,6 +164,25 @@ func (t *Terminal) Write(p []byte) (int, error) {
 func (t *Terminal) Snapshot(dst []Cell) Snapshot {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
+	if t.syncMode && len(t.syncCells) == t.syncCols*t.syncRows && time.Since(t.syncStart) < 120*time.Millisecond {
+		n := len(t.syncCells)
+		if cap(dst) < n {
+			dst = make([]Cell, n)
+		} else {
+			dst = dst[:n]
+		}
+		copy(dst, t.syncCells)
+		return Snapshot{
+			Cols:          t.syncCols,
+			Rows:          t.syncRows,
+			CursorX:       t.syncCurX,
+			CursorY:       t.syncCurY,
+			CursorVisible: t.syncCurVis,
+			Title:         t.title,
+			Epoch:         t.epoch.Load(),
+			Cells:         dst,
+		}
+	}
 	n := t.cols * t.rows
 	if cap(dst) < n {
 		dst = make([]Cell, n)
@@ -244,9 +275,22 @@ func (t *Terminal) feedByte(b byte) {
 		if b == '\\' {
 			t.applyOSC()
 			t.state = stateGround
+		} else if b == 0x1b {
+			// Stay in stateOSCESC waiting for '\'
 		} else {
-			t.state = stateOSC
-			t.oscBuf = append(t.oscBuf, 0x1b, b)
+			// Unterminated OSC aborted by a new ESC sequence (e.g. ESC [): dispatch the new ESC cleanly.
+			t.state = stateESC
+			t.feedESC(b)
+		}
+	case stateString:
+		if b == 0x1b {
+			t.state = stateStringESC
+		}
+	case stateStringESC:
+		if b == '\\' {
+			t.state = stateGround
+		} else if b != 0x1b {
+			t.state = stateString
 		}
 	case stateCharset:
 		t.state = stateGround
@@ -311,7 +355,10 @@ func (t *Terminal) feedESC(b byte) {
 	case ']':
 		t.oscBuf = t.oscBuf[:0]
 		t.state = stateOSC
-	case '(', ')', '*', '+':
+	case 'P', '_', '^', 'X':
+		// DCS, APC, PM, SOS string sequences — consume cleanly until ST (ESC \).
+		t.state = stateString
+	case '(', ')', '*', '+', '#':
 		t.state = stateCharset
 	case '7':
 		t.savedX, t.savedY = t.curX, t.curY
@@ -319,6 +366,11 @@ func (t *Terminal) feedESC(b byte) {
 	case '8':
 		t.curX, t.curY = clamp(t.savedX, 0, t.cols-1), clamp(t.savedY, 0, t.rows-1)
 		t.wrapPending = false
+		t.state = stateGround
+	case 'E':
+		// NEL: Next Line (CR + LF)
+		t.curX = 0
+		t.lineFeed()
 		t.state = stateGround
 	case 'M':
 		t.reverseIndex()
@@ -329,12 +381,39 @@ func (t *Terminal) feedESC(b byte) {
 	case 'c':
 		t.reset()
 		t.state = stateGround
+	case '=', '>':
+		// Application / normal keypad mode
+		t.state = stateGround
 	default:
 		t.state = stateGround
 	}
 }
 
 func (t *Terminal) feedCSI(b byte) {
+	// C0 controls inside CSI execute immediately without aborting the sequence (ECMA-48).
+	switch b {
+	case 0x18, 0x1a:
+		t.state = stateGround
+		return
+	case 0x1b:
+		t.state = stateESC
+		return
+	case '\r':
+		t.curX = 0
+		t.wrapPending = false
+		return
+	case '\n', 0x0b, 0x0c:
+		t.lineFeed()
+		return
+	case '\b':
+		t.wrapPending = false
+		if t.curX > 0 {
+			t.curX--
+		}
+		return
+	case 0x07, 0x00:
+		return
+	}
 	if b >= 0x40 && b <= 0x7e {
 		t.applyCSI(b, string(t.csiBuf))
 		t.state = stateGround
@@ -387,23 +466,47 @@ func (t *Terminal) applyOSC() {
 	}
 }
 
+// sanitizeWideOverwrite ensures overwriting cell (x, y) never leaves an orphaned
+// wide-character lead cell (Width==2) or continuation cell (Width==0) in the row.
+func (t *Terminal) sanitizeWideOverwrite(grid []Cell, x, y int, blank Cell) {
+	if y < 0 || y >= t.rows || x < 0 || x >= t.cols {
+		return
+	}
+	rowOff := y * t.cols
+	cur := grid[rowOff+x]
+	if cur.Width == 2 && x+1 < t.cols {
+		grid[rowOff+x+1] = blank
+	} else if cur.Width == 0 && x-1 >= 0 {
+		grid[rowOff+x-1] = blank
+	}
+}
+
 func (t *Terminal) putRune(r rune) {
 	w := runewidth.RuneWidth(r)
 	if w <= 0 {
 		return
 	}
+	t.lastRune = r
 	if t.wrapPending {
 		t.curX = 0
 		t.lineFeed()
 		t.wrapPending = false
 	}
+	blank := BlankCell(t.fg, t.bg, 0)
 	if w == 2 && t.curX == t.cols-1 {
+		grid := t.activeGrid()
+		t.sanitizeWideOverwrite(grid, t.curX, t.curY, blank)
+		grid[t.curY*t.cols+t.curX] = blank
 		t.curX = 0
 		t.lineFeed()
 	}
 	grid := t.activeGrid()
 	idx := t.curY*t.cols + t.curX
 	if idx >= 0 && idx < len(grid) {
+		t.sanitizeWideOverwrite(grid, t.curX, t.curY, blank)
+		if w == 2 && t.curX+1 < t.cols {
+			t.sanitizeWideOverwrite(grid, t.curX+1, t.curY, blank)
+		}
 		grid[idx] = Cell{Rune: r, FG: t.fg, BG: t.bg, Attrs: t.attrs, Width: uint8(w)}
 		if w == 2 && t.curX+1 < t.cols {
 			grid[idx+1] = Cell{Rune: 0, FG: t.fg, BG: t.bg, Attrs: t.attrs, Width: 0}
@@ -485,16 +588,24 @@ func (t *Terminal) scrollDown(n int) {
 	}
 }
 
-func (t *Terminal) applyCSI(final byte, paramStr string) {
-	private := false
-	secondary := false
-	if strings.HasPrefix(paramStr, "?") {
-		private = true
-		paramStr = paramStr[1:]
-	} else if strings.HasPrefix(paramStr, ">") {
-		secondary = true
-		paramStr = paramStr[1:]
+func (t *Terminal) applyCSI(final byte, raw string) {
+	// Parse ECMA-48 CSI components: optional prefix (`?`, `>`, `<`, `=`),
+	// parameter bytes (`0-9`, `;`, `:`), and optional intermediate bytes (`0x20..0x2f`).
+	var prefix byte
+	if len(raw) > 0 && (raw[0] == '?' || raw[0] == '>' || raw[0] == '<' || raw[0] == '=') {
+		prefix = raw[0]
+		raw = raw[1:]
 	}
+	paramStr := raw
+	inter := ""
+	for i := 0; i < len(raw); i++ {
+		if raw[i] >= 0x20 && raw[i] <= 0x2f {
+			paramStr = raw[:i]
+			inter = raw[i:]
+			break
+		}
+	}
+
 	params := parseCSIParams(paramStr)
 	p0 := func(def int) int {
 		if len(params) == 0 || params[0] == 0 {
@@ -503,14 +614,54 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 		return params[0]
 	}
 
-	if secondary {
-		if final == 'c' {
+	if prefix == '>' {
+		if final == 'c' && inter == "" {
 			t.reply([]byte("\x1b[>1;10;0c"))
 		}
 		return
 	}
+	// Ignore Kitty keyboard push/pop/set (`<`, `=`) and unknown private prefixes —
+	// crucially prevents `CSI < u` from colliding with `CSI u` (Restore Cursor)!
+	if prefix == '<' || prefix == '=' {
+		return
+	}
 
-	if private {
+	if prefix == '?' {
+		if inter == "$" && final == 'p' {
+			// DECRQM: Query DEC Private Mode
+			mode := 0
+			if len(params) > 0 {
+				mode = params[0]
+			}
+			state := 0 // 0=not recognized, 1=set, 2=reset
+			switch mode {
+			case 25:
+				if t.cursorVisible {
+					state = 1
+				} else {
+					state = 2
+				}
+			case 1049, 47, 1047:
+				if t.inAlt {
+					state = 1
+				} else {
+					state = 2
+				}
+			case 2026:
+				if t.syncMode {
+					state = 1
+				} else {
+					state = 2
+				}
+			case 2004:
+				state = 2
+			}
+			t.reply([]byte("\x1b[?" + strconv.Itoa(mode) + ";" + strconv.Itoa(state) + "$y"))
+			return
+		}
+		if inter != "" {
+			return
+		}
 		switch final {
 		case 'u':
 			// Kitty keyboard protocol query -> report legacy mode 0 so CLIs use standard CSI keys.
@@ -524,10 +675,30 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 				switch p {
 				case 25:
 					t.cursorVisible = true
-				case 1049, 47, 1047:
+				case 1049:
+					t.savedX, t.savedY = t.curX, t.curY
 					t.inAlt = true
 					t.altCells = makeBlankGrid(t.cols, t.rows)
 					t.curX, t.curY = 0, 0
+					t.wrapPending = false
+				case 47, 1047:
+					t.inAlt = true
+					t.altCells = makeBlankGrid(t.cols, t.rows)
+					t.curX, t.curY = 0, 0
+					t.wrapPending = false
+				case 2026:
+					// Begin synchronized output: freeze snapshot until ?2026l so no half-drawn frame renders.
+					if !t.syncMode {
+						grid := t.activeGrid()
+						t.syncCells = append(t.syncCells[:0], grid...)
+						t.syncCols = t.cols
+						t.syncRows = t.rows
+						t.syncCurX = t.curX
+						t.syncCurY = t.curY
+						t.syncCurVis = t.cursorVisible
+					}
+					t.syncMode = true
+					t.syncStart = time.Now()
 				}
 			}
 		case 'l':
@@ -535,10 +706,28 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 				switch p {
 				case 25:
 					t.cursorVisible = false
-				case 1049, 47, 1047:
+				case 1049:
 					t.inAlt = false
+					t.curX, t.curY = clamp(t.savedX, 0, t.cols-1), clamp(t.savedY, 0, t.rows-1)
+					t.wrapPending = false
+				case 47, 1047:
+					t.inAlt = false
+					t.wrapPending = false
+				case 2026:
+					t.syncMode = false
 				}
 			}
+		}
+		return
+	}
+
+	if inter != "" {
+		if inter == "!" && final == 'p' {
+			// DECSTR: soft terminal reset
+			t.fg, t.bg, t.attrs = ColorDefault, ColorDefault, 0
+			t.scrollTop, t.scrollBot = 0, t.rows-1
+			t.cursorVisible = true
+			t.wrapPending = false
 		}
 		return
 	}
@@ -549,11 +738,19 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 	switch final {
 	case 'A':
 		t.wrapPending = false
-		t.curY = clamp(t.curY-p0(1), t.scrollTop, t.rows-1)
-	case 'B':
+		lo := 0
+		if t.curY >= t.scrollTop {
+			lo = t.scrollTop
+		}
+		t.curY = clamp(t.curY-p0(1), lo, t.rows-1)
+	case 'B', 'e':
 		t.wrapPending = false
-		t.curY = clamp(t.curY+p0(1), 0, t.scrollBot)
-	case 'C':
+		hi := t.rows - 1
+		if t.curY <= t.scrollBot {
+			hi = t.scrollBot
+		}
+		t.curY = clamp(t.curY+p0(1), 0, hi)
+	case 'C', 'a':
 		t.wrapPending = false
 		t.curX = clamp(t.curX+p0(1), 0, t.cols-1)
 	case 'D':
@@ -562,14 +759,22 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 	case 'E':
 		// CNL: Cursor Next Line (move down n lines and to column 0)
 		t.wrapPending = false
-		t.curY = clamp(t.curY+p0(1), 0, t.scrollBot)
+		hi := t.rows - 1
+		if t.curY <= t.scrollBot {
+			hi = t.scrollBot
+		}
+		t.curY = clamp(t.curY+p0(1), 0, hi)
 		t.curX = 0
 	case 'F':
 		// CPL: Cursor Previous Line (move up n lines and to column 0)
 		t.wrapPending = false
-		t.curY = clamp(t.curY-p0(1), t.scrollTop, t.rows-1)
+		lo := 0
+		if t.curY >= t.scrollTop {
+			lo = t.scrollTop
+		}
+		t.curY = clamp(t.curY-p0(1), lo, t.rows-1)
 		t.curX = 0
-	case 'G':
+	case 'G', '`':
 		t.wrapPending = false
 		t.curX = clamp(p0(1)-1, 0, t.cols-1)
 	case 'd':
@@ -587,13 +792,46 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 		}
 		t.curY = clamp(row-1, 0, t.rows-1)
 		t.curX = clamp(col-1, 0, t.cols-1)
+	case 'I':
+		// CHT: Cursor Forward Tabulation
+		t.wrapPending = false
+		for n := p0(1); n > 0; n-- {
+			next := ((t.curX / 8) + 1) * 8
+			if next >= t.cols {
+				t.curX = t.cols - 1
+				break
+			}
+			t.curX = next
+		}
+	case 'Z':
+		// CBT: Cursor Backward Tabulation
+		t.wrapPending = false
+		for n := p0(1); n > 0; n-- {
+			if t.curX == 0 {
+				break
+			}
+			t.curX = ((t.curX - 1) / 8) * 8
+		}
+	case 'b':
+		// REP: Repeat preceding graphic character n times (heavily used by Ink/agy/ultraviolet)
+		if t.lastRune != 0 {
+			n := p0(1)
+			if n > t.cols*t.rows {
+				n = t.cols * t.rows
+			}
+			for i := 0; i < n; i++ {
+				t.putRune(t.lastRune)
+			}
+		}
 	case 'J':
+		t.wrapPending = false
 		mode := 0
 		if len(params) > 0 {
 			mode = params[0]
 		}
 		switch mode {
 		case 0:
+			t.sanitizeWideOverwrite(grid, t.curX, t.curY, blank)
 			for x := t.curX; x < t.cols; x++ {
 				grid[t.curY*t.cols+x] = blank
 			}
@@ -604,6 +842,7 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 			for y := 0; y < t.curY; y++ {
 				fillRow(grid, y, t.cols, blank)
 			}
+			t.sanitizeWideOverwrite(grid, t.curX, t.curY, blank)
 			for x := 0; x <= t.curX; x++ {
 				grid[t.curY*t.cols+x] = blank
 			}
@@ -613,6 +852,7 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 			}
 		}
 	case 'K':
+		t.wrapPending = false
 		mode := 0
 		if len(params) > 0 {
 			mode = params[0]
@@ -620,10 +860,12 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 		rowOff := t.curY * t.cols
 		switch mode {
 		case 0:
+			t.sanitizeWideOverwrite(grid, t.curX, t.curY, blank)
 			for x := t.curX; x < t.cols; x++ {
 				grid[rowOff+x] = blank
 			}
 		case 1:
+			t.sanitizeWideOverwrite(grid, t.curX, t.curY, blank)
 			for x := 0; x <= t.curX; x++ {
 				grid[rowOff+x] = blank
 			}
@@ -632,6 +874,7 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 		}
 	case 'X':
 		// ECH: Erase Characters — replace n cells from cursor with blanks (used by Ink/agy)
+		t.wrapPending = false
 		n := p0(1)
 		rowOff := t.curY * t.cols
 		end := t.curX + n
@@ -639,6 +882,7 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 			end = t.cols
 		}
 		for x := t.curX; x < end; x++ {
+			t.sanitizeWideOverwrite(grid, x, t.curY, blank)
 			grid[rowOff+x] = blank
 		}
 	case 'S':
@@ -646,20 +890,24 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 	case 'T':
 		t.scrollDown(p0(1))
 	case 'L':
+		t.wrapPending = false
 		n := p0(1)
 		oldTop := t.scrollTop
 		t.scrollTop = t.curY
 		t.scrollDown(n)
 		t.scrollTop = oldTop
 	case 'M':
+		t.wrapPending = false
 		n := p0(1)
 		oldTop := t.scrollTop
 		t.scrollTop = t.curY
 		t.scrollUp(n)
 		t.scrollTop = oldTop
 	case 'P':
+		t.wrapPending = false
 		n := p0(1)
 		rowOff := t.curY * t.cols
+		t.sanitizeWideOverwrite(grid, t.curX, t.curY, blank)
 		for x := t.curX; x < t.cols; x++ {
 			if x+n < t.cols {
 				grid[rowOff+x] = grid[rowOff+x+n]
@@ -667,15 +915,23 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 				grid[rowOff+x] = blank
 			}
 		}
+		if t.curX < t.cols && grid[rowOff+t.curX].Width == 0 {
+			grid[rowOff+t.curX] = blank
+		}
 	case '@':
+		t.wrapPending = false
 		n := p0(1)
 		rowOff := t.curY * t.cols
+		t.sanitizeWideOverwrite(grid, t.curX, t.curY, blank)
 		for x := t.cols - 1; x >= t.curX; x-- {
 			if x-n >= t.curX {
 				grid[rowOff+x] = grid[rowOff+x-n]
 			} else {
 				grid[rowOff+x] = blank
 			}
+		}
+		if grid[rowOff+t.cols-1].Width == 2 {
+			grid[rowOff+t.cols-1] = blank
 		}
 	case 'r':
 		top := 1
@@ -690,11 +946,13 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 			t.scrollTop = top - 1
 			t.scrollBot = bot - 1
 			t.curX, t.curY = 0, 0
+			t.wrapPending = false
 		}
 	case 's':
 		t.savedX, t.savedY = t.curX, t.curY
 	case 'u':
 		t.curX, t.curY = clamp(t.savedX, 0, t.cols-1), clamp(t.savedY, 0, t.rows-1)
+		t.wrapPending = false
 	case 'n':
 		if len(params) > 0 {
 			switch params[0] {
@@ -709,17 +967,70 @@ func (t *Terminal) applyCSI(final byte, paramStr string) {
 			t.reply([]byte("\x1b[?62;22c"))
 		}
 	case 'm':
-		t.applySGR(params)
+		t.applySGRRaw(paramStr)
 	}
 }
 
-func (t *Terminal) applySGR(params []int) {
-	if len(params) == 0 {
+// applySGRRaw handles both standard semicolon SGR (`38;2;r;g;b`) and modern colon
+// subparameter SGR (`4:3`, `4:0`, `38:2::r:g:b`, `58:2::r:g:b`) without falsely resetting.
+func (t *Terminal) applySGRRaw(paramStr string) {
+	if paramStr == "" {
 		t.fg, t.bg, t.attrs = ColorDefault, ColorDefault, 0
 		return
 	}
-	for i := 0; i < len(params); i++ {
-		p := params[i]
+	tokens := strings.Split(paramStr, ";")
+	for i := 0; i < len(tokens); i++ {
+		tok := tokens[i]
+		if strings.Contains(tok, ":") {
+			subs := strings.Split(tok, ":")
+			head, _ := strconv.Atoi(subs[0])
+			switch head {
+			case 4:
+				style := 1
+				if len(subs) > 1 {
+					style, _ = strconv.Atoi(subs[1])
+				}
+				if style == 0 {
+					t.attrs &^= AttrUnderline
+				} else {
+					t.attrs |= AttrUnderline
+				}
+			case 38, 48:
+				isFG := head == 38
+				if len(subs) >= 3 && subs[1] == "5" {
+					idx, _ := strconv.Atoi(subs[2])
+					c := Indexed(uint8(clamp(idx, 0, 255)))
+					if isFG {
+						t.fg = c
+					} else {
+						t.bg = c
+					}
+				} else if len(subs) >= 5 && subs[1] == "2" {
+					// Support both 38:2:r:g:b (5 parts) and ITU T.416 38:2:cs:r:g:b (6 parts)
+					off := 2
+					if len(subs) >= 6 {
+						off = 3
+					}
+					r, _ := strconv.Atoi(subs[off])
+					g, _ := strconv.Atoi(subs[off+1])
+					b, _ := strconv.Atoi(subs[off+2])
+					c := RGB(uint8(clamp(r, 0, 255)), uint8(clamp(g, 0, 255)), uint8(clamp(b, 0, 255)))
+					if isFG {
+						t.fg = c
+					} else {
+						t.bg = c
+					}
+				}
+			case 58:
+				// Underline color — consume cleanly without resetting attributes.
+			}
+			continue
+		}
+
+		p := 0
+		if tok != "" {
+			p, _ = strconv.Atoi(tok)
+		}
 		switch {
 		case p == 0:
 			t.fg, t.bg, t.attrs = ColorDefault, ColorDefault, 0
@@ -753,29 +1064,32 @@ func (t *Terminal) applySGR(params []int) {
 			t.fg = Indexed(uint8(p - 90 + 8))
 		case p >= 100 && p <= 107:
 			t.bg = Indexed(uint8(p - 100 + 8))
-		case p == 38 || p == 48:
+		case p == 38 || p == 48 || p == 58:
 			isFG := p == 38
-			if i+2 < len(params) && params[i+1] == 5 {
-				c := Indexed(uint8(clamp(params[i+2], 0, 255)))
+			isBG := p == 48
+			if i+2 < len(tokens) && tokens[i+1] == "5" {
+				idx, _ := strconv.Atoi(tokens[i+2])
+				c := Indexed(uint8(clamp(idx, 0, 255)))
 				if isFG {
 					t.fg = c
-				} else {
+				} else if isBG {
 					t.bg = c
 				}
 				i += 2
-			} else if i+4 < len(params) && params[i+1] == 2 {
-				c := RGB(
-					uint8(clamp(params[i+2], 0, 255)),
-					uint8(clamp(params[i+3], 0, 255)),
-					uint8(clamp(params[i+4], 0, 255)),
-				)
+			} else if i+4 < len(tokens) && tokens[i+1] == "2" {
+				r, _ := strconv.Atoi(tokens[i+2])
+				g, _ := strconv.Atoi(tokens[i+3])
+				b, _ := strconv.Atoi(tokens[i+4])
+				c := RGB(uint8(clamp(r, 0, 255)), uint8(clamp(g, 0, 255)), uint8(clamp(b, 0, 255)))
 				if isFG {
 					t.fg = c
-				} else {
+				} else if isBG {
 					t.bg = c
 				}
 				i += 4
 			}
+		case p == 59:
+			// Default underline color
 		}
 	}
 }

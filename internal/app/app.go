@@ -703,9 +703,10 @@ func (a *App) handleNormalKey(k keymap.Key) {
 
 	if a.keymap.Pending() == "" {
 		// Effortless Outliner Task Editing in Tasks Drawer OR [4] Tasks
+		// Keep `a` free so `minor.task`'s `task.dispatch_agent` works consistently as shown in Inspector!
 		if a.taskFocusActive() {
 			switch k.Name {
-			case "i", "a", "A", "enter":
+			case "i", "A", "enter":
 				a.ui.vimCount = 0
 				a.startTaskEdit(k.Name)
 				return
@@ -743,10 +744,11 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode
+		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode.
+		// Keep `e` free so `record.set` works consistently on EVERY page!
 		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
 			switch k.Name {
-			case "i", "a", "A", "C", "D", "x", "u", "w", "b", "e":
+			case "i", "a", "A", "C", "D", "x", "u", "w", "b":
 				cnt := a.takeVimCount(1)
 				if consumed, enterIns := a.ui.composerBuf.HandleVimMotion(k.Name, cnt); consumed {
 					if enterIns {
@@ -915,8 +917,89 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 		} else if a.ui.page == pageAgents {
 			a.openSpawnDialog()
 			return
+		} else if a.ui.page == pagePipelines {
+			if a.ui.pipeFocusSteps {
+				a.openAddStepDialog()
+				return
+			}
+			kind = "pipeline"
 		}
 		a.createForm(kind)
+		return
+	case "pane.pick_layout":
+		if l := domain.FormatValue(args["layout"]); l != "" {
+			a.ui.muxLayout = l
+			a.ui.agentZoom = false
+			a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": l})
+			a.setStatus("Mux layout -> "+l, false)
+			return
+		}
+		a.openLayoutPicker()
+		return
+	case "pane.pick":
+		if id := domain.FormatValue(args["id"]); id != "" {
+			a.jumpToPane(id)
+			return
+		}
+		a.openLivePanePicker()
+		return
+	case "ui.theme.pick":
+		if th := domain.FormatValue(args["theme"]); th != "" {
+			a.runAction("ui.theme.pick", map[string]any{"theme": th})
+			return
+		}
+		a.openThemePicker()
+		return
+	case "ui.page.pick":
+		if pg := domain.FormatValue(args["page"]); pg != "" {
+			a.runAction("ui.page.goto", map[string]any{"page": pg})
+			return
+		}
+		a.openPageJumpPicker()
+		return
+	case "task.pick_status":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "task" {
+			a.setStatus("Focus a task to pick its status", true)
+			return
+		}
+		if st := domain.FormatValue(args["status"]); st != "" {
+			a.runAction("task.pick_status", map[string]any{"id": rec.ID, "status": st})
+			return
+		}
+		a.openTaskStatusPicker(rec)
+		return
+	case "task.pick_priority":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "task" {
+			a.setStatus("Focus a task to pick its priority", true)
+			return
+		}
+		if pr := domain.FormatValue(args["priority"]); pr != "" {
+			a.runAction("task.pick_priority", map[string]any{"id": rec.ID, "priority": pr})
+			return
+		}
+		a.openTaskPriorityPicker(rec)
+		return
+	case "pomodoro.pick":
+		if st := domain.FormatValue(args["state"]); st != "" {
+			a.runAction("pomodoro.pick", args)
+			return
+		}
+		a.openPomodoroPicker()
+		return
+	case "pipeline.pick":
+		if id := domain.FormatValue(args["id"]); id != "" {
+			for i, pl := range a.ui.cache.pipelines {
+				if pl.ID == id {
+					a.ui.page = pagePipelines
+					a.ui.pipeIdx = i
+					a.setStatus("Pipeline -> "+pl.Title(), false)
+					return
+				}
+			}
+		}
+		a.openPipelineJumpPicker()
 		return
 	case "noun.define":
 		a.actionForm(actionID, nil)

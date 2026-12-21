@@ -878,3 +878,120 @@ func TestFocusStyleDynamicRecordShowAndDeepGraph(t *testing.T) {
 		t.Fatalf("unexpected record.graph message: %q", res.Message)
 	}
 }
+
+func TestPickersForAllCyclingActions(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	tk, _ := st.Create(ctx, "task", "task-pick-1", map[string]any{"title": "Picker Target Task", "status": "todo", "priority": "p2", "level": 1})
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(140, 42)
+	a.ui.page = pageTasks
+	a.refreshCacheIfNeeded()
+
+	// 1. `S` -> task.pick_status -> pick "blocked" directly!
+	a.HandleKeyForTest(keymap.Key{Name: "S", Rune: 'S'})
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected S to open task status picker")
+	}
+	for _, r := range "blocked" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	got, _ := st.Get(ctx, tk.Ref())
+	if got.StringProp("status") != "blocked" {
+		t.Fatalf("expected status=blocked via picker, got %q", got.StringProp("status"))
+	}
+
+	// 2. `P` -> task.pick_priority -> pick "p0" directly!
+	a.HandleKeyForTest(keymap.Key{Name: "P", Rune: 'P'})
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected P to open task priority picker")
+	}
+	for _, r := range "p0" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	got, _ = st.Get(ctx, tk.Ref())
+	if got.StringProp("priority") != "p0" {
+		t.Fatalf("expected priority=p0 via picker, got %q", got.StringProp("priority"))
+	}
+
+	// 3. `g l` -> pane.pick_layout -> pick "columns"!
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected g l to open layout picker")
+	}
+	for _, r := range "columns" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.muxLayout != "columns" {
+		t.Fatalf("expected muxLayout=columns via picker, got %q", a.ui.muxLayout)
+	}
+
+	// 4. `g T` -> ui.theme.pick -> pick "emerald"!
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected g T to open theme picker")
+	}
+	for _, r := range "emerald" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	thSetting, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"})
+	if thSetting.StringProp("value") != "emerald" {
+		t.Fatalf("expected ui.theme=emerald via picker, got %q", thSetting.StringProp("value"))
+	}
+
+	// 5. `g j` -> ui.page.pick -> jump directly to "Config · Bindings"!
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected g j to open page/tab/noun jump picker")
+	}
+	for _, r := range "Bindings" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.page != pageConfig || a.ui.cfgTabIdx != 1 {
+		t.Fatalf("expected g j 'Bindings' to jump to Config tab 1, got page=%s tab=%d", a.ui.page, a.ui.cfgTabIdx)
+	}
+
+	// 6. `g P` -> pomodoro.pick -> pick "break" directly!
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "P", Rune: 'P'})
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected g P to open pomodoro picker")
+	}
+	for _, r := range "Break" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	pomo, _ := st.Get(ctx, domain.Ref{Kind: "pomodoro", ID: "pomo-default"})
+	if pomo.StringProp("state") != "break" {
+		t.Fatalf("expected pomodoro state=break via picker, got %q", pomo.StringProp("state"))
+	}
+
+	// 7. `g k` -> pipeline.pick -> jump to Pipelines page!
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "k", Rune: 'k'})
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected g k to open pipeline picker")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.page != pagePipelines {
+		t.Fatalf("expected g k to jump to Pipelines page, got %s", a.ui.page)
+	}
+}

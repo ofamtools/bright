@@ -290,6 +290,33 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> %s", id, next), Data: updated}, nil
 
+	case "task.pick_status":
+		id := strArg(args, "id")
+		status := strArg(args, "status")
+		if id == "" || status == "" {
+			return Result{ActionID: actionID, Message: "Open status picker", UIEffect: actionID, Meta: args}, nil
+		}
+		if status == "done" && d.taskCascadeDoneEnabled(ctx) {
+			return d.Execute(ctx, "task.complete", map[string]any{"id": id, "cascadeSubtasks": true})
+		}
+		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "task", ID: id}, "status", status)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", rec.Title(), status), Data: rec}, nil
+
+	case "task.pick_priority":
+		id := strArg(args, "id")
+		prio := strArg(args, "priority")
+		if id == "" || prio == "" {
+			return Result{ActionID: actionID, Message: "Open priority picker", UIEffect: actionID, Meta: args}, nil
+		}
+		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "task", ID: id}, "priority", prio)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", rec.Title(), prio), Data: rec}, nil
+
 	case "task.complete":
 		id := strArg(args, "id")
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
@@ -1425,6 +1452,59 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return d.updatePomodoro(ctx, rec.ID, "focus")
 
+	case "pomodoro.pick":
+		id := strArg(args, "id")
+		if id == "" {
+			id = "pomo-default"
+		}
+		state := strArg(args, "state")
+		if state == "" {
+			return Result{ActionID: actionID, Message: "Open Pomodoro picker", UIEffect: actionID, Meta: args}, nil
+		}
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pomodoro", ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		patch := map[string]any{"state": state}
+		switch state {
+		case "focus":
+			mins := rec.IntProp("focusMinutes")
+			if mins <= 0 {
+				mins = 25
+			}
+			if rec.IntProp("remainingSec") <= 0 || rec.StringProp("state") == "stopped" || rec.StringProp("state") == "break" {
+				patch["remainingSec"] = mins * 60
+			}
+		case "break":
+			mins := rec.IntProp("breakMinutes")
+			if mins <= 0 {
+				mins = 5
+			}
+			patch["remainingSec"] = mins * 60
+		case "stopped":
+			mins := rec.IntProp("focusMinutes")
+			if mins <= 0 {
+				mins = 25
+			}
+			patch["remainingSec"] = mins * 60
+		}
+		updated, err := d.store.Patch(ctx, rec.Ref(), patch)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Pomodoro %s -> %s", updated.Title(), state), Data: updated}, nil
+
+	case "pane.pick_layout":
+		layout := strArg(args, "layout")
+		if layout == "" {
+			return Result{ActionID: actionID, Message: "Open layout picker", UIEffect: actionID, Meta: args}, nil
+		}
+		_, _ = d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "mux.layout"}, "value", layout)
+		return Result{ActionID: actionID, Message: "Mux layout -> " + layout, UIEffect: actionID, Meta: map[string]any{"layout": layout}}, nil
+
+	case "pane.pick", "pipeline.pick":
+		return Result{ActionID: actionID, Message: "Open picker: " + actionID, UIEffect: actionID, Meta: args}, nil
+
 	case "tag.list", "tag.create", "tag.add", "tag.remove", "tag.set", "tag.records", "tag.run_action":
 		return d.dispatchTagAction(ctx, actionID, args)
 
@@ -1603,6 +1683,17 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: actionID + " validated (no active UI)", Data: args}, nil
+	case "ui.theme.pick":
+		theme := strArg(args, "theme")
+		if theme == "" {
+			return Result{ActionID: actionID, Message: "Open theme picker", UIEffect: actionID, Meta: args}, nil
+		}
+		_, err := d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"}, "value", theme)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: "Theme -> " + theme, Data: theme}, nil
+
 	case "ui.theme.cycle":
 		themes, _ := d.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id"})
 		curRec, _ := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"})
