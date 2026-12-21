@@ -10,18 +10,19 @@ import (
 type PropertyType string
 
 const (
-	PropString   PropertyType = "string"
-	PropText     PropertyType = "text"
-	PropBool     PropertyType = "bool"
-	PropInt      PropertyType = "int"
-	PropEnum     PropertyType = "enum"
-	PropRef      PropertyType = "ref"
-	PropTags     PropertyType = "tags"
-	PropJSON     PropertyType = "json"
-	PropDateTime PropertyType = "datetime"
-	PropColor    PropertyType = "color"
-	PropPath     PropertyType = "path"
-	PropURL      PropertyType = "url"
+	PropString    PropertyType = "string"
+	PropText      PropertyType = "text"
+	PropBool      PropertyType = "bool"
+	PropInt       PropertyType = "int"
+	PropEnum      PropertyType = "enum"
+	PropMultiEnum PropertyType = "multi_enum"
+	PropRef       PropertyType = "ref"
+	PropTags      PropertyType = "tags"
+	PropJSON      PropertyType = "json"
+	PropDateTime  PropertyType = "datetime"
+	PropColor     PropertyType = "color"
+	PropPath      PropertyType = "path"
+	PropURL       PropertyType = "url"
 )
 
 // PropertySpec defines metadata for a property on a noun schema.

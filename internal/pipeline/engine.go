@@ -377,6 +377,8 @@ func (e *Engine) waitForAgentStep(ctx context.Context, paneID, harness string, a
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	lastReport := time.Time{}
+	var idleSince time.Time
+	sawWorking := false
 
 	for {
 		select {
@@ -413,9 +415,15 @@ func (e *Engine) waitForAgentStep(ctx context.Context, paneID, harness string, a
 				return tail, nil
 			}
 
-			// Detect standalone BRIGHT_STEP_DONE completion marker emitted by the agent
-			// (ignore the echoed instruction line by requiring a standalone trimmed line
-			// and at least 2s after spawn).
+			if info.Status == "running" {
+				sawWorking = true
+				idleSince = time.Time{}
+			} else if info.Status == "idle" && sawWorking && idleSince.IsZero() {
+				idleSince = time.Now()
+			}
+
+			// Detect BRIGHT_STEP_DONE emitted by the agent (handles standalone, backticks,
+			// bold, bullets, or trailing TUI status text, while ignoring the echoed prompt).
 			if time.Since(started) > 2*time.Second && hasStandaloneMarker(snap, "BRIGHT_STEP_DONE") {
 				if tail == "" {
 					tail = fmt.Sprintf("%s pane %s signaled BRIGHT_STEP_DONE", harness, paneID)
@@ -430,6 +438,9 @@ func (e *Engine) waitForAgentStep(ctx context.Context, paneID, harness string, a
 				if info.Status == "needs_input" {
 					stepSt = "needs_input"
 					summary = fmt.Sprintf("%s (%s) waiting for input — press v to open pane", harness, paneID)
+				} else if !idleSince.IsZero() && time.Since(idleSince) >= 10*time.Second {
+					stepSt = "needs_input"
+					summary = fmt.Sprintf("%s (%s) is idle — looks finished! Press a to advance or v to inspect", harness, paneID)
 				}
 				outText := tail
 				if outText == "" {
@@ -444,10 +455,11 @@ func (e *Engine) waitForAgentStep(ctx context.Context, paneID, harness string, a
 func hasStandaloneMarker(text, marker string) bool {
 	for _, line := range strings.Split(text, "\n") {
 		t := strings.TrimSpace(line)
-		if t == marker {
-			return true
+		if t == "" || strings.Contains(t, "When this stage is complete") || strings.Contains(t, "print "+marker) {
+			continue
 		}
-		if strings.HasPrefix(t, marker) && !strings.Contains(t, "When this stage is complete") && !strings.Contains(t, "print "+marker) {
+		cleaned := strings.TrimLeft(t, "•-*>` \t")
+		if cleaned == marker || strings.HasPrefix(cleaned, marker) {
 			return true
 		}
 	}

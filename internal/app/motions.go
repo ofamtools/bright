@@ -58,6 +58,15 @@ func (a *App) inputMode() string {
 
 func (a *App) inputBuffer() *textedit.Buffer {
 	switch a.ui.overlay {
+	case overlayForm:
+		if a.ui.form != nil {
+			if a.ui.form.dropdown != nil {
+				return a.ui.form.dropdown.buf
+			}
+			if a.ui.form.editingText {
+				return a.ui.form.editBuf
+			}
+		}
 	case overlayInput:
 		if a.ui.dialog != nil {
 			return a.ui.dialog.buf
@@ -78,14 +87,16 @@ func (a *App) inputBuffer() *textedit.Buffer {
 }
 
 func (a *App) afterInput(buf *textedit.Buffer) {
-	switch buf {
-	case a.ui.composerBuf:
+	switch {
+	case buf == a.ui.composerBuf:
 		a.ui.composerHistIdx = len(a.ui.composerHistory)
 		if !a.ui.pasting {
 			a.saveComposerDraft()
 		}
-	case a.ui.overlayBuf:
+	case buf == a.ui.overlayBuf:
 		a.ui.overlayIdx = 0
+	case a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.buf:
+		a.ui.form.dropdown.idx = 0
 	}
 }
 
@@ -99,10 +110,10 @@ func (a *App) applyReadline(op string) {
 		if op == "previous" {
 			delta = -1
 		}
-		switch buf {
-		case a.ui.composerBuf:
+		switch {
+		case buf == a.ui.composerBuf:
 			a.composerHistoryStep(delta)
-		case a.ui.overlayBuf:
+		case buf == a.ui.overlayBuf || (a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.buf):
 			a.moveCursor(delta)
 		}
 		return
@@ -129,6 +140,16 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	list := func(idx *int, n, rows int) motionTarget { return motionTarget{idx, n, max(1, rows), 1} }
 	boxH := min(24, body-4)
 	switch u.overlay {
+	case overlayForm:
+		if u.form != nil {
+			if u.form.dropdown != nil {
+				return list(&u.form.dropdown.idx, len(u.form.dropdown.filtered()), boxH-6)
+			}
+			if !u.form.editingText {
+				return list(&u.form.fieldIdx, len(u.form.fields), boxH-5)
+			}
+		}
+		return motionTarget{}
 	case overlayPalette, overlayActions:
 		return list(&a.ui.overlayIdx, len(a.overlayActionsList(facts)), boxH-6)
 	case overlayHelp:
@@ -203,6 +224,10 @@ func (a *App) selectIndex(t motionTarget, idx int) {
 func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
 
 func (a *App) moveColumn(step int) {
+	if a.ui.overlay == overlayForm && a.ui.form != nil && a.ui.form.dropdown == nil && !a.ui.form.editingText {
+		a.adjustFormFieldHorizontal(step)
+		return
+	}
 	if a.ui.overlay != overlayNone {
 		return
 	}

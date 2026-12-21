@@ -45,6 +45,7 @@ const (
 	overlayHelp    overlayKind = "help"
 	overlayInput   overlayKind = "input"
 	overlayPicker  overlayKind = "picker"
+	overlayForm    overlayKind = "form"
 )
 
 type inputDialog struct {
@@ -174,6 +175,7 @@ type uiState struct {
 	overlayInsert bool
 	dialog        *inputDialog
 	picker        *pickerDialog
+	form          *recordForm
 
 	// Cached snapshot data reloaded when store epoch advances
 	cache       dataCache

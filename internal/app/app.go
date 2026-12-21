@@ -802,14 +802,7 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 			a.setStatus("No focused record to edit", true)
 			return
 		}
-		a.openInputDialog("Edit Property on "+rec.Ref().String(), "Enter key=value (adds new prop if absent)", "status=", func(val string) {
-			parts := strings.SplitN(val, "=", 2)
-			if len(parts) != 2 {
-				a.setStatus("Format: key=value", true)
-				return
-			}
-			a.runAction("record.set", map[string]any{"kind": rec.Kind, "id": rec.ID, "key": strings.TrimSpace(parts[0]), "value": strings.TrimSpace(parts[1])})
-		})
+		a.openRecordForm(rec)
 		return
 
 	case "record.create":

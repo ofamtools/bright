@@ -420,3 +420,94 @@ func TestPomodoroToggleWorksWhenFocusedOnOtherNoun(t *testing.T) {
 		t.Fatalf("expected pomo-default state=focus, got err=%v state=%q", err, pomo.StringProp("state"))
 	}
 }
+
+func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
+	ctx := context.Background()
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(140, 42)
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	// 1. Open typed form on `setting:mux.layout` (enum with default radio mode) -> auto-focuses `value`
+	layoutRec, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "mux.layout"})
+	a.openRecordForm(layoutRec)
+	if a.ui.overlay != overlayForm || a.ui.form == nil {
+		t.Fatalf("expected overlayForm open")
+	}
+	if got := a.ui.form.fields[a.ui.form.fieldIdx].name; got != "value" {
+		t.Fatalf("expected setting form to focus value field, got %q", got)
+	}
+	// Press `l` in radio mode -> cycles grid -> columns live!
+	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
+	updatedLayout, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "mux.layout"})
+	if updatedLayout.StringProp("value") != "columns" {
+		t.Fatalf("expected radio l to cycle grid -> columns, got %q", updatedLayout.StringProp("value"))
+	}
+
+	// 2. Switch ui.enum_widget to "dropdown" and open fuzzy autocomplete dropdown on mux.layout!
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.enum_widget"}, "value", "dropdown")
+	a.refreshCacheIfNeeded()
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.form.dropdown == nil || a.ui.form.dropdown.multiSelect {
+		t.Fatalf("expected single-select fuzzy dropdown open")
+	}
+	for _, r := range "foc" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	updatedLayout, _ = st.Get(ctx, domain.Ref{Kind: "setting", ID: "mux.layout"})
+	if updatedLayout.StringProp("value") != "focus" {
+		t.Fatalf("expected dropdown autocomplete to select focus, got %q", updatedLayout.StringProp("value"))
+	}
+
+	// 3. Open typed form on `setting:ui.inspector` (bool) -> space toggles false!
+	inspRec, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.inspector"})
+	a.openRecordForm(inspRec)
+	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
+	updatedInsp, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.inspector"})
+	if updatedInsp.BoolProp("value") {
+		t.Fatalf("expected bool toggle to flip ui.inspector to false")
+	}
+
+	// 4. Open typed form on `setting:agent.default_harness` (ref -> harness) -> fuzzy picker shows human titles!
+	hRec, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "agent.default_harness"})
+	a.openRecordForm(hRec)
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.form.dropdown == nil {
+		t.Fatalf("expected ref picker dropdown open for harness")
+	}
+	for _, r := range "codex" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	updatedH, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "agent.default_harness"})
+	if updatedH.StringProp("value") != "codex" {
+		t.Fatalf("expected ref picker to set default_harness=codex, got %q", updatedH.StringProp("value"))
+	}
+
+	// 5. Multiselect mode (`ui.enum_widget = multiselect`) toggles multiple enum checkboxes!
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.enum_widget"}, "value", "multiselect")
+	a.refreshCacheIfNeeded()
+	a.openRecordForm(layoutRec)
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.form.dropdown == nil || !a.ui.form.dropdown.multiSelect {
+		t.Fatalf("expected multiselect checklist open")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "tab"}) // toggle first option (grid)
+	a.HandleKeyForTest(keymap.Key{Name: "down"})
+	a.HandleKeyForTest(keymap.Key{Name: "tab"}) // toggle second option (columns)
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	a.RenderFrame(&sink)
+	if a.ui.form.dropdown != nil {
+		t.Fatalf("expected multiselect dropdown closed after confirm")
+	}
+}

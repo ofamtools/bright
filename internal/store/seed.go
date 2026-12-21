@@ -64,6 +64,21 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		if err := ensure(ctx, s, "setting", id, props); err != nil {
 			return err
 		}
+		// Non-destructively attach missing UI widget/type metadata to existing settings
+		// without ever overwriting the user's saved `value`.
+		if cur, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id}); err == nil {
+			patch := map[string]any{}
+			for _, metaKey := range []string{"valueType", "options", "targetKind"} {
+				if want, ok := props[metaKey]; ok {
+					if _, exists := cur.Props[metaKey]; !exists {
+						patch[metaKey] = want
+					}
+				}
+			}
+			if len(patch) > 0 {
+				_, _ = s.Patch(ctx, cur.Ref(), patch)
+			}
+		}
 	}
 
 	// Default first-class customizable Pomodoro timer (starts stopped; start via `pomodoro.start` or Config/Data)
@@ -861,42 +876,61 @@ func defaultSettings() map[string]map[string]any {
 		"ui.theme": {
 			"title":       "Active Theme",
 			"value":       "obsidian",
+			"valueType":   "ref",
+			"targetKind":  "theme",
 			"category":    "appearance",
 			"description": "Name of active theme record (obsidian, midnight, emerald).",
 		},
+		"ui.enum_widget": {
+			"title":       "Enum Field Style",
+			"value":       "radio",
+			"valueType":   "enum",
+			"options":     []string{"radio", "dropdown", "multiselect"},
+			"category":    "appearance",
+			"description": "How enum fields render in forms: radio (inline multiple choice), dropdown (fuzzy autocomplete), or multiselect.",
+		},
 		"ui.inspector": {
 			"title":       "Show Inspector Drawer",
-			"value":       "true",
+			"value":       true,
+			"valueType":   "bool",
 			"category":    "layout",
 			"description": "Display live right-hand Inspector showing Top Actions and editable Properties.",
 		},
 		"ui.fps_cap": {
 			"title":       "Frame Rate Cap (Hz)",
-			"value":       "60",
+			"value":       60,
+			"valueType":   "int",
 			"category":    "performance",
 			"description": "Maximum coalesced PTY redraw frequency to guarantee zero terminal lag.",
 		},
 		"mux.layout": {
 			"title":       "Multiplexer Layout",
 			"value":       "grid",
+			"valueType":   "enum",
+			"options":     []string{"grid", "columns", "stack", "focus"},
 			"category":    "multiplexer",
 			"description": "Default multi-agent terminal layout (grid, columns, stack, focus).",
 		},
 		"mux.leader": {
 			"title":       "Terminal Leader Key",
 			"value":       "ctrl+a",
+			"valueType":   "enum",
+			"options":     []string{"ctrl+a", "ctrl+b", "ctrl+g", "ctrl+space"},
 			"category":    "multiplexer",
 			"description": "Leader prefix inside live PTY passthrough mode that mirrors outside keys.",
 		},
 		"agent.default_harness": {
 			"title":       "Default Agent Harness",
 			"value":       "claude",
+			"valueType":   "ref",
+			"targetKind":  "harness",
 			"category":    "agents",
 			"description": "Default harness when composing new prompts (claude, codex, antigravity, omp).",
 		},
 		"input.chord_timeout_ms": {
 			"title":       "Chord Sequence Timeout (ms)",
-			"value":       "0",
+			"value":       0,
+			"valueType":   "int",
 			"category":    "input",
 			"description": "Milliseconds before an in-progress key chord cancels (0 = no timer; press Esc to cancel).",
 		},

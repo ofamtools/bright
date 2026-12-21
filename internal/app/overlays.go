@@ -230,6 +230,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	h := min(24, r.H-4)
 	if a.ui.overlay == overlayInput {
 		h = 8
+	} else if a.ui.overlay == overlayForm {
+		w = min(92, r.W-4)
+		h = min(28, r.H-4)
 	}
 	box := render.Rect{
 		X: r.X + (r.W-w)/2,
@@ -243,6 +246,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	y := box.Y + 1
 
 	switch a.ui.overlay {
+	case overlayForm:
+		a.drawRecordForm(box, pal)
+		return
 	case overlayInput:
 		if a.ui.dialog == nil {
 			return
@@ -509,6 +515,9 @@ func (a *App) saveOverlayInputDraft() {
 
 func (a *App) handleOverlayKey(k keymap.Key) {
 	switch a.ui.overlay {
+	case overlayForm:
+		a.handleFormKey(k)
+		return
 	case overlayInput:
 		if a.ui.dialog == nil {
 			a.ui.overlay = overlayNone
