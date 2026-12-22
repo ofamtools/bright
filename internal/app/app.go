@@ -1767,6 +1767,31 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.inspector.toggle":
 		a.ui.inspectorOpen = !a.ui.inspectorOpen
 		return dispatch.Result{Message: fmt.Sprintf("Inspector=%v", a.ui.inspectorOpen)}, true, nil
+	case "ui.inspector.pin":
+		if unpin, _ := args["unpin"].(bool); unpin {
+			a.ui.inspectorPinned = false
+			a.ui.inspectorPinRef = domain.Ref{}
+			return dispatch.Result{Message: "Inspector unpinned (following focus)"}, true, nil
+		}
+		if k, id := strings.TrimSpace(domain.FormatValue(args["kind"])), strings.TrimSpace(domain.FormatValue(args["id"])); k != "" && id != "" {
+			a.ui.inspectorOpen = true
+			a.ui.inspectorPinned = true
+			a.ui.inspectorPinRef = domain.Ref{Kind: k, ID: id}
+			return dispatch.Result{Message: fmt.Sprintf("Inspector pinned to %s:%s (g i unpin)", k, id)}, true, nil
+		}
+		if a.ui.inspectorPinned {
+			a.ui.inspectorPinned = false
+			a.ui.inspectorPinRef = domain.Ref{}
+			return dispatch.Result{Message: "Inspector unpinned (following focus)"}, true, nil
+		}
+		rec, ok := a.focusedRecord()
+		if !ok {
+			return dispatch.Result{Message: "Nothing focused to pin in Inspector"}, true, nil
+		}
+		a.ui.inspectorOpen = true
+		a.ui.inspectorPinned = true
+		a.ui.inspectorPinRef = rec.Ref()
+		return dispatch.Result{Message: "Inspector pinned to " + truncateTitle(rec.Title(), 36) + " (g i unpin)"}, true, nil
 	case "ui.tasks_drawer.toggle":
 		if a.tasksModalOpen() {
 			a.closeTasksModal()

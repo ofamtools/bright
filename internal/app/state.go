@@ -189,6 +189,8 @@ type uiState struct {
 	page                pageID
 	majorMode           string // normal, insert, terminal, command, search
 	inspectorOpen       bool
+	inspectorPinned     bool
+	inspectorPinRef     domain.Ref
 	winPrefixPending    bool
 	searchBuf           *textedit.Buffer
 	dataSearchBuf       *textedit.Buffer
@@ -794,6 +796,27 @@ func (a *App) enrichPaneInfo(p mux.PaneInfo) mux.PaneInfo {
 		}
 	}
 	return p
+}
+
+// inspectorRecord resolves the record currently displayed in the right-hand
+// Inspector drawer: either the pinned record (with live pane runtime overlay)
+// or the currently focused record when live-following.
+func (a *App) inspectorRecord() (domain.Record, bool, bool) {
+	if a.ui.inspectorPinned && a.ui.inspectorPinRef.Kind != "" && a.ui.inspectorPinRef.ID != "" {
+		if a.ui.inspectorPinRef.Kind == "pane" && a.mux != nil {
+			if p, ok := a.mux.Get(a.ui.inspectorPinRef.ID); ok {
+				return a.livePaneRecord(p), true, true
+			}
+		}
+		if a.store != nil {
+			if rec, err := a.store.Get(context.Background(), a.ui.inspectorPinRef); err == nil {
+				return rec, true, true
+			}
+		}
+		return domain.Record{}, false, true
+	}
+	rec, ok := a.focusedRecord()
+	return rec, ok, false
 }
 
 // livePaneRecord merges a live mux.PaneInfo with its stored pane record so

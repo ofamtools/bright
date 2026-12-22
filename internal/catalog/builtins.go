@@ -1179,6 +1179,16 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal", DefaultKey: "I", ShortLabel: "inspector",
 		},
 		{
+			ID: "ui.inspector.pin", Noun: "ui", Verb: "pin_inspector",
+			Title: "Pin / freeze inspector", Description: "Pin or unpin the Inspector on the focused record (or a specified record) while navigating elsewhere.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g i", ShortLabel: "pin inspector",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Description: "Optional noun kind to pin"},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Description: "Optional record ID to pin"},
+				{Name: "unpin", Type: "bool", Description: "Unpin back to live-follow focus"},
+			},
+		},
+		{
 			ID: "ui.tasks_drawer.toggle", Noun: "ui", Verb: "toggle_tasks_drawer",
 			Title: "Toggle tasks modal", Description: "Open or close the quick Tasks modal over any page.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "T", ShortLabel: "tasks modal",

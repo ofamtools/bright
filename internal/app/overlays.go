@@ -22,17 +22,40 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	w := r.W - 3
 	y := r.Y + 1
 
-	rec, ok := a.focusedRecord()
-	hdr := "INSPECTOR  " + string(a.ui.page)
-	if ok {
-		hdr += " › " + rec.Kind
+	rec, ok, pinned := a.inspectorRecord()
+	if pinned {
+		hx := a.screen.DrawText(x, y, max(4, w-10), "INSPECTOR ", pal.Blue, pal.Surface, vt.AttrBold)
+		hx = a.screen.DrawBadge(hx, y, x+w, "PINNED", pal.Bg, pal.Amber, true) + 1
+		if ok && hx < x+w-2 {
+			a.screen.DrawTruncated(hx, y, x+w-hx, "› "+rec.Kind, pal.Blue, pal.Surface, vt.AttrBold)
+		}
+		y++
+		a.screen.DrawTruncated(x, y, w, "g i unpin (live follow)", pal.Muted, pal.Surface, 0)
+		y++
+	} else {
+		hdr := "INSPECTOR  " + string(a.ui.page)
+		if ok {
+			hdr += " › " + rec.Kind
+		}
+		a.screen.DrawTruncated(x, y, w, hdr, pal.Blue, pal.Surface, vt.AttrBold)
+		y += 2
 	}
-	a.screen.DrawTruncated(x, y, w, hdr, pal.Blue, pal.Surface, vt.AttrBold)
-	y += 2
 
 	if !ok {
-		a.screen.DrawText(x, y, w, "No focused item", pal.Muted, pal.Surface, vt.AttrItalic)
+		msg := "No focused item"
+		if pinned {
+			msg = "Pinned record no longer exists (g i unpin)"
+		}
+		a.screen.DrawText(x, y, w, msg, pal.Muted, pal.Surface, vt.AttrItalic)
 		return
+	}
+
+	inspFacts := facts
+	if pinned {
+		inspFacts.FocusedKind = rec.Kind
+		inspFacts.FocusedID = rec.ID
+		inspFacts.HasFocus = true
+		inspFacts.MinorModes = a.minorModesForFacts(inspFacts)
 	}
 
 	// Title + kind/status badge (using noun's live schema icon & color!)
@@ -57,18 +80,18 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	}
 	y++
 
-	// Active Emacs Minor Modes for this focused element
-	if len(facts.MinorModes) > 0 {
+	// Active Emacs Minor Modes for this inspected element
+	if len(inspFacts.MinorModes) > 0 {
 		a.screen.DrawText(x, y, w, "MINOR MODES", pal.Emerald, pal.Surface, vt.AttrBold)
 		y++
-		a.screen.DrawTruncated(x, y, w, "λ "+strings.Join(facts.MinorModes, ", "), pal.Emerald, pal.Surface, 0)
+		a.screen.DrawTruncated(x, y, w, "λ "+strings.Join(inspFacts.MinorModes, ", "), pal.Emerald, pal.Surface, 0)
 		y += 2
 	}
 
 	// TOP ACTIONS from active minor modes + keymap
 	a.screen.DrawText(x, y, w, "TOP ACTIONS   ; all", pal.Blue, pal.Surface, vt.AttrBold)
 	y++
-	bindings := a.keymap.ActiveBindings(facts)
+	bindings := a.keymap.ActiveBindings(inspFacts)
 	shown := 0
 	for _, b := range bindings {
 		if shown >= 6 || y >= r.Y+r.H-8 {
@@ -85,17 +108,23 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	y++
 
 	if a.dotStyle() != domain.DotStyleOff {
-		count := fmt.Sprint(a.ui.dots.Count())
-		if a.ui.dots.IsLoading() {
-			count = "…"
-		} else if a.ui.dots.Error() != "" {
-			count = "!"
+		dotsMatch := !pinned || a.ui.dots.Owner() == rec.Ref()
+		count := ""
+		if dotsMatch {
+			count = fmt.Sprint(a.ui.dots.Count())
+			if a.ui.dots.IsLoading() {
+				count = "…"
+			} else if a.ui.dots.Error() != "" {
+				count = "!"
+			}
+		} else {
+			count = fmt.Sprint(len(a.dotsForRecord(rec)))
 		}
 		a.screen.DrawTruncated(x, y, w, "DOTS ("+count+")   ,/. focus · g D style", pal.Blue, pal.Surface, vt.AttrBold)
 		y++
-		a.drawRecordDotStrip(x, y, w, rec, true, pal.Surface, pal, "No linked dots (g r to relate)")
+		a.drawRecordDotStrip(x, y, w, rec, dotsMatch, pal.Surface, pal, "No linked dots (g r to relate)")
 		y++
-		if a.ui.dots.HasFocus() {
+		if dotsMatch && a.ui.dots.HasFocus() {
 			a.screen.DrawText(x, y, w, "FOCUSED DOT", pal.Blue, pal.Surface, vt.AttrBold)
 			y++
 			a.drawDotDetail(x, y, w, pal.Surface, pal)
