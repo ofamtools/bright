@@ -320,6 +320,8 @@ func (a *App) handleTasksModalKey(k keymap.Key) {
 		a.executeBoundAction("ui.actions.open", nil)
 	case ":":
 		a.executeBoundAction("ui.palette.open", nil)
+	case "!":
+		a.executeBoundAction("pane.run_shell", nil)
 	case "?":
 		a.executeBoundAction("ui.help.open", nil)
 	}

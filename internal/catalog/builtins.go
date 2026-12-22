@@ -409,6 +409,18 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "pane.run_shell", Noun: "pane", Verb: "run_shell",
+			Title: "Run shell command", Description: "Prompt for a CLI command (or run directly) in a new interactive shell pane.",
+			Tier: "mid", Mode: "normal", DefaultKey: "!", ShortLabel: "run shell cmd",
+			Params: []ParamSpec{
+				{Name: "command", Type: "string", Description: "CLI command to run in a new interactive shell pane"},
+				{Name: "title", Type: "string"},
+				{Name: "cwd", Type: "string"},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
+				{Name: "parentId", Type: "ref", TargetKind: "pane"},
+			},
+		},
+		{
 			ID: "pane.send", Noun: "pane", Verb: "send",
 			Title: "Send prompt to pane", Description: "Write text + enter to a running multiplexed PTY session and record a Feed turn.",
 			Tier: "mid", Mode: "minor.pane", DefaultKey: "p", ShortLabel: "prompt pane",

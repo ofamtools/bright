@@ -1433,6 +1433,12 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openSpawnDialog()
 		return
 
+	case "pane.run_shell":
+		if strings.TrimSpace(domain.FormatValue(args["command"])) == "" {
+			a.openRunShellDialog()
+			return
+		}
+
 	case "pane.send":
 		if !ok {
 			return
@@ -1573,6 +1579,67 @@ func (a *App) openSpawnDialog() {
 		}
 	}
 	a.actionForm("pane.spawn", preset)
+}
+
+func (a *App) openRunShellDialog() {
+	var taskID, parentID, cwd string
+	if rec, ok := a.focusedRecord(); ok {
+		switch rec.Kind {
+		case "task":
+			taskID = rec.ID
+		case "pane":
+			parentID = rec.ID
+			taskID = rec.StringProp("taskId")
+			cwd = rec.StringProp("cwd")
+		case "turn":
+			parentID = rec.StringProp("paneId")
+			taskID = rec.StringProp("taskId")
+		default:
+			taskID = rec.StringProp("taskId")
+		}
+	}
+	a.openInputDialog("Run Shell Command", "Type a CLI command · Enter opens a new shell & runs it · Esc cancel", "", func(val string) {
+		cmdText := strings.TrimSpace(val)
+		if cmdText == "" {
+			a.setStatus("No command entered", false)
+			return
+		}
+		callArgs := map[string]any{"command": cmdText}
+		if taskID != "" {
+			callArgs["taskId"] = taskID
+		}
+		if parentID != "" {
+			callArgs["parentId"] = parentID
+		}
+		if cwd != "" {
+			callArgs["cwd"] = cwd
+		}
+		res, err := a.dispatcher.Execute(context.Background(), "pane.run_shell", callArgs)
+		if err != nil {
+			a.setStatus("Shell command failed: "+err.Error(), true)
+			return
+		}
+		a.ui.cache.epoch = -1
+		a.refreshCacheIfNeeded()
+		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+			panes := a.visibleWorkspacePanes()
+			if len(panes) == 0 && a.mux != nil {
+				panes = a.mux.List()
+			}
+			for i, p := range panes {
+				if p.ID == rec.ID {
+					a.ui.agentIdx = i
+					break
+				}
+			}
+		}
+		if a.ui.page != pageAgents {
+			a.pushNavHistory()
+			a.ui.page = pageAgents
+		}
+		a.ui.agentContextFocus = false
+		a.setStatus("Running in new shell: "+truncateTitle(cmdText, 48), false)
+	})
 }
 func (a *App) runAction(actionID string, args map[string]any) {
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
@@ -2548,7 +2615,7 @@ func (a *App) submitFeedPrompt() {
 	// If composer is empty, spawn a clean interactive session with an empty prompt ("") —
 	// never inject filler text or unasked-for task context into an empty launch.
 	fullPrompt := text
-	if text != "" && taskID != "" {
+	if text != "" && taskID != "" && !strings.EqualFold(harness, "shell") {
 		if tree, err := a.store.TaskTree(context.Background(), taskID); err == nil && len(tree) > 0 {
 			fullPrompt = text + "\n\n" + store.FormatTaskTreePrompt(tree)
 		}

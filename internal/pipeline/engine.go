@@ -522,13 +522,19 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 				hSpec = &hs
 			}
 		}
+		initialPrompt := prompt
+		if strings.EqualFold(harness, "shell") {
+			// Agent stages launched with the interactive shell harness (e.g. manual/test
+			// stages) carry a Markdown briefing rather than an executable shell command.
+			initialPrompt = ""
+		}
 		info, err := e.mux.Spawn(mux.SpawnOptions{
 			Title:         fmt.Sprintf("%s · %s", pipeTitle, step.Name),
 			Harness:       harness,
 			HarnessSpec:   hSpec,
 			Cwd:           cwd,
 			TaskID:        taskID,
-			InitialPrompt: prompt,
+			InitialPrompt: initialPrompt,
 			Env:           env,
 		})
 		if err != nil {

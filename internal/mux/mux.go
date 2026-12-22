@@ -187,9 +187,45 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 
 	go sess.readLoop(ptmx, m.fireDirty)
 	go sess.waitLoop(m.onSessionExit)
+	if h.ID == "shell" && strings.TrimSpace(opts.Command) == "" {
+		if cmdText := strings.TrimSpace(opts.InitialPrompt); cmdText != "" {
+			go sess.submitInitialShellCommand(cmdText)
+		}
+	}
 
 	m.fireDirty(opts.ID)
 	return sess.info(), nil
+}
+
+func (s *paneSession) submitInitialShellCommand(cmdText string) {
+	// Wait until the interactive shell prints its initial prompt and settles
+	// (or at most 600ms) so shell init / ZLE doesn't discard early typeahead.
+	deadline := time.Now().Add(600 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		s.mu.RLock()
+		alive := s.alive
+		lastOut := s.lastOutput
+		s.mu.RUnlock()
+		if !alive {
+			return
+		}
+		if s.term.Epoch() > 0 && time.Since(lastOut) >= 60*time.Millisecond {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	s.mu.RLock()
+	alive := s.alive
+	s.mu.RUnlock()
+	if !alive {
+		return
+	}
+	normalized := strings.ReplaceAll(cmdText, "\r\n", "\n")
+	if err := s.write([]byte(normalized)); err != nil {
+		return
+	}
+	time.Sleep(25 * time.Millisecond)
+	_ = s.write([]byte{'\r'})
 }
 
 func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.File) *paneSession {

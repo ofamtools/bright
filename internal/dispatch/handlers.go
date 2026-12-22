@@ -828,6 +828,43 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Data: paneRec}, nil
 
+	case "pane.run_shell":
+		cmdText := strings.TrimSpace(strArg(args, "command"))
+		if cmdText == "" {
+			cmdText = strings.TrimSpace(strArg(args, "prompt"))
+		}
+		if cmdText == "" {
+			return Result{}, errors.New("command is required")
+		}
+		title := strings.TrimSpace(strArg(args, "title"))
+		if title == "" {
+			firstLine := strings.TrimSpace(strings.SplitN(cmdText, "\n", 2)[0])
+			if r := []rune(firstLine); len(r) > 36 {
+				firstLine = string(r[:36]) + "…"
+			}
+			title = firstLine
+		}
+		spawnArgs := map[string]any{
+			"harness": "shell",
+			"title":   title,
+			"prompt":  cmdText,
+		}
+		if cwd := strings.TrimSpace(strArg(args, "cwd")); cwd != "" {
+			spawnArgs["cwd"] = cwd
+		}
+		if taskID := strings.TrimSpace(strArg(args, "taskId")); taskID != "" {
+			spawnArgs["taskId"] = taskID
+		}
+		if parentID := strings.TrimSpace(strArg(args, "parentId")); parentID != "" {
+			spawnArgs["parentId"] = parentID
+		}
+		res, err := d.Execute(ctx, "pane.spawn", spawnArgs)
+		if err != nil {
+			return Result{}, err
+		}
+		res.ActionID = actionID
+		return res, nil
+
 	case "agent.event":
 		paneID := strArg(args, "pane")
 		state := strArg(args, "state")
