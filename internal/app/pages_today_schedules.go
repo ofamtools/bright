@@ -185,18 +185,20 @@ func (a *App) drawTodayPage(r render.Rect, pal render.Palette) {
 	if len(tasks) == 0 {
 		a.screen.DrawTruncated(body.X, ly+1, leftW, "No tasks on "+date+". Press a to add a task or h/l to browse past days.", pal.Muted, pal.Bg, vt.AttrItalic)
 	} else {
-		titleW := max(8, leftW-18)
+		titleW := max(8, leftW-18-starGutterWidth)
 		for i, tk := range tasks {
 			if ly >= body.Y+body.H {
 				break
 			}
 			sel := i == cur && !a.tasksModalOpen()
+			starred := tk.BoolProp("starred")
 			bg := pal.Bg
 			if sel {
 				bg = pal.FocusBg
 			}
 			prog := a.computeTodayProgressForTask(tk)
 			hGlyph, hCol := todayHealthGlyph(prog.Health, pal)
+			titleFG, titleAttr := starredTextStyle(starred, pal.Text, vt.AttrBold, pal)
 			lines := []string{tk.Title()}
 			if sel {
 				lines, _, _ = wrapEditableText(cmp.Or(tk.TaskBody(), tk.Title()), 0, titleW)
@@ -209,14 +211,15 @@ func (a *App) drawTodayPage(r render.Rect, pal render.Palette) {
 					a.screen.FillRect(render.Rect{X: body.X, Y: ly, W: leftW, H: 1}, ' ', pal.Text, bg, 0)
 					a.screen.SetCell(body.X, ly, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 				}
+				gx := a.drawStarGutter(body.X+1, ly, starred && li == 0, bg, pal)
 				if li == 0 {
-					a.screen.DrawText(body.X+2, ly, 2, hGlyph, hCol, bg, vt.AttrBold)
+					a.screen.DrawText(gx, ly, 2, hGlyph, hCol, bg, vt.AttrBold)
 					a.screen.DrawText(body.X+leftW-12, ly, 12, strings.ToUpper(prog.Health), hCol, bg, 0)
 				}
 				if sel {
-					a.screen.DrawText(body.X+4, ly, titleW, ln, pal.Text, bg, vt.AttrBold)
+					a.screen.DrawText(gx+2, ly, titleW, ln, titleFG, bg, titleAttr)
 				} else {
-					a.screen.DrawTruncated(body.X+4, ly, titleW, ln, pal.Text, bg, vt.AttrBold)
+					a.screen.DrawTruncated(gx+2, ly, titleW, ln, titleFG, bg, titleAttr)
 				}
 				ly++
 			}
@@ -428,18 +431,20 @@ func (a *App) drawTodayModal(r render.Rect, pal render.Palette) {
 	if len(tasks) == 0 {
 		a.screen.DrawTruncated(x, y+1, iw, "No tasks on "+date+". Press a to add a task to Today, or h/l to view past days.", pal.Muted, pal.Surface, vt.AttrItalic)
 	} else {
-		titleW := max(8, iw-36)
+		titleW := max(8, iw-36-starGutterWidth)
 		for i, tk := range tasks {
 			if y >= footerY-3 {
 				break
 			}
 			bg := pal.Surface
 			sel := i == cur
+			starred := tk.BoolProp("starred")
 			if sel {
 				bg = pal.FocusBg
 			}
 			prog := a.computeTodayProgressForTask(tk)
 			g, col := todayHealthGlyph(prog.Health, pal)
+			titleFG, titleAttr := starredTextStyle(starred, pal.Text, vt.AttrBold, pal)
 			lines := []string{tk.Title()}
 			if sel {
 				lines, _, _ = wrapEditableText(cmp.Or(tk.TaskBody(), tk.Title()), 0, titleW)
@@ -452,14 +457,15 @@ func (a *App) drawTodayModal(r render.Rect, pal render.Palette) {
 					a.screen.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 1, H: 1}, ' ', pal.Text, bg, 0)
 					a.screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 				}
+				gx := a.drawStarGutter(x, y, starred && li == 0, bg, pal)
 				if li == 0 {
-					a.screen.DrawText(x, y, 2, g, col, bg, vt.AttrBold)
+					a.screen.DrawText(gx, y, 2, g, col, bg, vt.AttrBold)
 					a.screen.DrawTruncated(x+max(10, iw-33), y, 33, prog.StatusLine, col, bg, 0)
 				}
 				if sel {
-					a.screen.DrawText(x+2, y, titleW, ln, pal.Text, bg, vt.AttrBold)
+					a.screen.DrawText(gx+2, y, titleW, ln, titleFG, bg, titleAttr)
 				} else {
-					a.screen.DrawTruncated(x+2, y, titleW, ln, pal.Text, bg, vt.AttrBold)
+					a.screen.DrawTruncated(gx+2, y, titleW, ln, titleFG, bg, titleAttr)
 				}
 				y++
 			}
@@ -616,9 +622,12 @@ func (a *App) drawSchedulesPage(r render.Rect, pal render.Palette) {
 			a.screen.FillRect(render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1}, ' ', pal.Text, bg, 0)
 			a.screen.SetCell(padX-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
+		starred := a.isRecordStarred(rec)
+		gx := a.drawStarGutter(padX, y, starred, bg, pal)
 		icon, col, _ := a.nounStyle(rec.Kind, pal)
-		a.screen.DrawText(padX+1, y, 2, icon, col, bg, vt.AttrBold)
-		a.screen.DrawTruncated(padX+4, y, 28, rec.Title(), pal.Text, bg, vt.AttrBold)
+		a.screen.DrawText(gx, y, 2, icon, col, bg, vt.AttrBold)
+		titleFG, titleAttr := starredTextStyle(starred, pal.Text, vt.AttrBold, pal)
+		a.screen.DrawTruncated(gx+2, y, 28, rec.Title(), titleFG, bg, titleAttr)
 
 		var detail string
 		switch rec.Kind {

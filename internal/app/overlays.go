@@ -124,9 +124,12 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 				if ai >= 4 || y >= r.Y+r.H-6 {
 					break
 				}
+				artStarred := a.isRecordStarred(art)
+				gx := a.drawStarGutter(x, y, artStarred, pal.Surface, pal)
 				g, col, _ := a.nounStyle(art.Kind, pal)
-				a.screen.DrawText(x, y, 2, g, col, pal.Surface, vt.AttrBold)
-				a.screen.DrawTruncated(x+2, y, w-2, art.Title(), pal.TextDim, pal.Surface, 0)
+				a.screen.DrawText(gx, y, 2, g, col, pal.Surface, vt.AttrBold)
+				artFG, artAttr := starredTextStyle(artStarred, pal.TextDim, 0, pal)
+				a.screen.DrawTruncated(gx+2, y, max(4, w-starGutterWidth-2), art.Title(), artFG, pal.Surface, artAttr)
 				y++
 			}
 			y++
@@ -150,93 +153,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	}
 }
 
-// drawTasksDrawer renders the focusable, inline-editable Tasks outliner drawer (`T`).
-func (a *App) drawTasksDrawer(r render.Rect, pal render.Palette) {
-	a.screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
-	a.screen.DrawVLine(r.X+r.W-1, r.Y, r.H, pal.Border, pal.Surface)
-	if a.ui.tasksDrawerFocus {
-		for ry := r.Y; ry < r.Y+r.H; ry++ {
-			a.screen.SetCell(r.X+r.W-1, ry, vt.Cell{Rune: '▐', FG: pal.Focus, BG: pal.Surface, Width: 1})
-		}
-	}
-	x := r.X + 2
-	w := r.W - 3
-	y := r.Y + 1
-
-	if a.ui.tasksDrawerFocus {
-		a.screen.DrawBadge(x, y, x+w, "TASKS · FOCUSED", pal.Bg, pal.Focus, true)
-	} else {
-		a.screen.DrawTruncated(x, y, w, "TASKS  (ctrl+w h focus)", pal.Muted, pal.Surface, vt.AttrBold)
-	}
-	y++
-	a.screen.DrawTruncated(x, y, w, "o/O new · enter edit · ctrl+w w", pal.Muted, pal.Surface, 0)
-	y += 2
-
-	tasks := a.ui.cache.tasks
-	curIdx := clampIdx(a.ui.taskIdx, len(tasks))
-	avail := max(1, (r.Y+r.H-1)-y)
-	start := a.computeScrollWindow("tasks_drawer", curIdx, len(tasks), avail)
-	rendered := 0
-	for i := start; i < len(tasks); i++ {
-		if y >= r.Y+r.H-1 {
-			break
-		}
-		tk := tasks[i]
-		rendered++
-		indent := (tk.IntProp("level") - 1) * 2
-		if indent < 0 {
-			indent = 0
-		}
-		selected := a.ui.tasksDrawerFocus && i == curIdx
-		bg := pal.Surface
-		if selected {
-			bg = pal.FocusBg
-			a.screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W - 1, H: 1}, ' ', pal.Text, bg, 0)
-			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-		}
-		st := tk.StringProp("status")
-		tIcon, tCol, _ := a.nounStyle("task", pal)
-		if st == "done" {
-			tIcon, tCol = "✓", pal.Muted
-		} else if st == "in_progress" {
-			tCol = pal.SemanticColor(st)
-		}
-		a.screen.DrawText(x+indent, y, 2, tIcon, tCol, bg, vt.AttrBold)
-		textX := x + indent + 2
-		textW := w - indent - 2
-		if td := tk.StringProp("todayDate"); td != "" && textW > 6 {
-			if td == todayISO() {
-				a.screen.DrawText(textX, y, 2, "☀", pal.Amber, bg, vt.AttrBold)
-			} else {
-				a.screen.DrawText(textX, y, 2, "◌", pal.Muted, bg, 0)
-			}
-			textX += 2
-			textW -= 2
-		}
-		if a.ui.taskEditing && a.ui.taskEditID == tk.ID && a.ui.tasksDrawerFocus {
-			val := a.ui.taskEditBuf.String()
-			a.screen.DrawTruncated(textX, y, textW, val, pal.Emerald, bg, vt.AttrBold)
-			a.screen.SetCursor(textX+min(a.ui.taskEditBuf.Cursor(), max(textW-1, 0)), y, true)
-		} else {
-			title := tk.StringProp("title")
-			fg := pal.Text
-			var attrs vt.Attr
-			if title == "" {
-				title = "(empty task)"
-				fg = pal.Muted
-				attrs = vt.AttrItalic
-			} else if st == "done" {
-				fg = pal.Muted
-				attrs = vt.AttrDim
-			}
-			a.screen.DrawTruncated(textX, y, textW, title, fg, bg, attrs)
-		}
-		y++
-	}
-	a.drawScrollBadge(r.X+r.W-2, r.Y+2, start, rendered, len(tasks), pal, pal.Surface)
-}
-
-// drawOverlay renders the single reusable modal container (Palette, Actions, Help, or Input).
+// drawOverlay renders the single reusable modal container (Palette, Actions, Help, Input, or Tasks).
 // Help describes the page plus each editing and navigation mode. Only
 // picker bindings are active for input while the help overlay is open.
 func (a *App) helpBindings(facts domain.Facts) []keymap.Binding {
@@ -428,6 +345,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		return
 	case overlayConfirm:
 		a.drawConfirmOverlay(box, pal)
+		return
+	case overlayTasks:
+		a.drawTasksModal(box, pal)
 		return
 	case overlayInput:
 		if a.ui.dialog == nil {
@@ -812,6 +732,9 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		return
 	case overlayCard:
 		a.handleCardModalKey(k)
+		return
+	case overlayTasks:
+		a.handleTasksModalKey(k)
 		return
 	case overlayInput:
 		if a.ui.dialog == nil {

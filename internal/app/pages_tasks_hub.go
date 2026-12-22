@@ -109,7 +109,7 @@ type taskOutlineLayout struct {
 
 func (a *App) layoutTaskOutlineRow(r render.Rect, p render.Palette, t domain.Record, g hubGroups, selected, editing bool) taskOutlineLayout {
 	level := max(1, t.IntProp("level"))
-	glyphX := r.X + 1 + min(3*(level-1), max(0, r.W-40))
+	glyphX := r.X + 1 + starGutterWidth + min(3*(level-1), max(0, r.W-42))
 	textX := glyphX + 2
 	if t.StringProp("todayDate") != "" {
 		textX += 2
@@ -241,12 +241,19 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 		lineEnd := min(len(lay.lines), lineStart+avail)
 
 		status := t.StringProp("status")
+		starred := t.BoolProp("starred")
 		glyph, col, _ := a.nounStyle("task", p)
+		titleFG := p.Text
+		titleAttr := vt.AttrBold
 		if status == "done" {
 			glyph = "✓"
 			col = p.Muted
-		} else if status == "in_progress" {
-			glyph = "●"
+			titleFG = p.Muted
+		} else {
+			if status == "in_progress" {
+				glyph = "●"
+			}
+			titleFG, titleAttr = starredTextStyle(starred, titleFG, titleAttr, p)
 		}
 
 		for li := lineStart; li < lineEnd; li++ {
@@ -257,6 +264,7 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 				}
 				a.screen.FillRect(render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1}, ' ', p.Text, bg, 0)
 			}
+			a.drawStarGutter(r.X+1, ry, starred && li == 0, bg, p)
 			if li == 0 {
 				a.screen.DrawText(lay.glyphX, ry, 2, glyph, col, bg, 0)
 				if td := t.StringProp("todayDate"); td != "" {
@@ -296,9 +304,9 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 					a.screen.SetCursor(lay.textX+min(lay.curCol, max(lay.textW-1, 0)), ry, true)
 				}
 			} else if selected {
-				a.screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], p.Text, bg, vt.AttrBold)
+				a.screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
 			} else {
-				a.screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], p.Text, bg, vt.AttrBold)
+				a.screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
 			}
 		}
 		y += lineEnd - lineStart
@@ -345,6 +353,7 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 
 type hubLine struct {
 	owner     int
+	starred   bool
 	prefix    string
 	prefixCol vt.Color
 	prefixB   bool
@@ -635,8 +644,13 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 			if a.ui.taskHubTab == 4 && ri > 0 && spaced {
 				lines = append(lines, hubLine{owner: -1})
 			}
-			for _, ln := range a.hubLines(rec, w, p) {
+			recStarred := a.isRecordStarred(rec)
+			for li, ln := range a.hubLines(rec, max(8, w-starGutterWidth), p) {
 				ln.owner = row
+				if li == 0 && recStarred {
+					ln.starred = true
+					ln.textCol, ln.textAttr = starredTextStyle(true, ln.textCol, ln.textAttr, p)
+				}
 				lines = append(lines, ln)
 			}
 			row++
@@ -681,6 +695,9 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 			a.screen.DrawText(x-1, y, 1, "▌", p.Focus, bg, vt.AttrBold)
 		}
 		cx := x
+		if ln.owner >= 0 {
+			cx = a.drawStarGutter(cx, y, ln.starred, bg, p)
+		}
 		if ln.prefix != "" && cx < maxX {
 			var pAttr vt.Attr
 			if ln.prefixB {

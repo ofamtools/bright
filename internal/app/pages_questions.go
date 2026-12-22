@@ -531,17 +531,27 @@ func (a *App) drawQuestionsPage(r render.Rect, pal render.Palette) {
 					a.screen.SetCell(sideRect.X, sy, vt.Cell{Rune: '▍', FG: pal.Accent, BG: bg, Width: 1})
 				}
 			}
+			groupStarred := false
+			for _, q := range g.questions {
+				if q.BoolProp("starred") {
+					groupStarred = true
+					break
+				}
+			}
+			gx := a.drawStarGutter(sx, sy, groupStarred, bg, pal)
+			a.drawStarGutter(sx, sy+1, false, bg, pal)
 			dot, dotCol := "✓", pal.Emerald
 			if g.openCount > 0 {
 				dot, dotCol = "●", pal.Amber
 			}
-			a.screen.DrawText(sx, sy, 2, dot, dotCol, bg, vt.AttrBold)
-			a.screen.DrawTruncated(sx+2, sy, max(sw-2, 6), g.title, pal.Text, bg, vt.AttrBold)
+			a.screen.DrawText(gx, sy, 2, dot, dotCol, bg, vt.AttrBold)
+			titleFG, titleAttr := starredTextStyle(groupStarred, pal.Text, vt.AttrBold, pal)
+			a.screen.DrawTruncated(gx+2, sy, max(sw-starGutterWidth-2, 6), g.title, titleFG, bg, titleAttr)
 			meta := fmt.Sprintf("%d open / %d total", g.openCount, len(g.questions))
 			if dc := a.groupDraftCount(g); dc > 0 {
 				meta += fmt.Sprintf(" · ✎%d", dc)
 			}
-			a.screen.DrawTruncated(sx+2, sy+1, max(sw-2, 6), meta, pal.Muted, bg, 0)
+			a.screen.DrawTruncated(gx+2, sy+1, max(sw-starGutterWidth-2, 6), meta, pal.Muted, bg, 0)
 			sy += 2
 		}
 		a.drawScrollBadge(sideRect.X+sideRect.W-2, sideRect.Y+1, start, rendered, len(groups), pal, pal.Surface)
@@ -621,7 +631,7 @@ func (a *App) drawQuestionsPage(r render.Rect, pal render.Palette) {
 			}
 		}
 		rendered++
-		focused := !a.ui.qSidebarFocus && !a.ui.tasksDrawerFocus && i == cur
+		focused := !a.ui.qSidebarFocus && !a.tasksModalOpen() && i == cur
 		if i == len(grp.questions) {
 			a.drawQuestionSubmitCard(render.Rect{X: px, Y: py, W: pw, H: h}, drafted, len(grp.questions), focused, pal)
 		} else {

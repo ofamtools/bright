@@ -177,7 +177,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 					break
 				}
 			}
-			selected := !a.ui.tasksDrawerFocus && i == curIdx
+			selected := !a.tasksModalOpen() && i == curIdx
 			a.drawFeedColumnRow(padX, y, contentW, cardH, dotRows, tr, selected, pal)
 			y += cardH + 1
 		}
@@ -216,7 +216,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		}
 
 		status := a.effectiveCardStatus(tr)
-		selected := !a.ui.tasksDrawerFocus && i == curIdx
+		selected := !a.tasksModalOpen() && i == curIdx
 		bg := pal.Surface
 		border := pal.Border
 		if status == "running" || status == "working" || status == "needs_input" {
@@ -316,17 +316,20 @@ func (a *App) drawFeedSignalsList(r render.Rect, pal render.Palette) {
 		}
 		rec := sigs[i]
 		sigRendered++
-		selected := !a.ui.tasksDrawerFocus && i == cur
+		selected := !a.tasksModalOpen() && i == cur
 		bg := pal.Bg
 		if selected {
 			bg = pal.FocusBg
 			a.screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
 			a.screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
+		starred := a.isRecordStarred(rec)
+		gx := a.drawStarGutter(r.X+1, y, starred, bg, pal)
 		sIcon, badgeCol, _ := a.nounStyle(rec.Kind, pal)
-		x := a.screen.DrawBadge(r.X+2, y, r.X+r.W, sIcon+" "+strings.ToUpper(rec.Kind), pal.Bg, badgeCol, true) + 1
+		x := a.screen.DrawBadge(gx, y, r.X+r.W, sIcon+" "+strings.ToUpper(rec.Kind), pal.Bg, badgeCol, true) + 1
 		x = a.screen.DrawTruncated(x, y, 22, a.taskTitleByID(rec.StringProp("taskId")), pal.Accent, bg, 0) + 1
-		x = a.screen.DrawTruncated(x, y, r.X+r.W-x-12, rec.Title(), pal.Text, bg, vt.AttrBold)
+		titleFG, titleAttr := starredTextStyle(starred, pal.Text, vt.AttrBold, pal)
+		x = a.screen.DrawTruncated(x, y, max(8, r.X+r.W-x-12), rec.Title(), titleFG, bg, titleAttr)
 		a.screen.DrawText(r.X+r.W-11, y, 11, rec.StringProp("status"), pal.SemanticColor(rec.StringProp("status")), bg, 0)
 		y++
 	}

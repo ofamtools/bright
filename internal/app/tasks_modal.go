@@ -117,9 +117,9 @@ func wrapEditableText(text string, cursor, width int) ([]string, int, int) {
 }
 
 func taskModalLayout(x, iw int, tk domain.Record, editing bool) (indent, textX, textW int, showPrio, showStatus bool) {
-	indent = max(0, min((tk.IntProp("level")-1)*2, max(0, iw-20)))
-	textX = x + indent + 2
-	if tk.StringProp("todayDate") != "" && iw-indent > 12 {
+	indent = max(0, min((tk.IntProp("level")-1)*2, max(0, iw-22)))
+	textX = x + starGutterWidth + indent + 2
+	if tk.StringProp("todayDate") != "" && iw-indent > 14 {
 		textX += 2
 	}
 	right := x + iw
@@ -212,6 +212,7 @@ func (a *App) drawTasksModal(box render.Rect, pal render.Palette) {
 			}
 
 			st := tk.StringProp("status")
+			starred := tk.BoolProp("starred")
 			tIcon, tCol, _ := a.nounStyle("task", pal)
 			if st == "done" {
 				tIcon, tCol = "✓", pal.Muted
@@ -227,8 +228,11 @@ func (a *App) drawTasksModal(box render.Rect, pal render.Palette) {
 			} else if st == "done" {
 				fg = pal.Muted
 				attrs = vt.AttrDim
-			} else if selected {
-				attrs = vt.AttrBold
+			} else {
+				if selected {
+					attrs = vt.AttrBold
+				}
+				fg, attrs = starredTextStyle(starred, fg, attrs, pal)
 			}
 
 			for li := lineStart; li < lineEnd; li++ {
@@ -237,13 +241,14 @@ func (a *App) drawTasksModal(box render.Rect, pal render.Palette) {
 					a.screen.FillRect(render.Rect{X: x - 1, Y: ry, W: iw + 1, H: 1}, ' ', pal.Text, bg, 0)
 					a.screen.SetCell(x-1, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 				}
+				gx := a.drawStarGutter(x, ry, starred && li == 0, bg, pal)
 				if li == 0 {
-					a.screen.DrawText(x+indent, ry, 2, tIcon, tCol, bg, vt.AttrBold)
-					if td := tk.StringProp("todayDate"); td != "" && iw-indent > 12 {
+					a.screen.DrawText(gx+indent, ry, 2, tIcon, tCol, bg, vt.AttrBold)
+					if td := tk.StringProp("todayDate"); td != "" && iw-indent > 14 {
 						if td == todayISO() {
-							a.screen.DrawText(x+indent+2, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
+							a.screen.DrawText(gx+indent+2, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
 						} else {
-							a.screen.DrawText(x+indent+2, ry, 2, "◌", pal.Muted, bg, 0)
+							a.screen.DrawText(gx+indent+2, ry, 2, "◌", pal.Muted, bg, 0)
 						}
 					}
 					if !editing {

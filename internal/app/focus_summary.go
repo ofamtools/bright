@@ -350,7 +350,7 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 		}
 		focusRendered++
 
-		selected := !a.ui.tasksDrawerFocus && i == curIdx
+		selected := !a.tasksModalOpen() && i == curIdx
 		rowBG := pal.Bg
 		if selected {
 			rowBG = pal.FocusBg
@@ -359,7 +359,10 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 		}
 
 		rec := it.record
+		starred := a.isRecordStarred(rec)
 		nIcon, nCol, _ := a.nounStyle(rec.Kind, pal)
+		rowX := a.drawStarGutter(padX, y, starred, rowBG, pal)
+		rowW := max(12, contentW-starGutterWidth)
 
 		switch {
 		case rec.Kind == "summary_report":
@@ -374,7 +377,8 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 				titleFG = pal.TextDim
 				titleAttr = 0
 			}
-			rx := a.screen.DrawText(padX+2, y, 2, dot, dotCol, rowBG, vt.AttrBold)
+			titleFG, titleAttr = starredTextStyle(starred, titleFG, titleAttr, pal)
+			rx := a.screen.DrawText(rowX, y, 2, dot, dotCol, rowBG, vt.AttrBold)
 			rx = a.screen.DrawText(rx, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
 			// Build concise right-side meta: turn count, doc/link/service counts
 			var badges []string
@@ -404,49 +408,56 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 				stateCol = pal.Muted
 			}
 			rightReserve := len(meta) + len(stateTag) + 4
-			a.screen.DrawTruncated(rx+1, y, max(12, contentW-(rx-padX)-rightReserve), rec.Title(), titleFG, rowBG, titleAttr)
+			a.screen.DrawTruncated(rx+1, y, max(12, padX+contentW-(rx+1)-rightReserve), rec.Title(), titleFG, rowBG, titleAttr)
 			if meta != "" {
 				a.screen.DrawText(padX+contentW-rightReserve+1, y, len(meta), meta, pal.Cyan, rowBG, 0)
 			}
 			a.screen.DrawText(padX+contentW-len(stateTag)-1, y, len(stateTag)+1, stateTag, stateCol, rowBG, vt.AttrBold)
 
 		case rec.Kind == "service":
-			a.screen.DrawText(padX+1, y, 2, "⚡", pal.Emerald, rowBG, vt.AttrBold)
+			a.screen.DrawText(rowX, y, 2, "⚡", pal.Emerald, rowBG, vt.AttrBold)
 			paneLbl := cmp.Or(a.paneTitleByID(rec.StringProp("paneId")), rec.StringProp("paneId"), "service")
-			a.screen.DrawTruncated(padX+3, y, 20, paneLbl, pal.Cyan, rowBG, vt.AttrBold)
+			a.screen.DrawTruncated(rowX+2, y, 20, paneLbl, pal.Cyan, rowBG, vt.AttrBold)
 			url := cmp.Or(rec.StringProp("url"), rec.StringProp("command"), rec.Title())
-			a.screen.DrawTruncated(padX+24, y, max(12, contentW-48), url, pal.Text, rowBG, 0)
+			urlFG, urlAttr := starredTextStyle(starred, pal.Text, 0, pal)
+			a.screen.DrawTruncated(rowX+23, y, max(12, rowW-47), url, urlFG, rowBG, urlAttr)
 			a.screen.DrawText(padX+contentW-23, y, 23, "o open · x stop · X ask", pal.Emerald, rowBG, 0)
 
 		case it.section == "NEEDS YOUR INPUT":
-			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
+			a.screen.DrawText(rowX, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
 			lbl := cmp.Or(a.taskTitleByID(rec.StringProp("taskId")), rec.StringProp("paneId"))
-			a.screen.DrawTruncated(padX+3, y, 22, lbl, pal.Cyan, rowBG, vt.AttrBold)
-			a.screen.DrawTruncated(padX+26, y, contentW-45, rec.Title(), pal.Text, rowBG, 0)
+			a.screen.DrawTruncated(rowX+2, y, 22, lbl, pal.Cyan, rowBG, vt.AttrBold)
+			titleFG, titleAttr := starredTextStyle(starred, pal.Text, 0, pal)
+			a.screen.DrawTruncated(rowX+25, y, max(10, rowW-44), rec.Title(), titleFG, rowBG, titleAttr)
 			a.screen.DrawText(padX+contentW-18, y, 18, "enter group · a Q", pal.Amber, rowBG, vt.AttrBold)
 
 		case it.section == "RECENT PROMPTS":
 			st := rec.StringProp("status")
-			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
+			a.screen.DrawText(rowX, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
 			anchor := cmp.Or(a.taskTitleByID(rec.StringProp("taskId")), a.paneTitleByID(rec.StringProp("paneId")), "Unassigned")
-			a.screen.DrawTruncated(padX+3, y, 24, anchor, pal.Accent, rowBG, vt.AttrBold)
-			a.screen.DrawTruncated(padX+28, y, contentW-42, rec.StringProp("prompt"), pal.Text, rowBG, 0)
+			a.screen.DrawTruncated(rowX+2, y, 24, anchor, pal.Accent, rowBG, vt.AttrBold)
+			titleFG, titleAttr := starredTextStyle(starred, pal.Text, 0, pal)
+			a.screen.DrawTruncated(rowX+27, y, max(10, rowW-41), rec.StringProp("prompt"), titleFG, rowBG, titleAttr)
 			a.screen.DrawText(padX+contentW-12, y, 12, st, pal.SemanticColor(st), rowBG, vt.AttrBold)
 
 		case it.section == "RECENT TASKS":
 			st := rec.StringProp("status")
 			fg := pal.Text
+			var attr vt.Attr
 			if st == "done" {
 				fg = pal.Muted
+			} else {
+				fg, attr = starredTextStyle(starred, fg, attr, pal)
 			}
-			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
-			a.screen.DrawTruncated(padX+4, y, contentW-20, rec.Title(), fg, rowBG, 0)
+			a.screen.DrawText(rowX, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
+			a.screen.DrawTruncated(rowX+3, y, max(10, rowW-19), rec.Title(), fg, rowBG, attr)
 			a.screen.DrawText(padX+contentW-14, y, 14, st, pal.SemanticColor(st), rowBG, 0)
 
 		case it.section == "LIVE PANES":
 			st := rec.StringProp("runStatus")
-			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
-			a.screen.DrawTruncated(padX+4, y, 24, rec.Title(), pal.Text, rowBG, vt.AttrBold)
+			a.screen.DrawText(rowX, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
+			titleFG, titleAttr := starredTextStyle(starred, pal.Text, vt.AttrBold, pal)
+			a.screen.DrawTruncated(rowX+3, y, 24, rec.Title(), titleFG, rowBG, titleAttr)
 			taskLbl := a.taskTitleByID(rec.StringProp("taskId"))
 			if taskLbl != "" {
 				tIcon, _, _ := a.nounStyle("task", pal)
@@ -454,13 +465,14 @@ func (a *App) drawFocusPage(r render.Rect, pal render.Palette) {
 			} else {
 				taskLbl = rec.StringProp("harness")
 			}
-			a.screen.DrawTruncated(padX+30, y, contentW-46, taskLbl, pal.Muted, rowBG, 0)
+			a.screen.DrawTruncated(rowX+29, y, max(8, rowW-45), taskLbl, pal.Muted, rowBG, 0)
 			a.screen.DrawText(padX+contentW-14, y, 14, st, pal.SemanticColor(st), rowBG, vt.AttrBold)
 
 		default:
-			a.screen.DrawText(padX+1, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
-			a.screen.DrawText(padX+3, y, 12, rec.Kind, nCol, rowBG, vt.AttrBold)
-			a.screen.DrawTruncated(padX+16, y, contentW-37, rec.Title(), pal.Text, rowBG, 0)
+			a.screen.DrawText(rowX, y, 2, nIcon, nCol, rowBG, vt.AttrBold)
+			a.screen.DrawText(rowX+2, y, 12, rec.Kind, nCol, rowBG, vt.AttrBold)
+			titleFG, titleAttr := starredTextStyle(starred, pal.Text, 0, pal)
+			a.screen.DrawTruncated(rowX+15, y, max(10, rowW-36), rec.Title(), titleFG, rowBG, titleAttr)
 			tLbl := a.taskTitleByID(rec.StringProp("taskId"))
 			a.screen.DrawTruncated(padX+contentW-20, y, 20, tLbl, pal.Muted, rowBG, 0)
 		}

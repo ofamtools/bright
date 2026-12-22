@@ -163,29 +163,39 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 	}
 	y += 2
 
-	// 1. Associated Task + Subtask count (full wrapped body!)
+	// 1. Associated Task + Subtask count (full wrapped body + star gutter!)
 	a.screen.DrawText(x, y, w, "ASSOCIATED TASK", pal.Amber, pal.Surface, vt.AttrBold)
 	y++
 	if pane.TaskID != "" {
+		taskStarred := a.isTaskStarred(pane.TaskID)
 		taskText := a.taskBodyByID(pane.TaskID)
-		taskW := max(6, w-2)
+		taskW := max(6, w-starGutterWidth-2)
 		taskLines, _, _ := wrapEditableText(taskText, 0, taskW)
 		maxLines := max(2, (r.H-10)/2)
 		truncated := len(taskLines) > maxLines
 		if truncated {
 			taskLines = taskLines[:maxLines]
 		}
+		taskFG, taskAttr := starredTextStyle(taskStarred, pal.Text, vt.AttrBold, pal)
+		taskBG := pal.Surface
+		if taskStarred {
+			taskBG = pal.SurfaceHi
+		}
 		for i, ln := range taskLines {
 			if y >= r.Y+r.H-5 {
 				break
 			}
+			if taskStarred {
+				a.screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1}, ' ', taskFG, taskBG, 0)
+			}
+			gx := a.drawStarGutter(x, y, taskStarred && i == 0, taskBG, pal)
 			if i == 0 {
-				a.screen.DrawText(x, y, 2, "◆ ", pal.Amber, pal.Surface, vt.AttrBold)
+				a.screen.DrawText(gx, y, 2, "◆ ", pal.Amber, taskBG, vt.AttrBold)
 			}
 			if truncated && i == len(taskLines)-1 {
-				a.screen.DrawTruncated(x+2, y, taskW, ln+"…", pal.Text, pal.Surface, vt.AttrBold)
+				a.screen.DrawTruncated(gx+2, y, taskW, ln+"…", taskFG, taskBG, taskAttr)
 			} else {
-				a.screen.DrawText(x+2, y, taskW, ln, pal.Text, pal.Surface, vt.AttrBold)
+				a.screen.DrawText(gx+2, y, taskW, ln, taskFG, taskBG, taskAttr)
 			}
 			y++
 		}
@@ -196,10 +206,10 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 			}
 		}
 		if y < r.Y+r.H-3 {
-			a.screen.DrawTruncated(x, y, w, fmt.Sprintf("%d subtask(s) · A reassign", subCnt), pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x+starGutterWidth, y, max(4, w-starGutterWidth), fmt.Sprintf("%d subtask(s) · A reassign", subCnt), pal.Muted, pal.Surface, 0)
 		}
 	} else {
-		a.screen.DrawTruncated(x, y, w, "No task linked (press A)", pal.Muted, pal.Surface, vt.AttrItalic)
+		a.screen.DrawTruncated(x+starGutterWidth, y, max(4, w-starGutterWidth), "No task linked (press A)", pal.Muted, pal.Surface, vt.AttrItalic)
 	}
 	y += 2
 
@@ -211,7 +221,7 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 		y++
 	}
 	if y < r.Y+r.H-1 {
-		a.screen.DrawTruncated(x, y, w, "a answer · o open · D diff · c copy", pal.Muted, pal.Surface, 0)
+		a.screen.DrawTruncated(x, y, w, "a answer · o open · D diff · c copy · * star", pal.Muted, pal.Surface, 0)
 		y += 2
 	}
 
@@ -232,15 +242,22 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 		}
 		rec := arts[i]
 		selected := a.ui.agentContextFocus && i == cur
+		starred := a.isRecordStarred(rec)
 		bg := pal.Surface
+		if starred && !selected {
+			bg = pal.SurfaceHi
+			a.screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1}, ' ', pal.Text, bg, 0)
+		}
 		if selected {
 			bg = pal.FocusBg
 			a.screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1}, ' ', pal.Text, bg, 0)
 			a.screen.SetCell(r.X+1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
+		gx := a.drawStarGutter(x, y, starred, bg, pal)
 		glyph, col, _ := a.nounStyle(rec.Kind, pal)
-		a.screen.DrawText(x, y, 2, glyph, col, bg, vt.AttrBold)
-		a.screen.DrawTruncated(x+2, y, w-2, rec.Title(), pal.Text, bg, 0)
+		a.screen.DrawText(gx, y, 2, glyph, col, bg, vt.AttrBold)
+		titleFG, titleAttr := starredTextStyle(starred, pal.Text, 0, pal)
+		a.screen.DrawTruncated(gx+2, y, max(4, w-starGutterWidth-2), rec.Title(), titleFG, bg, titleAttr)
 		y++
 		rendered++
 	}
