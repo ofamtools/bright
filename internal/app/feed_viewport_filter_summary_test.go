@@ -238,8 +238,8 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 	a.ui.page = pageFeed
 	a.refreshCacheIfNeeded()
 
-	// Open Task Picker modal (`p`) -> starts in FUZZY mode
-	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	// Open Task Picker modal (`K`) -> starts in FUZZY mode
+	a.HandleKeyForTest(keymap.Key{Name: "K", Rune: 'K'})
 	if a.ui.overlay != overlayPicker || a.activeModalFilterMode() != filterModeFuzzy {
 		t.Fatalf("expected picker in fuzzy mode, overlay=%q mode=%q", a.ui.overlay, a.activeModalFilterMode())
 	}

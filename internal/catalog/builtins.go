@@ -151,10 +151,30 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "record.duplicate", Noun: "record", Verb: "duplicate",
 			Title: "Duplicate record", Description: "Clone a record with all its properties under a new ID.",
-			Tier: "mid", Mode: "normal", DefaultKey: "y", ShortLabel: "duplicate",
+			Tier: "mid", Mode: "normal", ShortLabel: "duplicate",
 			Params: []ParamSpec{
 				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
 				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+			},
+		},
+		{
+			ID: "record.copy", Noun: "record", Verb: "copy",
+			Title: "Copy (yank) record", Description: "Copy the focused record to the yank register and system clipboard.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "y y", ShortLabel: "copy",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+			},
+		},
+		{
+			ID: "record.paste", Noun: "record", Verb: "paste",
+			Title: "Paste copied record or text", Description: "Paste the last yanked record below the cursor (or paste text into the Feed composer).",
+			Tier: "atomic", Mode: "normal", DefaultKey: "p", ShortLabel: "paste",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun"},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind"},
+				{Name: "afterId", Type: "ref", TargetKind: "task", Description: "Optional task ID to insert the pasted task directly after"},
+				{Name: "text", Type: "string", Description: "Optional text to paste as a new task"},
 			},
 		},
 		{
@@ -271,7 +291,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "task.mark_today", Noun: "task", Verb: "mark_today",
-			Title: "Mark task for Today", Description: "Add today's date to the task's non-destructive todayHistory (never erases past days).",
+			Title: "Toggle task for Today", Description: "Toggle today's date on the task (adds or removes today from todayHistory while preserving past days).",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "t", ShortLabel: "today",
 			When: "focusedKind==task",
 			Params: []ParamSpec{
@@ -380,7 +400,7 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "task.run_pipeline", Noun: "task", Verb: "run_pipeline",
 			Title: "Run pipeline on task", Description: "Pick and run any reusable deterministic + AI pipeline against this task.",
-			Tier: "high", Mode: "minor.task", DefaultKey: "p", ShortLabel: "run pipeline",
+			Tier: "high", Mode: "minor.task", DefaultKey: "r", ShortLabel: "run pipeline",
 			When: "focusedKind==task",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
@@ -423,7 +443,7 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "pane.send", Noun: "pane", Verb: "send",
 			Title: "Send prompt to pane", Description: "Write text + enter to a running multiplexed PTY session and record a Feed turn.",
-			Tier: "mid", Mode: "minor.pane", DefaultKey: "p", ShortLabel: "prompt pane",
+			Tier: "mid", Mode: "minor.pane", DefaultKey: "r", ShortLabel: "prompt pane",
 			When: "focusedKind==pane",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "pane", Required: true},
@@ -606,7 +626,7 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "feed.pick_task", Noun: "feed", Verb: "pick_task",
 			Title: "Pick task for prompt", Description: "Open fuzzy autocomplete task picker for the Feed composer.",
-			Tier: "atomic", Mode: "normal", DefaultKey: "p", ShortLabel: "pick task",
+			Tier: "atomic", Mode: "normal", DefaultKey: "K", ShortLabel: "pick task",
 			When: "page==feed && focusedKind==turn",
 		},
 		{
@@ -873,7 +893,7 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "video.play", Noun: "video", Verb: "play",
 			Title: "Play video", Description: "Launch or log playback for the focused video file.",
-			Tier: "atomic", Mode: "minor.video", DefaultKey: "p", ShortLabel: "play video",
+			Tier: "atomic", Mode: "minor.video", DefaultKey: "o", ShortLabel: "play video",
 			When:   "focusedKind==video",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "video", Required: true}},
 		},
@@ -1116,7 +1136,7 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "pomodoro.pause", Noun: "pomodoro", Verb: "pause",
 			Title: "Pause Pomodoro", Description: "Pause the running Pomodoro timer (tints UI to paused color).",
-			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "p", ShortLabel: "pause pomo",
+			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "P", ShortLabel: "pause pomo",
 			When:   "focusedKind==pomodoro",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},

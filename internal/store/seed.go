@@ -45,6 +45,31 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 			_ = s.Delete(ctx, oldStar.Ref())
 		}
 	}
+	// Non-destructively retire legacy builtin `y` (record.duplicate) and migrate legacy
+	// builtin `p` bindings so `y y` (copy) and `p` (paste) work cleanly on existing databases.
+	if oldDup, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.record.duplicate"}); err == nil {
+		if oldDup.BoolProp("builtin") && oldDup.StringProp("key") == "y" {
+			_ = s.Delete(ctx, oldDup.Ref())
+		}
+	}
+	for _, mig := range []struct {
+		id     string
+		oldKey string
+		newKey string
+	}{
+		{"spec.task.run_pipeline", "p", "r"},
+		{"spec.pane.send", "p", "r"},
+		{"spec.feed.pick_task", "p", "K"},
+		{"bind.feed.empty.pick_task", "p", "K"},
+		{"spec.video.play", "p", "o"},
+		{"spec.pomodoro.pause", "p", "P"},
+	} {
+		if bRec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: mig.id}); err == nil {
+			if bRec.BoolProp("builtin") && bRec.StringProp("key") == mig.oldKey {
+				_, _ = s.SetProperty(ctx, bRec.Ref(), "key", mig.newKey)
+			}
+		}
+	}
 	// Non-destructively ensure existing `noun:pane` records expose `parentProp: "parentId"`.
 	if paneNoun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: "pane"}); err == nil && paneNoun.StringProp("parentProp") == "" {
 		patch := map[string]any{"parentProp": "parentId"}

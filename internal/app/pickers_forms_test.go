@@ -500,7 +500,7 @@ func TestPromptPaneShowsHumanTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.focus("pane", "pane-x1")
-	h.press("p")
+	h.press("r")
 	if h.a.ui.overlay != overlayInput || h.a.ui.dialog == nil {
 		t.Fatalf("overlay = %q, want text input", h.a.ui.overlay)
 	}

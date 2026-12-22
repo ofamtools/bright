@@ -351,12 +351,6 @@ func (a *App) openAddTaskToTodayPicker() {
 }
 
 func (a *App) toggleTaskToday(tk domain.Record) {
-	today := todayISO()
-	if tk.StringProp("todayDate") == today {
-		_, _ = a.store.SetProperty(a.ctxBG(), tk.Ref(), "todayDate", "")
-		a.setStatus("Removed "+tk.Title()+" from Today", false)
-		return
-	}
 	a.runAction("task.mark_today", map[string]any{"id": tk.ID})
 }
 

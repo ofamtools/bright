@@ -198,8 +198,8 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 		t.Fatalf("expected space to collapse card modal, got overlay=%s", a.ui.overlay)
 	}
 
-	// Open fuzzy Task Picker on Feed via `p`, type "outliner", hit enter -> selects task-08!
-	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	// Open fuzzy Task Picker on Feed via `K`, type "outliner", hit enter -> selects task-08!
+	a.HandleKeyForTest(keymap.Key{Name: "K", Rune: 'K'})
 	if a.ui.overlay != overlayPicker || !a.ui.overlayInsert {
 		t.Fatalf("expected fuzzy task picker open in INSERT mode")
 	}
@@ -311,11 +311,11 @@ func TestTaskRunPipelineOpensReusablePicker(t *testing.T) {
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
 
-	// Open Tasks Drawer (focused on t-only) and press `p` -> opens reusable pipeline picker with 7-step pipeline!
+	// Open Tasks Drawer (focused on t-only) and press `r` -> opens reusable pipeline picker with 7-step pipeline!
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
-	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
+	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
 	if a.ui.overlay != overlayPicker || a.ui.picker == nil {
-		t.Fatalf("expected p on task to open pipeline picker, got overlay=%s status=%q", a.ui.overlay, a.ui.statusMsg)
+		t.Fatalf("expected r on task to open pipeline picker, got overlay=%s status=%q", a.ui.overlay, a.ui.statusMsg)
 	}
 	found7Step := false
 	for _, it := range a.ui.picker.items {

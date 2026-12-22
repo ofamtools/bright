@@ -283,7 +283,7 @@ func (a *App) drawTasksModal(box render.Rect, pal render.Palette) {
 	if a.ui.taskEditing {
 		a.screen.DrawTruncated(x, footerY, iw, "type title · enter save+new · tab/S-tab indent · Readline · esc normal", pal.Muted, pal.Surface, 0)
 	} else {
-		a.screen.DrawTruncated(x, footerY, iw, "j/k move · i/A/enter edit · o/O new · tab/S-tab indent · s status · p pipeline · esc/T close", pal.Muted, pal.Surface, 0)
+		a.screen.DrawTruncated(x, footerY, iw, "j/k move · i/A/enter edit · o/O new · tab/S-tab indent · s status · r pipeline · esc/T close", pal.Muted, pal.Surface, 0)
 	}
 }
 

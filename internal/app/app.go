@@ -1343,6 +1343,89 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 	case "command.pick":
 		a.openStarredCommandsPicker()
 		return
+	case "record.copy":
+		if !ok {
+			a.setStatus("Nothing focused to copy", false)
+			return
+		}
+		cloned := rec.Clone()
+		a.ui.yankRec = &cloned
+		a.ui.yankText = dispatch.RecordCopyText(rec)
+		a.runAction("record.copy", map[string]any{"kind": rec.Kind, "id": rec.ID})
+		return
+	case "record.paste":
+		// On Feed, `p` pastes yanked or clipboard text directly into the composer buffer.
+		if a.ui.page == pageFeed {
+			txt := a.ui.yankText
+			if txt == "" {
+				txt = dispatch.ReadClipboard()
+			}
+			if strings.TrimSpace(txt) == "" {
+				a.setStatus("Nothing copied (use yy to copy first)", false)
+				return
+			}
+			a.ui.composerBuf.InsertText(txt)
+			a.saveComposerDraft()
+			a.setStatus("Pasted into Feed composer", false)
+			return
+		}
+		// Paste yanked record (cloning below the focused task when pasting a task).
+		if a.ui.yankRec != nil && a.ui.yankRec.Kind != "pane" && a.ui.yankRec.Kind != "turn" {
+			callArgs := map[string]any{
+				"kind": a.ui.yankRec.Kind,
+				"id":   a.ui.yankRec.ID,
+			}
+			if a.ui.yankRec.Kind == "task" && ok && rec.Kind == "task" {
+				callArgs["afterId"] = rec.ID
+			}
+			res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
+			if err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+			a.ui.cache.epoch = -1
+			a.refreshCacheIfNeeded()
+			if pasted, okP := res.Data.(domain.Record); okP && pasted.Kind == "task" {
+				for i, tk := range a.visibleTasks() {
+					if tk.ID == pasted.ID {
+						a.ui.taskIdx = i
+						break
+					}
+				}
+			}
+			a.setStatus(res.Message, false)
+			return
+		}
+		// Fallback: paste yanked text or OS clipboard text as a new task when on Tasks.
+		txt := strings.TrimSpace(a.ui.yankText)
+		if txt == "" {
+			txt = strings.TrimSpace(dispatch.ReadClipboard())
+		}
+		if txt != "" && (a.ui.page == pageTasks || a.tasksModalOpen()) {
+			callArgs := map[string]any{"kind": "task", "text": txt}
+			if ok && rec.Kind == "task" {
+				callArgs["afterId"] = rec.ID
+			}
+			res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
+			if err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+			a.ui.cache.epoch = -1
+			a.refreshCacheIfNeeded()
+			if pasted, okP := res.Data.(domain.Record); okP {
+				for i, tk := range a.visibleTasks() {
+					if tk.ID == pasted.ID {
+						a.ui.taskIdx = i
+						break
+					}
+				}
+			}
+			a.setStatus(res.Message, false)
+			return
+		}
+		a.setStatus("Nothing copied (use yy to copy first)", false)
+		return
 	case "command.run":
 		id := strings.TrimSpace(domain.FormatValue(args["id"]))
 		if id == "" && ok && rec.Kind == "command" {

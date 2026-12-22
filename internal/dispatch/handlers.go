@@ -182,6 +182,66 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Duplicated -> %s", dup.Ref()), Data: dup}, nil
 
+	case "record.copy":
+		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
+		rec, err := d.store.Get(ctx, ref)
+		if err != nil {
+			return Result{}, err
+		}
+		copied := RecordCopyText(rec)
+		copyClipboardAsync(copied)
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Copied %s: %s", rec.Kind, rec.Title()), Data: rec}, nil
+
+	case "record.paste":
+		kind := strings.TrimSpace(strArg(args, "kind"))
+		id := strings.TrimSpace(strArg(args, "id"))
+		afterID := strings.TrimSpace(strArg(args, "afterId"))
+		text := strings.TrimSpace(strArg(args, "text"))
+
+		var cpProps map[string]any
+		if kind != "" && id != "" {
+			orig, err := d.store.Get(ctx, domain.Ref{Kind: kind, ID: id})
+			if err != nil {
+				return Result{}, err
+			}
+			cpProps = orig.Clone().Props
+		} else if text != "" {
+			if kind == "" {
+				kind = "task"
+			}
+			cpProps = map[string]any{"title": text}
+			if kind == "task" {
+				cpProps["body"] = text
+				cpProps["status"] = "todo"
+			}
+		} else {
+			return Result{}, errors.New("nothing to paste (provide kind+id or text)")
+		}
+
+		if kind == "task" && afterID != "" {
+			if anchor, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: afterID}); err == nil {
+				parentID := anchor.StringProp("parentId")
+				level := max(1, anchor.IntProp("level"))
+				order := anchor.IntProp("order") + 1
+				if siblings, lerr := d.store.List(ctx, domain.Query{Kind: "task", Limit: 2000}); lerr == nil {
+					for _, sib := range siblings {
+						if sib.StringProp("parentId") == parentID && sib.IntProp("order") >= order {
+							_, _ = d.store.Patch(ctx, sib.Ref(), map[string]any{"order": sib.IntProp("order") + 10})
+						}
+					}
+				}
+				cpProps["parentId"] = parentID
+				cpProps["level"] = level
+				cpProps["order"] = order
+			}
+		}
+
+		pasted, err := d.store.Create(ctx, kind, "", cpProps)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Pasted %s: %s", pasted.Kind, pasted.Title()), Data: pasted}, nil
+
 	case "record.undo":
 		msg, err := d.store.Undo(ctx)
 		if err != nil {
@@ -620,7 +680,22 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		today := time.Now().Format("2006-01-02")
+		today := time.Now().Local().Format("2006-01-02")
+		remaining, hadInHist := removeDate(rec.Props["todayHistory"], today)
+		if rec.StringProp("todayDate") == today || hadInHist {
+			nextDate := ""
+			if len(remaining) > 0 {
+				nextDate = remaining[len(remaining)-1]
+			}
+			updated, err := d.store.Patch(ctx, rec.Ref(), map[string]any{
+				"todayDate":    nextDate,
+				"todayHistory": remaining,
+			})
+			if err != nil {
+				return Result{}, err
+			}
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Removed %s from Today (%s)", rec.Title(), today), Data: updated}, nil
+		}
 		history := appendUniqueDate(rec.Props["todayHistory"], today)
 		patch := map[string]any{
 			"todayDate":    today,
@@ -2286,6 +2361,72 @@ func copyClipboardAsync(text string) {
 		cmd.Stdin = strings.NewReader(text)
 		_ = cmd.Run()
 	}()
+}
+
+// ReadClipboard reads plain text from the OS clipboard (macOS pbpaste), returning
+// empty string when unavailable or when BRIGHT_NO_EXEC=1 in headless tests.
+func ReadClipboard() string {
+	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "pbpaste").Output()
+	if err != nil {
+		return ""
+	}
+	return string(out)
+}
+
+// RecordCopyText returns the primary copyable text representation for any record.
+func RecordCopyText(rec domain.Record) string {
+	switch rec.Kind {
+	case "task":
+		return cmp.Or(rec.TaskBody(), rec.Title())
+	case "command":
+		return cmp.Or(rec.StringProp("command"), rec.Title())
+	case "snippet":
+		return cmp.Or(rec.StringProp("code"), rec.Title())
+	case "link", "pr":
+		return cmp.Or(rec.StringProp("url"), rec.Title())
+	case "document", "video":
+		return cmp.Or(rec.StringProp("path"), rec.StringProp("body"), rec.Title())
+	case "question":
+		return cmp.Or(rec.StringProp("answer"), rec.StringProp("details"), rec.Title())
+	case "turn":
+		return cmp.Or(rec.StringProp("response"), rec.StringProp("prompt"), rec.Title())
+	default:
+		return cmp.Or(rec.StringProp("body"), rec.StringProp("value"), rec.Title())
+	}
+}
+
+func removeDate(raw any, target string) ([]string, bool) {
+	var out []string
+	removed := false
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return
+		}
+		if s == target {
+			removed = true
+			return
+		}
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	switch t := raw.(type) {
+	case []string:
+		for _, s := range t {
+			add(s)
+		}
+	case []any:
+		for _, v := range t {
+			add(domain.FormatValue(v))
+		}
+	}
+	return out, removed
 }
 
 func appendUniqueDate(raw any, date string) []string {

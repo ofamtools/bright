@@ -191,6 +191,8 @@ type uiState struct {
 	inspectorOpen       bool
 	inspectorPinned     bool
 	inspectorPinRef     domain.Ref
+	yankRec             *domain.Record
+	yankText            string
 	winPrefixPending    bool
 	searchBuf           *textedit.Buffer
 	dataSearchBuf       *textedit.Buffer

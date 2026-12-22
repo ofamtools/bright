@@ -661,7 +661,7 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 		{"≡ ", "AGENT THREAD", p.Accent},
 	}
 	emptyHints := []string{
-		"No lanes or runs yet — p run pipeline",
+		"No lanes or runs yet — r run pipeline",
 		"No panes attached — a dispatch · m prompt",
 		"No artifacts captured yet",
 		"No agent messages yet — m compose",
