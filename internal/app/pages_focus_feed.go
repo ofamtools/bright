@@ -26,6 +26,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	fx = a.drawFilterChip(fx, y, padX+contentW, "F u Unread", a.ui.feedUnreadOnly, pal)
 	fx = a.drawFilterChip(fx, y, padX+contentW, "F s Starred", a.ui.feedStarredOnly, pal)
 	fx = a.drawFilterChip(fx, y, padX+contentW, "F w Active", a.ui.feedActiveOnly, pal)
+	fx = a.drawFilterChip(fx, y, padX+contentW, "F l Live", a.ui.feedLiveOnly, pal)
 	fx = a.drawFilterChip(fx, y, padX+contentW, "F k Task", a.ui.feedTaskOnly, pal)
 	qLabel := fmt.Sprintf("Q Signals (%d)", len(a.feedSignalRecords()))
 	fx = a.drawFilterChip(fx, y, padX+contentW, qLabel, a.ui.feedSignalsView, pal)

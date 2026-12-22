@@ -640,6 +640,12 @@ func BuiltinActions() []ActionSpec {
 			When: "page==feed",
 		},
 		{
+			ID: "feed.filter_live", Noun: "feed", Verb: "filter_live",
+			Title: "Filter Feed: Live panes only", Description: "Toggle Live-only filter chip on Feed to hide panes whose process exited or died.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "F l", ShortLabel: "filter live",
+			When: "page==feed",
+		},
+		{
 			ID: "feed.filter_task", Noun: "feed", Verb: "filter_task",
 			Title: "Filter Feed: This Task", Description: "Toggle filter scoping Feed to the selected composer task.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "F k", ShortLabel: "filter task",
@@ -1162,8 +1168,8 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "ui.tasks_drawer.toggle", Noun: "ui", Verb: "toggle_tasks_drawer",
-			Title: "Toggle tasks drawer", Description: "Open or close the quick Tasks drawer beside any page.",
-			Tier: "atomic", Mode: "normal", DefaultKey: "T", ShortLabel: "tasks drawer",
+			Title: "Toggle tasks modal", Description: "Open or close the quick Tasks modal over any page.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "T", ShortLabel: "tasks modal",
 		},
 		{
 			ID: "ui.search.open", Noun: "ui", Verb: "search",

@@ -228,6 +228,8 @@ type uiState struct {
 	feedUnreadOnly     bool
 	feedStarredOnly    bool
 	feedActiveOnly     bool
+	feedLiveOnly       bool
+	feedLiveInit       bool
 	feedTaskOnly       bool
 	feedSignalsView    bool
 	composerBuf        *textedit.Buffer
@@ -614,6 +616,10 @@ func (a *App) refreshCacheIfNeeded() {
 
 	// Reload custom bindings from store dynamically!
 	a.keymap.Reload(a.catalog, c.bindings)
+	if !a.ui.feedLiveInit {
+		a.ui.feedLiveInit = true
+		a.ui.feedLiveOnly = a.settingBool("feed.hide_exited_panes", false)
+	}
 }
 
 func (a *App) activePomodoro() (domain.Record, bool) {
@@ -827,6 +833,37 @@ func (a *App) effectiveCardStatus(tr domain.Record) string {
 	return cmp.Or(tr.StringProp("status"), "idle")
 }
 
+// isPaneAliveForFeed reports whether paneID currently has a living (non-exited)
+// process so the `F l` Live-only Feed filter can hide panes whose process died.
+func (a *App) isPaneAliveForFeed(paneID string) bool {
+	if paneID == "" {
+		return true
+	}
+	if a.mux != nil {
+		if p, ok := a.mux.Get(paneID); ok {
+			return p.Alive && p.Status != "exited"
+		}
+		return false
+	}
+	for _, p := range a.ui.cache.savedPanes {
+		if p.ID == paneID {
+			if alive, ok := p.Props["alive"].(bool); ok && !alive {
+				return false
+			}
+			st := p.StringProp("runStatus")
+			return st != "" && st != "exited"
+		}
+	}
+	if rec, ok := a.ui.cache.dotRecords[domain.Ref{Kind: "pane", ID: paneID}]; ok {
+		if alive, ok := rec.Props["alive"].(bool); ok && !alive {
+			return false
+		}
+		st := rec.StringProp("runStatus")
+		return st != "" && st != "exited"
+	}
+	return false
+}
+
 func (a *App) feedMatchingTurns() []domain.Record {
 	var out []domain.Record
 	for _, tr := range a.ui.cache.turns {
@@ -839,6 +876,11 @@ func (a *App) feedMatchingTurns() []domain.Record {
 		if a.ui.feedActiveOnly {
 			st := a.effectiveCardStatus(tr)
 			if st != "running" && st != "working" && st != "needs_input" && st != "queued" {
+				continue
+			}
+		}
+		if a.ui.feedLiveOnly {
+			if pid := tr.StringProp("paneId"); pid != "" && !a.isPaneAliveForFeed(pid) {
 				continue
 			}
 		}

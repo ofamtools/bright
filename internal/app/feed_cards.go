@@ -199,6 +199,9 @@ func (a *App) childPanesFor(parentPaneID string) (primary *domain.Record, extras
 		if p.StringProp("parentId") != parentPaneID || p.BoolProp("archived") {
 			continue
 		}
+		if a.ui.feedLiveOnly && !a.isPaneAliveForFeed(p.ID) {
+			continue
+		}
 		rec := p
 		if live, ok := liveByID[p.ID]; ok {
 			rec = paneToRecord(live)
@@ -221,6 +224,9 @@ func (a *App) childPanesFor(parentPaneID string) (primary *domain.Record, extras
 			continue
 		}
 		if rec, ok := a.ui.cache.dotRecords[rel.From]; ok && !rec.BoolProp("archived") {
+			if a.ui.feedLiveOnly && !a.isPaneAliveForFeed(rec.ID) {
+				continue
+			}
 			seen[rec.ID] = true
 			kids = append(kids, rec)
 		}
@@ -885,7 +891,11 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 	// Footer
 	footer := "r reply · f cycle view (3) · z zoom · j/k scroll · ,/. focus dots · enter open/attach · * star · space collapse"
 	if viewMode == feedViewPTY {
-		footer = "NON-LIVE PTY · enter/i/a live attach (ctrl+a z zoom · ctrl+a d detach) · r reply · f cycle view · * star · esc close"
+		sideHint := ""
+		if primaryShell != nil {
+			sideHint = "tab side shell · "
+		}
+		footer = "NON-LIVE PTY · " + sideHint + "enter/i/a live attach (ctrl+a z zoom · ctrl+a d detach) · r reply · f cycle view · * star · esc close"
 	}
 	a.screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
 }

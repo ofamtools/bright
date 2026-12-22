@@ -434,3 +434,85 @@ func TestFeedShowsPaneLogicalStatusAndWriteOnceDebouncedSummary(t *testing.T) {
 		t.Fatalf("manual `S` (turn.summarize) must refresh summary, got %q", cur.StringProp("summary"))
 	}
 }
+
+func TestFeedFilterLiveHidesExitedAndMissingPanes(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	cat := catalog.NewDefault()
+	tm := &trackingMux{
+		hubMux: hubMux{
+			panes: []mux.PaneInfo{
+				{ID: "pane-running", Title: "Running Agent", Harness: "claude", Status: "running", Alive: true},
+				{ID: "pane-idle", Title: "Idle Agent", Harness: "codex", Status: "idle", Alive: true},
+				{ID: "pane-exited", Title: "Exited Agent", Harness: "claude", Status: "exited", Alive: false},
+			},
+			recent: map[string][]string{},
+		},
+	}
+
+	for _, id := range []string{"pane-running", "pane-idle", "pane-exited", "pane-gone"} {
+		stVal := "idle"
+		if id == "pane-running" {
+			stVal = "running"
+		} else if id == "pane-exited" || id == "pane-gone" {
+			stVal = "exited"
+		}
+		_, _ = st.Create(ctx, "pane", id, map[string]any{"title": id, "harness": "claude", "runStatus": stVal})
+		_, _ = st.Create(ctx, "turn", "tr-"+id, map[string]any{
+			"title":   "Turn for " + id,
+			"prompt":  "Run " + id,
+			"paneId":  id,
+			"status":  "done",
+			"harness": "claude",
+		})
+	}
+
+	pipe := pipeline.NewEngine(st, tm, nil)
+	disp := dispatch.New(st, cat, tm, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: tm, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(150, 40)
+	a.ui.page = pageFeed
+	a.refreshCacheIfNeeded()
+
+	if got := len(a.filteredTurns()); got != 4 {
+		t.Fatalf("expected all 4 panes before F l filter, got %d", got)
+	}
+
+	// Press `F l` to toggle feed.filter_live -> hides exited and missing panes!
+	a.HandleKeyForTest(keymap.Key{Name: "F", Rune: 'F'})
+	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
+	if !a.ui.feedLiveOnly {
+		t.Fatalf("expected F l to enable feedLiveOnly")
+	}
+
+	liveTurns := a.filteredTurns()
+	if len(liveTurns) != 2 {
+		t.Fatalf("expected only 2 live panes after F l, got %d: %+v", len(liveTurns), liveTurns)
+	}
+	for _, tr := range liveTurns {
+		pid := tr.StringProp("paneId")
+		if pid == "pane-exited" || pid == "pane-gone" {
+			t.Fatalf("dead pane %s must be hidden when feedLiveOnly=true", pid)
+		}
+	}
+
+	// Render frame confirms `F l Live` chip is drawn.
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+	if !strings.Contains(screenText(a), "F l Live") {
+		t.Fatalf("expected 'F l Live' filter chip on Feed header:\n%s", screenText(a))
+	}
+
+	// Press `F 0` to reset filters -> all 4 reappear.
+	a.HandleKeyForTest(keymap.Key{Name: "F", Rune: 'F'})
+	a.HandleKeyForTest(keymap.Key{Name: "0", Rune: '0'})
+	if a.ui.feedLiveOnly || len(a.filteredTurns()) != 4 {
+		t.Fatalf("expected F 0 to reset feedLiveOnly and show all 4 turns, got liveOnly=%v count=%d", a.ui.feedLiveOnly, len(a.filteredTurns()))
+	}
+}

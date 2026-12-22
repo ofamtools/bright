@@ -589,6 +589,7 @@ func (a *App) focusFeedByPaneID(paneID string) {
 	a.ui.feedUnreadOnly = false
 	a.ui.feedStarredOnly = false
 	a.ui.feedActiveOnly = false
+	a.ui.feedLiveOnly = false
 	a.ui.feedTaskOnly = false
 	a.refreshCacheIfNeeded()
 	turns := a.filteredTurns()

@@ -1658,6 +1658,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "performance",
 			"description": "Seconds a pane status must stay unchanged after a turn finishes before auto-writing its summary.",
 		},
+		"feed.hide_exited_panes": {
+			"title":       "Hide Exited Panes in Feed",
+			"value":       false,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "Default the Feed Live-only filter (F l) on startup so panes whose process exited are hidden.",
+		},
 		"summary.ignored_types": {
 			"title":       "Summary Don't-Care Types",
 			"value":       "",

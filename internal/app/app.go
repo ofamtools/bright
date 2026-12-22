@@ -1770,6 +1770,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.feedActiveOnly = !a.ui.feedActiveOnly
 		a.ui.feedIdx = 0
 		return dispatch.Result{Message: fmt.Sprintf("Filter active=%v", a.ui.feedActiveOnly)}, true, nil
+	case "feed.filter_live":
+		a.ui.feedLiveOnly = !a.ui.feedLiveOnly
+		a.ui.feedIdx = 0
+		return dispatch.Result{Message: fmt.Sprintf("Filter live panes only (hide exited)=%v", a.ui.feedLiveOnly)}, true, nil
 	case "feed.filter_task":
 		a.ui.feedTaskOnly = !a.ui.feedTaskOnly
 		a.ui.feedIdx = 0
@@ -1778,6 +1782,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.feedUnreadOnly = false
 		a.ui.feedStarredOnly = false
 		a.ui.feedActiveOnly = false
+		a.ui.feedLiveOnly = false
 		a.ui.feedTaskOnly = false
 		a.ui.feedSignalsView = false
 		a.ui.feedIdx = 0
