@@ -62,6 +62,7 @@ type paneSession struct {
 	cwd        string
 	taskID     string
 	cmd        *exec.Cmd
+	pid        int
 	ptmx       *os.File
 	term       *vt.Terminal
 	alive      bool
@@ -73,6 +74,7 @@ type paneSession struct {
 	needsInput bool
 	lastStatus string
 	lastScanEp uint64
+	readDone   chan struct{}
 }
 
 // StateChangeFunc is notified off-thread whenever a live pane changes lifecycle state
@@ -192,6 +194,10 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 
 func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.File) *paneSession {
 	now := time.Now().UTC()
+	pid := 0
+	if cmd != nil && cmd.Process != nil {
+		pid = cmd.Process.Pid
+	}
 	sess := &paneSession{
 		id:         opts.ID,
 		title:      opts.Title,
@@ -201,6 +207,7 @@ func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.Fi
 		cwd:        opts.Cwd,
 		taskID:     opts.TaskID,
 		cmd:        cmd,
+		pid:        pid,
 		ptmx:       ptmx,
 		term:       vt.New(opts.Cols, opts.Rows),
 		alive:      true,
@@ -208,6 +215,7 @@ func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.Fi
 		rows:       opts.Rows,
 		startedAt:  now,
 		lastOutput: now,
+		readDone:   make(chan struct{}),
 	}
 	// Answer VT100 DSR/DA/OSC terminal queries directly back to the PTY so TUI agents
 	// (claude, codex, agy, omp) initialize immediately without blocking.
@@ -330,22 +338,47 @@ func (m *Multiplexer) Close(paneID string) error {
 func (s *paneSession) terminate() {
 	s.mu.Lock()
 	cmd := s.cmd
+	pid := s.pid
 	ptmx := s.detachLocked()
 	s.mu.Unlock()
 	if ptmx != nil {
 		_ = ptmx.Close()
 	}
 	if cmd != nil && cmd.Process != nil {
-		pid := cmd.Process.Pid
+		p := cmd.Process
+		pgid := p.Pid
+		_ = syscall.Kill(-pgid, syscall.SIGHUP)
+		_ = syscall.Kill(-pgid, syscall.SIGTERM)
+		_ = p.Signal(syscall.SIGTERM)
+		go func(proc *os.Process, g int) {
+			time.Sleep(150 * time.Millisecond)
+			_ = syscall.Kill(-g, syscall.SIGKILL)
+			_ = proc.Kill()
+		}(p, pgid)
+		return
+	}
+	if pid > 0 {
 		_ = syscall.Kill(-pid, syscall.SIGHUP)
 		_ = syscall.Kill(-pid, syscall.SIGTERM)
-		_ = cmd.Process.Signal(syscall.SIGTERM)
-		go func(p *os.Process, pgid int) {
+		_ = syscall.Kill(pid, syscall.SIGTERM)
+		go func(target int) {
 			time.Sleep(150 * time.Millisecond)
-			_ = syscall.Kill(-pgid, syscall.SIGKILL)
-			_ = p.Kill()
-		}(cmd.Process, pid)
+			_ = syscall.Kill(-target, syscall.SIGKILL)
+			_ = syscall.Kill(target, syscall.SIGKILL)
+		}(pid)
 	}
+}
+
+// StopMonitorOnly halts the background state monitor and clears callbacks without
+// terminating any live PTY sessions (used right before in-place daemon exec).
+func (m *Multiplexer) StopMonitorOnly() {
+	m.stopOnce.Do(func() {
+		close(m.stopCh)
+	})
+	m.mu.Lock()
+	m.onStateChange = nil
+	m.onDirty = nil
+	m.mu.Unlock()
 }
 
 // StopAll cleanly shuts down every active PTY pane and the background state monitor.
@@ -443,6 +476,11 @@ func (m *Multiplexer) session(paneID string) (*paneSession, error) {
 }
 
 func (s *paneSession) readLoop(ptmx *os.File, onDirty func(string)) {
+	defer func() {
+		if s.readDone != nil {
+			close(s.readDone)
+		}
+	}()
 	buf := make([]byte, 32*1024)
 	for {
 		n, err := ptmx.Read(buf)

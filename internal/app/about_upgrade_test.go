@@ -305,28 +305,41 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 	})
 	defer restoreProbe()
 
-	// Hook daemon restart to launch an in-process daemon #2 reporting v0.3.6 on the exact same DB & socket.
+	// Hook srv1's in-place exec to hand its real handoff file + inherited socket & PTY FDs
+	// directly to in-process daemon #2 reporting v0.3.6 — proving ZERO live pane loss!
 	var srv2 *daemon.Server
 	var stDaemon2 *store.Store
-	restoreStart := daemon.SetUpgradeStartHook(func(dPath, sPath, _ string) (*daemon.Client, error) {
+	srv1.SetExecFunc(func(_ string, _ []string, envv []string) error {
+		handoffPath := ""
+		for _, kv := range envv {
+			if strings.HasPrefix(kv, daemon.EnvDaemonHandoff+"=") {
+				handoffPath = strings.TrimPrefix(kv, daemon.EnvDaemonHandoff+"=")
+				break
+			}
+		}
 		buildinfo.Version = "v0.3.6"
 		buildinfo.Commit = "new2222"
-		st2, serr := store.Open(dPath)
+		st2, serr := store.Open(dbPath)
 		if serr != nil {
-			return nil, serr
+			return serr
 		}
 		stDaemon2 = st2
-		srv2 = daemon.NewServer(st2, sPath)
+		srv2 = daemon.NewServer(st2, sockPath)
+		srv2.SetHandoffPath(handoffPath)
 		go func() { _ = srv2.Start(ctx) }()
-		for i := 0; i < 40; i++ {
-			if c, derr := daemon.Dial(sPath); derr == nil {
-				return c, nil
+		// Wait until srv2 adopts the inherited FDs before returning (which closes keepFiles).
+		for i := 0; i < 60; i++ {
+			if c, derr := daemon.Dial(sockPath); derr == nil {
+				stCheck, serr := c.Status()
+				_ = c.Detach()
+				if serr == nil && stCheck.Generation >= 2 {
+					return nil
+				}
 			}
 			time.Sleep(25 * time.Millisecond)
 		}
-		return nil, os.ErrDeadlineExceeded
+		return os.ErrDeadlineExceeded
 	})
-	defer restoreStart()
 	defer func() {
 		if srv2 != nil {
 			srv2.Stop()
@@ -357,7 +370,7 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 	if err != nil {
 		t.Fatalf("triggerLocalUpgrade: %v", err)
 	}
-	if !strings.Contains(msg, "v0.3.6") || !strings.Contains(msg, "daemon upgraded") {
+	if !strings.Contains(msg, "v0.3.6") || !strings.Contains(msg, "daemon upgraded in-place") {
 		t.Fatalf("unexpected upgrade status message: %q", msg)
 	}
 	if !a.ui.reexecRequested {
@@ -371,17 +384,17 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 		t.Fatalf("expected quit=true after triggerLocalUpgrade")
 	}
 
-	// Ensure old daemon #1 exited cleanly.
+	// Ensure old daemon #1 handed off cleanly without error.
 	select {
 	case err := <-done1:
 		if err != nil {
 			t.Fatalf("daemon1 exit error: %v", err)
 		}
 	case <-time.After(3 * time.Second):
-		t.Fatalf("daemon1 did not stop during upgrade")
+		t.Fatalf("daemon1 did not finish exec handoff during upgrade")
 	}
 
-	// Verify upgraded daemon #2 is live and reports v0.3.6.
+	// Verify upgraded daemon #2 is live, reports v0.3.6, generation=2, AND STILL OWNS THE LIVE PANE!
 	dc2, err := daemon.Dial(sockPath)
 	if err != nil {
 		t.Fatalf("dial upgraded daemon2: %v", err)
@@ -391,8 +404,11 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 	if err != nil {
 		t.Fatalf("daemon2 status: %v", err)
 	}
-	if st2Info.Version != "v0.3.6" || st2Info.Commit != "new2222" {
-		t.Fatalf("upgraded daemon status = %+v, want v0.3.6 (new2222)", st2Info)
+	if st2Info.Version != "v0.3.6" || st2Info.Commit != "new2222" || st2Info.Generation != 2 {
+		t.Fatalf("upgraded daemon status = %+v, want v0.3.6 (new2222) gen=2", st2Info)
+	}
+	if st2Info.PaneCount != 1 || len(st2Info.Panes) != 1 || st2Info.Panes[0].ID != pane.ID || !st2Info.Panes[0].Alive {
+		t.Fatalf("expected live pane %s preserved across g U upgrade, got %+v", pane.ID, st2Info.Panes)
 	}
 
 	// Verify zero SQLite data loss: original task AND flushed live pane metadata are intact!
@@ -408,6 +424,6 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 	}
 	flushedPane, err := stVerify.Get(ctx, domain.Ref{Kind: "pane", ID: pane.ID})
 	if err != nil || flushedPane.StringProp("title") != "Upgrade Shell" {
-		t.Fatalf("expected flushed pane record in SQLite after daemon stop, got rec=%+v err=%v", flushedPane, err)
+		t.Fatalf("expected flushed pane record in SQLite after daemon handoff, got rec=%+v err=%v", flushedPane, err)
 	}
 }

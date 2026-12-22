@@ -1,26 +1,48 @@
 package daemon
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"bright/internal/buildinfo"
+	"bright/internal/mux"
 )
+
+// EnvDaemonHandoff points a freshly exec'd daemon binary at its mode-0600 JSON
+// state handoff file so it inherits the Unix socket listener and every live PTY
+// master FD without killing any running panes or child processes.
+const EnvDaemonHandoff = "BRIGHT_DAEMON_HANDOFF"
+
+// ErrLegacyDaemonHasLivePanes is returned when UpgradeIfNeeded encounters an
+// older daemon binary that predates in-place exec handoff (`daemon.upgrade`)
+// and still has live panes running. Rather than killing those live panes, the
+// caller is informed so it can keep them alive (e.g. upgrading only the TUI).
+var ErrLegacyDaemonHasLivePanes = errors.New("running daemon predates zero-loss exec upgrade and has live panes")
+
+type daemonHandoff struct {
+	UnixFD     int               `json:"unixFD"`
+	Generation int               `json:"generation"`
+	StartedAt  time.Time         `json:"startedAt,omitempty"`
+	Panes      []mux.HandoffPane `json:"panes,omitempty"`
+}
 
 var (
 	upgradeStartHookMu sync.RWMutex
 	upgradeStartHook   func(dbPath, sockPath, exePath string) (*Client, error)
 )
 
-// SetUpgradeStartHook overrides the daemon launch step inside UpgradeIfNeeded
-// for deterministic in-process tests. Returns a restore function.
+// SetUpgradeStartHook overrides the cold-start daemon launch step inside
+// UpgradeIfNeeded for deterministic in-process tests. Returns a restore function.
 func SetUpgradeStartHook(fn func(dbPath, sockPath, exePath string) (*Client, error)) func() {
 	upgradeStartHookMu.Lock()
 	prev := upgradeStartHook
@@ -92,12 +114,16 @@ func startDaemonForUpgrade(dbPath, sockPath, exePath string) (*Client, error) {
 }
 
 // UpgradeIfNeeded ensures the daemon listening on sockPath is running the installed
-// binary version/commit without losing any SQLite data.
+// binary version/commit WITHOUT killing any live PTY panes or losing SQLite data.
 //
-// If no daemon is running, it starts one with exePath and returns restarted=true.
-// If the running daemon is already up-to-date, it leaves it untouched and returns restarted=false.
-// If the running daemon is older, it gracefully stops it (flushing live pane metadata
-// to SQLite before exit), waits for the socket to close, and starts the new binary.
+//   - If no daemon is running, it starts one with exePath and returns restarted=true.
+//   - If the running daemon is already up-to-date, it leaves it untouched (restarted=false).
+//   - If the running daemon is older, it performs a zero-loss in-place exec upgrade
+//     via `daemon.upgrade`, preserving the Unix socket, daemon PID, all live PTY FDs,
+//     running child processes, and full VT100 screen buffers.
+//   - If the running daemon is a legacy binary that predates `daemon.upgrade`:
+//   - With 0 live panes, it safely falls back to stop+start.
+//   - With live panes running, it refuses to kill them and returns ErrLegacyDaemonHasLivePanes.
 func UpgradeIfNeeded(dbPath, sockPath, exePath, installedVersion, installedCommit string) (restarted bool, st Status, err error) {
 	dc, dialErr := Dial(sockPath)
 	if dialErr != nil {
@@ -121,22 +147,115 @@ func UpgradeIfNeeded(dbPath, sockPath, exePath, installedVersion, installedCommi
 		return false, st, nil
 	}
 
-	// Graceful stop flushes live pane metadata to SQLite before shutting down.
+	newStatus, err := execUpgradeWithClient(dc, dbPath, sockPath, exePath, st)
+	if err != nil {
+		return false, st, err
+	}
+	return true, newStatus, nil
+}
+
+// ExecUpgrade unconditionally re-execs the running daemon in place using exePath
+// while keeping all live PTY panes, child processes, and VT screens alive.
+// If no daemon is running, it starts one with exePath.
+func ExecUpgrade(dbPath, sockPath, exePath string) (Status, error) {
+	dc, dialErr := Dial(sockPath)
+	if dialErr != nil {
+		nc, startErr := startDaemonForUpgrade(dbPath, sockPath, exePath)
+		if startErr != nil {
+			return Status{}, startErr
+		}
+		defer nc.Detach()
+		return nc.Status()
+	}
+
+	st, err := dc.Status()
+	if err != nil {
+		_ = dc.Detach()
+		return Status{}, err
+	}
+	return execUpgradeWithClient(dc, dbPath, sockPath, exePath, st)
+}
+
+func execUpgradeWithClient(dc *Client, dbPath, sockPath, exePath string, st Status) (Status, error) {
+	resp, uerr := dc.UpgradeDaemon(exePath)
+	if uerr == nil {
+		_ = dc.Detach()
+		return waitDaemonGeneration(sockPath, resp.Generation, 5*time.Second)
+	}
+
+	if !isUnknownUpgradeMethod(uerr) {
+		_ = dc.Detach()
+		return Status{}, fmt.Errorf("in-place daemon upgrade: %w", uerr)
+	}
+
+	// Legacy daemon binary (predates `daemon.upgrade`): NEVER kill live panes!
+	if live := countLivePanes(st); live > 0 {
+		_ = dc.Detach()
+		return Status{}, fmt.Errorf("%w (%s, %d live pane(s)); live panes left running", ErrLegacyDaemonHasLivePanes, st.Version, live)
+	}
+
+	// Safe fallback when zero live panes exist on a legacy daemon.
 	if stopErr := dc.StopDaemon(); stopErr != nil {
 		_ = dc.Detach()
-		return false, st, fmt.Errorf("stop outdated daemon: %w", stopErr)
+		return Status{}, fmt.Errorf("stop outdated idle daemon: %w", stopErr)
 	}
 	_ = dc.Detach()
-
 	waitSocketDown(sockPath, 3*time.Second)
 
 	nc, startErr := startDaemonForUpgrade(dbPath, sockPath, exePath)
 	if startErr != nil {
-		return false, Status{}, fmt.Errorf("start upgraded daemon: %w", startErr)
+		return Status{}, fmt.Errorf("start upgraded daemon: %w", startErr)
 	}
 	defer nc.Detach()
-	newStatus, statusErr := nc.Status()
-	return true, newStatus, statusErr
+	return nc.Status()
+}
+
+func isUnknownUpgradeMethod(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unknown daemon method") && strings.Contains(msg, "daemon.upgrade")
+}
+
+func countLivePanes(st Status) int {
+	if len(st.Panes) > 0 {
+		n := 0
+		for _, p := range st.Panes {
+			if p.Alive {
+				n++
+			}
+		}
+		return n
+	}
+	return st.PaneCount
+}
+
+func waitDaemonGeneration(sockPath string, beforeGen int, timeout time.Duration) (Status, error) {
+	deadline := time.Now().Add(timeout)
+	backoff := 20 * time.Millisecond
+	var lastErr error
+	for time.Now().Before(deadline) {
+		c, derr := Dial(sockPath)
+		if derr == nil {
+			st, serr := c.Status()
+			_ = c.Detach()
+			if serr == nil && st.Generation > beforeGen {
+				return st, nil
+			}
+			lastErr = serr
+		} else {
+			lastErr = derr
+		}
+		time.Sleep(backoff)
+		if backoff < 100*time.Millisecond {
+			backoff += 15 * time.Millisecond
+		}
+	}
+	if lastErr != nil {
+		return Status{}, fmt.Errorf("upgraded daemon did not answer (gen > %d): %w", beforeGen, lastErr)
+	}
+	return Status{}, fmt.Errorf("upgraded daemon remained at generation %d after exec", beforeGen)
 }
 
 func waitSocketDown(sockPath string, timeout time.Duration) {
@@ -151,5 +270,243 @@ func waitSocketDown(sockPath string, timeout time.Duration) {
 		}
 		_ = conn.Close()
 		time.Sleep(35 * time.Millisecond)
+	}
+}
+
+func resolveUpgradeBinary(requested string) (string, error) {
+	bin := strings.TrimSpace(requested)
+	if bin == "" {
+		resolved, err := buildinfo.ResolveExecutablePath()
+		if err != nil {
+			exe, eerr := os.Executable()
+			if eerr != nil {
+				return "", fmt.Errorf("resolve upgrade binary: %w", err)
+			}
+			bin = exe
+		} else {
+			bin = resolved
+		}
+	}
+	if abs, err := filepath.Abs(bin); err == nil {
+		bin = abs
+	}
+	info, err := os.Stat(bin)
+	if err != nil {
+		return "", fmt.Errorf("stat upgrade binary %s: %w", bin, err)
+	}
+	if info.IsDir() || info.Mode()&0o111 == 0 {
+		return "", fmt.Errorf("upgrade binary %s is not executable", bin)
+	}
+	return bin, nil
+}
+
+func (s *Server) takeHandoffPath() string {
+	s.mu.Lock()
+	hp := s.handoffPath
+	s.handoffPath = ""
+	s.mu.Unlock()
+	if hp != "" {
+		return hp
+	}
+	hp = strings.TrimSpace(os.Getenv(EnvDaemonHandoff))
+	if hp != "" {
+		// Clear immediately so newly spawned child panes never inherit the handoff path.
+		_ = os.Unsetenv(EnvDaemonHandoff)
+	}
+	return hp
+}
+
+func loadHandoff(path string) (*daemonHandoff, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read daemon handoff %s: %w", path, err)
+	}
+	_ = os.Remove(path)
+	var h daemonHandoff
+	if err := json.Unmarshal(raw, &h); err != nil {
+		return nil, fmt.Errorf("parse daemon handoff %s: %w", path, err)
+	}
+	return &h, nil
+}
+
+func adoptUnixListener(fd int) (net.Listener, error) {
+	syscall.CloseOnExec(fd)
+	f := os.NewFile(uintptr(fd), "bright-unix-listener")
+	if f == nil {
+		return nil, fmt.Errorf("invalid inherited unix listener fd %d", fd)
+	}
+	ln, err := net.FileListener(f)
+	_ = f.Close()
+	if err != nil {
+		return nil, fmt.Errorf("adopt unix listener fd %d: %w", fd, err)
+	}
+	return ln, nil
+}
+
+// ExportHandoff snapshots the listening Unix socket FD and all live PTY master
+// FDs + lossless VT states into a mode-0600 JSON handoff file with FD_CLOEXEC
+// cleared on every inherited FD.
+func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, paneCount int, err error) {
+	s.mu.RLock()
+	ln := s.listener
+	gen := s.generation
+	startedAt := s.startedAt
+	sockPath := s.sockPath
+	s.mu.RUnlock()
+
+	ul, ok := ln.(*net.UnixListener)
+	if !ok || ul == nil {
+		return "", nil, 0, fmt.Errorf("unix listener unavailable for handoff")
+	}
+	ul.SetUnlinkOnClose(false)
+	unixFile, err := ul.File()
+	if err != nil {
+		return "", nil, 0, fmt.Errorf("dup unix listener: %w", err)
+	}
+	if err := mux.ClearCloseOnExec(unixFile.Fd()); err != nil {
+		_ = unixFile.Close()
+		return "", nil, 0, fmt.Errorf("clear cloexec on unix listener: %w", err)
+	}
+	keepFiles = append(keepFiles, unixFile)
+
+	panes, paneFiles, err := s.mux.ExportForUpgrade()
+	if err != nil {
+		for _, f := range keepFiles {
+			_ = f.Close()
+		}
+		return "", nil, 0, err
+	}
+	keepFiles = append(keepFiles, paneFiles...)
+
+	payload := daemonHandoff{
+		UnixFD:     int(unixFile.Fd()),
+		Generation: gen,
+		StartedAt:  startedAt,
+		Panes:      panes,
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		for _, f := range keepFiles {
+			_ = f.Close()
+		}
+		return "", nil, 0, fmt.Errorf("marshal daemon handoff: %w", err)
+	}
+
+	handoffPath = filepath.Join(filepath.Dir(sockPath), fmt.Sprintf("bright-handoff-%d-%d.json", os.Getpid(), time.Now().UnixNano()))
+	if err := os.WriteFile(handoffPath, raw, 0o600); err != nil {
+		for _, f := range keepFiles {
+			_ = f.Close()
+		}
+		return "", nil, 0, fmt.Errorf("write daemon handoff: %w", err)
+	}
+	return handoffPath, keepFiles, len(panes), nil
+}
+
+func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq) {
+	errResp := func(err error) {
+		_ = enc.Encode(rpcResp{ID: req.ID, Error: err.Error()})
+	}
+
+	var p struct {
+		ExePath string `json:"exePath"`
+	}
+	if len(req.Params) > 0 {
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			errResp(err)
+			return
+		}
+	}
+
+	bin, err := resolveUpgradeBinary(p.ExePath)
+	if err != nil {
+		errResp(err)
+		return
+	}
+
+	if !s.upgrading.CompareAndSwap(false, true) {
+		errResp(errors.New("daemon upgrade already in progress"))
+		return
+	}
+
+	handoffPath, keepFiles, paneCount, err := s.ExportHandoff()
+	if err != nil {
+		s.upgrading.Store(false)
+		errResp(err)
+		return
+	}
+	s.flushPanesToStore()
+
+	s.mu.RLock()
+	gen := s.generation
+	s.mu.RUnlock()
+
+	data, _ := json.Marshal(UpgradeResponse{
+		PID:        os.Getpid(),
+		Generation: gen,
+		PaneCount:  paneCount,
+		ExePath:    bin,
+	})
+	_ = enc.Encode(rpcResp{ID: req.ID, Data: data})
+	_ = conn.Close()
+
+	go s.execUpgrade(bin, handoffPath, keepFiles)
+}
+
+func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
+	// Stop background monitors/scheduler without killing ANY live PTY sessions.
+	s.scheduler.Stop()
+	s.mux.StopMonitorOnly()
+
+	s.mu.Lock()
+	ln := s.listener
+	s.listener = nil
+	for ch := range s.subs {
+		close(ch)
+		delete(s.subs, ch)
+	}
+	execFn := s.execFn
+	dbPath := s.dbPath
+	sockPath := s.sockPath
+	s.mu.Unlock()
+
+	if ln != nil {
+		if ul, ok := ln.(*net.UnixListener); ok {
+			ul.SetUnlinkOnClose(false)
+		}
+		_ = ln.Close()
+	}
+
+	// Release SQLite locks cleanly before replacing the process image.
+	if s.store != nil {
+		_ = s.store.Close()
+	}
+
+	env := make([]string, 0, len(os.Environ())+1)
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, EnvDaemonHandoff+"=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	env = append(env, EnvDaemonHandoff+"="+handoffPath)
+
+	argv := []string{binary, "daemon", "serve", "--db", dbPath, "--socket", sockPath}
+	if execFn == nil {
+		execFn = syscall.Exec
+	}
+	err := execFn(binary, argv, env)
+	runtime.KeepAlive(keepFiles)
+
+	// Reached only in tests (mock execFn) or if syscall.Exec failed.
+	// On nil error in an in-process test, the adopting server now owns the inherited FDs.
+	if err != nil {
+		for _, f := range keepFiles {
+			_ = f.Close()
+		}
+		_ = os.Remove(handoffPath)
+	}
+	select {
+	case s.upgradeDone <- err:
+	default:
 	}
 }

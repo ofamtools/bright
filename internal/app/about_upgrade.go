@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -479,10 +480,14 @@ func (a *App) triggerLocalUpgrade() (string, error) {
 	if shouldUpgradeDaemon && sockPath != "" {
 		restarted, st, uerr := daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, installed.Version, installed.Commit)
 		if uerr != nil {
-			return "", fmt.Errorf("upgrade daemon: %w", uerr)
-		}
-		if restarted {
-			daemonNote = fmt.Sprintf(" · daemon upgraded to %s (pid=%d)", cmp.Or(st.Version, "new"), st.PID)
+			if errors.Is(uerr, daemon.ErrLegacyDaemonHasLivePanes) {
+				// Never kill live panes on a legacy daemon; still upgrade the TUI client safely!
+				daemonNote = fmt.Sprintf(" · legacy daemon %s kept %d live pane(s) untouched", cmp.Or(st.Version, "older"), st.PaneCount)
+			} else {
+				return "", fmt.Errorf("upgrade daemon: %w", uerr)
+			}
+		} else if restarted {
+			daemonNote = fmt.Sprintf(" · daemon upgraded in-place to %s (pid=%d, %d panes preserved)", cmp.Or(st.Version, "new"), st.PID, st.PaneCount)
 		} else {
 			daemonNote = fmt.Sprintf(" · daemon %s already current", cmp.Or(st.Version, "current"))
 		}

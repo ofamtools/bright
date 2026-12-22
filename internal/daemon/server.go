@@ -30,22 +30,27 @@ import (
 // Server is the detached background multiplexer, pipeline, scheduler, and signal-capture host.
 // Strictly encapsulated: zero exported fields.
 type Server struct {
-	mu         sync.RWMutex
-	sockPath   string
-	dbPath     string
-	startedAt  time.Time
-	store      *store.Store
-	catalog    *catalog.Catalog
-	mux        *mux.Multiplexer
-	pipeline   *pipeline.Engine
-	scheduler  *scheduler.Engine
-	signals    *signals.Extractor
-	dispatcher *dispatch.Dispatcher
-	listener   net.Listener
-	subs       map[chan pushEvent]struct{}
-	stopCh     chan struct{}
-	stopOnce   sync.Once
-	stopping   atomic.Bool
+	mu          sync.RWMutex
+	sockPath    string
+	dbPath      string
+	startedAt   time.Time
+	generation  int
+	store       *store.Store
+	catalog     *catalog.Catalog
+	mux         *mux.Multiplexer
+	pipeline    *pipeline.Engine
+	scheduler   *scheduler.Engine
+	signals     *signals.Extractor
+	dispatcher  *dispatch.Dispatcher
+	listener    net.Listener
+	subs        map[chan pushEvent]struct{}
+	stopCh      chan struct{}
+	stopOnce    sync.Once
+	stopping    atomic.Bool
+	upgrading   atomic.Bool
+	upgradeDone chan error
+	handoffPath string
+	execFn      func(argv0 string, argv []string, envv []string) error
 }
 
 // NewServer constructs a detached bright daemon Server bound to st and sockPath.
@@ -61,18 +66,20 @@ func NewServer(st *store.Store, sockPath string) *Server {
 	})
 
 	s := &Server{
-		sockPath:   sockPath,
-		dbPath:     st.Path(),
-		startedAt:  time.Now().UTC(),
-		store:      st,
-		catalog:    cat,
-		mux:        m,
-		pipeline:   pipe,
-		scheduler:  sched,
-		signals:    signals.NewExtractor(st),
-		dispatcher: disp,
-		subs:       make(map[chan pushEvent]struct{}),
-		stopCh:     make(chan struct{}),
+		sockPath:    sockPath,
+		dbPath:      st.Path(),
+		startedAt:   time.Now().UTC(),
+		generation:  1,
+		store:       st,
+		catalog:     cat,
+		mux:         m,
+		pipeline:    pipe,
+		scheduler:   sched,
+		signals:     signals.NewExtractor(st),
+		dispatcher:  disp,
+		subs:        make(map[chan pushEvent]struct{}),
+		stopCh:      make(chan struct{}),
+		upgradeDone: make(chan error, 1),
 	}
 
 	m.SetDirtyCallback(func(paneID string) {
@@ -88,27 +95,79 @@ func NewServer(st *store.Store, sockPath string) *Server {
 	return s
 }
 
-// Start binds the Unix domain socket, starts the background scheduler, and serves
-// connections until Stop() is called or ctx is cancelled.
+// SetHandoffPath overrides $BRIGHT_DAEMON_HANDOFF for deterministic tests.
+func (s *Server) SetHandoffPath(path string) {
+	s.mu.Lock()
+	s.handoffPath = path
+	s.mu.Unlock()
+}
+
+// SetExecFunc overrides syscall.Exec during in-place upgrades for tests.
+func (s *Server) SetExecFunc(fn func(argv0 string, argv []string, envv []string) error) {
+	s.mu.Lock()
+	s.execFn = fn
+	s.mu.Unlock()
+}
+
+// Start binds (or adopts on exec upgrade) the Unix domain socket, restores any
+// handed-off live PTY sessions, starts the background scheduler, and serves
+// connections until Stop() is called, an in-place upgrade replaces the process,
+// or ctx is cancelled.
 func (s *Server) Start(ctx context.Context) error {
 	if err := os.MkdirAll(filepath.Dir(s.sockPath), 0o755); err != nil {
 		return err
 	}
-	// Remove stale socket only if no live daemon responds on it.
-	if _, err := os.Stat(s.sockPath); err == nil {
-		if conn, derr := net.DialTimeout("unix", s.sockPath, 200*time.Millisecond); derr == nil {
-			_ = conn.Close()
-			return fmt.Errorf("bright daemon already listening on %s", s.sockPath)
+
+	var ln net.Listener
+	var handoff *daemonHandoff
+	if hp := s.takeHandoffPath(); hp != "" {
+		h, err := loadHandoff(hp)
+		if err != nil {
+			return err
 		}
-		_ = os.Remove(s.sockPath)
+		handoff = h
+		if handoff.UnixFD >= 0 {
+			adopted, err := adoptUnixListener(handoff.UnixFD)
+			if err != nil {
+				return err
+			}
+			ln = adopted
+		}
+		s.mu.Lock()
+		s.generation = handoff.Generation + 1
+		if !handoff.StartedAt.IsZero() {
+			s.startedAt = handoff.StartedAt
+		}
+		s.mu.Unlock()
 	}
 
-	ln, err := net.Listen("unix", s.sockPath)
-	if err != nil {
-		return fmt.Errorf("listen %s: %w", s.sockPath, err)
+	if ln == nil {
+		// Remove stale socket only if no live daemon responds on it.
+		if _, err := os.Stat(s.sockPath); err == nil {
+			if conn, derr := net.DialTimeout("unix", s.sockPath, 200*time.Millisecond); derr == nil {
+				_ = conn.Close()
+				return fmt.Errorf("bright daemon already listening on %s", s.sockPath)
+			}
+			_ = os.Remove(s.sockPath)
+		}
+
+		var err error
+		ln, err = net.Listen("unix", s.sockPath)
+		if err != nil {
+			return fmt.Errorf("listen %s: %w", s.sockPath, err)
+		}
+		_ = os.Chmod(s.sockPath, 0o600)
 	}
-	_ = os.Chmod(s.sockPath, 0o600)
 	_ = os.WriteFile(PIDPath(s.sockPath), []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600)
+
+	// Restore inherited live PTYs BEFORE accepting any client connections so the
+	// first attaching client immediately sees every live pane and screen buffer.
+	if handoff != nil && len(handoff.Panes) > 0 {
+		if err := s.mux.AdoptFromUpgrade(handoff.Panes); err != nil {
+			_ = ln.Close()
+			return err
+		}
+	}
 
 	s.mu.Lock()
 	s.listener = ln
@@ -119,7 +178,9 @@ func (s *Server) Start(ctx context.Context) error {
 	go func() {
 		select {
 		case <-ctx.Done():
-			s.Stop()
+			if !s.upgrading.Load() {
+				s.Stop()
+			}
 		case <-s.stopCh:
 		}
 	}()
@@ -127,6 +188,11 @@ func (s *Server) Start(ctx context.Context) error {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
+			if s.upgrading.Load() {
+				// Wait for execUpgrade to replace this process (or report an error in tests)
+				// without closing inherited PTYs or unlinking the socket.
+				return <-s.upgradeDone
+			}
 			if s.stopping.Load() || errors.Is(err, net.ErrClosed) {
 				return nil
 			}
@@ -137,7 +203,11 @@ func (s *Server) Start(ctx context.Context) error {
 }
 
 // Stop gracefully shuts down the daemon listener, scheduler, subscribers, and live PTYs.
+// It is a no-op once an in-place exec upgrade has begun so inherited PTYs are never killed.
 func (s *Server) Stop() {
+	if s.upgrading.Load() {
+		return
+	}
 	s.stopOnce.Do(func() {
 		s.flushPanesToStore()
 		s.stopping.Store(true)
@@ -193,6 +263,10 @@ func (s *Server) handleConn(conn net.Conn) {
 		}
 		if req.Method == "subscribe" {
 			s.serveSubscriber(conn, enc)
+			return
+		}
+		if req.Method == "daemon.upgrade" {
+			s.handleUpgradeConn(conn, enc, req)
 			return
 		}
 		resp := s.dispatchRPC(req)
@@ -261,12 +335,17 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 				}
 			}
 		}
+		s.mu.RLock()
+		gen := s.generation
+		startedAt := s.startedAt
+		s.mu.RUnlock()
 		return okResp(Status{
 			PID:        os.Getpid(),
 			Version:    info.Version,
 			Commit:     info.Commit,
-			StartedAt:  s.startedAt,
-			UptimeSec:  int64(time.Since(s.startedAt).Seconds()),
+			Generation: gen,
+			StartedAt:  startedAt,
+			UptimeSec:  int64(time.Since(startedAt).Seconds()),
 			SocketPath: s.sockPath,
 			DBPath:     s.dbPath,
 			PaneCount:  len(panes),

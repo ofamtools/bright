@@ -41,6 +41,7 @@ type Status struct {
 	PID        int            `json:"pid"`
 	Version    string         `json:"version"`
 	Commit     string         `json:"commit"`
+	Generation int            `json:"generation,omitempty"`
 	StartedAt  time.Time      `json:"startedAt"`
 	UptimeSec  int64          `json:"uptimeSec"`
 	SocketPath string         `json:"socketPath"`
@@ -48,6 +49,15 @@ type Status struct {
 	PaneCount  int            `json:"paneCount"`
 	Panes      []mux.PaneInfo `json:"panes,omitempty"`
 	ActiveRuns int            `json:"activeRuns"`
+}
+
+// UpgradeResponse is returned by `daemon.upgrade` immediately before the daemon
+// replaces itself in place via syscall.Exec while keeping all live PTYs open.
+type UpgradeResponse struct {
+	PID        int    `json:"pid"`
+	Generation int    `json:"generation"`
+	PaneCount  int    `json:"paneCount"`
+	ExePath    string `json:"exePath"`
 }
 
 type rpcReq struct {

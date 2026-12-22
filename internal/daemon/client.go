@@ -110,47 +110,98 @@ func EnsureRunning(dbPath, sockPath string) (*Client, error) {
 }
 
 func (c *Client) startSubscriber() {
-	sub, err := net.DialTimeout("unix", c.sockPath, 800*time.Millisecond)
-	if err != nil {
-		return
-	}
-	enc := json.NewEncoder(sub)
-	if err := enc.Encode(rpcReq{Method: "subscribe"}); err != nil {
-		_ = sub.Close()
-		return
-	}
-	c.subMu.Lock()
-	c.subConn = sub
-	c.subMu.Unlock()
-
 	go func() {
-		defer sub.Close()
-		rdr := bufio.NewReaderSize(sub, 64*1024)
-		for {
-			line, err := rdr.ReadBytes('\n')
+		backoff := 40 * time.Millisecond
+		for !c.closed.Load() {
+			sub, err := net.DialTimeout("unix", c.sockPath, 800*time.Millisecond)
 			if err != nil {
-				return
-			}
-			var ev pushEvent
-			if err := json.Unmarshal(line, &ev); err != nil {
+				if c.closed.Load() {
+					return
+				}
+				time.Sleep(backoff)
+				if backoff < 300*time.Millisecond {
+					backoff += 40 * time.Millisecond
+				}
 				continue
 			}
-			c.cacheMu.Lock()
-			if ev.Panes != nil {
-				c.panes = ev.Panes
+			backoff = 40 * time.Millisecond
+			enc := json.NewEncoder(sub)
+			if err := enc.Encode(rpcReq{Method: "subscribe"}); err != nil {
+				_ = sub.Close()
+				continue
 			}
-			cb := c.onDirty
-			c.cacheMu.Unlock()
+			c.subMu.Lock()
+			if c.closed.Load() {
+				c.subMu.Unlock()
+				_ = sub.Close()
+				return
+			}
+			c.subConn = sub
+			c.subMu.Unlock()
 
-			if cb != nil {
-				if ev.Event == "store" {
-					cb("__store__")
-				} else {
-					cb(ev.PaneID)
+			rdr := bufio.NewReaderSize(sub, 64*1024)
+			for {
+				line, err := rdr.ReadBytes('\n')
+				if err != nil {
+					break
+				}
+				var ev pushEvent
+				if err := json.Unmarshal(line, &ev); err != nil {
+					continue
+				}
+				c.cacheMu.Lock()
+				if ev.Panes != nil {
+					c.panes = ev.Panes
+				}
+				cb := c.onDirty
+				c.cacheMu.Unlock()
+
+				if cb != nil {
+					if ev.Event == "store" {
+						cb("__store__")
+					} else {
+						cb(ev.PaneID)
+					}
 				}
 			}
+			_ = sub.Close()
+			if c.closed.Load() {
+				return
+			}
+			time.Sleep(backoff)
 		}
 	}()
+}
+
+func (c *Client) reconnectReqLocked() error {
+	if c.reqConn != nil {
+		_ = c.reqConn.Close()
+		c.reqConn = nil
+	}
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	backoff := 25 * time.Millisecond
+	var lastErr error
+	for time.Now().Before(deadline) {
+		if c.closed.Load() {
+			return errors.New("daemon client detached")
+		}
+		conn, err := net.DialTimeout("unix", c.sockPath, 500*time.Millisecond)
+		if err == nil {
+			c.reqConn = conn
+			c.reqRdr = bufio.NewReaderSize(conn, 64*1024)
+			c.reqEnc = json.NewEncoder(conn)
+			return nil
+		}
+		lastErr = err
+		time.Sleep(backoff)
+		if backoff < 100*time.Millisecond {
+			backoff += 25 * time.Millisecond
+		}
+	}
+	if lastErr != nil {
+		return lastErr
+	}
+	return errors.New("daemon connection closed")
 }
 
 func (c *Client) call(method string, params any, out any) error {
@@ -169,27 +220,47 @@ func (c *Client) call(method string, params any, out any) error {
 
 	c.reqMu.Lock()
 	defer c.reqMu.Unlock()
-	if c.reqConn == nil {
-		return errors.New("daemon connection closed")
+
+	canRetry := method != "daemon.stop" && method != "daemon.upgrade"
+	for attempt := 0; attempt < 2; attempt++ {
+		if c.reqConn == nil {
+			if !canRetry || attempt > 0 {
+				return errors.New("daemon connection closed")
+			}
+			if err := c.reconnectReqLocked(); err != nil {
+				return err
+			}
+		}
+		if err := c.reqEnc.Encode(rpcReq{ID: id, Method: method, Params: rawParams}); err != nil {
+			if canRetry && attempt == 0 && !c.closed.Load() {
+				if rerr := c.reconnectReqLocked(); rerr == nil {
+					continue
+				}
+			}
+			return err
+		}
+		line, err := c.reqRdr.ReadBytes('\n')
+		if err != nil {
+			if canRetry && attempt == 0 && !c.closed.Load() {
+				if rerr := c.reconnectReqLocked(); rerr == nil {
+					continue
+				}
+			}
+			return err
+		}
+		var resp rpcResp
+		if err := json.Unmarshal(line, &resp); err != nil {
+			return err
+		}
+		if resp.Error != "" {
+			return errors.New(resp.Error)
+		}
+		if out != nil && len(resp.Data) > 0 {
+			return json.Unmarshal(resp.Data, out)
+		}
+		return nil
 	}
-	if err := c.reqEnc.Encode(rpcReq{ID: id, Method: method, Params: rawParams}); err != nil {
-		return err
-	}
-	line, err := c.reqRdr.ReadBytes('\n')
-	if err != nil {
-		return err
-	}
-	var resp rpcResp
-	if err := json.Unmarshal(line, &resp); err != nil {
-		return err
-	}
-	if resp.Error != "" {
-		return errors.New(resp.Error)
-	}
-	if out != nil && len(resp.Data) > 0 {
-		return json.Unmarshal(resp.Data, out)
-	}
-	return nil
+	return errors.New("daemon call failed")
 }
 
 // Status queries daemon runtime status, PID, pane count, and active runs.
@@ -197,6 +268,14 @@ func (c *Client) Status() (Status, error) {
 	var st Status
 	err := c.call("daemon.status", nil, &st)
 	return st, err
+}
+
+// UpgradeDaemon requests an in-place zero-loss exec upgrade of the running
+// daemon to exePath while keeping all live PTY panes and child processes alive.
+func (c *Client) UpgradeDaemon(exePath string) (UpgradeResponse, error) {
+	var resp UpgradeResponse
+	err := c.call("daemon.upgrade", map[string]string{"exePath": exePath}, &resp)
+	return resp, err
 }
 
 // StopDaemon requests the detached daemon process to shut down gracefully.

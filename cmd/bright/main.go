@@ -178,11 +178,20 @@ func run(args []string) error {
 func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []string) error {
 	sub := "status"
 	jsonOut := false
+	force := false
+	hard := false
 	for _, a := range args {
-		if a == "--json" {
+		switch a {
+		case "--json":
 			jsonOut = true
-		} else if !strings.HasPrefix(a, "-") && sub == "status" {
-			sub = a
+		case "--force":
+			force = true
+		case "--hard", "--kill":
+			hard = true
+		default:
+			if !strings.HasPrefix(a, "-") && sub == "status" {
+				sub = a
+			}
 		}
 	}
 
@@ -246,17 +255,28 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		return nil
 
 	case "restart":
-		if dc, err := daemon.Dial(sockPath); err == nil {
-			_ = dc.StopDaemon()
-			_ = dc.Detach()
-			time.Sleep(250 * time.Millisecond)
+		if hard {
+			if dc, err := daemon.Dial(sockPath); err == nil {
+				_ = dc.StopDaemon()
+				_ = dc.Detach()
+				time.Sleep(250 * time.Millisecond)
+			}
+			dc, err := daemon.EnsureRunning(dbPath, sockPath)
+			if err != nil {
+				return err
+			}
+			defer dc.Detach()
+			st, err := dc.Status()
+			if err != nil {
+				return err
+			}
+			return printDaemonStatus(st, jsonOut)
 		}
-		dc, err := daemon.EnsureRunning(dbPath, sockPath)
+		exePath, err := buildinfo.ResolveExecutablePath()
 		if err != nil {
 			return err
 		}
-		defer dc.Detach()
-		st, err := dc.Status()
+		st, err := daemon.ExecUpgrade(dbPath, sockPath, exePath)
 		if err != nil {
 			return err
 		}
@@ -271,7 +291,14 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		if err != nil {
 			installed = buildinfo.Current()
 		}
-		restarted, st, err := daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, installed.Version, installed.Commit)
+		var restarted bool
+		var st daemon.Status
+		if force {
+			st, err = daemon.ExecUpgrade(dbPath, sockPath, exePath)
+			restarted = err == nil
+		} else {
+			restarted, st, err = daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, installed.Version, installed.Commit)
+		}
 		if err != nil {
 			return err
 		}
@@ -286,7 +313,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 			return nil
 		}
 		if restarted {
-			fmt.Printf("bright daemon upgraded to %s (%s)\n", st.Version, st.Commit)
+			fmt.Printf("bright daemon upgraded in-place to %s (%s) · %d pane(s) preserved\n", st.Version, st.Commit, st.PaneCount)
 		} else {
 			fmt.Printf("bright daemon already up to date (%s %s)\n", st.Version, st.Commit)
 		}
