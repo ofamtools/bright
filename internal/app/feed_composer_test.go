@@ -153,6 +153,76 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	}
 }
 
+func TestReplyOnTasksPageThreadOpensPromptWithoutJumpingToFeed(t *testing.T) {
+	ctx := context.Background()
+	a, st, m := newFeedTestRig(t)
+
+	tk, err := st.Create(ctx, "task", "task-thread-reply", map[string]any{
+		"title":  "Tasks Thread Reply",
+		"status": "in_progress",
+	})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	m.add("pane-live-1", "Builder Pane", tk.ID, "idle")
+	_, err = st.Create(ctx, "turn", "turn-thread-1", map[string]any{
+		"role":     "user",
+		"status":   "answered",
+		"harness":  "claude",
+		"prompt":   "Implement thread reply",
+		"response": "Ready for feedback",
+		"paneId":   "pane-live-1",
+		"taskId":   tk.ID,
+	})
+	if err != nil {
+		t.Fatalf("create turn: %v", err)
+	}
+
+	a.SetSize(140, 42)
+	a.ui.inspectorOpen = false
+	a.ui.page = pageTasks
+	a.ui.taskIdx = 0
+	a.ui.taskHubFocus = true
+	a.ui.taskHubTab = 4 // Thread tab
+	a.ui.taskHubIdx = 0
+	a.refreshCacheIfNeeded()
+
+	rec, ok := a.focusedRecord()
+	if !ok || rec.Kind != "turn" || rec.ID != "turn-thread-1" {
+		t.Fatalf("expected focused turn on Tasks Thread tab, got ok=%v rec=%+v", ok, rec)
+	}
+
+	// Press `r` on the thread turn -> MUST stay on Tasks page and open reply prompt modal!
+	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
+	if a.ui.page != pageTasks {
+		t.Fatalf("replying `r` on Tasks thread jumped to %q instead of staying on %q", a.ui.page, pageTasks)
+	}
+	if a.ui.overlay != overlayInput || !a.ui.overlayInsert || a.ui.dialog == nil {
+		t.Fatalf("expected inline reply prompt modal open in insert mode, got overlay=%q insert=%v dialog=%+v", a.ui.overlay, a.ui.overlayInsert, a.ui.dialog)
+	}
+	if !strings.Contains(a.ui.dialog.title, "Builder Pane") {
+		t.Fatalf("expected reply dialog title to name target pane, got %q", a.ui.dialog.title)
+	}
+
+	// Type reply and submit with Enter -> sends to pane-live-1, records reply turn, stays on Tasks page!
+	typeText(a, "Looks great, ship it")
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+
+	if a.ui.page != pageTasks {
+		t.Fatalf("submitting reply left Tasks page (now on %q)", a.ui.page)
+	}
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected reply prompt modal closed after submit, got %q", a.ui.overlay)
+	}
+	if len(m.sent) != 1 || m.sent[0] != "pane-live-1|Looks great, ship it" {
+		t.Fatalf("expected reply delivered to pane-live-1, got sent=%v", m.sent)
+	}
+	turns, err := st.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"taskId": tk.ID}})
+	if err != nil || len(turns) != 2 {
+		t.Fatalf("expected 2 turns on task after reply, got len=%d err=%v", len(turns), err)
+	}
+}
+
 func TestTaskDispatchHonorsGlobalDefaultHarness(t *testing.T) {
 	ctx := context.Background()
 	a, st, m := newFeedTestRig(t)

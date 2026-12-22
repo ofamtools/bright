@@ -2348,7 +2348,12 @@ func (a *App) startFeedReply(rec domain.Record) {
 	} else if a.tasksModalOpen() {
 		a.closeTasksModal()
 	}
-	a.ui.page = pageFeed
+	// On non-Feed pages (e.g. Tasks Hub thread/overview), stay on the current page
+	// and open an inline reply prompt modal instead of jumping away to Feed.
+	if a.ui.page != pageFeed {
+		a.openInlineReplyDialog(rec, paneID, taskID, livePane)
+		return
+	}
 	a.ui.composerTaskID = taskID
 	if livePane {
 		a.ui.composerTgt = paneID
@@ -2358,6 +2363,44 @@ func (a *App) startFeedReply(rec domain.Record) {
 		a.setStatus("Original pane exited — replying in New pane", false)
 	}
 	a.ui.majorMode = "insert"
+}
+
+func (a *App) openInlineReplyDialog(rec domain.Record, paneID, taskID string, livePane bool) {
+	title := "Reply (New pane — original exited)"
+	if livePane {
+		title = "Reply to " + truncateTitle(cmp.Or(a.paneTitleByID(paneID), paneID), 36)
+	}
+	var ctxParts []string
+	if p := strings.TrimSpace(rec.StringProp("prompt")); p != "" {
+		first := strings.SplitN(p, "\n", 2)[0]
+		ctxParts = append(ctxParts, "You: "+truncateTitle(first, 80))
+	}
+	if r := strings.TrimSpace(rec.StringProp("response")); r != "" {
+		first := strings.SplitN(r, "\n", 2)[0]
+		ctxParts = append(ctxParts, "Agent: "+truncateTitle(first, 80))
+	}
+	body := strings.Join(ctxParts, "\n")
+	hint := "Enter send reply · alt+enter newline · Esc cancel"
+	a.openInputDialogWithContext(title, body, hint, "", func(val string) {
+		text := strings.TrimSpace(val)
+		if text == "" {
+			a.setStatus("Reply cancelled (empty text)", false)
+			return
+		}
+		if rec.Kind == "turn" {
+			a.runAction("turn.reply", map[string]any{"id": rec.ID, "text": text})
+		} else if livePane {
+			a.runAction("pane.send", map[string]any{"id": paneID, "text": text})
+		} else {
+			a.runAction("pane.spawn", map[string]any{
+				"harness": cmp.Or(rec.StringProp("harness"), a.defaultHarness()),
+				"taskId":  taskID,
+				"prompt":  text,
+			})
+		}
+		a.ui.cache.epoch = -1
+		a.refreshCacheIfNeeded()
+	})
 }
 
 func (a *App) openProfilePickerForFeed() {

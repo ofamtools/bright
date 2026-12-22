@@ -989,6 +989,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if harness == "" {
 			harness = d.store.DefaultHarness(ctx)
 		}
+		var spawnedNew bool
 		if d.mux != nil {
 			if paneID != "" {
 				if pInfo, ok := d.mux.Get(paneID); ok && pInfo.Alive {
@@ -1005,21 +1006,30 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				}); err == nil {
 					if pRec, ok := spRes.Data.(domain.Record); ok {
 						paneID = pRec.ID
+						spawnedNew = true
 					}
 				}
 			}
 		}
-		replyRec, err := d.store.Create(ctx, "turn", "", map[string]any{
-			"role":    "user",
-			"status":  "working",
-			"harness": orig.StringProp("harness"),
-			"prompt":  text,
-			"paneId":  paneID,
-			"taskId":  orig.StringProp("taskId"),
-			"unread":  true,
-		})
-		if err != nil {
-			return Result{}, err
+		var replyRec domain.Record
+		if spawnedNew && paneID != "" {
+			if turns, lerr := d.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": paneID}}); lerr == nil && len(turns) > 0 {
+				replyRec = turns[0]
+			}
+		}
+		if replyRec.ID == "" {
+			replyRec, err = d.store.Create(ctx, "turn", "", map[string]any{
+				"role":    "user",
+				"status":  "working",
+				"harness": harness,
+				"prompt":  text,
+				"paneId":  paneID,
+				"taskId":  orig.StringProp("taskId"),
+				"unread":  true,
+			})
+			if err != nil {
+				return Result{}, err
+			}
 		}
 		_, _ = d.store.Relate(ctx, replyRec.Ref(), "replies_to", orig.Ref(), nil)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s -> %s", id, replyRec.ID), Data: replyRec}, nil
