@@ -34,6 +34,9 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	if err := seedMissingLabels(ctx, s); err != nil {
 		return err
 	}
+	if err := seedTaskBodies(ctx, s); err != nil {
+		return err
+	}
 
 	// Non-destructively upgrade legacy builtin `spec.turn.toggle_star` (f -> universal `*` via record.toggle_star)
 	// so existing databases never clash with `f` (turn.cycle_view).
@@ -462,6 +465,57 @@ func seedMissingLabels(ctx context.Context, s *Store) error {
 	return nil
 }
 
+// seedTaskBodies non-destructively ensures `noun:task` exposes the `body` text
+// property and backfills existing long-titled tasks so full text lives in `body`
+// while `title` holds a clean ellipsized single-line label.
+func seedTaskBodies(ctx context.Context, s *Store) error {
+	if taskNoun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: "task"}); err == nil {
+		sc := taskNoun.NounSchema()
+		if _, hasBody := sc.PropertySpec("body"); !hasBody {
+			if rawProps, ok := taskNoun.Props["properties"].([]any); ok {
+				bodySpec := map[string]any{"name": "body", "type": string(domain.PropText)}
+				inserted := make([]any, 0, len(rawProps)+1)
+				added := false
+				for _, item := range rawProps {
+					inserted = append(inserted, item)
+					if !added {
+						if m, ok := item.(map[string]any); ok && m["name"] == "title" {
+							inserted = append(inserted, bodySpec)
+							added = true
+						}
+					}
+				}
+				if !added {
+					inserted = append(inserted, bodySpec)
+				}
+				if _, err := s.Patch(ctx, taskNoun.Ref(), map[string]any{"properties": inserted}); err != nil {
+					return err
+				}
+			}
+		}
+	}
+
+	tasks, err := s.List(ctx, domain.Query{Kind: "task"})
+	if err != nil {
+		return err
+	}
+	for _, tk := range tasks {
+		rawTitle := tk.StringProp("title")
+		if !domain.IsLongTaskTitle(rawTitle) || strings.TrimSpace(tk.StringProp("body")) != "" {
+			continue
+		}
+		patch := map[string]any{
+			"title":     domain.CompactTaskTitle(rawTitle),
+			"body":      rawTitle,
+			"updatedAt": tk.UpdatedAt.UTC().Format(time.RFC3339),
+		}
+		if _, err := s.Patch(ctx, tk.Ref(), patch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func ensure(ctx context.Context, s *Store, kind, id string, props map[string]any) error {
 	_, err := s.Get(ctx, domain.Ref{Kind: kind, ID: id})
 	if !errors.Is(err, ErrNotFound) {
@@ -525,6 +579,7 @@ func defaultNouns() []domain.NounSchema {
 			Columns:     []string{"title", "status", "priority", "harness", "level"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
+				{Name: "body", Type: domain.PropText},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"todo", "in_progress", "review", "blocked", "done"}, Default: "todo"},
 				{Name: "priority", Type: domain.PropEnum, Options: []string{"p0", "p1", "p2", "p3"}, Default: "p1"},
 				{Name: "level", Type: domain.PropInt, Default: 1},

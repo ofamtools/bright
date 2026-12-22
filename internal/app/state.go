@@ -66,6 +66,7 @@ const (
 	overlaySummary overlayKind = "summary"
 	overlayToday   overlayKind = "today"
 	overlayAbout   overlayKind = "about"
+	overlayTasks   overlayKind = "tasks"
 )
 
 type navEntry struct {
@@ -188,8 +189,6 @@ type uiState struct {
 	page                pageID
 	majorMode           string // normal, insert, terminal, command, search
 	inspectorOpen       bool
-	tasksDrawerOpen     bool
-	tasksDrawerFocus    bool
 	winPrefixPending    bool
 	searchBuf           *textedit.Buffer
 	dataSearchBuf       *textedit.Buffer
@@ -202,7 +201,7 @@ type uiState struct {
 	leaderPending       bool
 	vimCount            int
 
-	// Outliner inline task editing (Tasks Drawer and [4] Tasks)
+	// Outliner inline task editing (Tasks Modal and [4] Tasks)
 	taskEditing bool
 	taskEditID  string
 	taskEditBuf *textedit.Buffer
@@ -739,6 +738,21 @@ func (a *App) taskTitleByID(id string) string {
 	return id
 }
 
+func (a *App) taskBodyByID(id string) string {
+	if id == "" {
+		return ""
+	}
+	for _, t := range a.ui.cache.tasks {
+		if t.ID == id {
+			if body := t.TaskBody(); body != "" {
+				return body
+			}
+			return t.ID
+		}
+	}
+	return id
+}
+
 func (a *App) paneTitleByID(id string) string {
 	if id == "" {
 		return ""
@@ -1086,7 +1100,7 @@ func (a *App) stepsForSelectedPipeline() []domain.Record {
 }
 
 func (a *App) focusedRecord() (domain.Record, bool) {
-	if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
+	if a.tasksModalOpen() {
 		if len(a.ui.cache.tasks) == 0 {
 			return domain.Record{}, false
 		}
@@ -1265,7 +1279,7 @@ func paneToRecord(p mux.PaneInfo) domain.Record {
 }
 
 func (a *App) taskFocusActive() bool {
-	return (a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus) || (a.ui.page == pageTasks && !a.hubFocused())
+	return a.tasksModalOpen() || (a.ui.overlay == overlayNone && a.ui.page == pageTasks && !a.hubFocused())
 }
 
 func (a *App) runsForSelectedPipeline() []domain.Record {

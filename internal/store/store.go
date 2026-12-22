@@ -185,6 +185,9 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 	cleanProps := make(map[string]any, len(props))
 	maps.Copy(cleanProps, props)
+	if kind == "task" {
+		normalizeNewTaskProps(cleanProps)
+	}
 	if _, explicitTags := cleanProps["tags"]; !explicitTags {
 		if autoTags := domain.AutoTagsForKind(kind); len(autoTags) > 0 {
 			cleanProps["tags"] = autoTags
@@ -347,6 +350,9 @@ func (s *Store) Patch(ctx context.Context, ref domain.Ref, patch map[string]any)
 	}
 	after.Kind = newKind
 	after.ID = newID
+	if after.Kind == "task" {
+		normalizePatchedTaskProps(before, patch, after.Props)
+	}
 
 	raw, err := json.Marshal(after.Props)
 	if err != nil {
@@ -1137,6 +1143,45 @@ func (s *Store) TaskTree(ctx context.Context, rootID string) ([]domain.Record, e
 	return out, nil
 }
 
+func normalizeNewTaskProps(props map[string]any) {
+	title, _ := props["title"].(string)
+	body, _ := props["body"].(string)
+	if domain.IsLongTaskTitle(title) {
+		if strings.TrimSpace(body) == "" {
+			props["body"] = title
+		}
+		props["title"] = domain.CompactTaskTitle(title)
+		return
+	}
+	if strings.TrimSpace(body) != "" && strings.TrimSpace(title) == "" {
+		props["title"] = domain.CompactTaskTitle(body)
+	}
+}
+
+func normalizePatchedTaskProps(before domain.Record, patch, props map[string]any) {
+	_, hasTitle := patch["title"]
+	_, hasBody := patch["body"]
+	if hasTitle {
+		newTitle, _ := props["title"].(string)
+		if domain.IsLongTaskTitle(newTitle) {
+			if !hasBody {
+				props["body"] = newTitle
+			}
+			props["title"] = domain.CompactTaskTitle(newTitle)
+		}
+	}
+	if hasBody && !hasTitle {
+		newBody, _ := props["body"].(string)
+		oldTitle := before.StringProp("title")
+		oldBody := before.StringProp("body")
+		if strings.TrimSpace(oldTitle) == "" || (oldBody != "" && oldTitle == domain.CompactTaskTitle(oldBody)) {
+			if strings.TrimSpace(newBody) != "" {
+				props["title"] = domain.CompactTaskTitle(newBody)
+			}
+		}
+	}
+}
+
 // FormatTaskTreePrompt renders a task and all its subtasks into a crisp checklist block
 // so any dispatched agent immediately sees every subtask and its current state.
 func FormatTaskTreePrompt(tree []domain.Record) string {
@@ -1145,7 +1190,11 @@ func FormatTaskTreePrompt(tree []domain.Record) string {
 	}
 	root := tree[0]
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "Task [%s] (%s): %s", root.ID, root.StringProp("status"), root.Title())
+	rootText := root.TaskBody()
+	if rootText == "" {
+		rootText = root.Title()
+	}
+	fmt.Fprintf(&sb, "Task [%s] (%s): %s", root.ID, root.StringProp("status"), rootText)
 	if notes := strings.TrimSpace(root.StringProp("notes")); notes != "" {
 		fmt.Fprintf(&sb, "\nNotes: %s", notes)
 	}
@@ -1167,7 +1216,11 @@ func FormatTaskTreePrompt(tree []domain.Record) string {
 			} else if sub.StringProp("status") == "in_progress" {
 				box = "[~]"
 			}
-			fmt.Fprintf(&sb, "\n%s- %s (%s) %s", indent, box, sub.ID, sub.Title())
+			subText := sub.TaskBody()
+			if subText == "" {
+				subText = sub.Title()
+			}
+			fmt.Fprintf(&sb, "\n%s- %s (%s) %s", indent, box, sub.ID, subText)
 		}
 	}
 	return sb.String()

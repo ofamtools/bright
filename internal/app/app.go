@@ -374,13 +374,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 	leftX := 0
 	availW := sw
 
-	if a.ui.tasksDrawerOpen && sw >= 100 {
-		drawerW := 32
-		a.drawTasksDrawer(render.Rect{X: 0, Y: bodyY, W: drawerW, H: bodyH}, pal)
-		leftX = drawerW
-		availW -= drawerW
-	}
-
 	inspW := 0
 	if a.ui.inspectorOpen && availW >= 86 && !a.prototypeFullStage() {
 		inspW = 36
@@ -692,7 +685,7 @@ func (a *App) handleKey(k keymap.Key) {
 		a.hubInput(k)
 		return
 	}
-	// 4. Inline Outliner Task Editing (Tasks Drawer OR [4] Tasks) — full GNU Readline!
+	// 4. Inline Outliner Task Editing ([4] Tasks) — full GNU Readline!
 	if a.ui.taskEditing && a.ui.majorMode == "insert" {
 		a.handleTaskEditKey(k)
 		return
@@ -801,7 +794,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 }
 
 func (a *App) handleNormalKey(k keymap.Key) {
-	if !a.ui.tasksDrawerFocus && a.ui.page == pageDiff {
+	if a.ui.page == pageDiff {
 		if a.handleDiffPageKey(k) {
 			return
 		}
@@ -825,10 +818,10 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		return
 	}
 
-	// Vim window switching: ctrl+w w / ctrl+w h / ctrl+w l cycles Tasks Drawer <-> Main <-> Agents Context Sidebar.
+	// Vim window switching: ctrl+w w / ctrl+w h / ctrl+w l cycles Main <-> Split / Sidebars.
 	if a.ui.winPrefixPending {
 		a.ui.winPrefixPending = false
-		if a.ui.page == pageTasks && !a.ui.tasksDrawerFocus {
+		if a.ui.page == pageTasks {
 			switch k.Name {
 			case "h", "left":
 				if a.ui.taskHubFocus {
@@ -848,14 +841,8 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		}
 		switch k.Name {
 		case "w", "ctrl+w":
-			if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
-				a.ui.tasksDrawerFocus = false
-				a.ui.agentContextFocus = false
-			} else if a.ui.page == pageAgents && !a.ui.agentContextFocus {
+			if a.ui.page == pageAgents && !a.ui.agentContextFocus {
 				a.ui.agentContextFocus = true
-			} else if a.ui.tasksDrawerOpen {
-				a.ui.agentContextFocus = false
-				a.ui.tasksDrawerFocus = true
 			} else {
 				a.ui.agentContextFocus = false
 			}
@@ -868,16 +855,10 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			} else if a.ui.page == pageQuestions && !a.ui.qSidebarFocus {
 				a.ui.qSidebarFocus = true
 				a.setStatus("Focus -> Question Groups", false)
-			} else if a.ui.tasksDrawerOpen {
-				a.ui.tasksDrawerFocus = true
-				a.setStatus("Focus -> Tasks Drawer", false)
 			}
 			return
 		case "l", "right":
-			if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
-				a.ui.tasksDrawerFocus = false
-				a.setStatus("Focus -> Main ("+string(a.ui.page)+")", false)
-			} else if a.ui.page == pageQuestions && a.ui.qSidebarFocus {
+			if a.ui.page == pageQuestions && a.ui.qSidebarFocus {
 				a.ui.qSidebarFocus = false
 				a.setStatus("Focus -> Question Group Sheet", false)
 			} else if a.ui.page == pageAgents {
@@ -915,12 +896,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			a.indentTaskInPlace(true)
 			return
 		}
-		if a.ui.tasksDrawerOpen {
-			a.ui.vimCount = 0
-			a.ui.tasksDrawerFocus = !a.ui.tasksDrawerFocus
-			a.setStatus(a.focusPaneLabel(), false)
-			return
-		}
 	}
 
 	if a.keymap.Pending() == "" {
@@ -928,7 +903,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			a.resolveKey(k)
 			return
 		}
-		// Effortless Outliner Task Editing in Tasks Drawer OR [4] Tasks
+		// Effortless Outliner Task Editing in [4] Tasks
 		// Keep `a` free so `minor.task`'s `task.dispatch_agent` works consistently as shown in Inspector!
 		if a.taskFocusActive() {
 			switch k.Name {
@@ -947,7 +922,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		if !a.ui.tasksDrawerFocus && a.ui.page == pagePipelines && a.ui.pipeFocusSteps {
+		if a.ui.page == pagePipelines && a.ui.pipeFocusSteps {
 			var selPipeID string
 			if len(a.ui.cache.pipelines) > 0 {
 				selPipeID = a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))].ID
@@ -974,19 +949,19 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		if !a.ui.tasksDrawerFocus && a.ui.page == pageQuestions {
+		if a.ui.page == pageQuestions {
 			if a.handleQuestionsNormalKey(k) {
 				return
 			}
 		}
 
-		if !a.ui.tasksDrawerFocus && a.ui.page == pageToday {
+		if a.ui.page == pageToday {
 			if a.handleTodayPageKey(k) {
 				return
 			}
 		}
 
-		if !a.ui.tasksDrawerFocus && a.ui.page == pageFocus {
+		if a.ui.page == pageFocus {
 			switch k.Name {
 			case "f":
 				next := a.cycleFocusFilter()
@@ -1003,7 +978,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		if !a.ui.tasksDrawerFocus && a.ui.page == pageTasks {
+		if a.ui.page == pageTasks {
 			switch k.Name {
 			case "Y":
 				a.ui.taskTodayOnly = !a.ui.taskTodayOnly
@@ -1034,7 +1009,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode.
 		// Keep `e` free so `record.set` works consistently on EVERY page!
 		// Collapsed Feed cards never show PTY previews; expand (`space`) to attach live PTY.
-		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
+		if a.ui.page == pageFeed {
 			switch k.Name {
 			case "i", "a", "A", "C", "D", "x", "u", "w", "b":
 				cnt := a.takeVimCount(1)
@@ -1643,17 +1618,12 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.inspectorOpen = !a.ui.inspectorOpen
 		return dispatch.Result{Message: fmt.Sprintf("Inspector=%v", a.ui.inspectorOpen)}, true, nil
 	case "ui.tasks_drawer.toggle":
-		a.ui.tasksDrawerOpen = !a.ui.tasksDrawerOpen
-		if a.ui.tasksDrawerOpen {
-			// Opening the Tasks drawer immediately gives it focus!
-			a.ui.tasksDrawerFocus = true
-			return dispatch.Result{Message: "Tasks drawer focused (ctrl+w w main · o/O/enter edit)"}, true, nil
+		if a.tasksModalOpen() {
+			a.closeTasksModal()
+			return dispatch.Result{Message: "Tasks modal closed"}, true, nil
 		}
-		a.ui.tasksDrawerFocus = false
-		if a.ui.taskEditing {
-			a.commitTaskEdit()
-		}
-		return dispatch.Result{Message: "Tasks drawer closed"}, true, nil
+		a.openTasksModal()
+		return dispatch.Result{Message: "Tasks modal focused (o/O/enter edit · esc/T close)"}, true, nil
 	case "ui.search.open":
 		a.ui.searchEditing = true
 		return dispatch.Result{Message: "Filter mode"}, true, nil
@@ -1896,13 +1866,10 @@ func (a *App) takeVimCount(def int) int {
 }
 
 func (a *App) focusPaneLabel() string {
-	if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
-		return "Focus -> Tasks Drawer"
-	}
 	return "Focus -> Main (" + string(a.ui.page) + ")"
 }
 
-// --- Effortless Outliner Task Editing (Tasks Drawer & [4] Tasks) ---
+// --- Effortless Outliner Task Editing (Tasks Modal & [4] Tasks) ---
 
 func (a *App) startTaskEdit(trigger string) {
 	a.refreshCacheIfNeeded()
@@ -1914,13 +1881,16 @@ func (a *App) startTaskEdit(trigger string) {
 	idx := clampIdx(a.ui.taskIdx, len(visible))
 	tk := visible[idx]
 	a.ui.taskEditID = tk.ID
-	a.ui.taskEditBuf.Set(tk.StringProp("title"))
+	a.ui.taskEditBuf.Set(tk.TaskBody())
 	if trigger == "i" {
 		// Position at start of line for `i`, end of line for `a`/`A`/`enter`.
 		a.ui.taskEditBuf.ApplyReadline("start")
 	}
 	a.ui.taskEditing = true
 	a.ui.majorMode = "insert"
+	if a.tasksModalOpen() {
+		a.ui.overlayInsert = true
+	}
 }
 
 func (a *App) commitTaskEdit() {
@@ -1928,13 +1898,22 @@ func (a *App) commitTaskEdit() {
 		return
 	}
 	id := a.ui.taskEditID
-	title := a.ui.taskEditBuf.String()
+	text := a.ui.taskEditBuf.String()
 	a.ui.taskEditing = false
 	a.ui.taskEditID = ""
 	a.ui.majorMode = "normal"
-	// Always save the task title verbatim — NEVER delete a blank task on Escape!
+	if a.tasksModalOpen() {
+		a.ui.overlayInsert = false
+	}
+	// Always save the task verbatim — NEVER delete a blank task on Escape!
+	// Long text stores full text in `body` and an ellipsized single-line `title`.
 	if id != "" {
-		_, _ = a.store.SetProperty(context.Background(), domain.Ref{Kind: "task", ID: id}, "title", title)
+		patch := map[string]any{"title": text, "body": ""}
+		if domain.IsLongTaskTitle(text) {
+			patch["title"] = domain.CompactTaskTitle(text)
+			patch["body"] = text
+		}
+		_, _ = a.store.Patch(context.Background(), domain.Ref{Kind: "task", ID: id}, patch)
 		a.refreshCacheIfNeeded()
 	}
 }
@@ -1947,6 +1926,10 @@ func (a *App) handleTaskEditKey(k keymap.Key) {
 		return
 
 	case "enter":
+		if a.ui.pasting {
+			a.ui.taskEditBuf.InsertText(" ")
+			return
+		}
 		// Enter saves the current task and creates a new blank task immediately below in INSERT mode.
 		a.commitTaskEdit()
 		a.insertTaskRelative(false)
@@ -2015,6 +1998,9 @@ func (a *App) mergeBlankTask() {
 			a.ui.taskEditBuf.Set(prevTask.StringProp("title"))
 			a.ui.taskEditing = true
 			a.ui.majorMode = "insert"
+			if a.tasksModalOpen() {
+				a.ui.overlayInsert = true
+			}
 			return
 		}
 	}
@@ -2092,7 +2078,7 @@ func (a *App) insertTaskRelative(above bool) {
 	}
 
 	a.refreshCacheIfNeeded()
-	if !a.ui.tasksDrawerFocus && a.ui.taskView >= 2 {
+	if !a.tasksModalOpen() && a.ui.taskView >= 2 {
 		a.ui.taskView = 0
 	}
 	for i, t := range a.visibleTasks() {
@@ -2106,6 +2092,9 @@ func (a *App) insertTaskRelative(above bool) {
 	a.ui.taskEditBuf.Clear()
 	a.ui.taskEditing = true
 	a.ui.majorMode = "insert"
+	if a.tasksModalOpen() {
+		a.ui.overlayInsert = true
+	}
 }
 
 func (a *App) taskPickerItems(includeAll bool) []pickerItem {
@@ -2201,8 +2190,9 @@ func (a *App) startFeedReply(rec domain.Record) {
 	}
 	if a.ui.overlay == overlayCard {
 		a.closeCardModal()
+	} else if a.tasksModalOpen() {
+		a.closeTasksModal()
 	}
-	a.ui.tasksDrawerFocus = false
 	a.ui.page = pageFeed
 	a.ui.composerTaskID = taskID
 	if livePane {

@@ -75,7 +75,7 @@ func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
 
 	for _, t := range tiles {
 		p := displayPanes[t.paneIdx]
-		focused := !a.ui.tasksDrawerFocus && !a.ui.agentContextFocus && t.paneIdx == activeIdx
+		focused := !a.tasksModalOpen() && !a.ui.agentContextFocus && t.paneIdx == activeIdx
 		borderCol := pal.Border
 		headerBG := pal.Surface
 		if focused {
@@ -163,38 +163,67 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 	}
 	y += 2
 
-	// 1. Associated Task + Subtask count
+	// 1. Associated Task + Subtask count (full wrapped body!)
 	a.screen.DrawText(x, y, w, "ASSOCIATED TASK", pal.Amber, pal.Surface, vt.AttrBold)
 	y++
 	if pane.TaskID != "" {
-		a.screen.DrawTruncated(x, y, w, "◆ "+a.taskTitleByID(pane.TaskID), pal.Text, pal.Surface, vt.AttrBold)
-		y++
+		taskText := a.taskBodyByID(pane.TaskID)
+		taskW := max(6, w-2)
+		taskLines, _, _ := wrapEditableText(taskText, 0, taskW)
+		maxLines := max(2, (r.H-10)/2)
+		truncated := len(taskLines) > maxLines
+		if truncated {
+			taskLines = taskLines[:maxLines]
+		}
+		for i, ln := range taskLines {
+			if y >= r.Y+r.H-5 {
+				break
+			}
+			if i == 0 {
+				a.screen.DrawText(x, y, 2, "◆ ", pal.Amber, pal.Surface, vt.AttrBold)
+			}
+			if truncated && i == len(taskLines)-1 {
+				a.screen.DrawTruncated(x+2, y, taskW, ln+"…", pal.Text, pal.Surface, vt.AttrBold)
+			} else {
+				a.screen.DrawText(x+2, y, taskW, ln, pal.Text, pal.Surface, vt.AttrBold)
+			}
+			y++
+		}
 		subCnt := 0
 		for _, t := range a.ui.cache.tasks {
 			if t.StringProp("parentId") == pane.TaskID {
 				subCnt++
 			}
 		}
-		a.screen.DrawTruncated(x, y, w, fmt.Sprintf("%d subtask(s) · A reassign", subCnt), pal.Muted, pal.Surface, 0)
+		if y < r.Y+r.H-3 {
+			a.screen.DrawTruncated(x, y, w, fmt.Sprintf("%d subtask(s) · A reassign", subCnt), pal.Muted, pal.Surface, 0)
+		}
 	} else {
 		a.screen.DrawTruncated(x, y, w, "No task linked (press A)", pal.Muted, pal.Surface, vt.AttrItalic)
 	}
 	y += 2
 
 	// 2. Interactive Captured Artifacts (Questions, PRs, Docs, Links, Snippets)
+	artHeaderY := y
 	arts := a.artifactsForPaneOrTask(pane.ID, pane.TaskID)
-	a.screen.DrawTruncated(x, y, w, fmt.Sprintf("CAPTURED ARTIFACTS (%d)", len(arts)), pal.Emerald, pal.Surface, vt.AttrBold)
-	y++
-	a.screen.DrawTruncated(x, y, w, "a answer · o open · D diff · c copy", pal.Muted, pal.Surface, 0)
-	y += 2
+	if y < r.Y+r.H-1 {
+		a.screen.DrawTruncated(x, y, w, fmt.Sprintf("CAPTURED ARTIFACTS (%d)", len(arts)), pal.Emerald, pal.Surface, vt.AttrBold)
+		y++
+	}
+	if y < r.Y+r.H-1 {
+		a.screen.DrawTruncated(x, y, w, "a answer · o open · D diff · c copy", pal.Muted, pal.Surface, 0)
+		y += 2
+	}
 
 	if len(arts) == 0 {
-		a.screen.DrawTruncated(x, y, w, "PRs, links, docs, snippets & questions emitted by this pane appear here.", pal.Muted, pal.Surface, vt.AttrItalic)
+		if y < r.Y+r.H-1 {
+			a.screen.DrawTruncated(x, y, w, "PRs, links, docs, snippets & questions emitted by this pane appear here.", pal.Muted, pal.Surface, vt.AttrItalic)
+		}
 		return
 	}
 
 	cur := clampIdx(a.ui.agentContextIdx, len(arts))
-	avail := (r.Y + r.H - 1) - y
+	avail := max(0, (r.Y+r.H-1)-y)
 	start := a.computeScrollWindow("agent_context", cur, len(arts), avail)
 	rendered := 0
 	for i := start; i < len(arts); i++ {
@@ -215,7 +244,7 @@ func (a *App) drawPaneContextSidebar(r render.Rect, pane mux.PaneInfo, pal rende
 		y++
 		rendered++
 	}
-	a.drawScrollBadge(r.X+r.W-1, r.Y+7, start, rendered, len(arts), pal, pal.Surface)
+	a.drawScrollBadge(r.X+r.W-1, artHeaderY, start, rendered, len(arts), pal, pal.Surface)
 }
 
 type paneTile struct {

@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"strings"
 	"testing"
+
+	"bright/internal/domain"
 )
 
 func TestStoreZeroMigrationAndRelations(t *testing.T) {
@@ -64,5 +67,75 @@ func TestStoreZeroMigrationAndRelations(t *testing.T) {
 	reloaded, err := st.Get(ctx, task.Ref())
 	if err == nil {
 		t.Fatalf("expected task creation undone, still got %+v", reloaded)
+	}
+}
+
+func TestTaskBodyAutoSyncAndBackfill(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	if err := SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	// 1. noun:task schema includes `body`.
+	nounRec, err := st.Get(ctx, domain.Ref{Kind: "noun", ID: "task"})
+	if err != nil {
+		t.Fatalf("get noun:task: %v", err)
+	}
+	if _, ok := nounRec.NounSchema().PropertySpec("body"); !ok {
+		t.Fatalf("noun:task schema missing body property")
+	}
+
+	// 2. Creating a task with a long title copies full text into `body` and ellipsizes `title`.
+	longText := "Investigate every pane sidebar layout and make sure long task titles store full text in body while title stays compact ENDTOKEN"
+	tk, err := st.Create(ctx, "task", "task-long", map[string]any{"title": longText})
+	if err != nil {
+		t.Fatalf("create long task: %v", err)
+	}
+	if tk.StringProp("body") != longText {
+		t.Fatalf("expected body=%q, got %q", longText, tk.StringProp("body"))
+	}
+	if !strings.HasSuffix(tk.StringProp("title"), "…") || len([]rune(tk.StringProp("title"))) > domain.TaskTitleMaxLen+1 {
+		t.Fatalf("expected compact ellipsized title, got %q", tk.StringProp("title"))
+	}
+
+	// 3. FormatTaskTreePrompt uses full body so dispatched agents never see truncated text.
+	tree, err := st.TaskTree(ctx, tk.ID)
+	if err != nil {
+		t.Fatalf("TaskTree: %v", err)
+	}
+	if prompt := FormatTaskTreePrompt(tree); !strings.Contains(prompt, "ENDTOKEN") {
+		t.Fatalf("FormatTaskTreePrompt truncated task body:\n%s", prompt)
+	}
+
+	// 4. Editing `body` auto-syncs derived `title`; setting a custom short `title` preserves `body`.
+	newBody := "Completely rewritten long description for this task so derived title refreshes automatically NEWEND"
+	updated, err := st.SetProperty(ctx, tk.Ref(), "body", newBody)
+	if err != nil {
+		t.Fatalf("patch body: %v", err)
+	}
+	if updated.StringProp("body") != newBody || !strings.HasPrefix(updated.StringProp("title"), "Completely rewritten") {
+		t.Fatalf("expected title synced from body, got title=%q body=%q", updated.StringProp("title"), updated.StringProp("body"))
+	}
+
+	custom, err := st.SetProperty(ctx, tk.Ref(), "title", "Custom short title")
+	if err != nil {
+		t.Fatalf("patch custom short title: %v", err)
+	}
+	if custom.StringProp("title") != "Custom short title" || custom.StringProp("body") != newBody {
+		t.Fatalf("custom short title must preserve body, got title=%q body=%q", custom.StringProp("title"), custom.StringProp("body"))
+	}
+
+	// 5. Short task leaves `body` empty.
+	shortTk, err := st.Create(ctx, "task", "task-short", map[string]any{"title": "Short title"})
+	if err != nil {
+		t.Fatalf("create short task: %v", err)
+	}
+	if shortTk.StringProp("title") != "Short title" || shortTk.StringProp("body") != "" {
+		t.Fatalf("short task should keep title only, got title=%q body=%q", shortTk.StringProp("title"), shortTk.StringProp("body"))
 	}
 }

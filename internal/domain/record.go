@@ -125,6 +125,60 @@ func (r Record) IntProp(name string) int {
 	}
 }
 
+// TaskTitleMaxLen is the maximum rune length of a compact single-line task
+// title before full text is stored in `body` and `title` is ellipsized.
+const TaskTitleMaxLen = 72
+
+// IsLongTaskTitle reports whether s exceeds the compact single-line task title
+// budget or spans multiple lines, so its full text should live in `body`.
+func IsLongTaskTitle(s string) bool {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return false
+	}
+	return strings.Contains(trimmed, "\n") || len([]rune(trimmed)) > TaskTitleMaxLen
+}
+
+// CompactTaskTitle produces a clean single-line ellipsized title for long or
+// multi-line task text while keeping short single-line titles untouched.
+func CompactTaskTitle(s string) string {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return ""
+	}
+	line, rest, hasNL := strings.Cut(trimmed, "\n")
+	line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+	hasMore := hasNL && strings.TrimSpace(rest) != ""
+	runes := []rune(line)
+	if len(runes) <= TaskTitleMaxLen {
+		if hasMore {
+			return line + "…"
+		}
+		return line
+	}
+	cut := TaskTitleMaxLen
+	minBreak := (TaskTitleMaxLen * 2) / 3
+	for i := cut; i >= minBreak; i-- {
+		if unicode.IsSpace(runes[i-1]) {
+			cut = i - 1
+			break
+		}
+	}
+	return strings.TrimRightFunc(string(runes[:cut]), unicode.IsSpace) + "…"
+}
+
+// TaskBody returns the full untruncated text for a task (`body` if present,
+// falling back to `title`).
+func (r Record) TaskBody() string {
+	if s, ok := r.Props["body"].(string); ok && strings.TrimSpace(s) != "" {
+		return s
+	}
+	if s, ok := r.Props["title"].(string); ok && strings.TrimSpace(s) != "" {
+		return s
+	}
+	return ""
+}
+
 func firstLine(s string, limit int) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	chars := []rune(strings.TrimSpace(line))

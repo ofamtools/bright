@@ -76,8 +76,12 @@ func taskTime(t time.Time) string {
 }
 
 func taskEntry(r domain.Record) TaskSubtaskEntry {
+	title := r.TaskBody()
+	if title == "" {
+		title = r.Title()
+	}
 	return TaskSubtaskEntry{
-		ID: r.ID, Title: r.Title(), Status: r.StringProp("status"), Priority: r.StringProp("priority"),
+		ID: r.ID, Title: title, Status: r.StringProp("status"), Priority: r.StringProp("priority"),
 		Level: r.IntProp("level"), Order: r.IntProp("order"), ParentID: r.StringProp("parentId"),
 		Harness: r.StringProp("harness"), Cwd: r.StringProp("cwd"), Notes: r.StringProp("notes"),
 		Tags: r.Tags(), Starred: r.BoolProp("starred"), CreatedAt: taskTime(r.CreatedAt),

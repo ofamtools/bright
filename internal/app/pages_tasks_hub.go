@@ -88,18 +88,126 @@ func (a *App) drawTasksPage(r render.Rect, p render.Palette) {
 	a.drawTaskOutline(r, p, tasks, idx)
 }
 
+type taskOutlineBadge struct {
+	text string
+	col  vt.Color
+	bold bool
+}
+
+type taskOutlineLayout struct {
+	glyphX  int
+	textX   int
+	textW   int
+	right   int
+	hasTags bool
+	badges  []taskOutlineBadge
+	badgeW  int
+	lines   []string
+	curRow  int
+	curCol  int
+}
+
+func (a *App) layoutTaskOutlineRow(r render.Rect, p render.Palette, t domain.Record, g hubGroups, selected, editing bool) taskOutlineLayout {
+	level := max(1, t.IntProp("level"))
+	glyphX := r.X + 1 + min(3*(level-1), max(0, r.W-40))
+	textX := glyphX + 2
+	if t.StringProp("todayDate") != "" {
+		textX += 2
+	}
+	end := r.X + r.W - 1
+	if editing {
+		textW := max(1, end-textX)
+		lines, curRow, curCol := wrapEditableText(a.ui.taskEditBuf.String(), a.ui.taskEditBuf.Cursor(), textW)
+		return taskOutlineLayout{
+			glyphX: glyphX,
+			textX:  textX,
+			textW:  textW,
+			right:  end,
+			lines:  lines,
+			curRow: curRow,
+			curCol: curCol,
+		}
+	}
+	right := end
+	if r.W >= 66 {
+		right -= 12
+	}
+	var badges []taskOutlineBadge
+	badgeW := 0
+	if r.W >= 43 {
+		open := 0
+		for _, rec := range g[2] {
+			if rec.Kind == "question" && rec.StringProp("status") == "open" {
+				open++
+			}
+		}
+		specs := []struct {
+			n    int
+			sym  string
+			col  vt.Color
+			bold bool
+		}{
+			{len(g[1]), "▸", p.Cyan, false},
+			{len(g[0]), "⟳", p.Blue, false},
+			{len(g[2]), "▤", p.Emerald, false},
+			{len(g[3]), "≡", p.TextDim, false},
+			{open, "?", p.Amber, true},
+		}
+		for _, sp := range specs {
+			if sp.n > 0 {
+				s := fmt.Sprintf("%s%d", sp.sym, sp.n)
+				badges = append(badges, taskOutlineBadge{s, sp.col, sp.bold})
+				badgeW += len([]rune(s)) + 1
+			}
+		}
+		if badgeW > 0 && right-badgeW-4 > textX+10 {
+			right -= badgeW
+		} else {
+			badges = nil
+			badgeW = 0
+		}
+	}
+	right -= 4
+	textW := max(1, right-textX)
+	hasTags := len(t.Tags()) > 0 && textW > 33
+	if hasTags {
+		textW -= 16
+	}
+	title := cmp.Or(t.StringProp("title"), "(empty task)")
+	lines := []string{title}
+	if selected {
+		full := cmp.Or(t.TaskBody(), title)
+		lines, _, _ = wrapEditableText(full, 0, textW)
+	}
+	return taskOutlineLayout{
+		glyphX:  glyphX,
+		textX:   textX,
+		textW:   textW,
+		right:   right,
+		hasTags: hasTags,
+		badges:  badges,
+		badgeW:  badgeW,
+		lines:   lines,
+	}
+}
+
 func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Record, idx map[string]hubGroups) {
 	strips := a.laneStrips()
+	modalOpen := a.tasksModalOpen()
 	start := a.computeVariableScrollWindow("tasks_page", a.ui.taskIdx, len(tasks), r.H, func(i, first int) int {
-		h := 1
-		if i > first && tasks[i].IntProp("level") <= 1 {
+		t := tasks[i]
+		selected := i == a.ui.taskIdx && !modalOpen
+		editing := a.ui.taskEditing && t.ID == a.ui.taskEditID && !modalOpen
+		lay := a.layoutTaskOutlineRow(r, p, t, idx[t.ID], selected, editing)
+		h := max(1, len(lay.lines))
+		if i > first && t.IntProp("level") <= 1 {
 			h++
 		}
-		if len(strips[tasks[i].ID]) > 0 {
+		if len(strips[t.ID]) > 0 {
 			h++
 		}
-		if !a.hubSplit() && i == a.ui.taskIdx && !a.ui.tasksDrawerFocus {
-			h += a.inlineDotRows(tasks[i])
+		if !a.hubSplit() && selected {
+			h += a.inlineDotRows(t)
 		}
 		return h
 	})
@@ -116,16 +224,22 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 		}
 		rendered++
 		bg := p.Bg
-		selected := i == a.ui.taskIdx && !a.ui.tasksDrawerFocus
+		selected := i == a.ui.taskIdx && !modalOpen
+		editing := a.ui.taskEditing && t.ID == a.ui.taskEditID && !modalOpen
 		if selected {
 			bg = p.SurfaceHi
 			if !a.ui.taskHubFocus {
 				bg = p.FocusBg
-				a.screen.DrawText(r.X, y, 1, "▌", p.Focus, bg, vt.AttrBold)
 			}
-			a.screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1}, ' ', p.Text, bg, 0)
 		}
-		x := r.X + 1 + min(3*(level-1), max(0, r.W-40))
+		lay := a.layoutTaskOutlineRow(r, p, t, idx[t.ID], selected, editing)
+		avail := (r.Y + r.H) - y
+		lineStart := 0
+		if len(lay.lines) > avail && editing && lay.curRow >= avail {
+			lineStart = lay.curRow - avail + 1
+		}
+		lineEnd := min(len(lay.lines), lineStart+avail)
+
 		status := t.StringProp("status")
 		glyph, col, _ := a.nounStyle("task", p)
 		if status == "done" {
@@ -134,86 +248,65 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 		} else if status == "in_progress" {
 			glyph = "●"
 		}
-		a.screen.DrawText(x, y, 2, glyph, col, bg, 0)
-		x += 2
-		if td := t.StringProp("todayDate"); td != "" {
-			if td == todayISO() {
-				a.screen.DrawText(x, y, 2, "☀", p.Amber, bg, vt.AttrBold)
-				x += 2
-			} else {
-				a.screen.DrawText(x, y, 2, "◌", p.Muted, bg, 0)
-				x += 2
-			}
-		}
-		g := idx[t.ID]
-		right := end
-		if r.W >= 66 {
-			right -= 12
-			a.screen.DrawTruncated(right+1, y, 11, status, p.SemanticColor(status), bg, 0)
-		}
-		if r.W >= 43 {
-			open := 0
-			for _, rec := range g[2] {
-				if rec.Kind == "question" && rec.StringProp("status") == "open" {
-					open++
+
+		for li := lineStart; li < lineEnd; li++ {
+			ry := y + (li - lineStart)
+			if selected {
+				if !a.ui.taskHubFocus {
+					a.screen.DrawText(r.X, ry, 1, "▌", p.Focus, bg, vt.AttrBold)
 				}
+				a.screen.FillRect(render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1}, ' ', p.Text, bg, 0)
 			}
-			type badge struct {
-				text string
-				col  vt.Color
-				bold bool
-			}
-			var badges []badge
-			specs := []struct {
-				n    int
-				sym  string
-				col  vt.Color
-				bold bool
-			}{
-				{len(g[1]), "▸", p.Cyan, false},
-				{len(g[0]), "⟳", p.Blue, false},
-				{len(g[2]), "▤", p.Emerald, false},
-				{len(g[3]), "≡", p.TextDim, false},
-				{open, "?", p.Amber, true},
-			}
-			badgeW := 0
-			for _, sp := range specs {
-				if sp.n > 0 {
-					s := fmt.Sprintf("%s%d", sp.sym, sp.n)
-					badges = append(badges, badge{s, sp.col, sp.bold})
-					badgeW += len([]rune(s)) + 1
-				}
-			}
-			if badgeW > 0 && right-badgeW-4 > x+10 {
-				right -= badgeW
-				bx := right + 1
-				for _, b := range badges {
-					var attr vt.Attr
-					if b.bold {
-						attr = vt.AttrBold
+			if li == 0 {
+				a.screen.DrawText(lay.glyphX, ry, 2, glyph, col, bg, 0)
+				if td := t.StringProp("todayDate"); td != "" {
+					if td == todayISO() {
+						a.screen.DrawText(lay.glyphX+2, ry, 2, "☀", p.Amber, bg, vt.AttrBold)
+					} else {
+						a.screen.DrawText(lay.glyphX+2, ry, 2, "◌", p.Muted, bg, 0)
 					}
-					bx = a.screen.DrawText(bx, y, len([]rune(b.text)), b.text, b.col, bg, attr) + 1
+				}
+				if !editing {
+					rx := end
+					if r.W >= 66 {
+						rx -= 12
+						a.screen.DrawTruncated(rx+1, ry, 11, status, p.SemanticColor(status), bg, 0)
+					}
+					if lay.badgeW > 0 {
+						rx -= lay.badgeW
+						bx := rx + 1
+						for _, b := range lay.badges {
+							var attr vt.Attr
+							if b.bold {
+								attr = vt.AttrBold
+							}
+							bx = a.screen.DrawText(bx, ry, len([]rune(b.text)), b.text, b.col, bg, attr) + 1
+						}
+					}
+					rx -= 4
+					a.screen.DrawText(rx+1, ry, 3, t.StringProp("priority"), p.SemanticColor(t.StringProp("priority")), bg, vt.AttrBold)
+					if lay.hasTags {
+						a.drawTagChips(lay.right-15, ry, lay.right-1, t.Tags(), p)
+					}
 				}
 			}
-		}
-		right -= 4
-		a.screen.DrawText(right+1, y, 3, t.StringProp("priority"), p.SemanticColor(t.StringProp("priority")), bg, vt.AttrBold)
-		width := max(1, right-x)
-		if a.ui.taskEditing && t.ID == a.ui.taskEditID && !a.ui.tasksDrawerFocus {
-			a.screen.DrawTruncated(x, y, width, a.ui.taskEditBuf.String(), p.Emerald, bg, vt.AttrBold)
-			a.screen.SetCursor(x+min(width-1, a.ui.taskEditBuf.Cursor()), y, true)
-		} else {
-			if tags := t.Tags(); len(tags) > 0 && width > 33 {
-				a.drawTagChips(right-15, y, right-1, tags, p)
-				width -= 16
+			if editing {
+				a.screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], p.Emerald, bg, vt.AttrBold)
+				if li == lay.curRow {
+					a.screen.SetCursor(lay.textX+min(lay.curCol, max(lay.textW-1, 0)), ry, true)
+				}
+			} else if selected {
+				a.screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], p.Text, bg, vt.AttrBold)
+			} else {
+				a.screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], p.Text, bg, vt.AttrBold)
 			}
-			a.screen.DrawTruncated(x, y, width, cmp.Or(t.StringProp("title"), "(empty task)"), p.Text, bg, vt.AttrBold)
 		}
-		y++
+		y += lineEnd - lineStart
 		if len(strips[t.ID]) > 0 && y < r.Y+r.H {
+			sx := lay.textX
 			for _, chip := range strips[t.ID] {
 				for j, s := range chip {
-					if x >= end {
+					if sx >= end {
 						break
 					}
 					mark, color := "▪", p.Muted
@@ -231,10 +324,10 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 							mark = "▫"
 						}
 					}
-					a.screen.DrawText(x, y, 1, mark, color, p.Bg, 0)
-					x++
+					a.screen.DrawText(sx, y, 1, mark, color, p.Bg, 0)
+					sx++
 				}
-				x += 2
+				sx += 2
 			}
 			y++
 		}
@@ -406,7 +499,7 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 	}
 	a.screen.DrawVLine(r.X, r.Y, r.H, border, p.Bg)
 
-	// Band 1: Hero Task Header (glyph + bold title + semantic status & priority pills)
+	// Band 1: Hero Task Header (glyph + full wrapped body + semantic status & priority pills)
 	status := t.StringProp("status")
 	prio := t.StringProp("priority")
 	tGlyph, tCol, _ := a.nounStyle("task", p)
@@ -415,16 +508,30 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 	} else if status == "in_progress" {
 		tGlyph = "●"
 	}
-	hx := a.screen.DrawText(x, y, 2, tGlyph+" ", tCol, p.Bg, vt.AttrBold)
 	maxX := x + w
 	pillReserve := len(status) + len(prio) + 12
-	titleW := max(8, w-pillReserve-2)
-	hx = a.screen.DrawTruncated(hx, y, titleW, t.Title(), p.Text, p.Bg, vt.AttrBold) + 2
-	if status != "" && hx < maxX-4 {
-		hx = a.screen.DrawBadge(hx, y, maxX, "["+status+"]", p.Bg, p.SemanticColor(status), true) + 1
-	}
-	if prio != "" && hx < maxX-2 {
-		a.screen.DrawBadge(hx, y, maxX, "["+prio+"]", p.Bg, p.SemanticColor(prio), true)
+	firstW := max(8, w-pillReserve-2)
+	fullTitle := cmp.Or(t.TaskBody(), t.Title())
+	hdrLines, _, _ := wrapEditableText(fullTitle, 0, firstW)
+	maxHdrLines := min(len(hdrLines), max(1, min(4, r.H/4)))
+	for hi := 0; hi < maxHdrLines; hi++ {
+		if hi == 0 {
+			hx := a.screen.DrawText(x, y, 2, tGlyph+" ", tCol, p.Bg, vt.AttrBold)
+			hx = a.screen.DrawText(hx, y, firstW, hdrLines[0], p.Text, p.Bg, vt.AttrBold) + 2
+			if status != "" && hx < maxX-4 {
+				hx = a.screen.DrawBadge(hx, y, maxX, "["+status+"]", p.Bg, p.SemanticColor(status), true) + 1
+			}
+			if prio != "" && hx < maxX-2 {
+				a.screen.DrawBadge(hx, y, maxX, "["+prio+"]", p.Bg, p.SemanticColor(prio), true)
+			}
+		} else {
+			if hi == maxHdrLines-1 && maxHdrLines < len(hdrLines) {
+				a.screen.DrawTruncated(x+2, y, max(8, w-2), hdrLines[hi]+"…", p.Text, p.Bg, vt.AttrBold)
+			} else {
+				a.screen.DrawText(x+2, y, max(8, w-2), hdrLines[hi], p.Text, p.Bg, vt.AttrBold)
+			}
+		}
+		y++
 	}
 
 	// Hub Tab Bar (keeps live counts visible down to w >= 48)
@@ -448,16 +555,16 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 			if active && a.ui.composingTask == "" {
 				tabBG = p.Focus
 			}
-			tx = a.screen.DrawBadge(tx, y+1, maxX, "["+lbl+"]", p.Bg, tabBG, true) + 1
+			tx = a.screen.DrawBadge(tx, y, maxX, "["+lbl+"]", p.Bg, tabBG, true) + 1
 		} else {
 			fg := p.Muted
 			if i > 0 && len(groups[i-1]) > 0 {
 				fg = p.TextDim
 			}
-			tx = a.screen.DrawTruncated(tx, y+1, max(0, maxX-tx), lbl, fg, p.Bg, 0) + gap
+			tx = a.screen.DrawTruncated(tx, y, max(0, maxX-tx), lbl, fg, p.Bg, 0) + gap
 		}
 	}
-	y += 2
+	y++
 	bottom := a.drawHubComposer(r, p, t)
 	if bottom <= y {
 		return

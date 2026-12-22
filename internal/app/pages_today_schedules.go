@@ -185,23 +185,41 @@ func (a *App) drawTodayPage(r render.Rect, pal render.Palette) {
 	if len(tasks) == 0 {
 		a.screen.DrawTruncated(body.X, ly+1, leftW, "No tasks on "+date+". Press a to add a task or h/l to browse past days.", pal.Muted, pal.Bg, vt.AttrItalic)
 	} else {
+		titleW := max(8, leftW-18)
 		for i, tk := range tasks {
 			if ly >= body.Y+body.H {
 				break
 			}
-			sel := i == cur && !a.ui.tasksDrawerFocus
+			sel := i == cur && !a.tasksModalOpen()
 			bg := pal.Bg
 			if sel {
 				bg = pal.FocusBg
-				a.screen.FillRect(render.Rect{X: body.X, Y: ly, W: leftW, H: 1}, ' ', pal.Text, bg, 0)
-				a.screen.SetCell(body.X, ly, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 			prog := a.computeTodayProgressForTask(tk)
 			hGlyph, hCol := todayHealthGlyph(prog.Health, pal)
-			a.screen.DrawText(body.X+2, ly, 2, hGlyph, hCol, bg, vt.AttrBold)
-			a.screen.DrawTruncated(body.X+4, ly, max(8, leftW-18), tk.Title(), pal.Text, bg, vt.AttrBold)
-			a.screen.DrawText(body.X+leftW-12, ly, 12, strings.ToUpper(prog.Health), hCol, bg, 0)
-			ly++
+			lines := []string{tk.Title()}
+			if sel {
+				lines, _, _ = wrapEditableText(cmp.Or(tk.TaskBody(), tk.Title()), 0, titleW)
+			}
+			for li, ln := range lines {
+				if ly >= body.Y+body.H {
+					break
+				}
+				if sel {
+					a.screen.FillRect(render.Rect{X: body.X, Y: ly, W: leftW, H: 1}, ' ', pal.Text, bg, 0)
+					a.screen.SetCell(body.X, ly, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+				}
+				if li == 0 {
+					a.screen.DrawText(body.X+2, ly, 2, hGlyph, hCol, bg, vt.AttrBold)
+					a.screen.DrawText(body.X+leftW-12, ly, 12, strings.ToUpper(prog.Health), hCol, bg, 0)
+				}
+				if sel {
+					a.screen.DrawText(body.X+4, ly, titleW, ln, pal.Text, bg, vt.AttrBold)
+				} else {
+					a.screen.DrawTruncated(body.X+4, ly, titleW, ln, pal.Text, bg, vt.AttrBold)
+				}
+				ly++
+			}
 		}
 	}
 
@@ -215,8 +233,17 @@ func (a *App) drawTodayPage(r render.Rect, pal render.Palette) {
 	selTask := tasks[cur]
 	prog := a.computeTodayProgressForTask(selTask)
 	ry := body.Y
-	a.screen.DrawTruncated(rightX, ry, rightW, "◆ "+selTask.Title(), pal.Text, pal.Bg, vt.AttrBold)
-	ry++
+	hdrLines, _, _ := wrapEditableText(cmp.Or(selTask.TaskBody(), selTask.Title()), 0, max(8, rightW-2))
+	for hi, hl := range hdrLines {
+		if ry >= body.Y+body.H-2 {
+			break
+		}
+		if hi == 0 {
+			a.screen.DrawText(rightX, ry, 2, "◆ ", pal.Text, pal.Bg, vt.AttrBold)
+		}
+		a.screen.DrawText(rightX+2, ry, max(8, rightW-2), hl, pal.Text, pal.Bg, vt.AttrBold)
+		ry++
+	}
 	_, hCol := todayHealthGlyph(prog.Health, pal)
 	a.screen.DrawBadge(rightX, ry, rightX+rightW, strings.ToUpper(prog.Health), pal.Bg, hCol, true)
 	a.screen.DrawTruncated(rightX+len(prog.Health)+4, ry, max(8, rightW-len(prog.Health)-4), prog.StatusLine, pal.Text, pal.Bg, 0)
@@ -401,22 +428,41 @@ func (a *App) drawTodayModal(r render.Rect, pal render.Palette) {
 	if len(tasks) == 0 {
 		a.screen.DrawTruncated(x, y+1, iw, "No tasks on "+date+". Press a to add a task to Today, or h/l to view past days.", pal.Muted, pal.Surface, vt.AttrItalic)
 	} else {
+		titleW := max(8, iw-36)
 		for i, tk := range tasks {
 			if y >= footerY-3 {
 				break
 			}
 			bg := pal.Surface
-			if i == cur {
+			sel := i == cur
+			if sel {
 				bg = pal.FocusBg
-				a.screen.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 1, H: 1}, ' ', pal.Text, bg, 0)
-				a.screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 			prog := a.computeTodayProgressForTask(tk)
 			g, col := todayHealthGlyph(prog.Health, pal)
-			a.screen.DrawText(x, y, 2, g, col, bg, vt.AttrBold)
-			a.screen.DrawTruncated(x+2, y, max(8, iw-36), tk.Title(), pal.Text, bg, vt.AttrBold)
-			a.screen.DrawTruncated(x+max(10, iw-33), y, 33, prog.StatusLine, col, bg, 0)
-			y++
+			lines := []string{tk.Title()}
+			if sel {
+				lines, _, _ = wrapEditableText(cmp.Or(tk.TaskBody(), tk.Title()), 0, titleW)
+			}
+			for li, ln := range lines {
+				if y >= footerY-3 {
+					break
+				}
+				if sel {
+					a.screen.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 1, H: 1}, ' ', pal.Text, bg, 0)
+					a.screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+				}
+				if li == 0 {
+					a.screen.DrawText(x, y, 2, g, col, bg, vt.AttrBold)
+					a.screen.DrawTruncated(x+max(10, iw-33), y, 33, prog.StatusLine, col, bg, 0)
+				}
+				if sel {
+					a.screen.DrawText(x+2, y, titleW, ln, pal.Text, bg, vt.AttrBold)
+				} else {
+					a.screen.DrawTruncated(x+2, y, titleW, ln, pal.Text, bg, vt.AttrBold)
+				}
+				y++
+			}
 		}
 		// Compact preview of selected task's checklist actions
 		sel := tasks[cur]
@@ -563,7 +609,7 @@ func (a *App) drawSchedulesPage(r render.Rect, pal render.Palette) {
 			y++
 			lastKind = rec.Kind
 		}
-		sel := i == cur && !a.ui.tasksDrawerFocus
+		sel := i == cur && !a.tasksModalOpen()
 		bg := pal.Bg
 		if sel {
 			bg = pal.FocusBg
