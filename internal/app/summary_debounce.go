@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"bright/internal/dispatch"
 	"bright/internal/domain"
 )
 
@@ -180,6 +181,9 @@ func (a *App) writeAutoTurnSummary(paneID, turnID string) {
 		return
 	}
 	if _, err := a.store.SetProperty(ctx, tr.Ref(), "summary", summary); err == nil {
+		if paneID != "" {
+			_, _, _ = dispatch.UpsertPaneSummaryReport(ctx, a.store, paneID)
+		}
 		a.markDirty()
 	}
 }

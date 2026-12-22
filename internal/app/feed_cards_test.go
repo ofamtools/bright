@@ -79,7 +79,7 @@ func TestFeedFourColumnLayoutSideShellAndExtraPaneDots(t *testing.T) {
 	out := sink.String()
 
 	// Gutter status code, 40% card badges/tags, primary side-shell, and extra side-pane dot count all appear!
-	for _, want := range []string{"WRK", "1/3", "Ship feed layout", "Summary line one", "Summary line three", "#ai", "#turn", "Test Shell", "+1 pane"} {
+	for _, want := range []string{"WRK", "1/2", "Ship feed layout", "Summary line one", "Summary line three", "#ai", "#turn", "Test Shell", "+1 pane"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("Feed 4-column render missing %q", want)
 		}
@@ -177,7 +177,7 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 		t.Fatalf("`*` on turn must set starred=true")
 	}
 
-	// 3. `f` cycles 3 views (0 Summary -> 1 Turns -> 2 PTY -> 0 Summary)
+	// 3. Collapsed card `f` cycles strictly 2 views (0 Summary -> 1 Turns -> 0 Summary, ZERO PTY preview!)
 	if got := a.cardViewMode(reloadedTurn); got != feedViewSummary {
 		t.Fatalf("initial view = %d, want 0", got)
 	}
@@ -186,28 +186,11 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 		t.Fatalf("after 1st f: view = %d, want 1 (Turns)", got)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
-	if got := a.cardViewMode(reloadedTurn); got != feedViewPTY {
-		t.Fatalf("after 2nd f: view = %d, want 2 (PTY)", got)
-	}
-	// View 3 PTY is non-live by default; `i` enters live PTY mode, `ctrl+a d` detaches!
-	if a.ui.majorMode != "normal" {
-		t.Fatalf("PTY view must be non-live by default, got %q", a.ui.majorMode)
-	}
-	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
-	if a.ui.majorMode != "terminal" || a.ui.activeTermPaneID != livePane.ID {
-		t.Fatalf("`i` on View 3 PTY must attach live mode: mode=%q pane=%q", a.ui.majorMode, a.ui.activeTermPaneID)
-	}
-	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
-	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
-	if a.ui.majorMode != "normal" {
-		t.Fatalf("ctrl+a d must detach back to normal mode, got %q", a.ui.majorMode)
-	}
-	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
 	if got := a.cardViewMode(reloadedTurn); got != feedViewSummary {
-		t.Fatalf("after 3rd f: view = %d, want 0 (Summary)", got)
+		t.Fatalf("after 2nd f on collapsed card: view = %d, want 0 (Summary, no PTY preview)", got)
 	}
 
-	// 4. `space` opens 70% x 70% expanded card modal
+	// 4. `space` opens 70% x 70% expanded card modal with ALL 3 views (Summary -> Turns -> PTY)
 	box := a.cardModalBox(render.Rect{X: 0, Y: 1, W: 160, H: 44})
 	if box.W != 112 || box.H != 30 {
 		t.Fatalf("expanded card modal box = %dx%d, want 112x30 (70%%x70%% of 160x44)", box.W, box.H)
@@ -217,7 +200,7 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 		t.Fatalf("space on Feed must open overlayCard, got %q", a.ui.overlay)
 	}
 
-	// Switch modal to View 2 (Turns) -> newest prompt appears before older prompt, and bottom dot opens doc!
+	// Switch modal to View 2 (Turns) -> newest prompt appears before older prompt
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
 	sink.Reset()
 	a.RenderFrame(&sink)
@@ -226,6 +209,39 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 	oldPos := strings.Index(modalOut, "Older question")
 	if newPos < 0 || oldPos < 0 || newPos >= oldPos {
 		t.Fatalf("View 2 turns must show newest turn at top: newPos=%d oldPos=%d", newPos, oldPos)
+	}
+
+	// Switch modal to View 3 (PTY) -> non-live by default; `i` attaches live PTY, `ctrl+a z` zooms without detaching, `ctrl+a d` detaches!
+	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
+	if a.ui.cardModalView != feedViewPTY {
+		t.Fatalf("modal 2nd f must reach View 3 PTY (2), got %d", a.ui.cardModalView)
+	}
+	if a.ui.majorMode != "normal" {
+		t.Fatalf("PTY view must be non-live by default, got %q", a.ui.majorMode)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
+	if a.ui.majorMode != "terminal" || a.ui.activeTermPaneID != livePane.ID {
+		t.Fatalf("`i` on expanded modal View 3 PTY must attach live mode: mode=%q pane=%q", a.ui.majorMode, a.ui.activeTermPaneID)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
+	a.HandleKeyForTest(keymap.Key{Name: "z", Rune: 'z'})
+	if a.ui.majorMode != "terminal" || !a.ui.cardModalZoom {
+		t.Fatalf("ctrl+a z in live modal PTY must toggle zoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.ui.cardModalZoom)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
+	a.HandleKeyForTest(keymap.Key{Name: "z", Rune: 'z'})
+	if a.ui.majorMode != "terminal" || a.ui.cardModalZoom {
+		t.Fatalf("second ctrl+a z must unzoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.ui.cardModalZoom)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
+	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
+	if a.ui.majorMode != "normal" {
+		t.Fatalf("ctrl+a d must detach back to normal mode, got %q", a.ui.majorMode)
+	}
+	// 3rd f wraps modal back to Summary (0)
+	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
+	if a.ui.cardModalView != feedViewSummary {
+		t.Fatalf("modal 3rd f must wrap back to Summary (0), got %d", a.ui.cardModalView)
 	}
 
 	// Pressing `.` focuses a dot inside the modal and `enter` opens that dot's standard page!

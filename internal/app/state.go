@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/render"
@@ -29,6 +30,8 @@ const (
 	pageData      pageID = "data"
 	pageConfig    pageID = "config"
 	pageQuestions pageID = "questions"
+	pageToday     pageID = "today"
+	pageSchedules pageID = "schedules"
 	pageShow      pageID = "show"
 )
 
@@ -60,7 +63,17 @@ const (
 	overlayForm    overlayKind = "form"
 	overlayConfirm overlayKind = "confirm"
 	overlayCard    overlayKind = "card"
+	overlaySummary overlayKind = "summary"
+	overlayToday   overlayKind = "today"
+	overlayAbout   overlayKind = "about"
 )
+
+type navEntry struct {
+	page    pageID
+	ref     domain.Ref
+	idx     int
+	showRef domain.Ref
+}
 
 type confirmDialog struct {
 	title        string
@@ -103,10 +116,15 @@ type pickerDialog struct {
 }
 
 type focusItem struct {
-	section string
-	record  domain.Record
-	pane    *mux.PaneInfo
-	jump    pageID
+	section      string
+	projectID    string
+	projectTitle string
+	taskID       string
+	taskTitle    string
+	isService    bool
+	record       domain.Record
+	pane         *mux.PaneInfo
+	jump         pageID
 }
 
 type dataCache struct {
@@ -140,6 +158,8 @@ type dataCache struct {
 	profiles       []domain.Record
 	schedules      []domain.Record
 	pomodoros      []domain.Record
+	services       []domain.Record
+	summaryReports []domain.Record
 	modes          []domain.Record
 	bindings       []domain.Record
 	themes         []domain.Record
@@ -188,35 +208,47 @@ type uiState struct {
 	taskEditBuf *textedit.Buffer
 
 	// Focus & Feed state (multi-facet filters + task-anchored composer + profiles)
-	focusIdx          int
-	feedIdx           int
-	feedScroll        int
-	feedExpanded      map[string]bool
-	feedCardViews     map[string]int // 0=summary, 1=turns, 2=pty
-	feedCardScroll    map[string]int
-	feedPaneTurnIdx   map[string]int // per-pane turn page offset (0 = newest)
-	feedUnreadOnly    bool
-	feedStarredOnly   bool
-	feedActiveOnly    bool
-	feedTaskOnly      bool
-	feedSignalsView   bool
-	composerBuf       *textedit.Buffer
-	composerHistory   []string
-	composerHistIdx   int
-	composerDraft     string
-	composerProfileID string
-	composerTaskID    string
-	composerTgt       string // "" = new pane, else pane ID
-	activeTermPaneID  string // explicit pane ID when attached from Feed/modal PTY view
-	pasting           bool
-	overlayDrafts     map[string]string
+	focusIdx           int
+	focusFilter        string // "", "all", "unread", "read", "services", "ignored"
+	summaryModalRef    domain.Ref
+	summaryModalScroll int
+	todayDate          string // YYYY-MM-DD for Today page & modal ("" = today)
+	todayIdx           int
+	todayModalIdx      int
+	schedIdx           int
+	navHistory         []navEntry
+	navHistPos         int
+	reexecRequested    bool
+	reexecPath         string
+	feedIdx            int
+	feedScroll         int
+	feedExpanded       map[string]bool
+	feedCardViews      map[string]int // 0=summary, 1=turns, 2=pty
+	feedCardScroll     map[string]int
+	feedPaneTurnIdx    map[string]int // per-pane turn page offset (0 = newest)
+	feedUnreadOnly     bool
+	feedStarredOnly    bool
+	feedActiveOnly     bool
+	feedTaskOnly       bool
+	feedSignalsView    bool
+	composerBuf        *textedit.Buffer
+	composerHistory    []string
+	composerHistIdx    int
+	composerDraft      string
+	composerProfileID  string
+	composerTaskID     string
+	composerTgt        string // "" = new pane, else pane ID
+	activeTermPaneID   string // explicit pane ID when attached from Feed/modal PTY view
+	pasting            bool
+	overlayDrafts      map[string]string
 
 	// Expanded 70%x70% card/pane modal state (reuses single overlay container)
 	cardModalRef     domain.Ref
-	cardModalView    int // independent of inline feedCardViews so modal flips never mutate inline cards
+	cardModalView    int // independent 3-view cycle (Summary/Turns/PTY) so collapsed cards stay 2-view & never preview PTY
 	cardModalScroll  int
 	cardModalAtEnd   bool
 	cardModalFocusSh bool // focus side-shell vs primary pane inside modal
+	cardModalZoom    bool // fullscreen zoom toggle for expanded card modal (z / ctrl+a z)
 
 	// Per-frame terminal viewport ownership & occlusion tracking
 	termViewports   []termViewport
@@ -234,6 +266,9 @@ type uiState struct {
 	// Tasks, Pipelines (with focusable first-class steps), Data, Config, Questions
 	taskHubFocus                     bool
 	taskView, taskHubTab, taskHubIdx int
+	hubExpandedSec                   [4]bool
+	taskTodayOnly                    bool
+	taskTodayDate                    string
 	taskHubBuf                       *textedit.Buffer
 	composingTask                    string
 	hubDrafts, hubTargets            map[string]string
@@ -465,6 +500,8 @@ func (a *App) refreshCacheIfNeeded() {
 	c.profiles, _ = a.store.List(ctx, domain.Query{Kind: "profile", SortBy: "id", IncludeArchived: showArchived})
 	c.schedules, _ = a.store.List(ctx, domain.Query{Kind: "schedule", SortBy: "id", IncludeArchived: showArchived})
 	c.pomodoros, _ = a.store.List(ctx, domain.Query{Kind: "pomodoro", SortBy: "id", IncludeArchived: showArchived})
+	c.services, _ = a.store.List(ctx, domain.Query{Kind: "service", IncludeArchived: showArchived})
+	c.summaryReports, _ = a.store.List(ctx, domain.Query{Kind: "summary_report", IncludeArchived: showArchived})
 	c.modes, _ = a.store.List(ctx, domain.Query{Kind: "mode", SortBy: "id", IncludeArchived: showArchived})
 	c.bindings, _ = a.store.List(ctx, domain.Query{Kind: "binding", SortBy: "id", IncludeArchived: showArchived})
 	c.themes, _ = a.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id", IncludeArchived: showArchived})
@@ -485,6 +522,8 @@ func (a *App) refreshCacheIfNeeded() {
 		c.snippets = filterByProject(c.snippets)
 		c.questions = filterByProject(c.questions)
 		c.lanes = filterByProject(c.lanes)
+		c.services = filterByProject(c.services)
+		c.summaryReports = filterByProject(c.summaryReports)
 	}
 	c.tracks = map[domain.Ref][]string{}
 	for _, group := range [][]domain.Record{c.lanes, c.runs} {
@@ -730,52 +769,6 @@ func (a *App) dataKinds() []string {
 		out = append(out, sc.Kind)
 	}
 	return out
-}
-
-func (a *App) focusItems() []focusItem {
-	var items []focusItem
-	for _, q := range a.ui.cache.questions {
-		if q.StringProp("status") == "open" {
-			items = append(items, focusItem{section: "NEEDS YOUR INPUT", record: q})
-		}
-	}
-	for i, tr := range a.ui.cache.turns {
-		if i >= 4 {
-			break
-		}
-		items = append(items, focusItem{section: "RECENT PROMPTS", record: tr})
-	}
-	for i, tk := range a.ui.cache.tasks {
-		if i >= 4 {
-			break
-		}
-		items = append(items, focusItem{section: "RECENT TASKS", record: tk})
-	}
-	panes := a.mux.List()
-	for i := range panes {
-		p := panes[i]
-		rec := paneToRecord(p)
-		items = append(items, focusItem{section: "LIVE PANES", record: rec, pane: &p})
-	}
-	for _, d := range a.ui.cache.documents {
-		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: d})
-	}
-	for _, pr := range a.ui.cache.prs {
-		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: pr})
-	}
-	for _, sn := range a.ui.cache.snippets {
-		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: sn})
-	}
-	for _, l := range a.ui.cache.links {
-		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: l})
-	}
-	for _, sl := range a.ui.cache.slackMsgs {
-		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: sl})
-	}
-	for _, v := range a.ui.cache.videos {
-		items = append(items, focusItem{section: "ARTIFACTS & CONTEXT", record: v})
-	}
-	return items
 }
 
 func (a *App) paneLiveStatus(paneID string) (string, bool) {
@@ -1165,8 +1158,22 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 		return rows[clampIdx(a.ui.cfgRowIdx, len(rows))], true
 	case pageQuestions:
 		return a.focusedQuestionRecord()
+	case pageToday:
+		tasks := a.todayTasksForDate(a.activeTodayDate())
+		if len(tasks) == 0 {
+			return domain.Record{}, false
+		}
+		return tasks[clampIdx(a.ui.todayIdx, len(tasks))], true
+	case pageSchedules:
+		rows := a.scheduleMonitorRows()
+		if len(rows) == 0 {
+			return domain.Record{}, false
+		}
+		return rows[clampIdx(a.ui.schedIdx, len(rows))], true
 	case pageShow:
 		return a.showFocusedRecord()
+	case pageDiff:
+		return a.diffFocusedRecord()
 	}
 	return domain.Record{}, false
 }
@@ -1220,11 +1227,10 @@ func (a *App) currentFacts() domain.Facts {
 func (a *App) baseFacts() domain.Facts {
 	rec, hasFocus := a.focusedRecord()
 	dot, focused := a.ui.dots.Focused()
-	return domain.Facts{
+	f := domain.Facts{
 		DotFocused: focused, DotCount: a.ui.dots.Count(), DotKind: dot.Kind, DotID: dot.Ref.ID,
 		Page:        string(a.ui.page),
 		MajorMode:   a.inputMode(),
-		MinorModes:  a.minorModes(rec.Kind, hasFocus),
 		FocusedKind: rec.Kind,
 		FocusedID:   rec.ID,
 		HasFocus:    hasFocus,
@@ -1233,6 +1239,8 @@ func (a *App) baseFacts() domain.Facts {
 		LiveAttach:  a.ui.majorMode == "terminal",
 		Filtering:   a.activeSearchBuf().Len() > 0 || a.ui.searchEditing,
 	}
+	f.MinorModes = a.minorModesForFacts(f)
+	return f
 }
 
 func paneToRecord(p mux.PaneInfo) domain.Record {
@@ -1338,16 +1346,36 @@ func clampIdx(idx, n int) int {
 }
 
 func (a *App) minorModes(kind string, hasFocus bool) []string {
+	return a.minorModesForFacts(domain.Facts{
+		Page:        string(a.ui.page),
+		MajorMode:   a.inputMode(),
+		FocusedKind: kind,
+		HasFocus:    hasFocus,
+		OverlayOpen: a.ui.overlay != overlayNone,
+		OverlayKind: string(a.ui.overlay),
+		LiveAttach:  a.ui.majorMode == "terminal",
+	})
+}
+
+func (a *App) minorModesForFacts(f domain.Facts) []string {
 	var minors []string
-	if hasFocus {
-		for _, m := range a.ui.cache.modes {
-			if !m.BoolProp("enabled") {
+	for _, m := range a.ui.cache.modes {
+		if !m.BoolProp("enabled") {
+			continue
+		}
+		targetKind := strings.TrimSpace(m.StringProp("targetKind"))
+		whenExpr := strings.TrimSpace(m.StringProp("when"))
+		if targetKind != "" {
+			if !f.HasFocus || f.FocusedKind != targetKind {
 				continue
 			}
-			if m.StringProp("targetKind") == kind {
-				minors = append(minors, m.ID)
-			}
+		} else if whenExpr == "" {
+			continue
 		}
+		if whenExpr != "" && !keymap.EvalWhen(whenExpr, f) {
+			continue
+		}
+		minors = append(minors, m.ID)
 	}
 	return minors
 }

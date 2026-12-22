@@ -148,7 +148,7 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 	}
 
 	// UI actions route through the active TUI hook when attached.
-	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || actionID == "artifacts.browse" || actionID == "pane.attach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.open_pane" {
+	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || actionID == "artifacts.browse" || actionID == "pane.attach" || actionID == "pane.detach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.open_pane" || actionID == "app.about" || actionID == "app.upgrade" || actionID == "today.open_page" || actionID == "today.open_modal" {
 		d.mu.RLock()
 		hook := d.uiHook
 		d.mu.RUnlock()
@@ -157,6 +157,9 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 				res.ActionID = actionID
 				return res, err
 			}
+		}
+		if actionID == "app.about" {
+			return d.dispatchBuiltin(ctx, actionID, merged)
 		}
 		return d.handleUIHeadless(ctx, actionID, merged)
 	}

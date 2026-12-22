@@ -56,6 +56,9 @@ func NewServer(st *store.Store, sockPath string) *Server {
 	sched := scheduler.NewEngine(st, nil)
 	disp := dispatch.New(st, cat, m, pipe)
 	disp.SetScheduler(sched)
+	sched.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
+		return disp.Execute(ctx, actionID, args)
+	})
 
 	s := &Server{
 		sockPath:   sockPath,
@@ -136,6 +139,7 @@ func (s *Server) Start(ctx context.Context) error {
 // Stop gracefully shuts down the daemon listener, scheduler, subscribers, and live PTYs.
 func (s *Server) Stop() {
 	s.stopOnce.Do(func() {
+		s.flushPanesToStore()
 		s.stopping.Store(true)
 		close(s.stopCh)
 		s.scheduler.Stop()
@@ -271,6 +275,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		})
 
 	case "daemon.stop":
+		s.flushPanesToStore()
 		return okResp(map[string]any{"stopping": true})
 
 	case "mux.list":
@@ -444,6 +449,31 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 
 	default:
 		return errResp(fmt.Errorf("unknown daemon method %q", req.Method))
+	}
+}
+
+func (s *Server) flushPanesToStore() {
+	if s.store == nil || s.mux == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for _, info := range s.mux.List() {
+		props := map[string]any{
+			"title":     info.Title,
+			"harness":   info.Harness,
+			"model":     info.Model,
+			"runStatus": info.Status,
+			"command":   info.Command,
+			"cwd":       info.Cwd,
+			"taskId":    info.TaskID,
+		}
+		if plainText, err := s.mux.SnapshotText(info.ID); err == nil {
+			if tail := trimLastLines(plainText, 24); tail != "" {
+				props["lastOutput"] = tail
+			}
+		}
+		_, _ = s.store.Upsert(ctx, "pane", info.ID, props)
 	}
 }
 

@@ -151,6 +151,10 @@ func decodeCSI(seq []byte) Key {
 		return Key{Name: "shift+enter", Raw: raw}
 	case "13;3u", "27;3;13~":
 		return Key{Name: "alt+enter", Raw: raw}
+	case "79;6u", "111;6u":
+		return Key{Name: "ctrl+shift+o", Raw: raw}
+	case "73;6u", "105;6u":
+		return Key{Name: "ctrl+shift+i", Raw: raw}
 	default:
 		return Key{Name: "csi:" + body, Raw: raw}
 	}

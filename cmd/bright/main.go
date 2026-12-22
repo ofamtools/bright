@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"bright/internal/app"
+	"bright/internal/buildinfo"
 	"bright/internal/catalog"
 	"bright/internal/cli"
 	"bright/internal/daemon"
@@ -73,7 +75,7 @@ func run(args []string) error {
 		sockPath = daemon.DefaultSocketPath(dbPath)
 	}
 
-	// Daemon lifecycle subcommands (`bright daemon start|stop|status|restart|serve`)
+	// Daemon lifecycle subcommands (`bright daemon start|stop|status|restart|upgrade|serve`)
 	if len(rest) > 0 && rest[0] == "daemon" {
 		return runDaemonCommand(ctx, dbPath, sockPath, rest[1:])
 	}
@@ -125,6 +127,9 @@ func run(args []string) error {
 		disp := dispatch.New(st, cat, m, pipe)
 		if sched != nil {
 			disp.SetScheduler(sched)
+			sched.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
+				return disp.Execute(ctx, actionID, args)
+			})
 		}
 		ui := app.New(app.Options{
 			Store:      st,
@@ -135,7 +140,16 @@ func run(args []string) error {
 			Dispatcher: disp,
 			Demo:       demo,
 		})
-		return ui.Run(ctx)
+		err = ui.Run(ctx)
+		var re *app.ErrReloadExec
+		if errors.As(err, &re) && re.ExePath != "" {
+			_ = st.Close()
+			if execErr := syscall.Exec(re.ExePath, os.Args, os.Environ()); execErr != nil {
+				return fmt.Errorf("reload exec %s: %w", re.ExePath, execErr)
+			}
+			return nil
+		}
+		return err
 	}
 
 	// Subcommands (CLI & MCP): attach to live daemon if running so `bright pane ...`
@@ -248,8 +262,38 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		}
 		return printDaemonStatus(st, jsonOut)
 
+	case "upgrade":
+		exePath, err := buildinfo.ResolveExecutablePath()
+		if err != nil {
+			return err
+		}
+		installed, err := buildinfo.ProbeInstalledBinary(ctx, exePath)
+		if err != nil {
+			installed = buildinfo.Current()
+		}
+		restarted, st, err := daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, installed.Version, installed.Commit)
+		if err != nil {
+			return err
+		}
+		if jsonOut {
+			b, _ := json.MarshalIndent(map[string]any{
+				"restarted": restarted,
+				"exePath":   exePath,
+				"installed": installed,
+				"status":    st,
+			}, "", "  ")
+			fmt.Println(string(b))
+			return nil
+		}
+		if restarted {
+			fmt.Printf("bright daemon upgraded to %s (%s)\n", st.Version, st.Commit)
+		} else {
+			fmt.Printf("bright daemon already up to date (%s %s)\n", st.Version, st.Commit)
+		}
+		return printDaemonStatus(st, false)
+
 	default:
-		return fmt.Errorf("unknown daemon subcommand %q (expected: start, stop, status, restart, serve)", sub)
+		return fmt.Errorf("unknown daemon subcommand %q (expected: start, stop, status, restart, upgrade, serve)", sub)
 	}
 }
 

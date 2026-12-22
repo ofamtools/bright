@@ -202,9 +202,17 @@ func (a *App) drawTasksDrawer(r render.Rect, pal render.Palette) {
 			tCol = pal.SemanticColor(st)
 		}
 		a.screen.DrawText(x+indent, y, 2, tIcon, tCol, bg, vt.AttrBold)
-
 		textX := x + indent + 2
 		textW := w - indent - 2
+		if td := tk.StringProp("todayDate"); td != "" && textW > 6 {
+			if td == todayISO() {
+				a.screen.DrawText(textX, y, 2, "☀", pal.Amber, bg, vt.AttrBold)
+			} else {
+				a.screen.DrawText(textX, y, 2, "◌", pal.Muted, bg, 0)
+			}
+			textX += 2
+			textW -= 2
+		}
 		if a.ui.taskEditing && a.ui.taskEditID == tk.ID && a.ui.tasksDrawerFocus {
 			val := a.ui.taskEditBuf.String()
 			a.screen.DrawTruncated(textX, y, textW, val, pal.Emerald, bg, vt.AttrBold)
@@ -384,8 +392,18 @@ func (a *App) inputDialogContextLines(d *inputDialog, width int) []string {
 }
 
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
-	if a.ui.overlay == overlayCard {
+	switch a.ui.overlay {
+	case overlayCard:
 		a.drawCardModal(r, pal)
+		return
+	case overlaySummary:
+		a.drawSummaryModal(r, pal)
+		return
+	case overlayToday:
+		a.drawTodayModal(r, pal)
+		return
+	case overlayAbout:
+		a.drawAboutModal(r, pal)
 		return
 	}
 	box := a.modalBox(r)

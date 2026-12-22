@@ -15,7 +15,7 @@ func (a *App) drawTasksPage(r render.Rect, p render.Palette) {
 	u := a.ui
 	idx := a.hubIndex()
 	views := taskViews(u.cache.tasks, idx)
-	tasks := views[u.taskView]
+	tasks := a.visibleTasks()
 	u.taskIdx = clampIdx(u.taskIdx, len(tasks))
 	split := a.hubSplit()
 	if !split {
@@ -44,8 +44,24 @@ func (a *App) drawTasksPage(r render.Rect, p render.Palette) {
 			tx = a.screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), label, fg, p.Surface, attr) + 2
 		}
 	}
+	todayCnt := len(a.todayTasksForDate(todayISO()))
+	if tx < maxX {
+		tLbl := fmt.Sprintf("☀ Today (%d)", todayCnt)
+		if u.taskTodayOnly {
+			d := u.taskTodayDate
+			if d == "" {
+				d = todayISO()
+			}
+			if d != todayISO() {
+				tLbl = fmt.Sprintf("☀ %s (%d)", d, len(tasks))
+			}
+			tx = a.screen.DrawBadge(tx, r.Y, maxX, "["+tLbl+"]", p.Bg, p.Amber, true) + 1
+		} else {
+			tx = a.screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), tLbl, p.Amber, p.Surface, 0) + 2
+		}
+	}
 	if tx+6 < maxX {
-		a.screen.DrawTruncated(tx, r.Y, maxX-tx, "· alt+v view · m message · g H hub", p.Muted, p.Surface, 0)
+		a.screen.DrawTruncated(tx, r.Y, maxX-tx, "· alt+v view · Y today · g y Today · E expand · m msg", p.Muted, p.Surface, 0)
 	}
 	r.Y++
 	r.H--
@@ -120,6 +136,15 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 		}
 		a.screen.DrawText(x, y, 2, glyph, col, bg, 0)
 		x += 2
+		if td := t.StringProp("todayDate"); td != "" {
+			if td == todayISO() {
+				a.screen.DrawText(x, y, 2, "☀", p.Amber, bg, vt.AttrBold)
+				x += 2
+			} else {
+				a.screen.DrawText(x, y, 2, "◌", p.Muted, bg, 0)
+				x += 2
+			}
+		}
 		g := idx[t.ID]
 		right := end
 		if r.W >= 66 {
@@ -437,18 +462,24 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 	if bottom <= y {
 		return
 	}
-	if dotRows := a.inlineDotRows(t); dotRows > 0 && y+dotRows <= bottom {
-		a.drawInlineDots(x, y, w, dotRows, t, p.Bg, p)
-		y += dotRows
+	// Reserve Dots strip at the BOTTOM of Task Overview (below sections, above composer)
+	// so users can focus and interact with linked Dots naturally.
+	dotRows := a.inlineDotRows(t)
+	dotsY := bottom
+	if dotRows > 0 && bottom-y > dotRows+3 {
+		dotsY = bottom - dotRows
+		bottom = dotsY - 1 // 1-line divider between sections and bottom Dots strip
+	} else {
+		dotRows = 0
 	}
-	if bottom-y >= 6 {
+	if bottom-y >= 4 {
 		a.screen.DrawHLine(x, y, w, p.Border, p.Bg)
 		y++
 	}
 
 	var lines []hubLine
 	row := 0
-	avail := bottom - y
+	avail := max(1, bottom-y)
 	spaced := avail >= 14
 	secHeads := []struct {
 		sym, title string
@@ -465,7 +496,7 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 		"No artifacts captured yet",
 		"No agent messages yet — m compose",
 	}
-	for i, rs := range hubSections(groups, a.ui.taskHubTab) {
+	for i, rs := range hubSections(groups, a.ui.taskHubTab, a.ui.hubExpandedSec) {
 		if a.ui.taskHubTab != 0 && a.ui.taskHubTab != i+1 {
 			continue
 		}
@@ -478,9 +509,19 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 		}
 		if a.ui.taskHubTab == 0 {
 			h := secHeads[i]
+			total := len(groups[i])
+			shown := len(rs)
+			fold := "▾ "
+			titleTxt := fmt.Sprintf("%s (%d)", h.title, total)
+			if shown < total {
+				fold = "▸ "
+				titleTxt = fmt.Sprintf("%s (%d/%d · E expand)", h.title, shown, total)
+			} else if a.ui.hubExpandedSec[i] && total > 4 {
+				titleTxt = fmt.Sprintf("%s (%d · E collapse)", h.title, total)
+			}
 			lines = append(lines, hubLine{
-				owner: -1, prefix: h.sym, prefixCol: h.col, prefixB: true,
-				text: fmt.Sprintf("%s (%d)", h.title, len(groups[i])), textCol: h.col, textAttr: vt.AttrBold,
+				owner: -1, prefix: fold + h.sym, prefixCol: h.col, prefixB: true,
+				text: titleTxt, textCol: h.col, textAttr: vt.AttrBold,
 			})
 		}
 		for ri, rec := range rs {
@@ -571,6 +612,10 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 	}
 	if len(lines) > avail {
 		a.drawScrollBadge(maxX, r.Y+1, start, rendered, len(lines), p, p.Bg)
+	}
+	if dotRows > 0 {
+		a.screen.DrawHLine(x, dotsY-1, w, p.Border, p.Bg)
+		a.drawInlineDots(x, dotsY, w, dotRows, t, p.Bg, p)
 	}
 }
 

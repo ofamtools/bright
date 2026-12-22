@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -220,6 +221,7 @@ func (a *App) Run(ctx context.Context) error {
 	if a.scheduler != nil {
 		a.scheduler.Start()
 	}
+	a.ensureVersionProbeStarted()
 
 	// Enter alternate screen buffer, enable bracketed paste so pasted newlines never
 	// accidentally submit prompts, and hide cursor cleanly.
@@ -283,6 +285,9 @@ func (a *App) Run(ctx context.Context) error {
 			for _, k := range keys {
 				a.handleKey(k)
 				if a.quit.Load() {
+					if exePath, ok := a.ReloadExecPath(); ok {
+						return &ErrReloadExec{ExePath: exePath}
+					}
 					return nil
 				}
 			}
@@ -297,6 +302,9 @@ func (a *App) Run(ctx context.Context) error {
 				needsRender = false
 			}
 		}
+	}
+	if exePath, ok := a.ReloadExecPath(); ok {
+		return &ErrReloadExec{ExePath: exePath}
 	}
 	return nil
 }
@@ -397,10 +405,16 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawConfigPage(mainRect, pal)
 	case pageQuestions:
 		a.drawQuestionsPage(mainRect, pal)
+	case pageToday:
+		a.drawTodayPage(mainRect, pal)
+	case pageSchedules:
+		a.drawSchedulesPage(mainRect, pal)
 	case pagePrototypes:
 		a.drawPrototypesPage(mainRect, pal)
 	case pageShow:
 		a.drawShowPage(mainRect, pal)
+	case pageDiff:
+		a.drawDiffPage(mainRect, pal)
 	}
 
 	if inspW > 0 {
@@ -436,6 +450,14 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		} else {
 			x = a.screen.DrawText(x, 0, sw-28-x, label+" ", pal.Muted, pal.Surface, 0) + 1
 		}
+	}
+	if a.ui.page == pageToday {
+		x = a.screen.DrawBadge(x, 0, sw-28, "☀ Today", pal.Bg, pal.Amber, true) + 1
+	} else if a.ui.page == pageSchedules {
+		x = a.screen.DrawBadge(x, 0, sw-28, "⏱ Schedules", pal.Bg, pal.Cyan, true) + 1
+	} else if a.ui.page == pageDiff {
+		st := a.diffState()
+		x = a.screen.DrawBadge(x, 0, sw-28, fmt.Sprintf("↺ DIFF #%d", st.changeSet.Seq), pal.Bg, pal.Amber, true) + 1
 	}
 	if a.ui.page == pageShow && a.ui.showRef.ID != "" {
 		sIcon, sCol, _ := a.nounStyle(a.ui.showRef.Kind, pal)
@@ -553,7 +575,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawBadge(x, y, sw, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.leaderPending {
-		x = a.screen.DrawBadge(x, y, sw, "LEADER ctrl+a … (d detach | any outside key)", pal.Bg, pal.Amber, true) + 2
+		x = a.screen.DrawBadge(x, y, sw, "LEADER ctrl+a … (d detach · z zoom | any outside key)", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.dots.HasFocus() {
 		x = a.screen.DrawTruncated(x, y, sw-x, a.ui.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2
@@ -608,8 +630,18 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
-	if a.ui.overlay == overlayCard {
+	switch a.ui.overlay {
+	case overlayCard:
 		a.handleCardModalKey(k)
+		return
+	case overlaySummary:
+		a.handleSummaryModalKey(k)
+		return
+	case overlayToday:
+		a.handleTodayModalKey(k)
+		return
+	case overlayAbout:
+		a.handleAboutModalKey(k)
 		return
 	}
 
@@ -734,6 +766,16 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 			a.resetPrefixes()
 			a.setStatus("Detached from "+pane.Title, false)
 			return
+		case "z":
+			// Live pane zoom/unzoom toggle (`ctrl+a z`) stays attached in live terminal mode!
+			if a.ui.overlay == overlayCard {
+				a.ui.cardModalZoom = !a.ui.cardModalZoom
+				a.setStatus(fmt.Sprintf("Live modal zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.ui.cardModalZoom), false)
+			} else {
+				a.ui.agentZoom = !a.ui.agentZoom
+				a.setStatus(fmt.Sprintf("Live pane zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.ui.agentZoom), false)
+			}
+			return
 		case "ctrl+a":
 			_ = a.mux.Write(pane.ID, []byte{0x01})
 			return
@@ -759,6 +801,11 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 }
 
 func (a *App) handleNormalKey(k keymap.Key) {
+	if !a.ui.tasksDrawerFocus && a.ui.page == pageDiff {
+		if a.handleDiffPageKey(k) {
+			return
+		}
+	}
 	// Esc clears any in-progress count, window prefix, or chord prefix first;
 	// if none were pending, it clears an active page-local `/` search filter.
 	if k.Name == "esc" {
@@ -933,16 +980,61 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode.
-		// Keep `e` free so `record.set` works consistently on EVERY page!
-		// When a Feed card is in PTY preview view (3/3), enter/i/a attach live PTY (non-live by default).
-		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
-			if rec, ok := a.focusedRecord(); ok && rec.Kind == "turn" && a.cardViewMode(rec) == feedViewPTY && !a.ui.dots.HasFocus() {
-				if k.Name == "i" || k.Name == "a" || k.Name == "enter" {
-					a.attachLivePane(rec.StringProp("paneId"))
+		if !a.ui.tasksDrawerFocus && a.ui.page == pageToday {
+			if a.handleTodayPageKey(k) {
+				return
+			}
+		}
+
+		if !a.ui.tasksDrawerFocus && a.ui.page == pageFocus {
+			switch k.Name {
+			case "f":
+				next := a.cycleFocusFilter()
+				a.setStatus("Focus filter -> "+next, false)
+				return
+			case "R":
+				a.runAction("summary.refresh", nil)
+				return
+			case "space":
+				if rec, ok := a.focusedRecord(); ok {
+					a.openSummaryModal(rec)
 					return
 				}
 			}
+		}
+
+		if !a.ui.tasksDrawerFocus && a.ui.page == pageTasks {
+			switch k.Name {
+			case "Y":
+				a.ui.taskTodayOnly = !a.ui.taskTodayOnly
+				a.ui.taskIdx = 0
+				if a.ui.taskTodayOnly {
+					a.setStatus("Tasks filtered to Today ("+cmp.Or(a.ui.taskTodayDate, todayISO())+")", false)
+				} else {
+					a.setStatus("Tasks Today filter cleared", false)
+				}
+				return
+			case "E":
+				if tk, ok := a.hubTask(); ok {
+					a.toggleHubSectionExpand(tk)
+					return
+				}
+			case "space":
+				if a.hubFocused() && a.ui.taskHubTab == 0 {
+					if rec, ok := a.focusedRecord(); ok && rec.Kind != "turn" {
+						if tk, hasTk := a.hubTask(); hasTk {
+							a.toggleHubSectionExpand(tk)
+							return
+						}
+					}
+				}
+			}
+		}
+
+		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode.
+		// Keep `e` free so `record.set` works consistently on EVERY page!
+		// Collapsed Feed cards never show PTY previews; expand (`space`) to attach live PTY.
+		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
 			switch k.Name {
 			case "i", "a", "A", "C", "D", "x", "u", "w", "b":
 				cnt := a.takeVimCount(1)
@@ -981,12 +1073,20 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				a.moveCursor(1)
 			}
 			return
-		case "backspace", "ctrl+o":
+		case "backspace", "ctrl+o", "alt+o", "ctrl+shift+o":
+			a.ui.vimCount = 0
 			if a.ui.page == pageShow {
-				a.ui.vimCount = 0
 				a.popRecordShow()
 				return
 			}
+			if k.Name != "backspace" {
+				a.navBack()
+				return
+			}
+		case "alt+i", "ctrl+shift+i":
+			a.ui.vimCount = 0
+			a.navForward()
+			return
 		case "enter":
 			a.ui.vimCount = 0
 			if a.ui.page == pageShow {
@@ -995,11 +1095,13 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 			if a.ui.page == pageFocus {
 				if rec, ok := a.focusedRecord(); ok {
-					if rec.Kind == "question" {
-						a.openQuestionsPageFor(rec)
-					} else {
-						a.openRecordShow(rec.Ref())
-					}
+					a.deepLinkRecord(rec)
+				}
+				return
+			}
+			if a.ui.page == pageSchedules {
+				if rec, ok := a.focusedRecord(); ok {
+					a.openRecordForm(rec)
 				}
 				return
 			}
@@ -1491,11 +1593,35 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		target := strings.ToLower(domain.FormatValue(args["page"]))
 		for _, p := range pageOrder {
 			if string(p.id) == target || p.num == target {
+				if a.ui.page != p.id {
+					a.pushNavHistory()
+				}
 				a.ui.page = p.id
 				return dispatch.Result{Message: "Page -> " + p.label}, true, nil
 			}
 		}
 		return dispatch.Result{}, true, fmt.Errorf("unknown page %q", target)
+	case "today.open_page":
+		if a.ui.page != pageToday {
+			a.pushNavHistory()
+		}
+		a.ui.page = pageToday
+		return dispatch.Result{Message: "Page -> Today (" + a.activeTodayDate() + ")"}, true, nil
+	case "today.open_modal":
+		a.openTodayModal()
+		return dispatch.Result{Message: "Opened Today modal"}, true, nil
+	case "ui.page.schedules":
+		if a.ui.page != pageSchedules {
+			a.pushNavHistory()
+		}
+		a.ui.page = pageSchedules
+		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil
+	case "ui.nav.back":
+		a.navBack()
+		return dispatch.Result{Message: "History back"}, true, nil
+	case "ui.nav.forward":
+		a.navForward()
+		return dispatch.Result{Message: "History forward"}, true, nil
 	case "ui.palette.open":
 		a.ui.overlay = overlayPalette
 		a.ui.overlayBuf.Clear()
@@ -1566,6 +1692,12 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.quit":
 		a.quit.Store(true)
 		return dispatch.Result{Message: "Quitting bright"}, true, nil
+	case "app.about":
+		a.openAboutModal()
+		return dispatch.Result{Message: "Opened About modal"}, true, nil
+	case "app.upgrade":
+		msg, err := a.triggerLocalUpgrade()
+		return dispatch.Result{Message: msg}, true, err
 	case "pane.attach":
 		panes := a.visibleWorkspacePanes()
 		if len(panes) == 0 && a.mux != nil {
@@ -1586,14 +1718,27 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.activeTermPaneID = target.ID
 		a.ui.majorMode = "terminal"
 		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (ctrl+a d to detach)"}, true, nil
+	case "pane.detach":
+		a.ui.majorMode = "normal"
+		a.ui.activeTermPaneID = ""
+		a.ui.leaderPending = false
+		return dispatch.Result{Message: "Detached from live PTY"}, true, nil
 	case "pane.cycle_view":
+		if a.ui.overlay == overlayCard {
+			next := a.cycleCardModalView()
+			return dispatch.Result{Message: "Expanded pane view -> " + cardViewLabel(next)}, true, nil
+		}
 		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "pane" {
 			return dispatch.Result{}, true, fmt.Errorf("no focused pane")
 		}
 		next := a.cycleCardView(rec)
-		return dispatch.Result{Message: "Pane view -> " + cardViewLabel(next)}, true, nil
+		return dispatch.Result{Message: "Pane view -> " + cardCollapsedViewLabel(next)}, true, nil
 	case "pane.zoom":
+		if a.ui.overlay == overlayCard {
+			a.ui.cardModalZoom = !a.ui.cardModalZoom
+			return dispatch.Result{Message: fmt.Sprintf("Expanded card zoom=%v", a.ui.cardModalZoom)}, true, nil
+		}
 		a.ui.agentZoom = !a.ui.agentZoom
 		return dispatch.Result{Message: fmt.Sprintf("Pane zoom=%v", a.ui.agentZoom)}, true, nil
 	case "pane.switch_workspace":
@@ -1611,12 +1756,16 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.muxLayout = next
 		return dispatch.Result{Message: "Mux layout -> " + next}, true, nil
 	case "turn.cycle_view":
+		if a.ui.overlay == overlayCard {
+			next := a.cycleCardModalView()
+			return dispatch.Result{Message: "Expanded card view -> " + cardViewLabel(next)}, true, nil
+		}
 		rec, ok := a.focusedRecord()
 		if !ok || rec.Kind != "turn" {
 			return dispatch.Result{}, true, fmt.Errorf("no focused turn")
 		}
 		next := a.cycleCardView(rec)
-		return dispatch.Result{Message: "Card view -> " + cardViewLabel(next)}, true, nil
+		return dispatch.Result{Message: "Card view -> " + cardCollapsedViewLabel(next)}, true, nil
 	case "turn.toggle_expand", "pane.toggle_expand":
 		a.toggleFeedExpand()
 		return dispatch.Result{Message: "Toggled expanded card modal"}, true, nil

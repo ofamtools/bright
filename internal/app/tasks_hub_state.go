@@ -182,10 +182,27 @@ func taskViews(tasks []domain.Record, index map[string]hubGroups) [4][]domain.Re
 }
 
 func (a *App) visibleTasks() []domain.Record {
-	if a.ui.tasksDrawerFocus || a.ui.taskView == 0 {
+	if a.ui.tasksDrawerFocus {
 		return a.ui.cache.tasks
 	}
-	return taskViews(a.ui.cache.tasks, a.hubIndex())[a.ui.taskView]
+	base := a.ui.cache.tasks
+	if a.ui.taskView != 0 {
+		base = taskViews(base, a.hubIndex())[a.ui.taskView]
+	}
+	if a.ui.taskTodayOnly {
+		date := a.ui.taskTodayDate
+		if date == "" {
+			date = todayISO()
+		}
+		var out []domain.Record
+		for _, tk := range base {
+			if taskOnDate(tk, date) {
+				out = append(out, tk)
+			}
+		}
+		return out
+	}
+	return base
 }
 
 func (a *App) hubTask() (domain.Record, bool) {
@@ -196,7 +213,11 @@ func (a *App) hubTask() (domain.Record, bool) {
 	return tasks[clampIdx(a.ui.taskIdx, len(tasks))], true
 }
 
-func hubSections(g hubGroups, tab int) hubGroups {
+func hubSections(g hubGroups, tab int, expanded ...[4]bool) hubGroups {
+	var exp [4]bool
+	if len(expanded) > 0 {
+		exp = expanded[0]
+	}
 	slices.SortFunc(g[3], func(a, b domain.Record) int {
 		if d := a.CreatedAt.Compare(b.CreatedAt); d != 0 {
 			return d
@@ -208,6 +229,9 @@ func hubSections(g hubGroups, tab int) hubGroups {
 			if tab != i+1 {
 				g[i] = nil
 			}
+			continue
+		}
+		if exp[i] {
 			continue
 		}
 		if len(g[i]) > limit {
@@ -222,8 +246,33 @@ func hubSections(g hubGroups, tab int) hubGroups {
 }
 
 func (a *App) hubRows(t domain.Record) []domain.Record {
-	groups := hubSections(a.hubIndex()[t.ID], a.ui.taskHubTab)
+	groups := hubSections(a.hubIndex()[t.ID], a.ui.taskHubTab, a.ui.hubExpandedSec)
 	return slices.Concat(groups[:]...)
+}
+
+// hubFocusedSection returns which Overview section (0..3) owns the currently focused Hub row.
+func (a *App) hubFocusedSection(t domain.Record) int {
+	groups := hubSections(a.hubIndex()[t.ID], a.ui.taskHubTab, a.ui.hubExpandedSec)
+	idx := a.ui.taskHubIdx
+	off := 0
+	for i, rs := range groups {
+		if idx >= off && idx < off+len(rs) {
+			return i
+		}
+		off += len(rs)
+	}
+	return 2 // default to Artifacts & Questions
+}
+
+func (a *App) toggleHubSectionExpand(t domain.Record) {
+	sec := a.hubFocusedSection(t)
+	a.ui.hubExpandedSec[sec] = !a.ui.hubExpandedSec[sec]
+	names := []string{"Lanes & Runs", "Agent Panes", "Artifacts & Questions", "Agent Thread"}
+	state := "expanded (showing all)"
+	if !a.ui.hubExpandedSec[sec] {
+		state = "collapsed (preview)"
+	}
+	a.setStatus(names[sec]+" "+state, false)
 }
 
 func (a *App) activateHubRow() {

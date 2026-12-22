@@ -128,16 +128,33 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 		t.Fatalf("expected modal closed, got %q", a.ui.overlay)
 	}
 
-	// 2. Flip inline tiny card to View 3 (PTY), then expand modal -> BOTH collapsed preview (non-live)
-	// AND expanded modal (non-live) are on screen for pane-main AND pane-sh!
+	// 2. Collapsed Feed card NEVER renders a PTY preview (neither primary card nor side-shell);
+	// flipping collapsed card wraps 0 -> 1 -> 0 with ZERO Resize calls!
+	tm.resizes = nil
+	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // 1 Turns
+	if a.cardViewMode(tr) != feedViewTurns {
+		t.Fatalf("collapsed card 1st f must be Turns (1), got %d", a.cardViewMode(tr))
+	}
+	sink.Reset()
+	a.RenderFrame(&sink)
+	if len(tm.resizes) != 0 {
+		t.Fatalf("collapsed Feed card must NEVER render PTY previews or call Resize, got %+v", tm.resizes)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // wraps back to 0 Summary!
+	if a.cardViewMode(tr) != feedViewSummary {
+		t.Fatalf("collapsed card 2nd f must wrap back to Summary (0), got %d", a.cardViewMode(tr))
+	}
+
+	// 3. On Agents page (live pane viewport in background) + expanded pane modal in PTY view (foreground):
+	// BOTH viewports are on screen for pane-main, yet strictly ONE Resize per paneID occurs (owned by modal)
+	// and the background viewport renders a visible-only locked overlay!
+	a.ui.page = pageAgents
+	a.ui.agentIdx = 0
+	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // 1 Turns
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // 2 PTY
-	if a.cardViewMode(tr) != feedViewPTY {
-		t.Fatalf("inline card must be in PTY mode, got %d", a.cardViewMode(tr))
-	}
-	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
 	if a.ui.overlay != overlayCard || a.ui.cardModalView != feedViewPTY {
-		t.Fatalf("expanding PTY card should open modal at PTY view, got overlay=%q view=%d", a.ui.overlay, a.ui.cardModalView)
+		t.Fatalf("expected expanded modal in PTY view, got overlay=%q view=%d", a.ui.overlay, a.ui.cardModalView)
 	}
 
 	// Render one frame and inspect Resize calls: STRICTLY ONE resize per paneID (from modal)!
@@ -162,10 +179,10 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 	}
 	modalBox := a.cardModalBox(render.Rect{X: 0, Y: 1, W: 160, H: 42})
 	if mainResizes[0].rows < 15 {
-		t.Fatalf("modal (not tiny card) must own pane-main size: got %dx%d (modal box=%+v)", mainResizes[0].cols, mainResizes[0].rows, modalBox)
+		t.Fatalf("modal must own pane-main size: got %dx%d (modal box=%+v)", mainResizes[0].cols, mainResizes[0].rows, modalBox)
 	}
 
-	// Verify the locked overlay appears ONLY outside the modal box (on the visible strip of the background card)
+	// Verify the locked overlay appears ONLY outside the modal box (on the visible strip of the background pane)
 	// and NEVER corrupts cells inside modalBox!
 	foundLockedOutside := false
 	for y := 1; y < 43; y++ {
@@ -184,7 +201,7 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 		t.Fatalf("expected visible locked overlay (░/⊘) on the visible unoccluded portion of background pane")
 	}
 
-	// 3. Attach live PTY inside modal (`i`) -> STILL strictly 1 resize per paneID, and modal stays live!
+	// 4. Attach live PTY inside modal (`i`) -> STILL strictly 1 resize per paneID, and modal stays live!
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 	if a.ui.majorMode != "terminal" || a.ui.activeTermPaneID != p1.ID {
 		t.Fatalf("expected live terminal attach in modal, mode=%q pane=%q", a.ui.majorMode, a.ui.activeTermPaneID)
@@ -202,12 +219,12 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 		t.Fatalf("live PTY in modal must produce strictly 1 Resize for %s, got %d", p1.ID, liveMainCount)
 	}
 
-	// Detach and flip modal away from PTY -> inline card STAYS on PTY!
+	// Detach and flip modal away from PTY -> wraps to Summary!
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
-	if a.ui.cardModalView != feedViewSummary || a.cardViewMode(tr) != feedViewPTY {
-		t.Fatalf("flipping modal from PTY->Summary must leave inline card on PTY: modal=%d inline=%d", a.ui.cardModalView, a.cardViewMode(tr))
+	if a.ui.cardModalView != feedViewSummary || a.cardViewMode(tr) != feedViewSummary {
+		t.Fatalf("flipping modal from PTY->Summary must leave inline card at Summary: modal=%d inline=%d", a.ui.cardModalView, a.cardViewMode(tr))
 	}
 }
 

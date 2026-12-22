@@ -15,10 +15,12 @@ import (
 )
 
 const (
-	feedViewSummary = 0
-	feedViewTurns   = 1
-	feedViewPTY     = 2
-	feedViewCount   = 3
+	feedViewSummary        = 0
+	feedViewTurns          = 1
+	feedViewPTY            = 2
+	feedCollapsedViewCount = 2 // Collapsed inline cards: Summary (1/2) & Turns (2/2) only — zero PTY preview!
+	feedExpandedViewCount  = 3 // Expanded card modal: Summary (1/3), Turns (2/3), Liveable PTY (3/3).
+	feedViewCount          = feedExpandedViewCount
 
 	feedGutterWidth = 6
 )
@@ -43,7 +45,7 @@ func (a *App) cardViewKey(rec domain.Record) string {
 
 func (a *App) cardViewMode(rec domain.Record) int {
 	v := a.ui.feedCardViews[a.cardViewKey(rec)]
-	if v < 0 || v >= feedViewCount {
+	if v < 0 || v >= feedCollapsedViewCount {
 		return feedViewSummary
 	}
 	return v
@@ -51,18 +53,36 @@ func (a *App) cardViewMode(rec domain.Record) int {
 
 func (a *App) cycleCardView(rec domain.Record) int {
 	key := a.cardViewKey(rec)
-	next := (a.cardViewMode(rec) + 1) % feedViewCount
+	next := (a.cardViewMode(rec) + 1) % feedCollapsedViewCount
 	a.ui.feedCardViews[key] = next
 	a.ui.feedCardScroll[key] = 0
 	return next
 }
 
 func (a *App) cycleCardModalView() int {
-	next := (a.ui.cardModalView + 1) % feedViewCount
+	next := (a.ui.cardModalView + 1) % feedExpandedViewCount
 	a.ui.cardModalView = next
 	a.ui.cardModalScroll = 0
 	a.ui.cardModalAtEnd = false
 	return next
+}
+
+func cardCollapsedViewLabel(mode int) string {
+	switch mode {
+	case feedViewTurns:
+		return "2/2 Turns"
+	default:
+		return "1/2 Summary"
+	}
+}
+
+func cardCollapsedViewShort(mode int) string {
+	switch mode {
+	case feedViewTurns:
+		return "2/2"
+	default:
+		return "1/2"
+	}
 }
 
 func cardViewLabel(mode int) string {
@@ -384,9 +404,9 @@ func (a *App) drawFeedGutter(r render.Rect, tr domain.Record, selected bool, vie
 	if r.H >= 4 {
 		a.screen.DrawTruncated(gx, r.Y+2, gw, statusShortCode(status), stCol, bg, vt.AttrBold)
 	}
-	// Row 2: view cycle indicator (1/3, 2/3, 3/3)
+	// Row 2: collapsed view cycle indicator (1/2, 2/2)
 	if r.H >= 5 {
-		a.screen.DrawTruncated(gx, r.Y+3, gw, cardViewShort(viewMode), pal.Cyan, bg, 0)
+		a.screen.DrawTruncated(gx, r.Y+3, gw, cardCollapsedViewShort(viewMode), pal.Cyan, bg, 0)
 	}
 	// Row 3: pinned / unread indicator
 	if r.H >= 6 {
@@ -402,8 +422,6 @@ func (a *App) measureFeedColumnRow(tr domain.Record, cardInnerW int) (cardH int,
 	dotRows = a.inlineDotRows(tr)
 	mode := a.cardViewMode(tr)
 	switch mode {
-	case feedViewPTY:
-		cardH = 10 + dotRows
 	case feedViewTurns:
 		cardH = 9 + dotRows
 	default:
@@ -483,8 +501,8 @@ func (a *App) drawFeedPrimaryCard(box render.Rect, tr domain.Record, selected bo
 	maxX := box.X + box.W - 2
 	hx := ix
 
-	// Header row: Task/Project badge · Pane label · Turn pager (h/l) · View pill
-	viewHint := "f " + cardViewShort(viewMode)
+	// Header row: Task/Project badge · Pane label · Turn pager (h/l) · Collapsed 2-view pill
+	viewHint := "f " + cardCollapsedViewShort(viewMode)
 	rightEnd := maxX
 	if rightEnd-len(viewHint) > hx {
 		rightEnd -= len(viewHint)
@@ -510,8 +528,6 @@ func (a *App) drawFeedPrimaryCard(box render.Rect, tr domain.Record, selected bo
 	contentBottom := box.Y + box.H - 1 - dotRows
 
 	switch viewMode {
-	case feedViewPTY:
-		a.drawCardPTYBody(render.Rect{X: ix, Y: contentTop, W: iw, H: max(1, contentBottom-contentTop)}, tr.StringProp("paneId"), bg, pal, selected, false, "card")
 	case feedViewTurns:
 		turns := a.turnsForCard(tr)
 		lines := a.buildConversationLines(turns, iw, pal)
@@ -595,21 +611,16 @@ func (a *App) drawFeedSideShellCard(box render.Rect, shellRec domain.Record, pal
 		a.screen.DrawBadge(hx, box.Y+1, maxX, strings.ToUpper(st), pal.Bg, pal.SemanticColor(st), true)
 	}
 	body := render.Rect{X: ix, Y: box.Y + 2, W: iw, H: max(1, box.H-3)}
-	if a.mux != nil {
-		if _, ok := a.mux.Get(shellRec.ID); ok && body.H >= 2 {
-			a.registerTermViewport(termViewport{
-				paneID:    shellRec.ID,
-				rect:      body,
-				bg:        pal.Surface,
-				inOverlay: false,
-				focused:   false,
-				live:      false,
-				label:     "side shell",
-			})
-			return
+	// Collapsed Feed rows NEVER render a live PTY pane preview; show concise shell metadata instead.
+	cmdLine := cmp.Or(shellRec.StringProp("command"), "side shell")
+	a.screen.DrawTruncated(body.X, body.Y, body.W, cmdLine, pal.Muted, pal.Surface, vt.AttrItalic)
+	if body.H >= 2 {
+		if cwd := strings.TrimSpace(shellRec.StringProp("cwd")); cwd != "" {
+			a.screen.DrawTruncated(body.X, body.Y+1, body.W, cwd, pal.TextDim, pal.Surface, 0)
+		} else {
+			a.screen.DrawTruncated(body.X, body.Y+1, body.W, "space expand · f PTY", pal.Muted, pal.Surface, 0)
 		}
 	}
-	a.screen.DrawTruncated(body.X, body.Y, body.W, cmp.Or(shellRec.StringProp("command"), "side shell"), pal.Muted, pal.Surface, vt.AttrItalic)
 }
 
 func (a *App) drawExtraSidePaneDots(box render.Rect, extras []domain.Record, pal render.Palette) {
@@ -641,6 +652,14 @@ func (a *App) drawExtraSidePaneDots(box render.Rect, extras []domain.Record, pal
 // --- 70% x 70% Reusable Expanded Card / Pane Modal ---
 
 func (a *App) cardModalBox(r render.Rect) render.Rect {
+	if a.ui.cardModalZoom {
+		return render.Rect{
+			X: r.X + 1,
+			Y: r.Y,
+			W: max(24, r.W-2),
+			H: max(12, r.H),
+		}
+	}
 	wPct := max(40, min(95, a.settingInt("ui.expand_modal_width_pct", 70)))
 	hPct := max(40, min(95, a.settingInt("ui.expand_modal_height_pct", 70)))
 	maxW := max(r.W-4, 24)
@@ -663,8 +682,9 @@ func (a *App) openCardModal(rec domain.Record) {
 	a.ui.cardModalScroll = 0
 	a.ui.cardModalAtEnd = false
 	a.ui.cardModalFocusSh = false
+	a.ui.cardModalZoom = false
 	a.ui.feedExpanded[rec.ID] = true
-	a.setStatus("Expanded "+rec.Title()+" (f cycle view · * star · space/esc collapse)", false)
+	a.setStatus("Expanded "+rec.Title()+" (f cycle 3 views · z zoom · * star · space/esc collapse)", false)
 }
 
 func (a *App) closeCardModal() {
@@ -678,6 +698,7 @@ func (a *App) closeCardModal() {
 	a.ui.cardModalScroll = 0
 	a.ui.cardModalAtEnd = false
 	a.ui.cardModalFocusSh = false
+	a.ui.cardModalZoom = false
 }
 
 func (a *App) cardModalRecord() (domain.Record, bool) {
@@ -862,9 +883,9 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 	}
 
 	// Footer
-	footer := "r reply · f cycle view · j/k scroll · ,/. focus dots · enter open/attach · * star · space collapse"
+	footer := "r reply · f cycle view (3) · z zoom · j/k scroll · ,/. focus dots · enter open/attach · * star · space collapse"
 	if viewMode == feedViewPTY {
-		footer = "NON-LIVE PTY · enter/i/a live attach (ctrl+a d detach) · r reply · f cycle view · * star · esc close"
+		footer = "NON-LIVE PTY · enter/i/a live attach (ctrl+a z zoom · ctrl+a d detach) · r reply · f cycle view · * star · esc close"
 	}
 	a.screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
 }
@@ -895,7 +916,11 @@ func (a *App) handleCardModalKey(k keymap.Key) {
 		return
 	case "f":
 		next := a.cycleCardModalView()
-		a.setStatus("Card view -> "+cardViewLabel(next), false)
+		a.setStatus("Expanded card view -> "+cardViewLabel(next), false)
+		return
+	case "z":
+		a.ui.cardModalZoom = !a.ui.cardModalZoom
+		a.setStatus(fmt.Sprintf("Expanded card zoom=%v", a.ui.cardModalZoom), false)
 		return
 	case "S":
 		if rec.Kind == "turn" {

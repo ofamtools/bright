@@ -130,6 +130,11 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		if err := ensure(ctx, s, "mode", id, props); err != nil {
 			return err
 		}
+		if wantWhen, ok := props["when"].(string); ok && wantWhen != "" {
+			if cur, err := s.Get(ctx, domain.Ref{Kind: "mode", ID: id}); err == nil && cur.StringProp("when") == "" {
+				_, _ = s.SetProperty(ctx, cur.Ref(), "when", wantWhen)
+			}
+		}
 	}
 
 	for id, props := range defaultThemes() {
@@ -172,6 +177,22 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		"breakBg":         "#1D160F",
 		"breakAccent":     "#F59E0B",
 		"pausedBg":        "#1B1526",
+	}); err != nil {
+		return err
+	}
+
+	// Default recurring Daily Today & Turn Progress Sweep schedule
+	if err := ensure(ctx, s, "schedule", "sched-today-sweep", map[string]any{
+		"title":        "Today Progress & Turn Sweep",
+		"kind":         "loop",
+		"action":       "today.sweep",
+		"everySeconds": 300,
+		"enabled":      true,
+		"runCount":     0,
+		"maxRuns":      0,
+		"nextRunAt":    time.Now().UTC().Add(5 * time.Minute).Format(time.RFC3339),
+		"lastStatus":   "ready",
+		"description":  "Sweeps unswept turns created/updated today once each and refreshes Today task progress updates & detailed checklists.",
 	}); err != nil {
 		return err
 	}
@@ -512,6 +533,12 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "cwd", Type: domain.PropPath},
 				{Name: "notes", Type: domain.PropText},
 				{Name: "starred", Type: domain.PropBool, Default: false},
+				{Name: "todayDate", Type: domain.PropString},
+				{Name: "todayHistory", Type: domain.PropJSON},
+				{Name: "todayHealth", Type: domain.PropString},
+				{Name: "todayProgress", Type: domain.PropString},
+				{Name: "todayChecklistDocId", Type: domain.PropRef, TargetKind: "document"},
+				{Name: "todayCheckedAt", Type: domain.PropDateTime},
 			},
 		},
 		{
@@ -536,6 +563,9 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "unread", Type: domain.PropBool, Default: false},
 				{Name: "pinned", Type: domain.PropBool, Default: false},
 				{Name: "starred", Type: domain.PropBool, Default: false},
+				{Name: "summary", Type: domain.PropText},
+				{Name: "sweptDate", Type: domain.PropString},
+				{Name: "source", Type: domain.PropString},
 			},
 		},
 		{
@@ -559,6 +589,9 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "unread", Type: domain.PropBool, Default: true},
 				{Name: "pinned", Type: domain.PropBool, Default: false},
 				{Name: "starred", Type: domain.PropBool, Default: false},
+				{Name: "summary", Type: domain.PropText},
+				{Name: "sweptDate", Type: domain.PropString},
+				{Name: "source", Type: domain.PropString},
 			},
 		},
 		{
@@ -946,6 +979,56 @@ func defaultNouns() []domain.NounSchema {
 			},
 		},
 		{
+			Kind:        "service",
+			LabelProp:   "title",
+			Plural:      "Running Services",
+			Icon:        "⚡",
+			Color:       "emerald",
+			Description: "Local dev servers and background services started by agent panes, tracked across turns with URL, port, PID, and stop controls.",
+			MinorMode:   "minor.service",
+			Columns:     []string{"title", "status", "url", "port", "paneId"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "url", Type: domain.PropURL},
+				{Name: "port", Type: domain.PropInt},
+				{Name: "pid", Type: domain.PropInt},
+				{Name: "command", Type: domain.PropString},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"running", "stopped", "failed"}, Default: "running"},
+				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
+			},
+		},
+		{
+			Kind:        "summary_report",
+			LabelProp:   "title",
+			Plural:      "Summary Reports",
+			Icon:        "◈",
+			Color:       "cyan",
+			Description: "Low-cognitive-load status update reports grouped by Project -> Task -> Pane/PR, with unread update-in-place and freeze-on-read lifecycle.",
+			MinorMode:   "minor.summary_report",
+			Columns:     []string{"title", "sourceKind", "read", "turnCount", "serviceCount"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "sourceKind", Type: domain.PropEnum, Options: []string{"pane", "pr", "task", "project", "question", "document", "link", "service", "other"}, Default: "pane"},
+				{Name: "sourceId", Type: domain.PropString},
+				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "read", Type: domain.PropBool, Default: false},
+				{Name: "readAt", Type: domain.PropDateTime},
+				{Name: "outline", Type: domain.PropText},
+				{Name: "body", Type: domain.PropText},
+				{Name: "turnIds", Type: domain.PropJSON},
+				{Name: "turnCount", Type: domain.PropInt},
+				{Name: "docCount", Type: domain.PropInt},
+				{Name: "linkCount", Type: domain.PropInt},
+				{Name: "serviceCount", Type: domain.PropInt},
+				{Name: "links", Type: domain.PropJSON},
+				{Name: "updatedCount", Type: domain.PropInt, Default: 1},
+			},
+		},
+		{
 			Kind:        "tag",
 			LabelProp:   "name",
 			Plural:      "Tags",
@@ -991,6 +1074,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "targetKind", Type: domain.PropString},
+				{Name: "when", Type: domain.PropString},
 				{Name: "enabled", Type: domain.PropBool, Default: true},
 				{Name: "priority", Type: domain.PropInt, Default: 50},
 				{Name: "description", Type: domain.PropText},
@@ -1154,9 +1238,18 @@ func defaultMinorModes() map[string]map[string]any {
 		"minor.pane": {
 			"title":       "Agent Pane Mode",
 			"targetKind":  "pane",
+			"when":        "!liveAttach",
 			"enabled":     true,
 			"priority":    60,
-			"description": "Multiplexer pane controls: attach live PTY, prompt pane, assign task, stop/restart, change layout.",
+			"description": "Regular (non-live) multiplexer pane controls: attach live PTY, zoom (z), prompt pane, assign task, stop/restart, change layout.",
+		},
+		"minor.pane.live": {
+			"title":       "Live Pane Mode",
+			"targetKind":  "",
+			"when":        "liveAttach",
+			"enabled":     true,
+			"priority":    75,
+			"description": "Live PTY passthrough mode controls via ctrl+a prefix: ctrl+a z zoom/unzoom toggle, ctrl+a d detach, ctrl+a ctrl+a send literal.",
 		},
 		"minor.turn": {
 			"title":       "Feed Turn Mode",
@@ -1164,6 +1257,22 @@ func defaultMinorModes() map[string]map[string]any {
 			"enabled":     true,
 			"priority":    60,
 			"description": "Feed card controls: reply to turn, toggle read/star/pin, assign to task, summarize.",
+		},
+		"minor.card.collapsed": {
+			"title":       "Collapsed Card Mode",
+			"targetKind":  "turn",
+			"when":        "page==feed && !overlayOpen",
+			"enabled":     true,
+			"priority":    62,
+			"description": "Collapsed inline Feed card mode: 2 views only (Summary / Turns, zero PTY pane preview), h/l turn paging, space expand.",
+		},
+		"minor.card.expanded": {
+			"title":       "Expanded Card Mode",
+			"targetKind":  "",
+			"when":        "overlayKind==card",
+			"enabled":     true,
+			"priority":    72,
+			"description": "Expanded 70%x70% card modal mode: 3 views (Summary / Turns / Liveable PTY), scroll, linked dots, z zoom, space collapse.",
 		},
 		"minor.pipeline": {
 			"title":       "Pipeline Mode",
@@ -1248,6 +1357,28 @@ func defaultMinorModes() map[string]map[string]any {
 			"enabled":     true,
 			"priority":    75,
 			"description": "Start/pause/stop/reset focus timers that dynamically tint UI theme colors.",
+		},
+		"minor.service": {
+			"title":       "Running Service Mode",
+			"targetKind":  "service",
+			"enabled":     true,
+			"priority":    72,
+			"description": "Manage agent-started local services: open URL (o), stop directly (x), or ask owning agent to stop (X).",
+		},
+		"minor.summary_report": {
+			"title":       "Summary Report Mode",
+			"targetKind":  "summary_report",
+			"enabled":     true,
+			"priority":    72,
+			"description": "Status report controls: space preview modal, enter deep-link to Feed/target, U mark read/unread, D mark type don't care.",
+		},
+		"minor.today": {
+			"title":       "Today Mode",
+			"targetKind":  "",
+			"when":        "page==today",
+			"enabled":     true,
+			"priority":    70,
+			"description": "Today mode controls: browse today & past days (h/l), rollover tasks (R), open detailed action checklist (enter), run sweep (S).",
 		},
 		"minor.worktree": {
 			"title":       "Git Worktree Mode",
@@ -1471,6 +1602,20 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "int",
 			"category":    "performance",
 			"description": "Seconds a pane status must stay unchanged after a turn finishes before auto-writing its summary.",
+		},
+		"summary.ignored_types": {
+			"title":       "Summary Don't-Care Types",
+			"value":       "",
+			"valueType":   "string",
+			"category":    "summary",
+			"description": "Comma-separated record kinds marked don't-care and excluded from Status Update summary reports (e.g. link,document).",
+		},
+		"summary.ignored_sources": {
+			"title":       "Summary Don't-Care Sources",
+			"value":       "",
+			"valueType":   "string",
+			"category":    "summary",
+			"description": "Comma-separated specific kind:id sources marked don't-care and excluded from Status Update summary reports.",
 		},
 		"ui.questions_grouped": {
 			"title":       "Group Questions on Questions Page",

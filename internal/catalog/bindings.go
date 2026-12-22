@@ -161,6 +161,8 @@ const bindingJSON = `[
   {"id":"bind.prototype.leave","key":"ctrl+g","mode":"live","action":"ui.prototype.live","label":"back to browsing","args":{"live":false},"priority":10},
   {"id":"bind.pane.attach_i","key":"i","mode":"minor.pane","action":"pane.attach","label":"attach","when":"focusedKind==pane && !dotFocused","priority":60},
   {"id":"bind.pane.attach_a","key":"a","mode":"minor.pane","action":"pane.attach","label":"attach","when":"focusedKind==pane && !dotFocused","priority":60},
+  {"id":"bind.pane.live.zoom","key":"ctrl+a z","mode":"minor.pane.live","action":"pane.zoom","label":"zoom/unzoom","when":"liveAttach","priority":75},
+  {"id":"bind.pane.live.detach","key":"ctrl+a d","mode":"minor.pane.live","action":"pane.detach","label":"detach","when":"liveAttach","priority":75},
   {"id":"bind.feed.empty.pick_task","key":"p","mode":"normal","action":"feed.pick_task","label":"pick task","when":"page==feed && !hasFocus","priority":10},
   {"id":"bind.feed.empty.pick_target","key":"t","mode":"normal","action":"feed.pick_target","label":"pick target","when":"page==feed && !hasFocus","priority":10},
   {"id":"bind.feed.empty.pick_profile","key":"m","mode":"normal","action":"feed.pick_profile","label":"pick profile","when":"page==feed && !hasFocus","priority":10},

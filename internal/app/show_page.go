@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 
 	"bright/internal/domain"
 	"bright/internal/render"
@@ -18,6 +19,7 @@ const (
 	showItemProp showItemKind = iota
 	showItemDirect
 	showItemIndirect
+	showItemChangeSet
 )
 
 type showItem struct {
@@ -28,6 +30,35 @@ type showItem struct {
 	propValue   string
 	jumpTarget  domain.Ref
 	node        store.ConnectedNode
+	changeSet   *store.ChangeSet
+}
+
+type showHistoryCache struct {
+	ref     domain.Ref
+	epoch   int64
+	entries []store.ChangeSet
+}
+
+var (
+	showHistoryMu sync.RWMutex
+	showHistories = map[*App]*showHistoryCache{}
+)
+
+func (a *App) setShowHistory(ref domain.Ref, epoch int64, entries []store.ChangeSet) {
+	cp := append([]store.ChangeSet(nil), entries...)
+	showHistoryMu.Lock()
+	showHistories[a] = &showHistoryCache{ref: ref, epoch: epoch, entries: cp}
+	showHistoryMu.Unlock()
+}
+
+func (a *App) showHistory() []store.ChangeSet {
+	showHistoryMu.RLock()
+	hc := showHistories[a]
+	showHistoryMu.RUnlock()
+	if hc == nil || hc.ref != a.ui.showRef {
+		return nil
+	}
+	return hc.entries
 }
 
 func (a *App) show2HopEnabled() bool {
@@ -135,6 +166,9 @@ func (a *App) refreshShowGraph() {
 			}
 		}
 	}
+
+	hist, _ := a.store.RecordHistory(ctx, a.ui.showRef, 30)
+	a.setShowHistory(a.ui.showRef, ep, hist)
 
 	a.ui.cache.showGraph = g
 	a.ui.cache.showRef = a.ui.showRef
@@ -268,6 +302,19 @@ func (a *App) showPageItems() []showItem {
 		}
 	}
 
+	// 4. Per-Record Change History / Undo Sets Section
+	if hist := a.showHistory(); len(hist) > 0 {
+		secHeader := fmt.Sprintf("CHANGE HISTORY / UNDO SETS (%d)", len(hist))
+		for i := range hist {
+			cs := hist[i]
+			items = append(items, showItem{
+				section:   secHeader,
+				itemKind:  showItemChangeSet,
+				changeSet: &cs,
+			})
+		}
+	}
+
 	return items
 }
 
@@ -306,6 +353,10 @@ func (a *App) activateShowRow() {
 		return
 	}
 	it := items[clampIdx(a.ui.showIdx, len(items))]
+	if it.itemKind == showItemChangeSet && it.changeSet != nil {
+		a.openDiffPage(*it.changeSet)
+		return
+	}
 	if it.jumpTarget.Kind != "" && it.jumpTarget.ID != "" {
 		a.openRecordShow(it.jumpTarget)
 		return
@@ -423,6 +474,9 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 				hdrCol = sCol
 			} else if strings.HasPrefix(it.section, "CONNECTED VIA") {
 				hdrCol = pal.Violet
+			} else if strings.HasPrefix(it.section, "CHANGE HISTORY") {
+				hdrPrefix = "↺ "
+				hdrCol = pal.Amber
 			}
 			a.screen.DrawText(padX, y, contentW, hdrPrefix+it.section, hdrCol, pal.Bg, vt.AttrBold)
 			y++
@@ -474,6 +528,35 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 			a.screen.DrawTruncated(padX+16, y, contentW-44, rec.Title(), pal.Text, rowBG, 0)
 			viaTxt := fmt.Sprintf("via %s %s", viaIcon, it.node.ViaLabel)
 			a.screen.DrawTruncated(padX+contentW-27, y, 27, viaTxt, pal.Muted, rowBG, vt.AttrItalic)
+
+		case showItemChangeSet:
+			if cs := it.changeSet; cs != nil {
+				fieldNames := make([]string, 0, len(cs.Changes))
+				for _, fc := range cs.Changes {
+					fieldNames = append(fieldNames, fc.Field)
+				}
+				fieldsTxt := strings.Join(fieldNames, ", ")
+				if fieldsTxt == "" {
+					fieldsTxt = cs.Summary
+				}
+				undoneTag := ""
+				if cs.Undone {
+					undoneTag = " [UNDONE]"
+				}
+				kindCol := pal.Amber
+				if cs.EventKind == "record.created" {
+					kindCol = pal.Emerald
+				} else if cs.EventKind == "record.deleted" {
+					kindCol = pal.Rose
+				}
+				line := fmt.Sprintf("#%d · %s · %s · %s%s", cs.Seq, formatHistoryTime(cs.Timestamp), cs.EventKind, fieldsTxt, undoneTag)
+				fg := pal.Text
+				if cs.Undone {
+					fg = pal.Muted
+				}
+				a.screen.DrawText(padX+1, y, 2, "↺", kindCol, rowBG, vt.AttrBold)
+				a.screen.DrawTruncated(padX+3, y, contentW-4, line, fg, rowBG, 0)
+			}
 		}
 		y++
 	}

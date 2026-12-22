@@ -250,9 +250,9 @@ func modeMatches(mode string, facts domain.Facts) bool {
 	if mode == facts.MajorMode {
 		return true
 	}
-	// Leader mirror: when terminal mode evaluates outside keys, facts.MajorMode is set to "normal".
+	// Minor modes stack over normal mode, and live-pane minor modes (when liveAttach) stack over terminal mode.
 	if strings.HasPrefix(mode, "minor.") {
-		return facts.MajorMode == "normal" && facts.HasMinorMode(mode)
+		return (facts.MajorMode == "normal" || facts.MajorMode == "terminal") && facts.HasMinorMode(mode)
 	}
 	return false
 }

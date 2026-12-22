@@ -1030,6 +1030,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		if pid := rec.StringProp("paneId"); pid != "" {
+			_, _, _ = UpsertPaneSummaryReport(ctx, d.store, pid)
+		}
 		return Result{ActionID: actionID, Message: "Summarized " + id, Data: updated}, nil
 
 	// --- Pipelines ---
@@ -1398,7 +1401,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			harness = d.store.DefaultHarness(ctx)
 		}
 		if d.mux != nil {
-			prompt := fmt.Sprintf("Summarize this link concisely: %s (%s)", rec.StringProp("url"), rec.Title())
+			prompt := domain.WrapSummaryPrompt(fmt.Sprintf("Summarize this link concisely: %s (%s)", rec.StringProp("url"), rec.Title()))
 			_, _ = d.Execute(ctx, "pane.spawn", map[string]any{
 				"harness": harness,
 				"title":   "Summarize · " + rec.Title(),
@@ -1955,6 +1958,14 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 
 	case "project.list", "project.create", "project.assign", "project.items", "context.attach":
 		return d.dispatchProjectAction(ctx, actionID, args)
+
+	case "service.create", "service.list", "service.stop", "service.ask_stop", "service.open",
+		"summary.refresh", "summary.toggle_read", "summary.mark_read", "summary.dont_care", "summary.care",
+		"today.sweep":
+		return d.dispatchSummaryAndServiceAction(ctx, actionID, args)
+
+	case "today.open_page", "today.open_modal", "app.upgrade":
+		return Result{ActionID: actionID, Message: "UI action: " + actionID, UIEffect: actionID, Meta: args}, nil
 
 	case "catalog.list":
 		all := d.catalog.All()

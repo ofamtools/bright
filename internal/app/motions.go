@@ -253,6 +253,10 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return list(&a.ui.dataRowIdx, len(u.cache.dataRows), body-7)
 	case pageConfig:
 		return list(&a.ui.cfgRowIdx, len(a.configTabRows()), body-5)
+	case pageToday:
+		return list(&a.ui.todayIdx, len(a.todayTasksForDate(a.activeTodayDate())), body-6)
+	case pageSchedules:
+		return list(&a.ui.schedIdx, len(a.scheduleMonitorRows()), body-8)
 	case pageQuestions:
 		if u.qSidebarFocus {
 			return list(&a.ui.qGroupIdx, len(a.questionGroups()), body-6)
