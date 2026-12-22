@@ -100,6 +100,18 @@ func TestDaemonSurvivesClientDetachAndReattach(t *testing.T) {
 	if err != nil || snap.Cols != 80 || snap.Rows != 20 || len(snap.Cells) != 1600 {
 		t.Fatalf("unexpected binary SnapshotCells: cols=%d rows=%d cells=%d err=%v", snap.Cols, snap.Rows, len(snap.Cells), err)
 	}
+
+	// Verify Client.Resize immediately updates local cache and invalidates stale-size snapshots!
+	if err := c2.Resize(pane.ID, 120, 40); err != nil {
+		t.Fatalf("Resize: %v", err)
+	}
+	if pInfo, ok := c2.Get(pane.ID); !ok || pInfo.Cols != 120 || pInfo.Rows != 40 {
+		t.Fatalf("expected immediate cached size 120x40 after Resize, got %+v ok=%v", pInfo, ok)
+	}
+	resizedSnap, err := c2.SnapshotCells(pane.ID, nil)
+	if err != nil || resizedSnap.Cols != 120 || resizedSnap.Rows != 40 || len(resizedSnap.Cells) != 120*40 {
+		t.Fatalf("SnapshotCells returned stale size after Resize: cols=%d rows=%d cells=%d err=%v", resizedSnap.Cols, resizedSnap.Rows, len(resizedSnap.Cells), err)
+	}
 	if err := c2.SendLine(pane.ID, "echo REATTACHED_OK", true); err != nil {
 		t.Fatalf("send line after reattach: %v", err)
 	}

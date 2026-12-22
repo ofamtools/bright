@@ -240,7 +240,15 @@ func (s *Server) broadcast(ev pushEvent) {
 		select {
 		case ch <- ev:
 		default:
-			// Coalesce: drop redundant dirty push if subscriber already has one queued.
+			// Keep the newest event by dropping one stale queued event when full.
+			select {
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- ev:
+			default:
+			}
 		}
 	}
 	s.mu.RUnlock()
@@ -423,6 +431,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if err := s.mux.Resize(p.ID, p.Cols, p.Rows); err != nil {
 			return errResp(err)
 		}
+		s.broadcast(pushEvent{Event: "panes", PaneID: p.ID, Panes: s.mux.List()})
 		return okResp(map[string]bool{"ok": true})
 
 	case "mux.stop":

@@ -387,11 +387,24 @@ func (c *Client) Resize(paneID string, cols, rows int) error {
 	if p, ok := c.Get(paneID); ok && p.Cols == cols && p.Rows == rows {
 		return nil
 	}
-	return c.call("mux.resize", map[string]any{
+	if err := c.call("mux.resize", map[string]any{
 		"id":   paneID,
 		"cols": cols,
 		"rows": rows,
-	}, nil)
+	}, nil); err != nil {
+		return err
+	}
+	c.cacheMu.Lock()
+	for i := range c.panes {
+		if c.panes[i].ID == paneID {
+			c.panes[i].Cols = cols
+			c.panes[i].Rows = rows
+			break
+		}
+	}
+	delete(c.snaps, paneID)
+	c.cacheMu.Unlock()
+	return nil
 }
 
 func (c *Client) Stop(paneID string) error {
@@ -418,13 +431,17 @@ func (c *Client) Close(paneID string) error {
 }
 
 func (c *Client) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error) {
-	// Zero-network fast path: if cached snapshot epoch matches live PaneInfo epoch, reuse directly!
+	// Zero-network fast path: reuse cached snapshot only when BOTH epoch AND dimensions match!
 	var liveEpoch uint64
+	var liveCols, liveRows int
 	if p, ok := c.Get(paneID); ok {
 		liveEpoch = p.Epoch
+		liveCols = p.Cols
+		liveRows = p.Rows
 	}
 	c.cacheMu.RLock()
-	if cached, ok := c.snaps[paneID]; ok && liveEpoch > 0 && cached.Epoch == liveEpoch {
+	if cached, ok := c.snaps[paneID]; ok && liveEpoch > 0 && cached.Epoch == liveEpoch &&
+		(liveCols == 0 || (cached.Cols == liveCols && cached.Rows == liveRows)) {
 		c.cacheMu.RUnlock()
 		return cached, nil
 	}
