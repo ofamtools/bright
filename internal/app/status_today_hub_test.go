@@ -293,3 +293,135 @@ func TestTodayModeSweepPastDaysSchedulesAndTaskHubExpandableSections(t *testing.
 		t.Fatalf("Schedules page must display default Today Progress & Turn Sweep schedule")
 	}
 }
+
+func TestTaskOverviewArtifactsAndQuestionsWrapDetailsAlignedWithTitle(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+
+	tk, err := st.Create(ctx, "task", "tk-wrap", map[string]any{
+		"title":  "Wrap Overview Details",
+		"status": "in_progress",
+	})
+	if err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	longPath := "/Users/unixsuperhero/proj/bright/gemini-neon/docs/very-long-architecture-specification-document-path-that-must-wrap.md"
+	_, err = st.Create(ctx, "document", "doc-wrap", map[string]any{
+		"title":  "Arch Spec",
+		"status": "captured",
+		"path":   longPath,
+		"taskId": tk.ID,
+	})
+	if err != nil {
+		t.Fatalf("create document: %v", err)
+	}
+	longDetails := "Should we keep the title row single-line and move all supporting details onto wrapped lines starting at the exact title column?"
+	_, err = st.Create(ctx, "question", "q-wrap", map[string]any{
+		"title":   "Layout Choice",
+		"status":  "open",
+		"details": longDetails,
+		"taskId":  tk.ID,
+	})
+	if err != nil {
+		t.Fatalf("create question: %v", err)
+	}
+
+	a.SetSize(140, 42)
+	a.ui.inspectorOpen = false
+	a.ui.page = pageTasks
+	a.ui.taskIdx = 0
+	a.ui.taskHubTab = 0
+	a.refreshCacheIfNeeded()
+	if !a.hubSplit() {
+		t.Fatalf("expected hubSplit() == true at 140x42")
+	}
+
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	sw, sh := a.screen.Size()
+	rows := make([]string, sh)
+	for y := 0; y < sh; y++ {
+		var sb strings.Builder
+		for x := 0; x < sw; x++ {
+			r := a.screen.CellAt(x, y).Rune
+			if r == 0 {
+				r = ' '
+			}
+			sb.WriteRune(r)
+		}
+		rows[y] = sb.String()
+	}
+
+	findRow := func(needle string) (int, int) {
+		for y, line := range rows {
+			if col := strings.Index(line, needle); col >= 0 {
+				// Convert byte offset to cell offset.
+				return y, len([]rune(line[:col]))
+			}
+		}
+		return -1, -1
+	}
+
+	// Question: title + status on line 1, details wrapped onto lines 2+ aligned with title column.
+	qY, qTitleCol := findRow("Layout Choice")
+	if qY < 0 {
+		t.Fatalf("question title not rendered:\n%s", strings.Join(rows, "\n"))
+	}
+	if !strings.Contains(rows[qY], "open") {
+		t.Fatalf("expected status 'open' on question title row: %q", rows[qY])
+	}
+	if strings.Contains(rows[qY], "Should we keep") {
+		t.Fatalf("question details must NOT appear on title row: %q", rows[qY])
+	}
+	qd1Y, qd1Col := findRow("Should we keep")
+	if qd1Y != qY+1 {
+		t.Fatalf("expected question details line 1 directly under title row (y=%d), got y=%d", qY+1, qd1Y)
+	}
+	if qd1Col != qTitleCol {
+		t.Fatalf("expected question details line 1 col=%d to match title col=%d\ntitle:  %q\ndetail: %q", qTitleCol, qd1Col, rows[qY], rows[qd1Y])
+	}
+	// Icon column directly below the '?' icon must be blank spaces.
+	if iconCell := a.screen.CellAt(qTitleCol-2, qd1Y).Rune; iconCell != ' ' && iconCell != 0 {
+		t.Fatalf("expected blank icon column on detail row, got %q", iconCell)
+	}
+	qd2Y, qd2Col := findRow("title column?")
+	if qd2Y <= qd1Y {
+		t.Fatalf("expected long question details to wrap onto a subsequent line (line1=%d, line2=%d):\n%s", qd1Y, qd2Y, strings.Join(rows[qY:min(sh, qY+6)], "\n"))
+	}
+	if qd2Col < qTitleCol {
+		t.Fatalf("wrapped question detail col=%d must be >= title col=%d", qd2Col, qTitleCol)
+	}
+	// Check start of wrapped line 2 aligns exactly with qTitleCol.
+	line2Trim := strings.TrimLeft(rows[qd2Y], " │")
+	if idx := strings.Index(rows[qd2Y], line2Trim); len([]rune(rows[qd2Y][:idx])) != qTitleCol {
+		t.Fatalf("wrapped question detail line 2 start col=%d, want %d\nline: %q", len([]rune(rows[qd2Y][:idx])), qTitleCol, rows[qd2Y])
+	}
+
+	// Document artifact: title + status on line 1, long path wrapped onto lines 2+ aligned with title column.
+	dY, dTitleCol := findRow("Arch Spec")
+	if dY < 0 {
+		t.Fatalf("document title not rendered:\n%s", strings.Join(rows, "\n"))
+	}
+	if !strings.Contains(rows[dY], "captured") {
+		t.Fatalf("expected status 'captured' on document title row: %q", rows[dY])
+	}
+	if strings.Contains(rows[dY], "/Users/unixsuperhero") {
+		t.Fatalf("document path must NOT appear on title row: %q", rows[dY])
+	}
+	dp1Y, dp1Col := findRow("/Users/unixsuperhero")
+	if dp1Y != dY+1 {
+		t.Fatalf("expected document path line 1 directly under title row (y=%d), got y=%d", dY+1, dp1Y)
+	}
+	if dp1Col != dTitleCol {
+		t.Fatalf("expected document path col=%d to match title col=%d\ntitle: %q\npath:  %q", dTitleCol, dp1Col, rows[dY], rows[dp1Y])
+	}
+	dp2Y, _ := findRow("must-wrap.md")
+	if dp2Y <= dp1Y {
+		t.Fatalf("expected long document path to wrap onto line 2+ (line1=%d, line2=%d):\n%s", dp1Y, dp2Y, strings.Join(rows[dY:min(sh, dY+6)], "\n"))
+	}
+	path2Trim := strings.TrimLeft(rows[dp2Y], " │")
+	if idx := strings.Index(rows[dp2Y], path2Trim); len([]rune(rows[dp2Y][:idx])) != dTitleCol {
+		t.Fatalf("wrapped document path line 2 start col=%d, want %d\nline: %q", len([]rune(rows[dp2Y][:idx])), dTitleCol, rows[dp2Y])
+	}
+}

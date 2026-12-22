@@ -9,6 +9,8 @@ import (
 	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/vt"
+
+	"github.com/mattn/go-runewidth"
 )
 
 func (a *App) drawTasksPage(r render.Rect, p render.Palette) {
@@ -487,13 +489,65 @@ func (a *App) hubLines(r domain.Record, w int, p render.Palette) []hubLine {
 		return lines
 	}
 	icon, nCol, _ := a.nounStyle(r.Kind, p)
+	prefix := icon + " "
+	prefixW := runewidth.StringWidth(prefix)
 	st := prop("status")
-	return []hubLine{{
-		prefix: icon + " ", prefixCol: nCol, prefixB: true,
+	lines := []hubLine{{
+		prefix: prefix, prefixCol: nCol, prefixB: true,
 		text: r.Title(), textCol: p.Text, textAttr: vt.AttrBold,
 		tag: st, tagCol: p.SemanticColor(st),
-		meta: cmp.Or(prop("path"), prop("url"), prop("body")),
 	}}
+	titleTrim := strings.TrimSpace(r.Title())
+	detail := ""
+	for _, cand := range []string{
+		prop("path"), prop("details"), prop("summary"),
+		prop("url"), prop("body"), prop("answer"), prop("code"),
+	} {
+		if s := strings.TrimSpace(cand); s != "" && s != titleTrim {
+			detail = s
+			break
+		}
+	}
+	if detail == "" {
+		// Wrap a URL/path that equals the title when it would otherwise truncate on line 1.
+		titleCap := max(8, w-prefixW)
+		if st != "" {
+			titleCap = max(8, titleCap-runewidth.StringWidth(st)-2)
+		}
+		if fallback := strings.TrimSpace(cmp.Or(prop("path"), prop("url"))); fallback != "" && runewidth.StringWidth(fallback) > titleCap {
+			detail = fallback
+		}
+	}
+	if detail != "" {
+		indent := strings.Repeat(" ", prefixW)
+		detailW := max(8, w-prefixW)
+		var wrapped []string
+		for _, wl := range wrapMultiline(detail, detailW) {
+			if strings.TrimSpace(wl) != "" {
+				wrapped = append(wrapped, wl)
+			}
+		}
+		maxLines := 4
+		if detailed {
+			maxLines = 12
+		}
+		if len(wrapped) > maxLines {
+			last := wrapped[maxLines-1]
+			if runewidth.StringWidth(last)+1 > detailW {
+				last = runewidth.Truncate(last, detailW, "…")
+			} else {
+				last += "…"
+			}
+			wrapped = append(wrapped[:maxLines-1], last)
+		}
+		for _, wl := range wrapped {
+			lines = append(lines, hubLine{
+				prefix: indent, prefixCol: p.Muted,
+				text: wl, textCol: p.Muted,
+			})
+		}
+	}
+	return lines
 }
 
 func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups hubGroups) {
