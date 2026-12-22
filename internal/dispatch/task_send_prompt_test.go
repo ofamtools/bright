@@ -434,3 +434,33 @@ func TestHubActionsAreHeadlessEffects(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskDispatchAgentPromptTargetsCurrentTaskAndSubtasks(t *testing.T) {
+	f := newPromptFixture(t, false)
+	f.create("task", "grandchild", map[string]any{
+		"title":    "Grandchild step",
+		"status":   "todo",
+		"level":    3,
+		"parentId": "child",
+	})
+
+	if _, err := f.disp.Execute(context.Background(), "task.dispatch_agent", map[string]any{"id": "child"}); err != nil {
+		t.Fatalf("task.dispatch_agent: %v", err)
+	}
+	if len(f.mux.spawned) != 1 {
+		t.Fatalf("spawned = %d, want 1", len(f.mux.spawned))
+	}
+	prompt := f.mux.spawned[0].InitialPrompt
+	if !strings.Contains(prompt, "the current task and all of its subtasks") {
+		t.Fatalf("prompt missing current-task-and-subtasks framing:\n%s", prompt)
+	}
+	if strings.Contains(strings.ToLower(prompt), "entire task tree") {
+		t.Fatalf("prompt must not say 'entire task tree':\n%s", prompt)
+	}
+	if !strings.Contains(prompt, "child") || !strings.Contains(prompt, "grandchild") {
+		t.Fatalf("prompt must include dispatched task and its subtask:\n%s", prompt)
+	}
+	if strings.Contains(prompt, "Alpha rollout") {
+		t.Fatalf("prompt must not include ancestor parent task:\n%s", prompt)
+	}
+}

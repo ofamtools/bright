@@ -678,7 +678,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		prompt := strArg(args, "prompt")
 		treeBlock := store.FormatTaskTreePrompt(tree)
 		if prompt == "" {
-			prompt = "Work through this entire task tree (parent + every subtask) and mark each subtask done via bright/MCP as you finish it:\n\n" + treeBlock
+			prompt = "Work through the current task and all of its subtasks and mark each subtask done via bright/MCP as you finish it:\n\n" + treeBlock
 		} else {
 			prompt = prompt + "\n\n" + treeBlock
 		}

@@ -299,7 +299,7 @@ func seedDefaultPipelines(ctx context.Context, s *Store) error {
 		},
 		{
 			"id": "s3-impl", "name": "Hill-Climb Impl", "kind": "agent", "harness": "codex",
-			"prompt": "Implement the entire task tree (parent + every subtask) for {{taskTitle}} ({{taskId}}) strictly inside ownedGlobs until all locked contract tests turn green. Mark each subtask done via bright/MCP as you finish it. Never modify lockedFiles[].",
+			"prompt": "Implement the current task and all of its subtasks for {{taskTitle}} ({{taskId}}) strictly inside ownedGlobs until all locked contract tests turn green. Mark each subtask done via bright/MCP as you finish it. Never modify lockedFiles[].",
 		},
 		{
 			"id": "s4-gate", "name": "Affected Tests & UX Gate", "kind": "shell",
