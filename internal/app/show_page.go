@@ -347,6 +347,12 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 
 	// Hero Header: Icon + Kind Badge + Record Title + Status + Tag Chips
 	nIcon, nCol, _ := a.nounStyle(root.Kind, pal)
+	if customIcon := strings.TrimSpace(root.StringProp("icon")); customIcon != "" {
+		nIcon = customIcon
+	}
+	if customCol := strings.TrimSpace(root.StringProp("color")); customCol != "" {
+		nCol = pal.SemanticColor(customCol)
+	}
 	hx := a.screen.DrawBadge(padX, y, padX+contentW, nIcon+" "+strings.ToUpper(root.Kind), pal.Bg, nCol, true) + 2
 	titleStr := root.Title()
 	if titleStr == "" {
@@ -360,10 +366,11 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 	}
 	y++
 
-	// Subtitle: connection counts + tag chips + action hints
-	sub := fmt.Sprintf("%d direct · %d 2-hop  │  e edit · # tags · g r relate · enter open link",
+	// Subtitle: connection counts + project & tag chips + action hints
+	sub := fmt.Sprintf("%d direct · %d 2-hop  │  e edit · @ projects · g c context · # tags · g r relate",
 		len(g.Direct), len(g.Indirect))
 	sx := a.screen.DrawTruncated(padX, y, contentW, sub, pal.Muted, pal.Bg, 0) + 2
+	sx = a.drawProjectChips(sx, y, padX+contentW, root.Ref(), pal)
 	for _, tg := range root.Tags() {
 		if sx >= padX+contentW-4 {
 			break

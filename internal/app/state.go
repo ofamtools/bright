@@ -109,71 +109,77 @@ type focusItem struct {
 }
 
 type dataCache struct {
-	dotRecords map[domain.Ref]domain.Record
-	dotRels    []domain.Relation
-	dotLoadErr string
-	epoch      int64
-	labels     map[domain.Ref]string
-	schemas    []domain.NounSchema
-	counts     map[string]int
-	lanes      []domain.Record
-	worktrees  []domain.Record
-	savedPanes []domain.Record
-	taskTree   []domain.Record
-	tracks     map[domain.Ref][]string
-	tasks      []domain.Record
-	turns      []domain.Record
-	pipelines  []domain.Record
-	steps      []domain.Record
-	runs       []domain.Record
-	prs        []domain.Record
-	slackMsgs  []domain.Record
-	videos     []domain.Record
-	links      []domain.Record
-	documents  []domain.Record
-	snippets   []domain.Record
-	questions  []domain.Record
-	profiles   []domain.Record
-	schedules  []domain.Record
-	pomodoros  []domain.Record
-	modes      []domain.Record
-	bindings   []domain.Record
-	themes     []domain.Record
-	settings   []domain.Record
-	harnesses  []domain.Record
-	tags       []domain.Record
-	dataRows   []domain.Record
-	dataKind   string
-	dataSearch string
-	mainSearch string
-	cfgSearch  string
-	showGraph  store.ConnectedGraph
-	showRef    domain.Ref
-	showEpoch  int64
-	showDepth  int
-	showLoaded bool
-	palette    render.Palette
+	dotRecords     map[domain.Ref]domain.Record
+	dotRels        []domain.Relation
+	dotLoadErr     string
+	epoch          int64
+	labels         map[domain.Ref]string
+	schemas        []domain.NounSchema
+	counts         map[string]int
+	lanes          []domain.Record
+	projects       []domain.Record
+	projectSet     map[string]map[domain.Ref]bool
+	itemProjs      map[domain.Ref][]domain.Record
+	worktrees      []domain.Record
+	savedPanes     []domain.Record
+	taskTree       []domain.Record
+	tracks         map[domain.Ref][]string
+	tasks          []domain.Record
+	turns          []domain.Record
+	pipelines      []domain.Record
+	steps          []domain.Record
+	runs           []domain.Record
+	prs            []domain.Record
+	slackMsgs      []domain.Record
+	videos         []domain.Record
+	links          []domain.Record
+	documents      []domain.Record
+	snippets       []domain.Record
+	questions      []domain.Record
+	profiles       []domain.Record
+	schedules      []domain.Record
+	pomodoros      []domain.Record
+	modes          []domain.Record
+	bindings       []domain.Record
+	themes         []domain.Record
+	settings       []domain.Record
+	harnesses      []domain.Record
+	tags           []domain.Record
+	dataRows       []domain.Record
+	dataKind       string
+	dataSearch     string
+	mainSearch     string
+	cfgSearch      string
+	projectFilter  string
+	themeProjectID string
+	showGraph      store.ConnectedGraph
+	showRef        domain.Ref
+	showEpoch      int64
+	showDepth      int
+	showLoaded     bool
+	palette        render.Palette
 }
 
 // uiState holds all private mutable UI state owned exclusively by App's event loop.
 // Zero exported fields.
 type uiState struct {
-	dots             *DotStrip
-	page             pageID
-	majorMode        string // normal, insert, terminal, command, search
-	inspectorOpen    bool
-	tasksDrawerOpen  bool
-	tasksDrawerFocus bool
-	winPrefixPending bool
-	searchBuf        *textedit.Buffer
-	dataSearchBuf    *textedit.Buffer
-	cfgSearchBuf     *textedit.Buffer
-	searchEditing    bool
-	activeTagFilter  string
-	statusMsg        string
-	statusIsErr      bool
-	leaderPending    bool
-	vimCount         int
+	dots                *DotStrip
+	page                pageID
+	majorMode           string // normal, insert, terminal, command, search
+	inspectorOpen       bool
+	tasksDrawerOpen     bool
+	tasksDrawerFocus    bool
+	winPrefixPending    bool
+	searchBuf           *textedit.Buffer
+	dataSearchBuf       *textedit.Buffer
+	cfgSearchBuf        *textedit.Buffer
+	searchEditing       bool
+	activeTagFilter     string
+	activeProjectFilter string
+	statusMsg           string
+	statusIsErr         bool
+	leaderPending       bool
+	vimCount            int
 
 	// Outliner inline task editing (Tasks Drawer and [4] Tasks)
 	taskEditing bool
@@ -337,8 +343,14 @@ func (a *App) refreshCacheIfNeeded() {
 	searchQ := a.ui.searchBuf.String()
 	dataSearchQ := a.ui.dataSearchBuf.String()
 	cfgSearchQ := a.ui.cfgSearchBuf.String()
+	projFilter := a.ui.activeProjectFilter
+	themeProjID := projFilter
+	if a.ui.page == pageShow && a.ui.showRef.Kind == "project" {
+		themeProjID = a.ui.showRef.ID
+	}
 	if a.ui.cache.epoch == ep && a.ui.cache.dataKind == dataKind &&
-		a.ui.cache.mainSearch == searchQ && a.ui.cache.dataSearch == dataSearchQ && a.ui.cache.cfgSearch == cfgSearchQ {
+		a.ui.cache.mainSearch == searchQ && a.ui.cache.dataSearch == dataSearchQ && a.ui.cache.cfgSearch == cfgSearchQ &&
+		a.ui.cache.projectFilter == projFilter && a.ui.cache.themeProjectID == themeProjID {
 		return
 	}
 	ctx := context.Background()
@@ -365,6 +377,8 @@ func (a *App) refreshCacheIfNeeded() {
 	c.mainSearch = searchQ
 	c.dataSearch = dataSearchQ
 	c.cfgSearch = cfgSearchQ
+	c.projectFilter = projFilter
+	c.themeProjectID = themeProjID
 
 	tagFilter := a.ui.activeTagFilter
 	c.settings, _ = a.store.List(ctx, domain.Query{Kind: "setting", SortBy: "id"})
@@ -372,6 +386,61 @@ func (a *App) refreshCacheIfNeeded() {
 
 	c.schemas, _ = a.store.NounSchemas(ctx)
 	c.counts, _ = a.store.CountByKindOptions(ctx, showArchived)
+	c.projects, _ = a.store.List(ctx, domain.Query{Kind: "project", SortBy: "title", IncludeArchived: showArchived})
+	projByID := make(map[string]domain.Record, len(c.projects))
+	for _, p := range c.projects {
+		projByID[p.ID] = p
+	}
+	c.projectSet = map[string]map[domain.Ref]bool{}
+	c.itemProjs = map[domain.Ref][]domain.Record{}
+	for _, rel := range c.dotRels {
+		if rel.Edge != "in_project" && rel.Edge != "projectId" {
+			continue
+		}
+		var pid string
+		var item domain.Ref
+		switch {
+		case rel.To.Kind == "project":
+			pid, item = rel.To.ID, rel.From
+		case rel.From.Kind == "project":
+			pid, item = rel.From.ID, rel.To
+		default:
+			continue
+		}
+		proj, ok := projByID[pid]
+		if !ok || item.Kind == "project" {
+			continue
+		}
+		if c.projectSet[pid] == nil {
+			c.projectSet[pid] = map[domain.Ref]bool{}
+		}
+		if !c.projectSet[pid][item] {
+			c.projectSet[pid][item] = true
+			c.itemProjs[item] = append(c.itemProjs[item], proj)
+		}
+	}
+	for ref := range c.itemProjs {
+		sort.SliceStable(c.itemProjs[ref], func(i, j int) bool {
+			return strings.ToLower(c.itemProjs[ref][i].Title()) < strings.ToLower(c.itemProjs[ref][j].Title())
+		})
+	}
+	filterByProject := func(list []domain.Record) []domain.Record {
+		if projFilter == "" {
+			return list
+		}
+		members := c.projectSet[projFilter]
+		if len(members) == 0 {
+			return nil
+		}
+		out := make([]domain.Record, 0, len(list))
+		for _, r := range list {
+			if members[r.Ref()] {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+
 	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
 	c.turns, _ = a.store.List(ctx, domain.Query{Kind: "turn", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
 	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ, IncludeArchived: showArchived})
@@ -396,6 +465,18 @@ func (a *App) refreshCacheIfNeeded() {
 	c.lanes, _ = a.store.List(ctx, domain.Query{Kind: "lane", IncludeArchived: showArchived})
 	c.worktrees, _ = a.store.List(ctx, domain.Query{Kind: "worktree", IncludeArchived: showArchived})
 	c.savedPanes, _ = a.store.List(ctx, domain.Query{Kind: "pane", IncludeArchived: showArchived})
+	if projFilter != "" {
+		c.tasks = filterByProject(c.tasks)
+		c.turns = filterByProject(c.turns)
+		c.prs = filterByProject(c.prs)
+		c.slackMsgs = filterByProject(c.slackMsgs)
+		c.videos = filterByProject(c.videos)
+		c.links = filterByProject(c.links)
+		c.documents = filterByProject(c.documents)
+		c.snippets = filterByProject(c.snippets)
+		c.questions = filterByProject(c.questions)
+		c.lanes = filterByProject(c.lanes)
+	}
 	c.tracks = map[domain.Ref][]string{}
 	for _, group := range [][]domain.Record{c.lanes, c.runs} {
 		for _, rec := range group {
@@ -413,7 +494,7 @@ func (a *App) refreshCacheIfNeeded() {
 	}
 	c.tasks = orderTaskTree(c.tasks)
 	c.taskTree = c.tasks
-	if searchQ != "" || tagFilter != "" || showArchived {
+	if searchQ != "" || tagFilter != "" || projFilter != "" || showArchived {
 		all, _ := a.store.List(ctx, domain.Query{Kind: "task"})
 		c.taskTree = orderTaskTree(all)
 	}
@@ -437,12 +518,20 @@ func (a *App) refreshCacheIfNeeded() {
 		c.dataRows = nil
 	}
 
-	// Reload active theme tokens immediately, plus reactive Pomodoro background/accent tint!
+	// Reload active theme tokens immediately (optionally overridden by active project's themeId),
+	// plus reactive Pomodoro background/accent tint!
 	themeName := "obsidian"
 	for _, s := range c.settings {
 		if s.ID == "ui.theme" && s.StringProp("value") != "" {
 			themeName = s.StringProp("value")
 			break
+		}
+	}
+	if themeProjID != "" && a.settingBool("ui.project_theme", true) {
+		if proj, ok := projByID[themeProjID]; ok {
+			if pTheme := strings.TrimSpace(proj.StringProp("themeId")); pTheme != "" {
+				themeName = pTheme
+			}
 		}
 	}
 	pal := render.DefaultPalette()
@@ -625,7 +714,7 @@ func (a *App) selectedDataKind() string {
 
 func (a *App) dataKinds() []string {
 	if len(a.ui.cache.schemas) == 0 {
-		return []string{"task", "pane", "turn", "pipeline", "step", "document", "snippet", "question", "pr", "slack_message", "video", "link", "schedule", "pomodoro", "profile", "noun"}
+		return []string{"project", "task", "pane", "turn", "pipeline", "step", "document", "snippet", "question", "pr", "slack_message", "video", "link", "schedule", "pomodoro", "profile", "noun"}
 	}
 	out := make([]string, 0, len(a.ui.cache.schemas))
 	for _, sc := range a.ui.cache.schemas {
@@ -740,13 +829,39 @@ func (a *App) filteredTurns() []domain.Record {
 	return out
 }
 
+func (a *App) linkedTaskIDs(ref domain.Ref) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, rel := range a.ui.cache.dotRels {
+		switch rel.Edge {
+		case "has_artifact", "references", "tracks", "asks", "relates_to", "taskId":
+		default:
+			continue
+		}
+		var tid string
+		switch {
+		case rel.From == ref && rel.To.Kind == "task":
+			tid = rel.To.ID
+		case rel.To == ref && rel.From.Kind == "task":
+			tid = rel.From.ID
+		default:
+			continue
+		}
+		if tid != "" && !seen[tid] {
+			seen[tid] = true
+			out = append(out, tid)
+		}
+	}
+	return out
+}
+
 func (a *App) feedSignalRecords() []domain.Record {
 	var out []domain.Record
 	matchTask := func(r domain.Record) bool {
 		if !a.ui.feedTaskOnly || a.ui.composerTaskID == "" {
 			return true
 		}
-		return r.StringProp("taskId") == a.ui.composerTaskID
+		return r.StringProp("taskId") == a.ui.composerTaskID || slices.Contains(a.linkedTaskIDs(r.Ref()), a.ui.composerTaskID)
 	}
 	for _, q := range a.ui.cache.questions {
 		if matchTask(q) {
@@ -796,7 +911,7 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 		if paneID != "" && r.StringProp("paneId") == paneID {
 			return true
 		}
-		if taskID != "" && r.StringProp("taskId") == taskID {
+		if taskID != "" && (r.StringProp("taskId") == taskID || slices.Contains(a.linkedTaskIDs(r.Ref()), taskID)) {
 			return true
 		}
 		return false

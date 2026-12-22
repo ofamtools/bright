@@ -1172,6 +1172,76 @@ func BuiltinActions() []ActionSpec {
 				{Name: "tag", Type: "string", Description: "Optional tag name (empty clears filter)"},
 			},
 		},
+		{
+			ID: "ui.filter_project", Noun: "ui", Verb: "filter_project",
+			Title: "Filter by project", Description: "Open fuzzy project picker to filter views globally by project and apply its theme (or clear filter).",
+			Tier: "mid", Mode: "normal", DefaultKey: "g @", ShortLabel: "project filter",
+			Params: []ParamSpec{
+				{Name: "project", Type: "ref", TargetKind: "project", Description: "Optional project to scope views to (empty clears filter)"},
+			},
+		},
+
+		// --- First-Class Projects & Many-to-Many Context Assignment ---
+		{
+			ID: "project.list", Noun: "project", Verb: "list",
+			Title: "List projects", Description: "List all first-class projects with their icon, color, theme, and status.",
+			Tier: "atomic", Mode: "minor.project",
+			Params: []ParamSpec{
+				{Name: "status", Type: "string", Enum: []string{"active", "paused", "done"}},
+				{Name: "includeArchived", Type: "bool", Default: false},
+			},
+		},
+		{
+			ID: "project.create", Noun: "project", Verb: "create",
+			Title: "Create project", Description: "Create a new first-class project with custom icon, color, and optional theme.",
+			Tier: "atomic", Mode: "minor.project",
+			Params: []ParamSpec{
+				{Name: "title", Type: "string", Required: true},
+				{Name: "icon", Type: "string", Default: "◈"},
+				{Name: "color", Type: "string", Enum: []string{"cyan", "emerald", "amber", "violet", "blue", "rose", "magenta", "pink"}, Default: "cyan"},
+				{Name: "themeId", Type: "ref", TargetKind: "theme"},
+				{Name: "status", Type: "string", Enum: []string{"active", "paused", "done"}, Default: "active"},
+				{Name: "description", Type: "string"},
+				{Name: "cwd", Type: "string"},
+			},
+		},
+		{
+			ID: "project.assign", Noun: "project", Verb: "assign",
+			Title: "Assign to projects", Description: "Assign any record (task, link, doc, PR, snippet, etc.) to one or more projects (many-to-many).",
+			Tier: "mid", Mode: "normal", DefaultKey: "@", ShortLabel: "projects",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+				{Name: "projects", Type: "string", Description: "Comma-separated project titles or IDs (or array in MCP) to sync"},
+				{Name: "add", Type: "ref", TargetKind: "project", Description: "Optional single project to attach without removing existing projects"},
+				{Name: "remove", Type: "ref", TargetKind: "project", Description: "Optional single project to detach"},
+			},
+		},
+		{
+			ID: "project.items", Noun: "project", Verb: "items",
+			Title: "List project items", Description: "List every task, link, document, PR, snippet, or other record linked to a project.",
+			Tier: "atomic", Mode: "minor.project", DefaultKey: "v", ShortLabel: "project items",
+			When: "focusedKind==project",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "project", Required: true},
+				{Name: "kind", Type: "ref", TargetKind: "noun", Description: "Optional noun kind filter"},
+				{Name: "search", Type: "string", Description: "Optional substring filter"},
+			},
+		},
+		{
+			ID: "context.attach", Noun: "context", Verb: "attach",
+			Title: "Search & attach context", Description: "Search/filter links, docs, PRs, snippets, and other dot items and attach them many-to-many to projects and/or tasks.",
+			Tier: "mid", Mode: "normal", DefaultKey: "g c", ShortLabel: "attach context",
+			Params: []ParamSpec{
+				{Name: "targetKind", Type: "ref", TargetKind: "noun", Required: true, Description: "Target record kind (project, task, or context item)"},
+				{Name: "targetId", Type: "ref", TargetKindFrom: "targetKind", Required: true, Description: "Target project, task, or context item"},
+				{Name: "items", Type: "string", Description: "Comma-separated kind:id refs (or array in MCP) to sync many-to-many"},
+				{Name: "addKind", Type: "ref", TargetKind: "noun", Description: "Optional single item kind to attach"},
+				{Name: "addId", Type: "ref", TargetKindFrom: "addKind", Description: "Optional single item to attach"},
+				{Name: "removeKind", Type: "ref", TargetKind: "noun", Description: "Optional single item kind to detach"},
+				{Name: "removeId", Type: "ref", TargetKindFrom: "removeKind", Description: "Optional single item to detach"},
+			},
+		},
 
 		// --- Universal Tagging & Tag-Driven Actions ---
 		{

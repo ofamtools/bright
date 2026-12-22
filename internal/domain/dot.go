@@ -11,6 +11,8 @@ import (
 // standardRefTargets maps universal cross-noun reference property names to their target noun kind
 // so even schemaless or user-defined records automatically join the connected graph.
 var standardRefTargets = map[string]string{
+	"projectId":         "project",
+	"themeId":           "theme",
 	"taskId":            "task",
 	"paneId":            "pane",
 	"activePaneId":      "pane",
@@ -32,7 +34,7 @@ var standardRefTargets = map[string]string{
 // HubRank sorts operational records first and shared metadata last.
 func HubRank(kind string) int {
 	switch kind {
-	case "task", "pane", "turn", "run", "pipeline", "step", "document", "pr", "question", "snippet", "link", "slack_message", "video", "repo", "worktree":
+	case "project", "task", "pane", "turn", "run", "pipeline", "step", "document", "pr", "question", "snippet", "link", "slack_message", "video", "repo", "worktree":
 		return 0
 	case "tag", "harness", "profile", "mode", "binding", "theme", "setting":
 		return 2
@@ -155,7 +157,7 @@ func BuildDotSpecs(owner Record, propNames []string, rels []Relation, lookup fun
 			label = rec.DerivedLabel()
 		}
 		dots = append(dots, DotSpec{
-			Ref: rec.Ref(), Kind: rec.Kind, Glyph: cmp.Or(schema.Icon, "◆"), Color: cmp.Or(schema.Color, "cyan"),
+			Ref: rec.Ref(), Kind: rec.Kind, Glyph: cmp.Or(rec.StringProp("icon"), schema.Icon, "◆"), Color: cmp.Or(rec.StringProp("color"), schema.Color, "cyan"),
 			Status: cmp.Or(rec.StringProp("status"), rec.StringProp("runStatus"), rec.StringProp("state")),
 			Label:  label, Edge: edge,
 		})

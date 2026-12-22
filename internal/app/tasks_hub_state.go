@@ -151,7 +151,9 @@ func (a *App) hubIndex() map[string]hubGroups {
 			if r.Kind == "turn" {
 				add(3, r, ids...)
 			} else {
-				add(2, r, append(ids, runTasks[r.StringProp("runId")]...)...)
+				ids = append(ids, runTasks[r.StringProp("runId")]...)
+				ids = append(ids, a.linkedTaskIDs(r.Ref())...)
+				add(2, r, ids...)
 			}
 		}
 	}

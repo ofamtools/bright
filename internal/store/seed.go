@@ -453,6 +453,25 @@ func ensure(ctx context.Context, s *Store, kind, id string, props map[string]any
 func defaultNouns() []domain.NounSchema {
 	return []domain.NounSchema{
 		{
+			Kind:        "project",
+			LabelProp:   "title",
+			Plural:      "Projects",
+			Icon:        "◈",
+			Color:       "cyan",
+			Description: "First-class projects with custom icon, color, and theme, linked many-to-many with tasks, links, docs, and any artifact.",
+			MinorMode:   "minor.project",
+			Columns:     []string{"title", "icon", "color", "themeId", "status"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "icon", Type: domain.PropString, Default: "◈"},
+				{Name: "color", Type: domain.PropEnum, Options: []string{"cyan", "emerald", "amber", "violet", "blue", "rose", "magenta", "pink"}, Default: "cyan"},
+				{Name: "themeId", Type: domain.PropRef, TargetKind: "theme"},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "paused", "done"}, Default: "active"},
+				{Name: "description", Type: domain.PropText},
+				{Name: "cwd", Type: domain.PropPath},
+			},
+		},
+		{
 			Kind:        "lane",
 			LabelProp:   "title",
 			Plural:      "Lanes",
@@ -1111,6 +1130,13 @@ func defaultHarnesses() map[string]map[string]any {
 
 func defaultMinorModes() map[string]map[string]any {
 	return map[string]map[string]any{
+		"minor.project": {
+			"title":       "Project Mode",
+			"targetKind":  "project",
+			"enabled":     true,
+			"priority":    65,
+			"description": "Project controls: filter views by project, attach tasks/links/docs/artifacts many-to-many, apply project theme.",
+		},
 		"minor.lane": {
 			"title":       "Lane Mode",
 			"targetKind":  "lane",
@@ -1330,6 +1356,13 @@ func defaultSettings() map[string]map[string]any {
 			"targetKind":  "theme",
 			"category":    "appearance",
 			"description": "Name of active theme record (obsidian, midnight, emerald).",
+		},
+		"ui.project_theme": {
+			"title":       "Apply Active Project Theme",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "appearance",
+			"description": "When scoping to or viewing a project with a themeId, apply that project's color theme.",
 		},
 		"ui.dot_style": {
 			"title": "Dot Strip Style", "value": "blocks", "valueType": "enum",

@@ -25,6 +25,7 @@ import (
 	"bright/internal/store"
 	"bright/internal/vt"
 
+	"github.com/mattn/go-runewidth"
 	"golang.org/x/term"
 )
 
@@ -473,6 +474,20 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		rx -= len(qLabel) + 3
 		if rx > x {
 			a.screen.DrawBadge(rx, 0, rx+len(qLabel)+2, qLabel, pal.Bg, pal.Amber, true)
+		}
+	}
+	if a.ui.activeProjectFilter != "" {
+		pLabel := "@ " + a.ui.activeProjectFilter
+		pCol := pal.Cyan
+		if proj, ok := a.projectByID(a.ui.activeProjectFilter); ok {
+			icon, col, _ := a.projectVisual(proj, pal)
+			pLabel = icon + " " + truncateTitle(proj.Title(), 18)
+			pCol = col
+		}
+		w := runewidth.StringWidth(pLabel)
+		rx -= w + 3
+		if rx > x {
+			a.screen.DrawBadge(rx, 0, rx+w+2, pLabel, pal.Bg, pCol, true)
 		}
 	}
 	if a.ui.activeTagFilter != "" {
@@ -1052,6 +1067,31 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openTagMultiPicker(rec)
 		return
 
+	case "project.assign":
+		if !ok {
+			a.setStatus("No focused record to assign to projects", true)
+			return
+		}
+		a.openProjectAssignPicker(rec)
+		return
+
+	case "project.items":
+		if !ok || rec.Kind != "project" {
+			a.openProjectFilterPicker()
+			return
+		}
+		a.ui.activeProjectFilter = rec.ID
+		a.ui.cache.epoch = -1
+		a.refreshCacheIfNeeded()
+		a.ui.page = pageTasks
+		icon, _, _ := a.projectVisual(rec, a.ui.cache.palette)
+		a.setStatus("Scoped to "+icon+" "+rec.Title()+" (g @ to clear)", false)
+		return
+
+	case "context.attach":
+		a.openContextAttachPicker(rec, ok)
+		return
+
 	case "tag.records":
 		if !ok || rec.Kind != "tag" {
 			a.openTagFilterPicker()
@@ -1469,6 +1509,19 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		a.openTagFilterPicker()
 		return dispatch.Result{Message: "Tag filter picker"}, true, nil
+	case "ui.filter_project":
+		if projArg, ok := args["project"].(string); ok && strings.TrimSpace(projArg) != "" {
+			a.ui.activeProjectFilter = strings.TrimSpace(projArg)
+			a.ui.cache.epoch = -1
+			a.refreshCacheIfNeeded()
+			if proj, found := a.projectByID(a.ui.activeProjectFilter); found {
+				icon, _, _ := a.projectVisual(proj, a.ui.cache.palette)
+				return dispatch.Result{Message: "Scoped to " + icon + " " + proj.Title()}, true, nil
+			}
+			return dispatch.Result{Message: "Scoped to project " + a.ui.activeProjectFilter}, true, nil
+		}
+		a.openProjectFilterPicker()
+		return dispatch.Result{Message: "Project filter picker"}, true, nil
 	case "ui.quit":
 		a.quit.Store(true)
 		return dispatch.Result{Message: "Quitting bright"}, true, nil

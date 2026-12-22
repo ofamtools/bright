@@ -1947,6 +1947,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "tag.list", "tag.create", "tag.add", "tag.remove", "tag.set", "tag.records", "tag.run_action":
 		return d.dispatchTagAction(ctx, actionID, args)
 
+	case "project.list", "project.create", "project.assign", "project.items", "context.attach":
+		return d.dispatchProjectAction(ctx, actionID, args)
+
 	case "catalog.list":
 		all := d.catalog.All()
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%d catalog action(s)", len(all)), Data: all}, nil

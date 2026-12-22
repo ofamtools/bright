@@ -38,17 +38,20 @@ type formField struct {
 }
 
 type formDropdown struct {
-	fieldIdx    int
-	title       string
-	multiSelect bool
-	allowCreate bool
-	items       []pickerItem
-	selected    map[string]bool
-	buf         *textedit.Buffer
-	idx         int
-	insertMode  bool
-	onConfirm   func(chosen []string)
-	onCancel    func()
+	fieldIdx     int
+	title        string
+	multiSelect  bool
+	allowCreate  bool
+	createPrefix string
+	createBadge  string
+	createColor  string
+	items        []pickerItem
+	selected     map[string]bool
+	buf          *textedit.Buffer
+	idx          int
+	insertMode   bool
+	onConfirm    func(chosen []string)
+	onCancel     func()
 }
 
 func (a *App) enumWidgetMode() string {
@@ -439,13 +442,36 @@ func (d *formDropdown) currentID() (string, bool) {
 	return items[d.cursorFor(len(items))].id, true
 }
 
+func (d *formDropdown) setCreateStyle(prefix, badge, color string) {
+	d.createPrefix = prefix
+	d.createBadge = badge
+	d.createColor = color
+}
+
+func (d *formDropdown) createMeta() (prefix, badge, color string) {
+	prefix = d.createPrefix
+	if prefix == "" {
+		prefix = "#"
+	}
+	badge = d.createBadge
+	if badge == "" {
+		badge = "tag"
+	}
+	color = d.createColor
+	if color == "" {
+		color = "pink"
+	}
+	return prefix, badge, color
+}
+
 func (d *formDropdown) createTag(id string) bool {
-	tag, ok := strings.CutPrefix(id, "__create__:")
-	if !d.allowCreate || !ok || tag == "" {
+	val, ok := strings.CutPrefix(id, "__create__:")
+	if !d.allowCreate || !ok || val == "" {
 		return false
 	}
-	d.items = append(d.items, pickerItem{id: tag, label: "#" + tag, badge: "tag", color: "pink"})
-	d.selected[tag] = true
+	prefix, badge, color := d.createMeta()
+	d.items = append(d.items, pickerItem{id: val, label: prefix + val, badge: badge, color: color})
+	d.selected[val] = true
 	d.buf.Clear()
 	d.resetCursor()
 	return true
@@ -495,20 +521,24 @@ func (d *formDropdown) filtered() []pickerItem {
 	out = append(out, subHits...)
 	out = append(out, fuzzyHits...)
 	if d.allowCreate {
-		norm := domain.NormalizeTagName(d.buf.String())
-		if norm != "" {
+		prefix, badge, _ := d.createMeta()
+		raw := strings.TrimSpace(strings.TrimLeft(d.buf.String(), prefix))
+		if prefix == "#" {
+			raw = domain.NormalizeTagName(d.buf.String())
+		}
+		if raw != "" {
 			exists := false
 			for _, it := range d.items {
-				if strings.EqualFold(it.id, norm) {
+				if strings.EqualFold(it.id, raw) || strings.EqualFold(strings.TrimLeft(it.label, prefix+" "), raw) {
 					exists = true
 					break
 				}
 			}
 			if !exists {
 				out = append(out, pickerItem{
-					id:     "__create__:" + norm,
-					label:  "+ Create #" + norm,
-					detail: "Create new tag & attach",
+					id:     "__create__:" + raw,
+					label:  "+ Create " + prefix + raw,
+					detail: "Create new " + badge + " & attach",
 					color:  "emerald",
 				})
 			}

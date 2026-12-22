@@ -460,7 +460,38 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		return err
 	}
 
+	// Demo first-class Projects (with icon, color, themeId, and M:N links across tasks & artifacts)
+	if err := ensure(ctx, s, "project", "proj-bright", map[string]any{
+		"title":       "Bright Core",
+		"icon":        "✦",
+		"color":       "violet",
+		"themeId":     "obsidian",
+		"status":      "active",
+		"description": "Core TUI runtime, data-first graph, and agent workflows.",
+	}); err != nil {
+		return err
+	}
+	if err := ensure(ctx, s, "project", "proj-tui-perf", map[string]any{
+		"title":       "60fps Rendering",
+		"icon":        "⚡",
+		"color":       "emerald",
+		"themeId":     "emerald",
+		"status":      "active",
+		"description": "Zero-alloc framebuffer diffing and synchronized terminal output.",
+	}); err != nil {
+		return err
+	}
+
 	// Wire semantic relations
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-tui-perf"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-04"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-05"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "link", ID: "lnk-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "link", ID: "lnk-01"}, "in_project", domain.Ref{Kind: "project", ID: "proj-tui-perf"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "document", ID: "doc-arch"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "document", ID: "doc-state"}, "in_project", domain.Ref{Kind: "project", ID: "proj-bright"}, nil)
+	_, _ = s.Relate(ctx, domain.Ref{Kind: "snippet", ID: "snp-diff"}, "in_project", domain.Ref{Kind: "project", ID: "proj-tui-perf"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "tracks", domain.Ref{Kind: "pr", ID: "pr-142"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "has_artifact", domain.Ref{Kind: "document", ID: "doc-arch"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "has_artifact", domain.Ref{Kind: "snippet", ID: "snp-diff"}, nil)
