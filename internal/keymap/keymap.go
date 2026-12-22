@@ -250,9 +250,10 @@ func modeMatches(mode string, facts domain.Facts) bool {
 	if mode == facts.MajorMode {
 		return true
 	}
-	// Minor modes stack over normal mode, and live-pane minor modes (when liveAttach) stack over terminal mode.
+	// Minor modes stack over normal mode, live-pane minor modes (when liveAttach) stack
+	// over terminal mode, and task minor modes stack inside the Tasks modal.
 	if strings.HasPrefix(mode, "minor.") {
-		return (facts.MajorMode == "normal" || facts.MajorMode == "terminal") && facts.HasMinorMode(mode)
+		return (facts.MajorMode == "normal" || facts.MajorMode == "terminal" || (facts.MajorMode == "picker" && facts.OverlayKind == "tasks")) && facts.HasMinorMode(mode)
 	}
 	return false
 }

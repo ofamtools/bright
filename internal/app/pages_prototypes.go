@@ -82,7 +82,9 @@ func (a *App) handlePrototypeAction(actionID string, args map[string]any) (dispa
 		message = "Browsing prototypes"
 		if on {
 			a.resetPrefixes()
-			a.ui.tasksDrawerFocus = false
+			if a.tasksModalOpen() {
+				a.closeTasksModal()
+			}
 			message = "Keys go to the prototype"
 		}
 	case "ui.prototype.reset":

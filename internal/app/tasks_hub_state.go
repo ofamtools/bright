@@ -18,9 +18,6 @@ var viewLabels = []string{"All", "Active", "Needs You", "Done"}
 
 func (a *App) hubSplit() bool {
 	w, h := a.screen.Size()
-	if a.ui.tasksDrawerOpen && w >= 100 {
-		w -= 32
-	}
 	if a.ui.inspectorOpen && w >= 86 {
 		w -= 36
 	}
@@ -28,7 +25,7 @@ func (a *App) hubSplit() bool {
 }
 
 func (a *App) hubFocused() bool {
-	return a.ui.page == pageTasks && !a.ui.tasksDrawerFocus && a.ui.taskHubFocus && a.hubSplit()
+	return a.ui.page == pageTasks && !a.tasksModalOpen() && a.ui.taskHubFocus && a.hubSplit()
 }
 
 func hubPaneID(r domain.Record) string {
@@ -182,7 +179,7 @@ func taskViews(tasks []domain.Record, index map[string]hubGroups) [4][]domain.Re
 }
 
 func (a *App) visibleTasks() []domain.Record {
-	if a.ui.tasksDrawerFocus {
+	if a.tasksModalOpen() {
 		return a.ui.cache.tasks
 	}
 	base := a.ui.cache.tasks
@@ -331,9 +328,9 @@ func (a *App) hubAction(id string, args map[string]any) bool {
 		}
 	case "task.hub_compose", "task.hub_pick_target":
 		t, ok := a.hubTask()
-		if !ok || !a.hubSplit() || u.tasksDrawerFocus || u.page != pageTasks {
+		if !ok || !a.hubSplit() || a.tasksModalOpen() || u.page != pageTasks {
 			w, _ := a.screen.Size()
-			if ok && u.page == pageTasks && !u.tasksDrawerFocus && u.inspectorOpen && w >= 88 && a.settingBool("ui.tasks_hub_split", true) {
+			if ok && u.page == pageTasks && !a.tasksModalOpen() && u.inspectorOpen && w >= 88 && a.settingBool("ui.tasks_hub_split", true) {
 				a.setStatus("Hub needs space — press I to toggle Inspector (or widen terminal)", false)
 			} else {
 				a.setStatus("Select a task and open the hub (g H, 88 columns)", false)

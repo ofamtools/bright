@@ -87,7 +87,9 @@ func (a *App) openRecordShow(ref domain.Ref) {
 	a.ui.page = pageShow
 	a.ui.showRef = ref
 	a.ui.showIdx = 0
-	a.ui.tasksDrawerFocus = false
+	if a.tasksModalOpen() {
+		a.closeTasksModal()
+	}
 	a.ui.cache.showLoaded = false
 	a.refreshShowGraph()
 	lbl := a.ui.cache.showGraph.Root.Title()
@@ -486,7 +488,7 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 		}
 		rendered++
 
-		selected := !a.ui.tasksDrawerFocus && i == curIdx
+		selected := !a.tasksModalOpen() && i == curIdx
 		rowBG := pal.Bg
 		if selected {
 			rowBG = pal.FocusBg

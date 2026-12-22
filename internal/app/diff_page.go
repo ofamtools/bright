@@ -58,7 +58,9 @@ func (a *App) openDiffPage(cs store.ChangeSet) {
 	st.changeSet = cs
 	st.selectedIdx = 0
 	a.ui.page = pageDiff
-	a.ui.tasksDrawerFocus = false
+	if a.tasksModalOpen() {
+		a.closeTasksModal()
+	}
 	a.setStatus(fmt.Sprintf("Diff #%d (%s) · %d change(s) · u undo field · e edit old value · U undo all · esc back", cs.Seq, cs.Ref, len(cs.Changes)), false)
 }
 
@@ -139,7 +141,7 @@ func (a *App) drawDiffPage(r render.Rect, pal render.Palette) {
 				break
 			}
 			fc := cs.Changes[i]
-			selected := !a.ui.tasksDrawerFocus && i == curIdx
+			selected := !a.tasksModalOpen() && i == curIdx
 			rowBG := pal.Bg
 			if selected {
 				rowBG = pal.FocusBg

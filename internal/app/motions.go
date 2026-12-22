@@ -77,6 +77,10 @@ func (a *App) inputBuffer() *textedit.Buffer {
 		}
 	case overlayPalette, overlayActions, overlayPicker:
 		return a.ui.overlayBuf
+	case overlayTasks:
+		if a.ui.taskEditing {
+			return a.ui.taskEditBuf
+		}
 	case overlayNone:
 		switch {
 		case a.ui.searchEditing:
@@ -204,6 +208,11 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 			}
 		}
 		return motionTarget{}
+	case overlayTasks:
+		if !u.taskEditing {
+			return list(&a.ui.taskIdx, len(a.ui.cache.tasks), max(1, boxH-6))
+		}
+		return motionTarget{}
 	}
 	if a.hubFocused() {
 		tk, _ := a.hubTask()
@@ -311,13 +320,6 @@ func (a *App) moveColumn(step int) {
 	if a.ui.overlay != overlayNone {
 		return
 	}
-	if a.ui.tasksDrawerOpen && a.ui.tasksDrawerFocus {
-		if step > 0 {
-			a.ui.tasksDrawerFocus = false
-			a.setStatus(a.focusPaneLabel(), false)
-		}
-		return
-	}
 	switch a.ui.page {
 	case pageFeed:
 		if !a.ui.feedSignalsView {
@@ -354,7 +356,7 @@ func (a *App) applyMotion(args domain.Record) {
 	step := args.IntProp("delta") * count
 	unit := args.StringProp("unit")
 	buf := a.inputBuffer()
-	if buf != nil && (a.ui.overlay == overlayInput || (buf == a.ui.composerBuf && !a.ui.feedSignalsView && !a.ui.tasksDrawerFocus && buf.Len() > 0)) {
+	if buf != nil && (a.ui.overlay == overlayInput || (buf == a.ui.composerBuf && !a.ui.feedSignalsView && !a.tasksModalOpen() && buf.Len() > 0)) {
 		var key string
 		switch unit {
 		case "column":

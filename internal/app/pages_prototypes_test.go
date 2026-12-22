@@ -217,6 +217,10 @@ func TestPrototypeActionsWorkWithoutKeys(t *testing.T) {
 func TestPrototypeKeysYieldToTheTasksDrawer(t *testing.T) {
 	h := newPrototypesUI(t)
 	h.press("T", "j", "l")
+	if !h.a.tasksModalOpen() {
+		t.Fatalf("expected Tasks modal to remain open and trap focus on l")
+	}
+	h.press("esc")
 	h.wantScreen("Type into Alpha Page.")
 	h.press("j")
 	h.wantScreen("Type into Alpha Form.")

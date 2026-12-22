@@ -80,18 +80,21 @@ func TestAppAllSevenPagesOverlaysAndZeroLagPerf(t *testing.T) {
 		t.Fatalf("second esc should close modal, got %s", a.ui.overlay)
 	}
 
-	// Toggle Tasks drawer `T` and render
+	// Toggle Tasks modal `T` and render
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
 	out.Reset()
 	a.RenderFrame(&out)
 	if !strings.Contains(out.String(), "TASKS · FOCUSED") {
-		t.Fatalf("expected focused Tasks drawer rendered")
+		t.Fatalf("expected focused Tasks modal rendered")
 	}
-	if !a.ui.tasksDrawerFocus {
-		t.Fatalf("expected Tasks drawer to immediately take focus on T")
+	if !a.tasksModalOpen() {
+		t.Fatalf("expected Tasks modal to open on T, got overlay=%s", a.ui.overlay)
 	}
-	// Close drawer cleanly before running Focus-page benchmark
+	// Close modal cleanly before running Focus-page benchmark
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+	if a.tasksModalOpen() {
+		t.Fatalf("expected second T to close Tasks modal")
+	}
 
 	// Benchmark steady-state incremental dashboard render budget at 200x56
 	start := time.Now()
@@ -227,22 +230,25 @@ func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
 
-	// 1. Opening drawer with T immediately gives it focus
+	// 1. Opening Tasks modal with T immediately opens overlayTasks with focus trapped
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
-	if !a.ui.tasksDrawerOpen || !a.ui.tasksDrawerFocus {
-		t.Fatalf("expected drawer open and focused")
+	if !a.tasksModalOpen() || a.ui.overlay != overlayTasks {
+		t.Fatalf("expected Tasks modal open, got overlay=%s", a.ui.overlay)
 	}
 
-	// 2. ctrl+w w switches focus to main and back to drawer
-	a.HandleKeyForTest(keymap.Key{Name: "ctrl+w"})
-	a.HandleKeyForTest(keymap.Key{Name: "w", Rune: 'w'})
-	if a.ui.tasksDrawerFocus {
-		t.Fatalf("expected ctrl+w w to move focus to main")
+	// 2. Modal traps focus (`]` does not switch pages) and `esc` closes it; `T` reopens
+	startPage := a.ui.page
+	a.HandleKeyForTest(keymap.Key{Name: "]", Rune: ']'})
+	if a.ui.page != startPage || !a.tasksModalOpen() {
+		t.Fatalf("expected Tasks modal to trap focus, page=%s overlay=%s", a.ui.page, a.ui.overlay)
 	}
-	a.HandleKeyForTest(keymap.Key{Name: "ctrl+w"})
-	a.HandleKeyForTest(keymap.Key{Name: "w", Rune: 'w'})
-	if !a.ui.tasksDrawerFocus {
-		t.Fatalf("expected second ctrl+w w to focus drawer again")
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected esc in Tasks modal NORMAL mode to close modal, got %s", a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
+	if !a.tasksModalOpen() {
+		t.Fatalf("expected T to reopen Tasks modal")
 	}
 
 	// 3. `o` inserts new blank task BELOW Alpha (idx 0 -> idx 1) in INSERT mode
@@ -260,10 +266,10 @@ func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {
 		t.Fatalf("enter in insert failed: editing=%v idx=%d count=%d", a.ui.taskEditing, a.ui.taskIdx, len(a.ui.cache.tasks))
 	}
 
-	// 5. `esc` on a BLANK task leaves insert mode and DOES NOT delete the blank task!
+	// 5. `esc` on a BLANK task leaves insert mode inside the modal (does NOT close modal) and DOES NOT delete the blank task!
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if a.ui.taskEditing || a.ui.majorMode != "normal" {
-		t.Fatalf("esc should exit insert mode")
+	if a.ui.taskEditing || a.ui.majorMode != "normal" || !a.tasksModalOpen() || a.ui.overlayInsert {
+		t.Fatalf("esc should exit insert mode while keeping Tasks modal open: editing=%v mode=%s overlay=%s overlayInsert=%v", a.ui.taskEditing, a.ui.majorMode, a.ui.overlay, a.ui.overlayInsert)
 	}
 	if len(a.ui.cache.tasks) != 4 || a.ui.cache.tasks[2].StringProp("title") != "" {
 		t.Fatalf("esc must preserve blank task, got count=%d title=%q", len(a.ui.cache.tasks), a.ui.cache.tasks[2].StringProp("title"))
@@ -562,13 +568,16 @@ func TestAllPagesScrollWithCursor(t *testing.T) {
 		t.Fatalf("expected gg to return scroll to 0 and show Task #01, scroll=%d", a.ui.scrolls["tasks_page"])
 	}
 
-	// 2. Tasks Drawer (`T`): jump to bottom with `G` -> drawer scrolls to Task #60!
+	// 2. Tasks Modal (`T`): jump to bottom with `G` -> modal scrolls to Task #60!
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
 	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
 	sink.Reset()
 	a.RenderFrame(&sink)
-	if a.ui.scrolls["tasks_drawer"] <= 0 {
-		t.Fatalf("expected tasks_drawer scroll > 0 after G, got %d", a.ui.scrolls["tasks_drawer"])
+	if a.ui.scrolls["tasks_modal"] <= 0 {
+		t.Fatalf("expected tasks_modal scroll > 0 after G, got %d", a.ui.scrolls["tasks_modal"])
+	}
+	if !strings.Contains(sink.String(), "Scrollable Task #60") {
+		t.Fatalf("expected Scrollable Task #60 rendered inside Tasks modal after G")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
 

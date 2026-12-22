@@ -17,7 +17,7 @@ const (
 )
 
 // draw paints the page. live: the component has the keyboard. browsing: the
-// component list would get it otherwise (false while the Tasks drawer has it).
+// component list would get it otherwise (false while the Tasks modal has it).
 func (p *prototypesPage) draw(s *render.Screen, r render.Rect, pal render.Palette, live, browsing bool) {
 	var models, skills []string
 	for _, m := range proto.Models() {
