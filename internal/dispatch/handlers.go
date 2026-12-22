@@ -1019,7 +1019,13 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		summary := fmt.Sprintf("[%s/%s] %s", rec.StringProp("harness"), rec.StringProp("status"), rec.StringProp("prompt"))
+		var tail []string
+		if strings.TrimSpace(rec.StringProp("response")) == "" && d.mux != nil {
+			if pid := rec.StringProp("paneId"); pid != "" {
+				tail, _ = d.mux.RecentLines(pid, 8)
+			}
+		}
+		summary := domain.BuildTurnSummary(rec, tail)
 		updated, err := d.store.SetProperty(ctx, rec.Ref(), "summary", summary)
 		if err != nil {
 			return Result{}, err

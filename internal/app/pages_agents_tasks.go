@@ -109,14 +109,17 @@ func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
 			H: t.rect.H - 3,
 		}
 		if inner.W >= 4 && inner.H >= 2 {
-			_ = a.mux.Resize(p.ID, inner.W, inner.H)
-			if snap, err := a.mux.SnapshotCells(p.ID, nil); err == nil {
-				showCur := focused && a.ui.majorMode == "terminal"
-				a.screen.BlitVT(inner, snap, pal.Text, pal.Bg, showCur)
-				if showCur && snap.CursorVisible {
-					a.screen.SetCursor(inner.X+snap.CursorX, inner.Y+snap.CursorY, true)
-				}
-			}
+			effFocused := focused && a.ui.overlay == overlayNone
+			live := effFocused && a.ui.majorMode == "terminal" && (a.ui.activeTermPaneID == "" || a.ui.activeTermPaneID == p.ID)
+			a.registerTermViewport(termViewport{
+				paneID:    p.ID,
+				rect:      inner,
+				bg:        pal.Bg,
+				inOverlay: false,
+				focused:   effFocused,
+				live:      live,
+				label:     "pane",
+			})
 		}
 	}
 

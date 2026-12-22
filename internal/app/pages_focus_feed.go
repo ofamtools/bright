@@ -176,7 +176,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	if sq := strings.TrimSpace(a.ui.searchBuf.String()); sq != "" {
 		fx = a.drawFilterChip(fx, y, padX+contentW, "/ "+truncateTitle(sq, 16), true, pal)
 	}
-	a.screen.DrawText(fx+1, y, max(0, padX+contentW-fx-1), "F 0 clear · f cycle view · * star", pal.Muted, pal.Bg, 0)
+	a.screen.DrawText(fx+1, y, max(0, padX+contentW-fx-1), "F 0 clear · f cycle view · h/l turns · * star", pal.Muted, pal.Bg, 0)
 	y += 2
 
 	// Embedded Vim-modal Task-Anchored Prompt Composer Box
@@ -359,11 +359,11 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 			}
 		}
 
-		status := tr.StringProp("status")
+		status := a.effectiveCardStatus(tr)
 		selected := !a.ui.tasksDrawerFocus && i == curIdx
 		bg := pal.Surface
 		border := pal.Border
-		if status == "working" || status == "needs_input" {
+		if status == "running" || status == "working" || status == "needs_input" {
 			bg = pal.RunningBg
 			border = pal.Amber
 		}
@@ -387,7 +387,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		}
 		hx = a.screen.DrawText(hx, y+1, 2, foldGlyph, pal.Muted, bg, 0)
 		dot := "○"
-		if tr.BoolProp("unread") || status == "working" || status == "needs_input" {
+		if tr.BoolProp("unread") || status == "running" || status == "working" || status == "needs_input" {
 			dot = "●"
 		}
 		hx = a.screen.DrawText(hx, y+1, 2, dot, pal.SemanticColor(status), bg, vt.AttrBold)

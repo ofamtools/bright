@@ -159,6 +159,10 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 			a.answerQuestion(rec)
 			return
 		}
+		if sp.ID == "turn.reply" && rec.Kind == "turn" {
+			a.startFeedReply(rec)
+			return
+		}
 	}
 	if sp.ID == "record.set" {
 		a.pickRecord()
@@ -244,7 +248,11 @@ func (a *App) createForm(kind string) {
 	label := sc.EffectiveLabelProp()
 	fields := []formField{{name: label, label: label, propType: domain.PropString}}
 	for _, p := range sc.Properties {
-		f := formField{name: p.Name, label: p.Label, propType: effectiveFieldType(p, p.Default), targetKind: p.TargetKind, options: p.Options, value: p.Default}
+		defVal := p.Default
+		if p.Name == "harness" && p.TargetKind == "harness" && domain.FormatValue(defVal) == "claude" {
+			defVal = nil
+		}
+		f := formField{name: p.Name, label: p.Label, propType: effectiveFieldType(p, defVal), targetKind: p.TargetKind, options: p.Options, value: defVal}
 		if f.label == "" {
 			f.label = f.name
 		}
@@ -670,21 +678,9 @@ func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDrop
 	a.screen.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
 	y++
 
-	// Search / filter input row
-	a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
-	modeTag := "NORMAL"
-	modeBG := pal.Cyan
-	if dd.isInsertMode() {
-		modeTag = "FILTER"
-		modeBG = pal.Emerald
-	}
-	tx := a.screen.DrawBadge(x, y, x+iw, modeTag, pal.Bg, modeBG, true) + 1
-	filterW := max(iw-(tx-x)-3, 8)
-	visFilter, visCur := windowLine(dd.filterBuffer().String(), dd.filterBuffer().Cursor(), filterW)
-	a.screen.DrawText(tx, y, filterW+2, "> "+visFilter, pal.Amber, pal.Bg, vt.AttrBold)
-	if dd.isInsertMode() {
-		a.screen.SetCursor(tx+2+min(visCur, filterW-1), y, true)
-	}
+	// Search / filter input row (unified 3-mode filter bar preserving FILTER/NORMAL > layout)
+	dd.setFilterMode(a.activeModalFilterMode())
+	a.drawModalFilterBar(x, y, iw, "FILTER", dd.isInsertMode(), dd.filterBuffer(), pal)
 	y += 2
 
 	items := dd.filtered()
@@ -746,12 +742,12 @@ func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDrop
 		a.drawModalPreview(x, footerY-previewH, iw, previewH, "OPTION", plines, pal)
 	}
 
-	foot := "type filter · ↑/↓ move · enter select · esc normal"
+	foot := "type filter · ctrl+r mode · ↑/↓ move · enter select · esc normal"
 	if dd.isMultiSelect() {
-		foot = "type filter · space/tab toggle check · enter save selection · esc normal"
+		foot = "type filter · ctrl+r mode · space/tab toggle · enter save · esc normal"
 	}
 	if !dd.isInsertMode() {
-		foot = "NORMAL · j/k move · space toggle · enter confirm · i filter · esc back"
+		foot = "NORMAL · j/k move · m/ctrl+r mode · space toggle · enter confirm · i filter · esc back"
 	}
 	a.screen.DrawTruncated(x, box.Y+box.H-2, iw, foot, pal.Muted, pal.Surface, 0)
 }

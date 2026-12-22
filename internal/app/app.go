@@ -44,6 +44,7 @@ type App struct {
 	screen     *render.Screen
 	ui         *uiState
 	prototypes *prototypesPage
+	summarizer *summaryDebouncer
 	demo       bool
 
 	dirtyCh chan struct{}
@@ -89,6 +90,7 @@ func New(opts Options) *App {
 		demo:       opts.Demo,
 		dirtyCh:    make(chan struct{}, 1),
 	}
+	a.summarizer = newSummaryDebouncer(a.writeAutoTurnSummary)
 	a.dispatcher.SetUIHandler(a.handleUIAction)
 	if a.mux != nil {
 		a.mux.SetDirtyCallback(func(paneID string) {
@@ -128,9 +130,14 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		"taskId":    info.TaskID,
 	})
 
-	turns, err := a.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": info.ID}, Limit: 1})
+	turns, err := a.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": info.ID}})
 	if err == nil && len(turns) > 0 {
 		tr := turns[0]
+		for _, cand := range turns[1:] {
+			if cand.CreatedAt.After(tr.CreatedAt) || (cand.CreatedAt.Equal(tr.CreatedAt) && cand.ID > tr.ID) {
+				tr = cand
+			}
+		}
 		newStatus := tr.StringProp("status")
 		switch info.Status {
 		case "running":
@@ -158,6 +165,10 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 			patch["response"] = tail
 		}
 		_, _ = a.store.Patch(ctx, tr.Ref(), patch)
+		if a.summarizer != nil {
+			hasSummary := strings.TrimSpace(tr.StringProp("summary")) != ""
+			a.summarizer.observe(info.ID, info.Status, tr.ID, hasSummary, a.summaryDebounceDuration())
+		}
 	}
 
 	if a.signals != nil && plainText != "" {
@@ -191,6 +202,9 @@ func (a *App) Run(ctx context.Context) error {
 		a.saveComposerDraft()
 		_, _ = os.Stdout.WriteString("\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
+		if a.summarizer != nil {
+			a.summarizer.stop()
+		}
 		if a.scheduler != nil {
 			a.scheduler.Stop()
 		}
@@ -335,6 +349,8 @@ func (a *App) renderAndFlush(w io.Writer) {
 	sw, sh := a.screen.Size()
 	pal := a.ui.cache.palette
 	a.screen.BeginFrame(pal.Bg)
+	a.ui.termViewports = a.ui.termViewports[:0]
+	a.ui.overlayRect = render.Rect{}
 
 	facts := a.currentFacts()
 
@@ -396,6 +412,10 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawOverlay(render.Rect{X: 0, Y: bodyY, W: sw, H: bodyH}, pal, facts)
 	}
 
+	// 3b. Resolve single terminal size owner per paneID, blit clipped VT frames,
+	// and draw visible-only locked overlays over secondary viewports.
+	a.renderTermViewports(pal)
+
 	// 4. Bottom Contextual Key-Hint & Status Bar (row sh-1)
 	a.drawBottomBar(sw, sh-1, pal, facts)
 
@@ -429,8 +449,8 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawBadge(x, 0, sw-28, sIcon+" "+sTitle, pal.Bg, sCol, true) + 1
 	}
 
-	// Right-aligned live status: Pomodoro countdown + open questions + minor mode + major mode + frame telemetry
-	right := fmt.Sprintf("%.1fms", float64(a.ui.lastFrameUs)/1000.0)
+	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
+	// leftmost side of the right cluster never shifts the stationary mode/status badges).
 	modeLabel := strings.ToUpper(a.ui.majorMode)
 	modeBG := pal.SurfaceHi
 	modeFG := pal.Cyan
@@ -446,11 +466,11 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		modeBG = pal.Focus
 		modeFG = pal.Bg
 	}
-	rx := sw - len(right) - 2
-	a.screen.DrawText(rx, 0, len(right)+1, right, pal.Muted, pal.Surface, 0)
-	rx -= len(modeLabel) + 3
+	rx := sw - 1
+	modeW := runewidth.StringWidth(modeLabel) + 2
+	rx -= modeW
 	if rx > x {
-		a.screen.DrawBadge(rx, 0, rx+len(modeLabel)+2, modeLabel, modeFG, modeBG, true)
+		a.screen.DrawBadge(rx, 0, rx+modeW, modeLabel, modeFG, modeBG, true)
 	}
 	if pomo, ok := a.activePomodoro(); ok {
 		pst := pomo.StringProp("state")
@@ -463,17 +483,19 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 			} else if pst == "paused" {
 				pBG = pal.Muted
 			}
-			rx -= len(pLabel) + 3
+			pw := runewidth.StringWidth(pLabel) + 2
+			rx -= pw + 1
 			if rx > x {
-				a.screen.DrawBadge(rx, 0, rx+len(pLabel)+2, pLabel, pal.Bg, pBG, true)
+				a.screen.DrawBadge(rx, 0, rx+pw, pLabel, pal.Bg, pBG, true)
 			}
 		}
 	}
 	if openQ := a.openAgentQuestionCount(); openQ > 0 {
 		qLabel := fmt.Sprintf("? %dQ", openQ)
-		rx -= len(qLabel) + 3
+		qw := runewidth.StringWidth(qLabel) + 2
+		rx -= qw + 1
 		if rx > x {
-			a.screen.DrawBadge(rx, 0, rx+len(qLabel)+2, qLabel, pal.Bg, pal.Amber, true)
+			a.screen.DrawBadge(rx, 0, rx+qw, qLabel, pal.Bg, pal.Amber, true)
 		}
 	}
 	if a.ui.activeProjectFilter != "" {
@@ -484,25 +506,34 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 			pLabel = icon + " " + truncateTitle(proj.Title(), 18)
 			pCol = col
 		}
-		w := runewidth.StringWidth(pLabel)
-		rx -= w + 3
+		pw := runewidth.StringWidth(pLabel) + 2
+		rx -= pw + 1
 		if rx > x {
-			a.screen.DrawBadge(rx, 0, rx+w+2, pLabel, pal.Bg, pCol, true)
+			a.screen.DrawBadge(rx, 0, rx+pw, pLabel, pal.Bg, pCol, true)
 		}
 	}
 	if a.ui.activeTagFilter != "" {
 		tLabel := "#" + a.ui.activeTagFilter
 		tCol, _ := a.tagColor(a.ui.activeTagFilter, pal)
-		rx -= len(tLabel) + 3
+		tw := runewidth.StringWidth(tLabel) + 2
+		rx -= tw + 1
 		if rx > x {
-			a.screen.DrawBadge(rx, 0, rx+len(tLabel)+2, tLabel, pal.Bg, tCol, true)
+			a.screen.DrawBadge(rx, 0, rx+tw, tLabel, pal.Bg, tCol, true)
 		}
 	}
 	if len(facts.MinorModes) > 0 {
-		minorTxt := "λ " + strings.Join(facts.MinorModes, ",") + " "
-		if rx-len(minorTxt)-1 > x {
-			a.screen.DrawText(rx-len(minorTxt)-1, 0, len(minorTxt), minorTxt, pal.Emerald, pal.Surface, 0)
+		minorTxt := "λ " + strings.Join(facts.MinorModes, ",")
+		mw := runewidth.StringWidth(minorTxt)
+		rx -= mw + 1
+		if rx > x {
+			a.screen.DrawText(rx, 0, mw, minorTxt, pal.Emerald, pal.Surface, 0)
 		}
+	}
+	frameTxt := fmt.Sprintf("%.1fms", float64(a.ui.lastFrameUs)/1000.0)
+	fw := runewidth.StringWidth(frameTxt)
+	rx -= fw + 2
+	if rx > x {
+		a.screen.DrawText(rx, 0, fw, frameTxt, pal.Muted, pal.Surface, 0)
 	}
 }
 
@@ -1522,6 +1553,16 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		a.openProjectFilterPicker()
 		return dispatch.Result{Message: "Project filter picker"}, true, nil
+	case "ui.filter_mode.cycle":
+		if explicit := strings.TrimSpace(domain.FormatValue(args["mode"])); explicit != "" {
+			next := a.setModalFilterMode(parseFilterMode(explicit))
+			return dispatch.Result{Message: "Filter mode -> " + filterModeLabel(next)}, true, nil
+		}
+		if !a.isFilterableModalOpen() {
+			return dispatch.Result{}, true, nil
+		}
+		next := a.cycleModalFilterMode()
+		return dispatch.Result{Message: "Filter mode -> " + filterModeLabel(next)}, true, nil
 	case "ui.quit":
 		a.quit.Store(true)
 		return dispatch.Result{Message: "Quitting bright"}, true, nil
@@ -2256,6 +2297,9 @@ func (a *App) submitFeedPrompt() {
 			a.saveComposerDraft()
 			a.setStatus("Send failed ("+err.Error()+") — prompt kept! Press Enter to launch fresh pane", true)
 			return
+		}
+		if a.ui.feedPaneTurnIdx != nil {
+			a.ui.feedPaneTurnIdx[a.ui.composerTgt] = 0
 		}
 		a.ui.composerBuf.Clear()
 		a.ui.composerDraft = ""

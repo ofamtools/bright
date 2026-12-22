@@ -389,6 +389,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		return
 	}
 	box := a.modalBox(r)
+	a.ui.overlayRect = box
 	borderCol := pal.Focus
 	if a.ui.overlay == overlayConfirm && a.ui.confirm != nil {
 		if a.ui.confirm.hardDanger {
@@ -521,20 +522,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		cur := clampIdx(a.ui.overlayIdx, len(items))
 		a.screen.DrawTruncated(x, y, iw-14, title, pal.Accent, pal.Surface, vt.AttrBold)
 		y++
-		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
-		modeTag := "NORMAL"
-		tagBG, tagFG := pal.SurfaceHi, pal.Cyan
-		if a.ui.overlayInsert {
-			modeTag = "INSERT"
-			tagBG, tagFG = pal.Emerald, pal.Bg
-		}
-		tx := a.screen.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
-		filterW := max(iw-(tx-x)-3, 8)
-		visFilter, visCur := windowLine(a.ui.overlayBuf.String(), a.ui.overlayBuf.Cursor(), filterW)
-		a.screen.DrawText(tx, y, filterW+2, "> "+visFilter, pal.Amber, pal.Bg, vt.AttrBold)
-		if a.ui.overlayInsert {
-			a.screen.SetCursor(tx+2+min(visCur, filterW-1), y, true)
-		}
+		a.drawModalFilterBar(x, y, iw, "INSERT", a.ui.overlayInsert, a.ui.overlayBuf, pal)
 		y += 2
 
 		previewH := 0
@@ -581,9 +569,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
 		}
 		if a.ui.overlayInsert {
-			a.screen.DrawTruncated(x, footerY, iw, "↑↓ or ctrl+n/p move · enter run · esc normal (for j/k)", pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x, footerY, iw, "↑↓/ctrl+n/p move · ctrl+r mode (fuzzy/substr/regex) · enter run · esc normal", pal.Muted, pal.Surface, 0)
 		} else {
-			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G/ctrl+d/u move · i or / filter · enter run · esc close", pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter run · esc close", pal.Muted, pal.Surface, 0)
 		}
 
 	case overlayPicker:
@@ -600,20 +588,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.screen.DrawText(x, y, iw, tl, pal.Accent, pal.Surface, vt.AttrBold)
 			y++
 		}
-		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
-		modeTag := "NORMAL"
-		tagBG, tagFG := pal.SurfaceHi, pal.Cyan
-		if a.ui.overlayInsert {
-			modeTag = "INSERT"
-			tagBG, tagFG = pal.Emerald, pal.Bg
-		}
-		tx := a.screen.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
-		filterW := max(iw-(tx-x)-3, 8)
-		visFilter, visCur := windowLine(a.ui.overlayBuf.String(), a.ui.overlayBuf.Cursor(), filterW)
-		a.screen.DrawText(tx, y, filterW+2, "> "+visFilter, pal.Amber, pal.Bg, vt.AttrBold)
-		if a.ui.overlayInsert {
-			a.screen.SetCursor(tx+2+min(visCur, filterW-1), y, true)
-		}
+		a.drawModalFilterBar(x, y, iw, "INSERT", a.ui.overlayInsert, a.ui.overlayBuf, pal)
 		y += 2
 
 		cur := clampIdx(a.ui.overlayIdx, len(filtered))
@@ -670,9 +645,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
 		}
 		if a.ui.overlayInsert {
-			a.screen.DrawTruncated(x, footerY, iw, "type to autocomplete · ↑↓ or ctrl+n/p · enter select · esc normal", pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x, footerY, iw, "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter select · esc normal", pal.Muted, pal.Surface, 0)
 		} else {
-			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G/ctrl+d/u move · i or / filter · enter select · esc close", pal.Muted, pal.Surface, 0)
+			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter select · esc close", pal.Muted, pal.Surface, 0)
 		}
 
 	case overlayHelp:
@@ -731,7 +706,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 }
 
 func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
-	all := a.catalog.Search(a.ui.overlayBuf.String())
+	all := filterActionsWithMode(a.catalog.All(), a.activeModalFilterMode(), a.ui.overlayBuf.String())
 	if a.ui.overlay != overlayActions {
 		return all
 	}
@@ -764,27 +739,7 @@ func (a *App) filteredPickerItems() []pickerItem {
 	if a.ui.picker == nil {
 		return nil
 	}
-	q := strings.ToLower(strings.TrimSpace(a.ui.overlayBuf.String()))
-	if q == "" {
-		return a.ui.picker.items
-	}
-	var prefixHits, subHits, fuzzyHits []pickerItem
-	for _, it := range a.ui.picker.items {
-		hay := strings.ToLower(it.label + " " + it.id + " " + it.detail + " " + it.badge)
-		lbl := strings.ToLower(it.label)
-		if strings.HasPrefix(lbl, q) || strings.HasPrefix(strings.ToLower(it.id), q) {
-			prefixHits = append(prefixHits, it)
-		} else if strings.Contains(hay, q) {
-			subHits = append(subHits, it)
-		} else if fuzzySubseq(hay, q) {
-			fuzzyHits = append(fuzzyHits, it)
-		}
-	}
-	out := make([]pickerItem, 0, len(prefixHits)+len(subHits)+len(fuzzyHits))
-	out = append(out, prefixHits...)
-	out = append(out, subHits...)
-	out = append(out, fuzzyHits...)
-	return out
+	return filterPickerItemsWithMode(a.ui.picker.items, a.activeModalFilterMode(), a.ui.overlayBuf.String())
 }
 
 func fuzzySubseq(hay, needle string) bool {

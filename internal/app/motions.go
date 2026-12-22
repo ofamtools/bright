@@ -315,6 +315,12 @@ func (a *App) moveColumn(step int) {
 		return
 	}
 	switch a.ui.page {
+	case pageFeed:
+		if !a.ui.feedSignalsView {
+			if rec, ok := a.focusedRecord(); ok && rec.Kind == "turn" {
+				a.pageFeedCardTurn(rec, step)
+			}
+		}
 	case pageTasks:
 		a.ui.taskHubFocus = step > 0 && a.hubSplit()
 	case pageData:

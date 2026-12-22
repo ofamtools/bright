@@ -99,9 +99,11 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 		closePicker()
 	}
 	title := "Tags for " + truncateTitle(rec.Title(), 36)
+	dd := newFormDropdown(-1, title, true, true, items, sel, 0, confirm, closePicker)
+	dd.setFilterMode(a.activeModalFilterMode())
 	a.ui.form = &recordForm{
 		rec: rec, editBuf: textedit.New(""),
-		dropdown: newFormDropdown(-1, title, true, true, items, sel, 0, confirm, closePicker),
+		dropdown: dd,
 	}
 }
 

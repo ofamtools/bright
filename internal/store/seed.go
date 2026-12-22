@@ -1457,6 +1457,21 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Feed row layout: columns (gutter + 40% card + side-shell + extra-pane dots) or stacked.",
 		},
+		"ui.modal_filter_mode": {
+			"title":       "Modal Filter Mode",
+			"value":       "fuzzy",
+			"valueType":   "enum",
+			"options":     []string{"fuzzy", "substring", "regex"},
+			"category":    "appearance",
+			"description": "Default matching mode for modal filter inputs: fuzzy, substring, or regex (cycle in modal with ctrl+r).",
+		},
+		"feed.summary_debounce_sec": {
+			"title":       "Feed Summary Debounce (sec)",
+			"value":       30,
+			"valueType":   "int",
+			"category":    "performance",
+			"description": "Seconds a pane status must stay unchanged after a turn finishes before auto-writing its summary.",
+		},
 		"ui.questions_grouped": {
 			"title":       "Group Questions on Questions Page",
 			"value":       true,

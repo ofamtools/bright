@@ -96,6 +96,7 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 		closePicker()
 	}
 	dd := newFormDropdown(-1, "Projects for "+truncateTitle(rec.Title(), 36), true, true, items, sel, 0, confirm, closePicker)
+	dd.setFilterMode(a.activeModalFilterMode())
 	dd.setCreateStyle("@", "project", "cyan")
 	a.ui.form = &recordForm{
 		rec:      rec,
@@ -255,10 +256,12 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 		})
 		closePicker()
 	}
+	dd := newFormDropdown(-1, title, true, false, items, sel, 0, confirm, closePicker)
+	dd.setFilterMode(a.activeModalFilterMode())
 	a.ui.form = &recordForm{
 		rec:      rec,
 		editBuf:  textedit.New(""),
-		dropdown: newFormDropdown(-1, title, true, false, items, sel, 0, confirm, closePicker),
+		dropdown: dd,
 	}
 }
 

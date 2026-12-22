@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -193,6 +194,7 @@ type uiState struct {
 	feedExpanded      map[string]bool
 	feedCardViews     map[string]int // 0=summary, 1=turns, 2=pty
 	feedCardScroll    map[string]int
+	feedPaneTurnIdx   map[string]int // per-pane turn page offset (0 = newest)
 	feedUnreadOnly    bool
 	feedStarredOnly   bool
 	feedActiveOnly    bool
@@ -211,9 +213,15 @@ type uiState struct {
 
 	// Expanded 70%x70% card/pane modal state (reuses single overlay container)
 	cardModalRef     domain.Ref
+	cardModalView    int // independent of inline feedCardViews so modal flips never mutate inline cards
 	cardModalScroll  int
 	cardModalAtEnd   bool
 	cardModalFocusSh bool // focus side-shell vs primary pane inside modal
+
+	// Per-frame terminal viewport ownership & occlusion tracking
+	termViewports   []termViewport
+	overlayRect     render.Rect
+	modalFilterMode filterMode
 
 	// Agents multiplexer workspaces, zoom, and interactive context sidebar
 	agentIdx           int
@@ -285,6 +293,7 @@ func newUIState() *uiState {
 		feedExpanded:      map[string]bool{},
 		feedCardViews:     map[string]int{},
 		feedCardScroll:    map[string]int{},
+		feedPaneTurnIdx:   map[string]int{},
 		scrolls:           map[string]int{},
 		searchBuf:         textedit.New(""),
 		dataSearchBuf:     textedit.New(""),
@@ -769,6 +778,120 @@ func (a *App) focusItems() []focusItem {
 	return items
 }
 
+func (a *App) paneLiveStatus(paneID string) (string, bool) {
+	if paneID == "" {
+		return "", false
+	}
+	if a.mux != nil {
+		if p, ok := a.mux.Get(paneID); ok && p.Status != "" {
+			return p.Status, true
+		}
+	}
+	for _, p := range a.ui.cache.savedPanes {
+		if p.ID == paneID {
+			if st := p.StringProp("runStatus"); st != "" {
+				return st, true
+			}
+		}
+	}
+	if rec, ok := a.ui.cache.dotRecords[domain.Ref{Kind: "pane", ID: paneID}]; ok {
+		if st := rec.StringProp("runStatus"); st != "" {
+			return st, true
+		}
+	}
+	return "", false
+}
+
+// effectiveCardStatus resolves the most logical user-facing status for a Feed card:
+// pane status (running/needs_input/idle/exited) when anchored to a pane, falling back
+// to the turn's own status for standalone turns.
+func (a *App) effectiveCardStatus(tr domain.Record) string {
+	if tr.Kind == "pane" {
+		if st, ok := a.paneLiveStatus(tr.ID); ok {
+			return st
+		}
+		return cmp.Or(tr.StringProp("runStatus"), tr.StringProp("status"), "idle")
+	}
+	if pid := tr.StringProp("paneId"); pid != "" {
+		if st, ok := a.paneLiveStatus(pid); ok {
+			return st
+		}
+	}
+	return cmp.Or(tr.StringProp("status"), "idle")
+}
+
+func (a *App) feedMatchingTurns() []domain.Record {
+	var out []domain.Record
+	for _, tr := range a.ui.cache.turns {
+		if a.ui.feedUnreadOnly && !tr.BoolProp("unread") {
+			continue
+		}
+		if a.ui.feedStarredOnly && !tr.BoolProp("starred") {
+			continue
+		}
+		if a.ui.feedActiveOnly {
+			st := a.effectiveCardStatus(tr)
+			if st != "running" && st != "working" && st != "needs_input" && st != "queued" {
+				continue
+			}
+		}
+		if a.ui.feedTaskOnly && a.ui.composerTaskID != "" && tr.StringProp("taskId") != a.ui.composerTaskID {
+			continue
+		}
+		out = append(out, tr)
+	}
+	return out
+}
+
+func (a *App) paneTurnsForFeed(tr domain.Record) ([]domain.Record, int) {
+	pid := tr.StringProp("paneId")
+	if pid == "" {
+		return []domain.Record{tr}, 0
+	}
+	var group []domain.Record
+	for _, cand := range a.feedMatchingTurns() {
+		if cand.StringProp("paneId") == pid {
+			group = append(group, cand)
+		}
+	}
+	if len(group) == 0 {
+		return []domain.Record{tr}, 0
+	}
+	slices.SortStableFunc(group, func(x, y domain.Record) int {
+		return cmp.Or(
+			y.CreatedAt.Compare(x.CreatedAt),
+			cmp.Compare(x.ID, y.ID),
+		)
+	})
+	idx := clampIdx(a.ui.feedPaneTurnIdx[pid], len(group))
+	return group, idx
+}
+
+func (a *App) pageFeedCardTurn(rec domain.Record, delta int) (domain.Record, bool) {
+	pid := rec.StringProp("paneId")
+	if pid == "" {
+		return rec, false
+	}
+	turns, cur := a.paneTurnsForFeed(rec)
+	if len(turns) <= 1 {
+		return rec, false
+	}
+	// turns is sorted newest-first (index 0 = newest = N/N).
+	// h (delta < 0) moves older (index++); l (delta > 0) moves newer (index--).
+	next := cur
+	if delta < 0 {
+		next = clampIdx(cur+1, len(turns))
+	} else if delta > 0 {
+		next = clampIdx(cur-1, len(turns))
+	}
+	if a.ui.feedPaneTurnIdx == nil {
+		a.ui.feedPaneTurnIdx = map[string]int{}
+	}
+	a.ui.feedPaneTurnIdx[pid] = next
+	a.setStatus(fmt.Sprintf("Turn %d/%d (h/l page)", len(turns)-next, len(turns)), false)
+	return turns[next], true
+}
+
 func (a *App) filteredTurns() []domain.Record {
 	showArchived := a.settingBool("ui.show_archived", false)
 	paneLatest := make(map[string]time.Time)
@@ -790,24 +913,32 @@ func (a *App) filteredTurns() []domain.Record {
 		recordTurn(tr)
 	}
 
+	// Strictly 1 card per pane (with h/l paging through that pane's turns);
+	// standalone turns without a paneId remain individual cards.
+	byPane := make(map[string][]domain.Record)
+	var paneOrder []string
 	var out []domain.Record
-	for _, tr := range a.ui.cache.turns {
-		if a.ui.feedUnreadOnly && !tr.BoolProp("unread") {
+	for _, tr := range a.feedMatchingTurns() {
+		pid := tr.StringProp("paneId")
+		if pid == "" {
+			out = append(out, tr)
 			continue
 		}
-		if a.ui.feedStarredOnly && !tr.BoolProp("starred") {
-			continue
+		if _, seen := byPane[pid]; !seen {
+			paneOrder = append(paneOrder, pid)
 		}
-		if a.ui.feedActiveOnly {
-			st := tr.StringProp("status")
-			if st != "working" && st != "needs_input" && st != "queued" {
-				continue
-			}
-		}
-		if a.ui.feedTaskOnly && a.ui.composerTaskID != "" && tr.StringProp("taskId") != a.ui.composerTaskID {
-			continue
-		}
-		out = append(out, tr)
+		byPane[pid] = append(byPane[pid], tr)
+	}
+	for _, pid := range paneOrder {
+		group := byPane[pid]
+		slices.SortStableFunc(group, func(x, y domain.Record) int {
+			return cmp.Or(
+				y.CreatedAt.Compare(x.CreatedAt),
+				cmp.Compare(x.ID, y.ID),
+			)
+		})
+		idx := clampIdx(a.ui.feedPaneTurnIdx[pid], len(group))
+		out = append(out, group[idx])
 	}
 
 	paneCreated := func(tr domain.Record) time.Time {

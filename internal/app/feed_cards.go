@@ -36,7 +36,7 @@ func (a *App) feedLayoutMode() string {
 
 func (a *App) cardViewKey(rec domain.Record) string {
 	if pid := rec.StringProp("paneId"); pid != "" && rec.Kind == "turn" {
-		return "turn:" + rec.ID
+		return "pane:" + pid
 	}
 	return rec.Ref().String()
 }
@@ -54,10 +54,14 @@ func (a *App) cycleCardView(rec domain.Record) int {
 	next := (a.cardViewMode(rec) + 1) % feedViewCount
 	a.ui.feedCardViews[key] = next
 	a.ui.feedCardScroll[key] = 0
-	if a.ui.overlay == overlayCard && a.ui.cardModalRef == rec.Ref() {
-		a.ui.cardModalScroll = 0
-		a.ui.cardModalAtEnd = false
-	}
+	return next
+}
+
+func (a *App) cycleCardModalView() int {
+	next := (a.ui.cardModalView + 1) % feedViewCount
+	a.ui.cardModalView = next
+	a.ui.cardModalScroll = 0
+	a.ui.cardModalAtEnd = false
 	return next
 }
 
@@ -363,10 +367,10 @@ func (a *App) drawFeedGutter(r render.Rect, tr domain.Record, selected bool, vie
 		}
 	}
 
-	status := tr.StringProp("status")
+	status := a.effectiveCardStatus(tr)
 	stCol := pal.SemanticColor(status)
 	dot := "○"
-	if tr.BoolProp("unread") || status == "working" || status == "needs_input" {
+	if tr.BoolProp("unread") || status == "running" || status == "working" || status == "needs_input" {
 		dot = "●"
 	}
 	gx := r.X + 1
@@ -456,10 +460,10 @@ func (a *App) drawFeedColumnRow(x, y, totalW, cardH, dotRows int, tr domain.Reco
 }
 
 func (a *App) drawFeedPrimaryCard(box render.Rect, tr domain.Record, selected bool, viewMode, dotRows int, pal render.Palette) {
-	status := tr.StringProp("status")
+	status := a.effectiveCardStatus(tr)
 	bg := pal.Surface
 	border := pal.Border
-	if status == "working" || status == "needs_input" {
+	if status == "running" || status == "working" || status == "needs_input" {
 		bg = pal.RunningBg
 		border = pal.Amber
 	}
@@ -479,16 +483,27 @@ func (a *App) drawFeedPrimaryCard(box render.Rect, tr domain.Record, selected bo
 	maxX := box.X + box.W - 2
 	hx := ix
 
-	// Header row: Task/Project badge · Pane label · View pill
-	if taskLbl := a.taskTitleByID(tr.StringProp("taskId")); taskLbl != "" {
-		hx = a.screen.DrawTruncated(hx, box.Y+1, min(iw/2, 20), "◆ "+taskLbl, pal.Amber, bg, vt.AttrBold) + 1
-	}
-	if pTitle := a.paneTitleByID(tr.StringProp("paneId")); pTitle != "" && hx < maxX-10 {
-		hx = a.screen.DrawTruncated(hx, box.Y+1, max(6, maxX-hx-12), "▸ "+pTitle, pal.Cyan, bg, 0) + 1
-	}
+	// Header row: Task/Project badge · Pane label · Turn pager (h/l) · View pill
 	viewHint := "f " + cardViewShort(viewMode)
-	if maxX-len(viewHint) > hx {
-		a.screen.DrawText(maxX-len(viewHint), box.Y+1, len(viewHint), viewHint, pal.Muted, bg, 0)
+	rightEnd := maxX
+	if rightEnd-len(viewHint) > hx {
+		rightEnd -= len(viewHint)
+		a.screen.DrawText(rightEnd, box.Y+1, len(viewHint), viewHint, pal.Muted, bg, 0)
+		rightEnd--
+	}
+	if pTurns, pOff := a.paneTurnsForFeed(tr); len(pTurns) > 1 {
+		pager := fmt.Sprintf("‹%d/%d›", len(pTurns)-pOff, len(pTurns))
+		if rightEnd-len(pager) > hx+8 {
+			rightEnd -= len(pager)
+			a.screen.DrawText(rightEnd, box.Y+1, len(pager), pager, pal.Cyan, bg, vt.AttrBold)
+			rightEnd--
+		}
+	}
+	if taskLbl := a.taskTitleByID(tr.StringProp("taskId")); taskLbl != "" {
+		hx = a.screen.DrawTruncated(hx, box.Y+1, min(iw/2, max(6, rightEnd-hx)), "◆ "+taskLbl, pal.Amber, bg, vt.AttrBold) + 1
+	}
+	if pTitle := a.paneTitleByID(tr.StringProp("paneId")); pTitle != "" && hx < rightEnd-4 {
+		a.screen.DrawTruncated(hx, box.Y+1, max(4, rightEnd-hx), "▸ "+pTitle, pal.Cyan, bg, 0)
 	}
 
 	contentTop := box.Y + 2
@@ -496,7 +511,7 @@ func (a *App) drawFeedPrimaryCard(box render.Rect, tr domain.Record, selected bo
 
 	switch viewMode {
 	case feedViewPTY:
-		a.drawCardPTYBody(render.Rect{X: ix, Y: contentTop, W: iw, H: max(1, contentBottom-contentTop)}, tr.StringProp("paneId"), bg, pal, selected)
+		a.drawCardPTYBody(render.Rect{X: ix, Y: contentTop, W: iw, H: max(1, contentBottom-contentTop)}, tr.StringProp("paneId"), bg, pal, selected, false, "card")
 	case feedViewTurns:
 		turns := a.turnsForCard(tr)
 		lines := a.buildConversationLines(turns, iw, pal)
@@ -530,7 +545,7 @@ func (a *App) drawFeedPrimaryCard(box render.Rect, tr domain.Record, selected bo
 	a.drawInlineDots(ix, box.Y+box.H-dotRows-1, iw, dotRows, tr, bg, pal)
 }
 
-func (a *App) drawCardPTYBody(inner render.Rect, paneID string, bg vt.Color, pal render.Palette, focused bool) {
+func (a *App) drawCardPTYBody(inner render.Rect, paneID string, bg vt.Color, pal render.Palette, focused, inOverlay bool, label string) {
 	if inner.W < 4 || inner.H < 1 {
 		return
 	}
@@ -542,23 +557,30 @@ func (a *App) drawCardPTYBody(inner render.Rect, paneID string, bg vt.Color, pal
 		a.screen.DrawTruncated(inner.X, inner.Y, inner.W, "PTY pane "+paneID+" is not running", pal.Muted, bg, vt.AttrItalic)
 		return
 	}
-	hint := "NON-LIVE · enter/i/a attach"
-	if focused && a.ui.majorMode == "terminal" && a.ui.activeTermPaneID == paneID {
-		hint = "LIVE PTY · ctrl+a d detach"
-	}
-	a.screen.DrawTruncated(inner.X, inner.Y, inner.W, hint, pal.Amber, bg, vt.AttrBold)
+	activeLayer := (a.ui.overlay == overlayNone && !inOverlay) || (a.ui.overlay == overlayCard && inOverlay)
+	effFocused := focused && activeLayer
+	live := effFocused && a.ui.majorMode == "terminal" && a.ui.activeTermPaneID == paneID
+	headerRect := render.Rect{X: inner.X, Y: inner.Y, W: inner.W, H: 1}
 	vtRect := render.Rect{X: inner.X, Y: inner.Y + 1, W: inner.W, H: inner.H - 1}
 	if vtRect.H < 1 {
+		hint := "NON-LIVE · enter/i/a attach"
+		if live {
+			hint = "LIVE PTY · ctrl+a d detach"
+		}
+		a.screen.DrawTruncated(inner.X, inner.Y, inner.W, hint, pal.Amber, bg, vt.AttrBold)
 		return
 	}
-	_ = a.mux.Resize(paneID, vtRect.W, vtRect.H)
-	if snap, err := a.mux.SnapshotCells(paneID, nil); err == nil {
-		showCur := focused && a.ui.majorMode == "terminal" && a.ui.activeTermPaneID == paneID
-		a.screen.BlitVT(vtRect, snap, pal.Text, bg, showCur)
-		if showCur && snap.CursorVisible {
-			a.screen.SetCursor(vtRect.X+snap.CursorX, vtRect.Y+snap.CursorY, true)
-		}
-	}
+	a.registerTermViewport(termViewport{
+		paneID:     paneID,
+		rect:       vtRect,
+		headerRect: headerRect,
+		bg:         bg,
+		headerBG:   bg,
+		inOverlay:  inOverlay,
+		focused:    effFocused,
+		live:       live,
+		label:      label,
+	})
 }
 
 func (a *App) drawFeedSideShellCard(box render.Rect, shellRec domain.Record, pal render.Palette) {
@@ -575,11 +597,16 @@ func (a *App) drawFeedSideShellCard(box render.Rect, shellRec domain.Record, pal
 	body := render.Rect{X: ix, Y: box.Y + 2, W: iw, H: max(1, box.H-3)}
 	if a.mux != nil {
 		if _, ok := a.mux.Get(shellRec.ID); ok && body.H >= 2 {
-			_ = a.mux.Resize(shellRec.ID, body.W, body.H)
-			if snap, err := a.mux.SnapshotCells(shellRec.ID, nil); err == nil {
-				a.screen.BlitVT(body, snap, pal.Text, pal.Surface, false)
-				return
-			}
+			a.registerTermViewport(termViewport{
+				paneID:    shellRec.ID,
+				rect:      body,
+				bg:        pal.Surface,
+				inOverlay: false,
+				focused:   false,
+				live:      false,
+				label:     "side shell",
+			})
+			return
 		}
 	}
 	a.screen.DrawTruncated(body.X, body.Y, body.W, cmp.Or(shellRec.StringProp("command"), "side shell"), pal.Muted, pal.Surface, vt.AttrItalic)
@@ -632,6 +659,7 @@ func (a *App) openCardModal(rec domain.Record) {
 	a.ui.overlay = overlayCard
 	a.ui.overlayInsert = false
 	a.ui.cardModalRef = rec.Ref()
+	a.ui.cardModalView = a.cardViewMode(rec)
 	a.ui.cardModalScroll = 0
 	a.ui.cardModalAtEnd = false
 	a.ui.cardModalFocusSh = false
@@ -646,6 +674,7 @@ func (a *App) closeCardModal() {
 	a.ui.overlay = overlayNone
 	a.ui.overlayInsert = false
 	a.ui.cardModalRef = domain.Ref{}
+	a.ui.cardModalView = feedViewSummary
 	a.ui.cardModalScroll = 0
 	a.ui.cardModalAtEnd = false
 	a.ui.cardModalFocusSh = false
@@ -684,6 +713,7 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 		return
 	}
 	box := a.cardModalBox(r)
+	a.ui.overlayRect = box
 	a.screen.DrawBox(box, pal.Focus, pal.Surface, true)
 	for ry := box.Y + 1; ry < box.Y+box.H-1; ry++ {
 		a.screen.SetCell(box.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Surface, Width: 1})
@@ -695,10 +725,10 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 	y := box.Y + 1
 	footerY := box.Y + box.H - 2
 
-	viewMode := a.cardViewMode(rec)
-	status := cmp.Or(rec.StringProp("status"), rec.StringProp("runStatus"), "active")
+	viewMode := a.ui.cardModalView
+	status := a.effectiveCardStatus(rec)
 
-	// Header row: Task badge + Pane label + Status + Star + View tabs
+	// Header row: Task badge + Pane label + Pane Status + Turn Pager + Star
 	hx := x
 	if taskLbl := a.taskTitleByID(rec.StringProp("taskId")); taskLbl != "" {
 		hx = a.screen.DrawBadge(hx, y, maxX, "◆ "+truncateTitle(taskLbl, 24), pal.Bg, pal.Amber, true) + 1
@@ -709,8 +739,13 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 			title = pt
 		}
 	}
-	hx = a.screen.DrawTruncated(hx, y, max(8, maxX-hx-32), "▸ "+title, pal.Text, pal.Surface, vt.AttrBold) + 1
+	hx = a.screen.DrawTruncated(hx, y, max(8, maxX-hx-38), "▸ "+title, pal.Text, pal.Surface, vt.AttrBold) + 1
 	hx = a.screen.DrawBadge(hx, y, maxX, strings.ToUpper(status), pal.Bg, pal.SemanticColor(status), true) + 1
+	if rec.Kind == "turn" {
+		if pTurns, pOff := a.paneTurnsForFeed(rec); len(pTurns) > 1 {
+			hx = a.screen.DrawBadge(hx, y, maxX, fmt.Sprintf("‹%d/%d› h/l", len(pTurns)-pOff, len(pTurns)), pal.Bg, pal.Cyan, true) + 1
+		}
+	}
 	if rec.BoolProp("starred") {
 		hx = a.screen.DrawText(hx, y, 2, "★", pal.Amber, pal.Surface, vt.AttrBold) + 1
 	}
@@ -804,11 +839,11 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 		if primaryShell != nil && mainBody.W >= 60 {
 			leftW := (mainBody.W - 2) / 2
 			rightW := mainBody.W - leftW - 2
-			a.drawCardPTYBody(render.Rect{X: mainBody.X, Y: mainBody.Y, W: leftW, H: mainBody.H}, paneID, pal.Bg, pal, !a.ui.cardModalFocusSh)
+			a.drawCardPTYBody(render.Rect{X: mainBody.X, Y: mainBody.Y, W: leftW, H: mainBody.H}, paneID, pal.Bg, pal, !a.ui.cardModalFocusSh, true, "modal")
 			a.screen.DrawVLine(mainBody.X+leftW+1, mainBody.Y, mainBody.H, pal.Border, pal.Surface)
-			a.drawCardPTYBody(render.Rect{X: mainBody.X + leftW + 2, Y: mainBody.Y, W: rightW, H: mainBody.H}, primaryShell.ID, pal.Bg, pal, a.ui.cardModalFocusSh)
+			a.drawCardPTYBody(render.Rect{X: mainBody.X + leftW + 2, Y: mainBody.Y, W: rightW, H: mainBody.H}, primaryShell.ID, pal.Bg, pal, a.ui.cardModalFocusSh, true, "modal")
 		} else {
-			a.drawCardPTYBody(mainBody, activePID, pal.Bg, pal, true)
+			a.drawCardPTYBody(mainBody, activePID, pal.Bg, pal, true, true, "modal")
 		}
 	}
 
@@ -840,7 +875,7 @@ func (a *App) handleCardModalKey(k keymap.Key) {
 		a.closeCardModal()
 		return
 	}
-	viewMode := a.cardViewMode(rec)
+	viewMode := a.ui.cardModalView
 	paneID := rec.StringProp("paneId")
 	if rec.Kind == "pane" {
 		paneID = rec.ID
@@ -859,8 +894,13 @@ func (a *App) handleCardModalKey(k keymap.Key) {
 		a.closeCardModal()
 		return
 	case "f":
-		next := a.cycleCardView(rec)
+		next := a.cycleCardModalView()
 		a.setStatus("Card view -> "+cardViewLabel(next), false)
+		return
+	case "S":
+		if rec.Kind == "turn" {
+			a.runAction("turn.summarize", map[string]any{"id": rec.ID})
+		}
 		return
 	case "r":
 		if rec.Kind == "turn" || rec.Kind == "pane" {
@@ -880,9 +920,25 @@ func (a *App) handleCardModalKey(k keymap.Key) {
 			a.ui.dots.Step(1)
 			return
 		}
+		if rec.Kind == "turn" {
+			if nextRec, paged := a.pageFeedCardTurn(rec, 1); paged {
+				a.ui.cardModalRef = nextRec.Ref()
+				a.ui.cardModalScroll = 0
+				a.ui.cardModalAtEnd = false
+			}
+			return
+		}
 	case ",", "h", "left":
 		if k.Name == "," || a.ui.dots.HasFocus() {
 			a.ui.dots.Step(-1)
+			return
+		}
+		if rec.Kind == "turn" {
+			if nextRec, paged := a.pageFeedCardTurn(rec, -1); paged {
+				a.ui.cardModalRef = nextRec.Ref()
+				a.ui.cardModalScroll = 0
+				a.ui.cardModalAtEnd = false
+			}
 			return
 		}
 	case "j", "down":

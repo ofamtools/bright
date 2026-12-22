@@ -163,5 +163,8 @@ const bindingJSON = `[
   {"id":"bind.pane.attach_a","key":"a","mode":"minor.pane","action":"pane.attach","label":"attach","when":"focusedKind==pane && !dotFocused","priority":60},
   {"id":"bind.feed.empty.pick_task","key":"p","mode":"normal","action":"feed.pick_task","label":"pick task","when":"page==feed && !hasFocus","priority":10},
   {"id":"bind.feed.empty.pick_target","key":"t","mode":"normal","action":"feed.pick_target","label":"pick target","when":"page==feed && !hasFocus","priority":10},
-  {"id":"bind.feed.empty.pick_profile","key":"m","mode":"normal","action":"feed.pick_profile","label":"pick profile","when":"page==feed && !hasFocus","priority":10}
+  {"id":"bind.feed.empty.pick_profile","key":"m","mode":"normal","action":"feed.pick_profile","label":"pick profile","when":"page==feed && !hasFocus","priority":10},
+  {"id":"bind.modal.filter_mode.insert","key":"ctrl+r","mode":"insert","action":"ui.filter_mode.cycle","label":"filter mode","when":"overlayOpen","priority":15},
+  {"id":"bind.modal.filter_mode.picker","key":"ctrl+r","mode":"picker","action":"ui.filter_mode.cycle","label":"filter mode","when":"overlayOpen","priority":15},
+  {"id":"bind.modal.filter_mode.picker_m","key":"m","mode":"picker","action":"ui.filter_mode.cycle","label":"filter mode","when":"overlayOpen","priority":15}
 ]`

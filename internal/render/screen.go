@@ -223,24 +223,40 @@ func (s *Screen) DrawVLine(x, y, h int, fg, bg vt.Color) {
 
 // BlitVT blits a live VT100 terminal snapshot directly into rectangle r with zero string allocations.
 func (s *Screen) BlitVT(r Rect, snap vt.Snapshot, defaultFG, defaultBG vt.Color, showCursor bool) {
-	if r.W <= 0 || r.H <= 0 || len(snap.Cells) == 0 {
+	s.BlitVTClipped(r, r, snap, defaultFG, defaultBG, showCursor)
+}
+
+// BlitVTClipped blits a VT100 snapshot laid out in full, clipped strictly to clip.
+// Cells outside clip or screen bounds are never touched.
+func (s *Screen) BlitVTClipped(full, clip Rect, snap vt.Snapshot, defaultFG, defaultBG vt.Color, showCursor bool) {
+	if full.W <= 0 || full.H <= 0 || clip.W <= 0 || clip.H <= 0 || len(snap.Cells) == 0 {
 		return
 	}
-	rows := minInt(r.H, snap.Rows)
-	cols := minInt(r.W, snap.Cols)
-	for y := 0; y < rows; y++ {
-		srcOff := y * snap.Cols
-		dstY := r.Y + y
-		if dstY < 0 || dstY >= s.height {
+	x0 := maxInt(maxInt(full.X, clip.X), 0)
+	y0 := maxInt(maxInt(full.Y, clip.Y), 0)
+	x1 := minInt(minInt(full.X+full.W, clip.X+clip.W), s.width)
+	y1 := minInt(minInt(full.Y+full.H, clip.Y+clip.H), s.height)
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
+	for dstY := y0; dstY < y1; dstY++ {
+		srcY := dstY - full.Y
+		if srcY < 0 || srcY >= snap.Rows {
 			continue
 		}
+		srcOff := srcY * snap.Cols
 		dstOff := dstY * s.width
-		for x := 0; x < cols; x++ {
-			dstX := r.X + x
-			if dstX < 0 || dstX >= s.width {
+		for dstX := x0; dstX < x1; dstX++ {
+			srcX := dstX - full.X
+			if srcX < 0 || srcX >= snap.Cols {
 				continue
 			}
-			c := snap.Cells[srcOff+x]
+			c := snap.Cells[srcOff+srcX]
+			if c.Width == 0 && dstX == x0 {
+				c = vt.Cell{Rune: ' ', Width: 1}
+			} else if c.Width == 2 && dstX+1 >= x1 {
+				c = vt.Cell{Rune: ' ', Width: 1}
+			}
 			if c.FG.IsDefault() {
 				c.FG = defaultFG
 			}
@@ -250,10 +266,61 @@ func (s *Screen) BlitVT(r Rect, snap vt.Snapshot, defaultFG, defaultBG vt.Color,
 			if c.Rune == 0 && c.Width != 0 {
 				c.Rune = ' '
 			}
-			if showCursor && snap.CursorVisible && x == snap.CursorX && y == snap.CursorY {
+			if showCursor && snap.CursorVisible && srcX == snap.CursorX && srcY == snap.CursorY {
 				c.Attrs |= vt.AttrReverse
 			}
 			s.back[dstOff+dstX] = c
+		}
+	}
+}
+
+// BlitVTScrimClipped draws a dimmed, frosted locked overlay over clip (mapped from full),
+// faintly preserving underlying VT text while shading empty cells strictly inside clip.
+func (s *Screen) BlitVTScrimClipped(full, clip Rect, snap vt.Snapshot, textFG, bg, shadeFG vt.Color) {
+	if full.W <= 0 || full.H <= 0 || clip.W <= 0 || clip.H <= 0 {
+		return
+	}
+	x0 := maxInt(maxInt(full.X, clip.X), 0)
+	y0 := maxInt(maxInt(full.Y, clip.Y), 0)
+	x1 := minInt(minInt(full.X+full.W, clip.X+clip.W), s.width)
+	y1 := minInt(minInt(full.Y+full.H, clip.Y+clip.H), s.height)
+	if x0 >= x1 || y0 >= y1 {
+		return
+	}
+	shade := vt.Cell{Rune: '░', FG: shadeFG, BG: bg, Width: 1}
+	for dstY := y0; dstY < y1; dstY++ {
+		srcY := dstY - full.Y
+		dstOff := dstY * s.width
+		hasRow := len(snap.Cells) > 0 && srcY >= 0 && srcY < snap.Rows
+		srcOff := srcY * snap.Cols
+		for dstX := x0; dstX < x1; dstX++ {
+			if !hasRow {
+				s.back[dstOff+dstX] = shade
+				continue
+			}
+			srcX := dstX - full.X
+			if srcX < 0 || srcX >= snap.Cols {
+				s.back[dstOff+dstX] = shade
+				continue
+			}
+			c := snap.Cells[srcOff+srcX]
+			if c.Width == 0 {
+				if dstX == x0 {
+					s.back[dstOff+dstX] = shade
+				} else {
+					s.back[dstOff+dstX] = vt.Cell{Rune: 0, FG: textFG, BG: bg, Attrs: vt.AttrDim, Width: 0}
+				}
+				continue
+			}
+			if c.Rune == 0 || c.Rune == ' ' {
+				s.back[dstOff+dstX] = shade
+				continue
+			}
+			if c.Width == 2 && dstX+1 >= x1 {
+				s.back[dstOff+dstX] = shade
+				continue
+			}
+			s.back[dstOff+dstX] = vt.Cell{Rune: c.Rune, FG: textFG, BG: bg, Attrs: vt.AttrDim, Width: c.Width}
 		}
 	}
 }

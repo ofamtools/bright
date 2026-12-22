@@ -1180,6 +1180,14 @@ func BuiltinActions() []ActionSpec {
 				{Name: "project", Type: "ref", TargetKind: "project", Description: "Optional project to scope views to (empty clears filter)"},
 			},
 		},
+		{
+			ID: "ui.filter_mode.cycle", Noun: "ui", Verb: "cycle_filter_mode",
+			Title: "Cycle modal filter mode", Description: "Cycle modal filtering between fuzzy, substring, and regex matching.",
+			Tier: "atomic", Mode: "insert", When: "overlayOpen", ShortLabel: "filter mode",
+			Params: []ParamSpec{
+				{Name: "mode", Type: "enum", Enum: []string{"fuzzy", "substring", "regex"}, Description: "Optional explicit filter mode"},
+			},
+		},
 
 		// --- First-Class Projects & Many-to-Many Context Assignment ---
 		{

@@ -1,0 +1,326 @@
+package app
+
+import (
+	"bright/internal/render"
+	"bright/internal/vt"
+
+	"github.com/mattn/go-runewidth"
+)
+
+// termViewport describes a single rendered terminal pane surface collected during a frame.
+// Phase 2 resolves exactly ONE size owner per paneID, calls mux.Resize at most once per
+// paneID, blits the owner clipped to its visible area, and paints a visible-only locked
+// overlay on every secondary viewport of the same pane.
+type termViewport struct {
+	paneID     string
+	rect       render.Rect
+	headerRect render.Rect
+	bg         vt.Color
+	headerBG   vt.Color
+	inOverlay  bool
+	focused    bool
+	live       bool
+	label      string
+}
+
+type resolvedViewport struct {
+	vp       termViewport
+	order    int
+	visRects []render.Rect
+	visArea  int
+	bestVis  render.Rect
+}
+
+func (a *App) registerTermViewport(vp termViewport) {
+	if vp.paneID == "" || vp.rect.W <= 0 || vp.rect.H <= 0 {
+		return
+	}
+	a.ui.termViewports = append(a.ui.termViewports, vp)
+}
+
+func (a *App) renderTermViewports(pal render.Palette) {
+	if a.mux == nil || len(a.ui.termViewports) == 0 {
+		return
+	}
+	sw, sh := a.screen.Size()
+	screenRect := render.Rect{X: 0, Y: 0, W: sw, H: sh}
+	occluder := a.ui.overlayRect
+
+	var paneOrder []string
+	groups := make(map[string][]resolvedViewport)
+	for i, vp := range a.ui.termViewports {
+		occ := render.Rect{}
+		if !vp.inOverlay && occluder.W > 0 && occluder.H > 0 {
+			occ = occluder
+		}
+		clipped := intersectRect(vp.rect, screenRect)
+		vis := subtractRect(clipped, occ)
+		area := 0
+		for _, r := range vis {
+			area += r.W * r.H
+		}
+		rv := resolvedViewport{
+			vp:       vp,
+			order:    i,
+			visRects: vis,
+			visArea:  area,
+			bestVis:  largestVisibleSubRect(clipped, occ),
+		}
+		if _, seen := groups[vp.paneID]; !seen {
+			paneOrder = append(paneOrder, vp.paneID)
+		}
+		groups[vp.paneID] = append(groups[vp.paneID], rv)
+	}
+
+	for _, paneID := range paneOrder {
+		group := groups[paneID]
+		ownerIdx := 0
+		for i := 1; i < len(group); i++ {
+			if betterTermOwner(group[i], group[ownerIdx]) {
+				ownerIdx = i
+			}
+		}
+		owner := group[ownerIdx]
+
+		// Strictly ONE Resize call per paneID per frame — only from the resolved owner.
+		_ = a.mux.Resize(paneID, owner.vp.rect.W, owner.vp.rect.H)
+
+		snap, err := a.mux.SnapshotCells(paneID, nil)
+		if err != nil {
+			continue
+		}
+		reason := termOwnerReason(owner.vp)
+
+		for i, rv := range group {
+			isOwner := i == ownerIdx
+			occ := render.Rect{}
+			if !rv.vp.inOverlay && occluder.W > 0 && occluder.H > 0 {
+				occ = occluder
+			}
+
+			if rv.vp.headerRect.W > 0 && rv.vp.headerRect.H > 0 {
+				a.drawTermViewportHeader(rv.vp, isOwner, reason, screenRect, occ, pal)
+			}
+
+			if len(rv.visRects) == 0 {
+				continue
+			}
+
+			if isOwner {
+				for _, vr := range rv.visRects {
+					a.screen.BlitVTClipped(rv.vp.rect, vr, snap, pal.Text, rv.vp.bg, rv.vp.live)
+				}
+				if rv.vp.live && snap.CursorVisible {
+					cx := rv.vp.rect.X + snap.CursorX
+					cy := rv.vp.rect.Y + snap.CursorY
+					if rectSliceContains(rv.visRects, cx, cy) {
+						a.screen.SetCursor(cx, cy, true)
+					}
+				}
+				continue
+			}
+
+			// Secondary viewport: NEVER resizes the PTY, and renders a locked overlay
+			// strictly over the visible (unoccluded) region of this pane.
+			scrimBG := pal.Surface
+			if rv.vp.bg == pal.Surface {
+				scrimBG = pal.Bg
+			}
+			for _, vr := range rv.visRects {
+				a.screen.BlitVTScrimClipped(rv.vp.rect, vr, snap, pal.Muted, scrimBG, pal.Border)
+			}
+			if rv.bestVis.W > 0 && rv.bestVis.H > 0 {
+				a.drawLockedOverlayBadge(rv.bestVis, reason, pal)
+			}
+		}
+	}
+}
+
+func (a *App) drawTermViewportHeader(vp termViewport, isOwner bool, ownerReason string, screenRect, occ render.Rect, pal render.Palette) {
+	hdr := intersectRect(vp.headerRect, screenRect)
+	vis := subtractRect(hdr, occ)
+	if len(vis) == 0 {
+		return
+	}
+	text := "NON-LIVE · enter/i/a attach"
+	fg := pal.Amber
+	attrs := vt.AttrBold
+	if !isOwner {
+		text = "⊘ LOCKED · sized by " + ownerReason
+		fg = pal.Muted
+		attrs = vt.AttrBold
+	} else if vp.live {
+		text = "LIVE PTY · ctrl+a d detach"
+		fg = pal.Amber
+		attrs = vt.AttrBold
+	}
+	// Draw strictly into the leftmost visible strip of the header row so we never
+	// paint over an occluding overlay.
+	best := vis[0]
+	for _, vr := range vis[1:] {
+		if vr.W > best.W {
+			best = vr
+		}
+	}
+	a.screen.FillRect(best, ' ', fg, vp.headerBG, 0)
+	a.screen.DrawTruncated(best.X, best.Y, best.W, text, fg, vp.headerBG, attrs)
+}
+
+func (a *App) drawLockedOverlayBadge(vis render.Rect, reason string, pal render.Palette) {
+	candidates := []string{
+		" ⊘ LOCKED · " + reason + " ",
+		" ⊘ LOCKED ",
+		"⊘ LOCKED",
+		"⊘ LCK",
+		"⊘",
+	}
+	chosen := ""
+	chosenW := 0
+	for _, c := range candidates {
+		w := runewidth.StringWidth(c)
+		if w <= vis.W {
+			chosen = c
+			chosenW = w
+			break
+		}
+	}
+	if chosen == "" {
+		return
+	}
+	cy := vis.Y + vis.H/2
+	cx := vis.X + (vis.W-chosenW)/2
+	a.screen.DrawText(cx, cy, vis.X+vis.W-cx, chosen, pal.Amber, pal.SurfaceHi, vt.AttrBold)
+}
+
+func betterTermOwner(a, b resolvedViewport) bool {
+	if a.vp.live != b.vp.live {
+		return a.vp.live
+	}
+	if a.vp.inOverlay != b.vp.inOverlay {
+		return a.vp.inOverlay
+	}
+	aVis := a.visArea > 0
+	bVis := b.visArea > 0
+	if aVis != bVis {
+		return aVis
+	}
+	if a.vp.focused != b.vp.focused {
+		return a.vp.focused
+	}
+	aArea := a.vp.rect.W * a.vp.rect.H
+	bArea := b.vp.rect.W * b.vp.rect.H
+	if aArea != bArea {
+		return aArea > bArea
+	}
+	return a.order < b.order
+}
+
+func termOwnerReason(vp termViewport) string {
+	if vp.live {
+		return "live PTY"
+	}
+	if vp.inOverlay {
+		return "modal"
+	}
+	if vp.label != "" {
+		return vp.label
+	}
+	return "active pane"
+}
+
+func intersectRect(a, b render.Rect) render.Rect {
+	x0 := max(a.X, b.X)
+	y0 := max(a.Y, b.Y)
+	x1 := min(a.X+a.W, b.X+b.W)
+	y1 := min(a.Y+a.H, b.Y+b.H)
+	if x1 <= x0 || y1 <= y0 {
+		return render.Rect{}
+	}
+	return render.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+}
+
+// subtractRect decomposes a \ b into up to 4 disjoint visible rectangles covering
+// every cell in a that is not covered by b.
+func subtractRect(a, b render.Rect) []render.Rect {
+	if a.W <= 0 || a.H <= 0 {
+		return nil
+	}
+	if b.W <= 0 || b.H <= 0 {
+		return []render.Rect{a}
+	}
+	inter := intersectRect(a, b)
+	if inter.W <= 0 || inter.H <= 0 {
+		return []render.Rect{a}
+	}
+	var out []render.Rect
+	// Top strip (full width of a above inter)
+	if h := inter.Y - a.Y; h > 0 {
+		out = append(out, render.Rect{X: a.X, Y: a.Y, W: a.W, H: h})
+	}
+	// Bottom strip (full width of a below inter)
+	if by := inter.Y + inter.H; by < a.Y+a.H {
+		out = append(out, render.Rect{X: a.X, Y: by, W: a.W, H: (a.Y + a.H) - by})
+	}
+	// Left strip (between top and bottom, left of inter)
+	if w := inter.X - a.X; w > 0 {
+		out = append(out, render.Rect{X: a.X, Y: inter.Y, W: w, H: inter.H})
+	}
+	// Right strip (between top and bottom, right of inter)
+	if rx := inter.X + inter.W; rx < a.X+a.W {
+		out = append(out, render.Rect{X: rx, Y: inter.Y, W: (a.X + a.W) - rx, H: inter.H})
+	}
+	return out
+}
+
+// largestVisibleSubRect finds the largest single contiguous rectangle inside a \ b
+// (evaluating full-width horizontal strips and full-height vertical strips) for
+// placing a centered locked badge strictly inside the visible portion of a.
+func largestVisibleSubRect(a, b render.Rect) render.Rect {
+	if a.W <= 0 || a.H <= 0 {
+		return render.Rect{}
+	}
+	if b.W <= 0 || b.H <= 0 {
+		return a
+	}
+	inter := intersectRect(a, b)
+	if inter.W <= 0 || inter.H <= 0 {
+		return a
+	}
+	candidates := []render.Rect{
+		{X: a.X, Y: a.Y, W: a.W, H: inter.Y - a.Y},
+		{X: a.X, Y: inter.Y + inter.H, W: a.W, H: (a.Y + a.H) - (inter.Y + inter.H)},
+		{X: a.X, Y: a.Y, W: inter.X - a.X, H: a.H},
+		{X: inter.X + inter.W, Y: a.Y, W: (a.X + a.W) - (inter.X + inter.W), H: a.H},
+	}
+	var best render.Rect
+	for _, c := range candidates {
+		if c.W <= 0 || c.H <= 0 {
+			continue
+		}
+		if best.W <= 0 {
+			best = c
+			continue
+		}
+		cFits := c.W >= 8
+		bFits := best.W >= 8
+		if cFits != bFits {
+			if cFits {
+				best = c
+			}
+			continue
+		}
+		if c.W*c.H > best.W*best.H {
+			best = c
+		}
+	}
+	return best
+}
+
+func rectSliceContains(rects []render.Rect, x, y int) bool {
+	for _, r := range rects {
+		if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
+			return true
+		}
+	}
+	return false
+}

@@ -50,6 +50,7 @@ type formDropdown struct {
 	buf          *textedit.Buffer
 	idx          int
 	insertMode   bool
+	mode         filterMode
 	onConfirm    func(chosen []string)
 	onCancel     func()
 }
@@ -378,6 +379,7 @@ func (a *App) openFormDropdown(f *recordForm, fieldIdx int, multi bool) {
 	}
 
 	f.dropdown = newFormDropdown(fieldIdx, title, multi, false, items, sel, startIdx, nil, nil)
+	f.dropdown.setFilterMode(a.activeModalFilterMode())
 	a.ui.overlayInsert = true
 }
 
@@ -388,9 +390,12 @@ func newFormDropdown(fieldIdx int, title string, multiSelect, allowCreate bool, 
 	return &formDropdown{
 		fieldIdx: fieldIdx, title: title, multiSelect: multiSelect, allowCreate: allowCreate,
 		items: items, selected: selected, buf: textedit.New(""), idx: clampIdx(startIdx, len(items)),
-		insertMode: true, onConfirm: onConfirm, onCancel: onCancel,
+		insertMode: true, mode: filterModeFuzzy, onConfirm: onConfirm, onCancel: onCancel,
 	}
 }
+
+func (d *formDropdown) setFilterMode(m filterMode) { d.mode = parseFilterMode(string(m)) }
+func (d *formDropdown) filterMode() filterMode     { return parseFilterMode(string(d.mode)) }
 
 func (d *formDropdown) titleText() string              { return d.title }
 func (d *formDropdown) isMultiSelect() bool            { return d.multiSelect }
@@ -500,26 +505,11 @@ func (d *formDropdown) confirmCurrent() (createdTag bool, multiChosen []string, 
 }
 
 func (d *formDropdown) filtered() []pickerItem {
-	q := strings.ToLower(strings.TrimSpace(d.buf.String()))
+	q := strings.TrimSpace(d.buf.String())
 	if q == "" {
 		return d.items
 	}
-	var prefixHits, subHits, fuzzyHits []pickerItem
-	for _, it := range d.items {
-		lbl := strings.ToLower(it.label)
-		hay := strings.ToLower(it.label + " " + it.id + " " + it.detail + " " + it.badge)
-		if strings.HasPrefix(lbl, q) || strings.HasPrefix(strings.ToLower(it.id), q) {
-			prefixHits = append(prefixHits, it)
-		} else if strings.Contains(hay, q) {
-			subHits = append(subHits, it)
-		} else if fuzzySubseq(hay, q) {
-			fuzzyHits = append(fuzzyHits, it)
-		}
-	}
-	out := make([]pickerItem, 0, len(prefixHits)+len(subHits)+len(fuzzyHits)+1)
-	out = append(out, prefixHits...)
-	out = append(out, subHits...)
-	out = append(out, fuzzyHits...)
+	out := filterPickerItemsWithMode(d.items, d.filterMode(), q)
 	if d.allowCreate {
 		prefix, badge, _ := d.createMeta()
 		raw := strings.TrimSpace(strings.TrimLeft(d.buf.String(), prefix))
