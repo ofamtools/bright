@@ -200,6 +200,7 @@ type uiState struct {
 	statusIsErr         bool
 	leaderPending       bool
 	vimCount            int
+	termInputBuf        map[string][]rune
 
 	// Outliner inline task editing (Tasks Modal and [4] Tasks)
 	taskEditing bool
@@ -330,6 +331,7 @@ func newUIState() *uiState {
 		feedCardViews:     map[string]int{},
 		feedCardScroll:    map[string]int{},
 		feedPaneTurnIdx:   map[string]int{},
+		termInputBuf:      map[string][]rune{},
 		scrolls:           map[string]int{},
 		searchBuf:         textedit.New(""),
 		dataSearchBuf:     textedit.New(""),
@@ -930,13 +932,46 @@ func (a *App) isPaneAliveForFeed(paneID string) bool {
 	return false
 }
 
+// effectiveTurnTaskID resolves the live task associated with a turn's pane
+// (preferring the pane record's current taskId if reassigned) so Feed cards
+// immediately reflect pane edits.
+func (a *App) effectiveTurnTaskID(tr domain.Record) string {
+	if pid := tr.StringProp("paneId"); pid != "" {
+		if saved, ok := a.savedPaneByID(pid); ok {
+			if _, hasTask := saved.Props["taskId"]; hasTask {
+				if tid := strings.TrimSpace(saved.StringProp("taskId")); tid != "" {
+					return tid
+				}
+			}
+		}
+		if a.mux != nil {
+			if p, ok := a.mux.Get(pid); ok && strings.TrimSpace(p.TaskID) != "" {
+				return p.TaskID
+			}
+		}
+	}
+	return tr.StringProp("taskId")
+}
+
+func (a *App) isTurnOrPaneStarred(tr domain.Record) bool {
+	if tr.BoolProp("starred") {
+		return true
+	}
+	if pid := tr.StringProp("paneId"); pid != "" {
+		if saved, ok := a.savedPaneByID(pid); ok && saved.BoolProp("starred") {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) feedMatchingTurns() []domain.Record {
 	var out []domain.Record
 	for _, tr := range a.ui.cache.turns {
 		if a.ui.feedUnreadOnly && !tr.BoolProp("unread") {
 			continue
 		}
-		if a.ui.feedStarredOnly && !tr.BoolProp("starred") {
+		if a.ui.feedStarredOnly && !a.isTurnOrPaneStarred(tr) {
 			continue
 		}
 		if a.ui.feedActiveOnly {
@@ -950,7 +985,7 @@ func (a *App) feedMatchingTurns() []domain.Record {
 				continue
 			}
 		}
-		if a.ui.feedTaskOnly && a.ui.composerTaskID != "" && tr.StringProp("taskId") != a.ui.composerTaskID {
+		if a.ui.feedTaskOnly && a.ui.composerTaskID != "" && a.effectiveTurnTaskID(tr) != a.ui.composerTaskID {
 			continue
 		}
 		out = append(out, tr)

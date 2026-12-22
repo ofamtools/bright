@@ -580,9 +580,14 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	ctx := context.Background()
 	_, _ = s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
 
-	turns, err := s.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": info.ID}, Limit: 1})
+	turns, err := s.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": info.ID}})
 	if err == nil && len(turns) > 0 {
 		tr := turns[0]
+		for _, cand := range turns[1:] {
+			if cand.CreatedAt.After(tr.CreatedAt) || (cand.CreatedAt.Equal(tr.CreatedAt) && cand.ID > tr.ID) {
+				tr = cand
+			}
+		}
 		newStatus := tr.StringProp("status")
 		switch info.Status {
 		case "running":

@@ -740,7 +740,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 	found := false
 	if a.ui.activeTermPaneID != "" && a.mux != nil {
 		if p, ok := a.mux.Get(a.ui.activeTermPaneID); ok {
-			pane = p
+			pane = a.enrichPaneInfo(p)
 			found = true
 		}
 	}
@@ -750,7 +750,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 			panes = a.mux.List()
 		}
 		if len(panes) > 0 {
-			pane = panes[clampIdx(a.ui.agentIdx, len(panes))]
+			pane = a.enrichPaneInfo(panes[clampIdx(a.ui.agentIdx, len(panes))])
 			found = true
 		}
 	}
@@ -801,6 +801,78 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 	}
 	if len(k.Raw) > 0 {
 		_ = a.mux.Write(pane.ID, k.Raw)
+	}
+	a.trackLiveTerminalTurnInput(pane, k)
+}
+
+// trackLiveTerminalTurnInput mirrors submitted prompts/commands typed directly
+// inside a live PTY into Feed turn records so Feed stays live even when the user
+// interacts directly with the terminal instead of the Feed composer.
+func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
+	if a.store == nil || pane.ID == "" {
+		return
+	}
+	if a.ui.termInputBuf == nil {
+		a.ui.termInputBuf = map[string][]rune{}
+	}
+	buf := a.ui.termInputBuf[pane.ID]
+	switch k.Name {
+	case "enter":
+		submitted := strings.TrimSpace(string(buf))
+		delete(a.ui.termInputBuf, pane.ID)
+		if len([]rune(submitted)) < 2 {
+			return
+		}
+		props := map[string]any{
+			"title":   truncateTitle(submitted, 64),
+			"prompt":  submitted,
+			"status":  "working",
+			"harness": cmp.Or(pane.Harness, "shell"),
+			"paneId":  pane.ID,
+			"unread":  true,
+		}
+		if pane.TaskID != "" {
+			props["taskId"] = pane.TaskID
+		}
+		if tr, err := a.store.Create(context.Background(), "turn", "", props); err == nil {
+			if a.ui.feedPaneTurnIdx == nil {
+				a.ui.feedPaneTurnIdx = map[string]int{}
+			}
+			a.ui.feedPaneTurnIdx[pane.ID] = 0
+			if a.ui.overlay == overlayCard && a.ui.cardModalRef.Kind == "turn" {
+				a.ui.cardModalRef = tr.Ref()
+			}
+		}
+		return
+	case "backspace":
+		if len(buf) > 0 {
+			a.ui.termInputBuf[pane.ID] = buf[:len(buf)-1]
+		}
+		return
+	case "ctrl+u", "ctrl+c", "esc":
+		delete(a.ui.termInputBuf, pane.ID)
+		return
+	case "ctrl+w":
+		for len(buf) > 0 && (buf[len(buf)-1] == ' ' || buf[len(buf)-1] == '\t') {
+			buf = buf[:len(buf)-1]
+		}
+		for len(buf) > 0 && buf[len(buf)-1] != ' ' && buf[len(buf)-1] != '\t' {
+			buf = buf[:len(buf)-1]
+		}
+		a.ui.termInputBuf[pane.ID] = buf
+		return
+	}
+	if k.Rune != 0 && !strings.HasPrefix(k.Name, "ctrl+") && !strings.HasPrefix(k.Name, "alt+") {
+		a.ui.termInputBuf[pane.ID] = append(buf, k.Rune)
+		return
+	}
+	if len(k.Raw) > 0 && k.Raw[0] >= 0x20 && !strings.ContainsRune(string(k.Raw), '\x1b') {
+		for _, r := range string(k.Raw) {
+			if r >= 0x20 && r != 0x7f {
+				buf = append(buf, r)
+			}
+		}
+		a.ui.termInputBuf[pane.ID] = buf
 	}
 }
 

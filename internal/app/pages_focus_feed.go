@@ -249,7 +249,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		}
 		hx = a.screen.DrawText(hx, y+1, 2, dot, pal.SemanticColor(status), bg, vt.AttrBold)
 
-		taskLbl := a.taskTitleByID(tr.StringProp("taskId"))
+		taskLbl := a.taskTitleByID(a.effectiveTurnTaskID(tr))
 		if taskLbl != "" {
 			hx = a.screen.DrawTruncated(hx, y+1, 28, "◆ "+taskLbl, pal.Text, bg, vt.AttrBold) + 2
 		}

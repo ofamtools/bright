@@ -582,3 +582,80 @@ func TestEditedPaneTitleUpdatesAgentsPageAndSurvivesStateChange(t *testing.T) {
 		t.Fatalf("focusedRecord on Agents = %+v (ok=%v), want title 'Renamed Worker'", rec, ok)
 	}
 }
+
+func TestLiveTerminalInputAndPaneEditsUpdateFeed(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	tk1, _ := st.Create(ctx, "task", "task-orig", map[string]any{"title": "Original Task", "status": "in_progress"})
+	tk2, _ := st.Create(ctx, "task", "task-reassigned", map[string]any{"title": "Reassigned Task", "status": "in_progress"})
+	_, _ = st.Create(ctx, "pane", "pane-live-1", map[string]any{
+		"title":     "Live Worker",
+		"harness":   "claude",
+		"runStatus": "running",
+		"taskId":    tk1.ID,
+	})
+	_, _ = st.Create(ctx, "turn", "tr-old", map[string]any{
+		"title":   "Old frozen turn",
+		"prompt":  "Old prompt",
+		"summary": "Old frozen summary",
+		"paneId":  "pane-live-1",
+		"taskId":  tk1.ID,
+		"status":  "done",
+	})
+
+	cat := catalog.NewDefault()
+	tm := &trackingMux{
+		hubMux: hubMux{
+			panes: []mux.PaneInfo{
+				{ID: "pane-live-1", Title: "Live Worker", Harness: "claude", Status: "running", Alive: true, TaskID: tk1.ID},
+			},
+			recent: map[string][]string{
+				"pane-live-1": {"LIVE_STREAM_OUTPUT_LINE"},
+			},
+		},
+	}
+	pipe := pipeline.NewEngine(st, tm, nil)
+	disp := dispatch.New(st, cat, tm, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: tm, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(150, 40)
+	a.ui.page = pageFeed
+	a.refreshCacheIfNeeded()
+
+	// 1. Attach to the live terminal and type a new prompt + Enter.
+	a.attachLivePane("pane-live-1")
+	for _, r := range "follow up from live tty" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r, Raw: []byte(string(r))})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter", Raw: []byte{'\r'}})
+	// Detach with ctrl+a d.
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a", Raw: []byte{0x01}})
+	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd', Raw: []byte{'d'}})
+
+	// 2. Also edit the pane's title, taskId, and starred in store.
+	_, _ = st.Patch(ctx, domain.Ref{Kind: "pane", ID: "pane-live-1"}, map[string]any{
+		"title":   "Renamed Live Pane",
+		"taskId":  tk2.ID,
+		"starred": true,
+	})
+
+	a.refreshCacheIfNeeded()
+	turns := a.filteredTurns()
+	if len(turns) != 1 || turns[0].StringProp("prompt") != "follow up from live tty" {
+		t.Fatalf("expected Feed to show newly typed live-terminal turn, got %+v", turns)
+	}
+
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+	scr := screenText(a)
+	for _, want := range []string{"follow up from live tty", "LIVE_STREAM_OUTPUT_LINE", "Renamed Live Pane", "Reassigned Task", "★"} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("Feed frame missing %q after live terminal input & pane edit:\n%s", want, scr)
+		}
+	}
+}

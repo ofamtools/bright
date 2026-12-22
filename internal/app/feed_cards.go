@@ -284,11 +284,11 @@ func (a *App) summaryLinesForTurn(tr domain.Record, width int) []string {
 	if src == "" {
 		prompt := strings.TrimSpace(tr.StringProp("prompt"))
 		resp := strings.TrimSpace(tr.StringProp("response"))
-		if resp == "" {
-			if pid := tr.StringProp("paneId"); pid != "" && a.mux != nil {
-				if tail, err := a.mux.RecentLines(pid, 3); err == nil && len(tail) > 0 {
-					resp = strings.Join(tail, "\n")
-				}
+		pid := tr.StringProp("paneId")
+		liveRunning := pid != "" && (a.effectiveCardStatus(tr) == "running" || a.effectiveCardStatus(tr) == "working")
+		if (resp == "" || liveRunning) && pid != "" && a.mux != nil {
+			if tail, err := a.mux.RecentLines(pid, 3); err == nil && len(tail) > 0 {
+				resp = strings.Join(tail, "\n")
 			}
 		}
 		if prompt != "" && resp != "" {
@@ -397,7 +397,7 @@ func (a *App) drawFeedGutter(r render.Rect, tr domain.Record, selected bool, vie
 	gw := max(1, r.W-1)
 	// Row 0: status dot + star glyph
 	a.screen.DrawText(gx, r.Y+1, 2, dot, stCol, bg, vt.AttrBold)
-	if tr.BoolProp("starred") && gw >= 4 {
+	if a.isTurnOrPaneStarred(tr) && gw >= 4 {
 		a.screen.DrawText(gx+2, r.Y+1, 2, "★", pal.Amber, bg, vt.AttrBold)
 	}
 	// Row 1: short status code
@@ -517,7 +517,7 @@ func (a *App) drawFeedPrimaryCard(box render.Rect, tr domain.Record, selected bo
 			rightEnd--
 		}
 	}
-	if taskLbl := a.taskTitleByID(tr.StringProp("taskId")); taskLbl != "" {
+	if taskLbl := a.taskTitleByID(a.effectiveTurnTaskID(tr)); taskLbl != "" {
 		hx = a.screen.DrawTruncated(hx, box.Y+1, min(iw/2, max(6, rightEnd-hx)), "◆ "+taskLbl, pal.Amber, bg, vt.AttrBold) + 1
 	}
 	if pTitle := a.paneTitleByID(tr.StringProp("paneId")); pTitle != "" && hx < rightEnd-4 {
@@ -751,7 +751,7 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 
 	// Header row: Task badge + Pane label + Pane Status + Turn Pager + Star
 	hx := x
-	if taskLbl := a.taskTitleByID(rec.StringProp("taskId")); taskLbl != "" {
+	if taskLbl := a.taskTitleByID(a.effectiveTurnTaskID(rec)); taskLbl != "" {
 		hx = a.screen.DrawBadge(hx, y, maxX, "◆ "+truncateTitle(taskLbl, 24), pal.Bg, pal.Amber, true) + 1
 	}
 	title := rec.Title()
@@ -767,7 +767,7 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 			hx = a.screen.DrawBadge(hx, y, maxX, fmt.Sprintf("‹%d/%d› h/l", len(pTurns)-pOff, len(pTurns)), pal.Bg, pal.Cyan, true) + 1
 		}
 	}
-	if rec.BoolProp("starred") {
+	if a.isTurnOrPaneStarred(rec) {
 		hx = a.screen.DrawText(hx, y, 2, "★", pal.Amber, pal.Surface, vt.AttrBold) + 1
 	}
 	y++
