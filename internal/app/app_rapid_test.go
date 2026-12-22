@@ -102,7 +102,12 @@ func (m *appMachine) Resize(t *rapid.T) {
 }
 
 func (m *appMachine) UnwindWithEsc(t *rapid.T) {
-	// Never-Trapped Invariant: at most 4 Esc presses from ANY state must return
+	// Live PTY passthrough detaches via leader `ctrl+a d` (raw Esc passes through to the PTY).
+	if m.app.ui.majorMode == "terminal" {
+		m.app.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
+		m.app.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
+	}
+	// Never-Trapped Invariant: at most 4 Esc presses from ANY non-PTY state must return
 	// to a clean non-overlay normal browsing state (never trapped in an overlay/insert mode).
 	for i := 0; i < 4; i++ {
 		m.app.HandleKeyForTest(keymap.Key{Name: "esc"})

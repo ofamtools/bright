@@ -185,6 +185,11 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 	cleanProps := make(map[string]any, len(props))
 	maps.Copy(cleanProps, props)
+	if _, explicitTags := cleanProps["tags"]; !explicitTags {
+		if autoTags := domain.AutoTagsForKind(kind); len(autoTags) > 0 {
+			cleanProps["tags"] = autoTags
+		}
+	}
 	label := s.LabelPropForKind(ctx, kind)
 	if _, explicit := cleanProps[label]; !explicit {
 		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
@@ -256,7 +261,11 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 func (s *Store) Upsert(ctx context.Context, kind, id string, props map[string]any) (domain.Record, error) {
 	if _, err := s.Get(ctx, domain.Ref{Kind: kind, ID: id}); err != nil {
 		if errors.Is(err, ErrNotFound) {
-			return s.Create(ctx, kind, id, props)
+			rec, cerr := s.Create(ctx, kind, id, props)
+			if cerr != nil && strings.Contains(cerr.Error(), "UNIQUE constraint failed") {
+				return s.Patch(ctx, domain.Ref{Kind: kind, ID: id}, props)
+			}
+			return rec, cerr
 		}
 		return domain.Record{}, err
 	}

@@ -562,6 +562,11 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
+	if a.ui.overlay == overlayCard {
+		a.handleCardModalKey(k)
+		return
+	}
+
 	mode := a.inputMode()
 	if mode != "normal" {
 		if k.Name == "esc" {
@@ -649,19 +654,37 @@ func (a *App) handleKey(k keymap.Key) {
 }
 
 func (a *App) handleTerminalKey(k keymap.Key) {
-	panes := a.mux.List()
-	if len(panes) == 0 {
+	var pane mux.PaneInfo
+	found := false
+	if a.ui.activeTermPaneID != "" && a.mux != nil {
+		if p, ok := a.mux.Get(a.ui.activeTermPaneID); ok {
+			pane = p
+			found = true
+		}
+	}
+	if !found && a.mux != nil {
+		panes := a.visibleWorkspacePanes()
+		if len(panes) == 0 {
+			panes = a.mux.List()
+		}
+		if len(panes) > 0 {
+			pane = panes[clampIdx(a.ui.agentIdx, len(panes))]
+			found = true
+		}
+	}
+	if !found {
+		a.ui.activeTermPaneID = ""
 		a.ui.majorMode = "normal"
 		a.ui.leaderPending = false
 		return
 	}
-	pane := panes[clampIdx(a.ui.agentIdx, len(panes))]
 
 	if a.ui.leaderPending {
 		a.ui.leaderPending = false
 		switch k.Name {
 		case "d", "esc":
 			a.ui.majorMode = "normal"
+			a.ui.activeTermPaneID = ""
 			a.resetPrefixes()
 			a.setStatus("Detached from "+pane.Title, false)
 			return
@@ -671,6 +694,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		default:
 			// Universal leader fallthrough: evaluate key as if in outside normal mode!
 			a.ui.majorMode = "normal"
+			a.ui.activeTermPaneID = ""
 			a.handleNormalKey(k)
 			if a.ui.page == pageAgents && a.ui.overlay == overlayNone {
 				// Stay detached if user switched page/opened overlay; otherwise stay normal or let them reattach.
@@ -865,7 +889,14 @@ func (a *App) handleNormalKey(k keymap.Key) {
 
 		// Horizontal & word Vim motions on Feed composer buffer when in NORMAL mode.
 		// Keep `e` free so `record.set` works consistently on EVERY page!
+		// When a Feed card is in PTY preview view (3/3), enter/i/a attach live PTY (non-live by default).
 		if !a.ui.tasksDrawerFocus && a.ui.page == pageFeed {
+			if rec, ok := a.focusedRecord(); ok && rec.Kind == "turn" && a.cardViewMode(rec) == feedViewPTY && !a.ui.dots.HasFocus() {
+				if k.Name == "i" || k.Name == "a" || k.Name == "enter" {
+					a.attachLivePane(rec.StringProp("paneId"))
+					return
+				}
+			}
 			switch k.Name {
 			case "i", "a", "A", "C", "D", "x", "u", "w", "b":
 				cnt := a.takeVimCount(1)
@@ -1192,6 +1223,12 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		})
 		return
 
+	case "turn.reply":
+		if domain.FormatValue(args["text"]) == "" && ok && rec.Kind == "turn" {
+			a.startFeedReply(rec)
+			return
+		}
+
 	case "question.answer":
 		if !ok || rec.Kind != "question" {
 			return
@@ -1288,7 +1325,23 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 }
 
 func (a *App) openSpawnDialog() {
-	a.actionForm("pane.spawn", nil)
+	var preset map[string]any
+	if rec, ok := a.focusedRecord(); ok {
+		parentPaneID := ""
+		switch rec.Kind {
+		case "pane":
+			parentPaneID = rec.ID
+		case "turn":
+			parentPaneID = rec.StringProp("paneId")
+		}
+		if parentPaneID != "" {
+			preset = map[string]any{"parentId": parentPaneID}
+			if tid := rec.StringProp("taskId"); tid != "" {
+				preset["taskId"] = tid
+			}
+		}
+	}
+	a.actionForm("pane.spawn", preset)
 }
 func (a *App) runAction(actionID string, args map[string]any) {
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
@@ -1420,13 +1473,32 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.quit.Store(true)
 		return dispatch.Result{Message: "Quitting bright"}, true, nil
 	case "pane.attach":
-		panes := a.mux.List()
+		panes := a.visibleWorkspacePanes()
+		if len(panes) == 0 && a.mux != nil {
+			panes = a.mux.List()
+		}
 		if len(panes) == 0 {
 			return dispatch.Result{}, true, fmt.Errorf("no live panes to attach (press n to spawn)")
 		}
-		a.ui.page = pageAgents
+		target := panes[clampIdx(a.ui.agentIdx, len(panes))]
+		if id := domain.FormatValue(args["id"]); id != "" {
+			if p, ok := a.mux.Get(id); ok {
+				target = p
+			}
+		}
+		if a.ui.overlay != overlayCard && a.ui.page != pageFeed {
+			a.ui.page = pageAgents
+		}
+		a.ui.activeTermPaneID = target.ID
 		a.ui.majorMode = "terminal"
-		return dispatch.Result{Message: "Attached live PTY (ctrl+a d to detach)"}, true, nil
+		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (ctrl+a d to detach)"}, true, nil
+	case "pane.cycle_view":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "pane" {
+			return dispatch.Result{}, true, fmt.Errorf("no focused pane")
+		}
+		next := a.cycleCardView(rec)
+		return dispatch.Result{Message: "Pane view -> " + cardViewLabel(next)}, true, nil
 	case "pane.zoom":
 		a.ui.agentZoom = !a.ui.agentZoom
 		return dispatch.Result{Message: fmt.Sprintf("Pane zoom=%v", a.ui.agentZoom)}, true, nil
@@ -1444,9 +1516,16 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		a.ui.muxLayout = next
 		return dispatch.Result{Message: "Mux layout -> " + next}, true, nil
-	case "turn.toggle_expand":
+	case "turn.cycle_view":
+		rec, ok := a.focusedRecord()
+		if !ok || rec.Kind != "turn" {
+			return dispatch.Result{}, true, fmt.Errorf("no focused turn")
+		}
+		next := a.cycleCardView(rec)
+		return dispatch.Result{Message: "Card view -> " + cardViewLabel(next)}, true, nil
+	case "turn.toggle_expand", "pane.toggle_expand":
 		a.toggleFeedExpand()
-		return dispatch.Result{Message: "Toggled Feed card expand"}, true, nil
+		return dispatch.Result{Message: "Toggled expanded card modal"}, true, nil
 	case "artifacts.browse":
 		a.openArtifactsPickerForFocused()
 		return dispatch.Result{Message: "Opened artifacts picker"}, true, nil
@@ -1513,7 +1592,16 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 
 func (a *App) toggleFeedExpand() {
 	rec, ok := a.focusedRecord()
-	if !ok || rec.Kind != "turn" {
+	if !ok || (rec.Kind != "turn" && rec.Kind != "pane") {
+		return
+	}
+	if a.ui.page == pageFeed || rec.Kind == "pane" {
+		if a.ui.overlay == overlayCard && a.ui.cardModalRef == rec.Ref() {
+			a.closeCardModal()
+			a.setStatus("Collapsed "+rec.ID, false)
+			return
+		}
+		a.openCardModal(rec)
 		return
 	}
 	a.ui.feedExpanded[rec.ID] = !a.ui.feedExpanded[rec.ID]
@@ -1716,13 +1804,13 @@ func (a *App) insertTaskRelative(above bool) {
 	}
 
 	// Create the new blank task in the store.
+	// Leave harness unset so the task inherits setting:agent.default_harness dynamically.
 	newRec, err := a.store.Create(ctx, "task", "", map[string]any{
 		"title":    "",
 		"status":   "todo",
 		"priority": "p1",
 		"level":    level,
 		"parentId": parentID,
-		"harness":  "claude",
 	})
 	if err != nil {
 		a.setStatus("Create task failed: "+err.Error(), true)
@@ -1810,9 +1898,20 @@ func (a *App) taskPickerItems(includeAll bool) []pickerItem {
 }
 
 func (a *App) openTaskPickerForFeed() {
-	a.openPicker("Pick Task for Prompt", "Type to fuzzy-filter hundreds of tasks", a.taskPickerItems(false), func(it pickerItem) {
+	items := append([]pickerItem{{
+		id:     "",
+		label:  "None (no task)",
+		badge:  "NONE",
+		detail: "Send without linking a task (resets to none after submit)",
+		color:  "muted",
+	}}, a.taskPickerItems(false)...)
+	a.openPicker("Pick Task for Prompt", "Choose None or fuzzy-filter tasks (resets after submit)", items, func(it pickerItem) {
 		a.ui.composerTaskID = it.id
-		a.setStatus("Feed task -> "+strings.TrimSpace(it.label), false)
+		if it.id == "" {
+			a.setStatus("Feed task -> none", false)
+		} else {
+			a.setStatus("Feed task -> "+strings.TrimSpace(it.label), false)
+		}
 	})
 }
 
@@ -1833,14 +1932,44 @@ func (a *App) openTargetPickerForFeed() {
 			color:  p.Status,
 		})
 	}
-	a.openPicker("Pick Target Pane", "Fuzzy search live panes", items, func(it pickerItem) {
+	a.openPicker("Pick Target Pane (1 prompt)", "Fuzzy search live panes (resets to New pane after send · r replies)", items, func(it pickerItem) {
 		a.ui.composerTgt = it.id
 		if it.id == "" {
 			a.setStatus("Target -> New pane", false)
 		} else {
-			a.setStatus("Target -> "+it.label, false)
+			a.setStatus("Target -> "+it.label+" (1 prompt)", false)
 		}
 	})
+}
+
+func (a *App) startFeedReply(rec domain.Record) {
+	paneID := rec.StringProp("paneId")
+	if rec.Kind == "pane" {
+		paneID = rec.ID
+	}
+	taskID := rec.StringProp("taskId")
+	livePane := false
+	if paneID != "" {
+		if a.mux == nil {
+			livePane = true
+		} else if p, ok := a.mux.Get(paneID); ok && p.Alive {
+			livePane = true
+		}
+	}
+	if a.ui.overlay == overlayCard {
+		a.closeCardModal()
+	}
+	a.ui.tasksDrawerFocus = false
+	a.ui.page = pageFeed
+	a.ui.composerTaskID = taskID
+	if livePane {
+		a.ui.composerTgt = paneID
+		a.setStatus("Replying to "+a.paneTitleByID(paneID)+" (1 prompt — resets to New pane after send)", false)
+	} else {
+		a.ui.composerTgt = ""
+		a.setStatus("Original pane exited — replying in New pane", false)
+	}
+	a.ui.majorMode = "insert"
 }
 
 func (a *App) openProfilePickerForFeed() {
@@ -2077,6 +2206,11 @@ func (a *App) submitFeedPrompt() {
 		}
 		a.ui.composerBuf.Clear()
 		a.ui.composerDraft = ""
+		a.ui.composerTgt = ""
+		a.ui.composerTaskID = ""
+		a.ui.feedIdx = 0
+		a.ui.feedScroll = 0
+		a.ui.feedSignalsView = false
 		a.saveComposerDraft()
 		a.setStatus(res.Message, false)
 		return
@@ -2084,7 +2218,7 @@ func (a *App) submitFeedPrompt() {
 	prof := a.activeProfile()
 	harness := prof.StringProp("harness")
 	if harness == "" {
-		harness = "claude"
+		harness = a.defaultHarness()
 	}
 	taskID := a.ui.composerTaskID
 	// If composer is empty, spawn a clean interactive session with an empty prompt ("") —
@@ -2118,9 +2252,11 @@ func (a *App) submitFeedPrompt() {
 		a.ui.composerDraft = ""
 		a.saveComposerDraft()
 	}
-	if pRec, ok := res.Data.(domain.Record); ok {
-		a.ui.composerTgt = pRec.ID
-	}
+	a.ui.composerTgt = ""
+	a.ui.composerTaskID = ""
+	a.ui.feedIdx = 0
+	a.ui.feedScroll = 0
+	a.ui.feedSignalsView = false
 	a.setStatus(res.Message, false)
 }
 

@@ -46,10 +46,10 @@ func TestUniversalTaggingAndQueueUnloading(t *testing.T) {
 		t.Fatalf("tag.add custom: %v", err)
 	}
 
-	// Verify custom tag record was auto-created and relation edge exists.
+	// Verify custom tag record was auto-created and relation edges exist (auto #task + 2 explicit tags).
 	reloadedHigh, _ := st.Get(ctx, tHigh.Ref())
-	if !reloadedHigh.HasTag("queue:quick") || !reloadedHigh.HasTag("custom:qa") {
-		t.Fatalf("expected both tags on tHigh, got %v", reloadedHigh.Tags())
+	if !reloadedHigh.HasTag("task") || !reloadedHigh.HasTag("queue:quick") || !reloadedHigh.HasTag("custom:qa") {
+		t.Fatalf("expected task, queue:quick, and custom:qa tags on tHigh, got %v", reloadedHigh.Tags())
 	}
 	rels, _ := st.Related(ctx, tHigh.Ref(), "tagged")
 	taggedEdges := 0
@@ -58,8 +58,8 @@ func TestUniversalTaggingAndQueueUnloading(t *testing.T) {
 			taggedEdges++
 		}
 	}
-	if taggedEdges != 2 {
-		t.Fatalf("expected 2 tagged relation edges, got %d", taggedEdges)
+	if taggedEdges != 3 {
+		t.Fatalf("expected 3 tagged relation edges (auto #task + 2 added), got %d", taggedEdges)
 	}
 
 	// Verify Store.List Query{Tag: "queue:quick"} returns both tasks.

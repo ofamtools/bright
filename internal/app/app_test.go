@@ -176,19 +176,23 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 
-	// Expand focused Feed card with space and verify expanded state renders cleanly
+	// Expand focused Feed card with space -> opens 70%x70% card modal; space collapses it cleanly
 	rec, ok := a.focusedRecord()
 	if !ok {
 		t.Fatal("expected focused turn on Feed")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
-	if !a.ui.feedExpanded[rec.ID] {
-		t.Fatalf("expected turn %s expanded after space", rec.ID)
+	if a.ui.overlay != overlayCard || !a.ui.feedExpanded[rec.ID] {
+		t.Fatalf("expected turn %s expanded in card modal after space, overlay=%s", rec.ID, a.ui.overlay)
 	}
 	sink.Reset()
 	a.RenderFrame(&sink)
 	if !strings.Contains(sink.String(), "space collapse") {
-		t.Fatalf("expected expanded card hint in rendered Feed")
+		t.Fatalf("expected expanded card hint in rendered Feed modal")
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected space to collapse card modal, got overlay=%s", a.ui.overlay)
 	}
 
 	// Open fuzzy Task Picker on Feed via `p`, type "outliner", hit enter -> selects task-08!

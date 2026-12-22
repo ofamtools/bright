@@ -35,6 +35,44 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		return err
 	}
 
+	// Non-destructively upgrade legacy builtin `spec.turn.toggle_star` (f -> universal `*` via record.toggle_star)
+	// so existing databases never clash with `f` (turn.cycle_view).
+	if oldStar, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.turn.toggle_star"}); err == nil {
+		if oldStar.BoolProp("builtin") && oldStar.StringProp("key") == "f" {
+			_ = s.Delete(ctx, oldStar.Ref())
+		}
+	}
+	// Non-destructively ensure existing `noun:pane` records expose `parentProp: "parentId"`.
+	if paneNoun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: "pane"}); err == nil && paneNoun.StringProp("parentProp") == "" {
+		patch := map[string]any{"parentProp": "parentId"}
+		sc := paneNoun.NounSchema()
+		if _, hasParent := sc.PropertySpec("parentId"); !hasParent {
+			if rawProps, ok := paneNoun.Props["properties"].([]any); ok {
+				patch["properties"] = append(rawProps, domain.PropertySpec{Name: "parentId", Type: domain.PropRef, TargetKind: "pane"})
+			}
+		}
+		_, _ = s.Patch(ctx, paneNoun.Ref(), patch)
+	}
+
+	// Non-destructively remove legacy hardcoded `default: "claude"` on `harness` properties
+	// of `noun:task` and `noun:schedule` so new records inherit `setting:agent.default_harness`.
+	for _, nounID := range []string{"task", "schedule"} {
+		if nRec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: nounID}); err == nil {
+			if rawProps, ok := nRec.Props["properties"].([]any); ok {
+				changed := false
+				for _, item := range rawProps {
+					if m, ok := item.(map[string]any); ok && m["name"] == "harness" && m["default"] == "claude" {
+						delete(m, "default")
+						changed = true
+					}
+				}
+				if changed {
+					_, _ = s.Patch(ctx, nRec.Ref(), map[string]any{"properties": rawProps})
+				}
+			}
+		}
+	}
+
 	for _, b := range catalog.BuiltinBindings() {
 		if err := ensure(ctx, s, "binding", b.ID, map[string]any{
 			"key": b.Key, "mode": b.Mode, "action": b.Action, "when": b.When,
@@ -180,6 +218,14 @@ func seedDefaultTags(ctx context.Context, s *Store) error {
 			},
 		},
 		{
+			id: "tag-ai",
+			props: map[string]any{
+				"name":        "ai",
+				"color":       "cyan",
+				"description": "Auto-applied to AI agent panes, turns, and prompts",
+			},
+		},
+		{
 			id: "tag-urgent",
 			props: map[string]any{
 				"name":        "urgent",
@@ -289,7 +335,7 @@ func seedDefaultPipelines(ctx context.Context, s *Store) error {
 			"args":   map[string]any{"kind": "task", "id": "{{taskId}}", "key": "status", "value": "in_progress"},
 		},
 		{
-			"id": "d2-agent", "name": "Dispatch Agent", "kind": "agent", "harness": "claude",
+			"id": "d2-agent", "name": "Dispatch Agent", "kind": "agent",
 			"prompt": "Work on task: {{taskTitle}} ({{taskId}}). Review notes and subtasks below, implement cleanly, verify with tests, and summarize results.",
 		},
 	}
@@ -443,7 +489,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "priority", Type: domain.PropEnum, Options: []string{"p0", "p1", "p2", "p3"}, Default: "p1"},
 				{Name: "level", Type: domain.PropInt, Default: 1},
 				{Name: "parentId", Type: domain.PropRef, TargetKind: "task"},
-				{Name: "harness", Type: domain.PropRef, TargetKind: "harness", Default: "claude"},
+				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
 				{Name: "cwd", Type: domain.PropPath},
 				{Name: "notes", Type: domain.PropText},
 				{Name: "starred", Type: domain.PropBool, Default: false},
@@ -457,6 +503,7 @@ func defaultNouns() []domain.NounSchema {
 			Color:       "violet",
 			Description: "Live multiplexed PTY sessions running CLI AI agents or shells.",
 			MinorMode:   "minor.pane",
+			ParentProp:  "parentId",
 			Columns:     []string{"title", "harness", "model", "runStatus", "cwd"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
@@ -466,8 +513,10 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "command", Type: domain.PropString},
 				{Name: "cwd", Type: domain.PropPath},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "parentId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "unread", Type: domain.PropBool, Default: false},
 				{Name: "pinned", Type: domain.PropBool, Default: false},
+				{Name: "starred", Type: domain.PropBool, Default: false},
 			},
 		},
 		{
@@ -769,7 +818,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "maxRuns", Type: domain.PropInt, Default: 0},
 				{Name: "runCount", Type: domain.PropInt, Default: 0},
 				{Name: "action", Type: domain.PropString, Default: "pane.spawn"},
-				{Name: "harness", Type: domain.PropRef, TargetKind: "harness", Default: "claude"},
+				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
 				{Name: "prompt", Type: domain.PropText},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
@@ -1352,6 +1401,28 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "int",
 			"category":    "layout",
 			"description": "Percentage of terminal height used by modal dialogs, pickers, and forms (30–95).",
+		},
+		"ui.expand_modal_width_pct": {
+			"title":       "Expanded Card Modal Width (%)",
+			"value":       70,
+			"valueType":   "int",
+			"category":    "layout",
+			"description": "Percentage of terminal width used when expanding a Feed card or pane modal (40–95).",
+		},
+		"ui.expand_modal_height_pct": {
+			"title":       "Expanded Card Modal Height (%)",
+			"value":       70,
+			"valueType":   "int",
+			"category":    "layout",
+			"description": "Percentage of terminal height used when expanding a Feed card or pane modal (40–95).",
+		},
+		"ui.feed_layout": {
+			"title":       "Feed Card Layout",
+			"value":       "columns",
+			"valueType":   "enum",
+			"options":     []string{"columns", "stacked"},
+			"category":    "layout",
+			"description": "Feed row layout: columns (gutter + 40% card + side-shell + extra-pane dots) or stacked.",
 		},
 		"ui.questions_grouped": {
 			"title":       "Group Questions on Questions Page",

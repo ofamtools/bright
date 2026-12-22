@@ -99,6 +99,22 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.%s", rec.Ref(), key), Data: rec}, nil
 
+	case "record.toggle_star":
+		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
+		if ref.IsZero() {
+			return Result{}, errors.New("kind and id are required")
+		}
+		rec, err := d.store.Get(ctx, ref)
+		if err != nil {
+			return Result{}, err
+		}
+		next := !rec.BoolProp("starred")
+		updated, err := d.store.SetProperty(ctx, rec.Ref(), "starred", next)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s starred=%v", rec.Ref(), next), Data: updated}, nil
+
 	case "record.delete":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
 		permanent := boolArg(args, "permanent", false)
@@ -730,6 +746,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		cmdOverride := strArg(args, "command")
 		cwd := strArg(args, "cwd")
 		taskID := strArg(args, "taskId")
+		parentID := strArg(args, "parentId")
 		prompt := strArg(args, "prompt")
 
 		var paneRec domain.Record
@@ -751,7 +768,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			if err != nil {
 				return Result{}, err
 			}
-			paneRec, err = d.store.Upsert(ctx, "pane", info.ID, map[string]any{
+			paneProps := map[string]any{
 				"title":     info.Title,
 				"harness":   info.Harness,
 				"model":     info.Model,
@@ -759,7 +776,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				"command":   info.Command,
 				"cwd":       info.Cwd,
 				"taskId":    taskID,
-			})
+			}
+			if parentID != "" {
+				paneProps["parentId"] = parentID
+			}
+			paneRec, err = d.store.Upsert(ctx, "pane", info.ID, paneProps)
 			if err != nil {
 				return Result{}, err
 			}
@@ -772,7 +793,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				title = h.Title
 			}
 			var err error
-			paneRec, err = d.store.Create(ctx, "pane", "", map[string]any{
+			paneProps := map[string]any{
 				"title":     title,
 				"harness":   harness,
 				"model":     h.Model,
@@ -780,7 +801,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				"command":   h.Binary,
 				"cwd":       cwd,
 				"taskId":    taskID,
-			})
+			}
+			if parentID != "" {
+				paneProps["parentId"] = parentID
+			}
+			paneRec, err = d.store.Create(ctx, "pane", "", paneProps)
 			if err != nil {
 				return Result{}, err
 			}
@@ -789,7 +814,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			_, _ = d.store.Relate(ctx, paneRec.Ref(), "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
 		if prompt != "" {
-			_, _ = d.store.Create(ctx, "turn", "", map[string]any{
+			if _, err := d.store.Create(ctx, "turn", "", map[string]any{
 				"role":    "user",
 				"status":  "working",
 				"harness": harness,
@@ -797,7 +822,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				"paneId":  paneRec.ID,
 				"taskId":  taskID,
 				"unread":  true,
-			})
+			}); err != nil {
+				return Result{}, fmt.Errorf("record feed turn for %s: %w", paneRec.ID, err)
+			}
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Data: paneRec}, nil
 
@@ -844,7 +871,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			}
 		}
 		paneRec, _ := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: id})
-		turnRec, _ := d.store.Create(ctx, "turn", "", map[string]any{
+		turnRec, err := d.store.Create(ctx, "turn", "", map[string]any{
 			"role":    "user",
 			"status":  "working",
 			"harness": paneRec.StringProp("harness"),
@@ -853,6 +880,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			"taskId":  paneRec.StringProp("taskId"),
 			"unread":  true,
 		})
+		if err != nil {
+			return Result{}, fmt.Errorf("record feed turn for %s: %w", id, err)
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Sent prompt to %s", id), Data: turnRec}, nil
 
 	case "pane.snapshot":

@@ -1,9 +1,12 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
@@ -55,6 +58,7 @@ const (
 	overlayPicker  overlayKind = "picker"
 	overlayForm    overlayKind = "form"
 	overlayConfirm overlayKind = "confirm"
+	overlayCard    overlayKind = "card"
 )
 
 type confirmDialog struct {
@@ -181,6 +185,8 @@ type uiState struct {
 	feedIdx           int
 	feedScroll        int
 	feedExpanded      map[string]bool
+	feedCardViews     map[string]int // 0=summary, 1=turns, 2=pty
+	feedCardScroll    map[string]int
 	feedUnreadOnly    bool
 	feedStarredOnly   bool
 	feedActiveOnly    bool
@@ -193,8 +199,15 @@ type uiState struct {
 	composerProfileID string
 	composerTaskID    string
 	composerTgt       string // "" = new pane, else pane ID
+	activeTermPaneID  string // explicit pane ID when attached from Feed/modal PTY view
 	pasting           bool
 	overlayDrafts     map[string]string
+
+	// Expanded 70%x70% card/pane modal state (reuses single overlay container)
+	cardModalRef     domain.Ref
+	cardModalScroll  int
+	cardModalAtEnd   bool
+	cardModalFocusSh bool // focus side-shell vs primary pane inside modal
 
 	// Agents multiplexer workspaces, zoom, and interactive context sidebar
 	agentIdx           int
@@ -264,6 +277,8 @@ func newUIState() *uiState {
 		majorMode:         "normal",
 		inspectorOpen:     true,
 		feedExpanded:      map[string]bool{},
+		feedCardViews:     map[string]int{},
+		feedCardScroll:    map[string]int{},
 		scrolls:           map[string]int{},
 		searchBuf:         textedit.New(""),
 		dataSearchBuf:     textedit.New(""),
@@ -666,6 +681,26 @@ func (a *App) focusItems() []focusItem {
 }
 
 func (a *App) filteredTurns() []domain.Record {
+	showArchived := a.settingBool("ui.show_archived", false)
+	paneLatest := make(map[string]time.Time)
+	recordTurn := func(tr domain.Record) {
+		pid := tr.StringProp("paneId")
+		if pid == "" {
+			return
+		}
+		if tr.CreatedAt.After(paneLatest[pid]) {
+			paneLatest[pid] = tr.CreatedAt
+		}
+	}
+	for _, rec := range a.ui.cache.dotRecords {
+		if rec.Kind == "turn" && (showArchived || !rec.BoolProp("archived")) {
+			recordTurn(rec)
+		}
+	}
+	for _, tr := range a.ui.cache.turns {
+		recordTurn(tr)
+	}
+
 	var out []domain.Record
 	for _, tr := range a.ui.cache.turns {
 		if a.ui.feedUnreadOnly && !tr.BoolProp("unread") {
@@ -685,6 +720,23 @@ func (a *App) filteredTurns() []domain.Record {
 		}
 		out = append(out, tr)
 	}
+
+	paneCreated := func(tr domain.Record) time.Time {
+		if pid := tr.StringProp("paneId"); pid != "" {
+			if ts, ok := paneLatest[pid]; ok && !ts.IsZero() {
+				return ts
+			}
+		}
+		return tr.CreatedAt
+	}
+	slices.SortStableFunc(out, func(x, y domain.Record) int {
+		return cmp.Or(
+			paneCreated(y).Compare(paneCreated(x)),
+			y.CreatedAt.Compare(x.CreatedAt),
+			cmp.Compare(x.StringProp("paneId"), y.StringProp("paneId")),
+			cmp.Compare(x.ID, y.ID),
+		)
+	})
 	return out
 }
 

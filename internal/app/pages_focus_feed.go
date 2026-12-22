@@ -173,7 +173,10 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	fx = a.drawFilterChip(fx, y, padX+contentW, "F k Task", a.ui.feedTaskOnly, pal)
 	qLabel := fmt.Sprintf("Q Signals (%d)", len(a.feedSignalRecords()))
 	fx = a.drawFilterChip(fx, y, padX+contentW, qLabel, a.ui.feedSignalsView, pal)
-	a.screen.DrawText(fx+1, y, padX+contentW-fx-1, "F 0 clear · / search", pal.Muted, pal.Bg, 0)
+	if sq := strings.TrimSpace(a.ui.searchBuf.String()); sq != "" {
+		fx = a.drawFilterChip(fx, y, padX+contentW, "/ "+truncateTitle(sq, 16), true, pal)
+	}
+	a.screen.DrawText(fx+1, y, max(0, padX+contentW-fx-1), "F 0 clear · f cycle view · * star", pal.Muted, pal.Bg, 0)
 	y += 2
 
 	// Embedded Vim-modal Task-Anchored Prompt Composer Box
@@ -243,18 +246,21 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		taskPill = taskPill[:21] + "…"
 	}
 	tgt := "New pane"
+	tgtBG := pal.Cyan
 	if a.ui.composerTgt != "" {
 		tgt = a.paneTitleByID(a.ui.composerTgt)
 		if len(tgt) > 16 {
 			tgt = tgt[:15] + "…"
 		}
+		tgt = "↩ " + tgt
+		tgtBG = pal.Emerald
 	}
 	prof := a.activeProfile()
 	px := padX + 2
 	px = a.screen.DrawText(px, pillsY, 8, "p Task ", pal.Amber, pal.Surface, vt.AttrBold)
 	px = a.screen.DrawBadge(px, pillsY, padX+contentW-2, taskPill, pal.Bg, pal.Amber, true) + 1
 	px = a.screen.DrawText(px, pillsY, 10, "t Target ", pal.Cyan, pal.Surface, vt.AttrBold)
-	px = a.screen.DrawBadge(px, pillsY, padX+contentW-2, tgt, pal.Bg, pal.Cyan, true) + 1
+	px = a.screen.DrawBadge(px, pillsY, padX+contentW-2, tgt, pal.Bg, tgtBG, true) + 1
 	px = a.screen.DrawText(px, pillsY, 11, "m Profile ", pal.Violet, pal.Surface, vt.AttrBold)
 	a.screen.DrawBadge(px, pillsY, padX+contentW-2, prof.Title(), pal.Bg, pal.Violet, true)
 	y += compH + 1
@@ -289,6 +295,37 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	innerW := contentW - 4
 	if innerW < 20 {
 		innerW = 20
+	}
+
+	if a.feedLayoutMode() == "columns" {
+		colSample := computeFeedRowCols(padX, y, contentW, 6)
+		cardInnerW := max(14, colSample.card.W-4)
+		for a.ui.feedScroll < curIdx {
+			used := 0
+			for i := a.ui.feedScroll; i <= curIdx; i++ {
+				h, _ := a.measureFeedColumnRow(turns[i], cardInnerW)
+				used += h + 1
+			}
+			if used <= availH {
+				break
+			}
+			a.ui.feedScroll++
+		}
+		for i := a.ui.feedScroll; i < len(turns); i++ {
+			tr := turns[i]
+			cardH, dotRows := a.measureFeedColumnRow(tr, cardInnerW)
+			if y+cardH > r.Y+r.H {
+				if i == curIdx && r.Y+r.H-y >= 5 {
+					cardH = r.Y + r.H - y
+				} else {
+					break
+				}
+			}
+			selected := !a.ui.tasksDrawerFocus && i == curIdx
+			a.drawFeedColumnRow(padX, y, contentW, cardH, dotRows, tr, selected, pal)
+			y += cardH + 1
+		}
+		return
 	}
 
 	for a.ui.feedScroll < curIdx {

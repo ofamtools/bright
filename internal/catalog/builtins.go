@@ -120,6 +120,16 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "record.toggle_star", Noun: "record", Verb: "toggle_star",
+			Title: "Toggle star", Description: "Star or unstar any focused record consistently across all pages and nouns.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "*", ShortLabel: "star",
+			When: "hasFocus",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+			},
+		},
+		{
 			ID: "record.delete", Noun: "record", Verb: "delete",
 			Title: "Archive / delete record", Description: "Archive a record (preserving all properties and relations; undoable with u). Pass permanent=true to permanently delete.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "d", ShortLabel: "archive", Destructive: true,
@@ -394,6 +404,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "command", Type: "string", Description: "Optional explicit command override"},
 				{Name: "cwd", Type: "string"},
 				{Name: "taskId", Type: "ref", TargetKind: "task"},
+				{Name: "parentId", Type: "ref", TargetKind: "pane"},
 				{Name: "prompt", Type: "string"},
 			},
 		},
@@ -472,6 +483,20 @@ func BuiltinActions() []ActionSpec {
 			When: "focusedKind==pane",
 		},
 		{
+			ID: "pane.cycle_view", Noun: "pane", Verb: "cycle_view",
+			Title: "Cycle pane card view", Description: "Cycle between Summary, Conversation Turns, and Liveable PTY preview views.",
+			Tier: "atomic", Mode: "minor.pane", DefaultKey: "f", ShortLabel: "cycle view",
+			When:   "focusedKind==pane",
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pane"}},
+		},
+		{
+			ID: "pane.toggle_expand", Noun: "pane", Verb: "toggle_expand",
+			Title: "Expand / collapse pane modal", Description: "Expand the focused pane into a 70%x70% modal with Summary, Turns, and Liveable PTY views.",
+			Tier: "atomic", Mode: "minor.pane", DefaultKey: "space", ShortLabel: "expand",
+			When:   "focusedKind==pane",
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pane"}},
+		},
+		{
 			ID: "pane.switch_workspace", Noun: "pane", Verb: "switch_workspace",
 			Title: "Switch pane workspace", Description: "Open fuzzy task workspace switcher on the Agents multiplexer page.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "W", ShortLabel: "workspace",
@@ -521,10 +546,17 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "turn.toggle_star", Noun: "turn", Verb: "toggle_star",
-			Title: "Toggle star", Description: "Star or unstar a feed turn.",
-			Tier: "atomic", Mode: "minor.turn", DefaultKey: "f", ShortLabel: "star",
+			Title: "Toggle star", Description: "Star or unstar a feed turn (universal binding is `*` via record.toggle_star).",
+			Tier: "atomic", Mode: "minor.turn", ShortLabel: "star",
 			When:   "focusedKind==turn",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn", Required: true}},
+		},
+		{
+			ID: "turn.cycle_view", Noun: "turn", Verb: "cycle_view",
+			Title: "Cycle card view", Description: "Cycle between Summary (1), Conversation Turns (2), and Liveable PTY preview (3).",
+			Tier: "atomic", Mode: "minor.turn", DefaultKey: "f", ShortLabel: "cycle view",
+			When:   "focusedKind==turn",
+			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn"}},
 		},
 		{
 			ID: "turn.summarize", Noun: "turn", Verb: "summarize",

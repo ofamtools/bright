@@ -254,6 +254,48 @@ func (r Record) HasTag(tag string) bool {
 	return false
 }
 
+// AutoTagsForKind returns the default noun-derived tags for a newly created record.
+// Domain records receive their noun kind; pane-related records also receive `#ai`.
+// Internal/configuration records receive no auto-tags.
+func AutoTagsForKind(kind string) []string {
+	k := strings.ToLower(strings.TrimSpace(kind))
+	switch k {
+	case "", "noun", "binding", "mode", "theme", "setting", "harness", "profile", "tag", "draft", "step_signal":
+		return nil
+	case "pane", "turn", "prompt":
+		out := []string{"ai", k}
+		sort.Strings(out)
+		return out
+	default:
+		return []string{k}
+	}
+}
+
+// MergeAutoTags merges kind auto-tags with any explicit initial tags (deduplicated and sorted).
+func MergeAutoTags(kind string, explicit []string) []string {
+	auto := AutoTagsForKind(kind)
+	if len(auto) == 0 && len(explicit) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, list := range [][]string{auto, explicit} {
+		for _, raw := range list {
+			norm := NormalizeTagName(raw)
+			if norm == "" {
+				continue
+			}
+			key := strings.ToLower(norm)
+			if !seen[key] {
+				seen[key] = true
+				out = append(out, norm)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // AllProperties returns every property (core + declared/ad-hoc) sorted by key.
 // Nothing is hidden or omitted.
 func (r Record) AllProperties() []PropertyEntry {

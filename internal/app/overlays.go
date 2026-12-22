@@ -384,6 +384,10 @@ func (a *App) inputDialogContextLines(d *inputDialog, width int) []string {
 }
 
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
+	if a.ui.overlay == overlayCard {
+		a.drawCardModal(r, pal)
+		return
+	}
 	box := a.modalBox(r)
 	borderCol := pal.Focus
 	if a.ui.overlay == overlayConfirm && a.ui.confirm != nil {
@@ -832,6 +836,9 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		return
 	case overlayConfirm:
 		a.handleConfirmKey(k)
+		return
+	case overlayCard:
+		a.handleCardModalKey(k)
 		return
 	case overlayInput:
 		if a.ui.dialog == nil {
