@@ -1489,3 +1489,71 @@ func TestSelectionStaysVisibleWhileScrolling(t *testing.T) {
 	u.wantFocused("turn", "turn-t00")
 	walk("thread", u.hub)
 }
+
+func TestRelatedPanesLanesAndTurnsAppearInTaskHub(t *testing.T) {
+	u := newHub(t, 140, 30)
+	ctx := context.Background()
+	u.task("parent", "Bright", "todo")
+	u.subtask("child", "parent", "Assign to task", "todo")
+	childRef := domain.Ref{Kind: "task", ID: "child"}
+
+	// Two live panes spawned with NO taskId, then related via relation.add from either side.
+	u.mux.add("pane-from", "Pane-From-Side", "", "running")
+	u.add("pane", "pane-from", map[string]any{"title": "Pane-From-Side", "runStatus": "running", "taskId": ""})
+	u.mux.add("pane-to", "Pane-To-Side", "", "running")
+	u.add("pane", "pane-to", map[string]any{"title": "Pane-To-Side", "runStatus": "running", "taskId": ""})
+
+	// Turn and doc owned by pane-from (no direct taskId).
+	u.add("turn", "turn-from", map[string]any{"title": "Pane turn", "prompt": "Pane turn prompt", "response": "ok", "paneId": "pane-from"})
+	u.add("document", "doc-from", map[string]any{"title": "Pane-Doc", "paneId": "pane-from"})
+	// Lane related via relates_to from the task side (no taskId prop).
+	u.add("lane", "lane-rel", map[string]any{"title": "Related-Lane", "laneStatus": "planned"})
+
+	if _, err := u.st.Relate(ctx, domain.Ref{Kind: "pane", ID: "pane-from"}, "relates_to", childRef, nil); err != nil {
+		t.Fatalf("relate pane->task: %v", err)
+	}
+	if _, err := u.st.Relate(ctx, childRef, "relates_to", domain.Ref{Kind: "pane", ID: "pane-to"}, nil); err != nil {
+		t.Fatalf("relate task->pane: %v", err)
+	}
+	if _, err := u.st.Relate(ctx, childRef, "relates_to", domain.Ref{Kind: "lane", ID: "lane-rel"}, nil); err != nil {
+		t.Fatalf("relate task->lane: %v", err)
+	}
+	u.a.refreshCacheIfNeeded()
+
+	// Select child task ("Assign to task") and verify Overview shows both panes, lane, doc, and turn.
+	u.press("j")
+	u.wantFocused("task", "child")
+	ov := u.hub()
+	u.wantText("child overview", ov, "Pane-From-Side", "Pane-To-Side", "Related-Lane", "Pane-Doc", "Pane turn prompt")
+
+	// Panes tab shows both related panes.
+	u.press("l", "tab", "tab")
+	u.wantText("child panes tab", u.hub(), "Pane-From-Side", "Pane-To-Side")
+
+	// Parent task rolls up related panes and lane too.
+	u.press("backtab", "backtab", "esc", "k")
+	u.wantFocused("task", "parent")
+	u.wantText("parent overview rollup", u.hub(), "Pane-From-Side", "Pane-To-Side", "Related-Lane")
+
+	// Agents workspace filter and enrichPaneInfo also recognize related panes.
+	u.a.ui.agentWorkspaceTask = "child"
+	ws := u.a.visibleWorkspacePanes()
+	if len(ws) != 2 {
+		t.Fatalf("visibleWorkspacePanes(child) = %d, want 2", len(ws))
+	}
+	for _, p := range ws {
+		if p.TaskID != "child" {
+			t.Errorf("enriched pane %s TaskID = %q, want child", p.ID, p.TaskID)
+		}
+	}
+
+	// task.send_prompt resolves a related live pane instead of spawning a duplicate.
+	res, err := u.a.dispatcher.Execute(ctx, "task.send_prompt", map[string]any{"id": "child", "text": "hello related pane"})
+	if err != nil {
+		t.Fatalf("task.send_prompt: %v", err)
+	}
+	data := res.Data.(map[string]any)
+	if data["spawned"] != false {
+		t.Fatalf("expected task.send_prompt to reuse related pane, got %+v", data)
+	}
+}

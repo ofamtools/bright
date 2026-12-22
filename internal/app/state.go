@@ -776,18 +776,22 @@ func (a *App) savedPaneByID(id string) (domain.Record, bool) {
 	return domain.Record{}, false
 }
 
-// enrichPaneInfo overlays user-edited store metadata (title, taskId) onto a live
-// mux.PaneInfo snapshot so edits via `e` / `record.set` immediately appear on Agents.
+// enrichPaneInfo overlays user-edited store metadata (title, taskId) and linked
+// task relations onto a live mux.PaneInfo snapshot so edits via `e` / `A` / `g r`
+// immediately appear on Agents, Inspector, and Task Hub.
 func (a *App) enrichPaneInfo(p mux.PaneInfo) mux.PaneInfo {
-	saved, ok := a.savedPaneByID(p.ID)
-	if !ok {
-		return p
+	if saved, ok := a.savedPaneByID(p.ID); ok {
+		if title := strings.TrimSpace(saved.StringProp("title")); title != "" {
+			p.Title = title
+		}
+		if _, hasTask := saved.Props["taskId"]; hasTask {
+			p.TaskID = saved.StringProp("taskId")
+		}
 	}
-	if title := strings.TrimSpace(saved.StringProp("title")); title != "" {
-		p.Title = title
-	}
-	if _, hasTask := saved.Props["taskId"]; hasTask {
-		p.TaskID = saved.StringProp("taskId")
+	if p.TaskID == "" {
+		if tids := a.linkedTaskIDs(domain.Ref{Kind: "pane", ID: p.ID}); len(tids) > 0 {
+			p.TaskID = tids[0]
+		}
 	}
 	return p
 }
@@ -1115,7 +1119,7 @@ func (a *App) linkedTaskIDs(ref domain.Ref) []string {
 	seen := map[string]bool{}
 	for _, rel := range a.ui.cache.dotRels {
 		switch rel.Edge {
-		case "has_artifact", "references", "tracks", "asks", "relates_to", "taskId":
+		case "has_artifact", "references", "tracks", "asks", "relates_to", "taskId", "works_on", "claims":
 		default:
 			continue
 		}
@@ -1183,7 +1187,7 @@ func (a *App) visibleWorkspacePanes() []mux.PaneInfo {
 	}
 	var out []mux.PaneInfo
 	for _, p := range all {
-		if p.TaskID == a.ui.agentWorkspaceTask {
+		if p.TaskID == a.ui.agentWorkspaceTask || slices.Contains(a.linkedTaskIDs(domain.Ref{Kind: "pane", ID: p.ID}), a.ui.agentWorkspaceTask) {
 			out = append(out, p)
 		}
 	}

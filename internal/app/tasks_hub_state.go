@@ -9,6 +9,7 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/mux"
 	"bright/internal/pipeline"
 )
 
@@ -117,6 +118,7 @@ func (a *App) hubIndex() map[string]hubGroups {
 	for _, rs := range [][]domain.Record{orderLaneTree(c.lanes), c.runs} {
 		for _, r := range rs {
 			ids := append([]string{r.StringProp("taskId")}, c.tracks[r.Ref()]...)
+			ids = append(ids, a.linkedTaskIDs(r.Ref())...)
 			add(0, r, ids...)
 			runTasks[r.ID] = ids
 			if id := hubPaneID(r); id != "" {
@@ -137,19 +139,20 @@ func (a *App) hubIndex() map[string]hubGroups {
 		put(r)
 	}
 	for _, p := range a.mux.List() {
-		put(paneToRecord(p))
+		put(a.livePaneRecord(p))
 	}
 	for _, id := range order {
+		paneTasks[id] = append(paneTasks[id], a.linkedTaskIDs(domain.Ref{Kind: "pane", ID: id})...)
 		add(1, panes[id], paneTasks[id]...)
 	}
 	for _, rs := range [][]domain.Record{c.questions, c.documents, c.prs, c.snippets, c.links, c.videos, c.turns} {
 		for _, r := range rs {
 			ids := append([]string{r.StringProp("taskId")}, paneTasks[r.StringProp("paneId")]...)
+			ids = append(ids, a.linkedTaskIDs(r.Ref())...)
 			if r.Kind == "turn" {
 				add(3, r, ids...)
 			} else {
 				ids = append(ids, runTasks[r.StringProp("runId")]...)
-				ids = append(ids, a.linkedTaskIDs(r.Ref())...)
 				add(2, r, ids...)
 			}
 		}
@@ -377,7 +380,23 @@ func (a *App) hubTarget(t domain.Record) string {
 			tree = append(tree, child)
 		}
 	}
-	if id := dispatch.TaskPromptTarget(tree, a.mux.List()); id != "" {
+	rawPanes := a.mux.List()
+	enriched := make([]mux.PaneInfo, len(rawPanes))
+	for i, raw := range rawPanes {
+		p := a.enrichPaneInfo(raw)
+		if !ids[p.TaskID] {
+			for _, tid := range a.linkedTaskIDs(domain.Ref{Kind: "pane", ID: p.ID}) {
+				if ids[tid] {
+					p.TaskID = tid
+					if tid == t.ID {
+						break
+					}
+				}
+			}
+		}
+		enriched[i] = p
+	}
+	if id := dispatch.TaskPromptTarget(tree, enriched); id != "" {
 		label = a.paneTitleByID(id)
 	}
 	return label + " (auto)"
@@ -389,7 +408,8 @@ func (a *App) pickHubTarget(t domain.Record) {
 		linked[p.ID] = true
 	}
 	var items, other []pickerItem
-	for _, p := range a.mux.List() {
+	for _, raw := range a.mux.List() {
+		p := a.enrichPaneInfo(raw)
 		if p.Alive {
 			detail := a.taskTitleByID(p.TaskID)
 			if detail == "" {

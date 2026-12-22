@@ -2298,6 +2298,56 @@ func TaskPromptTarget(tree []domain.Record, panes []mux.PaneInfo) string {
 	return best.ID
 }
 
+func (d *Dispatcher) enrichPanesForTasks(ctx context.Context, tree []domain.Record, panes []mux.PaneInfo) []mux.PaneInfo {
+	if len(panes) == 0 || len(tree) == 0 || d.store == nil {
+		return panes
+	}
+	treeIDs := make(map[string]bool, len(tree))
+	for _, t := range tree {
+		treeIDs[t.ID] = true
+	}
+	relTask := map[string]string{}
+	for _, t := range tree {
+		rels, _ := d.store.Related(ctx, t.Ref(), "")
+		for _, rel := range rels {
+			switch rel.Edge {
+			case "relates_to", "works_on", "tracks", "claims", "taskId", "has_artifact", "references", "asks":
+			default:
+				continue
+			}
+			var paneID string
+			switch {
+			case rel.From.Kind == "pane" && rel.To == t.Ref():
+				paneID = rel.From.ID
+			case rel.To.Kind == "pane" && rel.From == t.Ref():
+				paneID = rel.To.ID
+			default:
+				continue
+			}
+			if relTask[paneID] == "" || t.ID == tree[0].ID {
+				relTask[paneID] = t.ID
+			}
+		}
+	}
+	out := make([]mux.PaneInfo, len(panes))
+	for i, p := range panes {
+		if !treeIDs[p.TaskID] {
+			if rec, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: p.ID}); err == nil {
+				if tid := rec.StringProp("taskId"); treeIDs[tid] {
+					p.TaskID = tid
+				}
+			}
+		}
+		if !treeIDs[p.TaskID] {
+			if tid := relTask[p.ID]; tid != "" {
+				p.TaskID = tid
+			}
+		}
+		out[i] = p
+	}
+	return out
+}
+
 func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (Result, error) {
 	id, text := strArg(args, "id"), strArg(args, "text")
 	tree, err := d.store.TaskTree(ctx, id)
@@ -2312,7 +2362,7 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 	if boolArg(args, "spawnNew", false) {
 		paneID = ""
 	} else if paneID == "" && d.mux != nil {
-		paneID = TaskPromptTarget(tree, d.mux.List())
+		paneID = TaskPromptTarget(tree, d.enrichPanesForTasks(ctx, tree, d.mux.List()))
 	}
 	data := map[string]any{"taskId": id, "spawned": paneID == ""}
 	var message string
