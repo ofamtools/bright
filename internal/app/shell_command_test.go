@@ -195,3 +195,100 @@ func TestFeedInteractiveShellProfileSubmitsPromptCommand(t *testing.T) {
 		t.Fatalf("Interactive Shell profile on Feed did not execute prompt command; last snapshot:\n%s", last)
 	}
 }
+
+func TestSavedCLICommandsStarredModalOpensNewShellAndRunsCommand(t *testing.T) {
+	ctx := context.Background()
+	a, st, m := newRealShellTestApp(t)
+
+	// 1. Save two CLI commands: one unstarred, one starred.
+	unstarredRes, err := a.dispatcher.Execute(ctx, "command.create", map[string]any{
+		"title":   "Unstarred Check",
+		"command": "echo SHOULD_NOT_SHOW_YET",
+		"starred": false,
+	})
+	if err != nil {
+		t.Fatalf("create unstarred command: %v", err)
+	}
+	unstarredRec := unstarredRes.Data.(domain.Record)
+
+	_, err = a.dispatcher.Execute(ctx, "command.create", map[string]any{
+		"title":   "Run Suite",
+		"command": "echo STARRED_SAVED_CMD_88",
+		"starred": true,
+	})
+	if err != nil {
+		t.Fatalf("create starred command: %v", err)
+	}
+
+	// 2. Press universal `g !` from Focus page -> modal shows ONLY starred commands (+ Save new).
+	a.ui.page = pageFocus
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
+	if a.ui.overlay != overlayPicker || a.ui.picker == nil || a.ui.picker.title != "Starred CLI Commands" {
+		t.Fatalf("expected g ! to open Starred CLI Commands modal, got overlay=%q picker=%+v", a.ui.overlay, a.ui.picker)
+	}
+	if len(a.ui.picker.items) != 2 {
+		t.Fatalf("expected 1 starred command + 1 save-new item, got %d: %+v", len(a.ui.picker.items), a.ui.picker.items)
+	}
+	if !strings.Contains(a.ui.picker.items[0].label, "Run Suite") {
+		t.Fatalf("expected first picker item to be Run Suite, got %+v", a.ui.picker.items[0])
+	}
+	for _, it := range a.ui.picker.items {
+		if strings.Contains(it.label, "Unstarred Check") {
+			t.Fatalf("unstarred command must NOT appear in Starred CLI Commands modal: %+v", it)
+		}
+	}
+
+	// 3. Choosing the starred command (Enter) opens a new interactive shell pane titled "Run Suite" and executes it!
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected picker closed after Enter, got %q", a.ui.overlay)
+	}
+	if a.ui.page != pageAgents {
+		t.Fatalf("expected Agents page focused on new shell pane, got %q", a.ui.page)
+	}
+	panes := m.List()
+	if len(panes) != 1 {
+		t.Fatalf("expected 1 spawned shell pane, got %d", len(panes))
+	}
+	p := panes[0]
+	if p.Harness != "shell" || p.Title != "Run Suite" {
+		t.Fatalf("expected shell pane titled 'Run Suite', got harness=%q title=%q", p.Harness, p.Title)
+	}
+	deadline := time.Now().Add(4 * time.Second)
+	var last string
+	for time.Now().Before(deadline) {
+		txt, _ := m.SnapshotText(p.ID)
+		last = txt
+		if strings.Contains(txt, "STARRED_SAVED_CMD_88") {
+			break
+		}
+		time.Sleep(30 * time.Millisecond)
+	}
+	if !strings.Contains(last, "STARRED_SAVED_CMD_88") {
+		t.Fatalf("starred saved command did not run in new shell pane; last snapshot:\n%s", last)
+	}
+
+	// 4. Starring the previously unstarred command via universal `*` (`record.toggle_star`) makes it appear in `g !`!
+	if _, err := a.dispatcher.Execute(ctx, "record.toggle_star", map[string]any{"kind": "command", "id": unstarredRec.ID}); err != nil {
+		t.Fatalf("toggle_star on command: %v", err)
+	}
+	if updated, err := st.Get(ctx, unstarredRec.Ref()); err != nil || !updated.BoolProp("starred") {
+		t.Fatalf("expected command starred=true after toggle_star, got rec=%+v err=%v", updated, err)
+	}
+	a.ui.page = pageTasks
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
+	if a.ui.overlay != overlayPicker || a.ui.picker == nil {
+		t.Fatalf("expected g ! to work from Tasks page too")
+	}
+	foundNewlyStarred := false
+	for _, it := range a.ui.picker.items {
+		if strings.Contains(it.label, "Unstarred Check") {
+			foundNewlyStarred = true
+		}
+	}
+	if !foundNewlyStarred {
+		t.Fatalf("newly starred command missing from g ! modal: %+v", a.ui.picker.items)
+	}
+}

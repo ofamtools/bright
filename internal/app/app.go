@@ -1340,6 +1340,32 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		a.openLivePanePicker()
 		return
+	case "command.pick":
+		a.openStarredCommandsPicker()
+		return
+	case "command.run":
+		id := strings.TrimSpace(domain.FormatValue(args["id"]))
+		if id == "" && ok && rec.Kind == "command" {
+			id = rec.ID
+		}
+		if id != "" {
+			callArgs := map[string]any{"id": id}
+			if cwd := strings.TrimSpace(domain.FormatValue(args["cwd"])); cwd != "" {
+				callArgs["cwd"] = cwd
+			}
+			if tid := strings.TrimSpace(domain.FormatValue(args["taskId"])); tid != "" {
+				callArgs["taskId"] = tid
+			}
+			if pid := strings.TrimSpace(domain.FormatValue(args["parentId"])); pid != "" {
+				callArgs["parentId"] = pid
+			}
+			label := id
+			if ok && rec.Kind == "command" && rec.ID == id {
+				label = rec.Title()
+			}
+			a.launchAndFocusShellPane("command.run", callArgs, label)
+			return
+		}
 	case "ui.theme.pick":
 		if th := domain.FormatValue(args["theme"]); th != "" {
 			a.runAction("ui.theme.pick", map[string]any{"theme": th})
@@ -1581,8 +1607,7 @@ func (a *App) openSpawnDialog() {
 	a.actionForm("pane.spawn", preset)
 }
 
-func (a *App) openRunShellDialog() {
-	var taskID, parentID, cwd string
+func (a *App) shellContextDefaults() (taskID, parentID, cwd string) {
 	if rec, ok := a.focusedRecord(); ok {
 		switch rec.Kind {
 		case "task":
@@ -1598,7 +1623,40 @@ func (a *App) openRunShellDialog() {
 			taskID = rec.StringProp("taskId")
 		}
 	}
-	a.openInputDialog("Run Shell Command", "Type a CLI command · Enter opens a new shell & runs it · Esc cancel", "", func(val string) {
+	return taskID, parentID, cwd
+}
+
+func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, statusLabel string) {
+	res, err := a.dispatcher.Execute(context.Background(), actionID, callArgs)
+	if err != nil {
+		a.setStatus("Shell command failed: "+err.Error(), true)
+		return
+	}
+	a.ui.cache.epoch = -1
+	a.refreshCacheIfNeeded()
+	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+		panes := a.visibleWorkspacePanes()
+		if len(panes) == 0 && a.mux != nil {
+			panes = a.mux.List()
+		}
+		for i, p := range panes {
+			if p.ID == rec.ID {
+				a.ui.agentIdx = i
+				break
+			}
+		}
+	}
+	if a.ui.page != pageAgents {
+		a.pushNavHistory()
+		a.ui.page = pageAgents
+	}
+	a.ui.agentContextFocus = false
+	a.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 48), false)
+}
+
+func (a *App) openRunShellDialog() {
+	taskID, parentID, cwd := a.shellContextDefaults()
+	a.openInputDialog("Run Shell Command", "Type a CLI command · Enter opens a new zsh shell & runs it · Esc cancel", "", func(val string) {
 		cmdText := strings.TrimSpace(val)
 		if cmdText == "" {
 			a.setStatus("No command entered", false)
@@ -1614,31 +1672,67 @@ func (a *App) openRunShellDialog() {
 		if cwd != "" {
 			callArgs["cwd"] = cwd
 		}
-		res, err := a.dispatcher.Execute(context.Background(), "pane.run_shell", callArgs)
-		if err != nil {
-			a.setStatus("Shell command failed: "+err.Error(), true)
+		a.launchAndFocusShellPane("pane.run_shell", callArgs, cmdText)
+	})
+}
+
+func (a *App) openStarredCommandsPicker() {
+	taskID, parentID, cwd := a.shellContextDefaults()
+	var items []pickerItem
+	if a.store != nil {
+		if recs, err := a.store.List(context.Background(), domain.Query{Kind: "command", Limit: 500}); err == nil {
+			for _, rec := range recs {
+				if rec.BoolProp("archived") || !rec.BoolProp("starred") {
+					continue
+				}
+				detail := strings.TrimSpace(rec.StringProp("command"))
+				if rcwd := strings.TrimSpace(rec.StringProp("cwd")); rcwd != "" {
+					detail += " · " + rcwd
+				}
+				items = append(items, pickerItem{
+					id:     rec.ID,
+					label:  "★ " + rec.Title(),
+					badge:  "zsh",
+					detail: detail,
+					color:  "emerald",
+				})
+			}
+		}
+	}
+	items = append(items, pickerItem{
+		id:     "__new__",
+		label:  "+ Save new CLI command…",
+		badge:  "new",
+		detail: "Create a saved CLI command (star with * to show here)",
+		color:  "cyan",
+	})
+	hint := "Choose a starred command · Enter opens a new zsh shell & runs it"
+	if len(items) == 1 {
+		hint = "No starred CLI commands yet · Enter to save one (or star any command with *)"
+	}
+	a.openPicker("Starred CLI Commands", hint, items, func(chosen pickerItem) {
+		if chosen.id == "__new__" {
+			preset := map[string]any{"starred": true}
+			if taskID != "" {
+				preset["taskId"] = taskID
+			}
+			if cwd != "" {
+				preset["cwd"] = cwd
+			}
+			a.actionForm("command.create", preset)
 			return
 		}
-		a.ui.cache.epoch = -1
-		a.refreshCacheIfNeeded()
-		if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
-			panes := a.visibleWorkspacePanes()
-			if len(panes) == 0 && a.mux != nil {
-				panes = a.mux.List()
-			}
-			for i, p := range panes {
-				if p.ID == rec.ID {
-					a.ui.agentIdx = i
-					break
-				}
-			}
+		callArgs := map[string]any{"id": chosen.id}
+		if taskID != "" {
+			callArgs["taskId"] = taskID
 		}
-		if a.ui.page != pageAgents {
-			a.pushNavHistory()
-			a.ui.page = pageAgents
+		if parentID != "" {
+			callArgs["parentId"] = parentID
 		}
-		a.ui.agentContextFocus = false
-		a.setStatus("Running in new shell: "+truncateTitle(cmdText, 48), false)
+		if cwd != "" {
+			callArgs["cwd"] = cwd
+		}
+		a.launchAndFocusShellPane("command.run", callArgs, strings.TrimPrefix(chosen.label, "★ "))
 	})
 }
 func (a *App) runAction(actionID string, args map[string]any) {

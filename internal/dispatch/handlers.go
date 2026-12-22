@@ -865,6 +865,97 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		res.ActionID = actionID
 		return res, nil
 
+	case "command.create":
+		title := strings.TrimSpace(strArg(args, "title"))
+		cmdText := strings.TrimSpace(strArg(args, "command"))
+		if title == "" {
+			return Result{}, errors.New("title is required")
+		}
+		if cmdText == "" {
+			return Result{}, errors.New("command is required")
+		}
+		props := map[string]any{
+			"title":   title,
+			"command": cmdText,
+			"starred": boolArg(args, "starred", false),
+		}
+		if cwd := strings.TrimSpace(strArg(args, "cwd")); cwd != "" {
+			props["cwd"] = cwd
+		}
+		if desc := strings.TrimSpace(strArg(args, "description")); desc != "" {
+			props["description"] = desc
+		}
+		taskID := strings.TrimSpace(strArg(args, "taskId"))
+		if taskID != "" {
+			props["taskId"] = taskID
+		}
+		projectID := strings.TrimSpace(strArg(args, "projectId"))
+		if projectID != "" {
+			props["projectId"] = projectID
+		}
+		rec, err := d.store.Create(ctx, "command", "", props)
+		if err != nil {
+			return Result{}, err
+		}
+		if taskID != "" {
+			_, _ = d.store.Relate(ctx, rec.Ref(), "attached_to", domain.Ref{Kind: "task", ID: taskID}, nil)
+		}
+		if projectID != "" {
+			_, _ = d.store.Relate(ctx, rec.Ref(), "in_project", domain.Ref{Kind: "project", ID: projectID}, nil)
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Saved command %s (%s)", rec.Title(), rec.ID), Data: rec}, nil
+
+	case "command.list", "command.pick":
+		recs, err := d.store.List(ctx, domain.Query{Kind: "command", Limit: 500})
+		if err != nil {
+			return Result{}, err
+		}
+		starredOnly := actionID == "command.pick" || boolArg(args, "starredOnly", false)
+		out := make([]domain.Record, 0, len(recs))
+		for _, rec := range recs {
+			if rec.BoolProp("archived") {
+				continue
+			}
+			if starredOnly && !rec.BoolProp("starred") {
+				continue
+			}
+			out = append(out, rec)
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%d command(s)", len(out)), Data: out}, nil
+
+	case "command.run":
+		id := strings.TrimSpace(strArg(args, "id"))
+		if id == "" {
+			return Result{}, errors.New("command id is required")
+		}
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "command", ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		cmdText := strings.TrimSpace(rec.StringProp("command"))
+		if cmdText == "" {
+			return Result{}, fmt.Errorf("command %q has empty command text", rec.Title())
+		}
+		runArgs := map[string]any{
+			"command": cmdText,
+			"title":   rec.Title(),
+		}
+		if cwd := cmp.Or(strings.TrimSpace(strArg(args, "cwd")), strings.TrimSpace(rec.StringProp("cwd"))); cwd != "" {
+			runArgs["cwd"] = cwd
+		}
+		if taskID := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(rec.StringProp("taskId"))); taskID != "" {
+			runArgs["taskId"] = taskID
+		}
+		if parentID := strings.TrimSpace(strArg(args, "parentId")); parentID != "" {
+			runArgs["parentId"] = parentID
+		}
+		res, err := d.Execute(ctx, "pane.run_shell", runArgs)
+		if err != nil {
+			return Result{}, err
+		}
+		res.ActionID = actionID
+		return res, nil
+
 	case "agent.event":
 		paneID := strArg(args, "pane")
 		state := strArg(args, "state")

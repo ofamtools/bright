@@ -939,6 +939,47 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "snippet", Required: true}},
 		},
 
+		// 6b) Saved CLI Commands (minor.command + universal g ! modal for starred commands)
+		{
+			ID: "command.create", Noun: "command", Verb: "create",
+			Title: "Save CLI command", Description: "Save a reusable CLI command with a title; star it (*) to show in the universal g ! modal.",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "title", Type: "string", Required: true},
+				{Name: "command", Type: "string", Required: true},
+				{Name: "cwd", Type: "string"},
+				{Name: "description", Type: "string"},
+				{Name: "starred", Type: "bool", Default: false},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
+				{Name: "projectId", Type: "ref", TargetKind: "project"},
+			},
+		},
+		{
+			ID: "command.list", Noun: "command", Verb: "list",
+			Title: "List saved CLI commands", Description: "List saved CLI commands (optionally starred only).",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "starredOnly", Type: "bool", Description: "Only return starred saved CLI commands"},
+			},
+		},
+		{
+			ID: "command.run", Noun: "command", Verb: "run",
+			Title: "Run saved CLI command", Description: "Open a new interactive zsh shell pane and run the saved CLI command.",
+			Tier: "mid", Mode: "minor.command", DefaultKey: "r", ShortLabel: "run cmd",
+			When: "focusedKind==command",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "command", Required: true},
+				{Name: "cwd", Type: "string"},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
+				{Name: "parentId", Type: "ref", TargetKind: "pane"},
+			},
+		},
+		{
+			ID: "command.pick", Noun: "command", Verb: "pick",
+			Title: "Starred CLI commands", Description: "Open universal modal of starred saved CLI commands; choose one to launch a new zsh shell and run it.",
+			Tier: "mid", Mode: "normal", DefaultKey: "g !", ShortLabel: "starred cmds",
+		},
+
 		// 7) Questions & Q&A (minor.question)
 		{
 			ID: "question.ask", Noun: "question", Verb: "ask",
