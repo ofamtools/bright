@@ -121,15 +121,26 @@ func New(opts Options) *App {
 // and scans output for PRs, links, documents, code snippets, and agent questions.
 func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	ctx := context.Background()
-	_, _ = a.store.Upsert(ctx, "pane", info.ID, map[string]any{
-		"title":     info.Title,
+	props := map[string]any{
 		"harness":   info.Harness,
 		"model":     info.Model,
 		"runStatus": info.Status,
 		"command":   info.Command,
 		"cwd":       info.Cwd,
-		"taskId":    info.TaskID,
-	})
+	}
+	existing, gerr := a.store.Get(ctx, domain.Ref{Kind: "pane", ID: info.ID})
+	if gerr != nil {
+		props["title"] = info.Title
+		props["taskId"] = info.TaskID
+	} else {
+		if strings.TrimSpace(existing.StringProp("title")) == "" && info.Title != "" {
+			props["title"] = info.Title
+		}
+		if _, hasTask := existing.Props["taskId"]; !hasTask && info.TaskID != "" {
+			props["taskId"] = info.TaskID
+		}
+	}
+	_, _ = a.store.Upsert(ctx, "pane", info.ID, props)
 
 	turns, err := a.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": info.ID}})
 	if err == nil && len(turns) > 0 {

@@ -204,14 +204,8 @@ func (a *App) childPanesFor(parentPaneID string) (primary *domain.Record, extras
 		}
 		rec := p
 		if live, ok := liveByID[p.ID]; ok {
-			rec = paneToRecord(live)
+			rec = a.livePaneRecord(live)
 			rec.Props["parentId"] = parentPaneID
-			if tags := p.Tags(); len(tags) > 0 {
-				rec.Props["tags"] = tags
-			}
-			if p.BoolProp("starred") {
-				rec.Props["starred"] = true
-			}
 		}
 		seen[rec.ID] = true
 		kids = append(kids, rec)
@@ -713,7 +707,7 @@ func (a *App) cardModalRecord() (domain.Record, bool) {
 	}
 	if a.ui.cardModalRef.Kind == "pane" && a.mux != nil {
 		if p, ok := a.mux.Get(a.ui.cardModalRef.ID); ok {
-			rec := paneToRecord(p)
+			rec := a.livePaneRecord(p)
 			if stored, err := a.store.Get(context.Background(), a.ui.cardModalRef); err == nil {
 				for k, v := range stored.Props {
 					if _, exists := rec.Props[k]; !exists {

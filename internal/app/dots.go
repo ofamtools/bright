@@ -106,7 +106,7 @@ func (a *App) dotMax() int               { return min(24, max(1, a.settingInt("u
 func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
 	if a.mux != nil && ref.Kind == "pane" {
 		if p, ok := a.mux.Get(ref.ID); ok && p.Alive {
-			return paneToRecord(p), true
+			return a.livePaneRecord(p), true
 		}
 	}
 	rec, ok := a.ui.cache.dotRecords[ref]

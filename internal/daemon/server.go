@@ -531,6 +531,31 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 	}
 }
 
+func (s *Server) paneRuntimeProps(ctx context.Context, info mux.PaneInfo) map[string]any {
+	props := map[string]any{
+		"harness":   info.Harness,
+		"model":     info.Model,
+		"runStatus": info.Status,
+		"command":   info.Command,
+		"cwd":       info.Cwd,
+	}
+	existing, err := s.store.Get(ctx, domain.Ref{Kind: "pane", ID: info.ID})
+	if err != nil {
+		// New pane record: seed spawn-time title and taskId.
+		props["title"] = info.Title
+		props["taskId"] = info.TaskID
+		return props
+	}
+	// Preserve user-edited title and reassigned taskId on existing pane records.
+	if strings.TrimSpace(existing.StringProp("title")) == "" && info.Title != "" {
+		props["title"] = info.Title
+	}
+	if _, hasTask := existing.Props["taskId"]; !hasTask && info.TaskID != "" {
+		props["taskId"] = info.TaskID
+	}
+	return props
+}
+
 func (s *Server) flushPanesToStore() {
 	if s.store == nil || s.mux == nil {
 		return
@@ -538,15 +563,7 @@ func (s *Server) flushPanesToStore() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	for _, info := range s.mux.List() {
-		props := map[string]any{
-			"title":     info.Title,
-			"harness":   info.Harness,
-			"model":     info.Model,
-			"runStatus": info.Status,
-			"command":   info.Command,
-			"cwd":       info.Cwd,
-			"taskId":    info.TaskID,
-		}
+		props := s.paneRuntimeProps(ctx, info)
 		if plainText, err := s.mux.SnapshotText(info.ID); err == nil {
 			if tail := trimLastLines(plainText, 24); tail != "" {
 				props["lastOutput"] = tail
@@ -561,15 +578,7 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		return
 	}
 	ctx := context.Background()
-	_, _ = s.store.Upsert(ctx, "pane", info.ID, map[string]any{
-		"title":     info.Title,
-		"harness":   info.Harness,
-		"model":     info.Model,
-		"runStatus": info.Status,
-		"command":   info.Command,
-		"cwd":       info.Cwd,
-		"taskId":    info.TaskID,
-	})
+	_, _ = s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
 
 	turns, err := s.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": info.ID}, Limit: 1})
 	if err == nil && len(turns) > 0 {

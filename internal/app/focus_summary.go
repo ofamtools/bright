@@ -205,7 +205,7 @@ func (a *App) focusItems() []focusItem {
 	panes := a.mux.List()
 	for i := range panes {
 		p := panes[i]
-		rec := paneToRecord(p)
+		rec := a.livePaneRecord(p)
 		items = append(items, focusItem{section: "LIVE PANES", record: rec, pane: &p})
 	}
 	for _, d := range a.ui.cache.documents {

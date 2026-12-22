@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
+	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
@@ -514,5 +515,70 @@ func TestFeedFilterLiveHidesExitedAndMissingPanes(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "0", Rune: '0'})
 	if a.ui.feedLiveOnly || len(a.filteredTurns()) != 4 {
 		t.Fatalf("expected F 0 to reset feedLiveOnly and show all 4 turns, got liveOnly=%v count=%d", a.ui.feedLiveOnly, len(a.filteredTurns()))
+	}
+}
+
+func TestEditedPaneTitleUpdatesAgentsPageAndSurvivesStateChange(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	_, _ = st.Create(ctx, "pane", "pane-rename-1", map[string]any{
+		"title":     "Original Spawn Title",
+		"harness":   "claude",
+		"runStatus": "running",
+	})
+
+	cat := catalog.NewDefault()
+	tm := &trackingMux{
+		hubMux: hubMux{
+			panes: []mux.PaneInfo{
+				{ID: "pane-rename-1", Title: "Original Spawn Title", Harness: "claude", Status: "running", Alive: true},
+			},
+			recent: map[string][]string{},
+		},
+	}
+	pipe := pipeline.NewEngine(st, tm, nil)
+	disp := dispatch.New(st, cat, tm, pipe)
+	a := New(Options{Store: st, Catalog: cat, Mux: tm, Pipeline: pipe, Dispatcher: disp})
+	a.SetSize(140, 34)
+	a.ui.page = pageAgents
+
+	// Edit pane title in store (same path as `e` form or `bright record set`).
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "pane", ID: "pane-rename-1"}, "title", "Renamed Worker"); err != nil {
+		t.Fatalf("set pane title: %v", err)
+	}
+
+	// Simulate a live PTY state change carrying the old spawn-time info.Title -> MUST NOT clobber!
+	a.onPaneStateChange(mux.PaneInfo{
+		ID:      "pane-rename-1",
+		Title:   "Original Spawn Title",
+		Harness: "claude",
+		Status:  "idle",
+		Alive:   true,
+	}, "output line")
+
+	saved, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: "pane-rename-1"})
+	if err != nil || saved.StringProp("title") != "Renamed Worker" {
+		t.Fatalf("onPaneStateChange clobbered edited pane title: got %q err=%v", saved.StringProp("title"), err)
+	}
+
+	a.refreshCacheIfNeeded()
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	scr := screenText(a)
+	if !strings.Contains(scr, "Renamed Worker") {
+		t.Fatalf("Agents page did not show edited pane title 'Renamed Worker':\n%s", scr)
+	}
+	if a.paneTitleByID("pane-rename-1") != "Renamed Worker" {
+		t.Fatalf("paneTitleByID = %q, want 'Renamed Worker'", a.paneTitleByID("pane-rename-1"))
+	}
+	if rec, ok := a.focusedRecord(); !ok || rec.StringProp("title") != "Renamed Worker" {
+		t.Fatalf("focusedRecord on Agents = %+v (ok=%v), want title 'Renamed Worker'", rec, ok)
 	}
 }

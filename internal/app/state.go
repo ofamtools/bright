@@ -759,12 +759,78 @@ func (a *App) taskBodyByID(id string) string {
 	return id
 }
 
+func (a *App) savedPaneByID(id string) (domain.Record, bool) {
+	if id == "" {
+		return domain.Record{}, false
+	}
+	for _, p := range a.ui.cache.savedPanes {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	if rec, ok := a.ui.cache.dotRecords[domain.Ref{Kind: "pane", ID: id}]; ok {
+		return rec, true
+	}
+	return domain.Record{}, false
+}
+
+// enrichPaneInfo overlays user-edited store metadata (title, taskId) onto a live
+// mux.PaneInfo snapshot so edits via `e` / `record.set` immediately appear on Agents.
+func (a *App) enrichPaneInfo(p mux.PaneInfo) mux.PaneInfo {
+	saved, ok := a.savedPaneByID(p.ID)
+	if !ok {
+		return p
+	}
+	if title := strings.TrimSpace(saved.StringProp("title")); title != "" {
+		p.Title = title
+	}
+	if _, hasTask := saved.Props["taskId"]; hasTask {
+		p.TaskID = saved.StringProp("taskId")
+	}
+	return p
+}
+
+// livePaneRecord merges a live mux.PaneInfo with its stored pane record so
+// Inspector, forms, Focus, and Feed see both user-edited props and live runtime state.
+func (a *App) livePaneRecord(p mux.PaneInfo) domain.Record {
+	p = a.enrichPaneInfo(p)
+	live := paneToRecord(p)
+	saved, ok := a.savedPaneByID(p.ID)
+	if !ok {
+		return live
+	}
+	merged := saved.Clone()
+	if merged.Props == nil {
+		merged.Props = map[string]any{}
+	}
+	for _, k := range []string{"runStatus", "alive", "cols", "rows"} {
+		merged.Props[k] = live.Props[k]
+	}
+	if strings.TrimSpace(merged.StringProp("title")) == "" {
+		merged.Props["title"] = p.Title
+	}
+	for _, k := range []string{"harness", "model", "command", "cwd"} {
+		if strings.TrimSpace(merged.StringProp(k)) == "" && live.StringProp(k) != "" {
+			merged.Props[k] = live.Props[k]
+		}
+	}
+	if !p.LastOutput.IsZero() && p.LastOutput.After(merged.UpdatedAt) {
+		merged.UpdatedAt = p.LastOutput
+	}
+	return merged
+}
+
 func (a *App) paneTitleByID(id string) string {
 	if id == "" {
 		return ""
 	}
+	if saved, ok := a.savedPaneByID(id); ok {
+		if title := strings.TrimSpace(saved.StringProp("title")); title != "" {
+			return title
+		}
+	}
 	if a.mux != nil {
-		if p, ok := a.mux.Get(id); ok {
+		if p, ok := a.mux.Get(id); ok && strings.TrimSpace(p.Title) != "" {
 			return p.Title
 		}
 	}
@@ -1072,7 +1138,11 @@ func (a *App) feedSignalRecords() []domain.Record {
 }
 
 func (a *App) visibleWorkspacePanes() []mux.PaneInfo {
-	all := a.mux.List()
+	raw := a.mux.List()
+	all := make([]mux.PaneInfo, len(raw))
+	for i, p := range raw {
+		all[i] = a.enrichPaneInfo(p)
+	}
 	if a.ui.agentWorkspaceTask == "" {
 		return all
 	}
@@ -1180,7 +1250,7 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 				return arts[clampIdx(a.ui.agentContextIdx, len(arts))], true
 			}
 		}
-		return paneToRecord(curPane), true
+		return a.livePaneRecord(curPane), true
 	case pageTasks:
 		tk, ok := a.hubTask()
 		if ok && a.hubFocused() {

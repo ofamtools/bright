@@ -208,7 +208,8 @@ func (a *App) openLivePanePicker() {
 		return
 	}
 	items := make([]pickerItem, 0, len(panes))
-	for _, p := range panes {
+	for _, raw := range panes {
+		p := a.enrichPaneInfo(raw)
 		detail := p.Harness
 		if p.TaskID != "" {
 			detail = "◆ " + a.taskTitleByID(p.TaskID)
