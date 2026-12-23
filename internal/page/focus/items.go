@@ -1,0 +1,169 @@
+package focus
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+)
+
+const (
+	services  = "RUNNING SERVICES"
+	input     = "NEEDS YOUR INPUT"
+	prompts   = "RECENT PROMPTS"
+	tasks     = "RECENT TASKS"
+	panes     = "LIVE PANES"
+	artifacts = "ARTIFACTS & CONTEXT"
+
+	reports = "STATUS UPDATES · " // and the project
+
+	recent = 4 // rows of each RECENT section
+)
+
+// item is one row, under the heading of its section.
+type item struct {
+	section, project, task string
+	record                 domain.Record
+}
+
+// startsTask tells whether a task heading comes before row i.
+func startsTask(all []item, i int, first bool) bool {
+	return all[i].record.Kind == "summary_report" &&
+		(first || all[i].task != all[i-1].task || all[i].section != all[i-1].section)
+}
+
+// height is the lines of row i with its headings.
+func height(all []item, i int, first bool) int {
+	h := 1
+	if first || all[i].section != all[i-1].section {
+		h += 3
+	}
+	if startsTask(all, i, first) {
+		h++
+	}
+	return h
+}
+
+// items are the rows: the status updates by project and task, then the running services, then
+// the recent work.
+func items(f filter, s page.Snapshot) []item {
+	ignored := ignoredSources(s)
+	out := reportItems(f, ignored, s)
+	if f != showRead && f != showIgnored {
+		for _, svc := range domain.RunningServices(s.Records("service")) {
+			out = append(out, item{section: services, record: svc})
+		}
+	}
+	if f != showAll && (f != showUnread || len(out) > 0) {
+		return out
+	}
+
+	for q := range s.Records("question") {
+		if q.StringProp("status") == "open" && !ignored.has("question", q.ID) {
+			out = append(out, item{section: input, record: q})
+		}
+	}
+	out = appendRecent(out, prompts, "turn", s)
+	out = appendRecent(out, tasks, "task", s)
+	for p := range s.LivePanes() {
+		if full, ok := s.Current(p.Ref()); ok {
+			p = full
+		}
+		out = append(out, item{section: panes, record: p})
+	}
+	for _, kind := range []string{"document", "pr", "snippet", "link", "slack_message", "video"} {
+		for r := range s.Records(kind) {
+			out = append(out, item{section: artifacts, record: r})
+		}
+	}
+	return out
+}
+
+func appendRecent(out []item, section, kind string, s page.Snapshot) []item {
+	n := 0
+	for r := range s.Records(kind) {
+		if n == recent {
+			break
+		}
+		out = append(out, item{section: section, record: r})
+		n++
+	}
+	return out
+}
+
+func reportItems(f filter, ignored sources, s page.Snapshot) []item {
+	var out []item
+	for rep := range s.Records("summary_report") {
+		if f.keeps(rep.BoolProp("read"), ignored.hasReport(rep)) {
+			project := s.ProjectTitle(rep)
+			out = append(out, item{
+				section: reports + project, project: project,
+				task:   cmp.Or(s.TaskTitle(rep.StringProp("taskId")), "General"),
+				record: rep,
+			})
+		}
+	}
+	slices.SortStableFunc(out, func(x, y item) int {
+		return cmp.Or(
+			cmp.Compare(strings.ToLower(x.project), strings.ToLower(y.project)),
+			cmp.Compare(strings.ToLower(x.task), strings.ToLower(y.task)),
+			unreadFirst(x.record, y.record),
+			y.record.UpdatedAt.Compare(x.record.UpdatedAt),
+			cmp.Compare(x.record.ID, y.record.ID),
+		)
+	})
+	return out
+}
+
+func unreadFirst(x, y domain.Record) int {
+	switch xRead := x.BoolProp("read"); {
+	case xRead == y.BoolProp("read"):
+		return 0
+	case xRead:
+		return 1
+	}
+	return -1
+}
+
+// unread counts the reports that the unread filter keeps.
+func unread(s page.Snapshot) int {
+	ignored, n := ignoredSources(s), 0
+	for rep := range s.Records("summary_report") {
+		if showUnread.keeps(rep.BoolProp("read"), ignored.hasReport(rep)) {
+			n++
+		}
+	}
+	return n
+}
+
+// sources holds what the user doesn't care about, as "kind" or "kind:id".
+type sources map[string]bool
+
+func ignoredSources(s page.Snapshot) sources {
+	out := sources{}
+	for r := range s.Records("setting") {
+		if r.ID != "summary.ignored_types" && r.ID != "summary.ignored_sources" {
+			continue
+		}
+		for part := range strings.SplitSeq(r.StringProp("value"), ",") {
+			name := normal(part)
+			if strings.Contains(name, ":") == (r.ID == "summary.ignored_sources") {
+				out[name] = true
+			}
+		}
+	}
+	return out
+}
+
+func (i sources) has(kind, id string) bool {
+	kind, id = normal(kind), normal(id)
+	return kind != "" && (i[kind] || id != "" && i[kind+":"+id])
+}
+
+func (i sources) hasReport(rep domain.Record) bool {
+	return i.has(rep.StringProp("sourceKind"), rep.StringProp("sourceId"))
+}
+
+func normal(s string) string { return strings.ToLower(strings.TrimSpace(s)) }

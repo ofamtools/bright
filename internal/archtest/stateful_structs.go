@@ -56,6 +56,8 @@ func StatefulStructs() map[string][]string {
 		"internal/page/data/data.go":           {"Page"},
 		"internal/page/searchbox/searchbox.go": {"Box"},
 		"internal/page/list/list.go":           {"List"},
+		"internal/page/focus/focus.go":         {"Page"},
+		"internal/page/focus/preview.go":       {"Preview"},
 		"internal/page/questions/questions.go": {"Page"},
 		"internal/page/schedules/schedules.go": {"Page"},
 		"internal/page/today/today.go":         {"Page", "board"},

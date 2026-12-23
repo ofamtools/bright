@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
-	"unicode"
 
 	"bright/internal/domain"
 	"bright/internal/render"
@@ -186,33 +184,41 @@ func (a *App) dotActionTarget() (domain.Record, bool) {
 	return a.lookupDot(dot.Ref)
 }
 
-func (a *App) drawRecordDotStrip(x, y, maxW int, rec domain.Record, isSelected bool, rowBG vt.Color, pal render.Palette, emptyHint string) int {
-	opts := render.DotRenderOptions{Style: a.dotStyle(), MaxDots: a.dotMax(), FocusIdx: -1, RowBG: rowBG, EmptyHint: emptyHint}
-	var dots []domain.DotSpec
+// dotStrip is a record's dots and how to draw them. Only the selected record's strip can hold
+// the dot focus.
+func (a *App) dotStrip(rec domain.Record, isSelected bool) ([]domain.DotSpec, render.DotRenderOptions) {
+	opts := render.DotRenderOptions{Style: a.dotStyle(), MaxDots: a.dotMax(), FocusIdx: -1}
 	strip := a.ui.dots
-	if isSelected && strip.Owner() == rec.Ref() {
-		dots = strip.Items()
-		opts.FocusIdx = strip.FocusIndex()
-		opts.Loading = strip.IsLoading()
-		opts.ErrMsg = strip.Error()
-	} else {
-		dots = a.dotsForRecord(rec)
+	if !isSelected || strip.Owner() != rec.Ref() {
+		return a.dotsForRecord(rec), opts
 	}
+	opts.FocusIdx = strip.FocusIndex()
+	opts.Loading = strip.IsLoading()
+	opts.ErrMsg = strip.Error()
+	return strip.Items(), opts
+}
+
+func (a *App) drawRecordDotStrip(x, y, maxW int, rec domain.Record, isSelected bool, rowBG vt.Color, pal render.Palette, emptyHint string) int {
+	dots, opts := a.dotStrip(rec, isSelected)
+	opts.RowBG, opts.EmptyHint = rowBG, emptyHint
 	return render.DrawDotStrip(a.screen, x, y, maxW, dots, pal, opts)
 }
 
+func (a *App) focusedDot() (domain.DotSpec, bool) { return a.ui.dots.Focused() }
+
 func (a *App) drawDotDetail(x, y, maxW int, rowBG vt.Color, pal render.Palette) int {
-	dot, ok := a.ui.dots.Focused()
+	dot, ok := a.focusedDot()
 	if !ok {
 		return x
 	}
-	parts := strings.Split(dot.Kind, "_")
-	for i, part := range parts {
-		r := []rune(part)
-		if len(r) > 0 {
-			r[0] = unicode.ToUpper(r[0])
-			parts[i] = string(r)
-		}
+	return render.DrawDotDetail(a.screen, x, y, maxW, dot, pal, rowBG)
+}
+
+// stepDots moves the dot focus. A zero delta clears it.
+func (a *App) stepDots(delta int) {
+	if delta == 0 {
+		a.ui.dots.ClearFocus()
+		return
 	}
-	return render.DrawDotDetail(a.screen, x, y, maxW, dot, strings.Join(parts, " "), pal, rowBG)
+	a.ui.dots.Step(delta)
 }

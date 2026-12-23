@@ -137,7 +137,7 @@ func TestOneUnreadSummaryPerPaneFreezeOnReadServicesAndDontCare(t *testing.T) {
 	// Verify Focus page shows Project -> Task grouping, opens Summary Modal on `space`, deep-links to Feed on `enter`,
 	// and `ctrl+o` returns to Focus via navigation history!
 	a.ui.page = pageFocus
-	a.ui.focusFilter = "unread"
+	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // all -> unread
 	a.refreshCacheIfNeeded()
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)

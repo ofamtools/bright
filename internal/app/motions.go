@@ -220,8 +220,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return list(&a.ui.taskIdx, len(a.visibleTasks()), body-4)
 	}
 	switch u.page {
-	case pageFocus:
-		return list(&a.ui.focusIdx, len(a.focusItems()), body-8)
 	case pageFeed:
 		if u.feedSignalsView {
 			return list(&a.ui.feedIdx, len(a.feedSignalRecords()), body-12)

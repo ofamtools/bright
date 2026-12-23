@@ -131,22 +131,27 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
 
+	focusCursor := func() page.Cursor {
+		f, _ := a.factsOf(pageFocus)
+		return f.Cursor
+	}
+
 	// Vim count motion: 3j moves cursor down 3 items on Focus page
 	a.HandleKeyForTest(keymap.Key{Name: "3", Rune: '3'})
 	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
-	if a.ui.focusIdx != 3 {
-		t.Fatalf("3j expected focusIdx=3, got %d", a.ui.focusIdx)
+	if got := focusCursor(); got.At != 3 {
+		t.Fatalf("3j expected the cursor at 3, got %d", got.At)
 	}
 
 	// G jumps to bottom, g g jumps to top
 	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
-	if a.ui.focusIdx != len(a.focusItems())-1 {
-		t.Fatalf("G expected bottom, got %d", a.ui.focusIdx)
+	if got := focusCursor(); got.At != got.Size-1 {
+		t.Fatalf("G expected bottom, got %d", got.At)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
-	if a.ui.focusIdx != 0 {
-		t.Fatalf("gg expected top=0, got %d", a.ui.focusIdx)
+	if got := focusCursor(); got.At != 0 {
+		t.Fatalf("gg expected top=0, got %d", got.At)
 	}
 
 	// Jump to Feed with `g 2`

@@ -34,7 +34,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	groups := groupQuestions(p.filter, s)
 	p.groups.Settle(len(groups), max(1, (side.H-groupsTop-1)/groupLines))
 	if grp, ok := p.active(groups); ok {
-		p.items.SettleHeights(len(grp.questions)+1, max(4, sheet.H-sheetTop-2), func(row int) int {
+		p.items.SettleHeights(len(grp.questions)+1, max(4, sheet.H-sheetTop-2), func(row int, _ bool) int {
 			return p.cardHeight(grp, row, sheet.W-4) + 1
 		})
 	}

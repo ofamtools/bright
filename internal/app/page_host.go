@@ -14,6 +14,7 @@ import (
 	"bright/internal/page/custom"
 	"bright/internal/page/data"
 	"bright/internal/page/diff"
+	"bright/internal/page/focus"
 	"bright/internal/page/questions"
 	"bright/internal/page/schedules"
 	"bright/internal/page/today"
@@ -35,10 +36,12 @@ func newPageHost() *pageHost {
 		pages: map[pageID]page.Page{}, keys: map[pageID][]page.Key{}, first: map[pageID]bool{},
 		modals: map[overlayKind]page.Page{}, modalKeys: map[overlayKind][]page.Key{},
 	}
+	focusPage, summaryModal := focus.Specs()
 	todayPage, todayModal := today.Specs()
 	for id, spec := range map[pageID]page.Spec{
 		pageConfig:    config.Spec(),
 		pageData:      data.Spec(),
+		pageFocus:     focusPage,
 		pageQuestions: questions.Spec(),
 		pageToday:     todayPage,
 		pageSchedules: schedules.Spec(),
@@ -48,7 +51,8 @@ func newPageHost() *pageHost {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
 	for kind, spec := range map[overlayKind]page.Spec{
-		overlayToday: todayModal,
+		overlaySummary: summaryModal,
+		overlayToday:   todayModal,
 	} {
 		h.modals[kind], h.modalKeys[kind] = spec.New(), spec.Keys
 	}
@@ -96,6 +100,28 @@ func (d pageSnapshot) Starred(rec domain.Record) bool { return d.app.isRecordSta
 func (d pageSnapshot) TaskTitle(id string) string     { return d.app.taskTitleByID(id) }
 func (d pageSnapshot) PaneTitle(id string) string     { return d.app.paneTitleByID(id) }
 func (d pageSnapshot) Search() string                 { return d.app.pageSearch() }
+
+func (d pageSnapshot) ProjectTitle(rec domain.Record) string {
+	return d.app.projectTitleOf(rec)
+}
+
+func (d pageSnapshot) Current(ref domain.Ref) (domain.Record, bool) { return d.app.recordFor(ref) }
+
+func (d pageSnapshot) Dots(rec domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return d.app.dotStrip(rec, true)
+}
+
+func (d pageSnapshot) FocusedDot() (domain.DotSpec, bool) { return d.app.focusedDot() }
+
+func (d pageSnapshot) Pages() iter.Seq2[string, string] {
+	return func(yield func(string, string) bool) {
+		for _, p := range pageOrder {
+			if !yield(p.num, p.label) {
+				return
+			}
+		}
+	}
+}
 
 func (d pageSnapshot) Records(kind string) iter.Seq[domain.Record] {
 	return d.app.cachedRecords(kind)
@@ -174,6 +200,20 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.setStatus(e.Text, e.IsErr)
 		case page.Open:
 			a.openFromPage(e)
+		case page.Follow:
+			a.ui.vimCount = 0
+			if !e.Record.Ref().IsZero() {
+				a.deepLinkRecord(e.Record)
+			}
+		case page.OpenDot:
+			a.pushNavHistory()
+			if err := a.openDotTarget(e.Ref); err != nil {
+				a.setStatus(err.Error(), true)
+			}
+		case page.StepDots:
+			a.stepDots(e.Delta)
+		case page.OpenModal:
+			a.openModal(overlayKind(e.Kind), page.Show{Record: e.Record})
 		case page.GoTo:
 			a.pushNavHistory()
 			a.ui.page = pageID(e.Page)
@@ -243,13 +283,17 @@ func (a *App) modalKey(name string) bool {
 
 // drawHostedModal is false when no hosted modal is open.
 func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
-	p, ok := a.hosted.modal(a.ui.overlay)
+	kind := a.ui.overlay
+	p, ok := a.hosted.modal(kind)
 	if !ok {
 		return false
 	}
 	box := a.cardModalBox(r)
-	a.ui.overlayRect = box
 	a.do(p, page.Settle{W: box.W, H: box.H})
+	if a.ui.overlay != kind {
+		return true // it closed itself
+	}
+	a.ui.overlayRect = box
 	p.Draw(page.Canvas{Screen: a.screen, Area: box, Palette: pal, Live: true}, newPageSnapshot(a))
 	return true
 }
@@ -386,10 +430,16 @@ func (a *App) openHostedPage(id pageID, in page.Intent) {
 func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 	c := a.ui.cache
 	switch kind {
+	case "document":
+		return slices.Values(c.documents)
+	case "link":
+		return slices.Values(c.links)
 	case "pane":
 		return slices.Values(c.savedPanes)
 	case "pomodoro":
 		return slices.Values(c.pomodoros)
+	case "pr":
+		return slices.Values(c.prs)
 	case "question":
 		return slices.Values(c.questions)
 	case "run":
@@ -398,6 +448,14 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.schedules)
 	case "service":
 		return slices.Values(c.services)
+	case "setting":
+		return slices.Values(c.settings)
+	case "slack_message":
+		return slices.Values(c.slackMsgs)
+	case "snippet":
+		return slices.Values(c.snippets)
+	case "summary_report":
+		return slices.Values(c.summaryReports)
 	case "task":
 		return slices.Values(c.tasks)
 	case "turn":
@@ -408,12 +466,26 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.bindings)
 	case "theme":
 		return slices.Values(c.themes)
-	case "setting":
-		return slices.Values(c.settings)
 	case "profile":
 		return slices.Values(c.profiles)
+	case "video":
+		return slices.Values(c.videos)
 	}
 	panic("page snapshot: no cached list for noun " + kind)
+}
+
+// recordFor finds one record, in memory first.
+func (a *App) recordFor(ref domain.Ref) (domain.Record, bool) {
+	if a.mux != nil && ref.Kind == "pane" {
+		if p, ok := a.mux.Get(ref.ID); ok {
+			return a.livePaneRecord(p), true
+		}
+	}
+	if rec, ok := a.ui.cache.dotRecords[ref]; ok {
+		return rec, true
+	}
+	rec, err := a.store.Get(a.ctxBG(), ref)
+	return rec, err == nil
 }
 
 func (a *App) livePanes() iter.Seq[domain.Record] {

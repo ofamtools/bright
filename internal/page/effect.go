@@ -26,6 +26,22 @@ type Open struct {
 	Missing map[string]any
 }
 
+// Follow goes to where a record is worked on, such as the Feed for a pane. Without a record it
+// goes nowhere.
+type Follow struct{ Record domain.Record }
+
+// OpenDot goes to a linked record.
+type OpenDot struct{ Ref domain.Ref }
+
+// StepDots moves the focus along the linked records. Zero clears it.
+type StepDots struct{ Delta int }
+
+// OpenModal opens a modal and shows it the record.
+type OpenModal struct {
+	Kind   string
+	Record domain.Record
+}
+
 // GoTo switches to the page with this ID.
 type GoTo struct{ Page string }
 
@@ -81,3 +97,7 @@ func (Undo) effect()       {}
 func (Reapply) effect()    {}
 func (Back) effect()       {}
 func (UseProfile) effect() {}
+func (Follow) effect()     {}
+func (OpenDot) effect()    {}
+func (StepDots) effect()   {}
+func (OpenModal) effect()  {}

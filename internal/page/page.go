@@ -44,6 +44,8 @@ type Snapshot interface {
 	Count(kind string) int
 	// Text is a property as people read it: a reference shows the title of its record.
 	Text(rec domain.Record, prop string) string
+	// Current is one record as it is now: a live pane is merged with its stored record.
+	Current(ref domain.Ref) (domain.Record, bool)
 	// Style is a noun's icon and the name of its semantic colour.
 	Style(kind string) (icon, color string)
 	// LivePanes are the running terminals. Records("pane") are the stored ones.
@@ -53,6 +55,15 @@ type Snapshot interface {
 	Now() time.Time
 	TaskTitle(id string) string
 	PaneTitle(id string) string
+	// ProjectTitle is the project that a record belongs to, by itself or through its task or
+	// pane.
+	ProjectTitle(rec domain.Record) string
+	// Dots are the records linked to rec, and how to draw them.
+	Dots(rec domain.Record) ([]domain.DotSpec, render.DotRenderOptions)
+	// FocusedDot is the linked record that has the focus, if one has.
+	FocusedDot() (domain.DotSpec, bool)
+	// Pages are the number keys and names of the main pages.
+	Pages() iter.Seq2[string, string]
 	// Search is the text of the search box that pages without their own share.
 	Search() string
 	Flag(setting string, fallback bool) bool

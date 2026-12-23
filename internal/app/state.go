@@ -126,18 +126,6 @@ type pickerDialog struct {
 	createRefFormat bool
 }
 
-type focusItem struct {
-	section      string
-	projectID    string
-	projectTitle string
-	taskID       string
-	taskTitle    string
-	isService    bool
-	record       domain.Record
-	pane         *mux.PaneInfo
-	jump         pageID
-}
-
 type dataCache struct {
 	dotRecords     map[domain.Ref]domain.Record
 	dotRels        []domain.Relation
@@ -216,37 +204,33 @@ type uiState struct {
 	taskEditBuf *textedit.Buffer
 
 	// Focus & Feed state (multi-facet filters + task-anchored composer + profiles)
-	focusIdx           int
-	focusFilter        string // "", "all", "unread", "read", "services", "ignored"
-	summaryModalRef    domain.Ref
-	summaryModalScroll int
-	navHistory         []navEntry
-	navHistPos         int
-	reexecRequested    bool
-	reexecPath         string
-	feedIdx            int
-	feedScroll         int
-	feedExpanded       map[string]bool
-	feedCardViews      map[string]int // 0=summary, 1=turns, 2=pty
-	feedCardScroll     map[string]int
-	feedPaneTurnIdx    map[string]int // per-pane turn page offset (0 = newest)
-	feedUnreadOnly     bool
-	feedStarredOnly    bool
-	feedActiveOnly     bool
-	feedLiveOnly       bool
-	feedLiveInit       bool
-	feedTaskOnly       bool
-	feedSignalsView    bool
-	composerBuf        *textedit.Buffer
-	composerHistory    []string
-	composerHistIdx    int
-	composerDraft      string
-	composerProfileID  string
-	composerTaskID     string
-	composerTgt        string // "" = new pane, else pane ID
-	activeTermPaneID   string // explicit pane ID when attached from Feed/modal PTY view
-	pasting            bool
-	overlayDrafts      map[string]string
+	navHistory        []navEntry
+	navHistPos        int
+	reexecRequested   bool
+	reexecPath        string
+	feedIdx           int
+	feedScroll        int
+	feedExpanded      map[string]bool
+	feedCardViews     map[string]int // 0=summary, 1=turns, 2=pty
+	feedCardScroll    map[string]int
+	feedPaneTurnIdx   map[string]int // per-pane turn page offset (0 = newest)
+	feedUnreadOnly    bool
+	feedStarredOnly   bool
+	feedActiveOnly    bool
+	feedLiveOnly      bool
+	feedLiveInit      bool
+	feedTaskOnly      bool
+	feedSignalsView   bool
+	composerBuf       *textedit.Buffer
+	composerHistory   []string
+	composerHistIdx   int
+	composerDraft     string
+	composerProfileID string
+	composerTaskID    string
+	composerTgt       string // "" = new pane, else pane ID
+	activeTermPaneID  string // explicit pane ID when attached from Feed/modal PTY view
+	pasting           bool
+	overlayDrafts     map[string]string
 
 	// Expanded 70%x70% card/pane modal state (reuses single overlay container)
 	cardModalRef     domain.Ref
@@ -1222,12 +1206,6 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 		return a.ui.cache.tasks[clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))], true
 	}
 	switch a.ui.page {
-	case pageFocus:
-		items := a.focusItems()
-		if len(items) == 0 {
-			return domain.Record{}, false
-		}
-		return items[clampIdx(a.ui.focusIdx, len(items))].record, true
 	case pageFeed:
 		if a.ui.feedSignalsView {
 			sigs := a.feedSignalRecords()

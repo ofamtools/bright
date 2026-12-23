@@ -374,8 +374,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 	mainRect := render.Rect{X: leftX, Y: bodyY, W: availW, H: bodyH}
 	switch a.ui.page {
-	case pageFocus:
-		a.drawFocusPage(mainRect, pal)
 	case pageFeed:
 		a.drawFeedPage(mainRect, pal)
 	case pageAgents:
@@ -614,9 +612,6 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	case overlayCard:
 		a.handleCardModalKey(k)
-		return
-	case overlaySummary:
-		a.handleSummaryModalKey(k)
 		return
 	case overlayAbout:
 		a.handleAboutModalKey(k)
@@ -1011,23 +1006,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			return
 		}
 
-		if a.ui.page == pageFocus {
-			switch k.Name {
-			case "f":
-				next := a.cycleFocusFilter()
-				a.setStatus("Focus filter -> "+next, false)
-				return
-			case "R":
-				a.runAction("summary.refresh", nil)
-				return
-			case "space":
-				if rec, ok := a.focusedRecord(); ok {
-					a.openSummaryModal(rec)
-					return
-				}
-			}
-		}
-
 		if a.ui.page == pageTasks {
 			switch k.Name {
 			case "Y":
@@ -1111,12 +1089,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			a.ui.vimCount = 0
 			if a.ui.page == pageShow {
 				a.activateShowRow()
-				return
-			}
-			if a.ui.page == pageFocus {
-				if rec, ok := a.focusedRecord(); ok {
-					a.deepLinkRecord(rec)
-				}
 				return
 			}
 			if a.ui.page == pageFeed {
