@@ -55,6 +55,7 @@ func StatefulStructs() map[string][]string {
 		"internal/page/diff/diff.go":           {"Page"},
 		"internal/app/record_find.go":          {"recordFinder"},
 		"internal/page/config/config.go":       {"Page"},
+		"internal/page/confirm/confirm.go":     {"Dialog"},
 		"internal/page/data/data.go":           {"Page"},
 		"internal/page/feed/feed.go":           {"Page"},
 		"internal/page/feed/modal.go":          {"Card"},

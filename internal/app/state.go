@@ -74,21 +74,6 @@ type navEntry struct {
 	showRef domain.Ref
 }
 
-type confirmDialog struct {
-	title        string
-	badge        string
-	targetLabel  string
-	targetMeta   string
-	targetIcon   string
-	targetColor  string
-	body         string
-	confirmLabel string
-	cancelLabel  string
-	hardDanger   bool
-	selected     int // 0 = Cancel (safe default), 1 = Confirm
-	onConfirm    func()
-}
-
 type inputDialog struct {
 	title      string
 	body       string
@@ -237,7 +222,6 @@ type uiState struct {
 	overlayInsert bool
 	dialog        *inputDialog
 	picker        *pickerDialog
-	confirm       *confirmDialog
 	form          *recordForm
 	draft         *formDraft
 

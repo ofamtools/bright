@@ -64,11 +64,11 @@ func TestDeleteOpensConfirmDialogArchivesAndSupportsUndoAndRestore(t *testing.T)
 
 	// 1. Pressing `d` opens confirmation dialog with Cancel focused by default (never deletes immediately).
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
-	if a.ui.overlay != overlayConfirm || a.ui.confirm == nil {
+	if a.ui.overlay != overlayConfirm || a.confirm == nil {
 		t.Fatalf("expected overlayConfirm on `d`, got overlay=%q", a.ui.overlay)
 	}
-	if a.ui.confirm.selected != 0 {
-		t.Fatalf("expected Cancel (0) selected by default, got %d", a.ui.confirm.selected)
+	if a.confirm.Choice() != 0 {
+		t.Fatalf("expected Cancel (0) selected by default, got %d", a.confirm.Choice())
 	}
 
 	// Render and verify human label & archive messaging are displayed.
@@ -141,8 +141,8 @@ func TestDeleteOpensConfirmDialogArchivesAndSupportsUndoAndRestore(t *testing.T)
 	// 7. Pressing `d` -> `l` (move to Confirm) -> `enter` archives via keyboard selection.
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
-	if a.ui.confirm == nil || a.ui.confirm.selected != 1 {
-		t.Fatalf("expected `l` to focus Confirm button (1), got %+v", a.ui.confirm)
+	if a.confirm == nil || a.confirm.Choice() != 1 {
+		t.Fatalf("expected `l` to focus Confirm button (1), got %+v", a.confirm)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	archived, _ = st.Get(ctx, tk.Ref())

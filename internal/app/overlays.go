@@ -312,8 +312,8 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	box := a.modalBox(r)
 	a.ui.overlayRect = box
 	borderCol := pal.Focus
-	if a.ui.overlay == overlayConfirm && a.ui.confirm != nil {
-		borderCol = a.ui.confirm.accent(pal)
+	if a.ui.overlay == overlayConfirm && a.confirm != nil {
+		borderCol = a.confirm.Accent(pal)
 	}
 	a.screen.DrawBox(box, borderCol, pal.Surface, true)
 	x := box.X + 2
@@ -326,8 +326,8 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		a.drawStructuredForm(box, pal)
 		return
 	case overlayConfirm:
-		if a.ui.confirm != nil {
-			a.ui.confirm.draw(a.screen, box, pal)
+		if a.confirm != nil {
+			a.confirm.Draw(a.screen, box, pal)
 		}
 		return
 	case overlayTasks:
