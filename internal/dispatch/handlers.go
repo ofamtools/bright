@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -2499,7 +2500,11 @@ func openExternalAsync(target string) {
 				}
 			}
 		}
-		_ = exec.Command("open", target).Start()
+		opener := "open"
+		if runtime.GOOS == "linux" {
+			opener = "xdg-open"
+		}
+		_ = exec.Command(opener, target).Run()
 	}()
 }
 
