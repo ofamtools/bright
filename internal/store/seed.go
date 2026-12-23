@@ -1695,6 +1695,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Include 2-hop indirect neighbor records on every Record Show page.",
 		},
+		"ui.reply_slide": {
+			"title":       "Slide the Reply Box Out",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "Animate the reply box that opens below a thread. Turn it off to open it at once.",
+		},
 		"ui.modal_width_pct": {
 			"title":       "Modal Width (%)",
 			"value":       60,

@@ -216,8 +216,10 @@ Because Emacs minor modes activate automatically from the focused record's `kind
 |---|---|---|
 | `pr:pr-142` | `["minor.pr"]` | `pr.review` — launches an agent pane to review PR #142 |
 | `slack_message:slk-801` | `["minor.slack_message"]` | `slack.reply` — replies and marks thread read |
-| `turn:turn-01` | `["minor.turn"]` | `turn.reply` — sends follow-up prompt to linked agent PTY |
+| `turn:turn-01` | `["minor.turn"]` | `turn.reply` — opens the reply box below the thread; enter sends to the linked agent PTY |
 | `pipeline:pipe-verify` | `["minor.pipeline"]` | `pipeline.run` — executes deterministic + AI steps off-thread |
+
+The reply box (`internal/page/reply`) opens in insert mode right below the thread, on every page that lists threads and in the expanded card. `enter` sends, `alt+enter` adds a line, `esc` closes and keeps the draft for the next `r` on that thread. Set `ui.reply_slide` to false to open it without the slide.
 
 ### Example: Adding a Live User Override in SQLite (Zero Code Changes)
 

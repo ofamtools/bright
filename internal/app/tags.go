@@ -242,8 +242,7 @@ func (a *App) openTagRunActionPicker(tagRec domain.Record) {
 			})
 		case "filter_view":
 			a.ui.activeTagFilter = tagName
-			a.ui.cache.epoch = -1
-			a.refreshCacheIfNeeded()
+			a.reloadCache()
 			a.setStatus(fmt.Sprintf("Filtered by #%s", tagName), false)
 		}
 	})

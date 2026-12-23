@@ -3,6 +3,8 @@
 package data
 
 import (
+	"slices"
+
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
@@ -38,7 +40,7 @@ func Table() page.Command { return page.Command{Name: "table"} }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	rows := p.records(s)
-	f := page.Facts{Search: p.search.Facts(), NewKind: p.kind(s)}
+	f := page.Facts{Search: p.search.Facts(), NewKind: p.kind(s), Insets: true}
 	if len(rows) > 0 {
 		f.Focused, f.HasFocused = rows[p.rows.At(len(rows))], true
 	}
@@ -62,6 +64,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.selectNoun(in.Index, s)
 		} else {
 			p.rows.Select(in.Index, len(p.records(s)))
+		}
+	case page.Show:
+		rows := p.records(s)
+		if i := slices.IndexFunc(rows, func(r domain.Record) bool { return r.Ref() == in.Record.Ref() }); i >= 0 {
+			p.rows.Select(i, len(rows))
 		}
 	case page.Column:
 		p.nounsFocus = in.Step < 0

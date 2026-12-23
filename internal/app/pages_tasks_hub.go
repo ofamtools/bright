@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -651,6 +652,7 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 	}
 
 	var lines []hubLine
+	var thread domain.Ref // of the focused row
 	row := 0
 	avail := max(1, bottom-y)
 	spaced := avail >= 14
@@ -701,6 +703,9 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 			if a.ui.taskHubTab == 4 && ri > 0 && spaced {
 				lines = append(lines, hubLine{owner: -1})
 			}
+			if row == a.ui.taskHubIdx {
+				thread = rec.Ref()
+			}
 			recStarred := a.isRecordStarred(rec)
 			for li, ln := range a.hubLines(rec, max(8, w-starGutterWidth), p) {
 				ln.owner = row
@@ -725,6 +730,14 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 	for last+1 < len(lines) && lines[last+1].owner == a.ui.taskHubIdx {
 		last++
 	}
+	// The reply box takes blank lines below its thread.
+	replyAt, replyBox := last+1, render.Rect{X: x + starGutterWidth, W: w - starGutterWidth, H: avail - 2}
+	inset := a.replyInset(string(pageTasks), p)
+	replyH := inset.Height(thread, replyBox.W, replyBox.H)
+	for range replyH {
+		lines = slices.Insert(lines, replyAt, hubLine{owner: -1})
+		last++
+	}
 	scrollKey := fmt.Sprintf("hub:%s:%d", t.ID, a.ui.taskHubTab)
 	start := a.ui.scrolls[scrollKey]
 	if a.ui.taskHubIdx == 0 && first <= 2 {
@@ -737,13 +750,20 @@ func (a *App) drawHub(r render.Rect, p render.Palette, t domain.Record, groups h
 			start = min(first, last-avail+1)
 		}
 	}
+	if replyH > 0 {
+		start = max(start, last-avail+1)
+	}
 	start = max(0, min(start, max(0, len(lines)-avail)))
-	a.ui.scrolls[scrollKey] = start
+	a.saveScroll(scrollKey, start)
 
 	rendered := 0
 	for j := start; j < len(lines) && y < bottom; j++ {
 		ln := lines[j]
 		rendered++
+		if j == replyAt && replyH > 0 {
+			replyBox.Y = y
+			inset.Draw(thread, replyBox)
+		}
 		bg := p.Bg
 		focusedRow := active && ln.owner >= 0 && ln.owner == a.ui.taskHubIdx && a.ui.composingTask == ""
 		if focusedRow {

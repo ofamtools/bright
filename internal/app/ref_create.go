@@ -162,8 +162,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 	if err != nil {
 		return domain.Record{}, err
 	}
-	a.ui.cache.epoch = -1
-	a.refreshCacheIfNeeded()
+	a.reloadCache()
 	return resRecord, nil
 }
 

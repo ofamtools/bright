@@ -21,7 +21,7 @@ type (
 	Window struct{ Step int }
 )
 
-// Show moves the cursor to a record. A modal gets it when it opens, without a record if it
+// Show moves the cursor to a record, if the page lists it. A modal gets it when it opens, without a record if it
 // has none to start on.
 type Show struct{ Record domain.Record }
 

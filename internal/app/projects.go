@@ -134,8 +134,7 @@ func (a *App) openProjectFilterPicker() {
 	}
 	a.openPicker("Filter Views by Project", "Fuzzy search projects (Enter scopes views & applies project theme)", items, func(chosen pickerItem) {
 		a.ui.activeProjectFilter = chosen.id
-		a.ui.cache.epoch = -1
-		a.refreshCacheIfNeeded()
+		a.reloadCache()
 		if chosen.id == "" {
 			a.setStatus("Project filter cleared", false)
 		} else if proj, ok := a.projectByID(chosen.id); ok {

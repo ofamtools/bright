@@ -42,8 +42,16 @@ func (a *App) computeScrollWindow(key string, cursor, total, availRows int) int 
 	if start > maxStart {
 		start = maxStart
 	}
-	a.ui.scrolls[key] = start
+	a.saveScroll(key, start)
 	return start
+}
+
+// saveScroll keeps a list's scroll position. The reply box needs its own while it is open,
+// and the list goes back to the old one after that.
+func (a *App) saveScroll(key string, start int) {
+	if _, replying := a.reply.Target(); !replying {
+		a.ui.scrolls[key] = start
+	}
 }
 
 // computeVariableScrollWindow updates and persists the top visible index for variable-height
@@ -78,7 +86,7 @@ func (a *App) computeVariableScrollWindow(key string, cursor, total, availRows i
 		}
 		start++
 	}
-	a.ui.scrolls[key] = start
+	a.saveScroll(key, start)
 	return start
 }
 

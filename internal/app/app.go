@@ -21,6 +21,7 @@ import (
 	"bright/internal/page/agents"
 	"bright/internal/page/data"
 	"bright/internal/page/pipelines"
+	"bright/internal/page/reply"
 	"bright/internal/pipeline"
 	"bright/internal/proto"
 	"bright/internal/proto/gallery"
@@ -51,6 +52,7 @@ type App struct {
 	prototypes *prototypesPage
 	found      recordFinder
 	hosted     *pageHost
+	reply      *reply.Box
 	reads      *pageReads
 	summarizer *summaryDebouncer
 	demo       bool
@@ -96,6 +98,7 @@ func New(opts Options) *App {
 		ui:         newUIState(),
 		prototypes: newPrototypesPage(opts.Prototypes()),
 		hosted:     newPageHost(),
+		reply:      reply.New(),
 		reads:      newPageReads(opts.Store),
 		demo:       opts.Demo,
 		dirtyCh:    make(chan struct{}, 1),
@@ -290,7 +293,9 @@ func (a *App) Run(ctx context.Context) error {
 		case <-a.dirtyCh:
 			needsRender = true
 		case <-frameTick.C:
-			if a.tickPrototypes(time.Now()) || needsRender {
+			now := time.Now()
+			moved := a.reply.Tick(now)
+			if a.tickPrototypes(now) || moved || needsRender {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}
@@ -346,6 +351,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	start := time.Now()
 	a.refreshCacheIfNeeded()
 	a.reads.forget()
+	a.settleReply()
 	a.syncFocusedDots()
 
 	sw, sh := a.screen.Size()
@@ -374,7 +380,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 		availW -= inspW
 	}
 
-	mainRect := render.Rect{X: leftX, Y: bodyY, W: availW, H: bodyH}
+	mainRect := a.dockReply(render.Rect{X: leftX, Y: bodyY, W: availW, H: bodyH}, pal)
 	switch a.ui.page {
 	case pageFeed:
 		a.drawFeedPage(mainRect, pal)
@@ -575,6 +581,10 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 
 func (a *App) handleKey(k keymap.Key) {
 	a.refreshCacheIfNeeded()
+	a.settleReply()
+	if a.strayKey(k) {
+		return
+	}
 	a.syncFocusedDots()
 
 	// 1. Live PTY passthrough mode (with universal ctrl+a leader mirroring outside keys!)
@@ -609,8 +619,10 @@ func (a *App) handleKey(k keymap.Key) {
 		a.handleCopyModeKey(k)
 		return
 	case overlayCard:
-		a.handleCardModalKey(k)
-		return
+		if !a.replyFocused() {
+			a.handleCardModalKey(k)
+			return
+		}
 	case overlayAbout:
 		a.handleAboutModalKey(k)
 		return
@@ -625,6 +637,10 @@ func (a *App) handleKey(k keymap.Key) {
 				return
 			}
 		} else if a.resolveKey(k) {
+			return
+		}
+		if a.replyFocused() {
+			a.replyKey(k)
 			return
 		}
 		if mode == "insert" && k.Rune != 0 {
@@ -1145,8 +1161,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 		a.ui.activeProjectFilter = rec.ID
-		a.ui.cache.epoch = -1
-		a.refreshCacheIfNeeded()
+		a.reloadCache()
 		a.ui.page = pageTasks
 		icon, _, _ := a.projectVisual(rec, a.ui.cache.palette)
 		a.setStatus("Scoped to "+icon+" "+rec.Title()+" (g @ to clear)", false)
@@ -1166,8 +1181,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			name = rec.Title()
 		}
 		a.ui.activeTagFilter = name
-		a.ui.cache.epoch = -1
-		a.refreshCacheIfNeeded()
+		a.reloadCache()
 		a.ui.page = pageTasks
 		a.setStatus("Filtered by #"+name+" (g # to clear)", false)
 		return
@@ -1253,16 +1267,14 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				a.setStatus(err.Error(), true)
 				return
 			}
-			a.ui.cache.epoch = -1
-			a.refreshCacheIfNeeded()
+			a.reloadCache()
 			if pasted, okP := res.Data.(domain.Record); okP && pasted.Kind == "task" {
 				if td := a.activeTodayFilterDate(); td != "" {
 					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
 						"todayDate":    td,
 						"todayHistory": []string{td},
 					})
-					a.ui.cache.epoch = -1
-					a.refreshCacheIfNeeded()
+					a.reloadCache()
 				}
 				for i, tk := range a.visibleTasks() {
 					if tk.ID == pasted.ID {
@@ -1289,16 +1301,14 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				a.setStatus(err.Error(), true)
 				return
 			}
-			a.ui.cache.epoch = -1
-			a.refreshCacheIfNeeded()
+			a.reloadCache()
 			if pasted, okP := res.Data.(domain.Record); okP {
 				if td := a.activeTodayFilterDate(); td != "" {
 					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
 						"todayDate":    td,
 						"todayHistory": []string{td},
 					})
-					a.ui.cache.epoch = -1
-					a.refreshCacheIfNeeded()
+					a.reloadCache()
 				}
 				for i, tk := range a.visibleTasks() {
 					if tk.ID == pasted.ID {
@@ -1471,7 +1481,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "turn.reply":
 		if domain.FormatValue(args["text"]) == "" && ok && rec.Kind == "turn" {
-			a.startFeedReply(rec)
+			a.startReply(rec)
 			return
 		}
 
@@ -1609,8 +1619,7 @@ func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, 
 		a.setStatus("Shell command failed: "+err.Error(), true)
 		return
 	}
-	a.ui.cache.epoch = -1
-	a.refreshCacheIfNeeded()
+	a.reloadCache()
 	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
 		a.tell(pageAgents, agents.Jump(rec.ID))
 	}
@@ -1874,8 +1883,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.filter_tag":
 		if tagArg, ok := args["tag"].(string); ok && strings.TrimSpace(tagArg) != "" {
 			a.ui.activeTagFilter = domain.NormalizeTagName(tagArg)
-			a.ui.cache.epoch = -1
-			a.refreshCacheIfNeeded()
+			a.reloadCache()
 			return dispatch.Result{Message: "Filtered by #" + a.ui.activeTagFilter}, true, nil
 		}
 		a.openTagFilterPicker()
@@ -1883,8 +1891,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.filter_project":
 		if projArg, ok := args["project"].(string); ok && strings.TrimSpace(projArg) != "" {
 			a.ui.activeProjectFilter = strings.TrimSpace(projArg)
-			a.ui.cache.epoch = -1
-			a.refreshCacheIfNeeded()
+			a.reloadCache()
 			if proj, found := a.projectByID(a.ui.activeProjectFilter); found {
 				icon, _, _ := a.projectVisual(proj, a.ui.cache.palette)
 				return dispatch.Result{Message: "Scoped to " + icon + " " + proj.Title()}, true, nil
@@ -2425,80 +2432,6 @@ func (a *App) openTargetPickerForFeed() {
 		}
 	})
 	a.enablePickerCreate("pane")
-}
-
-func (a *App) startFeedReply(rec domain.Record) {
-	paneID := rec.StringProp("paneId")
-	if rec.Kind == "pane" {
-		paneID = rec.ID
-	}
-	taskID := rec.StringProp("taskId")
-	livePane := false
-	if paneID != "" {
-		if a.mux == nil {
-			livePane = true
-		} else if p, ok := a.mux.Get(paneID); ok && p.Alive {
-			livePane = true
-		}
-	}
-	if a.ui.overlay == overlayCard {
-		a.closeCardModal()
-	} else if a.tasksModalOpen() {
-		a.closeTasksModal()
-	}
-	// On non-Feed pages (e.g. Tasks Hub thread/overview), stay on the current page
-	// and open an inline reply prompt modal instead of jumping away to Feed.
-	if a.ui.page != pageFeed {
-		a.openInlineReplyDialog(rec, paneID, taskID, livePane)
-		return
-	}
-	a.ui.composerTaskID = taskID
-	if livePane {
-		a.ui.composerTgt = paneID
-		a.setStatus("Replying to "+a.paneTitleByID(paneID)+" (1 prompt — resets to New pane after send)", false)
-	} else {
-		a.ui.composerTgt = ""
-		a.setStatus("Original pane exited — replying in New pane", false)
-	}
-	a.ui.majorMode = "insert"
-}
-
-func (a *App) openInlineReplyDialog(rec domain.Record, paneID, taskID string, livePane bool) {
-	title := "Reply (New pane — original exited)"
-	if livePane {
-		title = "Reply to " + truncateTitle(cmp.Or(a.paneTitleByID(paneID), paneID), 36)
-	}
-	var ctxParts []string
-	if p := strings.TrimSpace(rec.StringProp("prompt")); p != "" {
-		first := strings.SplitN(p, "\n", 2)[0]
-		ctxParts = append(ctxParts, "You: "+truncateTitle(first, 80))
-	}
-	if r := strings.TrimSpace(rec.StringProp("response")); r != "" {
-		first := strings.SplitN(r, "\n", 2)[0]
-		ctxParts = append(ctxParts, "Agent: "+truncateTitle(first, 80))
-	}
-	body := strings.Join(ctxParts, "\n")
-	hint := "Enter send reply · alt+enter newline · Esc cancel"
-	a.openInputDialogWithContext(title, body, hint, "", func(val string) {
-		text := strings.TrimSpace(val)
-		if text == "" {
-			a.setStatus("Reply cancelled (empty text)", false)
-			return
-		}
-		if rec.Kind == "turn" {
-			a.runAction("turn.reply", map[string]any{"id": rec.ID, "text": text})
-		} else if livePane {
-			a.runAction("pane.send", map[string]any{"id": paneID, "text": text})
-		} else {
-			a.runAction("pane.spawn", map[string]any{
-				"harness": cmp.Or(rec.StringProp("harness"), a.defaultHarness()),
-				"taskId":  taskID,
-				"prompt":  text,
-			})
-		}
-		a.ui.cache.epoch = -1
-		a.refreshCacheIfNeeded()
-	})
 }
 
 func (a *App) openProfilePickerForFeed() {

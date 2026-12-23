@@ -12,7 +12,7 @@ Zero-lag terminal multiplexer, multi-agent CLI orchestrator, extensible schema-f
   - Zero-migration SQLite WAL store (`records`, `relations`, `events`) where `noun`, `task`, `pane`, `turn`, `pipeline`, `run`, `pr`, `slack_message`, `video`, `link`, `mode`, `binding`, `theme`, `setting`, and `harness` are all first-class inspectable, editable records.
   - Create new nouns (`g N` or `bright noun define`) and arbitrary properties (`e` or `bright record set`) at runtime without migrations.
 - **Vim Major Modes + Emacs Stackable Minor Modes (`internal/keymap`):**
-  - Major modes: `NORMAL`, `INSERT` (Feed composer), `LIVE PTY` (terminal passthrough with universal `ctrl+a` leader fallback), `SEARCH` (`/`), overlays.
+  - Major modes: `NORMAL`, `INSERT` (Feed composer, reply box below a thread), `LIVE PTY` (terminal passthrough with universal `ctrl+a` leader fallback), `SEARCH` (`/`), overlays.
   - Context-activated minor modes (`minor.pr`, `minor.slack_message`, `minor.video`, `minor.link`, `minor.task`, `minor.pane`, `minor.turn`, `minor.pipeline`) dynamically swap chords (`\ r`, `\ d`, `\ t`, `\ x`, etc.), Inspector Top Actions, and footer hints based on the focused element.
 - **100% Surface Parity (`internal/catalog`, `internal/dispatch`, `internal/cli`, `internal/mcp`):**
   - One data-driven `ActionSpec` catalog drives Keybindings, Command Palette (`:`), Contextual Help (`?`), CLI subcommands (`bright <noun> <verb>`), and JSON-RPC 2.0 MCP tools (`bright mcp serve`).
