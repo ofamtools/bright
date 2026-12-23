@@ -55,7 +55,11 @@ func (a *App) showHistory() []store.ChangeSet {
 	showHistoryMu.RLock()
 	hc := showHistories[a]
 	showHistoryMu.RUnlock()
-	if hc == nil || hc.ref != a.ui.showRef {
+	return hc.entriesFor(a.ui.showRef)
+}
+
+func (hc *showHistoryCache) entriesFor(ref domain.Ref) []store.ChangeSet {
+	if hc == nil || hc.ref != ref {
 		return nil
 	}
 	return hc.entries

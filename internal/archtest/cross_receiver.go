@@ -70,8 +70,46 @@ func namedObject(t types.Type) types.Object {
 	return nil
 }
 
-// CheckCrossReceiverAccess resolves local fields without loading dependencies.
+// ownedState returns the package's private structs: every type with a method, every
+// registered stateful struct, and every local struct one of those holds in a field.
+// Without the last two, a struct could avoid the gate by having no methods.
+func ownedState(pkg *types.Package, receivers map[types.Object]bool, registered []string) map[types.Object]bool {
+	owned := maps.Clone(receivers)
+	var queue []types.Object
+	for _, name := range registered {
+		if obj := pkg.Scope().Lookup(name); obj != nil {
+			owned[obj] = true
+			queue = append(queue, obj)
+		}
+	}
+	for len(queue) > 0 {
+		st, ok := queue[0].Type().Underlying().(*types.Struct)
+		queue = queue[1:]
+		if !ok {
+			continue
+		}
+		for field := range st.Fields() {
+			held := namedObject(field.Type())
+			if held == nil || held.Pkg() != pkg || owned[held] {
+				continue
+			}
+			if _, ok := held.Type().Underlying().(*types.Struct); ok {
+				owned[held] = true
+				queue = append(queue, held)
+			}
+		}
+	}
+	return owned
+}
+
+// CheckCrossReceiverAccess checks types with methods only.
 func CheckCrossReceiverAccess(rootDir string) ([]EncapsulationViolation, error) {
+	return CheckPrivateAccess(rootDir, nil)
+}
+
+// CheckPrivateAccess also covers registered state and the structs it holds. It
+// resolves local fields without loading dependencies.
+func CheckPrivateAccess(rootDir string, registry map[string][]string) ([]EncapsulationViolation, error) {
 	var out []EncapsulationViolation
 	err := walkPackages(rootDir, func(dir string, fset *token.FileSet, files []*ast.File) {
 		cfg := types.Config{Error: func(error) {}}
@@ -92,6 +130,11 @@ func CheckCrossReceiverAccess(rootDir string) ([]EncapsulationViolation, error) 
 				}
 			}
 		}
+		var registered []string
+		for _, file := range files {
+			registered = append(registered, registry[sourcePath(dir, fset, file)]...)
+		}
+		owned := ownedState(pkg, receivers, registered)
 		for _, file := range files {
 			path := sourcePath(dir, fset, file)
 			for _, decl := range file.Decls {
@@ -125,10 +168,10 @@ func CheckCrossReceiverAccess(rootDir string) ([]EncapsulationViolation, error) 
 						continue
 					}
 					target := namedObject(sel.Recv())
-					if !receivers[target] || target == owner || constructed[target] {
+					if !owned[target] || target == owner || constructed[target] {
 						continue
 					}
-					v := EncapsulationViolation{File: path, Line: fset.Position(expr.Pos()).Line}
+					v := EncapsulationViolation{File: path, Line: fset.Position(expr.Pos()).Line, Struct: filepath.ToSlash(dir) + "." + target.Name()}
 					name := target.Name()
 					if owner != nil {
 						v.Rule = "cross_receiver_field"
