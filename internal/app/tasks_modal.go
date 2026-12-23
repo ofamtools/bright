@@ -3,14 +3,11 @@ package app
 import (
 	"cmp"
 	"fmt"
-	"unicode"
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/render"
 	"bright/internal/vt"
-
-	"github.com/mattn/go-runewidth"
 )
 
 func (a *App) tasksModalOpen() bool {
@@ -31,89 +28,8 @@ func (a *App) closeTasksModal() {
 	a.ui.overlayInsert = false
 }
 
-// wrapEditableText soft-wraps text to width terminal cells while preserving all
-// whitespace verbatim and computing the exact visual (row, col) of the rune cursor.
-// Used for focused task titles and inline task insert editing so text wraps cleanly
-// instead of truncating and the user always sees what they type.
 func wrapEditableText(text string, cursor, width int) ([]string, int, int) {
-	if width < 1 {
-		width = 1
-	}
-	runes := []rune(text)
-	if cursor < 0 {
-		cursor = 0
-	}
-	if cursor > len(runes) {
-		cursor = len(runes)
-	}
-
-	runeCellWidth := func(r rune) int {
-		if r == '\t' {
-			return 1
-		}
-		rw := runewidth.RuneWidth(r)
-		if rw < 0 {
-			return 0
-		}
-		return rw
-	}
-
-	var lines []string
-	var cur []rune
-	curW := 0
-	curRow, curCol := 0, 0
-	placed := false
-
-	for i := 0; i < len(runes); i++ {
-		r := runes[i]
-		if r == '\r' {
-			if i == cursor && !placed {
-				curRow, curCol, placed = len(lines), curW, true
-			}
-			continue
-		}
-		if r == '\n' {
-			if i == cursor && !placed {
-				curRow, curCol, placed = len(lines), curW, true
-			}
-			lines = append(lines, string(cur))
-			cur = cur[:0]
-			curW = 0
-			continue
-		}
-
-		// Soft-wrap at the start of a word if the word overflows this line
-		// but fits on a fresh line.
-		if !unicode.IsSpace(r) && curW > 0 && (i == 0 || unicode.IsSpace(runes[i-1])) {
-			wordW := 0
-			for j := i; j < len(runes) && !unicode.IsSpace(runes[j]); j++ {
-				wordW += runeCellWidth(runes[j])
-			}
-			if curW+wordW > width && wordW <= width {
-				lines = append(lines, string(cur))
-				cur = cur[:0]
-				curW = 0
-			}
-		}
-
-		rw := runeCellWidth(r)
-		if curW > 0 && rw > 0 && curW+rw > width {
-			lines = append(lines, string(cur))
-			cur = cur[:0]
-			curW = 0
-		}
-		if i == cursor && !placed {
-			curRow, curCol, placed = len(lines), curW, true
-		}
-		cur = append(cur, r)
-		curW += rw
-	}
-	if !placed {
-		curRow = len(lines)
-		curCol = curW
-	}
-	lines = append(lines, string(cur))
-	return lines, curRow, curCol
+	return render.WrapCells(text, cursor, width)
 }
 
 func taskModalLayout(x, iw int, tk domain.Record, editing bool) (indent, textX, textW int, showPrio, showStatus bool) {

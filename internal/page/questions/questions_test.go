@@ -14,8 +14,9 @@ import (
 )
 
 type data struct {
-	questions []domain.Record
-	search    string
+	page.Snapshot // the methods that this page does not use
+	questions     []domain.Record
+	search        string
 }
 
 func (d data) Records(string) iter.Seq[domain.Record] { return slices.Values(d.questions) }

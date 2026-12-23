@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 )
@@ -144,7 +145,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	}
 
 	// 5. Today add task picker: ctrl+s creates task & marks it for Today
-	a.openAddTaskToTodayPicker()
+	a.tell(pageToday, page.Command{Name: "add"})
 	typeKeys(a, "Today Created Task")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
 	tasks, _ := st.List(ctx, domain.Query{Kind: "task", Limit: 100})

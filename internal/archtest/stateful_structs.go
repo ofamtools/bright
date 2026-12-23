@@ -51,6 +51,8 @@ func StatefulStructs() map[string][]string {
 		"internal/app/page_host.go":            {"pageHost"},
 		"internal/page/list/list.go":           {"List"},
 		"internal/page/questions/questions.go": {"Page"},
+		"internal/page/schedules/schedules.go": {"Page"},
+		"internal/page/today/today.go":         {"Page", "board"},
 		"internal/app/form.go":                 {"recordForm", "formDropdown"},
 		"internal/app/forms.go":                {"formDraft"},
 		"internal/app/prototype_shelf.go":      {"prototypesPage", "prototypeShelf", "prototypeSlot"},

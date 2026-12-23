@@ -10,6 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -494,10 +495,10 @@ func (a *App) currentNavEntry() navEntry {
 		idx = a.ui.taskIdx
 	case pageAgents:
 		idx = a.ui.agentIdx
-	case pageToday:
-		idx = a.ui.todayIdx
-	case pageSchedules:
-		idx = a.ui.schedIdx
+	default:
+		if f, _ := a.hostedFacts(); f.Cursor.InHistory {
+			idx = f.Cursor.At
+		}
 	}
 	return navEntry{page: a.ui.page, ref: rec.Ref(), idx: idx, showRef: a.ui.showRef}
 }
@@ -529,14 +530,14 @@ func (a *App) applyNavEntry(e navEntry) {
 		a.ui.taskIdx = e.idx
 	case pageAgents:
 		a.ui.agentIdx = e.idx
-	case pageToday:
-		a.ui.todayIdx = e.idx
-	case pageSchedules:
-		a.ui.schedIdx = e.idx
 	case pageShow:
 		if !e.showRef.IsZero() {
 			a.ui.showRef = e.showRef
 			a.ui.cache.showLoaded = false
+		}
+	default:
+		if f, _ := a.hostedFacts(); f.Cursor.InHistory {
+			a.tellShown(page.Select{Index: e.idx})
 		}
 	}
 }

@@ -225,10 +225,6 @@ type uiState struct {
 	focusFilter        string // "", "all", "unread", "read", "services", "ignored"
 	summaryModalRef    domain.Ref
 	summaryModalScroll int
-	todayDate          string // YYYY-MM-DD for Today page & modal ("" = today)
-	todayIdx           int
-	todayModalIdx      int
-	schedIdx           int
 	navHistory         []navEntry
 	navHistPos         int
 	reexecRequested    bool
@@ -1350,18 +1346,6 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 			return domain.Record{}, false
 		}
 		return rows[clampIdx(a.ui.cfgRowIdx, len(rows))], true
-	case pageToday:
-		tasks := a.todayTasksForDate(a.activeTodayDate())
-		if len(tasks) == 0 {
-			return domain.Record{}, false
-		}
-		return tasks[clampIdx(a.ui.todayIdx, len(tasks))], true
-	case pageSchedules:
-		rows := a.scheduleMonitorRows()
-		if len(rows) == 0 {
-			return domain.Record{}, false
-		}
-		return rows[clampIdx(a.ui.schedIdx, len(rows))], true
 	case pageShow:
 		return a.showFocusedRecord()
 	case pageCustom:
