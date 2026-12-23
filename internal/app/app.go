@@ -851,11 +851,13 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				}
 				a.tellShown(page.Window{Step: -1})
 			}
-			side := agents.Terminals()
-			if a.ui.page == pageAgents && a.agentTerminalsFocused() {
-				side = agents.Sidebar()
+			if a.ui.page == pageAgents {
+				side := agents.Terminals()
+				if a.agentTerminalsFocused() {
+					side = agents.Sidebar()
+				}
+				a.tell(pageAgents, side)
 			}
-			a.tell(pageAgents, side)
 			a.setStatus(a.focusPaneLabel(), false)
 			return
 		case "h", "left":

@@ -35,3 +35,16 @@ func TestOpenPaneFromTurnFindsItInTheWorkspace(t *testing.T) {
 		t.Fatalf("on %s with %s, want mine-1 on agents (%s)", a.ui.page, rec.ID, a.ui.statusMsg)
 	}
 }
+
+func TestWindowKeyOnTasksLeavesAgentsFocus(t *testing.T) {
+	a, _, m := newFeedTestRig(t)
+	m.add("p1", "One", "", "idle")
+	a.tell(pageAgents, agents.Sidebar())
+	a.ui.page = pageTasks
+	for _, k := range []string{"ctrl+w", "w", "ctrl+w", "w"} { // to the hub and back
+		a.HandleKeyForTest(keymap.Key{Name: k})
+	}
+	if a.ui.page = pageAgents; a.agentTerminalsFocused() {
+		t.Fatal("ctrl+w w on Tasks moved the focus on Agents")
+	}
+}
