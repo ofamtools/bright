@@ -1302,21 +1302,25 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if d.mux != nil {
 			if paneID != "" {
 				if pInfo, ok := d.mux.Get(paneID); ok && pInfo.Alive {
-					_ = d.mux.SendLine(paneID, text, true)
+					if err := d.mux.SendLine(paneID, text, true); err != nil {
+						return Result{}, err
+					}
 				} else {
 					paneID = ""
 				}
 			}
 			if paneID == "" {
-				if spRes, err := d.Execute(ctx, "pane.spawn", map[string]any{
+				spRes, err := d.Execute(ctx, "pane.spawn", map[string]any{
 					"harness": harness,
 					"taskId":  orig.StringProp("taskId"),
 					"prompt":  text,
-				}); err == nil {
-					if pRec, ok := spRes.Data.(domain.Record); ok {
-						paneID = pRec.ID
-						spawnedNew = true
-					}
+				})
+				if err != nil {
+					return Result{}, err
+				}
+				if pRec, ok := spRes.Data.(domain.Record); ok {
+					paneID = pRec.ID
+					spawnedNew = true
 				}
 			}
 		}
