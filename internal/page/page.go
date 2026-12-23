@@ -33,6 +33,8 @@ type Snapshot interface {
 	Records(kind string) iter.Seq[domain.Record]
 	// Style is a noun's icon and the name of its semantic colour.
 	Style(kind string) (icon, color string)
+	// LivePanes are the running terminals. Records("pane") are the stored ones.
+	LivePanes() iter.Seq[domain.Record]
 	// Starred also finds the star of a live pane, which its record does not carry.
 	Starred(rec domain.Record) bool
 	Now() time.Time
@@ -60,6 +62,7 @@ type Facts struct {
 // around the list, and RowHeight the lines per row, so the shell can size a page motion.
 type Cursor struct {
 	At, Size, Chrome, RowHeight int
+	InHistory                   bool // going back or forward to the page restores At
 }
 
 // Canvas is one frame's drawing surface.

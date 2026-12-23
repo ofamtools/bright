@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: the parts that Today, Schedules and Focus share are ready. The other pages have not moved.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules and the Today modal have moved, and a page can be shown as a modal. The other pages have not moved.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -69,14 +69,25 @@ A page's own keys are a small table with the same `when` guards as the bindings,
 | `Run{action, args}` | Run a catalog action |
 | `Mode{insert}` | Switch between insert and normal |
 | `Status{text, isErr}` | Show a status message |
-| `Open{ref}` | Go to a record *(later)* |
-| `ShowModal{page}`, `Close{}` | Push or pop a modal *(later)* |
+| `Open{ref, missing}` | Go to a record, creating it first if needed |
+| `GoTo{page}` | Go to a page |
+| `Form{record}` | Open a record for editing |
+| `Pick{choices, action, …}` | Open a picker, then run an action |
+| `Close{}` | Close the modal |
 
 An effect is added when the first page needs it.
 
 ### Modals are pages too
 
-The shell keeps a stack, and the top one gets the input. One container replaces the separate overlay cases.
+A modal is a `page.Page` too, registered in `newPageHost` under its overlay kind. `ui.overlay` still says which overlay is open.
+
+- **Opening:** `openModal(kind, page.Show{Record})` sends the record to start on, or none. Use it to reset the cursor or scroll position.
+- **Keys:** the open modal gets every key. A key that isn't in its table does nothing.
+- **Drawing:** the shell picks the box, sends `Settle` with its size, and passes it as `Canvas.Area`. The page draws the border.
+- **Closing:** the page returns `Close{}`, before any effect that shows something else.
+- **Sharing state:** a page and its modal can share a private value. In `today`, `Specs()` returns both.
+
+There is one open modal at a time. A stack comes with step 3.
 
 ## Shared parts
 
@@ -137,7 +148,8 @@ A page can't move while a locked contract test reads or sets its private fields.
 
 | Page | Locked tests use | Can move |
 |---|---|---|
-| Today, Schedules, Focus | nothing | Yes |
+| Today, Schedules | nothing | Moved |
+| Focus | nothing | Yes |
 | Custom, Diff, Prototypes | nothing | Yes |
 | Data | `dataSidebar`, `dataKindIdx`, `dataRowIdx`, `cache.dataRows`, `App.dataKinds` | No |
 | Config | `cfgTabIdx` | No |
@@ -156,11 +168,12 @@ Changing a locked test is the owner's decision.
 1. Make `internal/page/<name>` with a private `Page` struct, `Spec()` and the page's key table. Copy the shape of `questions`.
 2. Give each cursor and scroll position a `list.List`. Fit them in `Do(Settle)`, never in `Draw`.
 3. Read data with `Snapshot.Records(kind)`. If the noun is missing, add one `case` in `cachedRecords` (`internal/app/page_host.go`). Add a new `Snapshot` method only for something that isn't a list of records.
-4. Turn each call into `App` into an `Effect`. Add the effect to `effect.go` and its one case to `tell`.
+4. Turn each call into `App` into an `Effect`. Add the effect to `effect.go` and its one case to `App.do`.
 5. Register the page in `newPageHost`. Delete its cases in `app.go`, `motions.go` and `state.go`, its `uiState` fields and its old file.
-6. Send outside uses through an intent, the way `openQuestionsPageFor` does.
-7. Test with plain data: a snapshot and intents in, effects out.
-8. Compare frames with the old code, register the struct in `stateful_structs.go`, and lower `access_debt.json`.
+6. Set `Cursor.InHistory` if going back or forward should restore the cursor. The shell then does it with `Select`.
+7. Send outside uses through an intent, the way `openQuestionsPageFor` does.
+8. Test with plain data: a snapshot and intents in, effects out.
+9. Compare frames with the old code, register the struct in `stateful_structs.go`, and lower `access_debt.json`.
 
 ## Order of work
 

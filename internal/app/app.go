@@ -410,10 +410,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawDataPage(mainRect, pal)
 	case pageConfig:
 		a.drawConfigPage(mainRect, pal)
-	case pageToday:
-		a.drawTodayPage(mainRect, pal)
-	case pageSchedules:
-		a.drawSchedulesPage(mainRect, pal)
 	case pagePrototypes:
 		a.drawPrototypesPage(mainRect, pal)
 	case pageShow:
@@ -639,6 +635,9 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
+	if a.modalKey(k.Name) {
+		return
+	}
 	switch a.ui.overlay {
 	case overlayCopyMode:
 		a.handleCopyModeKey(k)
@@ -648,9 +647,6 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	case overlaySummary:
 		a.handleSummaryModalKey(k)
-		return
-	case overlayToday:
-		a.handleTodayModalKey(k)
 		return
 	case overlayAbout:
 		a.handleAboutModalKey(k)
@@ -1048,12 +1044,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			return
 		}
 
-		if a.ui.page == pageToday {
-			if a.handleTodayPageKey(k) {
-				return
-			}
-		}
-
 		if a.ui.page == pageFocus {
 			switch k.Name {
 			case "f":
@@ -1164,12 +1154,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			if a.ui.page == pageFocus {
 				if rec, ok := a.focusedRecord(); ok {
 					a.deepLinkRecord(rec)
-				}
-				return
-			}
-			if a.ui.page == pageSchedules {
-				if rec, ok := a.focusedRecord(); ok {
-					a.openRecordForm(rec)
 				}
 				return
 			}
@@ -1967,7 +1951,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.page = pageToday
 		return dispatch.Result{Message: "Page -> Today (" + a.activeTodayDate() + ")"}, true, nil
 	case "today.open_modal":
-		a.openTodayModal()
+		a.openModal(overlayToday, page.Show{})
 		return dispatch.Result{Message: "Opened Today modal"}, true, nil
 	case "ui.page.schedules":
 		if a.ui.page != pageSchedules {

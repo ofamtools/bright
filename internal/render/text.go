@@ -1,6 +1,11 @@
 package render
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+
+	"github.com/mattn/go-runewidth"
+)
 
 // Wrap breaks text at word boundaries, keeping its own line breaks.
 func Wrap(text string, width int) []string {
@@ -86,6 +91,89 @@ func WrapInput(text string, cursor, width int) ([]string, int, int) {
 		curRow = len(lines) - 1
 		curCol = len(cur)
 	}
+	return lines, curRow, curCol
+}
+
+// WrapCells wraps text at word boundaries to width terminal cells, keeping every space,
+// and returns the row and column of the cursor, a rune index, in the result.
+func WrapCells(text string, cursor, width int) ([]string, int, int) {
+	if width < 1 {
+		width = 1
+	}
+	runes := []rune(text)
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor > len(runes) {
+		cursor = len(runes)
+	}
+
+	runeCellWidth := func(r rune) int {
+		if r == '\t' {
+			return 1
+		}
+		rw := runewidth.RuneWidth(r)
+		if rw < 0 {
+			return 0
+		}
+		return rw
+	}
+
+	var lines []string
+	var cur []rune
+	curW := 0
+	curRow, curCol := 0, 0
+	placed := false
+
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		if r == '\r' {
+			if i == cursor && !placed {
+				curRow, curCol, placed = len(lines), curW, true
+			}
+			continue
+		}
+		if r == '\n' {
+			if i == cursor && !placed {
+				curRow, curCol, placed = len(lines), curW, true
+			}
+			lines = append(lines, string(cur))
+			cur = cur[:0]
+			curW = 0
+			continue
+		}
+
+		// Soft-wrap at the start of a word if the word overflows this line
+		// but fits on a fresh line.
+		if !unicode.IsSpace(r) && curW > 0 && (i == 0 || unicode.IsSpace(runes[i-1])) {
+			wordW := 0
+			for j := i; j < len(runes) && !unicode.IsSpace(runes[j]); j++ {
+				wordW += runeCellWidth(runes[j])
+			}
+			if curW+wordW > width && wordW <= width {
+				lines = append(lines, string(cur))
+				cur = cur[:0]
+				curW = 0
+			}
+		}
+
+		rw := runeCellWidth(r)
+		if curW > 0 && rw > 0 && curW+rw > width {
+			lines = append(lines, string(cur))
+			cur = cur[:0]
+			curW = 0
+		}
+		if i == cursor && !placed {
+			curRow, curCol, placed = len(lines), curW, true
+		}
+		cur = append(cur, r)
+		curW += rw
+	}
+	if !placed {
+		curRow = len(lines)
+		curCol = curW
+	}
+	lines = append(lines, string(cur))
 	return lines, curRow, curCol
 }
 

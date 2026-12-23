@@ -141,8 +141,6 @@ func TestTodayTTogglesAndRemovesTodayFromHistoryPreservingPastDays(t *testing.T)
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "t", Rune: 't'}) // re-add to Today
 	a.ui.page = pageToday
-	a.ui.todayDate = today
-	a.ui.todayIdx = 0
 	a.refreshCacheIfNeeded()
 	if len(a.todayTasksForDate(today)) != 1 {
 		t.Fatalf("expected 1 task on Today page before toggle")

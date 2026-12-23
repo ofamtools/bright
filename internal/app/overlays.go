@@ -298,6 +298,9 @@ func (a *App) inputDialogContextLines(d *inputDialog, width int) []string {
 }
 
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
+	if a.drawHostedModal(r, pal) {
+		return
+	}
 	switch a.ui.overlay {
 	case overlayCopyMode:
 		a.drawCopyMode(r, pal)
@@ -307,9 +310,6 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		return
 	case overlaySummary:
 		a.drawSummaryModal(r, pal)
-		return
-	case overlayToday:
-		a.drawTodayModal(r, pal)
 		return
 	case overlayAbout:
 		a.drawAboutModal(r, pal)
