@@ -6,6 +6,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/agents"
+	"bright/internal/page/feed"
 )
 
 // --- Deep-Link Navigation & Dedicated History Stack ---
@@ -14,8 +15,6 @@ func (a *App) currentNavEntry() navEntry {
 	rec, _ := a.focusedRecord()
 	idx := 0
 	switch a.ui.page {
-	case pageFeed:
-		idx = a.ui.feedIdx
 	case pageTasks:
 		idx = a.ui.taskIdx
 	case pageAgents:
@@ -47,8 +46,6 @@ func (a *App) applyNavEntry(e navEntry) {
 	a.ui.overlay = overlayNone
 	a.ui.page = e.page
 	switch e.page {
-	case pageFeed:
-		a.ui.feedIdx = e.idx
 	case pageTasks:
 		a.ui.taskIdx = e.idx
 	case pageAgents:
@@ -96,22 +93,8 @@ func (a *App) navForward() bool {
 }
 
 func (a *App) focusFeedByPaneID(paneID string) {
-	a.ui.page = pageFeed
-	a.ui.feedSignalsView = false
-	a.ui.feedUnreadOnly = false
-	a.ui.feedStarredOnly = false
-	a.ui.feedActiveOnly = false
-	a.ui.feedLiveOnly = false
-	a.ui.feedTaskOnly = false
 	a.refreshCacheIfNeeded()
-	turns := a.filteredTurns()
-	for i, tr := range turns {
-		if tr.StringProp("paneId") == paneID {
-			a.ui.feedIdx = i
-			return
-		}
-	}
-	a.ui.feedIdx = 0
+	a.openHostedPage(pageFeed, feed.FocusPane(paneID))
 }
 
 // deepLinkRecord goes to where a record is worked on: a pane on the Feed, a task on Tasks,

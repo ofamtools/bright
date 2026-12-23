@@ -78,9 +78,9 @@ func TestYankCopyPasteAndNoSingleYDuplicate(t *testing.T) {
 
 	// Switch to Feed page and press `p` -> pastes yanked text into Feed composer!
 	a.ui.page = pageFeed
-	a.ui.composerBuf.Clear()
+	a.composer.Clear()
 	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
-	if got := a.ui.composerBuf.String(); got != "Original Task Body" {
+	if got := a.composer.Text(); got != "Original Task Body" {
 		t.Fatalf("expected p on Feed to paste yanked text into composer, got %q", got)
 	}
 }

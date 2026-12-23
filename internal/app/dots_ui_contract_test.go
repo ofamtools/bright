@@ -17,6 +17,7 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/mux"
+	uipage "bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/pipeline"
 	"bright/internal/render"
@@ -158,7 +159,7 @@ func (h *uiHarness) on(page pageID, ref domain.Ref) {
 	case pageTasks:
 		h.a.ui.page, h.a.ui.taskIdx = page, index(h.a.ui.cache.tasks)
 	case pageFeed:
-		h.a.ui.page, h.a.ui.feedIdx = page, index(h.a.filteredTurns())
+		h.a.openHostedPage(pageFeed, uipage.Show{Record: h.get(ref.Kind, ref.ID)})
 	case pageShow:
 		h.a.openRecordShow(ref)
 	case pageData:

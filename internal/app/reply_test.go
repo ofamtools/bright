@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page/data"
+	"bright/internal/page/feed"
 	"bright/internal/page/reply"
 	"bright/internal/store"
 )
@@ -162,7 +163,7 @@ func TestReplyBoxFollowsItsThreadUntilItIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.refreshCacheIfNeeded()
-	a.ui.feedPaneTurnIdx["pane-7"] = 1
+	a.tell(pageFeed, feed.SetPaneTurn("pane-7", 1))
 	showAt(t, a, pageFeed, "turn-7")
 	rec, _ := a.focusedRecord()
 	a.startReply(rec)

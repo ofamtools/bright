@@ -12,24 +12,25 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page/feed"
 	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
 )
 
 func TestFeedFourColumnLayoutSideShellAndExtraPaneDots(t *testing.T) {
-	cols := computeFeedRowCols(3, 10, 140, 8)
-	if cols.gutter.W != feedGutterWidth {
-		t.Fatalf("gutter width = %d, want %d", cols.gutter.W, feedGutterWidth)
+	cols := feed.ComputeRowCols(3, 10, 140, 8)
+	if cols.Gutter.W != 6 {
+		t.Fatalf("gutter width = %d, want 6", cols.Gutter.W)
 	}
-	if cols.card.W != 56 {
-		t.Fatalf("card width = %d, want 56 (40%% of 140)", cols.card.W)
+	if cols.Card.W != 56 {
+		t.Fatalf("card width = %d, want 56 (40%% of 140)", cols.Card.W)
 	}
-	if cols.shell.X <= cols.card.X+cols.card.W-1 || cols.shell.W < 40 {
-		t.Fatalf("side-shell column misplaced: card=%+v shell=%+v", cols.card, cols.shell)
+	if cols.Shell.X <= cols.Card.X+cols.Card.W-1 || cols.Shell.W < 40 {
+		t.Fatalf("side-shell column misplaced: card=%+v shell=%+v", cols.Card, cols.Shell)
 	}
-	if cols.extra.X <= cols.shell.X+cols.shell.W-1 || cols.extra.W < 8 {
-		t.Fatalf("right extra-pane dots gap missing: shell=%+v extra=%+v", cols.shell, cols.extra)
+	if cols.Extra.X <= cols.Shell.X+cols.Shell.W-1 || cols.Extra.W < 8 {
+		t.Fatalf("right extra-pane dots gap missing: shell=%+v extra=%+v", cols.Shell, cols.Extra)
 	}
 
 	ctx := context.Background()
@@ -178,16 +179,17 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 	}
 
 	// 3. Collapsed card `f` cycles strictly 2 views (0 Summary -> 1 Turns -> 0 Summary, ZERO PTY preview!)
-	if got := a.cardViewMode(reloadedTurn); got != feedViewSummary {
-		t.Fatalf("initial view = %d, want 0", got)
+	_ = reloadedTurn
+	if got := a.feedFacts().Extra["view"]; got != "0" {
+		t.Fatalf("initial view = %q, want 0", got)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
-	if got := a.cardViewMode(reloadedTurn); got != feedViewTurns {
-		t.Fatalf("after 1st f: view = %d, want 1 (Turns)", got)
+	if got := a.feedFacts().Extra["view"]; got != "1" {
+		t.Fatalf("after 1st f: view = %q, want 1 (Turns)", got)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
-	if got := a.cardViewMode(reloadedTurn); got != feedViewSummary {
-		t.Fatalf("after 2nd f on collapsed card: view = %d, want 0 (Summary, no PTY preview)", got)
+	if got := a.feedFacts().Extra["view"]; got != "0" {
+		t.Fatalf("after 2nd f on collapsed card: view = %q, want 0 (Summary, no PTY preview)", got)
 	}
 
 	// 4. `space` opens 70% x 70% expanded card modal with ALL 3 views (Summary -> Turns -> PTY)
@@ -213,8 +215,8 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 
 	// Switch modal to View 3 (PTY) -> non-live by default; `i` attaches live PTY, `ctrl+a z` zooms without detaching, `ctrl+a d` detaches!
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
-	if a.ui.cardModalView != feedViewPTY {
-		t.Fatalf("modal 2nd f must reach View 3 PTY (2), got %d", a.ui.cardModalView)
+	if mf, _ := a.modalFacts(overlayCard); mf.Extra["view"] != "2" {
+		t.Fatalf("modal 2nd f must reach View 3 PTY (2), got %q", mf.Extra["view"])
 	}
 	if a.ui.majorMode != "normal" {
 		t.Fatalf("PTY view must be non-live by default, got %q", a.ui.majorMode)
@@ -225,13 +227,13 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.HandleKeyForTest(keymap.Key{Name: "z", Rune: 'z'})
-	if a.ui.majorMode != "terminal" || !a.ui.cardModalZoom {
-		t.Fatalf("ctrl+a z in live modal PTY must toggle zoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.ui.cardModalZoom)
+	if a.ui.majorMode != "terminal" || !a.cardModalZoomed() {
+		t.Fatalf("ctrl+a z in live modal PTY must toggle zoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.cardModalZoomed())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.HandleKeyForTest(keymap.Key{Name: "z", Rune: 'z'})
-	if a.ui.majorMode != "terminal" || a.ui.cardModalZoom {
-		t.Fatalf("second ctrl+a z must unzoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.ui.cardModalZoom)
+	if a.ui.majorMode != "terminal" || a.cardModalZoomed() {
+		t.Fatalf("second ctrl+a z must unzoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.cardModalZoomed())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
@@ -240,8 +242,8 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 	}
 	// 3rd f wraps modal back to Summary (0)
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
-	if a.ui.cardModalView != feedViewSummary {
-		t.Fatalf("modal 3rd f must wrap back to Summary (0), got %d", a.ui.cardModalView)
+	if mf, _ := a.modalFacts(overlayCard); mf.Extra["view"] != "0" {
+		t.Fatalf("modal 3rd f must wrap back to Summary (0), got %q", mf.Extra["view"])
 	}
 
 	// Pressing `.` focuses a dot inside the modal and `enter` opens that dot's standard page!

@@ -30,8 +30,11 @@ type Open struct {
 // goes nowhere.
 type Follow struct{ Record domain.Record }
 
-// OpenDot goes to a linked record.
-type OpenDot struct{ Ref domain.Ref }
+// OpenDot goes to a linked record. NoHistory skips recording a navigation history entry.
+type OpenDot struct {
+	Ref       domain.Ref
+	NoHistory bool
+}
 
 // StepDots moves the focus along the linked records. Zero clears it.
 type StepDots struct{ Delta int }
@@ -91,20 +94,55 @@ type Back struct{ Else domain.Ref }
 // UseProfile makes a model profile the one that new prompts run with.
 type UseProfile struct{ ID string }
 
-func (Run) effect()        {}
-func (Mode) effect()       {}
-func (Status) effect()     {}
-func (Open) effect()       {}
-func (GoTo) effect()       {}
-func (Close) effect()      {}
-func (Form) effect()       {}
-func (Pick) effect()       {}
-func (Ask) effect()        {}
-func (Undo) effect()       {}
-func (Reapply) effect()    {}
-func (Back) effect()       {}
-func (UseProfile) effect() {}
-func (Follow) effect()     {}
-func (OpenDot) effect()    {}
-func (StepDots) effect()   {}
-func (OpenModal) effect()  {}
+// SaveDraft persists the composer's draft text and history unless pasting.
+type SaveDraft struct{}
+
+// SubmitPrompt sends or spawns the composer's prompt.
+type SubmitPrompt struct{}
+
+// PickTask opens the Feed composer's task picker.
+type PickTask struct{}
+
+// Reply opens the reply box for a thread or prompts a pane.
+type Reply struct{ Record domain.Record }
+
+// Attach enters live terminal mode on a running pane.
+type Attach struct{ Pane string }
+
+// CopyMode enters terminal copy mode on a pane.
+type CopyMode struct {
+	Pane         string
+	ReturnToCard bool
+}
+
+// ScrollPane scrolls a detached pane's scrollback by half or full modal page.
+type ScrollPane struct {
+	Pane  string
+	Delta int
+	Full  bool
+}
+
+func (Run) effect()          {}
+func (Mode) effect()         {}
+func (Status) effect()       {}
+func (Open) effect()         {}
+func (GoTo) effect()         {}
+func (Close) effect()        {}
+func (Form) effect()         {}
+func (Pick) effect()         {}
+func (Ask) effect()          {}
+func (Undo) effect()         {}
+func (Reapply) effect()      {}
+func (Back) effect()         {}
+func (UseProfile) effect()   {}
+func (Follow) effect()       {}
+func (OpenDot) effect()      {}
+func (StepDots) effect()     {}
+func (OpenModal) effect()    {}
+func (SaveDraft) effect()    {}
+func (SubmitPrompt) effect() {}
+func (PickTask) effect()     {}
+func (Reply) effect()        {}
+func (Attach) effect()       {}
+func (CopyMode) effect()     {}
+func (ScrollPane) effect()   {}

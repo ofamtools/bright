@@ -12,6 +12,8 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
+	"bright/internal/page/feed"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 )
@@ -38,6 +40,18 @@ func newFeedTestRig(t *testing.T) (*App, *store.Store, *hubMux) {
 	return a, st, m
 }
 
+func feedTurns(a *App) []domain.Record {
+	f := a.feedFacts()
+	saved := f.Cursor.At
+	out := make([]domain.Record, 0, f.Cursor.Size)
+	for i := range f.Cursor.Size {
+		a.tell(pageFeed, page.Select{Index: i})
+		out = append(out, a.feedFacts().Focused)
+	}
+	a.tell(pageFeed, page.Select{Index: saved})
+	return out
+}
+
 func typeText(a *App, s string) {
 	for _, r := range s {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
@@ -62,16 +76,16 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	// Pick Alpha task.
 	typeText(a, "alpha")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.composerTaskID != "task-alpha" {
-		t.Fatalf("expected composerTaskID=task-alpha, got %q", a.ui.composerTaskID)
+	if a.composer.Task() != "task-alpha" {
+		t.Fatalf("expected composer task=task-alpha, got %q", a.composer.Task())
 	}
 
 	// Re-open picker and explicitly pick "None" to clear task.
 	a.HandleKeyForTest(keymap.Key{Name: "K", Rune: 'K'})
 	typeText(a, "none")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.composerTaskID != "" {
-		t.Fatalf("expected choosing None to clear composerTaskID, got %q", a.ui.composerTaskID)
+	if a.composer.Task() != "" {
+		t.Fatalf("expected choosing None to clear composer task, got %q", a.composer.Task())
 	}
 
 	// Re-pick Alpha task, submit a prompt -> spawns a new pane, AND resets BOTH target and task!
@@ -85,11 +99,11 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	if len(m.spawned) != 1 || m.spawned[0].TaskID != "task-alpha" {
 		t.Fatalf("expected 1 spawned pane anchored to task-alpha, got %+v", m.spawned)
 	}
-	if a.ui.composerTgt != "" {
-		t.Fatalf("after submitting prompt, target must reset to New pane (empty), got %q", a.ui.composerTgt)
+	if a.composer.Target() != "" {
+		t.Fatalf("after submitting prompt, target must reset to New pane (empty), got %q", a.composer.Target())
 	}
-	if a.ui.composerTaskID != "" {
-		t.Fatalf("after submitting prompt, task must reset to none (empty), got %q", a.ui.composerTaskID)
+	if a.composer.Task() != "" {
+		t.Fatalf("after submitting prompt, task must reset to none (empty), got %q", a.composer.Task())
 	}
 
 	// Submitting a second prompt without replying MUST spawn a second new pane (not reuse pane 1) with no task.
@@ -112,8 +126,8 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	}
 	wantPane := rec.StringProp("paneId")
 	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
-	if !a.reply.Under(rec.Ref()) || !a.replyFocused() || a.ui.majorMode != "insert" || a.ui.composerTgt != "" {
-		t.Fatalf("reply `r` must open the box under %s in insert mode, got focused=%v mode=%s tgt=%q", rec.ID, a.replyFocused(), a.ui.majorMode, a.ui.composerTgt)
+	if !a.reply.Under(rec.Ref()) || !a.replyFocused() || a.ui.majorMode != "insert" || a.composer.Target() != "" {
+		t.Fatalf("reply `r` must open the box under %s in insert mode, got focused=%v mode=%s tgt=%q", rec.ID, a.replyFocused(), a.ui.majorMode, a.composer.Target())
 	}
 
 	// Send the reply -> goes to wantPane; target and task stay none for the next prompt!
@@ -122,8 +136,8 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	if len(m.sent) != 1 || m.sent[0] != wantPane+"|follow-up reply" {
 		t.Fatalf("expected reply sent to %s, got sent=%v", wantPane, m.sent)
 	}
-	if a.ui.composerTgt != "" || a.ui.composerTaskID != "" {
-		t.Fatalf("reply must be 1 turn only (reset target & task after send), got tgt=%q task=%q", a.ui.composerTgt, a.ui.composerTaskID)
+	if a.composer.Target() != "" || a.composer.Task() != "" {
+		t.Fatalf("reply must be 1 turn only (reset target & task after send), got tgt=%q task=%q", a.composer.Target(), a.composer.Task())
 	}
 
 	// Next prompt after reply spawns a new pane again!
@@ -382,7 +396,7 @@ func TestFeedSortedByPanesMostRecentTurnCreatedAt(t *testing.T) {
 	a.ui.page = pageFeed
 	a.refreshCacheIfNeeded()
 
-	got := a.filteredTurns()
+	got := feedTurns(a)
 	gotIDs := make([]string, len(got))
 	for i, tr := range got {
 		gotIDs[i] = tr.ID
@@ -396,35 +410,40 @@ func TestFeedSortedByPanesMostRecentTurnCreatedAt(t *testing.T) {
 
 	// Pressing `h` on Pane A's card pages to older turn-a1 (still 1 card for Pane A!); `l` pages back to turn-a2!
 	a.HandleKeyForTest(keymap.Key{Name: "h", Rune: 'h'})
-	got = a.filteredTurns()
+	got = feedTurns(a)
 	if len(got) != 3 || got[0].ID != "turn-a1" || got[1].ID != "turn-solo" || got[2].ID != "turn-b1" {
 		t.Fatalf("after h paging on Pane A, got %+v, want [turn-a1, turn-solo, turn-b1]", got)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
-	got = a.filteredTurns()
+	got = feedTurns(a)
 	if len(got) != 3 || got[0].ID != "turn-a2" {
 		t.Fatalf("after l paging on Pane A, got %+v, want turn-a2 first", got)
 	}
 
-	// View 2 (turnsForCard) for Pane A must also keep turn-a2 before turn-a1 despite turn-a1's newer UpdatedAt.
-	cardTurns := a.turnsForCard(got[0])
-	if len(cardTurns) != 2 || cardTurns[0].ID != "turn-a2" || cardTurns[1].ID != "turn-a1" {
-		t.Fatalf("turnsForCard order = %+v, want [turn-a2, turn-a1]", cardTurns)
+	// View 2 (turns view) for Pane A must also keep turn-a2 before turn-a1 despite turn-a1's newer UpdatedAt.
+	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
+	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+	view2 := sink.String()
+	if p2, p1 := strings.Index(view2, "A2"), strings.Index(view2, "A1"); p2 < 0 || p1 < 0 || p2 >= p1 {
+		t.Fatalf("View 2 turns order: A2 at %d, A1 at %d, want A2 before A1", p2, p1)
 	}
+	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
 
 	// Even when filtering to Starred only (hiding turn-a2), Pane A's turn-a1 still sorts by Pane A's most recent turn CreatedAt (t4 > t2)!
-	a.ui.feedStarredOnly = true
-	starred := a.filteredTurns()
+	a.tell(pageFeed, feed.Filter("starred"))
+	starred := feedTurns(a)
 	if len(starred) != 2 || starred[0].ID != "turn-a1" || starred[1].ID != "turn-b1" {
 		t.Fatalf("starred filteredTurns order = %+v, want [turn-a1 (pane-a t4), turn-b1 (pane-b t2)]", starred)
 	}
-	a.ui.feedStarredOnly = false
+	a.tell(pageFeed, feed.Filter("starred"))
 
 	// Now Pane B gets a brand-new turn-b2 at t5 -> Pane B jumps to top (still 1 card per pane)!
 	time.Sleep(3 * time.Millisecond)
 	_, _ = st.Create(ctx, "turn", "turn-b2", map[string]any{"prompt": "B2", "paneId": "pane-b", "status": "working"})
 	a.refreshCacheIfNeeded()
-	got = a.filteredTurns()
+	got = feedTurns(a)
 	gotIDs = make([]string, len(got))
 	for i, tr := range got {
 		gotIDs[i] = tr.ID

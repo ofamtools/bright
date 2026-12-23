@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents and the Today and summary modals have moved, and a page can be shown as a modal. The other pages have not moved.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents, Feed (with `internal/page/composer`) and the Today, summary and expanded card modals have moved, and a page can be shown as a modal. The other pages have not moved.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -111,6 +111,7 @@ Each is a small value with its own private state. Pages hold them as fields.
 | `Input` | Text, cursor, vim motions | Separate edit buffers |
 | `Picker` | Filter, items, drill-down | `pickerDialog` |
 | `Form` | Fields, focus, drafts | `recordForm` |
+| `composer.Box` | Prompt text, target, task, profile, history, drafts | `composer*` fields in `uiState` |
 | `reply.Box` | Thread being answered, drafts, slide. The app holds one | The reply modal |
 
 ### Insets
@@ -175,7 +176,7 @@ A page can't move while a locked contract test reads or sets its private fields.
 | Prototypes | nothing | Stays: already encapsulated, needs raw keys and a tick |
 | Data, Config | nothing, since the owner allowed new lookups in `pickers_forms_test.go` | Moved |
 | Pipelines | `pipeIdx`, `pipeRunIdx`, `cache.pipelines` | Moved, with a copy left behind |
-| Feed | `feedIdx`, `App.filteredTurns` | No |
+| Feed | nothing, since the owner allowed new lookups in `dots_ui_contract_test.go` | Moved |
 | Tasks | `taskIdx`, `taskEditing`, `cache.tasks` | No |
 | Agents | nothing, since the owner allowed new lookups. `App.visibleWorkspacePanes` and `muxLayout` stay in the shell | Moved |
 | Show | `showRef` | No |

@@ -167,11 +167,11 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+w"})
-	if got := a.ui.composerBuf.String(); got != "ship fast " {
+	if got := a.composer.Text(); got != "ship fast " {
 		t.Fatalf("Readline ctrl+w got %q", got)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+y"})
-	if got := a.ui.composerBuf.String(); got != "ship fast terminal" {
+	if got := a.composer.Text(); got != "ship fast terminal" {
 		t.Fatalf("Readline ctrl+y got %q", got)
 	}
 
@@ -183,8 +183,8 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "0", Rune: '0'})
 	a.HandleKeyForTest(keymap.Key{Name: "w", Rune: 'w'})
 	a.HandleKeyForTest(keymap.Key{Name: "C", Rune: 'C'})
-	if a.ui.majorMode != "insert" || a.ui.composerBuf.String() != "ship " {
-		t.Fatalf("Vim 0 w C failed: mode=%s buf=%q", a.ui.majorMode, a.ui.composerBuf.String())
+	if a.ui.majorMode != "insert" || a.composer.Text() != "ship " {
+		t.Fatalf("Vim 0 w C failed: mode=%s buf=%q", a.ui.majorMode, a.composer.Text())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 
@@ -194,7 +194,7 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 		t.Fatal("expected focused turn on Feed")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
-	if a.ui.overlay != overlayCard || !a.ui.feedExpanded[rec.ID] {
+	if a.ui.overlay != overlayCard || a.feedFacts().Extra["expanded"] != "true" {
 		t.Fatalf("expected turn %s expanded in card modal after space, overlay=%s", rec.ID, a.ui.overlay)
 	}
 	sink.Reset()
@@ -216,8 +216,8 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.overlay != overlayNone || a.ui.composerTaskID != "task-08" {
-		t.Fatalf("expected task-08 picked via autocomplete, got overlay=%s taskID=%q", a.ui.overlay, a.ui.composerTaskID)
+	if a.ui.overlay != overlayNone || a.composer.Task() != "task-08" {
+		t.Fatalf("expected task-08 picked via autocomplete, got overlay=%s taskID=%q", a.ui.overlay, a.composer.Task())
 	}
 }
 
@@ -368,46 +368,46 @@ func TestPromptNeverLostDraftUndoPasteAndHistory(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "paste_end"})
-	if a.ui.majorMode != "insert" || a.ui.composerBuf.String() != "line one\nline two" {
-		t.Fatalf("bracketed paste broke prompt: mode=%s buf=%q", a.ui.majorMode, a.ui.composerBuf.String())
+	if a.ui.majorMode != "insert" || a.composer.Text() != "line one\nline two" {
+		t.Fatalf("bracketed paste broke prompt: mode=%s buf=%q", a.ui.majorMode, a.composer.Text())
 	}
 
 	// 2. Accidental ctrl+u in INSERT is recoverable with ctrl+_ undo
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
-	if a.ui.composerBuf.String() != "" {
-		t.Fatalf("expected ctrl+u to clear before undo, got %q", a.ui.composerBuf.String())
+	if a.composer.Text() != "" {
+		t.Fatalf("expected ctrl+u to clear before undo, got %q", a.composer.Text())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+_"})
-	if a.ui.composerBuf.String() != "line one\nline two" {
-		t.Fatalf("ctrl+_ undo failed to restore prompt: %q", a.ui.composerBuf.String())
+	if a.composer.Text() != "line one\nline two" {
+		t.Fatalf("ctrl+_ undo failed to restore prompt: %q", a.composer.Text())
 	}
 
 	// 3. Accidental D in NORMAL mode is recoverable with u
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	a.HandleKeyForTest(keymap.Key{Name: "0", Rune: '0'})
 	a.HandleKeyForTest(keymap.Key{Name: "D", Rune: 'D'})
-	if a.ui.composerBuf.String() != "" {
-		t.Fatalf("expected D to delete prompt before undo, got %q", a.ui.composerBuf.String())
+	if a.composer.Text() != "" {
+		t.Fatalf("expected D to delete prompt before undo, got %q", a.composer.Text())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
-	if a.ui.composerBuf.String() != "line one\nline two" {
-		t.Fatalf("Vim u undo failed to restore prompt: %q", a.ui.composerBuf.String())
+	if a.composer.Text() != "line one\nline two" {
+		t.Fatalf("Vim u undo failed to restore prompt: %q", a.composer.Text())
 	}
 
 	// 4. Failed send to a dead/stale target pane MUST KEEP prompt intact!
-	a.ui.composerTgt = "pane-dead-999"
+	a.composer.SetTarget("pane-dead-999")
 	a.HandleKeyForTest(keymap.Key{Name: "A", Rune: 'A'})
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.composerBuf.String() != "line one\nline two" {
-		t.Fatalf("failed send wiped composer prompt! got %q", a.ui.composerBuf.String())
+	if a.composer.Text() != "line one\nline two" {
+		t.Fatalf("failed send wiped composer prompt! got %q", a.composer.Text())
 	}
-	if a.ui.composerTgt != "" {
-		t.Fatalf("expected stale target cleared after failed send, got %q", a.ui.composerTgt)
+	if a.composer.Target() != "" {
+		t.Fatalf("expected stale target cleared after failed send, got %q", a.composer.Target())
 	}
 
 	// 5. Draft auto-persists in SQLite and restores into a fresh App instance!
 	a2 := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
-	if got := a2.ui.composerBuf.String(); got != "line one\nline two" {
+	if got := a2.composer.Text(); got != "line one\nline two" {
 		t.Fatalf("expected persisted draft restored on restart, got %q", got)
 	}
 }

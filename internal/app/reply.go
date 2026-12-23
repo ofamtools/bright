@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/feed"
 	"bright/internal/page/reply"
 	"bright/internal/render"
 )
@@ -51,15 +52,15 @@ func (a *App) promptPane(rec domain.Record) {
 		a.openPanePrompt(rec, alive)
 		return
 	}
-	a.ui.composerTaskID = rec.StringProp("taskId")
+	a.composer.SetTask(rec.StringProp("taskId"))
 	if alive {
-		a.ui.composerTgt = rec.ID
+		a.composer.SetTarget(rec.ID)
 		a.setStatus("Replying to "+a.paneTitleByID(rec.ID)+" (1 prompt — resets to New pane after send)", false)
 	} else {
-		a.ui.composerTgt = ""
+		a.composer.SetTarget("")
 		a.setStatus("Original pane exited — replying in New pane", false)
 	}
-	a.setInsert(true)
+	a.tell(pageFeed, feed.Compose())
 }
 
 func (a *App) openPanePrompt(rec domain.Record, alive bool) {
@@ -116,10 +117,6 @@ func (a *App) replyHost() domain.Ref {
 func (a *App) threadRows() []domain.Record {
 	var rows []domain.Record
 	switch a.ui.page {
-	case pageFeed:
-		if !a.ui.feedSignalsView {
-			return a.filteredTurns()
-		}
 	case pageTasks:
 		if a.hubFocused() {
 			task, _ := a.hubTask()
@@ -207,7 +204,7 @@ func (a *App) replyStays(t reply.Target) bool {
 	overlay, here := a.ui.overlay, string(a.ui.page)
 	switch {
 	case t.Place == replyInCard:
-		return overlay == overlayCard && a.ui.cardModalRef == t.Thread
+		return overlay == overlayCard && a.cardModalRef() == t.Thread
 	case t.Place == replyDocked+here:
 		return true
 	case t.Place != here:
@@ -274,7 +271,7 @@ func (a *App) sendReply() {
 	a.reloadCache()
 	// The feed card turns to the new prompt once the box is gone.
 	if rec, ok := a.storedRecord(t.Thread); ok {
-		delete(a.ui.feedPaneTurnIdx, rec.StringProp("paneId"))
+		a.tell(pageFeed, feed.ResetPaneTurn(rec.StringProp("paneId")))
 	}
 	// A reply can move its thread in the list.
 	t.Host = a.replyHost()
