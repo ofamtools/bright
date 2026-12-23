@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/agents"
 	"bright/internal/page/config"
 	"bright/internal/page/data"
 )
@@ -48,7 +49,7 @@ func (a *App) openLayoutPicker() {
 	}
 	a.openPicker("Pick Multiplexer Layout", "Select layout directly (g L cycles)", items, func(it pickerItem) {
 		a.ui.muxLayout = it.id
-		a.ui.agentZoom = false
+		a.tell(pageAgents, agents.Unzoom())
 		a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": it.id})
 		a.setStatus("Mux layout -> "+it.id, false)
 	})
@@ -242,25 +243,15 @@ func (a *App) openLivePanePicker() {
 }
 
 func (a *App) jumpToPane(paneID string) {
-	all := a.mux.List()
-	a.ui.page = pageAgents
-	a.ui.agentContextFocus = false
-	vis := a.visibleWorkspacePanes()
-	for i, p := range vis {
+	pane, ok := a.mux.Get(paneID)
+	for _, p := range a.visibleWorkspacePanes() {
 		if p.ID == paneID {
-			a.ui.agentIdx = i
-			a.setStatus("Focused pane -> "+p.Title, false)
-			return
+			pane = p
 		}
 	}
-	// Clear workspace filter if the chosen pane belongs to another task workspace.
-	a.ui.agentWorkspaceTask = ""
-	for i, p := range all {
-		if p.ID == paneID {
-			a.ui.agentIdx = i
-			a.setStatus("Focused pane -> "+p.Title, false)
-			return
-		}
+	a.openHostedPage(pageAgents, agents.Jump(paneID))
+	if ok {
+		a.setStatus("Focused pane -> "+pane.Title, false)
 	}
 }
 

@@ -362,7 +362,6 @@ func TestAgentsSidebarWrapsFullTaskBodyAndInlineEditRoundTripsBody(t *testing.T)
 		t.Fatalf("spawn pane: %v", err)
 	}
 	a.ui.page = pageAgents
-	a.ui.agentZoom = false
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
 

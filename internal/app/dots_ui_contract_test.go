@@ -17,6 +17,7 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/mux"
+	"bright/internal/page/agents"
 	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
@@ -495,7 +496,7 @@ func TestDotsOpenALivePane(t *testing.T) {
 	if f := h.dotFacts(); f.Count != 5 {
 		t.Fatalf("facts = %+v, want the four links and one live pane", f)
 	}
-	h.a.ui.agentWorkspaceTask = "task-01" // hides the pane until the Dot opens it
+	h.a.tell(pageAgents, agents.Workspace("task-01")) // hides the pane until the Dot opens it
 	h.focusDot(domain.Ref{Kind: "pane", ID: "dots-live"})
 	h.press("enter")
 	if rec, _ := h.a.focusedRecord(); h.a.ui.page != pageAgents || rec.ID != "dots-live" {

@@ -5,6 +5,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/agents"
 )
 
 // --- Deep-Link Navigation & Dedicated History Stack ---
@@ -18,7 +19,7 @@ func (a *App) currentNavEntry() navEntry {
 	case pageTasks:
 		idx = a.ui.taskIdx
 	case pageAgents:
-		idx = a.ui.agentIdx
+		idx = a.agentPane()
 	default:
 		if f, _ := a.hostedFacts(); f.Cursor.InHistory {
 			idx = f.Cursor.At
@@ -51,7 +52,7 @@ func (a *App) applyNavEntry(e navEntry) {
 	case pageTasks:
 		a.ui.taskIdx = e.idx
 	case pageAgents:
-		a.ui.agentIdx = e.idx
+		a.tell(pageAgents, agents.Pane(e.idx))
 	case pageShow:
 		if !e.showRef.IsZero() {
 			a.ui.showRef = e.showRef

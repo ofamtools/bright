@@ -45,7 +45,7 @@ func TestSeparateCollapsedExpandedAndLivePaneMinorModes(t *testing.T) {
 		t.Fatalf("non-live pane minor modes = %v, want minor.pane (not minor.pane.live)", f.MinorModes)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "z", Rune: 'z'})
-	if !a.ui.agentZoom {
+	if !a.agentsZoomed() {
 		t.Fatalf("z in minor.pane must zoom")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "z", Rune: 'z'})
@@ -58,13 +58,13 @@ func TestSeparateCollapsedExpandedAndLivePaneMinorModes(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.HandleKeyForTest(keymap.Key{Name: "z", Rune: 'z'})
-	if a.ui.majorMode != "terminal" || !a.ui.agentZoom {
-		t.Fatalf("ctrl+a z in live pane must zoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.ui.agentZoom)
+	if a.ui.majorMode != "terminal" || !a.agentsZoomed() {
+		t.Fatalf("ctrl+a z in live pane must zoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.agentsZoomed())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.HandleKeyForTest(keymap.Key{Name: "z", Rune: 'z'})
-	if a.ui.majorMode != "terminal" || a.ui.agentZoom {
-		t.Fatalf("second ctrl+a z in live pane must unzoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.ui.agentZoom)
+	if a.ui.majorMode != "terminal" || a.agentsZoomed() {
+		t.Fatalf("second ctrl+a z in live pane must unzoom without detaching: mode=%q zoom=%v", a.ui.majorMode, a.agentsZoomed())
 	}
 }
 

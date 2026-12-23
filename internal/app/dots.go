@@ -6,6 +6,8 @@ import (
 	"slices"
 
 	"bright/internal/domain"
+	"bright/internal/mux"
+	"bright/internal/page/agents"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -150,17 +152,13 @@ func (a *App) openDotTarget(ref domain.Ref) error {
 	a.ui.dots.ClearFocus()
 	if a.mux != nil && ref.Kind == "pane" {
 		if p, ok := a.mux.Get(ref.ID); ok && p.Alive {
-			if a.ui.agentWorkspaceTask != p.TaskID {
-				a.ui.agentWorkspaceTask = ""
+			if a.agentsFacts().Extra["workspace"] != p.TaskID {
+				a.tell(pageAgents, agents.Workspace(""))
 			}
-			for i, pane := range a.visibleWorkspacePanes() {
-				if pane.ID == ref.ID {
-					a.ui.page = pageAgents
-					a.ui.agentContextFocus = false
-					a.ui.agentIdx = i
-					a.setStatus("Opened pane "+p.Title, false)
-					return nil
-				}
+			if slices.ContainsFunc(a.visibleWorkspacePanes(), func(p mux.PaneInfo) bool { return p.ID == ref.ID }) {
+				a.openHostedPage(pageAgents, agents.Jump(ref.ID))
+				a.setStatus("Opened pane "+p.Title, false)
+				return nil
 			}
 		}
 	}

@@ -1,0 +1,273 @@
+package agents
+
+import (
+	"fmt"
+	"strings"
+
+	"bright/internal/page"
+	"bright/internal/render"
+	"bright/internal/vt"
+)
+
+const (
+	sidebarW = 34
+	pageSize = 4 // panes shown at once: the others wait in the dock
+	// taskW is the width of the task text in the sidebar.
+	taskW = sidebarW - 3 - render.StarGutterWidth - 2
+)
+
+// split divides the width into the terminals and the sidebar, which has no width when there
+// is no room for it. It is false when the area is too small to draw.
+func (p *Page) split(w, h int) (terminals, side int, ok bool) {
+	if w >= 90 && !p.zoomed {
+		side = sidebarW
+	}
+	return w - side, side, w >= 24 && h >= 8
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	r := c.Area
+	w, side, ok := p.split(r.W, r.H)
+	if !ok {
+		return
+	}
+	p.drawStrip(c, s)
+	pal, body := c.Palette, render.Rect{X: r.X, Y: r.Y + 1, W: w, H: r.H - 1}
+	panes := s.Workspace(p.task)
+	if len(panes) == 0 {
+		c.Screen.DrawText(body.X+4, body.Y+2, r.W-8, "No active agent panes in this workspace.", pal.Text, pal.Bg, vt.AttrBold)
+		c.Screen.DrawText(body.X+4, body.Y+4, r.W-8, "Press  n  to spawn claude/codex/antigravity/omp/shell, or  W  to switch workspace.", pal.Muted, pal.Bg, 0)
+		return
+	}
+
+	active, layout := clamp(p.pane, len(panes)), s.PaneLayout()
+	if p.zoomed {
+		layout = "focus"
+	}
+	start, end := 0, len(panes)
+	if len(panes) > pageSize && layout != "focus" {
+		body.H--
+		start = active - active%pageSize
+		end = min(start+pageSize, len(panes))
+		p.drawDock(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: 1}, panes, start, end)
+	}
+	for _, t := range tiles(body, end-start, active-start, layout) {
+		p.drawPane(c, t.rect, panes[start+t.row], start+t.row == active, s)
+	}
+	if side > 0 {
+		p.drawSidebar(c, render.Rect{X: body.X + body.W, Y: body.Y, W: side, H: r.H - 1}, panes[active], s)
+	}
+}
+
+// drawStrip names the workspace in the top line.
+func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
+	r, pal := c.Area, c.Palette
+	c.Screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, ' ', pal.Text, pal.Surface, 0)
+	label := "All Workspaces"
+	if p.task != "" {
+		label = "◆ " + s.TaskTitle(p.task)
+	}
+	x := c.Screen.DrawBadge(r.X+2, r.Y, r.X+r.W-2, "WORKSPACE: "+label, pal.Bg, pal.Cyan, true) + 2
+	if p.zoomed {
+		x = c.Screen.DrawBadge(x, r.Y, r.X+r.W-2, "ZOOMED (z)", pal.Bg, pal.Amber, true) + 2
+	}
+	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W workspace · g a pick pane · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
+}
+
+func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, active bool, s page.Snapshot) {
+	pal := c.Palette
+	focused := active && c.Live && !p.sidebar
+	border, headerBG := pal.Border, pal.Surface
+	if focused {
+		border, headerBG = pal.Focus, pal.FocusBg
+	}
+	c.Screen.DrawBox(r, border, pal.Bg, true)
+	if focused {
+		for y := r.Y + 1; y < r.Y+r.H-1; y++ {
+			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Bg, Width: 1})
+		}
+	}
+
+	x, y, maxX := r.X+2, r.Y+1, r.X+r.W-2
+	if maxX > x {
+		status := pane.Record.StringProp("runStatus")
+		c.Screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1}, ' ', pal.Text, headerBG, 0)
+		x = c.Screen.DrawText(x, y, 2, "▸", pal.SemanticColor(status), headerBG, vt.AttrBold)
+		x = c.Screen.DrawTruncated(x, y, 24, title(pane), pal.Text, headerBG, vt.AttrBold) + 1
+		x = c.Screen.DrawBadge(x, y, maxX, status, pal.Bg, pal.SemanticColor(status), true) + 1
+		if pane.Scrolled > 0 && x < maxX-6 {
+			x = c.Screen.DrawBadge(x, y, maxX, fmt.Sprintf("SCROLL -%d/%d", pane.Scrolled, max(pane.Scrolled, pane.History)), pal.Bg, pal.Amber, true) + 1
+		}
+		if pane.Task != "" && x < maxX-8 {
+			c.Screen.DrawTruncated(x, y, maxX-x, "◆ "+s.TaskTitle(pane.Task), pal.Amber, headerBG, 0)
+		}
+	}
+	if inner := (render.Rect{X: r.X + 1, Y: r.Y + 2, W: r.W - 2, H: r.H - 3}); inner.W >= 4 && inner.H >= 2 {
+		c.Terminal(page.Terminal{Pane: pane.Record.ID, Area: inner, Focused: focused})
+	}
+}
+
+// drawDock lists the panes outside start to end.
+func (p *Page) drawDock(c page.Canvas, r render.Rect, panes []page.Pane, start, end int) {
+	pal := c.Palette
+	c.Screen.FillRect(r, ' ', pal.Muted, pal.Surface, 0)
+	x := c.Screen.DrawText(r.X+2, r.Y, 10, "DOCK: ", pal.Blue, pal.Surface, vt.AttrBold)
+	for i, pane := range panes {
+		if i >= start && i < end {
+			continue
+		}
+		if x >= r.X+r.W-8 {
+			break
+		}
+		x = c.Screen.DrawText(x, r.Y, 2, "●", pal.SemanticColor(pane.Record.StringProp("runStatus")), pal.Surface, vt.AttrBold)
+		x = c.Screen.DrawTruncated(x, r.Y, 18, title(pane)+"  ", pal.TextDim, pal.Surface, 0)
+	}
+}
+
+func title(pane page.Pane) string { return strings.TrimSpace(pane.Record.StringProp("title")) }
+
+func (p *Page) drawSidebar(c page.Canvas, r render.Rect, pane page.Pane, s page.Snapshot) {
+	pal := c.Palette
+	c.Screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
+	c.Screen.DrawVLine(r.X, r.Y, r.H, pal.Border, pal.Surface)
+	x, w := r.X+2, r.W-3
+	if p.sidebar {
+		for y := r.Y; y < r.Y+r.H; y++ {
+			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Surface, Width: 1})
+		}
+		c.Screen.DrawBadge(x, r.Y+1, x+w, "PANE CONTEXT · FOCUSED", pal.Bg, pal.Focus, true)
+	} else {
+		c.Screen.DrawTruncated(x, r.Y+1, w, "PANE CONTEXT (ctrl+w l)", pal.Blue, pal.Surface, vt.AttrBold)
+	}
+	p.drawArtifacts(c, r, pane, p.drawTask(c, r, pane.Task, s), s)
+}
+
+// drawTask returns how many lines the task's text takes.
+func (p *Page) drawTask(c page.Canvas, r render.Rect, id string, s page.Snapshot) int {
+	pal, x, y, w := c.Palette, r.X+2, r.Y+taskTop, r.W-3
+	noteX, noteW := x+render.StarGutterWidth, w-render.StarGutterWidth
+	c.Screen.DrawText(x, y-1, w, "ASSOCIATED TASK", pal.Amber, pal.Surface, vt.AttrBold)
+	if id == "" {
+		c.Screen.DrawTruncated(noteX, y, noteW, "No task linked (press A)", pal.Muted, pal.Surface, vt.AttrItalic)
+		return 0
+	}
+	starred, subtasks := false, 0
+	for t := range s.Records("task") {
+		if t.ID == id {
+			starred = s.Starred(t)
+		}
+		if t.StringProp("parentId") == id {
+			subtasks++
+		}
+	}
+	fg, attr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
+	bg := pal.Surface
+	if starred {
+		bg = pal.SurfaceHi
+	}
+	lines, cut := taskLines(id, r.H, s)
+	for i, line := range lines {
+		if starred {
+			c.Screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1}, ' ', fg, bg, 0)
+		}
+		gx := c.Screen.DrawStarGutter(x, y, starred && i == 0, bg, pal)
+		if i == 0 {
+			c.Screen.DrawText(gx, y, 2, "◆ ", pal.Amber, bg, vt.AttrBold)
+		}
+		if cut && i == len(lines)-1 {
+			c.Screen.DrawTruncated(gx+2, y, taskW, line+"…", fg, bg, attr)
+		} else {
+			c.Screen.DrawText(gx+2, y, taskW, line, fg, bg, attr)
+		}
+		y++
+	}
+	if y < r.Y+r.H-3 {
+		c.Screen.DrawTruncated(noteX, y, noteW, fmt.Sprintf("%d subtask(s) · A reassign", subtasks), pal.Muted, pal.Surface, 0)
+	}
+	return len(lines)
+}
+
+const taskTop = 4 // lines above the task's text in the sidebar
+
+// taskLines wraps the task's text for a sidebar of height h. Cut means that the last line
+// is not the end of the text.
+func taskLines(id string, h int, s page.Snapshot) (lines []string, cut bool) {
+	if id == "" {
+		return nil, false
+	}
+	text := id
+	for t := range s.Records("task") {
+		if t.ID == id && t.TaskBody() != "" {
+			text = t.TaskBody()
+			break
+		}
+	}
+	lines, _, _ = render.WrapCells(text, 0, taskW)
+	if limit := max(2, (h-10)/2); len(lines) > limit {
+		lines, cut = lines[:limit], true
+	}
+	if room := max(0, h-5-taskTop); len(lines) > room {
+		lines, cut = lines[:room], false
+	}
+	return lines, cut
+}
+
+// artifactRows is the line of the artifacts' heading and of the first artifact, below a
+// task of so many lines in a sidebar of height h.
+func artifactRows(task, h int) (heading, first int) {
+	heading = taskTop + task + 2
+	first = heading
+	if first < h-1 {
+		first++
+	}
+	if first < h-1 {
+		first += 2
+	}
+	return heading, first
+}
+
+func (p *Page) drawArtifacts(c page.Canvas, r render.Rect, pane page.Pane, task int, s page.Snapshot) {
+	pal, x, w, bottom := c.Palette, r.X+2, r.W-3, r.Y+r.H-1
+	arts := s.Artifacts(pane.Record.ID, pane.Task)
+	heading, first := artifactRows(task, r.H)
+	headingY, y := r.Y+heading, r.Y+first
+	if headingY < bottom {
+		c.Screen.DrawTruncated(x, headingY, w, fmt.Sprintf("CAPTURED ARTIFACTS (%d)", len(arts)), pal.Emerald, pal.Surface, vt.AttrBold)
+	}
+	if headingY+1 < bottom {
+		c.Screen.DrawTruncated(x, headingY+1, w, "a answer · o open · D diff · c copy · * star", pal.Muted, pal.Surface, 0)
+	}
+	if len(arts) == 0 {
+		if y < bottom {
+			c.Screen.DrawTruncated(x, y, w, "PRs, links, docs, snippets & questions emitted by this pane appear here.", pal.Muted, pal.Surface, vt.AttrItalic)
+		}
+		return
+	}
+
+	start, rendered := p.artifacts.Top(), 0
+	for i := start; i < len(arts) && y < bottom; i++ {
+		rec := arts[i]
+		selected := p.sidebar && i == clamp(p.artifact, len(arts))
+		starred := s.Starred(rec)
+		bg := pal.Surface
+		if selected {
+			bg = pal.FocusBg
+		} else if starred {
+			bg = pal.SurfaceHi
+		}
+		if selected || starred {
+			c.Screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1}, ' ', pal.Text, bg, 0)
+		}
+		if selected {
+			c.Screen.SetCell(r.X+1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+		}
+		gx := c.Screen.DrawStarGutter(x, y, starred, bg, pal)
+		icon, color := s.Style(rec.Kind)
+		c.Screen.DrawText(gx, y, 2, icon, pal.SemanticColor(color), bg, vt.AttrBold)
+		fg, attr := render.StarredText(starred, pal.Text, 0, pal)
+		c.Screen.DrawTruncated(gx+2, y, w-render.StarGutterWidth-2, rec.Title(), fg, bg, attr)
+		y++
+		rendered++
+	}
+	c.Screen.DrawScrollBadge(r.X+r.W-1, headingY, start, rendered, len(arts), pal, pal.Surface)
+}

@@ -49,6 +49,7 @@ func StatefulStructs() map[string][]string {
 		"internal/app/show_page.go":            {"showHistoryCache"},
 		"internal/app/page_host.go":            {"pageHost"},
 		"internal/app/page_reads.go":           {"pageReads"},
+		"internal/page/agents/agents.go":       {"Page"},
 		"internal/page/custom/custom.go":       {"Page"},
 		"internal/page/diff/diff.go":           {"Page"},
 		"internal/app/record_find.go":          {"recordFinder"},

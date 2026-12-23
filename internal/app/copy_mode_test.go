@@ -69,8 +69,6 @@ func TestTerminalCopyModeLiveAndDetachedWithCtrlABracket(t *testing.T) {
 	}
 
 	a.ui.page = pageAgents
-	a.ui.agentIdx = 0
-	a.ui.agentContextFocus = false
 	a.refreshCacheIfNeeded()
 
 	// 1. Detached pane on Agents -> `ctrl+a [` enters copy mode!

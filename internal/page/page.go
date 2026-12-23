@@ -50,6 +50,12 @@ type Snapshot interface {
 	Style(kind string) (icon, color string)
 	// LivePanes are the running terminals. Records("pane") are the stored ones.
 	LivePanes() iter.Seq[domain.Record]
+	// Workspace is the running terminals of a task, or all of them without one, and
+	// PaneLayout is how to tile them: grid, columns, stack or focus.
+	Workspace(taskID string) []Pane
+	PaneLayout() string
+	// Artifacts is what a pane or its task has produced, such as questions and links.
+	Artifacts(paneID, taskID string) []domain.Record
 	// Starred also finds the star of a live pane, which its record does not carry.
 	Starred(rec domain.Record) bool
 	Now() time.Time
@@ -97,6 +103,9 @@ type Facts struct {
 	Focused    domain.Record // the record that actions apply to
 	HasFocused bool
 	Cursor     Cursor
+	// Pane is the row of the selected terminal in the Workspace, on a page that shows one.
+	// The shell attaches, scrolls and copies that terminal.
+	Pane int
 	// Editing means that typed characters go to the page. Caret and TextLen describe
 	// its text.
 	Editing        bool
@@ -123,9 +132,10 @@ type SearchBox struct {
 
 // Cursor describes the list that motions move through. Chrome is the number of lines
 // around the list, and RowHeight the lines per row, so the shell can size a page motion.
+// Columns is how many rows are side by side, if more than one.
 type Cursor struct {
-	At, Size, Chrome, RowHeight int
-	InHistory                   bool // going back or forward to the page restores At
+	At, Size, Chrome, RowHeight, Columns int
+	InHistory                            bool // going back or forward to the page restores At
 }
 
 // Canvas is one frame's drawing surface.
@@ -134,6 +144,25 @@ type Canvas struct {
 	Area    render.Rect
 	Palette render.Palette
 	Live    bool // false while a task modal covers the page
+	// Terminal puts a live pane on the screen. The shell draws it, sizes it and sends it the
+	// keys.
+	Terminal func(Terminal)
+}
+
+// Terminal is a request for a pane's screen in Area. Focused marks the one that keys go to
+// once it is attached.
+type Terminal struct {
+	Pane    string
+	Area    render.Rect
+	Focused bool
+}
+
+// Pane is one running terminal. Task may come from a link, which Record does not show.
+// Scrolled is how many lines it is scrolled back, out of History.
+type Pane struct {
+	Record            domain.Record
+	Task              string
+	Scrolled, History int
 }
 
 // Key is a page-local key: in Mode, and while When holds, Name sends Intent. When uses
