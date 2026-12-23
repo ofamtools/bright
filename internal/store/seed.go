@@ -1757,6 +1757,11 @@ func defaultSettings() map[string]map[string]any {
 			"title": "Show Task Hub Filters", "value": true, "valueType": "bool", "category": "layout",
 			"description": "Show the pane filter above a task's threads and the types above its artifacts.",
 		},
+		"ui.tasks_hub_style": {
+			"title": "Task Hub Style", "value": "modern", "valueType": "enum",
+			"options": []string{"modern", "classic"}, "category": "layout",
+			"description": "How the task hub looks: modern (aligned columns, NEEDS YOU first, chat threads, one-line composer) or classic.",
+		},
 		"ui.inspector": {
 			"title":       "Show Inspector Drawer",
 			"value":       true,

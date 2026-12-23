@@ -167,6 +167,11 @@ const bindingJSON = `[
   {"id":"bind.feed.empty.pick_task","key":"K","mode":"normal","action":"feed.pick_task","label":"pick task","when":"page==feed && !hasFocus","priority":10},
   {"id":"bind.feed.empty.pick_target","key":"t","mode":"normal","action":"feed.pick_target","label":"pick target","when":"page==feed && !hasFocus","priority":10},
   {"id":"bind.feed.empty.pick_profile","key":"m","mode":"normal","action":"feed.pick_profile","label":"pick profile","when":"page==feed && !hasFocus","priority":10},
+  {"id":"bind.tasks.hub_overview","key":"g h o","mode":"normal","action":"task.hub_cycle_tab","label":"hub overview","when":"page==tasks","args":{"tab":"overview"},"priority":10},
+  {"id":"bind.tasks.hub_lanes","key":"g h l","mode":"normal","action":"task.hub_cycle_tab","label":"hub lanes","when":"page==tasks","args":{"tab":"lanes"},"priority":10},
+  {"id":"bind.tasks.hub_panes","key":"g h p","mode":"normal","action":"task.hub_cycle_tab","label":"hub panes","when":"page==tasks","args":{"tab":"panes"},"priority":10},
+  {"id":"bind.tasks.hub_artifacts","key":"g h a","mode":"normal","action":"task.hub_cycle_tab","label":"hub artifacts","when":"page==tasks","args":{"tab":"artifacts"},"priority":10},
+  {"id":"bind.tasks.hub_thread","key":"g h t","mode":"normal","action":"task.hub_cycle_tab","label":"hub thread","when":"page==tasks","args":{"tab":"thread"},"priority":10},
   {"id":"bind.modal.filter_mode.insert","key":"ctrl+r","mode":"insert","action":"ui.filter_mode.cycle","label":"filter mode","when":"overlayOpen","priority":15},
   {"id":"bind.modal.filter_mode.picker","key":"ctrl+r","mode":"picker","action":"ui.filter_mode.cycle","label":"filter mode","when":"overlayOpen","priority":15},
   {"id":"bind.modal.filter_mode.picker_m","key":"m","mode":"picker","action":"ui.filter_mode.cycle","label":"filter mode","when":"overlayOpen","priority":15}

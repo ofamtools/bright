@@ -9,7 +9,6 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/render"
 )
 
 var (
@@ -118,6 +117,7 @@ type hubMemo struct {
 	version int64
 	panes   string
 	groups  map[string]hubGroups
+	trees   map[domain.Ref]laneTrees
 }
 
 func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
@@ -126,9 +126,53 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 		fmt.Fprintln(&panes, wp.Record.ID, wp.Task, wp.Record.Props)
 	}
 	if v := s.Version(); !m.built || m.version != v || m.panes != panes.String() {
-		*m = hubMemo{built: true, version: v, panes: panes.String(), groups: hubIndex(s)}
+		*m = hubMemo{built: true, version: v, panes: panes.String(), groups: hubIndex(s), trees: laneWorktrees(s)}
 	}
 	return m.groups
+}
+
+// worktrees are the worktrees of each lane and run, as of the last call of of.
+func (m *hubMemo) worktrees() map[domain.Ref]laneTrees { return m.trees }
+
+// laneTrees is every worktree that a lane or run names, that its run made or that belongs to
+// its task, and those of them that no other lane has a better claim to.
+type laneTrees struct{ all, own []domain.Record }
+
+func laneWorktrees(s page.Snapshot) map[domain.Ref]laneTrees {
+	byID, byRun, byTask := map[string][]domain.Record{}, map[string][]domain.Record{}, map[string][]domain.Record{}
+	at := map[string]int{}
+	for wt := range s.Records("worktree") {
+		at[wt.ID] = len(at)
+		byID[wt.ID] = append(byID[wt.ID], wt)
+		byRun[wt.StringProp("runId")] = append(byRun[wt.StringProp("runId")], wt)
+		if id := wt.StringProp("taskId"); id != "" {
+			byTask[id] = append(byTask[id], wt)
+		}
+	}
+	rows := slices.Concat(slices.Collect(s.Records("lane")), slices.Collect(s.Records("run")))
+	named, branches := map[string]bool{}, map[string]bool{}
+	for _, r := range rows {
+		named[r.StringProp("worktreeId")] = true
+		branches[r.StringProp("branch")] = true
+	}
+	out := map[domain.Ref]laneTrees{}
+	for _, r := range rows {
+		mine := slices.Concat(byID[r.StringProp("worktreeId")], byRun[r.ID])
+		trees := laneTrees{all: slices.Concat(mine, byTask[r.StringProp("taskId")]), own: mine}
+		slices.SortFunc(trees.all, func(a, b domain.Record) int { return cmp.Compare(at[a.ID], at[b.ID]) })
+		trees.all = slices.CompactFunc(trees.all, func(a, b domain.Record) bool { return a.ID == b.ID })
+		if len(mine) == 0 {
+			for _, wt := range trees.all {
+				branch := wt.StringProp("branch")
+				free := !named[wt.ID] && wt.StringProp("runId") == "" && (branch == "" || !branches[branch])
+				if free || branch != "" && branch == r.StringProp("branch") {
+					trees.own = append(trees.own, wt)
+				}
+			}
+		}
+		out[r.Ref()] = trees
+	}
+	return out
 }
 
 func hubIndex(s page.Snapshot) map[string]hubGroups {
@@ -182,7 +226,13 @@ func hubIndex(s page.Snapshot) map[string]hubGroups {
 		add(1, panes[id], paneTasks[id]...)
 	}
 	for _, kind := range []string{"question", "document", "pr", "snippet", "link", "video", "turn"} {
-		for r := range s.Records(kind) {
+		records := slices.Collect(s.Records(kind))
+		if kind == "turn" { // the order of the conversation
+			slices.SortFunc(records, func(a, b domain.Record) int {
+				return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
+			})
+		}
+		for _, r := range records {
 			ids := append([]string{r.StringProp("taskId")}, paneTasks[r.StringProp("paneId")]...)
 			ids = append(ids, s.LinkedTasks(r.Ref())...)
 			if r.Kind == "turn" {
@@ -231,9 +281,7 @@ func taskViews(tasks []domain.Record, index map[string]hubGroups) [4][]domain.Re
 		}
 		g := index[t.ID]
 		if status == "blocked" || status == "review" ||
-			slices.ContainsFunc(g[1], func(r domain.Record) bool { return r.BoolProp("alive") && r.StringProp("runStatus") == "needs_input" }) ||
-			slices.ContainsFunc(g[2], func(r domain.Record) bool { return r.Kind == "question" && r.StringProp("status") == "open" }) ||
-			slices.ContainsFunc(g[3], func(r domain.Record) bool { return r.BoolProp("unread") }) {
+			slices.ContainsFunc(g[1], needsOwner) || slices.ContainsFunc(g[2], needsOwner) || slices.ContainsFunc(g[3], needsOwner) {
 			views[2] = append(views[2], t)
 		}
 	}
@@ -248,62 +296,6 @@ func (p *Page) hubTask(s page.Snapshot) (domain.Record, bool) {
 	return tasks[p.b.at(len(tasks))], true
 }
 
-func hubSections(g hubGroups, tab int, expanded [4]bool) hubGroups {
-	slices.SortFunc(g[3], func(a, b domain.Record) int {
-		if d := a.CreatedAt.Compare(b.CreatedAt); d != 0 {
-			return d
-		}
-		return cmp.Compare(a.ID, b.ID)
-	})
-	for i, limit := range []int{3, 3, 4, 4} {
-		if tab != 0 {
-			if tab != i+1 {
-				g[i] = nil
-			}
-			continue
-		}
-		if expanded[i] {
-			continue
-		}
-		if len(g[i]) > limit {
-			if i == 3 {
-				g[i] = g[i][len(g[i])-limit:]
-			} else {
-				g[i] = g[i][:limit]
-			}
-		}
-	}
-	return g
-}
-
-func (p *Page) hubRows(t domain.Record, s page.Snapshot) []domain.Record {
-	groups := p.sections(t.ID, p.index.of(s)[t.ID], s)
-	return slices.Concat(groups[:]...)
-}
-
-func (p *Page) hubFocusedSection(t domain.Record, s page.Snapshot) int {
-	groups := p.sections(t.ID, p.index.of(s)[t.ID], s)
-	off := 0
-	for i, rs := range groups {
-		if p.hubIdx >= off && p.hubIdx < off+len(rs) {
-			return i
-		}
-		off += len(rs)
-	}
-	return 2
-}
-
-func (p *Page) toggleHubSectionExpand(t domain.Record, s page.Snapshot) []page.Effect {
-	sec := p.hubFocusedSection(t, s)
-	p.hubExpandedSec[sec] = !p.hubExpandedSec[sec]
-	names := []string{"Lanes & Runs", "Agent Panes", "Artifacts & Questions", "Agent Thread"}
-	state := "expanded (showing all)"
-	if !p.hubExpandedSec[sec] {
-		state = "collapsed (preview)"
-	}
-	return []page.Effect{page.Status{Text: names[sec] + " " + state}}
-}
-
 func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
 	f := p.Facts(s)
 	if !f.HasFocused || f.Focused.Kind == "task" {
@@ -312,11 +304,7 @@ func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
 	r := f.Focused
 	switch r.Kind {
 	case "turn":
-		p.expandedTurns[r.ID] = !p.expandedTurns[r.ID]
-		if p.expandedTurns[r.ID] {
-			return []page.Effect{page.Status{Text: "Expanded " + r.ID + " (space/enter collapse · v open live pane)"}}
-		}
-		return []page.Effect{page.Status{Text: "Collapsed " + r.ID}}
+		return p.toggleHubRow(r)
 	case "question":
 		return []page.Effect{page.Follow{Record: r, NoHistory: true}}
 	default:
@@ -328,6 +316,31 @@ func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
 		}
 		return []page.Effect{page.Open{Ref: r.Ref(), NoHistory: true}}
 	}
+}
+
+// expandHubRow shows all of the focused thread or artifact, or a preview again. Other rows
+// have nothing to expand, so it opens them.
+func (p *Page) expandHubRow(s page.Snapshot) []page.Effect {
+	f := p.Facts(s)
+	if !f.HasFocused || f.Focused.Kind == "task" {
+		return nil
+	}
+	switch f.Focused.Kind {
+	case "lane", "run", "pane":
+		return p.activateHubRow(s)
+	}
+	return p.toggleHubRow(f.Focused)
+}
+
+func (p *Page) toggleHubRow(r domain.Record) []page.Effect {
+	p.expanded[r.Ref()] = !p.expanded[r.Ref()]
+	if !p.expanded[r.Ref()] {
+		return []page.Effect{page.Status{Text: "Collapsed " + r.ID}}
+	}
+	if r.Kind == "turn" {
+		return []page.Effect{page.Status{Text: "Expanded " + r.ID + " (space/enter collapse · v open live pane)"}}
+	}
+	return []page.Effect{page.Status{Text: "Expanded " + r.ID + " (space collapse · enter open)"}}
 }
 
 func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
@@ -342,10 +355,10 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 		p.view = advance(workViews, p.view)
 		vis := p.visible(s)
 		p.b.selectAt(p.b.at(len(vis)), len(vis))
-		p.hubIdx = 0
+		p.focusHubRow(0)
 	case "task.hub_cycle_tab":
 		p.hubTab = advance(taskTabs, p.hubTab)
-		p.hubIdx = 0
+		p.focusHubRow(0)
 	case "task.hub_filter_threads":
 		return p.filterThreads(arg, s)
 	case "task.hub_filter_artifacts":
@@ -576,29 +589,4 @@ func laneStrips(s page.Snapshot) map[string][][]string {
 		}
 	}
 	return out
-}
-
-func (p *Page) settleHub(r render.Rect, t domain.Record, groups hubGroups, s page.Snapshot) {
-	lay, ok := p.hubMetrics(r, t, p.pageOf(t.ID, groups, s).count(), s)
-	if !ok {
-		return
-	}
-	lines, _, rowCount, first, last := p.buildHubLines(t.ID, lay.w, lay.avail, groups, render.Palette{}, s)
-	p.hubIdx = clamp(p.hubIdx, rowCount)
-	if rowCount == 0 {
-		first, last = 0, 0
-	}
-	scrollKey := fmt.Sprintf("hub:%s:%d", t.ID, p.hubTab)
-	start := p.hubScrolls[scrollKey]
-	if p.hubIdx == 0 && first <= 2 {
-		start = 0
-	} else {
-		if first < start {
-			start = first
-		}
-		if last >= start+lay.avail {
-			start = min(first, last-lay.avail+1)
-		}
-	}
-	p.hubScrolls[scrollKey] = max(0, min(start, max(0, len(lines)-lay.avail)))
 }

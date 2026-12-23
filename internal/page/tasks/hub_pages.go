@@ -102,14 +102,19 @@ func (l hubPage) heading(row int, pal render.Palette, s page.Snapshot) (hubLine,
 func (p *Page) hasPages() bool { return p.hubTab == artifactTab || p.hubTab == threadTab }
 
 func pageSize(s page.Snapshot) int {
-	for rec := range s.Records("setting") {
-		if rec.ID == "ui.tasks_hub_page_size" {
-			if n, err := strconv.Atoi(strings.TrimSpace(domain.FormatValue(rec.Props["value"]))); err == nil {
-				return max(0, n)
-			}
-		}
+	if n, err := strconv.Atoi(settingText(s, "ui.tasks_hub_page_size")); err == nil {
+		return max(0, n)
 	}
 	return 10
+}
+
+func settingText(s page.Snapshot, id string) string {
+	for rec := range s.Records("setting") {
+		if rec.ID == id {
+			return strings.TrimSpace(domain.FormatValue(rec.Props["value"]))
+		}
+	}
+	return ""
 }
 
 // pageKey is the list whose page is remembered: a tab of a task, and its noun on Artifacts.
@@ -139,25 +144,16 @@ func (p *Page) openPage(taskID string, rows []domain.Record, s page.Snapshot) hu
 	return newHubPage(kept, p.pages[p.pageKey(taskID)], pageSize(s), p.hubTab == threadTab)
 }
 
-// sections is what the hub lists of a task on the open tab.
-func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) hubGroups {
-	groups = hubSections(groups, p.hubTab, p.hubExpandedSec)
-	if p.hasPages() {
-		groups[p.hubTab-1] = p.openPage(taskID, groups[p.hubTab-1], s).rows()
-	}
-	return groups
-}
-
 func (p *Page) pageOf(taskID string, groups hubGroups, s page.Snapshot) hubPage {
 	if !p.hasPages() {
 		return newHubPage(nil, 0, 0, true)
 	}
-	return p.openPage(taskID, hubSections(groups, p.hubTab, p.hubExpandedSec)[p.hubTab-1], s)
+	return p.openPage(taskID, groups[p.hubTab-1], s)
 }
 
 func (p *Page) turnTo(taskID string, n int) {
 	p.pages[p.pageKey(taskID)] = n
-	p.hubIdx = 0
+	p.focusHubRow(0)
 }
 
 // goToPage opens the next page, the prev one or a page number, and without any it asks for
@@ -312,7 +308,7 @@ func (p *Page) filterThreads(arg string, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) pickThreadPanes(t domain.Record, s page.Snapshot) page.Pick {
-	turns := hubSections(p.index.of(s)[t.ID], threadTab, p.hubExpandedSec)[threadTab-1]
+	turns := p.index.of(s)[t.ID][threadTab-1]
 	count := map[string]int{}
 	ids := []string{}
 	for _, turn := range slices.Backward(turns) {
@@ -371,10 +367,13 @@ func (p *Page) threadPanesLabel(taskID string, s page.Snapshot) string {
 	return cmp.Or(strings.Join(names, ", "), "All Panes")
 }
 
-// drawFilterBar shows what the open tab is narrowed to, and the key that changes it.
+// drawFilterBar shows what the open tab is narrowed to.
 func (p *Page) drawFilterBar(c page.Canvas, x, y, w int, taskID string, artifacts []domain.Record, s page.Snapshot) {
 	pal, end := c.Palette, x+w
-	cx := c.Screen.DrawText(x, y, w, "f ", pal.Cyan, pal.Bg, vt.AttrBold)
+	classic, cx := classicHub(s), x
+	if classic { // the key is in the hints otherwise
+		cx = c.Screen.DrawText(x, y, w, "f ", pal.Cyan, pal.Bg, vt.AttrBold)
+	}
 	if p.hubTab == threadTab {
 		col := pal.TextDim
 		if len(p.threadPanes[taskID]) > 0 {
@@ -396,8 +395,10 @@ func (p *Page) drawFilterBar(c page.Canvas, x, y, w int, taskID string, artifact
 		}
 	}
 	for i := start; i < len(nouns) && cx < end; i++ {
-		if i == open {
+		if i == open && classic {
 			cx = c.Screen.DrawBadge(cx, y, end, "["+label(i)+"]", pal.Bg, pal.Cyan, true) + 1
+		} else if i == open {
+			cx = c.Screen.DrawBadge(cx, y, end, label(i), pal.Cyan, pal.SurfaceHi, true) + 1
 		} else {
 			cx = c.Screen.DrawTruncated(cx, y, end-cx, label(i), pal.TextDim, pal.Bg, 0) + 2
 		}

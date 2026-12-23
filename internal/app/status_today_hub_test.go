@@ -325,6 +325,10 @@ func TestTaskOverviewArtifactsAndQuestionsWrapDetailsAlignedWithTitle(t *testing
 		t.Fatalf("create question: %v", err)
 	}
 
+	// The modern style shows one line of the details until the row is expanded.
+	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.tasks_hub_style"}, "value", "classic"); err != nil {
+		t.Fatal(err)
+	}
 	a.SetSize(140, 42)
 	a.ui.inspectorOpen = false
 	a.ui.page = pageTasks

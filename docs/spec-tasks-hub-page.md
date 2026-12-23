@@ -237,6 +237,16 @@ The Right Hub Pane supports 5 tabs (`taskHubTab`):
     - `turn` -> toggles inline expanded view (`a.ui.feedExpanded[rec.ID] = !a.ui.feedExpanded[rec.ID]`) to read the full back-and-forth output right inside the Hub!
     - Any other artifact (`document`, `pr`, `snippet`, `link`, `video`) -> opens its Record Show page (`openRecordShow`).
 
+#### Hub style (`ui.tasks_hub_style`)
+
+The setting chooses how the one hub renderer draws: `modern` (default) or `classic` (the look described in the rest of this section). In `modern`:
+
+- The open tab has a heavy underline. `g h` and `o`, `l`, `p`, `a` or `t` opens a tab directly, and `alt+t` still goes to the next one.
+- The titles, statuses and details of a list each start in one column.
+- Overview starts with `NEEDS YOU`: open questions, blocked, failed or review lanes and runs, panes that need input, and unread turns. They are not listed again below it.
+- An artifact takes two lines, and a turn is a short preview. `space` shows all of it (in `classic` too), and `enter` still opens an artifact.
+- The composer is one line until it has the focus or a draft. The line above it shows the keys for the focused row, read from the bindings.
+
 ### 4.6 Docked Task Hub Prompt Composer & Back-and-Forth Agent Communication
 
 - **Always visible at the bottom of the Right Hub Pane** (3–6 rows tall depending on wrapped input lines, auto-growing up to 4 text lines).

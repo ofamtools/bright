@@ -98,8 +98,8 @@ func TestReplyBoxOpensBelowItsThreadOnEveryPage(t *testing.T) {
 	}{
 		{pageFeed, 7, 140, 42, "╰"},
 		{pageFeed, 0, 80, 24, "╰"},
-		{pageTasks, 7, 140, 42, "answered"},
-		{pageTasks, 3, 140, 42, "answered"},
+		{pageTasks, 7, 140, 42, "Answer 7"},
+		{pageTasks, 3, 140, 42, "Answer 3"},
 		{pageFocus, 5, 80, 24, "Question 5"},
 		{pageData, 0, 80, 24, "turn-0"},
 		{pageShow, 2, 80, 24, "Question 2"},

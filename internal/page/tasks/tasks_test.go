@@ -191,7 +191,11 @@ func TestHubTabsActivateInsetAndComposer(t *testing.T) {
 	if f := p.Facts(s); !f.Insets || f.Extra["hubFocus"] != "true" {
 		t.Fatalf("expected hub focus with Insets, got %+v", f)
 	}
-	// Overview has p1, q1, d1, tr1 -> activating p1 emits Attach{OnAgents: true}.
+	// Overview has q1 (NEEDS YOU), p1, d1, tr1 -> activating p1 emits Attach{OnAgents: true}.
+	if f := p.Facts(s); f.Focused.ID != "q1" {
+		t.Fatalf("the open question must come first, got %s", f.Focused.ID)
+	}
+	p.Do(page.Show{Record: live}, s)
 	if eff := p.Do(page.Command{Name: "hub_activate"}, s); len(eff) != 1 || eff[0] != (page.Attach{Pane: "p1", OnAgents: true}) {
 		t.Fatalf("activate live pane = %#v", eff)
 	}

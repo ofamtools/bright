@@ -24,6 +24,18 @@ func ResolveCwd(dir string) string {
 	return filepath.Join(home, dir[1:])
 }
 
+// ShortCwd is the reverse of ResolveCwd, for showing a path: the user's home becomes `~`.
+func ShortCwd(dir string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return dir
+	}
+	if rest, ok := strings.CutPrefix(dir, home); ok && (rest == "" || rest[0] == '/') {
+		return "~" + rest
+	}
+	return dir
+}
+
 // CheckCwd reports a resolved folder that a process cannot start in. Without it
 // exec blames the binary ("fork/exec /bin/sh: no such file or directory").
 func CheckCwd(dir string) error {

@@ -27,9 +27,10 @@ type Page struct {
 	hubFocus       bool
 	hubTab         int
 	hubIdx         int
-	hubExpandedSec [4]bool
+	hubAt          domain.Ref // the record of row hubIdx, which the focus follows
+	hubExpandedSec [5]bool    // by hubSection group
 	hubScrolls     map[string]int
-	expandedTurns  map[string]bool
+	expanded       map[domain.Ref]bool
 	composing      string
 	hubBuf         *textedit.Buffer
 	hubDrafts      map[string]string
@@ -52,16 +53,16 @@ func Specs() (full, modal page.Spec) {
 	full = page.Spec{
 		New: func() page.Page {
 			return &Page{
-				b:             b,
-				hubScrolls:    map[string]int{},
-				expandedTurns: map[string]bool{},
-				hubBuf:        textedit.New(""),
-				hubDrafts:     map[string]string{},
-				hubTargets:    map[string]string{},
-				threadPanes:   map[string][]string{},
-				artifactNoun:  map[string]string{},
-				pages:         map[string]int{},
-				jumpBuf:       textedit.New(""),
+				b:            b,
+				hubScrolls:   map[string]int{},
+				expanded:     map[domain.Ref]bool{},
+				hubBuf:       textedit.New(""),
+				hubDrafts:    map[string]string{},
+				hubTargets:   map[string]string{},
+				threadPanes:  map[string][]string{},
+				artifactNoun: map[string]string{},
+				pages:        map[string]int{},
+				jumpBuf:      textedit.New(""),
 			}
 		},
 		Keys: pageKeys(),
@@ -105,7 +106,7 @@ func pageKeys() []page.Key {
 		{Name: "tab", Mode: "normal", When: "hubFocus", EndsCount: true, Intent: page.Command{Name: "hub_tab", N: 1}},
 		{Name: "backtab", Mode: "normal", When: "hubFocus", EndsCount: true, Intent: page.Command{Name: "hub_tab", N: -1}},
 		{Name: "enter", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_activate"}},
-		{Name: "space", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_activate"}},
+		{Name: "space", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_expand"}},
 
 		{Name: "P", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "bound", Arg: "record.toggle_pin"}},
 		{Name: ">", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "next"}},
@@ -278,7 +279,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		if !p.modal && p.hubFocused(s) {
 			tk, _ := p.hubTask(s)
-			p.hubIdx = clamp(in.Index, len(p.hubRows(tk, s)))
+			rows := p.hubRows(tk, s)
+			p.focusHubRow(clamp(in.Index, len(rows)))
+			p.followHubRow(rows, s)
 		} else {
 			p.b.selectAt(in.Index, len(p.visible(s)))
 		}
@@ -329,7 +332,7 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 			p.turnToRow(tk, rec, s)
 			for i, row := range p.hubRows(tk, s) {
 				if row.Ref() == rec.Ref() {
-					p.hubIdx = i
+					p.focusHubRow(i)
 					return
 				}
 			}
@@ -362,15 +365,17 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "focus_hub":
 		p.hubFocus = true
 		p.hubTab = c.N
-		p.hubIdx = 0
+		p.focusHubRow(0)
 	case "set_today":
 		p.todayOnly = c.Arg != ""
 		p.todayDate = c.Arg
 	case "hub_tab":
 		p.hubTab = cycle(p.hubTab, c.N, len(taskTabs))
-		p.hubIdx = 0
+		p.focusHubRow(0)
 	case "hub_activate":
 		return p.activateHubRow(s)
+	case "hub_expand":
+		return p.expandHubRow(s)
 	case "toggle_today":
 		p.todayOnly = !p.todayOnly
 		p.b.setRawIdx(0)
@@ -549,7 +554,7 @@ func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
 				p.hubTab = 4
 			}
 			if tk, ok := p.hubTask(s); ok {
-				p.hubIdx = max(0, len(p.hubRows(tk, s))-1)
+				p.focusHubRow(max(0, len(p.hubRows(tk, s))-1))
 			}
 		}
 		p.sentTaskID, p.sentText = "", ""

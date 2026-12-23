@@ -69,6 +69,7 @@ func TestThreadsArePagedBelowThePinnedOnes(t *testing.T) {
 	}
 	u.press("<", "<")
 	u.wantRows("turn", append([]int{1}, span(14, 23)...)...)
+	u.press("g", "g")
 	u.wantText("pinned", u.hub(), "PINNED (1)", "THREADS (22)")
 
 	u.set("setting", "ui.tasks_hub_page_size", "value", 0)
