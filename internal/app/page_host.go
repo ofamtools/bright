@@ -5,11 +5,14 @@ import (
 	"maps"
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/config"
 	"bright/internal/page/custom"
+	"bright/internal/page/data"
 	"bright/internal/page/diff"
 	"bright/internal/page/questions"
 	"bright/internal/page/schedules"
@@ -34,6 +37,8 @@ func newPageHost() *pageHost {
 	}
 	todayPage, todayModal := today.Specs()
 	for id, spec := range map[pageID]page.Spec{
+		pageConfig:    config.Spec(),
+		pageData:      data.Spec(),
 		pageQuestions: questions.Spec(),
 		pageToday:     todayPage,
 		pageSchedules: schedules.Spec(),
@@ -62,23 +67,23 @@ func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
 
 func (h *pageHost) keysFirst(id pageID) bool { return h.first[id] }
 
-// intent finds the page's own key whose guard holds.
-func (h *pageHost) intent(id pageID, name, mode string, guards map[string]string) (page.Intent, bool) {
+// key finds the page's own key whose guard holds.
+func (h *pageHost) key(id pageID, name, mode string, guards map[string]string) (page.Key, bool) {
 	return matchKey(h.keys[id], name, mode, guards)
 }
 
-func (h *pageHost) modalIntent(kind overlayKind, name string, guards map[string]string) (page.Intent, bool) {
+func (h *pageHost) modalKey(kind overlayKind, name string, guards map[string]string) (page.Key, bool) {
 	return matchKey(h.modalKeys[kind], name, "normal", guards)
 }
 
-func matchKey(keys []page.Key, name, mode string, guards map[string]string) (page.Intent, bool) {
+func matchKey(keys []page.Key, name, mode string, guards map[string]string) (page.Key, bool) {
 	facts := domain.Facts{Extra: guards}
 	for _, k := range keys {
 		if k.Name == name && k.Mode == mode && keymap.EvalWhen(k.When, facts) {
-			return k.Intent, true
+			return k, true
 		}
 	}
-	return nil, false
+	return page.Key{}, false
 }
 
 // pageSnapshot is the page.Snapshot over the app's cache.
@@ -104,6 +109,16 @@ func (d pageSnapshot) Record(ref domain.Ref) (domain.Record, bool) {
 
 func (d pageSnapshot) Latest(kind string, limit int) []domain.Record {
 	return d.app.latestRecords(kind, limit)
+}
+
+func (d pageSnapshot) Find(kind, search string) []domain.Record {
+	return d.app.findRecords(kind, search)
+}
+func (d pageSnapshot) Schemas() []domain.NounSchema { return d.app.nounSchemas() }
+func (d pageSnapshot) Count(kind string) int        { return d.app.countRecords(kind) }
+
+func (d pageSnapshot) Text(rec domain.Record, prop string) string {
+	return d.app.propertyText(rec, prop, false)
 }
 
 func (d pageSnapshot) Style(kind string) (icon, color string) {
@@ -171,6 +186,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			}
 		case page.Pick:
 			a.openPagePicker(e)
+		case page.UseProfile:
+			a.useProfile(e.ID)
 		}
 	}
 }
@@ -181,6 +198,10 @@ func (a *App) openFromPage(e page.Open) {
 		if _, err := a.store.Get(a.ctxBG(), e.Ref); err != nil {
 			_, _ = a.store.Upsert(a.ctxBG(), e.Ref.Kind, e.Ref.ID, e.Missing)
 		}
+	}
+	if e.Ref.Kind == "page" {
+		a.openCustomPage(e.Ref.ID)
+		return
 	}
 	a.openRecordShow(e.Ref)
 }
@@ -214,8 +235,8 @@ func (a *App) modalKey(name string) bool {
 	if !ok {
 		return false
 	}
-	if in, ok := a.hosted.modalIntent(kind, name, p.Facts(newPageSnapshot(a)).Extra); ok {
-		a.do(p, in)
+	if k, ok := a.hosted.modalKey(kind, name, p.Facts(newPageSnapshot(a)).Extra); ok {
+		a.do(p, k.Intent)
 	}
 	return true
 }
@@ -243,8 +264,80 @@ func (a *App) pageKey(name, mode string) bool {
 	}
 	guards := a.keyGuards()
 	maps.Copy(guards, f.Extra)
-	in, ok := a.hosted.intent(a.ui.page, name, mode, guards)
-	return ok && a.tellShown(in)
+	k, ok := a.hosted.key(a.ui.page, name, mode, guards)
+	if !ok {
+		return false
+	}
+	if k.EndsCount {
+		a.takeVimCount(0)
+	}
+	return a.tellShown(k.Intent)
+}
+
+// pageSearchBox is the current page's own search box. It is false for a page that uses a
+// buffer of the shell.
+func (a *App) pageSearchBox() (page.SearchBox, bool) {
+	f, _ := a.hostedFacts()
+	if f.Search == nil {
+		return page.SearchBox{}, false
+	}
+	return *f.Search, true
+}
+
+// searchBox is the search text of the current page, wherever it is kept.
+func (a *App) searchBox() page.SearchBox {
+	if box, ok := a.pageSearchBox(); ok {
+		return box
+	}
+	buf := a.activeSearchBuf()
+	return page.SearchBox{Text: buf.String(), Caret: buf.Cursor()}
+}
+
+func (a *App) clearSearch() {
+	if _, ok := a.pageSearchBox(); ok {
+		a.tellShown(page.Search{Op: "clear"})
+	} else {
+		a.activeSearchBuf().Clear()
+	}
+}
+
+func (a *App) pasteSearch(text string) {
+	if _, ok := a.pageSearchBox(); ok {
+		a.tellShown(page.Search{Paste: text})
+	} else {
+		a.activeSearchBuf().InsertText(text)
+	}
+}
+
+// pageType and pageEdit send typed text and readline operations to the current page: to
+// its search box while that is open, or else to the text it is editing.
+func (a *App) pageType(r rune) {
+	if a.pageSearching() {
+		a.tellShown(page.Search{Rune: r})
+	} else if a.pageEditing() {
+		a.tellShown(page.Type{Rune: r})
+	}
+}
+
+func (a *App) pageEdit(op string) {
+	if a.pageSearching() {
+		a.tellShown(page.Search{Op: op})
+	} else if a.pageEditing() {
+		a.tellShown(page.Edit{Op: op})
+	}
+}
+
+// pageCaret is the caret in the page's text and the length of that text.
+func (a *App) pageCaret() (at, size int, ok bool) {
+	if a.pageSearching() {
+		box, _ := a.pageSearchBox()
+		return box.Caret, utf8.RuneCountInString(box.Text), true
+	}
+	if a.pageEditing() {
+		f, _ := a.hostedFacts()
+		return f.Caret, f.TextLen, true
+	}
+	return 0, 0, false
 }
 
 // pageEditing is true while typed text goes to the current page.
@@ -277,8 +370,13 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 }
 
 func (a *App) openQuestionsPageFor(rec domain.Record) {
-	a.ui.page = pageQuestions
-	a.tellShown(page.Show{Record: rec})
+	a.openHostedPage(pageQuestions, page.Show{Record: rec})
+}
+
+// openHostedPage goes to a page and tells it what to show.
+func (a *App) openHostedPage(id pageID, in page.Intent) {
+	a.ui.page = id
+	a.tell(id, in)
 }
 
 // The rest reads uiState directly, which the encapsulation gate counts as debt, until the
@@ -304,6 +402,16 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.tasks)
 	case "turn":
 		return slices.Values(c.turns)
+	case "mode":
+		return slices.Values(c.modes)
+	case "binding":
+		return slices.Values(c.bindings)
+	case "theme":
+		return slices.Values(c.themes)
+	case "setting":
+		return slices.Values(c.settings)
+	case "profile":
+		return slices.Values(c.profiles)
 	}
 	panic("page snapshot: no cached list for noun " + kind)
 }
@@ -321,7 +429,22 @@ func (a *App) livePanes() iter.Seq[domain.Record] {
 	}
 }
 
+func (a *App) nounSchemas() []domain.NounSchema { return a.ui.cache.schemas }
+
+func (a *App) countRecords(kind string) int { return a.ui.cache.counts[kind] }
+
 func (a *App) pageSearch() string { return a.ui.searchBuf.String() }
+
+func (a *App) useProfile(id string) { a.ui.composerProfileID = id }
+
+// pageSearching is true while typed text goes to the current page's own search box.
+func (a *App) pageSearching() bool {
+	if a.ui.overlay != overlayNone || !a.ui.searchEditing {
+		return false
+	}
+	_, own := a.pageSearchBox()
+	return own
+}
 
 func (a *App) setInsert(on bool) {
 	a.ui.majorMode = "normal"

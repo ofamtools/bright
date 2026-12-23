@@ -18,6 +18,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/page"
+	"bright/internal/page/data"
 	"bright/internal/pipeline"
 	"bright/internal/proto"
 	"bright/internal/proto/gallery"
@@ -46,6 +47,7 @@ type App struct {
 	screen     *render.Screen
 	ui         *uiState
 	prototypes *prototypesPage
+	found      recordFinder
 	hosted     *pageHost
 	reads      *pageReads
 	summarizer *summaryDebouncer
@@ -409,10 +411,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawTasksPage(mainRect, pal)
 	case pagePipelines:
 		a.drawPipelinesPage(mainRect, pal)
-	case pageData:
-		a.drawDataPage(mainRect, pal)
-	case pageConfig:
-		a.drawConfigPage(mainRect, pal)
 	case pagePrototypes:
 		a.drawPrototypesPage(mainRect, pal)
 	case pageShow:
@@ -567,8 +565,9 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	x := 1
 
 	if a.ui.searchEditing {
-		x = a.screen.DrawText(x, y, sw-2, "/ "+a.activeSearchBuf().String()+"  (enter apply · esc clear · Readline)", pal.Amber, pal.Surface, vt.AttrBold)
-		a.screen.SetCursor(3+min(a.activeSearchBuf().Cursor(), sw-6), y, true)
+		box := a.searchBox()
+		x = a.screen.DrawText(x, y, sw-2, "/ "+box.Text+"  (enter apply · esc clear · Readline)", pal.Amber, pal.Surface, vt.AttrBold)
+		a.screen.SetCursor(3+min(box.Caret, sw-6), y, true)
 		return
 	}
 	if a.ui.vimCount > 0 {
@@ -667,8 +666,8 @@ func (a *App) handleKey(k keymap.Key) {
 				// Only pass literal text. A disabled binding must stay disabled.
 				buf.HandleReadline(keymap.Key{Rune: k.Rune})
 				a.afterInput(buf)
-			} else if a.pageEditing() {
-				a.tellShown(page.Type{Rune: k.Rune})
+			} else {
+				a.pageType(k.Rune)
 			}
 			return
 		}
@@ -681,14 +680,13 @@ func (a *App) handleKey(k keymap.Key) {
 
 	// 3. Inline search filter mode (full GNU Readline editing)
 	if a.ui.searchEditing {
-		sbuf := a.activeSearchBuf()
 		switch k.Name {
 		case "esc":
 			a.ui.searchEditing = false
-			sbuf.Clear()
+			a.clearSearch()
 		case "enter":
 			if a.ui.pasting {
-				sbuf.InsertText(" ")
+				a.pasteSearch(" ")
 			} else {
 				a.ui.searchEditing = false
 			}
@@ -898,8 +896,8 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			a.setStatus("Cleared dot focus", false)
 			return
 		}
-		if !hadPrefix && a.activeSearchBuf().Len() > 0 {
-			a.activeSearchBuf().Clear()
+		if !hadPrefix && a.searchBox().Text != "" {
+			a.clearSearch()
 			a.setStatus("Cleared filter", false)
 		} else if !hadPrefix && a.hubFocused() {
 			a.ui.taskHubFocus = false
@@ -1118,11 +1116,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			} else if a.ui.page == pagePipelines {
 				a.ui.pipeFocusSteps = !a.ui.pipeFocusSteps
 				a.setStatus(fmt.Sprintf("Pipelines focus -> steps=%v", a.ui.pipeFocusSteps), false)
-			} else if a.ui.page == pageData {
-				a.ui.dataSidebar = !a.ui.dataSidebar
-			} else if a.ui.page == pageConfig {
-				a.ui.cfgTabIdx = (a.ui.cfgTabIdx + 1) % 7
-				a.ui.cfgRowIdx = 0
 			} else if a.ui.page == pageAgents {
 				a.moveCursor(1)
 			}
@@ -1155,22 +1148,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 			if a.ui.page == pageFeed {
 				a.toggleFeedExpand()
-				return
-			}
-			if a.ui.page == pageConfig {
-				a.activateConfigRow()
-				return
-			}
-			if a.ui.page == pageData {
-				if a.ui.dataSidebar {
-					a.ui.dataSidebar = false
-				} else if rec, ok := a.focusedRecord(); ok {
-					if rec.Kind == "page" {
-						a.openCustomPage(rec.ID)
-					} else {
-						a.openRecordShow(rec.Ref())
-					}
-				}
 				return
 			}
 		}
@@ -1303,8 +1280,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "record.create":
 		kind := "task"
-		if a.ui.page == pageData {
-			kind = a.selectedDataKind()
+		if f, _ := a.hostedFacts(); f.NewKind != "" {
+			kind = f.NewKind
 		} else if a.ui.page == pageAgents {
 			a.openSpawnDialog()
 			return
@@ -2752,8 +2729,7 @@ func (a *App) actOnArtifact(art domain.Record) {
 		a.runAction("snippet.copy", map[string]any{"id": art.ID})
 	default:
 		// Jump straight to Data explorer focused on this record!
-		a.ui.page = pageData
-		a.ui.dataSidebar = false
+		a.openHostedPage(pageData, data.Table())
 		a.setStatus("Inspecting "+art.Ref().String(), false)
 	}
 }
@@ -2942,28 +2918,6 @@ func (a *App) submitFeedPrompt() {
 }
 
 func truncateTitle(s string, max int) string { return render.Truncate(s, max) }
-
-func (a *App) activateConfigRow() {
-	rec, ok := a.focusedRecord()
-	if !ok {
-		return
-	}
-	switch rec.Kind {
-	case "mode":
-		a.runAction("ui.minor_mode.toggle", map[string]any{"mode": rec.ID})
-	case "theme":
-		a.runAction("record.set", map[string]any{"kind": "setting", "id": "ui.theme", "key": "value", "value": rec.ID})
-	case "profile":
-		a.ui.composerProfileID = rec.ID
-		a.setStatus("Active profile -> "+rec.Title(), false)
-	case "schedule":
-		a.runAction("schedule.toggle", map[string]any{"id": rec.ID})
-	case "pomodoro":
-		a.runAction("pomodoro.toggle", map[string]any{"id": rec.ID})
-	default:
-		a.executeBoundAction("record.set", nil)
-	}
-}
 
 func (a *App) setStatus(msg string, isErr bool) {
 	a.ui.statusMsg = msg

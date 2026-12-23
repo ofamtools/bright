@@ -177,11 +177,7 @@ type dataCache struct {
 	settings       []domain.Record
 	harnesses      []domain.Record
 	tags           []domain.Record
-	dataRows       []domain.Record
-	dataKind       string
-	dataSearch     string
 	mainSearch     string
-	cfgSearch      string
 	projectFilter  string
 	themeProjectID string
 	showGraph      store.ConnectedGraph
@@ -205,8 +201,6 @@ type uiState struct {
 	yankText            string
 	winPrefixPending    bool
 	searchBuf           *textedit.Buffer
-	dataSearchBuf       *textedit.Buffer
-	cfgSearchBuf        *textedit.Buffer
 	searchEditing       bool
 	activeTagFilter     string
 	activeProjectFilter string
@@ -296,11 +290,6 @@ type uiState struct {
 	pipeRunIdx     int
 	pipeFocusSteps bool
 	pipeStepIdx    int
-	dataSidebar    bool
-	dataKindIdx    int
-	dataRowIdx     int
-	cfgTabIdx      int
-	cfgRowIdx      int
 	showRef        domain.Ref
 	showStack      []domain.Ref
 	showPrevPage   pageID
@@ -338,8 +327,6 @@ func newUIState() *uiState {
 		termInputBuf:      map[string][]rune{},
 		scrolls:           map[string]int{},
 		searchBuf:         textedit.New(""),
-		dataSearchBuf:     textedit.New(""),
-		cfgSearchBuf:      textedit.New(""),
 		composerBuf:       textedit.New(""),
 		overlayBuf:        textedit.New(""),
 		overlayDrafts:     map[string]string{},
@@ -351,7 +338,6 @@ func newUIState() *uiState {
 		paneScrolls:       map[string]int{},
 		paneScrollMax:     map[string]int{},
 		muxLayout:         "grid",
-		dataSidebar:       true,
 		cache: dataCache{
 			epoch:   -1,
 			palette: render.DefaultPalette(),
@@ -360,12 +346,9 @@ func newUIState() *uiState {
 	}
 }
 
+// activeSearchBuf is the search text of a page that does not keep its own: see searchBox.
 func (a *App) activeSearchBuf() *textedit.Buffer {
 	switch a.ui.page {
-	case pageData:
-		return a.ui.dataSearchBuf
-	case pageConfig:
-		return a.ui.cfgSearchBuf
 	case pagePrototypes:
 		return a.prototypes.searchBuffer()
 	default:
@@ -389,17 +372,13 @@ func sortBindings(rows []domain.Record) {
 
 func (a *App) refreshCacheIfNeeded() {
 	ep := a.store.Epoch()
-	dataKind := a.selectedDataKind()
 	searchQ := a.ui.searchBuf.String()
-	dataSearchQ := a.ui.dataSearchBuf.String()
-	cfgSearchQ := a.ui.cfgSearchBuf.String()
 	projFilter := a.ui.activeProjectFilter
 	themeProjID := projFilter
 	if a.ui.page == pageShow && a.ui.showRef.Kind == "project" {
 		themeProjID = a.ui.showRef.ID
 	}
-	if a.ui.cache.epoch == ep && a.ui.cache.dataKind == dataKind &&
-		a.ui.cache.mainSearch == searchQ && a.ui.cache.dataSearch == dataSearchQ && a.ui.cache.cfgSearch == cfgSearchQ &&
+	if a.ui.cache.epoch == ep && a.ui.cache.mainSearch == searchQ &&
 		a.ui.cache.projectFilter == projFilter && a.ui.cache.themeProjectID == themeProjID {
 		return
 	}
@@ -423,10 +402,7 @@ func (a *App) refreshCacheIfNeeded() {
 	}
 	c.epoch = ep
 	c.labels = make(map[domain.Ref]string)
-	c.dataKind = dataKind
 	c.mainSearch = searchQ
-	c.dataSearch = dataSearchQ
-	c.cfgSearch = cfgSearchQ
 	c.projectFilter = projFilter
 	c.themeProjectID = themeProjID
 
@@ -554,23 +530,7 @@ func (a *App) refreshCacheIfNeeded() {
 	}
 	sortBindings(c.bindings)
 
-	// Data Explorer NEVER silently filters out records via global tag/page filters;
-	// only an explicit Data-local filter (`/` inside Data) narrows c.dataRows.
-	if dataKind != "" {
-		q := domain.Query{Kind: dataKind, Search: dataSearchQ, IncludeArchived: showArchived}
-		if dataSearchQ == "" {
-			switch dataKind {
-			case "binding", "mode", "setting", "theme", "profile", "harness", "noun", "tag":
-				q.SortBy = "id"
-			}
-		}
-		c.dataRows, _ = a.store.List(ctx, q)
-		if dataKind == "binding" && dataSearchQ == "" {
-			sortBindings(c.dataRows)
-		}
-	} else {
-		c.dataRows = nil
-	}
+	a.found.forget()
 
 	// Reload active theme tokens immediately (optionally overridden by active project's themeId),
 	// plus reactive Pomodoro background/accent tint!
@@ -865,26 +825,6 @@ func (a *App) paneTitleByID(id string) string {
 		}
 	}
 	return id
-}
-
-func (a *App) selectedDataKind() string {
-	kinds := a.dataKinds()
-	if len(kinds) == 0 {
-		return "task"
-	}
-	idx := clampIdx(a.ui.dataKindIdx, len(kinds))
-	return kinds[idx]
-}
-
-func (a *App) dataKinds() []string {
-	if len(a.ui.cache.schemas) == 0 {
-		return []string{"project", "task", "pane", "turn", "pipeline", "step", "document", "snippet", "question", "pr", "slack_message", "video", "link", "schedule", "pomodoro", "profile", "noun"}
-	}
-	out := make([]string, 0, len(a.ui.cache.schemas))
-	for _, sc := range a.ui.cache.schemas {
-		out = append(out, sc.Kind)
-	}
-	return out
 }
 
 func (a *App) paneLiveStatus(paneID string) (string, bool) {
@@ -1334,17 +1274,6 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 			return domain.Record{}, false
 		}
 		return a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))], true
-	case pageData:
-		if len(a.ui.cache.dataRows) == 0 {
-			return domain.Record{}, false
-		}
-		return a.ui.cache.dataRows[clampIdx(a.ui.dataRowIdx, len(a.ui.cache.dataRows))], true
-	case pageConfig:
-		rows := a.configTabRows()
-		if len(rows) == 0 {
-			return domain.Record{}, false
-		}
-		return rows[clampIdx(a.ui.cfgRowIdx, len(rows))], true
 	case pageShow:
 		return a.showFocusedRecord()
 	}
@@ -1352,46 +1281,13 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 	return f.Focused, f.HasFocused
 }
 
-func (a *App) configTabRows() []domain.Record {
-	var base []domain.Record
-	var labelProp string
-	switch a.ui.cfgTabIdx % 7 {
-	case 0:
-		base, labelProp = a.ui.cache.modes, "title"
-	case 1:
-		base, labelProp = a.ui.cache.bindings, "label"
-	case 2:
-		base, labelProp = a.ui.cache.themes, "title"
-	case 3:
-		base, labelProp = a.ui.cache.settings, "title"
-	case 4:
-		base, labelProp = a.ui.cache.profiles, "title"
-	case 5:
-		base, labelProp = a.ui.cache.schedules, "title"
-	default:
-		base, labelProp = a.ui.cache.pomodoros, "title"
-	}
-	needle := strings.ToLower(strings.TrimSpace(a.ui.cfgSearchBuf.String()))
-	if needle == "" {
-		return base
-	}
-	out := make([]domain.Record, 0, len(base))
-	for _, rec := range base {
-		if _, ok := domain.MatchRecord(rec, labelProp, needle); ok {
-			out = append(out, rec)
-		}
-	}
-	return out
-}
-
 func (a *App) currentFacts() domain.Facts {
 	facts := a.baseFacts()
 	var pos, n int
 	if buf := a.inputBuffer(); buf != nil && (facts.MajorMode == "insert" || a.ui.overlay == overlayInput) {
 		pos, n = buf.Cursor(), buf.Len()
-	} else if facts.MajorMode == "insert" && a.pageEditing() {
-		f, _ := a.hostedFacts()
-		pos, n = f.Caret, f.TextLen
+	} else if at, size, ok := a.pageCaret(); ok && facts.MajorMode == "insert" {
+		pos, n = at, size
 	} else if t := a.motionTarget(facts); motionTargetHasCursor(t) {
 		pos, n = motionTargetPos(t), t.size
 	}
@@ -1414,7 +1310,7 @@ func (a *App) baseFacts() domain.Facts {
 		OverlayOpen: a.ui.overlay != overlayNone,
 		OverlayKind: string(a.ui.overlay),
 		LiveAttach:  a.ui.majorMode == "terminal",
-		Filtering:   a.activeSearchBuf().Len() > 0 || a.ui.searchEditing,
+		Filtering:   a.searchBox().Text != "" || a.ui.searchEditing,
 	}
 	f.MinorModes = a.minorModesForFacts(f)
 	return f

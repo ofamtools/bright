@@ -41,6 +41,14 @@ type (
 	Edit struct{ Op string }
 )
 
+// Search edits the page's own search box with a typed character, one pasted text or a
+// readline operation. The operation "clear" empties it.
+type Search struct {
+	Rune  rune
+	Paste string
+	Op    string
+}
+
 // Settle comes before each Draw. The size or the data may have changed, so the page
 // brings its cursors and scroll positions back into range.
 type Settle struct{ W, H int }
@@ -62,3 +70,4 @@ func (Type) intent()       {}
 func (Edit) intent()       {}
 func (Settle) intent()     {}
 func (Finished) intent()   {}
+func (Search) intent()     {}

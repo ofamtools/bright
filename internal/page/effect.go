@@ -66,14 +66,18 @@ type Reapply struct {
 // Back returns to the previous page, or shows a record if there is none.
 type Back struct{ Else domain.Ref }
 
-func (Run) effect()     {}
-func (Mode) effect()    {}
-func (Status) effect()  {}
-func (Open) effect()    {}
-func (GoTo) effect()    {}
-func (Close) effect()   {}
-func (Form) effect()    {}
-func (Pick) effect()    {}
-func (Undo) effect()    {}
-func (Reapply) effect() {}
-func (Back) effect()    {}
+// UseProfile makes a model profile the one that new prompts run with.
+type UseProfile struct{ ID string }
+
+func (Run) effect()        {}
+func (Mode) effect()       {}
+func (Status) effect()     {}
+func (Open) effect()       {}
+func (GoTo) effect()       {}
+func (Close) effect()      {}
+func (Form) effect()       {}
+func (Pick) effect()       {}
+func (Undo) effect()       {}
+func (Reapply) effect()    {}
+func (Back) effect()       {}
+func (UseProfile) effect() {}

@@ -9,6 +9,7 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/mux"
+	"bright/internal/page/data"
 	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
@@ -183,11 +184,9 @@ func TestListStarGutterAlignsStarredAndUnstarredAcrossPages(t *testing.T) {
 	}
 
 	// 2. [6] Data Table (kind=task)
-	a.ui.page = pageData
-	a.ui.dataSidebar = false
-	for i, k := range a.dataKinds() {
-		if k == "task" {
-			a.ui.dataKindIdx = i
+	for i, sc := range newPageSnapshot(a).Schemas() {
+		if sc.Kind == "task" {
+			a.openHostedPage(pageData, data.Noun(i))
 			break
 		}
 	}

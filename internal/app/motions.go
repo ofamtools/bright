@@ -84,6 +84,8 @@ func (a *App) inputBuffer() *textedit.Buffer {
 		}
 	case overlayNone:
 		switch {
+		case a.pageSearching():
+			return nil
 		case a.ui.searchEditing:
 			return a.activeSearchBuf()
 		case a.ui.composingTask != "":
@@ -108,10 +110,6 @@ func (a *App) afterInput(buf *textedit.Buffer) {
 		}
 	case buf == a.ui.overlayBuf:
 		a.ui.overlayIdx = 0
-	case buf == a.ui.dataSearchBuf:
-		a.ui.dataRowIdx = 0
-	case buf == a.ui.cfgSearchBuf:
-		a.ui.cfgRowIdx = 0
 	case a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer():
 		a.ui.form.dropdown.resetCursor()
 	}
@@ -120,9 +118,7 @@ func (a *App) afterInput(buf *textedit.Buffer) {
 func (a *App) applyReadline(op string) {
 	buf := a.inputBuffer()
 	if buf == nil {
-		if a.pageEditing() {
-			a.tellShown(page.Edit{Op: op})
-		}
+		a.pageEdit(op)
 		return
 	}
 	if op == "previous" || op == "next" {
@@ -257,13 +253,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 			return list(&a.ui.pipeRunIdx, n, body-12)
 		}
 		return list(&a.ui.pipeIdx, len(u.cache.pipelines), body-12)
-	case pageData:
-		if u.dataSidebar {
-			return list(&a.ui.dataKindIdx, len(a.dataKinds()), body-4)
-		}
-		return list(&a.ui.dataRowIdx, len(u.cache.dataRows), body-7)
-	case pageConfig:
-		return list(&a.ui.cfgRowIdx, len(a.configTabRows()), body-5)
 	case pagePrototypes:
 		return a.prototypeTarget(body)
 	case pageShow:
@@ -285,9 +274,6 @@ func (a *App) selectIndex(t motionTarget, idx int) {
 		t.set(clamped)
 	} else {
 		*t.index = clamped
-	}
-	if t.index == &a.ui.dataKindIdx {
-		a.ui.dataRowIdx = 0
 	}
 }
 
@@ -322,11 +308,6 @@ func (a *App) moveColumn(step int) {
 		}
 	case pageTasks:
 		a.ui.taskHubFocus = step > 0 && a.hubSplit()
-	case pageData:
-		a.ui.dataSidebar = step < 0
-	case pageConfig:
-		a.ui.cfgTabIdx = cycle(a.ui.cfgTabIdx, step, 7)
-		a.ui.cfgRowIdx = 0
 	case pagePrototypes:
 		a.prototypes.stepSkill(step)
 	case pagePipelines:

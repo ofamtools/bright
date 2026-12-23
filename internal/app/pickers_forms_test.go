@@ -11,6 +11,9 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page"
+	"bright/internal/page/config"
+	"bright/internal/page/data"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 	"bright/internal/vt"
@@ -135,17 +138,16 @@ func (h *uiHarness) find(kind, prop, value string) domain.Record {
 // focus puts the Data page cursor on one record.
 func (h *uiHarness) focus(kind, id string) {
 	h.t.Helper()
-	u := h.a.ui
-	u.page, u.dataSidebar = pageData, false
-	for i, k := range h.a.dataKinds() {
-		if k == kind {
-			u.dataKindIdx = i
+	h.a.openHostedPage(pageData, data.Table())
+	for i, sc := range newPageSnapshot(h.a).Schemas() {
+		if sc.Kind == kind {
+			h.a.tellShown(data.Noun(i))
 		}
 	}
 	h.a.refreshCacheIfNeeded()
-	for i, r := range u.cache.dataRows {
+	for i, r := range newPageSnapshot(h.a).Find(kind, "") {
 		if r.ID == id {
-			u.dataRowIdx = i
+			h.a.tellShown(page.Select{Index: i})
 		}
 	}
 	if rec, ok := h.a.focusedRecord(); !ok || rec.Kind != kind || rec.ID != id {
@@ -727,7 +729,7 @@ func TestPagesLeadWithHumanLabels(t *testing.T) {
 		t.Errorf("Data row must show the referenced task's label: %q", row)
 	}
 
-	u.page, u.cfgTabIdx = pageConfig, 3
+	h.a.openHostedPage(pageConfig, config.Tab(3))
 	if l := h.line("Active Theme"); strings.Contains(l, "ui.theme") && strings.Index(l, "ui.theme") < strings.Index(l, "Active Theme") {
 		t.Errorf("Config row leads with a raw ID: %q", l)
 	}

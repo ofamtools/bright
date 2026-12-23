@@ -37,6 +37,13 @@ type Snapshot interface {
 	Record(ref domain.Ref) (domain.Record, bool)
 	// Latest is up to limit records of any noun, the last changed first, without the archived.
 	Latest(kind string, limit int) []domain.Record
+	// Find lists the records of any noun, narrowed by search but by no other filter.
+	Find(kind, search string) []domain.Record
+	// Schemas describes every noun, and Count is how many records one has.
+	Schemas() []domain.NounSchema
+	Count(kind string) int
+	// Text is a property as people read it: a reference shows the title of its record.
+	Text(rec domain.Record, prop string) string
 	// Style is a noun's icon and the name of its semantic colour.
 	Style(kind string) (icon, color string)
 	// LivePanes are the running terminals. Records("pane") are the stored ones.
@@ -46,7 +53,7 @@ type Snapshot interface {
 	Now() time.Time
 	TaskTitle(id string) string
 	PaneTitle(id string) string
-	// Search is the text of the page search box.
+	// Search is the text of the search box that pages without their own share.
 	Search() string
 	Flag(setting string, fallback bool) bool
 }
@@ -62,12 +69,23 @@ type Facts struct {
 	Caret, TextLen int
 	// Badge names the page in the top bar, if it has no tab there.
 	Badge Badge
+	// Search is the page's own search box, or nil if it uses the shared one.
+	Search *SearchBox
+	// NewKind is the noun that "new record" makes here, if the page chooses it.
+	NewKind string
 	// Extra holds the page's own guard names for Key.When.
 	Extra map[string]string
 }
 
 // Badge is a label with the name of its semantic colour.
 type Badge struct{ Text, Color string }
+
+// SearchBox is the text of a page's own search box. The shell draws it, and sends each
+// edit back as a Search intent.
+type SearchBox struct {
+	Text  string
+	Caret int
+}
 
 // Cursor describes the list that motions move through. Chrome is the number of lines
 // around the list, and RowHeight the lines per row, so the shell can size a page motion.
@@ -86,8 +104,9 @@ type Canvas struct {
 
 // Key is a page-local key: in Mode, and while When holds, Name sends Intent. When uses
 // the same guard language as the bindings, over Facts.Extra. The shell adds "counting"
-// (a count such as 12j is being typed) and "pasting".
+// (a count such as 12j is being typed) and "pasting". EndsCount drops that count.
 type Key struct {
 	Name, Mode, When string
+	EndsCount        bool
 	Intent           Intent
 }
