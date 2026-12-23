@@ -9,6 +9,8 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/custom"
+	"bright/internal/page/diff"
 	"bright/internal/page/questions"
 	"bright/internal/page/schedules"
 	"bright/internal/page/today"
@@ -22,11 +24,12 @@ type pageHost struct {
 	keys      map[pageID][]page.Key
 	modals    map[overlayKind]page.Page
 	modalKeys map[overlayKind][]page.Key
+	first     map[pageID]bool // pages whose keys win over the shell's
 }
 
 func newPageHost() *pageHost {
 	h := &pageHost{
-		pages: map[pageID]page.Page{}, keys: map[pageID][]page.Key{},
+		pages: map[pageID]page.Page{}, keys: map[pageID][]page.Key{}, first: map[pageID]bool{},
 		modals: map[overlayKind]page.Page{}, modalKeys: map[overlayKind][]page.Key{},
 	}
 	todayPage, todayModal := today.Specs()
@@ -34,8 +37,10 @@ func newPageHost() *pageHost {
 		pageQuestions: questions.Spec(),
 		pageToday:     todayPage,
 		pageSchedules: schedules.Spec(),
+		pageCustom:    custom.Spec(),
+		pageDiff:      diff.Spec(),
 	} {
-		h.pages[id], h.keys[id] = spec.New(), spec.Keys
+		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
 	for kind, spec := range map[overlayKind]page.Spec{
 		overlayToday: todayModal,
@@ -54,6 +59,8 @@ func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
 	p, ok := h.modals[kind]
 	return p, ok
 }
+
+func (h *pageHost) keysFirst(id pageID) bool { return h.first[id] }
 
 // intent finds the page's own key whose guard holds.
 func (h *pageHost) intent(id pageID, name, mode string, guards map[string]string) (page.Intent, bool) {
@@ -91,6 +98,14 @@ func (d pageSnapshot) Records(kind string) iter.Seq[domain.Record] {
 
 func (d pageSnapshot) LivePanes() iter.Seq[domain.Record] { return d.app.livePanes() }
 
+func (d pageSnapshot) Record(ref domain.Ref) (domain.Record, bool) {
+	return d.app.storedRecord(ref)
+}
+
+func (d pageSnapshot) Latest(kind string, limit int) []domain.Record {
+	return d.app.latestRecords(kind, limit)
+}
+
 func (d pageSnapshot) Style(kind string) (icon, color string) {
 	icon, _, color = d.app.nounStyle(kind, render.Palette{})
 	return icon, color
@@ -98,6 +113,12 @@ func (d pageSnapshot) Style(kind string) (icon, color string) {
 
 func (d pageSnapshot) Flag(setting string, fallback bool) bool {
 	return d.app.settingBool(setting, fallback)
+}
+
+func (a *App) storedRecord(ref domain.Ref) (domain.Record, bool) { return a.reads.record(ref) }
+
+func (a *App) latestRecords(kind string, limit int) []domain.Record {
+	return a.reads.latest(kind, limit)
 }
 
 // hostedFacts describes the current page. It is false for pages drawn by App methods.
@@ -126,6 +147,12 @@ func (a *App) do(p page.Page, in page.Intent) {
 		switch e := effect.(type) {
 		case page.Run:
 			a.do(p, page.Finished{Action: e.Action, Err: a.runAction(e.Action, e.Args)})
+		case page.Undo:
+			a.do(p, a.undoChange(e))
+		case page.Reapply:
+			a.openEditFormFromChange(a.currentRecordForDiff(e.Change), e.Values, e.Focus)
+		case page.Back:
+			a.goBack(e.Else)
 		case page.Mode:
 			a.setInsert(e.Insert)
 		case page.Status:

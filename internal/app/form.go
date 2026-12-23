@@ -235,22 +235,7 @@ func effectiveFieldType(ps domain.PropertySpec, val any) domain.PropertyType {
 
 func extractStringSlice(raw any) []string { return domain.Strings(raw) }
 
-func formFieldBool(v any) bool {
-	switch t := v.(type) {
-	case bool:
-		return t
-	case string:
-		l := strings.ToLower(strings.TrimSpace(t))
-		return l == "true" || l == "1" || l == "yes" || l == "on"
-	case int:
-		return t != 0
-	case int64:
-		return t != 0
-	case float64:
-		return t != 0
-	}
-	return false
-}
+func formFieldBool(v any) bool { return domain.Truthy(v) }
 
 func formFieldInt(v any) int {
 	switch t := v.(type) {

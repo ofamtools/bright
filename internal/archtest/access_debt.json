@@ -1,9 +1,8 @@
 {
-  "internal/app.dataCache": 394,
-  "internal/app.diffPageState": 26,
+  "internal/app.dataCache": 390,
   "internal/app.formDraft": 18,
   "internal/app.inputDialog": 30,
   "internal/app.pickerDialog": 41,
   "internal/app.recordForm": 136,
-  "internal/app.uiState": 1854
+  "internal/app.uiState": 1831
 }

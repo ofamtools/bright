@@ -276,13 +276,13 @@ func TestShowPageChangeHistoryAndDiffPageWorkflow(t *testing.T) {
 	if a.ui.page != pageDiff {
 		t.Fatalf("expected Enter on change set row to open pageDiff, got %s", a.ui.page)
 	}
-	if a.diffState().changeSet.Seq != multiSeq {
-		t.Fatalf("expected diff page active seq #%d, got #%d", multiSeq, a.diffState().changeSet.Seq)
+	if f, _ := a.hostedFacts(); f.Badge.Text != fmt.Sprintf("↺ DIFF #%d", multiSeq) {
+		t.Fatalf("expected diff page active seq #%d, got %q", multiSeq, f.Badge.Text)
 	}
 
 	// Render Diff Page and verify header, per-field diffs, and action hints
 	a.screen.BeginFrame(a.ui.cache.palette.Bg)
-	a.drawDiffPage(render.Rect{X: 0, Y: 1, W: 140, H: 40}, a.ui.cache.palette)
+	a.drawHostedPage(render.Rect{X: 0, Y: 1, W: 140, H: 40}, a.ui.cache.palette)
 	buf.Reset()
 	_, _, _ = a.screen.Flush(&buf)
 	diffFrame := buf.String()
@@ -303,9 +303,7 @@ func TestShowPageChangeHistoryAndDiffPageWorkflow(t *testing.T) {
 	}
 
 	// 1. Pressing `u` on first selected field (`priority`) reverts ONLY priority -> p2
-	if !a.handleDiffPageKey(keymap.Key{Name: "u", Rune: 'u'}) {
-		t.Fatalf("expected handleDiffPageKey('u') to be handled")
-	}
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
 	cur, err := st.Get(ctx, rec.Ref())
 	if err != nil {
 		t.Fatalf("get after u: %v", err)
@@ -318,12 +316,8 @@ func TestShowPageChangeHistoryAndDiffPageWorkflow(t *testing.T) {
 	}
 
 	// 2. Move down with `j` to `title` and press `e` -> opens overlayForm pre-populated with OLD ("Alpha")!
-	if !a.handleDiffPageKey(keymap.Key{Name: "j", Rune: 'j'}) {
-		t.Fatalf("expected handleDiffPageKey('j') to be handled")
-	}
-	if !a.handleDiffPageKey(keymap.Key{Name: "e", Rune: 'e'}) {
-		t.Fatalf("expected handleDiffPageKey('e') to be handled")
-	}
+	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
+	a.HandleKeyForTest(keymap.Key{Name: "e", Rune: 'e'})
 	if a.ui.overlay != overlayForm || a.ui.form == nil || a.ui.draft == nil {
 		t.Fatalf("expected e on pageDiff to open draft overlayForm, got overlay=%s form=%v draft=%v", a.ui.overlay, a.ui.form != nil, a.ui.draft != nil)
 	}
@@ -375,9 +369,7 @@ func TestShowPageChangeHistoryAndDiffPageWorkflow(t *testing.T) {
 	}
 
 	// 3. Pressing `E` opens form pre-populated with ALL old values from the change set; `esc` cancels cleanly.
-	if !a.handleDiffPageKey(keymap.Key{Name: "E", Rune: 'E'}) {
-		t.Fatalf("expected handleDiffPageKey('E') to be handled")
-	}
+	a.HandleKeyForTest(keymap.Key{Name: "E", Rune: 'E'})
 	if a.ui.overlay != overlayForm || a.ui.form == nil {
 		t.Fatalf("expected E to open overlayForm")
 	}
@@ -394,10 +386,44 @@ func TestShowPageChangeHistoryAndDiffPageWorkflow(t *testing.T) {
 	}
 
 	// 4. Pressing `esc` on pageDiff returns cleanly back to pageShow!
-	if !a.handleDiffPageKey(keymap.Key{Name: "esc"}) {
-		t.Fatalf("expected handleDiffPageKey('esc') to be handled")
-	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	if a.ui.page != pageShow || a.ui.showRef != rec.Ref() {
 		t.Fatalf("expected esc on pageDiff to return to pageShow for %s, got page=%s ref=%s", rec.Ref(), a.ui.page, a.ui.showRef)
+	}
+}
+
+func TestDiffUndoAllAndFailedUndo(t *testing.T) {
+	h := newUI(t)
+	ctx := context.Background()
+	rec, err := h.st.Create(ctx, "task", "task-diff-undo", map[string]any{"title": "Alpha", "priority": "p2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.st.Patch(ctx, rec.Ref(), map[string]any{"title": "Beta", "priority": "p0"}); err != nil {
+		t.Fatal(err)
+	}
+	hist, err := h.st.RecordHistory(ctx, rec.Ref(), 1)
+	if err != nil || len(hist) != 1 {
+		t.Fatalf("history = %v, %v", hist, err)
+	}
+	h.a.openRecordShow(rec.Ref())
+	h.a.openDiffPage(hist[0])
+	h.press("U")
+	if got := h.get("task", rec.ID); got.StringProp("title") != "Alpha" || got.StringProp("priority") != "p2" {
+		t.Fatalf("U must revert every field, got %v", got.Props)
+	}
+	if h.a.ui.statusIsErr || !strings.Contains(h.a.ui.statusMsg, "Undid change set #") {
+		t.Fatalf("status after U = %q", h.a.ui.statusMsg)
+	}
+
+	if err := h.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"u", "U"} {
+		h.a.setStatus("", false)
+		h.press(key)
+		if !h.a.ui.statusIsErr || h.a.ui.statusMsg == "" || h.a.ui.page != pageDiff {
+			t.Fatalf("a failed %s must report an error and stay on Diff, got %q on %s", key, h.a.ui.statusMsg, h.a.ui.page)
+		}
 	}
 }

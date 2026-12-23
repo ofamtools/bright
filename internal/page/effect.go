@@ -47,11 +47,33 @@ type Pick struct {
 // Choice is one row of a Pick. Color is the name of a semantic colour.
 type Choice struct{ ID, Label, Detail, Badge, Color string }
 
-func (Run) effect()    {}
-func (Mode) effect()   {}
-func (Status) effect() {}
-func (Open) effect()   {}
-func (GoTo) effect()   {}
-func (Close) effect()  {}
-func (Form) effect()   {}
-func (Pick) effect()   {}
+// Undo reverts one Field of change set Seq of a record, or with All the whole set. The page
+// then receives Undone.
+type Undo struct {
+	Ref   domain.Ref
+	Seq   int64
+	Field string
+	All   bool
+}
+
+// Reapply opens the edit form of the changed record with Values filled in, on field Focus.
+type Reapply struct {
+	Change domain.ChangeSet
+	Values map[string]any
+	Focus  string
+}
+
+// Back returns to the previous page, or shows a record if there is none.
+type Back struct{ Else domain.Ref }
+
+func (Run) effect()     {}
+func (Mode) effect()    {}
+func (Status) effect()  {}
+func (Open) effect()    {}
+func (GoTo) effect()    {}
+func (Close) effect()   {}
+func (Form) effect()    {}
+func (Pick) effect()    {}
+func (Undo) effect()    {}
+func (Reapply) effect() {}
+func (Back) effect()    {}
