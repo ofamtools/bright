@@ -1695,6 +1695,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Include 2-hop indirect neighbor records on every Record Show page.",
 		},
+		"ui.command_keys_first": {
+			"title":       "Command List Shows Keys First",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "In the command and action lists, show the key, then the name, then the ID. Turn it off to show the ID first and the key last.",
+		},
 		"ui.reply_slide": {
 			"title":       "Slide the Reply Box Out",
 			"value":       true,

@@ -279,6 +279,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			previewH = 4
 		}
 		maxRows := max(1, footerY-y-previewH)
+		keysFirst := a.settingBool("ui.command_keys_first", true)
 		start := 0
 		if cur >= maxRows {
 			start = cur - maxRows + 1
@@ -295,9 +296,16 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			}
 			idW := min(26, max(16, iw/4))
 			keyW := 12
-			a.screen.DrawTruncated(x+1, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold)
-			a.screen.DrawTruncated(x+idW+2, y, max(iw-idW-keyW-3, 8), sp.Title, pal.Text, bg, 0)
-			a.screen.DrawTruncated(x+iw-keyW, y, keyW, sp.DefaultKey, pal.Amber, bg, 0)
+			titleW := max(iw-idW-keyW-3, 8)
+			if keysFirst {
+				a.screen.DrawTruncated(x+1, y, keyW-1, sp.DefaultKey, pal.Amber, bg, vt.AttrBold)
+				a.screen.DrawTruncated(x+keyW+1, y, titleW, sp.Title, pal.Text, bg, 0)
+				a.screen.DrawTruncated(x+iw-idW, y, idW, sp.ID, pal.Muted, bg, 0)
+			} else {
+				a.screen.DrawTruncated(x+1, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold)
+				a.screen.DrawTruncated(x+idW+2, y, titleW, sp.Title, pal.Text, bg, 0)
+				a.screen.DrawTruncated(x+iw-keyW, y, keyW, sp.DefaultKey, pal.Amber, bg, 0)
+			}
 			y++
 		}
 		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(items), pal, pal.Surface)
