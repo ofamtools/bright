@@ -373,9 +373,6 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 	if !strings.Contains(msg, "v0.3.6") || !strings.Contains(msg, "daemon upgraded in-place") {
 		t.Fatalf("unexpected upgrade status message: %q", msg)
 	}
-	if !a.ui.reexecRequested {
-		t.Fatalf("expected reexecRequested=true")
-	}
 	exePath, ok := a.ReloadExecPath()
 	if !ok || exePath == "" {
 		t.Fatalf("expected ReloadExecPath() to return non-empty path, got (%q, %v)", exePath, ok)

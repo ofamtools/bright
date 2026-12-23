@@ -57,6 +57,7 @@ type App struct {
 	composer   *composer.Box
 	reply      *reply.Box
 	reads      *pageReads
+	about      *aboutState
 	summarizer *summaryDebouncer
 	demo       bool
 
@@ -105,6 +106,7 @@ func New(opts Options) *App {
 		composer:   comp,
 		reply:      reply.New(),
 		reads:      newPageReads(opts.Store),
+		about:      newAboutState(),
 		demo:       opts.Demo,
 		dirtyCh:    make(chan struct{}, 1),
 	}

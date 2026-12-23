@@ -196,8 +196,6 @@ type uiState struct {
 	// Navigation, inline turn expand (Tasks Hub), and live terminal attachment
 	navHistory       []navEntry
 	navHistPos       int
-	reexecRequested  bool
-	reexecPath       string
 	feedExpanded     map[string]bool
 	activeTermPaneID string // explicit pane ID when attached from Feed/modal PTY view
 	pasting          bool
