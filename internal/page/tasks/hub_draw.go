@@ -222,6 +222,8 @@ type hubLayout struct {
 	dotsY       int
 	dotRows     int
 	hasDivider  bool
+	filterBar   bool
+	pager       bool
 	avail       int
 	composerTop int
 }
@@ -251,7 +253,7 @@ func (p *Page) composerTop(r render.Rect, t domain.Record) int {
 	return r.Y + r.H - height - overhead
 }
 
-func (p *Page) hubMetrics(r render.Rect, t domain.Record, s page.Snapshot) (hubLayout, bool) {
+func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snapshot) (hubLayout, bool) {
 	if r.W < 6 || r.H < 3 {
 		return hubLayout{}, false
 	}
@@ -285,15 +287,23 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, s page.Snapshot) (hubL
 	if hasDivider {
 		listY++
 	}
+	filterBar := p.hasPages() && bottom-listY >= 4 && s.Flag("ui.tasks_hub_filter_bar", true)
+	if filterBar {
+		listY++
+	}
+	pager := pages > 1 && bottom-listY >= 2
+	if pager {
+		bottom--
+	}
 	return hubLayout{
 		x: x, w: w, hdrLines: hdrLines, maxHdrLines: maxHdrLines,
 		firstW: firstW, tabY: tabY, listY: listY, bottom: bottom,
-		dotsY: dotsY, dotRows: dotRows, hasDivider: hasDivider,
+		dotsY: dotsY, dotRows: dotRows, hasDivider: hasDivider, filterBar: filterBar, pager: pager,
 		avail: max(1, bottom-listY), composerTop: compTop,
 	}, true
 }
 
-func (p *Page) buildHubLines(w, avail int, groups hubGroups, pal render.Palette, s page.Snapshot) (lines []hubLine, thread domain.Ref, rowCount, first, last int) {
+func (p *Page) buildHubLines(taskID string, w, avail int, groups hubGroups, pal render.Palette, s page.Snapshot) (lines []hubLine, thread domain.Ref, rowCount, first, last int) {
 	spaced := avail >= 14
 	secHeads := []struct {
 		sym, title string
@@ -311,8 +321,9 @@ func (p *Page) buildHubLines(w, avail int, groups hubGroups, pal render.Palette,
 		"No agent messages yet — m compose",
 	}
 	var refs []domain.Ref
+	open := p.pageOf(taskID, groups, s)
 	row := 0
-	for i, rs := range hubSections(groups, p.hubTab, p.hubExpandedSec) {
+	for i, rs := range p.sections(taskID, groups, s) {
 		if p.hubTab != 0 && p.hubTab != i+1 {
 			continue
 		}
@@ -320,6 +331,9 @@ func (p *Page) buildHubLines(w, avail int, groups hubGroups, pal render.Palette,
 			lines = append(lines, hubLine{owner: -1})
 		}
 		if len(rs) == 0 {
+			if p.hubTab == threadTab && len(groups[i]) > 0 {
+				emptyHints[i] = "No threads from these panes — f change panes"
+			}
 			lines = append(lines, hubLine{owner: -1, text: emptyHints[i], textCol: pal.Muted, textAttr: vt.AttrItalic})
 			continue
 		}
@@ -343,6 +357,9 @@ func (p *Page) buildHubLines(w, avail int, groups hubGroups, pal render.Palette,
 		for ri, rec := range rs {
 			if p.hubTab == 4 && ri > 0 && spaced {
 				lines = append(lines, hubLine{owner: -1})
+			}
+			if ln, ok := open.heading(row, pal, s); ok {
+				lines = append(lines, ln)
 			}
 			refs = append(refs, rec.Ref())
 			recStarred := s.Starred(rec)
@@ -397,7 +414,8 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 		tGlyph = "●"
 	}
 	maxX := x + w
-	lay, hasList := p.hubMetrics(r, t, s)
+	open := p.pageOf(t.ID, groups, s)
+	lay, hasList := p.hubMetrics(r, t, open.count(), s)
 	for hi := 0; hi < lay.maxHdrLines; hi++ {
 		if hi == 0 {
 			hx := c.Screen.DrawText(x, y, 2, tGlyph+" ", tCol, pal.Bg, vt.AttrBold)
@@ -457,7 +475,15 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 		y++
 	}
 
-	lines, thread, rowCount, first, last := p.buildHubLines(w, lay.avail, groups, pal, s)
+	if lay.filterBar {
+		p.drawFilterBar(c, x, y, w, t.ID, groups[artifactTab-1], s)
+		y++
+	}
+	if lay.pager {
+		p.drawPager(c, x, lay.bottom, w, open)
+	}
+
+	lines, thread, rowCount, first, last := p.buildHubLines(t.ID, w, lay.avail, groups, pal, s)
 	curHubIdx := clamp(p.hubIdx, rowCount)
 	replyAt, replyBox := last+1, render.Rect{X: x + render.StarGutterWidth, W: w - render.StarGutterWidth, H: lay.avail - 2}
 	replyH := c.Inset.Height(thread, replyBox.W, replyBox.H)

@@ -101,7 +101,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.%s", rec.Ref(), key), Data: rec}, nil
 
-	case "record.toggle_star":
+	case "record.toggle_star", "record.toggle_pin":
+		prop := "starred"
+		if actionID == "record.toggle_pin" {
+			prop = "pinned"
+		}
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
 		if ref.IsZero() {
 			return Result{}, errors.New("kind and id are required")
@@ -110,12 +114,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		next := !rec.BoolProp("starred")
-		updated, err := d.store.SetProperty(ctx, rec.Ref(), "starred", next)
+		next := !rec.BoolProp(prop)
+		updated, err := d.store.SetProperty(ctx, rec.Ref(), prop, next)
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s starred=%v", rec.Ref(), next), Data: updated}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s=%v", rec.Ref(), prop, next), Data: updated}, nil
 
 	case "record.delete":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}

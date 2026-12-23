@@ -72,6 +72,12 @@ func (a *App) hubAction(id string, args map[string]any) bool {
 		arg = domain.FormatValue(args["tab"])
 	case "task.hub_pick_target":
 		arg, _ = args["paneId"].(string)
+	case "task.hub_filter_threads":
+		arg = domain.FormatValue(args["panes"])
+	case "task.hub_filter_artifacts":
+		arg = domain.FormatValue(args["type"])
+	case "task.hub_page":
+		arg = domain.FormatValue(args["to"])
 	}
 	a.tell(pageTasks, tasks.HubAction(id, arg))
 	return true

@@ -234,12 +234,12 @@ func hubSections(g hubGroups, tab int, expanded [4]bool) hubGroups {
 }
 
 func (p *Page) hubRows(t domain.Record, s page.Snapshot) []domain.Record {
-	groups := hubSections(hubIndex(s)[t.ID], p.hubTab, p.hubExpandedSec)
+	groups := p.sections(t.ID, hubIndex(s)[t.ID], s)
 	return slices.Concat(groups[:]...)
 }
 
 func (p *Page) hubFocusedSection(t domain.Record, s page.Snapshot) int {
-	groups := hubSections(hubIndex(s)[t.ID], p.hubTab, p.hubExpandedSec)
+	groups := p.sections(t.ID, hubIndex(s)[t.ID], s)
 	off := 0
 	for i, rs := range groups {
 		if p.hubIdx >= off && p.hubIdx < off+len(rs) {
@@ -303,6 +303,12 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 	case "task.hub_cycle_tab":
 		p.hubTab = advance(taskTabs, p.hubTab)
 		p.hubIdx = 0
+	case "task.hub_filter_threads":
+		return p.filterThreads(arg, s)
+	case "task.hub_filter_artifacts":
+		return p.filterArtifacts(arg, s)
+	case "task.hub_page":
+		return p.goToPage(arg, s)
 	case "task.hub_toggle_split":
 		next := !s.Flag("ui.tasks_hub_split", true)
 		if !next {
@@ -530,11 +536,11 @@ func laneStrips(s page.Snapshot) map[string][][]string {
 }
 
 func (p *Page) settleHub(r render.Rect, t domain.Record, groups hubGroups, s page.Snapshot) {
-	lay, ok := p.hubMetrics(r, t, s)
+	lay, ok := p.hubMetrics(r, t, p.pageOf(t.ID, groups, s).count(), s)
 	if !ok {
 		return
 	}
-	lines, _, rowCount, first, last := p.buildHubLines(lay.w, lay.avail, groups, render.Palette{}, s)
+	lines, _, rowCount, first, last := p.buildHubLines(t.ID, lay.w, lay.avail, groups, render.Palette{}, s)
 	p.hubIdx = clamp(p.hubIdx, rowCount)
 	if rowCount == 0 {
 		first, last = 0, 0
