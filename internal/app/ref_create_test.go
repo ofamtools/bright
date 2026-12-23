@@ -168,9 +168,10 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 		t.Fatalf("create document: %v", err)
 	}
 	a.openRecordForm(docRec)
+	fp, _ := formPage(a)
 	taskFieldIdx := -1
-	for i, fld := range a.ui.form.fields {
-		if fld.name == "taskId" {
+	for i, fld := range fp.Fields() {
+		if fld.Name == "taskId" {
 			taskFieldIdx = i
 			break
 		}
@@ -178,8 +179,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	if taskFieldIdx < 0 {
 		t.Fatalf("expected taskId PropRef field on document form")
 	}
-	a.ui.form.fieldIdx = taskFieldIdx
-	a.openFormDropdown(a.ui.form, taskFieldIdx, false)
+	a.openFieldDropdown(taskFieldIdx, fp.Fields()[taskFieldIdx], false)
 	typeKeys(a, "Form Created Task")
 	a.HandleKeyForTest(keymap.Key{Name: "alt+n"})
 	reloadedDoc, _ := st.Get(ctx, docRec.Ref())
@@ -210,7 +210,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 
 	// 8. context.attach multi-select on document: ctrl+s chooses project/task, creates & selects, Enter saves
 	a.openContextAttachPicker(reloadedDoc, true)
-	if a.ui.overlay != overlayForm || a.ui.form == nil || a.ui.form.dropdown == nil {
+	if _, ok := dropdownPage(a); a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected context attach multi-select dropdown")
 	}
 	typeKeys(a, "Brand New Project")

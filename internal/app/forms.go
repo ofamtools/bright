@@ -2,29 +2,29 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
-	"bright/internal/keymap"
+	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/page/questions"
-	"bright/internal/render"
-	"bright/internal/textedit"
-	"bright/internal/vt"
 )
 
-// Drafts share the live record form widgets. Their values stay local until
-// submission, including when editing a collection inside a larger form.
+// Held in place by locked internal/archtest/encapsulation_contract_test.go;
+// draft forms live in internal/page/form.
 type formDraft struct {
-	parent   *recordForm
-	previous *formDraft
-	required map[string]bool
-	depends  map[string]string
-	submit   func(map[string]any)
+	_ struct{}
+}
+
+func formFieldInt(v any) int { return form.IntValue(v) }
+
+func extractStringSlice(raw any) []string { return domain.Strings(raw) }
+
+func effectiveFieldType(ps domain.PropertySpec, val any) domain.PropertyType {
+	return form.EffectiveFieldType(ps, val)
 }
 
 func (a *App) schemaFor(kind string) domain.NounSchema {
@@ -59,7 +59,7 @@ func recordLabel(rec domain.Record, prop string) string {
 
 func (a *App) propertyText(r domain.Record, key string, inspect bool) string {
 	v, _ := r.Prop(key)
-	val := summary(v)
+	val := form.Summary(v)
 	p, ok := a.schemaFor(r.Kind).PropertySpec(key)
 	if !ok || p.TargetKind == "" || val == "" {
 		return val
@@ -71,16 +71,254 @@ func (a *App) propertyText(r domain.Record, key string, inspect bool) string {
 	return label
 }
 
-func summary(v any) string {
-	switch x := v.(type) {
-	case map[string]any:
-		return fmt.Sprintf("%d entries", len(x))
-	case []any:
-		return fmt.Sprintf("%d items", len(x))
-	case []string:
-		return fmt.Sprintf("%d items", len(x))
+func (a *App) formRefLabel(targetKind, id string) string {
+	if strings.TrimSpace(id) == "" {
+		return "(none)"
 	}
-	return domain.FormatValue(v)
+	if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: targetKind, ID: id}); err == nil {
+		return rec.Title()
+	}
+	return id
+}
+
+func (a *App) formRefPickerItems(targetKind string) []picker.Item {
+	recs, _ := a.store.List(context.Background(), domain.Query{Kind: targetKind, SortBy: "id"})
+	items := make([]picker.Item, 0, len(recs)+1)
+	items = append(items, picker.Item{
+		ID:     "",
+		Label:  "(none)",
+		Badge:  "clear",
+		Detail: "Clear reference",
+		Color:  "muted",
+	})
+	for _, r := range recs {
+		detail := r.StringProp("description")
+		if detail == "" {
+			detail = r.StringProp("status")
+		}
+		if detail == "" {
+			detail = r.StringProp("model")
+		}
+		items = append(items, picker.Item{
+			ID:     r.ID,
+			Label:  r.Title(),
+			Badge:  r.Kind,
+			Detail: truncateTitle(detail, 42),
+			Color:  "cyan",
+		})
+	}
+	return items
+}
+
+func (a *App) openRecordForm(rec domain.Record) {
+	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+		rec = fresh
+	}
+
+	var schema domain.NounSchema
+	hasSchema := false
+	for _, sc := range a.ui.cache.schemas {
+		if sc.Kind == rec.Kind {
+			schema = sc
+			hasSchema = true
+			break
+		}
+	}
+
+	resolveSettingValueSpec := func(base domain.PropertySpec) domain.PropertySpec {
+		if rec.Kind != "setting" || base.Name != "value" {
+			return base
+		}
+		if vt := strings.TrimSpace(rec.StringProp("valueType")); vt != "" {
+			base.Type = domain.PropertyType(vt)
+		}
+		if tk := strings.TrimSpace(rec.StringProp("targetKind")); tk != "" {
+			base.TargetKind = tk
+		}
+		if opts := extractStringSlice(rec.Props["options"]); len(opts) > 0 {
+			base.Options = opts
+		}
+		return base
+	}
+
+	fields := make([]form.Field, 0, len(schema.Properties)+len(rec.Props)+3)
+	seen := map[string]bool{}
+	if hasSchema {
+		for _, ps := range schema.Properties {
+			ps = resolveSettingValueSpec(ps)
+			val, _ := rec.Prop(ps.Name)
+			if val == nil && ps.Default != nil {
+				val = ps.Default
+			}
+			label := ps.Label
+			if label == "" {
+				label = ps.Name
+			}
+			fields = append(fields, form.Field{
+				Name:       ps.Name,
+				Label:      label,
+				Type:       effectiveFieldType(ps, val),
+				Options:    ps.Options,
+				TargetKind: ps.TargetKind,
+				Value:      val,
+			})
+			seen[ps.Name] = true
+		}
+	}
+
+	extraKeys := make([]string, 0, len(rec.Props))
+	for k := range rec.Props {
+		if !seen[k] {
+			extraKeys = append(extraKeys, k)
+		}
+	}
+	sort.Strings(extraKeys)
+	for _, k := range extraKeys {
+		val := rec.Props[k]
+		ps := resolveSettingValueSpec(domain.PropertySpec{Name: k})
+		fields = append(fields, form.Field{
+			Name:       k,
+			Label:      k,
+			Type:       effectiveFieldType(ps, val),
+			Options:    ps.Options,
+			TargetKind: ps.TargetKind,
+			Value:      val,
+		})
+		seen[k] = true
+	}
+
+	for _, coreKey := range []string{"id", "kind"} {
+		if !seen[coreKey] {
+			val, _ := rec.Prop(coreKey)
+			fields = append(fields, form.Field{
+				Name:  coreKey,
+				Label: coreKey,
+				Type:  domain.PropString,
+				Value: val,
+			})
+			seen[coreKey] = true
+		}
+	}
+
+	fields = append(fields, form.Field{
+		Name:     "+add",
+		Label:    "+ Add custom property",
+		IsAddRow: true,
+	})
+
+	startIdx := 0
+	if rec.Kind == "setting" {
+		for i, f := range fields {
+			if f.Name == "value" {
+				startIdx = i
+				break
+			}
+		}
+	} else if rec.Kind == "binding" {
+		for i, f := range fields {
+			if f.Name == "key" {
+				startIdx = i
+				break
+			}
+		}
+	}
+
+	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx}, nil)
+}
+
+func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
+	var items []picker.Item
+	title := "Select " + fld.Label
+	var createKinds []string
+	if fld.Type == domain.PropRef && fld.TargetKind != "" {
+		items = a.formRefPickerItems(fld.TargetKind)
+		a.labelChoices(fld.TargetKind, items)
+		title = "Pick " + fld.TargetKind + " for " + fld.Label
+		createKinds = []string{fld.TargetKind}
+	} else {
+		opts := fld.Options
+		if len(opts) == 0 {
+			opts = extractStringSlice(fld.Value)
+		}
+		for _, opt := range opts {
+			items = append(items, picker.Item{
+				ID:    opt,
+				Label: opt,
+				Badge: string(fld.Type),
+				Color: opt,
+			})
+		}
+	}
+
+	sel := map[string]bool{}
+	if multi {
+		for _, v := range extractStringSlice(fld.Value) {
+			sel[v] = true
+		}
+	} else if cur := strings.TrimSpace(domain.FormatValue(fld.Value)); cur != "" {
+		sel[cur] = true
+	}
+
+	startIdx := 0
+	if !multi {
+		cur := strings.TrimSpace(domain.FormatValue(fld.Value))
+		for i, it := range items {
+			if it.ID == cur {
+				startIdx = i
+				break
+			}
+		}
+	}
+
+	a.openDropdownDialog(form.DropdownAsk{
+		FieldIdx:    fieldIdx,
+		Title:       title,
+		MultiSelect: multi,
+		CreateKinds: createKinds,
+		Items:       items,
+		Selected:    sel,
+		StartIdx:    startIdx,
+	}, nil, nil, nil)
+}
+
+func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
+	fp, ok := a.activeFormPage()
+	if !ok {
+		return
+	}
+	rec := fp.Record()
+	res, err := a.dispatcher.Execute(context.Background(), "record.set", map[string]any{
+		"kind":  rec.Kind,
+		"id":    rec.ID,
+		"key":   name,
+		"value": newVal,
+	})
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return
+	}
+	if updated, ok := res.Data.(domain.Record); ok {
+		a.tellModal(form.SyncRecord(updated))
+	}
+	a.setStatus(res.Message, false)
+	a.refreshCacheIfNeeded()
+}
+
+func (a *App) applyFormField(idx int, v any) {
+	fp, ok := a.activeFormPage()
+	if !ok {
+		return
+	}
+	if idx < 0 {
+		idx = fp.FieldIndex()
+	}
+	a.tellModal(form.SetField(idx, v))
+	if !fp.IsDraft() {
+		fields := fp.Fields()
+		if idx >= 0 && idx < len(fields) {
+			a.commitFormFieldValue(idx, fields[idx].Name, v)
+		}
+	}
 }
 
 func (a *App) answerQuestion(rec domain.Record) {
@@ -216,32 +454,27 @@ func (a *App) labelChoices(kind string, items []picker.Item) {
 	}
 }
 
-func (a *App) beginDraft(title string, fields []formField, d *formDraft) {
-	if a.ui.overlay == overlayForm {
-		d.parent = a.ui.form
-		d.previous = a.ui.draft
-	}
-	fields = append(fields, formField{isAddRow: true, label: "✓ Submit"})
-	a.ui.form = &recordForm{fields: fields, rec: domain.Record{Props: map[string]any{"title": title}}, editBuf: textedit.New("")}
-	a.ui.draft = d
-	a.ui.overlay = overlayForm
-	a.ui.overlayInsert = false
-	a.setStatus("", false)
+func (a *App) beginDraft(title string, fields []form.Field, required map[string]bool, depends map[string]string, submit func(map[string]any)) {
+	a.beginDraftOn(domain.Record{Props: map[string]any{"title": title}}, 0, fields, required, depends, submit)
 }
 
-func (a *App) endDraft() {
-	d := a.ui.draft
-	a.ui.form, a.ui.draft = d.parent, d.previous
-	a.ui.overlayInsert = false
-	if d.parent == nil {
-		a.ui.overlay = overlayNone
-	}
+func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field, required map[string]bool, depends map[string]string, submit func(map[string]any)) {
+	fields = append(fields, form.Field{IsAddRow: true, Label: "✓ Submit"})
+	a.setStatus("", false)
+	a.openFormDialog(form.Ask{
+		Record:   rec,
+		Fields:   fields,
+		StartIdx: startIdx,
+		Draft:    true,
+		Required: required,
+		Depends:  depends,
+	}, submit)
 }
 
 func (a *App) createForm(kind string) {
 	sc := a.schemaFor(kind)
 	label := sc.EffectiveLabelProp()
-	fields := []formField{{name: label, label: label, propType: domain.PropString}}
+	fields := []form.Field{{Name: label, Label: label, Type: domain.PropString}}
 	todayAuto := ""
 	if kind == "task" {
 		todayAuto = a.activeTodayFilterDate()
@@ -254,9 +487,9 @@ func (a *App) createForm(kind string) {
 		if todayAuto != "" && p.Name == "todayDate" && domain.FormatValue(defVal) == "" {
 			defVal = todayAuto
 		}
-		f := formField{name: p.Name, label: p.Label, propType: effectiveFieldType(p, defVal), targetKind: p.TargetKind, options: p.Options, value: defVal}
-		if f.label == "" {
-			f.label = f.name
+		f := form.Field{Name: p.Name, Label: p.Label, Type: effectiveFieldType(p, defVal), TargetKind: p.TargetKind, Options: p.Options, Value: defVal}
+		if f.Label == "" {
+			f.Label = f.Name
 		}
 		if p.Name == label {
 			fields[0] = f
@@ -264,7 +497,7 @@ func (a *App) createForm(kind string) {
 			fields = append(fields, f)
 		}
 	}
-	a.beginDraft("New "+kind, fields, &formDraft{required: map[string]bool{label: true}, submit: func(values map[string]any) {
+	a.beginDraft("New "+kind, fields, map[string]bool{label: true}, nil, func(values map[string]any) {
 		if kind == "task" {
 			if td := strings.TrimSpace(domain.FormatValue(values["todayDate"])); td != "" {
 				if _, hasHist := values["todayHistory"]; !hasHist {
@@ -273,13 +506,14 @@ func (a *App) createForm(kind string) {
 			}
 		}
 		a.runAction("record.create", map[string]any{"kind": kind, "props": values})
-	}})
+	})
 }
 
 func (a *App) actionForm(id string, args map[string]any) {
 	sp, _ := a.catalog.Get(id)
-	d := &formDraft{required: map[string]bool{}, depends: map[string]string{}}
-	var fields []formField
+	required := map[string]bool{}
+	depends := map[string]string{}
+	var fields []form.Field
 	for _, p := range sp.Params {
 		typ := domain.PropertyType(p.Type)
 		if len(p.Enum) > 0 && typ != domain.PropRef {
@@ -293,9 +527,9 @@ func (a *App) actionForm(id string, args map[string]any) {
 			}
 		}
 		if p.TargetKindFrom != "" {
-			d.depends[p.Name] = p.TargetKindFrom
+			depends[p.Name] = p.TargetKindFrom
 		}
-		d.required[p.Name] = p.Required
+		required[p.Name] = p.Required
 		target := p.TargetKind
 		if p.TargetKindFrom != "" {
 			target = domain.FormatValue(args[p.TargetKindFrom])
@@ -303,35 +537,35 @@ func (a *App) actionForm(id string, args map[string]any) {
 		if typ == domain.PropJSON && v == nil && p.Multiple {
 			v = []any{}
 		}
-		fields = append(fields, formField{name: p.Name, label: p.Name, propType: typ, options: p.Enum, targetKind: target, value: v})
+		fields = append(fields, form.Field{Name: p.Name, Label: p.Name, Type: typ, Options: p.Enum, TargetKind: target, Value: v})
 	}
-	d.submit = func(values map[string]any) { a.confirmOrRunAction(id, values) }
+	submit := func(values map[string]any) { a.confirmOrRunAction(id, values) }
 	if len(fields) == 1 {
 		f := fields[0]
-		switch f.propType {
+		switch f.Type {
 		case domain.PropRef, domain.PropEnum, domain.PropBool:
-			a.openPicker(sp.Title, "Choose "+f.name, a.fieldItems(f, d.required[f.name]), func(it picker.Item) {
+			a.openPicker(sp.Title, "Choose "+f.Name, a.fieldItems(f, required[f.Name]), func(it picker.Item) {
 				var v any = it.ID
-				if f.propType == domain.PropBool {
-					v = formFieldBool(v)
+				if f.Type == domain.PropBool {
+					v = domain.Truthy(v)
 				}
-				d.submit(map[string]any{f.name: v})
+				submit(map[string]any{f.Name: v})
 			})
-			if f.propType == domain.PropRef && f.targetKind != "" {
-				a.enablePickerCreate(f.targetKind)
+			if f.Type == domain.PropRef && f.TargetKind != "" {
+				a.enablePickerCreate(f.TargetKind)
 			}
 			return
 		}
 	}
-	a.beginDraft(sp.Title, fields, d)
+	a.beginDraft(sp.Title, fields, required, depends, submit)
 }
 
-func (a *App) fieldItems(f formField, required bool) []picker.Item {
-	if f.propType == domain.PropRef {
-		return a.referenceItems(f.targetKind, required)
+func (a *App) fieldItems(f form.Field, required bool) []picker.Item {
+	if f.Type == domain.PropRef {
+		return a.referenceItems(f.TargetKind, required)
 	}
-	options := f.options
-	if f.propType == domain.PropBool {
+	options := f.Options
+	if f.Type == domain.PropBool {
 		options = []string{"true", "false"}
 	}
 	var items []picker.Item
@@ -341,233 +575,22 @@ func (a *App) fieldItems(f formField, required bool) []picker.Item {
 	return items
 }
 
-func (a *App) submitDraft() {
-	f, d := a.ui.form, a.ui.draft
-	values := map[string]any{}
-	for i, field := range f.fields {
-		if field.isAddRow {
-			continue
-		}
-		val := field.value
-		s := strings.TrimSpace(domain.FormatValue(val))
-		if s == "" {
-			if d.required[field.name] {
-				a.setStatus(field.name+" is required", true)
-				f.fieldIdx = i
-				return
-			}
-			if val == nil {
-				continue
-			}
-		} else if field.propType == domain.PropInt {
-			n, err := strconv.Atoi(s)
-			if err != nil {
-				a.setStatus(field.name+" must be an integer", true)
-				f.fieldIdx = i
-				return
-			}
-			val = n
-		}
-		values[field.name] = val
-	}
-	a.setStatus("", false)
-	a.endDraft()
-	d.submit(values)
-	if a.ui.statusIsErr {
-		a.ui.form = f
-		a.ui.draft = d
-		a.ui.overlay = overlayForm
-	}
-}
-
-func (a *App) setField(v any) {
-	f, d := a.ui.form, a.ui.draft
-	i := f.fieldIdx
-	if d == nil {
-		a.commitFormFieldValue(f, i, v)
-		return
-	}
-	fld := &f.fields[i]
-	fld.value = v
-	for j, dep := range f.fields {
-		if d.depends[dep.name] == fld.name && dep.targetKind != domain.FormatValue(v) {
-			f.fields[j].targetKind = domain.FormatValue(v)
-			f.fields[j].value = nil
-		}
-	}
-}
-
-func (a *App) adjustField(delta int) {
-	if a.ui.draft == nil {
-		a.adjustFormFieldHorizontal(delta)
-		return
-	}
-	f := a.ui.form
-	fld := f.fields[f.fieldIdx]
-	switch fld.propType {
-	case domain.PropBool:
-		a.setField(!formFieldBool(fld.value))
-	case domain.PropInt:
-		a.setField(formFieldInt(fld.value) + delta)
-	case domain.PropEnum:
-		if n := len(fld.options); n > 0 {
-			idx := 0
-			for i, s := range fld.options {
-				if s == fld.value {
-					idx = i
-				}
-			}
-			a.setField(fld.options[((idx+delta)%n+n)%n])
-		}
-	}
-}
-
-func (a *App) structuredKey(k keymap.Key) {
-	f, d := a.ui.form, a.ui.draft
-	if f != nil && f.dropdown != nil && d != nil && k.Name == "enter" {
-		a.setField(f.dropdown.selectedIDs())
-		a.ui.overlayInsert = false
-		f.dropdown = nil
-		return
-	}
-	if f == nil || f.dropdown != nil {
-		a.handleFormKey(k)
-		return
-	}
-	field := f.fields[f.fieldIdx]
-	if f.editingText {
-		if d != nil && (k.Name == "enter" || k.Name == "ctrl+s") {
-			a.setField(f.editBuf.String())
-			f.editingText = false
-			a.ui.overlayInsert = false
-			if k.Name == "ctrl+s" {
-				a.submitDraft()
-			}
-			return
-		}
-		a.handleFormKey(k)
-		return
-	}
-	if d != nil {
-		switch k.Name {
-		case "esc", "q":
-			a.endDraft()
-			a.setStatus("", false)
-			return
-		case "ctrl+s":
-			a.submitDraft()
-			return
-		case "left", "h", "-":
-			a.adjustField(-1)
-			return
-		case "right", "l", "+", "=":
-			a.adjustField(1)
-			return
-		}
-	}
-	switch k.Name {
-	case "enter", "space", "i", "a", "A":
-		switch {
-		case field.isAddRow:
-			if d != nil {
-				a.submitDraft()
-			} else {
-				a.customProperty()
-			}
-			return
-		case structured(field):
-			a.editEntries(field)
-			return
-		case d != nil:
-			switch field.propType {
-			case domain.PropBool:
-				a.adjustField(1)
-			case domain.PropMultiEnum, domain.PropTags:
-				a.openFormDropdown(f, f.fieldIdx, true)
-			case domain.PropRef, domain.PropEnum:
-				if field.propType == domain.PropRef && field.targetKind == "" {
-					a.setStatus("Choose "+d.depends[field.name]+" first", true)
-					return
-				}
-				items := a.fieldItems(field, d.required[field.name])
-				a.openNestedPicker(field.label, "Choose value", items, func(it picker.Item) { a.setField(it.ID) })
-				if field.propType == domain.PropRef && field.targetKind != "" {
-					a.enablePickerCreate(field.targetKind)
-				}
-			default:
-				f.editingText = true
-				a.ui.overlayInsert = true
-				f.editBuf.Set(domain.FormatValue(field.value))
-			}
-			return
-		}
-	}
-	a.handleFormKey(k)
-	if f.dropdown != nil && field.propType == domain.PropRef {
-		f.dropdown.relabelItems(func(items []picker.Item) { a.labelChoices(field.targetKind, items) })
-	}
-}
-
-func structured(field formField) bool {
-	if (field.propType == domain.PropMultiEnum || field.propType == domain.PropTags) && len(field.options) == 0 {
-		return true
-	}
-	if field.propType == domain.PropJSON {
-		return true
-	}
-	switch field.value.(type) {
-	case map[string]any:
-		return true
-	case []any, []string:
-		return len(field.options) == 0 && field.propType != domain.PropTags && field.propType != domain.PropMultiEnum
-	}
-	return false
-}
-
-func (a *App) drawStructuredForm(box render.Rect, pal render.Palette) {
-	f := a.ui.form
-	if f == nil {
-		return
-	}
-	original := f.fields
-	f.fields = append([]formField(nil), original...)
-	for i, field := range original {
-		if d := a.ui.draft; d != nil && d.required[field.name] {
-			f.fields[i].label += " *"
-		}
-		if field.propType == domain.PropRef && field.targetKind != "" && a.schemaFor(field.targetKind).EffectiveLabelProp() != "title" {
-			f.fields[i].propType = domain.PropString
-			f.fields[i].value = "◆ " + a.referenceLabel(field.targetKind, domain.FormatValue(field.value)) + " ▾"
-		}
-		if structured(field) {
-			f.fields[i].propType = domain.PropJSON
-			f.fields[i].value = summary(field.value)
-		}
-	}
-	a.drawRecordForm(box, pal)
-	f.fields = original
-	if a.ui.draft != nil && f.dropdown == nil {
-		msg, fg := "ctrl+s submit · enter edit/pick · esc back", pal.Muted
-		if a.ui.statusIsErr {
-			msg, fg = a.ui.statusMsg, pal.Rose
-		}
-		a.screen.FillRect(render.Rect{X: box.X + 2, Y: box.Y + box.H - 2, W: box.W - 4, H: 1}, ' ', fg, pal.Surface, 0)
-		a.screen.DrawTruncated(box.X+2, box.Y+box.H-2, box.W-4, msg, fg, pal.Surface, 0)
-	}
-}
-
-func textField(name, label string, value any) formField {
-	return formField{name: name, label: label, propType: domain.PropString, value: value}
+func textField(name, label string, value any) form.Field {
+	return form.Field{Name: name, Label: label, Type: domain.PropString, Value: value}
 }
 
 func (a *App) customProperty() {
-	rec := a.ui.form.rec
-	a.beginDraft("New property", []formField{textField("key", "Property Name", ""), textField("value", "Value", "")}, &formDraft{required: map[string]bool{"key": true}, submit: func(v map[string]any) {
+	fp, ok := a.activeFormPage()
+	if !ok {
+		return
+	}
+	rec := fp.Record()
+	a.beginDraft("New property", []form.Field{textField("key", "Property Name", ""), textField("value", "Value", "")}, map[string]bool{"key": true}, nil, func(v map[string]any) {
 		a.runAction("record.set", map[string]any{"kind": rec.Kind, "id": rec.ID, "key": v["key"], "value": v["value"]})
 		if !a.ui.statusIsErr {
 			a.openRecordForm(rec)
 		}
-	}})
+	})
 }
 
 func scalar(s string) any {
@@ -584,15 +607,15 @@ func scalar(s string) any {
 }
 
 // Copy collections before edits so cancellation never changes the parent.
-func (a *App) editEntries(field formField) {
+func (a *App) editEntries(fieldIdx int, field form.Field) {
 	obj := map[string]any{}
 	var list []any
-	if field.propType == domain.PropMultiEnum || field.propType == domain.PropTags {
+	if field.Type == domain.PropMultiEnum || field.Type == domain.PropTags {
 		list = []any{}
 	}
 	var keys []string
 	var items []picker.Item
-	switch v := field.value.(type) {
+	switch v := field.Value.(type) {
 	case []any:
 		list = append([]any{}, v...)
 	case []string:
@@ -607,47 +630,47 @@ func (a *App) editEntries(field formField) {
 		}
 		sort.Strings(keys)
 		for _, key := range keys {
-			items = append(items, picker.Item{ID: key, Label: key, Detail: summary(obj[key])})
+			items = append(items, picker.Item{ID: key, Label: key, Detail: form.Summary(obj[key])})
 		}
 	}
 	for i, v := range list {
-		items = append(items, picker.Item{ID: strconv.Itoa(i), Label: summary(v)})
+		items = append(items, picker.Item{ID: strconv.Itoa(i), Label: form.Summary(v)})
 	}
 	existing := items
 	items = append(items, picker.Item{Label: "+ Add entry…", Badge: "add"})
 	if len(existing) > 0 {
 		items = append(items, picker.Item{Label: "✕ Remove entry…", Badge: "remove"})
 	}
-	a.openNestedPicker(field.label, "Choose an entry", items, func(it picker.Item) {
+	a.openPicker(field.Label, "Choose an entry", items, func(it picker.Item) {
 		if it.Badge == "remove" {
-			a.openNestedPicker(field.label, "Remove entry", existing, func(remove picker.Item) {
+			a.openPicker(field.Label, "Remove entry", existing, func(remove picker.Item) {
 				if list != nil {
 					i, _ := strconv.Atoi(remove.ID)
-					a.setField(append(list[:i], list[i+1:]...))
+					a.applyFormField(fieldIdx, append(list[:i], list[i+1:]...))
 				} else {
 					delete(obj, remove.ID)
-					a.setField(obj)
+					a.applyFormField(fieldIdx, obj)
 				}
 			})
 			return
 		}
-		var fields []formField
-		d := &formDraft{}
+		var fields []form.Field
+		var req map[string]bool
 		value := obj[it.ID]
 		idx := len(list)
 		if list == nil {
 			fields = append(fields, textField("key", "Key", it.ID))
-			d.required = map[string]bool{"key": true}
+			req = map[string]bool{"key": true}
 		} else if it.Badge != "add" {
 			idx, _ = strconv.Atoi(it.ID)
 			value = list[idx]
 		}
 		val := textField("value", "Value", value)
-		if structured(val) {
-			val.propType = domain.PropJSON
+		if form.Structured(val) {
+			val.Type = domain.PropJSON
 		}
 		fields = append(fields, val)
-		d.submit = func(v map[string]any) {
+		a.beginDraft("Entry", fields, req, nil, func(v map[string]any) {
 			next := v["value"]
 			if s, ok := next.(string); ok {
 				next = scalar(s)
@@ -658,172 +681,12 @@ func (a *App) editEntries(field formField) {
 				} else {
 					list[idx] = next
 				}
-				a.setField(list)
+				a.applyFormField(fieldIdx, list)
 			} else {
 				delete(obj, it.ID)
 				obj[domain.FormatValue(v["key"])] = next
-				a.setField(obj)
+				a.applyFormField(fieldIdx, obj)
 			}
-		}
-		a.beginDraft("Entry", fields, d)
+		})
 	})
-}
-
-func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDropdown) {
-	x := box.X + 2
-	iw := box.W - 4
-	y := box.Y + 1
-
-	title := dd.titleText()
-	if dd.isMultiSelect() {
-		title += " (multi-select)"
-	}
-	a.screen.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
-	y++
-
-	// Search / filter input row (unified 3-mode filter bar preserving FILTER/NORMAL > layout)
-	dd.setFilterMode(a.activeModalFilterMode())
-	a.drawModalFilterBar(x, y, iw, "FILTER", dd.isInsertMode(), dd.filterBuffer(), pal)
-	y += 2
-
-	items := dd.filtered()
-	cur := dd.cursorFor(len(items))
-	footerY := box.Y + box.H - 2
-	previewH := 0
-	if box.H >= 15 && len(items) > 0 {
-		previewH = 3
-	}
-	avail := max(1, footerY-y-previewH)
-	start := 0
-	if cur >= avail && avail > 0 {
-		start = cur - avail + 1
-	}
-
-	rendered := 0
-	if len(items) == 0 {
-		msg := "No matching options."
-		if len(dd.createKindList()) > 0 {
-			msg = createEmptyHint(msg, dd.createKindList(), dd.filterBuffer().String())
-		}
-		a.screen.DrawTruncated(x, y, iw, msg, pal.Muted, pal.Surface, vt.AttrItalic)
-	} else {
-		for i := start; i < len(items) && i < start+avail; i++ {
-			it := items[i]
-			rendered++
-			bg := pal.Surface
-			if i == cur {
-				bg = pal.FocusBg
-			}
-			a.screen.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1}, ' ', pal.Text, bg, 0)
-			if i == cur {
-				a.screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-			}
-			cx := x + 1
-			if dd.isMultiSelect() {
-				if dd.isSelected(it.ID) {
-					cx = a.screen.DrawText(cx, y, 4, "[✓] ", pal.Emerald, bg, vt.AttrBold)
-				} else {
-					cx = a.screen.DrawText(cx, y, 4, "[ ] ", pal.Muted, bg, 0)
-				}
-			} else if dd.isSelected(it.ID) {
-				cx = a.screen.DrawText(cx, y, 3, "● ", pal.Emerald, bg, vt.AttrBold)
-			} else {
-				cx = a.screen.DrawText(cx, y, 3, "○ ", pal.Muted, bg, 0)
-			}
-			lblW := min(44, max(24, iw/2))
-			cx = a.screen.DrawTruncated(cx, y, lblW, it.Label, pal.Text, bg, vt.AttrBold) + 1
-			if it.Detail != "" && cx < x+iw-4 {
-				a.screen.DrawTruncated(cx, y, x+iw-cx, it.Detail, pal.Muted, bg, 0)
-			}
-			y++
-		}
-	}
-	a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(items), pal, pal.Surface)
-	if previewH > 0 {
-		it := items[cur]
-		var plines []string
-		plines = append(plines, wrapMultiline(it.Label, iw)...)
-		if it.Detail != "" {
-			plines = append(plines, wrapMultiline(it.Detail, iw)...)
-		}
-		a.drawModalPreview(x, footerY-previewH, iw, previewH, "OPTION", plines, pal)
-	}
-
-	foot := "type filter · ctrl+r mode · ↑/↓ move · enter select · esc normal"
-	if dd.isMultiSelect() {
-		foot = "type filter · ctrl+r mode · space/tab toggle · enter save · esc normal"
-	}
-	if !dd.isInsertMode() {
-		foot = "NORMAL · j/k move · m/ctrl+r mode · space toggle · enter confirm · i filter · esc back"
-	}
-	foot += createFooterSuffix(dd.createKindList(), dd.isInsertMode())
-	a.screen.DrawTruncated(x, box.Y+box.H-2, iw, foot, pal.Muted, pal.Surface, 0)
-}
-
-func (a *App) handleFormDropdownKey(f *recordForm, k keymap.Key) {
-	dd := f.dropdown
-	if k.Name == "esc" && dd.isInsertMode() {
-		dd.exitInsertMode()
-		a.ui.overlayInsert = false
-		return
-	}
-	if k.Name == "esc" || (k.Name == "q" && !dd.isInsertMode()) {
-		f.dropdown = nil
-		a.ui.overlayInsert = false
-		if cancel := dd.cancelCallback(); cancel != nil {
-			cancel()
-		}
-		return
-	}
-	if k.Name == "ctrl+s" || k.Name == "alt+n" {
-		if a.triggerDropdownCreate(f, dd) {
-			return
-		}
-	}
-	if k.Name == "enter" {
-		created, chosen, single, ok := dd.confirmCurrent()
-		if created || !ok {
-			return
-		}
-		f.dropdown = nil
-		a.ui.overlayInsert = false
-		if !dd.isMultiSelect() {
-			a.commitFormFieldValue(f, dd.fieldIndex(), single)
-		} else if confirm := dd.confirmCallback(); confirm != nil {
-			confirm(chosen)
-		} else {
-			a.commitFormFieldValue(f, dd.fieldIndex(), chosen)
-		}
-		return
-	}
-	if dd.isMultiSelect() && ((!dd.isInsertMode() && k.Name == "space") || k.Name == "tab") {
-		dd.toggleCurrent()
-		return
-	}
-	if dd.isInsertMode() {
-		switch k.Name {
-		case "down", "ctrl+n":
-			dd.stepCursor(1)
-		case "up", "ctrl+p":
-			dd.stepCursor(-1)
-		default:
-			dd.handleFilterReadline(k)
-		}
-		return
-	}
-	switch k.Name {
-	case "j", "down":
-		dd.stepCursor(1)
-	case "k", "up":
-		dd.stepCursor(-1)
-	case "g":
-		dd.resetCursor()
-	case "G":
-		dd.setCursor(dd.itemCount() - 1)
-	case "i", "a", "/":
-		dd.enterInsertMode()
-		a.ui.overlayInsert = true
-	case "n":
-		a.triggerDropdownCreate(f, dd)
-	}
 }

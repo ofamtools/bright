@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"bright/internal/keymap"
+	"bright/internal/page/form"
 	"bright/internal/page/picker"
 )
 
@@ -32,6 +33,14 @@ func pickerFact(a *App, key string) bool {
 func pickerCursor(a *App) int {
 	f, _ := a.dialogFacts()
 	return f.Cursor.At
+}
+
+func formPage(a *App) (*form.Page, bool) {
+	return a.hosted.topForm(a.ui.overlay)
+}
+
+func dropdownPage(a *App) (*form.Dropdown, bool) {
+	return a.activeDropdownPage()
 }
 
 func TestInputDialogKeepsTextThatWasNotSent(t *testing.T) {

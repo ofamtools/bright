@@ -166,8 +166,6 @@ type uiState struct {
 	overlayBuf    *textedit.Buffer
 	overlayIdx    int
 	overlayInsert bool
-	form          *recordForm
-	draft         *formDraft
 
 	// Cached snapshot data reloaded when store epoch advances
 	cache       dataCache
@@ -477,7 +475,7 @@ func (a *App) settingBool(id string, fallback bool) bool {
 	for _, s := range a.ui.cache.settings {
 		if s.ID == id {
 			if v, ok := s.Prop("value"); ok && v != nil {
-				return formFieldBool(v)
+				return domain.Truthy(v)
 			}
 		}
 	}

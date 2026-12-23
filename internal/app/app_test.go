@@ -461,10 +461,11 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	// 1. Open typed form on `setting:mux.layout` (enum with default radio mode) -> auto-focuses `value`
 	layoutRec, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "mux.layout"})
 	a.openRecordForm(layoutRec)
-	if a.ui.overlay != overlayForm || a.ui.form == nil {
+	fp, ok := formPage(a)
+	if a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected overlayForm open")
 	}
-	if got := a.ui.form.fields[a.ui.form.fieldIdx].name; got != "value" {
+	if got := fp.Fields()[fp.FieldIndex()].Name; got != "value" {
 		t.Fatalf("expected setting form to focus value field, got %q", got)
 	}
 	// Press `l` in radio mode -> cycles grid -> columns live!
@@ -478,7 +479,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.enum_widget"}, "value", "dropdown")
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.form.dropdown == nil || a.ui.form.dropdown.multiSelect {
+	if dd, ok := dropdownPage(a); !ok || dd.MultiSelect() {
 		t.Fatalf("expected single-select fuzzy dropdown open")
 	}
 	for _, r := range "foc" {
@@ -503,7 +504,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	hRec, _ := st.Get(ctx, domain.Ref{Kind: "setting", ID: "agent.default_harness"})
 	a.openRecordForm(hRec)
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.form.dropdown == nil {
+	if _, ok := dropdownPage(a); !ok {
 		t.Fatalf("expected ref picker dropdown open for harness")
 	}
 	for _, r := range "codex" {
@@ -520,7 +521,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	a.refreshCacheIfNeeded()
 	a.openRecordForm(layoutRec)
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.form.dropdown == nil || !a.ui.form.dropdown.multiSelect {
+	if dd, ok := dropdownPage(a); !ok || !dd.MultiSelect() {
 		t.Fatalf("expected multiselect checklist open")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "tab"}) // toggle first option (grid)
@@ -528,7 +529,7 @@ func TestUniversalTypedRecordFormAllWidgets(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "tab"}) // toggle second option (columns)
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	a.RenderFrame(&sink)
-	if a.ui.form.dropdown != nil {
+	if _, ok := dropdownPage(a); ok {
 		t.Fatalf("expected multiselect dropdown closed after confirm")
 	}
 }
@@ -634,7 +635,7 @@ func TestUniversalTagPickerAndFilter(t *testing.T) {
 
 	// Press `#` on Alpha task -> opens multi-select tag picker!
 	a.HandleKeyForTest(keymap.Key{Name: "#", Rune: '#'})
-	if a.ui.overlay != overlayForm || a.ui.form == nil || a.ui.form.dropdown == nil || !a.ui.form.dropdown.multiSelect {
+	if dd, ok := dropdownPage(a); a.ui.overlay != overlayForm || !ok || !dd.MultiSelect() {
 		t.Fatalf("expected # to open multiselect tag picker")
 	}
 	// Type "queue:tdd", toggle with Tab, confirm with Enter!

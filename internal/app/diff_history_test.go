@@ -323,21 +323,22 @@ func TestShowPageChangeHistoryAndDiffPageWorkflow(t *testing.T) {
 	// 2. Move down with `j` to `title` and press `e` -> opens overlayForm pre-populated with OLD ("Alpha")!
 	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
 	a.HandleKeyForTest(keymap.Key{Name: "e", Rune: 'e'})
-	if a.ui.overlay != overlayForm || a.ui.form == nil || a.ui.draft == nil {
-		t.Fatalf("expected e on pageDiff to open draft overlayForm, got overlay=%s form=%v draft=%v", a.ui.overlay, a.ui.form != nil, a.ui.draft != nil)
+	fp, ok := formPage(a)
+	if a.ui.overlay != overlayForm || !ok || !fp.IsDraft() {
+		t.Fatalf("expected e on pageDiff to open draft overlayForm, got overlay=%s form=%v draft=%v", a.ui.overlay, ok, ok && fp.IsDraft())
 	}
-	focusedField := a.ui.form.fields[a.ui.form.fieldIdx]
-	if focusedField.name != "title" {
-		t.Fatalf("expected form focused on 'title', got %q", focusedField.name)
+	focusedField := fp.Fields()[fp.FieldIndex()]
+	if focusedField.Name != "title" {
+		t.Fatalf("expected form focused on 'title', got %q", focusedField.Name)
 	}
-	if domain.FormatValue(focusedField.value) != "Alpha" {
-		t.Fatalf("expected form field pre-populated with OLD value 'Alpha', got %q", domain.FormatValue(focusedField.value))
+	if domain.FormatValue(focusedField.Value) != "Alpha" {
+		t.Fatalf("expected form field pre-populated with OLD value 'Alpha', got %q", domain.FormatValue(focusedField.Value))
 	}
 
 	// Enter text edit mode, tweak "Alpha" -> "Alpha Tweaked", commit field, then submit with ctrl+s!
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if !a.ui.form.editingText || a.ui.form.editBuf.String() != "Alpha" {
-		t.Fatalf("expected editingText=true with editBuf='Alpha', got editing=%v buf=%q", a.ui.form.editingText, a.ui.form.editBuf.String())
+	if !fp.EditingText() || fp.EditText() != "Alpha" {
+		t.Fatalf("expected editingText=true with editBuf='Alpha', got editing=%v buf=%q", fp.EditingText(), fp.EditText())
 	}
 	for _, r := range " Tweaked" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
@@ -375,12 +376,13 @@ func TestShowPageChangeHistoryAndDiffPageWorkflow(t *testing.T) {
 
 	// 3. Pressing `E` opens form pre-populated with ALL old values from the change set; `esc` cancels cleanly.
 	a.HandleKeyForTest(keymap.Key{Name: "E", Rune: 'E'})
-	if a.ui.overlay != overlayForm || a.ui.form == nil {
+	fp, ok = formPage(a)
+	if a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected E to open overlayForm")
 	}
 	valByField := map[string]string{}
-	for _, fld := range a.ui.form.fields {
-		valByField[fld.name] = domain.FormatValue(fld.value)
+	for _, fld := range fp.Fields() {
+		valByField[fld.Name] = domain.FormatValue(fld.Value)
 	}
 	if valByField["title"] != "Alpha" || valByField["priority"] != "p2" {
 		t.Fatalf("expected E to pre-fill all old values (title=Alpha, priority=p2), got title=%q priority=%q", valByField["title"], valByField["priority"])

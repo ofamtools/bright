@@ -263,9 +263,6 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	footerY := box.Y + box.H - 2
 
 	switch a.ui.overlay {
-	case overlayForm:
-		a.drawStructuredForm(box, pal)
-		return
 	case overlayConfirm:
 		if a.confirm != nil {
 			a.confirm.Draw(a.screen, box, pal)
@@ -425,9 +422,6 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		return
 	}
 	switch a.ui.overlay {
-	case overlayForm:
-		a.structuredKey(k)
-		return
 	case overlayConfirm:
 		a.handleConfirmKey(k)
 		return

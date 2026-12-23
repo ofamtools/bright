@@ -12,6 +12,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/form"
 	"bright/internal/store"
 )
 
@@ -117,7 +118,7 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 		return base
 	}
 
-	fields := make([]formField, 0, len(schema.Properties)+len(preview.Props)+3)
+	fields := make([]form.Field, 0, len(schema.Properties)+len(preview.Props)+3)
 	seen := map[string]bool{}
 
 	if hasSchema {
@@ -134,13 +135,13 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 			if label == "" {
 				label = ps.Name
 			}
-			fields = append(fields, formField{
-				name:       ps.Name,
-				label:      label,
-				propType:   effectiveFieldType(ps, val),
-				options:    ps.Options,
-				targetKind: ps.TargetKind,
-				value:      val,
+			fields = append(fields, form.Field{
+				Name:       ps.Name,
+				Label:      label,
+				Type:       effectiveFieldType(ps, val),
+				Options:    ps.Options,
+				TargetKind: ps.TargetKind,
+				Value:      val,
 			})
 			seen[ps.Name] = true
 		}
@@ -156,13 +157,13 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 	for _, k := range extraKeys {
 		val := preview.Props[k]
 		ps := resolveSettingValueSpec(domain.PropertySpec{Name: k})
-		fields = append(fields, formField{
-			name:       k,
-			label:      k,
-			propType:   effectiveFieldType(ps, val),
-			options:    ps.Options,
-			targetKind: ps.TargetKind,
-			value:      val,
+		fields = append(fields, form.Field{
+			Name:       k,
+			Label:      k,
+			Type:       effectiveFieldType(ps, val),
+			Options:    ps.Options,
+			TargetKind: ps.TargetKind,
+			Value:      val,
 		})
 		seen[k] = true
 	}
@@ -170,11 +171,11 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 	for _, coreKey := range []string{"id", "kind"} {
 		if !seen[coreKey] {
 			val, _ := preview.Prop(coreKey)
-			fields = append(fields, formField{
-				name:     coreKey,
-				label:    coreKey,
-				propType: domain.PropString,
-				value:    val,
+			fields = append(fields, form.Field{
+				Name:  coreKey,
+				Label: coreKey,
+				Type:  domain.PropString,
+				Value: val,
 			})
 			seen[coreKey] = true
 		}
@@ -183,7 +184,7 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 	focusIdx := 0
 	if focusField != "" {
 		for i, fld := range fields {
-			if fld.name == focusField {
+			if fld.Name == focusField {
 				focusIdx = i
 				break
 			}
@@ -192,67 +193,61 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 
 	initialValues := make(map[string]any, len(fields))
 	for _, fld := range fields {
-		initialValues[fld.name] = fld.value
+		initialValues[fld.Name] = fld.Value
 	}
 
 	origRef := current.Ref()
-	draft := &formDraft{
-		required: map[string]bool{},
-		depends:  map[string]string{},
-		submit: func(values map[string]any) {
-			patch := map[string]any{}
-			for k, oldVal := range oldCopy {
-				if val, ok := values[k]; ok {
-					patch[k] = val
-				} else if oldVal == nil {
-					patch[k] = nil
-				}
+	submit := func(values map[string]any) {
+		patch := map[string]any{}
+		for k, oldVal := range oldCopy {
+			if val, ok := values[k]; ok {
+				patch[k] = val
+			} else if oldVal == nil {
+				patch[k] = nil
 			}
-			for k, v := range values {
-				if _, inOld := oldCopy[k]; inOld {
+		}
+		for k, v := range values {
+			if _, inOld := oldCopy[k]; inOld {
+				continue
+			}
+			if k == "id" && domain.FormatValue(v) == current.ID {
+				continue
+			}
+			if k == "kind" && domain.FormatValue(v) == current.Kind {
+				continue
+			}
+			if !diffValuesEqual(initialValues[k], v) {
+				patch[k] = v
+			}
+		}
+		if len(patch) == 0 {
+			a.setStatus("No changes to apply", false)
+			return
+		}
+		updated, err := a.store.Patch(context.Background(), origRef, patch)
+		if err != nil && errors.Is(err, store.ErrNotFound) {
+			merged := preview.Clone()
+			for pk, pv := range patch {
+				if pk == "id" || pk == "kind" {
 					continue
 				}
-				if k == "id" && domain.FormatValue(v) == current.ID {
-					continue
-				}
-				if k == "kind" && domain.FormatValue(v) == current.Kind {
-					continue
-				}
-				if !diffValuesEqual(initialValues[k], v) {
-					patch[k] = v
+				if pv == nil {
+					delete(merged.Props, pk)
+				} else {
+					merged.Props[pk] = pv
 				}
 			}
-			if len(patch) == 0 {
-				a.setStatus("No changes to apply", false)
-				return
-			}
-			updated, err := a.store.Patch(context.Background(), origRef, patch)
-			if err != nil && errors.Is(err, store.ErrNotFound) {
-				merged := preview.Clone()
-				for pk, pv := range patch {
-					if pk == "id" || pk == "kind" {
-						continue
-					}
-					if pv == nil {
-						delete(merged.Props, pk)
-					} else {
-						merged.Props[pk] = pv
-					}
-				}
-				updated, err = a.store.Create(context.Background(), origRef.Kind, origRef.ID, merged.Props)
-			}
-			if err != nil {
-				a.setStatus(err.Error(), true)
-				return
-			}
-			a.refreshCacheIfNeeded()
-			a.setStatus(fmt.Sprintf("Applied edited change to %s (%d field(s))", updated.Ref(), len(patch)), false)
-		},
+			updated, err = a.store.Create(context.Background(), origRef.Kind, origRef.ID, merged.Props)
+		}
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.refreshCacheIfNeeded()
+		a.setStatus(fmt.Sprintf("Applied edited change to %s (%d field(s))", updated.Ref(), len(patch)), false)
 	}
 
-	a.beginDraft("Edit & Apply · "+current.Title(), fields, draft)
-	a.ui.form.rec = preview
-	a.ui.form.fieldIdx = clampIdx(focusIdx, len(a.ui.form.fields))
+	a.beginDraftOn(preview, focusIdx, fields, map[string]bool{}, map[string]string{}, submit)
 }
 
 func diffValuesEqual(a, b any) bool {

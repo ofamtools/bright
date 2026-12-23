@@ -69,15 +69,6 @@ func (a *App) inputBuffer() *textedit.Buffer {
 		return nil
 	}
 	switch a.ui.overlay {
-	case overlayForm:
-		if a.ui.form != nil {
-			if a.ui.form.dropdown != nil {
-				return a.ui.form.dropdown.filterBuffer()
-			}
-			if a.ui.form.editingText {
-				return a.ui.form.editBuf
-			}
-		}
 	case overlayPalette, overlayActions:
 		return a.ui.overlayBuf
 	case overlayNone:
@@ -95,8 +86,6 @@ func (a *App) afterInput(buf *textedit.Buffer) {
 	switch {
 	case buf == a.ui.overlayBuf:
 		a.ui.overlayIdx = 0
-	case a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer():
-		a.ui.form.dropdown.resetCursor()
 	}
 }
 
@@ -116,7 +105,7 @@ func (a *App) applyReadline(op string) {
 			delta = -1
 		}
 		switch {
-		case buf == a.ui.overlayBuf || (a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer()):
+		case buf == a.ui.overlayBuf:
 			a.moveCursor(delta)
 		}
 		return
@@ -161,16 +150,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return cursorTarget(f.Cursor, boxH, func(i int) { a.tellModal(page.Select{Index: i}) })
 	}
 	switch u.overlay {
-	case overlayForm:
-		if u.form != nil {
-			if dd := u.form.dropdown; dd != nil {
-				return motionTarget{get: dd.cursor, set: dd.setCursor, size: dd.itemCount(), rows: max(1, boxH-9), cols: 1}
-			}
-			if !u.form.editingText {
-				return list(&u.form.fieldIdx, len(u.form.fields), max(1, boxH-10))
-			}
-		}
-		return motionTarget{}
 	case overlayPalette, overlayActions:
 		return list(&a.ui.overlayIdx, len(a.overlayActionsList(facts)), max(1, boxH-10))
 	case overlayHelp:
@@ -209,10 +188,6 @@ func (a *App) selectIndex(t motionTarget, idx int) {
 func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
 
 func (a *App) moveColumn(step int) {
-	if a.ui.overlay == overlayForm && a.ui.form != nil && a.ui.form.dropdown == nil && !a.ui.form.editingText {
-		a.adjustField(step)
-		return
-	}
 	if a.ui.overlay == overlayConfirm && a.confirm != nil {
 		a.confirm.SetChoice(a.confirm.Choice() + step)
 		return

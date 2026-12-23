@@ -46,7 +46,7 @@ func openTags(t *testing.T, tags ...string) *uiHarness {
 
 func (h *uiHarness) wantDropdown(filter bool) {
 	h.t.Helper()
-	if h.a.ui.overlay != overlayForm || h.a.ui.form == nil || h.a.ui.form.dropdown == nil {
+	if _, ok := dropdownPage(h.a); h.a.ui.overlay != overlayForm || !ok {
 		h.t.Fatalf("want an open dropdown, got overlay=%q status=%q", h.a.ui.overlay, h.a.ui.statusMsg)
 	}
 	if h.a.ui.overlayInsert != filter {
@@ -61,7 +61,7 @@ func (h *uiHarness) wantDropdown(filter bool) {
 	}
 }
 
-func (h *uiHarness) closed() bool { return h.a.ui.form == nil || h.a.ui.form.dropdown == nil }
+func (h *uiHarness) closed() bool { _, ok := dropdownPage(h.a); return !ok }
 
 func (h *uiHarness) wantFacts(empty, top, bottom bool) {
 	h.t.Helper()
@@ -346,7 +346,7 @@ func TestTagDropdownTogglesAndCreates(t *testing.T) {
 		t.Errorf("tags changed before confirming: %q", h.tags())
 	}
 	h.press("enter")
-	if h.a.ui.overlay != overlayNone || h.a.ui.form != nil || h.a.ui.overlayInsert {
+	if h.a.ui.overlay != overlayNone || h.a.dialogOpen() || h.a.ui.overlayInsert {
 		t.Fatalf("enter must close the tag picker, overlay=%q", h.a.ui.overlay)
 	}
 	if got, want := h.tags(), []string{"blocked", "made-by-enter", "made-by-tab"}; !slices.Equal(got, want) {
@@ -430,7 +430,8 @@ func TestConfirmingNoTagsClearsThem(t *testing.T) {
 
 func TestEscLeavesFilterThenDropdownThenForm(t *testing.T) {
 	h := openParent(t)
-	field := h.a.ui.form.fieldIdx
+	fp, _ := formPage(h.a)
+	field := fp.FieldIndex()
 	title := h.value("title")
 	before := h.st.Epoch()
 	h.text("out")
@@ -448,7 +449,7 @@ func TestEscLeavesFilterThenDropdownThenForm(t *testing.T) {
 	if !h.closed() || h.a.ui.overlayInsert {
 		t.Fatal("esc in NORMAL must return to the record form")
 	}
-	if h.a.ui.form.fieldIdx != field || h.value("title") != title {
+	if fp.FieldIndex() != field || h.value("title") != title {
 		t.Error("cancelling must leave the parent form as it was")
 	}
 	h.press("enter")
@@ -473,7 +474,7 @@ func TestCancellingTheTagPickerDiscardsChecks(t *testing.T) {
 			h := openTags(t, "urgent")
 			h.text("blocked")
 			h.press("tab", "esc", last)
-			if h.a.ui.overlay != overlayNone || h.a.ui.form != nil || h.a.ui.overlayInsert {
+			if h.a.ui.overlay != overlayNone || h.a.dialogOpen() || h.a.ui.overlayInsert {
 				t.Fatalf("%s must close the tag picker, overlay=%q", last, h.a.ui.overlay)
 			}
 			if !slices.Equal(h.tags(), []string{"urgent"}) {
