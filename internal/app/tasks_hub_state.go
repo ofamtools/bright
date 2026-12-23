@@ -191,47 +191,6 @@ func (a *App) activeTodayFilterDate() string {
 	return ""
 }
 
-// tasksWithTodayAncestors selects every task in candidates that is on date PLUS
-// every ancestor in its parent chain (parent -> parent -> ... -> root) from allTasks,
-// emitted in tree order so Today views never display floating subtasks.
-func tasksWithTodayAncestors(allTasks, candidates []domain.Record, date string) []domain.Record {
-	if date == "" {
-		date = todayISO()
-	}
-	byID := make(map[string]domain.Record, len(allTasks))
-	for _, tk := range allTasks {
-		byID[tk.ID] = tk
-	}
-	included := map[string]bool{}
-	for _, tk := range candidates {
-		if !taskOnDate(tk, date) {
-			continue
-		}
-		included[tk.ID] = true
-		pid := tk.StringProp("parentId")
-		seen := map[string]bool{tk.ID: true}
-		for pid != "" && !seen[pid] {
-			seen[pid] = true
-			included[pid] = true
-			parent, ok := byID[pid]
-			if !ok {
-				break
-			}
-			pid = parent.StringProp("parentId")
-		}
-	}
-	if len(included) == 0 {
-		return nil
-	}
-	out := make([]domain.Record, 0, len(included))
-	for _, tk := range allTasks {
-		if included[tk.ID] {
-			out = append(out, tk)
-		}
-	}
-	return out
-}
-
 func (a *App) visibleTasks() []domain.Record {
 	if a.tasksModalOpen() {
 		return a.ui.cache.tasks
@@ -242,7 +201,7 @@ func (a *App) visibleTasks() []domain.Record {
 	}
 	if a.ui.taskTodayOnly {
 		date := cmp.Or(a.ui.taskTodayDate, todayISO())
-		return tasksWithTodayAncestors(a.ui.cache.tasks, base, date)
+		return domain.TasksOnDate(a.ui.cache.tasks, base, date)
 	}
 	return base
 }

@@ -5,6 +5,7 @@ package page
 
 import (
 	"iter"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/render"
@@ -27,7 +28,14 @@ type Spec struct {
 
 // Snapshot is the shared data a page may read. Records are shared: do not write to Props.
 type Snapshot interface {
-	Questions() iter.Seq[domain.Record]
+	// Records is the loaded list of one noun, in its page order. Asking for a noun the shell
+	// does not load is a programming error.
+	Records(kind string) iter.Seq[domain.Record]
+	// Style is a noun's icon and the name of its semantic colour.
+	Style(kind string) (icon, color string)
+	// Starred also finds the star of a live pane, which its record does not carry.
+	Starred(rec domain.Record) bool
+	Now() time.Time
 	TaskTitle(id string) string
 	PaneTitle(id string) string
 	// Search is the text of the page search box.

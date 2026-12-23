@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -17,11 +18,14 @@ type data struct {
 	search    string
 }
 
-func (d data) Questions() iter.Seq[domain.Record] { return slices.Values(d.questions) }
-func (d data) TaskTitle(id string) string         { return id }
-func (d data) PaneTitle(id string) string         { return id }
-func (d data) Search() string                     { return d.search }
-func (d data) Flag(_ string, fallback bool) bool  { return fallback }
+func (d data) Records(string) iter.Seq[domain.Record] { return slices.Values(d.questions) }
+func (d data) Style(string) (string, string)          { return "?", "amber" }
+func (d data) Starred(rec domain.Record) bool         { return rec.BoolProp("starred") }
+func (d data) Now() time.Time                         { return time.Time{} }
+func (d data) TaskTitle(id string) string             { return id }
+func (d data) PaneTitle(id string) string             { return id }
+func (d data) Search() string                         { return d.search }
+func (d data) Flag(_ string, fallback bool) bool      { return fallback }
 
 // twoGroups has group A with a choice question and a free one, and group B with one.
 func twoGroups() data {
