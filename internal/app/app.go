@@ -19,6 +19,7 @@ import (
 	"bright/internal/mux"
 	"bright/internal/page"
 	"bright/internal/page/data"
+	"bright/internal/page/pipelines"
 	"bright/internal/pipeline"
 	"bright/internal/proto"
 	"bright/internal/proto/gallery"
@@ -380,8 +381,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawAgentsPage(mainRect, pal)
 	case pageTasks:
 		a.drawTasksPage(mainRect, pal)
-	case pagePipelines:
-		a.drawPipelinesPage(mainRect, pal)
 	case pagePrototypes:
 		a.drawPrototypesPage(mainRect, pal)
 	case pageShow:
@@ -975,33 +974,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		if a.ui.page == pagePipelines && a.ui.pipeFocusSteps {
-			var selPipeID string
-			if len(a.ui.cache.pipelines) > 0 {
-				selPipeID = a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))].ID
-			}
-			switch k.Name {
-			case "o":
-				a.ui.vimCount = 0
-				a.openAddStepDialog()
-				return
-			case "J":
-				a.ui.vimCount = 0
-				if rec, ok := a.focusedRecord(); ok && rec.Kind == "step" {
-					a.runAction("step.move", map[string]any{"id": rec.ID, "direction": "down", "pipelineId": selPipeID})
-					a.moveCursor(1)
-				}
-				return
-			case "K":
-				a.ui.vimCount = 0
-				if rec, ok := a.focusedRecord(); ok && rec.Kind == "step" {
-					a.runAction("step.move", map[string]any{"id": rec.ID, "direction": "up", "pipelineId": selPipeID})
-					a.moveCursor(-1)
-				}
-				return
-			}
-		}
-
 		if a.pageKey(k.Name, "normal") {
 			return
 		}
@@ -1064,9 +1036,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				a.indentTaskInPlace(false)
 			} else if a.ui.page == pageFeed {
 				a.openTaskPickerForFeed()
-			} else if a.ui.page == pagePipelines {
-				a.ui.pipeFocusSteps = !a.ui.pipeFocusSteps
-				a.setStatus(fmt.Sprintf("Pipelines focus -> steps=%v", a.ui.pipeFocusSteps), false)
 			} else if a.ui.page == pageAgents {
 				a.moveCursor(1)
 			}
@@ -1231,11 +1200,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.openSpawnDialog()
 			return
 		} else if a.ui.page == pagePipelines {
-			if a.ui.pipeFocusSteps {
-				a.openAddStepDialog()
-				return
-			}
-			kind = "pipeline"
+			a.tellShown(pipelines.AddStep())
+			return
 		}
 		a.createForm(kind)
 		return
@@ -1433,28 +1399,23 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 
 	case "pipeline.attach_step":
-		if len(a.ui.cache.pipelines) == 0 {
+		selPipe, found := a.selectedPipeline()
+		if !found {
 			a.setStatus("No pipelines available", true)
 			return
 		}
-		selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
 		a.openAttachStepPicker(selPipe)
 		return
 	case "pipeline.detach_step":
-		if len(a.ui.cache.pipelines) == 0 {
-			return
-		}
-		selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
-		if ok && rec.Kind == "step" {
-			a.runAction("pipeline.detach_step", map[string]any{"pipelineId": selPipe.ID, "stepId": rec.ID})
+		if pipeID := a.pipelineChoice("pipeline"); pipeID != "" && ok && rec.Kind == "step" {
+			a.runAction("pipeline.detach_step", map[string]any{"pipelineId": pipeID, "stepId": rec.ID})
 		}
 		return
 	case "pipeline.pick":
 		if id := domain.FormatValue(args["id"]); id != "" {
 			for i, pl := range a.ui.cache.pipelines {
 				if pl.ID == id {
-					a.ui.page = pagePipelines
-					a.ui.pipeIdx = i
+					a.openHostedPage(pagePipelines, pipelines.Switch(i))
 					a.setStatus("Pipeline -> "+pl.Title(), false)
 					return
 				}
@@ -1584,13 +1545,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	case "pipeline.advance", "pipeline.cancel", "pipeline.open_pane":
 		if _, hasRun := args["runId"]; !hasRun {
-			runs := a.runsForSelectedPipeline()
-			if len(runs) > 0 {
-				sel := runs[clampIdx(a.ui.pipeRunIdx, len(runs))]
+			if runID := a.pipelineChoice("run"); runID != "" {
 				if args == nil {
 					args = map[string]any{}
 				}
-				args["runId"] = sel.ID
+				args["runId"] = runID
 			}
 		}
 		if actionID == "pipeline.open_pane" {
@@ -2679,13 +2638,6 @@ func (a *App) actOnArtifact(art domain.Record) {
 	}
 }
 
-func (a *App) openAddStepDialog() {
-	if len(a.ui.cache.pipelines) == 0 {
-		return
-	}
-	selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
-	a.actionForm("step.create", map[string]any{"pipelineId": selPipe.ID})
-}
 func (a *App) cycleComposerTarget() {
 	panes := a.mux.List()
 	if len(panes) == 0 {

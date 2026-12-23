@@ -408,8 +408,9 @@ func TestSpawnPaneForm(t *testing.T) {
 
 func TestAddStepForm(t *testing.T) {
 	h := newUI(t)
-	h.a.ui.page, h.a.ui.pipeFocusSteps = pagePipelines, true
-	pipe := h.a.ui.cache.pipelines[h.a.ui.pipeIdx]
+	h.a.ui.page = pagePipelines
+	h.press("tab") // to the steps
+	pipe, _ := h.a.selectedPipeline()
 	h.press("o")
 	h.wantForm()
 	h.fieldIndex("harness")
@@ -735,9 +736,9 @@ func TestPagesLeadWithHumanLabels(t *testing.T) {
 	}
 
 	u.page = pagePipelines
-	for i, p := range u.cache.pipelines {
+	for _, p := range u.cache.pipelines {
 		if p.ID == "pipe-tdd-7step" {
-			u.pipeIdx = i
+			h.a.tell(pagePipelines, page.Show{Record: p})
 		}
 	}
 	if scr := h.screen(); !strings.Contains(scr, "TASKS IN PIPELINE") || strings.Contains(scr, "run-tdd-") {

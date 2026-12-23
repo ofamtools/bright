@@ -243,14 +243,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 			}
 		}
 		return t
-	case pagePipelines:
-		if u.pipeFocusSteps {
-			return list(&a.ui.pipeStepIdx, len(a.stepsForSelectedPipeline()), body-12)
-		}
-		if n := len(a.runsForSelectedPipeline()); n > 0 {
-			return list(&a.ui.pipeRunIdx, n, body-12)
-		}
-		return list(&a.ui.pipeIdx, len(u.cache.pipelines), body-12)
 	case pagePrototypes:
 		return a.prototypeTarget(body)
 	case pageShow:
@@ -308,12 +300,6 @@ func (a *App) moveColumn(step int) {
 		a.ui.taskHubFocus = step > 0 && a.hubSplit()
 	case pagePrototypes:
 		a.prototypes.stepSkill(step)
-	case pagePipelines:
-		if n := len(a.ui.cache.pipelines); n > 0 {
-			a.ui.pipeIdx = cycle(a.ui.pipeIdx, step, n)
-			a.ui.pipeRunIdx = 0
-			a.ui.pipeStepIdx = 0
-		}
 	case pageAgents:
 		if !a.ui.agentContextFocus {
 			a.moveCursor(step)

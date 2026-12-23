@@ -67,6 +67,29 @@ type Snapshot interface {
 	// Search is the text of the search box that pages without their own share.
 	Search() string
 	Flag(setting string, fallback bool) bool
+	// StepRecords are the stored steps of a pipeline, in order. Steps is what it runs: those
+	// that are not archived, or else the steps written in the pipeline itself.
+	StepRecords(pipe domain.Record) []domain.Record
+	Steps(pipe domain.Record) []Step
+	// Run describes a pipeline run.
+	Run(run domain.Record) RunInfo
+}
+
+// Step is one step of a pipeline. Detail is its prompt, command or other instruction.
+type Step struct {
+	Name, Kind, Harness, Detail string
+	Starred                     bool
+}
+
+// RunInfo is the task a run is for, the run in one line, and the result of each step so far.
+type RunInfo struct {
+	Task, Header string
+	Results      []StepResult
+}
+
+type StepResult struct {
+	Status, Output string
+	DurationMs     int64
 }
 
 // Facts is what the shell needs to know to route keys and run motions.
