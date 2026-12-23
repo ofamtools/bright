@@ -22,6 +22,7 @@ import (
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/scheduler"
+	"bright/internal/setup"
 	"bright/internal/store"
 )
 
@@ -80,6 +81,15 @@ func run(args []string) error {
 		return runDaemonCommand(ctx, dbPath, sockPath, rest[1:])
 	}
 
+	// Agent skill & setup commands (`bright setup [sync|status|purge]`, `bright skill`)
+	if len(rest) > 0 && rest[0] == "skill" {
+		fmt.Print(setup.SkillMarkdown)
+		return nil
+	}
+	if len(rest) > 0 && rest[0] == "setup" {
+		return runSetupCommand(rest[1:])
+	}
+
 	st, err := store.Open(dbPath)
 	if err != nil {
 		return err
@@ -88,6 +98,10 @@ func run(args []string) error {
 
 	if err := store.SeedDefaults(ctx, st); err != nil {
 		return err
+	}
+	if len(rest) > 0 && rest[0] == "prime" {
+		fmt.Print(setup.FormatPrime(ctx, st, os.Getenv("BRIGHT_PANE_ID"), os.Getenv("BRIGHT_TASK_ID")))
+		return nil
 	}
 	if demo {
 		if err := store.SeedDemo(ctx, st); err != nil {
@@ -111,6 +125,7 @@ func run(args []string) error {
 			pipe = pipeline.NewEngine(st, localMux, nil)
 			sched = scheduler.NewEngine(st, nil)
 		} else {
+			_, _ = setup.AutoSync()
 			if cur := buildinfo.Current(); cur.Version != "" && cur.Version != "dev" {
 				if exePath, eerr := os.Executable(); eerr == nil && exePath != "" {
 					_, _, _ = daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, cur.Version, cur.Commit)
@@ -288,6 +303,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		return printDaemonStatus(st, jsonOut)
 
 	case "upgrade":
+		_, _ = setup.AutoSync()
 		exePath, err := buildinfo.ResolveExecutablePath()
 		if err != nil {
 			return err
@@ -327,6 +343,59 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 	default:
 		return fmt.Errorf("unknown daemon subcommand %q (expected: start, stop, status, restart, upgrade, serve)", sub)
 	}
+}
+
+func runSetupCommand(args []string) error {
+	sub := "sync"
+	force := false
+	jsonOut := false
+	for _, a := range args {
+		switch a {
+		case "--json":
+			jsonOut = true
+		case "--force", "-f":
+			force = true
+		case "sync", "status", "purge":
+			sub = a
+		case "--help", "-h", "help":
+			fmt.Println("Usage: bright setup [sync|status|purge] [--force] [--json]")
+			return nil
+		}
+	}
+	var (
+		rep setup.Report
+		err error
+	)
+	switch sub {
+	case "sync":
+		rep, err = setup.Sync(setup.Options{Force: force})
+	case "status":
+		rep = setup.Status(setup.Options{})
+	case "purge":
+		rep, err = setup.Purge(setup.Options{})
+	default:
+		return fmt.Errorf("unknown setup subcommand %q (expected: sync, status, purge)", sub)
+	}
+	if err != nil {
+		return err
+	}
+	if jsonOut {
+		b, _ := json.MarshalIndent(rep, "", "  ")
+		fmt.Println(string(b))
+		return nil
+	}
+	fmt.Printf("bright setup %s · synced=%v changed=%v hash=%s\n", sub, rep.Synced, rep.Changed, rep.Hash[:12])
+	for _, p := range rep.SkillFiles {
+		fmt.Printf("  skill: %s\n", p)
+	}
+	for _, p := range rep.InstructionFiles {
+		fmt.Printf("  rules: %s\n", p)
+	}
+	for _, p := range rep.SkippedSymlinks {
+		fmt.Printf("  skipped symlink: %s\n", p)
+	}
+	fmt.Printf("  mcp:   %s\n", rep.MCPServeCommand)
+	return nil
 }
 
 func printDaemonStatus(st daemon.Status, jsonOut bool) error {

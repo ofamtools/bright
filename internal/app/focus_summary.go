@@ -605,6 +605,9 @@ func (a *App) focusFeedByPaneID(paneID string) {
 func (a *App) deepLinkRecord(rec domain.Record) {
 	a.pushNavHistory()
 	switch rec.Kind {
+	case "page":
+		a.openCustomPage(rec.ID)
+		return
 	case "summary_report":
 		srcKind := rec.StringProp("sourceKind")
 		srcID := rec.StringProp("sourceId")

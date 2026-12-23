@@ -33,6 +33,7 @@ const (
 	pageToday     pageID = "today"
 	pageSchedules pageID = "schedules"
 	pageShow      pageID = "show"
+	pageCustom    pageID = "custom_page"
 )
 
 var pageOrder = []struct {
@@ -278,6 +279,8 @@ type uiState struct {
 	paneScrolls        map[string]int
 	paneScrollMax      map[string]int
 	copyMode           *copyModeState
+	customPageID       string
+	customPageScroll   int
 	muxLayout          string // grid, columns, stack, focus
 
 	// Tasks, Pipelines (with focusable first-class steps), Data, Config, Questions
@@ -1375,6 +1378,8 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 		return rows[clampIdx(a.ui.schedIdx, len(rows))], true
 	case pageShow:
 		return a.showFocusedRecord()
+	case pageCustom:
+		return a.activeCustomPage()
 	case pageDiff:
 		return a.diffFocusedRecord()
 	}

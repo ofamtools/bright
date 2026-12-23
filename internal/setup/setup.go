@@ -1,0 +1,339 @@
+package setup
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/store"
+)
+
+const (
+	markerBegin = "<!-- bright:begin -->"
+	markerEnd   = "<!-- bright:end -->"
+)
+
+// Options configures where setup writes skills, instruction markers, and sync state.
+type Options struct {
+	HomeDir   string
+	StateDir  string
+	BrightBin string
+	Force     bool
+}
+
+// Report describes what Sync, Status, or Purge inspected or changed.
+type Report struct {
+	Synced           bool     `json:"synced"`
+	Changed          bool     `json:"changed"`
+	Hash             string   `json:"hash"`
+	SkillFiles       []string `json:"skillFiles"`
+	InstructionFiles []string `json:"instructionFiles"`
+	SkippedSymlinks  []string `json:"skippedSymlinks,omitempty"`
+	MCPServeCommand  string   `json:"mcpServeCommand"`
+}
+
+func resolveOpts(opts Options) Options {
+	if opts.HomeDir == "" {
+		opts.HomeDir, _ = os.UserHomeDir()
+	}
+	if opts.StateDir == "" {
+		opts.StateDir = filepath.Join(opts.HomeDir, ".local", "share", "bright")
+	}
+	if opts.BrightBin == "" {
+		if exe, err := os.Executable(); err == nil && exe != "" {
+			opts.BrightBin = exe
+		} else {
+			opts.BrightBin = "bright"
+		}
+	}
+	return opts
+}
+
+// ContentHash returns the SHA-256 digest of the embedded skill + pointer block.
+func ContentHash() string {
+	sum := sha256.Sum256([]byte(SkillMarkdown + "\n---\n" + PrimePointerBlock))
+	return hex.EncodeToString(sum[:])
+}
+
+func skillTargets(home string) []string {
+	candidates := []struct {
+		parent   string
+		skillDir string
+		always   bool
+	}{
+		{filepath.Join(home, ".agents"), filepath.Join(home, ".agents", "skills", "bright"), true},
+		{filepath.Join(home, ".claude"), filepath.Join(home, ".claude", "skills", "bright"), false},
+		{filepath.Join(home, ".codex"), filepath.Join(home, ".codex", "skills", "bright"), false},
+		{filepath.Join(home, ".gemini"), filepath.Join(home, ".gemini", "skills", "bright"), false},
+	}
+	var out []string
+	for _, c := range candidates {
+		if c.always {
+			out = append(out, filepath.Join(c.skillDir, "SKILL.md"))
+			continue
+		}
+		if st, err := os.Stat(c.parent); err == nil && st.IsDir() {
+			out = append(out, filepath.Join(c.skillDir, "SKILL.md"))
+		}
+	}
+	return out
+}
+
+func instructionTargets(home string) []string {
+	candidates := []string{
+		filepath.Join(home, ".claude", "CLAUDE.md"),
+		filepath.Join(home, ".codex", "AGENTS.md"),
+		filepath.Join(home, ".gemini", "GEMINI.md"),
+		filepath.Join(home, ".gemini", "AGENTS.md"),
+	}
+	var out []string
+	for _, p := range candidates {
+		if _, err := os.Lstat(p); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func hashFilePath(stateDir string) string {
+	return filepath.Join(stateDir, "setup.sha256")
+}
+
+// AutoSync performs a hash-gated sync on TUI startup / daemon upgrade; it returns
+// immediately without touching disk when the current content hash is already synced.
+func AutoSync() (Report, error) {
+	opts := resolveOpts(Options{})
+	want := ContentHash()
+	if raw, err := os.ReadFile(hashFilePath(opts.StateDir)); err == nil && strings.TrimSpace(string(raw)) == want {
+		// Verify primary skill file still exists before fast-returning.
+		primary := filepath.Join(opts.HomeDir, ".agents", "skills", "bright", "SKILL.md")
+		if _, serr := os.Stat(primary); serr == nil {
+			return Status(opts), nil
+		}
+	}
+	return Sync(opts)
+}
+
+// Sync installs the embedded bright SKILL.md into detected agent skill directories
+// and upserts the compact `<!-- bright:begin -->` pointer in regular global instruction files.
+func Sync(opts Options) (Report, error) {
+	opts = resolveOpts(opts)
+	want := ContentHash()
+	rep := Report{
+		Hash:            want,
+		MCPServeCommand: opts.BrightBin + " mcp serve",
+	}
+
+	changed := false
+	for _, path := range skillTargets(opts.HomeDir) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return rep, fmt.Errorf("mkdir %s: %w", filepath.Dir(path), err)
+		}
+		existing, err := os.ReadFile(path)
+		if opts.Force || err != nil || string(existing) != SkillMarkdown {
+			if err := os.WriteFile(path, []byte(SkillMarkdown), 0o644); err != nil {
+				return rep, fmt.Errorf("write %s: %w", path, err)
+			}
+			changed = true
+		}
+		rep.SkillFiles = append(rep.SkillFiles, path)
+	}
+
+	for _, path := range instructionTargets(opts.HomeDir) {
+		fi, err := os.Lstat(path)
+		if err != nil {
+			continue
+		}
+		// Never silently mutate a symlinked dotfiles/git-tracked instruction file.
+		if fi.Mode()&os.ModeSymlink != 0 {
+			rep.SkippedSymlinks = append(rep.SkippedSymlinks, path)
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		updated, mod := upsertMarkerBlock(string(raw), PrimePointerBlock)
+		if mod {
+			if err := os.WriteFile(path, []byte(updated), 0o644); err != nil {
+				return rep, fmt.Errorf("update %s: %w", path, err)
+			}
+			changed = true
+		}
+		rep.InstructionFiles = append(rep.InstructionFiles, path)
+	}
+
+	if err := os.MkdirAll(opts.StateDir, 0o755); err == nil {
+		_ = os.WriteFile(hashFilePath(opts.StateDir), []byte(want+"\n"), 0o644)
+	}
+	rep.Synced = true
+	rep.Changed = changed
+	return rep, nil
+}
+
+// Status reports current installation status without modifying any files.
+func Status(opts Options) Report {
+	opts = resolveOpts(opts)
+	want := ContentHash()
+	rep := Report{
+		Hash:            want,
+		MCPServeCommand: opts.BrightBin + " mcp serve",
+	}
+	allSkillsOK := true
+	for _, path := range skillTargets(opts.HomeDir) {
+		raw, err := os.ReadFile(path)
+		if err == nil && string(raw) == SkillMarkdown {
+			rep.SkillFiles = append(rep.SkillFiles, path)
+		} else {
+			allSkillsOK = false
+		}
+	}
+	for _, path := range instructionTargets(opts.HomeDir) {
+		fi, err := os.Lstat(path)
+		if err != nil {
+			continue
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			rep.SkippedSymlinks = append(rep.SkippedSymlinks, path)
+			continue
+		}
+		if raw, err := os.ReadFile(path); err == nil && strings.Contains(string(raw), markerBegin) {
+			rep.InstructionFiles = append(rep.InstructionFiles, path)
+		}
+	}
+	rep.Synced = allSkillsOK && len(rep.SkillFiles) > 0
+	return rep
+}
+
+// Purge removes all bright-managed SKILL.md files, marker blocks, and hash state.
+func Purge(opts Options) (Report, error) {
+	opts = resolveOpts(opts)
+	rep := Report{
+		Hash:            ContentHash(),
+		MCPServeCommand: opts.BrightBin + " mcp serve",
+	}
+	for _, path := range skillTargets(opts.HomeDir) {
+		if _, err := os.Stat(path); err == nil {
+			if err := os.Remove(path); err != nil {
+				return rep, err
+			}
+			_ = os.Remove(filepath.Dir(path)) // remove dir if now empty
+			rep.SkillFiles = append(rep.SkillFiles, path)
+			rep.Changed = true
+		}
+	}
+	for _, path := range instructionTargets(opts.HomeDir) {
+		fi, err := os.Lstat(path)
+		if err != nil || fi.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		cleaned, mod := removeMarkerBlock(string(raw))
+		if mod {
+			if err := os.WriteFile(path, []byte(cleaned), 0o644); err != nil {
+				return rep, err
+			}
+			rep.InstructionFiles = append(rep.InstructionFiles, path)
+			rep.Changed = true
+		}
+	}
+	_ = os.Remove(hashFilePath(opts.StateDir))
+	rep.Synced = false
+	return rep, nil
+}
+
+func upsertMarkerBlock(src, block string) (string, bool) {
+	start := strings.Index(src, markerBegin)
+	end := strings.Index(src, markerEnd)
+	if start >= 0 && end > start {
+		end += len(markerEnd)
+		next := src[:start] + block + src[end:]
+		return next, next != src
+	}
+	trimmed := strings.TrimRight(src, "\n")
+	if trimmed == "" {
+		return block + "\n", true
+	}
+	return trimmed + "\n\n" + block + "\n", true
+}
+
+func removeMarkerBlock(src string) (string, bool) {
+	start := strings.Index(src, markerBegin)
+	end := strings.Index(src, markerEnd)
+	if start < 0 || end <= start {
+		return src, false
+	}
+	end += len(markerEnd)
+	before := strings.TrimRight(src[:start], "\n")
+	after := strings.TrimLeft(src[end:], "\n")
+	switch {
+	case before == "" && after == "":
+		return "", true
+	case before == "":
+		return after, true
+	case after == "":
+		return before + "\n", true
+	default:
+		return before + "\n\n" + after, true
+	}
+}
+
+// FormatPrime renders live pane, task tree, custom pages, and CLI/MCP context
+// for an agent running inside a bright pane (`bright prime`).
+func FormatPrime(ctx context.Context, st *store.Store, paneID, taskID string) string {
+	var b strings.Builder
+	b.WriteString("# bright prime\n\n")
+	if paneID != "" {
+		fmt.Fprintf(&b, "- **Pane:** `%s`\n", paneID)
+	} else {
+		b.WriteString("- **Pane:** (none — set `BRIGHT_PANE_ID` or run inside a bright pane)\n")
+	}
+	if taskID == "" && st != nil && paneID != "" {
+		if rec, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+			taskID = rec.StringProp("taskId")
+		}
+	}
+	if taskID != "" {
+		fmt.Fprintf(&b, "- **Task:** `%s`\n", taskID)
+	}
+
+	if st != nil && taskID != "" {
+		if tree, err := st.TaskTree(ctx, taskID); err == nil && len(tree) > 0 {
+			b.WriteString("\n## Active Task Tree\n")
+			b.WriteString(store.FormatTaskTreePrompt(tree))
+			b.WriteString("\n")
+		}
+		if pages, err := st.List(ctx, domain.Query{Kind: "page", Limit: 20}); err == nil {
+			var linked []domain.Record
+			for _, p := range pages {
+				if !p.BoolProp("archived") && p.StringProp("taskId") == taskID {
+					linked = append(linked, p)
+				}
+			}
+			if len(linked) > 0 {
+				b.WriteString("\n## Linked Custom Pages\n")
+				for _, p := range linked {
+					fmt.Fprintf(&b, "- `%s` — %s (%s)\n", p.ID, p.Title(), p.StringProp("pageKind"))
+				}
+			}
+		}
+	}
+
+	b.WriteString("\n## Quick Commands (CLI & MCP)\n")
+	b.WriteString("- **Full playbook:** `bright skill`\n")
+	b.WriteString("- **Create custom page:** `bright page create --title \"...\" --kind markdown --body \"...\"` (or `--kind blocks --blocks '[...]'`)\n")
+	b.WriteString("- **Update page:** `bright page update --id <page-id> --body \"...\"`\n")
+	b.WriteString("- **Ask owner a question:** `bright question ask --title \"...\" --choices \"A,B\"`\n")
+	b.WriteString("- **Complete task / subtask:** `bright task complete --id <task-id>`\n")
+	b.WriteString("- **Relate records:** `bright relation add --from-kind <k> --from-id <id> --edge <e> --to-kind <k> --to-id <id>`\n")
+	b.WriteString("- **MCP tools:** `bright mcp list` · `bright mcp call <action> '<json>'`\n")
+	return b.String()
+}

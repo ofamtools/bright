@@ -279,6 +279,13 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return a.prototypeTarget(body)
 	case pageShow:
 		return list(&a.ui.showIdx, len(a.showPageItems()), body-8)
+	case pageCustom:
+		if rec, ok := a.activeCustomPage(); ok {
+			sw, _ := a.screen.Size()
+			n := len(a.customPageRenderedLines(rec, max(20, sw-6), a.ui.cache.palette))
+			return list(&a.ui.customPageScroll, max(1, n), max(1, body-4))
+		}
+		return motionTarget{}
 	}
 	return motionTarget{}
 }

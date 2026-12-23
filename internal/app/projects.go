@@ -301,7 +301,7 @@ func (a *App) openContextTargetChooser() {
 func (a *App) allContextRecords() []domain.Record {
 	ctx := context.Background()
 	showArchived := a.settingBool("ui.show_archived", false)
-	kinds := []string{"link", "document", "pr", "snippet", "video", "question", "slack_message"}
+	kinds := []string{"page", "link", "document", "pr", "snippet", "video", "question", "slack_message"}
 	var out []domain.Record
 	for _, k := range kinds {
 		list, _ := a.store.List(ctx, domain.Query{Kind: k, IncludeArchived: showArchived})
@@ -313,7 +313,7 @@ func (a *App) allContextRecords() []domain.Record {
 func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []pickerItem {
 	ctx := context.Background()
 	showArchived := a.settingBool("ui.show_archived", false)
-	kinds := []string{"link", "document", "pr", "snippet", "video", "question", "slack_message"}
+	kinds := []string{"page", "link", "document", "pr", "snippet", "video", "question", "slack_message"}
 	if includeWork {
 		kinds = append([]string{"task", "lane", "pipeline", "repo"}, kinds...)
 	}

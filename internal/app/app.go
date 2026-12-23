@@ -417,6 +417,8 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawPrototypesPage(mainRect, pal)
 	case pageShow:
 		a.drawShowPage(mainRect, pal)
+	case pageCustom:
+		a.drawCustomPage(mainRect, pal)
 	case pageDiff:
 		a.drawDiffPage(mainRect, pal)
 	}
@@ -1182,7 +1184,11 @@ func (a *App) handleNormalKey(k keymap.Key) {
 				if a.ui.dataSidebar {
 					a.ui.dataSidebar = false
 				} else if rec, ok := a.focusedRecord(); ok {
-					a.openRecordShow(rec.Ref())
+					if rec.Kind == "page" {
+						a.openCustomPage(rec.ID)
+					} else {
+						a.openRecordShow(rec.Ref())
+					}
 				}
 				return
 			}
@@ -1577,6 +1583,18 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openCopyMode(pid, a.ui.majorMode == "terminal", a.ui.overlay == overlayCard)
 		return
 
+	case "page.open":
+		pid := strings.TrimSpace(domain.FormatValue(args["id"]))
+		if pid == "" && ok && rec.Kind == "page" {
+			pid = rec.ID
+		}
+		if pid != "" {
+			a.openCustomPage(pid)
+			return
+		}
+		a.openCustomPagesPicker()
+		return
+
 	case "pane.send":
 		if !ok {
 			return
@@ -1866,6 +1884,12 @@ func (a *App) runAction(actionID string, args map[string]any) {
 	}
 	if res.UIEffect == "focus_agents" {
 		a.ui.page = pageAgents
+	} else if res.UIEffect == "page.open" {
+		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "page" && rec.ID != "" {
+			a.openCustomPage(rec.ID)
+		} else {
+			a.openCustomPagesPicker()
+		}
 	}
 }
 

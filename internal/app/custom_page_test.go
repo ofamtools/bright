@@ -1,0 +1,137 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/keymap"
+	"bright/internal/mcp"
+	"bright/internal/mux"
+	"bright/internal/pipeline"
+	"bright/internal/store"
+)
+
+func TestCustomPagesCLIMCPRoundTripAndTUIRendering(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, m, nil)
+	disp := dispatch.New(st, cat, m, pipe)
+	mcpSrv := mcp.NewServer(cat, disp)
+	a := New(Options{
+		Store:      st,
+		Catalog:    cat,
+		Mux:        m,
+		Pipeline:   pipe,
+		Dispatcher: disp,
+	})
+	a.SetSize(110, 32)
+
+	tk, _ := st.Create(ctx, "task", "tk-page-1", map[string]any{"title": "Ship Agent Pages", "status": "in_progress"})
+
+	// 1. Agent creates a Markdown page via MCP `page.create` with slug + taskId.
+	resMD, err := mcpSrv.CallTool(ctx, "page.create", map[string]any{
+		"title":   "Architecture Audit",
+		"slug":    "arch-audit",
+		"kind":    "markdown",
+		"summary": "Key audit findings",
+		"body":    "# Overview\n\n- [x] Verified encapsulation\n- [ ] Ship v0.3.27\n\n```go\nfmt.Println(\"ok\")\n```",
+		"taskId":  tk.ID,
+		"pinned":  true,
+	})
+	if err != nil {
+		t.Fatalf("mcp page.create markdown: %v", err)
+	}
+	mdRec, ok := resMD.Data.(domain.Record)
+	if !ok || mdRec.ID != "arch-audit" {
+		t.Fatalf("expected created page 'arch-audit', got %+v", resMD.Data)
+	}
+
+	// 2. Agent creates a Declarative JSON Blocks page (including live `records` query!) via MCP.
+	resBlk, err := mcpSrv.CallTool(ctx, "page.create", map[string]any{
+		"title": "Live Release Dashboard",
+		"slug":  "release-dash",
+		"kind":  "blocks",
+		"blocks": []any{
+			map[string]any{"type": "callout", "title": "Gate", "text": "All tests green", "tone": "success"},
+			map[string]any{"type": "kv", "title": "Meta", "items": []any{map[string]any{"key": "Release", "value": "v0.3.27"}}},
+			map[string]any{"type": "table", "title": "Suites", "columns": []any{"Pkg", "Status"}, "rows": []any{[]any{"archtest", "PASS"}}},
+			map[string]any{"type": "checklist", "title": "Steps", "items": []any{map[string]any{"label": "Sign binary", "done": true}}},
+			map[string]any{"type": "records", "title": "Live Tasks", "kind": "task", "limit": float64(5)},
+		},
+	})
+	if err != nil {
+		t.Fatalf("mcp page.create blocks: %v", err)
+	}
+	blkRec, ok := resBlk.Data.(domain.Record)
+	if !ok || blkRec.ID != "release-dash" {
+		t.Fatalf("expected created blocks page 'release-dash', got %+v", resBlk.Data)
+	}
+
+	// 3. Agent updates Markdown page via MCP `page.update`.
+	if _, err := mcpSrv.CallTool(ctx, "page.update", map[string]any{
+		"id":      "arch-audit",
+		"summary": "Updated audit summary",
+	}); err != nil {
+		t.Fatalf("mcp page.update: %v", err)
+	}
+
+	// 4. `g v` opens Custom Pages picker showing pinned `arch-audit` first, Enter opens it in `pageCustom`!
+	a.refreshCacheIfNeeded()
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "v", Rune: 'v'})
+	if a.ui.overlay != overlayPicker || a.ui.picker == nil {
+		t.Fatalf("expected g v to open Custom Pages picker, got overlay=%q", a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.page != pageCustom || a.ui.customPageID != "arch-audit" {
+		t.Fatalf("expected pageCustom on arch-audit, got page=%q id=%q", a.ui.page, a.ui.customPageID)
+	}
+	var mdBuf bytes.Buffer
+	if _, _, err := a.RenderFrame(&mdBuf); err != nil {
+		t.Fatalf("render markdown custom page: %v", err)
+	}
+	if !strings.Contains(mdBuf.String(), "Architecture Audit") || !strings.Contains(mdBuf.String(), "Verified encapsulation") {
+		t.Fatalf("expected markdown page title & checklist rendered")
+	}
+
+	// 5. Open the Blocks page and confirm live `records` block renders `Ship Agent Pages`!
+	a.openCustomPage("release-dash")
+	var blkBuf bytes.Buffer
+	if _, _, err := a.RenderFrame(&blkBuf); err != nil {
+		t.Fatalf("render blocks custom page: %v", err)
+	}
+	sw, sh := a.screen.Size()
+	var sb strings.Builder
+	for y := 0; y < sh; y++ {
+		for x := 0; x < sw; x++ {
+			r := a.screen.CellAt(x, y).Rune
+			if r == 0 {
+				r = ' '
+			}
+			sb.WriteRune(r)
+		}
+		sb.WriteByte('\n')
+	}
+	rendered := sb.String()
+	for _, needle := range []string{"Live Release Dashboard", "All tests green", "v0.3.27", "archtest", "Sign binary", "Ship Agent Pages"} {
+		if !strings.Contains(rendered, needle) {
+			t.Fatalf("blocks custom page missing %q\nscreen:\n%s", needle, rendered)
+		}
+	}
+}

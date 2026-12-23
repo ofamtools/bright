@@ -175,6 +175,9 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 		"BRIGHT_PANE_ID="+opts.ID,
 		"BRIGHT_TASK_ID="+opts.TaskID,
 	)
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		env = append(env, "BRIGHT_BIN="+exe)
+	}
 	if len(opts.Env) > 0 {
 		env = append(env, opts.Env...)
 	}

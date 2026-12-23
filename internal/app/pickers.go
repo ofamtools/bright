@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -156,6 +157,19 @@ func (a *App) openPageJumpPicker() {
 			color:  col,
 		})
 	}
+	for _, cp := range a.customPagesList() {
+		badge := cmp.Or(cp.StringProp("pageKind"), "page")
+		if cp.BoolProp("pinned") {
+			badge = "📌 " + badge
+		}
+		items = append(items, pickerItem{
+			id:     "custom_page:" + cp.ID,
+			label:  "▤ " + cp.Title(),
+			badge:  badge,
+			detail: cmp.Or(cp.StringProp("summary"), "Custom page ("+cp.ID+")"),
+			color:  "violet",
+		})
+	}
 	cfgTabs := []string{"Modes", "Bindings", "Themes", "Settings", "Profiles", "Schedules", "Pomodoros"}
 	for i, name := range cfgTabs {
 		items = append(items, pickerItem{
@@ -178,6 +192,8 @@ func (a *App) openPageJumpPicker() {
 	}
 	a.openPicker("Jump to Page, Config Tab, or Data Noun", "Fuzzy jump anywhere ([ / ] cycles pages)", items, func(it pickerItem) {
 		switch {
+		case strings.HasPrefix(it.id, "custom_page:"):
+			a.openCustomPage(strings.TrimPrefix(it.id, "custom_page:"))
 		case strings.HasPrefix(it.id, "page:"):
 			target := pageID(strings.TrimPrefix(it.id, "page:"))
 			a.ui.page = target

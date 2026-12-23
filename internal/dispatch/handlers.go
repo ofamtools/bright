@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -1040,6 +1041,136 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		res.ActionID = actionID
 		return res, nil
+
+	case "page.create":
+		title := strings.TrimSpace(strArg(args, "title"))
+		if title == "" {
+			return Result{}, errors.New("title is required")
+		}
+		pageKind := strings.ToLower(strings.TrimSpace(strArg(args, "kind")))
+		if pageKind == "" {
+			if args["blocks"] != nil {
+				pageKind = "blocks"
+			} else {
+				pageKind = "markdown"
+			}
+		}
+		if pageKind != "markdown" && pageKind != "blocks" {
+			return Result{}, fmt.Errorf("unsupported page kind %q (expected markdown or blocks)", pageKind)
+		}
+		props := map[string]any{
+			"title":    title,
+			"pageKind": pageKind,
+			"summary":  strings.TrimSpace(strArg(args, "summary")),
+			"body":     strArg(args, "body"),
+			"pinned":   boolArg(args, "pinned", false),
+			"unread":   true,
+		}
+		if rawBlocks, has := args["blocks"]; has && rawBlocks != nil {
+			props["blocks"] = parseBlocksArg(rawBlocks)
+		}
+		slug := strings.TrimSpace(strArg(args, "slug"))
+		if slug != "" {
+			props["slug"] = slug
+		}
+		taskID := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
+		if taskID != "" {
+			props["taskId"] = taskID
+		}
+		if projectID := strings.TrimSpace(strArg(args, "projectId")); projectID != "" {
+			props["projectId"] = projectID
+		}
+		paneID := cmp.Or(strings.TrimSpace(strArg(args, "paneId")), strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID")))
+		if paneID != "" {
+			props["paneId"] = paneID
+		}
+		var (
+			rec domain.Record
+			err error
+		)
+		if slug != "" {
+			rec, err = d.store.Upsert(ctx, "page", slug, props)
+		} else {
+			rec, err = d.store.Create(ctx, "page", "", props)
+		}
+		if err != nil {
+			return Result{}, err
+		}
+		if taskID != "" {
+			_, _ = d.store.Relate(ctx, rec.Ref(), "attached_to", domain.Ref{Kind: "task", ID: taskID}, nil)
+		}
+		if projectID := strings.TrimSpace(strArg(args, "projectId")); projectID != "" {
+			_, _ = d.store.Relate(ctx, rec.Ref(), "in_project", domain.Ref{Kind: "project", ID: projectID}, nil)
+		}
+		if paneID != "" {
+			_, _ = d.store.Relate(ctx, rec.Ref(), "produced_by", domain.Ref{Kind: "pane", ID: paneID}, nil)
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created page %s (%s)", rec.Title(), rec.ID), Data: rec, UIEffect: "page.open"}, nil
+
+	case "page.update":
+		id := strings.TrimSpace(strArg(args, "id"))
+		if id == "" {
+			return Result{}, errors.New("page id is required")
+		}
+		patch := map[string]any{}
+		for _, k := range []string{"title", "body", "summary"} {
+			if raw, has := args[k]; has && raw != nil {
+				patch[k] = domain.FormatValue(raw)
+			}
+		}
+		if raw, has := args["kind"]; has && raw != nil {
+			patch["pageKind"] = domain.FormatValue(raw)
+		}
+		if rawBlocks, has := args["blocks"]; has && rawBlocks != nil {
+			patch["blocks"] = parseBlocksArg(rawBlocks)
+		}
+		for _, k := range []string{"pinned", "unread"} {
+			if raw, has := args[k]; has && raw != nil {
+				patch[k] = boolArg(args, k, false)
+			}
+		}
+		rec, err := d.store.Patch(ctx, domain.Ref{Kind: "page", ID: id}, patch)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Updated page %s (%s)", rec.Title(), rec.ID), Data: rec}, nil
+
+	case "page.list":
+		recs, err := d.store.List(ctx, domain.Query{Kind: "page", Limit: 500})
+		if err != nil {
+			return Result{}, err
+		}
+		taskFilter := strings.TrimSpace(strArg(args, "taskId"))
+		projFilter := strings.TrimSpace(strArg(args, "projectId"))
+		pinnedOnly := boolArg(args, "pinnedOnly", false)
+		out := make([]domain.Record, 0, len(recs))
+		for _, rec := range recs {
+			if rec.BoolProp("archived") {
+				continue
+			}
+			if pinnedOnly && !rec.BoolProp("pinned") {
+				continue
+			}
+			if taskFilter != "" && rec.StringProp("taskId") != taskFilter {
+				continue
+			}
+			if projFilter != "" && rec.StringProp("projectId") != projFilter {
+				continue
+			}
+			out = append(out, rec)
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%d page(s)", len(out)), Data: out}, nil
+
+	case "page.open":
+		id := strings.TrimSpace(strArg(args, "id"))
+		if id == "" {
+			return Result{ActionID: actionID, Message: "Open custom pages picker", UIEffect: "page.open"}, nil
+		}
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "page", ID: id})
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Opened page %s", rec.Title()), Data: rec, UIEffect: "page.open"}, nil
 
 	case "agent.event":
 		paneID := strArg(args, "pane")
@@ -2437,6 +2568,20 @@ func RecordCopyText(rec domain.Record) string {
 	default:
 		return cmp.Or(rec.StringProp("body"), rec.StringProp("value"), rec.Title())
 	}
+}
+
+func parseBlocksArg(raw any) any {
+	if s, ok := raw.(string); ok {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return []any{}
+		}
+		var parsed any
+		if err := json.Unmarshal([]byte(s), &parsed); err == nil {
+			return parsed
+		}
+	}
+	return raw
 }
 
 func removeDate(raw any, target string) ([]string, bool) {
