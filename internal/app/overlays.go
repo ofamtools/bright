@@ -569,7 +569,11 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			start = cur - maxRows + 1
 		}
 		if len(filtered) == 0 {
-			a.screen.DrawText(x+1, y, iw-2, "No matching items.", pal.Muted, pal.Surface, vt.AttrItalic)
+			msg := "No matching items."
+			if a.ui.picker != nil && len(a.ui.picker.createKinds) > 0 {
+				msg = createEmptyHint(msg, a.ui.picker.createKinds, a.ui.overlayBuf.String())
+			}
+			a.screen.DrawTruncated(x+1, y, iw-2, msg, pal.Muted, pal.Surface, vt.AttrItalic)
 		}
 		rendered := 0
 		for i := start; i < len(filtered) && i < start+maxRows; i++ {
@@ -612,11 +616,14 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
 		}
 		if a.ui.overlayInsert {
+			footer := "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter select · esc normal"
 			if a.ui.picker != nil && (a.ui.picker.canDrill || a.ui.picker.parent != nil) {
-				a.screen.DrawTruncated(x, footerY, iw, "type filter · ctrl+r mode · ↑↓/ctrl+n/p · enter open · esc normal (h/l nav)", pal.Muted, pal.Surface, 0)
-			} else {
-				a.screen.DrawTruncated(x, footerY, iw, "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter select · esc normal", pal.Muted, pal.Surface, 0)
+				footer = "type filter · ctrl+r mode · ↑↓/ctrl+n/p · enter open · esc normal (h/l nav)"
 			}
+			if a.ui.picker != nil {
+				footer += createFooterSuffix(a.ui.picker.createKinds, true)
+			}
+			a.screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
 		} else {
 			footer := "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter select · esc close"
 			if a.ui.picker != nil {
@@ -628,6 +635,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 				case a.ui.picker.parent != nil:
 					footer = "j/k move · enter select · h back · i or / filter · m mode · esc close"
 				}
+				footer += createFooterSuffix(a.ui.picker.createKinds, false)
 			}
 			a.screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
 		}
@@ -765,7 +773,6 @@ func (a *App) drillPicker(keepInsert bool) bool {
 	}
 	a.ui.overlayInsert = keepInsert
 	fn(chosen)
-	// If callback pushed a child picker, ensure its insert mode matches caller intent.
 	if a.ui.overlay == overlayPicker && a.ui.picker != nil && a.ui.picker != prev {
 		a.ui.overlayInsert = keepInsert
 	}
@@ -860,8 +867,12 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 				return
 			}
 			a.saveOverlayInputDraft()
+			cancelFn := a.ui.dialog.onCancel
 			a.ui.overlay = overlayNone
 			a.ui.dialog = nil
+			if cancelFn != nil {
+				cancelFn()
+			}
 			return
 		}
 		if k.Name == "alt+enter" || k.Name == "shift+enter" || k.Name == "ctrl+j" {
@@ -895,8 +906,12 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		}
 		if k.Name == "q" {
 			a.saveOverlayInputDraft()
+			cancelFn := a.ui.dialog.onCancel
 			a.ui.overlay = overlayNone
 			a.ui.dialog = nil
+			if cancelFn != nil {
+				cancelFn()
+			}
 			return
 		}
 		switch k.Name {
@@ -966,6 +981,11 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			a.closePicker()
 			return
 		}
+		if k.Name == "ctrl+s" || k.Name == "alt+n" {
+			if a.triggerPickerCreate(a.ui.picker) {
+				return
+			}
+		}
 		if k.Name == "enter" {
 			if len(items) > 0 {
 				if a.ui.picker.canDrill {
@@ -987,6 +1007,8 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		switch k.Name {
 		case "i", "a", "A", "/":
 			a.ui.overlayInsert = true
+		case "n":
+			a.triggerPickerCreate(a.ui.picker)
 		case "q":
 			a.closePicker()
 		}

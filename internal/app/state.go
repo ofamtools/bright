@@ -98,6 +98,7 @@ type inputDialog struct {
 	bodyScroll int
 	buf        *textedit.Buffer
 	onSubmit   func(val string)
+	onCancel   func()
 }
 
 type pickerItem struct {
@@ -109,15 +110,17 @@ type pickerItem struct {
 }
 
 type pickerDialog struct {
-	title    string
-	hint     string
-	items    []pickerItem
-	onSelect func(item pickerItem)
-	nested   bool
-	parent   *pickerDialog
-	parentQ  string
-	parentIx int
-	canDrill bool
+	title           string
+	hint            string
+	items           []pickerItem
+	onSelect        func(item pickerItem)
+	nested          bool
+	parent          *pickerDialog
+	parentQ         string
+	parentIx        int
+	canDrill        bool
+	createKinds     []string
+	createRefFormat bool
 }
 
 type focusItem struct {

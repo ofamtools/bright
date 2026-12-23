@@ -235,11 +235,6 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 		}
 	}
 
-	if len(items) == 0 {
-		a.setStatus("No attachable items found yet", false)
-		return
-	}
-
 	targetRef := rec.Ref()
 	a.ui.overlay = overlayForm
 	a.ui.overlayInsert = true
@@ -257,6 +252,11 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 		closePicker()
 	}
 	dd := newFormDropdown(-1, title, true, false, items, sel, 0, confirm, closePicker)
+	if rec.Kind == "project" || rec.Kind == "task" {
+		dd.enableCreateKinds(true, "document", "link")
+	} else {
+		dd.enableCreateKinds(true, "project", "task")
+	}
 	dd.setFilterMode(a.activeModalFilterMode())
 	a.ui.form = &recordForm{
 		rec:      rec,
@@ -286,11 +286,7 @@ func (a *App) openContextTargetChooser() {
 			color:  "amber",
 		})
 	}
-	if len(items) == 0 {
-		a.setStatus("Create a project or task first to attach context", true)
-		return
-	}
-	a.openPicker("Attach Context to Project or Task", "Choose target project or task", items, func(chosen pickerItem) {
+	a.openPicker("Attach Context to Project or Task", "Choose target project or task (or create a new one)", items, func(chosen pickerItem) {
 		k, id, ok := strings.Cut(chosen.id, ":")
 		if !ok {
 			return
@@ -299,6 +295,7 @@ func (a *App) openContextTargetChooser() {
 			a.openContextAttachPicker(rec, true)
 		}
 	})
+	a.enablePickerCreateRef("project", "task")
 }
 
 func (a *App) allContextRecords() []domain.Record {

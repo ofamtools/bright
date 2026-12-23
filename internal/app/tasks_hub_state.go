@@ -425,7 +425,8 @@ func (a *App) pickHubTarget(t domain.Record) {
 		}
 	}
 	items = append(items, pickerItem{id: "__new__", label: "New " + cmp.Or(t.StringProp("harness"), a.defaultHarness()) + " pane", detail: "Spawn fresh session"})
-	a.openPicker("Target for "+t.Title(), "Choose an agent", append(items, other...), func(it pickerItem) { a.ui.hubTargets[t.ID] = it.id })
+	a.openPicker("Target for "+t.Title(), "Choose an agent or type title to spawn & target", append(items, other...), func(it pickerItem) { a.ui.hubTargets[t.ID] = it.id })
+	a.enablePickerCreate("pane")
 }
 
 func (a *App) hubHistoryStep(delta int) {

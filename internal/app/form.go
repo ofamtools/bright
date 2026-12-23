@@ -38,21 +38,23 @@ type formField struct {
 }
 
 type formDropdown struct {
-	fieldIdx     int
-	title        string
-	multiSelect  bool
-	allowCreate  bool
-	createPrefix string
-	createBadge  string
-	createColor  string
-	items        []pickerItem
-	selected     map[string]bool
-	buf          *textedit.Buffer
-	idx          int
-	insertMode   bool
-	mode         filterMode
-	onConfirm    func(chosen []string)
-	onCancel     func()
+	fieldIdx        int
+	title           string
+	multiSelect     bool
+	allowCreate     bool
+	createPrefix    string
+	createBadge     string
+	createColor     string
+	createKinds     []string
+	createRefFormat bool
+	items           []pickerItem
+	selected        map[string]bool
+	buf             *textedit.Buffer
+	idx             int
+	insertMode      bool
+	mode            filterMode
+	onConfirm       func(chosen []string)
+	onCancel        func()
 }
 
 func (a *App) enumWidgetMode() string {
@@ -379,6 +381,9 @@ func (a *App) openFormDropdown(f *recordForm, fieldIdx int, multi bool) {
 	}
 
 	f.dropdown = newFormDropdown(fieldIdx, title, multi, false, items, sel, startIdx, nil, nil)
+	if fld.propType == domain.PropRef && fld.targetKind != "" {
+		f.dropdown.enableCreateKinds(false, fld.targetKind)
+	}
 	f.dropdown.setFilterMode(a.activeModalFilterMode())
 	a.ui.overlayInsert = true
 }
@@ -451,6 +456,23 @@ func (d *formDropdown) setCreateStyle(prefix, badge, color string) {
 	d.createPrefix = prefix
 	d.createBadge = badge
 	d.createColor = color
+}
+
+func (d *formDropdown) enableCreateKinds(refFormat bool, kinds ...string) {
+	d.createKinds = sanitizeCreateKinds(kinds)
+	d.createRefFormat = refFormat
+}
+
+func (d *formDropdown) createKindList() []string { return d.createKinds }
+func (d *formDropdown) isCreateRefFormat() bool  { return d.createRefFormat }
+
+func (d *formDropdown) addCreatedItem(it pickerItem, autoSelect bool) {
+	d.items = append(d.items, it)
+	if autoSelect {
+		d.selected[it.id] = true
+	}
+	d.buf.Clear()
+	d.resetCursor()
 }
 
 func (d *formDropdown) createMeta() (prefix, badge, color string) {

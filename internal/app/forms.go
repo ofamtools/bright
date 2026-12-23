@@ -308,6 +308,9 @@ func (a *App) actionForm(id string, args map[string]any) {
 				}
 				d.submit(map[string]any{f.name: v})
 			})
+			if f.propType == domain.PropRef && f.targetKind != "" {
+				a.enablePickerCreate(f.targetKind)
+			}
 			return
 		}
 	}
@@ -489,6 +492,9 @@ func (a *App) structuredKey(k keymap.Key) {
 				items := a.fieldItems(field, d.required[field.name])
 				a.openPicker(field.label, "Choose value", items, func(it pickerItem) { a.setField(it.id) })
 				a.ui.picker.nested = true
+				if field.propType == domain.PropRef && field.targetKind != "" {
+					a.enablePickerCreate(field.targetKind)
+				}
 			default:
 				f.editingText = true
 				a.ui.overlayInsert = true
@@ -698,7 +704,11 @@ func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDrop
 
 	rendered := 0
 	if len(items) == 0 {
-		a.screen.DrawText(x, y, iw, "No matching options.", pal.Muted, pal.Surface, vt.AttrItalic)
+		msg := "No matching options."
+		if len(dd.createKindList()) > 0 {
+			msg = createEmptyHint(msg, dd.createKindList(), dd.filterBuffer().String())
+		}
+		a.screen.DrawTruncated(x, y, iw, msg, pal.Muted, pal.Surface, vt.AttrItalic)
 	} else {
 		for i := start; i < len(items) && i < start+avail; i++ {
 			it := items[i]
@@ -749,6 +759,7 @@ func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDrop
 	if !dd.isInsertMode() {
 		foot = "NORMAL · j/k move · m/ctrl+r mode · space toggle · enter confirm · i filter · esc back"
 	}
+	foot += createFooterSuffix(dd.createKindList(), dd.isInsertMode())
 	a.screen.DrawTruncated(x, box.Y+box.H-2, iw, foot, pal.Muted, pal.Surface, 0)
 }
 
@@ -766,6 +777,11 @@ func (a *App) handleFormDropdownKey(f *recordForm, k keymap.Key) {
 			cancel()
 		}
 		return
+	}
+	if k.Name == "ctrl+s" || k.Name == "alt+n" {
+		if a.triggerDropdownCreate(f, dd) {
+			return
+		}
 	}
 	if k.Name == "enter" {
 		created, chosen, single, ok := dd.confirmCurrent()
@@ -810,5 +826,7 @@ func (a *App) handleFormDropdownKey(f *recordForm, k keymap.Key) {
 	case "i", "a", "/":
 		dd.enterInsertMode()
 		a.ui.overlayInsert = true
+	case "n":
+		a.triggerDropdownCreate(f, dd)
 	}
 }

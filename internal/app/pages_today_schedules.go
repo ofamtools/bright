@@ -345,9 +345,10 @@ func (a *App) openAddTaskToTodayPicker() {
 			color:  "amber",
 		})
 	}
-	a.openPicker("Add Task to Today ("+today+")", "Pick a task to mark for Today", items, func(item pickerItem) {
+	a.openPicker("Add Task to Today ("+today+")", "Pick a task or type a new task title to create & add to Today", items, func(item pickerItem) {
 		a.runAction("task.mark_today", map[string]any{"id": item.id})
 	})
+	a.enablePickerCreate("task")
 }
 
 func (a *App) toggleTaskToday(tk domain.Record) {

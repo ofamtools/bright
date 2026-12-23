@@ -728,9 +728,9 @@ func (a *App) openRelatePicker(from domain.Record) {
 				color:  a.nounColorName(r.Kind),
 			})
 		}
-		hint := "Pick target record (Enter / l choose edge · h back to nouns)"
+		hint := "Pick target record or type new title to create & relate (Enter / l edge · h nouns)"
 		if len(recItems) == 0 {
-			hint = "No " + nounItem.label + " records yet · press h to go back to nouns"
+			hint = "No " + nounItem.label + " yet · pick + New " + toKind + "… or type title (h back to nouns)"
 		}
 		a.pushPicker("Relate "+from.Title()+" -> "+nounItem.label, hint, recItems, true, a.ui.overlayInsert, func(chosen pickerItem) {
 			toID := chosen.id
@@ -753,6 +753,7 @@ func (a *App) openRelatePicker(from domain.Record) {
 				})
 			})
 		})
+		a.enablePickerCreate(toKind)
 	})
 }
 

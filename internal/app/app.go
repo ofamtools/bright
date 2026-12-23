@@ -1535,7 +1535,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 	case "link.attach_task":
 		if ok && rec.Kind == "link" {
-			a.openPicker("Attach to task", "Choose task", a.taskPickerItems(false), func(it pickerItem) { a.runAction(actionID, map[string]any{"id": rec.ID, "taskId": it.id}) })
+			a.openPicker("Attach to task", "Choose task (or type new task title to create & assign)", a.taskPickerItems(false), func(it pickerItem) { a.runAction(actionID, map[string]any{"id": rec.ID, "taskId": it.id}) })
+			a.enablePickerCreate("task")
 			return
 		}
 	case "pane.spawn":
@@ -1564,9 +1565,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		if !ok || rec.Kind != "pane" {
 			return
 		}
-		a.openPicker("Assign Task to "+rec.Title(), "Fuzzy search tasks", a.taskPickerItems(false), func(it pickerItem) {
+		a.openPicker("Assign Task to "+rec.Title(), "Fuzzy search tasks (or type new task title to create & assign)", a.taskPickerItems(false), func(it pickerItem) {
 			a.runAction("pane.assign_task", map[string]any{"id": rec.ID, "taskId": it.id})
 		})
+		a.enablePickerCreate("task")
 		return
 
 	case "turn.reply":
@@ -1598,10 +1600,6 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 		pipes := a.ui.cache.pipelines
-		if len(pipes) == 0 {
-			a.setStatus("No reusable pipelines defined yet — add one on Pipelines page", true)
-			return
-		}
 		items := make([]pickerItem, 0, len(pipes))
 		for _, p := range pipes {
 			steps := pipeline.LoadSteps(context.Background(), a.store, p)
@@ -1615,11 +1613,12 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		taskID := rec.ID
 		taskTitle := rec.Title()
-		a.openPicker("Run Pipeline on "+truncateTitle(taskTitle, 32), "Fuzzy search reusable pipelines (Enter to launch)", items, func(chosen pickerItem) {
+		a.openPicker("Run Pipeline on "+truncateTitle(taskTitle, 32), "Fuzzy search reusable pipelines (or type new name to create & run)", items, func(chosen pickerItem) {
 			a.pipeline.RunAsyncForTask(chosen.id, taskID)
 			a.ui.page = pagePipelines
 			a.setStatus("Started "+chosen.label+" on "+truncateTitle(taskTitle, 28), false)
 		})
+		a.enablePickerCreate("pipeline")
 		return
 
 	case "pipeline.run":
@@ -2495,7 +2494,7 @@ func (a *App) openTaskPickerForFeed() {
 		detail: "Send without linking a task (resets to none after submit)",
 		color:  "muted",
 	}}, a.taskPickerItems(false)...)
-	a.openPicker("Pick Task for Prompt", "Choose None or fuzzy-filter tasks (resets after submit)", items, func(it pickerItem) {
+	a.openPicker("Pick Task for Prompt", "Choose None, pick a task, or type a new task title (resets after submit)", items, func(it pickerItem) {
 		a.ui.composerTaskID = it.id
 		if it.id == "" {
 			a.setStatus("Feed task -> none", false)
@@ -2503,6 +2502,7 @@ func (a *App) openTaskPickerForFeed() {
 			a.setStatus("Feed task -> "+strings.TrimSpace(it.label), false)
 		}
 	})
+	a.enablePickerCreate("task")
 }
 
 func (a *App) openTargetPickerForFeed() {
@@ -2522,7 +2522,7 @@ func (a *App) openTargetPickerForFeed() {
 			color:  p.Status,
 		})
 	}
-	a.openPicker("Pick Target Pane (1 prompt)", "Fuzzy search live panes (resets to New pane after send · r replies)", items, func(it pickerItem) {
+	a.openPicker("Pick Target Pane (1 prompt)", "Fuzzy search live panes or type title to spawn & target (resets after send)", items, func(it pickerItem) {
 		a.ui.composerTgt = it.id
 		if it.id == "" {
 			a.setStatus("Target -> New pane", false)
@@ -2530,6 +2530,7 @@ func (a *App) openTargetPickerForFeed() {
 			a.setStatus("Target -> "+it.label+" (1 prompt)", false)
 		}
 	})
+	a.enablePickerCreate("pane")
 }
 
 func (a *App) startFeedReply(rec domain.Record) {
