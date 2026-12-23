@@ -30,13 +30,86 @@ func (e *ErrReloadExec) Error() string {
 	return "reload exec: " + e.ExePath
 }
 
-var (
-	versionCacheMu      sync.Mutex
-	versionCache        = map[*App]buildinfo.VersionStatus{}
-	versionHarnessCache = map[*App][]mux.HarnessSpec{}
-	versionProbing      = map[*App]bool{}
-	versionProbeStarted = map[*App]bool{}
-)
+type aboutState struct {
+	mu              sync.Mutex
+	status          buildinfo.VersionStatus
+	hasStatus       bool
+	harnesses       []mux.HarnessSpec
+	probing         bool
+	probeStarted    bool
+	reexecRequested bool
+	reexecPath      string
+}
+
+func newAboutState() *aboutState { return &aboutState{} }
+
+func (s *aboutState) snapshot() (buildinfo.VersionStatus, []mux.HarnessSpec) {
+	s.mu.Lock()
+	st, ok := s.status, s.hasStatus
+	harnesses := append([]mux.HarnessSpec(nil), s.harnesses...)
+	s.mu.Unlock()
+	if !ok {
+		st = buildinfo.VersionStatus{Running: buildinfo.Current()}
+	}
+	return st, harnesses
+}
+
+func (s *aboutState) setCache(st buildinfo.VersionStatus, harnesses []mux.HarnessSpec) {
+	s.mu.Lock()
+	s.status = st
+	s.hasStatus = true
+	if harnesses != nil {
+		s.harnesses = append([]mux.HarnessSpec(nil), harnesses...)
+	}
+	s.mu.Unlock()
+}
+
+func (s *aboutState) claimFirstProbe() bool {
+	s.mu.Lock()
+	first := !s.probeStarted
+	s.probeStarted = true
+	s.mu.Unlock()
+	return first
+}
+
+func (s *aboutState) beginProbe() bool {
+	s.mu.Lock()
+	if s.probing {
+		s.mu.Unlock()
+		return false
+	}
+	s.probing = true
+	s.probeStarted = true
+	s.mu.Unlock()
+	return true
+}
+
+func (s *aboutState) finishProbe(st buildinfo.VersionStatus, harnesses []mux.HarnessSpec) {
+	s.mu.Lock()
+	s.status = st
+	s.hasStatus = true
+	s.harnesses = harnesses
+	s.probing = false
+	s.mu.Unlock()
+}
+
+func (s *aboutState) requestReload(exePath string) {
+	s.mu.Lock()
+	s.reexecRequested = true
+	s.reexecPath = exePath
+	s.mu.Unlock()
+}
+
+func (s *aboutState) reloadPath() (string, bool) {
+	s.mu.Lock()
+	ok := s.reexecRequested && s.reexecPath != ""
+	path := s.reexecPath
+	s.mu.Unlock()
+	if !ok {
+		return "", false
+	}
+	return path, true
+}
 
 func (a *App) ctxBG() context.Context {
 	return context.Background()
@@ -44,68 +117,37 @@ func (a *App) ctxBG() context.Context {
 
 // ReloadExecPath reports whether a local instance upgrade has requested binary re-exec.
 func (a *App) ReloadExecPath() (string, bool) {
-	if a == nil || a.ui == nil || !a.ui.reexecRequested || a.ui.reexecPath == "" {
+	if a == nil || a.about == nil {
 		return "", false
 	}
-	return a.ui.reexecPath, true
+	return a.about.reloadPath()
 }
 
 func (a *App) versionStatusSnapshot() (buildinfo.VersionStatus, []mux.HarnessSpec) {
-	versionCacheMu.Lock()
-	st, ok := versionCache[a]
-	harnesses := append([]mux.HarnessSpec(nil), versionHarnessCache[a]...)
-	versionCacheMu.Unlock()
-	if !ok {
-		st = buildinfo.VersionStatus{
-			Running: buildinfo.Current(),
-		}
-	}
-	return st, harnesses
+	return a.about.snapshot()
 }
 
 func (a *App) setVersionStatusCache(st buildinfo.VersionStatus, harnesses []mux.HarnessSpec) {
-	versionCacheMu.Lock()
-	versionCache[a] = st
-	if harnesses != nil {
-		versionHarnessCache[a] = append([]mux.HarnessSpec(nil), harnesses...)
-	}
-	versionCacheMu.Unlock()
+	a.about.setCache(st, harnesses)
 }
 
 func (a *App) ensureVersionProbeStarted() {
-	versionCacheMu.Lock()
-	started := versionProbeStarted[a]
-	if !started {
-		versionProbeStarted[a] = true
-	}
-	versionCacheMu.Unlock()
-	if !started {
+	if a.about.claimFirstProbe() {
 		a.refreshVersionStatusAsync()
 	}
 }
 
 func (a *App) refreshVersionStatusAsync() {
-	versionCacheMu.Lock()
-	if versionProbing[a] {
-		versionCacheMu.Unlock()
+	if !a.about.beginProbe() {
 		return
 	}
-	versionProbing[a] = true
-	versionProbeStarted[a] = true
-	versionCacheMu.Unlock()
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 		defer cancel()
 
 		st, harnesses := a.probeVersionStatus(ctx)
-
-		versionCacheMu.Lock()
-		versionCache[a] = st
-		versionHarnessCache[a] = harnesses
-		delete(versionProbing, a)
-		versionCacheMu.Unlock()
-
+		a.about.finishProbe(st, harnesses)
 		a.markDirty()
 	}()
 }
@@ -493,8 +535,7 @@ func (a *App) triggerLocalUpgrade() (string, error) {
 		}
 	}
 
-	a.ui.reexecRequested = true
-	a.ui.reexecPath = exePath
+	a.about.requestReload(exePath)
 	a.quit.Store(true)
 
 	verLabel := cmp.Or(installed.Version, buildinfo.Current().Version)
