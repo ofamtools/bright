@@ -83,6 +83,7 @@ func (h *pageHost) page(id pageID) (page.Page, bool) {
 	return p, ok
 }
 
+func (h *pageHost) resetDialog(d dialog)                   { h.dialogs.reset(d) }
 func (h *pageHost) pushDialog(d dialog, shown overlayKind) { h.dialogs.push(d, shown) }
 func (h *pageHost) popDialog() overlayKind                 { return h.dialogs.pop() }
 func (h *pageHost) popDialogEntry() (dialog, overlayKind)  { return h.dialogs.popEntry() }

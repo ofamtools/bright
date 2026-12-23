@@ -91,7 +91,7 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 		CreateColor:  "cyan",
 		Items:        items,
 		Selected:     sel,
-	}, func(chosen []string) {
+	}, false, func(chosen []string) {
 		a.runAction("project.assign", map[string]any{
 			"kind":     targetRef.Kind,
 			"id":       targetRef.ID,
@@ -242,7 +242,7 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 		RefFormat:   true,
 		Items:       items,
 		Selected:    sel,
-	}, func(chosen []string) {
+	}, false, func(chosen []string) {
 		a.runAction("context.attach", map[string]any{
 			"targetKind": targetRef.Kind,
 			"targetId":   targetRef.ID,
