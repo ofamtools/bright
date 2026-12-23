@@ -298,7 +298,7 @@ func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
 		return
 	}
 	if updated, ok := res.Data.(domain.Record); ok {
-		a.tellModal(form.SyncRecord(updated))
+		a.tellOpenModal(form.SyncRecord(updated))
 	}
 	a.setStatus(res.Message, false)
 	a.refreshCacheIfNeeded()
@@ -312,7 +312,7 @@ func (a *App) applyFormField(idx int, v any) {
 	if idx < 0 {
 		idx = fp.FieldIndex()
 	}
-	a.tellModal(form.SetField(idx, v))
+	a.tellOpenModal(form.SetField(idx, v))
 	if !fp.IsDraft() {
 		fields := fp.Fields()
 		if idx >= 0 && idx < len(fields) {

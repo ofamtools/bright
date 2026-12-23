@@ -91,6 +91,7 @@ func (h *pageHost) dialogTop(shown overlayKind) (dialog, bool) {
 	return h.dialogs.top(shown)
 }
 func (h *pageHost) dialogAnswer(p page.Page) func(any)           { return h.dialogs.answerOf(p) }
+func (h *pageHost) dialogHolds(kind overlayKind) bool            { return h.dialogs.holds(kind) }
 func (h *pageHost) topForm(shown overlayKind) (*form.Page, bool) { return h.dialogs.topForm(shown) }
 
 func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
@@ -438,7 +439,7 @@ func (a *App) modalKey(name, mode string) bool {
 	guards := a.keyGuards()
 	maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
 	if k, ok := a.hosted.modalKey(kind, name, mode, guards); ok {
-		a.tellModal(k.Intent)
+		a.tellOpenModal(k.Intent)
 	} else if guards["leader"] == "true" {
 		a.do(p, page.Command{Name: "clear_leader"})
 	}
@@ -501,7 +502,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		Terminal: func(t page.Terminal) { a.drawModalTerminal(t, pal) },
 		Inset:    a.replyInset(replyInCard, pal),
 	}, newPageSnapshot(a))
-	if a.dialogOpen() && kind != overlayForm {
+	if a.dialogOpen() && kind != overlayForm && kind != overlayConfirm {
 		a.drawPrefix(box, pal)
 	}
 	return true
@@ -571,7 +572,7 @@ func (a *App) pasteSearch(text string) {
 // its search box while that is open, or else to the text it is editing.
 func (a *App) pageType(r rune) {
 	if a.dialogOpen() {
-		a.tellModal(page.Type{Rune: r})
+		a.tellOpenModal(page.Type{Rune: r})
 		return
 	}
 	if a.ui.overlay == overlayTasks {
@@ -587,7 +588,7 @@ func (a *App) pageType(r rune) {
 
 func (a *App) pageEdit(op string) {
 	if a.dialogOpen() {
-		a.tellModal(page.Edit{Op: op})
+		a.tellOpenModal(page.Edit{Op: op})
 		return
 	}
 	if a.ui.overlay == overlayTasks {

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"bright/internal/keymap"
+	"bright/internal/page/confirm"
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
 )
@@ -41,6 +42,19 @@ func formPage(a *App) (*form.Page, bool) {
 
 func dropdownPage(a *App) (*form.Dropdown, bool) {
 	return a.activeDropdownPage()
+}
+
+func confirmPage(a *App) *confirm.Dialog {
+	p, ok := a.hosted.modal(a.ui.overlay)
+	if !ok || a.ui.overlay != overlayConfirm {
+		return nil
+	}
+	c, _ := p.(*confirm.Dialog)
+	return c
+}
+
+func dialogHeld(a *App, kind overlayKind) bool {
+	return a.hosted.dialogHolds(kind)
 }
 
 func TestInputDialogKeepsTextThatWasNotSent(t *testing.T) {

@@ -346,7 +346,7 @@ func TestTagDropdownTogglesAndCreates(t *testing.T) {
 		t.Errorf("tags changed before confirming: %q", h.tags())
 	}
 	h.press("enter")
-	if h.a.ui.overlay != overlayNone || h.a.dialogOpen() || h.a.ui.overlayInsert {
+	if h.a.ui.overlay != overlayNone || dialogHeld(h.a, overlayForm) || h.a.ui.overlayInsert {
 		t.Fatalf("enter must close the tag picker, overlay=%q", h.a.ui.overlay)
 	}
 	if got, want := h.tags(), []string{"blocked", "made-by-enter", "made-by-tab"}; !slices.Equal(got, want) {
@@ -474,7 +474,7 @@ func TestCancellingTheTagPickerDiscardsChecks(t *testing.T) {
 			h := openTags(t, "urgent")
 			h.text("blocked")
 			h.press("tab", "esc", last)
-			if h.a.ui.overlay != overlayNone || h.a.dialogOpen() || h.a.ui.overlayInsert {
+			if h.a.ui.overlay != overlayNone || dialogHeld(h.a, overlayForm) || h.a.ui.overlayInsert {
 				t.Fatalf("%s must close the tag picker, overlay=%q", last, h.a.ui.overlay)
 			}
 			if !slices.Equal(h.tags(), []string{"urgent"}) {

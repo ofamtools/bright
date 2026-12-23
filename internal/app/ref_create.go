@@ -17,7 +17,7 @@ import (
 // to the active picker, passing the newly created record's ID.
 func (a *App) enablePickerCreate(kinds ...string) {
 	if a.ui.overlay == overlayPicker && a.dialogOpen() {
-		a.tellModal(picker.AllowCreate(kinds, false))
+		a.tellOpenModal(picker.AllowCreate(kinds, false))
 	}
 }
 
@@ -25,7 +25,7 @@ func (a *App) enablePickerCreate(kinds ...string) {
 // to the active picker, passing "kind:id" for mixed-kind pickers.
 func (a *App) enablePickerCreateRef(kinds ...string) {
 	if a.ui.overlay == overlayPicker && a.dialogOpen() {
-		a.tellModal(picker.AllowCreate(kinds, true))
+		a.tellOpenModal(picker.AllowCreate(kinds, true))
 	}
 }
 
@@ -243,7 +243,7 @@ func (a *App) triggerDropdownCreate(req form.DropdownCreate) {
 				it.Badge = "TASK"
 				it.Color = "amber"
 			}
-			a.tellModal(form.AddDropdownItem(it, true))
+			a.tellOpenModal(form.AddDropdownItem(it, true))
 			a.setStatus("Created & selected "+rec.Kind+" "+rec.Title()+" (Enter to save)", false)
 			return
 		}

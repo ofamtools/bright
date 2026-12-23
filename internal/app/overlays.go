@@ -252,22 +252,13 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	}
 	box := a.modalBox(r)
 	a.ui.overlayRect = box
-	borderCol := pal.Focus
-	if a.ui.overlay == overlayConfirm && a.confirm != nil {
-		borderCol = a.confirm.Accent(pal)
-	}
-	a.screen.DrawBox(box, borderCol, pal.Surface, true)
+	a.screen.DrawBox(box, pal.Focus, pal.Surface, true)
 	x := box.X + 2
 	iw := box.W - 4
 	y := box.Y + 1
 	footerY := box.Y + box.H - 2
 
 	switch a.ui.overlay {
-	case overlayConfirm:
-		if a.confirm != nil {
-			a.confirm.Draw(a.screen, box, pal)
-		}
-		return
 	case overlayPalette, overlayActions:
 		title := "Command Palette — 100% Catalog Parity (:)"
 		if a.ui.overlay == overlayActions {
@@ -422,9 +413,6 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		return
 	}
 	switch a.ui.overlay {
-	case overlayConfirm:
-		a.handleConfirmKey(k)
-		return
 	case overlayTasks:
 		mode := "normal"
 		if a.ui.overlayInsert {
