@@ -78,6 +78,10 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		a.drawTagChips(x, y, x+w, tags, pal)
 		y++
 	}
+	if projs := a.projectsForRecord(rec.Ref()); len(projs) > 0 {
+		a.drawProjectChips(x, y, x+w, rec.Ref(), pal)
+		y++
+	}
 	y++
 
 	// Active Emacs Minor Modes for this inspected element
@@ -97,11 +101,15 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		if shown >= 6 || y >= r.Y+r.H-8 {
 			break
 		}
-		if !strings.HasPrefix(b.Mode, "minor.") && b.Action != "record.set" && b.Action != "record.delete" {
+		if !strings.HasPrefix(b.Mode, "minor.") && b.Action != "record.set" && b.Action != "record.delete" && b.Action != "project.capture" {
 			continue
 		}
+		lbl := b.Label
+		if b.Action == "project.capture" {
+			lbl = addToProjectLabel(rec.Kind)
+		}
 		a.screen.DrawText(x, y, 7, b.Key, pal.Amber, pal.Surface, vt.AttrBold)
-		a.screen.DrawTruncated(x+7, y, w-7, b.Label, pal.TextDim, pal.Surface, 0)
+		a.screen.DrawTruncated(x+7, y, w-7, lbl, pal.TextDim, pal.Surface, 0)
 		y++
 		shown++
 	}

@@ -100,6 +100,8 @@ type dataCache struct {
 	videos         []domain.Record
 	links          []domain.Record
 	documents      []domain.Record
+	contexts       []domain.Record
+	dirs           []domain.Record
 	snippets       []domain.Record
 	questions      []domain.Record
 	profiles       []domain.Record
@@ -191,6 +193,82 @@ func newUIState() *uiState {
 		},
 	}
 }
+
+func (c *dataCache) projectList() []domain.Record { return c.projects }
+func (c *dataCache) contextList() []domain.Record { return c.contexts }
+func (c *dataCache) dirList() []domain.Record     { return c.dirs }
+func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
+	c.contexts = contexts
+	c.dirs = dirs
+}
+func (c *dataCache) projectMembers(id string) map[domain.Ref]bool {
+	return c.projectSet[id]
+}
+func (c *dataCache) settingString(id, fallback string) string {
+	for _, s := range c.settings {
+		if s.ID == id {
+			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
+				return v
+			}
+		}
+	}
+	return fallback
+}
+func (c *dataCache) filterByProject(projFilter string) {
+	if projFilter == "" {
+		return
+	}
+	members := c.projectSet[projFilter]
+	keep := func(list []domain.Record) []domain.Record {
+		if len(members) == 0 {
+			return nil
+		}
+		out := make([]domain.Record, 0, len(list))
+		for _, r := range list {
+			if members[r.Ref()] {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	c.tasks = keep(c.tasks)
+	c.turns = keep(c.turns)
+	c.prs = keep(c.prs)
+	c.slackMsgs = keep(c.slackMsgs)
+	c.videos = keep(c.videos)
+	c.links = keep(c.links)
+	c.documents = keep(c.documents)
+	c.contexts = keep(c.contexts)
+	c.dirs = keep(c.dirs)
+	c.snippets = keep(c.snippets)
+	c.questions = keep(c.questions)
+	c.lanes = keep(c.lanes)
+	c.services = keep(c.services)
+	c.summaryReports = keep(c.summaryReports)
+	c.savedPanes = keep(c.savedPanes)
+	c.runs = keep(c.runs)
+	c.worktrees = keep(c.worktrees)
+}
+
+func (u *uiState) activeProject() string           { return u.activeProjectFilter }
+func (u *uiState) cachedProjects() []domain.Record { return u.cache.projectList() }
+func (u *uiState) cachedContexts() []domain.Record { return u.cache.contextList() }
+func (u *uiState) cachedDirs() []domain.Record     { return u.cache.dirList() }
+func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
+	return u.cache.projectMembers(id)
+}
+func (u *uiState) settingString(id, fallback string) string {
+	return u.cache.settingString(id, fallback)
+}
+
+func (a *App) activeProjectID() string {
+	if p := strings.TrimSpace(a.ui.activeProject()); p != "" {
+		return p
+	}
+	return strings.TrimSpace(a.ui.settingString("project.active", ""))
+}
+
+func (a *App) cachedProjects() []domain.Record { return a.ui.cachedProjects() }
 
 // activeSearchBuf is the search text of a page that does not keep its own: see searchBox.
 func (a *App) activeSearchBuf() *textedit.Buffer {
@@ -299,22 +377,6 @@ func (a *App) refreshCacheIfNeeded() {
 			return strings.ToLower(c.itemProjs[ref][i].Title()) < strings.ToLower(c.itemProjs[ref][j].Title())
 		})
 	}
-	filterByProject := func(list []domain.Record) []domain.Record {
-		if projFilter == "" {
-			return list
-		}
-		members := c.projectSet[projFilter]
-		if len(members) == 0 {
-			return nil
-		}
-		out := make([]domain.Record, 0, len(list))
-		for _, r := range list {
-			if members[r.Ref()] {
-				out = append(out, r)
-			}
-		}
-		return out
-	}
 
 	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
 	c.turns, _ = a.store.List(ctx, domain.Query{Kind: "turn", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
@@ -326,6 +388,9 @@ func (a *App) refreshCacheIfNeeded() {
 	c.videos, _ = a.store.List(ctx, domain.Query{Kind: "video", Tag: tagFilter, IncludeArchived: showArchived})
 	c.links, _ = a.store.List(ctx, domain.Query{Kind: "link", Tag: tagFilter, IncludeArchived: showArchived})
 	c.documents, _ = a.store.List(ctx, domain.Query{Kind: "document", Tag: tagFilter, IncludeArchived: showArchived})
+	ctxRecs, _ := a.store.List(ctx, domain.Query{Kind: "context", Tag: tagFilter, IncludeArchived: showArchived})
+	dirRecs, _ := a.store.List(ctx, domain.Query{Kind: "dir", Tag: tagFilter, IncludeArchived: showArchived})
+	c.setProjectExtras(ctxRecs, dirRecs)
 	c.snippets, _ = a.store.List(ctx, domain.Query{Kind: "snippet", Tag: tagFilter, IncludeArchived: showArchived})
 	c.questions, _ = a.store.List(ctx, domain.Query{Kind: "question", Tag: tagFilter, IncludeArchived: showArchived})
 	c.profiles, _ = a.store.List(ctx, domain.Query{Kind: "profile", SortBy: "id", IncludeArchived: showArchived})
@@ -342,20 +407,7 @@ func (a *App) refreshCacheIfNeeded() {
 	c.lanes, _ = a.store.List(ctx, domain.Query{Kind: "lane", IncludeArchived: showArchived})
 	c.worktrees, _ = a.store.List(ctx, domain.Query{Kind: "worktree", IncludeArchived: showArchived})
 	c.savedPanes, _ = a.store.List(ctx, domain.Query{Kind: "pane", IncludeArchived: showArchived})
-	if projFilter != "" {
-		c.tasks = filterByProject(c.tasks)
-		c.turns = filterByProject(c.turns)
-		c.prs = filterByProject(c.prs)
-		c.slackMsgs = filterByProject(c.slackMsgs)
-		c.videos = filterByProject(c.videos)
-		c.links = filterByProject(c.links)
-		c.documents = filterByProject(c.documents)
-		c.snippets = filterByProject(c.snippets)
-		c.questions = filterByProject(c.questions)
-		c.lanes = filterByProject(c.lanes)
-		c.services = filterByProject(c.services)
-		c.summaryReports = filterByProject(c.summaryReports)
-	}
+	c.filterByProject(projFilter)
 	c.tracks = map[domain.Ref][]string{}
 	for _, group := range [][]domain.Record{c.lanes, c.runs} {
 		for _, rec := range group {
@@ -729,6 +781,11 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 	for _, d := range a.ui.cache.documents {
 		if match(d) {
 			out = append(out, d)
+		}
+	}
+	for _, cx := range a.ui.cachedContexts() {
+		if match(cx) {
+			out = append(out, cx)
 		}
 	}
 	for _, l := range a.ui.cache.links {

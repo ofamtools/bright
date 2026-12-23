@@ -106,7 +106,7 @@ func run(args []string) error {
 		return err
 	}
 	if len(rest) > 0 && rest[0] == "prime" {
-		fmt.Print(setup.FormatPrime(ctx, st, os.Getenv("BRIGHT_PANE_ID"), os.Getenv("BRIGHT_TASK_ID")))
+		fmt.Print(setup.FormatPrimeFor(ctx, st, os.Getenv("BRIGHT_PANE_ID"), os.Getenv("BRIGHT_TASK_ID"), os.Getenv("BRIGHT_PROJECT_ID")))
 		return nil
 	}
 	if demo {

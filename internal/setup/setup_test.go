@@ -113,3 +113,55 @@ func TestFormatPrimeIncludesTaskTreeAndLinkedPages(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillAndPrimeInformAgentOfCurrentProjectAndContext(t *testing.T) {
+	for _, want := range []string{"$BRIGHT_PROJECT_ID", "bright project context", "project.context", "important context"} {
+		if !strings.Contains(SkillMarkdown, want) {
+			t.Errorf("SkillMarkdown missing %q", want)
+		}
+	}
+	for _, want := range []string{"BRIGHT_PROJECT_ID", "bright project context", "project.context"} {
+		if !strings.Contains(PrimePointerBlock, want) {
+			t.Errorf("PrimePointerBlock missing %q", want)
+		}
+	}
+
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	proj, _ := st.Create(ctx, "project", "proj-core", map[string]any{
+		"title":       "Bright Core",
+		"icon":        "◈",
+		"cwd":         "/tmp/bright-core",
+		"description": "Zero-lag TUI agent orchestrator",
+	})
+	parentTask, _ := st.Create(ctx, "task", "tk-parent", map[string]any{"title": "Epic", "projectId": proj.ID})
+	childTask, _ := st.Create(ctx, "task", "tk-child", map[string]any{"title": "Subtask", "parentId": parentTask.ID})
+	ctxItem, _ := st.Create(ctx, "context", "ctx-1", map[string]any{
+		"title":     "Encapsulation Rules",
+		"body":      "Zero exported fields on stateful structs.",
+		"projectId": proj.ID,
+	})
+	_, _ = st.Relate(ctx, parentTask.Ref(), "in_project", proj.Ref(), nil)
+	_, _ = st.Relate(ctx, ctxItem.Ref(), "in_project", proj.Ref(), nil)
+
+	// Resolves project through parent task chain even when BRIGHT_PROJECT_ID is unset!
+	out := FormatPrimeFor(ctx, st, "pane-77", childTask.ID, "")
+	for _, want := range []string{
+		"proj-core",
+		"Bright Core",
+		"/tmp/bright-core",
+		"bright project context --id proj-core",
+		"project.context",
+		"Encapsulation Rules",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("FormatPrimeFor missing %q:\n%s", want, out)
+		}
+	}
+}

@@ -143,11 +143,132 @@ func (a *App) openProjectFilterPicker() {
 
 func isContextItemKind(kind string) bool {
 	switch kind {
-	case "link", "document", "pr", "snippet", "video", "question", "slack_message":
+	case "context", "page", "link", "document", "pr", "snippet", "video", "question", "slack_message", "command", "service", "repo", "worktree":
 		return true
 	default:
 		return false
 	}
+}
+
+// openTaskAssignPicker opens a multi-select fuzzy picker (`g K`) to assign ANY record
+// (built-in or custom noun) to one or more Tasks (many-to-many), with inline task creation.
+// When focused on a task, it opens a multi-select picker of ANY non-task record to assign to that task.
+func (a *App) openTaskAssignPicker(rec domain.Record) {
+	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
+		rec = fresh
+	}
+	targetRef := rec.Ref()
+
+	if rec.Kind == "task" {
+		items, sel := a.allTaskAssignableItems(rec)
+		a.openDropdownDialog(form.DropdownAsk{
+			FieldIdx:    -1,
+			Title:       "Assign Items -> " + truncateTitle(rec.Title(), 32),
+			MultiSelect: true,
+			CreateKinds: []string{"context", "document", "link"},
+			RefFormat:   true,
+			Items:       items,
+			Selected:    sel,
+		}, false, func(chosen []string) {
+			a.runAction("task.assign", map[string]any{
+				"kind":  "task",
+				"id":    targetRef.ID,
+				"items": chosen,
+			})
+		}, nil, nil)
+		return
+	}
+
+	tasks := a.taskTreeRecords()
+	items := make([]picker.Item, 0, len(tasks))
+	for _, tk := range tasks {
+		indent := strings.Repeat("  ", max(0, tk.IntProp("level")-1))
+		detail := cmp.Or(tk.StringProp("status"), "todo") + " · " + cmp.Or(tk.StringProp("priority"), "p1")
+		items = append(items, picker.Item{
+			ID:     tk.ID,
+			Label:  indent + "◆ " + tk.Title(),
+			Badge:  cmp.Or(tk.StringProp("status"), "todo"),
+			Detail: detail,
+			Color:  "amber",
+		})
+	}
+	sel := map[string]bool{}
+	if tid := strings.TrimSpace(rec.StringProp("taskId")); tid != "" {
+		sel[tid] = true
+	}
+	for _, tid := range a.linkedTaskIDs(rec.Ref()) {
+		sel[tid] = true
+	}
+
+	a.openDropdownDialog(form.DropdownAsk{
+		FieldIdx:    -1,
+		Title:       "Tasks for " + truncateTitle(rec.Title(), 36),
+		MultiSelect: true,
+		CreateKinds: []string{"task"},
+		Items:       items,
+		Selected:    sel,
+	}, false, func(chosen []string) {
+		a.runAction("task.assign", map[string]any{
+			"kind":  targetRef.Kind,
+			"id":    targetRef.ID,
+			"tasks": chosen,
+		})
+	}, nil, nil)
+}
+
+func (a *App) allTaskAssignableItems(taskRec domain.Record) ([]picker.Item, map[string]bool) {
+	ctx := context.Background()
+	showArchived := a.settingBool("ui.show_archived", false)
+	skipKind := map[string]bool{
+		"task": true, "noun": true, "setting": true, "theme": true,
+		"binding": true, "mode": true, "harness": true, "profile": true,
+		"step_signal": true, "tag": true,
+	}
+	var recs []domain.Record
+	seen := map[domain.Ref]bool{taskRec.Ref(): true}
+	for _, sc := range a.nounSchemas() {
+		if skipKind[sc.Kind] {
+			continue
+		}
+		list, _ := a.store.List(ctx, domain.Query{Kind: sc.Kind, IncludeArchived: showArchived})
+		for _, r := range list {
+			if seen[r.Ref()] {
+				continue
+			}
+			seen[r.Ref()] = true
+			recs = append(recs, r)
+		}
+	}
+	sort.SliceStable(recs, func(i, j int) bool {
+		if recs[i].Kind != recs[j].Kind {
+			return recs[i].Kind < recs[j].Kind
+		}
+		return strings.ToLower(recs[i].Title()) < strings.ToLower(recs[j].Title())
+	})
+	sel := map[string]bool{}
+	items := make([]picker.Item, 0, len(recs))
+	for _, r := range recs {
+		if r.StringProp("taskId") == taskRec.ID {
+			sel[r.Ref().String()] = true
+		} else {
+			for _, tid := range a.linkedTaskIDs(r.Ref()) {
+				if tid == taskRec.ID {
+					sel[r.Ref().String()] = true
+					break
+				}
+			}
+		}
+		icon, _, colName := a.nounStyle(r.Kind, render.DefaultPalette())
+		detail := cmp.Or(r.StringProp("url"), r.StringProp("path"), r.StringProp("command"), r.StringProp("status"), r.StringProp("runStatus"))
+		items = append(items, picker.Item{
+			ID:     r.Ref().String(),
+			Label:  r.Title(),
+			Badge:  icon + " " + strings.ToUpper(r.Kind),
+			Detail: truncateTitle(detail, 46),
+			Color:  colName,
+		})
+	}
+	return items, sel
 }
 
 // openContextAttachPicker opens a multi-select fuzzy search & filter picker (`g c`)
@@ -232,7 +353,7 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 	targetRef := rec.Ref()
 	createKinds := []string{"project", "task"}
 	if rec.Kind == "project" || rec.Kind == "task" {
-		createKinds = []string{"document", "link"}
+		createKinds = []string{"context", "document", "link", "dir"}
 	}
 	a.openDropdownDialog(form.DropdownAsk{
 		FieldIdx:    -1,
@@ -287,7 +408,7 @@ func (a *App) openContextTargetChooser() {
 func (a *App) allContextRecords() []domain.Record {
 	ctx := context.Background()
 	showArchived := a.settingBool("ui.show_archived", false)
-	kinds := []string{"page", "link", "document", "pr", "snippet", "video", "question", "slack_message"}
+	kinds := []string{"context", "page", "link", "document", "pr", "snippet", "video", "question", "slack_message", "command", "service", "dir", "repo", "worktree"}
 	var out []domain.Record
 	for _, k := range kinds {
 		list, _ := a.store.List(ctx, domain.Query{Kind: k, IncludeArchived: showArchived})
@@ -299,9 +420,21 @@ func (a *App) allContextRecords() []domain.Record {
 func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.Item {
 	ctx := context.Background()
 	showArchived := a.settingBool("ui.show_archived", false)
-	kinds := []string{"page", "link", "document", "pr", "snippet", "video", "question", "slack_message"}
+	var kinds []string
 	if includeWork {
-		kinds = append([]string{"task", "lane", "pipeline", "repo"}, kinds...)
+		// From a project, ANY non-system noun (built-in or custom, including tasks, panes, dirs, context, etc.) can be assigned!
+		skip := map[string]bool{
+			"project": true, "noun": true, "setting": true, "theme": true,
+			"binding": true, "mode": true, "harness": true, "profile": true,
+			"step_signal": true, "tag": true,
+		}
+		for _, sc := range a.nounSchemas() {
+			if !skip[sc.Kind] {
+				kinds = append(kinds, sc.Kind)
+			}
+		}
+	} else {
+		kinds = []string{"context", "page", "link", "document", "pr", "snippet", "video", "question", "slack_message", "command", "service", "dir", "repo", "worktree"}
 	}
 	var recs []domain.Record
 	for _, k := range kinds {

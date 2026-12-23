@@ -502,6 +502,10 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, "has_artifact", rec.Ref(), nil)
 		}
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(projID), domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pane", ID: paneID})
+		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
+			rec = fresh
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Registered service %s (%s)", rec.Title(), cmp.Or(url, "running")), Data: rec}, nil
 
 	case "service.list":

@@ -10,13 +10,34 @@ description: Interact with the bright TUI, multiplexer, SQLite data graph, custo
 # bright — Agent Playbook
 
 When ` + "`$BRIGHT_PANE_ID`" + ` is set, you are running inside a live **bright** terminal pane.
-Run ` + "`bright prime`" + ` at session start to inspect your live pane, active task tree, and linked artifacts.
+Run ` + "`bright prime`" + ` at session start to inspect your live pane, current project, active task tree, and linked artifacts.
 
 ## Environment Variables Injected Into Panes
 - ` + "`$BRIGHT_PANE_ID`" + ` — this pane's ID (auto-used as ` + "`paneId`" + ` on created pages/artifacts)
 - ` + "`$BRIGHT_TASK_ID`" + ` — active task ID (auto-used as ` + "`taskId`" + ` when set)
+- ` + "`$BRIGHT_PROJECT_ID`" + ` — current project ID (auto-inherited by newly created tasks, panes, pages, documents, context items, commands, services, and artifacts)
 - ` + "`$BRIGHT_BIN`" + ` — path to the installed ` + "`bright`" + ` binary
 - ` + "`$BRIGHT_RUN_ID`" + `, ` + "`$BRIGHT_STEP_ID`" + `, ` + "`$BRIGHT_ARTIFACTS_DIR`" + ` — set during pipeline stages
+
+## Current Project & Saved Context (Fetch at Session Start)
+Projects are a central organizing concept in **bright** and hold important saved context items (notes, instructions, directories, documents, links, snippets, commands, pages, and active tasks).
+
+When ` + "`$BRIGHT_PROJECT_ID`" + ` is set or ` + "`bright prime`" + ` reports an active project, **fetch the current project for important context before doing work**:
+` + "```bash" + `
+bright project context
+# or explicitly:
+bright project context --id "$BRIGHT_PROJECT_ID"
+# or via MCP:
+bright mcp call project.context '{}'
+` + "```" + `
+
+Save durable context, directories, or assignments back to the current project:
+` + "```bash" + `
+bright project add_context --title "Architecture Rules" --context-kind instruction --body "..." --pinned
+bright project add_dir --path ~/proj/my-repo
+bright project assign --kind task --id "$BRIGHT_TASK_ID" --add "$BRIGHT_PROJECT_ID"
+bright task assign --kind document --id <doc-id> --add "$BRIGHT_TASK_ID"
+` + "```" + `
 
 ## Custom TUI Pages (` + "`page`" + ` noun)
 Publish rich reports, audits, dashboards, or guides as first-class custom TUI pages (` + "`g v`" + ` or ` + "`g j`" + ` in bright):
@@ -59,6 +80,8 @@ bright page list --json
 Every catalog action works identically via ` + "`bright <noun> <verb> [--flag val]`" + ` and MCP (` + "`bright mcp serve`" + ` / ` + "`bright mcp call <action> '<json>'`" + `):
 
 - **Inspect catalog:** ` + "`bright help`" + ` · ` + "`bright mcp list`" + `
+- **Projects & saved context:** ` + "`bright project context`" + ` · ` + "`bright project add_context --title \"...\" --body \"...\"`" + ` · ` + "`bright project add_dir --path <dir>`" + ` · ` + "`bright project assign --kind <k> --id <id> --add <project>`" + `
+- **Assign anything to task:** ` + "`bright task assign --kind <k> --id <id> --add <task>`" + `
 - **Tasks & subtasks:** ` + "`bright task create --title \"...\"`" + ` · ` + "`bright task add_subtask --id <task> --title \"...\"`" + ` · ` + "`bright task complete --id <task>`" + `
 - **Questions (owner decisions):** ` + "`bright question ask --title \"...\" --details \"...\" --choices \"Option A,Option B\" --task-id \"$BRIGHT_TASK_ID\"`" + `
 - **Documents, links & snippets:** ` + "`bright record create --kind document --props '{\"title\":\"...\",\"body\":\"...\"}'`" + ` · ` + "`bright link attach_task --id <link> --task-id <task>`" + `
@@ -74,6 +97,7 @@ Every catalog action works identically via ` + "`bright <noun> <verb> [--flag va
 // global agent instruction files by `bright setup sync`.
 const PrimePointerBlock = `<!-- bright:begin -->
 ## Bright Live Guidance
-When ` + "`BRIGHT_PANE_ID`" + ` is set, run ` + "`bright prime`" + ` at session start for live pane, task tree, and CLI/MCP context.
-Run ` + "`bright skill`" + ` for the full bright playbook (custom TUI pages via ` + "`bright page create`" + `, questions, tasks, panes, and MCP).
+When ` + "`BRIGHT_PANE_ID`" + ` is set, run ` + "`bright prime`" + ` at session start for live pane, current project, task tree, and CLI/MCP context.
+When in a project (` + "`BRIGHT_PROJECT_ID`" + ` or shown by ` + "`bright prime`" + `), fetch it via ` + "`bright project context`" + ` (or MCP ` + "`project.context`" + `) for important saved project context.
+Run ` + "`bright skill`" + ` for the full bright playbook (projects, saved context, custom TUI pages via ` + "`bright page create`" + `, questions, tasks, panes, and MCP).
 <!-- bright:end -->`

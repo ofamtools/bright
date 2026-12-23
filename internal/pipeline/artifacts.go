@@ -35,6 +35,8 @@ type RunManifest struct {
 	PipelineID   string              `json:"pipelineId"`
 	TaskID       string              `json:"taskId,omitempty"`
 	TaskTitle    string              `json:"taskTitle,omitempty"`
+	ProjectID    string              `json:"projectId,omitempty"`
+	ProjectTitle string              `json:"projectTitle,omitempty"`
 	Task         *TaskManifest       `json:"task,omitempty"`
 	Cwd          string              `json:"cwd,omitempty"`
 	RepoID       string              `json:"repoId,omitempty"`
@@ -152,13 +154,69 @@ func ParseArtifactPaths(raw any) []string {
 	return out
 }
 
+func resolveRunProject(ctx context.Context, st *store.Store, taskID, pipelineID string) (string, string) {
+	if st == nil {
+		return "", ""
+	}
+	check := func(ref domain.Ref) (string, string) {
+		if ref.IsZero() {
+			return "", ""
+		}
+		if rec, err := st.Get(ctx, ref); err == nil {
+			if pid := strings.TrimSpace(rec.StringProp("projectId")); pid != "" {
+				if p, perr := st.Get(ctx, domain.Ref{Kind: "project", ID: pid}); perr == nil {
+					return p.ID, p.Title()
+				}
+			}
+		}
+		if rels, err := st.Related(ctx, ref, ""); err == nil {
+			for _, rel := range rels {
+				if rel.Edge != "in_project" && rel.Edge != "projectId" {
+					continue
+				}
+				other := rel.To
+				if other == ref {
+					other = rel.From
+				}
+				if other.Kind == "project" {
+					if p, perr := st.Get(ctx, other); perr == nil {
+						return p.ID, p.Title()
+					}
+				}
+			}
+		}
+		return "", ""
+	}
+	visited := map[string]bool{}
+	for tid := strings.TrimSpace(taskID); tid != "" && !visited[tid]; {
+		visited[tid] = true
+		if id, title := check(domain.Ref{Kind: "task", ID: tid}); id != "" {
+			return id, title
+		}
+		tk, err := st.Get(ctx, domain.Ref{Kind: "task", ID: tid})
+		if err != nil {
+			break
+		}
+		tid = strings.TrimSpace(tk.StringProp("parentId"))
+	}
+	if id, title := check(domain.Ref{Kind: "pipeline", ID: pipelineID}); id != "" {
+		return id, title
+	}
+	if envProj := strings.TrimSpace(os.Getenv("BRIGHT_PROJECT_ID")); envProj != "" {
+		if p, err := st.Get(ctx, domain.Ref{Kind: "project", ID: envProj}); err == nil {
+			return p.ID, p.Title()
+		}
+	}
+	return "", ""
+}
+
 // RegisterArtifacts stores each file path as a first-class `document` record connected to
 // the run, task, pane, worktree, and repo, and appends all paths to `run.artifacts`.
 func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, paneID, stepID string, paths []string) []string {
 	if st == nil || len(paths) == 0 {
 		return nil
 	}
-	var worktreeID, repoID string
+	var worktreeID, repoID, pipelineID string
 	var existingRunArts []string
 	var runRec domain.Record
 	hasRun := false
@@ -168,12 +226,14 @@ func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, pane
 			hasRun = true
 			worktreeID = r.StringProp("worktreeId")
 			repoID = r.StringProp("repoId")
+			pipelineID = r.StringProp("pipelineId")
 			if taskID == "" {
 				taskID = r.StringProp("taskId")
 			}
 			existingRunArts = ParseArtifactPaths(r.Props["artifacts"])
 		}
 	}
+	projID, _ := resolveRunProject(ctx, st, taskID, pipelineID)
 
 	seen := map[string]bool{}
 	for _, p := range existingRunArts {
@@ -230,6 +290,9 @@ func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, pane
 		}
 		if repoID != "" {
 			_, _ = st.Relate(ctx, domain.Ref{Kind: "repo", ID: repoID}, "has_artifact", docRec.Ref(), nil)
+		}
+		if projID != "" {
+			_, _ = st.Relate(ctx, docRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: projID}, nil)
 		}
 		registered = append(registered, p)
 		if !seen[p] {

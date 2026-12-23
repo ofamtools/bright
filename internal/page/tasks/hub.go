@@ -193,6 +193,29 @@ func hubIndex(s page.Snapshot) map[string]hubGroups {
 			}
 		}
 	}
+	// Include any other noun (page, context, command, service, slack_message, repo, worktree, custom nouns, etc.)
+	// assigned to a task so literally anything assigned to a task surfaces in the Task Hub!
+	skipKind := map[string]bool{
+		"task": true, "lane": true, "run": true, "pane": true, "turn": true,
+		"question": true, "document": true, "pr": true, "snippet": true, "link": true, "video": true,
+		"project": true, "tag": true, "noun": true, "setting": true, "theme": true, "binding": true,
+		"mode": true, "harness": true, "profile": true, "step": true, "step_signal": true, "summary_report": true,
+	}
+	for _, sc := range s.Schemas() {
+		if skipKind[sc.Kind] {
+			continue
+		}
+		for _, r := range s.Find(sc.Kind, "") {
+			ids := append([]string{r.StringProp("taskId")}, s.LinkedTasks(r.Ref())...)
+			if pid := r.StringProp("paneId"); pid != "" {
+				ids = append(ids, paneTasks[pid]...)
+			}
+			if rid := r.StringProp("runId"); rid != "" {
+				ids = append(ids, runTasks[rid]...)
+			}
+			add(2, r, ids...)
+		}
+	}
 	return index
 }
 

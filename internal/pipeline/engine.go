@@ -149,6 +149,15 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	if taskID != "" {
 		_, _ = e.store.Relate(ctx, runRec.Ref(), "tracks", domain.Ref{Kind: "task", ID: taskID}, nil)
 	}
+	projID, projTitle := resolveRunProject(ctx, e.store, taskID, pipelineID)
+	if projID != "" {
+		_, _ = e.store.Relate(ctx, runRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: projID}, nil)
+		if cwd == "" {
+			if pRec, perr := e.store.Get(ctx, domain.Ref{Kind: "project", ID: projID}); perr == nil && strings.TrimSpace(pRec.StringProp("cwd")) != "" {
+				cwd = pRec.StringProp("cwd")
+			}
+		}
+	}
 
 	runCtx, cancel := context.WithCancel(ctx)
 	advanceCh := make(chan string, 1)
@@ -170,6 +179,8 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		PipelineID:   pipelineID,
 		TaskID:       taskID,
 		TaskTitle:    taskTitle,
+		ProjectID:    projID,
+		ProjectTitle: projTitle,
 		Task:         taskSnap,
 		Cwd:          cwd,
 		ArtifactsDir: artifactsDir,
@@ -389,6 +400,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 	}
 	expandText := strings.NewReplacer(
 		"{{lastOutput}}", lastOutput, "{{taskId}}", taskID, "{{taskTitle}}", m.TaskTitle,
+		"{{projectId}}", m.ProjectID, "{{projectTitle}}", m.ProjectTitle,
 		"{{pipelineTitle}}", pipeTitle, "{{artifactsDir}}", m.ArtifactsDir,
 		"{{manifestPath}}", handoff.manifestPath, "{{prevOutputPath}}", handoff.prevOutputPath,
 		"{{artifactPaths}}", strings.Join(m.AllArtifacts, "\n"), "{{worktreePath}}", m.WorktreePath,
@@ -402,6 +414,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 		"BRIGHT_RUN_ID=" + runID,
 		"BRIGHT_STEP_ID=" + step.ID,
 		"BRIGHT_TASK_ID=" + taskID,
+		"BRIGHT_PROJECT_ID=" + m.ProjectID,
 		"BRIGHT_ARTIFACTS_DIR=" + m.ArtifactsDir,
 		"BRIGHT_MANIFEST=" + handoff.manifestPath,
 		"BRIGHT_STEP_OUTPUT=" + stepOutTarget,
@@ -496,6 +509,10 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 		}
 		stepToken := newStepToken()
 		prompt := expandText(step.Prompt)
+		if m.ProjectID != "" {
+			prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
+				m.ProjectTitle, m.ProjectID, m.ProjectID, prompt)
+		}
 		if handoff.stepIndex == 0 && m.WorktreePath == "" {
 			prompt += "\n\nGit Worktree Policy: If this pipeline changes code in a git repo, create an isolated git worktree first and register it with bright:\n" +
 				"  bright worktree register --path <worktree-path> --branch <branch>\n" +
@@ -535,6 +552,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 			HarnessSpec:   hSpec,
 			Cwd:           cwd,
 			TaskID:        taskID,
+			ProjectID:     m.ProjectID,
 			InitialPrompt: initialPrompt,
 			Env:           env,
 		})

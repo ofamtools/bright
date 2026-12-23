@@ -1003,6 +1003,57 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openProjectAssignPicker(rec)
 		return
 
+	case "project.capture":
+		if !ok {
+			a.setStatus("No focused record to add to project", true)
+			return
+		}
+		a.openAddToProjectModal(rec)
+		return
+
+	case "project.add_dir":
+		if ok && rec.Kind == "project" {
+			a.actionForm(actionID, map[string]any{"id": rec.ID})
+			return
+		}
+		if pid := a.activeProjectID(); pid != "" {
+			a.actionForm(actionID, map[string]any{"id": pid})
+			return
+		}
+
+	case "project.add_context":
+		if ok && rec.Kind == "project" {
+			a.actionForm(actionID, map[string]any{"id": rec.ID})
+			return
+		}
+		if pid := a.activeProjectID(); pid != "" {
+			a.actionForm(actionID, map[string]any{"id": pid})
+			return
+		}
+
+	case "project.context":
+		pid := domain.FormatValue(args["id"])
+		if pid == "" && ok && rec.Kind == "project" {
+			pid = rec.ID
+		}
+		if pid == "" {
+			pid = a.activeProjectID()
+		}
+		if pid != "" {
+			a.openRecordShow(domain.Ref{Kind: "project", ID: pid})
+			return
+		}
+		a.openProjectFilterPicker()
+		return
+
+	case "task.assign":
+		if !ok {
+			a.setStatus("No focused record to assign to tasks", true)
+			return
+		}
+		a.openTaskAssignPicker(rec)
+		return
+
 	case "project.items":
 		if !ok || rec.Kind != "project" {
 			a.openProjectFilterPicker()
@@ -1142,6 +1193,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			callArgs := map[string]any{"kind": "task", "text": txt}
 			if ok && rec.Kind == "task" {
 				callArgs["afterId"] = rec.ID
+			}
+			if activeProj := a.activeProjectID(); activeProj != "" {
+				callArgs["projectId"] = activeProj
 			}
 			res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
 			if err != nil {
@@ -1440,6 +1494,15 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 func (a *App) openSpawnDialog() {
 	var preset map[string]any
+	setPreset := func(k, v string) {
+		if v == "" {
+			return
+		}
+		if preset == nil {
+			preset = map[string]any{}
+		}
+		preset[k] = v
+	}
 	if rec, ok := a.focusedRecord(); ok {
 		parentPaneID := ""
 		switch rec.Kind {
@@ -1449,10 +1512,20 @@ func (a *App) openSpawnDialog() {
 			parentPaneID = rec.StringProp("paneId")
 		}
 		if parentPaneID != "" {
-			preset = map[string]any{"parentId": parentPaneID}
+			setPreset("parentId", parentPaneID)
 			if tid := rec.StringProp("taskId"); tid != "" {
-				preset["taskId"] = tid
+				setPreset("taskId", tid)
 			}
+		}
+		if rec.Kind == "project" {
+			setPreset("projectId", rec.ID)
+		} else if projs := a.projectsForRecord(rec.Ref()); len(projs) > 0 {
+			setPreset("projectId", projs[0].ID)
+		}
+	}
+	if preset["projectId"] == nil {
+		if activeProj := a.activeProjectID(); activeProj != "" {
+			setPreset("projectId", activeProj)
 		}
 	}
 	a.actionForm("pane.spawn", preset)
@@ -1549,6 +1622,9 @@ func (a *App) openRunShellDialog() {
 		}
 		if cwd != "" {
 			callArgs["cwd"] = cwd
+		}
+		if activeProj := a.activeProjectID(); activeProj != "" {
+			callArgs["projectId"] = activeProj
 		}
 		a.launchAndFocusShellPane("pane.run_shell", callArgs, cmdText)
 	})
@@ -2268,12 +2344,16 @@ func (a *App) submitFeedPrompt() {
 	} else if text != "" {
 		paneTitle = truncateTitle(text, 24)
 	}
-	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", map[string]any{
+	spawnArgs := map[string]any{
 		"harness": harness,
 		"title":   paneTitle,
 		"taskId":  taskID,
 		"prompt":  fullPrompt,
-	})
+	}
+	if activeProj := a.activeProjectID(); activeProj != "" && taskID == "" {
+		spawnArgs["projectId"] = activeProj
+	}
+	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", spawnArgs)
 	if err != nil {
 		// NEVER clear composer when spawn fails!
 		a.saveComposerDraft()

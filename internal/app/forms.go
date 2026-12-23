@@ -465,6 +465,10 @@ func (a *App) createForm(kind string) {
 	if kind == "task" {
 		todayAuto = a.activeTodayFilterDate()
 	}
+	projAuto := ""
+	if kind != "project" {
+		projAuto = a.activeProjectID()
+	}
 	for _, p := range sc.Properties {
 		defVal := p.Default
 		if p.Name == "harness" && p.TargetKind == "harness" && domain.FormatValue(defVal) == "claude" {
@@ -472,6 +476,9 @@ func (a *App) createForm(kind string) {
 		}
 		if todayAuto != "" && p.Name == "todayDate" && domain.FormatValue(defVal) == "" {
 			defVal = todayAuto
+		}
+		if projAuto != "" && p.Name == "projectId" && domain.FormatValue(defVal) == "" {
+			defVal = projAuto
 		}
 		f := form.Field{Name: p.Name, Label: p.Label, Type: effectiveFieldType(p, defVal), TargetKind: p.TargetKind, Options: p.Options, Value: defVal}
 		if f.Label == "" {
@@ -491,7 +498,11 @@ func (a *App) createForm(kind string) {
 				}
 			}
 		}
-		a.runAction("record.create", map[string]any{"kind": kind, "props": values})
+		callArgs := map[string]any{"kind": kind, "props": values}
+		if projAuto != "" && strings.TrimSpace(domain.FormatValue(values["projectId"])) == "" {
+			callArgs["projectId"] = projAuto
+		}
+		a.runAction("record.create", callArgs)
 	})
 }
 

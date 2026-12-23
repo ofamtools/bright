@@ -243,3 +243,162 @@ func TestProjectFilterAndThemeSwitching(t *testing.T) {
 		t.Fatalf("palette on project Show page = %q, want emerald", a.ui.cache.palette.Name)
 	}
 }
+
+func TestTaskAssignAnythingKeystrokeAndHub(t *testing.T) {
+	ctx := context.Background()
+	a, st := newProjectsAppHarness(t)
+
+	_, err := a.dispatcher.Execute(ctx, "noun.define", map[string]any{"kind": "bookmark", "plural": "Bookmarks"})
+	if err != nil {
+		t.Fatalf("noun.define: %v", err)
+	}
+	t1, _ := st.Create(ctx, "task", "task-any-1", map[string]any{"title": "Target Task"})
+	bm, _ := st.Create(ctx, "bookmark", "bm-any-1", map[string]any{"title": "Design Bookmark"})
+	a.refreshCacheIfNeeded()
+
+	// Open the custom bookmark on Show page and press `g K` to assign it to Target Task.
+	a.openRecordShow(bm.Ref())
+	a.refreshCacheIfNeeded()
+	sendKeys(a, "g", "K")
+	if _, ok := dropdownPage(a); a.ui.overlay != overlayForm || !ok {
+		t.Fatalf("expected task assign dropdown after 'g K', got overlay=%q", a.ui.overlay)
+	}
+	sendKeys(a, "tab", "enter")
+	a.refreshCacheIfNeeded()
+
+	linked := a.linkedTaskIDs(bm.Ref())
+	if !slices.Contains(linked, t1.ID) {
+		t.Fatalf("expected bookmark linked to %s, got %v", t1.ID, linked)
+	}
+
+	// Verify the custom bookmark shows up in Target Task's Hub Artifacts tab!
+	a.SetSize(160, 42)
+	a.ui.page = pageTasks
+	a.tell(pageTasks, page.Show{Record: t1})
+	a.tell(pageTasks, tasks.FocusHub(3)) // Artifacts tab
+	f := a.tasksFacts()
+	found := false
+	for i := range f.Cursor.Size {
+		a.tell(pageTasks, page.Select{Index: i})
+		if rec, ok := a.focusedRecord(); ok && rec.Ref() == bm.Ref() {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected custom bookmark %s to appear in Task Hub Artifacts tab", bm.Ref())
+	}
+}
+
+func TestAddToProjectTreeWalkingMultiselectModal(t *testing.T) {
+	ctx := context.Background()
+	a, st := newProjectsAppHarness(t)
+
+	proj, _ := st.Create(ctx, "project", "proj-walk", map[string]any{"title": "Walk Project", "icon": "◈", "color": "cyan"})
+	doc, _ := st.Create(ctx, "document", "doc-walk", map[string]any{"title": "API Spec", "body": "All routes return JSON"})
+	tk, _ := st.Create(ctx, "task", "task-walk", map[string]any{"title": "Ship API"})
+	paneRec, _ := st.Create(ctx, "pane", "pane-walk", map[string]any{
+		"title":  "API Worker",
+		"cwd":    "/tmp/walk-api-dir",
+		"taskId": tk.ID,
+	})
+	_, _ = st.Relate(ctx, tk.Ref(), "has_artifact", doc.Ref(), nil)
+	_, _ = st.Relate(ctx, paneRec.Ref(), "works_on", tk.Ref(), nil)
+
+	// Scope active project to proj-walk so confirming saves directly into it.
+	a.ui.activeProjectFilter = proj.ID
+	a.refreshCacheIfNeeded()
+
+	// Open pane on Show page and press `g C` (`Add Pane to Project`).
+	a.openRecordShow(paneRec.Ref())
+	a.refreshCacheIfNeeded()
+	sendKeys(a, "g", "C")
+	dd, ok := dropdownPage(a)
+	if a.ui.overlay != overlayForm || !ok {
+		t.Fatalf("expected tree-walking multiselect modal after 'g C', got overlay=%q", a.ui.overlay)
+	}
+	if !strings.Contains(dd.Title(), "Add Pane to Project") {
+		t.Fatalf("expected dynamic title 'Add Pane to Project', got %q", dd.Title())
+	}
+
+	// 1. Filter to `cwd` on the pane and toggle it with Tab.
+	typeKeys(a, "cwd")
+	sendKeys(a, "tab")
+	// Clear filter in insert mode (ctrl+u).
+	sendKeys(a, "ctrl+u")
+
+	// 2. Walk into the related Task (`Ship API`) by filtering to it and pressing Tab (or Normal `l`).
+	typeKeys(a, "Ship API")
+	sendKeys(a, "tab")
+	if !strings.Contains(dd.Title(), "Add Task to Project") {
+		t.Fatalf("expected drilling into task relation to open Task props, got title=%q", dd.Title())
+	}
+
+	// 3. Inside Task props, select `id` (the very first row) to attach the task ref itself!
+	sendKeys(a, "tab")
+
+	// 4. Walk one level deeper into the related Document (`API Spec`) using Normal mode `l`.
+	typeKeys(a, "API Spec")
+	sendKeys(a, "esc", "l")
+	if !strings.Contains(dd.Title(), "Add Document to Project") {
+		t.Fatalf("expected Normal 'l' on document relation to open Document props, got title=%q", dd.Title())
+	}
+
+	// 5. Select the document's `body` prop!
+	sendKeys(a, "i")
+	typeKeys(a, "body")
+	sendKeys(a, "tab")
+
+	// 6. Walk back up with Esc -> `h` and confirm with Enter; all 3 selections across all 3 levels must persist!
+	sendKeys(a, "esc", "h", "enter")
+	a.refreshCacheIfNeeded()
+
+	// Verify 1: pane's `cwd` was assigned as a project dir.
+	projFresh, _ := st.Get(ctx, proj.Ref())
+	if !slices.Contains(domain.Strings(projFresh.Props["dirs"]), "/tmp/walk-api-dir") {
+		t.Fatalf("expected /tmp/walk-api-dir in project dirs, got %+v", projFresh.Props["dirs"])
+	}
+	// Verify 2: task ref (`id`) was attached to the project.
+	if len(a.projectsForRecord(tk.Ref())) == 0 || a.projectsForRecord(tk.Ref())[0].ID != proj.ID {
+		t.Fatalf("expected task %s attached to %s, got %+v", tk.ID, proj.ID, a.projectsForRecord(tk.Ref()))
+	}
+	// Verify 3: document's `body` was saved as a `context` item on the project.
+	ctxs, _ := st.List(ctx, domain.Query{Kind: "context"})
+	foundBody := false
+	for _, cx := range ctxs {
+		if cx.StringProp("projectId") == proj.ID && cx.StringProp("body") == "All routes return JSON" && cx.StringProp("sourceProp") == "body" {
+			foundBody = true
+			break
+		}
+	}
+	if !foundBody {
+		t.Fatalf("expected saved context item with document body on %s, got %+v", proj.ID, ctxs)
+	}
+}
+
+func TestNewItemsInTUIInheritActiveProject(t *testing.T) {
+	ctx := context.Background()
+	a, st := newProjectsAppHarness(t)
+
+	proj, _ := st.Create(ctx, "project", "proj-inh", map[string]any{"title": "Inherit Proj", "icon": "◈", "color": "cyan"})
+	a.ui.activeProjectFilter = proj.ID
+	a.refreshCacheIfNeeded()
+
+	// 1. Insert a task via Tasks page helper under active project filter.
+	tp, _ := a.hosted.page(pageTasks)
+	a.insertTaskForPage(tp, page.InsertTask{Level: 1})
+	a.refreshCacheIfNeeded()
+	if len(a.ui.cache.tasks) != 1 {
+		t.Fatalf("expected newly inserted task to inherit active project and remain visible, got %d tasks", len(a.ui.cache.tasks))
+	}
+
+	// 2. Quick-create a link via picker helper under active project filter.
+	lnk, err := a.quickCreateRefRecord("link", "https://bright.dev")
+	if err != nil {
+		t.Fatalf("quickCreateRefRecord link: %v", err)
+	}
+	a.refreshCacheIfNeeded()
+	if projs := a.projectsForRecord(lnk.Ref()); len(projs) != 1 || projs[0].ID != proj.ID {
+		t.Fatalf("expected quick-created link to inherit %s, got %+v", proj.ID, projs)
+	}
+}

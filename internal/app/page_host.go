@@ -689,6 +689,10 @@ func (a *App) openHostedPage(id pageID, in page.Intent) {
 func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 	c := a.ui.cache
 	switch kind {
+	case "context":
+		return slices.Values(c.contextList())
+	case "dir":
+		return slices.Values(c.dirList())
 	case "document":
 		return slices.Values(c.documents)
 	case "lane":

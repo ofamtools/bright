@@ -63,6 +63,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 		return domain.Record{}, fmt.Errorf("%s did not return created record", actionID)
 	}
 
+	activeProj := a.activeProjectID()
 	var (
 		resRecord domain.Record
 		err       error
@@ -74,8 +75,8 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 			"status":   "todo",
 			"priority": "p2",
 		}
-		if a.ui.activeProjectFilter != "" {
-			args["projectId"] = a.ui.activeProjectFilter
+		if activeProj != "" {
+			args["projectId"] = activeProj
 		}
 		if td := a.activeTodayFilterDate(); td != "" {
 			args["todayDate"] = td
@@ -86,10 +87,14 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 		resRecord, err = execCreate("project.create", map[string]any{"title": title})
 
 	case "pane":
-		resRecord, err = execCreate("pane.spawn", map[string]any{
+		args := map[string]any{
 			"title":   title,
 			"harness": a.defaultHarness(),
-		})
+		}
+		if activeProj != "" {
+			args["projectId"] = activeProj
+		}
+		resRecord, err = execCreate("pane.spawn", args)
 
 	case "step":
 		resRecord, err = execCreate("step.create", map[string]any{
@@ -102,23 +107,43 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 		resRecord, err = execCreate("tag.create", map[string]any{"name": domain.NormalizeTagName(title)})
 
 	case "command":
-		resRecord, err = execCreate("command.create", map[string]any{
+		args := map[string]any{
 			"title":   title,
 			"command": title,
-		})
+		}
+		if activeProj != "" {
+			args["projectId"] = activeProj
+		}
+		resRecord, err = execCreate("command.create", args)
 
 	case "link":
 		props := map[string]any{"title": title}
 		if strings.HasPrefix(title, "http://") || strings.HasPrefix(title, "https://") {
 			props["url"] = title
 		}
-		resRecord, err = execCreate("record.create", map[string]any{"kind": "link", "props": props})
+		args := map[string]any{"kind": "link", "props": props}
+		if activeProj != "" {
+			args["projectId"] = activeProj
+		}
+		resRecord, err = execCreate("record.create", args)
+
+	case "dir":
+		props := map[string]any{"title": title, "path": title}
+		args := map[string]any{"kind": "dir", "props": props}
+		if activeProj != "" {
+			args["projectId"] = activeProj
+		}
+		resRecord, err = execCreate("record.create", args)
 
 	default:
-		resRecord, err = execCreate("record.create", map[string]any{
+		args := map[string]any{
 			"kind":  kind,
 			"props": map[string]any{"title": title},
-		})
+		}
+		if activeProj != "" {
+			args["projectId"] = activeProj
+		}
+		resRecord, err = execCreate("record.create", args)
 	}
 	if err != nil {
 		return domain.Record{}, err

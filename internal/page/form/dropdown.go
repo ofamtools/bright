@@ -30,6 +30,9 @@ type DropdownAsk struct {
 	// Everything is the item that stands for all the others: checking it unchecks them, and
 	// it is checked whenever no other is. Then enter also takes the item a filter found.
 	Everything string
+	// CanDrill enables tree-walking on rows whose ID starts with "__drill__:".
+	CanDrill bool
+	Trail    []string
 }
 
 // Results emitted by Dropdown via page.Result.
@@ -48,7 +51,31 @@ type (
 		Multi     bool
 		RefFormat bool
 	}
+	DropdownDrill struct {
+		FieldIdx int
+		Target   string
+	}
 )
+
+// PushDropdownLevel drills into a child level of an open tree-walking Dropdown while
+// preserving all selections made across earlier levels.
+func PushDropdownLevel(title, crumb string, items []picker.Item) page.Show {
+	return page.Show{Record: domain.Record{
+		Kind: "__dropdown_push__",
+		ID:   crumb,
+		Props: map[string]any{
+			"title": title,
+			"items": items,
+		},
+	}}
+}
+
+type dropdownLevel struct {
+	title string
+	items []picker.Item
+	idx   int
+	query string
+}
 
 // AddDropdownItem appends a newly created item to an open dropdown, optionally selecting it
 // and returning the dropdown to filter/insert mode.
@@ -83,6 +110,10 @@ type Dropdown struct {
 	insertMode      bool
 	everything      string
 	toggled         bool
+	canDrill        bool
+	trail           []string
+	stack           []dropdownLevel
+	selectedOrder   []string
 }
 
 func DropdownSpec(ask DropdownAsk) page.Spec {
@@ -93,6 +124,12 @@ func DropdownSpec(ask DropdownAsk) page.Spec {
 				sel = map[string]bool{}
 			}
 			items := slices.Clone(ask.Items)
+			var order []string
+			for _, it := range items {
+				if sel[it.ID] {
+					order = append(order, it.ID)
+				}
+			}
 			return &Dropdown{
 				fieldIdx:        ask.FieldIdx,
 				title:           ask.Title,
@@ -105,10 +142,13 @@ func DropdownSpec(ask DropdownAsk) page.Spec {
 				createRefFormat: ask.RefFormat,
 				items:           items,
 				selected:        sel,
+				selectedOrder:   order,
 				buf:             textedit.New(""),
 				idx:             clamp(ask.StartIdx, len(items)),
 				insertMode:      true,
 				everything:      ask.Everything,
+				canDrill:        ask.CanDrill,
+				trail:           slices.Clone(ask.Trail),
 			}
 		},
 		Keys: dropdownKeys(),
@@ -123,6 +163,11 @@ func dropdownKeys() []page.Key {
 		{Name: "q", Mode: "normal", Intent: cmd("cancel")},
 		{Name: "n", Mode: "normal", When: "canCreate", Intent: cmd("create")},
 		{Name: "space", Mode: "normal", When: "multi", Intent: cmd("toggle")},
+		{Name: "l", Mode: "normal", When: "canDrill", Intent: cmd("drill")},
+		{Name: "right", Mode: "normal", When: "canDrill", Intent: cmd("drill")},
+		{Name: "h", Mode: "normal", When: "hasParent", Intent: cmd("back")},
+		{Name: "left", Mode: "normal", When: "hasParent", Intent: cmd("back")},
+		{Name: "backspace", Mode: "normal", When: "hasParent", Intent: cmd("back")},
 	}
 	for _, mode := range []string{"insert", "normal"} {
 		rows = append(rows,
@@ -159,6 +204,12 @@ func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 	if len(d.createKinds) > 0 {
 		extra["canCreate"] = "true"
 	}
+	if d.canDrill {
+		extra["canDrill"] = "true"
+	}
+	if len(d.stack) > 0 {
+		extra["hasParent"] = "true"
+	}
 	return page.Facts{
 		Editing: d.insertMode,
 		Caret:   d.buf.Cursor(),
@@ -188,8 +239,18 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		d.idx = clamp(in.Index, len(d.filtered(s)))
 	case page.Settle:
 		d.idx = clamp(d.idx, len(d.filtered(s)))
+	case page.Column:
+		if !d.insertMode {
+			if in.Step > 0 && d.canDrill {
+				return d.command("drill", s)
+			}
+			if in.Step < 0 && len(d.stack) > 0 {
+				return d.command("back", s)
+			}
+		}
 	case page.Show:
-		if in.Record.Kind == "__dropdown_add__" {
+		switch in.Record.Kind {
+		case "__dropdown_add__":
 			it := picker.Item{
 				ID:     in.Record.ID,
 				Label:  in.Record.StringProp("label"),
@@ -199,11 +260,29 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 			d.items = append(d.items, it)
 			if in.Record.BoolProp("select") {
-				d.selected[it.ID] = true
+				d.check(it.ID, true)
 			}
 			d.buf.Clear()
 			d.idx = 0
 			d.insertMode = true
+		case "__dropdown_push__":
+			d.stack = append(d.stack, dropdownLevel{
+				title: d.title,
+				items: d.items,
+				idx:   d.idx,
+				query: d.buf.String(),
+			})
+			if nextTitle := in.Record.StringProp("title"); nextTitle != "" {
+				d.title = nextTitle
+			}
+			if raw, ok := in.Record.Props["items"].([]picker.Item); ok {
+				d.items = slices.Clone(raw)
+			}
+			if crumb := strings.TrimSpace(in.Record.ID); crumb != "" {
+				d.trail = append(d.trail, crumb)
+			}
+			d.buf.Clear()
+			d.idx = 0
 		}
 	case page.Command:
 		return d.command(in.Name, s)
@@ -232,11 +311,38 @@ func (d *Dropdown) command(name string, s page.Snapshot) []page.Effect {
 				RefFormat: d.createRefFormat,
 			}}}
 		}
+	case "drill":
+		if !d.canDrill {
+			return nil
+		}
+		if id, ok := d.currentID(s); ok {
+			if target, isDrill := strings.CutPrefix(id, "__drill__:"); isDrill && target != "" {
+				return []page.Effect{page.Result{Value: DropdownDrill{FieldIdx: d.fieldIdx, Target: target}}}
+			}
+		}
+	case "back":
+		if len(d.stack) == 0 {
+			return nil
+		}
+		prev := d.stack[len(d.stack)-1]
+		d.stack = d.stack[:len(d.stack)-1]
+		d.title = prev.title
+		d.items = prev.items
+		d.idx = prev.idx
+		d.buf = textedit.New(prev.query)
+		if len(d.trail) > 1 {
+			d.trail = d.trail[:len(d.trail)-1]
+		}
 	case "toggle":
 		if !d.multiSelect {
 			return nil
 		}
 		if id, ok := d.currentID(s); ok {
+			if d.canDrill {
+				if target, isDrill := strings.CutPrefix(id, "__drill__:"); isDrill && target != "" {
+					return []page.Effect{page.Result{Value: DropdownDrill{FieldIdx: d.fieldIdx, Target: target}}}
+				}
+			}
 			if !d.createTag(id) {
 				d.check(id, !d.selected[id])
 				d.toggled = true
@@ -253,6 +359,11 @@ func (d *Dropdown) command(name string, s page.Snapshot) []page.Effect {
 		if found && d.createTag(id) {
 			return nil
 		}
+		if found && d.canDrill {
+			if target, isDrill := strings.CutPrefix(id, "__drill__:"); isDrill && target != "" && len(d.selectedIDs()) == 0 {
+				return []page.Effect{page.Result{Value: DropdownDrill{FieldIdx: d.fieldIdx, Target: target}}}
+			}
+		}
 		if found && d.everything != "" && !d.toggled && strings.TrimSpace(d.buf.String()) != "" {
 			d.check(id, true)
 		}
@@ -264,17 +375,24 @@ func (d *Dropdown) command(name string, s page.Snapshot) []page.Effect {
 // check sets one item, and keeps the item that stands for everything in step.
 func (d *Dropdown) check(id string, on bool) {
 	d.selected[id] = on
+	if on && !slices.Contains(d.selectedOrder, id) {
+		d.selectedOrder = append(d.selectedOrder, id)
+	}
 	if d.everything == "" {
 		return
 	}
 	if id == d.everything {
 		clear(d.selected)
+		d.selectedOrder = nil
 	}
 	others := false
 	for other, set := range d.selected {
 		others = others || set && other != d.everything
 	}
 	d.selected[d.everything] = !others
+	if d.selected[d.everything] && !slices.Contains(d.selectedOrder, d.everything) {
+		d.selectedOrder = append(d.selectedOrder, d.everything)
+	}
 }
 
 func (d *Dropdown) currentID(s page.Snapshot) (string, bool) {
@@ -287,8 +405,25 @@ func (d *Dropdown) currentID(s page.Snapshot) (string, bool) {
 
 func (d *Dropdown) selectedIDs() []string {
 	var chosen []string
+	seen := map[string]bool{}
+	if !d.canDrill {
+		for _, it := range d.items {
+			if d.selected[it.ID] && !seen[it.ID] {
+				seen[it.ID] = true
+				chosen = append(chosen, it.ID)
+			}
+		}
+		return chosen
+	}
+	for _, id := range d.selectedOrder {
+		if d.selected[id] && !seen[id] {
+			seen[id] = true
+			chosen = append(chosen, id)
+		}
+	}
 	for _, it := range d.items {
-		if d.selected[it.ID] {
+		if d.selected[it.ID] && !seen[it.ID] {
+			seen[it.ID] = true
 			chosen = append(chosen, it.ID)
 		}
 	}
@@ -361,8 +496,18 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 	x, iw, y := box.X+2, box.W-4, box.Y+1
 
 	title := d.title
+	if d.canDrill && len(d.trail) > 0 {
+		title += " · " + strings.Join(d.trail, " › ")
+	}
 	if d.multiSelect {
-		title += " (multi-select)"
+		if n := len(d.selectedIDs()); d.canDrill && n > 0 {
+			title += " (" + string(rune('0'+min(n, 9))) + " selected)"
+			if n >= 10 {
+				title = d.title + " (" + strings.Join(d.trail, " › ") + ")"
+			}
+		} else {
+			title += " (multi-select)"
+		}
 	}
 	sc.DrawTruncated(x, y, iw, title, pal.Accent, pal.Surface, vt.AttrBold)
 	y++
@@ -403,7 +548,9 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 				sc.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 			cx := x + 1
-			if d.multiSelect {
+			if d.canDrill && strings.HasPrefix(it.ID, "__drill__:") {
+				cx = sc.DrawText(cx, y, 4, "  › ", pal.Cyan, bg, vt.AttrBold)
+			} else if d.multiSelect {
 				if d.selected[it.ID] {
 					cx = sc.DrawText(cx, y, 4, "[✓] ", pal.Emerald, bg, vt.AttrBold)
 				} else {
@@ -434,10 +581,17 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 	}
 
 	foot := "type filter · ctrl+r mode · ↑/↓ move · enter select · esc normal"
-	if d.multiSelect {
+	if d.canDrill {
+		foot = "type filter · tab toggle/walk rel · enter add · esc normal"
+		if !d.insertMode {
+			foot = "NORMAL · j/k move · space toggle/walk · l/→ rel · h/← back · enter add · esc cancel"
+		}
+	} else if d.multiSelect {
 		foot = "type filter · ctrl+r mode · space/tab toggle · enter save · esc normal"
-	}
-	if !d.insertMode {
+		if !d.insertMode {
+			foot = "NORMAL · j/k move · m/ctrl+r mode · space toggle · enter confirm · i filter · esc back"
+		}
+	} else if !d.insertMode {
 		foot = "NORMAL · j/k move · m/ctrl+r mode · space toggle · enter confirm · i filter · esc back"
 	}
 	foot += picker.CreateFooterSuffix(d.createKinds, d.insertMode)

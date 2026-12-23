@@ -97,6 +97,20 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 		props["todayDate"] = e.TodayDate
 		props["todayHistory"] = []string{e.TodayDate}
 	}
+	var inheritProjs []string
+	if e.ParentID != "" {
+		for _, p := range a.projectsForRecord(domain.Ref{Kind: "task", ID: e.ParentID}) {
+			inheritProjs = append(inheritProjs, p.ID)
+		}
+	}
+	if len(inheritProjs) == 0 {
+		if activeProj := a.activeProjectID(); activeProj != "" {
+			inheritProjs = append(inheritProjs, activeProj)
+		}
+	}
+	if len(inheritProjs) > 0 {
+		props["projectId"] = inheritProjs[0]
+	}
 	newRec, err := a.store.Create(ctx, "task", "", props)
 	if err != nil {
 		a.setStatus("Create task failed: "+err.Error(), true)
@@ -104,6 +118,9 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	}
 	if e.ParentID != "" {
 		_, _ = a.store.Relate(ctx, newRec.Ref(), "child_of", domain.Ref{Kind: "task", ID: e.ParentID}, nil)
+	}
+	for _, pid := range inheritProjs {
+		_, _ = a.store.Relate(ctx, newRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: pid}, nil)
 	}
 	var siblings []domain.Record
 	inserted := false

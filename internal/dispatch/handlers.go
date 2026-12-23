@@ -74,6 +74,33 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		var parentRefs []domain.Ref
+		if tid := strings.TrimSpace(rec.StringProp("taskId")); tid != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "task", ID: tid})
+		}
+		if pid := strings.TrimSpace(rec.StringProp("parentId")); pid != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: kind, ID: pid})
+		}
+		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: paneID})
+		}
+		if rid := strings.TrimSpace(rec.StringProp("runId")); rid != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "run", ID: rid})
+		}
+		if wid := strings.TrimSpace(rec.StringProp("worktreeId")); wid != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "worktree", ID: wid})
+		}
+		if repoID := strings.TrimSpace(rec.StringProp("repoId")); repoID != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "repo", ID: repoID})
+		}
+		explicitProjs := parseStringListArg(args["projects"])
+		if pid := strings.TrimSpace(strArg(args, "projectId")); pid != "" {
+			explicitProjs = append(explicitProjs, pid)
+		}
+		d.applyInheritedProjects(ctx, rec, explicitProjs, parentRefs...)
+		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
+			rec = fresh
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Created %s", rec.Ref()), Data: rec}, nil
 
 	case "record.set":
@@ -186,6 +213,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		d.applyInheritedProjects(ctx, dup, nil, orig.Ref())
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Duplicated -> %s", dup.Ref()), Data: dup}, nil
 
 	case "record.copy":
@@ -246,6 +274,14 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		var pasteParents []domain.Ref
+		if kind != "" && id != "" {
+			pasteParents = append(pasteParents, domain.Ref{Kind: kind, ID: id})
+		}
+		if afterID != "" {
+			pasteParents = append(pasteParents, domain.Ref{Kind: "task", ID: afterID})
+		}
+		d.applyInheritedProjects(ctx, pasted, parseStringListArg(args["projectId"]), pasteParents...)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Pasted %s: %s", pasted.Kind, pasted.Title()), Data: pasted}, nil
 
 	case "record.undo":
@@ -393,8 +429,14 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		var taskParents []domain.Ref
 		if parentID != "" {
 			_, _ = d.store.Relate(ctx, rec.Ref(), "child_of", domain.Ref{Kind: "task", ID: parentID}, nil)
+			taskParents = append(taskParents, domain.Ref{Kind: "task", ID: parentID})
+		}
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), taskParents...)
+		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
+			rec = fresh
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Created task %s", rec.ID), Data: rec}, nil
 
@@ -512,6 +554,10 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, err
 		}
 		_, _ = d.store.Relate(ctx, sub.Ref(), "child_of", parent.Ref(), nil)
+		d.applyInheritedProjects(ctx, sub, parseStringListArg(args["projectId"]), parent.Ref())
+		if fresh, ferr := d.store.Get(ctx, sub.Ref()); ferr == nil {
+			sub = fresh
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Added subtask %s under %s", sub.ID, parentID), Data: sub}, nil
 
 	case "task.indent":
@@ -743,6 +789,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, err
 		}
 		_, _ = d.store.Relate(ctx, promoted.Ref(), "rolled_over_from", orig.Ref(), nil)
+		d.applyInheritedProjects(ctx, promoted, nil, orig.Ref())
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Data: promoted}, nil
 
 	case "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_tab", "task.hub_toggle_split":
@@ -751,6 +798,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 
 	case "task.send_prompt":
 		return d.sendTaskPrompt(ctx, args)
+
+	case "task.assign":
+		return d.dispatchTaskAssign(ctx, actionID, args)
 
 	case "task.dispatch_agent":
 		id := strArg(args, "id")
@@ -777,13 +827,22 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if cwd == "" {
 			cwd = taskRec.StringProp("cwd")
 		}
-		spawnRes, err := d.Execute(ctx, "pane.spawn", map[string]any{
+		projIDs := d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), taskRec.Ref())
+		spawnArgs := map[string]any{
 			"harness": harness,
 			"title":   fmt.Sprintf("%s · %s", taskRec.Title(), harness),
 			"cwd":     cwd,
 			"taskId":  taskRec.ID,
-			"prompt":  prompt,
-		})
+		}
+		if len(projIDs) > 0 {
+			spawnArgs["projectId"] = projIDs[0]
+			if projRec, perr := d.store.Get(ctx, domain.Ref{Kind: "project", ID: projIDs[0]}); perr == nil {
+				prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
+					projRec.Title(), projRec.ID, projRec.ID, prompt)
+			}
+		}
+		spawnArgs["prompt"] = prompt
+		spawnRes, err := d.Execute(ctx, "pane.spawn", spawnArgs)
 		if err != nil {
 			return Result{}, err
 		}
@@ -840,6 +899,22 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		parentID := strArg(args, "parentId")
 		prompt := strArg(args, "prompt")
 
+		var parentRefs []domain.Ref
+		if taskID != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "task", ID: taskID})
+		}
+		if parentID != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: parentID})
+		}
+		projIDs := d.resolveInheritedProjects(ctx, parseStringListArg(args["projectId"]), parentRefs...)
+		primaryProj := ""
+		if len(projIDs) > 0 {
+			primaryProj = projIDs[0]
+		}
+		if cwd == "" && len(projIDs) > 0 {
+			cwd = d.projectDefaultCwd(ctx, projIDs)
+		}
+
 		var paneRec domain.Record
 		if d.mux != nil {
 			var hSpec *mux.HarnessSpec
@@ -854,6 +929,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				Command:       cmdOverride,
 				Cwd:           cwd,
 				TaskID:        taskID,
+				ProjectID:     primaryProj,
 				InitialPrompt: prompt,
 			})
 			if err != nil {
@@ -867,6 +943,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				"command":   info.Command,
 				"cwd":       info.Cwd,
 				"taskId":    taskID,
+			}
+			if primaryProj != "" {
+				paneProps["projectId"] = primaryProj
 			}
 			if parentID != "" {
 				paneProps["parentId"] = parentID
@@ -893,6 +972,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				"cwd":       cwd,
 				"taskId":    taskID,
 			}
+			if primaryProj != "" {
+				paneProps["projectId"] = primaryProj
+			}
 			if parentID != "" {
 				paneProps["parentId"] = parentID
 			}
@@ -904,8 +986,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, paneRec.Ref(), "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
+		d.applyInheritedProjects(ctx, paneRec, projIDs)
 		if prompt != "" {
-			if _, err := d.store.Create(ctx, "turn", "", map[string]any{
+			turnRec, err := d.store.Create(ctx, "turn", "", map[string]any{
 				"role":    "user",
 				"status":  "working",
 				"harness": harness,
@@ -913,9 +996,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				"paneId":  paneRec.ID,
 				"taskId":  taskID,
 				"unread":  true,
-			}); err != nil {
+			})
+			if err != nil {
 				return Result{}, fmt.Errorf("record feed turn for %s: %w", paneRec.ID, err)
 			}
+			d.applyInheritedProjects(ctx, turnRec, projIDs, paneRec.Ref())
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Data: paneRec}, nil
 
@@ -945,6 +1030,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		if taskID := strings.TrimSpace(strArg(args, "taskId")); taskID != "" {
 			spawnArgs["taskId"] = taskID
+		}
+		if projectID := strings.TrimSpace(strArg(args, "projectId")); projectID != "" {
+			spawnArgs["projectId"] = projectID
 		}
 		if parentID := strings.TrimSpace(strArg(args, "parentId")); parentID != "" {
 			spawnArgs["parentId"] = parentID
@@ -991,8 +1079,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, rec.Ref(), "attached_to", domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
-		if projectID != "" {
-			_, _ = d.store.Relate(ctx, rec.Ref(), "in_project", domain.Ref{Kind: "project", ID: projectID}, nil)
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(projectID), domain.Ref{Kind: "task", ID: taskID})
+		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
+			rec = fresh
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Saved command %s (%s)", rec.Title(), rec.ID), Data: rec}, nil
 
@@ -1036,6 +1125,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		if taskID := cmp.Or(strings.TrimSpace(strArg(args, "taskId")), strings.TrimSpace(rec.StringProp("taskId"))); taskID != "" {
 			runArgs["taskId"] = taskID
+		}
+		if projectID := cmp.Or(strings.TrimSpace(strArg(args, "projectId")), strings.TrimSpace(rec.StringProp("projectId"))); projectID != "" {
+			runArgs["projectId"] = projectID
+		} else if pids := d.projectsOfRecord(ctx, rec.Ref()); len(pids) > 0 {
+			runArgs["projectId"] = pids[0]
 		}
 		if parentID := strings.TrimSpace(strArg(args, "parentId")); parentID != "" {
 			runArgs["parentId"] = parentID
@@ -1104,11 +1198,15 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if taskID != "" {
 			_, _ = d.store.Relate(ctx, rec.Ref(), "attached_to", domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
-		if projectID := strings.TrimSpace(strArg(args, "projectId")); projectID != "" {
-			_, _ = d.store.Relate(ctx, rec.Ref(), "in_project", domain.Ref{Kind: "project", ID: projectID}, nil)
-		}
 		if paneID != "" {
 			_, _ = d.store.Relate(ctx, rec.Ref(), "produced_by", domain.Ref{Kind: "pane", ID: paneID}, nil)
+		}
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]),
+			domain.Ref{Kind: "task", ID: taskID},
+			domain.Ref{Kind: "pane", ID: paneID},
+		)
+		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
+			rec = fresh
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Created page %s (%s)", rec.Title(), rec.ID), Data: rec, UIEffect: "page.open"}, nil
 
@@ -1237,6 +1335,10 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, fmt.Errorf("record feed turn for %s: %w", id, err)
 		}
+		d.applyInheritedProjects(ctx, turnRec, nil,
+			domain.Ref{Kind: "pane", ID: id},
+			domain.Ref{Kind: "task", ID: paneRec.StringProp("taskId")},
+		)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Sent prompt to %s", id), Data: turnRec}, nil
 
 	case "pane.snapshot":
@@ -1279,6 +1381,10 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, err
 		}
 		_, _ = d.store.Relate(ctx, rec.Ref(), "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
+		for _, pid := range d.projectsOfRecord(ctx, domain.Ref{Kind: "task", ID: taskID}) {
+			_, _ = d.store.Relate(ctx, rec.Ref(), EdgeInProject, domain.Ref{Kind: "project", ID: pid}, nil)
+			d.inheritPaneCwdToProject(ctx, rec, domain.Ref{Kind: "project", ID: pid})
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> task:%s", id, taskID), Data: rec}, nil
 
 	// --- Feed Turns ---
@@ -1299,6 +1405,10 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]),
+			domain.Ref{Kind: "pane", ID: strArg(args, "paneId")},
+			domain.Ref{Kind: "task", ID: strArg(args, "taskId")},
+		)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Created turn %s", rec.ID), Data: rec}, nil
 
 	case "turn.reply":
@@ -1363,6 +1473,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			}
 		}
 		_, _ = d.store.Relate(ctx, replyRec.Ref(), "replies_to", orig.Ref(), nil)
+		d.applyInheritedProjects(ctx, replyRec, nil, orig.Ref(), domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "task", ID: orig.StringProp("taskId")})
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s -> %s", id, replyRec.ID), Data: replyRec}, nil
 
 	case "turn.toggle_read":
@@ -1431,6 +1542,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		d.applyInheritedProjects(ctx, runRec, nil, domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pipeline", ID: id})
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Pipeline %s -> %s (%s)", id, runRec.StringProp("status"), runRec.ID), Data: runRec}, nil
 
 	case "pipeline.status":
@@ -1716,6 +1828,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		taskRec := taskRes.Data.(domain.Record)
 		_, _ = d.store.Relate(ctx, taskRec.Ref(), "promoted_from", msgRec.Ref(), nil)
+		d.applyInheritedProjects(ctx, taskRec, nil, msgRec.Ref())
 		_, _ = d.store.SetProperty(ctx, ref, "unread", false)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Promoted %s -> %s", msgRec.ID, taskRec.Ref()), Data: taskRec}, nil
 
@@ -1897,6 +2010,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				if paneID != "" {
 					_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", rec.Ref(), nil)
 				}
+				d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pane", ID: paneID})
 				created = append(created, rec)
 			}
 			return Result{
@@ -1937,6 +2051,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if paneID != "" {
 			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", rec.Ref(), nil)
 		}
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pane", ID: paneID})
 		return Result{ActionID: actionID, Message: "Recorded question " + rec.ID, Data: rec}, nil
 
 	case "question.answer":
@@ -2218,6 +2333,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "task", ID: strArg(args, "taskId")})
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Created schedule %s (every %ds)", rec.Title(), every), Data: rec}, nil
 
 	case "schedule.toggle":
@@ -2334,7 +2450,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "tag.list", "tag.create", "tag.add", "tag.remove", "tag.set", "tag.records", "tag.run_action":
 		return d.dispatchTagAction(ctx, actionID, args)
 
-	case "project.list", "project.create", "project.assign", "project.items", "context.attach":
+	case "project.list", "project.create", "project.assign", "project.items", "project.add_dir", "project.context", "project.add_context", "project.capture", "context.attach":
 		return d.dispatchProjectAction(ctx, actionID, args)
 
 	case "service.create", "service.list", "service.stop", "service.ask_stop", "service.open",
@@ -2847,6 +2963,7 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 		if _, err := d.store.Relate(ctx, turn.Ref(), "about", task.Ref(), nil); err != nil {
 			return Result{}, err
 		}
+		d.applyInheritedProjects(ctx, turn, nil, task.Ref(), domain.Ref{Kind: "pane", ID: paneID})
 		data["turnId"] = turn.ID
 		message = fmt.Sprintf("Sent prompt to %s for %s", title, task.Title())
 	}

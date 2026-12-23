@@ -313,6 +313,10 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 }
 
 func (a *App) openDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm func([]string), onSingle func(string), onCancel func()) {
+	a.openTreeDropdownDialog(ask, nest, onConfirm, onSingle, onCancel, nil)
+}
+
+func (a *App) openTreeDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm func([]string), onSingle func(string), onCancel func(), onDrill func(string)) {
 	open := a.openDialog
 	if nest {
 		open = a.pushDialog
@@ -339,6 +343,10 @@ func (a *App) openDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm func
 			}
 		case form.DropdownCreate:
 			a.triggerDropdownCreate(answer)
+		case form.DropdownDrill:
+			if onDrill != nil {
+				onDrill(answer.Target)
+			}
 		}
 	})
 }

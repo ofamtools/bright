@@ -590,17 +590,23 @@ func (s *Server) paneRuntimeProps(ctx context.Context, info mux.PaneInfo) map[st
 	}
 	existing, err := s.store.Get(ctx, domain.Ref{Kind: "pane", ID: info.ID})
 	if err != nil {
-		// New pane record: seed spawn-time title and taskId.
+		// New pane record: seed spawn-time title, taskId, and projectId.
 		props["title"] = info.Title
 		props["taskId"] = info.TaskID
+		if info.ProjectID != "" {
+			props["projectId"] = info.ProjectID
+		}
 		return props
 	}
-	// Preserve user-edited title and reassigned taskId on existing pane records.
+	// Preserve user-edited title and reassigned taskId/projectId on existing pane records.
 	if strings.TrimSpace(existing.StringProp("title")) == "" && info.Title != "" {
 		props["title"] = info.Title
 	}
 	if _, hasTask := existing.Props["taskId"]; !hasTask && info.TaskID != "" {
 		props["taskId"] = info.TaskID
+	}
+	if _, hasProj := existing.Props["projectId"]; !hasProj && info.ProjectID != "" {
+		props["projectId"] = info.ProjectID
 	}
 	return props
 }

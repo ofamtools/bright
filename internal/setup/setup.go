@@ -286,9 +286,14 @@ func removeMarkerBlock(src string) (string, bool) {
 	}
 }
 
-// FormatPrime renders live pane, task tree, custom pages, and CLI/MCP context
+// FormatPrime renders live pane, current project, task tree, custom pages, and CLI/MCP context
 // for an agent running inside a bright pane (`bright prime`).
 func FormatPrime(ctx context.Context, st *store.Store, paneID, taskID string) string {
+	return FormatPrimeFor(ctx, st, paneID, taskID, os.Getenv("BRIGHT_PROJECT_ID"))
+}
+
+// FormatPrimeFor renders `bright prime` with an explicit projectID override.
+func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projectID string) string {
 	var b strings.Builder
 	b.WriteString("# bright prime\n\n")
 	if paneID != "" {
@@ -303,6 +308,34 @@ func FormatPrime(ctx context.Context, st *store.Store, paneID, taskID string) st
 	}
 	if taskID != "" {
 		fmt.Fprintf(&b, "- **Task:** `%s`\n", taskID)
+	}
+
+	projRec, hasProj := resolvePrimeProject(ctx, st, paneID, taskID, projectID)
+	if hasProj {
+		icon := strings.TrimSpace(projRec.StringProp("icon"))
+		if icon == "" {
+			icon = "◈"
+		}
+		fmt.Fprintf(&b, "- **Project:** `%s` — %s %s\n", projRec.ID, icon, projRec.Title())
+		if cwd := strings.TrimSpace(projRec.StringProp("cwd")); cwd != "" {
+			fmt.Fprintf(&b, "- **Project Dir:** `%s`\n", cwd)
+		}
+	}
+
+	if hasProj && st != nil {
+		b.WriteString("\n## Current Project & Important Context\n")
+		fmt.Fprintf(&b, "You are working in project **%s** (`%s`). **Fetch the project for important saved context before starting work:**\n", projRec.Title(), projRec.ID)
+		fmt.Fprintf(&b, "- CLI: `bright project context --id %s` (or `bright project context`)\n", projRec.ID)
+		fmt.Fprintf(&b, "- MCP: `project.context` with `{\"id\":\"%s\"}`\n", projRec.ID)
+		if desc := strings.TrimSpace(projRec.StringProp("description")); desc != "" {
+			fmt.Fprintf(&b, "- **About:** %s\n", desc)
+		}
+		if items := primeProjectContextSummary(ctx, st, projRec); len(items) > 0 {
+			fmt.Fprintf(&b, "\n### Saved Context Items (%d)\n", len(items))
+			for _, line := range items {
+				fmt.Fprintf(&b, "- %s\n", line)
+			}
+		}
 	}
 
 	if st != nil && taskID != "" {
@@ -329,6 +362,10 @@ func FormatPrime(ctx context.Context, st *store.Store, paneID, taskID string) st
 
 	b.WriteString("\n## Quick Commands (CLI & MCP)\n")
 	b.WriteString("- **Full playbook:** `bright skill`\n")
+	b.WriteString("- **Fetch project context:** `bright project context`\n")
+	b.WriteString("- **Save project context:** `bright project add_context --title \"...\" --body \"...\"`\n")
+	b.WriteString("- **Assign dir to project:** `bright project add_dir --path <dir>`\n")
+	b.WriteString("- **Assign anything to project/task:** `bright project assign --kind <k> --id <id> --add <proj>` · `bright task assign --kind <k> --id <id> --add <task>`\n")
 	b.WriteString("- **Create custom page:** `bright page create --title \"...\" --kind markdown --body \"...\"` (or `--kind blocks --blocks '[...]'`)\n")
 	b.WriteString("- **Update page:** `bright page update --id <page-id> --body \"...\"`\n")
 	b.WriteString("- **Ask owner a question:** `bright question ask --title \"...\" --choices \"A,B\"`\n")
@@ -336,4 +373,117 @@ func FormatPrime(ctx context.Context, st *store.Store, paneID, taskID string) st
 	b.WriteString("- **Relate records:** `bright relation add --from-kind <k> --from-id <id> --edge <e> --to-kind <k> --to-id <id>`\n")
 	b.WriteString("- **MCP tools:** `bright mcp list` · `bright mcp call <action> '<json>'`\n")
 	return b.String()
+}
+
+func resolvePrimeProject(ctx context.Context, st *store.Store, paneID, taskID, projectID string) (domain.Record, bool) {
+	if st == nil {
+		return domain.Record{}, false
+	}
+	getProj := func(pid string) (domain.Record, bool) {
+		pid = strings.TrimSpace(pid)
+		if pid == "" {
+			return domain.Record{}, false
+		}
+		if rec, err := st.Get(ctx, domain.Ref{Kind: "project", ID: pid}); err == nil && !rec.BoolProp("archived") {
+			return rec, true
+		}
+		return domain.Record{}, false
+	}
+	if rec, ok := getProj(projectID); ok {
+		return rec, true
+	}
+	fromRef := func(ref domain.Ref) (domain.Record, bool) {
+		if ref.IsZero() {
+			return domain.Record{}, false
+		}
+		if rec, err := st.Get(ctx, ref); err == nil {
+			if p, ok := getProj(rec.StringProp("projectId")); ok {
+				return p, true
+			}
+		}
+		if rels, err := st.Related(ctx, ref, ""); err == nil {
+			for _, rel := range rels {
+				if rel.Edge != "in_project" && rel.Edge != "projectId" {
+					continue
+				}
+				other := rel.To
+				if other == ref {
+					other = rel.From
+				}
+				if other.Kind == "project" {
+					if p, ok := getProj(other.ID); ok {
+						return p, true
+					}
+				}
+			}
+		}
+		return domain.Record{}, false
+	}
+	if paneID != "" {
+		if p, ok := fromRef(domain.Ref{Kind: "pane", ID: paneID}); ok {
+			return p, true
+		}
+	}
+	visited := map[string]bool{}
+	for tid := strings.TrimSpace(taskID); tid != "" && !visited[tid]; {
+		visited[tid] = true
+		if p, ok := fromRef(domain.Ref{Kind: "task", ID: tid}); ok {
+			return p, true
+		}
+		tk, err := st.Get(ctx, domain.Ref{Kind: "task", ID: tid})
+		if err != nil {
+			break
+		}
+		tid = strings.TrimSpace(tk.StringProp("parentId"))
+	}
+	if sRec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "project.active"}); err == nil {
+		if p, ok := getProj(sRec.StringProp("value")); ok {
+			return p, true
+		}
+	}
+	return domain.Record{}, false
+}
+
+func primeProjectContextSummary(ctx context.Context, st *store.Store, proj domain.Record) []string {
+	rels, err := st.Related(ctx, proj.Ref(), "")
+	if err != nil {
+		return nil
+	}
+	seen := map[domain.Ref]bool{proj.Ref(): true}
+	var lines []string
+	for _, rel := range rels {
+		if rel.Edge != "in_project" && rel.Edge != "projectId" {
+			continue
+		}
+		other := rel.To
+		if other == proj.Ref() {
+			other = rel.From
+		}
+		if seen[other] {
+			continue
+		}
+		seen[other] = true
+		switch other.Kind {
+		case "context", "dir", "document", "page", "link", "snippet", "command", "repo":
+		default:
+			continue
+		}
+		rec, gerr := st.Get(ctx, other)
+		if gerr != nil || rec.BoolProp("archived") {
+			continue
+		}
+		detail := strings.TrimSpace(rec.StringProp("path"))
+		if detail == "" {
+			detail = strings.TrimSpace(rec.StringProp("url"))
+		}
+		if detail != "" {
+			lines = append(lines, fmt.Sprintf("`%s:%s` — %s (%s)", rec.Kind, rec.ID, rec.Title(), detail))
+		} else {
+			lines = append(lines, fmt.Sprintf("`%s:%s` — %s", rec.Kind, rec.ID, rec.Title()))
+		}
+		if len(lines) >= 12 {
+			break
+		}
+	}
+	return lines
 }

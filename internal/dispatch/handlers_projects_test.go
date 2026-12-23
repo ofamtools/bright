@@ -200,6 +200,342 @@ func TestContextAttachManyToManyBothDirections(t *testing.T) {
 	}
 }
 
+func TestTaskAssignAnythingBuiltInAndCustom(t *testing.T) {
+	ctx := context.Background()
+	disp, st := newProjectTestDispatcher(t)
+
+	t1, _ := st.Create(ctx, "task", "task-u1", map[string]any{"title": "Primary Task"})
+	t2, _ := st.Create(ctx, "task", "task-u2", map[string]any{"title": "Secondary Task"})
+
+	// Define a brand-new custom noun and create records across built-in and custom kinds.
+	if _, err := disp.Execute(ctx, "noun.define", map[string]any{"kind": "bookmark", "plural": "Bookmarks"}); err != nil {
+		t.Fatalf("noun.define bookmark: %v", err)
+	}
+	bm, _ := st.Create(ctx, "bookmark", "bm-1", map[string]any{"title": "Custom Bookmark"})
+	cmdRec, _ := st.Create(ctx, "command", "cmd-1", map[string]any{"title": "Run Tests", "command": "go test ./..."})
+	paneRec, _ := st.Create(ctx, "pane", "pane-u1", map[string]any{"title": "Worker Pane"})
+
+	// Assign custom noun to BOTH tasks M:N.
+	if _, err := disp.Execute(ctx, "task.assign", map[string]any{
+		"kind":  "bookmark",
+		"id":    bm.ID,
+		"tasks": []string{t1.ID, t2.Title()},
+	}); err != nil {
+		t.Fatalf("task.assign bookmark: %v", err)
+	}
+	// Assign command via --add and pane via --tasks.
+	if _, err := disp.Execute(ctx, "task.assign", map[string]any{
+		"kind": "command",
+		"id":   cmdRec.ID,
+		"add":  t1.ID,
+	}); err != nil {
+		t.Fatalf("task.assign command add: %v", err)
+	}
+	if _, err := disp.Execute(ctx, "task.assign", map[string]any{
+		"kind":  "pane",
+		"id":    paneRec.ID,
+		"tasks": t1.ID,
+	}); err != nil {
+		t.Fatalf("task.assign pane: %v", err)
+	}
+
+	// Verify custom noun is linked to BOTH t1 and t2.
+	bmRels, _ := st.Related(ctx, bm.Ref(), "")
+	var bmTasks []string
+	for _, rel := range bmRels {
+		if rel.From.Kind == "task" {
+			bmTasks = append(bmTasks, rel.From.ID)
+		}
+	}
+	if !slices.Contains(bmTasks, t1.ID) || !slices.Contains(bmTasks, t2.ID) {
+		t.Fatalf("bookmark tasks = %v, want both %s and %s", bmTasks, t1.ID, t2.ID)
+	}
+
+	// Verify command & pane got both relations and synced taskId.
+	reloadedCmd, _ := st.Get(ctx, cmdRec.Ref())
+	if reloadedCmd.StringProp("taskId") != t1.ID {
+		t.Fatalf("command.taskId = %q, want %q", reloadedCmd.StringProp("taskId"), t1.ID)
+	}
+	reloadedPane, _ := st.Get(ctx, paneRec.Ref())
+	if reloadedPane.StringProp("taskId") != t1.ID {
+		t.Fatalf("pane.taskId = %q, want %q", reloadedPane.StringProp("taskId"), t1.ID)
+	}
+
+	// Detach bookmark from t1; t2 must remain linked.
+	if _, err := disp.Execute(ctx, "task.assign", map[string]any{
+		"kind":   "bookmark",
+		"id":     bm.ID,
+		"remove": t1.ID,
+	}); err != nil {
+		t.Fatalf("task.assign remove: %v", err)
+	}
+	bmRels, _ = st.Related(ctx, bm.Ref(), EdgeHasArtifact)
+	if len(bmRels) != 1 || bmRels[0].From != t2.Ref() {
+		t.Fatalf("bookmark rels after remove = %+v, want only t2", bmRels)
+	}
+
+	// Reverse direction from task side: sync arbitrary items onto t2.
+	if _, err := disp.Execute(ctx, "task.assign", map[string]any{
+		"kind":  "task",
+		"id":    t2.ID,
+		"items": []string{bm.Ref().String(), cmdRec.Ref().String()},
+	}); err != nil {
+		t.Fatalf("task.assign from task side: %v", err)
+	}
+	t2Rels, _ := st.Related(ctx, t2.Ref(), EdgeHasArtifact)
+	var t2Items []domain.Ref
+	for _, r := range t2Rels {
+		t2Items = append(t2Items, r.To)
+	}
+	if !slices.Contains(t2Items, bm.Ref()) || !slices.Contains(t2Items, cmdRec.Ref()) {
+		t.Fatalf("t2 items = %+v, want bm and cmd", t2Items)
+	}
+}
+
+func TestProjectDirsAndPaneCwdInheritance(t *testing.T) {
+	ctx := context.Background()
+	disp, st := newProjectTestDispatcher(t)
+
+	projRes, err := disp.Execute(ctx, "project.create", map[string]any{"title": "Workspace Proj"})
+	if err != nil {
+		t.Fatalf("project.create: %v", err)
+	}
+	proj := projRes.Data.(domain.Record)
+
+	// 1. Explicitly assign a directory to the project via project.add_dir.
+	dirRes, err := disp.Execute(ctx, "project.add_dir", map[string]any{
+		"id":   proj.ID,
+		"path": "/tmp/bright-proj-a",
+	})
+	if err != nil {
+		t.Fatalf("project.add_dir: %v", err)
+	}
+	dirRec := dirRes.Data.(domain.Record)
+	if dirRec.Kind != "dir" || dirRec.StringProp("path") != "/tmp/bright-proj-a" {
+		t.Fatalf("unexpected dir record: %+v", dirRec)
+	}
+	projReloaded, _ := st.Get(ctx, proj.Ref())
+	if projReloaded.StringProp("cwd") != "/tmp/bright-proj-a" {
+		t.Fatalf("project.cwd = %q, want /tmp/bright-proj-a", projReloaded.StringProp("cwd"))
+	}
+
+	// 2. Assigning a pane with a different cwd inherits that cwd into the project's dirs.
+	paneRec, _ := st.Create(ctx, "pane", "pane-dir-1", map[string]any{
+		"title": "Backend Worker",
+		"cwd":   "/tmp/bright-proj-b",
+	})
+	if _, err := disp.Execute(ctx, "project.assign", map[string]any{
+		"kind": "pane",
+		"id":   paneRec.ID,
+		"add":  proj.ID,
+	}); err != nil {
+		t.Fatalf("project.assign pane: %v", err)
+	}
+	projReloaded, _ = st.Get(ctx, proj.Ref())
+	dirs := domain.Strings(projReloaded.Props["dirs"])
+	if !slices.Contains(dirs, "/tmp/bright-proj-a") || !slices.Contains(dirs, "/tmp/bright-proj-b") {
+		t.Fatalf("project.dirs = %v, want both /tmp/bright-proj-a and /tmp/bright-proj-b", dirs)
+	}
+
+	// 3. Spawning a pane into a project with no cwd inherits the project's cwd.
+	spawnRes, err := disp.Execute(ctx, "pane.spawn", map[string]any{
+		"title":     "Inherited Cwd Pane",
+		"projectId": proj.ID,
+	})
+	if err != nil {
+		t.Fatalf("pane.spawn: %v", err)
+	}
+	spawned := spawnRes.Data.(domain.Record)
+	if spawned.StringProp("cwd") != "/tmp/bright-proj-a" {
+		t.Fatalf("spawned pane cwd = %q, want /tmp/bright-proj-a", spawned.StringProp("cwd"))
+	}
+	if spawned.StringProp("projectId") != proj.ID {
+		t.Fatalf("spawned pane projectId = %q, want %q", spawned.StringProp("projectId"), proj.ID)
+	}
+
+	// 4. Opt-out setting project.inherit_pane_cwd=false prevents inheriting new pane cwds.
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "project.inherit_pane_cwd"}, "value", false)
+	pane2, _ := st.Create(ctx, "pane", "pane-dir-2", map[string]any{
+		"title": "Opt-Out Pane",
+		"cwd":   "/tmp/bright-proj-optout",
+	})
+	_, _ = disp.Execute(ctx, "project.assign", map[string]any{"kind": "pane", "id": pane2.ID, "add": proj.ID})
+	projReloaded, _ = st.Get(ctx, proj.Ref())
+	if slices.Contains(domain.Strings(projReloaded.Props["dirs"]), "/tmp/bright-proj-optout") {
+		t.Fatalf("opt-out project.inherit_pane_cwd=false should not inherit /tmp/bright-proj-optout")
+	}
+}
+
+func TestProjectInheritanceOnNewRecords(t *testing.T) {
+	ctx := context.Background()
+	disp, st := newProjectTestDispatcher(t)
+
+	projRes, _ := disp.Execute(ctx, "project.create", map[string]any{"title": "Inherited Core"})
+	proj := projRes.Data.(domain.Record)
+
+	// Root task assigned to proj.
+	tRes, err := disp.Execute(ctx, "task.create", map[string]any{
+		"title":     "Parent Epic",
+		"projectId": proj.ID,
+	})
+	if err != nil {
+		t.Fatalf("task.create: %v", err)
+	}
+	parent := tRes.Data.(domain.Record)
+	if parent.StringProp("projectId") != proj.ID {
+		t.Fatalf("parent.projectId = %q, want %q", parent.StringProp("projectId"), proj.ID)
+	}
+
+	// Subtask inherits parent's project automatically.
+	subRes, err := disp.Execute(ctx, "task.add_subtask", map[string]any{
+		"id":    parent.ID,
+		"title": "Child Subtask",
+	})
+	if err != nil {
+		t.Fatalf("task.add_subtask: %v", err)
+	}
+	sub := subRes.Data.(domain.Record)
+	if sub.StringProp("projectId") != proj.ID {
+		t.Fatalf("subtask.projectId = %q, want %q", sub.StringProp("projectId"), proj.ID)
+	}
+
+	// Page, command, service, question, and generic record created for the subtask all inherit proj.
+	pageRes, _ := disp.Execute(ctx, "page.create", map[string]any{"title": "Spec Page", "body": "# Hi", "taskId": sub.ID})
+	cmdRes, _ := disp.Execute(ctx, "command.create", map[string]any{"title": "Test Cmd", "command": "go test", "taskId": sub.ID})
+	svcRes, _ := disp.Execute(ctx, "service.create", map[string]any{"title": "Dev Server", "url": "http://localhost:8080", "taskId": sub.ID})
+	qRes, _ := disp.Execute(ctx, "question.ask", map[string]any{"title": "Ship it?", "taskId": sub.ID})
+	docRes, _ := disp.Execute(ctx, "record.create", map[string]any{"kind": "document", "title": "Doc", "props": map[string]any{"taskId": sub.ID}})
+
+	items := mustProjectItems(t, disp, proj.ID)
+	inProj := map[domain.Ref]bool{}
+	for _, it := range items {
+		inProj[it.Ref()] = true
+	}
+	for _, want := range []domain.Record{
+		parent, sub,
+		pageRes.Data.(domain.Record),
+		cmdRes.Data.(domain.Record),
+		svcRes.Data.(domain.Record),
+		qRes.Data.(domain.Record),
+		docRes.Data.(domain.Record),
+	} {
+		if !inProj[want.Ref()] {
+			t.Errorf("expected %s to inherit project %s", want.Ref(), proj.ID)
+		}
+	}
+
+	// $BRIGHT_PROJECT_ID env var is inherited even when no taskId/projectId is explicitly passed.
+	t.Setenv("BRIGHT_PROJECT_ID", proj.ID)
+	envTaskRes, err := disp.Execute(ctx, "task.create", map[string]any{"title": "Env Inherited Task"})
+	if err != nil {
+		t.Fatalf("env task.create: %v", err)
+	}
+	envTask := envTaskRes.Data.(domain.Record)
+	if envTask.StringProp("projectId") != proj.ID {
+		t.Fatalf("envTask.projectId = %q, want %q", envTask.StringProp("projectId"), proj.ID)
+	}
+
+	// task.dispatch_agent prompt informs the agent about the project and how to fetch its context!
+	dispRes, err := disp.Execute(ctx, "task.dispatch_agent", map[string]any{"id": parent.ID})
+	if err != nil {
+		t.Fatalf("task.dispatch_agent: %v", err)
+	}
+	spawnedPane := dispRes.Data.(domain.Record)
+	turns, _ := st.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": spawnedPane.ID}})
+	if len(turns) == 0 || !slices.ContainsFunc(turns, func(tr domain.Record) bool {
+		return tr.StringProp("prompt") != "" && len(tr.StringProp("prompt")) > 0 &&
+			(containsAll(tr.StringProp("prompt"), proj.Title(), "bright project context --id "+proj.ID))
+	}) {
+		t.Fatalf("expected dispatch prompt to inform agent of project %s and bright project context, got turns=%+v", proj.ID, turns)
+	}
+}
+
+func TestProjectSavedContextItemsAndCapture(t *testing.T) {
+	ctx := context.Background()
+	disp, st := newProjectTestDispatcher(t)
+
+	projRes, _ := disp.Execute(ctx, "project.create", map[string]any{
+		"title":       "Atlas Platform",
+		"description": "Core control plane",
+	})
+	proj := projRes.Data.(domain.Record)
+	_, _ = disp.Execute(ctx, "project.add_dir", map[string]any{"id": proj.ID, "path": "/tmp/atlas"})
+
+	// Save explicit context items onto the project.
+	ctxRes, err := disp.Execute(ctx, "project.add_context", map[string]any{
+		"id":          proj.ID,
+		"title":       "Auth Invariant",
+		"contextKind": "instruction",
+		"body":        "Always validate JWT audience at the gateway.",
+		"pinned":      true,
+	})
+	if err != nil {
+		t.Fatalf("project.add_context: %v", err)
+	}
+	ctxRec := ctxRes.Data.(domain.Record)
+	if ctxRec.Kind != "context" || ctxRec.StringProp("projectId") != proj.ID {
+		t.Fatalf("unexpected context record: %+v", ctxRec)
+	}
+
+	// Capture props and refs via project.capture (simulating tree-walking multiselect confirm).
+	paneRec, _ := st.Create(ctx, "pane", "pane-cap-1", map[string]any{"title": "API Pane", "cwd": "/tmp/atlas-api"})
+	docRec, _ := st.Create(ctx, "document", "doc-cap-1", map[string]any{"title": "Runbook", "body": "Restart with make reload"})
+	if _, err := disp.Execute(ctx, "project.capture", map[string]any{
+		"kind":      "pane",
+		"id":        paneRec.ID,
+		"projectId": proj.ID,
+		"selections": []string{
+			"prop:pane:" + paneRec.ID + ":cwd",
+			"prop:document:" + docRec.ID + ":id",
+			"prop:document:" + docRec.ID + ":body",
+		},
+	}); err != nil {
+		t.Fatalf("project.capture: %v", err)
+	}
+
+	// Fetch full project context with auto-resolution via $BRIGHT_PROJECT_ID (no explicit id arg!).
+	t.Setenv("BRIGHT_PROJECT_ID", proj.ID)
+	bundleRes, err := disp.Execute(ctx, "project.context", map[string]any{})
+	if err != nil {
+		t.Fatalf("project.context: %v", err)
+	}
+	bundle := bundleRes.Data.(ProjectContextBundle)
+	if bundle.Project.ID != proj.ID {
+		t.Fatalf("bundle project = %q, want %q", bundle.Project.ID, proj.ID)
+	}
+	if !slices.Contains(bundle.Dirs, "/tmp/atlas") || !slices.Contains(bundle.Dirs, "/tmp/atlas-api") {
+		t.Fatalf("bundle dirs = %v, want both /tmp/atlas and /tmp/atlas-api", bundle.Dirs)
+	}
+	if len(bundle.ContextItems) < 3 {
+		t.Fatalf("expected >= 3 context items (Auth Invariant, Runbook ref, captured body), got %d: %+v", len(bundle.ContextItems), bundle.ContextItems)
+	}
+	if !bundle.ContextItems[0].Pinned || bundle.ContextItems[0].Title != "Auth Invariant" {
+		t.Fatalf("expected pinned Auth Invariant first, got %+v", bundle.ContextItems[0])
+	}
+	if !containsAll(bundle.Markdown, "Atlas Platform", "Always validate JWT audience", "Restart with make reload", "/tmp/atlas-api") {
+		t.Fatalf("bundle markdown missing expected content:\n%s", bundle.Markdown)
+	}
+}
+
+func containsAll(s string, subs ...string) bool {
+	for _, sub := range subs {
+		if !slices.Contains([]bool{len(sub) == 0 || len(s) >= len(sub)}, true) {
+			return false
+		}
+		found := false
+		for i := 0; i+len(sub) <= len(s); i++ {
+			if s[i:i+len(sub)] == sub {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
 func mustProjectItems(t *testing.T, disp *Dispatcher, projID string) []domain.Record {
 	t.Helper()
 	res, err := disp.Execute(context.Background(), "project.items", map[string]any{"id": projID})

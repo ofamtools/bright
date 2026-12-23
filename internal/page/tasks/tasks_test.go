@@ -49,6 +49,8 @@ func (f *fakeSnap) Records(kind string) iter.Seq[domain.Record] {
 func (f *fakeSnap) LivePanes() iter.Seq[domain.Record]    { return slices.Values(f.live) }
 func (f *fakeSnap) Workspace(string) []page.Pane          { return f.panes }
 func (f *fakeSnap) TaskTree() []domain.Record             { return f.records["task"] }
+func (f *fakeSnap) Schemas() []domain.NounSchema          { return nil }
+func (f *fakeSnap) Find(string, string) []domain.Record   { return nil }
 func (f *fakeSnap) MainSize() (int, int, int)             { return f.w, f.h, f.fw }
 func (f *fakeSnap) RecentLines(id string, _ int) []string { return f.tails[id] }
 func (f *fakeSnap) Now() time.Time                        { return f.now }

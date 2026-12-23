@@ -124,6 +124,8 @@ func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string
 	if err != nil {
 		return Result{}, err
 	}
+	d.applyInheritedProjects(ctx, repoRec, nil, domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "run", ID: runID})
+	d.applyInheritedProjects(ctx, wtRec, nil, domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "run", ID: runID}, repoRec.Ref())
 
 	// 3. Patch active pipeline run so all subsequent stages switch cwd -> worktreePath
 	// and automatically attach their artifacts to this worktree + repo!
@@ -190,6 +192,13 @@ func (d *Dispatcher) handleReportArtifact(ctx context.Context, actionID string, 
 	if customTitle := strings.TrimSpace(strArg(args, "title")); customTitle != "" {
 		docID := "doc-" + shortIDHash(reg[0])
 		_, _ = d.store.SetProperty(ctx, domain.Ref{Kind: "document", ID: docID}, "title", customTitle)
+	}
+	if docRec, derr := d.store.Get(ctx, domain.Ref{Kind: "document", ID: "doc-" + shortIDHash(reg[0])}); derr == nil {
+		d.applyInheritedProjects(ctx, docRec, nil,
+			domain.Ref{Kind: "task", ID: taskID},
+			domain.Ref{Kind: "pane", ID: paneID},
+			domain.Ref{Kind: "run", ID: runID},
+		)
 	}
 	return Result{
 		ActionID: actionID,

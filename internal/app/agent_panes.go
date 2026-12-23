@@ -35,14 +35,28 @@ func (a *App) visibleWorkspacePanes() []mux.PaneInfo {
 	return a.workspacePanes(a.agentsFacts().Extra["workspace"])
 }
 
-// workspacePanes are the live panes of a task, or all of them without one.
+// workspacePanes are the live panes of a task (and active project filter, if any), or all of them without one.
 func (a *App) workspacePanes(taskID string) []mux.PaneInfo {
 	if a.mux == nil {
 		return nil
 	}
+	projFilter := a.ui.activeProject()
+	var members map[domain.Ref]bool
+	if projFilter != "" {
+		members = a.ui.projectMembers(projFilter)
+	}
 	var out []mux.PaneInfo
 	for _, p := range a.mux.List() {
 		p = a.enrichPaneInfo(p)
+		if projFilter != "" {
+			inProj := p.ProjectID == projFilter || members[domain.Ref{Kind: "pane", ID: p.ID}]
+			if !inProj && p.TaskID != "" {
+				inProj = members[domain.Ref{Kind: "task", ID: p.TaskID}]
+			}
+			if !inProj {
+				continue
+			}
+		}
 		if taskID == "" || p.TaskID == taskID || slices.Contains(a.linkedTaskIDs(domain.Ref{Kind: "pane", ID: p.ID}), taskID) {
 			out = append(out, p)
 		}

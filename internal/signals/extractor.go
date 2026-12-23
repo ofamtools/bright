@@ -245,6 +245,36 @@ func (e *Extractor) wire(ctx context.Context, ref domain.Ref, paneID, taskID str
 	if taskID != "" {
 		_, _ = e.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, "has_artifact", ref, nil)
 	}
+	// Inherit projects from the source pane and/or task onto captured signals.
+	seenProj := map[string]bool{}
+	inheritFrom := func(src domain.Ref) {
+		if src.IsZero() {
+			return
+		}
+		if rec, err := e.store.Get(ctx, src); err == nil {
+			if pid := strings.TrimSpace(rec.StringProp("projectId")); pid != "" && !seenProj[pid] {
+				seenProj[pid] = true
+				_, _ = e.store.Relate(ctx, ref, "in_project", domain.Ref{Kind: "project", ID: pid}, nil)
+			}
+		}
+		if rels, err := e.store.Related(ctx, src, ""); err == nil {
+			for _, rel := range rels {
+				if rel.Edge != "in_project" && rel.Edge != "projectId" {
+					continue
+				}
+				other := rel.To
+				if other == src {
+					other = rel.From
+				}
+				if other.Kind == "project" && !seenProj[other.ID] {
+					seenProj[other.ID] = true
+					_, _ = e.store.Relate(ctx, ref, "in_project", other, nil)
+				}
+			}
+		}
+	}
+	inheritFrom(domain.Ref{Kind: "pane", ID: paneID})
+	inheritFrom(domain.Ref{Kind: "task", ID: taskID})
 }
 
 func (e *Extractor) markOnce(key string) bool {

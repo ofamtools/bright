@@ -82,6 +82,24 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		_, _ = s.Patch(ctx, paneNoun.Ref(), patch)
 	}
 
+	// Non-destructively ensure `projectId` exists on `noun:task` and `noun:pane`, and `dirs` exists on `noun:project`.
+	ensureNounProp := func(nounID string, spec map[string]any) {
+		nRec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: nounID})
+		if err != nil {
+			return
+		}
+		propName, _ := spec["name"].(string)
+		if _, has := nRec.NounSchema().PropertySpec(propName); has {
+			return
+		}
+		if rawProps, ok := nRec.Props["properties"].([]any); ok {
+			_, _ = s.Patch(ctx, nRec.Ref(), map[string]any{"properties": append(rawProps, spec)})
+		}
+	}
+	ensureNounProp("task", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
+	ensureNounProp("pane", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
+	ensureNounProp("project", map[string]any{"name": "dirs", "type": string(domain.PropJSON)})
+
 	// Non-destructively remove legacy hardcoded `default: "claude"` on `harness` properties
 	// of `noun:task` and `noun:schedule` so new records inherit `setting:agent.default_harness`.
 	for _, nounID := range []string{"task", "schedule"} {
@@ -569,6 +587,46 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "paused", "done"}, Default: "active"},
 				{Name: "description", Type: domain.PropText},
 				{Name: "cwd", Type: domain.PropPath},
+				{Name: "dirs", Type: domain.PropJSON},
+			},
+		},
+		{
+			Kind:        "dir",
+			LabelProp:   "title",
+			Plural:      "Directories",
+			Icon:        "⊞",
+			Color:       "amber",
+			Description: "Working directories and filesystem folders assigned to projects (including inherited pane working directories).",
+			MinorMode:   "minor.dir",
+			Columns:     []string{"title", "path", "projectId"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "description", Type: domain.PropText},
+				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
+			},
+		},
+		{
+			Kind:        "context",
+			LabelProp:   "title",
+			Plural:      "Context Items",
+			Icon:        "❖",
+			Color:       "cyan",
+			Description: "Saved project and task context items (notes, instructions, files, URLs, snippets, commands, references) fetched by agents.",
+			MinorMode:   "minor.context",
+			Columns:     []string{"title", "contextKind", "projectId", "pinned"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "contextKind", Type: domain.PropEnum, Options: []string{"note", "instruction", "file", "url", "snippet", "command", "reference"}, Default: "note"},
+				{Name: "body", Type: domain.PropText},
+				{Name: "path", Type: domain.PropPath},
+				{Name: "url", Type: domain.PropURL},
+				{Name: "pinned", Type: domain.PropBool, Default: false},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "archived"}, Default: "active"},
+				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
+				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "sourceRef", Type: domain.PropString},
+				{Name: "sourceProp", Type: domain.PropString},
 			},
 		},
 		{
@@ -611,6 +669,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "parentId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
 				{Name: "cwd", Type: domain.PropPath},
+				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
 				{Name: "notes", Type: domain.PropText},
 				{Name: "starred", Type: domain.PropBool, Default: false},
 				{Name: "todayDate", Type: domain.PropString},
@@ -639,6 +698,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "command", Type: domain.PropString},
 				{Name: "cwd", Type: domain.PropPath},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
 				{Name: "parentId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "unread", Type: domain.PropBool, Default: false},
 				{Name: "pinned", Type: domain.PropBool, Default: false},
@@ -1523,6 +1583,20 @@ func defaultMinorModes() map[string]map[string]any {
 			"priority":    70,
 			"description": "Register or safely clean up isolated git worktrees linked to pipeline runs and repos.",
 		},
+		"minor.dir": {
+			"title":       "Directory Mode",
+			"targetKind":  "dir",
+			"enabled":     true,
+			"priority":    68,
+			"description": "Working directory records assigned to projects.",
+		},
+		"minor.context": {
+			"title":       "Context Item Mode",
+			"targetKind":  "context",
+			"enabled":     true,
+			"priority":    68,
+			"description": "Saved project and task context items fetched by agents.",
+		},
 	}
 }
 
@@ -1630,6 +1704,21 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "bool",
 			"category":    "appearance",
 			"description": "When scoping to or viewing a project with a themeId, apply that project's color theme.",
+		},
+		"project.active": {
+			"title":       "Active Default Project",
+			"value":       "",
+			"valueType":   "ref",
+			"targetKind":  "project",
+			"category":    "projects",
+			"description": "Optional default project inherited by newly created tasks, panes, documents, context items, and other records.",
+		},
+		"project.inherit_pane_cwd": {
+			"title":       "Inherit Pane Working Directories Into Project",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "projects",
+			"description": "Automatically assign a pane's working directory (cwd) to its project when spawning or assigning panes.",
 		},
 		"ui.dot_style": {
 			"title": "Dot Strip Style", "value": "blocks", "valueType": "enum",

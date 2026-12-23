@@ -33,7 +33,7 @@ func linksToTasks(rels []domain.Relation) map[domain.Ref][]string {
 	}
 	for _, rel := range rels {
 		switch rel.Edge {
-		case "has_artifact", "references", "tracks", "asks", "relates_to", "taskId", "works_on", "claims":
+		case "has_artifact", "references", "tracks", "asks", "relates_to", "taskId", "works_on", "claims", "attached_to", "promoted_from":
 			add(rel.From, rel.To)
 			add(rel.To, rel.From)
 		}
