@@ -195,8 +195,8 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	case overlayPicker:
 		return list(&a.ui.overlayIdx, len(a.filteredPickerItems()), max(1, boxH-10))
 	case overlayConfirm:
-		if u.confirm != nil {
-			return motionTarget{get: u.confirm.choice, set: u.confirm.setChoice, size: 2, rows: 2, cols: 1}
+		if a.confirm != nil {
+			return motionTarget{get: a.confirm.Choice, set: a.confirm.SetChoice, size: 2, rows: 2, cols: 1}
 		}
 		return motionTarget{}
 	case overlayInput:
@@ -258,8 +258,8 @@ func (a *App) moveColumn(step int) {
 		a.adjustField(step)
 		return
 	}
-	if a.ui.overlay == overlayConfirm && a.ui.confirm != nil {
-		a.ui.confirm.setChoice(a.ui.confirm.choice() + step)
+	if a.ui.overlay == overlayConfirm && a.confirm != nil {
+		a.confirm.SetChoice(a.confirm.Choice() + step)
 		return
 	}
 	if a.ui.overlay != overlayNone {
