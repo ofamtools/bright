@@ -111,6 +111,26 @@ func orderLaneTree(lanes []domain.Record) []domain.Record {
 // hubGroups partitions records linked to a task into lanes/runs, panes, artifacts, and turns.
 type hubGroups [4][]domain.Record
 
+// hubMemo keeps the last hub index until a record or a live pane changes. One key press asks
+// for it many times, and building it reads every record.
+type hubMemo struct {
+	built   bool
+	version int64
+	panes   string
+	groups  map[string]hubGroups
+}
+
+func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
+	var panes strings.Builder
+	for _, wp := range s.Workspace("") {
+		fmt.Fprintln(&panes, wp.Record.ID, wp.Task, wp.Record.Props)
+	}
+	if v := s.Version(); !m.built || m.version != v || m.panes != panes.String() {
+		*m = hubMemo{built: true, version: v, panes: panes.String(), groups: hubIndex(s)}
+	}
+	return m.groups
+}
+
 func hubIndex(s page.Snapshot) map[string]hubGroups {
 	parents := map[string]string{}
 	for _, t := range s.TaskTree() {
@@ -234,12 +254,12 @@ func hubSections(g hubGroups, tab int, expanded [4]bool) hubGroups {
 }
 
 func (p *Page) hubRows(t domain.Record, s page.Snapshot) []domain.Record {
-	groups := p.sections(t.ID, hubIndex(s)[t.ID], s)
+	groups := p.sections(t.ID, p.index.of(s)[t.ID], s)
 	return slices.Concat(groups[:]...)
 }
 
 func (p *Page) hubFocusedSection(t domain.Record, s page.Snapshot) int {
-	groups := p.sections(t.ID, hubIndex(s)[t.ID], s)
+	groups := p.sections(t.ID, p.index.of(s)[t.ID], s)
 	off := 0
 	for i, rs := range groups {
 		if p.hubIdx >= off && p.hubIdx < off+len(rs) {
@@ -424,7 +444,7 @@ func (p *Page) hubTarget(t domain.Record, s page.Snapshot) string {
 
 func (p *Page) pickHubTarget(t domain.Record, s page.Snapshot) page.Pick {
 	linked := map[string]bool{}
-	for _, pane := range hubIndex(s)[t.ID][1] {
+	for _, pane := range p.index.of(s)[t.ID][1] {
 		linked[pane.ID] = true
 	}
 	var items, other []page.Choice

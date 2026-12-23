@@ -248,6 +248,7 @@ func (a *App) refreshCacheIfNeeded() {
 			c.dotLoadErr = err.Error()
 		}
 	}
+	a.taskIndex.load(c.dotRels)
 	c.epoch = ep
 	c.labels = make(map[domain.Ref]string)
 	c.mainSearch = searchQ
@@ -702,31 +703,7 @@ func (a *App) isPaneAliveForFeed(paneID string) bool {
 	return false
 }
 
-func (a *App) linkedTaskIDs(ref domain.Ref) []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, rel := range a.ui.cache.dotRels {
-		switch rel.Edge {
-		case "has_artifact", "references", "tracks", "asks", "relates_to", "taskId", "works_on", "claims":
-		default:
-			continue
-		}
-		var tid string
-		switch {
-		case rel.From == ref && rel.To.Kind == "task":
-			tid = rel.To.ID
-		case rel.To == ref && rel.From.Kind == "task":
-			tid = rel.From.ID
-		default:
-			continue
-		}
-		if tid != "" && !seen[tid] {
-			seen[tid] = true
-			out = append(out, tid)
-		}
-	}
-	return out
-}
+func (a *App) linkedTaskIDs(ref domain.Ref) []string { return a.taskIndex.of(ref) }
 
 func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 	var out []domain.Record

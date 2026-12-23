@@ -95,6 +95,9 @@ type Snapshot interface {
 	TrackedTasks(ref domain.Ref) []string
 	// Replying is the thread that the reply box is open under, if any.
 	Replying() (domain.Ref, bool)
+	// Version changes whenever Records, TaskTree, TrackedTasks or LinkedTasks may answer
+	// differently. Live panes change without it.
+	Version() int64
 	// Epoch is the store's change counter, which advances on every write.
 	Epoch() int64
 	// Graph is the relations (up to depth hops) and change history around ref.

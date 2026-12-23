@@ -167,7 +167,7 @@ func (p *Page) goToPage(to string, s page.Snapshot) []page.Effect {
 	if !ok || !p.canSplit(s) || !p.hasPages() {
 		return []page.Effect{page.Status{Text: "Open a task's Artifacts or Thread tab first"}}
 	}
-	l := p.pageOf(t.ID, hubIndex(s)[t.ID], s)
+	l := p.pageOf(t.ID, p.index.of(s)[t.ID], s)
 	n := l.at()
 	switch to {
 	case "next":
@@ -220,7 +220,7 @@ func (p *Page) turnToRow(t, rec domain.Record, s page.Snapshot) {
 	if !p.hasPages() {
 		return
 	}
-	groups, key := hubIndex(s)[t.ID], p.pageKey(t.ID)
+	groups, key := p.index.of(s)[t.ID], p.pageKey(t.ID)
 	was := p.pages[key]
 	for n := range p.pageOf(t.ID, groups, s).count() {
 		p.pages[key] = n
@@ -266,7 +266,7 @@ func (p *Page) filterArtifacts(to string, s page.Snapshot) []page.Effect {
 	if !ok {
 		return []page.Effect{page.Status{Text: "Select a task to filter its artifacts"}}
 	}
-	nouns := artifactNouns(hubIndex(s)[t.ID][artifactTab-1], s)
+	nouns := artifactNouns(p.index.of(s)[t.ID][artifactTab-1], s)
 	at := max(0, slices.IndexFunc(nouns, func(c nounCount) bool { return c.kind == p.artifactNoun[t.ID] }))
 	switch to {
 	case "", "next":
@@ -312,7 +312,7 @@ func (p *Page) filterThreads(arg string, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) pickThreadPanes(t domain.Record, s page.Snapshot) page.Pick {
-	turns := hubSections(hubIndex(s)[t.ID], threadTab, p.hubExpandedSec)[threadTab-1]
+	turns := hubSections(p.index.of(s)[t.ID], threadTab, p.hubExpandedSec)[threadTab-1]
 	count := map[string]int{}
 	ids := []string{}
 	for _, turn := range slices.Backward(turns) {

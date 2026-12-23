@@ -210,6 +210,7 @@ func (d pageSnapshot) PaneLatestTurn(paneID string) time.Time         { return d
 func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string            { return d.app.linkedTaskIDs(ref) }
 func (d pageSnapshot) TrackedTasks(ref domain.Ref) []string           { return d.app.trackedTasks(ref) }
 func (d pageSnapshot) Replying() (domain.Ref, bool)                   { return d.app.replyingThread() }
+func (d pageSnapshot) Version() int64                                 { return d.app.dataVersion() }
 func (d pageSnapshot) Epoch() int64                                   { return d.app.storeEpoch() }
 func (d pageSnapshot) Graph(ref domain.Ref, depth int) page.Graph {
 	return d.app.showGraphFor(ref, depth)
@@ -218,6 +219,8 @@ func (d pageSnapshot) Label(ref domain.Ref) string             { return d.app.la
 func (d pageSnapshot) Projects(ref domain.Ref) []domain.Record { return d.app.projectsForRecord(ref) }
 func (d pageSnapshot) MainSize() (w, h, fullW int)             { return d.app.mainSize() }
 func (d pageSnapshot) TaskTree() []domain.Record               { return d.app.taskTreeRecords() }
+
+func (a *App) dataVersion() int64 { return a.taskIndex.version() }
 
 func (a *App) storeEpoch() int64 {
 	if a.store == nil {
@@ -288,7 +291,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.goBack(e.Else)
 		case page.Mode:
 			a.setInsert(e.Insert)
-			if a.ui.overlay == overlayTasks {
+			if a.tasksModalOpen() {
 				a.ui.overlayInsert = e.Insert
 			}
 		case page.Status:

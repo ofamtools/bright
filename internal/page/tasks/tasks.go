@@ -23,6 +23,7 @@ type Page struct {
 	view           int
 	todayOnly      bool
 	todayDate      string
+	index          hubMemo
 	hubFocus       bool
 	hubTab         int
 	hubIdx         int
@@ -571,7 +572,7 @@ func (p *Page) visible(s page.Snapshot) []domain.Record {
 	}
 	base := all
 	if p.view != 0 {
-		base = taskViews(base, hubIndex(s))[p.view]
+		base = taskViews(base, p.index.of(s))[p.view]
 	}
 	if p.todayOnly {
 		date := cmp.Or(p.todayDate, todayISO(s))
@@ -586,7 +587,7 @@ func clamp(i, n int) int                       { return max(0, min(i, n-1)) }
 func cycle(index, step, n int) int             { return ((index+step)%n + n) % n }
 
 func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effect {
-	idx := hubIndex(s)
+	idx := p.index.of(s)
 	tasks := p.visible(s)
 	if modalOpen {
 		tasks = allTasks(s)

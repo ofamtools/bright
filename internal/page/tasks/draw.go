@@ -21,7 +21,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
-	idx := hubIndex(s)
+	idx := p.index.of(s)
 	all := allTasks(s)
 	views := taskViews(all, idx)
 	modalOpen := !c.Live
