@@ -111,6 +111,16 @@ Each is a small value with its own private state. Pages hold them as fields.
 | `Input` | Text, cursor, vim motions | Separate edit buffers |
 | `Picker` | Filter, items, drill-down | `pickerDialog` |
 | `Form` | Fields, focus, drafts | `recordForm` |
+| `reply.Box` | Thread being answered, drafts, slide. The app holds one | The reply modal |
+
+### Insets
+
+The shell can show something inside a page's list, right below one record's row: today the reply box. The page gets it as `Canvas.Inset` and doesn't know what it is.
+
+- **Drawing:** below its cursor's row, the page calls `Inset.Draw(ref, rect)` and moves down by the lines it returns. For any other record that is 0.
+- **Scrolling:** in `Draw`, fit a copy of the `List` to the space without `Inset.Height`. The page's own scroll position stays, so the list goes back afterwards.
+- **Selecting:** set `Facts.Insets`, and handle `Show` by moving the cursor to that record if it is listed. The shell sends it when a refresh moved the record.
+- **Other pages:** without `Facts.Insets`, the shell shows the box below the page.
 
 ## Worked example: Questions
 

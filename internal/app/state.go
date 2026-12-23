@@ -957,8 +957,16 @@ func (a *App) paneTurnsForFeed(tr domain.Record) ([]domain.Record, int) {
 			cmp.Compare(x.ID, y.ID),
 		)
 	})
-	idx := clampIdx(a.ui.feedPaneTurnIdx[pid], len(group))
-	return group, idx
+	return group, a.feedTurnIdx(pid, group)
+}
+
+// feedTurnIdx is the turn that a pane's feed card shows. A turn being answered stays, even
+// when the pane gets a newer one.
+func (a *App) feedTurnIdx(pid string, group []domain.Record) int {
+	if i := slices.IndexFunc(group, func(tr domain.Record) bool { return a.reply.Under(tr.Ref()) }); i >= 0 {
+		return i
+	}
+	return clampIdx(a.ui.feedPaneTurnIdx[pid], len(group))
 }
 
 func (a *App) pageFeedCardTurn(rec domain.Record, delta int) (domain.Record, bool) {
@@ -1031,7 +1039,7 @@ func (a *App) filteredTurns() []domain.Record {
 				cmp.Compare(x.ID, y.ID),
 			)
 		})
-		idx := clampIdx(a.ui.feedPaneTurnIdx[pid], len(group))
+		idx := a.feedTurnIdx(pid, group)
 		out = append(out, group[idx])
 	}
 
@@ -1202,6 +1210,8 @@ func (a *App) currentFacts() domain.Facts {
 	var pos, n int
 	if buf := a.inputBuffer(); buf != nil && (facts.MajorMode == "insert" || a.ui.overlay == overlayInput) {
 		pos, n = buf.Cursor(), buf.Len()
+	} else if a.replyFocused() {
+		pos, n = a.reply.Caret()
 	} else if at, size, ok := a.pageCaret(); ok && facts.MajorMode == "insert" {
 		pos, n = at, size
 	} else if t := a.motionTarget(facts); motionTargetHasCursor(t) {

@@ -46,6 +46,9 @@ func (a *App) resolveKey(k keymap.Key) bool {
 }
 
 func (a *App) inputMode() string {
+	if a.replyFocused() {
+		return "insert"
+	}
 	if a.ui.overlay != overlayNone {
 		if a.ui.overlayInsert {
 			return "insert"
@@ -62,6 +65,9 @@ func (a *App) inputMode() string {
 }
 
 func (a *App) inputBuffer() *textedit.Buffer {
+	if a.replyFocused() {
+		return nil
+	}
 	switch a.ui.overlay {
 	case overlayForm:
 		if a.ui.form != nil {
@@ -116,6 +122,10 @@ func (a *App) afterInput(buf *textedit.Buffer) {
 }
 
 func (a *App) applyReadline(op string) {
+	if a.replyFocused() {
+		a.reply.Edit(op)
+		return
+	}
 	buf := a.inputBuffer()
 	if buf == nil {
 		a.pageEdit(op)

@@ -575,7 +575,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "turn.reply", Noun: "turn", Verb: "reply",
-			Title: "Reply to turn", Description: "Send a follow-up prompt to the turn's linked agent pane (spawning one if needed).",
+			Title: "Reply to turn", Description: "Send a follow-up prompt to the turn's linked agent pane (spawning one if needed). Without text it opens the reply box below the thread.",
 			Tier: "high", Mode: "minor.turn", DefaultKey: "r", ShortLabel: "reply",
 			When: "focusedKind==turn",
 			Params: []ParamSpec{

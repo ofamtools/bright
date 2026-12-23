@@ -18,6 +18,7 @@ const (
 
 	listTop    = 5 // lines above the list
 	listBottom = 4 // lines below it
+	headings   = 4 // lines of a row with its headings
 )
 
 func greeting(hour int) string {
@@ -47,8 +48,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		c.Screen.DrawText(x, y+1, w, "No items in this Focus filter. Press f to switch filter or R to refresh summary reports.", pal.Muted, pal.Bg, vt.AttrItalic)
 		return
 	}
-	y, rendered := p.drawList(c, x, y, w, all, s)
-	c.Screen.DrawScrollBadge(x+w, r.Y+1, p.cursor.Top(), rendered, len(all), pal, pal.Bg)
+	top := p.top(c, w, all)
+	y, rendered := p.drawList(c, x, y, w, top, all, s)
+	c.Screen.DrawScrollBadge(x+w, r.Y+1, top, rendered, len(all), pal, pal.Bg)
 
 	if y+3 < r.Y+r.H {
 		c.Screen.DrawText(x, y+1, w, "QUICK JUMP  (g1..g8 · g y Today · g Y Today modal · g s Schedules · g A About · g U Upgrade · ctrl+o back)", pal.Blue, pal.Bg, vt.AttrBold)
@@ -83,12 +85,22 @@ func (p *Page) drawHeader(c page.Canvas, x, y, w int, s page.Snapshot) {
 	c.Screen.DrawTruncated(fx+1, y+2, max(0, x+w-fx-1), "f filter · space preview · enter open · U read · D don't care · R refresh · g y Today · g s Sched", pal.Muted, pal.Bg, 0)
 }
 
+// top is the first visible row. The inset moves it only while it is there.
+func (p *Page) top(c page.Canvas, w int, all []item) int {
+	lines, cur, view := c.Area.H-listTop-listBottom, p.cursor.At(len(all)), p.cursor
+	inset := c.Inset.Height(all[cur].record.Ref(), w, lines-headings)
+	if inset > 0 {
+		view.ScrollHeights(len(all), lines-inset, func(row int, first bool) int { return height(all, row, first) })
+	}
+	return view.Top()
+}
+
 // drawList returns the line after the last row, and the number of rows drawn.
-func (p *Page) drawList(c page.Canvas, x, y, w int, all []item, s page.Snapshot) (next, rendered int) {
+func (p *Page) drawList(c page.Canvas, x, y, w, top int, all []item, s page.Snapshot) (next, rendered int) {
 	pal, bottom := c.Palette, c.Area.Y+c.Area.H-listBottom
 	cur := p.cursor.At(len(all))
 	section, task := "", ""
-	for i := p.cursor.Top(); i < len(all) && y < bottom; i++ {
+	for i := top; i < len(all) && y < bottom; i++ {
 		it := all[i]
 		if it.section != section {
 			if section != "" {
@@ -110,6 +122,9 @@ func (p *Page) drawList(c page.Canvas, x, y, w int, all []item, s page.Snapshot)
 		newRow(c, x, y, w, it.record, c.Live && i == cur, s).draw(it.section, s)
 		rendered++
 		y++
+		if i == cur {
+			y += c.Inset.Draw(it.record.Ref(), render.Rect{X: x, Y: y, W: w, H: c.Area.H - listTop - listBottom - headings})
+		}
 	}
 	return y, rendered
 }

@@ -162,7 +162,12 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 		c.Screen.DrawTruncated(tblX+2, y, tblW-3, emptyMsg, pal.Muted, emptyBG, vt.AttrItalic)
 		return
 	}
-	cur, start, rendered := p.rows.At(len(rows)), p.rows.Top(), 0
+	avail := r.H - rowsTop - 1
+	cur, view, rendered := p.rows.At(len(rows)), p.rows, 0
+	if h := c.Inset.Height(rows[cur].Ref(), tblW, avail-1); h > 0 {
+		view.Settle(len(rows), avail-h) // a copy, so the page scrolls back afterwards
+	}
+	start := view.Top()
 	for ri := start; ri < len(rows); ri++ {
 		if y >= r.Y+r.H-1 {
 			break
@@ -214,6 +219,9 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 			c.Screen.DrawTruncated(bodyX+ci*colW, y, colW-1, val, fg, bg, attr)
 		}
 		y++
+		if ri == cur {
+			y += c.Inset.Draw(rec.Ref(), render.Rect{X: tblX, Y: y, W: tblW, H: avail - 1})
+		}
 	}
 	c.Screen.DrawScrollBadge(tblX+tblW, r.Y+1, start, rendered, len(rows), pal, pal.Bg)
 }

@@ -37,6 +37,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 
 	// Embedded Vim-modal Task-Anchored Prompt Composer Box
 	// Task-Anchored Multi-Line Prompt Composer (auto-grows up to 6 lines so long prompts are never clipped)
+	typing := a.ui.majorMode == "insert" && !a.ui.taskEditing && !a.reply.Editing()
 	compText := a.ui.composerBuf.String()
 	textW := max(contentW-4, 16)
 	wrapped, curRow, curCol := wrapComposerText(compText, a.ui.composerBuf.Cursor(), textW)
@@ -47,13 +48,16 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	if visLines > 6 {
 		visLines = 6
 	}
+	if _, replying := a.reply.Target(); replying {
+		visLines = 1 // leave the room to the reply box
+	}
 	compH := visLines + 4 // border top + header row + visLines + pills row + border bottom
 	compRect := render.Rect{X: padX, Y: y, W: contentW, H: compH}
 	borderCol := pal.Border
 	modeBadgeBG := pal.SurfaceHi
 	modeBadgeFG := pal.Cyan
 	modeLabel := "NORMAL"
-	if a.ui.majorMode == "insert" && !a.ui.taskEditing {
+	if typing {
 		borderCol = pal.Focus
 		modeBadgeBG = pal.Focus
 		modeBadgeFG = pal.Bg
@@ -74,7 +78,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 	}
 	if compText == "" {
 		a.screen.DrawTruncated(padX+2, y+2, textW, "compose prompt (auto-includes task & subtasks) — i insert · enter sends", pal.Muted, pal.Surface, vt.AttrItalic)
-		if a.ui.majorMode == "insert" && !a.ui.taskEditing {
+		if typing {
 			a.screen.SetCursor(padX+2, y+2, true)
 		}
 	} else {
@@ -85,7 +89,7 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 			}
 			a.screen.DrawTruncated(padX+2, y+2+row, textW, wrapped[idx], pal.Text, pal.Surface, 0)
 		}
-		if a.ui.majorMode == "insert" && !a.ui.taskEditing {
+		if typing {
 			screenRow := y + 2 + (curRow - scrollRow)
 			screenCol := padX + 2 + min(curCol, textW-1)
 			a.screen.SetCursor(screenCol, screenRow, true)
@@ -144,69 +148,91 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		return
 	}
 
-	if curIdx < a.ui.feedScroll {
-		a.ui.feedScroll = curIdx
-	}
-	availH := (r.Y + r.H) - y
-	innerW := contentW - 4
-	if innerW < 20 {
-		innerW = 20
+	bottom := r.Y + r.H
+	availH := bottom - y
+	innerW := max(20, contentW-4)
+	columns := a.feedLayoutMode() == "columns"
+	cardInnerW := max(14, computeFeedRowCols(padX, y, contentW, 6).card.W-4)
+	height := func(i int) int {
+		if columns {
+			h, _ := a.measureFeedColumnRow(turns[i], cardInnerW)
+			return h
+		}
+		_, _, h, _ := a.measureFeedCard(turns[i], innerW, availH)
+		return h
 	}
 
-	if a.feedLayoutMode() == "columns" {
-		colSample := computeFeedRowCols(padX, y, contentW, 6)
-		cardInnerW := max(14, colSample.card.W-4)
-		for a.ui.feedScroll < curIdx {
-			used := 0
-			for i := a.ui.feedScroll; i <= curIdx; i++ {
-				h, _ := a.measureFeedColumnRow(turns[i], cardInnerW)
-				used += h + 1
-			}
-			if used <= availH {
-				break
-			}
-			a.ui.feedScroll++
+	// The reply box below the selected thread. If both do not fit, the thread is cut to its
+	// end, once and not during the slide, which would resize the terminals in the row.
+	replyBox := render.Rect{X: padX, W: contentW, H: availH - 6}
+	if columns {
+		replyBox.X += feedGutterWidth + 1
+		replyBox.W -= feedGutterWidth + 1
+	}
+	thread := turns[curIdx].Ref()
+	inset := a.replyInset(string(pageFeed), pal)
+	replyH := inset.Height(thread, replyBox.W, replyBox.H)
+	maxCurH := availH
+	if full := inset.FullHeight(thread, replyBox.W, replyBox.H); full > 0 {
+		maxCurH = availH - full
+		if height(curIdx) > maxCurH {
+			replyH = full
 		}
-		for i := a.ui.feedScroll; i < len(turns); i++ {
+	}
+
+	first := min(a.ui.feedScroll, curIdx)
+	for first < curIdx {
+		used := replyH
+		for i := first; i <= curIdx; i++ {
+			used += height(i) + 1
+		}
+		if used <= availH {
+			break
+		}
+		first++
+	}
+	if _, replying := a.reply.Target(); !replying {
+		a.ui.feedScroll = first
+	}
+
+	if columns {
+		for i := first; i < len(turns); i++ {
 			tr := turns[i]
 			cardH, dotRows := a.measureFeedColumnRow(tr, cardInnerW)
-			if y+cardH > r.Y+r.H {
-				if i == curIdx && r.Y+r.H-y >= 5 {
-					cardH = r.Y + r.H - y
+			if i == curIdx && replyH > 0 {
+				cardH = min(cardH, maxCurH)
+			}
+			if y+cardH > bottom {
+				if i == curIdx && bottom-y >= 5 {
+					cardH = bottom - y
 				} else {
 					break
 				}
 			}
 			selected := !a.tasksModalOpen() && i == curIdx
 			a.drawFeedColumnRow(padX, y, contentW, cardH, dotRows, tr, selected, pal)
-			y += cardH + 1
+			y += cardH
+			if i == curIdx {
+				replyBox.Y = y
+				y += inset.Draw(thread, replyBox)
+			}
+			y++
 		}
 		return
 	}
 
-	for a.ui.feedScroll < curIdx {
-		used := 0
-		for i := a.ui.feedScroll; i <= curIdx; i++ {
-			_, _, h, _ := a.measureFeedCard(turns[i], innerW, availH)
-			used += h + 1
-		}
-		if used <= availH {
-			break
-		}
-		a.ui.feedScroll++
-	}
-
-	for i := a.ui.feedScroll; i < len(turns); i++ {
+	for i := first; i < len(turns); i++ {
 		tr := turns[i]
 		expanded := a.ui.feedExpanded[tr.ID]
 		promptLines, respLines, cardH, dotRows := a.measureFeedCard(tr, innerW, availH)
-		if y+cardH > r.Y+r.H {
-			if i == curIdx && r.Y+r.H-y >= 5 {
-				cardH = r.Y + r.H - y
-				maxResp := cardH - dotRows - 3 - len(promptLines)
-				if maxResp < 1 {
-					maxResp = 1
-				}
+		room := bottom - y
+		if i == curIdx {
+			room = min(room, maxCurH)
+		}
+		if cardH > room {
+			if i == curIdx && (room >= 5 || replyH > 0) {
+				cardH = room
+				maxResp := max(1, cardH-dotRows-3-len(promptLines))
 				if len(respLines) > maxResp {
 					respLines = respLines[len(respLines)-maxResp:]
 				}
@@ -293,7 +319,12 @@ func (a *App) drawFeedPage(r render.Rect, pal render.Palette) {
 		}
 
 		a.drawInlineDots(padX+2, y+cardH-dotRows-1, innerW, dotRows, tr, bg, pal)
-		y += cardH + 1
+		y += cardH
+		if i == curIdx {
+			replyBox.Y = y
+			y += inset.Draw(thread, replyBox)
+		}
+		y++
 	}
 }
 

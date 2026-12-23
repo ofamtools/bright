@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -102,7 +103,8 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 		t.Fatalf("expected second prompt to have no task after reset, got %q", m.spawned[1].TaskID)
 	}
 
-	// Press `r` (reply) on the focused turn -> sets target to that turn's live pane and enters INSERT mode!
+	// Press `r` (reply) on the focused turn -> opens the reply box for that turn, in INSERT mode,
+	// and leaves the composer's own target alone.
 	a.refreshCacheIfNeeded()
 	rec, ok := a.focusedRecord()
 	if !ok || rec.Kind != "turn" {
@@ -110,11 +112,11 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 	}
 	wantPane := rec.StringProp("paneId")
 	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
-	if a.ui.composerTgt != wantPane || a.ui.majorMode != "insert" {
-		t.Fatalf("reply `r` must set composerTgt=%q and enter insert mode, got tgt=%q mode=%s", wantPane, a.ui.composerTgt, a.ui.majorMode)
+	if !a.reply.Under(rec.Ref()) || !a.replyFocused() || a.ui.majorMode != "insert" || a.ui.composerTgt != "" {
+		t.Fatalf("reply `r` must open the box under %s in insert mode, got focused=%v mode=%s tgt=%q", rec.ID, a.replyFocused(), a.ui.majorMode, a.ui.composerTgt)
 	}
 
-	// Send the 1-turn reply -> sends to wantPane, then IMMEDIATELY resets target to New pane and task to none!
+	// Send the reply -> goes to wantPane; target and task stay none for the next prompt!
 	typeText(a, "follow-up reply")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if len(m.sent) != 1 || m.sent[0] != wantPane+"|follow-up reply" {
@@ -132,28 +134,42 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 		t.Fatalf("expected prompt after reply to spawn new pane (#3), got %d spawned", len(m.spawned))
 	}
 
-	// Pressing `r` inside expanded card modal also closes modal and sets 1-turn reply target.
+	// Pressing `r` inside the expanded card opens the box in the card.
 	a.refreshCacheIfNeeded()
 	rec, _ = a.focusedRecord()
 	a.openCardModal(rec)
 	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
-	if a.ui.overlay != overlayNone || a.ui.composerTgt != rec.StringProp("paneId") || a.ui.majorMode != "insert" {
-		t.Fatalf("modal `r` failed: overlay=%s tgt=%q want=%q mode=%s", a.ui.overlay, a.ui.composerTgt, rec.StringProp("paneId"), a.ui.majorMode)
+	if a.ui.overlay != overlayCard || !a.reply.Under(rec.Ref()) || !a.replyFocused() || a.ui.majorMode != "insert" {
+		t.Fatalf("card `r` failed: overlay=%s focused=%v mode=%s", a.ui.overlay, a.replyFocused(), a.ui.majorMode)
+	}
+	if to, fresh := a.replyRecipient(rec.Ref()); fresh || to != a.paneTitleByID(rec.StringProp("paneId")) {
+		t.Fatalf("reply goes to %q (new pane: %v), want the turn's live pane", to, fresh)
 	}
 
-	// Pressing `r` on a turn whose pane has exited falls back cleanly to New pane.
+	// Esc closes the box first, then the card.
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	if a.replyFocused() || a.ui.overlay != overlayCard {
+		t.Fatalf("esc must close only the box, got focused=%v overlay=%s", a.replyFocused(), a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// Pressing `r` on a turn whose pane has exited falls back cleanly to New pane.
 	for i := range m.panes {
 		m.panes[i].Alive = false
 		m.panes[i].Status = "exited"
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
-	if a.ui.composerTgt != "" || a.ui.majorMode != "insert" {
-		t.Fatalf("reply to exited pane must fall back to New pane in insert mode, got tgt=%q mode=%s", a.ui.composerTgt, a.ui.majorMode)
+	if to, fresh := a.replyRecipient(rec.Ref()); !fresh || to != "New pane, original exited" || a.ui.majorMode != "insert" {
+		t.Fatalf("reply to exited pane must fall back to New pane in insert mode, got to=%q mode=%s", to, a.ui.majorMode)
+	}
+	typeText(a, "carry on")
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if len(m.spawned) != 4 {
+		t.Fatalf("reply to exited pane must spawn a new one (#4), got %d spawned", len(m.spawned))
 	}
 }
 
-func TestReplyOnTasksPageThreadOpensPromptWithoutJumpingToFeed(t *testing.T) {
+func TestReplyOnTasksPageThreadOpensBoxWithoutJumpingToFeed(t *testing.T) {
 	ctx := context.Background()
 	a, st, m := newFeedTestRig(t)
 
@@ -192,27 +208,35 @@ func TestReplyOnTasksPageThreadOpensPromptWithoutJumpingToFeed(t *testing.T) {
 		t.Fatalf("expected focused turn on Tasks Thread tab, got ok=%v rec=%+v", ok, rec)
 	}
 
-	// Press `r` on the thread turn -> MUST stay on Tasks page and open reply prompt modal!
+	// Press `r` on the thread turn -> MUST stay on Tasks page and open the reply box!
 	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
 	if a.ui.page != pageTasks {
 		t.Fatalf("replying `r` on Tasks thread jumped to %q instead of staying on %q", a.ui.page, pageTasks)
 	}
-	if a.ui.overlay != overlayInput || !a.ui.overlayInsert || a.ui.dialog == nil {
-		t.Fatalf("expected inline reply prompt modal open in insert mode, got overlay=%q insert=%v dialog=%+v", a.ui.overlay, a.ui.overlayInsert, a.ui.dialog)
+	if a.ui.overlay != overlayNone || !a.reply.Under(rec.Ref()) || !a.replyFocused() || a.ui.majorMode != "insert" {
+		t.Fatalf("expected reply box open under the thread in insert mode, got overlay=%q focused=%v mode=%s", a.ui.overlay, a.replyFocused(), a.ui.majorMode)
 	}
-	if !strings.Contains(a.ui.dialog.title, "Builder Pane") {
-		t.Fatalf("expected reply dialog title to name target pane, got %q", a.ui.dialog.title)
+	a.reply.Tick(time.Now().Add(time.Second))
+	a.RenderFrame(&bytes.Buffer{})
+	if !strings.Contains(screenText(a), "REPLY  to ▸ Builder Pane") {
+		t.Fatalf("expected the reply box to name the target pane:\n%s", screenText(a))
 	}
 
 	// Type reply and submit with Enter -> sends to pane-live-1, records reply turn, stays on Tasks page!
 	typeText(a, "Looks great, ship it")
+	m.sendErr = errors.New("pane is gone")
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if !a.replyFocused() || a.reply.Text() != "Looks great, ship it" {
+		t.Fatalf("a failed send must keep the box and its text, got focused=%v text=%q", a.replyFocused(), a.reply.Text())
+	}
+	m.sendErr = nil
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 
 	if a.ui.page != pageTasks {
 		t.Fatalf("submitting reply left Tasks page (now on %q)", a.ui.page)
 	}
-	if a.ui.overlay != overlayNone {
-		t.Fatalf("expected reply prompt modal closed after submit, got %q", a.ui.overlay)
+	if a.reply.Editing() || a.ui.majorMode != "normal" {
+		t.Fatalf("expected reply box closed after submit, got editing=%v mode=%s", a.reply.Editing(), a.ui.majorMode)
 	}
 	if len(m.sent) != 1 || m.sent[0] != "pane-live-1|Looks great, ship it" {
 		t.Fatalf("expected reply delivered to pane-live-1, got sent=%v", m.sent)

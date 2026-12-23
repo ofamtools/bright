@@ -116,6 +116,8 @@ type Facts struct {
 	Search *SearchBox
 	// NewKind is the noun that "new record" makes here, if the page chooses it.
 	NewKind string
+	// Insets means that the page draws Canvas.Inset below the row of its focused record.
+	Insets bool
 	// Extra holds the page's own guard names for Key.When.
 	Extra map[string]string
 }
@@ -147,6 +149,8 @@ type Canvas struct {
 	// Terminal puts a live pane on the screen. The shell draws it, sizes it and sends it the
 	// keys.
 	Terminal func(Terminal)
+	// Inset is what to leave room for below one record's row.
+	Inset Inset
 }
 
 // Terminal is a request for a pane's screen in Area. Focused marks the one that keys go to

@@ -804,6 +804,12 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 	if bodyRect.H > dotsH+3 {
 		mainBody.H = dotsY - bodyRect.Y - 1
 	}
+	// The body gives up the room for the reply box at once, so a terminal in it is resized
+	// only once. replyY is the row below the thread.
+	replyRoom := mainBody.H - 3
+	inset := a.replyInset(replyInCard, pal)
+	mainBody.H -= inset.FullHeight(rec.Ref(), mainBody.W, replyRoom)
+	replyY := mainBody.Y + mainBody.H
 
 	switch viewMode {
 	case feedViewSummary:
@@ -829,12 +835,15 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 				rowY++
 				a.drawExtraSidePaneDots(render.Rect{X: mainBody.X, Y: rowY - 1, W: mainBody.W, H: 3}, extraPanes, pal)
 			}
+			rowY++
 		}
+		replyY = min(replyY, rowY+1)
 
 	case feedViewTurns:
 		turns := a.turnsForCard(rec)
 		lines := a.buildConversationLines(turns, mainBody.W, pal)
 		avail := max(1, mainBody.H)
+		replyY = min(replyY, mainBody.Y+len(lines)+1)
 		maxScroll := max(0, len(lines)-avail)
 		if a.ui.cardModalScroll > maxScroll {
 			a.ui.cardModalScroll = maxScroll
@@ -867,6 +876,8 @@ func (a *App) drawCardModal(r render.Rect, pal render.Palette) {
 			a.drawCardPTYBody(mainBody, activePID, pal.Bg, pal, true, true, "modal")
 		}
 	}
+
+	inset.Draw(rec.Ref(), render.Rect{X: mainBody.X, Y: replyY, W: mainBody.W, H: replyRoom})
 
 	// Linked Dots / Docs strip at bottom of modal (focusable with ,/. or scrolling past bottom in Turns view!)
 	if dotsY > y && dotsY < footerY {
@@ -949,7 +960,7 @@ func (a *App) handleCardModalKey(k keymap.Key) {
 		return
 	case "r":
 		if rec.Kind == "turn" || rec.Kind == "pane" {
-			a.startFeedReply(rec)
+			a.startReply(rec)
 		}
 		return
 	case "*":

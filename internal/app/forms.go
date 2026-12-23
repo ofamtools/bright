@@ -154,7 +154,7 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 			return
 		}
 		if sp.ID == "turn.reply" && rec.Kind == "turn" {
-			a.startFeedReply(rec)
+			a.startReply(rec)
 			return
 		}
 	}

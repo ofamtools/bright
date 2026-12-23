@@ -431,6 +431,7 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 		p.Draw(page.Canvas{
 			Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen(),
 			Terminal: func(t page.Terminal) { a.drawPageTerminal(t, pal) },
+			Inset:    a.replyInset(string(a.ui.page), pal),
 		}, newPageSnapshot(a))
 	}
 }

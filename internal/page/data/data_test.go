@@ -100,3 +100,29 @@ func TestTableScrollsToTheCursor(t *testing.T) {
 		t.Fatalf("the last line must be the focused last row, got %q", last)
 	}
 }
+
+func TestInsetGoesBelowTheCursorAndScrollsBack(t *testing.T) {
+	s, p := world{n: 30}, Spec().New()
+	p.Do(Table(), s)
+	p.Do(page.Show{Record: domain.Record{Kind: "task", ID: "task-29"}}, s)
+	p.Do(page.Settle{W: 80, H: 20}, s)
+
+	var at render.Rect
+	c := page.Canvas{Screen: render.NewScreen(80, 20), Area: render.Rect{W: 80, H: 20}, Live: true}
+	c.Inset = page.NewInset(domain.Ref{Kind: "task", ID: "task-29"},
+		func(w, room int) (int, int) { return 6, 6 }, func(r render.Rect) { at = r })
+	p.Draw(c, s)
+	if at.Y != 13 || at.H != 6 {
+		t.Errorf("inset at %+v, want the last 6 lines of the table", at)
+	}
+	if row := c.Screen.CellAt(at.X, at.Y-1).Rune; row != '▌' {
+		t.Errorf("above the inset is %q, want the cursor's row", row)
+	}
+
+	top := p.(*Page).rows.Top()
+	c.Inset = page.Inset{}
+	p.Do(page.Settle{W: 80, H: 20}, s)
+	if p.Draw(c, s); p.(*Page).rows.Top() != top || top != 16 {
+		t.Errorf("top = %d, want the table where it was", top)
+	}
+}

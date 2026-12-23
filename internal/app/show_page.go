@@ -438,7 +438,9 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 	y++
 	rows := a.inlineDotRows(root)
 	a.drawInlineDots(padX, y, contentW, rows, root, pal.Bg, pal)
-	y += rows + 1
+	y += rows
+	inset := a.replyInset(string(pageShow), pal)
+	y += inset.Draw(root.Ref(), render.Rect{X: padX, Y: y, W: contentW, H: r.Y + r.H - y - 6}) + 1
 
 	items := a.showPageItems()
 	if len(items) == 0 {
@@ -449,13 +451,17 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 	curIdx := clampIdx(a.ui.showIdx, len(items))
 	avail := max(1, (r.Y+r.H-2)-y)
 	start := a.computeVariableScrollWindow("show_"+root.Kind+"_"+root.ID, curIdx, len(items), avail, func(i, st int) int {
+		h := 1
+		if i == curIdx {
+			h += inset.Height(items[i].node.Record.Ref(), contentW, avail-3)
+		}
 		if i == st {
-			return 3
+			return h + 2
 		}
 		if items[i].section != items[i-1].section {
-			return 4
+			return h + 3
 		}
-		return 1
+		return h
 	})
 
 	lastSection := ""
@@ -565,6 +571,9 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 			}
 		}
 		y++
+		if i == curIdx {
+			y += inset.Draw(it.node.Record.Ref(), render.Rect{X: padX, Y: y, W: contentW, H: avail - 3})
+		}
 	}
 	a.drawScrollBadge(padX+contentW, r.Y+1, start, rendered, len(items), pal, pal.Bg)
 }
