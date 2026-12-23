@@ -1280,6 +1280,11 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "web.open", Noun: "web", Verb: "open",
+			Title: "Open Web UI in browser", Description: "Open the live local bright Web UI dashboard in your browser (g W or `bright web open`).",
+			Tier: "mid", Mode: "normal", DefaultKey: "g W", ShortLabel: "web UI",
+		},
+		{
 			ID: "ui.prototype.show", Noun: "ui", Verb: "prototype_show",
 			Title: "Show prototype", Description: "Open the Prototypes page on a model tab, a design skill tab and a component kind. Omitted choices stay as they are.",
 			Tier: "mid", Mode: "normal",

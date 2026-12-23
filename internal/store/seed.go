@@ -1682,6 +1682,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Comma-separated list of top nouns pinned first in the Relate To (g r) modal.",
 		},
+		"ui.tasks_stay_on_spawn": {
+			"title":       "Stay on Tasks When Spawning Panes",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "Keep focus on the Tasks page/thread instead of jumping to Agents or Pipelines when dispatching an agent, running a shell command, or starting a pipeline from Tasks.",
+		},
 		"ui.confirm_destructive": {
 			"title":       "Confirm Destructive Actions",
 			"value":       true,

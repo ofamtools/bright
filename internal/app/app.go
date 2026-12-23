@@ -34,6 +34,7 @@ import (
 	"bright/internal/signals"
 	"bright/internal/store"
 	"bright/internal/vt"
+	"bright/internal/web"
 
 	"github.com/mattn/go-runewidth"
 	"golang.org/x/term"
@@ -43,28 +44,29 @@ import (
 // It runs zero blocking I/O on the UI loop, coalesces streaming PTY updates at 60Hz,
 // and flushes minimal Mode-2026 cell diffs in a single write syscall per frame.
 type App struct {
-	taskIndex  taskIndex
-	store      *store.Store
-	catalog    *catalog.Catalog
-	keymap     *keymap.Resolver
-	mux        mux.Backend
-	pipeline   pipeline.Runner
-	scheduler  *scheduler.Engine
-	signals    *signals.Extractor
-	dispatcher *dispatch.Dispatcher
-	screen     *render.Screen
-	ui         *uiState
-	prototypes *prototypesPage
-	found      recordFinder
-	hosted     *pageHost
-	composer   *composer.Box
-	reply      *reply.Box
-	reads      *pageReads
-	about      *aboutState
-	copyMode   *copyModeState
-	terms      *termViewportState
-	summarizer *summaryDebouncer
-	demo       bool
+	taskIndex   taskIndex
+	store       *store.Store
+	catalog     *catalog.Catalog
+	keymap      *keymap.Resolver
+	mux         mux.Backend
+	pipeline    pipeline.Runner
+	scheduler   *scheduler.Engine
+	signals     *signals.Extractor
+	dispatcher  *dispatch.Dispatcher
+	screen      *render.Screen
+	ui          *uiState
+	prototypes  *prototypesPage
+	found       recordFinder
+	hosted      *pageHost
+	composer    *composer.Box
+	reply       *reply.Box
+	reads       *pageReads
+	about       *aboutState
+	copyMode    *copyModeState
+	terms       *termViewportState
+	summarizer  *summaryDebouncer
+	localWebSrv *web.Server
+	demo        bool
 
 	dirtyCh chan struct{}
 	quit    atomic.Bool
@@ -1311,6 +1313,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openCustomPagesPicker()
 		return
 
+	case "web.open":
+		a.openWebUI()
+		return
+
 	case "pane.send":
 		if !ok {
 			return
@@ -1381,8 +1387,12 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		taskTitle := rec.Title()
 		a.openPicker("Run Pipeline on "+truncateTitle(taskTitle, 32), "Fuzzy search reusable pipelines (or type new name to create & run)", items, func(chosen picker.Item) {
 			a.pipeline.RunAsyncForTask(chosen.ID, taskID)
-			a.ui.page = pagePipelines
-			a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28), false)
+			if !a.stayOnTasksOnSpawn() {
+				a.ui.page = pagePipelines
+				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28), false)
+			} else {
+				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28)+" (g 5 Pipelines)", false)
+			}
 		})
 		a.enablePickerCreate("pipeline")
 		return
@@ -1467,6 +1477,39 @@ func (a *App) shellContextDefaults() (taskID, parentID, cwd string) {
 	return taskID, parentID, cwd
 }
 
+func (a *App) stayOnTasksOnSpawn() bool {
+	return (a.baseFacts().Page == string(pageTasks) || a.tasksModalOpen()) && a.settingBool("ui.tasks_stay_on_spawn", true)
+}
+
+func (a *App) openWebUI() {
+	url := ""
+	if a.mux != nil {
+		type webURLProvider interface{ WebURL() string }
+		if wp, ok := a.mux.(webURLProvider); ok {
+			url = strings.TrimSpace(wp.WebURL())
+		}
+	}
+	if url == "" {
+		if a.localWebSrv == nil {
+			ws := web.NewServer(a.store, a.catalog, a.mux, a.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))
+			u, err := ws.Start()
+			if err != nil {
+				a.setStatus("Start Web UI failed: "+err.Error(), true)
+				return
+			}
+			a.localWebSrv = ws
+			url = u
+		} else {
+			url = a.localWebSrv.URL()
+		}
+	}
+	if err := web.OpenBrowser(url); err != nil {
+		a.setStatus("Web UI at "+url+" (open browser failed: "+err.Error()+")", true)
+		return
+	}
+	a.setStatus("Opened Web UI -> "+url, false)
+}
+
 func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, statusLabel string) {
 	res, err := a.dispatcher.Execute(context.Background(), actionID, callArgs)
 	if err != nil {
@@ -1476,6 +1519,10 @@ func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, 
 	a.reloadCache()
 	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
 		a.tell(pageAgents, agents.Jump(rec.ID))
+	}
+	if a.stayOnTasksOnSpawn() {
+		a.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 42)+" (g 3 Agents)", false)
+		return
 	}
 	if a.ui.page != pageAgents {
 		a.pushNavHistory()
@@ -1582,7 +1629,16 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		a.setStatus(res.Message, false)
 	}
 	if res.UIEffect == "focus_agents" {
-		a.ui.page = pageAgents
+		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "pane" && rec.ID != "" {
+			a.tell(pageAgents, agents.Jump(rec.ID))
+		}
+		if a.stayOnTasksOnSpawn() {
+			if res.Message != "" {
+				a.setStatus(res.Message+" (g 3 Agents)", false)
+			}
+		} else {
+			a.ui.page = pageAgents
+		}
 	} else if res.UIEffect == "page.open" {
 		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "page" && rec.ID != "" {
 			a.openCustomPage(rec.ID)

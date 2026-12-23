@@ -25,6 +25,7 @@ import (
 	"bright/internal/scheduler"
 	"bright/internal/signals"
 	"bright/internal/store"
+	"bright/internal/web"
 )
 
 // Server is the detached background multiplexer, pipeline, scheduler, and signal-capture host.
@@ -42,6 +43,7 @@ type Server struct {
 	scheduler   *scheduler.Engine
 	signals     *signals.Extractor
 	dispatcher  *dispatch.Dispatcher
+	webSrv      *web.Server
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}
 	stopCh      chan struct{}
@@ -177,6 +179,14 @@ func (s *Server) Start(ctx context.Context) error {
 	s.mu.Unlock()
 
 	s.scheduler.Start()
+	if os.Getenv("BRIGHT_NO_WEB") != "1" {
+		ws := web.NewServer(s.store, s.catalog, s.mux, s.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))
+		if _, werr := ws.Start(); werr == nil {
+			s.mu.Lock()
+			s.webSrv = ws
+			s.mu.Unlock()
+		}
+	}
 
 	go func() {
 		select {
@@ -220,12 +230,19 @@ func (s *Server) Stop() {
 		s.mu.Lock()
 		ln := s.listener
 		s.listener = nil
+		ws := s.webSrv
+		s.webSrv = nil
 		for ch := range s.subs {
 			close(ch)
 			delete(s.subs, ch)
 		}
 		s.mu.Unlock()
 
+		if ws != nil {
+			shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_ = ws.Stop(shutCtx)
+			cancel()
+		}
 		if ln != nil {
 			_ = ln.Close()
 		}
@@ -349,7 +366,12 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		s.mu.RLock()
 		gen := s.generation
 		startedAt := s.startedAt
+		ws := s.webSrv
 		s.mu.RUnlock()
+		webURL := ""
+		if ws != nil {
+			webURL = ws.URL()
+		}
 		return okResp(Status{
 			PID:        os.Getpid(),
 			Version:    info.Version,
@@ -359,6 +381,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			UptimeSec:  int64(time.Since(startedAt).Seconds()),
 			SocketPath: s.sockPath,
 			DBPath:     s.dbPath,
+			WebURL:     webURL,
 			PaneCount:  len(panes),
 			Panes:      panes,
 			ActiveRuns: activeRuns,

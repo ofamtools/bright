@@ -1,0 +1,631 @@
+package web
+
+import (
+	"cmp"
+	"context"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"bright/internal/buildinfo"
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/mux"
+	"bright/internal/store"
+)
+
+//go:embed ui.html
+var uiHTML []byte
+
+// DefaultAddr is the preferred loopback address for the bright local web UI.
+const DefaultAddr = "127.0.0.1:7420"
+
+// Server hosts the live local bright Web UI and JSON/SSE API over the shared
+// SQLite store, live multiplexer, and universal catalog dispatcher.
+// Strictly encapsulated: zero exported fields.
+type Server struct {
+	mu         sync.RWMutex
+	store      *store.Store
+	catalog    *catalog.Catalog
+	mux        mux.Backend
+	dispatcher *dispatch.Dispatcher
+	wantAddr   string
+	url        string
+	listener   net.Listener
+	httpSrv    *http.Server
+	subs       map[chan domain.Event]struct{}
+	stopCh     chan struct{}
+	stopOnce   sync.Once
+}
+
+// NewServer constructs a local Web UI server backed by st, cat, m, and disp.
+func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispatch.Dispatcher, addr string) *Server {
+	if strings.TrimSpace(addr) == "" {
+		addr = DefaultAddr
+	}
+	s := &Server{
+		store:      st,
+		catalog:    cat,
+		mux:        m,
+		dispatcher: disp,
+		wantAddr:   addr,
+		subs:       make(map[chan domain.Event]struct{}),
+		stopCh:     make(chan struct{}),
+	}
+	if st != nil {
+		st.Subscribe(func(ev domain.Event) {
+			s.broadcast(ev)
+		})
+	}
+	return s
+}
+
+// Start binds the loopback TCP listener and starts serving HTTP in the background.
+// If wantAddr is DefaultAddr and already in use, it falls back to 127.0.0.1:0.
+func (s *Server) Start() (string, error) {
+	s.mu.Lock()
+	if s.listener != nil {
+		u := s.url
+		s.mu.Unlock()
+		return u, nil
+	}
+	addr := s.wantAddr
+	s.mu.Unlock()
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil && addr == DefaultAddr {
+		ln, err = net.Listen("tcp", "127.0.0.1:0")
+	}
+	if err != nil {
+		return "", fmt.Errorf("web listen %s: %w", addr, err)
+	}
+
+	httpSrv := &http.Server{
+		Handler:           s.routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	u := "http://" + ln.Addr().String()
+
+	s.mu.Lock()
+	s.listener = ln
+	s.httpSrv = httpSrv
+	s.url = u
+	s.mu.Unlock()
+
+	go func() {
+		_ = httpSrv.Serve(ln)
+	}()
+	return u, nil
+}
+
+// Stop gracefully closes the HTTP listener and notifies all SSE subscribers.
+func (s *Server) Stop(ctx context.Context) error {
+	var err error
+	s.stopOnce.Do(func() {
+		close(s.stopCh)
+		s.mu.Lock()
+		srv := s.httpSrv
+		ln := s.listener
+		s.httpSrv = nil
+		s.listener = nil
+		s.url = ""
+		for ch := range s.subs {
+			close(ch)
+			delete(s.subs, ch)
+		}
+		s.mu.Unlock()
+		if srv != nil {
+			err = srv.Shutdown(ctx)
+		} else if ln != nil {
+			err = ln.Close()
+		}
+	})
+	return err
+}
+
+// URL returns the active loopback URL (e.g. "http://127.0.0.1:7420"), or empty if stopped.
+func (s *Server) URL() string {
+	s.mu.RLock()
+	u := s.url
+	s.mu.RUnlock()
+	return u
+}
+
+// OpenBrowser launches targetURL in the OS default browser (no-op when BRIGHT_NO_EXEC=1).
+func OpenBrowser(targetURL string) error {
+	targetURL = strings.TrimSpace(targetURL)
+	if targetURL == "" {
+		return errors.New("web URL is empty")
+	}
+	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+		return nil
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", targetURL)
+	default:
+		cmd = exec.Command("xdg-open", targetURL)
+	}
+	return cmd.Start()
+}
+
+func (s *Server) broadcast(ev domain.Event) {
+	s.mu.RLock()
+	for ch := range s.subs {
+		select {
+		case ch <- ev:
+		default:
+			select {
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- ev:
+			default:
+			}
+		}
+	}
+	s.mu.RUnlock()
+}
+
+func (s *Server) routes() http.Handler {
+	muxHTTP := http.NewServeMux()
+	muxHTTP.HandleFunc("/", s.handleIndex)
+	muxHTTP.HandleFunc("/api/overview", s.handleOverview)
+	muxHTTP.HandleFunc("/api/events", s.handleEvents)
+	muxHTTP.HandleFunc("/api/nouns", s.handleNouns)
+	muxHTTP.HandleFunc("/api/records", s.handleRecords)
+	muxHTTP.HandleFunc("/api/record/", s.handleRecordDetail)
+	muxHTTP.HandleFunc("/api/panes", s.handlePanes)
+	muxHTTP.HandleFunc("/api/panes/", s.handlePaneSubroute)
+	muxHTTP.HandleFunc("/api/action", s.handleAction)
+	return muxHTTP
+}
+
+func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(uiHTML)
+}
+
+func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	today := time.Now().Format("2006-01-02")
+	info := buildinfo.Current()
+
+	tasks, _ := s.store.List(ctx, domain.Query{Kind: "task", Limit: 1000})
+	openTasks, todayTasks := 0, 0
+	for _, tk := range tasks {
+		if tk.BoolProp("archived") {
+			continue
+		}
+		if tk.StringProp("status") != "done" {
+			openTasks++
+		}
+		if isTaskOnDate(tk, today) {
+			todayTasks++
+		}
+	}
+	pages, _ := s.store.List(ctx, domain.Query{Kind: "page", Limit: 500})
+	activePages := 0
+	for _, p := range pages {
+		if !p.BoolProp("archived") {
+			activePages++
+		}
+	}
+	questions, _ := s.store.List(ctx, domain.Query{Kind: "question", Limit: 500})
+	openQuestions := 0
+	for _, q := range questions {
+		if !q.BoolProp("archived") && q.StringProp("status") != "answered" && q.StringProp("status") != "dismissed" {
+			openQuestions++
+		}
+	}
+	services, _ := s.store.List(ctx, domain.Query{Kind: "service", Limit: 200})
+	runningServices := 0
+	for _, sv := range services {
+		if !sv.BoolProp("archived") && sv.StringProp("status") == "running" {
+			runningServices++
+		}
+	}
+	var livePanes []mux.PaneInfo
+	if s.mux != nil {
+		livePanes = s.mux.List()
+	}
+	schemas, _ := s.store.NounSchemas(ctx)
+	counts, _ := s.store.CountByKind(ctx)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"version":         info.Version,
+		"commit":          info.Commit,
+		"webUrl":          s.URL(),
+		"today":           today,
+		"livePaneCount":   len(livePanes),
+		"openTaskCount":   openTasks,
+		"todayTaskCount":  todayTasks,
+		"pageCount":       activePages,
+		"openQuestions":   openQuestions,
+		"runningServices": runningServices,
+		"schemas":         schemas,
+		"counts":          counts,
+	})
+}
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+
+	ch := make(chan domain.Event, 32)
+	s.mu.Lock()
+	select {
+	case <-s.stopCh:
+		s.mu.Unlock()
+		return
+	default:
+		s.subs[ch] = struct{}{}
+	}
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		delete(s.subs, ch)
+		s.mu.Unlock()
+	}()
+
+	_, _ = fmt.Fprint(w, "event: ready\ndata: {\"ok\":true}\n\n")
+	flusher.Flush()
+
+	ping := time.NewTicker(20 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-s.stopCh:
+			return
+		case ev, open := <-ch:
+			if !open {
+				return
+			}
+			b, _ := json.Marshal(map[string]any{
+				"seq":  ev.Seq,
+				"kind": ev.Kind,
+				"ref":  ev.Ref.String(),
+			})
+			_, _ = fmt.Fprintf(w, "event: store\ndata: %s\n\n", b)
+			flusher.Flush()
+		case <-ping.C:
+			_, _ = fmt.Fprint(w, ": ping\n\n")
+			flusher.Flush()
+		}
+	}
+}
+
+func (s *Server) handleNouns(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	schemas, err := s.store.NounSchemas(ctx)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	counts, _ := s.store.CountByKind(ctx)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"schemas": schemas,
+		"counts":  counts,
+	})
+}
+
+func (s *Server) handleRecords(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kind := strings.TrimSpace(r.URL.Query().Get("kind"))
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	includeArchived := r.URL.Query().Get("archived") == "1"
+	todayOnly := r.URL.Query().Get("today") == "1"
+	limit := 250
+	if rawLim := strings.TrimSpace(r.URL.Query().Get("limit")); rawLim != "" {
+		if n, err := strconv.Atoi(rawLim); err == nil && n > 0 && n <= 2000 {
+			limit = n
+		}
+	}
+	recs, err := s.store.List(ctx, domain.Query{
+		Kind:            kind,
+		Search:          search,
+		IncludeArchived: includeArchived,
+		Limit:           limit,
+	})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	if kind == "task" {
+		recs = orderTasksTree(recs)
+		if todayOnly {
+			date := cmp.Or(strings.TrimSpace(r.URL.Query().Get("date")), time.Now().Format("2006-01-02"))
+			recs = filterTasksTodayWithAncestors(recs, date)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"kind":    kind,
+		"records": recs,
+	})
+}
+
+func (s *Server) handleRecordDetail(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/record/")
+	kind, id, ok := strings.Cut(path, "/")
+	if !ok || kind == "" || id == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("expected /api/record/{kind}/{id}"))
+		return
+	}
+	ctx := r.Context()
+	ref := domain.Ref{Kind: kind, ID: id}
+	rec, err := s.store.Get(ctx, ref)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, err)
+		return
+	}
+	rels, _ := s.store.Related(ctx, ref, "")
+	var schema domain.NounSchema
+	if schemas, serr := s.store.NounSchemas(ctx); serr == nil {
+		for _, sc := range schemas {
+			if sc.Kind == kind {
+				schema = sc
+				break
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"record":    rec,
+		"relations": rels,
+		"schema":    schema,
+	})
+}
+
+func (s *Server) handlePanes(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var live []mux.PaneInfo
+	if s.mux != nil {
+		live = s.mux.List()
+	}
+	saved, _ := s.store.List(ctx, domain.Query{Kind: "pane", Limit: 200})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"live":  live,
+		"saved": saved,
+	})
+}
+
+func (s *Server) handlePaneSubroute(w http.ResponseWriter, r *http.Request) {
+	path := strings.TrimPrefix(r.URL.Path, "/api/panes/")
+	paneID, action, ok := strings.Cut(path, "/")
+	if !ok || paneID == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("expected /api/panes/{id}/snapshot or /send"))
+		return
+	}
+	switch action {
+	case "snapshot":
+		s.handlePaneSnapshot(w, r, paneID)
+	case "send":
+		if r.Method != http.MethodPost {
+			writeErr(w, http.StatusMethodNotAllowed, errors.New("POST required"))
+			return
+		}
+		var body struct {
+			Text   string `json:"text"`
+			Submit *bool  `json:"submit"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		submit := true
+		if body.Submit != nil {
+			submit = *body.Submit
+		}
+		res, err := s.dispatcher.Execute(r.Context(), "pane.send", map[string]any{
+			"id":     paneID,
+			"text":   body.Text,
+			"submit": submit,
+		})
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, res)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *Server) handlePaneSnapshot(w http.ResponseWriter, r *http.Request, paneID string) {
+	if s.mux != nil {
+		type historySnapper interface {
+			SnapshotHistory(paneID string) (mux.PaneHistory, error)
+		}
+		if hs, ok := s.mux.(historySnapper); ok {
+			if hist, err := hs.SnapshotHistory(paneID); err == nil {
+				writeJSON(w, http.StatusOK, map[string]any{
+					"paneId":     paneID,
+					"live":       true,
+					"lines":      hist.Lines,
+					"scrollback": hist.Scrollback,
+					"cols":       hist.Cols,
+					"rows":       hist.Rows,
+					"text":       strings.Join(hist.Lines, "\n"),
+				})
+				return
+			}
+		}
+		if txt, err := s.mux.SnapshotText(paneID); err == nil {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"paneId": paneID,
+				"live":   true,
+				"lines":  strings.Split(txt, "\n"),
+				"text":   txt,
+			})
+			return
+		}
+	}
+	if rec, err := s.store.Get(r.Context(), domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+		txt := rec.StringProp("lastOutput")
+		writeJSON(w, http.StatusOK, map[string]any{
+			"paneId": paneID,
+			"live":   false,
+			"lines":  strings.Split(txt, "\n"),
+			"text":   txt,
+		})
+		return
+	}
+	writeErr(w, http.StatusNotFound, fmt.Errorf("pane %q not found", paneID))
+}
+
+func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, errors.New("POST required"))
+		return
+	}
+	var req struct {
+		Action string         `json:"action"`
+		Args   map[string]any `json:"args"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if strings.TrimSpace(req.Action) == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("action is required"))
+		return
+	}
+	res, err := s.dispatcher.Execute(r.Context(), req.Action, req.Args)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, code int, err error) {
+	writeJSON(w, code, map[string]string{"error": err.Error()})
+}
+
+func isTaskOnDate(tk domain.Record, date string) bool {
+	if tk.StringProp("todayDate") == date {
+		return true
+	}
+	switch raw := tk.Props["todayHistory"].(type) {
+	case []string:
+		return slices.Contains(raw, date)
+	case []any:
+		for _, it := range raw {
+			if domain.FormatValue(it) == date {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func orderTasksTree(all []domain.Record) []domain.Record {
+	byID := make(map[string]domain.Record, len(all))
+	children := map[string][]domain.Record{}
+	for _, tk := range all {
+		byID[tk.ID] = tk
+	}
+	for _, tk := range all {
+		pid := tk.StringProp("parentId")
+		if pid != "" {
+			if _, ok := byID[pid]; !ok {
+				pid = ""
+			}
+		}
+		children[pid] = append(children[pid], tk)
+	}
+	for pid := range children {
+		slices.SortFunc(children[pid], func(a, b domain.Record) int {
+			if oa, ob := a.IntProp("order"), b.IntProp("order"); oa != ob {
+				return cmp.Compare(oa, ob)
+			}
+			return a.CreatedAt.Compare(b.CreatedAt)
+		})
+	}
+	out := make([]domain.Record, 0, len(all))
+	seen := map[string]bool{}
+	var walk func(pid string)
+	walk = func(pid string) {
+		for _, ch := range children[pid] {
+			if seen[ch.ID] {
+				continue
+			}
+			seen[ch.ID] = true
+			out = append(out, ch)
+			walk(ch.ID)
+		}
+	}
+	walk("")
+	for _, tk := range all {
+		if !seen[tk.ID] {
+			out = append(out, tk)
+		}
+	}
+	return out
+}
+
+func filterTasksTodayWithAncestors(all []domain.Record, date string) []domain.Record {
+	byID := make(map[string]domain.Record, len(all))
+	for _, tk := range all {
+		byID[tk.ID] = tk
+	}
+	included := map[string]bool{}
+	for _, tk := range all {
+		if !isTaskOnDate(tk, date) {
+			continue
+		}
+		included[tk.ID] = true
+		pid := tk.StringProp("parentId")
+		seen := map[string]bool{tk.ID: true}
+		for pid != "" && !seen[pid] {
+			seen[pid] = true
+			included[pid] = true
+			p, ok := byID[pid]
+			if !ok {
+				break
+			}
+			pid = p.StringProp("parentId")
+		}
+	}
+	var out []domain.Record
+	for _, tk := range all {
+		if included[tk.ID] {
+			out = append(out, tk)
+		}
+	}
+	return out
+}

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -453,13 +454,15 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 }
 
 func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
-	// Stop background monitors/scheduler without killing ANY live PTY sessions.
+	// Stop background monitors/scheduler/web server without killing ANY live PTY sessions.
 	s.scheduler.Stop()
 	s.mux.StopMonitorOnly()
 
 	s.mu.Lock()
 	ln := s.listener
 	s.listener = nil
+	ws := s.webSrv
+	s.webSrv = nil
 	for ch := range s.subs {
 		close(ch)
 		delete(s.subs, ch)
@@ -468,6 +471,12 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	dbPath := s.dbPath
 	sockPath := s.sockPath
 	s.mu.Unlock()
+
+	if ws != nil {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = ws.Stop(shutCtx)
+		cancel()
+	}
 
 	if ln != nil {
 		if ul, ok := ln.(*net.UnixListener); ok {

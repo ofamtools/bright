@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bright · live studio</title>
+<style>
+  :root {
+    --bg: #0d1016;
+    --surface: #141923;
+    --surface-hi: #1b2230;
+    --border: #252f42;
+    --text: #e6edf7;
+    --dim: #9aa7bd;
+    --muted: #6c7a93;
+    --accent: #a78bfa;
+    --cyan: #38bdf8;
+    --emerald: #34d399;
+    --amber: #fbbf24;
+    --rose: #fb7185;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.5; }
+  body { display: grid; grid-template-columns: 230px 1fr; height: 100vh; overflow: hidden; }
+  aside { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 14px 10px; gap: 10px; overflow-y: auto; }
+  .brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; }
+  .brand-title { font-weight: 700; letter-spacing: 0.04em; color: var(--accent); font-size: 16px; }
+  .live-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--emerald); background: rgba(52,211,153,0.12); padding: 2px 8px; border-radius: 999px; }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); }
+  .live-pill.off { color: var(--rose); background: rgba(251,113,133,0.12); }
+  .live-pill.off .live-dot { background: var(--rose); }
+  .nav-group { display: flex; flex-direction: column; gap: 2px; }
+  .nav-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: transparent; color: var(--dim); padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; text-align: left; }
+  .nav-btn:hover { background: var(--surface-hi); color: var(--text); }
+  .nav-btn.active { background: rgba(167,139,250,0.16); color: var(--text); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+  .count { font-size: 11px; font-family: var(--mono); color: var(--muted); background: var(--bg); padding: 1px 6px; border-radius: 999px; }
+  .nav-btn.active .count { color: var(--accent); }
+  .sidebar-footer { margin-top: auto; padding: 8px; font-size: 11px; color: var(--muted); font-family: var(--mono); border-top: 1px solid var(--border); }
+
+  main { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  header.topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .topbar-left { display: flex; align-items: center; gap: 12px; }
+  .view-title { font-size: 16px; font-weight: 700; margin: 0; }
+  .topbar-actions { display: flex; align-items: center; gap: 8px; }
+  input[type="text"], input[type="search"], textarea, select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; font: inherit; outline: none;
+  }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  .btn { border: 1px solid var(--border); background: var(--surface-hi); color: var(--text); padding: 6px 11px; border-radius: 8px; cursor: pointer; font: inherit; font-size: 13px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); color: #0d1016; border-color: var(--accent); font-weight: 600; }
+  .btn.emerald { background: rgba(52,211,153,0.16); color: var(--emerald); border-color: rgba(52,211,153,0.35); }
+  .btn.amber { background: rgba(251,191,36,0.16); color: var(--amber); border-color: rgba(251,191,36,0.35); }
+  .btn.rose { background: rgba(251,113,133,0.16); color: var(--rose); border-color: rgba(251,113,133,0.35); }
+  .btn.sm { padding: 3px 8px; font-size: 12px; }
+
+  #content { flex: 1; overflow-y: auto; padding: 18px 22px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; cursor: pointer; }
+  .kpi:hover { border-color: var(--accent); }
+  .kpi-val { font-size: 26px; font-weight: 700; font-family: var(--mono); }
+  .kpi-lbl { font-size: 12px; color: var(--dim); margin-top: 2px; }
+
+  .split { display: grid; grid-template-columns: minmax(320px, 1fr) minmax(340px, 1.15fr); gap: 16px; height: calc(100vh - 100px); }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
+  .panel-head { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .panel-body { padding: 12px 14px; overflow-y: auto; flex: 1; }
+
+  .row-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+  .row-item:hover { background: var(--surface-hi); }
+  .row-item.selected { background: rgba(167,139,250,0.14); border-color: rgba(167,139,250,0.45); }
+  .row-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-meta { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+  .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-family: var(--mono); background: var(--surface-hi); color: var(--dim); }
+  .badge.running, .badge.in_progress { background: rgba(56,189,248,0.16); color: var(--cyan); }
+  .badge.done, .badge.answered, .badge.success { background: rgba(52,211,153,0.16); color: var(--emerald); }
+  .badge.review, .badge.needs_input, .badge.warn, .badge.amber { background: rgba(251,191,36,0.16); color: var(--amber); }
+  .badge.exited, .badge.danger, .badge.failed { background: rgba(251,113,133,0.16); color: var(--rose); }
+
+  .term { background: #07090e; color: #dbe7f5; font-family: var(--mono); font-size: 12.5px; line-height: 1.4; padding: 12px; border-radius: 8px; white-space: pre-wrap; word-break: break-word; overflow-y: auto; max-height: calc(100vh - 260px); border: 1px solid var(--border); }
+  .send-bar { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface); }
+  .send-bar input { flex: 1; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+  .card h3 { margin: 0 0 6px; font-size: 15px; }
+  .muted { color: var(--muted); }
+  .dim { color: var(--dim); }
+  .mono { font-family: var(--mono); }
+  table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.data th, table.data td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  table.data th { color: var(--amber); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface-hi); }
+  table.data tr:hover td { background: rgba(255,255,255,0.02); }
+
+  .callout { padding: 10px 14px; border-radius: 8px; border-left: 3px solid var(--cyan); background: var(--surface-hi); margin: 10px 0; }
+  .callout.success { border-left-color: var(--emerald); }
+  .callout.warn { border-left-color: var(--amber); }
+  .callout.danger { border-left-color: var(--rose); }
+  .kv-grid { display: grid; grid-template-columns: 160px 1fr; gap: 6px 12px; margin: 8px 0; }
+  pre.code { background: #07090e; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; color: var(--emerald); }
+  .md h1 { color: var(--amber); margin: 8px 0; font-size: 20px; }
+  .md h2 { color: var(--accent); margin: 14px 0 6px; font-size: 16px; }
+  .md h3 { color: var(--cyan); margin: 10px 0 4px; font-size: 14px; }
+  .md ul { margin: 6px 0; padding-left: 20px; }
+  .md blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--amber); background: var(--surface-hi); border-radius: 4px; }
+  .toast { position: fixed; bottom: 16px; right: 20px; background: var(--surface-hi); border: 1px solid var(--accent); color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 13px; display: none; z-index: 99; }
+  dialog { background: var(--surface); color: var(--text); border: 1px solid var(--accent); border-radius: 12px; padding: 18px; width: min(560px, 92vw); }
+  dialog::backdrop { background: rgba(5, 8, 13, 0.7); }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .field label { font-size: 12px; color: var(--dim); }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <span class="brand-title">✦ bright</span>
+    <span id="livePill" class="live-pill"><span class="live-dot"></span>live</span>
+  </div>
+  <div class="nav-group" id="nav">
+    <button class="nav-btn active" data-view="overview"><span>Overview</span><span class="count" id="c-overview">·</span></button>
+    <button class="nav-btn" data-view="tasks"><span>Tasks</span><span class="count" id="c-tasks">0</span></button>
+    <button class="nav-btn" data-view="panes"><span>Live Panes</span><span class="count" id="c-panes">0</span></button>
+    <button class="nav-btn" data-view="feed"><span>Feed</span><span class="count" id="c-feed">·</span></button>
+    <button class="nav-btn" data-view="pages"><span>Custom Pages</span><span class="count" id="c-pages">0</span></button>
+    <button class="nav-btn" data-view="questions"><span>Questions</span><span class="count" id="c-questions">0</span></button>
+    <button class="nav-btn" data-view="services"><span>Services</span><span class="count" id="c-services">0</span></button>
+    <button class="nav-btn" data-view="data"><span>Data Browser</span><span class="count" id="c-data">·</span></button>
+  </div>
+  <div class="sidebar-footer" id="verInfo">bright web</div>
+</aside>
+
+<main>
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1 class="view-title" id="viewTitle">Overview</h1>
+      <input type="search" id="searchBox" placeholder="Filter records…" style="width:240px">
+    </div>
+    <div class="topbar-actions">
+      <button class="btn sm emerald" id="btnNewTask">+ Task</button>
+      <button class="btn sm" id="btnNewPage">+ Page</button>
+      <button class="btn sm amber" id="btnRunShell">! Shell</button>
+      <button class="btn sm" id="btnRefresh">↻</button>
+    </div>
+  </header>
+  <section id="content"></section>
+</main>
+
+<div id="toast" class="toast"></div>
+<dialog id="modal"></dialog>
+
+<script>
+const state = {
+  view: 'overview',
+  overview: null,
+  search: '',
+  todayOnly: false,
+  selectedTaskId: '',
+  selectedPaneId: '',
+  selectedPageId: '',
+  selectedNoun: 'task',
+  selectedRecord: null,
+  panePollTimer: null,
+};
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const prop = (r, k, d='') => (r && r.props && r.props[k] !== undefined && r.props[k] !== null) ? r.props[k] : d;
+const titleOf = r => prop(r, 'title') || prop(r, 'name') || (r ? r.id : '');
+
+function toast(msg, isErr=false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderColor = isErr ? 'var(--rose)' : 'var(--emerald)';
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.style.display = 'none', 3200);
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+async function runAction(action, args={}) {
+  const res = await api('/api/action', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action, args}),
+  });
+  if (res.message) toast(res.message);
+  await refreshAll();
+  return res;
+}
+
+async function loadOverview() {
+  state.overview = await api('/api/overview');
+  document.getElementById('c-tasks').textContent = state.overview.openTaskCount;
+  document.getElementById('c-panes').textContent = state.overview.livePaneCount;
+  document.getElementById('c-pages').textContent = state.overview.pageCount;
+  document.getElementById('c-questions').textContent = state.overview.openQuestions;
+  document.getElementById('c-services').textContent = state.overview.runningServices;
+  document.getElementById('verInfo').textContent = `${state.overview.version || 'dev'} (${state.overview.commit || ''})`;
+}
+
+async function refreshAll() {
+  await loadOverview();
+  await renderView();
+}
+
+function setView(v) {
+  state.view = v;
+  clearInterval(state.panePollTimer);
+  state.panePollTimer = null;
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  const titles = {overview:'Overview', tasks:'Tasks', panes:'Live Panes', feed:'Feed', pages:'Custom Pages', questions:'Questions', services:'Running Services', data:'Data Browser'};
+  document.getElementById('viewTitle').textContent = titles[v] || v;
+  renderView();
+}
+
+async function renderView() {
+  const root = document.getElementById('content');
+  try {
+    if (state.view === 'overview') await renderOverview(root);
+    else if (state.view === 'tasks') await renderTasks(root);
+    else if (state.view === 'panes') await renderPanes(root);
+    else if (state.view === 'feed') await renderFeed(root);
+    else if (state.view === 'pages') await renderPages(root);
+    else if (state.view === 'questions') await renderQuestions(root);
+    else if (state.view === 'services') await renderServices(root);
+    else if (state.view === 'data') await renderData(root);
+  } catch (e) {
+    root.innerHTML = `<div class="callout danger">${esc(e.message)}</div>`;
+  }
+}
+
+async function renderOverview(root) {
+  const o = state.overview || {};
+  const [panes, pages, qs] = await Promise.all([
+    api('/api/panes'),
+    api('/api/records?kind=page&limit=8'),
+    api('/api/records?kind=question&limit=8'),
+  ]);
+  const openQ = (qs.records || []).filter(q => prop(q,'status') !== 'answered' && prop(q,'status') !== 'dismissed');
+  root.innerHTML = `
+    <div class="kpis">
+      <div class="kpi" onclick="setView('panes')"><div class="kpi-val" style="color:var(--cyan)">${o.livePaneCount||0}</div><div class="kpi-lbl">Live Panes</div></div>
+      <div class="kpi" onclick="setView('tasks')"><div class="kpi-val" style="color:var(--accent)">${o.openTaskCount||0}</div><div class="kpi-lbl">Open Tasks (${o.todayTaskCount||0} Today)</div></div>
+      <div class="kpi" onclick="setView('pages')"><div class="kpi-val" style="color:var(--emerald)">${o.pageCount||0}</div><div class="kpi-lbl">Custom Pages</div></div>
+      <div class="kpi" onclick="setView('questions')"><div class="kpi-val" style="color:var(--amber)">${o.openQuestions||0}</div><div class="kpi-lbl">Open Questions</div></div>
+      <div class="kpi" onclick="setView('services')"><div class="kpi-val" style="color:var(--emerald)">${o.runningServices||0}</div><div class="kpi-lbl">Running Services</div></div>
+    </div>
+    <div class="split" style="height:auto">
+      <div class="panel">
+        <div class="panel-head"><span>Live Panes</span><button class="btn sm" onclick="setView('panes')">View all</button></div>
+        <div class="panel-body">
+          ${(panes.live||[]).length ? (panes.live||[]).map(p => `
+            <div class="row-item" onclick="state.selectedPaneId='${esc(p.id)}';setView('panes')">
+              <div class="row-main"><span class="badge ${esc(p.runStatus)}">${esc(p.runStatus)}</span><span class="row-title">${esc(p.title||p.id)}</span></div>
+              <span class="muted mono" style="font-size:11px">${esc(p.harness)}</span>
+            </div>`).join('') : '<div class="muted">No live panes running.</div>'}
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><span>Custom Pages & Open Questions</span><button class="btn sm" onclick="setView('pages')">Pages</button></div>
+        <div class="panel-body">
+          ${(pages.records||[]).map(p => `
+            <div class="row-item" onclick="state.selectedPageId='${esc(p.id)}';setView('pages')">
+              <div class="row-main"><span>▤</span><span class="row-title">${esc(titleOf(p))}</span></div>
+              <span class="badge">${esc(prop(p,'pageKind','markdown'))}</span>
+            </div>`).join('')}
+          ${openQ.map(q => `
+            <div class="row-item" onclick="setView('questions')">
+              <div class="row-main"><span style="color:var(--amber)">?</span><span class="row-title">${esc(titleOf(q))}</span></div>
+              <span class="badge amber">question</span>
+            </div>`).join('')}
+          ${(!(pages.records||[]).length && !openQ.length) ? '<div class="muted">No custom pages or open questions yet.</div>' : ''}
+        </div>
+      </div>
+    </div>`;
+}
+
+async function renderTasks(root) {
+  const qs = new URLSearchParams({kind:'task', limit:'500'});
+  if (state.search) qs.set('q', state.search);
+  if (state.todayOnly) qs.set('today', '1');
+  const data = await api('/api/records?' + qs.toString());
+  const tasks = data.records || [];
+  if (!state.selectedTaskId && tasks.length) state.selectedTaskId = tasks[0].id;
+  const sel = tasks.find(t => t.id === state.selectedTaskId) || tasks[0] || null;
+  const today = state.overview?.today || '';
+
+  let detailHTML = '<div class="muted">Select a task to inspect details.</div>';
+  if (sel) {
+    const det = await api(`/api/record/task/${encodeURIComponent(sel.id)}`);
+    const r = det.record;
+    detailHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <h3 style="margin:0">${esc(titleOf(r))}</h3>
+        <div style="display:flex;gap:6px">
+          <button class="btn sm" onclick="runAction('task.cycle_status',{id:'${esc(r.id)}'})">Cycle status</button>
+          <button class="btn sm amber" onclick="runAction('task.mark_today',{id:'${esc(r.id)}'})">☀ Today</button>
+          <button class="btn sm" onclick="runAction('record.toggle_star',{kind:'task',id:'${esc(r.id)}'})">★ Star</button>
+        </div>
+      </div>
+      <div class="kv-grid">
+        <span class="muted">ID</span><span class="mono">${esc(r.id)}</span>
+        <span class="muted">Status</span><span><span class="badge ${esc(prop(r,'status'))}">${esc(prop(r,'status','todo'))}</span></span>
+        <span class="muted">Priority</span><span class="mono">${esc(prop(r,'priority','p2'))}</span>
+        <span class="muted">Today</span><span>${esc(prop(r,'todayDate') || '—')}</span>
+        <span class="muted">Body</span><span style="white-space:pre-wrap">${esc(prop(r,'body') || titleOf(r))}</span>
+      </div>
+      <h4 style="margin:14px 0 6px;color:var(--dim)">Relations (${(det.relations||[]).length})</h4>
+      ${(det.relations||[]).map(rel => `<div class="mono" style="font-size:12px;padding:3px 0">${esc(rel.from.kind)}:${esc(rel.from.id)} <span style="color:var(--accent)">${esc(rel.edge)}</span> ${esc(rel.to.kind)}:${esc(rel.to.id)}</div>`).join('') || '<div class="muted">No relations</div>'}
+    `;
+  }
+
+  root.innerHTML = `
+    <div class="split">
+      <div class="panel">
+        <div class="panel-head">
+          <span>Tasks (${tasks.length})</span>
+          <div style="display:flex;gap:6px">
+            <button class="btn sm ${state.todayOnly?'amber':''}" onclick="state.todayOnly=!state.todayOnly;renderView()">☀ Today${state.todayOnly?' ON':''}</button>
+            <button class="btn sm emerald" onclick="openNewTaskModal()">+ New</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          ${tasks.map(t => {
+            const lvl = Math.max(1, Number(prop(t,'level',1)));
+            const isToday = prop(t,'todayDate') === today;
+            const star = prop(t,'starred') ? '★ ' : '';
+            const st = prop(t,'status','todo');
+            return `<div class="row-item ${sel && sel.id===t.id?'selected':''}" style="padding-left:${10 + (lvl-1)*18}px" onclick="state.selectedTaskId='${esc(t.id)}';renderView()">
+              <div class="row-main">
+                <span style="color:${isToday?'var(--amber)':'var(--muted)'}">${isToday?'☀':(state.todayOnly?'◌':'·')}</span>
+                <span class="row-title" style="${st==='done'?'text-decoration:line-through;color:var(--muted)':''}">${esc(star + titleOf(t))}</span>
+              </div>
+              <div class="row-meta"><span class="badge ${esc(st)}">${esc(st)}</span></div>
+            </div>`;
+          }).join('') || '<div class="muted">No tasks match.</div>'}
+        </div>
+      </div>
+      <div class="panel"><div class="panel-head"><span>Task Inspector</span></div><div class="panel-body">${detailHTML}</div></div>
+    </div>`;
+}
+
+async function renderPanes(root) {
+  const data = await api('/api/panes');
+  const live = data.live || [];
+  if (!state.selectedPaneId && live.length) state.selectedPaneId = live[0].id;
+  const active = live.find(p => p.id === state.selectedPaneId) || live[0] || null;
+  let snapText = 'No live pane selected.';
+  if (active) {
+    const snap = await api(`/api/panes/${encodeURIComponent(active.id)}/snapshot`).catch(() => ({text:''}));
+    snapText = snap.text || '(empty terminal)';
+  }
+  root.innerHTML = `
+    <div class="split">
+      <div class="panel">
+        <div class="panel-head"><span>Live Panes (${live.length})</span><button class="btn sm amber" onclick="openRunShellModal()">! New Shell</button></div>
+        <div class="panel-body">
+          ${live.map(p => `
+            <div class="row-item ${active && active.id===p.id?'selected':''}" onclick="state.selectedPaneId='${esc(p.id)}';renderView()">
+              <div class="row-main"><span class="badge ${esc(p.runStatus)}">${esc(p.runStatus)}</span><span class="row-title">${esc(p.title||p.id)}</span></div>
+              <span class="muted mono" style="font-size:11px">${esc(p.harness)}</span>
+            </div>`).join('') || '<div class="muted">No live panes.</div>'}
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <span>${active ? esc(active.title || active.id) : 'Terminal'}</span>
+          ${active ? `<span class="mono muted" style="font-size:11px">${esc(active.id)} · ${esc(active.cwd||'')}</span>` : ''}
+        </div>
+        <div class="panel-body"><pre class="term" id="paneTerm">${esc(snapText)}</pre></div>
+        ${active ? `<form class="send-bar" id="paneSendForm"><input type="text" id="paneSendInput" placeholder="Send command or prompt to ${esc(active.id)}…"><button class="btn primary sm" type="submit">Send</button></form>` : ''}
+      </div>
+    </div>`;
+  const termEl = document.getElementById('paneTerm');
+  if (termEl) termEl.scrollTop = termEl.scrollHeight;
+  const form = document.getElementById('paneSendForm');
+  if (form && active) {
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const inp = document.getElementById('paneSendInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      await api(`/api/panes/${encodeURIComponent(active.id)}/send`, {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({text: txt, submit: true}),
+      });
+      toast('Sent to ' + active.id);
+      setTimeout(() => pollActivePane(), 300);
+    };
+  }
+  clearInterval(state.panePollTimer);
+  if (active) state.panePollTimer = setInterval(pollActivePane, 1500);
+}
+
+async function pollActivePane() {
+  if (state.view !== 'panes' || !state.selectedPaneId) return;
+  const el = document.getElementById('paneTerm');
+  if (!el) return;
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  try {
+    const snap = await api(`/api/panes/${encodeURIComponent(state.selectedPaneId)}/snapshot`);
+    el.textContent = snap.text || '';
+    if (atBottom) el.scrollTop = el.scrollHeight;
+  } catch {}
+}
+
+async function renderFeed(root) {
+  const qs = new URLSearchParams({kind:'turn', limit:'80'});
+  if (state.search) qs.set('q', state.search);
+  const data = await api('/api/records?' + qs.toString());
+  const turns = data.records || [];
+  root.innerHTML = turns.map(tr => `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+        <strong>${esc(prop(tr,'prompt') || titleOf(tr))}</strong>
+        <span class="badge ${esc(prop(tr,'status'))}">${esc(prop(tr,'harness'))} · ${esc(prop(tr,'status'))}</span>
+      </div>
+      ${prop(tr,'response') ? `<pre class="code" style="max-height:220px;overflow:auto;color:var(--text)">${esc(prop(tr,'response'))}</pre>` : '<div class="muted">Waiting for output…</div>'}
+    </div>`).join('') || '<div class="muted">No feed turns yet.</div>';
+}
+
+function renderMarkdownHTML(md) {
+  const lines = String(md || '').replace(/\r\n/g,'\n').split('\n');
+  let out = [], inCode = false, codeBuf = [];
+  for (const raw of lines) {
+    const t = raw.trim();
+    if (t.startsWith('```')) {
+      if (inCode) { out.push(`<pre class="code">${esc(codeBuf.join('\n'))}</pre>`); codeBuf = []; inCode = false; }
+      else { inCode = true; }
+      continue;
+    }
+    if (inCode) { codeBuf.push(raw); continue; }
+    if (!t) { out.push('<div style="height:6px"></div>'); continue; }
+    if (t === '---') { out.push('<hr style="border:0;border-top:1px solid var(--border)">'); continue; }
+    if (t.startsWith('### ')) out.push(`<h3>${esc(t.slice(4))}</h3>`);
+    else if (t.startsWith('## ')) out.push(`<h2>${esc(t.slice(3))}</h2>`);
+    else if (t.startsWith('# ')) out.push(`<h1>${esc(t.slice(2))}</h1>`);
+    else if (t.startsWith('> ')) out.push(`<blockquote>${esc(t.slice(2))}</blockquote>`);
+    else if (t.startsWith('- [x] ') || t.startsWith('- [X] ')) out.push(`<div style="color:var(--emerald)">✓ ${esc(t.slice(6))}</div>`);
+    else if (t.startsWith('- [ ] ')) out.push(`<div>○ ${esc(t.slice(6))}</div>`);
+    else if (t.startsWith('- ') || t.startsWith('* ')) out.push(`<div>• ${esc(t.slice(2))}</div>`);
+    else out.push(`<p style="margin:4px 0">${esc(raw)}</p>`);
+  }
+  return `<div class="md">${out.join('')}</div>`;
+}
+
+async function renderBlocksHTML(blocks) {
+  let list = blocks;
+  if (typeof list === 'string') { try { list = JSON.parse(list); } catch { list = []; } }
+  if (!Array.isArray(list)) return '<div class="muted">Empty blocks page</div>';
+  const parts = [];
+  for (const b of list) {
+    const type = String(b.type || '').toLowerCase();
+    if (type === 'heading') parts.push(`<h${b.level||2} style="color:var(--accent);margin:12px 0 6px">${esc(b.text)}</h${b.level||2}>`);
+    else if (type === 'text' || type === 'markdown') parts.push(renderMarkdownHTML(b.text));
+    else if (type === 'callout') parts.push(`<div class="callout ${esc(b.tone||'info')}"><strong>${esc(b.title||'')}</strong><div>${esc(b.text||'')}</div></div>`);
+    else if (type === 'kv') parts.push(`${b.title?`<h4>${esc(b.title)}</h4>`:''}<div class="kv-grid">${(b.items||[]).map(i=>`<span class="muted">${esc(i.key)}</span><span>${esc(i.value)}</span>`).join('')}</div>`);
+    else if (type === 'checklist') parts.push(`${b.title?`<h4>${esc(b.title)}</h4>`:''}${(b.items||[]).map(i=>`<div style="color:${i.done?'var(--emerald)':'var(--text)'}">${i.done?'✓':'○'} ${esc(i.label||i.text)}</div>`).join('')}`);
+    else if (type === 'table') parts.push(`${b.title?`<h4>${esc(b.title)}</h4>`:''}<table class="data"><thead><tr>${(b.columns||[]).map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${(b.rows||[]).map(r=>`<tr>${(r||[]).map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+    else if (type === 'code') parts.push(`${b.title?`<div class="muted mono" style="font-size:12px">${esc(b.title)}</div>`:''}<pre class="code">${esc(b.code||'')}</pre>`);
+    else if (type === 'divider') parts.push('<hr style="border:0;border-top:1px solid var(--border);margin:12px 0">');
+    else if (type === 'records' && b.kind) {
+      const res = await api(`/api/records?kind=${encodeURIComponent(b.kind)}&limit=${b.limit||15}`);
+      parts.push(`<h4>${esc(b.title || ('Live '+b.kind))}</h4><table class="data"><thead><tr><th>ID</th><th>Title</th><th>Status</th></tr></thead><tbody>${(res.records||[]).map(r=>`<tr><td class="mono">${esc(r.id)}</td><td>${esc(titleOf(r))}</td><td><span class="badge ${esc(prop(r,'status')||prop(r,'runStatus'))}">${esc(prop(r,'status')||prop(r,'runStatus')||r.kind)}</span></td></tr>`).join('')}</tbody></table>`);
+    }
+  }
+  return parts.join('');
+}
+
+async function renderPages(root) {
+  const qs = new URLSearchParams({kind:'page', limit:'200'});
+  if (state.search) qs.set('q', state.search);
+  const data = await api('/api/records?' + qs.toString());
+  const pages = data.records || [];
+  if (!state.selectedPageId && pages.length) state.selectedPageId = pages[0].id;
+  const active = pages.find(p => p.id === state.selectedPageId) || pages[0] || null;
+  let bodyHTML = '<div class="muted">No custom pages yet. Agents can publish via <code>bright page create</code> or click <b>+ Page</b>.</div>';
+  if (active) {
+    const pk = prop(active, 'pageKind', 'markdown');
+    const rendered = (pk === 'blocks' && prop(active, 'blocks')) ? await renderBlocksHTML(prop(active, 'blocks')) : renderMarkdownHTML(prop(active, 'body') || prop(active, 'summary'));
+    bodyHTML = `
+      <div style="margin-bottom:12px">
+        <h2 style="margin:0 0 4px">${esc(titleOf(active))}</h2>
+        <div class="muted mono" style="font-size:12px">${esc(active.id)} · ${esc(pk)}${prop(active,'summary')?' · '+esc(prop(active,'summary')):''}</div>
+      </div>
+      ${rendered}`;
+  }
+  root.innerHTML = `
+    <div class="split">
+      <div class="panel">
+        <div class="panel-head"><span>Custom Pages (${pages.length})</span><button class="btn sm emerald" onclick="openNewPageModal()">+ Page</button></div>
+        <div class="panel-body">
+          ${pages.map(p => `
+            <div class="row-item ${active && active.id===p.id?'selected':''}" onclick="state.selectedPageId='${esc(p.id)}';renderView()">
+              <div class="row-main"><span>${prop(p,'pinned')?'📌':'▤'}</span><span class="row-title">${esc(titleOf(p))}</span></div>
+              <span class="badge">${esc(prop(p,'pageKind','markdown'))}</span>
+            </div>`).join('') || '<div class="muted">No pages yet.</div>'}
+        </div>
+      </div>
+      <div class="panel"><div class="panel-head"><span>Page View</span></div><div class="panel-body">${bodyHTML}</div></div>
+    </div>`;
+}
+
+async function renderQuestions(root) {
+  const data = await api('/api/records?kind=question&limit=200');
+  const qs = data.records || [];
+  root.innerHTML = qs.map(q => {
+    const st = prop(q,'status','open');
+    const choices = Array.isArray(prop(q,'choices')) ? prop(q,'choices') : [];
+    const ans = prop(q,'answer');
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h3>${esc(titleOf(q))}</h3>
+        <span class="badge ${esc(st)}">${esc(st)}</span>
+      </div>
+      ${prop(q,'details') ? `<p class="dim">${esc(prop(q,'details'))}</p>` : ''}
+      ${ans ? `<div class="callout success"><strong>Answer:</strong> ${esc(ans)}</div>` : `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+          ${choices.map(c => `<button class="btn sm emerald" onclick="runAction('question.answer',{id:'${esc(q.id)}',answer:${JSON.stringify(String(c))}})">${esc(c)}</button>`).join('')}
+        </div>
+        <form style="display:flex;gap:8px;margin-top:8px" onsubmit="event.preventDefault();const v=this.querySelector('input').value.trim();if(v)runAction('question.answer',{id:'${esc(q.id)}',answer:v});">
+          <input type="text" placeholder="Custom answer…" style="flex:1"><button class="btn sm primary" type="submit">Answer</button>
+        </form>`}
+    </div>`;
+  }).join('') || '<div class="muted">No questions.</div>';
+}
+
+async function renderServices(root) {
+  const data = await api('/api/records?kind=service&limit=100');
+  const svcs = data.records || [];
+  root.innerHTML = `<table class="data"><thead><tr><th>Title</th><th>Status</th><th>URL</th><th>Port</th><th>PID</th><th>Action</th></tr></thead><tbody>
+    ${svcs.map(s => `<tr>
+      <td>${esc(titleOf(s))}</td>
+      <td><span class="badge ${esc(prop(s,'status'))}">${esc(prop(s,'status'))}</span></td>
+      <td>${prop(s,'url')?`<a href="${esc(prop(s,'url'))}" target="_blank" style="color:var(--cyan)">${esc(prop(s,'url'))}</a>`:'—'}</td>
+      <td class="mono">${esc(prop(s,'port','—'))}</td>
+      <td class="mono">${esc(prop(s,'pid','—'))}</td>
+      <td>${prop(s,'status')==='running'?`<button class="btn sm rose" onclick="runAction('service.stop',{id:'${esc(s.id)}'})">Stop</button>`:'—'}</td>
+    </tr>`).join('') || '<tr><td colspan="6" class="muted">No services tracked.</td></tr>'}
+  </tbody></table>`;
+}
+
+async function renderData(root) {
+  const nouns = await api('/api/nouns');
+  const schemas = nouns.schemas || [];
+  const counts = nouns.counts || {};
+  const qs = new URLSearchParams({kind: state.selectedNoun, limit:'200'});
+  if (state.search) qs.set('q', state.search);
+  const recs = (await api('/api/records?' + qs.toString())).records || [];
+  root.innerHTML = `
+    <div style="display:grid;grid-template-columns:200px 1fr;gap:14px;height:calc(100vh - 100px)">
+      <div class="panel"><div class="panel-head"><span>Nouns (${schemas.length})</span></div><div class="panel-body">
+        ${schemas.map(sc => `<div class="row-item ${state.selectedNoun===sc.kind?'selected':''}" onclick="state.selectedNoun='${esc(sc.kind)}';renderView()">
+          <div class="row-main"><span>${esc(sc.icon||'·')}</span><span class="row-title">${esc(sc.plural||sc.kind)}</span></div>
+          <span class="count">${counts[sc.kind]||0}</span>
+        </div>`).join('')}
+      </div></div>
+      <div class="panel"><div class="panel-head"><span>${esc(state.selectedNoun)} (${recs.length})</span></div><div class="panel-body">
+        <table class="data"><thead><tr><th>ID</th><th>Title</th><th>Updated</th><th>Properties</th></tr></thead><tbody>
+          ${recs.map(r => `<tr style="cursor:pointer" onclick="openRecordInspector('${esc(r.kind)}','${esc(r.id)}')">
+            <td class="mono">${esc(r.id)}</td>
+            <td>${esc(titleOf(r))}</td>
+            <td class="mono muted" style="font-size:11px">${esc((r.updatedAt||'').slice(0,19).replace('T',' '))}</td>
+            <td class="mono dim" style="font-size:11px">${esc(Object.keys(r.props||{}).slice(0,5).join(', '))}</td>
+          </tr>`).join('') || '<tr><td colspan="4" class="muted">No records.</td></tr>'}
+        </tbody></table>
+      </div></div>
+    </div>`;
+}
+
+async function openRecordInspector(kind, id) {
+  const det = await api(`/api/record/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`);
+  const r = det.record;
+  const dlg = document.getElementById('modal');
+  dlg.innerHTML = `
+    <h3 style="margin-top:0">${esc(kind)}:${esc(id)}</h3>
+    <pre class="code" style="max-height:360px;overflow:auto;color:var(--text)">${esc(JSON.stringify(r, null, 2))}</pre>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" onclick="this.closest('dialog').close()">Close</button></div>`;
+  dlg.showModal();
+}
+
+function openNewTaskModal() {
+  const dlg = document.getElementById('modal');
+  dlg.innerHTML = `
+    <h3 style="margin-top:0">New Task</h3>
+    <form id="fNewTask">
+      <div class="field"><label>Title</label><input type="text" name="title" required autofocus></div>
+      <div class="field"><label>Priority</label><select name="priority"><option value="p1">p1</option><option value="p2" selected>p2</option><option value="p3">p3</option></select></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn primary">Create</button></div>
+    </form>`;
+  dlg.showModal();
+  dlg.querySelector('#fNewTask').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const args = {title: fd.get('title'), priority: fd.get('priority')};
+    if (state.todayOnly && state.overview?.today) args.todayDate = state.overview.today;
+    dlg.close();
+    await runAction('task.create', args);
+  };
+}
+
+function openNewPageModal() {
+  const dlg = document.getElementById('modal');
+  dlg.innerHTML = `
+    <h3 style="margin-top:0">New Custom Page</h3>
+    <form id="fNewPage">
+      <div class="field"><label>Title</label><input type="text" name="title" required autofocus></div>
+      <div class="field"><label>Summary</label><input type="text" name="summary"></div>
+      <div class="field"><label>Markdown Body</label><textarea name="body" rows="8" placeholder="# Heading&#10;&#10;- Bullet 1"></textarea></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn primary">Create Page</button></div>
+    </form>`;
+  dlg.showModal();
+  dlg.querySelector('#fNewPage').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    dlg.close();
+    const res = await runAction('page.create', {title: fd.get('title'), summary: fd.get('summary'), body: fd.get('body'), kind: 'markdown'});
+    if (res.data?.id) state.selectedPageId = res.data.id;
+    setView('pages');
+  };
+}
+
+function openRunShellModal() {
+  const dlg = document.getElementById('modal');
+  dlg.innerHTML = `
+    <h3 style="margin-top:0">Run Shell Command (!)</h3>
+    <form id="fRunShell">
+      <div class="field"><label>CLI Command (opens a new interactive zsh pane)</label><input type="text" name="command" required autofocus placeholder="go test ./..."></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn" onclick="this.closest('dialog').close()">Cancel</button><button type="submit" class="btn amber">Run in zsh</button></div>
+    </form>`;
+  dlg.showModal();
+  dlg.querySelector('#fRunShell').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    dlg.close();
+    const res = await runAction('pane.run_shell', {command: fd.get('command')});
+    if (res.data?.id) state.selectedPaneId = res.data.id;
+    setView('panes');
+  };
+}
+
+function connectSSE() {
+  const pill = document.getElementById('livePill');
+  const es = new EventSource('/api/events');
+  es.onopen = () => { pill.classList.remove('off'); pill.innerHTML = '<span class="live-dot"></span>live'; };
+  es.onerror = () => { pill.classList.add('off'); pill.innerHTML = '<span class="live-dot"></span>reconnecting'; };
+  let debounce = null;
+  es.addEventListener('store', () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => {
+      if (!document.getElementById('modal').open) refreshAll();
+    }, 250);
+  });
+}
+
+document.querySelectorAll('.nav-btn').forEach(b => b.onclick = () => setView(b.dataset.view));
+document.getElementById('btnRefresh').onclick = () => refreshAll();
+document.getElementById('btnNewTask').onclick = openNewTaskModal;
+document.getElementById('btnNewPage').onclick = openNewPageModal;
+document.getElementById('btnRunShell').onclick = openRunShellModal;
+document.getElementById('searchBox').oninput = e => { state.search = e.target.value; renderView(); };
+
+connectSSE();
+refreshAll();
+</script>
+</body>
+</html>

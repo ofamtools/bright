@@ -270,6 +270,15 @@ func (c *Client) Status() (Status, error) {
 	return st, err
 }
 
+// WebURL returns the daemon's active local Web UI URL, if running.
+func (c *Client) WebURL() string {
+	st, err := c.Status()
+	if err != nil {
+		return ""
+	}
+	return st.WebURL
+}
+
 // UpgradeDaemon requests an in-place zero-loss exec upgrade of the running
 // daemon to exePath while keeping all live PTY panes and child processes alive.
 func (c *Client) UpgradeDaemon(exePath string) (UpgradeResponse, error) {

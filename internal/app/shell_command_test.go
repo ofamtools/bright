@@ -109,17 +109,42 @@ func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 	if a.ui.overlay != overlayNone {
 		t.Fatalf("expected modal closed after Enter, got %q", a.ui.overlay)
 	}
-	if a.ui.page != pageAgents {
-		t.Fatalf("expected Enter in Run Shell Command modal to switch to Agents page, got %q", a.ui.page)
+	// Default ui.tasks_stay_on_spawn=true keeps focus on Tasks when launching from Tasks!
+	if a.ui.page != pageTasks {
+		t.Fatalf("expected default ui.tasks_stay_on_spawn=true to keep focus on Tasks, got %q", a.ui.page)
 	}
 
-	panes := m.List()
-	if len(panes) != 1 {
-		t.Fatalf("expected 1 spawned shell pane, got %d", len(panes))
+	// Verify setting ui.tasks_stay_on_spawn=false restores jumping to Agents, and task.dispatch_agent obeys it too!
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.tasks_stay_on_spawn"}, "value", true)
+	a.reloadCache()
+	a.executeActionForTarget("task.dispatch_agent", nil, tk, true)
+	if a.ui.page != pageTasks {
+		t.Fatalf("expected task.dispatch_agent from Tasks to stay on Tasks when ui.tasks_stay_on_spawn=true, got %q", a.ui.page)
 	}
-	p := panes[0]
-	if p.Harness != "shell" {
-		t.Fatalf("expected harness=shell, got %q", p.Harness)
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.tasks_stay_on_spawn"}, "value", false)
+	a.reloadCache()
+	a.executeActionForTarget("task.dispatch_agent", nil, tk, true)
+	if a.ui.page != pageAgents {
+		t.Fatalf("expected task.dispatch_agent to jump to Agents when ui.tasks_stay_on_spawn=false, got %q", a.ui.page)
+	}
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.tasks_stay_on_spawn"}, "value", true)
+	a.reloadCache()
+
+	panes := m.List()
+	if len(panes) < 1 {
+		t.Fatalf("expected at least 1 spawned pane, got %d", len(panes))
+	}
+	var p mux.PaneInfo
+	foundShell := false
+	for _, cand := range panes {
+		if cand.Harness == "shell" {
+			p = cand
+			foundShell = true
+			break
+		}
+	}
+	if !foundShell {
+		t.Fatalf("expected shell pane in %+v", panes)
 	}
 	if p.TaskID != tk.ID {
 		t.Fatalf("expected shell pane linked to focused task %q, got %q", tk.ID, p.TaskID)

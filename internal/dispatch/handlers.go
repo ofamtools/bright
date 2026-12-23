@@ -1177,6 +1177,20 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Opened page %s", rec.Title()), Data: rec, UIEffect: "page.open"}, nil
 
+	case "web.open":
+		url := strings.TrimSpace(strArg(args, "url"))
+		if url == "" && d.mux != nil {
+			type webURLProvider interface{ WebURL() string }
+			if wp, ok := d.mux.(webURLProvider); ok {
+				url = strings.TrimSpace(wp.WebURL())
+			}
+		}
+		if url != "" {
+			openExternalAsync(url)
+			return Result{ActionID: actionID, Message: "Opened Web UI -> " + url, Data: map[string]any{"url": url}, UIEffect: "web.open"}, nil
+		}
+		return Result{ActionID: actionID, Message: "Web UI not running (run `bright web open` or `bright web serve`)", UIEffect: "web.open"}, nil
+
 	case "agent.event":
 		paneID := strArg(args, "pane")
 		state := strArg(args, "state")

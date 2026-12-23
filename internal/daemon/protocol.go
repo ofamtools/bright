@@ -46,6 +46,7 @@ type Status struct {
 	UptimeSec  int64          `json:"uptimeSec"`
 	SocketPath string         `json:"socketPath"`
 	DBPath     string         `json:"dbPath"`
+	WebURL     string         `json:"webUrl,omitempty"`
 	PaneCount  int            `json:"paneCount"`
 	Panes      []mux.PaneInfo `json:"panes,omitempty"`
 	ActiveRuns int            `json:"activeRuns"`
