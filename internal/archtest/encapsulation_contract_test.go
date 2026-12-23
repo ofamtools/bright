@@ -731,8 +731,8 @@ var statefulStructs = map[string][]string{
 	"internal/mcp/server.go":          {"Server"},
 	"internal/app/app.go":             {"App"},
 	"internal/app/state.go":           {"uiState", "dataCache"},
-	"internal/app/form.go":            {"recordForm", "formDropdown"},
-	"internal/app/forms.go":           {"formDraft"},
+	"internal/page/form/form.go":      {"Page"},
+	"internal/page/form/dropdown.go":  {"Dropdown"},
 }
 
 func repoRoot(t *testing.T) string {
@@ -796,8 +796,8 @@ func TestGateRegistryCoversEveryStatefulStruct(t *testing.T) {
 		}
 		files[name] = src
 	}
-	if total != 20 || len(statefulStructs) != 17 {
-		t.Fatalf("contract lists %d structs in %d files, want 20 in 17", total, len(statefulStructs))
+	if total != 19 || len(statefulStructs) != 17 {
+		t.Fatalf("contract lists %d structs in %d files, want 19 in 17", total, len(statefulStructs))
 	}
 
 	root := t.TempDir()

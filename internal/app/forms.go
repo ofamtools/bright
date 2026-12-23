@@ -13,12 +13,6 @@ import (
 	"bright/internal/page/questions"
 )
 
-// Held in place by locked internal/archtest/encapsulation_contract_test.go;
-// draft forms live in internal/page/form.
-type formDraft struct {
-	_ struct{}
-}
-
 func formFieldInt(v any) int { return form.IntValue(v) }
 
 func extractStringSlice(raw any) []string { return domain.Strings(raw) }

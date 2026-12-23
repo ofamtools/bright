@@ -87,7 +87,7 @@ func (u *pipeUI) open() {
 	if u.a.ui.page != pagePipelines || u.a.ui.overlay != overlayNone {
 		u.t.Fatalf("g k %s enter left page %q overlay %q", pipeFlowTitle, u.a.ui.page, u.a.ui.overlay)
 	}
-	if sel := u.a.ui.cache.pipelines[clampIdx(u.a.ui.pipeIdx, len(u.a.ui.cache.pipelines))]; sel.ID != pipeFlowID {
+	if sel, _ := u.a.selectedPipeline(); sel.ID != pipeFlowID {
 		u.t.Fatalf("picker selected pipeline %q, want %q", sel.ID, pipeFlowID)
 	}
 }
@@ -268,7 +268,7 @@ func TestPipelinesHeaderFollowsKeys(t *testing.T) {
 	u.press("k")
 	u.wantHeader(first)
 	u.press("j")
-	pipeIdx, runIdx := u.a.ui.pipeIdx, u.a.ui.pipeRunIdx
+	pipe, run := u.a.pipelineChoice("pipeline"), u.a.pipelineChoice("run")
 
 	// tab moves focus to the steps rail and back; the run stays selected.
 	u.press("tab")
@@ -291,8 +291,8 @@ func TestPipelinesHeaderFollowsKeys(t *testing.T) {
 		if u.a.ui.overlay != overlayNone || u.a.ui.page != pagePipelines {
 			t.Errorf("%v esc esc left overlay %q on page %q", opener, u.a.ui.overlay, u.a.ui.page)
 		}
-		if u.a.ui.pipeIdx != pipeIdx || u.a.ui.pipeRunIdx != runIdx {
-			t.Errorf("%v esc esc moved the selection: pipeline %d→%d, run %d→%d", opener, pipeIdx, u.a.ui.pipeIdx, runIdx, u.a.ui.pipeRunIdx)
+		if gotPipe, gotRun := u.a.pipelineChoice("pipeline"), u.a.pipelineChoice("run"); gotPipe != pipe || gotRun != run {
+			t.Errorf("%v esc esc moved the selection: pipeline %s→%s, run %s→%s", opener, pipe, gotPipe, run, gotRun)
 		}
 		u.wantHeader(second)
 	}
