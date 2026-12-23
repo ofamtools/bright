@@ -97,6 +97,10 @@ func (a *App) drawAgentsPage(r render.Rect, pal render.Palette) {
 			hx = a.screen.DrawText(hx, t.rect.Y+1, 2, "▸", pal.SemanticColor(p.Status), headerBG, vt.AttrBold)
 			hx = a.screen.DrawTruncated(hx, t.rect.Y+1, 24, p.Title, pal.Text, headerBG, vt.AttrBold) + 1
 			hx = a.screen.DrawBadge(hx, t.rect.Y+1, maxX, p.Status, pal.Bg, pal.SemanticColor(p.Status), true) + 1
+			if off := a.ui.paneScrolls[p.ID]; off > 0 && hx < maxX-6 {
+				total := max(off, a.ui.paneScrollMax[p.ID])
+				hx = a.screen.DrawBadge(hx, t.rect.Y+1, maxX, fmt.Sprintf("SCROLL -%d/%d", off, total), pal.Bg, pal.Amber, true) + 1
+			}
 			if p.TaskID != "" && hx < maxX-8 {
 				a.screen.DrawTruncated(hx, t.rect.Y+1, maxX-hx, "◆ "+a.taskTitleByID(p.TaskID), pal.Amber, headerBG, 0)
 			}

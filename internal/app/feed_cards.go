@@ -992,14 +992,46 @@ func (a *App) handleCardModalKey(k keymap.Key) {
 			a.ui.cardModalScroll--
 		}
 		return
-	case "ctrl+d", "pgdn":
+	case "ctrl+d", "pgdn", "ctrl+f":
 		if viewMode == feedViewTurns {
-			a.ui.cardModalScroll += 8
+			step := 8
+			if k.Name == "ctrl+f" {
+				step = 16
+			}
+			a.ui.cardModalScroll += step
+		} else if viewMode == feedViewPTY && paneID != "" {
+			targetPane := paneID
+			if a.ui.cardModalFocusSh && primaryShell != nil {
+				targetPane = primaryShell.ID
+			}
+			_, sh := a.screen.Size()
+			pageH := max(6, sh*6/10)
+			lines := max(1, pageH/2)
+			if k.Name == "ctrl+f" {
+				lines = max(1, pageH-1)
+			}
+			a.scrollPaneBy(targetPane, -lines)
 		}
 		return
-	case "ctrl+u", "pgup":
+	case "ctrl+u", "pgup", "ctrl+b":
 		if viewMode == feedViewTurns {
-			a.ui.cardModalScroll = max(0, a.ui.cardModalScroll-8)
+			step := 8
+			if k.Name == "ctrl+b" {
+				step = 16
+			}
+			a.ui.cardModalScroll = max(0, a.ui.cardModalScroll-step)
+		} else if viewMode == feedViewPTY && paneID != "" {
+			targetPane := paneID
+			if a.ui.cardModalFocusSh && primaryShell != nil {
+				targetPane = primaryShell.ID
+			}
+			_, sh := a.screen.Size()
+			pageH := max(6, sh*6/10)
+			lines := max(1, pageH/2)
+			if k.Name == "ctrl+b" {
+				lines = max(1, pageH-1)
+			}
+			a.scrollPaneBy(targetPane, lines)
 		}
 		return
 	case "g":

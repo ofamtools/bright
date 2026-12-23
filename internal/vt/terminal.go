@@ -33,6 +33,8 @@ type Snapshot struct {
 	CursorVisible bool
 	Title         string
 	Epoch         uint64
+	Scrollback    int
+	ScrollOffset  int
 	Cells         []Cell
 }
 
@@ -105,7 +107,7 @@ func New(cols, rows int) *Terminal {
 		scrollTop:     0,
 		scrollBot:     rows - 1,
 		cursorVisible: true,
-		maxScroll:     1000,
+		maxScroll:     2000,
 		csiBuf:        make([]byte, 0, 64),
 		oscBuf:        make([]byte, 0, 128),
 	}
@@ -160,28 +162,70 @@ func (t *Terminal) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// ScrollbackLen returns the number of lines currently retained in scrollback history.
+func (t *Terminal) ScrollbackLen() int {
+	t.mu.RLock()
+	n := len(t.scrollback)
+	t.mu.RUnlock()
+	return n
+}
+
 // Snapshot copies the visible cell grid into a Snapshot (reusing dst if large enough).
 func (t *Terminal) Snapshot(dst []Cell) Snapshot {
+	return t.SnapshotAt(0, dst)
+}
+
+// SnapshotAt captures the terminal grid scrolled back by scrollOffset lines into
+// scrollback history (0 = live bottom). ScrollOffset is clamped to [0, len(scrollback)].
+func (t *Terminal) SnapshotAt(scrollOffset int, dst []Cell) Snapshot {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	if t.syncMode && len(t.syncCells) == t.syncCols*t.syncRows && time.Since(t.syncStart) < 120*time.Millisecond {
-		n := len(t.syncCells)
+	sbLen := len(t.scrollback)
+	if scrollOffset <= 0 {
+		if t.syncMode && len(t.syncCells) == t.syncCols*t.syncRows && time.Since(t.syncStart) < 120*time.Millisecond {
+			n := len(t.syncCells)
+			if cap(dst) < n {
+				dst = make([]Cell, n)
+			} else {
+				dst = dst[:n]
+			}
+			copy(dst, t.syncCells)
+			return Snapshot{
+				Cols:          t.syncCols,
+				Rows:          t.syncRows,
+				CursorX:       t.syncCurX,
+				CursorY:       t.syncCurY,
+				CursorVisible: t.syncCurVis,
+				Title:         t.title,
+				Epoch:         t.epoch.Load(),
+				Scrollback:    sbLen,
+				ScrollOffset:  0,
+				Cells:         dst,
+			}
+		}
+		n := t.cols * t.rows
 		if cap(dst) < n {
 			dst = make([]Cell, n)
 		} else {
 			dst = dst[:n]
 		}
-		copy(dst, t.syncCells)
+		copy(dst, t.activeGrid())
 		return Snapshot{
-			Cols:          t.syncCols,
-			Rows:          t.syncRows,
-			CursorX:       t.syncCurX,
-			CursorY:       t.syncCurY,
-			CursorVisible: t.syncCurVis,
+			Cols:          t.cols,
+			Rows:          t.rows,
+			CursorX:       t.curX,
+			CursorY:       t.curY,
+			CursorVisible: t.cursorVisible,
 			Title:         t.title,
 			Epoch:         t.epoch.Load(),
+			Scrollback:    sbLen,
+			ScrollOffset:  0,
 			Cells:         dst,
 		}
+	}
+
+	if scrollOffset > sbLen {
+		scrollOffset = sbLen
 	}
 	n := t.cols * t.rows
 	if cap(dst) < n {
@@ -189,15 +233,41 @@ func (t *Terminal) Snapshot(dst []Cell) Snapshot {
 	} else {
 		dst = dst[:n]
 	}
-	copy(dst, t.activeGrid())
+	blank := BlankCell(ColorDefault, ColorDefault, 0)
+	grid := t.activeGrid()
+	startRow := sbLen - scrollOffset
+	for y := 0; y < t.rows; y++ {
+		dstOff := y * t.cols
+		virtRow := startRow + y
+		if virtRow < sbLen {
+			src := t.scrollback[virtRow]
+			copied := min(len(src), t.cols)
+			copy(dst[dstOff:dstOff+copied], src[:copied])
+			for x := copied; x < t.cols; x++ {
+				dst[dstOff+x] = blank
+			}
+		} else {
+			screenRow := virtRow - sbLen
+			if screenRow >= 0 && screenRow < t.rows {
+				srcOff := screenRow * t.cols
+				copy(dst[dstOff:dstOff+t.cols], grid[srcOff:srcOff+t.cols])
+			} else {
+				for x := 0; x < t.cols; x++ {
+					dst[dstOff+x] = blank
+				}
+			}
+		}
+	}
 	return Snapshot{
 		Cols:          t.cols,
 		Rows:          t.rows,
 		CursorX:       t.curX,
 		CursorY:       t.curY,
-		CursorVisible: t.cursorVisible,
+		CursorVisible: false,
 		Title:         t.title,
 		Epoch:         t.epoch.Load(),
+		Scrollback:    sbLen,
+		ScrollOffset:  scrollOffset,
 		Cells:         dst,
 	}
 }

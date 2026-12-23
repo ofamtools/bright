@@ -1637,6 +1637,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Display live right-hand Inspector showing Top Actions and editable Properties.",
 		},
+		"ui.relate_top_nouns": {
+			"title":       "Relate Picker Top Nouns",
+			"value":       "task,project,pane,lane,document,pr,question,command",
+			"valueType":   "string",
+			"category":    "layout",
+			"description": "Comma-separated list of top nouns pinned first in the Relate To (g r) modal.",
+		},
 		"ui.confirm_destructive": {
 			"title":       "Confirm Destructive Actions",
 			"value":       true,

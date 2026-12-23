@@ -574,45 +574,183 @@ func showRecordSummary(rec domain.Record) string {
 	return rec.Kind
 }
 
-// openRelatePicker opens a 2-step fuzzy picker (target record -> relation edge) with zero IDs.
-func (a *App) openRelatePicker(from domain.Record) {
+func (a *App) relateTopNouns() []string {
+	raw := "task,project,pane,lane,document,pr,question,command"
+	for _, s := range a.ui.cache.settings {
+		if s.ID == "ui.relate_top_nouns" {
+			if v := strings.TrimSpace(s.StringProp("value")); v != "" {
+				raw = v
+			}
+			break
+		}
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, tok := range strings.Split(raw, ",") {
+		k := strings.ToLower(strings.TrimSpace(tok))
+		if k != "" && !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func (a *App) relateRecordsForKind(kind string, exclude domain.Ref) []domain.Record {
 	ctx := context.Background()
-	all, _ := a.store.List(ctx, domain.Query{})
-	items := make([]pickerItem, 0, len(all))
-	for _, r := range all {
-		if r.Kind == "noun" || r.Kind == "binding" || r.Ref() == from.Ref() {
+	var recs []domain.Record
+	seen := map[string]bool{}
+	if kind == "pane" && a.mux != nil {
+		for _, p := range a.mux.List() {
+			r := a.livePaneRecord(p)
+			if r.Ref() == exclude || r.BoolProp("archived") {
+				continue
+			}
+			seen[r.ID] = true
+			recs = append(recs, r)
+		}
+	}
+	stored, _ := a.store.List(ctx, domain.Query{Kind: kind, Limit: 500})
+	for _, r := range stored {
+		if seen[r.ID] || r.Ref() == exclude || r.BoolProp("archived") {
 			continue
 		}
-		items = append(items, pickerItem{
-			id:     r.Kind + "\x00" + r.ID,
-			label:  r.Title(),
-			badge:  r.Kind,
-			detail: showRecordSummary(r),
-			color:  a.nounColorName(r.Kind),
-		})
+		recs = append(recs, r)
 	}
-	a.openPicker("Relate "+from.Title()+" to…", "Fuzzy search any record across all nouns", items, func(chosen pickerItem) {
-		parts := strings.SplitN(chosen.id, "\x00", 2)
-		if len(parts) != 2 {
+	return recs
+}
+
+// openRelatePicker opens a 3-level nested picker (Noun -> Record -> Relation Edge)
+// starting with the editable top 8 nouns (`setting:ui.relate_top_nouns`) at the top.
+// Supports standard Normal-mode nested picker navigation (`l`/Enter drills in, `h` goes back).
+func (a *App) openRelatePicker(from domain.Record) {
+	topKinds := a.relateTopNouns()
+	topRank := make(map[string]int, len(topKinds))
+	for i, k := range topKinds {
+		topRank[k] = i
+	}
+
+	schemaByKind := make(map[string]domain.NounSchema, len(a.ui.cache.schemas))
+	for _, sc := range a.ui.cache.schemas {
+		schemaByKind[sc.Kind] = sc
+	}
+
+	countFor := func(kind string) int {
+		if kind == "pane" && a.mux != nil {
+			return len(a.relateRecordsForKind("pane", from.Ref()))
+		}
+		return a.ui.cache.counts[kind]
+	}
+
+	makeNounItem := func(sc domain.NounSchema, isTop bool) pickerItem {
+		cnt := countFor(sc.Kind)
+		badge := fmt.Sprintf("%d", cnt)
+		if isTop {
+			badge = fmt.Sprintf("★ %d", cnt)
+		}
+		plural := sc.Plural
+		if plural == "" {
+			plural = sc.Kind
+		}
+		icon := sc.Icon
+		if icon == "" {
+			icon = "◆"
+		}
+		return pickerItem{
+			id:     sc.Kind,
+			label:  icon + " " + plural,
+			badge:  badge,
+			detail: sc.Description,
+			color:  sc.Color,
+		}
+	}
+
+	var items []pickerItem
+	emitted := map[string]bool{}
+	// 1. Top configured nouns first (default top 8, editable via setting:ui.relate_top_nouns).
+	for _, k := range topKinds {
+		if sc, ok := schemaByKind[k]; ok {
+			items = append(items, makeNounItem(sc, true))
+			emitted[k] = true
+		}
+	}
+	// 2. Remaining nouns sorted by record count descending, then alphabetically.
+	var rest []domain.NounSchema
+	for _, sc := range a.ui.cache.schemas {
+		if emitted[sc.Kind] {
+			continue
+		}
+		rest = append(rest, sc)
+	}
+	sort.SliceStable(rest, func(i, j int) bool {
+		ci, cj := countFor(rest[i].Kind), countFor(rest[j].Kind)
+		if ci != cj {
+			return ci > cj
+		}
+		return rest[i].Kind < rest[j].Kind
+	})
+	for _, sc := range rest {
+		items = append(items, makeNounItem(sc, false))
+	}
+	// 3. Quick inline shortcut to edit the top nouns list (`setting:ui.relate_top_nouns`).
+	items = append(items, pickerItem{
+		id:     "__edit_top__",
+		label:  "✎ Edit top nouns…",
+		badge:  "cfg",
+		detail: "Customize setting:ui.relate_top_nouns (" + strings.Join(topKinds, ", ") + ")",
+		color:  "amber",
+	})
+
+	a.openDrillPicker("Relate "+from.Title()+" to…", "Choose noun (Enter / l open records · top nouns from ui.relate_top_nouns)", items, func(nounItem pickerItem) {
+		if nounItem.id == "__edit_top__" {
+			a.closePicker()
+			if sRec, err := a.store.Get(context.Background(), domain.Ref{Kind: "setting", ID: "ui.relate_top_nouns"}); err == nil {
+				a.openRecordForm(sRec)
+			}
 			return
 		}
-		toKind, toID := parts[0], parts[1]
-		edgeChoices := []pickerItem{
-			{id: "relates_to", label: "relates_to", badge: "edge", detail: "General bidirectional link", color: "cyan"},
-			{id: "blocks", label: "blocks", badge: "edge", detail: "This record blocks the target", color: "rose"},
-			{id: "depends_on", label: "depends_on", badge: "edge", detail: "This record depends on the target", color: "amber"},
-			{id: "implements", label: "implements", badge: "edge", detail: "Implements or fulfills the target", color: "emerald"},
-			{id: "references", label: "references", badge: "edge", detail: "Cites or references the target", color: "blue"},
-			{id: "derived_from", label: "derived_from", badge: "edge", detail: "Produced or derived from target", color: "violet"},
-			{id: "tracks", label: "tracks", badge: "edge", detail: "Tracks work or context for target", color: "pink"},
+		toKind := nounItem.id
+		recs := a.relateRecordsForKind(toKind, from.Ref())
+		recItems := make([]pickerItem, 0, len(recs))
+		for _, r := range recs {
+			badge := r.StringProp("status")
+			if badge == "" {
+				badge = r.StringProp("runStatus")
+			}
+			if badge == "" {
+				badge = r.Kind
+			}
+			recItems = append(recItems, pickerItem{
+				id:     r.ID,
+				label:  r.Title(),
+				badge:  badge,
+				detail: showRecordSummary(r),
+				color:  a.nounColorName(r.Kind),
+			})
 		}
-		a.openPicker("Choose Relation Edge -> "+chosen.label, "Pick edge label (enter confirm)", edgeChoices, func(edgeIt pickerItem) {
-			a.runAction("relation.add", map[string]any{
-				"fromKind": from.Kind,
-				"fromId":   from.ID,
-				"edge":     edgeIt.id,
-				"toKind":   toKind,
-				"toId":     toID,
+		hint := "Pick target record (Enter / l choose edge · h back to nouns)"
+		if len(recItems) == 0 {
+			hint = "No " + nounItem.label + " records yet · press h to go back to nouns"
+		}
+		a.pushPicker("Relate "+from.Title()+" -> "+nounItem.label, hint, recItems, true, a.ui.overlayInsert, func(chosen pickerItem) {
+			toID := chosen.id
+			edgeChoices := []pickerItem{
+				{id: "relates_to", label: "relates_to", badge: "edge", detail: "General bidirectional link", color: "cyan"},
+				{id: "blocks", label: "blocks", badge: "edge", detail: "This record blocks the target", color: "rose"},
+				{id: "depends_on", label: "depends_on", badge: "edge", detail: "This record depends on the target", color: "amber"},
+				{id: "implements", label: "implements", badge: "edge", detail: "Implements or fulfills the target", color: "emerald"},
+				{id: "references", label: "references", badge: "edge", detail: "Cites or references the target", color: "blue"},
+				{id: "derived_from", label: "derived_from", badge: "edge", detail: "Produced or derived from target", color: "violet"},
+				{id: "tracks", label: "tracks", badge: "edge", detail: "Tracks work or context for target", color: "pink"},
+			}
+			a.pushPicker("Choose Relation Edge -> "+chosen.label, "Pick edge label (Enter confirm · h back to records)", edgeChoices, false, a.ui.overlayInsert, func(edgeIt pickerItem) {
+				a.runAction("relation.add", map[string]any{
+					"fromKind": from.Kind,
+					"fromId":   from.ID,
+					"edge":     edgeIt.id,
+					"toKind":   toKind,
+					"toId":     toID,
+				})
 			})
 		})
 	})

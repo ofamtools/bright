@@ -458,10 +458,11 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 
 	case "mux.snapshot_cells":
 		var p struct {
-			ID string `json:"id"`
+			ID           string `json:"id"`
+			ScrollOffset int    `json:"scrollOffset"`
 		}
 		_ = json.Unmarshal(req.Params, &p)
-		snap, err := s.mux.SnapshotCells(p.ID, nil)
+		snap, err := s.mux.SnapshotCellsAt(p.ID, p.ScrollOffset, nil)
 		if err != nil {
 			return errResp(err)
 		}
@@ -473,6 +474,8 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			CursorVisible: snap.CursorVisible,
 			Title:         snap.Title,
 			Epoch:         snap.Epoch,
+			Scrollback:    snap.Scrollback,
+			ScrollOffset:  snap.ScrollOffset,
 			CellsB64:      EncodeCells(snap.Cells),
 		})
 

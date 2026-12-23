@@ -86,6 +86,8 @@ type snapshotWire struct {
 	CursorVisible bool   `json:"cursorVisible"`
 	Title         string `json:"title,omitempty"`
 	Epoch         uint64 `json:"epoch"`
+	Scrollback    int    `json:"scrollback,omitempty"`
+	ScrollOffset  int    `json:"scrollOffset,omitempty"`
 	CellsB64      string `json:"cellsB64"`
 }
 

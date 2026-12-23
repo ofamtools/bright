@@ -114,6 +114,10 @@ type pickerDialog struct {
 	items    []pickerItem
 	onSelect func(item pickerItem)
 	nested   bool
+	parent   *pickerDialog
+	parentQ  string
+	parentIx int
+	canDrill bool
 }
 
 type focusItem struct {
@@ -267,6 +271,8 @@ type uiState struct {
 	agentWorkspaceTask string // "" = all panes, else filtered to taskId
 	agentContextFocus  bool
 	agentContextIdx    int
+	paneScrolls        map[string]int
+	paneScrollMax      map[string]int
 	muxLayout          string // grid, columns, stack, focus
 
 	// Tasks, Pipelines (with focusable first-class steps), Data, Config, Questions
@@ -351,6 +357,8 @@ func newUIState() *uiState {
 		qEditBuf:          textedit.New(""),
 		qDrafts:           map[string]string{},
 		composerProfileID: "",
+		paneScrolls:       map[string]int{},
+		paneScrollMax:     map[string]int{},
 		muxLayout:         "grid",
 		dataSidebar:       true,
 		cache: dataCache{

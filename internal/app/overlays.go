@@ -612,9 +612,24 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
 		}
 		if a.ui.overlayInsert {
-			a.screen.DrawTruncated(x, footerY, iw, "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter select · esc normal", pal.Muted, pal.Surface, 0)
+			if a.ui.picker != nil && (a.ui.picker.canDrill || a.ui.picker.parent != nil) {
+				a.screen.DrawTruncated(x, footerY, iw, "type filter · ctrl+r mode · ↑↓/ctrl+n/p · enter open · esc normal (h/l nav)", pal.Muted, pal.Surface, 0)
+			} else {
+				a.screen.DrawTruncated(x, footerY, iw, "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter select · esc normal", pal.Muted, pal.Surface, 0)
+			}
 		} else {
-			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter select · esc close", pal.Muted, pal.Surface, 0)
+			footer := "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter select · esc close"
+			if a.ui.picker != nil {
+				switch {
+				case a.ui.picker.canDrill && a.ui.picker.parent != nil:
+					footer = "j/k move · l/enter open · h back · i or / filter · m mode · esc close"
+				case a.ui.picker.canDrill:
+					footer = "j/k move · l/enter open · i or / filter · m mode · esc close"
+				case a.ui.picker.parent != nil:
+					footer = "j/k move · enter select · h back · i or / filter · m mode · esc close"
+				}
+			}
+			a.screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
 		}
 
 	case overlayHelp:
@@ -700,6 +715,74 @@ func (a *App) openPicker(title, hint string, items []pickerItem, onSelect func(p
 		items:    items,
 		onSelect: onSelect,
 	}
+}
+
+func (a *App) openDrillPicker(title, hint string, items []pickerItem, onDrill func(pickerItem)) {
+	a.openPicker(title, hint, items, onDrill)
+	if a.ui.picker != nil {
+		a.ui.picker.canDrill = true
+	}
+}
+
+func (a *App) pushPicker(title, hint string, items []pickerItem, canDrill bool, keepInsert bool, onSelect func(pickerItem)) {
+	parent := a.ui.picker
+	parentQ := a.ui.overlayBuf.String()
+	parentIx := a.ui.overlayIdx
+	nested := false
+	if parent != nil {
+		nested = parent.nested
+	}
+	a.ui.overlay = overlayPicker
+	a.ui.overlayInsert = keepInsert
+	a.ui.overlayBuf.Clear()
+	a.ui.overlayIdx = 0
+	a.ui.picker = &pickerDialog{
+		title:    title,
+		hint:     hint,
+		items:    items,
+		onSelect: onSelect,
+		nested:   nested,
+		parent:   parent,
+		parentQ:  parentQ,
+		parentIx: parentIx,
+		canDrill: canDrill,
+	}
+}
+
+func (a *App) drillPicker(keepInsert bool) bool {
+	if a.ui.overlay != overlayPicker || a.ui.picker == nil || !a.ui.picker.canDrill {
+		return false
+	}
+	items := a.filteredPickerItems()
+	if len(items) == 0 {
+		return false
+	}
+	chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
+	prev := a.ui.picker
+	fn := prev.onSelect
+	if fn == nil {
+		return false
+	}
+	a.ui.overlayInsert = keepInsert
+	fn(chosen)
+	// If callback pushed a child picker, ensure its insert mode matches caller intent.
+	if a.ui.overlay == overlayPicker && a.ui.picker != nil && a.ui.picker != prev {
+		a.ui.overlayInsert = keepInsert
+	}
+	return true
+}
+
+func (a *App) popPicker() bool {
+	if a.ui.overlay != overlayPicker || a.ui.picker == nil || a.ui.picker.parent == nil {
+		return false
+	}
+	cur := a.ui.picker
+	a.ui.picker = cur.parent
+	a.ui.overlayBuf.Set(cur.parentQ)
+	a.ui.overlayBuf.ClampNormal()
+	a.ui.overlayIdx = clampIdx(cur.parentIx, len(a.filteredPickerItems()))
+	a.ui.overlayInsert = false
+	return true
 }
 
 func (a *App) filteredPickerItems() []pickerItem {
@@ -885,6 +968,10 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		}
 		if k.Name == "enter" {
 			if len(items) > 0 {
+				if a.ui.picker.canDrill {
+					a.drillPicker(a.ui.overlayInsert)
+					return
+				}
 				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
 				fn := a.ui.picker.onSelect
 				a.closePicker()

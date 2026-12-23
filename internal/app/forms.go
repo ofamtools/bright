@@ -176,8 +176,8 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 }
 
 func (a *App) pickRecord() {
-	a.openPicker("Edit record", "Choose noun", a.referenceItems("noun", true), func(noun pickerItem) {
-		a.openPicker(noun.label, "Choose record", a.referenceItems(noun.id, true), func(it pickerItem) {
+	a.openDrillPicker("Edit record", "Choose noun (l/enter open)", a.referenceItems("noun", true), func(noun pickerItem) {
+		a.pushPicker(noun.label, "Choose record (h back to nouns)", a.referenceItems(noun.id, true), false, a.ui.overlayInsert, func(it pickerItem) {
 			rec, err := a.store.Get(context.Background(), domain.Ref{Kind: noun.id, ID: it.id})
 			if err != nil {
 				a.setStatus(err.Error(), true)

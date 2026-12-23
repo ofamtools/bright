@@ -309,6 +309,14 @@ func (a *App) selectIndex(t motionTarget, idx int) {
 func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
 
 func (a *App) moveColumn(step int) {
+	if a.ui.overlay == overlayPicker && a.ui.picker != nil && !a.ui.overlayInsert {
+		if step > 0 {
+			a.drillPicker(false)
+		} else if step < 0 {
+			a.popPicker()
+		}
+		return
+	}
 	if a.ui.overlay == overlayForm && a.ui.form != nil && a.ui.form.dropdown == nil && !a.ui.form.editingText {
 		a.adjustField(step)
 		return
@@ -380,6 +388,30 @@ func (a *App) applyMotion(args domain.Record) {
 	if unit == "group" {
 		a.moveGroup(step)
 		return
+	}
+	// Detached pane scrollback on Agents page (pgup/pgdn, ctrl+u/ctrl+d, ctrl+b/ctrl+f;
+	// up == back into history, down == forward toward live bottom).
+	if a.ui.overlay == overlayNone && a.ui.page == pageAgents && !a.ui.agentContextFocus && a.ui.majorMode != "terminal" {
+		if paneID, paneRows, ok := a.focusedDetachedAgentPane(); ok {
+			switch unit {
+			case "half":
+				a.scrollPaneBy(paneID, -step*max(1, paneRows/2))
+				return
+			case "screen":
+				a.scrollPaneBy(paneID, -step*max(1, paneRows-1))
+				return
+			case "last":
+				if a.ui.paneScrolls[paneID] > 0 {
+					a.ui.paneScrolls[paneID] = 0
+					return
+				}
+			case "first":
+				if a.ui.paneScrolls[paneID] > 0 && a.ui.paneScrollMax[paneID] > 0 {
+					a.ui.paneScrolls[paneID] = a.ui.paneScrollMax[paneID]
+					return
+				}
+			}
+		}
 	}
 	t := a.motionTarget(a.baseFacts())
 	if !motionTargetHasCursor(t) {

@@ -2037,6 +2037,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if a.ui.overlay != overlayCard && a.ui.page != pageFeed {
 			a.ui.page = pageAgents
 		}
+		delete(a.ui.paneScrolls, target.ID)
 		a.ui.activeTermPaneID = target.ID
 		a.ui.majorMode = "terminal"
 		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (ctrl+a d to detach)"}, true, nil

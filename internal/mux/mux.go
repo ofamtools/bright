@@ -198,9 +198,9 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 }
 
 func (s *paneSession) submitInitialShellCommand(cmdText string) {
-	// Wait until the interactive shell prints its initial prompt and settles
-	// (or at most 600ms) so shell init / ZLE doesn't discard early typeahead.
-	deadline := time.Now().Add(600 * time.Millisecond)
+	// Wait until the interactive shell finishes startup and renders a visible prompt
+	// (up to 3s for slow .zshrc/git prompts) so ZLE/termios init never drops the command.
+	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		s.mu.RLock()
 		alive := s.alive
@@ -209,10 +209,18 @@ func (s *paneSession) submitInitialShellCommand(cmdText string) {
 		if !alive {
 			return
 		}
-		if s.term.Epoch() > 0 && time.Since(lastOut) >= 60*time.Millisecond {
-			break
+		recent := s.term.RecentLines(4)
+		if len(recent) > 0 {
+			quiet := time.Since(lastOut)
+			if detectIdlePrompt(recent) && quiet >= 60*time.Millisecond {
+				break
+			}
+			// Fallback for custom prompts not ending in $, %, >, ❯, or ›.
+			if quiet >= 300*time.Millisecond {
+				break
+			}
 		}
-		time.Sleep(15 * time.Millisecond)
+		time.Sleep(20 * time.Millisecond)
 	}
 	s.mu.RLock()
 	alive := s.alive
@@ -224,7 +232,7 @@ func (s *paneSession) submitInitialShellCommand(cmdText string) {
 	if err := s.write([]byte(normalized)); err != nil {
 		return
 	}
-	time.Sleep(25 * time.Millisecond)
+	time.Sleep(40 * time.Millisecond)
 	_ = s.write([]byte{'\r'})
 }
 
@@ -440,14 +448,23 @@ func (m *Multiplexer) IsRemote() bool { return false }
 
 // SnapshotCells captures the visible VT100 cells for zero-lag blitting into the framebuffer.
 func (m *Multiplexer) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error) {
+	return m.SnapshotCellsAt(paneID, 0, dst)
+}
+
+// SnapshotCellsAt captures VT100 cells scrolled back by scrollOffset lines into scrollback history.
+func (m *Multiplexer) SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error) {
 	sess, err := m.session(paneID)
 	if err != nil {
 		return vt.Snapshot{}, err
 	}
-	return sess.snapshotCells(dst), nil
+	return sess.snapshotCellsAt(scrollOffset, dst), nil
 }
 
 func (s *paneSession) snapshotCells(dst []vt.Cell) vt.Snapshot { return s.term.Snapshot(dst) }
+
+func (s *paneSession) snapshotCellsAt(scrollOffset int, dst []vt.Cell) vt.Snapshot {
+	return s.term.SnapshotAt(scrollOffset, dst)
+}
 
 // SnapshotText captures trimmed plain text from a live pane.
 func (m *Multiplexer) SnapshotText(paneID string) (string, error) {

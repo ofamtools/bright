@@ -38,6 +38,54 @@ func (a *App) registerTermViewport(vp termViewport) {
 	a.ui.termViewports = append(a.ui.termViewports, vp)
 }
 
+func (a *App) focusedDetachedAgentPane() (string, int, bool) {
+	panes := a.visibleWorkspacePanes()
+	if len(panes) == 0 {
+		return "", 0, false
+	}
+	p := panes[clampIdx(a.ui.agentIdx, len(panes))]
+	rows := p.Rows
+	if rows <= 0 {
+		_, sh := a.screen.Size()
+		rows = max(8, sh-6)
+	}
+	return p.ID, rows, true
+}
+
+func (a *App) scrollPaneBy(paneID string, delta int) {
+	if paneID == "" || delta == 0 {
+		return
+	}
+	if a.ui.paneScrolls == nil {
+		a.ui.paneScrolls = map[string]int{}
+	}
+	if a.ui.paneScrollMax == nil {
+		a.ui.paneScrollMax = map[string]int{}
+	}
+	maxOff := a.ui.paneScrollMax[paneID]
+	if maxOff <= 0 && a.mux != nil {
+		type scrollbackSnapper interface {
+			SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error)
+		}
+		if sb, ok := a.mux.(scrollbackSnapper); ok {
+			if snap, err := sb.SnapshotCellsAt(paneID, 0, nil); err == nil {
+				maxOff = snap.Scrollback
+				a.ui.paneScrollMax[paneID] = maxOff
+			}
+		}
+	}
+	next := a.ui.paneScrolls[paneID] + delta
+	if next < 0 {
+		next = 0
+	}
+	if maxOff > 0 && next > maxOff {
+		next = maxOff
+	} else if maxOff == 0 {
+		next = 0
+	}
+	a.ui.paneScrolls[paneID] = next
+}
+
 func (a *App) renderTermViewports(pal render.Palette) {
 	if a.mux == nil || len(a.ui.termViewports) == 0 {
 		return
@@ -85,9 +133,27 @@ func (a *App) renderTermViewports(pal render.Palette) {
 		// Strictly ONE Resize call per paneID per frame — only from the resolved owner.
 		_ = a.mux.Resize(paneID, owner.vp.rect.W, owner.vp.rect.H)
 
-		snap, err := a.mux.SnapshotCells(paneID, nil)
+		scrollOff := a.ui.paneScrolls[paneID]
+		if owner.vp.live {
+			scrollOff = 0
+			a.ui.paneScrolls[paneID] = 0
+		}
+		var snap vt.Snapshot
+		var err error
+		type scrollbackSnapper interface {
+			SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error)
+		}
+		if sb, ok := a.mux.(scrollbackSnapper); ok {
+			snap, err = sb.SnapshotCellsAt(paneID, scrollOff, nil)
+		} else {
+			snap, err = a.mux.SnapshotCells(paneID, nil)
+		}
 		if err != nil {
 			continue
+		}
+		a.ui.paneScrollMax[paneID] = snap.Scrollback
+		if scrollOff > 0 && snap.ScrollOffset != scrollOff {
+			a.ui.paneScrolls[paneID] = snap.ScrollOffset
 		}
 		reason := termOwnerReason(owner.vp)
 

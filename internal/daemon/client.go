@@ -431,7 +431,14 @@ func (c *Client) Close(paneID string) error {
 }
 
 func (c *Client) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error) {
-	// Zero-network fast path: reuse cached snapshot only when BOTH epoch AND dimensions match!
+	return c.SnapshotCellsAt(paneID, 0, dst)
+}
+
+func (c *Client) SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error) {
+	if scrollOffset < 0 {
+		scrollOffset = 0
+	}
+	// Zero-network fast path: reuse cached snapshot only when epoch, dimensions, AND scrollOffset match!
 	var liveEpoch uint64
 	var liveCols, liveRows int
 	if p, ok := c.Get(paneID); ok {
@@ -441,6 +448,7 @@ func (c *Client) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error
 	}
 	c.cacheMu.RLock()
 	if cached, ok := c.snaps[paneID]; ok && liveEpoch > 0 && cached.Epoch == liveEpoch &&
+		cached.ScrollOffset == scrollOffset &&
 		(liveCols == 0 || (cached.Cols == liveCols && cached.Rows == liveRows)) {
 		c.cacheMu.RUnlock()
 		return cached, nil
@@ -448,7 +456,7 @@ func (c *Client) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error
 	c.cacheMu.RUnlock()
 
 	var wire snapshotWire
-	if err := c.call("mux.snapshot_cells", map[string]string{"id": paneID}, &wire); err != nil {
+	if err := c.call("mux.snapshot_cells", map[string]any{"id": paneID, "scrollOffset": scrollOffset}, &wire); err != nil {
 		return vt.Snapshot{}, err
 	}
 	cells, err := DecodeCells(wire.CellsB64, dst)
@@ -463,6 +471,8 @@ func (c *Client) SnapshotCells(paneID string, dst []vt.Cell) (vt.Snapshot, error
 		CursorVisible: wire.CursorVisible,
 		Title:         wire.Title,
 		Epoch:         wire.Epoch,
+		Scrollback:    wire.Scrollback,
+		ScrollOffset:  wire.ScrollOffset,
 		Cells:         cells,
 	}
 	c.cacheMu.Lock()
