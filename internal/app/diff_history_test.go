@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page"
 	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
@@ -253,25 +254,29 @@ func TestShowPageChangeHistoryAndDiffPageWorkflow(t *testing.T) {
 		t.Fatalf("expected Show page to render CHANGE HISTORY section")
 	}
 
-	items := a.showPageItems()
+	hist, err := st.RecordHistory(ctx, rec.Ref(), 30)
+	if err != nil {
+		t.Fatalf("RecordHistory: %v", err)
+	}
+	f, _ := a.factsOf(pageShow)
 	multiRow := -1
 	var multiSeq int64
-	for i, it := range items {
-		if it.itemKind == showItemChangeSet && it.changeSet != nil && len(it.changeSet.Changes) == 2 {
-			multiRow = i
-			multiSeq = it.changeSet.Seq
+	for i, cs := range hist {
+		if len(cs.Changes) == 2 {
+			multiRow = f.Cursor.Size - len(hist) + i
+			multiSeq = cs.Seq
 			break
 		}
 	}
 	if multiRow < 0 {
-		t.Fatalf("expected multi-field change set row in Show page items, got %d items", len(items))
+		t.Fatalf("expected multi-field change set row in Show page items, got %d items", f.Cursor.Size)
 	}
 	if !strings.Contains(showFrame, fmt.Sprintf("#%d", multiSeq)) {
 		t.Fatalf("expected Show page frame to contain change set #%d", multiSeq)
 	}
 
 	// Press Enter on the change set row -> opens dedicated Diff Page!
-	a.ui.showIdx = multiRow
+	a.tell(pageShow, page.Select{Index: multiRow})
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	if a.ui.page != pageDiff {
 		t.Fatalf("expected Enter on change set row to open pageDiff, got %s", a.ui.page)
@@ -387,8 +392,8 @@ func TestShowPageChangeHistoryAndDiffPageWorkflow(t *testing.T) {
 
 	// 4. Pressing `esc` on pageDiff returns cleanly back to pageShow!
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if a.ui.page != pageShow || a.ui.showRef != rec.Ref() {
-		t.Fatalf("expected esc on pageDiff to return to pageShow for %s, got page=%s ref=%s", rec.Ref(), a.ui.page, a.ui.showRef)
+	if a.ui.page != pageShow || a.showRef() != rec.Ref() {
+		t.Fatalf("expected esc on pageDiff to return to pageShow for %s, got page=%s ref=%s", rec.Ref(), a.ui.page, a.showRef())
 	}
 }
 

@@ -451,8 +451,8 @@ func TestDotsOpenLinkedRecords(t *testing.T) {
 					h.on(tc.page, tc.owner)
 					h.focusDot(ref)
 					h.press(keys...)
-					if h.a.ui.page != pageShow || h.a.ui.showRef != ref || h.a.ui.statusIsErr {
-						t.Fatalf("%v: on %s showing %s (status %q), want the Show page of %s", keys, h.a.ui.page, h.a.ui.showRef, h.a.ui.statusMsg, ref)
+					if h.a.ui.page != pageShow || h.a.showRef() != ref || h.a.ui.statusIsErr {
+						t.Fatalf("%v: on %s showing %s (status %q), want the Show page of %s", keys, h.a.ui.page, h.a.showRef(), h.a.ui.statusMsg, ref)
 					}
 					h.wantNoDot()
 					if main, _ := h.regions(); !strings.Contains(main.text(), dotsTitles[ref]) {
@@ -742,7 +742,7 @@ func TestDotsSurviveADeletedTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.press("enter") // whatever this opens, it is never the deleted record
-	if h.a.ui.showRef == dotsDoc {
+	if h.a.showRef() == dotsDoc {
 		t.Errorf("enter opened the deleted record (status %q)", h.a.ui.statusMsg)
 	}
 	h.press("esc", "esc")
@@ -752,7 +752,7 @@ func TestDotsSurviveADeletedTarget(t *testing.T) {
 	}
 
 	h.a.runAction("dot.open", map[string]any{"kind": dotsPR.Kind, "id": dotsPR.ID})
-	if h.a.ui.page != pageShow || h.a.ui.showRef != dotsPR {
+	if h.a.ui.page != pageShow || h.a.showRef() != dotsPR {
 		t.Fatalf("dot.open with an explicit target: on %s, status %q", h.a.ui.page, h.a.ui.statusMsg)
 	}
 	h.press("backspace")

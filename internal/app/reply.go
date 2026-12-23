@@ -108,26 +108,21 @@ func (a *App) replyHost() domain.Ref {
 		task, _ := a.hubTask()
 		return task.Ref()
 	case pageShow:
-		return a.ui.showRef
+		return a.showRef()
 	}
 	return domain.Ref{}
 }
 
 // threadRows are the records that the cursor moves through, on a page drawn by App methods.
 func (a *App) threadRows() []domain.Record {
-	var rows []domain.Record
 	switch a.ui.page {
 	case pageTasks:
 		if a.hubFocused() {
 			task, _ := a.hubTask()
 			return a.hubRows(task)
 		}
-	case pageShow:
-		for _, it := range a.showPageItems() {
-			rows = append(rows, it.node.Record)
-		}
 	}
-	return rows
+	return nil
 }
 
 // selectThread puts the cursor on the target's thread, wherever a refresh moved it. It is
@@ -143,9 +138,6 @@ func (a *App) selectThread(t reply.Target) bool {
 			f, _ = a.hostedFacts()
 		}
 		return f.Insets && f.Focused.Ref() == t.Thread
-	}
-	if a.ui.page == pageShow && t.Host == t.Thread {
-		return true // the thread is the page's header
 	}
 	rows := a.threadRows()
 	m := a.motionTarget(a.baseFacts())

@@ -7,6 +7,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/feed"
+	"bright/internal/page/show"
 )
 
 // --- Deep-Link Navigation & Dedicated History Stack ---
@@ -24,7 +25,11 @@ func (a *App) currentNavEntry() navEntry {
 			idx = f.Cursor.At
 		}
 	}
-	return navEntry{page: a.ui.page, ref: rec.Ref(), idx: idx, showRef: a.ui.showRef}
+	var sr domain.Ref
+	if a.ui.page == pageShow {
+		sr = a.showRef()
+	}
+	return navEntry{page: a.ui.page, ref: rec.Ref(), idx: idx, showRef: sr}
 }
 
 func (a *App) pushNavHistory() {
@@ -52,8 +57,7 @@ func (a *App) applyNavEntry(e navEntry) {
 		a.tell(pageAgents, agents.Pane(e.idx))
 	case pageShow:
 		if !e.showRef.IsZero() {
-			a.ui.showRef = e.showRef
-			a.ui.cache.showLoaded = false
+			a.tell(pageShow, page.OpenRecord{Ref: e.showRef, Restore: true})
 		}
 	default:
 		if f, _ := a.hostedFacts(); f.Cursor.InHistory {
@@ -63,8 +67,8 @@ func (a *App) applyNavEntry(e navEntry) {
 }
 
 func (a *App) navBack() bool {
-	if a.ui.page == pageShow && len(a.ui.showStack) > 0 {
-		a.popRecordShow()
+	if a.ui.page == pageShow && a.showHasStack() {
+		a.tell(pageShow, show.Pop())
 		return true
 	}
 	if a.ui.navHistPos <= 0 || len(a.ui.navHistory) == 0 {

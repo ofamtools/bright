@@ -10,7 +10,6 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/render"
-	"bright/internal/store"
 	"bright/internal/textedit"
 	"bright/internal/vt"
 )
@@ -164,11 +163,6 @@ type dataCache struct {
 	mainSearch     string
 	projectFilter  string
 	themeProjectID string
-	showGraph      store.ConnectedGraph
-	showRef        domain.Ref
-	showEpoch      int64
-	showDepth      int
-	showLoaded     bool
 	palette        render.Palette
 }
 
@@ -233,14 +227,10 @@ type uiState struct {
 	hubHistoryIdx                    int
 	hubScratch                       string
 
-	taskIdx      int
-	pipeIdx      int
-	pipeRunIdx   int
-	showRef      domain.Ref
-	showStack    []domain.Ref
-	showPrevPage pageID
-	showIdx      int
-	scrolls      map[string]int
+	taskIdx    int
+	pipeIdx    int
+	pipeRunIdx int
+	scrolls    map[string]int
 
 	// Single reusable overlay
 	overlay       overlayKind
@@ -316,8 +306,10 @@ func (a *App) refreshCacheIfNeeded() {
 	searchQ := a.ui.searchBuf.String()
 	projFilter := a.ui.activeProjectFilter
 	themeProjID := projFilter
-	if a.ui.page == pageShow && a.ui.showRef.Kind == "project" {
-		themeProjID = a.ui.showRef.ID
+	if a.ui.page == pageShow {
+		if ref := a.showRef(); ref.Kind == "project" {
+			themeProjID = ref.ID
+		}
 	}
 	if a.ui.cache.epoch == ep && a.ui.cache.mainSearch == searchQ &&
 		a.ui.cache.projectFilter == projFilter && a.ui.cache.themeProjectID == themeProjID {
@@ -882,8 +874,6 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 			}
 		}
 		return tk, ok
-	case pageShow:
-		return a.showFocusedRecord()
 	}
 	f, _ := a.hostedFacts()
 	return f.Focused, f.HasFocused

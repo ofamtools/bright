@@ -896,8 +896,8 @@ func TestEnterOpensHubRows(t *testing.T) {
 		t.Run("show "+tc.id, func(t *testing.T) {
 			u := setup(t, tc.tab, tc.kind, tc.id)
 			u.press("enter")
-			if u.a.ui.page != pageShow || u.a.ui.showRef != (domain.Ref{Kind: tc.kind, ID: tc.id}) {
-				t.Errorf("page=%q show=%s (status %q)", u.a.ui.page, u.a.ui.showRef, u.a.ui.statusMsg)
+			if u.a.ui.page != pageShow || u.a.showRef() != (domain.Ref{Kind: tc.kind, ID: tc.id}) {
+				t.Errorf("page=%q show=%s (status %q)", u.a.ui.page, u.a.showRef(), u.a.ui.statusMsg)
 			}
 		})
 	}

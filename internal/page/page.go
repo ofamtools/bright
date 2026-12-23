@@ -91,6 +91,31 @@ type Snapshot interface {
 	LinkedTasks(ref domain.Ref) []string
 	// Replying is the thread that the reply box is open under, if any.
 	Replying() (domain.Ref, bool)
+	// Epoch is the store's change counter, which advances on every write.
+	Epoch() int64
+	// Graph is the relations (up to depth hops) and change history around ref.
+	Graph(ref domain.Ref, depth int) Graph
+	// Label is a record's short human name, or its ID when not found.
+	Label(ref domain.Ref) string
+	// Projects are the projects that ref belongs to.
+	Projects(ref domain.Ref) []domain.Record
+}
+
+// Graph is one record's relations (direct and via neighbors) and its change history.
+type Graph struct {
+	Root     domain.Record
+	Direct   []Neighbor
+	Indirect []Neighbor
+	History  []domain.ChangeSet
+}
+
+// Neighbor is one record connected to a Graph's Root.
+type Neighbor struct {
+	Record    domain.Record
+	Direction string
+	Edge      string
+	ViaRef    domain.Ref
+	ViaLabel  string
 }
 
 // Step is one step of a pipeline. Detail is its prompt, command or other instruction.

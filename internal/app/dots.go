@@ -188,6 +188,7 @@ func (a *App) dotStrip(rec domain.Record, isSelected bool) ([]domain.DotSpec, re
 	opts := render.DotRenderOptions{Style: a.dotStyle(), MaxDots: a.dotMax(), FocusIdx: -1, ErrMsg: a.ui.cache.dotLoadErr}
 	strip := a.ui.dots
 	if !isSelected || strip.Owner() != rec.Ref() {
+		opts.ErrMsg = a.ui.cache.dotLoadErr
 		return a.dotsForRecord(rec), opts
 	}
 	opts.FocusIdx = strip.FocusIndex()

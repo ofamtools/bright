@@ -35,7 +35,6 @@ func (a *App) undoChange(u page.Undo) page.Undone {
 		rec, err = a.store.UndoFieldChange(context.Background(), u.Ref, u.Seq, u.Field)
 	}
 	if err == nil {
-		a.ui.cache.showLoaded = false
 		a.refreshCacheIfNeeded()
 	}
 	return page.Undone{Undo: u, Record: rec, Err: err}
@@ -45,17 +44,12 @@ func (a *App) undoChange(u page.Undo) page.Undone {
 func (a *App) goBack(ref domain.Ref) {
 	if a.navBack() {
 		if a.ui.page == pageShow {
-			a.ui.cache.showLoaded = false
-			a.refreshShowGraph()
+			a.tell(pageShow, page.OpenRecord{Restore: true})
 		}
 		return
 	}
 	a.ui.page = pageShow
-	if !ref.IsZero() {
-		a.ui.showRef = ref
-	}
-	a.ui.cache.showLoaded = false
-	a.refreshShowGraph()
+	a.tell(pageShow, page.OpenRecord{Ref: ref, Restore: true})
 	a.setStatus("Returned to show", false)
 }
 
@@ -251,7 +245,6 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 				a.setStatus(err.Error(), true)
 				return
 			}
-			a.ui.cache.showLoaded = false
 			a.refreshCacheIfNeeded()
 			a.setStatus(fmt.Sprintf("Applied edited change to %s (%d field(s))", updated.Ref(), len(patch)), false)
 		},
