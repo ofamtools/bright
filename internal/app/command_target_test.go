@@ -28,6 +28,7 @@ func TestCommandsActOnTheSelectionOrItsNearestParent(t *testing.T) {
 		"turn.toggle_star":  {Kind: "turn", ID: "turn-7"},
 		"record.delete":     {Kind: "turn", ID: "turn-7"},
 		"tag.set":           {Kind: "turn", ID: "turn-7"},
+		"dot.list":          {Kind: "turn", ID: "turn-7"},
 		"pane.send":         {Kind: "pane", ID: "pane-7"},
 		"task.cycle_status": {Kind: "task", ID: "task-1"},
 		"pane.pick":         {},

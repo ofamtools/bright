@@ -17,12 +17,11 @@ func commandArgs(sp catalog.ActionSpec, rec domain.Record, ok bool) map[string]a
 	if !ok {
 		return args
 	}
-	// dot.list asks which record, as TestPalettePromptsForEveryMissingArgument expects.
 	needsKind := false
 	for _, p := range sp.Params {
 		needsKind = needsKind || p.Name == "kind" && p.Type == "ref" && p.Required
 	}
-	if !commandTakesNoun(sp, rec.Kind) && (!needsKind || sp.ID == "dot.list") {
+	if !commandTakesNoun(sp, rec.Kind) && !needsKind {
 		return args
 	}
 	for _, p := range sp.Params {

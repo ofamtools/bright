@@ -565,8 +565,8 @@ func TestPalettePromptsForEveryMissingArgument(t *testing.T) {
 	for _, spec := range h.a.catalog.All() {
 		missing := false
 		for _, p := range spec.Params {
-			// The focused record supplies kind and id to record.* and relation.*.
-			supplied := (spec.Noun == "record" || spec.Noun == "relation") && (p.Name == "kind" || p.Name == "id")
+			// The focused record supplies kind and id to record.*, relation.* and dot.list.
+			supplied := (spec.Noun == "record" || spec.Noun == "relation" || spec.ID == "dot.list") && (p.Name == "kind" || p.Name == "id")
 			missing = missing || (p.Required && !supplied)
 		}
 		// Motions and Readline operations are key-driven and have no prompt.
