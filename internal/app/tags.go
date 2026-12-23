@@ -91,7 +91,7 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 		AllowCreate: true,
 		Items:       items,
 		Selected:    sel,
-	}, func(chosen []string) {
+	}, false, func(chosen []string) {
 		a.runAction("tag.set", map[string]any{
 			"kind": targetRef.Kind,
 			"id":   targetRef.ID,

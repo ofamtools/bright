@@ -181,7 +181,7 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func
 		a.openInput(input.Prompt{
 			Title: "New " + kind + " Title",
 			Hint:  "Type title · Enter creates " + kind + " & assigns · Esc cancel",
-		}, func(val string) {
+		}, true, func(val string) {
 			trimmed := strings.TrimSpace(val)
 			if trimmed == "" {
 				return
@@ -219,7 +219,7 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func
 		Hint:      "Choose record kind to create (Enter confirm · h back)",
 		Items:     choices,
 		HasParent: true,
-	}, true, func(chosen picker.Item) {
+	}, true, true, func(chosen picker.Item) {
 		createOfKind(chosen.ID)
 	})
 }
@@ -264,7 +264,7 @@ func (a *App) triggerDropdownCreate(req form.DropdownCreate) {
 		a.openInput(input.Prompt{
 			Title: "New " + kind + " Title",
 			Hint:  "Type title · Enter creates " + kind + " & assigns · Esc cancel",
-		}, func(val string) {
+		}, true, func(val string) {
 			trimmed := strings.TrimSpace(val)
 			if trimmed == "" {
 				return
@@ -301,7 +301,7 @@ func (a *App) triggerDropdownCreate(req form.DropdownCreate) {
 		Title: "Create & Select",
 		Hint:  "Choose record kind to create (Enter confirm · Esc back)",
 		Items: choices,
-	}, false, func(chosen picker.Item) {
+	}, true, false, func(chosen picker.Item) {
 		createOfKind(chosen.ID)
 	})
 }

@@ -223,7 +223,7 @@ func (a *App) openRecordForm(rec domain.Record) {
 		}
 	}
 
-	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx}, nil)
+	a.openFormDialog(form.Ask{Record: rec, Fields: fields, StartIdx: startIdx}, false, nil)
 }
 
 func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
@@ -278,7 +278,7 @@ func (a *App) openFieldDropdown(fieldIdx int, fld form.Field, multi bool) {
 		Items:       items,
 		Selected:    sel,
 		StartIdx:    startIdx,
-	}, nil, nil, nil)
+	}, true, nil, nil, nil)
 }
 
 func (a *App) commitFormFieldValue(idx int, name string, newVal any) {
@@ -468,7 +468,7 @@ func (a *App) beginDraftOn(rec domain.Record, startIdx int, fields []form.Field,
 		Draft:    true,
 		Required: required,
 		Depends:  depends,
-	}, submit)
+	}, a.ui.overlay == overlayForm, submit)
 }
 
 func (a *App) createForm(kind string) {
@@ -641,9 +641,9 @@ func (a *App) editEntries(fieldIdx int, field form.Field) {
 	if len(existing) > 0 {
 		items = append(items, picker.Item{Label: "✕ Remove entry…", Badge: "remove"})
 	}
-	a.openPicker(field.Label, "Choose an entry", items, func(it picker.Item) {
+	a.openNestedPicker(field.Label, "Choose an entry", items, func(it picker.Item) {
 		if it.Badge == "remove" {
-			a.openPicker(field.Label, "Remove entry", existing, func(remove picker.Item) {
+			a.openNestedPicker(field.Label, "Remove entry", existing, func(remove picker.Item) {
 				if list != nil {
 					i, _ := strconv.Atoi(remove.ID)
 					a.applyFormField(fieldIdx, append(list[:i], list[i+1:]...))

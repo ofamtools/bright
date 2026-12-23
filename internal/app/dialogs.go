@@ -36,6 +36,10 @@ func (s *dialogStack) top(shown overlayKind) (dialog, bool) {
 	return dialog{}, false
 }
 
+func (s *dialogStack) reset(d dialog) {
+	s.open = []dialog{d}
+}
+
 func (s *dialogStack) push(d dialog, shown overlayKind) {
 	if _, ok := s.top(shown); !ok {
 		s.open = nil
@@ -82,11 +86,19 @@ func (s *dialogStack) topForm(shown overlayKind) (*form.Page, bool) {
 }
 
 func (a *App) openDialog(kind overlayKind, spec page.Spec, answer func(any)) {
-	a.showDialog(dialog{overlay: kind, body: spec.New(), keyRows: spec.Keys, onResult: answer})
+	a.showDialog(dialog{overlay: kind, body: spec.New(), keyRows: spec.Keys, onResult: answer}, false)
 }
 
-func (a *App) showDialog(d dialog) {
-	a.hosted.pushDialog(d, a.ui.overlay)
+func (a *App) pushDialog(kind overlayKind, spec page.Spec, answer func(any)) {
+	a.showDialog(dialog{overlay: kind, body: spec.New(), keyRows: spec.Keys, onResult: answer}, true)
+}
+
+func (a *App) showDialog(d dialog, nest bool) {
+	if nest {
+		a.hosted.pushDialog(d, a.ui.overlay)
+	} else {
+		a.hosted.resetDialog(d)
+	}
 	a.ui.overlay = d.kind()
 	w, h := a.screen.Size()
 	box := a.modalBox(render.Rect{W: w, H: max(4, h-2)})
@@ -149,11 +161,15 @@ func (a *App) openInputDialogWithContext(title, body, hint, initial string, onSu
 	if initial == "" {
 		initial = a.ui.overlayDrafts[title]
 	}
-	a.openInput(input.Prompt{Title: title, Body: body, Hint: hint, Text: initial}, onSubmit, nil)
+	a.openInput(input.Prompt{Title: title, Body: body, Hint: hint, Text: initial}, false, onSubmit, nil)
 }
 
-func (a *App) openInput(ask input.Prompt, onSubmit func(string), onCancel func()) {
-	a.openDialog(overlayInput, input.Spec(ask), func(answer any) {
+func (a *App) openInput(ask input.Prompt, nest bool, onSubmit func(string), onCancel func()) {
+	open := a.openDialog
+	if nest {
+		open = a.pushDialog
+	}
+	open(overlayInput, input.Spec(ask), func(answer any) {
 		switch answer := answer.(type) {
 		case input.Submitted:
 			a.keepPrompt(answer.Text)
@@ -182,24 +198,27 @@ func (a *App) keepPrompt(text string) {
 }
 
 func (a *App) openPicker(title, hint string, items []picker.Item, onSelect func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, false, onSelect)
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, false, false, onSelect)
+}
+
+func (a *App) openNestedPicker(title, hint string, items []picker.Item, onSelect func(picker.Item)) {
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, true, false, onSelect)
 }
 
 func (a *App) openDrillPicker(title, hint string, items []picker.Item, onDrill func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: true, Insert: true}, false, onDrill)
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: true, Insert: true}, false, false, onDrill)
 }
 
 func (a *App) pushPicker(title, hint string, items []picker.Item, canDrill, keepInsert bool, onSelect func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: canDrill, HasParent: true, Insert: keepInsert}, false, onSelect)
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: canDrill, HasParent: true, Insert: keepInsert}, true, false, onSelect)
 }
 
-func (a *App) openPickerWith(ask picker.Ask, popOne bool, onSelect func(picker.Item)) {
-	if !ask.HasParent {
-		for a.ui.overlay == overlayPicker && a.dialogOpen() {
-			a.closeModal()
-		}
+func (a *App) openPickerWith(ask picker.Ask, nest, popOne bool, onSelect func(picker.Item)) {
+	open := a.openDialog
+	if nest {
+		open = a.pushDialog
 	}
-	a.openDialog(overlayPicker, picker.Spec(ask), func(answer any) {
+	open(overlayPicker, picker.Spec(ask), func(answer any) {
 		switch answer := answer.(type) {
 		case picker.Closed:
 			a.closePicker()
@@ -242,11 +261,12 @@ func (a *App) filteredPickerItems() []picker.Item {
 	return nil
 }
 
-func (a *App) openFormDialog(ask form.Ask, onSubmit func(map[string]any)) {
-	if !ask.Draft && a.ui.overlay == overlayForm && a.dialogOpen() {
-		a.closeModal()
+func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]any)) {
+	open := a.openDialog
+	if nest {
+		open = a.pushDialog
 	}
-	a.openDialog(overlayForm, form.Spec(ask), func(answer any) {
+	open(overlayForm, form.Spec(ask), func(answer any) {
 		switch answer := answer.(type) {
 		case form.CommitField:
 			a.commitFormFieldValue(answer.Index, answer.Name, answer.Value)
@@ -262,14 +282,14 @@ func (a *App) openFormDialog(ask form.Ask, onSubmit func(map[string]any)) {
 				onSubmit(answer.Values)
 			}
 			if a.ui.statusIsErr {
-				a.showDialog(popped)
+				a.showDialog(popped, true)
 				a.tellModal(form.SetError(a.ui.statusMsg))
 			}
 		case form.OpenDropdown:
 			a.openFieldDropdown(answer.FieldIdx, answer.Field, answer.Multi)
 		case form.PickField:
 			items := a.fieldItems(answer.Field, answer.Required)
-			a.openPicker(answer.Field.Label, "Choose value", items, func(it picker.Item) {
+			a.openNestedPicker(answer.Field.Label, "Choose value", items, func(it picker.Item) {
 				a.applyFormField(answer.FieldIdx, it.ID)
 			})
 			if answer.Field.Type == "ref" && answer.Field.TargetKind != "" {
@@ -283,8 +303,12 @@ func (a *App) openFormDialog(ask form.Ask, onSubmit func(map[string]any)) {
 	})
 }
 
-func (a *App) openDropdownDialog(ask form.DropdownAsk, onConfirm func([]string), onSingle func(string), onCancel func()) {
-	a.openDialog(overlayForm, form.DropdownSpec(ask), func(answer any) {
+func (a *App) openDropdownDialog(ask form.DropdownAsk, nest bool, onConfirm func([]string), onSingle func(string), onCancel func()) {
+	open := a.openDialog
+	if nest {
+		open = a.pushDialog
+	}
+	open(overlayForm, form.DropdownSpec(ask), func(answer any) {
 		switch answer := answer.(type) {
 		case form.DropdownCancelled:
 			if onCancel != nil {
