@@ -14,6 +14,7 @@ import (
 	"bright/internal/page/data"
 	"bright/internal/page/feed"
 	"bright/internal/page/reply"
+	"bright/internal/page/tasks"
 	"bright/internal/store"
 )
 
@@ -60,7 +61,7 @@ func showAt(t *testing.T, a *App, id pageID, thread string) {
 	a.ui.page = id
 	switch id {
 	case pageTasks:
-		a.ui.taskHubFocus, a.ui.taskHubTab = true, 4
+		a.tell(pageTasks, tasks.FocusHub(4))
 	case pageData:
 		schemas := a.nounSchemas()
 		a.tellShown(data.Noun(slices.IndexFunc(schemas, func(n domain.NounSchema) bool { return n.Kind == "turn" })))

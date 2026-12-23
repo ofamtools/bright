@@ -19,6 +19,7 @@ import (
 	"bright/internal/mux"
 	uipage "bright/internal/page"
 	"bright/internal/page/agents"
+	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
@@ -157,7 +158,7 @@ func (h *uiHarness) on(page pageID, ref domain.Ref) {
 	h.a.refreshCacheIfNeeded()
 	switch page {
 	case pageTasks:
-		h.a.ui.page, h.a.ui.taskIdx = page, index(h.a.ui.cache.tasks)
+		h.a.openHostedPage(page, tasks.SelectTask(index(h.a.ui.cache.tasks)))
 	case pageFeed:
 		h.a.openHostedPage(pageFeed, uipage.Show{Record: h.get(ref.Kind, ref.ID)})
 	case pageShow:

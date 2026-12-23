@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 )
@@ -93,7 +94,7 @@ func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 
 	// From Tasks page focused on tk, press `!`, type a CLI command, press Enter!
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
 	if a.ui.overlay != overlayInput || !a.ui.overlayInsert {

@@ -21,14 +21,19 @@ type Status struct {
 }
 
 // Open shows a record. Missing, if set, creates the record when it does not exist yet.
+// NoHistory skips recording the current location in navigation history.
 type Open struct {
-	Ref     domain.Ref
-	Missing map[string]any
+	Ref       domain.Ref
+	Missing   map[string]any
+	NoHistory bool
 }
 
 // Follow goes to where a record is worked on, such as the Feed for a pane. Without a record it
-// goes nowhere.
-type Follow struct{ Record domain.Record }
+// goes nowhere. NoHistory skips recording the current location in navigation history.
+type Follow struct {
+	Record    domain.Record
+	NoHistory bool
+}
 
 // OpenDot goes to a linked record. NoHistory skips recording a navigation history entry.
 type OpenDot struct {
@@ -110,8 +115,12 @@ type PickTask struct{}
 // Reply opens the reply box for a thread or prompts a pane.
 type Reply struct{ Record domain.Record }
 
-// Attach enters live terminal mode on a running pane.
-type Attach struct{ Pane string }
+// Attach enters live terminal mode on a running pane. When OnAgents is true, it jumps to
+// the pane on Agents and runs pane.attach.
+type Attach struct {
+	Pane     string
+	OnAgents bool
+}
 
 // CopyMode enters terminal copy mode on a pane.
 type CopyMode struct {
@@ -124,6 +133,31 @@ type ScrollPane struct {
 	Pane  string
 	Delta int
 	Full  bool
+}
+
+// Patch updates properties on a record without a status message (unless Status is set on error).
+// When Action is non-empty, the page receives Finished with that Action after the cache refreshes.
+type Patch struct {
+	Ref    domain.Ref
+	Props  map[string]any
+	Status bool
+	Action string
+}
+
+// Delete removes a record silently.
+type Delete struct{ Ref domain.Ref }
+
+// InsertTask creates a blank task relative to AnchorID and answers with Created.
+type InsertTask struct {
+	ParentID, AnchorID, TodayDate string
+	Level                         int
+	Above                         bool
+}
+
+// Bound runs a bound shell action (opening its form, picker or confirm dialog when needed).
+type Bound struct {
+	Action string
+	Args   map[string]any
 }
 
 func (Run) effect()          {}
@@ -151,3 +185,7 @@ func (Reply) effect()        {}
 func (Attach) effect()       {}
 func (CopyMode) effect()     {}
 func (ScrollPane) effect()   {}
+func (Patch) effect()        {}
+func (Delete) effect()       {}
+func (InsertTask) effect()   {}
+func (Bound) effect()        {}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"iter"
 	"maps"
 	"slices"
@@ -22,6 +23,7 @@ import (
 	"bright/internal/page/questions"
 	"bright/internal/page/schedules"
 	"bright/internal/page/show"
+	"bright/internal/page/tasks"
 	"bright/internal/page/today"
 	"bright/internal/render"
 )
@@ -44,6 +46,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 	focusPage, summaryModal := focus.Specs()
 	todayPage, todayModal := today.Specs()
 	feedPage, cardModal := feed.Specs(comp)
+	tasksPage, tasksModal := tasks.Specs()
 	for id, spec := range map[pageID]page.Spec{
 		pageAgents:    agents.Spec(),
 		pageConfig:    config.Spec(),
@@ -51,6 +54,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageFeed:      feedPage,
 		pageFocus:     focusPage,
 		pageQuestions: questions.Spec(),
+		pageTasks:     tasksPage,
 		pageToday:     todayPage,
 		pageSchedules: schedules.Spec(),
 		pageCustom:    custom.Spec(),
@@ -63,6 +67,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 	for kind, spec := range map[overlayKind]page.Spec{
 		overlayCard:    cardModal,
 		overlaySummary: summaryModal,
+		overlayTasks:   tasksModal,
 		overlayToday:   todayModal,
 	} {
 		h.modals[kind], h.modalKeys[kind] = spec.New(), spec.Keys
@@ -87,8 +92,8 @@ func (h *pageHost) key(id pageID, name, mode string, guards map[string]string) (
 	return matchKey(h.keys[id], name, mode, guards)
 }
 
-func (h *pageHost) modalKey(kind overlayKind, name string, guards map[string]string) (page.Key, bool) {
-	return matchKey(h.modalKeys[kind], name, "normal", guards)
+func (h *pageHost) modalKey(kind overlayKind, name, mode string, guards map[string]string) (page.Key, bool) {
+	return matchKey(h.modalKeys[kind], name, mode, guards)
 }
 
 func matchKey(keys []page.Key, name, mode string, guards map[string]string) (page.Key, bool) {
@@ -181,6 +186,7 @@ func (d pageSnapshot) ChildPanes(paneID string) []domain.Record       { return d
 func (d pageSnapshot) PaneAlive(paneID string) bool                   { return d.app.isPaneAliveForFeed(paneID) }
 func (d pageSnapshot) PaneLatestTurn(paneID string) time.Time         { return d.app.paneLatestTurn(paneID) }
 func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string            { return d.app.linkedTaskIDs(ref) }
+func (d pageSnapshot) TrackedTasks(ref domain.Ref) []string           { return d.app.trackedTasks(ref) }
 func (d pageSnapshot) Replying() (domain.Ref, bool)                   { return d.app.replyingThread() }
 func (d pageSnapshot) Epoch() int64                                   { return d.app.storeEpoch() }
 func (d pageSnapshot) Graph(ref domain.Ref, depth int) page.Graph {
@@ -188,6 +194,8 @@ func (d pageSnapshot) Graph(ref domain.Ref, depth int) page.Graph {
 }
 func (d pageSnapshot) Label(ref domain.Ref) string             { return d.app.labelForRef(ref) }
 func (d pageSnapshot) Projects(ref domain.Ref) []domain.Record { return d.app.projectsForRecord(ref) }
+func (d pageSnapshot) MainSize() (w, h, fullW int)             { return d.app.mainSize() }
+func (d pageSnapshot) TaskTree() []domain.Record               { return d.app.taskTreeRecords() }
 
 func (a *App) storeEpoch() int64 {
 	if a.store == nil {
@@ -243,7 +251,9 @@ func (a *App) do(p page.Page, in page.Intent) {
 	for _, effect := range p.Do(in, newPageSnapshot(a)) {
 		switch e := effect.(type) {
 		case page.Run:
-			a.do(p, page.Finished{Action: e.Action, Err: a.runAction(e.Action, e.Args)})
+			err := a.runAction(e.Action, e.Args)
+			a.refreshCacheIfNeeded()
+			a.do(p, page.Finished{Action: e.Action, Err: err})
 		case page.Undo:
 			a.do(p, a.undoChange(e))
 		case page.Reapply:
@@ -258,14 +268,23 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.goBack(e.Else)
 		case page.Mode:
 			a.setInsert(e.Insert)
+			if a.ui.overlay == overlayTasks {
+				a.ui.overlayInsert = e.Insert
+			}
 		case page.Status:
 			a.setStatus(e.Text, e.IsErr)
 		case page.Open:
 			a.openFromPage(e)
 		case page.Follow:
-			a.ui.vimCount = 0
+			if !e.NoHistory {
+				a.ui.vimCount = 0
+			}
 			if !e.Record.Ref().IsZero() {
-				a.deepLinkRecord(e.Record)
+				if e.NoHistory && e.Record.Kind == "question" {
+					a.openQuestionsPageFor(e.Record)
+				} else {
+					a.deepLinkRecord(e.Record)
+				}
 			}
 		case page.OpenDot:
 			if !e.NoHistory {
@@ -283,13 +302,14 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.ui.page = pageID(e.Page)
 		case page.Close:
 			a.ui.overlay = overlayNone
+			a.ui.overlayInsert = false
 		case page.Form:
 			a.ui.vimCount = 0
 			if !e.Record.Ref().IsZero() {
 				a.openRecordForm(e.Record)
 			}
 		case page.Pick:
-			a.openPagePicker(e)
+			a.openPagePicker(p, e)
 		case page.Ask:
 			a.actionForm(e.Action, e.Args)
 		case page.UseProfile:
@@ -305,17 +325,40 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Reply:
 			a.startReply(e.Record)
 		case page.Attach:
-			a.attachLivePane(e.Pane)
+			if e.OnAgents {
+				a.tell(pageAgents, agents.Jump(e.Pane))
+				a.runAction("pane.attach", map[string]any{"id": e.Pane})
+			} else {
+				a.attachLivePane(e.Pane)
+			}
 		case page.CopyMode:
 			a.openCopyMode(e.Pane, false, e.ReturnToCard)
 		case page.ScrollPane:
 			a.scrollCardPane(e.Pane, e.Delta, e.Full)
+		case page.Patch:
+			_, err := a.store.Patch(context.Background(), e.Ref, e.Props)
+			if err != nil && e.Status {
+				a.setStatus(err.Error(), true)
+			}
+			a.refreshCacheIfNeeded()
+			if e.Action != "" {
+				a.do(p, page.Finished{Action: e.Action, Err: err})
+			}
+		case page.Delete:
+			_ = a.store.Delete(context.Background(), e.Ref)
+			a.refreshCacheIfNeeded()
+		case page.InsertTask:
+			a.insertTaskForPage(p, e)
+		case page.Bound:
+			a.executeBoundAction(e.Action, e.Args)
 		}
 	}
 }
 
 func (a *App) openFromPage(e page.Open) {
-	a.pushNavHistory()
+	if !e.NoHistory {
+		a.pushNavHistory()
+	}
 	if e.Missing != nil {
 		if _, err := a.store.Get(a.ctxBG(), e.Ref); err != nil {
 			_, _ = a.store.Upsert(a.ctxBG(), e.Ref.Kind, e.Ref.ID, e.Missing)
@@ -328,12 +371,16 @@ func (a *App) openFromPage(e page.Open) {
 	a.openRecordShow(e.Ref)
 }
 
-func (a *App) openPagePicker(e page.Pick) {
+func (a *App) openPagePicker(p page.Page, e page.Pick) {
 	items := make([]pickerItem, len(e.Choices))
 	for i, c := range e.Choices {
 		items[i] = pickerItem{id: c.ID, label: c.Label, detail: c.Detail, badge: c.Badge, color: c.Color}
 	}
 	a.openPicker(e.Title, e.Hint, items, func(item pickerItem) {
+		if e.Action == "" {
+			a.do(p, page.Command{Name: e.Arg, Arg: item.id})
+			return
+		}
 		a.runAction(e.Action, map[string]any{e.Arg: item.id})
 	})
 	a.enablePickerCreate(e.Create)
@@ -350,23 +397,59 @@ func (a *App) openModal(kind overlayKind, start page.Show) {
 	}
 }
 
-// modalKey is false when no hosted modal is open or while a reply box inside it has focus.
+// modalKey is false when no hosted modal is open, while a reply box inside it has focus,
+// or for modals that use shell bindings.
 func (a *App) modalKey(name string) bool {
 	if a.replyFocused() {
 		return false
 	}
 	kind := a.ui.overlay
+	if kind == overlayTasks {
+		return false
+	}
 	p, ok := a.hosted.modal(kind)
 	if !ok {
 		return false
 	}
 	guards := p.Facts(newPageSnapshot(a)).Extra
-	if k, ok := a.hosted.modalKey(kind, name, guards); ok {
+	if k, ok := a.hosted.modalKey(kind, name, "normal", guards); ok {
 		a.do(p, k.Intent)
 	} else if guards["leader"] == "true" {
 		a.do(p, page.Command{Name: "clear_leader"})
 	}
 	return true
+}
+
+// hostedModalKey dispatches a key to a hosted modal that also uses shell bindings.
+func (a *App) hostedModalKey(kind overlayKind, name, mode string) bool {
+	p, ok := a.hosted.modal(kind)
+	if !ok {
+		return false
+	}
+	guards := a.keyGuards()
+	maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
+	k, ok := a.hosted.modalKey(kind, name, mode, guards)
+	if !ok {
+		return false
+	}
+	if k.EndsCount {
+		a.takeVimCount(0)
+	}
+	a.do(p, k.Intent)
+	return true
+}
+
+func (a *App) modalMotion(kind overlayKind, boxH int) motionTarget {
+	f, ok := a.modalFacts(kind)
+	if !ok || f.Cursor.RowHeight == 0 {
+		return motionTarget{}
+	}
+	c := f.Cursor
+	return motionTarget{
+		get:  func() int { return c.At },
+		set:  func(i int) { a.tellModal(kind, page.Select{Index: i}) },
+		size: c.Size, rows: max(1, (boxH-c.Chrome)/c.RowHeight), cols: max(1, c.Columns),
+	}
 }
 
 // drawHostedModal is false when no hosted modal is open.
@@ -377,6 +460,9 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		return false
 	}
 	box := a.cardModalBox(r)
+	if kind == overlayTasks {
+		box = a.modalBox(r)
+	}
 	a.do(p, page.Settle{W: box.W, H: box.H})
 	if a.ui.overlay != kind {
 		return true // it closed itself
@@ -456,6 +542,10 @@ func (a *App) pasteSearch(text string) {
 // pageType and pageEdit send typed text and readline operations to the current page: to
 // its search box while that is open, or else to the text it is editing.
 func (a *App) pageType(r rune) {
+	if a.ui.overlay == overlayTasks {
+		a.tellModal(overlayTasks, page.Type{Rune: r})
+		return
+	}
 	if a.pageSearching() {
 		a.tellShown(page.Search{Rune: r})
 	} else if a.pageEditing() {
@@ -464,6 +554,10 @@ func (a *App) pageType(r rune) {
 }
 
 func (a *App) pageEdit(op string) {
+	if a.ui.overlay == overlayTasks {
+		a.tellModal(overlayTasks, page.Edit{Op: op})
+		return
+	}
 	if a.pageSearching() {
 		a.tellShown(page.Search{Op: op})
 	} else if a.pageEditing() {
@@ -473,6 +567,12 @@ func (a *App) pageEdit(op string) {
 
 // pageCaret is the caret in the page's text and the length of that text.
 func (a *App) pageCaret() (at, size int, ok bool) {
+	if a.ui.overlay == overlayTasks {
+		if f, has := a.modalFacts(overlayTasks); has && f.Editing {
+			return f.Caret, f.TextLen, true
+		}
+		return 0, 0, false
+	}
 	if a.pageSearching() {
 		box, _ := a.pageSearchBox()
 		return box.Caret, utf8.RuneCountInString(box.Text), true
@@ -508,7 +608,7 @@ func (a *App) hostedMotion(body int) motionTarget {
 
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	if p, ok := a.hosted.page(a.ui.page); ok {
-		a.tellShown(page.Settle{W: r.W, H: r.H})
+		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen()})
 		p.Draw(page.Canvas{
 			Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen(),
 			Terminal: func(t page.Terminal) { a.drawPageTerminal(t, pal) },
@@ -536,6 +636,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 	switch kind {
 	case "document":
 		return slices.Values(c.documents)
+	case "lane":
+		return slices.Values(c.lanes)
 	case "link":
 		return slices.Values(c.links)
 	case "pane":
@@ -578,6 +680,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.profiles)
 	case "video":
 		return slices.Values(c.videos)
+	case "worktree":
+		return slices.Values(c.worktrees)
 	}
 	panic("page snapshot: no cached list for noun " + kind)
 }
@@ -633,10 +737,10 @@ func (a *App) setInsert(on bool) {
 	}
 }
 
-// pageHasText is false while an overlay, the search box or a task editor takes the text.
+// pageHasText is false while an overlay or the search box takes the text.
 func (a *App) pageHasText() bool {
 	u := a.ui
-	return u.overlay == overlayNone && !u.searchEditing && u.composingTask == "" && !u.taskEditing
+	return u.overlay == overlayNone && !u.searchEditing
 }
 
 // keyGuards are the guard names the shell adds for page keys.

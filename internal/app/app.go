@@ -25,6 +25,7 @@ import (
 	"bright/internal/page/feed"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/reply"
+	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
 	"bright/internal/proto"
 	"bright/internal/proto/gallery"
@@ -394,8 +395,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 	mainRect := a.dockReply(render.Rect{X: leftX, Y: bodyY, W: availW, H: bodyH}, pal)
 	switch a.ui.page {
-	case pageTasks:
-		a.drawTasksPage(mainRect, pal)
 	case pagePrototypes:
 		a.drawPrototypesPage(mainRect, pal)
 	default:
@@ -668,17 +667,7 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
-	if a.ui.composingTask != "" {
-		a.hubInput(k)
-		return
-	}
-	// 4. Inline Outliner Task Editing ([4] Tasks) — full GNU Readline!
-	if a.ui.taskEditing && a.ui.majorMode == "insert" {
-		a.handleTaskEditKey(k)
-		return
-	}
-
-	// 4b. Inline text editing inside a hosted page
+	// 4. Inline text editing inside a hosted page
 	if mode == "insert" && a.pageEditing() {
 		a.pageKey(k.Name, mode)
 		return
@@ -845,8 +834,8 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		if !hadPrefix && a.searchBox().Text != "" {
 			a.clearSearch()
 			a.setStatus("Cleared filter", false)
-		} else if !hadPrefix && a.hubFocused() {
-			a.ui.taskHubFocus = false
+		} else if !hadPrefix {
+			a.tellShown(page.Command{Name: "esc"})
 		}
 		return
 	}
@@ -854,26 +843,15 @@ func (a *App) handleNormalKey(k keymap.Key) {
 	// Vim window switching: ctrl+w w / ctrl+w h / ctrl+w l cycles Main <-> Split / Sidebars.
 	if a.ui.winPrefixPending {
 		a.ui.winPrefixPending = false
-		if a.ui.page == pageTasks {
-			switch k.Name {
-			case "h", "left":
-				if a.ui.taskHubFocus {
-					a.moveColumn(-1)
-					return
-				}
-			case "l", "right":
-				a.moveColumn(1)
-				return
-			case "ctrl+w", "w":
-				if !a.ui.taskHubFocus && a.hubSplit() {
-					a.moveColumn(1)
-					return
-				}
-				a.ui.taskHubFocus = false
-			}
-		}
 		switch k.Name {
 		case "w", "ctrl+w":
+			if a.ui.page == pageTasks {
+				if f, _ := a.hostedFacts(); f.Extra["hubFocus"] != "true" && f.Extra["split"] == "true" {
+					a.tellShown(page.Window{Step: 1})
+					return
+				}
+				a.tellShown(page.Window{Step: -1})
+			}
 			side := agents.Terminals()
 			if a.ui.page == pageAgents && a.agentTerminalsFocused() {
 				side = agents.Sidebar()
@@ -895,28 +873,8 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		a.ui.winPrefixPending = true
 		return
 	}
-	if a.hubFocused() && a.keymap.Pending() == "" {
-		switch k.Name {
-		case "tab", "backtab":
-			delta := 1
-			if k.Name == "backtab" {
-				delta = -1
-			}
-			a.ui.taskHubTab = cycle(a.ui.taskHubTab, delta, len(taskTabs))
-			a.ui.taskHubIdx = 0
-			a.resetPrefixes()
-			return
-		case "enter", "space":
-			a.activateHubRow()
-			return
-		}
-	}
-	if k.Name == "backtab" {
-		if a.taskFocusActive() {
-			a.ui.vimCount = 0
-			a.indentTaskInPlace(true)
-			return
-		}
+	if k.Name == "backtab" && a.ui.page == pageTasks && a.tasksFacts().Extra["hubFocus"] != "true" && a.pageKey(k.Name, "normal") {
+		return
 	}
 
 	if a.keymap.Pending() == "" {
@@ -924,55 +882,9 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			a.resolveKey(k)
 			return
 		}
-		// Effortless Outliner Task Editing in [4] Tasks
-		// Keep `a` free so `minor.task`'s `task.dispatch_agent` works consistently as shown in Inspector!
-		if a.taskFocusActive() {
-			switch k.Name {
-			case "i", "A", "enter":
-				a.ui.vimCount = 0
-				a.startTaskEdit(k.Name)
-				return
-			case "o":
-				a.ui.vimCount = 0
-				a.insertTaskRelative(false)
-				return
-			case "O":
-				a.ui.vimCount = 0
-				a.insertTaskRelative(true)
-				return
-			}
-		}
 
 		if a.pageKey(k.Name, "normal") {
 			return
-		}
-
-		if a.ui.page == pageTasks {
-			switch k.Name {
-			case "Y":
-				a.ui.taskTodayOnly = !a.ui.taskTodayOnly
-				a.ui.taskIdx = 0
-				if a.ui.taskTodayOnly {
-					a.setStatus("Tasks filtered to Today ("+cmp.Or(a.ui.taskTodayDate, todayISO())+")", false)
-				} else {
-					a.setStatus("Tasks Today filter cleared", false)
-				}
-				return
-			case "E":
-				if tk, ok := a.hubTask(); ok {
-					a.toggleHubSectionExpand(tk)
-					return
-				}
-			case "space":
-				if a.hubFocused() && a.ui.taskHubTab == 0 {
-					if rec, ok := a.focusedRecord(); ok && rec.Kind != "turn" {
-						if tk, hasTk := a.hubTask(); hasTk {
-							a.toggleHubSectionExpand(tk)
-							return
-						}
-					}
-				}
-			}
 		}
 
 		switch k.Name {
@@ -984,9 +896,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			return
 		case "tab":
 			a.ui.vimCount = 0
-			if a.taskFocusActive() {
-				a.indentTaskInPlace(false)
-			} else if a.ui.page == pageAgents {
+			if a.ui.page == pageAgents {
 				a.moveCursor(1)
 			}
 			return
@@ -1210,11 +1120,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 					})
 					a.reloadCache()
 				}
-				for i, tk := range a.visibleTasks() {
-					if tk.ID == pasted.ID {
-						a.ui.taskIdx = i
-						break
-					}
+				if a.tasksModalOpen() {
+					a.tellModal(overlayTasks, page.Show{Record: pasted})
+				} else {
+					a.tell(pageTasks, page.Show{Record: pasted})
 				}
 			}
 			a.setStatus(res.Message, false)
@@ -1244,11 +1153,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 					})
 					a.reloadCache()
 				}
-				for i, tk := range a.visibleTasks() {
-					if tk.ID == pasted.ID {
-						a.ui.taskIdx = i
-						break
-					}
+				if a.tasksModalOpen() {
+					a.tellModal(overlayTasks, page.Show{Record: pasted})
+				} else {
+					a.tell(pageTasks, page.Show{Record: pasted})
 				}
 			}
 			a.setStatus(res.Message, false)
@@ -1327,7 +1235,17 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.runAction(actionID, args)
 			return
 		}
-		a.indentTaskInPlace(actionID == "task.outdent")
+		outdent := actionID == "task.outdent"
+		switch {
+		case a.tasksModalOpen():
+			a.tellModal(overlayTasks, tasks.Indent(outdent))
+		case a.ui.page == pageTasks:
+			a.tell(pageTasks, tasks.Indent(outdent))
+		case ok && rec.Kind == "task":
+			a.runAction(actionID, map[string]any{"id": rec.ID})
+			a.refreshCacheIfNeeded()
+			a.tell(pageTasks, page.Show{Record: rec})
+		}
 		return
 
 	case "pipeline.attach_step":
@@ -2025,239 +1943,6 @@ func (a *App) takeVimCount(def int) int {
 
 func (a *App) focusPaneLabel() string {
 	return "Focus -> Main (" + string(a.ui.page) + ")"
-}
-
-// --- Effortless Outliner Task Editing (Tasks Modal & [4] Tasks) ---
-
-func (a *App) startTaskEdit(trigger string) {
-	a.refreshCacheIfNeeded()
-	visible := a.visibleTasks()
-	if len(visible) == 0 {
-		a.insertTaskRelative(false)
-		return
-	}
-	idx := clampIdx(a.ui.taskIdx, len(visible))
-	tk := visible[idx]
-	a.ui.taskEditID = tk.ID
-	a.ui.taskEditBuf.Set(tk.TaskBody())
-	if trigger == "i" {
-		// Position at start of line for `i`, end of line for `a`/`A`/`enter`.
-		a.ui.taskEditBuf.ApplyReadline("start")
-	}
-	a.ui.taskEditing = true
-	a.ui.majorMode = "insert"
-	if a.tasksModalOpen() {
-		a.ui.overlayInsert = true
-	}
-}
-
-func (a *App) commitTaskEdit() {
-	if !a.ui.taskEditing {
-		return
-	}
-	id := a.ui.taskEditID
-	text := a.ui.taskEditBuf.String()
-	a.ui.taskEditing = false
-	a.ui.taskEditID = ""
-	a.ui.majorMode = "normal"
-	if a.tasksModalOpen() {
-		a.ui.overlayInsert = false
-	}
-	// Always save the task verbatim — NEVER delete a blank task on Escape!
-	// Long text stores full text in `body` and an ellipsized single-line `title`.
-	if id != "" {
-		patch := map[string]any{"title": text, "body": ""}
-		if domain.IsLongTaskTitle(text) {
-			patch["title"] = domain.CompactTaskTitle(text)
-			patch["body"] = text
-		}
-		_, _ = a.store.Patch(context.Background(), domain.Ref{Kind: "task", ID: id}, patch)
-		a.refreshCacheIfNeeded()
-	}
-}
-
-func (a *App) handleTaskEditKey(k keymap.Key) {
-	switch k.Name {
-	case "esc":
-		// Escape leaves insert mode and NEVER deletes or clears the task, even if blank.
-		a.commitTaskEdit()
-		return
-
-	case "enter":
-		if a.ui.pasting {
-			a.ui.taskEditBuf.InsertText(" ")
-			return
-		}
-		// Enter saves the current task and creates a new blank task immediately below in INSERT mode.
-		a.commitTaskEdit()
-		a.insertTaskRelative(false)
-		return
-
-	case "tab":
-		// Tab indents the task in place while staying in INSERT mode at the same text cursor!
-		a.indentTaskInPlace(false)
-		return
-
-	case "backtab":
-		// Shift+Tab dedents the task in place while staying in INSERT mode at the same text cursor!
-		a.indentTaskInPlace(true)
-		return
-	}
-}
-
-func (a *App) indentTaskInPlace(outdent bool) {
-	a.refreshCacheIfNeeded()
-	targetID := ""
-	if a.ui.taskEditing && a.ui.taskEditID != "" {
-		targetID = a.ui.taskEditID
-		// Persist any in-progress title edits without leaving INSERT mode!
-		_, _ = a.store.SetProperty(context.Background(), domain.Ref{Kind: "task", ID: targetID}, "title", a.ui.taskEditBuf.String())
-	} else if rec, ok := a.focusedRecord(); ok && rec.Kind == "task" {
-		targetID = rec.ID
-	}
-	if targetID == "" {
-		return
-	}
-	act := "task.indent"
-	if outdent {
-		act = "task.outdent"
-	}
-	a.runAction(act, map[string]any{"id": targetID})
-	a.refreshCacheIfNeeded()
-	for i, t := range a.visibleTasks() {
-		if t.ID == targetID {
-			a.ui.taskIdx = i
-			break
-		}
-	}
-}
-
-func (a *App) mergeBlankTask() {
-	// Backspace on a blank task deletes it and jumps to the end of the previous task in INSERT mode!
-	if a.ui.taskEditBuf.Len() == 0 {
-		a.refreshCacheIfNeeded()
-		visible := a.visibleTasks()
-		idx := clampIdx(a.ui.taskIdx, len(visible))
-		if idx > 0 {
-			delID := a.ui.taskEditID
-			prevTask := visible[idx-1]
-			if delID != "" {
-				_ = a.store.Delete(context.Background(), domain.Ref{Kind: "task", ID: delID})
-			}
-			a.refreshCacheIfNeeded()
-			// Find prevTask index after deletion and place cursor at end of its title.
-			for i, t := range a.visibleTasks() {
-				if t.ID == prevTask.ID {
-					a.ui.taskIdx = i
-					break
-				}
-			}
-			a.ui.taskEditID = prevTask.ID
-			a.ui.taskEditBuf.Set(prevTask.StringProp("title"))
-			a.ui.taskEditing = true
-			a.ui.majorMode = "insert"
-			if a.tasksModalOpen() {
-				a.ui.overlayInsert = true
-			}
-			return
-		}
-	}
-}
-
-// insertTaskRelative inserts a new blank task either at the current slot (above=true, `O`,
-// pushing current task down) or immediately below (above=false, `o` / `enter`), reindexing
-// sibling order values deterministically and entering INSERT mode on the new blank task.
-func (a *App) insertTaskRelative(above bool) {
-	ctx := context.Background()
-	a.refreshCacheIfNeeded()
-	visible := a.visibleTasks()
-
-	parentID := ""
-	level := 1
-	targetIdx := 0
-	if len(visible) > 0 {
-		curIdx := clampIdx(a.ui.taskIdx, len(visible))
-		cur := visible[curIdx]
-		parentID = cur.StringProp("parentId")
-		level = cur.IntProp("level")
-		if level < 1 {
-			level = 1
-		}
-		if above {
-			targetIdx = curIdx
-		} else {
-			targetIdx = curIdx + 1
-		}
-	}
-
-	// Create the new blank task in the store.
-	// Leave harness unset so the task inherits setting:agent.default_harness dynamically.
-	props := map[string]any{
-		"title":    "",
-		"status":   "todo",
-		"priority": "p1",
-		"level":    level,
-		"parentId": parentID,
-	}
-	if td := a.activeTodayFilterDate(); td != "" {
-		props["todayDate"] = td
-		props["todayHistory"] = []string{td}
-	}
-	newRec, err := a.store.Create(ctx, "task", "", props)
-	if err != nil {
-		a.setStatus("Create task failed: "+err.Error(), true)
-		return
-	}
-	if parentID != "" {
-		_, _ = a.store.Relate(ctx, newRec.Ref(), "child_of", domain.Ref{Kind: "task", ID: parentID}, nil)
-	}
-
-	// Build desired sibling order with newRec inserted right before (O) or after (o/Enter) cur.
-	var siblings []domain.Record
-	curID := ""
-	if len(visible) > 0 {
-		curID = visible[clampIdx(a.ui.taskIdx, len(visible))].ID
-	}
-	inserted := false
-	for _, t := range a.ui.cache.tasks {
-		if t.StringProp("parentId") != parentID {
-			continue
-		}
-		if t.ID == curID && above {
-			siblings = append(siblings, newRec)
-			inserted = true
-		}
-		siblings = append(siblings, t)
-		if t.ID == curID && !above {
-			siblings = append(siblings, newRec)
-			inserted = true
-		}
-	}
-	if !inserted {
-		siblings = append(siblings, newRec)
-	}
-	for i, sib := range siblings {
-		_, _ = a.store.SetProperty(ctx, sib.Ref(), "order", (i+1)*10)
-	}
-
-	a.refreshCacheIfNeeded()
-	if !a.tasksModalOpen() && a.ui.taskView >= 2 {
-		a.ui.taskView = 0
-	}
-	for i, t := range a.visibleTasks() {
-		if t.ID == newRec.ID {
-			targetIdx = i
-			break
-		}
-	}
-	a.ui.taskIdx = targetIdx
-	a.ui.taskEditID = newRec.ID
-	a.ui.taskEditBuf.Clear()
-	a.ui.taskEditing = true
-	a.ui.majorMode = "insert"
-	if a.tasksModalOpen() {
-		a.ui.overlayInsert = true
-	}
 }
 
 func (a *App) taskPickerItems(includeAll bool) []pickerItem {

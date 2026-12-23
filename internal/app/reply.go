@@ -105,8 +105,10 @@ func (a *App) reloadCache() {
 func (a *App) replyHost() domain.Ref {
 	switch a.ui.page {
 	case pageTasks:
-		task, _ := a.hubTask()
-		return task.Ref()
+		if id := a.tasksFacts().Extra["task"]; id != "" {
+			return domain.Ref{Kind: "task", ID: id}
+		}
+		return domain.Ref{}
 	case pageShow:
 		return a.showRef()
 	}
@@ -115,13 +117,6 @@ func (a *App) replyHost() domain.Ref {
 
 // threadRows are the records that the cursor moves through, on a page drawn by App methods.
 func (a *App) threadRows() []domain.Record {
-	switch a.ui.page {
-	case pageTasks:
-		if a.hubFocused() {
-			task, _ := a.hubTask()
-			return a.hubRows(task)
-		}
-	}
 	return nil
 }
 
@@ -158,11 +153,7 @@ func (a *App) selectReplyTask(t reply.Target) {
 	if a.ui.page != pageTasks || a.replyHost() == t.Host {
 		return
 	}
-	for i, task := range a.visibleTasks() {
-		if task.Ref() == t.Host {
-			a.ui.taskIdx = i
-		}
-	}
+	a.tell(pageTasks, page.Show{Record: domain.Record{Kind: t.Host.Kind, ID: t.Host.ID}})
 }
 
 // settleReply keeps the box with its thread after the data or the page changed, or closes it.

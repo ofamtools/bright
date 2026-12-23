@@ -12,7 +12,9 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
+	"bright/internal/render"
 	"bright/internal/store"
 )
 
@@ -120,7 +122,7 @@ func TestWrapEditableText(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			lines, row, col := wrapEditableText(tc.text, tc.cursor, tc.width)
+			lines, row, col := render.WrapCells(tc.text, tc.cursor, tc.width)
 			if !slices.Equal(lines, tc.wantLines) {
 				t.Fatalf("lines = %#v, want %#v", lines, tc.wantLines)
 			}
@@ -225,8 +227,8 @@ func TestTasksModalWorksOnNarrowTerminalsAndWrapsFocusedAndInsertText(t *testing
 
 	// Enter insert mode on a new task with `o` and type a long multi-line title.
 	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
-	if !a.ui.taskEditing || !a.ui.overlayInsert || a.ui.majorMode != "insert" {
-		t.Fatalf("expected insert mode inside Tasks modal, editing=%v overlayInsert=%v major=%s", a.ui.taskEditing, a.ui.overlayInsert, a.ui.majorMode)
+	if !a.tasksEditing() || !a.ui.overlayInsert || a.ui.majorMode != "insert" {
+		t.Fatalf("expected insert mode inside Tasks modal, editing=%v overlayInsert=%v major=%s", a.tasksEditing(), a.ui.overlayInsert, a.ui.majorMode)
 	}
 	typed := "Typing a long live task title inside the tasks modal so every single word wraps visibly onto multiple lines ENDWORD"
 	for _, r := range typed {
@@ -261,13 +263,13 @@ func TestTasksModalWorksOnNarrowTerminalsAndWrapsFocusedAndInsertText(t *testing
 
 	// Pressing T while in insert mode types literal 'T', does NOT close modal!
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
-	if !a.tasksModalOpen() || !a.ui.taskEditing || !strings.HasPrefix(a.ui.taskEditBuf.String(), "T") {
-		t.Fatalf("T in insert mode should type literal T, got open=%v editing=%v buf=%q", a.tasksModalOpen(), a.ui.taskEditing, a.ui.taskEditBuf.String())
+	if !a.tasksModalOpen() || !a.tasksEditing() || !strings.HasPrefix(a.tasksFacts().Extra["editText"], "T") {
+		t.Fatalf("T in insert mode should type literal T, got open=%v editing=%v buf=%q", a.tasksModalOpen(), a.tasksEditing(), a.tasksFacts().Extra["editText"])
 	}
 
 	// First esc exits insert mode into modal normal mode; second esc closes modal.
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if !a.tasksModalOpen() || a.ui.taskEditing || a.ui.overlayInsert {
+	if !a.tasksModalOpen() || a.tasksEditing() || a.ui.overlayInsert {
 		t.Fatalf("first esc should stay in Tasks modal normal mode")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
@@ -375,10 +377,10 @@ func TestAgentsSidebarWrapsFullTaskBodyAndInlineEditRoundTripsBody(t *testing.T)
 
 	// Inline editing on [4] Tasks loads full `body` (not the ellipsized title), and saving preserves it.
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
 	a.HandleKeyForTest(keymap.Key{Name: "A", Rune: 'A'})
-	if a.ui.taskEditBuf.String() != longText {
-		t.Fatalf("inline edit must load full body, got %q", a.ui.taskEditBuf.String())
+	if got := a.tasksFacts().Extra["editText"]; got != longText {
+		t.Fatalf("inline edit must load full body, got %q", got)
 	}
 	for _, r := range " UPDATED" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})

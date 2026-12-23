@@ -17,6 +17,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/config"
 	"bright/internal/page/data"
+	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 )
@@ -262,8 +263,8 @@ func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {
 
 	// 3. `o` inserts new blank task BELOW Alpha (idx 0 -> idx 1) in INSERT mode
 	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
-	if !a.ui.taskEditing || a.ui.majorMode != "insert" || a.ui.taskIdx != 1 {
-		t.Fatalf("o failed: editing=%v mode=%s idx=%d", a.ui.taskEditing, a.ui.majorMode, a.ui.taskIdx)
+	if !a.tasksEditing() || a.ui.majorMode != "insert" || a.taskCursorIdx() != 1 {
+		t.Fatalf("o failed: editing=%v mode=%s idx=%d", a.tasksEditing(), a.ui.majorMode, a.taskCursorIdx())
 	}
 	for _, r := range "Inserted" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
@@ -271,14 +272,14 @@ func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {
 
 	// 4. `enter` in INSERT mode commits "Inserted" and creates another blank task below (idx 2)
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if !a.ui.taskEditing || a.ui.taskIdx != 2 || len(a.ui.cache.tasks) != 4 {
-		t.Fatalf("enter in insert failed: editing=%v idx=%d count=%d", a.ui.taskEditing, a.ui.taskIdx, len(a.ui.cache.tasks))
+	if !a.tasksEditing() || a.taskCursorIdx() != 2 || len(a.ui.cache.tasks) != 4 {
+		t.Fatalf("enter in insert failed: editing=%v idx=%d count=%d", a.tasksEditing(), a.taskCursorIdx(), len(a.ui.cache.tasks))
 	}
 
 	// 5. `esc` on a BLANK task leaves insert mode inside the modal (does NOT close modal) and DOES NOT delete the blank task!
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
-	if a.ui.taskEditing || a.ui.majorMode != "normal" || !a.tasksModalOpen() || a.ui.overlayInsert {
-		t.Fatalf("esc should exit insert mode while keeping Tasks modal open: editing=%v mode=%s overlay=%s overlayInsert=%v", a.ui.taskEditing, a.ui.majorMode, a.ui.overlay, a.ui.overlayInsert)
+	if a.tasksEditing() || a.ui.majorMode != "normal" || !a.tasksModalOpen() || a.ui.overlayInsert {
+		t.Fatalf("esc should exit insert mode while keeping Tasks modal open: editing=%v mode=%s overlay=%s overlayInsert=%v", a.tasksEditing(), a.ui.majorMode, a.ui.overlay, a.ui.overlayInsert)
 	}
 	if len(a.ui.cache.tasks) != 4 || a.ui.cache.tasks[2].StringProp("title") != "" {
 		t.Fatalf("esc must preserve blank task, got count=%d title=%q", len(a.ui.cache.tasks), a.ui.cache.tasks[2].StringProp("title"))
@@ -287,15 +288,15 @@ func TestTasksDrawerFocusAndOutlinerEditing(t *testing.T) {
 	// 6. Re-enter INSERT on the blank task and press `backspace` -> deletes blank task & jumps to end of previous ("Inserted")
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	a.HandleKeyForTest(keymap.Key{Name: "backspace"})
-	if !a.ui.taskEditing || a.ui.taskIdx != 1 || a.ui.taskEditBuf.String() != "Inserted" || a.ui.taskEditBuf.Cursor() != len("Inserted") {
-		t.Fatalf("backspace merge failed: idx=%d buf=%q cur=%d", a.ui.taskIdx, a.ui.taskEditBuf.String(), a.ui.taskEditBuf.Cursor())
+	if f := a.tasksFacts(); !a.tasksEditing() || a.taskCursorIdx() != 1 || f.Extra["editText"] != "Inserted" || f.Caret != len("Inserted") {
+		t.Fatalf("backspace merge failed: idx=%d buf=%q cur=%d", a.taskCursorIdx(), f.Extra["editText"], f.Caret)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 
 	// 7. `O` inserts a new blank task in the SAME spot (idx 1), pushing "Inserted" down to idx 2
 	a.HandleKeyForTest(keymap.Key{Name: "O", Rune: 'O'})
-	if !a.ui.taskEditing || a.ui.taskIdx != 1 {
-		t.Fatalf("O failed: editing=%v idx=%d", a.ui.taskEditing, a.ui.taskIdx)
+	if !a.tasksEditing() || a.taskCursorIdx() != 1 {
+		t.Fatalf("O failed: editing=%v idx=%d", a.tasksEditing(), a.taskCursorIdx())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	if a.ui.cache.tasks[1].StringProp("title") != "" || a.ui.cache.tasks[2].StringProp("title") != "Inserted" {
@@ -562,8 +563,8 @@ func TestAllPagesScrollWithCursor(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
 	sink.Reset()
 	a.RenderFrame(&sink)
-	if a.ui.scrolls["tasks_page"] <= 0 {
-		t.Fatalf("expected tasks_page scroll > 0 after G on 60 tasks, got %d", a.ui.scrolls["tasks_page"])
+	if a.tasksFacts().Extra["scroll"] == "0" {
+		t.Fatalf("expected tasks_page scroll > 0 after G on 60 tasks, got %s", a.tasksFacts().Extra["scroll"])
 	}
 	if !strings.Contains(sink.String(), "Scrollable Task #60") {
 		t.Fatalf("expected Scrollable Task #60 rendered on screen after G")
@@ -573,8 +574,8 @@ func TestAllPagesScrollWithCursor(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	sink.Reset()
 	a.RenderFrame(&sink)
-	if a.ui.scrolls["tasks_page"] != 0 || !strings.Contains(sink.String(), "Scrollable Task #01") {
-		t.Fatalf("expected gg to return scroll to 0 and show Task #01, scroll=%d", a.ui.scrolls["tasks_page"])
+	if a.tasksFacts().Extra["scroll"] != "0" || !strings.Contains(sink.String(), "Scrollable Task #01") {
+		t.Fatalf("expected gg to return scroll to 0 and show Task #01, scroll=%s", a.tasksFacts().Extra["scroll"])
 	}
 
 	// 2. Tasks Modal (`T`): jump to bottom with `G` -> modal scrolls to Task #60!
@@ -582,8 +583,8 @@ func TestAllPagesScrollWithCursor(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
 	sink.Reset()
 	a.RenderFrame(&sink)
-	if a.ui.scrolls["tasks_modal"] <= 0 {
-		t.Fatalf("expected tasks_modal scroll > 0 after G, got %d", a.ui.scrolls["tasks_modal"])
+	if mf, _ := a.modalFacts(overlayTasks); mf.Extra["scroll"] == "0" {
+		t.Fatalf("expected tasks_modal scroll > 0 after G, got %s", mf.Extra["scroll"])
 	}
 	if !strings.Contains(sink.String(), "Scrollable Task #60") {
 		t.Fatalf("expected Scrollable Task #60 rendered inside Tasks modal after G")
@@ -1040,27 +1041,27 @@ func TestTaskIndentOutdentInPlaceNormalAndInsertMode(t *testing.T) {
 	checkOrder("initial")
 
 	// Focus X (row 2) -> Tab in NORMAL mode indents X under A, exact same row 2, level 3!
-	a.ui.taskIdx = 2
+	a.tell(pageTasks, tasks.SelectTask(2))
 	a.HandleKeyForTest(keymap.Key{Name: "tab"})
 	checkOrder("after normal Tab indent")
 	gotX, _ := st.Get(ctx, tX.Ref())
-	if gotX.StringProp("parentId") != tA.ID || gotX.IntProp("level") != 3 || a.ui.taskIdx != 2 {
-		t.Fatalf("expected X indented under A at level 3 row 2, got parent=%q level=%d idx=%d", gotX.StringProp("parentId"), gotX.IntProp("level"), a.ui.taskIdx)
+	if gotX.StringProp("parentId") != tA.ID || gotX.IntProp("level") != 3 || a.taskCursorIdx() != 2 {
+		t.Fatalf("expected X indented under A at level 3 row 2, got parent=%q level=%d idx=%d", gotX.StringProp("parentId"), gotX.IntProp("level"), a.taskCursorIdx())
 	}
 
 	// Enter INSERT mode on X -> Shift+Tab (backtab) outdents X in place while STAYING in INSERT mode!
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
-	if !a.ui.taskEditing || a.ui.majorMode != "insert" {
+	if !a.tasksEditing() || a.ui.majorMode != "insert" {
 		t.Fatalf("expected INSERT mode on X")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "backtab"})
 	checkOrder("after insert Shift+Tab outdent #1")
-	if !a.ui.taskEditing || a.ui.majorMode != "insert" {
+	if !a.tasksEditing() || a.ui.majorMode != "insert" {
 		t.Fatalf("expected Shift+Tab in insert mode to stay in insert mode")
 	}
 	gotX, _ = st.Get(ctx, tX.Ref())
-	if gotX.StringProp("parentId") != p1.ID || gotX.IntProp("level") != 2 || a.ui.taskIdx != 2 {
-		t.Fatalf("expected X back under P1 at level 2 row 2, got parent=%q level=%d idx=%d", gotX.StringProp("parentId"), gotX.IntProp("level"), a.ui.taskIdx)
+	if gotX.StringProp("parentId") != p1.ID || gotX.IntProp("level") != 2 || a.taskCursorIdx() != 2 {
+		t.Fatalf("expected X back under P1 at level 2 row 2, got parent=%q level=%d idx=%d", gotX.StringProp("parentId"), gotX.IntProp("level"), a.taskCursorIdx())
 	}
 
 	// Shift+Tab AGAIN in INSERT mode -> X becomes root right after P1 (level 1), adopts B (level 2), ZERO row jump!

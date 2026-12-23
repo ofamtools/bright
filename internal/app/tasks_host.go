@@ -1,0 +1,126 @@
+package app
+
+import (
+	"context"
+	"strconv"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/tasks"
+)
+
+func (a *App) mainSize() (w, h, fullW int) {
+	sw, sh := a.screen.Size()
+	w = sw
+	if a.ui.inspectorOpen && sw >= 86 {
+		w -= 36
+	}
+	return w, sh, sw
+}
+
+func (a *App) trackedTasks(ref domain.Ref) []string {
+	return a.ui.cache.tracks[ref]
+}
+
+func (a *App) taskTreeRecords() []domain.Record { return a.ui.cache.taskTree }
+
+func (a *App) tasksFacts() page.Facts {
+	f, _ := a.factsOf(pageTasks)
+	return f
+}
+
+func (a *App) tasksEditing() bool { return a.tasksFacts().Extra["taskEditing"] == "true" }
+
+func (a *App) taskCursorIdx() int {
+	n, _ := strconv.Atoi(a.tasksFacts().Extra["taskIdx"])
+	return n
+}
+
+func (a *App) tasksModalOpen() bool { return a.ui.overlay == overlayTasks }
+
+func (a *App) openTasksModal() {
+	a.resetPrefixes()
+	a.openModal(overlayTasks, page.Show{})
+}
+
+func (a *App) closeTasksModal() { a.tellModal(overlayTasks, tasks.CloseModal()) }
+
+func (a *App) activeTodayFilterDate() string {
+	if !a.tasksModalOpen() && a.ui.page == pageTasks {
+		return a.tasksFacts().Extra["todayDate"]
+	}
+	if a.ui.page == pageToday || a.ui.overlay == overlayToday {
+		return a.activeTodayDate()
+	}
+	return ""
+}
+
+func (a *App) hubAction(id string, args map[string]any) bool {
+	if !strings.HasPrefix(id, "task.hub_") {
+		return false
+	}
+	if (id == "task.hub_compose" || id == "task.hub_pick_target") && (a.ui.page != pageTasks || a.tasksModalOpen()) {
+		a.setStatus("Select a task and open the hub (g H, 88 columns)", false)
+		return true
+	}
+	var arg string
+	switch id {
+	case "task.hub_cycle_view":
+		arg = domain.FormatValue(args["view"])
+	case "task.hub_cycle_tab":
+		arg = domain.FormatValue(args["tab"])
+	case "task.hub_pick_target":
+		arg, _ = args["paneId"].(string)
+	}
+	a.tell(pageTasks, tasks.HubAction(id, arg))
+	return true
+}
+
+func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
+	ctx := context.Background()
+	a.refreshCacheIfNeeded()
+	props := map[string]any{
+		"title":    "",
+		"status":   "todo",
+		"priority": "p1",
+		"level":    max(1, e.Level),
+		"parentId": e.ParentID,
+	}
+	if e.TodayDate != "" {
+		props["todayDate"] = e.TodayDate
+		props["todayHistory"] = []string{e.TodayDate}
+	}
+	newRec, err := a.store.Create(ctx, "task", "", props)
+	if err != nil {
+		a.setStatus("Create task failed: "+err.Error(), true)
+		return
+	}
+	if e.ParentID != "" {
+		_, _ = a.store.Relate(ctx, newRec.Ref(), "child_of", domain.Ref{Kind: "task", ID: e.ParentID}, nil)
+	}
+	var siblings []domain.Record
+	inserted := false
+	for _, t := range a.ui.cache.tasks {
+		if t.StringProp("parentId") != e.ParentID {
+			continue
+		}
+		if t.ID == e.AnchorID && e.Above {
+			siblings = append(siblings, newRec)
+			inserted = true
+		}
+		siblings = append(siblings, t)
+		if t.ID == e.AnchorID && !e.Above {
+			siblings = append(siblings, newRec)
+			inserted = true
+		}
+	}
+	if !inserted {
+		siblings = append(siblings, newRec)
+	}
+	for i, sib := range siblings {
+		_, _ = a.store.SetProperty(ctx, sib.Ref(), "order", (i+1)*10)
+	}
+	a.refreshCacheIfNeeded()
+	a.do(p, page.Created{Record: newRec})
+}

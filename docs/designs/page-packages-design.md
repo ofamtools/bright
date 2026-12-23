@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents, Feed (with `internal/page/composer`), Show, the confirm dialog, and the Today, summary and expanded card modals have moved, and a page can be shown as a modal. About/upgrade, copy mode and terminal viewports are encapsulated in private structs on `App`. The other pages have not moved.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 is complete for all pages: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents, Feed (with `internal/page/composer`), Show, Tasks, the confirm dialog, and the Today, Tasks, summary and expanded card modals have moved, and a page can be shown as a modal. About/upgrade, copy mode and terminal viewports are encapsulated in private structs on `App`. Only Prototypes stays in `internal/app`.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -177,7 +177,7 @@ A page can't move while a locked contract test reads or sets its private fields.
 | Data, Config | nothing, since the owner allowed new lookups in `pickers_forms_test.go` | Moved |
 | Pipelines | `pipeIdx`, `pipeRunIdx`, `cache.pipelines` | Moved, with a copy left behind |
 | Feed | nothing, since the owner allowed new lookups in `dots_ui_contract_test.go` | Moved |
-| Tasks | `taskIdx`, `taskEditing`, `cache.tasks` | No |
+| Tasks | nothing, since the owner allowed new lookups in `tasks_hub_contract_test.go` and `dots_ui_contract_test.go` | Moved |
 | Agents | nothing, since the owner allowed new lookups. `App.visibleWorkspacePanes` and `muxLayout` stay in the shell | Moved |
 | Show | nothing, since the owner allowed new lookups in `dots_ui_contract_test.go` and `tasks_hub_contract_test.go` | Moved |
 

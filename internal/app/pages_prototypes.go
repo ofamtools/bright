@@ -32,7 +32,7 @@ func (a *App) prototypeTarget(body int) motionTarget {
 }
 
 func (a *App) moveGroup(step int) {
-	if a.ui.page == pagePrototypes && a.ui.overlay == overlayNone && !a.taskFocusActive() {
+	if a.ui.page == pagePrototypes && a.ui.overlay == overlayNone {
 		a.prototypes.stepModel(step)
 	}
 }
@@ -100,7 +100,7 @@ func (a *App) handlePrototypeAction(actionID string, args map[string]any) (dispa
 }
 
 func (a *App) drawPrototypesPage(r render.Rect, pal render.Palette) {
-	a.prototypes.draw(a.screen, r, pal, a.prototypeLive(), !a.taskFocusActive())
+	a.prototypes.draw(a.screen, r, pal, a.prototypeLive(), !a.tasksModalOpen())
 }
 
 // topTabLabel drops the names of inactive tabs when all names do not fit.

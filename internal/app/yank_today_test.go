@@ -8,6 +8,8 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
+	"bright/internal/page/tasks"
 )
 
 func TestYankCopyPasteAndNoSingleYDuplicate(t *testing.T) {
@@ -36,13 +38,13 @@ func TestYankCopyPasteAndNoSingleYDuplicate(t *testing.T) {
 	}
 
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
 	a.refreshCacheIfNeeded()
 
 	// Single `y` MUST NOT duplicate anymore (buffers pending `y` chord for `yy`).
 	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
 	a.refreshCacheIfNeeded()
-	if got := len(a.visibleTasks()); got != 2 {
+	if got := a.tasksFacts().Cursor.Size; got != 2 {
 		t.Fatalf("single `y` must NOT duplicate task, got %d tasks", got)
 	}
 	if a.keymap.Pending() != "y" {
@@ -58,22 +60,22 @@ func TestYankCopyPasteAndNoSingleYDuplicate(t *testing.T) {
 		t.Fatalf("expected yankText=%q, got %q", "Original Task Body", a.ui.yankText)
 	}
 	a.refreshCacheIfNeeded()
-	if got := len(a.visibleTasks()); got != 2 {
+	if got := a.tasksFacts().Cursor.Size; got != 2 {
 		t.Fatalf("yy copy alone must not create a new task, got %d", got)
 	}
 
 	// Press `p` -> pastes a copy directly below Original Task (index 1, before Second Task)!
 	a.HandleKeyForTest(keymap.Key{Name: "p", Rune: 'p'})
 	a.refreshCacheIfNeeded()
-	tasks := a.visibleTasks()
-	if len(tasks) != 3 {
-		t.Fatalf("expected p to paste 3rd task, got %d", len(tasks))
+	list := a.ui.cache.tasks
+	if len(list) != 3 {
+		t.Fatalf("expected p to paste 3rd task, got %d", len(list))
 	}
-	if tasks[1].Title() != "Original Task" || tasks[1].ID == "tk-yank-1" {
-		t.Fatalf("expected pasted task at index 1 with same title and new ID, got %+v", tasks[1])
+	if list[1].Title() != "Original Task" || list[1].ID == "tk-yank-1" {
+		t.Fatalf("expected pasted task at index 1 with same title and new ID, got %+v", list[1])
 	}
-	if tasks[2].ID != "tk-yank-2" {
-		t.Fatalf("expected Second Task pushed to index 2, got %+v", tasks[2])
+	if list[2].ID != "tk-yank-2" {
+		t.Fatalf("expected Second Task pushed to index 2, got %+v", list[2])
 	}
 
 	// Switch to Feed page and press `p` -> pastes yanked text into Feed composer!
@@ -103,7 +105,7 @@ func TestTodayTTogglesAndRemovesTodayFromHistoryPreservingPastDays(t *testing.T)
 	}
 
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
 	a.refreshCacheIfNeeded()
 
 	// 1. First `t` marks task for Today (adds today to todayHistory while keeping yesterday).
@@ -173,12 +175,22 @@ func TestTasksTodayViewIncludesFullAncestorChainAndAutoMarksNewTasks(t *testing.
 	})
 
 	a.ui.page = pageTasks
-	a.ui.taskTodayOnly = true
-	a.ui.taskTodayDate = today
+	a.tell(pageTasks, tasks.SetToday(today))
 	a.refreshCacheIfNeeded()
 
 	// 1. Full parent chain (Grandparent -> Parent -> Child) appears in tree order; unrelated task excluded.
-	vis := a.visibleTasks()
+	visibleRows := func() []domain.Record {
+		n := a.tasksFacts().Cursor.Size
+		out := make([]domain.Record, 0, n)
+		for i := range n {
+			a.tell(pageTasks, page.Select{Index: i})
+			if rec, ok := a.focusedRecord(); ok {
+				out = append(out, rec)
+			}
+		}
+		return out
+	}
+	vis := visibleRows()
 	if len(vis) != 3 || vis[0].ID != gp.ID || vis[1].ID != par.ID || vis[2].ID != child.ID {
 		ids := make([]string, len(vis))
 		for i, r := range vis {
@@ -192,12 +204,12 @@ func TestTasksTodayViewIncludesFullAncestorChainAndAutoMarksNewTasks(t *testing.
 	}
 
 	// 2. Pressing `o` while in Today view auto-marks the new task as Today and keeps it visible & focused!
-	a.ui.taskIdx = 2 // focus tk-child
+	a.tell(pageTasks, tasks.SelectTask(2)) // focus tk-child
 	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
-	if !a.ui.taskEditing || a.ui.taskEditID == "" {
+	newID := a.tasksFacts().Extra["editID"]
+	if !a.tasksEditing() || newID == "" {
 		t.Fatalf("expected inline editing started on newly inserted Today task")
 	}
-	newID := a.ui.taskEditID
 	for _, r := range "Auto Marked Today" {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
@@ -211,7 +223,7 @@ func TestTasksTodayViewIncludesFullAncestorChainAndAutoMarksNewTasks(t *testing.
 		t.Fatalf("expected new task created in Today view to be auto-marked for %s, got props=%+v", today, created.Props)
 	}
 	a.refreshCacheIfNeeded()
-	visAfter := a.visibleTasks()
+	visAfter := visibleRows()
 	foundNew := false
 	for _, tk := range visAfter {
 		if tk.ID == newID {

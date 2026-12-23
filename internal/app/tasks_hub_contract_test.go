@@ -381,6 +381,9 @@ func (u *hubUI) fullTask() {
 
 func (u *hubUI) draft() string {
 	u.t.Helper()
+	if f, ok := u.a.hostedFacts(); ok && f.Editing {
+		return f.Extra["editText"]
+	}
 	buf := u.a.inputBuffer()
 	if buf == nil {
 		u.t.Fatal("no text input is active")
@@ -959,7 +962,7 @@ func TestHubFocusNeverEditsTasks(t *testing.T) {
 	u.wantFocus(true)
 	for _, key := range []string{"o", "O", "i", "A", "tab", "backtab"} {
 		u.press(key)
-		if u.a.ui.taskEditing || len(u.list("task")) != 2 {
+		if u.a.tasksEditing() || len(u.list("task")) != 2 {
 			t.Fatalf("%q in the hub started outliner editing", key)
 		}
 		for u.a.ui.overlay != overlayNone {
@@ -1441,7 +1444,7 @@ func TestEmptyHubSectionsSayWhatToDo(t *testing.T) {
 		}
 		u.press("j", "k", "G", "g", "g")
 		u.wantFocused("task", "bare") // the task itself stays the context
-		if u.a.ui.taskEditing {
+		if u.a.tasksEditing() {
 			t.Error("an empty tab must not edit the task")
 		}
 	}

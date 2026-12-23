@@ -173,12 +173,7 @@ type uiState struct {
 	vimCount            int
 	termInputBuf        map[string][]rune
 
-	// Outliner inline task editing (Tasks Modal and [4] Tasks)
-	taskEditing bool
-	taskEditID  string
-	taskEditBuf *textedit.Buffer
-
-	// Navigation, inline turn expand (Tasks Hub), and live terminal attachment
+	// Navigation and live terminal attachment
 	navHistory       []navEntry
 	navHistPos       int
 	feedExpanded     map[string]bool
@@ -193,20 +188,7 @@ type uiState struct {
 	// Terminal layout
 	muxLayout string // grid, columns, stack, focus
 
-	// Tasks, and the copies made by copyPipelineCursor
-	taskHubFocus                     bool
-	taskView, taskHubTab, taskHubIdx int
-	hubExpandedSec                   [4]bool
-	taskTodayOnly                    bool
-	taskTodayDate                    string
-	taskHubBuf                       *textedit.Buffer
-	composingTask                    string
-	hubDrafts, hubTargets            map[string]string
-	hubHistory                       []string
-	hubHistoryIdx                    int
-	hubScratch                       string
-
-	taskIdx    int
+	// Copies made by copyPipelineCursor
 	pipeIdx    int
 	pipeRunIdx int
 	scrolls    map[string]int
@@ -240,10 +222,6 @@ func newUIState() *uiState {
 		searchBuf:     textedit.New(""),
 		overlayBuf:    textedit.New(""),
 		overlayDrafts: map[string]string{},
-		taskHubBuf:    textedit.New(""),
-		hubDrafts:     map[string]string{},
-		hubTargets:    map[string]string{},
-		taskEditBuf:   textedit.New(""),
 		muxLayout:     "grid",
 		cache: dataCache{
 			epoch:   -1,
@@ -835,21 +813,8 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 
 func (a *App) focusedRecord() (domain.Record, bool) {
 	if a.tasksModalOpen() {
-		if len(a.ui.cache.tasks) == 0 {
-			return domain.Record{}, false
-		}
-		return a.ui.cache.tasks[clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))], true
-	}
-	switch a.ui.page {
-	case pageTasks:
-		tk, ok := a.hubTask()
-		if ok && a.hubFocused() {
-			rows := a.hubRows(tk)
-			if len(rows) > 0 {
-				return rows[clampIdx(a.ui.taskHubIdx, len(rows))], true
-			}
-		}
-		return tk, ok
+		f, _ := a.modalFacts(overlayTasks)
+		return f.Focused, f.HasFocused
 	}
 	f, _ := a.hostedFacts()
 	return f.Focused, f.HasFocused
@@ -911,10 +876,6 @@ func paneToRecord(p mux.PaneInfo) domain.Record {
 			"taskId":    p.TaskID,
 		},
 	}
-}
-
-func (a *App) taskFocusActive() bool {
-	return a.tasksModalOpen() || (a.ui.overlay == overlayNone && a.ui.page == pageTasks && !a.hubFocused())
 }
 
 func orderTaskTree(tasks []domain.Record) []domain.Record {
