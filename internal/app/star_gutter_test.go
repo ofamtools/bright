@@ -10,6 +10,7 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/mux"
 	"bright/internal/page/data"
+	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
@@ -161,7 +162,7 @@ func TestListStarGutterAlignsStarredAndUnstarredAcrossPages(t *testing.T) {
 
 	// 1. [4] Tasks Outline
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 1 // focus plain task so starred task is unfocused
+	a.tell(pageTasks, tasks.SelectTask(1)) // focus plain task so starred task is unfocused
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
 

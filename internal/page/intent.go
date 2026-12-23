@@ -5,11 +5,12 @@ import "bright/internal/domain"
 // Intent is something that happened which the page may react to.
 type Intent interface{ intent() }
 
-// Command is a page's own named operation, sent by its Keys. N is its number, if it
-// takes one.
+// Command is a page's own named operation, sent by its Keys. N and Arg are its optional
+// numeric and string arguments.
 type Command struct {
 	Name string
 	N    int
+	Arg  string
 }
 
 // Select moves the cursor of the focused list to row Index.
@@ -58,14 +59,21 @@ type Search struct {
 }
 
 // Settle comes before each Draw. The size or the data may have changed, so the page
-// brings its cursors and scroll positions back into range.
-type Settle struct{ W, H int }
+// brings its cursors and scroll positions back into range. Covered is true while a modal
+// sits over the page.
+type Settle struct {
+	W, H    int
+	Covered bool
+}
 
 // Finished reports the result of a Run effect.
 type Finished struct {
 	Action string
 	Err    error
 }
+
+// Created reports a record created by an InsertTask effect.
+type Created struct{ Record domain.Record }
 
 func (Command) intent()    {}
 func (Select) intent()     {}
@@ -79,4 +87,5 @@ func (Type) intent()       {}
 func (Edit) intent()       {}
 func (Settle) intent()     {}
 func (Finished) intent()   {}
+func (Created) intent()    {}
 func (Search) intent()     {}

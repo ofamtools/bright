@@ -1,0 +1,594 @@
+// Package tasks is the Tasks outliner, Task Hub, and Tasks modal. The full page and modal
+// share the outliner cursor and inline editor so edits stay in sync across both surfaces.
+package tasks
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/list"
+	"bright/internal/render"
+	"bright/internal/textedit"
+)
+
+// Page is one view of Tasks: either the full Tasks + Hub page, or the Tasks modal.
+type Page struct {
+	b              *board
+	modal          bool
+	outline        list.List
+	view           int
+	todayOnly      bool
+	todayDate      string
+	hubFocus       bool
+	hubTab         int
+	hubIdx         int
+	hubExpandedSec [4]bool
+	hubScrolls     map[string]int
+	expandedTurns  map[string]bool
+	composing      string
+	hubBuf         *textedit.Buffer
+	hubDrafts      map[string]string
+	hubTargets     map[string]string
+	hubHistory     []string
+	hubHistoryIdx  int
+	hubScratch     string
+	sentTaskID     string
+	sentText       string
+}
+
+// Specs returns the full Tasks page and the Tasks modal, sharing one outliner board.
+func Specs() (full, modal page.Spec) {
+	b := newBoard()
+	full = page.Spec{
+		New: func() page.Page {
+			return &Page{
+				b:             b,
+				hubScrolls:    map[string]int{},
+				expandedTurns: map[string]bool{},
+				hubBuf:        textedit.New(""),
+				hubDrafts:     map[string]string{},
+				hubTargets:    map[string]string{},
+			}
+		},
+		Keys: pageKeys(),
+	}
+	modal = page.Spec{
+		New:  func() page.Page { return &Page{b: b, modal: true} },
+		Keys: modalKeys(),
+	}
+	return full, modal
+}
+
+// Open clears Tasks page filters and selects a task by ID.
+func Open(taskID string) page.Intent { return page.Command{Name: "open_task", Arg: taskID} }
+
+// SelectTask moves the outliner cursor to idx regardless of hub focus.
+func SelectTask(idx int) page.Intent { return page.Command{Name: "select_task", N: idx} }
+
+// Indent indents or outdents the focused or currently edited task in place.
+func Indent(outdent bool) page.Intent {
+	if outdent {
+		return page.Command{Name: "outdent"}
+	}
+	return page.Command{Name: "indent"}
+}
+
+// CloseModal commits any active inline task edit and closes the Tasks modal.
+func CloseModal() page.Intent { return page.Command{Name: "close"} }
+
+// HubAction dispatches a task.hub_* catalog action to the Tasks page.
+func HubAction(actionID, arg string) page.Intent { return page.Command{Name: actionID, Arg: arg} }
+
+// FocusHub focuses the Hub on the given tab index (0=overview..4=thread).
+func FocusHub(tab int) page.Intent { return page.Command{Name: "focus_hub", N: tab} }
+
+// SetToday enables the Today filter for date (empty clears it).
+func SetToday(date string) page.Intent { return page.Command{Name: "set_today", Arg: date} }
+
+func pageKeys() []page.Key {
+	return []page.Key{
+		// Normal mode: Hub focused
+		{Name: "tab", Mode: "normal", When: "hubFocus", EndsCount: true, Intent: page.Command{Name: "hub_tab", N: 1}},
+		{Name: "backtab", Mode: "normal", When: "hubFocus", EndsCount: true, Intent: page.Command{Name: "hub_tab", N: -1}},
+		{Name: "enter", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_activate"}},
+		{Name: "space", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_activate"}},
+
+		// Normal mode: Outliner focused
+		{Name: "i", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "i"}},
+		{Name: "A", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "A"}},
+		{Name: "enter", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "enter"}},
+		{Name: "o", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "insert_below"}},
+		{Name: "O", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "insert_above"}},
+		{Name: "tab", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "indent"}},
+		{Name: "backtab", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "outdent"}},
+
+		// Normal mode: Page-wide
+		{Name: "Y", Mode: "normal", Intent: page.Command{Name: "toggle_today"}},
+		{Name: "E", Mode: "normal", Intent: page.Command{Name: "toggle_expand"}},
+
+		// Insert mode: Hub composer
+		{Name: "esc", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_stop"}},
+		{Name: "alt+enter", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_newline"}},
+		{Name: "shift+enter", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_newline"}},
+		{Name: "ctrl+j", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_newline"}},
+		{Name: "enter", Mode: "insert", When: "composing && pasting", Intent: page.Command{Name: "hub_newline"}},
+		{Name: "enter", Mode: "insert", When: "composing && !pasting", Intent: page.Command{Name: "hub_send"}},
+		{Name: "ctrl+s", Mode: "insert", When: "composing && pasting", Intent: page.Command{Name: "hub_newline"}},
+		{Name: "ctrl+s", Mode: "insert", When: "composing && !pasting", Intent: page.Command{Name: "hub_send"}},
+
+		// Insert mode: Outliner inline task editing
+		{Name: "esc", Mode: "insert", When: "taskEditing", Intent: page.Command{Name: "commit"}},
+		{Name: "enter", Mode: "insert", When: "taskEditing && pasting", Intent: page.Command{Name: "edit_space"}},
+		{Name: "enter", Mode: "insert", When: "taskEditing && !pasting", Intent: page.Command{Name: "commit_and_new"}},
+		{Name: "tab", Mode: "insert", When: "taskEditing", Intent: page.Command{Name: "indent"}},
+		{Name: "backtab", Mode: "insert", When: "taskEditing", Intent: page.Command{Name: "outdent"}},
+	}
+}
+
+func modalKeys() []page.Key {
+	return []page.Key{
+		// Normal mode inside modal
+		{Name: "esc", Mode: "normal", Intent: page.Command{Name: "close"}},
+		{Name: "q", Mode: "normal", Intent: page.Command{Name: "close"}},
+		{Name: "T", Mode: "normal", Intent: page.Command{Name: "close"}},
+		{Name: "i", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "i"}},
+		{Name: "A", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "A"}},
+		{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "enter"}},
+		{Name: "o", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "insert_below"}},
+		{Name: "O", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "insert_above"}},
+		{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "indent"}},
+		{Name: "backtab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "outdent"}},
+		{Name: "e", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "record.set"}},
+		{Name: "d", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "record.delete"}},
+		{Name: "*", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "record.toggle_star"}},
+		{Name: ";", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "ui.actions.open"}},
+		{Name: ":", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "ui.palette.open"}},
+		{Name: "!", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "pane.run_shell"}},
+		{Name: "?", Mode: "normal", Intent: page.Command{Name: "bound", Arg: "ui.help.open"}},
+
+		// Insert mode inside modal
+		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "commit"}},
+		{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Command{Name: "edit_space"}},
+		{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "commit_and_new"}},
+		{Name: "tab", Mode: "insert", Intent: page.Command{Name: "indent"}},
+		{Name: "backtab", Mode: "insert", Intent: page.Command{Name: "outdent"}},
+	}
+}
+
+func (p *Page) Facts(s page.Snapshot) page.Facts {
+	extra := map[string]string{}
+	editing := p.b.isEditing()
+	if editing {
+		extra["taskEditing"] = "true"
+		extra["editID"] = p.b.editingID()
+		extra["editText"] = p.b.editText()
+	}
+	if p.modal {
+		all := allTasks(s)
+		at := p.b.at(len(all))
+		extra["taskIdx"] = strconv.Itoa(at)
+		extra["scroll"] = strconv.Itoa(p.outline.Top())
+		f := page.Facts{Editing: editing, Extra: extra}
+		if editing {
+			f.Caret, f.TextLen = p.b.editCaret()
+		} else {
+			f.Cursor = page.Cursor{At: p.b.rawIdx(), Size: len(all), Chrome: 6, RowHeight: 1}
+		}
+		if len(all) > 0 {
+			f.Focused, f.HasFocused = all[at], true
+		}
+		return f
+	}
+
+	vis := p.visible(s)
+	taskAt := p.b.at(len(vis))
+	split := p.canSplit(s)
+	hubFocused := p.hubFocus && split
+	extra["taskIdx"] = strconv.Itoa(taskAt)
+	extra["scroll"] = strconv.Itoa(p.outline.Top())
+	if split {
+		extra["split"] = "true"
+	}
+	if hubFocused {
+		extra["hubFocus"] = "true"
+	}
+	if p.composing != "" {
+		extra["composing"] = "true"
+		extra["editText"] = p.hubBuf.String()
+	}
+	if p.todayOnly {
+		extra["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
+	}
+
+	f := page.Facts{
+		Editing: p.composing != "" || editing,
+		Extra:   extra,
+	}
+	if p.composing != "" {
+		f.Caret, f.TextLen = p.hubBuf.Cursor(), p.hubBuf.Len()
+	} else if editing {
+		f.Caret, f.TextLen = p.b.editCaret()
+	}
+
+	if hubFocused {
+		f.Insets = true
+		if len(vis) > 0 {
+			tk := vis[taskAt]
+			extra["task"] = tk.ID
+			rows := p.hubRows(tk, s)
+			hubAt := clamp(p.hubIdx, len(rows))
+			f.Cursor = page.Cursor{At: hubAt, Size: len(rows), Chrome: 8, RowHeight: 1}
+			f.Focused, f.HasFocused = tk, true
+			if len(rows) > 0 {
+				f.Focused = rows[hubAt]
+			}
+		} else {
+			f.Cursor = page.Cursor{At: 0, Size: 0, Chrome: 8, RowHeight: 1}
+		}
+		return f
+	}
+
+	f.Cursor = page.Cursor{At: taskAt, Size: len(vis), Chrome: 4, RowHeight: 1}
+	if len(vis) > 0 {
+		f.Focused, f.HasFocused = vis[taskAt], true
+		extra["task"] = vis[taskAt].ID
+	}
+	return f
+}
+
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	switch in := in.(type) {
+	case page.Command:
+		return p.command(in, s)
+	case page.Select:
+		if !p.modal && p.hubFocused(s) {
+			tk, _ := p.hubTask(s)
+			p.hubIdx = clamp(in.Index, len(p.hubRows(tk, s)))
+		} else {
+			p.b.selectAt(in.Index, len(p.visible(s)))
+		}
+	case page.Column:
+		if !p.modal {
+			p.hubFocus = in.Step > 0 && p.canSplit(s)
+		}
+	case page.Window:
+		return p.window(in.Step, s)
+	case page.Show:
+		p.show(in.Record, s)
+	case page.Type:
+		return p.typeRune(in.Rune)
+	case page.Edit:
+		return p.editOp(in.Op, s)
+	case page.Settle:
+		return p.settle(in, s)
+	case page.Created:
+		return p.created(in.Record, s)
+	case page.Finished:
+		return p.finished(in, s)
+	}
+	return nil
+}
+
+func (p *Page) window(step int, s page.Snapshot) []page.Effect {
+	if p.modal {
+		return nil
+	}
+	if step > 0 {
+		p.hubFocus = p.canSplit(s)
+	} else {
+		p.hubFocus = false
+	}
+	return nil
+}
+
+func (p *Page) show(rec domain.Record, s page.Snapshot) {
+	if rec.Ref().IsZero() {
+		return
+	}
+	if rec.Kind == "task" {
+		p.b.selectByID(p.visible(s), rec.ID)
+		return
+	}
+	if !p.modal && p.hubFocused(s) {
+		if tk, ok := p.hubTask(s); ok {
+			for i, row := range p.hubRows(tk, s) {
+				if row.Ref() == rec.Ref() {
+					p.hubIdx = i
+					return
+				}
+			}
+		}
+	}
+}
+
+func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
+	if strings.HasPrefix(c.Name, "task.hub_") {
+		return p.hubAction(c.Name, c.Arg, s)
+	}
+	if taskID, ok := strings.CutPrefix(c.Name, "set_target:"); ok {
+		p.hubTargets[taskID] = c.Arg
+		return nil
+	}
+	switch c.Name {
+	case "esc":
+		if !p.modal && p.hubFocused(s) {
+			p.hubFocus = false
+		}
+	case "close":
+		effects := p.b.commitEdit()
+		return append(effects, page.Close{})
+	case "open_task":
+		p.todayOnly = false
+		p.view = 0
+		p.b.selectByID(allTasks(s), c.Arg)
+	case "select_task":
+		p.b.setRawIdx(c.N)
+	case "focus_hub":
+		p.hubFocus = true
+		p.hubTab = c.N
+		p.hubIdx = 0
+	case "set_today":
+		p.todayOnly = c.Arg != ""
+		p.todayDate = c.Arg
+	case "hub_tab":
+		p.hubTab = cycle(p.hubTab, c.N, len(taskTabs))
+		p.hubIdx = 0
+	case "hub_activate":
+		return p.activateHubRow(s)
+	case "toggle_today":
+		p.todayOnly = !p.todayOnly
+		p.b.setRawIdx(0)
+		if p.todayOnly {
+			return []page.Effect{page.Status{Text: "Tasks filtered to Today (" + cmp.Or(p.todayDate, todayISO(s)) + ")"}}
+		}
+		return []page.Effect{page.Status{Text: "Tasks Today filter cleared"}}
+	case "toggle_expand":
+		if tk, ok := p.hubTask(s); ok {
+			return p.toggleHubSectionExpand(tk, s)
+		}
+	case "edit":
+		return p.startEdit(c.Arg, s)
+	case "insert_below":
+		return p.insertRelative(false, s)
+	case "insert_above":
+		return p.insertRelative(true, s)
+	case "commit":
+		return p.b.commitEdit()
+	case "edit_space":
+		p.b.insertSpace()
+	case "commit_and_new":
+		effects := p.b.commitEdit()
+		for i, ef := range effects {
+			if pt, ok := ef.(page.Patch); ok {
+				pt.Action = "commit_and_new"
+				effects[i] = pt
+				return effects
+			}
+		}
+		return append(effects, p.insertRelative(false, s)...)
+	case "indent":
+		return p.indentInPlace(false, s)
+	case "outdent":
+		return p.indentInPlace(true, s)
+	case "hub_stop":
+		return p.stopHubInput()
+	case "hub_newline":
+		p.hubBuf.InsertText("\n")
+	case "hub_send":
+		return p.sendHubPrompt()
+	case "bound":
+		return []page.Effect{page.Bound{Action: c.Arg}}
+	}
+	return nil
+}
+
+func (p *Page) typeRune(r rune) []page.Effect {
+	if !p.modal && p.composing != "" {
+		p.hubBuf.TypeRune(r)
+		p.hubHistoryIdx = len(p.hubHistory)
+		return nil
+	}
+	if p.b.isEditing() {
+		p.b.typeRune(r)
+	}
+	return nil
+}
+
+func (p *Page) editOp(op string, s page.Snapshot) []page.Effect {
+	if !p.modal && p.composing != "" {
+		if op == "previous" {
+			p.hubHistoryStep(-1)
+			return nil
+		}
+		if op == "next" {
+			p.hubHistoryStep(1)
+			return nil
+		}
+		if p.hubBuf.ApplyReadline(op) {
+			p.hubHistoryIdx = len(p.hubHistory)
+		}
+		return nil
+	}
+	if p.b.isEditing() {
+		if op == "previous" || op == "next" {
+			return nil
+		}
+		if op == "backspace" && p.b.emptyEdit() {
+			return p.b.mergeBlank(p.visible(s))
+		}
+		p.b.applyReadline(op)
+	}
+	return nil
+}
+
+func (p *Page) startEdit(trigger string, s page.Snapshot) []page.Effect {
+	visible := p.visible(s)
+	if len(visible) == 0 {
+		return p.insertRelative(false, s)
+	}
+	return p.b.startEdit(visible[p.b.at(len(visible))], trigger)
+}
+
+func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
+	var effects []page.Effect
+	targetID := ""
+	if p.b.isEditing() && p.b.editingID() != "" {
+		targetID = p.b.editingID()
+		effects = append(effects, page.Patch{
+			Ref:   domain.Ref{Kind: "task", ID: targetID},
+			Props: map[string]any{"title": p.b.editText()},
+		})
+	} else if f := p.Facts(s); f.HasFocused && f.Focused.Kind == "task" {
+		targetID = f.Focused.ID
+	}
+	if targetID == "" {
+		return nil
+	}
+	act := "task.indent"
+	if outdent {
+		act = "task.outdent"
+	}
+	p.b.setPendingFocus(targetID)
+	return append(effects, page.Run{Action: act, Args: map[string]any{"id": targetID}})
+}
+
+func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {
+	visible := p.visible(s)
+	parentID := ""
+	level := 1
+	anchorID := ""
+	if len(visible) > 0 {
+		cur := visible[p.b.at(len(visible))]
+		anchorID = cur.ID
+		parentID = cur.StringProp("parentId")
+		level = max(1, cur.IntProp("level"))
+	}
+	td := ""
+	if !p.modal && p.todayOnly {
+		td = cmp.Or(p.todayDate, todayISO(s))
+	}
+	p.b.setPendingAbove(above)
+	return []page.Effect{page.InsertTask{
+		ParentID:  parentID,
+		AnchorID:  anchorID,
+		TodayDate: td,
+		Level:     level,
+		Above:     above,
+	}}
+}
+
+func (p *Page) created(rec domain.Record, s page.Snapshot) []page.Effect {
+	if !p.modal && p.view >= 2 {
+		p.view = 0
+	}
+	return p.b.beginCreated(p.visible(s), rec.ID)
+}
+
+func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
+	switch in.Action {
+	case "commit_and_new":
+		return p.insertRelative(false, s)
+	case "task.indent", "task.outdent":
+		p.b.applyPendingFocus(p.visible(s))
+	case "task.send_prompt":
+		if in.Err == nil && p.sentTaskID != "" {
+			delete(p.hubDrafts, p.sentTaskID)
+			p.hubBuf.Clear()
+			p.hubHistory = append(p.hubHistory, p.sentText)
+			if p.hubTab != 0 {
+				p.hubTab = 4
+			}
+			if tk, ok := p.hubTask(s); ok {
+				p.hubIdx = max(0, len(p.hubRows(tk, s))-1)
+			}
+		}
+		p.sentTaskID, p.sentText = "", ""
+	}
+	return nil
+}
+
+func (p *Page) settle(in page.Settle, s page.Snapshot) []page.Effect {
+	if p.modal {
+		p.settleModal(in.W, in.H, s)
+		return nil
+	}
+	return p.settleFull(in.W, in.H, in.Covered, s)
+}
+
+func (p *Page) visible(s page.Snapshot) []domain.Record {
+	all := allTasks(s)
+	if p.modal {
+		return all
+	}
+	base := all
+	if p.view != 0 {
+		base = taskViews(base, hubIndex(s))[p.view]
+	}
+	if p.todayOnly {
+		date := cmp.Or(p.todayDate, todayISO(s))
+		return domain.TasksOnDate(all, base, date)
+	}
+	return base
+}
+
+func allTasks(s page.Snapshot) []domain.Record { return slices.Collect(s.Records("task")) }
+func todayISO(s page.Snapshot) string          { return s.Now().Local().Format(domain.DateISO) }
+func clamp(i, n int) int                       { return max(0, min(i, n-1)) }
+func cycle(index, step, n int) int             { return ((index+step)%n + n) % n }
+
+func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effect {
+	idx := hubIndex(s)
+	tasks := p.visible(s)
+	if modalOpen {
+		tasks = allTasks(s)
+	}
+	curIdx := p.b.at(len(tasks))
+	p.b.selectAt(curIdx, len(tasks))
+	split := p.canSplit(s)
+	if !split {
+		p.hubFocus = false
+	}
+	var effects []page.Effect
+	if p.composing != "" && (!split || len(tasks) == 0 || tasks[curIdx].ID != p.composing) {
+		effects = append(effects, p.stopHubInput()...)
+	}
+	bodyH := max(1, h-1)
+	outlineW := w
+	if split {
+		left := max(36, w*42/100)
+		outlineW = left
+		if len(tasks) > 0 {
+			right := render.Rect{X: left, Y: 1, W: w - left, H: bodyH}
+			p.settleHub(right, tasks[curIdx], idx[tasks[curIdx].ID], s)
+		}
+	}
+	if len(tasks) == 0 {
+		p.outline.Reset()
+		return effects
+	}
+	strips := laneStrips(s)
+	outlineRect := render.Rect{W: outlineW, H: bodyH}
+	p.outline.Select(curIdx, len(tasks))
+	p.outline.ScrollHeights(len(tasks), bodyH, func(i int, first bool) int {
+		t := tasks[i]
+		selected := i == curIdx && !modalOpen
+		editing := p.b.editingTask(t.ID) && !modalOpen
+		lay := p.layoutOutlineRow(outlineRect, render.Palette{}, t, idx[t.ID], selected, editing)
+		rh := max(1, len(lay.lines))
+		if !first && t.IntProp("level") <= 1 {
+			rh++
+		}
+		if len(strips[t.ID]) > 0 {
+			rh++
+		}
+		if !split && selected {
+			rh += inlineDotRows(t, s)
+		}
+		return rh
+	})
+	return effects
+}

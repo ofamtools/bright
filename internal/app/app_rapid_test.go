@@ -120,9 +120,9 @@ func (m *appMachine) UnwindWithEsc(t *rapid.T) {
 		t.Fatalf("still trapped in majorMode %q after 4 Esc presses (page=%s, overlay=%s)", ui.majorMode, ui.page, ui.overlay)
 	}
 	hosted, _ := m.app.hostedFacts()
-	if ui.searchEditing || ui.taskEditing || hosted.Editing {
+	if ui.searchEditing || m.app.tasksEditing() || hosted.Editing {
 		t.Fatalf("still trapped in inline edit (search=%v task=%v q=%v) after 4 Esc presses",
-			ui.searchEditing, ui.taskEditing, hosted.Editing)
+			ui.searchEditing, m.app.tasksEditing(), hosted.Editing)
 	}
 }
 

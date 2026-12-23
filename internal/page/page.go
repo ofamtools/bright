@@ -89,6 +89,8 @@ type Snapshot interface {
 	PaneLatestTurn(paneID string) time.Time
 	// LinkedTasks are the task IDs linked to ref by a relation edge.
 	LinkedTasks(ref domain.Ref) []string
+	// TrackedTasks are the task IDs linked to ref by a "tracks" relation edge.
+	TrackedTasks(ref domain.Ref) []string
 	// Replying is the thread that the reply box is open under, if any.
 	Replying() (domain.Ref, bool)
 	// Epoch is the store's change counter, which advances on every write.
@@ -99,6 +101,10 @@ type Snapshot interface {
 	Label(ref domain.Ref) string
 	// Projects are the projects that ref belongs to.
 	Projects(ref domain.Ref) []domain.Record
+	// MainSize is the available main width, screen height, and full screen width.
+	MainSize() (w, h, fullW int)
+	// TaskTree is all tasks in tree order, without search or tag filters.
+	TaskTree() []domain.Record
 }
 
 // Graph is one record's relations (direct and via neighbors) and its change history.

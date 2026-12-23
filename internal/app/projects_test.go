@@ -12,6 +12,8 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page"
+	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 )
@@ -52,7 +54,7 @@ func TestProjectAssignMultiSelectAndCreateFlow(t *testing.T) {
 	a.refreshCacheIfNeeded()
 
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
 
 	// Press '@' to open multi-select project picker for the focused task.
 	sendKeys(a, "@")
@@ -96,12 +98,7 @@ func TestContextAttachPickerAndManyToManyTasksHub(t *testing.T) {
 
 	// From Task Alpha, press `g c`, filter to "Protocol", toggle link, press Enter.
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
-	for i, tk := range a.ui.cache.tasks {
-		if tk.ID == t1.ID {
-			a.ui.taskIdx = i
-		}
-	}
+	a.tell(pageTasks, page.Show{Record: t1})
 	sendKeys(a, "g", "c")
 	if a.ui.overlay != overlayForm || a.ui.form == nil || a.ui.form.dropdown == nil {
 		t.Fatalf("expected context attach picker after 'g c'")
@@ -125,8 +122,22 @@ func TestContextAttachPickerAndManyToManyTasksHub(t *testing.T) {
 	})
 	a.refreshCacheIfNeeded()
 
-	// Verify Tasks Hub `hubIndex()` shows the shared link under BOTH Task Alpha AND Task Beta!
-	idx := a.hubIndex()
+	// Verify Tasks Hub shows the shared link under BOTH Task Alpha AND Task Beta!
+	a.SetSize(160, 42)
+	a.ui.page = pageTasks
+	hubArtifactsFor := func(tk domain.Record) []domain.Record {
+		a.tell(pageTasks, page.Show{Record: tk})
+		a.tell(pageTasks, tasks.FocusHub(3)) // Artifacts tab
+		f := a.tasksFacts()
+		out := make([]domain.Record, 0, f.Cursor.Size)
+		for i := range f.Cursor.Size {
+			a.tell(pageTasks, page.Select{Index: i})
+			if rec, ok := a.focusedRecord(); ok {
+				out = append(out, rec)
+			}
+		}
+		return out
+	}
 	hasRef := func(list []domain.Record, want domain.Ref) bool {
 		for _, r := range list {
 			if r.Ref() == want {
@@ -135,11 +146,11 @@ func TestContextAttachPickerAndManyToManyTasksHub(t *testing.T) {
 		}
 		return false
 	}
-	if !hasRef(idx[t1.ID][2], lnk.Ref()) {
+	if arts := hubArtifactsFor(t1); !hasRef(arts, lnk.Ref()) {
 		t.Errorf("Task Alpha Hub artifacts missing shared M:N link %s", lnk.Ref())
 	}
-	if !hasRef(idx[t2.ID][2], lnk.Ref()) || !hasRef(idx[t2.ID][2], doc.Ref()) {
-		t.Errorf("Task Beta Hub artifacts missing shared M:N link/doc: %+v", idx[t2.ID][2])
+	if arts := hubArtifactsFor(t2); !hasRef(arts, lnk.Ref()) || !hasRef(arts, doc.Ref()) {
+		t.Errorf("Task Beta Hub artifacts missing shared M:N link/doc: %+v", arts)
 	}
 	if !hasRef(a.artifactsForPaneOrTask("", t1.ID), lnk.Ref()) {
 		t.Errorf("artifactsForPaneOrTask missing M:N link for Task Alpha")

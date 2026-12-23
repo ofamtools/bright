@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page/tasks"
 )
 
 func TestRelatePickerStartsWithTop8NounsAndSupportsNestedHLNavigation(t *testing.T) {
@@ -29,7 +30,7 @@ func TestRelatePickerStartsWithTop8NounsAndSupportsNestedHLNavigation(t *testing
 	}
 
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
 	a.refreshCacheIfNeeded()
 
 	// 1. Press `g r` -> opens Relate To modal at Level 1 (Nouns), with default top 8 nouns first!

@@ -84,20 +84,12 @@ func (a *App) inputBuffer() *textedit.Buffer {
 		}
 	case overlayPalette, overlayActions, overlayPicker:
 		return a.ui.overlayBuf
-	case overlayTasks:
-		if a.ui.taskEditing {
-			return a.ui.taskEditBuf
-		}
 	case overlayNone:
 		switch {
 		case a.pageSearching():
 			return nil
 		case a.ui.searchEditing:
 			return a.activeSearchBuf()
-		case a.ui.composingTask != "":
-			return a.ui.taskHubBuf
-		case a.ui.taskEditing:
-			return a.ui.taskEditBuf
 		}
 	}
 	return nil
@@ -105,8 +97,6 @@ func (a *App) inputBuffer() *textedit.Buffer {
 
 func (a *App) afterInput(buf *textedit.Buffer) {
 	switch {
-	case buf == a.ui.taskHubBuf:
-		a.ui.hubHistoryIdx = len(a.ui.hubHistory)
 	case buf == a.ui.overlayBuf:
 		a.ui.overlayIdx = 0
 	case a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer():
@@ -130,15 +120,9 @@ func (a *App) applyReadline(op string) {
 			delta = -1
 		}
 		switch {
-		case buf == a.ui.taskHubBuf:
-			a.hubHistoryStep(delta)
 		case buf == a.ui.overlayBuf || (a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer()):
 			a.moveCursor(delta)
 		}
-		return
-	}
-	if op == "backspace" && buf == a.ui.taskEditBuf && buf.Len() == 0 {
-		a.mergeBlankTask()
 		return
 	}
 	if buf.ApplyReadline(op) {
@@ -208,17 +192,7 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		}
 		return motionTarget{}
 	case overlayTasks:
-		if !u.taskEditing {
-			return list(&a.ui.taskIdx, len(a.ui.cache.tasks), max(1, boxH-6))
-		}
-		return motionTarget{}
-	}
-	if a.hubFocused() {
-		tk, _ := a.hubTask()
-		return list(&u.taskHubIdx, len(a.hubRows(tk)), max(1, body-8))
-	}
-	if a.taskFocusActive() {
-		return list(&a.ui.taskIdx, len(a.visibleTasks()), body-4)
+		return a.modalMotion(overlayTasks, boxH)
 	}
 	switch u.page {
 	case pagePrototypes:
@@ -266,8 +240,6 @@ func (a *App) moveColumn(step int) {
 		return
 	}
 	switch a.ui.page {
-	case pageTasks:
-		a.ui.taskHubFocus = step > 0 && a.hubSplit()
 	case pagePrototypes:
 		a.prototypes.stepSkill(step)
 	default:

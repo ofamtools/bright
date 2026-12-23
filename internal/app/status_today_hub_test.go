@@ -11,6 +11,8 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
+	"bright/internal/page/tasks"
 	"bright/internal/signals"
 )
 
@@ -240,30 +242,27 @@ func TestTodayModeSweepPastDaysSchedulesAndTaskHubExpandableSections(t *testing.
 		t.Fatalf("Tasks page must show ☀ Today indicator")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "Y", Rune: 'Y'})
-	vis := a.visibleTasks()
-	if len(vis) != 1 || vis[0].ID != tkToday.ID {
-		t.Fatalf("Y Today filter expected only tk-today, got %+v", vis)
+	if f := a.tasksFacts(); f.Cursor.Size != 1 || f.Focused.ID != tkToday.ID {
+		t.Fatalf("Y Today filter expected only tk-today, got size=%d focused=%+v", f.Cursor.Size, f.Focused)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "Y", Rune: 'Y'})
 
 	// 3. Task Overview Hub: Artifacts section collapsed shows 4/10; pressing `E` expands to all 10 (plus checklist doc)!
-	a.ui.taskIdx = 0
-	a.ui.taskHubFocus = true
-	a.ui.taskHubTab = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
+	a.tell(pageTasks, tasks.FocusHub(0))
 	a.refreshCacheIfNeeded()
-	tk, _ := a.hubTask()
-	collapsedRows := a.hubRows(tk)
+	collapsedSize := a.tasksFacts().Cursor.Size
 	// Focus an artifact row and press `E` to expand Artifacts & Questions section!
-	for i, r := range collapsedRows {
-		if r.Kind == "document" {
-			a.ui.taskHubIdx = i
+	for i := range collapsedSize {
+		a.tell(pageTasks, page.Select{Index: i})
+		if r, ok := a.focusedRecord(); ok && r.Kind == "document" {
 			break
 		}
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "E", Rune: 'E'})
-	expandedRows := a.hubRows(tk)
-	if len(expandedRows) <= len(collapsedRows)+5 {
-		t.Fatalf("expanding Artifacts section should reveal all 10+ docs: collapsed=%d expanded=%d", len(collapsedRows), len(expandedRows))
+	expandedSize := a.tasksFacts().Cursor.Size
+	if expandedSize <= collapsedSize+5 {
+		t.Fatalf("expanding Artifacts section should reveal all 10+ docs: collapsed=%d expanded=%d", collapsedSize, expandedSize)
 	}
 
 	// 4. Today page (`g y`) & Today modal (`g Y`): browse past day (`h`) -> sees tkPast!
@@ -329,11 +328,11 @@ func TestTaskOverviewArtifactsAndQuestionsWrapDetailsAlignedWithTitle(t *testing
 	a.SetSize(140, 42)
 	a.ui.inspectorOpen = false
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
-	a.ui.taskHubTab = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
+	a.tell(pageTasks, tasks.HubAction("task.hub_cycle_tab", "overview"))
 	a.refreshCacheIfNeeded()
-	if !a.hubSplit() {
-		t.Fatalf("expected hubSplit() == true at 140x42")
+	if a.tasksFacts().Extra["split"] != "true" {
+		t.Fatalf("expected hub split == true at 140x42")
 	}
 
 	var sink bytes.Buffer

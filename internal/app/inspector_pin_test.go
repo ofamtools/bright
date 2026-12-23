@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"bright/internal/keymap"
+	"bright/internal/page/tasks"
 )
 
 func TestInspectorPinFreezesTargetAcrossNavigationAndUnpins(t *testing.T) {
@@ -32,7 +33,7 @@ func TestInspectorPinFreezesTargetAcrossNavigationAndUnpins(t *testing.T) {
 	a.SetSize(160, 42)
 	a.ui.inspectorOpen = true
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
 	a.refreshCacheIfNeeded()
 
 	renderInspector := func() string {

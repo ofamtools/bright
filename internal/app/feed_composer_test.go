@@ -14,6 +14,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/page"
 	"bright/internal/page/feed"
+	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 )
@@ -211,10 +212,8 @@ func TestReplyOnTasksPageThreadOpensBoxWithoutJumpingToFeed(t *testing.T) {
 	a.SetSize(140, 42)
 	a.ui.inspectorOpen = false
 	a.ui.page = pageTasks
-	a.ui.taskIdx = 0
-	a.ui.taskHubFocus = true
-	a.ui.taskHubTab = 4 // Thread tab
-	a.ui.taskHubIdx = 0
+	a.tell(pageTasks, tasks.SelectTask(0))
+	a.tell(pageTasks, tasks.FocusHub(4)) // Thread tab
 	a.refreshCacheIfNeeded()
 
 	rec, ok := a.focusedRecord()

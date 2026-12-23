@@ -8,6 +8,7 @@ import (
 	"bright/internal/page/agents"
 	"bright/internal/page/feed"
 	"bright/internal/page/show"
+	"bright/internal/page/tasks"
 )
 
 // --- Deep-Link Navigation & Dedicated History Stack ---
@@ -17,7 +18,7 @@ func (a *App) currentNavEntry() navEntry {
 	idx := 0
 	switch a.ui.page {
 	case pageTasks:
-		idx = a.ui.taskIdx
+		idx = a.taskCursorIdx()
 	case pageAgents:
 		idx = a.agentPane()
 	default:
@@ -52,7 +53,7 @@ func (a *App) applyNavEntry(e navEntry) {
 	a.ui.page = e.page
 	switch e.page {
 	case pageTasks:
-		a.ui.taskIdx = e.idx
+		a.tell(pageTasks, tasks.SelectTask(e.idx))
 	case pageAgents:
 		a.tell(pageAgents, agents.Pane(e.idx))
 	case pageShow:
@@ -144,15 +145,7 @@ func (a *App) deepLinkRecord(rec domain.Record) {
 	case "question":
 		a.openQuestionsPageFor(rec)
 	case "task":
-		a.ui.page = pageTasks
-		a.ui.taskTodayOnly = false
-		a.ui.taskView = 0
-		for i, tk := range a.ui.cache.tasks {
-			if tk.ID == rec.ID {
-				a.ui.taskIdx = i
-				break
-			}
-		}
+		a.openHostedPage(pageTasks, tasks.Open(rec.ID))
 	default:
 		a.openRecordShow(rec.Ref())
 	}

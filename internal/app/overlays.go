@@ -330,9 +330,6 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.confirm.Draw(a.screen, box, pal)
 		}
 		return
-	case overlayTasks:
-		a.drawTasksModal(box, pal)
-		return
 	case overlayInput:
 		if a.ui.dialog == nil {
 			return
@@ -805,7 +802,11 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		a.handleConfirmKey(k)
 		return
 	case overlayTasks:
-		a.handleTasksModalKey(k)
+		mode := "normal"
+		if a.ui.overlayInsert {
+			mode = "insert"
+		}
+		a.hostedModalKey(overlayTasks, k.Name, mode)
 		return
 	case overlayInput:
 		if a.ui.dialog == nil {
