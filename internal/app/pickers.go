@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/page/config"
 	"bright/internal/page/data"
 )
@@ -322,10 +323,11 @@ func (a *App) openPipelineJumpPicker() {
 		return
 	}
 	items := make([]pickerItem, 0, len(a.ui.cache.pipelines))
-	for i, pl := range a.ui.cache.pipelines {
+	active := a.pipelineChoice("pipeline")
+	for _, pl := range a.ui.cache.pipelines {
 		badge := pl.StringProp("status")
 		col := "violet"
-		if a.ui.page == pagePipelines && clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines)) == i {
+		if a.ui.page == pagePipelines && pl.ID == active {
 			badge = "active"
 			col = "emerald"
 		}
@@ -338,13 +340,9 @@ func (a *App) openPipelineJumpPicker() {
 		})
 	}
 	a.openPicker("Pick Pipeline", "Jump directly to any pipeline (h/l cycles)", items, func(it pickerItem) {
-		a.ui.page = pagePipelines
-		a.ui.pipeFocusSteps = false
-		for i, pl := range a.ui.cache.pipelines {
+		for _, pl := range a.ui.cache.pipelines {
 			if pl.ID == it.id {
-				a.ui.pipeIdx = i
-				a.ui.pipeRunIdx = 0
-				a.ui.pipeStepIdx = 0
+				a.openHostedPage(pagePipelines, page.Show{Record: pl})
 				a.setStatus("Pipeline -> "+pl.Title(), false)
 				return
 			}

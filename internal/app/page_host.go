@@ -15,6 +15,7 @@ import (
 	"bright/internal/page/data"
 	"bright/internal/page/diff"
 	"bright/internal/page/focus"
+	"bright/internal/page/pipelines"
 	"bright/internal/page/questions"
 	"bright/internal/page/schedules"
 	"bright/internal/page/today"
@@ -47,6 +48,7 @@ func newPageHost() *pageHost {
 		pageSchedules: schedules.Spec(),
 		pageCustom:    custom.Spec(),
 		pageDiff:      diff.Spec(),
+		pagePipelines: pipelines.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
@@ -156,6 +158,10 @@ func (d pageSnapshot) Flag(setting string, fallback bool) bool {
 	return d.app.settingBool(setting, fallback)
 }
 
+func (d pageSnapshot) StepRecords(pipe domain.Record) []domain.Record { return d.app.stepRecords(pipe) }
+func (d pageSnapshot) Steps(pipe domain.Record) []page.Step           { return d.app.pipelineSteps(pipe) }
+func (d pageSnapshot) Run(run domain.Record) page.RunInfo             { return d.app.runInfo(run) }
+
 func (a *App) storedRecord(ref domain.Ref) (domain.Record, bool) { return a.reads.record(ref) }
 
 func (a *App) latestRecords(kind string, limit int) []domain.Record {
@@ -179,6 +185,9 @@ func (a *App) tell(id pageID, in page.Intent) bool {
 	p, ok := a.hosted.page(id)
 	if ok {
 		a.do(p, in)
+	}
+	if id == pagePipelines {
+		a.copyPipelineCursor()
 	}
 	return ok
 }
@@ -226,6 +235,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			}
 		case page.Pick:
 			a.openPagePicker(e)
+		case page.Ask:
+			a.actionForm(e.Action, e.Args)
 		case page.UseProfile:
 			a.useProfile(e.ID)
 		}
@@ -436,6 +447,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.links)
 	case "pane":
 		return slices.Values(c.savedPanes)
+	case "pipeline":
+		return slices.Values(c.pipelines)
 	case "pomodoro":
 		return slices.Values(c.pomodoros)
 	case "pr":

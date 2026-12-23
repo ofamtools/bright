@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config and the Today and summary modals have moved, and a page can be shown as a modal. The other pages have not moved.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines and the Today and summary modals have moved, and a page can be shown as a modal. The other pages have not moved.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -73,6 +73,7 @@ A page's own keys are a small table with the same `when` guards as the bindings,
 | `GoTo{page}` | Go to a page |
 | `Form{record}` | Open a record for editing |
 | `Pick{choices, action, …}` | Open a picker, then run an action |
+| `Ask{action, args}` | Open the form of a catalog action |
 | `Close{}` | Close the modal |
 | `Undo{ref, seq, field, all}` | Undo one field, or all of a change set; answers `Undone` |
 | `Reapply{change, values, focus}` | Open the edit form with old values |
@@ -163,13 +164,18 @@ A page can't move while a locked contract test reads or sets its private fields.
 | Custom, Diff | nothing | Moved |
 | Prototypes | nothing | Stays: already encapsulated, needs raw keys and a tick |
 | Data, Config | nothing, since the owner allowed new lookups in `pickers_forms_test.go` | Moved |
-| Pipelines | `pipeIdx`, `pipeFocusSteps`, `cache.pipelines` | No |
+| Pipelines | `pipeIdx`, `pipeRunIdx`, `cache.pipelines` | Moved, with a copy left behind |
 | Feed | `feedIdx`, `App.filteredTurns` | No |
 | Tasks | `taskIdx`, `taskEditing`, `cache.tasks` | No |
 | Agents | `agentWorkspaceTask`, `App.visibleWorkspacePanes` | No |
 | Show | `showRef` | No |
 
-Pipelines is held by `TestPagesLeadWithHumanLabels` and `TestAddStepForm` in `pickers_forms_test.go`. They mostly set fields to reach a page or record, which an intent could do instead. The form, the picker and the input dialog are held the same way.
+Pipelines leaves two things in `internal/app` for `pipelines_manifest_contract_test.go`, which is locked:
+
+- **A copy of two cursors:** the test reads `ui.pipeIdx` and `ui.pipeRunIdx`. `copyPipelineCursor` writes them, and nothing else reads them. Delete all three once the test may ask the page instead.
+- **`pages_pipe_data_cfg.go`:** the test wants `formatSelectedRunHeader` in that file. It now holds what the shell reads for the page, and the page gets the header from `Snapshot.Run`.
+
+The form, the picker and the input dialog are held the same way.
 
 Changing a locked test is the owner's decision.
 

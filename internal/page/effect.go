@@ -63,6 +63,12 @@ type Pick struct {
 // Choice is one row of a Pick. Color is the name of a semantic colour.
 type Choice struct{ ID, Label, Detail, Badge, Color string }
 
+// Ask opens the form of a catalog action with Args filled in.
+type Ask struct {
+	Action string
+	Args   map[string]any
+}
+
 // Undo reverts one Field of change set Seq of a record, or with All the whole set. The page
 // then receives Undone.
 type Undo struct {
@@ -93,6 +99,7 @@ func (GoTo) effect()       {}
 func (Close) effect()      {}
 func (Form) effect()       {}
 func (Pick) effect()       {}
+func (Ask) effect()        {}
 func (Undo) effect()       {}
 func (Reapply) effect()    {}
 func (Back) effect()       {}

@@ -1,0 +1,293 @@
+package pipelines
+
+import (
+	"cmp"
+	"fmt"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+	"bright/internal/vt"
+)
+
+const (
+	runsTop  = 6  // lines above the first run
+	belowRun = 10 // lines kept free below the runs for the steps
+)
+
+func fits(w, h int) bool { return w >= 30 && h >= 10 }
+
+// runLines is the room for runs. It is negative when there is none.
+func runLines(h int) int { return h - runsTop - belowRun }
+
+// shownRuns is how many of n runs are drawn.
+func (p *Page) shownRuns(h, n int) int { return max(0, min(n-p.runRows.Top(), runLines(h))) }
+
+// stepsTop is the number of lines above the first step, with n runs above the steps.
+func (p *Page) stepsTop(h, n int) int {
+	if n == 0 {
+		return runsTop
+	}
+	return runsTop + p.shownRuns(h, n) + 3
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	r, pal := c.Area, c.Palette
+	if !fits(r.W, r.H) {
+		return
+	}
+	padX := r.X + 3
+	contentW := r.W - 6
+	y := r.Y + 1
+
+	pipes := pipelines(s)
+	if len(pipes) == 0 {
+		c.Screen.DrawText(padX, y, contentW, "No pipelines defined yet.", pal.Muted, pal.Bg, 0)
+		return
+	}
+
+	// Pipeline tabs bar (h/l switches between pipelines)
+	pipeIcon, colorName := s.Style("pipeline")
+	pipeCol := pal.SemanticColor(colorName)
+	cur := at(p.pipe, len(pipes))
+	px := padX
+	for i, pipe := range pipes {
+		label := pipeIcon + " " + pipe.Title()
+		if i == cur {
+			px = c.Screen.DrawBadge(px, y, padX+contentW, label, pal.Bg, pipeCol, true) + 2
+		} else {
+			px = c.Screen.DrawTruncated(px, y, 36, label+"  ", pal.Muted, pal.Bg, 0) + 1
+		}
+	}
+	y++
+	selPipe := pipes[cur]
+	c.Screen.DrawTruncated(padX, y, contentW, selPipe.StringProp("description")+"  (h/l pipeline · j/k task run · r run live)", pal.Muted, pal.Bg, vt.AttrItalic)
+	y += 2
+
+	runs, steps := p.runs(s), s.Steps(selPipe)
+	runLabel, runColor := "No runs yet — press r to execute deterministically", pal.Cyan
+	var results []page.StepResult
+	if len(runs) > 0 {
+		p.drawRuns(c, runs, steps, s)
+		run := runs[at(p.run, len(runs))]
+		info := s.Run(run)
+		runLabel, runColor, results = info.Header, pal.SemanticColor(run.StringProp("status")), info.Results
+	}
+
+	y = r.Y + p.stepsTop(r.H, len(runs)) - 2
+	divCol := pal.Border
+	if c.Live && p.stepsFocus {
+		divCol = pal.Focus
+		sx := c.Screen.DrawBadge(padX, y, padX+contentW, "STEPS · FOCUSED", pal.Bg, pal.Focus, true) + 1
+		c.Screen.DrawTruncated(sx, y, contentW-(sx-padX), "o new · A attach existing · e edit · J/K reorder · x detach · d del · tab runs", pal.Text, pal.Bg, vt.AttrBold)
+	} else {
+		c.Screen.DrawTruncated(padX, y, contentW, runLabel+"  (tab edit steps)", runColor, pal.Bg, vt.AttrBold)
+	}
+	c.Screen.DrawHLine(padX, y+1, contentW, divCol, pal.Bg)
+	p.drawSteps(c, y+2, steps, results)
+}
+
+// drawRuns draws the matrix: a row per run, with a cell per step.
+func (p *Page) drawRuns(c page.Canvas, runs []domain.Record, steps []page.Step, s page.Snapshot) {
+	r, pal := c.Area, c.Palette
+	padX, contentW, y := r.X+3, r.W-6, r.Y+4
+	focused := c.Live && !p.stepsFocus
+	if focused {
+		mx := c.Screen.DrawBadge(padX, y, padX+contentW, "FOCUSED", pal.Bg, pal.Focus, true) + 1
+		c.Screen.DrawText(mx, y, contentW-(mx-padX), fmt.Sprintf("TASKS IN PIPELINE (%d) — Multi-Stage Live Matrix", len(runs)), pal.Text, pal.Bg, vt.AttrBold)
+	} else {
+		c.Screen.DrawText(padX, y, contentW, fmt.Sprintf("TASKS IN PIPELINE (%d) — Multi-Stage Live Matrix  (tab to focus)", len(runs)), pal.Muted, pal.Bg, vt.AttrBold)
+	}
+	y++
+
+	// Matrix header row
+	c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+	taskColW := 34
+	if contentW < 95 {
+		taskColW = 24
+	}
+	stateColW := 10
+	c.Screen.DrawText(padX+1+render.StarGutterWidth, y, taskColW-1-render.StarGutterWidth, "TASK", pal.Blue, pal.Surface, vt.AttrBold)
+	c.Screen.DrawText(padX+taskColW, y, stateColW, "STATE", pal.Blue, pal.Surface, vt.AttrBold)
+	stageX := padX + taskColW + stateColW
+	stageColW := 9
+	if len(steps) > 0 && (contentW-taskColW-stateColW)/len(steps) > 6 {
+		stageColW = (contentW - taskColW - stateColW) / len(steps)
+		if stageColW > 11 {
+			stageColW = 11
+		}
+	}
+	for si, st := range steps {
+		if stageX+si*stageColW >= padX+contentW-2 {
+			break
+		}
+		short := fmt.Sprintf("S%d %s", si+1, shortStageWord(st.Name))
+		c.Screen.DrawTruncated(stageX+si*stageColW, y, stageColW-1, short, pal.Cyan, pal.Surface, vt.AttrBold)
+	}
+	y++
+
+	cur, start, rendered := p.runRows.At(len(runs)), p.runRows.Top(), p.shownRuns(r.H, len(runs))
+	for ri := start; ri < start+rendered; ri++ {
+		run := runs[ri]
+		selected := focused && ri == cur
+		bg := pal.Bg
+		if ri%2 == 1 {
+			bg = pal.Surface
+		}
+		if selected {
+			bg = pal.FocusBg
+		}
+		c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Text, bg, 0)
+		if selected {
+			c.Screen.SetCell(padX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+		}
+
+		info := s.Run(run)
+		runSt := run.StringProp("status")
+		runStarred := s.Starred(run)
+		gx := c.Screen.DrawStarGutter(padX+1, y, runStarred, bg, pal)
+		lblFG, lblAttr := render.StarredText(runStarred, pal.Text, vt.AttrBold, pal)
+		c.Screen.DrawTruncated(gx, y, max(8, taskColW-1-render.StarGutterWidth), cmp.Or(info.Task, run.Title()), lblFG, bg, lblAttr)
+		c.Screen.DrawText(padX+taskColW, y, stateColW-1, runSt, pal.SemanticColor(runSt), bg, vt.AttrBold)
+
+		for si := range steps {
+			if stageX+si*stageColW >= padX+contentW-2 {
+				break
+			}
+			sst := "pending"
+			if si < len(info.Results) {
+				sst = info.Results[si].Status
+			}
+			glyph, fg := stageCellStyle(sst, pal)
+			c.Screen.DrawTruncated(stageX+si*stageColW, y, stageColW-1, glyph, fg, bg, vt.AttrBold)
+		}
+		y++
+	}
+	c.Screen.DrawScrollBadge(padX+contentW, r.Y+4, start, rendered, len(runs), pal, pal.Bg)
+}
+
+func (p *Page) drawSteps(c page.Canvas, y int, steps []page.Step, results []page.StepResult) {
+	r, pal := c.Area, c.Palette
+	padX, contentW := r.X+3, r.W-6
+	focused, cur, start := c.Live && p.stepsFocus, p.stepRows.At(len(steps)), p.stepRows.Top()
+	rendered := 0
+	for i := start; i < len(steps); i++ {
+		if y >= r.Y+r.H-1 {
+			break
+		}
+		step := steps[i]
+		rendered++
+		rowBG := pal.Bg
+		if focused && i == cur {
+			rowBG = pal.FocusBg
+			c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Text, rowBG, 0)
+			c.Screen.SetCell(padX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
+		}
+		st := "pending"
+		out := ""
+		dur := ""
+		if i < len(results) {
+			st = results[i].Status
+			out = results[i].Output
+			if results[i].DurationMs > 0 {
+				if results[i].DurationMs >= 1000 {
+					dur = fmt.Sprintf("%.1fs", float64(results[i].DurationMs)/1000.0)
+				} else {
+					dur = fmt.Sprintf("%dms", results[i].DurationMs)
+				}
+			}
+		}
+		glyph, stCol := stageGlyphOnly(st, pal)
+		kindCol := pal.Blue
+		switch step.Kind {
+		case "agent":
+			kindCol = pal.Violet
+		case "gate":
+			kindCol = pal.Amber
+		case "record":
+			kindCol = pal.Emerald
+		}
+
+		gx := c.Screen.DrawStarGutter(padX+1, y, step.Starred, rowBG, pal)
+		x := c.Screen.DrawText(gx, y, 2, glyph, stCol, rowBG, vt.AttrBold)
+		x = c.Screen.DrawText(x+1, y, 4, fmt.Sprintf("%2d. ", i+1), pal.Muted, rowBG, vt.AttrBold)
+		badge := strings.ToUpper(step.Kind)
+		if step.Kind == "agent" && step.Harness != "" {
+			badge = strings.ToUpper(step.Harness)
+		}
+		x = c.Screen.DrawBadge(x, y, padX+contentW, badge, pal.Bg, kindCol, true) + 1
+		stepFG, stepAttr := render.StarredText(step.Starred, pal.Text, vt.AttrBold, pal)
+		x = c.Screen.DrawTruncated(x, y, 26, cleanStepName(step.Name), stepFG, rowBG, stepAttr) + 1
+		if dur != "" {
+			x = c.Screen.DrawText(x, y, 7, dur+" ", pal.Muted, rowBG, 0)
+		}
+		c.Screen.DrawTruncated(x, y, padX+contentW-x, strings.ReplaceAll(cmp.Or(out, step.Detail), "\n", " · "), pal.TextDim, rowBG, 0)
+		y++
+	}
+	c.Screen.DrawScrollBadge(padX+contentW, r.Y+r.H-1, start, rendered, len(steps), pal, pal.Bg)
+}
+
+func cleanStepName(name string) string {
+	cleaned := strings.TrimSpace(name)
+	if idx := strings.Index(cleaned, ". "); idx > 0 && idx < 4 {
+		allDigits := true
+		for i := 0; i < idx; i++ {
+			if cleaned[i] < '0' || cleaned[i] > '9' {
+				allDigits = false
+				break
+			}
+		}
+		if allDigits {
+			return strings.TrimSpace(cleaned[idx+2:])
+		}
+	}
+	return cleaned
+}
+
+func shortStageWord(name string) string {
+	cleaned := cleanStepName(name)
+	fields := strings.Fields(cleaned)
+	if len(fields) == 0 {
+		return ""
+	}
+	w := fields[0]
+	if len(w) > 5 {
+		w = w[:5]
+	}
+	return w
+}
+
+func stageCellStyle(st string, pal render.Palette) (string, vt.Color) {
+	switch st {
+	case "passed":
+		return "✓ done", pal.Emerald
+	case "running":
+		return "● run", pal.Amber
+	case "needs_input":
+		return "? gate", pal.Focus
+	case "queued":
+		return "◷ prep", pal.Cyan
+	case "cancelled":
+		return "⊘ stop", pal.Muted
+	case "failed":
+		return "✗ fail", pal.Rose
+	default:
+		return "· wait", pal.Muted
+	}
+}
+
+func stageGlyphOnly(st string, pal render.Palette) (string, vt.Color) {
+	switch st {
+	case "passed":
+		return "✓", pal.Emerald
+	case "running":
+		return "●", pal.Amber
+	case "queued":
+		return "◷", pal.Cyan
+	case "failed":
+		return "✗", pal.Rose
+	default:
+		return "○", pal.Muted
+	}
+}

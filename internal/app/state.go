@@ -12,7 +12,6 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
-	"bright/internal/pipeline"
 	"bright/internal/render"
 	"bright/internal/store"
 	"bright/internal/textedit"
@@ -256,7 +255,7 @@ type uiState struct {
 	copyMode           *copyModeState
 	muxLayout          string // grid, columns, stack, focus
 
-	// Tasks, Pipelines (with focusable first-class steps), Data, Config, Questions
+	// Tasks, and the copies made by copyPipelineCursor
 	taskHubFocus                     bool
 	taskView, taskHubTab, taskHubIdx int
 	hubExpandedSec                   [4]bool
@@ -269,16 +268,14 @@ type uiState struct {
 	hubHistoryIdx                    int
 	hubScratch                       string
 
-	taskIdx        int
-	pipeIdx        int
-	pipeRunIdx     int
-	pipeFocusSteps bool
-	pipeStepIdx    int
-	showRef        domain.Ref
-	showStack      []domain.Ref
-	showPrevPage   pageID
-	showIdx        int
-	scrolls        map[string]int
+	taskIdx      int
+	pipeIdx      int
+	pipeRunIdx   int
+	showRef      domain.Ref
+	showStack    []domain.Ref
+	showPrevPage pageID
+	showIdx      int
+	scrolls      map[string]int
 
 	// Single reusable overlay
 	overlay       overlayKind
@@ -1186,18 +1183,6 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 	return out
 }
 
-func (a *App) stepsForSelectedPipeline() []domain.Record {
-	if len(a.ui.cache.pipelines) == 0 {
-		return nil
-	}
-	selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
-	recs, err := pipeline.LoadStepRecords(context.Background(), a.store, selPipe)
-	if err != nil {
-		return nil
-	}
-	return recs
-}
-
 func (a *App) focusedRecord() (domain.Record, bool) {
 	if a.tasksModalOpen() {
 		if len(a.ui.cache.tasks) == 0 {
@@ -1241,17 +1226,6 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 			}
 		}
 		return tk, ok
-	case pagePipelines:
-		if a.ui.pipeFocusSteps {
-			steps := a.stepsForSelectedPipeline()
-			if len(steps) > 0 {
-				return steps[clampIdx(a.ui.pipeStepIdx, len(steps))], true
-			}
-		}
-		if len(a.ui.cache.pipelines) == 0 {
-			return domain.Record{}, false
-		}
-		return a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))], true
 	case pageShow:
 		return a.showFocusedRecord()
 	}
@@ -1317,23 +1291,6 @@ func paneToRecord(p mux.PaneInfo) domain.Record {
 
 func (a *App) taskFocusActive() bool {
 	return a.tasksModalOpen() || (a.ui.overlay == overlayNone && a.ui.page == pageTasks && !a.hubFocused())
-}
-
-func (a *App) runsForSelectedPipeline() []domain.Record {
-	if len(a.ui.cache.pipelines) == 0 {
-		return nil
-	}
-	selPipe := a.ui.cache.pipelines[clampIdx(a.ui.pipeIdx, len(a.ui.cache.pipelines))]
-	var out []domain.Record
-	for _, r := range a.ui.cache.runs {
-		if r.StringProp("pipelineId") == selPipe.ID {
-			out = append(out, r)
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return out[i].ID < out[j].ID
-	})
-	return out
 }
 
 func orderTaskTree(tasks []domain.Record) []domain.Record {
