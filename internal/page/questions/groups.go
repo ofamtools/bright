@@ -23,7 +23,7 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 	needle := strings.ToLower(strings.TrimSpace(s.Search()))
 
 	var matching []domain.Record
-	for q := range s.Questions() {
+	for q := range s.Records("question") {
 		st := q.StringProp("status")
 		switch filter {
 		case "open":

@@ -4,6 +4,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
@@ -50,10 +51,20 @@ type pageSnapshot struct{ app *App }
 
 func newPageSnapshot(a *App) pageSnapshot { return pageSnapshot{app: a} }
 
-func (d pageSnapshot) Questions() iter.Seq[domain.Record] { return d.app.questionRecords() }
-func (d pageSnapshot) TaskTitle(id string) string         { return d.app.taskTitleByID(id) }
-func (d pageSnapshot) PaneTitle(id string) string         { return d.app.paneTitleByID(id) }
-func (d pageSnapshot) Search() string                     { return d.app.pageSearch() }
+func (d pageSnapshot) Now() time.Time                 { return time.Now() }
+func (d pageSnapshot) Starred(rec domain.Record) bool { return d.app.isRecordStarred(rec) }
+func (d pageSnapshot) TaskTitle(id string) string     { return d.app.taskTitleByID(id) }
+func (d pageSnapshot) PaneTitle(id string) string     { return d.app.paneTitleByID(id) }
+func (d pageSnapshot) Search() string                 { return d.app.pageSearch() }
+
+func (d pageSnapshot) Records(kind string) iter.Seq[domain.Record] {
+	return d.app.cachedRecords(kind)
+}
+
+func (d pageSnapshot) Style(kind string) (icon, color string) {
+	icon, _, color = d.app.nounStyle(kind, render.Palette{})
+	return icon, color
+}
 
 func (d pageSnapshot) Flag(setting string, fallback bool) bool {
 	return d.app.settingBool(setting, fallback)
@@ -139,7 +150,21 @@ func (a *App) openQuestionsPageFor(rec domain.Record) {
 // The rest reads uiState directly, which the encapsulation gate counts as debt, until the
 // shell's own state is split out of it.
 
-func (a *App) questionRecords() iter.Seq[domain.Record] { return slices.Values(a.ui.cache.questions) }
+// cachedRecords is the loaded list of one noun. Add a noun here when a page needs it.
+func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
+	c := a.ui.cache
+	switch kind {
+	case "question":
+		return slices.Values(c.questions)
+	case "service":
+		return slices.Values(c.services)
+	case "task":
+		return slices.Values(c.tasks)
+	case "turn":
+		return slices.Values(c.turns)
+	}
+	panic("page snapshot: no cached list for noun " + kind)
+}
 
 func (a *App) pageSearch() string { return a.ui.searchBuf.String() }
 

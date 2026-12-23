@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. The other pages have not moved.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: the parts that Today, Schedules and Focus share are ready. The other pages have not moved.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -131,12 +131,44 @@ The family rules want pages described as data, not drawn by code. This move does
 
 I'd keep `Draw` as code during the move, then convert one page at a time. Changing the structure and the renderer together makes a regression hard to trace.
 
+## Pages held in place by locked tests
+
+A page can't move while a locked contract test reads or sets its private fields. Checked with the type checker on 2026-12-23, against the lists in `docs/locked-files-*.json`:
+
+| Page | Locked tests use | Can move |
+|---|---|---|
+| Today, Schedules, Focus | nothing | Yes |
+| Custom, Diff, Prototypes | nothing | Yes |
+| Data | `dataSidebar`, `dataKindIdx`, `dataRowIdx`, `cache.dataRows`, `App.dataKinds` | No |
+| Config | `cfgTabIdx` | No |
+| Pipelines | `pipeIdx`, `pipeFocusSteps`, `cache.pipelines` | No |
+| Feed | `feedIdx`, `App.filteredTurns` | No |
+| Tasks | `taskIdx`, `taskEditing`, `cache.tasks` | No |
+| Agents | `agentWorkspaceTask`, `App.visibleWorkspacePanes` | No |
+| Show | `showRef` | No |
+
+Data, Config and Pipelines are held by one file, `pickers_forms_test.go`: its `focus` helper, `TestPagesLeadWithHumanLabels` and `TestAddStepForm`. They mostly set fields to reach a page or record, which key presses could do instead. The form, the picker and the input dialog are held the same way.
+
+Changing a locked test is the owner's decision.
+
+## How to move a page
+
+1. Make `internal/page/<name>` with a private `Page` struct, `Spec()` and the page's key table. Copy the shape of `questions`.
+2. Give each cursor and scroll position a `list.List`. Fit them in `Do(Settle)`, never in `Draw`.
+3. Read data with `Snapshot.Records(kind)`. If the noun is missing, add one `case` in `cachedRecords` (`internal/app/page_host.go`). Add a new `Snapshot` method only for something that isn't a list of records.
+4. Turn each call into `App` into an `Effect`. Add the effect to `effect.go` and its one case to `tell`.
+5. Register the page in `newPageHost`. Delete its cases in `app.go`, `motions.go` and `state.go`, its `uiState` fields and its old file.
+6. Send outside uses through an intent, the way `openQuestionsPageFor` does.
+7. Test with plain data: a snapshot and intents in, effects out.
+8. Compare frames with the old code, register the struct in `stateful_structs.go`, and lower `access_debt.json`.
+
 ## Order of work
 
 | Step | What | Can run in parallel |
 |---|---|---|
 | 1 | Interface, shell, `Snapshot`, `List`, Questions | No |
-| 2 | The other pages, one agent each | Mostly |
+| 2 | The pages no locked test holds, one agent each | Mostly |
+| 2b | The held pages, once their locked tests can change | Mostly |
 | 3 | Dialogs into the modal stack | Mostly |
 | 4 | Delete `access_debt.json` | No |
 

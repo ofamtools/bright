@@ -63,26 +63,14 @@ func (a *App) projectLabelForRecord(rec domain.Record) (string, string) {
 }
 
 func (a *App) runningServices() []domain.Record {
-	var out []domain.Record
-	for _, s := range a.ui.cache.services {
-		if strings.EqualFold(s.StringProp("status"), "running") {
-			out = append(out, s)
-		}
-	}
-	return out
+	return domain.RunningServices(a.cachedRecords("service"))
 }
 
 func (a *App) runningServicesForPane(paneID string) []domain.Record {
 	if paneID == "" {
 		return nil
 	}
-	var out []domain.Record
-	for _, s := range a.ui.cache.services {
-		if s.StringProp("paneId") == paneID && strings.EqualFold(s.StringProp("status"), "running") {
-			out = append(out, s)
-		}
-	}
-	return out
+	return slices.DeleteFunc(a.runningServices(), func(s domain.Record) bool { return s.StringProp("paneId") != paneID })
 }
 
 // focusItems constructs the Status Update list grouped hierarchically by

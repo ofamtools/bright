@@ -14,41 +14,13 @@ import (
 )
 
 func todayISO() string {
-	return time.Now().Local().Format("2006-01-02")
+	return time.Now().Local().Format(domain.DateISO)
 }
 
-func taskDates(tk domain.Record) []string {
-	seen := map[string]bool{}
-	var out []string
-	add := func(d string) {
-		d = strings.TrimSpace(d)
-		if d != "" && !seen[d] {
-			seen[d] = true
-			out = append(out, d)
-		}
-	}
-	add(tk.StringProp("todayDate"))
-	switch raw := tk.Props["todayHistory"].(type) {
-	case []string:
-		for _, s := range raw {
-			add(s)
-		}
-	case []any:
-		for _, item := range raw {
-			add(domain.FormatValue(item))
-		}
-	}
-	return out
-}
+func taskDates(tk domain.Record) []string { return domain.TaskDates(tk) }
 
 func taskOnDate(tk domain.Record, date string) bool {
-	if date == "" {
-		date = todayISO()
-	}
-	if tk.StringProp("todayDate") == date {
-		return true
-	}
-	return slices.Contains(taskDates(tk), date)
+	return domain.TaskOnDate(tk, cmp.Or(date, todayISO()))
 }
 
 // availableTodayDates returns all dates that have Today lists (sorted newest-first,
@@ -98,10 +70,8 @@ func (a *App) stepTodayDate(delta int) {
 }
 
 func (a *App) todayTasksForDate(date string) []domain.Record {
-	if date == "" {
-		date = todayISO()
-	}
-	return tasksWithTodayAncestors(a.ui.cache.tasks, a.ui.cache.tasks, date)
+	tasks := a.ui.cache.tasks
+	return domain.TasksOnDate(tasks, tasks, cmp.Or(date, todayISO()))
 }
 
 func (a *App) computeTodayProgressForTask(tk domain.Record) domain.TodayTaskProgress {
