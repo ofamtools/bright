@@ -262,9 +262,6 @@ func (a *App) tell(id pageID, in page.Intent) bool {
 	if ok {
 		a.do(p, in)
 	}
-	if id == pagePipelines {
-		a.copyPipelineCursor()
-	}
 	return ok
 }
 

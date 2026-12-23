@@ -156,10 +156,7 @@ type uiState struct {
 	// Terminal layout
 	muxLayout string // grid, columns, stack, focus
 
-	// Copies made by copyPipelineCursor
-	pipeIdx    int
-	pipeRunIdx int
-	scrolls    map[string]int
+	scrolls map[string]int
 
 	// Single reusable overlay
 	overlay       overlayKind

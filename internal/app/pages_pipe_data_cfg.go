@@ -122,13 +122,3 @@ func (a *App) selectedPipeline() (domain.Record, bool) {
 	}
 	return domain.Record{}, false
 }
-
-// copyPipelineCursor exists only for pipelines_manifest_contract_test.go, which is locked
-// and reads these two fields. Nothing else may read them.
-func (a *App) copyPipelineCursor() {
-	f, _ := a.factsOf(pagePipelines)
-	a.ui.pipeIdx = slices.IndexFunc(a.ui.cache.pipelines, func(p domain.Record) bool { return p.ID == f.Extra["pipeline"] })
-	if f.Extra["focus"] == "runs" {
-		a.ui.pipeRunIdx = f.Cursor.At
-	}
-}

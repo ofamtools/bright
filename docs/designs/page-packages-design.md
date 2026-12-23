@@ -181,13 +181,10 @@ A page can't move while a locked contract test reads or sets its private fields.
 | Tasks | nothing, since the owner allowed new lookups in `tasks_hub_contract_test.go` and `dots_ui_contract_test.go` | Moved |
 | Agents | nothing, since the owner allowed new lookups. `App.visibleWorkspacePanes` and `muxLayout` stay in the shell | Moved |
 | Show | nothing, since the owner allowed new lookups in `dots_ui_contract_test.go` and `tasks_hub_contract_test.go` | Moved |
-| Input, Picker, Form | `encapsulation_contract_test.go` checks `recordForm`, `formDropdown`, `formDraft` declarations | Moved (`internal/page/{input,picker,form}`), leaving 3 empty struct stubs |
+| Input, Picker, Form | `encapsulation_contract_test.go` watches the form's `Page` and `Dropdown` | Moved (`internal/page/{input,picker,form}`) |
 
-The dialogs leave three empty struct stubs (`recordForm` and `formDropdown` in `internal/app/form.go`, `formDraft` in `internal/app/forms.go`) with zero uses and zero access debt so the locked `internal/archtest/encapsulation_contract_test.go` still finds their declarations. Delete them once that contract test updates.
+Pipelines leaves one thing in `internal/app` for `pipelines_manifest_contract_test.go`, which is locked:
 
-Pipelines leaves two things in `internal/app` for `pipelines_manifest_contract_test.go`, which is locked:
-
-- **A copy of two cursors:** the test reads `ui.pipeIdx` and `ui.pipeRunIdx`. `copyPipelineCursor` writes them, and nothing else reads them. Delete all three once the test may ask the page instead.
 - **`pages_pipe_data_cfg.go`:** the test wants `formatSelectedRunHeader` in that file. It now holds what the shell reads for the page, and the page gets the header from `Snapshot.Run`.
 
 The form, the picker and the input dialog have moved now that state lookups in `pickers_forms_test.go` and `dropdown_boundary_test.go` may change.
