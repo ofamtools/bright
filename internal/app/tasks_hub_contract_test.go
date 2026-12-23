@@ -1204,7 +1204,7 @@ func TestTargetPickerRoutesPrompts(t *testing.T) {
 	var order []string
 	for _, it := range u.choices() {
 		for _, name := range []string{"Architect", "Reviewer", "New ", "Sidekick", "Departed"} {
-			if strings.HasPrefix(strings.TrimSpace(it.label), name) {
+			if strings.HasPrefix(strings.TrimSpace(it.Label), name) {
 				order = append(order, strings.TrimSpace(name))
 			}
 		}

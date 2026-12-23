@@ -79,6 +79,8 @@ type Snapshot interface {
 	Steps(pipe domain.Record) []Step
 	// Run describes a pipeline run.
 	Run(run domain.Record) RunInfo
+	// FilterMode is the modal filter mode: fuzzy, substring or regex.
+	FilterMode() string
 	// RecentLines is the last n non-empty terminal lines of a live pane.
 	RecentLines(paneID string, n int) []string
 	// ChildPanes are the non-archived side-panes whose parent is paneID, shells and live first.

@@ -187,6 +187,27 @@ func Truncate(s string, max int) string {
 	return string(r[:max]) + "…"
 }
 
+// WindowLine slices a single-line input around its cursor so long text scrolls horizontally.
+func WindowLine(text string, cursor, width int) (string, int) {
+	if width < 2 {
+		return "", 0
+	}
+	runes := []rune(text)
+	cursor = max(0, min(cursor, len(runes)))
+	if len(runes) < width {
+		return string(runes), cursor
+	}
+	start := 0
+	if cursor >= width-1 {
+		start = cursor - (width - 2)
+	}
+	if start+width > len(runes)+1 {
+		start = max(0, len(runes)+1-width)
+	}
+	end := min(len(runes), start+width)
+	return string(runes[start:end]), cursor - start
+}
+
 // Clock shows a local time of day, or a dash for no time.
 func Clock(t time.Time) string {
 	if t.IsZero() {

@@ -78,7 +78,7 @@ func (a *App) inputBuffer() *textedit.Buffer {
 				return a.ui.form.editBuf
 			}
 		}
-	case overlayPalette, overlayActions, overlayPicker:
+	case overlayPalette, overlayActions:
 		return a.ui.overlayBuf
 	case overlayNone:
 		switch {
@@ -175,8 +175,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return list(&a.ui.overlayIdx, len(a.overlayActionsList(facts)), max(1, boxH-10))
 	case overlayHelp:
 		return list(&a.ui.overlayIdx, len(a.helpBindings(facts)), max(1, boxH-9))
-	case overlayPicker:
-		return list(&a.ui.overlayIdx, len(a.filteredPickerItems()), max(1, boxH-10))
 	case overlayConfirm:
 		if a.confirm != nil {
 			return motionTarget{get: a.confirm.Choice, set: a.confirm.SetChoice, size: 2, rows: 2, cols: 1}
@@ -211,14 +209,6 @@ func (a *App) selectIndex(t motionTarget, idx int) {
 func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
 
 func (a *App) moveColumn(step int) {
-	if a.ui.overlay == overlayPicker && a.ui.picker != nil && !a.ui.overlayInsert {
-		if step > 0 {
-			a.drillPicker(false)
-		} else if step < 0 {
-			a.popPicker()
-		}
-		return
-	}
 	if a.ui.overlay == overlayForm && a.ui.form != nil && a.ui.form.dropdown == nil && !a.ui.form.editingText {
 		a.adjustField(step)
 		return

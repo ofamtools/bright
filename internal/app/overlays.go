@@ -229,55 +229,13 @@ func wrapMultiline(text string, width int) []string { return render.Wrap(text, w
 // windowLine slices a single-line input buffer around its cursor so long queries
 // scroll smoothly horizontally instead of hiding characters past width.
 func windowLine(text string, cursor, width int) (string, int) {
-	if width < 2 {
-		return "", 0
-	}
-	runes := []rune(text)
-	if cursor < 0 {
-		cursor = 0
-	}
-	if cursor > len(runes) {
-		cursor = len(runes)
-	}
-	if len(runes) < width {
-		return string(runes), cursor
-	}
-	start := 0
-	if cursor >= width-1 {
-		start = cursor - (width - 2)
-	}
-	if start+width > len(runes)+1 {
-		start = max(0, len(runes)+1-width)
-	}
-	end := min(len(runes), start+width)
-	return string(runes[start:end]), cursor - start
+	return render.WindowLine(text, cursor, width)
 }
 
 // drawModalPreview draws a separated wrapped detail pane at the bottom of a modal
 // so the focused item's full text, detail, or description is always viewable.
 func (a *App) drawModalPreview(x, y, w, h int, heading string, lines []string, pal render.Palette) {
-	if h < 2 || w < 10 {
-		return
-	}
-	a.screen.DrawHLine(x, y, w, pal.Border, pal.Surface)
-	if heading != "" {
-		a.screen.DrawTruncated(x+1, y, max(w-2, 4), " "+heading+" ", pal.Blue, pal.Surface, vt.AttrBold)
-	}
-	avail := h - 1
-	for i := 0; i < avail && i < len(lines); i++ {
-		fg := pal.TextDim
-		var attrs vt.Attr
-		if i == 0 {
-			fg = pal.Text
-			attrs = vt.AttrBold
-		}
-		line := lines[i]
-		if i == avail-1 && len(lines) > avail {
-			more := fmt.Sprintf(" (+%d more lines)", len(lines)-avail)
-			line = truncateTitle(line, max(w-len(more), 4)) + more
-		}
-		a.screen.DrawTruncated(x, y+1+i, w, line, fg, pal.Surface, attrs)
-	}
+	a.screen.DrawModalPreview(x, y, w, h, heading, lines, pal)
 }
 
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
@@ -377,105 +335,6 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter run · esc close", pal.Muted, pal.Surface, 0)
 		}
 
-	case overlayPicker:
-		if a.ui.picker == nil {
-			return
-		}
-		filtered := a.filteredPickerItems()
-		title := fmt.Sprintf("%s  (%d / %d)", a.ui.picker.title, len(filtered), len(a.ui.picker.items))
-		titleLines := wrapMultiline(title, max(iw-14, 16))
-		if len(titleLines) > 2 {
-			titleLines = titleLines[:2]
-		}
-		for _, tl := range titleLines {
-			a.screen.DrawText(x, y, iw, tl, pal.Accent, pal.Surface, vt.AttrBold)
-			y++
-		}
-		a.drawModalFilterBar(x, y, iw, "INSERT", a.ui.overlayInsert, a.ui.overlayBuf, pal)
-		y += 2
-
-		cur := clampIdx(a.ui.overlayIdx, len(filtered))
-		previewH := 0
-		if box.H >= 15 && len(filtered) > 0 {
-			previewH = 4
-		}
-		maxRows := max(1, footerY-y-previewH)
-		start := 0
-		if cur >= maxRows {
-			start = cur - maxRows + 1
-		}
-		if len(filtered) == 0 {
-			msg := "No matching items."
-			if a.ui.picker != nil && len(a.ui.picker.createKinds) > 0 {
-				msg = createEmptyHint(msg, a.ui.picker.createKinds, a.ui.overlayBuf.String())
-			}
-			a.screen.DrawTruncated(x+1, y, iw-2, msg, pal.Muted, pal.Surface, vt.AttrItalic)
-		}
-		rendered := 0
-		for i := start; i < len(filtered) && i < start+maxRows; i++ {
-			it := filtered[i]
-			rendered++
-			bg := pal.Surface
-			if i == cur {
-				bg = pal.FocusBg
-				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
-				a.screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-			}
-			col := pal.SemanticColor(it.color)
-			lx := x + 2
-			if it.badge != "" {
-				lx = a.screen.DrawText(lx, y, 16, it.badge+" ", col, bg, vt.AttrBold)
-			}
-			detailW := 0
-			if it.detail != "" {
-				detailW = min(36, iw/3)
-			}
-			lblW := max(iw-(lx-x)-detailW-1, 10)
-			a.screen.DrawTruncated(lx, y, lblW, it.label, pal.Text, bg, vt.AttrBold)
-			if detailW > 0 {
-				a.screen.DrawTruncated(x+iw-detailW, y, detailW, it.detail, pal.Muted, bg, 0)
-			}
-			y++
-		}
-		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(filtered), pal, pal.Surface)
-		if previewH > 0 {
-			it := filtered[cur]
-			head := "SELECTED"
-			if it.badge != "" {
-				head = it.badge
-			}
-			var plines []string
-			plines = append(plines, wrapMultiline(it.label, iw)...)
-			if it.detail != "" {
-				plines = append(plines, wrapMultiline(it.detail, iw)...)
-			}
-			a.drawModalPreview(x, footerY-previewH, iw, previewH, head, plines, pal)
-		}
-		if a.ui.overlayInsert {
-			footer := "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter select · esc normal"
-			if a.ui.picker != nil && (a.ui.picker.canDrill || a.ui.picker.parent != nil) {
-				footer = "type filter · ctrl+r mode · ↑↓/ctrl+n/p · enter open · esc normal (h/l nav)"
-			}
-			if a.ui.picker != nil {
-				footer += createFooterSuffix(a.ui.picker.createKinds, true)
-			}
-			a.screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
-		} else {
-			footer := "j/k/gg/G move · i or / filter · m/ctrl+r mode · enter select · esc close"
-			if a.ui.picker != nil {
-				switch {
-				case a.ui.picker.canDrill && a.ui.picker.parent != nil:
-					footer = "j/k move · l/enter open · h back · i or / filter · m mode · esc close"
-				case a.ui.picker.canDrill:
-					footer = "j/k move · l/enter open · i or / filter · m mode · esc close"
-				case a.ui.picker.parent != nil:
-					footer = "j/k move · enter select · h back · i or / filter · m mode · esc close"
-				}
-				footer += createFooterSuffix(a.ui.picker.createKinds, false)
-			}
-			a.screen.DrawTruncated(x, footerY, iw, footer, pal.Muted, pal.Surface, 0)
-		}
-
 	case overlayHelp:
 		facts.MajorMode = a.ui.majorMode
 		a.screen.DrawTruncated(x, y, iw-14, "Contextual Help — Active Major & Emacs Minor Modes (?)", pal.Accent, pal.Surface, vt.AttrBold)
@@ -556,93 +415,6 @@ func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
 	return filtered
 }
 
-func (a *App) openPicker(title, hint string, items []pickerItem, onSelect func(pickerItem)) {
-	a.ui.overlay = overlayPicker
-	a.ui.overlayInsert = true
-	a.ui.overlayBuf.Clear()
-	a.ui.overlayIdx = 0
-	a.ui.picker = &pickerDialog{
-		title:    title,
-		hint:     hint,
-		items:    items,
-		onSelect: onSelect,
-	}
-}
-
-func (a *App) openDrillPicker(title, hint string, items []pickerItem, onDrill func(pickerItem)) {
-	a.openPicker(title, hint, items, onDrill)
-	if a.ui.picker != nil {
-		a.ui.picker.canDrill = true
-	}
-}
-
-func (a *App) pushPicker(title, hint string, items []pickerItem, canDrill bool, keepInsert bool, onSelect func(pickerItem)) {
-	parent := a.ui.picker
-	parentQ := a.ui.overlayBuf.String()
-	parentIx := a.ui.overlayIdx
-	nested := false
-	if parent != nil {
-		nested = parent.nested
-	}
-	a.ui.overlay = overlayPicker
-	a.ui.overlayInsert = keepInsert
-	a.ui.overlayBuf.Clear()
-	a.ui.overlayIdx = 0
-	a.ui.picker = &pickerDialog{
-		title:    title,
-		hint:     hint,
-		items:    items,
-		onSelect: onSelect,
-		nested:   nested,
-		parent:   parent,
-		parentQ:  parentQ,
-		parentIx: parentIx,
-		canDrill: canDrill,
-	}
-}
-
-func (a *App) drillPicker(keepInsert bool) bool {
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil || !a.ui.picker.canDrill {
-		return false
-	}
-	items := a.filteredPickerItems()
-	if len(items) == 0 {
-		return false
-	}
-	chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
-	prev := a.ui.picker
-	fn := prev.onSelect
-	if fn == nil {
-		return false
-	}
-	a.ui.overlayInsert = keepInsert
-	fn(chosen)
-	if a.ui.overlay == overlayPicker && a.ui.picker != nil && a.ui.picker != prev {
-		a.ui.overlayInsert = keepInsert
-	}
-	return true
-}
-
-func (a *App) popPicker() bool {
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil || a.ui.picker.parent == nil {
-		return false
-	}
-	cur := a.ui.picker
-	a.ui.picker = cur.parent
-	a.ui.overlayBuf.Set(cur.parentQ)
-	a.ui.overlayBuf.ClampNormal()
-	a.ui.overlayIdx = clampIdx(cur.parentIx, len(a.filteredPickerItems()))
-	a.ui.overlayInsert = false
-	return true
-}
-
-func (a *App) filteredPickerItems() []pickerItem {
-	if a.ui.picker == nil {
-		return nil
-	}
-	return filterPickerItemsWithMode(a.ui.picker.items, a.activeModalFilterMode(), a.ui.overlayBuf.String())
-}
-
 func fuzzySubseq(hay, needle string) bool {
 	_, ok := domain.FuzzySubseq(hay, needle)
 	return ok
@@ -711,53 +483,6 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 			a.ui.overlayInsert = true
 		case "q":
 			a.ui.overlay = overlayNone
-		}
-
-	case overlayPicker:
-		if a.ui.picker == nil {
-			a.ui.overlay = overlayNone
-			return
-		}
-		items := a.filteredPickerItems()
-		if k.Name == "esc" {
-			if a.ui.overlayInsert {
-				a.ui.overlayInsert = false
-				a.ui.overlayBuf.ClampNormal()
-				return
-			}
-			a.closePicker()
-			return
-		}
-		if k.Name == "ctrl+s" || k.Name == "alt+n" {
-			if a.triggerPickerCreate(a.ui.picker) {
-				return
-			}
-		}
-		if k.Name == "enter" {
-			if len(items) > 0 {
-				if a.ui.picker.canDrill {
-					a.drillPicker(a.ui.overlayInsert)
-					return
-				}
-				chosen := items[clampIdx(a.ui.overlayIdx, len(items))]
-				fn := a.ui.picker.onSelect
-				a.closePicker()
-				if fn != nil {
-					fn(chosen)
-				}
-			}
-			return
-		}
-		if a.ui.overlayInsert {
-			return
-		}
-		switch k.Name {
-		case "i", "a", "A", "/":
-			a.ui.overlayInsert = true
-		case "n":
-			a.triggerPickerCreate(a.ui.picker)
-		case "q":
-			a.closePicker()
 		}
 	}
 }

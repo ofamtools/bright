@@ -9,73 +9,33 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page/input"
+	"bright/internal/page/picker"
 )
 
 // enablePickerCreate attaches create-and-assign support (ctrl+s / alt+n / Normal n)
-// to the active pickerDialog, passing the newly created record's ID.
+// to the active picker, passing the newly created record's ID.
 func (a *App) enablePickerCreate(kinds ...string) {
-	if a.ui.picker == nil {
-		return
+	if a.ui.overlay == overlayPicker && a.dialogOpen() {
+		a.tellModal(picker.AllowCreate(kinds, false))
 	}
-	a.ui.picker.createKinds = sanitizeCreateKinds(kinds)
-	a.ui.picker.createRefFormat = false
 }
 
 // enablePickerCreateRef attaches create-and-assign support (ctrl+s / alt+n / Normal n)
-// to the active pickerDialog, passing "kind:id" for mixed-kind pickers.
+// to the active picker, passing "kind:id" for mixed-kind pickers.
 func (a *App) enablePickerCreateRef(kinds ...string) {
-	if a.ui.picker == nil {
-		return
+	if a.ui.overlay == overlayPicker && a.dialogOpen() {
+		a.tellModal(picker.AllowCreate(kinds, true))
 	}
-	a.ui.picker.createKinds = sanitizeCreateKinds(kinds)
-	a.ui.picker.createRefFormat = true
 }
 
-func sanitizeCreateKinds(kinds []string) []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, k := range kinds {
-		k = strings.ToLower(strings.TrimSpace(k))
-		if k == "" || k == "noun" || seen[k] {
-			continue
-		}
-		seen[k] = true
-		out = append(out, k)
-	}
-	return out
-}
-
-func createKindLabel(kinds []string) string {
-	if len(kinds) == 0 {
-		return ""
-	}
-	if len(kinds) == 1 {
-		return kinds[0]
-	}
-	return strings.Join(kinds, "/")
-}
+func sanitizeCreateKinds(kinds []string) []string { return picker.SanitizeCreateKinds(kinds) }
 
 func createFooterSuffix(kinds []string, insertMode bool) string {
-	lbl := createKindLabel(kinds)
-	if lbl == "" {
-		return ""
-	}
-	if insertMode {
-		return " · ctrl+s/alt+n new " + lbl
-	}
-	return " · n new " + lbl
+	return picker.CreateFooterSuffix(kinds, insertMode)
 }
 
 func createEmptyHint(baseMsg string, kinds []string, query string) string {
-	lbl := createKindLabel(kinds)
-	if lbl == "" {
-		return baseMsg
-	}
-	q := strings.TrimSpace(query)
-	if q != "" {
-		return fmt.Sprintf("%s  ·  ctrl+s / alt+n (or esc n) to create %s %q", baseMsg, lbl, truncateTitle(q, 28))
-	}
-	return fmt.Sprintf("%s  ·  ctrl+s / alt+n (or esc n) to create new %s", baseMsg, lbl)
+	return picker.CreateEmptyHint(baseMsg, kinds, query)
 }
 
 // quickCreateRefRecord creates a new record of any noun kind with the given title
@@ -166,7 +126,7 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 	return resRecord, nil
 }
 
-func (a *App) createdPickerItem(rec domain.Record, refFormat bool) pickerItem {
+func (a *App) createdPickerItem(rec domain.Record, refFormat bool) picker.Item {
 	id := rec.ID
 	if refFormat {
 		id = rec.Ref().String()
@@ -177,56 +137,33 @@ func (a *App) createdPickerItem(rec domain.Record, refFormat bool) pickerItem {
 	} else if rs := rec.StringProp("runStatus"); rs != "" {
 		badge = rs
 	}
-	return pickerItem{
-		id:     id,
-		label:  rec.Title(),
-		badge:  badge,
-		detail: rec.ID,
-		color:  cmp.Or(a.nounColorName(rec.Kind), "emerald"),
+	return picker.Item{
+		ID:     id,
+		Label:  rec.Title(),
+		Badge:  badge,
+		Detail: rec.ID,
+		Color:  cmp.Or(a.nounColorName(rec.Kind), "emerald"),
 	}
 }
 
-// triggerPickerCreate handles ctrl+s / alt+n / Normal n inside any ref-assignment pickerDialog.
-// If the filter buffer already contains text, it creates immediately (or lets the user pick
-// which kind when multiple kinds are allowed); otherwise it prompts for a title and assigns.
-func (a *App) triggerPickerCreate(p *pickerDialog) bool {
-	if p == nil || len(p.createKinds) == 0 {
-		return false
+// triggerPickerCreate handles ctrl+s / alt+n / Normal n inside any ref-assignment picker.
+func (a *App) triggerPickerCreate(req picker.Create, isDrill, nested bool, onSelect func(picker.Item)) {
+	if len(req.Kinds) == 0 {
+		return
 	}
-	prefill := strings.TrimSpace(a.ui.overlayBuf.String())
-	keepInsert := a.ui.overlayInsert
-	isDrill := p.canDrill
-	nested := p.nested
-	refFmt := p.createRefFormat
-	fn := p.onSelect
-
-	restorePicker := func() {
-		a.ui.overlay = overlayPicker
-		a.ui.picker = p
-		a.ui.overlayBuf.Set(prefill)
-		a.ui.overlayInsert = keepInsert
-	}
-
+	prefill := req.Query
 	deliver := func(rec domain.Record) {
-		it := a.createdPickerItem(rec, refFmt)
+		it := a.createdPickerItem(rec, req.RefFormat)
 		if isDrill {
-			a.ui.overlay = overlayPicker
-			a.ui.picker = p
-			a.ui.overlayInsert = keepInsert
-			if fn != nil {
-				fn(it)
-			}
-			if a.ui.overlay == overlayPicker && a.ui.picker != nil && a.ui.picker != p {
-				a.ui.overlayInsert = keepInsert
+			a.ui.overlayInsert = req.Insert
+			if onSelect != nil {
+				onSelect(it)
 			}
 			return
 		}
-		if nested && a.ui.form != nil {
-			a.ui.overlay = overlayForm
-			a.ui.overlayInsert = false
-		}
-		if fn != nil {
-			fn(it)
+		a.closePickerStack(nested)
+		if onSelect != nil {
+			onSelect(it)
 		}
 	}
 
@@ -237,56 +174,53 @@ func (a *App) triggerPickerCreate(p *pickerDialog) bool {
 				a.setStatus("Create "+kind+" failed: "+err.Error(), true)
 				return
 			}
-			if !isDrill {
-				a.closePicker()
-			}
 			deliver(rec)
 			return
 		}
-		a.ui.picker = nil
 		a.openInput(input.Prompt{
 			Title: "New " + kind + " Title",
 			Hint:  "Type title · Enter creates " + kind + " & assigns · Esc cancel",
 		}, func(val string) {
 			trimmed := strings.TrimSpace(val)
 			if trimmed == "" {
-				restorePicker()
 				return
 			}
 			rec, err := a.quickCreateRefRecord(kind, trimmed)
 			if err != nil {
 				a.setStatus("Create "+kind+" failed: "+err.Error(), true)
-				restorePicker()
 				return
 			}
 			deliver(rec)
-		}, restorePicker)
+		}, nil)
 	}
 
-	if len(p.createKinds) == 1 {
-		createOfKind(p.createKinds[0])
-		return true
+	if len(req.Kinds) == 1 {
+		createOfKind(req.Kinds[0])
+		return
 	}
 
-	// Multiple target kinds (e.g. project / task): let user pick which kind to create.
-	choices := make([]pickerItem, 0, len(p.createKinds))
-	for _, k := range p.createKinds {
+	choices := make([]picker.Item, 0, len(req.Kinds))
+	for _, k := range req.Kinds {
 		lbl := "+ New " + k
 		if prefill != "" {
 			lbl = fmt.Sprintf("+ Create %s: %q", k, prefill)
 		}
-		choices = append(choices, pickerItem{
-			id:     k,
-			label:  lbl,
-			badge:  "new",
-			detail: "Create new " + k + " & assign",
-			color:  "emerald",
+		choices = append(choices, picker.Item{
+			ID:     k,
+			Label:  lbl,
+			Badge:  "new",
+			Detail: "Create new " + k + " & assign",
+			Color:  "emerald",
 		})
 	}
-	a.pushPicker("Create & Assign", "Choose record kind to create (Enter confirm · h back)", choices, false, false, func(chosen pickerItem) {
-		createOfKind(chosen.id)
+	a.openPickerWith(picker.Ask{
+		Title:     "Create & Assign",
+		Hint:      "Choose record kind to create (Enter confirm · h back)",
+		Items:     choices,
+		HasParent: true,
+	}, nested, true, func(chosen picker.Item) {
+		createOfKind(chosen.ID)
 	})
-	return true
 }
 
 // triggerDropdownCreate handles ctrl+s / alt+n / Normal n inside any ref-assignment formDropdown
@@ -315,13 +249,13 @@ func (a *App) triggerDropdownCreate(f *recordForm, dd *formDropdown) bool {
 			it := a.createdPickerItem(rec, refFmt)
 			if rec.Kind == "project" {
 				icon, _, col := a.projectVisual(rec, a.ui.cache.palette)
-				it.label = icon + " " + rec.Title()
-				it.badge = "PROJECT"
-				it.color = col
+				it.Label = icon + " " + rec.Title()
+				it.Badge = "PROJECT"
+				it.Color = col
 			} else if rec.Kind == "task" {
-				it.label = "◆ " + rec.Title()
-				it.badge = "TASK"
-				it.color = "amber"
+				it.Label = "◆ " + rec.Title()
+				it.Badge = "TASK"
+				it.Color = "amber"
 			}
 			dd.addCreatedItem(it, true)
 			a.ui.overlay = overlayForm
@@ -373,24 +307,26 @@ func (a *App) triggerDropdownCreate(f *recordForm, dd *formDropdown) bool {
 		return true
 	}
 
-	choices := make([]pickerItem, 0, len(kinds))
+	choices := make([]picker.Item, 0, len(kinds))
 	for _, k := range kinds {
 		lbl := "+ New " + k
 		if prefill != "" {
 			lbl = fmt.Sprintf("+ Create %s: %q", k, prefill)
 		}
-		choices = append(choices, pickerItem{
-			id:     k,
-			label:  lbl,
-			badge:  "new",
-			detail: "Create new " + k + " & select",
-			color:  "emerald",
+		choices = append(choices, picker.Item{
+			ID:     k,
+			Label:  lbl,
+			Badge:  "new",
+			Detail: "Create new " + k + " & select",
+			Color:  "emerald",
 		})
 	}
-	a.openPicker("Create & Select", "Choose record kind to create (Enter confirm · Esc back)", choices, func(chosen pickerItem) {
-		createOfKind(chosen.id)
+	a.openPickerWith(picker.Ask{
+		Title: "Create & Select",
+		Hint:  "Choose record kind to create (Enter confirm · Esc back)",
+		Items: choices,
+	}, true, false, func(chosen picker.Item) {
+		createOfKind(chosen.ID)
 	})
-	a.ui.picker.nested = true
-	a.ui.overlayInsert = false
 	return true
 }

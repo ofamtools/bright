@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"bright/internal/keymap"
+	"bright/internal/page/picker"
 )
 
 // dialogTitle is the title of the open dialog.
@@ -13,6 +14,24 @@ func dialogTitle(a *App) string {
 		return d.Title()
 	}
 	return ""
+}
+
+func pickerItems(a *App) []picker.Item {
+	p, _ := a.hosted.modal(a.ui.overlay)
+	if pk, ok := p.(*picker.Page); ok {
+		return pk.Items()
+	}
+	return nil
+}
+
+func pickerFact(a *App, key string) bool {
+	f, ok := a.dialogFacts()
+	return ok && f.Extra[key] == "true"
+}
+
+func pickerCursor(a *App) int {
+	f, _ := a.dialogFacts()
+	return f.Cursor.At
 }
 
 func TestInputDialogKeepsTextThatWasNotSent(t *testing.T) {

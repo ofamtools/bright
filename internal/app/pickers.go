@@ -10,6 +10,7 @@ import (
 	"bright/internal/page/agents"
 	"bright/internal/page/config"
 	"bright/internal/page/data"
+	"bright/internal/page/picker"
 )
 
 // Universal pickers corresponding to every cycling action in bright:
@@ -31,7 +32,7 @@ func (a *App) openLayoutPicker() {
 		{"stack", "Stack", "Primary master pane + vertical side stack"},
 		{"focus", "Focus", "Single active pane filling the full workspace"},
 	}
-	items := make([]pickerItem, 0, len(layouts))
+	items := make([]picker.Item, 0, len(layouts))
 	for _, l := range layouts {
 		badge := "layout"
 		col := "cyan"
@@ -39,19 +40,19 @@ func (a *App) openLayoutPicker() {
 			badge = "active"
 			col = "emerald"
 		}
-		items = append(items, pickerItem{
-			id:     l.id,
-			label:  l.label,
-			badge:  badge,
-			detail: l.desc,
-			color:  col,
+		items = append(items, picker.Item{
+			ID:     l.id,
+			Label:  l.label,
+			Badge:  badge,
+			Detail: l.desc,
+			Color:  col,
 		})
 	}
-	a.openPicker("Pick Multiplexer Layout", "Select layout directly (g L cycles)", items, func(it pickerItem) {
-		a.ui.muxLayout = it.id
+	a.openPicker("Pick Multiplexer Layout", "Select layout directly (g L cycles)", items, func(it picker.Item) {
+		a.ui.muxLayout = it.ID
 		a.tell(pageAgents, agents.Unzoom())
-		a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": it.id})
-		a.setStatus("Mux layout -> "+it.id, false)
+		a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": it.ID})
+		a.setStatus("Mux layout -> "+it.ID, false)
 	})
 }
 
@@ -63,7 +64,7 @@ func (a *App) openThemePicker() {
 			break
 		}
 	}
-	items := make([]pickerItem, 0, len(a.ui.cache.themes))
+	items := make([]picker.Item, 0, len(a.ui.cache.themes))
 	for _, th := range a.ui.cache.themes {
 		badge := "theme"
 		col := "magenta"
@@ -72,16 +73,16 @@ func (a *App) openThemePicker() {
 			col = "emerald"
 		}
 		detail := fmt.Sprintf("bg=%s accent=%s focus=%s", th.StringProp("bg"), th.StringProp("accent"), th.StringProp("focus"))
-		items = append(items, pickerItem{
-			id:     th.ID,
-			label:  th.Title(),
-			badge:  badge,
-			detail: detail,
-			color:  col,
+		items = append(items, picker.Item{
+			ID:     th.ID,
+			Label:  th.Title(),
+			Badge:  badge,
+			Detail: detail,
+			Color:  col,
 		})
 	}
-	a.openPicker("Pick Color Theme", "Choose theme directly (g t cycles)", items, func(it pickerItem) {
-		a.runAction("ui.theme.pick", map[string]any{"theme": it.id})
+	a.openPicker("Pick Color Theme", "Choose theme directly (g t cycles)", items, func(it picker.Item) {
+		a.runAction("ui.theme.pick", map[string]any{"theme": it.ID})
 	})
 }
 
@@ -96,22 +97,22 @@ func (a *App) openTaskStatusPicker(rec domain.Record) {
 		{"blocked", "Blocked", "Waiting on dependency or owner input", "rose"},
 		{"done", "Done", "Completed (cascades to subtasks if enabled)", "emerald"},
 	}
-	items := make([]pickerItem, 0, len(statuses))
+	items := make([]picker.Item, 0, len(statuses))
 	for _, st := range statuses {
 		badge := st.id
 		if st.id == cur {
 			badge = "current"
 		}
-		items = append(items, pickerItem{
-			id:     st.id,
-			label:  st.label,
-			badge:  badge,
-			detail: st.desc,
-			color:  st.color,
+		items = append(items, picker.Item{
+			ID:     st.id,
+			Label:  st.label,
+			Badge:  badge,
+			Detail: st.desc,
+			Color:  st.color,
 		})
 	}
-	a.openPicker("Set Status · "+rec.Title(), "Pick exact status directly (s cycles)", items, func(it pickerItem) {
-		a.runAction("task.pick_status", map[string]any{"id": rec.ID, "status": it.id})
+	a.openPicker("Set Status · "+rec.Title(), "Pick exact status directly (s cycles)", items, func(it picker.Item) {
+		a.runAction("task.pick_status", map[string]any{"id": rec.ID, "status": it.ID})
 	})
 }
 
@@ -125,27 +126,27 @@ func (a *App) openTaskPriorityPicker(rec domain.Record) {
 		{"p2", "P2 · Normal", "Standard backlog priority", "cyan"},
 		{"p3", "P3 · Low", "Nice to have / someday", "muted"},
 	}
-	items := make([]pickerItem, 0, len(prios))
+	items := make([]picker.Item, 0, len(prios))
 	for _, p := range prios {
 		badge := p.id
 		if p.id == cur {
 			badge = "current"
 		}
-		items = append(items, pickerItem{
-			id:     p.id,
-			label:  p.label,
-			badge:  badge,
-			detail: p.desc,
-			color:  p.color,
+		items = append(items, picker.Item{
+			ID:     p.id,
+			Label:  p.label,
+			Badge:  badge,
+			Detail: p.desc,
+			Color:  p.color,
 		})
 	}
-	a.openPicker("Set Priority · "+rec.Title(), "Pick task priority directly", items, func(it pickerItem) {
-		a.runAction("task.pick_priority", map[string]any{"id": rec.ID, "priority": it.id})
+	a.openPicker("Set Priority · "+rec.Title(), "Pick task priority directly", items, func(it picker.Item) {
+		a.runAction("task.pick_priority", map[string]any{"id": rec.ID, "priority": it.ID})
 	})
 }
 
 func (a *App) openPageJumpPicker() {
-	var items []pickerItem
+	var items []picker.Item
 	for _, p := range pageOrder {
 		badge := "[" + p.num + "]"
 		col := "cyan"
@@ -153,12 +154,12 @@ func (a *App) openPageJumpPicker() {
 			badge = "active"
 			col = "emerald"
 		}
-		items = append(items, pickerItem{
-			id:     "page:" + string(p.id),
-			label:  p.label,
-			badge:  badge,
-			detail: "Workspace page (g " + p.num + ")",
-			color:  col,
+		items = append(items, picker.Item{
+			ID:     "page:" + string(p.id),
+			Label:  p.label,
+			Badge:  badge,
+			Detail: "Workspace page (g " + p.num + ")",
+			Color:  col,
 		})
 	}
 	for _, cp := range a.customPagesList() {
@@ -166,52 +167,52 @@ func (a *App) openPageJumpPicker() {
 		if cp.BoolProp("pinned") {
 			badge = "📌 " + badge
 		}
-		items = append(items, pickerItem{
-			id:     "custom_page:" + cp.ID,
-			label:  "▤ " + cp.Title(),
-			badge:  badge,
-			detail: cmp.Or(cp.StringProp("summary"), "Custom page ("+cp.ID+")"),
-			color:  "violet",
+		items = append(items, picker.Item{
+			ID:     "custom_page:" + cp.ID,
+			Label:  "▤ " + cp.Title(),
+			Badge:  badge,
+			Detail: cmp.Or(cp.StringProp("summary"), "Custom page ("+cp.ID+")"),
+			Color:  "violet",
 		})
 	}
 	cfgTabs := []string{"Modes", "Bindings", "Themes", "Settings", "Profiles", "Schedules", "Pomodoros"}
 	for i, name := range cfgTabs {
-		items = append(items, pickerItem{
-			id:     fmt.Sprintf("cfg:%d", i),
-			label:  "Config · " + name,
-			badge:  "config",
-			detail: "Jump directly to Config > " + name,
-			color:  "blue",
+		items = append(items, picker.Item{
+			ID:     fmt.Sprintf("cfg:%d", i),
+			Label:  "Config · " + name,
+			Badge:  "config",
+			Detail: "Jump directly to Config > " + name,
+			Color:  "blue",
 		})
 	}
 	for i, sc := range a.ui.cache.schemas {
 		cnt := a.ui.cache.counts[sc.Kind]
-		items = append(items, pickerItem{
-			id:     fmt.Sprintf("data:%d", i),
-			label:  fmt.Sprintf("Data · %s %s", sc.Icon, sc.Kind),
-			badge:  fmt.Sprintf("%d", cnt),
-			detail: sc.Plural,
-			color:  sc.Color,
+		items = append(items, picker.Item{
+			ID:     fmt.Sprintf("data:%d", i),
+			Label:  fmt.Sprintf("Data · %s %s", sc.Icon, sc.Kind),
+			Badge:  fmt.Sprintf("%d", cnt),
+			Detail: sc.Plural,
+			Color:  sc.Color,
 		})
 	}
-	a.openPicker("Jump to Page, Config Tab, or Data Noun", "Fuzzy jump anywhere ([ / ] cycles pages)", items, func(it pickerItem) {
+	a.openPicker("Jump to Page, Config Tab, or Data Noun", "Fuzzy jump anywhere ([ / ] cycles pages)", items, func(it picker.Item) {
 		switch {
-		case strings.HasPrefix(it.id, "custom_page:"):
-			a.openCustomPage(strings.TrimPrefix(it.id, "custom_page:"))
-		case strings.HasPrefix(it.id, "page:"):
-			target := pageID(strings.TrimPrefix(it.id, "page:"))
+		case strings.HasPrefix(it.ID, "custom_page:"):
+			a.openCustomPage(strings.TrimPrefix(it.ID, "custom_page:"))
+		case strings.HasPrefix(it.ID, "page:"):
+			target := pageID(strings.TrimPrefix(it.ID, "page:"))
 			a.ui.page = target
 			a.setStatus("Page -> "+string(target), false)
-		case strings.HasPrefix(it.id, "cfg:"):
+		case strings.HasPrefix(it.ID, "cfg:"):
 			var idx int
-			_, _ = fmt.Sscanf(it.id, "cfg:%d", &idx)
+			_, _ = fmt.Sscanf(it.ID, "cfg:%d", &idx)
 			a.openHostedPage(pageConfig, config.Tab(idx))
-			a.setStatus("Config -> "+it.label, false)
-		case strings.HasPrefix(it.id, "data:"):
+			a.setStatus("Config -> "+it.Label, false)
+		case strings.HasPrefix(it.ID, "data:"):
 			var idx int
-			_, _ = fmt.Sscanf(it.id, "data:%d", &idx)
+			_, _ = fmt.Sscanf(it.ID, "data:%d", &idx)
 			a.openHostedPage(pageData, data.Noun(idx))
-			a.setStatus("Data -> "+it.label, false)
+			a.setStatus("Data -> "+it.Label, false)
 		}
 	})
 }
@@ -222,23 +223,23 @@ func (a *App) openLivePanePicker() {
 		a.setStatus("No live agent panes running — press n on Agents to spawn", true)
 		return
 	}
-	items := make([]pickerItem, 0, len(panes))
+	items := make([]picker.Item, 0, len(panes))
 	for _, raw := range panes {
 		p := a.enrichPaneInfo(raw)
 		detail := p.Harness
 		if p.TaskID != "" {
 			detail = "◆ " + a.taskTitleByID(p.TaskID)
 		}
-		items = append(items, pickerItem{
-			id:     p.ID,
-			label:  p.Title,
-			badge:  p.Status,
-			detail: detail,
-			color:  "violet",
+		items = append(items, picker.Item{
+			ID:     p.ID,
+			Label:  p.Title,
+			Badge:  p.Status,
+			Detail: detail,
+			Color:  "violet",
 		})
 	}
-	a.openPicker("Pick Live Agent Pane", "Jump directly to any running pane (tab cycles)", items, func(it pickerItem) {
-		a.jumpToPane(it.id)
+	a.openPicker("Pick Live Agent Pane", "Jump directly to any running pane (tab cycles)", items, func(it picker.Item) {
+		a.jumpToPane(it.ID)
 	})
 }
 
@@ -273,34 +274,34 @@ func (a *App) openPomodoroPicker() {
 		{"paused", "Pause Timer", "Hold countdown in paused tint", "violet"},
 		{"stopped", "Stop & Restore Theme", "Stop timer and restore normal theme colors", "muted"},
 	}
-	items := make([]pickerItem, 0, len(states)+len(a.ui.cache.pomodoros))
+	items := make([]picker.Item, 0, len(states)+len(a.ui.cache.pomodoros))
 	for _, st := range states {
 		badge := st.id
 		if st.id == curState {
 			badge = "active"
 		}
-		items = append(items, pickerItem{
-			id:     pomoID + "\x00" + st.id,
-			label:  st.label + " · " + title,
-			badge:  badge,
-			detail: st.desc,
-			color:  st.color,
+		items = append(items, picker.Item{
+			ID:     pomoID + "\x00" + st.id,
+			Label:  st.label + " · " + title,
+			Badge:  badge,
+			Detail: st.desc,
+			Color:  st.color,
 		})
 	}
 	for _, p := range a.ui.cache.pomodoros {
 		if p.ID == pomoID {
 			continue
 		}
-		items = append(items, pickerItem{
-			id:     p.ID + "\x00focus",
-			label:  "Start " + p.Title(),
-			badge:  p.StringProp("state"),
-			detail: fmt.Sprintf("%dm focus / %dm break", p.IntProp("focusMinutes"), p.IntProp("breakMinutes")),
-			color:  "cyan",
+		items = append(items, picker.Item{
+			ID:     p.ID + "\x00focus",
+			Label:  "Start " + p.Title(),
+			Badge:  p.StringProp("state"),
+			Detail: fmt.Sprintf("%dm focus / %dm break", p.IntProp("focusMinutes"), p.IntProp("breakMinutes")),
+			Color:  "cyan",
 		})
 	}
-	a.openPicker("Pick Pomodoro Mode / Timer", "Choose exact Pomodoro state (g p toggles)", items, func(it pickerItem) {
-		parts := strings.SplitN(it.id, "\x00", 2)
+	a.openPicker("Pick Pomodoro Mode / Timer", "Choose exact Pomodoro state (g p toggles)", items, func(it picker.Item) {
+		parts := strings.SplitN(it.ID, "\x00", 2)
 		if len(parts) != 2 {
 			return
 		}
@@ -313,7 +314,7 @@ func (a *App) openPipelineJumpPicker() {
 		a.setStatus("No pipelines defined yet — press n on Pipelines to create one", true)
 		return
 	}
-	items := make([]pickerItem, 0, len(a.ui.cache.pipelines))
+	items := make([]picker.Item, 0, len(a.ui.cache.pipelines))
 	active := a.pipelineChoice("pipeline")
 	for _, pl := range a.ui.cache.pipelines {
 		badge := pl.StringProp("status")
@@ -322,17 +323,17 @@ func (a *App) openPipelineJumpPicker() {
 			badge = "active"
 			col = "emerald"
 		}
-		items = append(items, pickerItem{
-			id:     pl.ID,
-			label:  pl.Title(),
-			badge:  badge,
-			detail: pl.StringProp("description"),
-			color:  col,
+		items = append(items, picker.Item{
+			ID:     pl.ID,
+			Label:  pl.Title(),
+			Badge:  badge,
+			Detail: pl.StringProp("description"),
+			Color:  col,
 		})
 	}
-	a.openPicker("Pick Pipeline", "Jump directly to any pipeline (h/l cycles)", items, func(it pickerItem) {
+	a.openPicker("Pick Pipeline", "Jump directly to any pipeline (h/l cycles)", items, func(it picker.Item) {
 		for _, pl := range a.ui.cache.pipelines {
-			if pl.ID == it.id {
+			if pl.ID == it.ID {
 				a.openHostedPage(pagePipelines, page.Show{Record: pl})
 				a.setStatus("Pipeline -> "+pl.Title(), false)
 				return
@@ -342,7 +343,7 @@ func (a *App) openPipelineJumpPicker() {
 }
 
 func (a *App) openAttachStepPicker(pipe domain.Record) {
-	items := make([]pickerItem, 0, len(a.ui.cache.steps))
+	items := make([]picker.Item, 0, len(a.ui.cache.steps))
 	for _, stp := range a.ui.cache.steps {
 		kind := stp.StringProp("stepKind")
 		if kind == "" {
@@ -355,18 +356,18 @@ func (a *App) openAttachStepPicker(pipe domain.Record) {
 		if detail == "" {
 			detail = stp.StringProp("prompt")
 		}
-		items = append(items, pickerItem{
-			id:     stp.ID,
-			label:  stp.Title(),
-			badge:  kind,
-			detail: detail,
-			color:  "cyan",
+		items = append(items, picker.Item{
+			ID:     stp.ID,
+			Label:  stp.Title(),
+			Badge:  kind,
+			Detail: detail,
+			Color:  "cyan",
 		})
 	}
-	a.openPicker("Attach Reusable Step -> "+pipe.Title(), "Pick a step or type a new step title to create & attach", items, func(it pickerItem) {
+	a.openPicker("Attach Reusable Step -> "+pipe.Title(), "Pick a step or type a new step title to create & attach", items, func(it picker.Item) {
 		a.runAction("pipeline.attach_step", map[string]any{
 			"pipelineId": pipe.ID,
-			"stepId":     it.id,
+			"stepId":     it.ID,
 		})
 	})
 	a.enablePickerCreate("step")

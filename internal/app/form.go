@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/textedit"
 	"bright/internal/vt"
@@ -47,7 +48,7 @@ type formDropdown struct {
 	createColor     string
 	createKinds     []string
 	createRefFormat bool
-	items           []pickerItem
+	items           []picker.Item
 	selected        map[string]bool
 	buf             *textedit.Buffer
 	idx             int
@@ -262,15 +263,15 @@ func (a *App) formRefLabel(targetKind, id string) string {
 	return id
 }
 
-func (a *App) formRefPickerItems(targetKind string) []pickerItem {
+func (a *App) formRefPickerItems(targetKind string) []picker.Item {
 	recs, _ := a.store.List(context.Background(), domain.Query{Kind: targetKind, SortBy: "id"})
-	items := make([]pickerItem, 0, len(recs)+1)
-	items = append(items, pickerItem{
-		id:     "",
-		label:  "(none)",
-		badge:  "clear",
-		detail: "Clear reference",
-		color:  "muted",
+	items := make([]picker.Item, 0, len(recs)+1)
+	items = append(items, picker.Item{
+		ID:     "",
+		Label:  "(none)",
+		Badge:  "clear",
+		Detail: "Clear reference",
+		Color:  "muted",
 	})
 	for _, r := range recs {
 		detail := r.StringProp("description")
@@ -280,12 +281,12 @@ func (a *App) formRefPickerItems(targetKind string) []pickerItem {
 		if detail == "" {
 			detail = r.StringProp("model")
 		}
-		items = append(items, pickerItem{
-			id:     r.ID,
-			label:  r.Title(),
-			badge:  r.Kind,
-			detail: truncateTitle(detail, 42),
-			color:  "cyan",
+		items = append(items, picker.Item{
+			ID:     r.ID,
+			Label:  r.Title(),
+			Badge:  r.Kind,
+			Detail: truncateTitle(detail, 42),
+			Color:  "cyan",
 		})
 	}
 	return items
@@ -293,7 +294,7 @@ func (a *App) formRefPickerItems(targetKind string) []pickerItem {
 
 func (a *App) openFormDropdown(f *recordForm, fieldIdx int, multi bool) {
 	fld := f.fields[fieldIdx]
-	var items []pickerItem
+	var items []picker.Item
 	title := "Select " + fld.label
 	if fld.propType == domain.PropRef && fld.targetKind != "" {
 		items = a.formRefPickerItems(fld.targetKind)
@@ -304,12 +305,12 @@ func (a *App) openFormDropdown(f *recordForm, fieldIdx int, multi bool) {
 			opts = extractStringSlice(fld.value)
 		}
 		for _, opt := range opts {
-			items = append(items, pickerItem{
-				id:     opt,
-				label:  opt,
-				badge:  string(fld.propType),
-				detail: "",
-				color:  opt,
+			items = append(items, picker.Item{
+				ID:     opt,
+				Label:  opt,
+				Badge:  string(fld.propType),
+				Detail: "",
+				Color:  opt,
 			})
 		}
 	}
@@ -330,7 +331,7 @@ func (a *App) openFormDropdown(f *recordForm, fieldIdx int, multi bool) {
 	if !multi {
 		cur := strings.TrimSpace(domain.FormatValue(fld.value))
 		for i, it := range items {
-			if it.id == cur {
+			if it.ID == cur {
 				startIdx = i
 				break
 			}
@@ -345,7 +346,7 @@ func (a *App) openFormDropdown(f *recordForm, fieldIdx int, multi bool) {
 	a.ui.overlayInsert = true
 }
 
-func newFormDropdown(fieldIdx int, title string, multiSelect, allowCreate bool, items []pickerItem, selected map[string]bool, startIdx int, onConfirm func([]string), onCancel func()) *formDropdown {
+func newFormDropdown(fieldIdx int, title string, multiSelect, allowCreate bool, items []picker.Item, selected map[string]bool, startIdx int, onConfirm func([]string), onCancel func()) *formDropdown {
 	if selected == nil {
 		selected = make(map[string]bool)
 	}
@@ -370,14 +371,14 @@ func (d *formDropdown) cursorFor(count int) int {
 	d.idx = clampIdx(d.idx, count)
 	return d.idx
 }
-func (d *formDropdown) setCursor(idx int)                  { d.idx = clampIdx(idx, d.itemCount()) }
-func (d *formDropdown) resetCursor()                       { d.idx = 0 }
-func (d *formDropdown) stepCursor(delta int)               { d.setCursor(d.idx + delta) }
-func (d *formDropdown) isSelected(id string) bool          { return d.selected[id] }
-func (d *formDropdown) confirmCallback() func([]string)    { return d.onConfirm }
-func (d *formDropdown) cancelCallback() func()             { return d.onCancel }
-func (d *formDropdown) relabelItems(fn func([]pickerItem)) { fn(d.items) }
-func (d *formDropdown) enterInsertMode()                   { d.insertMode = true }
+func (d *formDropdown) setCursor(idx int)                   { d.idx = clampIdx(idx, d.itemCount()) }
+func (d *formDropdown) resetCursor()                        { d.idx = 0 }
+func (d *formDropdown) stepCursor(delta int)                { d.setCursor(d.idx + delta) }
+func (d *formDropdown) isSelected(id string) bool           { return d.selected[id] }
+func (d *formDropdown) confirmCallback() func([]string)     { return d.onConfirm }
+func (d *formDropdown) cancelCallback() func()              { return d.onCancel }
+func (d *formDropdown) relabelItems(fn func([]picker.Item)) { fn(d.items) }
+func (d *formDropdown) enterInsertMode()                    { d.insertMode = true }
 func (d *formDropdown) exitInsertMode() {
 	d.insertMode = false
 	d.buf.ClampNormal()
@@ -386,8 +387,8 @@ func (d *formDropdown) exitInsertMode() {
 func (d *formDropdown) selectedIDs() []string {
 	var chosen []string
 	for _, it := range d.items {
-		if d.selected[it.id] {
-			chosen = append(chosen, it.id)
+		if d.selected[it.ID] {
+			chosen = append(chosen, it.ID)
 		}
 	}
 	return chosen
@@ -406,7 +407,7 @@ func (d *formDropdown) currentID() (string, bool) {
 	if len(items) == 0 {
 		return "", false
 	}
-	return items[d.cursorFor(len(items))].id, true
+	return items[d.cursorFor(len(items))].ID, true
 }
 
 func (d *formDropdown) setCreateStyle(prefix, badge, color string) {
@@ -423,10 +424,10 @@ func (d *formDropdown) enableCreateKinds(refFormat bool, kinds ...string) {
 func (d *formDropdown) createKindList() []string { return d.createKinds }
 func (d *formDropdown) isCreateRefFormat() bool  { return d.createRefFormat }
 
-func (d *formDropdown) addCreatedItem(it pickerItem, autoSelect bool) {
+func (d *formDropdown) addCreatedItem(it picker.Item, autoSelect bool) {
 	d.items = append(d.items, it)
 	if autoSelect {
-		d.selected[it.id] = true
+		d.selected[it.ID] = true
 	}
 	d.buf.Clear()
 	d.resetCursor()
@@ -454,7 +455,7 @@ func (d *formDropdown) createTag(id string) bool {
 		return false
 	}
 	prefix, badge, color := d.createMeta()
-	d.items = append(d.items, pickerItem{id: val, label: prefix + val, badge: badge, color: color})
+	d.items = append(d.items, picker.Item{ID: val, Label: prefix + val, Badge: badge, Color: color})
 	d.selected[val] = true
 	d.buf.Clear()
 	d.resetCursor()
@@ -483,7 +484,7 @@ func (d *formDropdown) confirmCurrent() (createdTag bool, multiChosen []string, 
 	return false, d.selectedIDs(), "", true
 }
 
-func (d *formDropdown) filtered() []pickerItem {
+func (d *formDropdown) filtered() []picker.Item {
 	q := strings.TrimSpace(d.buf.String())
 	if q == "" {
 		return d.items
@@ -498,17 +499,17 @@ func (d *formDropdown) filtered() []pickerItem {
 		if raw != "" {
 			exists := false
 			for _, it := range d.items {
-				if strings.EqualFold(it.id, raw) || strings.EqualFold(strings.TrimLeft(it.label, prefix+" "), raw) {
+				if strings.EqualFold(it.ID, raw) || strings.EqualFold(strings.TrimLeft(it.Label, prefix+" "), raw) {
 					exists = true
 					break
 				}
 			}
 			if !exists {
-				out = append(out, pickerItem{
-					id:     "__create__:" + raw,
-					label:  "+ Create " + prefix + raw,
-					detail: "Create new " + badge + " & attach",
-					color:  "emerald",
+				out = append(out, picker.Item{
+					ID:     "__create__:" + raw,
+					Label:  "+ Create " + prefix + raw,
+					Detail: "Create new " + badge + " & attach",
+					Color:  "emerald",
 				})
 			}
 		}

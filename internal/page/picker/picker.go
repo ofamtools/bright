@@ -1,0 +1,219 @@
+// Package picker is the filterable selection modal, with optional drill-down and quick create.
+package picker
+
+import (
+	"slices"
+	"strings"
+
+	"bright/internal/page"
+	"bright/internal/textedit"
+)
+
+// Ask configures a picker modal.
+type Ask struct {
+	Title, Hint string
+	Items       []Item
+	CanDrill    bool
+	HasParent   bool
+	Insert      bool
+	CreateKinds []string
+	RefFormat   bool
+}
+
+// Results emitted via page.Result.
+type (
+	Picked  struct{ Item Item }
+	Drilled struct {
+		Item   Item
+		Insert bool
+	}
+	Back   struct{}
+	Closed struct{}
+	Create struct {
+		Query     string
+		Kinds     []string
+		RefFormat bool
+		Insert    bool
+	}
+)
+
+// AllowCreate enables create-and-assign on an open picker.
+func AllowCreate(kinds []string, refFormat bool) page.Command {
+	n := 0
+	if refFormat {
+		n = 1
+	}
+	return page.Command{Name: "allow_create:" + strings.Join(SanitizeCreateKinds(kinds), ","), N: n}
+}
+
+type Page struct {
+	title, hint string
+	items       []Item
+	canDrill    bool
+	hasParent   bool
+	createKinds []string
+	refFormat   bool
+	buf         *textedit.Buffer
+	idx         int
+	insert      bool
+}
+
+func Spec(ask Ask) page.Spec {
+	return page.Spec{
+		New: func() page.Page {
+			return &Page{
+				title:       ask.Title,
+				hint:        ask.Hint,
+				items:       slices.Clone(ask.Items),
+				canDrill:    ask.CanDrill,
+				hasParent:   ask.HasParent,
+				createKinds: SanitizeCreateKinds(ask.CreateKinds),
+				refFormat:   ask.RefFormat,
+				buf:         textedit.New(""),
+				insert:      ask.Insert,
+			}
+		},
+		Keys: keys(),
+	}
+}
+
+func keys() []page.Key {
+	cmd := func(name string) page.Command { return page.Command{Name: name} }
+	rows := []page.Key{
+		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
+		{Name: "esc", Mode: "normal", Intent: cmd("close")},
+		{Name: "q", Mode: "normal", Intent: cmd("close")},
+		{Name: "n", Mode: "normal", When: "canCreate", Intent: cmd("create")},
+	}
+	for _, mode := range []string{"insert", "normal"} {
+		rows = append(rows,
+			page.Key{Name: "ctrl+s", Mode: mode, When: "canCreate", Intent: cmd("create")},
+			page.Key{Name: "alt+n", Mode: mode, When: "canCreate", Intent: cmd("create")},
+			page.Key{Name: "enter", Mode: mode, Intent: cmd("confirm")},
+		)
+	}
+	for _, name := range []string{"i", "a", "A", "/"} {
+		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("insert")})
+	}
+	return rows
+}
+
+func (p *Page) Title() string                   { return p.title }
+func (p *Page) Items() []Item                   { return p.items }
+func (p *Page) Filtered(s page.Snapshot) []Item { return p.filtered(s) }
+
+func (p *Page) filterMode(s page.Snapshot) string {
+	if s == nil {
+		return "fuzzy"
+	}
+	return s.FilterMode()
+}
+
+func (p *Page) filtered(s page.Snapshot) []Item {
+	return FilterItems(p.items, p.filterMode(s), p.buf.String())
+}
+
+func (p *Page) Facts(s page.Snapshot) page.Facts {
+	items := p.filtered(s)
+	extra := map[string]string{"filterable": "true"}
+	if p.canDrill {
+		extra["canDrill"] = "true"
+	}
+	if p.hasParent {
+		extra["hasParent"] = "true"
+	}
+	if len(p.createKinds) > 0 {
+		extra["canCreate"] = "true"
+	}
+	return page.Facts{
+		Editing: p.insert,
+		Caret:   p.buf.Cursor(),
+		TextLen: p.buf.Len(),
+		Cursor:  page.Cursor{At: clamp(p.idx, len(items)), Size: len(items), Chrome: 10, RowHeight: 1},
+		Extra:   extra,
+	}
+}
+
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	switch in := in.(type) {
+	case page.Type:
+		p.buf.TypeRune(in.Rune)
+		p.idx = 0
+	case page.Edit:
+		switch in.Op {
+		case "previous":
+			p.idx = clamp(p.idx-1, len(p.filtered(s)))
+		case "next":
+			p.idx = clamp(p.idx+1, len(p.filtered(s)))
+		default:
+			if p.buf.ApplyReadline(in.Op) {
+				p.idx = 0
+			}
+		}
+	case page.Select:
+		p.idx = clamp(in.Index, len(p.filtered(s)))
+	case page.Settle:
+		p.idx = clamp(p.idx, len(p.filtered(s)))
+	case page.Column:
+		if !p.insert {
+			if in.Step > 0 && p.canDrill {
+				items := p.filtered(s)
+				if len(items) > 0 {
+					return []page.Effect{page.Result{Value: Drilled{Item: items[clamp(p.idx, len(items))], Insert: false}}}
+				}
+			} else if in.Step < 0 && p.hasParent {
+				return []page.Effect{page.Close{}, page.Result{Value: Back{}}}
+			}
+		}
+	case page.Command:
+		if raw, ok := strings.CutPrefix(in.Name, "allow_create:"); ok {
+			p.createKinds = SanitizeCreateKinds(strings.Split(raw, ","))
+			p.refFormat = in.N != 0
+			return nil
+		}
+		return p.command(in.Name, s)
+	}
+	return nil
+}
+
+func (p *Page) command(name string, s page.Snapshot) []page.Effect {
+	switch name {
+	case "normal":
+		p.insert = false
+		p.buf.ClampNormal()
+		p.idx = clamp(p.idx, len(p.filtered(s)))
+	case "insert":
+		p.insert = true
+	case "reset":
+		p.idx = 0
+	case "close":
+		return []page.Effect{page.Result{Value: Closed{}}}
+	case "create":
+		if len(p.createKinds) > 0 {
+			return []page.Effect{page.Result{Value: Create{
+				Query:     strings.TrimSpace(p.buf.String()),
+				Kinds:     slices.Clone(p.createKinds),
+				RefFormat: p.refFormat,
+				Insert:    p.insert,
+			}}}
+		}
+	case "confirm":
+		items := p.filtered(s)
+		if len(items) == 0 {
+			return nil
+		}
+		chosen := items[clamp(p.idx, len(items))]
+		if p.canDrill {
+			return []page.Effect{page.Result{Value: Drilled{Item: chosen, Insert: p.insert}}}
+		}
+		return []page.Effect{page.Result{Value: Picked{Item: chosen}}}
+	}
+	return nil
+}
+
+func clamp(i, n int) int {
+	if n <= 0 {
+		return 0
+	}
+	return max(0, min(i, n-1))
+}

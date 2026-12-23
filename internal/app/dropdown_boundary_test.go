@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/page/picker"
 )
 
 // Contract for task-3225cf4e (AC-5). Locked in step 2: do not edit.
@@ -75,10 +76,10 @@ func (h *uiHarness) tags() []string {
 	return h.get("task", "task-01").Tags()
 }
 
-func labels(items []pickerItem) []string {
+func labels(items []picker.Item) []string {
 	out := make([]string, len(items))
 	for i, it := range items {
-		out[i] = it.label
+		out[i] = it.Label
 	}
 	return out
 }
@@ -242,16 +243,16 @@ func TestDropdownCursorKeys(t *testing.T) {
 			if !h.a.ui.overlayInsert {
 				h.wantFacts(false, tc.want == 0, tc.want == last)
 			}
-			if l := h.focusedOption(); !strings.Contains(l, items[tc.want].label[:min(20, len(items[tc.want].label))]) {
-				t.Errorf("focused row %q, want %q", l, items[tc.want].label)
+			if l := h.focusedOption(); !strings.Contains(l, items[tc.want].Label[:min(20, len(items[tc.want].Label))]) {
+				t.Errorf("focused row %q, want %q", l, items[tc.want].Label)
 			}
 			h.press("enter")
 			if !h.closed() {
 				t.Fatal("enter must close a single-select dropdown")
 			}
 			h.wantForm()
-			if got := h.get("task", "task-01").StringProp("parentId"); got != items[tc.want].id {
-				t.Errorf("committed %q, want %q", got, items[tc.want].id)
+			if got := h.get("task", "task-01").StringProp("parentId"); got != items[tc.want].ID {
+				t.Errorf("committed %q, want %q", got, items[tc.want].ID)
 			}
 		})
 	}
@@ -276,7 +277,7 @@ func TestDropdownFilterEditing(t *testing.T) {
 	all := len(h.choices())
 	h.press("down", "down")
 	h.text("e") // still matches several options
-	if got := h.choices(); len(got) < 3 || !strings.Contains(h.focusedOption(), got[0].label[:min(20, len(got[0].label))]) {
+	if got := h.choices(); len(got) < 3 || !strings.Contains(h.focusedOption(), got[0].Label[:min(20, len(got[0].Label))]) {
 		t.Errorf("typing must focus the first of %q, got %q", labels(got), h.focusedOption())
 	}
 	h.press("ctrl+u")
@@ -285,7 +286,7 @@ func TestDropdownFilterEditing(t *testing.T) {
 		t.Fatalf("filter matched %q", labels(h.choices()))
 	}
 	h.press("ctrl+w") // drops "zz"
-	if got := h.choices(); len(got) == 0 || got[0].id != "task-08" {
+	if got := h.choices(); len(got) == 0 || got[0].ID != "task-08" {
 		t.Fatalf("after ctrl+w: %q", labels(got))
 	}
 	if !strings.Contains(h.focusedOption(), "outliner") {

@@ -68,11 +68,12 @@ func TestFeedSubmitResetsTargetAndTaskAndReplyIsOneTurnOnly(t *testing.T) {
 
 	// Empty Feed supports K (pick task), t (pick target), and m (pick profile).
 	a.HandleKeyForTest(keymap.Key{Name: "K", Rune: 'K'})
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil {
+	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
 		t.Fatalf("expected K on empty Feed to open task picker, got overlay=%s", a.ui.overlay)
 	}
-	if len(a.ui.picker.items) == 0 || a.ui.picker.items[0].id != "" || !strings.Contains(strings.ToLower(a.ui.picker.items[0].label), "none") {
-		t.Fatalf("expected None option first in Feed task picker, got %+v", a.ui.picker.items)
+	items := pickerItems(a)
+	if len(items) == 0 || items[0].ID != "" || !strings.Contains(strings.ToLower(items[0].Label), "none") {
+		t.Fatalf("expected None option first in Feed task picker, got %+v", items)
 	}
 	// Pick Alpha task.
 	typeText(a, "alpha")

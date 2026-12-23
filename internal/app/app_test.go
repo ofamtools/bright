@@ -324,18 +324,18 @@ func TestTaskRunPipelineOpensReusablePicker(t *testing.T) {
 	// Open Tasks Drawer (focused on t-only) and press `r` -> opens reusable pipeline picker with 7-step pipeline!
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
 	a.HandleKeyForTest(keymap.Key{Name: "r", Rune: 'r'})
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil {
+	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
 		t.Fatalf("expected r on task to open pipeline picker, got overlay=%s status=%q", a.ui.overlay, a.ui.statusMsg)
 	}
 	found7Step := false
-	for _, it := range a.ui.picker.items {
-		if it.id == "pipe-tdd-7step" {
+	for _, it := range pickerItems(a) {
+		if it.ID == "pipe-tdd-7step" {
 			found7Step = true
 			break
 		}
 	}
 	if !found7Step {
-		t.Fatalf("expected default reusable pipe-tdd-7step in picker, got %+v", a.ui.picker.items)
+		t.Fatalf("expected default reusable pipe-tdd-7step in picker, got %+v", pickerItems(a))
 	}
 }
 
