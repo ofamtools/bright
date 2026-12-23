@@ -177,6 +177,7 @@ func (m *Multiplexer) AdoptFromUpgrade(items []HandoffPane) error {
 		m.mu.Unlock()
 
 		if ptmx != nil {
+			sess.expectRepaint()
 			go sess.readLoop(ptmx, m.fireDirty)
 			go sess.reapInherited(m.onSessionExit)
 			if hp.PID > 0 {

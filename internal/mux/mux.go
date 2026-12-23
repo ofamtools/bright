@@ -85,8 +85,10 @@ type paneSession struct {
 	needsInput bool
 	lastStatus string
 	lastScanEp uint64
-	readDone   chan struct{}
-	cleanupDir string
+	// Output before this time is the pane redrawing itself because we asked it to.
+	repaintUntil time.Time
+	readDone     chan struct{}
+	cleanupDir   string
 }
 
 // StateChangeFunc is notified off-thread whenever a live pane changes lifecycle state
@@ -297,6 +299,39 @@ func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.Fi
 	return sess
 }
 
+// repaintWindow is how long a quiet pane gets to redraw after a resize or an upgrade.
+const repaintWindow = 2 * time.Second
+
+// expectRepaint keeps the status of a pane that is not working while it redraws.
+func (s *paneSession) expectRepaint() {
+	status := s.info().Status
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if status != "running" && s.lastStatus != "running" {
+		s.repaintUntil = time.Now().Add(repaintWindow)
+	}
+}
+
+// endRepaint makes output count as work again.
+func (s *paneSession) endRepaint() {
+	s.mu.Lock()
+	s.repaintUntil = time.Time{}
+	s.mu.Unlock()
+}
+
+// noteOutput records a chunk as activity, unless the pane is only redrawing.
+func (s *paneSession) noteOutput(chunk []byte) {
+	now := time.Now().UTC()
+	needs := detectNeedsInput(chunk)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if now.Before(s.repaintUntil) {
+		return
+	}
+	s.lastOutput = now
+	s.needsInput = needs
+}
+
 func (s *paneSession) paneID() string { return s.id }
 
 func (s *paneSession) replyToPTY(reply []byte) { _ = s.write(reply) }
@@ -307,6 +342,7 @@ func (m *Multiplexer) Write(paneID string, data []byte) error {
 	if err != nil {
 		return err
 	}
+	sess.endRepaint() // what follows answers the input
 	return sess.write(data)
 }
 
@@ -363,6 +399,7 @@ func (s *paneSession) resize(cols, rows int) {
 		return
 	}
 
+	s.expectRepaint()
 	s.term.Resize(cols, rows)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -591,12 +628,7 @@ func (s *paneSession) readLoop(ptmx *os.File, onDirty func(string)) {
 		if n > 0 {
 			chunk := buf[:n]
 			_, _ = s.term.Write(chunk)
-			now := time.Now().UTC()
-			needs := detectNeedsInput(chunk)
-			s.mu.Lock()
-			s.lastOutput = now
-			s.needsInput = needs
-			s.mu.Unlock()
+			s.noteOutput(chunk)
 			onDirty(s.paneID())
 		}
 		if err != nil {
@@ -722,6 +754,7 @@ func (s *paneSession) info() PaneInfo {
 	s.mu.RLock()
 	alive := s.alive
 	needsInput := s.needsInput
+	repainting := time.Now().Before(s.repaintUntil)
 	lastOut := s.lastOutput
 	title := s.title
 	harness := s.harness
@@ -745,7 +778,7 @@ func (s *paneSession) info() PaneInfo {
 		since := time.Since(lastOut)
 		if since < 1200*time.Millisecond {
 			status = "running"
-		} else if since < 2500*time.Millisecond && !detectIdlePrompt(s.term.RecentLines(3)) {
+		} else if since < 2500*time.Millisecond && !repainting && !detectIdlePrompt(s.term.RecentLines(3)) {
 			status = "running"
 		}
 	}

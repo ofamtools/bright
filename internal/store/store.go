@@ -257,6 +257,10 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	s.mu.Unlock()
 
 	s.notify(ev)
+	if paneID := rec.StringProp("paneId"); kind == "turn" && paneID != "" {
+		// The turn is saved; a failure here is corrected by the next pane update.
+		_, _ = s.SettleTurns(ctx, paneID)
+	}
 	return rec.Clone(), nil
 }
 
@@ -950,6 +954,14 @@ func decodeEventRecord(raw any) (domain.Record, bool) {
 }
 
 func isBackgroundNoiseEvent(ev domain.Event) bool {
+	if ev.Kind == "record.updated" {
+		before, okB := decodeEventRecord(ev.Payload["before"])
+		after, okA := decodeEventRecord(ev.Payload["after"])
+		// Only a correction (CorrectStatus) keeps updatedAt.
+		if okB && okA && before.UpdatedAt.Equal(after.UpdatedAt) {
+			return true
+		}
+	}
 	switch ev.Ref.Kind {
 	case "draft", "step_signal":
 		return true

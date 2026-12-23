@@ -1181,25 +1181,16 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, errors.New("pane and state are required")
 		}
 		_, _ = d.store.Upsert(ctx, "pane", paneID, map[string]any{"runStatus": state})
-		// Sync the latest active turn linked to this pane!
-		turns, _ := d.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": paneID}, Limit: 1})
-		if len(turns) > 0 {
-			turnSt := "done"
-			switch state {
-			case "running":
-				turnSt = "working"
-			case "needs_input":
-				turnSt = "needs_input"
-			case "failed":
-				turnSt = "failed"
-			case "idle", "done":
-				turnSt = "done"
+		newest, _ := d.store.SettleTurns(ctx, paneID)
+		if tr, ok := newest[paneID]; ok {
+			if state == "idle" {
+				state = "done" // an agent that reports idle has finished its turn
 			}
-			patch := map[string]any{"status": turnSt}
+			patch := map[string]any{"status": domain.TurnStatus(tr.StringProp("status"), state, 0)}
 			if summary != "" {
 				patch["response"] = summary
 			}
-			_, _ = d.store.Patch(ctx, turns[0].Ref(), patch)
+			_, _ = d.store.Patch(ctx, tr.Ref(), patch)
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Agent %s -> %s", paneID, state)}, nil
 

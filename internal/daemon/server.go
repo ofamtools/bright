@@ -168,6 +168,9 @@ func (s *Server) Start(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := s.repairSavedStatuses(ctx); err != nil {
+		fmt.Fprintf(os.Stderr, "bright daemon: repair saved statuses: %v\n", err)
+	}
 
 	s.mu.Lock()
 	s.listener = ln
@@ -603,34 +606,10 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	ctx := context.Background()
 	_, _ = s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
 
-	turns, err := s.store.List(ctx, domain.Query{Kind: "turn", Filters: map[string]string{"paneId": info.ID}})
-	if err == nil && len(turns) > 0 {
-		tr := turns[0]
-		for _, cand := range turns[1:] {
-			if cand.CreatedAt.After(tr.CreatedAt) || (cand.CreatedAt.Equal(tr.CreatedAt) && cand.ID > tr.ID) {
-				tr = cand
-			}
-		}
-		newStatus := tr.StringProp("status")
-		switch info.Status {
-		case "running":
-			newStatus = "working"
-		case "needs_input":
-			newStatus = "needs_input"
-		case "idle":
-			if newStatus == "working" || newStatus == "queued" {
-				newStatus = "answered"
-			}
-		case "exited":
-			if newStatus == "answered" || newStatus == "done" {
-			} else if info.ExitCode == 0 || info.ExitCode == -1 || info.ExitCode == 129 || info.ExitCode == 130 || info.ExitCode == 143 {
-				newStatus = "done"
-			} else {
-				newStatus = "failed"
-			}
-		}
+	newest, _ := s.store.SettleTurns(ctx, info.ID)
+	if tr, ok := newest[info.ID]; ok {
 		tail := trimLastLines(plainText, 12)
-		patch := map[string]any{"status": newStatus}
+		patch := map[string]any{"status": domain.TurnStatus(tr.StringProp("status"), info.Status, info.ExitCode)}
 		if tail != "" {
 			patch["response"] = tail
 		}
