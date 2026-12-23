@@ -18,6 +18,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/page"
+	"bright/internal/page/agents"
 	"bright/internal/page/data"
 	"bright/internal/page/pipelines"
 	"bright/internal/pipeline"
@@ -377,8 +378,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 	switch a.ui.page {
 	case pageFeed:
 		a.drawFeedPage(mainRect, pal)
-	case pageAgents:
-		a.drawAgentsPage(mainRect, pal)
 	case pageTasks:
 		a.drawTasksPage(mainRect, pal)
 	case pagePrototypes:
@@ -719,7 +718,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 			panes = a.mux.List()
 		}
 		if len(panes) > 0 {
-			pane = a.enrichPaneInfo(panes[clampIdx(a.ui.agentIdx, len(panes))])
+			pane = a.enrichPaneInfo(panes[clampIdx(a.agentPane(), len(panes))])
 			found = true
 		}
 	}
@@ -745,8 +744,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 				a.ui.cardModalZoom = !a.ui.cardModalZoom
 				a.setStatus(fmt.Sprintf("Live modal zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.ui.cardModalZoom), false)
 			} else {
-				a.ui.agentZoom = !a.ui.agentZoom
-				a.setStatus(fmt.Sprintf("Live pane zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.ui.agentZoom), false)
+				a.setStatus(fmt.Sprintf("Live pane zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.toggleAgentsZoom()), false)
 			}
 			return
 		case "[":
@@ -895,28 +893,18 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		}
 		switch k.Name {
 		case "w", "ctrl+w":
-			if a.ui.page == pageAgents && !a.ui.agentContextFocus {
-				a.ui.agentContextFocus = true
-			} else {
-				a.ui.agentContextFocus = false
+			side := agents.Terminals()
+			if a.ui.page == pageAgents && a.agentTerminalsFocused() {
+				side = agents.Sidebar()
 			}
+			a.tell(pageAgents, side)
 			a.setStatus(a.focusPaneLabel(), false)
 			return
 		case "h", "left":
-			if a.ui.page == pageAgents && a.ui.agentContextFocus {
-				a.ui.agentContextFocus = false
-				a.setStatus("Focus -> Agents Terminals", false)
-			} else {
-				a.tellShown(page.Window{Step: -1})
-			}
+			a.tellShown(page.Window{Step: -1})
 			return
 		case "l", "right":
-			if a.ui.page == pageAgents {
-				a.ui.agentContextFocus = true
-				a.setStatus("Focus -> Pane Context & Artifacts", false)
-			} else {
-				a.tellShown(page.Window{Step: 1})
-			}
+			a.tellShown(page.Window{Step: 1})
 			return
 		}
 		return
@@ -1208,7 +1196,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 	case "pane.pick_layout":
 		if l := domain.FormatValue(args["layout"]); l != "" {
 			a.ui.muxLayout = l
-			a.ui.agentZoom = false
+			a.tell(pageAgents, agents.Unzoom())
 			a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": l})
 			a.setStatus("Mux layout -> "+l, false)
 			return
@@ -1562,7 +1550,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				if pid, ok := data["paneId"].(string); ok && pid != "" {
 					for i, p := range a.mux.List() {
 						if p.ID == pid {
-							a.ui.agentIdx = i
+							a.tell(pageAgents, agents.Pane(i))
 							break
 						}
 					}
@@ -1635,7 +1623,7 @@ func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, 
 		}
 		for i, p := range panes {
 			if p.ID == rec.ID {
-				a.ui.agentIdx = i
+				a.tell(pageAgents, agents.Pane(i))
 				break
 			}
 		}
@@ -1644,7 +1632,7 @@ func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, 
 		a.pushNavHistory()
 		a.ui.page = pageAgents
 	}
-	a.ui.agentContextFocus = false
+	a.tell(pageAgents, agents.Terminals())
 	a.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 48), false)
 }
 
@@ -1739,7 +1727,7 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		if id, ok := args["id"].(string); ok && id == a.ui.composerTgt {
 			a.ui.composerTgt = ""
 		}
-		a.ui.agentIdx = clampIdx(a.ui.agentIdx, len(a.mux.List()))
+		a.tell(pageAgents, agents.Pane(clampIdx(a.agentPane(), len(a.mux.List()))))
 	}
 	if res.Message != "" {
 		a.setStatus(res.Message, false)
@@ -1946,7 +1934,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if len(panes) == 0 {
 			return dispatch.Result{}, true, fmt.Errorf("no live panes to attach (press n to spawn)")
 		}
-		target := panes[clampIdx(a.ui.agentIdx, len(panes))]
+		target := panes[clampIdx(a.agentPane(), len(panes))]
 		if id := domain.FormatValue(args["id"]); id != "" {
 			if p, ok := a.mux.Get(id); ok {
 				target = p
@@ -1980,8 +1968,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.ui.cardModalZoom = !a.ui.cardModalZoom
 			return dispatch.Result{Message: fmt.Sprintf("Expanded card zoom=%v", a.ui.cardModalZoom)}, true, nil
 		}
-		a.ui.agentZoom = !a.ui.agentZoom
-		return dispatch.Result{Message: fmt.Sprintf("Pane zoom=%v", a.ui.agentZoom)}, true, nil
+		return dispatch.Result{Message: fmt.Sprintf("Pane zoom=%v", a.toggleAgentsZoom())}, true, nil
 	case "pane.switch_workspace":
 		a.openWorkspacePicker()
 		return dispatch.Result{Message: "Workspace picker"}, true, nil
@@ -2069,8 +2056,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		for i, p := range a.mux.List() {
 			if p.ID == pid {
-				a.ui.agentIdx = i
-				a.ui.page = pageAgents
+				a.openHostedPage(pageAgents, agents.Pane(i))
 				return dispatch.Result{Message: "Opened live pane " + p.Title}, true, nil
 			}
 		}
@@ -2550,8 +2536,7 @@ func (a *App) openProfilePickerForFeed() {
 
 func (a *App) openWorkspacePicker() {
 	a.openPicker("Switch Agent Workspace", "Filter panes by Task (fuzzy search)", a.taskPickerItems(true), func(it pickerItem) {
-		a.ui.agentWorkspaceTask = it.id
-		a.ui.agentIdx = 0
+		a.tell(pageAgents, agents.Workspace(it.id))
 		if it.id == "" {
 			a.setStatus("Workspace -> All Panes", false)
 		} else {

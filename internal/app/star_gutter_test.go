@@ -99,8 +99,6 @@ func TestPaneContextSidebarStarGutterAlignmentAndDistinctStyle(t *testing.T) {
 	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
 	a.SetSize(160, 36)
 	a.ui.page = pageAgents
-	a.ui.agentZoom = false
-	a.ui.agentContextFocus = false
 	a.refreshCacheIfNeeded()
 
 	var sink bytes.Buffer

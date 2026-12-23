@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/agents"
 	"bright/internal/page/config"
 	"bright/internal/page/custom"
 	"bright/internal/page/data"
@@ -40,6 +41,7 @@ func newPageHost() *pageHost {
 	focusPage, summaryModal := focus.Specs()
 	todayPage, todayModal := today.Specs()
 	for id, spec := range map[pageID]page.Spec{
+		pageAgents:    agents.Spec(),
 		pageConfig:    config.Spec(),
 		pageData:      data.Spec(),
 		pageFocus:     focusPage,
@@ -129,7 +131,13 @@ func (d pageSnapshot) Records(kind string) iter.Seq[domain.Record] {
 	return d.app.cachedRecords(kind)
 }
 
-func (d pageSnapshot) LivePanes() iter.Seq[domain.Record] { return d.app.livePanes() }
+func (d pageSnapshot) LivePanes() iter.Seq[domain.Record]  { return d.app.livePanes() }
+func (d pageSnapshot) Workspace(taskID string) []page.Pane { return d.app.workspace(taskID) }
+func (d pageSnapshot) PaneLayout() string                  { return d.app.paneLayout() }
+
+func (d pageSnapshot) Artifacts(paneID, taskID string) []domain.Record {
+	return d.app.artifactsForPaneOrTask(paneID, taskID)
+}
 
 func (d pageSnapshot) Record(ref domain.Ref) (domain.Record, bool) {
 	return d.app.storedRecord(ref)
@@ -413,14 +421,17 @@ func (a *App) hostedMotion(body int) motionTarget {
 	return motionTarget{
 		get:  func() int { return c.At },
 		set:  func(i int) { a.tellShown(page.Select{Index: i}) },
-		size: c.Size, rows: max(1, (body-c.Chrome)/c.RowHeight), cols: 1,
+		size: c.Size, rows: max(1, (body-c.Chrome)/c.RowHeight), cols: max(1, c.Columns),
 	}
 }
 
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	if p, ok := a.hosted.page(a.ui.page); ok {
 		a.tellShown(page.Settle{W: r.W, H: r.H})
-		p.Draw(page.Canvas{Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen()}, newPageSnapshot(a))
+		p.Draw(page.Canvas{
+			Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen(),
+			Terminal: func(t page.Terminal) { a.drawPageTerminal(t, pal) },
+		}, newPageSnapshot(a))
 	}
 }
 

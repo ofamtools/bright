@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines and the Today and summary modals have moved, and a page can be shown as a modal. The other pages have not moved.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents and the Today and summary modals have moved, and a page can be shown as a modal. The other pages have not moved.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -142,7 +142,7 @@ Moving to another group resets the item inside `Do`. No other package can reach 
 ## Hard parts
 
 - **Results:** a page can't check for success right after asking. That is why `Finished` exists.
-- **Live terminals:** Agents and Feed show real panes. They ask the canvas for a terminal in a rectangle. The shell still decides which view sets the pane's size.
+- **Live terminals:** Agents and Feed show real panes. A page asks for one with `Canvas.Terminal`: a pane, a rectangle and whether it has the focus. The shell decides which view sets the pane's size and which one is attached, and keeps the scrollback and copy mode. `Facts.Pane` tells it which terminal is selected.
 - **Drawing that changes state:** nine draw functions do this today, for example to correct a scroll position. That moves into `Do`. The shell sends `Settle{w, h}` before each draw, because the data can change as well as the size.
 - **Fields used in 4–6 files:** 36 fields need a decision one by one: a page, a shared part or the shell.
 - **`uiState` can't get methods yet.** A locked contract test allows no outside access to a type with methods, so the shell's own reads stay in `App` until that state is split out.
@@ -167,7 +167,7 @@ A page can't move while a locked contract test reads or sets its private fields.
 | Pipelines | `pipeIdx`, `pipeRunIdx`, `cache.pipelines` | Moved, with a copy left behind |
 | Feed | `feedIdx`, `App.filteredTurns` | No |
 | Tasks | `taskIdx`, `taskEditing`, `cache.tasks` | No |
-| Agents | `agentWorkspaceTask`, `App.visibleWorkspacePanes` | No |
+| Agents | nothing, since the owner allowed new lookups. `App.visibleWorkspacePanes` and `muxLayout` stay in the shell | Moved |
 | Show | `showRef` | No |
 
 Pipelines leaves two things in `internal/app` for `pipelines_manifest_contract_test.go`, which is locked:

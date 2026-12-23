@@ -16,6 +16,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/mcp"
 	"bright/internal/mux"
+	"bright/internal/page/agents"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 	"bright/internal/vt"
@@ -1536,7 +1537,7 @@ func TestRelatedPanesLanesAndTurnsAppearInTaskHub(t *testing.T) {
 	u.wantText("parent overview rollup", u.hub(), "Pane-From-Side", "Pane-To-Side", "Related-Lane")
 
 	// Agents workspace filter and enrichPaneInfo also recognize related panes.
-	u.a.ui.agentWorkspaceTask = "child"
+	u.a.tell(pageAgents, agents.Workspace("child"))
 	ws := u.a.visibleWorkspacePanes()
 	if len(ws) != 2 {
 		t.Fatalf("visibleWorkspacePanes(child) = %d, want 2", len(ws))

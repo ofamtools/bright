@@ -225,24 +225,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 			return list(&a.ui.feedIdx, len(a.feedSignalRecords()), body-12)
 		}
 		return list(&a.ui.feedIdx, len(a.filteredTurns()), (body-10)/5)
-	case pageAgents:
-		panes := a.visibleWorkspacePanes()
-		n := len(panes)
-		if u.agentContextFocus && n > 0 {
-			p := panes[clampIdx(u.agentIdx, n)]
-			return list(&a.ui.agentContextIdx, len(a.artifactsForPaneOrTask(p.ID, p.TaskID)), body-10)
-		}
-		t := list(&a.ui.agentIdx, n, 1)
-		if !u.agentZoom {
-			switch u.muxLayout {
-			case "grid":
-				t.cols = 2
-				t.rows = max(1, (body-3)/10)
-			case "columns":
-				t.cols = max(1, min(n, 4))
-			}
-		}
-		return t
 	case pagePrototypes:
 		return a.prototypeTarget(body)
 	case pageShow:
@@ -300,10 +282,6 @@ func (a *App) moveColumn(step int) {
 		a.ui.taskHubFocus = step > 0 && a.hubSplit()
 	case pagePrototypes:
 		a.prototypes.stepSkill(step)
-	case pageAgents:
-		if !a.ui.agentContextFocus {
-			a.moveCursor(step)
-		}
 	default:
 		a.tellShown(page.Column{Step: step})
 	}
@@ -341,7 +319,7 @@ func (a *App) applyMotion(args domain.Record) {
 	}
 	// Detached pane scrollback on Agents page (pgup/pgdn, ctrl+u/ctrl+d, ctrl+b/ctrl+f;
 	// up == back into history, down == forward toward live bottom).
-	if a.ui.overlay == overlayNone && a.ui.page == pageAgents && !a.ui.agentContextFocus && a.ui.majorMode != "terminal" {
+	if a.ui.overlay == overlayNone && a.ui.page == pageAgents && a.ui.majorMode != "terminal" && a.agentTerminalsFocused() {
 		if paneID, paneRows, ok := a.focusedDetachedAgentPane(); ok {
 			switch unit {
 			case "half":

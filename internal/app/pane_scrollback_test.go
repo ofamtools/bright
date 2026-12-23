@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page/agents"
 )
 
 func TestDetachedPaneScrollbackWithPgUpPgDnAndCtrlBFUD(t *testing.T) {
@@ -39,8 +40,7 @@ func TestDetachedPaneScrollbackWithPgUpPgDnAndCtrlBFUD(t *testing.T) {
 	a.SetSize(120, 26)
 	a.ui.inspectorOpen = false
 	a.ui.page = pageAgents
-	a.ui.agentIdx = 0
-	a.ui.agentZoom = true
+	a.tell(pageAgents, agents.Zoom())
 	a.refreshCacheIfNeeded()
 
 	renderText := func() string {

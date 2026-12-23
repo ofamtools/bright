@@ -150,7 +150,6 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 	// BOTH viewports are on screen for pane-main, yet strictly ONE Resize per paneID occurs (owned by modal)
 	// and the background viewport renders a visible-only locked overlay!
 	a.ui.page = pageAgents
-	a.ui.agentIdx = 0
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // 1 Turns
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // 2 PTY

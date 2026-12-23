@@ -244,16 +244,11 @@ type uiState struct {
 	overlayRect     render.Rect
 	modalFilterMode filterMode
 
-	// Agents multiplexer workspaces, zoom, and interactive context sidebar
-	agentIdx           int
-	agentZoom          bool
-	agentWorkspaceTask string // "" = all panes, else filtered to taskId
-	agentContextFocus  bool
-	agentContextIdx    int
-	paneScrolls        map[string]int
-	paneScrollMax      map[string]int
-	copyMode           *copyModeState
-	muxLayout          string // grid, columns, stack, focus
+	// Terminal scrollback, copy mode and layout
+	paneScrolls   map[string]int
+	paneScrollMax map[string]int
+	copyMode      *copyModeState
+	muxLayout     string // grid, columns, stack, focus
 
 	// Tasks, and the copies made by copyPipelineCursor
 	taskHubFocus                     bool
@@ -1121,24 +1116,6 @@ func (a *App) feedSignalRecords() []domain.Record {
 	return out
 }
 
-func (a *App) visibleWorkspacePanes() []mux.PaneInfo {
-	raw := a.mux.List()
-	all := make([]mux.PaneInfo, len(raw))
-	for i, p := range raw {
-		all[i] = a.enrichPaneInfo(p)
-	}
-	if a.ui.agentWorkspaceTask == "" {
-		return all
-	}
-	var out []mux.PaneInfo
-	for _, p := range all {
-		if p.TaskID == a.ui.agentWorkspaceTask || slices.Contains(a.linkedTaskIDs(domain.Ref{Kind: "pane", ID: p.ID}), a.ui.agentWorkspaceTask) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
 func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 	var out []domain.Record
 	match := func(r domain.Record) bool {
@@ -1204,19 +1181,6 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 			return domain.Record{}, false
 		}
 		return turns[clampIdx(a.ui.feedIdx, len(turns))], true
-	case pageAgents:
-		panes := a.visibleWorkspacePanes()
-		if len(panes) == 0 {
-			return domain.Record{}, false
-		}
-		curPane := panes[clampIdx(a.ui.agentIdx, len(panes))]
-		if a.ui.agentContextFocus {
-			arts := a.artifactsForPaneOrTask(curPane.ID, curPane.TaskID)
-			if len(arts) > 0 {
-				return arts[clampIdx(a.ui.agentContextIdx, len(arts))], true
-			}
-		}
-		return a.livePaneRecord(curPane), true
 	case pageTasks:
 		tk, ok := a.hubTask()
 		if ok && a.hubFocused() {

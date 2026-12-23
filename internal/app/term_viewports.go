@@ -43,7 +43,7 @@ func (a *App) focusedDetachedAgentPane() (string, int, bool) {
 	if len(panes) == 0 {
 		return "", 0, false
 	}
-	p := panes[clampIdx(a.ui.agentIdx, len(panes))]
+	p := panes[clampIdx(a.agentPane(), len(panes))]
 	rows := p.Rows
 	if rows <= 0 {
 		_, sh := a.screen.Size()

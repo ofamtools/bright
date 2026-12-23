@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page/agents"
 	"bright/internal/pipeline"
 )
 
@@ -291,8 +292,8 @@ func (a *App) activateHubRow() {
 			id := hubPaneID(r)
 			for i, p := range a.mux.List() {
 				if p.Alive && p.ID == id {
-					a.ui.agentIdx = i
-					a.ui.agentContextFocus = false
+					a.tell(pageAgents, agents.Pane(i))
+					a.tell(pageAgents, agents.Terminals())
 					a.runAction("pane.attach", map[string]any{"id": id})
 					return
 				}
