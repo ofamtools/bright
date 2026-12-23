@@ -1548,12 +1548,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			}
 			if data, ok := res.Data.(map[string]any); ok {
 				if pid, ok := data["paneId"].(string); ok && pid != "" {
-					for i, p := range a.mux.List() {
-						if p.ID == pid {
-							a.tell(pageAgents, agents.Pane(i))
-							break
-						}
-					}
+					a.tell(pageAgents, agents.Jump(pid))
 				}
 			}
 			a.ui.page = pageAgents
@@ -1617,16 +1612,7 @@ func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, 
 	a.ui.cache.epoch = -1
 	a.refreshCacheIfNeeded()
 	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
-		panes := a.visibleWorkspacePanes()
-		if len(panes) == 0 && a.mux != nil {
-			panes = a.mux.List()
-		}
-		for i, p := range panes {
-			if p.ID == rec.ID {
-				a.tell(pageAgents, agents.Pane(i))
-				break
-			}
-		}
+		a.tell(pageAgents, agents.Jump(rec.ID))
 	}
 	if a.ui.page != pageAgents {
 		a.pushNavHistory()
@@ -2054,11 +2040,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if pid == "" {
 			return dispatch.Result{}, true, fmt.Errorf("turn %s has no linked live pane", rec.ID)
 		}
-		for i, p := range a.mux.List() {
-			if p.ID == pid {
-				a.openHostedPage(pageAgents, agents.Pane(i))
-				return dispatch.Result{Message: "Opened live pane " + p.Title}, true, nil
-			}
+		if p, ok := a.mux.Get(pid); ok {
+			a.openHostedPage(pageAgents, agents.Jump(pid))
+			return dispatch.Result{Message: "Opened live pane " + p.Title}, true, nil
 		}
 		return dispatch.Result{}, true, fmt.Errorf("pane %s is no longer running", pid)
 	}
