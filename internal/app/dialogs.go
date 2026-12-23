@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"bright/internal/page"
+	"bright/internal/page/form"
 	"bright/internal/page/input"
 	"bright/internal/page/picker"
 	"bright/internal/render"
@@ -44,11 +45,19 @@ func (s *dialogStack) push(d dialog, shown overlayKind) {
 
 // pop closes the last dialog and returns what shows then.
 func (s *dialogStack) pop() overlayKind {
-	s.open = s.open[:len(s.open)-1]
-	if n := len(s.open); n > 0 {
-		return s.open[n-1].kind()
+	_, next := s.popEntry()
+	return next
+}
+
+// popEntry removes and returns the last dialog along with the overlay revealed underneath.
+func (s *dialogStack) popEntry() (dialog, overlayKind) {
+	n := len(s.open)
+	popped := s.open[n-1]
+	s.open = s.open[:n-1]
+	if len(s.open) > 0 {
+		return popped, s.open[len(s.open)-1].kind()
 	}
-	return overlayNone
+	return popped, overlayNone
 }
 
 func (s *dialogStack) answerOf(p page.Page) func(any) {
@@ -58,6 +67,18 @@ func (s *dialogStack) answerOf(p page.Page) func(any) {
 		}
 	}
 	return nil
+}
+
+func (s *dialogStack) topForm(shown overlayKind) (*form.Page, bool) {
+	if _, ok := s.top(shown); !ok {
+		return nil, false
+	}
+	for i := len(s.open) - 1; i >= 0; i-- {
+		if fp, ok := s.open[i].page().(*form.Page); ok {
+			return fp, true
+		}
+	}
+	return nil, false
 }
 
 func (a *App) openDialog(kind overlayKind, spec page.Spec, answer func(any)) {
@@ -161,22 +182,18 @@ func (a *App) keepPrompt(text string) {
 }
 
 func (a *App) openPicker(title, hint string, items []picker.Item, onSelect func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, false, false, onSelect)
-}
-
-func (a *App) openNestedPicker(title, hint string, items []picker.Item, onSelect func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, true, false, onSelect)
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, false, onSelect)
 }
 
 func (a *App) openDrillPicker(title, hint string, items []picker.Item, onDrill func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: true, Insert: true}, false, false, onDrill)
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: true, Insert: true}, false, onDrill)
 }
 
 func (a *App) pushPicker(title, hint string, items []picker.Item, canDrill, keepInsert bool, onSelect func(picker.Item)) {
-	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: canDrill, HasParent: true, Insert: keepInsert}, false, false, onSelect)
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: canDrill, HasParent: true, Insert: keepInsert}, false, onSelect)
 }
 
-func (a *App) openPickerWith(ask picker.Ask, nested, popOne bool, onSelect func(picker.Item)) {
+func (a *App) openPickerWith(ask picker.Ask, popOne bool, onSelect func(picker.Item)) {
 	if !ask.HasParent {
 		for a.ui.overlay == overlayPicker && a.dialogOpen() {
 			a.closeModal()
@@ -185,7 +202,7 @@ func (a *App) openPickerWith(ask picker.Ask, nested, popOne bool, onSelect func(
 	a.openDialog(overlayPicker, picker.Spec(ask), func(answer any) {
 		switch answer := answer.(type) {
 		case picker.Closed:
-			a.closePickerStack(nested)
+			a.closePicker()
 		case picker.Back:
 			a.tellModal(page.Command{Name: "normal"})
 		case picker.Drilled:
@@ -197,26 +214,20 @@ func (a *App) openPickerWith(ask picker.Ask, nested, popOne bool, onSelect func(
 			if popOne {
 				a.closeModal()
 			} else {
-				a.closePickerStack(nested)
+				a.closePicker()
 			}
 			if onSelect != nil {
 				onSelect(answer.Item)
 			}
 		case picker.Create:
-			a.triggerPickerCreate(answer, ask.CanDrill, nested, onSelect)
+			a.triggerPickerCreate(answer, ask.CanDrill, onSelect)
 		}
 	})
 }
 
-func (a *App) closePicker() { a.closePickerStack(false) }
-
-func (a *App) closePickerStack(toForm bool) {
+func (a *App) closePicker() {
 	for a.ui.overlay == overlayPicker && a.dialogOpen() {
 		a.closeModal()
-	}
-	if toForm && a.ui.form != nil {
-		a.ui.overlay = overlayForm
-		a.ui.overlayInsert = false
 	}
 }
 
@@ -229,4 +240,96 @@ func (a *App) filteredPickerItems() []picker.Item {
 		return pk.Filtered(newPageSnapshot(a))
 	}
 	return nil
+}
+
+func (a *App) openFormDialog(ask form.Ask, onSubmit func(map[string]any)) {
+	if !ask.Draft && a.ui.overlay == overlayForm && a.dialogOpen() {
+		a.closeModal()
+	}
+	a.openDialog(overlayForm, form.Spec(ask), func(answer any) {
+		switch answer := answer.(type) {
+		case form.CommitField:
+			a.commitFormFieldValue(answer.Index, answer.Name, answer.Value)
+		case form.Submitted:
+			popped, next := a.hosted.popDialogEntry()
+			a.ui.overlay = next
+			if f, ok := a.dialogFacts(); ok {
+				a.ui.overlayInsert = f.Editing
+			} else if next == overlayNone {
+				a.ui.overlayInsert = false
+			}
+			if onSubmit != nil {
+				onSubmit(answer.Values)
+			}
+			if a.ui.statusIsErr {
+				a.showDialog(popped)
+				a.tellModal(form.SetError(a.ui.statusMsg))
+			}
+		case form.OpenDropdown:
+			a.openFieldDropdown(answer.FieldIdx, answer.Field, answer.Multi)
+		case form.PickField:
+			items := a.fieldItems(answer.Field, answer.Required)
+			a.openPicker(answer.Field.Label, "Choose value", items, func(it picker.Item) {
+				a.applyFormField(answer.FieldIdx, it.ID)
+			})
+			if answer.Field.Type == "ref" && answer.Field.TargetKind != "" {
+				a.enablePickerCreate(answer.Field.TargetKind)
+			}
+		case form.EditEntries:
+			a.editEntries(answer.FieldIdx, answer.Field)
+		case form.CustomProperty:
+			a.customProperty()
+		}
+	})
+}
+
+func (a *App) openDropdownDialog(ask form.DropdownAsk, onConfirm func([]string), onSingle func(string), onCancel func()) {
+	a.openDialog(overlayForm, form.DropdownSpec(ask), func(answer any) {
+		switch answer := answer.(type) {
+		case form.DropdownCancelled:
+			if onCancel != nil {
+				onCancel()
+			}
+		case form.DropdownConfirmed:
+			if answer.Multi {
+				if onConfirm != nil {
+					onConfirm(answer.Chosen)
+				} else {
+					a.applyFormField(answer.FieldIdx, answer.Chosen)
+				}
+			} else {
+				if onSingle != nil {
+					onSingle(answer.Single)
+				} else {
+					a.applyFormField(answer.FieldIdx, answer.Single)
+				}
+			}
+		case form.DropdownCreate:
+			a.triggerDropdownCreate(answer)
+		}
+	})
+}
+
+func (a *App) activeFormPage() (*form.Page, bool) {
+	if a.ui.overlay != overlayForm {
+		return nil, false
+	}
+	p, ok := a.hosted.modal(overlayForm)
+	if !ok {
+		return nil, false
+	}
+	fp, ok := p.(*form.Page)
+	return fp, ok
+}
+
+func (a *App) activeDropdownPage() (*form.Dropdown, bool) {
+	if a.ui.overlay != overlayForm {
+		return nil, false
+	}
+	p, ok := a.hosted.modal(overlayForm)
+	if !ok {
+		return nil, false
+	}
+	dd, ok := p.(*form.Dropdown)
+	return dd, ok
 }

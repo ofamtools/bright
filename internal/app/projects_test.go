@@ -58,14 +58,14 @@ func TestProjectAssignMultiSelectAndCreateFlow(t *testing.T) {
 
 	// Press '@' to open multi-select project picker for the focused task.
 	sendKeys(a, "@")
-	if a.ui.overlay != overlayForm || a.ui.form == nil || a.ui.form.dropdown == nil {
+	if _, ok := dropdownPage(a); a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected multi-select project picker overlay after '@', got overlay=%q", a.ui.overlay)
 	}
 
 	// Toggle first two projects (Alpha & Beta) via Tab (insert-mode multi-select toggle),
 	// then type a brand-new project name and press enter to create it, then enter to confirm.
 	sendKeys(a, "tab", "down", "tab")
-	a.ui.form.dropdown.filterBuffer().Set("Gamma")
+	typeKeys(a, "Gamma")
 	sendKeys(a, "enter") // creates + selects Gamma
 	sendKeys(a, "enter") // confirms all 3 projects
 
@@ -100,12 +100,13 @@ func TestContextAttachPickerAndManyToManyTasksHub(t *testing.T) {
 	a.ui.page = pageTasks
 	a.tell(pageTasks, page.Show{Record: t1})
 	sendKeys(a, "g", "c")
-	if a.ui.overlay != overlayForm || a.ui.form == nil || a.ui.form.dropdown == nil {
+	dd, ok := dropdownPage(a)
+	if a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected context attach picker after 'g c'")
 	}
-	a.ui.form.dropdown.filterBuffer().Set("Protocol")
-	if a.ui.form.dropdown.itemCount() != 1 {
-		t.Fatalf("expected filter 'Protocol' to narrow to 1 item, got %d", a.ui.form.dropdown.itemCount())
+	typeKeys(a, "Protocol")
+	if got := len(dd.Filtered(newPageSnapshot(a))); got != 1 {
+		t.Fatalf("expected filter 'Protocol' to narrow to 1 item, got %d", got)
 	}
 	sendKeys(a, "tab", "enter")
 
@@ -159,12 +160,12 @@ func TestContextAttachPickerAndManyToManyTasksHub(t *testing.T) {
 	// Open `g c` from the link itself (Show page) — should show BOTH projects & tasks pre-checked!
 	a.openRecordShow(lnk.Ref())
 	sendKeys(a, "g", "c")
-	if a.ui.overlay != overlayForm || a.ui.form == nil || a.ui.form.dropdown == nil {
+	dd, ok = dropdownPage(a)
+	if a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected reverse context picker from link Show page")
 	}
-	dd := a.ui.form.dropdown
 	for _, wantRef := range []domain.Ref{p1.Ref(), t1.Ref(), t2.Ref()} {
-		if !dd.isSelected(wantRef.String()) {
+		if !dd.IsSelected(wantRef.String()) {
 			t.Errorf("reverse picker should pre-select %s", wantRef)
 		}
 	}

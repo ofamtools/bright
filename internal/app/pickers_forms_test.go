@@ -176,7 +176,7 @@ func (h *uiHarness) palette(actionID string) {
 
 func (h *uiHarness) wantForm() {
 	h.t.Helper()
-	if h.a.ui.overlay != overlayForm || h.a.ui.form == nil {
+	if _, ok := formPage(h.a); h.a.ui.overlay != overlayForm || !ok {
 		h.t.Fatalf("want a structured form, got overlay=%q status=%q", h.a.ui.overlay, h.a.ui.statusMsg)
 	}
 }
@@ -185,16 +185,18 @@ func (h *uiHarness) wantForm() {
 func (h *uiHarness) fieldIndex(names ...string) int {
 	h.t.Helper()
 	h.wantForm()
+	fp, _ := formPage(h.a)
+	fields := fp.Fields()
 	var have []string
 	for _, n := range names {
-		for i, f := range h.a.ui.form.fields {
-			if strings.EqualFold(f.name, n) || strings.EqualFold(f.label, n) {
+		for i, f := range fields {
+			if strings.EqualFold(f.Name, n) || strings.EqualFold(f.Label, n) {
 				return i
 			}
 		}
 	}
-	for _, f := range h.a.ui.form.fields {
-		have = append(have, f.name)
+	for _, f := range fields {
+		have = append(have, f.Name)
 	}
 	h.t.Fatalf("form has no field %v, only %v", names, have)
 	return -1
@@ -202,7 +204,8 @@ func (h *uiHarness) fieldIndex(names ...string) int {
 
 func (h *uiHarness) value(names ...string) string {
 	h.t.Helper()
-	return domain.FormatValue(h.a.ui.form.fields[h.fieldIndex(names...)].value)
+	fp, _ := formPage(h.a)
+	return domain.FormatValue(fp.Fields()[h.fieldIndex(names...)].Value)
 }
 
 // toField moves to a field with ordinary motions.
@@ -213,7 +216,8 @@ func (h *uiHarness) toField(names ...string) {
 	for i := 0; i < want; i++ {
 		h.press("j")
 	}
-	if got := h.a.ui.form.fieldIdx; got != want {
+	fp, _ := formPage(h.a)
+	if got := fp.FieldIndex(); got != want {
 		h.t.Fatalf("j moved to field %d, want %d (%v)", got, want, names)
 	}
 }
@@ -236,8 +240,11 @@ func (h *uiHarness) fill(text string, names ...string) {
 
 // childOpen reports whether a fuzzy picker is open, nested in a form or standalone.
 func (h *uiHarness) childOpen() bool {
-	u := h.a.ui
-	return u.overlay == overlayPicker || (u.overlay == overlayForm && u.form != nil && u.form.dropdown != nil)
+	if h.a.ui.overlay == overlayPicker {
+		return true
+	}
+	_, ok := dropdownPage(h.a)
+	return ok
 }
 
 func (h *uiHarness) choices() []picker.Item {
@@ -248,7 +255,8 @@ func (h *uiHarness) choices() []picker.Item {
 	if h.a.ui.overlay == overlayPicker {
 		return h.a.filteredPickerItems()
 	}
-	return h.a.ui.form.dropdown.filtered()
+	dd, _ := dropdownPage(h.a)
+	return dd.Filtered(newPageSnapshot(h.a))
 }
 
 func (h *uiHarness) wantChoice(label string) {
@@ -338,7 +346,8 @@ func TestEditJSONObjectIsStructured(t *testing.T) {
 	// Two esc presses unwind to the same field.
 	h.press("esc", "esc")
 	h.wantForm()
-	if h.childOpen() || h.a.ui.form.fields[h.a.ui.form.fieldIdx].name != "args" {
+	fp, _ := formPage(h.a)
+	if h.childOpen() || fp.Fields()[fp.FieldIndex()].Name != "args" {
 		t.Fatal("esc must return from the entry list to the args field")
 	}
 
@@ -597,7 +606,8 @@ func TestMissingRequiredFieldKeepsFormOpen(t *testing.T) {
 	if got := h.value("plural"); got != "Deploys" {
 		t.Errorf("plural = %q, the entered value was lost", got)
 	}
-	if got := h.a.ui.form.fieldIdx; got != h.fieldIndex("kind") {
+	fp, _ := formPage(h.a)
+	if got := fp.FieldIndex(); got != h.fieldIndex("kind") {
 		t.Errorf("focus is on field %d, want the missing one", got)
 	}
 	if h.st.Epoch() != before {
@@ -655,7 +665,8 @@ func TestEscUnwindsChildPickerThenForm(t *testing.T) {
 	if h.childOpen() {
 		t.Fatal("next esc must close the child picker")
 	}
-	if got := h.a.ui.form.fieldIdx; got != h.fieldIndex("taskId", "task") {
+	fp, _ := formPage(h.a)
+	if got := fp.FieldIndex(); got != h.fieldIndex("taskId", "task") {
 		t.Errorf("returned to field %d, want the task field", got)
 	}
 	if h.value("title") != "Keep me" || h.value("taskId", "task") != "" {

@@ -90,14 +90,7 @@ func (a *App) isFilterableModalOpen() bool {
 	if f, ok := a.dialogFacts(); ok && f.Extra["filterable"] == "true" {
 		return true
 	}
-	switch a.ui.overlay {
-	case overlayPalette, overlayActions:
-		return true
-	case overlayForm:
-		return a.ui.form != nil && a.ui.form.dropdown != nil
-	default:
-		return false
-	}
+	return a.ui.overlay == overlayPalette || a.ui.overlay == overlayActions
 }
 
 func (a *App) setModalFilterMode(mode filterMode) filterMode {
@@ -106,10 +99,6 @@ func (a *App) setModalFilterMode(mode filterMode) filterMode {
 	a.ui.overlayIdx = 0
 	if f, ok := a.dialogFacts(); ok && f.Extra["filterable"] == "true" {
 		a.tellModal(page.Command{Name: "reset"})
-	}
-	if a.ui.form != nil && a.ui.form.dropdown != nil {
-		a.ui.form.dropdown.setFilterMode(mode)
-		a.ui.form.dropdown.resetCursor()
 	}
 	return mode
 }

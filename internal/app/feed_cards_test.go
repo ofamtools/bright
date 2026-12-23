@@ -307,13 +307,14 @@ func TestMinorPaneAttachNonLiveDefaultAndSpawnParentId(t *testing.T) {
 
 	// Spawning a new pane while focused on pane-parent-1 auto-populates parentId in the spawn form!
 	a.HandleKeyForTest(keymap.Key{Name: "s", Rune: 's'})
-	if a.ui.overlay != overlayForm || a.ui.form == nil {
+	fp, ok := formPage(a)
+	if a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("`s` on Agents must open pane.spawn form, got overlay=%q", a.ui.overlay)
 	}
 	gotParent := ""
-	for _, f := range a.ui.form.fields {
-		if f.name == "parentId" {
-			gotParent = domain.FormatValue(f.value)
+	for _, f := range fp.Fields() {
+		if f.Name == "parentId" {
+			gotParent = domain.FormatValue(f.Value)
 		}
 	}
 	if gotParent != p.ID {

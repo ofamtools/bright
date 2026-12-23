@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page/form"
 	"bright/internal/page/input"
 	"bright/internal/page/picker"
 )
@@ -147,7 +148,7 @@ func (a *App) createdPickerItem(rec domain.Record, refFormat bool) picker.Item {
 }
 
 // triggerPickerCreate handles ctrl+s / alt+n / Normal n inside any ref-assignment picker.
-func (a *App) triggerPickerCreate(req picker.Create, isDrill, nested bool, onSelect func(picker.Item)) {
+func (a *App) triggerPickerCreate(req picker.Create, isDrill bool, onSelect func(picker.Item)) {
 	if len(req.Kinds) == 0 {
 		return
 	}
@@ -161,7 +162,7 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill, nested bool, onSel
 			}
 			return
 		}
-		a.closePickerStack(nested)
+		a.closePicker()
 		if onSelect != nil {
 			onSelect(it)
 		}
@@ -218,35 +219,20 @@ func (a *App) triggerPickerCreate(req picker.Create, isDrill, nested bool, onSel
 		Hint:      "Choose record kind to create (Enter confirm · h back)",
 		Items:     choices,
 		HasParent: true,
-	}, nested, true, func(chosen picker.Item) {
+	}, true, func(chosen picker.Item) {
 		createOfKind(chosen.ID)
 	})
 }
 
-// triggerDropdownCreate handles ctrl+s / alt+n / Normal n inside any ref-assignment formDropdown
-// (both single-select PropRef fields and multi-select context/ref pickers).
-func (a *App) triggerDropdownCreate(f *recordForm, dd *formDropdown) bool {
-	if f == nil || dd == nil {
-		return false
+// triggerDropdownCreate handles ctrl+s / alt+n / Normal n inside any ref-assignment dropdown.
+func (a *App) triggerDropdownCreate(req form.DropdownCreate) {
+	if len(req.Kinds) == 0 {
+		return
 	}
-	kinds := dd.createKindList()
-	if len(kinds) == 0 {
-		return false
-	}
-	prefill := strings.TrimSpace(dd.filterBuffer().String())
-	multi := dd.isMultiSelect()
-	refFmt := dd.isCreateRefFormat()
-
-	restoreDropdown := func() {
-		a.ui.overlay = overlayForm
-		a.ui.form = f
-		f.dropdown = dd
-		a.ui.overlayInsert = dd.isInsertMode()
-	}
-
+	prefill := req.Query
 	applyCreated := func(rec domain.Record) {
-		if multi {
-			it := a.createdPickerItem(rec, refFmt)
+		if req.Multi {
+			it := a.createdPickerItem(rec, req.RefFormat)
 			if rec.Kind == "project" {
 				icon, _, col := a.projectVisual(rec, a.ui.cache.palette)
 				it.Label = icon + " " + rec.Title()
@@ -257,20 +243,12 @@ func (a *App) triggerDropdownCreate(f *recordForm, dd *formDropdown) bool {
 				it.Badge = "TASK"
 				it.Color = "amber"
 			}
-			dd.addCreatedItem(it, true)
-			a.ui.overlay = overlayForm
-			a.ui.form = f
-			f.dropdown = dd
-			dd.enterInsertMode()
-			a.ui.overlayInsert = true
+			a.tellModal(form.AddDropdownItem(it, true))
 			a.setStatus("Created & selected "+rec.Kind+" "+rec.Title()+" (Enter to save)", false)
 			return
 		}
-		f.dropdown = nil
-		a.ui.overlay = overlayForm
-		a.ui.form = f
-		a.ui.overlayInsert = false
-		a.commitFormFieldValue(f, dd.fieldIndex(), rec.ID)
+		a.closeModal()
+		a.applyFormField(req.FieldIdx, rec.ID)
 	}
 
 	createOfKind := func(kind string) {
@@ -289,26 +267,24 @@ func (a *App) triggerDropdownCreate(f *recordForm, dd *formDropdown) bool {
 		}, func(val string) {
 			trimmed := strings.TrimSpace(val)
 			if trimmed == "" {
-				restoreDropdown()
 				return
 			}
 			rec, err := a.quickCreateRefRecord(kind, trimmed)
 			if err != nil {
 				a.setStatus("Create "+kind+" failed: "+err.Error(), true)
-				restoreDropdown()
 				return
 			}
 			applyCreated(rec)
-		}, restoreDropdown)
+		}, nil)
 	}
 
-	if len(kinds) == 1 {
-		createOfKind(kinds[0])
-		return true
+	if len(req.Kinds) == 1 {
+		createOfKind(req.Kinds[0])
+		return
 	}
 
-	choices := make([]picker.Item, 0, len(kinds))
-	for _, k := range kinds {
+	choices := make([]picker.Item, 0, len(req.Kinds))
+	for _, k := range req.Kinds {
 		lbl := "+ New " + k
 		if prefill != "" {
 			lbl = fmt.Sprintf("+ Create %s: %q", k, prefill)
@@ -325,8 +301,7 @@ func (a *App) triggerDropdownCreate(f *recordForm, dd *formDropdown) bool {
 		Title: "Create & Select",
 		Hint:  "Choose record kind to create (Enter confirm · Esc back)",
 		Items: choices,
-	}, true, false, func(chosen picker.Item) {
+	}, false, func(chosen picker.Item) {
 		createOfKind(chosen.ID)
 	})
-	return true
 }

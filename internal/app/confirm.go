@@ -36,7 +36,7 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 
 	switch sp.ID {
 	case "record.delete":
-		permanent := formFieldBool(args["permanent"])
+		permanent := domain.Truthy(args["permanent"])
 		if permanent {
 			title = "Confirm Permanent Delete"
 			badge = "DANGER"

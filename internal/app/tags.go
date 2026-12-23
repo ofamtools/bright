@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/render"
-	"bright/internal/textedit"
 	"bright/internal/vt"
 )
 
@@ -84,28 +84,20 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 	}
 
 	targetRef := rec.Ref()
-	a.ui.overlay = overlayForm
-	a.ui.overlayInsert = true
-	closePicker := func() {
-		a.ui.overlay = overlayNone
-		a.ui.overlayInsert = false
-		a.ui.form = nil
-	}
-	confirm := func(chosen []string) {
+	a.openDropdownDialog(form.DropdownAsk{
+		FieldIdx:    -1,
+		Title:       "Tags for " + truncateTitle(rec.Title(), 36),
+		MultiSelect: true,
+		AllowCreate: true,
+		Items:       items,
+		Selected:    sel,
+	}, func(chosen []string) {
 		a.runAction("tag.set", map[string]any{
 			"kind": targetRef.Kind,
 			"id":   targetRef.ID,
 			"tags": chosen,
 		})
-		closePicker()
-	}
-	title := "Tags for " + truncateTitle(rec.Title(), 36)
-	dd := newFormDropdown(-1, title, true, true, items, sel, 0, confirm, closePicker)
-	dd.setFilterMode(a.activeModalFilterMode())
-	a.ui.form = &recordForm{
-		rec: rec, editBuf: textedit.New(""),
-		dropdown: dd,
-	}
+	}, nil, nil)
 }
 
 // openTagFilterPicker opens the global tag filter picker (`g #`) so the user can scope

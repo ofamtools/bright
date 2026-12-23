@@ -19,6 +19,7 @@ import (
 	"bright/internal/page/diff"
 	"bright/internal/page/feed"
 	"bright/internal/page/focus"
+	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/questions"
@@ -84,10 +85,12 @@ func (h *pageHost) page(id pageID) (page.Page, bool) {
 
 func (h *pageHost) pushDialog(d dialog, shown overlayKind) { h.dialogs.push(d, shown) }
 func (h *pageHost) popDialog() overlayKind                 { return h.dialogs.pop() }
+func (h *pageHost) popDialogEntry() (dialog, overlayKind)  { return h.dialogs.popEntry() }
 func (h *pageHost) dialogTop(shown overlayKind) (dialog, bool) {
 	return h.dialogs.top(shown)
 }
-func (h *pageHost) dialogAnswer(p page.Page) func(any) { return h.dialogs.answerOf(p) }
+func (h *pageHost) dialogAnswer(p page.Page) func(any)           { return h.dialogs.answerOf(p) }
+func (h *pageHost) topForm(shown overlayKind) (*form.Page, bool) { return h.dialogs.topForm(shown) }
 
 func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
 	if d, ok := h.dialogs.top(kind); ok {

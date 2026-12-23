@@ -291,12 +291,13 @@ func TestTaskDispatchHonorsGlobalDefaultHarness(t *testing.T) {
 	// 2. Create a task via `n` createForm -> must NOT pre-fill "claude"; dispatching uses `omp`!
 	a.ui.page = pageTasks
 	a.HandleKeyForTest(keymap.Key{Name: "n", Rune: 'n'})
-	if a.ui.overlay != overlayForm || a.ui.form == nil {
+	fp, ok := formPage(a)
+	if a.ui.overlay != overlayForm || !ok {
 		t.Fatalf("expected create form on n, got overlay=%s", a.ui.overlay)
 	}
-	for _, f := range a.ui.form.fields {
-		if f.name == "harness" && domain.FormatValue(f.value) != "" {
-			t.Fatalf("expected new task form harness field unset, got %q", domain.FormatValue(f.value))
+	for _, f := range fp.Fields() {
+		if f.Name == "harness" && domain.FormatValue(f.Value) != "" {
+			t.Fatalf("expected new task form harness field unset, got %q", domain.FormatValue(f.Value))
 		}
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})

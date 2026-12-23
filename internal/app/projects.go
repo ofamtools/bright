@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/render"
-	"bright/internal/textedit"
 	"bright/internal/vt"
 )
 
@@ -81,29 +81,23 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 	}
 
 	targetRef := rec.Ref()
-	a.ui.overlay = overlayForm
-	a.ui.overlayInsert = true
-	closePicker := func() {
-		a.ui.overlay = overlayNone
-		a.ui.overlayInsert = false
-		a.ui.form = nil
-	}
-	confirm := func(chosen []string) {
+	a.openDropdownDialog(form.DropdownAsk{
+		FieldIdx:     -1,
+		Title:        "Projects for " + truncateTitle(rec.Title(), 36),
+		MultiSelect:  true,
+		AllowCreate:  true,
+		CreatePrefix: "@",
+		CreateBadge:  "project",
+		CreateColor:  "cyan",
+		Items:        items,
+		Selected:     sel,
+	}, func(chosen []string) {
 		a.runAction("project.assign", map[string]any{
 			"kind":     targetRef.Kind,
 			"id":       targetRef.ID,
 			"projects": chosen,
 		})
-		closePicker()
-	}
-	dd := newFormDropdown(-1, "Projects for "+truncateTitle(rec.Title(), 36), true, true, items, sel, 0, confirm, closePicker)
-	dd.setFilterMode(a.activeModalFilterMode())
-	dd.setCreateStyle("@", "project", "cyan")
-	a.ui.form = &recordForm{
-		rec:      rec,
-		editBuf:  textedit.New(""),
-		dropdown: dd,
-	}
+	}, nil, nil)
 }
 
 // openProjectFilterPicker opens the global project filter picker (`g @`) to scope views
@@ -236,33 +230,25 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 	}
 
 	targetRef := rec.Ref()
-	a.ui.overlay = overlayForm
-	a.ui.overlayInsert = true
-	closePicker := func() {
-		a.ui.overlay = overlayNone
-		a.ui.overlayInsert = false
-		a.ui.form = nil
+	createKinds := []string{"project", "task"}
+	if rec.Kind == "project" || rec.Kind == "task" {
+		createKinds = []string{"document", "link"}
 	}
-	confirm := func(chosen []string) {
+	a.openDropdownDialog(form.DropdownAsk{
+		FieldIdx:    -1,
+		Title:       title,
+		MultiSelect: true,
+		CreateKinds: createKinds,
+		RefFormat:   true,
+		Items:       items,
+		Selected:    sel,
+	}, func(chosen []string) {
 		a.runAction("context.attach", map[string]any{
 			"targetKind": targetRef.Kind,
 			"targetId":   targetRef.ID,
 			"items":      chosen,
 		})
-		closePicker()
-	}
-	dd := newFormDropdown(-1, title, true, false, items, sel, 0, confirm, closePicker)
-	if rec.Kind == "project" || rec.Kind == "task" {
-		dd.enableCreateKinds(true, "document", "link")
-	} else {
-		dd.enableCreateKinds(true, "project", "task")
-	}
-	dd.setFilterMode(a.activeModalFilterMode())
-	a.ui.form = &recordForm{
-		rec:      rec,
-		editBuf:  textedit.New(""),
-		dropdown: dd,
-	}
+	}, nil, nil)
 }
 
 func (a *App) openContextTargetChooser() {
