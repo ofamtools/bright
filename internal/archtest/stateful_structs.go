@@ -16,6 +16,7 @@ type EncapsulationViolation struct {
 	Line    int
 	Rule    string
 	Message string
+	Struct  string // owner of the private field, for access violations
 }
 
 func sortViolations(v []EncapsulationViolation) {
@@ -45,6 +46,8 @@ func StatefulStructs() map[string][]string {
 		"internal/mcp/server.go":           {"Server"},
 		"internal/app/app.go":              {"App"},
 		"internal/app/state.go":            {"uiState", "dataCache"},
+		"internal/app/diff_page.go":        {"diffPageState"},
+		"internal/app/show_page.go":        {"showHistoryCache"},
 		"internal/app/form.go":             {"recordForm", "formDropdown"},
 		"internal/app/forms.go":            {"formDraft"},
 		"internal/app/prototype_shelf.go":  {"prototypesPage", "prototypeShelf", "prototypeSlot"},
@@ -158,13 +161,13 @@ func CheckStatefulStructs(rootDir string, registry map[string][]string) ([]Encap
 					for _, field := range st.Fields.List {
 						if len(field.Names) == 0 {
 							msg := fmt.Sprintf("EMBEDDING VIOLATION: %s.%s uses anonymous struct embedding %q; use an explicit private field", path, name, types.ExprString(field.Type))
-							out = append(out, EncapsulationViolation{path, fset.Position(field.Pos()).Line, "struct_embedding", msg})
+							out = append(out, EncapsulationViolation{File: path, Line: fset.Position(field.Pos()).Line, Rule: "struct_embedding", Message: msg})
 						}
 						if registered {
 							for _, id := range field.Names {
 								if id.IsExported() {
 									msg := fmt.Sprintf("ENCAPSULATION VIOLATION: %s.%s exposes exported field %q", path, name, id.Name)
-									out = append(out, EncapsulationViolation{path, fset.Position(id.Pos()).Line, "exported_field", msg})
+									out = append(out, EncapsulationViolation{File: path, Line: fset.Position(id.Pos()).Line, Rule: "exported_field", Message: msg})
 								}
 							}
 						}
@@ -173,7 +176,7 @@ func CheckStatefulStructs(rootDir string, registry map[string][]string) ([]Encap
 			}
 			for _, name := range registry[path] {
 				if !found[name] {
-					out = append(out, EncapsulationViolation{path, 1, "missing_struct", fmt.Sprintf("expected struct %s in %s not found", name, path)})
+					out = append(out, EncapsulationViolation{File: path, Line: 1, Rule: "missing_struct", Message: fmt.Sprintf("expected struct %s in %s not found", name, path)})
 				}
 			}
 		}

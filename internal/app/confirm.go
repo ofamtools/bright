@@ -219,31 +219,42 @@ func (a *App) openRestorePicker() {
 	})
 }
 
-func (a *App) drawConfirmOverlay(box render.Rect, pal render.Palette) {
-	c := a.ui.confirm
-	if c == nil {
-		return
+// accent is the colour of the dialog's border, badge and focused confirm button.
+func (c *confirmDialog) accent(pal render.Palette) vt.Color {
+	if c.hardDanger {
+		return pal.Rose
 	}
+	return pal.Amber
+}
+
+func (c *confirmDialog) choice() int       { return c.selected }
+func (c *confirmDialog) setChoice(idx int) { c.selected = clampIdx(idx, 2) }
+func (c *confirmDialog) toggle()           { c.selected = (c.selected + 1) % 2 }
+func (c *confirmDialog) confirming() bool  { return c.selected == 1 }
+
+func (c *confirmDialog) accept() {
+	if c.onConfirm != nil {
+		c.onConfirm()
+	}
+}
+
+func (c *confirmDialog) draw(screen *render.Screen, box render.Rect, pal render.Palette) {
 	x := box.X + 2
 	iw := box.W - 4
 	y := box.Y + 1
 	footerY := box.Y + box.H - 2
 
-	badgeBG := pal.Amber
-	if c.hardDanger {
-		badgeBG = pal.Rose
-	}
-	tx := a.screen.DrawBadge(x, y, x+iw, c.badge, pal.Bg, badgeBG, true) + 2
-	a.screen.DrawTruncated(tx, y, max(x+iw-tx, 8), c.title, pal.Text, pal.Surface, vt.AttrBold)
+	tx := screen.DrawBadge(x, y, x+iw, c.badge, pal.Bg, c.accent(pal), true) + 2
+	screen.DrawTruncated(tx, y, max(x+iw-tx, 8), c.title, pal.Text, pal.Surface, vt.AttrBold)
 	y += 2
 
 	// Target record strip
-	a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 2}, ' ', pal.Text, pal.Bg, 0)
+	screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 2}, ' ', pal.Text, pal.Bg, 0)
 	tCol := pal.SemanticColor(c.targetColor)
-	a.screen.DrawText(x+1, y, 2, c.targetIcon, tCol, pal.Bg, vt.AttrBold)
-	a.screen.DrawTruncated(x+3, y, max(iw-4, 8), c.targetLabel, pal.Text, pal.Bg, vt.AttrBold)
+	screen.DrawText(x+1, y, 2, c.targetIcon, tCol, pal.Bg, vt.AttrBold)
+	screen.DrawTruncated(x+3, y, max(iw-4, 8), c.targetLabel, pal.Text, pal.Bg, vt.AttrBold)
 	if c.targetMeta != "" {
-		a.screen.DrawTruncated(x+3, y+1, max(iw-4, 8), c.targetMeta, pal.Muted, pal.Bg, 0)
+		screen.DrawTruncated(x+3, y+1, max(iw-4, 8), c.targetMeta, pal.Muted, pal.Bg, 0)
 	}
 	y += 3
 
@@ -251,14 +262,14 @@ func (a *App) drawConfirmOverlay(box render.Rect, pal render.Palette) {
 	bodyLines := wrapMultiline(c.body, iw)
 	maxBodyH := max(1, footerY-y-4)
 	for i := 0; i < len(bodyLines) && i < maxBodyH; i++ {
-		a.screen.DrawText(x, y, iw, bodyLines[i], pal.TextDim, pal.Surface, 0)
+		screen.DrawText(x, y, iw, bodyLines[i], pal.TextDim, pal.Surface, 0)
 		y++
 	}
 	y++
 
 	// Action buttons (Cancel selected by default; Confirm highlighted unmistakably when focused)
 	if y < footerY-1 {
-		a.screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
+		screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
 		y += 2
 	}
 	btnY := min(y, footerY-2)
@@ -266,18 +277,14 @@ func (a *App) drawConfirmOverlay(box render.Rect, pal render.Palette) {
 	confirmLabel := fmt.Sprintf("  %s (y)  ", c.confirmLabel)
 	bx := x
 	if c.selected == 0 {
-		bx = a.screen.DrawBadge(bx, btnY, x+iw, "▸"+cancelLabel, pal.Bg, pal.Focus, true) + 3
-		a.screen.DrawBadge(bx, btnY, x+iw, confirmLabel, pal.TextDim, pal.SurfaceHi, false)
+		bx = screen.DrawBadge(bx, btnY, x+iw, "▸"+cancelLabel, pal.Bg, pal.Focus, true) + 3
+		screen.DrawBadge(bx, btnY, x+iw, confirmLabel, pal.TextDim, pal.SurfaceHi, false)
 	} else {
-		confirmBG := pal.Amber
-		if c.hardDanger {
-			confirmBG = pal.Rose
-		}
-		bx = a.screen.DrawBadge(bx, btnY, x+iw, cancelLabel, pal.TextDim, pal.SurfaceHi, false) + 3
-		a.screen.DrawBadge(bx, btnY, x+iw, "▸"+confirmLabel, pal.Bg, confirmBG, true)
+		bx = screen.DrawBadge(bx, btnY, x+iw, cancelLabel, pal.TextDim, pal.SurfaceHi, false) + 3
+		screen.DrawBadge(bx, btnY, x+iw, "▸"+confirmLabel, pal.Bg, c.accent(pal), true)
 	}
 
-	a.screen.DrawTruncated(x, footerY, iw, "y confirm · n/esc cancel · h/l, j/k or tab switch · enter select", pal.Muted, pal.Surface, 0)
+	screen.DrawTruncated(x, footerY, iw, "y confirm · n/esc cancel · h/l, j/k or tab switch · enter select", pal.Muted, pal.Surface, 0)
 }
 
 func (a *App) handleConfirmKey(k keymap.Key) {
@@ -286,32 +293,24 @@ func (a *App) handleConfirmKey(k keymap.Key) {
 		a.ui.overlay = overlayNone
 		return
 	}
+	accepted := false
 	switch k.Name {
 	case "y", "Y":
-		fn := c.onConfirm
-		a.ui.overlay = overlayNone
-		a.ui.confirm = nil
-		if fn != nil {
-			fn()
-		}
+		accepted = true
 	case "n", "N", "esc", "q":
-		a.ui.overlay = overlayNone
-		a.ui.confirm = nil
-		a.setStatus("Cancelled", false)
-	case "tab", "backtab":
-		c.selected = (c.selected + 1) % 2
 	case "enter", "space":
-		if c.selected == 1 {
-			fn := c.onConfirm
-			a.ui.overlay = overlayNone
-			a.ui.confirm = nil
-			if fn != nil {
-				fn()
-			}
-		} else {
-			a.ui.overlay = overlayNone
-			a.ui.confirm = nil
-			a.setStatus("Cancelled", false)
-		}
+		accepted = c.confirming()
+	case "tab", "backtab":
+		c.toggle()
+		return
+	default:
+		return
+	}
+	a.ui.overlay = overlayNone
+	a.ui.confirm = nil
+	if accepted {
+		c.accept()
+	} else {
+		a.setStatus("Cancelled", false)
 	}
 }

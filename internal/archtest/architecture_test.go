@@ -18,6 +18,7 @@ import (
 func TestStrictEncapsulationBoundaries(t *testing.T) {
 	rootDir := os.Getenv("BRIGHT_ARCHTEST_ROOT")
 	var registry map[string][]string
+	debt := map[string]int{}
 	if rootDir == "" {
 		wd, err := os.Getwd()
 		if err != nil {
@@ -25,6 +26,9 @@ func TestStrictEncapsulationBoundaries(t *testing.T) {
 		}
 		rootDir = filepath.Clean(filepath.Join(wd, "..", ".."))
 		registry = StatefulStructs()
+		if debt, err = AccessDebt(); err != nil {
+			t.Fatalf("read access debt: %v", err)
+		}
 	} else if raw := os.Getenv("BRIGHT_ARCHTEST_STATEFUL"); raw != "" {
 		registry = ParseStatefulSpec(raw)
 	}
@@ -33,9 +37,13 @@ func TestStrictEncapsulationBoundaries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("check stateful structs: %v", err)
 	}
-	crossViolations, err := CheckCrossReceiverAccess(rootDir)
+	crossViolations, err := CheckPrivateAccess(rootDir, registry)
 	if err != nil {
 		t.Fatalf("check cross-receiver access: %v", err)
+	}
+	crossViolations, stale := ApplyAccessDebt(crossViolations, debt)
+	for _, msg := range stale {
+		t.Error(msg)
 	}
 	all := append(structViolations, crossViolations...)
 	sortViolations(all)
