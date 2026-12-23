@@ -60,7 +60,7 @@ func (a *App) workspace(taskID string) []page.Pane {
 }
 
 func (a *App) paneScroll(id string) (off, history int) {
-	return a.ui.paneScrolls[id], a.ui.paneScrollMax[id]
+	return a.terms.scrollInfo(id)
 }
 
 func (a *App) paneLayout() string { return a.ui.muxLayout }

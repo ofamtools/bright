@@ -47,6 +47,7 @@ func StatefulStructs() map[string][]string {
 		"internal/app/app.go":                  {"App"},
 		"internal/app/about_upgrade.go":        {"aboutState"},
 		"internal/app/copy_mode.go":            {"copyModeState"},
+		"internal/app/term_viewports.go":       {"termViewportState"},
 		"internal/app/state.go":                {"uiState", "dataCache"},
 		"internal/app/page_host.go":            {"pageHost"},
 		"internal/app/page_reads.go":           {"pageReads"},

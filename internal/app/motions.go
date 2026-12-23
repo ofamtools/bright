@@ -317,13 +317,11 @@ func (a *App) applyMotion(args domain.Record) {
 				a.scrollPaneBy(paneID, -step*max(1, paneRows-1))
 				return
 			case "last":
-				if a.ui.paneScrolls[paneID] > 0 {
-					a.ui.paneScrolls[paneID] = 0
+				if a.terms.jumpBottom(paneID) {
 					return
 				}
 			case "first":
-				if a.ui.paneScrolls[paneID] > 0 && a.ui.paneScrollMax[paneID] > 0 {
-					a.ui.paneScrolls[paneID] = a.ui.paneScrollMax[paneID]
+				if a.terms.jumpTop(paneID) {
 					return
 				}
 			}
