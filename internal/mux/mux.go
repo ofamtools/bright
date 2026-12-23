@@ -75,6 +75,7 @@ type paneSession struct {
 	lastStatus string
 	lastScanEp uint64
 	readDone   chan struct{}
+	cleanupDir string
 }
 
 // StateChangeFunc is notified off-thread whenever a live pane changes lifecycle state
@@ -157,27 +158,41 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 		cmdStr += " " + strings.Join(args, " ")
 	}
 
-	cmd := exec.Command(bin, args...)
-	cmd.Dir = opts.Cwd
-	cmd.Env = append(os.Environ(),
+	env := append(os.Environ(),
 		"TERM=xterm-256color",
 		"COLORTERM=truecolor",
 		"BRIGHT_PANE_ID="+opts.ID,
 		"BRIGHT_TASK_ID="+opts.TaskID,
 	)
 	if len(opts.Env) > 0 {
-		cmd.Env = append(cmd.Env, opts.Env...)
+		env = append(env, opts.Env...)
 	}
+
+	isShellInit := (h.ID == "shell" || strings.EqualFold(strings.TrimSpace(opts.Harness), "shell")) &&
+		strings.TrimSpace(opts.Command) == "" &&
+		strings.TrimSpace(opts.InitialPrompt) != ""
+	var cleanupDir string
+	nativeShellInit := false
+	if isShellInit {
+		args, env, cleanupDir, nativeShellInit = prepareInteractiveShellInit(bin, args, env, opts.InitialPrompt)
+	}
+
+	cmd := exec.Command(bin, args...)
+	cmd.Dir = opts.Cwd
+	cmd.Env = env
 
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{
 		Rows: uint16(opts.Rows),
 		Cols: uint16(opts.Cols),
 	})
 	if err != nil {
+		if cleanupDir != "" {
+			_ = os.RemoveAll(cleanupDir)
+		}
 		return PaneInfo{}, fmt.Errorf("spawn %s: %w", cmdStr, err)
 	}
 
-	sess := newPaneSession(opts, cmdStr, cmd, ptmx)
+	sess := newPaneSession(opts, cmdStr, cmd, ptmx, cleanupDir)
 	m.mu.Lock()
 	if _, exists := m.panes[opts.ID]; !exists {
 		m.order = append(m.order, opts.ID)
@@ -187,7 +202,7 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 
 	go sess.readLoop(ptmx, m.fireDirty)
 	go sess.waitLoop(m.onSessionExit)
-	if h.ID == "shell" && strings.TrimSpace(opts.Command) == "" {
+	if isShellInit && !nativeShellInit {
 		if cmdText := strings.TrimSpace(opts.InitialPrompt); cmdText != "" {
 			go sess.submitInitialShellCommand(cmdText)
 		}
@@ -236,7 +251,7 @@ func (s *paneSession) submitInitialShellCommand(cmdText string) {
 	_ = s.write([]byte{'\r'})
 }
 
-func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.File) *paneSession {
+func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.File, cleanupDir string) *paneSession {
 	now := time.Now().UTC()
 	pid := 0
 	if cmd != nil && cmd.Process != nil {
@@ -260,6 +275,7 @@ func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.Fi
 		startedAt:  now,
 		lastOutput: now,
 		readDone:   make(chan struct{}),
+		cleanupDir: cleanupDir,
 	}
 	// Answer VT100 DSR/DA/OSC terminal queries directly back to the PTY so TUI agents
 	// (claude, codex, agy, omp) initialize immediately without blocking.
@@ -568,9 +584,14 @@ func (s *paneSession) waitLoop(onExit func(*paneSession)) {
 	s.mu.Lock()
 	ptmx := s.detachLocked()
 	s.exitCode = code
+	cleanupDir := s.cleanupDir
+	s.cleanupDir = ""
 	s.mu.Unlock()
 	if ptmx != nil {
 		_ = ptmx.Close()
+	}
+	if cleanupDir != "" {
+		_ = os.RemoveAll(cleanupDir)
 	}
 	onExit(s)
 }

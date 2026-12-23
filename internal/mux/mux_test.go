@@ -2,6 +2,8 @@ package mux
 
 import (
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -97,6 +99,118 @@ func TestShellHarnessSubmitsInitialPromptAndStaysInteractive(t *testing.T) {
 		t.Fatalf("send followup command: %v", err)
 	}
 	waitContains("FOLLOWUP_INTERACTIVE_OK")
+}
+
+func TestZshShellHarnessExecutesInitialCommandWithSlowZshrcAndStaysInteractive(t *testing.T) {
+	if _, err := exec.LookPath("zsh"); err != nil {
+		t.Skip("zsh not installed")
+	}
+	userZdot := t.TempDir()
+	// Simulate a noisy, slow .zshrc (prints a line, pauses 500ms, enables nounset, defines alias)
+	// that would defeat PTY prompt-scraping/quiet heuristics.
+	zshrc := `setopt nounset
+echo USER_ZSHRC_LOADED
+sleep 0.5
+alias bright_test_alias='echo ALIAS_EXPANSION_OK'
+PROMPT='custom-prompt> '
+`
+	if err := os.WriteFile(filepath.Join(userZdot, ".zshrc"), []byte(zshrc), 0o600); err != nil {
+		t.Fatalf("write user .zshrc: %v", err)
+	}
+
+	m := New(nil)
+	defer m.StopAll()
+
+	spec := HarnessSpec{
+		ID:              "shell",
+		Title:           "Interactive Shell",
+		Binary:          "zsh",
+		InteractiveArgs: "-l",
+	}
+	info, err := m.Spawn(SpawnOptions{
+		ID:            "zsh-slow-init",
+		Harness:       "shell",
+		HarnessSpec:   &spec,
+		InitialPrompt: "export BRIGHT_PERSIST=ok42 && bright_test_alias && echo ZSH_NATIVE_OK",
+		Env:           []string{"ZDOTDIR=" + userZdot},
+		Cols:          100,
+		Rows:          24,
+	})
+	if err != nil {
+		t.Fatalf("spawn zsh with InitialPrompt: %v", err)
+	}
+
+	waitContains := func(needle string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		var last string
+		for time.Now().Before(deadline) {
+			txt, _ := m.SnapshotText(info.ID)
+			last = txt
+			if strings.Contains(txt, needle) {
+				return
+			}
+			time.Sleep(30 * time.Millisecond)
+		}
+		t.Fatalf("zsh pane %s did not contain %q; last snapshot:\n%s", info.ID, needle, last)
+	}
+
+	waitContains("USER_ZSHRC_LOADED")
+	waitContains("ALIAS_EXPANSION_OK")
+	waitContains("ZSH_NATIVE_OK")
+
+	if err := m.SendLine(info.ID, `[[ "$ZDOTDIR" == "`+userZdot+`" ]] && echo "PERSIST=$BRIGHT_PERSIST ZDOT_RESTORED_OK"`, true); err != nil {
+		t.Fatalf("send followup to zsh: %v", err)
+	}
+	waitContains("PERSIST=ok42 ZDOT_RESTORED_OK")
+}
+
+func TestBashShellHarnessExecutesInitialCommandAndStaysInteractive(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not installed")
+	}
+	m := New(nil)
+	defer m.StopAll()
+
+	spec := HarnessSpec{
+		ID:              "shell",
+		Title:           "Interactive Shell",
+		Binary:          "bash",
+		InteractiveArgs: "-l",
+	}
+	info, err := m.Spawn(SpawnOptions{
+		ID:            "bash-init",
+		Harness:       "shell",
+		HarnessSpec:   &spec,
+		InitialPrompt: "export BASH_PERSIST=yes99 && echo BASH_NATIVE_OK",
+		Env:           []string{"HOME=" + t.TempDir()},
+		Cols:          100,
+		Rows:          24,
+	})
+	if err != nil {
+		t.Fatalf("spawn bash with InitialPrompt: %v", err)
+	}
+
+	waitContains := func(needle string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		var last string
+		for time.Now().Before(deadline) {
+			txt, _ := m.SnapshotText(info.ID)
+			last = txt
+			if strings.Contains(txt, needle) {
+				return
+			}
+			time.Sleep(30 * time.Millisecond)
+		}
+		t.Fatalf("bash pane %s did not contain %q; last snapshot:\n%s", info.ID, needle, last)
+	}
+
+	waitContains("BASH_NATIVE_OK")
+	if err := m.SendLine(info.ID, `echo "BASH_P=$BASH_PERSIST"`, true); err != nil {
+		t.Fatalf("send followup to bash: %v", err)
+	}
+	waitContains("BASH_P=yes99")
 }
 
 func TestLiveAgentHarnessesPTY(t *testing.T) {

@@ -111,6 +111,11 @@ func run(args []string) error {
 			pipe = pipeline.NewEngine(st, localMux, nil)
 			sched = scheduler.NewEngine(st, nil)
 		} else {
+			if cur := buildinfo.Current(); cur.Version != "" && cur.Version != "dev" {
+				if exePath, eerr := os.Executable(); eerr == nil && exePath != "" {
+					_, _, _ = daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, cur.Version, cur.Commit)
+				}
+			}
 			dc, derr := daemon.EnsureRunning(dbPath, sockPath)
 			if derr != nil {
 				// Graceful fallback if daemon socket cannot be bound (e.g. restricted sandbox).
