@@ -305,9 +305,6 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	case overlayCopyMode:
 		a.drawCopyMode(r, pal)
 		return
-	case overlayCard:
-		a.drawCardModal(r, pal)
-		return
 	case overlayAbout:
 		a.drawAboutModal(r, pal)
 		return
@@ -806,9 +803,6 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		return
 	case overlayConfirm:
 		a.handleConfirmKey(k)
-		return
-	case overlayCard:
-		a.handleCardModalKey(k)
 		return
 	case overlayTasks:
 		a.handleTasksModalKey(k)

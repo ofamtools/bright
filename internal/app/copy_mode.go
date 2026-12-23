@@ -69,18 +69,8 @@ func (a *App) resolveCopyModePaneID(explicitID string) string {
 		return a.ui.activeTermPaneID
 	}
 	if a.ui.overlay == overlayCard {
-		if rec, ok := a.cardModalRecord(); ok {
-			pid := rec.StringProp("paneId")
-			if rec.Kind == "pane" {
-				pid = rec.ID
-			}
-			primaryShell, _ := a.childPanesFor(pid)
-			if a.ui.cardModalFocusSh && primaryShell != nil {
-				return primaryShell.ID
-			}
-			if pid != "" {
-				return pid
-			}
+		if pid := a.cardModalTargetPane(); pid != "" {
+			return pid
 		}
 	}
 	if a.ui.page == pageAgents {

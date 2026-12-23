@@ -107,22 +107,25 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 	a.ui.page = pageFeed
 
 	// 1. Inline card starts at View 1 (Summary); open expanded modal -> flip inside modal must NOT affect inline card!
+	_ = tr
+	modalView := func() string { mf, _ := a.modalFacts(overlayCard); return mf.Extra["view"] }
+	inlineView := func() string { return a.feedFacts().Extra["view"] }
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
-	if a.ui.overlay != overlayCard || a.ui.cardModalView != feedViewSummary {
-		t.Fatalf("modal should open at inline card view (Summary), got overlay=%q view=%d", a.ui.overlay, a.ui.cardModalView)
+	if a.ui.overlay != overlayCard || modalView() != "0" {
+		t.Fatalf("modal should open at inline card view (Summary), got overlay=%q view=%q", a.ui.overlay, modalView())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
-	if a.ui.cardModalView != feedViewTurns {
-		t.Fatalf("modal flip -> Turns (1), got %d", a.ui.cardModalView)
+	if modalView() != "1" {
+		t.Fatalf("modal flip -> Turns (1), got %q", modalView())
 	}
-	if got := a.cardViewMode(tr); got != feedViewSummary {
-		t.Fatalf("inline tiny card must NOT cycle when flipping expanded modal: inline=%d want=%d", got, feedViewSummary)
+	if got := inlineView(); got != "0" {
+		t.Fatalf("inline tiny card must NOT cycle when flipping expanded modal: inline=%q want=0", got)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
-	if a.ui.cardModalView != feedViewPTY || a.cardViewMode(tr) != feedViewSummary {
-		t.Fatalf("modal flip -> PTY (2) must keep inline card at Summary (0): modal=%d inline=%d", a.ui.cardModalView, a.cardViewMode(tr))
+	if modalView() != "2" || inlineView() != "0" {
+		t.Fatalf("modal flip -> PTY (2) must keep inline card at Summary (0): modal=%q inline=%q", modalView(), inlineView())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
 	if a.ui.overlay != overlayNone {
@@ -133,8 +136,8 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 	// flipping collapsed card wraps 0 -> 1 -> 0 with ZERO Resize calls!
 	tm.resizes = nil
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // 1 Turns
-	if a.cardViewMode(tr) != feedViewTurns {
-		t.Fatalf("collapsed card 1st f must be Turns (1), got %d", a.cardViewMode(tr))
+	if inlineView() != "1" {
+		t.Fatalf("collapsed card 1st f must be Turns (1), got %q", inlineView())
 	}
 	sink.Reset()
 	a.RenderFrame(&sink)
@@ -142,8 +145,8 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 		t.Fatalf("collapsed Feed card must NEVER render PTY previews or call Resize, got %+v", tm.resizes)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // wraps back to 0 Summary!
-	if a.cardViewMode(tr) != feedViewSummary {
-		t.Fatalf("collapsed card 2nd f must wrap back to Summary (0), got %d", a.cardViewMode(tr))
+	if inlineView() != "0" {
+		t.Fatalf("collapsed card 2nd f must wrap back to Summary (0), got %q", inlineView())
 	}
 
 	// 3. On Agents page (live pane viewport in background) + expanded pane modal in PTY view (foreground):
@@ -153,8 +156,8 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 	a.HandleKeyForTest(keymap.Key{Name: "space", Rune: ' '})
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // 1 Turns
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'}) // 2 PTY
-	if a.ui.overlay != overlayCard || a.ui.cardModalView != feedViewPTY {
-		t.Fatalf("expected expanded modal in PTY view, got overlay=%q view=%d", a.ui.overlay, a.ui.cardModalView)
+	if a.ui.overlay != overlayCard || modalView() != "2" {
+		t.Fatalf("expected expanded modal in PTY view, got overlay=%q view=%q", a.ui.overlay, modalView())
 	}
 
 	// Render one frame and inspect Resize calls: STRICTLY ONE resize per paneID (from modal)!
@@ -223,8 +226,8 @@ func TestExpandedCardModalFlipsIndependentlyAndSingleSizeOwnerWithVisibleLockedO
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.HandleKeyForTest(keymap.Key{Name: "d", Rune: 'd'})
 	a.HandleKeyForTest(keymap.Key{Name: "f", Rune: 'f'})
-	if a.ui.cardModalView != feedViewSummary || a.cardViewMode(tr) != feedViewSummary {
-		t.Fatalf("flipping modal from PTY->Summary must leave inline card at Summary: modal=%d inline=%d", a.ui.cardModalView, a.cardViewMode(tr))
+	if modalView() != "0" || inlineView() != "0" {
+		t.Fatalf("flipping modal from PTY->Summary must leave inline card at Summary: modal=%q inline=%q", modalView(), inlineView())
 	}
 }
 
@@ -480,18 +483,18 @@ func TestFeedFilterLiveHidesExitedAndMissingPanes(t *testing.T) {
 	a.ui.page = pageFeed
 	a.refreshCacheIfNeeded()
 
-	if got := len(a.filteredTurns()); got != 4 {
+	if got := len(feedTurns(a)); got != 4 {
 		t.Fatalf("expected all 4 panes before F l filter, got %d", got)
 	}
 
 	// Press `F l` to toggle feed.filter_live -> hides exited and missing panes!
 	a.HandleKeyForTest(keymap.Key{Name: "F", Rune: 'F'})
 	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
-	if !a.ui.feedLiveOnly {
+	if a.feedFacts().Extra["liveOnly"] != "true" {
 		t.Fatalf("expected F l to enable feedLiveOnly")
 	}
 
-	liveTurns := a.filteredTurns()
+	liveTurns := feedTurns(a)
 	if len(liveTurns) != 2 {
 		t.Fatalf("expected only 2 live panes after F l, got %d: %+v", len(liveTurns), liveTurns)
 	}
@@ -512,8 +515,8 @@ func TestFeedFilterLiveHidesExitedAndMissingPanes(t *testing.T) {
 	// Press `F 0` to reset filters -> all 4 reappear.
 	a.HandleKeyForTest(keymap.Key{Name: "F", Rune: 'F'})
 	a.HandleKeyForTest(keymap.Key{Name: "0", Rune: '0'})
-	if a.ui.feedLiveOnly || len(a.filteredTurns()) != 4 {
-		t.Fatalf("expected F 0 to reset feedLiveOnly and show all 4 turns, got liveOnly=%v count=%d", a.ui.feedLiveOnly, len(a.filteredTurns()))
+	if a.feedFacts().Extra["liveOnly"] == "true" || len(feedTurns(a)) != 4 {
+		t.Fatalf("expected F 0 to reset feedLiveOnly and show all 4 turns, got liveOnly=%s count=%d", a.feedFacts().Extra["liveOnly"], len(feedTurns(a)))
 	}
 }
 
@@ -644,7 +647,7 @@ func TestLiveTerminalInputAndPaneEditsUpdateFeed(t *testing.T) {
 	})
 
 	a.refreshCacheIfNeeded()
-	turns := a.filteredTurns()
+	turns := feedTurns(a)
 	if len(turns) != 1 || turns[0].StringProp("prompt") != "follow up from live tty" {
 		t.Fatalf("expected Feed to show newly typed live-terminal turn, got %+v", turns)
 	}

@@ -1,13 +1,10 @@
 package app
 
 import (
-	"cmp"
 	"context"
-	"fmt"
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
@@ -202,42 +199,15 @@ type uiState struct {
 	taskEditID  string
 	taskEditBuf *textedit.Buffer
 
-	// Focus & Feed state (multi-facet filters + task-anchored composer + profiles)
-	navHistory        []navEntry
-	navHistPos        int
-	reexecRequested   bool
-	reexecPath        string
-	feedIdx           int
-	feedScroll        int
-	feedExpanded      map[string]bool
-	feedCardViews     map[string]int // 0=summary, 1=turns, 2=pty
-	feedCardScroll    map[string]int
-	feedPaneTurnIdx   map[string]int // per-pane turn page offset (0 = newest)
-	feedUnreadOnly    bool
-	feedStarredOnly   bool
-	feedActiveOnly    bool
-	feedLiveOnly      bool
-	feedLiveInit      bool
-	feedTaskOnly      bool
-	feedSignalsView   bool
-	composerBuf       *textedit.Buffer
-	composerHistory   []string
-	composerHistIdx   int
-	composerDraft     string
-	composerProfileID string
-	composerTaskID    string
-	composerTgt       string // "" = new pane, else pane ID
-	activeTermPaneID  string // explicit pane ID when attached from Feed/modal PTY view
-	pasting           bool
-	overlayDrafts     map[string]string
-
-	// Expanded 70%x70% card/pane modal state (reuses single overlay container)
-	cardModalRef     domain.Ref
-	cardModalView    int // independent 3-view cycle (Summary/Turns/PTY) so collapsed cards stay 2-view & never preview PTY
-	cardModalScroll  int
-	cardModalAtEnd   bool
-	cardModalFocusSh bool // focus side-shell vs primary pane inside modal
-	cardModalZoom    bool // fullscreen zoom toggle for expanded card modal (z / ctrl+a z)
+	// Navigation, inline turn expand (Tasks Hub), and live terminal attachment
+	navHistory       []navEntry
+	navHistPos       int
+	reexecRequested  bool
+	reexecPath       string
+	feedExpanded     map[string]bool
+	activeTermPaneID string // explicit pane ID when attached from Feed/modal PTY view
+	pasting          bool
+	overlayDrafts    map[string]string
 
 	// Per-frame terminal viewport ownership & occlusion tracking
 	termViewports   []termViewport
@@ -292,28 +262,23 @@ type uiState struct {
 
 func newUIState() *uiState {
 	return &uiState{
-		dots:              NewDotStrip(),
-		page:              pageFocus,
-		majorMode:         "normal",
-		inspectorOpen:     true,
-		feedExpanded:      map[string]bool{},
-		feedCardViews:     map[string]int{},
-		feedCardScroll:    map[string]int{},
-		feedPaneTurnIdx:   map[string]int{},
-		termInputBuf:      map[string][]rune{},
-		scrolls:           map[string]int{},
-		searchBuf:         textedit.New(""),
-		composerBuf:       textedit.New(""),
-		overlayBuf:        textedit.New(""),
-		overlayDrafts:     map[string]string{},
-		taskHubBuf:        textedit.New(""),
-		hubDrafts:         map[string]string{},
-		hubTargets:        map[string]string{},
-		taskEditBuf:       textedit.New(""),
-		composerProfileID: "",
-		paneScrolls:       map[string]int{},
-		paneScrollMax:     map[string]int{},
-		muxLayout:         "grid",
+		dots:          NewDotStrip(),
+		page:          pageFocus,
+		majorMode:     "normal",
+		inspectorOpen: true,
+		feedExpanded:  map[string]bool{},
+		termInputBuf:  map[string][]rune{},
+		scrolls:       map[string]int{},
+		searchBuf:     textedit.New(""),
+		overlayBuf:    textedit.New(""),
+		overlayDrafts: map[string]string{},
+		taskHubBuf:    textedit.New(""),
+		hubDrafts:     map[string]string{},
+		hubTargets:    map[string]string{},
+		taskEditBuf:   textedit.New(""),
+		paneScrolls:   map[string]int{},
+		paneScrollMax: map[string]int{},
+		muxLayout:     "grid",
 		cache: dataCache{
 			epoch:   -1,
 			palette: render.DefaultPalette(),
@@ -557,10 +522,6 @@ func (a *App) refreshCacheIfNeeded() {
 
 	// Reload custom bindings from store dynamically!
 	a.keymap.Reload(a.catalog, c.bindings)
-	if !a.ui.feedLiveInit {
-		a.ui.feedLiveInit = true
-		a.ui.feedLiveOnly = a.settingBool("feed.hide_exited_panes", false)
-	}
 }
 
 func (a *App) activePomodoro() (domain.Record, bool) {
@@ -642,9 +603,9 @@ func (a *App) defaultHarness() string {
 }
 
 func (a *App) activeProfile() domain.Record {
-	if a.ui.composerProfileID != "" {
+	if profID := a.composer.Profile(); profID != "" {
 		for _, p := range a.ui.cache.profiles {
-			if p.ID == a.ui.composerProfileID {
+			if p.ID == profID {
 				return p
 			}
 		}
@@ -803,48 +764,6 @@ func (a *App) paneTitleByID(id string) string {
 	return id
 }
 
-func (a *App) paneLiveStatus(paneID string) (string, bool) {
-	if paneID == "" {
-		return "", false
-	}
-	if a.mux != nil {
-		if p, ok := a.mux.Get(paneID); ok && p.Status != "" {
-			return p.Status, true
-		}
-	}
-	for _, p := range a.ui.cache.savedPanes {
-		if p.ID == paneID {
-			if st := p.StringProp("runStatus"); st != "" {
-				return st, true
-			}
-		}
-	}
-	if rec, ok := a.ui.cache.dotRecords[domain.Ref{Kind: "pane", ID: paneID}]; ok {
-		if st := rec.StringProp("runStatus"); st != "" {
-			return st, true
-		}
-	}
-	return "", false
-}
-
-// effectiveCardStatus resolves the most logical user-facing status for a Feed card:
-// pane status (running/needs_input/idle/exited) when anchored to a pane, falling back
-// to the turn's own status for standalone turns.
-func (a *App) effectiveCardStatus(tr domain.Record) string {
-	if tr.Kind == "pane" {
-		if st, ok := a.paneLiveStatus(tr.ID); ok {
-			return st
-		}
-		return cmp.Or(tr.StringProp("runStatus"), tr.StringProp("status"), "idle")
-	}
-	if pid := tr.StringProp("paneId"); pid != "" {
-		if st, ok := a.paneLiveStatus(pid); ok {
-			return st
-		}
-	}
-	return cmp.Or(tr.StringProp("status"), "idle")
-}
-
 // isPaneAliveForFeed reports whether paneID currently has a living (non-exited)
 // process so the `F l` Live-only Feed filter can hide panes whose process died.
 func (a *App) isPaneAliveForFeed(paneID string) bool {
@@ -876,192 +795,6 @@ func (a *App) isPaneAliveForFeed(paneID string) bool {
 	return false
 }
 
-// effectiveTurnTaskID resolves the live task associated with a turn's pane
-// (preferring the pane record's current taskId if reassigned) so Feed cards
-// immediately reflect pane edits.
-func (a *App) effectiveTurnTaskID(tr domain.Record) string {
-	if pid := tr.StringProp("paneId"); pid != "" {
-		if saved, ok := a.savedPaneByID(pid); ok {
-			if _, hasTask := saved.Props["taskId"]; hasTask {
-				if tid := strings.TrimSpace(saved.StringProp("taskId")); tid != "" {
-					return tid
-				}
-			}
-		}
-		if a.mux != nil {
-			if p, ok := a.mux.Get(pid); ok && strings.TrimSpace(p.TaskID) != "" {
-				return p.TaskID
-			}
-		}
-	}
-	return tr.StringProp("taskId")
-}
-
-func (a *App) isTurnOrPaneStarred(tr domain.Record) bool {
-	if tr.BoolProp("starred") {
-		return true
-	}
-	if pid := tr.StringProp("paneId"); pid != "" {
-		if saved, ok := a.savedPaneByID(pid); ok && saved.BoolProp("starred") {
-			return true
-		}
-	}
-	return false
-}
-
-func (a *App) feedMatchingTurns() []domain.Record {
-	var out []domain.Record
-	for _, tr := range a.ui.cache.turns {
-		if a.ui.feedUnreadOnly && !tr.BoolProp("unread") {
-			continue
-		}
-		if a.ui.feedStarredOnly && !a.isTurnOrPaneStarred(tr) {
-			continue
-		}
-		if a.ui.feedActiveOnly {
-			st := a.effectiveCardStatus(tr)
-			if st != "running" && st != "working" && st != "needs_input" && st != "queued" {
-				continue
-			}
-		}
-		if a.ui.feedLiveOnly {
-			if pid := tr.StringProp("paneId"); pid != "" && !a.isPaneAliveForFeed(pid) {
-				continue
-			}
-		}
-		if a.ui.feedTaskOnly && a.ui.composerTaskID != "" && a.effectiveTurnTaskID(tr) != a.ui.composerTaskID {
-			continue
-		}
-		out = append(out, tr)
-	}
-	return out
-}
-
-func (a *App) paneTurnsForFeed(tr domain.Record) ([]domain.Record, int) {
-	pid := tr.StringProp("paneId")
-	if pid == "" {
-		return []domain.Record{tr}, 0
-	}
-	var group []domain.Record
-	for _, cand := range a.feedMatchingTurns() {
-		if cand.StringProp("paneId") == pid {
-			group = append(group, cand)
-		}
-	}
-	if len(group) == 0 {
-		return []domain.Record{tr}, 0
-	}
-	slices.SortStableFunc(group, func(x, y domain.Record) int {
-		return cmp.Or(
-			y.CreatedAt.Compare(x.CreatedAt),
-			cmp.Compare(x.ID, y.ID),
-		)
-	})
-	return group, a.feedTurnIdx(pid, group)
-}
-
-// feedTurnIdx is the turn that a pane's feed card shows. A turn being answered stays, even
-// when the pane gets a newer one.
-func (a *App) feedTurnIdx(pid string, group []domain.Record) int {
-	if i := slices.IndexFunc(group, func(tr domain.Record) bool { return a.reply.Under(tr.Ref()) }); i >= 0 {
-		return i
-	}
-	return clampIdx(a.ui.feedPaneTurnIdx[pid], len(group))
-}
-
-func (a *App) pageFeedCardTurn(rec domain.Record, delta int) (domain.Record, bool) {
-	pid := rec.StringProp("paneId")
-	if pid == "" {
-		return rec, false
-	}
-	turns, cur := a.paneTurnsForFeed(rec)
-	if len(turns) <= 1 {
-		return rec, false
-	}
-	// turns is sorted newest-first (index 0 = newest = N/N).
-	// h (delta < 0) moves older (index++); l (delta > 0) moves newer (index--).
-	next := cur
-	if delta < 0 {
-		next = clampIdx(cur+1, len(turns))
-	} else if delta > 0 {
-		next = clampIdx(cur-1, len(turns))
-	}
-	if a.ui.feedPaneTurnIdx == nil {
-		a.ui.feedPaneTurnIdx = map[string]int{}
-	}
-	a.ui.feedPaneTurnIdx[pid] = next
-	a.setStatus(fmt.Sprintf("Turn %d/%d (h/l page)", len(turns)-next, len(turns)), false)
-	return turns[next], true
-}
-
-func (a *App) filteredTurns() []domain.Record {
-	showArchived := a.settingBool("ui.show_archived", false)
-	paneLatest := make(map[string]time.Time)
-	recordTurn := func(tr domain.Record) {
-		pid := tr.StringProp("paneId")
-		if pid == "" {
-			return
-		}
-		if tr.CreatedAt.After(paneLatest[pid]) {
-			paneLatest[pid] = tr.CreatedAt
-		}
-	}
-	for _, rec := range a.ui.cache.dotRecords {
-		if rec.Kind == "turn" && (showArchived || !rec.BoolProp("archived")) {
-			recordTurn(rec)
-		}
-	}
-	for _, tr := range a.ui.cache.turns {
-		recordTurn(tr)
-	}
-
-	// Strictly 1 card per pane (with h/l paging through that pane's turns);
-	// standalone turns without a paneId remain individual cards.
-	byPane := make(map[string][]domain.Record)
-	var paneOrder []string
-	var out []domain.Record
-	for _, tr := range a.feedMatchingTurns() {
-		pid := tr.StringProp("paneId")
-		if pid == "" {
-			out = append(out, tr)
-			continue
-		}
-		if _, seen := byPane[pid]; !seen {
-			paneOrder = append(paneOrder, pid)
-		}
-		byPane[pid] = append(byPane[pid], tr)
-	}
-	for _, pid := range paneOrder {
-		group := byPane[pid]
-		slices.SortStableFunc(group, func(x, y domain.Record) int {
-			return cmp.Or(
-				y.CreatedAt.Compare(x.CreatedAt),
-				cmp.Compare(x.ID, y.ID),
-			)
-		})
-		idx := a.feedTurnIdx(pid, group)
-		out = append(out, group[idx])
-	}
-
-	paneCreated := func(tr domain.Record) time.Time {
-		if pid := tr.StringProp("paneId"); pid != "" {
-			if ts, ok := paneLatest[pid]; ok && !ts.IsZero() {
-				return ts
-			}
-		}
-		return tr.CreatedAt
-	}
-	slices.SortStableFunc(out, func(x, y domain.Record) int {
-		return cmp.Or(
-			paneCreated(y).Compare(paneCreated(x)),
-			y.CreatedAt.Compare(x.CreatedAt),
-			cmp.Compare(x.StringProp("paneId"), y.StringProp("paneId")),
-			cmp.Compare(x.ID, y.ID),
-		)
-	})
-	return out
-}
-
 func (a *App) linkedTaskIDs(ref domain.Ref) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -1083,42 +816,6 @@ func (a *App) linkedTaskIDs(ref domain.Ref) []string {
 		if tid != "" && !seen[tid] {
 			seen[tid] = true
 			out = append(out, tid)
-		}
-	}
-	return out
-}
-
-func (a *App) feedSignalRecords() []domain.Record {
-	var out []domain.Record
-	matchTask := func(r domain.Record) bool {
-		if !a.ui.feedTaskOnly || a.ui.composerTaskID == "" {
-			return true
-		}
-		return r.StringProp("taskId") == a.ui.composerTaskID || slices.Contains(a.linkedTaskIDs(r.Ref()), a.ui.composerTaskID)
-	}
-	for _, q := range a.ui.cache.questions {
-		if matchTask(q) {
-			out = append(out, q)
-		}
-	}
-	for _, pr := range a.ui.cache.prs {
-		if matchTask(pr) {
-			out = append(out, pr)
-		}
-	}
-	for _, d := range a.ui.cache.documents {
-		if matchTask(d) {
-			out = append(out, d)
-		}
-	}
-	for _, sn := range a.ui.cache.snippets {
-		if matchTask(sn) {
-			out = append(out, sn)
-		}
-	}
-	for _, l := range a.ui.cache.links {
-		if matchTask(l) {
-			out = append(out, l)
 		}
 	}
 	return out
@@ -1176,19 +873,6 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 		return a.ui.cache.tasks[clampIdx(a.ui.taskIdx, len(a.ui.cache.tasks))], true
 	}
 	switch a.ui.page {
-	case pageFeed:
-		if a.ui.feedSignalsView {
-			sigs := a.feedSignalRecords()
-			if len(sigs) == 0 {
-				return domain.Record{}, false
-			}
-			return sigs[clampIdx(a.ui.feedIdx, len(sigs))], true
-		}
-		turns := a.filteredTurns()
-		if len(turns) == 0 {
-			return domain.Record{}, false
-		}
-		return turns[clampIdx(a.ui.feedIdx, len(turns))], true
 	case pageTasks:
 		tk, ok := a.hubTask()
 		if ok && a.hubFocused() {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/store"
@@ -10,10 +11,11 @@ import (
 // pageReads keeps what pages read from the store for one frame, since a page asks for the
 // same records several times. A change made by this process ends it sooner.
 type pageReads struct {
-	store   *store.Store
-	epoch   int64
-	records map[domain.Ref]domain.Record
-	lists   map[latestQuery][]domain.Record
+	store      *store.Store
+	epoch      int64
+	records    map[domain.Ref]domain.Record
+	lists      map[latestQuery][]domain.Record
+	paneLatest map[string]time.Time
 }
 
 type latestQuery struct {
@@ -24,7 +26,7 @@ type latestQuery struct {
 func newPageReads(st *store.Store) *pageReads { return &pageReads{store: st, epoch: -1} }
 
 // forget makes the next read go to the store, which another process may have written to.
-func (r *pageReads) forget() { r.epoch = -1 }
+func (r *pageReads) forget() { r.epoch = -1; r.paneLatest = nil }
 
 // fresh drops everything read before the last change. It is false without a store.
 func (r *pageReads) fresh() bool {
@@ -34,8 +36,22 @@ func (r *pageReads) fresh() bool {
 	if ep := r.store.Epoch(); ep != r.epoch {
 		r.epoch = ep
 		r.records, r.lists = map[domain.Ref]domain.Record{}, map[latestQuery][]domain.Record{}
+		r.paneLatest = nil
 	}
 	return true
+}
+
+func (r *pageReads) paneLatestTurn(paneID string) (time.Time, bool) {
+	if !r.fresh() || r.paneLatest == nil {
+		return time.Time{}, false
+	}
+	return r.paneLatest[paneID], true
+}
+
+func (r *pageReads) setPaneLatest(m map[string]time.Time) {
+	if r.fresh() {
+		r.paneLatest = m
+	}
 }
 
 func (r *pageReads) record(ref domain.Ref) (domain.Record, bool) {

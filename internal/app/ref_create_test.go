@@ -133,15 +133,15 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 		t.Fatalf("expected relation to newly created 'Followup Milestone', got %+v", rels)
 	}
 
-	// 4. Feed prompt task picker: ctrl+s creates task & sets composerTaskID
+	// 4. Feed prompt task picker: ctrl+s creates task & sets composer task
 	a.openTaskPickerForFeed()
 	typeKeys(a, "Feed Created Task")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
-	if a.ui.composerTaskID == "" {
-		t.Fatalf("expected composerTaskID set after ctrl+s create in Feed task picker")
+	if a.composer.Task() == "" {
+		t.Fatalf("expected composer task set after ctrl+s create in Feed task picker")
 	}
-	if ft, err := st.Get(ctx, domain.Ref{Kind: "task", ID: a.ui.composerTaskID}); err != nil || ft.Title() != "Feed Created Task" {
-		t.Fatalf("expected composerTaskID -> 'Feed Created Task', got %+v err=%v", ft, err)
+	if ft, err := st.Get(ctx, domain.Ref{Kind: "task", ID: a.composer.Task()}); err != nil || ft.Title() != "Feed Created Task" {
+		t.Fatalf("expected composer task -> 'Feed Created Task', got %+v err=%v", ft, err)
 	}
 
 	// 5. Today add task picker: ctrl+s creates task & marks it for Today

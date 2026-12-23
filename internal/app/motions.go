@@ -98,8 +98,6 @@ func (a *App) inputBuffer() *textedit.Buffer {
 			return a.ui.taskHubBuf
 		case a.ui.taskEditing:
 			return a.ui.taskEditBuf
-		case a.ui.page == pageFeed:
-			return a.ui.composerBuf
 		}
 	}
 	return nil
@@ -109,11 +107,6 @@ func (a *App) afterInput(buf *textedit.Buffer) {
 	switch {
 	case buf == a.ui.taskHubBuf:
 		a.ui.hubHistoryIdx = len(a.ui.hubHistory)
-	case buf == a.ui.composerBuf:
-		a.ui.composerHistIdx = len(a.ui.composerHistory)
-		if !a.ui.pasting {
-			a.saveComposerDraft()
-		}
 	case buf == a.ui.overlayBuf:
 		a.ui.overlayIdx = 0
 	case a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer():
@@ -137,8 +130,6 @@ func (a *App) applyReadline(op string) {
 			delta = -1
 		}
 		switch {
-		case buf == a.ui.composerBuf:
-			a.composerHistoryStep(delta)
 		case buf == a.ui.taskHubBuf:
 			a.hubHistoryStep(delta)
 		case buf == a.ui.overlayBuf || (a.ui.form != nil && a.ui.form.dropdown != nil && buf == a.ui.form.dropdown.filterBuffer()):
@@ -230,11 +221,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return list(&a.ui.taskIdx, len(a.visibleTasks()), body-4)
 	}
 	switch u.page {
-	case pageFeed:
-		if u.feedSignalsView {
-			return list(&a.ui.feedIdx, len(a.feedSignalRecords()), body-12)
-		}
-		return list(&a.ui.feedIdx, len(a.filteredTurns()), (body-10)/5)
 	case pagePrototypes:
 		return a.prototypeTarget(body)
 	case pageShow:
@@ -282,12 +268,6 @@ func (a *App) moveColumn(step int) {
 		return
 	}
 	switch a.ui.page {
-	case pageFeed:
-		if !a.ui.feedSignalsView {
-			if rec, ok := a.focusedRecord(); ok && rec.Kind == "turn" {
-				a.pageFeedCardTurn(rec, step)
-			}
-		}
 	case pageTasks:
 		a.ui.taskHubFocus = step > 0 && a.hubSplit()
 	case pagePrototypes:
@@ -302,7 +282,7 @@ func (a *App) applyMotion(args domain.Record) {
 	step := args.IntProp("delta") * count
 	unit := args.StringProp("unit")
 	buf := a.inputBuffer()
-	if buf != nil && (a.ui.overlay == overlayInput || (buf == a.ui.composerBuf && !a.ui.feedSignalsView && !a.tasksModalOpen() && buf.Len() > 0)) {
+	if buf != nil && a.ui.overlay == overlayInput {
 		var key string
 		switch unit {
 		case "column":

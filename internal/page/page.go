@@ -79,6 +79,18 @@ type Snapshot interface {
 	Steps(pipe domain.Record) []Step
 	// Run describes a pipeline run.
 	Run(run domain.Record) RunInfo
+	// RecentLines is the last n non-empty terminal lines of a live pane.
+	RecentLines(paneID string, n int) []string
+	// ChildPanes are the non-archived side-panes whose parent is paneID, shells and live first.
+	ChildPanes(paneID string) []domain.Record
+	// PaneAlive reports whether paneID is running (or not exited in stored state without a mux).
+	PaneAlive(paneID string) bool
+	// PaneLatestTurn is the newest non-archived turn creation time for paneID across all turns.
+	PaneLatestTurn(paneID string) time.Time
+	// LinkedTasks are the task IDs linked to ref by a relation edge.
+	LinkedTasks(ref domain.Ref) []string
+	// Replying is the thread that the reply box is open under, if any.
+	Replying() (domain.Ref, bool)
 }
 
 // Step is one step of a pipeline. Detail is its prompt, command or other instruction.

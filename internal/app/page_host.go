@@ -11,10 +11,12 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/page"
 	"bright/internal/page/agents"
+	"bright/internal/page/composer"
 	"bright/internal/page/config"
 	"bright/internal/page/custom"
 	"bright/internal/page/data"
 	"bright/internal/page/diff"
+	"bright/internal/page/feed"
 	"bright/internal/page/focus"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/questions"
@@ -33,17 +35,19 @@ type pageHost struct {
 	first     map[pageID]bool // pages whose keys win over the shell's
 }
 
-func newPageHost() *pageHost {
+func newPageHost(comp *composer.Box) *pageHost {
 	h := &pageHost{
 		pages: map[pageID]page.Page{}, keys: map[pageID][]page.Key{}, first: map[pageID]bool{},
 		modals: map[overlayKind]page.Page{}, modalKeys: map[overlayKind][]page.Key{},
 	}
 	focusPage, summaryModal := focus.Specs()
 	todayPage, todayModal := today.Specs()
+	feedPage, cardModal := feed.Specs(comp)
 	for id, spec := range map[pageID]page.Spec{
 		pageAgents:    agents.Spec(),
 		pageConfig:    config.Spec(),
 		pageData:      data.Spec(),
+		pageFeed:      feedPage,
 		pageFocus:     focusPage,
 		pageQuestions: questions.Spec(),
 		pageToday:     todayPage,
@@ -55,6 +59,7 @@ func newPageHost() *pageHost {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
 	for kind, spec := range map[overlayKind]page.Spec{
+		overlayCard:    cardModal,
 		overlaySummary: summaryModal,
 		overlayToday:   todayModal,
 	} {
@@ -169,6 +174,12 @@ func (d pageSnapshot) Flag(setting string, fallback bool) bool {
 func (d pageSnapshot) StepRecords(pipe domain.Record) []domain.Record { return d.app.stepRecords(pipe) }
 func (d pageSnapshot) Steps(pipe domain.Record) []page.Step           { return d.app.pipelineSteps(pipe) }
 func (d pageSnapshot) Run(run domain.Record) page.RunInfo             { return d.app.runInfo(run) }
+func (d pageSnapshot) RecentLines(paneID string, n int) []string      { return d.app.recentLines(paneID, n) }
+func (d pageSnapshot) ChildPanes(paneID string) []domain.Record       { return d.app.childPanesFor(paneID) }
+func (d pageSnapshot) PaneAlive(paneID string) bool                   { return d.app.isPaneAliveForFeed(paneID) }
+func (d pageSnapshot) PaneLatestTurn(paneID string) time.Time         { return d.app.paneLatestTurn(paneID) }
+func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string            { return d.app.linkedTaskIDs(ref) }
+func (d pageSnapshot) Replying() (domain.Ref, bool)                   { return d.app.replyingThread() }
 
 func (a *App) storedRecord(ref domain.Ref) (domain.Record, bool) { return a.reads.record(ref) }
 
@@ -223,7 +234,9 @@ func (a *App) do(p page.Page, in page.Intent) {
 				a.deepLinkRecord(e.Record)
 			}
 		case page.OpenDot:
-			a.pushNavHistory()
+			if !e.NoHistory {
+				a.pushNavHistory()
+			}
 			if err := a.openDotTarget(e.Ref); err != nil {
 				a.setStatus(err.Error(), true)
 			}
@@ -247,6 +260,22 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.actionForm(e.Action, e.Args)
 		case page.UseProfile:
 			a.useProfile(e.ID)
+		case page.SaveDraft:
+			if !a.ui.pasting {
+				a.saveComposerDraft()
+			}
+		case page.SubmitPrompt:
+			a.submitFeedPrompt()
+		case page.PickTask:
+			a.openTaskPickerForFeed()
+		case page.Reply:
+			a.startReply(e.Record)
+		case page.Attach:
+			a.attachLivePane(e.Pane)
+		case page.CopyMode:
+			a.openCopyMode(e.Pane, false, e.ReturnToCard)
+		case page.ScrollPane:
+			a.scrollCardPane(e.Pane, e.Delta, e.Full)
 		}
 	}
 }
@@ -287,15 +316,21 @@ func (a *App) openModal(kind overlayKind, start page.Show) {
 	}
 }
 
-// modalKey is false when no hosted modal is open.
+// modalKey is false when no hosted modal is open or while a reply box inside it has focus.
 func (a *App) modalKey(name string) bool {
+	if a.replyFocused() {
+		return false
+	}
 	kind := a.ui.overlay
 	p, ok := a.hosted.modal(kind)
 	if !ok {
 		return false
 	}
-	if k, ok := a.hosted.modalKey(kind, name, p.Facts(newPageSnapshot(a)).Extra); ok {
+	guards := p.Facts(newPageSnapshot(a)).Extra
+	if k, ok := a.hosted.modalKey(kind, name, guards); ok {
 		a.do(p, k.Intent)
+	} else if guards["leader"] == "true" {
+		a.do(p, page.Command{Name: "clear_leader"})
 	}
 	return true
 }
@@ -313,7 +348,14 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		return true // it closed itself
 	}
 	a.ui.overlayRect = box
-	p.Draw(page.Canvas{Screen: a.screen, Area: box, Palette: pal, Live: true}, newPageSnapshot(a))
+	p.Draw(page.Canvas{
+		Screen:   a.screen,
+		Area:     box,
+		Palette:  pal,
+		Live:     true,
+		Terminal: func(t page.Terminal) { a.drawModalTerminal(t, pal) },
+		Inset:    a.replyInset(replyInCard, pal),
+	}, newPageSnapshot(a))
 	return true
 }
 
@@ -331,10 +373,15 @@ func (a *App) pageKey(name, mode string) bool {
 	if !ok {
 		return false
 	}
+	in := k.Intent
 	if k.EndsCount {
-		a.takeVimCount(0)
+		cnt := a.takeVimCount(0)
+		if c, ok := in.(page.Command); ok && c.N == 0 && cnt > 0 {
+			c.N = cnt
+			in = c
+		}
 	}
-	return a.tellShown(k.Intent)
+	return a.tellShown(in)
 }
 
 // pageSearchBox is the current page's own search box. It is false for a page that uses a
@@ -481,6 +528,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.snippets)
 	case "summary_report":
 		return slices.Values(c.summaryReports)
+	case "tag":
+		return slices.Values(c.tags)
 	case "task":
 		return slices.Values(c.tasks)
 	case "turn":
@@ -532,7 +581,7 @@ func (a *App) countRecords(kind string) int { return a.ui.cache.counts[kind] }
 
 func (a *App) pageSearch() string { return a.ui.searchBuf.String() }
 
-func (a *App) useProfile(id string) { a.ui.composerProfileID = id }
+func (a *App) useProfile(id string) { a.composer.SetProfile(id) }
 
 // pageSearching is true while typed text goes to the current page's own search box.
 func (a *App) pageSearching() bool {

@@ -1,0 +1,487 @@
+// Package feed is the Feed page and its expanded card modal: multi-facet turn filters,
+// stacked and 4-column card layouts, per-pane turn paging, captured signals view, and the
+// prompt composer.
+package feed
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/composer"
+	"bright/internal/page/list"
+)
+
+const (
+	viewSummary        = 0
+	viewTurns          = 1
+	viewPTY            = 2
+	collapsedViewCount = 2 // Collapsed inline cards: Summary (1/2) & Turns (2/2) only.
+	expandedViewCount  = 3 // Expanded card modal: Summary (1/3), Turns (2/3), Live PTY (3/3).
+
+	gutterWidth = 6
+)
+
+// Page holds all private Feed page state.
+type Page struct {
+	composer        *composer.Box
+	cursor          int
+	scroll          int
+	sigList         list.List
+	composing       bool
+	expanded        map[string]bool
+	cardViews       map[string]int // 0=summary, 1=turns
+	cardScroll      map[string]int
+	paneTurnIdx     map[string]int // per-pane turn page offset (0 = newest)
+	unreadOnly      bool
+	starredOnly     bool
+	activeOnly      bool
+	liveOnly        bool
+	liveInit        bool
+	taskOnly        bool
+	signalsView     bool
+	lastCycleLabel  string
+	lastToggleState bool
+}
+
+// Specs returns the Feed page and its expanded card modal, sharing one Page and composer.
+func Specs(comp *composer.Box) (full, modal page.Spec) {
+	if comp == nil {
+		comp = composer.New()
+	}
+	p := &Page{
+		composer:    comp,
+		expanded:    map[string]bool{},
+		cardViews:   map[string]int{},
+		cardScroll:  map[string]int{},
+		paneTurnIdx: map[string]int{},
+	}
+	full = page.Spec{
+		New:  func() page.Page { return p },
+		Keys: feedKeys(),
+	}
+	modal = page.Spec{
+		New:  func() page.Page { return &Card{page: p} },
+		Keys: cardKeys(),
+	}
+	return full, modal
+}
+
+// Intent constructors used by the shell for catalog actions and cross-page navigation.
+func Filter(name string) page.Command { return page.Command{Name: "filter:" + name} }
+func CycleView() page.Command         { return page.Command{Name: "cycle_view"} }
+func CycleCardView(r domain.Record) page.Command {
+	return page.Command{Name: "cycle_key:" + cardViewKey(r)}
+}
+func ExpandAll() page.Command                  { return page.Command{Name: "expand_all"} }
+func Compose() page.Command                    { return page.Command{Name: "compose"} }
+func ResetAfterSubmit() page.Command           { return page.Command{Name: "reset_after_submit"} }
+func ResetPaneTurn(paneID string) page.Command { return page.Command{Name: "reset_turn:" + paneID} }
+func SetPaneTurn(paneID string, off int) page.Command {
+	return page.Command{Name: "set_turn:" + paneID, N: off}
+}
+func FocusPane(paneID string) page.Command { return page.Command{Name: "focus_pane:" + paneID} }
+func Zoom() page.Command                   { return page.Command{Name: "zoom"} }
+func CloseModal() page.Command             { return page.Command{Name: "close"} }
+func UpdateModalTurn(id string) page.Command {
+	return page.Command{Name: "update_turn:" + id}
+}
+
+func feedKeys() []page.Key {
+	keys := []page.Key{
+		// Normal-mode composer Vim motions (keep `e` free for record.set).
+		{Name: "i", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:i"}},
+		{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:a"}},
+		{Name: "A", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:A"}},
+		{Name: "C", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:C"}},
+		{Name: "D", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:D"}},
+		{Name: "x", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:x"}},
+		{Name: "w", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:w"}},
+		{Name: "b", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:b"}},
+		{Name: "u", Mode: "normal", When: "canUndo", EndsCount: true, Intent: page.Command{Name: "vim:u"}},
+		{Name: "0", Mode: "normal", When: "!counting && hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:0"}},
+		{Name: "^", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:^"}},
+		{Name: "$", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:$"}},
+		{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "pick_task"}},
+		{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "expand"}},
+
+		// Insert-mode prompt composer controls.
+		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
+		{Name: "alt+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
+		{Name: "shift+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
+		{Name: "ctrl+j", Mode: "insert", Intent: page.Command{Name: "newline"}},
+		{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Command{Name: "paste_newline"}},
+		{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "submit"}},
+		{Name: "ctrl+s", Mode: "insert", Intent: page.Command{Name: "submit"}},
+	}
+	return keys
+}
+
+func (p *Page) Facts(s page.Snapshot) page.Facts {
+	at, textLen := p.composer.Caret()
+	extra := map[string]string{
+		"liveOnly":  strconv.FormatBool(p.isLiveOnly(s)),
+		"unread":    strconv.FormatBool(p.unreadOnly),
+		"starred":   strconv.FormatBool(p.starredOnly),
+		"active":    strconv.FormatBool(p.activeOnly),
+		"taskOnly":  strconv.FormatBool(p.taskOnly),
+		"signals":   strconv.FormatBool(p.signalsView),
+		"lastLabel": p.lastCycleLabel,
+	}
+	if p.composer.Len() > 0 {
+		extra["hasText"] = "true"
+	}
+	if p.composer.CanUndo() {
+		extra["canUndo"] = "true"
+	}
+	if p.signalsView {
+		sigs := p.signalRecords(s)
+		cur := clamp(p.cursor, len(sigs))
+		f := page.Facts{
+			Cursor:  page.Cursor{At: p.cursor, Size: len(sigs), Chrome: 12, RowHeight: 1, InHistory: true},
+			Editing: p.composing, Caret: at, TextLen: textLen,
+			Extra: extra,
+		}
+		if len(sigs) > 0 {
+			f.Focused, f.HasFocused = sigs[cur], true
+		}
+		return f
+	}
+	turns := p.filteredTurns(s)
+	cur := clamp(p.cursor, len(turns))
+	f := page.Facts{
+		Cursor:  page.Cursor{At: p.cursor, Size: len(turns), Chrome: 10, RowHeight: 5, InHistory: true},
+		Editing: p.composing, Caret: at, TextLen: textLen,
+		Insets: true,
+		Extra:  extra,
+	}
+	if len(turns) > 0 {
+		f.Focused, f.HasFocused = turns[cur], true
+		extra["view"] = strconv.Itoa(p.cardViewMode(turns[cur]))
+		if p.expanded[turns[cur].ID] {
+			extra["expanded"] = "true"
+		}
+	}
+	return f
+}
+
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	switch in := in.(type) {
+	case page.Command:
+		return p.command(in, s)
+	case page.Select:
+		p.selectRow(in.Index, s)
+	case page.Column:
+		return p.column(in.Step, s)
+	case page.Show:
+		p.show(in.Record, s)
+	case page.Type:
+		p.composer.Type(in.Rune)
+		return []page.Effect{page.SaveDraft{}}
+	case page.Edit:
+		if p.composer.Edit(in.Op) {
+			return []page.Effect{page.SaveDraft{}}
+		}
+	case page.Settle:
+		p.settle(in, s)
+	}
+	return nil
+}
+
+func (p *Page) selectRow(idx int, s page.Snapshot) {
+	if p.signalsView {
+		p.cursor = clamp(idx, len(p.signalRecords(s)))
+		return
+	}
+	p.cursor = clamp(idx, len(p.filteredTurns(s)))
+}
+
+func (p *Page) show(rec domain.Record, s page.Snapshot) {
+	if p.signalsView {
+		return
+	}
+	turns := p.filteredTurns(s)
+	if i := slices.IndexFunc(turns, func(t domain.Record) bool { return t.Ref() == rec.Ref() }); i >= 0 {
+		p.cursor = i
+	}
+}
+
+func (p *Page) column(step int, s page.Snapshot) []page.Effect {
+	if p.signalsView {
+		return nil
+	}
+	if p.composer.Len() > 0 {
+		key := "right"
+		if step < 0 {
+			key = "left"
+		}
+		p.composer.VimMotion(key, max(step, -step))
+		return nil
+	}
+	turns := p.filteredTurns(s)
+	if len(turns) == 0 {
+		return nil
+	}
+	rec := turns[clamp(p.cursor, len(turns))]
+	if rec.Kind == "turn" {
+		if _, status, ok := p.pageTurn(rec, step, s); ok {
+			return []page.Effect{page.Status{Text: status}}
+		}
+	}
+	return nil
+}
+
+func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
+	switch {
+	case strings.HasPrefix(c.Name, "vim:"):
+		key := strings.TrimPrefix(c.Name, "vim:")
+		cnt := max(1, c.N)
+		consumed, enterIns := p.composer.VimMotion(key, cnt)
+		if !consumed {
+			return nil
+		}
+		var out []page.Effect
+		if enterIns {
+			p.composing = true
+			out = append(out, page.Mode{Insert: true})
+		}
+		out = append(out, page.SaveDraft{})
+		return out
+	case strings.HasPrefix(c.Name, "vim_move:"):
+		key := strings.TrimPrefix(c.Name, "vim_move:")
+		p.composer.VimMotion(key, max(1, c.N))
+		return nil
+	case strings.HasPrefix(c.Name, "filter:"):
+		p.applyFilter(strings.TrimPrefix(c.Name, "filter:"), s)
+		return nil
+	case strings.HasPrefix(c.Name, "cycle_key:"):
+		key := strings.TrimPrefix(c.Name, "cycle_key:")
+		next := p.cycleKeyView(key)
+		p.lastCycleLabel = collapsedViewLabel(next)
+		return nil
+	case strings.HasPrefix(c.Name, "reset_turn:"):
+		pid := strings.TrimPrefix(c.Name, "reset_turn:")
+		delete(p.paneTurnIdx, pid)
+		return nil
+	case strings.HasPrefix(c.Name, "set_turn:"):
+		pid := strings.TrimPrefix(c.Name, "set_turn:")
+		p.paneTurnIdx[pid] = c.N
+		return nil
+	case strings.HasPrefix(c.Name, "focus_pane:"):
+		p.focusPane(strings.TrimPrefix(c.Name, "focus_pane:"), s)
+		return nil
+	}
+
+	switch c.Name {
+	case "pick_task":
+		return []page.Effect{page.PickTask{}}
+	case "expand":
+		f := p.Facts(s)
+		if f.HasFocused && (f.Focused.Kind == "turn" || f.Focused.Kind == "pane") {
+			return []page.Effect{page.OpenModal{Kind: "card", Record: f.Focused}}
+		}
+	case "compose":
+		p.composing = true
+		return []page.Effect{page.Mode{Insert: true}}
+	case "leave":
+		p.composing = false
+		p.composer.ClampNormal()
+		return []page.Effect{page.Mode{Insert: false}, page.SaveDraft{}}
+	case "newline":
+		p.composer.Insert("\n")
+		return []page.Effect{page.SaveDraft{}}
+	case "paste_newline":
+		p.composer.Insert("\n")
+		return nil
+	case "submit":
+		p.composing = false
+		return []page.Effect{page.SubmitPrompt{}, page.Mode{Insert: false}}
+	case "reset_after_submit":
+		p.cursor = 0
+		p.scroll = 0
+		p.signalsView = false
+	case "cycle_view":
+		f := p.Facts(s)
+		if f.HasFocused {
+			next := p.cycleKeyView(cardViewKey(f.Focused))
+			p.lastCycleLabel = collapsedViewLabel(next)
+		}
+	case "expand_all":
+		return p.toggleExpandAll(s)
+	}
+	return nil
+}
+
+func (p *Page) applyFilter(name string, s page.Snapshot) {
+	switch name {
+	case "signals":
+		p.signalsView = !p.signalsView
+		p.lastToggleState = p.signalsView
+	case "unread":
+		p.unreadOnly = !p.unreadOnly
+		p.lastToggleState = p.unreadOnly
+	case "starred":
+		p.starredOnly = !p.starredOnly
+		p.lastToggleState = p.starredOnly
+	case "active":
+		p.activeOnly = !p.activeOnly
+		p.lastToggleState = p.activeOnly
+	case "live":
+		p.liveOnly = !p.isLiveOnly(s)
+		p.liveInit = true
+		p.lastToggleState = p.liveOnly
+	case "task":
+		p.taskOnly = !p.taskOnly
+		p.lastToggleState = p.taskOnly
+	case "reset":
+		p.unreadOnly = false
+		p.starredOnly = false
+		p.activeOnly = false
+		p.liveOnly = false
+		p.liveInit = true
+		p.taskOnly = false
+		p.signalsView = false
+	}
+	p.cursor = 0
+}
+
+func (p *Page) focusPane(paneID string, s page.Snapshot) {
+	p.signalsView = false
+	p.unreadOnly = false
+	p.starredOnly = false
+	p.activeOnly = false
+	p.liveOnly = false
+	p.liveInit = true
+	p.taskOnly = false
+	turns := p.filteredTurns(s)
+	for i, tr := range turns {
+		if tr.StringProp("paneId") == paneID {
+			p.cursor = i
+			return
+		}
+	}
+	p.cursor = 0
+}
+
+func (p *Page) toggleExpandAll(s page.Snapshot) []page.Effect {
+	turns := p.filteredTurns(s)
+	anyCollapsed := false
+	for _, tr := range turns {
+		if !p.expanded[tr.ID] {
+			anyCollapsed = true
+			break
+		}
+	}
+	for _, tr := range turns {
+		p.expanded[tr.ID] = anyCollapsed
+	}
+	if anyCollapsed {
+		return []page.Effect{page.Status{Text: "Expanded all Feed cards"}}
+	}
+	return []page.Effect{page.Status{Text: "Collapsed all Feed cards"}}
+}
+
+// Helper methods shared with Card modal (never access Page fields directly from Card).
+
+func (p *Page) isLiveOnly(s page.Snapshot) bool {
+	if p.liveInit {
+		return p.liveOnly
+	}
+	return s.Flag("feed.hide_exited_panes", false)
+}
+
+func (p *Page) cardViewMode(rec domain.Record) int {
+	v := p.cardViews[cardViewKey(rec)]
+	if v < 0 || v >= collapsedViewCount {
+		return viewSummary
+	}
+	return v
+}
+
+func (p *Page) cycleKeyView(key string) int {
+	v := p.cardViews[key]
+	if v < 0 || v >= collapsedViewCount {
+		v = viewSummary
+	}
+	next := (v + 1) % collapsedViewCount
+	p.cardViews[key] = next
+	p.cardScroll[key] = 0
+	return next
+}
+
+func (p *Page) setExpanded(id string, on bool) {
+	if id == "" {
+		return
+	}
+	if on {
+		p.expanded[id] = true
+	} else {
+		delete(p.expanded, id)
+	}
+}
+
+func (p *Page) pageTurn(rec domain.Record, delta int, s page.Snapshot) (domain.Record, string, bool) {
+	pid := rec.StringProp("paneId")
+	if pid == "" {
+		return rec, "", false
+	}
+	turns, cur := p.paneTurns(rec, s)
+	if len(turns) <= 1 {
+		return rec, "", false
+	}
+	next := cur
+	if delta < 0 {
+		next = clamp(cur+1, len(turns))
+	} else if delta > 0 {
+		next = clamp(cur-1, len(turns))
+	}
+	p.paneTurnIdx[pid] = next
+	msg := fmt.Sprintf("Turn %d/%d (h/l page)", len(turns)-next, len(turns))
+	return turns[next], msg, true
+}
+
+func cardViewKey(rec domain.Record) string {
+	if pid := rec.StringProp("paneId"); pid != "" && rec.Kind == "turn" {
+		return "pane:" + pid
+	}
+	return rec.Ref().String()
+}
+
+func collapsedViewLabel(mode int) string {
+	switch mode {
+	case viewTurns:
+		return "2/2 Turns"
+	default:
+		return "1/2 Summary"
+	}
+}
+
+func collapsedViewShort(mode int) string {
+	switch mode {
+	case viewTurns:
+		return "2/2"
+	default:
+		return "1/2"
+	}
+}
+
+func modalViewLabel(mode int) string {
+	switch mode {
+	case viewTurns:
+		return "2/3 Turns"
+	case viewPTY:
+		return "3/3 PTY"
+	default:
+		return "1/3 Summary"
+	}
+}
+
+func clamp(i, n int) int {
+	if n <= 0 {
+		return 0
+	}
+	return max(0, min(i, n-1))
+}

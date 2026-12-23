@@ -156,11 +156,11 @@ func TestFeedInteractiveShellProfileSubmitsPromptCommand(t *testing.T) {
 	}
 
 	a.ui.page = pageFeed
-	a.ui.composerProfileID = "shell-local"
-	a.ui.composerTaskID = tk.ID
+	a.composer.SetProfile("shell-local")
+	a.composer.SetTask(tk.ID)
 	a.refreshCacheIfNeeded()
 
-	a.ui.composerBuf.Set("echo FEED_SHELL_SUBMITTED_77")
+	a.composer.Set("echo FEED_SHELL_SUBMITTED_77")
 	a.submitFeedPrompt()
 
 	panes := m.List()

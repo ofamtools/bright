@@ -185,7 +185,7 @@ func (a *App) dotActionTarget() (domain.Record, bool) {
 // dotStrip is a record's dots and how to draw them. Only the selected record's strip can hold
 // the dot focus.
 func (a *App) dotStrip(rec domain.Record, isSelected bool) ([]domain.DotSpec, render.DotRenderOptions) {
-	opts := render.DotRenderOptions{Style: a.dotStyle(), MaxDots: a.dotMax(), FocusIdx: -1}
+	opts := render.DotRenderOptions{Style: a.dotStyle(), MaxDots: a.dotMax(), FocusIdx: -1, ErrMsg: a.ui.cache.dotLoadErr}
 	strip := a.ui.dots
 	if !isSelected || strip.Owner() != rec.Ref() {
 		return a.dotsForRecord(rec), opts
