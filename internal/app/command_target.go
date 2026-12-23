@@ -1,0 +1,167 @@
+package app
+
+import (
+	"context"
+	"strings"
+
+	"bright/internal/catalog"
+	"bright/internal/domain"
+	"bright/internal/render"
+	"bright/internal/vt"
+)
+
+// commandArgs is what choosing a command from a list fills in from the selected record: its
+// ID and kind when the command is for that noun, or when it needs a record of any kind.
+func commandArgs(sp catalog.ActionSpec, rec domain.Record, ok bool) map[string]any {
+	args := map[string]any{}
+	if !ok {
+		return args
+	}
+	// dot.list asks which record, as TestPalettePromptsForEveryMissingArgument expects.
+	needsKind := false
+	for _, p := range sp.Params {
+		needsKind = needsKind || p.Name == "kind" && p.Type == "ref" && p.Required
+	}
+	if !commandTakesNoun(sp, rec.Kind) && (!needsKind || sp.ID == "dot.list") {
+		return args
+	}
+	for _, p := range sp.Params {
+		if p.Name == "id" && p.Type == "ref" {
+			args[p.Name] = rec.ID
+		}
+		if p.Name == "kind" && p.Type == "ref" {
+			args[p.Name] = rec.Kind
+		}
+	}
+	return args
+}
+
+func commandTakesNoun(sp catalog.ActionSpec, kind string) bool {
+	return sp.Noun == kind || sp.Noun == "record" || sp.Noun == "relation" || sp.Noun == "slack" && kind == "slack_message"
+}
+
+// commandRecord is the record a command will act on and what it fills in from it: the
+// selected record, or else its nearest parent that the command is for. A command that picks
+// from a list never settles for a parent.
+func (a *App) commandRecord(sp catalog.ActionSpec, rec domain.Record, ok bool) (domain.Record, map[string]any) {
+	args := commandArgs(sp, rec, ok)
+	if !ok || len(args) > 0 || sp.Verb == "pick" {
+		return rec, args
+	}
+	for _, parent := range a.parentsOf(rec) {
+		if args := commandArgs(sp, parent, true); len(args) > 0 {
+			return parent, args
+		}
+	}
+	return rec, args
+}
+
+// parentsOf lists the records a record belongs to, nearest first: what its reference
+// properties point to, then what those point to.
+func (a *App) parentsOf(rec domain.Record) []domain.Record {
+	seen := map[domain.Ref]bool{rec.Ref(): true}
+	queue := []domain.Record{rec}
+	for i := 0; i < len(queue); i++ {
+		for _, ref := range a.parentRefs(queue[i]) {
+			if ref.ID == "" || seen[ref] {
+				continue
+			}
+			seen[ref] = true
+			if parent, ok := a.recordByRef(ref); ok {
+				queue = append(queue, parent)
+			}
+		}
+	}
+	return queue[1:]
+}
+
+func (a *App) parentRefs(rec domain.Record) []domain.Ref {
+	var refs []domain.Ref
+	for _, sc := range a.nounSchemas() {
+		if sc.Kind != rec.Kind {
+			continue
+		}
+		for _, p := range sc.Properties {
+			if p.Type == domain.PropRef && p.TargetKind != "" {
+				refs = append(refs, domain.Ref{Kind: p.TargetKind, ID: strings.TrimSpace(rec.StringProp(p.Name))})
+			}
+		}
+	}
+	for _, project := range a.projectsForRecord(rec.Ref()) {
+		refs = append(refs, project.Ref())
+	}
+	return refs
+}
+
+func (a *App) recordByRef(ref domain.Ref) (domain.Record, bool) {
+	if rec, ok := a.lookupDot(ref); ok {
+		return rec, true
+	}
+	rec, err := a.store.Get(context.Background(), ref)
+	return rec, err == nil
+}
+
+// commandTarget is the record a command chosen from the open list will act on. When it
+// first asks for something instead, asks names what. Both are empty for a command that
+// acts on neither, such as one that changes the page.
+func (a *App) commandTarget(sp catalog.ActionSpec) (target domain.Ref, asks string) {
+	rec, ok := a.focusedRecord()
+	if f := a.baseFacts(); f.OverlayKind == string(overlayActions) && f.DotFocused {
+		rec, ok = a.dotActionTarget()
+	}
+	switch sp.ID {
+	case "record.create":
+		return domain.Ref{}, "noun"
+	case "record.restore":
+		// Restore always looks at the selected row, and offers a list unless it is archived.
+		if rec, ok = a.focusedRecord(); !ok || !rec.BoolProp("archived") {
+			return domain.Ref{}, "record"
+		}
+	case "record.paste":
+		return domain.Ref{}, ""
+	}
+	rec, args := a.commandRecord(sp, rec, ok)
+	if domain.FormatValue(args["id"]) != "" {
+		return rec.Ref(), ""
+	}
+	if strings.Contains(sp.When, "focusedKind==pipeline") {
+		if run := a.pipelineChoice("run"); run != "" {
+			return domain.Ref{Kind: "pipeline_run", ID: run}, ""
+		}
+	}
+	for _, p := range sp.Params {
+		if !p.Required {
+			continue
+		}
+		if p.Name == "id" {
+			return domain.Ref{}, strings.ReplaceAll(sp.Noun, "_", " ")
+		}
+		return domain.Ref{}, p.Name
+	}
+	return domain.Ref{}, ""
+}
+
+// drawCommandTarget says what the selected command will act on.
+func (a *App) drawCommandTarget(x, y, w int, sp catalog.ActionSpec, pal render.Palette) {
+	target, asks := a.commandTarget(sp)
+	switch {
+	case target.ID != "":
+		kind := strings.ReplaceAll(target.Kind, "_", " ")
+		a.screen.DrawTruncated(x, y, 8, "Acts on", pal.Muted, pal.Surface, 0)
+		a.screen.DrawTruncated(x+8, y, max(w-len(kind)-10, 8), strings.Join(strings.Fields(a.labelForRef(target)), " "), pal.Emerald, pal.Surface, vt.AttrBold)
+		a.screen.DrawTruncated(x+w-len(kind), y, len(kind), kind, pal.Muted, pal.Surface, 0)
+	case asks != "":
+		a.screen.DrawTruncated(x, y, w, "Asks for: "+asks, pal.Muted, pal.Surface, 0)
+	}
+}
+
+// actionRecord is the record an action was given, or the selected one when it was given none.
+func (a *App) actionRecord(actionID string, args map[string]any) (domain.Record, bool) {
+	rec, ok := a.focusedRecord()
+	id := domain.FormatValue(args["id"])
+	if id == "" || ok && rec.ID == id {
+		return rec, ok
+	}
+	noun, _, _ := strings.Cut(actionID, ".")
+	return a.recordByRef(domain.Ref{Kind: noun, ID: id})
+}

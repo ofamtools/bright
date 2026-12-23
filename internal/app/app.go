@@ -1804,7 +1804,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			f, _ := a.modalFacts(overlayCard)
 			return dispatch.Result{Message: "Expanded pane view -> " + f.Extra["viewLabel"]}, true, nil
 		}
-		rec, ok := a.focusedRecord()
+		rec, ok := a.actionRecord(actionID, args)
 		if !ok || rec.Kind != "pane" {
 			return dispatch.Result{}, true, fmt.Errorf("no focused pane")
 		}
@@ -1836,14 +1836,14 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			f, _ := a.modalFacts(overlayCard)
 			return dispatch.Result{Message: "Expanded card view -> " + f.Extra["viewLabel"]}, true, nil
 		}
-		rec, ok := a.focusedRecord()
+		rec, ok := a.actionRecord(actionID, args)
 		if !ok || rec.Kind != "turn" {
 			return dispatch.Result{}, true, fmt.Errorf("no focused turn")
 		}
 		a.tell(pageFeed, feed.CycleCardView(rec))
 		return dispatch.Result{Message: "Card view -> " + a.feedFacts().Extra["lastLabel"]}, true, nil
 	case "turn.toggle_expand", "pane.toggle_expand":
-		a.toggleFeedExpand()
+		a.toggleFeedExpand(a.actionRecord(actionID, args))
 		return dispatch.Result{Message: "Toggled expanded card modal"}, true, nil
 	case "artifacts.browse":
 		a.openArtifactsPickerForFocused()
@@ -1882,7 +1882,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.tell(pageFeed, feed.Filter("reset"))
 		return dispatch.Result{Message: "Cleared all Feed filters"}, true, nil
 	case "turn.open_pane":
-		rec, ok := a.focusedRecord()
+		rec, ok := a.actionRecord(actionID, args)
 		if !ok || rec.Kind != "turn" {
 			return dispatch.Result{}, true, fmt.Errorf("no focused turn")
 		}
@@ -1899,8 +1899,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	return dispatch.Result{}, false, nil
 }
 
-func (a *App) toggleFeedExpand() {
-	rec, ok := a.focusedRecord()
+func (a *App) toggleFeedExpand(rec domain.Record, ok bool) {
 	if !ok || (rec.Kind != "turn" && rec.Kind != "pane") {
 		return
 	}

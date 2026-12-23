@@ -1695,6 +1695,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Include 2-hop indirect neighbor records on every Record Show page.",
 		},
+		"ui.command_target": {
+			"title":       "Command List Shows Its Target",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "In the command and action lists, name the record the selected command will act on (the selected one or its nearest parent that fits), or what it will ask for.",
+		},
 		"ui.command_keys_first": {
 			"title":       "Command List Shows Keys First",
 			"value":       true,

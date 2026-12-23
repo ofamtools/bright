@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"bright/internal/catalog"
@@ -272,6 +273,9 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		a.screen.DrawTruncated(x, y, iw-14, title, pal.Accent, pal.Surface, vt.AttrBold)
 		y++
 		a.drawModalFilterBar(x, y, iw, "INSERT", a.ui.overlayInsert, a.ui.overlayBuf, pal)
+		if len(items) > 0 && a.settingBool("ui.command_target", true) {
+			a.drawCommandTarget(x, y+1, iw, items[cur], pal)
+		}
 		y += 2
 
 		previewH := 0
@@ -401,6 +405,11 @@ func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
 	}
 	if dot, ok := a.ui.dots.Focused(); ok {
 		facts.MinorModes = a.minorModes(dot.Kind, true)
+	} else if rec, ok := a.focusedRecord(); ok {
+		facts.MinorModes = slices.Clone(facts.MinorModes)
+		for _, parent := range a.parentsOf(rec) {
+			facts.MinorModes = append(facts.MinorModes, a.minorModes(parent.Kind, true)...)
+		}
 	}
 	var filtered []catalog.ActionSpec
 	for _, sp := range all {
