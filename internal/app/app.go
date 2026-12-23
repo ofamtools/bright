@@ -60,6 +60,7 @@ type App struct {
 	reads      *pageReads
 	about      *aboutState
 	confirm    *confirm.Dialog
+	copyMode   *copyModeState
 	summarizer *summaryDebouncer
 	demo       bool
 
