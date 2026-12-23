@@ -48,3 +48,22 @@ func TestWindowKeyOnTasksLeavesAgentsFocus(t *testing.T) {
 		t.Fatal("ctrl+w w on Tasks moved the focus on Agents")
 	}
 }
+
+func TestEscOpensNothingOnAnyPage(t *testing.T) {
+	a, st, _ := newFeedTestRig(t)
+	if _, err := st.Create(context.Background(), "schedule", "", map[string]any{"title": "Nightly"}); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+	for id := range a.hosted.pages {
+		if a.hosted.keysFirst(id) {
+			continue // Diff goes back on esc
+		}
+		a.ui.page = id
+		a.HandleKeyForTest(keymap.Key{Name: "esc"})
+		if a.ui.overlay != overlayNone || a.ui.page != id {
+			t.Errorf("esc on %s opened %q on %s", id, a.ui.overlay, a.ui.page)
+		}
+		a.ui.overlay = overlayNone
+	}
+}

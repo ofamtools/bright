@@ -833,7 +833,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		if !hadPrefix && a.searchBox().Text != "" {
 			a.clearSearch()
 			a.setStatus("Cleared filter", false)
-		} else if !hadPrefix {
+		} else if f, _ := a.hostedFacts(); !hadPrefix && f.Extra["hubFocus"] == "true" {
 			a.tellShown(page.Command{Name: "esc"})
 		}
 		return
