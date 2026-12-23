@@ -339,6 +339,9 @@ func (a *App) inputDialogContextLines(d *inputDialog, width int) []string {
 
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
 	switch a.ui.overlay {
+	case overlayCopyMode:
+		a.drawCopyMode(r, pal)
+		return
 	case overlayCard:
 		a.drawCardModal(r, pal)
 		return

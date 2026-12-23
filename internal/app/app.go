@@ -579,7 +579,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawBadge(x, y, sw, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.leaderPending {
-		x = a.screen.DrawBadge(x, y, sw, "LEADER ctrl+a … (d detach · z zoom | any outside key)", pal.Bg, pal.Amber, true) + 2
+		x = a.screen.DrawBadge(x, y, sw, "LEADER ctrl+a … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
 	}
 	if a.ui.dots.HasFocus() {
 		x = a.screen.DrawTruncated(x, y, sw-x, a.ui.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2
@@ -635,6 +635,9 @@ func (a *App) handleKey(k keymap.Key) {
 	}
 
 	switch a.ui.overlay {
+	case overlayCopyMode:
+		a.handleCopyModeKey(k)
+		return
 	case overlayCard:
 		a.handleCardModalKey(k)
 		return
@@ -779,6 +782,10 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 				a.ui.agentZoom = !a.ui.agentZoom
 				a.setStatus(fmt.Sprintf("Live pane zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.ui.agentZoom), false)
 			}
+			return
+		case "[":
+			// Enter tmux/Vim terminal copy mode from live PTY (returns to live PTY on exit).
+			a.openCopyMode(pane.ID, true, a.ui.overlay == overlayCard)
 			return
 		case "ctrl+a":
 			_ = a.mux.Write(pane.ID, []byte{0x01})
@@ -1386,6 +1393,14 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.ui.cache.epoch = -1
 			a.refreshCacheIfNeeded()
 			if pasted, okP := res.Data.(domain.Record); okP && pasted.Kind == "task" {
+				if td := a.activeTodayFilterDate(); td != "" {
+					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
+						"todayDate":    td,
+						"todayHistory": []string{td},
+					})
+					a.ui.cache.epoch = -1
+					a.refreshCacheIfNeeded()
+				}
 				for i, tk := range a.visibleTasks() {
 					if tk.ID == pasted.ID {
 						a.ui.taskIdx = i
@@ -1414,6 +1429,14 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.ui.cache.epoch = -1
 			a.refreshCacheIfNeeded()
 			if pasted, okP := res.Data.(domain.Record); okP {
+				if td := a.activeTodayFilterDate(); td != "" {
+					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
+						"todayDate":    td,
+						"todayHistory": []string{td},
+					})
+					a.ui.cache.epoch = -1
+					a.refreshCacheIfNeeded()
+				}
 				for i, tk := range a.visibleTasks() {
 					if tk.ID == pasted.ID {
 						a.ui.taskIdx = i
@@ -1549,6 +1572,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 
+	case "pane.copy_mode":
+		pid := strings.TrimSpace(domain.FormatValue(args["id"]))
+		a.openCopyMode(pid, a.ui.majorMode == "terminal", a.ui.overlay == overlayCard)
+		return
+
 	case "pane.send":
 		if !ok {
 			return
@@ -1591,7 +1619,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			if strings.TrimSpace(val) == "" {
 				return
 			}
-			a.runAction("task.add_subtask", map[string]any{"id": rec.ID, "title": val})
+			callArgs := map[string]any{"id": rec.ID, "title": val}
+			if td := a.activeTodayFilterDate(); td != "" {
+				callArgs["todayDate"] = td
+			}
+			a.runAction("task.add_subtask", callArgs)
 		})
 		return
 
@@ -2391,13 +2423,18 @@ func (a *App) insertTaskRelative(above bool) {
 
 	// Create the new blank task in the store.
 	// Leave harness unset so the task inherits setting:agent.default_harness dynamically.
-	newRec, err := a.store.Create(ctx, "task", "", map[string]any{
+	props := map[string]any{
 		"title":    "",
 		"status":   "todo",
 		"priority": "p1",
 		"level":    level,
 		"parentId": parentID,
-	})
+	}
+	if td := a.activeTodayFilterDate(); td != "" {
+		props["todayDate"] = td
+		props["todayHistory"] = []string{td}
+	}
+	newRec, err := a.store.Create(ctx, "task", "", props)
 	if err != nil {
 		a.setStatus("Create task failed: "+err.Error(), true)
 		return

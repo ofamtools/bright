@@ -169,8 +169,9 @@ func TestBashShellHarnessExecutesInitialCommandAndStaysInteractive(t *testing.T)
 	if _, err := exec.LookPath("bash"); err != nil {
 		t.Skip("bash not installed")
 	}
+	homeDir := t.TempDir()
 	m := New(nil)
-	defer m.StopAll()
+	t.Cleanup(m.StopAll)
 
 	spec := HarnessSpec{
 		ID:              "shell",
@@ -183,7 +184,7 @@ func TestBashShellHarnessExecutesInitialCommandAndStaysInteractive(t *testing.T)
 		Harness:       "shell",
 		HarnessSpec:   &spec,
 		InitialPrompt: "export BASH_PERSIST=yes99 && echo BASH_NATIVE_OK",
-		Env:           []string{"HOME=" + t.TempDir()},
+		Env:           []string{"HOME=" + homeDir, "HISTFILE=/dev/null"},
 		Cols:          100,
 		Rows:          24,
 	})

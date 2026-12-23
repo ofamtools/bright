@@ -153,3 +153,84 @@ func TestTodayTTogglesAndRemovesTodayFromHistoryPreservingPastDays(t *testing.T)
 		t.Fatalf("expected 0 tasks on Today page after pressing t, got %+v", a.todayTasksForDate(today))
 	}
 }
+
+func TestTasksTodayViewIncludesFullAncestorChainAndAutoMarksNewTasks(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+	today := todayISO()
+
+	// Build 3-level hierarchy: Grandparent -> Parent -> Child (only Child explicitly Today) + unrelated task.
+	gp, _ := st.Create(ctx, "task", "tk-gp", map[string]any{
+		"title": "Grandparent Goal", "status": "todo", "level": 1, "order": 10,
+	})
+	par, _ := st.Create(ctx, "task", "tk-par", map[string]any{
+		"title": "Parent Feature", "status": "todo", "level": 2, "parentId": gp.ID, "order": 20,
+	})
+	child, _ := st.Create(ctx, "task", "tk-child", map[string]any{
+		"title": "Today Leaf Task", "status": "in_progress", "level": 3, "parentId": par.ID, "order": 30,
+		"todayDate": today, "todayHistory": []string{today},
+	})
+	_, _ = st.Create(ctx, "task", "tk-other", map[string]any{
+		"title": "Unrelated Backlog", "status": "todo", "level": 1, "order": 40,
+	})
+
+	a.ui.page = pageTasks
+	a.ui.taskTodayOnly = true
+	a.ui.taskTodayDate = today
+	a.refreshCacheIfNeeded()
+
+	// 1. Full parent chain (Grandparent -> Parent -> Child) appears in tree order; unrelated task excluded.
+	vis := a.visibleTasks()
+	if len(vis) != 3 || vis[0].ID != gp.ID || vis[1].ID != par.ID || vis[2].ID != child.ID {
+		ids := make([]string, len(vis))
+		for i, r := range vis {
+			ids[i] = r.ID
+		}
+		t.Fatalf("expected [tk-gp tk-par tk-child] in Today Tasks view, got %v", ids)
+	}
+	todayList := a.todayTasksForDate(today)
+	if len(todayList) != 3 || todayList[0].ID != gp.ID || todayList[1].ID != par.ID || todayList[2].ID != child.ID {
+		t.Fatalf("expected todayTasksForDate to preserve ancestor chain, got %d items", len(todayList))
+	}
+
+	// 2. Pressing `o` while in Today view auto-marks the new task as Today and keeps it visible & focused!
+	a.ui.taskIdx = 2 // focus tk-child
+	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+	if !a.ui.taskEditing || a.ui.taskEditID == "" {
+		t.Fatalf("expected inline editing started on newly inserted Today task")
+	}
+	newID := a.ui.taskEditID
+	for _, r := range "Auto Marked Today" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	created, err := st.Get(ctx, domain.Ref{Kind: "task", ID: newID})
+	if err != nil {
+		t.Fatalf("get newly inserted task: %v", err)
+	}
+	if !taskOnDate(created, today) || created.StringProp("todayDate") != today {
+		t.Fatalf("expected new task created in Today view to be auto-marked for %s, got props=%+v", today, created.Props)
+	}
+	a.refreshCacheIfNeeded()
+	visAfter := a.visibleTasks()
+	foundNew := false
+	for _, tk := range visAfter {
+		if tk.ID == newID {
+			foundNew = true
+			break
+		}
+	}
+	if !foundNew {
+		t.Fatalf("expected auto-marked Today task %s to stay visible in Today view", newID)
+	}
+
+	// 3. quickCreateRefRecord("task", ...) while in Today view also auto-marks as Today!
+	quickTask, err := a.quickCreateRefRecord("task", "Quick Today Task")
+	if err != nil {
+		t.Fatalf("quickCreateRefRecord task: %v", err)
+	}
+	if !taskOnDate(quickTask, today) {
+		t.Fatalf("expected quick-created task in Today view to be auto-marked for %s, got props=%+v", today, quickTask.Props)
+	}
+}

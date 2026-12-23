@@ -116,6 +116,9 @@ func (a *App) quickCreateRefRecord(kind, title string) (domain.Record, error) {
 		if a.ui.activeProjectFilter != "" {
 			args["projectId"] = a.ui.activeProjectFilter
 		}
+		if td := a.activeTodayFilterDate(); td != "" {
+			args["todayDate"] = td
+		}
 		resRecord, err = execCreate("task.create", args)
 
 	case "project":

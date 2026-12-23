@@ -54,19 +54,20 @@ var pageOrder = []struct {
 type overlayKind string
 
 const (
-	overlayNone    overlayKind = ""
-	overlayPalette overlayKind = "palette"
-	overlayActions overlayKind = "actions"
-	overlayHelp    overlayKind = "help"
-	overlayInput   overlayKind = "input"
-	overlayPicker  overlayKind = "picker"
-	overlayForm    overlayKind = "form"
-	overlayConfirm overlayKind = "confirm"
-	overlayCard    overlayKind = "card"
-	overlaySummary overlayKind = "summary"
-	overlayToday   overlayKind = "today"
-	overlayAbout   overlayKind = "about"
-	overlayTasks   overlayKind = "tasks"
+	overlayNone     overlayKind = ""
+	overlayPalette  overlayKind = "palette"
+	overlayActions  overlayKind = "actions"
+	overlayHelp     overlayKind = "help"
+	overlayInput    overlayKind = "input"
+	overlayPicker   overlayKind = "picker"
+	overlayForm     overlayKind = "form"
+	overlayConfirm  overlayKind = "confirm"
+	overlayCard     overlayKind = "card"
+	overlaySummary  overlayKind = "summary"
+	overlayToday    overlayKind = "today"
+	overlayAbout    overlayKind = "about"
+	overlayTasks    overlayKind = "tasks"
+	overlayCopyMode overlayKind = "copy_mode"
 )
 
 type navEntry struct {
@@ -276,6 +277,7 @@ type uiState struct {
 	agentContextIdx    int
 	paneScrolls        map[string]int
 	paneScrollMax      map[string]int
+	copyMode           *copyModeState
 	muxLayout          string // grid, columns, stack, focus
 
 	// Tasks, Pipelines (with focusable first-class steps), Data, Config, Questions

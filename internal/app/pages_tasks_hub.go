@@ -113,7 +113,7 @@ func (a *App) layoutTaskOutlineRow(r render.Rect, p render.Palette, t domain.Rec
 	level := max(1, t.IntProp("level"))
 	glyphX := r.X + 1 + starGutterWidth + min(3*(level-1), max(0, r.W-42))
 	textX := glyphX + 2
-	if t.StringProp("todayDate") != "" {
+	if t.StringProp("todayDate") != "" || a.ui.taskTodayOnly {
 		textX += 2
 	}
 	end := r.X + r.W - 1
@@ -275,6 +275,9 @@ func (a *App) drawTaskOutline(r render.Rect, p render.Palette, tasks []domain.Re
 					} else {
 						a.screen.DrawText(lay.glyphX+2, ry, 2, "◌", p.Muted, bg, 0)
 					}
+				} else if a.ui.taskTodayOnly {
+					// Assumed-today ancestor keeping a Today descendant anchored in its tree.
+					a.screen.DrawText(lay.glyphX+2, ry, 2, "◌", p.Muted, bg, 0)
 				}
 				if !editing {
 					rx := end

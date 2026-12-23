@@ -481,6 +481,14 @@ func (c *Client) SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell)
 	return snap, nil
 }
 
+func (c *Client) SnapshotHistory(paneID string) (mux.PaneHistory, error) {
+	var hist mux.PaneHistory
+	if err := c.call("mux.snapshot_history", map[string]string{"id": paneID}, &hist); err != nil {
+		return mux.PaneHistory{}, err
+	}
+	return hist, nil
+}
+
 func (c *Client) SnapshotText(paneID string) (string, error) {
 	var res struct {
 		Text string `json:"text"`

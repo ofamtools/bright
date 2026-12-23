@@ -370,7 +370,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if harness == "" {
 			harness = d.store.DefaultHarness(ctx)
 		}
-		rec, err := d.store.Create(ctx, "task", "", map[string]any{
+		props := map[string]any{
 			"title":    title,
 			"status":   "todo",
 			"priority": strArg(args, "priority"),
@@ -378,7 +378,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			"parentId": parentID,
 			"harness":  harness,
 			"cwd":      strArg(args, "cwd"),
-		})
+		}
+		if td := strArg(args, "todayDate"); td != "" {
+			props["todayDate"] = td
+			props["todayHistory"] = []string{td}
+		}
+		rec, err := d.store.Create(ctx, "task", "", props)
 		if err != nil {
 			return Result{}, err
 		}
@@ -483,7 +488,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if level < 2 {
 			level = 2
 		}
-		sub, err := d.store.Create(ctx, "task", "", map[string]any{
+		subProps := map[string]any{
 			"title":    title,
 			"status":   "todo",
 			"priority": parent.StringProp("priority"),
@@ -491,7 +496,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			"parentId": parentID,
 			"harness":  parent.StringProp("harness"),
 			"cwd":      parent.StringProp("cwd"),
-		})
+		}
+		if td := strArg(args, "todayDate"); td != "" {
+			subProps["todayDate"] = td
+			subProps["todayHistory"] = []string{td}
+		}
+		sub, err := d.store.Create(ctx, "task", "", subProps)
 		if err != nil {
 			return Result{}, err
 		}
@@ -1098,6 +1108,16 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Snapshot of %s (%d bytes)", id, len(txt)), Data: txt}, nil
+
+	case "pane.copy_mode":
+		id := strArg(args, "id")
+		var txt string
+		if id != "" && d.mux != nil {
+			if t, err := d.mux.SnapshotText(id); err == nil {
+				txt = t
+			}
+		}
+		return Result{ActionID: actionID, Message: "Copy mode " + cmp.Or(id, "active pane"), Data: txt, UIEffect: "copy_mode"}, nil
 
 	case "pane.stop":
 		id := strArg(args, "id")
@@ -2352,14 +2372,33 @@ func openExternalAsync(target string) {
 	}()
 }
 
+// CopyClipboard writes text asynchronously to the OS clipboard (macOS pbcopy,
+// or Linux wl-copy/xclip/xsel), skipping execution when BRIGHT_NO_EXEC=1.
+func CopyClipboard(text string) {
+	copyClipboardAsync(text)
+}
+
 func copyClipboardAsync(text string) {
 	if text == "" || os.Getenv("BRIGHT_NO_EXEC") == "1" {
 		return
 	}
 	go func() {
-		cmd := exec.Command("pbcopy")
-		cmd.Stdin = strings.NewReader(text)
-		_ = cmd.Run()
+		candidates := [][]string{
+			{"pbcopy"},
+			{"wl-copy"},
+			{"xclip", "-selection", "clipboard"},
+			{"xsel", "--clipboard", "--input"},
+		}
+		for _, argv := range candidates {
+			if _, err := exec.LookPath(argv[0]); err != nil {
+				continue
+			}
+			cmd := exec.Command(argv[0], argv[1:]...)
+			cmd.Stdin = strings.NewReader(text)
+			if cmd.Run() == nil {
+				return
+			}
+		}
 	}()
 }
 

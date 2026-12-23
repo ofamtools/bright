@@ -521,6 +521,14 @@ func BuiltinActions() []ActionSpec {
 			When: "liveAttach",
 		},
 		{
+			ID: "pane.copy_mode", Noun: "pane", Verb: "copy_mode",
+			Title: "Enter terminal copy mode", Description: "Open tmux/Vim copy mode on the live or focused terminal pane (ctrl+a [) to scroll, search, select, and yank to clipboard.",
+			Tier: "mid", Mode: "normal", DefaultKey: "ctrl+a [", ShortLabel: "copy mode",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "pane", Description: "Pane ID (defaults to live or focused pane)"},
+			},
+		},
+		{
 			ID: "pane.cycle_view", Noun: "pane", Verb: "cycle_view",
 			Title: "Cycle pane card view", Description: "Cycle collapsed card between Summary (1/2) and Turns (2/2), or expanded modal across Summary/Turns/PTY (3 views).",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "f", ShortLabel: "cycle view",

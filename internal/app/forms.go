@@ -247,10 +247,17 @@ func (a *App) createForm(kind string) {
 	sc := a.schemaFor(kind)
 	label := sc.EffectiveLabelProp()
 	fields := []formField{{name: label, label: label, propType: domain.PropString}}
+	todayAuto := ""
+	if kind == "task" {
+		todayAuto = a.activeTodayFilterDate()
+	}
 	for _, p := range sc.Properties {
 		defVal := p.Default
 		if p.Name == "harness" && p.TargetKind == "harness" && domain.FormatValue(defVal) == "claude" {
 			defVal = nil
+		}
+		if todayAuto != "" && p.Name == "todayDate" && domain.FormatValue(defVal) == "" {
+			defVal = todayAuto
 		}
 		f := formField{name: p.Name, label: p.Label, propType: effectiveFieldType(p, defVal), targetKind: p.TargetKind, options: p.Options, value: defVal}
 		if f.label == "" {
@@ -263,6 +270,13 @@ func (a *App) createForm(kind string) {
 		}
 	}
 	a.beginDraft("New "+kind, fields, &formDraft{required: map[string]bool{label: true}, submit: func(values map[string]any) {
+		if kind == "task" {
+			if td := strings.TrimSpace(domain.FormatValue(values["todayDate"])); td != "" {
+				if _, hasHist := values["todayHistory"]; !hasHist {
+					values["todayHistory"] = []string{td}
+				}
+			}
+		}
 		a.runAction("record.create", map[string]any{"kind": kind, "props": values})
 	}})
 }

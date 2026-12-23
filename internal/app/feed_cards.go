@@ -907,6 +907,22 @@ func (a *App) handleCardModalKey(k keymap.Key) {
 	}
 	primaryShell, _ := a.childPanesFor(paneID)
 
+	if a.ui.leaderPending {
+		a.ui.leaderPending = false
+		if k.Name == "[" && paneID != "" {
+			targetPane := paneID
+			if a.ui.cardModalFocusSh && primaryShell != nil {
+				targetPane = primaryShell.ID
+			}
+			a.openCopyMode(targetPane, false, true)
+			return
+		}
+	}
+	if k.Name == "ctrl+a" {
+		a.ui.leaderPending = true
+		return
+	}
+
 	switch k.Name {
 	case "esc":
 		if a.ui.dots.HasFocus() {

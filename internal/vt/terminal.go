@@ -272,6 +272,44 @@ func (t *Terminal) SnapshotAt(scrollOffset int, dst []Cell) Snapshot {
 	}
 }
 
+// HistoryLines returns all scrollback lines followed by the current visible grid
+// lines (each trimmed of trailing spaces), plus terminal dimensions and cursor
+// coordinates (curY offset into the returned slice). Used by terminal copy mode.
+func (t *Terminal) HistoryLines() (lines []string, cols, rows, curX, curY, scrollback int) {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	cols, rows = t.cols, t.rows
+	curX = t.curX
+	scrollback = len(t.scrollback)
+	curY = scrollback + t.curY
+	lines = make([]string, 0, scrollback+rows)
+
+	rowToString := func(cells []Cell) string {
+		var sb strings.Builder
+		for _, c := range cells {
+			if c.Width == 0 {
+				continue
+			}
+			r := c.Rune
+			if r == 0 {
+				r = ' '
+			}
+			sb.WriteRune(r)
+		}
+		return strings.TrimRight(sb.String(), " ")
+	}
+
+	for _, sbRow := range t.scrollback {
+		lines = append(lines, rowToString(sbRow))
+	}
+	grid := t.activeGrid()
+	for y := 0; y < rows; y++ {
+		off := y * cols
+		lines = append(lines, rowToString(grid[off:off+cols]))
+	}
+	return lines, cols, rows, curX, curY, scrollback
+}
+
 // PlainText returns trimmed visible lines from the terminal for snapshots, Feed cards, and MCP.
 func (t *Terminal) PlainText() string {
 	t.mu.RLock()

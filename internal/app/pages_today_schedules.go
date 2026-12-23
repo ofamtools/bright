@@ -101,13 +101,7 @@ func (a *App) todayTasksForDate(date string) []domain.Record {
 	if date == "" {
 		date = todayISO()
 	}
-	var out []domain.Record
-	for _, tk := range a.ui.cache.tasks {
-		if taskOnDate(tk, date) {
-			out = append(out, tk)
-		}
-	}
-	return out
+	return tasksWithTodayAncestors(a.ui.cache.tasks, a.ui.cache.tasks, date)
 }
 
 func (a *App) computeTodayProgressForTask(tk domain.Record) domain.TodayTaskProgress {

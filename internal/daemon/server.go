@@ -479,6 +479,17 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			CellsB64:      EncodeCells(snap.Cells),
 		})
 
+	case "mux.snapshot_history":
+		var p struct {
+			ID string `json:"id"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		hist, err := s.mux.SnapshotHistory(p.ID)
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(hist)
+
 	case "mux.snapshot_text":
 		var p struct {
 			ID string `json:"id"`

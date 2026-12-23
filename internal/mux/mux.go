@@ -32,6 +32,17 @@ type SpawnOptions struct {
 	Env           []string
 }
 
+// PaneHistory holds a frozen copy-mode snapshot of a pane's full scrollback
+// buffer followed by its visible screen grid.
+type PaneHistory struct {
+	Lines      []string `json:"lines"`
+	Cols       int      `json:"cols"`
+	Rows       int      `json:"rows"`
+	CurX       int      `json:"curX"`
+	CurY       int      `json:"curY"`
+	Scrollback int      `json:"scrollback"`
+}
+
 // PaneInfo is an immutable snapshot of a live multiplexed pane's metadata.
 type PaneInfo struct {
 	ID         string    `json:"id"`
@@ -480,6 +491,27 @@ func (s *paneSession) snapshotCells(dst []vt.Cell) vt.Snapshot { return s.term.S
 
 func (s *paneSession) snapshotCellsAt(scrollOffset int, dst []vt.Cell) vt.Snapshot {
 	return s.term.SnapshotAt(scrollOffset, dst)
+}
+
+// SnapshotHistory returns the full scrollback + visible screen lines for copy mode.
+func (m *Multiplexer) SnapshotHistory(paneID string) (PaneHistory, error) {
+	sess, err := m.session(paneID)
+	if err != nil {
+		return PaneHistory{}, err
+	}
+	return sess.snapshotHistory(), nil
+}
+
+func (s *paneSession) snapshotHistory() PaneHistory {
+	lines, cols, rows, curX, curY, sb := s.term.HistoryLines()
+	return PaneHistory{
+		Lines:      lines,
+		Cols:       cols,
+		Rows:       rows,
+		CurX:       curX,
+		CurY:       curY,
+		Scrollback: sb,
+	}
 }
 
 // SnapshotText captures trimmed plain text from a live pane.
