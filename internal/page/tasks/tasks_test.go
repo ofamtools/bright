@@ -23,6 +23,8 @@ type fakeSnap struct {
 	tracks   map[domain.Ref][]string
 	flags    map[string]bool
 	w, h, fw int
+	version  int64
+	reads    int // of the turns
 	now      time.Time
 }
 
@@ -39,6 +41,9 @@ func newFakeSnap() *fakeSnap {
 }
 
 func (f *fakeSnap) Records(kind string) iter.Seq[domain.Record] {
+	if kind == "turn" {
+		f.reads++
+	}
 	return slices.Values(f.records[kind])
 }
 func (f *fakeSnap) LivePanes() iter.Seq[domain.Record]    { return slices.Values(f.live) }
@@ -63,6 +68,7 @@ func (f *fakeSnap) Flag(k string, fallback bool) bool {
 	return fallback
 }
 func (f *fakeSnap) LinkedTasks(ref domain.Ref) []string  { return f.links[ref] }
+func (f *fakeSnap) Version() int64                       { return f.version }
 func (f *fakeSnap) TrackedTasks(ref domain.Ref) []string { return f.tracks[ref] }
 
 func rec(kind, id string, props map[string]any) domain.Record {
@@ -273,5 +279,36 @@ func TestHubTabsActivateInsetAndComposer(t *testing.T) {
 	p.Draw(page.Canvas{Screen: scr2, Area: render.Rect{W: 140, H: 36}, Palette: pal, Live: true}, s)
 	if !strings.Contains(screenPlain(scr2), "Target: New claude pane") {
 		t.Fatalf("expected explicit New target rendered:\n%s", screenPlain(scr2))
+	}
+}
+
+func TestTheHubReadsRecordsOnlyWhenSomethingChanged(t *testing.T) {
+	s := newFakeSnap()
+	s.records["task"] = []domain.Record{rec("task", "t1", map[string]any{"title": "One"})}
+	for _, id := range []string{"a", "b", "c"} {
+		s.records["turn"] = append(s.records["turn"], rec("turn", id, map[string]any{"taskId": "t1", "prompt": id}))
+	}
+	full, _ := Specs()
+	p := full.New()
+	p.Do(FocusHub(threadTab), s)
+	p.Facts(s)
+	before := s.reads
+	for i := range 20 {
+		p.Do(page.Select{Index: i % 3}, s)
+		p.Facts(s)
+	}
+	if s.reads != before {
+		t.Errorf("20 moves read every thread %d more times, want 0", s.reads-before)
+	}
+
+	s.records["turn"] = append(s.records["turn"], rec("turn", "d", map[string]any{"taskId": "t1"}))
+	s.version++
+	if n := p.Facts(s).Cursor.Size; n != 4 {
+		t.Errorf("after a new thread the hub has %d rows, want 4", n)
+	}
+	s.panes = []page.Pane{{Record: rec("pane", "live", map[string]any{"taskId": "t1", "title": "Live"})}}
+	p.Do(FocusHub(2), s)
+	if n := p.Facts(s).Cursor.Size; n != 1 {
+		t.Errorf("after a pane started the Panes tab has %d rows, want 1", n)
 	}
 }
