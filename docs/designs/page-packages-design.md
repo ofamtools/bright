@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents, Feed (with `internal/page/composer`) and the Today, summary and expanded card modals have moved, and a page can be shown as a modal. The other pages have not moved.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents, Feed (with `internal/page/composer`), Show, the confirm dialog, and the Today, summary and expanded card modals have moved, and a page can be shown as a modal. About/upgrade, copy mode and terminal viewports are encapsulated in private structs on `App`. The other pages have not moved.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -179,7 +179,7 @@ A page can't move while a locked contract test reads or sets its private fields.
 | Feed | nothing, since the owner allowed new lookups in `dots_ui_contract_test.go` | Moved |
 | Tasks | `taskIdx`, `taskEditing`, `cache.tasks` | No |
 | Agents | nothing, since the owner allowed new lookups. `App.visibleWorkspacePanes` and `muxLayout` stay in the shell | Moved |
-| Show | `showRef` | No |
+| Show | nothing, since the owner allowed new lookups in `dots_ui_contract_test.go` and `tasks_hub_contract_test.go` | Moved |
 
 Pipelines leaves two things in `internal/app` for `pipelines_manifest_contract_test.go`, which is locked:
 
