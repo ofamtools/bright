@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/vt"
 
 	"github.com/creack/pty"
@@ -159,10 +160,14 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if opts.Title == "" {
 		opts.Title = h.Title
 	}
+	opts.Cwd = domain.ResolveCwd(opts.Cwd)
 	if opts.Cwd == "" {
 		if wd, err := os.Getwd(); err == nil {
 			opts.Cwd = wd
 		}
+	}
+	if err := domain.CheckCwd(opts.Cwd); err != nil {
+		return PaneInfo{}, err
 	}
 
 	bin, args := h.BuildCommand(opts.Command, opts.InitialPrompt)

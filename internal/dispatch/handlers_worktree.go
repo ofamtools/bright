@@ -41,7 +41,7 @@ func (d *Dispatcher) dispatchWorktreeAction(ctx context.Context, actionID string
 }
 
 func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string, args map[string]any) (Result, error) {
-	wtPath := strings.TrimSpace(strArg(args, "path"))
+	wtPath := domain.ResolveCwd(strArg(args, "path"))
 	branch := strings.TrimSpace(strArg(args, "branch"))
 	if wtPath == "" || branch == "" {
 		return Result{}, errors.New("path and branch are required")
@@ -50,7 +50,7 @@ func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string
 		wtPath = abs
 	}
 
-	repoPath := strings.TrimSpace(strArg(args, "repoPath"))
+	repoPath := domain.ResolveCwd(strArg(args, "repoPath"))
 	remoteURL := ""
 	baseBranch := strings.TrimSpace(strArg(args, "baseBranch"))
 	if baseBranch == "" {
@@ -233,6 +233,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 			cwd = tk.StringProp("cwd")
 		}
 	}
+	cwd = domain.ResolveCwd(cwd)
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
@@ -337,7 +338,7 @@ func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args 
 	if err != nil {
 		return Result{}, err
 	}
-	cwd := prRec.StringProp("cwd")
+	cwd := domain.ResolveCwd(prRec.StringProp("cwd"))
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}

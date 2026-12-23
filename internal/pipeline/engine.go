@@ -382,7 +382,7 @@ type stepHandoff struct {
 
 func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (string, error) {
 	m := handoff.manifest
-	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, m.Cwd
+	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
 	t := m.Task
 	if t == nil {
 		t = &TaskManifest{}
@@ -393,7 +393,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 		"{{manifestPath}}", handoff.manifestPath, "{{prevOutputPath}}", handoff.prevOutputPath,
 		"{{artifactPaths}}", strings.Join(m.AllArtifacts, "\n"), "{{worktreePath}}", m.WorktreePath,
 		"{{branch}}", m.Branch, "{{taskStatus}}", t.Status, "{{taskPriority}}", t.Priority,
-		"{{taskNotes}}", t.Notes, "{{taskCwd}}", t.Cwd, "{{taskTags}}", strings.Join(t.Tags, ", "),
+		"{{taskNotes}}", t.Notes, "{{taskCwd}}", domain.ResolveCwd(t.Cwd), "{{taskTags}}", strings.Join(t.Tags, ", "),
 		"{{taskParentId}}", t.ParentID, "{{taskParentTitle}}", t.ParentTitle,
 	).Replace
 	stepOutTarget := filepath.Join(m.ArtifactsDir, fmt.Sprintf("%02d-%s.md", handoff.stepIndex+1, slugify(step.Name)))
@@ -427,9 +427,10 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 	switch strings.ToLower(step.Kind) {
 	case "shell":
 		cmd := exec.CommandContext(ctx, "sh", "-c", expandText(step.Command))
-		if cwd != "" {
-			cmd.Dir = cwd
+		if err := domain.CheckCwd(cwd); err != nil {
+			return "", err
 		}
+		cmd.Dir = cwd
 		cmd.Env = append(os.Environ(), baseEnv...)
 		var buf bytes.Buffer
 		cmd.Stdout = &buf

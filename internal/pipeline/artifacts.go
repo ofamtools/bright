@@ -257,7 +257,7 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 	if wt.StringProp("status") == "removed" {
 		return "Worktree already removed: " + wt.Title(), nil
 	}
-	wtPath := strings.TrimSpace(wt.StringProp("path"))
+	wtPath := domain.ResolveCwd(wt.StringProp("path"))
 	branch := strings.TrimSpace(wt.StringProp("branch"))
 	baseBranch := strings.TrimSpace(wt.StringProp("baseBranch"))
 	if baseBranch == "" {
@@ -266,7 +266,7 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 	repoPath := ""
 	if rid := wt.StringProp("repoId"); rid != "" {
 		if repoRec, rerr := st.Get(ctx, domain.Ref{Kind: "repo", ID: rid}); rerr == nil {
-			repoPath = strings.TrimSpace(repoRec.StringProp("path"))
+			repoPath = domain.ResolveCwd(repoRec.StringProp("path"))
 		}
 	}
 
