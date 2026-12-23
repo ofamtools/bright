@@ -259,9 +259,9 @@ func TestUniversalStarBindingAndThreeViewCycleModal(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: ".", Rune: '.'})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.overlay != overlayNone || a.ui.page != pageShow || a.ui.showRef != doc.Ref() {
+	if a.ui.overlay != overlayNone || a.ui.page != pageShow || a.showRef() != doc.Ref() {
 		t.Fatalf("enter on focused doc dot in modal must open Show page for %s: overlay=%q page=%q showRef=%s",
-			doc.Ref(), a.ui.overlay, a.ui.page, a.ui.showRef)
+			doc.Ref(), a.ui.overlay, a.ui.page, a.showRef())
 	}
 }
 

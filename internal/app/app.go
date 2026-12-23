@@ -391,8 +391,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawTasksPage(mainRect, pal)
 	case pagePrototypes:
 		a.drawPrototypesPage(mainRect, pal)
-	case pageShow:
-		a.drawShowPage(mainRect, pal)
 	default:
 		a.drawHostedPage(mainRect, pal)
 	}
@@ -437,17 +435,6 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawBadge(x, 0, sw-28, "⏱ Schedules", pal.Bg, pal.Cyan, true) + 1
 	} else if f, _ := a.hostedFacts(); f.Badge.Text != "" {
 		x = a.screen.DrawBadge(x, 0, sw-28, f.Badge.Text, pal.Bg, pal.SemanticColor(f.Badge.Color), true) + 1
-	}
-	if a.ui.page == pageShow && a.ui.showRef.ID != "" {
-		sIcon, sCol, _ := a.nounStyle(a.ui.showRef.Kind, pal)
-		sTitle := a.ui.cache.showGraph.Root.Title()
-		if sTitle == "" {
-			sTitle = a.ui.showRef.ID
-		}
-		if len(sTitle) > 22 {
-			sTitle = sTitle[:21] + "…"
-		}
-		x = a.screen.DrawBadge(x, 0, sw-28, sIcon+" "+sTitle, pal.Bg, sCol, true) + 1
 	}
 
 	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
@@ -998,10 +985,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			return
 		case "backspace", "ctrl+o", "alt+o", "ctrl+shift+o":
 			a.ui.vimCount = 0
-			if a.ui.page == pageShow {
-				a.popRecordShow()
-				return
-			}
 			if k.Name != "backspace" {
 				a.navBack()
 				return
@@ -1012,10 +995,6 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			return
 		case "enter":
 			a.ui.vimCount = 0
-			if a.ui.page == pageShow {
-				a.activateShowRow()
-				return
-			}
 		}
 	}
 

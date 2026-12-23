@@ -28,6 +28,14 @@ type Show struct{ Record domain.Record }
 // ShowChange opens a change set.
 type ShowChange struct{ Change domain.ChangeSet }
 
+// OpenRecord opens a record on the Show page. From is the page it came from, or "" when
+// already on Show; Restore keeps the current cursor and stack for navigation history.
+type OpenRecord struct {
+	Ref     domain.Ref
+	From    string
+	Restore bool
+}
+
 // Undone reports the result of an Undo effect. Record is the record after it.
 type Undone struct {
 	Undo   Undo
@@ -65,6 +73,7 @@ func (Column) intent()     {}
 func (Window) intent()     {}
 func (Show) intent()       {}
 func (ShowChange) intent() {}
+func (OpenRecord) intent() {}
 func (Undone) intent()     {}
 func (Type) intent()       {}
 func (Edit) intent()       {}

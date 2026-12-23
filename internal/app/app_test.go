@@ -824,8 +824,8 @@ func TestFocusStyleDynamicRecordShowAndDeepGraph(t *testing.T) {
 	// Press `g o` on the focused root task -> opens Focus-style Show page!
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
-	if a.ui.page != pageShow || a.ui.showRef != parent.Ref() {
-		t.Fatalf("expected g o to open Show page for %s, got page=%s ref=%s", parent.Ref(), a.ui.page, a.ui.showRef)
+	if a.ui.page != pageShow || a.showRef() != parent.Ref() {
+		t.Fatalf("expected g o to open Show page for %s, got page=%s ref=%s", parent.Ref(), a.ui.page, a.showRef())
 	}
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
@@ -841,21 +841,13 @@ func TestFocusStyleDynamicRecordShowAndDeepGraph(t *testing.T) {
 	}
 
 	// Drill into doc-spec via Show items and verify 2-hop section appears + backspace pops back!
-	items := a.showPageItems()
-	docRow := -1
-	for i, it := range items {
-		if it.jumpTarget == doc.Ref() {
-			docRow = i
-			break
-		}
-	}
-	if docRow < 0 {
+	a.tell(pageShow, page.Show{Record: doc})
+	if rec, _ := a.focusedRecord(); rec.Ref() != doc.Ref() {
 		t.Fatalf("expected doc-spec row in parent task Show page items")
 	}
-	a.ui.showIdx = docRow
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.showRef != doc.Ref() || len(a.ui.showStack) != 1 || a.ui.showStack[0] != parent.Ref() {
-		t.Fatalf("expected enter to drill into doc-spec and push parent onto stack, got ref=%s stack=%v", a.ui.showRef, a.ui.showStack)
+	if f, _ := a.factsOf(pageShow); a.showRef() != doc.Ref() || f.Extra["stack"] != "1" || f.Extra["stackTop"] != parent.Ref().String() {
+		t.Fatalf("expected enter to drill into doc-spec and push parent onto stack, got ref=%s stack=%s top=%s", a.showRef(), f.Extra["stack"], f.Extra["stackTop"])
 	}
 	sink.Reset()
 	a.RenderFrame(&sink)
@@ -874,8 +866,8 @@ func TestFocusStyleDynamicRecordShowAndDeepGraph(t *testing.T) {
 
 	// Backspace pops back to parent task, second backspace returns to Tasks page!
 	a.HandleKeyForTest(keymap.Key{Name: "backspace"})
-	if a.ui.page != pageShow || a.ui.showRef != parent.Ref() {
-		t.Fatalf("expected first backspace to pop back to parent task, got page=%s ref=%s", a.ui.page, a.ui.showRef)
+	if a.ui.page != pageShow || a.showRef() != parent.Ref() {
+		t.Fatalf("expected first backspace to pop back to parent task, got page=%s ref=%s", a.ui.page, a.showRef())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "backspace"})
 	if a.ui.page != pageTasks {

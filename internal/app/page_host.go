@@ -21,6 +21,7 @@ import (
 	"bright/internal/page/pipelines"
 	"bright/internal/page/questions"
 	"bright/internal/page/schedules"
+	"bright/internal/page/show"
 	"bright/internal/page/today"
 	"bright/internal/render"
 )
@@ -55,6 +56,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageCustom:    custom.Spec(),
 		pageDiff:      diff.Spec(),
 		pagePipelines: pipelines.Spec(),
+		pageShow:      show.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
@@ -180,6 +182,32 @@ func (d pageSnapshot) PaneAlive(paneID string) bool                   { return d
 func (d pageSnapshot) PaneLatestTurn(paneID string) time.Time         { return d.app.paneLatestTurn(paneID) }
 func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string            { return d.app.linkedTaskIDs(ref) }
 func (d pageSnapshot) Replying() (domain.Ref, bool)                   { return d.app.replyingThread() }
+func (d pageSnapshot) Epoch() int64                                   { return d.app.storeEpoch() }
+func (d pageSnapshot) Graph(ref domain.Ref, depth int) page.Graph {
+	return d.app.showGraphFor(ref, depth)
+}
+func (d pageSnapshot) Label(ref domain.Ref) string             { return d.app.labelForRef(ref) }
+func (d pageSnapshot) Projects(ref domain.Ref) []domain.Record { return d.app.projectsForRecord(ref) }
+
+func (a *App) storeEpoch() int64 {
+	if a.store == nil {
+		return 0
+	}
+	return a.store.Epoch()
+}
+
+func (a *App) showRef() domain.Ref {
+	f, ok := a.factsOf(pageShow)
+	if !ok {
+		return domain.Ref{}
+	}
+	return domain.Ref{Kind: f.Extra["refKind"], ID: f.Extra["refId"]}
+}
+
+func (a *App) showHasStack() bool {
+	f, ok := a.factsOf(pageShow)
+	return ok && f.Extra["stack"] != "" && f.Extra["stack"] != "0"
+}
 
 func (a *App) storedRecord(ref domain.Ref) (domain.Record, bool) { return a.reads.record(ref) }
 
@@ -220,7 +248,13 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.do(p, a.undoChange(e))
 		case page.Reapply:
 			a.openEditFormFromChange(a.currentRecordForDiff(e.Change), e.Values, e.Focus)
+		case page.ShowChange:
+			a.openDiffPage(e.Change)
 		case page.Back:
+			if e.Page != "" {
+				a.ui.page = pageID(e.Page)
+				break
+			}
 			a.goBack(e.Else)
 		case page.Mode:
 			a.setInsert(e.Insert)

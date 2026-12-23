@@ -223,8 +223,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	switch u.page {
 	case pagePrototypes:
 		return a.prototypeTarget(body)
-	case pageShow:
-		return list(&a.ui.showIdx, len(a.showPageItems()), body-8)
 	}
 	return a.hostedMotion(body)
 }

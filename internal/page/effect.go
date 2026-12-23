@@ -88,8 +88,12 @@ type Reapply struct {
 	Focus  string
 }
 
-// Back returns to the previous page, or shows a record if there is none.
-type Back struct{ Else domain.Ref }
+// Back returns to the previous page, or shows a record if there is none. When Page is set,
+// it switches directly to that page without pushing navigation history.
+type Back struct {
+	Else domain.Ref
+	Page string
+}
 
 // UseProfile makes a model profile the one that new prompts run with.
 type UseProfile struct{ ID string }
@@ -134,6 +138,7 @@ func (Ask) effect()          {}
 func (Undo) effect()         {}
 func (Reapply) effect()      {}
 func (Back) effect()         {}
+func (ShowChange) effect()   {}
 func (UseProfile) effect()   {}
 func (Follow) effect()       {}
 func (OpenDot) effect()      {}
