@@ -1489,8 +1489,8 @@ func TestSelectionStaysVisibleWhileScrolling(t *testing.T) {
 		t.Fatal("lane strips are missing")
 	}
 	walk("outliner", u.outliner)
-	u.press("l", "backtab") // the thread tab
-	u.wantFocused("turn", "turn-t00")
+	u.press("l", "backtab")           // the thread tab
+	u.wantFocused("turn", "turn-t20") // the first row of the newest page
 	walk("thread", u.hub)
 }
 
