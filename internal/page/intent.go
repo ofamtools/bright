@@ -25,6 +25,16 @@ type (
 // has none to start on.
 type Show struct{ Record domain.Record }
 
+// ShowChange opens a change set.
+type ShowChange struct{ Change domain.ChangeSet }
+
+// Undone reports the result of an Undo effect. Record is the record after it.
+type Undone struct {
+	Undo   Undo
+	Record domain.Record
+	Err    error
+}
+
 // Type is one typed character, and Edit a readline operation on the page's text.
 type (
 	Type struct{ Rune rune }
@@ -41,12 +51,14 @@ type Finished struct {
 	Err    error
 }
 
-func (Command) intent()  {}
-func (Select) intent()   {}
-func (Column) intent()   {}
-func (Window) intent()   {}
-func (Show) intent()     {}
-func (Type) intent()     {}
-func (Edit) intent()     {}
-func (Settle) intent()   {}
-func (Finished) intent() {}
+func (Command) intent()    {}
+func (Select) intent()     {}
+func (Column) intent()     {}
+func (Window) intent()     {}
+func (Show) intent()       {}
+func (ShowChange) intent() {}
+func (Undone) intent()     {}
+func (Type) intent()       {}
+func (Edit) intent()       {}
+func (Settle) intent()     {}
+func (Finished) intent()   {}

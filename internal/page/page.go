@@ -24,6 +24,8 @@ type Page interface {
 type Spec struct {
 	New  func() Page
 	Keys []Key
+	// KeysFirst lets the page's keys win over the shell's counts, chords and esc.
+	KeysFirst bool
 }
 
 // Snapshot is the shared data a page may read. Records are shared: do not write to Props.
@@ -31,6 +33,10 @@ type Snapshot interface {
 	// Records is the loaded list of one noun, in its page order. Asking for a noun the shell
 	// does not load is a programming error.
 	Records(kind string) iter.Seq[domain.Record]
+	// Record is one record of any noun, even an archived one.
+	Record(ref domain.Ref) (domain.Record, bool)
+	// Latest is up to limit records of any noun, the last changed first, without the archived.
+	Latest(kind string, limit int) []domain.Record
 	// Style is a noun's icon and the name of its semantic colour.
 	Style(kind string) (icon, color string)
 	// LivePanes are the running terminals. Records("pane") are the stored ones.
@@ -54,9 +60,14 @@ type Facts struct {
 	// its text.
 	Editing        bool
 	Caret, TextLen int
+	// Badge names the page in the top bar, if it has no tab there.
+	Badge Badge
 	// Extra holds the page's own guard names for Key.When.
 	Extra map[string]string
 }
+
+// Badge is a label with the name of its semantic colour.
+type Badge struct{ Text, Color string }
 
 // Cursor describes the list that motions move through. Chrome is the number of lines
 // around the list, and RowHeight the lines per row, so the shell can size a page motion.

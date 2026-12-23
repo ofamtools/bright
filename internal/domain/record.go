@@ -436,3 +436,21 @@ func Strings(raw any) []string {
 	}
 	return nil
 }
+
+// Truthy reads a loosely typed switch, such as "on" or 1.
+func Truthy(v any) bool {
+	switch t := v.(type) {
+	case bool:
+		return t
+	case string:
+		l := strings.ToLower(strings.TrimSpace(t))
+		return l == "true" || l == "1" || l == "yes" || l == "on"
+	case int:
+		return t != 0
+	case int64:
+		return t != 0
+	case float64:
+		return t != 0
+	}
+	return false
+}

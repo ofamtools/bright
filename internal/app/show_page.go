@@ -30,13 +30,13 @@ type showItem struct {
 	propValue   string
 	jumpTarget  domain.Ref
 	node        store.ConnectedNode
-	changeSet   *store.ChangeSet
+	changeSet   *domain.ChangeSet
 }
 
 type showHistoryCache struct {
 	ref     domain.Ref
 	epoch   int64
-	entries []store.ChangeSet
+	entries []domain.ChangeSet
 }
 
 var (
@@ -44,21 +44,21 @@ var (
 	showHistories = map[*App]*showHistoryCache{}
 )
 
-func (a *App) setShowHistory(ref domain.Ref, epoch int64, entries []store.ChangeSet) {
-	cp := append([]store.ChangeSet(nil), entries...)
+func (a *App) setShowHistory(ref domain.Ref, epoch int64, entries []domain.ChangeSet) {
+	cp := append([]domain.ChangeSet(nil), entries...)
 	showHistoryMu.Lock()
 	showHistories[a] = &showHistoryCache{ref: ref, epoch: epoch, entries: cp}
 	showHistoryMu.Unlock()
 }
 
-func (a *App) showHistory() []store.ChangeSet {
+func (a *App) showHistory() []domain.ChangeSet {
 	showHistoryMu.RLock()
 	hc := showHistories[a]
 	showHistoryMu.RUnlock()
 	return hc.entriesFor(a.ui.showRef)
 }
 
-func (hc *showHistoryCache) entriesFor(ref domain.Ref) []store.ChangeSet {
+func (hc *showHistoryCache) entriesFor(ref domain.Ref) []domain.ChangeSet {
 	if hc == nil || hc.ref != ref {
 		return nil
 	}
@@ -555,7 +555,7 @@ func (a *App) drawShowPage(r render.Rect, pal render.Palette) {
 				} else if cs.EventKind == "record.deleted" {
 					kindCol = pal.Rose
 				}
-				line := fmt.Sprintf("#%d · %s · %s · %s%s", cs.Seq, formatHistoryTime(cs.Timestamp), cs.EventKind, fieldsTxt, undoneTag)
+				line := fmt.Sprintf("#%d · %s · %s · %s%s", cs.Seq, render.Clock(cs.Timestamp), cs.EventKind, fieldsTxt, undoneTag)
 				fg := pal.Text
 				if cs.Undone {
 					fg = pal.Muted

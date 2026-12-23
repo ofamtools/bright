@@ -15,31 +15,9 @@ import (
 	"bright/internal/domain"
 )
 
-// FieldChange represents a single property diff inside a record ChangeSet.
-type FieldChange struct {
-	Field   string
-	Before  any
-	After   any
-	Added   bool
-	Removed bool
-}
-
-// ChangeSet represents one audited event in a record's change/undo history.
-type ChangeSet struct {
-	Seq       int64
-	Timestamp time.Time
-	EventKind string
-	Ref       domain.Ref
-	Summary   string
-	Undone    bool
-	Before    domain.Record
-	After     domain.Record
-	Changes   []FieldChange
-}
-
 // RecordHistory returns newest-first change sets for a single record, including
 // per-field diffs and whether each change set has already been undone in the ledger.
-func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([]ChangeSet, error) {
+func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([]domain.ChangeSet, error) {
 	if ref.IsZero() {
 		return nil, nil
 	}
@@ -72,7 +50,7 @@ func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([
 	}
 	defer rows.Close()
 
-	var out []ChangeSet
+	var out []domain.ChangeSet
 	for rows.Next() {
 		var seq int64
 		var tsStr, kind, rk, ri, payloadRaw string
@@ -105,7 +83,7 @@ func (s *Store) UndoFieldChange(ctx context.Context, ref domain.Ref, seq int64, 
 	if err != nil {
 		return domain.Record{}, err
 	}
-	var target *FieldChange
+	var target *domain.FieldChange
 	for i := range cs.Changes {
 		if cs.Changes[i].Field == field {
 			target = &cs.Changes[i]
@@ -160,17 +138,17 @@ func (s *Store) UndoChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 	return s.Patch(ctx, ref, patch)
 }
 
-func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (ChangeSet, error) {
+func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (domain.ChangeSet, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	db, err := s.openDBLocked()
 	if err != nil {
-		return ChangeSet{}, err
+		return domain.ChangeSet{}, err
 	}
 	undoneSeqs, err := loadUndoneSeqsLocked(ctx, db)
 	if err != nil {
-		return ChangeSet{}, err
+		return domain.ChangeSet{}, err
 	}
 	var tsStr, kind, rk, ri, payloadRaw string
 	err = db.QueryRowContext(ctx,
@@ -180,14 +158,14 @@ func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (C
 		seq, ref.Kind, ref.ID,
 	).Scan(&tsStr, &kind, &rk, &ri, &payloadRaw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ChangeSet{}, fmt.Errorf("change set #%d not found for %s: %w", seq, ref, ErrNotFound)
+		return domain.ChangeSet{}, fmt.Errorf("change set #%d not found for %s: %w", seq, ref, ErrNotFound)
 	}
 	if err != nil {
-		return ChangeSet{}, err
+		return domain.ChangeSet{}, err
 	}
 	cs, ok := buildChangeSet(seq, tsStr, kind, domain.Ref{Kind: rk, ID: ri}, payloadRaw, undoneSeqs[seq])
 	if !ok {
-		return ChangeSet{}, fmt.Errorf("event #%d is not a record change set", seq)
+		return domain.ChangeSet{}, fmt.Errorf("event #%d is not a record change set", seq)
 	}
 	return cs, nil
 }
@@ -229,12 +207,12 @@ func parseUndoneSeq(raw any) (int64, bool) {
 	}
 }
 
-func buildChangeSet(seq int64, tsStr, kind string, ref domain.Ref, payloadRaw string, undone bool) (ChangeSet, bool) {
+func buildChangeSet(seq int64, tsStr, kind string, ref domain.Ref, payloadRaw string, undone bool) (domain.ChangeSet, bool) {
 	ts, _ := time.Parse(time.RFC3339Nano, tsStr)
 	payload := map[string]any{}
 	_ = json.Unmarshal([]byte(payloadRaw), &payload)
 
-	cs := ChangeSet{
+	cs := domain.ChangeSet{
 		Seq:       seq,
 		Timestamp: ts,
 		EventKind: kind,
@@ -247,13 +225,13 @@ func buildChangeSet(seq int64, tsStr, kind string, ref domain.Ref, payloadRaw st
 		before, okB := decodeEventRecord(payload["before"])
 		after, okA := decodeEventRecord(payload["after"])
 		if !okB || !okA {
-			return ChangeSet{}, false
+			return domain.ChangeSet{}, false
 		}
 		cs.Before = before
 		cs.After = after
 		cs.Changes = diffRecords(before, after)
 		if len(cs.Changes) == 0 {
-			return ChangeSet{}, false
+			return domain.ChangeSet{}, false
 		}
 		cs.Summary = changeSetSummary(kind, ref, cs.Changes)
 		return cs, true
@@ -261,7 +239,7 @@ func buildChangeSet(seq int64, tsStr, kind string, ref domain.Ref, payloadRaw st
 	case "record.created":
 		after, okA := decodeEventRecord(payload["after"])
 		if !okA {
-			return ChangeSet{}, false
+			return domain.ChangeSet{}, false
 		}
 		cs.After = after
 		keys := sortedMapKeys(after.Props)
@@ -270,7 +248,7 @@ func buildChangeSet(seq int64, tsStr, kind string, ref domain.Ref, payloadRaw st
 			if isEmptyPropValue(v) {
 				continue
 			}
-			cs.Changes = append(cs.Changes, FieldChange{
+			cs.Changes = append(cs.Changes, domain.FieldChange{
 				Field:  k,
 				Before: nil,
 				After:  v,
@@ -283,7 +261,7 @@ func buildChangeSet(seq int64, tsStr, kind string, ref domain.Ref, payloadRaw st
 	case "record.deleted":
 		before, okB := decodeEventRecord(payload["before"])
 		if !okB {
-			return ChangeSet{}, false
+			return domain.ChangeSet{}, false
 		}
 		cs.Before = before
 		keys := sortedMapKeys(before.Props)
@@ -292,7 +270,7 @@ func buildChangeSet(seq int64, tsStr, kind string, ref domain.Ref, payloadRaw st
 			if isEmptyPropValue(v) {
 				continue
 			}
-			cs.Changes = append(cs.Changes, FieldChange{
+			cs.Changes = append(cs.Changes, domain.FieldChange{
 				Field:   k,
 				Before:  v,
 				After:   nil,
@@ -303,11 +281,11 @@ func buildChangeSet(seq int64, tsStr, kind string, ref domain.Ref, payloadRaw st
 		return cs, true
 
 	default:
-		return ChangeSet{}, false
+		return domain.ChangeSet{}, false
 	}
 }
 
-func diffRecords(before, after domain.Record) []FieldChange {
+func diffRecords(before, after domain.Record) []domain.FieldChange {
 	keySet := make(map[string]struct{}, len(before.Props)+len(after.Props)+2)
 	for k := range before.Props {
 		keySet[k] = struct{}{}
@@ -328,7 +306,7 @@ func diffRecords(before, after domain.Record) []FieldChange {
 	}
 	sort.Strings(keys)
 
-	var changes []FieldChange
+	var changes []domain.FieldChange
 	for _, k := range keys {
 		var bVal, aVal any
 		var inB, inA bool
@@ -355,7 +333,7 @@ func diffRecords(before, after domain.Record) []FieldChange {
 		if inB && inA && canonicalEqual(bVal, aVal) {
 			continue
 		}
-		changes = append(changes, FieldChange{
+		changes = append(changes, domain.FieldChange{
 			Field:   k,
 			Before:  bVal,
 			After:   aVal,
@@ -408,7 +386,7 @@ func sortedMapKeys(m map[string]any) []string {
 	return keys
 }
 
-func changeSetSummary(kind string, ref domain.Ref, changes []FieldChange) string {
+func changeSetSummary(kind string, ref domain.Ref, changes []domain.FieldChange) string {
 	fields := make([]string, 0, len(changes))
 	for _, c := range changes {
 		fields = append(fields, c.Field)

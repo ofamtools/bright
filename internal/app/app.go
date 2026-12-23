@@ -47,6 +47,7 @@ type App struct {
 	ui         *uiState
 	prototypes *prototypesPage
 	hosted     *pageHost
+	reads      *pageReads
 	summarizer *summaryDebouncer
 	demo       bool
 
@@ -91,6 +92,7 @@ func New(opts Options) *App {
 		ui:         newUIState(),
 		prototypes: newPrototypesPage(opts.Prototypes()),
 		hosted:     newPageHost(),
+		reads:      newPageReads(opts.Store),
 		demo:       opts.Demo,
 		dirtyCh:    make(chan struct{}, 1),
 	}
@@ -366,6 +368,7 @@ func (a *App) spawnDemoPanes() {
 func (a *App) renderAndFlush(w io.Writer) {
 	start := time.Now()
 	a.refreshCacheIfNeeded()
+	a.reads.forget()
 	a.syncFocusedDots()
 
 	sw, sh := a.screen.Size()
@@ -414,10 +417,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawPrototypesPage(mainRect, pal)
 	case pageShow:
 		a.drawShowPage(mainRect, pal)
-	case pageCustom:
-		a.drawCustomPage(mainRect, pal)
-	case pageDiff:
-		a.drawDiffPage(mainRect, pal)
 	default:
 		a.drawHostedPage(mainRect, pal)
 	}
@@ -460,9 +459,8 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawBadge(x, 0, sw-28, "☀ Today", pal.Bg, pal.Amber, true) + 1
 	} else if a.ui.page == pageSchedules {
 		x = a.screen.DrawBadge(x, 0, sw-28, "⏱ Schedules", pal.Bg, pal.Cyan, true) + 1
-	} else if a.ui.page == pageDiff {
-		st := a.diffState()
-		x = a.screen.DrawBadge(x, 0, sw-28, fmt.Sprintf("↺ DIFF #%d", st.changeSet.Seq), pal.Bg, pal.Amber, true) + 1
+	} else if f, _ := a.hostedFacts(); f.Badge.Text != "" {
+		x = a.screen.DrawBadge(x, 0, sw-28, f.Badge.Text, pal.Bg, pal.SemanticColor(f.Badge.Color), true) + 1
 	}
 	if a.ui.page == pageShow && a.ui.showRef.ID != "" {
 		sIcon, sCol, _ := a.nounStyle(a.ui.showRef.Kind, pal)
@@ -887,10 +885,8 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 }
 
 func (a *App) handleNormalKey(k keymap.Key) {
-	if a.ui.page == pageDiff {
-		if a.handleDiffPageKey(k) {
-			return
-		}
+	if a.hosted.keysFirst(a.ui.page) && a.pageKey(k.Name, "normal") {
+		return
 	}
 	// Esc clears any in-progress count, window prefix, or chord prefix first;
 	// if none were pending, it clears an active page-local `/` search filter.

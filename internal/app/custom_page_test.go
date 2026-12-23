@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -99,8 +100,8 @@ func TestCustomPagesCLIMCPRoundTripAndTUIRendering(t *testing.T) {
 		t.Fatalf("expected g v to open Custom Pages picker, got overlay=%q", a.ui.overlay)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.page != pageCustom || a.ui.customPageID != "arch-audit" {
-		t.Fatalf("expected pageCustom on arch-audit, got page=%q id=%q", a.ui.page, a.ui.customPageID)
+	if open, _ := a.focusedRecord(); a.ui.page != pageCustom || open.ID != "arch-audit" {
+		t.Fatalf("expected pageCustom on arch-audit, got page=%q id=%q", a.ui.page, open.ID)
 	}
 	var mdBuf bytes.Buffer
 	if _, _, err := a.RenderFrame(&mdBuf); err != nil {
@@ -133,5 +134,46 @@ func TestCustomPagesCLIMCPRoundTripAndTUIRendering(t *testing.T) {
 		if !strings.Contains(rendered, needle) {
 			t.Fatalf("blocks custom page missing %q\nscreen:\n%s", needle, rendered)
 		}
+	}
+}
+
+func TestCustomPageShowsWritesOfAnotherProcess(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "bright.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	other, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	rec, err := st.Create(ctx, "page", "shared", map[string]any{"title": "Shared", "body": "first text"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat := catalog.NewDefault()
+	m := mux.New(nil)
+	defer m.StopAll()
+	pipe := pipeline.NewEngine(st, nil, nil)
+	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: dispatch.New(st, cat, nil, pipe)})
+	frame := func() string {
+		var out bytes.Buffer
+		if _, _, err := a.RenderFrame(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	a.openCustomPage(rec.ID)
+	if !strings.Contains(frame(), "first text") {
+		t.Fatal("the page does not show its text")
+	}
+	if _, err := other.Patch(ctx, rec.Ref(), map[string]any{"body": "SECOND"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(frame(), "SECOND") {
+		t.Fatal("the page still shows the old text")
 	}
 }
