@@ -1,0 +1,239 @@
+package focus
+
+import (
+	"cmp"
+	"fmt"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+	"bright/internal/vt"
+)
+
+const jump = 8 // lines of a half-page scroll
+
+// Preview is the modal that shows one item in full.
+type Preview struct {
+	page   *Page
+	ref    domain.Ref
+	scroll int
+}
+
+func previewKeys() []page.Key {
+	var keys []page.Key
+	add := func(in page.Intent, names ...string) {
+		for _, n := range names {
+			keys = append(keys, page.Key{Name: n, Mode: "normal", Intent: in})
+		}
+	}
+	add(page.Command{Name: "back"}, "esc")
+	add(page.Command{Name: "close"}, "space", "q")
+	add(page.Command{Name: "scroll", N: 1}, "j", "down")
+	add(page.Command{Name: "scroll", N: -1}, "k", "up")
+	add(page.Command{Name: "scroll", N: jump}, "ctrl+d", "pgdn")
+	add(page.Command{Name: "scroll", N: -jump}, "ctrl+u", "pgup")
+	add(page.Command{Name: "dot", N: 1}, ".")
+	add(page.Command{Name: "dot", N: -1}, ",")
+	add(page.Command{Name: "read"}, "U", "u")
+	add(page.Command{Name: "ignore"}, "D")
+	add(page.Command{Name: "visit"}, "o")
+	add(page.Command{Name: "stop"}, "x")
+	add(page.Command{Name: "ask"}, "X")
+	add(page.Command{Name: "open"}, "enter")
+	return keys
+}
+
+func (v *Preview) Facts(s page.Snapshot) page.Facts {
+	rec, ok := v.record(s)
+	return page.Facts{Focused: rec, HasFocused: ok}
+}
+
+// record is the previewed one. When it is gone, the page's focused item takes its place.
+func (v *Preview) record(s page.Snapshot) (domain.Record, bool) {
+	if rec, ok := s.Current(v.ref); ok {
+		return rec, true
+	}
+	f := v.page.Facts(s)
+	return f.Focused, f.HasFocused
+}
+
+func (v *Preview) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	if show, ok := in.(page.Show); ok {
+		v.ref, v.scroll = show.Record.Ref(), 0
+		return []page.Effect{page.Status{Text: "Summary preview (space/esc close · enter deep-link · U toggle read · D don't care)"}}
+	}
+	rec, ok := v.record(s)
+	if !ok {
+		return []page.Effect{page.Close{}}
+	}
+	switch in := in.(type) {
+	case page.Settle:
+		_, focused := s.FocusedDot()
+		rows := shape(render.Rect{W: in.W, H: in.H}, focused).rows
+		v.scroll = min(v.scroll, max(0, len(body(rec, in.W, s))-rows))
+	case page.Command:
+		return v.command(in, rec, s)
+	}
+	return nil
+}
+
+func (v *Preview) command(in page.Command, rec domain.Record, s page.Snapshot) []page.Effect {
+	dot, onDot := s.FocusedDot()
+	switch in.Name {
+	case "scroll":
+		v.scroll = max(0, v.scroll+in.N)
+	case "dot":
+		return []page.Effect{page.StepDots{Delta: in.N}}
+	case "back":
+		if onDot {
+			return []page.Effect{page.StepDots{}}
+		}
+		return []page.Effect{page.Close{}}
+	case "close":
+		return []page.Effect{page.Close{}}
+	case "open":
+		if onDot {
+			return []page.Effect{page.Close{}, page.OpenDot{Ref: dot.Ref}}
+		}
+		return []page.Effect{page.Close{}, page.Follow{Record: rec}}
+	case "read":
+		if rec.Kind == "summary_report" {
+			return run("summary.toggle_read", rec)
+		}
+		if rec.Kind == "turn" {
+			return run("turn.toggle_read", rec)
+		}
+	case "ignore":
+		args := map[string]any{"sourceKind": rec.Kind, "scope": "type"}
+		if rec.Kind == "summary_report" {
+			args = map[string]any{"id": rec.ID, "scope": "type"}
+		}
+		return []page.Effect{page.Run{Action: "summary.dont_care", Args: args}, page.Close{}}
+	case "visit":
+		if rec.Kind == "service" {
+			return run("service.open", rec)
+		}
+	case "stop":
+		if svc, ok := service(rec, s); ok {
+			return run("service.stop", svc)
+		}
+	case "ask":
+		if svc, ok := service(rec, s); ok {
+			return run("service.ask_stop", svc)
+		}
+	}
+	return nil
+}
+
+func run(action string, rec domain.Record) []page.Effect {
+	return []page.Effect{page.Run{Action: action, Args: map[string]any{"id": rec.ID}}}
+}
+
+// service is the record itself, or the first one that its pane runs.
+func service(rec domain.Record, s page.Snapshot) (domain.Record, bool) {
+	if rec.Kind == "service" {
+		return rec, true
+	}
+	if svcs := servicesOf(rec.StringProp("paneId"), s); len(svcs) > 0 {
+		return svcs[0], true
+	}
+	return domain.Record{}, false
+}
+
+// frame is where the parts of the modal go.
+type frame struct {
+	x, w, header, body, rows, dots, footer int
+}
+
+func shape(box render.Rect, dotFocused bool) frame {
+	f := frame{x: box.X + 2, w: textWidth(box.W), header: box.Y + 1, body: box.Y + 3, footer: box.Y + box.H - 2}
+	f.dots = f.footer - 2
+	if dotFocused {
+		f.dots-- // for the line about the focused dot
+	}
+	f.rows = max(1, f.dots-f.body-1)
+	return f
+}
+
+func textWidth(box int) int { return max(12, box-4) }
+
+// body is the text of a record, wrapped for a modal of width w.
+func body(rec domain.Record, w int, s page.Snapshot) []string {
+	text := strings.TrimSpace(rec.StringProp("body"))
+	if text == "" {
+		text = strings.TrimSpace(cmp.Or(rec.StringProp("summary"), rec.StringProp("outline"), rec.StringProp("prompt"), rec.Title()))
+	}
+	if svcs := servicesOf(rec.StringProp("paneId"), s); len(svcs) > 0 && !strings.Contains(text, "Running Services") {
+		text += "\n\n## Running Services\n"
+		for _, svc := range svcs {
+			text += fmt.Sprintf("- %s: %s (x stop · X ask agent)\n", svc.Title(), cmp.Or(svc.StringProp("url"), svc.StringProp("command")))
+		}
+	}
+	return render.Wrap(text, textWidth(w))
+}
+
+func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
+	rec, ok := v.record(s)
+	if !ok {
+		return
+	}
+	box, pal := c.Area, c.Palette
+	dot, onDot := s.FocusedDot()
+	f := shape(box, onDot)
+	c.Screen.DrawBox(box, pal.Focus, pal.Surface, true)
+	for y := box.Y + 1; y < box.Y+box.H-1; y++ {
+		c.Screen.SetCell(box.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Surface, Width: 1})
+	}
+
+	maxX := box.X + box.W - 2
+	x := c.Screen.DrawBadge(f.x, f.header, maxX, "◈ "+strings.ToUpper(rec.Kind), pal.Bg, pal.Cyan, true) + 1
+	if rec.Kind == "summary_report" {
+		label, bg := "UNREAD · LIVE", pal.Amber
+		if rec.BoolProp("read") {
+			label, bg = "READ · FROZEN", pal.Muted
+		}
+		x = c.Screen.DrawBadge(x, f.header, maxX, label, pal.Bg, bg, true) + 1
+	}
+	c.Screen.DrawTruncated(x, f.header, max(8, maxX-x), rec.Title(), pal.Text, pal.Surface, vt.AttrBold)
+	c.Screen.DrawHLine(f.x, f.header+1, f.w, pal.Border, pal.Surface)
+
+	lines := body(rec, box.W, s)
+	shown := lines[min(v.scroll, len(lines)):min(v.scroll+f.rows, len(lines))]
+	for i, line := range shown {
+		fg, attr := lineStyle(line, pal)
+		c.Screen.DrawTruncated(f.x, f.body+i, f.w, line, fg, pal.Surface, attr)
+	}
+	c.Screen.DrawScrollBadge(f.x+f.w, f.body, v.scroll, len(shown), len(lines), pal, pal.Surface)
+
+	if f.dots > f.body {
+		c.Screen.DrawHLine(f.x, f.dots-1, f.w, pal.Border, pal.Surface)
+		c.Screen.DrawTruncated(f.x, f.dots, f.w, "LINKED ITEMS  (,/. step · enter open)", pal.Blue, pal.Surface, vt.AttrBold)
+		dots, opts := s.Dots(rec)
+		opts.RowBG, opts.EmptyHint = pal.Surface, "No linked items"
+		render.DrawDotStrip(c.Screen, f.x, f.dots+1, f.w, dots, pal, opts)
+		if onDot {
+			render.DrawDotDetail(c.Screen, f.x, f.dots+2, f.w, dot, pal, pal.Surface)
+		}
+	}
+
+	footer := "enter deep-link · U toggle read · D don't care · j/k scroll · ,/. dots · space/esc close"
+	if rec.Kind == "service" {
+		footer = "o open URL · x stop service · X ask agent to stop · enter show · space/esc close"
+	}
+	c.Screen.DrawTruncated(f.x, f.footer, f.w, footer, pal.Muted, pal.Surface, 0)
+}
+
+func lineStyle(line string, pal render.Palette) (vt.Color, vt.Attr) {
+	switch {
+	case strings.HasPrefix(line, "## "), strings.HasPrefix(line, "# "):
+		return pal.Cyan, vt.AttrBold
+	case strings.HasPrefix(line, "- [UNREAD]"):
+		return pal.Amber, vt.AttrBold
+	case strings.HasPrefix(line, "- [READ]"):
+		return pal.Muted, 0
+	case strings.HasPrefix(line, "  - "):
+		return pal.TextDim, 0
+	}
+	return pal.Text, 0
+}

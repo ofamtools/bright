@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"bright/internal/domain"
 	"bright/internal/render"
@@ -338,10 +337,7 @@ func (a *App) drawFeedSignalsList(r render.Rect, pal render.Palette) {
 }
 
 func (a *App) drawFilterChip(x, y, maxX int, label string, active bool, pal render.Palette) int {
-	if active {
-		return a.screen.DrawBadge(x, y, maxX, label, pal.Bg, pal.Accent, true) + 1
-	}
-	return a.screen.DrawBadge(x, y, maxX, label, pal.Muted, pal.Surface, false) + 1
+	return a.screen.DrawFilterChip(x, y, maxX, label, active, pal)
 }
 
 func (a *App) measureFeedCard(tr domain.Record, innerW, availH int) (promptLines []string, respLines []string, cardH, dotRows int) {
@@ -422,18 +418,6 @@ func wrapText(s string, width int) []string {
 	}
 	out = append(out, cur)
 	return out
-}
-
-func greetingForNow() string {
-	h := time.Now().Hour()
-	switch {
-	case h < 12:
-		return "Good morning"
-	case h < 17:
-		return "Good afternoon"
-	default:
-		return "Good evening"
-	}
 }
 
 func splitNonEmpty(s string) []string {

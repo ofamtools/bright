@@ -31,20 +31,30 @@ func (l *List) Settle(n, visible int) {
 	l.top = max(0, min(l.top, l.cursor, n-visible))
 }
 
-// SettleHeights is Settle for rows of different heights: lines is the space, and height
-// gives the lines of a row.
-func (l *List) SettleHeights(n, lines int, height func(row int) int) {
+// SettleHeights is Settle for rows of different heights: lines is the space, and height gives
+// the lines of a row, which can depend on whether it is the first visible one.
+func (l *List) SettleHeights(n, lines int, height func(row int, first bool) int) {
+	if n > 0 {
+		l.Select(l.cursor, n)
+		l.ScrollHeights(n, lines, height)
+	}
+}
+
+// ScrollHeights is SettleHeights without moving the cursor: when a list gets shorter and then
+// grows back, the cursor is on its old row again.
+func (l *List) ScrollHeights(n, lines int, height func(row int, first bool) int) {
 	if n <= 0 {
 		return
 	}
-	l.Select(l.cursor, n)
-	l.top = min(l.top, l.cursor)
+	at := l.At(n)
+	l.top = min(l.top, at)
 	used := 0
-	for row := l.top; row <= l.cursor; row++ {
-		used += height(row)
+	for row := l.top; row <= at; row++ {
+		used += height(row, row == l.top)
 	}
-	for ; l.top < l.cursor && used > lines; l.top++ {
-		used -= height(l.top)
+	for ; l.top < at && used > lines; l.top++ {
+		next := l.top + 1
+		used += height(next, true) - height(next, false) - height(l.top, true)
 	}
 }
 

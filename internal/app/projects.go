@@ -346,3 +346,27 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []pickerI
 	}
 	return items
 }
+
+// projectTitleOf looks for the project on the record, then on its task, then on its pane.
+func (a *App) projectTitleOf(rec domain.Record) string {
+	if pid := strings.TrimSpace(rec.StringProp("projectId")); pid != "" {
+		if proj, ok := a.projectByID(pid); ok {
+			return proj.Title()
+		}
+		return pid
+	}
+	if projs := a.ui.cache.itemProjs[rec.Ref()]; len(projs) > 0 {
+		return projs[0].Title()
+	}
+	if tid := strings.TrimSpace(rec.StringProp("taskId")); tid != "" {
+		if projs := a.ui.cache.itemProjs[domain.Ref{Kind: "task", ID: tid}]; len(projs) > 0 {
+			return projs[0].Title()
+		}
+	}
+	if pid := strings.TrimSpace(rec.StringProp("paneId")); pid != "" {
+		if projs := a.ui.cache.itemProjs[domain.Ref{Kind: "pane", ID: pid}]; len(projs) > 0 {
+			return projs[0].Title()
+		}
+	}
+	return "Unassigned Project"
+}

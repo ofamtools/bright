@@ -308,9 +308,6 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	case overlayCard:
 		a.drawCardModal(r, pal)
 		return
-	case overlaySummary:
-		a.drawSummaryModal(r, pal)
-		return
 	case overlayAbout:
 		a.drawAboutModal(r, pal)
 		return

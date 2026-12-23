@@ -1,0 +1,120 @@
+// Package focus is the Focus page: unread status updates, running services and whatever else
+// needs a look, with a modal that previews one item.
+package focus
+
+import (
+	"slices"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/list"
+)
+
+type Page struct {
+	filter filter
+	cursor list.List
+}
+
+// Specs returns the page and its preview modal, which falls back to the page's focused item.
+func Specs() (full, preview page.Spec) {
+	p := &Page{}
+	full = page.Spec{New: func() page.Page { return p }, Keys: []page.Key{
+		{Name: "f", Mode: "normal", Intent: page.Command{Name: "filter"}},
+		{Name: "R", Mode: "normal", Intent: page.Command{Name: "refresh"}},
+		{Name: "space", Mode: "normal", When: "focused", Intent: page.Command{Name: "preview"}},
+		{Name: "enter", Mode: "normal", Intent: page.Command{Name: "open"}},
+	}}
+	return full, page.Spec{New: func() page.Page { return &Preview{page: p} }, Keys: previewKeys()}
+}
+
+func (p *Page) Facts(s page.Snapshot) page.Facts {
+	all := items(p.filter, s)
+	at := p.cursor.At(len(all))
+	f := page.Facts{Cursor: page.Cursor{At: at, Size: len(all), Chrome: 8, RowHeight: 1, InHistory: true}}
+	if len(all) > 0 {
+		f.Focused, f.HasFocused = all[at].record, true
+		f.Extra = map[string]string{"focused": "true"}
+	}
+	return f
+}
+
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	switch in := in.(type) {
+	case page.Select:
+		p.cursor.Select(in.Index, len(items(p.filter, s)))
+	case page.Settle:
+		p.settle(in, s)
+	case page.Command:
+		return p.command(in.Name, s)
+	}
+	return nil
+}
+
+func (p *Page) command(name string, s page.Snapshot) []page.Effect {
+	switch name {
+	case "filter":
+		p.filter = p.filter.next()
+		p.cursor.Reset()
+		return []page.Effect{page.Status{Text: "Focus filter -> " + p.filter.name()}}
+	case "refresh":
+		return []page.Effect{page.Run{Action: "summary.refresh"}}
+	case "preview":
+		return []page.Effect{page.OpenModal{Kind: "summary", Record: p.focused(s)}}
+	case "open":
+		return []page.Effect{page.Follow{Record: p.focused(s)}}
+	}
+	return nil
+}
+
+func (p *Page) focused(s page.Snapshot) domain.Record { return p.Facts(s).Focused }
+
+func (p *Page) settle(in page.Settle, s page.Snapshot) {
+	if in.W < minW || in.H < minH {
+		return
+	}
+	all := items(p.filter, s)
+	p.cursor.ScrollHeights(len(all), max(1, in.H-listTop-listBottom), func(row int, first bool) int {
+		return height(all, row, first)
+	})
+}
+
+// filter is the row of the filter strip that is on. The zero value shows everything.
+type filter int
+
+const (
+	showAll filter = iota
+	showUnread
+	showRead
+	showServices
+	showIgnored
+)
+
+var filterNames = []string{"all", "unread", "read", "services", "ignored"}
+
+func (f filter) name() string { return filterNames[f] }
+func (f filter) next() filter { return (f + 1) % filter(len(filterNames)) }
+
+// keeps tells whether a summary report passes the filter.
+func (f filter) keeps(read, ignored bool) bool {
+	switch f {
+	case showIgnored:
+		return ignored
+	case showUnread:
+		return !ignored && !read
+	case showRead:
+		return !ignored && read
+	case showServices:
+		return false
+	}
+	return !ignored
+}
+
+// servicesOf are the running services of one pane.
+func servicesOf(pane string, s page.Snapshot) []domain.Record {
+	if pane == "" {
+		return nil
+	}
+	return slices.DeleteFunc(domain.RunningServices(s.Records("service")), func(r domain.Record) bool {
+		return r.StringProp("paneId") != pane
+	})
+}

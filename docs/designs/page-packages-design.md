@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Custom, Diff, Data, Config and the Today modal have moved, and a page can be shown as a modal. The other pages have not moved.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Focus, Custom, Diff, Data, Config and the Today and summary modals have moved, and a page can be shown as a modal. The other pages have not moved.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -92,7 +92,9 @@ A modal is a `page.Page` too, registered in `newPageHost` under its overlay kind
 - **Opening:** `openModal(kind, page.Show{Record})` sends the record to start on, or none. Use it to reset the cursor or scroll position.
 - **Keys:** the open modal gets every key. A key that isn't in its table does nothing.
 - **Drawing:** the shell picks the box, sends `Settle` with its size, and passes it as `Canvas.Area`. The page draws the border.
-- **Closing:** the page returns `Close{}`, before any effect that shows something else.
+- **Opening from a page:** the page returns `OpenModal{Kind, Record}`.
+- **Closing:** the page returns `Close{}`, before any effect that shows something else. It can also do that on `Settle`, when its record is gone; the shell then skips `Draw`.
+- **Linked dots:** the shell owns the dot focus. The page reads `Dots` and `FocusedDot`, and returns `StepDots` or `OpenDot`.
 - **Sharing state:** a page and its modal can share a private value. In `today`, `Specs()` returns both.
 
 There is one open modal at a time. A stack comes with step 3.
@@ -157,8 +159,7 @@ A page can't move while a locked contract test reads or sets its private fields.
 
 | Page | Locked tests use | Can move |
 |---|---|---|
-| Today, Schedules | nothing | Moved |
-| Focus | nothing | Yes |
+| Today, Schedules, Focus | nothing | Moved |
 | Custom, Diff | nothing | Moved |
 | Prototypes | nothing | Stays: already encapsulated, needs raw keys and a tick |
 | Data, Config | nothing, since the owner allowed new lookups in `pickers_forms_test.go` | Moved |

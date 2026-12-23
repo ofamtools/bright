@@ -52,3 +52,11 @@ func (s *Screen) DrawScrollBadge(rightX, y, start, rendered, total int, pal Pale
 	}
 	s.DrawText(x, y, len([]rune(txt))+1, txt, pal.Cyan, bg, vt.AttrBold)
 }
+
+// DrawFilterChip draws one choice of a filter row, and returns where the next one starts.
+func (s *Screen) DrawFilterChip(x, y, maxX int, label string, active bool, pal Palette) int {
+	if active {
+		return s.DrawBadge(x, y, maxX, label, pal.Bg, pal.Accent, true) + 1
+	}
+	return s.DrawBadge(x, y, maxX, label, pal.Muted, pal.Surface, false) + 1
+}
