@@ -149,7 +149,7 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 
 	// If the user already scrolled back while detached, start copy mode at that scroll offset.
 	startRow := clampIdx(curY, len(lines))
-	if off := a.ui.paneScrolls[pid]; off > 0 {
+	if off := a.terms.scroll(pid); off > 0 {
 		startRow = clampIdx(len(lines)-1-off, len(lines))
 	}
 	startCol := clampColOnLine(lines[startRow], curX)

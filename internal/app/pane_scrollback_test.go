@@ -72,7 +72,7 @@ func TestDetachedPaneScrollbackWithPgUpPgDnAndCtrlBFUD(t *testing.T) {
 
 	// pgup (up == back) scrolls BACK into history!
 	a.HandleKeyForTest(keymap.Key{Name: "pgup"})
-	off1 := a.ui.paneScrolls[info.ID]
+	off1 := a.terms.scroll(info.ID)
 	if off1 <= 0 {
 		t.Fatalf("expected pgup to scroll back (offset > 0), got %d", off1)
 	}
@@ -83,12 +83,12 @@ func TestDetachedPaneScrollbackWithPgUpPgDnAndCtrlBFUD(t *testing.T) {
 
 	// ctrl+u (up == back) scrolls further back; ctrl+b (back full page) scrolls even further!
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
-	off2 := a.ui.paneScrolls[info.ID]
+	off2 := a.terms.scroll(info.ID)
 	if off2 <= off1 {
 		t.Fatalf("expected ctrl+u to increase scrollback offset (%d -> %d)", off1, off2)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+b"})
-	off3 := a.ui.paneScrolls[info.ID]
+	off3 := a.terms.scroll(info.ID)
 	if off3 <= off2 {
 		t.Fatalf("expected ctrl+b to scroll further back (%d -> %d)", off2, off3)
 	}
@@ -99,19 +99,19 @@ func TestDetachedPaneScrollbackWithPgUpPgDnAndCtrlBFUD(t *testing.T) {
 
 	// ctrl+d (down == forward) and pgdn and ctrl+f scroll forward toward bottom!
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+d"})
-	off4 := a.ui.paneScrolls[info.ID]
+	off4 := a.terms.scroll(info.ID)
 	if off4 >= off3 {
 		t.Fatalf("expected ctrl+d to move forward (%d -> %d)", off3, off4)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "pgdn"})
-	off5 := a.ui.paneScrolls[info.ID]
+	off5 := a.terms.scroll(info.ID)
 	if off5 >= off4 {
 		t.Fatalf("expected pgdn to move forward (%d -> %d)", off4, off5)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+f"})
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+f"})
-	if a.ui.paneScrolls[info.ID] != 0 {
-		t.Fatalf("expected ctrl+f to reach live bottom (0), got %d", a.ui.paneScrolls[info.ID])
+	if a.terms.scroll(info.ID) != 0 {
+		t.Fatalf("expected ctrl+f to reach live bottom (0), got %d", a.terms.scroll(info.ID))
 	}
 	frame = renderText()
 	if !strings.Contains(frame, "LINE_80") || strings.Contains(frame, "SCROLL -") {

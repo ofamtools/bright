@@ -186,15 +186,12 @@ type uiState struct {
 	pasting          bool
 	overlayDrafts    map[string]string
 
-	// Per-frame terminal viewport ownership & occlusion tracking
-	termViewports   []termViewport
+	// Per-frame overlay occlusion tracking
 	overlayRect     render.Rect
 	modalFilterMode filterMode
 
-	// Terminal scrollback, copy mode and layout
-	paneScrolls   map[string]int
-	paneScrollMax map[string]int
-	muxLayout     string // grid, columns, stack, focus
+	// Terminal layout
+	muxLayout string // grid, columns, stack, focus
 
 	// Tasks, and the copies made by copyPipelineCursor
 	taskHubFocus                     bool
@@ -247,8 +244,6 @@ func newUIState() *uiState {
 		hubDrafts:     map[string]string{},
 		hubTargets:    map[string]string{},
 		taskEditBuf:   textedit.New(""),
-		paneScrolls:   map[string]int{},
-		paneScrollMax: map[string]int{},
 		muxLayout:     "grid",
 		cache: dataCache{
 			epoch:   -1,

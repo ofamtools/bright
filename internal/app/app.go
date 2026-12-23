@@ -61,6 +61,7 @@ type App struct {
 	about      *aboutState
 	confirm    *confirm.Dialog
 	copyMode   *copyModeState
+	terms      *termViewportState
 	summarizer *summaryDebouncer
 	demo       bool
 
@@ -110,6 +111,7 @@ func New(opts Options) *App {
 		reply:      reply.New(),
 		reads:      newPageReads(opts.Store),
 		about:      newAboutState(),
+		terms:      newTermViewportState(),
 		demo:       opts.Demo,
 		dirtyCh:    make(chan struct{}, 1),
 	}
@@ -367,7 +369,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	sw, sh := a.screen.Size()
 	pal := a.ui.cache.palette
 	a.screen.BeginFrame(pal.Bg)
-	a.ui.termViewports = a.ui.termViewports[:0]
+	a.terms.reset()
 	a.ui.overlayRect = render.Rect{}
 
 	facts := a.currentFacts()
@@ -1868,7 +1870,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if a.ui.overlay != overlayCard && a.ui.page != pageFeed {
 			a.ui.page = pageAgents
 		}
-		delete(a.ui.paneScrolls, target.ID)
+		a.terms.clearScroll(target.ID)
 		a.ui.activeTermPaneID = target.ID
 		a.ui.majorMode = "terminal"
 		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (ctrl+a d to detach)"}, true, nil

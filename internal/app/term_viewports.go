@@ -31,11 +31,84 @@ type resolvedViewport struct {
 	bestVis  render.Rect
 }
 
+type termViewportState struct {
+	viewports []termViewport
+	scrolls   map[string]int
+	scrollMax map[string]int
+}
+
+func newTermViewportState() *termViewportState {
+	return &termViewportState{
+		scrolls:   map[string]int{},
+		scrollMax: map[string]int{},
+	}
+}
+
+func (s *termViewportState) reset()                { s.viewports = s.viewports[:0] }
+func (s *termViewportState) add(vp termViewport)   { s.viewports = append(s.viewports, vp) }
+func (s *termViewportState) list() []termViewport  { return s.viewports }
+func (s *termViewportState) scroll(id string) int  { return s.scrolls[id] }
+func (s *termViewportState) clearScroll(id string) { delete(s.scrolls, id) }
+func (s *termViewportState) setScroll(id string, v int) {
+	if s.scrolls == nil {
+		s.scrolls = map[string]int{}
+	}
+	s.scrolls[id] = v
+}
+func (s *termViewportState) setScrollMax(id string, v int) {
+	if s.scrollMax == nil {
+		s.scrollMax = map[string]int{}
+	}
+	s.scrollMax[id] = v
+}
+func (s *termViewportState) scrollInfo(id string) (off, maxOff int) {
+	return s.scrolls[id], s.scrollMax[id]
+}
+func (s *termViewportState) jumpBottom(id string) bool {
+	if s.scrolls[id] > 0 {
+		s.scrolls[id] = 0
+		return true
+	}
+	return false
+}
+func (s *termViewportState) jumpTop(id string) bool {
+	if s.scrolls[id] > 0 && s.scrollMax[id] > 0 {
+		s.scrolls[id] = s.scrollMax[id]
+		return true
+	}
+	return false
+}
+func (s *termViewportState) scrollBy(id string, delta int, lookupMax func() int) {
+	if s.scrolls == nil {
+		s.scrolls = map[string]int{}
+	}
+	if s.scrollMax == nil {
+		s.scrollMax = map[string]int{}
+	}
+	maxOff := s.scrollMax[id]
+	if maxOff <= 0 && lookupMax != nil {
+		if m := lookupMax(); m > 0 {
+			maxOff = m
+			s.scrollMax[id] = maxOff
+		}
+	}
+	next := s.scrolls[id] + delta
+	if next < 0 {
+		next = 0
+	}
+	if maxOff > 0 && next > maxOff {
+		next = maxOff
+	} else if maxOff == 0 {
+		next = 0
+	}
+	s.scrolls[id] = next
+}
+
 func (a *App) registerTermViewport(vp termViewport) {
 	if vp.paneID == "" || vp.rect.W <= 0 || vp.rect.H <= 0 {
 		return
 	}
-	a.ui.termViewports = append(a.ui.termViewports, vp)
+	a.terms.add(vp)
 }
 
 func (a *App) focusedDetachedAgentPane() (string, int, bool) {
@@ -56,38 +129,25 @@ func (a *App) scrollPaneBy(paneID string, delta int) {
 	if paneID == "" || delta == 0 {
 		return
 	}
-	if a.ui.paneScrolls == nil {
-		a.ui.paneScrolls = map[string]int{}
-	}
-	if a.ui.paneScrollMax == nil {
-		a.ui.paneScrollMax = map[string]int{}
-	}
-	maxOff := a.ui.paneScrollMax[paneID]
-	if maxOff <= 0 && a.mux != nil {
+	a.terms.scrollBy(paneID, delta, func() int {
+		if a.mux == nil {
+			return 0
+		}
 		type scrollbackSnapper interface {
 			SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error)
 		}
 		if sb, ok := a.mux.(scrollbackSnapper); ok {
 			if snap, err := sb.SnapshotCellsAt(paneID, 0, nil); err == nil {
-				maxOff = snap.Scrollback
-				a.ui.paneScrollMax[paneID] = maxOff
+				return snap.Scrollback
 			}
 		}
-	}
-	next := a.ui.paneScrolls[paneID] + delta
-	if next < 0 {
-		next = 0
-	}
-	if maxOff > 0 && next > maxOff {
-		next = maxOff
-	} else if maxOff == 0 {
-		next = 0
-	}
-	a.ui.paneScrolls[paneID] = next
+		return 0
+	})
 }
 
 func (a *App) renderTermViewports(pal render.Palette) {
-	if a.mux == nil || len(a.ui.termViewports) == 0 {
+	vps := a.terms.list()
+	if a.mux == nil || len(vps) == 0 {
 		return
 	}
 	sw, sh := a.screen.Size()
@@ -96,7 +156,7 @@ func (a *App) renderTermViewports(pal render.Palette) {
 
 	var paneOrder []string
 	groups := make(map[string][]resolvedViewport)
-	for i, vp := range a.ui.termViewports {
+	for i, vp := range vps {
 		occ := render.Rect{}
 		if !vp.inOverlay && occluder.W > 0 && occluder.H > 0 {
 			occ = occluder
@@ -133,10 +193,10 @@ func (a *App) renderTermViewports(pal render.Palette) {
 		// Strictly ONE Resize call per paneID per frame — only from the resolved owner.
 		_ = a.mux.Resize(paneID, owner.vp.rect.W, owner.vp.rect.H)
 
-		scrollOff := a.ui.paneScrolls[paneID]
+		scrollOff := a.terms.scroll(paneID)
 		if owner.vp.live {
 			scrollOff = 0
-			a.ui.paneScrolls[paneID] = 0
+			a.terms.setScroll(paneID, 0)
 		}
 		var snap vt.Snapshot
 		var err error
@@ -151,9 +211,9 @@ func (a *App) renderTermViewports(pal render.Palette) {
 		if err != nil {
 			continue
 		}
-		a.ui.paneScrollMax[paneID] = snap.Scrollback
+		a.terms.setScrollMax(paneID, snap.Scrollback)
 		if scrollOff > 0 && snap.ScrollOffset != scrollOff {
-			a.ui.paneScrolls[paneID] = snap.ScrollOffset
+			a.terms.setScroll(paneID, snap.ScrollOffset)
 		}
 		reason := termOwnerReason(owner.vp)
 
