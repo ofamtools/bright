@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules and the Today modal have moved, and a page can be shown as a modal. The other pages have not moved.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 has started: Today, Schedules, Custom, Diff, Data, Config and the Today modal have moved, and a page can be shown as a modal. The other pages have not moved.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -77,8 +77,13 @@ A page's own keys are a small table with the same `when` guards as the bindings,
 | `Undo{ref, seq, field, all}` | Undo one field, or all of a change set; answers `Undone` |
 | `Reapply{change, values, focus}` | Open the edit form with old values |
 | `Back{else}` | Go back in the history |
+| `UseProfile{id}` | Run new prompts with a model profile |
 
 An effect is added when the first page needs it.
+
+### Search boxes
+
+Most pages share the shell's `/` text and read it with `Snapshot.Search()`. A page that keeps its own holds a `searchbox.Box` and puts it in `Facts.Search`. The shell then draws that box, and sends each edit back as a `Search` intent. Data and Config do this.
 
 ### Modals are pages too
 
@@ -99,6 +104,7 @@ Each is a small value with its own private state. Pages hold them as fields.
 | Part | Owns | Replaces |
 |---|---|---|
 | `List` | Cursor, scroll, limits | `taskIdx`, `pipeIdx`, `qItemIdx`, … |
+| `searchbox.Box` | A page's own `/` text | `dataSearchBuf`, `cfgSearchBuf` |
 | `Input` | Text, cursor, vim motions | Separate edit buffers |
 | `Picker` | Filter, items, drill-down | `pickerDialog` |
 | `Form` | Fields, focus, drafts | `recordForm` |
@@ -155,15 +161,14 @@ A page can't move while a locked contract test reads or sets its private fields.
 | Focus | nothing | Yes |
 | Custom, Diff | nothing | Moved |
 | Prototypes | nothing | Stays: already encapsulated, needs raw keys and a tick |
-| Data | `dataSidebar`, `dataKindIdx`, `dataRowIdx`, `cache.dataRows`, `App.dataKinds` | No |
-| Config | `cfgTabIdx` | No |
+| Data, Config | nothing, since the owner allowed new lookups in `pickers_forms_test.go` | Moved |
 | Pipelines | `pipeIdx`, `pipeFocusSteps`, `cache.pipelines` | No |
 | Feed | `feedIdx`, `App.filteredTurns` | No |
 | Tasks | `taskIdx`, `taskEditing`, `cache.tasks` | No |
 | Agents | `agentWorkspaceTask`, `App.visibleWorkspacePanes` | No |
 | Show | `showRef` | No |
 
-Data, Config and Pipelines are held by one file, `pickers_forms_test.go`: its `focus` helper, `TestPagesLeadWithHumanLabels` and `TestAddStepForm`. They mostly set fields to reach a page or record, which key presses could do instead. The form, the picker and the input dialog are held the same way.
+Pipelines is held by `TestPagesLeadWithHumanLabels` and `TestAddStepForm` in `pickers_forms_test.go`. They mostly set fields to reach a page or record, which an intent could do instead. The form, the picker and the input dialog are held the same way.
 
 Changing a locked test is the owner's decision.
 
@@ -171,11 +176,11 @@ Changing a locked test is the owner's decision.
 
 1. Make `internal/page/<name>` with a private `Page` struct, `Spec()` and the page's key table. Set `KeysFirst` if its keys must win over counts, chords and esc. Copy the shape of `questions`.
 2. Give each cursor and scroll position a `list.List`. Fit them in `Do(Settle)`, never in `Draw`.
-3. Read data with `Snapshot.Records(kind)`. If the noun is missing, add one `case` in `cachedRecords` (`internal/app/page_host.go`). For one record, use `Record(ref)`; for the latest few of any noun, `Latest(kind, limit)`. Add a new `Snapshot` method only for something else.
+3. Read data with `Snapshot.Records(kind)`. If the noun is missing, add one `case` in `cachedRecords` (`internal/app/page_host.go`). For one record, use `Record(ref)`; for the latest few of any noun, `Latest(kind, limit)`. Add a new `Snapshot` method only for something else. For the nouns themselves or a search of the store, use `Schemas()` and `Find(kind, search)`.
 4. Turn each call into `App` into an `Effect`. Add the effect to `effect.go` and its one case to `App.do`.
 5. Register the page in `newPageHost`. Delete its cases in `app.go`, `motions.go` and `state.go`, its `uiState` fields and its old file.
 6. Set `Cursor.InHistory` if going back or forward should restore the cursor. The shell then does it with `Select`.
-7. Send outside uses through an intent, the way `openQuestionsPageFor` does.
+7. Send outside uses through an intent, with `openHostedPage`.
 8. Test with plain data: a snapshot and intents in, effects out.
 9. Compare frames with the old code, register the struct in `stateful_structs.go`, and lower `access_debt.json`.
 

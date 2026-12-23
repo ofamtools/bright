@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,9 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page"
+	"bright/internal/page/config"
+	"bright/internal/page/data"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 )
@@ -582,32 +586,23 @@ func TestAllPagesScrollWithCursor(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
 
 	// 3. Data Explorer: jump to bottom row of tasks -> table scrolls!
-	a.ui.page = pageData
-	a.ui.dataSidebar = false
+	a.openHostedPage(pageData, data.Table())
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
 	sink.Reset()
 	a.RenderFrame(&sink)
-	foundScroll := false
-	for k, v := range a.ui.scrolls {
-		if strings.HasPrefix(k, "data_rows_") && v > 0 {
-			foundScroll = true
-			break
-		}
-	}
-	if !foundScroll {
-		t.Fatalf("expected Data table scroll > 0 after G on 60 rows, scrolls=%+v", a.ui.scrolls)
+	if n := a.motionTarget(a.baseFacts()).size; n < 20 || !strings.Contains(screenText(a), fmt.Sprintf("-%[1]d/%[1]d", n)) {
+		t.Fatalf("expected the Data table to scroll to its last of %d rows after G:\n%s", n, screenText(a))
 	}
 
 	// 4. Config page (Bindings tab has 50+ rows): jump to bottom with `G` -> Config scrolls!
-	a.ui.page = pageConfig
-	a.ui.cfgTabIdx = 1 // Bindings tab
+	a.openHostedPage(pageConfig, config.Tab(1)) // Bindings tab
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "G", Rune: 'G'})
 	sink.Reset()
 	a.RenderFrame(&sink)
-	if a.ui.scrolls["cfg_1"] <= 0 {
-		t.Fatalf("expected Config bindings tab scroll > 0 after G, got %d", a.ui.scrolls["cfg_1"])
+	if n := a.motionTarget(a.baseFacts()).size; n < 20 || !strings.Contains(screenText(a), fmt.Sprintf("-%[1]d/%[1]d", n)) {
+		t.Fatalf("expected Config bindings tab to scroll to its last of %d rows after G:\n%s", n, screenText(a))
 	}
 }
 
@@ -685,20 +680,24 @@ func TestAllActionBindingsSeededUnfilteredInDataAndRebindable(t *testing.T) {
 	a.refreshCacheIfNeeded()
 
 	// Select `binding` in Data Explorer
-	kinds := a.dataKinds()
-	bindIdx := -1
-	for i, k := range kinds {
-		if k == "binding" {
-			bindIdx = i
-			break
-		}
-	}
+	schemas := newPageSnapshot(a).Schemas()
+	bindIdx := slices.IndexFunc(schemas, func(sc domain.NounSchema) bool { return sc.Kind == "binding" })
 	if bindIdx < 0 {
-		t.Fatalf("expected binding kind in Data Explorer, got %v", kinds)
+		t.Fatalf("expected binding kind in Data Explorer, got %v", schemas)
 	}
-	a.ui.dataKindIdx = bindIdx
-	a.ui.dataSidebar = false
+	a.tellShown(data.Noun(bindIdx))
 	a.refreshCacheIfNeeded()
+	total := newPageSnapshot(a).Count("binding")
+	// shown lists the table's rows as the cursor visits them.
+	shown := func() []string {
+		var ids []string
+		for i := range a.motionTarget(a.baseFacts()).size {
+			a.tellShown(page.Select{Index: i})
+			rec, _ := a.focusedRecord()
+			ids = append(ids, rec.ID)
+		}
+		return ids
+	}
 
 	wantPaneBindings := []string{
 		"spec.pane.spawn",
@@ -710,17 +709,14 @@ func TestAllActionBindingsSeededUnfilteredInDataAndRebindable(t *testing.T) {
 		"spec.pane.zoom",
 		"spec.pane.switch_workspace",
 	}
-	found := map[string]bool{}
-	for _, rec := range a.ui.cache.dataRows {
-		found[rec.ID] = true
-	}
+	rows := shown()
 	for _, id := range wantPaneBindings {
-		if !found[id] {
-			t.Fatalf("expected Data -> binding to contain %q even with activeTagFilter+mainSearch set (total=%d)", id, len(a.ui.cache.dataRows))
+		if !slices.Contains(rows, id) {
+			t.Fatalf("expected Data -> binding to contain %q even with activeTagFilter+mainSearch set (total=%d)", id, len(rows))
 		}
 	}
-	if len(a.ui.cache.dataRows) != a.ui.cache.counts["binding"] {
-		t.Fatalf("expected Data -> binding to show ALL %d bindings unfiltered, got %d", a.ui.cache.counts["binding"], len(a.ui.cache.dataRows))
+	if len(rows) != total {
+		t.Fatalf("expected Data -> binding to show ALL %d bindings unfiltered, got %d", total, len(rows))
 	}
 
 	// Explicit `/` inside Data narrows to pane bindings, and `esc` restores all bindings!
@@ -730,13 +726,13 @@ func TestAllActionBindingsSeededUnfilteredInDataAndRebindable(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	a.refreshCacheIfNeeded()
-	if len(a.ui.cache.dataRows) < len(wantPaneBindings) || len(a.ui.cache.dataRows) >= a.ui.cache.counts["binding"] {
-		t.Fatalf("expected explicit Data /pane filter to narrow rows, got %d of %d", len(a.ui.cache.dataRows), a.ui.cache.counts["binding"])
+	if n := len(shown()); n < len(wantPaneBindings) || n >= total {
+		t.Fatalf("expected explicit Data /pane filter to narrow rows, got %d of %d", n, total)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	a.refreshCacheIfNeeded()
-	if len(a.ui.cache.dataRows) != a.ui.cache.counts["binding"] {
-		t.Fatalf("expected esc to clear Data filter and restore all %d bindings, got %d", a.ui.cache.counts["binding"], len(a.ui.cache.dataRows))
+	if n := len(shown()); n != total {
+		t.Fatalf("expected esc to clear Data filter and restore all %d bindings, got %d", total, n)
 	}
 
 	// Rebind `spec.pane.zoom` from `z` -> `Z` and verify keymap.Resolver immediately switches!
@@ -753,8 +749,7 @@ func TestAllActionBindingsSeededUnfilteredInDataAndRebindable(t *testing.T) {
 	}
 
 	// Config -> Bindings tab renders binding details cleanly (never blank) and supports `/` filter!
-	a.ui.page = pageConfig
-	a.ui.cfgTabIdx = 1
+	a.openHostedPage(pageConfig, config.Tab(1))
 	a.refreshCacheIfNeeded()
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
@@ -978,8 +973,8 @@ func TestPickersForAllCyclingActions(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if a.ui.page != pageConfig || a.ui.cfgTabIdx != 1 {
-		t.Fatalf("expected g j 'Bindings' to jump to Config tab 1, got page=%s tab=%d", a.ui.page, a.ui.cfgTabIdx)
+	if rec, ok := a.focusedRecord(); a.ui.page != pageConfig || !ok || rec.Kind != "binding" {
+		t.Fatalf("expected g j 'Bindings' to jump to the Bindings tab of Config, got page=%s focused=%s", a.ui.page, rec.Ref())
 	}
 
 	// 6. `g P` -> pomodoro.pick -> pick "break" directly!

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page/config"
+	"bright/internal/page/data"
 )
 
 // Universal pickers corresponding to every cycling action in bright:
@@ -201,17 +203,12 @@ func (a *App) openPageJumpPicker() {
 		case strings.HasPrefix(it.id, "cfg:"):
 			var idx int
 			_, _ = fmt.Sscanf(it.id, "cfg:%d", &idx)
-			a.ui.page = pageConfig
-			a.ui.cfgTabIdx = idx
-			a.ui.cfgRowIdx = 0
+			a.openHostedPage(pageConfig, config.Tab(idx))
 			a.setStatus("Config -> "+it.label, false)
 		case strings.HasPrefix(it.id, "data:"):
 			var idx int
 			_, _ = fmt.Sscanf(it.id, "data:%d", &idx)
-			a.ui.page = pageData
-			a.ui.dataKindIdx = idx
-			a.ui.dataRowIdx = 0
-			a.ui.dataSidebar = false
+			a.openHostedPage(pageData, data.Noun(idx))
 			a.setStatus("Data -> "+it.label, false)
 		}
 	})
