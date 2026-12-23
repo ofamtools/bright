@@ -453,43 +453,5 @@ func splitNonEmpty(s string) []string {
 // wrapComposerText wraps a rune buffer into fixed-width lines while computing the
 // visual (row, col) of the rune cursor so multi-line prompts never vanish off-screen.
 func wrapComposerText(text string, cursor, width int) ([]string, int, int) {
-	if width < 4 {
-		width = 4
-	}
-	runes := []rune(text)
-	if cursor < 0 {
-		cursor = 0
-	}
-	if cursor > len(runes) {
-		cursor = len(runes)
-	}
-	lines := []string{""}
-	var cur []rune
-	curRow, curCol := 0, 0
-	placed := false
-	for i, r := range runes {
-		if i == cursor {
-			curRow = len(lines) - 1
-			curCol = len(cur)
-			placed = true
-		}
-		if r == '\n' {
-			lines[len(lines)-1] = string(cur)
-			lines = append(lines, "")
-			cur = cur[:0]
-			continue
-		}
-		if len(cur) >= width {
-			lines[len(lines)-1] = string(cur)
-			lines = append(lines, "")
-			cur = cur[:0]
-		}
-		cur = append(cur, r)
-	}
-	lines[len(lines)-1] = string(cur)
-	if !placed {
-		curRow = len(lines) - 1
-		curCol = len(cur)
-	}
-	return lines, curRow, curCol
+	return render.WrapInput(text, cursor, width)
 }

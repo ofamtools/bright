@@ -1,0 +1,71 @@
+// Package page is the contract between the app shell and a page that lives in its own
+// package. A page keeps its state private: it reads a Snapshot, changes only in Do, and
+// asks for everything else by returning Effects.
+package page
+
+import (
+	"iter"
+
+	"bright/internal/domain"
+	"bright/internal/render"
+)
+
+type Page interface {
+	// Facts describes the page now. It changes nothing.
+	Facts(s Snapshot) Facts
+	// Do is the only method that changes the page's state.
+	Do(in Intent, s Snapshot) []Effect
+	// Draw paints inside c.Area. It changes nothing.
+	Draw(c Canvas, s Snapshot)
+}
+
+// Spec registers a page with the shell.
+type Spec struct {
+	New  func() Page
+	Keys []Key
+}
+
+// Snapshot is the shared data a page may read. Records are shared: do not write to Props.
+type Snapshot interface {
+	Questions() iter.Seq[domain.Record]
+	TaskTitle(id string) string
+	PaneTitle(id string) string
+	// Search is the text of the page search box.
+	Search() string
+	Flag(setting string, fallback bool) bool
+}
+
+// Facts is what the shell needs to know to route keys and run motions.
+type Facts struct {
+	Focused    domain.Record // the record that actions apply to
+	HasFocused bool
+	Cursor     Cursor
+	// Editing means that typed characters go to the page. Caret and TextLen describe
+	// its text.
+	Editing        bool
+	Caret, TextLen int
+	// Extra holds the page's own guard names for Key.When.
+	Extra map[string]string
+}
+
+// Cursor describes the list that motions move through. Chrome is the number of lines
+// around the list, and RowHeight the lines per row, so the shell can size a page motion.
+type Cursor struct {
+	At, Size, Chrome, RowHeight int
+}
+
+// Canvas is one frame's drawing surface.
+type Canvas struct {
+	Screen  *render.Screen
+	Area    render.Rect
+	Palette render.Palette
+	Live    bool // false while a task modal covers the page
+}
+
+// Key is a page-local key: in Mode, and while When holds, Name sends Intent. When uses
+// the same guard language as the bindings, over Facts.Extra. The shell adds "counting"
+// (a count such as 12j is being typed) and "pasting".
+type Key struct {
+	Name, Mode, When string
+	Intent           Intent
+}

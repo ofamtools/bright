@@ -1,0 +1,167 @@
+# Bright UI design: one package per page
+
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. The other pages have not moved.
+
+**In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
+
+## Why
+
+All of the UI is one Go package, `internal/app`. Go only hides private fields from *other* packages, so any code in there can use any field.
+
+| Measure | Before step 1 |
+|---|---|
+| Outside uses of private state | 2,656 |
+| Of those, in `uiState` | 2,004 |
+| `uiState` fields | 126 |
+| Fields used in 1–3 files | 81 |
+| Fields used in 4–6 files | 36 |
+| Fields used in 7+ files | 9 |
+
+The first two rows come from the encapsulation gate. The rest come from a text count of `a.ui.*` in non-test files, so treat them as close estimates.
+
+Most fields already belong to one page or dialog. They just live in a shared struct.
+
+## Data flow
+
+```text
+store ──▶ Snapshot ──▶ Page ──▶ Effects ──▶ Shell ──▶ store
+           read       private    plain      carries
+           only       state      data       them out
+```
+
+## The four pieces
+
+| Piece | Its data | Replaces |
+|---|---|---|
+| **Snapshot** | Read-only records | `dataCache` |
+| **Page** | Its own private state | Most of `uiState` |
+| **Effect** | A request, as plain data | Direct `App` calls |
+| **Shell** | Page, modal stack, mode | The rest of `App` |
+
+## The page interface
+
+```go
+type Page interface {
+    Facts(s Snapshot) Facts             // what is true now
+    Do(in Intent, s Snapshot) []Effect  // change my state, ask for work
+    Draw(c Canvas, s Snapshot)          // paint, change nothing
+}
+```
+
+- **Only `Do` changes state.** `Facts` and `Draw` just read.
+- **`Snapshot` has read methods only.** Pages can't edit the shared data.
+- **The shell knows pages only through this interface.**
+
+### Intents: keys stay data
+
+1. A key arrives at the shell.
+2. The shell matches it against the page's own keys, then the bindings.
+3. The page gets an intent, such as `Command{"submit"}` or `Select{3}`.
+
+Pages never see raw keys. Typed text arrives as `Type{rune}`.
+
+A page's own keys are a small table with the same `when` guards as the bindings, over the page's `Facts.Extra`. They aren't catalog bindings yet, because every binding row also shows in the help and the bottom bar.
+
+### Effects: requests as data
+
+| Effect | Asks the shell to |
+|---|---|
+| `Run{action, args}` | Run a catalog action |
+| `Mode{insert}` | Switch between insert and normal |
+| `Status{text, isErr}` | Show a status message |
+| `Open{ref}` | Go to a record *(later)* |
+| `ShowModal{page}`, `Close{}` | Push or pop a modal *(later)* |
+
+An effect is added when the first page needs it.
+
+### Modals are pages too
+
+The shell keeps a stack, and the top one gets the input. One container replaces the separate overlay cases.
+
+## Shared parts
+
+Each is a small value with its own private state. Pages hold them as fields.
+
+| Part | Owns | Replaces |
+|---|---|---|
+| `List` | Cursor, scroll, limits | `taskIdx`, `pipeIdx`, `qItemIdx`, … |
+| `Input` | Text, cursor, vim motions | Separate edit buffers |
+| `Picker` | Filter, items, drill-down | `pickerDialog` |
+| `Form` | Fields, focus, drafts | `recordForm` |
+
+## Worked example: Questions
+
+**Today:** nine `q*` fields sit in `uiState`. `app.go` and `motions.go` use them as well as the page's own file. The shared motion code has a special case that resets the question when the group changes.
+
+**After:**
+
+```go
+package questions
+
+type Page struct {
+    groups, items list.List
+    filter        Filter
+    drafts        map[string]string
+    editor        textinput.Input
+}
+```
+
+What happens when you submit a group:
+
+1. The page's key table turns `S` into `Command{"submit"}`.
+2. `Do` collects the drafts and returns `Run{"question.answer_batch", args}`.
+3. The shell runs the action.
+4. The shell sends back `Finished{action, err}`.
+5. With no error, the page clears the drafts it sent. With an error, it keeps them.
+
+Moving to another group resets the item inside `Do`. No other package can reach `drafts`.
+
+## Hard parts
+
+- **Results:** a page can't check for success right after asking. That is why `Finished` exists.
+- **Live terminals:** Agents and Feed show real panes. They ask the canvas for a terminal in a rectangle. The shell still decides which view sets the pane's size.
+- **Drawing that changes state:** nine draw functions do this today, for example to correct a scroll position. That moves into `Do`. The shell sends `Settle{w, h}` before each draw, because the data can change as well as the size.
+- **Fields used in 4–6 files:** 36 fields need a decision one by one: a page, a shared part or the shell.
+- **`uiState` can't get methods yet.** A locked contract test allows no outside access to a type with methods, so the shell's own reads stay in `App` until that state is split out.
+- **Tests:** tests that read `a.ui` directly are rewritten as each page moves.
+
+## Pages as data (`ViewNode`)
+
+The family rules want pages described as data, not drawn by code. This move doesn't get there by itself.
+
+I'd keep `Draw` as code during the move, then convert one page at a time. Changing the structure and the renderer together makes a regression hard to trace.
+
+## Order of work
+
+| Step | What | Can run in parallel |
+|---|---|---|
+| 1 | Interface, shell, `Snapshot`, `List`, Questions | No |
+| 2 | The other pages, one agent each | Mostly |
+| 3 | Dialogs into the modal stack | Mostly |
+| 4 | Delete `access_debt.json` | No |
+
+- **Step 1 runs alone.** It changes `app.go` and `state.go`, so other UI work should pause until it lands.
+- **Old pages keep working** beside Questions until they move.
+- **The gate tracks progress.** Each move lowers the numbers in `access_debt.json`.
+
+## What you gain, what it costs
+
+| Gain | Cost |
+|---|---|
+| Compiler enforces boundaries | A large move across the UI |
+| New page: one package, one registration | Page tests rewritten |
+| Pages tested with plain data | UI work pauses for step 1 |
+| Agents work without colliding | `ViewNode` still to come |
+
+## Decisions made
+
+1. **Shape:** `Facts` / `Do` / `Draw`.
+2. **`ViewNode`:** after the move, one page at a time.
+3. **First page:** Questions.
+
+## Related
+
+- Gate fix: branch `fix/encapsulation-gate`, https://github.com/ofamtools/bright/tree/fix/encapsulation-gate
+- Existing component contract: [internal/proto/component.go](https://github.com/ofamtools/bright/blob/main/internal/proto/component.go)
+- Questions page before the move: [internal/app/pages_questions.go](https://github.com/ofamtools/bright/blob/9154068/internal/app/pages_questions.go)
+- Current state struct: [internal/app/state.go](https://github.com/ofamtools/bright/blob/main/internal/app/state.go)

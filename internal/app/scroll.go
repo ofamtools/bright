@@ -1,8 +1,6 @@
 package app
 
 import (
-	"fmt"
-
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -87,21 +85,5 @@ func (a *App) computeVariableScrollWindow(key string, cursor, total, availRows i
 // drawScrollBadge renders a compact scroll position indicator (e.g. "↑ 12-34/48 ↓") when
 // a list has items scrolled above or below the current viewport.
 func (a *App) drawScrollBadge(rightX, y, start, rendered, total int, pal render.Palette, bg vt.Color) {
-	if total <= 0 || rendered <= 0 || (start == 0 && start+rendered >= total) {
-		return
-	}
-	up := " "
-	if start > 0 {
-		up = "↑"
-	}
-	dn := " "
-	if start+rendered < total {
-		dn = "↓"
-	}
-	txt := fmt.Sprintf("%s %d-%d/%d %s", up, start+1, min(start+rendered, total), total, dn)
-	x := rightX - len([]rune(txt))
-	if x < 0 {
-		return
-	}
-	a.screen.DrawText(x, y, len([]rune(txt))+1, txt, pal.Cyan, bg, vt.AttrBold)
+	a.screen.DrawScrollBadge(rightX, y, start, rendered, total, pal, bg)
 }

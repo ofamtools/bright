@@ -233,35 +233,7 @@ func effectiveFieldType(ps domain.PropertySpec, val any) domain.PropertyType {
 	return domain.PropString
 }
 
-func extractStringSlice(raw any) []string {
-	switch t := raw.(type) {
-	case []string:
-		return append([]string(nil), t...)
-	case []any:
-		out := make([]string, 0, len(t))
-		for _, item := range t {
-			s := strings.TrimSpace(domain.FormatValue(item))
-			if s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
-	case string:
-		if strings.TrimSpace(t) == "" {
-			return nil
-		}
-		parts := strings.Split(t, ",")
-		out := make([]string, 0, len(parts))
-		for _, p := range parts {
-			p = strings.TrimSpace(p)
-			if p != "" {
-				out = append(out, p)
-			}
-		}
-		return out
-	}
-	return nil
-}
+func extractStringSlice(raw any) []string { return domain.Strings(raw) }
 
 func formFieldBool(v any) bool {
 	switch t := v.(type) {

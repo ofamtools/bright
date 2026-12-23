@@ -1,0 +1,51 @@
+package page
+
+import "bright/internal/domain"
+
+// Intent is something that happened which the page may react to.
+type Intent interface{ intent() }
+
+// Command is a page's own named operation, sent by its Keys. N is its number, if it
+// takes one.
+type Command struct {
+	Name string
+	N    int
+}
+
+// Select moves the cursor of the focused list to row Index.
+type Select struct{ Index int }
+
+// Column is a horizontal motion, and Window a switch to the pane on that side.
+type (
+	Column struct{ Step int }
+	Window struct{ Step int }
+)
+
+// Show moves the cursor to a record.
+type Show struct{ Record domain.Record }
+
+// Type is one typed character, and Edit a readline operation on the page's text.
+type (
+	Type struct{ Rune rune }
+	Edit struct{ Op string }
+)
+
+// Settle comes before each Draw. The size or the data may have changed, so the page
+// brings its cursors and scroll positions back into range.
+type Settle struct{ W, H int }
+
+// Finished reports the result of a Run effect.
+type Finished struct {
+	Action string
+	Err    error
+}
+
+func (Command) intent()  {}
+func (Select) intent()   {}
+func (Column) intent()   {}
+func (Window) intent()   {}
+func (Show) intent()     {}
+func (Type) intent()     {}
+func (Edit) intent()     {}
+func (Settle) intent()   {}
+func (Finished) intent() {}

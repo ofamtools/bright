@@ -3,6 +3,7 @@ package app
 import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/textedit"
 )
@@ -89,8 +90,6 @@ func (a *App) inputBuffer() *textedit.Buffer {
 			return a.ui.taskHubBuf
 		case a.ui.taskEditing:
 			return a.ui.taskEditBuf
-		case a.ui.page == pageQuestions && a.ui.qEditing:
-			return a.ui.qEditBuf
 		case a.ui.page == pageFeed:
 			return a.ui.composerBuf
 		}
@@ -121,6 +120,9 @@ func (a *App) afterInput(buf *textedit.Buffer) {
 func (a *App) applyReadline(op string) {
 	buf := a.inputBuffer()
 	if buf == nil {
+		if a.pageEditing() {
+			a.tellShown(page.Edit{Op: op})
+		}
 		return
 	}
 	if op == "previous" || op == "next" {
@@ -266,15 +268,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		return list(&a.ui.todayIdx, len(a.todayTasksForDate(a.activeTodayDate())), body-6)
 	case pageSchedules:
 		return list(&a.ui.schedIdx, len(a.scheduleMonitorRows()), body-8)
-	case pageQuestions:
-		if u.qSidebarFocus {
-			return list(&a.ui.qGroupIdx, len(a.questionGroups()), body-6)
-		}
-		if g, ok := a.activeQuestionGroup(); ok {
-			// Questions + 1 bottom Submit All button row
-			return list(&a.ui.qItemIdx, len(g.questions)+1, max(1, (body-6)/5))
-		}
-		return motionTarget{}
 	case pagePrototypes:
 		return a.prototypeTarget(body)
 	case pageShow:
@@ -287,7 +280,7 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		}
 		return motionTarget{}
 	}
-	return motionTarget{}
+	return a.hostedMotion(body)
 }
 
 func (a *App) moveCursor(delta int) {
@@ -306,10 +299,6 @@ func (a *App) selectIndex(t motionTarget, idx int) {
 	}
 	if t.index == &a.ui.dataKindIdx {
 		a.ui.dataRowIdx = 0
-	}
-	if t.index == &a.ui.qGroupIdx {
-		a.ui.qItemIdx = 0
-		a.ui.qScroll = 0
 	}
 }
 
@@ -349,8 +338,6 @@ func (a *App) moveColumn(step int) {
 	case pageConfig:
 		a.ui.cfgTabIdx = cycle(a.ui.cfgTabIdx, step, 7)
 		a.ui.cfgRowIdx = 0
-	case pageQuestions:
-		a.questionHorizontal(step)
 	case pagePrototypes:
 		a.prototypes.stepSkill(step)
 	case pagePipelines:
@@ -363,6 +350,8 @@ func (a *App) moveColumn(step int) {
 		if !a.ui.agentContextFocus {
 			a.moveCursor(step)
 		}
+	default:
+		a.tellShown(page.Column{Step: step})
 	}
 }
 

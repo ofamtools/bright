@@ -306,15 +306,6 @@ type uiState struct {
 	dataRowIdx     int
 	cfgTabIdx      int
 	cfgRowIdx      int
-	qGroupIdx      int
-	qItemIdx       int
-	qSidebarFocus  bool
-	qFilter        string // open, all, answered
-	qEditing       bool
-	qEditID        string
-	qEditBuf       *textedit.Buffer
-	qDrafts        map[string]string
-	qScroll        int
 	showRef        domain.Ref
 	showStack      []domain.Ref
 	showPrevPage   pageID
@@ -361,9 +352,6 @@ func newUIState() *uiState {
 		hubDrafts:         map[string]string{},
 		hubTargets:        map[string]string{},
 		taskEditBuf:       textedit.New(""),
-		qFilter:           "open",
-		qEditBuf:          textedit.New(""),
-		qDrafts:           map[string]string{},
 		composerProfileID: "",
 		paneScrolls:       map[string]int{},
 		paneScrollMax:     map[string]int{},
@@ -1362,8 +1350,6 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 			return domain.Record{}, false
 		}
 		return rows[clampIdx(a.ui.cfgRowIdx, len(rows))], true
-	case pageQuestions:
-		return a.focusedQuestionRecord()
 	case pageToday:
 		tasks := a.todayTasksForDate(a.activeTodayDate())
 		if len(tasks) == 0 {
@@ -1383,7 +1369,8 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 	case pageDiff:
 		return a.diffFocusedRecord()
 	}
-	return domain.Record{}, false
+	f, _ := a.hostedFacts()
+	return f.Focused, f.HasFocused
 }
 
 func (a *App) configTabRows() []domain.Record {
@@ -1423,6 +1410,9 @@ func (a *App) currentFacts() domain.Facts {
 	var pos, n int
 	if buf := a.inputBuffer(); buf != nil && (facts.MajorMode == "insert" || a.ui.overlay == overlayInput) {
 		pos, n = buf.Cursor(), buf.Len()
+	} else if facts.MajorMode == "insert" && a.pageEditing() {
+		f, _ := a.hostedFacts()
+		pos, n = f.Caret, f.TextLen
 	} else if t := a.motionTarget(facts); motionTargetHasCursor(t) {
 		pos, n = motionTargetPos(t), t.size
 	}
