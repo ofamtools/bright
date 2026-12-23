@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
-	"bright/internal/textedit"
+	"bright/internal/page/input"
 )
 
 // enablePickerCreate attaches create-and-assign support (ctrl+s / alt+n / Normal n)
@@ -244,28 +244,23 @@ func (a *App) triggerPickerCreate(p *pickerDialog) bool {
 			return
 		}
 		a.ui.picker = nil
-		a.ui.overlay = overlayInput
-		a.ui.overlayInsert = true
-		a.ui.dialog = &inputDialog{
-			title: "New " + kind + " Title",
-			hint:  "Type title · Enter creates " + kind + " & assigns · Esc cancel",
-			buf:   textedit.New(""),
-			onSubmit: func(val string) {
-				trimmed := strings.TrimSpace(val)
-				if trimmed == "" {
-					restorePicker()
-					return
-				}
-				rec, err := a.quickCreateRefRecord(kind, trimmed)
-				if err != nil {
-					a.setStatus("Create "+kind+" failed: "+err.Error(), true)
-					restorePicker()
-					return
-				}
-				deliver(rec)
-			},
-			onCancel: restorePicker,
-		}
+		a.openInput(input.Prompt{
+			Title: "New " + kind + " Title",
+			Hint:  "Type title · Enter creates " + kind + " & assigns · Esc cancel",
+		}, func(val string) {
+			trimmed := strings.TrimSpace(val)
+			if trimmed == "" {
+				restorePicker()
+				return
+			}
+			rec, err := a.quickCreateRefRecord(kind, trimmed)
+			if err != nil {
+				a.setStatus("Create "+kind+" failed: "+err.Error(), true)
+				restorePicker()
+				return
+			}
+			deliver(rec)
+		}, restorePicker)
 	}
 
 	if len(p.createKinds) == 1 {
@@ -354,28 +349,23 @@ func (a *App) triggerDropdownCreate(f *recordForm, dd *formDropdown) bool {
 			applyCreated(rec)
 			return
 		}
-		a.ui.overlay = overlayInput
-		a.ui.overlayInsert = true
-		a.ui.dialog = &inputDialog{
-			title: "New " + kind + " Title",
-			hint:  "Type title · Enter creates " + kind + " & assigns · Esc cancel",
-			buf:   textedit.New(""),
-			onSubmit: func(val string) {
-				trimmed := strings.TrimSpace(val)
-				if trimmed == "" {
-					restoreDropdown()
-					return
-				}
-				rec, err := a.quickCreateRefRecord(kind, trimmed)
-				if err != nil {
-					a.setStatus("Create "+kind+" failed: "+err.Error(), true)
-					restoreDropdown()
-					return
-				}
-				applyCreated(rec)
-			},
-			onCancel: restoreDropdown,
-		}
+		a.openInput(input.Prompt{
+			Title: "New " + kind + " Title",
+			Hint:  "Type title · Enter creates " + kind + " & assigns · Esc cancel",
+		}, func(val string) {
+			trimmed := strings.TrimSpace(val)
+			if trimmed == "" {
+				restoreDropdown()
+				return
+			}
+			rec, err := a.quickCreateRefRecord(kind, trimmed)
+			if err != nil {
+				a.setStatus("Create "+kind+" failed: "+err.Error(), true)
+				restoreDropdown()
+				return
+			}
+			applyCreated(rec)
+		}, restoreDropdown)
 	}
 
 	if len(kinds) == 1 {

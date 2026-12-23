@@ -95,7 +95,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	a.executeActionForTarget("pane.assign_task", nil, updatedPane, true)
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})
 	a.HandleKeyForTest(keymap.Key{Name: "n", Rune: 'n'})
-	if a.ui.overlay != overlayInput || a.ui.dialog == nil {
+	if a.ui.overlay != overlayInput || !a.dialogOpen() {
 		t.Fatalf("expected input dialog for Normal n create, got overlay=%q", a.ui.overlay)
 	}
 	typeKeys(a, "Prompted Task")

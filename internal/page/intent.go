@@ -50,6 +50,12 @@ type (
 	Edit struct{ Op string }
 )
 
+// Caret is a Vim motion or edit in the page's text, repeated Count times.
+type Caret struct {
+	Key   string
+	Count int
+}
+
 // Search edits the page's own search box with a typed character, one pasted text or a
 // readline operation. The operation "clear" empties it.
 type Search struct {
@@ -85,6 +91,7 @@ func (OpenRecord) intent() {}
 func (Undone) intent()     {}
 func (Type) intent()       {}
 func (Edit) intent()       {}
+func (Caret) intent()      {}
 func (Settle) intent()     {}
 func (Finished) intent()   {}
 func (Created) intent()    {}

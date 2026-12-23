@@ -153,6 +153,8 @@ type Facts struct {
 	// its text.
 	Editing        bool
 	Caret, TextLen int
+	// CaretMotions means that column motions move the caret when the page is not Editing.
+	CaretMotions bool
 	// Badge names the page in the top bar, if it has no tab there.
 	Badge Badge
 	// Search is the page's own search box, or nil if it uses the shared one.

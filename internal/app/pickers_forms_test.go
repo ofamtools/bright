@@ -504,10 +504,10 @@ func TestPromptPaneShowsHumanTitle(t *testing.T) {
 	}
 	h.focus("pane", "pane-x1")
 	h.press("r")
-	if h.a.ui.overlay != overlayInput || h.a.ui.dialog == nil {
+	if h.a.ui.overlay != overlayInput || !h.a.dialogOpen() {
 		t.Fatalf("overlay = %q, want text input", h.a.ui.overlay)
 	}
-	if got := h.a.ui.dialog.title; !strings.Contains(got, "Main workspace") || strings.Contains(got, "pane-x1") {
+	if got := dialogTitle(h.a); !strings.Contains(got, "Main workspace") || strings.Contains(got, "pane-x1") {
 		t.Errorf("prompt title = %q, want the pane's human title only", got)
 	}
 }

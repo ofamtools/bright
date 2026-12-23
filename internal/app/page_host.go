@@ -31,6 +31,7 @@ import (
 // pageHost holds the pages that live in their own packages. The shell knows them only by
 // the page contract. Every other page is still drawn by App methods.
 type pageHost struct {
+	dialogs   dialogStack
 	pages     map[pageID]page.Page
 	keys      map[pageID][]page.Key
 	modals    map[overlayKind]page.Page
@@ -80,7 +81,17 @@ func (h *pageHost) page(id pageID) (page.Page, bool) {
 	return p, ok
 }
 
+func (h *pageHost) pushDialog(d dialog, shown overlayKind) { h.dialogs.push(d, shown) }
+func (h *pageHost) popDialog() overlayKind                 { return h.dialogs.pop() }
+func (h *pageHost) dialogTop(shown overlayKind) (dialog, bool) {
+	return h.dialogs.top(shown)
+}
+func (h *pageHost) dialogAnswer(p page.Page) func(any) { return h.dialogs.answerOf(p) }
+
 func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
+	if d, ok := h.dialogs.top(kind); ok {
+		return d.page(), true
+	}
 	p, ok := h.modals[kind]
 	return p, ok
 }
@@ -93,6 +104,9 @@ func (h *pageHost) key(id pageID, name, mode string, guards map[string]string) (
 }
 
 func (h *pageHost) modalKey(kind overlayKind, name, mode string, guards map[string]string) (page.Key, bool) {
+	if d, ok := h.dialogs.top(kind); ok {
+		return matchKey(d.keys(), name, mode, guards)
+	}
 	return matchKey(h.modalKeys[kind], name, mode, guards)
 }
 
@@ -248,6 +262,7 @@ func (a *App) tell(id pageID, in page.Intent) bool {
 }
 
 func (a *App) do(p page.Page, in page.Intent) {
+	answer := a.hosted.dialogAnswer(p) // before Close drops the dialog
 	for _, effect := range p.Do(in, newPageSnapshot(a)) {
 		switch e := effect.(type) {
 		case page.Run:
@@ -301,8 +316,11 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.pushNavHistory()
 			a.ui.page = pageID(e.Page)
 		case page.Close:
-			a.ui.overlay = overlayNone
-			a.ui.overlayInsert = false
+			a.closeModal()
+		case page.Result:
+			if answer != nil {
+				answer(e.Value)
+			}
 		case page.Form:
 			a.ui.vimCount = 0
 			if !e.Record.Ref().IsZero() {
@@ -399,7 +417,7 @@ func (a *App) openModal(kind overlayKind, start page.Show) {
 
 // modalKey is false when no hosted modal is open, while a reply box inside it has focus,
 // or for modals that use shell bindings.
-func (a *App) modalKey(name string) bool {
+func (a *App) modalKey(name, mode string) bool {
 	if a.replyFocused() {
 		return false
 	}
@@ -411,9 +429,10 @@ func (a *App) modalKey(name string) bool {
 	if !ok {
 		return false
 	}
-	guards := p.Facts(newPageSnapshot(a)).Extra
-	if k, ok := a.hosted.modalKey(kind, name, "normal", guards); ok {
-		a.do(p, k.Intent)
+	guards := a.keyGuards()
+	maps.Copy(guards, p.Facts(newPageSnapshot(a)).Extra)
+	if k, ok := a.hosted.modalKey(kind, name, mode, guards); ok {
+		a.tellModal(k.Intent)
 	} else if guards["leader"] == "true" {
 		a.do(p, page.Command{Name: "clear_leader"})
 	}
@@ -460,7 +479,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		return false
 	}
 	box := a.cardModalBox(r)
-	if kind == overlayTasks {
+	if kind == overlayTasks || a.dialogOpen() {
 		box = a.modalBox(r)
 	}
 	a.do(p, page.Settle{W: box.W, H: box.H})
@@ -476,6 +495,9 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		Terminal: func(t page.Terminal) { a.drawModalTerminal(t, pal) },
 		Inset:    a.replyInset(replyInCard, pal),
 	}, newPageSnapshot(a))
+	if a.dialogOpen() && kind != overlayForm {
+		a.drawPrefix(box, pal)
+	}
 	return true
 }
 
@@ -542,6 +564,10 @@ func (a *App) pasteSearch(text string) {
 // pageType and pageEdit send typed text and readline operations to the current page: to
 // its search box while that is open, or else to the text it is editing.
 func (a *App) pageType(r rune) {
+	if a.dialogOpen() {
+		a.tellModal(page.Type{Rune: r})
+		return
+	}
 	if a.ui.overlay == overlayTasks {
 		a.tellModal(overlayTasks, page.Type{Rune: r})
 		return
@@ -554,6 +580,10 @@ func (a *App) pageType(r rune) {
 }
 
 func (a *App) pageEdit(op string) {
+	if a.dialogOpen() {
+		a.tellModal(page.Edit{Op: op})
+		return
+	}
 	if a.ui.overlay == overlayTasks {
 		a.tellModal(overlayTasks, page.Edit{Op: op})
 		return
@@ -567,6 +597,9 @@ func (a *App) pageEdit(op string) {
 
 // pageCaret is the caret in the page's text and the length of that text.
 func (a *App) pageCaret() (at, size int, ok bool) {
+	if f, open := a.dialogFacts(); open {
+		return f.Caret, f.TextLen, f.Editing || f.CaretMotions
+	}
 	if a.ui.overlay == overlayTasks {
 		if f, has := a.modalFacts(overlayTasks); has && f.Editing {
 			return f.Caret, f.TextLen, true
@@ -595,13 +628,17 @@ func (a *App) pageEditing() bool {
 
 func (a *App) hostedMotion(body int) motionTarget {
 	f, _ := a.hostedFacts()
-	c := f.Cursor
+	return cursorTarget(f.Cursor, body, func(i int) { a.tellShown(page.Select{Index: i}) })
+}
+
+// cursorTarget is a page's cursor in a space of body lines.
+func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 	if c.RowHeight == 0 {
 		return motionTarget{}
 	}
 	return motionTarget{
 		get:  func() int { return c.At },
-		set:  func(i int) { a.tellShown(page.Select{Index: i}) },
+		set:  set,
 		size: c.Size, rows: max(1, (body-c.Chrome)/c.RowHeight), cols: max(1, c.Columns),
 	}
 }

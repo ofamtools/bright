@@ -78,10 +78,6 @@ func (a *App) inputBuffer() *textedit.Buffer {
 				return a.ui.form.editBuf
 			}
 		}
-	case overlayInput:
-		if a.ui.dialog != nil {
-			return a.ui.dialog.buf
-		}
 	case overlayPalette, overlayActions, overlayPicker:
 		return a.ui.overlayBuf
 	case overlayNone:
@@ -161,6 +157,9 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	}
 	box := a.modalBox(render.Rect{X: 0, Y: 1, W: sw, H: body})
 	boxH := box.H
+	if f, ok := a.dialogFacts(); ok {
+		return cursorTarget(f.Cursor, boxH, func(i int) { a.tellModal(page.Select{Index: i}) })
+	}
 	switch u.overlay {
 	case overlayForm:
 		if u.form != nil {
@@ -181,14 +180,6 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	case overlayConfirm:
 		if a.confirm != nil {
 			return motionTarget{get: a.confirm.Choice, set: a.confirm.SetChoice, size: 2, rows: 2, cols: 1}
-		}
-		return motionTarget{}
-	case overlayInput:
-		if u.dialog != nil && !u.overlayInsert {
-			ctxLines := a.inputDialogContextLines(u.dialog, max(box.W-4, 16))
-			if len(ctxLines) > 0 {
-				return list(&u.dialog.bodyScroll, len(ctxLines), max(1, boxH/3))
-			}
 		}
 		return motionTarget{}
 	case overlayTasks:
@@ -236,6 +227,10 @@ func (a *App) moveColumn(step int) {
 		a.confirm.SetChoice(a.confirm.Choice() + step)
 		return
 	}
+	if a.dialogOpen() {
+		a.tellModal(page.Column{Step: step})
+		return
+	}
 	if a.ui.overlay != overlayNone {
 		return
 	}
@@ -251,8 +246,8 @@ func (a *App) applyMotion(args domain.Record) {
 	count := max(1, min(args.IntProp("count"), maxCount))
 	step := args.IntProp("delta") * count
 	unit := args.StringProp("unit")
-	buf := a.inputBuffer()
-	if buf != nil && a.ui.overlay == overlayInput {
+	f, _ := a.dialogFacts()
+	if f.CaretMotions {
 		var key string
 		switch unit {
 		case "column":
@@ -269,7 +264,7 @@ func (a *App) applyMotion(args domain.Record) {
 			key = "$"
 		}
 		if key != "" {
-			buf.HandleVimMotion(key, max(step, -step))
+			a.tellModal(page.Caret{Key: key, Count: max(step, -step)})
 			return
 		}
 	}

@@ -74,16 +74,6 @@ type navEntry struct {
 	showRef domain.Ref
 }
 
-type inputDialog struct {
-	title      string
-	body       string
-	hint       string
-	bodyScroll int
-	buf        *textedit.Buffer
-	onSubmit   func(val string)
-	onCancel   func()
-}
-
 type pickerItem struct {
 	id     string
 	label  string
@@ -198,7 +188,6 @@ type uiState struct {
 	overlayBuf    *textedit.Buffer
 	overlayIdx    int
 	overlayInsert bool
-	dialog        *inputDialog
 	picker        *pickerDialog
 	form          *recordForm
 	draft         *formDraft
@@ -823,11 +812,11 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 func (a *App) currentFacts() domain.Facts {
 	facts := a.baseFacts()
 	var pos, n int
-	if buf := a.inputBuffer(); buf != nil && (facts.MajorMode == "insert" || a.ui.overlay == overlayInput) {
+	if buf := a.inputBuffer(); buf != nil && facts.MajorMode == "insert" {
 		pos, n = buf.Cursor(), buf.Len()
 	} else if a.replyFocused() {
 		pos, n = a.reply.Caret()
-	} else if at, size, ok := a.pageCaret(); ok && facts.MajorMode == "insert" {
+	} else if at, size, ok := a.pageCaret(); ok && (facts.MajorMode == "insert" || a.dialogOpen()) {
 		pos, n = at, size
 	} else if t := a.motionTarget(facts); motionTargetHasCursor(t) {
 		pos, n = motionTargetPos(t), t.size
