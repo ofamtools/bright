@@ -194,7 +194,6 @@ type uiState struct {
 	// Terminal scrollback, copy mode and layout
 	paneScrolls   map[string]int
 	paneScrollMax map[string]int
-	copyMode      *copyModeState
 	muxLayout     string // grid, columns, stack, focus
 
 	// Tasks, and the copies made by copyPipelineCursor

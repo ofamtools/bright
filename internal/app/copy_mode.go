@@ -161,7 +161,7 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 	a.ui.leaderPending = false
 	a.ui.majorMode = "normal"
 	a.ui.overlay = overlayCopyMode
-	a.ui.copyMode = newCopyModeState(
+	a.copyMode = newCopyModeState(
 		pid,
 		cmp.Or(a.paneTitleByID(pid), pid),
 		lines,
@@ -176,8 +176,8 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 }
 
 func (a *App) closeCopyMode() {
-	cm := a.ui.copyMode
-	a.ui.copyMode = nil
+	cm := a.copyMode
+	a.copyMode = nil
 	if cm == nil {
 		a.ui.overlay = overlayNone
 		return
@@ -197,7 +197,7 @@ func (a *App) closeCopyMode() {
 }
 
 func (a *App) handleCopyModeKey(k keymap.Key) {
-	cm := a.ui.copyMode
+	cm := a.copyMode
 	if cm == nil {
 		a.ui.overlay = overlayNone
 		return
@@ -225,7 +225,7 @@ func (a *App) yankCopyModeText(txt string) {
 }
 
 func (a *App) drawCopyMode(r render.Rect, pal render.Palette) {
-	cm := a.ui.copyMode
+	cm := a.copyMode
 	if cm == nil {
 		return
 	}

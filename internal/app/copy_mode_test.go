@@ -74,10 +74,10 @@ func TestTerminalCopyModeLiveAndDetachedWithCtrlABracket(t *testing.T) {
 	// 1. Detached pane on Agents -> `ctrl+a [` enters copy mode!
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.HandleKeyForTest(keymap.Key{Name: "[", Rune: '['})
-	if a.ui.overlay != overlayCopyMode || a.ui.copyMode == nil {
+	if a.ui.overlay != overlayCopyMode || a.copyMode == nil {
 		t.Fatalf("expected ctrl+a [ from detached pane to open copy mode, got overlay=%q status=%q", a.ui.overlay, a.ui.statusMsg)
 	}
-	if a.ui.copyMode.isReturnToLive() {
+	if a.copyMode.isReturnToLive() {
 		t.Fatalf("expected returnToLive=false when opened from detached pane")
 	}
 
@@ -93,8 +93,8 @@ func TestTerminalCopyModeLiveAndDetachedWithCtrlABracket(t *testing.T) {
 		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
-	if !strings.Contains(a.ui.copyMode.currentLine(), "LINE_12") {
-		t.Fatalf("expected backward search to land on LINE_12, got %q", a.ui.copyMode.currentLine())
+	if !strings.Contains(a.copyMode.currentLine(), "LINE_12") {
+		t.Fatalf("expected backward search to land on LINE_12, got %q", a.copyMode.currentLine())
 	}
 	// Character-wise visual select (`v`, `e`) and yank (`y`) -> copies `beta_token_12` and exits to detached Normal mode!
 	a.HandleKeyForTest(keymap.Key{Name: "v", Rune: 'v'})
@@ -117,15 +117,15 @@ func TestTerminalCopyModeLiveAndDetachedWithCtrlABracket(t *testing.T) {
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.HandleKeyForTest(keymap.Key{Name: "[", Rune: '['})
-	if a.ui.overlay != overlayCopyMode || a.ui.copyMode == nil || !a.ui.copyMode.isReturnToLive() {
-		t.Fatalf("expected ctrl+a [ from live PTY to enter copy mode with returnToLive=true, got overlay=%q cm=%+v", a.ui.overlay, a.ui.copyMode)
+	if a.ui.overlay != overlayCopyMode || a.copyMode == nil || !a.copyMode.isReturnToLive() {
+		t.Fatalf("expected ctrl+a [ from live PTY to enter copy mode with returnToLive=true, got overlay=%q cm=%+v", a.ui.overlay, a.copyMode)
 	}
 
 	// Jump to top (`gg`), line-visual select 2 lines (`V`, `j`), yank (`y`) -> returns straight to LIVE PTY!
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
-	if a.ui.copyMode.cursorRow() != 0 {
-		t.Fatalf("expected gg to move to row 0, got %d", a.ui.copyMode.cursorRow())
+	if a.copyMode.cursorRow() != 0 {
+		t.Fatalf("expected gg to move to row 0, got %d", a.copyMode.cursorRow())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "V", Rune: 'V'})
 	a.HandleKeyForTest(keymap.Key{Name: "j", Rune: 'j'})
