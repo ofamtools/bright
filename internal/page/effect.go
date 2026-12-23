@@ -66,6 +66,11 @@ type Pick struct {
 	Choices     []Choice
 	Create      string
 	Action, Arg string
+	// Many lets people check several choices, starting with Selected; the chosen IDs arrive
+	// joined by commas. Everything is the choice that stands for all of them, if there is one.
+	Many       bool
+	Selected   []string
+	Everything string
 }
 
 // Choice is one row of a Pick. Color is the name of a semantic colour.

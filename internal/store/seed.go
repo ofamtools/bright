@@ -1660,6 +1660,14 @@ func defaultSettings() map[string]map[string]any {
 			"title": "Show task lane progress", "value": true, "valueType": "bool", "category": "layout",
 			"description": "Show a lane progress strip under each task with linked work.",
 		},
+		"ui.tasks_hub_page_size": {
+			"title": "Task Hub Page Size", "value": 10, "valueType": "int", "category": "layout",
+			"description": "How many artifacts or threads a page of the task hub shows, below the pinned ones. 0 shows them all.",
+		},
+		"ui.tasks_hub_filter_bar": {
+			"title": "Show Task Hub Filters", "value": true, "valueType": "bool", "category": "layout",
+			"description": "Show the pane filter above a task's threads and the types above its artifacts.",
+		},
 		"ui.inspector": {
 			"title":       "Show Inspector Drawer",
 			"value":       true,

@@ -130,6 +130,16 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "record.toggle_pin", Noun: "record", Verb: "toggle_pin",
+			Title: "Toggle pin", Description: "Pin or unpin any focused record. Pinned artifacts and threads stay above the pages of a task's hub.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g *", ShortLabel: "pin",
+			When: "hasFocus",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true},
+			},
+		},
+		{
 			ID: "record.delete", Noun: "record", Verb: "delete",
 			Title: "Archive / delete record", Description: "Archive a record (preserving all properties and relations; undoable with u). Pass permanent=true to permanently delete.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "d", ShortLabel: "archive", Destructive: true,
@@ -379,6 +389,24 @@ func BuiltinActions() []ActionSpec {
 			Title: "Switch the task hub tab", Description: "Switch the task hub tab.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "alt+t", ShortLabel: "hub tab", When: "page==tasks",
 			Params: []ParamSpec{{Name: "tab", Type: "string", Enum: []string{"overview", "lanes", "panes", "artifacts", "thread"}}},
+		},
+		{
+			ID: "task.hub_filter_threads", Noun: "task", Verb: "hub_filter_threads",
+			Title: "Filter a task's threads by pane", Description: "Choose which panes the task's Thread tab lists threads from, or all of them (f on the Thread tab).",
+			Tier: "mid", Mode: "normal", ShortLabel: "thread panes", When: "page==tasks",
+			Params: []ParamSpec{{Name: "panes", Type: "string", Description: "Comma-separated pane IDs, or all"}},
+		},
+		{
+			ID: "task.hub_filter_artifacts", Noun: "task", Verb: "hub_filter_artifacts",
+			Title: "Show one type of a task's artifacts", Description: "Narrow the task's Artifacts tab to questions, documents or another type (f and F on the Artifacts tab).",
+			Tier: "atomic", Mode: "normal", ShortLabel: "artifact type", When: "page==tasks",
+			Params: []ParamSpec{{Name: "type", Type: "string", Description: "A noun such as question, or all, next or prev"}},
+		},
+		{
+			ID: "task.hub_page", Noun: "task", Verb: "hub_page",
+			Title: "Go to a page of artifacts or threads", Description: "Turn the page of the task's Artifacts or Thread tab (< and >, or = to type a page number).",
+			Tier: "atomic", Mode: "normal", ShortLabel: "go to page", When: "page==tasks",
+			Params: []ParamSpec{{Name: "to", Type: "string", Description: "next, prev or a page number"}},
 		},
 		{
 			ID: "task.hub_toggle_split", Noun: "task", Verb: "hub_toggle_split",

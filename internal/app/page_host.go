@@ -5,6 +5,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -398,13 +399,23 @@ func (a *App) openPagePicker(p page.Page, e page.Pick) {
 	for i, c := range e.Choices {
 		items[i] = picker.Item{ID: c.ID, Label: c.Label, Detail: c.Detail, Badge: c.Badge, Color: c.Color}
 	}
-	a.openPicker(e.Title, e.Hint, items, func(item picker.Item) {
+	choose := func(id string) {
 		if e.Action == "" {
-			a.do(p, page.Command{Name: e.Arg, Arg: item.ID})
+			a.do(p, page.Command{Name: e.Arg, Arg: id})
 			return
 		}
-		a.runAction(e.Action, map[string]any{e.Arg: item.ID})
-	})
+		a.runAction(e.Action, map[string]any{e.Arg: id})
+	}
+	if e.Many {
+		selected := map[string]bool{}
+		for _, id := range e.Selected {
+			selected[id] = true
+		}
+		ask := form.DropdownAsk{FieldIdx: -1, Title: e.Title, MultiSelect: true, Items: items, Selected: selected, Everything: e.Everything}
+		a.openDropdownDialog(ask, false, func(ids []string) { choose(strings.Join(ids, ",")) }, nil, nil)
+		return
+	}
+	a.openPicker(e.Title, e.Hint, items, func(item picker.Item) { choose(item.ID) })
 	a.enablePickerCreate(e.Create)
 }
 

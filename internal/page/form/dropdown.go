@@ -27,6 +27,9 @@ type DropdownAsk struct {
 	Items        []picker.Item
 	Selected     map[string]bool
 	StartIdx     int
+	// Everything is the item that stands for all the others: checking it unchecks them, and
+	// it is checked whenever no other is. Then enter also takes the item a filter found.
+	Everything string
 }
 
 // Results emitted by Dropdown via page.Result.
@@ -78,6 +81,8 @@ type Dropdown struct {
 	buf             *textedit.Buffer
 	idx             int
 	insertMode      bool
+	everything      string
+	toggled         bool
 }
 
 func DropdownSpec(ask DropdownAsk) page.Spec {
@@ -103,6 +108,7 @@ func DropdownSpec(ask DropdownAsk) page.Spec {
 				buf:             textedit.New(""),
 				idx:             clamp(ask.StartIdx, len(items)),
 				insertMode:      true,
+				everything:      ask.Everything,
 			}
 		},
 		Keys: dropdownKeys(),
@@ -232,7 +238,8 @@ func (d *Dropdown) command(name string, s page.Snapshot) []page.Effect {
 		}
 		if id, ok := d.currentID(s); ok {
 			if !d.createTag(id) {
-				d.selected[id] = !d.selected[id]
+				d.check(id, !d.selected[id])
+				d.toggled = true
 			}
 		}
 	case "confirm":
@@ -246,9 +253,28 @@ func (d *Dropdown) command(name string, s page.Snapshot) []page.Effect {
 		if found && d.createTag(id) {
 			return nil
 		}
+		if found && d.everything != "" && !d.toggled && strings.TrimSpace(d.buf.String()) != "" {
+			d.check(id, true)
+		}
 		return []page.Effect{page.Close{}, page.Result{Value: DropdownConfirmed{FieldIdx: d.fieldIdx, Multi: true, Chosen: d.selectedIDs()}}}
 	}
 	return nil
+}
+
+// check sets one item, and keeps the item that stands for everything in step.
+func (d *Dropdown) check(id string, on bool) {
+	d.selected[id] = on
+	if d.everything == "" {
+		return
+	}
+	if id == d.everything {
+		clear(d.selected)
+	}
+	others := false
+	for other, set := range d.selected {
+		others = others || set && other != d.everything
+	}
+	d.selected[d.everything] = !others
 }
 
 func (d *Dropdown) currentID(s page.Snapshot) (string, bool) {

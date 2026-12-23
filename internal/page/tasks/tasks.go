@@ -33,6 +33,11 @@ type Page struct {
 	hubBuf         *textedit.Buffer
 	hubDrafts      map[string]string
 	hubTargets     map[string]string
+	threadPanes    map[string][]string // the panes a task's threads are narrowed to
+	artifactNoun   map[string]string   // the noun a task's artifacts are narrowed to
+	pages          map[string]int
+	jumping        string // the list whose page number is being typed
+	jumpBuf        *textedit.Buffer
 	hubHistory     []string
 	hubHistoryIdx  int
 	hubScratch     string
@@ -52,6 +57,10 @@ func Specs() (full, modal page.Spec) {
 				hubBuf:        textedit.New(""),
 				hubDrafts:     map[string]string{},
 				hubTargets:    map[string]string{},
+				threadPanes:   map[string][]string{},
+				artifactNoun:  map[string]string{},
+				pages:         map[string]int{},
+				jumpBuf:       textedit.New(""),
 			}
 		},
 		Keys: pageKeys(),
@@ -97,6 +106,14 @@ func pageKeys() []page.Key {
 		{Name: "enter", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_activate"}},
 		{Name: "space", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_activate"}},
 
+		{Name: "P", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "bound", Arg: "record.toggle_pin"}},
+		{Name: ">", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "next"}},
+		{Name: "<", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "prev"}},
+		{Name: "=", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page"}},
+		{Name: "f", Mode: "normal", When: "threads", Intent: page.Command{Name: "task.hub_filter_threads"}},
+		{Name: "f", Mode: "normal", When: "artifacts", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "next"}},
+		{Name: "F", Mode: "normal", When: "artifacts", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "prev"}},
+
 		// Normal mode: Outliner focused
 		{Name: "i", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "i"}},
 		{Name: "A", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "A"}},
@@ -109,6 +126,10 @@ func pageKeys() []page.Key {
 		// Normal mode: Page-wide
 		{Name: "Y", Mode: "normal", Intent: page.Command{Name: "toggle_today"}},
 		{Name: "E", Mode: "normal", Intent: page.Command{Name: "toggle_expand"}},
+
+		// Insert mode: page number
+		{Name: "esc", Mode: "insert", When: "jumping", Intent: page.Command{Name: "jump_stop"}},
+		{Name: "enter", Mode: "insert", When: "jumping", Intent: page.Command{Name: "jump_go"}},
 
 		// Insert mode: Hub composer
 		{Name: "esc", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_stop"}},
@@ -192,6 +213,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	extra["scroll"] = strconv.Itoa(p.outline.Top())
 	if split {
 		extra["split"] = "true"
+		switch p.hubTab {
+		case threadTab:
+			extra["paged"], extra["threads"] = "true", "true"
+		case artifactTab:
+			extra["paged"], extra["artifacts"] = "true", "true"
+		}
 	}
 	if hubFocused {
 		extra["hubFocus"] = "true"
@@ -205,10 +232,13 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 
 	f := page.Facts{
-		Editing: p.composing != "" || editing,
+		Editing: p.composing != "" || p.jumping != "" || editing,
 		Extra:   extra,
 	}
-	if p.composing != "" {
+	if p.jumping != "" {
+		extra["jumping"] = "true"
+		f.Caret, f.TextLen = p.jumpBuf.Cursor(), p.jumpBuf.Len()
+	} else if p.composing != "" {
 		f.Caret, f.TextLen = p.hubBuf.Cursor(), p.hubBuf.Len()
 	} else if editing {
 		f.Caret, f.TextLen = p.b.editCaret()
@@ -295,6 +325,7 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	}
 	if !p.modal && p.hubFocused(s) {
 		if tk, ok := p.hubTask(s); ok {
+			p.turnToRow(tk, rec, s)
 			for i, row := range p.hubRows(tk, s) {
 				if row.Ref() == rec.Ref() {
 					p.hubIdx = i
@@ -376,6 +407,10 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return p.indentInPlace(true, s)
 	case "hub_stop":
 		return p.stopHubInput()
+	case "jump_stop":
+		return p.stopJump()
+	case "jump_go":
+		return p.sendJump(s)
 	case "hub_newline":
 		p.hubBuf.InsertText("\n")
 	case "hub_send":
@@ -387,6 +422,12 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) typeRune(r rune) []page.Effect {
+	if p.jumping != "" {
+		if r >= '0' && r <= '9' {
+			p.jumpBuf.TypeRune(r)
+		}
+		return nil
+	}
 	if !p.modal && p.composing != "" {
 		p.hubBuf.TypeRune(r)
 		p.hubHistoryIdx = len(p.hubHistory)
@@ -399,6 +440,10 @@ func (p *Page) typeRune(r rune) []page.Effect {
 }
 
 func (p *Page) editOp(op string, s page.Snapshot) []page.Effect {
+	if p.jumping != "" {
+		p.jumpBuf.ApplyReadline(op)
+		return nil
+	}
 	if !p.modal && p.composing != "" {
 		if op == "previous" {
 			p.hubHistoryStep(-1)
@@ -555,6 +600,9 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	var effects []page.Effect
 	if p.composing != "" && (!split || len(tasks) == 0 || tasks[curIdx].ID != p.composing) {
 		effects = append(effects, p.stopHubInput()...)
+	}
+	if p.jumping != "" && (!split || len(tasks) == 0 || p.pageKey(tasks[curIdx].ID) != p.jumping) {
+		effects = append(effects, p.stopJump()...)
 	}
 	bodyH := max(1, h-1)
 	outlineW := w
