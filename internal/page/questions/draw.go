@@ -1,0 +1,430 @@
+package questions
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+	"bright/internal/vt"
+)
+
+const (
+	groupsTop  = 5 // lines above the first group
+	groupLines = 2
+	sheetTop   = 4 // lines above the first card
+)
+
+// split divides the area into the groups on the left and the sheet. It is false when the
+// area is too small to draw.
+func split(area render.Rect) (side, sheet render.Rect, ok bool) {
+	w := max(24, min(36, area.W*30/100))
+	side = render.Rect{X: area.X, Y: area.Y, W: w, H: area.H}
+	sheet = render.Rect{X: area.X + w, Y: area.Y, W: area.W - w, H: area.H}
+	return side, sheet, area.W >= 30 && area.H >= 10
+}
+
+func (p *Page) settle(in page.Settle, s page.Snapshot) {
+	side, sheet, ok := split(render.Rect{W: in.W, H: in.H})
+	if !ok {
+		return
+	}
+	groups := groupQuestions(p.filter, s)
+	p.groups.Settle(len(groups), max(1, (side.H-groupsTop-1)/groupLines))
+	if grp, ok := p.active(groups); ok {
+		p.items.SettleHeights(len(grp.questions)+1, max(4, sheet.H-sheetTop-2), func(row int) int {
+			return p.cardHeight(grp, row, sheet.W-4) + 1
+		})
+	}
+}
+
+// cardHeight is the height of one sheet row in a sheet of width w.
+func (p *Page) cardHeight(grp group, row, w int) int {
+	if row == len(grp.questions) {
+		return 3 // submit row
+	}
+	return p.measureCard(grp.questions[row], max(w-4, 16))
+}
+
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	side, sheet, ok := split(c.Area)
+	if !ok {
+		return
+	}
+	groups := groupQuestions(p.filter, s)
+	p.drawGroups(c, side, groups)
+	p.drawSheet(c, sheet, groups, s)
+}
+
+func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group) {
+	pal := c.Palette
+	c.Screen.FillRect(sideRect, ' ', pal.Text, pal.Surface, 0)
+	c.Screen.DrawVLine(sideRect.X+sideRect.W-1, sideRect.Y, sideRect.H, pal.Border, pal.Surface)
+	if p.groupsFocus {
+		for ry := sideRect.Y; ry < sideRect.Y+sideRect.H; ry++ {
+			c.Screen.SetCell(sideRect.X+sideRect.W-1, ry, vt.Cell{Rune: '▐', FG: pal.Focus, BG: pal.Surface, Width: 1})
+		}
+	}
+	sx := sideRect.X + 2
+	sw := sideRect.W - 3
+	sy := sideRect.Y + 1
+
+	hdr := "QUESTION GROUPS"
+	if p.groupsFocus {
+		c.Screen.DrawBadge(sx, sy, sx+sw, hdr+" · FOCUSED", pal.Bg, pal.Focus, true)
+	} else {
+		c.Screen.DrawTruncated(sx, sy, sw, hdr, pal.Blue, pal.Surface, vt.AttrBold)
+	}
+	sy++
+
+	// Filter pills: [open] [all] [answered]
+	fx := sx
+	for _, flt := range []struct{ id, label string }{
+		{"open", "Open"},
+		{"all", "All"},
+		{"answered", "Done"},
+	} {
+		active := p.filter == flt.id
+		if active {
+			fx = c.Screen.DrawBadge(fx, sy, sx+sw, flt.label, pal.Bg, pal.Accent, true) + 1
+		} else {
+			fx = c.Screen.DrawBadge(fx, sy, sx+sw, flt.label, pal.Muted, pal.SurfaceHi, false) + 1
+		}
+	}
+	sy++
+	c.Screen.DrawTruncated(sx, sy, sw, "f filter · h/l switch pane", pal.Muted, pal.Surface, 0)
+	sy += 2
+
+	if len(groups) == 0 {
+		c.Screen.DrawTruncated(sx, sy, sw, "No "+p.filter+" questions.", pal.Muted, pal.Surface, vt.AttrItalic)
+	} else {
+		gCur := p.groups.At(len(groups))
+		start := p.groups.Top()
+		rendered := 0
+		for i := start; i < len(groups) && sy+1 < sideRect.Y+sideRect.H; i++ {
+			g := groups[i]
+			rendered++
+			selected := i == gCur
+			bg := pal.Surface
+			if selected {
+				bg = pal.FocusBg
+				c.Screen.FillRect(render.Rect{X: sideRect.X, Y: sy, W: sideRect.W - 1, H: groupLines}, ' ', pal.Text, bg, 0)
+				if p.groupsFocus {
+					c.Screen.SetCell(sideRect.X, sy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+					c.Screen.SetCell(sideRect.X, sy+1, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+				} else {
+					c.Screen.SetCell(sideRect.X, sy, vt.Cell{Rune: '▍', FG: pal.Accent, BG: bg, Width: 1})
+				}
+			}
+			groupStarred := false
+			for _, q := range g.questions {
+				if q.BoolProp("starred") {
+					groupStarred = true
+					break
+				}
+			}
+			gx := c.Screen.DrawStarGutter(sx, sy, groupStarred, bg, pal)
+			c.Screen.DrawStarGutter(sx, sy+1, false, bg, pal)
+			dot, dotCol := "✓", pal.Emerald
+			if g.openCount > 0 {
+				dot, dotCol = "●", pal.Amber
+			}
+			c.Screen.DrawText(gx, sy, 2, dot, dotCol, bg, vt.AttrBold)
+			titleFG, titleAttr := render.StarredText(groupStarred, pal.Text, vt.AttrBold, pal)
+			c.Screen.DrawTruncated(gx+2, sy, max(sw-render.StarGutterWidth-2, 6), g.title, titleFG, bg, titleAttr)
+			meta := fmt.Sprintf("%d open / %d total", g.openCount, len(g.questions))
+			if dc := p.draftCount(g); dc > 0 {
+				meta += fmt.Sprintf(" · ✎%d", dc)
+			}
+			c.Screen.DrawTruncated(gx+2, sy+1, max(sw-render.StarGutterWidth-2, 6), meta, pal.Muted, bg, 0)
+			sy += groupLines
+		}
+		c.Screen.DrawScrollBadge(sideRect.X+sideRect.W-2, sideRect.Y+1, start, rendered, len(groups), pal, pal.Surface)
+	}
+}
+
+func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s page.Snapshot) {
+	pal := c.Palette
+	px := mainRect.X + 2
+	pw := mainRect.W - 4
+	py := mainRect.Y + 1
+	bottomY := mainRect.Y + mainRect.H - 2
+
+	if len(groups) == 0 {
+		c.Screen.DrawText(px, py, pw, "Questions Workspace", pal.Accent, pal.Bg, vt.AttrBold)
+		c.Screen.DrawText(px, py+2, pw, "No questions match the current filter. Press f to switch filter (open/all/answered), or n to record a question.", pal.Muted, pal.Bg, vt.AttrItalic)
+		return
+	}
+
+	grp, _ := p.active(groups)
+	drafted := p.draftCount(grp)
+
+	// Header row with group title + task/pane badges + drafted badge
+	hx := c.Screen.DrawTruncated(px, py, max(pw-32, 16), "? "+grp.title, pal.Accent, pal.Bg, vt.AttrBold) + 1
+	if tl := s.TaskTitle(grp.taskID); tl != "" && hx < px+pw-12 {
+		hx = c.Screen.DrawBadge(hx, py, px+pw, "◆ "+render.Truncate(tl, 20), pal.Bg, pal.Amber, true) + 1
+	}
+	if pl := s.PaneTitle(grp.paneID); pl != "" && hx < px+pw-10 {
+		hx = c.Screen.DrawBadge(hx, py, px+pw, "▸ "+render.Truncate(pl, 16), pal.Bg, pal.Cyan, true) + 1
+	}
+	py++
+	summaryLine := fmt.Sprintf("%d question(s) in group · %d open · %d drafted", len(grp.questions), grp.openCount, drafted)
+	if p.editing {
+		summaryLine = "INSERT · typing answer inline · Tab next question · alt+enter newline · ctrl+s submit all"
+	}
+	c.Screen.DrawTruncated(px, py, pw, summaryLine, pal.Muted, pal.Bg, 0)
+	py++
+	c.Screen.DrawHLine(px, py, pw, pal.Border, pal.Bg)
+	py++
+
+	totalItems := len(grp.questions) + 1
+	cur := p.items.At(totalItems)
+
+	rendered := 0
+	for i := p.items.Top(); i < totalItems; i++ {
+		h := p.cardHeight(grp, i, pw)
+		if py+3 > bottomY {
+			break
+		}
+		if py+h > bottomY {
+			if i == cur {
+				h = bottomY - py
+			} else {
+				break
+			}
+		}
+		rendered++
+		focused := !p.groupsFocus && c.Live && i == cur
+		if i == len(grp.questions) {
+			drawSubmitCard(c, render.Rect{X: px, Y: py, W: pw, H: h}, drafted, len(grp.questions), focused)
+		} else {
+			p.drawCard(c, render.Rect{X: px, Y: py, W: pw, H: h}, i+1, grp.questions[i], focused)
+		}
+		py += h + 1
+	}
+	c.Screen.DrawScrollBadge(px+pw, mainRect.Y+1, p.items.Top(), rendered, totalItems, pal, pal.Bg)
+
+	// Sticky footer bar
+	foot := "j/k move · i/enter answer inline · 1-9/h/l pick choice · tab next Q · S / ctrl+s submit all · c clear draft · x dismiss · f filter"
+	if p.editing {
+		foot = "INSERT · tab next Q · shift+tab prev Q · alt+enter newline · enter/esc save draft · ctrl+s submit all"
+	}
+	c.Screen.DrawTruncated(px, bottomY, pw, foot, pal.Muted, pal.Bg, 0)
+}
+
+func (p *Page) measureCard(q domain.Record, innerW int) int {
+	titleLines := render.Wrap(FullText(q), max(innerW-14, 12))
+	detailLines := render.Wrap(q.StringProp("details"), innerW)
+	opts := choices(q)
+	editing := p.editing && p.editID == q.ID
+
+	ansText := p.drafts[q.ID]
+	if editing {
+		ansText = p.editor.String()
+	} else if ansText == "" {
+		ansText = q.StringProp("answer")
+	}
+	ansLines := render.Wrap(ansText, max(innerW-4, 10))
+	if editing {
+		wrapped, _, _ := render.WrapInput(ansText, p.editor.Cursor(), max(innerW-4, 10))
+		ansLines = wrapped
+	}
+	ansH := max(1, min(len(ansLines), 6))
+	if editing {
+		ansH = max(2, min(len(ansLines), 6))
+	}
+
+	h := 2 // top+bottom border
+	h += max(1, len(titleLines))
+	h += len(detailLines)
+	if len(opts) > 0 {
+		h += len(opts)
+	}
+	h += 1 + ansH // answer label/box
+	return max(5, h)
+}
+
+func (p *Page) drawCard(c page.Canvas, box render.Rect, num int, q domain.Record, focused bool) {
+	pal := c.Palette
+	editing := p.editing && p.editID == q.ID
+	draft := p.drafts[q.ID]
+	saved := q.StringProp("answer")
+	st := q.StringProp("status")
+
+	bg := pal.Surface
+	border := pal.Border
+	if st == "open" && draft == "" {
+		border = pal.Amber
+	}
+	if draft != "" {
+		border = pal.Cyan
+	}
+	if focused {
+		bg = pal.FocusBg
+		border = pal.Focus
+	}
+	if editing {
+		border = pal.Emerald
+	}
+	c.Screen.DrawBox(box, border, bg, true)
+	if focused {
+		for ry := box.Y + 1; ry < box.Y+box.H-1; ry++ {
+			c.Screen.SetCell(box.X, ry, vt.Cell{Rune: '▌', FG: border, BG: bg, Width: 1})
+		}
+	}
+
+	x := box.X + 2
+	iw := max(box.W-4, 10)
+	y := box.Y + 1
+	maxY := box.Y + box.H - 1
+
+	// Question number + status badge + wrapped question title
+	badgeTxt, badgeBG := strings.ToUpper(st), pal.SemanticColor(st)
+	if editing {
+		badgeTxt, badgeBG = "EDITING", pal.Emerald
+	} else if strings.TrimSpace(draft) != "" {
+		badgeTxt, badgeBG = "DRAFTED", pal.Cyan
+	}
+	qPrefix := fmt.Sprintf("Q%d", num)
+	bx := c.Screen.DrawBadge(x, y, x+iw, qPrefix, pal.Bg, pal.Accent, true) + 1
+	bx = c.Screen.DrawBadge(bx, y, x+iw, badgeTxt, pal.Bg, badgeBG, true) + 1
+
+	firstW := max(x+iw-bx, 10)
+	titleLines := render.Wrap(FullText(q), firstW)
+	if len(titleLines) > 0 && y < maxY {
+		c.Screen.DrawText(bx, y, firstW, titleLines[0], pal.Text, bg, vt.AttrBold)
+		y++
+		for _, tl := range titleLines[1:] {
+			if y >= maxY {
+				break
+			}
+			c.Screen.DrawText(x, y, iw, tl, pal.Text, bg, vt.AttrBold)
+			y++
+		}
+	}
+
+	// Wrapped details / context
+	if details := q.StringProp("details"); details != "" && y < maxY {
+		for _, dl := range render.Wrap(details, iw) {
+			if y >= maxY {
+				break
+			}
+			c.Screen.DrawText(x, y, iw, dl, pal.Muted, bg, vt.AttrItalic)
+			y++
+		}
+	}
+
+	// Inline numbered choices (1..9 quick pick!)
+	opts := choices(q)
+	recChoice := q.StringProp("recommended")
+	activeAns := draft
+	if activeAns == "" {
+		activeAns = saved
+	}
+	for ci, ch := range opts {
+		if y >= maxY-1 {
+			break
+		}
+		isSel := ch == activeAns
+		marker := "○"
+		fg := pal.TextDim
+		var attrs vt.Attr
+		if isSel {
+			marker = "●"
+			fg = pal.Emerald
+			attrs = vt.AttrBold
+		}
+		line := fmt.Sprintf(" %s %d. %s", marker, ci+1, ch)
+		if recChoice != "" && ch == recChoice {
+			line += "  ★ recommended"
+		}
+		c.Screen.DrawTruncated(x, y, iw, line, fg, bg, attrs)
+		y++
+	}
+
+	// Inline answer box (live wrapped multi-line editor when editing, else wrapped draft/answer)
+	if y >= maxY {
+		return
+	}
+	ansLabel := "Answer:"
+	if editing {
+		ansLabel = "Answer (INSERT · Tab next · ctrl+s submit):"
+	} else if draft != "" {
+		ansLabel = "Drafted answer (pending ctrl+s submit):"
+	} else if saved != "" {
+		ansLabel = "Submitted answer (i/enter to revise):"
+	}
+	c.Screen.DrawTruncated(x, y, iw, ansLabel, pal.Blue, bg, vt.AttrBold)
+	y++
+
+	remH := maxY - y
+	if remH <= 0 {
+		return
+	}
+	edW := max(iw-2, 10)
+	if editing {
+		c.Screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: remH}, ' ', pal.Text, pal.Bg, 0)
+		wrapped, curRow, curCol := render.WrapInput(p.editor.String(), p.editor.Cursor(), edW)
+		scrollRow := 0
+		if curRow >= remH {
+			scrollRow = curRow - remH + 1
+		}
+		for row := 0; row < remH; row++ {
+			idx := scrollRow + row
+			if idx >= len(wrapped) {
+				break
+			}
+			c.Screen.DrawText(x+1, y+row, edW, wrapped[idx], pal.Amber, pal.Bg, vt.AttrBold)
+		}
+		c.Screen.SetCursor(x+1+min(curCol, edW-1), y+(curRow-scrollRow), true)
+		return
+	}
+
+	displayText := draft
+	displayFG := pal.Cyan
+	if displayText == "" {
+		displayText = saved
+		displayFG = pal.Emerald
+	}
+	if strings.TrimSpace(displayText) == "" {
+		hint := "press i / enter to type answer inline"
+		if len(opts) > 0 {
+			hint = "press 1-" + strconv.Itoa(len(opts)) + " or h/l to pick choice, or i/enter for custom answer"
+		}
+		c.Screen.DrawTruncated(x+1, y, edW, hint, pal.Muted, bg, vt.AttrItalic)
+		return
+	}
+	lines := render.Wrap(displayText, edW)
+	for row := 0; row < remH && row < len(lines); row++ {
+		line := lines[row]
+		if row == remH-1 && len(lines) > remH {
+			more := fmt.Sprintf(" (+%d more)", len(lines)-remH)
+			line = render.Truncate(line, max(edW-len(more), 4)) + more
+		}
+		c.Screen.DrawText(x+1, y+row, edW, line, displayFG, bg, 0)
+	}
+}
+
+func drawSubmitCard(c page.Canvas, box render.Rect, drafted, total int, focused bool) {
+	pal := c.Palette
+	bg := pal.Surface
+	border := pal.Border
+	fg := pal.Muted
+	if drafted > 0 {
+		border = pal.Emerald
+		fg = pal.Emerald
+	}
+	if focused {
+		bg = pal.FocusBg
+		border = pal.Focus
+		fg = pal.Text
+	}
+	c.Screen.DrawBox(box, border, bg, true)
+	label := fmt.Sprintf("✓ Submit All Drafted Answers (%d / %d)  ·  Enter / S / ctrl+s", drafted, total)
+	if drafted == 0 {
+		label = fmt.Sprintf("○ No drafted answers yet (0 / %d) — answer questions above then press S / ctrl+s", total)
+	}
+	c.Screen.DrawTruncated(box.X+2, box.Y+1, max(box.W-4, 10), label, fg, bg, vt.AttrBold)
+}

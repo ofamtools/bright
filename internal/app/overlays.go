@@ -225,47 +225,7 @@ func (a *App) modalBox(r render.Rect) render.Rect {
 
 // wrapMultiline wraps multi-paragraph text to width, preserving explicit newlines
 // and breaking long unspaced tokens cleanly so modal info never clips off-screen.
-func wrapMultiline(text string, width int) []string {
-	if width < 8 {
-		width = 8
-	}
-	text = strings.ReplaceAll(text, "\r\n", "\n")
-	if text == "" {
-		return nil
-	}
-	var out []string
-	for _, para := range strings.Split(text, "\n") {
-		if strings.TrimSpace(para) == "" {
-			out = append(out, "")
-			continue
-		}
-		var cur []rune
-		flush := func() {
-			out = append(out, string(cur))
-			cur = cur[:0]
-		}
-		for _, word := range strings.Fields(para) {
-			wr := []rune(word)
-			if len(cur) > 0 && len(cur)+1+len(wr) <= width {
-				cur = append(cur, ' ')
-				cur = append(cur, wr...)
-				continue
-			}
-			if len(cur) > 0 {
-				flush()
-			}
-			for len(wr) > width {
-				out = append(out, string(wr[:width]))
-				wr = wr[width:]
-			}
-			cur = append(cur, wr...)
-		}
-		if len(cur) > 0 {
-			flush()
-		}
-	}
-	return out
-}
+func wrapMultiline(text string, width int) []string { return render.Wrap(text, width) }
 
 // windowLine slices a single-line input buffer around its cursor so long queries
 // scroll smoothly horizontally instead of hiding characters past width.

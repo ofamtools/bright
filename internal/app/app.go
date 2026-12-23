@@ -17,6 +17,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page"
 	"bright/internal/pipeline"
 	"bright/internal/proto"
 	"bright/internal/proto/gallery"
@@ -45,6 +46,7 @@ type App struct {
 	screen     *render.Screen
 	ui         *uiState
 	prototypes *prototypesPage
+	hosted     *pageHost
 	summarizer *summaryDebouncer
 	demo       bool
 
@@ -88,6 +90,7 @@ func New(opts Options) *App {
 		screen:     render.NewScreen(140, 42),
 		ui:         newUIState(),
 		prototypes: newPrototypesPage(opts.Prototypes()),
+		hosted:     newPageHost(),
 		demo:       opts.Demo,
 		dirtyCh:    make(chan struct{}, 1),
 	}
@@ -407,8 +410,6 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawDataPage(mainRect, pal)
 	case pageConfig:
 		a.drawConfigPage(mainRect, pal)
-	case pageQuestions:
-		a.drawQuestionsPage(mainRect, pal)
 	case pageToday:
 		a.drawTodayPage(mainRect, pal)
 	case pageSchedules:
@@ -421,6 +422,8 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawCustomPage(mainRect, pal)
 	case pageDiff:
 		a.drawDiffPage(mainRect, pal)
+	default:
+		a.drawHostedPage(mainRect, pal)
 	}
 
 	if inspW > 0 {
@@ -670,6 +673,8 @@ func (a *App) handleKey(k keymap.Key) {
 				// Only pass literal text. A disabled binding must stay disabled.
 				buf.HandleReadline(keymap.Key{Rune: k.Rune})
 				a.afterInput(buf)
+			} else if a.pageEditing() {
+				a.tellShown(page.Type{Rune: k.Rune})
 			}
 			return
 		}
@@ -707,9 +712,9 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
-	// 4b. Inline Question Answer Editing on [8] Questions — full GNU Readline + Tab next Q!
-	if a.ui.page == pageQuestions && a.ui.qEditing && a.ui.majorMode == "insert" {
-		a.handleQuestionEditKey(k)
+	// 4b. Inline text editing inside a hosted page
+	if mode == "insert" && a.pageEditing() {
+		a.pageKey(k.Name, mode)
 		return
 	}
 
@@ -944,18 +949,16 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			if a.ui.page == pageAgents && a.ui.agentContextFocus {
 				a.ui.agentContextFocus = false
 				a.setStatus("Focus -> Agents Terminals", false)
-			} else if a.ui.page == pageQuestions && !a.ui.qSidebarFocus {
-				a.ui.qSidebarFocus = true
-				a.setStatus("Focus -> Question Groups", false)
+			} else {
+				a.tellShown(page.Window{Step: -1})
 			}
 			return
 		case "l", "right":
-			if a.ui.page == pageQuestions && a.ui.qSidebarFocus {
-				a.ui.qSidebarFocus = false
-				a.setStatus("Focus -> Question Group Sheet", false)
-			} else if a.ui.page == pageAgents {
+			if a.ui.page == pageAgents {
 				a.ui.agentContextFocus = true
 				a.setStatus("Focus -> Pane Context & Artifacts", false)
+			} else {
+				a.tellShown(page.Window{Step: 1})
 			}
 			return
 		}
@@ -1041,10 +1044,8 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			}
 		}
 
-		if a.ui.page == pageQuestions {
-			if a.handleQuestionsNormalKey(k) {
-				return
-			}
+		if a.pageKey(k.Name, "normal") {
+			return
 		}
 
 		if a.ui.page == pageToday {
@@ -1867,11 +1868,11 @@ func (a *App) openStarredCommandsPicker() {
 		a.launchAndFocusShellPane("command.run", callArgs, strings.TrimPrefix(chosen.label, "★ "))
 	})
 }
-func (a *App) runAction(actionID string, args map[string]any) {
+func (a *App) runAction(actionID string, args map[string]any) error {
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
 	if err != nil {
 		a.setStatus(err.Error(), true)
-		return
+		return err
 	}
 	if actionID == "record.delete" || actionID == "pane.stop" {
 		if id, ok := args["id"].(string); ok && id == a.ui.composerTgt {
@@ -1891,6 +1892,7 @@ func (a *App) runAction(actionID string, args map[string]any) {
 			a.openCustomPagesPicker()
 		}
 	}
+	return nil
 }
 
 func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
@@ -2959,13 +2961,7 @@ func (a *App) submitFeedPrompt() {
 	a.setStatus(res.Message, false)
 }
 
-func truncateTitle(s string, max int) string {
-	r := []rune(s)
-	if len(r) <= max {
-		return s
-	}
-	return string(r[:max]) + "…"
-}
+func truncateTitle(s string, max int) string { return render.Truncate(s, max) }
 
 func (a *App) activateConfigRow() {
 	rec, ok := a.focusedRecord()

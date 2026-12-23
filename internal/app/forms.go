@@ -10,6 +10,7 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page/questions"
 	"bright/internal/render"
 	"bright/internal/textedit"
 	"bright/internal/vt"
@@ -81,20 +82,13 @@ func summary(v any) string {
 	return domain.FormatValue(v)
 }
 
-func questionFullText(rec domain.Record) string {
-	if s := strings.TrimSpace(rec.StringProp("title")); s != "" {
-		return s
-	}
-	return rec.Title()
-}
-
 func (a *App) answerQuestion(rec domain.Record) {
 	send := func(val string) {
 		if strings.TrimSpace(val) != "" {
 			a.runAction("question.answer", map[string]any{"id": rec.ID, "answer": val})
 		}
 	}
-	title := "Answer · " + questionFullText(rec)
+	title := "Answer · " + questions.FullText(rec)
 	details := rec.StringProp("details")
 	custom := func() {
 		a.openInputDialogWithContext(title, details, "Enter answer (g q opens the grouped Questions page)", rec.StringProp("answer"), send)

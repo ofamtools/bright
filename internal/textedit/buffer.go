@@ -76,6 +76,9 @@ func (b *Buffer) InsertText(s string) {
 	b.insertRunes([]rune(s))
 }
 
+// TypeRune inserts one typed character. A run of typing shares one undo step.
+func (b *Buffer) TypeRune(r rune) { b.insertRunes([]rune{r}) }
+
 // CanUndo reports whether the buffer has a recorded undo snapshot.
 func (b *Buffer) CanUndo() bool {
 	return len(b.undoStack) > 0

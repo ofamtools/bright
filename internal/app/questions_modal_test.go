@@ -170,22 +170,22 @@ func TestQuestionsPageGroupedBatchFlowZeroModals(t *testing.T) {
 	if h.a.ui.overlay != overlayNone {
 		t.Fatalf("picking choice opened modal %q, want zero modals", h.a.ui.overlay)
 	}
-	if got := h.a.ui.qDrafts[qs[0].ID]; got != "Stable directly" {
-		t.Fatalf("Q1 draft = %q, want Stable directly", got)
+	if n := strings.Count(h.screen(), "● 2. Stable directly"); n != 1 || !strings.Contains(h.line("Q1"), "DRAFTED") {
+		t.Fatalf("Q1 must be drafted as Stable directly:\n%s", h.screen())
 	}
 
 	// Tab -> Q2, pick choice `1`
 	h.press("tab")
 	h.press("1")
-	if got := h.a.ui.qDrafts[qs[1].ID]; got != "Yes, run full suite" {
-		t.Fatalf("Q2 draft = %q, want Yes, run full suite", got)
+	if n := strings.Count(h.screen(), "● 1. Yes, run full suite"); n != 1 || !strings.Contains(h.line("Q2"), "DRAFTED") {
+		t.Fatalf("Q2 must be drafted as Yes, run full suite:\n%s", h.screen())
 	}
 
 	// Tab -> Q3 (freeform), press `i` to answer inline, type answer, press `ctrl+s` to submit ALL 3 at once!
 	h.press("tab")
 	h.press("i")
-	if !h.a.ui.qEditing || h.a.ui.majorMode != "insert" {
-		t.Fatalf("expected inline editing on Q3, got qEditing=%v mode=%q", h.a.ui.qEditing, h.a.ui.majorMode)
+	if !h.a.pageEditing() || h.a.inputMode() != "insert" || !strings.Contains(h.line("Q3"), "EDITING") {
+		t.Fatalf("expected inline editing on Q3, got mode=%q:\n%s", h.a.inputMode(), h.screen())
 	}
 	h.text("Spacious 60x60 modals and grouped Questions page")
 	h.press("ctrl+s")
@@ -237,8 +237,26 @@ func TestQuestionsGroupedOptOutSetting(t *testing.T) {
 	h.a.runAction("record.set", map[string]any{"kind": "setting", "id": "ui.questions_grouped", "key": "value", "value": false})
 	h.a.refreshCacheIfNeeded()
 
-	groups := h.a.questionGroups()
-	if len(groups) != 1 || groups[0].id != "all" {
-		t.Fatalf("expected single flat group when ui.questions_grouped=false, got %d groups", len(groups))
+	h.press("g", "q", "h")
+	h.line("? All Questions")
+	if f, _ := h.a.hostedFacts(); f.Extra["focus"] != "groups" || f.Cursor.Size != 1 {
+		t.Fatalf("expected single flat group when ui.questions_grouped=false, got %+v", f.Cursor)
+	}
+}
+
+func TestFailedQuestionSubmitKeepsDrafts(t *testing.T) {
+	h := newUI(t)
+	h.a.openQuestionsPageFor(h.get("question", "qst-agent-01"))
+	h.press("i")
+	h.text("keep me")
+	if err := h.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.press("ctrl+s")
+	if !h.a.ui.statusIsErr {
+		t.Fatalf("submit to a closed store must report an error, got %q", h.a.ui.statusMsg)
+	}
+	if f, _ := h.a.hostedFacts(); f.Extra["drafted"] == "" {
+		t.Fatal("a failed submit must keep the draft")
 	}
 }
