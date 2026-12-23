@@ -19,6 +19,7 @@ import (
 	"bright/internal/page/diff"
 	"bright/internal/page/feed"
 	"bright/internal/page/focus"
+	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/questions"
 	"bright/internal/page/schedules"
@@ -195,6 +196,7 @@ func (d pageSnapshot) Flag(setting string, fallback bool) bool {
 func (d pageSnapshot) StepRecords(pipe domain.Record) []domain.Record { return d.app.stepRecords(pipe) }
 func (d pageSnapshot) Steps(pipe domain.Record) []page.Step           { return d.app.pipelineSteps(pipe) }
 func (d pageSnapshot) Run(run domain.Record) page.RunInfo             { return d.app.runInfo(run) }
+func (d pageSnapshot) FilterMode() string                             { return string(d.app.activeModalFilterMode()) }
 func (d pageSnapshot) RecentLines(paneID string, n int) []string      { return d.app.recentLines(paneID, n) }
 func (d pageSnapshot) ChildPanes(paneID string) []domain.Record       { return d.app.childPanesFor(paneID) }
 func (d pageSnapshot) PaneAlive(paneID string) bool                   { return d.app.isPaneAliveForFeed(paneID) }
@@ -390,16 +392,16 @@ func (a *App) openFromPage(e page.Open) {
 }
 
 func (a *App) openPagePicker(p page.Page, e page.Pick) {
-	items := make([]pickerItem, len(e.Choices))
+	items := make([]picker.Item, len(e.Choices))
 	for i, c := range e.Choices {
-		items[i] = pickerItem{id: c.ID, label: c.Label, detail: c.Detail, badge: c.Badge, color: c.Color}
+		items[i] = picker.Item{ID: c.ID, Label: c.Label, Detail: c.Detail, Badge: c.Badge, Color: c.Color}
 	}
-	a.openPicker(e.Title, e.Hint, items, func(item pickerItem) {
+	a.openPicker(e.Title, e.Hint, items, func(item picker.Item) {
 		if e.Action == "" {
-			a.do(p, page.Command{Name: e.Arg, Arg: item.id})
+			a.do(p, page.Command{Name: e.Arg, Arg: item.ID})
 			return
 		}
-		a.runAction(e.Action, map[string]any{e.Arg: item.id})
+		a.runAction(e.Action, map[string]any{e.Arg: item.ID})
 	})
 	a.enablePickerCreate(e.Create)
 }

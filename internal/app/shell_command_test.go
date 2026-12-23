@@ -225,17 +225,18 @@ func TestSavedCLICommandsStarredModalOpensNewShellAndRunsCommand(t *testing.T) {
 	a.ui.page = pageFocus
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil || a.ui.picker.title != "Starred CLI Commands" {
-		t.Fatalf("expected g ! to open Starred CLI Commands modal, got overlay=%q picker=%+v", a.ui.overlay, a.ui.picker)
+	if a.ui.overlay != overlayPicker || !a.dialogOpen() || dialogTitle(a) != "Starred CLI Commands" {
+		t.Fatalf("expected g ! to open Starred CLI Commands modal, got overlay=%q picker=%q", a.ui.overlay, dialogTitle(a))
 	}
-	if len(a.ui.picker.items) != 2 {
-		t.Fatalf("expected 1 starred command + 1 save-new item, got %d: %+v", len(a.ui.picker.items), a.ui.picker.items)
+	items := pickerItems(a)
+	if len(items) != 2 {
+		t.Fatalf("expected 1 starred command + 1 save-new item, got %d: %+v", len(items), items)
 	}
-	if !strings.Contains(a.ui.picker.items[0].label, "Run Suite") {
-		t.Fatalf("expected first picker item to be Run Suite, got %+v", a.ui.picker.items[0])
+	if !strings.Contains(items[0].Label, "Run Suite") {
+		t.Fatalf("expected first picker item to be Run Suite, got %+v", items[0])
 	}
-	for _, it := range a.ui.picker.items {
-		if strings.Contains(it.label, "Unstarred Check") {
+	for _, it := range items {
+		if strings.Contains(it.Label, "Unstarred Check") {
 			t.Fatalf("unstarred command must NOT appear in Starred CLI Commands modal: %+v", it)
 		}
 	}
@@ -280,16 +281,16 @@ func TestSavedCLICommandsStarredModalOpensNewShellAndRunsCommand(t *testing.T) {
 	a.ui.page = pageTasks
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
 	a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil {
+	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
 		t.Fatalf("expected g ! to work from Tasks page too")
 	}
 	foundNewlyStarred := false
-	for _, it := range a.ui.picker.items {
-		if strings.Contains(it.label, "Unstarred Check") {
+	for _, it := range pickerItems(a) {
+		if strings.Contains(it.Label, "Unstarred Check") {
 			foundNewlyStarred = true
 		}
 	}
 	if !foundNewlyStarred {
-		t.Fatalf("newly starred command missing from g ! modal: %+v", a.ui.picker.items)
+		t.Fatalf("newly starred command missing from g ! modal: %+v", pickerItems(a))
 	}
 }

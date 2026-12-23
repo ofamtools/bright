@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/textedit"
 	"bright/internal/vt"
@@ -44,7 +45,7 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
-	items := make([]pickerItem, 0, len(a.ui.cache.tags))
+	items := make([]picker.Item, 0, len(a.ui.cache.tags))
 	seen := map[string]bool{}
 	for _, tg := range a.ui.cache.tags {
 		name := tg.StringProp("name")
@@ -60,12 +61,12 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 				detail = "⚡ " + a.formRefLabel("pipeline", pid)
 			}
 		}
-		items = append(items, pickerItem{
-			id:     name,
-			label:  "#" + name,
-			badge:  "tag",
-			detail: truncateTitle(detail, 46),
-			color:  tg.StringProp("color"),
+		items = append(items, picker.Item{
+			ID:     name,
+			Label:  "#" + name,
+			Badge:  "tag",
+			Detail: truncateTitle(detail, 46),
+			Color:  tg.StringProp("color"),
 		})
 	}
 	// Include any ad-hoc tags already on the record that aren't in cache yet.
@@ -73,11 +74,11 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 	for _, existing := range rec.Tags() {
 		sel[existing] = true
 		if !seen[strings.ToLower(existing)] {
-			items = append(items, pickerItem{
-				id:    existing,
-				label: "#" + existing,
-				badge: "tag",
-				color: "pink",
+			items = append(items, picker.Item{
+				ID:    existing,
+				Label: "#" + existing,
+				Badge: "tag",
+				Color: "pink",
 			})
 		}
 	}
@@ -110,12 +111,12 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 // openTagFilterPicker opens the global tag filter picker (`g #`) so the user can scope
 // Tasks, Focus, Feed, and Data views to a single tag (or clear back to all records).
 func (a *App) openTagFilterPicker() {
-	items := []pickerItem{{
-		id:     "",
-		label:  "All records (clear tag filter)",
-		badge:  "ALL",
-		detail: "Show everything without tag filtering",
-		color:  "cyan",
+	items := []picker.Item{{
+		ID:     "",
+		Label:  "All records (clear tag filter)",
+		Badge:  "ALL",
+		Detail: "Show everything without tag filtering",
+		Color:  "cyan",
 	}}
 	for _, tg := range a.ui.cache.tags {
 		name := tg.StringProp("name")
@@ -126,22 +127,22 @@ func (a *App) openTagFilterPicker() {
 		if pid := tg.StringProp("defaultPipelineId"); pid != "" {
 			detail = "⚡ " + a.formRefLabel("pipeline", pid) + " · " + detail
 		}
-		items = append(items, pickerItem{
-			id:     name,
-			label:  "#" + name,
-			badge:  "tag",
-			detail: truncateTitle(detail, 46),
-			color:  tg.StringProp("color"),
+		items = append(items, picker.Item{
+			ID:     name,
+			Label:  "#" + name,
+			Badge:  "tag",
+			Detail: truncateTitle(detail, 46),
+			Color:  tg.StringProp("color"),
 		})
 	}
-	a.openPicker("Filter Views by Tag", "Fuzzy search tags (Enter to filter all views)", items, func(chosen pickerItem) {
-		a.ui.activeTagFilter = chosen.id
+	a.openPicker("Filter Views by Tag", "Fuzzy search tags (Enter to filter all views)", items, func(chosen picker.Item) {
+		a.ui.activeTagFilter = chosen.ID
 		a.ui.cache.epoch = -1 // force immediate filtered refresh
 		a.refreshCacheIfNeeded()
-		if chosen.id == "" {
+		if chosen.ID == "" {
 			a.setStatus("Tag filter cleared", false)
 		} else {
-			a.setStatus("Filtered by #"+chosen.id+" (press g # to clear)", false)
+			a.setStatus("Filtered by #"+chosen.ID+" (press g # to clear)", false)
 		}
 	})
 }
@@ -153,59 +154,59 @@ func (a *App) openTagRunActionPicker(tagRec domain.Record) {
 		tagName = tagRec.Title()
 	}
 	defPipe := tagRec.StringProp("defaultPipelineId")
-	items := make([]pickerItem, 0, 8)
+	items := make([]picker.Item, 0, 8)
 	if defPipe != "" {
 		pipeLabel := a.formRefLabel("pipeline", defPipe)
 		items = append(items,
-			pickerItem{
-				id:     "unload_one_pipeline",
-				label:  "Unload next 1 task -> " + pipeLabel + " (removes #" + tagName + ")",
-				badge:  "QUEUE",
-				detail: "Pop highest-priority tagged task and launch pipeline",
-				color:  "violet",
+			picker.Item{
+				ID:     "unload_one_pipeline",
+				Label:  "Unload next 1 task -> " + pipeLabel + " (removes #" + tagName + ")",
+				Badge:  "QUEUE",
+				Detail: "Pop highest-priority tagged task and launch pipeline",
+				Color:  "violet",
 			},
-			pickerItem{
-				id:     "run_all_pipeline",
-				label:  "Run " + pipeLabel + " on ALL tasks tagged #" + tagName,
-				badge:  "BATCH",
-				detail: "Launch pipeline for every matching task",
-				color:  "cyan",
+			picker.Item{
+				ID:     "run_all_pipeline",
+				Label:  "Run " + pipeLabel + " on ALL tasks tagged #" + tagName,
+				Badge:  "BATCH",
+				Detail: "Launch pipeline for every matching task",
+				Color:  "cyan",
 			},
 		)
 	}
 	items = append(items,
-		pickerItem{
-			id:     "dispatch_next",
-			label:  "Dispatch agent on next 1 task (removes #" + tagName + ")",
-			badge:  "QUEUE",
-			detail: "Pop highest-priority tagged task and spawn agent",
-			color:  "emerald",
+		picker.Item{
+			ID:     "dispatch_next",
+			Label:  "Dispatch agent on next 1 task (removes #" + tagName + ")",
+			Badge:  "QUEUE",
+			Detail: "Pop highest-priority tagged task and spawn agent",
+			Color:  "emerald",
 		},
-		pickerItem{
-			id:     "mark_today",
-			label:  "Mark all tasks tagged #" + tagName + " for Today",
-			badge:  "BATCH",
-			detail: "Run task.mark_today across matching tasks",
-			color:  "amber",
+		picker.Item{
+			ID:     "mark_today",
+			Label:  "Mark all tasks tagged #" + tagName + " for Today",
+			Badge:  "BATCH",
+			Detail: "Run task.mark_today across matching tasks",
+			Color:  "amber",
 		},
-		pickerItem{
-			id:     "cycle_status",
-			label:  "Cycle status on all tasks tagged #" + tagName,
-			badge:  "BATCH",
-			detail: "Advance task status across matching tasks",
-			color:  "blue",
+		picker.Item{
+			ID:     "cycle_status",
+			Label:  "Cycle status on all tasks tagged #" + tagName,
+			Badge:  "BATCH",
+			Detail: "Advance task status across matching tasks",
+			Color:  "blue",
 		},
-		pickerItem{
-			id:     "filter_view",
-			label:  "Filter views to #" + tagName,
-			badge:  "VIEW",
-			detail: "Scope Tasks, Focus & Data to this tag",
-			color:  "pink",
+		picker.Item{
+			ID:     "filter_view",
+			Label:  "Filter views to #" + tagName,
+			Badge:  "VIEW",
+			Detail: "Scope Tasks, Focus & Data to this tag",
+			Color:  "pink",
 		},
 	)
 
-	a.openPicker("Tag Actions · #"+tagName, "Choose queue unload or batch action", items, func(chosen pickerItem) {
-		switch chosen.id {
+	a.openPicker("Tag Actions · #"+tagName, "Choose queue unload or batch action", items, func(chosen picker.Item) {
+		switch chosen.ID {
 		case "unload_one_pipeline":
 			a.runAction("tag.run_action", map[string]any{
 				"tag":            tagName,

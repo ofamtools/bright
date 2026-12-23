@@ -63,7 +63,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	}
 	a.refreshCacheIfNeeded()
 	a.executeActionForTarget("pane.assign_task", nil, paneRec, true)
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil {
+	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
 		t.Fatalf("expected picker for pane.assign_task, got overlay=%q", a.ui.overlay)
 	}
 	typeKeys(a, "Ship Auth Flow")
@@ -112,8 +112,8 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // Tasks
 	typeKeys(a, "Followup Milestone")
 	a.HandleKeyForTest(keymap.Key{Name: "alt+n"})
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil || !strings.Contains(a.ui.picker.title, "Followup Milestone") {
-		t.Fatalf("expected Level 3 Edge picker for 'Followup Milestone', got overlay=%q picker=%+v", a.ui.overlay, a.ui.picker)
+	if a.ui.overlay != overlayPicker || !a.dialogOpen() || !strings.Contains(dialogTitle(a), "Followup Milestone") {
+		t.Fatalf("expected Level 3 Edge picker for 'Followup Milestone', got overlay=%q picker=%q", a.ui.overlay, dialogTitle(a))
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"}) // confirms default edge relates_to
 	rels, err := st.Related(ctx, createdTask.Ref(), "")
@@ -216,7 +216,7 @@ func TestRefPickersCreateAndAssignAcrossSurfaces(t *testing.T) {
 	typeKeys(a, "Brand New Project")
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+s"})
 	// Opens 2-choice kind selector ("+ Create project: \"Brand New Project\"" first) -> Enter creates & selects it
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil {
+	if a.ui.overlay != overlayPicker || !a.dialogOpen() {
 		t.Fatalf("expected kind selector picker for multi-kind context.attach, got overlay=%q", a.ui.overlay)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})

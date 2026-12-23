@@ -23,6 +23,7 @@ import (
 	"bright/internal/page/confirm"
 	"bright/internal/page/data"
 	"bright/internal/page/feed"
+	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/reply"
 	"bright/internal/page/tasks"
@@ -1278,7 +1279,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		return
 	case "link.attach_task":
 		if ok && rec.Kind == "link" {
-			a.openPicker("Attach to task", "Choose task (or type new task title to create & assign)", a.taskPickerItems(false), func(it pickerItem) { a.runAction(actionID, map[string]any{"id": rec.ID, "taskId": it.id}) })
+			a.openPicker("Attach to task", "Choose task (or type new task title to create & assign)", a.taskPickerItems(false), func(it picker.Item) { a.runAction(actionID, map[string]any{"id": rec.ID, "taskId": it.ID}) })
 			a.enablePickerCreate("task")
 			return
 		}
@@ -1325,8 +1326,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		if !ok || rec.Kind != "pane" {
 			return
 		}
-		a.openPicker("Assign Task to "+rec.Title(), "Fuzzy search tasks (or type new task title to create & assign)", a.taskPickerItems(false), func(it pickerItem) {
-			a.runAction("pane.assign_task", map[string]any{"id": rec.ID, "taskId": it.id})
+		a.openPicker("Assign Task to "+rec.Title(), "Fuzzy search tasks (or type new task title to create & assign)", a.taskPickerItems(false), func(it picker.Item) {
+			a.runAction("pane.assign_task", map[string]any{"id": rec.ID, "taskId": it.ID})
 		})
 		a.enablePickerCreate("task")
 		return
@@ -1364,23 +1365,23 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 		pipes := a.ui.cache.pipelines
-		items := make([]pickerItem, 0, len(pipes))
+		items := make([]picker.Item, 0, len(pipes))
 		for _, p := range pipes {
 			steps := pipeline.LoadSteps(context.Background(), a.store, p)
-			items = append(items, pickerItem{
-				id:     p.ID,
-				label:  p.Title(),
-				badge:  fmt.Sprintf("%d steps", len(steps)),
-				detail: truncateTitle(p.StringProp("description"), 56),
-				color:  "cyan",
+			items = append(items, picker.Item{
+				ID:     p.ID,
+				Label:  p.Title(),
+				Badge:  fmt.Sprintf("%d steps", len(steps)),
+				Detail: truncateTitle(p.StringProp("description"), 56),
+				Color:  "cyan",
 			})
 		}
 		taskID := rec.ID
 		taskTitle := rec.Title()
-		a.openPicker("Run Pipeline on "+truncateTitle(taskTitle, 32), "Fuzzy search reusable pipelines (or type new name to create & run)", items, func(chosen pickerItem) {
-			a.pipeline.RunAsyncForTask(chosen.id, taskID)
+		a.openPicker("Run Pipeline on "+truncateTitle(taskTitle, 32), "Fuzzy search reusable pipelines (or type new name to create & run)", items, func(chosen picker.Item) {
+			a.pipeline.RunAsyncForTask(chosen.ID, taskID)
 			a.ui.page = pagePipelines
-			a.setStatus("Started "+chosen.label+" on "+truncateTitle(taskTitle, 28), false)
+			a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28), false)
 		})
 		a.enablePickerCreate("pipeline")
 		return
@@ -1507,7 +1508,7 @@ func (a *App) openRunShellDialog() {
 
 func (a *App) openStarredCommandsPicker() {
 	taskID, parentID, cwd := a.shellContextDefaults()
-	var items []pickerItem
+	var items []picker.Item
 	if a.store != nil {
 		if recs, err := a.store.List(context.Background(), domain.Query{Kind: "command", Limit: 500}); err == nil {
 			for _, rec := range recs {
@@ -1518,29 +1519,29 @@ func (a *App) openStarredCommandsPicker() {
 				if rcwd := strings.TrimSpace(rec.StringProp("cwd")); rcwd != "" {
 					detail += " · " + rcwd
 				}
-				items = append(items, pickerItem{
-					id:     rec.ID,
-					label:  "★ " + rec.Title(),
-					badge:  "zsh",
-					detail: detail,
-					color:  "emerald",
+				items = append(items, picker.Item{
+					ID:     rec.ID,
+					Label:  "★ " + rec.Title(),
+					Badge:  "zsh",
+					Detail: detail,
+					Color:  "emerald",
 				})
 			}
 		}
 	}
-	items = append(items, pickerItem{
-		id:     "__new__",
-		label:  "+ Save new CLI command…",
-		badge:  "new",
-		detail: "Create a saved CLI command (star with * to show here)",
-		color:  "cyan",
+	items = append(items, picker.Item{
+		ID:     "__new__",
+		Label:  "+ Save new CLI command…",
+		Badge:  "new",
+		Detail: "Create a saved CLI command (star with * to show here)",
+		Color:  "cyan",
 	})
 	hint := "Choose a starred command · Enter opens a new zsh shell & runs it"
 	if len(items) == 1 {
 		hint = "No starred CLI commands yet · Enter to save one (or star any command with *)"
 	}
-	a.openPicker("Starred CLI Commands", hint, items, func(chosen pickerItem) {
-		if chosen.id == "__new__" {
+	a.openPicker("Starred CLI Commands", hint, items, func(chosen picker.Item) {
+		if chosen.ID == "__new__" {
 			preset := map[string]any{"starred": true}
 			if taskID != "" {
 				preset["taskId"] = taskID
@@ -1551,7 +1552,7 @@ func (a *App) openStarredCommandsPicker() {
 			a.actionForm("command.create", preset)
 			return
 		}
-		callArgs := map[string]any{"id": chosen.id}
+		callArgs := map[string]any{"id": chosen.ID}
 		if taskID != "" {
 			callArgs["taskId"] = taskID
 		}
@@ -1561,7 +1562,7 @@ func (a *App) openStarredCommandsPicker() {
 		if cwd != "" {
 			callArgs["cwd"] = cwd
 		}
-		a.launchAndFocusShellPane("command.run", callArgs, strings.TrimPrefix(chosen.label, "★ "))
+		a.launchAndFocusShellPane("command.run", callArgs, strings.TrimPrefix(chosen.Label, "★ "))
 	})
 }
 func (a *App) runAction(actionID string, args map[string]any) error {
@@ -1945,15 +1946,15 @@ func (a *App) focusPaneLabel() string {
 	return "Focus -> Main (" + string(a.ui.page) + ")"
 }
 
-func (a *App) taskPickerItems(includeAll bool) []pickerItem {
-	var items []pickerItem
+func (a *App) taskPickerItems(includeAll bool) []picker.Item {
+	var items []picker.Item
 	if includeAll {
-		items = append(items, pickerItem{
-			id:     "",
-			label:  "All Workspaces (every pane)",
-			badge:  "ALL",
-			detail: fmt.Sprintf("%d live", len(a.mux.List())),
-			color:  "cyan",
+		items = append(items, picker.Item{
+			ID:     "",
+			Label:  "All Workspaces (every pane)",
+			Badge:  "ALL",
+			Detail: fmt.Sprintf("%d live", len(a.mux.List())),
+			Color:  "cyan",
 		})
 	}
 	for _, t := range a.ui.cache.tasks {
@@ -1966,88 +1967,88 @@ func (a *App) taskPickerItems(includeAll bool) []pickerItem {
 		if title == "" {
 			title = "(empty task)"
 		}
-		items = append(items, pickerItem{
-			id:     t.ID,
-			label:  indent + title,
-			badge:  strings.ToUpper(t.StringProp("priority")),
-			detail: t.StringProp("status"),
-			color:  t.StringProp("status"),
+		items = append(items, picker.Item{
+			ID:     t.ID,
+			Label:  indent + title,
+			Badge:  strings.ToUpper(t.StringProp("priority")),
+			Detail: t.StringProp("status"),
+			Color:  t.StringProp("status"),
 		})
 	}
 	return items
 }
 
 func (a *App) openTaskPickerForFeed() {
-	items := append([]pickerItem{{
-		id:     "",
-		label:  "None (no task)",
-		badge:  "NONE",
-		detail: "Send without linking a task (resets to none after submit)",
-		color:  "muted",
+	items := append([]picker.Item{{
+		ID:     "",
+		Label:  "None (no task)",
+		Badge:  "NONE",
+		Detail: "Send without linking a task (resets to none after submit)",
+		Color:  "muted",
 	}}, a.taskPickerItems(false)...)
-	a.openPicker("Pick Task for Prompt", "Choose None, pick a task, or type a new task title (resets after submit)", items, func(it pickerItem) {
-		a.composer.SetTask(it.id)
-		if it.id == "" {
+	a.openPicker("Pick Task for Prompt", "Choose None, pick a task, or type a new task title (resets after submit)", items, func(it picker.Item) {
+		a.composer.SetTask(it.ID)
+		if it.ID == "" {
 			a.setStatus("Feed task -> none", false)
 		} else {
-			a.setStatus("Feed task -> "+strings.TrimSpace(it.label), false)
+			a.setStatus("Feed task -> "+strings.TrimSpace(it.Label), false)
 		}
 	})
 	a.enablePickerCreate("task")
 }
 
 func (a *App) openTargetPickerForFeed() {
-	items := []pickerItem{{
-		id:     "",
-		label:  "New pane (spawn fresh agent session)",
-		badge:  "NEW",
-		detail: a.activeProfile().Title(),
-		color:  "emerald",
+	items := []picker.Item{{
+		ID:     "",
+		Label:  "New pane (spawn fresh agent session)",
+		Badge:  "NEW",
+		Detail: a.activeProfile().Title(),
+		Color:  "emerald",
 	}}
 	for _, p := range a.mux.List() {
-		items = append(items, pickerItem{
-			id:     p.ID,
-			label:  p.Title,
-			badge:  p.Status,
-			detail: a.taskTitleByID(p.TaskID),
-			color:  p.Status,
+		items = append(items, picker.Item{
+			ID:     p.ID,
+			Label:  p.Title,
+			Badge:  p.Status,
+			Detail: a.taskTitleByID(p.TaskID),
+			Color:  p.Status,
 		})
 	}
-	a.openPicker("Pick Target Pane (1 prompt)", "Fuzzy search live panes or type title to spawn & target (resets after send)", items, func(it pickerItem) {
-		a.composer.SetTarget(it.id)
-		if it.id == "" {
+	a.openPicker("Pick Target Pane (1 prompt)", "Fuzzy search live panes or type title to spawn & target (resets after send)", items, func(it picker.Item) {
+		a.composer.SetTarget(it.ID)
+		if it.ID == "" {
 			a.setStatus("Target -> New pane", false)
 		} else {
-			a.setStatus("Target -> "+it.label+" (1 prompt)", false)
+			a.setStatus("Target -> "+it.Label+" (1 prompt)", false)
 		}
 	})
 	a.enablePickerCreate("pane")
 }
 
 func (a *App) openProfilePickerForFeed() {
-	var items []pickerItem
+	var items []picker.Item
 	for _, p := range a.ui.cache.profiles {
-		items = append(items, pickerItem{
-			id:     p.ID,
-			label:  p.Title(),
-			badge:  p.StringProp("harness"),
-			detail: p.StringProp("effort") + " · " + p.StringProp("permissionMode"),
-			color:  "violet",
+		items = append(items, picker.Item{
+			ID:     p.ID,
+			Label:  p.Title(),
+			Badge:  p.StringProp("harness"),
+			Detail: p.StringProp("effort") + " · " + p.StringProp("permissionMode"),
+			Color:  "violet",
 		})
 	}
-	a.openPicker("Pick Model Profile", "Fuzzy search profiles", items, func(it pickerItem) {
-		a.composer.SetProfile(it.id)
-		a.setStatus("Profile -> "+it.label, false)
+	a.openPicker("Pick Model Profile", "Fuzzy search profiles", items, func(it picker.Item) {
+		a.composer.SetProfile(it.ID)
+		a.setStatus("Profile -> "+it.Label, false)
 	})
 }
 
 func (a *App) openWorkspacePicker() {
-	a.openPicker("Switch Agent Workspace", "Filter panes by Task (fuzzy search)", a.taskPickerItems(true), func(it pickerItem) {
-		a.tell(pageAgents, agents.Workspace(it.id))
-		if it.id == "" {
+	a.openPicker("Switch Agent Workspace", "Filter panes by Task (fuzzy search)", a.taskPickerItems(true), func(it picker.Item) {
+		a.tell(pageAgents, agents.Workspace(it.ID))
+		if it.ID == "" {
 			a.setStatus("Workspace -> All Panes", false)
 		} else {
-			a.setStatus("Workspace -> "+strings.TrimSpace(it.label), false)
+			a.setStatus("Workspace -> "+strings.TrimSpace(it.Label), false)
 		}
 	})
 }
@@ -2079,7 +2080,7 @@ func (a *App) openArtifactsPickerForFocused() {
 		return
 	}
 	byKey := map[string]domain.Record{}
-	var items []pickerItem
+	var items []picker.Item
 	for _, art := range arts {
 		key := art.Ref().String()
 		byKey[key] = art
@@ -2092,16 +2093,16 @@ func (a *App) openArtifactsPickerForFocused() {
 			detail = lang
 		}
 		icon, _, colName := a.nounStyle(art.Kind, a.ui.cache.palette)
-		items = append(items, pickerItem{
-			id:     key,
-			label:  art.Title(),
-			badge:  icon + " " + strings.ToUpper(art.Kind),
-			detail: detail,
-			color:  colName,
+		items = append(items, picker.Item{
+			ID:     key,
+			Label:  art.Title(),
+			Badge:  icon + " " + strings.ToUpper(art.Kind),
+			Detail: detail,
+			Color:  colName,
 		})
 	}
-	a.openPicker("Artifacts · "+truncateTitle(scopeLabel, 32), "Enter to open / answer / copy / inspect", items, func(chosen pickerItem) {
-		art, found := byKey[chosen.id]
+	a.openPicker("Artifacts · "+truncateTitle(scopeLabel, 32), "Enter to open / answer / copy / inspect", items, func(chosen picker.Item) {
+		art, found := byKey[chosen.ID]
 		if !found {
 			return
 		}

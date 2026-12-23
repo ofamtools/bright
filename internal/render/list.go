@@ -60,3 +60,29 @@ func (s *Screen) DrawFilterChip(x, y, maxX int, label string, active bool, pal P
 	}
 	return s.DrawBadge(x, y, maxX, label, pal.Muted, pal.Surface, false) + 1
 }
+
+// DrawModalPreview draws a separated detail pane at the bottom of a modal.
+func (s *Screen) DrawModalPreview(x, y, w, h int, heading string, lines []string, pal Palette) {
+	if h < 2 || w < 10 {
+		return
+	}
+	s.DrawHLine(x, y, w, pal.Border, pal.Surface)
+	if heading != "" {
+		s.DrawTruncated(x+1, y, max(w-2, 4), " "+heading+" ", pal.Blue, pal.Surface, vt.AttrBold)
+	}
+	avail := h - 1
+	for i := 0; i < avail && i < len(lines); i++ {
+		fg := pal.TextDim
+		var attrs vt.Attr
+		if i == 0 {
+			fg = pal.Text
+			attrs = vt.AttrBold
+		}
+		line := lines[i]
+		if i == avail-1 && len(lines) > avail {
+			more := fmt.Sprintf(" (+%d more lines)", len(lines)-avail)
+			line = Truncate(line, max(w-len(more), 4)) + more
+		}
+		s.DrawTruncated(x, y+1+i, w, line, fg, pal.Surface, attrs)
+	}
+}

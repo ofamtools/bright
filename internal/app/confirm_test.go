@@ -152,8 +152,8 @@ func TestDeleteOpensConfirmDialogArchivesAndSupportsUndoAndRestore(t *testing.T)
 
 	// 8. `record.restore` opens archived records picker and restores on Enter!
 	a.executeBoundAction("record.restore", nil)
-	if a.ui.overlay != overlayPicker || a.ui.picker == nil || len(a.ui.picker.items) != 1 {
-		t.Fatalf("expected restore picker with 1 archived item, got overlay=%s picker=%+v", a.ui.overlay, a.ui.picker)
+	if a.ui.overlay != overlayPicker || !a.dialogOpen() || len(pickerItems(a)) != 1 {
+		t.Fatalf("expected restore picker with 1 archived item, got overlay=%s picker=%+v", a.ui.overlay, pickerItems(a))
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	restored, _ = st.Get(ctx, tk.Ref())

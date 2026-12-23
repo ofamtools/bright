@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/textedit"
 	"bright/internal/vt"
@@ -55,7 +56,7 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 	if fresh, err := a.store.Get(context.Background(), rec.Ref()); err == nil {
 		rec = fresh
 	}
-	items := make([]pickerItem, 0, len(a.ui.cache.projects))
+	items := make([]picker.Item, 0, len(a.ui.cache.projects))
 	for _, proj := range a.ui.cache.projects {
 		icon, _, colName := a.projectVisual(proj, a.ui.cache.palette)
 		detail := proj.StringProp("description")
@@ -66,12 +67,12 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 				detail = "◐ theme: " + th
 			}
 		}
-		items = append(items, pickerItem{
-			id:     proj.ID,
-			label:  icon + " " + proj.Title(),
-			badge:  fmt.Sprintf("%d", len(a.ui.cache.projectSet[proj.ID])),
-			detail: truncateTitle(detail, 46),
-			color:  colName,
+		items = append(items, picker.Item{
+			ID:     proj.ID,
+			Label:  icon + " " + proj.Title(),
+			Badge:  fmt.Sprintf("%d", len(a.ui.cache.projectSet[proj.ID])),
+			Detail: truncateTitle(detail, 46),
+			Color:  colName,
 		})
 	}
 	sel := map[string]bool{}
@@ -108,12 +109,12 @@ func (a *App) openProjectAssignPicker(rec domain.Record) {
 // openProjectFilterPicker opens the global project filter picker (`g @`) to scope views
 // to one project and apply its associated theme (when ui.project_theme is enabled).
 func (a *App) openProjectFilterPicker() {
-	items := []pickerItem{{
-		id:     "",
-		label:  "All projects (clear project filter)",
-		badge:  "ALL",
-		detail: "Show everything across all projects",
-		color:  "cyan",
+	items := []picker.Item{{
+		ID:     "",
+		Label:  "All projects (clear project filter)",
+		Badge:  "ALL",
+		Detail: "Show everything across all projects",
+		Color:  "cyan",
 	}}
 	for _, proj := range a.ui.cache.projects {
 		icon, _, colName := a.projectVisual(proj, a.ui.cache.palette)
@@ -124,24 +125,24 @@ func (a *App) openProjectFilterPicker() {
 		if desc := proj.StringProp("description"); desc != "" {
 			detail += " · " + desc
 		}
-		items = append(items, pickerItem{
-			id:     proj.ID,
-			label:  icon + " " + proj.Title(),
-			badge:  cmp.Or(proj.StringProp("status"), "active"),
-			detail: truncateTitle(detail, 50),
-			color:  colName,
+		items = append(items, picker.Item{
+			ID:     proj.ID,
+			Label:  icon + " " + proj.Title(),
+			Badge:  cmp.Or(proj.StringProp("status"), "active"),
+			Detail: truncateTitle(detail, 50),
+			Color:  colName,
 		})
 	}
-	a.openPicker("Filter Views by Project", "Fuzzy search projects (Enter scopes views & applies project theme)", items, func(chosen pickerItem) {
-		a.ui.activeProjectFilter = chosen.id
+	a.openPicker("Filter Views by Project", "Fuzzy search projects (Enter scopes views & applies project theme)", items, func(chosen picker.Item) {
+		a.ui.activeProjectFilter = chosen.ID
 		a.reloadCache()
-		if chosen.id == "" {
+		if chosen.ID == "" {
 			a.setStatus("Project filter cleared", false)
-		} else if proj, ok := a.projectByID(chosen.id); ok {
+		} else if proj, ok := a.projectByID(chosen.ID); ok {
 			icon, _, _ := a.projectVisual(proj, a.ui.cache.palette)
 			a.setStatus("Scoped to "+icon+" "+proj.Title()+" (press g @ to clear)", false)
 		} else {
-			a.setStatus("Scoped to project "+chosen.id, false)
+			a.setStatus("Scoped to project "+chosen.ID, false)
 		}
 	})
 }
@@ -168,7 +169,7 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 	}
 
 	var title string
-	var items []pickerItem
+	var items []picker.Item
 	sel := map[string]bool{}
 
 	switch rec.Kind {
@@ -206,21 +207,21 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 			if th := proj.StringProp("themeId"); th != "" {
 				detail = "project · ◐ " + th
 			}
-			items = append(items, pickerItem{
-				id:     proj.Ref().String(),
-				label:  icon + " " + proj.Title(),
-				badge:  "PROJECT",
-				detail: detail,
-				color:  colName,
+			items = append(items, picker.Item{
+				ID:     proj.Ref().String(),
+				Label:  icon + " " + proj.Title(),
+				Badge:  "PROJECT",
+				Detail: detail,
+				Color:  colName,
 			})
 		}
 		for _, tk := range a.ui.cache.taskTree {
-			items = append(items, pickerItem{
-				id:     tk.Ref().String(),
-				label:  "◆ " + tk.Title(),
-				badge:  "TASK",
-				detail: cmp.Or(tk.StringProp("status"), "todo") + " · " + cmp.Or(tk.StringProp("priority"), "p1"),
-				color:  "amber",
+			items = append(items, picker.Item{
+				ID:     tk.Ref().String(),
+				Label:  "◆ " + tk.Title(),
+				Badge:  "TASK",
+				Detail: cmp.Or(tk.StringProp("status"), "todo") + " · " + cmp.Or(tk.StringProp("priority"), "p1"),
+				Color:  "amber",
 			})
 		}
 		for _, proj := range a.projectsForRecord(rec.Ref()) {
@@ -265,28 +266,28 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 }
 
 func (a *App) openContextTargetChooser() {
-	var items []pickerItem
+	var items []picker.Item
 	for _, proj := range a.ui.cache.projects {
 		icon, _, colName := a.projectVisual(proj, a.ui.cache.palette)
-		items = append(items, pickerItem{
-			id:     proj.Ref().String(),
-			label:  icon + " " + proj.Title(),
-			badge:  "PROJECT",
-			detail: fmt.Sprintf("%d item(s)", len(a.ui.cache.projectSet[proj.ID])),
-			color:  colName,
+		items = append(items, picker.Item{
+			ID:     proj.Ref().String(),
+			Label:  icon + " " + proj.Title(),
+			Badge:  "PROJECT",
+			Detail: fmt.Sprintf("%d item(s)", len(a.ui.cache.projectSet[proj.ID])),
+			Color:  colName,
 		})
 	}
 	for _, tk := range a.ui.cache.taskTree {
-		items = append(items, pickerItem{
-			id:     tk.Ref().String(),
-			label:  "◆ " + tk.Title(),
-			badge:  "TASK",
-			detail: cmp.Or(tk.StringProp("status"), "todo"),
-			color:  "amber",
+		items = append(items, picker.Item{
+			ID:     tk.Ref().String(),
+			Label:  "◆ " + tk.Title(),
+			Badge:  "TASK",
+			Detail: cmp.Or(tk.StringProp("status"), "todo"),
+			Color:  "amber",
 		})
 	}
-	a.openPicker("Attach Context to Project or Task", "Choose target project or task (or create a new one)", items, func(chosen pickerItem) {
-		k, id, ok := strings.Cut(chosen.id, ":")
+	a.openPicker("Attach Context to Project or Task", "Choose target project or task (or create a new one)", items, func(chosen picker.Item) {
+		k, id, ok := strings.Cut(chosen.ID, ":")
 		if !ok {
 			return
 		}
@@ -309,7 +310,7 @@ func (a *App) allContextRecords() []domain.Record {
 	return out
 }
 
-func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []pickerItem {
+func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.Item {
 	ctx := context.Background()
 	showArchived := a.settingBool("ui.show_archived", false)
 	kinds := []string{"page", "link", "document", "pr", "snippet", "video", "question", "slack_message"}
@@ -331,16 +332,16 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []pickerI
 		}
 		return strings.ToLower(recs[i].Title()) < strings.ToLower(recs[j].Title())
 	})
-	items := make([]pickerItem, 0, len(recs))
+	items := make([]picker.Item, 0, len(recs))
 	for _, r := range recs {
 		icon, _, colName := a.nounStyle(r.Kind, a.ui.cache.palette)
 		detail := cmp.Or(r.StringProp("url"), r.StringProp("path"), r.StringProp("language"), r.StringProp("status"))
-		items = append(items, pickerItem{
-			id:     r.Ref().String(),
-			label:  r.Title(),
-			badge:  icon + " " + strings.ToUpper(r.Kind),
-			detail: truncateTitle(detail, 46),
-			color:  colName,
+		items = append(items, picker.Item{
+			ID:     r.Ref().String(),
+			Label:  r.Title(),
+			Badge:  icon + " " + strings.ToUpper(r.Kind),
+			Detail: truncateTitle(detail, 46),
+			Color:  colName,
 		})
 	}
 	return items

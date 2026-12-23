@@ -14,6 +14,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/config"
 	"bright/internal/page/data"
+	"bright/internal/page/picker"
 	"bright/internal/pipeline"
 	"bright/internal/store"
 	"bright/internal/vt"
@@ -239,7 +240,7 @@ func (h *uiHarness) childOpen() bool {
 	return u.overlay == overlayPicker || (u.overlay == overlayForm && u.form != nil && u.form.dropdown != nil)
 }
 
-func (h *uiHarness) choices() []pickerItem {
+func (h *uiHarness) choices() []picker.Item {
 	h.t.Helper()
 	if !h.childOpen() {
 		h.t.Fatalf("want a fuzzy picker, got overlay=%q status=%q", h.a.ui.overlay, h.a.ui.statusMsg)
@@ -254,10 +255,10 @@ func (h *uiHarness) wantChoice(label string) {
 	h.t.Helper()
 	var have []string
 	for _, it := range h.choices() {
-		if strings.Contains(it.label, label) {
+		if strings.Contains(it.Label, label) {
 			return
 		}
-		have = append(have, it.label)
+		have = append(have, it.Label)
 	}
 	h.t.Fatalf("picker does not offer %q, only %q", label, have)
 }
@@ -268,7 +269,7 @@ func (h *uiHarness) choose(filter, want string) {
 	h.choices()
 	h.text(filter)
 	got := h.choices()
-	if len(got) == 0 || !strings.Contains(got[0].label, want) {
+	if len(got) == 0 || !strings.Contains(got[0].Label, want) {
 		h.t.Fatalf("typing %q must select %q, got %+v", filter, want, got)
 	}
 	h.press("enter")
@@ -704,8 +705,8 @@ func TestPickerWithoutMatchesIsSafe(t *testing.T) {
 func TestTaskPickerBadgeIsNotAnID(t *testing.T) {
 	h := newUI(t)
 	for _, it := range h.a.taskPickerItems(false) {
-		if it.badge == it.id {
-			t.Fatalf("task %q leads with its raw ID", it.label)
+		if it.Badge == it.ID {
+			t.Fatalf("task %q leads with its raw ID", it.Label)
 		}
 	}
 }

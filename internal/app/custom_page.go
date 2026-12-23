@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/picker"
 )
 
 func (a *App) customPagesList() []domain.Record {
@@ -58,7 +59,7 @@ func (a *App) openCustomPage(pageIDStr string) {
 
 func (a *App) openCustomPagesPicker() {
 	pages := a.customPagesList()
-	items := make([]pickerItem, 0, len(pages)+1)
+	items := make([]picker.Item, 0, len(pages)+1)
 	for _, p := range pages {
 		badge := cmp.Or(p.StringProp("pageKind"), "markdown")
 		if p.BoolProp("pinned") {
@@ -74,31 +75,31 @@ func (a *App) openCustomPagesPicker() {
 				detail = p.ID
 			}
 		}
-		items = append(items, pickerItem{
-			id:     p.ID,
-			label:  "▤ " + p.Title(),
-			badge:  badge,
-			detail: truncateTitle(detail, 48),
-			color:  "violet",
+		items = append(items, picker.Item{
+			ID:     p.ID,
+			Label:  "▤ " + p.Title(),
+			Badge:  badge,
+			Detail: truncateTitle(detail, 48),
+			Color:  "violet",
 		})
 	}
-	items = append(items, pickerItem{
-		id:     "__new_page__",
-		label:  "+ Create new custom page…",
-		badge:  "new",
-		detail: "Create a Markdown or JSON blocks page",
-		color:  "emerald",
+	items = append(items, picker.Item{
+		ID:     "__new_page__",
+		Label:  "+ Create new custom page…",
+		Badge:  "new",
+		Detail: "Create a Markdown or JSON blocks page",
+		Color:  "emerald",
 	})
 	hint := "Choose a custom page (Enter open · ctrl+s/alt+n quick create)"
 	if len(pages) == 0 {
 		hint = "No custom pages yet · Enter to create one, or let agents publish via `bright page create`"
 	}
-	a.openPicker("Custom Pages (g v)", hint, items, func(it pickerItem) {
-		if it.id == "__new_page__" {
+	a.openPicker("Custom Pages (g v)", hint, items, func(it picker.Item) {
+		if it.ID == "__new_page__" {
 			a.createForm("page")
 			return
 		}
-		a.openCustomPage(it.id)
+		a.openCustomPage(it.ID)
 	})
 	a.enablePickerCreate("page")
 }

@@ -248,7 +248,7 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 
 	// Fuzzy query "aou" matches "Alpha Outliner" as subsequence
 	typeText(a, "aou")
-	if items := a.filteredPickerItems(); len(items) == 0 || !strings.Contains(items[0].label, "Alpha Outliner") {
+	if items := a.filteredPickerItems(); len(items) == 0 || !strings.Contains(items[0].Label, "Alpha Outliner") {
 		t.Fatalf("fuzzy mode must match 'aou' -> Alpha Outliner, got %+v", items)
 	}
 	var sink bytes.Buffer
@@ -265,8 +265,9 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 	if items := a.filteredPickerItems(); len(items) != 0 {
 		t.Fatalf("substring mode must NOT fuzzy-match 'aou', got %+v", items)
 	}
-	a.ui.overlayBuf.Set("outlin")
-	if items := a.filteredPickerItems(); len(items) != 1 || !strings.Contains(items[0].label, "Alpha Outliner") {
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+	typeText(a, "outlin")
+	if items := a.filteredPickerItems(); len(items) != 1 || !strings.Contains(items[0].Label, "Alpha Outliner") {
 		t.Fatalf("substring mode must match literal 'outlin', got %+v", items)
 	}
 	sink.Reset()
@@ -280,12 +281,14 @@ func TestModalThreeModeFilteringFuzzySubstringRegex(t *testing.T) {
 	if a.activeModalFilterMode() != filterModeRegex {
 		t.Fatalf("second ctrl+r must switch to regex mode, got %q", a.activeModalFilterMode())
 	}
-	a.ui.overlayBuf.Set("gamma\\s+\\d+")
-	if items := a.filteredPickerItems(); len(items) != 1 || !strings.Contains(items[0].label, "Gamma 42") {
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+	typeText(a, "gamma\\s+\\d+")
+	if items := a.filteredPickerItems(); len(items) != 1 || !strings.Contains(items[0].Label, "Gamma 42") {
 		t.Fatalf("regex mode must match 'gamma\\s+\\d+' -> Gamma 42, got %+v", items)
 	}
 	// Invalid regex must not panic, returns 0 hits, and renders REGEX! badge
-	a.ui.overlayBuf.Set("[unclosed")
+	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
+	typeText(a, "[unclosed")
 	if items := a.filteredPickerItems(); len(items) != 0 {
 		t.Fatalf("invalid regex must return 0 matches, got %+v", items)
 	}

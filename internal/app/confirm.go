@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page/confirm"
+	"bright/internal/page/picker"
 )
 
 // confirmOrRunAction gates every destructive catalog action behind the single
@@ -191,7 +192,7 @@ func (a *App) openRestorePicker() {
 		a.setStatus("No archived records to restore", false)
 		return
 	}
-	items := make([]pickerItem, 0, len(recs))
+	items := make([]picker.Item, 0, len(recs))
 	for _, rec := range recs {
 		prop := a.schemaFor(rec.Kind).EffectiveLabelProp()
 		detail := rec.StringProp("archivedAt")
@@ -199,16 +200,16 @@ func (a *App) openRestorePicker() {
 			detail = "archived " + detail
 		}
 		_, _, col := a.nounStyle(rec.Kind, a.ui.cache.palette)
-		items = append(items, pickerItem{
-			id:     rec.Kind + "\x00" + rec.ID,
-			label:  recordLabel(rec, prop),
-			badge:  rec.Kind,
-			detail: detail,
-			color:  col,
+		items = append(items, picker.Item{
+			ID:     rec.Kind + "\x00" + rec.ID,
+			Label:  recordLabel(rec, prop),
+			Badge:  rec.Kind,
+			Detail: detail,
+			Color:  col,
 		})
 	}
-	a.openPicker("Restore Archived Record", "Fuzzy search archived records (Enter to restore)", items, func(chosen pickerItem) {
-		kind, id, ok := strings.Cut(chosen.id, "\x00")
+	a.openPicker("Restore Archived Record", "Fuzzy search archived records (Enter to restore)", items, func(chosen picker.Item) {
+		kind, id, ok := strings.Cut(chosen.ID, "\x00")
 		if !ok || kind == "" || id == "" {
 			return
 		}

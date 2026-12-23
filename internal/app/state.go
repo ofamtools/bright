@@ -74,28 +74,6 @@ type navEntry struct {
 	showRef domain.Ref
 }
 
-type pickerItem struct {
-	id     string
-	label  string
-	detail string
-	badge  string
-	color  string
-}
-
-type pickerDialog struct {
-	title           string
-	hint            string
-	items           []pickerItem
-	onSelect        func(item pickerItem)
-	nested          bool
-	parent          *pickerDialog
-	parentQ         string
-	parentIx        int
-	canDrill        bool
-	createKinds     []string
-	createRefFormat bool
-}
-
 type dataCache struct {
 	dotRecords     map[domain.Ref]domain.Record
 	dotRels        []domain.Relation
@@ -188,7 +166,6 @@ type uiState struct {
 	overlayBuf    *textedit.Buffer
 	overlayIdx    int
 	overlayInsert bool
-	picker        *pickerDialog
 	form          *recordForm
 	draft         *formDraft
 

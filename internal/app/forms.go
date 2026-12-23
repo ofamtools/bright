@@ -10,6 +10,7 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page/picker"
 	"bright/internal/page/questions"
 	"bright/internal/render"
 	"bright/internal/textedit"
@@ -93,20 +94,20 @@ func (a *App) answerQuestion(rec domain.Record) {
 	custom := func() {
 		a.openInputDialogWithContext(title, details, "Enter answer (g q opens the grouped Questions page)", rec.StringProp("answer"), send)
 	}
-	var items []pickerItem
+	var items []picker.Item
 	for _, s := range extractStringSlice(rec.Props["choices"]) {
-		items = append(items, pickerItem{id: s, label: s, detail: details})
+		items = append(items, picker.Item{ID: s, Label: s, Detail: details})
 	}
 	if len(items) == 0 {
 		custom()
 		return
 	}
-	items = append(items, pickerItem{label: "✎ Custom answer…", detail: "Type a freeform response"})
-	a.openPicker(title, "Select an answer", items, func(it pickerItem) {
-		if it.id == "" {
+	items = append(items, picker.Item{Label: "✎ Custom answer…", Detail: "Type a freeform response"})
+	a.openPicker(title, "Select an answer", items, func(it picker.Item) {
+		if it.ID == "" {
 			custom()
 		} else {
-			send(it.id)
+			send(it.ID)
 		}
 	})
 }
@@ -128,7 +129,7 @@ func (a *App) paletteAction(sp catalog.ActionSpec) {
 func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, ok bool) {
 	a.ui.overlayInsert = false
 	if sp.ID == "record.create" {
-		a.openPicker(sp.Title, "Choose noun", a.referenceItems("noun", true), func(it pickerItem) { a.createForm(it.id) })
+		a.openPicker(sp.Title, "Choose noun", a.referenceItems("noun", true), func(it picker.Item) { a.createForm(it.ID) })
 		return
 	}
 	if sp.ID == "record.restore" {
@@ -170,9 +171,9 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 }
 
 func (a *App) pickRecord() {
-	a.openDrillPicker("Edit record", "Choose noun (l/enter open)", a.referenceItems("noun", true), func(noun pickerItem) {
-		a.pushPicker(noun.label, "Choose record (h back to nouns)", a.referenceItems(noun.id, true), false, a.ui.overlayInsert, func(it pickerItem) {
-			rec, err := a.store.Get(context.Background(), domain.Ref{Kind: noun.id, ID: it.id})
+	a.openDrillPicker("Edit record", "Choose noun (l/enter open)", a.referenceItems("noun", true), func(noun picker.Item) {
+		a.pushPicker(noun.Label, "Choose record (h back to nouns)", a.referenceItems(noun.ID, true), false, a.ui.overlayInsert, func(it picker.Item) {
+			rec, err := a.store.Get(context.Background(), domain.Ref{Kind: noun.ID, ID: it.ID})
 			if err != nil {
 				a.setStatus(err.Error(), true)
 				return
@@ -182,7 +183,7 @@ func (a *App) pickRecord() {
 	})
 }
 
-func (a *App) referenceItems(kind string, required bool) []pickerItem {
+func (a *App) referenceItems(kind string, required bool) []picker.Item {
 	if kind == "" {
 		return nil
 	}
@@ -196,7 +197,7 @@ func (a *App) referenceItems(kind string, required bool) []pickerItem {
 
 // Title already prefers title. Other label properties take precedence
 // even if the record also has an unrelated title.
-func (a *App) labelChoices(kind string, items []pickerItem) {
+func (a *App) labelChoices(kind string, items []picker.Item) {
 	prop := a.schemaFor(kind).EffectiveLabelProp()
 	if prop == "title" {
 		return
@@ -209,8 +210,8 @@ func (a *App) labelChoices(kind string, items []pickerItem) {
 		a.ui.cache.labels[r.Ref()] = recordLabel(r, prop)
 	}
 	for i, it := range items {
-		if label := a.ui.cache.labels[domain.Ref{Kind: kind, ID: it.id}]; label != "" {
-			items[i].label = label
+		if label := a.ui.cache.labels[domain.Ref{Kind: kind, ID: it.ID}]; label != "" {
+			items[i].Label = label
 		}
 	}
 }
@@ -309,8 +310,8 @@ func (a *App) actionForm(id string, args map[string]any) {
 		f := fields[0]
 		switch f.propType {
 		case domain.PropRef, domain.PropEnum, domain.PropBool:
-			a.openPicker(sp.Title, "Choose "+f.name, a.fieldItems(f, d.required[f.name]), func(it pickerItem) {
-				var v any = it.id
+			a.openPicker(sp.Title, "Choose "+f.name, a.fieldItems(f, d.required[f.name]), func(it picker.Item) {
+				var v any = it.ID
 				if f.propType == domain.PropBool {
 					v = formFieldBool(v)
 				}
@@ -325,7 +326,7 @@ func (a *App) actionForm(id string, args map[string]any) {
 	a.beginDraft(sp.Title, fields, d)
 }
 
-func (a *App) fieldItems(f formField, required bool) []pickerItem {
+func (a *App) fieldItems(f formField, required bool) []picker.Item {
 	if f.propType == domain.PropRef {
 		return a.referenceItems(f.targetKind, required)
 	}
@@ -333,9 +334,9 @@ func (a *App) fieldItems(f formField, required bool) []pickerItem {
 	if f.propType == domain.PropBool {
 		options = []string{"true", "false"}
 	}
-	var items []pickerItem
+	var items []picker.Item
 	for _, s := range options {
-		items = append(items, pickerItem{id: s, label: s})
+		items = append(items, picker.Item{ID: s, Label: s})
 	}
 	return items
 }
@@ -377,15 +378,6 @@ func (a *App) submitDraft() {
 		a.ui.draft = d
 		a.ui.overlay = overlayForm
 	}
-}
-
-func (a *App) closePicker() {
-	a.ui.overlay = overlayNone
-	if a.ui.picker.nested {
-		a.ui.overlay = overlayForm
-	}
-	a.ui.picker = nil
-	a.ui.overlayInsert = false
 }
 
 func (a *App) setField(v any) {
@@ -498,8 +490,7 @@ func (a *App) structuredKey(k keymap.Key) {
 					return
 				}
 				items := a.fieldItems(field, d.required[field.name])
-				a.openPicker(field.label, "Choose value", items, func(it pickerItem) { a.setField(it.id) })
-				a.ui.picker.nested = true
+				a.openNestedPicker(field.label, "Choose value", items, func(it picker.Item) { a.setField(it.ID) })
 				if field.propType == domain.PropRef && field.targetKind != "" {
 					a.enablePickerCreate(field.targetKind)
 				}
@@ -513,7 +504,7 @@ func (a *App) structuredKey(k keymap.Key) {
 	}
 	a.handleFormKey(k)
 	if f.dropdown != nil && field.propType == domain.PropRef {
-		f.dropdown.relabelItems(func(items []pickerItem) { a.labelChoices(field.targetKind, items) })
+		f.dropdown.relabelItems(func(items []picker.Item) { a.labelChoices(field.targetKind, items) })
 	}
 }
 
@@ -600,7 +591,7 @@ func (a *App) editEntries(field formField) {
 		list = []any{}
 	}
 	var keys []string
-	var items []pickerItem
+	var items []picker.Item
 	switch v := field.value.(type) {
 	case []any:
 		list = append([]any{}, v...)
@@ -616,40 +607,39 @@ func (a *App) editEntries(field formField) {
 		}
 		sort.Strings(keys)
 		for _, key := range keys {
-			items = append(items, pickerItem{id: key, label: key, detail: summary(obj[key])})
+			items = append(items, picker.Item{ID: key, Label: key, Detail: summary(obj[key])})
 		}
 	}
 	for i, v := range list {
-		items = append(items, pickerItem{id: strconv.Itoa(i), label: summary(v)})
+		items = append(items, picker.Item{ID: strconv.Itoa(i), Label: summary(v)})
 	}
 	existing := items
-	items = append(items, pickerItem{label: "+ Add entry…", badge: "add"})
+	items = append(items, picker.Item{Label: "+ Add entry…", Badge: "add"})
 	if len(existing) > 0 {
-		items = append(items, pickerItem{label: "✕ Remove entry…", badge: "remove"})
+		items = append(items, picker.Item{Label: "✕ Remove entry…", Badge: "remove"})
 	}
-	a.openPicker(field.label, "Choose an entry", items, func(it pickerItem) {
-		if it.badge == "remove" {
-			a.openPicker(field.label, "Remove entry", existing, func(remove pickerItem) {
+	a.openNestedPicker(field.label, "Choose an entry", items, func(it picker.Item) {
+		if it.Badge == "remove" {
+			a.openNestedPicker(field.label, "Remove entry", existing, func(remove picker.Item) {
 				if list != nil {
-					i, _ := strconv.Atoi(remove.id)
+					i, _ := strconv.Atoi(remove.ID)
 					a.setField(append(list[:i], list[i+1:]...))
 				} else {
-					delete(obj, remove.id)
+					delete(obj, remove.ID)
 					a.setField(obj)
 				}
 			})
-			a.ui.picker.nested = true
 			return
 		}
 		var fields []formField
 		d := &formDraft{}
-		value := obj[it.id]
+		value := obj[it.ID]
 		idx := len(list)
 		if list == nil {
-			fields = append(fields, textField("key", "Key", it.id))
+			fields = append(fields, textField("key", "Key", it.ID))
 			d.required = map[string]bool{"key": true}
-		} else if it.badge != "add" {
-			idx, _ = strconv.Atoi(it.id)
+		} else if it.Badge != "add" {
+			idx, _ = strconv.Atoi(it.ID)
 			value = list[idx]
 		}
 		val := textField("value", "Value", value)
@@ -670,14 +660,13 @@ func (a *App) editEntries(field formField) {
 				}
 				a.setField(list)
 			} else {
-				delete(obj, it.id)
+				delete(obj, it.ID)
 				obj[domain.FormatValue(v["key"])] = next
 				a.setField(obj)
 			}
 		}
 		a.beginDraft("Entry", fields, d)
 	})
-	a.ui.picker.nested = true
 }
 
 func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDropdown) {
@@ -731,20 +720,20 @@ func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDrop
 			}
 			cx := x + 1
 			if dd.isMultiSelect() {
-				if dd.isSelected(it.id) {
+				if dd.isSelected(it.ID) {
 					cx = a.screen.DrawText(cx, y, 4, "[✓] ", pal.Emerald, bg, vt.AttrBold)
 				} else {
 					cx = a.screen.DrawText(cx, y, 4, "[ ] ", pal.Muted, bg, 0)
 				}
-			} else if dd.isSelected(it.id) {
+			} else if dd.isSelected(it.ID) {
 				cx = a.screen.DrawText(cx, y, 3, "● ", pal.Emerald, bg, vt.AttrBold)
 			} else {
 				cx = a.screen.DrawText(cx, y, 3, "○ ", pal.Muted, bg, 0)
 			}
 			lblW := min(44, max(24, iw/2))
-			cx = a.screen.DrawTruncated(cx, y, lblW, it.label, pal.Text, bg, vt.AttrBold) + 1
-			if it.detail != "" && cx < x+iw-4 {
-				a.screen.DrawTruncated(cx, y, x+iw-cx, it.detail, pal.Muted, bg, 0)
+			cx = a.screen.DrawTruncated(cx, y, lblW, it.Label, pal.Text, bg, vt.AttrBold) + 1
+			if it.Detail != "" && cx < x+iw-4 {
+				a.screen.DrawTruncated(cx, y, x+iw-cx, it.Detail, pal.Muted, bg, 0)
 			}
 			y++
 		}
@@ -753,9 +742,9 @@ func (a *App) drawFormDropdown(box render.Rect, pal render.Palette, dd *formDrop
 	if previewH > 0 {
 		it := items[cur]
 		var plines []string
-		plines = append(plines, wrapMultiline(it.label, iw)...)
-		if it.detail != "" {
-			plines = append(plines, wrapMultiline(it.detail, iw)...)
+		plines = append(plines, wrapMultiline(it.Label, iw)...)
+		if it.Detail != "" {
+			plines = append(plines, wrapMultiline(it.Detail, iw)...)
 		}
 		a.drawModalPreview(x, footerY-previewH, iw, previewH, "OPTION", plines, pal)
 	}

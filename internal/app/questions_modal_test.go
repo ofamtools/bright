@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/signals"
 )
@@ -93,9 +94,9 @@ func TestPickerModalShowsFullDetailInPreviewPane(t *testing.T) {
 	h := newUI(t)
 	h.a.screen.Resize(140, 44)
 	fullDetail := "Detailed explanation that exceeds 18 characters and must remain completely viewable in the modal preview pane"
-	h.a.openPicker("Long Option Picker", "Select option", []pickerItem{
-		{id: "opt-1", label: "Primary Architecture Strategy With Full Context", badge: "arch", detail: fullDetail, color: "cyan"},
-	}, func(pickerItem) {})
+	h.a.openPicker("Long Option Picker", "Select option", []picker.Item{
+		{ID: "opt-1", Label: "Primary Architecture Strategy With Full Context", Badge: "arch", Detail: fullDetail, Color: "cyan"},
+	}, func(picker.Item) {})
 
 	frame := h.screen()
 	for _, want := range []string{

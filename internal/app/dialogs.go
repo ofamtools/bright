@@ -5,6 +5,7 @@ import (
 
 	"bright/internal/page"
 	"bright/internal/page/input"
+	"bright/internal/page/picker"
 	"bright/internal/render"
 )
 
@@ -99,6 +100,11 @@ func (a *App) tellModal(in page.Intent) {
 func (a *App) closeModal() {
 	if a.dialogOpen() {
 		a.ui.overlay = a.hosted.popDialog()
+		if f, ok := a.dialogFacts(); ok {
+			a.ui.overlayInsert = f.Editing
+		} else if a.ui.overlay == overlayNone {
+			a.ui.overlayInsert = false
+		}
 	} else {
 		a.ui.overlay = overlayNone
 		a.ui.overlayInsert = false
@@ -152,4 +158,75 @@ func (a *App) keepPrompt(text string) {
 		a.recordPromptHistory(text)
 		a.saveComposerDraft()
 	}
+}
+
+func (a *App) openPicker(title, hint string, items []picker.Item, onSelect func(picker.Item)) {
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, false, false, onSelect)
+}
+
+func (a *App) openNestedPicker(title, hint string, items []picker.Item, onSelect func(picker.Item)) {
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, Insert: true}, true, false, onSelect)
+}
+
+func (a *App) openDrillPicker(title, hint string, items []picker.Item, onDrill func(picker.Item)) {
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: true, Insert: true}, false, false, onDrill)
+}
+
+func (a *App) pushPicker(title, hint string, items []picker.Item, canDrill, keepInsert bool, onSelect func(picker.Item)) {
+	a.openPickerWith(picker.Ask{Title: title, Hint: hint, Items: items, CanDrill: canDrill, HasParent: true, Insert: keepInsert}, false, false, onSelect)
+}
+
+func (a *App) openPickerWith(ask picker.Ask, nested, popOne bool, onSelect func(picker.Item)) {
+	if !ask.HasParent {
+		for a.ui.overlay == overlayPicker && a.dialogOpen() {
+			a.closeModal()
+		}
+	}
+	a.openDialog(overlayPicker, picker.Spec(ask), func(answer any) {
+		switch answer := answer.(type) {
+		case picker.Closed:
+			a.closePickerStack(nested)
+		case picker.Back:
+			a.tellModal(page.Command{Name: "normal"})
+		case picker.Drilled:
+			a.ui.overlayInsert = answer.Insert
+			if onSelect != nil {
+				onSelect(answer.Item)
+			}
+		case picker.Picked:
+			if popOne {
+				a.closeModal()
+			} else {
+				a.closePickerStack(nested)
+			}
+			if onSelect != nil {
+				onSelect(answer.Item)
+			}
+		case picker.Create:
+			a.triggerPickerCreate(answer, ask.CanDrill, nested, onSelect)
+		}
+	})
+}
+
+func (a *App) closePicker() { a.closePickerStack(false) }
+
+func (a *App) closePickerStack(toForm bool) {
+	for a.ui.overlay == overlayPicker && a.dialogOpen() {
+		a.closeModal()
+	}
+	if toForm && a.ui.form != nil {
+		a.ui.overlay = overlayForm
+		a.ui.overlayInsert = false
+	}
+}
+
+func (a *App) filteredPickerItems() []picker.Item {
+	p, ok := a.hosted.modal(overlayPicker)
+	if !ok || a.ui.overlay != overlayPicker {
+		return nil
+	}
+	if pk, ok := p.(*picker.Page); ok {
+		return pk.Filtered(newPageSnapshot(a))
+	}
+	return nil
 }
