@@ -68,8 +68,8 @@ func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 	for _, pg := range []pageID{pageFocus, pageFeed, pageData} {
 		a.ui.page = pg
 		a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
-		if a.ui.overlay != overlayInput || a.ui.dialog == nil || a.ui.dialog.title != "Run Shell Command" {
-			t.Fatalf("page %s: expected `!` to open Run Shell Command input modal, got overlay=%q dialog=%+v", pg, a.ui.overlay, a.ui.dialog)
+		if a.ui.overlay != overlayInput || !a.dialogOpen() || dialogTitle(a) != "Run Shell Command" {
+			t.Fatalf("page %s: expected `!` to open Run Shell Command input modal, got overlay=%q dialog=%+v", pg, a.ui.overlay, dialogTitle(a))
 		}
 		// Close modal (Esc -> normal, Esc -> close).
 		a.HandleKeyForTest(keymap.Key{Name: "esc"})
@@ -86,7 +86,7 @@ func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 		t.Fatalf("expected Tasks modal open")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "!", Rune: '!'})
-	if a.ui.overlay != overlayInput || a.ui.dialog == nil || a.ui.dialog.title != "Run Shell Command" {
+	if a.ui.overlay != overlayInput || !a.dialogOpen() || dialogTitle(a) != "Run Shell Command" {
 		t.Fatalf("Tasks modal: expected `!` to open Run Shell Command modal, got overlay=%q", a.ui.overlay)
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "esc"})

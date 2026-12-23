@@ -160,6 +160,10 @@ type Bound struct {
 	Args   map[string]any
 }
 
+// Result is the answer of a dialog, for the code that opened it.
+type Result struct{ Value any }
+
+func (Result) effect()       {}
 func (Run) effect()          {}
 func (Mode) effect()         {}
 func (Status) effect()       {}

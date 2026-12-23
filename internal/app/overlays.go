@@ -8,7 +8,6 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/render"
-	"bright/internal/textedit"
 	"bright/internal/vt"
 )
 
@@ -281,22 +280,6 @@ func (a *App) drawModalPreview(x, y, w, h int, heading string, lines []string, p
 	}
 }
 
-func (a *App) inputDialogContextLines(d *inputDialog, width int) []string {
-	if d == nil {
-		return nil
-	}
-	var lines []string
-	lines = append(lines, wrapMultiline(d.title, width)...)
-	if strings.TrimSpace(d.body) != "" {
-		lines = append(lines, "")
-		lines = append(lines, wrapMultiline(d.body, width)...)
-	}
-	if strings.TrimSpace(d.hint) != "" {
-		lines = append(lines, wrapMultiline(d.hint, width)...)
-	}
-	return lines
-}
-
 func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts) {
 	if a.drawHostedModal(r, pal) {
 		return
@@ -330,105 +313,6 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			a.confirm.Draw(a.screen, box, pal)
 		}
 		return
-	case overlayInput:
-		if a.ui.dialog == nil {
-			return
-		}
-		d := a.ui.dialog
-		titleLines := wrapMultiline(d.title, iw)
-		bodyLines := wrapMultiline(d.body, iw)
-		hintLines := wrapMultiline(d.hint, iw)
-
-		type ctxLine struct {
-			text  string
-			color vt.Color
-			attrs vt.Attr
-		}
-		var ctx []ctxLine
-		for _, l := range titleLines {
-			ctx = append(ctx, ctxLine{text: l, color: pal.Accent, attrs: vt.AttrBold})
-		}
-		if len(bodyLines) > 0 {
-			ctx = append(ctx, ctxLine{})
-			for _, l := range bodyLines {
-				ctx = append(ctx, ctxLine{text: l, color: pal.Text})
-			}
-		}
-		if len(hintLines) > 0 {
-			for _, l := range hintLines {
-				ctx = append(ctx, ctxLine{text: l, color: pal.Muted, attrs: vt.AttrItalic})
-			}
-		}
-
-		// Reserve space for divider(1) + editor mode bar(1) + minimum 4 editor lines + footer(1)
-		innerTotalH := max(1, footerY-y)
-		maxCtxH := max(2, min(len(ctx), max(innerTotalH-6, innerTotalH*45/100)))
-		maxScroll := max(0, len(ctx)-maxCtxH)
-		d.bodyScroll = max(0, min(d.bodyScroll, maxScroll))
-		for i := 0; i < maxCtxH && d.bodyScroll+i < len(ctx); i++ {
-			cl := ctx[d.bodyScroll+i]
-			if cl.text != "" {
-				a.screen.DrawText(x, y, iw, cl.text, cl.color, pal.Surface, cl.attrs)
-			}
-			y++
-		}
-		if len(ctx) > maxCtxH {
-			badge := fmt.Sprintf("info %d-%d/%d", d.bodyScroll+1, min(len(ctx), d.bodyScroll+maxCtxH), len(ctx))
-			a.screen.DrawText(x+max(0, iw-len(badge)), box.Y+1, len(badge), badge, pal.Amber, pal.Surface, vt.AttrBold)
-		}
-
-		a.screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
-		y++
-
-		// Multi-line wrapped input editor filling the rest of the modal
-		modeTag := "NORMAL"
-		tagBG, tagFG := pal.SurfaceHi, pal.Cyan
-		if a.ui.overlayInsert {
-			modeTag = "INSERT"
-			tagBG, tagFG = pal.Emerald, pal.Bg
-		}
-		tx := a.screen.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
-		inputText := d.buf.String()
-		editorW := max(iw-2, 12)
-		wrapped, curRow, curCol := wrapComposerText(inputText, d.buf.Cursor(), editorW)
-		meta := fmt.Sprintf("%d chars · %d lines", len([]rune(inputText)), len(wrapped))
-		a.screen.DrawTruncated(tx, y, max(x+iw-tx, 0), meta, pal.Muted, pal.Surface, 0)
-		y++
-
-		editorH := max(1, footerY-y)
-		a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: editorH}, ' ', pal.Text, pal.Bg, 0)
-		scrollRow := 0
-		if curRow >= editorH {
-			scrollRow = curRow - editorH + 1
-		}
-		if inputText == "" {
-			a.screen.DrawTruncated(x+1, y, editorW, "type your response… (alt+enter newline)", pal.Muted, pal.Bg, vt.AttrItalic)
-			if a.ui.overlayInsert {
-				a.screen.SetCursor(x+1, y, true)
-			}
-		} else {
-			for row := 0; row < editorH; row++ {
-				idx := scrollRow + row
-				if idx >= len(wrapped) {
-					break
-				}
-				a.screen.DrawText(x+1, y+row, editorW, wrapped[idx], pal.Text, pal.Bg, 0)
-			}
-			if a.ui.overlayInsert {
-				a.screen.SetCursor(x+1+min(curCol, editorW-1), y+(curRow-scrollRow), true)
-			}
-		}
-		if len(wrapped) > editorH {
-			badge := fmt.Sprintf("L%d-%d/%d", scrollRow+1, min(len(wrapped), scrollRow+editorH), len(wrapped))
-			a.screen.DrawText(x+max(0, iw-len(badge)), y-1, len(badge), badge, pal.Cyan, pal.Surface, 0)
-		}
-
-		if a.ui.overlayInsert {
-			a.screen.DrawTruncated(x, footerY, iw, "enter confirm · alt+enter newline · esc normal · Readline (ctrl+a/e/w/u/k/y)", pal.Muted, pal.Surface, 0)
-		} else {
-			a.screen.DrawTruncated(x, footerY, iw, "j/k scroll info · h/l/w/b/0/$ Vim motions · i/a insert · enter confirm · esc close", pal.Muted, pal.Surface, 0)
-		}
-
 	case overlayPalette, overlayActions:
 		title := "Command Palette — 100% Catalog Parity (:)"
 		if a.ui.overlay == overlayActions {
@@ -636,14 +520,22 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		}
 		a.screen.DrawTruncated(x, footerY, iw, "j/k/gg/G/ctrl+d/u scroll · esc close", pal.Muted, pal.Surface, 0)
 	}
-	if a.ui.vimCount > 0 || a.keymap.Pending() != "" {
-		a.screen.FillRect(render.Rect{X: x, Y: box.Y + box.H - 2, W: iw, H: 1}, ' ', pal.Text, pal.Surface, 0)
-		if a.ui.vimCount > 0 {
-			x = a.screen.DrawBadge(x, box.Y+box.H-2, box.X+box.W-1, fmt.Sprintf("COUNT: %d", a.ui.vimCount), pal.Bg, pal.Cyan, true) + 1
-		}
-		if pending := a.keymap.Pending(); pending != "" {
-			a.screen.DrawBadge(x, box.Y+box.H-2, box.X+box.W-1, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true)
-		}
+	a.drawPrefix(box, pal)
+}
+
+// drawPrefix shows a count or a chord that is being typed, over the footer of a modal.
+func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
+	pending := a.keymap.Pending()
+	if a.ui.vimCount == 0 && pending == "" {
+		return
+	}
+	x, y, maxX := box.X+2, box.Y+box.H-2, box.X+box.W-1
+	a.screen.FillRect(render.Rect{X: x, Y: y, W: box.W - 4, H: 1}, ' ', pal.Text, pal.Surface, 0)
+	if a.ui.vimCount > 0 {
+		x = a.screen.DrawBadge(x, y, maxX, fmt.Sprintf("COUNT: %d", a.ui.vimCount), pal.Bg, pal.Cyan, true) + 1
+	}
+	if pending != "" {
+		a.screen.DrawBadge(x, y, maxX, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true)
 	}
 }
 
@@ -756,44 +648,10 @@ func fuzzySubseq(hay, needle string) bool {
 	return ok
 }
 
-func (a *App) openInputDialog(title, hint, initial string, onSubmit func(string)) {
-	a.openInputDialogWithContext(title, "", hint, initial, onSubmit)
-}
-
-func (a *App) openInputDialogWithContext(title, body, hint, initial string, onSubmit func(string)) {
-	if initial == "" && a.ui.overlayDrafts != nil {
-		if saved := a.ui.overlayDrafts[title]; saved != "" {
-			initial = saved
-		}
-	}
-	a.ui.overlay = overlayInput
-	a.ui.overlayInsert = true
-	a.ui.dialog = &inputDialog{
-		title:    title,
-		body:     body,
-		hint:     hint,
-		buf:      textedit.New(initial),
-		onSubmit: onSubmit,
-	}
-}
-
-func (a *App) saveOverlayInputDraft() {
-	if a.ui.dialog == nil {
-		return
-	}
-	text := strings.TrimSpace(a.ui.dialog.buf.String())
-	if text == "" {
-		return
-	}
-	if a.ui.overlayDrafts == nil {
-		a.ui.overlayDrafts = map[string]string{}
-	}
-	a.ui.overlayDrafts[a.ui.dialog.title] = a.ui.dialog.buf.String()
-	a.recordPromptHistory(text)
-	a.saveComposerDraft()
-}
-
 func (a *App) handleOverlayKey(k keymap.Key) {
+	if a.modalKey(k.Name, a.dialogMode()) {
+		return
+	}
 	switch a.ui.overlay {
 	case overlayForm:
 		a.structuredKey(k)
@@ -808,70 +666,6 @@ func (a *App) handleOverlayKey(k keymap.Key) {
 		}
 		a.hostedModalKey(overlayTasks, k.Name, mode)
 		return
-	case overlayInput:
-		if a.ui.dialog == nil {
-			a.ui.overlay = overlayNone
-			return
-		}
-		if k.Name == "esc" {
-			if a.ui.overlayInsert {
-				a.ui.overlayInsert = false
-				a.ui.dialog.buf.ClampNormal()
-				return
-			}
-			a.saveOverlayInputDraft()
-			cancelFn := a.ui.dialog.onCancel
-			a.ui.overlay = overlayNone
-			a.ui.dialog = nil
-			if cancelFn != nil {
-				cancelFn()
-			}
-			return
-		}
-		if k.Name == "alt+enter" || k.Name == "shift+enter" || k.Name == "ctrl+j" {
-			if a.ui.overlayInsert {
-				a.ui.dialog.buf.InsertText("\n")
-				return
-			}
-		}
-		if k.Name == "enter" {
-			if a.ui.pasting {
-				a.ui.dialog.buf.InsertText(" ")
-				return
-			}
-			fn := a.ui.dialog.onSubmit
-			title := a.ui.dialog.title
-			val := a.ui.dialog.buf.String()
-			if strings.TrimSpace(val) != "" {
-				a.recordPromptHistory(val)
-				a.saveComposerDraft()
-			}
-			delete(a.ui.overlayDrafts, title)
-			a.ui.overlay = overlayNone
-			a.ui.dialog = nil
-			if fn != nil {
-				fn(val)
-			}
-			return
-		}
-		if a.ui.overlayInsert {
-			return
-		}
-		if k.Name == "q" {
-			a.saveOverlayInputDraft()
-			cancelFn := a.ui.dialog.onCancel
-			a.ui.overlay = overlayNone
-			a.ui.dialog = nil
-			if cancelFn != nil {
-				cancelFn()
-			}
-			return
-		}
-		switch k.Name {
-		case "i", "a", "A", "I", "C", "D", "x", "u", "w", "b", "e":
-			_, a.ui.overlayInsert = a.ui.dialog.buf.HandleVimMotion(k.Name, 1)
-		}
-
 	case overlayHelp:
 		if k.Name == "esc" || k.Name == "q" || k.Name == "?" {
 			a.ui.overlay = overlayNone

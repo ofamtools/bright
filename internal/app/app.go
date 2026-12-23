@@ -607,7 +607,7 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 
-	if a.modalKey(k.Name) {
+	if !a.dialogOpen() && a.modalKey(k.Name, "normal") {
 		return
 	}
 	switch a.ui.overlay {
