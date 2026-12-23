@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
-	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -565,11 +563,7 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 		if url == "" {
 			return Result{}, fmt.Errorf("service %s has no URL", rec.Title())
 		}
-		cmdName := "open"
-		if runtime.GOOS == "linux" {
-			cmdName = "xdg-open"
-		}
-		_ = exec.Command(cmdName, url).Start()
+		openExternalAsync(url)
 		return Result{ActionID: actionID, Message: "Opened " + url, Data: rec}, nil
 
 	case "summary.refresh":
