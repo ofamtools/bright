@@ -290,13 +290,10 @@ func (a *App) activateHubRow() {
 	default:
 		if r.Kind == "lane" || r.Kind == "run" || r.Kind == "pane" {
 			id := hubPaneID(r)
-			for i, p := range a.mux.List() {
-				if p.Alive && p.ID == id {
-					a.tell(pageAgents, agents.Pane(i))
-					a.tell(pageAgents, agents.Terminals())
-					a.runAction("pane.attach", map[string]any{"id": id})
-					return
-				}
+			if p, ok := a.mux.Get(id); ok && p.Alive {
+				a.tell(pageAgents, agents.Jump(id))
+				a.runAction("pane.attach", map[string]any{"id": id})
+				return
 			}
 		}
 		a.openRecordShow(r.Ref())
