@@ -1,6 +1,6 @@
 # Bright UI design: one package per page
 
-**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 is complete for all pages: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents, Feed (with `internal/page/composer`), Show, Tasks, the confirm dialog, and the Today, Tasks, summary and expanded card modals have moved, and a page can be shown as a modal. About/upgrade, copy mode and terminal viewports are encapsulated in private structs on `App`. Step 3 has moved the shared dialogs into `internal/page/input`, `internal/page/picker` and `internal/page/form` on the modal dialog stack (`dialogStack`). Only Prototypes stays in `internal/app`.
+**Status:** step 1 is built: `internal/page`, `internal/page/list` and `internal/page/questions`. Step 2 is complete for all pages: Today, Schedules, Focus, Custom, Diff, Data, Config, Pipelines, Agents, Feed (with `internal/page/composer`), Show, Tasks, and the Today, Tasks, summary and expanded card modals have moved, and a page can be shown as a modal. About/upgrade, copy mode and terminal viewports are encapsulated in private structs on `App`. Step 3 has moved the shared dialogs into `internal/page/confirm`, `internal/page/input`, `internal/page/picker` and `internal/page/form` on the modal dialog stack (`dialogStack`). Only Prototypes stays in `internal/app`.
 
 **In short:** data flows one way, and each page owns its own state. A page never touches the store, the screen loop or another page. The Go compiler enforces that, because each page is its own package.
 
@@ -99,7 +99,7 @@ A modal is a `page.Page` too, registered in `newPageHost` under its overlay kind
 - **Linked dots:** the shell owns the dot focus. The page reads `Dots` and `FocusedDot`, and returns `StepDots` or `OpenDot`.
 - **Sharing state:** a page and its modal can share a private value. In `today`, `Specs()` returns both.
 
-Dialogs (`input`, `picker`, `form`, `form.Dropdown`) run on `dialogStack` in `internal/app/dialogs.go`, supporting typed text, insert mode, Vim motions and nesting while keeping all callbacks in the shell.
+Dialogs (`confirm`, `input`, `picker`, `form`, `form.Dropdown`) run on `dialogStack` in `internal/app/dialogs.go`, supporting typed text, insert mode, Vim motions and nesting while keeping all callbacks in the shell.
 
 ## Shared parts
 

@@ -147,18 +147,13 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	box := a.modalBox(render.Rect{X: 0, Y: 1, W: sw, H: body})
 	boxH := box.H
 	if f, ok := a.dialogFacts(); ok {
-		return cursorTarget(f.Cursor, boxH, func(i int) { a.tellModal(page.Select{Index: i}) })
+		return cursorTarget(f.Cursor, boxH, func(i int) { a.tellOpenModal(page.Select{Index: i}) })
 	}
 	switch u.overlay {
 	case overlayPalette, overlayActions:
 		return list(&a.ui.overlayIdx, len(a.overlayActionsList(facts)), max(1, boxH-10))
 	case overlayHelp:
 		return list(&a.ui.overlayIdx, len(a.helpBindings(facts)), max(1, boxH-9))
-	case overlayConfirm:
-		if a.confirm != nil {
-			return motionTarget{get: a.confirm.Choice, set: a.confirm.SetChoice, size: 2, rows: 2, cols: 1}
-		}
-		return motionTarget{}
 	case overlayTasks:
 		return a.modalMotion(overlayTasks, boxH)
 	}
@@ -188,12 +183,8 @@ func (a *App) selectIndex(t motionTarget, idx int) {
 func cycle(index, step, n int) int { return ((index+step)%n + n) % n }
 
 func (a *App) moveColumn(step int) {
-	if a.ui.overlay == overlayConfirm && a.confirm != nil {
-		a.confirm.SetChoice(a.confirm.Choice() + step)
-		return
-	}
 	if a.dialogOpen() {
-		a.tellModal(page.Column{Step: step})
+		a.tellOpenModal(page.Column{Step: step})
 		return
 	}
 	if a.ui.overlay != overlayNone {
@@ -229,7 +220,7 @@ func (a *App) applyMotion(args domain.Record) {
 			key = "$"
 		}
 		if key != "" {
-			a.tellModal(page.Caret{Key: key, Count: max(step, -step)})
+			a.tellOpenModal(page.Caret{Key: key, Count: max(step, -step)})
 			return
 		}
 	}

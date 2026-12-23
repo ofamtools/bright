@@ -3,35 +3,59 @@ package confirm
 import (
 	"testing"
 
+	"bright/internal/page"
 	"bright/internal/render"
 )
 
 func TestDialogDefaultsToCancelAndToggles(t *testing.T) {
-	called := false
-	d := New(Options{
+	spec := Spec(Options{
 		Title: "Confirm Archive", Badge: "ARCHIVE", TargetLabel: "Task 1",
 		TargetIcon: "◆", TargetColor: "cyan", Body: "Archive this?",
 		ConfirmLabel: "Archive", CancelLabel: "Cancel",
-		OnConfirm: func() { called = true },
 	})
+	d := spec.New().(*Dialog)
 	if d.Choice() != 0 || d.Confirming() {
 		t.Fatalf("default choice = %d, want 0 (Cancel)", d.Choice())
 	}
-	d.SetChoice(5)
+	if f := d.Facts(nil); f.Cursor.At != 0 || f.Cursor.Size != 2 {
+		t.Fatalf("facts cursor = %+v, want at=0 size=2", f.Cursor)
+	}
+	d.Do(page.Select{Index: 5}, nil)
 	if d.Choice() != 1 || !d.Confirming() {
 		t.Fatalf("clamped choice = %d, want 1", d.Choice())
 	}
-	d.Toggle()
+	d.Do(page.Command{Name: "toggle"}, nil)
 	if d.Choice() != 0 {
 		t.Fatalf("after toggle = %d, want 0", d.Choice())
 	}
-	d.Accept()
-	if !called {
-		t.Fatal("Accept must run OnConfirm")
+	// Submit on Cancel emits Close + Cancelled.
+	effs := d.Do(page.Command{Name: "submit"}, nil)
+	if len(effs) != 2 {
+		t.Fatalf("submit on cancel effects = %#v", effs)
+	}
+	if _, ok := effs[0].(page.Close); !ok {
+		t.Fatalf("first effect = %T, want page.Close", effs[0])
+	}
+	if res, ok := effs[1].(page.Result); !ok {
+		t.Fatalf("second effect = %T, want page.Result", effs[1])
+	} else if _, ok := res.Value.(Cancelled); !ok {
+		t.Fatalf("result value = %T, want Cancelled", res.Value)
+	}
+	// Column +1 moves to Confirm, submit emits Accepted.
+	d.Do(page.Column{Step: 1}, nil)
+	effs = d.Do(page.Command{Name: "submit"}, nil)
+	if res, ok := effs[1].(page.Result); !ok {
+		t.Fatalf("second effect = %T, want page.Result", effs[1])
+	} else if _, ok := res.Value.(Accepted); !ok {
+		t.Fatalf("result value = %T, want Accepted", res.Value)
 	}
 	pal := render.DefaultPalette()
 	if d.Accent(pal) != pal.Amber {
 		t.Fatal("soft confirm must use Amber accent")
 	}
-	d.Draw(render.NewScreen(80, 24), render.Rect{X: 10, Y: 4, W: 60, H: 16}, pal)
+	d.Draw(page.Canvas{
+		Screen:  render.NewScreen(80, 24),
+		Area:    render.Rect{X: 10, Y: 4, W: 60, H: 16},
+		Palette: pal,
+	}, nil)
 }

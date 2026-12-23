@@ -6,7 +6,6 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
-	"bright/internal/keymap"
 	"bright/internal/page/confirm"
 	"bright/internal/page/picker"
 )
@@ -78,9 +77,7 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 		argsCopy[k] = v
 	}
 
-	a.ui.overlay = overlayConfirm
-	a.ui.overlayInsert = false
-	a.confirm = confirm.New(confirm.Options{
+	a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{
 		Title:        title,
 		Badge:        badge,
 		TargetLabel:  targetLabel,
@@ -91,9 +88,13 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 		ConfirmLabel: confirmLabel,
 		CancelLabel:  "Cancel",
 		HardDanger:   hardDanger,
-		OnConfirm: func() {
+	}), func(answer any) {
+		switch answer.(type) {
+		case confirm.Accepted:
 			a.runAction(sp.ID, argsCopy)
-		},
+		case confirm.Cancelled:
+			a.setStatus("Cancelled", false)
+		}
 	})
 }
 
@@ -215,32 +216,4 @@ func (a *App) openRestorePicker() {
 		}
 		a.runAction("record.restore", map[string]any{"kind": kind, "id": id})
 	})
-}
-
-func (a *App) handleConfirmKey(k keymap.Key) {
-	c := a.confirm
-	if c == nil {
-		a.ui.overlay = overlayNone
-		return
-	}
-	accepted := false
-	switch k.Name {
-	case "y", "Y":
-		accepted = true
-	case "n", "N", "esc", "q":
-	case "enter", "space":
-		accepted = c.Confirming()
-	case "tab", "backtab":
-		c.Toggle()
-		return
-	default:
-		return
-	}
-	a.ui.overlay = overlayNone
-	a.confirm = nil
-	if accepted {
-		c.Accept()
-	} else {
-		a.setStatus("Cancelled", false)
-	}
 }

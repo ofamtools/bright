@@ -20,7 +20,6 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/composer"
-	"bright/internal/page/confirm"
 	"bright/internal/page/data"
 	"bright/internal/page/feed"
 	"bright/internal/page/picker"
@@ -61,7 +60,6 @@ type App struct {
 	reply      *reply.Box
 	reads      *pageReads
 	about      *aboutState
-	confirm    *confirm.Dialog
 	copyMode   *copyModeState
 	terms      *termViewportState
 	summarizer *summaryDebouncer

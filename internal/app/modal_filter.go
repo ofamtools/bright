@@ -98,7 +98,7 @@ func (a *App) setModalFilterMode(mode filterMode) filterMode {
 	a.ui.modalFilterMode = mode
 	a.ui.overlayIdx = 0
 	if f, ok := a.dialogFacts(); ok && f.Extra["filterable"] == "true" {
-		a.tellModal(page.Command{Name: "reset"})
+		a.tellOpenModal(page.Command{Name: "reset"})
 	}
 	return mode
 }

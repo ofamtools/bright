@@ -5,6 +5,7 @@ package confirm
 import (
 	"fmt"
 
+	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -21,8 +22,13 @@ type Options struct {
 	ConfirmLabel string
 	CancelLabel  string
 	HardDanger   bool
-	OnConfirm    func()
 }
+
+// Accepted is the Result emitted when the user confirms the destructive action.
+type Accepted struct{}
+
+// Cancelled is the Result emitted when the user cancels the confirmation dialog.
+type Cancelled struct{}
 
 // Dialog holds the private state of an open confirmation dialog.
 type Dialog struct {
@@ -37,7 +43,6 @@ type Dialog struct {
 	cancelLabel  string
 	hardDanger   bool
 	selected     int // 0 = Cancel (safe default), 1 = Confirm
-	onConfirm    func()
 }
 
 // New creates a confirmation Dialog with Cancel selected by default.
@@ -54,7 +59,25 @@ func New(o Options) *Dialog {
 		cancelLabel:  o.CancelLabel,
 		hardDanger:   o.HardDanger,
 		selected:     0,
-		onConfirm:    o.OnConfirm,
+	}
+}
+
+// Spec describes a confirmation dialog for the dialog stack.
+func Spec(o Options) page.Spec {
+	return page.Spec{
+		New: func() page.Page { return New(o) },
+		Keys: []page.Key{
+			{Name: "y", Mode: "normal", Intent: page.Command{Name: "confirm"}},
+			{Name: "Y", Mode: "normal", Intent: page.Command{Name: "confirm"}},
+			{Name: "n", Mode: "normal", Intent: page.Command{Name: "cancel"}},
+			{Name: "N", Mode: "normal", Intent: page.Command{Name: "cancel"}},
+			{Name: "esc", Mode: "normal", Intent: page.Command{Name: "cancel"}},
+			{Name: "q", Mode: "normal", Intent: page.Command{Name: "cancel"}},
+			{Name: "enter", Mode: "normal", Intent: page.Command{Name: "submit"}},
+			{Name: "space", Mode: "normal", Intent: page.Command{Name: "submit"}},
+			{Name: "tab", Mode: "normal", Intent: page.Command{Name: "toggle"}},
+			{Name: "backtab", Mode: "normal", Intent: page.Command{Name: "toggle"}},
+		},
 	}
 }
 
@@ -71,13 +94,42 @@ func (d *Dialog) SetChoice(idx int) { d.selected = max(0, min(idx, 1)) }
 func (d *Dialog) Toggle()           { d.selected = (d.selected + 1) % 2 }
 func (d *Dialog) Confirming() bool  { return d.selected == 1 }
 
-func (d *Dialog) Accept() {
-	if d.onConfirm != nil {
-		d.onConfirm()
+func (d *Dialog) Facts(_ page.Snapshot) page.Facts {
+	return page.Facts{
+		Cursor: page.Cursor{At: d.selected, Size: 2, RowHeight: 1},
 	}
 }
 
-func (d *Dialog) Draw(screen *render.Screen, box render.Rect, pal render.Palette) {
+func (d *Dialog) Do(in page.Intent, _ page.Snapshot) []page.Effect {
+	switch in := in.(type) {
+	case page.Select:
+		d.SetChoice(in.Index)
+	case page.Column:
+		d.SetChoice(d.selected + in.Step)
+	case page.Command:
+		switch in.Name {
+		case "confirm":
+			return []page.Effect{page.Close{}, page.Result{Value: Accepted{}}}
+		case "cancel":
+			return []page.Effect{page.Close{}, page.Result{Value: Cancelled{}}}
+		case "submit":
+			if d.Confirming() {
+				return []page.Effect{page.Close{}, page.Result{Value: Accepted{}}}
+			}
+			return []page.Effect{page.Close{}, page.Result{Value: Cancelled{}}}
+		case "toggle":
+			d.Toggle()
+		}
+	}
+	return nil
+}
+
+func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
+	screen := c.Screen
+	box := c.Area
+	pal := c.Palette
+	screen.DrawBox(box, d.Accent(pal), pal.Surface, true)
+
 	x := box.X + 2
 	iw := box.W - 4
 	y := box.Y + 1

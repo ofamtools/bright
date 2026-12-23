@@ -73,6 +73,15 @@ func (s *dialogStack) answerOf(p page.Page) func(any) {
 	return nil
 }
 
+func (s *dialogStack) holds(kind overlayKind) bool {
+	for _, d := range s.open {
+		if d.kind() == kind {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *dialogStack) topForm(shown overlayKind) (*form.Page, bool) {
 	if _, ok := s.top(shown); !ok {
 		return nil, false
@@ -102,7 +111,7 @@ func (a *App) showDialog(d dialog, nest bool) {
 	a.ui.overlay = d.kind()
 	w, h := a.screen.Size()
 	box := a.modalBox(render.Rect{W: w, H: max(4, h-2)})
-	a.tellModal(page.Settle{W: box.W, H: box.H})
+	a.tellOpenModal(page.Settle{W: box.W, H: box.H})
 }
 
 func (a *App) dialogOpen() bool {
@@ -118,9 +127,9 @@ func (a *App) dialogFacts() (page.Facts, bool) {
 	return d.page().Facts(newPageSnapshot(a)), true
 }
 
-// tellModal sends an intent to the open modal. The mode follows a dialog's page, or the one
-// that shows after it closed.
-func (a *App) tellModal(in page.Intent) {
+// tellOpenModal sends an intent to the open modal. The mode follows a dialog's page, or the
+// one that shows after it closed.
+func (a *App) tellOpenModal(in page.Intent) {
 	if p, ok := a.hosted.modal(a.ui.overlay); ok {
 		a.do(p, in)
 	}
@@ -223,7 +232,7 @@ func (a *App) openPickerWith(ask picker.Ask, nest, popOne bool, onSelect func(pi
 		case picker.Closed:
 			a.closePicker()
 		case picker.Back:
-			a.tellModal(page.Command{Name: "normal"})
+			a.tellOpenModal(page.Command{Name: "normal"})
 		case picker.Drilled:
 			a.ui.overlayInsert = answer.Insert
 			if onSelect != nil {
@@ -283,7 +292,7 @@ func (a *App) openFormDialog(ask form.Ask, nest bool, onSubmit func(map[string]a
 			}
 			if a.ui.statusIsErr {
 				a.showDialog(popped, true)
-				a.tellModal(form.SetError(a.ui.statusMsg))
+				a.tellOpenModal(form.SetError(a.ui.statusMsg))
 			}
 		case form.OpenDropdown:
 			a.openFieldDropdown(answer.FieldIdx, answer.Field, answer.Multi)
