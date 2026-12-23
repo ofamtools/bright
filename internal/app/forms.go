@@ -368,16 +368,8 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 		a.executeBoundAction(sp.ID, nil)
 		return
 	}
-	args := map[string]any{}
-	if ok && (sp.Noun == rec.Kind || sp.Noun == "record" || sp.Noun == "relation" || sp.Noun == "slack" && rec.Kind == "slack_message") {
-		for _, p := range sp.Params {
-			if p.Name == "id" && p.Type == "ref" {
-				args[p.Name] = rec.ID
-			}
-			if p.Name == "kind" && p.Type == "ref" {
-				args[p.Name] = rec.Kind
-			}
-		}
+	rec, args := a.commandRecord(sp, rec, ok)
+	if ok && commandTakesNoun(sp, rec.Kind) {
 		if sp.ID == "record.set" {
 			a.openRecordForm(rec)
 			return
