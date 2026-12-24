@@ -279,6 +279,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Column:
 		p.moveColumn(in.Step, s)
 	case page.Window:
+		if in.Vertical {
+			return nil
+		}
 		p.nounsFocus = in.Step < 0
 	case page.Search:
 		if p.search.Do(in) {

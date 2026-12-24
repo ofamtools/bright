@@ -291,9 +291,10 @@ func (u *uiState) detachTerminal() {
 	u.leaderPending = false
 }
 
-func (u *uiState) hasOverlay() bool      { return u.overlay != overlayNone }
-func (u *uiState) isSearchEditing() bool { return u.searchEditing }
-func (u *uiState) resetOverlayScroll()   { u.overlayScroll = 0 }
+func (u *uiState) hasOverlay() bool         { return u.overlay != overlayNone }
+func (u *uiState) isSearchEditing() bool    { return u.searchEditing }
+func (u *uiState) isWinPrefixPending() bool { return u.winPrefixPending }
+func (u *uiState) resetOverlayScroll()      { u.overlayScroll = 0 }
 
 func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bottom int) {
 	if u.overlay != u.overlayScrollKind {

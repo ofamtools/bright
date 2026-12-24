@@ -20,10 +20,14 @@ type Select struct{ Index int }
 // by Delta steps (negative = previous root, positive = next root).
 type JumpRoot struct{ Delta int }
 
-// Column is a horizontal motion, and Window a switch to the pane on that side.
+// Column is a horizontal motion, and Window switches focus to a neighboring pane
+// (horizontal by default, or vertical when Vertical is true via ctrl+w j/k).
 type (
 	Column struct{ Step int }
-	Window struct{ Step int }
+	Window struct {
+		Step     int
+		Vertical bool
+	}
 )
 
 // Show moves the cursor to a record, if the page lists it. A modal gets it when it opens, without a record if it

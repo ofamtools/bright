@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.59",
+    "date": "2026-12-24",
+    "summary": "[[Active Panes Dock]] on Tasks (ctrl+w j/k)",
+    "changes": [
+      "1-line live panes dock: name, last prompt summary & running time (z collapse, g h d hide)",
+      "Press enter to jump to [[Task + Thread]], v for [[Live Pane]] (`ui.tasks_active_panes_dock`)"
+    ]
+  },
+  {
     "version": "v0.3.58",
     "date": "2026-12-24",
     "summary": "Wikipedia-style [[Key Terms]], `settings` & keys in [[Changelog]]",

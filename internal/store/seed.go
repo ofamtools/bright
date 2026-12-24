@@ -2584,6 +2584,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Render Tasks > Threads as 1 boxed thread card per pane with horizontal turn edges, taller prompt/response preview, and dots (disable for per-turn pages).",
 		},
+		"ui.tasks_active_panes_dock": {
+			"title":       "Tasks Active Panes Dock",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Show the collapsible Active Panes dock at the bottom of the Tasks page (one line per live pane with last prompt summary and running time; ctrl+w j/k to focus, g h d to hide).",
+		},
 		"signals.coalesce_continuations": {
 			"title":       "Coalesce Rapid Signal Continuations",
 			"value":       true,

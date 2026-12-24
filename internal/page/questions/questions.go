@@ -140,6 +140,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Column:
 		return p.column(in.Step, s)
 	case page.Window:
+		if in.Vertical {
+			return nil
+		}
 		if left := in.Step < 0; left != p.groupsFocus {
 			return p.focusGroups(left)
 		}

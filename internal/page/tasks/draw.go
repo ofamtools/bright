@@ -83,6 +83,10 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	}
 	r.Y++
 	r.H--
+	dockH := p.activePanesDockHeight(r.H, s)
+	bodyH := max(1, r.H-dockH)
+	dockRect := render.Rect{X: r.X, Y: r.Y + bodyH, W: r.W, H: dockH}
+	r.H = bodyH
 	if split {
 		left := max(36, r.W*42/100)
 		right := render.Rect{X: r.X + left, Y: r.Y, W: r.W - left, H: r.H}
@@ -101,9 +105,15 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			msg = "No tasks in " + viewLabels[p.view] + " view — alt+v switch · esc clear"
 		}
 		c.Screen.DrawTruncated(r.X+1, r.Y, r.W-2, msg, pal.Muted, pal.Bg, vt.AttrItalic)
+		if dockH > 0 {
+			p.drawActivePanesDock(c, dockRect, s)
+		}
 		return
 	}
 	p.drawTaskOutline(c, r, tasks, curIdx, idx, fv, folding, split, modalOpen, s)
+	if dockH > 0 {
+		p.drawActivePanesDock(c, dockRect, s)
+	}
 }
 
 type outlineBadge struct {
@@ -317,7 +327,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 		editing := p.b.editingTask(t.ID) && !modalOpen
 		if selected {
 			bg = pal.SurfaceHi
-			if !p.hubFocus {
+			if !p.hubFocus && !p.dockFocus {
 				bg = pal.FocusBg
 			}
 		}
@@ -334,7 +344,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			}
 			ry := r.Y + (vy - winTop)
 			if selected {
-				if !p.hubFocus {
+				if !p.hubFocus && !p.dockFocus {
 					c.Screen.DrawText(r.X, ry, 1, "▌", pal.Focus, bg, vt.AttrBold)
 				}
 				c.Screen.FillRect(render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1}, ' ', pal.Text, bg, 0)

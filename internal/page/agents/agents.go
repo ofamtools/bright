@@ -243,6 +243,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.pane = clamp(p.pane+in.Step, slots)
 		}
 	case page.Window:
+		if in.Vertical {
+			return nil
+		}
 		return p.window(in.Step)
 	case page.Show:
 		p.show(in.Record, s)

@@ -428,6 +428,11 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal", DefaultKey: "g H", ShortLabel: "toggle hub", When: "page==tasks",
 		},
 		{
+			ID: "task.hub_toggle_dock", Noun: "task", Verb: "hub_toggle_dock",
+			Title: "Toggle the Active Panes dock", Description: "Show or hide the Active Panes dock at the bottom of the Tasks page.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g h d", ShortLabel: "toggle dock", When: "page==tasks",
+		},
+		{
 			ID: "task.assign", Noun: "task", Verb: "assign",
 			Title: "Assign to task", Description: "Assign any record (pane, doc, link, PR, page, command, service, snippet, context, custom noun, etc.) to one or more tasks (many-to-many).",
 			Tier: "mid", Mode: "normal", DefaultKey: "g K", ShortLabel: "assign task",

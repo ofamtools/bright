@@ -26,6 +26,11 @@ type Page struct {
 	index           hubMemo
 	hubFocus        bool
 	paneFilterFocus bool // directional container focus on Tasks > Threads 'Panes' dropdown
+	dockFocus       bool // focus on bottom Active Panes dock (ctrl+w j/k)
+	dockCollapsed   bool
+	dockIdx         int
+	dockScroll      int
+	dockPrevHub     bool
 	hubTab          int
 	hubIdx          int
 	hubAt           domain.Ref // the record of row hubIdx, which the focus follows
@@ -133,18 +138,25 @@ func pageKeys() []page.Key {
 		{Name: ">", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "next"}},
 		{Name: "<", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "prev"}},
 		{Name: "=", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page"}},
-		{Name: "f", Mode: "normal", When: "threads", Intent: page.Command{Name: "task.hub_filter_threads"}},
-		{Name: "f", Mode: "normal", When: "artifacts", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "next"}},
-		{Name: "F", Mode: "normal", When: "artifacts", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "prev"}},
+		{Name: "f", Mode: "normal", When: "threads && !dockFocus", Intent: page.Command{Name: "task.hub_filter_threads"}},
+		{Name: "f", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "next"}},
+		{Name: "F", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "prev"}},
+
+		// Normal mode: Active Panes dock focused
+		{Name: "enter", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_activate"}},
+		{Name: "v", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_open_live"}},
+		{Name: "z", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_toggle_collapse"}},
+		{Name: "c", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_toggle_collapse"}},
+		{Name: "space", Mode: "normal", When: "dockFocus && dockCollapsed", EndsCount: true, Intent: page.Command{Name: "dock_toggle_collapse"}},
 
 		// Normal mode: Outliner focused
-		{Name: "i", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "i"}},
-		{Name: "A", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "A"}},
-		{Name: "enter", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "enter"}},
-		{Name: "o", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "insert_below"}},
-		{Name: "O", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "insert_above"}},
-		{Name: "tab", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "indent"}},
-		{Name: "backtab", Mode: "normal", When: "!hubFocus", EndsCount: true, Intent: page.Command{Name: "outdent"}},
+		{Name: "i", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "i"}},
+		{Name: "A", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "A"}},
+		{Name: "enter", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "enter"}},
+		{Name: "o", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "insert_below"}},
+		{Name: "O", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "insert_above"}},
+		{Name: "tab", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "indent"}},
+		{Name: "backtab", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "outdent"}},
 
 		// Normal mode: Page-wide
 		{Name: "Y", Mode: "normal", Intent: page.Command{Name: "toggle_today"}},
@@ -232,7 +244,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	vis := p.visible(s)
 	taskAt := p.b.at(len(vis))
 	split := p.canSplit(s)
-	hubFocused := p.hubFocus && split
+	dockFocused := p.dockFocused(s)
+	hubFocused := p.hubFocus && !dockFocused && split
 	extra["taskIdx"] = strconv.Itoa(taskAt)
 	extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
 	if split {
@@ -242,6 +255,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			extra["paged"], extra["threads"] = "true", "true"
 		case artifactTab:
 			extra["paged"], extra["artifacts"] = "true", "true"
+		}
+	}
+	if dockFocused {
+		extra["dockFocus"] = "true"
+		if p.dockCollapsed {
+			extra["dockCollapsed"] = "true"
 		}
 	}
 	if hubFocused {
@@ -266,6 +285,23 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Caret, f.TextLen = p.hubBuf.Cursor(), p.hubBuf.Len()
 	} else if editing {
 		f.Caret, f.TextLen = p.b.editCaret()
+	}
+
+	if dockFocused {
+		rows := p.activePaneRows(s)
+		at := clamp(p.dockIdx, len(rows))
+		_, mh, _ := s.MainSize()
+		visH := max(1, p.activePanesDockHeight(max(1, mh-1), s)-1)
+		vt := clamp(p.dockScroll, max(1, len(rows)))
+		vb := min(max(0, len(rows)-1), vt+visH-1)
+		f.Cursor = page.Cursor{
+			At: at, Size: len(rows), Chrome: 2, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+		}
+		if len(rows) > 0 {
+			f.Focused, f.HasFocused = rows[at].pane, true
+		}
+		return f
 	}
 
 	if hubFocused {
@@ -336,7 +372,12 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Command:
 		return p.command(in, s)
 	case page.Select:
-		if !p.modal && p.hubFocused(s) {
+		if !p.modal && p.dockFocused(s) {
+			rows := p.activePaneRows(s)
+			p.dockIdx = clamp(in.Index, len(rows))
+			_, mh, _ := s.MainSize()
+			p.settleDock(max(1, mh-1), s)
+		} else if !p.modal && p.hubFocused(s) {
 			p.paneFilterFocus = false
 			tk, _ := p.hubTask(s)
 			rows := p.hubRows(tk, s)
@@ -349,8 +390,23 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.paneFilterFocus = false
 		p.jumpRoot(in.Delta, s)
 	case page.Column:
+		if !p.modal && p.dockFocused(s) {
+			return nil
+		}
 		return p.stepHubColumn(in.Step, s)
 	case page.Window:
+		if in.Vertical {
+			return p.stepDockVertical(in.Step, s)
+		}
+		if !p.modal && p.dockFocus {
+			p.dockFocus = false
+			if in.Step > 0 && p.canSplit(s) {
+				p.hubFocus = true
+				return []page.Effect{page.Status{Text: "Task Hub"}}
+			}
+			p.hubFocus = false
+			return []page.Effect{page.Status{Text: "Tasks tree"}}
+		}
 		return p.stepHubDirection(in.Step, s)
 	case page.Search:
 		return p.searchHub(in, s)
@@ -405,6 +461,11 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	}
 	switch c.Name {
 	case "esc":
+		if !p.modal && p.dockFocus {
+			p.dockFocus = false
+			p.hubFocus = p.dockPrevHub && p.canSplit(s)
+			return []page.Effect{page.Status{Text: "Left Active Panes dock"}}
+		}
 		if !p.modal && p.hubFocused(s) {
 			if strings.TrimSpace(p.hubSearchText()) != "" {
 				p.searchHub(page.Search{Op: "clear"}, s)
@@ -416,6 +477,12 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 			}
 			p.hubFocus = false
 		}
+	case "dock_activate":
+		return p.dockActivate(s)
+	case "dock_open_live":
+		return p.dockOpenLive(s)
+	case "dock_toggle_collapse":
+		return p.dockToggleCollapse(s)
 	case "focus_pane_filter":
 		if p.canFocusPaneFilter(s) {
 			p.hubFocus = true
@@ -737,7 +804,10 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	if p.jumping != "" && (!split || len(tasks) == 0 || p.pageKey(tasks[curIdx].ID) != p.jumping) {
 		effects = append(effects, p.stopJump()...)
 	}
-	bodyH := max(1, h-1)
+	bodyAvail := max(1, h-1)
+	p.settleDock(bodyAvail, s)
+	dockH := p.activePanesDockHeight(bodyAvail, s)
+	bodyH := max(1, bodyAvail-dockH)
 	outlineW := w
 	if split {
 		left := max(36, w*42/100)
@@ -788,7 +858,8 @@ func (p *Page) selectFullOutline(target int, s page.Snapshot) {
 		if split {
 			outlineW = max(36, mw*42/100)
 		}
-		bodyH = max(1, mh-1)
+		bodyAvail := max(1, mh-1)
+		bodyH = max(1, bodyAvail-p.activePanesDockHeight(bodyAvail, s))
 	}
 	if outlineW > 0 && bodyH > 0 {
 		outlineRect := render.Rect{W: outlineW, H: bodyH}

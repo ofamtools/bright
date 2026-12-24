@@ -802,7 +802,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		d.applyInheritedProjects(ctx, promoted, nil, orig.Ref())
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Data: promoted}, nil
 
-	case "task.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_tab", "task.hub_toggle_split":
+	case "task.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock":
 		spec, _ := d.catalog.Get(actionID)
 		return Result{ActionID: actionID, Message: spec.Title, UIEffect: actionID, Meta: args}, nil
 

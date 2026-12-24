@@ -618,6 +618,9 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	if a.ui.leaderPending || a.cardModalLeader() {
 		x = a.screen.DrawBadge(x, y, sw, "LEADER ctrl+a … (d detach · z zoom · [ copy | any outside key)", pal.Bg, pal.Amber, true) + 2
 	}
+	if a.ui.isWinPrefixPending() {
+		x = a.screen.DrawBadge(x, y, sw, "WIN ctrl+w … (h/j/k/l/w focus)", pal.Bg, pal.Cyan, true) + 2
+	}
 	if a.ui.dots.HasFocus() {
 		x = a.screen.DrawTruncated(x, y, sw-x, a.ui.dots.Summary(), pal.Bg, pal.Focus, vt.AttrBold) + 2
 	}
@@ -906,19 +909,24 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		if !hadPrefix && a.searchBox().Text != "" {
 			a.clearSearch()
 			a.setStatus("Cleared filter", false)
-		} else if f, _ := a.hostedFacts(); !hadPrefix && f.Extra["hubFocus"] == "true" {
+		} else if f, _ := a.hostedFacts(); !hadPrefix && (f.Extra["hubFocus"] == "true" || f.Extra["dockFocus"] == "true") {
 			a.tellShown(page.Command{Name: "esc"})
 		}
 		return
 	}
 
-	// Vim window switching: ctrl+w w / ctrl+w h / ctrl+w l cycles Main <-> Split / Sidebars.
+	// Vim window switching: ctrl+w w / ctrl+w h/j/k/l cycles Main <-> Split / Dock / Sidebars.
 	if a.ui.winPrefixPending {
 		a.ui.winPrefixPending = false
 		switch k.Name {
 		case "w", "ctrl+w":
 			if a.ui.page == pageTasks {
-				if f, _ := a.hostedFacts(); f.Extra["hubFocus"] != "true" && f.Extra["split"] == "true" {
+				f, _ := a.hostedFacts()
+				if f.Extra["dockFocus"] == "true" {
+					a.tellShown(page.Window{Step: -1, Vertical: true})
+					return
+				}
+				if f.Extra["hubFocus"] != "true" && f.Extra["split"] == "true" {
 					a.tellShown(page.Window{Step: 1})
 					return
 				}
@@ -939,6 +947,12 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		case "l", "right":
 			a.tellShown(page.Window{Step: 1})
 			return
+		case "j", "down":
+			a.tellShown(page.Window{Step: 1, Vertical: true})
+			return
+		case "k", "up":
+			a.tellShown(page.Window{Step: -1, Vertical: true})
+			return
 		}
 		return
 	}
@@ -947,7 +961,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		a.ui.winPrefixPending = true
 		return
 	}
-	if k.Name == "backtab" && a.ui.page == pageTasks && a.tasksFacts().Extra["hubFocus"] != "true" && a.pageKey(k.Name, "normal") {
+	if k.Name == "backtab" && a.ui.page == pageTasks && a.tasksFacts().Extra["hubFocus"] != "true" && a.tasksFacts().Extra["dockFocus"] != "true" && a.pageKey(k.Name, "normal") {
 		return
 	}
 

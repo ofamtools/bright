@@ -24,7 +24,7 @@ func (p *Page) canSplit(s page.Snapshot) bool {
 }
 
 func (p *Page) hubFocused(s page.Snapshot) bool {
-	return !p.modal && p.hubFocus && p.canSplit(s)
+	return !p.modal && p.hubFocus && !p.dockFocus && p.canSplit(s)
 }
 
 func hubPaneID(r domain.Record) string {
@@ -73,20 +73,22 @@ type hubGroups [4][]domain.Record
 // hubMemo keeps the last hub index and bound lane strips until a record, view or live pane
 // changes. One key press asks for it many times, and building it reads every record.
 type hubMemo struct {
-	built         bool
-	version       int64
-	epoch         int64
-	gen           int64
-	panes         string
-	groups        map[string]hubGroups
-	trees         map[domain.Ref]laneTrees
-	laneTab       map[string][]domain.Record
-	ownLanes      map[string]map[string]bool
-	laneIdx       domain.LaneIndex
-	viewCache     view.Cache
-	strips        map[string]view.Bound
-	summaryByTurn map[string]domain.Record
-	summaryByPane map[string]domain.Record
+	built            bool
+	version          int64
+	epoch            int64
+	gen              int64
+	panes            string
+	groups           map[string]hubGroups
+	trees            map[domain.Ref]laneTrees
+	laneTab          map[string][]domain.Record
+	ownLanes         map[string]map[string]bool
+	laneIdx          domain.LaneIndex
+	viewCache        view.Cache
+	strips           map[string]view.Bound
+	summaryByTurn    map[string]domain.Record
+	summaryByPane    map[string]domain.Record
+	latestTurnByPane map[string]domain.Record
+	paneTaskByID     map[string]string
 }
 
 func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
@@ -96,7 +98,7 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 	}
 	v, ep := s.Version(), s.Epoch()
 	if !m.built || m.version != v || m.epoch != ep || m.panes != panes.String() {
-		groups, laneTab, ownLanes, laneIdx := buildHubIndex(s)
+		groups, laneTab, ownLanes, laneIdx, latestTurnByPane, paneTaskByID := buildHubIndex(s)
 		sumTurn, sumPane := buildSummaryIndex(s)
 		m.built = true
 		m.version = v
@@ -111,8 +113,33 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 		m.strips = map[string]view.Bound{}
 		m.summaryByTurn = sumTurn
 		m.summaryByPane = sumPane
+		m.latestTurnByPane = latestTurnByPane
+		m.paneTaskByID = paneTaskByID
 	}
 	return m.groups
+}
+
+func (m *hubMemo) latestTurn(paneID string) (domain.Record, bool) {
+	if paneID == "" {
+		return domain.Record{}, false
+	}
+	tr, ok := m.latestTurnByPane[paneID]
+	return tr, ok
+}
+
+func (m *hubMemo) taskForPane(paneID string) string {
+	if paneID == "" {
+		return ""
+	}
+	return m.paneTaskByID[paneID]
+}
+
+func (m *hubMemo) summaryForPane(paneID string) (domain.Record, bool) {
+	if paneID == "" {
+		return domain.Record{}, false
+	}
+	rep, ok := m.summaryByPane[paneID]
+	return rep, ok
 }
 
 func (m *hubMemo) summaryForTurn(turnID string) (domain.Record, bool) {
@@ -294,7 +321,7 @@ func laneLinkedTasks(r domain.Record, s page.Snapshot) []string {
 	return append(ids, s.LinkedTasks(r.Ref())...)
 }
 
-func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.Record, map[string]map[string]bool, domain.LaneIndex) {
+func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.Record, map[string]map[string]bool, domain.LaneIndex, map[string]domain.Record, map[string]string) {
 	parents := map[string]string{}
 	for _, t := range s.TaskTree() {
 		parents[t.ID] = t.StringProp("parentId")
@@ -373,22 +400,45 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 		}
 	}
 	panes := map[string]domain.Record{}
+	paneTaskByID := map[string]string{}
+	latestTurnByPane := map[string]domain.Record{}
 	var order []string
-	put := func(r domain.Record) {
+	put := func(r domain.Record, wsTask string) {
 		if _, ok := panes[r.ID]; !ok {
 			order = append(order, r.ID)
 		}
 		panes[r.ID] = r
-		paneTasks[r.ID] = append(paneTasks[r.ID], r.StringProp("taskId"))
+		tid := cmp.Or(strings.TrimSpace(wsTask), strings.TrimSpace(r.StringProp("taskId")))
+		if tid != "" && paneTaskByID[r.ID] == "" {
+			paneTaskByID[r.ID] = tid
+		}
+		paneTasks[r.ID] = append(paneTasks[r.ID], tid)
 	}
 	for r := range s.Records("pane") {
-		put(r)
+		put(r, "")
 	}
 	for _, wp := range s.Workspace("") {
-		put(wp.Record)
+		put(wp.Record, wp.Task)
 	}
 	for _, id := range order {
-		paneTasks[id] = append(paneTasks[id], s.LinkedTasks(domain.Ref{Kind: "pane", ID: id})...)
+		linked := s.LinkedTasks(domain.Ref{Kind: "pane", ID: id})
+		paneTasks[id] = append(paneTasks[id], linked...)
+		if paneTaskByID[id] == "" {
+			for _, tid := range linked {
+				if tid = strings.TrimSpace(tid); tid != "" {
+					paneTaskByID[id] = tid
+					break
+				}
+			}
+		}
+		if paneTaskByID[id] == "" {
+			for _, tid := range paneTasks[id] {
+				if tid = strings.TrimSpace(tid); tid != "" {
+					paneTaskByID[id] = tid
+					break
+				}
+			}
+		}
 		add(1, panes[id], paneTasks[id]...)
 	}
 	for _, kind := range []string{"question", "document", "pr", "snippet", "link", "video", "turn"} {
@@ -402,6 +452,14 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 			ids := append([]string{r.StringProp("taskId")}, paneTasks[r.StringProp("paneId")]...)
 			ids = append(ids, s.LinkedTasks(r.Ref())...)
 			if r.Kind == "turn" {
+				if pid := strings.TrimSpace(r.StringProp("paneId")); pid != "" {
+					latestTurnByPane[pid] = r
+					if paneTaskByID[pid] == "" {
+						if tid := strings.TrimSpace(r.StringProp("taskId")); tid != "" {
+							paneTaskByID[pid] = tid
+						}
+					}
+				}
 				add(3, r, ids...)
 			} else {
 				ids = append(ids, runTasks[r.StringProp("runId")]...)
@@ -433,7 +491,7 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 		}
 	}
 	laneIdx := domain.BuildLaneIndex(forest, runs, func(r domain.Record) []string { return laneLinkedTasks(r, s) })
-	return index, laneTab, ownLanes, laneIdx
+	return index, laneTab, ownLanes, laneIdx, latestTurnByPane, paneTaskByID
 }
 
 func taskViews(tasks []domain.Record, index map[string]hubGroups) [4][]domain.Record {
@@ -566,6 +624,16 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 		}
 		return []page.Effect{page.Patch{
 			Ref:    domain.Ref{Kind: "setting", ID: "ui.tasks_hub_split"},
+			Props:  map[string]any{"value": next},
+			Status: true,
+		}}
+	case "task.hub_toggle_dock":
+		next := !s.Flag("ui.tasks_active_panes_dock", true)
+		if !next {
+			p.dockFocus = false
+		}
+		return []page.Effect{page.Patch{
+			Ref:    domain.Ref{Kind: "setting", ID: "ui.tasks_active_panes_dock"},
 			Props:  map[string]any{"value": next},
 			Status: true,
 		}}

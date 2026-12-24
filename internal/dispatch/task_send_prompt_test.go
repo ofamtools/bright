@@ -414,6 +414,7 @@ func TestHubActionsAreHeadlessEffects(t *testing.T) {
 		"task.hub_cycle_view":   {"view": "done"},
 		"task.hub_cycle_tab":    {"tab": "thread"},
 		"task.hub_toggle_split": {},
+		"task.hub_toggle_dock":  {},
 	} {
 		before := f.st.Epoch()
 		res, err := f.disp.Execute(context.Background(), id, args)
