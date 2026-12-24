@@ -109,7 +109,7 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 	}
 	lay, hasList := p.hubMetrics(r, t, bottomPages, s)
 	p.drawHubHeader(c, lay, r.Y, t, s)
-	p.drawHubTabs(c, lay, groups, active && p.composing == "")
+	p.drawHubTabs(c, lay, groups, active && p.composing == "", s)
 	target := p.hubTarget(t, s)
 	if !hasList {
 		lay.composer.draw(c, nil, target)
@@ -303,13 +303,37 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 	}
 }
 
+func threadCardCount(turns []domain.Record) int {
+	if len(turns) == 0 {
+		return 0
+	}
+	seen := make(map[string]bool, len(turns))
+	n := 0
+	for _, tr := range turns {
+		pid := strings.TrimSpace(tr.StringProp("paneId"))
+		if pid == "" {
+			n++
+			continue
+		}
+		if !seen[pid] {
+			seen[pid] = true
+			n++
+		}
+	}
+	return n
+}
+
 // tabLabels fits the names of the tabs in w cells: with counts if there is room, then
 // without, then shorter. from is the first tab to draw so that the open one is in view.
-func tabLabels(open int, groups hubGroups, w int) (names, counts []string, gap, from int) {
+func tabLabels(open int, groups hubGroups, threadCards bool, w int) (names, counts []string, gap, from int) {
 	names = []string{"Overview", "Lanes", "Panes", "Artifacts", "Thread"}
 	counts = make([]string, len(names))
 	for i, g := range groups {
-		counts[i+1] = fmt.Sprintf(" %d", len(g))
+		n := len(g)
+		if i+1 == threadTab && threadCards {
+			n = threadCardCount(g)
+		}
+		counts[i+1] = fmt.Sprintf(" %d", n)
 	}
 	none := make([]string, len(names))
 	short := []string{"Over", "Lane", "Pane", "Art", "Thr"}
@@ -329,7 +353,7 @@ func tabLabels(open int, groups hubGroups, w int) (names, counts []string, gap, 
 	return short, none, 1, from
 }
 
-func (p *Page) drawHubTabs(c page.Canvas, lay hubLayout, groups hubGroups, active bool) {
+func (p *Page) drawHubTabs(c page.Canvas, lay hubLayout, groups hubGroups, active bool, s page.Snapshot) {
 	pal, x, y, maxX := c.Palette, lay.x, lay.tabY, lay.x+lay.w
 	if lay.hasDivider {
 		c.Screen.DrawHLine(x, y+1, lay.w, pal.Border, pal.Bg)
@@ -342,7 +366,7 @@ func (p *Page) drawHubTabs(c page.Canvas, lay hubLayout, groups hubGroups, activ
 		p.drawBadgeTabs(c, lay, groups, openCol)
 		return
 	}
-	names, counts, gap, from := tabLabels(p.hubTab, groups, lay.w)
+	names, counts, gap, from := tabLabels(p.hubTab, groups, threadCardsEnabled(s), lay.w)
 	for i := from; i < len(names) && x < maxX; i++ {
 		fg, attr := pal.TextDim, vt.Attr(0)
 		if i == p.hubTab {

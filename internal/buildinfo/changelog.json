@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.57",
+    "date": "2026-12-24",
+    "summary": "Tasks > Thread tab count reflects 1-card-per-pane count",
+    "changes": [
+      "Thread tab badge counts unique pane thread cards when ui.tasks_thread_cards is enabled",
+      "Keeps Panes filter bar intact to narrow visible thread cards on demand"
+    ]
+  },
+  {
     "version": "v0.3.56",
     "date": "2026-12-24",
     "summary": "Thread card carousel edges, 2+6 height, dots under threads & CI gating",
