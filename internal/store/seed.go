@@ -101,6 +101,8 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}
 	ensureNounProp("task", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
 	ensureNounProp("pane", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
+	ensureNounProp("pane", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
+	ensureNounProp("turn", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
 	ensureNounProp("project", map[string]any{"name": "dirs", "type": string(domain.PropJSON)})
 	ensureNounProp("noun", map[string]any{"name": "views", "type": string(domain.PropJSON)})
 	ensureNounProp("noun", map[string]any{"name": "showView", "type": string(domain.PropRef), "targetKind": "view"})
@@ -108,6 +110,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("page", map[string]any{"name": "showViews", "type": string(domain.PropJSON)})
 	ensureNounProp("question", map[string]any{"name": "questionKind", "type": string(domain.PropEnum), "options": []string{"for_me", "my_question"}, "default": "for_me"})
 	ensureNounProp("scope", map[string]any{"name": "tagMatch", "type": string(domain.PropEnum), "options": []string{"any", "all"}, "default": "any"})
+	ensureNounProp("lane", map[string]any{"name": "orchestratorPaneId", "type": string(domain.PropRef), "targetKind": "pane"})
 	ensureNounProp("lane", map[string]any{"name": "wave", "type": string(domain.PropString)})
 	ensureNounProp("lane", map[string]any{"name": "feature", "type": string(domain.PropString)})
 	ensureNounProp("pipeline", map[string]any{"name": "useWorktree", "type": string(domain.PropBool)})
@@ -680,6 +683,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "parentId", Type: domain.PropRef, TargetKind: "lane"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "orchestratorPaneId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
 				{Name: "branch", Type: domain.PropString},
 				{Name: "wave", Type: domain.PropString},
@@ -735,6 +739,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "command", Type: domain.PropString},
 				{Name: "cwd", Type: domain.PropPath},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "laneId", Type: domain.PropRef, TargetKind: "lane"},
 				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
 				{Name: "parentId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "unread", Type: domain.PropBool, Default: false},
@@ -763,6 +768,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "response", Type: domain.PropText},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
+				{Name: "laneId", Type: domain.PropRef, TargetKind: "lane"},
 				{Name: "unread", Type: domain.PropBool, Default: true},
 				{Name: "pinned", Type: domain.PropBool, Default: false},
 				{Name: "starred", Type: domain.PropBool, Default: false},
@@ -2563,6 +2569,13 @@ func defaultSettings() map[string]map[string]any {
 			"targetKind":  "harness",
 			"category":    "agents",
 			"description": "Default harness when composing new prompts (claude, codex, antigravity, omp).",
+		},
+		"agent.lane_soft_warnings": {
+			"title":       "Lane Tracking Soft Warnings",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "agents",
+			"description": "Emit non-blocking soft warnings when lanes or spawned panes omit paneId, orchestratorPaneId, or laneId.",
 		},
 		"input.chord_timeout_ms": {
 			"title":       "Chord Sequence Timeout (ms)",

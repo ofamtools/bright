@@ -91,6 +91,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if paneID := strings.TrimSpace(rec.StringProp("paneId")); paneID != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: paneID})
 		}
+		if orchID := strings.TrimSpace(rec.StringProp("orchestratorPaneId")); orchID != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: orchID})
+		}
+		if laneID := strings.TrimSpace(rec.StringProp("laneId")); laneID != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "lane", ID: laneID})
+		}
 		if rid := strings.TrimSpace(rec.StringProp("runId")); rid != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "run", ID: rid})
 		}
@@ -108,7 +114,16 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Created %s", rec.Ref()), Data: rec}, nil
+		var warnings []string
+		switch rec.Kind {
+		case "lane":
+			rec = d.syncLanePaneGraph(ctx, rec)
+			warnings = d.laneSoftWarnings(ctx, rec, true, "")
+		case "pane":
+			rec = d.syncPaneLaneGraph(ctx, rec, rec.StringProp("laneId"), "")
+			warnings = d.paneSoftWarnings(ctx, rec, false)
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created %s", rec.Ref()), Data: rec, Warnings: warnings}, nil
 
 	case "record.set":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -128,12 +143,24 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		var warnings []string
+		switch ref.Kind {
+		case "lane":
+			if key == "paneId" || key == "orchestratorPaneId" || key == "parentId" {
+				rec = d.syncLanePaneGraph(ctx, rec)
+			}
+			warnings = d.laneSoftWarnings(ctx, rec, false, key)
+		case "pane":
+			if key == "laneId" || key == "parentId" {
+				rec = d.syncPaneLaneGraph(ctx, rec, rec.StringProp("laneId"), "")
+			}
+		}
 		if ref.Kind == "task" && key == "status" && strings.EqualFold(domain.FormatValue(props[key]), "done") && d.taskCascadeDoneEnabled(ctx) {
 			if n := d.cascadeTaskDone(ctx, ref.ID); n > 0 {
 				return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.status=done (+%d subtask(s))", rec.Ref(), n), Data: rec}, nil
 			}
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.%s", rec.Ref(), key), Data: rec}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.%s", rec.Ref(), key), Data: rec, Warnings: warnings}, nil
 
 	case "record.toggle_star", "record.toggle_pin":
 		prop := "starred"
@@ -305,6 +332,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
+		d.syncLanePaneRelation(ctx, from, to, rel.Edge)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Related %s -[%s]-> %s", from, rel.Edge, to), Data: rel}, nil
 
 	case "relation.remove":
@@ -937,12 +965,27 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		cmdOverride := strArg(args, "command")
 		cwd := strArg(args, "cwd")
 		taskID := strArg(args, "taskId")
-		parentID := strArg(args, "parentId")
+		laneID := strings.TrimSpace(strArg(args, "laneId"))
+		parentID := strings.TrimSpace(strArg(args, "parentId"))
+		orchestratorPaneID := strings.TrimSpace(strArg(args, "orchestratorPaneId"))
+		if orchestratorPaneID == "" && parentID != "" {
+			orchestratorPaneID = parentID
+		}
+		if orchestratorPaneID == "" {
+			orchestratorPaneID = d.currentStorePaneID(ctx)
+		}
+		if parentID == "" && orchestratorPaneID != "" {
+			parentID = orchestratorPaneID
+		}
 		prompt := strArg(args, "prompt")
+		skipLaneWarn := boolArg(args, "_skipLaneWarn", false)
 
 		var parentRefs []domain.Ref
 		if taskID != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "task", ID: taskID})
+		}
+		if laneID != "" {
+			parentRefs = append(parentRefs, domain.Ref{Kind: "lane", ID: laneID})
 		}
 		if parentID != "" {
 			parentRefs = append(parentRefs, domain.Ref{Kind: "pane", ID: parentID})
@@ -970,6 +1013,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				Command:       cmdOverride,
 				Cwd:           cwd,
 				TaskID:        taskID,
+				LaneID:        laneID,
 				ProjectID:     primaryProj,
 				InitialPrompt: prompt,
 			})
@@ -984,6 +1028,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				"command":   info.Command,
 				"cwd":       info.Cwd,
 				"taskId":    taskID,
+			}
+			if laneID != "" {
+				paneProps["laneId"] = laneID
 			}
 			if primaryProj != "" {
 				paneProps["projectId"] = primaryProj
@@ -1013,6 +1060,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				"cwd":       cwd,
 				"taskId":    taskID,
 			}
+			if laneID != "" {
+				paneProps["laneId"] = laneID
+			}
 			if primaryProj != "" {
 				paneProps["projectId"] = primaryProj
 			}
@@ -1025,11 +1075,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			}
 		}
 		if taskID != "" {
-			_, _ = d.store.Relate(ctx, paneRec.Ref(), "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
+			_, _ = d.store.Relate(ctx, paneRec.Ref(), EdgeWorksOn, domain.Ref{Kind: "task", ID: taskID}, nil)
 		}
 		d.applyInheritedProjects(ctx, paneRec, projIDs)
+		paneRec = d.syncPaneLaneGraph(ctx, paneRec, laneID, orchestratorPaneID)
 		if prompt != "" {
-			turnRec, err := d.store.Create(ctx, "turn", "", map[string]any{
+			turnProps := map[string]any{
 				"role":    "user",
 				"status":  "working",
 				"harness": harness,
@@ -1037,13 +1088,18 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				"paneId":  paneRec.ID,
 				"taskId":  taskID,
 				"unread":  true,
-			})
+			}
+			if lid := strings.TrimSpace(paneRec.StringProp("laneId")); lid != "" {
+				turnProps["laneId"] = lid
+			}
+			turnRec, err := d.store.Create(ctx, "turn", "", turnProps)
 			if err != nil {
 				return Result{}, fmt.Errorf("record feed turn for %s: %w", paneRec.ID, err)
 			}
 			d.applyInheritedProjects(ctx, turnRec, projIDs, paneRec.Ref())
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Data: paneRec}, nil
+		warnings := d.paneSoftWarnings(ctx, paneRec, skipLaneWarn)
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Data: paneRec, Warnings: warnings}, nil
 
 	case "pane.run_shell":
 		cmdText := strings.TrimSpace(strArg(args, "command"))
@@ -1062,15 +1118,19 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			title = firstLine
 		}
 		spawnArgs := map[string]any{
-			"harness": "shell",
-			"title":   title,
-			"prompt":  cmdText,
+			"harness":       "shell",
+			"title":         title,
+			"prompt":        cmdText,
+			"_skipLaneWarn": true,
 		}
 		if cwd := strings.TrimSpace(strArg(args, "cwd")); cwd != "" {
 			spawnArgs["cwd"] = cwd
 		}
 		if taskID := strings.TrimSpace(strArg(args, "taskId")); taskID != "" {
 			spawnArgs["taskId"] = taskID
+		}
+		if laneID := strings.TrimSpace(strArg(args, "laneId")); laneID != "" {
+			spawnArgs["laneId"] = laneID
 		}
 		if projectID := strings.TrimSpace(strArg(args, "projectId")); projectID != "" {
 			spawnArgs["projectId"] = projectID

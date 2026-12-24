@@ -414,6 +414,9 @@ func (a *App) openRelatePicker(from domain.Record) {
 				{ID: "references", Label: "references", Badge: "edge", Detail: "Cites or references the target", Color: "blue"},
 				{ID: "derived_from", Label: "derived_from", Badge: "edge", Detail: "Produced or derived from target", Color: "violet"},
 				{ID: "tracks", Label: "tracks", Badge: "edge", Detail: "Tracks work or context for target", Color: "pink"},
+				{ID: "works_on", Label: "works_on", Badge: "edge", Detail: "Pane works on target lane or task", Color: "emerald"},
+				{ID: "orchestrates", Label: "orchestrates", Badge: "edge", Detail: "Orchestrator pane coordinates target lane", Color: "violet"},
+				{ID: "child_of", Label: "child_of", Badge: "edge", Detail: "Sub-pane or child item under parent", Color: "blue"},
 			}
 			a.pushPicker("Choose Relation Edge -> "+chosen.Label, "Pick edge label (Enter confirm · h back to records)", edgeChoices, false, a.ui.overlayInsert, func(edgeIt picker.Item) {
 				a.runAction("relation.add", map[string]any{

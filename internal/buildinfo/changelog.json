@@ -1,12 +1,22 @@
 [
   {
-    "version": "v0.3.61",
+    "version": "v0.3.62",
     "date": "2026-12-24",
     "summary": "Tier 3 Complete: [[Gutter Styling]], [[Inline Copy Mode]], [[Rules]], [[Pipelines]] & [[Usage]]",
     "changes": [
       "[[Task Gutter]], spacers & `#tag` auto-tags; roomier [[Task Modal]] & drawer (-/+)",
       "[[Inline Colored Copy Mode]], [[Agents Focus Strip]] & single-slot [[Pipeline Stack]] (P/R pause, auto-worktree)",
       "[[Transition Rules]] (`rule`), [[Provider Usage]] (Google/Anthropic/OpenAI), [[Files Page+Modal]] & [[Prototypes]]"
+    ]
+  },
+  {
+    "version": "v0.3.61",
+    "date": "2026-12-24",
+    "summary": "[[Orchestrator Pane]] & Many-to-Many [[Lane]]↔[[Pane]] Graph + [[Soft Warnings]]",
+    "changes": [
+      "Added `orchestratorPaneId` on [[Lane]] + `laneId` on [[Pane]]/[[Turn]] with automatic root roll-up & child inheritance",
+      "Non-blocking [[Soft Warnings]] on CLI & MCP when lane/pane links are omitted (`agent.lane_soft_warnings`)",
+      "Updated `bright skill` & `bright prime` with the [[Lane]]↔[[Pane]] checklist & `$BRIGHT_LANE_ID` env injection"
     ]
   },
   {

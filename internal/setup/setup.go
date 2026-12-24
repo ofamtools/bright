@@ -309,6 +309,37 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 	if taskID != "" {
 		fmt.Fprintf(&b, "- **Task:** `%s`\n", taskID)
 	}
+	laneID := strings.TrimSpace(os.Getenv("BRIGHT_LANE_ID"))
+	if laneID == "" && st != nil && paneID != "" {
+		if rec, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+			laneID = strings.TrimSpace(rec.StringProp("laneId"))
+		}
+	}
+	if laneID != "" {
+		if st != nil {
+			if lRec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: laneID}); err == nil {
+				var meta []string
+				if stVal := strings.TrimSpace(domain.LaneStatus(lRec)); stVal != "" {
+					meta = append(meta, stVal)
+				}
+				if orch := strings.TrimSpace(lRec.StringProp("orchestratorPaneId")); orch != "" {
+					meta = append(meta, "orchestrator="+orch)
+				}
+				if parent := strings.TrimSpace(lRec.StringProp("parentId")); parent != "" {
+					meta = append(meta, "parent="+parent)
+				}
+				if len(meta) > 0 {
+					fmt.Fprintf(&b, "- **Lane:** `%s` — %s (%s)\n", lRec.ID, lRec.Title(), strings.Join(meta, ", "))
+				} else {
+					fmt.Fprintf(&b, "- **Lane:** `%s` — %s\n", lRec.ID, lRec.Title())
+				}
+			} else {
+				fmt.Fprintf(&b, "- **Lane:** `%s`\n", laneID)
+			}
+		} else {
+			fmt.Fprintf(&b, "- **Lane:** `%s`\n", laneID)
+		}
+	}
 
 	projRec, hasProj := resolvePrimeProject(ctx, st, paneID, taskID, projectID)
 	if hasProj {
@@ -372,6 +403,7 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 	b.WriteString("- **Log owner-asked Q&A (`my_question`):** whenever the owner asks an informational question, ALWAYS log the Q&A to **My Questions** (never counts toward unread badges): `bright question ask --title \"<owner question>\" --question-kind my_question --direction from_user --answer \"<structured Markdown answer>\"` (or `bright record create --kind question --title \"<owner question>\" --props '{\"questionKind\":\"my_question\",\"direction\":\"from_user\",\"status\":\"answered\",\"answer\":\"...\"}'`)\n")
 	b.WriteString("- **Create task / subtask:** `bright task create --title \"...\" --body \"...\"`; when you create or rename a task with a shortened title, put the owner's exact original words in `body`\n")
 	b.WriteString("- **Complete task / subtask:** `bright task complete --id <task-id>`\n")
+	b.WriteString("- **Track lanes & panes (fill out `laneId`, `paneId`, `orchestratorPaneId`):** `bright pane spawn --harness claude --lane-id <lane> --parent-id \"$BRIGHT_PANE_ID\"` · `bright record set --kind lane --id <lane> --key paneId --value \"$BRIGHT_PANE_ID\"` · `bright record set --kind lane --id <lane> --key orchestratorPaneId --value <orch-pane>`\n")
 	b.WriteString("- **Relate records:** `bright relation add --from-kind <k> --from-id <id> --edge <e> --to-kind <k> --to-id <id>`\n")
 	b.WriteString("- **MCP tools:** `bright mcp list` · `bright mcp call <action> '<json>'`\n")
 	return b.String()

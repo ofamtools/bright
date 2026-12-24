@@ -21,6 +21,7 @@ type HandoffPane struct {
 	Command    string    `json:"command"`
 	Cwd        string    `json:"cwd"`
 	TaskID     string    `json:"taskId"`
+	LaneID     string    `json:"laneId,omitempty"`
 	ProjectID  string    `json:"projectId,omitempty"`
 	FD         int       `json:"fd"`
 	PID        int       `json:"pid"`
@@ -88,6 +89,7 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 		Command:    s.command,
 		Cwd:        s.cwd,
 		TaskID:     s.taskID,
+		LaneID:     s.laneID,
 		ProjectID:  s.projectID,
 		FD:         -1,
 		PID:        s.pid,
@@ -212,6 +214,7 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 		command:    hp.Command,
 		cwd:        hp.Cwd,
 		taskID:     hp.TaskID,
+		laneID:     hp.LaneID,
 		projectID:  hp.ProjectID,
 		pid:        hp.PID,
 		ptmx:       ptmx,

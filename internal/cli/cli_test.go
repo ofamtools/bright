@@ -67,4 +67,25 @@ func TestCLICatalogParity(t *testing.T) {
 	if !strings.Contains(out.String(), "Agent Harnesses:") || !strings.Contains(out.String(), "https://github.com/ofamtools/bright") {
 		t.Fatalf("about unexpected output: %q", out.String())
 	}
+
+	// Verify soft warnings appear in both text and JSON CLI output (without failing).
+	out.Reset()
+	if err := runner.Execute(ctx, []string{"record", "create", "--kind", "lane", "--id", "lane-cli-warn", "--title", "Warn Lane"}, nil, &out); err != nil {
+		t.Fatalf("lane create text: %v", err)
+	}
+	if !strings.Contains(out.String(), "warning:") || !strings.Contains(out.String(), "orchestratorPaneId") {
+		t.Fatalf("expected soft warning in CLI text output, got: %q", out.String())
+	}
+
+	out.Reset()
+	if err := runner.Execute(ctx, []string{"record", "create", "--kind", "lane", "--id", "lane-cli-warn-json", "--title", "Warn Lane JSON", "--json"}, nil, &out); err != nil {
+		t.Fatalf("lane create json: %v", err)
+	}
+	var laneRes dispatch.Result
+	if err := json.Unmarshal(out.Bytes(), &laneRes); err != nil {
+		t.Fatalf("unmarshal lane json: %v", err)
+	}
+	if len(laneRes.Warnings) < 2 {
+		t.Fatalf("expected >=2 soft warnings in JSON result, got %v", laneRes.Warnings)
+	}
 }
