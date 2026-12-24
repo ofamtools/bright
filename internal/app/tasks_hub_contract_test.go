@@ -564,7 +564,7 @@ func TestHubShowsLanesPanesArtifactsAndThread(t *testing.T) {
 		"Builder", "running", "compiling widgets", // pane with its live tail
 		"Hub spec",                         // artifact
 		"Draw the split", "Split is drawn", // both sides of the conversation
-		"Target:", "NORMAL", // composer
+		"> Message Builder", // the idle composer, on one line
 	)
 	u.wantNoText("hub", hub, "INSERT", "Idle work")
 	u.wantFocus(false)
@@ -1191,7 +1191,7 @@ func TestTargetPickerRoutesPrompts(t *testing.T) {
 		t.Helper()
 		u.hub()
 		for _, l := range strings.Split(u.hub(), "\n") {
-			if strings.Contains(l, "Target:") {
+			if strings.Contains(l, "> Message ") {
 				return l
 			}
 		}
@@ -1326,7 +1326,7 @@ func TestComposerIsNeverInvisible(t *testing.T) {
 	for _, narrow := range []bool{true, false} {
 		u := newHub(t, 140, 42)
 		u.shipTask()
-		if !strings.Contains(u.hub(), "Target:") {
+		if !strings.Contains(u.hub(), "> Message ") {
 			t.Fatal("the composer is docked in the hub by default")
 		}
 		if narrow {
