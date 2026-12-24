@@ -1,0 +1,50 @@
+{
+  "id": "task.show",
+  "title": "Task page",
+  "noun": "task",
+  "shape": "show",
+  "nounDefault": true,
+  "description": "A task as you read it: title and state, the full text, subtasks, lanes and open questions, then everything else it has.",
+  "layout": { "show": "stack", "parts": [
+    { "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
+      { "name": "title", "show": "text", "value": "title", "style": { "bold": true } }
+    ]},
+    { "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "status", "show": "badge", "value": "status", "style": { "color": "status", "bold": true } },
+      { "name": "priority", "show": "badge", "value": "priority", "style": { "color": "status" } },
+      { "name": "project", "show": "badge", "value": "projectId.title", "style": { "color": "{projectId.color|'cyan'}" } },
+      { "name": "lanes", "show": "spots", "each": { "kind": "lane", "filters": { "taskId": "$id" } }, "value": "laneStatus" },
+      { "show": "line", "parts": [
+        { "name": "tag", "show": "badge", "each": { "of": "tags" }, "text": "#{@name}", "style": { "color": "{@color}" } }
+      ]}
+    ]},
+    { "show": "dots" },
+    { "name": "body", "show": "section", "when": "body && body!={title}", "parts": [
+      { "name": "body", "show": "markdown", "value": "body" }
+    ]},
+    { "name": "subtasks", "show": "section", "text": "SUBTASKS ({@count})", "style": { "color": "blue" }, "each": { "kind": "task", "filters": { "parentId": "$id" } }, "parts": [
+      { "show": "line", "parts": [
+        { "show": "glyph" },
+        { "name": "status", "show": "text", "value": "status", "style": { "color": "status", "width": 12 } },
+        { "name": "priority", "show": "text", "value": "priority", "style": { "color": "status", "width": 3 } },
+        { "name": "title", "show": "text", "value": "title", "style": { "width": -1 } }
+      ]}
+    ]},
+    { "name": "lanes", "show": "section", "text": "LANES ({@count})", "style": { "color": "cyan" }, "each": { "kind": "lane", "filters": { "taskId": "$id" } }, "parts": [
+      { "show": "line", "parts": [
+        { "name": "spot", "show": "spots", "value": "laneStatus" },
+        { "name": "status", "show": "text", "value": "laneStatus", "style": { "color": "status", "width": 12 } },
+        { "name": "title", "show": "text", "value": "title", "style": { "width": -25 } },
+        { "name": "branch", "show": "text", "value": "branch", "style": { "color": "muted", "width": 24 } }
+      ]}
+    ]},
+    { "name": "questions", "show": "section", "text": "OPEN QUESTIONS ({@count})", "style": { "color": "amber" }, "each": { "kind": "question", "filters": { "taskId": "$id", "status": "open" } }, "parts": [
+      { "show": "line", "parts": [
+        { "show": "glyph" },
+        { "name": "title", "show": "text", "value": "title", "style": { "width": -1 } }
+      ]}
+    ]},
+    { "use": "record.details" }
+  ]}
+}

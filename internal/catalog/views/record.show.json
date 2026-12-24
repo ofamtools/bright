@@ -1,0 +1,10 @@
+{
+  "id": "record.show",
+  "title": "Record page",
+  "shape": "show",
+  "description": "The generic page for any record of any noun: heading, then every property, link and change.",
+  "layout": { "show": "stack", "parts": [
+    { "use": "record.hero" },
+    { "use": "record.details" }
+  ]}
+}

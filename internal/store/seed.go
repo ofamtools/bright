@@ -37,6 +37,9 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	if err := seedTaskBodies(ctx, s); err != nil {
 		return err
 	}
+	if err := seedViews(ctx, s); err != nil {
+		return err
+	}
 
 	// Non-destructively upgrade legacy builtin `spec.turn.toggle_star` (f -> universal `*` via record.toggle_star)
 	// so existing databases never clash with `f` (turn.cycle_view).
@@ -99,6 +102,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("task", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
 	ensureNounProp("pane", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
 	ensureNounProp("project", map[string]any{"name": "dirs", "type": string(domain.PropJSON)})
+	ensureNounProp("noun", map[string]any{"name": "views", "type": string(domain.PropJSON)})
 
 	// Non-destructively remove legacy hardcoded `default: "claude"` on `harness` properties
 	// of `noun:task` and `noun:schedule` so new records inherit `setting:agent.default_harness`.
@@ -1334,6 +1338,26 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "description", Type: domain.PropText},
 				{Name: "columns", Type: domain.PropJSON},
 				{Name: "properties", Type: domain.PropJSON},
+				{Name: "views", Type: domain.PropJSON, Description: "Which view draws this noun in each shape, for example {\"show\": \"task.show\"}."},
+			},
+		},
+		{
+			Kind:        "view",
+			LabelProp:   "title",
+			Plural:      "Views",
+			Icon:        "▦",
+			Color:       "violet",
+			Description: "Layouts as data: which value goes in which spot. One renderer draws every view, and any view can draw any record.",
+			Columns:     []string{"title", "noun", "shape", "builtin"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "noun", Type: domain.PropRef, TargetKind: "noun", Description: "The noun it was made for. A label for sorting pickers, never a limit."},
+				{Name: "shape", Type: domain.PropString, Description: "Where it is meant to go: show, row, card, part, or a word of your own."},
+				{Name: "layout", Type: domain.PropJSON, Description: "One node. See docs/spec-view-record.md."},
+				{Name: "description", Type: domain.PropText},
+				{Name: "builtin", Type: domain.PropBool, Default: false},
+				{Name: "nounDefault", Type: domain.PropBool, Default: false, Description: "A built-in that became its noun's view for its shape when it was first installed."},
+				{Name: "seeded", Type: domain.PropString, Description: "The mark of the built-in content this record was last seeded with."},
 			},
 		},
 	}

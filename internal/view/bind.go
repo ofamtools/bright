@@ -1,0 +1,288 @@
+package view
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"strconv"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/keymap"
+	"bright/internal/page"
+)
+
+// item is what a node is drawing right now: a record, and what an `each` said about it.
+// vars are read as @name. prop, open and change belong to the spot the item becomes.
+type item struct {
+	rec    domain.Record
+	vars   map[string]string
+	prop   string
+	open   domain.Ref
+	change *domain.ChangeSet
+}
+
+// group is one batch of items from an `each`. A section makes one section of each.
+type group struct {
+	vars  map[string]string
+	items []item
+}
+
+// binder does the reading for one Bind.
+type binder struct {
+	src         Source
+	facts       domain.Facts
+	root        domain.Record
+	schemas     map[string]domain.NounSchema
+	graph       *page.Graph
+	using       []string
+	builtinOnly bool
+	err         error
+}
+
+func newBinder(src Source, facts domain.Facts, rec domain.Record, builtinOnly bool) *binder {
+	b := &binder{src: src, facts: facts, root: rec, builtinOnly: builtinOnly, schemas: map[string]domain.NounSchema{}}
+	for _, sc := range src.Schemas() {
+		b.schemas[sc.Kind] = sc
+	}
+	return b
+}
+
+func (b *binder) whole() item    { return item{rec: b.root} }
+func (b *binder) failure() error { return b.err }
+
+func (b *binder) fail(format string, args ...any) {
+	if b.err == nil {
+		b.err = fmt.Errorf(format, args...)
+	}
+}
+
+// enter opens the view that a node uses. A view that uses itself, however far down, would
+// never end, so it is an error.
+func (b *binder) enter(id, from string) (node, bool) {
+	for _, open := range b.using {
+		if open == id {
+			b.fail("%s: view %q uses itself (%s)", from, id, strings.Join(append(b.using, id), " > "))
+			return node{}, false
+		}
+	}
+	b.using = append(b.using, id)
+	if from == "" {
+		return node{}, true // the view being bound
+	}
+	rec, ok := lookup(b.src, id, b.builtinOnly)
+	if !ok {
+		b.fail("%s: there is no view %q to use", from, id)
+		return node{}, false
+	}
+	root, err := parseLayout(rec.Props["layout"])
+	if err != nil {
+		b.fail("%s: view %s: %w", from, id, err)
+		return node{}, false
+	}
+	return root, true
+}
+
+func (b *binder) leave() { b.using = b.using[:len(b.using)-1] }
+
+func (b *binder) graphOf(rec domain.Record) page.Graph {
+	if rec.Ref() != b.root.Ref() {
+		return b.src.Graph(rec.Ref(), 1)
+	}
+	if b.graph == nil {
+		depth := 1
+		if b.src.Flag("ui.show_2hop", true) {
+			depth = 2
+		}
+		g := b.src.Graph(rec.Ref(), depth)
+		b.graph = &g
+	}
+	return *b.graph
+}
+
+// conventions are the reference properties that older nouns never declared.
+var conventions = map[string]string{
+	"taskId": "task", "paneId": "pane", "activePaneId": "pane", "pipelineId": "pipeline",
+	"defaultPipelineId": "pipeline", "runId": "run", "turnId": "turn", "harness": "harness", "profileId": "profile",
+}
+
+// target is the noun that a reference property of kind points at, or "".
+func (b *binder) target(kind, prop string) string {
+	if ps, ok := b.schemas[kind].PropertySpec(prop); ok && ps.Type == domain.PropRef && ps.TargetKind != "" {
+		return ps.TargetKind
+	}
+	if prop == "parentId" {
+		return kind
+	}
+	return conventions[prop]
+}
+
+// path reads one value: a property, a property reached through references
+// (projectId.title), an @name the item or its record offers, or a 'literal'.
+func (b *binder) path(p string, it item) string {
+	p = strings.TrimSpace(p)
+	if len(p) >= 2 && p[0] == '\'' && p[len(p)-1] == '\'' {
+		return p[1 : len(p)-1]
+	}
+	if name, ok := strings.CutPrefix(p, "@"); ok {
+		if v, ok := it.vars[name]; ok {
+			return v
+		}
+		switch name {
+		case "label":
+			return it.rec.Title()
+		case "icon":
+			icon, _ := b.src.Style(it.rec.Kind)
+			return icon
+		case "color":
+			_, color := b.src.Style(it.rec.Kind)
+			return color
+		case "linked":
+			return strconv.Itoa(len(b.graphOf(it.rec).Direct))
+		case "nearby":
+			return strconv.Itoa(len(b.graphOf(it.rec).Indirect))
+		}
+		return ""
+	}
+	rec := it.rec
+	names := strings.Split(p, ".")
+	for _, name := range names[:len(names)-1] {
+		id := strings.TrimSpace(rec.StringProp(name))
+		kind := b.target(rec.Kind, name)
+		if id == "" || kind == "" {
+			return ""
+		}
+		next, ok := b.src.Record(domain.Ref{Kind: kind, ID: id})
+		if !ok {
+			return ""
+		}
+		rec = next
+	}
+	return strings.TrimSpace(plain(rec, names[len(names)-1]))
+}
+
+func plain(rec domain.Record, name string) string {
+	v, ok := rec.Prop(name)
+	if !ok || v == nil {
+		return ""
+	}
+	switch t := v.(type) {
+	case []any:
+		if len(t) == 0 {
+			return ""
+		}
+	case map[string]any:
+		if len(t) == 0 {
+			return ""
+		}
+	}
+	return domain.FormatValue(v)
+}
+
+// first is the first path that has a value.
+func (b *binder) first(paths []string, it item) string {
+	for _, p := range paths {
+		if v := b.path(p, it); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// fill replaces each {path} in a text, where {a|b} is the first of them with a value.
+func (b *binder) fill(text string, it item) string {
+	if !strings.Contains(text, "{") {
+		return text
+	}
+	var out strings.Builder
+	for {
+		i := strings.IndexByte(text, '{')
+		if i < 0 {
+			break
+		}
+		j := strings.IndexByte(text[i:], '}')
+		if j < 0 {
+			break
+		}
+		out.WriteString(text[:i])
+		out.WriteString(b.first(strings.Split(text[i+1:i+j], "|"), it))
+		text = text[i+j+1:]
+	}
+	out.WriteString(text)
+	return out.String()
+}
+
+// holds evaluates a node's `when` with the key bindings' own evaluator. Names it does not
+// know are the record's properties, the item's @names, and focused.
+func (b *binder) holds(when string, it item) bool {
+	if strings.TrimSpace(when) == "" {
+		return true
+	}
+	facts := b.facts
+	facts.Extra = maps.Clone(b.facts.Extra)
+	if facts.Extra == nil {
+		facts.Extra = map[string]string{}
+	}
+	for name := range it.rec.Props {
+		facts.Extra[name] = plain(it.rec, name)
+	}
+	facts.Extra["id"], facts.Extra["kind"] = it.rec.ID, it.rec.Kind
+	for name, v := range it.vars {
+		facts.Extra["@"+name] = v
+	}
+	if b.facts.HasFocus && b.facts.FocusedKind == it.rec.Kind && b.facts.FocusedID == it.rec.ID {
+		facts.Extra["focused"] = "true"
+	}
+	// A filled-in value must not read as a second clause.
+	clauses := strings.Split(when, "&&")
+	for i, c := range clauses {
+		clauses[i] = strings.ReplaceAll(b.fill(c, it), "&&", "& &")
+	}
+	return keymap.EvalWhen(strings.Join(clauses, "&&"), facts)
+}
+
+// colour turns a style's color into the name of a palette colour: `noun` is the colour of
+// the record's noun, and `status` the colour of what the spot says.
+func (b *binder) colour(spec, fallback, text string, it item) string {
+	switch name := strings.TrimSpace(b.fill(spec, it)); name {
+	case "":
+		if fallback == "" {
+			return "text"
+		}
+		return b.colour(fallback, "text", text, it)
+	case "noun":
+		return b.path("@color", it)
+	case "status":
+		return text
+	default:
+		return name
+	}
+}
+
+// dollars fills in $id and $prop in a query or in an action's arguments.
+func (b *binder) dollars(v any, it item) any {
+	switch t := v.(type) {
+	case string:
+		if name, ok := strings.CutPrefix(t, "$"); ok {
+			return b.path(name, it)
+		}
+		return b.fill(t, it)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, sub := range t {
+			out[k] = b.dollars(sub, it)
+		}
+		return out
+	}
+	return v
+}
+
+func (b *binder) act(a action, it item) action {
+	if a.id == "" {
+		return action{}
+	}
+	args, _ := b.dollars(a.args, it).(map[string]any)
+	return action{id: a.id, args: args}
+}
+
+var errNoKind = errors.New("a query needs a kind")

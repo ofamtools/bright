@@ -2457,6 +2457,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "tag.list", "tag.create", "tag.add", "tag.remove", "tag.set", "tag.records", "tag.run_action":
 		return d.dispatchTagAction(ctx, actionID, args)
 
+	case "view.use":
+		return d.useView(ctx, actionID, args)
+
 	case "project.list", "project.create", "project.assign", "project.items", "project.add_dir", "project.context", "project.add_context", "project.capture", "context.attach":
 		return d.dispatchProjectAction(ctx, actionID, args)
 

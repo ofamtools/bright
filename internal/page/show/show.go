@@ -1,39 +1,22 @@
-// Package show is the Show page: one record's properties, relations graph (1-hop and
-// 2-hop) and change history, with breadcrumb drill-down.
+// Package show is the Show page: one record, drawn by the view its noun names (the generic
+// record.show unless the noun says otherwise), with breadcrumb drill-down.
 package show
 
 import (
+	"cmp"
 	"fmt"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/view"
 )
 
-type itemKind int
-
-const (
-	itemProp itemKind = iota
-	itemDirect
-	itemIndirect
-	itemChangeSet
-)
-
-type rowItem struct {
-	section     string
-	sectionKind string // noun kind for icon/color, or "" for meta sections
-	kind        itemKind
-	propName    string
-	propValue   string
-	jumpTarget  domain.Ref
-	node        page.Neighbor
-	changeSet   *domain.ChangeSet
-}
-
-// Page owns the shown record, breadcrumb stack, cursor, and cached relations graph.
+// Page owns the shown record, breadcrumb stack and cursor, and what it last bound: the
+// record's graph, its view filled in, and the breadcrumb line.
 type Page struct {
 	ref      domain.Ref
 	stack    []domain.Ref
@@ -41,6 +24,8 @@ type Page struct {
 	cursor   list.List
 
 	graph       page.Graph
+	bound       view.Bound
+	crumb       string
 	loadedRef   domain.Ref
 	loadedEpoch int64
 	loadedDepth int
@@ -61,6 +46,9 @@ func Spec() page.Spec {
 // Pop pops one entry from the Show breadcrumb stack (or returns to the previous page).
 func Pop() page.Command { return page.Command{Name: "back"} }
 
+// PickView opens the picker that chooses the view for the shown record's noun.
+func PickView() page.Command { return page.Command{Name: "pick_view"} }
+
 func (p *Page) depth(s page.Snapshot) int {
 	if s.Flag("ui.show_2hop", true) {
 		return 2
@@ -72,43 +60,56 @@ func (p *Page) fresh(s page.Snapshot) bool {
 	return p.loaded && p.loadedRef == p.ref && p.loadedEpoch == s.Epoch() && p.loadedDepth == p.depth(s)
 }
 
+// refresh binds again when the record, the store or the depth has changed. An edited view
+// or a newly chosen one is a store change too.
 func (p *Page) refresh(s page.Snapshot) {
-	if p.ref.Kind == "" || p.ref.ID == "" {
+	if p.ref.Kind == "" || p.ref.ID == "" || p.fresh(s) {
 		return
 	}
-	if p.fresh(s) {
-		return
-	}
-	ep := s.Epoch()
-	d := p.depth(s)
-	p.graph = s.Graph(p.ref, d)
-	p.loadedRef = p.ref
-	p.loadedEpoch = ep
-	p.loadedDepth = d
-	p.loaded = true
+	ep, d := s.Epoch(), p.depth(s)
+	p.graph, p.bound, p.crumb = p.bind(s)
+	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loaded = p.ref, ep, d, true
 }
 
-func (p *Page) currentGraph(s page.Snapshot) page.Graph {
+// current is what refresh would keep, without keeping it.
+func (p *Page) current(s page.Snapshot) (page.Graph, view.Bound, string) {
 	if p.ref.Kind == "" || p.ref.ID == "" {
-		return page.Graph{}
+		return page.Graph{}, view.Bound{}, ""
 	}
 	if p.fresh(s) {
-		return p.graph
+		return p.graph, p.bound, p.crumb
 	}
-	return s.Graph(p.ref, p.depth(s))
+	return p.bind(s)
+}
+
+func (p *Page) bind(s page.Snapshot) (page.Graph, view.Bound, string) {
+	g := s.Graph(p.ref, p.depth(s))
+	trail := []string{p.prevPage}
+	if trail[0] == "" || trail[0] == "show" {
+		trail[0] = "focus"
+	}
+	for _, ref := range p.stack {
+		trail = append(trail, s.Label(ref))
+	}
+	crumb := "← backspace back  ·  " + strings.Join(append(trail, g.Root.Title()), " › ")
+	if g.Root.Kind == "" || g.Root.ID == "" {
+		return g, view.Bound{}, crumb
+	}
+	facts := domain.Facts{Page: "show", FocusedKind: g.Root.Kind, FocusedID: g.Root.ID, HasFocus: true}
+	return g, view.For(view.Known(s, g), g.Root, "show", "", facts), crumb
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	g := p.currentGraph(s)
-	items := buildItems(g, s)
-	at := p.cursor.At(len(items))
+	g, b, _ := p.current(s)
+	at := p.cursor.At(b.Len())
 	f := page.Facts{
-		Cursor: page.Cursor{At: at, Size: len(items), Chrome: 8, RowHeight: 1},
+		Cursor: page.Cursor{At: at, Size: b.Len(), Chrome: 8, RowHeight: 1},
 		Insets: true,
 		Extra: map[string]string{
 			"refKind": p.ref.Kind,
 			"refId":   p.ref.ID,
 			"stack":   strconv.Itoa(len(p.stack)),
+			"view":    b.View(),
 		},
 	}
 	if len(p.stack) > 0 {
@@ -125,24 +126,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		}
 		f.Badge = page.Badge{Text: sIcon + " " + sTitle, Color: sCol}
 	}
-	if rec, ok := focused(g, items, at); ok {
-		f.Focused, f.HasFocused = rec, true
+	if b.Len() > 0 {
+		f.Focused, f.HasFocused = b.Spots()[at].Record(), true
+	} else if g.Root.ID != "" {
+		f.Focused, f.HasFocused = g.Root, true
 	}
 	return f
-}
-
-func focused(g page.Graph, items []rowItem, at int) (domain.Record, bool) {
-	if len(items) == 0 {
-		if g.Root.ID != "" {
-			return g.Root, true
-		}
-		return domain.Record{}, false
-	}
-	it := items[at]
-	if it.kind == itemDirect || it.kind == itemIndirect {
-		return it.node.Record, true
-	}
-	return g.Root, true
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
@@ -151,25 +140,23 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.open(in, s)
 	case page.Select:
 		p.refresh(s)
-		p.cursor.Select(in.Index, len(buildItems(p.graph, s)))
+		p.cursor.Select(in.Index, p.bound.Len())
 	case page.Show:
 		p.refresh(s)
-		items := buildItems(p.graph, s)
-		for i, it := range items {
-			if (it.kind == itemDirect || it.kind == itemIndirect) && it.node.Record.Ref() == in.Record.Ref() {
-				p.cursor.Select(i, len(items))
+		spots := p.bound.Spots()
+		for i, sp := range spots {
+			if sp.Record().Ref() == in.Record.Ref() && in.Record.Ref() != p.ref {
+				p.cursor.Select(i, len(spots))
 				return nil
 			}
 		}
-		if in.Record.Ref() == p.ref && len(items) > 0 {
-			if rec, _ := focused(p.graph, items, p.cursor.At(len(items))); rec.Ref() != p.ref {
-				p.cursor.Select(0, len(items))
-			}
+		if in.Record.Ref() == p.ref && len(spots) > 0 && spots[p.cursor.At(len(spots))].Record().Ref() != p.ref {
+			p.cursor.Select(0, len(spots))
 		}
 	case page.Settle:
 		p.settle(in, s)
 	case page.Command:
-		return p.command(in.Name, s)
+		return p.command(in, s)
 	}
 	return nil
 }
@@ -208,12 +195,16 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 	}}
 }
 
-func (p *Page) command(name string, s page.Snapshot) []page.Effect {
-	switch name {
+func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
+	switch in.Name {
 	case "back":
 		return p.pop(s)
 	case "activate":
 		return p.activate(s)
+	case "pick_view":
+		return p.pickView(s)
+	case "use_view":
+		return []page.Effect{page.Run{Action: "view.use", Args: map[string]any{"kind": p.ref.Kind, "shape": "show", "view": in.Arg}}}
 	}
 	return nil
 }
@@ -238,23 +229,62 @@ func (p *Page) pop(s page.Snapshot) []page.Effect {
 	}
 }
 
+// activate is enter on the spot with the cursor: what its layout says, or else the change
+// set it shows, the record it leads to, or the form of its record.
 func (p *Page) activate(s page.Snapshot) []page.Effect {
 	p.refresh(s)
-	items := buildItems(p.graph, s)
-	if len(items) == 0 {
+	spots := p.bound.Spots()
+	if len(spots) == 0 {
 		return nil
 	}
-	it := items[p.cursor.At(len(items))]
-	if it.kind == itemChangeSet && it.changeSet != nil {
-		return []page.Effect{page.ShowChange{Change: *it.changeSet}}
+	sp := spots[p.cursor.At(len(spots))]
+	if id, args := sp.Action(); id != "" {
+		return []page.Effect{page.Run{Action: id, Args: args}}
 	}
-	if it.jumpTarget.Kind != "" && it.jumpTarget.ID != "" {
-		return p.open(page.OpenRecord{Ref: it.jumpTarget}, s)
+	if cs, ok := sp.Change(); ok {
+		return []page.Effect{page.ShowChange{Change: cs}}
 	}
-	if p.graph.Root.ID != "" {
-		return []page.Effect{page.Form{Record: p.graph.Root}}
+	if to := sp.Opens(); !to.IsZero() {
+		return p.open(page.OpenRecord{Ref: to}, s)
+	}
+	if sp.Record().ID != "" {
+		return []page.Effect{page.Form{Record: sp.Record()}}
 	}
 	return nil
+}
+
+// pickView lists every view, those made for this noun first. The generic one is always
+// there: choosing it is the way back to the plain record page.
+func (p *Page) pickView(s page.Snapshot) []page.Effect {
+	if p.ref.Kind == "" {
+		return nil
+	}
+	now := view.Choose(s, p.ref.Kind, "show", "")
+	views := slices.Collect(s.Records("view"))
+	if !slices.ContainsFunc(views, func(v domain.Record) bool { return v.ID == view.Generic }) {
+		views = append(views, domain.Record{Kind: "view", ID: view.Generic, Props: map[string]any{"title": "Record page", "shape": "show"}})
+	}
+	rank := func(v domain.Record) int {
+		switch {
+		case v.StringProp("noun") == p.ref.Kind:
+			return 0
+		case v.ID == view.Generic:
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(views, func(a, b domain.Record) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.Title(), b.Title()))
+	})
+	pick := page.Pick{Title: "View for " + p.ref.Kind + " pages", Hint: "Any view can draw any record · " + view.Generic + " is the plain page", Arg: "use_view"}
+	for _, v := range views {
+		c := page.Choice{ID: v.ID, Label: v.Title(), Detail: v.StringProp("description"), Badge: cmp.Or(v.StringProp("noun"), "any") + " · " + v.StringProp("shape"), Color: "violet"}
+		if v.ID == now {
+			c.Badge, c.Color = "current", "emerald"
+		}
+		pick.Choices = append(pick.Choices, c)
+	}
+	return []page.Effect{pick}
 }
 
 func (p *Page) settle(in page.Settle, s page.Snapshot) {
@@ -262,161 +292,13 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 		return
 	}
 	p.refresh(s)
-	items := buildItems(p.graph, s)
-	if len(items) == 0 {
+	n := p.bound.Len()
+	if n == 0 {
 		return
 	}
-	avail := max(1, in.H-7-inlineDotRows(p.graph.Root, s))
-	p.cursor.ScrollHeights(len(items), avail, func(row int, first bool) int {
-		return rowHeight(items, row, first)
+	_, w := column(0, in.W)
+	avail := max(1, in.H-5-p.bound.HeadHeight(w, view.DotRows(s.Dots(p.graph.Root))))
+	p.cursor.ScrollHeights(n, avail, func(row int, first bool) int {
+		return p.bound.SpotHeight(row, first, w)
 	})
-}
-
-func rowHeight(items []rowItem, row int, first bool) int {
-	if first {
-		return 3
-	}
-	if items[row].section != items[row-1].section {
-		return 4
-	}
-	return 1
-}
-
-func buildItems(g page.Graph, s page.Snapshot) []rowItem {
-	root := g.Root
-	if root.Kind == "" || root.ID == "" {
-		return nil
-	}
-
-	var items []rowItem
-
-	// 1. PROPERTIES section (all properties visible — zero hidden fields)
-	schemaByKind := map[string]domain.NounSchema{}
-	for _, sc := range s.Schemas() {
-		schemaByKind[sc.Kind] = sc
-	}
-	sc := schemaByKind[root.Kind]
-	refTargets := map[string]string{
-		"parentId":          root.Kind,
-		"taskId":            "task",
-		"paneId":            "pane",
-		"activePaneId":      "pane",
-		"pipelineId":        "pipeline",
-		"defaultPipelineId": "pipeline",
-		"runId":             "run",
-		"turnId":            "turn",
-		"harness":           "harness",
-		"profileId":         "profile",
-	}
-	for _, ps := range sc.Properties {
-		if ps.Type == domain.PropRef && ps.TargetKind != "" {
-			refTargets[ps.Name] = ps.TargetKind
-		}
-	}
-
-	seenProp := map[string]bool{}
-	addProp := func(name string, raw any) {
-		if seenProp[name] {
-			return
-		}
-		seenProp[name] = true
-		val := domain.FormatValue(raw)
-		if val == "" {
-			val = "—"
-		}
-		var jump domain.Ref
-		if tk := refTargets[name]; tk != "" {
-			if idStr, ok := raw.(string); ok && strings.TrimSpace(idStr) != "" {
-				cand := domain.Ref{Kind: tk, ID: strings.TrimSpace(idStr)}
-				if cand != root.Ref() {
-					jump = cand
-					val = "↗ " + s.Label(cand)
-				}
-			}
-		}
-		items = append(items, rowItem{
-			section:    "PROPERTIES",
-			kind:       itemProp,
-			propName:   name,
-			propValue:  val,
-			jumpTarget: jump,
-		})
-	}
-
-	for _, ps := range sc.Properties {
-		if raw, ok := root.Props[ps.Name]; ok {
-			addProp(ps.Name, raw)
-		}
-	}
-	extraKeys := make([]string, 0, len(root.Props))
-	for k := range root.Props {
-		if !seenProp[k] {
-			extraKeys = append(extraKeys, k)
-		}
-	}
-	sort.Strings(extraKeys)
-	for _, k := range extraKeys {
-		addProp(k, root.Props[k])
-	}
-	addProp("id", root.ID)
-	addProp("kind", root.Kind)
-
-	// 2. Dynamic 1-Hop Relation Sections grouped by connected noun kind
-	if len(g.Direct) > 0 {
-		byKind := map[string][]page.Neighbor{}
-		var kindOrder []string
-		for _, node := range g.Direct {
-			k := node.Record.Kind
-			if _, ok := byKind[k]; !ok {
-				kindOrder = append(kindOrder, k)
-			}
-			byKind[k] = append(byKind[k], node)
-		}
-		sort.Strings(kindOrder)
-		for _, k := range kindOrder {
-			nodes := byKind[k]
-			secTitle := strings.ToUpper(k) + "S"
-			if nsc, ok := schemaByKind[k]; ok && nsc.Plural != "" {
-				secTitle = strings.ToUpper(nsc.Plural)
-			}
-			secHeader := fmt.Sprintf("%s (%d)", secTitle, len(nodes))
-			for _, node := range nodes {
-				items = append(items, rowItem{
-					section:     secHeader,
-					sectionKind: k,
-					kind:        itemDirect,
-					jumpTarget:  node.Record.Ref(),
-					node:        node,
-				})
-			}
-		}
-	}
-
-	// 3. Dynamic 2-Hop Deep Graph Section (opt-out via setting `ui.show_2hop`)
-	if len(g.Indirect) > 0 {
-		secHeader := fmt.Sprintf("CONNECTED VIA NEIGHBORS (%d)", len(g.Indirect))
-		for _, node := range g.Indirect {
-			items = append(items, rowItem{
-				section:    secHeader,
-				kind:       itemIndirect,
-				jumpTarget: node.Record.Ref(),
-				node:       node,
-			})
-		}
-	}
-
-	// 4. Per-Record Change History / Undo Sets Section
-	if len(g.History) > 0 {
-		secHeader := fmt.Sprintf("CHANGE HISTORY / UNDO SETS (%d)", len(g.History))
-		for i := range g.History {
-			cs := g.History[i]
-			items = append(items, rowItem{
-				section:   secHeader,
-				kind:      itemChangeSet,
-				changeSet: &cs,
-			})
-		}
-	}
-
-	return items
 }

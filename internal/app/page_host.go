@@ -741,6 +741,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.videos)
 	case "worktree":
 		return slices.Values(c.worktrees)
+	case "view":
+		return slices.Values(a.findRecords("view", ""))
 	}
 	panic("page snapshot: no cached list for noun " + kind)
 }

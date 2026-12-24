@@ -14,7 +14,9 @@ import (
 // Pages read a Snapshot and return Effects, so they never need the app, the store or the
 // dispatcher. Anything new they import should be a deliberate choice here.
 func TestPagePackagesStayIndependent(t *testing.T) {
-	allowed := []string{"bright/internal/domain", "bright/internal/render", "bright/internal/textedit", "bright/internal/vt"}
+	// internal/view is the shared renderer for layouts that are data. It reads only what a
+	// page hands it.
+	allowed := []string{"bright/internal/domain", "bright/internal/render", "bright/internal/textedit", "bright/internal/view", "bright/internal/vt"}
 	seen := 0
 	err := filepath.WalkDir(filepath.Join("..", "page"), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {

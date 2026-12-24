@@ -1579,6 +1579,16 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "view.use", Noun: "view", Verb: "use",
+			Title: "Use view", Description: "Choose the view that draws a noun's records in one shape (show is the record page). On a record page it opens a picker of every view; record.show is the plain page for any noun.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g V", ShortLabel: "view", When: "page==show",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true, Description: "The noun whose records the view draws"},
+				{Name: "shape", Type: "string", Default: "show", Description: "Where the view goes: show is the record page"},
+				{Name: "view", Type: "ref", TargetKind: "view", Required: true, Description: "The view to use. record.show is the plain page for any noun"},
+			},
+		},
+		{
 			ID: "ui.theme.cycle", Noun: "ui", Verb: "cycle_theme",
 			Title: "Cycle theme", Description: "Cycle active color theme and repaint immediately.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g t", ShortLabel: "theme",

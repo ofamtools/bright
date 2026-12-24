@@ -53,6 +53,8 @@ type NounSchema struct {
 	ParentProp  string         `json:"parentProp,omitempty"`
 	Columns     []string       `json:"columns,omitempty"`
 	Properties  []PropertySpec `json:"properties"`
+	// Views names the view record that draws this noun in each shape, such as "show".
+	Views map[string]string `json:"views,omitempty"`
 }
 
 // Query specifies filter/sort options for listing records.
@@ -119,6 +121,10 @@ func (rec Record) NounSchema() NounSchema {
 	if props, ok := rec.Props["properties"]; ok {
 		b, _ := json.Marshal(props)
 		_ = json.Unmarshal(b, &ns.Properties)
+	}
+	if views, ok := rec.Props["views"]; ok {
+		b, _ := json.Marshal(views)
+		_ = json.Unmarshal(b, &ns.Views)
 	}
 	ns.LabelProp = ns.EffectiveLabelProp()
 	return ns

@@ -76,6 +76,9 @@ bright page update --id arch-audit --body "# Updated Audit\n..."
 bright page list --json
 ` + "```" + `
 
+## Views (` + "`view`" + ` noun)
+A record page is drawn from a ` + "`view`" + ` record (a JSON layout of nodes): edit one with ` + "`bright record set --kind view --id task.show --key layout --value '<json>'`" + `, choose a noun's page with ` + "`bright view use --kind task --view record.show`" + ` (` + "`g V`" + ` on a record page); node keys are in ` + "`docs/spec-view-record.md`" + `.
+
 ## Core CLI & MCP Surface (100% Catalog Parity)
 Every catalog action works identically via ` + "`bright <noun> <verb> [--flag val]`" + ` and MCP (` + "`bright mcp serve`" + ` / ` + "`bright mcp call <action> '<json>'`" + `):
 

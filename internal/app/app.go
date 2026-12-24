@@ -25,6 +25,7 @@ import (
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/reply"
+	"bright/internal/page/show"
 	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
 	"bright/internal/proto"
@@ -982,6 +983,12 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		}
 		a.openRecordShow(rec.Ref())
 		return
+
+	case "view.use":
+		if a.ui.onPage(pageShow) && domain.FormatValue(args["view"]) == "" {
+			a.tell(pageShow, show.PickView())
+			return
+		}
 
 	case "relation.add":
 		if !ok {

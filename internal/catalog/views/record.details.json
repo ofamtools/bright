@@ -1,0 +1,43 @@
+{
+  "id": "record.details",
+  "title": "Record details",
+  "shape": "part",
+  "description": "Everything a record has: all its properties, one section per linked noun, records two hops away, and its change history.",
+  "layout": { "show": "stack", "parts": [
+    { "name": "properties", "show": "section", "text": "PROPERTIES", "style": { "color": "blue" }, "each": { "of": "properties" }, "parts": [
+      { "show": "line", "parts": [
+        { "name": "name", "show": "text", "value": "@name", "style": { "color": "muted", "bold": true, "width": 20 } },
+        { "name": "link", "show": "text", "value": "@text", "when": "@link", "style": { "color": "cyan", "width": -1 } },
+        { "name": "status", "show": "text", "value": "@text", "when": "!@link && @name==status", "style": { "color": "status", "width": -1 } },
+        { "name": "runStatus", "show": "text", "value": "@text", "when": "!@link && @name==runStatus", "style": { "color": "status", "width": -1 } },
+        { "name": "priority", "show": "text", "value": "@text", "when": "!@link && @name==priority", "style": { "color": "status", "width": -1 } },
+        { "name": "value", "show": "text", "value": "@text", "when": "!@link && @name!=status && @name!=runStatus && @name!=priority", "style": { "width": -1 } }
+      ]}
+    ]},
+    { "name": "linked", "show": "section", "text": "{@icon} {@plural} ({@count})", "style": { "color": "{@color}", "upper": true }, "each": { "of": "linked" }, "parts": [
+      { "show": "line", "parts": [
+        { "show": "glyph" },
+        { "name": "edge", "show": "text", "value": "@edge", "style": { "color": "muted", "width": 16 } },
+        { "name": "title", "show": "text", "value": "@label", "style": { "bold": true, "width": -16 } },
+        { "name": "state", "show": "text", "value": ["status", "runStatus", "priority", "key", "harness", "category", "kind"], "style": { "color": "status", "width": 15 } }
+      ]}
+    ]},
+    { "name": "nearby", "show": "section", "text": "CONNECTED VIA NEIGHBORS ({@count})", "style": { "color": "violet" }, "each": { "of": "nearby" }, "parts": [
+      { "show": "line", "parts": [
+        { "show": "glyph" },
+        { "name": "kind", "show": "text", "value": "kind", "style": { "color": "noun", "width": 12 } },
+        { "name": "title", "show": "text", "value": "@label", "style": { "width": -28 } },
+        { "name": "via", "show": "text", "value": "@via", "style": { "color": "muted", "italic": true, "width": 27 } }
+      ]}
+    ]},
+    { "name": "history", "show": "section", "text": "↺ CHANGE HISTORY / UNDO SETS ({@count})", "style": { "color": "amber" }, "each": { "of": "history" }, "parts": [
+      { "show": "line", "parts": [
+        { "show": "glyph", "text": "↺", "when": "@event==record.created", "style": { "color": "emerald" } },
+        { "show": "glyph", "text": "↺", "when": "@event==record.deleted", "style": { "color": "rose" } },
+        { "show": "glyph", "text": "↺", "when": "@event!=record.created && @event!=record.deleted", "style": { "color": "amber" } },
+        { "name": "change", "show": "text", "text": "#{@seq} · {@time} · {@event} · {@fields}", "when": "!@undone", "style": { "width": -1 } },
+        { "name": "undone", "show": "text", "text": "#{@seq} · {@time} · {@event} · {@fields} [UNDONE]", "when": "@undone", "style": { "color": "muted", "width": -1 } }
+      ]}
+    ]}
+  ]}
+}
