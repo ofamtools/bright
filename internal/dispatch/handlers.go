@@ -41,6 +41,12 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "usage.refresh", "usage.summary", "integration.check":
 		return d.dispatchProviderUsageAction(ctx, actionID, args)
 
+	case "extension.discover", "extension.run", "cli_action.run":
+		return d.dispatchExtensionAction(ctx, actionID, args)
+
+	case "lane.create", "lane.sublane", "lane.claim", "lane.status", "lane.attach":
+		return d.DispatchLaneVerb(ctx, actionID, args)
+
 	// --- Universal Record & Schema ---
 	case "record.list":
 		recs, err := d.store.List(ctx, domain.Query{

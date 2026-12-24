@@ -33,7 +33,7 @@ func TestSeedNounSchemaAndWave4CSettings(t *testing.T) {
 	if sc.Color != "emerald" {
 		t.Errorf("noun:seed color = %q, want emerald", sc.Color)
 	}
-	wantCols := []string{"id", "title", "version", "appliedAt", "appliedCount"}
+	wantCols := []string{"title", "version", "appliedAt", "appliedCount", "id"}
 	if !reflect.DeepEqual(sc.Columns, wantCols) {
 		t.Errorf("noun:seed columns = %v, want %v", sc.Columns, wantCols)
 	}

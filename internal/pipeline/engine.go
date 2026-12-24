@@ -21,27 +21,35 @@ import (
 
 // StepSpec defines one step in a deterministic + AI pipeline.
 type StepSpec struct {
-	ID      string         `json:"id"`
-	Name    string         `json:"name"`
-	Kind    string         `json:"kind"` // shell, gate, record, agent
-	Command string         `json:"command,omitempty"`
-	Expect  string         `json:"expect,omitempty"`
-	Harness string         `json:"harness,omitempty"`
-	Prompt  string         `json:"prompt,omitempty"`
-	Action  string         `json:"action,omitempty"`
-	Args    map[string]any `json:"args,omitempty"`
+	ID               string         `json:"id"`
+	Name             string         `json:"name"`
+	Kind             string         `json:"kind"` // shell, gate, record, agent
+	Command          string         `json:"command,omitempty"`
+	Expect           string         `json:"expect,omitempty"`
+	Harness          string         `json:"harness,omitempty"`
+	Prompt           string         `json:"prompt,omitempty"`
+	Action           string         `json:"action,omitempty"`
+	Args             map[string]any `json:"args,omitempty"`
+	LoopBackTo       string         `json:"loopBackTo,omitempty"`
+	MaxRetries       int            `json:"maxRetries,omitempty"`
+	RequireCleanTree bool           `json:"requireCleanTree,omitempty"`
+	CommitAfterStep  bool           `json:"commitAfterStep,omitempty"`
+	LockedFiles      []string       `json:"lockedFiles,omitempty"`
+	ContractSHA      string         `json:"contractSHA,omitempty"`
 }
 
 // StepResult captures the outcome of a single executed step.
 type StepResult struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Kind       string `json:"kind"`
-	Status     string `json:"status"` // pending, running, needs_input, passed, failed, cancelled
-	Output     string `json:"output"`
-	PaneID     string `json:"paneId,omitempty"`
-	Token      string `json:"token,omitempty"`
-	DurationMs int64  `json:"durationMs"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Kind       string   `json:"kind"`
+	Status     string   `json:"status"` // pending, running, needs_input, passed, failed, cancelled
+	Output     string   `json:"output"`
+	PaneID     string   `json:"paneId,omitempty"`
+	Token      string   `json:"token,omitempty"`
+	DurationMs int64    `json:"durationMs"`
+	Attempts   int      `json:"attempts,omitempty"`
+	AttemptLog []string `json:"attemptLog,omitempty"`
 }
 
 // StepSignalID returns the deterministic store record ID for a run+step completion signal.
@@ -67,6 +75,7 @@ type Engine struct {
 	mux             mux.Backend
 	invoker         ActionInvoker
 	worktreeCreator WorktreeCreator
+	gitRunner       GitRunner
 	cancels         map[string]context.CancelFunc
 	advancers       map[string]chan string
 	paused          map[string]bool
@@ -103,6 +112,13 @@ func (e *Engine) SetWorktreeCreator(fn WorktreeCreator) {
 	e.mu.Unlock()
 }
 
+// SetGitRunner overrides git command execution for clean-tree and checkpoint-commit hooks.
+func (e *Engine) SetGitRunner(fn GitRunner) {
+	e.mu.Lock()
+	e.gitRunner = fn
+	e.mu.Unlock()
+}
+
 // Run executes a pipeline synchronously (for CLI/MCP/tests) and persists live `run` state.
 func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, error) {
 	return e.RunForTask(ctx, pipelineID, "")
@@ -119,7 +135,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	if err != nil {
 		return domain.Record{}, fmt.Errorf("load pipeline %s: %w", pipelineID, err)
 	}
-	steps := LoadSteps(ctx, e.store, pipeRec)
+	steps := enrichStepsFromStore(ctx, e.store, LoadSteps(ctx, e.store, pipeRec))
 	if taskID == "" {
 		taskID = pipeRec.StringProp("taskId")
 	}
@@ -180,6 +196,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	e.advancers[runRec.ID] = advanceCh
 	e.paused[runRec.ID] = false
 	wtCreator := e.worktreeCreator
+	gitRunner := e.gitRunner
 	e.mu.Unlock()
 	defer func() {
 		cancel()
@@ -240,116 +257,169 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	finalSummary := fmt.Sprintf("Completed all %d steps.", len(steps))
 	var stepStarted time.Time
 
-	_, seqErr := RunSequence(runCtx, steps, SequenceOptions{
-		CallerID: "pipeline:" + pipelineID,
-		Scope: Scope{
-			Args: map[string]any{
-				"pipelineId": pipelineID,
-				"taskId":     taskID,
-				"runId":      runRec.ID,
-				"cwd":        cwd,
-			},
-			Task:   taskSnap,
-			Record: pipeRec,
+	guard, preflightErr := newContractGuard(ctx, e.store, pipeRec, runRec, cwd, gitRunner)
+	seqScope := Scope{
+		Args: map[string]any{
+			"pipelineId": pipelineID,
+			"taskId":     taskID,
+			"runId":      runRec.ID,
+			"cwd":        cwd,
 		},
-		BeforeStep: func(stepCtx context.Context, i int, step StepSpec, sc *Scope) {
-			if err := e.waitIfPaused(stepCtx, runRec.Ref(), step.Name, logs); err != nil {
-				return
-			}
-			manifest = refreshManifest(ctx, e.store, manifest, cwd)
-			manifest.Steps[i].Status = "running"
-			manifestPath = WriteManifest(artifactsDir, manifest)
+		Task:   taskSnap,
+		Record: pipeRec,
+	}
+	retriesByStep := make(map[int]int)
+	var seqErr error
+	if preflightErr != nil {
+		finalStatus = "failed"
+		finalSummary = preflightErr.Error()
+	} else {
+		for startIdx := 0; startIdx < len(steps); {
+			loopNextIdx := -1
+			loopLastOutput := ""
+			var segRes SequenceResult
+			segRes, seqErr = RunSequence(runCtx, steps[startIdx:], SequenceOptions{
+				CallerID: "pipeline:" + pipelineID,
+				Scope:    seqScope,
+				BeforeStep: func(stepCtx context.Context, localIdx int, step StepSpec, sc *Scope) {
+					i := startIdx + localIdx
+					if err := e.waitIfPaused(stepCtx, runRec.Ref(), step.Name, logs); err != nil {
+						return
+					}
+					manifest = refreshManifest(ctx, e.store, manifest, cwd)
+					manifest.Steps[i].Status = "running"
+					manifestPath = WriteManifest(artifactsDir, manifest)
 
-			stepStarted = time.Now()
-			logs[i].Status = "running"
-			e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
+					stepStarted = time.Now()
+					logs[i].Status = "running"
+					logs[i].Attempts++
+					e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
 
-			if manifest.Task != nil {
-				sc.Task = manifest.Task
-			}
-			sc.Legacy = pipelineLegacyVars(manifest, pipeRec.Title(), sc.LastOutput, manifestPath, prevOutputPath)
-		},
-		ExecStep: func(stepCtx context.Context, i int, expanded StepSpec, sc Scope) (any, string, error) {
-			onProgress := func(stepStatus, paneID, token, summary, output string) {
-				if stepStatus != "" {
-					logs[i].Status = stepStatus
-				}
-				if paneID != "" {
-					logs[i].PaneID = paneID
-				}
-				if token != "" {
-					logs[i].Token = token
-				}
-				logs[i].DurationMs = time.Since(stepStarted).Milliseconds()
-				if output != "" {
-					logs[i].Output = truncate(output, 2000)
-				}
-				runSt := "running"
-				if stepStatus == "needs_input" {
-					runSt = "needs_input"
-				}
-				e.persistRun(ctx, runRec.Ref(), runSt, expanded.Name, summary, logs)
-			}
-			handoff := stepHandoff{
-				stepIndex:      i,
-				manifest:       manifest,
-				manifestPath:   manifestPath,
-				prevOutputPath: prevOutputPath,
-			}
-			return e.executeStep(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
-		},
-		AfterStep: func(_ context.Context, i int, step StepSpec, outcome StepOutcome, stepErr error) {
-			logs[i].DurationMs = outcome.DurationMs
-			logs[i].Output = truncate(outcome.Output, 2000)
+					if manifest.Task != nil {
+						sc.Task = manifest.Task
+					}
+					sc.Legacy = pipelineLegacyVars(manifest, pipeRec.Title(), sc.LastOutput, manifestPath, prevOutputPath)
+				},
+				ExecStep: func(stepCtx context.Context, localIdx int, expanded StepSpec, sc Scope) (any, string, error) {
+					i := startIdx + localIdx
+					stepCwd := domain.ResolveCwd(manifest.Cwd)
+					stepLocked, stepSHA, err := guard.preStep(stepCtx, stepCwd, expanded)
+					if err != nil {
+						return nil, "", err
+					}
+					onProgress := func(stepStatus, paneID, token, summary, output string) {
+						if stepStatus != "" {
+							logs[i].Status = stepStatus
+						}
+						if paneID != "" {
+							logs[i].PaneID = paneID
+						}
+						if token != "" {
+							logs[i].Token = token
+						}
+						logs[i].DurationMs = time.Since(stepStarted).Milliseconds()
+						if output != "" {
+							logs[i].Output = truncate(output, 2000)
+						}
+						runSt := "running"
+						if stepStatus == "needs_input" {
+							runSt = "needs_input"
+						}
+						e.persistRun(ctx, runRec.Ref(), runSt, expanded.Name, summary, logs)
+					}
+					handoff := stepHandoff{
+						stepIndex:      i,
+						manifest:       manifest,
+						manifestPath:   manifestPath,
+						prevOutputPath: prevOutputPath,
+					}
+					data, out, err := e.executeStep(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
+					if err != nil {
+						return data, out, err
+					}
+					out, err = guard.postStep(stepCtx, stepCwd, manifest.RunID, expanded, stepLocked, stepSHA, &logs[i], out)
+					if err != nil {
+						return nil, "", err
+					}
+					return data, out, nil
+				},
+				AfterStep: func(_ context.Context, localIdx int, step StepSpec, outcome StepOutcome, stepErr error) {
+					i := startIdx + localIdx
+					logs[i].DurationMs = outcome.DurationMs
+					logs[i].Output = truncate(outcome.Output, 2000)
 
-			outFile := WriteStepOutput(artifactsDir, i, step.ID, step.Name, outcome.Output)
-			manifest.Steps[i].OutputPath = outFile
-			if sig, serr := e.store.Get(ctx, domain.Ref{Kind: "step_signal", ID: StepSignalID(runRec.ID, step.ID)}); serr == nil {
-				sigArts := ParseArtifactPaths(sig.Props["artifacts"])
-				if len(sigArts) > 0 {
-					manifest.Steps[i].Artifacts = sigArts
-				}
-			}
-			if outFile != "" {
-				_ = RegisterArtifacts(ctx, e.store, runRec.ID, manifest.TaskID, logs[i].PaneID, step.ID, []string{outFile})
-			}
-			manifest.Steps[i].Summary = truncate(strings.TrimSpace(outcome.Output), 500)
-			manifest = refreshManifest(ctx, e.store, manifest, cwd)
+					outFile := WriteStepOutput(artifactsDir, i, step.ID, step.Name, outcome.Output)
+					manifest.Steps[i].OutputPath = outFile
+					if sig, serr := e.store.Get(ctx, domain.Ref{Kind: "step_signal", ID: StepSignalID(runRec.ID, step.ID)}); serr == nil {
+						if sigArts := ParseArtifactPaths(sig.Props["artifacts"]); len(sigArts) > 0 {
+							manifest.Steps[i].Artifacts = sigArts
+						}
+					}
+					if outFile != "" {
+						_ = RegisterArtifacts(ctx, e.store, runRec.ID, manifest.TaskID, logs[i].PaneID, step.ID, []string{outFile})
+					}
+					manifest.Steps[i].Summary = truncate(strings.TrimSpace(outcome.Output), 500)
+					manifest = refreshManifest(ctx, e.store, manifest, cwd)
 
-			if runCtx.Err() != nil {
-				logs[i].Status = "cancelled"
-				manifest.Steps[i].Status = "cancelled"
-				WriteManifest(artifactsDir, manifest)
-				finalStatus = "cancelled"
-				finalSummary = "Cancelled during " + step.Name
-				e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
-				return
-			}
-			if stepErr != nil {
-				logs[i].Status = "failed"
-				manifest.Steps[i].Status = "failed"
-				WriteManifest(artifactsDir, manifest)
-				if logs[i].Output == "" {
-					logs[i].Output = stepErr.Error()
+					if runCtx.Err() != nil {
+						logs[i].Status = "cancelled"
+						logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: cancelled", logs[i].Attempts))
+						manifest.Steps[i].Status = "cancelled"
+						WriteManifest(artifactsDir, manifest)
+						finalStatus = "cancelled"
+						finalSummary = "Cancelled during " + step.Name
+						e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
+						return
+					}
+					if stepErr != nil {
+						if targetIdx, retryNum, limit, ok := tryStepLoopBack(steps, i, stepErr, retriesByStep, logs, &manifest); ok {
+							WriteManifest(artifactsDir, manifest)
+							loopNextIdx = targetIdx
+							loopLastOutput = outcome.Output
+							e.persistRun(ctx, runRec.Ref(), "running", steps[targetIdx].Name,
+								fmt.Sprintf("Looping back from %s to %s (retry %d/%d)", step.Name, steps[targetIdx].Name, retryNum, limit), logs)
+							return
+						}
+						logs[i].Status = "failed"
+						manifest.Steps[i].Status = "failed"
+						WriteManifest(artifactsDir, manifest)
+						if logs[i].Output == "" {
+							logs[i].Output = stepErr.Error()
+						}
+						finalStatus = "failed"
+						finalSummary = fmt.Sprintf("Failed at %s: %v", step.Name, stepErr)
+						e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
+						return
+					}
+					logs[i].Status = "passed"
+					logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: passed", logs[i].Attempts))
+					manifest.Steps[i].Status = "passed"
+					WriteManifest(artifactsDir, manifest)
+					prevOutputPath = outFile
+					nextRunStatus := "running"
+					nextSummary := "Passed " + step.Name
+					if e.IsPaused(runRec.ID) {
+						nextRunStatus = "paused"
+						nextSummary = "Paused after " + step.Name + " — press P or run pipeline.resume to continue"
+					}
+					e.persistRun(ctx, runRec.Ref(), nextRunStatus, step.Name, nextSummary, logs)
+				},
+			})
+			seqScope.Last = segRes.Last
+			seqScope.LastOutput = segRes.Output
+			if loopNextIdx >= 0 && runCtx.Err() == nil {
+				if loopLastOutput != "" {
+					seqScope.LastOutput = loopLastOutput
 				}
-				finalStatus = "failed"
-				finalSummary = fmt.Sprintf("Failed at %s: %v", step.Name, stepErr)
-				e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
-				return
+				startIdx = loopNextIdx
+				finalStatus = "passed"
+				finalSummary = fmt.Sprintf("Completed all %d steps.", len(steps))
+				seqErr = nil
+				continue
 			}
-			logs[i].Status = "passed"
-			manifest.Steps[i].Status = "passed"
-			WriteManifest(artifactsDir, manifest)
-			prevOutputPath = outFile
-			nextRunStatus := "running"
-			nextSummary := "Passed " + step.Name
-			if e.IsPaused(runRec.ID) {
-				nextRunStatus = "paused"
-				nextSummary = "Paused after " + step.Name + " — press P or run pipeline.resume to continue"
-			}
-			e.persistRun(ctx, runRec.Ref(), nextRunStatus, step.Name, nextSummary, logs)
-		},
-	})
+			break
+		}
+	}
 	if seqErr != nil && finalStatus == "passed" {
 		if runCtx.Err() != nil {
 			finalStatus = "cancelled"

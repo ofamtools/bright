@@ -16,6 +16,7 @@ import (
 const (
 	contextualToggleScopeID      = "__contextual_toggle_scope__"
 	contextualOpenConfigSettings = "__contextual_open_config_settings__"
+	contextualNounPrefix         = "__contextual_noun__:"
 )
 
 // contextualSetting pairs a setting record with its resolved scope badge and sort rank.
@@ -59,6 +60,56 @@ var pageSettingExtras = map[string][]string{
 	"focus":     {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.dot_scroll_margin"},
 	"show":      {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived"},
 	"config":    {"ui.theme", "ui.enum_widget", "ui.modal_filter_mode", "ui.filter_highlight", "ui.contextual_settings"},
+}
+
+var pageRenderedNouns = map[string][]string{
+	"tasks":     {"task", "lane", "pane", "turn"},
+	"agents":    {"pane", "task"},
+	"questions": {"question"},
+	"pipelines": {"pipeline", "run", "step", "lane"},
+	"feed":      {"turn", "pane", "summary_report"},
+	"focus":     {"task", "pane", "question", "summary_report"},
+	"today":     {"task", "document", "pomodoro"},
+	"schedules": {"schedule", "pomodoro", "pipeline"},
+	"data":      {"noun", "task", "project"},
+	"config":    {"setting", "binding", "noun", "view", "harness"},
+	"show":      {"view", "noun"},
+}
+
+// renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on
+// pageName, always including focusedKind when present in schemas.
+func renderedNounSchemasForPage(schemas []domain.NounSchema, pageName, focusedKind string) []domain.NounSchema {
+	byKind := make(map[string]domain.NounSchema, len(schemas))
+	for _, sc := range schemas {
+		k := strings.ToLower(strings.TrimSpace(sc.Kind))
+		if k != "" {
+			byKind[k] = sc
+		}
+	}
+	pg := strings.ToLower(strings.TrimSpace(pageName))
+	fk := strings.ToLower(strings.TrimSpace(focusedKind))
+
+	seen := make(map[string]bool)
+	out := make([]domain.NounSchema, 0, len(pageRenderedNouns[pg])+1)
+	addKind := func(kind string) {
+		k := strings.ToLower(strings.TrimSpace(kind))
+		if k == "" || seen[k] {
+			return
+		}
+		sc, ok := byKind[k]
+		if !ok {
+			return
+		}
+		seen[k] = true
+		out = append(out, sc)
+	}
+	for _, kind := range pageRenderedNouns[pg] {
+		addKind(kind)
+	}
+	if fk != "" {
+		addKind(fk)
+	}
+	return out
 }
 
 func settingHasPrefix(id string, prefixes []string) bool {
@@ -194,13 +245,14 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 
 	allSettings := slices.Collect(a.cachedRecords("setting"))
 	scoped, total := contextualSettingsForPage(allSettings, pageName, focusedKind, showAll)
+	renderedNouns := renderedNounSchemasForPage(a.ui.cachedSchemas(), pageName, focusedKind)
 
 	byID := make(map[string]domain.Record, len(allSettings))
 	for _, rec := range allSettings {
 		byID[rec.ID] = rec
 	}
 
-	items := make([]picker.Item, 0, len(scoped)+2)
+	items := make([]picker.Item, 0, len(scoped)+len(renderedNouns)+2)
 	for _, cs := range scoped {
 		badge, col := contextualSettingBadge(cs.Record)
 		detail := fmt.Sprintf("[%s] %s", cs.Scope, cs.Record.ID)
@@ -213,6 +265,26 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 			Badge:  badge,
 			Detail: detail,
 			Color:  col,
+		})
+	}
+
+	for _, sc := range renderedNouns {
+		icon := cmp.Or(strings.TrimSpace(sc.Icon), "◈")
+		plural := cmp.Or(strings.TrimSpace(sc.Plural), sc.Kind)
+		badge := "schema"
+		if strings.EqualFold(sc.Kind, focusedKind) {
+			badge = "focused schema"
+		}
+		detail := fmt.Sprintf("[Rendered Noun Schemas] noun:%s · %d props", sc.Kind, len(sc.Properties))
+		if desc := strings.TrimSpace(sc.Description); desc != "" {
+			detail += " · " + desc
+		}
+		items = append(items, picker.Item{
+			ID:     contextualNounPrefix + sc.Kind,
+			Label:  fmt.Sprintf("%s %s (%s)", icon, plural, sc.Kind),
+			Badge:  badge,
+			Detail: detail,
+			Color:  cmp.Or(strings.TrimSpace(sc.Color), "violet"),
 		})
 	}
 
@@ -245,7 +317,7 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 	if showAll {
 		title = fmt.Sprintf("Settings · All (%s first)", cmp.Or(pageName, "global"))
 	}
-	hint := "enter toggle bool / edit setting · ctrl+r filter mode · esc close"
+	hint := "enter toggle bool / edit setting or noun schema · ctrl+r filter mode · esc close"
 
 	a.openPicker(title, hint, items, func(it picker.Item) {
 		switch it.ID {
@@ -255,6 +327,10 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 			a.openHostedPage(pageConfig, config.Tab(3))
 			a.setStatus("Config -> Settings", false)
 		default:
+			if kind, ok := strings.CutPrefix(it.ID, contextualNounPrefix); ok {
+				a.openContextualNounSchema(kind)
+				return
+			}
 			rec, ok := byID[it.ID]
 			if !ok {
 				return
@@ -262,6 +338,16 @@ func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
 			a.activateContextualSetting(rec, pageName, showAll)
 		}
 	})
+}
+
+func (a *App) openContextualNounSchema(kind string) {
+	ref := domain.Ref{Kind: "noun", ID: strings.TrimSpace(kind)}
+	rec, ok := a.recordByRef(ref)
+	if !ok {
+		a.setStatus("Noun schema not found: "+ref.String(), true)
+		return
+	}
+	a.openRecordForm(rec)
 }
 
 func (a *App) activateContextualSetting(rec domain.Record, pageName string, showAll bool) {

@@ -16,6 +16,8 @@ type fakePipeSnap struct {
 	pipes      []domain.Record
 	runs       []domain.Record
 	lanes      []domain.Record
+	docs       []domain.Record
+	graphs     map[domain.Ref]page.Graph
 	steps      []page.Step
 	paneTitles map[string]string
 	flags      map[string]bool
@@ -29,9 +31,17 @@ func (f *fakePipeSnap) Records(kind string) iter.Seq[domain.Record] {
 		return slices.Values(f.runs)
 	case "lane":
 		return slices.Values(f.lanes)
+	case "document":
+		return slices.Values(f.docs)
 	default:
 		return slices.Values([]domain.Record(nil))
 	}
+}
+func (f *fakePipeSnap) Graph(ref domain.Ref, _ int) page.Graph {
+	if f.graphs != nil {
+		return f.graphs[ref]
+	}
+	return page.Graph{}
 }
 func (f *fakePipeSnap) StepRecords(domain.Record) []domain.Record { return nil }
 func (f *fakePipeSnap) Steps(domain.Record) []page.Step           { return f.steps }
@@ -192,5 +202,78 @@ func TestPipelinesLanesAccordionAndSegmentedBar(t *testing.T) {
 	p.Do(page.Command{Name: "focus"}, s)
 	if f := p.Facts(s); f.Extra["focus"] != "steps" {
 		t.Errorf("tab focus = %q, want steps", f.Extra["focus"])
+	}
+}
+
+func TestPipelinesLanesInlineDossierPreview(t *testing.T) {
+	p := Spec().New().(*Page)
+	doc := domain.Record{
+		Kind: "document",
+		ID:   "doc-plan-1",
+		Props: map[string]any{
+			"title": "Wave 4D Dossier",
+			"body":  "# Plan\nVerify contractSHA and loopback hooks cleanly.",
+		},
+	}
+	rootRef := domain.Ref{Kind: "lane", ID: "l-root"}
+	s := &fakePipeSnap{
+		pipes: []domain.Record{
+			{Kind: "pipeline", ID: "pipe-1", Props: map[string]any{"title": "TDD Flow"}},
+		},
+		lanes: []domain.Record{
+			{Kind: "lane", ID: "l-root", Props: map[string]any{"title": "Wave 4D Lane", "laneStatus": "running"}},
+			{Kind: "lane", ID: "l-sub-1", Props: map[string]any{"title": "Contract Hooks", "laneStatus": "done", "parentId": "l-root", "summary": "SHA-256 lock + loopback cap"}},
+			{Kind: "lane", ID: "l-other", Props: map[string]any{"title": "Unfocused Lane", "laneStatus": "planned", "summary": "Should stay hidden until focused"}},
+		},
+		graphs: map[domain.Ref]page.Graph{
+			rootRef: {
+				Direct: []page.Neighbor{
+					{Record: doc, Direction: "out", Edge: "plan"},
+				},
+			},
+		},
+		flags: map[string]bool{
+			"ui.pipelines_lanes_first": true,
+		},
+	}
+
+	scr := render.NewScreen(130, 34)
+	pal := render.DefaultPalette()
+	draw := func() string {
+		scr.BeginFrame(pal.Bg)
+		p.Do(page.Settle{W: 130, H: 34}, s)
+		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 130, H: 34}, Palette: pal, Live: true}, s)
+		var out strings.Builder
+		for y := 0; y < 34; y++ {
+			for x := 0; x < 130; x++ {
+				r := scr.CellAt(x, y).Rune
+				if r == 0 {
+					r = ' '
+				}
+				out.WriteRune(r)
+			}
+			out.WriteByte('\n')
+		}
+		return out.String()
+	}
+
+	// Focused root lane shows linked dossier preview; unfocused collapsed lane's summary stays hidden.
+	frame := draw()
+	if !strings.Contains(frame, "▤ Wave 4D Dossier") || !strings.Contains(frame, "Plan") {
+		t.Fatalf("expected inline dossier preview for focused root lane:\n%s", frame)
+	}
+	if strings.Contains(frame, "Should stay hidden until focused") {
+		t.Fatalf("unfocused collapsed lane should not render dossier preview:\n%s", frame)
+	}
+
+	// Expand root lane and focus child sublane -> both expanded root dossier AND focused child summary show!
+	p.Do(page.Command{Name: "toggle_lane"}, s)
+	p.Do(page.Select{Index: 1}, s)
+	frame = draw()
+	if !strings.Contains(frame, "▤ Wave 4D Dossier") {
+		t.Fatalf("expected expanded root lane to keep showing inline dossier preview:\n%s", frame)
+	}
+	if !strings.Contains(frame, "SHA-256 lock + loopback cap") {
+		t.Fatalf("expected focused child sublane summary preview:\n%s", frame)
 	}
 }

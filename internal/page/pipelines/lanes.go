@@ -328,8 +328,9 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 
 	cur := p.laneRows.At(len(rows))
 	top := p.laneRows.Top()
-	visible := max(0, min(len(rows)-top, maxRows))
-	for i := top; i < top+visible; i++ {
+	maxY := startY + 2 + maxRows
+	rendered := 0
+	for i := top; i < len(rows) && y < maxY; i++ {
 		lr := rows[i]
 		selected := focused && i == cur
 		bg := pal.Bg
@@ -432,8 +433,114 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 				Scope: "page", Kind: "lane_toggle", ID: lr.lane.ID, Index: i,
 			})
 		}
+		rendered++
 		y++
+
+		// Concise 1-line inline dossier preview when expanded or focused and a dossier/summary exists.
+		if (lr.expanded || selected) && y < maxY {
+			if label, body, ok := laneDossierPreview(lr, s); ok {
+				previewBG := pal.Surface
+				if selected {
+					previewBG = pal.FocusBg
+				}
+				c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.TextDim, previewBG, 0)
+				if selected {
+					c.Screen.SetCell(padX, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: previewBG, Width: 1})
+				}
+				px := gx + 2 + lr.depth*2
+				if px > padX+contentW-12 {
+					px = gx + 2
+				}
+				px = c.Screen.DrawTruncated(px, y, max(10, min(32, padX+contentW-px)), label, pal.Emerald, previewBG, vt.AttrBold)
+				if body != "" && px+3 < padX+contentW {
+					px = c.Screen.DrawText(px, y, 3, " · ", pal.Muted, previewBG, 0)
+					c.Screen.DrawTruncated(px, y, max(0, padX+contentW-px), body, pal.TextDim, previewBG, vt.AttrItalic)
+				}
+				c.Screen.AddHit(render.HitZone{
+					Rect:  render.Rect{X: padX, Y: y, W: contentW, H: 1},
+					Scope: "page", Kind: "row", ID: "lane", Index: i,
+				})
+				y++
+			}
+		}
 	}
-	c.Screen.DrawScrollBadge(padX+contentW, startY, top, visible, len(rows), pal, pal.Bg)
+	c.Screen.DrawScrollBadge(padX+contentW, startY, top, rendered, len(rows), pal, pal.Bg)
 	return y
+}
+
+func safeLaneGraph(s page.Snapshot, ref domain.Ref) (g page.Graph, ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	return s.Graph(ref, 1), true
+}
+
+func laneDossierDoc(lr laneRow, s page.Snapshot) (domain.Record, bool) {
+	if g, ok := safeLaneGraph(s, lr.lane.Ref()); ok {
+		var fallback domain.Record
+		hasFallback := false
+		for _, n := range g.Direct {
+			if n.Record.Kind != "document" || n.Record.BoolProp("archived") {
+				continue
+			}
+			edge := strings.ToLower(strings.TrimSpace(n.Edge))
+			if edge == "plan" || edge == "dossier" {
+				return n.Record, true
+			}
+			if !hasFallback {
+				fallback = n.Record
+				hasFallback = true
+			}
+		}
+		if hasFallback {
+			return fallback, true
+		}
+	}
+	for _, prop := range []string{"dossierDocId", "docId"} {
+		if id := strings.TrimSpace(lr.lane.StringProp(prop)); id != "" {
+			if doc, ok := s.Record(domain.Ref{Kind: "document", ID: id}); ok && !doc.BoolProp("archived") {
+				return doc, true
+			}
+		}
+	}
+	for doc := range s.Records("document") {
+		if doc.BoolProp("archived") {
+			continue
+		}
+		if strings.TrimSpace(doc.StringProp("laneId")) == lr.lane.ID {
+			return doc, true
+		}
+	}
+	return domain.Record{}, false
+}
+
+func laneDossierPreview(lr laneRow, s page.Snapshot) (label, body string, ok bool) {
+	summary := collapseSingleLine(lr.lane.StringProp("summary"))
+	if doc, hasDoc := laneDossierDoc(lr, s); hasDoc {
+		label = "▤ " + cmp.Or(strings.TrimSpace(doc.Title()), doc.ID)
+		body = cmp.Or(summary, firstSummaryLine(doc.StringProp("body")), strings.TrimSpace(doc.StringProp("path")))
+		return label, body, true
+	}
+	if summary != "" {
+		return "▤ dossier", summary, true
+	}
+	return "", "", false
+}
+
+func collapseSingleLine(raw string) string {
+	return strings.Join(strings.Fields(strings.TrimSpace(raw)), " ")
+}
+
+func firstSummaryLine(body string) string {
+	for _, line := range strings.Split(body, "\n") {
+		cleaned := strings.TrimSpace(line)
+		cleaned = strings.TrimLeft(cleaned, "#>*-• \t")
+		cleaned = collapseSingleLine(cleaned)
+		if cleaned != "" {
+			return cleaned
+		}
+	}
+	return ""
 }

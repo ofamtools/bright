@@ -202,3 +202,98 @@ func TestContextualSettingsModalToggleBoolEditFormAndShowAll(t *testing.T) {
 		t.Fatal("opt-out ui.contextual_settings=false must default contextual modal to all settings")
 	}
 }
+
+func TestContextualSettingsSurfacesRenderedNounSchemasAndOpensSchemaForm(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+
+	a := newTestAppWithStore(t, st)
+	a.SetSize(140, 40)
+	a.refreshCacheIfNeeded()
+
+	schemas := a.ui.cachedSchemas()
+	cases := []struct {
+		page        string
+		focusedKind string
+		want        []string
+	}{
+		{"tasks", "task", []string{"task", "lane", "pane", "turn"}},
+		{"agents", "pane", []string{"pane", "task"}},
+		{"questions", "question", []string{"question"}},
+		{"pipelines", "lane", []string{"pipeline", "run", "step", "lane"}},
+		{"feed", "turn", []string{"turn", "pane", "summary_report"}},
+		{"tasks", "project", []string{"task", "lane", "pane", "turn", "project"}},
+	}
+	for _, tc := range cases {
+		got := renderedNounSchemasForPage(schemas, tc.page, tc.focusedKind)
+		gotKinds := make([]string, len(got))
+		for i, sc := range got {
+			gotKinds[i] = sc.Kind
+		}
+		for _, wantKind := range tc.want {
+			if !slices.Contains(gotKinds, wantKind) {
+				t.Errorf("page=%q focused=%q missing rendered noun schema %q in %v", tc.page, tc.focusedKind, wantKind, gotKinds)
+			}
+		}
+	}
+
+	// Open g , on Tasks page: verify rendered noun schemas appear below settings with Rendered Noun Schemas detail.
+	a.ui.page = pageTasks
+	a.openContextualSettingsModal("", false)
+	items := a.filteredPickerItems()
+	lastSettingIdx := -1
+	firstNounIdx := -1
+	foundTaskNoun := false
+	for i, it := range items {
+		if it.ID == "ui.theme" || it.ID == "ui.tasks_hub_split" {
+			if i > lastSettingIdx {
+				lastSettingIdx = i
+			}
+		}
+		if it.ID == contextualNounPrefix+"task" {
+			foundTaskNoun = true
+			if firstNounIdx < 0 {
+				firstNounIdx = i
+			}
+		} else if it.ID == contextualNounPrefix+"lane" || it.ID == contextualNounPrefix+"pane" || it.ID == contextualNounPrefix+"turn" {
+			if firstNounIdx < 0 {
+				firstNounIdx = i
+			}
+		}
+	}
+	if !foundTaskNoun {
+		t.Fatal("expected Rendered Noun Schemas section to include task schema on Tasks page")
+	}
+	if lastSettingIdx >= 0 && firstNounIdx >= 0 && firstNounIdx <= lastSettingIdx {
+		t.Fatalf("expected Rendered Noun Schemas section below settings (lastSetting=%d firstNoun=%d)", lastSettingIdx, firstNounIdx)
+	}
+
+	// Filter to noun:lane and press Enter -> opens first-class noun:lane record form!
+	for _, r := range "noun:lane" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	if a.ui.overlay != overlayForm {
+		t.Fatalf("expected selecting rendered noun schema to open universal form modal, got overlay=%q", a.ui.overlay)
+	}
+	fp, ok := a.activeFormPage()
+	if !ok || fp.Record().Kind != "noun" || fp.Record().ID != "lane" {
+		t.Fatalf("expected form for noun:lane, got ok=%v rec=%+v", ok, fp)
+	}
+	fieldNames := make([]string, len(fp.Fields()))
+	for i, f := range fp.Fields() {
+		fieldNames[i] = f.Name
+	}
+	for _, want := range []string{"title", "properties", "columns", "showView", "views"} {
+		if !slices.Contains(fieldNames, want) {
+			t.Fatalf("noun:lane schema form missing field %q in %v", want, fieldNames)
+		}
+	}
+}
