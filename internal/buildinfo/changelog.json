@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.70",
+    "date": "2026-12-24",
+    "summary": "New panes never reuse an old [[Pane ID]]",
+    "changes": [
+      "[[Pane ID]]s are now like `pane-3f9a1c2e` and are checked against every open, closed or linked pane",
+      "Fixes a new pane taking over the record and history of an older, closed one"
+    ]
+  },
+  {
     "version": "v0.3.69",
     "date": "2026-12-24",
     "summary": "[[CLI Extensions]], [[Pipeline Hooks]], [[Lane Verbs]] & [[No God Files]]",
