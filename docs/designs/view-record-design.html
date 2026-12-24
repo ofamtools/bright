@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The view record</title>
+<style>
+:root{--bg:#11111b;--p:#1a1a27;--l:#2c2c3d;--t:#e2e8f0;--m:#8b93a7;--am:#f59e0b;--gr:#34d399;--cy:#38bdf8;--pi:#ff2e88;--vi:#a78bfa;--ro:#fb7185}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.6 system-ui,sans-serif}main{max-width:1060px;margin:auto;padding:40px 20px 100px}
+h1{font-size:34px;margin:0 0 6px}h2{font-size:23px;margin:54px 0 12px;padding-top:14px;border-top:1px solid var(--l)}h3{font-size:17px;margin:26px 0 6px}p{max-width:72ch}
+code,pre,.term{font-family:Menlo,monospace;font-size:13.5px}code{color:var(--cy)}pre{background:var(--p);padding:16px;border-radius:8px;overflow:auto;line-height:1.55}
+.k{color:var(--vi);font-weight:700}.s{color:var(--gr)}.c{color:var(--m)}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--l);vertical-align:top}th{color:var(--m);font-weight:600}
+.b{font:700 11px Menlo,monospace;padding:2px 6px;border-radius:4px;margin-left:6px;color:#11111b;white-space:nowrap}.new{background:var(--gr)}.have{background:var(--cy)}.pure{background:var(--vi)}.x{background:var(--am)}.int{background:var(--m)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:800px){.two{grid-template-columns:1fr}}.term{background:#0c0c14;border:1px solid var(--l);border-radius:8px;padding:14px;white-space:pre;overflow:auto;line-height:1.6}
+nav{background:var(--p);border-radius:8px;padding:14px 20px;margin:22px 0}nav ul{margin:4px 0;padding-left:20px}nav a{color:var(--cy);text-decoration:none}a:focus-visible,input:focus-visible,button:focus-visible{outline:2px solid var(--pi)}
+.bar{position:sticky;top:0;background:var(--bg);padding:10px 0;display:flex;gap:8px;flex-wrap:wrap;z-index:1}input,button{background:var(--p);color:var(--t);border:1px solid var(--l);border-radius:6px;padding:7px 10px;font:inherit;font-size:14px}button[aria-pressed=true]{border-color:var(--am);color:var(--am)}
+mark{background:var(--am);color:#111}.am{color:var(--am)}.gr{color:var(--gr)}.cy{color:var(--cy)}.ro{color:var(--ro)}.mu{color:#64748b}.di{color:#33334a}.fo{background:#3a1535}svg text{font:14px system-ui;fill:var(--t)}
+</style></head><body><main>
+<h1>The view record</h1><p>One record that says <b>which value goes in which spot</b>. One renderer draws every view from it. Built-in views and yours use the same record, so you can edit, copy or swap any of them without changing code.</p><p class="c">Proposal, 2026-12-23. Nothing here is built yet.</p>
+<div class="bar"><input id="f" placeholder="Filter rows" aria-label="Filter rows"><input id="h" placeholder="Highlight" aria-label="Highlight text"><button id="x" aria-pressed="false">Only cross-boundary calls</button></div>
+<nav><b>Index</b><ul><li><a href="#ex">Example: the task row</a></li><li><a href="#view">view</a> (the record)<ul><li><a href="#f-title">title</a> · <a href="#f-noun">noun</a> · <a href="#f-shape">shape</a> · <a href="#f-layout">layout</a></li></ul></li><li><a href="#node">node</a> (one spot)<ul><li><a href="#n-show">show</a> · <a href="#n-value">value</a> · <a href="#n-each">each</a> · <a href="#n-parts">parts</a> · <a href="#n-use">use</a> · <a href="#n-when">when</a> · <a href="#n-style">style</a> · <a href="#n-on">on</a> · <a href="#n-name">name</a></li></ul></li><li><a href="#pick">Which view gets used</a></li><li><a href="#notes">What it does for your list</a></li><li><a href="#go"><code>internal/view</code></a><ul><li><a href="#g-parse">Parse</a> · <a href="#g-bind">View.Bind</a> · <a href="#g-spots">Bound.Spots</a> · <a href="#g-draw">Bound.Draw</a></li></ul></li><li><a href="#order">Build order and risks</a></li></ul></nav>
+
+<h2 id="ex">Example: the task row</h2><p>A task row close to today's, with priority moved into the gutter as you asked, written as a record:</p>
+<pre>{
+  <span class="k">"title"</span>:  <span class="s">"Task row"</span>,
+  <span class="k">"noun"</span>:   <span class="s">"task"</span>,
+  <span class="k">"shape"</span>:  <span class="s">"row"</span>,
+  <span class="k">"layout"</span>: { <span class="k">"show"</span>: <span class="s">"stack"</span>, <span class="k">"parts"</span>: [
+    { <span class="k">"show"</span>: <span class="s">"line"</span>, <span class="k">"parts"</span>: [
+      { <span class="k">"name"</span>: <span class="s">"gutter"</span>, <span class="k">"show"</span>: <span class="s">"text"</span>,  <span class="k">"value"</span>: <span class="s">"priority"</span>, <span class="k">"style"</span>: { <span class="k">"width"</span>: 3 } },
+      { <span class="k">"name"</span>: <span class="s">"icon"</span>,   <span class="k">"show"</span>: <span class="s">"glyph"</span>, <span class="k">"value"</span>: <span class="s">"status"</span> },
+      { <span class="k">"name"</span>: <span class="s">"title"</span>,  <span class="k">"show"</span>: <span class="s">"text"</span>,  <span class="k">"value"</span>: <span class="s">"title"</span>,           <span class="k">"when"</span>: <span class="s">"!focused"</span> },
+      { <span class="k">"name"</span>: <span class="s">"full"</span>,   <span class="k">"show"</span>: <span class="s">"text"</span>,  <span class="k">"value"</span>: [<span class="s">"body"</span>, <span class="s">"title"</span>], <span class="k">"when"</span>: <span class="s">"focused"</span>, <span class="k">"style"</span>: { <span class="k">"lines"</span>: 6 } },
+      { <span class="k">"name"</span>: <span class="s">"asks"</span>,   <span class="k">"show"</span>: <span class="s">"count"</span>, <span class="k">"each"</span>: { <span class="k">"kind"</span>: <span class="s">"question"</span>, <span class="k">"filters"</span>: { <span class="k">"taskId"</span>: <span class="s">"$id"</span>, <span class="k">"status"</span>: <span class="s">"open"</span> } } },
+      { <span class="k">"name"</span>: <span class="s">"status"</span>, <span class="k">"show"</span>: <span class="s">"badge"</span>, <span class="k">"value"</span>: <span class="s">"status"</span>, <span class="k">"on"</span>: { <span class="k">"enter"</span>: <span class="s">"task.cycle_status"</span> } }
+    ]},
+    { <span class="k">"use"</span>: <span class="s">"lane.spots"</span> }
+  ]}
+}</pre>
+<p>Change the record and the same task looks different. Both of these are the same data:</p>
+<div class="two"><div><h3>task.row</h3><div class="term"><span class="fo"><span class="am">p0</span> <span class="am">●</span> Tile layout            <span class="am">?2</span> <span class="cy">in_progress</span></span>
+     <span class="am">▪</span><span class="gr">▪▪</span><span class="am">▪</span><span class="mu">▫</span>
+<span class="am">p1</span> <span class="cy">◆</span> Mouse support             <span class="cy">review</span>
+     <span class="di">▪▪▪▪</span><span class="cy">▪</span></div></div><div><h3>task.heading (your alternate tree)</h3><div class="term">
+<b># Tile layout</b>  <span class="cy">in_progress</span>
+
+  <b>Drag to resize</b>
+
+  • Mouse support  <span class="cy">review</span>
+  • Save the layout  <span class="ro">blocked</span></div></div></div>
+
+<h2 id="view">view <span class="b new">NEW NOUN</span></h2><table class="rows"><tr><th>Field</th><th>Type</th><th>What it says</th></tr>
+<tr id="f-title"><td class="k">title</td><td>string</td><td>Its name in pickers.</td></tr>
+<tr id="f-noun"><td class="k">noun</td><td>ref to noun</td><td>What it was made for. A label for sorting pickers, not a limit: any view can draw any record. Empty means any noun.</td></tr>
+<tr id="f-shape"><td class="k">shape</td><td>string</td><td>Where it is meant to go: <code>row</code>, <code>card</code>, <code>show</code>, <code>page</code>, or a word you make up.</td></tr>
+<tr id="f-layout"><td class="k">layout</td><td>json</td><td>One node. Everything else is nodes inside it.</td></tr></table>
+<p>It's an ordinary record, so stars, tags, history, undo, copy and MCP editing should come with it, as for any noun.</p>
+
+<h2 id="node">node <span class="b new">NEW</span></h2><p>One spot. Every key is optional.</p><table class="rows"><tr><th>Key</th><th>What it says</th><th>Example</th></tr>
+<tr id="n-show"><td class="k">show</td><td>The component to draw with. Holders: <code>line stack split tabs</code>. Values: <code>text badge glyph count spots markdown rule</code>.</td><td><code>"badge"</code></td></tr>
+<tr id="n-value"><td class="k">value</td><td>The property to show. Dots follow links. A list means the first one that isn't empty.</td><td><code>"projectId.title"</code></td></tr>
+<tr id="n-each"><td class="k">each</td><td>A query. The node repeats for each record found. Same format Bright's queries use now. <code>$id</code> is the record being drawn.</td><td><code>{"kind":"lane", …}</code></td></tr>
+<tr id="n-parts"><td class="k">parts</td><td>Nodes inside this one, in order.</td><td><code>[ … ]</code></td></tr>
+<tr id="n-use"><td class="k">use</td><td>Draw another view here. This is how any piece gets reused anywhere.</td><td><code>"lane.spots"</code></td></tr>
+<tr id="n-when"><td class="k">when</td><td>Show it only if this holds. Same rules as key bindings, plus the record's own properties.</td><td><code>"status==blocked"</code></td></tr>
+<tr id="n-style"><td class="k">style</td><td><code>color</code> (theme name, <code>noun</code> or <code>status</code>), <code>width</code>, <code>align</code>, <code>lines</code>, <code>bold</code>, <code>dim</code>.</td><td><code>{"color":"noun"}</code></td></tr>
+<tr id="n-on"><td class="k">on</td><td>Key to action, for this spot. Without it, enter goes inside a holder and edits a value.</td><td><code>{"enter":"record.show"}</code></td></tr>
+<tr id="n-name"><td class="k">name</td><td>What to call the spot, so keys, focus and you can point at it.</td><td><code>"status"</code></td></tr></table>
+<p><b>Focus comes with it.</b> Each spot knows its record and its property. Direction keys can move between spots, and editing needs no per-page code.</p>
+
+<h2 id="pick">Which view gets used</h2>
+<svg viewBox="0 0 1000 110" role="img" aria-label="The place's own choice first, then the noun's default, then a plain view made from the noun's columns" width="100%"><g fill="#1a1a27" stroke="#ff2e88"><rect x="5" y="20" width="280" height="66" rx="8"/><rect x="360" y="20" width="280" height="66" rx="8" stroke="#38bdf8"/><rect x="715" y="20" width="280" height="66" rx="8" stroke="#8b93a7"/></g><g stroke="#8b93a7"><path d="M285 53h70M640 53h70"/></g><g text-anchor="middle"><text x="145" y="48">1. The place asks for one</text><text x="145" y="70">"use": "task.compact"</text><text x="500" y="48">2. The noun has a default</text><text x="500" y="70">noun:task views.row</text><text x="855" y="48">3. Neither</text><text x="855" y="70">made from the noun's columns</text><text x="320" y="44">no</text><text x="675" y="44">no</text></g></svg>
+<pre>noun:task  <span class="k">"views"</span>: { <span class="k">"row"</span>: <span class="s">"task.row"</span>, <span class="k">"card"</span>: <span class="s">"task.card"</span>, <span class="k">"show"</span>: <span class="s">"task.show"</span> }</pre>
+<p>This is your note word for word: a noun defines its expected show page, "and maybe it can be overwritten based on view". One key can cycle through every view with the same noun and shape.</p>
+
+<h2 id="notes">What it does for your list</h2><table class="rows"><tr><th>Your note</th><th>Becomes</th></tr>
+<tr><td>Show page defined on the noun</td><td><code>views.show</code> on the noun</td></tr><tr><td>Alternate templates, Prototypes-style nav</td><td>Another <code>page</code> view: tabs, a list on the left, a view on the right</td></tr><tr><td>Tree: H1 roots, H2 parents, bullets</td><td>Three nodes with <code>when</code></td></tr><tr><td>Dots use the noun's glyph and colour</td><td><code>glyph</code> with <code>"color":"noun"</code></td></tr><tr><td>Which dots show, and where</td><td>An <code>each</code> query, placed where you want it</td></tr><tr><td>Priority in the gutter</td><td>Move one node</td></tr><tr><td>Limit how far an item expands</td><td><code>"lines": 6</code></td></tr><tr><td>Everything focusable by direction, enter goes inside</td><td>Every spot is focusable by default</td></tr><tr><td>Thread cards lead with the summary</td><td><code>"value": ["summary","prompt"]</code></td></tr></table>
+
+<h2>What exists and what's new</h2><table class="rows"><tr><th>Piece</th><th>Today</th><th>Needed</th></tr><tr><td>Records, editing, MCP</td><td><span class="b have">SAME</span></td><td>Nothing</td></tr><tr><td>Query format</td><td><span class="b have">SAME</span></td><td>Fill in <code>$id</code></td></tr><tr><td><code>when</code> rules</td><td>And, not, equals, over app facts</td><td><span class="b new">DIFF</span> also read the record's properties</td></tr><tr><td>Noun</td><td><code>icon color columns</code></td><td><span class="b new">DIFF</span> add <code>views</code></td></tr><tr><td>Row and card drawing</td><td>Go code, once per page</td><td><span class="b new">DIFF</span> one renderer</td></tr><tr><td>Custom page <code>blocks</code></td><td>Their own 10 block types</td><td><span class="b new">DIFF</span> read as nodes by the same renderer</td></tr></table>
+
+<h2 id="go"><code>internal/view</code> <span class="b new">NEW PACKAGE</span> <span class="b pure">ZERO EXPORTED FIELDS</span></h2><table class="rows"><tr><th>Function</th><th>Does</th><th>Calls</th></tr>
+<tr id="g-parse"><td><code>Parse(rec) (View, error)</code><span class="b pure">PURE</span></td><td>Record to view. A bad layout names the node that's wrong.</td><td>node parser <span class="b int">INTERNAL</span></td></tr>
+<tr id="g-bind" data-x><td><code>View.Bind(rec, snapshot, facts) Bound</code></td><td>Fills in values, queries and <code>when</code>.</td><td><code>Snapshot.Find</code>, <code>.Record</code>, <code>.Text</code> <span class="b x">CROSS-SUBSYSTEM</span><br><code>keymap.EvalWhen</code> <span class="b x">CROSS-SUBSYSTEM</span></td></tr>
+<tr id="g-spots"><td><code>Bound.Spots()</code><span class="b pure">ARGLESS</span></td><td>Focusable spots in order, each with its record and property.</td><td>none</td></tr>
+<tr id="g-draw" data-x><td><code>Bound.Draw(canvas, rect, focus)</code></td><td>Draws. Reads no data.</td><td><code>render.Screen</code> <span class="b x">CROSS-SUBSYSTEM</span></td></tr></table>
+<h3>Boundary crossings</h3><table><tr><th>From</th><th>page</th><th>keymap</th><th>render</th><th>store</th></tr><tr><td>view</td><td>reads Snapshot</td><td>EvalWhen</td><td>draws</td><td>never</td></tr></table>
+
+<h2 id="order">Build order and risks</h2><ol><li><b>Record, renderer, and Show pages.</b> Every noun gets a show view. You can edit one and see it change.</li><li><b>Dots and lane spots</b> as small views, placed where you want them.</li><li><b>The task row and tree,</b> with your heading layout as the alternate.</li><li><b>The right-side tabs and the Prototypes-style page.</b></li></ol>
+<table><tr><th>Risk</th><th>Answer</th></tr><tr><td>Speed: queries for every row</td><td>Bind only when data changes, never per frame. The task tabs already work this way.</td></tr><tr><td>Two renderers side by side</td><td>Each step removes the Go drawing it replaces.</td></tr><tr><td>Locked tests pin the Tasks page</td><td>The built-in task view must match today's look first. Changes come after, with your OK.</td></tr><tr><td>A broken layout</td><td>Draw the plain view and name the node that's wrong.</td></tr></table>
+</main><script>
+const q=s=>[...document.querySelectorAll(s)],f=document.getElementById('f'),h=document.getElementById('h'),x=document.getElementById('x');
+function rows(){const t=f.value.toLowerCase(),on=x.getAttribute('aria-pressed')=='true';q('.rows tr').forEach(r=>{if(r.querySelector('th'))return;r.hidden=!(r.textContent.toLowerCase().includes(t)&&(!on||r.hasAttribute('data-x')))})}
+f.oninput=rows;x.onclick=()=>{x.setAttribute('aria-pressed',x.getAttribute('aria-pressed')!='true');rows()};
+h.oninput=()=>{q('mark').forEach(m=>{const p=m.parentNode;m.replaceWith(m.textContent);p.normalize()});const t=h.value.toLowerCase();if(t.length<2)return;const w=document.createTreeWalker(document.querySelector('main'),4),a=[];while(w.nextNode())if(!w.currentNode.parentNode.closest('nav,svg,.bar'))a.push(w.currentNode);a.forEach(n=>{const i=n.data.toLowerCase().indexOf(t);if(i<0)return;const m=document.createElement('mark'),r=n.splitText(i);r.splitText(t.length);m.textContent=r.data;r.replaceWith(m)})};
+</script></body></html>
