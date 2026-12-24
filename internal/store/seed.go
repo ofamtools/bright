@@ -1998,5 +1998,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "pipelines",
 			"description": "Seconds to wait after a pipeline run passes before auto-removing its clean, merged worktree (0 disables auto-delete).",
 		},
+		"ui.pane_on_exit": {
+			"title":       "Pane Exit Behavior",
+			"value":       "remove",
+			"valueType":   "enum",
+			"options":     []string{"remove", "detach"},
+			"category":    "agents",
+			"description": "When a terminal or agent process exits: remove (auto-detach, close/hide pane, focus next) or detach (auto-detach and keep visible).",
+		},
 	}
 }

@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"slices"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
@@ -45,9 +47,13 @@ func (a *App) workspacePanes(taskID string) []mux.PaneInfo {
 	if projFilter != "" {
 		members = a.ui.projectMembers(projFilter)
 	}
+	hideExited := a.ui.settingString("ui.pane_on_exit", "remove") != "detach"
 	var out []mux.PaneInfo
 	for _, p := range a.mux.List() {
 		p = a.enrichPaneInfo(p)
+		if hideExited && p.Status == "exited" {
+			continue
+		}
 		if projFilter != "" {
 			inProj := p.ProjectID == projFilter || members[domain.Ref{Kind: "pane", ID: p.ID}]
 			if !inProj && p.TaskID != "" {
@@ -78,6 +84,95 @@ func (a *App) paneScroll(id string) (off, history int) {
 }
 
 func (a *App) paneLayout() string { return a.ui.muxLayout }
+
+// reconcileExitedPanes handles exited terminals according to setting:ui.pane_on_exit:
+// - always auto-detaches if the user was attached to a pane whose process exited;
+// - in "remove" mode (default), hides/closes exited panes on Agents and focuses the next live pane;
+// - in "detach" mode, leaves exited panes visible in normal mode.
+func (a *App) reconcileExitedPanes() {
+	if a.mux == nil {
+		return
+	}
+	mode := a.ui.settingString("ui.pane_on_exit", "remove")
+	detachedID := ""
+	if pid, attached := a.ui.attachedTerminal(); attached && pid != "" {
+		if info, ok := a.mux.Get(pid); !ok || info.Status == "exited" {
+			a.ui.detachTerminal()
+			detachedID = pid
+		}
+	}
+	if mode == "detach" {
+		if detachedID != "" {
+			a.setStatus("Pane exited — auto-detached (ui.pane_on_exit=detach)", false)
+		}
+		return
+	}
+
+	// Only reap exited PTY sessions on backends that implement full terminal sessions
+	// (real mux.Multiplexer or daemon.Client), and only while on Agents or for the pane
+	// that just auto-detached, so Feed/Tasks history views keep their records intact.
+	type liveSessionBackend interface {
+		SnapshotHistory(paneID string) (mux.PaneHistory, error)
+	}
+	canClose := false
+	if _, ok := a.mux.(liveSessionBackend); ok {
+		canClose = true
+	}
+
+	removed := 0
+	if a.ui.onPage(pageAgents) || detachedID != "" {
+		for _, p := range a.mux.List() {
+			if p.Status != "exited" {
+				continue
+			}
+			if a.ui.onPage(pageReplay) && a.replay != nil && a.replay.pane() == p.ID {
+				continue
+			}
+			if !a.ui.onPage(pageAgents) && p.ID != detachedID {
+				continue
+			}
+			if canClose {
+				_ = a.mux.Close(p.ID)
+			}
+			removed++
+		}
+	}
+	if removed > 0 || detachedID != "" {
+		a.tell(pageAgents, page.Settle{})
+		if removed > 0 {
+			a.setStatus("Pane exited — removed and focused next", false)
+		} else {
+			a.setStatus("Pane exited — auto-detached", false)
+		}
+	}
+}
+
+// quickSpawnAndAttachTerminal launches a new shell terminal in taskID (or active project)
+// and immediately focuses and attaches to it in live PTY mode.
+func (a *App) quickSpawnAndAttachTerminal(taskID string) {
+	if a.dispatcher == nil {
+		a.setStatus("Dispatcher unavailable", true)
+		return
+	}
+	args := map[string]any{"harness": "shell"}
+	if strings.TrimSpace(taskID) != "" {
+		args["taskId"] = strings.TrimSpace(taskID)
+	} else if activeProj := a.activeProjectID(); activeProj != "" {
+		args["projectId"] = activeProj
+	}
+	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", args)
+	if err != nil {
+		a.setStatus("New terminal failed: "+err.Error(), true)
+		return
+	}
+	a.refreshCacheIfNeeded()
+	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+		a.tell(pageAgents, agents.Jump(rec.ID))
+		a.attachLivePane(rec.ID)
+		return
+	}
+	a.setStatus(res.Message, false)
+}
 
 // drawPageTerminal keeps a page's terminal for renderTermViewports. It is live only if keys
 // go to it now.

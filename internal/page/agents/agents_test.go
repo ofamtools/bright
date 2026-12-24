@@ -127,3 +127,59 @@ func TestTerminalsForEachLayout(t *testing.T) {
 		t.Errorf("zoom must fill the page with one pane, got %+v", got)
 	}
 }
+
+type countWorld struct {
+	world
+	count int
+}
+
+func (w countWorld) Workspace(string) []page.Pane {
+	out := make([]page.Pane, w.count)
+	for i := range w.count {
+		out[i] = page.Pane{Record: domain.Record{Kind: "pane", ID: fmt.Sprintf("p%d", i)}}
+	}
+	return out
+}
+
+func TestEmptySlotFocusableWhenEmptyAndIn3PaneGrid(t *testing.T) {
+	// 1. Empty workspace: default focus is the "+ New Terminal" slot and Enter spawns a terminal.
+	empty := countWorld{world: world{layout: "grid"}, count: 0}
+	p := Spec().New()
+	f := p.Facts(empty)
+	if f.Extra["emptySlot"] != "true" || f.Cursor.Size != 1 {
+		t.Fatalf("empty workspace must focus emptySlot with Size=1, got %+v", f)
+	}
+	effs := p.Do(page.Command{Name: "spawn_terminal"}, empty)
+	if len(effs) != 1 {
+		t.Fatalf("expected QuickTerminal effect, got %+v", effs)
+	}
+	if _, ok := effs[0].(page.QuickTerminal); !ok {
+		t.Fatalf("expected QuickTerminal effect, got %T", effs[0])
+	}
+	if _, terms := draw(p, empty, 120, 30); len(terms) != 0 {
+		t.Fatalf("empty workspace should ask for 0 terminals, got %d", len(terms))
+	}
+
+	// 2. 3-pane 2x2 grid: 4th quadrant (index 3) is focusable and asks for QuickTerminal on Enter.
+	three := countWorld{world: world{layout: "grid"}, count: 3}
+	p = Spec().New()
+	p.Do(Pane(2), three)
+	p.Do(page.Column{Step: 1}, three) // step right onto blank 4th quadrant!
+	f = p.Facts(three)
+	if f.Pane != 3 || f.Extra["emptySlot"] != "true" || f.HasFocused {
+		t.Fatalf("expected cursor on blank 4th grid slot (pane=3, emptySlot=true), got %+v", f)
+	}
+	_, terms := draw(p, three, 120, 30)
+	if len(terms) != 3 {
+		t.Fatalf("3-pane grid with 4th empty slot must still draw 3 terminals, got %d", len(terms))
+	}
+	for _, tm := range terms {
+		if tm.Focused {
+			t.Fatalf("no real terminal should be focused while cursor is on empty 4th slot: %+v", tm)
+		}
+	}
+	effs = p.Do(page.Command{Name: "spawn_terminal"}, three)
+	if len(effs) != 1 {
+		t.Fatalf("expected QuickTerminal from 4th slot, got %+v", effs)
+	}
+}

@@ -21,9 +21,14 @@ type Page struct {
 	zoomed         bool
 }
 
-// Spec registers the page. Its keys are all in the catalog.
+// Spec registers the page and its empty-slot enter key.
 func Spec() page.Spec {
-	return page.Spec{New: func() page.Page { return &Page{} }}
+	return page.Spec{
+		New: func() page.Page { return &Page{} },
+		Keys: []page.Key{
+			{Name: "enter", Mode: "normal", When: "emptySlot==true", EndsCount: true, Intent: page.Command{Name: "spawn_terminal"}},
+		},
+	}
 }
 
 // Workspace is the intent that shows the panes of one task, or all panes without one.
@@ -49,13 +54,49 @@ func Sidebar() page.Command   { return page.Command{Name: "sidebar"} }
 func Zoom() page.Command   { return page.Command{Name: "zoom"} }
 func Unzoom() page.Command { return page.Command{Name: "unzoom"} }
 
+// hasEmptySlot reports whether the workspace currently exposes a focusable "+ New Terminal"
+// slot: always when empty (n == 0), and in 2x2 grid mode when the last page has 3 panes
+// leaving the 4th quadrant blank.
+func (p *Page) hasEmptySlot(n int, layout string) bool {
+	if n == 0 {
+		return true
+	}
+	if p.zoomed {
+		return false
+	}
+	if layout != "" && layout != "grid" {
+		return false
+	}
+	return n%pageSize == 3
+}
+
+func (p *Page) slotCount(n int, layout string) int {
+	if p.hasEmptySlot(n, layout) {
+		return n + 1
+	}
+	return n
+}
+
+func (p *Page) onEmptySlot(n int, layout string) bool {
+	if !p.hasEmptySlot(n, layout) {
+		return false
+	}
+	if n == 0 {
+		return true
+	}
+	return clamp(p.pane, p.slotCount(n, layout)) == n
+}
+
 // Facts puts the workspace's task in Extra["workspace"].
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	panes := s.Workspace(p.task)
 	n := len(panes)
+	layout := s.PaneLayout()
+	slots := p.slotCount(n, layout)
+	empty := p.onEmptySlot(n, layout) && !p.sidebar
 	f := page.Facts{
 		Pane:   p.pane,
-		Cursor: p.paneCursor(n, s.PaneLayout()),
+		Cursor: p.paneCursor(slots, layout),
 		Extra:  map[string]string{"focus": "terminals", "workspace": p.task},
 	}
 	if p.sidebar {
@@ -63,6 +104,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.zoomed {
 		f.Extra["zoomed"] = "true"
+	}
+	if empty {
+		f.Extra["emptySlot"] = "true"
+		return f
 	}
 	if n == 0 {
 		return f
@@ -79,15 +124,15 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	return f
 }
 
-// paneCursor is the cursor over n panes.
-func (p *Page) paneCursor(n int, layout string) page.Cursor {
-	c := page.Cursor{At: p.pane, Size: n, Chrome: 3, RowHeight: 1000} // one row fills the page
+// paneCursor is the cursor over slots (panes plus any empty "+ New Terminal" slot).
+func (p *Page) paneCursor(slots int, layout string) page.Cursor {
+	c := page.Cursor{At: p.pane, Size: slots, Chrome: 3, RowHeight: 1000} // one row fills the page
 	switch {
 	case p.zoomed:
-	case layout == "grid":
+	case layout == "" || layout == "grid":
 		c.Columns, c.RowHeight = 2, 10
 	case layout == "columns":
-		c.Columns = max(1, min(n, 4))
+		c.Columns = max(1, min(slots, 4))
 	}
 	return c
 }
@@ -95,7 +140,7 @@ func (p *Page) paneCursor(n int, layout string) page.Cursor {
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Command:
-		p.command(in)
+		return p.command(in)
 	case page.Select:
 		if p.sidebar && len(s.Workspace(p.task)) > 0 {
 			p.artifact = in.Index
@@ -104,7 +149,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Column:
 		if !p.sidebar {
-			p.pane = clamp(p.pane+in.Step, len(s.Workspace(p.task)))
+			slots := p.slotCount(len(s.Workspace(p.task)), s.PaneLayout())
+			p.pane = clamp(p.pane+in.Step, slots)
 		}
 	case page.Window:
 		return p.window(in.Step)
@@ -116,7 +162,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-func (p *Page) command(c page.Command) {
+func (p *Page) command(c page.Command) []page.Effect {
 	switch c.Name {
 	case "pane":
 		p.pane = c.N
@@ -128,7 +174,10 @@ func (p *Page) command(c page.Command) {
 		p.zoomed = !p.zoomed
 	case "unzoom":
 		p.zoomed = false
+	case "spawn_terminal":
+		return []page.Effect{page.QuickTerminal{TaskID: p.task}}
 	}
+	return nil
 }
 
 func (p *Page) window(step int) []page.Effect {
@@ -160,11 +209,15 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	}
 }
 
-// settle scrolls the sidebar to its cursor.
+// settle keeps pane cursor in range when panes exit and scrolls the sidebar to its cursor.
 func (p *Page) settle(size page.Settle, s page.Snapshot) {
 	panes := s.Workspace(p.task)
+	slots := p.slotCount(len(panes), s.PaneLayout())
+	if slots > 0 && p.pane >= slots {
+		p.pane = slots - 1
+	}
 	_, side, ok := p.split(size.W, size.H)
-	if !ok || side == 0 || len(panes) == 0 {
+	if !ok || side == 0 || len(panes) == 0 || p.onEmptySlot(len(panes), s.PaneLayout()) {
 		return
 	}
 	pane := panes[clamp(p.pane, len(panes))]

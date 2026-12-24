@@ -194,6 +194,11 @@ type ReplayCapture struct {
 	StepIdx int
 }
 
+// QuickTerminal spawns a new shell terminal in TaskID (or active workspace) and attaches immediately.
+type QuickTerminal struct {
+	TaskID string
+}
+
 // Result is the answer of a dialog, for the code that opened it.
 type Result struct{ Value any }
 
@@ -231,3 +236,4 @@ func (ReplaySetup) effect()    {}
 func (ReplaySubmit) effect()   {}
 func (ReplayEditStep) effect() {}
 func (ReplayCapture) effect()  {}
+func (QuickTerminal) effect()  {}

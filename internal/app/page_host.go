@@ -384,6 +384,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.handleReplayEditStep(e)
 		case page.ReplayCapture:
 			a.handleReplayCapture(e)
+		case page.QuickTerminal:
+			a.quickSpawnAndAttachTerminal(e.TaskID)
 		}
 	}
 }

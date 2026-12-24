@@ -32,17 +32,22 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	p.drawStrip(c, s)
-	pal, body := c.Palette, render.Rect{X: r.X, Y: r.Y + 1, W: w, H: r.H - 1}
+	body := render.Rect{X: r.X, Y: r.Y + 1, W: w, H: r.H - 1}
 	panes := s.Workspace(p.task)
+	layout := s.PaneLayout()
 	if len(panes) == 0 {
-		c.Screen.DrawText(body.X+4, body.Y+2, r.W-8, "No active agent panes in this workspace.", pal.Text, pal.Bg, vt.AttrBold)
-		c.Screen.DrawText(body.X+4, body.Y+4, r.W-8, "Press  n  to spawn claude/codex/antigravity/omp/shell, or  W  to switch workspace.", pal.Muted, pal.Bg, 0)
+		p.drawEmptySlot(c, body, true, true)
+		if side > 0 {
+			p.drawEmptySidebar(c, render.Rect{X: body.X + body.W, Y: body.Y, W: side, H: r.H - 1})
+		}
 		return
 	}
 
-	active, layout := clamp(p.pane, len(panes)), s.PaneLayout()
+	slots := p.slotCount(len(panes), layout)
+	active := clamp(p.pane, slots)
 	if p.zoomed {
 		layout = "focus"
+		active = clamp(p.pane, len(panes))
 	}
 	start, end := 0, len(panes)
 	if len(panes) > pageSize && layout != "focus" {
@@ -51,12 +56,85 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		end = min(start+pageSize, len(panes))
 		p.drawDock(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: 1}, panes, start, end)
 	}
-	for _, t := range tiles(body, end-start, active-start, layout) {
-		p.drawPane(c, t.rect, panes[start+t.row], start+t.row == active, s)
+	count := end - start
+	showSlot := p.hasEmptySlot(len(panes), layout) && end == len(panes) && count < pageSize
+	tileCount := count
+	if showSlot {
+		tileCount = count + 1
+	}
+	for _, t := range tiles(body, tileCount, active-start, layout) {
+		idx := start + t.row
+		if idx >= len(panes) {
+			p.drawEmptySlot(c, t.rect, idx == active, false)
+			continue
+		}
+		p.drawPane(c, t.rect, panes[idx], idx == active, s)
 	}
 	if side > 0 {
-		p.drawSidebar(c, render.Rect{X: body.X + body.W, Y: body.Y, W: side, H: r.H - 1}, panes[active], s)
+		sideRect := render.Rect{X: body.X + body.W, Y: body.Y, W: side, H: r.H - 1}
+		if active >= len(panes) {
+			p.drawEmptySidebar(c, sideRect)
+		} else {
+			p.drawSidebar(c, sideRect, panes[active], s)
+		}
 	}
+}
+
+func (p *Page) drawEmptySlot(c page.Canvas, r render.Rect, active, wholeScreen bool) {
+	pal := c.Palette
+	focused := active && c.Live && !p.sidebar
+	border, headerBG := pal.Border, pal.Surface
+	if focused {
+		border, headerBG = pal.Focus, pal.FocusBg
+	}
+	c.Screen.DrawBox(r, border, pal.Bg, true)
+	if focused {
+		for y := r.Y + 1; y < r.Y+r.H-1; y++ {
+			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Bg, Width: 1})
+		}
+	}
+	if r.W < 6 || r.H < 4 {
+		return
+	}
+	c.Screen.FillRect(render.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: 1}, ' ', pal.Text, headerBG, 0)
+	titleText := "+ New Terminal"
+	if wholeScreen {
+		titleText = "+ New Terminal (workspace empty)"
+	}
+	x := c.Screen.DrawText(r.X+2, r.Y+1, 2, "▸", pal.Emerald, headerBG, vt.AttrBold)
+	c.Screen.DrawTruncated(x, r.Y+1, r.W-5, titleText, pal.Text, headerBG, vt.AttrBold)
+
+	cy := r.Y + max(3, r.H/2-1)
+	cx := r.X + 3
+	maxW := r.W - 6
+	if maxW <= 0 {
+		return
+	}
+	if focused {
+		c.Screen.DrawTruncated(cx, cy, maxW, "↵ Enter   Start a new terminal and attach", pal.Text, pal.Bg, vt.AttrBold)
+		if cy+2 < r.Y+r.H-1 {
+			c.Screen.DrawTruncated(cx, cy+2, maxW, "n / s     Choose agent harness (claude · codex · agy · omp · shell)", pal.Muted, pal.Bg, 0)
+		}
+		if wholeScreen && cy+3 < r.Y+r.H-1 {
+			c.Screen.DrawTruncated(cx, cy+3, maxW, "W         Switch workspace", pal.Muted, pal.Bg, 0)
+		}
+	} else {
+		c.Screen.DrawTruncated(cx, cy, maxW, "Empty slot — move here and press Enter to open a terminal", pal.Muted, pal.Bg, vt.AttrItalic)
+		if cy+1 < r.Y+r.H-1 {
+			c.Screen.DrawTruncated(cx, cy+1, maxW, "or press  n / s  to spawn an agent", pal.Muted, pal.Bg, 0)
+		}
+	}
+}
+
+func (p *Page) drawEmptySidebar(c page.Canvas, r render.Rect) {
+	pal := c.Palette
+	c.Screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
+	c.Screen.DrawVLine(r.X, r.Y, r.H, pal.Border, pal.Surface)
+	x, w := r.X+2, r.W-3
+	c.Screen.DrawTruncated(x, r.Y+1, w, "NEW TERMINAL SLOT", pal.Emerald, pal.Surface, vt.AttrBold)
+	c.Screen.DrawTruncated(x, r.Y+3, w, "enter  start shell & attach", pal.Text, pal.Surface, 0)
+	c.Screen.DrawTruncated(x, r.Y+4, w, "n / s  pick agent harness", pal.Muted, pal.Surface, 0)
+	c.Screen.DrawTruncated(x, r.Y+5, w, "W      switch workspace", pal.Muted, pal.Surface, 0)
 }
 
 // drawStrip names the workspace in the top line.

@@ -270,6 +270,14 @@ func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
 func (u *uiState) settingString(id, fallback string) string {
 	return u.cache.settingString(id, fallback)
 }
+func (u *uiState) attachedTerminal() (string, bool) {
+	return u.activeTermPaneID, u.majorMode == "terminal"
+}
+func (u *uiState) detachTerminal() {
+	u.majorMode = "normal"
+	u.activeTermPaneID = ""
+	u.leaderPending = false
+}
 
 func (a *App) activeProjectID() string {
 	if p := strings.TrimSpace(a.ui.activeProject()); p != "" {

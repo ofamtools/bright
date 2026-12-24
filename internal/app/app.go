@@ -391,6 +391,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.refreshCacheIfNeeded()
 	a.reads.forget()
 	a.pollReplayPane()
+	a.reconcileExitedPanes()
 	a.settleReply()
 	a.syncFocusedDots()
 
@@ -752,10 +753,9 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 			found = true
 		}
 	}
-	if !found {
-		a.ui.activeTermPaneID = ""
-		a.ui.majorMode = "normal"
-		a.ui.leaderPending = false
+	if !found || pane.Status == "exited" {
+		a.ui.detachTerminal()
+		a.reconcileExitedPanes()
 		return
 	}
 
