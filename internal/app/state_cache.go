@@ -110,6 +110,7 @@ func (a *App) refreshCacheIfNeeded() {
 			return strings.ToLower(c.itemProjs[ref][i].Title()) < strings.ToLower(c.itemProjs[ref][j].Title())
 		})
 	}
+	a.ui.loadProjectIndex(&a.projectIdx, a.taskIndex.version(), &a.taskIndex)
 
 	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
 	c.turns, _ = a.store.List(ctx, domain.Query{Kind: "turn", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
@@ -146,7 +147,9 @@ func (a *App) refreshCacheIfNeeded() {
 	c.lanes, _ = a.store.List(ctx, domain.Query{Kind: "lane", IncludeArchived: showArchived})
 	c.worktrees, _ = a.store.List(ctx, domain.Query{Kind: "worktree", IncludeArchived: showArchived})
 	c.savedPanes, _ = a.store.List(ctx, domain.Query{Kind: "pane", IncludeArchived: showArchived})
-	c.filterByProject(projFilter)
+	c.filterByProject(projFilter, func(r domain.Record) bool {
+		return a.projectIdx.belongsTo(r, projFilter)
+	})
 	c.tracks = map[domain.Ref][]string{}
 	for _, group := range [][]domain.Record{c.lanes, c.runs} {
 		for _, rec := range group {
@@ -434,6 +437,9 @@ func (a *App) livePaneRecord(p mux.PaneInfo) domain.Record {
 	}
 	if strings.TrimSpace(merged.StringProp("title")) == "" {
 		merged.Props["title"] = p.Title
+	}
+	if strings.TrimSpace(merged.StringProp("taskId")) == "" && p.TaskID != "" {
+		merged.Props["taskId"] = p.TaskID
 	}
 	for _, k := range []string{"harness", "model", "command", "cwd"} {
 		if strings.TrimSpace(merged.StringProp(k)) == "" && live.StringProp(k) != "" {

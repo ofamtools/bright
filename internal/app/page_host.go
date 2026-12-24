@@ -155,6 +155,10 @@ func (d pageSnapshot) ProjectTitle(rec domain.Record) string {
 	return d.app.projectTitleOf(rec)
 }
 
+func (d pageSnapshot) ProjectMark(rec domain.Record) page.ProjectMark {
+	return d.app.projectMark(rec)
+}
+
 func (d pageSnapshot) Current(ref domain.Ref) (domain.Record, bool) { return d.app.recordFor(ref) }
 
 func (d pageSnapshot) Dots(rec domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {

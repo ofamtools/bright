@@ -35,6 +35,7 @@ import (
 // and flushes minimal Mode-2026 cell diffs in a single write syscall per frame.
 type App struct {
 	taskIndex   taskIndex
+	projectIdx  projectIndex
 	dotCache    dotViewCache
 	store       *store.Store
 	catalog     *catalog.Catalog

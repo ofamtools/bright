@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/render"
+	"bright/internal/vt"
 )
 
 type Page interface {
@@ -70,6 +71,10 @@ type Snapshot interface {
 	// ProjectTitle is the project that a record belongs to, by itself or through its task or
 	// pane.
 	ProjectTitle(rec domain.Record) string
+	// ProjectMark is the resolved project badge and color for rec, including inheritance.
+	// When no project applies, Assigned is false, Title is "NO PROJECT", and Color is the
+	// warning color.
+	ProjectMark(rec domain.Record) ProjectMark
 	// Dots are the records linked to rec, and how to draw them.
 	Dots(rec domain.Record) ([]domain.DotSpec, render.DotRenderOptions)
 	// FocusedDot is the linked record that has the focus, if one has.
@@ -181,6 +186,14 @@ type Facts struct {
 
 // Badge is a label with the name of its semantic colour.
 type Badge struct{ Text, Color string }
+
+// ProjectMark is the resolved project title and color for a record.
+type ProjectMark struct {
+	Title     string
+	Color     vt.Color
+	Inherited bool
+	Assigned  bool
+}
 
 // SearchBox is the text of a page's own search box. The shell draws it, and sends each
 // edit back as a Search intent.

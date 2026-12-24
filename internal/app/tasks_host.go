@@ -106,12 +106,7 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 		props["todayHistory"] = []string{e.TodayDate}
 	}
 	var inheritProjs []string
-	if e.ParentID != "" {
-		for _, p := range a.projectsForRecord(domain.Ref{Kind: "task", ID: e.ParentID}) {
-			inheritProjs = append(inheritProjs, p.ID)
-		}
-	}
-	if len(inheritProjs) == 0 {
+	if e.ParentID == "" {
 		if activeProj := a.activeProjectID(); activeProj != "" {
 			inheritProjs = append(inheritProjs, activeProj)
 		}

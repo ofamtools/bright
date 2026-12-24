@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/render"
@@ -30,7 +31,11 @@ func (a *App) projectVisual(proj domain.Record, pal render.Palette) (string, vt.
 }
 
 func (a *App) projectsForRecord(ref domain.Ref) []domain.Record {
-	return a.ui.cache.itemProjs[ref]
+	return a.projectIdx.projectsFor(ref)
+}
+
+func (a *App) projectMark(rec domain.Record) page.ProjectMark {
+	return a.projectIdx.mark(rec, a.ui.currentPalette())
 }
 
 // drawProjectChips renders compact colored `<icon> <project>` chips up to maxX and returns next X.
@@ -466,26 +471,7 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.
 	return items
 }
 
-// projectTitleOf looks for the project on the record, then on its task, then on its pane.
+// projectTitleOf resolves the project title through the single project resolver.
 func (a *App) projectTitleOf(rec domain.Record) string {
-	if pid := strings.TrimSpace(rec.StringProp("projectId")); pid != "" {
-		if proj, ok := a.projectByID(pid); ok {
-			return proj.Title()
-		}
-		return pid
-	}
-	if projs := a.ui.cache.itemProjs[rec.Ref()]; len(projs) > 0 {
-		return projs[0].Title()
-	}
-	if tid := strings.TrimSpace(rec.StringProp("taskId")); tid != "" {
-		if projs := a.ui.cache.itemProjs[domain.Ref{Kind: "task", ID: tid}]; len(projs) > 0 {
-			return projs[0].Title()
-		}
-	}
-	if pid := strings.TrimSpace(rec.StringProp("paneId")); pid != "" {
-		if projs := a.ui.cache.itemProjs[domain.Ref{Kind: "pane", ID: pid}]; len(projs) > 0 {
-			return projs[0].Title()
-		}
-	}
-	return "Unassigned Project"
+	return a.projectIdx.titleOf(rec)
 }

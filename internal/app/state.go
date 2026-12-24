@@ -208,9 +208,13 @@ func (c *dataCache) viewList() []domain.Record       { return c.views }
 func (c *dataCache) promptList() []domain.Record     { return c.prompts }
 func (c *dataCache) scopeList() []domain.Record      { return c.scopes }
 func (c *dataCache) schemaList() []domain.NounSchema { return c.schemas }
-func (c *dataCache) setViews(v []domain.Record)      { c.views = v }
-func (c *dataCache) setPrompts(p []domain.Record)    { c.prompts = p }
-func (c *dataCache) setScopes(s []domain.Record)     { c.scopes = s }
+func (c *dataCache) currentPalette() render.Palette  { return c.palette }
+func (c *dataCache) loadProjectIndex(idx *projectIndex, version int64, tasks *taskIndex) {
+	idx.load(version, c.projects, c.dotRecords, c.dotRels, tasks)
+}
+func (c *dataCache) setViews(v []domain.Record)   { c.views = v }
+func (c *dataCache) setPrompts(p []domain.Record) { c.prompts = p }
+func (c *dataCache) setScopes(s []domain.Record)  { c.scopes = s }
 func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
 	c.contexts = contexts
 	c.dirs = dirs
@@ -228,18 +232,18 @@ func (c *dataCache) settingString(id, fallback string) string {
 	}
 	return fallback
 }
-func (c *dataCache) filterByProject(projFilter string) {
+func (c *dataCache) filterByProject(projFilter string, match func(domain.Record) bool) {
 	if projFilter == "" {
 		return
 	}
 	members := c.projectSet[projFilter]
 	keep := func(list []domain.Record) []domain.Record {
-		if len(members) == 0 {
+		if len(members) == 0 && match == nil {
 			return nil
 		}
 		out := make([]domain.Record, 0, len(list))
 		for _, r := range list {
-			if members[r.Ref()] {
+			if members[r.Ref()] || (match != nil && match(r)) {
 				out = append(out, r)
 			}
 		}
@@ -271,6 +275,10 @@ func (u *uiState) cachedProjects() []domain.Record    { return u.cache.projectLi
 func (u *uiState) cachedContexts() []domain.Record    { return u.cache.contextList() }
 func (u *uiState) cachedDirs() []domain.Record        { return u.cache.dirList() }
 func (u *uiState) cachedSchemas() []domain.NounSchema { return u.cache.schemaList() }
+func (u *uiState) currentPalette() render.Palette     { return u.cache.currentPalette() }
+func (u *uiState) loadProjectIndex(idx *projectIndex, version int64, tasks *taskIndex) {
+	u.cache.loadProjectIndex(idx, version, tasks)
+}
 func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
 	return u.cache.projectMembers(id)
 }

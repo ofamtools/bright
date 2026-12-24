@@ -77,6 +77,9 @@ func (f *fakeSnap) Now() time.Time                               { return time.N
 func (f *fakeSnap) TaskTitle(string) string                      { return "" }
 func (f *fakeSnap) PaneTitle(string) string                      { return "" }
 func (f *fakeSnap) ProjectTitle(domain.Record) string            { return "" }
+func (f *fakeSnap) ProjectMark(domain.Record) page.ProjectMark {
+	return page.ProjectMark{Title: "NO PROJECT", Color: render.DefaultPalette().NoProject}
+}
 func (f *fakeSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{}
 }
