@@ -31,6 +31,9 @@ func (p *Page) stepHubDirection(step int, s page.Snapshot) []page.Effect {
 	if p.modal || step == 0 {
 		return nil
 	}
+	if step > 0 {
+		p.openDrawer(s)
+	}
 	if !p.canSplit(s) {
 		p.hubFocus = false
 		p.paneFilterFocus = false

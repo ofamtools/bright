@@ -233,49 +233,19 @@ func laneSegmentColor(st string, pal render.Palette) (rune, vt.Color, vt.Attr) {
 // uniformSegmentUnit computes a single consistent cell width per sublane unit across all
 // lanes in the accordion so bars left-align cleanly and end early rather than stretching.
 func uniformSegmentUnit(maxSegs, width int) (unitW int, useGap bool) {
-	if width <= 0 || maxSegs <= 0 {
-		return 0, false
-	}
-	const maxUnitW = 6
-	if maxSegs == 1 {
-		return min(maxUnitW, width), false
-	}
-	if width >= maxSegs*2-1 {
-		useGap = true
-		avail := width - (maxSegs - 1)
-		unitW = min(maxUnitW, max(1, avail/maxSegs))
-		return unitW, true
-	}
-	return max(1, min(maxUnitW, width/maxSegs)), false
+	return render.SegmentUnit(maxSegs, width)
 }
 
 // drawSegmentedBar renders left-aligned uniform-width horizontal sublane units across width cells.
-// Shorter lanes end early so every sublane column lines up vertically across all rows, with
-// centered horizontal bars (━ active/done, ─ planned) giving clean horizontal row separation.
+// Shorter lanes end early so every sublane column lines up vertically across all rows. The
+// drawing itself is render.DrawSegmentBar, which the Tasks list shares.
 func drawSegmentedBar(scr *render.Screen, x, y, width, unitW int, useGap bool, segments []string, bg vt.Color, pal render.Palette) {
-	if width <= 0 || len(segments) == 0 {
-		return
-	}
-	if unitW <= 0 {
-		unitW, useGap = uniformSegmentUnit(len(segments), width)
-	}
-	cx := x
-	maxX := x + width
+	segs := make([]render.Segment, len(segments))
 	for i, st := range segments {
-		if cx >= maxX {
-			break
-		}
-		segW := min(unitW, maxX-cx)
 		ch, col, attr := laneSegmentColor(st, pal)
-		for k := 0; k < segW; k++ {
-			scr.SetCell(cx+k, y, vt.Cell{Rune: ch, FG: col, BG: bg, Attrs: attr, Width: 1})
-		}
-		cx += segW
-		if useGap && i < len(segments)-1 && cx < maxX {
-			scr.SetCell(cx, y, vt.Cell{Rune: ' ', FG: pal.Border, BG: bg, Width: 1})
-			cx++
-		}
+		segs[i] = render.Segment{Rune: ch, FG: col, Attr: attr}
 	}
+	scr.DrawSegmentBar(x, y, width, unitW, useGap, segs, bg)
 }
 
 // drawLanesAccordion renders the Lanes Accordion Tree as the primary workspace of [6] Pipelines.

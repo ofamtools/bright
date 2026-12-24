@@ -2729,12 +2729,12 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Width percentage of the Tasks modal (50-95).",
 		},
+		"ui.tasks_layout": {
+			"title": "Tasks Page Layout", "value": "lanes", "valueType": "enum", "options": []string{"lanes", "split"}, "category": "layout", "description": "Tasks page: lanes (one-line rows in columns over the whole page; enter opens the task drawer) or split (tree and hub side by side).",
+		},
 		"ui.tasks_drawer_width_pct": {
-			"title":       "Tasks Drawer Width (%)",
-			"value":       42,
-			"valueType":   "int",
-			"category":    "ui",
-			"description": "Left task tree drawer width percentage on the Tasks split view (25-70; resize with - / +).",
+			"title": "Tasks Drawer Width (%)", "value": 42, "valueType": "int", "category": "ui",
+			"description": "Share of the Tasks page left to the task list beside the hub or its drawer (25-70; resize with - / +).",
 		},
 		"ui.agents_focus_strip": {
 			"title":       "Agents Focus Strip",

@@ -207,6 +207,7 @@ func TestLaneMotionsReadlineNormalModeAndPickerWrapAround(t *testing.T) {
 
 func TestTasksInsertModeEnterCreatesNewTask(t *testing.T) {
 	a := newTasksModalTestApp(t, 120, 24, "First task")
+	useTasksLayout(t, a, "split") // enter edits in the split layout only
 	a.ui.page = pageTasks
 	a.tell(pageTasks, tasks.SelectTask(0))
 	renderApp(a)

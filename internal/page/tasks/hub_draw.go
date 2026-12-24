@@ -34,6 +34,12 @@ type hubLayout struct {
 	pager       bool
 	avail       int
 	composer    composerBox
+	// The drawer of the lanes layout shows the whole body and scrolls it.
+	drawer  bool
+	body    []string
+	bodyTop int // first body line shown
+	bodyMax int // the most bodyTop can be
+	bodyGap int // blank rows around the body
 }
 
 // hubMetrics is false when there is no room for a list.
@@ -42,44 +48,48 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 		return hubLayout{}, false
 	}
 	lay := hubLayout{x: r.X + 3, w: r.W - 4, classic: classicHub(s), composer: p.composer(r, t, s)}
-	pills := runewidth.StringWidth(t.StringProp("status")) + runewidth.StringWidth(t.StringProp("priority"))
-	if lay.classic {
-		pills += 14 // for their brackets and gaps
+	if p.lanesLayout(s) {
+		lay = drawerHead(lay, r.Y, t, p.drawerSkip(t.ID))
 	} else {
-		pills += 12 // for status glyph + semantic badges and gap
-	}
-	lay.firstW = max(8, lay.w-pills)
-	bodyW := max(1, lay.w-4)
-	if lay.classic {
-		bodyW = max(1, lay.w-2)
-	}
-	lay.hdrLines = hubDetailLines(t, lay.firstW, bodyW)
-	aboveComp := max(1, lay.composer.above()-r.Y)
-	maxAllowed := max(1, aboveComp-2)
-	if aboveComp >= 10 {
-		if s.Flag("ui.tasks_detail_right", false) {
-			maxAllowed = max(4, aboveComp-5)
+		pills := runewidth.StringWidth(t.StringProp("status")) + runewidth.StringWidth(t.StringProp("priority"))
+		if lay.classic {
+			pills += 14 // for their brackets and gaps
 		} else {
-			maxAllowed = max(4, aboveComp/2)
+			pills += 12 // for status glyph + semantic badges and gap
 		}
+		lay.firstW = max(8, lay.w-pills)
+		bodyW := max(1, lay.w-4)
+		if lay.classic {
+			bodyW = max(1, lay.w-2)
+		}
+		lay.hdrLines = hubDetailLines(t, lay.firstW, bodyW)
+		aboveComp := max(1, lay.composer.above()-r.Y)
+		maxAllowed := max(1, aboveComp-2)
+		if aboveComp >= 10 {
+			if s.Flag("ui.tasks_detail_right", false) {
+				maxAllowed = max(4, aboveComp-5)
+			} else {
+				maxAllowed = max(4, aboveComp/2)
+			}
+		}
+		lay.maxHdrLines = min(len(lay.hdrLines), maxAllowed)
+		for i := range lay.maxHdrLines {
+			if lay.hdrLines[i].isBody {
+				lay.bodyShown++
+			} else {
+				lay.titleShown++
+			}
+		}
+		if !lay.classic {
+			if aboveComp >= 6 {
+				lay.tabsGap = 1
+			}
+			if lay.bodyShown > 0 && aboveComp >= 8 {
+				lay.titleGap = 1
+			}
+		}
+		lay.tabY = r.Y + lay.maxHdrLines + lay.titleGap + lay.tabsGap
 	}
-	lay.maxHdrLines = min(len(lay.hdrLines), maxAllowed)
-	for i := range lay.maxHdrLines {
-		if lay.hdrLines[i].isBody {
-			lay.bodyShown++
-		} else {
-			lay.titleShown++
-		}
-	}
-	if !lay.classic {
-		if aboveComp >= 6 {
-			lay.tabsGap = 1
-		}
-		if lay.bodyShown > 0 && aboveComp >= 8 {
-			lay.titleGap = 1
-		}
-	}
-	lay.tabY = r.Y + lay.maxHdrLines + lay.titleGap + lay.tabsGap
 	lay.listY = lay.tabY + 1
 	lay.bottom = lay.composer.above()
 	if lay.bottom <= lay.listY {
@@ -120,7 +130,7 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 	if active {
 		border = pal.Focus
 	}
-	c.Screen.DrawVLine(r.X, r.Y, r.H, border, pal.Bg)
+	p.drawHubEdge(c, r, border, s)
 
 	open, _, _, _ := p.activeSectionPager(t.ID, groups, s)
 	bottomPages := open.count()
@@ -294,6 +304,10 @@ func taskHeaderGlyph(status string, pal render.Palette) (string, vt.Color) {
 }
 
 func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Record, s page.Snapshot) {
+	if lay.drawer {
+		p.drawDrawerHead(c, lay, y, t, s)
+		return
+	}
 	pal, x, w, maxX := c.Palette, lay.x, lay.w, lay.x+lay.w
 	status, prio := t.StringProp("status"), t.StringProp("priority")
 	glyph, col := taskHeaderGlyph(status, pal)

@@ -46,6 +46,7 @@ func TestHubRowsShareTheirColumns(t *testing.T) {
 
 func TestLanesThatAreEachOthersParentStillShow(t *testing.T) {
 	u := newHub(t, 200, 40)
+	useTasksLayout(t, u.a, "split")
 	u.task("full", "Full", "todo")
 	u.add("lane", "a", map[string]any{"title": "Lane A", "laneStatus": "running", "taskId": "full", "parentId": "b"})
 	u.add("lane", "b", map[string]any{"title": "Lane B", "laneStatus": "running", "taskId": "full", "parentId": "a"})
@@ -167,6 +168,7 @@ func TestIdleComposerIsOneLine(t *testing.T) {
 
 func TestClassicHubStyle(t *testing.T) {
 	u := newHub(t, 200, 60)
+	useTasksLayout(t, u.a, "split")
 	u.shipTask()
 	u.set("setting", "ui.tasks_hub_style", "value", "classic")
 	u.wantText("classic hub", u.hub(), "[Overview]", "[in_progress]", "Lanes(3)", "[running]", "∥ Render lane  review", "└ Cells", "NORMAL", "Target:")
@@ -177,6 +179,7 @@ func TestClassicHubStyle(t *testing.T) {
 
 func TestFixedLaneSpotsInTaskListAndLanesTab(t *testing.T) {
 	u := newHub(t, 200, 44)
+	useTasksLayout(t, u.a, "split")
 	u.a.ui.inspectorOpen = false
 	u.task("t-root", "Root task", "in_progress")
 	u.task("t-sub", "Sub task", "todo")
@@ -288,6 +291,7 @@ func TestFixedLaneSpotsInTaskListAndLanesTab(t *testing.T) {
 
 func TestLaneParentCycleIsSafe(t *testing.T) {
 	u := newHub(t, 160, 40)
+	useTasksLayout(t, u.a, "split")
 	u.task("cyc", "Cycle task", "todo")
 	u.add("lane", "a", map[string]any{"title": "Lane A", "laneStatus": "running", "parentId": "b", "taskId": "cyc"})
 	u.add("lane", "b", map[string]any{"title": "Lane B", "laneStatus": "done", "parentId": "a"})

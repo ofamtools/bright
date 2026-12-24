@@ -95,36 +95,35 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		tx = c.Screen.DrawBadge(tx, r.Y, maxX, chip, pal.Bg, scopeCol, true) + 1
 	}
 	if tx+6 < maxX {
-		c.Screen.DrawTruncated(tx, r.Y, maxX-tx, "· alt+v view · Y today · space fold · zM/zR all · E expand · m msg", pal.Muted, pal.Surface, 0)
+		hints := "· alt+v view · Y today · space fold · zM/zR all · E expand · m msg"
+		if p.lanesLayout(s) {
+			hints = "· enter drawer · space fold · zM/zR all · alt+v view · Y today · m msg"
+		}
+		c.Screen.DrawTruncated(tx, r.Y, maxX-tx, hints, pal.Muted, pal.Surface, 0)
 	}
-	r.Y++
-	r.H--
-	dockH := p.activePanesDockHeight(r.H, s)
-	bodyH := max(1, r.H-dockH)
-	dockRect := render.Rect{X: r.X, Y: r.Y + bodyH, W: r.W, H: dockH}
-	r.H = bodyH
-	if split {
-		left := tasksSplitWidth(r.W, s)
-		right := render.Rect{X: r.X + left, Y: r.Y, W: r.W - left, H: r.H}
-		r.W = left
+	focused := p.focusedTask(tasks)
+	fr := p.frameOf(r, focused, s)
+	drawHub := func() {
 		c.Screen.AddHit(render.HitZone{
-			Rect:  right,
+			Rect:  fr.hub,
 			Scope: "page",
 			Kind:  "region",
 			ID:    "hub",
 		})
 		if len(tasks) == 0 {
-			c.Screen.DrawVLine(right.X, right.Y, right.H, pal.Border, pal.Bg)
-			c.Screen.DrawTruncated(right.X+3, right.Y+1, max(0, right.W-4), "Select or create a task to inspect its lanes, panes, artifacts and thread.", pal.Muted, pal.Bg, vt.AttrItalic)
+			p.drawHubEdge(c, fr.hub, pal.Border, s)
+			c.Screen.DrawTruncated(fr.hub.X+3, fr.hub.Y+1, max(0, fr.hub.W-4), "Select or create a task to inspect its lanes, panes, artifacts and thread.", pal.Muted, pal.Bg, vt.AttrItalic)
+		} else if p.useGroupedLanesHub(s) {
+			p.drawLanesHub(c, fr.hub, focused, idx[focused.ID], s)
 		} else {
-			t := tasks[curIdx]
-			if p.useGroupedLanesHub(s) {
-				p.drawLanesHub(c, right, t, idx[t.ID], s)
-			} else {
-				p.drawHub(c, right, t, idx[t.ID], s)
-			}
+			p.drawHub(c, fr.hub, focused, idx[focused.ID], s)
 		}
 	}
+	// A hub beside the list is drawn first; a drawer goes over the list, so it comes last.
+	if fr.hasHub && !fr.overlay {
+		drawHub()
+	}
+	r = fr.list
 	c.Screen.AddHit(render.HitZone{
 		Rect:  r,
 		Scope: "page",
@@ -137,14 +136,20 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			msg = "No tasks in " + views[activeView].label + " view — alt+v switch · esc clear"
 		}
 		c.Screen.DrawTruncated(r.X+1, r.Y, r.W-2, msg, pal.Muted, pal.Bg, vt.AttrItalic)
-		if dockH > 0 {
-			p.drawActivePanesDock(c, dockRect, s)
+	} else {
+		if fr.header {
+			p.drawLanesHeader(c, r, fv, folding, s)
 		}
-		return
+		p.drawTaskOutline(c, r, tasks, curIdx, idx, fv, folding, split, modalOpen, s)
+		if fr.dots.H > 0 {
+			drawInlineDots(c.Screen, fr.dots.X+2, fr.dots.Y, fr.dots.W-3, fr.dots.H, focused, pal.Bg, pal, s)
+		}
 	}
-	p.drawTaskOutline(c, r, tasks, curIdx, idx, fv, folding, split, modalOpen, s)
-	if dockH > 0 {
-		p.drawActivePanesDock(c, dockRect, s)
+	if fr.hasHub && fr.overlay {
+		drawHub()
+	}
+	if fr.dock.H > 0 {
+		p.drawActivePanesDock(c, fr.dock, s)
 	}
 }
 
@@ -172,7 +177,10 @@ type outlineLayout struct {
 	curCol       int
 }
 
-func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int) outlineLayout {
+func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns) outlineLayout {
+	if cols != nil {
+		return p.layoutLanesRow(r, *cols, t, fv, folding, editing)
+	}
 	depth := taskDepth(t, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(t.ID), outline)
 	indent := outlineIndent(depth, kind, false, max(0, r.W-42))
@@ -283,19 +291,28 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 	maxLines := tasksExpandMaxLines(s)
 	laneStripOn := s.Flag("ui.tasks_lane_strip", true)
 	cmdMode := tasksCmdStripMode(s)
+	cols := p.lanesColumnsOrNil(r, s)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(tasks),
-		func(i int) bool { return outlineGapBefore(tasks, fv, outline, rootSpacing, i) },
+		func(i int) bool {
+			if cols != nil {
+				return lanesGapBefore(tasks, fv, i)
+			}
+			return outlineGapBefore(tasks, fv, outline, rootSpacing, i)
+		},
 		func(i int) int {
 			t := tasks[i]
 			selected := i == curIdx && !modalOpen
 			editing := p.b.editingTask(t.ID) && !modalOpen
-			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines)
+			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols)
 			if editing {
 				caretRow = lay.curRow
 			}
 			rh := max(1, len(lay.lines))
+			if cols != nil { // one line per task: nothing goes under a row
+				return rh
+			}
 			hasSubLine := false
 			if laneStripOn {
 				if _, hasStrip := p.index.laneStripPreloaded(t, s); hasStrip {
@@ -344,7 +361,12 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	firstRow := -1
 	rendered := 0
 	end := r.X + r.W - 1
-	laneStripOn := s.Flag("ui.tasks_lane_strip", true)
+	cols := p.lanesColumnsOrNil(r, s)
+	gutterX := r.X + 1
+	if cols != nil {
+		outline, gutterX = false, cols.gutterX
+	}
+	laneStripOn := cols == nil && s.Flag("ui.tasks_lane_strip", true)
 	cmdMode := tasksCmdStripMode(s)
 	taskIcon, taskColorName := s.Style("task")
 	gutterStyled := tasksGutterStylingEnabled(s)
@@ -352,7 +374,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	leftMatcher := tasksLeftMatcher(s)
 	leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
 	for si, ancIdx := range sticky {
-		drawStickyRow(c.Screen, r.X, r.X+1, r.Y+si, r.W-1, max(0, r.W-42), false, outline, folding, tasks[ancIdx], fv, taskIcon, taskColorName, pal.Surface, pal)
+		drawStickyRow(c.Screen, r.X, gutterX, r.Y+si, r.W-1, max(0, r.W-42), cols != nil, outline, folding, tasks[ancIdx], fv, taskIcon, taskColorName, pal.Surface, pal)
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: r.X, Y: r.Y + si, W: r.W, H: 1},
 			Scope: "page",
@@ -382,7 +404,11 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				bg = pal.FocusBg
 			}
 		}
-		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines)
+		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols)
+		var mark page.ProjectMark
+		if cols != nil {
+			mark = projectMarkOf(t, s)
+		}
 
 		status := t.StringProp("status")
 		priority := t.StringProp("priority")
@@ -398,6 +424,9 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 		} else {
 			glyph, col, glyphAttr, titleFG, titleAttr = outlineNodeColors(lay.kind, status, starred, selected, taskIcon, taskColorName, pal)
 		}
+		if cols != nil && glyph == taskIcon { // a task still to do is an open circle, as in the Lanes list
+			glyph, col, glyphAttr = "○", pal.TextDim, 0
+		}
 
 		for li := range lay.lines {
 			vy := sp.start + li
@@ -412,14 +441,16 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				}
 				c.Screen.FillRect(render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1}, ' ', pal.Text, bg, 0)
 			}
-			if !focusedInOutliner && gutterStyled && !blankSpacer && gStyle.barRune != 0 {
+			if cols != nil {
+				drawProjectStrip(c.Screen, r.X+1, ry, mark, bg)
+			} else if !focusedInOutliner && gutterStyled && !blankSpacer && gStyle.barRune != 0 {
 				if li == 0 {
 					c.Screen.DrawText(r.X, ry, 1, string(gStyle.barRune), gStyle.barFG, bg, gStyle.barAttr)
 				} else {
 					c.Screen.DrawText(r.X, ry, 1, "▏", gStyle.barFG, bg, vt.AttrDim)
 				}
 			}
-			c.Screen.DrawStarGutter(r.X+1, ry, starred && li == 0, bg, pal)
+			c.Screen.DrawStarGutter(gutterX, ry, starred && li == 0, bg, pal)
 			if blankSpacer {
 				if li == 0 && folding && fv.hasTree() && fv.hasChildren(t.ID) {
 					if p.b.isCollapsed(t.ID) {
@@ -450,7 +481,9 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				} else if p.todayOnly {
 					c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "◌", pal.Muted, bg, 0)
 				}
-				if !editing {
+				if !editing && cols != nil {
+					p.drawLanesCells(c, *cols, ry, t, mark, fv, bg, s)
+				} else if !editing {
 					rx := end
 					if r.W >= 66 {
 						rx -= 12
@@ -503,7 +536,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			strip, hasLane = p.index.laneStripPreloaded(t, s)
 		}
 		cmdData := p.index.cmdStrip(t.ID)
-		hasCmd := hasCmdStripSubLine(cmdData, cmdMode, selected)
+		hasCmd := cols == nil && hasCmdStripSubLine(cmdData, cmdMode, selected)
 		if hasLane || hasCmd {
 			if nextVY >= contentTop && nextVY < winEnd {
 				subY := r.Y + (nextVY - winTop)
@@ -522,7 +555,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			}
 			nextVY++
 		}
-		if !split && selected {
+		if !split && selected && cols == nil {
 			if dotRows := inlineDotRows(t, s); dotRows > 0 && nextVY >= contentTop && nextVY+dotRows <= winEnd {
 				drawInlineDots(c.Screen, r.X+2, r.Y+(nextVY-winTop), r.W-3, dotRows, t, pal.Bg, pal, s)
 			}
@@ -537,8 +570,12 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			})
 		}
 	}
+	badgeY := r.Y - 1
+	if cols != nil { // the row above the list names the columns
+		badgeY--
+	}
 	if r.W >= 86 {
-		c.Screen.DrawScrollBadge(end, r.Y-1, max(0, firstRow), rendered, len(tasks), pal, pal.Surface)
+		c.Screen.DrawScrollBadge(end, badgeY, max(0, firstRow), rendered, len(tasks), pal, pal.Surface)
 	}
 }
 

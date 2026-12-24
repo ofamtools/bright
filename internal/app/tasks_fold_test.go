@@ -54,6 +54,7 @@ func TestTaskTreeFoldKeysOnTasksPageAndModal(t *testing.T) {
 	pipe := pipeline.NewEngine(st, m, nil)
 	disp := dispatch.New(st, cat, m, pipe)
 	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	useTasksLayout(t, a, "split") // the hidden-count badge is part of the split tree
 	a.SetSize(140, 36)
 	a.ui.page = pageTasks
 

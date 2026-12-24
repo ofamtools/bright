@@ -173,6 +173,16 @@ task.send_prompt(id, text, paneId?, harness?, spawnNew?)
   - When `!a.ui.tasksDrawerFocus && a.ui.taskHubFocus && !a.ui.taskHubComposing`: vertical divider draws `▌` in `pal.Focus`; highlighted Hub row draws `▌` in `pal.Focus` on `pal.FocusBg`; left selected task row renders in subtle `pal.SurfaceHi` ("active anchor" without stealing the exclusive `pal.Focus` highlight!).
   - When `a.ui.taskHubComposing && a.ui.majorMode == "insert"`: docked prompt composer border & `INSERT · FOCUSED` badge use `pal.Focus`, and terminal cursor is placed at the exact Readline cursor position inside the composer.
 
+### 4.1a Layout setting: lanes list and drawer (`ui.tasks_layout`, default `lanes`)
+
+`ui.tasks_layout` chooses the layout of `[4] Tasks`. `split` is the page described in 4.1 and in the rest of this section, unchanged. `lanes` is the default. Design: `docs/designs/tasks-lanes-drawer-design.html`.
+
+- **List:** the list has the whole page. Every task is one line, focused or not; titles are cut with `…`, and a row wraps only while its title is being edited. Columns have the same edges on every row and a header row: `TASK` (fold mark, status glyph, title), `PROJECT`, `SUBTASKS` (one segment per direct subtask: done, in progress, review, blocked, then todo as a thin line; `+N` for those that do not fit), `DONE` (`3/16`, green when all are done). Below 92 columns `SUBTASKS` goes, below 64 `PROJECT`, below 36 `DONE`. Indent is two cells per level, and one blank line follows an expanded top-level branch. No lane strip, command strip, priority or tags under or in a row.
+- **Project:** the left edge of each row has the colour of its project (`Snapshot.ProjectMark`). The name shows on top-level rows and on subtasks in another project than their parent; a top-level task without a project has a solid `NO PROJECT` badge.
+- **Drawer:** the hub is a drawer over the right part of the list (`100 - ui.tasks_drawer_width_pct` percent, `-`/`+` resize). It starts closed and its state is kept for the session. The list under it does not move. Its head is the title on one line, status and priority chips and the project (with `(from its parent)` when inherited), then the whole body; the tabs, lists, pagers, Panes filter and composer are the hub of 4.5 and 4.6. A body longer than the room scrolls: `j`/`k` in the drawer scroll it before they reach the rows of the open tab.
+- **Keys:** `enter` on a task opens the drawer and focuses it (`i` and `A` edit; `enter` while editing is unchanged). `l`, right and `ctrl+w l` do the same. `esc` in the drawer closes it; `ctrl+w h` goes back to the list and leaves it open, and then the drawer shows the task under the cursor. `esc` in the list closes an open drawer. `g H` opens and closes it.
+- **Dots** of the focused task are a row under the list while the drawer is closed, and in the drawer while it is open. The Active Panes dock is the same in both layouts.
+
 ### 4.2 Work View Filter Strip (Left Outliner — Matomeru `alt+v`)
 
 `taskHubVisibleTasks()` filters `a.ui.cache.tasks` (preserving hierarchical parent-child tree order from `orderTaskTree`):

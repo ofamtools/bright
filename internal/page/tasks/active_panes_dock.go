@@ -336,6 +336,9 @@ func (p *Page) dockJumpToTaskAndThread(row activePaneRow, s page.Snapshot) []pag
 	if hasTK && tk.ID == taskID {
 		taskLabel = cmp.Or(tk.Title(), taskLabel)
 	}
+	if hasTK {
+		p.openDrawer(s)
+	}
 	if !p.canSplit(s) || !hasTK {
 		p.hubFocus = false
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Focused task %s (open split g H for thread, or ctrl+w j -> v for live pane)", taskLabel)}}

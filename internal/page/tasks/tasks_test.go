@@ -26,6 +26,7 @@ type fakeSnap struct {
 	taskTree   []domain.Record
 	filterMode string
 	flags      map[string]bool
+	layout     string // ui.tasks_layout; the older tests describe "split"
 	w, h, fw   int
 	version    int64
 	reads      int // of the turns
@@ -40,6 +41,7 @@ func newFakeSnap() *fakeSnap {
 		tracks:   map[domain.Ref][]string{},
 		projects: map[domain.Ref][]domain.Record{},
 		flags:    map[string]bool{"ui.tasks_hub_split": true, "ui.tasks_lane_strip": true},
+		layout:   "split",
 		w:        140, h: 40, fw: 140,
 		now: time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC),
 	}
@@ -48,6 +50,10 @@ func newFakeSnap() *fakeSnap {
 func (f *fakeSnap) Records(kind string) iter.Seq[domain.Record] {
 	if kind == "turn" {
 		f.reads++
+	}
+	if kind == "setting" && f.layout != "" {
+		layout := domain.Record{Kind: "setting", ID: "ui.tasks_layout", Props: map[string]any{"value": f.layout}}
+		return slices.Values(append(slices.Clone(f.records[kind]), layout))
 	}
 	return slices.Values(f.records[kind])
 }
@@ -81,17 +87,26 @@ func (f *fakeSnap) Latest(kind string, limit int) []domain.Record {
 	return recs
 }
 func (f *fakeSnap) Projects(ref domain.Ref) []domain.Record { return f.projects[ref] }
-func (f *fakeSnap) Replying() (domain.Ref, bool)            { return domain.Ref{}, false }
-func (f *fakeSnap) Schemas() []domain.NounSchema            { return nil }
-func (f *fakeSnap) Find(string, string) []domain.Record     { return nil }
-func (f *fakeSnap) MainSize() (int, int, int)               { return f.w, f.h, f.fw }
-func (f *fakeSnap) RecentLines(id string, _ int) []string   { return f.tails[id] }
-func (f *fakeSnap) Now() time.Time                          { return f.now }
-func (f *fakeSnap) Search() string                          { return "" }
-func (f *fakeSnap) Starred(r domain.Record) bool            { return r.BoolProp("starred") }
-func (f *fakeSnap) PaneTitle(id string) string              { return "Pane " + id }
-func (f *fakeSnap) TaskTitle(id string) string              { return "Task " + id }
-func (f *fakeSnap) Style(string) (string, string)           { return "◆", "cyan" }
+func (f *fakeSnap) ProjectMark(r domain.Record) page.ProjectMark {
+	for cur, own := r, true; cur.ID != ""; own = false {
+		if ps := f.projects[cur.Ref()]; len(ps) > 0 {
+			return page.ProjectMark{Title: ps[0].Title(), Color: render.DefaultPalette().Violet, Inherited: !own, Assigned: true}
+		}
+		cur, _ = f.Record(domain.Ref{Kind: "task", ID: cur.StringProp("parentId")})
+	}
+	return page.ProjectMark{Title: "NO PROJECT", Color: render.DefaultPalette().NoProject}
+}
+func (f *fakeSnap) Replying() (domain.Ref, bool)          { return domain.Ref{}, false }
+func (f *fakeSnap) Schemas() []domain.NounSchema          { return nil }
+func (f *fakeSnap) Find(string, string) []domain.Record   { return nil }
+func (f *fakeSnap) MainSize() (int, int, int)             { return f.w, f.h, f.fw }
+func (f *fakeSnap) RecentLines(id string, _ int) []string { return f.tails[id] }
+func (f *fakeSnap) Now() time.Time                        { return f.now }
+func (f *fakeSnap) Search() string                        { return "" }
+func (f *fakeSnap) Starred(r domain.Record) bool          { return r.BoolProp("starred") }
+func (f *fakeSnap) PaneTitle(id string) string            { return "Pane " + id }
+func (f *fakeSnap) TaskTitle(id string) string            { return "Task " + id }
+func (f *fakeSnap) Style(string) (string, string)         { return "◆", "cyan" }
 func (f *fakeSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return nil, render.DotRenderOptions{Style: domain.DotStyleOff}
 }

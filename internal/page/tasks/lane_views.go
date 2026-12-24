@@ -625,7 +625,7 @@ func (p *Page) drawLanesHub(c page.Canvas, r render.Rect, t domain.Record, group
 	if active {
 		border = pal.Focus
 	}
-	c.Screen.DrawVLine(r.X, r.Y, r.H, border, pal.Bg)
+	p.drawHubEdge(c, r, border, s)
 
 	lay, hasList, showBar := p.lanesHubMetrics(r, t, s)
 	p.drawHubHeader(c, lay, r.Y, t, s)

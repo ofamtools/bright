@@ -20,6 +20,9 @@ var (
 
 func (p *Page) canSplit(s page.Snapshot) bool {
 	w, h, _ := s.MainSize()
+	if p.lanesLayout(s) {
+		return p.drawerOpen && w >= minDrawerPageW && h >= 7
+	}
 	return w >= 88 && h >= 7 && s.Flag("ui.tasks_hub_split", true)
 }
 
@@ -86,6 +89,7 @@ type hubMemo struct {
 	viewCache        view.Cache
 	strips           map[string]view.Bound
 	cmdStrips        map[string]cmdStripData
+	subtasks         map[string][]string
 	summaryByTurn    map[string]domain.Record
 	summaryByPane    map[string]domain.Record
 	latestTurnByPane map[string]domain.Record
@@ -113,6 +117,7 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 		m.laneIdx = laneIdx
 		m.strips = map[string]view.Bound{}
 		m.cmdStrips = buildCmdStripIndex(s, groups)
+		m.subtasks = subtaskStatuses(s)
 		m.summaryByTurn = sumTurn
 		m.summaryByPane = sumPane
 		m.latestTurnByPane = latestTurnByPane
@@ -276,6 +281,9 @@ func (m *hubMemo) laneStripPreloaded(t domain.Record, s page.Snapshot) (view.Bou
 	m.strips[t.ID] = b
 	return b, !b.Empty()
 }
+
+// subtasksOf is the status of each direct subtask of taskID, done first.
+func (m *hubMemo) subtasksOf(taskID string) []string { return m.subtasks[taskID] }
 
 func (m *hubMemo) cmdStrip(taskID string) cmdStripData {
 	return m.cmdStrips[taskID]
@@ -612,6 +620,7 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 	case "task.hub_cycle_view":
 		return p.cycleTaskView(arg, s)
 	case "task.hub_cycle_tab":
+		p.openDrawer(s)
 		p.hubTab = advance(taskTabs, p.hubTab)
 		p.paneFilterFocus = false
 		p.focusHubRow(0)
@@ -630,6 +639,14 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 	case "task.hub_page":
 		return p.goToPage(arg, s)
 	case "task.hub_toggle_split":
+		if p.lanesLayout(s) {
+			if p.drawerOpen {
+				p.closeDrawer()
+				return []page.Effect{page.Status{Text: "Closed the task drawer"}}
+			}
+			p.openDrawer(s)
+			return []page.Effect{page.Status{Text: "Opened the task drawer"}}
+		}
 		next := !s.Flag("ui.tasks_hub_split", true)
 		if !next {
 			p.hubFocus = false
@@ -651,6 +668,9 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 		}}
 	case "task.hub_compose", "task.hub_pick_target":
 		t, ok := p.hubTask(s)
+		if ok {
+			p.openDrawer(s)
+		}
 		if !ok || !p.canSplit(s) {
 			w, _, fullW := s.MainSize()
 			if ok && w < fullW && fullW >= 88 && s.Flag("ui.tasks_hub_split", true) {

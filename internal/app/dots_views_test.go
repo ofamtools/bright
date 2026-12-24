@@ -232,6 +232,7 @@ func TestDotsViewFiltersAndFallback(t *testing.T) {
 // right after an edit.
 func TestStaleCacheRaceAcrossDotsLanesAndShow(t *testing.T) {
 	u := newHub(t, 140, 40)
+	useTasksLayout(t, u.a, "split")
 	ctx := context.Background()
 	u.task("t1", "Stale race task", "in_progress")
 	u.task("t2", "Sub lane task", "todo")
@@ -313,6 +314,7 @@ func TestStaleCacheRaceAcrossDotsLanesAndShow(t *testing.T) {
 // broken layout falls back cleanly without hiding squares.
 func TestEditedAndBrokenTaskLanesView(t *testing.T) {
 	u := newHub(t, 140, 40)
+	useTasksLayout(t, u.a, "split")
 	ctx := context.Background()
 	u.task("t-root", "Root task", "in_progress")
 	u.task("t-sub", "Sub task", "todo")

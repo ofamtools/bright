@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tasks page: lanes list and drawer</title>
+<style>
+  body { background:#0d0f17; color:#d7dae5; font:14px/1.5 -apple-system, "Segoe UI", sans-serif; max-width:980px; margin:2rem auto; padding:0 1rem; }
+  h1 { font-size:1.5rem; margin-bottom:.2rem; }
+  h2 { font-size:1.05rem; margin-top:2rem; color:#7dd3fc; border-bottom:1px solid #262a3a; padding-bottom:.25rem; }
+  code, pre, kbd { font-family: "SF Mono", Menlo, monospace; font-size:12.5px; }
+  code { color:#f0abfc; } kbd { background:#1c2030; border:1px solid #343a52; border-radius:4px; padding:0 .35em; color:#fde68a; }
+  pre { background:#12141f; border:1px solid #262a3a; border-radius:6px; padding:.8rem; overflow-x:auto; line-height:1.35; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:.3rem .6rem; border-bottom:1px solid #262a3a; vertical-align:top; }
+  th { color:#9aa0b8; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; border-radius:3px; padding:0 .4em; margin-left:.3em; }
+  .new { background:#064e3b; color:#6ee7b7; } .same { background:#1e293b; color:#94a3b8; } .diff { background:#7c2d12; color:#fdba74; }
+  .idx a { color:#93c5fd; text-decoration:none; margin-right:1rem; }
+  .g { color:#34d399; } .o { color:#fb923c; } .m { color:#6b7280; } .c { color:#38bdf8; } .p { color:#f472b6; }
+</style>
+</head>
+<body>
+<h1>Tasks page: lanes list and drawer</h1>
+<p>Setting <code>ui.tasks_layout</code>: <code>lanes</code> (default) or <code>split</code> (the page as it was). Approved pictures: <code>5-Drawer-closed.png</code>, <code>6-Drawer-open.png</code>.</p>
+<p class="idx"><a href="#layout">Layout</a><a href="#columns">Columns</a><a href="#keys">Keys</a><a href="#states">States</a><a href="#drawer">Drawer</a><a href="#code">Code</a><a href="#setting">Settings</a></p>
+
+<h2 id="layout">Layout</h2>
+<pre>
+ Tasks [All (21)] Active (2) Needs You (0) Done (3) ☀ Today (0) · enter drawer · space fold …
+       TASK                          PROJECT        SUBTASKS                     DONE
+<span class="c">▎</span> ▸ <span class="o">●</span> 93% less + Encapsulation Talk <span class="c">7% of the Co…</span>  <span class="g">━━━ ━━━ ━━━ ━━━ ━━━</span> <span class="m">+5</span>   <span class="g">13/13</span>
+<span class="c">▎</span> ▾ ○ bright                        <span class="c">bright</span>         <span class="m">─── ─── ─── ───</span> <span class="m">+7</span>        0/15
+<span class="c">▎</span>     ○ assign to task
+<span class="c">▎</span>   ▸ ○ tasks page                                 <span class="g">━━━</span> <span class="m">───</span>                    1/2
+<span class="p">▌</span><span class="c">▎</span>     ○ For the tree. It's this may be specific to the task page. The lef…
+                                                   <span class="m">(blank line after an expanded top-level branch)</span>
+<span class="o">▎</span> ▸ ○ Important Features            <span class="o"> NO PROJECT </span>   <span class="g">━━━ ━━━ ━━━</span> <span class="o">━━━</span> <span class="m">─── ───</span>   3/16
+ ACTIVE PANES dock (unchanged)
+</pre>
+<ul>
+  <li><b>One line per task</b>, focused or not. Titles are cut with <code>…</code>. A row wraps only while its title is being edited.</li>
+  <li><b>Left edge</b>: focus bar, then the project colour strip, then the star gutter.</li>
+  <li><b>Indent</b>: two cells per level. No priority, tag, lane-strip or command-strip under a row.</li>
+  <li><b>Dots</b> of the focused task: a row under the list (drawer closed) or in the drawer (open).</li>
+</ul>
+
+<h2 id="columns">Columns</h2>
+<table>
+<tr><th>Column</th><th>Shows</th><th>Width</th><th>Dropped below</th></tr>
+<tr><td><b>TASK</b></td><td>fold mark, status glyph, title</td><td>the rest</td><td>never</td></tr>
+<tr><td><b>PROJECT</b></td><td>name on top-level rows and on subtasks in another project; solid orange <code>NO PROJECT</code> badge</td><td>15% (13–20)</td><td>64 cols</td></tr>
+<tr><td><b>SUBTASKS</b></td><td>one 3-cell segment per direct subtask: done, in progress, review, blocked, then todo as a thin line; <code>+N</code> for the rest</td><td>30% (23–47)</td><td>92 cols</td></tr>
+<tr><td><b>DONE</b></td><td><code>3/16</code>, green when all are done</td><td>7</td><td>36 cols</td></tr>
+</table>
+<p>Edges come from the page width only, so every row and the header share them, and opening the drawer moves nothing.</p>
+
+<h2 id="keys">Keys</h2>
+<table>
+<tr><th>Key</th><th>Where</th><th>Does</th><th></th></tr>
+<tr><td><kbd>enter</kbd></td><td>list</td><td>open the drawer and focus it</td><td><span class="tag diff">DIFF</span> was edit</td></tr>
+<tr><td><kbd>i</kbd> <kbd>A</kbd></td><td>list</td><td>edit the title</td><td><span class="tag same">SAME</span></td></tr>
+<tr><td><kbd>l</kbd> <kbd>→</kbd> <kbd>ctrl+w l</kbd></td><td>list</td><td>open the drawer and focus it</td><td><span class="tag diff">DIFF</span> opens it too</td></tr>
+<tr><td><kbd>esc</kbd></td><td>drawer</td><td>close it, focus the list (a filter or the Panes selector is left first)</td><td><span class="tag new">NEW</span></td></tr>
+<tr><td><kbd>ctrl+w h</kbd> <kbd>h</kbd></td><td>drawer</td><td>focus the list, drawer stays open</td><td><span class="tag same">SAME</span></td></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>list, drawer open</td><td>move; the drawer shows the task under the cursor</td><td><span class="tag same">SAME</span></td></tr>
+<tr><td><kbd>esc</kbd></td><td>list, drawer open</td><td>close the drawer</td><td><span class="tag new">NEW</span></td></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd> <kbd>gg</kbd> <kbd>G</kbd></td><td>drawer</td><td>scroll a long body first, then walk the rows of the open tab</td><td><span class="tag new">NEW</span></td></tr>
+<tr><td><kbd>-</kbd> <kbd>+</kbd></td><td>drawer open</td><td>narrow / widen the drawer (<code>ui.tasks_drawer_width_pct</code>)</td><td><span class="tag same">SAME</span></td></tr>
+<tr><td><kbd>g H</kbd></td><td>page</td><td>open / close the drawer</td><td><span class="tag diff">DIFF</span> was the split toggle</td></tr>
+<tr><td><kbd>space</kbd> <kbd>zM</kbd> <kbd>zR</kbd> <kbd>alt+v</kbd> <kbd>Y</kbd> <kbd>o</kbd> <kbd>O</kbd> <kbd>tab</kbd> <kbd>m</kbd> …</td><td>list</td><td>fold, views, today, new task, indent, message</td><td><span class="tag same">SAME</span></td></tr>
+<tr><td><kbd>enter</kbd> (insert)</td><td>editing a title</td><td>commit and start the next task</td><td><span class="tag same">SAME</span></td></tr>
+</table>
+
+<h2 id="states">States</h2>
+<table>
+<tr><th>State</th><th>List</th><th>Drawer</th><th>Focus</th></tr>
+<tr><td><b>Closed</b> (start)</td><td>whole page</td><td>none</td><td>list</td></tr>
+<tr><td><b>Open, in drawer</b></td><td>unchanged underneath</td><td>right 58%</td><td>drawer</td></tr>
+<tr><td><b>Open, in list</b></td><td>unchanged underneath</td><td>follows the cursor</td><td>list</td></tr>
+<tr><td><b>Dock</b></td><td>as before</td><td>as before</td><td>Active Panes dock (<kbd>ctrl+w j</kbd>)</td></tr>
+</table>
+<p>Open or closed is remembered for the session (a field of the page). The drawer needs a page of 30 columns and 7 rows.</p>
+
+<h2 id="drawer">Drawer</h2>
+<pre>
+<span class="c">│</span>  <b>For the tree. It's this may be specific to the task page. The lef…</b>
+<span class="c">│</span>  <span class="m"> todo </span> <span class="c"> p1 </span> <span class="c">◆ bright</span> <span class="m">(from its parent)</span>
+<span class="c">│</span>
+<span class="c">│</span>  For the tree. It's this may be specific to the task page. The left is
+<span class="c">│</span>  the tree. … (the whole body, wrapped, never cut)
+<span class="c">│</span>  <span class="m">↓ 12 more lines · j scrolls</span>
+<span class="c">│</span>  <b>Overview</b>   Lanes 0   Panes 0   Artifacts 0   Thread 0
+<span class="c">│</span>  ━━━━━━━━───────────────────────────────────────────
+<span class="c">│</span>  (rows of the open tab, pager, Panes filter)
+<span class="c">│</span>  ❯ composer
+</pre>
+<ul>
+  <li><b>Same hub</b>: tabs, lists, pagers, Panes filter and composer are the existing code; only the head differs.</li>
+  <li><b>Body</b>: the tabs and three list rows always stay; a longer body scrolls line by line before the cursor reaches the rows.</li>
+  <li><b>Project</b>: one function, <code>projectMarkOf</code>, answers for the strip, the column and the drawer.</li>
+</ul>
+
+<h2 id="code">Code</h2>
+<table>
+<tr><th>File</th><th>Holds</th></tr>
+<tr><td><code>internal/page/tasks/drawer.go</code></td><td><code>lanesLayout</code>, <code>frame</code> / <code>frameOf</code> (list, hub, dock, dots), open / close / resize, drawer head, body scrolling, <code>projectMarkOf</code></td></tr>
+<tr><td><code>internal/page/tasks/lanes_layout.go</code></td><td><code>lanesColumns</code>, one-line row layout, column header, PROJECT / SUBTASKS / DONE cells, subtask index</td></tr>
+<tr><td><code>internal/page/tasks/draw.go</code></td><td>the one list renderer; asks <code>lanesColumns</code> where the two layouts differ</td></tr>
+<tr><td><code>internal/page/tasks/outline_settle.go</code></td><td>settle and select, moved out of <code>tasks.go</code>; both layouts use <code>frameOf</code></td></tr>
+<tr><td><code>internal/render/segment_bar.go</code></td><td><code>DrawSegmentBar</code>, shared with the Pipelines lanes list</td></tr>
+</table>
+
+<h2 id="setting">Settings</h2>
+<table>
+<tr><th>Setting</th><th>Values</th><th>Effect</th></tr>
+<tr><td><code>ui.tasks_layout</code> <span class="tag new">NEW</span></td><td><code>lanes</code> · <code>split</code></td><td>which layout the Tasks page uses</td></tr>
+<tr><td><code>ui.tasks_drawer_width_pct</code></td><td>25–70 (42)</td><td>share left to the list; the drawer covers the rest</td></tr>
+<tr><td><code>ui.tasks_hub_split</code></td><td>bool</td><td>split layout only</td></tr>
+<tr><td><code>ui.tasks_tree_folding</code>, <code>ui.tasks_sticky_ancestors</code>, <code>ui.tasks_active_panes_dock</code></td><td>bool</td><td>both layouts</td></tr>
+</table>
+</body>
+</html>

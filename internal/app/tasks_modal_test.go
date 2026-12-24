@@ -282,6 +282,7 @@ func TestTasksPageOutlineWrapsFocusedAndInsertText(t *testing.T) {
 	longTitle := "Fix task outline wrapping on the main Tasks page so focused tasks never clip their trailing words PAGEEND"
 	otherLong := "Another long task title on the Tasks page that stays compact while unfocused COMPACTEND"
 	a := newTasksModalTestApp(t, 110, 30, longTitle, otherLong)
+	useTasksLayout(t, a, "split") // the lanes layout keeps one line per task
 	a.ui.page = pageTasks
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)

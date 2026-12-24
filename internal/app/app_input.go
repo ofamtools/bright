@@ -305,7 +305,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 		if !hadPrefix && a.searchBox().Text != "" {
 			a.clearSearch()
 			a.setStatus("Cleared filter", false)
-		} else if f, _ := a.hostedFacts(); !hadPrefix && (f.Extra["hubFocus"] == "true" || f.Extra["dockFocus"] == "true") {
+		} else if f, _ := a.hostedFacts(); !hadPrefix && (f.Extra["hubFocus"] == "true" || f.Extra["dockFocus"] == "true" || f.Extra["drawer"] == "open") {
 			a.tellShown(page.Command{Name: "esc"})
 		}
 		return

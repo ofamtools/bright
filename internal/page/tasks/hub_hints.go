@@ -59,6 +59,11 @@ func (p *Page) hubHints(list hubList, w int, pal render.Palette, s page.Snapshot
 			spans = append(spans, add...)
 		}
 	}
+	if p.lanesLayout(s) && p.hubFocused(s) {
+		hint("esc", "close")
+		hint("ctrl+w h", "list")
+		hint("-/+", "width")
+	}
 	_, onDot := s.FocusedDot()
 	if r, ok := list.focused(); ok && p.hubFocused(s) && !onDot {
 		does := "expand"

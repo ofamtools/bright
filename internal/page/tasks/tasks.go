@@ -4,7 +4,6 @@ package tasks
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,6 +32,9 @@ type Page struct {
 	dockIdx         int
 	dockScroll      int
 	dockPrevHub     bool
+	drawerOpen      bool   // lanes layout: the hub drawer is open, for this session
+	drawerTask      string // the task whose body drawerTop scrolls
+	drawerTop       int
 	hubTab          int
 	hubIdx          int
 	hubAt           domain.Ref // the record of row hubIdx, which the focus follows
@@ -161,7 +163,8 @@ func pageKeys() []page.Key {
 		// Normal mode: Outliner focused
 		{Name: "i", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "i"}},
 		{Name: "A", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "A"}},
-		{Name: "enter", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "enter"}},
+		{Name: "enter", Mode: "normal", When: "!hubFocus && !dockFocus && !lanesLayout", EndsCount: true, Intent: page.Command{Name: "edit", Arg: "enter"}},
+		{Name: "enter", Mode: "normal", When: "!hubFocus && !dockFocus && lanesLayout", EndsCount: true, Intent: page.Command{Name: "drawer_enter"}},
 		{Name: "o", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "insert_below"}},
 		{Name: "O", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "insert_above"}},
 		{Name: "tab", Mode: "normal", When: "!hubFocus && !dockFocus", EndsCount: true, Intent: page.Command{Name: "indent"}},
@@ -259,6 +262,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	hubFocused := p.hubFocus && !dockFocused && split
 	extra["taskIdx"] = strconv.Itoa(taskAt)
 	extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
+	if p.lanesLayout(s) {
+		extra["lanesLayout"] = "true"
+		if p.drawerOpen {
+			extra["drawer"] = "open"
+		}
+	}
 	if split {
 		extra["split"] = "true"
 		switch p.hubTab {
@@ -346,7 +355,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			sections := p.sections(tk.ID, groups, s)
 			rows := sectionRows(sections)
 			hubAt := clamp(p.hubIdx, len(rows))
-			if hubAt == 0 {
+			at, bodySteps := p.drawerCursor(tk, hubAt, s)
+			if at == 0 {
 				extra["hubAtTop"] = "true"
 			}
 			if sec, _, ok := sectionAtWithStart(sections, hubAt); ok && sec.hasPager {
@@ -359,8 +369,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 				vt, vb = p.hubViewRange(tk, groups, len(rows), s)
 			}
 			f.Cursor = page.Cursor{
-				At: hubAt, Size: len(rows), Chrome: 8, RowHeight: 1,
-				ViewTop: vt, ViewBottom: vb, HasViewport: true,
+				At: at, Size: len(rows) + bodySteps, Chrome: 8, RowHeight: 1,
+				ViewTop: min(at, vt+bodySteps), ViewBottom: vb + bodySteps, HasViewport: true,
+			}
+			if bodySteps > 0 && len(rows) == 0 {
+				f.Cursor.Size = bodySteps + 1
 			}
 			f.Focused, f.HasFocused = tk, true
 			if len(rows) > 0 && !paneFilterOn {
@@ -399,7 +412,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.paneFilterFocus = false
 			tk, _ := p.hubTask(s)
 			rows := p.hubRows(tk, s)
-			p.focusHubRow(clamp(in.Index, len(rows)))
+			p.selectInDrawer(tk, in.Index, len(rows), s)
 			p.followHubRow(rows, s)
 		} else {
 			p.selectOutline(in.Index, s)
@@ -499,7 +512,19 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 				return []page.Effect{page.Status{Text: "Left Panes selector"}}
 			}
 			p.hubFocus = false
+			if p.lanesLayout(s) {
+				p.closeDrawer()
+				return []page.Effect{page.Status{Text: "Closed the task drawer"}}
+			}
+		} else if !p.modal && p.drawerOpen && p.lanesLayout(s) {
+			p.closeDrawer()
+			return []page.Effect{page.Status{Text: "Closed the task drawer"}}
 		}
+	case "drawer_enter":
+		if len(p.visible(s)) == 0 { // nothing to show: enter starts the first task, as before
+			return p.startEdit("enter", s)
+		}
+		return p.enterDrawer(s)
 	case "dock_activate":
 		return p.dockActivate(s)
 	case "dock_open_live":
@@ -528,6 +553,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "select_task":
 		p.b.setRawIdx(c.N)
 	case "focus_hub":
+		p.openDrawer(s)
 		p.hubFocus = true
 		p.paneFilterFocus = false
 		p.hubTab = c.N
@@ -556,20 +582,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 			return p.toggleHubSectionExpand(tk, s)
 		}
 	case "drawer_shrink", "drawer_grow":
-		delta := -5
-		if c.Name == "drawer_grow" {
-			delta = 5
-		}
-		step := delta * max(1, c.N)
-		next := clampTasksDrawerPct(tasksDrawerWidthPct(s) + step)
-		return []page.Effect{
-			page.Patch{
-				Ref:    domain.Ref{Kind: "setting", ID: "ui.tasks_drawer_width_pct"},
-				Props:  map[string]any{"value": next},
-				Status: true,
-			},
-			page.Status{Text: fmt.Sprintf("Tasks drawer width: %d%% (-/+ resize)", next)},
-		}
+		return p.resizeDrawer(c.Name == "drawer_grow", c.N, s)
 	case "edit":
 		return p.startEdit(c.Arg, s)
 	case "insert_below":
@@ -837,141 +850,3 @@ func allTasks(s page.Snapshot) []domain.Record { return slices.Collect(s.Records
 func todayISO(s page.Snapshot) string          { return s.Now().Local().Format(domain.DateISO) }
 func clamp(i, n int) int                       { return max(0, min(i, n-1)) }
 func cycle(index, step, n int) int             { return ((index+step)%n + n) % n }
-
-func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effect {
-	idx := p.index.of(s)
-	p.followActive(modalOpen, s)
-	base := p.baseTasks(s)
-	if modalOpen {
-		base = allTasks(s)
-	}
-	fv := p.foldViewFor(base, s)
-	folding := p.foldingEnabled(s)
-	tasks := fv.rows()
-	curIdx := p.b.at(len(tasks))
-	p.b.selectAt(curIdx, len(tasks))
-	split := p.canSplit(s)
-	if !split {
-		p.hubFocus = false
-		p.paneFilterFocus = false
-	}
-	if !p.canFocusPaneFilter(s) {
-		p.paneFilterFocus = false
-	}
-	var effects []page.Effect
-	if p.composing != "" && (!split || len(tasks) == 0 || tasks[curIdx].ID != p.composing) {
-		effects = append(effects, p.stopHubInput()...)
-	}
-	if p.jumping != "" && (!split || len(tasks) == 0 || p.pageKey(tasks[curIdx].ID) != p.jumping) {
-		effects = append(effects, p.stopJump()...)
-	}
-	bodyAvail := max(1, h-1)
-	p.settleDock(bodyAvail, s)
-	dockH := p.activePanesDockHeight(bodyAvail, s)
-	bodyH := max(1, bodyAvail-dockH)
-	outlineW := w
-	if split {
-		left := tasksSplitWidth(w, s)
-		outlineW = left
-		right := render.Rect{X: left, Y: 1, W: w - left, H: bodyH}
-		p.hubRect = right
-		if len(tasks) > 0 {
-			if p.useGroupedLanesHub(s) {
-				p.settleLanesHub(right, tasks[curIdx], idx[tasks[curIdx].ID], s)
-			} else {
-				p.settleHub(right, tasks[curIdx], idx[tasks[curIdx].ID], s)
-			}
-		}
-	}
-	if len(tasks) == 0 {
-		p.oScroll.reset()
-		return effects
-	}
-	outlineRect := render.Rect{W: outlineW, H: bodyH}
-	spans, total, caretRow := p.measureOutline(outlineRect, tasks, curIdx, idx, fv, folding, split, modalOpen, s)
-	cur := tasks[curIdx]
-	editing := p.b.editingTask(cur.ID) && !modalOpen
-	reserve, pinned := stickyCallbacks(tasks, spans, fv, curIdx, bodyH, tasksStickyAncestors(s) && !modalOpen)
-	p.oScroll.settle(spans, total, curIdx, cur.ID, bodyH, outlineW, editing, caretRow, reserve, pinned)
-	return effects
-}
-
-func (p *Page) selectOutline(target int, s page.Snapshot) {
-	if p.modal {
-		p.selectModalOutline(target, s)
-		return
-	}
-	p.selectFullOutline(target, s)
-}
-
-func (p *Page) selectFullOutline(target int, s page.Snapshot) {
-	idx := p.index.of(s)
-	fv := p.foldView(s)
-	folding := p.foldingEnabled(s)
-	tasks := fv.rows()
-	if len(tasks) == 0 {
-		p.b.selectAt(target, 0)
-		p.oScroll.reset()
-		return
-	}
-	curIdx := p.b.at(len(tasks))
-	split := p.canSplit(s)
-	outlineW, bodyH, ok := p.oScroll.lastSize()
-	if !ok {
-		mw, mh, _ := s.MainSize()
-		outlineW = mw
-		if split {
-			outlineW = tasksSplitWidth(mw, s)
-		}
-		bodyAvail := max(1, mh-1)
-		bodyH = max(1, bodyAvail-p.activePanesDockHeight(bodyAvail, s))
-	}
-	if outlineW > 0 && bodyH > 0 {
-		outlineRect := render.Rect{W: outlineW, H: bodyH}
-		spans, total, _ := p.measureOutline(outlineRect, tasks, curIdx, idx, fv, folding, split, false, s)
-		if p.oScroll.trySubScroll(spans, total, curIdx, tasks[curIdx].ID, target, bodyH, outlineW) {
-			return
-		}
-	}
-	nextIdx := clamp(target, len(tasks))
-	p.b.selectAt(nextIdx, len(tasks))
-	if outlineW > 0 && bodyH > 0 {
-		outlineRect := render.Rect{W: outlineW, H: bodyH}
-		spans, total, caretRow := p.measureOutline(outlineRect, tasks, nextIdx, idx, fv, folding, split, false, s)
-		cur := tasks[nextIdx]
-		reserve, pinned := stickyCallbacks(tasks, spans, fv, nextIdx, bodyH, tasksStickyAncestors(s))
-		p.oScroll.settle(spans, total, nextIdx, cur.ID, bodyH, outlineW, p.b.editingTask(cur.ID), caretRow, reserve, pinned)
-	}
-}
-
-func (p *Page) selectModalOutline(target int, s page.Snapshot) {
-	fv := p.foldView(s)
-	folding := p.foldingEnabled(s)
-	tasks := fv.rows()
-	if len(tasks) == 0 {
-		p.b.selectAt(target, 0)
-		p.oScroll.reset()
-		return
-	}
-	curIdx := p.b.at(len(tasks))
-	iw, listAvail, ok := p.oScroll.lastSize()
-	if !ok {
-		mw, mh, _ := s.MainSize()
-		iw = max(12, mw-4)
-		listAvail = max(1, mh-5)
-	}
-	if iw > 0 && listAvail > 0 {
-		spans, total, _ := p.measureModal(iw, listAvail, tasks, curIdx, fv, folding, s)
-		if p.oScroll.trySubScroll(spans, total, curIdx, tasks[curIdx].ID, target, listAvail, iw) {
-			return
-		}
-	}
-	nextIdx := clamp(target, len(tasks))
-	p.b.selectAt(nextIdx, len(tasks))
-	if iw > 0 && listAvail > 0 {
-		spans, total, caretRow := p.measureModal(iw, listAvail, tasks, nextIdx, fv, folding, s)
-		cur := tasks[nextIdx]
-		reserve, pinned := stickyCallbacks(tasks, spans, fv, nextIdx, listAvail, tasksStickyAncestors(s))
-		p.oScroll.settle(spans, total, nextIdx, cur.ID, listAvail, iw, p.b.editingTask(cur.ID), caretRow, reserve, pinned)
-	}
-}
