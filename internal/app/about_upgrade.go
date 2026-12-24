@@ -39,9 +39,70 @@ type aboutState struct {
 	probeStarted    bool
 	reexecRequested bool
 	reexecPath      string
+	scroll          int
+	maxScroll       int
+	pageH           int
 }
 
 func newAboutState() *aboutState { return &aboutState{} }
+
+func (s *aboutState) resetScroll() {
+	s.mu.Lock()
+	s.scroll = 0
+	s.mu.Unlock()
+}
+
+func (s *aboutState) setScrollMetrics(total, pageH int) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if pageH < 1 {
+		pageH = 1
+	}
+	s.pageH = pageH
+	s.maxScroll = max(0, total-pageH)
+	if s.scroll > s.maxScroll {
+		s.scroll = s.maxScroll
+	}
+	if s.scroll < 0 {
+		s.scroll = 0
+	}
+	return s.scroll
+}
+
+func (s *aboutState) scrollBy(delta int) {
+	s.mu.Lock()
+	s.scroll = max(0, min(s.maxScroll, s.scroll+delta))
+	s.mu.Unlock()
+}
+
+func (s *aboutState) scrollPage(dir int, half bool) {
+	s.mu.Lock()
+	step := max(1, s.pageH)
+	if half {
+		step = max(1, step/2)
+	}
+	s.scroll = max(0, min(s.maxScroll, s.scroll+dir*step))
+	s.mu.Unlock()
+}
+
+func (s *aboutState) scrollTop() {
+	s.mu.Lock()
+	s.scroll = 0
+	s.mu.Unlock()
+}
+
+func (s *aboutState) scrollBottom() {
+	s.mu.Lock()
+	s.scroll = s.maxScroll
+	s.mu.Unlock()
+}
+
+func (s *aboutState) scrollPos() int {
+	s.mu.Lock()
+	pos := s.scroll
+	s.mu.Unlock()
+	return pos
+}
 
 func (s *aboutState) snapshot() (buildinfo.VersionStatus, []mux.HarnessSpec) {
 	s.mu.Lock()
@@ -217,8 +278,9 @@ func (a *App) hasOutdatedVersion() (buildinfo.VersionStatus, bool) {
 func (a *App) openAboutModal() {
 	a.ui.overlay = overlayAbout
 	a.ui.overlayInsert = false
+	a.about.resetScroll()
 	a.refreshVersionStatusAsync()
-	a.setStatus("About bright · u upgrade local instance · r re-check version · esc close", false)
+	a.setStatus("About bright · j/k scroll changelog · u upgrade · r re-check · esc close", false)
 }
 
 func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
@@ -280,16 +342,92 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 		y++
 	}
 
-	// Section 1: Running Client
+	showChangelog := a.settingBool("ui.about_changelog", true) && (footerY-y) >= 10
+
+	// Compact runtime + daemon + inventory + harnesses summary when changelog is shown,
+	// or full classic sections when ui.about_changelog is disabled or screen is very short.
+	instVal := "checking…"
+	instCol := pal.Muted
+	if st.CheckErr != "" {
+		instVal = "probe error: " + st.CheckErr
+		instCol = pal.Amber
+	} else if st.Installed.Version != "" || st.Installed.Commit != "" {
+		instVal = fmt.Sprintf("%s  (%s)", cmp.Or(st.Installed.Version, "unknown"), cmp.Or(st.Installed.Commit, "none"))
+		if outdated {
+			instCol = pal.Rose
+		} else {
+			instCol = pal.Emerald
+		}
+	}
+	daemonVal := "local / not running"
+	daemonCol := pal.Muted
+	if st.DaemonRunning {
+		daemonVal = fmt.Sprintf("running · %s (%s) · pid=%d · uptime=%s",
+			cmp.Or(st.DaemonVersion, "unknown"), cmp.Or(st.DaemonCommit, "none"), st.DaemonPID, formatUptime(st.DaemonUptime))
+		if st.DaemonOutdated {
+			daemonCol = pal.Rose
+		} else {
+			daemonCol = pal.Emerald
+		}
+	}
+	dbPath := ":memory:"
+	if a.store != nil && a.store.Path() != "" {
+		dbPath = a.store.Path()
+	}
+	actionsCount := 0
+	if a.catalog != nil {
+		actionsCount = len(a.catalog.All())
+	}
+	totalRecs := 0
+	for _, n := range a.ui.cache.counts {
+		totalRecs += n
+	}
+	nounCount := len(a.ui.cache.counts)
+
+	verCol := pal.Text
+	if st.ClientOutdated {
+		verCol = pal.Amber
+	}
+
+	if showChangelog {
+		if y < footerY {
+			a.drawAboutRow(x, y, iw, "Client", fmt.Sprintf("%s (%s) · %s · %s", running.Version, running.Commit, running.Platform, running.GoVersion), verCol, pal)
+			y++
+		}
+		if y < footerY {
+			a.drawAboutRow(x, y, iw, "Installed", fmt.Sprintf("%s · %s", instVal, cmp.Or(st.InstalledPath, "(unresolved)")), instCol, pal)
+			y++
+		}
+		if y < footerY {
+			a.drawAboutRow(x, y, iw, "Daemon", daemonVal, daemonCol, pal)
+			y++
+		}
+		if y < footerY {
+			a.drawAboutRow(x, y, iw, "Store", fmt.Sprintf("%s · %d actions · %d nouns · %d records", dbPath, actionsCount, nounCount, totalRecs), pal.TextDim, pal)
+			y++
+		}
+		if y < footerY {
+			a.drawAboutRow(x, y, iw, "Harnesses", "", pal.Muted, pal)
+			a.drawAboutHarnesses(x+15, y, maxX, harnesses, pal)
+			y++
+		}
+		if y < footerY {
+			a.screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
+			y++
+		}
+		if y < footerY {
+			a.drawAboutChangelog(x, y, iw, footerY-y, running.Version, pal)
+		}
+		a.screen.DrawTruncated(x, footerY, iw, "j/k scroll · ctrl+d/u page · g/G top/end · u upgrade · r re-check · esc/q close", pal.Muted, pal.Surface, 0)
+		return
+	}
+
+	// Classic expanded sections (when ui.about_changelog=false or short terminal).
 	if y < footerY {
 		a.screen.DrawText(x, y, iw, "RUNNING CLIENT", pal.Cyan, pal.Surface, vt.AttrBold)
 		y++
 	}
 	if y < footerY {
-		verCol := pal.Text
-		if st.ClientOutdated {
-			verCol = pal.Amber
-		}
 		a.drawAboutRow(x, y, iw, "Version", fmt.Sprintf("%s  (%s)", running.Version, running.Commit), verCol, pal)
 		y++
 	}
@@ -297,8 +435,6 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 		a.drawAboutRow(x, y, iw, "Built / Go", fmt.Sprintf("%s · %s · %s", running.BuildDate, running.Platform, running.GoVersion), pal.TextDim, pal)
 		y++
 	}
-
-	// Section 2: Installed Binary
 	if y < footerY {
 		y++
 	}
@@ -307,19 +443,6 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 		y++
 	}
 	if y < footerY {
-		instVal := "checking…"
-		instCol := pal.Muted
-		if st.CheckErr != "" {
-			instVal = "probe error: " + st.CheckErr
-			instCol = pal.Amber
-		} else if st.Installed.Version != "" || st.Installed.Commit != "" {
-			instVal = fmt.Sprintf("%s  (%s)", cmp.Or(st.Installed.Version, "unknown"), cmp.Or(st.Installed.Commit, "none"))
-			if outdated {
-				instCol = pal.Rose
-			} else {
-				instCol = pal.Emerald
-			}
-		}
 		a.drawAboutRow(x, y, iw, "Installed", instVal, instCol, pal)
 		y++
 	}
@@ -327,8 +450,6 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 		a.drawAboutRow(x, y, iw, "Binary Path", cmp.Or(st.InstalledPath, "(unresolved)"), pal.TextDim, pal)
 		y++
 	}
-
-	// Section 3: Daemon
 	if y < footerY {
 		y++
 	}
@@ -337,22 +458,9 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 		y++
 	}
 	if y < footerY {
-		daemonVal := "local / not running"
-		daemonCol := pal.Muted
-		if st.DaemonRunning {
-			daemonVal = fmt.Sprintf("running · %s (%s) · pid=%d · uptime=%s",
-				cmp.Or(st.DaemonVersion, "unknown"), cmp.Or(st.DaemonCommit, "none"), st.DaemonPID, formatUptime(st.DaemonUptime))
-			if st.DaemonOutdated {
-				daemonCol = pal.Rose
-			} else {
-				daemonCol = pal.Emerald
-			}
-		}
 		a.drawAboutRow(x, y, iw, "Status", daemonVal, daemonCol, pal)
 		y++
 	}
-
-	// Section 4: Store & Catalog
 	if y < footerY {
 		y++
 	}
@@ -361,62 +469,137 @@ func (a *App) drawAboutModal(r render.Rect, pal render.Palette) {
 		y++
 	}
 	if y < footerY {
-		dbPath := ":memory:"
-		if a.store != nil && a.store.Path() != "" {
-			dbPath = a.store.Path()
-		}
 		a.drawAboutRow(x, y, iw, "SQLite DB", dbPath, pal.TextDim, pal)
 		y++
 	}
 	if y < footerY {
-		actionsCount := 0
-		if a.catalog != nil {
-			actionsCount = len(a.catalog.All())
-		}
-		totalRecs := 0
-		for _, n := range a.ui.cache.counts {
-			totalRecs += n
-		}
 		a.drawAboutRow(x, y, iw, "Inventory", fmt.Sprintf("%d catalog actions · %d nouns · %d records",
-			actionsCount, len(a.ui.cache.counts), totalRecs), pal.Text, pal)
+			actionsCount, nounCount, totalRecs), pal.Text, pal)
 		y++
 	}
-
-	// Section 5: Agent Harnesses (from cached async probe or store cache — zero blocking I/O!)
 	if y+1 < footerY {
 		y++
 		a.screen.DrawText(x, y, iw, "AGENT HARNESSES", pal.Cyan, pal.Surface, vt.AttrBold)
 		y++
 	}
 	if y < footerY {
-		hx := x
-		if len(harnesses) > 0 {
-			for _, h := range harnesses {
-				if hx >= maxX-4 {
-					break
-				}
-				lbl := "✗ " + h.ID
-				fg, bg := pal.Muted, pal.SurfaceHi
-				if h.Installed {
-					lbl = "✓ " + h.ID
-					fg, bg = pal.Bg, pal.Emerald
-				}
-				hx = a.screen.DrawBadge(hx, y, maxX, lbl, fg, bg, h.Installed) + 1
-			}
-		} else if len(a.ui.cache.harnesses) > 0 {
-			for _, h := range a.ui.cache.harnesses {
-				if hx >= maxX-4 {
-					break
-				}
-				hx = a.screen.DrawBadge(hx, y, maxX, h.ID, pal.TextDim, pal.SurfaceHi, false) + 1
-			}
-		} else {
-			a.screen.DrawTruncated(x, y, iw, "probing installed agent harnesses…", pal.Muted, pal.Surface, vt.AttrItalic)
-		}
+		a.drawAboutHarnesses(x, y, maxX, harnesses, pal)
 	}
 
 	// Footer
 	a.screen.DrawTruncated(x, footerY, iw, "u / g U upgrade local instance · r re-check version · esc / q close", pal.Muted, pal.Surface, 0)
+}
+
+func (a *App) drawAboutHarnesses(x, y, maxX int, harnesses []mux.HarnessSpec, pal render.Palette) {
+	hx := x
+	if len(harnesses) > 0 {
+		for _, h := range harnesses {
+			if hx >= maxX-4 {
+				break
+			}
+			lbl := "✗ " + h.ID
+			fg, bg := pal.Muted, pal.SurfaceHi
+			if h.Installed {
+				lbl = "✓ " + h.ID
+				fg, bg = pal.Bg, pal.Emerald
+			}
+			hx = a.screen.DrawBadge(hx, y, maxX, lbl, fg, bg, h.Installed) + 1
+		}
+	} else if len(a.ui.cache.harnesses) > 0 {
+		for _, h := range a.ui.cache.harnesses {
+			if hx >= maxX-4 {
+				break
+			}
+			hx = a.screen.DrawBadge(hx, y, maxX, h.ID, pal.TextDim, pal.SurfaceHi, false) + 1
+		}
+	} else {
+		a.screen.DrawTruncated(x, y, max(8, maxX-x), "probing installed agent harnesses…", pal.Muted, pal.Surface, vt.AttrItalic)
+	}
+}
+
+type aboutLogLine struct {
+	version  string
+	date     string
+	summary  string
+	text     string
+	isHeader bool
+	isBlank  bool
+}
+
+func buildAboutChangelogLines(entries []buildinfo.ChangelogEntry, width int) []aboutLogLine {
+	var out []aboutLogLine
+	bulletW := max(12, width-4)
+	for i, e := range entries {
+		if i > 0 {
+			out = append(out, aboutLogLine{isBlank: true})
+		}
+		out = append(out, aboutLogLine{
+			isHeader: true,
+			version:  e.Version,
+			date:     e.Date,
+			summary:  e.Summary,
+		})
+		for _, item := range e.Changes {
+			wrapped := wrapMultiline(item, bulletW)
+			for wi, wl := range wrapped {
+				prefix := "  • "
+				if wi > 0 {
+					prefix = "    "
+				}
+				out = append(out, aboutLogLine{text: prefix + wl})
+			}
+		}
+	}
+	return out
+}
+
+func (a *App) drawAboutChangelog(x, y, iw, availH int, runningVer string, pal render.Palette) {
+	if availH < 2 {
+		return
+	}
+	entries := buildinfo.Changelog()
+	lines := buildAboutChangelogLines(entries, iw)
+	bodyH := max(1, availH-1)
+	scroll := a.about.setScrollMetrics(len(lines), bodyH)
+
+	// Header row: section title + right-aligned scroll indicator.
+	a.screen.DrawText(x, y, max(12, iw-20), "CHANGELOG (latest first)", pal.Cyan, pal.Surface, vt.AttrBold)
+	if len(lines) > 0 {
+		end := min(len(lines), scroll+bodyH)
+		badge := fmt.Sprintf("%d–%d / %d", scroll+1, end, len(lines))
+		if scroll > 0 {
+			badge = "▲ " + badge
+		}
+		if end < len(lines) {
+			badge += " ▼"
+		}
+		if bx := x + iw - len([]rune(badge)); bx > x+24 {
+			a.screen.DrawText(bx, y, len([]rune(badge)), badge, pal.Muted, pal.Surface, 0)
+		}
+	}
+	y++
+
+	for row := 0; row < bodyH && scroll+row < len(lines); row++ {
+		ln := lines[scroll+row]
+		if ln.isBlank {
+			continue
+		}
+		if ln.isHeader {
+			verCol := pal.Amber
+			if ln.version == runningVer {
+				verCol = pal.Emerald
+			}
+			cx := a.screen.DrawText(x, y+row, min(10, iw), ln.version, verCol, pal.Surface, vt.AttrBold) + 1
+			if ln.date != "" && cx+len(ln.date)+2 < x+iw {
+				cx = a.screen.DrawText(cx, y+row, len(ln.date), ln.date, pal.Muted, pal.Surface, 0) + 2
+			}
+			if cx < x+iw {
+				a.screen.DrawTruncated(cx, y+row, x+iw-cx, ln.summary, pal.Text, pal.Surface, vt.AttrBold)
+			}
+			continue
+		}
+		a.screen.DrawTruncated(x, y+row, iw, ln.text, pal.TextDim, pal.Surface, 0)
+	}
 }
 
 func (a *App) drawAboutRow(x, y, iw int, label, value string, valCol vt.Color, pal render.Palette) {
@@ -455,6 +638,22 @@ func (a *App) handleAboutModalKey(k keymap.Key) {
 	switch k.Name {
 	case "esc", "q", "space":
 		a.ui.overlay = overlayNone
+	case "j", "down", "ctrl+n":
+		a.about.scrollBy(1)
+	case "k", "up", "ctrl+p":
+		a.about.scrollBy(-1)
+	case "ctrl+d", "pgdn":
+		a.about.scrollPage(1, true)
+	case "ctrl+u", "pgup":
+		a.about.scrollPage(-1, true)
+	case "ctrl+f":
+		a.about.scrollPage(1, false)
+	case "ctrl+b":
+		a.about.scrollPage(-1, false)
+	case "g", "home":
+		a.about.scrollTop()
+	case "G", "end":
+		a.about.scrollBottom()
 	case "r":
 		a.refreshVersionStatusAsync()
 		a.setStatus("Re-checking installed bright version…", false)

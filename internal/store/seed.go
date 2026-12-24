@@ -2027,5 +2027,12 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Wrap ctrl+n/ctrl+p around top/bottom of lists, pickers, and panes",
 		},
+		"ui.about_changelog": {
+			"title":       "Show Changelog in About Modal",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Display a scrollable latest-first version changelog in the About modal.",
+		},
 	}
 }

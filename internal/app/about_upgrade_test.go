@@ -223,6 +223,50 @@ func TestDrawAboutModalStaleVsUpToDate(t *testing.T) {
 	}
 }
 
+func TestAboutModalShowsLatestFirstScrollableChangelog(t *testing.T) {
+	a, _, _ := newFeedTestRig(t)
+	a.screen = render.NewScreen(120, 32)
+	rect := render.Rect{X: 0, Y: 1, W: 120, H: 30}
+	pal := render.DefaultPalette()
+
+	a.openAboutModal()
+	a.screen.BeginFrame(pal.Bg)
+	a.drawAboutModal(rect, pal)
+	topTxt := screenPlainText(a.screen)
+
+	entries := buildinfo.Changelog()
+	if !strings.Contains(topTxt, "CHANGELOG (latest first)") {
+		t.Fatalf("About modal missing changelog header:\n%s", topTxt)
+	}
+	if !strings.Contains(topTxt, entries[0].Version) || !strings.Contains(topTxt, entries[1].Version) {
+		t.Fatalf("About modal must show latest versions (%s, %s) at top:\n%s", entries[0].Version, entries[1].Version, topTxt)
+	}
+	if strings.Index(topTxt, entries[0].Version) > strings.Index(topTxt, entries[1].Version) {
+		t.Fatalf("expected %s above %s in About changelog", entries[0].Version, entries[1].Version)
+	}
+
+	// Scroll down via j and G, then back to top via g.
+	a.handleAboutModalKey(keymap.Key{Name: "j"})
+	if a.about.scrollPos() != 1 {
+		t.Fatalf("j should scroll changelog to 1, got %d", a.about.scrollPos())
+	}
+	a.handleAboutModalKey(keymap.Key{Name: "G"})
+	if a.about.scrollPos() <= 1 {
+		t.Fatalf("G should jump to bottom of changelog, got %d", a.about.scrollPos())
+	}
+	a.screen.BeginFrame(pal.Bg)
+	a.drawAboutModal(rect, pal)
+	botTxt := screenPlainText(a.screen)
+	oldest := entries[len(entries)-1]
+	if !strings.Contains(botTxt, oldest.Version) {
+		t.Fatalf("expected oldest entry %s visible after G:\n%s", oldest.Version, botTxt)
+	}
+	a.handleAboutModalKey(keymap.Key{Name: "g"})
+	if a.about.scrollPos() != 0 {
+		t.Fatalf("g should jump back to top (0), got %d", a.about.scrollPos())
+	}
+}
+
 func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

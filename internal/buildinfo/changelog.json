@@ -1,0 +1,173 @@
+[
+  {
+    "version": "v0.3.54",
+    "date": "2026-12-24",
+    "summary": "Scrollable About changelog with simple version summaries",
+    "changes": [
+      "Added a scrollable, latest-first Changelog section inside the About modal (j/k, ctrl+d/u, g/G)",
+      "Embedded structured release summaries and itemized bullets in buildinfo",
+      "Added ui.about_changelog opt-out setting"
+    ]
+  },
+  {
+    "version": "v0.3.53",
+    "date": "2026-12-24",
+    "summary": "Universal data-driven newline in insert mode across every text field",
+    "changes": [
+      "Added newline as a first-class ui.readline operation with shift+enter, alt+enter, and ctrl+j bindings",
+      "Tasks outliner inline edit now supports multi-line entries via shift+enter / alt+enter while enter stays untouched",
+      "Removed 6 duplicated per-page newline handlers; single-line search/filter bars safely ignore newline"
+    ]
+  },
+  {
+    "version": "v0.3.52",
+    "date": "2026-12-24",
+    "summary": "Scroll inside tall Question cards on the Questions page",
+    "changes": [
+      "j/k and arrow keys scroll inside a tall focused question card before moving to the next card",
+      "Card border shows how many hidden lines remain above or below",
+      "Typing an answer or picking a choice automatically scrolls the active area into view"
+    ]
+  },
+  {
+    "version": "v0.3.51",
+    "date": "2026-12-24",
+    "summary": "Viewport H/M/L, {/} tree root jumps, and normal/picker ctrl+n/p wrap",
+    "changes": [
+      "H, M, and L now jump to the top, middle, and bottom of the visible viewport window instead of the whole dataset",
+      "Added { and } bindings to jump between root-level items in trees and sections across pages",
+      "Enabled ctrl+n / ctrl+p in normal and picker modes with wrap-around (opt-out via ui.readline_wrap)",
+      "Fixed empty Feed composer shadowing x/D and aligned d archive across Today modal and Focus preview"
+    ]
+  },
+  {
+    "version": "v0.3.50",
+    "date": "2026-12-24",
+    "summary": "Automatic Data Tree view for any hierarchical noun",
+    "changes": [
+      "Any noun with a parent prop (such as lane or task) automatically gets an alternate Tree view on Data",
+      "Press f to cycle Table and Tree views while keeping the focused record selected",
+      "Press space to fold or unfold branches with descendant counts (opt-in default via ui.data_tree_default)"
+    ]
+  },
+  {
+    "version": "v0.3.49",
+    "date": "2026-12-24",
+    "summary": "Separate per-type Artifact and Question sections with independent pagers",
+    "changes": [
+      "Tasks Hub and Focus break Artifacts and Questions into separate sections per kind",
+      "Each section uses the same pure pager (< / > / =) and empty kinds stay hidden",
+      "Opt-out via ui.artifacts_by_kind setting"
+    ]
+  },
+  {
+    "version": "v0.3.48",
+    "date": "2026-12-24",
+    "summary": "Cleaner exited agent panes and instant + New Terminal slot",
+    "changes": [
+      "Exited agent panes auto-detach and clear from Agents view by default (configurable via ui.pane_on_exit)",
+      "Added a focusable + New Terminal empty slot when Agents is empty or in a 3-pane 2x2 grid",
+      "Pressing Enter on the empty slot spawns a shell terminal and attaches immediately"
+    ]
+  },
+  {
+    "version": "v0.3.47",
+    "date": "2026-12-24",
+    "summary": "Replay player, permanent top-bar page pinning, and faster Show pages",
+    "changes": [
+      "Added Replay player and checklist editor (g R) with dot stepper, auto-play, and full output capture",
+      "Added permanent top-bar page pinning (g b / g e) and tailored record editors",
+      "Accelerated Show page loading with graph caching, view caching, and batched history queries"
+    ]
+  },
+  {
+    "version": "v0.3.46",
+    "date": "2026-12-24",
+    "summary": "Five live-switchable File Picker prototypes with shared state",
+    "changes": [
+      "Added Files page (g f) with Miller, Telescope, Tree, Dual Commander, and Spatial Grid views",
+      "Cycle views with tab, v, or 1-5 while preserving directory, focus, marks, and search query"
+    ]
+  },
+  {
+    "version": "v0.3.45",
+    "date": "2026-12-23",
+    "summary": "View-driven dots and lane squares plus indexed record history",
+    "changes": [
+      "Indexed SQLite events for instant record history and undo lookups",
+      "Moved record dots and Tasks lane strips onto reusable view records"
+    ]
+  },
+  {
+    "version": "v0.3.44",
+    "date": "2026-12-23",
+    "summary": "Collapsible task subtrees in the Tasks outliner",
+    "changes": [
+      "Added subtree folding in Tasks outliner and modal (space, z a, z c, z o, z M, z R)",
+      "Auto-expands ancestors when opening or creating nested tasks"
+    ]
+  },
+  {
+    "version": "v0.3.43",
+    "date": "2026-12-23",
+    "summary": "Editable data-driven view records for Show pages",
+    "changes": [
+      "Show pages now render directly from inspectable view records",
+      "Added g V on Show to inspect and customize page view layouts"
+    ]
+  },
+  {
+    "version": "v0.3.42",
+    "date": "2026-12-23",
+    "summary": "Preserve full multi-line task text during inline edits",
+    "changes": [
+      "Backspace merge and inline edits always load full task body instead of truncated titles",
+      "Unchanged edits skip no-op patches and custom titles stay intact"
+    ]
+  },
+  {
+    "version": "v0.3.40",
+    "date": "2026-12-23",
+    "summary": "Redesigned Task Hub with NEEDS YOU, chat threads, and one-line composer",
+    "changes": [
+      "Aligned all 5 Task Hub tabs with quick direct chords (g h o/l/p/a/t)",
+      "Compact one-line composer below focused row hints; classic look available via ui.tasks_hub_style"
+    ]
+  },
+  {
+    "version": "v0.3.38",
+    "date": "2026-12-23",
+    "summary": "Projects as a central organizing hub with saved context",
+    "changes": [
+      "Added project working directories, pane cwd inheritance, and tree-walking Add-to-Project modal (g C)",
+      "Added saved project context (c / C) and automatic inheritance into agent prompts"
+    ]
+  },
+  {
+    "version": "v0.3.37",
+    "date": "2026-12-23",
+    "summary": "Local Web UI dashboard and stay-on-Tasks spawn setting",
+    "changes": [
+      "Added bright web open/serve (g W) local Web UI",
+      "Added ui.tasks_stay_on_spawn to stay on Tasks when launching panes"
+    ]
+  },
+  {
+    "version": "v0.3.27",
+    "date": "2026-12-22",
+    "summary": "Custom TUI pages and bright setup/skill/prime guidance",
+    "changes": [
+      "Added custom data-driven TUI pages via CLI and MCP with Markdown and Blocks rendering",
+      "Added bright setup, bright skill, and bright prime for agent onboarding"
+    ]
+  },
+  {
+    "version": "v0.3.26",
+    "date": "2026-12-22",
+    "summary": "Terminal copy mode and Today ancestor chains",
+    "changes": [
+      "Added Vim terminal copy mode (ctrl+a [) inside live panes",
+      "Today view keeps full parent chains and auto-marks new tasks for Today"
+    ]
+  }
+]
