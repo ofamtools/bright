@@ -423,6 +423,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.hubFocus = false
 			return []page.Effect{page.Status{Text: "Tasks tree"}}
 		}
+		if in.Step < 0 {
+			return p.leaveHubToTree(s)
+		}
 		return p.stepHubDirection(in.Step, s)
 	case page.Click:
 		return p.click(in, s)

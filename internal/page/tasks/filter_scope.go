@@ -59,9 +59,7 @@ func (p *Page) stepHubDirection(step int, s page.Snapshot) []page.Effect {
 		return nil
 	}
 	if p.paneFilterFocus {
-		p.paneFilterFocus = false
-		p.hubFocus = false
-		return []page.Effect{page.Status{Text: "Tasks tree"}}
+		return p.leaveHubToTree(s)
 	}
 	if canPaneFilter {
 		p.paneFilterFocus = true
@@ -69,6 +67,20 @@ func (p *Page) stepHubDirection(step int, s page.Snapshot) []page.Effect {
 	}
 	p.hubFocus = false
 	return nil
+}
+
+// leaveHubToTree moves the focus from anywhere in the hub straight to the task tree.
+func (p *Page) leaveHubToTree(s page.Snapshot) []page.Effect {
+	if p.modal {
+		return nil
+	}
+	wasInHub := p.hubFocused(s)
+	p.hubFocus = false
+	p.paneFilterFocus = false
+	if !wasInHub {
+		return nil
+	}
+	return []page.Effect{page.Status{Text: "Tasks tree"}}
 }
 
 func (p *Page) hubFilterTargetKind() string {

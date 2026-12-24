@@ -92,7 +92,7 @@ func TestPanesDropdownDirectionalFocusContract(t *testing.T) {
 		t.Fatalf("h from Panes dropdown must return to Tasks tree, got %+v", f.Extra)
 	}
 
-	// Same round-trip via ctrl+w directional Window intents.
+	// ctrl+w l steps through the Panes dropdown; ctrl+w h goes straight back to the Tasks tree.
 	p.Do(page.Window{Step: 1}, s)
 	if p.Facts(s).Extra["paneFilterFocus"] != "true" {
 		t.Fatalf("Window +1 from Tasks tree must focus Panes dropdown")
@@ -101,9 +101,25 @@ func TestPanesDropdownDirectionalFocusContract(t *testing.T) {
 	if f := p.Facts(s); f.Extra["hubFocus"] != "true" || f.Extra["paneFilterFocus"] == "true" {
 		t.Fatalf("Window +1 from Panes dropdown must focus Threads cards, got %+v", f.Extra)
 	}
-	p.Do(page.Window{Step: -1}, s)
+	windowLeftToTree := func(from string) {
+		t.Helper()
+		eff := p.Do(page.Window{Step: -1}, s)
+		if f := p.Facts(s); f.Extra["hubFocus"] == "true" || f.Extra["paneFilterFocus"] == "true" {
+			t.Fatalf("Window -1 from %s must focus Tasks tree, got %+v", from, f.Extra)
+		}
+		if len(eff) != 1 || eff[0] != (page.Status{Text: "Tasks tree"}) {
+			t.Fatalf("Window -1 from %s effects = %#v, want Tasks tree status", from, eff)
+		}
+	}
+	windowLeftToTree("Threads cards")
+	p.Do(page.Window{Step: 1}, s)
 	if p.Facts(s).Extra["paneFilterFocus"] != "true" {
-		t.Fatalf("Window -1 from Threads cards must focus Panes dropdown")
+		t.Fatalf("Window +1 after Window -1 must focus Panes dropdown")
+	}
+	windowLeftToTree("Panes dropdown")
+	p.Do(page.Window{Step: 1}, s)
+	if p.Facts(s).Extra["paneFilterFocus"] != "true" {
+		t.Fatalf("Window +1 from Tasks tree must focus Panes dropdown again")
 	}
 	// esc leaves Panes dropdown back to Threads cards, second esc leaves Hub to Tasks tree.
 	p.Do(page.Command{Name: "esc"}, s)
