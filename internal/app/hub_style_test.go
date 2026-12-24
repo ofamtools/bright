@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/vt"
 )
 
 // column is the cell where text starts in the hub's first line that has row in it.
@@ -165,4 +166,131 @@ func TestClassicHubStyle(t *testing.T) {
 	u.wantNoText("classic hub", u.hub(), "NEEDS YOU", "━", "> Message")
 	u.set("setting", "ui.tasks_hub_style", "value", "modern")
 	u.wantText("modern hub", u.hub(), "NEEDS YOU", "━", "> Message")
+}
+
+func TestFixedLaneSpotsInTaskListAndLanesTab(t *testing.T) {
+	u := newHub(t, 200, 44)
+	u.a.ui.inspectorOpen = false
+	u.task("t-root", "Root task", "in_progress")
+	u.task("t-sub", "Sub task", "todo")
+
+	u.mux.add("p-root", "RootPane", "t-root", "running")
+	u.mux.add("p-a", "PaneA", "t-sub", "running")
+	u.mux.add("p-b", "PaneB", "", "running")
+
+	u.add("lane", "l-root", map[string]any{"title": "Root Lane", "laneStatus": "running", "branch": "feat/root", "paneId": "p-root", "taskId": "t-root"})
+	u.add("lane", "l-a", map[string]any{"title": "Sub A", "laneStatus": "done", "branch": "feat/a", "paneId": "p-a", "parentId": "l-root", "taskId": "t-sub"})
+	u.add("lane", "l-b", map[string]any{"title": "Sub B", "laneStatus": "blocked", "branch": "feat/b", "paneId": "p-b", "parentId": "l-root"})
+	u.add("lane", "l-c", map[string]any{"title": "Sub C", "laneStatus": "planned", "branch": "feat/c", "parentId": "l-root"})
+
+	// Outliner strips: root task and sub-lane task have the same 4 spots in the same order.
+	out := u.outliner()
+	lines := strings.Split(out, "\n")
+	snap := u.term.Snapshot(nil)
+	pal := u.a.ui.cache.palette
+	_, leftW := u.geometry()
+	stripFor := func(taskTitle string) (string, []vt.Color) {
+		row := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, taskTitle) })
+		if row < 0 || row+1 >= len(lines) {
+			t.Fatalf("row %q not found:\n%s", taskTitle, out)
+		}
+		cells := snap.Cells[(row+3)*snap.Cols : (row+4)*snap.Cols] // region() starts at y=2
+		var marks strings.Builder
+		var cols []vt.Color
+		for x := 0; x < leftW-1; x++ {
+			if cells[x].Rune == '▪' || cells[x].Rune == '▫' {
+				marks.WriteRune(cells[x].Rune)
+				cols = append(cols, cells[x].FG)
+			}
+		}
+		return marks.String(), cols
+	}
+	rootMarks, rootCols := stripFor("Root task")
+	subMarks, subCols := stripFor("Sub task")
+	if rootMarks != "▪▪▪▫" || !slices.Equal(rootCols, []vt.Color{pal.Amber, pal.Emerald, pal.Rose, pal.Muted}) {
+		t.Errorf("root strip = %q %v, want ▪▪▪▫ [Amber Emerald Rose Muted]", rootMarks, rootCols)
+	}
+	if subMarks != "▪▪▪▪" || !slices.Equal(subCols, []vt.Color{pal.Border, pal.Emerald, pal.Border, pal.Border}) {
+		t.Errorf("sub strip = %q %v, want ▪▪▪▪ [Border Emerald Border Border]", subMarks, subCols)
+	}
+	if len(rootCols) != len(subCols) {
+		t.Errorf("spot count differs: root=%d sub=%d", len(rootCols), len(subCols))
+	}
+	for _, col := range subCols {
+		if col == pal.Focus {
+			t.Errorf("dimmed strip must never use pal.Focus")
+		}
+	}
+	// Task list badge counts only own lanes.
+	u.wantText("root badge", lines[slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Root task") })], "⟳4")
+	u.wantText("sub badge", lines[slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Sub task") })], "⟳1")
+
+	// Select the sub-lane task: dimmed blocked Sub B must not appear in Overview or NEEDS YOU.
+	u.selectTask("t-sub")
+	ov := u.hub()
+	u.wantText("sub overview", ov, "Lanes 1", "Sub A")
+	u.wantNoText("sub overview", ov, "NEEDS YOU", "Root Lane", "Sub B", "Sub C")
+
+	// Open Lanes tab: lists all 4 lanes in fixed order; own Sub A has its pane line, dimmed ones don't.
+	u.press("g", "h", "l")
+	hub := u.hub()
+	u.wantText("lanes tab", hub, "Lanes 1", "Root Lane", "Sub A", "Sub B", "Sub C", "PaneA")
+	u.wantNoText("dimmed extras", hub, "RootPane", "PaneB")
+
+	// Check dimmed row colors on Sub B (blocked, dimmed -> muted glyph, title, status, branch).
+	mainW, leftW := u.geometry()
+	snap = u.term.Snapshot(nil)
+	hubLines := strings.Split(hub, "\n")
+	subBRow := slices.IndexFunc(hubLines, func(l string) bool { return strings.Contains(l, "Sub B") })
+	if subBRow < 0 {
+		t.Fatalf("Sub B missing from Lanes tab:\n%s", hub)
+	}
+	rowCells := snap.Cells[(subBRow+2)*snap.Cols+leftW : (subBRow+2)*snap.Cols+mainW]
+	for _, c := range rowCells {
+		if c.Rune == 0 || c.Rune == ' ' || c.Rune == '│' {
+			continue
+		}
+		if c.FG != pal.Muted {
+			t.Errorf("dimmed Sub B cell %q has FG %v, want pal.Muted %v", string(c.Rune), c.FG, pal.Muted)
+		}
+	}
+
+	// All 4 rows are focusable and dimmed ones can be opened.
+	u.press("l")
+	wantRows := []domain.Ref{
+		{Kind: "lane", ID: "l-root"},
+		{Kind: "lane", ID: "l-a"},
+		{Kind: "lane", ID: "l-b"},
+		{Kind: "lane", ID: "l-c"},
+	}
+	if got := u.rows(); !slices.Equal(got, wantRows) {
+		t.Fatalf("Lanes tab rows = %v, want %v", got, wantRows)
+	}
+	u.toRow("lane", "l-c")
+	u.press("enter")
+	if u.a.ui.page != pageShow {
+		t.Fatalf("enter on dimmed lane opened %q, want show", u.a.ui.page)
+	}
+	u.press("g", "4")
+
+	// Classic style leaves the Lanes tab as own-only.
+	u.set("setting", "ui.tasks_hub_style", "value", "classic")
+	u.wantText("classic lanes", u.hub(), "Sub A")
+	u.wantNoText("classic lanes", u.hub(), "Root Lane", "Sub B", "Sub C")
+}
+
+func TestLaneParentCycleIsSafe(t *testing.T) {
+	u := newHub(t, 160, 40)
+	u.task("cyc", "Cycle task", "todo")
+	u.add("lane", "a", map[string]any{"title": "Lane A", "laneStatus": "running", "parentId": "b", "taskId": "cyc"})
+	u.add("lane", "b", map[string]any{"title": "Lane B", "laneStatus": "done", "parentId": "a"})
+	u.add("lane", "self", map[string]any{"title": "Self Lane", "laneStatus": "review", "parentId": "self", "taskId": "cyc"})
+	u.add("lane", "orphan", map[string]any{"title": "Orphan Lane", "laneStatus": "planned", "parentId": "missing", "taskId": "cyc"})
+
+	u.wantText("outliner", u.outliner(), "Cycle task", "▪")
+	u.press("g", "h", "l", "l")
+	u.wantText("lanes tab", u.hub(), "Lane A", "Lane B", "Self Lane", "Orphan Lane")
+	if got := len(u.rows()); got != 4 {
+		t.Errorf("cycle Lanes tab rows = %d, want 4", got)
+	}
 }

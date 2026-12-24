@@ -46,7 +46,9 @@ func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubS
 	if p.hubTab != 0 {
 		i := p.hubTab - 1
 		rows := groups[i]
-		if p.hasPages() {
+		if p.hubTab == 1 && !classicHub(s) {
+			rows = p.index.lanesFor(taskID)
+		} else if p.hasPages() {
 			rows = p.openPage(taskID, rows, s).rows()
 		}
 		return []hubSection{{group: i, rows: rows, total: len(groups[i])}}

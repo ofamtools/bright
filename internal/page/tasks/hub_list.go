@@ -203,15 +203,18 @@ func (p *Page) buildHubList(taskID string, w, avail int, groups hubGroups, pal r
 			if headed {
 				add(head)
 			}
+			dimmed := sec.group == 0 && p.hubTab == 1 && !classic && !p.index.ownsLane(taskID, rec)
 			view := rowView{
 				s: s, pal: pal, w: max(8, w-render.StarGutterWidth), classic: classic, detailed: p.hubTab != 0,
-				expanded: p.expanded[rec.Ref()], depth: depths[rec.ID], trees: trees[rec.Ref()],
+				expanded: p.expanded[rec.Ref()], dimmed: dimmed, depth: depths[rec.ID], trees: trees[rec.Ref()],
 			}
 			for li, ln := range view.lines(rec) {
 				ln.owner = row
 				if li == 0 && s.Starred(rec) {
 					ln.starred = true
-					ln.textCol, ln.textAttr = render.StarredText(true, ln.textCol, ln.textAttr, pal)
+					if !dimmed {
+						ln.textCol, ln.textAttr = render.StarredText(true, ln.textCol, ln.textAttr, pal)
+					}
 				}
 				add(ln)
 			}

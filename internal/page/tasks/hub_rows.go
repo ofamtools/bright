@@ -28,6 +28,7 @@ type hubLine struct {
 	tagCol    vt.Color
 	meta      string
 	columns   bool      // the tag and meta stand in the columns of the list
+	dimmed    bool      // belongs to another task, drawn muted without bold
 	spans     []hubSpan // instead of the text
 }
 
@@ -39,6 +40,7 @@ type rowView struct {
 	classic  bool
 	detailed bool // on the tab of its own group, not on the overview
 	expanded bool
+	dimmed   bool
 	depth    int
 	trees    laneTrees
 }
@@ -246,6 +248,14 @@ func (v rowView) laneLines(r domain.Record) []hubLine {
 	} else {
 		indent = strings.Repeat("  ", min(v.depth, max(0, v.w/8)))
 		glyph, col := stepGlyph(st, pal)
+		if v.dimmed {
+			head.prefix, head.prefixCol, head.prefixB = indent+glyph, pal.Muted, false
+			head.textCol, head.textAttr = pal.Muted, 0
+			head.tagCol = pal.Muted
+			head.meta = prop("branch")
+			head.columns, head.dimmed = true, true
+			return []hubLine{head}
+		}
 		head.prefix, head.prefixCol, head.columns = indent+glyph, col, true
 		if finishedStatus(st) {
 			head.textCol = pal.TextDim

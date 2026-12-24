@@ -200,7 +200,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 
 func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Record, curIdx int, idx map[string]hubGroups, split, modalOpen bool, s page.Snapshot) {
 	pal := c.Palette
-	strips := laneStrips(s)
+	strips := p.index.laneStrips(s)
 	today := todayISO(s)
 	start := p.outline.Top()
 	rendered := 0
@@ -308,25 +308,11 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 		if len(strips[t.ID]) > 0 && y < r.Y+r.H {
 			sx := lay.textX
 			for _, chip := range strips[t.ID] {
-				for j, st := range chip {
+				for j, spot := range chip {
 					if sx >= end {
 						break
 					}
-					mark, color := "▪", pal.Muted
-					switch st {
-					case "passed", "done", "merged":
-						color = pal.Emerald
-					case "running", "working", "active", "waiting":
-						color = pal.Amber
-					case "review", "gate_api":
-						color = pal.Cyan
-					case "blocked", "failed", "cancelled":
-						color = pal.Rose
-					default:
-						if j > 0 {
-							mark = "▫"
-						}
-					}
+					mark, color := spot.cell(j == 0, pal)
 					c.Screen.DrawText(sx, y, 1, mark, color, pal.Bg, 0)
 					sx++
 				}

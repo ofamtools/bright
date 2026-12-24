@@ -318,3 +318,72 @@ func TestTheHubReadsRecordsOnlyWhenSomethingChanged(t *testing.T) {
 		t.Errorf("after a pane started the Panes tab has %d rows, want 1", n)
 	}
 }
+
+func TestFixedLaneSpotsEdgeCases(t *testing.T) {
+	s := newFakeSnap()
+	t0 := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	mkLane := func(id string, at time.Time, props map[string]any) domain.Record {
+		r := rec("lane", id, props)
+		r.CreatedAt = at
+		return r
+	}
+	s.records["task"] = []domain.Record{
+		rec("task", "t-both", map[string]any{"title": "Both"}),
+		rec("task", "t-grand", map[string]any{"title": "Grand"}),
+		rec("task", "t-cyc", map[string]any{"title": "Cycle"}),
+	}
+	s.records["lane"] = []domain.Record{
+		// Same CreatedAt -> tie-break by ID (sub-1 before sub-2).
+		mkLane("sub-2", t0.Add(time.Second), map[string]any{"title": "Sub 2", "laneStatus": "blocked", "parentId": "root"}),
+		mkLane("root", t0, map[string]any{"title": "Root", "laneStatus": "running", "taskId": "t-both"}),
+		mkLane("sub-1", t0.Add(time.Second), map[string]any{"title": "Sub 1", "laneStatus": "done", "parentId": "root", "taskId": "t-both"}),
+		mkLane("grand", t0.Add(2*time.Second), map[string]any{"title": "Grand", "laneStatus": "review", "parentId": "sub-1"}),
+		// Missing parent -> root itself.
+		mkLane("orphan", t0.Add(3*time.Second), map[string]any{"title": "Orphan", "laneStatus": "done", "parentId": "gone"}),
+		// Tail feeding into a cycle: tail -> c1 <-> c2.
+		mkLane("tail", t0.Add(4*time.Second), map[string]any{"title": "Tail", "laneStatus": "planned", "parentId": "c1", "taskId": "t-cyc"}),
+		mkLane("c1", t0.Add(5*time.Second), map[string]any{"title": "C1", "laneStatus": "running", "parentId": "c2"}),
+		mkLane("c2", t0.Add(6*time.Second), map[string]any{"title": "C2", "laneStatus": "done", "parentId": "c1"}),
+	}
+	s.links[domain.Ref{Kind: "lane", ID: "grand"}] = []string{"t-grand"}
+	s.tracks[domain.Ref{Kind: "lane", ID: "orphan"}] = []string{"t-grand"}
+
+	var memo hubMemo
+	strips := memo.laneStrips(s)
+
+	// Linked to both root and sub-1 -> one chip, all spots own, in (CreatedAt, ID) order.
+	wantBoth := [][]laneSpot{{
+		{status: "running", own: true},
+		{status: "done", own: true},
+		{status: "blocked", own: true},
+	}}
+	if got := strips["t-both"]; !slices.EqualFunc(got, wantBoth, slices.Equal) {
+		t.Fatalf("t-both strips = %+v, want %+v", got, wantBoth)
+	}
+
+	// Linked via LinkedTasks to sub-sub-lane -> lights up sub-1's spot only; plus orphan root via TrackedTasks.
+	wantGrand := [][]laneSpot{
+		{
+			{status: "running", own: false},
+			{status: "done", own: true},
+			{status: "blocked", own: false},
+		},
+		{
+			{status: "done", own: true},
+		},
+	}
+	if got := strips["t-grand"]; !slices.EqualFunc(got, wantGrand, slices.Equal) {
+		t.Fatalf("t-grand strips = %+v, want %+v", got, wantGrand)
+	}
+
+	// Tail into cycle resolves cleanly with c1 as root and tail + c2 as its sub-lanes.
+	if got := strips["t-cyc"]; len(got) != 1 || len(got[0]) != 3 {
+		t.Fatalf("t-cyc strips = %+v, want 1 chip of 3 spots", got)
+	}
+
+	// Setting turns strips off.
+	s.flags["ui.tasks_lane_strip"] = false
+	if got := memo.laneStrips(s); len(got) != 0 {
+		t.Fatalf("opt-out strips = %+v, want empty", got)
+	}
+}

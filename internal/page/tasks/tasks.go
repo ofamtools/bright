@@ -624,7 +624,7 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 		p.outline.Reset()
 		return effects
 	}
-	strips := laneStrips(s)
+	strips := p.index.laneStrips(s)
 	outlineRect := render.Rect{W: outlineW, H: bodyH}
 	p.outline.Select(curIdx, len(tasks))
 	p.outline.ScrollHeights(len(tasks), bodyH, func(i int, first bool) int {

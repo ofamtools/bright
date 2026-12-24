@@ -164,9 +164,13 @@ func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg 
 		cell := func(from, to int, text string, col vt.Color, attr vt.Attr) {
 			c.Screen.DrawTruncated(from, y, max(0, min(to, maxX)-from), text, col, bg, attr)
 		}
+		tagAttr := vt.AttrBold
+		if ln.dimmed {
+			tagAttr = 0
+		}
 		tagX, metaX := left+cols.tag, left+cols.meta
 		cell(x, tagX-gap, firstLine(ln.text), textCol, ln.textAttr)
-		cell(tagX, metaX-gap, ln.tag, ln.tagCol, vt.AttrBold)
+		cell(tagX, metaX-gap, ln.tag, ln.tagCol, tagAttr)
 		cell(metaX, maxX, ln.meta, pal.Muted, 0)
 		return
 	}
