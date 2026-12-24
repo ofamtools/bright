@@ -15,6 +15,7 @@ Run ` + "`bright prime`" + ` at session start to inspect your live pane, current
 ## Environment Variables Injected Into Panes
 - ` + "`$BRIGHT_PANE_ID`" + ` — this pane's ID (auto-used as ` + "`paneId`" + ` on created pages/artifacts)
 - ` + "`$BRIGHT_TASK_ID`" + ` — active task ID (auto-used as ` + "`taskId`" + ` when set)
+- ` + "`$BRIGHT_LANE_ID`" + ` — active lane ID (auto-injected when spawned with ` + "`--lane-id`" + `)
 - ` + "`$BRIGHT_PROJECT_ID`" + ` — current project ID (auto-inherited by newly created tasks, panes, pages, documents, context items, commands, services, and artifacts)
 - ` + "`$BRIGHT_BIN`" + ` — path to the installed ` + "`bright`" + ` binary
 - ` + "`$BRIGHT_RUN_ID`" + `, ` + "`$BRIGHT_STEP_ID`" + `, ` + "`$BRIGHT_ARTIFACTS_DIR`" + ` — set during pipeline stages
@@ -115,6 +116,30 @@ bright question ask \
   --pane-id "$BRIGHT_PANE_ID"
 ` + "```" + `
 
+## Lanes & Orchestrator/Worker Pane Tracking (` + "`lane`" + ` ↔ ` + "`pane`" + `)
+Even if a worker agent does not log when it starts a lane, **either the agent or its orchestrator MUST populate lane & pane links**. None of these fields are hard-required (writes never fail), and bright emits non-blocking **soft warnings** (toggle via ` + "`setting:agent.lane_soft_warnings`" + `) whenever they are missing.
+
+### Make Sure You Fill Out
+- **` + "`lane.orchestratorPaneId`" + `** — the orchestrator pane coordinating the workstream (set on the root lane; automatically inherited by every child lane and linked via ` + "`orchestrates`" + `).
+- **` + "`lane.paneId`" + `** — the worker pane actively working on the lane (automatically rolled up to ancestor/root lanes via many-to-many ` + "`works_on`" + ` edges).
+- **` + "`pane.laneId`" + `** — the lane ID on every worker pane (pass ` + "`--lane-id`" + ` to ` + "`pane.spawn`" + ` or set ` + "`pane.laneId`" + `; sub-panes automatically link to their orchestrator via ` + "`parentId`" + ` + ` + "`child_of`" + `).
+
+` + "```bash" + `
+# 1. Orchestrator creates root lane + child lane (child auto-inherits orchestratorPaneId):
+bright record create --kind lane --title "Ship Feature X" \
+  --props '{"laneStatus":"running","taskId":"'"$BRIGHT_TASK_ID"'","orchestratorPaneId":"'"$BRIGHT_PANE_ID"'"}'
+bright record create --kind lane --title "Worker Slice A" \
+  --props '{"laneStatus":"running","parentId":"<root-lane-id>","taskId":"'"$BRIGHT_TASK_ID"'","orchestratorPaneId":"'"$BRIGHT_PANE_ID"'"}'
+
+# 2. Orchestrator spawns worker pane wired to its lane (auto-sets pane.laneId, lane.paneId, root roll-up & $BRIGHT_LANE_ID):
+bright pane spawn --harness claude --title "Slice A" --lane-id <child-lane-id> --parent-id "$BRIGHT_PANE_ID" --task-id "$BRIGHT_TASK_ID" --prompt "..."
+
+# 3. Worker (or orchestrator) claiming an existing lane if not set at spawn:
+bright record set --kind lane --id <lane-id> --key paneId --value "$BRIGHT_PANE_ID"
+bright record set --kind lane --id <lane-id> --key orchestratorPaneId --value <orchestrator-pane-id>
+bright record set --kind pane --id "$BRIGHT_PANE_ID" --key laneId --value <lane-id>
+` + "```" + `
+
 ## Views (` + "`view`" + ` noun)
 Record pages (` + "`shape: show`" + `), dot strips (` + "`shape: dots`" + `, ` + "`record.dots`" + `/` + "`task.dots`" + ` over ` + "`links`" + `), and Tasks lane strips (` + "`shape: lanes`" + `, ` + "`task.lanes`" + ` over ` + "`lanes`" + `) are drawn from ` + "`view`" + ` records (JSON layouts of nodes): edit one with ` + "`bright record set --kind view --id task.show --key layout --value '<json>'`" + `, choose a noun's view with ` + "`bright view use --kind task --view record.show`" + ` (add ` + "`--shape dots|lanes`" + `, or ` + "`g V`" + ` on a record page); node keys and sources are in ` + "`docs/spec-view-record.md`" + `.
 
@@ -133,7 +158,8 @@ Every catalog action works identically via ` + "`bright <noun> <verb> [--flag va
 - **Custom nouns:** ` + "`bright noun define --kind <name> --plural \"...\" --properties '[...]'`" + `
 - **Services:** ` + "`bright service create --title \"Dev Server\" --url http://localhost:3000 --port 3000 --pid 12345`" + `
 - **Web UI:** ` + "`bright web open`" + ` · ` + "`bright web url`" + ` · ` + "`bright web serve`" + `
-- **Panes:** ` + "`bright pane list`" + ` · ` + "`bright pane run_shell --command \"go test ./...\"`" + ` · ` + "`bright pane snapshot --id <pane>`" + `
+- **Panes:** ` + "`bright pane list`" + ` · ` + "`bright pane spawn --harness claude --lane-id <lane> --parent-id \"$BRIGHT_PANE_ID\"`" + ` · ` + "`bright pane run_shell --command \"go test ./...\"`" + ` · ` + "`bright pane snapshot --id <pane>`" + `
+- **Lanes (fill out ` + "`laneId`" + `, ` + "`paneId`" + `, ` + "`orchestratorPaneId`" + `):** ` + "`bright record set --kind lane --id <lane> --key paneId --value \"$BRIGHT_PANE_ID\"`" + ` · ` + "`bright record set --kind lane --id <lane> --key orchestratorPaneId --value <orch-pane>`" + ` · ` + "`bright record set --kind pane --id \"$BRIGHT_PANE_ID\" --key laneId --value <lane>`" + `
 - **Pipelines:** ` + "`bright pipeline report_artifact --path <file>`" + ` · ` + "`bright pipeline complete_step --summary \"...\"`" + `
 `
 
@@ -143,6 +169,7 @@ const PrimePointerBlock = `<!-- bright:begin -->
 ## Bright Live Guidance
 When ` + "`BRIGHT_PANE_ID`" + ` is set, run ` + "`bright prime`" + ` at session start for live pane, current project, task tree, and CLI/MCP context.
 When in a project (` + "`BRIGHT_PROJECT_ID`" + ` or shown by ` + "`bright prime`" + `), fetch it via ` + "`bright project context`" + ` (or MCP ` + "`project.context`" + `) for important saved project context.
-Run ` + "`bright skill`" + ` for the full bright playbook (projects, saved context, custom TUI pages via ` + "`bright page create`" + `, questions, tasks, panes, and MCP).
+Run ` + "`bright skill`" + ` for the full bright playbook (projects, saved context, lanes & orchestrator/worker pane tracking, custom TUI pages via ` + "`bright page create`" + `, questions, tasks, panes, and MCP).
+When starting or orchestrating a lane, make sure you populate ` + "`lane.orchestratorPaneId`" + `, ` + "`lane.paneId`" + `, and ` + "`pane.laneId`" + ` (or pass ` + "`--lane-id`" + ` to ` + "`bright pane spawn`" + `) so root and child lanes maintain the many-to-many pane graph (non-blocking soft warnings remind you if omitted).
 Whenever the owner asks an informational question, log the Q&A pair to **My Questions** (` + "`questionKind=\"my_question\"`" + `, ` + "`direction=\"from_user\"`" + `) via ` + "`bright question ask`" + ` or ` + "`bright record create --kind question`" + ` (never nags unread decision badges).
 <!-- bright:end -->`

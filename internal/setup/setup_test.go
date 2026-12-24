@@ -210,3 +210,55 @@ func TestSkillAndPrimeIncludeOwnerQALoggingGuidance(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillAndPrimeIncludeLaneTrackingGuidance(t *testing.T) {
+	for _, want := range []string{
+		"$BRIGHT_LANE_ID",
+		"Make Sure You Fill Out",
+		"lane.orchestratorPaneId",
+		"lane.paneId",
+		"pane.laneId",
+		"soft warnings",
+		"agent.lane_soft_warnings",
+	} {
+		if !strings.Contains(SkillMarkdown, want) {
+			t.Errorf("SkillMarkdown missing %q", want)
+		}
+	}
+	for _, want := range []string{"lane.orchestratorPaneId", "lane.paneId", "pane.laneId"} {
+		if !strings.Contains(PrimePointerBlock, want) {
+			t.Errorf("PrimePointerBlock missing %q", want)
+		}
+	}
+
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	_ = store.SeedDefaults(ctx, st)
+
+	_, _ = st.Create(ctx, "lane", "lane-prime-root", map[string]any{"title": "Root", "orchestratorPaneId": "pane-orch"})
+	_, _ = st.Create(ctx, "lane", "lane-prime-sub", map[string]any{
+		"title":              "Sub Slice",
+		"laneStatus":         "running",
+		"parentId":           "lane-prime-root",
+		"orchestratorPaneId": "pane-orch",
+	})
+	_, _ = st.Create(ctx, "pane", "pane-worker-1", map[string]any{"title": "Worker", "laneId": "lane-prime-sub"})
+
+	t.Setenv("BRIGHT_LANE_ID", "")
+	out := FormatPrime(ctx, st, "pane-worker-1", "")
+	for _, want := range []string{
+		"lane-prime-sub",
+		"Sub Slice",
+		"orchestrator=pane-orch",
+		"parent=lane-prime-root",
+		"orchestratorPaneId",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("FormatPrime missing %q:\n%s", want, out)
+		}
+	}
+}

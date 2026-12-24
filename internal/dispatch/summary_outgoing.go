@@ -204,7 +204,8 @@ func findLinkedLaneIDs(ctx context.Context, st *store.Store, taskID, paneID, exp
 		}
 	}
 	for _, l := range allLanes {
-		if (taskID != "" && l.StringProp("taskId") == taskID) || (paneID != "" && l.StringProp("paneId") == paneID) {
+		if (taskID != "" && l.StringProp("taskId") == taskID) ||
+			(paneID != "" && (l.StringProp("paneId") == paneID || l.StringProp("orchestratorPaneId") == paneID)) {
 			addIfEligible(l)
 		}
 	}

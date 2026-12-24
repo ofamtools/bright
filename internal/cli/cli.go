@@ -345,6 +345,14 @@ func writeAbout(w io.Writer, res dispatch.Result) error {
 	return nil
 }
 
+func writeWarnings(w io.Writer, warnings []string) {
+	for _, msg := range warnings {
+		if strings.TrimSpace(msg) != "" {
+			fmt.Fprintf(w, "warning: %s\n", msg)
+		}
+	}
+}
+
 func writeResult(w io.Writer, res dispatch.Result, asJSON bool) error {
 	if asJSON {
 		b, err := json.MarshalIndent(res, "", "  ")
@@ -359,12 +367,17 @@ func writeResult(w io.Writer, res dispatch.Result, asJSON bool) error {
 			fmt.Fprintf(w, "%-16s %-14s %-12s %s\n", rec.ID, rec.Kind, rec.StringProp("status"), rec.Title())
 		}
 		fmt.Fprintf(w, "\n%s\n", res.Message)
+		writeWarnings(w, res.Warnings)
 		return nil
 	}
 	if rec, ok := res.Data.(domain.Record); ok {
 		fmt.Fprintf(w, "%s  %s\n", rec.Ref(), rec.Title())
+		writeWarnings(w, res.Warnings)
 		return nil
 	}
-	_, err := fmt.Fprintln(w, res.Message)
-	return err
+	if _, err := fmt.Fprintln(w, res.Message); err != nil {
+		return err
+	}
+	writeWarnings(w, res.Warnings)
+	return nil
 }

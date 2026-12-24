@@ -951,9 +951,11 @@ func AssembleLaneSummaryInput(
 	}
 	addID(taskSet, lane.StringProp("taskId"))
 	addID(paneSet, lane.StringProp("paneId"))
+	addID(paneSet, lane.StringProp("orchestratorPaneId"))
 	for _, ch := range in.ChildLanes {
 		addID(taskSet, ch.StringProp("taskId"))
 		addID(paneSet, ch.StringProp("paneId"))
+		addID(paneSet, ch.StringProp("orchestratorPaneId"))
 	}
 	for _, id := range linkedTaskIDs {
 		addID(taskSet, id)

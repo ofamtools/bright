@@ -25,6 +25,7 @@ type Result struct {
 	Data     any            `json:"data,omitempty"`
 	UIEffect string         `json:"uiEffect,omitempty"`
 	Meta     map[string]any `json:"meta,omitempty"`
+	Warnings []string       `json:"warnings,omitempty"`
 }
 
 // UIEffectHandler optionally handles UI-layer actions when running inside the TUI.

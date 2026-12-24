@@ -27,6 +27,7 @@ type SpawnOptions struct {
 	Command       string
 	Cwd           string
 	TaskID        string
+	LaneID        string
 	ProjectID     string
 	InitialPrompt string
 	Cols          int
@@ -54,6 +55,7 @@ type PaneInfo struct {
 	Command    string    `json:"command"`
 	Cwd        string    `json:"cwd"`
 	TaskID     string    `json:"taskId"`
+	LaneID     string    `json:"laneId,omitempty"`
 	ProjectID  string    `json:"projectId,omitempty"`
 	Status     string    `json:"runStatus"` // running, idle, needs_input, exited
 	Alive      bool      `json:"alive"`
@@ -75,6 +77,7 @@ type paneSession struct {
 	command    string
 	cwd        string
 	taskID     string
+	laneID     string
 	projectID  string
 	cmd        *exec.Cmd
 	pid        int
@@ -184,6 +187,7 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 		"COLORTERM=truecolor",
 		"BRIGHT_PANE_ID="+opts.ID,
 		"BRIGHT_TASK_ID="+opts.TaskID,
+		"BRIGHT_LANE_ID="+opts.LaneID,
 		"BRIGHT_PROJECT_ID="+opts.ProjectID,
 	)
 	if exe, err := os.Executable(); err == nil && exe != "" {
@@ -290,6 +294,7 @@ func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.Fi
 		command:    cmdStr,
 		cwd:        opts.Cwd,
 		taskID:     opts.TaskID,
+		laneID:     opts.LaneID,
 		projectID:  opts.ProjectID,
 		cmd:        cmd,
 		pid:        pid,
@@ -772,6 +777,7 @@ func (s *paneSession) info() PaneInfo {
 	command := s.command
 	cwd := s.cwd
 	taskID := s.taskID
+	laneID := s.laneID
 	projectID := s.projectID
 	exitCode := s.exitCode
 	cols := s.cols
@@ -801,6 +807,7 @@ func (s *paneSession) info() PaneInfo {
 		Command:    command,
 		Cwd:        cwd,
 		TaskID:     taskID,
+		LaneID:     laneID,
 		ProjectID:  projectID,
 		Status:     status,
 		Alive:      alive,

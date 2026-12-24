@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.61",
+    "date": "2026-12-24",
+    "summary": "[[Orchestrator Pane]] & Many-to-Many [[Lane]]↔[[Pane]] Graph + [[Soft Warnings]]",
+    "changes": [
+      "Added `orchestratorPaneId` on [[Lane]] + `laneId` on [[Pane]]/[[Turn]] with automatic root roll-up & child inheritance",
+      "Non-blocking [[Soft Warnings]] on CLI & MCP when lane/pane links are omitted (`agent.lane_soft_warnings`)",
+      "Updated `bright skill` & `bright prime` with the [[Lane]]↔[[Pane]] checklist & `$BRIGHT_LANE_ID` env injection"
+    ]
+  },
+  {
     "version": "v0.3.60",
     "date": "2026-12-24",
     "summary": "[[Dual-Parent Lane Views]], [[Multi-Tag Views]] & [[Auto-Tagger]]",
