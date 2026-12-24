@@ -34,12 +34,13 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	p.drawStrip(c, s)
 	body := render.Rect{X: r.X, Y: r.Y + 1, W: w, H: r.H - 1}
+	sideRect := render.Rect{X: r.X + w, Y: r.Y + 1, W: side, H: r.H - 1}
 	panes := p.workspacePanes(s)
 	layout := p.effectiveLayout(s)
 	if len(panes) == 0 {
 		p.drawEmptySlot(c, body, true, true)
 		if side > 0 {
-			p.drawEmptySidebar(c, render.Rect{X: body.X + body.W, Y: body.Y, W: side, H: r.H - 1})
+			p.drawEmptySidebar(c, sideRect)
 		}
 		return
 	}
@@ -50,12 +51,22 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		layout = "focus"
 		active = clamp(p.pane, len(panes))
 	}
+	stripMode := focusStripMode(s)
+	showFocusStrip := p.shouldDrawFocusStrip(stripMode, layout, len(panes), body.H)
+	if showFocusStrip {
+		stripH := focusStripHeight(stripMode, len(panes), body.H)
+		p.drawFocusStrip(c, render.Rect{X: body.X, Y: body.Y, W: body.W, H: stripH}, panes, active, stripMode, s)
+		body.Y += stripH
+		body.H -= stripH
+	}
 	start, end := 0, len(panes)
 	if len(panes) > pageSize && layout != "focus" {
-		body.H--
 		start = active - active%pageSize
 		end = min(start+pageSize, len(panes))
-		p.drawDock(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: 1}, panes, start, end)
+		if !showFocusStrip {
+			body.H--
+			p.drawDock(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: 1}, panes, start, end)
+		}
 	}
 	count := end - start
 	showSlot := p.hasEmptySlot(len(panes), layout) && end == len(panes) && count < pageSize
@@ -72,7 +83,6 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		p.drawPane(c, t.rect, panes[idx], idx == active, s)
 	}
 	if side > 0 {
-		sideRect := render.Rect{X: body.X + body.W, Y: body.Y, W: side, H: r.H - 1}
 		if active >= len(panes) {
 			p.drawEmptySidebar(c, sideRect)
 		} else {
@@ -177,6 +187,9 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, active boo
 		x = c.Screen.DrawText(x, y, 2, "▸", pal.SemanticColor(status), headerBG, vt.AttrBold)
 		x = c.Screen.DrawTruncated(x, y, 24, title(pane), pal.Text, headerBG, vt.AttrBold) + 1
 		x = c.Screen.DrawBadge(x, y, maxX, status, pal.Bg, pal.SemanticColor(status), true) + 1
+		if sl, ok := p.pipelineSlotFor(pane.Record.ID, s); ok && x < maxX-8 {
+			x = c.Screen.DrawBadge(x, y, maxX, "STAGE "+sl.StageLabel(), pal.Bg, pal.Cyan, true) + 1
+		}
 		if pane.Scrolled > 0 && x < maxX-6 {
 			x = c.Screen.DrawBadge(x, y, maxX, fmt.Sprintf("SCROLL -%d/%d", pane.Scrolled, max(pane.Scrolled, pane.History)), pal.Bg, pal.Amber, true) + 1
 		}

@@ -4,7 +4,6 @@ package pipelines
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 
 	"bright/internal/domain"
@@ -28,14 +27,27 @@ func Spec() page.Spec {
 		Keys: []page.Key{
 			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "focus"}},
 			{Name: "o", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: AddStep()},
+			{Name: "a", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: PickStepKind()},
+			{Name: "enter", Mode: "normal", When: "focus==steps && !dotFocused", EndsCount: true, Intent: EditStep()},
 			{Name: "J", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: page.Command{Name: "move", N: 1}},
 			{Name: "K", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: page.Command{Name: "move", N: -1}},
+			{Name: "P", Mode: "normal", When: "focus==runs", EndsCount: true, Intent: TogglePause()},
 		},
 	}
 }
 
 // AddStep is the command that asks for a new step of the selected pipeline.
 func AddStep() page.Command { return page.Command{Name: "add"} }
+
+// PickStepKind opens the guided visual step-kind picker (agent, shell, gate, record)
+// so users can add steps without ever editing raw JSON.
+func PickStepKind() page.Command { return page.Command{Name: "pick_step_kind"} }
+
+// EditStep opens the structured record form for the focused step (zero raw JSON).
+func EditStep() page.Command { return page.Command{Name: "edit_step"} }
+
+// TogglePause pauses a running pipeline run or resumes a paused one.
+func TogglePause() page.Command { return page.Command{Name: "pause_toggle"} }
 
 // Switch is the command that selects the pipeline at index and keeps the rest as it is.
 // Show also goes to its first run.
@@ -117,17 +129,69 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	switch c.Name {
 	case "focus":
 		p.stepsFocus = !p.stepsFocus
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Pipelines focus -> steps=%v", p.stepsFocus)}}
+		if p.stepsFocus {
+			return []page.Effect{page.Status{Text: "Pipelines -> Step Editor (a add · enter/e edit · J/K reorder · x detach · d del)"}}
+		}
+		return []page.Effect{page.Status{Text: "Pipelines -> Runs Matrix (P pause/resume · r run · a approve · v pane · x cancel)"}}
 	case "pipeline":
 		p.pipe = c.N
 	case "add":
 		if pipe, ok := p.selected(s); ok {
 			return []page.Effect{page.Ask{Action: "step.create", Args: map[string]any{"pipelineId": pipe.ID}}}
 		}
+	case "pick_step_kind":
+		if pipe, ok := p.selected(s); ok {
+			return []page.Effect{page.Pick{
+				Title: "Add Step to " + pipe.Title(),
+				Hint:  "Choose step kind (no JSON editing required)",
+				Arg:   "add_kind",
+				Choices: []page.Choice{
+					{ID: "agent", Label: "Agent Stage", Badge: "agent", Detail: "Spawn an AI agent harness (claude, codex, antigravity, omp) with a prompt", Color: "violet"},
+					{ID: "shell", Label: "Shell Command", Badge: "shell", Detail: "Run a deterministic shell command (tests, build, lint, script)", Color: "blue"},
+					{ID: "gate", Label: "Approval / Check Gate", Badge: "gate", Detail: "Pause for human QA approval (APPROVE) or match output text", Color: "amber"},
+					{ID: "record", Label: "Catalog Action", Badge: "record", Detail: "Invoke any built-in bright action (e.g. task.complete, pr.create)", Color: "emerald"},
+				},
+			}}
+		}
+	case "add_kind":
+		if pipe, ok := p.selected(s); ok {
+			kind := c.Arg
+			if kind == "" {
+				kind = "agent"
+			}
+			args := map[string]any{"pipelineId": pipe.ID, "stepKind": kind}
+			if kind == "gate" {
+				args["expect"] = "APPROVE"
+			}
+			return []page.Effect{page.Ask{Action: "pipeline.add_step", Args: args}}
+		}
+	case "edit_step":
+		steps := p.stepRecords(s)
+		if len(steps) > 0 {
+			step := steps[at(p.step, len(steps))]
+			return []page.Effect{page.Form{Record: step}}
+		}
+		if pipe, ok := p.selected(s); ok {
+			return []page.Effect{page.Ask{Action: "pipeline.add_step", Args: map[string]any{"pipelineId": pipe.ID}}}
+		}
+	case "pause_toggle":
+		return p.togglePauseRun(s)
 	case "move":
 		return p.moveStep(c.N, s)
 	}
 	return nil
+}
+
+func (p *Page) togglePauseRun(s page.Snapshot) []page.Effect {
+	runs := p.runs(s)
+	if len(runs) == 0 {
+		return []page.Effect{page.Status{Text: "No pipeline run selected to pause or resume", IsErr: true}}
+	}
+	run := runs[at(p.run, len(runs))]
+	if run.StringProp("status") == "paused" {
+		return []page.Effect{page.Run{Action: "pipeline.resume", Args: map[string]any{"runId": run.ID}}}
+	}
+	return []page.Effect{page.Run{Action: "pipeline.pause", Args: map[string]any{"runId": run.ID}}}
 }
 
 // moveStep reorders the focused step, and the cursor follows it.

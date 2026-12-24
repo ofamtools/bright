@@ -4,6 +4,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/tasks"
 	"bright/internal/render"
 	"bright/internal/textedit"
 )
@@ -184,7 +185,7 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 		n := len(a.helpBindings(facts))
 		return list(&a.ui.overlayIdx, n, overlayVisibleRows(boxH, n, 3))
 	case overlayTasks:
-		return a.modalMotion(overlayTasks, boxH)
+		return a.modalMotion(overlayTasks, tasks.ModalBox(render.Rect{X: 0, Y: 1, W: sw, H: body}, newPageSnapshot(a)).H)
 	}
 	switch u.page {
 	case pagePrototypes:

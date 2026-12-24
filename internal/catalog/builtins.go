@@ -841,6 +841,24 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "pipeline.pause", Noun: "pipeline", Verb: "pause",
+			Title: "Pause pipeline run", Description: "Pause an active pipeline run cleanly between steps until resumed or cancelled.",
+			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "P", ShortLabel: "pause run",
+			When: "focusedKind==pipeline",
+			Params: []ParamSpec{
+				{Name: "runId", Type: "ref", TargetKind: "run"},
+			},
+		},
+		{
+			ID: "pipeline.resume", Noun: "pipeline", Verb: "resume",
+			Title: "Resume pipeline run", Description: "Resume a paused pipeline run right where it left off.",
+			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "R", ShortLabel: "resume run",
+			When: "focusedKind==pipeline",
+			Params: []ParamSpec{
+				{Name: "runId", Type: "ref", TargetKind: "run"},
+			},
+		},
+		{
 			ID: "pipeline.open_pane", Noun: "pipeline", Verb: "open_pane",
 			Title: "Open active stage pane", Description: "Jump directly to the live terminal pane of the running pipeline stage.",
 			Tier: "mid", Mode: "minor.pipeline", DefaultKey: "v", ShortLabel: "view pane",
@@ -1191,6 +1209,42 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Required: true},
 				{Name: "stepId", Type: "ref", TargetKind: "step", Required: true},
+			},
+		},
+		{
+			ID: "pipeline.add_step", Noun: "pipeline", Verb: "add_step",
+			Title: "Add pipeline step", Description: "Add a new human-friendly step (agent, shell, gate, or record) to a pipeline without editing JSON.",
+			Tier: "atomic", Mode: "minor.pipeline", ShortLabel: "add step",
+			Params: []ParamSpec{
+				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Required: true},
+				{Name: "name", Type: "string", Required: true},
+				{Name: "stepKind", Type: "string", Enum: []string{"agent", "shell", "gate", "record"}, Default: "agent"},
+				{Name: "harness", Type: "ref", TargetKind: "harness"},
+				{Name: "prompt", Type: "string"},
+				{Name: "command", Type: "string"},
+				{Name: "expect", Type: "string"},
+				{Name: "action", Type: "string"},
+				{Name: "order", Type: "int", Description: "Optional position order in this pipeline"},
+			},
+		},
+		{
+			ID: "pipeline.move_step", Noun: "pipeline", Verb: "move_step",
+			Title: "Reorder pipeline step", Description: "Move a step up or down in a pipeline's step list.",
+			Tier: "atomic", Mode: "minor.pipeline", ShortLabel: "move step",
+			Params: []ParamSpec{
+				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Required: true},
+				{Name: "stepId", Type: "ref", TargetKind: "step", Required: true},
+				{Name: "direction", Type: "string", Enum: []string{"up", "down"}, Required: true},
+			},
+		},
+		{
+			ID: "pipeline.remove_step", Noun: "pipeline", Verb: "remove_step",
+			Title: "Remove step from pipeline", Description: "Remove a step from a pipeline's step list (optionally archiving the step record).",
+			Tier: "atomic", Mode: "minor.pipeline", ShortLabel: "remove step",
+			Params: []ParamSpec{
+				{Name: "pipelineId", Type: "ref", TargetKind: "pipeline", Required: true},
+				{Name: "stepId", Type: "ref", TargetKind: "step", Required: true},
+				{Name: "delete", Type: "bool", Default: false, Description: "Also archive the step record itself"},
 			},
 		},
 

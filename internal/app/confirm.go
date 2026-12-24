@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/page/confirm"
 	"bright/internal/page/picker"
 )
@@ -13,14 +14,22 @@ import (
 // confirmOrRunAction gates every destructive catalog action behind the single
 // reusable modal confirmation dialog unless the user opts out via `ui.confirm_destructive`.
 func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
-	if sp, ok := a.catalog.Get(actionID); ok && sp.Destructive && a.settingBool("ui.confirm_destructive", true) {
+	sp, ok := a.catalog.Get(actionID)
+	if ok && sp.Destructive && a.settingBool("ui.confirm_destructive", true) {
 		a.openConfirmForAction(sp, args)
 		return
 	}
 	a.runAction(actionID, args)
+	if ok && sp.Destructive && a.tasksModalOpen() {
+		a.refreshCacheIfNeeded()
+		if f, ok := a.modalFacts(overlayTasks); ok && !f.Editing {
+			a.tellModal(overlayTasks, page.Select{Index: f.Cursor.At})
+		}
+	}
 }
 
 func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
+	returnToTasksModal := a.tasksModalOpen()
 	targetKind, targetID := a.confirmTargetRef(sp, args)
 	targetLabel, targetMeta, targetIcon, targetColor := a.describeConfirmTarget(targetKind, targetID)
 
@@ -94,6 +103,13 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 			a.runAction(sp.ID, argsCopy)
 		case confirm.Cancelled:
 			a.setStatus("Cancelled", false)
+		}
+		if returnToTasksModal && !a.dialogOpen() {
+			a.refreshCacheIfNeeded()
+			a.openTasksModal()
+			if f, ok := a.modalFacts(overlayTasks); ok && !f.Editing {
+				a.tellModal(overlayTasks, page.Select{Index: f.Cursor.At})
+			}
 		}
 	})
 }

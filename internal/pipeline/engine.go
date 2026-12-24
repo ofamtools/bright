@@ -62,12 +62,15 @@ type ActionInvoker func(ctx context.Context, actionID string, args map[string]an
 // steps natively and delegating AI steps to managed agent panes in the Multiplexer.
 // Strictly encapsulated: zero exported fields.
 type Engine struct {
-	mu        sync.Mutex
-	store     *store.Store
-	mux       mux.Backend
-	invoker   ActionInvoker
-	cancels   map[string]context.CancelFunc
-	advancers map[string]chan string
+	mu              sync.Mutex
+	store           *store.Store
+	mux             mux.Backend
+	invoker         ActionInvoker
+	worktreeCreator WorktreeCreator
+	cancels         map[string]context.CancelFunc
+	advancers       map[string]chan string
+	paused          map[string]bool
+	resumeCh        map[string]chan struct{}
 }
 
 // NewEngine creates a strictly encapsulated Pipeline Engine.
@@ -81,6 +84,8 @@ func NewEngine(st *store.Store, m mux.Backend, invoker ActionInvoker) *Engine {
 		invoker:   invoker,
 		cancels:   make(map[string]context.CancelFunc),
 		advancers: make(map[string]chan string),
+		paused:    make(map[string]bool),
+		resumeCh:  make(map[string]chan struct{}),
 	}
 }
 
@@ -88,6 +93,13 @@ func NewEngine(st *store.Store, m mux.Backend, invoker ActionInvoker) *Engine {
 func (e *Engine) SetInvoker(inv ActionInvoker) {
 	e.mu.Lock()
 	e.invoker = inv
+	e.mu.Unlock()
+}
+
+// SetWorktreeCreator overrides the git worktree creation command (useful for tests/dry-run).
+func (e *Engine) SetWorktreeCreator(fn WorktreeCreator) {
+	e.mu.Lock()
+	e.worktreeCreator = fn
 	e.mu.Unlock()
 }
 
@@ -166,14 +178,30 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	e.mu.Lock()
 	e.cancels[runRec.ID] = cancel
 	e.advancers[runRec.ID] = advanceCh
+	e.paused[runRec.ID] = false
+	wtCreator := e.worktreeCreator
 	e.mu.Unlock()
 	defer func() {
 		cancel()
 		e.mu.Lock()
 		delete(e.cancels, runRec.ID)
 		delete(e.advancers, runRec.ID)
+		delete(e.paused, runRec.ID)
+		if ch := e.resumeCh[runRec.ID]; ch != nil {
+			close(ch)
+			delete(e.resumeCh, runRec.ID)
+		}
 		e.mu.Unlock()
 	}()
+
+	// Automatic git worktree isolation when enabled and not already running inside a worktree.
+	wtOutcome := prepareAutoWorktree(ctx, e.store, pipeRec, runRec, taskID, taskTitle, cwd, wtCreator)
+	if wtOutcome.Created && wtOutcome.WorktreePath != "" {
+		cwd = wtOutcome.WorktreePath
+		if refreshed, rerr := e.store.Get(ctx, runRec.Ref()); rerr == nil {
+			runRec = refreshed
+		}
+	}
 
 	artifactsDir := RunArtifactsDir(e.store, runRec.ID)
 	manifest := RunManifest{
@@ -185,6 +213,10 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		ProjectTitle: projTitle,
 		Task:         taskSnap,
 		Cwd:          cwd,
+		RepoID:       wtOutcome.RepoID,
+		WorktreeID:   wtOutcome.WorktreeID,
+		WorktreePath: wtOutcome.WorktreePath,
+		Branch:       wtOutcome.Branch,
 		ArtifactsDir: artifactsDir,
 		Steps:        make([]StepArtifactEntry, len(steps)),
 	}
@@ -220,7 +252,10 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 			Task:   taskSnap,
 			Record: pipeRec,
 		},
-		BeforeStep: func(_ context.Context, i int, step StepSpec, sc *Scope) {
+		BeforeStep: func(stepCtx context.Context, i int, step StepSpec, sc *Scope) {
+			if err := e.waitIfPaused(stepCtx, runRec.Ref(), step.Name, logs); err != nil {
+				return
+			}
 			manifest = refreshManifest(ctx, e.store, manifest, cwd)
 			manifest.Steps[i].Status = "running"
 			manifestPath = WriteManifest(artifactsDir, manifest)
@@ -306,7 +341,13 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 			manifest.Steps[i].Status = "passed"
 			WriteManifest(artifactsDir, manifest)
 			prevOutputPath = outFile
-			e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Passed "+step.Name, logs)
+			nextRunStatus := "running"
+			nextSummary := "Passed " + step.Name
+			if e.IsPaused(runRec.ID) {
+				nextRunStatus = "paused"
+				nextSummary = "Paused after " + step.Name + " — press P or run pipeline.resume to continue"
+			}
+			e.persistRun(ctx, runRec.Ref(), nextRunStatus, step.Name, nextSummary, logs)
 		},
 	})
 	if seqErr != nil && finalStatus == "passed" {

@@ -1625,7 +1625,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: 10}); err == nil {
 				for _, r := range runs {
 					st := r.StringProp("status")
-					if st == "running" || st == "needs_input" {
+					if st == "running" || st == "needs_input" || st == "paused" {
 						runID = r.ID
 						break
 					}
@@ -1639,6 +1639,90 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, fmt.Errorf("run %s is not currently active in this session", runID)
 		}
 		return Result{ActionID: actionID, Message: "Cancelled pipeline run " + runID}, nil
+
+	case "pipeline.pause":
+		runID := strArg(args, "runId")
+		if runID == "" {
+			if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: 20}); err == nil {
+				for _, r := range runs {
+					st := r.StringProp("status")
+					if st == "running" || st == "needs_input" || st == "queued" {
+						runID = r.ID
+						break
+					}
+				}
+			}
+		}
+		if runID == "" {
+			return Result{}, errors.New("no active pipeline run to pause")
+		}
+		paused := false
+		if pauser, ok := d.pipeline.(pipeline.Pauser); ok && pauser != nil {
+			paused = pauser.Pause(runID)
+		}
+		runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+		if err != nil {
+			if paused {
+				return Result{ActionID: actionID, Message: "Paused pipeline run " + runID}, nil
+			}
+			return Result{}, err
+		}
+		if !paused {
+			st := runRec.StringProp("status")
+			if st != "running" && st != "needs_input" && st != "queued" && st != "paused" {
+				return Result{}, fmt.Errorf("run %s cannot be paused from status %q", runID, st)
+			}
+			if st != "paused" {
+				runRec, err = d.store.Patch(ctx, runRec.Ref(), map[string]any{
+					"status":  "paused",
+					"summary": "Paused — press P or run pipeline.resume to continue",
+				})
+				if err != nil {
+					return Result{}, err
+				}
+			}
+		}
+		return Result{ActionID: actionID, Message: "Paused pipeline run " + runID, Data: runRec}, nil
+
+	case "pipeline.resume":
+		runID := strArg(args, "runId")
+		if runID == "" {
+			if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: 20}); err == nil {
+				for _, r := range runs {
+					if r.StringProp("status") == "paused" {
+						runID = r.ID
+						break
+					}
+				}
+			}
+		}
+		if runID == "" {
+			return Result{}, errors.New("no paused pipeline run to resume")
+		}
+		resumed := false
+		if pauser, ok := d.pipeline.(pipeline.Pauser); ok && pauser != nil {
+			resumed = pauser.Resume(runID)
+		}
+		runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+		if err != nil {
+			if resumed {
+				return Result{ActionID: actionID, Message: "Resumed pipeline run " + runID}, nil
+			}
+			return Result{}, err
+		}
+		if !resumed {
+			if st := runRec.StringProp("status"); st != "paused" {
+				return Result{}, fmt.Errorf("run %s is not paused (status=%q)", runID, st)
+			}
+			runRec, err = d.store.Patch(ctx, runRec.Ref(), map[string]any{
+				"status":  "running",
+				"summary": "Resumed pipeline run...",
+			})
+			if err != nil {
+				return Result{}, err
+			}
+		}
+		return Result{ActionID: actionID, Message: "Resumed pipeline run " + runID, Data: runRec}, nil
 
 	case "pipeline.open_pane":
 		runID := strArg(args, "runId")
@@ -2242,8 +2326,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: "Dismissed " + rec.ID, Data: rec}, nil
 
-	case "step.create":
+	case "step.create", "pipeline.add_step":
 		pipeID := strArg(args, "pipelineId")
+		if actionID == "pipeline.add_step" && pipeID == "" {
+			return Result{}, errors.New("pipelineId is required")
+		}
 		name := strArg(args, "name")
 		if name == "" {
 			return Result{}, errors.New("name is required")
@@ -2276,7 +2363,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				}
 			}
 			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pipeline", ID: pipeID}, "has_step", rec.Ref(), map[string]any{"order": order})
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Created & attached step %s to %s", rec.Title(), pipeID), Data: rec}, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Added step %s to %s", rec.Title(), pipeID), Data: rec}, nil
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Created reusable step %s", rec.Title()), Data: rec}, nil
 
@@ -2305,7 +2392,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached step %s to %s (order=%d)", stepRec.Title(), pipeRec.Title(), order), Data: rel}, nil
 
-	case "pipeline.detach_step":
+	case "pipeline.detach_step", "pipeline.remove_step":
 		pipeID := strArg(args, "pipelineId")
 		stepID := strArg(args, "stepId")
 		if pipeID == "" || stepID == "" {
@@ -2314,10 +2401,19 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err := d.store.Unrelate(ctx, domain.Ref{Kind: "pipeline", ID: pipeID}, "has_step", domain.Ref{Kind: "step", ID: stepID}); err != nil {
 			return Result{}, err
 		}
+		if actionID == "pipeline.remove_step" && boolArg(args, "delete", false) {
+			if _, err := d.store.Archive(ctx, domain.Ref{Kind: "step", ID: stepID}); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return Result{}, err
+			}
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Removed & archived step %s from %s", stepID, pipeID)}, nil
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Detached step %s from %s (step preserved)", stepID, pipeID)}, nil
 
-	case "step.move":
+	case "step.move", "pipeline.move_step":
 		id := strArg(args, "id")
+		if id == "" {
+			id = strArg(args, "stepId")
+		}
 		dir := strArg(args, "direction")
 		cur, err := d.store.Get(ctx, domain.Ref{Kind: "step", ID: id})
 		if err != nil {

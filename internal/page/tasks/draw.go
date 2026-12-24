@@ -103,7 +103,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	dockRect := render.Rect{X: r.X, Y: r.Y + bodyH, W: r.W, H: dockH}
 	r.H = bodyH
 	if split {
-		left := max(36, r.W*42/100)
+		left := tasksSplitWidth(r.W, s)
 		right := render.Rect{X: r.X + left, Y: r.Y, W: r.W - left, H: r.H}
 		r.W = left
 		if len(tasks) == 0 {

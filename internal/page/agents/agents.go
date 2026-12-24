@@ -19,16 +19,19 @@ type Page struct {
 	pane, artifact int
 	artifacts      list.List // the scroll position of the sidebar
 	lastW, lastH   int
-	sidebar        bool // the sidebar has the focus, not the terminals
-	zoomed         bool
+	sidebar      bool // the sidebar has the focus, not the terminals
+	zoomed       bool
+	pinnedStages map[string]string // runId -> pinned stage paneId for single-slot stack
 }
 
 // Spec registers the page and its empty-slot enter key.
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page { return &Page{} },
+		New: func() page.Page { return &Page{pinnedStages: map[string]string{}} },
 		Keys: []page.Key{
 			{Name: "enter", Mode: "normal", When: "emptySlot==true", EndsCount: true, Intent: page.Command{Name: "spawn_terminal"}},
+			{Name: "<", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_prev"}},
+			{Name: ">", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_next"}},
 		},
 	}
 }
@@ -104,16 +107,55 @@ func paneRecordForScope(pane page.Pane) domain.Record {
 
 func (p *Page) workspacePanesFor(taskID string, s page.Snapshot) []page.Pane {
 	panes := s.Workspace(taskID)
-	if _, ok := page.ActiveScope(s); !ok {
+	if _, ok := page.ActiveScope(s); ok {
+		filtered := make([]page.Pane, 0, len(panes))
+		for _, pane := range panes {
+			if page.ScopeMatches(s, paneRecordForScope(pane)) {
+				filtered = append(filtered, pane)
+			}
+		}
+		panes = filtered
+	}
+	if !s.Flag("ui.agents_pipeline_single_slot", true) || len(panes) <= 1 {
 		return panes
 	}
-	out := make([]page.Pane, 0, len(panes))
-	for _, pane := range panes {
-		if page.ScopeMatches(s, paneRecordForScope(pane)) {
+	hasRun := false
+	recs := make([]domain.Record, len(panes))
+	byID := make(map[string]page.Pane, len(panes))
+	for i, pane := range panes {
+		recs[i] = pane.Record
+		byID[pane.Record.ID] = pane
+		if strings.TrimSpace(pane.Record.StringProp("runId")) != "" {
+			hasRun = true
+		}
+	}
+	if !hasRun {
+		return panes
+	}
+	slots := domain.GroupPipelinePaneSlots(recs, p.pinnedStages)
+	out := make([]page.Pane, 0, len(slots))
+	for _, sl := range slots {
+		if pane, ok := byID[sl.Primary().ID]; ok {
 			out = append(out, pane)
 		}
 	}
 	return out
+}
+
+func (p *Page) pipelineSlotFor(paneID string, s page.Snapshot) (domain.PipelineSlotGroup, bool) {
+	if paneID == "" || !s.Flag("ui.agents_pipeline_single_slot", true) {
+		return domain.PipelineSlotGroup{}, false
+	}
+	panes := s.Workspace(p.task)
+	recs := make([]domain.Record, len(panes))
+	for i, pane := range panes {
+		recs[i] = pane.Record
+	}
+	slots := domain.GroupPipelinePaneSlots(recs, p.pinnedStages)
+	if idx, _, ok := domain.FindPipelineSlotByPane(slots, paneID); ok && slots[idx].IsPipeline && slots[idx].StageCount() > 1 {
+		return slots[idx], true
+	}
+	return domain.PipelineSlotGroup{}, false
 }
 
 func (p *Page) workspacePanes(s page.Snapshot) []page.Pane {
@@ -171,6 +213,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	pane := panes[clamp(p.pane, n)]
 	f.Focused, f.HasFocused = pane.Record, true
+	if !p.sidebar {
+		if _, ok := p.pipelineSlotFor(pane.Record.ID, s); ok {
+			f.Extra["pipelineSlot"] = "true"
+		}
+	}
 	if p.sidebar {
 		arts := p.paneArtifacts(pane, s)
 		vt, vb := p.artifacts.ViewRange(len(arts))
@@ -227,7 +274,7 @@ func (p *Page) paneCursor(n, slots int, layout string) page.Cursor {
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Command:
-		return p.command(in)
+		return p.command(in, s)
 	case page.Select:
 		if p.sidebar && len(p.workspacePanes(s)) > 0 {
 			p.artifact = in.Index
@@ -240,7 +287,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Column:
 		if !p.sidebar {
 			slots := p.slotCount(len(p.workspacePanes(s)), p.effectiveLayout(s))
-			p.pane = clamp(p.pane+in.Step, slots)
+			p.pane = clamp(clamp(p.pane, slots)+in.Step, slots)
 		}
 	case page.Window:
 		if in.Vertical {
@@ -255,7 +302,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-func (p *Page) command(c page.Command) []page.Effect {
+func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	switch c.Name {
 	case "pane":
 		p.pane = c.N
@@ -269,6 +316,24 @@ func (p *Page) command(c page.Command) []page.Effect {
 		p.zoomed = false
 	case "spawn_terminal":
 		return []page.Effect{page.QuickTerminal{TaskID: p.task}}
+	case "stage_prev", "stage_next":
+		panes := p.workspacePanes(s)
+		if len(panes) == 0 {
+			return nil
+		}
+		cur := panes[clamp(p.pane, len(panes))]
+		if sl, ok := p.pipelineSlotFor(cur.Record.ID, s); ok {
+			delta := 1
+			if c.Name == "stage_prev" {
+				delta = -1
+			}
+			next := sl.CycleStage(delta)
+			if p.pinnedStages == nil {
+				p.pinnedStages = map[string]string{}
+			}
+			p.pinnedStages[sl.RunID] = next.Primary().ID
+			return []page.Effect{page.Status{Text: "Pipeline stage " + next.StageLabel() + " · " + next.Primary().Title()}}
+		}
 	}
 	return nil
 }
@@ -291,6 +356,19 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 		return
 	}
 	p.sidebar = false
+	if rec.Kind == "pane" {
+		for _, wp := range s.Workspace("") {
+			if wp.Record.ID == rec.ID {
+				if rid := strings.TrimSpace(wp.Record.StringProp("runId")); rid != "" {
+					if p.pinnedStages == nil {
+						p.pinnedStages = map[string]string{}
+					}
+					p.pinnedStages[rid] = rec.ID
+				}
+				break
+			}
+		}
+	}
 	is := func(pane page.Pane) bool { return pane.Record.ID == rec.ID }
 	at := slices.IndexFunc(p.workspacePanesFor(p.task, s), is)
 	if at < 0 {

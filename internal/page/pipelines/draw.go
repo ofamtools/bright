@@ -62,25 +62,35 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	y++
 	selPipe := pipes[cur]
-	c.Screen.DrawTruncated(padX, y, contentW, selPipe.StringProp("description")+"  (h/l pipeline · j/k task run · r run live)", pal.Muted, pal.Bg, vt.AttrItalic)
+	desc := selPipe.StringProp("description")
+	hint := "(h/l pipeline · j/k select · r run · P pause/resume · tab edit steps)"
+	if desc != "" {
+		desc += "  " + hint
+	} else {
+		desc = hint
+	}
+	c.Screen.DrawTruncated(padX, y, contentW, desc, pal.Muted, pal.Bg, vt.AttrItalic)
 	y += 2
 
 	runs, steps := p.runs(s), s.Steps(selPipe)
-	runLabel, runColor := "No runs yet — press r to execute deterministically", pal.Cyan
+	runLabel, runColor := "No runs yet — press r to run · tab to edit steps visually", pal.Cyan
 	var results []page.StepResult
 	if len(runs) > 0 {
 		p.drawRuns(c, runs, steps, s)
 		run := runs[at(p.run, len(runs))]
 		info := s.Run(run)
 		runLabel, runColor, results = info.Header, pal.SemanticColor(run.StringProp("status")), info.Results
+		if branch := strings.TrimSpace(run.StringProp("branch")); branch != "" {
+			runLabel += " · ⎇ " + branch
+		}
 	}
 
 	y = r.Y + p.stepsTop(r.H, len(runs)) - 2
 	divCol := pal.Border
 	if c.Live && p.stepsFocus {
 		divCol = pal.Focus
-		sx := c.Screen.DrawBadge(padX, y, padX+contentW, "STEPS · FOCUSED", pal.Bg, pal.Focus, true) + 1
-		c.Screen.DrawTruncated(sx, y, contentW-(sx-padX), "o new · A attach existing · e edit · J/K reorder · x detach · d del · tab runs", pal.Text, pal.Bg, vt.AttrBold)
+		sx := c.Screen.DrawBadge(padX, y, padX+contentW, fmt.Sprintf("STEP LIST (%d) · FOCUSED", len(steps)), pal.Bg, pal.Focus, true) + 1
+		c.Screen.DrawTruncated(sx, y, contentW-(sx-padX), "a add step · enter/e edit · J/K reorder · A attach · x detach · d del · tab runs", pal.Text, pal.Bg, vt.AttrBold)
 	} else {
 		c.Screen.DrawTruncated(padX, y, contentW, runLabel+"  (tab edit steps)", runColor, pal.Bg, vt.AttrBold)
 	}
@@ -95,9 +105,9 @@ func (p *Page) drawRuns(c page.Canvas, runs []domain.Record, steps []page.Step, 
 	focused := c.Live && !p.stepsFocus
 	if focused {
 		mx := c.Screen.DrawBadge(padX, y, padX+contentW, "FOCUSED", pal.Bg, pal.Focus, true) + 1
-		c.Screen.DrawText(mx, y, contentW-(mx-padX), fmt.Sprintf("TASKS IN PIPELINE (%d) — Multi-Stage Live Matrix", len(runs)), pal.Text, pal.Bg, vt.AttrBold)
+		c.Screen.DrawTruncated(mx, y, contentW-(mx-padX), fmt.Sprintf("PIPELINE RUNS (%d) — P pause/resume · a approve · v pane · x cancel", len(runs)), pal.Text, pal.Bg, vt.AttrBold)
 	} else {
-		c.Screen.DrawText(padX, y, contentW, fmt.Sprintf("TASKS IN PIPELINE (%d) — Multi-Stage Live Matrix  (tab to focus)", len(runs)), pal.Muted, pal.Bg, vt.AttrBold)
+		c.Screen.DrawTruncated(padX, y, contentW, fmt.Sprintf("PIPELINE RUNS (%d) — Multi-Stage Matrix  (tab to focus runs)", len(runs)), pal.Muted, pal.Bg, vt.AttrBold)
 	}
 	y++
 
@@ -170,6 +180,12 @@ func (p *Page) drawRuns(c page.Canvas, runs []domain.Record, steps []page.Step, 
 func (p *Page) drawSteps(c page.Canvas, y int, steps []page.Step, results []page.StepResult) {
 	r, pal := c.Area, c.Palette
 	padX, contentW := r.X+3, r.W-6
+	if len(steps) == 0 {
+		if y < r.Y+r.H-1 {
+			c.Screen.DrawTruncated(padX, y, contentW, "No steps configured yet — press tab then a (or o) to add a step visually.", pal.Muted, pal.Bg, vt.AttrItalic)
+		}
+		return
+	}
 	focused, cur, start := c.Live && p.stepsFocus, p.stepRows.At(len(steps)), p.stepRows.Top()
 	rendered := 0
 	for i := start; i < len(steps); i++ {
@@ -199,33 +215,80 @@ func (p *Page) drawSteps(c page.Canvas, y int, steps []page.Step, results []page
 			}
 		}
 		glyph, stCol := stageGlyphOnly(st, pal)
-		kindCol := pal.Blue
-		switch step.Kind {
-		case "agent":
-			kindCol = pal.Violet
-		case "gate":
-			kindCol = pal.Amber
-		case "record":
-			kindCol = pal.Emerald
-		}
+		kindCol := stepKindColor(step.Kind, pal)
 
 		gx := c.Screen.DrawStarGutter(padX+1, y, step.Starred, rowBG, pal)
 		x := c.Screen.DrawText(gx, y, 2, glyph, stCol, rowBG, vt.AttrBold)
 		x = c.Screen.DrawText(x+1, y, 4, fmt.Sprintf("%2d. ", i+1), pal.Muted, rowBG, vt.AttrBold)
-		badge := strings.ToUpper(step.Kind)
-		if step.Kind == "agent" && step.Harness != "" {
-			badge = strings.ToUpper(step.Harness)
-		}
+		badge := formatStepBadge(step)
 		x = c.Screen.DrawBadge(x, y, padX+contentW, badge, pal.Bg, kindCol, true) + 1
 		stepFG, stepAttr := render.StarredText(step.Starred, pal.Text, vt.AttrBold, pal)
-		x = c.Screen.DrawTruncated(x, y, 26, cleanStepName(step.Name), stepFG, rowBG, stepAttr) + 1
+		x = c.Screen.DrawTruncated(x, y, 28, cleanStepName(step.Name), stepFG, rowBG, stepAttr) + 1
 		if dur != "" {
 			x = c.Screen.DrawText(x, y, 7, dur+" ", pal.Muted, rowBG, 0)
 		}
 		c.Screen.DrawTruncated(x, y, padX+contentW-x, strings.ReplaceAll(cmp.Or(out, step.Detail), "\n", " · "), pal.TextDim, rowBG, 0)
 		y++
 	}
+	// When there is spare room below the visual step list, show a structured human-readable
+	// preview of the focused step (name, kind, harness/command/prompt — never raw JSON).
+	if focused && cur >= 0 && cur < len(steps) && y+2 < r.Y+r.H-1 {
+		step := steps[cur]
+		y++
+		c.Screen.DrawHLine(padX, y, contentW, pal.Border, pal.Bg)
+		y++
+		meta := fmt.Sprintf("STEP %d/%d  %s  %s", cur+1, len(steps), formatStepBadge(step), cleanStepName(step.Name))
+		c.Screen.DrawTruncated(padX, y, contentW, meta, pal.Text, pal.Bg, vt.AttrBold)
+		y++
+		if y < r.Y+r.H-1 {
+			detailLabel := stepDetailLabel(step.Kind)
+			detailVal := strings.ReplaceAll(strings.TrimSpace(step.Detail), "\n", " · ")
+			if detailVal == "" {
+				detailVal = "(press enter or e to configure)"
+			}
+			c.Screen.DrawTruncated(padX, y, contentW, detailLabel+": "+detailVal, pal.TextDim, pal.Bg, 0)
+		}
+	}
 	c.Screen.DrawScrollBadge(padX+contentW, r.Y+r.H-1, start, rendered, len(steps), pal, pal.Bg)
+}
+
+func formatStepBadge(step page.Step) string {
+	kind := strings.ToLower(strings.TrimSpace(step.Kind))
+	if kind == "" {
+		kind = "agent"
+	}
+	if kind == "agent" {
+		if h := strings.TrimSpace(step.Harness); h != "" {
+			return fmt.Sprintf("[agent · %s]", h)
+		}
+	}
+	return fmt.Sprintf("[%s]", kind)
+}
+
+func stepKindColor(kind string, pal render.Palette) vt.Color {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "agent":
+		return pal.Violet
+	case "gate":
+		return pal.Amber
+	case "record":
+		return pal.Emerald
+	default:
+		return pal.Blue
+	}
+}
+
+func stepDetailLabel(kind string) string {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "shell":
+		return "Command"
+	case "gate":
+		return "Gate"
+	case "record":
+		return "Action"
+	default:
+		return "Prompt"
+	}
 }
 
 func cleanStepName(name string) string {
@@ -264,6 +327,8 @@ func stageCellStyle(st string, pal render.Palette) (string, vt.Color) {
 		return "✓ done", pal.StatusColor("passed")
 	case "running":
 		return "● run", pal.StatusColor("running")
+	case "paused":
+		return "⏸ hold", pal.StatusColor("paused")
 	case "needs_input":
 		return "? gate", pal.StatusColor("needs_input")
 	case "queued":
@@ -283,6 +348,8 @@ func stageGlyphOnly(st string, pal render.Palette) (string, vt.Color) {
 		return "✓", pal.Emerald
 	case "running":
 		return "●", pal.Amber
+	case "paused":
+		return "⏸", pal.StatusColor("paused")
 	case "queued":
 		return "◷", pal.Cyan
 	case "failed":

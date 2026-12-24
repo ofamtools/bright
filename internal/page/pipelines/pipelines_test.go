@@ -113,3 +113,92 @@ func TestRunsAndStepsScrollToTheirCursors(t *testing.T) {
 	p.Do(focus, s)
 	last(h - 2)
 }
+
+type richWorld struct {
+	page.Snapshot
+	runList   []domain.Record
+	stepRecs  []domain.Record
+	stepSpecs []page.Step
+}
+
+func (w richWorld) Records(kind string) iter.Seq[domain.Record] {
+	if kind == "pipeline" {
+		return slices.Values([]domain.Record{{Kind: "pipeline", ID: "p0", Props: map[string]any{"title": "Ship Feature"}}})
+	}
+	return slices.Values(w.runList)
+}
+func (w richWorld) StepRecords(domain.Record) []domain.Record { return w.stepRecs }
+func (w richWorld) Steps(domain.Record) []page.Step           { return w.stepSpecs }
+func (w richWorld) Run(r domain.Record) page.RunInfo {
+	return page.RunInfo{Task: r.Title(), Header: "Run " + r.ID}
+}
+func (w richWorld) Starred(domain.Record) bool        { return false }
+func (w richWorld) Style(string) (icon, color string) { return "⚡", "emerald" }
+
+func TestGuidedStepPickerEditAndVisualBadges(t *testing.T) {
+	s := richWorld{
+		stepRecs: []domain.Record{
+			{Kind: "step", ID: "st-1", Props: map[string]any{"name": "Implement feature", "stepKind": "agent", "harness": "claude"}},
+			{Kind: "step", ID: "st-2", Props: map[string]any{"name": "Run tests", "stepKind": "shell", "command": "go test ./..."}},
+		},
+		stepSpecs: []page.Step{
+			{Name: "Implement feature", Kind: "agent", Harness: "claude", Detail: "Build cleanly"},
+			{Name: "Run tests", Kind: "shell", Detail: "go test ./..."},
+		},
+	}
+	p := Spec().New()
+	p.Do(focus, s)
+
+	// Guided step kind picker (a)
+	effs := p.Do(PickStepKind(), s)
+	if len(effs) != 1 {
+		t.Fatalf("PickStepKind returned %d effects, want 1", len(effs))
+	}
+	pk, ok := effs[0].(page.Pick)
+	if !ok || pk.Arg != "add_kind" || len(pk.Choices) != 4 {
+		t.Fatalf("unexpected step kind picker: %+v", effs[0])
+	}
+
+	// Choosing a step kind asks for pipeline.add_step with stepKind pre-populated
+	wantAsk := []page.Effect{page.Ask{Action: "pipeline.add_step", Args: map[string]any{"pipelineId": "p0", "stepKind": "shell"}}}
+	if got := p.Do(page.Command{Name: "add_kind", Arg: "shell"}, s); !reflect.DeepEqual(got, wantAsk) {
+		t.Fatalf("add_kind asked for %+v, want %+v", got, wantAsk)
+	}
+
+	// Edit focused step opens structured record Form (no raw JSON)
+	wantForm := []page.Effect{page.Form{Record: s.stepRecs[0]}}
+	if got := p.Do(EditStep(), s); !reflect.DeepEqual(got, wantForm) {
+		t.Fatalf("EditStep asked for %+v, want %+v", got, wantForm)
+	}
+
+	// Visual badge format matches human-friendly "[agent · claude]" and "[shell]"
+	if got := formatStepBadge(s.stepSpecs[0]); got != "[agent · claude]" {
+		t.Fatalf("agent badge = %q, want [agent · claude]", got)
+	}
+	if got := formatStepBadge(s.stepSpecs[1]); got != "[shell]" {
+		t.Fatalf("shell badge = %q, want [shell]", got)
+	}
+}
+
+func TestTogglePauseDispatchesPauseAndResumeForFocusedRun(t *testing.T) {
+	s := richWorld{
+		runList: []domain.Record{
+			{Kind: "run", ID: "run-01", Props: map[string]any{"pipelineId": "p0", "status": "running"}},
+			{Kind: "run", ID: "run-02", Props: map[string]any{"pipelineId": "p0", "status": "paused"}},
+		},
+	}
+	p := Spec().New()
+
+	// Focused on running run-01 -> pipeline.pause
+	wantPause := []page.Effect{page.Run{Action: "pipeline.pause", Args: map[string]any{"runId": "run-01"}}}
+	if got := p.Do(TogglePause(), s); !reflect.DeepEqual(got, wantPause) {
+		t.Fatalf("pause effect = %+v, want %+v", got, wantPause)
+	}
+
+	// Select paused run-02 -> pipeline.resume
+	p.Do(page.Select{Index: 1}, s)
+	wantResume := []page.Effect{page.Run{Action: "pipeline.resume", Args: map[string]any{"runId": "run-02"}}}
+	if got := p.Do(TogglePause(), s); !reflect.DeepEqual(got, wantResume) {
+		t.Fatalf("resume effect = %+v, want %+v", got, wantResume)
+	}
+}

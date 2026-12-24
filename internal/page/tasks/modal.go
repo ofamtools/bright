@@ -3,6 +3,7 @@ package tasks
 import (
 	"cmp"
 	"fmt"
+	"strconv"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -10,6 +11,67 @@ import (
 	"bright/internal/render"
 	"bright/internal/vt"
 )
+
+const (
+	defaultTasksModalWidthPct  = 86
+	defaultTasksModalHeightPct = 86
+	minTasksModalPct           = 50
+	maxTasksModalPct           = 95
+)
+
+func tasksModalWidthPct(s page.Snapshot) int {
+	return tasksModalPct(s, "ui.tasks_modal_width_pct", defaultTasksModalWidthPct)
+}
+
+func tasksModalHeightPct(s page.Snapshot) int {
+	return tasksModalPct(s, "ui.tasks_modal_height_pct", defaultTasksModalHeightPct)
+}
+
+func tasksModalPct(s page.Snapshot, id string, fallback int) int {
+	if s == nil {
+		return fallback
+	}
+	raw := settingText(s, id)
+	if raw == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return fallback
+	}
+	return max(minTasksModalPct, min(maxTasksModalPct, n))
+}
+
+// ModalBox computes the roomier centered frame for the Tasks modal (~86% width × ~86% height,
+// configurable via ui.tasks_modal_width_pct and ui.tasks_modal_height_pct, clamped to [50, 95]
+// and bounded cleanly for small terminals).
+func ModalBox(body render.Rect, s page.Snapshot) render.Rect {
+	wPct := tasksModalWidthPct(s)
+	hPct := tasksModalHeightPct(s)
+	maxW := max(1, body.W-2)
+	maxH := max(1, body.H-2)
+	if body.W <= 4 {
+		maxW = max(1, body.W)
+	}
+	if body.H <= 4 {
+		maxH = max(1, body.H)
+	}
+	w := min(maxW, max(body.W*wPct/100, min(68, maxW)))
+	h := min(maxH, max(body.H*hPct/100, min(20, maxH)))
+	return render.Rect{
+		X: body.X + (body.W-w)/2,
+		Y: body.Y + (body.H-h)/2,
+		W: w,
+		H: h,
+	}
+}
+
+func modalExpandMaxLines(s page.Snapshot, listAvail int) int {
+	if s != nil && settingText(s, "ui.tasks_expand_max_lines") != "" {
+		return tasksExpandMaxLines(s)
+	}
+	return max(defaultExpandMaxLines, listAvail/2)
+}
 
 type modalRowLayout struct {
 	kind         outlineNodeKind
@@ -32,19 +94,21 @@ func (p *Page) settleModal(w, h int, s page.Snapshot) {
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
 	if len(tasks) == 0 {
+		p.b.selectAt(0, 0)
 		p.oScroll.reset()
 		return
 	}
 	curIdx := p.b.at(len(tasks))
+	p.b.selectAt(curIdx, len(tasks))
 	iw := max(12, w-4)
 	listAvail := max(1, h-5)
-	spans, total, caretRow := p.measureModal(iw, tasks, curIdx, fv, folding, s)
+	spans, total, caretRow := p.measureModal(iw, listAvail, tasks, curIdx, fv, folding, s)
 	cur := tasks[curIdx]
 	reserve, pinned := stickyCallbacks(tasks, spans, fv, curIdx, listAvail, tasksStickyAncestors(s))
 	p.oScroll.settle(spans, total, curIdx, cur.ID, listAvail, iw, p.b.editingTask(cur.ID), caretRow, reserve, pinned)
 }
 
-func (p *Page) measureModal(iw int, tasks []domain.Record, curIdx int, fv taskFoldView, folding bool, s page.Snapshot) ([]outlineSpan, int, int) {
+func (p *Page) measureModal(iw, listAvail int, tasks []domain.Record, curIdx int, fv taskFoldView, folding bool, s page.Snapshot) ([]outlineSpan, int, int) {
 	outline := isOutlineLayout(s)
 	rootSpacing := tasksRootSpacing(s, true, outline)
 	foldW := 0
@@ -52,7 +116,7 @@ func (p *Page) measureModal(iw int, tasks []domain.Record, curIdx int, fv taskFo
 		foldW = 2
 	}
 	wrap := tasksWrapEnabled(s)
-	maxLines := tasksExpandMaxLines(s)
+	maxLines := modalExpandMaxLines(s, listAvail)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(tasks),
@@ -184,8 +248,8 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		listAvail := max(1, footerY-y)
 		outline := isOutlineLayout(s)
 		wrap := tasksWrapEnabled(s)
-		maxLines := tasksExpandMaxLines(s)
-		spans, _, caretRow := p.measureModal(iw, tasks, curIdx, fv, folding, s)
+		maxLines := modalExpandMaxLines(s, listAvail)
+		spans, _, caretRow := p.measureModal(iw, listAvail, tasks, curIdx, fv, folding, s)
 		winTop := p.oScroll.topLine()
 		if curIdx >= 0 && curIdx < len(tasks) && p.b.editingTask(tasks[curIdx].ID) {
 			caretLine := spans[curIdx].start + caretRow

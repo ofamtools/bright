@@ -4,6 +4,7 @@ package tasks
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -167,6 +168,8 @@ func pageKeys() []page.Key {
 		// Normal mode: Page-wide
 		{Name: "Y", Mode: "normal", Intent: page.Command{Name: "toggle_today"}},
 		{Name: "E", Mode: "normal", Intent: page.Command{Name: "toggle_expand"}},
+		{Name: "-", Mode: "normal", When: "split", EndsCount: true, Intent: page.Command{Name: "drawer_shrink"}},
+		{Name: "+", Mode: "normal", When: "split", EndsCount: true, Intent: page.Command{Name: "drawer_grow"}},
 
 		// Insert mode: page number
 		{Name: "esc", Mode: "insert", When: "jumping", Intent: page.Command{Name: "jump_stop"}},
@@ -237,7 +240,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		} else {
 			vt, vb := p.oScroll.viewRange(len(vis))
 			f.Cursor = page.Cursor{
-				At: p.b.rawIdx(), Size: len(vis), Chrome: 6, RowHeight: 1,
+				At: at, Size: len(vis), Chrome: 6, RowHeight: 1,
 				ViewTop: vt, ViewBottom: vb, HasViewport: true,
 			}
 		}
@@ -545,6 +548,21 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if tk, ok := p.hubTask(s); ok {
 			return p.toggleHubSectionExpand(tk, s)
 		}
+	case "drawer_shrink", "drawer_grow":
+		delta := -5
+		if c.Name == "drawer_grow" {
+			delta = 5
+		}
+		step := delta * max(1, c.N)
+		next := clampTasksDrawerPct(tasksDrawerWidthPct(s) + step)
+		return []page.Effect{
+			page.Patch{
+				Ref:    domain.Ref{Kind: "setting", ID: "ui.tasks_drawer_width_pct"},
+				Props:  map[string]any{"value": next},
+				Status: true,
+			},
+			page.Status{Text: fmt.Sprintf("Tasks drawer width: %d%% (-/+ resize)", next)},
+		}
 	case "edit":
 		return p.startEdit(c.Arg, s)
 	case "insert_below":
@@ -798,6 +816,45 @@ func (p *Page) visible(s page.Snapshot) []domain.Record {
 	return p.foldView(s).rows()
 }
 
+const (
+	defaultTasksDrawerPct = 42
+	minTasksDrawerPct     = 25
+	maxTasksDrawerPct     = 70
+)
+
+func clampTasksDrawerPct(pct int) int {
+	return max(minTasksDrawerPct, min(maxTasksDrawerPct, pct))
+}
+
+func tasksDrawerWidthPct(s page.Snapshot) int {
+	if s == nil {
+		return defaultTasksDrawerPct
+	}
+	raw := settingText(s, "ui.tasks_drawer_width_pct")
+	if raw == "" {
+		return defaultTasksDrawerPct
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return defaultTasksDrawerPct
+	}
+	return clampTasksDrawerPct(n)
+}
+
+func tasksSplitWidth(w int, s page.Snapshot) int {
+	pct := tasksDrawerWidthPct(s)
+	left := w * pct / 100
+	if pct >= defaultTasksDrawerPct {
+		left = max(36, left)
+	} else {
+		left = max(24, left)
+	}
+	if maxLeft := w - 24; maxLeft > 0 && left > maxLeft {
+		left = maxLeft
+	}
+	return max(1, left)
+}
+
 func allTasks(s page.Snapshot) []domain.Record { return slices.Collect(s.Records("task")) }
 func todayISO(s page.Snapshot) string          { return s.Now().Local().Format(domain.DateISO) }
 func clamp(i, n int) int                       { return max(0, min(i, n-1)) }
@@ -835,7 +892,7 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	bodyH := max(1, bodyAvail-dockH)
 	outlineW := w
 	if split {
-		left := max(36, w*42/100)
+		left := tasksSplitWidth(w, s)
 		outlineW = left
 		right := render.Rect{X: left, Y: 1, W: w - left, H: bodyH}
 		p.hubRect = right
@@ -885,7 +942,7 @@ func (p *Page) selectFullOutline(target int, s page.Snapshot) {
 		mw, mh, _ := s.MainSize()
 		outlineW = mw
 		if split {
-			outlineW = max(36, mw*42/100)
+			outlineW = tasksSplitWidth(mw, s)
 		}
 		bodyAvail := max(1, mh-1)
 		bodyH = max(1, bodyAvail-p.activePanesDockHeight(bodyAvail, s))
@@ -925,7 +982,7 @@ func (p *Page) selectModalOutline(target int, s page.Snapshot) {
 		listAvail = max(1, mh-5)
 	}
 	if iw > 0 && listAvail > 0 {
-		spans, total, _ := p.measureModal(iw, tasks, curIdx, fv, folding, s)
+		spans, total, _ := p.measureModal(iw, listAvail, tasks, curIdx, fv, folding, s)
 		if p.oScroll.trySubScroll(spans, total, curIdx, tasks[curIdx].ID, target, listAvail, iw) {
 			return
 		}
@@ -933,7 +990,7 @@ func (p *Page) selectModalOutline(target int, s page.Snapshot) {
 	nextIdx := clamp(target, len(tasks))
 	p.b.selectAt(nextIdx, len(tasks))
 	if iw > 0 && listAvail > 0 {
-		spans, total, caretRow := p.measureModal(iw, tasks, nextIdx, fv, folding, s)
+		spans, total, caretRow := p.measureModal(iw, listAvail, tasks, nextIdx, fv, folding, s)
 		cur := tasks[nextIdx]
 		reserve, pinned := stickyCallbacks(tasks, spans, fv, nextIdx, listAvail, tasksStickyAncestors(s))
 		p.oScroll.settle(spans, total, nextIdx, cur.ID, listAvail, iw, p.b.editingTask(cur.ID), caretRow, reserve, pinned)

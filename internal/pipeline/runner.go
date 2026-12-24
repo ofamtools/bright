@@ -14,3 +14,11 @@ type Runner interface {
 	Advance(runID, note string) bool
 	Cancel(runID string) bool
 }
+
+// Pauser is optionally implemented by pipeline runners (such as *Engine) that support
+// pausing and resuming individual runs cleanly between steps.
+type Pauser interface {
+	Pause(runID string) bool
+	Resume(runID string) bool
+	IsPaused(runID string) bool
+}

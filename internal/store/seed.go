@@ -110,6 +110,11 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("scope", map[string]any{"name": "tagMatch", "type": string(domain.PropEnum), "options": []string{"any", "all"}, "default": "any"})
 	ensureNounProp("lane", map[string]any{"name": "wave", "type": string(domain.PropString)})
 	ensureNounProp("lane", map[string]any{"name": "feature", "type": string(domain.PropString)})
+	ensureNounProp("pipeline", map[string]any{"name": "useWorktree", "type": string(domain.PropBool)})
+	ensureNounProp("run", map[string]any{"name": "useWorktree", "type": string(domain.PropBool)})
+	ensureNounProp("run", map[string]any{"name": "worktreeId", "type": string(domain.PropRef), "targetKind": "worktree"})
+	ensureNounProp("run", map[string]any{"name": "worktreePath", "type": string(domain.PropPath)})
+	ensureNounProp("run", map[string]any{"name": "branch", "type": string(domain.PropString)})
 	if err := seedDefaultPrompts(ctx, s); err != nil {
 		return err
 	}
@@ -776,6 +781,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "status", Type: domain.PropEnum, Options: []string{"ready", "running", "passed", "failed"}, Default: "ready"},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "cwd", Type: domain.PropPath},
+				{Name: "useWorktree", Type: domain.PropBool},
 				{Name: "steps", Type: domain.PropJSON},
 				{Name: "lastRunId", Type: domain.PropRef, TargetKind: "run"},
 			},
@@ -793,9 +799,13 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "taskTitle", Type: domain.PropString},
 				{Name: "pipelineId", Type: domain.PropRef, TargetKind: "pipeline"},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
-				{Name: "status", Type: domain.PropEnum, Options: []string{"queued", "running", "passed", "failed", "cancelled"}},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"queued", "running", "paused", "needs_input", "passed", "failed", "cancelled"}},
 				{Name: "currentStep", Type: domain.PropString},
 				{Name: "summary", Type: domain.PropText},
+				{Name: "useWorktree", Type: domain.PropBool},
+				{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
+				{Name: "worktreePath", Type: domain.PropPath},
+				{Name: "branch", Type: domain.PropString},
 				{Name: "stepLogs", Type: domain.PropJSON},
 				{Name: "artifactsDir", Type: domain.PropPath},
 				{Name: "manifestPath", Type: domain.PropPath},
@@ -2506,6 +2516,42 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "int",
 			"category":    "pipelines",
 			"description": "Seconds to wait after a pipeline run passes before auto-removing its clean, merged worktree (0 disables auto-delete).",
+		},
+		"pipeline.auto_worktree": {
+			"title":       "Auto-Isolate Pipeline Runs in Git Worktree",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "pipelines",
+			"description": "Automatically isolate pipeline runs into a git worktree when not already running inside one.",
+		},
+		"ui.tasks_modal_width_pct": {
+			"title":       "Tasks Modal Width (%)",
+			"value":       86,
+			"valueType":   "int",
+			"category":    "ui",
+			"description": "Width percentage of the Tasks modal (50-95).",
+		},
+		"ui.tasks_drawer_width_pct": {
+			"title":       "Tasks Drawer Width (%)",
+			"value":       42,
+			"valueType":   "int",
+			"category":    "ui",
+			"description": "Left task tree drawer width percentage on the Tasks split view (25-70; resize with - / +).",
+		},
+		"ui.agents_focus_strip": {
+			"title":       "Agents Focus Strip",
+			"value":       "dots",
+			"valueType":   "enum",
+			"options":     []string{"dots", "list", "off"},
+			"category":    "agents",
+			"description": "Show a compact pane list or dot strip on Agents in focus/zoom mode.",
+		},
+		"ui.agents_pipeline_single_slot": {
+			"title":       "Collapse Pipeline Panes to Single Slot",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "agents",
+			"description": "Collapse all panes belonging to the same pipeline run into a single tile slot on Agents with a stage switcher.",
 		},
 		"ui.pane_on_exit": {
 			"title":       "Pane Exit Behavior",

@@ -505,7 +505,9 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		return false
 	}
 	box := a.cardModalBox(r)
-	if kind == overlayTasks || a.dialogOpen() {
+	if kind == overlayTasks {
+		box = tasks.ModalBox(r, newPageSnapshot(a))
+	} else if a.dialogOpen() {
 		box = a.modalBox(r)
 	}
 	a.do(p, page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})

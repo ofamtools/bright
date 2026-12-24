@@ -156,6 +156,10 @@ func RunSequence(ctx context.Context, steps []StepSpec, opts SequenceOptions) (S
 		if opts.BeforeStep != nil {
 			opts.BeforeStep(ctx, i, step, &scope)
 		}
+		if ctx.Err() != nil {
+			res.Status = "cancelled"
+			return res, ctx.Err()
+		}
 
 		expanded := ExpandStep(step, scope)
 		started := time.Now()
