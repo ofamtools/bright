@@ -724,6 +724,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "todayProgress", Type: domain.PropString},
 				{Name: "todayChecklistDocId", Type: domain.PropRef, TargetKind: "document"},
 				{Name: "todayCheckedAt", Type: domain.PropDateTime},
+				{Name: "completedAt", Type: domain.PropDateTime},
 			},
 		},
 		{
@@ -2370,6 +2371,14 @@ func defaultSettings() map[string]map[string]any {
 		"ui.tasks_hub_split": {
 			"title": "Show Tasks Hub", "value": true, "valueType": "bool", "category": "layout",
 			"description": "Show the task hub beside the outliner when there is room.",
+		},
+		"ui.tasks_active_in_progress_only": {
+			"title": "Active View: In Progress Only", "value": true, "valueType": "bool", "category": "layout",
+			"description": "The Active view of Tasks shows tasks in progress, tasks just done, and the focused task. Off: every task that is not done.",
+		},
+		"ui.tasks_active_done_minutes": {
+			"title": "Active View: Keep Done Tasks (minutes)", "value": 30, "valueType": "int", "category": "layout",
+			"description": "How long a done task stays in the Active view after it was finished or last focused (0 = it leaves at once, unless focused).",
 		},
 		"ui.tasks_lane_strip": {
 			"title": "Show task lane progress", "value": true, "valueType": "bool", "category": "layout",

@@ -142,7 +142,7 @@ func TestTasksCustomMultiTagViewsAnyAndAllMatch(t *testing.T) {
 	}
 
 	// With zero scope records, built-in 4 views are completely unchanged.
-	baseViews := allTaskViews(allTasks(s), map[string]hubGroups{}, s)
+	baseViews := allTaskViews(allTasks(s), map[string]hubGroups{}, s, new(activeView).picker(s))
 	if len(baseViews) != 4 {
 		t.Fatalf("base view count = %d, want 4", len(baseViews))
 	}
@@ -159,7 +159,7 @@ func TestTasksCustomMultiTagViewsAnyAndAllMatch(t *testing.T) {
 
 	// Top bar renders custom tag views alongside All/Active/Needs You/Done.
 	out := drawTasksScreen(t, p, s, 150, 36)
-	for _, want := range []string{"All (4)", "Active (4)", "Done (0)", "#ui + #api (3)", "UI & API Exact (1)"} {
+	for _, want := range []string{"All (4)", "Active (1)", "Done (0)", "#ui + #api (3)", "UI & API Exact (1)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Tasks view bar missing %q:\n%s", want, out)
 		}
@@ -218,7 +218,7 @@ func TestTasksCustomMultiTagViewsAnyAndAllMatch(t *testing.T) {
 
 	// Opt-out setting ui.custom_tag_views=false hides custom tag views.
 	s.flags["ui.custom_tag_views"] = false
-	if views := allTaskViews(allTasks(s), map[string]hubGroups{}, s); len(views) != 4 {
+	if views := allTaskViews(allTasks(s), map[string]hubGroups{}, s, new(activeView).picker(s)); len(views) != 4 {
 		t.Errorf("custom views should be hidden when ui.custom_tag_views=false, got %d views", len(views))
 	}
 }

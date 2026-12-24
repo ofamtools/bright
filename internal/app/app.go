@@ -347,7 +347,7 @@ func (a *App) Run(ctx context.Context) error {
 		case <-frameTick.C:
 			now := time.Now()
 			moved := a.reply.Tick(now)
-			if a.tickPrototypes(now) || moved || needsRender {
+			if a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}

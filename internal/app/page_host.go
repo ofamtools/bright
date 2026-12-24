@@ -691,6 +691,20 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	}
 }
 
+// hostedWakeDue reports whether the page on screen asked to be redrawn by now.
+func (a *App) hostedWakeDue(now time.Time) bool {
+	p, ok := a.hosted.page(a.ui.currentPage())
+	if !ok {
+		return false
+	}
+	w, ok := p.(page.Waker)
+	if !ok {
+		return false
+	}
+	at := w.WakeAt()
+	return !at.IsZero() && !now.Before(at)
+}
+
 func (a *App) openQuestionsPageFor(rec domain.Record) {
 	a.openHostedPage(pageQuestions, page.Show{Record: rec})
 }

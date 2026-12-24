@@ -67,8 +67,8 @@ func taskMatchesTagView(spec domain.ScopeSpec, t domain.Record, s page.Snapshot)
 	return domain.ScopeMatchesRecord(active, t, nil, nil)
 }
 
-func allTaskViews(all []domain.Record, idx map[string]hubGroups, s page.Snapshot) []taskViewEntry {
-	built := taskViews(all, idx)
+func allTaskViews(all []domain.Record, idx map[string]hubGroups, s page.Snapshot, active func(domain.Record) bool) []taskViewEntry {
+	built := taskViews(all, idx, active)
 	customs := customTagViews(s)
 	out := make([]taskViewEntry, 0, len(built)+len(customs))
 	for i := range built {
@@ -112,7 +112,7 @@ func (p *Page) activeViewIndex(views []taskViewEntry) int {
 }
 
 func (p *Page) cycleTaskView(arg string, s page.Snapshot) []page.Effect {
-	views := allTaskViews(allTasks(s), p.index.of(s), s)
+	views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))
 	if len(views) == 0 {
 		return nil
 	}
@@ -148,7 +148,7 @@ func (p *Page) customTagViewAction(arg string, s page.Snapshot) []page.Effect {
 	if arg != "" {
 		return p.cycleTaskView(arg, s)
 	}
-	views := allTaskViews(allTasks(s), p.index.of(s), s)
+	views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))
 	choices := make([]page.Choice, 0, len(views)+2)
 	choices = append(choices, page.Choice{
 		ID:     "all",
@@ -292,7 +292,7 @@ func (p *Page) selectPendingTagView(s page.Snapshot) {
 	if want == "" {
 		return
 	}
-	views := allTaskViews(allTasks(s), p.index.of(s), s)
+	views := allTaskViews(allTasks(s), p.index.of(s), s, p.active.picker(s))
 	for i, v := range views {
 		if v.custom && strings.EqualFold(v.label, want) {
 			p.view = i

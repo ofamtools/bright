@@ -500,14 +500,16 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 	return index, laneTab, ownLanes, laneIdx, latestTurnByPane, paneTaskByID
 }
 
-func taskViews(tasks []domain.Record, index map[string]hubGroups) [4][]domain.Record {
+// taskViews sorts tasks into All, Active, Needs You and Done. active says what Active shows.
+func taskViews(tasks []domain.Record, index map[string]hubGroups, active func(domain.Record) bool) [4][]domain.Record {
 	var views [4][]domain.Record
 	views[0] = tasks
 	for _, t := range tasks {
 		status := t.StringProp("status")
 		if status == "done" {
 			views[3] = append(views[3], t)
-		} else {
+		}
+		if active(t) {
 			views[1] = append(views[1], t)
 		}
 		g := index[t.ID]
