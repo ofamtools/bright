@@ -2013,5 +2013,12 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Break artifacts and questions into separate per-type sections with independent pagers (hides empty types). Disable to use one combined Artifacts section.",
 		},
+		"ui.data_tree_default": {
+			"title":       "Default Hierarchical Nouns to Tree View",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Default any noun with a parent property (such as lane or task) to Tree view on the Data page (press f to cycle Tree/Table).",
+		},
 	}
 }

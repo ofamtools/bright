@@ -126,3 +126,89 @@ func TestInsetGoesBelowTheCursorAndScrollsBack(t *testing.T) {
 		t.Errorf("top = %d, want the table where it was", top)
 	}
 }
+
+type treeWorld struct {
+	page.Snapshot
+	schemas []domain.NounSchema
+	recs    map[string][]domain.Record
+	treeDef bool
+}
+
+func (w treeWorld) Schemas() []domain.NounSchema        { return w.schemas }
+func (w treeWorld) Find(kind, _ string) []domain.Record { return w.recs[kind] }
+func (w treeWorld) Count(kind string) int               { return len(w.recs[kind]) }
+func (w treeWorld) Starred(domain.Record) bool          { return false }
+func (w treeWorld) Flag(k string, fallback bool) bool {
+	if k == "ui.data_tree_default" {
+		return w.treeDef
+	}
+	return fallback
+}
+func (w treeWorld) Text(rec domain.Record, prop string) string {
+	if v := rec.StringProp(prop); v != "" {
+		return v
+	}
+	return rec.ID
+}
+
+func TestHierarchicalNounAutoTreeViewFoldAndCycle(t *testing.T) {
+	s := treeWorld{
+		treeDef: true,
+		schemas: []domain.NounSchema{
+			{Kind: "lane", ParentProp: "parentId", LabelProp: "title", Columns: []string{"title", "laneStatus"}},
+			{Kind: "link", LabelProp: "title", Columns: []string{"title"}},
+		},
+		recs: map[string][]domain.Record{
+			"lane": {
+				{Kind: "lane", ID: "sub-2", Props: map[string]any{"title": "Child Two", "parentId": "root-1", "order": 20}},
+				{Kind: "lane", ID: "root-2", Props: map[string]any{"title": "Second Root", "order": 20}},
+				{Kind: "lane", ID: "root-1", Props: map[string]any{"title": "First Root", "order": 10}},
+				{Kind: "lane", ID: "sub-1", Props: map[string]any{"title": "Child One", "parentId": "root-1", "order": 10}},
+			},
+			"link": {
+				{Kind: "link", ID: "l1", Props: map[string]any{"title": "Example"}},
+			},
+		},
+	}
+
+	p := Spec().New()
+	p.Do(Table(), s)
+	f := p.Facts(s)
+	if f.Extra["hasTree"] != "true" || f.Extra["view"] != "tree" {
+		t.Fatalf("lane must default to tree view with hasTree=true, got %+v", f.Extra)
+	}
+	// Tree order: root-1, sub-1, sub-2, root-2.
+	if f.Focused.ID != "root-1" || f.Cursor.Size != 4 {
+		t.Fatalf("expected root-1 first in tree, got focused=%s size=%d", f.Focused.ID, f.Cursor.Size)
+	}
+
+	// Fold root-1 via space -> hides sub-1 and sub-2, leaving 2 visible rows.
+	p.Do(page.Command{Name: "toggle_fold"}, s)
+	if f = p.Facts(s); f.Cursor.Size != 2 {
+		t.Fatalf("folding root-1 must leave 2 rows, got %d", f.Cursor.Size)
+	}
+	// Unfold back to 4 rows and focus sub-1.
+	p.Do(page.Command{Name: "toggle_fold"}, s)
+	p.Do(page.Select{Index: 1}, s)
+	if f = p.Facts(s); f.Focused.ID != "sub-1" {
+		t.Fatalf("expected sub-1 at row 1, got %s", f.Focused.ID)
+	}
+
+	// Cycle view with `f` -> switches to Table and keeps focus on sub-1!
+	p.Do(page.Command{Name: "cycle_view"}, s)
+	if f = p.Facts(s); f.Extra["view"] != "table" || f.Focused.ID != "sub-1" {
+		t.Fatalf("f must switch to table keeping sub-1 focused, got view=%s focused=%s", f.Extra["view"], f.Focused.ID)
+	}
+
+	// Draw both views cleanly without panic.
+	sc := render.NewScreen(100, 20)
+	p.Do(page.Command{Name: "cycle_view"}, s) // back to tree
+	p.Do(page.Settle{W: 100, H: 20}, s)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 20}, Palette: render.DefaultPalette(), Live: true}, s)
+
+	// Switch to flat noun ("link") -> hasTree must be absent and view must be "table".
+	p.Do(Noun(1), s)
+	if f = p.Facts(s); f.Extra["hasTree"] != "" || f.Extra["view"] != "table" {
+		t.Fatalf("flat noun link must stay table-only, got %+v", f.Extra)
+	}
+}

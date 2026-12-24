@@ -16,17 +16,28 @@ type Page struct {
 	rows       list.List
 	nounsFocus bool
 	search     *searchbox.Box
+	viewMode   map[string]string // per-noun view override: "tree" or "table"
+	collapsed  map[string]bool   // folded tree nodes by Ref().String()
 }
 
 // Spec registers the page.
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page { return &Page{nounsFocus: true, search: searchbox.New()} },
+		New: func() page.Page {
+			return &Page{
+				nounsFocus: true,
+				search:     searchbox.New(),
+				viewMode:   map[string]string{},
+				collapsed:  map[string]bool{},
+			}
+		},
 		Keys: []page.Key{
 			{Name: "tab", Mode: "normal", When: "focus==nouns", EndsCount: true, Intent: page.Command{Name: "table"}},
 			{Name: "tab", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "nouns"}},
 			{Name: "enter", Mode: "normal", When: "focus==nouns", EndsCount: true, Intent: page.Command{Name: "table"}},
 			{Name: "enter", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "open"}},
+			{Name: "f", Mode: "normal", When: "hasTree==true", EndsCount: true, Intent: page.Command{Name: "cycle_view"}},
+			{Name: "space", Mode: "normal", When: "focus==table && view==tree", EndsCount: true, Intent: page.Command{Name: "toggle_fold"}},
 		},
 	}
 }
@@ -38,20 +49,65 @@ func Noun(index int) page.Command { return page.Command{Name: "noun", N: index} 
 // Table is the command that puts the focus on the table.
 func Table() page.Command { return page.Command{Name: "table"} }
 
+func (p *Page) schema(s page.Snapshot) domain.NounSchema {
+	k := p.kind(s)
+	for _, sc := range s.Schemas() {
+		if sc.Kind == k {
+			return sc
+		}
+	}
+	return domain.NounSchema{Kind: k}
+}
+
+func (p *Page) activeView(s page.Snapshot) (mode, parentProp string, hasTree bool) {
+	sc := p.schema(s)
+	raw := p.rawRecords(s)
+	pp := parentPropOf(sc, raw)
+	if pp == "" {
+		return "table", "", false
+	}
+	if m := p.viewMode[sc.Kind]; m == "tree" || m == "table" {
+		return m, pp, true
+	}
+	if s.Flag("ui.data_tree_default", true) {
+		return "tree", pp, true
+	}
+	return "table", pp, true
+}
+
+func (p *Page) displayRows(s page.Snapshot) ([]domain.Record, []treeRow, string, bool) {
+	raw := p.rawRecords(s)
+	mode, pp, hasTree := p.activeView(s)
+	if mode == "tree" && pp != "" {
+		tr := buildTreeRows(raw, pp, p.collapsed)
+		recs := make([]domain.Record, len(tr))
+		for i, r := range tr {
+			recs[i] = r.rec
+		}
+		return recs, tr, mode, hasTree
+	}
+	return raw, nil, mode, hasTree
+}
+
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	rows := p.records(s)
+	rows, _, mode, hasTree := p.displayRows(s)
 	f := page.Facts{Search: p.search.Facts(), NewKind: p.kind(s), Insets: true}
 	if len(rows) > 0 {
 		f.Focused, f.HasFocused = rows[p.rows.At(len(rows))], true
 	}
+	extra := map[string]string{"view": mode}
+	if hasTree {
+		extra["hasTree"] = "true"
+	}
 	if p.nounsFocus {
 		n := len(kinds(s))
 		f.Cursor = page.Cursor{At: p.nouns.At(n), Size: n, Chrome: 4, RowHeight: 1}
-		f.Extra = map[string]string{"focus": "nouns"}
+		extra["focus"] = "nouns"
 	} else {
 		f.Cursor = page.Cursor{At: p.rows.At(len(rows)), Size: len(rows), Chrome: 7, RowHeight: 1}
-		f.Extra = map[string]string{"focus": "table"}
+		extra["focus"] = "table"
 	}
+	f.Extra = extra
 	return f
 }
 
@@ -98,6 +154,45 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if rows := p.records(s); len(rows) > 0 {
 			return []page.Effect{page.Open{Ref: rows[p.rows.At(len(rows))].Ref()}}
 		}
+	case "cycle_view":
+		rows, _, mode, hasTree := p.displayRows(s)
+		if !hasTree {
+			return nil
+		}
+		var focused domain.Ref
+		if len(rows) > 0 {
+			focused = rows[p.rows.At(len(rows))].Ref()
+		}
+		next := "tree"
+		if mode == "tree" {
+			next = "table"
+		}
+		if p.viewMode == nil {
+			p.viewMode = map[string]string{}
+		}
+		p.viewMode[p.kind(s)] = next
+		newRows := p.records(s)
+		if !focused.IsZero() {
+			if i := slices.IndexFunc(newRows, func(r domain.Record) bool { return r.Ref() == focused }); i >= 0 {
+				p.rows.Select(i, len(newRows))
+			}
+		}
+		return []page.Effect{page.Status{Text: p.kind(s) + " view: " + next + " (f to cycle)"}}
+	case "toggle_fold":
+		_, tr, mode, _ := p.displayRows(s)
+		if mode != "tree" || len(tr) == 0 {
+			return nil
+		}
+		cur := tr[p.rows.At(len(tr))]
+		if !cur.hasChildren {
+			return nil
+		}
+		if p.collapsed == nil {
+			p.collapsed = map[string]bool{}
+		}
+		key := cur.rec.Ref().String()
+		p.collapsed[key] = !p.collapsed[key]
+		return nil
 	}
 	return nil
 }
@@ -113,8 +208,16 @@ func (p *Page) kind(s page.Snapshot) string {
 	return all[p.nouns.At(len(all))]
 }
 
-// records are the rows of the table. Only the page's own search narrows them.
-func (p *Page) records(s page.Snapshot) []domain.Record { return s.Find(p.kind(s), p.search.Text()) }
+// rawRecords are the underlying records of the selected noun narrowed by search.
+func (p *Page) rawRecords(s page.Snapshot) []domain.Record {
+	return s.Find(p.kind(s), p.search.Text())
+}
+
+// records are the displayed rows in the active view (Tree or Table).
+func (p *Page) records(s page.Snapshot) []domain.Record {
+	rows, _, _, _ := p.displayRows(s)
+	return rows
+}
 
 // kinds lists the nouns. It is never empty: a store without schemas still has the built-in
 // nouns.

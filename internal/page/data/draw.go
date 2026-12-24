@@ -101,23 +101,38 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 	focused := c.Live && !p.nounsFocus
 	y := r.Y + 1
 
-	kind, rows := p.kind(s), p.records(s)
+	kind := p.kind(s)
+	rows, tr, mode, hasTree := p.displayRows(s)
 	filter := strings.TrimSpace(p.search.Text())
 	hdr := fmt.Sprintf("%s %s (%d records)", sc.Icon, kind, len(rows))
 	if filter != "" {
 		hdr = fmt.Sprintf("%s %s (%d/%d matching)", sc.Icon, kind, len(rows), s.Count(kind))
 	}
 	hx := tblX
+	viewLabel := "TABLE"
+	if mode == "tree" {
+		viewLabel = "TREE"
+	}
 	if focused {
-		hx = c.Screen.DrawBadge(tblX, y, tblX+tblW, "TABLE · FOCUSED", pal.Bg, pal.Focus, true) + 2
+		hx = c.Screen.DrawBadge(tblX, y, tblX+tblW, viewLabel+" · FOCUSED", pal.Bg, pal.Focus, true) + 2
+	} else if hasTree {
+		hx = c.Screen.DrawBadge(tblX, y, tblX+tblW, viewLabel, pal.Bg, pal.Cyan, true) + 2
 	}
 	if filter != "" {
 		hx = c.Screen.DrawBadge(hx, y, tblX+tblW, fmt.Sprintf("FILTER: %s · esc clear", filter), pal.Bg, pal.Amber, true) + 2
 	}
+	viewHint := ""
+	if hasTree {
+		if mode == "tree" {
+			viewHint = " · f table · space fold"
+		} else {
+			viewHint = " · f tree"
+		}
+	}
 	if focused {
-		c.Screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr, pal.Text, pal.Bg, vt.AttrBold)
+		c.Screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr+viewHint, pal.Text, pal.Bg, vt.AttrBold)
 	} else {
-		c.Screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr+"  (l / enter to focus table · / filter)", pal.Text, pal.Bg, vt.AttrBold)
+		c.Screen.DrawTruncated(hx, y, tblX+tblW-hx, hdr+"  (l / enter focus · / filter"+viewHint+")", pal.Text, pal.Bg, vt.AttrBold)
 	}
 	y++
 	if sc.Description != "" {
@@ -209,14 +224,42 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 				} else {
 					fg = pal.Rose
 				}
-			case "status", "checks", "runStatus", "priority":
+			case "status", "laneStatus", "checks", "runStatus", "priority":
 				fg = pal.SemanticColor(val)
 			default:
 				if ci == 0 {
 					fg, attr = render.StarredText(starred, fg, attr, pal)
 				}
 			}
-			c.Screen.DrawTruncated(bodyX+ci*colW, y, colW-1, val, fg, bg, attr)
+			cellX := bodyX + ci*colW
+			cellW := colW - 1
+			if ci == 0 && mode == "tree" && ri < len(tr) {
+				node := tr[ri]
+				if node.prefix != "" {
+					px := c.Screen.DrawTruncated(cellX, y, cellW, node.prefix, pal.Muted, bg, 0)
+					cellW -= px - cellX
+					cellX = px
+				}
+				glyph, gCol := "· ", pal.Muted
+				if node.hasChildren {
+					if node.collapsed {
+						glyph, gCol = "▸ ", pal.Amber
+					} else {
+						glyph, gCol = "▾ ", pal.Cyan
+					}
+				}
+				if cellW > 2 {
+					px := c.Screen.DrawText(cellX, y, 2, glyph, gCol, bg, vt.AttrBold)
+					cellW -= px - cellX
+					cellX = px
+				}
+				if node.collapsed && node.descendants > 0 {
+					val = fmt.Sprintf("%s (+%d)", val, node.descendants)
+				}
+			}
+			if cellW > 0 {
+				c.Screen.DrawTruncated(cellX, y, cellW, val, fg, bg, attr)
+			}
 		}
 		y++
 		if ri == cur {
