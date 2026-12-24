@@ -2165,7 +2165,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "ui.page.pins", Noun: "ui", Verb: "pin_editor",
-			Title: "Open Page Pin & Tailored Editors", Description: "Open the tailored Page Pin & Noun Editor to pin pages to the top bar and edit custom pages or noun records directly without going through Data or Show.",
+			Title: "Open Page Pin & Tailored Editors", Description: "List the pages that can be pinned to the top bar: enter opens a page, p pins or unpins it, e edits a custom page. Also creates a page or edits any record by noun without going through Data or Show.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g e", ShortLabel: "page editor",
 		},
 		{

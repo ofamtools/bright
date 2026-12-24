@@ -132,6 +132,84 @@ func TestPinnedPagesStayInTopBarAndNavHistory(t *testing.T) {
 	}
 }
 
+func TestPagePinsListKeys(t *testing.T) {
+	a, _, _ := newFeedTestRig(t)
+	for _, id := range []string{"notes-a", "notes-b", "notes-c"} {
+		if _, err := a.store.Upsert(context.Background(), "page", id, map[string]any{"title": id, "body": "# Hello"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.refreshCacheIfNeeded()
+	press := func(names ...string) {
+		for _, name := range names {
+			k := keymap.Key{Name: name}
+			if len(name) == 1 {
+				k.Rune = rune(name[0])
+			}
+			a.HandleKeyForTest(k)
+		}
+	}
+	row := func() (int, string) {
+		f, _ := a.dialogFacts()
+		return f.Cursor.At, a.filteredPickerItems()[f.Cursor.At].ID
+	}
+	onTopBar := func(token string) bool {
+		for _, tab := range a.topBarTabs() {
+			if tab.pinned && (token == string(tab.id) || token == "page:"+tab.customID) {
+				return true
+			}
+		}
+		return false
+	}
+
+	for _, tc := range []struct {
+		token string
+		open  func()
+		shown func() bool
+	}{
+		{"page:notes-a", func() { a.openCustomPage("notes-a") }, func() bool { return a.activeCustomPageID() == "notes-a" }},
+		{string(pageFiles), func() { a.switchPage(pageFiles) }, func() bool { return a.ui.onPage(pageFiles) }},
+	} {
+		tc.open()
+		press("g", "e")
+		at, id := row()
+		if id != tc.token || a.ui.overlayInsert {
+			t.Fatalf("list starts on %s (insert %v), want NORMAL on %s", id, a.ui.overlayInsert, tc.token)
+		}
+		for _, want := range []bool{true, false} {
+			press("p")
+			if a.ui.overlay != overlayPicker {
+				t.Fatalf("%s: p closed the list", tc.token)
+			}
+			if gotAt, gotID := row(); gotAt != at || gotID != id {
+				t.Fatalf("%s: p moved the cursor from %d to %d (%s)", tc.token, at, gotAt, gotID)
+			}
+			badge := a.filteredPickerItems()[at].Badge
+			if onTopBar(tc.token) != want || (badge == "📌 pinned") != want {
+				t.Fatalf("%s: after p pinned = %v, badge %q, want %v", tc.token, onTopBar(tc.token), badge, want)
+			}
+		}
+		if tc.token == string(pageFiles) {
+			press("e")
+			if a.ui.overlay != overlayPicker {
+				t.Fatalf("e on a built-in page opened %q", a.ui.overlay)
+			}
+		}
+		press("esc")
+		a.switchPage(pageFeed)
+		press("g", "e")
+		for i, it := range a.filteredPickerItems() {
+			if it.ID == tc.token {
+				a.tellOpenModal(page.Select{Index: i})
+			}
+		}
+		press("enter")
+		if a.ui.overlay != overlayNone || !tc.shown() {
+			t.Fatalf("%s: enter left overlay %q on page %s", tc.token, a.ui.overlay, a.ui.currentPage())
+		}
+	}
+}
+
 func TestTailoredPageEditorPreservesAllPropsAndFocusesPinned(t *testing.T) {
 	a, _, _ := newFeedTestRig(t)
 	rec, err := a.store.Upsert(context.Background(), "page", "tailored-page", map[string]any{
