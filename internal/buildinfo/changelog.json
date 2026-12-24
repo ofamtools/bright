@@ -2,11 +2,12 @@
   {
     "version": "v0.3.67",
     "date": "2026-12-24",
-    "summary": "[[Active View]] shows only what is in progress",
+    "summary": "[[Active View]] shows only what is in progress & [[Page Pins]] list keys (g e)",
     "changes": [
       "[[Active View]]: in-progress tasks, tasks just done, and the focused task (`ui.tasks_active_in_progress_only`)",
       "Done tasks stay 30 minutes after they were finished or last focused (`ui.tasks_active_done_minutes`)",
-      "Tasks record [[completedAt]] when they become done"
+      "Tasks record [[completedAt]] when they become done",
+      "[[Page Pins]] (`g e`): `enter` opens the page, `p` pins or unpins it, `e` edits your own pages"
     ]
   },
   {
