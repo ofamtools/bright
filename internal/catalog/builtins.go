@@ -263,6 +263,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "minor.task",
 			Params: []ParamSpec{
 				{Name: "title", Type: "string", Required: true},
+				{Name: "body", Type: "string", Description: "Full original words. When title is short or a summary, put the owner's exact words here"},
 				{Name: "parentId", Type: "ref", TargetKind: "task"},
 				{Name: "priority", Type: "string", Enum: []string{"p0", "p1", "p2", "p3"}, Default: "p1"},
 				{Name: "harness", Type: "ref", TargetKind: "harness"},
@@ -284,6 +285,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "task", Required: true},
 				{Name: "title", Type: "string"},
+				{Name: "body", Type: "string", Description: "Full original words. When title is short or a summary, put the owner's exact words here"},
 			},
 		},
 		{

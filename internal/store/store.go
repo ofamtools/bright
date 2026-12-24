@@ -1176,7 +1176,7 @@ func normalizePatchedTaskProps(before domain.Record, patch, props map[string]any
 	if hasTitle {
 		newTitle, _ := props["title"].(string)
 		if domain.IsLongTaskTitle(newTitle) {
-			if !hasBody {
+			if !hasBody && strings.TrimSpace(before.StringProp("body")) == "" {
 				props["body"] = newTitle
 			}
 			props["title"] = domain.CompactTaskTitle(newTitle)

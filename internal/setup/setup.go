@@ -369,6 +369,7 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 	b.WriteString("- **Create custom page:** `bright page create --title \"...\" --kind markdown --body \"...\"` (or `--kind blocks --blocks '[...]'`)\n")
 	b.WriteString("- **Update page:** `bright page update --id <page-id> --body \"...\"`\n")
 	b.WriteString("- **Ask owner a question:** `bright question ask --title \"...\" --choices \"A,B\"`\n")
+	b.WriteString("- **Create task / subtask:** `bright task create --title \"...\" --body \"...\"`; when you create or rename a task with a shortened title, put the owner's exact original words in `body`\n")
 	b.WriteString("- **Complete task / subtask:** `bright task complete --id <task-id>`\n")
 	b.WriteString("- **Relate records:** `bright relation add --from-kind <k> --from-id <id> --edge <e> --to-kind <k> --to-id <id>`\n")
 	b.WriteString("- **MCP tools:** `bright mcp list` · `bright mcp call <action> '<json>'`\n")

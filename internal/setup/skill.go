@@ -83,6 +83,7 @@ Every catalog action works identically via ` + "`bright <noun> <verb> [--flag va
 - **Projects & saved context:** ` + "`bright project context`" + ` · ` + "`bright project add_context --title \"...\" --body \"...\"`" + ` · ` + "`bright project add_dir --path <dir>`" + ` · ` + "`bright project assign --kind <k> --id <id> --add <project>`" + `
 - **Assign anything to task:** ` + "`bright task assign --kind <k> --id <id> --add <task>`" + `
 - **Tasks & subtasks:** ` + "`bright task create --title \"...\"`" + ` · ` + "`bright task add_subtask --id <task> --title \"...\"`" + ` · ` + "`bright task complete --id <task>`" + `
+- **Keep the owner's words:** when you create or rename a task with a shortened title, put the owner's exact original words in ` + "`body`" + ` (` + "`--body \"...\"`" + `)
 - **Questions (owner decisions):** ` + "`bright question ask --title \"...\" --details \"...\" --choices \"Option A,Option B\" --task-id \"$BRIGHT_TASK_ID\"`" + `
 - **Documents, links & snippets:** ` + "`bright record create --kind document --props '{\"title\":\"...\",\"body\":\"...\"}'`" + ` · ` + "`bright link attach_task --id <link> --task-id <task>`" + `
 - **Relations (graph):** ` + "`bright relation add --from-kind page --from-id <id> --edge attached_to --to-kind task --to-id \"$BRIGHT_TASK_ID\"`" + `

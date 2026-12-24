@@ -422,6 +422,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			"harness":  harness,
 			"cwd":      strArg(args, "cwd"),
 		}
+		if body := strArg(args, "body"); body != "" {
+			props["body"] = body
+		}
 		if td := strArg(args, "todayDate"); td != "" {
 			props["todayDate"] = td
 			props["todayHistory"] = []string{td}
@@ -545,6 +548,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			"parentId": parentID,
 			"harness":  parent.StringProp("harness"),
 			"cwd":      parent.StringProp("cwd"),
+		}
+		if body := strArg(args, "body"); body != "" {
+			subProps["body"] = body
 		}
 		if td := strArg(args, "todayDate"); td != "" {
 			subProps["todayDate"] = td

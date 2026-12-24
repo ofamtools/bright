@@ -1,6 +1,8 @@
 package tasks
 
 import (
+	"strings"
+
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/textedit"
@@ -12,6 +14,8 @@ type board struct {
 	editing        bool
 	editID         string
 	editBuf        *textedit.Buffer
+	editSaved      string // task text as last loaded or saved
+	keepTitle      bool   // title is a summary of body, not derived from it
 	pendingFocusID string
 	pendingAbove   bool
 }
@@ -42,13 +46,21 @@ func (b *board) selectByID(tasks []domain.Record, id string) bool {
 	return false
 }
 
-func (b *board) startEdit(tk domain.Record, trigger string) []page.Effect {
+// openEditor loads the full text of tk, never only its shortened title.
+func (b *board) openEditor(tk domain.Record) {
+	title, body := tk.StringProp("title"), tk.StringProp("body")
 	b.editID = tk.ID
-	b.editBuf.Set(tk.TaskBody())
+	b.editSaved = tk.TaskBody()
+	b.keepTitle = strings.TrimSpace(title) != "" && strings.TrimSpace(body) != "" && title != domain.CompactTaskTitle(body)
+	b.editBuf.Set(b.editSaved)
+	b.editing = true
+}
+
+func (b *board) startEdit(tk domain.Record, trigger string) []page.Effect {
+	b.openEditor(tk)
 	if trigger == "i" {
 		b.editBuf.ApplyReadline("start")
 	}
-	b.editing = true
 	return []page.Effect{page.Mode{Insert: true}}
 }
 
@@ -56,20 +68,30 @@ func (b *board) commitEdit() []page.Effect {
 	if !b.editing {
 		return nil
 	}
-	id := b.editID
-	text := b.editBuf.String()
+	effects := append([]page.Effect{page.Mode{Insert: false}}, b.saveText()...)
 	b.editing = false
 	b.editID = ""
-	effects := []page.Effect{page.Mode{Insert: false}}
-	if id != "" {
-		patch := map[string]any{"title": text, "body": ""}
-		if domain.IsLongTaskTitle(text) {
-			patch["title"] = domain.CompactTaskTitle(text)
-			patch["body"] = text
-		}
-		effects = append(effects, page.Patch{Ref: domain.Ref{Kind: "task", ID: id}, Props: patch})
-	}
 	return effects
+}
+
+// saveText patches the edited task, or does nothing when its text did not change.
+func (b *board) saveText() []page.Effect {
+	text := b.editBuf.String()
+	if b.editID == "" || text == b.editSaved {
+		return nil
+	}
+	b.editSaved = text
+	b.keepTitle = b.keepTitle && strings.TrimSpace(text) != ""
+	var patch map[string]any
+	switch {
+	case b.keepTitle:
+		patch = map[string]any{"body": text}
+	case domain.IsLongTaskTitle(text):
+		patch = map[string]any{"title": domain.CompactTaskTitle(text), "body": text}
+	default:
+		patch = map[string]any{"title": text, "body": ""}
+	}
+	return []page.Effect{page.Patch{Ref: domain.Ref{Kind: "task", ID: b.editID}, Props: patch}}
 }
 
 func (b *board) setPendingFocus(id string) { b.pendingFocusID = id }
@@ -94,9 +116,7 @@ func (b *board) beginCreated(tasks []domain.Record, id string) []page.Effect {
 			b.taskIdx = clamp(b.taskIdx, len(tasks)) + 1
 		}
 	}
-	b.editID = id
-	b.editBuf.Clear()
-	b.editing = true
+	b.openEditor(domain.Record{Kind: "task", ID: id})
 	return []page.Effect{page.Mode{Insert: true}}
 }
 
@@ -111,9 +131,7 @@ func (b *board) mergeBlank(visible []domain.Record) []page.Effect {
 	delID := b.editID
 	prev := visible[idx-1]
 	b.taskIdx = idx - 1
-	b.editID = prev.ID
-	b.editBuf.Set(prev.StringProp("title"))
-	b.editing = true
+	b.openEditor(prev)
 	var effects []page.Effect
 	if delID != "" {
 		effects = append(effects, page.Delete{Ref: domain.Ref{Kind: "task", ID: delID}})

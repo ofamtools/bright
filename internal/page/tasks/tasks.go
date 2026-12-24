@@ -489,10 +489,7 @@ func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
 	targetID := ""
 	if p.b.isEditing() && p.b.editingID() != "" {
 		targetID = p.b.editingID()
-		effects = append(effects, page.Patch{
-			Ref:   domain.Ref{Kind: "task", ID: targetID},
-			Props: map[string]any{"title": p.b.editText()},
-		})
+		effects = p.b.saveText()
 	} else if f := p.Facts(s); f.HasFocused && f.Focused.Kind == "task" {
 		targetID = f.Focused.ID
 	}
