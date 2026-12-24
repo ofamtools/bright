@@ -643,7 +643,6 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 		p.outline.Reset()
 		return effects
 	}
-	strips := p.index.laneStrips(s)
 	outlineRect := render.Rect{W: outlineW, H: bodyH}
 	p.outline.Select(curIdx, len(tasks))
 	p.outline.ScrollHeights(len(tasks), bodyH, func(i int, first bool) int {
@@ -655,7 +654,7 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 		if !first && t.IntProp("level") <= 1 {
 			rh++
 		}
-		if len(strips[t.ID]) > 0 {
+		if _, hasStrip := p.index.laneStrip(t, s); hasStrip {
 			rh++
 		}
 		if !split && selected {

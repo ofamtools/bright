@@ -115,6 +115,7 @@ type dataCache struct {
 	settings       []domain.Record
 	harnesses      []domain.Record
 	tags           []domain.Record
+	views          []domain.Record
 	mainSearch     string
 	projectFilter  string
 	themeProjectID string
@@ -197,6 +198,8 @@ func newUIState() *uiState {
 func (c *dataCache) projectList() []domain.Record { return c.projects }
 func (c *dataCache) contextList() []domain.Record { return c.contexts }
 func (c *dataCache) dirList() []domain.Record     { return c.dirs }
+func (c *dataCache) viewList() []domain.Record    { return c.views }
+func (c *dataCache) setViews(v []domain.Record)   { c.views = v }
 func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
 	c.contexts = contexts
 	c.dirs = dirs
@@ -404,6 +407,8 @@ func (a *App) refreshCacheIfNeeded() {
 	c.themes, _ = a.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id", IncludeArchived: showArchived})
 	c.harnesses, _ = a.store.List(ctx, domain.Query{Kind: "harness", SortBy: "id", IncludeArchived: showArchived})
 	c.tags, _ = a.store.List(ctx, domain.Query{Kind: "tag", SortBy: "id", IncludeArchived: showArchived})
+	viewRecs, _ := a.store.List(ctx, domain.Query{Kind: "view", SortBy: "id", IncludeArchived: showArchived})
+	c.setViews(viewRecs)
 
 	c.lanes, _ = a.store.List(ctx, domain.Query{Kind: "lane", IncludeArchived: showArchived})
 	c.worktrees, _ = a.store.List(ctx, domain.Query{Kind: "worktree", IncludeArchived: showArchived})
@@ -967,33 +972,4 @@ func (a *App) minorModesForFacts(f domain.Facts) []string {
 		minors = append(minors, m.ID)
 	}
 	return minors
-}
-
-// inlineDotRows reserves space only for visible neighborhoods. The focused
-// record already has a synchronized strip, shared with the inspector.
-func (a *App) inlineDotRows(rec domain.Record) int {
-	if a.dotStyle() == domain.DotStyleOff || a.ui.cache.dotLoadErr != "" {
-		return 0
-	}
-	if rec.Ref() == a.ui.dots.Owner() {
-		if a.ui.dots.HasFocus() {
-			return 2
-		}
-		if a.ui.dots.Count() == 0 && !a.ui.dots.IsLoading() {
-			return 0
-		}
-	} else if len(a.dotsForRecord(rec)) == 0 {
-		return 0
-	}
-	return 1
-}
-
-func (a *App) drawInlineDots(x, y, w, rows int, rec domain.Record, bg vt.Color, pal render.Palette) {
-	if rows == 0 {
-		return
-	}
-	a.drawRecordDotStrip(x, y, w, rec, rec.Ref() == a.ui.dots.Owner(), bg, pal, "")
-	if rows == 2 {
-		a.drawDotDetail(x, y+1, w, bg, pal)
-	}
 }

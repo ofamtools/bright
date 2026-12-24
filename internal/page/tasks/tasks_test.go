@@ -11,6 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/vt"
 )
 
 type fakeSnap struct {
@@ -71,6 +72,7 @@ func (f *fakeSnap) Flag(k string, fallback bool) bool {
 }
 func (f *fakeSnap) LinkedTasks(ref domain.Ref) []string  { return f.links[ref] }
 func (f *fakeSnap) Version() int64                       { return f.version }
+func (f *fakeSnap) Epoch() int64                         { return f.version }
 func (f *fakeSnap) TrackedTasks(ref domain.Ref) []string { return f.tracks[ref] }
 
 func rec(kind, id string, props map[string]any) domain.Record {
@@ -349,41 +351,47 @@ func TestFixedLaneSpotsEdgeCases(t *testing.T) {
 	s.tracks[domain.Ref{Kind: "lane", ID: "orphan"}] = []string{"t-grand"}
 
 	var memo hubMemo
-	strips := memo.laneStrips(s)
+	pal := render.DefaultPalette()
+	renderStrip := func(task domain.Record) (string, []vt.Color) {
+		b, ok := memo.laneStrip(task, s)
+		if !ok {
+			return "", nil
+		}
+		scr := render.NewScreen(40, 1)
+		scr.BeginFrame(pal.Bg)
+		b.DrawInline(scr, 0, 0, 40, pal, pal.Bg)
+		var marks strings.Builder
+		var cols []vt.Color
+		for x := range 40 {
+			c := scr.CellAt(x, 0)
+			if c.Rune == '▪' || c.Rune == '▫' {
+				marks.WriteRune(c.Rune)
+				cols = append(cols, c.FG)
+			} else if marks.Len() > 0 && x+1 < 40 && (scr.CellAt(x+1, 0).Rune == '▪' || scr.CellAt(x+1, 0).Rune == '▫' || scr.CellAt(x+1, 0).Rune == ' ') {
+				marks.WriteByte(' ')
+			}
+		}
+		return strings.TrimRight(marks.String(), " "), cols
+	}
 
 	// Linked to both root and sub-1 -> one chip, all spots own, in (CreatedAt, ID) order.
-	wantBoth := [][]laneSpot{{
-		{status: "running", own: true},
-		{status: "done", own: true},
-		{status: "blocked", own: true},
-	}}
-	if got := strips["t-both"]; !slices.EqualFunc(got, wantBoth, slices.Equal) {
-		t.Fatalf("t-both strips = %+v, want %+v", got, wantBoth)
+	if marks, cols := renderStrip(s.records["task"][0]); marks != "▪▪▪" || !slices.Equal(cols, []vt.Color{pal.Amber, pal.Emerald, pal.Rose}) {
+		t.Fatalf("t-both strip = %q %v, want ▪▪▪ [Amber Emerald Rose]", marks, cols)
 	}
 
 	// Linked via LinkedTasks to sub-sub-lane -> lights up sub-1's spot only; plus orphan root via TrackedTasks.
-	wantGrand := [][]laneSpot{
-		{
-			{status: "running", own: false},
-			{status: "done", own: true},
-			{status: "blocked", own: false},
-		},
-		{
-			{status: "done", own: true},
-		},
-	}
-	if got := strips["t-grand"]; !slices.EqualFunc(got, wantGrand, slices.Equal) {
-		t.Fatalf("t-grand strips = %+v, want %+v", got, wantGrand)
+	if marks, cols := renderStrip(s.records["task"][1]); marks != "▪▪▪  ▪" || !slices.Equal(cols, []vt.Color{pal.Border, pal.Emerald, pal.Border, pal.Emerald}) {
+		t.Fatalf("t-grand strip = %q %v, want %q [Border Emerald Border Emerald]", marks, cols, "▪▪▪  ▪")
 	}
 
 	// Tail into cycle resolves cleanly with c1 as root and tail + c2 as its sub-lanes.
-	if got := strips["t-cyc"]; len(got) != 1 || len(got[0]) != 3 {
-		t.Fatalf("t-cyc strips = %+v, want 1 chip of 3 spots", got)
+	if marks, cols := renderStrip(s.records["task"][2]); len(cols) != 3 || strings.Contains(marks, " ") {
+		t.Fatalf("t-cyc strip = %q (%d spots), want 1 chip of 3 spots", marks, len(cols))
 	}
 
 	// Setting turns strips off.
 	s.flags["ui.tasks_lane_strip"] = false
-	if got := memo.laneStrips(s); len(got) != 0 {
-		t.Fatalf("opt-out strips = %+v, want empty", got)
+	if _, ok := memo.laneStrip(s.records["task"][0], s); ok {
+		t.Fatal("opt-out strip must be empty")
 	}
 }

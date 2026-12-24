@@ -1,0 +1,13 @@
+{
+  "id": "task.dots",
+  "title": "Task dots",
+  "noun": "task",
+  "shape": "dots",
+  "nounDefault": true,
+  "description": "A task's dots: leaves out harnesses, turns, ended panes and its own subtasks.",
+  "layout": {
+    "show": "dots",
+    "each": { "of": "links" },
+    "when": "kind!=harness && kind!=turn && {@live|kind}!=pane && parentId!={@owner}"
+  }
+}

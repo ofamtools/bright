@@ -265,13 +265,16 @@ func (p *Page) pickView(s page.Snapshot) []page.Effect {
 		views = append(views, domain.Record{Kind: "view", ID: view.Generic, Props: map[string]any{"title": "Record page", "shape": "show"}})
 	}
 	rank := func(v domain.Record) int {
+		isShow := v.StringProp("shape") == "show"
 		switch {
-		case v.StringProp("noun") == p.ref.Kind:
+		case v.StringProp("noun") == p.ref.Kind && isShow:
 			return 0
 		case v.ID == view.Generic:
 			return 1
+		case isShow:
+			return 2
 		}
-		return 2
+		return 3
 	}
 	slices.SortStableFunc(views, func(a, b domain.Record) int {
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.Title(), b.Title()))

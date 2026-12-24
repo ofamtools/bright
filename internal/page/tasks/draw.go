@@ -218,7 +218,6 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 
 func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Record, curIdx int, idx map[string]hubGroups, fv taskFoldView, folding, split, modalOpen bool, s page.Snapshot) {
 	pal := c.Palette
-	strips := p.index.laneStrips(s)
 	today := todayISO(s)
 	start := p.outline.Top()
 	rendered := 0
@@ -330,19 +329,8 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			}
 		}
 		y += lineEnd - lineStart
-		if len(strips[t.ID]) > 0 && y < r.Y+r.H {
-			sx := lay.textX
-			for _, chip := range strips[t.ID] {
-				for j, spot := range chip {
-					if sx >= end {
-						break
-					}
-					mark, color := spot.cell(j == 0, pal)
-					c.Screen.DrawText(sx, y, 1, mark, color, pal.Bg, 0)
-					sx++
-				}
-				sx += 2
-			}
+		if strip, ok := p.index.laneStrip(t, s); ok && y < r.Y+r.H {
+			strip.DrawInline(c.Screen, lay.textX, y, max(0, end-lay.textX), pal, pal.Bg)
 			y++
 		}
 		if !split && selected {

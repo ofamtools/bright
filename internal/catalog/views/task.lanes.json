@@ -1,0 +1,19 @@
+{
+  "id": "task.lanes",
+  "title": "Task lanes",
+  "noun": "task",
+  "shape": "lanes",
+  "nounDefault": true,
+  "description": "Lane and run squares under a task row: own squares in status colour, other lanes in the same tree dimmed.",
+  "layout": {
+    "show": "spots",
+    "each": { "of": "lanes" },
+    "style": { "gap": 2 },
+    "parts": [
+      { "show": "spots", "when": "@own && @depth==0", "value": ["laneStatus", "status"], "text": "▪", "style": { "color": "spot" } },
+      { "show": "spots", "when": "@own && @depth==1", "value": ["laneStatus", "status"], "style": { "color": "spot" } },
+      { "show": "spots", "when": "!@own && @depth==0", "text": "▪", "style": { "color": "border" } },
+      { "show": "spots", "when": "!@own && @depth==1", "text": "▪", "style": { "color": "border" } }
+    ]
+  }
+}

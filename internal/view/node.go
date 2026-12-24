@@ -11,7 +11,7 @@ import (
 var (
 	holders = []string{"line", "stack", "section"}
 	values  = []string{"text", "badge", "glyph", "count", "spots", "markdown", "rule", "dots"}
-	sources = []string{"properties", "linked", "nearby", "history", "tags", "projects"}
+	sources = []string{"properties", "linked", "nearby", "history", "tags", "projects", "links", "lanes"}
 )
 
 // node is one spot of a layout, as its JSON says it. See docs/spec-view-record.md.

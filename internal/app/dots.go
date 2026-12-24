@@ -4,13 +4,44 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/page/agents"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
+
+// dotViewCache keeps bound dot strips per record until the store epoch or live panes change.
+type dotViewCache struct {
+	epoch  int64
+	panes  string
+	loaded bool
+	views  view.Cache
+	byRef  map[domain.Ref][]domain.DotSpec
+}
+
+func (c *dotViewCache) sync(epoch int64, panes string) {
+	if c.loaded && c.epoch == epoch && c.panes == panes {
+		return
+	}
+	c.epoch, c.panes, c.loaded = epoch, panes, true
+	c.byRef = map[domain.Ref][]domain.DotSpec{}
+}
+
+func (c *dotViewCache) dots(epoch int64, panes string, src view.Source, rec domain.Record) []domain.DotSpec {
+	c.sync(epoch, panes)
+	ref := rec.Ref()
+	if got, ok := c.byRef[ref]; ok {
+		return got
+	}
+	b := c.views.For(epoch, src, rec, "dots", "", domain.Facts{})
+	got := b.Dots()
+	c.byRef[ref] = got
+	return got
+}
 
 // DotStrip owns a snapshot of one record's links and its local focus.
 type DotStrip struct {
@@ -113,7 +144,21 @@ func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
 	return rec, ok
 }
 
-func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
+func (a *App) livePanesSig() string {
+	if a.mux == nil {
+		return ""
+	}
+	var b strings.Builder
+	for _, p := range a.mux.List() {
+		if !p.Alive {
+			continue
+		}
+		fmt.Fprintln(&b, p.ID, p.TaskID, p.Title, p.Status)
+	}
+	return b.String()
+}
+
+func (a *App) rawLinks(rec domain.Record) []view.Link {
 	rels := slices.Clip(a.ui.cache.dotRels)
 	// A newly spawned pane may not have been persisted yet.
 	if a.mux != nil && rec.Kind == "task" {
@@ -123,7 +168,7 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 			}
 		}
 	}
-	return domain.BuildDotSpecs(rec, a.dotProps(), rels, a.lookupDot, func(kind string) (domain.NounSchema, bool) {
+	specs := domain.BuildDotSpecs(rec, a.dotProps(), rels, a.lookupDot, func(kind string) (domain.NounSchema, bool) {
 		for _, sc := range a.ui.cache.schemas {
 			if sc.Kind == kind {
 				return sc, true
@@ -131,6 +176,25 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 		}
 		return domain.NounSchema{}, false
 	})
+	out := make([]view.Link, 0, len(specs))
+	for _, sp := range specs {
+		target, _ := a.lookupDot(sp.Ref)
+		live := false
+		if a.mux != nil && sp.Kind == "pane" {
+			if p, ok := a.mux.Get(sp.Ref.ID); ok && p.Alive {
+				live = true
+			}
+		}
+		out = append(out, view.Link{Spec: sp, Record: target, Live: live})
+	}
+	return out
+}
+
+func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
+	if rec.Kind == "" || rec.ID == "" {
+		return nil
+	}
+	return a.dotCache.dots(a.storeEpoch(), a.livePanesSig(), newPageSnapshot(a), rec)
 }
 
 func (a *App) syncFocusedDots() {
@@ -220,4 +284,33 @@ func (a *App) stepDots(delta int) {
 		return
 	}
 	a.ui.dots.Step(delta)
+}
+
+// inlineDotRows reserves space only for visible neighborhoods. The focused
+// record already has a synchronized strip, shared with the inspector.
+func (a *App) inlineDotRows(rec domain.Record) int {
+	if a.dotStyle() == domain.DotStyleOff || a.ui.cache.dotLoadErr != "" {
+		return 0
+	}
+	if rec.Ref() == a.ui.dots.Owner() {
+		if a.ui.dots.HasFocus() {
+			return 2
+		}
+		if a.ui.dots.Count() == 0 && !a.ui.dots.IsLoading() {
+			return 0
+		}
+	} else if len(a.dotsForRecord(rec)) == 0 {
+		return 0
+	}
+	return 1
+}
+
+func (a *App) drawInlineDots(x, y, w, rows int, rec domain.Record, bg vt.Color, pal render.Palette) {
+	if rows == 0 {
+		return
+	}
+	a.drawRecordDotStrip(x, y, w, rec, rec.Ref() == a.ui.dots.Owner(), bg, pal, "")
+	if rows == 2 {
+		a.drawDotDetail(x, y+1, w, bg, pal)
+	}
 }

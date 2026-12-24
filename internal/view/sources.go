@@ -37,6 +37,10 @@ func (b *binder) each(of string, query map[string]any, from string, it item) []g
 			items = append(items, item{rec: proj, open: proj.Ref()})
 		}
 		groups = []group{{items: items}}
+	case "links":
+		groups = []group{{items: b.links(it.rec)}}
+	case "lanes":
+		groups = b.lanes(it.rec)
 	}
 	for i := range groups {
 		if groups[i].vars == nil {
@@ -225,6 +229,72 @@ func (b *binder) tags(rec domain.Record) []item {
 			tg = domain.Record{Kind: "tag", ID: name, Props: map[string]any{"name": name}}
 		}
 		out = append(out, item{rec: tg, vars: map[string]string{"name": name, "color": cmp.Or(tg.StringProp("color"), "pink")}})
+	}
+	return out
+}
+
+// links is the record's linked records in dot order, each offering @edge, @live and @owner.
+func (b *binder) links(rec domain.Record) []item {
+	if ls, ok := underlying(b.src).(LinkSource); ok {
+		raw := ls.Links(rec)
+		out := make([]item, 0, len(raw))
+		for _, l := range raw {
+			spec := l.Spec
+			vars := map[string]string{"edge": spec.Edge, "owner": rec.ID}
+			if l.Live {
+				vars["live"] = "true"
+			}
+			out = append(out, item{rec: l.Record, open: spec.Ref, dot: &spec, vars: vars})
+		}
+		return out
+	}
+	var out []item
+	for _, n := range b.graphOf(rec).Direct {
+		vars := map[string]string{"edge": n.Edge, "owner": rec.ID}
+		out = append(out, item{rec: n.Record, open: n.Record.Ref(), vars: vars})
+	}
+	return out
+}
+
+type recordLinks interface {
+	TrackedTasks(ref domain.Ref) []string
+	LinkedTasks(ref domain.Ref) []string
+}
+
+// lanes is the record's lane trees (and runs) in fixed LaneForest order, grouped by root,
+// each item offering @own, @root and @depth.
+func (b *binder) lanes(rec domain.Record) []group {
+	var raw []domain.LaneGroup
+	if ls, ok := underlying(b.src).(LaneSource); ok {
+		raw = ls.LaneGroups(rec)
+	} else {
+		if b.laneIdx == nil {
+			forest := domain.BuildLaneForest(slices.Collect(b.src.Records("lane")))
+			runs := slices.Collect(b.src.Records("run"))
+			rl, hasLinks := underlying(b.src).(recordLinks)
+			idx := domain.BuildLaneIndex(forest, runs, func(r domain.Record) []string {
+				ids := []string{r.StringProp("taskId")}
+				if hasLinks {
+					ids = append(ids, rl.TrackedTasks(r.Ref())...)
+					ids = append(ids, rl.LinkedTasks(r.Ref())...)
+				}
+				return ids
+			})
+			b.laneIdx = &idx
+		}
+		raw = b.laneIdx.Groups(rec.ID)
+	}
+	out := make([]group, 0, len(raw))
+	for _, g := range raw {
+		items := make([]item, 0, len(g.Items))
+		for _, li := range g.Items {
+			vars := map[string]string{"root": li.Root, "depth": strconv.Itoa(li.Depth)}
+			if li.Own {
+				vars["own"] = "true"
+			}
+			items = append(items, item{rec: li.Record, open: li.Record.Ref(), vars: vars})
+		}
+		out = append(out, group{items: items, vars: map[string]string{"root": g.Root}})
 	}
 	return out
 }

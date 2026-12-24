@@ -28,6 +28,25 @@ type Source interface {
 	Flag(setting string, fallback bool) bool
 }
 
+// Link is one record linked to the owner in dot order, with its pre-built DotSpec and
+// whether it is a pane currently alive in the multiplexer.
+type Link struct {
+	Spec   domain.DotSpec
+	Record domain.Record
+	Live   bool
+}
+
+// LinkSource is an optional Source capability that supplies a record's links in dot order.
+type LinkSource interface {
+	Links(rec domain.Record) []Link
+}
+
+// LaneSource is an optional Source capability that supplies pre-indexed lane groups in
+// fixed LaneForest order so binding many records never rescans every lane.
+type LaneSource interface {
+	LaneGroups(rec domain.Record) []domain.LaneGroup
+}
+
 // View is a parsed view record.
 type View struct {
 	id   string
@@ -46,6 +65,8 @@ func Parse(rec domain.Record) (View, error) {
 // ID is the ID of the view's record.
 func (v View) ID() string { return v.id }
 
+func (v View) rootNode() node { return v.root }
+
 // Bind fills the view in for one record. It fails when a view it uses is missing or broken.
 func (v View) Bind(rec domain.Record, src Source, facts domain.Facts) (Bound, error) {
 	return v.bind(newBinder(src, facts, rec, false))
@@ -58,11 +79,23 @@ func (v View) bind(b *binder) (Bound, error) {
 	if err := b.failure(); err != nil {
 		return Bound{}, err
 	}
-	return Bound{view: v.id, root: b.whole().rec, head: out.head, rows: out.rows, sections: out.sections}, nil
+	return Bound{view: v.id, root: b.whole().rec, head: out.head, rows: out.rows, sections: out.sections, dots: out.dots}, nil
+}
+
+// Fallback is the generic view for one shape: `record.<shape>` when that view exists, or
+// Generic (`record.show`) otherwise.
+func Fallback(src Source, shape string) string {
+	if shape != "" && shape != "show" {
+		candidate := "record." + shape
+		if _, ok := lookup(src, candidate, false); ok {
+			return candidate
+		}
+	}
+	return Generic
 }
 
 // Choose names the view for a record of one noun in one shape: the place's own choice, then
-// the noun's, then the generic one.
+// the noun's, then the fallback for that shape.
 func Choose(src Source, kind, shape, use string) string {
 	if use != "" {
 		return use
@@ -72,22 +105,27 @@ func Choose(src Source, kind, shape, use string) string {
 			return sc.Views[shape]
 		}
 	}
-	return Generic
+	return Fallback(src, shape)
 }
 
 // For chooses the view of a record and binds it. A view that is missing or broken never
-// leaves the place blank: the generic view is drawn instead, under a line that says what
-// is wrong.
+// leaves the place blank: the shape's fallback view is drawn instead, under a line that
+// says what is wrong.
 func For(src Source, rec domain.Record, shape, use string, facts domain.Facts) Bound {
 	id := Choose(src, rec.Kind, shape, use)
 	bound, err := bindStored(src, id, rec, facts)
 	if err == nil {
 		return bound
 	}
-	if bound, again := bindStored(src, Generic, rec, facts); again == nil && id != Generic {
+	fb := Fallback(src, shape)
+	if bound, again := bindStored(src, fb, rec, facts); again == nil && id != fb {
 		return bound.explain(err.Error())
 	}
-	v, _ := Parse(builtin(Generic))
+	fallbackRec := builtin(fb)
+	if fallbackRec.ID == "" {
+		fallbackRec = builtin(Generic)
+	}
+	v, _ := Parse(fallbackRec)
 	bound, _ = v.bind(newBinder(src, facts, rec, true))
 	return bound.explain(err.Error())
 }
@@ -150,3 +188,14 @@ func (k withGraph) Style(kind string) (string, string)          { return k.src.S
 func (k withGraph) Label(ref domain.Ref) string                 { return k.src.Label(ref) }
 func (k withGraph) Projects(ref domain.Ref) []domain.Record     { return k.src.Projects(ref) }
 func (k withGraph) Flag(setting string, fallback bool) bool     { return k.src.Flag(setting, fallback) }
+func (k withGraph) unwrap() Source                              { return k.src }
+
+func underlying(src Source) Source {
+	for {
+		wg, ok := src.(withGraph)
+		if !ok {
+			return src
+		}
+		src = wg.unwrap()
+	}
+}

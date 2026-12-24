@@ -29,6 +29,7 @@ import (
 	"bright/internal/page/tasks"
 	"bright/internal/page/today"
 	"bright/internal/render"
+	"bright/internal/view"
 )
 
 // pageHost holds the pages that live in their own packages. The shell knows them only by
@@ -219,6 +220,7 @@ func (d pageSnapshot) Label(ref domain.Ref) string             { return d.app.la
 func (d pageSnapshot) Projects(ref domain.Ref) []domain.Record { return d.app.projectsForRecord(ref) }
 func (d pageSnapshot) MainSize() (w, h, fullW int)             { return d.app.mainSize() }
 func (d pageSnapshot) TaskTree() []domain.Record               { return d.app.taskTreeRecords() }
+func (d pageSnapshot) Links(rec domain.Record) []view.Link     { return d.app.rawLinks(rec) }
 
 func (a *App) dataVersion() int64 { return a.taskIndex.version() }
 
@@ -742,7 +744,7 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 	case "worktree":
 		return slices.Values(c.worktrees)
 	case "view":
-		return slices.Values(a.findRecords("view", ""))
+		return slices.Values(c.viewList())
 	}
 	panic("page snapshot: no cached list for noun " + kind)
 }

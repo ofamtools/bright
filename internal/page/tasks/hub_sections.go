@@ -1,7 +1,6 @@
 package tasks
 
 import (
-	"cmp"
 	"slices"
 
 	"bright/internal/domain"
@@ -27,17 +26,13 @@ func needsOwner(r domain.Record) bool {
 	case "question":
 		return r.StringProp("status") == "open"
 	case "lane", "run":
-		return slices.Contains([]string{"blocked", "failed", "review"}, laneStatus(r))
+		return slices.Contains([]string{"blocked", "failed", "review"}, domain.LaneStatus(r))
 	case "pane":
 		return r.BoolProp("alive") && r.StringProp("runStatus") == "needs_input"
 	case "turn":
 		return r.BoolProp("unread")
 	}
 	return false
-}
-
-func laneStatus(r domain.Record) string {
-	return cmp.Or(r.StringProp("laneStatus"), r.StringProp("status"))
 }
 
 // sections is what the open tab lists of a task. Drawing, focus and scrolling all use it, so

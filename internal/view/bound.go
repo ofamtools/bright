@@ -1,6 +1,7 @@
 package view
 
 import (
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -18,6 +19,7 @@ type Bound struct {
 	head     []row
 	rows     []row
 	sections []header
+	dots     []domain.DotSpec
 	problem  string
 }
 
@@ -90,6 +92,32 @@ func (b Bound) Spots() []Spot {
 // Len is the number of spots.
 func (b Bound) Len() int { return len(b.rows) }
 
+// Dots are the linked records kept by a dots view, in order.
+func (b Bound) Dots() []domain.DotSpec { return slices.Clone(b.dots) }
+
+// Empty is true when the bound view has no spots and no non-empty head rows.
+func (b Bound) Empty() bool {
+	if len(b.rows) > 0 {
+		return false
+	}
+	for _, r := range b.head {
+		if !r.empty() {
+			return false
+		}
+	}
+	return true
+}
+
+// DrawInline paints the first head row at (x, y) within w columns on bg, without a page
+// error banner. Use it for compact single-line views such as task row strips.
+func (b Bound) DrawInline(scr *render.Screen, x, y, w int, pal render.Palette, bg vt.Color) int {
+	if w <= 0 || len(b.head) == 0 {
+		return 0
+	}
+	f := Frame{Screen: scr, Area: render.Rect{X: x, Y: y, W: w, H: 1}, Palette: pal}
+	return b.head[0].draw(f, x, y, x+w, y+1, bg)
+}
+
 // DotRows is the number of lines a dot strip takes: none, the strip, or the strip and the
 // line that describes its focused dot.
 func DotRows(dots []domain.DotSpec, opts render.DotRenderOptions) int {
@@ -142,6 +170,9 @@ func (b Bound) Draw(f Frame) int {
 		y++
 	}
 	for _, r := range b.head {
+		if y >= bottom {
+			break
+		}
 		y += r.draw(f, a.X, y, right, bottom, pal.Bg)
 	}
 	y += f.Inset.Draw(b.root.Ref(), render.Rect{X: a.X, Y: y, W: a.W, H: bottom - y - 5}) + 1
@@ -207,7 +238,8 @@ type row struct {
 	enter   action
 }
 
-func (r row) in() int { return r.section }
+func (r row) in() int     { return r.section }
+func (r row) empty() bool { return r.kind == "line" && len(r.cells) == 0 }
 
 func (r row) spot() Spot {
 	return Spot{rec: r.rec, prop: r.prop, open: r.open, change: r.change, enter: r.enter}
@@ -279,13 +311,19 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 	return 1
 }
 
+// spotMark is one square in a spots cell.
+type spotMark struct {
+	glyph string
+	color string
+}
+
 // cell is one value in a line. width is its column (negative: all but that many of the
 // columns left), max the most a value without a column may take (negative likewise).
 type cell struct {
 	kind  string
 	text  string
 	color string
-	marks []string
+	marks []spotMark
 	width int
 	max   int
 	gap   int
@@ -310,11 +348,27 @@ func (c cell) draw(scr *render.Screen, x, y, right int, pal render.Palette, bg v
 		}
 		return scr.DrawBadge(x, y, right, label, pal.Bg, fg, c.attrs&vt.AttrBold != 0)
 	case "spots":
-		for _, status := range c.marks {
-			mark := "▪"
-			tone, known := pal.SpotColor(status)
-			if !known {
-				mark = "▫"
+		for _, m := range c.marks {
+			if x >= right {
+				break
+			}
+			mark := m.glyph
+			var tone vt.Color
+			if status, ok := strings.CutPrefix(m.color, "spot:"); ok {
+				var known bool
+				tone, known = pal.SpotColor(status)
+				if mark == "" {
+					if known {
+						mark = "▪"
+					} else {
+						mark = "▫"
+					}
+				}
+			} else {
+				tone = paint(pal, m.color)
+				if mark == "" {
+					mark = "▪"
+				}
 			}
 			x = scr.DrawText(x, y, right-x, mark, tone, bg, 0)
 		}

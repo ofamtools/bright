@@ -77,7 +77,7 @@ bright page list --json
 ` + "```" + `
 
 ## Views (` + "`view`" + ` noun)
-A record page is drawn from a ` + "`view`" + ` record (a JSON layout of nodes): edit one with ` + "`bright record set --kind view --id task.show --key layout --value '<json>'`" + `, choose a noun's page with ` + "`bright view use --kind task --view record.show`" + ` (` + "`g V`" + ` on a record page); node keys are in ` + "`docs/spec-view-record.md`" + `.
+Record pages (` + "`shape: show`" + `), dot strips (` + "`shape: dots`" + `, ` + "`record.dots`" + `/` + "`task.dots`" + ` over ` + "`links`" + `), and Tasks lane strips (` + "`shape: lanes`" + `, ` + "`task.lanes`" + ` over ` + "`lanes`" + `) are drawn from ` + "`view`" + ` records (JSON layouts of nodes): edit one with ` + "`bright record set --kind view --id task.show --key layout --value '<json>'`" + `, choose a noun's view with ` + "`bright view use --kind task --view record.show`" + ` (add ` + "`--shape dots|lanes`" + `, or ` + "`g V`" + ` on a record page); node keys and sources are in ` + "`docs/spec-view-record.md`" + `.
 
 ## Core CLI & MCP Surface (100% Catalog Parity)
 Every catalog action works identically via ` + "`bright <noun> <verb> [--flag val]`" + ` and MCP (` + "`bright mcp serve`" + ` / ` + "`bright mcp call <action> '<json>'`" + `):

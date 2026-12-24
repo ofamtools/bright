@@ -2,15 +2,14 @@ package tasks
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/render"
-	"bright/internal/vt"
+	"bright/internal/view"
 )
 
 var (
@@ -18,26 +17,6 @@ var (
 	workViews  = []string{"all", "active", "needs_you", "done"}
 	viewLabels = []string{"All", "Active", "Needs You", "Done"}
 )
-
-type stepLog struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	PaneID string `json:"paneId"`
-}
-
-func parseStepLogs(rec domain.Record) []stepLog {
-	raw, ok := rec.Props["stepLogs"]
-	if !ok || raw == nil {
-		return nil
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return nil
-	}
-	var out []stepLog
-	_ = json.Unmarshal(b, &out)
-	return out
-}
 
 func (p *Page) canSplit(s page.Snapshot) bool {
 	w, h, _ := s.MainSize()
@@ -54,7 +33,7 @@ func hubPaneID(r domain.Record) string {
 	}
 	id := r.StringProp("paneId")
 	if r.Kind == "run" {
-		for _, step := range parseStepLogs(r) {
+		for _, step := range domain.ParseStepLogs(r) {
 			if step.PaneID != "" {
 				id = step.PaneID
 				if step.Status == "running" {
@@ -66,130 +45,45 @@ func hubPaneID(r domain.Record) string {
 	return id
 }
 
-// laneSpot is one square in a task's lane strip.
-type laneSpot struct {
-	status string
-	own    bool
+// laneViewSource exposes the pre-indexed LaneIndex to internal/view so binding many tasks
+// never rescans the lane forest.
+type laneViewSource struct {
+	snap page.Snapshot
+	idx  domain.LaneIndex
 }
 
-func (sp laneSpot) cell(root bool, pal render.Palette) (string, vt.Color) {
-	if !sp.own {
-		return "▪", pal.Border
-	}
-	color, known := pal.SpotColor(sp.status)
-	if !known && !root {
-		return "▫", color
-	}
-	return "▪", color
+func (l laneViewSource) Records(kind string) iter.Seq[domain.Record] { return l.snap.Records(kind) }
+func (l laneViewSource) Record(ref domain.Ref) (domain.Record, bool) { return l.snap.Record(ref) }
+func (l laneViewSource) Find(kind, search string) []domain.Record    { return l.snap.Find(kind, search) }
+func (l laneViewSource) Schemas() []domain.NounSchema                { return l.snap.Schemas() }
+func (l laneViewSource) Style(kind string) (string, string)          { return l.snap.Style(kind) }
+func (l laneViewSource) Label(ref domain.Ref) string                 { return l.snap.Label(ref) }
+func (l laneViewSource) Projects(ref domain.Ref) []domain.Record     { return l.snap.Projects(ref) }
+func (l laneViewSource) Graph(ref domain.Ref, depth int) page.Graph  { return l.snap.Graph(ref, depth) }
+func (l laneViewSource) Flag(setting string, fallback bool) bool {
+	return l.snap.Flag(setting, fallback)
 }
-
-// laneForest is all lanes ordered in fixed (CreatedAt, ID) trees, with missing parents as
-// roots and any parent cycle broken at its earliest lane.
-type laneForest struct {
-	roots    []domain.Record
-	children map[string][]domain.Record
-	tree     map[string][]domain.Record // root ID -> root and all descendants in pre-order
-	rootOf   map[string]string          // lane ID -> root ID
-	topSub   map[string]string          // lane ID -> direct child ID under its root ("" for root)
-	ordered  []domain.Record
-}
-
-func buildLaneForest(lanes []domain.Record) laneForest {
-	f := laneForest{
-		children: map[string][]domain.Record{},
-		tree:     map[string][]domain.Record{},
-		rootOf:   map[string]string{},
-		topSub:   map[string]string{},
-	}
-	if len(lanes) == 0 {
-		return f
-	}
-	sorted := slices.Clone(lanes)
-	slices.SortStableFunc(sorted, func(a, b domain.Record) int {
-		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
-	})
-	orderIdx := make(map[string]int, len(sorted))
-	for i, l := range sorted {
-		orderIdx[l.ID] = i
-	}
-	parent := make(map[string]string, len(sorted))
-	for _, l := range sorted {
-		if pid := l.StringProp("parentId"); pid != "" {
-			if _, ok := orderIdx[pid]; ok {
-				parent[l.ID] = pid
-			}
-		}
-	}
-	// Break parent cycles by detaching the earliest lane on each cycle.
-	state := make(map[string]uint8, len(sorted))
-	for _, l := range sorted {
-		if state[l.ID] != 0 {
-			continue
-		}
-		var path []string
-		pos := map[string]int{}
-		cur := l.ID
-		for cur != "" && state[cur] == 0 {
-			pos[cur] = len(path)
-			path = append(path, cur)
-			state[cur] = 1
-			cur = parent[cur]
-		}
-		if cur != "" && state[cur] == 1 {
-			best := cur
-			for _, id := range path[pos[cur]:] {
-				if orderIdx[id] < orderIdx[best] {
-					best = id
-				}
-			}
-			delete(parent, best)
-		}
-		for _, id := range path {
-			state[id] = 2
-		}
-	}
-	for _, l := range sorted {
-		if pid := parent[l.ID]; pid != "" {
-			f.children[pid] = append(f.children[pid], l)
-		} else {
-			f.roots = append(f.roots, l)
-		}
-	}
-	f.ordered = make([]domain.Record, 0, len(sorted))
-	for _, r := range f.roots {
-		var walk func(domain.Record, string)
-		walk = func(l domain.Record, subID string) {
-			f.tree[r.ID] = append(f.tree[r.ID], l)
-			f.ordered = append(f.ordered, l)
-			f.rootOf[l.ID] = r.ID
-			f.topSub[l.ID] = subID
-			for _, ch := range f.children[l.ID] {
-				nextSub := subID
-				if nextSub == "" {
-					nextSub = ch.ID
-				}
-				walk(ch, nextSub)
-			}
-		}
-		walk(r, "")
-	}
-	return f
+func (l laneViewSource) LaneGroups(rec domain.Record) []domain.LaneGroup {
+	return l.idx.Groups(rec.ID)
 }
 
 // hubGroups partitions records linked to a task into lanes/runs, panes, artifacts, and turns.
 type hubGroups [4][]domain.Record
 
-// hubMemo keeps the last hub index until a record or a live pane changes. One key press asks
-// for it many times, and building it reads every record.
+// hubMemo keeps the last hub index and bound lane strips until a record, view or live pane
+// changes. One key press asks for it many times, and building it reads every record.
 type hubMemo struct {
-	built    bool
-	version  int64
-	panes    string
-	groups   map[string]hubGroups
-	trees    map[domain.Ref]laneTrees
-	laneTab  map[string][]domain.Record
-	ownLanes map[string]map[string]bool
-	strips   map[string][][]laneSpot
+	built     bool
+	version   int64
+	epoch     int64
+	panes     string
+	groups    map[string]hubGroups
+	trees     map[domain.Ref]laneTrees
+	laneTab   map[string][]domain.Record
+	ownLanes  map[string]map[string]bool
+	laneIdx   domain.LaneIndex
+	viewCache view.Cache
+	strips    map[string]view.Bound
 }
 
 func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
@@ -197,18 +91,19 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 	for _, wp := range s.Workspace("") {
 		fmt.Fprintln(&panes, wp.Record.ID, wp.Task, wp.Record.Props)
 	}
-	if v := s.Version(); !m.built || m.version != v || m.panes != panes.String() {
-		groups, laneTab, ownLanes, strips := buildHubIndex(s)
-		*m = hubMemo{
-			built:    true,
-			version:  v,
-			panes:    panes.String(),
-			groups:   groups,
-			trees:    laneWorktrees(s),
-			laneTab:  laneTab,
-			ownLanes: ownLanes,
-			strips:   strips,
-		}
+	v, ep := s.Version(), s.Epoch()
+	if !m.built || m.version != v || m.epoch != ep || m.panes != panes.String() {
+		groups, laneTab, ownLanes, laneIdx := buildHubIndex(s)
+		m.built = true
+		m.version = v
+		m.epoch = ep
+		m.panes = panes.String()
+		m.groups = groups
+		m.trees = laneWorktrees(s)
+		m.laneTab = laneTab
+		m.ownLanes = ownLanes
+		m.laneIdx = laneIdx
+		m.strips = map[string]view.Bound{}
 	}
 	return m.groups
 }
@@ -224,13 +119,19 @@ func (m *hubMemo) ownsLane(taskID string, r domain.Record) bool {
 	return r.Kind != "lane" || m.ownLanes[taskID][r.ID]
 }
 
-// laneStrips returns each task's lane/run chips, or nil when the strip setting is off.
-func (m *hubMemo) laneStrips(s page.Snapshot) map[string][][]laneSpot {
+// laneStrip returns the bound lane-square view for task t, or false when strips are off or empty.
+func (m *hubMemo) laneStrip(t domain.Record, s page.Snapshot) (view.Bound, bool) {
 	if !s.Flag("ui.tasks_lane_strip", true) {
-		return nil
+		return view.Bound{}, false
 	}
 	m.of(s)
-	return m.strips
+	if b, ok := m.strips[t.ID]; ok {
+		return b, !b.Empty()
+	}
+	src := laneViewSource{snap: s, idx: m.laneIdx}
+	b := m.viewCache.ForWithFallback(s.Epoch(), src, t, "lanes", "", "task.lanes", domain.Facts{Page: "tasks"})
+	m.strips[t.ID] = b
+	return b, !b.Empty()
 }
 
 // laneTrees is every worktree that a lane or run names, that its run made or that belongs to
@@ -279,7 +180,7 @@ func laneLinkedTasks(r domain.Record, s page.Snapshot) []string {
 	return append(ids, s.LinkedTasks(r.Ref())...)
 }
 
-func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.Record, map[string]map[string]bool, map[string][][]laneSpot) {
+func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.Record, map[string]map[string]bool, domain.LaneIndex) {
 	parents := map[string]string{}
 	for _, t := range s.TaskTree() {
 		parents[t.ID] = t.StringProp("parentId")
@@ -302,13 +203,13 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 		})
 	}
 	runTasks, paneTasks := map[string][]string{}, map[string][]string{}
-	forest := buildLaneForest(slices.Collect(s.Records("lane")))
+	forest := domain.BuildLaneForest(slices.Collect(s.Records("lane")))
 	runs := slices.Collect(s.Records("run"))
 	ownLanes := map[string]map[string]bool{}
 	touchedRoots := map[string]map[string]bool{}
-	for _, l := range forest.ordered {
+	for _, l := range forest.Ordered() {
 		ids := laneLinkedTasks(l, s)
-		rootID := forest.rootOf[l.ID]
+		rootID := forest.RootOf(l.ID)
 		walkTasks(ids, func(tid string) {
 			if ownLanes[tid] == nil {
 				ownLanes[tid] = map[string]bool{}
@@ -325,11 +226,11 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 	laneTab := map[string][]domain.Record{}
 	for tid, roots := range touchedRoots {
 		own := ownLanes[tid]
-		for _, r := range forest.roots {
+		for _, r := range forest.Roots() {
 			if !roots[r.ID] {
 				continue
 			}
-			tree := forest.tree[r.ID]
+			tree := forest.Tree(r.ID)
 			allOwn := own[r.ID]
 			laneTab[tid] = append(laneTab[tid], tree...)
 			g := index[tid]
@@ -417,7 +318,8 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 			add(2, r, ids...)
 		}
 	}
-	return index, laneTab, ownLanes, buildLaneStrips(forest, runs, s)
+	laneIdx := domain.BuildLaneIndex(forest, runs, func(r domain.Record) []string { return laneLinkedTasks(r, s) })
+	return index, laneTab, ownLanes, laneIdx
 }
 
 func taskViews(tasks []domain.Record, index map[string]hubGroups) [4][]domain.Record {
@@ -702,65 +604,4 @@ func (p *Page) sendHubPrompt() []page.Effect {
 	p.sentTaskID, p.sentText = id, text
 	effects := p.stopHubInput()
 	return append(effects, page.Run{Action: "task.send_prompt", Args: args})
-}
-
-func buildLaneStrips(forest laneForest, runs []domain.Record, s page.Snapshot) map[string][][]laneSpot {
-	out := map[string][][]laneSpot{}
-	for _, r := range forest.roots {
-		type touch struct {
-			allOwn bool
-			ownSub map[string]bool
-		}
-		touched := map[string]*touch{}
-		for _, l := range forest.tree[r.ID] {
-			sub := forest.topSub[l.ID]
-			for _, id := range laneLinkedTasks(l, s) {
-				if id == "" {
-					continue
-				}
-				t := touched[id]
-				if t == nil {
-					t = &touch{}
-					touched[id] = t
-				}
-				if sub == "" {
-					t.allOwn = true
-				} else {
-					if t.ownSub == nil {
-						t.ownSub = map[string]bool{}
-					}
-					t.ownSub[sub] = true
-				}
-			}
-		}
-		subs := forest.children[r.ID]
-		for tid, t := range touched {
-			chip := make([]laneSpot, 0, 1+len(subs))
-			chip = append(chip, laneSpot{status: laneStatus(r), own: t.allOwn})
-			for _, sub := range subs {
-				chip = append(chip, laneSpot{status: laneStatus(sub), own: t.allOwn || t.ownSub[sub.ID]})
-			}
-			out[tid] = append(out[tid], chip)
-		}
-	}
-	sortedRuns := slices.Clone(runs)
-	slices.SortStableFunc(sortedRuns, func(a, b domain.Record) int {
-		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
-	})
-	for _, r := range sortedRuns {
-		steps := parseStepLogs(r)
-		chip := make([]laneSpot, 0, 1+len(steps))
-		chip = append(chip, laneSpot{status: laneStatus(r), own: true})
-		for _, st := range steps {
-			chip = append(chip, laneSpot{status: st.Status, own: true})
-		}
-		seen := map[string]bool{}
-		for _, id := range laneLinkedTasks(r, s) {
-			if id != "" && !seen[id] {
-				seen[id] = true
-				out[id] = append(out[id], chip)
-			}
-		}
-	}
-	return out
 }

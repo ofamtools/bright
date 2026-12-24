@@ -1,0 +1,260 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/vt"
+)
+
+// TestTasksPageWithManyLanesStaysInsideTheFrameBudget mirrors TestDotsStayInsideTheFrameBudget
+// at realistic scale (~230 tasks, ~300 lanes) and verifies steady frames do zero store queries.
+func TestTasksPageWithManyLanesStaysInsideTheFrameBudget(t *testing.T) {
+	u := newHub(t, 200, 56)
+	ctx := context.Background()
+	const (
+		numTasks = 230
+		numRoots = 60
+		subsEach = 4
+	)
+	for i := range numTasks {
+		id := fmt.Sprintf("task-%03d", i)
+		props := map[string]any{
+			"title":    fmt.Sprintf("Task %03d", i),
+			"status":   []string{"todo", "in_progress", "review", "done"}[i%4],
+			"priority": fmt.Sprintf("p%d", i%3),
+			"level":    1,
+			"order":    (i + 1) * 10,
+		}
+		if _, err := u.st.Create(ctx, "task", id, props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	statuses := []string{"running", "done", "review", "blocked", "planned", "merged"}
+	for r := range numRoots {
+		rootID := fmt.Sprintf("lane-root-%03d", r)
+		rootTask := fmt.Sprintf("task-%03d", r*3%numTasks)
+		if _, err := u.st.Create(ctx, "lane", rootID, map[string]any{
+			"title":      fmt.Sprintf("Root %03d", r),
+			"laneStatus": statuses[r%len(statuses)],
+			"taskId":     rootTask,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for s := range subsEach {
+			subID := fmt.Sprintf("lane-sub-%03d-%d", r, s)
+			subTask := fmt.Sprintf("task-%03d", (r*3+s+1)%numTasks)
+			if _, err := u.st.Create(ctx, "lane", subID, map[string]any{
+				"title":      fmt.Sprintf("Sub %03d-%d", r, s),
+				"laneStatus": statuses[(r+s+1)%len(statuses)],
+				"parentId":   rootID,
+				"taskId":     subTask,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Link a few extra records to task-000 so dots also exercise the strip.
+	for _, extra := range []struct {
+		kind, id string
+		props    map[string]any
+	}{
+		{"pr", "pr-budget", map[string]any{"title": "Budget PR", "status": "open", "taskId": "task-000"}},
+		{"document", "doc-budget", map[string]any{"title": "Budget Doc", "taskId": "task-000"}},
+		{"turn", "turn-budget", map[string]any{"title": "Budget Turn", "prompt": "hi", "taskId": "task-000"}},
+		{"pane", "pane-dead-budget", map[string]any{"title": "Dead Pane", "runStatus": "exited", "alive": false, "taskId": "task-000"}},
+	} {
+		if _, err := u.st.Create(ctx, extra.kind, extra.id, extra.props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	u.mux.add("pane-live-budget", "Live Pane", "task-000", "running")
+
+	u.a.SetSize(200, 56)
+	u.term = vt.New(200, 56)
+	u.press("g", "4")
+	u.screen()
+
+	var out bytes.Buffer
+	const frames = 60
+	start := time.Now()
+	for i := range frames {
+		out.Reset()
+		if i%2 == 0 {
+			u.press("j")
+		} else {
+			u.press("k")
+		}
+		u.a.RenderFrame(&out)
+	}
+	avg := time.Since(start) / frames
+	t.Logf("230 tasks + 300 lanes steady frame avg: %v (%d frames)", avg, frames)
+	if avg > 5*time.Millisecond {
+		t.Errorf("average frame took %v, want under 5ms", avg)
+	}
+
+	// Steady frames after closing the store must not query SQLite.
+	if err := u.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			t.Errorf("steady frame queried the store: %v", r)
+		}
+	}()
+	for range 3 {
+		out.Reset()
+		u.a.RenderFrame(&out)
+	}
+}
+
+// TestDotsViewFiltersAndFallback proves that dotsForRecord, inline strips, Inspector,
+// counts and ,/. stepping all use the same view-filtered set, and that missing/broken
+// dots views fall back to the built-in without hiding the strip.
+func TestDotsViewFiltersAndFallback(t *testing.T) {
+	u := newHub(t, uiW, uiH)
+	ctx := context.Background()
+	u.task("parent", "Parent task", "done")
+	u.subtask("focus-task", "parent", "Focus task", "in_progress")
+	u.add("task", "child-task", map[string]any{"title": "Child subtask", "status": "todo", "level": 3, "order": 10, "parentId": "focus-task"})
+	u.add("pr", "pr-1", map[string]any{"title": "Feature PR", "status": "open", "taskId": "focus-task"})
+	u.add("turn", "turn-1", map[string]any{"title": "Hidden turn", "prompt": "hi", "taskId": "focus-task"})
+	u.add("pane", "pane-ended", map[string]any{"title": "Ended pane", "runStatus": "exited", "alive": false, "taskId": "focus-task"})
+	u.mux.add("pane-alive", "Alive pane", "focus-task", "running")
+	if _, err := u.st.Relate(ctx, domain.Ref{Kind: "task", ID: "focus-task"}, "harness", domain.Ref{Kind: "harness", ID: "claude"}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	u.selectTask("focus-task")
+	u.screen()
+
+	// Kept dots: parent task, Feature PR, Alive pane (3 total).
+	// Excluded: harness:claude, turn:turn-1, ended pane:pane-ended, own subtask task:child-task.
+	if f := u.dotFacts(); f.Count != 3 {
+		t.Fatalf("dotCount = %d, want 3 (kept=%v)", f.Count, u.a.dotsForRecord(u.get("task", "focus-task")))
+	}
+	if _, insp := u.regions(); !strings.Contains(insp.text(), "DOTS (3)") {
+		t.Fatalf("Inspector must show DOTS (3):\n%s", insp.text())
+	}
+	var stepped []string
+	for range 3 {
+		u.press(".")
+		f := u.dotFacts()
+		if !f.Focused {
+			t.Fatalf("expected dot focus on step %d", len(stepped))
+		}
+		stepped = append(stepped, f.Kind+":"+f.ID)
+	}
+	u.press(".")
+	u.wantNoDot()
+	for _, hidden := range []string{"harness:claude", "turn:turn-1", "pane:pane-ended", "task:child-task"} {
+		if slices.Contains(stepped, hidden) {
+			t.Errorf("stepped dots %v must not include hidden %s", stepped, hidden)
+		}
+	}
+	for _, kept := range []string{"task:parent", "pr:pr-1", "pane:pane-alive"} {
+		if !slices.Contains(stepped, kept) {
+			t.Errorf("stepped dots %v missing %s", stepped, kept)
+		}
+	}
+
+	// Editing task.dots immediately updates the strip everywhere.
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.dots"}, map[string]any{
+		"layout": map[string]any{"show": "dots", "each": map[string]any{"of": "links"}, "when": "kind==pr"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	u.screen()
+	if f := u.dotFacts(); f.Count != 1 {
+		t.Fatalf("edited task.dots count = %d, want 1", f.Count)
+	}
+
+	// A broken task.dots view falls back to built-in record.dots and never hides the strip.
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.dots"}, map[string]any{
+		"layout": `{"show": "dots", `,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	u.screen()
+	if f := u.dotFacts(); f.Count != 4 {
+		t.Fatalf("broken task.dots fallback count = %d, want 4 (record.dots keeps child-task too)", f.Count)
+	}
+
+	// A missing noun dots view also falls back to record.dots.
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "noun", ID: "task"}, map[string]any{
+		"views": map[string]any{"show": "task.show", "dots": "no.such.view", "lanes": "task.lanes"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	u.screen()
+	if f := u.dotFacts(); f.Count != 4 {
+		t.Fatalf("missing dots view fallback count = %d, want 4", f.Count)
+	}
+}
+
+// TestEditedAndBrokenTaskLanesView proves task.lanes controls the Tasks row strip and a
+// broken layout falls back cleanly without hiding squares.
+func TestEditedAndBrokenTaskLanesView(t *testing.T) {
+	u := newHub(t, 140, 40)
+	ctx := context.Background()
+	u.task("t-root", "Root task", "in_progress")
+	u.task("t-sub", "Sub task", "todo")
+	u.add("lane", "l-root", map[string]any{"title": "Root", "laneStatus": "running", "taskId": "t-root"})
+	u.add("lane", "l-sub", map[string]any{"title": "Sub", "laneStatus": "done", "parentId": "l-root", "taskId": "t-sub"})
+
+	// Edit task.lanes so non-own squares draw in cyan instead of border.
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.lanes"}, map[string]any{
+		"layout": map[string]any{
+			"show": "spots", "each": map[string]any{"of": "lanes"}, "style": map[string]any{"gap": 2},
+			"parts": []any{
+				map[string]any{"show": "spots", "when": "@own", "value": []any{"laneStatus", "status"}, "text": "▪", "style": map[string]any{"color": "spot"}},
+				map[string]any{"show": "spots", "when": "!@own", "text": "▪", "style": map[string]any{"color": "cyan"}},
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out := u.outliner()
+	lines := strings.Split(out, "\n")
+	row := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Sub task") })
+	if row < 0 {
+		t.Fatalf("Sub task not found:\n%s", out)
+	}
+	snap := u.term.Snapshot(nil)
+	cells := snap.Cells[(row+3)*snap.Cols : (row+4)*snap.Cols]
+	var cols []vt.Color
+	for _, c := range cells {
+		if c.Rune == '▪' || c.Rune == '▫' {
+			cols = append(cols, c.FG)
+		}
+	}
+	pal := u.a.ui.cache.palette
+	if !slices.Equal(cols, []vt.Color{pal.Cyan, pal.Emerald}) {
+		t.Fatalf("edited task.lanes colors = %v, want [Cyan Emerald]", cols)
+	}
+
+	// Break task.lanes -> falls back to built-in task.lanes (Border, Emerald).
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.lanes"}, map[string]any{
+		"layout": `{"show": "bogus"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	u.outliner()
+	snap = u.term.Snapshot(nil)
+	cells = snap.Cells[(row+3)*snap.Cols : (row+4)*snap.Cols]
+	cols = nil
+	for _, c := range cells {
+		if c.Rune == '▪' || c.Rune == '▫' {
+			cols = append(cols, c.FG)
+		}
+	}
+	if !slices.Equal(cols, []vt.Color{pal.Border, pal.Emerald}) {
+		t.Fatalf("broken task.lanes fallback colors = %v, want [Border Emerald]", cols)
+	}
+}

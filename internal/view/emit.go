@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"bright/internal/domain"
 	"bright/internal/vt"
 )
 
@@ -13,6 +14,7 @@ import (
 type build struct {
 	head, rows []row
 	sections   []header
+	dots       []domain.DotSpec
 	cur, loose int // the open section and the open untitled one, or -1
 }
 
@@ -61,6 +63,14 @@ func (n node) emit(b *binder, it item, out *build) {
 	case "section":
 		n.section(b, it, out)
 	case "count", "spots":
+		sec := place(out)
+		put(out, n.row(b, it, sec), sec)
+	case "dots":
+		if n.repeats {
+			for _, sub := range n.items(b, it) {
+				out.dots = append(out.dots, b.dotSpec(sub))
+			}
+		}
 		sec := place(out)
 		put(out, n.row(b, it, sec), sec)
 	default:
@@ -230,12 +240,41 @@ func (n node) cells(b *binder, it item, lead, gap int) []cell {
 			out = []cell{{kind: "text", text: text, color: b.colour(n.color, "muted", text, it), gap: lead, attrs: n.attrs()}}
 		}
 	case "spots":
-		var marks []string
-		for _, sub := range n.items(b, it) {
-			marks = append(marks, n.label(b, sub))
+		groupGap := gap
+		if n.gap >= 0 {
+			groupGap = n.gap
 		}
-		if len(marks) > 0 {
-			out = []cell{{kind: "spots", marks: marks, gap: lead}}
+		for _, g := range n.groups(b, it) {
+			var marks []spotMark
+			if len(n.parts) > 0 {
+				for _, sub := range g.items {
+					for _, p := range n.parts {
+						if !b.holds(p.when, sub) {
+							continue
+						}
+						status := b.first(p.value, sub)
+						marks = append(marks, spotMark{
+							glyph: b.fill(p.text, sub),
+							color: b.colour(p.color, "spot", status, sub),
+						})
+					}
+				}
+			} else {
+				for _, sub := range g.items {
+					status := b.first(n.value, sub)
+					marks = append(marks, spotMark{
+						glyph: b.fill(n.text, sub),
+						color: b.colour(n.color, "spot", status, sub),
+					})
+				}
+			}
+			if len(marks) > 0 {
+				before := groupGap
+				if len(out) == 0 {
+					before = lead
+				}
+				out = append(out, cell{kind: "spots", marks: marks, gap: before})
+			}
 		}
 	case "text", "badge", "glyph":
 		for _, sub := range n.items(b, it) {
@@ -270,4 +309,24 @@ func (n node) cell(b *binder, it item, gap int) (cell, bool) {
 		kind: n.show, text: text, color: b.colour(n.color, fallback, text, it),
 		width: width, max: n.max, gap: gap, right: n.align == "right", attrs: n.attrs(),
 	}, true
+}
+
+func (b *binder) dotSpec(sub item) domain.DotSpec {
+	if sub.dot != nil {
+		return *sub.dot
+	}
+	icon, color := b.src.Style(sub.rec.Kind)
+	label := sub.rec.Title()
+	if label == "" || label == sub.rec.ID {
+		label = sub.rec.DerivedLabel()
+	}
+	return domain.DotSpec{
+		Ref:    sub.rec.Ref(),
+		Kind:   sub.rec.Kind,
+		Glyph:  cmp.Or(sub.rec.StringProp("icon"), icon, "◆"),
+		Color:  cmp.Or(sub.rec.StringProp("color"), color, "cyan"),
+		Status: cmp.Or(sub.rec.StringProp("status"), sub.rec.StringProp("runStatus"), sub.rec.StringProp("state")),
+		Label:  label,
+		Edge:   sub.vars["edge"],
+	}
 }

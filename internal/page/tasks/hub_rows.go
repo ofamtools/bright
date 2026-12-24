@@ -229,8 +229,8 @@ func joinParts(parts ...string) string {
 
 func (v rowView) laneLines(r domain.Record) []hubLine {
 	pal, prop := v.pal, r.StringProp
-	st, child := laneStatus(r), prop("parentId") != ""
-	steps := parseStepLogs(r)
+	st, child := domain.LaneStatus(r), prop("parentId") != ""
+	steps := domain.ParseStepLogs(r)
 	head := hubLine{
 		prefix: "∥ ", prefixCol: pal.Cyan, prefixB: true,
 		text: r.Title(), textCol: pal.Text, textAttr: vt.AttrBold,

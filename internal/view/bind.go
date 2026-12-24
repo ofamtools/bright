@@ -20,6 +20,7 @@ type item struct {
 	prop   string
 	open   domain.Ref
 	change *domain.ChangeSet
+	dot    *domain.DotSpec
 }
 
 // group is one batch of items from an `each`. A section makes one section of each.
@@ -35,17 +36,28 @@ type binder struct {
 	root        domain.Record
 	schemas     map[string]domain.NounSchema
 	graph       *page.Graph
+	laneIdx     *domain.LaneIndex
+	cache       *Cache
 	using       []string
 	builtinOnly bool
 	err         error
 }
 
 func newBinder(src Source, facts domain.Facts, rec domain.Record, builtinOnly bool) *binder {
-	b := &binder{src: src, facts: facts, root: rec, builtinOnly: builtinOnly, schemas: map[string]domain.NounSchema{}}
-	for _, sc := range src.Schemas() {
-		b.schemas[sc.Kind] = sc
+	return newCachedBinder(src, facts, rec, builtinOnly, nil)
+}
+
+func newCachedBinder(src Source, facts domain.Facts, rec domain.Record, builtinOnly bool, cache *Cache) *binder {
+	var schemas map[string]domain.NounSchema
+	if cache != nil {
+		schemas = cache.schemaMap(src)
+	} else {
+		schemas = map[string]domain.NounSchema{}
+		for _, sc := range src.Schemas() {
+			schemas[sc.Kind] = sc
+		}
 	}
-	return b
+	return &binder{src: src, facts: facts, root: rec, builtinOnly: builtinOnly, schemas: schemas, cache: cache}
 }
 
 func (b *binder) whole() item    { return item{rec: b.root} }
@@ -69,6 +81,14 @@ func (b *binder) enter(id, from string) (node, bool) {
 	b.using = append(b.using, id)
 	if from == "" {
 		return node{}, true // the view being bound
+	}
+	if b.cache != nil {
+		v, err := b.cache.parse(b.src, id, b.builtinOnly)
+		if err != nil {
+			b.fail("%s: %w", from, err)
+			return node{}, false
+		}
+		return v.rootNode(), true
 	}
 	rec, ok := lookup(b.src, id, b.builtinOnly)
 	if !ok {
@@ -213,32 +233,75 @@ func (b *binder) fill(text string, it item) string {
 }
 
 // holds evaluates a node's `when` with the key bindings' own evaluator. Names it does not
-// know are the record's properties, the item's @names, and focused.
+// know are the record's properties, the item's @names, and focused. A `{...}` expression
+// on the left of == or != (or standing alone) is expanded as a value before comparison.
 func (b *binder) holds(when string, it item) bool {
 	if strings.TrimSpace(when) == "" {
 		return true
 	}
-	facts := b.facts
-	facts.Extra = maps.Clone(b.facts.Extra)
-	if facts.Extra == nil {
-		facts.Extra = map[string]string{}
+	var facts domain.Facts
+	factsBuilt := false
+	ensureFacts := func() domain.Facts {
+		if factsBuilt {
+			return facts
+		}
+		facts = b.facts
+		facts.Extra = maps.Clone(b.facts.Extra)
+		if facts.Extra == nil {
+			facts.Extra = map[string]string{}
+		}
+		for name := range it.rec.Props {
+			facts.Extra[name] = plain(it.rec, name)
+		}
+		facts.Extra["id"], facts.Extra["kind"] = it.rec.ID, it.rec.Kind
+		for name, v := range it.vars {
+			facts.Extra["@"+name] = v
+		}
+		if b.facts.HasFocus && b.facts.FocusedKind == it.rec.Kind && b.facts.FocusedID == it.rec.ID {
+			facts.Extra["focused"] = "true"
+		}
+		factsBuilt = true
+		return facts
 	}
-	for name := range it.rec.Props {
-		facts.Extra[name] = plain(it.rec, name)
+	for _, raw := range strings.Split(when, "&&") {
+		c := strings.TrimSpace(raw)
+		if c == "" {
+			continue
+		}
+		if lhs, rhs, ok := strings.Cut(c, "!="); ok && strings.Contains(lhs, "{") {
+			if strings.TrimSpace(b.fill(lhs, it)) == strings.TrimSpace(b.fill(rhs, it)) {
+				return false
+			}
+			continue
+		}
+		if lhs, rhs, ok := strings.Cut(c, "=="); ok && strings.Contains(lhs, "{") {
+			if strings.TrimSpace(b.fill(lhs, it)) != strings.TrimSpace(b.fill(rhs, it)) {
+				return false
+			}
+			continue
+		}
+		if !strings.Contains(c, "!=") && !strings.Contains(c, "==") && strings.Contains(c, "{") {
+			neg := false
+			expr := c
+			if strings.HasPrefix(expr, "!") {
+				neg = true
+				expr = strings.TrimSpace(expr[1:])
+			}
+			val := strings.TrimSpace(b.fill(expr, it)) != ""
+			if neg {
+				val = !val
+			}
+			if !val {
+				return false
+			}
+			continue
+		}
+		filled := strings.ReplaceAll(b.fill(c, it), "&&", "& &")
+		if !keymap.EvalWhen(filled, ensureFacts()) {
+			return false
+		}
 	}
-	facts.Extra["id"], facts.Extra["kind"] = it.rec.ID, it.rec.Kind
-	for name, v := range it.vars {
-		facts.Extra["@"+name] = v
-	}
-	if b.facts.HasFocus && b.facts.FocusedKind == it.rec.Kind && b.facts.FocusedID == it.rec.ID {
-		facts.Extra["focused"] = "true"
-	}
-	// A filled-in value must not read as a second clause.
-	clauses := strings.Split(when, "&&")
-	for i, c := range clauses {
-		clauses[i] = strings.ReplaceAll(b.fill(c, it), "&&", "& &")
-	}
-	return keymap.EvalWhen(strings.Join(clauses, "&&"), facts)
+	return true
 }
 
 // colour turns a style's color into the name of a palette colour: `noun` is the colour of

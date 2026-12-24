@@ -57,3 +57,60 @@ func TestSeedingKeepsEditedViews(t *testing.T) {
 		t.Errorf("noun:task views.show = %q, want the owner's record.show", got)
 	}
 }
+
+// Existing stores that already seeded nouns and customized a noun's show view must gain
+// newly added nounDefault views (task.dots, task.lanes) on upgrade without losing the
+// owner's show choice, and subsequent seeds must keep any owner change to dots.
+func TestSeedViewsUpgradesExistingStoreWithoutLosingChoices(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := SeedDefaults(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a pre-step-2 database: owner chose record.show for tasks, and task.dots /
+	// task.lanes do not exist yet.
+	if _, err := st.Patch(ctx, domain.Ref{Kind: "noun", ID: "task"}, map[string]any{
+		"views": map[string]any{"show": "record.show"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"record.dots", "task.dots", "task.lanes"} {
+		if err := st.Delete(ctx, domain.Ref{Kind: "view", ID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := SeedDefaults(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	noun, err := st.Get(ctx, domain.Ref{Kind: "noun", ID: "task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	views := noun.NounSchema().Views
+	if views["show"] != "record.show" || views["dots"] != "task.dots" || views["lanes"] != "task.lanes" {
+		t.Fatalf("noun:task views after upgrade = %v, want show=record.show dots=task.dots lanes=task.lanes", views)
+	}
+
+	// Once task.dots is installed, an owner choice for dots survives future SeedDefaults runs.
+	if _, err := st.Patch(ctx, noun.Ref(), map[string]any{
+		"views": map[string]any{"show": "record.show", "dots": "record.dots", "lanes": "task.lanes"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedDefaults(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	noun, err = st.Get(ctx, domain.Ref{Kind: "noun", ID: "task"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := noun.NounSchema().Views["dots"]; got != "record.dots" {
+		t.Fatalf("owner's dots choice overwritten to %q", got)
+	}
+}

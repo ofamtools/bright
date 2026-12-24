@@ -9,14 +9,27 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/render"
+	"bright/internal/vt"
 )
 
-// fake is a Source with a few stored views and tasks.
-type fake struct{ views, tasks []domain.Record }
+// fake is a Source with a few stored views, tasks, lanes and links.
+type fake struct {
+	views, tasks, lanes []domain.Record
+	schemas             []domain.NounSchema
+	links               []Link
+	viewReads           *int
+}
 
 func (f fake) Records(kind string) iter.Seq[domain.Record] {
-	if kind == "view" {
+	switch kind {
+	case "view":
+		if f.viewReads != nil {
+			*f.viewReads++
+		}
 		return slices.Values(f.views)
+	case "lane":
+		return slices.Values(f.lanes)
 	}
 	return slices.Values([]domain.Record(nil))
 }
@@ -27,12 +40,13 @@ func (f fake) Find(kind, _ string) []domain.Record {
 	return nil
 }
 func (f fake) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }
-func (f fake) Schemas() []domain.NounSchema            { return nil }
+func (f fake) Schemas() []domain.NounSchema            { return f.schemas }
 func (f fake) Style(string) (string, string)           { return "◆", "cyan" }
 func (f fake) Label(ref domain.Ref) string             { return ref.ID }
 func (f fake) Projects(domain.Ref) []domain.Record     { return nil }
 func (f fake) Graph(domain.Ref, int) page.Graph        { return page.Graph{} }
 func (f fake) Flag(_ string, fallback bool) bool       { return fallback }
+func (f fake) Links(domain.Record) []Link              { return f.links }
 
 func stored(id string, layout any) domain.Record {
 	return domain.Record{Kind: "view", ID: id, Props: map[string]any{"layout": layout}}
@@ -143,9 +157,100 @@ func TestBrokenViewsFallBackAndSayWhy(t *testing.T) {
 // Every built-in view parses, and binds for a record of a noun it was not made for.
 func TestBuiltinsDrawAnyRecord(t *testing.T) {
 	rec := domain.Record{Kind: "widget", ID: "w1", Props: map[string]any{"name": "A widget"}}
-	for _, id := range []string{"record.show", "record.hero", "record.details", "task.show"} {
+	for _, id := range []string{"record.show", "record.hero", "record.details", "task.show", "record.dots", "task.dots", "task.lanes"} {
 		if b := For(fake{}, rec, "show", id, domain.Facts{}); b.Problem() != "" || b.View() != id {
 			t.Errorf("%s: drew %q, problem %q", id, b.View(), b.Problem())
 		}
+	}
+}
+
+func TestChooseFallbackDotsAndLanes(t *testing.T) {
+	// Choose falls back to record.<shape> when that view exists, without any noun switch.
+	src := fake{schemas: []domain.NounSchema{{Kind: "task", Views: map[string]string{"dots": "task.dots"}}}}
+	if got := Choose(src, "widget", "dots", ""); got != "record.dots" {
+		t.Fatalf("Choose(widget, dots) = %q, want record.dots", got)
+	}
+	if got := Choose(src, "task", "dots", ""); got != "task.dots" {
+		t.Fatalf("Choose(task, dots) = %q, want task.dots", got)
+	}
+	if got := Choose(src, "widget", "unknown", ""); got != Generic {
+		t.Fatalf("Choose(widget, unknown) = %q, want %s", got, Generic)
+	}
+
+	// record.dots drops harnesses, turns and ended panes, while keeping live panes and other links;
+	// task.dots also drops the task's own subtasks while keeping its parent task.
+	owner := domain.Record{Kind: "task", ID: "t1", Props: map[string]any{"title": "Owner", "parentId": "t0"}}
+	mkLink := func(kind, id string, live bool, props map[string]any) Link {
+		r := domain.Record{Kind: kind, ID: id, Props: props}
+		return Link{Spec: domain.DotSpec{Ref: r.Ref(), Kind: kind, Label: id}, Record: r, Live: live}
+	}
+	reads := 0
+	src = fake{
+		schemas:   []domain.NounSchema{{Kind: "task", Views: map[string]string{"dots": "task.dots"}}},
+		viewReads: &reads,
+		links: []Link{
+			mkLink("pr", "pr-1", false, nil),
+			mkLink("harness", "claude", false, nil),
+			mkLink("turn", "turn-1", false, nil),
+			mkLink("pane", "pane-dead", false, map[string]any{"alive": false}),
+			mkLink("pane", "pane-live", true, map[string]any{"alive": true}),
+			mkLink("task", "t-sub", false, map[string]any{"parentId": "t1"}),
+			mkLink("task", "t0", false, nil),
+		},
+	}
+	ids := func(dots []domain.DotSpec) []string {
+		out := make([]string, len(dots))
+		for i, d := range dots {
+			out[i] = d.Ref.ID
+		}
+		return out
+	}
+	if got := ids(For(src, owner, "dots", "record.dots", domain.Facts{}).Dots()); !slices.Equal(got, []string{"pr-1", "pane-live", "t-sub", "t0"}) {
+		t.Fatalf("record.dots kept %v, want [pr-1 pane-live t-sub t0]", got)
+	}
+	if got := ids(For(src, owner, "dots", "", domain.Facts{}).Dots()); !slices.Equal(got, []string{"pr-1", "pane-live", "t0"}) {
+		t.Fatalf("task.dots kept %v, want [pr-1 pane-live t0]", got)
+	}
+
+	// Cache reads views only once per epoch across repeated binds.
+	var cache Cache
+	reads = 0
+	for range 5 {
+		if got := ids(cache.For(1, src, owner, "dots", "", domain.Facts{}).Dots()); len(got) != 3 {
+			t.Fatalf("cached bind kept %v, want 3 dots", got)
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("Cache read views %d times in one epoch, want 1", reads)
+	}
+
+	// task.lanes draws own lanes in spot colours, other lanes in border, and omits depth >= 2.
+	t0 := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	lane := func(id string, sec int, props map[string]any) domain.Record {
+		return domain.Record{Kind: "lane", ID: id, CreatedAt: t0.Add(time.Duration(sec) * time.Second), Props: props}
+	}
+	laneSrc := fake{lanes: []domain.Record{
+		lane("l-root", 0, map[string]any{"laneStatus": "running", "taskId": "other"}),
+		lane("l-sub", 1, map[string]any{"laneStatus": "done", "parentId": "l-root", "taskId": "t1"}),
+		lane("l-plan", 2, map[string]any{"laneStatus": "planned", "parentId": "l-root"}),
+		lane("l-grand", 3, map[string]any{"laneStatus": "review", "parentId": "l-sub", "taskId": "t1"}),
+	}}
+	b := For(laneSrc, owner, "lanes", "task.lanes", domain.Facts{})
+	if b.Empty() || b.Problem() != "" {
+		t.Fatalf("task.lanes bound empty=%v problem=%q", b.Empty(), b.Problem())
+	}
+	pal := render.DefaultPalette()
+	scr := render.NewScreen(10, 1)
+	scr.BeginFrame(pal.Bg)
+	b.DrawInline(scr, 0, 0, 10, pal, pal.Bg)
+	wantCols := []vt.Color{pal.Border, pal.Emerald, pal.Border}
+	for i, want := range wantCols {
+		c := scr.CellAt(i, 0)
+		if c.Rune != '▪' || c.FG != want {
+			t.Errorf("spot %d = (%q, %x), want ('▪', %x)", i, c.Rune, uint32(c.FG), uint32(want))
+		}
+	}
+	if c := scr.CellAt(3, 0); c.Rune == '▪' || c.Rune == '▫' {
+		t.Errorf("depth-2 lane should be omitted, got cell 3 = %q", c.Rune)
 	}
 }
