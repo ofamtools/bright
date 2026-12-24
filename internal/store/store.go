@@ -162,6 +162,8 @@ CREATE TABLE IF NOT EXISTS events (
 	ref_id       TEXT NOT NULL,
 	payload_json TEXT NOT NULL DEFAULT '{}'
 );
+CREATE INDEX IF NOT EXISTS idx_events_ref ON events(ref_kind, ref_id, seq);
+CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record.undone';
 `
 	if _, err := s.db.Exec(ddl); err != nil {
 		return fmt.Errorf("init schema: %w", err)

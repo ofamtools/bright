@@ -15,6 +15,14 @@ import (
 	"bright/internal/domain"
 )
 
+const (
+	recordHistoryQuery = `SELECT seq, ts, kind, ref_kind, ref_id, payload_json
+		 FROM events
+		 WHERE ref_kind = ? AND ref_id = ? AND kind IN ('record.created', 'record.updated', 'record.deleted')
+		 ORDER BY seq DESC`
+	undoneSeqsQuery = `SELECT payload_json FROM events WHERE kind = 'record.undone'`
+)
+
 // RecordHistory returns newest-first change sets for a single record, including
 // per-field diffs and whether each change set has already been undone in the ledger.
 func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([]domain.ChangeSet, error) {
@@ -38,13 +46,7 @@ func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([
 		return nil, err
 	}
 
-	rows, err := db.QueryContext(ctx,
-		`SELECT seq, ts, kind, ref_kind, ref_id, payload_json
-		 FROM events
-		 WHERE ref_kind = ? AND ref_id = ? AND kind IN ('record.created', 'record.updated', 'record.deleted')
-		 ORDER BY seq DESC`,
-		ref.Kind, ref.ID,
-	)
+	rows, err := db.QueryContext(ctx, recordHistoryQuery, ref.Kind, ref.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +173,7 @@ func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 }
 
 func loadUndoneSeqsLocked(ctx context.Context, db *sql.DB) (map[int64]bool, error) {
-	rows, err := db.QueryContext(ctx, `SELECT payload_json FROM events WHERE kind = 'record.undone'`)
+	rows, err := db.QueryContext(ctx, undoneSeqsQuery)
 	if err != nil {
 		return nil, err
 	}
