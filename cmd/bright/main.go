@@ -127,6 +127,7 @@ func run(args []string) error {
 
 		if demo || local {
 			localMux := mux.New(nil)
+			localMux.SetPaneIDSource(st.NewPaneID)
 			m = localMux
 			pipe = pipeline.NewEngine(st, localMux, nil)
 			sched = scheduler.NewEngine(st, nil)
@@ -141,6 +142,7 @@ func run(args []string) error {
 			if derr != nil {
 				// Graceful fallback if daemon socket cannot be bound (e.g. restricted sandbox).
 				localMux := mux.New(nil)
+				localMux.SetPaneIDSource(st.NewPaneID)
 				m = localMux
 				pipe = pipeline.NewEngine(st, localMux, nil)
 				sched = scheduler.NewEngine(st, nil)
@@ -473,6 +475,7 @@ func runWebCommand(ctx context.Context, dbPath, sockPath string, args []string) 
 			pipe = dc
 		} else {
 			localMux := mux.New(nil)
+			localMux.SetPaneIDSource(st.NewPaneID)
 			defer localMux.StopAll()
 			m = localMux
 			pipe = pipeline.NewEngine(st, localMux, nil)

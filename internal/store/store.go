@@ -2,9 +2,7 @@ package store
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -183,7 +181,14 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		return domain.Record{}, errors.New("kind is required")
 	}
 	if strings.TrimSpace(id) == "" {
-		id = generateID(kind)
+		if kind == "pane" {
+			var err error
+			if id, err = s.NewPaneID(ctx); err != nil {
+				return domain.Record{}, err
+			}
+		} else {
+			id = domain.NewID(kind)
+		}
 	}
 	cleanProps := make(map[string]any, len(props))
 	maps.Copy(cleanProps, props)
@@ -1436,14 +1441,4 @@ func decodeRecord(kind, id, raw, createdStr, updatedStr string, ep int64) (domai
 		UpdatedAt: updatedAt,
 		Epoch:     ep,
 	}, nil
-}
-
-func generateID(kind string) string {
-	var b [4]byte
-	_, _ = rand.Read(b[:])
-	prefix := kind
-	if len(prefix) > 4 {
-		prefix = prefix[:4]
-	}
-	return prefix + "-" + hex.EncodeToString(b[:])
 }

@@ -109,6 +109,8 @@ type Multiplexer struct {
 	mu            sync.RWMutex
 	panes         map[string]*paneSession
 	order         []string
+	claimed       map[string]bool // every pane ID handed out or given, never reused
+	idSource      PaneIDSource
 	onDirty       func(paneID string)
 	onStateChange StateChangeFunc
 	stopCh        chan struct{}
@@ -119,9 +121,11 @@ type Multiplexer struct {
 // produces output or changes lifecycle state.
 func New(onDirty func(paneID string)) *Multiplexer {
 	m := &Multiplexer{
-		panes:   make(map[string]*paneSession),
-		onDirty: onDirty,
-		stopCh:  make(chan struct{}),
+		panes:    make(map[string]*paneSession),
+		claimed:  make(map[string]bool),
+		idSource: randomPaneID,
+		onDirty:  onDirty,
+		stopCh:   make(chan struct{}),
 	}
 	go m.monitorLoop()
 	return m
@@ -144,9 +148,6 @@ func (m *Multiplexer) SetStateChangeCallback(fn StateChangeFunc) {
 
 // Spawn launches a new live PTY process managed by the multiplexer.
 func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
-	if strings.TrimSpace(opts.ID) == "" {
-		opts.ID = fmt.Sprintf("pane-%d", time.Now().UnixNano()%100000)
-	}
 	if opts.Cols < 20 {
 		opts.Cols = 100
 	}
@@ -175,6 +176,11 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if err := domain.CheckCwd(opts.Cwd); err != nil {
 		return PaneInfo{}, err
 	}
+	id, err := m.claimPaneID(opts.ID)
+	if err != nil {
+		return PaneInfo{}, err
+	}
+	opts.ID = id
 
 	bin, args := h.BuildCommand(opts.Command, opts.InitialPrompt)
 	cmdStr := bin

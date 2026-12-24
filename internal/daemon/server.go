@@ -61,6 +61,7 @@ type Server struct {
 func NewServer(st *store.Store, sockPath string) *Server {
 	cat := catalog.NewDefault()
 	m := mux.New(nil)
+	m.SetPaneIDSource(st.NewPaneID)
 	pipe := pipeline.NewEngine(st, m, nil)
 	sched := scheduler.NewEngine(st, nil)
 	disp := dispatch.New(st, cat, m, pipe)
