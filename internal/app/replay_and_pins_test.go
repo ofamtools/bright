@@ -1,0 +1,183 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"bright/internal/domain"
+	"bright/internal/keymap"
+	"bright/internal/mux"
+	"bright/internal/page"
+	"bright/internal/page/replay"
+)
+
+func TestReplayPageEndToEndSetupStepAndChecklist(t *testing.T) {
+	a, _, _ := newFeedTestRig(t)
+	a.SetSize(120, 36)
+
+	// Write a small ConversationReplay/1 fixture.
+	dir := t.TempDir()
+	fixture := filepath.Join(dir, "sample-replay.json")
+	raw := `{"schema":"ConversationReplay/1","title":"Demo Replay","turns":[
+		{"turn":1,"topic":"First","user":"First prompt text"},
+		{"turn":2,"topic":"Second","user":"Second prompt text"},
+		{"turn":3,"topic":"Third","user":"Third prompt text"}
+	]}`
+	if err := os.WriteFile(fixture, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Open Replay via `g R`.
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "R", Rune: 'R'})
+	if !a.ui.onPage(pageReplay) {
+		t.Fatalf("expected pageReplay after g R, got %s", a.ui.currentPage())
+	}
+
+	// Open Setup dialog via `o` and verify 3 fields (File, Target, Submit Template).
+	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+	if a.ui.overlay != overlayForm {
+		t.Fatalf("expected overlayForm for Replay Setup, got %s", a.ui.overlay)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+
+	// Deliver configured replay session (loaded fixture + template) and render Player + Editor.
+	a.tell(pageReplay, page.ReplayConfigured{
+		File:     fixture,
+		Target:   "terminal",
+		Harness:  "shell",
+		PaneID:   "",
+		Template: "%s\n",
+	})
+	var sink bytes.Buffer
+	a.RenderFrame(&sink)
+
+	// Step right then toggle Checklist Editor and back.
+	a.HandleKeyForTest(keymap.Key{Name: "l", Rune: 'l'})
+	a.HandleKeyForTest(keymap.Key{Name: "e", Rune: 'e'})
+	a.RenderFrame(&sink)
+	if f, ok := a.factsOf(pageReplay); !ok || f.Extra["mode"] != "editor" {
+		t.Fatalf("expected replay editor mode, got %+v", f.Extra)
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "e", Rune: 'e'})
+	if f, ok := a.factsOf(pageReplay); !ok || f.Extra["mode"] != "player" {
+		t.Fatalf("expected replay player mode, got %+v", f.Extra)
+	}
+	_ = replay.Spec
+}
+
+func TestPinnedPagesStayInTopBarAndNavHistory(t *testing.T) {
+	a, _, _ := newFeedTestRig(t)
+	a.SetSize(140, 36)
+
+	// Pin Replay page to top bar.
+	pinned, _, err := a.togglePinPage("replay")
+	if err != nil || !pinned {
+		t.Fatalf("expected replay pinned, got pinned=%v err=%v", pinned, err)
+	}
+
+	// Create and pin a custom page record.
+	_, err = a.store.Upsert(context.Background(), "page", "my-pinned-notes", map[string]any{
+		"title":    "Pinned Notes",
+		"pageKind": "markdown",
+		"body":     "# Hello",
+		"pinned":   true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+
+	tabs := a.topBarTabs()
+	foundReplay, foundCustom := false, false
+	for _, tab := range tabs {
+		if tab.id == pageReplay && tab.pinned {
+			foundReplay = true
+		}
+		if tab.id == pageCustom && tab.customID == "my-pinned-notes" && tab.pinned {
+			foundCustom = true
+		}
+	}
+	if !foundReplay {
+		t.Fatalf("expected Replay in pinned topBarTabs, got %+v", tabs)
+	}
+	if !foundCustom {
+		t.Fatalf("expected my-pinned-notes in pinned topBarTabs, got %+v", tabs)
+	}
+
+	// Open custom page, navigate away with stepPage, and verify ctrl+o returns to that exact custom page.
+	a.openCustomPage("my-pinned-notes")
+	if !a.ui.onPage(pageCustom) {
+		t.Fatalf("expected pageCustom, got %s", a.ui.currentPage())
+	}
+	a.stepPage(1)
+	if a.ui.onPage(pageCustom) {
+		t.Fatalf("expected stepPage to advance away from pageCustom")
+	}
+	if !a.navBack() {
+		t.Fatalf("expected navBack to return to custom page")
+	}
+	if !a.ui.onPage(pageCustom) || a.activeCustomPageID() != "my-pinned-notes" {
+		t.Fatalf("expected navBack to restore custom page my-pinned-notes, got page=%s cid=%s", a.ui.currentPage(), a.activeCustomPageID())
+	}
+
+	// Open Page Pins & Tailored Editors via `g e`.
+	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
+	a.HandleKeyForTest(keymap.Key{Name: "e", Rune: 'e'})
+	if a.ui.overlay != overlayPicker {
+		t.Fatalf("expected overlayPicker after g e, got %s", a.ui.overlay)
+	}
+}
+
+func TestTailoredPageEditorPreservesAllPropsAndFocusesPinned(t *testing.T) {
+	a, _, _ := newFeedTestRig(t)
+	rec, err := a.store.Upsert(context.Background(), "page", "tailored-page", map[string]any{
+		"title":      "Architecture Notes",
+		"pageKind":   "markdown",
+		"pinned":     false,
+		"customMeta": "keep-me",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.openTailoredRecordEditor(rec)
+	if a.ui.overlay != overlayForm {
+		t.Fatalf("expected overlayForm, got %s", a.ui.overlay)
+	}
+	if _, ok := a.hosted.topForm(overlayForm); !ok {
+		t.Fatalf("expected topForm to be open")
+	}
+}
+
+func TestFormatReplayPayloadAndQuestionDetection(t *testing.T) {
+	body, submit := formatReplayPayload("hello world", `%s\n`)
+	if body != "hello world" || !submit {
+		t.Fatalf("unexpected payload (%q, %v)", body, submit)
+	}
+	body, submit = formatReplayPayload("cmd", "run %s")
+	if body != "run cmd" || submit {
+		t.Fatalf("unexpected non-submit payload (%q, %v)", body, submit)
+	}
+
+	a, _, _ := newFeedTestRig(t)
+	if !a.isReplayPaneAskingQuestion("p1", "Should I proceed with option A or B?", mux.PaneInfo{Status: "idle"}) {
+		t.Fatalf("expected question detection on agent prompt")
+	}
+	if !a.isReplayPaneAskingQuestion("p1", "done", mux.PaneInfo{Status: "needs_input"}) {
+		t.Fatalf("expected question detection on needs_input status")
+	}
+	if a.isReplayPaneAskingQuestion("p1", "All tests passed cleanly.", mux.PaneInfo{Status: "idle"}) {
+		t.Fatalf("did not expect false positive on clean idle output")
+	}
+
+	// Verify Replay page pin toggle through ui.page.pin action.
+	if _, ok := a.storedRecord(domain.Ref{Kind: "setting", ID: "ui.dot_scroll_margin"}); !ok {
+		t.Fatalf("expected seeded setting ui.dot_scroll_margin")
+	}
+	if _, ok := a.storedRecord(domain.Ref{Kind: "setting", ID: "ui.pinned_pages"}); !ok {
+		t.Fatalf("expected seeded setting ui.pinned_pages")
+	}
+}

@@ -7,20 +7,28 @@ import (
 	"bright/internal/store"
 )
 
-// recordFinder keeps the records of the last query, because a page asks for the same ones
-// several times per frame.
+type findKey struct {
+	kind     string
+	search   string
+	archived bool
+}
+
+// recordFinder keeps query results until forget is called, because a page asks for the
+// same record lists several times per frame across multiple sections.
 type recordFinder struct {
-	query  domain.Query
-	rows   []domain.Record
-	loaded bool
+	cache map[findKey][]domain.Record
 }
 
 // find lists a noun's records. Nouns that set bright up come in ID order.
 func (f *recordFinder) find(st *store.Store, kind, search string, archived bool) []domain.Record {
-	q := domain.Query{Kind: kind, Search: search, IncludeArchived: archived}
-	if f.loaded && f.query.Kind == kind && f.query.Search == search && f.query.IncludeArchived == archived {
-		return f.rows
+	key := findKey{kind: kind, search: search, archived: archived}
+	if rows, ok := f.cache[key]; ok {
+		return rows
 	}
+	if st == nil {
+		return nil
+	}
+	q := domain.Query{Kind: kind, Search: search, IncludeArchived: archived}
 	if search == "" {
 		switch kind {
 		case "binding", "mode", "setting", "theme", "profile", "harness", "noun", "tag":
@@ -31,12 +39,15 @@ func (f *recordFinder) find(st *store.Store, kind, search string, archived bool)
 	if kind == "binding" && search == "" {
 		sortBindings(rows)
 	}
-	f.query, f.rows, f.loaded = q, rows, true
+	if f.cache == nil {
+		f.cache = map[findKey][]domain.Record{}
+	}
+	f.cache[key] = rows
 	return rows
 }
 
 // forget makes the next find read the store again.
-func (f *recordFinder) forget() { *f = recordFinder{} }
+func (f *recordFinder) forget() { f.cache = nil }
 
 func (a *App) findRecords(kind, search string) []domain.Record {
 	return a.found.find(a.store, kind, search, a.settingBool("ui.show_archived", false))

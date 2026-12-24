@@ -1250,7 +1250,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "prototypes"}}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "prototypes", "files", "replay", "today", "schedules"}}},
 		},
 		{
 			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",
@@ -1732,6 +1732,22 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.files", Noun: "ui", Verb: "files_page",
 			Title: "Open File Picker Prototypes", Description: "Open the Files page with five live-switchable file picker prototypes (Miller, Telescope, Tree, Commander, Grid) that carry directory, selection, marks, and filter state across switches.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g f", ShortLabel: "files",
+		},
+		{
+			ID: "ui.page.replay", Noun: "ui", Verb: "replay_page",
+			Title: "Open Replay Player & Editor", Description: "Open the Replay page with the dot-stepper prompt player, checklist editor, live terminal/agent target, auto-play on idle, and full output capture.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g R", ShortLabel: "replay",
+		},
+		{
+			ID: "ui.page.pin", Noun: "ui", Verb: "pin_page",
+			Title: "Pin or unpin page to top bar", Description: "Pin or unpin the active page (or specified page token) permanently in the top navigation bar so it never disappears.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g b", ShortLabel: "pin page",
+			Params: []ParamSpec{{Name: "page", Type: "string", Description: "Optional page token (replay, files, today, schedules, or page:<id>; defaults to active page)"}},
+		},
+		{
+			ID: "ui.page.pins", Noun: "ui", Verb: "pin_editor",
+			Title: "Open Page Pin & Tailored Editors", Description: "Open the tailored Page Pin & Noun Editor to pin pages to the top bar and edit custom pages or noun records directly without going through Data or Show.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g e", ShortLabel: "page editor",
 		},
 		{
 			ID: "ui.nav.back", Noun: "ui", Verb: "nav_back",

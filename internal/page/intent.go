@@ -81,18 +81,46 @@ type Finished struct {
 // Created reports a record created by an InsertTask effect.
 type Created struct{ Record domain.Record }
 
-func (Command) intent()    {}
-func (Select) intent()     {}
-func (Column) intent()     {}
-func (Window) intent()     {}
-func (Show) intent()       {}
-func (ShowChange) intent() {}
-func (OpenRecord) intent() {}
-func (Undone) intent()     {}
-func (Type) intent()       {}
-func (Edit) intent()       {}
-func (Caret) intent()      {}
-func (Settle) intent()     {}
-func (Finished) intent()   {}
-func (Created) intent()    {}
-func (Search) intent()     {}
+// ReplayConfigured delivers the chosen replay setup (optional file, target pane/harness, submit template).
+type ReplayConfigured struct {
+	File     string
+	Target   string
+	Harness  string
+	PaneID   string
+	Template string
+}
+
+// ReplayStepEdited delivers the tweaked prompt text for StepIdx from the step editor modal.
+type ReplayStepEdited struct {
+	StepIdx int
+	Prompt  string
+}
+
+// ReplayPaneEvent reports a live replay pane's status and full captured output delta since submit.
+type ReplayPaneEvent struct {
+	Pane           string
+	Status         string // running, idle, needs_input, exited
+	AskingQuestion bool
+	Output         string
+	StepIdx        int
+	ManualCapture  bool
+}
+
+func (Command) intent()          {}
+func (Select) intent()           {}
+func (Column) intent()           {}
+func (Window) intent()           {}
+func (Show) intent()             {}
+func (ShowChange) intent()       {}
+func (OpenRecord) intent()       {}
+func (Undone) intent()           {}
+func (Type) intent()             {}
+func (Edit) intent()             {}
+func (Caret) intent()            {}
+func (Settle) intent()           {}
+func (Finished) intent()         {}
+func (Created) intent()          {}
+func (Search) intent()           {}
+func (ReplayConfigured) intent() {}
+func (ReplayStepEdited) intent() {}
+func (ReplayPaneEvent) intent()  {}

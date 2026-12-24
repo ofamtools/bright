@@ -66,6 +66,7 @@ type App struct {
 	about       *aboutState
 	copyMode    *copyModeState
 	terms       *termViewportState
+	replay      *replayHost
 	summarizer  *summaryDebouncer
 	localWebSrv *web.Server
 	demo        bool
@@ -118,6 +119,7 @@ func New(opts Options) *App {
 		reads:       newPageReads(opts.Store),
 		about:       newAboutState(),
 		terms:       newTermViewportState(),
+		replay:      newReplayHost(),
 		demo:        opts.Demo,
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),
@@ -388,6 +390,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	start := time.Now()
 	a.refreshCacheIfNeeded()
 	a.reads.forget()
+	a.pollReplayPane()
 	a.settleReply()
 	a.syncFocusedDots()
 
@@ -451,20 +454,50 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	x := 1
 	x = a.screen.DrawBadge(x, 0, sw, "bright", pal.Bg, pal.Accent, true) + 1
 
-	for _, p := range pageOrder {
-		label := a.topTabLabel(p.num, p.label, p.id == a.ui.page, sw)
-		if p.id == a.ui.page {
-			x = a.screen.DrawBadge(x, 0, sw-28, label, pal.Bg, pal.Accent, true) + 1
+	tabs := a.topBarTabs()
+	activeShown := false
+	for _, tab := range tabs {
+		active := a.isTabActive(tab)
+		if active {
+			activeShown = true
+		}
+		label := tab.label
+		if tab.num != "" {
+			label = a.topTabLabel(tab.num, tab.label, active, sw)
+		}
+		bg := pal.Accent
+		if tab.pinned && tab.color != "" && tab.color != "accent" {
+			bg = pal.SemanticColor(tab.color)
+		}
+		if active {
+			x = a.screen.DrawBadge(x, 0, sw-28, label, pal.Bg, bg, true) + 1
 		} else {
-			x = a.screen.DrawText(x, 0, sw-28-x, label+" ", pal.Muted, pal.Surface, 0) + 1
+			fg := pal.Muted
+			if tab.pinned {
+				fg = pal.TextDim
+			}
+			x = a.screen.DrawText(x, 0, sw-28-x, label+" ", fg, pal.Surface, 0) + 1
 		}
 	}
-	if a.ui.page == pageToday {
-		x = a.screen.DrawBadge(x, 0, sw-28, "☀ Today", pal.Bg, pal.Amber, true) + 1
-	} else if a.ui.page == pageSchedules {
-		x = a.screen.DrawBadge(x, 0, sw-28, "⏱ Schedules", pal.Bg, pal.Cyan, true) + 1
-	} else if f, _ := a.hostedFacts(); f.Badge.Text != "" {
-		x = a.screen.DrawBadge(x, 0, sw-28, f.Badge.Text, pal.Bg, pal.SemanticColor(f.Badge.Color), true) + 1
+	if !activeShown {
+		cur := a.ui.currentPage()
+		if cur == pageToday {
+			x = a.screen.DrawBadge(x, 0, sw-28, "☀ Today", pal.Bg, pal.Amber, true) + 1
+		} else if cur == pageSchedules {
+			x = a.screen.DrawBadge(x, 0, sw-28, "⏱ Schedules", pal.Bg, pal.Cyan, true) + 1
+		} else if cur == pageCustom {
+			title := "Custom Page"
+			if cid := a.activeCustomPageID(); cid != "" {
+				if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: cid}); ok && rec.Title() != "" {
+					title = truncateTitle(rec.Title(), 20)
+				} else {
+					title = truncateTitle(cid, 20)
+				}
+			}
+			x = a.screen.DrawBadge(x, 0, sw-28, "▤ "+title, pal.Bg, pal.Violet, true) + 1
+		} else if f, _ := a.hostedFacts(); f.Badge.Text != "" {
+			x = a.screen.DrawBadge(x, 0, sw-28, f.Badge.Text, pal.Bg, pal.SemanticColor(f.Badge.Color), true) + 1
+		}
 	}
 
 	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
@@ -1012,7 +1045,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.pickRecord()
 			return
 		}
-		a.openRecordForm(rec)
+		a.openTailoredRecordEditor(rec)
 		return
 
 	case "tag.set":
@@ -1831,6 +1864,18 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageFiles)
 			return dispatch.Result{Message: "Page -> File Picker Prototypes"}, true, nil
 		}
+		if target == string(pageReplay) {
+			a.switchPage(pageReplay)
+			return dispatch.Result{Message: "Page -> Replay Player & Editor"}, true, nil
+		}
+		if target == string(pageToday) {
+			a.switchPage(pageToday)
+			return dispatch.Result{Message: "Page -> Today"}, true, nil
+		}
+		if target == string(pageSchedules) {
+			a.switchPage(pageSchedules)
+			return dispatch.Result{Message: "Page -> Schedules"}, true, nil
+		}
 		return dispatch.Result{}, true, fmt.Errorf("unknown page %q", target)
 	case "today.open_page":
 		a.switchPage(pageToday)
@@ -1844,6 +1889,15 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.files":
 		a.switchPage(pageFiles)
 		return dispatch.Result{Message: "Page -> File Picker Prototypes (tab/v/1-5 cycle)"}, true, nil
+	case "ui.page.replay":
+		a.switchPage(pageReplay)
+		return dispatch.Result{Message: "Page -> Replay Player & Checklist Editor (o setup · e checklist)"}, true, nil
+	case "ui.page.pin":
+		_, msg, err := a.togglePinPage(domain.FormatValue(args["page"]))
+		return dispatch.Result{Message: msg}, true, err
+	case "ui.page.pins":
+		a.openPagePinsEditor()
+		return dispatch.Result{Message: "Opened Page Pins & Tailored Editors"}, true, nil
 	case "ui.nav.back":
 		a.navBack()
 		return dispatch.Result{Message: "History back"}, true, nil
@@ -2112,15 +2166,33 @@ func (a *App) switchPage(id pageID) {
 }
 
 func (a *App) stepPage(delta int) {
-	cur := 0
-	for i, p := range pageOrder {
-		if p.id == a.ui.page {
+	tabs := a.topBarTabs()
+	if len(tabs) == 0 {
+		return
+	}
+	cur := -1
+	for i, tab := range tabs {
+		if a.isTabActive(tab) {
 			cur = i
 			break
 		}
 	}
-	next := (cur + delta + len(pageOrder)) % len(pageOrder)
-	a.ui.page = pageOrder[next].id
+	var next int
+	if cur < 0 {
+		if delta >= 0 {
+			next = 0
+		} else {
+			next = len(tabs) - 1
+		}
+	} else {
+		next = (cur + delta + len(tabs)) % len(tabs)
+	}
+	target := tabs[next]
+	if target.id == pageCustom && target.customID != "" {
+		a.openCustomPage(target.customID)
+		return
+	}
+	a.switchPage(target.id)
 }
 
 func (a *App) takeVimCount(def int) int {

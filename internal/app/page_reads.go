@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/store"
 )
 
@@ -15,6 +16,7 @@ type pageReads struct {
 	epoch      int64
 	records    map[domain.Ref]domain.Record
 	lists      map[latestQuery][]domain.Record
+	graphs     map[graphQuery]page.Graph
 	paneLatest map[string]time.Time
 }
 
@@ -23,10 +25,15 @@ type latestQuery struct {
 	limit int
 }
 
+type graphQuery struct {
+	ref   domain.Ref
+	depth int
+}
+
 func newPageReads(st *store.Store) *pageReads { return &pageReads{store: st, epoch: -1} }
 
 // forget makes the next read go to the store, which another process may have written to.
-func (r *pageReads) forget() { r.epoch = -1; r.paneLatest = nil }
+func (r *pageReads) forget() { r.epoch = -1; r.graphs = nil; r.paneLatest = nil }
 
 // fresh drops everything read before the last change. It is false without a store.
 func (r *pageReads) fresh() bool {
@@ -35,10 +42,30 @@ func (r *pageReads) fresh() bool {
 	}
 	if ep := r.store.Epoch(); ep != r.epoch {
 		r.epoch = ep
-		r.records, r.lists = map[domain.Ref]domain.Record{}, map[latestQuery][]domain.Record{}
+		r.records = map[domain.Ref]domain.Record{}
+		r.lists = map[latestQuery][]domain.Record{}
+		r.graphs = map[graphQuery]page.Graph{}
 		r.paneLatest = nil
 	}
 	return true
+}
+
+func (r *pageReads) graph(ref domain.Ref, depth int) (page.Graph, bool) {
+	if !r.fresh() || r.graphs == nil {
+		return page.Graph{}, false
+	}
+	g, ok := r.graphs[graphQuery{ref: ref, depth: depth}]
+	return g, ok
+}
+
+func (r *pageReads) setGraph(ref domain.Ref, depth int, g page.Graph) {
+	if !r.fresh() {
+		return
+	}
+	if r.graphs == nil {
+		r.graphs = map[graphQuery]page.Graph{}
+	}
+	r.graphs[graphQuery{ref: ref, depth: depth}] = g
 }
 
 func (r *pageReads) paneLatestTurn(paneID string) (time.Time, bool) {

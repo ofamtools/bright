@@ -25,6 +25,7 @@ import (
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/questions"
+	"bright/internal/page/replay"
 	"bright/internal/page/schedules"
 	"bright/internal/page/show"
 	"bright/internal/page/tasks"
@@ -66,6 +67,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageCustom:    custom.Spec(),
 		pageDiff:      diff.Spec(),
 		pageFiles:     files.Spec(),
+		pageReplay:    replay.Spec(),
 		pagePipelines: pipelines.Spec(),
 		pageShow:      show.Spec(),
 	} {
@@ -374,6 +376,14 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.insertTaskForPage(p, e)
 		case page.Bound:
 			a.executeBoundAction(e.Action, e.Args)
+		case page.ReplaySetup:
+			a.openReplaySetupDialog(e)
+		case page.ReplaySubmit:
+			a.handleReplaySubmit(e)
+		case page.ReplayEditStep:
+			a.handleReplayEditStep(e)
+		case page.ReplayCapture:
+			a.handleReplayCapture(e)
 		}
 	}
 }

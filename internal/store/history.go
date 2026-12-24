@@ -20,7 +20,13 @@ const (
 		 FROM events
 		 WHERE ref_kind = ? AND ref_id = ? AND kind IN ('record.created', 'record.updated', 'record.deleted')
 		 ORDER BY seq DESC`
-	undoneSeqsQuery = `SELECT payload_json FROM events WHERE kind = 'record.undone'`
+	recordHistoryBeforeQuery = `SELECT seq, ts, kind, ref_kind, ref_id, payload_json
+		 FROM events
+		 WHERE ref_kind = ? AND ref_id = ? AND seq < ? AND kind IN ('record.created', 'record.updated', 'record.deleted')
+		 ORDER BY seq DESC
+		 LIMIT ?`
+	undoneSeqsQuery       = `SELECT payload_json FROM events WHERE kind = 'record.undone'`
+	undoneSeqsForRefQuery = `SELECT payload_json FROM events WHERE kind = 'record.undone' AND ref_kind = ? AND ref_id = ?`
 )
 
 // RecordHistory returns newest-first change sets for a single record, including
@@ -41,35 +47,63 @@ func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([
 		return nil, err
 	}
 
-	undoneSeqs, err := loadUndoneSeqsLocked(ctx, db)
-	if err != nil {
-		return nil, err
-	}
-
-	rows, err := db.QueryContext(ctx, recordHistoryQuery, ref.Kind, ref.ID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var out []domain.ChangeSet
-	for rows.Next() {
-		var seq int64
-		var tsStr, kind, rk, ri, payloadRaw string
-		if err := rows.Scan(&seq, &tsStr, &kind, &rk, &ri, &payloadRaw); err != nil {
+	batchSize := limit + 20
+	var (
+		out     []domain.ChangeSet
+		lastSeq int64
+		first   = true
+	)
+	for len(out) < limit {
+		var rows *sql.Rows
+		if first {
+			rows, err = db.QueryContext(ctx, recordHistoryQuery+" LIMIT ?", ref.Kind, ref.ID, batchSize)
+			first = false
+		} else {
+			rows, err = db.QueryContext(ctx, recordHistoryBeforeQuery, ref.Kind, ref.ID, lastSeq, batchSize)
+		}
+		if err != nil {
 			return nil, err
 		}
-		cs, ok := buildChangeSet(seq, tsStr, kind, domain.Ref{Kind: rk, ID: ri}, payloadRaw, undoneSeqs[seq])
-		if !ok {
-			continue
+		scanned := 0
+		for rows.Next() {
+			scanned++
+			var seq int64
+			var tsStr, kind, rk, ri, payloadRaw string
+			if err := rows.Scan(&seq, &tsStr, &kind, &rk, &ri, &payloadRaw); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			lastSeq = seq
+			cs, ok := buildChangeSet(seq, tsStr, kind, domain.Ref{Kind: rk, ID: ri}, payloadRaw, false)
+			if !ok {
+				continue
+			}
+			out = append(out, cs)
+			if len(out) >= limit {
+				break
+			}
 		}
-		out = append(out, cs)
-		if len(out) >= limit {
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+		if scanned < batchSize {
 			break
 		}
 	}
-	if err := rows.Err(); err != nil {
+	if len(out) == 0 {
+		return nil, nil
+	}
+
+	undoneSeqs, err := loadUndoneSeqsForRefLocked(ctx, db, ref)
+	if err != nil {
 		return nil, err
+	}
+	if len(undoneSeqs) > 0 {
+		for i := range out {
+			out[i].Undone = undoneSeqs[out[i].Seq]
+		}
 	}
 	return out, nil
 }
@@ -148,10 +182,6 @@ func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 	if err != nil {
 		return domain.ChangeSet{}, err
 	}
-	undoneSeqs, err := loadUndoneSeqsLocked(ctx, db)
-	if err != nil {
-		return domain.ChangeSet{}, err
-	}
 	var tsStr, kind, rk, ri, payloadRaw string
 	err = db.QueryRowContext(ctx,
 		`SELECT ts, kind, ref_kind, ref_id, payload_json
@@ -165,6 +195,10 @@ func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 	if err != nil {
 		return domain.ChangeSet{}, err
 	}
+	undoneSeqs, err := loadUndoneSeqsForRefLocked(ctx, db, ref)
+	if err != nil {
+		return domain.ChangeSet{}, err
+	}
 	cs, ok := buildChangeSet(seq, tsStr, kind, domain.Ref{Kind: rk, ID: ri}, payloadRaw, undoneSeqs[seq])
 	if !ok {
 		return domain.ChangeSet{}, fmt.Errorf("event #%d is not a record change set", seq)
@@ -172,8 +206,8 @@ func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 	return cs, nil
 }
 
-func loadUndoneSeqsLocked(ctx context.Context, db *sql.DB) (map[int64]bool, error) {
-	rows, err := db.QueryContext(ctx, undoneSeqsQuery)
+func loadUndoneSeqsForRefLocked(ctx context.Context, db *sql.DB, ref domain.Ref) (map[int64]bool, error) {
+	rows, err := db.QueryContext(ctx, undoneSeqsForRefQuery, ref.Kind, ref.ID)
 	if err != nil {
 		return nil, err
 	}

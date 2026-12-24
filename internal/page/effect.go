@@ -165,36 +165,69 @@ type Bound struct {
 	Args   map[string]any
 }
 
+// ReplaySetup opens the Replay setup/load picker (file, target terminal/harness, submit template).
+type ReplaySetup struct {
+	File     string
+	Target   string
+	Template string
+}
+
+// ReplaySubmit formats Text with Template (default "%s\n") and sends it to Pane, recording a
+// pre-submit output baseline so the full response is captured without loss.
+type ReplaySubmit struct {
+	Pane     string
+	Text     string
+	Template string
+	StepIdx  int
+}
+
+// ReplayEditStep opens a prompt editor pre-filled with Prompt so the user can tweak a step.
+type ReplayEditStep struct {
+	StepIdx int
+	Title   string
+	Prompt  string
+}
+
+// ReplayCapture asks the shell to snapshot the full scrollback output of Pane for StepIdx.
+type ReplayCapture struct {
+	Pane    string
+	StepIdx int
+}
+
 // Result is the answer of a dialog, for the code that opened it.
 type Result struct{ Value any }
 
-func (Result) effect()       {}
-func (Run) effect()          {}
-func (Mode) effect()         {}
-func (Status) effect()       {}
-func (Open) effect()         {}
-func (GoTo) effect()         {}
-func (Close) effect()        {}
-func (Form) effect()         {}
-func (Pick) effect()         {}
-func (Ask) effect()          {}
-func (Undo) effect()         {}
-func (Reapply) effect()      {}
-func (Back) effect()         {}
-func (ShowChange) effect()   {}
-func (UseProfile) effect()   {}
-func (Follow) effect()       {}
-func (OpenDot) effect()      {}
-func (StepDots) effect()     {}
-func (OpenModal) effect()    {}
-func (SaveDraft) effect()    {}
-func (SubmitPrompt) effect() {}
-func (PickTask) effect()     {}
-func (Reply) effect()        {}
-func (Attach) effect()       {}
-func (CopyMode) effect()     {}
-func (ScrollPane) effect()   {}
-func (Patch) effect()        {}
-func (Delete) effect()       {}
-func (InsertTask) effect()   {}
-func (Bound) effect()        {}
+func (Result) effect()         {}
+func (Run) effect()            {}
+func (Mode) effect()           {}
+func (Status) effect()         {}
+func (Open) effect()           {}
+func (GoTo) effect()           {}
+func (Close) effect()          {}
+func (Form) effect()           {}
+func (Pick) effect()           {}
+func (Ask) effect()            {}
+func (Undo) effect()           {}
+func (Reapply) effect()        {}
+func (Back) effect()           {}
+func (ShowChange) effect()     {}
+func (UseProfile) effect()     {}
+func (Follow) effect()         {}
+func (OpenDot) effect()        {}
+func (StepDots) effect()       {}
+func (OpenModal) effect()      {}
+func (SaveDraft) effect()      {}
+func (SubmitPrompt) effect()   {}
+func (PickTask) effect()       {}
+func (Reply) effect()          {}
+func (Attach) effect()         {}
+func (CopyMode) effect()       {}
+func (ScrollPane) effect()     {}
+func (Patch) effect()          {}
+func (Delete) effect()         {}
+func (InsertTask) effect()     {}
+func (Bound) effect()          {}
+func (ReplaySetup) effect()    {}
+func (ReplaySubmit) effect()   {}
+func (ReplayEditStep) effect() {}
+func (ReplayCapture) effect()  {}

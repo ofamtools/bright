@@ -26,6 +26,7 @@ type Page struct {
 	graph       page.Graph
 	bound       view.Bound
 	crumb       string
+	viewCache   view.Cache
 	loadedRef   domain.Ref
 	loadedEpoch int64
 	loadedDepth int
@@ -96,7 +97,7 @@ func (p *Page) bind(s page.Snapshot) (page.Graph, view.Bound, string) {
 		return g, view.Bound{}, crumb
 	}
 	facts := domain.Facts{Page: "show", FocusedKind: g.Root.Kind, FocusedID: g.Root.ID, HasFocus: true}
-	return g, view.For(view.Known(s, g), g.Root, "show", "", facts), crumb
+	return g, p.viewCache.For(s.Epoch(), view.Known(s, g), g.Root, "show", "", facts), crumb
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {

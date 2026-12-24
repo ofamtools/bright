@@ -34,6 +34,11 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 	if ref.Kind == "" || ref.ID == "" || a.store == nil {
 		return page.Graph{}
 	}
+	if a.reads != nil {
+		if cached, ok := a.reads.graph(ref, depth); ok {
+			return cached
+		}
+	}
 	ctx := context.Background()
 	g, err := a.store.ConnectedGraph(ctx, ref, depth)
 	if err != nil {
@@ -70,12 +75,16 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 	}
 
 	hist, _ := a.store.RecordHistory(ctx, ref, 30)
-	return page.Graph{
+	out := page.Graph{
 		Root:     g.Root,
 		Direct:   toPageNeighbors(g.Direct),
 		Indirect: toPageNeighbors(g.Indirect),
 		History:  hist,
 	}
+	if a.reads != nil {
+		a.reads.setGraph(ref, depth, out)
+	}
+	return out
 }
 
 func toPageNeighbors(nodes []store.ConnectedNode) []page.Neighbor {

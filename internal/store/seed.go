@@ -1757,6 +1757,20 @@ func defaultSettings() map[string]map[string]any {
 			"title": "Max Dots Per Row", "value": 8, "valueType": "int",
 			"category": "appearance", "description": "Maximum visible dots per row (1 to 24).",
 		},
+		"ui.dot_scroll_margin": {
+			"title":       "Dot Stepper Scroll Margin",
+			"value":       3,
+			"valueType":   "int",
+			"category":    "ui",
+			"description": "Visible dots remaining toward the edge before the stepper viewport shifts (default 3)",
+		},
+		"ui.pinned_pages": {
+			"title":       "Pinned Top-Bar Pages",
+			"value":       "",
+			"valueType":   "string",
+			"category":    "ui",
+			"description": "Comma-separated page IDs or page:<id> refs pinned permanently to the top bar",
+		},
 		"ui.enum_widget": {
 			"title":       "Enum Field Style",
 			"value":       "radio",

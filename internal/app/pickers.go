@@ -162,13 +162,29 @@ func (a *App) openPageJumpPicker() {
 			Color:  col,
 		})
 	}
-	items = append(items, picker.Item{
-		ID:     "page:" + string(pageFiles),
-		Label:  "▤ Files (Picker Prototypes)",
-		Badge:  "g f",
-		Detail: "5 switchable file picker prototypes (tab/v/1-5)",
-		Color:  "cyan",
-	})
+	items = append(items,
+		picker.Item{
+			ID:     "page:" + string(pageReplay),
+			Label:  "▶ Replay (Player & Checklist Editor)",
+			Badge:  "g R",
+			Detail: "Dot-stepper prompt player, checklist editor, auto-play & output capture",
+			Color:  "emerald",
+		},
+		picker.Item{
+			ID:     "page:" + string(pageFiles),
+			Label:  "▤ Files (Picker Prototypes)",
+			Badge:  "g f",
+			Detail: "5 switchable file picker prototypes (tab/v/1-5)",
+			Color:  "cyan",
+		},
+		picker.Item{
+			ID:     "__pin_editor__",
+			Label:  "📌 Page Pins & Tailored Editors…",
+			Badge:  "g e",
+			Detail: "Pin pages permanently to the top bar or edit nouns directly",
+			Color:  "amber",
+		},
+	)
 	for _, cp := range a.customPagesList() {
 		badge := cmp.Or(cp.StringProp("pageKind"), "page")
 		if cp.BoolProp("pinned") {
@@ -204,11 +220,13 @@ func (a *App) openPageJumpPicker() {
 	}
 	a.openPicker("Jump to Page, Config Tab, or Data Noun", "Fuzzy jump anywhere ([ / ] cycles pages)", items, func(it picker.Item) {
 		switch {
+		case it.ID == "__pin_editor__":
+			a.openPagePinsEditor()
 		case strings.HasPrefix(it.ID, "custom_page:"):
 			a.openCustomPage(strings.TrimPrefix(it.ID, "custom_page:"))
 		case strings.HasPrefix(it.ID, "page:"):
 			target := pageID(strings.TrimPrefix(it.ID, "page:"))
-			a.ui.page = target
+			a.switchPage(target)
 			a.setStatus("Page -> "+string(target), false)
 		case strings.HasPrefix(it.ID, "cfg:"):
 			var idx int

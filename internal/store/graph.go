@@ -175,6 +175,23 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 		return ConnectedGraph{}, err
 	}
 	g := ConnectedGraph{Root: root}
+	recCache := map[domain.Ref]domain.Record{ref: root}
+	missing := map[domain.Ref]bool{}
+	getCached := func(target domain.Ref) (domain.Record, bool) {
+		if rec, ok := recCache[target]; ok {
+			return rec, true
+		}
+		if missing[target] {
+			return domain.Record{}, false
+		}
+		rec, err := s.getLocked(ctx, target)
+		if err != nil {
+			missing[target] = true
+			return domain.Record{}, false
+		}
+		recCache[target] = rec
+		return rec, true
+	}
 
 	directRels, err := s.relatedLocked(ctx, ref)
 	if err != nil {
@@ -197,8 +214,8 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 		if seenDirect[key] {
 			continue
 		}
-		rec, err := s.getLocked(ctx, other)
-		if err != nil {
+		rec, ok := getCached(other)
+		if !ok {
 			continue
 		}
 		seenDirect[key] = true
@@ -224,6 +241,7 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 			return domain.HubRank(neighbors[i].Record.Kind) < domain.HubRank(neighbors[j].Record.Kind)
 		})
 
+		seenNeighbor := map[domain.Ref]bool{}
 		seenIndirect := map[domain.Ref]bool{}
 		const maxIndirect = 24
 		for _, nb := range neighbors {
@@ -234,7 +252,12 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 			if domain.HubRank(nb.Record.Kind) >= 2 && root.Kind != nb.Record.Kind {
 				continue
 			}
-			nbRels, err := s.relatedLocked(ctx, nb.Record.Ref())
+			nbRef := nb.Record.Ref()
+			if seenNeighbor[nbRef] {
+				continue
+			}
+			seenNeighbor[nbRef] = true
+			nbRels, err := s.relatedLocked(ctx, nbRef)
 			if err != nil {
 				continue
 			}
@@ -244,15 +267,15 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 				}
 				dir := "out"
 				other := rel.To
-				if rel.To == nb.Record.Ref() {
+				if rel.To == nbRef {
 					dir = "in"
 					other = rel.From
 				}
 				if directRefs[other] || seenIndirect[other] {
 					continue
 				}
-				rec, err := s.getLocked(ctx, other)
-				if err != nil {
+				rec, ok := getCached(other)
+				if !ok {
 					continue
 				}
 				seenIndirect[other] = true
@@ -263,7 +286,7 @@ func (s *Store) ConnectedGraph(ctx context.Context, ref domain.Ref, maxDepth int
 					Edge:      rel.Edge,
 					Auto:      auto,
 					Depth:     2,
-					ViaRef:    nb.Record.Ref(),
+					ViaRef:    nbRef,
 					ViaLabel:  nb.Record.Title(),
 				})
 			}

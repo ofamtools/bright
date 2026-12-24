@@ -31,6 +31,7 @@ const (
 	pageCustom    pageID = "custom_page"
 	pageDiff      pageID = "diff"
 	pageFiles     pageID = "files"
+	pageReplay    pageID = "replay"
 )
 
 var pageOrder = []struct {
@@ -69,10 +70,11 @@ const (
 )
 
 type navEntry struct {
-	page    pageID
-	ref     domain.Ref
-	idx     int
-	showRef domain.Ref
+	page         pageID
+	ref          domain.Ref
+	idx          int
+	showRef      domain.Ref
+	customPageID string
 }
 
 type dataCache struct {
@@ -196,11 +198,12 @@ func newUIState() *uiState {
 	}
 }
 
-func (c *dataCache) projectList() []domain.Record { return c.projects }
-func (c *dataCache) contextList() []domain.Record { return c.contexts }
-func (c *dataCache) dirList() []domain.Record     { return c.dirs }
-func (c *dataCache) viewList() []domain.Record    { return c.views }
-func (c *dataCache) setViews(v []domain.Record)   { c.views = v }
+func (c *dataCache) projectList() []domain.Record    { return c.projects }
+func (c *dataCache) contextList() []domain.Record    { return c.contexts }
+func (c *dataCache) dirList() []domain.Record        { return c.dirs }
+func (c *dataCache) viewList() []domain.Record       { return c.views }
+func (c *dataCache) schemaList() []domain.NounSchema { return c.schemas }
+func (c *dataCache) setViews(v []domain.Record)      { c.views = v }
 func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
 	c.contexts = contexts
 	c.dirs = dirs
@@ -254,11 +257,13 @@ func (c *dataCache) filterByProject(projFilter string) {
 	c.worktrees = keep(c.worktrees)
 }
 
-func (u *uiState) activeProject() string           { return u.activeProjectFilter }
-func (u *uiState) onPage(id pageID) bool           { return u.page == id }
-func (u *uiState) cachedProjects() []domain.Record { return u.cache.projectList() }
-func (u *uiState) cachedContexts() []domain.Record { return u.cache.contextList() }
-func (u *uiState) cachedDirs() []domain.Record     { return u.cache.dirList() }
+func (u *uiState) activeProject() string              { return u.activeProjectFilter }
+func (u *uiState) onPage(id pageID) bool              { return u.page == id }
+func (u *uiState) currentPage() pageID                { return u.page }
+func (u *uiState) cachedProjects() []domain.Record    { return u.cache.projectList() }
+func (u *uiState) cachedContexts() []domain.Record    { return u.cache.contextList() }
+func (u *uiState) cachedDirs() []domain.Record        { return u.cache.dirList() }
+func (u *uiState) cachedSchemas() []domain.NounSchema { return u.cache.schemaList() }
 func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
 	return u.cache.projectMembers(id)
 }
