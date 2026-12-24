@@ -93,7 +93,7 @@ func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record,
 	lay.foldX = cols.gutterX + render.StarGutterWidth + min(2*depth, max(0, r.W-42))
 	lay.glyphX = lay.foldX + foldW
 	lay.textX = lay.glyphX + lay.markerW
-	if t.StringProp("todayDate") != "" || p.todayOnly {
+	if p.hasTodayMark(t, fv) {
 		lay.textX += 2
 	}
 	if editing {

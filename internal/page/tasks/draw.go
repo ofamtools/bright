@@ -153,6 +153,12 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	}
 }
 
+// hasTodayMark says whether the row of t has a Today marker before its title: its own day,
+// the day of a parent, or the placeholder of the Today filter. Every row layout asks here.
+func (p *Page) hasTodayMark(t domain.Record, fv taskFoldView) bool {
+	return t.StringProp("todayDate") != "" || p.todayOnly || fv.todayByParent(t.ID)
+}
+
 type outlineBadge struct {
 	text string
 	col  vt.Color
@@ -192,7 +198,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	glyphX := foldX + foldW
 	markerW := outlineMarkerWidth(kind)
 	textX := glyphX + markerW
-	if t.StringProp("todayDate") != "" || p.todayOnly || fv.todayByParent(t.ID) {
+	if p.hasTodayMark(t, fv) {
 		textX += 2
 	}
 	end := r.X + r.W - 1

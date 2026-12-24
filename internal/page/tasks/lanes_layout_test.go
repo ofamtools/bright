@@ -82,6 +82,14 @@ func TestLanesColumnsShareTheirEdges(t *testing.T) {
 	if strings.Contains(sub, "Bright") {
 		t.Fatalf("a subtask in the project of its parent does not repeat it:\n%s", screen)
 	}
+
+	// A subtask under a Today task has its own ☀, and the title starts after it.
+	s.records["task"][0].Props["todayDate"] = s.now.Local().Format(domain.DateISO)
+	s.version++
+	sub, _ = rowOf(t, renderPage(p, s, 140, 30), "Sub done")
+	if !strings.Contains(sub, "☀ Sub done") {
+		t.Fatalf("an inherited Today row shows the marker and its whole title: %q", sub)
+	}
 }
 
 func TestLanesRowsStayOneLineWhenFocusMoves(t *testing.T) {
