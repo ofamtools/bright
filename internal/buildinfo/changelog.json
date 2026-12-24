@@ -1,31 +1,40 @@
 [
   {
+    "version": "v0.3.58",
+    "date": "2026-12-24",
+    "summary": "Wikipedia-style [[Key Terms]], `settings` & keys in [[Changelog]]",
+    "changes": [
+      "[[Key Terms]] render Cyan+underlined, `settings` Violet, keys Amber",
+      "Auto-highlights setting IDs & chords across every release (`ui.changelog_rich_terms`)"
+    ]
+  },
+  {
     "version": "v0.3.57",
     "date": "2026-12-24",
-    "summary": "Tasks > Thread tab count reflects 1-card-per-pane count",
+    "summary": "[[Tasks > Thread]] tab badge counts 1 card per pane",
     "changes": [
-      "Thread tab badge counts unique pane thread cards when ui.tasks_thread_cards is enabled",
-      "Keeps Panes filter bar intact to narrow visible thread cards on demand"
+      "[[Thread Cards]] count reflects unique panes when `ui.tasks_thread_cards` is on",
+      "Keeps [[Panes Filter]] bar intact to narrow visible cards on demand"
     ]
   },
   {
     "version": "v0.3.56",
     "date": "2026-12-24",
-    "summary": "Thread card carousel edges, 2+6 height, dots under threads & CI gating",
+    "summary": "[[Thread Cards]] carousel edges, 2+6 height, dots & [[CI Gating]]",
     "changes": [
-      "Horizontal peeking card edges, 2-line prompt + 6-line response, dots under cards",
-      "Flipping a card clears unread -> read; Tasks > Threads defaults to 1 card/pane",
-      "Added free GitHub Actions CI workflow & selective low-CPU local gating"
+      "[[Peeking Card Edges]] (h/l), 2+6 lines, [[Dots Under Threads]]",
+      "Flipping clears unread→read; `ui.tasks_thread_cards` defaults true",
+      "Free [[GitHub Actions CI]] + selective low-CPU local gating"
     ]
   },
   {
     "version": "v0.3.55",
     "date": "2026-12-24",
-    "summary": "Tiers 1 & 2 + unique status colors & Indicators Help modal",
+    "summary": "Tiers 1–2 + [[Unique Status Colors]] & [[Indicators Help]]",
     "changes": [
-      "Unique status colors + Rendered Indicators Help (g ?) with counts",
-      "Scopes (g w), Agent Summarizer, Activity (g x), Prompts (g S), MCP",
-      "Cell Data tables, clipboard pills, scrolloff, tree outlines & g ,"
+      "[[Unique Status Colors]] + [[Indicators Help]] (g ?) with counts",
+      "[[Workspace Scopes]] (g w), [[Activity]] (g x), [[Saved Prompts]] (g S)",
+      "[[Cell Tables]], [[Clipboard Pills]], `ui.scrolloff`, [[Contextual Settings]] (g ,)"
     ]
   },
   {

@@ -2449,6 +2449,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Display a scrollable latest-first version changelog in the About modal.",
 		},
+		"ui.changelog_rich_terms": {
+			"title":       "Style Key Terms in Changelog",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "appearance",
+			"description": "Highlight key concepts (Cyan underline), setting IDs (Violet), and keybindings (Amber) distinctly in the About changelog.",
+		},
 		"ui.feed_side_focus": {
 			"title":       "Feed Interactive Side Terminals",
 			"value":       true,

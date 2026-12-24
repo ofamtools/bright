@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -540,7 +541,7 @@ func buildAboutChangelogLines(entries []buildinfo.ChangelogEntry, width int) []a
 			summary:  e.Summary,
 		})
 		for _, item := range e.Changes {
-			wrapped := wrapMultiline(item, bulletW)
+			wrapped := wrapRichMultiline(item, bulletW)
 			for wi, wl := range wrapped {
 				prefix := "  • "
 				if wi > 0 {
@@ -553,6 +554,93 @@ func buildAboutChangelogLines(entries []buildinfo.ChangelogEntry, width int) []a
 	return out
 }
 
+// wrapRichMultiline wraps text while preserving [[Term]], **Term**, and `code` tokens intact
+// across line breaks so inline rich styling never splits a markup delimiter mid-token.
+func wrapRichMultiline(text string, width int) []string {
+	if width <= 0 {
+		return []string{text}
+	}
+	if len([]rune(render.StripRichMarkup(text))) <= width && !strings.ContainsRune(text, '\n') {
+		return []string{text}
+	}
+	var out []string
+	for _, para := range strings.Split(text, "\n") {
+		words := splitRichTokens(para)
+		if len(words) == 0 {
+			out = append(out, "")
+			continue
+		}
+		cur := ""
+		curW := 0
+		for _, w := range words {
+			wVis := len([]rune(render.StripRichMarkup(w)))
+			if cur == "" {
+				cur = w
+				curW = wVis
+				continue
+			}
+			if curW+1+wVis <= width {
+				cur += " " + w
+				curW += 1 + wVis
+			} else {
+				out = append(out, cur)
+				cur = w
+				curW = wVis
+			}
+		}
+		if cur != "" {
+			out = append(out, cur)
+		}
+	}
+	return out
+}
+
+func splitRichTokens(line string) []string {
+	var out []string
+	var cur strings.Builder
+	inBrackets := false
+	inBacktick := false
+	inStars := false
+	flush := func() {
+		if cur.Len() > 0 {
+			out = append(out, cur.String())
+			cur.Reset()
+		}
+	}
+	for i := 0; i < len(line); i++ {
+		if !inBacktick && !inStars && i+1 < len(line) && line[i] == '[' && line[i+1] == '[' {
+			inBrackets = true
+			cur.WriteString("[[")
+			i++
+			continue
+		}
+		if inBrackets && i+1 < len(line) && line[i] == ']' && line[i+1] == ']' {
+			inBrackets = false
+			cur.WriteString("]]")
+			i++
+			continue
+		}
+		if !inBrackets && !inBacktick && i+1 < len(line) && line[i] == '*' && line[i+1] == '*' {
+			inStars = !inStars
+			cur.WriteString("**")
+			i++
+			continue
+		}
+		if !inBrackets && !inStars && line[i] == '`' {
+			inBacktick = !inBacktick
+			cur.WriteByte('`')
+			continue
+		}
+		if !inBrackets && !inBacktick && !inStars && (line[i] == ' ' || line[i] == '\t') {
+			flush()
+			continue
+		}
+		cur.WriteByte(line[i])
+	}
+	flush()
+	return out
+}
+
 func (a *App) drawAboutChangelog(x, y, iw, availH int, runningVer string, pal render.Palette) {
 	if availH < 2 {
 		return
@@ -562,11 +650,13 @@ func (a *App) drawAboutChangelog(x, y, iw, availH int, runningVer string, pal re
 	bodyH := max(1, availH-1)
 	scroll := a.about.setScrollMetrics(len(lines), bodyH)
 
-	// Header row: section title + right-aligned scroll indicator.
-	a.screen.DrawText(x, y, max(12, iw-20), "CHANGELOG (latest first)", pal.Cyan, pal.Surface, vt.AttrBold)
+	// Header row: section title + compact style legend + right-aligned scroll indicator.
+	richTerms := a.settingBool("ui.changelog_rich_terms", true)
+	hx := a.screen.DrawText(x, y, max(12, iw-20), "CHANGELOG (latest first)", pal.Cyan, pal.Surface, vt.AttrBold)
+	badge := ""
 	if len(lines) > 0 {
 		end := min(len(lines), scroll+bodyH)
-		badge := fmt.Sprintf("%d–%d / %d", scroll+1, end, len(lines))
+		badge = fmt.Sprintf("%d–%d / %d", scroll+1, end, len(lines))
 		if scroll > 0 {
 			badge = "▲ " + badge
 		}
@@ -575,6 +665,12 @@ func (a *App) drawAboutChangelog(x, y, iw, availH int, runningVer string, pal re
 		}
 		if bx := x + iw - len([]rune(badge)); bx > x+24 {
 			a.screen.DrawText(bx, y, len([]rune(badge)), badge, pal.Muted, pal.Surface, 0)
+		}
+	}
+	if richTerms {
+		legendEnd := x + iw - len([]rune(badge)) - 2
+		if hx+22 < legendEnd {
+			a.screen.DrawRichText(hx+2, y, legendEnd-(hx+2), "[[Term]] · `setting` · g k", pal.Muted, pal.Surface, pal)
 		}
 	}
 	y++
@@ -594,11 +690,19 @@ func (a *App) drawAboutChangelog(x, y, iw, availH int, runningVer string, pal re
 				cx = a.screen.DrawText(cx, y+row, len(ln.date), ln.date, pal.Muted, pal.Surface, 0) + 2
 			}
 			if cx < x+iw {
-				a.screen.DrawTruncated(cx, y+row, x+iw-cx, ln.summary, pal.Text, pal.Surface, vt.AttrBold)
+				if richTerms {
+					a.screen.DrawRichText(cx, y+row, x+iw-cx, ln.summary, pal.Text, pal.Surface, pal)
+				} else {
+					a.screen.DrawTruncated(cx, y+row, x+iw-cx, render.StripRichMarkup(ln.summary), pal.Text, pal.Surface, vt.AttrBold)
+				}
 			}
 			continue
 		}
-		a.screen.DrawTruncated(x, y+row, iw, ln.text, pal.TextDim, pal.Surface, 0)
+		if richTerms {
+			a.screen.DrawRichText(x, y+row, iw, ln.text, pal.TextDim, pal.Surface, pal)
+		} else {
+			a.screen.DrawTruncated(x, y+row, iw, render.StripRichMarkup(ln.text), pal.TextDim, pal.Surface, 0)
+		}
 	}
 }
 

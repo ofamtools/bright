@@ -17,7 +17,7 @@ Ship every completed code change in `bright` through the selective local gate + 
    - **Run `go test -race` locally ONLY** when modifying concurrent packages (`internal/daemon`, `internal/mux`, `internal/vt`, `internal/pipeline`, `internal/signals`).
    - **Full suite offloaded to free public GitHub Actions CI (`.github/workflows/ci.yml`):** pushing to `ofamtools/bright` runs full `gofmt`, `go vet ./...`, all `archtest` gates, full `go test ./...`, and `-race` across all concurrent packages in the cloud.
    - Use `HEAVY_QOS=utility` (macOS E-cores) when running background builds alongside interactive work to keep fans silent.
-2. **Update changelog & commit with explicit paths:** Prepend a concise entry (summary + 2–3 short 1-line bullets) to `internal/buildinfo/changelog.json` for user-visible releases, then commit with explicit paths (`git add <files>`, never `git add -A`) and a concise commit message.
+2. **Update changelog & commit with explicit paths:** Prepend a concise entry (summary + 2–3 short 1-line bullets using `[[Key Term]]`, `` `setting.id` ``, and keybindings so important concepts pop like reference links) to `internal/buildinfo/changelog.json` for user-visible releases, then commit with explicit paths (`git add <files>`, never `git add -A`) and a concise commit message.
 3. **Tag and push** using the next patch/minor semver tag (`git tag --sort=-v:refname | head -n 5`):
    ```bash
    git tag -a vX.Y.Z -m "vX.Y.Z: <concise summary>"
