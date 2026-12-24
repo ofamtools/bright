@@ -170,21 +170,21 @@ func newRow(c page.Canvas, x, y, w int, rec domain.Record, selected bool, s page
 }
 
 func (l row) draw(section string, s page.Snapshot) {
-	switch section {
-	case services:
+	switch {
+	case section == services:
 		l.service(s)
-	case input:
+	case section == input:
 		l.question(s)
-	case prompts:
+	case section == prompts:
 		l.prompt(s)
-	case tasks:
+	case section == tasks:
 		l.task()
-	case panes:
+	case section == panes:
 		l.pane(s)
-	case artifacts:
-		l.artifact(s)
-	default:
+	case strings.HasPrefix(section, reports):
 		l.report(s)
+	default:
+		l.artifact(s)
 	}
 }
 

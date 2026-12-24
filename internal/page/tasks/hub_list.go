@@ -3,6 +3,7 @@ package tasks
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -156,13 +157,15 @@ func (p *Page) buildHubList(taskID string, w, avail int, groups hubGroups, pal r
 		emptyHints = []string{"No lanes or runs yet", "No panes attached", "No artifacts captured yet", "No agent messages yet"}
 	}
 	sections := p.sections(taskID, groups, s)
+	totalRows := len(sectionRows(sections))
+	focusAt := clamp(p.hubIdx, totalRows)
 	open := p.pageOf(taskID, groups, s)
 	var lines []hubLine
 	add := func(ln hubLine) { lines = append(lines, ln) }
 	spaced := avail >= 14
 	row := 0
 	for _, sec := range sections {
-		if p.hubTab == 0 && len(lines) > 0 && spaced {
+		if len(lines) > 0 && spaced && (p.hubTab == 0 || sec.kind != "") {
 			add(hubLine{owner: -1})
 		}
 		if len(sec.rows) == 0 {
@@ -173,7 +176,31 @@ func (p *Page) buildHubList(taskID string, w, avail int, groups hubGroups, pal r
 			add(hubLine{owner: -1, text: hint, textCol: pal.Muted, textAttr: vt.AttrItalic})
 			continue
 		}
-		if p.hubTab == 0 {
+		secStart := row
+		secFocused := focusAt >= secStart && focusAt < secStart+len(sec.rows)
+		if sec.kind != "" {
+			icon, colName := s.Style(sec.kind)
+			col := pal.SemanticColor(colName)
+			title := strings.ToUpper(nounPlural(sec.kind, s))
+			shown := len(sec.rows)
+			count := fmt.Sprintf("%d", sec.total)
+			fold := ""
+			if p.hubTab == 0 {
+				fold = "▾ "
+				if shown < sec.total {
+					fold, count = "▸ ", fmt.Sprintf("%d/%d", shown, sec.total)
+					if classic {
+						count += " · E expand"
+					}
+				} else if classic && p.hubExpandedKind[sec.kind] && sec.total > 4 {
+					count += " · E collapse"
+				}
+			}
+			add(hubLine{
+				owner: -1, prefix: fold + icon + " ", prefixCol: col, prefixB: true,
+				text: fmt.Sprintf("%s (%s)", title, count), textCol: col, textAttr: vt.AttrBold,
+			})
+		} else if p.hubTab == 0 {
 			h, fold, shown := heads[sec.group], "▾ ", len(sec.rows)
 			count := fmt.Sprintf("%d", sec.total)
 			if shown < sec.total {
@@ -196,7 +223,13 @@ func (p *Page) buildHubList(taskID string, w, avail int, groups hubGroups, pal r
 		// Rows of several lines need air between them. A thread is always a block.
 		apart := p.hubTab == threadTab && (spaced || !classic && avail >= 8) || p.hubTab == 2 && !classic && avail >= 20
 		for i, rec := range sec.rows {
-			head, headed := open.heading(row, pal, s)
+			var head hubLine
+			var headed bool
+			if sec.kind != "" {
+				head, headed = sec.paged.sectionHeading(i, true, pal, s)
+			} else {
+				head, headed = open.heading(row, pal, s)
+			}
 			if i > 0 && (apart || headed && !classic && spaced) {
 				add(hubLine{owner: -1})
 			}
@@ -220,6 +253,10 @@ func (p *Page) buildHubList(taskID string, w, avail int, groups hubGroups, pal r
 			}
 			row++
 		}
+		// Each broken-out artifact/question type gets its own inline pager when it spans >1 page.
+		if sec.kind != "" && sec.hasPager {
+			add(sec.paged.inlinePager(secFocused, pal, w))
+		}
 	}
 	return newHubList(sections, lines, clamp(p.hubIdx, row), w-render.StarGutterWidth)
 }
@@ -229,7 +266,12 @@ func (p *Page) scrollKey(taskID string) string { return fmt.Sprintf("hub:%s:%d",
 // settleHub scrolls the open tab to the focused row, with the layout that drawHub uses.
 func (p *Page) settleHub(r render.Rect, t domain.Record, groups hubGroups, s page.Snapshot) {
 	p.followHubRow(sectionRows(p.sections(t.ID, groups, s)), s)
-	lay, ok := p.hubMetrics(r, t, p.pageOf(t.ID, groups, s).count(), s)
+	open, _, _, _ := p.activeSectionPager(t.ID, groups, s)
+	bottomPages := open.count()
+	if p.hubTab != threadTab && artifactsByKind(s) && p.jumping == "" {
+		bottomPages = 1
+	}
+	lay, ok := p.hubMetrics(r, t, bottomPages, s)
 	if !ok {
 		return
 	}

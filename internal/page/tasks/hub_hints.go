@@ -89,13 +89,19 @@ func (p *Page) hubHints(list hubList, w int, pal render.Palette, s page.Snapshot
 	switch p.hubTab {
 	case 0:
 		if sec, ok := list.section(); ok {
+			if sec.hasPager {
+				hint("< >", "page "+nounPlural(sec.kind, s))
+			}
 			if len(sec.rows) < sec.total {
 				hint(pageKeyOf("toggle_expand"), "show all")
-			} else if p.hubExpandedSec[sec.group] {
+			} else if (sec.kind != "" && p.hubExpandedKind[sec.kind]) || (sec.kind == "" && p.hubExpandedSec[sec.group]) {
 				hint(pageKeyOf("toggle_expand"), "show less")
 			}
 		}
 	case artifactTab:
+		if sec, ok := list.section(); ok && sec.hasPager {
+			hint("< >", "page "+nounPlural(sec.kind, s))
+		}
 		hint(pageKeyOf("task.hub_filter_artifacts"), "filter")
 	case threadTab:
 		hint(pageKeyOf("task.hub_filter_threads"), "filter")

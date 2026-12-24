@@ -90,8 +90,14 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 	}
 	c.Screen.DrawVLine(r.X, r.Y, r.H, border, pal.Bg)
 
-	open := p.pageOf(t.ID, groups, s)
-	lay, hasList := p.hubMetrics(r, t, open.count(), s)
+	open, _, _, _ := p.activeSectionPager(t.ID, groups, s)
+	bottomPages := open.count()
+	// When broken out by kind, each section draws its own inline pager; keep the bottom
+	// sticky bar only for Thread, combined mode, or active `=` page-number jump input.
+	if p.hubTab != threadTab && artifactsByKind(s) && p.jumping == "" {
+		bottomPages = 1
+	}
+	lay, hasList := p.hubMetrics(r, t, bottomPages, s)
 	p.drawHubHeader(c, lay, r.Y, t, s)
 	p.drawHubTabs(c, lay, groups, active && p.composing == "")
 	target := p.hubTarget(t, s)

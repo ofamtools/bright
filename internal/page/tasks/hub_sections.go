@@ -11,14 +11,39 @@ import (
 // those of hubGroups.
 const needsGroup = 4
 
-// hubSection is one list of the open tab: some rows of a group, out of total.
+// hubSection is one list of the open tab: some rows of a group (or one artifact/question
+// kind), out of total, with its own optional independent pager.
 type hubSection struct {
-	group int
-	rows  []domain.Record
-	total int
+	group    int
+	kind     string
+	rows     []domain.Record
+	total    int
+	paged    hubPage
+	hasPager bool
 }
 
-func classicHub(s page.Snapshot) bool { return settingText(s, "ui.tasks_hub_style") == "classic" }
+type kindGroup struct {
+	kind string
+	rows []domain.Record
+}
+
+func classicHub(s page.Snapshot) bool      { return settingText(s, "ui.tasks_hub_style") == "classic" }
+func artifactsByKind(s page.Snapshot) bool { return s.Flag("ui.artifacts_by_kind", true) }
+
+// splitArtifactsByKind partitions artifact/question records by Kind, keeping first-seen
+// kind order and omitting any kind that has zero records.
+func splitArtifactsByKind(rows []domain.Record) []kindGroup {
+	var out []kindGroup
+	for _, rec := range rows {
+		i := slices.IndexFunc(out, func(g kindGroup) bool { return g.kind == rec.Kind })
+		if i < 0 {
+			i = len(out)
+			out = append(out, kindGroup{kind: rec.Kind})
+		}
+		out[i].rows = append(out[i].rows, rec)
+	}
+	return out
+}
 
 // needsOwner reports whether a record waits for the owner to answer, look or decide.
 func needsOwner(r domain.Record) bool {
@@ -43,8 +68,11 @@ func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubS
 		rows := groups[i]
 		if p.hubTab == 1 && !classicHub(s) {
 			rows = p.index.lanesFor(taskID)
+		} else if p.hubTab == artifactTab && artifactsByKind(s) {
+			return p.artifactSections(taskID, rows, s)
 		} else if p.hasPages() {
-			rows = p.openPage(taskID, rows, s).rows()
+			pg := p.openPage(taskID, rows, s)
+			return []hubSection{{group: i, rows: pg.rows(), total: len(groups[i]), paged: pg, hasPager: pg.count() > 1}}
 		}
 		return []hubSection{{group: i, rows: rows, total: len(groups[i])}}
 	}
@@ -68,9 +96,68 @@ func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubS
 			}
 			latestFirst(i, rows)
 		}
+		if i == 2 && artifactsByKind(s) {
+			if len(rows) == 0 {
+				out = append(out, hubSection{group: 2})
+				continue
+			}
+			for _, kg := range splitArtifactsByKind(rows) {
+				out = append(out, p.previewKind(taskID, kg.kind, kg.rows, s))
+			}
+			continue
+		}
 		out = append(out, p.preview(i, rows))
 	}
 	return out
+}
+
+// artifactSections returns one section per present artifact/question kind on the Artifacts
+// tab, each with its own independent pager, hiding any kind with 0 items.
+func (p *Page) artifactSections(taskID string, rows []domain.Record, s page.Snapshot) []hubSection {
+	if noun := p.artifactNoun[taskID]; noun != "" {
+		kept := slices.DeleteFunc(slices.Clone(rows), func(rec domain.Record) bool { return rec.Kind != noun })
+		pg := newHubPage(kept, p.pages[p.kindPageKey(taskID, artifactTab, noun)], pageSize(s), false)
+		return []hubSection{{group: artifactTab - 1, kind: noun, rows: pg.rows(), total: len(kept), paged: pg, hasPager: pg.count() > 1}}
+	}
+	kgs := splitArtifactsByKind(rows)
+	if len(kgs) == 0 {
+		return []hubSection{{group: artifactTab - 1}}
+	}
+	out := make([]hubSection, 0, len(kgs))
+	for _, kg := range kgs {
+		pg := newHubPage(kg.rows, p.pages[p.kindPageKey(taskID, artifactTab, kg.kind)], pageSize(s), false)
+		out = append(out, hubSection{
+			group:    artifactTab - 1,
+			kind:     kg.kind,
+			rows:     pg.rows(),
+			total:    len(kg.rows),
+			paged:    pg,
+			hasPager: pg.count() > 1,
+		})
+	}
+	return out
+}
+
+// previewKind builds one per-kind section on Overview with its own independent pager when
+// collapsed, or all rows when expanded via E.
+func (p *Page) previewKind(taskID, kind string, rows []domain.Record, s page.Snapshot) hubSection {
+	if p.hubExpandedKind[kind] {
+		pg := newHubPage(rows, 0, 0, false)
+		return hubSection{group: 2, kind: kind, rows: rows, total: len(rows), paged: pg}
+	}
+	limit := 4
+	if ps := pageSize(s); ps > 0 && ps < limit {
+		limit = ps
+	}
+	pg := newHubPage(rows, p.pages[p.kindPageKey(taskID, 0, kind)], limit, false)
+	return hubSection{
+		group:    2,
+		kind:     kind,
+		rows:     pg.rows(),
+		total:    len(rows),
+		paged:    pg,
+		hasPager: pg.count() > 1,
+	}
 }
 
 // waiting is the rows that need the owner, the newest first.
@@ -168,19 +255,39 @@ func (p *Page) hubRows(t domain.Record, s page.Snapshot) []domain.Record {
 
 // sectionAt is the section that row at is in.
 func sectionAt(sections []hubSection, at int) (hubSection, bool) {
+	sec, _, ok := sectionAtWithStart(sections, at)
+	return sec, ok
+}
+
+// sectionAtWithStart returns the section containing row at and its starting row index.
+func sectionAtWithStart(sections []hubSection, at int) (hubSection, int, bool) {
+	start := 0
 	for _, sec := range sections {
-		if at < len(sec.rows) {
-			return sec, true
+		if at < start+len(sec.rows) {
+			return sec, start, true
 		}
-		at -= len(sec.rows)
+		start += len(sec.rows)
 	}
-	return hubSection{}, false
+	return hubSection{}, 0, false
 }
 
 func (p *Page) toggleHubSectionExpand(t domain.Record, s page.Snapshot) []page.Effect {
 	group := 2
+	kind := ""
 	if sec, ok := sectionAt(p.sections(t.ID, p.index.of(s)[t.ID], s), p.hubIdx); ok {
 		group = sec.group
+		kind = sec.kind
+	}
+	if kind != "" && p.hubTab == 0 {
+		if p.hubExpandedKind == nil {
+			p.hubExpandedKind = map[string]bool{}
+		}
+		p.hubExpandedKind[kind] = !p.hubExpandedKind[kind]
+		state := "expanded (showing all)"
+		if !p.hubExpandedKind[kind] {
+			state = "collapsed (preview)"
+		}
+		return []page.Effect{page.Status{Text: nounPlural(kind, s) + " " + state}}
 	}
 	p.hubExpandedSec[group] = !p.hubExpandedSec[group]
 	names := []string{"Lanes & Runs", "Agent Panes", "Artifacts & Questions", "Agent Thread", "Needs You"}

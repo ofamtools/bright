@@ -73,9 +73,24 @@ func items(f filter, s page.Snapshot) []item {
 		}
 		out = append(out, item{section: panes, record: p})
 	}
-	for _, kind := range []string{"document", "pr", "snippet", "link", "slack_message", "video"} {
-		for r := range s.Records(kind) {
-			out = append(out, item{section: artifacts, record: r})
+	byKind := settingBool(s, "ui.artifacts_by_kind", true)
+	artifactKinds := []struct {
+		kind, section string
+	}{
+		{"document", "DOCUMENTS"},
+		{"pr", "PULL REQUESTS"},
+		{"snippet", "SNIPPETS"},
+		{"link", "LINKS"},
+		{"slack_message", "SLACK MESSAGES"},
+		{"video", "VIDEOS"},
+	}
+	for _, ak := range artifactKinds {
+		sec := artifacts
+		if byKind {
+			sec = ak.section
+		}
+		for r := range s.Records(ak.kind) {
+			out = append(out, item{section: sec, record: r})
 		}
 	}
 	return out
@@ -167,3 +182,14 @@ func (i sources) hasReport(rep domain.Record) bool {
 }
 
 func normal(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+func settingBool(s page.Snapshot, id string, fallback bool) bool {
+	for r := range s.Records("setting") {
+		if r.ID == id {
+			if b, ok := r.Props["value"].(bool); ok {
+				return b
+			}
+		}
+	}
+	return fallback
+}

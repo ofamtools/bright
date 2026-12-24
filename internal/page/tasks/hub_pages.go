@@ -82,6 +82,10 @@ func (l hubPage) label(room int) string {
 // heading is the line above a row that starts the pinned rows, the artifacts of a noun or
 // the threads below the pinned ones.
 func (l hubPage) heading(row int, pal render.Palette, s page.Snapshot) (hubLine, bool) {
+	return l.sectionHeading(row, false, pal, s)
+}
+
+func (l hubPage) sectionHeading(row int, skipKind bool, pal render.Palette, s page.Snapshot) (hubLine, bool) {
 	head := func(icon, text string, col vt.Color) (hubLine, bool) {
 		return hubLine{owner: -1, prefix: icon + " ", prefixCol: col, prefixB: true, text: text, textCol: col, textAttr: vt.AttrBold}, true
 	}
@@ -92,11 +96,37 @@ func (l hubPage) heading(row int, pal render.Palette, s page.Snapshot) (hubLine,
 	case at < 0 || at >= len(l.paged):
 	case l.newestFirst && at == 0 && len(l.pinned) > 0:
 		return head("≡", fmt.Sprintf("THREADS (%d)", l.total), pal.Accent)
-	case !l.newestFirst && (at == 0 || l.paged[at-1].Kind != l.paged[at].Kind):
+	case !l.newestFirst && !skipKind && (at == 0 || l.paged[at-1].Kind != l.paged[at].Kind):
 		icon, col := s.Style(l.paged[at].Kind)
 		return head(icon, strings.ToUpper(nounPlural(l.paged[at].Kind, s)), pal.SemanticColor(col))
 	}
 	return hubLine{}, false
+}
+
+// inlinePager formats a compact per-section pager bar rendered directly below a paged section.
+func (l hubPage) inlinePager(focused bool, pal render.Palette, room int) hubLine {
+	prevCol, nextCol := pal.Muted, pal.Muted
+	if l.page > 0 {
+		prevCol = pal.Cyan
+	}
+	if l.page < l.pages-1 {
+		nextCol = pal.Cyan
+	}
+	lblCol := pal.Muted
+	if focused {
+		lblCol = pal.Text
+	}
+	lbl := l.label(max(16, room-18))
+	return hubLine{
+		owner: -1,
+		spans: []hubSpan{
+			{"< Prev", prevCol, vt.AttrBold},
+			{"  ·  ", pal.Border, 0},
+			{lbl, lblCol, 0},
+			{"  ·  ", pal.Border, 0},
+			{"Next >", nextCol, vt.AttrBold},
+		},
+	}
 }
 
 func (p *Page) hasPages() bool { return p.hubTab == artifactTab || p.hubTab == threadTab }
@@ -124,6 +154,31 @@ func (p *Page) pageKey(taskID string) string {
 		key += ":" + p.artifactNoun[taskID]
 	}
 	return key
+}
+
+func (p *Page) kindPageKey(taskID string, tab int, kind string) string {
+	return fmt.Sprintf("%s:%d:%s", taskID, tab, kind)
+}
+
+// activeSectionPager returns the focused section's pager, its page-map key, and the row
+// index where that section begins.
+func (p *Page) activeSectionPager(taskID string, groups hubGroups, s page.Snapshot) (hubPage, string, int, bool) {
+	sections := p.sections(taskID, groups, s)
+	rows := sectionRows(sections)
+	if len(sections) == 0 {
+		return newHubPage(nil, 0, 0, false), "", 0, false
+	}
+	sec, start, ok := sectionAtWithStart(sections, clamp(p.hubIdx, len(rows)))
+	if !ok {
+		sec, start = sections[0], 0
+	}
+	if sec.kind != "" {
+		return sec.paged, p.kindPageKey(taskID, p.hubTab, sec.kind), start, true
+	}
+	if p.hasPages() {
+		return p.openPage(taskID, groups[p.hubTab-1], s), p.pageKey(taskID), start, true
+	}
+	return newHubPage(nil, 0, 0, false), "", 0, false
 }
 
 func threadPane(turn domain.Record) string { return cmp.Or(turn.StringProp("paneId"), noPane) }
@@ -156,14 +211,17 @@ func (p *Page) turnTo(taskID string, n int) {
 	p.focusHubRow(0)
 }
 
-// goToPage opens the next page, the prev one or a page number, and without any it asks for
-// the number in the pager.
+// goToPage opens the next page, the prev one or a page number for the focused section's
+// pager, and without any it asks for the number in the pager.
 func (p *Page) goToPage(to string, s page.Snapshot) []page.Effect {
 	t, ok := p.hubTask(s)
-	if !ok || !p.canSplit(s) || !p.hasPages() {
+	if !ok || !p.canSplit(s) {
 		return []page.Effect{page.Status{Text: "Open a task's Artifacts or Thread tab first"}}
 	}
-	l := p.pageOf(t.ID, p.index.of(s)[t.ID], s)
+	l, key, startRow, paged := p.activeSectionPager(t.ID, p.index.of(s)[t.ID], s)
+	if !paged {
+		return []page.Effect{page.Status{Text: "Open a paged section (Artifacts, Questions, or Thread) first"}}
+	}
 	n := l.at()
 	switch to {
 	case "next":
@@ -174,7 +232,7 @@ func (p *Page) goToPage(to string, s page.Snapshot) []page.Effect {
 		if l.count() == 1 {
 			return []page.Effect{page.Status{Text: "There is only one page"}}
 		}
-		p.jumping = p.pageKey(t.ID)
+		p.jumping = key
 		p.jumpBuf.Clear()
 		p.hubFocus = true
 		return []page.Effect{page.Mode{Insert: true}}
@@ -191,7 +249,8 @@ func (p *Page) goToPage(to string, s page.Snapshot) []page.Effect {
 	case n >= l.count():
 		return []page.Effect{page.Status{Text: "This is the last page"}}
 	}
-	p.turnTo(t.ID, n)
+	p.pages[key] = n
+	p.focusHubRow(startRow)
 	return p.stopJump()
 }
 
@@ -213,10 +272,30 @@ func (p *Page) sendJump(s page.Snapshot) []page.Effect {
 
 // turnToRow opens the page that has a record, unless a filter leaves it out.
 func (p *Page) turnToRow(t, rec domain.Record, s page.Snapshot) {
+	groups := p.index.of(s)[t.ID]
+	if p.hubTab == artifactTab && artifactsByKind(s) {
+		key := p.kindPageKey(t.ID, artifactTab, rec.Kind)
+		var ofKind []domain.Record
+		for _, r := range groups[artifactTab-1] {
+			if r.Kind == rec.Kind {
+				ofKind = append(ofKind, r)
+			}
+		}
+		was := p.pages[key]
+		pg0 := newHubPage(ofKind, 0, pageSize(s), false)
+		for n := range pg0.count() {
+			if newHubPage(ofKind, n, pageSize(s), false).has(rec.Ref()) {
+				p.pages[key] = n
+				return
+			}
+		}
+		p.pages[key] = was
+		return
+	}
 	if !p.hasPages() {
 		return
 	}
-	groups, key := p.index.of(s)[t.ID], p.pageKey(t.ID)
+	key := p.pageKey(t.ID)
 	was := p.pages[key]
 	for n := range p.pageOf(t.ID, groups, s).count() {
 		p.pages[key] = n

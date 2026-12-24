@@ -112,31 +112,69 @@ func TestThreadsFilterByPanes(t *testing.T) {
 
 func TestArtifactsSplitByType(t *testing.T) {
 	u := pagedHub(t, "artifacts")
-	u.wantText("all", u.hub(), "All 15", "Page 1 of 2", "DOCUMENTS")
-	seen := map[string]int{}
-	for range 4 {
-		kind := ""
-		for _, r := range u.rows() {
-			if kind != "" && kind != r.Kind {
-				kind = "mixed"
-				break
-			}
-			kind = r.Kind
+	for i := 1; i <= 12; i++ {
+		u.add("link", fmt.Sprintf("link-%02d", i), map[string]any{"title": fmt.Sprintf("Link %02d", i), "url": "https://example.com", "taskId": "full"})
+	}
+	u.a.refreshCacheIfNeeded()
+
+	// Default ui.artifacts_by_kind=true: separate sections per present kind, independent
+	// pagers per kind (Documents 12 -> Page 1 of 2, Links 12 -> Page 1 of 2), empty kinds hidden.
+	hub := u.hub()
+	u.wantText("per-kind sections", hub, "QUESTIONS & Q&A (2)", "DOCUMENTS & ARTIFACTS (12)", "LINKS (12)", "PULL REQUESTS (1)", "Page 1 of 2")
+	u.wantNoText("empty kinds hidden", hub, "SNIPPETS", "VIDEOS", "ARTIFACTS & QUESTIONS")
+
+	// Move cursor into Documents and page ONLY Documents to Page 2; Links stays on Page 1.
+	u.toRow("document", "doc-12")
+	u.press(">")
+	docCount, linkCount := 0, 0
+	for _, r := range u.rows() {
+		switch r.Kind {
+		case "document":
+			docCount++
+		case "link":
+			linkCount++
 		}
-		seen[kind] = len(u.rows())
-		u.press("f")
 	}
-	if want := map[string]int{"mixed": 10, "question": 2, "document": 10, "pr": 1}; fmt.Sprint(seen) != fmt.Sprint(want) {
-		t.Errorf("rows by type = %v, want %v", seen, want)
+	if docCount != 2 || linkCount != 10 {
+		t.Fatalf("after paging Documents to page 2: docs=%d (want 2), links=%d (want 10)\n%s", docCount, linkCount, u.hub())
 	}
+
+	// Move cursor into Links and page ONLY Links to Page 2; Documents stays on Page 2.
+	u.toRow("link", "link-12")
+	u.press(">")
+	docCount, linkCount = 0, 0
+	for _, r := range u.rows() {
+		switch r.Kind {
+		case "document":
+			docCount++
+		case "link":
+			linkCount++
+		}
+	}
+	if docCount != 2 || linkCount != 2 {
+		t.Fatalf("after paging Links to page 2: docs=%d (want 2), links=%d (want 2)\n%s", docCount, linkCount, u.hub())
+	}
+
+	// Filter bar `f` still narrows cleanly to a single type (resetting to page 1) and `>` turns to page 2.
 	u.a.hubAction("task.hub_filter_artifacts", map[string]any{"type": "document"})
+	if n := len(u.rows()); n != 10 {
+		t.Errorf("documents page 1 after filtering has %d rows, want 10:\n%s", n, u.hub())
+	}
 	u.press(">")
 	if n := len(u.rows()); n != 2 {
-		t.Errorf("the second page of documents has %d rows, want 2:\n%s", n, u.hub())
+		t.Errorf("documents page 2 after filtering has %d rows, want 2:\n%s", n, u.hub())
 	}
 	u.set("setting", "ui.tasks_hub_filter_bar", "value", false)
 	if strings.Contains(u.hub(), "Questions 2") {
-		t.Error("ui.tasks_hub_filter_bar off must hide the types")
+		t.Error("ui.tasks_hub_filter_bar off must hide the filter bar")
+	}
+
+	// Opt-out setting ui.artifacts_by_kind=false restores one combined pager.
+	u.set("setting", "ui.tasks_hub_filter_bar", "value", true)
+	u.set("setting", "ui.artifacts_by_kind", "value", false)
+	u.a.hubAction("task.hub_filter_artifacts", map[string]any{"type": "all"})
+	if n := len(u.rows()); n != 10 {
+		t.Errorf("combined fallback mode should show 10 mixed rows on page 1, got %d", n)
 	}
 }
 

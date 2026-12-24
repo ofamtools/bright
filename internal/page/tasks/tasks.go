@@ -17,34 +17,35 @@ import (
 
 // Page is one view of Tasks: either the full Tasks + Hub page, or the Tasks modal.
 type Page struct {
-	b              *board
-	modal          bool
-	outline        list.List
-	view           int
-	todayOnly      bool
-	todayDate      string
-	index          hubMemo
-	hubFocus       bool
-	hubTab         int
-	hubIdx         int
-	hubAt          domain.Ref // the record of row hubIdx, which the focus follows
-	hubExpandedSec [5]bool    // by hubSection group
-	hubScrolls     map[string]int
-	expanded       map[domain.Ref]bool
-	composing      string
-	hubBuf         *textedit.Buffer
-	hubDrafts      map[string]string
-	hubTargets     map[string]string
-	threadPanes    map[string][]string // the panes a task's threads are narrowed to
-	artifactNoun   map[string]string   // the noun a task's artifacts are narrowed to
-	pages          map[string]int
-	jumping        string // the list whose page number is being typed
-	jumpBuf        *textedit.Buffer
-	hubHistory     []string
-	hubHistoryIdx  int
-	hubScratch     string
-	sentTaskID     string
-	sentText       string
+	b               *board
+	modal           bool
+	outline         list.List
+	view            int
+	todayOnly       bool
+	todayDate       string
+	index           hubMemo
+	hubFocus        bool
+	hubTab          int
+	hubIdx          int
+	hubAt           domain.Ref      // the record of row hubIdx, which the focus follows
+	hubExpandedSec  [5]bool         // by hubSection group
+	hubExpandedKind map[string]bool // by artifact/question kind on Overview
+	hubScrolls      map[string]int
+	expanded        map[domain.Ref]bool
+	composing       string
+	hubBuf          *textedit.Buffer
+	hubDrafts       map[string]string
+	hubTargets      map[string]string
+	threadPanes     map[string][]string // the panes a task's threads are narrowed to
+	artifactNoun    map[string]string   // the noun a task's artifacts are narrowed to
+	pages           map[string]int
+	jumping         string // the list whose page number is being typed
+	jumpBuf         *textedit.Buffer
+	hubHistory      []string
+	hubHistoryIdx   int
+	hubScratch      string
+	sentTaskID      string
+	sentText        string
 }
 
 // Specs returns the full Tasks page and the Tasks modal, sharing one outliner board.
@@ -53,16 +54,17 @@ func Specs() (full, modal page.Spec) {
 	full = page.Spec{
 		New: func() page.Page {
 			return &Page{
-				b:            b,
-				hubScrolls:   map[string]int{},
-				expanded:     map[domain.Ref]bool{},
-				hubBuf:       textedit.New(""),
-				hubDrafts:    map[string]string{},
-				hubTargets:   map[string]string{},
-				threadPanes:  map[string][]string{},
-				artifactNoun: map[string]string{},
-				pages:        map[string]int{},
-				jumpBuf:      textedit.New(""),
+				b:               b,
+				hubExpandedKind: map[string]bool{},
+				hubScrolls:      map[string]int{},
+				expanded:        map[domain.Ref]bool{},
+				hubBuf:          textedit.New(""),
+				hubDrafts:       map[string]string{},
+				hubTargets:      map[string]string{},
+				threadPanes:     map[string][]string{},
+				artifactNoun:    map[string]string{},
+				pages:           map[string]int{},
+				jumpBuf:         textedit.New(""),
 			}
 		},
 		Keys: pageKeys(),
@@ -259,8 +261,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if len(vis) > 0 {
 			tk := vis[taskAt]
 			extra["task"] = tk.ID
-			rows := p.hubRows(tk, s)
+			sections := p.sections(tk.ID, p.index.of(s)[tk.ID], s)
+			rows := sectionRows(sections)
 			hubAt := clamp(p.hubIdx, len(rows))
+			if sec, _, ok := sectionAtWithStart(sections, hubAt); ok && sec.hasPager {
+				extra["paged"] = "true"
+			}
 			f.Cursor = page.Cursor{At: hubAt, Size: len(rows), Chrome: 8, RowHeight: 1}
 			f.Focused, f.HasFocused = tk, true
 			if len(rows) > 0 {

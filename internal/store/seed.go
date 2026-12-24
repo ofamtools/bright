@@ -2006,5 +2006,12 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "agents",
 			"description": "When a terminal or agent process exits: remove (auto-detach, close/hide pane, focus next) or detach (auto-detach and keep visible).",
 		},
+		"ui.artifacts_by_kind": {
+			"title":       "Separate Artifact Sections by Type",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Break artifacts and questions into separate per-type sections with independent pagers (hides empty types). Disable to use one combined Artifacts section.",
+		},
 	}
 }
