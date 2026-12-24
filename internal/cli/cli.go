@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -71,22 +72,22 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		return r.runMCP(ctx, args[1:], stdin, stdout)
 	}
 
-	// Explicit `bright action run <id> [--k v ...]`
+	// Explicit `bright action run <id> [--k v | k=v | k:=json ...]`
 	if args[0] == "action" && len(args) >= 3 && args[1] == "run" {
 		actionID := args[2]
 		spec, _ := r.dispatcher.ResolveActionSpec(ctx, actionID)
-		parsed, asJSON, err := parseFlags(spec, args[3:])
+		parsed, extraProps, asJSON, err := parseFlagsWithExtras(spec, args[3:])
 		if err != nil {
 			return err
 		}
-		res, err := r.dispatcher.Execute(ctx, actionID, parsed)
+		res, err := executeWithExtraProps(ctx, r.dispatcher.Execute, actionID, parsed, extraProps)
 		if err != nil {
 			return err
 		}
 		return writeResult(stdout, res, asJSON)
 	}
 
-	// Catalog-driven `bright <noun> <verb> [--flag value ...]`
+	// Catalog-driven `bright <noun> <verb> [--flag value | key=val | key:=json ...]`
 	noun := args[0]
 	if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
 		r.printHelp(stdout, noun)
@@ -98,15 +99,84 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		return fmt.Errorf("unknown command %q %q (run `bright help` to inspect catalog)", noun, verb)
 	}
 
-	parsed, asJSON, err := parseFlags(spec, args[2:])
+	parsed, extraProps, asJSON, err := parseFlagsWithExtras(spec, args[2:])
 	if err != nil {
 		return err
 	}
-	res, err := r.dispatcher.Execute(ctx, spec.ID, parsed)
+	res, err := executeWithExtraProps(ctx, r.dispatcher.Execute, spec.ID, parsed, extraProps)
 	if err != nil {
 		return err
 	}
 	return writeResult(stdout, res, asJSON)
+}
+
+func executeWithExtraProps(
+	ctx context.Context,
+	invoke func(context.Context, string, map[string]any) (dispatch.Result, error),
+	actionID string,
+	args map[string]any,
+	extraProps map[string]any,
+) (dispatch.Result, error) {
+	if actionID == "record.set" && len(extraProps) > 0 {
+		var res dispatch.Result
+		var warnings []string
+		hasResult := false
+		if keyStr := strings.TrimSpace(fmt.Sprint(args["key"])); args["key"] != nil && keyStr != "" {
+			var err error
+			res, err = invoke(ctx, actionID, args)
+			if err != nil {
+				return dispatch.Result{}, err
+			}
+			warnings = append(warnings, res.Warnings...)
+			hasResult = true
+		}
+		for _, k := range slices.Sorted(maps.Keys(extraProps)) {
+			callArgs := map[string]any{
+				"kind":  args["kind"],
+				"id":    args["id"],
+				"key":   k,
+				"value": extraProps[k],
+			}
+			var err error
+			res, err = invoke(ctx, actionID, callArgs)
+			if err != nil {
+				return dispatch.Result{}, err
+			}
+			warnings = append(warnings, res.Warnings...)
+			hasResult = true
+		}
+		if hasResult {
+			res.Warnings = warnings
+			return res, nil
+		}
+	}
+
+	res, err := invoke(ctx, actionID, args)
+	if err != nil {
+		return res, err
+	}
+	if actionID == "task.create" && len(extraProps) > 0 {
+		if rec, ok := res.Data.(domain.Record); ok {
+			warnings := append([]string(nil), res.Warnings...)
+			for _, k := range slices.Sorted(maps.Keys(extraProps)) {
+				setRes, setErr := invoke(ctx, "record.set", map[string]any{
+					"kind":  rec.Kind,
+					"id":    rec.ID,
+					"key":   k,
+					"value": extraProps[k],
+				})
+				if setErr != nil {
+					return res, setErr
+				}
+				if updated, ok := setRes.Data.(domain.Record); ok {
+					res.Data = updated
+				}
+				warnings = append(warnings, setRes.Warnings...)
+			}
+			res.Warnings = warnings
+		}
+	}
+	return res, nil
 }
 
 func (r *Runner) runMCP(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -120,23 +190,28 @@ func (r *Runner) runMCP(ctx context.Context, args []string, stdin io.Reader, std
 		return err
 	case "call":
 		if len(args) < 2 {
-			return fmt.Errorf("usage: bright mcp call <tool-name> [--param value ...]")
+			return fmt.Errorf("usage: bright mcp call <tool-name> [json | --param value | key=val | key:=json ...]")
 		}
 		toolName := args[1]
+		spec, _ := r.dispatcher.ResolveActionSpec(ctx, toolName)
 		argMap := map[string]any{}
-		if len(args) >= 3 && !strings.HasPrefix(strings.TrimSpace(args[2]), "{") {
-			spec, _ := r.dispatcher.ResolveActionSpec(ctx, toolName)
-			parsed, _, err := parseFlags(spec, args[2:])
+		var extraProps map[string]any
+		rest := args[2:]
+		if len(rest) > 0 && strings.HasPrefix(strings.TrimSpace(rest[0]), "{") {
+			if err := json.Unmarshal([]byte(rest[0]), &argMap); err != nil {
+				return fmt.Errorf("parse json args: %w", err)
+			}
+			rest = rest[1:]
+		}
+		if len(rest) > 0 {
+			parsed, extras, _, err := parseFlagsWithExtras(spec, rest)
 			if err != nil {
 				return err
 			}
-			argMap = parsed
-		} else if len(args) >= 3 {
-			if err := json.Unmarshal([]byte(args[2]), &argMap); err != nil {
-				return fmt.Errorf("parse json args: %w", err)
-			}
+			mergeMCPArgs(argMap, parsed)
+			extraProps = extras
 		}
-		res, err := r.mcpServer.CallTool(ctx, toolName, argMap)
+		res, err := executeWithExtraProps(ctx, r.mcpServer.CallTool, toolName, argMap, extraProps)
 		if err != nil {
 			return err
 		}
@@ -181,7 +256,7 @@ func (r *Runner) printHelp(w io.Writer, nounFilter string) {
 				case p.Type == "ref":
 					hint = " (ID or label)"
 				case p.Name == "props":
-					hint = " (repeat --prop key=val or --field key=val)"
+					hint = " (repeat --prop key=val, --field key=val, or pass key=val / key:=json)"
 				}
 				fmt.Fprintf(w, "      --%s%s\n", p.Name, hint)
 			}
@@ -191,33 +266,50 @@ func (r *Runner) printHelp(w io.Writer, nounFilter string) {
 }
 
 func parseFlags(spec catalog.ActionSpec, args []string) (map[string]any, bool, error) {
+	out, _, asJSON, err := parseFlagsWithExtras(spec, args)
+	return out, asJSON, err
+}
+
+func parseFlagsWithExtras(spec catalog.ActionSpec, args []string) (map[string]any, map[string]any, bool, error) {
 	out := map[string]any{}
 	overrides := map[string]any{}
 	asJSON := false
 	multiple := map[string]bool{}
+	paramTypes := map[string]string{}
+	declared := map[string]bool{}
 	for _, p := range spec.Params {
 		multiple[p.Name] = p.Multiple
+		paramTypes[p.Name] = p.Type
+		declared[p.Name] = true
 	}
-	var positional []string
+	var rawPositional []string
+	var literalPositional []string
 	for i := 0; i < len(args); i++ {
 		tok := args[i]
+		if tok == "--" {
+			literalPositional = append(literalPositional, args[i+1:]...)
+			break
+		}
 		if tok == "--json" {
 			asJSON = true
 			continue
 		}
 		if !strings.HasPrefix(tok, "--") {
-			positional = append(positional, tok)
+			rawPositional = append(rawPositional, tok)
 			continue
 		}
 		key, value, hasValue := strings.Cut(tok[2:], "=")
 		if !hasValue && i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
-			i++
-			value = args[i]
-			hasValue = true
+			next := args[i+1]
+			if paramTypes[key] != "bool" || next == "true" || next == "false" {
+				i++
+				value = next
+				hasValue = true
+			}
 		}
 		if multiple[key] {
 			if !hasValue {
-				return nil, false, fmt.Errorf("--%s requires a value", key)
+				return nil, nil, false, fmt.Errorf("--%s requires a value", key)
 			}
 			items, _ := out[key].([]string)
 			out[key] = append(items, value)
@@ -225,9 +317,25 @@ func parseFlags(spec catalog.ActionSpec, args []string) (map[string]any, bool, e
 		}
 		switch key {
 		case "prop", "field":
-			name, raw, ok := strings.Cut(value, "=")
-			if !ok || strings.TrimSpace(name) == "" {
-				return nil, false, fmt.Errorf("--%s requires key=value", key)
+			eq := strings.IndexByte(value, '=')
+			if eq <= 0 {
+				return nil, nil, false, fmt.Errorf("--%s requires key=value", key)
+			}
+			if value[eq-1] == ':' {
+				name, v, ok, err := parseTypedArgToken(value)
+				if err != nil {
+					return nil, nil, false, err
+				}
+				if !ok {
+					return nil, nil, false, fmt.Errorf("--%s requires key=value", key)
+				}
+				overrides[name] = v
+				continue
+			}
+			name := value[:eq]
+			raw := value[eq+1:]
+			if strings.TrimSpace(name) == "" {
+				return nil, nil, false, fmt.Errorf("--%s requires key=value", key)
 			}
 			var v any = raw
 			if raw == "true" || raw == "false" {
@@ -244,20 +352,148 @@ func parseFlags(spec catalog.ActionSpec, args []string) (map[string]any, bool, e
 			}
 		}
 	}
-	if len(overrides) > 0 {
-		props := map[string]any{}
-		if raw, ok := out["props"]; ok {
-			if err := json.Unmarshal([]byte(fmt.Sprint(raw)), &props); err != nil || props == nil {
-				return nil, false, fmt.Errorf("--props requires an object")
+
+	typedProps, parsedPositional, err := ParseTypedCLIArgs(rawPositional)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	positional := append(parsedPositional, literalPositional...)
+
+	aliases := buildParamAliases(spec.Params, declared)
+	isTopLevel := func(k string) bool {
+		if declared[k] || aliases[k] != "" {
+			return true
+		}
+		if spec.ID == "record.create" && (k == "projectId" || k == "projects") {
+			return true
+		}
+		if spec.ID == "task.create" && k == "todayDate" {
+			return true
+		}
+		return false
+	}
+
+	var extraProps map[string]any
+	switch {
+	case spec.ID == "record.set":
+		extraProps = map[string]any{}
+		if rawProps, ok := out["props"]; ok {
+			base, err := parsePropsObject(rawProps)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			maps.Copy(extraProps, base)
+			delete(out, "props")
+		}
+		maps.Copy(extraProps, overrides)
+		for k, v := range typedProps {
+			if k == "kind" || k == "id" || k == "key" || k == "value" {
+				out[k] = v
+			} else {
+				extraProps[k] = v
+			}
+		}
+		if len(positional) >= 2 && out["kind"] == nil && out["id"] == nil {
+			out["kind"] = positional[0]
+			out["id"] = positional[1]
+			positional = positional[2:]
+		}
+		normalizeParams(spec.Params, out, positional)
+		if len(extraProps) == 1 && out["key"] == nil && out["value"] == nil {
+			for k, v := range extraProps {
+				out["key"] = k
+				out["value"] = v
+			}
+			extraProps = nil
+		}
+
+	case spec.ID == "task.create":
+		extraProps = map[string]any{}
+		if rawProps, ok := out["props"]; ok {
+			base, err := parsePropsObject(rawProps)
+			if err != nil {
+				return nil, nil, false, err
+			}
+			delete(out, "props")
+			for k, v := range base {
+				if isTopLevel(k) {
+					if _, set := out[k]; !set {
+						out[k] = v
+					}
+				} else {
+					extraProps[k] = v
+				}
 			}
 		}
 		for k, v := range overrides {
-			props[k] = v
+			if isTopLevel(k) {
+				out[k] = v
+			} else {
+				extraProps[k] = v
+			}
 		}
-		out["props"] = props
+		for k, v := range typedProps {
+			if isTopLevel(k) {
+				out[k] = v
+			} else {
+				extraProps[k] = v
+			}
+		}
+		normalizeParams(spec.Params, out, positional)
+
+	default:
+		propsOverrides := maps.Clone(overrides)
+		hasPropsParam := declared["props"]
+		for k, v := range typedProps {
+			if hasPropsParam {
+				if k == "props" {
+					if m, ok := v.(map[string]any); ok {
+						maps.Copy(propsOverrides, m)
+					} else {
+						out["props"] = v
+					}
+				} else if isTopLevel(k) {
+					out[k] = v
+				} else {
+					propsOverrides[k] = v
+				}
+			} else {
+				out[k] = v
+			}
+		}
+		if len(propsOverrides) > 0 {
+			props, err := parsePropsObject(out["props"])
+			if err != nil {
+				return nil, nil, false, err
+			}
+			maps.Copy(props, propsOverrides)
+			out["props"] = props
+		}
+		normalizeParams(spec.Params, out, positional)
 	}
-	normalizeParams(spec.Params, out, positional)
-	return out, asJSON, nil
+
+	return out, extraProps, asJSON, nil
+}
+
+func buildParamAliases(params []catalog.ParamSpec, declared map[string]bool) map[string]string {
+	aliases := map[string]string{}
+	for _, p := range params {
+		var names []string
+		switch {
+		case strings.HasSuffix(p.Name, "Id"):
+			names = []string{strings.TrimSuffix(p.Name, "Id")}
+		case p.Name == "title":
+			names = []string{"name", "label"}
+		case p.Name == "name":
+			names = []string{"title", "label"}
+		}
+		for _, alias := range names {
+			if !declared[alias] {
+				aliases[alias] = p.Name
+			}
+		}
+	}
+	return aliases
 }
 
 func normalizeParams(params []catalog.ParamSpec, out map[string]any, positional []string) {

@@ -1528,6 +1528,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.openRunShellDialog()
 			return
 		}
+	case "shell.run":
+		if strings.TrimSpace(domain.FormatValue(args["command"])) == "" {
+			a.openShellRunnerDialog()
+			return
+		}
 
 	case "pane.copy_mode":
 		pid := strings.TrimSpace(domain.FormatValue(args["id"]))

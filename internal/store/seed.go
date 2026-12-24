@@ -281,18 +281,27 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		return err
 	}
 
-	// Default opt-in property-transition rules (strictly disabled by default)
-	if err := seedDefaultRules(ctx, s); err != nil {
-		return err
-	}
-
-	// Default starter provider_usage rows and opt-in disabled integration templates
-	if err := seedDefaultProviderUsageAndIntegrations(ctx, s); err != nil {
-		return err
-	}
-
-	// Default first-class universal tags (including queue:* tags for multi-queue unloading)
-	if err := seedDefaultTags(ctx, s); err != nil {
+	// One-time non-destructive starter batch tracked by first-class `seed:starter-defaults-v1`
+	// so user edits or deletions of starter tags, rules, and templates are never resurrected.
+	if _, err := ApplySeedBatchOnce(ctx, s, "starter-defaults-v1", "Starter Tags, Rules & Templates", "1", func() (int, error) {
+		total := 0
+		n, err := seedDefaultRules(ctx, s)
+		if err != nil {
+			return total, err
+		}
+		total += n
+		n, err = seedDefaultProviderUsageAndIntegrations(ctx, s)
+		if err != nil {
+			return total, err
+		}
+		total += n
+		n, err = seedDefaultTags(ctx, s)
+		if err != nil {
+			return total, err
+		}
+		total += n
+		return total, nil
+	}); err != nil {
 		return err
 	}
 	// Materialize all existing ref properties into bidirectional relation edges so
@@ -304,7 +313,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	return s.BackfillPipelineStepRelations(ctx)
 }
 
-func seedDefaultTags(ctx context.Context, s *Store) error {
+func seedDefaultTags(ctx context.Context, s *Store) (int, error) {
 	tags := []struct {
 		id    string
 		props map[string]any
@@ -368,12 +377,17 @@ func seedDefaultTags(ctx context.Context, s *Store) error {
 			},
 		},
 	}
+	created := 0
 	for _, tg := range tags {
-		if err := ensure(ctx, s, "tag", tg.id, tg.props); err != nil {
-			return err
+		added, err := ensureCounted(ctx, s, "tag", tg.id, tg.props)
+		if err != nil {
+			return created, err
+		}
+		if added {
+			created++
 		}
 	}
-	return nil
+	return created, nil
 }
 
 func seedDefaultPipelines(ctx context.Context, s *Store) error {
@@ -603,12 +617,20 @@ func seedTaskBodies(ctx context.Context, s *Store) error {
 }
 
 func ensure(ctx context.Context, s *Store, kind, id string, props map[string]any) error {
+	_, err := ensureCounted(ctx, s, kind, id, props)
+	return err
+}
+
+func ensureCounted(ctx context.Context, s *Store, kind, id string, props map[string]any) (bool, error) {
 	_, err := s.Get(ctx, domain.Ref{Kind: kind, ID: id})
 	if !errors.Is(err, ErrNotFound) {
-		return err
+		return false, err
 	}
 	_, err = s.Create(ctx, kind, id, props)
-	return err
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func defaultNouns() []domain.NounSchema {
@@ -1920,6 +1942,21 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "notes", Type: domain.PropText},
 			},
 		},
+		{
+			Kind:        "seed",
+			LabelProp:   "title",
+			Plural:      "Seed Batches",
+			Icon:        "✦",
+			Color:       "emerald",
+			Description: "One-time idempotent seed batch markers tracking applied default data batches so user edits and deletions are never overwritten.",
+			Columns:     []string{"id", "title", "version", "appliedAt", "appliedCount"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "version", Type: domain.PropString},
+				{Name: "appliedAt", Type: domain.PropDateTime},
+				{Name: "appliedCount", Type: domain.PropInt, Default: 0},
+			},
+		},
 	}
 }
 
@@ -3059,10 +3096,25 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "System resource percentage at which bottom-left stats highlight Rose.",
 		},
+		"ui.tag_filter_active_only": {
+			"title":       "Filter Tag Pickers to Active Tags",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Only show tags that currently have at least one active record in tag filter pickers.",
+		},
+		"shell.default_output_mode": {
+			"title":       "Default Shell Output Mode",
+			"value":       "interactive",
+			"valueType":   "enum",
+			"options":     []string{"interactive", "temp_artifact", "prompt_save"},
+			"category":    "agents",
+			"description": "Default output mode for shell.run (interactive pane, temporary snippet artifact, or saved command).",
+		},
 	}
 }
 
-func seedDefaultRules(ctx context.Context, s *Store) error {
+func seedDefaultRules(ctx context.Context, s *Store) (int, error) {
 	rules := []struct {
 		id    string
 		props map[string]any
@@ -3122,15 +3174,20 @@ func seedDefaultRules(ctx context.Context, s *Store) error {
 			},
 		},
 	}
+	created := 0
 	for _, r := range rules {
-		if err := ensure(ctx, s, "rule", r.id, r.props); err != nil {
-			return err
+		added, err := ensureCounted(ctx, s, "rule", r.id, r.props)
+		if err != nil {
+			return created, err
+		}
+		if added {
+			created++
 		}
 	}
-	return nil
+	return created, nil
 }
 
-func seedDefaultProviderUsageAndIntegrations(ctx context.Context, s *Store) error {
+func seedDefaultProviderUsageAndIntegrations(ctx context.Context, s *Store) (int, error) {
 	usages := []struct {
 		id    string
 		props map[string]any
@@ -3193,9 +3250,14 @@ func seedDefaultProviderUsageAndIntegrations(ctx context.Context, s *Store) erro
 			},
 		},
 	}
+	created := 0
 	for _, u := range usages {
-		if err := ensure(ctx, s, "provider_usage", u.id, u.props); err != nil {
-			return err
+		added, err := ensureCounted(ctx, s, "provider_usage", u.id, u.props)
+		if err != nil {
+			return created, err
+		}
+		if added {
+			created++
 		}
 	}
 
@@ -3237,11 +3299,15 @@ func seedDefaultProviderUsageAndIntegrations(ctx context.Context, s *Store) erro
 		},
 	}
 	for _, item := range integrations {
-		if err := ensure(ctx, s, "integration", item.id, item.props); err != nil {
-			return err
+		added, err := ensureCounted(ctx, s, "integration", item.id, item.props)
+		if err != nil {
+			return created, err
+		}
+		if added {
+			created++
 		}
 	}
-	return nil
+	return created, nil
 }
 
 func seedDefaultPrompts(ctx context.Context, s *Store) error {

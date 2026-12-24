@@ -256,6 +256,30 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		d.applyInheritedProjects(ctx, dup, nil, orig.Ref())
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Duplicated -> %s", dup.Ref()), Data: dup}, nil
 
+	case "record.rename":
+		oldKind := strArg(args, "kind")
+		oldID := strArg(args, "id")
+		newID := strArg(args, "newId")
+		newKind := strArg(args, "newKind")
+		if newKind == "" {
+			newKind = oldKind
+		}
+		if oldKind == "" || oldID == "" || newID == "" {
+			return Result{}, errors.New("kind, id, and newId are required")
+		}
+		res, err := d.store.Relink(ctx, domain.Ref{Kind: oldKind, ID: oldID}, domain.Ref{Kind: newKind, ID: newID})
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{
+			ActionID: actionID,
+			Message:  fmt.Sprintf("Renamed %s -> %s (%d relation(s), %d record(s) updated)", res.OldRef, res.NewRef, res.RelationsUpdated, res.RecordsUpdated),
+			Data:     res,
+		}, nil
+
+	case "shell.run":
+		return d.DispatchShellRun(ctx, args)
+
 	case "record.copy":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
 		rec, err := d.store.Get(ctx, ref)

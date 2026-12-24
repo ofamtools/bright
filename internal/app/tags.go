@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"bright/internal/domain"
@@ -100,9 +101,38 @@ func (a *App) openTagMultiPicker(rec domain.Record) {
 	}, nil, nil)
 }
 
+// activeTagCounts returns the count of non-archived records tagged with each normalized tag name.
+func (a *App) activeTagCounts() map[string]int {
+	counts := map[string]int{}
+	if a.store == nil {
+		return counts
+	}
+	ctx := a.ctxBG()
+	rows, err := a.store.List(ctx, domain.Query{IncludeArchived: false})
+	if err != nil {
+		return counts
+	}
+	for _, r := range rows {
+		if r.Kind == "tag" {
+			continue
+		}
+		for _, tg := range r.Tags() {
+			norm := strings.ToLower(domain.NormalizeTagName(tg))
+			if norm != "" {
+				counts[norm]++
+			}
+		}
+	}
+	return counts
+}
+
 // openTagFilterPicker opens the global tag filter picker (`g #`) so the user can scope
 // Tasks, Focus, Feed, and Data views to a single tag (or clear back to all records).
+// Only displays tags that currently have at least one active record tagged with them
+// (controlled by `ui.tag_filter_active_only`, default true).
 func (a *App) openTagFilterPicker() {
+	activeOnly := a.settingBool("ui.tag_filter_active_only", true)
+	counts := a.activeTagCounts()
 	items := []picker.Item{{
 		ID:     "",
 		Label:  "All records (clear tag filter)",
@@ -110,24 +140,83 @@ func (a *App) openTagFilterPicker() {
 		Detail: "Show everything without tag filtering",
 		Color:  "cyan",
 	}}
+	metaByNorm := map[string]domain.Record{}
 	for _, tg := range a.ui.cache.tags {
 		name := tg.StringProp("name")
 		if name == "" {
 			name = tg.Title()
 		}
-		detail := tg.StringProp("description")
-		if pid := tg.StringProp("defaultPipelineId"); pid != "" {
-			detail = "⚡ " + a.formRefLabel("pipeline", pid) + " · " + detail
+		norm := strings.ToLower(domain.NormalizeTagName(name))
+		if norm != "" {
+			metaByNorm[norm] = tg
+		}
+	}
+	seen := map[string]bool{}
+	type tagEntry struct {
+		name  string
+		norm  string
+		count int
+		rec   domain.Record
+		has   bool
+	}
+	var entries []tagEntry
+	for norm, cnt := range counts {
+		if cnt <= 0 {
+			continue
+		}
+		rec, has := metaByNorm[norm]
+		name := norm
+		if has {
+			if n := strings.TrimSpace(rec.StringProp("name")); n != "" {
+				name = n
+			}
+		}
+		seen[norm] = true
+		entries = append(entries, tagEntry{name: name, norm: norm, count: cnt, rec: rec, has: has})
+	}
+	if !activeOnly {
+		for norm, rec := range metaByNorm {
+			if seen[norm] {
+				continue
+			}
+			name := strings.TrimSpace(rec.StringProp("name"))
+			if name == "" {
+				name = norm
+			}
+			entries = append(entries, tagEntry{name: name, norm: norm, count: 0, rec: rec, has: true})
+		}
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		if entries[i].count != entries[j].count {
+			return entries[i].count > entries[j].count
+		}
+		return entries[i].name < entries[j].name
+	})
+	for _, e := range entries {
+		detail := ""
+		col := "pink"
+		if e.has {
+			detail = e.rec.StringProp("description")
+			if pid := e.rec.StringProp("defaultPipelineId"); pid != "" {
+				detail = "⚡ " + a.formRefLabel("pipeline", pid) + " · " + detail
+			}
+			if c := strings.TrimSpace(e.rec.StringProp("color")); c != "" {
+				col = c
+			}
+		}
+		badge := fmt.Sprintf("%d", e.count)
+		if e.count == 0 {
+			badge = "unused"
 		}
 		items = append(items, picker.Item{
-			ID:     name,
-			Label:  "#" + name,
-			Badge:  "tag",
+			ID:     e.name,
+			Label:  "#" + e.name,
+			Badge:  badge,
 			Detail: truncateTitle(detail, 46),
-			Color:  tg.StringProp("color"),
+			Color:  col,
 		})
 	}
-	a.openPicker("Filter Views by Tag", "Fuzzy search tags (Enter to filter all views)", items, func(chosen picker.Item) {
+	a.openPicker("Filter Views by Tag", "Active tags only · fuzzy search (Enter to filter)", items, func(chosen picker.Item) {
 		a.ui.activeTagFilter = chosen.ID
 		a.ui.cache.epoch = -1 // force immediate filtered refresh
 		a.refreshCacheIfNeeded()

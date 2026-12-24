@@ -226,6 +226,17 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "record.rename", Noun: "record", Verb: "rename",
+			Title: "Rename / relink record", Description: "Atomically rename a record's ID or change its noun kind and cascade all relations and reference properties.",
+			Tier: "atomic", Mode: "normal", ShortLabel: "rename",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true, Description: "Current noun kind"},
+				{Name: "id", Type: "ref", TargetKindFrom: "kind", Required: true, Description: "Current record ID"},
+				{Name: "newId", Type: "string", Required: true, Description: "New record ID"},
+				{Name: "newKind", Type: "ref", TargetKind: "noun", AllowNew: true, Description: "Optional new noun kind (defaults to current kind)"},
+			},
+		},
+		{
 			ID: "record.copy", Noun: "record", Verb: "copy",
 			Title: "Copy (yank) record", Description: "Copy the focused record to the yank register and system clipboard.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "y y", ShortLabel: "copy",
@@ -589,6 +600,20 @@ func BuiltinActions() []ActionSpec {
 				{Name: "laneId", Type: "ref", TargetKind: "lane"},
 				{Name: "projectId", Type: "ref", TargetKind: "project"},
 				{Name: "parentId", Type: "ref", TargetKind: "pane"},
+			},
+		},
+		{
+			ID: "shell.run", Noun: "shell", Verb: "run",
+			Title: "Run shell command (mode-aware)", Description: "Execute a shell command in interactive, temp_artifact, or prompt_save output mode.",
+			Tier: "mid", Mode: "normal", ShortLabel: "shell run",
+			Params: []ParamSpec{
+				{Name: "command", Type: "string", Required: true, Description: "Shell command to execute"},
+				{Name: "outputMode", Type: "string", Enum: []string{"interactive", "temp_artifact", "prompt_save"}, Description: "Output handling mode (interactive, temp_artifact, or prompt_save; defaults to shell.default_output_mode or interactive)"},
+				{Name: "cwd", Type: "string", Description: "Working directory"},
+				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Optional pane to link or reuse"},
+				{Name: "taskId", Type: "ref", TargetKind: "task", Description: "Optional task to link output artifact"},
+				{Name: "projectId", Type: "ref", TargetKind: "project", Description: "Optional project to link output artifact"},
+				{Name: "title", Type: "string", Description: "Optional title for pane or captured artifact"},
 			},
 		},
 		{

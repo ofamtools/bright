@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.67",
+    "date": "2026-12-24",
+    "summary": "[[Shell Runner]], [[Typed CLI Args]], [[Seed Markers]], [[Relink]] & [[Active Tags]]",
+    "changes": [
+      "[[Shell Runner]] (`shell.run` interactive/artifact/save) & active-only `g #` tags (`ui.tag_filter_active_only`)",
+      "Typed CLI args (`key=val`, `key:=JSON`), `kind: seed` markers, `record.rename` cascade [[Relink]] & input auto-prompts"
+    ]
+  },
+  {
     "version": "v0.3.66",
     "date": "2026-12-24",
     "summary": "[[System Stats]], [[Binding Sandbox]] (g ;) & [[Batch Questionnaires]]",
