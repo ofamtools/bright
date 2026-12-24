@@ -61,6 +61,9 @@ func (w sideDockWorld) Flag(name string, fallback bool) bool {
 func (w sideDockWorld) TaskTitle(id string) string    { return id }
 func (w sideDockWorld) Starred(r domain.Record) bool  { return w.starred[r.ID] }
 func (w sideDockWorld) Style(string) (string, string) { return "L", "cyan" }
+func (w sideDockWorld) ProjectMark(domain.Record) page.ProjectMark {
+	return page.ProjectMark{Title: "NO PROJECT", Color: render.DefaultPalette().NoProject}
+}
 
 func makeChildPane(id, parentID, title, harness, cmd, status string) domain.Record {
 	return domain.Record{

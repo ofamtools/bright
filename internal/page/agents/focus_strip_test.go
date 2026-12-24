@@ -58,6 +58,9 @@ func (w stripWorld) TaskTitle(id string) string {
 }
 func (w stripWorld) Starred(rec domain.Record) bool { return w.starred[rec.ID] }
 func (w stripWorld) Style(string) (string, string)  { return "L", "cyan" }
+func (w stripWorld) ProjectMark(domain.Record) page.ProjectMark {
+	return page.ProjectMark{Title: "NO PROJECT", Color: render.DefaultPalette().NoProject}
+}
 
 func makeTestPane(id, name, status, taskID string) page.Pane {
 	return page.Pane{

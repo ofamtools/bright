@@ -191,16 +191,11 @@ func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
 
 const settingProjectColors = "ui.project_colors"
 
-func safeProjectMark(s page.Snapshot, pane page.Pane, pal render.Palette) (mark page.ProjectMark) {
-	mark = page.ProjectMark{Title: "NO PROJECT", Color: pal.NoProject}
+func projectMarkOf(s page.Snapshot, pane page.Pane, pal render.Palette) page.ProjectMark {
+	mark := page.ProjectMark{Title: "NO PROJECT", Color: pal.NoProject}
 	if s == nil {
 		return mark
 	}
-	defer func() {
-		if recover() != nil {
-			mark = page.ProjectMark{Title: "NO PROJECT", Color: pal.NoProject}
-		}
-	}()
 	mark = s.ProjectMark(pane.Record)
 	if !mark.Assigned && pane.Task != "" && strings.TrimSpace(pane.Record.StringProp("taskId")) == "" {
 		if taskMark := s.ProjectMark(domain.Record{Kind: "task", ID: pane.Task}); taskMark.Assigned {
@@ -233,7 +228,7 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 	barFG := pal.Focus
 	var mark page.ProjectMark
 	if useProjColors {
-		mark = safeProjectMark(s, pane, pal)
+		mark = projectMarkOf(s, pane, pal)
 		border = mark.Color
 		barFG = mark.Color
 		if focused {

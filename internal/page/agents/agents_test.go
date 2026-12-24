@@ -44,6 +44,9 @@ func (w world) Flag(_ string, fallback bool) bool      { return fallback }
 func (w world) TaskTitle(id string) string             { return id }
 func (w world) Starred(domain.Record) bool             { return false }
 func (w world) Style(string) (string, string)          { return "L", "cyan" }
+func (w world) ProjectMark(domain.Record) page.ProjectMark {
+	return page.ProjectMark{Title: "NO PROJECT", Color: render.DefaultPalette().NoProject}
+}
 
 func focused(p page.Page, s page.Snapshot) string { return p.Facts(s).Focused.ID }
 

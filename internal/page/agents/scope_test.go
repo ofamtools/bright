@@ -53,6 +53,9 @@ func (w scopedAgentsWorld) LinkedTasks(domain.Ref) []string           { return n
 func (w scopedAgentsWorld) TaskTitle(id string) string                { return id }
 func (w scopedAgentsWorld) Starred(domain.Record) bool                { return false }
 func (w scopedAgentsWorld) Style(string) (string, string)             { return "L", "cyan" }
+func (w scopedAgentsWorld) ProjectMark(domain.Record) page.ProjectMark {
+	return page.ProjectMark{Title: "NO PROJECT", Color: render.DefaultPalette().NoProject}
+}
 func (w scopedAgentsWorld) Flag(name string, fallback bool) bool {
 	if v, ok := w.flags[name]; ok {
 		return v
