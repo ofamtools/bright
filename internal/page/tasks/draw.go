@@ -25,10 +25,13 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	all := allTasks(s)
 	views := taskViews(all, idx)
 	modalOpen := !c.Live
-	tasks := p.visible(s)
+	base := p.baseTasks(s)
 	if modalOpen {
-		tasks = all
+		base = all
 	}
+	fv := p.foldViewFor(base, s)
+	folding := p.foldingEnabled(s)
+	tasks := fv.rows()
 	curIdx := p.b.at(len(tasks))
 	split := p.canSplit(s)
 
@@ -67,7 +70,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	if tx+6 < maxX {
-		c.Screen.DrawTruncated(tx, r.Y, maxX-tx, "· alt+v view · Y today · g y Today · E expand · m msg", pal.Muted, pal.Surface, 0)
+		c.Screen.DrawTruncated(tx, r.Y, maxX-tx, "· alt+v view · Y today · space fold · zM/zR all · E expand · m msg", pal.Muted, pal.Surface, 0)
 	}
 	r.Y++
 	r.H--
@@ -91,7 +94,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		c.Screen.DrawTruncated(r.X+1, r.Y, r.W-2, msg, pal.Muted, pal.Bg, vt.AttrItalic)
 		return
 	}
-	p.drawTaskOutline(c, r, tasks, curIdx, idx, split, modalOpen, s)
+	p.drawTaskOutline(c, r, tasks, curIdx, idx, fv, folding, split, modalOpen, s)
 }
 
 type outlineBadge struct {
@@ -101,6 +104,7 @@ type outlineBadge struct {
 }
 
 type outlineLayout struct {
+	foldX   int
 	glyphX  int
 	textX   int
 	textW   int
@@ -113,9 +117,14 @@ type outlineLayout struct {
 	curCol  int
 }
 
-func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, selected, editing bool) outlineLayout {
+func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, folding, selected, editing bool) outlineLayout {
 	level := max(1, t.IntProp("level"))
-	glyphX := r.X + 1 + render.StarGutterWidth + min(3*(level-1), max(0, r.W-42))
+	foldW := 0
+	if folding && fv.hasTree() {
+		foldW = 2
+	}
+	foldX := r.X + 1 + render.StarGutterWidth + min(3*(level-1), max(0, r.W-42))
+	glyphX := foldX + foldW
 	textX := glyphX + 2
 	if t.StringProp("todayDate") != "" || p.todayOnly {
 		textX += 2
@@ -126,6 +135,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 		caret, _ := p.b.editCaret()
 		lines, curRow, curCol := render.WrapCells(p.b.editText(), caret, textW)
 		return outlineLayout{
+			foldX:  foldX,
 			glyphX: glyphX,
 			textX:  textX,
 			textW:  textW,
@@ -141,6 +151,13 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	}
 	var badges []outlineBadge
 	badgeW := 0
+	if folding && p.b.isCollapsed(t.ID) {
+		if hidden := fv.descendantCount(t.ID); hidden > 0 {
+			lbl := fmt.Sprintf("+%d", hidden)
+			badges = append(badges, outlineBadge{lbl, pal.Cyan, true})
+			badgeW += len([]rune(lbl)) + 1
+		}
+	}
 	if r.W >= 43 {
 		open := 0
 		for _, rec := range g[2] {
@@ -167,12 +184,12 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 				badgeW += len([]rune(lbl)) + 1
 			}
 		}
-		if badgeW > 0 && right-badgeW-4 > textX+10 {
-			right -= badgeW
-		} else {
-			badges = nil
-			badgeW = 0
-		}
+	}
+	if badgeW > 0 && right-badgeW-4 > textX+8 {
+		right -= badgeW
+	} else {
+		badges = nil
+		badgeW = 0
 	}
 	right -= 4
 	textW := max(1, right-textX)
@@ -187,6 +204,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 		lines, _, _ = render.WrapCells(full, 0, textW)
 	}
 	return outlineLayout{
+		foldX:   foldX,
 		glyphX:  glyphX,
 		textX:   textX,
 		textW:   textW,
@@ -198,7 +216,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	}
 }
 
-func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Record, curIdx int, idx map[string]hubGroups, split, modalOpen bool, s page.Snapshot) {
+func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Record, curIdx int, idx map[string]hubGroups, fv taskFoldView, folding, split, modalOpen bool, s page.Snapshot) {
 	pal := c.Palette
 	strips := p.index.laneStrips(s)
 	today := todayISO(s)
@@ -225,7 +243,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				bg = pal.FocusBg
 			}
 		}
-		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], selected, editing)
+		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, folding, selected, editing)
 		avail := (r.Y + r.H) - y
 		lineStart := 0
 		if len(lay.lines) > avail && editing && lay.curRow >= avail {
@@ -259,6 +277,13 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			}
 			c.Screen.DrawStarGutter(r.X+1, ry, starred && li == 0, bg, pal)
 			if li == 0 {
+				if folding && fv.hasTree() && fv.hasChildren(t.ID) {
+					if p.b.isCollapsed(t.ID) {
+						c.Screen.DrawText(lay.foldX, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
+					} else {
+						c.Screen.DrawText(lay.foldX, ry, 2, "▾", pal.Muted, bg, 0)
+					}
+				}
 				c.Screen.DrawText(lay.glyphX, ry, 2, glyph, col, bg, 0)
 				if td := t.StringProp("todayDate"); td != "" {
 					if td == today {

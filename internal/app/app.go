@@ -2036,6 +2036,15 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "feed.expand_all":
 		a.tell(pageFeed, feed.ExpandAll())
 		return dispatch.Result{Message: "Toggled expand all Feed cards"}, true, nil
+	case "task.fold":
+		state := strings.TrimSpace(domain.FormatValue(args["state"]))
+		taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
+		if a.tasksModalOpen() {
+			a.tellModal(overlayTasks, tasks.Fold(state, taskID))
+		} else {
+			a.tell(pageTasks, tasks.Fold(state, taskID))
+		}
+		return dispatch.Result{}, true, nil
 	case "feed.toggle_signals":
 		a.tell(pageFeed, feed.Filter("signals"))
 		return dispatch.Result{Message: fmt.Sprintf("Feed signals view=%s", a.feedFacts().Extra["signals"])}, true, nil

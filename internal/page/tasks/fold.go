@@ -1,0 +1,310 @@
+package tasks
+
+import (
+	"cmp"
+	"fmt"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+)
+
+// taskFoldView is a cycle-safe projection of a task list with collapsed subtrees hidden.
+type taskFoldView struct {
+	parentOf       map[string]string
+	childrenOf     map[string][]string
+	descendants    map[string]int
+	hasAnyChildren bool
+	visible        []domain.Record
+}
+
+func buildTaskFoldView(base []domain.Record, isCollapsed func(string) bool, enabled bool) taskFoldView {
+	fv := taskFoldView{
+		parentOf:    make(map[string]string, len(base)),
+		childrenOf:  map[string][]string{},
+		descendants: map[string]int{},
+	}
+	if len(base) == 0 {
+		return fv
+	}
+
+	present := make(map[string]bool, len(base))
+	for _, t := range base {
+		present[t.ID] = true
+	}
+	for _, t := range base {
+		pid := t.StringProp("parentId")
+		if pid == "" || pid == t.ID || !present[pid] {
+			continue
+		}
+		fv.parentOf[t.ID] = pid
+	}
+
+	// Break any parent cycles before computing children and descendant counts.
+	state := make(map[string]uint8, len(base))
+	for _, t := range base {
+		if state[t.ID] != 0 {
+			continue
+		}
+		var path []string
+		pos := map[string]int{}
+		cur := t.ID
+		for cur != "" && state[cur] == 0 {
+			pos[cur] = len(path)
+			path = append(path, cur)
+			state[cur] = 1
+			cur = fv.parentOf[cur]
+		}
+		if cur != "" && state[cur] == 1 {
+			delete(fv.parentOf, cur)
+		}
+		for _, id := range path {
+			state[id] = 2
+		}
+	}
+
+	for _, t := range base {
+		if pid := fv.parentOf[t.ID]; pid != "" {
+			fv.childrenOf[pid] = append(fv.childrenOf[pid], t.ID)
+		}
+	}
+	fv.hasAnyChildren = len(fv.childrenOf) > 0
+
+	var countDesc func(id string) int
+	countDesc = func(id string) int {
+		if n, ok := fv.descendants[id]; ok {
+			return n
+		}
+		total := 0
+		for _, cid := range fv.childrenOf[id] {
+			total += 1 + countDesc(cid)
+		}
+		fv.descendants[id] = total
+		return total
+	}
+	for id := range fv.childrenOf {
+		countDesc(id)
+	}
+
+	if !enabled || isCollapsed == nil {
+		fv.visible = base
+		return fv
+	}
+
+	fv.visible = make([]domain.Record, 0, len(base))
+	for _, t := range base {
+		if !fv.hasCollapsedAncestor(t.ID, isCollapsed) {
+			fv.visible = append(fv.visible, t)
+		}
+	}
+	return fv
+}
+
+func (fv taskFoldView) hasTree() bool {
+	return fv.hasAnyChildren
+}
+
+func (fv taskFoldView) rows() []domain.Record {
+	return fv.visible
+}
+
+func (fv taskFoldView) parent(id string) string {
+	return fv.parentOf[id]
+}
+
+func (fv taskFoldView) hasChildren(id string) bool {
+	return len(fv.childrenOf[id]) > 0
+}
+
+func (fv taskFoldView) descendantCount(id string) int {
+	return fv.descendants[id]
+}
+
+func (fv taskFoldView) hasCollapsedAncestor(id string, isCollapsed func(string) bool) bool {
+	cur := fv.parentOf[id]
+	for cur != "" {
+		if isCollapsed(cur) {
+			return true
+		}
+		cur = fv.parentOf[cur]
+	}
+	return false
+}
+
+func (fv taskFoldView) ancestors(id string) []string {
+	var out []string
+	cur := fv.parentOf[id]
+	for cur != "" {
+		out = append(out, cur)
+		cur = fv.parentOf[cur]
+	}
+	return out
+}
+
+// visibleAncestor returns id if it is visible, or its highest collapsed ancestor.
+func (fv taskFoldView) visibleAncestor(id string, isCollapsed func(string) bool) string {
+	if id == "" {
+		return ""
+	}
+	top := id
+	cur := fv.parentOf[id]
+	for cur != "" {
+		if isCollapsed(cur) {
+			top = cur
+		}
+		cur = fv.parentOf[cur]
+	}
+	return top
+}
+
+func (fv taskFoldView) parentIDs(base []domain.Record) []string {
+	var out []string
+	for _, t := range base {
+		if fv.hasChildren(t.ID) {
+			out = append(out, t.ID)
+		}
+	}
+	return out
+}
+
+func (p *Page) foldingEnabled(s page.Snapshot) bool {
+	return s.Flag("ui.tasks_tree_folding", true) && s.Search() == ""
+}
+
+func (p *Page) foldViewFor(base []domain.Record, s page.Snapshot) taskFoldView {
+	return buildTaskFoldView(base, p.b.isCollapsed, p.foldingEnabled(s))
+}
+
+func (p *Page) foldView(s page.Snapshot) taskFoldView {
+	return p.foldViewFor(p.baseTasks(s), s)
+}
+
+func (p *Page) expandAncestors(id string, base []domain.Record) {
+	if id == "" {
+		return
+	}
+	fv := buildTaskFoldView(base, p.b.isCollapsed, true)
+	p.b.expandIDs(fv.ancestors(id))
+}
+
+func taskByID(tasks []domain.Record, id string) (domain.Record, bool) {
+	for _, t := range tasks {
+		if t.ID == id {
+			return t, true
+		}
+	}
+	return domain.Record{}, false
+}
+
+func foldLabel(t domain.Record) string {
+	return cmp.Or(t.StringProp("title"), t.ID)
+}
+
+func subtaskWord(n int) string {
+	if n == 1 {
+		return "subtask"
+	}
+	return "subtasks"
+}
+
+func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
+	if !s.Flag("ui.tasks_tree_folding", true) {
+		return []page.Effect{page.Status{Text: "Task tree folding is disabled (ui.tasks_tree_folding)"}}
+	}
+	base := p.baseTasks(s)
+	fv := buildTaskFoldView(base, p.b.isCollapsed, true)
+	cur := domain.Record{}
+	if taskID != "" {
+		cur, _ = taskByID(base, taskID)
+	}
+	if cur.ID == "" && len(fv.rows()) > 0 {
+		cur = fv.rows()[p.b.at(len(fv.rows()))]
+	}
+
+	switch state {
+	case "collapse_all":
+		parents := fv.parentIDs(base)
+		if len(parents) == 0 {
+			return []page.Effect{page.Status{Text: "No task subtrees to collapse"}}
+		}
+		p.b.collapseAll(parents)
+		newVis := p.visible(s)
+		if anc := fv.visibleAncestor(cur.ID, p.b.isCollapsed); anc != "" {
+			p.b.selectByID(newVis, anc)
+		}
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Collapsed all task trees (%d)", len(parents))}}
+
+	case "expand_all":
+		n := p.b.expandAll()
+		newVis := p.visible(s)
+		if cur.ID != "" {
+			p.b.selectByID(newVis, cur.ID)
+		}
+		if n == 0 {
+			return []page.Effect{page.Status{Text: "All task trees already expanded"}}
+		}
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded all task trees (%d)", n)}}
+
+	case "collapse":
+		if cur.ID == "" {
+			return nil
+		}
+		target := cur
+		if !fv.hasChildren(cur.ID) || p.b.isCollapsed(cur.ID) {
+			if pid := fv.parent(cur.ID); pid != "" {
+				if parent, ok := taskByID(base, pid); ok {
+					target = parent
+				}
+			} else if fv.hasChildren(cur.ID) {
+				return []page.Effect{page.Status{Text: fmt.Sprintf("%s already collapsed", foldLabel(cur))}}
+			} else {
+				return []page.Effect{page.Status{Text: "No subtasks to collapse"}}
+			}
+		}
+		p.b.setCollapsed(target.ID, true)
+		newVis := p.visible(s)
+		p.b.selectByID(newVis, target.ID)
+		n := fv.descendantCount(target.ID)
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Collapsed %s (%d %s hidden)", foldLabel(target), n, subtaskWord(n))}}
+
+	case "expand":
+		if cur.ID == "" {
+			return nil
+		}
+		if !fv.hasChildren(cur.ID) {
+			return []page.Effect{page.Status{Text: "No subtasks to expand"}}
+		}
+		if !p.b.isCollapsed(cur.ID) {
+			return []page.Effect{page.Status{Text: fmt.Sprintf("%s already expanded", foldLabel(cur))}}
+		}
+		p.b.setCollapsed(cur.ID, false)
+		newVis := p.visible(s)
+		p.b.selectByID(newVis, cur.ID)
+		n := fv.descendantCount(cur.ID)
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded %s (%d %s)", foldLabel(cur), n, subtaskWord(n))}}
+
+	default: // "toggle"
+		if cur.ID == "" {
+			return nil
+		}
+		if fv.hasChildren(cur.ID) {
+			collapsed := p.b.toggleCollapsed(cur.ID)
+			newVis := p.visible(s)
+			p.b.selectByID(newVis, cur.ID)
+			n := fv.descendantCount(cur.ID)
+			if collapsed {
+				return []page.Effect{page.Status{Text: fmt.Sprintf("Collapsed %s (%d %s hidden)", foldLabel(cur), n, subtaskWord(n))}}
+			}
+			return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded %s (%d %s)", foldLabel(cur), n, subtaskWord(n))}}
+		}
+		if pid := fv.parent(cur.ID); pid != "" {
+			if parent, ok := taskByID(base, pid); ok {
+				p.b.setCollapsed(parent.ID, true)
+				newVis := p.visible(s)
+				p.b.selectByID(newVis, parent.ID)
+				n := fv.descendantCount(parent.ID)
+				return []page.Effect{page.Status{Text: fmt.Sprintf("Collapsed %s (%d %s hidden)", foldLabel(parent), n, subtaskWord(n))}}
+			}
+		}
+		return []page.Effect{page.Status{Text: "No subtasks to fold"}}
+	}
+}

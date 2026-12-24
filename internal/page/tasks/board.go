@@ -18,9 +18,15 @@ type board struct {
 	keepTitle      bool   // title is a summary of body, not derived from it
 	pendingFocusID string
 	pendingAbove   bool
+	collapsed      map[string]bool
 }
 
-func newBoard() *board { return &board{editBuf: textedit.New("")} }
+func newBoard() *board {
+	return &board{
+		editBuf:   textedit.New(""),
+		collapsed: map[string]bool{},
+	}
+}
 
 func (b *board) at(n int) int               { return clamp(b.taskIdx, n) }
 func (b *board) rawIdx() int                { return b.taskIdx }
@@ -95,6 +101,46 @@ func (b *board) saveText() []page.Effect {
 }
 
 func (b *board) setPendingFocus(id string) { b.pendingFocusID = id }
+func (b *board) pendingFocus() string      { return b.pendingFocusID }
+
+func (b *board) isCollapsed(id string) bool { return b.collapsed[id] }
+
+func (b *board) setCollapsed(id string, on bool) {
+	if on {
+		b.collapsed[id] = true
+		return
+	}
+	delete(b.collapsed, id)
+}
+
+func (b *board) toggleCollapsed(id string) bool {
+	next := !b.collapsed[id]
+	b.setCollapsed(id, next)
+	return next
+}
+
+func (b *board) expandIDs(ids []string) {
+	for _, id := range ids {
+		delete(b.collapsed, id)
+	}
+}
+
+func (b *board) collapseAll(ids []string) int {
+	changed := 0
+	for _, id := range ids {
+		if !b.collapsed[id] {
+			b.collapsed[id] = true
+			changed++
+		}
+	}
+	return changed
+}
+
+func (b *board) expandAll() int {
+	n := len(b.collapsed)
+	clear(b.collapsed)
+	return n
+}
 
 func (b *board) applyPendingFocus(tasks []domain.Record) {
 	if b.pendingFocusID == "" {

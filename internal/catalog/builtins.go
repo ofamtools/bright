@@ -303,6 +303,16 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
 		},
 		{
+			ID: "task.fold", Noun: "task", Verb: "fold",
+			Title: "Fold or unfold task tree", Description: "Collapse or expand a task's subtask tree (toggle, collapse, expand, collapse_all, expand_all).",
+			Tier: "atomic", Mode: "minor.task", DefaultKey: "space", ShortLabel: "fold/unfold",
+			When: "focusedKind==task",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "task"},
+				{Name: "state", Type: "string", Enum: []string{"toggle", "collapse", "expand", "collapse_all", "expand_all"}, Default: "toggle"},
+			},
+		},
+		{
 			ID: "task.mark_today", Noun: "task", Verb: "mark_today",
 			Title: "Toggle task for Today", Description: "Toggle today's date on the task (adds or removes today from todayHistory while preserving past days).",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "t", ShortLabel: "today",

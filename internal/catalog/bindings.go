@@ -172,6 +172,11 @@ const bindingJSON = `[
   {"id":"bind.tasks.hub_panes","key":"g h p","mode":"normal","action":"task.hub_cycle_tab","label":"hub panes","when":"page==tasks","args":{"tab":"panes"},"priority":10},
   {"id":"bind.tasks.hub_artifacts","key":"g h a","mode":"normal","action":"task.hub_cycle_tab","label":"hub artifacts","when":"page==tasks","args":{"tab":"artifacts"},"priority":10},
   {"id":"bind.tasks.hub_thread","key":"g h t","mode":"normal","action":"task.hub_cycle_tab","label":"hub thread","when":"page==tasks","args":{"tab":"thread"},"priority":10},
+  {"id":"bind.task.fold_toggle","key":"z a","mode":"minor.task","action":"task.fold","label":"toggle fold","when":"focusedKind==task","args":{"state":"toggle"},"priority":10},
+  {"id":"bind.task.fold_close","key":"z c","mode":"minor.task","action":"task.fold","label":"collapse tree","when":"focusedKind==task","args":{"state":"collapse"},"priority":10},
+  {"id":"bind.task.fold_open","key":"z o","mode":"minor.task","action":"task.fold","label":"expand tree","when":"focusedKind==task","args":{"state":"expand"},"priority":10},
+  {"id":"bind.task.fold_close_all","key":"z M","mode":"minor.task","action":"task.fold","label":"collapse all","when":"focusedKind==task","args":{"state":"collapse_all"},"priority":10},
+  {"id":"bind.task.fold_open_all","key":"z R","mode":"minor.task","action":"task.fold","label":"expand all","when":"focusedKind==task","args":{"state":"expand_all"},"priority":10},
   {"id":"bind.modal.filter_mode.insert","key":"ctrl+r","mode":"insert","action":"ui.filter_mode.cycle","label":"filter mode","when":"overlayOpen","priority":15},
   {"id":"bind.modal.filter_mode.picker","key":"ctrl+r","mode":"picker","action":"ui.filter_mode.cycle","label":"filter mode","when":"overlayOpen","priority":15},
   {"id":"bind.modal.filter_mode.picker_m","key":"m","mode":"picker","action":"ui.filter_mode.cycle","label":"filter mode","when":"overlayOpen","priority":15}

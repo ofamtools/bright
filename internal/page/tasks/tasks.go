@@ -100,6 +100,14 @@ func FocusHub(tab int) page.Intent { return page.Command{Name: "focus_hub", N: t
 // SetToday enables the Today filter for date (empty clears it).
 func SetToday(date string) page.Intent { return page.Command{Name: "set_today", Arg: date} }
 
+// Fold collapses or expands a task's subtask tree (toggle, collapse, expand, collapse_all, expand_all).
+func Fold(state, taskID string) page.Intent {
+	if state == "" {
+		state = "toggle"
+	}
+	return page.Command{Name: "fold:" + state, Arg: taskID}
+}
+
 func pageKeys() []page.Key {
 	return []page.Key{
 		// Normal mode: Hub focused
@@ -191,18 +199,18 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["editText"] = p.b.editText()
 	}
 	if p.modal {
-		all := allTasks(s)
-		at := p.b.at(len(all))
+		vis := p.visible(s)
+		at := p.b.at(len(vis))
 		extra["taskIdx"] = strconv.Itoa(at)
 		extra["scroll"] = strconv.Itoa(p.outline.Top())
 		f := page.Facts{Editing: editing, Extra: extra}
 		if editing {
 			f.Caret, f.TextLen = p.b.editCaret()
 		} else {
-			f.Cursor = page.Cursor{At: p.b.rawIdx(), Size: len(all), Chrome: 6, RowHeight: 1}
+			f.Cursor = page.Cursor{At: p.b.rawIdx(), Size: len(vis), Chrome: 6, RowHeight: 1}
 		}
-		if len(all) > 0 {
-			f.Focused, f.HasFocused = all[at], true
+		if len(vis) > 0 {
+			f.Focused, f.HasFocused = vis[at], true
 		}
 		return f
 	}
@@ -324,6 +332,7 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 		return
 	}
 	if rec.Kind == "task" {
+		p.expandAncestors(rec.ID, p.baseTasks(s))
 		p.b.selectByID(p.visible(s), rec.ID)
 		return
 	}
@@ -348,6 +357,9 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.hubTargets[taskID] = c.Arg
 		return nil
 	}
+	if state, ok := strings.CutPrefix(c.Name, "fold:"); ok {
+		return p.foldAction(state, c.Arg, s)
+	}
 	switch c.Name {
 	case "esc":
 		if !p.modal && p.hubFocused(s) {
@@ -359,7 +371,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "open_task":
 		p.todayOnly = false
 		p.view = 0
-		p.b.selectByID(allTasks(s), c.Arg)
+		p.expandAncestors(c.Arg, allTasks(s))
+		p.b.selectByID(p.visible(s), c.Arg)
 	case "select_task":
 		p.b.setRawIdx(c.N)
 	case "focus_hub":
@@ -533,6 +546,7 @@ func (p *Page) created(rec domain.Record, s page.Snapshot) []page.Effect {
 	if !p.modal && p.view >= 2 {
 		p.view = 0
 	}
+	p.expandAncestors(rec.ID, p.baseTasks(s))
 	return p.b.beginCreated(p.visible(s), rec.ID)
 }
 
@@ -541,6 +555,7 @@ func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
 	case "commit_and_new":
 		return p.insertRelative(false, s)
 	case "task.indent", "task.outdent":
+		p.expandAncestors(p.b.pendingFocus(), p.baseTasks(s))
 		p.b.applyPendingFocus(p.visible(s))
 	case "task.send_prompt":
 		if in.Err == nil && p.sentTaskID != "" {
@@ -567,7 +582,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) []page.Effect {
 	return p.settleFull(in.W, in.H, in.Covered, s)
 }
 
-func (p *Page) visible(s page.Snapshot) []domain.Record {
+func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
 	all := allTasks(s)
 	if p.modal {
 		return all
@@ -583,6 +598,10 @@ func (p *Page) visible(s page.Snapshot) []domain.Record {
 	return base
 }
 
+func (p *Page) visible(s page.Snapshot) []domain.Record {
+	return p.foldView(s).rows()
+}
+
 func allTasks(s page.Snapshot) []domain.Record { return slices.Collect(s.Records("task")) }
 func todayISO(s page.Snapshot) string          { return s.Now().Local().Format(domain.DateISO) }
 func clamp(i, n int) int                       { return max(0, min(i, n-1)) }
@@ -590,10 +609,13 @@ func cycle(index, step, n int) int             { return ((index+step)%n + n) % n
 
 func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effect {
 	idx := p.index.of(s)
-	tasks := p.visible(s)
+	base := p.baseTasks(s)
 	if modalOpen {
-		tasks = allTasks(s)
+		base = allTasks(s)
 	}
+	fv := p.foldViewFor(base, s)
+	folding := p.foldingEnabled(s)
+	tasks := fv.rows()
 	curIdx := p.b.at(len(tasks))
 	p.b.selectAt(curIdx, len(tasks))
 	split := p.canSplit(s)
@@ -628,7 +650,7 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 		t := tasks[i]
 		selected := i == curIdx && !modalOpen
 		editing := p.b.editingTask(t.ID) && !modalOpen
-		lay := p.layoutOutlineRow(outlineRect, render.Palette{}, t, idx[t.ID], selected, editing)
+		lay := p.layoutOutlineRow(outlineRect, render.Palette{}, t, idx[t.ID], fv, folding, selected, editing)
 		rh := max(1, len(lay.lines))
 		if !first && t.IntProp("level") <= 1 {
 			rh++

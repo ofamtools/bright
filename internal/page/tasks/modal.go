@@ -11,7 +11,9 @@ import (
 )
 
 func (p *Page) settleModal(w, h int, s page.Snapshot) {
-	tasks := allTasks(s)
+	fv := p.foldView(s)
+	folding := p.foldingEnabled(s)
+	tasks := fv.rows()
 	if len(tasks) == 0 {
 		p.outline.Reset()
 		return
@@ -19,17 +21,25 @@ func (p *Page) settleModal(w, h int, s page.Snapshot) {
 	curIdx := p.b.at(len(tasks))
 	iw := max(12, w-4)
 	listAvail := max(1, h-5)
+	foldW := 0
+	if folding && fv.hasTree() {
+		foldW = 2
+	}
 	p.outline.Select(curIdx, len(tasks))
 	p.outline.ScrollHeights(len(tasks), listAvail, func(i int, _ bool) int {
 		tk := tasks[i]
-		lines, _, _, _, _, _, _, _ := p.modalRowLines(2, iw, tk, i == curIdx, p.b.editingTask(tk.ID))
+		hidden := 0
+		if folding && p.b.isCollapsed(tk.ID) {
+			hidden = fv.descendantCount(tk.ID)
+		}
+		lines, _, _, _, _, _, _, _, _ := p.modalRowLines(2, iw, tk, foldW, hidden, i == curIdx, p.b.editingTask(tk.ID))
 		return max(1, len(lines))
 	})
 }
 
-func taskModalLayout(x, iw int, tk domain.Record, editing bool) (indent, textX, textW int, showPrio, showStatus bool) {
+func taskModalLayout(x, iw int, tk domain.Record, foldW, hiddenKids int, editing bool) (indent, textX, textW int, showPrio, showStatus bool, foldBadge string) {
 	indent = max(0, min((tk.IntProp("level")-1)*2, max(0, iw-22)))
-	textX = x + render.StarGutterWidth + indent + 2
+	textX = x + render.StarGutterWidth + indent + foldW + 2
 	if tk.StringProp("todayDate") != "" && iw-indent > 14 {
 		textX += 2
 	}
@@ -43,25 +53,32 @@ func taskModalLayout(x, iw int, tk domain.Record, editing bool) (indent, textX, 
 			showPrio = true
 			right -= 4
 		}
+		if hiddenKids > 0 {
+			lbl := fmt.Sprintf("+%d", hiddenKids)
+			if right-(len(lbl)+1) > textX+8 {
+				foldBadge = lbl
+				right -= len(lbl) + 1
+			}
+		}
 	}
 	textW = max(8, right-textX)
-	return indent, textX, textW, showPrio, showStatus
+	return indent, textX, textW, showPrio, showStatus, foldBadge
 }
 
-func (p *Page) modalRowLines(x, iw int, tk domain.Record, selected, editing bool) ([]string, int, int, int, int, int, bool, bool) {
-	indent, textX, textW, showPrio, showStatus := taskModalLayout(x, iw, tk, editing)
+func (p *Page) modalRowLines(x, iw int, tk domain.Record, foldW, hiddenKids int, selected, editing bool) ([]string, int, int, int, int, int, bool, bool, string) {
+	indent, textX, textW, showPrio, showStatus, foldBadge := taskModalLayout(x, iw, tk, foldW, hiddenKids, editing)
 	if editing {
 		caret, _ := p.b.editCaret()
 		lines, curRow, curCol := render.WrapCells(p.b.editText(), caret, textW)
-		return lines, curRow, curCol, indent, textX, textW, showPrio, showStatus
+		return lines, curRow, curCol, indent, textX, textW, showPrio, showStatus, ""
 	}
 	title := cmp.Or(tk.StringProp("title"), "(empty task)")
 	if selected {
 		full := cmp.Or(tk.TaskBody(), title)
 		lines, _, _ := render.WrapCells(full, 0, textW)
-		return lines, 0, 0, indent, textX, textW, showPrio, showStatus
+		return lines, 0, 0, indent, textX, textW, showPrio, showStatus, foldBadge
 	}
-	return []string{title}, 0, 0, indent, textX, textW, showPrio, showStatus
+	return []string{title}, 0, 0, indent, textX, textW, showPrio, showStatus, foldBadge
 }
 
 func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
@@ -72,9 +89,15 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 	y := box.Y + 1
 	footerY := box.Y + box.H - 2
 
-	tasks := allTasks(s)
+	fv := p.foldView(s)
+	folding := p.foldingEnabled(s)
+	tasks := fv.rows()
 	curIdx := p.b.at(len(tasks))
 	today := todayISO(s)
+	foldW := 0
+	if folding && fv.hasTree() {
+		foldW = 2
+	}
 
 	var hx int
 	if p.b.isEditing() {
@@ -99,7 +122,11 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			tk := tasks[i]
 			selected := i == curIdx
 			editing := p.b.editingTask(tk.ID)
-			lines, curRow, curCol, indent, textX, textW, showPrio, showStatus := p.modalRowLines(x, iw, tk, selected, editing)
+			hidden := 0
+			if folding && p.b.isCollapsed(tk.ID) {
+				hidden = fv.descendantCount(tk.ID)
+			}
+			lines, curRow, curCol, indent, textX, textW, showPrio, showStatus, foldBadge := p.modalRowLines(x, iw, tk, foldW, hidden, selected, editing)
 			rendered++
 
 			avail := footerY - y
@@ -146,12 +173,19 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				}
 				gx := c.Screen.DrawStarGutter(x, ry, starred && li == 0, bg, pal)
 				if li == 0 {
-					c.Screen.DrawText(gx+indent, ry, 2, tIcon, tCol, bg, vt.AttrBold)
+					if folding && fv.hasTree() && fv.hasChildren(tk.ID) {
+						if p.b.isCollapsed(tk.ID) {
+							c.Screen.DrawText(gx+indent, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
+						} else {
+							c.Screen.DrawText(gx+indent, ry, 2, "▾", pal.Muted, bg, 0)
+						}
+					}
+					c.Screen.DrawText(gx+indent+foldW, ry, 2, tIcon, tCol, bg, vt.AttrBold)
 					if td := tk.StringProp("todayDate"); td != "" && iw-indent > 14 {
 						if td == today {
-							c.Screen.DrawText(gx+indent+2, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
+							c.Screen.DrawText(gx+indent+foldW+2, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
 						} else {
-							c.Screen.DrawText(gx+indent+2, ry, 2, "◌", pal.Muted, bg, 0)
+							c.Screen.DrawText(gx+indent+foldW+2, ry, 2, "◌", pal.Muted, bg, 0)
 						}
 					}
 					if !editing {
@@ -164,6 +198,10 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 							rx -= 4
 							prio := tk.StringProp("priority")
 							c.Screen.DrawText(rx+1, ry, 3, prio, pal.SemanticColor(prio), bg, vt.AttrBold)
+						}
+						if foldBadge != "" {
+							rx -= len(foldBadge) + 1
+							c.Screen.DrawText(rx+1, ry, len(foldBadge), foldBadge, pal.Cyan, bg, vt.AttrBold)
 						}
 					}
 				}
@@ -186,6 +224,6 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 	if p.b.isEditing() {
 		c.Screen.DrawTruncated(x, footerY, iw, "type title · enter save+new · tab/S-tab indent · Readline · esc normal", pal.Muted, pal.Surface, 0)
 	} else {
-		c.Screen.DrawTruncated(x, footerY, iw, "j/k move · i/A/enter edit · o/O new · tab/S-tab indent · s status · r pipeline · esc/T close", pal.Muted, pal.Surface, 0)
+		c.Screen.DrawTruncated(x, footerY, iw, "j/k move · space/za fold · zM/zR all · i/A/enter edit · o/O new · tab/S-tab indent · esc/T close", pal.Muted, pal.Surface, 0)
 	}
 }
