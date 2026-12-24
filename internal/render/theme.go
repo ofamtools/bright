@@ -115,6 +115,22 @@ func (p Palette) SemanticColor(name string) vt.Color {
 	}
 }
 
+// SpotColor is the colour of a status drawn as a spot: a square in a lane strip, or the
+// word beside one. It is false for a status that has no colour of its own, such as planned.
+func (p Palette) SpotColor(status string) (vt.Color, bool) {
+	switch status {
+	case "passed", "done", "merged":
+		return p.Emerald, true
+	case "running", "working", "active", "waiting":
+		return p.Amber, true
+	case "review", "gate_api":
+		return p.Cyan, true
+	case "blocked", "failed", "cancelled":
+		return p.Rose, true
+	}
+	return p.Muted, false
+}
+
 // Hex parses a "#RRGGBB" hex string into a vt.Color.
 func Hex(s string) vt.Color {
 	if c, ok := parseHex(s); ok {

@@ -311,9 +311,10 @@ func (c cell) draw(scr *render.Screen, x, y, right int, pal render.Palette, bg v
 		return scr.DrawBadge(x, y, right, label, pal.Bg, fg, c.attrs&vt.AttrBold != 0)
 	case "spots":
 		for _, status := range c.marks {
-			mark, tone := "▪", pal.SemanticColor(status)
-			if tone == pal.TextDim {
-				mark, tone = "▫", pal.Muted
+			mark := "▪"
+			tone, known := pal.SpotColor(status)
+			if !known {
+				mark = "▫"
 			}
 			x = scr.DrawText(x, y, right-x, mark, tone, bg, 0)
 		}
@@ -349,6 +350,10 @@ func paint(pal render.Palette, name string) vt.Color {
 		return pal.TextDim
 	case "border":
 		return pal.Border
+	}
+	if status, ok := strings.CutPrefix(name, "spot:"); ok {
+		tone, _ := pal.SpotColor(status)
+		return tone
 	}
 	return pal.SemanticColor(name)
 }

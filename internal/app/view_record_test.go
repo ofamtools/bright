@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/store"
@@ -18,7 +19,9 @@ func viewRig(t *testing.T) (*App, *store.Store) {
 		"body": "Ship the view record.\n\nLayouts are data, and one renderer draws them all.",
 	})
 	mustCreate(t, st, "task", "task-2", map[string]any{"title": "Write the renderer", "status": "done", "parentId": "task-1"})
-	mustCreate(t, st, "lane", "lane-1", map[string]any{"title": "views lane", "laneStatus": "running", "taskId": "task-1", "branch": "feat/view-record"})
+	mustCreate(t, st, "lane", "lane-0", map[string]any{"title": "first lane", "laneStatus": "review", "taskId": "task-1"})
+	time.Sleep(2 * time.Millisecond)
+	mustCreate(t, st, "lane", "lane-1", map[string]any{"title": "second lane", "laneStatus": "planned", "taskId": "task-1", "branch": "feat/view-record"})
 	mustCreate(t, st, "question", "q-1", map[string]any{"title": "Which key opens the picker?", "status": "open", "taskId": "task-1"})
 	mustCreate(t, st, "question", "q-2", map[string]any{"title": "Already answered", "status": "answered", "taskId": "task-1"})
 	a.refreshCacheIfNeeded()
@@ -48,9 +51,26 @@ func TestTaskShowIsDrawnFromItsViewRecord(t *testing.T) {
 	a, _ := viewRig(t)
 	wants(t, frame(a), []string{
 		"Ship the view record", " in_progress ", " p0 ", " Alpha ", "Layouts are data, and one renderer draws them all.",
-		"SUBTASKS (1)", "Write the renderer", "LANES (1)", "views lane", "feat/view-record",
+		"SUBTASKS (1)", "Write the renderer", "LANES (2)", "second lane", "feat/view-record",
 		"OPEN QUESTIONS (1)", "Which key opens the picker?", "PROPERTIES", "projectId            ↗ Alpha",
 	})
+
+	// A lane in review is cyan, as on the Tasks page: the square at the top, the square in
+	// its row and the word beside it. Lanes keep the order they were made in.
+	rows := frameRows(a)
+	cyan := a.ui.cache.palette.Cyan
+	for mark, cells := range map[string][]int{"▪▫": {0}, "▪ review": {0, 2}} {
+		y := rowWith(rows, mark)
+		if y < 0 {
+			t.Fatalf("no row with %q", mark)
+		}
+		x := len([]rune(rows[y][:strings.Index(rows[y], mark)]))
+		for _, dx := range cells {
+			if fg := a.screen.CellAt(x+dx, y).FG; fg != cyan {
+				t.Errorf("%q cell %d is drawn in %x, want cyan %x", mark, dx, uint32(fg), uint32(cyan))
+			}
+		}
+	}
 
 	// The cursor starts on the text, which is the task's; the next spot is the subtask, and
 	// actions follow the cursor there.

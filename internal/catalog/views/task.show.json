@@ -14,7 +14,7 @@
       { "name": "status", "show": "badge", "value": "status", "style": { "color": "status", "bold": true } },
       { "name": "priority", "show": "badge", "value": "priority", "style": { "color": "status" } },
       { "name": "project", "show": "badge", "value": "projectId.title", "style": { "color": "{projectId.color|'cyan'}" } },
-      { "name": "lanes", "show": "spots", "each": { "kind": "lane", "filters": { "taskId": "$id" } }, "value": "laneStatus" },
+      { "name": "lanes", "show": "spots", "each": { "kind": "lane", "filters": { "taskId": "$id" }, "sortBy": "createdAt" }, "value": "laneStatus" },
       { "show": "line", "parts": [
         { "name": "tag", "show": "badge", "each": { "of": "tags" }, "text": "#{@name}", "style": { "color": "{@color}" } }
       ]}
@@ -23,7 +23,7 @@
     { "name": "body", "show": "section", "when": "body && body!={title}", "parts": [
       { "name": "body", "show": "markdown", "value": "body" }
     ]},
-    { "name": "subtasks", "show": "section", "text": "SUBTASKS ({@count})", "style": { "color": "blue" }, "each": { "kind": "task", "filters": { "parentId": "$id" } }, "parts": [
+    { "name": "subtasks", "show": "section", "text": "SUBTASKS ({@count})", "style": { "color": "blue" }, "each": { "kind": "task", "filters": { "parentId": "$id" }, "sortBy": "order" }, "parts": [
       { "show": "line", "parts": [
         { "show": "glyph" },
         { "name": "status", "show": "text", "value": "status", "style": { "color": "status", "width": 12 } },
@@ -31,10 +31,10 @@
         { "name": "title", "show": "text", "value": "title", "style": { "width": -1 } }
       ]}
     ]},
-    { "name": "lanes", "show": "section", "text": "LANES ({@count})", "style": { "color": "cyan" }, "each": { "kind": "lane", "filters": { "taskId": "$id" } }, "parts": [
+    { "name": "lanes", "show": "section", "text": "LANES ({@count})", "style": { "color": "cyan" }, "each": { "kind": "lane", "filters": { "taskId": "$id" }, "sortBy": "createdAt" }, "parts": [
       { "show": "line", "parts": [
         { "name": "spot", "show": "spots", "value": "laneStatus" },
-        { "name": "status", "show": "text", "value": "laneStatus", "style": { "color": "status", "width": 12 } },
+        { "name": "status", "show": "text", "value": "laneStatus", "style": { "color": "spot", "width": 12 } },
         { "name": "title", "show": "text", "value": "title", "style": { "width": -25 } },
         { "name": "branch", "show": "text", "value": "branch", "style": { "color": "muted", "width": 24 } }
       ]}

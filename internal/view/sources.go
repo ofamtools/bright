@@ -63,17 +63,49 @@ func (b *binder) found(query map[string]any, from string, it item) []item {
 	}
 	if q.SortBy != "" {
 		slices.SortStableFunc(out, func(x, y item) int {
-			c := cmp.Compare(plain(x.rec, q.SortBy), plain(y.rec, q.SortBy))
-			if q.Desc {
-				return -c
-			}
-			return c
+			c := inOrder(x.rec, y.rec, q.SortBy, q.Desc)
+			return cmp.Or(c, x.rec.CreatedAt.Compare(y.rec.CreatedAt), cmp.Compare(x.rec.ID, y.rec.ID))
 		})
 	}
 	if q.Limit > 0 && len(out) > q.Limit {
 		out = out[:q.Limit]
 	}
 	return out
+}
+
+// inOrder compares two records by one property: times as times, two numbers as numbers,
+// anything else as text. A record without the value (empty or 0) comes last either way.
+func inOrder(x, y domain.Record, by string, desc bool) int {
+	c := 0
+	switch by {
+	case "createdAt":
+		c = x.CreatedAt.Compare(y.CreatedAt)
+	case "updatedAt":
+		c = x.UpdatedAt.Compare(y.UpdatedAt)
+	default:
+		a, b := plain(x, by), plain(y, by)
+		na, errA := strconv.ParseFloat(a, 64)
+		nb, errB := strconv.ParseFloat(b, 64)
+		unsetA, unsetB := a == "" || (errA == nil && na == 0), b == "" || (errB == nil && nb == 0)
+		switch {
+		case unsetA || unsetB:
+			if unsetA == unsetB {
+				return 0
+			}
+			if unsetA {
+				return 1
+			}
+			return -1
+		case errA == nil && errB == nil:
+			c = cmp.Compare(na, nb)
+		default:
+			c = cmp.Compare(a, b)
+		}
+	}
+	if desc {
+		return -c
+	}
+	return c
 }
 
 // properties is every property of the record: those its noun declares, in that order, then

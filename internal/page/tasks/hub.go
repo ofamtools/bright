@@ -76,21 +76,11 @@ func (sp laneSpot) cell(root bool, pal render.Palette) (string, vt.Color) {
 	if !sp.own {
 		return "▪", pal.Border
 	}
-	switch sp.status {
-	case "passed", "done", "merged":
-		return "▪", pal.Emerald
-	case "running", "working", "active", "waiting":
-		return "▪", pal.Amber
-	case "review", "gate_api":
-		return "▪", pal.Cyan
-	case "blocked", "failed", "cancelled":
-		return "▪", pal.Rose
-	default:
-		if !root {
-			return "▫", pal.Muted
-		}
-		return "▪", pal.Muted
+	color, known := pal.SpotColor(sp.status)
+	if !known && !root {
+		return "▫", color
 	}
+	return "▪", color
 }
 
 // laneForest is all lanes ordered in fixed (CreatedAt, ID) trees, with missing parents as

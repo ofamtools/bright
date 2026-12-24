@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -79,6 +80,28 @@ func TestWhenAndEach(t *testing.T) {
 	}
 	if to := b.Spots()[3].Opens(); to.ID != "t3" {
 		t.Fatalf("enter on a found record opens %v, want t3", to)
+	}
+
+	// A sorted query compares numbers as numbers (20 before 100), puts records without the
+	// value last, and breaks ties by creation time, then ID.
+	at := func(sec int) time.Time { return time.Date(2026, 1, 1, 0, 0, sec, 0, time.UTC) }
+	kid := func(id string, order any, made int) domain.Record {
+		return domain.Record{Kind: "task", ID: id, CreatedAt: at(made), Props: map[string]any{"parentId": "t1", "order": order}}
+	}
+	src = fake{tasks: []domain.Record{kid("none", nil, 1), kid("hundred", 100, 2), kid("tieB", 30, 5), kid("zero", 0, 0), kid("tieA", 30, 5), kid("twenty", 20, 9), kid("early", 30, 4)}}
+	v, err = Parse(stored("sorted", section(map[string]any{"show": "text", "value": "id", "each": map[string]any{
+		"kind": "task", "filters": map[string]any{"parentId": "$id"}, "sortBy": "order",
+	}})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = v.Bind(root, src, facts)
+	got = nil
+	for _, sp := range b.Spots() {
+		got = append(got, sp.Record().ID)
+	}
+	if want := []string{"twenty", "early", "tieA", "tieB", "hundred", "zero", "none"}; !slices.Equal(got, want) {
+		t.Fatalf("sorted by order: %v, want %v", got, want)
 	}
 }
 

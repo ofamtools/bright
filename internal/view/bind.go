@@ -242,7 +242,8 @@ func (b *binder) holds(when string, it item) bool {
 }
 
 // colour turns a style's color into the name of a palette colour: `noun` is the colour of
-// the record's noun, and `status` the colour of what the spot says.
+// the record's noun, `status` the colour of what the spot says, and `spot` that colour as
+// the squares of a `spots` have it.
 func (b *binder) colour(spec, fallback, text string, it item) string {
 	switch name := strings.TrimSpace(b.fill(spec, it)); name {
 	case "":
@@ -254,6 +255,8 @@ func (b *binder) colour(spec, fallback, text string, it item) string {
 		return b.path("@color", it)
 	case "status":
 		return text
+	case "spot":
+		return "spot:" + text
 	default:
 		return name
 	}

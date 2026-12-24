@@ -33,11 +33,11 @@ Every key is optional.
 | `show` | Holders: `line`, `stack`, `section` (rows under a title and a rule). Values: `text`, `badge`, `glyph`, `count`, `spots`, `markdown`, `rule`, `dots`. |
 | `value` | A property: `"status"`. Dots follow references: `"projectId.title"`. A list is the first that is not empty. `id` and `kind` work too. |
 | `text` | A literal text. `{path}` is filled in, and `{a\|b}` is the first that is not empty: `"{icon\|@icon} {kind}"`. A `'quoted'` path is itself. |
-| `each` | Repeat the node. A query in the store's own form, with `$id` and `$prop` of the record being drawn: `{"kind":"question","filters":{"taskId":"$id","status":"open"}}`. Or what the record already has: `{"of":"properties"}`, `linked` (grouped by noun), `nearby` (two hops), `history`, `tags`, `projects`. |
+| `each` | Repeat the node. A query in the store's own form, with `$id` and `$prop` of the record being drawn: `{"kind":"question","filters":{"taskId":"$id","status":"open"}}`. `sortBy` compares numbers as numbers and `createdAt`/`updatedAt` as times; records without the value (empty or 0) come last, and ties go by creation time, then ID. Or what the record already has: `{"of":"properties"}`, `linked` (grouped by noun), `nearby` (two hops), `history`, `tags`, `projects`. |
 | `parts` | The nodes inside, in order. |
 | `use` | Draw another view here: `{"use":"record.details"}`. A view that uses itself is an error. |
 | `when` | Show it only if this holds. The key bindings' grammar (`a && !b && c==x && d!=y`); names are the record's properties, `@names`, `focused`, and the app's facts. `{path}` is filled in first. With `each`, it is asked of every item. |
-| `style` | `color` (a palette name, `noun`, `status` = the colour of what the spot says, or a `{path}`), `width` (a column; negative = all but that many), `max` (the most a value without a column takes), `align` (`right`), `lines`, `gap` (between a line's parts), `bold`, `dim`, `italic`, `upper`. The focus colour cannot be named: it belongs to focus. |
+| `style` | `color` (a palette name, `noun`, `status` = the colour of what the spot says, `spot` = that colour as the squares of a `spots` have it, or a `{path}`), `width` (a column; negative = all but that many), `max` (the most a value without a column takes), `align` (`right`), `lines`, `gap` (between a line's parts), `bold`, `dim`, `italic`, `upper`. The focus colour cannot be named: it belongs to focus. |
 | `on` | Key to action, for this spot: `{"enter":"task.cycle_status"}` or `{"enter":{"action":"record.show","args":{"id":"$id"}}}`. Only `enter` so far. Without it, enter opens the spot's change set, the record it leads to, or the form of its record. |
 | `name` | What to call the spot. Error messages use it. |
 
