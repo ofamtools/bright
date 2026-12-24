@@ -268,6 +268,11 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		return err
 	}
 
+	// Default opt-in property-transition rules (strictly disabled by default)
+	if err := seedDefaultRules(ctx, s); err != nil {
+		return err
+	}
+
 	// Default first-class universal tags (including queue:* tags for multi-queue unloading)
 	if err := seedDefaultTags(ctx, s); err != nil {
 		return err
@@ -887,6 +892,33 @@ func defaultNouns() []domain.NounSchema {
 			},
 		},
 		{
+			Kind:        "rule",
+			LabelProp:   "title",
+			Plural:      "Rules",
+			Icon:        "⚡",
+			Color:       "amber",
+			Description: "Opt-in property-transition automation rules that run catalog actions before or after record property changes.",
+			MinorMode:   "minor.rule",
+			Columns:     []string{"title", "enabled", "targetKind", "property", "toValue", "action"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "description", Type: domain.PropText},
+				{Name: "enabled", Type: domain.PropBool, Default: false},
+				{Name: "targetKind", Type: domain.PropString, Default: "task"},
+				{Name: "property", Type: domain.PropString, Default: "status"},
+				{Name: "fromValue", Type: domain.PropString},
+				{Name: "toValue", Type: domain.PropString},
+				{Name: "phase", Type: domain.PropEnum, Options: []string{"after", "before"}, Default: "after"},
+				{Name: "action", Type: domain.PropString},
+				{Name: "actionArgs", Type: domain.PropJSON},
+				{Name: "priority", Type: domain.PropInt, Default: 50},
+				{Name: "stopOnError", Type: domain.PropBool, Default: false},
+				{Name: "lastTriggeredAt", Type: domain.PropDateTime},
+				{Name: "triggerCount", Type: domain.PropInt, Default: 0},
+				{Name: "lastError", Type: domain.PropText},
+			},
+		},
+		{
 			Kind:        "filter_mode",
 			LabelProp:   "name",
 			Plural:      "Filter Modes",
@@ -1080,6 +1112,33 @@ func defaultNouns() []domain.NounSchema {
 			},
 		},
 		{
+			Kind:        "rule",
+			LabelProp:   "title",
+			Plural:      "Rules",
+			Icon:        "⚡",
+			Color:       "amber",
+			Description: "Opt-in property-transition automation rules that run catalog actions before or after record property changes.",
+			MinorMode:   "minor.rule",
+			Columns:     []string{"title", "enabled", "targetKind", "property", "toValue", "action"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "description", Type: domain.PropText},
+				{Name: "enabled", Type: domain.PropBool, Default: false},
+				{Name: "targetKind", Type: domain.PropString, Default: "task"},
+				{Name: "property", Type: domain.PropString, Default: "status"},
+				{Name: "fromValue", Type: domain.PropString},
+				{Name: "toValue", Type: domain.PropString},
+				{Name: "phase", Type: domain.PropEnum, Options: []string{"after", "before"}, Default: "after"},
+				{Name: "action", Type: domain.PropString},
+				{Name: "actionArgs", Type: domain.PropJSON},
+				{Name: "priority", Type: domain.PropInt, Default: 50},
+				{Name: "stopOnError", Type: domain.PropBool, Default: false},
+				{Name: "lastTriggeredAt", Type: domain.PropDateTime},
+				{Name: "triggerCount", Type: domain.PropInt, Default: 0},
+				{Name: "lastError", Type: domain.PropText},
+			},
+		},
+		{
 			Kind:        "filter_mode",
 			LabelProp:   "name",
 			Plural:      "Filter Modes",
@@ -1258,6 +1317,33 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "params", Type: domain.PropJSON},
 				{Name: "steps", Type: domain.PropJSON},
 				{Name: "tags", Type: domain.PropTags},
+			},
+		},
+		{
+			Kind:        "rule",
+			LabelProp:   "title",
+			Plural:      "Rules",
+			Icon:        "⚡",
+			Color:       "amber",
+			Description: "Opt-in property-transition automation rules that run catalog actions before or after record property changes.",
+			MinorMode:   "minor.rule",
+			Columns:     []string{"title", "enabled", "targetKind", "property", "toValue", "action"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "description", Type: domain.PropText},
+				{Name: "enabled", Type: domain.PropBool, Default: false},
+				{Name: "targetKind", Type: domain.PropString, Default: "task"},
+				{Name: "property", Type: domain.PropString, Default: "status"},
+				{Name: "fromValue", Type: domain.PropString},
+				{Name: "toValue", Type: domain.PropString},
+				{Name: "phase", Type: domain.PropEnum, Options: []string{"after", "before"}, Default: "after"},
+				{Name: "action", Type: domain.PropString},
+				{Name: "actionArgs", Type: domain.PropJSON},
+				{Name: "priority", Type: domain.PropInt, Default: 50},
+				{Name: "stopOnError", Type: domain.PropBool, Default: false},
+				{Name: "lastTriggeredAt", Type: domain.PropDateTime},
+				{Name: "triggerCount", Type: domain.PropInt, Default: 0},
+				{Name: "lastError", Type: domain.PropText},
 			},
 		},
 		{
@@ -2016,6 +2102,13 @@ func defaultMinorModes() map[string]map[string]any {
 			"priority":    68,
 			"description": "Saved project and task context items fetched by agents.",
 		},
+		"minor.rule": {
+			"title":       "Rule Mode",
+			"targetKind":  "rule",
+			"enabled":     true,
+			"priority":    68,
+			"description": "Opt-in property-transition rules that execute catalog actions on property changes.",
+		},
 	}
 }
 
@@ -2694,7 +2787,110 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Scope the g , settings modal to settings relevant to the active page plus global ui.* settings (disable to show all settings by default).",
 		},
+		"rules.enabled": {
+			"title":       "Enable Property-Transition Rules",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "automation",
+			"description": "Globally enable or disable execution of enabled opt-in property-transition rules.",
+		},
+		"ui.tasks_gutter_styling": {
+			"title":       "Tasks Gutter & Priority Styling",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Style task rows and left gutter distinctly by priority and status.",
+		},
+		"ui.tasks_keep_spacers": {
+			"title":       "Keep Tasks Blank Spacers",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Keep blank spacer lines created in the Tasks tree editor while trimming a trailing blank line on Escape.",
+		},
+		"ui.inline_autotag": {
+			"title":       "Inline #tag Auto-Extraction",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Automatically extract inline #tag tokens from titles and bodies onto record tags.",
+		},
+		"ui.copy_mode_inline": {
+			"title":       "Inline Terminal Copy Mode",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Render terminal copy mode inline inside the pane viewport while preserving ANSI/VT colors.",
+		},
 	}
+}
+
+func seedDefaultRules(ctx context.Context, s *Store) error {
+	rules := []struct {
+		id    string
+		props map[string]any
+	}{
+		{
+			id: "rule-done-summarize",
+			props: map[string]any{
+				"title":        "Summarize task when done",
+				"description":  "Opt-in starter rule: refresh summary report when task.status transitions to done.",
+				"enabled":      false,
+				"targetKind":   "task",
+				"property":     "status",
+				"fromValue":    "",
+				"toValue":      "done",
+				"phase":        domain.RulePhaseAfter,
+				"action":       "summary.refresh",
+				"actionArgs":   map[string]any{"taskId": "$id"},
+				"priority":     50,
+				"stopOnError":  false,
+				"triggerCount": 0,
+			},
+		},
+		{
+			id: "rule-lane-review-tag",
+			props: map[string]any{
+				"title":        "Summarize lane when entering review",
+				"description":  "Opt-in starter rule: refresh lane summary report when lane.laneStatus transitions to review.",
+				"enabled":      false,
+				"targetKind":   "lane",
+				"property":     "laneStatus",
+				"fromValue":    "",
+				"toValue":      "review",
+				"phase":        domain.RulePhaseAfter,
+				"action":       "summary.refresh",
+				"actionArgs":   map[string]any{"laneId": "$id"},
+				"priority":     50,
+				"stopOnError":  false,
+				"triggerCount": 0,
+			},
+		},
+		{
+			id: "rule-blocked-priority",
+			props: map[string]any{
+				"title":        "Escalate blocked task to P0",
+				"description":  "Opt-in starter rule: set task.priority to p0 when task.status transitions to blocked.",
+				"enabled":      false,
+				"targetKind":   "task",
+				"property":     "status",
+				"fromValue":    "",
+				"toValue":      "blocked",
+				"phase":        domain.RulePhaseAfter,
+				"action":       "record.set",
+				"actionArgs":   map[string]any{"kind": "$kind", "id": "$id", "key": "priority", "value": "p0"},
+				"priority":     60,
+				"stopOnError":  false,
+				"triggerCount": 0,
+			},
+		},
+	}
+	for _, r := range rules {
+		if err := ensure(ctx, s, "rule", r.id, r.props); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func seedDefaultPrompts(ctx context.Context, s *Store) error {

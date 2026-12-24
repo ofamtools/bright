@@ -508,7 +508,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 			return []page.Effect{page.Status{Text: "Threads cards · h/k panes · enter/space expand"}}
 		}
 	case "close":
-		effects := p.b.commitEdit()
+		effects := p.b.commitEditWithTrim(p.visible(s), true)
 		return append(effects, page.Close{})
 	case "open_task":
 		p.todayOnly = false
@@ -552,10 +552,13 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "insert_above":
 		return p.insertRelative(true, s)
 	case "commit":
-		return p.b.commitEdit()
+		return p.b.commitEditWithTrim(p.visible(s), true)
 	case "edit_space":
 		p.b.insertSpace()
 	case "commit_and_new":
+		if !tasksKeepSpacersEnabled(s) && p.b.isEmptyCreated() {
+			return p.b.commitEditWithTrim(p.visible(s), true)
+		}
 		effects := p.b.commitEdit()
 		for i, ef := range effects {
 			if pt, ok := ef.(page.Patch); ok {

@@ -121,7 +121,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err := d.resolveProperties(ctx, ref.Kind, props, true); err != nil {
 			return Result{}, err
 		}
-		rec, err := d.store.SetProperty(ctx, ref, key, props[key])
+		rec, err := d.setPropertyWithRules(ctx, ref, key, props[key])
 		if err != nil {
 			return Result{}, err
 		}
@@ -146,7 +146,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, err
 		}
 		next := !rec.BoolProp(prop)
-		updated, err := d.store.SetProperty(ctx, rec.Ref(), prop, next)
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), prop, next)
 		if err != nil {
 			return Result{}, err
 		}
@@ -462,7 +462,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				break
 			}
 		}
-		updated, err := d.store.SetProperty(ctx, rec.Ref(), "status", next)
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "status", next)
 		if err != nil {
 			return Result{}, err
 		}
@@ -482,7 +482,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if status == "done" && d.taskCascadeDoneEnabled(ctx) {
 			return d.Execute(ctx, "task.complete", map[string]any{"id": id, "cascadeSubtasks": true})
 		}
-		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "task", ID: id}, "status", status)
+		rec, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "task", ID: id}, "status", status)
 		if err != nil {
 			return Result{}, err
 		}
@@ -494,7 +494,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if id == "" || prio == "" {
 			return Result{ActionID: actionID, Message: "Open priority picker", UIEffect: actionID, Meta: args}, nil
 		}
-		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "task", ID: id}, "priority", prio)
+		rec, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "task", ID: id}, "priority", prio)
 		if err != nil {
 			return Result{}, err
 		}
@@ -506,7 +506,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		updated, err := d.store.SetProperty(ctx, rec.Ref(), "status", "done")
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "status", "done")
 		if err != nil {
 			return Result{}, err
 		}
@@ -1523,7 +1523,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, err
 		}
 		next := !rec.BoolProp("unread")
-		updated, err := d.store.SetProperty(ctx, rec.Ref(), "unread", next)
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "unread", next)
 		if err != nil {
 			return Result{}, err
 		}
@@ -1536,7 +1536,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			return Result{}, err
 		}
 		next := !rec.BoolProp("starred")
-		updated, err := d.store.SetProperty(ctx, rec.Ref(), "starred", next)
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "starred", next)
 		if err != nil {
 			return Result{}, err
 		}
@@ -1750,6 +1750,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "verb.list", "verb.create", "verb.run", "verb.validate":
 		return d.dispatchVerbAction(ctx, actionID, args)
 
+	case "rule.create_guided", "rule.toggle", "rule.test":
+		return d.dispatchRuleAction(ctx, actionID, args)
+
 	// --- Element-Specific Minor Mode Handlers (PR, Slack, Video, Link, Doc, Snippet, Question, Step, Schedule, Pomodoro) ---
 	case "pr.diff":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})
@@ -1828,7 +1831,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				}
 			}
 		}
-		updated, err := d.store.SetProperty(ctx, ref, "status", "approved")
+		updated, err := d.setPropertyWithRules(ctx, ref, "status", "approved")
 		if err != nil {
 			return Result{}, err
 		}
@@ -1876,7 +1879,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Promoted %s -> %s", msgRec.ID, taskRec.Ref()), Data: taskRec}, nil
 
 	case "slack.resolve":
-		rec, err := d.store.Patch(ctx, domain.Ref{Kind: "slack_message", ID: strArg(args, "id")}, map[string]any{
+		rec, err := d.patchWithRules(ctx, domain.Ref{Kind: "slack_message", ID: strArg(args, "id")}, map[string]any{
 			"status": "resolved",
 			"unread": false,
 		})
@@ -2119,7 +2122,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		if ans == "" {
 			return Result{}, errors.New("answer is required")
 		}
-		rec, err := d.store.Patch(ctx, ref, map[string]any{
+		rec, err := d.patchWithRules(ctx, ref, map[string]any{
 			"answer": ans,
 			"status": "answered",
 		})
@@ -2233,7 +2236,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		return Result{ActionID: actionID, Message: msg, Data: updated}, nil
 
 	case "question.dismiss":
-		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "question", ID: strArg(args, "id")}, "status", "dismissed")
+		rec, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "question", ID: strArg(args, "id")}, "status", "dismissed")
 		if err != nil {
 			return Result{}, err
 		}

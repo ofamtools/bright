@@ -32,23 +32,67 @@ type resolvedViewport struct {
 }
 
 type termViewportState struct {
-	viewports []termViewport
-	scrolls   map[string]int
-	scrollMax map[string]int
+	viewports    []termViewport
+	lastRects    map[string]render.Rect
+	inlineCopyID string
+	scrolls      map[string]int
+	scrollMax    map[string]int
 }
 
 func newTermViewportState() *termViewportState {
 	return &termViewportState{
+		lastRects: map[string]render.Rect{},
 		scrolls:   map[string]int{},
 		scrollMax: map[string]int{},
 	}
 }
 
-func (s *termViewportState) reset()                { s.viewports = s.viewports[:0] }
+func (s *termViewportState) reset() {
+	s.viewports = s.viewports[:0]
+	s.inlineCopyID = ""
+}
 func (s *termViewportState) add(vp termViewport)   { s.viewports = append(s.viewports, vp) }
 func (s *termViewportState) list() []termViewport  { return s.viewports }
 func (s *termViewportState) scroll(id string) int  { return s.scrolls[id] }
 func (s *termViewportState) clearScroll(id string) { delete(s.scrolls, id) }
+func (s *termViewportState) setLastRect(id string, r render.Rect) {
+	if s.lastRects == nil {
+		s.lastRects = map[string]render.Rect{}
+	}
+	s.lastRects[id] = r
+}
+func (s *termViewportState) lastRect(id string) (render.Rect, bool) {
+	r, ok := s.lastRects[id]
+	return r, ok && r.W > 0 && r.H > 0
+}
+func (s *termViewportState) setInlineCopyPane(id string) { s.inlineCopyID = id }
+func (s *termViewportState) inlineCopyPane() string      { return s.inlineCopyID }
+func (s *termViewportState) bestViewportRect(paneID string, screenRect render.Rect) (render.Rect, bool) {
+	if paneID == "" {
+		return render.Rect{}, false
+	}
+	var best render.Rect
+	var bestVP termViewport
+	found := false
+	for _, vp := range s.viewports {
+		if vp.paneID != paneID {
+			continue
+		}
+		clipped := intersectRect(vp.rect, screenRect)
+		if clipped.W < 12 || clipped.H < 3 {
+			continue
+		}
+		if !found ||
+			(vp.inOverlay && !bestVP.inOverlay) ||
+			(vp.inOverlay == bestVP.inOverlay && vp.focused && !bestVP.focused) ||
+			(vp.inOverlay == bestVP.inOverlay && vp.focused == bestVP.focused && clipped.W*clipped.H > best.W*best.H) {
+			best = clipped
+			bestVP = vp
+			found = true
+		}
+	}
+	return best, found
+}
 func (s *termViewportState) setScroll(id string, v int) {
 	if s.scrolls == nil {
 		s.scrolls = map[string]int{}
@@ -147,7 +191,8 @@ func (a *App) scrollPaneBy(paneID string, delta int) {
 
 func (a *App) renderTermViewports(pal render.Palette) {
 	vps := a.terms.list()
-	if a.mux == nil || len(vps) == 0 {
+	inlineCopyID := a.terms.inlineCopyPane()
+	if (a.mux == nil && inlineCopyID == "") || len(vps) == 0 {
 		return
 	}
 	sw, sh := a.screen.Size()
@@ -189,6 +234,65 @@ func (a *App) renderTermViewports(pal render.Palette) {
 			}
 		}
 		owner := group[ownerIdx]
+		a.terms.setLastRect(paneID, owner.vp.rect)
+
+		if inlineCopyID != "" && paneID == inlineCopyID && a.copyMode != nil {
+			var secondarySnap vt.Snapshot
+			hasSecondarySnap := false
+			if len(group) > 1 && a.mux != nil {
+				scrollOff := a.terms.scroll(paneID)
+				type scrollbackSnapper interface {
+					SnapshotCellsAt(paneID string, scrollOffset int, dst []vt.Cell) (vt.Snapshot, error)
+				}
+				var err error
+				if sb, ok := a.mux.(scrollbackSnapper); ok {
+					secondarySnap, err = sb.SnapshotCellsAt(paneID, scrollOff, nil)
+				} else {
+					secondarySnap, err = a.mux.SnapshotCells(paneID, nil)
+				}
+				hasSecondarySnap = err == nil
+			}
+			for i, rv := range group {
+				isOwner := i == ownerIdx
+				occ := render.Rect{}
+				if !rv.vp.inOverlay && occluder.W > 0 && occluder.H > 0 {
+					occ = occluder
+				}
+				if rv.vp.headerRect.W > 0 && rv.vp.headerRect.H > 0 {
+					if isOwner {
+						a.drawCopyModeViewportHeader(rv.vp, screenRect, occ, pal)
+					} else {
+						a.drawTermViewportHeader(rv.vp, false, "copy mode", screenRect, occ, pal)
+					}
+				}
+				if len(rv.visRects) == 0 {
+					continue
+				}
+				if isOwner {
+					clipped := intersectRect(rv.vp.rect, screenRect)
+					if clipped.W > 0 && clipped.H > 0 {
+						a.copyMode.renderInline(a.screen, clipped, pal)
+					}
+					continue
+				}
+				if hasSecondarySnap {
+					scrimBG := pal.Surface
+					if rv.vp.bg == pal.Surface {
+						scrimBG = pal.Bg
+					}
+					for _, vr := range rv.visRects {
+						a.screen.BlitVTScrimClipped(rv.vp.rect, vr, secondarySnap, pal.Muted, scrimBG, pal.Border)
+					}
+				}
+				if rv.bestVis.W > 0 && rv.bestVis.H > 0 {
+					a.drawLockedOverlayBadge(rv.bestVis, "copy mode", pal)
+				}
+			}
+			continue
+		}
+		if a.mux == nil {
+			continue
+		}
 
 		// Strictly ONE Resize call per paneID per frame — only from the resolved owner.
 		_ = a.mux.Resize(paneID, owner.vp.rect.W, owner.vp.rect.H)
@@ -260,6 +364,23 @@ func (a *App) renderTermViewports(pal render.Palette) {
 			}
 		}
 	}
+}
+
+func (a *App) drawCopyModeViewportHeader(vp termViewport, screenRect, occ render.Rect, pal render.Palette) {
+	hdr := intersectRect(vp.headerRect, screenRect)
+	vis := subtractRect(hdr, occ)
+	if len(vis) == 0 {
+		return
+	}
+	best := vis[0]
+	for _, vr := range vis[1:] {
+		if vr.W > best.W {
+			best = vr
+		}
+	}
+	text := "COPY MODE · hjkl move · v/V select · /? search · y/enter yank · q/esc"
+	a.screen.FillRect(best, ' ', pal.Amber, vp.headerBG, 0)
+	a.screen.DrawTruncated(best.X, best.Y, best.W, text, pal.Amber, vp.headerBG, vt.AttrBold)
 }
 
 func (a *App) drawTermViewportHeader(vp termViewport, isOwner bool, ownerReason string, screenRect, occ render.Rect, pal render.Palette) {

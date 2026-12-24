@@ -1035,6 +1035,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 
 	// Interactive prompt forms for actions that benefit from quick text entry
 	switch actionID {
+	case "rule.create_guided":
+		a.openGuidedRulePicker()
+		return
 	case "record.show":
 		viewOverride := domain.FormatValue(args["view"])
 		if k, id := domain.FormatValue(args["kind"]), domain.FormatValue(args["id"]); k != "" && id != "" {
@@ -1819,6 +1822,8 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		} else {
 			a.ui.page = pageAgents
 		}
+	} else if res.UIEffect == "rule.create_guided" {
+		a.openGuidedRulePicker()
 	} else if res.UIEffect == "page.open" {
 		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "page" && rec.ID != "" {
 			a.openCustomPage(rec.ID)

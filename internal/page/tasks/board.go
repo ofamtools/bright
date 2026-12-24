@@ -13,6 +13,7 @@ type board struct {
 	taskIdx        int
 	editing        bool
 	editID         string
+	editCreated    bool // true when the active edit began on a newly created blank task
 	editBuf        *textedit.Buffer
 	editSaved      string // task text as last loaded or saved
 	keepTitle      bool   // title is a summary of body, not derived from it
@@ -41,6 +42,9 @@ func (b *board) typeRune(r rune)            { b.editBuf.TypeRune(r) }
 func (b *board) insertSpace()               { b.editBuf.InsertText(" ") }
 func (b *board) applyReadline(op string)    { b.editBuf.ApplyReadline(op) }
 func (b *board) emptyEdit() bool            { return b.editBuf.Len() == 0 }
+func (b *board) isEmptyCreated() bool {
+	return b.editing && b.editCreated && strings.TrimSpace(b.editBuf.String()) == ""
+}
 
 func (b *board) selectByID(tasks []domain.Record, id string) bool {
 	for i, tk := range tasks {
@@ -56,6 +60,7 @@ func (b *board) selectByID(tasks []domain.Record, id string) bool {
 func (b *board) openEditor(tk domain.Record) {
 	title, body := tk.StringProp("title"), tk.StringProp("body")
 	b.editID = tk.ID
+	b.editCreated = false
 	b.editSaved = tk.TaskBody()
 	b.keepTitle = strings.TrimSpace(title) != "" && strings.TrimSpace(body) != "" && title != domain.CompactTaskTitle(body)
 	b.editBuf.Set(b.editSaved)
@@ -71,12 +76,44 @@ func (b *board) startEdit(tk domain.Record, trigger string) []page.Effect {
 }
 
 func (b *board) commitEdit() []page.Effect {
+	return b.commitEditWithTrim(nil, false)
+}
+
+func (b *board) commitEditWithTrim(visible []domain.Record, trimEmptyCreated bool) []page.Effect {
 	if !b.editing {
 		return nil
 	}
-	effects := append([]page.Effect{page.Mode{Insert: false}}, b.saveText()...)
+	delID := ""
+	if trimEmptyCreated && b.editCreated && strings.TrimSpace(b.editBuf.String()) == "" && b.editID != "" {
+		delID = b.editID
+	}
+	effects := []page.Effect{page.Mode{Insert: false}}
+	if delID != "" {
+		idx := -1
+		for i, tk := range visible {
+			if tk.ID == delID {
+				idx = i
+				break
+			}
+		}
+		if idx >= 0 {
+			if b.pendingAbove && idx < len(visible)-1 {
+				b.taskIdx = idx
+			} else if idx > 0 {
+				b.taskIdx = idx - 1
+			} else {
+				b.taskIdx = 0
+			}
+		} else if b.taskIdx > 0 {
+			b.taskIdx--
+		}
+		effects = append(effects, page.Delete{Ref: domain.Ref{Kind: "task", ID: delID}})
+	} else {
+		effects = append(effects, b.saveText()...)
+	}
 	b.editing = false
 	b.editID = ""
+	b.editCreated = false
 	return effects
 }
 
@@ -154,12 +191,14 @@ func (b *board) setPendingAbove(above bool) { b.pendingAbove = above }
 
 func (b *board) beginCreated(tasks []domain.Record, id string) []page.Effect {
 	b.openEditor(domain.Record{Kind: "task", ID: id})
+	b.editCreated = true
 	b.selectCreated(tasks, id)
 	return []page.Effect{page.Mode{Insert: true}}
 }
 
 func (b *board) startCreated(rec domain.Record) {
 	b.openEditor(rec)
+	b.editCreated = true
 }
 
 func (b *board) selectCreated(tasks []domain.Record, id string) {

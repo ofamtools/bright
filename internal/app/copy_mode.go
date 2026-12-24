@@ -11,6 +11,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/textedit"
 	"bright/internal/vt"
@@ -29,6 +30,7 @@ type copyModeState struct {
 	paneID        string
 	title         string
 	lines         []string
+	styled        [][]vt.Cell
 	row           int
 	col           int
 	scroll        int
@@ -42,15 +44,18 @@ type copyModeState struct {
 	searchBuf     *textedit.Buffer
 	returnToLive  bool
 	returnToCard  bool
+	inline        bool
+	lastRect      render.Rect
 	gPending      bool
 	vimCount      int
 }
 
-func newCopyModeState(paneID, title string, lines []string, row, col, scroll, viewRows int, returnToLive, returnToCard bool) *copyModeState {
+func newCopyModeState(paneID, title string, lines []string, styled [][]vt.Cell, row, col, scroll, viewRows int, returnToLive, returnToCard bool) *copyModeState {
 	return &copyModeState{
 		paneID:       paneID,
 		title:        title,
 		lines:        lines,
+		styled:       styled,
 		row:          row,
 		col:          col,
 		scroll:       scroll,
@@ -94,30 +99,19 @@ func (a *App) resolveCopyModePaneID(explicitID string) string {
 	return ""
 }
 
-func (a *App) loadPaneCopyHistory(paneID string) (lines []string, curX, curY int, ok bool) {
-	if a.mux != nil && paneID != "" {
-		type historySnapper interface {
-			SnapshotHistory(paneID string) (mux.PaneHistory, error)
-		}
-		if hs, has := a.mux.(historySnapper); has {
-			if hist, err := hs.SnapshotHistory(paneID); err == nil && len(hist.Lines) > 0 {
-				return hist.Lines, hist.CurX, hist.CurY, true
-			}
-		}
-		if txt, err := a.mux.SnapshotText(paneID); err == nil && txt != "" {
-			ls := strings.Split(strings.ReplaceAll(txt, "\r\n", "\n"), "\n")
-			return ls, 0, len(ls) - 1, true
-		}
+func (a *App) loadPaneCopyHistory(paneID string) (lines []string, styled [][]vt.Cell, curX, curY, scrollback int, ok bool) {
+	if hist, found := mux.SnapshotCopyHistory(a.mux, paneID); found {
+		return hist.Lines, hist.Styled, hist.CurX, hist.CurY, hist.Scrollback, true
 	}
 	if a.store != nil && paneID != "" {
 		if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "pane", ID: paneID}); err == nil {
 			if out := rec.StringProp("lastOutput"); out != "" {
 				ls := strings.Split(strings.ReplaceAll(out, "\r\n", "\n"), "\n")
-				return ls, 0, len(ls) - 1, true
+				return ls, nil, 0, len(ls) - 1, 0, true
 			}
 		}
 	}
-	return nil, 0, 0, false
+	return nil, nil, 0, 0, 0, false
 }
 
 func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
@@ -126,10 +120,11 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 		a.setStatus("No terminal pane focused for copy mode", true)
 		return
 	}
-	lines, curX, curY, ok := a.loadPaneCopyHistory(pid)
+	lines, styled, curX, curY, scrollback, ok := a.loadPaneCopyHistory(pid)
 	if !ok || len(lines) == 0 {
 		lines = []string{""}
-		curX, curY = 0, 0
+		styled = nil
+		curX, curY, scrollback = 0, 0, 0
 	}
 
 	// Trim blank trailing lines below the cursor so G lands on real terminal output.
@@ -145,18 +140,32 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 	if lastContent < len(lines)-1 {
 		trimTo := max(0, lastContent)
 		lines = lines[:trimTo+1]
+		if len(styled) > trimTo+1 {
+			styled = styled[:trimTo+1]
+		}
 	}
-
-	// If the user already scrolled back while detached, start copy mode at that scroll offset.
-	startRow := clampIdx(curY, len(lines))
-	if off := a.terms.scroll(pid); off > 0 {
-		startRow = clampIdx(len(lines)-1-off, len(lines))
-	}
-	startCol := clampColOnLine(lines[startRow], curX)
 
 	_, sh := a.screen.Size()
 	viewRows := max(4, sh-6)
+	if r, has := a.terms.lastRect(pid); has && r.H >= 3 {
+		viewRows = max(2, r.H-1)
+	}
+
+	// If the user already scrolled back while detached, start copy mode at that exact scroll view.
+	startRow := clampIdx(curY, len(lines))
 	scroll := max(0, startRow-viewRows+1)
+	if off := a.terms.scroll(pid); off > 0 {
+		if scrollback > 0 {
+			topRow := max(0, scrollback-off)
+			maxScroll := max(0, len(lines)-viewRows)
+			scroll = clampIdx(topRow, maxScroll+1)
+			startRow = clampIdx(scroll+min(viewRows-1, max(0, len(lines)-1-scroll)), len(lines))
+		} else {
+			startRow = clampIdx(len(lines)-1-off, len(lines))
+			scroll = max(0, startRow-viewRows+1)
+		}
+	}
+	startCol := clampColOnLine(lines[startRow], curX)
 
 	a.ui.leaderPending = false
 	a.ui.majorMode = "normal"
@@ -165,6 +174,7 @@ func (a *App) openCopyMode(paneID string, returnToLive, returnToCard bool) {
 		pid,
 		cmp.Or(a.paneTitleByID(pid), pid),
 		lines,
+		styled,
 		startRow,
 		startCol,
 		scroll,
@@ -224,23 +234,64 @@ func (a *App) yankCopyModeText(txt string) {
 	a.setStatus(fmt.Sprintf("Copied %d chars (%d line(s)) from terminal to clipboard", len([]rune(txt)), lineCount), false)
 }
 
+func (a *App) copyCardModalBox(r render.Rect) render.Rect {
+	if f, ok := a.modalFacts(overlayCard); ok && f.Extra["zoomed"] == "true" {
+		return render.Rect{
+			X: r.X + 1,
+			Y: r.Y,
+			W: max(24, r.W-2),
+			H: max(12, r.H),
+		}
+	}
+	return a.cardModalBox(r)
+}
+
 func (a *App) drawCopyMode(r render.Rect, pal render.Palette) {
 	cm := a.copyMode
 	if cm == nil {
 		return
 	}
-	padX := 1
-	if r.W < 40 {
-		padX = 0
+	sw, sh := a.screen.Size()
+	screenRect := render.Rect{X: 0, Y: 0, W: sw, H: sh}
+	inlineEnabled := a.settingBool("ui.copy_mode_inline", true)
+	paneID, _, returnCard := cm.exitTargets()
+
+	var overlayBox render.Rect
+	inlineReady := false
+	if inlineEnabled {
+		if returnCard {
+			if p, ok := a.hosted.modal(overlayCard); ok {
+				box := a.copyCardModalBox(r)
+				p.Draw(page.Canvas{
+					Screen:   a.screen,
+					Area:     box,
+					Palette:  pal,
+					Live:     false,
+					Terminal: func(t page.Terminal) { a.drawModalTerminal(t, pal) },
+					Inset:    a.replyInset(replyInCard, pal),
+				}, newPageSnapshot(a))
+				overlayBox = box
+			}
+		}
+		if _, ok := a.terms.bestViewportRect(paneID, screenRect); ok {
+			a.terms.setInlineCopyPane(paneID)
+			inlineReady = true
+		}
 	}
-	box := render.Rect{
-		X: r.X + padX,
-		Y: r.Y,
-		W: max(20, r.W-padX*2),
-		H: max(6, r.H),
+	if !inlineReady {
+		padX := 1
+		if r.W < 40 {
+			padX = 0
+		}
+		overlayBox = render.Rect{
+			X: r.X + padX,
+			Y: r.Y,
+			W: max(20, r.W-padX*2),
+			H: max(6, r.H),
+		}
+		cm.renderModal(a.screen, overlayBox, pal)
 	}
-	a.ui.overlayRect = box
-	cm.render(a.screen, box, pal)
+	a.ui.overlayRect = overlayBox
 }
 
 // --- Strictly encapsulated copyModeState methods ---
@@ -252,6 +303,10 @@ func (cm *copyModeState) exitTargets() (paneID string, returnLive, returnCard bo
 func (cm *copyModeState) cursorRow() int { return cm.row }
 
 func (cm *copyModeState) isReturnToLive() bool { return cm.returnToLive }
+
+func (cm *copyModeState) isInline() bool { return cm.inline }
+
+func (cm *copyModeState) renderedRect() render.Rect { return cm.lastRect }
 
 func (cm *copyModeState) handleKey(k keymap.Key) (shouldClose bool, yanked string, hasYank bool, errMsg string) {
 	// 1. Inline search prompt (/ or ?)
@@ -467,29 +522,97 @@ func (cm *copyModeState) findNext(reverse bool) bool {
 	return false
 }
 
-func (cm *copyModeState) render(screen *render.Screen, box render.Rect, pal render.Palette) {
+func (cm *copyModeState) renderSearchPrompt(screen *render.Screen, fx, y, maxX int, pal render.Palette) {
+	prefix := "/"
+	if cm.searchBack {
+		prefix = "?"
+	}
+	screen.DrawText(fx, y, 1, prefix, pal.Amber, pal.Surface, vt.AttrBold)
+	rem := max(4, maxX-fx-2)
+	vis, cur := windowLine(cm.searchBuf.String(), cm.searchBuf.Cursor(), rem)
+	screen.DrawText(fx+1, y, rem, vis, pal.Text, pal.Surface, vt.AttrBold)
+	screen.SetCursor(fx+1+min(cur, max(0, rem-1)), y, true)
+}
+
+func (cm *copyModeState) drawModeBadges(screen *render.Screen, fx, y, maxX int, copyLabel, lineLabel string, pal render.Palette) int {
+	fx = screen.DrawBadge(fx, y, maxX, copyLabel, pal.Bg, pal.Amber, true) + 1
+	if cm.selMode == copySelChar {
+		fx = screen.DrawBadge(fx, y, maxX, "VISUAL", pal.Bg, pal.Accent, true) + 1
+	} else if cm.selMode == copySelLine {
+		fx = screen.DrawBadge(fx, y, maxX, lineLabel, pal.Bg, pal.Accent, true) + 1
+	}
+	return fx
+}
+
+// renderInline draws copy mode directly inside the pane's exact viewport rect with
+// full VT colors and a crisp 1-line copy-mode status/search footer at the bottom.
+func (cm *copyModeState) renderInline(screen *render.Screen, rect render.Rect, pal render.Palette) {
+	if rect.W <= 0 || rect.H <= 0 {
+		return
+	}
+	cm.inline = true
+	cm.lastRect = rect
+	x, iw, bodyY, footerY := rect.X, rect.W, rect.Y, rect.Y+rect.H-1
+	viewH := max(1, rect.H-1)
+	if rect.H == 1 {
+		viewH = 1
+	}
+	cm.viewRows = viewH
+	cm.ensureVisible()
+
+	curX, curY, hasCur := cm.renderRows(screen, x, bodyY, iw, viewH, pal)
+	if rect.H < 2 {
+		if hasCur {
+			screen.SetCursor(curX, curY, true)
+		}
+		return
+	}
+
+	screen.FillRect(render.Rect{X: x, Y: footerY, W: iw, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+	maxX, fx := x+iw, x
+	if cm.searchEditing {
+		if iw >= 32 {
+			fx = screen.DrawBadge(fx, footerY, maxX, "COPY", pal.Bg, pal.Amber, true) + 1
+		}
+		cm.renderSearchPrompt(screen, fx, footerY, maxX, pal)
+		return
+	}
+	fx = cm.drawModeBadges(screen, fx, footerY, maxX, "COPY", "V-LINE", pal)
+	if cm.searchQuery != "" && fx < maxX-14 {
+		fx = screen.DrawBadge(fx, footerY, maxX-12, "/"+truncateTitle(cm.searchQuery, 14), pal.Bg, pal.Cyan, false) + 1
+	}
+	posBadge := fmt.Sprintf("[%d/%d]", cm.row+1, max(1, len(cm.lines)))
+	posX := maxX - len(posBadge) - 1
+	if posX > fx+4 {
+		screen.DrawTruncated(fx, footerY, posX-fx-1, "hjkl · v/V · /? · y · q", pal.Muted, pal.Surface, 0)
+	}
+	if posX >= fx {
+		screen.DrawText(posX, footerY, len(posBadge), posBadge, pal.Amber, pal.Surface, vt.AttrBold)
+	}
+	if hasCur {
+		screen.SetCursor(curX, curY, true)
+	}
+}
+
+// renderModal draws the fallback modal overlay when no inline viewport is visible
+// or when ui.copy_mode_inline is disabled, still preserving full VT cell colors.
+func (cm *copyModeState) renderModal(screen *render.Screen, box render.Rect, pal render.Palette) {
+	cm.inline = false
+	cm.lastRect = box
+
 	screen.FillRect(box, ' ', pal.Text, pal.Bg, 0)
 	screen.DrawBox(box, pal.Amber, pal.Bg, true)
 
-	x := box.X + 1
-	iw := max(4, box.W-2)
-	headerY := box.Y + 1
-	footerY := box.Y + box.H - 2
+	x, iw := box.X+1, max(4, box.W-2)
+	headerY, footerY := box.Y+1, box.Y+box.H-2
 	bodyY := headerY + 1
 	viewH := max(1, footerY-bodyY)
 	cm.viewRows = viewH
 	cm.ensureVisible()
 
-	// Header bar
 	screen.FillRect(render.Rect{X: x, Y: headerY, W: iw, H: 1}, ' ', pal.Text, pal.Surface, 0)
-	hx := x + 1
-	maxX := x + iw
-	hx = screen.DrawBadge(hx, headerY, maxX, "COPY MODE", pal.Bg, pal.Amber, true) + 1
-	if cm.selMode == copySelChar {
-		hx = screen.DrawBadge(hx, headerY, maxX, "VISUAL", pal.Bg, pal.Accent, true) + 1
-	} else if cm.selMode == copySelLine {
-		hx = screen.DrawBadge(hx, headerY, maxX, "VISUAL LINE", pal.Bg, pal.Accent, true) + 1
-	}
+	hx, maxX := x+1, x+iw
+	hx = cm.drawModeBadges(screen, hx, headerY, maxX, "COPY MODE", "VISUAL LINE", pal)
 	hx = screen.DrawTruncated(hx, headerY, max(8, maxX-hx-24), cm.title, pal.Text, pal.Surface, vt.AttrBold) + 1
 	if cm.searchQuery != "" && hx < maxX-18 {
 		hx = screen.DrawBadge(hx, headerY, maxX-14, "/"+truncateTitle(cm.searchQuery, 16), pal.Bg, pal.Cyan, false) + 1
@@ -499,68 +622,134 @@ func (cm *copyModeState) render(screen *render.Screen, box render.Rect, pal rend
 		screen.DrawText(maxX-len(posBadge)-1, headerY, len(posBadge), posBadge, pal.Amber, pal.Surface, vt.AttrBold)
 	}
 
+	curX, curY, hasCur := cm.renderRows(screen, x, bodyY, iw, viewH, pal)
+
+	screen.FillRect(render.Rect{X: x, Y: footerY, W: iw, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+	if cm.searchEditing {
+		cm.renderSearchPrompt(screen, x+1, footerY, maxX, pal)
+		return
+	}
+	screen.DrawTruncated(x+1, footerY, iw-2, "hjkl/w/b/0/$/gg/G move · ctrl+u/d/b/f scroll · v/V select · /? search n/N · y/enter copy · q/esc exit", pal.Muted, pal.Surface, 0)
+	if hasCur {
+		screen.SetCursor(curX, curY, true)
+	}
+}
+
+func (cm *copyModeState) renderRows(screen *render.Screen, x, bodyY, iw, viewH int, pal render.Palette) (curScreenX, curScreenY int, hasCursor bool) {
 	sr1, sc1, sr2, sc2 := cm.selectionBounds()
 	qLower := strings.ToLower(cm.searchQuery)
-
 	for vy := 0; vy < viewH; vy++ {
 		lineIdx := cm.scroll + vy
 		y := bodyY + vy
 		if lineIdx >= len(cm.lines) {
+			screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
 			screen.DrawText(x, y, 1, "~", pal.Muted, pal.Bg, 0)
 			continue
 		}
-		runes := []rune(cm.lines[lineIdx])
 		var matchMask []bool
 		if qLower != "" {
 			matchMask = searchMatchMask(cm.lines[lineIdx], qLower)
 		}
-		for vx := 0; vx < iw; vx++ {
-			ch := ' '
-			if vx < len(runes) {
-				ch = runes[vx]
-			}
-			fg := pal.Text
-			bg := pal.Bg
-			var attrs vt.Attr
-
-			if vx < len(matchMask) && matchMask[vx] {
-				fg = pal.Bg
-				bg = pal.Amber
-			}
-			if cm.selMode != copySelNone && isCellSelected(lineIdx, vx, cm.selMode, sr1, sc1, sr2, sc2) {
-				fg = pal.Text
-				bg = pal.FocusBg
-				attrs |= vt.AttrBold
-			}
-			if lineIdx == cm.row && vx == cm.col {
-				fg = pal.Bg
-				bg = pal.Focus
-				attrs |= vt.AttrBold
-			}
-			screen.SetCell(x+vx, y, vt.Cell{Rune: ch, FG: fg, BG: bg, Attrs: attrs, Width: 1})
+		var cells []vt.Cell
+		if lineIdx < len(cm.styled) && len(cm.styled[lineIdx]) > 0 {
+			cells = cm.styled[lineIdx]
+		}
+		if cx, ok := cm.renderRow(screen, x, y, iw, lineIdx, cm.lines[lineIdx], cells, matchMask, sr1, sc1, sr2, sc2, pal); ok {
+			curScreenX, curScreenY, hasCursor = cx, y, true
 		}
 	}
+	return curScreenX, curScreenY, hasCursor
+}
 
-	// Footer / Search prompt
-	screen.FillRect(render.Rect{X: x, Y: footerY, W: iw, H: 1}, ' ', pal.Muted, pal.Surface, 0)
-	if cm.searchEditing {
-		prefix := "/"
-		if cm.searchBack {
-			prefix = "?"
+func (cm *copyModeState) styleCell(lineIdx, runeIdx int, base vt.Cell, matchMask []bool, sr1, sc1, sr2, sc2 int, pal render.Palette) (vt.Cell, bool) {
+	ch := base.Rune
+	if ch == 0 {
+		ch = ' '
+	}
+	fg, bg, attrs := base.FG, base.BG, base.Attrs
+	if fg.IsDefault() {
+		fg = pal.Text
+	}
+	if bg.IsDefault() {
+		bg = pal.Bg
+	}
+	if runeIdx < len(matchMask) && matchMask[runeIdx] {
+		fg, bg = pal.Bg, pal.Amber
+		attrs &^= vt.AttrReverse
+	}
+	if cm.selMode != copySelNone && isCellSelected(lineIdx, runeIdx, cm.selMode, sr1, sc1, sr2, sc2) {
+		if base.FG.IsDefault() || base.FG == pal.FocusBg {
+			fg = pal.Text
 		}
-		screen.DrawText(x+1, footerY, 2, prefix, pal.Amber, pal.Surface, vt.AttrBold)
-		vis, cur := windowLine(cm.searchBuf.String(), cm.searchBuf.Cursor(), max(4, iw-4))
-		screen.DrawText(x+2, footerY, max(4, iw-3), vis, pal.Text, pal.Surface, vt.AttrBold)
-		screen.SetCursor(x+2+min(cur, max(0, iw-4)), footerY, true)
+		bg = pal.FocusBg
+		attrs = (attrs &^ vt.AttrReverse) | vt.AttrBold
+	}
+	isCur := lineIdx == cm.row && runeIdx == cm.col
+	if isCur {
+		fg, bg = pal.Bg, pal.Focus
+		attrs = (attrs &^ vt.AttrReverse) | vt.AttrBold
+	}
+	w := base.Width
+	if w == 0 {
+		w = 1
+	}
+	return vt.Cell{Rune: ch, FG: fg, BG: bg, Attrs: attrs, Width: w}, isCur
+}
+
+func (cm *copyModeState) renderRow(screen *render.Screen, x, y, iw, lineIdx int, line string, cells []vt.Cell, matchMask []bool, sr1, sc1, sr2, sc2 int, pal render.Palette) (curX int, hasCur bool) {
+	vx, runeIdx := 0, 0
+	if len(cells) > 0 {
+		for _, c := range cells {
+			if vx >= iw {
+				break
+			}
+			if c.Width == 0 {
+				continue
+			}
+			w := max(1, int(c.Width))
+			if vx+w > iw {
+				screen.SetCell(x+vx, y, vt.Cell{Rune: ' ', FG: pal.Text, BG: pal.Bg, Width: 1})
+				vx++
+				break
+			}
+			styled, isCur := cm.styleCell(lineIdx, runeIdx, c, matchMask, sr1, sc1, sr2, sc2, pal)
+			if isCur {
+				curX, hasCur = x+vx, true
+			}
+			screen.SetCell(x+vx, y, styled)
+			if w == 2 && vx+1 < iw {
+				screen.SetCell(x+vx+1, y, vt.Cell{Rune: 0, FG: styled.FG, BG: styled.BG, Attrs: styled.Attrs, Width: 0})
+			}
+			vx += w
+			runeIdx++
+		}
 	} else {
-		foot := "hjkl/w/b/0/$/gg/G move · ctrl+u/d/b/f scroll · v/V select · /? search n/N · y/enter copy · q/esc exit"
-		screen.DrawTruncated(x+1, footerY, iw-2, foot, pal.Muted, pal.Surface, 0)
-		curScreenY := bodyY + (cm.row - cm.scroll)
-		curScreenX := x + min(cm.col, iw-1)
-		if curScreenY >= bodyY && curScreenY < bodyY+viewH {
-			screen.SetCursor(curScreenX, curScreenY, true)
+		for _, r := range []rune(line) {
+			if vx >= iw {
+				break
+			}
+			styled, isCur := cm.styleCell(lineIdx, runeIdx, vt.Cell{Rune: r, Width: 1}, matchMask, sr1, sc1, sr2, sc2, pal)
+			if isCur {
+				curX, hasCur = x+vx, true
+			}
+			screen.SetCell(x+vx, y, styled)
+			vx++
+			runeIdx++
 		}
 	}
+	for vx < iw {
+		styled, isCur := cm.styleCell(lineIdx, runeIdx, vt.Cell{Rune: ' ', Width: 1}, matchMask, sr1, sc1, sr2, sc2, pal)
+		if isCur && !hasCur {
+			curX, hasCur = x+vx, true
+		}
+		screen.SetCell(x+vx, y, styled)
+		vx++
+		runeIdx++
+	}
+	if lineIdx == cm.row && !hasCur {
+		curX, hasCur = x+iw-1, true
+	}
+	return curX, hasCur
 }
 
 func (cm *copyModeState) currentLine() string {
@@ -596,17 +785,10 @@ func (cm *copyModeState) ensureVisible() {
 	pageH := max(1, cm.viewRows)
 	if cm.row < cm.scroll {
 		cm.scroll = cm.row
-	}
-	if cm.row >= cm.scroll+pageH {
+	} else if cm.row >= cm.scroll+pageH {
 		cm.scroll = cm.row - pageH + 1
 	}
-	maxScroll := max(0, len(cm.lines)-pageH)
-	if cm.scroll > maxScroll {
-		cm.scroll = maxScroll
-	}
-	if cm.scroll < 0 {
-		cm.scroll = 0
-	}
+	cm.scroll = max(0, min(cm.scroll, max(0, len(cm.lines)-pageH)))
 }
 
 func (cm *copyModeState) selectionBounds() (r1, c1, r2, c2 int) {
@@ -737,24 +919,8 @@ func wordClass(r rune) int {
 	return 2
 }
 
-func clampColOnLine(line string, col int) int {
-	m := maxLineCol(line)
-	if col < 0 {
-		return 0
-	}
-	if col > m {
-		return m
-	}
-	return col
-}
-
-func maxLineCol(line string) int {
-	n := len([]rune(line))
-	if n <= 1 {
-		return 0
-	}
-	return n - 1
-}
+func clampColOnLine(line string, col int) int { return max(0, min(col, maxLineCol(line))) }
+func maxLineCol(line string) int              { return max(0, len([]rune(line))-1) }
 
 func firstNonBlankCol(line string) int {
 	for i, r := range []rune(line) {
@@ -772,16 +938,16 @@ func isCellSelected(r, c int, mode copySelMode, r1, c1, r2, c2 int) bool {
 	if mode == copySelLine {
 		return true
 	}
-	if r == r1 && r == r2 {
+	switch {
+	case r == r1 && r == r2:
 		return c >= c1 && c <= c2
-	}
-	if r == r1 {
+	case r == r1:
 		return c >= c1
-	}
-	if r == r2 {
+	case r == r2:
 		return c <= c2
+	default:
+		return true
 	}
-	return true
 }
 
 func runeColToByte(s string, runeCol int) int {

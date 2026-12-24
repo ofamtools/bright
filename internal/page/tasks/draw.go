@@ -324,6 +324,8 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	rendered := 0
 	end := r.X + r.W - 1
 	taskIcon, taskColorName := s.Style("task")
+	gutterStyled := tasksGutterStylingEnabled(s)
+	keepSpacers := tasksKeepSpacersEnabled(s)
 	leftMatcher := tasksLeftMatcher(s)
 	leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
 	for si, ancIdx := range sticky {
@@ -353,8 +355,19 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines)
 
 		status := t.StringProp("status")
+		priority := t.StringProp("priority")
 		starred := t.BoolProp("starred")
-		glyph, col, glyphAttr, titleFG, titleAttr := outlineNodeColors(lay.kind, status, starred, selected, taskIcon, taskColorName, pal)
+		blankSpacer := !editing && keepSpacers && isBlankSpacerTask(t)
+		var gStyle taskGutterStyle
+		var glyph string
+		var col, titleFG vt.Color
+		var glyphAttr, titleAttr vt.Attr
+		if gutterStyled {
+			gStyle = resolveTaskGutterStyle(lay.kind, status, priority, starred, selected, taskIcon, taskColorName, pal)
+			glyph, col, glyphAttr, titleFG, titleAttr = gStyle.marker, gStyle.markerFG, gStyle.markerAttr, gStyle.titleFG, gStyle.titleAttr
+		} else {
+			glyph, col, glyphAttr, titleFG, titleAttr = outlineNodeColors(lay.kind, status, starred, selected, taskIcon, taskColorName, pal)
+		}
 
 		for li := range lay.lines {
 			vy := sp.start + li
@@ -362,13 +375,31 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				continue
 			}
 			ry := r.Y + (vy - winTop)
+			focusedInOutliner := selected && !p.hubFocus && !p.dockFocus
 			if selected {
-				if !p.hubFocus && !p.dockFocus {
+				if focusedInOutliner {
 					c.Screen.DrawText(r.X, ry, 1, "▌", pal.Focus, bg, vt.AttrBold)
 				}
 				c.Screen.FillRect(render.Rect{X: r.X + 1, Y: ry, W: r.W - 2, H: 1}, ' ', pal.Text, bg, 0)
 			}
+			if !focusedInOutliner && gutterStyled && !blankSpacer && gStyle.barRune != 0 {
+				if li == 0 {
+					c.Screen.DrawText(r.X, ry, 1, string(gStyle.barRune), gStyle.barFG, bg, gStyle.barAttr)
+				} else {
+					c.Screen.DrawText(r.X, ry, 1, "▏", gStyle.barFG, bg, vt.AttrDim)
+				}
+			}
 			c.Screen.DrawStarGutter(r.X+1, ry, starred && li == 0, bg, pal)
+			if blankSpacer {
+				if li == 0 && folding && fv.hasTree() && fv.hasChildren(t.ID) {
+					if p.b.isCollapsed(t.ID) {
+						c.Screen.DrawText(lay.foldX, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
+					} else {
+						c.Screen.DrawText(lay.foldX, ry, 2, "▾", pal.Muted, bg, 0)
+					}
+				}
+				continue
+			}
 			if li == 0 {
 				if folding && fv.hasTree() && fv.hasChildren(t.ID) {
 					if p.b.isCollapsed(t.ID) {
