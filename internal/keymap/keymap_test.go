@@ -85,3 +85,35 @@ func TestReloadPreservesPendingChord(t *testing.T) {
 		t.Fatalf("expected g t to complete after Reload, got %+v", m2)
 	}
 }
+
+func TestDecodeF14AndInsert(t *testing.T) {
+	// Xterm CSI 26~ -> f14, Kitty CSI 57377u -> f14, CSI 2~ -> insert
+	cases := []struct {
+		raw  []byte
+		want string
+	}{
+		{[]byte("\x1b[26~"), "f14"},
+		{[]byte("\x1b[1;2Q"), "f14"},
+		{[]byte("\x1b[57377u"), "f14"},
+		{[]byte("\x1b[57384u"), "f21"},
+		{[]byte("\x1b[2~"), "insert"},
+		{[]byte("\x1b[25~"), "f13"},
+		{[]byte("\x1b[28~"), "f15"},
+		{[]byte("\x1bOP"), "f1"},
+		{[]byte("\x1b[1;2A"), "shift+up"},
+		{[]byte("\x1b[1;5A"), "ctrl+up"},
+		{[]byte("\x1b[13;5u"), "ctrl+enter"},
+		{[]byte("\x1b[107;9u"), "super+k"},
+		{[]byte("\x1b[27;5;13~"), "ctrl+enter"},
+		{[]byte("\x1b[5;2~"), "shift+pgup"},
+		{[]byte{0x00}, "ctrl+space"},
+		{[]byte("\x1b[I"), "focus_in"},
+		{[]byte("\x1b[O"), "focus_out"},
+	}
+	for _, tc := range cases {
+		keys := DecodeKeys(tc.raw)
+		if len(keys) != 1 || keys[0].Name != tc.want {
+			t.Errorf("DecodeKeys(%q) = %+v, want %q", tc.raw, keys, tc.want)
+		}
+	}
+}

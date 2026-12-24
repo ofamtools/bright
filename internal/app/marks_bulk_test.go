@@ -1,0 +1,109 @@
+package app
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"bright/internal/domain"
+)
+
+func TestMarksBulkToggleAndPickerFlow(t *testing.T) {
+	h := newUI(t)
+	ctx := context.Background()
+
+	// Seeded Wave 4A settings exist with expected defaults.
+	for id, want := range map[string]string{
+		"ui.tasks_cmd_strip":       "focused",
+		"ui.agents_side_dock":      "true",
+		"ui.pane_safe_archive_sec": "10",
+		"ui.bulk_marks_enabled":    "true",
+	} {
+		rec, err := h.st.Get(ctx, domain.Ref{Kind: "setting", ID: id})
+		if err != nil {
+			t.Fatalf("seeded setting %s missing: %v", id, err)
+		}
+		if got := rec.StringProp("value"); got != want {
+			t.Fatalf("setting %s value = %q, want %q", id, got, want)
+		}
+	}
+
+	if got := h.a.markedCount(); got != 0 {
+		t.Fatalf("initial markedCount = %d, want 0", got)
+	}
+
+	// Switch to Tasks so focusedRecord is a task, and toggleFocusedMark twice.
+	h.a.switchPage(pageTasks)
+	h.screen()
+
+	rec, ok := h.a.focusedRecord()
+	if !ok || rec.Ref().IsZero() {
+		t.Fatal("expected focused record on Tasks page")
+	}
+
+	h.a.toggleFocusedMark()
+	if got := h.a.markedCount(); got != 1 {
+		t.Fatalf("markedCount after toggleFocusedMark = %d, want 1", got)
+	}
+	if badge := h.a.markedBadge(); badge != "✓ 1 marked" {
+		t.Fatalf("markedBadge = %q, want %q", badge, "✓ 1 marked")
+	}
+
+	// Also mark a second record of another noun kind.
+	doc, err := h.st.Create(ctx, "document", "doc-bulk-ui", map[string]any{"title": "Bulk UI Doc", "marked": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.a.markedCount(); got != 2 {
+		t.Fatalf("markedCount with 2 marked records = %d, want 2", got)
+	}
+
+	// Open Bulk Actions picker and verify all 8 actions appear.
+	h.a.openBulkActionsPicker()
+	scr := h.screen()
+	for _, want := range []string{
+		"Bulk Actions",
+		"Add Tag",
+		"Remove Tag",
+		"Assign Task",
+		"Set Status",
+		"Star All",
+		"Pin All",
+		"Archive Marked",
+		"Clear Marks",
+	} {
+		if !strings.Contains(scr, want) {
+			t.Fatalf("bulk actions picker missing %q:\n%s", want, scr)
+		}
+	}
+
+	// Filter to "Star All" and press Enter -> stars both records and clears marks.
+	h.press("S", "t", "a", "r", " ", "A", "l", "l", "enter")
+	h.screen()
+
+	if got := h.a.markedCount(); got != 0 {
+		t.Fatalf("markedCount after Star All = %d, want 0", got)
+	}
+	for _, ref := range []domain.Ref{rec.Ref(), doc.Ref()} {
+		updated, err := h.st.Get(ctx, ref)
+		if err != nil {
+			t.Fatalf("get %s: %v", ref, err)
+		}
+		if !updated.BoolProp("starred") {
+			t.Fatalf("expected %s starred=true after Bulk Star All", ref)
+		}
+		if updated.BoolProp("marked") {
+			t.Fatalf("expected %s marked=false after Bulk Star All", ref)
+		}
+	}
+
+	// Opt-out via ui.bulk_marks_enabled=false prevents marking and picker opening.
+	if _, err := h.st.Upsert(ctx, "setting", "ui.bulk_marks_enabled", map[string]any{"value": false}); err != nil {
+		t.Fatal(err)
+	}
+	h.a.refreshCacheIfNeeded()
+	h.a.toggleFocusedMark()
+	if got := h.a.markedCount(); got != 0 {
+		t.Fatalf("expected toggleFocusedMark to respect ui.bulk_marks_enabled=false, count=%d", got)
+	}
+}

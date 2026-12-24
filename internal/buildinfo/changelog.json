@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.64",
+    "date": "2026-12-24",
+    "summary": "[[Tasks Micro-Strip]], [[F14 Detach]], [[Ghostty Keys]] & [[Safe Archive]]",
+    "changes": [
+      "[[Tasks Micro-Strip]] (`ui.tasks_cmd_strip`) & uniform left-aligned [[Lane Bars]]",
+      "[[Ghostty Keys]] (`F1`–`F35`, Kitty `CSI u`, `F14` detach) + [[Agents Side Dock]] (`D`)",
+      "[[Safe 10s Archive]] (`u` undo), companion shell/`$EDITOR` & [[Bulk Marks]] (g M/g B)"
+    ]
+  },
+  {
     "version": "v0.3.63",
     "date": "2026-12-24",
     "summary": "[[Mouse Support]], Spacious [[Tasks Hub]] Styling & [[Pipelines]] Lanes Accordion",

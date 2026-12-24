@@ -104,7 +104,7 @@ func TestPipelinesLanesAccordionAndSegmentedBar(t *testing.T) {
 	if strings.Contains(joined, "SGR Mouse Core") {
 		t.Fatalf("expected child sublanes collapsed initially:\n%s", joined)
 	}
-	// Verify segmented bar cells exist on root lane row with distinct status colors (done=Emerald, running=Amber, planned=Indigo).
+	// Verify segmented bar cells exist on root lane row with distinct horizontal bar glyphs & status colors (done=Emerald ━, running=Amber ━, planned=Muted ─).
 	rootY := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Ship Mouse & UI") })
 	if rootY < 0 {
 		t.Fatalf("root lane row missing")
@@ -112,18 +112,45 @@ func TestPipelinesLanesAccordionAndSegmentedBar(t *testing.T) {
 	seenDone, seenRun, seenPlan := false, false, false
 	for x := 40; x < 125; x++ {
 		c := scr.CellAt(x, rootY)
-		if c.Rune == '█' && c.FG == pal.StatusColor("done") {
+		if c.Rune == '━' && c.FG == pal.StatusColor("done") {
 			seenDone = true
 		}
-		if c.Rune == '▓' && c.FG == pal.StatusColor("running") {
+		if c.Rune == '━' && c.FG == pal.StatusColor("running") {
 			seenRun = true
 		}
-		if c.Rune == '░' && c.FG == pal.StatusColor("planned") {
+		if c.Rune == '─' && c.FG == pal.Muted {
 			seenPlan = true
 		}
 	}
 	if !seenDone || !seenRun || !seenPlan {
 		t.Errorf("segmented bar missing status colors (done=%v run=%v planned=%v) on row: %q", seenDone, seenRun, seenPlan, lines[rootY])
+	}
+	// Uniform unit width + left alignment: 3-sublane root and 1-sublane root share the exact same unit width
+	// and start at the same left column, with the 1-sublane lane ending early.
+	root2Y := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Secondary Cleanup") })
+	if root2Y < 0 {
+		t.Fatalf("second root lane row missing")
+	}
+	firstBarCol := func(y int) (first, count int) {
+		first = -1
+		for x := 40; x < 120; x++ {
+			r := scr.CellAt(x, y).Rune
+			if r == '━' || r == '─' || r == '┄' {
+				if first < 0 {
+					first = x
+				}
+				count++
+			}
+		}
+		return first, count
+	}
+	c1, n1 := firstBarCol(rootY)
+	c2, n2 := firstBarCol(root2Y)
+	if c1 != c2 || c1 < 0 {
+		t.Errorf("expected left-aligned uniform bars: root1 col=%d root2 col=%d", c1, c2)
+	}
+	if n1 != n2*3 {
+		t.Errorf("expected uniform unit width (3-unit bar %d cells == 3 * 1-unit bar %d cells)", n1, n2)
 	}
 
 	// 2. Click chevron toggle (lane_toggle) expands accordion tree, revealing child rows with status on LEFT then name + pane!

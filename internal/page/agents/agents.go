@@ -16,12 +16,15 @@ type Page struct {
 	task string // the workspace, or "" for all panes
 	// pane and artifact are the selected rows. They keep a row that is out of range for
 	// when its list grows again.
-	pane, artifact int
-	artifacts      list.List // the scroll position of the sidebar
-	lastW, lastH   int
-	sidebar        bool // the sidebar has the focus, not the terminals
-	zoomed         bool
-	pinnedStages   map[string]string // runId -> pinned stage paneId for single-slot stack
+	pane, artifact   int
+	artifacts        list.List // the scroll position of the sidebar
+	lastW, lastH     int
+	sidebar          bool // the sidebar has the focus, not the terminals
+	zoomed           bool
+	pinnedStages     map[string]string // runId -> pinned stage paneId for single-slot stack
+	sideDockOverride int               // 0 follow ui.agents_side_dock, 1 force show, -1 force hide
+	sideDockFocus    bool              // true while focus is inside the side-pane dock
+	sideDockIdx      int               // selected row inside the side-pane dock
 }
 
 // Spec registers the page and its empty-slot enter key.
@@ -32,6 +35,7 @@ func Spec() page.Spec {
 			{Name: "enter", Mode: "normal", When: "emptySlot==true", EndsCount: true, Intent: page.Command{Name: "spawn_terminal"}},
 			{Name: "<", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_prev"}},
 			{Name: ">", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_next"}},
+			{Name: "D", Mode: "normal", When: "focus!=sidebar", EndsCount: true, Intent: page.Command{Name: "toggle_side_dock"}},
 		},
 	}
 }
@@ -107,6 +111,16 @@ func paneRecordForScope(pane page.Pane) domain.Record {
 
 func (p *Page) workspacePanesFor(taskID string, s page.Snapshot) []page.Pane {
 	panes := s.Workspace(taskID)
+	if len(panes) > 0 {
+		activeOnly := make([]page.Pane, 0, len(panes))
+		for _, pane := range panes {
+			if isPendingOrArchivedPane(pane, s) {
+				continue
+			}
+			activeOnly = append(activeOnly, pane)
+		}
+		panes = activeOnly
+	}
 	if _, ok := page.ActiveScope(s); ok {
 		filtered := make([]page.Pane, 0, len(panes))
 		for _, pane := range panes {
@@ -213,6 +227,21 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	pane := panes[clamp(p.pane, n)]
 	f.Focused, f.HasFocused = pane.Record, true
+	kids := p.sideDockPanes(pane.Record.ID, s)
+	dockVisible := p.sideDockVisible(s) && len(kids) > 0
+	if dockVisible {
+		f.Extra["sideDock"] = "true"
+	}
+	if !p.sidebar && p.sideDockFocus && dockVisible {
+		f.Extra["focus"] = "side_dock"
+		idx := clamp(p.sideDockIdx, len(kids))
+		f.Focused = kids[idx]
+		f.Cursor = page.Cursor{
+			At: idx, Size: len(kids), Chrome: 4, RowHeight: 1,
+			ViewTop: 0, ViewBottom: len(kids) - 1, HasViewport: true,
+		}
+		return f
+	}
 	if !p.sidebar {
 		if _, ok := p.pipelineSlotFor(pane.Record.ID, s); ok {
 			f.Extra["pipelineSlot"] = "true"
@@ -281,17 +310,22 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			if p.lastW > 0 && p.lastH > 0 {
 				p.settle(page.Settle{W: p.lastW, H: p.lastH, Scrolloff: p.artifacts.Scrolloff()}, s)
 			}
+		} else if p.sideDockFocus && p.sideDockVisible(s) && len(p.activeSideDockPanes(s)) > 0 {
+			p.sideDockIdx = in.Index
 		} else {
 			p.pane = in.Index
+			p.sideDockFocus = false
+			p.sideDockIdx = 0
 		}
 	case page.Column:
-		if !p.sidebar {
+		if !p.sidebar && !p.sideDockFocus {
 			slots := p.slotCount(len(p.workspacePanes(s)), p.effectiveLayout(s))
 			p.pane = clamp(clamp(p.pane, slots)+in.Step, slots)
+			p.sideDockIdx = 0
 		}
 	case page.Window:
 		if in.Vertical {
-			return nil
+			return p.windowVertical(in.Step, s)
 		}
 		return p.window(in.Step)
 	case page.Click:
@@ -308,10 +342,27 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	switch c.Name {
 	case "pane":
 		p.pane = c.N
+		p.sideDockFocus = false
+		p.sideDockIdx = 0
 	case "terminals":
 		p.sidebar = false
+		p.sideDockFocus = false
 	case "sidebar":
 		p.sidebar = true
+		p.sideDockFocus = false
+	case "side_dock":
+		if p.sideDockVisible(s) && len(p.activeSideDockPanes(s)) > 0 {
+			p.sidebar = false
+			p.sideDockFocus = true
+		}
+	case "toggle_side_dock":
+		if p.sideDockVisible(s) {
+			p.sideDockOverride = -1
+			p.sideDockFocus = false
+			return []page.Effect{page.Status{Text: "Side-pane dock hidden (press D to show)"}}
+		}
+		p.sideDockOverride = 1
+		return []page.Effect{page.Status{Text: "Side-pane dock shown (press D to hide)"}}
 	case "zoom":
 		p.zoomed = !p.zoomed
 	case "unzoom":
@@ -343,10 +394,26 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 func (p *Page) window(step int) []page.Effect {
 	if step > 0 {
 		p.sidebar = true
+		p.sideDockFocus = false
 		return []page.Effect{page.Status{Text: "Focus -> Pane Context & Artifacts"}}
 	}
 	if p.sidebar {
 		p.sidebar = false
+		return []page.Effect{page.Status{Text: "Focus -> Agents Terminals"}}
+	}
+	return nil
+}
+
+func (p *Page) windowVertical(step int, s page.Snapshot) []page.Effect {
+	if step > 0 {
+		if !p.sidebar && !p.sideDockFocus && p.sideDockVisible(s) && len(p.activeSideDockPanes(s)) > 0 {
+			p.sideDockFocus = true
+			return []page.Effect{page.Status{Text: "Focus -> Side-Pane Dock"}}
+		}
+		return nil
+	}
+	if step < 0 && p.sideDockFocus {
+		p.sideDockFocus = false
 		return []page.Effect{page.Status{Text: "Focus -> Agents Terminals"}}
 	}
 	return nil
@@ -357,6 +424,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	case "pane_slot":
 		panes := p.workspacePanes(s)
 		p.sidebar = false
+		p.sideDockFocus = false
 		if len(panes) > 0 {
 			idx := in.Index
 			if in.ID != "" {
@@ -365,11 +433,13 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 				}
 			}
 			p.pane = clamp(idx, len(panes))
+			p.sideDockIdx = 0
 		}
 	case "empty_slot":
 		panes := p.workspacePanes(s)
 		slots := p.slotCount(len(panes), p.effectiveLayout(s))
 		p.sidebar = false
+		p.sideDockFocus = false
 		if slots > 0 {
 			p.pane = clamp(in.Index, slots)
 		} else {
@@ -379,12 +449,33 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		switch in.ID {
 		case "sidebar":
 			p.sidebar = true
+			p.sideDockFocus = false
 		case "terminals":
 			p.sidebar = false
+			p.sideDockFocus = false
+		case "side_dock":
+			if p.sideDockVisible(s) && len(p.activeSideDockPanes(s)) > 0 {
+				p.sidebar = false
+				p.sideDockFocus = true
+			}
+		}
+	case "side_dock_pane":
+		kids := p.activeSideDockPanes(s)
+		if p.sideDockVisible(s) && len(kids) > 0 {
+			p.sidebar = false
+			p.sideDockFocus = true
+			idx := in.Index
+			if in.ID != "" {
+				if found := slices.IndexFunc(kids, func(rec domain.Record) bool { return rec.ID == in.ID }); found >= 0 {
+					idx = found
+				}
+			}
+			p.sideDockIdx = clamp(idx, len(kids))
 		}
 	case "artifact":
 		panes := p.workspacePanes(s)
 		p.sidebar = true
+		p.sideDockFocus = false
 		if len(panes) > 0 {
 			pane := panes[clamp(p.pane, len(panes))]
 			arts := p.paneArtifacts(pane, s)
@@ -400,7 +491,9 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 			panes := p.workspacePanesFor(p.task, s)
 			if idx := slices.IndexFunc(panes, func(pane page.Pane) bool { return pane.Record.ID == in.ID }); idx >= 0 {
 				p.sidebar = false
+				p.sideDockFocus = false
 				p.pane = idx
+				p.sideDockIdx = 0
 			}
 		}
 	}
@@ -410,9 +503,12 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	if rec.Kind == "task" {
 		p.task, p.pane = rec.ID, 0
+		p.sideDockFocus = false
+		p.sideDockIdx = 0
 		return
 	}
 	p.sidebar = false
+	p.sideDockFocus = false
 	if rec.Kind == "pane" {
 		for _, wp := range s.Workspace("") {
 			if wp.Record.ID == rec.ID {
@@ -448,6 +544,18 @@ func (p *Page) settle(size page.Settle, s page.Snapshot) {
 	slots := p.slotCount(len(panes), layout)
 	if slots > 0 && p.pane >= slots {
 		p.pane = slots - 1
+	}
+	if len(panes) == 0 || p.onEmptySlot(len(panes), layout) || !p.sideDockVisible(s) {
+		p.sideDockFocus = false
+		p.sideDockIdx = 0
+	} else {
+		kids := p.sideDockPanes(panes[clamp(p.pane, len(panes))].Record.ID, s)
+		if len(kids) == 0 {
+			p.sideDockFocus = false
+			p.sideDockIdx = 0
+		} else if p.sideDockIdx >= len(kids) {
+			p.sideDockIdx = len(kids) - 1
+		}
 	}
 	_, side, ok := p.split(size.W, size.H)
 	if !ok || side == 0 || len(panes) == 0 || p.onEmptySlot(len(panes), layout) {

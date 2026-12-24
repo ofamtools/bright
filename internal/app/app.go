@@ -237,6 +237,7 @@ func (a *App) Run(ctx context.Context) error {
 		if a.summarizer != nil {
 			a.summarizer.stop()
 		}
+		a.StopPaneArchiver()
 		if a.scheduler != nil {
 			a.scheduler.Stop()
 		}
@@ -855,10 +856,32 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		a.ui.leaderPending = true
 		return
 	}
+	if a.matchesDirectLiveDetach(k.Name) {
+		a.ui.detachTerminal()
+		a.resetPrefixes()
+		a.setStatus("Detached from "+pane.Title, false)
+		return
+	}
 	if len(k.Raw) > 0 {
 		_ = a.mux.Write(pane.ID, k.Raw)
 	}
 	a.trackLiveTerminalTurnInput(pane, k)
+}
+
+// matchesDirectLiveDetach checks whether keyName matches any enabled single-key
+// (non-chord) `pane.detach` binding in `minor.pane.live` (e.g., default `f14`, or
+// any custom key rebound by the owner).
+func (a *App) matchesDirectLiveDetach(keyName string) bool {
+	if keyName == "" || strings.Contains(keyName, " ") {
+		return false
+	}
+	facts := a.baseFacts()
+	for _, b := range a.keymap.ActiveBindings(facts) {
+		if b.Mode == "minor.pane.live" && b.Action == "pane.detach" && !strings.Contains(b.Key, " ") && b.Key == keyName {
+			return true
+		}
+	}
+	return false
 }
 
 // trackLiveTerminalTurnInput mirrors submitted prompts/commands typed directly
@@ -1074,6 +1097,22 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 	switch actionID {
 	case "rule.create_guided":
 		a.openGuidedRulePicker()
+		return
+	case "record.toggle_mark":
+		if strings.TrimSpace(domain.FormatValue(args["id"])) == "" || ok {
+			a.toggleFocusedMark()
+			return
+		}
+	case "bulk.apply":
+		if strings.TrimSpace(domain.FormatValue(args["operation"])) == "" {
+			a.openBulkActionsPicker()
+			return
+		}
+	case "pane.spawn_shell":
+		_, _ = a.SpawnCompanionPane(false)
+		return
+	case "pane.spawn_editor":
+		_, _ = a.SpawnCompanionPane(true)
 		return
 	case "record.show":
 		viewOverride := domain.FormatValue(args["view"])
@@ -1834,6 +1873,9 @@ func (a *App) openStarredCommandsPicker() {
 	})
 }
 func (a *App) runAction(actionID string, args map[string]any) error {
+	if handled, err := a.HandleSafePaneArchive(actionID, args); handled {
+		return err
+	}
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
 	if err != nil {
 		a.setStatus(err.Error(), true)
@@ -1861,6 +1903,12 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		}
 	} else if res.UIEffect == "rule.create_guided" {
 		a.openGuidedRulePicker()
+	} else if res.UIEffect == "bulk.apply" {
+		a.openBulkActionsPicker()
+	} else if res.UIEffect == "pane.spawn_shell" {
+		_, _ = a.SpawnCompanionPane(false)
+	} else if res.UIEffect == "pane.spawn_editor" {
+		_, _ = a.SpawnCompanionPane(true)
 	} else if res.UIEffect == "page.open" {
 		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "page" && rec.ID != "" {
 			a.openCustomPage(rec.ID)

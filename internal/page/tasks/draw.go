@@ -9,6 +9,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -281,6 +282,7 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 	wrap := tasksWrapEnabled(s)
 	maxLines := tasksExpandMaxLines(s)
 	laneStripOn := s.Flag("ui.tasks_lane_strip", true)
+	cmdMode := tasksCmdStripMode(s)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(tasks),
@@ -294,10 +296,17 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 				caretRow = lay.curRow
 			}
 			rh := max(1, len(lay.lines))
+			hasSubLine := false
 			if laneStripOn {
 				if _, hasStrip := p.index.laneStripPreloaded(t, s); hasStrip {
-					rh++
+					hasSubLine = true
 				}
+			}
+			if !hasSubLine && hasCmdStripSubLine(p.index.cmdStrip(t.ID), cmdMode, selected) {
+				hasSubLine = true
+			}
+			if hasSubLine {
+				rh++
 			}
 			if !split && selected {
 				rh += inlineDotRows(t, s)
@@ -335,6 +344,8 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	firstRow := -1
 	rendered := 0
 	end := r.X + r.W - 1
+	laneStripOn := s.Flag("ui.tasks_lane_strip", true)
+	cmdMode := tasksCmdStripMode(s)
 	taskIcon, taskColorName := s.Style("task")
 	gutterStyled := tasksGutterStylingEnabled(s)
 	keepSpacers := tasksKeepSpacersEnabled(s)
@@ -484,9 +495,28 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			}
 		}
 		nextVY := sp.start + len(lay.lines)
-		if strip, ok := p.index.laneStrip(t, s); ok {
+		hasLane := false
+		var strip view.Bound
+		if laneStripOn {
+			strip, hasLane = p.index.laneStripPreloaded(t, s)
+		}
+		cmdData := p.index.cmdStrip(t.ID)
+		hasCmd := hasCmdStripSubLine(cmdData, cmdMode, selected)
+		if hasLane || hasCmd {
 			if nextVY >= contentTop && nextVY < winEnd {
-				strip.DrawInline(c.Screen, lay.textX, r.Y+(nextVY-winTop), max(0, end-lay.textX), pal, pal.Bg)
+				subY := r.Y + (nextVY - winTop)
+				subX := lay.textX
+				if hasLane {
+					strip.DrawInline(c.Screen, subX, subY, max(0, end-subX), pal, pal.Bg)
+					if hasCmd {
+						if afterX := inlineRowEndX(c.Screen, subX, end, subY); afterX > subX {
+							subX = afterX + 2
+						}
+					}
+				}
+				if hasCmd && subX < end {
+					drawCmdStrip(c.Screen, subX, subY, end, render.Rect{X: r.X, Y: subY, W: r.W, H: 1}, t, cmdData, cmdMode, selected, pal)
+				}
 			}
 			nextVY++
 		}

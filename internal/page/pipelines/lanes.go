@@ -203,43 +203,61 @@ func laneStatusVisual(st string, pal render.Palette) (glyph string, label string
 	}
 }
 
-func laneSegmentColor(st string, pal render.Palette) (rune, vt.Color) {
+func laneSegmentColor(st string, pal render.Palette) (rune, vt.Color, vt.Attr) {
 	st = strings.ToLower(strings.TrimSpace(st))
 	switch st {
 	case "done", "passed":
-		return '█', pal.StatusColor("done")
+		return '━', pal.StatusColor("done"), vt.AttrBold
 	case "merged":
-		return '█', pal.StatusColor("merged")
+		return '━', pal.StatusColor("merged"), vt.AttrBold
 	case "running", "working", "active":
-		return '▓', pal.StatusColor("running")
+		return '━', pal.StatusColor("running"), vt.AttrBold
 	case "review":
-		return '▓', pal.StatusColor("review")
-	case "blocked", "failed":
-		return '█', pal.StatusColor("blocked")
+		return '━', pal.StatusColor("review"), vt.AttrBold
+	case "blocked":
+		return '━', pal.StatusColor("blocked"), vt.AttrBold
+	case "failed":
+		return '━', pal.StatusColor("failed"), vt.AttrBold
 	case "needs_input":
-		return '▓', pal.StatusColor("needs_input")
+		return '━', pal.StatusColor("needs_input"), vt.AttrBold
 	case "parked":
-		return '▒', pal.StatusColor("parked")
+		return '─', pal.StatusColor("parked"), 0
 	case "cancelled":
-		return '░', pal.StatusColor("cancelled")
+		return '┄', pal.StatusColor("cancelled"), 0
 	default:
-		return '░', pal.StatusColor("planned")
+		// Planned / unstarted: quiet thin hairline track so it never looks like a solid wall.
+		return '─', pal.Muted, 0
 	}
 }
 
-// drawSegmentedBar renders a wide proportional segmented color progress bar across width cells.
-// Each segment corresponds to one sublane (or step) colored by its status.
-func drawSegmentedBar(scr *render.Screen, x, y, width int, segments []string, bg vt.Color, pal render.Palette) {
+// uniformSegmentUnit computes a single consistent cell width per sublane unit across all
+// lanes in the accordion so bars left-align cleanly and end early rather than stretching.
+func uniformSegmentUnit(maxSegs, width int) (unitW int, useGap bool) {
+	if width <= 0 || maxSegs <= 0 {
+		return 0, false
+	}
+	const maxUnitW = 6
+	if maxSegs == 1 {
+		return min(maxUnitW, width), false
+	}
+	if width >= maxSegs*2-1 {
+		useGap = true
+		avail := width - (maxSegs - 1)
+		unitW = min(maxUnitW, max(1, avail/maxSegs))
+		return unitW, true
+	}
+	return max(1, min(maxUnitW, width/maxSegs)), false
+}
+
+// drawSegmentedBar renders left-aligned uniform-width horizontal sublane units across width cells.
+// Shorter lanes end early so every sublane column lines up vertically across all rows, with
+// centered horizontal bars (━ active/done, ─ planned) giving clean horizontal row separation.
+func drawSegmentedBar(scr *render.Screen, x, y, width, unitW int, useGap bool, segments []string, bg vt.Color, pal render.Palette) {
 	if width <= 0 || len(segments) == 0 {
 		return
 	}
-	n := len(segments)
-	// Use 1-cell gaps between segments when every segment still gets at least 2 cells;
-	// otherwise pack segments contiguously so even 20+ sublanes remain cleanly visible.
-	useGap := n > 1 && width >= n*3-1
-	avail := width
-	if useGap {
-		avail = width - (n - 1)
+	if unitW <= 0 {
+		unitW, useGap = uniformSegmentUnit(len(segments), width)
 	}
 	cx := x
 	maxX := x + width
@@ -247,21 +265,13 @@ func drawSegmentedBar(scr *render.Screen, x, y, width int, segments []string, bg
 		if cx >= maxX {
 			break
 		}
-		startCell := (i * avail) / n
-		endCell := ((i + 1) * avail) / n
-		segW := endCell - startCell
-		if segW < 1 && cx < maxX {
-			segW = 1
-		}
-		if cx+segW > maxX {
-			segW = maxX - cx
-		}
-		ch, col := laneSegmentColor(st, pal)
+		segW := min(unitW, maxX-cx)
+		ch, col, attr := laneSegmentColor(st, pal)
 		for k := 0; k < segW; k++ {
-			scr.SetCell(cx+k, y, vt.Cell{Rune: ch, FG: col, BG: bg, Width: 1})
+			scr.SetCell(cx+k, y, vt.Cell{Rune: ch, FG: col, BG: bg, Attrs: attr, Width: 1})
 		}
 		cx += segW
-		if useGap && i < n-1 && cx < maxX {
+		if useGap && i < len(segments)-1 && cx < maxX {
 			scr.SetCell(cx, y, vt.Cell{Rune: ' ', FG: pal.Border, BG: bg, Width: 1})
 			cx++
 		}
@@ -281,11 +291,14 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 		Scope: "page", Kind: "region", ID: "lanes",
 	})
 
-	// Section header
-	rootCount := 0
+	// Section header & uniform segment unit sizing across all root lanes
+	rootCount, maxSegs := 0, 1
 	for _, lr := range rows {
 		if lr.depth == 0 {
 			rootCount++
+			if len(lr.segments) > maxSegs {
+				maxSegs = len(lr.segments)
+			}
 		}
 	}
 	if focused {
@@ -305,6 +318,7 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 	descColW := max(16, contentW-barColW-countColW-3)
 	barX := padX + descColW + 2
 	countX := barX + barColW + 1
+	unitW, useGap := uniformSegmentUnit(maxSegs, barColW)
 
 	c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Text, pal.Surface, 0)
 	c.Screen.DrawText(padX+1+render.StarGutterWidth, y, descColW-1-render.StarGutterWidth, "LANE / DESCRIPTION", pal.Cyan, pal.Surface, vt.AttrBold)
@@ -351,8 +365,8 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 			}
 			c.Screen.DrawTruncated(cx, y, max(8, padX+descColW-cx), title, lblFG, bg, lblAttr)
 
-			// Column 2: Segmented Color Progress Bar
-			drawSegmentedBar(c.Screen, barX, y, barColW, lr.segments, bg, pal)
+			// Column 2: Left-Aligned Uniform-Unit Progress Bar
+			drawSegmentedBar(c.Screen, barX, y, barColW, unitW, useGap, lr.segments, bg, pal)
 
 			// Completion ratio
 			ratio := fmt.Sprintf("%d/%d", lr.doneCount, lr.totalCount)

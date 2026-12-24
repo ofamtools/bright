@@ -2993,6 +2993,35 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Enable tasteful color accents, breathing whitespace, and switchable template navigation on the Prototypes showcase.",
 		},
+		"ui.tasks_cmd_strip": {
+			"title":       "Tasks Command Strip",
+			"value":       "focused",
+			"valueType":   "enum",
+			"options":     []string{"focused", "always", "off"},
+			"category":    "ui",
+			"description": "Show project-styled running pane icons, lane progress squares, and focused noun-count icons under Tasks rows.",
+		},
+		"ui.agents_side_dock": {
+			"title":       "Agents Side-Pane Dock",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "agents",
+			"description": "Show the toggleable companion side-pane dock on Agents when a pane has child shells or editors.",
+		},
+		"ui.pane_safe_archive_sec": {
+			"title":       "Pane Safe Archive Delay (sec)",
+			"value":       10,
+			"valueType":   "int",
+			"category":    "agents",
+			"description": "Seconds to delay killing a live pane after archiving on Agents so u can undo (0 kills immediately).",
+		},
+		"ui.bulk_marks_enabled": {
+			"title":       "Enable Universal Bulk Marks",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Enable universal record marking and bulk actions on marked sets.",
+		},
 	}
 }
 

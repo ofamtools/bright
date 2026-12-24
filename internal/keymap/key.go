@@ -135,6 +135,9 @@ func DecodeKeys(buf []byte) []Key {
 
 		// Control bytes
 		switch b {
+		case 0x00:
+			out = append(out, Key{Name: "ctrl+space", Raw: []byte{b}})
+			i++
 		case '\r':
 			out = append(out, Key{Name: "enter", Raw: []byte{b}})
 			i++
@@ -146,6 +149,15 @@ func DecodeKeys(buf []byte) []Key {
 			i++
 		case 0x7f, 0x08:
 			out = append(out, Key{Name: "backspace", Raw: []byte{b}})
+			i++
+		case 0x1c:
+			out = append(out, Key{Name: `ctrl+\`, Raw: []byte{b}})
+			i++
+		case 0x1d:
+			out = append(out, Key{Name: "ctrl+]", Raw: []byte{b}})
+			i++
+		case 0x1e:
+			out = append(out, Key{Name: "ctrl+^", Raw: []byte{b}})
 			i++
 		case 0x1f:
 			out = append(out, Key{Name: "ctrl+_", Raw: []byte{b}})
@@ -195,12 +207,54 @@ func decodeCSI(seq []byte) Key {
 		return Key{Name: "ctrl+delete", Raw: raw}
 	case "3;3~":
 		return Key{Name: "alt+delete", Raw: raw}
+	case "2~", "57348u":
+		return Key{Name: "insert", Raw: raw}
 	case "3~":
 		return Key{Name: "delete", Raw: raw}
 	case "5~":
 		return Key{Name: "pgup", Raw: raw}
 	case "6~":
 		return Key{Name: "pgdn", Raw: raw}
+	case "11~", "1P":
+		return Key{Name: "f1", Raw: raw}
+	case "12~", "1Q":
+		return Key{Name: "f2", Raw: raw}
+	case "13~", "1R":
+		return Key{Name: "f3", Raw: raw}
+	case "14~", "1S":
+		return Key{Name: "f4", Raw: raw}
+	case "15~":
+		return Key{Name: "f5", Raw: raw}
+	case "17~":
+		return Key{Name: "f6", Raw: raw}
+	case "18~":
+		return Key{Name: "f7", Raw: raw}
+	case "19~":
+		return Key{Name: "f8", Raw: raw}
+	case "20~":
+		return Key{Name: "f9", Raw: raw}
+	case "21~":
+		return Key{Name: "f10", Raw: raw}
+	case "23~":
+		return Key{Name: "f11", Raw: raw}
+	case "24~":
+		return Key{Name: "f12", Raw: raw}
+	case "25~", "1;2P", "57376u":
+		return Key{Name: "f13", Raw: raw}
+	case "26~", "1;2Q", "57377u":
+		return Key{Name: "f14", Raw: raw}
+	case "28~", "1;2R", "57378u":
+		return Key{Name: "f15", Raw: raw}
+	case "29~", "1;2S", "57379u":
+		return Key{Name: "f16", Raw: raw}
+	case "31~", "57380u":
+		return Key{Name: "f17", Raw: raw}
+	case "32~", "57381u":
+		return Key{Name: "f18", Raw: raw}
+	case "33~", "57382u":
+		return Key{Name: "f19", Raw: raw}
+	case "34~", "57383u":
+		return Key{Name: "f20", Raw: raw}
 	case "1;5C":
 		return Key{Name: "ctrl+right", Raw: raw}
 	case "1;5D":
@@ -209,6 +263,10 @@ func decodeCSI(seq []byte) Key {
 		return Key{Name: "alt+right", Raw: raw}
 	case "1;3D":
 		return Key{Name: "alt+left", Raw: raw}
+	case "I":
+		return Key{Name: "focus_in", Raw: raw}
+	case "O":
+		return Key{Name: "focus_out", Raw: raw}
 	case "200~":
 		return Key{Name: "paste_start", Raw: raw}
 	case "201~":
@@ -225,7 +283,246 @@ func decodeCSI(seq []byte) Key {
 		if k, ok := decodeSGRMouse(body, raw); ok {
 			return k
 		}
+		if k, ok := decodeKittyCSI(body, raw); ok {
+			return k
+		}
+		if k, ok := decodeModifiedCSI(body, raw); ok {
+			return k
+		}
 		return Key{Name: "csi:" + body, Raw: raw}
+	}
+}
+
+// formatModKey prefixes keyName with canonical modifier order from an xterm/Kitty
+// modifier parameter (1-based bitmask: bit0=shift, bit1=alt, bit2=ctrl, bit3=super).
+func formatModKey(modParam int, keyName string) string {
+	mask := modParam - 1
+	if mask <= 0 {
+		return keyName
+	}
+	var parts []string
+	if mask&4 != 0 {
+		parts = append(parts, "ctrl")
+	}
+	if mask&2 != 0 {
+		parts = append(parts, "alt")
+	}
+	if mask&8 != 0 {
+		parts = append(parts, "super")
+	}
+	if mask&1 != 0 {
+		parts = append(parts, "shift")
+	}
+	parts = append(parts, keyName)
+	return strings.Join(parts, "+")
+}
+
+func keyNameForCodepoint(cp int) (string, rune) {
+	switch cp {
+	case 9:
+		return "tab", 0
+	case 13:
+		return "enter", 0
+	case 27:
+		return "esc", 0
+	case 32:
+		return "space", ' '
+	case 127, 8:
+		return "backspace", 0
+	case 57348:
+		return "insert", 0
+	case 57349:
+		return "delete", 0
+	case 57350:
+		return "left", 0
+	case 57351:
+		return "right", 0
+	case 57352:
+		return "up", 0
+	case 57353:
+		return "down", 0
+	case 57354:
+		return "pgup", 0
+	case 57355:
+		return "pgdn", 0
+	case 57356:
+		return "home", 0
+	case 57357:
+		return "end", 0
+	}
+	if cp >= 57364 && cp <= 57398 { // Kitty F1..F35
+		return fmt.Sprintf("f%d", cp-57363), 0
+	}
+	if cp >= 57399 && cp <= 57408 { // Kitty KP_0..KP_9
+		return fmt.Sprintf("kp%d", cp-57399), 0
+	}
+	if cp >= 'A' && cp <= 'Z' {
+		return string(rune(cp + ('a' - 'A'))), rune(cp)
+	}
+	if cp >= 0x20 && cp <= 0x10FFFF && utf8.ValidRune(rune(cp)) {
+		return string(rune(cp)), rune(cp)
+	}
+	return "", 0
+}
+
+// decodeKittyCSI decodes Kitty Keyboard Protocol CSI u sequences used by Ghostty/Kitty/WezTerm:
+// `CSI <codepoint>[:shifted][:base][;<mod>[:event]]u`
+func decodeKittyCSI(body string, raw []byte) (Key, bool) {
+	if len(body) < 2 || body[len(body)-1] != 'u' {
+		return Key{}, false
+	}
+	inner := body[:len(body)-1]
+	cpPart, modPart, hasMod := strings.Cut(inner, ";")
+	cpStr, _, _ := strings.Cut(cpPart, ":")
+	cp, err := strconv.Atoi(cpStr)
+	if err != nil || cp <= 0 {
+		return Key{}, false
+	}
+	mod := 1
+	if hasMod && modPart != "" {
+		mStr, _, _ := strings.Cut(modPart, ":")
+		if m, merr := strconv.Atoi(mStr); merr == nil && m >= 1 {
+			mod = m
+		}
+	}
+	name, r := keyNameForCodepoint(cp)
+	if name == "" {
+		return Key{}, false
+	}
+	full := formatModKey(mod, name)
+	if mod > 1 {
+		r = 0
+	}
+	return Key{Name: full, Rune: r, Raw: raw}, true
+}
+
+// decodeModifiedCSI decodes xterm modifyOtherKeys (`27;<mod>;<cp>~`), modified tilde keys
+// (`<num>;<mod>~`), and modified arrows/Home/End/F1..F4 (`1;<mod>[ABCDHFPQRS]`).
+func decodeModifiedCSI(body string, raw []byte) (Key, bool) {
+	if len(body) < 3 {
+		return Key{}, false
+	}
+	final := body[len(body)-1]
+	params := strings.Split(body[:len(body)-1], ";")
+	if final == '~' {
+		if len(params) == 3 && params[0] == "27" {
+			mod, err1 := strconv.Atoi(params[1])
+			cp, err2 := strconv.Atoi(params[2])
+			if err1 == nil && err2 == nil {
+				if name, r := keyNameForCodepoint(cp); name != "" {
+					if mod > 1 {
+						r = 0
+					}
+					return Key{Name: formatModKey(mod, name), Rune: r, Raw: raw}, true
+				}
+			}
+			return Key{}, false
+		}
+		if len(params) == 2 {
+			num, err1 := strconv.Atoi(params[0])
+			mod, err2 := strconv.Atoi(params[1])
+			if err1 != nil || err2 != nil {
+				return Key{}, false
+			}
+			base := tildeKeyName(num)
+			if base == "" {
+				return Key{}, false
+			}
+			return Key{Name: formatModKey(mod, base), Raw: raw}, true
+		}
+		return Key{}, false
+	}
+	if len(params) == 2 && params[0] == "1" {
+		mod, err := strconv.Atoi(params[1])
+		if err != nil {
+			return Key{}, false
+		}
+		var base string
+		switch final {
+		case 'A':
+			base = "up"
+		case 'B':
+			base = "down"
+		case 'C':
+			base = "right"
+		case 'D':
+			base = "left"
+		case 'H':
+			base = "home"
+		case 'F':
+			base = "end"
+		case 'P':
+			base = "f1"
+		case 'Q':
+			base = "f2"
+		case 'R':
+			base = "f3"
+		case 'S':
+			base = "f4"
+		default:
+			return Key{}, false
+		}
+		return Key{Name: formatModKey(mod, base), Raw: raw}, true
+	}
+	return Key{}, false
+}
+
+func tildeKeyName(n int) string {
+	switch n {
+	case 1, 7:
+		return "home"
+	case 2:
+		return "insert"
+	case 3:
+		return "delete"
+	case 4, 8:
+		return "end"
+	case 5:
+		return "pgup"
+	case 6:
+		return "pgdn"
+	case 11:
+		return "f1"
+	case 12:
+		return "f2"
+	case 13:
+		return "f3"
+	case 14:
+		return "f4"
+	case 15:
+		return "f5"
+	case 17:
+		return "f6"
+	case 18:
+		return "f7"
+	case 19:
+		return "f8"
+	case 20:
+		return "f9"
+	case 21:
+		return "f10"
+	case 23:
+		return "f11"
+	case 24:
+		return "f12"
+	case 25:
+		return "f13"
+	case 26:
+		return "f14"
+	case 28:
+		return "f15"
+	case 29:
+		return "f16"
+	case 31:
+		return "f17"
+	case 32:
+		return "f18"
+	case 33:
+		return "f19"
+	case 34:
+		return "f20"
+	default:
+		return ""
 	}
 }
 
@@ -337,6 +634,14 @@ func decodeSS3(seq []byte) Key {
 		return Key{Name: "home", Raw: raw}
 	case 'F':
 		return Key{Name: "end", Raw: raw}
+	case 'P':
+		return Key{Name: "f1", Raw: raw}
+	case 'Q':
+		return Key{Name: "f2", Raw: raw}
+	case 'R':
+		return Key{Name: "f3", Raw: raw}
+	case 'S':
+		return Key{Name: "f4", Raw: raw}
 	default:
 		return Key{Name: "ss3:" + string(seq[2]), Raw: raw}
 	}

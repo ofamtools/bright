@@ -74,6 +74,14 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			p.drawDock(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: 1}, panes, start, end)
 		}
 	}
+	var sideDockKids []domain.Record
+	if active < len(panes) && p.sideDockVisible(s) {
+		sideDockKids = p.sideDockPanes(panes[active].Record.ID, s)
+	}
+	if dockH := sideDockHeight(len(sideDockKids), body.H); dockH > 0 {
+		body.H -= dockH
+		p.drawSideDock(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: dockH}, sideDockKids, s)
+	}
 	count := end - start
 	showSlot := p.hasEmptySlot(len(panes), layout) && end == len(panes) && count < pageSize
 	tileCount := count
@@ -105,7 +113,7 @@ func (p *Page) drawEmptySlot(c page.Canvas, r render.Rect, slotIdx int, active, 
 		Index: slotIdx,
 	})
 	pal := c.Palette
-	focused := active && c.Live && !p.sidebar
+	focused := active && c.Live && !p.sidebar && !p.sideDockFocus
 	border, headerBG := pal.Border, pal.Surface
 	if focused {
 		border, headerBG = pal.Focus, pal.FocusBg
@@ -175,7 +183,10 @@ func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
 	if p.zoomed {
 		x = c.Screen.DrawBadge(x, r.Y, r.X+r.W-2, "ZOOMED (z)", pal.Bg, pal.Amber, true) + 2
 	}
-	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W workspace · g a pick pane · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
+	if kids := p.activeSideDockPanes(s); len(kids) > 0 && !p.sideDockVisible(s) {
+		x = c.Screen.DrawBadge(x, r.Y, r.X+r.W-2, fmt.Sprintf("DOCK HIDDEN (%d · D)", len(kids)), pal.Bg, pal.Violet, true) + 2
+	}
+	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W workspace · g a pick pane · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · D dock · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
 }
 
 func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx int, active bool, s page.Snapshot) {
@@ -187,7 +198,7 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 		Index: paneIdx,
 	})
 	pal := c.Palette
-	focused := active && c.Live && !p.sidebar
+	focused := active && c.Live && !p.sidebar && !p.sideDockFocus
 	border, headerBG := pal.Border, pal.Surface
 	if focused {
 		border, headerBG = pal.Focus, pal.FocusBg

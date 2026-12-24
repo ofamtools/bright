@@ -85,6 +85,7 @@ type hubMemo struct {
 	laneIdx          domain.LaneIndex
 	viewCache        view.Cache
 	strips           map[string]view.Bound
+	cmdStrips        map[string]cmdStripData
 	summaryByTurn    map[string]domain.Record
 	summaryByPane    map[string]domain.Record
 	latestTurnByPane map[string]domain.Record
@@ -111,6 +112,7 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 		m.ownLanes = ownLanes
 		m.laneIdx = laneIdx
 		m.strips = map[string]view.Bound{}
+		m.cmdStrips = buildCmdStripIndex(s, groups)
 		m.summaryByTurn = sumTurn
 		m.summaryByPane = sumPane
 		m.latestTurnByPane = latestTurnByPane
@@ -273,6 +275,10 @@ func (m *hubMemo) laneStripPreloaded(t domain.Record, s page.Snapshot) (view.Bou
 	b := m.viewCache.ForWithFallback(m.gen, src, t, "lanes", "", "task.lanes", domain.Facts{Page: "tasks"})
 	m.strips[t.ID] = b
 	return b, !b.Empty()
+}
+
+func (m *hubMemo) cmdStrip(taskID string) cmdStripData {
+	return m.cmdStrips[taskID]
 }
 
 // laneTrees is every worktree that a lane or run names, that its run made or that belongs to
