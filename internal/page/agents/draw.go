@@ -189,6 +189,34 @@ func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
 	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W workspace · g a pick pane · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · D dock · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
 }
 
+const settingProjectColors = "ui.project_colors"
+
+func safeProjectMark(s page.Snapshot, pane page.Pane, pal render.Palette) (mark page.ProjectMark) {
+	mark = page.ProjectMark{Title: "NO PROJECT", Color: pal.NoProject}
+	if s == nil {
+		return mark
+	}
+	defer func() {
+		if recover() != nil {
+			mark = page.ProjectMark{Title: "NO PROJECT", Color: pal.NoProject}
+		}
+	}()
+	mark = s.ProjectMark(pane.Record)
+	if !mark.Assigned && pane.Task != "" && strings.TrimSpace(pane.Record.StringProp("taskId")) == "" {
+		if taskMark := s.ProjectMark(domain.Record{Kind: "task", ID: pane.Task}); taskMark.Assigned {
+			taskMark.Inherited = true
+			mark = taskMark
+		}
+	}
+	if mark.Color.IsDefault() {
+		mark.Color = pal.NoProject
+	}
+	if mark.Title == "" && !mark.Assigned {
+		mark.Title = "NO PROJECT"
+	}
+	return mark
+}
+
 func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx int, active bool, s page.Snapshot) {
 	c.Screen.AddHit(render.HitZone{
 		Rect:  r,
@@ -199,32 +227,84 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 	})
 	pal := c.Palette
 	focused := active && c.Live && !p.sidebar && !p.sideDockFocus
-	border, headerBG := pal.Border, pal.Surface
-	if focused {
+	useProjColors := s != nil && s.Flag(settingProjectColors, true)
+
+	border, headerBG, headerFG := pal.Border, pal.Surface, pal.Text
+	barFG := pal.Focus
+	var mark page.ProjectMark
+	if useProjColors {
+		mark = safeProjectMark(s, pane, pal)
+		border = mark.Color
+		barFG = mark.Color
+		if focused {
+			headerBG = mark.Color
+			headerFG = pal.Bg
+		} else {
+			headerBG = render.BlendColor(pal.Bg, mark.Color, 18, pal.Surface)
+			headerFG = mark.Color
+		}
+	} else if focused {
 		border, headerBG = pal.Focus, pal.FocusBg
 	}
-	c.Screen.DrawBox(r, border, pal.Bg, true)
+
+	if useProjColors && focused {
+		c.Screen.DrawHeavyBox(r, border, pal.Bg, true)
+	} else {
+		c.Screen.DrawBox(r, border, pal.Bg, true)
+	}
 	if focused {
 		for y := r.Y + 1; y < r.Y+r.H-1; y++ {
-			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.Bg, Width: 1})
+			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: barFG, BG: pal.Bg, Width: 1})
 		}
 	}
 
 	x, y, maxX := r.X+2, r.Y+1, r.X+r.W-2
 	if maxX > x {
 		status := pane.Record.StringProp("runStatus")
-		c.Screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1}, ' ', pal.Text, headerBG, 0)
-		x = c.Screen.DrawText(x, y, 2, "▸", pal.SemanticColor(status), headerBG, vt.AttrBold)
-		x = c.Screen.DrawTruncated(x, y, 24, title(pane), pal.Text, headerBG, vt.AttrBold) + 1
-		x = c.Screen.DrawBadge(x, y, maxX, status, pal.Bg, pal.SemanticColor(status), true) + 1
-		if sl, ok := p.pipelineSlotFor(pane.Record.ID, s); ok && x < maxX-8 {
-			x = c.Screen.DrawBadge(x, y, maxX, "STAGE "+sl.StageLabel(), pal.Bg, pal.Cyan, true) + 1
+		c.Screen.FillRect(render.Rect{X: r.X + 1, Y: y, W: r.W - 2, H: 1}, ' ', headerFG, headerBG, 0)
+		glyphFG := pal.SemanticColor(status)
+		badgeFG, badgeBG := pal.Bg, pal.SemanticColor(status)
+		stageFG, stageBG := pal.Bg, pal.Cyan
+		scrollFG, scrollBG := pal.Bg, pal.Amber
+		taskFG := pal.Amber
+		if useProjColors && focused {
+			glyphFG = pal.Bg
+			badgeFG, badgeBG = pal.SemanticColor(status), pal.Bg
+			stageFG, stageBG = pal.Cyan, pal.Bg
+			scrollFG, scrollBG = pal.Amber, pal.Bg
+			taskFG = pal.Bg
 		}
-		if pane.Scrolled > 0 && x < maxX-6 {
-			x = c.Screen.DrawBadge(x, y, maxX, fmt.Sprintf("SCROLL -%d/%d", pane.Scrolled, max(pane.Scrolled, pane.History)), pal.Bg, pal.Amber, true) + 1
+		leftMaxX := maxX
+		if useProjColors {
+			headerW := maxX - x
+			projLabel := mark.Title
+			minW := render.StringWidth(projLabel)
+			if mark.Assigned {
+				projLabel = "◈ " + mark.Title
+				minW = 6
+			}
+			if headerW >= 22 {
+				projW := min(render.StringWidth(projLabel), min(24, headerW/2))
+				if projW >= minW {
+					rightX := maxX - projW
+					c.Screen.DrawTruncated(rightX, y, projW, projLabel, headerFG, headerBG, vt.AttrBold)
+					leftMaxX = rightX - 1
+				}
+			}
 		}
-		if pane.Task != "" && x < maxX-8 {
-			c.Screen.DrawTruncated(x, y, maxX-x, "◆ "+s.TaskTitle(pane.Task), pal.Amber, headerBG, 0)
+		x = c.Screen.DrawText(x, y, min(2, max(0, leftMaxX-x)), "▸", glyphFG, headerBG, vt.AttrBold)
+		x = c.Screen.DrawTruncated(x, y, min(24, max(0, leftMaxX-x)), title(pane), headerFG, headerBG, vt.AttrBold) + 1
+		if (status != "" || !useProjColors) && x < leftMaxX {
+			x = c.Screen.DrawBadge(x, y, leftMaxX, status, badgeFG, badgeBG, true) + 1
+		}
+		if sl, ok := p.pipelineSlotFor(pane.Record.ID, s); ok && x < leftMaxX-8 {
+			x = c.Screen.DrawBadge(x, y, leftMaxX, "STAGE "+sl.StageLabel(), stageFG, stageBG, true) + 1
+		}
+		if pane.Scrolled > 0 && x < leftMaxX-6 {
+			x = c.Screen.DrawBadge(x, y, leftMaxX, fmt.Sprintf("SCROLL -%d/%d", pane.Scrolled, max(pane.Scrolled, pane.History)), scrollFG, scrollBG, true) + 1
+		}
+		if pane.Task != "" && x < leftMaxX-8 {
+			c.Screen.DrawTruncated(x, y, leftMaxX-x, "◆ "+s.TaskTitle(pane.Task), taskFG, headerBG, 0)
 		}
 	}
 	if inner := (render.Rect{X: r.X + 1, Y: r.Y + 2, W: r.W - 2, H: r.H - 3}); inner.W >= 4 && inner.H >= 2 {

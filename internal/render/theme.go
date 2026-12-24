@@ -29,16 +29,20 @@ type Palette struct {
 	Orange      vt.Color // Urgent input/attention status (distinct from Amber)
 	Gold        vt.Color // Unread/waiting signal (distinct from Amber)
 	Emerald     vt.Color
+	Jade        vt.Color // Deep jade green (readable on dark and light themes)
 	Teal        vt.Color // Merged/answered status (distinct from Emerald & Cyan)
 	Lime        vt.Color // Active/approved status (distinct from Emerald)
 	Cyan        vt.Color
+	Sky         vt.Color // Crisp sky azure (readable on dark and light themes)
 	Rose        vt.Color
 	Crimson     vt.Color // Failed/error status (distinct from Rose)
 	Magenta     vt.Color // Review/gate status (distinct from Focus & Violet)
+	Orchid      vt.Color // Vivid orchid (distinct from Focus & Magenta)
 	Pink        vt.Color // Semantic magenta/pink for PRs/themes (distinct from Focus)
 	Blue        vt.Color
 	Indigo      vt.Color // Planned/todo/draft status (distinct from Blue & Violet)
 	Violet      vt.Color
+	Plum        vt.Color // Rich plum purple (readable on dark and light themes)
 	Slate       vt.Color // Parked/idle status (distinct from TextDim & Muted)
 	Zinc        vt.Color // Cancelled/exited/closed status (distinct from Slate)
 	RunningBg   vt.Color
@@ -64,16 +68,20 @@ func DefaultPalette() Palette {
 		Orange:      Hex("#FB923C"),
 		Gold:        Hex("#FACC15"),
 		Emerald:     Hex("#34D399"),
+		Jade:        Hex("#10B981"),
 		Teal:        Hex("#2DD4BF"),
 		Lime:        Hex("#A3E635"),
 		Cyan:        Hex("#38BDF8"),
+		Sky:         Hex("#0EA5E9"),
 		Rose:        Hex("#FB7185"),
 		Crimson:     Hex("#F43F5E"),
 		Magenta:     Hex("#E879F9"),
+		Orchid:      Hex("#D946EF"),
 		Pink:        Hex("#C084FC"),
 		Blue:        Hex("#60A5FA"),
 		Indigo:      Hex("#818CF8"),
 		Violet:      Hex("#A78BFA"),
+		Plum:        Hex("#A855F7"),
 		Slate:       Hex("#7C8EA6"),
 		Zinc:        Hex("#71717A"),
 		RunningBg:   Hex("#231D15"),
@@ -151,18 +159,24 @@ func (p Palette) tokenColor(token string) vt.Color {
 		return p.Gold
 	case "emerald", "green":
 		return p.Emerald
+	case "jade":
+		return p.Jade
 	case "teal":
 		return p.Teal
 	case "lime":
 		return p.Lime
 	case "cyan":
 		return p.Cyan
+	case "sky":
+		return p.Sky
 	case "rose":
 		return p.Rose
 	case "crimson", "red":
 		return p.Crimson
 	case "magenta":
 		return p.Magenta
+	case "orchid":
+		return p.Orchid
 	case "pink":
 		return p.Pink
 	case "blue":
@@ -171,6 +185,8 @@ func (p Palette) tokenColor(token string) vt.Color {
 		return p.Indigo
 	case "violet", "purple", "accent":
 		return p.Violet
+	case "plum":
+		return p.Plum
 	case "slate":
 		return p.Slate
 	case "zinc":
@@ -265,6 +281,20 @@ func parseHex(s string) (vt.Color, bool) {
 		return vt.ColorDefault, false
 	}
 	return vt.RGB(uint8((v>>16)&0xFF), uint8((v>>8)&0xFF), uint8(v&0xFF)), true
+}
+
+// BlendColor mixes pct% of fg onto bg when both are RGB colors, or returns fallback otherwise.
+func BlendColor(bg, fg vt.Color, pct int, fallback vt.Color) vt.Color {
+	if !bg.IsRGB() || !fg.IsRGB() {
+		return fallback
+	}
+	pct = max(0, min(100, pct))
+	br, bgc, bb := bg.Components()
+	fr, fgc, fb := fg.Components()
+	mix := func(a, b uint8) uint8 {
+		return uint8((int(a)*(100-pct) + int(b)*pct) / 100)
+	}
+	return vt.RGB(mix(br, fr), mix(bgc, fgc), mix(bb, fb))
 }
 
 // DotBlockBg gives status precedence over noun colour. A custom theme

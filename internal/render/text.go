@@ -178,6 +178,9 @@ func WrapCells(text string, cursor, width int) ([]string, int, int) {
 	return lines, curRow, curCol
 }
 
+// StringWidth returns the terminal cell width of s.
+func StringWidth(s string) int { return runewidth.StringWidth(s) }
+
 // Truncate cuts s to max runes and marks the cut.
 func Truncate(s string, max int) string {
 	r := []rune(s)

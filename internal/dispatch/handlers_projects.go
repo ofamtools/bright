@@ -43,8 +43,10 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 		props := map[string]any{
 			"title":  title,
 			"icon":   cmp.Or(strings.TrimSpace(strArg(args, "icon")), "◈"),
-			"color":  cmp.Or(strings.TrimSpace(strArg(args, "color")), "cyan"),
 			"status": cmp.Or(strings.TrimSpace(strArg(args, "status")), "active"),
+		}
+		if col := strings.TrimSpace(strArg(args, "color")); col != "" {
+			props["color"] = col
 		}
 		if themeID := strings.TrimSpace(strArg(args, "themeId")); themeID != "" {
 			props["themeId"] = themeID
@@ -638,7 +640,6 @@ func (d *Dispatcher) ensureProjectRecord(ctx context.Context, raw string) (domai
 	return d.store.Create(ctx, "project", projectSlugID(name), map[string]any{
 		"title":  name,
 		"icon":   "◈",
-		"color":  "cyan",
 		"status": "active",
 	})
 }

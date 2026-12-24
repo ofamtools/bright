@@ -304,12 +304,12 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}); err != nil {
 		return err
 	}
-	// Materialize all existing ref properties into bidirectional relation edges so
-	// every record immediately surfaces dynamic connected sections on its Show page.
+	if err := seedProjectColorDefaults(ctx, s); err != nil {
+		return err
+	}
 	if err := s.BackfillRefRelations(ctx); err != nil {
 		return err
 	}
-	// Ensure legacy 1:N step.pipelineId links are represented as M:N `has_step` relations.
 	return s.BackfillPipelineStepRelations(ctx)
 }
 
@@ -647,7 +647,7 @@ func defaultNouns() []domain.NounSchema {
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "icon", Type: domain.PropString, Default: "◈"},
-				{Name: "color", Type: domain.PropEnum, Options: []string{"cyan", "emerald", "amber", "violet", "blue", "rose", "magenta", "pink"}, Default: "cyan"},
+				{Name: "color", Type: domain.PropEnum, Options: domain.ProjectColorOptions()},
 				{Name: "themeId", Type: domain.PropRef, TargetKind: "theme"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "paused", "done"}, Default: "active"},
 				{Name: "description", Type: domain.PropText},

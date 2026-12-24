@@ -214,14 +214,13 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
 	}
 	ep := s.epoch.Add(1)
-
-	raw, err := json.Marshal(cleanProps)
-	if err != nil {
-		return domain.Record{}, fmt.Errorf("marshal props: %w", err)
-	}
-
 	s.mu.Lock()
 	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+	raw, err := s.prepareCreateLocked(ctx, db, kind, cleanProps)
 	if err != nil {
 		s.mu.Unlock()
 		return domain.Record{}, err

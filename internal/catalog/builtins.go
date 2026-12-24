@@ -1766,7 +1766,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "title", Type: "string", Required: true},
 				{Name: "icon", Type: "string", Default: "◈"},
-				{Name: "color", Type: "string", Enum: []string{"cyan", "emerald", "amber", "violet", "blue", "rose", "magenta", "pink"}, Default: "cyan"},
+				{Name: "color", Type: "string", Enum: projectColorOptions()},
 				{Name: "themeId", Type: "ref", TargetKind: "theme"},
 				{Name: "status", Type: "string", Enum: []string{"active", "paused", "done"}, Default: "active"},
 				{Name: "description", Type: "string"},

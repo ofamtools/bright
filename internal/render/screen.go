@@ -233,6 +233,28 @@ func (s *Screen) DrawBox(r Rect, borderFG, fillBG vt.Color, fill bool) {
 	}
 }
 
+// DrawHeavyBox draws a bold heavy-line box border around rect r and optionally fills its interior.
+func (s *Screen) DrawHeavyBox(r Rect, borderFG, fillBG vt.Color, fill bool) {
+	if r.W < 2 || r.H < 2 {
+		return
+	}
+	if fill {
+		s.FillRect(r, ' ', vt.ColorDefault, fillBG, 0)
+	}
+	s.SetCell(r.X, r.Y, vt.Cell{Rune: '┏', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+	s.SetCell(r.X+r.W-1, r.Y, vt.Cell{Rune: '┓', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+	s.SetCell(r.X, r.Y+r.H-1, vt.Cell{Rune: '┗', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+	s.SetCell(r.X+r.W-1, r.Y+r.H-1, vt.Cell{Rune: '┛', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+	for x := r.X + 1; x < r.X+r.W-1; x++ {
+		s.SetCell(x, r.Y, vt.Cell{Rune: '━', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+		s.SetCell(x, r.Y+r.H-1, vt.Cell{Rune: '━', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+	}
+	for y := r.Y + 1; y < r.Y+r.H-1; y++ {
+		s.SetCell(r.X, y, vt.Cell{Rune: '┃', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+		s.SetCell(r.X+r.W-1, y, vt.Cell{Rune: '┃', FG: borderFG, BG: fillBG, Attrs: vt.AttrBold, Width: 1})
+	}
+}
+
 // DrawHLine draws a horizontal subtle divider line.
 func (s *Screen) DrawHLine(x, y, w int, fg, bg vt.Color) {
 	for i := 0; i < w; i++ {
