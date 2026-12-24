@@ -389,6 +389,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			return Result{}, true, err
 		}
 		today := time.Now().Local().Format("2006-01-02")
+		parent, inherits := TodayTasks(ctx, d.store, today).MarkedAbove(rec.ID)
 		remaining, hadInHist := removeDate(rec.Props["todayHistory"], today)
 		if rec.StringProp("todayDate") == today || hadInHist {
 			nextDate := ""
@@ -402,7 +403,14 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			if err != nil {
 				return Result{}, true, err
 			}
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Removed %s from Today (%s)", rec.Title(), today), Data: updated}, true, nil
+			msg := fmt.Sprintf("Removed %s from Today (%s)", rec.Title(), today)
+			if inherits {
+				msg = fmt.Sprintf("Removed the mark of %s, but it stays on Today through its parent %s", rec.Title(), parent.Title())
+			}
+			return Result{ActionID: actionID, Message: msg, Data: updated}, true, nil
+		}
+		if inherits {
+			return Result{ActionID: actionID, Message: fmt.Sprintf("%s is on Today through its parent %s; nothing changed", rec.Title(), parent.Title()), Data: rec}, true, nil
 		}
 		history := appendUniqueDate(rec.Props["todayHistory"], today)
 		patch := map[string]any{
@@ -423,6 +431,10 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		orig, err := d.store.Get(ctx, domain.Ref{Kind: "task", ID: id})
 		if err != nil {
 			return Result{}, true, err
+		}
+		// A subtask that is on a Today list only through a parent is not an item of its own.
+		if parent, ok := anyDayTasks(ctx, d.store).MarkedAbove(orig.ID); ok && len(domain.TaskDates(orig)) == 0 {
+			return Result{ActionID: actionID, Message: fmt.Sprintf("%s is on Today through its parent %s; roll that over instead", orig.Title(), parent.Title()), Data: orig}, true, nil
 		}
 		today := time.Now().Format("2006-01-02")
 		cpProps := orig.Clone().Props

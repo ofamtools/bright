@@ -25,6 +25,7 @@ type Page struct {
 	todayOnly       bool
 	todayDate       string
 	index           hubMemo
+	days            dayMemo
 	hubFocus        bool
 	paneFilterFocus bool // directional container focus on Tasks > Threads 'Panes' dropdown
 	dockFocus       bool // focus on bottom Active Panes dock (ctrl+w j/k)
@@ -781,7 +782,16 @@ func stickyCallbacks(tasks []domain.Record, spans []outlineSpan, fv taskFoldView
 }
 
 func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
-	all := allTasks(s)
+	if !p.modal && p.todayOnly {
+		return p.todayRows(s, cmp.Or(p.todayDate, todayISO(s)))
+	}
+	_, base := p.viewTasks(s)
+	return base
+}
+
+// viewTasks is every task in scope, and those of the current view, without the Today filter.
+func (p *Page) viewTasks(s page.Snapshot) (all, base []domain.Record) {
+	all = allTasks(s)
 	immuneID := ""
 	if p.b.isEditing() {
 		immuneID = p.b.editingID()
@@ -802,21 +812,17 @@ func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
 		)
 	}
 	all = filterTasksByScope(all, s, immuneID)
+	base = all
 	if p.modal {
-		return all
+		return all, base
 	}
-	base := all
 	if p.view != 0 {
 		views := allTaskViews(base, p.index.of(s), s, p.active.picker(s))
 		if idx := p.activeViewIndex(views); idx != 0 {
 			base = views[idx].tasks
 		}
 	}
-	if p.todayOnly {
-		date := cmp.Or(p.todayDate, todayISO(s))
-		return domain.TasksOnDate(all, base, date)
-	}
-	return base
+	return all, base
 }
 
 func (p *Page) visible(s page.Snapshot) []domain.Record {

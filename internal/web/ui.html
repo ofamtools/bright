@@ -293,6 +293,7 @@ async function renderTasks(root) {
   if (!state.selectedTaskId && tasks.length) state.selectedTaskId = tasks[0].id;
   const sel = tasks.find(t => t.id === state.selectedTaskId) || tasks[0] || null;
   const today = state.overview?.today || '';
+  const inherited = new Set(data.inheritedToday || []);
 
   let detailHTML = '<div class="muted">Select a task to inspect details.</div>';
   if (sel) {
@@ -337,7 +338,7 @@ async function renderTasks(root) {
             const st = prop(t,'status','todo');
             return `<div class="row-item ${sel && sel.id===t.id?'selected':''}" style="padding-left:${10 + (lvl-1)*18}px" onclick="state.selectedTaskId='${esc(t.id)}';renderView()">
               <div class="row-main">
-                <span style="color:${isToday?'var(--amber)':'var(--muted)'}">${isToday?'☀':(state.todayOnly?'◌':'·')}</span>
+                <span style="color:${isToday?'var(--amber)':'var(--muted)'}">${isToday||inherited.has(t.id)?'☀':(state.todayOnly?'◌':'·')}</span>
                 <span class="row-title" style="${st==='done'?'text-decoration:line-through;color:var(--muted)':''}">${esc(star + titleOf(t))}</span>
               </div>
               <div class="row-meta"><span class="badge ${esc(st)}">${esc(st)}</span></div>

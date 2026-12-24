@@ -292,7 +292,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			}
 			a.reloadCache()
 			if pasted, okP := res.Data.(domain.Record); okP && pasted.Kind == "task" {
-				if td := a.activeTodayFilterDate(); td != "" {
+				if td := a.activeTodayFilterDate(); a.markNeeded(td, pasted.StringProp("parentId")) {
 					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
 						"todayDate":    td,
 						"todayHistory": []string{td},
@@ -328,7 +328,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			}
 			a.reloadCache()
 			if pasted, okP := res.Data.(domain.Record); okP {
-				if td := a.activeTodayFilterDate(); td != "" {
+				if td := a.activeTodayFilterDate(); a.markNeeded(td, pasted.StringProp("parentId")) {
 					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
 						"todayDate":    td,
 						"todayHistory": []string{td},
@@ -556,7 +556,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				return
 			}
 			callArgs := map[string]any{"id": rec.ID, "title": val}
-			if td := a.activeTodayFilterDate(); td != "" {
+			if td := a.activeTodayFilterDate(); a.markNeeded(td, rec.ID) {
 				callArgs["todayDate"] = td
 			}
 			a.runAction("task.add_subtask", callArgs)

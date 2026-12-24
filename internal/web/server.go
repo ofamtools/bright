@@ -211,16 +211,13 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 	info := buildinfo.Current()
 
 	tasks, _ := s.store.List(ctx, domain.Query{Kind: "task", Limit: 1000})
-	openTasks, todayTasks := 0, 0
+	openTasks, todayTasks := 0, len(dispatch.TodayTasks(ctx, s.store, today).Rows(tasks, tasks))
 	for _, tk := range tasks {
 		if tk.BoolProp("archived") {
 			continue
 		}
 		if tk.StringProp("status") != "done" {
 			openTasks++
-		}
-		if isTaskOnDate(tk, today) {
-			todayTasks++
 		}
 	}
 	pages, _ := s.store.List(ctx, domain.Query{Kind: "page", Limit: 500})
@@ -359,16 +356,24 @@ func (s *Server) handleRecords(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
+	inherited := []string{} // the tasks that are on the day only through a parent
 	if kind == "task" {
 		recs = orderTasksTree(recs)
+		date := cmp.Or(strings.TrimSpace(r.URL.Query().Get("date")), time.Now().Format("2006-01-02"))
+		day := dispatch.TodayTasks(ctx, s.store, date)
 		if todayOnly {
-			date := cmp.Or(strings.TrimSpace(r.URL.Query().Get("date")), time.Now().Format("2006-01-02"))
-			recs = filterTasksTodayWithAncestors(recs, date)
+			recs = day.Rows(recs, recs)
+		}
+		for _, tk := range recs {
+			if day.Inherited(tk.ID) {
+				inherited = append(inherited, tk.ID)
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"kind":    kind,
-		"records": recs,
+		"kind":           kind,
+		"records":        recs,
+		"inheritedToday": inherited,
 	})
 }
 
@@ -536,23 +541,6 @@ func writeErr(w http.ResponseWriter, code int, err error) {
 	writeJSON(w, code, map[string]string{"error": err.Error()})
 }
 
-func isTaskOnDate(tk domain.Record, date string) bool {
-	if tk.StringProp("todayDate") == date {
-		return true
-	}
-	switch raw := tk.Props["todayHistory"].(type) {
-	case []string:
-		return slices.Contains(raw, date)
-	case []any:
-		for _, it := range raw {
-			if domain.FormatValue(it) == date {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func orderTasksTree(all []domain.Record) []domain.Record {
 	byID := make(map[string]domain.Record, len(all))
 	children := map[string][]domain.Record{}
@@ -592,38 +580,6 @@ func orderTasksTree(all []domain.Record) []domain.Record {
 	walk("")
 	for _, tk := range all {
 		if !seen[tk.ID] {
-			out = append(out, tk)
-		}
-	}
-	return out
-}
-
-func filterTasksTodayWithAncestors(all []domain.Record, date string) []domain.Record {
-	byID := make(map[string]domain.Record, len(all))
-	for _, tk := range all {
-		byID[tk.ID] = tk
-	}
-	included := map[string]bool{}
-	for _, tk := range all {
-		if !isTaskOnDate(tk, date) {
-			continue
-		}
-		included[tk.ID] = true
-		pid := tk.StringProp("parentId")
-		seen := map[string]bool{tk.ID: true}
-		for pid != "" && !seen[pid] {
-			seen[pid] = true
-			included[pid] = true
-			p, ok := byID[pid]
-			if !ok {
-				break
-			}
-			pid = p.StringProp("parentId")
-		}
-	}
-	var out []domain.Record
-	for _, tk := range all {
-		if included[tk.ID] {
 			out = append(out, tk)
 		}
 	}

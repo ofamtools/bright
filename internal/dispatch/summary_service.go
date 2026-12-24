@@ -752,9 +752,9 @@ func RunTodaySweep(ctx context.Context, st *store.Store, now time.Time) (map[str
 
 	allTasks, allPanes := listKind(ctx, st, "task"), listKind(ctx, st, "pane")
 	allQuestions, allServices := listKind(ctx, st, "question"), listKind(ctx, st, "service")
-	todayTasksUpdated := 0
+	todayTasksUpdated, day := 0, TodayTasks(ctx, st, today)
 	for _, tk := range allTasks {
-		if tk.StringProp("todayDate") != today {
+		if !day.Has(tk.ID) {
 			continue
 		}
 		in := domain.AssembleTaskSummaryInput(tk, "", allTasks, allPanes, allTurns, allQuestions, nil, nil, allServices)

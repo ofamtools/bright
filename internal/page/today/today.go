@@ -205,7 +205,7 @@ func (p *Page) day(s page.Snapshot) string { return p.board.day(today(s)) }
 
 func (p *Page) tasks(s page.Snapshot) []domain.Record {
 	all := slices.Collect(s.Records("task"))
-	return domain.TasksOnDate(all, all, p.day(s))
+	return page.TodayTasks(s, p.day(s)).Rows(all, all)
 }
 
 func today(s page.Snapshot) string { return s.Now().Local().Format(domain.DateISO) }
@@ -229,10 +229,13 @@ func addPicker(s page.Snapshot) page.Pick {
 		Action: "task.mark_today",
 		Arg:    "id",
 	}
+	day := page.TodayTasks(s, date)
 	for t := range s.Records("task") {
 		badge := t.StringProp("status")
 		if t.StringProp("todayDate") == date {
 			badge = "☀ TODAY"
+		} else if day.Inherited(t.ID) {
+			badge = "☀ via parent"
 		}
 		pick.Choices = append(pick.Choices, page.Choice{ID: t.ID, Label: t.Title(), Detail: t.ID + " · " + t.StringProp("priority"), Badge: badge, Color: "amber"})
 	}

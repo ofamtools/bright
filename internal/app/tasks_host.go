@@ -101,7 +101,7 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 		"level":    max(1, e.Level),
 		"parentId": e.ParentID,
 	}
-	if e.TodayDate != "" {
+	if a.markNeeded(e.TodayDate, e.ParentID) {
 		props["todayDate"] = e.TodayDate
 		props["todayHistory"] = []string{e.TodayDate}
 	}

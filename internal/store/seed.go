@@ -216,7 +216,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	for id, props := range defaultSettings() {
+	for id, props := range allSettings() {
 		if err := ensure(ctx, s, "setting", id, props); err != nil {
 			return err
 		}

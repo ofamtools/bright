@@ -73,13 +73,13 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		}
 	}
 	today := todayISO(s)
-	todayCnt := len(domain.TasksOnDate(all, all, today))
+	todayCnt := len(p.todayRows(s, today))
 	if tx < maxX {
 		tLbl := fmt.Sprintf("☀ Today (%d)", todayCnt)
 		if p.todayOnly {
 			d := cmp.Or(p.todayDate, today)
 			if d != today {
-				tLbl = fmt.Sprintf("☀ %s (%d)", d, len(tasks))
+				tLbl = fmt.Sprintf("☀ %s (%d)", d, len(p.todayRows(s, d)))
 			}
 			tx = c.Screen.DrawBadge(tx, r.Y, maxX, "["+tLbl+"]", pal.Bg, pal.Amber, true) + 1
 		} else {
@@ -184,7 +184,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	glyphX := foldX + foldW
 	markerW := outlineMarkerWidth(kind)
 	textX := glyphX + markerW
-	if t.StringProp("todayDate") != "" || p.todayOnly {
+	if t.StringProp("todayDate") != "" || p.todayOnly || fv.todayByParent(t.ID) {
 		textX += 2
 	}
 	end := r.X + r.W - 1
@@ -439,7 +439,9 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 					}
 				}
 				c.Screen.DrawText(lay.glyphX, ry, lay.markerW, glyph, col, bg, glyphAttr)
-				if td := t.StringProp("todayDate"); td != "" {
+				if td := t.StringProp("todayDate"); fv.todayByParent(t.ID) {
+					c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "☀", pal.Muted, bg, 0)
+				} else if td != "" {
 					if td == today {
 						c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
 					} else {

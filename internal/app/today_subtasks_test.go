@@ -1,0 +1,57 @@
+package app
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"bright/internal/domain"
+	"bright/internal/keymap"
+	"bright/internal/page/tasks"
+)
+
+func TestTodayKeysOnASubtaskNameTheParent(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+	mark := map[string]any{"title": "Marked Parent", "level": 1, "order": 10, "todayDate": todayISO(), "todayHistory": []string{todayISO()}}
+	_, _ = st.Create(ctx, "task", "tk-parent", mark)
+	_, _ = st.Create(ctx, "task", "tk-sub", map[string]any{"title": "Sub", "level": 2, "order": 20, "parentId": "tk-parent"})
+	a.ui.page = pageTasks
+	press := func(key string) string {
+		a.reloadCache()
+		a.tell(pageTasks, tasks.SelectTask(1))
+		a.HandleKeyForTest(keymap.Key{Name: key, Rune: rune(key[0])})
+		return a.ui.statusMsg
+	}
+	get := func() domain.Record {
+		r, err := st.Get(ctx, domain.Ref{Kind: "task", ID: "tk-sub"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	for _, key := range []string{"t", "R"} {
+		if msg := press(key); !strings.Contains(msg, "through its parent Marked Parent") {
+			t.Errorf("%s says %q, want the parent's name", key, msg)
+		}
+		all, _ := st.List(ctx, domain.Query{Kind: "task"})
+		if len(taskDates(get())) != 0 || len(all) != 2 {
+			t.Fatalf("%s must change nothing: dates %v, %d tasks", key, taskDates(get()), len(all))
+		}
+	}
+
+	// A subtask with its own mark loses it and is told that it stays.
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "task", ID: "tk-sub"}, "todayDate", todayISO())
+	if msg := press("t"); !strings.Contains(msg, "stays on Today through its parent Marked Parent") || len(taskDates(get())) != 0 {
+		t.Errorf("t says %q, dates %v", msg, taskDates(get()))
+	}
+
+	// A subtask added in the Today filter needs no mark of its own.
+	a.tell(pageTasks, tasks.SetToday(todayISO()))
+	press("o")
+	id := a.tasksFacts().Extra["editID"]
+	if added, err := st.Get(ctx, domain.Ref{Kind: "task", ID: id}); err != nil || added.StringProp("parentId") != "tk-parent" || len(taskDates(added)) != 0 {
+		t.Errorf("added %+v, %v", added, err)
+	}
+}

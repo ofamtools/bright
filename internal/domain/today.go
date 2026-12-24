@@ -27,22 +27,98 @@ func TaskDates(task Record) []string {
 // TaskOnDate reports whether the task was on that day's Today list.
 func TaskOnDate(task Record, date string) bool { return slices.Contains(TaskDates(task), date) }
 
-// TasksOnDate selects the candidates on that day's Today list and all their ancestors, in
-// the order of all, so a Today view never shows a subtask without its parents.
-func TasksOnDate(all, candidates []Record, date string) []Record {
-	byID := make(map[string]Record, len(all))
-	for _, t := range all {
+// IncludeSubtasksSetting makes the subtasks of a marked task count as marked too.
+const IncludeSubtasksSetting = "ui.today_includes_subtasks"
+
+// DayTasks is the tasks of one day: those marked for it and, with subtasks, everything
+// below them. It is worked out once for a whole tree, and nothing is stored on the subtasks.
+type DayTasks struct {
+	marked map[string]bool
+	above  map[string]Record // the nearest marked ancestor of each task that has one
+}
+
+// NewDayTasks works out one day's tasks. The tree may hold a task twice, and in any order.
+func NewDayTasks(tree []Record, date string, subtasks bool) DayTasks {
+	return newDayTasks(tree, subtasks, func(t Record) bool { return TaskOnDate(t, date) })
+}
+
+// NewAnyDayTasks is like NewDayTasks for the tasks marked for any day.
+func NewAnyDayTasks(tree []Record, subtasks bool) DayTasks {
+	return newDayTasks(tree, subtasks, func(t Record) bool { return len(TaskDates(t)) > 0 })
+}
+
+func newDayTasks(tree []Record, subtasks bool, isMarked func(Record) bool) DayTasks {
+	d := DayTasks{marked: map[string]bool{}, above: map[string]Record{}}
+	byID := make(map[string]Record, len(tree))
+	for _, t := range tree {
 		byID[t.ID] = t
+		if isMarked(t) {
+			d.marked[t.ID] = true
+		}
+	}
+	if !subtasks || len(d.marked) == 0 {
+		return d
+	}
+	done := make(map[string]bool, len(byID))
+	for id := range byID {
+		// Climb to a marked task, a task already worked out, the top, or a loop.
+		var path []string
+		var found Record
+		for cur := id; !done[id]; {
+			path = append(path, cur)
+			cur = byID[cur].StringProp("parentId")
+			if d.marked[cur] {
+				found = byID[cur]
+				break
+			}
+			if done[cur] {
+				found = d.above[cur]
+				break
+			}
+			if _, ok := byID[cur]; !ok || slices.Contains(path, cur) {
+				break
+			}
+		}
+		for _, step := range path {
+			done[step] = true
+			if found.ID != "" && found.ID != step {
+				d.above[step] = found
+			}
+		}
+	}
+	return d
+}
+
+// Has reports whether the task is on the day, by its own mark or an ancestor's.
+func (d DayTasks) Has(id string) bool { return d.marked[id] || d.Inherited(id) }
+
+// Inherited reports whether the task is on the day only because an ancestor is.
+func (d DayTasks) Inherited(id string) bool {
+	_, ok := d.above[id]
+	return ok && !d.marked[id]
+}
+
+// MarkedAbove is the nearest marked ancestor, whether or not the task has its own mark.
+func (d DayTasks) MarkedAbove(id string) (Record, bool) {
+	t, ok := d.above[id]
+	return t, ok
+}
+
+// Rows selects the candidates that are on the day and all their ancestors, in the order of
+// all, so a Today view never shows a subtask without its parents.
+func (d DayTasks) Rows(all, candidates []Record) []Record {
+	parents := make(map[string]string, len(all))
+	for _, t := range all {
+		parents[t.ID] = t.StringProp("parentId")
 	}
 	included := map[string]bool{}
 	for _, t := range candidates {
-		if !TaskOnDate(t, date) {
+		if !d.Has(t.ID) {
 			continue
 		}
 		included[t.ID] = true
-		seen := map[string]bool{t.ID: true}
-		for id := t.StringProp("parentId"); id != "" && !seen[id]; id = byID[id].StringProp("parentId") {
-			seen[id], included[id] = true, true
+		for id := t.StringProp("parentId"); id != "" && !included[id]; id = parents[id] {
+			included[id] = true
 		}
 	}
 	var out []Record

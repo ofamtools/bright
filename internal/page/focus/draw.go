@@ -76,7 +76,7 @@ func (p *Page) drawHeader(c page.Canvas, x, y, w int, s page.Snapshot) {
 		}
 	}
 	tasks := slices.Collect(s.Records("task"))
-	today := len(domain.TasksOnDate(tasks, tasks, now.Local().Format(domain.DateISO)))
+	today := len(page.TodayTasks(s, now.Local().Format(domain.DateISO)).Rows(tasks, tasks))
 
 	c.Screen.DrawText(x, y, w, greeting(now.Hour())+" · Status Updates", pal.Text, pal.Bg, vt.AttrBold)
 	c.Screen.DrawText(x, y+1, w, fmt.Sprintf("bright · %s · %d unread reports · %d running services · %d Today tasks · %d open Q",

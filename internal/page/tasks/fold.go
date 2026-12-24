@@ -15,6 +15,7 @@ type taskFoldView struct {
 	descendants    map[string]int
 	hasAnyChildren bool
 	visible        []domain.Record
+	today          domain.DayTasks // for the ☀ markers
 }
 
 func buildTaskFoldView(base []domain.Record, isCollapsed func(string) bool, enabled bool) taskFoldView {
@@ -99,6 +100,14 @@ func buildTaskFoldView(base []domain.Record, isCollapsed func(string) bool, enab
 	return fv
 }
 
+func (fv taskFoldView) withToday(day domain.DayTasks) taskFoldView {
+	fv.today = day
+	return fv
+}
+
+// todayByParent reports whether the task is on Today only because a parent is.
+func (fv taskFoldView) todayByParent(id string) bool { return fv.today.Inherited(id) }
+
 func (fv taskFoldView) hasTree() bool {
 	return fv.hasAnyChildren
 }
@@ -171,7 +180,7 @@ func (p *Page) foldingEnabled(s page.Snapshot) bool {
 }
 
 func (p *Page) foldViewFor(base []domain.Record, s page.Snapshot) taskFoldView {
-	return buildTaskFoldView(base, p.b.isCollapsed, p.foldingEnabled(s))
+	return buildTaskFoldView(base, p.b.isCollapsed, p.foldingEnabled(s)).withToday(p.days.of(s, todayISO(s)))
 }
 
 func (p *Page) foldView(s page.Snapshot) taskFoldView {

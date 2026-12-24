@@ -27,6 +27,7 @@ func (d data) Flag(setting string, fallback bool) bool {
 	return fallback
 }
 
+func (d data) TaskTree() []domain.Record { return slices.Collect(d.Records("task")) }
 func (d data) Records(kind string) iter.Seq[domain.Record] {
 	return func(yield func(domain.Record) bool) {
 		for _, r := range d.records {

@@ -144,7 +144,7 @@ func taskModalLayout(x, iw int, tk domain.Record, fv taskFoldView, outline bool,
 	indent = outlineIndent(depth, kind, true, max(0, iw-22))
 	markerW = outlineMarkerWidth(kind)
 	textX = x + render.StarGutterWidth + indent + foldW + markerW
-	if tk.StringProp("todayDate") != "" && iw-indent > 14 {
+	if (tk.StringProp("todayDate") != "" || fv.todayByParent(tk.ID)) && iw-indent > 14 {
 		textX += 2
 	}
 	right := x + iw
@@ -361,8 +361,10 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 						}
 					}
 					c.Screen.DrawText(gx+lay.indent+foldW, ry, lay.markerW, tIcon, tCol, bg, markerAttr)
-					if td := tk.StringProp("todayDate"); td != "" && iw-lay.indent > 14 {
-						if td == today {
+					if td := tk.StringProp("todayDate"); (td != "" || fv.todayByParent(tk.ID)) && iw-lay.indent > 14 {
+						if fv.todayByParent(tk.ID) {
+							c.Screen.DrawText(gx+lay.indent+foldW+lay.markerW, ry, 2, "☀", pal.Muted, bg, 0)
+						} else if td == today {
 							c.Screen.DrawText(gx+lay.indent+foldW+lay.markerW, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
 						} else {
 							c.Screen.DrawText(gx+lay.indent+foldW+lay.markerW, ry, 2, "◌", pal.Muted, bg, 0)
