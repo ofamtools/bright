@@ -13,11 +13,15 @@ import (
 
 const jump = 8 // lines of a half-page scroll
 
-// Preview is the modal that shows one item in full.
+// Preview is the modal that shows one item in full, with a focusable Linked Items dot bar container.
 type Preview struct {
-	page   *Page
-	ref    domain.Ref
-	scroll int
+	page      *Page
+	ref       domain.Ref
+	scroll    int
+	maxScroll int
+	settled   bool
+	dotBar    bool // outer container focus on the Linked Items dot bar
+	inDots    bool // entered child navigation inside the dot bar via Enter
 }
 
 func previewKeys() []page.Key {
@@ -33,6 +37,8 @@ func previewKeys() []page.Key {
 	add(page.Command{Name: "scroll", N: -1}, "k", "up", "ctrl+p")
 	add(page.Command{Name: "scroll", N: jump}, "ctrl+d", "pgdn")
 	add(page.Command{Name: "scroll", N: -jump}, "ctrl+u", "pgup")
+	add(page.Command{Name: "step_left"}, "h", "left")
+	add(page.Command{Name: "step_right"}, "l", "right")
 	add(page.Command{Name: "dot", N: 1}, ".")
 	add(page.Command{Name: "dot", N: -1}, ",")
 	add(page.Command{Name: "read"}, "U", "u")
@@ -65,7 +71,7 @@ func (v *Preview) record(s page.Snapshot) (domain.Record, bool) {
 
 func (v *Preview) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if show, ok := in.(page.Show); ok {
-		v.ref, v.scroll = show.Record.Ref(), 0
+		v.ref, v.scroll, v.maxScroll, v.settled, v.dotBar, v.inDots = show.Record.Ref(), 0, 0, false, false, false
 		return []page.Effect{page.Status{Text: "Summary preview (space/esc close · enter deep-link · U toggle read · D don't care)"}}
 	}
 	rec, ok := v.record(s)
@@ -76,30 +82,93 @@ func (v *Preview) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Settle:
 		_, focused := s.FocusedDot()
 		rows := shape(render.Rect{W: in.W, H: in.H}, focused).rows
-		v.scroll = min(v.scroll, max(0, len(body(rec, in.W, s))-rows))
+		v.maxScroll = max(0, len(body(rec, in.W, s))-rows)
+		v.settled = true
+		v.scroll = min(v.scroll, v.maxScroll)
+		if !focused {
+			v.inDots = false
+		}
+		if !v.hasFocusableDots(rec, s) {
+			v.dotBar, v.inDots = false, false
+		}
 	case page.Command:
 		return v.command(in, rec, s)
 	}
 	return nil
 }
 
+func (v *Preview) hasFocusableDots(rec domain.Record, s page.Snapshot) bool {
+	if !settingBool(s, "ui.dot_container_focus", true) {
+		return false
+	}
+	dots, opts := s.Dots(rec)
+	return opts.Style != domain.DotStyleOff && len(dots) > 0
+}
+
 func (v *Preview) command(in page.Command, rec domain.Record, s page.Snapshot) []page.Effect {
 	dot, onDot := s.FocusedDot()
 	switch in.Name {
 	case "scroll":
+		if in.N > 0 {
+			if onDot || v.dotBar {
+				return nil
+			}
+			if v.settled && v.scroll >= v.maxScroll && v.hasFocusableDots(rec, s) {
+				v.dotBar = true
+				v.inDots = false
+				return []page.Effect{page.Status{Text: "Linked items · enter browse · k/esc leave"}}
+			}
+			v.scroll = max(0, v.scroll+in.N)
+			return nil
+		}
+		if onDot {
+			if v.inDots {
+				v.inDots = false
+				v.dotBar = true
+				return []page.Effect{page.StepDots{}, page.Status{Text: "Linked items · enter browse · k/esc leave"}}
+			}
+			return []page.Effect{page.StepDots{}}
+		}
+		if v.dotBar {
+			v.dotBar = false
+			return nil
+		}
 		v.scroll = max(0, v.scroll+in.N)
+	case "step_left":
+		if onDot {
+			return []page.Effect{page.StepDots{Delta: -1}}
+		}
+	case "step_right":
+		if onDot {
+			return []page.Effect{page.StepDots{Delta: 1}}
+		}
 	case "dot":
 		return []page.Effect{page.StepDots{Delta: in.N}}
 	case "back":
 		if onDot {
+			if v.inDots {
+				v.inDots = false
+				v.dotBar = true
+				return []page.Effect{page.StepDots{}, page.Status{Text: "Linked items · enter browse · esc leave"}}
+			}
 			return []page.Effect{page.StepDots{}}
+		}
+		if v.dotBar {
+			v.dotBar = false
+			return nil
 		}
 		return []page.Effect{page.Close{}}
 	case "close":
+		v.dotBar, v.inDots = false, false
 		return []page.Effect{page.Close{}}
 	case "open":
 		if onDot {
+			v.dotBar, v.inDots = false, false
 			return []page.Effect{page.Close{}, page.OpenDot{Ref: dot.Ref}}
+		}
+		if v.dotBar && v.hasFocusableDots(rec, s) {
+			v.inDots = true
+			return []page.Effect{page.StepDots{Delta: 1}, page.Status{Text: "Linked items inside · h/l step · enter open · esc back"}}
 		}
 		return []page.Effect{page.Close{}, page.Follow{Record: rec}}
 	case "read":
@@ -215,9 +284,19 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 
 	if f.dots > f.body {
 		c.Screen.DrawHLine(f.x, f.dots-1, f.w, pal.Border, pal.Surface)
-		c.Screen.DrawTruncated(f.x, f.dots, f.w, "LINKED ITEMS  (,/. step · enter open)", pal.Blue, pal.Surface, vt.AttrBold)
+		containerFocus := v.dotBar && !onDot
+		hdr, hdrColor, stripBG := "LINKED ITEMS  (,/. step · enter open)", pal.Blue, pal.Surface
+		if containerFocus {
+			hdr, hdrColor, stripBG = "LINKED ITEMS · FOCUSED  (enter browse · k/esc leave)", pal.Focus, pal.FocusBg
+			c.Screen.FillRect(render.Rect{X: f.x - 1, Y: f.dots, W: f.w + 1, H: 2}, ' ', pal.Text, pal.FocusBg, 0)
+			c.Screen.SetCell(f.x-1, f.dots, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+			c.Screen.SetCell(f.x-1, f.dots+1, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+		} else if onDot {
+			hdr = "LINKED ITEMS · INSIDE  (h/l or ,/. step · enter open · esc leave)"
+		}
+		c.Screen.DrawTruncated(f.x, f.dots, f.w, hdr, hdrColor, stripBG, vt.AttrBold)
 		dots, opts := s.Dots(rec)
-		opts.RowBG, opts.EmptyHint = pal.Surface, "No linked items"
+		opts.RowBG, opts.EmptyHint = stripBG, "No linked items"
 		render.DrawDotStrip(c.Screen, f.x, f.dots+1, f.w, dots, pal, opts)
 		if onDot {
 			render.DrawDotDetail(c.Screen, f.x, f.dots+2, f.w, dot, pal, pal.Surface)

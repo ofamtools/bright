@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"bright/internal/page/config"
 	"bright/internal/page/data"
 	"bright/internal/page/picker"
+	"bright/internal/pipeline"
 )
 
 // Universal pickers corresponding to every cycling action in bright:
@@ -91,9 +93,9 @@ func (a *App) openTaskStatusPicker(rec domain.Record) {
 	statuses := []struct {
 		id, label, desc, color string
 	}{
-		{"todo", "Todo", "Queued / not started yet", "muted"},
-		{"in_progress", "In Progress", "Actively being worked on", "cyan"},
-		{"review", "Review", "Ready for verification or review", "violet"},
+		{"todo", "Todo", "Queued / not started yet", "violet"},
+		{"in_progress", "In Progress", "Actively being worked on", "blue"},
+		{"review", "Review", "Ready for verification or review", "cyan"},
 		{"blocked", "Blocked", "Waiting on dependency or owner input", "rose"},
 		{"done", "Done", "Completed (cascades to subtasks if enabled)", "emerald"},
 	}
@@ -171,6 +173,20 @@ func (a *App) openPageJumpPicker() {
 			Color:  "emerald",
 		},
 		picker.Item{
+			ID:     "page:" + string(pageActivity),
+			Label:  "≡ Activity (Background History)",
+			Badge:  "g x",
+			Detail: "Reverse-chronological timeline of summaries, runs, turns & signals",
+			Color:  "cyan",
+		},
+		picker.Item{
+			ID:     "page:" + string(pagePrompts),
+			Label:  "✦ Prompts (Saved Prompts & Summarize)",
+			Badge:  "g S",
+			Detail: "Nested-nav saved prompts & summarization templates by kind/project",
+			Color:  "violet",
+		},
+		picker.Item{
 			ID:     "page:" + string(pageFiles),
 			Label:  "▤ Files (Picker Prototypes)",
 			Badge:  "g f",
@@ -198,7 +214,7 @@ func (a *App) openPageJumpPicker() {
 			Color:  "violet",
 		})
 	}
-	cfgTabs := []string{"Modes", "Bindings", "Themes", "Settings", "Profiles", "Schedules", "Pomodoros"}
+	cfgTabs := []string{"Modes", "Bindings", "Themes", "Settings", "Profiles", "Schedules", "Pomodoros", "Filter Modes"}
 	for i, name := range cfgTabs {
 		items = append(items, picker.Item{
 			ID:     fmt.Sprintf("cfg:%d", i),
@@ -396,4 +412,36 @@ func (a *App) openAttachStepPicker(pipe domain.Record) {
 		})
 	})
 	a.enablePickerCreate("step")
+}
+
+// openStepComposerPicker lets users compose a new step onto a pipeline or verb record
+// directly from live catalog actions + dynamic verbs using pipeline.ComposerActionChoices.
+func (a *App) openStepComposerPicker(target domain.Record) {
+	choices := pipeline.ComposerActionChoices(a.dispatcher.AllActionSpecs(context.Background()))
+	items := make([]picker.Item, 0, len(choices))
+	for _, c := range choices {
+		items = append(items, picker.Item{
+			ID:     c.ID,
+			Label:  c.Label,
+			Badge:  c.Badge,
+			Detail: c.Detail,
+			Color:  c.Color,
+		})
+	}
+	a.openPicker("Compose Step -> "+target.Title(), "Pick a catalog action or verb to append as a step", items, func(it picker.Item) {
+		spec, ok := a.dispatcher.ResolveActionSpec(context.Background(), it.ID)
+		if !ok {
+			a.setStatus("Unknown action "+it.ID, true)
+			return
+		}
+		step := pipeline.BuildActionStep(spec, nil)
+		steps := pipeline.AppendStep(pipeline.ParseSteps(target), step)
+		a.runAction("record.set", map[string]any{
+			"kind":  target.Kind,
+			"id":    target.ID,
+			"key":   "steps",
+			"value": pipeline.StepsToProp(steps),
+		})
+		a.setStatus("Added step: "+pipeline.FormatStepSummary(step), false)
+	})
 }

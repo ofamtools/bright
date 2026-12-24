@@ -153,6 +153,16 @@ func (b *board) applyPendingFocus(tasks []domain.Record) {
 func (b *board) setPendingAbove(above bool) { b.pendingAbove = above }
 
 func (b *board) beginCreated(tasks []domain.Record, id string) []page.Effect {
+	b.openEditor(domain.Record{Kind: "task", ID: id})
+	b.selectCreated(tasks, id)
+	return []page.Effect{page.Mode{Insert: true}}
+}
+
+func (b *board) startCreated(rec domain.Record) {
+	b.openEditor(rec)
+}
+
+func (b *board) selectCreated(tasks []domain.Record, id string) {
 	if !b.selectByID(tasks, id) {
 		if len(tasks) == 0 {
 			b.taskIdx = 0
@@ -162,8 +172,6 @@ func (b *board) beginCreated(tasks []domain.Record, id string) []page.Effect {
 			b.taskIdx = clamp(b.taskIdx, len(tasks)) + 1
 		}
 	}
-	b.openEditor(domain.Record{Kind: "task", ID: id})
-	return []page.Effect{page.Mode{Insert: true}}
 }
 
 func (b *board) mergeBlank(visible []domain.Record) []page.Effect {

@@ -3,6 +3,7 @@ package config
 
 import (
 	"slices"
+	"sort"
 	"strings"
 
 	"bright/internal/domain"
@@ -33,6 +34,7 @@ func tabs() []tab {
 		{"Profiles", "profile", "title"},
 		{"Schedules", "schedule", "title"},
 		{"Pomodoros", "pomodoro", "title"},
+		{"Filter Modes", "filter_mode", "name"},
 	}
 }
 
@@ -43,6 +45,7 @@ func Spec() page.Spec {
 		Keys: []page.Key{
 			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Column{Step: 1}},
 			{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
+			{Name: "ctrl+r", Mode: "normal", When: "filtering", EndsCount: true, Intent: page.Search{Op: searchbox.OpCycleMode}},
 		},
 	}
 }
@@ -51,15 +54,26 @@ func Spec() page.Spec {
 func Tab(index int) page.Command { return page.Command{Name: "tab", N: index} }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	t := tabs()[p.tab]
 	rows := p.records(s)
 	at := p.rows.At(len(rows))
 	vt, vb := p.rows.ViewRange(len(rows))
+	mode := p.search.ActiveMode(s, t.kind)
+	extra := map[string]string{
+		"filterTargetKind": t.kind,
+		"filterMode":       mode.ID,
+		"filterModeLabel":  mode.Name,
+	}
+	if strings.TrimSpace(p.search.Text()) != "" {
+		extra["filtering"] = "true"
+	}
 	f := page.Facts{
 		Search: p.search.Facts(),
 		Cursor: page.Cursor{
 			At: at, Size: len(rows), Chrome: 5, RowHeight: 1,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true,
 		},
+		Extra: extra,
 	}
 	if len(rows) > 0 {
 		f.Focused, f.HasFocused = rows[at], true
@@ -87,7 +101,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Column:
 		p.show(p.tab + in.Step)
 	case page.Search:
-		if p.search.Do(in) {
+		t := tabs()[p.tab]
+		if p.search.DoForKind(in, s, t.kind) {
 			p.rows.Reset()
 		}
 	case page.Settle:
@@ -103,6 +118,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 func (p *Page) show(index int) {
 	n := len(tabs())
 	p.tab = (index%n + n) % n
+	p.search.SetTargetKind(tabs()[p.tab].kind)
 	p.rows.Reset()
 }
 
@@ -126,16 +142,61 @@ func activate(rec domain.Record) []page.Effect {
 	return []page.Effect{page.Form{Record: rec}}
 }
 
-// records are the rows of the tab that match the page's own search.
+func loadFilterModeRecords(s page.Snapshot) []domain.Record {
+	if s != nil {
+		if stored := s.Latest("filter_mode", 200); len(stored) > 0 {
+			sort.SliceStable(stored, func(i, j int) bool {
+				oi, oj := stored[i].IntProp("order"), stored[j].IntProp("order")
+				if oi != oj {
+					return oi < oj
+				}
+				return stored[i].ID < stored[j].ID
+			})
+			return stored
+		}
+	}
+	return domain.DefaultFilterModeRecords()
+}
+
+// records are the rows of the tab that match the page's unified filter matcher.
 func (p *Page) records(s page.Snapshot) []domain.Record {
 	t := tabs()[p.tab]
-	rows := slices.Collect(s.Records(t.kind))
-	needle := strings.ToLower(strings.TrimSpace(p.search.Text()))
-	if needle == "" {
+	var rows []domain.Record
+	if t.kind == "filter_mode" {
+		rows = loadFilterModeRecords(s)
+	} else if s != nil {
+		rows = slices.Collect(s.Records(t.kind))
+		if t.kind == "setting" {
+			sort.SliceStable(rows, func(i, j int) bool {
+				ti := strings.ToLower(strings.TrimSpace(rows[i].Title()))
+				tj := strings.ToLower(strings.TrimSpace(rows[j].Title()))
+				if ti != tj {
+					return ti < tj
+				}
+				return rows[i].ID < rows[j].ID
+			})
+		}
+	}
+	matcher := p.search.Matcher(s, t.kind)
+	if matcher.IsEmpty() {
 		return rows
 	}
-	return slices.DeleteFunc(rows, func(rec domain.Record) bool {
-		_, ok := domain.MatchRecord(rec, t.title, needle)
-		return !ok
+	type scored struct {
+		rec   domain.Record
+		score int
+	}
+	hits := make([]scored, 0, len(rows))
+	for _, rec := range rows {
+		if sc, ok := matcher.MatchRecord(rec, t.title); ok {
+			hits = append(hits, scored{rec: rec, score: sc})
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		return hits[i].score > hits[j].score
 	})
+	out := make([]domain.Record, len(hits))
+	for i, h := range hits {
+		out[i] = h.rec
+	}
+	return out
 }

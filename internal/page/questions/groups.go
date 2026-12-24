@@ -3,6 +3,7 @@ package questions
 import (
 	"sort"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -11,23 +12,35 @@ import (
 type group struct {
 	id        string
 	title     string
+	kind      string // KindForMe or KindMyQuestion
 	taskID    string
 	paneID    string
 	questions []domain.Record
 	openCount int
+	latestAt  time.Time
 }
 
 // groupQuestions puts the questions that match the filter and search into batches, so a
-// set asked together is read and answered together.
+// set asked together is read and answered together. When ui.questions_split_sections is
+// enabled (the default), agent decisions ("for_me") and owner Q&As ("my_question") are
+// kept in separate groups and ordered into two sections.
 func groupQuestions(filter string, s page.Snapshot) []group {
 	needle := strings.ToLower(strings.TrimSpace(s.Search()))
+	splitSections := s.Flag("ui.questions_split_sections", true)
 
 	var matching []domain.Record
 	for q := range s.Records("question") {
+		kind := Classify(q)
 		st := q.StringProp("status")
 		switch filter {
 		case "open":
-			if st != "open" {
+			if splitSections && kind == KindMyQuestion {
+				// Owner Q&As are normally logged already answered; keep non-dismissed
+				// My Questions visible in their section while Questions for Me stays open-only.
+				if st == "dismissed" {
+					continue
+				}
+			} else if st != "open" {
 				continue
 			}
 		case "answered":
@@ -36,7 +49,7 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 			}
 		}
 		if needle != "" {
-			hay := strings.ToLower(q.Title() + " " + q.StringProp("details") + " " + q.StringProp("groupTitle") + " " + q.StringProp("answer"))
+			hay := strings.ToLower(q.Title() + " " + q.StringProp("details") + " " + q.StringProp("groupTitle") + " " + q.StringProp("answer") + " " + kind + " " + KindTag(kind))
 			if !strings.Contains(hay, needle) {
 				continue
 			}
@@ -51,12 +64,20 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 		g := group{
 			id:        "all",
 			title:     "All Questions",
+			kind:      KindForMe,
 			questions: matching,
 		}
+		allMine := true
 		for _, q := range matching {
+			if !IsMyQuestion(q) {
+				allMine = false
+			}
 			if q.StringProp("status") == "open" {
 				g.openCount++
 			}
+		}
+		if allMine {
+			g.kind = KindMyQuestion
 		}
 		return []group{g}
 	}
@@ -64,6 +85,7 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 	byID := map[string]*group{}
 	var order []string
 	for _, q := range matching {
+		kind := Classify(q)
 		gid := strings.TrimSpace(q.StringProp("groupId"))
 		taskID := q.StringProp("taskId")
 		paneID := q.StringProp("paneId")
@@ -92,27 +114,44 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 				gtitle = strings.Join(parts, " · ")
 			} else if gid != "general" {
 				gtitle = gid
+			} else if kind == KindMyQuestion {
+				gtitle = "General Q&A"
 			} else {
 				gtitle = "General Questions"
 			}
 		}
-		grp, ok := byID[gid]
+		mapKey := gid
+		if splitSections {
+			mapKey = kind + ":" + gid
+		}
+		grp, ok := byID[mapKey]
 		if !ok {
 			grp = &group{
-				id:     gid,
+				id:     mapKey,
 				title:  gtitle,
+				kind:   kind,
 				taskID: taskID,
 				paneID: paneID,
 			}
-			byID[gid] = grp
-			order = append(order, gid)
+			byID[mapKey] = grp
+			order = append(order, mapKey)
 		}
 		if grp.title == "" && gtitle != "" {
 			grp.title = gtitle
 		}
+		if kind == KindForMe {
+			grp.kind = KindForMe
+		}
 		grp.questions = append(grp.questions, q)
 		if q.StringProp("status") == "open" {
 			grp.openCount++
+		}
+		ts := q.UpdatedAt
+		if ts.IsZero() {
+			ts = q.CreatedAt
+		}
+		if ts.After(grp.latestAt) {
+			grp.latestAt = ts
 		}
 	}
 
@@ -137,11 +176,17 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 		groups = append(groups, *grp)
 	}
 	sort.SliceStable(groups, func(i, j int) bool {
+		if splitSections && groups[i].kind != groups[j].kind {
+			return groups[i].kind == KindForMe
+		}
 		if (groups[i].openCount > 0) != (groups[j].openCount > 0) {
 			return groups[i].openCount > 0
 		}
 		if groups[i].openCount != groups[j].openCount {
 			return groups[i].openCount > groups[j].openCount
+		}
+		if splitSections && groups[i].kind == KindMyQuestion && !groups[i].latestAt.Equal(groups[j].latestAt) {
+			return groups[i].latestAt.After(groups[j].latestAt)
 		}
 		return groups[i].id < groups[j].id
 	})

@@ -2,7 +2,9 @@ package data
 
 import (
 	"fmt"
+	"iter"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,6 +35,8 @@ func (w world) Find(kind, search string) []domain.Record {
 
 func (w world) Count(string) int                           { return w.n }
 func (w world) Starred(domain.Record) bool                 { return false }
+func (w world) Flag(_ string, fallback bool) bool          { return fallback }
+func (w world) Records(string) iter.Seq[domain.Record]     { return slices.Values([]domain.Record(nil)) }
 func (w world) Text(rec domain.Record, prop string) string { return rec.ID }
 
 func focused(p page.Page, s page.Snapshot) string { return p.Facts(s).Focused.ID }
@@ -138,6 +142,9 @@ func (w treeWorld) Schemas() []domain.NounSchema        { return w.schemas }
 func (w treeWorld) Find(kind, _ string) []domain.Record { return w.recs[kind] }
 func (w treeWorld) Count(kind string) int               { return len(w.recs[kind]) }
 func (w treeWorld) Starred(domain.Record) bool          { return false }
+func (w treeWorld) Records(string) iter.Seq[domain.Record] {
+	return slices.Values([]domain.Record(nil))
+}
 func (w treeWorld) Flag(k string, fallback bool) bool {
 	if k == "ui.data_tree_default" {
 		return w.treeDef

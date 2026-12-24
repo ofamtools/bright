@@ -52,16 +52,19 @@ func SetProbeHook(fn func(ctx context.Context, exePath string) (Info, error)) fu
 
 // ResolveExecutablePath locates the installed bright binary via os.Executable +
 // filepath.EvalSymlinks, falling back to exec.LookPath("bright") if needed.
+// Test binaries (*.test) are skipped so tests never recursively invoke themselves.
 func ResolveExecutablePath() (string, error) {
 	if exe, err := os.Executable(); err == nil && exe != "" {
 		exe = strings.TrimSuffix(exe, " (deleted)")
-		if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil && resolved != "" {
-			if _, serr := os.Stat(resolved); serr == nil {
-				return resolved, nil
+		if !isGoTestBinary(exe) {
+			if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil && resolved != "" && !isGoTestBinary(resolved) {
+				if _, serr := os.Stat(resolved); serr == nil {
+					return resolved, nil
+				}
 			}
-		}
-		if _, serr := os.Stat(exe); serr == nil {
-			return exe, nil
+			if _, serr := os.Stat(exe); serr == nil {
+				return exe, nil
+			}
 		}
 	}
 	if lp, err := exec.LookPath("bright"); err == nil && lp != "" {
@@ -71,6 +74,11 @@ func ResolveExecutablePath() (string, error) {
 		return lp, nil
 	}
 	return "", fmt.Errorf("resolve bright executable: not found via os.Executable or PATH")
+}
+
+func isGoTestBinary(path string) bool {
+	base := filepath.Base(strings.TrimSuffix(path, ".exe"))
+	return strings.HasSuffix(base, ".test")
 }
 
 // ProbeInstalledBinary executes `<exePath> version --json` (bounded by ctx or a 1.5s timeout)
@@ -92,6 +100,9 @@ func ProbeInstalledBinary(ctx context.Context, exePath string) (Info, error) {
 		if err != nil {
 			return Info{}, err
 		}
+	}
+	if isGoTestBinary(exePath) {
+		return Info{}, fmt.Errorf("refusing to probe go test binary %s", exePath)
 	}
 
 	probeCtx := ctx

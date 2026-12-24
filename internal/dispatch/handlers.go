@@ -25,6 +25,9 @@ import (
 )
 
 func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	if res, handled, err := d.dispatchScopeAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	switch actionID {
 	case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":
 		return d.dispatchDotAction(ctx, actionID, args)
@@ -1714,6 +1717,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "pipeline.report_artifact", "worktree.register", "worktree.cleanup", "pr.create", "pr.babysit":
 		return d.dispatchWorktreeAction(ctx, actionID, args)
 
+	case "verb.list", "verb.create", "verb.run", "verb.validate":
+		return d.dispatchVerbAction(ctx, actionID, args)
+
 	// --- Element-Specific Minor Mode Handlers (PR, Slack, Video, Link, Doc, Snippet, Question, Step, Schedule, Pomodoro) ---
 	case "pr.diff":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})
@@ -1955,10 +1961,27 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		return Result{ActionID: actionID, Message: "Copied snippet " + rec.Title(), Data: rec}, nil
 
 	case "question.ask":
-		dir := strArg(args, "direction")
-		if dir == "" {
-			dir = "from_agent"
+		resolveKindDir := func(rawKind, rawDir string) (string, string) {
+			k := strings.ToLower(strings.TrimSpace(rawKind))
+			d := strings.ToLower(strings.TrimSpace(rawDir))
+			switch {
+			case k == "my_question" || k == "qa" || k == "from_user":
+				if d == "" {
+					d = "from_user"
+				}
+				return "my_question", d
+			case k == "for_me" || k == "from_agent":
+				if d == "" {
+					d = "from_agent"
+				}
+				return "for_me", d
+			case d == "from_user":
+				return "my_question", "from_user"
+			default:
+				return "for_me", "from_agent"
+			}
 		}
+		qKind, dir := resolveKindDir(strArg(args, "questionKind"), strArg(args, "direction"))
 		taskID := strArg(args, "taskId")
 		paneID := strArg(args, "paneId")
 		groupID := strArg(args, "groupId")
@@ -1984,28 +2007,26 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 				if qTitle == "" {
 					return Result{}, errors.New("each question in batch requires title")
 				}
-				qDir := strArg(item, "direction")
-				if qDir == "" {
-					qDir = dir
-				}
+				itemKind, itemDir := resolveKindDir(cmp.Or(strArg(item, "questionKind"), qKind), cmp.Or(strArg(item, "direction"), dir))
 				qAns := strArg(item, "answer")
 				qSt := "open"
 				if qAns != "" {
 					qSt = "answered"
 				}
 				props := map[string]any{
-					"title":       qTitle,
-					"details":     strArg(item, "details"),
-					"direction":   qDir,
-					"choices":     item["choices"],
-					"recommended": strArg(item, "recommended"),
-					"groupId":     groupID,
-					"groupTitle":  groupTitle,
-					"groupOrder":  idx + 1,
-					"status":      qSt,
-					"answer":      qAns,
-					"taskId":      taskID,
-					"paneId":      paneID,
+					"title":        qTitle,
+					"details":      strArg(item, "details"),
+					"questionKind": itemKind,
+					"direction":    itemDir,
+					"choices":      item["choices"],
+					"recommended":  strArg(item, "recommended"),
+					"groupId":      groupID,
+					"groupTitle":   groupTitle,
+					"groupOrder":   idx + 1,
+					"status":       qSt,
+					"answer":       qAns,
+					"taskId":       taskID,
+					"paneId":       paneID,
 				}
 				rec, err := d.store.Create(ctx, "question", "", props)
 				if err != nil {
@@ -2037,17 +2058,18 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			st = "answered"
 		}
 		rec, err := d.store.Create(ctx, "question", "", map[string]any{
-			"title":       title,
-			"details":     strArg(args, "details"),
-			"direction":   dir,
-			"choices":     args["choices"],
-			"recommended": strArg(args, "recommended"),
-			"groupId":     groupID,
-			"groupTitle":  groupTitle,
-			"status":      st,
-			"answer":      ans,
-			"taskId":      taskID,
-			"paneId":      paneID,
+			"title":        title,
+			"details":      strArg(args, "details"),
+			"questionKind": qKind,
+			"direction":    dir,
+			"choices":      args["choices"],
+			"recommended":  strArg(args, "recommended"),
+			"groupId":      groupID,
+			"groupTitle":   groupTitle,
+			"status":       st,
+			"answer":       ans,
+			"taskId":       taskID,
+			"paneId":       paneID,
 		})
 		if err != nil {
 			return Result{}, err

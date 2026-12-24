@@ -1,9 +1,16 @@
 package app
 
 import (
+	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
+
+// scrolloff returns the configured Vim-style vertical scrolloff margin from setting
+// "ui.scrolloff" (default 3; 0 opts out; negative values clamp to 0).
+func (a *App) scrolloff() int {
+	return max(0, a.settingInt("ui.scrolloff", list.DefaultScrolloff))
+}
 
 // scrollOffset returns a pointer to the named viewport's scroll offset inside uiState.
 func (a *App) scrollOffset(key string) *int {
@@ -15,7 +22,8 @@ func (a *App) scrollOffset(key string) *int {
 }
 
 // computeScrollWindow updates and persists the top visible item index for a fixed-row
-// list/table so `cursor` is always strictly inside the visible viewport [start, start+availRows).
+// list/table so `cursor` stays inside the visible viewport [start, start+availRows)
+// with Vim-style `ui.scrolloff` margin around the cursor.
 func (a *App) computeScrollWindow(key string, cursor, total, availRows int) int {
 	if a.ui.scrolls == nil {
 		a.ui.scrolls = map[string]int{}
@@ -25,23 +33,7 @@ func (a *App) computeScrollWindow(key string, cursor, total, availRows int) int 
 		return 0
 	}
 	cursor = clampIdx(cursor, total)
-	start := a.ui.scrolls[key]
-	if start < 0 {
-		start = 0
-	}
-	if cursor < start {
-		start = cursor
-	}
-	if cursor >= start+availRows {
-		start = cursor - availRows + 1
-	}
-	maxStart := total - availRows
-	if maxStart < 0 {
-		maxStart = 0
-	}
-	if start > maxStart {
-		start = maxStart
-	}
+	start := list.ClampTop(a.ui.scrolls[key], cursor, total, availRows, a.scrolloff())
 	a.saveScroll(key, start)
 	return start
 }
@@ -56,7 +48,7 @@ func (a *App) saveScroll(key string, start int) {
 
 // computeVariableScrollWindow updates and persists the top visible index for variable-height
 // lists (e.g. Tasks tree with blank spacer lines before top-level items, or Focus sections
-// with section headers) so `cursor` is guaranteed to render inside `availRows`.
+// with section headers) so `cursor` renders inside `availRows` with Vim-style `ui.scrolloff`.
 func (a *App) computeVariableScrollWindow(key string, cursor, total, availRows int, rowHeight func(idx, start int) int) int {
 	if a.ui.scrolls == nil {
 		a.ui.scrolls = map[string]int{}
@@ -66,26 +58,12 @@ func (a *App) computeVariableScrollWindow(key string, cursor, total, availRows i
 		return 0
 	}
 	cursor = clampIdx(cursor, total)
-	start := a.ui.scrolls[key]
-	if start < 0 {
-		start = 0
-	}
-	if start >= total {
-		start = total - 1
-	}
-	if cursor < start {
-		start = cursor
-	}
-	for start < cursor {
-		used := 0
-		for i := start; i <= cursor; i++ {
-			used += rowHeight(i, start)
+	start := list.ClampVariableTop(a.ui.scrolls[key], cursor, total, availRows, a.scrolloff(), func(row int, first bool) int {
+		if first {
+			return rowHeight(row, row)
 		}
-		if used <= availRows {
-			break
-		}
-		start++
-	}
+		return rowHeight(row, row-1)
+	})
 	a.saveScroll(key, start)
 	return start
 }

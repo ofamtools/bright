@@ -72,8 +72,9 @@ type Search struct {
 // brings its cursors and scroll positions back into range. Covered is true while a modal
 // sits over the page.
 type Settle struct {
-	W, H    int
-	Covered bool
+	W, H      int
+	Covered   bool
+	Scrolloff int
 }
 
 // Finished reports the result of a Run effect.

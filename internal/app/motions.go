@@ -165,7 +165,7 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	body := max(4, h-2)
 	u := a.ui
 	list := func(idx *int, n, rows int) motionTarget {
-		vTop, vBot := u.settleOverlayScroll(*idx, n, rows)
+		vTop, vBot := u.settleOverlayScroll(*idx, n, rows, a.scrolloff())
 		return motionTarget{
 			index: idx, size: n, rows: max(1, rows), cols: 1,
 			viewTop: vTop, viewBottom: vBot, hasViewport: true,

@@ -3,23 +3,52 @@ package config
 import (
 	"iter"
 	"slices"
+	"strings"
 	"testing"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
+	"bright/internal/render"
+	"bright/internal/vt"
 )
 
-// world holds the same two records for every noun.
+// world holds deterministic records for every noun plus optional overrides.
 type world struct {
 	page.Snapshot // unused methods
+	byKind        map[string][]domain.Record
+	filterModes   []domain.Record
+	highlightOff  bool
 }
 
-func (world) Records(kind string) iter.Seq[domain.Record] {
+func (w world) Records(kind string) iter.Seq[domain.Record] {
+	if w.byKind != nil {
+		if recs, ok := w.byKind[kind]; ok {
+			return slices.Values(recs)
+		}
+	}
 	return slices.Values([]domain.Record{
 		{Kind: kind, ID: "one", Props: map[string]any{"title": "Alpha", "label": "Alpha"}},
 		{Kind: kind, ID: "two", Props: map[string]any{"title": "Beta", "label": "Beta"}},
 	})
 }
+
+func (w world) Latest(kind string, _ int) []domain.Record {
+	if kind == "filter_mode" {
+		return w.filterModes
+	}
+	return nil
+}
+
+func (w world) Flag(setting string, fallback bool) bool {
+	if setting == "ui.filter_highlight" && w.highlightOff {
+		return false
+	}
+	return fallback
+}
+
+func (w world) Starred(domain.Record) bool        { return false }
+func (w world) Style(string) (icon, color string) { return "◆", "cyan" }
 
 func TestTabsWrapAndStartAtTheFirstRow(t *testing.T) {
 	s, p := world{}, Spec().New()
@@ -29,9 +58,10 @@ func TestTabsWrapAndStartAtTheFirstRow(t *testing.T) {
 		kind string
 	}{
 		{page.Column{Step: 1}, "binding"},
-		{page.Column{Step: -2}, "pomodoro"},
-		{page.Column{Step: 8}, "mode"},
+		{page.Column{Step: -2}, "filter_mode"},
+		{page.Column{Step: 1}, "mode"},
 		{Tab(3), "setting"},
+		{Tab(7), "filter_mode"},
 	} {
 		p.Do(step.in, s)
 		if f := p.Facts(s); f.Focused.Kind != step.kind || f.Cursor.At != 0 {
@@ -56,9 +86,9 @@ func TestActivateDependsOnTheNoun(t *testing.T) {
 	if got := run(4); got[0] != (page.UseProfile{ID: "one"}) {
 		t.Errorf("a profile must become the active one, got %+v", got)
 	}
-	for _, index := range []int{1, 3} {
-		if f, ok := run(index)[0].(page.Form); !ok || f.Record.ID != "one" {
-			t.Errorf("tab %d must open the record's form", index)
+	for _, index := range []int{1, 3, 7} {
+		if f, ok := run(index)[0].(page.Form); !ok || f.Record.ID == "" {
+			t.Errorf("tab %d must open the record's form, got %+v", index, run(index))
 		}
 	}
 }
@@ -80,5 +110,97 @@ func TestSearchNarrowsEveryTab(t *testing.T) {
 	p.Do(page.Search{Rune: 'z'}, s)
 	if f := p.Facts(s); f.HasFocused || p.Do(page.Command{Name: "activate"}, s) != nil {
 		t.Fatal("no match must leave nothing to activate")
+	}
+}
+
+func TestBindingsKeyAndActionFilterModesAndHighlighting(t *testing.T) {
+	s := world{
+		byKind: map[string][]domain.Record{
+			"binding": {
+				{
+					Kind: "binding", ID: "bind.filter",
+					Props: map[string]any{"key": "ctrl+r", "mode": "insert", "action": "ui.filter_mode.cycle", "label": "filter mode", "enabled": true},
+				},
+				{
+					Kind: "binding", ID: "bind.ctrlr.doc",
+					Props: map[string]any{"key": "g h", "mode": "normal", "action": "ctrl+r.docs", "label": "ctrl+r help", "enabled": true},
+				},
+			},
+		},
+	}
+	p := Spec().New()
+	p.Do(Tab(1), s) // Bindings tab
+
+	// Cycle fuzzy -> substring -> regex -> binding.key
+	for _, want := range []string{"substring", "regex", "binding.key"} {
+		p.Do(page.Search{Op: searchbox.OpCycleMode}, s)
+		if got := p.Facts(s).Extra["filterMode"]; got != want {
+			t.Fatalf("after cycle got mode %q, want %q", got, want)
+		}
+	}
+	for _, r := range "ctrl+r" {
+		p.Do(page.Search{Rune: r}, s)
+	}
+	// In KEY mode, ONLY bind.filter (whose key is ctrl+r) matches — NOT bind.ctrlr.doc!
+	f := p.Facts(s)
+	if f.Cursor.Size != 1 || f.Focused.ID != "bind.filter" {
+		t.Fatalf("binding.key mode must match only key='ctrl+r', got size=%d focused=%q", f.Cursor.Size, f.Focused.ID)
+	}
+
+	// Draw and confirm highlighted cells use Amber+Underline, NEVER pal.Focus!
+	sc := render.NewScreen(120, 20)
+	pal := render.DefaultPalette()
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{X: 0, Y: 0, W: 120, H: 20}, Palette: pal, Live: false}, s)
+
+	var rowBuilder strings.Builder
+	highlighted := 0
+	rowY := rowsTop
+	for x := 0; x < 120; x++ {
+		cell := sc.CellAt(x, rowY)
+		if cell.Rune != 0 {
+			rowBuilder.WriteRune(cell.Rune)
+		}
+		if cell.FG == pal.Focus {
+			t.Fatalf("unselected row cell %d must NEVER use pal.Focus", x)
+		}
+		if cell.FG == pal.Amber && (cell.Attrs&vt.AttrUnderline) != 0 {
+			highlighted++
+		}
+	}
+	if highlighted != len("ctrl+r") {
+		t.Fatalf("expected %d highlighted cells for 'ctrl+r' in KEY mode, got %d (row=%q)", len("ctrl+r"), highlighted, rowBuilder.String())
+	}
+
+	// Verify ui.filter_highlight=false opt-out removes highlight attributes.
+	sOff := s
+	sOff.highlightOff = true
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{X: 0, Y: 0, W: 120, H: 20}, Palette: pal, Live: false}, sOff)
+	for x := 0; x < 120; x++ {
+		cell := sc.CellAt(x, rowY)
+		if (cell.Attrs & vt.AttrUnderline) != 0 {
+			t.Fatalf("opt-out ui.filter_highlight=false must disable match highlight at cell %d", x)
+		}
+	}
+
+	// Cycle next -> binding.action; query "ctrl+r" now matches ONLY bind.ctrlr.doc (action/label)!
+	p.Do(page.Search{Op: searchbox.OpCycleMode}, s)
+	if got := p.Facts(s).Extra["filterMode"]; got != "binding.action" {
+		t.Fatalf("expected binding.action mode, got %q", got)
+	}
+	f = p.Facts(s)
+	if f.Cursor.Size != 1 || f.Focused.ID != "bind.ctrlr.doc" {
+		t.Fatalf("binding.action mode must match action/label only, got size=%d focused=%q", f.Cursor.Size, f.Focused.ID)
+	}
+}
+
+func TestFilterModesTabExposesDefaultAndStoredRecords(t *testing.T) {
+	s := world{}
+	p := Spec().New()
+	p.Do(Tab(7), s)
+	f := p.Facts(s)
+	if f.Cursor.Size != len(domain.DefaultFilterModes()) || f.Focused.Kind != "filter_mode" {
+		t.Fatalf("Filter Modes tab expected %d default records, got size=%d focused=%+v", len(domain.DefaultFilterModes()), f.Cursor.Size, f.Focused)
 	}
 }

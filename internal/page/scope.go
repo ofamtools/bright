@@ -1,0 +1,55 @@
+package page
+
+import (
+	"strings"
+
+	"bright/internal/domain"
+)
+
+// ActiveScope returns the active workspace ScopeSpec when ui.scope_enabled is true and
+// setting:scope.active names a live scope record. Uses only existing Snapshot methods.
+func ActiveScope(s Snapshot) (domain.ScopeSpec, bool) {
+	if s == nil || !s.Flag("ui.scope_enabled", true) {
+		return domain.ScopeSpec{}, false
+	}
+	var activeID string
+	for st := range s.Records("setting") {
+		if st.ID == "scope.active" {
+			activeID = strings.TrimSpace(st.StringProp("value"))
+			break
+		}
+	}
+	if activeID == "" {
+		return domain.ScopeSpec{}, false
+	}
+	if rec, ok := s.Record(domain.Ref{Kind: "scope", ID: activeID}); ok && !rec.BoolProp("archived") {
+		sc := domain.ParseScope(rec)
+		sc.Active = true
+		return sc, true
+	}
+	for _, rec := range s.Latest("scope", 200) {
+		if rec.ID == activeID && !rec.BoolProp("archived") {
+			sc := domain.ParseScope(rec)
+			sc.Active = true
+			return sc, true
+		}
+	}
+	return domain.ScopeSpec{}, false
+}
+
+// ScopeMatches reports whether rec belongs to the active workspace scope (or returns true
+// when no scope is active or scopes are opted out).
+func ScopeMatches(s Snapshot, rec domain.Record) bool {
+	sc, ok := ActiveScope(s)
+	if !ok || sc.IsEmpty() {
+		return true
+	}
+	var projIDs []string
+	for _, p := range s.Projects(rec.Ref()) {
+		if p.ID != "" {
+			projIDs = append(projIDs, p.ID)
+		}
+	}
+	taskIDs := s.LinkedTasks(rec.Ref())
+	return domain.ScopeMatchesRecord(sc, rec, projIDs, taskIDs)
+}

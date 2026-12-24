@@ -27,27 +27,31 @@ const (
 
 // Page holds all private Feed page state.
 type Page struct {
-	composer        *composer.Box
-	cursor          int
-	scroll          int
-	viewBottom      int
-	lastW           int
-	lastH           int
-	sigList         list.List
-	composing       bool
-	expanded        map[string]bool
-	cardViews       map[string]int // 0=summary, 1=turns
-	cardScroll      map[string]int
-	paneTurnIdx     map[string]int // per-pane turn page offset (0 = newest)
-	unreadOnly      bool
-	starredOnly     bool
-	activeOnly      bool
-	liveOnly        bool
-	liveInit        bool
-	taskOnly        bool
-	signalsView     bool
-	lastCycleLabel  string
-	lastToggleState bool
+	composer               *composer.Box
+	cursor                 int
+	scroll                 int
+	viewBottom             int
+	lastW                  int
+	lastH                  int
+	sigList                list.List
+	composing              bool
+	expanded               map[string]bool
+	cardViews              map[string]int // 0=summary, 1=turns
+	cardScroll             map[string]int
+	paneTurnIdx            map[string]int // per-pane turn page offset (0 = newest)
+	unreadOnly             bool
+	starredOnly            bool
+	activeOnly             bool
+	liveOnly               bool
+	liveInit               bool
+	taskOnly               bool
+	signalsView            bool
+	lastCycleLabel         string
+	lastToggleState        bool
+	colFocus               int
+	extraIdx               int
+	promotedChild          map[string]string
+	pendingSideSpawnParent string
 }
 
 // Specs returns the Feed page and its expanded card modal, sharing one Page and composer.
@@ -56,11 +60,12 @@ func Specs(comp *composer.Box) (full, modal page.Spec) {
 		comp = composer.New()
 	}
 	p := &Page{
-		composer:    comp,
-		expanded:    map[string]bool{},
-		cardViews:   map[string]int{},
-		cardScroll:  map[string]int{},
-		paneTurnIdx: map[string]int{},
+		composer:      comp,
+		expanded:      map[string]bool{},
+		cardViews:     map[string]int{},
+		cardScroll:    map[string]int{},
+		paneTurnIdx:   map[string]int{},
+		promotedChild: map[string]string{},
 	}
 	full = page.Spec{
 		New:  func() page.Page { return p },
@@ -95,11 +100,28 @@ func UpdateModalTurn(id string) page.Command {
 
 func feedKeys() []page.Key {
 	keys := []page.Key{
+		// Side-terminal interactive controls (guarded so primary card & composer keys stay untouched).
+		{Name: "enter", Mode: "normal", When: "sideFocused", EndsCount: true, Intent: page.Command{Name: "side_attach"}},
+		{Name: "i", Mode: "normal", When: "sideFocused", EndsCount: true, Intent: page.Command{Name: "side_attach"}},
+		{Name: "a", Mode: "normal", When: "sideFocused", EndsCount: true, Intent: page.Command{Name: "side_attach"}},
+		{Name: "alt+l", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: 1}},
+		{Name: "alt+right", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: 1}},
+		{Name: "ctrl+right", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: 1}},
+		{Name: "ctrl+l", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: 1}},
+		{Name: "alt+h", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: -1}},
+		{Name: "alt+left", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: -1}},
+		{Name: "ctrl+left", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus", N: -1}},
+		{Name: "backtab", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_focus_cycle"}},
+		{Name: "P", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_promote"}},
+		{Name: ">", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_cycle_child", N: 1}},
+		{Name: "<", Mode: "normal", When: "sideFocusEnabled", EndsCount: true, Intent: page.Command{Name: "side_cycle_child", N: -1}},
+		{Name: "s", Mode: "normal", When: "signals!=true", EndsCount: true, Intent: page.Command{Name: "side_spawn"}},
+
 		// Normal-mode composer Vim motions (keep `e` free for record.set).
-		{Name: "i", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:i"}},
-		{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:a"}},
-		{Name: "A", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:A"}},
-		{Name: "C", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:C"}},
+		{Name: "i", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "vim:i"}},
+		{Name: "a", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "vim:a"}},
+		{Name: "A", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "vim:A"}},
+		{Name: "C", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "vim:C"}},
 		{Name: "D", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim:D"}},
 		{Name: "x", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim:x"}},
 		{Name: "w", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:w"}},
@@ -109,7 +131,7 @@ func feedKeys() []page.Key {
 		{Name: "^", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:^"}},
 		{Name: "$", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim_move:$"}},
 		{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "pick_task"}},
-		{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "expand"}},
+		{Name: "enter", Mode: "normal", When: "!sideFocused", EndsCount: true, Intent: page.Command{Name: "expand"}},
 
 		// Insert-mode prompt composer controls.
 		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
@@ -176,11 +198,26 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Insets: true,
 		Extra:  extra,
 	}
+	if p.sideFocusEnabled(s) {
+		extra["sideFocusEnabled"] = "true"
+	}
 	if len(turns) > 0 {
-		f.Focused, f.HasFocused = turns[cur], true
-		extra["view"] = strconv.Itoa(p.cardViewMode(turns[cur]))
-		if p.expanded[turns[cur].ID] {
+		tr := turns[cur]
+		extra["view"] = strconv.Itoa(p.cardViewMode(tr))
+		if p.expanded[tr.ID] {
 			extra["expanded"] = "true"
+		}
+		effCol, effExtraIdx, sideTarget := p.effectiveSideFocus(tr, s)
+		extra["sideFocus"] = sideFocusLabel(effCol)
+		if sideTarget != nil {
+			f.Focused, f.HasFocused = *sideTarget, true
+			extra["sideFocused"] = "true"
+			extra["sidePane"] = sideTarget.ID
+			if effCol == colExtra {
+				extra["sideExtraIdx"] = strconv.Itoa(effExtraIdx)
+			}
+		} else {
+			f.Focused, f.HasFocused = tr, true
 		}
 	}
 	return f
@@ -194,6 +231,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.selectRow(in.Index, s)
 	case page.Column:
 		return p.column(in.Step, s)
+	case page.Window:
+		return p.moveSideFocus(in.Step, s)
 	case page.Show:
 		p.show(in.Record, s)
 	case page.Type:
@@ -205,17 +244,23 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Settle:
 		p.settle(in, s)
+	case page.Finished:
+		p.handleSideSpawnFinished(in, s)
 	}
 	return nil
 }
 
 func (p *Page) selectRow(idx int, s page.Snapshot) {
+	prev := p.cursor
 	if p.signalsView {
 		sigs := p.signalRecords(s)
 		p.cursor = clamp(idx, len(sigs))
 		p.sigList.Select(p.cursor, len(sigs))
 	} else {
 		p.cursor = clamp(idx, len(p.filteredTurns(s)))
+	}
+	if p.cursor != prev {
+		p.resetSideFocus()
 	}
 	if p.lastW >= 30 && p.lastH >= 12 {
 		p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
@@ -228,6 +273,9 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	}
 	turns := p.filteredTurns(s)
 	if i := slices.IndexFunc(turns, func(t domain.Record) bool { return t.Ref() == rec.Ref() }); i >= 0 {
+		if i != p.cursor {
+			p.resetSideFocus()
+		}
 		p.cursor = i
 	}
 }
@@ -235,6 +283,21 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 func (p *Page) column(step int, s page.Snapshot) []page.Effect {
 	if p.signalsView {
 		return nil
+	}
+	turns := p.filteredTurns(s)
+	if len(turns) == 0 {
+		if p.composer.Len() > 0 {
+			key := "right"
+			if step < 0 {
+				key = "left"
+			}
+			p.composer.VimMotion(key, max(step, -step))
+		}
+		return nil
+	}
+	rec := turns[clamp(p.cursor, len(turns))]
+	if effCol, _, _ := p.effectiveSideFocus(rec, s); effCol != colPrimary {
+		return p.moveSideFocus(step, s)
 	}
 	if p.composer.Len() > 0 {
 		key := "right"
@@ -244,11 +307,6 @@ func (p *Page) column(step int, s page.Snapshot) []page.Effect {
 		p.composer.VimMotion(key, max(step, -step))
 		return nil
 	}
-	turns := p.filteredTurns(s)
-	if len(turns) == 0 {
-		return nil
-	}
-	rec := turns[clamp(p.cursor, len(turns))]
 	if rec.Kind == "turn" {
 		if _, status, ok := p.pageTurn(rec, step, s); ok {
 			return []page.Effect{page.Status{Text: status}}
@@ -299,6 +357,18 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	}
 
 	switch c.Name {
+	case "side_focus":
+		return p.moveSideFocus(c.N, s)
+	case "side_focus_cycle":
+		return p.cycleSideFocus(s)
+	case "side_attach":
+		return p.attachSidePane(s)
+	case "side_promote":
+		return p.promoteSidePane(s)
+	case "side_cycle_child":
+		return p.cycleSideChild(c.N, s)
+	case "side_spawn":
+		return p.spawnSideShell(s)
 	case "pick_task":
 		return []page.Effect{page.PickTask{}}
 	case "expand":
@@ -326,6 +396,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.cursor = 0
 		p.scroll = 0
 		p.signalsView = false
+		p.resetSideFocus()
 	case "cycle_view":
 		f := p.Facts(s)
 		if f.HasFocused {
@@ -371,6 +442,7 @@ func (p *Page) applyFilter(name string, s page.Snapshot) {
 	p.cursor = 0
 	p.scroll = 0
 	p.viewBottom = 0
+	p.resetSideFocus()
 	if p.lastW >= 30 && p.lastH >= 12 {
 		p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
 	}
@@ -384,6 +456,7 @@ func (p *Page) focusPane(paneID string, s page.Snapshot) {
 	p.liveOnly = false
 	p.liveInit = true
 	p.taskOnly = false
+	p.resetSideFocus()
 	turns := p.filteredTurns(s)
 	for i, tr := range turns {
 		if tr.StringProp("paneId") == paneID {

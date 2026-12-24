@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
@@ -33,8 +34,8 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	p.drawStrip(c, s)
 	body := render.Rect{X: r.X, Y: r.Y + 1, W: w, H: r.H - 1}
-	panes := s.Workspace(p.task)
-	layout := s.PaneLayout()
+	panes := p.workspacePanes(s)
+	layout := p.effectiveLayout(s)
 	if len(panes) == 0 {
 		p.drawEmptySlot(c, body, true, true)
 		if side > 0 {
@@ -146,6 +147,9 @@ func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
 		label = "◆ " + s.TaskTitle(p.task)
 	}
 	x := c.Screen.DrawBadge(r.X+2, r.Y, r.X+r.W-2, "WORKSPACE: "+label, pal.Bg, pal.Cyan, true) + 2
+	if sc, ok := page.ActiveScope(s); ok {
+		x = drawScopeBadge(c.Screen, x, r.Y, r.X+r.W-2, sc, pal) + 2
+	}
 	if p.zoomed {
 		x = c.Screen.DrawBadge(x, r.Y, r.X+r.W-2, "ZOOMED (z)", pal.Bg, pal.Amber, true) + 2
 	}
@@ -306,7 +310,7 @@ func artifactRows(task, h int) (heading, first int) {
 
 func (p *Page) drawArtifacts(c page.Canvas, r render.Rect, pane page.Pane, task int, s page.Snapshot) {
 	pal, x, w, bottom := c.Palette, r.X+2, r.W-3, r.Y+r.H-1
-	arts := s.Artifacts(pane.Record.ID, pane.Task)
+	arts := p.paneArtifacts(pane, s)
 	heading, first := artifactRows(task, r.H)
 	headingY, y := r.Y+heading, r.Y+first
 	if headingY < bottom {
@@ -348,4 +352,27 @@ func (p *Page) drawArtifacts(c page.Canvas, r render.Rect, pane page.Pane, task 
 		rendered++
 	}
 	c.Screen.DrawScrollBadge(r.X+r.W-1, headingY, start, rendered, len(arts), pal, pal.Surface)
+}
+
+func scopeChipColor(sc domain.ScopeSpec, pal render.Palette) vt.Color {
+	col := pal.SemanticColor(sc.Color)
+	if sc.Color == "" || col == pal.TextDim || col == pal.Focus || col == pal.FocusBg {
+		col = pal.Violet
+	}
+	if col == pal.Focus || col == pal.FocusBg {
+		col = pal.Cyan
+	}
+	return col
+}
+
+func drawScopeBadge(scr *render.Screen, x, y, maxX int, sc domain.ScopeSpec, pal render.Palette) int {
+	icon := sc.Icon
+	if icon == "" {
+		icon = domain.DefaultScopeIcon
+	}
+	title := render.Truncate(sc.Title, 20)
+	if title == "" {
+		title = sc.ID
+	}
+	return scr.DrawBadge(x, y, maxX, icon+" "+title, pal.Bg, scopeChipColor(sc, pal), true)
 }

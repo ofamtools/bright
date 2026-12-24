@@ -5,12 +5,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,6 +99,10 @@ func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, err
 // RunForTask executes a reusable pipeline template against a specific task (optional).
 // When taskID is supplied, the task's title, cwd, notes, and subtask tree are bound to the run.
 func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (domain.Record, error) {
+	// Guard against recursive pipeline self-invocation before creating a new run record.
+	if _, err := EnterCall(ctx, "pipeline:"+pipelineID, DefaultMaxCallDepth); err != nil {
+		return domain.Record{}, err
+	}
 	pipeRec, err := e.store.Get(ctx, domain.Ref{Kind: "pipeline", ID: pipelineID})
 	if err != nil {
 		return domain.Record{}, fmt.Errorf("load pipeline %s: %w", pipelineID, err)
@@ -201,99 +203,120 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		"manifestPath": manifestPath,
 	})
 
-	lastOutput := ""
 	prevOutputPath := ""
 	finalStatus := "passed"
 	finalSummary := fmt.Sprintf("Completed all %d steps.", len(steps))
+	var stepStarted time.Time
 
-	for i, step := range steps {
+	_, seqErr := RunSequence(runCtx, steps, SequenceOptions{
+		CallerID: "pipeline:" + pipelineID,
+		Scope: Scope{
+			Args: map[string]any{
+				"pipelineId": pipelineID,
+				"taskId":     taskID,
+				"runId":      runRec.ID,
+				"cwd":        cwd,
+			},
+			Task:   taskSnap,
+			Record: pipeRec,
+		},
+		BeforeStep: func(_ context.Context, i int, step StepSpec, sc *Scope) {
+			manifest = refreshManifest(ctx, e.store, manifest, cwd)
+			manifest.Steps[i].Status = "running"
+			manifestPath = WriteManifest(artifactsDir, manifest)
+
+			stepStarted = time.Now()
+			logs[i].Status = "running"
+			e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
+
+			if manifest.Task != nil {
+				sc.Task = manifest.Task
+			}
+			sc.Legacy = pipelineLegacyVars(manifest, pipeRec.Title(), sc.LastOutput, manifestPath, prevOutputPath)
+		},
+		ExecStep: func(stepCtx context.Context, i int, expanded StepSpec, sc Scope) (any, string, error) {
+			onProgress := func(stepStatus, paneID, token, summary, output string) {
+				if stepStatus != "" {
+					logs[i].Status = stepStatus
+				}
+				if paneID != "" {
+					logs[i].PaneID = paneID
+				}
+				if token != "" {
+					logs[i].Token = token
+				}
+				logs[i].DurationMs = time.Since(stepStarted).Milliseconds()
+				if output != "" {
+					logs[i].Output = truncate(output, 2000)
+				}
+				runSt := "running"
+				if stepStatus == "needs_input" {
+					runSt = "needs_input"
+				}
+				e.persistRun(ctx, runRec.Ref(), runSt, expanded.Name, summary, logs)
+			}
+			handoff := stepHandoff{
+				stepIndex:      i,
+				manifest:       manifest,
+				manifestPath:   manifestPath,
+				prevOutputPath: prevOutputPath,
+			}
+			return e.executeStep(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
+		},
+		AfterStep: func(_ context.Context, i int, step StepSpec, outcome StepOutcome, stepErr error) {
+			logs[i].DurationMs = outcome.DurationMs
+			logs[i].Output = truncate(outcome.Output, 2000)
+
+			outFile := WriteStepOutput(artifactsDir, i, step.ID, step.Name, outcome.Output)
+			manifest.Steps[i].OutputPath = outFile
+			if sig, serr := e.store.Get(ctx, domain.Ref{Kind: "step_signal", ID: StepSignalID(runRec.ID, step.ID)}); serr == nil {
+				sigArts := ParseArtifactPaths(sig.Props["artifacts"])
+				if len(sigArts) > 0 {
+					manifest.Steps[i].Artifacts = sigArts
+				}
+			}
+			if outFile != "" {
+				_ = RegisterArtifacts(ctx, e.store, runRec.ID, manifest.TaskID, logs[i].PaneID, step.ID, []string{outFile})
+			}
+			manifest.Steps[i].Summary = truncate(strings.TrimSpace(outcome.Output), 500)
+			manifest = refreshManifest(ctx, e.store, manifest, cwd)
+
+			if runCtx.Err() != nil {
+				logs[i].Status = "cancelled"
+				manifest.Steps[i].Status = "cancelled"
+				WriteManifest(artifactsDir, manifest)
+				finalStatus = "cancelled"
+				finalSummary = "Cancelled during " + step.Name
+				e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
+				return
+			}
+			if stepErr != nil {
+				logs[i].Status = "failed"
+				manifest.Steps[i].Status = "failed"
+				WriteManifest(artifactsDir, manifest)
+				if logs[i].Output == "" {
+					logs[i].Output = stepErr.Error()
+				}
+				finalStatus = "failed"
+				finalSummary = fmt.Sprintf("Failed at %s: %v", step.Name, stepErr)
+				e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
+				return
+			}
+			logs[i].Status = "passed"
+			manifest.Steps[i].Status = "passed"
+			WriteManifest(artifactsDir, manifest)
+			prevOutputPath = outFile
+			e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Passed "+step.Name, logs)
+		},
+	})
+	if seqErr != nil && finalStatus == "passed" {
 		if runCtx.Err() != nil {
 			finalStatus = "cancelled"
-			finalSummary = "Cancelled before " + step.Name
-			break
-		}
-		manifest = refreshManifest(ctx, e.store, manifest, cwd)
-		manifest.Steps[i].Status = "running"
-		manifestPath = WriteManifest(artifactsDir, manifest)
-
-		started := time.Now()
-		logs[i].Status = "running"
-
-		e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
-
-		onProgress := func(stepStatus, paneID, token, summary, output string) {
-			if stepStatus != "" {
-				logs[i].Status = stepStatus
-			}
-			if paneID != "" {
-				logs[i].PaneID = paneID
-			}
-			if token != "" {
-				logs[i].Token = token
-			}
-			logs[i].DurationMs = time.Since(started).Milliseconds()
-			if output != "" {
-				logs[i].Output = truncate(output, 2000)
-			}
-			runSt := "running"
-			if stepStatus == "needs_input" {
-				runSt = "needs_input"
-			}
-			e.persistRun(ctx, runRec.Ref(), runSt, step.Name, summary, logs)
-		}
-
-		handoff := stepHandoff{
-			stepIndex:      i,
-			manifest:       manifest,
-			manifestPath:   manifestPath,
-			prevOutputPath: prevOutputPath,
-		}
-		out, stepErr := e.executeStep(runCtx, step, pipeRec.Title(), lastOutput, handoff, advanceCh, onProgress)
-		logs[i].DurationMs = time.Since(started).Milliseconds()
-		logs[i].Output = truncate(out, 2000)
-
-		// Persist step output to disk and collect any newly reported artifacts!
-		outFile := WriteStepOutput(artifactsDir, i, step.ID, step.Name, out)
-		manifest.Steps[i].OutputPath = outFile
-		if sig, serr := e.store.Get(ctx, domain.Ref{Kind: "step_signal", ID: StepSignalID(runRec.ID, step.ID)}); serr == nil {
-			sigArts := ParseArtifactPaths(sig.Props["artifacts"])
-			if len(sigArts) > 0 {
-				manifest.Steps[i].Artifacts = sigArts
-			}
-		}
-		if outFile != "" {
-			_ = RegisterArtifacts(ctx, e.store, runRec.ID, manifest.TaskID, logs[i].PaneID, step.ID, []string{outFile})
-		}
-		manifest.Steps[i].Summary = truncate(strings.TrimSpace(out), 500)
-		manifest = refreshManifest(ctx, e.store, manifest, cwd)
-
-		if runCtx.Err() != nil {
-			logs[i].Status = "cancelled"
-			manifest.Steps[i].Status = "cancelled"
-			WriteManifest(artifactsDir, manifest)
-			finalStatus = "cancelled"
-			finalSummary = "Cancelled during " + step.Name
-			e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
-			break
-		}
-		if stepErr != nil {
-			logs[i].Status = "failed"
-			manifest.Steps[i].Status = "failed"
-			WriteManifest(artifactsDir, manifest)
-			if logs[i].Output == "" {
-				logs[i].Output = stepErr.Error()
-			}
+			finalSummary = "Cancelled"
+		} else {
 			finalStatus = "failed"
-			finalSummary = fmt.Sprintf("Failed at %s: %v", step.Name, stepErr)
-			e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
-			break
+			finalSummary = seqErr.Error()
 		}
-		logs[i].Status = "passed"
-		manifest.Steps[i].Status = "passed"
-		WriteManifest(artifactsDir, manifest)
-		lastOutput = out
-		prevOutputPath = outFile
-		e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Passed "+step.Name, logs)
 	}
 
 	updatedRun, err := e.store.Patch(ctx, runRec.Ref(), map[string]any{
@@ -391,23 +414,9 @@ type stepHandoff struct {
 	prevOutputPath string
 }
 
-func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (string, error) {
+func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
 	m := handoff.manifest
 	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
-	t := m.Task
-	if t == nil {
-		t = &TaskManifest{}
-	}
-	expandText := strings.NewReplacer(
-		"{{lastOutput}}", lastOutput, "{{taskId}}", taskID, "{{taskTitle}}", m.TaskTitle,
-		"{{projectId}}", m.ProjectID, "{{projectTitle}}", m.ProjectTitle,
-		"{{pipelineTitle}}", pipeTitle, "{{artifactsDir}}", m.ArtifactsDir,
-		"{{manifestPath}}", handoff.manifestPath, "{{prevOutputPath}}", handoff.prevOutputPath,
-		"{{artifactPaths}}", strings.Join(m.AllArtifacts, "\n"), "{{worktreePath}}", m.WorktreePath,
-		"{{branch}}", m.Branch, "{{taskStatus}}", t.Status, "{{taskPriority}}", t.Priority,
-		"{{taskNotes}}", t.Notes, "{{taskCwd}}", domain.ResolveCwd(t.Cwd), "{{taskTags}}", strings.Join(t.Tags, ", "),
-		"{{taskParentId}}", t.ParentID, "{{taskParentTitle}}", t.ParentTitle,
-	).Replace
 	stepOutTarget := filepath.Join(m.ArtifactsDir, fmt.Sprintf("%02d-%s.md", handoff.stepIndex+1, slugify(step.Name)))
 	baseEnv := []string{
 		"BRIGHT_PIPELINE_ID=" + pipelineID,
@@ -439,9 +448,9 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 
 	switch strings.ToLower(step.Kind) {
 	case "shell":
-		cmd := exec.CommandContext(ctx, "sh", "-c", expandText(step.Command))
+		cmd := exec.CommandContext(ctx, "sh", "-c", step.Command)
 		if err := domain.CheckCwd(cwd); err != nil {
-			return "", err
+			return "", "", err
 		}
 		cmd.Dir = cwd
 		cmd.Env = append(os.Environ(), baseEnv...)
@@ -449,45 +458,41 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 		cmd.Stdout = &buf
 		cmd.Stderr = &buf
 		err := cmd.Run()
-		return strings.TrimSpace(buf.String()), err
+		out := strings.TrimSpace(buf.String())
+		return out, out, err
 
 	case "gate":
 		want := strings.TrimSpace(step.Expect)
 		if want == "" || strings.EqualFold(want, "APPROVE") {
 			// Interactive approval / QA checklist gate: block serially until approved or cancelled.
 			if onProgress != nil {
-				onProgress("needs_input", "", "", "Waiting for QA approval — press a (approve) or x (cancel)", expandText(step.Prompt))
+				onProgress("needs_input", "", "", "Waiting for QA approval — press a (approve) or x (cancel)", step.Prompt)
 			}
 			select {
 			case note := <-advanceCh:
 				if strings.TrimSpace(note) == "" {
-					return "Approved by reviewer", nil
+					return "Approved by reviewer", "Approved by reviewer", nil
 				}
-				return "Approved: " + note, nil
+				msg := "Approved: " + note
+				return msg, msg, nil
 			case <-ctx.Done():
-				return "Gate cancelled", ctx.Err()
+				return "Gate cancelled", "Gate cancelled", ctx.Err()
 			}
 		}
 		if !strings.Contains(strings.ToLower(lastOutput), strings.ToLower(want)) {
-			return lastOutput, fmt.Errorf("gate failed: expected %q in prior output", want)
+			return lastOutput, lastOutput, fmt.Errorf("gate failed: expected %q in prior output", want)
 		}
-		return fmt.Sprintf("gate matched %q", want), nil
+		msg := fmt.Sprintf("gate matched %q", want)
+		return msg, msg, nil
 
-	case "record":
+	case "record", "action", "verb":
 		e.mu.Lock()
 		inv := e.invoker
 		e.mu.Unlock()
 		if inv == nil {
-			return "", fmt.Errorf("no action invoker wired for record step")
+			return nil, "", fmt.Errorf("no action invoker wired for record step")
 		}
-		expandedArgs := make(map[string]any, len(step.Args)+2)
-		for k, v := range step.Args {
-			if sv, ok := v.(string); ok {
-				expandedArgs[k] = expandText(sv)
-			} else {
-				expandedArgs[k] = v
-			}
-		}
+		expandedArgs := cloneScopeArgs(step.Args)
 		// Automatically supply runId (and cwd when in a registered worktree) to actions that accept them.
 		if _, hasRun := expandedArgs["runId"]; !hasRun && (strings.HasPrefix(step.Action, "pr.") || strings.HasPrefix(step.Action, "worktree.") || strings.HasPrefix(step.Action, "pipeline.")) {
 			expandedArgs["runId"] = runID
@@ -497,10 +502,9 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 		}
 		res, err := inv(ctx, step.Action, expandedArgs)
 		if err != nil {
-			return "", err
+			return nil, "", err
 		}
-		b, _ := json.Marshal(res)
-		return string(b), nil
+		return res, stringifyStepData(res), nil
 
 	case "agent":
 		harness := step.Harness
@@ -508,7 +512,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 			harness = e.store.DefaultHarness(ctx)
 		}
 		stepToken := newStepToken()
-		prompt := expandText(step.Prompt)
+		prompt := step.Prompt
 		if m.ProjectID != "" {
 			prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
 				m.ProjectTitle, m.ProjectID, m.ProjectID, prompt)
@@ -530,7 +534,8 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 		)
 
 		if e.mux == nil {
-			return "agent step queued (headless): " + prompt, nil
+			msg := "agent step queued (headless): " + prompt
+			return msg, msg, nil
 		}
 		env := append(append([]string(nil), baseEnv...), "BRIGHT_STEP_TOKEN="+stepToken)
 		var hSpec *mux.HarnessSpec
@@ -557,7 +562,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 			Env:           env,
 		})
 		if err != nil {
-			return "", err
+			return nil, "", err
 		}
 		paneProps := map[string]any{
 			"title":      info.Title,
@@ -584,10 +589,11 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 		if onProgress != nil {
 			onProgress("running", info.ID, stepToken, fmt.Sprintf("Running %s in %s — waiting for MCP pipeline.complete_step (v pane · a advance · x cancel)", harness, info.ID), fmt.Sprintf("Spawned %s pane %s (run=%s step=%s)...", harness, info.ID, runID, step.ID))
 		}
-		return e.waitForAgentStep(ctx, runID, step.ID, info.ID, stepToken, harness, advanceCh, onProgress)
+		out, err := e.waitForAgentStep(ctx, runID, step.ID, info.ID, stepToken, harness, advanceCh, onProgress)
+		return out, out, err
 
 	default:
-		return "", fmt.Errorf("unknown step kind %q", step.Kind)
+		return nil, "", fmt.Errorf("unknown step kind %q", step.Kind)
 	}
 }
 
@@ -761,162 +767,6 @@ func (e *Engine) persistRun(ctx context.Context, ref domain.Ref, status, curStep
 		"summary":     summary,
 		"stepLogs":    logs,
 	})
-}
-
-// LoadSteps prefers first-class `kind="step"` records belonging to pipeRec (sorted by `order`),
-// falling back to the embedded `steps` JSON array when no standalone step records exist.
-// LoadStepRecords resolves the ordered step records attached to pipeRec via many-to-many
-// `has_step` relations (ordered by edge `meta.order`), falling back to legacy `pipelineId`
-// links only if no `has_step` relations exist yet.
-func LoadStepRecords(ctx context.Context, st *store.Store, pipeRec domain.Record) ([]domain.Record, error) {
-	if st == nil {
-		return nil, nil
-	}
-	rels, err := st.Related(ctx, pipeRec.Ref(), "has_step")
-	if err == nil {
-		type orderedStep struct {
-			rec   domain.Record
-			order int
-		}
-		var attached []orderedStep
-		seen := map[string]bool{}
-		for _, rel := range rels {
-			if rel.From != pipeRec.Ref() || rel.To.Kind != "step" || seen[rel.To.ID] {
-				continue
-			}
-			rec, gerr := st.Get(ctx, rel.To)
-			if gerr != nil {
-				continue
-			}
-			seen[rel.To.ID] = true
-			ord := RelationOrder(rel.Meta, rec.IntProp("order"))
-			attached = append(attached, orderedStep{rec: rec, order: ord})
-		}
-		if len(attached) > 0 {
-			sort.SliceStable(attached, func(i, j int) bool {
-				if attached[i].order != attached[j].order {
-					return attached[i].order < attached[j].order
-				}
-				return attached[i].rec.ID < attached[j].rec.ID
-			})
-			out := make([]domain.Record, len(attached))
-			for i, item := range attached {
-				out[i] = item.rec
-			}
-			return out, nil
-		}
-	}
-
-	// Legacy 1:N fallback for records/tests that set step.pipelineId directly.
-	recs, err := st.List(ctx, domain.Query{
-		Kind:    "step",
-		Filters: map[string]string{"pipelineId": pipeRec.ID},
-	})
-	if err != nil {
-		return nil, err
-	}
-	sort.SliceStable(recs, func(i, j int) bool {
-		oi, oj := recs[i].IntProp("order"), recs[j].IntProp("order")
-		if oi != oj {
-			return oi < oj
-		}
-		return recs[i].ID < recs[j].ID
-	})
-	return recs, nil
-}
-
-// RelationOrder resolves step order from a pipeline edge.
-func RelationOrder(meta map[string]any, fallback int) int {
-	if meta != nil {
-		switch v := meta["order"].(type) {
-		case int:
-			if v > 0 {
-				return v
-			}
-		case int64:
-			if v > 0 {
-				return int(v)
-			}
-		case float64:
-			if v > 0 {
-				return int(v)
-			}
-		}
-	}
-	return fallback
-}
-
-func LoadSteps(ctx context.Context, st *store.Store, pipeRec domain.Record) []StepSpec {
-	if st != nil {
-		recs, err := LoadStepRecords(ctx, st, pipeRec)
-		if err == nil && len(recs) > 0 {
-			return StepSpecs(recs)
-		}
-	}
-	return ParseSteps(pipeRec)
-}
-
-// StepSpecs converts ordered step records to executable specs.
-func StepSpecs(recs []domain.Record) []StepSpec {
-	out := make([]StepSpec, 0, len(recs))
-	for _, rec := range recs {
-		name := rec.StringProp("name")
-		if name == "" {
-			name = rec.Title()
-		}
-		kind := rec.StringProp("stepKind")
-		if kind == "" {
-			kind = "agent"
-		}
-		var stepArgs map[string]any
-		if rawArgs, ok := rec.Props["args"]; ok && rawArgs != nil {
-			if b, err := json.Marshal(rawArgs); err == nil {
-				_ = json.Unmarshal(b, &stepArgs)
-			}
-		}
-		out = append(out, StepSpec{
-			ID:      rec.ID,
-			Name:    name,
-			Kind:    kind,
-			Command: rec.StringProp("command"),
-			Expect:  rec.StringProp("expect"),
-			Harness: rec.StringProp("harness"),
-			Prompt:  rec.StringProp("prompt"),
-			Action:  rec.StringProp("action"),
-			Args:    stepArgs,
-		})
-	}
-	return out
-}
-
-// ParseSteps decodes a pipeline record's `steps` property into typed StepSpecs.
-func ParseSteps(rec domain.Record) []StepSpec {
-	raw, ok := rec.Props["steps"]
-	if !ok || raw == nil {
-		return nil
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return nil
-	}
-	var out []StepSpec
-	_ = json.Unmarshal(b, &out)
-	return out
-}
-
-// ParseStepLogs decodes a run record's `stepLogs` property into StepResults.
-func ParseStepLogs(rec domain.Record) []StepResult {
-	raw, ok := rec.Props["stepLogs"]
-	if !ok || raw == nil {
-		return nil
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return nil
-	}
-	var out []StepResult
-	_ = json.Unmarshal(b, &out)
-	return out
 }
 
 func firstStepName(steps []StepSpec) string {

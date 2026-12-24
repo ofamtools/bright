@@ -102,7 +102,7 @@ func (l hubList) viewRange(start, avail int) (int, int) {
 
 // draw paints the lines from start on in area, with the inset below the focused row, and
 // returns how many it painted. active shows the focus.
-func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active bool) int {
+func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active bool, matcher domain.FilterMatcher, highlight bool) int {
 	pal, maxX := c.Palette, area.X+area.W
 	n := max(0, min(area.H, len(l.lines)-start))
 	focused, _ := l.focused()
@@ -116,7 +116,7 @@ func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active
 			c.Screen.FillRect(render.Rect{X: area.X - 1, Y: y, W: area.W + 1, H: 1}, ' ', pal.Text, bg, 0)
 			c.Screen.DrawText(area.X-1, y, 1, "▌", pal.Focus, bg, vt.AttrBold)
 		}
-		drawHubLine(c, ln, l.columns, area.X, y, maxX, bg)
+		drawHubLine(c, ln, l.columns, area.X, y, maxX, bg, matcher, highlight)
 	}
 	return n
 }
@@ -303,6 +303,11 @@ func (p *Page) settleHub(r render.Rect, t domain.Record, groups hubGroups, s pag
 	if !ok {
 		return
 	}
+	if p.hubTab == threadTab && threadCardsEnabled(s) {
+		cards, _ := p.buildThreadCardList(t.ID, lay.w, groups[threadTab-1], render.Palette{}, s)
+		p.hubScrolls[p.scrollKey(t.ID)] = cards.scroll(p.hubScrolls[p.scrollKey(t.ID)], lay.avail)
+		return
+	}
 	list := p.buildHubList(t.ID, lay.w, lay.avail, groups, render.Palette{}, s)
 	p.hubScrolls[p.scrollKey(t.ID)] = list.scroll(p.hubScrolls[p.scrollKey(t.ID)], lay.avail)
 }
@@ -329,6 +334,11 @@ func (p *Page) hubViewRange(t domain.Record, groups hubGroups, n int, s page.Sna
 	lay, ok := p.hubMetrics(r, t, bottomPages, s)
 	if !ok {
 		return 0, n - 1
+	}
+	if p.hubTab == threadTab && threadCardsEnabled(s) {
+		cards, _ := p.buildThreadCardList(t.ID, lay.w, groups[threadTab-1], render.Palette{}, s)
+		start := cards.scroll(p.hubScrolls[p.scrollKey(t.ID)], lay.avail)
+		return cards.viewRange(start, lay.avail)
 	}
 	hl := p.buildHubList(t.ID, lay.w, lay.avail, groups, render.Palette{}, s)
 	start := hl.scroll(p.hubScrolls[p.scrollKey(t.ID)], lay.avail)

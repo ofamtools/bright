@@ -646,6 +646,16 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		}
 		return okResp(map[string]any{"delivered": delivered, "count": len(p.Keys)})
 
+	case "agent.hook", "agent.event":
+		ev, err := signals.ParseHookPayload(req.Params)
+		if err != nil {
+			return errResp(err)
+		}
+		res := s.signals.IngestHook(context.Background(), ev)
+		s.broadcast(pushEvent{Event: "store"})
+		s.broadcast(pushEvent{Event: "panes", PaneID: res.PaneID, Panes: s.mux.List()})
+		return okResp(res)
+
 	default:
 		return errResp(fmt.Errorf("unknown daemon method %q", req.Method))
 	}
@@ -691,8 +701,13 @@ func (s *Server) flushPanesToStore() {
 	for _, info := range s.mux.List() {
 		props := s.paneRuntimeProps(ctx, info)
 		if plainText, err := s.mux.SnapshotText(info.ID); err == nil {
-			if tail := trimLastLines(plainText, 24); tail != "" {
-				props["lastOutput"] = tail
+			if tail := signals.CleanTerminalCapture(plainText, 24); tail != "" {
+				// Preserve structured hook lastOutput if already captured by a hook.
+				if existing, gerr := s.store.Get(ctx, domain.Ref{Kind: "pane", ID: info.ID}); gerr != nil ||
+					existing.StringProp("captureSource") != "hook" ||
+					strings.TrimSpace(existing.StringProp("lastOutput")) == "" {
+					props["lastOutput"] = tail
+				}
 			}
 		}
 		_, _ = s.store.Upsert(ctx, "pane", info.ID, props)
@@ -704,33 +719,35 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		return
 	}
 	ctx := context.Background()
-	_, _ = s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
+	paneRec, _ := s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
+	taskID := strings.TrimSpace(info.TaskID)
+	if taskID == "" {
+		taskID = strings.TrimSpace(paneRec.StringProp("taskId"))
+	}
 
 	newest, _ := s.store.SettleTurns(ctx, info.ID)
 	if tr, ok := newest[info.ID]; ok {
-		tail := trimLastLines(plainText, 12)
-		patch := map[string]any{"status": domain.TurnStatus(tr.StringProp("status"), info.Status, info.ExitCode)}
-		if tail != "" {
-			patch["response"] = tail
+		curStatus := tr.StringProp("status")
+		hasHookCapture := tr.StringProp("captureSource") == "hook" &&
+			(strings.TrimSpace(tr.StringProp("response")) != "" || strings.TrimSpace(tr.StringProp("summary")) != "")
+		nextStatus := domain.TurnStatus(curStatus, info.Status, info.ExitCode)
+		if hasHookCapture && s.signals != nil && s.signals.HasRecentHook(info.ID, 5*time.Second) &&
+			(curStatus == "done" || curStatus == "failed") && info.Status != "exited" {
+			nextStatus = curStatus
+		}
+		patch := map[string]any{"status": nextStatus}
+		// Structured hook captures take precedence over raw VT bottom-of-terminal snapshots.
+		if !hasHookCapture {
+			if cleaned := signals.CleanTerminalCapture(plainText, 12); cleaned != "" {
+				patch["response"] = cleaned
+				patch["captureSource"] = "vt"
+			}
 		}
 		_, _ = s.store.Patch(ctx, tr.Ref(), patch)
 	}
 
 	if s.signals != nil && plainText != "" {
-		s.signals.Scan(ctx, info.ID, info.TaskID, plainText)
+		s.signals.Scan(ctx, info.ID, taskID, plainText)
 	}
 	s.broadcast(pushEvent{Event: "panes", PaneID: info.ID, Panes: s.mux.List()})
-}
-
-func trimLastLines(plain string, maxLines int) string {
-	var lines []string
-	for _, l := range strings.Split(plain, "\n") {
-		if t := strings.TrimSpace(l); t != "" {
-			lines = append(lines, t)
-		}
-	}
-	if len(lines) > maxLines {
-		lines = lines[len(lines)-maxLines:]
-	}
-	return strings.Join(lines, "\n")
 }

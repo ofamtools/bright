@@ -9,11 +9,18 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/picker"
+	"bright/internal/page/show"
 	"bright/internal/store"
 )
 
-// openRecordShow navigates to the Focus-style dynamic Show page for any record.
+// openRecordShow navigates to the Focus-style dynamic Show page for any record,
+// resolving active view overrides -> noun schema default (`showView`/`views["show"]`) -> generic fallback.
 func (a *App) openRecordShow(ref domain.Ref) {
+	a.openRecordShowWithView(ref, "")
+}
+
+// openRecordShowWithView opens ref on Show with an optional explicit active-view override.
+func (a *App) openRecordShowWithView(ref domain.Ref, viewOverride string) {
 	if ref.Kind == "" || ref.ID == "" {
 		return
 	}
@@ -27,7 +34,119 @@ func (a *App) openRecordShow(ref domain.Ref) {
 	if a.tasksModalOpen() {
 		a.closeTasksModal()
 	}
-	a.openHostedPage(pageShow, page.OpenRecord{Ref: ref, From: from})
+
+	ov := strings.TrimSpace(viewOverride)
+	if nounShowView := a.nounShowView(ref.Kind); nounShowView != "" || a.store != nil {
+		a.tell(pageShow, show.SetNounShowView(ref.Kind, nounShowView))
+	}
+	if from != "" {
+		origin, originOverrides := a.activeShowOrigin(from)
+		a.tell(pageShow, show.SetOriginView(origin))
+		a.tell(pageShow, show.SetOriginOverrides(originOverrides))
+		a.tell(pageShow, show.SetViewOverride(ov))
+		a.openHostedPage(pageShow, page.OpenRecord{Ref: ref, From: from})
+		return
+	}
+	a.openHostedPage(pageShow, page.OpenRecord{Ref: ref, From: ""})
+	if ov != "" {
+		a.tell(pageShow, show.SetViewOverride(ov))
+	}
+}
+
+// activeShowOrigin captures the originating view token and any per-noun Show view
+// overrides declared on the active view (such as a custom page's `showViews` or `showView`).
+func (a *App) activeShowOrigin(from string) (string, map[string]string) {
+	switch from {
+	case string(pageCustom):
+		cid := a.activeCustomPageID()
+		if cid == "" {
+			return from, nil
+		}
+		origin := "page:" + cid
+		if a.store == nil {
+			return origin, nil
+		}
+		rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: cid})
+		if !ok {
+			return origin, nil
+		}
+		return origin, pageShowViewOverrides(rec)
+	case string(pageData):
+		if f, ok := a.factsOf(pageData); ok && f.Extra["view"] != "" {
+			return "data:" + f.Extra["view"], nil
+		}
+	}
+	return from, nil
+}
+
+func pageShowViewOverrides(rec domain.Record) map[string]string {
+	var out map[string]string
+	if raw, ok := rec.Props["showViews"].(map[string]any); ok {
+		for k, v := range raw {
+			k = strings.TrimSpace(k)
+			sv := strings.TrimSpace(domain.FormatValue(v))
+			if k != "" && sv != "" {
+				if out == nil {
+					out = map[string]string{}
+				}
+				out[k] = sv
+			}
+		}
+	}
+	if sv := strings.TrimSpace(rec.StringProp("showView")); sv != "" {
+		if out == nil {
+			out = map[string]string{}
+		}
+		if out["*"] == "" {
+			out["*"] = sv
+		}
+	}
+	return out
+}
+
+func (a *App) nounShowView(kind string) string {
+	if a.store == nil || kind == "" {
+		return ""
+	}
+	rec, ok := a.storedRecord(domain.Ref{Kind: "noun", ID: kind})
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(rec.StringProp("showView"))
+}
+
+// resolveRecordShowView resolves which Show view ID draws ref from origin with optional
+// explicit override, honoring ui.noun_default_show_view.
+func (a *App) resolveRecordShowView(ref domain.Ref, origin, viewOverride string) (viewID, source string) {
+	var sc domain.NounSchema
+	for _, item := range a.nounSchemas() {
+		if item.Kind == ref.Kind {
+			sc = item
+			break
+		}
+	}
+	var origins []string
+	if o := strings.TrimSpace(origin); o != "" {
+		origins = append(origins, o)
+		if head, _, ok := strings.Cut(o, ":"); ok && head != "page" {
+			origins = append(origins, head)
+		}
+	}
+	var originOverrides map[string]string
+	if cid, ok := strings.CutPrefix(strings.TrimSpace(origin), "page:"); ok && cid != "" && a.store != nil {
+		if rec, found := a.storedRecord(domain.Ref{Kind: "page", ID: cid}); found {
+			originOverrides = pageShowViewOverrides(rec)
+		}
+	}
+	return show.ResolveView(
+		ref.Kind,
+		sc,
+		a.nounShowView(ref.Kind),
+		origins,
+		viewOverride,
+		originOverrides,
+		a.settingBool(show.SettingNounDefaultShowView, true),
+	)
 }
 
 func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {

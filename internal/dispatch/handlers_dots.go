@@ -3,9 +3,34 @@ package dispatch
 import (
 	"context"
 	"fmt"
+	"strings"
+	"unicode"
 
 	"bright/internal/domain"
 )
+
+func filterExcludedDots(dots []domain.DotSpec, raw string) []domain.DotSpec {
+	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	if len(parts) == 0 {
+		return dots
+	}
+	excluded := make(map[string]bool, len(parts))
+	for _, p := range parts {
+		if k := strings.ToLower(strings.TrimSpace(p)); k != "" {
+			excluded[k] = true
+		}
+	}
+	if len(excluded) == 0 {
+		return dots
+	}
+	out := make([]domain.DotSpec, 0, len(dots))
+	for _, d := range dots {
+		if !excluded[strings.ToLower(strings.TrimSpace(d.Kind))] {
+			out = append(out, d)
+		}
+	}
+	return out
+}
 
 func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -38,6 +63,9 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 		dots, err := d.store.ResolveDots(ctx, ref, domain.ParseDotProps(props.StringProp("value")))
 		if err != nil {
 			return Result{}, fmt.Errorf("resolve dots for %s: %w", ref, err)
+		}
+		if excl, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.dot_excluded_kinds"}); err == nil {
+			dots = filterExcludedDots(dots, excl.StringProp("value"))
 		}
 		res.Data = map[string]any{"owner": ref, "style": style, "dots": dots, "count": len(dots)}
 		res.Message = fmt.Sprintf("%d linked dots", len(dots))

@@ -10,7 +10,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/list"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/textedit"
 )
@@ -19,15 +19,17 @@ import (
 type Page struct {
 	b               *board
 	modal           bool
-	outline         list.List
+	oScroll         outlineScroll
 	view            int
 	todayOnly       bool
 	todayDate       string
 	index           hubMemo
 	hubFocus        bool
+	paneFilterFocus bool // directional container focus on Tasks > Threads 'Panes' dropdown
 	hubTab          int
 	hubIdx          int
-	hubAt           domain.Ref      // the record of row hubIdx, which the focus follows
+	hubAt           domain.Ref // the record of row hubIdx, which the focus follows
+	hubSearch       *searchbox.Box
 	hubRect         render.Rect     // last settled Hub rect, for viewport range queries
 	hubExpandedSec  [5]bool         // by hubSection group
 	hubExpandedKind map[string]bool // by artifact/question kind on Overview
@@ -59,6 +61,7 @@ func Specs() (full, modal page.Spec) {
 				hubExpandedKind: map[string]bool{},
 				hubScrolls:      map[string]int{},
 				expanded:        map[domain.Ref]bool{},
+				hubSearch:       searchbox.New(),
 				hubBuf:          textedit.New(""),
 				hubDrafts:       map[string]string{},
 				hubTargets:      map[string]string{},
@@ -117,7 +120,12 @@ func pageKeys() []page.Key {
 		{Name: "tab", Mode: "normal", When: "hubFocus", EndsCount: true, Intent: page.Command{Name: "hub_tab", N: 1}},
 		{Name: "backtab", Mode: "normal", When: "hubFocus", EndsCount: true, Intent: page.Command{Name: "hub_tab", N: -1}},
 		{Name: "enter", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_activate"}},
-		{Name: "space", Mode: "normal", When: "hubFocus", Intent: page.Command{Name: "hub_expand"}},
+		{Name: "space", Mode: "normal", When: "hubFocus && !paneFilterFocus", Intent: page.Command{Name: "hub_expand"}},
+		{Name: "k", Mode: "normal", When: "hubFocus && threads && hubAtTop && !paneFilterFocus && containerFocus && !counting", Intent: page.Command{Name: "focus_pane_filter"}},
+		{Name: "up", Mode: "normal", When: "hubFocus && threads && hubAtTop && !paneFilterFocus && containerFocus && !counting", Intent: page.Command{Name: "focus_pane_filter"}},
+		{Name: "j", Mode: "normal", When: "hubFocus && paneFilterFocus", Intent: page.Command{Name: "leave_pane_filter"}},
+		{Name: "down", Mode: "normal", When: "hubFocus && paneFilterFocus", Intent: page.Command{Name: "leave_pane_filter"}},
+		{Name: "ctrl+r", Mode: "normal", When: "hubFocus && filtering", EndsCount: true, Intent: page.Search{Op: searchbox.OpCycleMode}},
 
 		{Name: "P", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "bound", Arg: "record.toggle_pin"}},
 		{Name: ">", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "next"}},
@@ -202,12 +210,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		vis := p.visible(s)
 		at := p.b.at(len(vis))
 		extra["taskIdx"] = strconv.Itoa(at)
-		extra["scroll"] = strconv.Itoa(p.outline.Top())
+		extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
 		f := page.Facts{Editing: editing, Extra: extra}
 		if editing {
 			f.Caret, f.TextLen = p.b.editCaret()
 		} else {
-			vt, vb := p.outline.ViewRange(len(vis))
+			vt, vb := p.oScroll.viewRange(len(vis))
 			f.Cursor = page.Cursor{
 				At: p.b.rawIdx(), Size: len(vis), Chrome: 6, RowHeight: 1,
 				ViewTop: vt, ViewBottom: vb, HasViewport: true,
@@ -224,7 +232,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	split := p.canSplit(s)
 	hubFocused := p.hubFocus && split
 	extra["taskIdx"] = strconv.Itoa(taskAt)
-	extra["scroll"] = strconv.Itoa(p.outline.Top())
+	extra["scroll"] = strconv.Itoa(p.oScroll.topLine())
 	if split {
 		extra["split"] = "true"
 		switch p.hubTab {
@@ -259,7 +267,27 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 
 	if hubFocused {
-		f.Insets = true
+		paneFilterOn := p.paneFilterFocus && p.canFocusPaneFilter(s)
+		f.Insets = !paneFilterOn
+		if p.hubSearch != nil {
+			f.Search = p.hubSearch.Facts()
+			tkind := p.hubFilterTargetKind()
+			mode := p.hubSearch.ActiveMode(s, tkind)
+			extra["filterTargetKind"] = tkind
+			extra["filterMode"] = mode.ID
+			extra["filterModeLabel"] = mode.Name
+			if strings.TrimSpace(p.hubSearch.Text()) != "" {
+				extra["filtering"] = "true"
+				extra["hubFiltering"] = "true"
+			}
+		}
+		if paneFilterOn {
+			extra["paneFilterFocus"] = "true"
+			extra["hubRegion"] = "pane_filter"
+		}
+		if p.canFocusPaneFilter(s) {
+			extra["containerFocus"] = "true"
+		}
 		if len(vis) > 0 {
 			tk := vis[taskAt]
 			extra["task"] = tk.ID
@@ -267,6 +295,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			sections := p.sections(tk.ID, groups, s)
 			rows := sectionRows(sections)
 			hubAt := clamp(p.hubIdx, len(rows))
+			if hubAt == 0 {
+				extra["hubAtTop"] = "true"
+			}
 			if sec, _, ok := sectionAtWithStart(sections, hubAt); ok && sec.hasPager {
 				extra["paged"] = "true"
 			}
@@ -276,16 +307,17 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 				ViewTop: vt, ViewBottom: vb, HasViewport: true,
 			}
 			f.Focused, f.HasFocused = tk, true
-			if len(rows) > 0 {
+			if len(rows) > 0 && !paneFilterOn {
 				f.Focused = rows[hubAt]
 			}
 		} else {
+			extra["hubAtTop"] = "true"
 			f.Cursor = page.Cursor{At: 0, Size: 0, Chrome: 8, RowHeight: 1, HasViewport: true}
 		}
 		return f
 	}
 
-	vt, vb := p.outline.ViewRange(len(vis))
+	vt, vb := p.oScroll.viewRange(len(vis))
 	f.Cursor = page.Cursor{
 		At: taskAt, Size: len(vis), Chrome: 4, RowHeight: 1,
 		ViewTop: vt, ViewBottom: vb, HasViewport: true,
@@ -303,21 +335,23 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.command(in, s)
 	case page.Select:
 		if !p.modal && p.hubFocused(s) {
+			p.paneFilterFocus = false
 			tk, _ := p.hubTask(s)
 			rows := p.hubRows(tk, s)
 			p.focusHubRow(clamp(in.Index, len(rows)))
 			p.followHubRow(rows, s)
 		} else {
-			p.b.selectAt(in.Index, len(p.visible(s)))
+			p.selectOutline(in.Index, s)
 		}
 	case page.JumpRoot:
+		p.paneFilterFocus = false
 		p.jumpRoot(in.Delta, s)
 	case page.Column:
-		if !p.modal {
-			p.hubFocus = in.Step > 0 && p.canSplit(s)
-		}
+		return p.stepHubDirection(in.Step, s)
 	case page.Window:
-		return p.window(in.Step, s)
+		return p.stepHubDirection(in.Step, s)
+	case page.Search:
+		return p.searchHub(in, s)
 	case page.Show:
 		p.show(in.Record, s)
 	case page.Type:
@@ -330,18 +364,6 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.created(in.Record, s)
 	case page.Finished:
 		return p.finished(in, s)
-	}
-	return nil
-}
-
-func (p *Page) window(step int, s page.Snapshot) []page.Effect {
-	if p.modal {
-		return nil
-	}
-	if step > 0 {
-		p.hubFocus = p.canSplit(s)
-	} else {
-		p.hubFocus = false
 	}
 	return nil
 }
@@ -382,7 +404,26 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	switch c.Name {
 	case "esc":
 		if !p.modal && p.hubFocused(s) {
+			if strings.TrimSpace(p.hubSearchText()) != "" {
+				p.searchHub(page.Search{Op: "clear"}, s)
+				return []page.Effect{page.Status{Text: "Cleared filter"}}
+			}
+			if p.paneFilterFocus {
+				p.paneFilterFocus = false
+				return []page.Effect{page.Status{Text: "Left Panes selector"}}
+			}
 			p.hubFocus = false
+		}
+	case "focus_pane_filter":
+		if p.canFocusPaneFilter(s) {
+			p.hubFocus = true
+			p.paneFilterFocus = true
+			return []page.Effect{page.Status{Text: "Panes selector · enter choose · l/j threads · h tasks · esc leave"}}
+		}
+	case "leave_pane_filter":
+		if p.paneFilterFocus {
+			p.paneFilterFocus = false
+			return []page.Effect{page.Status{Text: "Threads cards · h/k panes · enter/space expand"}}
 		}
 	case "close":
 		effects := p.b.commitEdit()
@@ -396,6 +437,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.b.setRawIdx(c.N)
 	case "focus_hub":
 		p.hubFocus = true
+		p.paneFilterFocus = false
 		p.hubTab = c.N
 		p.focusHubRow(0)
 	case "set_today":
@@ -403,6 +445,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.todayDate = c.Arg
 	case "hub_tab":
 		p.hubTab = cycle(p.hubTab, c.N, len(taskTabs))
+		p.paneFilterFocus = false
 		p.focusHubRow(0)
 	case "hub_activate":
 		return p.activateHubRow(s)
@@ -411,6 +454,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "toggle_today":
 		p.todayOnly = !p.todayOnly
 		p.b.setRawIdx(0)
+		p.oScroll.reset()
 		if p.todayOnly {
 			return []page.Effect{page.Status{Text: "Tasks filtered to Today (" + cmp.Or(p.todayDate, todayISO(s)) + ")"}}
 		}
@@ -568,8 +612,10 @@ func (p *Page) created(rec domain.Record, s page.Snapshot) []page.Effect {
 	if !p.modal && p.view >= 2 {
 		p.view = 0
 	}
+	p.b.startCreated(rec)
 	p.expandAncestors(rec.ID, p.baseTasks(s))
-	return p.b.beginCreated(p.visible(s), rec.ID)
+	p.b.selectCreated(p.visible(s), rec.ID)
+	return []page.Effect{page.Mode{Insert: true}}
 }
 
 func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
@@ -597,6 +643,7 @@ func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) settle(in page.Settle, s page.Snapshot) []page.Effect {
+	p.oScroll.setScrolloff(in.Scrolloff)
 	if p.modal {
 		p.settleModal(in.W, in.H, s)
 		return nil
@@ -604,8 +651,41 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) []page.Effect {
 	return p.settleFull(in.W, in.H, in.Covered, s)
 }
 
+func stickyCallbacks(tasks []domain.Record, spans []outlineSpan, fv taskFoldView, curIdx, avail int, enabled bool) (reserve, pinned func(top int) int) {
+	if !enabled {
+		return nil, nil
+	}
+	reserve = func(top int) int {
+		return stickyReserveCount(tasks, spans, fv, curIdx, top, avail)
+	}
+	pinned = func(top int) int {
+		return len(computeStickyAncestors(tasks, spans, fv, curIdx, top, avail))
+	}
+	return reserve, pinned
+}
+
 func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
 	all := allTasks(s)
+	immuneID := ""
+	if p.b.isEditing() {
+		immuneID = p.b.editingID()
+	}
+	// Insert-mode filter immunity: while editing/creating a task under an active left-tree
+	// filter, keep the edited task and its entire ancestor chain visible until insert exits.
+	if immuneID != "" && strings.TrimSpace(s.Search()) != "" {
+		tree := s.TaskTree()
+		if len(tree) == 0 {
+			tree = all
+		}
+		all = domain.FilterRecordsWithImmunity(
+			tree,
+			tasksLeftMatcher(s),
+			"title",
+			"parentId",
+			domain.FilterImmunity{Editing: true, ActiveID: immuneID},
+		)
+	}
+	all = filterTasksByScope(all, s, immuneID)
 	if p.modal {
 		return all
 	}
@@ -643,6 +723,10 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	split := p.canSplit(s)
 	if !split {
 		p.hubFocus = false
+		p.paneFilterFocus = false
+	}
+	if !p.canFocusPaneFilter(s) {
+		p.paneFilterFocus = false
 	}
 	var effects []page.Effect
 	if p.composing != "" && (!split || len(tasks) == 0 || tasks[curIdx].ID != p.composing) {
@@ -663,27 +747,93 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 		}
 	}
 	if len(tasks) == 0 {
-		p.outline.Reset()
+		p.oScroll.reset()
 		return effects
 	}
 	outlineRect := render.Rect{W: outlineW, H: bodyH}
-	p.outline.Select(curIdx, len(tasks))
-	p.outline.ScrollHeights(len(tasks), bodyH, func(i int, first bool) int {
-		t := tasks[i]
-		selected := i == curIdx && !modalOpen
-		editing := p.b.editingTask(t.ID) && !modalOpen
-		lay := p.layoutOutlineRow(outlineRect, render.Palette{}, t, idx[t.ID], fv, folding, selected, editing)
-		rh := max(1, len(lay.lines))
-		if !first && t.IntProp("level") <= 1 {
-			rh++
-		}
-		if _, hasStrip := p.index.laneStrip(t, s); hasStrip {
-			rh++
-		}
-		if !split && selected {
-			rh += inlineDotRows(t, s)
-		}
-		return rh
-	})
+	spans, total, caretRow := p.measureOutline(outlineRect, tasks, curIdx, idx, fv, folding, split, modalOpen, s)
+	cur := tasks[curIdx]
+	editing := p.b.editingTask(cur.ID) && !modalOpen
+	reserve, pinned := stickyCallbacks(tasks, spans, fv, curIdx, bodyH, tasksStickyAncestors(s) && !modalOpen)
+	p.oScroll.settle(spans, total, curIdx, cur.ID, bodyH, outlineW, editing, caretRow, reserve, pinned)
 	return effects
+}
+
+func (p *Page) selectOutline(target int, s page.Snapshot) {
+	if p.modal {
+		p.selectModalOutline(target, s)
+		return
+	}
+	p.selectFullOutline(target, s)
+}
+
+func (p *Page) selectFullOutline(target int, s page.Snapshot) {
+	idx := p.index.of(s)
+	fv := p.foldView(s)
+	folding := p.foldingEnabled(s)
+	tasks := fv.rows()
+	if len(tasks) == 0 {
+		p.b.selectAt(target, 0)
+		p.oScroll.reset()
+		return
+	}
+	curIdx := p.b.at(len(tasks))
+	split := p.canSplit(s)
+	outlineW, bodyH, ok := p.oScroll.lastSize()
+	if !ok {
+		mw, mh, _ := s.MainSize()
+		outlineW = mw
+		if split {
+			outlineW = max(36, mw*42/100)
+		}
+		bodyH = max(1, mh-1)
+	}
+	if outlineW > 0 && bodyH > 0 {
+		outlineRect := render.Rect{W: outlineW, H: bodyH}
+		spans, total, _ := p.measureOutline(outlineRect, tasks, curIdx, idx, fv, folding, split, false, s)
+		if p.oScroll.trySubScroll(spans, total, curIdx, tasks[curIdx].ID, target, bodyH, outlineW) {
+			return
+		}
+	}
+	nextIdx := clamp(target, len(tasks))
+	p.b.selectAt(nextIdx, len(tasks))
+	if outlineW > 0 && bodyH > 0 {
+		outlineRect := render.Rect{W: outlineW, H: bodyH}
+		spans, total, caretRow := p.measureOutline(outlineRect, tasks, nextIdx, idx, fv, folding, split, false, s)
+		cur := tasks[nextIdx]
+		reserve, pinned := stickyCallbacks(tasks, spans, fv, nextIdx, bodyH, tasksStickyAncestors(s))
+		p.oScroll.settle(spans, total, nextIdx, cur.ID, bodyH, outlineW, p.b.editingTask(cur.ID), caretRow, reserve, pinned)
+	}
+}
+
+func (p *Page) selectModalOutline(target int, s page.Snapshot) {
+	fv := p.foldView(s)
+	folding := p.foldingEnabled(s)
+	tasks := fv.rows()
+	if len(tasks) == 0 {
+		p.b.selectAt(target, 0)
+		p.oScroll.reset()
+		return
+	}
+	curIdx := p.b.at(len(tasks))
+	iw, listAvail, ok := p.oScroll.lastSize()
+	if !ok {
+		mw, mh, _ := s.MainSize()
+		iw = max(12, mw-4)
+		listAvail = max(1, mh-5)
+	}
+	if iw > 0 && listAvail > 0 {
+		spans, total, _ := p.measureModal(iw, tasks, curIdx, fv, folding, s)
+		if p.oScroll.trySubScroll(spans, total, curIdx, tasks[curIdx].ID, target, listAvail, iw) {
+			return
+		}
+	}
+	nextIdx := clamp(target, len(tasks))
+	p.b.selectAt(nextIdx, len(tasks))
+	if iw > 0 && listAvail > 0 {
+		spans, total, caretRow := p.measureModal(iw, tasks, nextIdx, fv, folding, s)
+		cur := tasks[nextIdx]
+		reserve, pinned := stickyCallbacks(tasks, spans, fv, nextIdx, listAvail, tasksStickyAncestors(s))
+		p.oScroll.settle(spans, total, nextIdx, cur.ID, listAvail, iw, p.b.editingTask(cur.ID), caretRow, reserve, pinned)
+	}
 }

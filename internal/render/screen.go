@@ -21,15 +21,21 @@ type Rect struct {
 // Screen is a zero-lag, double-buffered cell framebuffer with minimal run-length
 // ANSI diffing and DEC Mode 2026 synchronized output. Strictly encapsulated.
 type Screen struct {
-	width      int
-	height     int
-	front      []vt.Cell
-	back       []vt.Cell
-	buf        bytes.Buffer
-	fullRedraw bool
-	cursorShow bool
-	cursorX    int
-	cursorY    int
+	width                 int
+	height                int
+	front                 []vt.Cell
+	back                  []vt.Cell
+	buf                   bytes.Buffer
+	fullRedraw            bool
+	cursorShow            bool
+	cursorX               int
+	cursorY               int
+	indicators            []RenderedIndicator
+	capturedIndicators    []RenderedIndicator
+	ownerStack            []indicatorScope
+	recordingPaused       bool
+	compositeDepth        int
+	highlightIndicatorKey string
 }
 
 // NewScreen allocates a double-buffered Screen of dimensions w x h.
@@ -75,6 +81,15 @@ func (s *Screen) BeginFrame(bg vt.Color) {
 		s.back[i] = blank
 	}
 	s.cursorShow = false
+	s.indicators = s.indicators[:0]
+	s.ownerStack = s.ownerStack[:0]
+	s.recordingPaused = false
+	s.compositeDepth = 0
+}
+
+// Clear resets the back buffer and frame-local rendered indicator tracking for a new frame.
+func (s *Screen) Clear(bg vt.Color) {
+	s.BeginFrame(bg)
 }
 
 // SetCursor positions the hardware cursor for text editing or attached terminal passthrough.
@@ -153,6 +168,9 @@ func (s *Screen) DrawText(x, y, maxWidth int, text string, fg, bg vt.Color, attr
 		}
 		cx += rw
 	}
+	if !s.recordingPaused && s.compositeDepth == 0 && cx > x && len(text) > 0 && len(text) <= 20 {
+		s.maybeRecordTextIndicator(x, y, cx-x, text)
+	}
 	return cx
 }
 
@@ -182,7 +200,13 @@ func (s *Screen) DrawBadge(x, y, maxX int, label string, fg, bg vt.Color, bold b
 	if bold {
 		attrs = vt.AttrBold
 	}
-	return s.DrawText(x, y, maxX-x, pill, fg, bg, attrs)
+	s.beginComposite()
+	endX := s.DrawText(x, y, maxX-x, pill, fg, bg, attrs)
+	s.endComposite()
+	if !s.recordingPaused && s.compositeDepth == 0 && endX > x {
+		s.maybeRecordBadgeIndicator(x, y, endX-x, label)
+	}
+	return endX
 }
 
 // DrawBox draws a clean rounded box border around rect r and optionally fills its interior.

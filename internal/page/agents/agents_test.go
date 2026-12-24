@@ -40,6 +40,7 @@ func (w world) Artifacts(paneID, _ string) []domain.Record {
 
 func (w world) PaneLayout() string                     { return w.layout }
 func (w world) Records(string) iter.Seq[domain.Record] { return slices.Values([]domain.Record(nil)) }
+func (w world) Flag(_ string, fallback bool) bool      { return fallback }
 func (w world) TaskTitle(id string) string             { return id }
 func (w world) Starred(domain.Record) bool             { return false }
 func (w world) Style(string) (string, string)          { return "L", "cyan" }

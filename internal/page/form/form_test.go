@@ -18,6 +18,12 @@ type flagSnap struct {
 }
 
 func (f flagSnap) FilterMode() string { return "fuzzy" }
+func (f flagSnap) Style(string) (string, string) {
+	return "◆", "cyan"
+}
+func (f flagSnap) Record(domain.Ref) (domain.Record, bool) {
+	return domain.Record{}, false
+}
 func (f flagSnap) Flag(setting string, fallback bool) bool {
 	if v, ok := f.flags[setting]; ok {
 		return v
@@ -31,7 +37,7 @@ func openForm(ask Ask) (*Page, func(mode string, names ...string) []page.Effect)
 	return p, func(mode string, names ...string) (out []page.Effect) {
 		for _, name := range names {
 			for _, k := range spec.Keys {
-				if k.Name == name && k.Mode == mode {
+				if k.Name == name && k.Mode == mode && k.When != "pasting" {
 					out = append(out, p.Do(k.Intent, nil)...)
 				}
 			}
@@ -191,5 +197,187 @@ func TestFormPageViewport(t *testing.T) {
 	c = p.Facts(nil).Cursor
 	if c.ViewTop != 8 || c.ViewBottom != 12 {
 		t.Fatalf("scrolled form viewport = [%d,%d], want [8,12]", c.ViewTop, c.ViewBottom)
+	}
+}
+
+func screenRow(sc *render.Screen, y, w int) string {
+	var b strings.Builder
+	for x := range w {
+		c := sc.CellAt(x, y)
+		if c.Width == 0 && c.Rune == 0 {
+			continue
+		}
+		b.WriteRune(max(' ', c.Rune))
+	}
+	return b.String()
+}
+
+func findRuneCol(sc *render.Screen, y, w int, target rune) int {
+	for x := range w {
+		if sc.CellAt(x, y).Rune == target {
+			return x
+		}
+	}
+	return -1
+}
+
+func TestFormMultilineDefaultCompactAndExpandModes(t *testing.T) {
+	s := flagSnap{}
+	p, press := openForm(Ask{
+		Record: domain.Record{Kind: "task", ID: "t1", Props: map[string]any{"title": "T1"}},
+		Fields: []Field{
+			{Name: "empty", Label: "Empty", Type: domain.PropString, Value: ""},
+			{Name: "notes", Label: "Notes", Type: domain.PropString, Value: "first line\nsecond line\nthird line"},
+			{Name: "focusNotes", Label: "FocusNotes", Type: domain.PropString, Value: "alpha\nbeta\ngamma", ExpandMode: ExpandFocus},
+			{Name: "alwaysNotes", Label: "AlwaysNotes", Type: domain.PropString, Value: "one\ntwo", ExpandMode: ExpandAlways},
+		},
+	})
+
+	// Empty field starts as 1 compact line both in normal mode and when entering insert mode.
+	if h := p.FieldRowHeight(0, 40, s); h != 1 {
+		t.Fatalf("empty field normal height = %d, want 1", h)
+	}
+	press("normal", "enter")
+	if h := p.FieldRowHeight(0, 40, s); h != 1 {
+		t.Fatalf("empty field insert height = %d, want 1", h)
+	}
+	// Inserting newlines via ui.readline grows the field dynamically, and enter commits with newlines preserved.
+	p.Do(page.Type{Rune: 'A'}, s)
+	p.Do(page.Edit{Op: "newline"}, s)
+	p.Do(page.Type{Rune: 'B'}, s)
+	if h := p.FieldRowHeight(0, 40, s); h != 2 {
+		t.Fatalf("2-line insert height = %d, want 2", h)
+	}
+	eff := press("insert", "enter")
+	want := []page.Effect{page.Result{Value: CommitField{Index: 0, Name: "empty", Value: "A\nB"}}}
+	if !reflect.DeepEqual(eff, want) {
+		t.Fatalf("save multi-line edit gave %+v, want %+v", eff, want)
+	}
+	// After leaving insert mode, default ExpandInsert collapses back to 1 compact line.
+	if h := p.FieldRowHeight(0, 40, s); h != 1 {
+		t.Fatalf("after commit normal height = %d, want 1", h)
+	}
+
+	// Default ExpandInsert: focusing field 1 in normal mode MUST stay 1 compact line!
+	p.Do(page.Select{Index: 1}, s)
+	if h := p.FieldRowHeight(1, 40, s); h != 1 {
+		t.Fatalf("ExpandInsert focused in normal mode height = %d, want 1", h)
+	}
+	// Render and verify compact preview badge `first line… (+2L)` is visible on the collapsed row.
+	sc := render.NewScreen(80, 20)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 80, H: 20}, Palette: render.DefaultPalette(), Live: true}, s)
+	row1 := screenRow(sc, 5, 80)
+	if !strings.Contains(row1, "first line… (+2L)") {
+		t.Fatalf("collapsed focused ExpandInsert row = %q, want compact preview with (+2L)", row1)
+	}
+	// AlwaysNotes (unfocused, index 3) expands to 2 rows even when unfocused.
+	if h := p.FieldRowHeight(3, 40, s); h != 2 {
+		t.Fatalf("ExpandAlways unfocused height = %d, want 2", h)
+	}
+	// FocusNotes (unfocused, index 2) stays 1 line when unfocused.
+	if h := p.FieldRowHeight(2, 40, s); h != 1 {
+		t.Fatalf("ExpandFocus unfocused height = %d, want 1", h)
+	}
+
+	// Entering insert mode on field 1 expands it to 3 rows inline!
+	press("normal", "i")
+	if h := p.FieldRowHeight(1, 40, s); h != 3 {
+		t.Fatalf("ExpandInsert in insert mode height = %d, want 3", h)
+	}
+	press("insert", "esc")
+
+	// Focusing field 2 (ExpandFocus) in normal mode expands it to 3 rows without entering insert mode.
+	p.Do(page.Select{Index: 2}, s)
+	if h := p.FieldRowHeight(2, 40, s); h != 3 {
+		t.Fatalf("ExpandFocus focused in normal mode height = %d, want 3", h)
+	}
+
+	// Global opt-out ui.multiline_compact_fields=false disables compact 1-line collapsing.
+	noCompact := flagSnap{flags: map[string]bool{"ui.multiline_compact_fields": false}}
+	p.Do(page.Select{Index: 1}, noCompact)
+	if h := p.FieldRowHeight(1, 40, noCompact); h != 3 {
+		t.Fatalf("opt-out ui.multiline_compact_fields=false height = %d, want 3", h)
+	}
+}
+
+func TestFormBracketedPasteInsertsNewlineAndNarrowBadgeSurvives(t *testing.T) {
+	spec := Spec(Ask{
+		Fields: []Field{
+			{Name: "body", Label: "Body", Type: domain.PropString, Value: "A very long first line that must truncate cleanly\nsecond\nthird"},
+		},
+	})
+	p := spec.New().(*Page)
+	// Verify bracketed paste keybinding inserts newline rather than saving/closing.
+	p.Do(page.Command{Name: "act:i"}, nil)
+	var pasteIntent page.Intent
+	for _, k := range spec.Keys {
+		if k.Name == "enter" && k.Mode == "insert" && k.When == "pasting" {
+			pasteIntent = k.Intent
+		}
+	}
+	if pasteIntent == nil {
+		t.Fatal("missing pasting enter binding in form keys")
+	}
+	if eff := p.Do(pasteIntent, nil); eff != nil || !p.EditingText() {
+		t.Fatalf("pasting enter should keep editing and insert newline, got eff=%+v editing=%v", eff, p.EditingText())
+	}
+	if !strings.HasSuffix(p.EditText(), "\n") {
+		t.Fatalf("pasting enter did not append newline: %q", p.EditText())
+	}
+	p.Do(page.Command{Name: "stop_edit"}, nil)
+
+	// Narrow render still shows `(+2L)` indicator without clipping it off.
+	sc := render.NewScreen(48, 12)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 48, H: 12}, Palette: render.DefaultPalette(), Live: true}, flagSnap{})
+	row := screenRow(sc, 4, 48)
+	if !strings.Contains(row, "(+2L)") {
+		t.Fatalf("narrow collapsed row lost line-count badge: %q", row)
+	}
+}
+
+func TestFormAttachmentPillsAndOptOut(t *testing.T) {
+	pal := render.DefaultPalette()
+	raw := "Spec @/Users/alice/.local/share/bright/attachments/wireframe.png attached"
+	p, press := openForm(Ask{
+		Record: domain.Record{Kind: "task", ID: "t1", Props: map[string]any{"title": "T1"}},
+		Fields: []Field{
+			{Name: "notes", Label: "Notes", Type: domain.PropString, Value: raw},
+		},
+	})
+	s := flagSnap{}
+
+	// Normal mode collapsed field renders compact pill (non-Focus color).
+	sc := render.NewScreen(90, 20)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 90, H: 20}, Palette: pal, Live: true}, s)
+	row := screenRow(sc, 4, 90)
+	if !strings.Contains(row, "[📎 wireframe.png]") {
+		t.Fatalf("expected compact pill in form row, got %q", row)
+	}
+	pillCol := findRuneCol(sc, 4, 90, '[')
+	cell := sc.CellAt(pillCol, 4)
+	if cell.BG == pal.Focus || cell.BG == pal.FocusBg || cell.FG == pal.Focus {
+		t.Fatalf("form attachment pill must not use Focus color: FG=%v BG=%v", cell.FG, cell.BG)
+	}
+
+	// Enter insert mode, verify pill still renders while CommitField preserves exact verbatim @path.
+	press("normal", "i")
+	scEdit := render.NewScreen(90, 20)
+	p.Draw(page.Canvas{Screen: scEdit, Area: render.Rect{W: 90, H: 20}, Palette: pal, Live: true}, s)
+	if editRow := screenRow(scEdit, 4, 90); !strings.Contains(editRow, "[📎 wireframe.png]") {
+		t.Fatalf("expected compact pill while editing form field, got %q", editRow)
+	}
+	eff := press("insert", "enter")
+	want := []page.Effect{page.Result{Value: CommitField{Index: 0, Name: "notes", Value: raw}}}
+	if !reflect.DeepEqual(eff, want) {
+		t.Fatalf("form commit gave %+v, want %+v", eff, want)
+	}
+
+	// Opt-out ui.attachment_pills=false renders raw @path text.
+	noPills := flagSnap{flags: map[string]bool{"ui.attachment_pills": false}}
+	scRaw := render.NewScreen(120, 20)
+	p.Draw(page.Canvas{Screen: scRaw, Area: render.Rect{W: 120, H: 20}, Palette: pal, Live: true}, noPills)
+	rawRow := screenRow(scRaw, 4, 120)
+	if strings.Contains(rawRow, "[📎") || !strings.Contains(rawRow, "@/Users/alice/") {
+		t.Fatalf("opt-out ui.attachment_pills=false should render raw path, got %q", rawRow)
 	}
 }

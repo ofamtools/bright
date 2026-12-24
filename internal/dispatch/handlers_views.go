@@ -32,7 +32,11 @@ func (d *Dispatcher) useView(ctx context.Context, actionID string, args map[stri
 		views = maps.Clone(have)
 	}
 	views[shape] = id
-	rec, err := d.store.Patch(ctx, noun.Ref(), map[string]any{"views": views})
+	patch := map[string]any{"views": views}
+	if shape == "show" {
+		patch["showView"] = id
+	}
+	rec, err := d.store.Patch(ctx, noun.Ref(), patch)
 	if err != nil {
 		return Result{}, err
 	}

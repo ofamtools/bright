@@ -62,16 +62,20 @@ func (v rowView) lines(r domain.Record) []hubLine {
 
 func stepGlyph(status string, pal render.Palette) (string, vt.Color) {
 	switch status {
-	case "passed", "done", "merged":
-		return "✓ ", pal.Emerald
+	case "passed", "done":
+		return "✓ ", pal.StatusColor(status)
+	case "merged":
+		return "⎇ ", pal.StatusColor("merged")
 	case "running", "working", "active", "waiting":
-		return "● ", pal.Amber
+		return "● ", pal.StatusColor(status)
 	case "review", "gate_api":
-		return "◉ ", pal.Cyan
+		return "◉ ", pal.StatusColor(status)
 	case "failed", "blocked", "cancelled":
-		return "✗ ", pal.Rose
+		return "✗ ", pal.StatusColor(status)
 	case "needs_input":
-		return "◉ ", pal.Amber
+		return "? ", pal.StatusColor("needs_input")
+	case "parked":
+		return "⏸ ", pal.StatusColor("parked")
 	default:
 		return "○ ", pal.Muted
 	}

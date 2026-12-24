@@ -2,19 +2,54 @@ package composer
 
 import (
 	"fmt"
+	"strings"
 
 	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
 
+// ExpandMode controls when the composer expands beyond 1 compact line.
+const (
+	ExpandInsert = "insert" // stay 1 line in normal mode; expand only while Typing (insert mode) (default)
+	ExpandFocus  = "focus"  // stay 1 line when unfocused; expand when focused (normal or insert)
+	ExpandAlways = "always" // expand whenever content spans multiple lines (still 1 line if single-line/empty)
+)
+
 // Info supplies the display labels and mode flags for drawing the composer box.
 type Info struct {
 	Typing       bool
-	Compact      bool // keep to 1 line of text while a reply box is open
+	Focused      bool          // normal-mode focus (used by ExpandFocus)
+	Compact      bool          // keep to 1 line of text while a reply box is open
+	ExpandMode   string        // "insert" (default), "focus", or "always"
+	Snapshot     page.Snapshot // optional; reads ui.multiline_compact_fields (default true)
 	TaskLabel    string
 	TargetLabel  string
 	ProfileLabel string
+}
+
+func compactFieldsEnabled(snap page.Snapshot) bool {
+	if snap == nil {
+		return true
+	}
+	return snap.Flag("ui.multiline_compact_fields", true)
+}
+
+func shouldExpand(info Info) bool {
+	if info.Compact {
+		return false
+	}
+	if !compactFieldsEnabled(info.Snapshot) {
+		return true
+	}
+	switch strings.ToLower(strings.TrimSpace(info.ExpandMode)) {
+	case ExpandAlways:
+		return true
+	case ExpandFocus:
+		return info.Focused || info.Typing
+	default:
+		return info.Typing
+	}
 }
 
 // Height is the box height in terminal rows for contentW columns.
@@ -23,9 +58,15 @@ func (b *Box) Height(contentW int, compact bool) int {
 	return vis + 4
 }
 
-func (b *Box) layout(contentW int, compact bool) (wrapped []string, curRow, curCol, visLines int) {
+// HeightFor is the box height in terminal rows for contentW columns under info's expansion rules.
+func (b *Box) HeightFor(contentW int, info Info) int {
+	_, _, _, vis, _ := b.layoutFor(contentW, info)
+	return vis + 4
+}
+
+func (b *Box) layout(contentW int, compact bool) (wrapped []RichLine, curRow, curCol, visLines int) {
 	textW := max(contentW-4, 16)
-	wrapped, curRow, curCol = render.WrapInput(b.buf.String(), b.buf.Cursor(), textW)
+	wrapped, curRow, curCol = WrapRichInput(b.buf.String(), b.buf.Cursor(), textW, true)
 	visLines = min(6, max(1, len(wrapped)))
 	if compact {
 		visLines = 1
@@ -33,12 +74,60 @@ func (b *Box) layout(contentW int, compact bool) (wrapped []string, curRow, curC
 	return wrapped, curRow, curCol, visLines
 }
 
+func (b *Box) layoutFor(contentW int, info Info) (wrapped []RichLine, curRow, curCol, visLines int, expanded bool) {
+	textW := max(contentW-4, 16)
+	wrapped, curRow, curCol = WrapRichInput(b.buf.String(), b.buf.Cursor(), textW, AttachmentPillsEnabled(info.Snapshot))
+	expanded = shouldExpand(info)
+	if !expanded {
+		return wrapped, curRow, curCol, 1, false
+	}
+	visLines = min(6, max(1, len(wrapped)))
+	return wrapped, curRow, curCol, visLines, true
+}
+
+func compactPreview(text string) (first string, extra int) {
+	norm := strings.ReplaceAll(text, "\r\n", "\n")
+	lines := strings.Split(norm, "\n")
+	if len(lines) <= 1 {
+		return norm, 0
+	}
+	return lines[0], len(lines) - 1
+}
+
+func drawCompactPreview(sc *render.Screen, x, y, w int, first string, extra int, fg, badgeFG, bg vt.Color, attrs vt.Attr) {
+	if w <= 0 {
+		return
+	}
+	if extra <= 0 {
+		sc.DrawTruncated(x, y, w, first, fg, bg, attrs)
+		return
+	}
+	badge := fmt.Sprintf(" (+%dL)", extra)
+	badgeRunes := len([]rune(badge))
+	if w <= badgeRunes {
+		sc.DrawTruncated(x, y, w, strings.TrimSpace(badge), badgeFG, bg, 0)
+		return
+	}
+	firstMax := w - badgeRunes - 1
+	head := "…"
+	if firstMax > 0 && first != "" {
+		runes := []rune(first)
+		if len(runes) > firstMax {
+			head = string(runes[:firstMax]) + "…"
+		} else {
+			head = first + "…"
+		}
+	}
+	nx := sc.DrawText(x, y, w-badgeRunes, head, fg, bg, attrs)
+	sc.DrawText(nx, y, max(0, x+w-nx), badge, badgeFG, bg, 0)
+}
+
 // Draw paints the composer at the top of c.Area and returns the rows it used.
 func (b *Box) Draw(c page.Canvas, info Info) int {
 	r, pal := c.Area, c.Palette
 	compText := b.buf.String()
 	textW := max(r.W-4, 16)
-	wrapped, curRow, curCol, visLines := b.layout(r.W, info.Compact)
+	wrapped, curRow, curCol, visLines, expanded := b.layoutFor(r.W, info)
 
 	compH := visLines + 4 // border top + header row + visLines + pills row + border bottom
 	compRect := render.Rect{X: r.X, Y: r.Y, W: r.W, H: compH}
@@ -54,12 +143,13 @@ func (b *Box) Draw(c page.Canvas, info Info) int {
 	}
 	c.Screen.DrawBox(compRect, borderCol, pal.Surface, true)
 	hx := c.Screen.DrawBadge(r.X+2, r.Y+1, r.X+r.W-2, modeLabel, modeBadgeFG, modeBadgeBG, true) + 1
-	hintText := "enter send · alt+enter newline · ctrl+p history · ctrl+_ undo"
+	hintText := "enter send · shift+enter newline · ctrl+p history · ctrl+_ undo"
 	if compText != "" {
 		hintText = fmt.Sprintf("%d chars · draft auto-saved · %s", len([]rune(compText)), hintText)
 	}
 	c.Screen.DrawTruncated(hx, r.Y+1, r.X+r.W-2-hx, hintText, pal.Muted, pal.Surface, 0)
 
+	pills := AttachmentPillsEnabled(info.Snapshot)
 	scrollRow := 0
 	if curRow >= visLines {
 		scrollRow = curRow - visLines + 1
@@ -69,13 +159,22 @@ func (b *Box) Draw(c page.Canvas, info Info) int {
 		if info.Typing {
 			c.Screen.SetCursor(r.X+2, r.Y+2, true)
 		}
+	} else if !expanded {
+		DrawCompactRichLine(c.Screen, r.X+2, r.Y+2, textW, compText, pal.Text, pal.Muted, pal.Surface, 0, pal, pills)
+		if info.Typing {
+			c.Screen.SetCursor(r.X+2+min(curCol, textW-1), r.Y+2, true)
+		}
 	} else {
 		for row := 0; row < visLines; row++ {
 			idx := scrollRow + row
 			if idx >= len(wrapped) {
 				break
 			}
-			c.Screen.DrawTruncated(r.X+2, r.Y+2+row, textW, wrapped[idx], pal.Text, pal.Surface, 0)
+			if !info.Typing && row == visLines-1 && len(wrapped) > scrollRow+visLines {
+				DrawCompactRichOverflow(c.Screen, r.X+2, r.Y+2+row, textW, wrapped[idx], len(wrapped)-(scrollRow+visLines), pal.Text, pal.Muted, pal.Surface, 0, pal)
+				continue
+			}
+			DrawRichLine(c.Screen, r.X+2, r.Y+2+row, textW, wrapped[idx], pal.Text, pal.Surface, 0, pal)
 		}
 		if info.Typing {
 			screenRow := r.Y + 2 + (curRow - scrollRow)

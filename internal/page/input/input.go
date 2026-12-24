@@ -6,12 +6,24 @@ import (
 	"strings"
 
 	"bright/internal/page"
+	"bright/internal/page/composer"
 	"bright/internal/render"
 	"bright/internal/textedit"
 )
 
+// ExpandMode controls when the editor expands beyond 1 compact line.
+const (
+	ExpandInsert = "insert" // stay 1 line in normal mode; expand in insert mode as text grows (default)
+	ExpandFocus  = "focus"  // expand when focused (normal or insert) as text grows
+	ExpandAlways = "always" // expand whenever content spans multiple lines (still 1 line if single-line/empty)
+)
+
 // Prompt is what to ask. Body and Hint are shown under the title, and Text is there to edit.
-type Prompt struct{ Title, Body, Hint, Text string }
+// ExpandMode controls multi-line expansion ("insert", "focus", or "always"; default "insert").
+type Prompt struct {
+	Title, Body, Hint, Text string
+	ExpandMode              string
+}
 
 // Submitted and Cancelled are the answers. Both close the dialog.
 type (
@@ -43,7 +55,7 @@ func keys() []page.Key {
 	}
 	for _, mode := range []string{"insert", "normal"} {
 		rows = append(rows,
-			page.Key{Name: "enter", Mode: mode, When: "pasting", Intent: command("space")},
+			page.Key{Name: "enter", Mode: mode, When: "pasting", Intent: command("newline")},
 			page.Key{Name: "enter", Mode: mode, When: "!pasting", Intent: command("submit")})
 	}
 	for _, name := range strings.Split("iaAICDxuwbe", "") {
@@ -54,6 +66,60 @@ func keys() []page.Key {
 
 // Title is the first line of the prompt.
 func (p *Page) Title() string { return p.prompt.Title }
+
+// Text returns the verbatim underlying text buffer content.
+func (p *Page) Text() string { return p.text.String() }
+
+// InsertText inserts text at the current cursor position.
+func (p *Page) InsertText(s string) { p.text.InsertText(s) }
+
+// TextAroundCaret returns the text before and after the current cursor position.
+func (p *Page) TextAroundCaret() (before, after string) {
+	runes := []rune(p.text.String())
+	cur := max(0, min(p.text.Cursor(), len(runes)))
+	return string(runes[:cur]), string(runes[cur:])
+}
+
+func (p *Page) expandMode() string {
+	switch strings.ToLower(strings.TrimSpace(p.prompt.ExpandMode)) {
+	case ExpandFocus:
+		return ExpandFocus
+	case ExpandAlways:
+		return ExpandAlways
+	default:
+		return ExpandInsert
+	}
+}
+
+func (p *Page) editorExpanded(snap page.Snapshot) bool {
+	if !compactFieldsEnabled(snap) {
+		return true
+	}
+	switch p.expandMode() {
+	case ExpandAlways, ExpandFocus:
+		return true
+	default:
+		return p.insert
+	}
+}
+
+// EditorHeight returns how many terminal rows the editor box occupies for width columns
+// within at most maxH available rows.
+func (p *Page) EditorHeight(width, maxH int, snap page.Snapshot) int {
+	maxH = max(1, maxH)
+	if !compactFieldsEnabled(snap) {
+		return maxH
+	}
+	if !p.editorExpanded(snap) {
+		return 1
+	}
+	text := p.text.String()
+	if text == "" {
+		return 1
+	}
+	lines, _, _ := composer.WrapRichInput(text, p.text.Cursor(), max(width-2, 12), composer.AttachmentPillsEnabled(snap))
+	return min(maxH, max(1, len(lines)))
+}
 
 // Facts has the context as its list in normal mode, so that row motions scroll it.
 func (p *Page) Facts(page.Snapshot) page.Facts {

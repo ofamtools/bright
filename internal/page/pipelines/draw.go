@@ -261,17 +261,17 @@ func shortStageWord(name string) string {
 func stageCellStyle(st string, pal render.Palette) (string, vt.Color) {
 	switch st {
 	case "passed":
-		return "✓ done", pal.Emerald
+		return "✓ done", pal.StatusColor("passed")
 	case "running":
-		return "● run", pal.Amber
+		return "● run", pal.StatusColor("running")
 	case "needs_input":
-		return "? gate", pal.Focus
+		return "? gate", pal.StatusColor("needs_input")
 	case "queued":
-		return "◷ prep", pal.Cyan
+		return "◷ prep", pal.StatusColor("queued")
 	case "cancelled":
-		return "⊘ stop", pal.Muted
+		return "⊘ stop", pal.StatusColor("cancelled")
 	case "failed":
-		return "✗ fail", pal.Rose
+		return "✗ fail", pal.StatusColor("failed")
 	default:
 		return "· wait", pal.Muted
 	}

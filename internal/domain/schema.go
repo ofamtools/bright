@@ -53,7 +53,9 @@ type NounSchema struct {
 	ParentProp  string         `json:"parentProp,omitempty"`
 	Columns     []string       `json:"columns,omitempty"`
 	Properties  []PropertySpec `json:"properties"`
-	// Views names the view record that draws this noun in each shape, such as "show".
+	// ShowView names the default Show view record for this noun (e.g. "task.show").
+	ShowView string `json:"showView,omitempty"`
+	// Views names the view record that draws this noun in each shape, such as "show" or "show:<origin>".
 	Views map[string]string `json:"views,omitempty"`
 }
 
@@ -125,6 +127,17 @@ func (rec Record) NounSchema() NounSchema {
 	if views, ok := rec.Props["views"]; ok {
 		b, _ := json.Marshal(views)
 		_ = json.Unmarshal(b, &ns.Views)
+	}
+	ns.ShowView = strings.TrimSpace(rec.StringProp("showView"))
+	if ns.Views != nil && strings.TrimSpace(ns.Views["show"]) != "" {
+		if ns.ShowView == "" {
+			ns.ShowView = strings.TrimSpace(ns.Views["show"])
+		}
+	} else if ns.ShowView != "" {
+		if ns.Views == nil {
+			ns.Views = map[string]string{}
+		}
+		ns.Views["show"] = ns.ShowView
 	}
 	ns.LabelProp = ns.EffectiveLabelProp()
 	return ns

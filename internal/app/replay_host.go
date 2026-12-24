@@ -15,6 +15,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
+	"bright/internal/page/questions"
 )
 
 var replayQuestionRe = regexp.MustCompile(`(?i)(should i|would you like|which (?:option|approach)|do you want|please confirm|approve\?|allow\?|continue\?|press enter to|\[y/n\]|\(y/n\))`)
@@ -222,8 +223,7 @@ func (a *App) isReplayPaneAskingQuestion(paneID, captured string, info mux.PaneI
 		if qs, err := a.store.List(context.Background(), domain.Query{Kind: "question", Limit: 50}); err == nil {
 			for _, q := range qs {
 				if q.StringProp("paneId") == paneID &&
-					q.StringProp("direction") == "from_agent" &&
-					q.StringProp("status") == "open" &&
+					questions.CountsAsUnreadDecision(q) &&
 					!q.UpdatedAt.Before(since) {
 					return true
 				}

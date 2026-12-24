@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -69,6 +70,14 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			tx = c.Screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), tLbl, pal.Amber, pal.Surface, 0) + 2
 		}
 	}
+	if sc, hasScope := page.ActiveScope(s); hasScope && !sc.IsEmpty() && tx+4 < maxX {
+		scopeCol := pal.SemanticColor(cmp.Or(sc.Color, domain.DefaultScopeColor))
+		if scopeCol == pal.Focus || scopeCol.IsDefault() {
+			scopeCol = pal.Violet
+		}
+		chip := sc.Icon + " " + render.Truncate(sc.Title, 18)
+		tx = c.Screen.DrawBadge(tx, r.Y, maxX, chip, pal.Bg, scopeCol, true) + 1
+	}
 	if tx+6 < maxX {
 		c.Screen.DrawTruncated(tx, r.Y, maxX-tx, "· alt+v view · Y today · space fold · zM/zR all · E expand · m msg", pal.Muted, pal.Surface, 0)
 	}
@@ -104,28 +113,35 @@ type outlineBadge struct {
 }
 
 type outlineLayout struct {
-	foldX   int
-	glyphX  int
-	textX   int
-	textW   int
-	right   int
-	hasTags bool
-	badges  []outlineBadge
-	badgeW  int
-	lines   []string
-	curRow  int
-	curCol  int
+	kind         outlineNodeKind
+	foldX        int
+	glyphX       int
+	markerW      int
+	textX        int
+	textW        int
+	right        int
+	hasTags      bool
+	badges       []outlineBadge
+	badgeW       int
+	lines        []string
+	truncate     bool
+	overflowLine bool
+	curRow       int
+	curCol       int
 }
 
-func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, folding, selected, editing bool) outlineLayout {
-	level := max(1, t.IntProp("level"))
+func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int) outlineLayout {
+	depth := taskDepth(t, fv)
+	kind := nodeKindFor(depth, fv.hasChildren(t.ID), outline)
+	indent := outlineIndent(depth, kind, false, max(0, r.W-42))
 	foldW := 0
 	if folding && fv.hasTree() {
 		foldW = 2
 	}
-	foldX := r.X + 1 + render.StarGutterWidth + min(3*(level-1), max(0, r.W-42))
+	foldX := r.X + 1 + render.StarGutterWidth + indent
 	glyphX := foldX + foldW
-	textX := glyphX + 2
+	markerW := outlineMarkerWidth(kind)
+	textX := glyphX + markerW
 	if t.StringProp("todayDate") != "" || p.todayOnly {
 		textX += 2
 	}
@@ -135,14 +151,16 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 		caret, _ := p.b.editCaret()
 		lines, curRow, curCol := render.WrapCells(p.b.editText(), caret, textW)
 		return outlineLayout{
-			foldX:  foldX,
-			glyphX: glyphX,
-			textX:  textX,
-			textW:  textW,
-			right:  end,
-			lines:  lines,
-			curRow: curRow,
-			curCol: curCol,
+			kind:    kind,
+			foldX:   foldX,
+			glyphX:  glyphX,
+			markerW: markerW,
+			textX:   textX,
+			textW:   textW,
+			right:   end,
+			lines:   lines,
+			curRow:  curRow,
+			curCol:  curCol,
 		}
 	}
 	right := end
@@ -153,7 +171,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	badgeW := 0
 	if folding && p.b.isCollapsed(t.ID) {
 		if hidden := fv.descendantCount(t.ID); hidden > 0 {
-			lbl := fmt.Sprintf("+%d", hidden)
+			lbl := fmt.Sprintf("(+%d)", hidden)
 			badges = append(badges, outlineBadge{lbl, pal.Cyan, true})
 			badgeW += len([]rune(lbl)) + 1
 		}
@@ -197,40 +215,101 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	if hasTags {
 		textW -= 16
 	}
-	title := cmp.Or(t.StringProp("title"), "(empty task)")
-	lines := []string{title}
-	if selected {
-		full := cmp.Or(t.TaskBody(), title)
-		lines, _, _ = render.WrapCells(full, 0, textW)
-	}
+	lines, truncate, overflowLine := outlineDisplayLines(t, textW, selected, detailRight, wrap, maxLines)
 	return outlineLayout{
-		foldX:   foldX,
-		glyphX:  glyphX,
-		textX:   textX,
-		textW:   textW,
-		right:   right,
-		hasTags: hasTags,
-		badges:  badges,
-		badgeW:  badgeW,
-		lines:   lines,
+		kind:         kind,
+		foldX:        foldX,
+		glyphX:       glyphX,
+		markerW:      markerW,
+		textX:        textX,
+		textW:        textW,
+		right:        right,
+		hasTags:      hasTags,
+		badges:       badges,
+		badgeW:       badgeW,
+		lines:        lines,
+		truncate:     truncate,
+		overflowLine: overflowLine,
 	}
+}
+
+func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, idx map[string]hubGroups, fv taskFoldView, folding, split, modalOpen bool, s page.Snapshot) ([]outlineSpan, int, int) {
+	outline := isOutlineLayout(s)
+	rootSpacing := tasksRootSpacing(s, false, outline)
+	detailRight := tasksDetailRight(s, split)
+	wrap := tasksWrapEnabled(s)
+	maxLines := tasksExpandMaxLines(s)
+	laneStripOn := s.Flag("ui.tasks_lane_strip", true)
+	caretRow := 0
+	spans, total := computeOutlineSpans(
+		len(tasks),
+		func(i int) bool { return outlineGapBefore(tasks, fv, outline, rootSpacing, i) },
+		func(i int) int {
+			t := tasks[i]
+			selected := i == curIdx && !modalOpen
+			editing := p.b.editingTask(t.ID) && !modalOpen
+			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines)
+			if editing {
+				caretRow = lay.curRow
+			}
+			rh := max(1, len(lay.lines))
+			if laneStripOn {
+				if _, hasStrip := p.index.laneStripPreloaded(t, s); hasStrip {
+					rh++
+				}
+			}
+			if !split && selected {
+				rh += inlineDotRows(t, s)
+			}
+			return rh
+		},
+	)
+	return spans, total, caretRow
 }
 
 func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Record, curIdx int, idx map[string]hubGroups, fv taskFoldView, folding, split, modalOpen bool, s page.Snapshot) {
 	pal := c.Palette
 	today := todayISO(s)
-	start := p.outline.Top()
-	rendered := 0
-	y, end := r.Y, r.X+r.W-1
-	taskIcon, taskColorName := s.Style("task")
-	for i := start; i < len(tasks); i++ {
-		t := tasks[i]
-		level := max(1, t.IntProp("level"))
-		if level == 1 && i > start {
-			y++
+	outline := isOutlineLayout(s)
+	detailRight := tasksDetailRight(s, split)
+	wrap := tasksWrapEnabled(s)
+	maxLines := tasksExpandMaxLines(s)
+	spans, _, caretRow := p.measureOutline(r, tasks, curIdx, idx, fv, folding, split, modalOpen, s)
+
+	winTop := p.oScroll.topLine()
+	if curIdx >= 0 && curIdx < len(tasks) && p.b.editingTask(tasks[curIdx].ID) && !modalOpen {
+		caretLine := spans[curIdx].start + caretRow
+		if caretLine < winTop {
+			winTop = caretLine
+		} else if caretLine >= winTop+r.H {
+			winTop = caretLine - r.H + 1
 		}
-		if y >= r.Y+r.H {
+	}
+	var sticky []int
+	if tasksStickyAncestors(s) && !modalOpen {
+		sticky = computeStickyAncestors(tasks, spans, fv, curIdx, winTop, r.H)
+	}
+	contentTop := winTop + len(sticky)
+	winEnd := winTop + r.H
+	firstRow := -1
+	rendered := 0
+	end := r.X + r.W - 1
+	taskIcon, taskColorName := s.Style("task")
+	leftMatcher := tasksLeftMatcher(s)
+	leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
+	for si, ancIdx := range sticky {
+		drawStickyRow(c.Screen, r.X, r.X+1, r.Y+si, r.W-1, max(0, r.W-42), false, outline, folding, tasks[ancIdx], fv, taskIcon, taskColorName, pal.Surface, pal)
+	}
+	for i, t := range tasks {
+		sp := spans[i]
+		if sp.end <= contentTop {
+			continue
+		}
+		if sp.start >= winEnd {
 			break
+		}
+		if firstRow < 0 {
+			firstRow = i
 		}
 		rendered++
 		bg := pal.Bg
@@ -242,32 +321,18 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				bg = pal.FocusBg
 			}
 		}
-		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, folding, selected, editing)
-		avail := (r.Y + r.H) - y
-		lineStart := 0
-		if len(lay.lines) > avail && editing && lay.curRow >= avail {
-			lineStart = lay.curRow - avail + 1
-		}
-		lineEnd := min(len(lay.lines), lineStart+avail)
+		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines)
 
 		status := t.StringProp("status")
 		starred := t.BoolProp("starred")
-		glyph, col := taskIcon, pal.SemanticColor(taskColorName)
-		titleFG := pal.Text
-		titleAttr := vt.AttrBold
-		if status == "done" {
-			glyph = "✓"
-			col = pal.Muted
-			titleFG = pal.Muted
-		} else {
-			if status == "in_progress" {
-				glyph = "●"
-			}
-			titleFG, titleAttr = render.StarredText(starred, titleFG, titleAttr, pal)
-		}
+		glyph, col, glyphAttr, titleFG, titleAttr := outlineNodeColors(lay.kind, status, starred, selected, taskIcon, taskColorName, pal)
 
-		for li := lineStart; li < lineEnd; li++ {
-			ry := y + (li - lineStart)
+		for li := range lay.lines {
+			vy := sp.start + li
+			if vy < contentTop || vy >= winEnd {
+				continue
+			}
+			ry := r.Y + (vy - winTop)
 			if selected {
 				if !p.hubFocus {
 					c.Screen.DrawText(r.X, ry, 1, "▌", pal.Focus, bg, vt.AttrBold)
@@ -283,15 +348,15 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 						c.Screen.DrawText(lay.foldX, ry, 2, "▾", pal.Muted, bg, 0)
 					}
 				}
-				c.Screen.DrawText(lay.glyphX, ry, 2, glyph, col, bg, 0)
+				c.Screen.DrawText(lay.glyphX, ry, lay.markerW, glyph, col, bg, glyphAttr)
 				if td := t.StringProp("todayDate"); td != "" {
 					if td == today {
-						c.Screen.DrawText(lay.glyphX+2, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
+						c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
 					} else {
-						c.Screen.DrawText(lay.glyphX+2, ry, 2, "◌", pal.Muted, bg, 0)
+						c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "◌", pal.Muted, bg, 0)
 					}
 				} else if p.todayOnly {
-					c.Screen.DrawText(lay.glyphX+2, ry, 2, "◌", pal.Muted, bg, 0)
+					c.Screen.DrawText(lay.glyphX+lay.markerW, ry, 2, "◌", pal.Muted, bg, 0)
 				}
 				if !editing {
 					rx := end
@@ -322,26 +387,38 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				if li == lay.curRow {
 					c.Screen.SetCursor(lay.textX+min(lay.curCol, max(lay.textW-1, 0)), ry, true)
 				}
-			} else if selected {
-				c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
-			} else {
+			} else if lay.overflowLine && li == len(lay.lines)-1 {
+				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], pal.Muted, bg, vt.AttrItalic)
+			} else if leftHighlight {
+				spans := leftMatcher.Spans(lay.lines[li])
+				if len(spans) > 0 {
+					searchbox.DrawHighlighted(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr, spans, pal, true)
+				} else if lay.truncate {
+					c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
+				} else {
+					c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
+				}
+			} else if lay.truncate {
 				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
+			} else {
+				c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], titleFG, bg, titleAttr)
 			}
 		}
-		y += lineEnd - lineStart
-		if strip, ok := p.index.laneStrip(t, s); ok && y < r.Y+r.H {
-			strip.DrawInline(c.Screen, lay.textX, y, max(0, end-lay.textX), pal, pal.Bg)
-			y++
+		nextVY := sp.start + len(lay.lines)
+		if strip, ok := p.index.laneStrip(t, s); ok {
+			if nextVY >= contentTop && nextVY < winEnd {
+				strip.DrawInline(c.Screen, lay.textX, r.Y+(nextVY-winTop), max(0, end-lay.textX), pal, pal.Bg)
+			}
+			nextVY++
 		}
 		if !split && selected {
-			if dotRows := inlineDotRows(t, s); dotRows > 0 && y+dotRows <= r.Y+r.H {
-				drawInlineDots(c.Screen, r.X+2, y, r.W-3, dotRows, t, pal.Bg, pal, s)
-				y += dotRows
+			if dotRows := inlineDotRows(t, s); dotRows > 0 && nextVY >= contentTop && nextVY+dotRows <= winEnd {
+				drawInlineDots(c.Screen, r.X+2, r.Y+(nextVY-winTop), r.W-3, dotRows, t, pal.Bg, pal, s)
 			}
 		}
 	}
 	if r.W >= 86 {
-		c.Screen.DrawScrollBadge(end, r.Y-1, start, rendered, len(tasks), pal, pal.Surface)
+		c.Screen.DrawScrollBadge(end, r.Y-1, max(0, firstRow), rendered, len(tasks), pal, pal.Surface)
 	}
 }
 

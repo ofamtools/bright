@@ -111,7 +111,7 @@ func (a *App) showDialog(d dialog, nest bool) {
 	a.ui.overlay = d.kind()
 	w, h := a.screen.Size()
 	box := a.modalBox(render.Rect{W: w, H: max(4, h-2)})
-	a.tellOpenModal(page.Settle{W: box.W, H: box.H})
+	a.tellOpenModal(page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})
 }
 
 func (a *App) dialogOpen() bool {

@@ -426,7 +426,7 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 			c.Screen.DrawTruncated(mainBody.X, rowY, mainBody.W, "SIDE SHELL: ▸ "+primaryShell.Title()+" ("+cmp.Or(primaryShell.StringProp("runStatus"), "idle")+")", pal.Cyan, pal.Surface, vt.AttrBold)
 			if len(extraPanes) > 0 && rowY+1 < mainBody.Y+mainBody.H {
 				rowY++
-				drawExtraSidePaneDots(c.Screen, render.Rect{X: mainBody.X, Y: rowY - 1, W: mainBody.W, H: 3}, extraPanes, pal)
+				drawExtraSidePaneDots(c.Screen, render.Rect{X: mainBody.X, Y: rowY - 1, W: mainBody.W, H: 3}, extraPanes, -1, pal)
 			}
 			rowY++
 		}

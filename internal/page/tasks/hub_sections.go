@@ -60,6 +60,42 @@ func needsOwner(r domain.Record) bool {
 	return false
 }
 
+func (p *Page) filterHubRecords(rows []domain.Record, targetKind string, s page.Snapshot) []domain.Record {
+	matcher := p.hubSearchMatcher(s, targetKind)
+	if matcher.IsEmpty() {
+		return rows
+	}
+	out := make([]domain.Record, 0, len(rows))
+	for _, r := range rows {
+		if p.hubRecordMatches(r, matcher, s) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (p *Page) hubRecordMatches(r domain.Record, matcher domain.FilterMatcher, s page.Snapshot) bool {
+	if matcher.IsEmpty() {
+		return true
+	}
+	if _, ok := matcher.MatchRecord(r, "title"); ok {
+		return true
+	}
+	if pid := r.StringProp("paneId"); pid != "" {
+		if _, ok := matcher.MatchText(s.PaneTitle(pid)); ok {
+			return true
+		}
+	}
+	if r.Kind == "turn" {
+		if rep, ok := p.index.summaryFor(r, 1); ok {
+			if _, ok := matcher.MatchRecord(rep, "headline"); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // sections is what the open tab lists of a task. Drawing, focus and scrolling all use it, so
 // a row is at the same index everywhere.
 func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubSection {
@@ -67,12 +103,17 @@ func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubS
 		i := p.hubTab - 1
 		rows := groups[i]
 		if p.hubTab == 1 && !classicHub(s) {
-			rows = p.index.lanesFor(taskID)
+			rows = p.filterHubRecords(p.index.lanesFor(taskID), "lane", s)
 		} else if p.hubTab == artifactTab && artifactsByKind(s) {
-			return p.artifactSections(taskID, rows, s)
+			return p.artifactSections(taskID, p.filterHubRecords(rows, "", s), s)
+		} else if p.hubTab == threadTab && threadCardsEnabled(s) {
+			pg, _ := p.threadCardPage(taskID, rows, s)
+			return []hubSection{{group: i, rows: pg.rows(), total: len(groups[i]), paged: pg, hasPager: pg.count() > 1}}
 		} else if p.hasPages() {
 			pg := p.openPage(taskID, rows, s)
 			return []hubSection{{group: i, rows: pg.rows(), total: len(groups[i]), paged: pg, hasPager: pg.count() > 1}}
+		} else {
+			rows = p.filterHubRecords(rows, p.hubFilterTargetKind(), s)
 		}
 		return []hubSection{{group: i, rows: rows, total: len(groups[i])}}
 	}
@@ -81,13 +122,14 @@ func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubS
 	if !classic {
 		var needs []domain.Record
 		for _, i := range []int{2, 0, 1, 3} { // questions, lanes and runs, panes, threads
-			needs = append(needs, waiting(groups[i])...)
+			needs = append(needs, waiting(p.filterHubRecords(groups[i], "", s))...)
 		}
 		if len(needs) > 0 {
 			out = append(out, p.preview(needsGroup, needs))
 		}
 	}
 	for i, rows := range groups {
+		rows = p.filterHubRecords(rows, "", s)
 		if !classic {
 			had := len(rows)
 			rows = slices.DeleteFunc(slices.Clone(rows), needsOwner)

@@ -1,0 +1,435 @@
+package signals
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"bright/internal/domain"
+)
+
+// IngestHook persists structured agent hook data into the store with high-signal
+// properties (`captureSource: "hook"`) so hook updates take precedence over raw VT
+// bottom-of-terminal snapshots, while coalescing cleanly with recent pane captures.
+func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResult {
+	res := HookIngestResult{
+		PaneID: ev.PaneID,
+		TaskID: ev.TaskID,
+		State:  ev.State,
+	}
+	if e.store == nil {
+		return res
+	}
+
+	now := e.now()
+	paneID := strings.TrimSpace(ev.PaneID)
+	taskID := strings.TrimSpace(ev.TaskID)
+
+	// Inherit taskId from the stored pane record if not provided on the hook payload.
+	var existingPane domain.Record
+	hasExistingPane := false
+	if paneID != "" {
+		if pRec, err := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+			existingPane = pRec
+			hasExistingPane = true
+			if taskID == "" {
+				taskID = strings.TrimSpace(pRec.StringProp("taskId"))
+			}
+		}
+		e.recordHookTime(paneID, now)
+	}
+	res.TaskID = taskID
+
+	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).
+	if paneID != "" {
+		paneProps := map[string]any{
+			"captureSource": "hook",
+			"lastHookAt":    now.UTC().Format(time.RFC3339),
+		}
+		if ev.State != "" {
+			paneProps["runStatus"] = ev.State
+		}
+		if ev.Harness != "" && (!hasExistingPane || strings.TrimSpace(existingPane.StringProp("harness")) == "") {
+			paneProps["harness"] = ev.Harness
+		}
+		if sum := strings.TrimSpace(ev.Summary); sum != "" {
+			paneProps["summary"] = sum
+			paneProps["lastOutput"] = CleanTerminalCapture(sum, 24)
+		} else if resp := strings.TrimSpace(ev.Response); resp != "" {
+			paneProps["lastOutput"] = CleanTerminalCapture(resp, 24)
+		}
+		if len(ev.TouchedFiles) > 0 {
+			paneProps["touchedFiles"] = ev.TouchedFiles
+		}
+		if taskID != "" && (!hasExistingPane || strings.TrimSpace(existingPane.StringProp("taskId")) == "") {
+			paneProps["taskId"] = taskID
+		}
+		_, _ = e.store.Upsert(ctx, "pane", paneID, paneProps)
+	}
+
+	// 2. Update newest turn with structured hook summary/response & props (takes precedence over raw VT).
+	if paneID != "" {
+		newest, _ := e.store.SettleTurns(ctx, paneID)
+		if tr, ok := newest[paneID]; ok {
+			res.TurnID = tr.ID
+			turnState := ev.State
+			if turnState == "idle" {
+				turnState = "done"
+			}
+			patch := map[string]any{
+				"captureSource": "hook",
+				"hookAt":        now.UTC().Format(time.RFC3339),
+			}
+			if turnState != "" {
+				patch["status"] = domain.TurnStatus(tr.StringProp("status"), turnState, 0)
+			}
+			if ev.Event != "" {
+				patch["hookEvent"] = ev.Event
+			}
+			summary := strings.TrimSpace(ev.Summary)
+			response := strings.TrimSpace(ev.Response)
+			if summary != "" {
+				patch["summary"] = summary
+			}
+			if bestResp := cmp.Or(response, summary); bestResp != "" {
+				patch["response"] = bestResp
+			}
+			if len(ev.TouchedFiles) > 0 {
+				patch["touchedFiles"] = ev.TouchedFiles
+			}
+			if len(ev.CommandResults) > 0 {
+				patch["commandResults"] = ev.CommandResults
+			}
+			_, _ = e.store.Patch(ctx, tr.Ref(), patch)
+		}
+	}
+
+	recordItem := func(item CapturedItem) {
+		if item.Ref.IsZero() {
+			return
+		}
+		res.Items = append(res.Items, item)
+		res.CapturedRef = append(res.CapturedRef, item.Ref)
+		if item.Coalesced {
+			res.Updated++
+		} else {
+			res.Created++
+		}
+	}
+
+	// 3. Structured PRs
+	for _, pr := range ev.PRs {
+		prURL := cleanURL(pr.URL)
+		repo := strings.TrimSpace(pr.Repo)
+		num := pr.Number
+		if prURL != "" {
+			if m := rePRURL.FindStringSubmatch(prURL); len(m) == 3 {
+				if repo == "" {
+					repo = m[1]
+				}
+				if num == 0 {
+					num, _ = strconv.Atoi(m[2])
+				}
+				prURL = canonicalPRURL(m[1], m[2])
+			}
+		}
+		if prURL == "" && repo != "" && num > 0 {
+			prURL = canonicalPRURL(repo, strconv.Itoa(num))
+		}
+		if prURL == "" || num <= 0 {
+			continue
+		}
+		title := strings.TrimSpace(pr.Title)
+		if title == "" {
+			title = fmt.Sprintf("PR #%d (%s)", num, repo)
+		}
+		props := map[string]any{
+			"title":  title,
+			"repo":   repo,
+			"number": num,
+			"status": cmp.Or(strings.TrimSpace(pr.Status), "open"),
+			"checks": cmp.Or(strings.TrimSpace(pr.Checks), "pending"),
+			"url":    prURL,
+			"source": "hook",
+			"paneId": paneID,
+			"taskId": taskID,
+		}
+		if pr.Branch != "" {
+			props["branch"] = pr.Branch
+		}
+		if item, ok := e.persistSignal(ctx, paneID, taskID, "pr", fmt.Sprintf("pr-%d", num), prURL, "pr:"+prURL, props, nil, true); ok {
+			recordItem(item)
+		}
+	}
+
+	// 4. Structured Links
+	for _, lnk := range ev.Links {
+		u := cleanURL(lnk.URL)
+		if u == "" || rePRURL.MatchString(u) {
+			continue
+		}
+		props := map[string]any{
+			"title":  cmp.Or(strings.TrimSpace(lnk.Title), u),
+			"url":    u,
+			"topic":  cmp.Or(strings.TrimSpace(lnk.Topic), "captured"),
+			"status": "saved",
+			"source": "hook",
+			"paneId": paneID,
+			"taskId": taskID,
+		}
+		if item, ok := e.persistSignal(ctx, paneID, taskID, "link", shortID("lnk", u), u, "link:"+u, props, nil, true); ok {
+			recordItem(item)
+		}
+	}
+
+	// 5. Structured Touched Files -> document records
+	for _, rawPath := range ev.TouchedFiles {
+		pathPart, loc := splitLineCol(strings.TrimSpace(rawPath))
+		clean := normalizeFilePath(pathPart)
+		if clean == "" {
+			continue
+		}
+		props := map[string]any{
+			"title":  filepath.Base(clean),
+			"path":   clean,
+			"format": docFormat(clean),
+			"status": "captured",
+			"source": "hook",
+			"paneId": paneID,
+			"taskId": taskID,
+		}
+		if loc != "" {
+			props["location"] = loc
+		}
+		if item, ok := e.persistSignal(ctx, paneID, taskID, "document", shortID("doc", clean), clean, "doc:"+clean, props, nil, true); ok {
+			recordItem(item)
+		}
+	}
+
+	// 6. Structured Questions
+	if len(ev.Questions) > 0 {
+		groupID := ""
+		groupTitle := ""
+		if len(ev.Questions) > 1 {
+			var titles []string
+			for _, q := range ev.Questions {
+				titles = append(titles, cmp.Or(strings.TrimSpace(q.Title), strings.TrimSpace(q.Question)))
+			}
+			groupID = shortID("grp", paneID+strings.Join(titles, "\n"))
+			groupTitle = fmt.Sprintf("Agent questions (%d)", len(ev.Questions))
+		}
+		for idx, q := range ev.Questions {
+			title := cmp.Or(strings.TrimSpace(q.Title), strings.TrimSpace(q.Question))
+			if title == "" {
+				continue
+			}
+			dir := strings.TrimSpace(q.Direction)
+			if dir != "from_user" && dir != "from_agent" {
+				dir = "from_agent"
+			}
+			status := strings.TrimSpace(q.Status)
+			if status == "" {
+				if strings.TrimSpace(q.Answer) != "" {
+					status = "answered"
+				} else {
+					status = "open"
+				}
+			}
+			props := map[string]any{
+				"title":     title,
+				"direction": dir,
+				"status":    status,
+				"source":    "hook",
+				"paneId":    paneID,
+				"taskId":    taskID,
+			}
+			if q.Details != "" {
+				props["details"] = q.Details
+			}
+			if q.Answer != "" {
+				props["answer"] = q.Answer
+			}
+			if len(q.Choices) > 0 {
+				props["choices"] = q.Choices
+			}
+			if q.Recommended != "" {
+				props["recommended"] = q.Recommended
+			}
+			if groupID != "" {
+				props["groupId"] = groupID
+				props["groupTitle"] = groupTitle
+				props["groupOrder"] = idx + 1
+			}
+			seenKey := "q:" + paneID + ":" + title
+			if item, ok := e.persistSignal(ctx, paneID, taskID, "question", shortID("qst", paneID+title), title, seenKey, props, nil, true); ok {
+				recordItem(item)
+			}
+		}
+	}
+
+	// 7. Structured Command Results -> command records + scan command outputs for links/PRs/services
+	for _, cmd := range ev.CommandResults {
+		cmdStr := strings.TrimSpace(cmd.Command)
+		if cmdStr == "" {
+			continue
+		}
+		title := strings.TrimSpace(cmd.Title)
+		if title == "" {
+			title = cmdStr
+			if len(title) > 64 {
+				title = title[:64] + "…"
+			}
+		}
+		props := map[string]any{
+			"title":    title,
+			"command":  cmdStr,
+			"exitCode": cmd.ExitCode,
+			"source":   "hook",
+			"paneId":   paneID,
+			"taskId":   taskID,
+		}
+		if cmd.Cwd != "" {
+			props["cwd"] = cmd.Cwd
+		}
+		if cmd.Output != "" {
+			props["description"] = CleanTerminalCapture(cmd.Output, 16)
+		}
+		seenKey := "cmd:" + paneID + ":" + cmdStr
+		if item, ok := e.persistSignal(ctx, paneID, taskID, "command", shortID("cmd", paneID+":"+cmdStr), cmdStr, seenKey, props, nil, true); ok {
+			recordItem(item)
+		}
+		if cmd.Output != "" {
+			sub := e.ScanDetailed(ctx, paneID, taskID, cmd.Output)
+			for _, it := range sub.Items {
+				recordItem(it)
+			}
+		}
+	}
+
+	// 8. Structured Services
+	for _, svc := range ev.Services {
+		u := cleanURL(svc.URL)
+		port := svc.Port
+		if u == "" && port > 0 {
+			u = fmt.Sprintf("http://localhost:%d", port)
+		}
+		if u == "" {
+			continue
+		}
+		title := cmp.Or(strings.TrimSpace(svc.Title), fmt.Sprintf("Service :%d", port))
+		props := map[string]any{
+			"title":  title,
+			"url":    u,
+			"port":   port,
+			"status": cmp.Or(strings.TrimSpace(svc.Status), "running"),
+			"source": "hook",
+			"paneId": paneID,
+			"taskId": taskID,
+		}
+		if svc.PID > 0 {
+			props["pid"] = svc.PID
+		}
+		if svc.Command != "" {
+			props["command"] = svc.Command
+		}
+		seenKey := "svc:" + paneID + ":" + u
+		if item, ok := e.persistSignal(ctx, paneID, taskID, "service", shortID("svc", paneID+":"+u), u, seenKey, props, nil, true); ok {
+			if paneID != "" {
+				_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "runs_service", item.Ref, nil)
+			}
+			recordItem(item)
+		}
+	}
+
+	// 9. Generic Structured Artifacts
+	for _, art := range ev.Artifacts {
+		kind := strings.TrimSpace(art.Kind)
+		if kind == "" {
+			kind = "document"
+		}
+		val := cmp.Or(strings.TrimSpace(art.Path), strings.TrimSpace(art.URL), strings.TrimSpace(art.Title))
+		if val == "" {
+			continue
+		}
+		props := map[string]any{
+			"title":  cmp.Or(strings.TrimSpace(art.Title), filepath.Base(val)),
+			"source": "hook",
+			"paneId": paneID,
+			"taskId": taskID,
+		}
+		if art.Path != "" {
+			props["path"] = art.Path
+			props["format"] = cmp.Or(strings.TrimSpace(art.Format), docFormat(art.Path))
+			props["status"] = "captured"
+		}
+		if art.URL != "" {
+			props["url"] = art.URL
+		}
+		if art.Body != "" {
+			props["body"] = art.Body
+		}
+		seenKey := kind + ":" + val
+		if item, ok := e.persistSignal(ctx, paneID, taskID, kind, shortID(kindPrefix(kind), val), val, seenKey, props, nil, true); ok {
+			recordItem(item)
+		}
+	}
+
+	// 10. Scan free-text hook Summary & Response for any additional PRs/URLs/paths/snippets/questions.
+	for _, textBlock := range []string{ev.Summary, ev.Response} {
+		if strings.TrimSpace(textBlock) == "" {
+			continue
+		}
+		sub := e.ScanDetailed(ctx, paneID, taskID, textBlock)
+		for _, it := range sub.Items {
+			recordItem(it)
+		}
+	}
+
+	return res
+}
+
+// HasRecentHook reports whether paneID received a structured hook event within the given duration.
+func (e *Extractor) HasRecentHook(paneID string, within time.Duration) bool {
+	if paneID == "" || within <= 0 {
+		return false
+	}
+	e.mu.Lock()
+	ts, ok := e.lastHook[paneID]
+	e.mu.Unlock()
+	if !ok {
+		return false
+	}
+	return e.now().Sub(ts) <= within
+}
+
+func (e *Extractor) recordHookTime(paneID string, ts time.Time) {
+	e.mu.Lock()
+	e.lastHook[paneID] = ts
+	e.mu.Unlock()
+}
+
+func kindPrefix(kind string) string {
+	switch kind {
+	case "document":
+		return "doc"
+	case "link":
+		return "lnk"
+	case "snippet":
+		return "snp"
+	case "question":
+		return "qst"
+	case "service":
+		return "svc"
+	case "command":
+		return "cmd"
+	default:
+		if len(kind) >= 3 {
+			return kind[:3]
+		}
+		return "sig"
+	}
+}

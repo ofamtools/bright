@@ -5,237 +5,591 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
-	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/store"
 )
 
-var (
-	rePRURL     = regexp.MustCompile(`https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/(\d+)`)
-	reHTTPURL   = regexp.MustCompile(`https?://[^\s<>"'\)\]]+`)
-	reLocalSvc  = regexp.MustCompile(`(?i)(?:listening\s+on|serving\s+(?:on|at)|running\s+at|server\s+(?:started|running|listening)\s+(?:on|at)|local:\s*)\s*(https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):(\d+)[^\s<>"'\)\]]*|(?::|localhost:|127\.0\.0\.1:)(\d{2,5}))`)
-	reDocPath   = regexp.MustCompile(`(?:~/|/Users/[^\s'"\)\]]+|docs/[^\s'"\)\]]+)\.(?:md|json|html|pdf|png|svg)`)
-	reCodeFence = regexp.MustCompile("(?s)```([a-zA-Z0-9_+-]*)\n(.*?)\n```")
-	reAgentAsk  = regexp.MustCompile(`(?i)(?:should i|would you like|which (?:option|approach)|do you want|please confirm|approve\?|allow\?|\[y/n\]|\(y/n\))`)
+const (
+	// SettingCoalesceContinuations controls whether rapid continuation edits from the
+	// same pane (e.g. typing a URL or file path) update the recent artifact in place.
+	SettingCoalesceContinuations = "signals.coalesce_continuations"
+
+	defaultCoalesceWindow = 15 * time.Second
+	maxRecentPerPaneKind  = 32
 )
 
-// Extractor inspects live PTY or turn output off-thread and automatically captures
-// GitHub PRs, URLs, documents/artifacts, code snippets, and agent questions into
-// the universal store — wired directly to the source pane and task.
+// CapturedItem describes one signal record created or updated in place during a scan.
+type CapturedItem struct {
+	Ref       domain.Ref `json:"ref"`
+	Kind      string     `json:"kind"`
+	ID        string     `json:"id"`
+	Value     string     `json:"value"`
+	UpdateID  string     `json:"updateId,omitempty"`
+	Coalesced bool       `json:"coalesced,omitempty"`
+	Source    string     `json:"source,omitempty"`
+}
+
+// ScanReport summarizes newly created and coalesced/updated artifacts from one ScanDetailed call.
+type ScanReport struct {
+	Created int            `json:"created"`
+	Updated int            `json:"updated"`
+	Items   []CapturedItem `json:"items,omitempty"`
+}
+
+// recentCapture is a pure value snapshot of a recently captured artifact for one (pane, kind).
+type recentCapture struct {
+	ID        string
+	Value     string
+	SeenKey   string
+	UpdatedAt time.Time
+}
+
+// Extractor inspects live PTY, turn, or structured hook output off-thread and
+// automatically captures GitHub PRs, URLs, files/documents, code snippets,
+// services, commands, and questions into the universal store — wired directly
+// to the source pane, task, and inherited projects.
 // Strictly encapsulated: zero exported fields.
 type Extractor struct {
-	mu    sync.Mutex
-	store *store.Store
-	seen  map[string]struct{}
+	mu             sync.Mutex
+	store          *store.Store
+	seen           map[string]struct{}
+	recent         map[string][]recentCapture // key: paneID + "\x00" + kind
+	lastHook       map[string]time.Time       // key: paneID
+	coalesceWindow time.Duration
+	nowFn          func() time.Time
 }
 
 // NewExtractor creates a strictly encapsulated signal Extractor backed by Store.
 func NewExtractor(st *store.Store) *Extractor {
 	return &Extractor{
-		store: st,
-		seen:  make(map[string]struct{}),
+		store:          st,
+		seen:           make(map[string]struct{}),
+		recent:         make(map[string][]recentCapture),
+		lastHook:       make(map[string]time.Time),
+		coalesceWindow: defaultCoalesceWindow,
+		nowFn:          time.Now,
+	}
+}
+
+// SetNowFunc overrides the wall clock used for continuation coalescing windows (for deterministic tests).
+func (e *Extractor) SetNowFunc(fn func() time.Time) {
+	e.mu.Lock()
+	if fn == nil {
+		e.nowFn = time.Now
+	} else {
+		e.nowFn = fn
+	}
+	e.mu.Unlock()
+}
+
+// SetCoalesceWindow overrides the rapid-continuation coalescing duration.
+func (e *Extractor) SetCoalesceWindow(d time.Duration) {
+	e.mu.Lock()
+	if d > 0 {
+		e.coalesceWindow = d
+	}
+	e.mu.Unlock()
+}
+
+func (e *Extractor) now() time.Time {
+	e.mu.Lock()
+	fn := e.nowFn
+	e.mu.Unlock()
+	if fn == nil {
+		return time.Now()
+	}
+	return fn()
+}
+
+func (e *Extractor) window() time.Duration {
+	e.mu.Lock()
+	d := e.coalesceWindow
+	e.mu.Unlock()
+	if d <= 0 {
+		return defaultCoalesceWindow
+	}
+	return d
+}
+
+// coalesceEnabled reads `setting:signals.coalesce_continuations` (default true).
+func (e *Extractor) coalesceEnabled(ctx context.Context) bool {
+	if e.store == nil {
+		return true
+	}
+	rec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: SettingCoalesceContinuations})
+	if err != nil {
+		return true
+	}
+	val, ok := rec.Prop("value")
+	if !ok || val == nil {
+		return true
+	}
+	switch b := val.(type) {
+	case bool:
+		return b
+	case string:
+		return !strings.EqualFold(strings.TrimSpace(b), "false") && strings.TrimSpace(b) != "0"
+	default:
+		return true
 	}
 }
 
 // Scan parses text from a pane/turn and persists any newly discovered PRs, links,
-// documents, code snippets, and agent questions, returning the count of new items captured.
+// documents/files, code snippets, questions, and services, coalescing rapid typing
+// continuations in place and returning the count of newly created records.
 func (e *Extractor) Scan(ctx context.Context, paneID, taskID, text string) int {
+	return e.ScanDetailed(ctx, paneID, taskID, text).Created
+}
+
+// ScanDetailed parses text from a pane/turn, persists newly discovered signals,
+// coalesces rapid continuations from the same pane in place (unless disabled via
+// setting `signals.coalesce_continuations`), and returns a detailed report.
+func (e *Extractor) ScanDetailed(ctx context.Context, paneID, taskID, text string) ScanReport {
+	var report ScanReport
 	if e.store == nil || strings.TrimSpace(text) == "" {
-		return 0
+		return report
 	}
-	captured := 0
+	coalesce := e.coalesceEnabled(ctx)
+
+	record := func(item CapturedItem, ok bool) {
+		if !ok {
+			return
+		}
+		report.Items = append(report.Items, item)
+		if item.Coalesced {
+			report.Updated++
+		} else {
+			report.Created++
+		}
+	}
 
 	// 1. GitHub PR URLs
-	for _, m := range rePRURL.FindAllStringSubmatch(text, -1) {
-		url, repo, numStr := m[0], m[1], m[2]
-		if !e.markOnce("pr:" + url) {
-			continue
-		}
-		num, _ := strconv.Atoi(numStr)
-		id := fmt.Sprintf("pr-%s", numStr)
-		rec, err := e.store.Upsert(ctx, "pr", id, map[string]any{
-			"title":  fmt.Sprintf("PR #%s (%s)", numStr, repo),
-			"repo":   repo,
-			"number": num,
+	prs := ExtractPRs(text)
+	prSet := make(map[string]bool, len(prs))
+	for _, pr := range prs {
+		prSet[pr.URL] = true
+	}
+	for _, pr := range prs {
+		id := fmt.Sprintf("pr-%d", pr.Number)
+		props := map[string]any{
+			"title":  fmt.Sprintf("PR #%d (%s)", pr.Number, pr.Repo),
+			"repo":   pr.Repo,
+			"number": pr.Number,
 			"status": "open",
 			"checks": "pending",
-			"url":    url,
+			"url":    pr.URL,
 			"paneId": paneID,
 			"taskId": taskID,
-		})
-		if err == nil {
-			e.wire(ctx, rec.Ref(), paneID, taskID)
-			captured++
 		}
+		item, ok := e.persistSignal(ctx, paneID, taskID, "pr", id, pr.URL, "pr:"+pr.URL, props, prSet, coalesce)
+		record(item, ok)
 	}
 
 	// 2. General HTTP/HTTPS Links (excluding PR URLs and local service URLs)
-	localSvcURLs := map[string]bool{}
-	for _, m := range reLocalSvc.FindAllStringSubmatch(text, -1) {
-		u := strings.TrimRight(strings.TrimSpace(m[1]), ".,;:)")
-		if u != "" {
-			localSvcURLs[u] = true
-		}
+	links := ExtractLinks(text)
+	linkSet := make(map[string]bool, len(links))
+	for _, lnk := range links {
+		linkSet[lnk.URL] = true
 	}
-	for _, rawURL := range reHTTPURL.FindAllString(text, -1) {
-		url := strings.TrimRight(rawURL, ".,;:)")
-		if rePRURL.MatchString(url) || localSvcURLs[url] {
-			continue
-		}
-		if !e.markOnce("link:" + url) {
-			continue
-		}
-		rec, err := e.store.Upsert(ctx, "link", shortID("lnk", url), map[string]any{
-			"title":  url,
-			"url":    url,
+	for _, lnk := range links {
+		props := map[string]any{
+			"title":  lnk.Title,
+			"url":    lnk.URL,
 			"topic":  "captured",
 			"status": "saved",
 			"paneId": paneID,
 			"taskId": taskID,
-		})
-		if err == nil {
-			e.wire(ctx, rec.Ref(), paneID, taskID)
-			captured++
 		}
+		item, ok := e.persistSignal(ctx, paneID, taskID, "link", shortID("lnk", lnk.URL), lnk.URL, "link:"+lnk.URL, props, linkSet, coalesce)
+		record(item, ok)
 	}
 
-	// 3. Documents / Artifacts (.md, .json, .html, .pdf, .png, .svg)
-	for _, p := range reDocPath.FindAllString(text, -1) {
-		clean := strings.TrimRight(p, ".,;:)")
-		if !e.markOnce("doc:" + clean) {
-			continue
-		}
-		ext := strings.TrimPrefix(filepath.Ext(clean), ".")
-		rec, err := e.store.Upsert(ctx, "document", shortID("doc", clean), map[string]any{
-			"title":  filepath.Base(clean),
-			"path":   clean,
-			"format": ext,
+	// 3. Documents / Files (absolute, home, relative, file:// URIs, bare filenames)
+	docs := ExtractDocuments(text)
+	docSet := make(map[string]bool, len(docs))
+	for _, d := range docs {
+		docSet[d.Path] = true
+	}
+	for _, d := range docs {
+		props := map[string]any{
+			"title":  d.Title,
+			"path":   d.Path,
+			"format": d.Format,
 			"status": "captured",
 			"paneId": paneID,
 			"taskId": taskID,
-		})
-		if err == nil {
-			e.wire(ctx, rec.Ref(), paneID, taskID)
-			captured++
 		}
+		if d.Location != "" {
+			props["location"] = d.Location
+		}
+		item, ok := e.persistSignal(ctx, paneID, taskID, "document", shortID("doc", d.Path), d.Path, "doc:"+d.Path, props, docSet, coalesce)
+		record(item, ok)
 	}
 
 	// 4. Fenced Code Snippets
-	for _, m := range reCodeFence.FindAllStringSubmatch(text, -1) {
-		lang := strings.TrimSpace(m[1])
-		code := strings.TrimSpace(m[2])
-		if len(code) < 8 {
-			continue
-		}
-		if !e.markOnce("snip:" + code) {
-			continue
-		}
-		firstLine := code
-		if nl := strings.IndexByte(firstLine, '\n'); nl > 0 {
-			firstLine = firstLine[:nl]
-		}
-		if len(firstLine) > 60 {
-			firstLine = firstLine[:60] + "…"
-		}
-		if lang == "" {
-			lang = "text"
-		}
-		rec, err := e.store.Upsert(ctx, "snippet", shortID("snp", code), map[string]any{
-			"title":    fmt.Sprintf("[%s] %s", lang, firstLine),
-			"language": lang,
-			"code":     code,
+	snippets := ExtractSnippets(text)
+	snipSet := make(map[string]bool, len(snippets))
+	for _, sn := range snippets {
+		snipSet[sn.Code] = true
+	}
+	for _, sn := range snippets {
+		props := map[string]any{
+			"title":    sn.Title,
+			"language": sn.Language,
+			"code":     sn.Code,
 			"paneId":   paneID,
 			"taskId":   taskID,
-		})
-		if err == nil {
-			e.wire(ctx, rec.Ref(), paneID, taskID)
-			captured++
 		}
+		item, ok := e.persistSignal(ctx, paneID, taskID, "snippet", shortID("snp", sn.Code), sn.Code, "snip:"+sn.Code, props, snipSet, coalesce)
+		record(item, ok)
 	}
 
-	// 5. Agent Questions / Needs Input prompts (grouped when multiple arrive together)
-	var foundQuestions []string
-	for _, line := range strings.Split(text, "\n") {
-		trimmed := strings.TrimSpace(line)
-		if len(trimmed) < 6 || len(trimmed) > 220 {
-			continue
+	// 5. Questions (agent-asked and owner-asked; grouped when multiple agent questions arrive together)
+	questions := ExtractQuestions(text)
+	qSet := make(map[string]bool, len(questions))
+	agentNewCount := 0
+	var agentGroupTexts []string
+	for _, q := range questions {
+		qSet[q.Text] = true
+		if q.Direction == "from_agent" && !e.isSeen("q:"+paneID+":"+q.Text) {
+			agentNewCount++
+			agentGroupTexts = append(agentGroupTexts, q.Text)
 		}
-		if !reAgentAsk.MatchString(trimmed) {
-			continue
-		}
-		if !e.markOnce("q:" + paneID + ":" + trimmed) {
-			continue
-		}
-		foundQuestions = append(foundQuestions, trimmed)
 	}
 	groupID := ""
 	groupTitle := ""
-	if len(foundQuestions) > 1 {
-		groupID = shortID("grp", paneID+strings.Join(foundQuestions, "\n"))
-		groupTitle = fmt.Sprintf("Agent questions (%d)", len(foundQuestions))
+	if agentNewCount > 1 {
+		groupID = shortID("grp", paneID+strings.Join(agentGroupTexts, "\n"))
+		groupTitle = fmt.Sprintf("Agent questions (%d)", agentNewCount)
 	}
-	for idx, trimmed := range foundQuestions {
+	agentIdx := 0
+	for _, q := range questions {
 		props := map[string]any{
-			"title":     trimmed,
-			"direction": "from_agent",
+			"title":     q.Text,
+			"direction": q.Direction,
 			"status":    "open",
 			"paneId":    paneID,
 			"taskId":    taskID,
 		}
-		if groupID != "" {
+		if q.Direction == "from_agent" && groupID != "" {
+			agentIdx++
 			props["groupId"] = groupID
 			props["groupTitle"] = groupTitle
-			props["groupOrder"] = idx + 1
+			props["groupOrder"] = agentIdx
 		}
-		rec, err := e.store.Upsert(ctx, "question", shortID("qst", paneID+trimmed), props)
-		if err == nil {
-			e.wire(ctx, rec.Ref(), paneID, taskID)
-			captured++
-		}
+		seenKey := "q:" + paneID + ":" + q.Text
+		item, ok := e.persistSignal(ctx, paneID, taskID, "question", shortID("qst", paneID+q.Text), q.Text, seenKey, props, qSet, coalesce)
+		record(item, ok)
 	}
 
-	// 6. Running Local Services / Web Servers (so Focus & Pane summaries always know what servers are running!)
-	for _, m := range reLocalSvc.FindAllStringSubmatch(text, -1) {
-		rawURL := strings.TrimSpace(m[1])
-		portStr := m[2]
-		if portStr == "" {
-			portStr = m[3]
-		}
-		port, _ := strconv.Atoi(portStr)
-		if port <= 0 {
-			continue
-		}
-		url := rawURL
-		if !strings.HasPrefix(strings.ToLower(url), "http://") && !strings.HasPrefix(strings.ToLower(url), "https://") {
-			url = fmt.Sprintf("http://localhost:%d", port)
-		}
-		url = strings.TrimRight(url, ".,;:)")
-		if !e.markOnce("svc:" + paneID + ":" + url) {
-			continue
-		}
-		rec, err := e.store.Upsert(ctx, "service", shortID("svc", paneID+":"+url), map[string]any{
-			"title":  fmt.Sprintf("Service :%d", port),
-			"url":    url,
-			"port":   port,
+	// 6. Running Local Services / Web Servers
+	services := ExtractServices(text)
+	svcSet := make(map[string]bool, len(services))
+	for _, svc := range services {
+		svcSet[svc.URL] = true
+	}
+	for _, svc := range services {
+		props := map[string]any{
+			"title":  fmt.Sprintf("Service :%d", svc.Port),
+			"url":    svc.URL,
+			"port":   svc.Port,
 			"status": "running",
 			"paneId": paneID,
 			"taskId": taskID,
-		})
-		if err == nil {
+		}
+		seenKey := "svc:" + paneID + ":" + svc.URL
+		item, ok := e.persistSignal(ctx, paneID, taskID, "service", shortID("svc", paneID+":"+svc.URL), svc.URL, seenKey, props, svcSet, coalesce)
+		if ok {
 			if paneID != "" {
-				_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "runs_service", rec.Ref(), nil)
+				_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "runs_service", item.Ref, nil)
 			}
-			e.wire(ctx, rec.Ref(), paneID, taskID)
-			captured++
+			record(item, true)
 		}
 	}
 
-	return captured
+	return report
+}
+
+// persistSignal either skips an already-seen signal, updates a recent rapid continuation
+// from the same pane in place, or creates a brand-new record wired to pane/task/project.
+func (e *Extractor) persistSignal(
+	ctx context.Context,
+	paneID, taskID, kind, defaultID, value, seenKey string,
+	props map[string]any,
+	currentValues map[string]bool,
+	coalesce bool,
+) (CapturedItem, bool) {
+	now := e.now()
+	win := e.window()
+	rk := paneID + "\x00" + kind
+
+	e.mu.Lock()
+	if _, exists := e.seen[seenKey]; exists {
+		// Allow structured hook enrichments to patch an existing record with richer fields,
+		// while keeping ordinary PTY rescans strictly idempotent.
+		if src, _ := props["source"].(string); src != "hook" {
+			e.mu.Unlock()
+			return CapturedItem{}, false
+		}
+		// Find the existing ID (may have been coalesced under a prior ID).
+		targetID := defaultID
+		for _, rc := range e.recent[rk] {
+			if rc.Value == value {
+				targetID = rc.ID
+				break
+			}
+		}
+		e.mu.Unlock()
+		rec, err := e.store.Upsert(ctx, kind, targetID, props)
+		if err != nil {
+			return CapturedItem{}, false
+		}
+		e.wire(ctx, rec.Ref(), paneID, taskID)
+		return CapturedItem{
+			Ref:       rec.Ref(),
+			Kind:      kind,
+			ID:        rec.ID,
+			Value:     value,
+			UpdateID:  rec.ID,
+			Coalesced: true,
+			Source:    "hook",
+		}, true
+	}
+
+	// Check for a rapid continuation from the same pane & kind within the window.
+	var matchIdx = -1
+	var matched recentCapture
+	if coalesce && paneID != "" {
+		entries := pruneRecent(e.recent[rk], now, win)
+		e.recent[rk] = entries
+		for i := len(entries) - 1; i >= 0; i-- {
+			cand := entries[i]
+			// If the previous value is STILL present as a distinct token in the current scan,
+			// it was not edited in place — treat the new value as a separate artifact.
+			if currentValues != nil && currentValues[cand.Value] {
+				continue
+			}
+			if isContinuation(kind, cand.Value, value) {
+				matchIdx = i
+				matched = cand
+				break
+			}
+		}
+	}
+
+	if matchIdx >= 0 {
+		// Remove old seenKey when retracting so retyping the longer form updates cleanly again.
+		if strings.HasPrefix(matched.Value, value) {
+			delete(e.seen, matched.SeenKey)
+		}
+		e.seen[seenKey] = struct{}{}
+
+		// For PRs, IDs are semantic (`pr-<number>`); if the PR number itself changed while typing
+		// (e.g. `pull/1` -> `pull/123`), migrate cleanly to the new semantic ID.
+		migrateID := kind == "pr" && matched.ID != defaultID
+		targetID := matched.ID
+		if migrateID {
+			targetID = defaultID
+		}
+		e.recent[rk][matchIdx] = recentCapture{
+			ID:        targetID,
+			Value:     value,
+			SeenKey:   seenKey,
+			UpdatedAt: now,
+		}
+		e.mu.Unlock()
+
+		if migrateID {
+			_ = e.store.Delete(ctx, domain.Ref{Kind: kind, ID: matched.ID})
+			rec, err := e.store.Upsert(ctx, kind, targetID, props)
+			if err != nil {
+				return CapturedItem{}, false
+			}
+			e.wire(ctx, rec.Ref(), paneID, taskID)
+			src, _ := props["source"].(string)
+			return CapturedItem{
+				Ref:       rec.Ref(),
+				Kind:      kind,
+				ID:        rec.ID,
+				Value:     value,
+				UpdateID:  matched.ID,
+				Coalesced: true,
+				Source:    src,
+			}, true
+		}
+
+		// Update the existing record in place!
+		ref := domain.Ref{Kind: kind, ID: targetID}
+		rec, err := e.store.Patch(ctx, ref, props)
+		if err != nil {
+			rec, err = e.store.Upsert(ctx, kind, targetID, props)
+			if err != nil {
+				return CapturedItem{}, false
+			}
+		}
+		e.wire(ctx, rec.Ref(), paneID, taskID)
+		src, _ := props["source"].(string)
+		return CapturedItem{
+			Ref:       rec.Ref(),
+			Kind:      kind,
+			ID:        rec.ID,
+			Value:     value,
+			UpdateID:  targetID,
+			Coalesced: true,
+			Source:    src,
+		}, true
+	}
+
+	// Brand-new signal.
+	e.seen[seenKey] = struct{}{}
+	if paneID != "" {
+		entries := pruneRecent(e.recent[rk], now, win)
+		entries = append(entries, recentCapture{
+			ID:        defaultID,
+			Value:     value,
+			SeenKey:   seenKey,
+			UpdatedAt: now,
+		})
+		if len(entries) > maxRecentPerPaneKind {
+			entries = entries[len(entries)-maxRecentPerPaneKind:]
+		}
+		e.recent[rk] = entries
+	}
+	e.mu.Unlock()
+
+	rec, err := e.store.Upsert(ctx, kind, defaultID, props)
+	if err != nil {
+		return CapturedItem{}, false
+	}
+	e.wire(ctx, rec.Ref(), paneID, taskID)
+	src, _ := props["source"].(string)
+	return CapturedItem{
+		Ref:    rec.Ref(),
+		Kind:   kind,
+		ID:     rec.ID,
+		Value:  value,
+		Source: src,
+	}, true
+}
+
+func pruneRecent(entries []recentCapture, now time.Time, window time.Duration) []recentCapture {
+	if len(entries) == 0 {
+		return entries
+	}
+	dst := entries[:0]
+	for _, rc := range entries {
+		if now.Sub(rc.UpdatedAt) <= window {
+			dst = append(dst, rc)
+		}
+	}
+	return dst
+}
+
+// isContinuation reports whether next is an incremental typing/streaming continuation
+// (or minor backspace correction) of prev for the given artifact kind.
+func isContinuation(kind, prev, next string) bool {
+	if prev == "" || next == "" || prev == next {
+		return false
+	}
+	switch kind {
+	case "link", "service":
+		p := stripURLScheme(prev)
+		n := stripURLScheme(next)
+		if len(p) >= 3 && strings.HasPrefix(n, p) {
+			return true
+		}
+		if len(n) >= 3 && strings.HasPrefix(p, n) {
+			return true
+		}
+		cp := commonPrefixLen(p, n)
+		// Allow small backspace typo fix (<= 4 deleted tail chars) when sharing a meaningful prefix.
+		return cp >= 6 && (len(p)-cp) <= 4 && cp > strings.IndexByte(p, '/')
+
+	case "pr":
+		// Same repo prefix (https://github.com/owner/repo/pull/) with extended/edited PR number.
+		pIdx := strings.LastIndex(prev, "/pull/")
+		nIdx := strings.LastIndex(next, "/pull/")
+		if pIdx <= 0 || pIdx != nIdx || prev[:pIdx] != next[:nIdx] {
+			return false
+		}
+		pNum := prev[pIdx+6:]
+		nNum := next[nIdx+6:]
+		return strings.HasPrefix(nNum, pNum) || strings.HasPrefix(pNum, nNum)
+
+	case "document":
+		if len(prev) >= 3 && strings.HasPrefix(next, prev) {
+			return true
+		}
+		if len(next) >= 3 && strings.HasPrefix(prev, next) {
+			return true
+		}
+		cp := commonPrefixLen(prev, next)
+		if cp < 5 || (len(prev)-cp) > 4 {
+			return false
+		}
+		// Require common prefix to extend at least 3 chars into the basename so sibling
+		// files like docs/a.md and docs/b.md never falsely coalesce.
+		lastSlash := strings.LastIndexByte(prev, '/')
+		if lastSlash >= 0 {
+			return cp >= lastSlash+1+3
+		}
+		return cp >= 3
+
+	case "question":
+		if len(prev) >= 6 && strings.HasPrefix(next, prev) {
+			return true
+		}
+		if len(next) >= 6 && strings.HasPrefix(prev, next) {
+			return true
+		}
+		cp := commonPrefixLen(prev, next)
+		return cp >= 10 && (len(prev)-cp) <= 4
+
+	case "snippet":
+		if len(prev) >= 8 && strings.HasPrefix(next, prev) {
+			return true
+		}
+		if len(next) >= 8 && strings.HasPrefix(prev, next) {
+			return true
+		}
+		return false
+
+	default:
+		return len(prev) >= 4 && strings.HasPrefix(next, prev)
+	}
+}
+
+func stripURLScheme(u string) string {
+	if strings.HasPrefix(u, "https://") {
+		return u[8:]
+	}
+	if strings.HasPrefix(u, "http://") {
+		return u[7:]
+	}
+	return u
+}
+
+func commonPrefixLen(a, b string) int {
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+	i := 0
+	for i < n && a[i] == b[i] {
+		i++
+	}
+	return i
+}
+
+func (e *Extractor) isSeen(key string) bool {
+	e.mu.Lock()
+	_, exists := e.seen[key]
+	e.mu.Unlock()
+	return exists
 }
 
 func (e *Extractor) wire(ctx context.Context, ref domain.Ref, paneID, taskID string) {
@@ -275,16 +629,6 @@ func (e *Extractor) wire(ctx context.Context, ref domain.Ref, paneID, taskID str
 	}
 	inheritFrom(domain.Ref{Kind: "pane", ID: paneID})
 	inheritFrom(domain.Ref{Kind: "task", ID: taskID})
-}
-
-func (e *Extractor) markOnce(key string) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if _, exists := e.seen[key]; exists {
-		return false
-	}
-	e.seen[key] = struct{}{}
-	return true
 }
 
 func shortID(prefix, key string) string {

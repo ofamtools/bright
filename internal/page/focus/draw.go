@@ -79,10 +79,24 @@ func (p *Page) drawHeader(c page.Canvas, x, y, w int, s page.Snapshot) {
 		now.Format("Monday, 2 January"), reports, running, today, open), pal.Muted, pal.Bg, vt.AttrItalic)
 
 	fx := x
+	if c.Live && p.inFilterBar() {
+		c.Screen.FillRect(render.Rect{X: x - 1, Y: y + 2, W: w + 2, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
+		c.Screen.SetCell(x-1, y+2, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+	}
 	for i, label := range []string{"All", fmt.Sprintf("Unread (%d)", reports), "Read", fmt.Sprintf("Services (%d)", running), "Don't Care"} {
+		if c.Live && p.filterInside && p.filterCursor == filter(i) {
+			fx = c.Screen.DrawBadge(fx, y+2, x+w, label, pal.Bg, pal.Focus, true) + 1
+			continue
+		}
 		fx = c.Screen.DrawFilterChip(fx, y+2, x+w, label, p.filter == filter(i), pal)
 	}
-	c.Screen.DrawTruncated(fx+1, y+2, max(0, x+w-fx-1), "f filter · space preview · enter open · U read · D don't care · R refresh · g y Today · g s Sched", pal.Muted, pal.Bg, 0)
+	hint, hintColor, hintBG := "f filter · space preview · enter open · U read · D don't care · R refresh · g y Today · g s Sched", pal.Muted, pal.Bg
+	if c.Live && p.filterInside {
+		hint, hintColor, hintBG = "h/l pick · enter apply · esc back", pal.Focus, pal.FocusBg
+	} else if c.Live && p.filterBar {
+		hint, hintColor, hintBG = "FILTER BAR · enter browse · j/esc leave", pal.Focus, pal.FocusBg
+	}
+	c.Screen.DrawTruncated(fx+1, y+2, max(0, x+w-fx-1), hint, hintColor, hintBG, 0)
 }
 
 // top is the first visible row. The inset moves it only while it is there.
@@ -119,7 +133,7 @@ func (p *Page) drawList(c page.Canvas, x, y, w, top int, all []item, s page.Snap
 			y++
 			task = it.task
 		}
-		newRow(c, x, y, w, it.record, c.Live && i == cur, s).draw(it.section, s)
+		newRow(c, x, y, w, it.record, c.Live && !p.inFilterBar() && i == cur, s).draw(it.section, s)
 		rendered++
 		y++
 		if i == cur {

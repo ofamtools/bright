@@ -19,6 +19,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/signals"
 	"bright/internal/vt"
 )
 
@@ -307,6 +308,22 @@ func (c *Client) SendAppKeys(keys []keymap.Key) (int, error) {
 		return 0, err
 	}
 	return res.Delivered, nil
+}
+
+// ReportHook delivers a structured agent hook event directly to the daemon for
+// high-signal turn/pane capture and artifact extraction.
+func (c *Client) ReportHook(ev signals.HookEvent) (signals.HookIngestResult, error) {
+	var res signals.HookIngestResult
+	err := c.call("agent.hook", ev, &res)
+	return res, err
+}
+
+// ReportHookRaw delivers a raw JSON hook payload (e.g. Claude Code or Codex hook stdin)
+// to the daemon, which normalizes and ingests it via signals.ParseHookPayload.
+func (c *Client) ReportHookRaw(raw json.RawMessage) (signals.HookIngestResult, error) {
+	var res signals.HookIngestResult
+	err := c.call("agent.hook", raw, &res)
+	return res, err
 }
 
 // SetAppKeyCallback registers this client as a live interactive TUI receiver for `app.send`.

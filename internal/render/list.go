@@ -16,8 +16,11 @@ const (
 // DrawStarGutter draws the gutter and returns the x after it.
 func (s *Screen) DrawStarGutter(x, y int, starred bool, bg vt.Color, pal Palette) int {
 	if starred {
+		s.beginComposite()
 		s.DrawText(x, y, 1, StarGlyph, pal.Amber, bg, vt.AttrBold)
 		s.DrawText(x+1, y, 1, " ", pal.Text, bg, 0)
+		s.endComposite()
+		s.recordStarIndicator(Rect{X: x, Y: y, W: 1, H: 1})
 	} else {
 		s.DrawText(x, y, StarGutterWidth, "  ", pal.Muted, bg, 0)
 	}

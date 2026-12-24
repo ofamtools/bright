@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
@@ -43,13 +44,14 @@ func (c *dotViewCache) dots(epoch int64, panes string, src view.Source, rec doma
 	return got
 }
 
-// DotStrip owns a snapshot of one record's links and its local focus.
+// DotStrip owns a snapshot of one record's links and its 2-level container/child focus.
 type DotStrip struct {
-	owner    domain.Ref
-	items    []domain.DotSpec
-	focusIdx int
-	loading  bool
-	errMsg   string
+	owner      domain.Ref
+	items      []domain.DotSpec
+	focusIdx   int
+	barFocused bool
+	loading    bool
+	errMsg     string
 }
 
 func NewDotStrip() *DotStrip { return &DotStrip{focusIdx: -1} }
@@ -60,6 +62,9 @@ func (d *DotStrip) Sync(owner domain.Ref, items []domain.DotSpec) {
 	}
 	d.owner = owner
 	d.items = append(d.items[:0], items...)
+	if len(items) == 0 {
+		d.barFocused = false
+	}
 	d.focusIdx = min(d.focusIdx, len(items)-1)
 	d.loading = false
 	d.errMsg = ""
@@ -76,6 +81,55 @@ func (d *DotStrip) SetLoading(owner domain.Ref) {
 func (d *DotStrip) SetError(owner domain.Ref, msg string) {
 	d.Sync(owner, nil)
 	d.errMsg = msg
+}
+
+// FocusContainer places outer container focus on the dot bar without selecting a child dot yet.
+func (d *DotStrip) FocusContainer() bool {
+	if d.loading || d.errMsg != "" || len(d.items) == 0 {
+		d.ClearFocus()
+		return false
+	}
+	d.barFocused = true
+	d.focusIdx = -1
+	return true
+}
+
+// ContainerFocused reports whether the outer dot bar container holds focus (waiting for Enter or Esc).
+func (d *DotStrip) ContainerFocused() bool {
+	return d.barFocused && d.focusIdx < 0 && !d.loading && d.errMsg == "" && len(d.items) > 0
+}
+
+// HasBarFocus reports whether focus is either on the dot bar container or inside a child dot.
+func (d *DotStrip) HasBarFocus() bool {
+	return d.ContainerFocused() || d.HasFocus()
+}
+
+// Enter moves focus from the outer dot bar container into its first child dot.
+// Returns false when already focused on a child (so Enter opens that dot) or when empty/unavailable.
+func (d *DotStrip) Enter() bool {
+	if d.loading || d.errMsg != "" || len(d.items) == 0 {
+		d.ClearFocus()
+		return false
+	}
+	if d.HasFocus() {
+		return false
+	}
+	d.barFocused = true
+	d.focusIdx = 0
+	return true
+}
+
+// Leave steps focus out one level: child dot -> outer container (if entered via container) -> parent.
+func (d *DotStrip) Leave() bool {
+	if d.HasFocus() {
+		d.focusIdx = -1
+		return true
+	}
+	if d.ContainerFocused() {
+		d.barFocused = false
+		return true
+	}
+	return false
 }
 
 func (d *DotStrip) Step(delta int) bool {
@@ -98,7 +152,10 @@ func (d *DotStrip) Step(delta int) bool {
 	return true
 }
 
-func (d *DotStrip) ClearFocus() { d.focusIdx = -1 }
+func (d *DotStrip) ClearFocus() {
+	d.focusIdx = -1
+	d.barFocused = false
+}
 func (d *DotStrip) HasFocus() bool {
 	return d.focusIdx >= 0 && d.focusIdx < len(d.items) && !d.loading && d.errMsg == ""
 }
@@ -115,11 +172,13 @@ func (d *DotStrip) Owner() domain.Ref       { return d.owner }
 func (d *DotStrip) IsLoading() bool         { return d.loading }
 func (d *DotStrip) Error() string           { return d.errMsg }
 func (d *DotStrip) Summary() string {
-	dot, ok := d.Focused()
-	if !ok {
-		return ""
+	if dot, ok := d.Focused(); ok {
+		return fmt.Sprintf("DOT %d/%d · %s · %s", d.focusIdx+1, len(d.items), dot.Kind, dot.Label)
 	}
-	return fmt.Sprintf("DOT %d/%d · %s · %s", d.focusIdx+1, len(d.items), dot.Kind, dot.Label)
+	if d.ContainerFocused() {
+		return fmt.Sprintf("DOTS (%d) · enter browse · esc leave", len(d.items))
+	}
+	return ""
 }
 
 func (a *App) dotSetting(id string) string {
@@ -133,6 +192,87 @@ func (a *App) dotSetting(id string) string {
 func (a *App) dotStyle() domain.DotStyle { return domain.ParseDotStyle(a.dotSetting("ui.dot_style")) }
 func (a *App) dotProps() []string        { return domain.ParseDotProps(a.dotSetting("ui.dot_props")) }
 func (a *App) dotMax() int               { return min(24, max(1, a.settingInt("ui.dot_max", 8))) }
+func (a *App) dotNounGlyphsEnabled() bool {
+	return a.settingBool("ui.dot_noun_glyphs", true)
+}
+func (a *App) dotContainerFocusEnabled() bool {
+	return a.settingBool("ui.dot_container_focus", true)
+}
+func (a *App) dotExcludedKinds() map[string]bool {
+	return parseDotExcludedKinds(a.dotSetting("ui.dot_excluded_kinds"))
+}
+
+// parseDotExcludedKinds splits a comma/whitespace list of excluded noun kinds into a lowercase set.
+func parseDotExcludedKinds(raw string) map[string]bool {
+	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+	if len(parts) == 0 {
+		return nil
+	}
+	out := make(map[string]bool, len(parts))
+	for _, p := range parts {
+		if k := strings.ToLower(strings.TrimSpace(p)); k != "" {
+			out[k] = true
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// toggleDotExcludedKind adds or removes kind in a comma-separated ui.dot_excluded_kinds value.
+func toggleDotExcludedKind(raw, kind string) string {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	if kind == "" {
+		return strings.TrimSpace(raw)
+	}
+	var kept []string
+	seen := map[string]bool{}
+	removed := false
+	for _, p := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || unicode.IsSpace(r) }) {
+		k := strings.ToLower(strings.TrimSpace(p))
+		if k == "" || seen[k] {
+			continue
+		}
+		seen[k] = true
+		if k == kind {
+			removed = true
+			continue
+		}
+		kept = append(kept, k)
+	}
+	if !removed {
+		kept = append(kept, kind)
+	}
+	return strings.Join(kept, ",")
+}
+
+// dotActiveStateColor keeps status color overrides only when a linked record conveys
+// active, alert, unread, or completion state beyond a plain static link; otherwise the
+// dot renders in its noun schema's glyph and color.
+func dotActiveStateColor(spec domain.DotSpec, rec domain.Record) string {
+	if rec.Kind == "summary_report" && !rec.BoolProp("read") {
+		return "needs_input"
+	}
+	st := strings.ToLower(strings.TrimSpace(spec.Status))
+	switch st {
+	case "open", "running", "working", "needs_input", "in_progress", "review", "blocked", "failed", "failing", "exited", "queued":
+		return spec.Status
+	case "done":
+		if strings.ToLower(strings.TrimSpace(spec.Kind)) == "task" {
+			return spec.Status
+		}
+	}
+	return ""
+}
+
+func applyDotNounGlyphStyle(spec domain.DotSpec, rec domain.Record, enabled bool) domain.DotSpec {
+	if !enabled {
+		return spec
+	}
+	spec.Status = dotActiveStateColor(spec, rec)
+	return spec
+}
 
 func (a *App) lookupDot(ref domain.Ref) (domain.Record, bool) {
 	if a.mux != nil && ref.Kind == "pane" {
@@ -176,8 +316,13 @@ func (a *App) rawLinks(rec domain.Record) []view.Link {
 		}
 		return domain.NounSchema{}, false
 	})
+	excluded := a.dotExcludedKinds()
+	nounGlyphs := a.dotNounGlyphsEnabled()
 	out := make([]view.Link, 0, len(specs))
 	for _, sp := range specs {
+		if excluded[strings.ToLower(strings.TrimSpace(sp.Kind))] {
+			continue
+		}
 		target, _ := a.lookupDot(sp.Ref)
 		live := false
 		if a.mux != nil && sp.Kind == "pane" {
@@ -185,6 +330,7 @@ func (a *App) rawLinks(rec domain.Record) []view.Link {
 				live = true
 			}
 		}
+		sp = applyDotNounGlyphStyle(sp, target, nounGlyphs)
 		out = append(out, view.Link{Spec: sp, Record: target, Live: live})
 	}
 	return out
@@ -249,22 +395,38 @@ func (a *App) dotActionTarget() (domain.Record, bool) {
 // dotStrip is a record's dots and how to draw them. Only the selected record's strip can hold
 // the dot focus.
 func (a *App) dotStrip(rec domain.Record, isSelected bool) ([]domain.DotSpec, render.DotRenderOptions) {
+	dots, opts, _ := a.dotStripWithContainer(rec, isSelected)
+	return dots, opts
+}
+
+func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domain.DotSpec, render.DotRenderOptions, bool) {
 	opts := render.DotRenderOptions{Style: a.dotStyle(), MaxDots: a.dotMax(), FocusIdx: -1, ErrMsg: a.ui.cache.dotLoadErr}
 	strip := a.ui.dots
 	if !isSelected || strip.Owner() != rec.Ref() {
 		opts.ErrMsg = a.ui.cache.dotLoadErr
-		return a.dotsForRecord(rec), opts
+		return a.dotsForRecord(rec), opts, false
 	}
 	opts.FocusIdx = strip.FocusIndex()
 	opts.Loading = strip.IsLoading()
 	opts.ErrMsg = strip.Error()
-	return strip.Items(), opts
+	return strip.Items(), opts, strip.ContainerFocused()
 }
 
 func (a *App) drawRecordDotStrip(x, y, maxW int, rec domain.Record, isSelected bool, rowBG vt.Color, pal render.Palette, emptyHint string) int {
-	dots, opts := a.dotStrip(rec, isSelected)
+	dots, opts, containerFocused := a.dotStripWithContainer(rec, isSelected)
 	opts.RowBG, opts.EmptyHint = rowBG, emptyHint
-	return render.DrawDotStrip(a.screen, x, y, maxW, dots, pal, opts)
+	if containerFocused {
+		opts.RowBG = pal.FocusBg
+		a.screen.FillRect(render.Rect{X: x, Y: y, W: maxW, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
+		if x > 0 {
+			a.screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
+		}
+	}
+	endX := render.DrawDotStrip(a.screen, x, y, maxW, dots, pal, opts)
+	if containerFocused && endX+2 < x+maxW {
+		endX = a.screen.DrawTruncated(endX+2, y, x+maxW-(endX+2), "enter browse · esc leave", pal.Focus, pal.FocusBg, vt.AttrBold)
+	}
+	return endX
 }
 
 func (a *App) focusedDot() (domain.DotSpec, bool) { return a.ui.dots.Focused() }

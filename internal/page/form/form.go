@@ -13,6 +13,13 @@ import (
 	"bright/internal/textedit"
 )
 
+// ExpandMode controls when a multi-line text field expands beyond 1 compact line.
+const (
+	ExpandInsert = "insert" // stay 1 line in normal mode (even focused); expand in insert mode (default)
+	ExpandFocus  = "focus"  // stay 1 line when unfocused; expand when focused (normal or insert)
+	ExpandAlways = "always" // expand whenever content spans multiple lines (still 1 line if single-line/empty)
+)
+
 // Field is one editable row of a form.
 type Field struct {
 	Name       string
@@ -22,16 +29,18 @@ type Field struct {
 	TargetKind string
 	Value      any
 	IsAddRow   bool
+	ExpandMode string // "insert" (default), "focus", or "always"
 }
 
 // Ask configures a live record form or a local draft form.
 type Ask struct {
-	Record   domain.Record
-	Fields   []Field
-	StartIdx int
-	Draft    bool
-	Required map[string]bool
-	Depends  map[string]string
+	Record     domain.Record
+	Fields     []Field
+	StartIdx   int
+	Draft      bool
+	Required   map[string]bool
+	Depends    map[string]string
+	ExpandMode string // default ExpandMode for text fields when Field.ExpandMode is empty
 }
 
 // Results emitted by Page via page.Result.
@@ -92,6 +101,7 @@ type Page struct {
 	required    map[string]bool
 	depends     map[string]string
 	errMsg      string
+	expandMode  string
 }
 
 func Spec(ask Ask) page.Spec {
@@ -102,13 +112,14 @@ func Spec(ask Ask) page.Spec {
 				fields[i].Options = slices.Clone(fields[i].Options)
 			}
 			return &Page{
-				rec:      ask.Record.Clone(),
-				fields:   fields,
-				fieldIdx: clamp(ask.StartIdx, len(fields)),
-				editBuf:  textedit.New(""),
-				draft:    ask.Draft,
-				required: maps.Clone(ask.Required),
-				depends:  maps.Clone(ask.Depends),
+				rec:        ask.Record.Clone(),
+				fields:     fields,
+				fieldIdx:   clamp(ask.StartIdx, len(fields)),
+				editBuf:    textedit.New(""),
+				draft:      ask.Draft,
+				required:   maps.Clone(ask.Required),
+				depends:    maps.Clone(ask.Depends),
+				expandMode: ask.ExpandMode,
 			}
 		},
 		Keys: keys(),
@@ -119,7 +130,8 @@ func keys() []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	rows := []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("stop_edit")},
-		{Name: "enter", Mode: "insert", Intent: cmd("save_edit")},
+		{Name: "enter", Mode: "insert", When: "pasting", Intent: cmd("newline")},
+		{Name: "enter", Mode: "insert", When: "!pasting", Intent: cmd("save_edit")},
 		{Name: "ctrl+s", Mode: "insert", When: "draft", Intent: cmd("save_and_submit")},
 		{Name: "esc", Mode: "normal", Intent: cmd("close")},
 		{Name: "q", Mode: "normal", Intent: cmd("close")},
@@ -144,6 +156,38 @@ func (p *Page) FieldIndex() int       { return clamp(p.fieldIdx, len(p.fields)) 
 func (p *Page) IsDraft() bool         { return p.draft }
 func (p *Page) EditingText() bool     { return p.editingText }
 func (p *Page) EditText() string      { return p.editBuf.String() }
+
+// InsertEditText inserts text into the active field editor while editing.
+func (p *Page) InsertEditText(s string) {
+	if p.editingText {
+		p.editBuf.InsertText(s)
+	}
+}
+
+// EditTextAroundCaret returns the active field editor text before and after the cursor.
+func (p *Page) EditTextAroundCaret() (before, after string) {
+	runes := []rune(p.editBuf.String())
+	cur := max(0, min(p.editBuf.Cursor(), len(runes)))
+	return string(runes[:cur]), string(runes[cur:])
+}
+
+// FieldRowHeight returns how many terminal rows field idx occupies for a value column of valW.
+func (p *Page) FieldRowHeight(idx, valW int, s page.Snapshot) int {
+	return p.fieldRowHeight(idx, valW, maxInlineFieldRows, s)
+}
+
+func (p *Page) fieldExpandMode(fld Field) string {
+	mode := strings.ToLower(strings.TrimSpace(fld.ExpandMode))
+	if mode == "" {
+		mode = strings.ToLower(strings.TrimSpace(p.expandMode))
+	}
+	switch mode {
+	case ExpandFocus, ExpandAlways:
+		return mode
+	default:
+		return ExpandInsert
+	}
+}
 
 func (p *Page) Facts(page.Snapshot) page.Facts {
 	extra := map[string]string{"form": "true"}

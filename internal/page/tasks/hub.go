@@ -73,18 +73,20 @@ type hubGroups [4][]domain.Record
 // hubMemo keeps the last hub index and bound lane strips until a record, view or live pane
 // changes. One key press asks for it many times, and building it reads every record.
 type hubMemo struct {
-	built     bool
-	version   int64
-	epoch     int64
-	gen       int64
-	panes     string
-	groups    map[string]hubGroups
-	trees     map[domain.Ref]laneTrees
-	laneTab   map[string][]domain.Record
-	ownLanes  map[string]map[string]bool
-	laneIdx   domain.LaneIndex
-	viewCache view.Cache
-	strips    map[string]view.Bound
+	built         bool
+	version       int64
+	epoch         int64
+	gen           int64
+	panes         string
+	groups        map[string]hubGroups
+	trees         map[domain.Ref]laneTrees
+	laneTab       map[string][]domain.Record
+	ownLanes      map[string]map[string]bool
+	laneIdx       domain.LaneIndex
+	viewCache     view.Cache
+	strips        map[string]view.Bound
+	summaryByTurn map[string]domain.Record
+	summaryByPane map[string]domain.Record
 }
 
 func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
@@ -95,6 +97,7 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 	v, ep := s.Version(), s.Epoch()
 	if !m.built || m.version != v || m.epoch != ep || m.panes != panes.String() {
 		groups, laneTab, ownLanes, laneIdx := buildHubIndex(s)
+		sumTurn, sumPane := buildSummaryIndex(s)
 		m.built = true
 		m.version = v
 		m.epoch = ep
@@ -106,8 +109,105 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 		m.ownLanes = ownLanes
 		m.laneIdx = laneIdx
 		m.strips = map[string]view.Bound{}
+		m.summaryByTurn = sumTurn
+		m.summaryByPane = sumPane
 	}
 	return m.groups
+}
+
+func (m *hubMemo) summaryFor(tr domain.Record, paneTurnCount int) (domain.Record, bool) {
+	turnRep, hasTurn := m.summaryByTurn[tr.ID]
+	paneRep, hasPane := domain.Record{}, false
+	if pid := strings.TrimSpace(tr.StringProp("paneId")); pid != "" {
+		paneRep, hasPane = m.summaryByPane[pid]
+	}
+	switch {
+	case hasTurn && hasPane:
+		tTime := cmp.Or(turnRep.UpdatedAt, turnRep.CreatedAt)
+		pTime := cmp.Or(paneRep.UpdatedAt, paneRep.CreatedAt)
+		if pTime.After(tTime) || (pTime.Equal(tTime) && paneTurnCount > 1) {
+			return paneRep, true
+		}
+		return turnRep, true
+	case hasTurn:
+		return turnRep, true
+	case hasPane:
+		return paneRep, true
+	default:
+		return domain.Record{}, false
+	}
+}
+
+func hasSummaryContent(r domain.Record) bool {
+	if strings.TrimSpace(cmp.Or(r.StringProp("summary"), r.StringProp("headline"), r.StringProp("outline"), r.StringProp("body"))) != "" {
+		return true
+	}
+	return len(domain.RecordStringSlice(r.Props["bullets"])) > 0
+}
+
+func betterSummaryReport(cand, cur domain.Record, haveCur bool) bool {
+	if !haveCur {
+		return true
+	}
+	candFailed := strings.EqualFold(cand.StringProp("status"), "failed")
+	curFailed := strings.EqualFold(cur.StringProp("status"), "failed")
+	if candFailed != curFailed {
+		return !candFailed
+	}
+	ct := cmp.Or(cand.UpdatedAt, cand.CreatedAt)
+	ot := cmp.Or(cur.UpdatedAt, cur.CreatedAt)
+	if !ct.Equal(ot) {
+		return ct.After(ot)
+	}
+	if cu, ou := !cand.BoolProp("read"), !cur.BoolProp("read"); cu != ou {
+		return cu
+	}
+	return cand.ID > cur.ID
+}
+
+func buildSummaryIndex(s page.Snapshot) (byTurn, byPane map[string]domain.Record) {
+	byTurn = map[string]domain.Record{}
+	byPane = map[string]domain.Record{}
+	for rep := range s.Records("summary_report") {
+		if !hasSummaryContent(rep) {
+			continue
+		}
+		srcKind := strings.ToLower(strings.TrimSpace(rep.StringProp("sourceKind")))
+		srcID := strings.TrimSpace(rep.StringProp("sourceId"))
+		targetRef := strings.TrimSpace(rep.StringProp("targetRef"))
+
+		if tid := strings.TrimSpace(rep.StringProp("turnId")); tid != "" {
+			if cur, ok := byTurn[tid]; betterSummaryReport(rep, cur, ok) {
+				byTurn[tid] = rep
+			}
+		}
+		if srcKind == "turn" && srcID != "" {
+			if cur, ok := byTurn[srcID]; betterSummaryReport(rep, cur, ok) {
+				byTurn[srcID] = rep
+			}
+		}
+		if tid, ok := strings.CutPrefix(targetRef, "turn:"); ok && tid != "" {
+			if cur, ok := byTurn[tid]; betterSummaryReport(rep, cur, ok) {
+				byTurn[tid] = rep
+			}
+		}
+
+		pid := strings.TrimSpace(rep.StringProp("paneId"))
+		if pid == "" && srcKind == "pane" {
+			pid = srcID
+		}
+		if pid == "" {
+			if cut, ok := strings.CutPrefix(targetRef, "pane:"); ok {
+				pid = cut
+			}
+		}
+		if pid != "" {
+			if cur, ok := byPane[pid]; betterSummaryReport(rep, cur, ok) {
+				byPane[pid] = rep
+			}
+		}
+	}
+	return byTurn, byPane
 }
 
 // worktrees are the worktrees of each lane and run, as of the last call of of.
@@ -127,6 +227,10 @@ func (m *hubMemo) laneStrip(t domain.Record, s page.Snapshot) (view.Bound, bool)
 		return view.Bound{}, false
 	}
 	m.of(s)
+	return m.laneStripPreloaded(t, s)
+}
+
+func (m *hubMemo) laneStripPreloaded(t domain.Record, s page.Snapshot) (view.Bound, bool) {
 	if b, ok := m.strips[t.ID]; ok {
 		return b, !b.Empty()
 	}
@@ -352,6 +456,9 @@ func (p *Page) hubTask(s page.Snapshot) (domain.Record, bool) {
 }
 
 func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
+	if p.paneFilterFocus && p.canFocusPaneFilter(s) {
+		return p.filterThreads("", s)
+	}
 	f := p.Facts(s)
 	if !f.HasFocused || f.Focused.Kind == "task" {
 		return nil
@@ -410,9 +517,11 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 		p.view = advance(workViews, p.view)
 		vis := p.visible(s)
 		p.b.selectAt(p.b.at(len(vis)), len(vis))
+		p.oScroll.reset()
 		p.focusHubRow(0)
 	case "task.hub_cycle_tab":
 		p.hubTab = advance(taskTabs, p.hubTab)
+		p.paneFilterFocus = false
 		p.focusHubRow(0)
 	case "task.hub_filter_threads":
 		return p.filterThreads(arg, s)
@@ -448,6 +557,7 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 		}
 		p.composing = t.ID
 		p.hubFocus = true
+		p.paneFilterFocus = false
 		p.hubBuf.Set(p.hubDrafts[t.ID])
 		p.hubHistoryIdx = len(p.hubHistory)
 		return []page.Effect{page.Mode{Insert: true}}

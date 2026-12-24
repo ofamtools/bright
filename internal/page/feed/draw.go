@@ -66,7 +66,11 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.lastW, p.lastH = in.W, in.H
 	contentW := in.W - 6
 	_, replying := s.Replying()
-	compH := p.composer.Height(contentW, replying)
+	compH := p.composer.HeightFor(contentW, composer.Info{
+		Typing:   p.composing,
+		Compact:  replying,
+		Snapshot: s,
+	})
 	yOff := 1 + 2 + compH + 1
 
 	if p.signalsView {
@@ -78,7 +82,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 		if !replying {
 			avail := max(1, (in.H-1)-(yOff+2))
 			p.sigList.Select(p.cursor, len(sigs))
-			p.sigList.Settle(len(sigs), avail)
+			p.sigList.SettleWithScrolloff(len(sigs), avail, in.Scrolloff)
 		}
 		return
 	}
@@ -137,6 +141,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	// Multi-facet toggleable filter strip.
 	c.Screen.DrawText(padX, y, 6, "Feed", pal.Text, pal.Bg, vt.AttrBold)
 	fx := padX + 6
+	if sc, ok := page.ActiveScope(s); ok {
+		fx = drawScopeChip(c.Screen, fx, y, padX+contentW, sc, pal)
+	}
 	fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, "F u Unread", p.unreadOnly, pal)
 	fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, "F s Starred", p.starredOnly, pal)
 	fx = c.Screen.DrawFilterChip(fx, y, padX+contentW, "F w Active", p.activeOnly, pal)
@@ -161,6 +168,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}, composer.Info{
 		Typing:       c.Live && p.composing,
 		Compact:      replying,
+		Snapshot:     s,
 		TaskLabel:    s.TaskTitle(p.composer.Task()),
 		TargetLabel:  s.PaneTitle(p.composer.Target()),
 		ProfileLabel: prof.Title(),
@@ -443,20 +451,31 @@ func (p *Page) drawColumnRow(c page.Canvas, x, y, totalW, cardH, dotRows int, tr
 	cols := ComputeRowCols(x, y, totalW, boxH)
 	viewMode := p.cardViewMode(tr)
 
+	effCol, effExtraIdx := colPrimary, -1
+	if selected {
+		effCol, effExtraIdx, _ = p.effectiveSideFocus(tr, s)
+	}
+
 	p.drawGutter(c, cols.Gutter, tr, selected, viewMode, s)
 
 	cardDotRows := dotRows
 	if hasDetailRow {
 		cardDotRows = 1
 	}
-	p.drawPrimaryCard(c, cols.Card, tr, selected, viewMode, cardDotRows, s)
+	primaryFocused := selected && effCol == colPrimary
+	p.drawPrimaryCard(c, cols.Card, tr, primaryFocused, viewMode, cardDotRows, s)
 
 	primaryShell, extraPanes := p.childPanes(tr.StringProp("paneId"), s)
 	if primaryShell != nil && cols.Shell.W >= 18 {
-		drawSideShellCard(c, cols.Shell, *primaryShell)
+		shellFocused := selected && effCol == colShell
+		drawSideShellCard(c, cols.Shell, *primaryShell, shellFocused, 1+len(extraPanes))
 	}
 	if len(extraPanes) > 0 && cols.Extra.W >= 4 {
-		drawExtraSidePaneDots(c.Screen, cols.Extra, extraPanes, c.Palette)
+		extraFocusIdx := -1
+		if selected && effCol == colExtra {
+			extraFocusIdx = effExtraIdx
+		}
+		drawExtraSidePaneDots(c.Screen, cols.Extra, extraPanes, extraFocusIdx, c.Palette)
 	}
 
 	if hasDetailRow {
@@ -593,35 +612,79 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 	drawInlineDots(c.Screen, ix, box.Y+box.H-dotRows-1, iw, dotRows, tr, bg, pal, s)
 }
 
-func drawSideShellCard(c page.Canvas, box render.Rect, shellRec domain.Record) {
+func drawSideShellCard(c page.Canvas, box render.Rect, shellRec domain.Record, focused bool, childCount int) {
 	pal := c.Palette
 	st := cmp.Or(shellRec.StringProp("runStatus"), shellRec.StringProp("status"), "idle")
-	c.Screen.DrawBox(box, pal.Border, pal.Surface, true)
+	bg := pal.Surface
+	border := pal.Border
+	if focused {
+		bg = pal.FocusBg
+		border = pal.Focus
+	}
+	c.Screen.DrawBox(box, border, bg, true)
+	if focused {
+		for ry := box.Y + 1; ry < box.Y+box.H-1; ry++ {
+			c.Screen.SetCell(box.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+		}
+	}
 	ix := box.X + 2
 	iw := max(6, box.W-4)
 	maxX := box.X + box.W - 2
-	hx := c.Screen.DrawText(ix, box.Y+1, 2, "▸", pal.SemanticColor(st), pal.Surface, vt.AttrBold)
-	hx = c.Screen.DrawTruncated(hx, box.Y+1, max(4, maxX-hx-len(st)-3), shellRec.Title(), pal.Cyan, pal.Surface, vt.AttrBold) + 1
+	hx := c.Screen.DrawText(ix, box.Y+1, 2, "▸", pal.SemanticColor(st), bg, vt.AttrBold)
+	hx = c.Screen.DrawTruncated(hx, box.Y+1, max(4, maxX-hx-len(st)-3), shellRec.Title(), pal.Cyan, bg, vt.AttrBold) + 1
 	if hx < maxX-2 {
 		c.Screen.DrawBadge(hx, box.Y+1, maxX, strings.ToUpper(st), pal.Bg, pal.SemanticColor(st), true)
 	}
 	body := render.Rect{X: ix, Y: box.Y + 2, W: iw, H: max(1, box.H-3)}
 	cmdLine := cmp.Or(shellRec.StringProp("command"), "side shell")
-	c.Screen.DrawTruncated(body.X, body.Y, body.W, cmdLine, pal.Muted, pal.Surface, vt.AttrItalic)
+	c.Screen.DrawTruncated(body.X, body.Y, body.W, cmdLine, pal.Muted, bg, vt.AttrItalic)
 	if body.H >= 2 {
 		if cwd := strings.TrimSpace(shellRec.StringProp("cwd")); cwd != "" {
-			c.Screen.DrawTruncated(body.X, body.Y+1, body.W, cwd, pal.TextDim, pal.Surface, 0)
+			c.Screen.DrawTruncated(body.X, body.Y+1, body.W, cwd, pal.TextDim, bg, 0)
 		} else {
-			c.Screen.DrawTruncated(body.X, body.Y+1, body.W, "space expand · f PTY", pal.Muted, pal.Surface, 0)
+			hint := "space expand · f PTY"
+			if focused {
+				hint = "enter/i/a attach · h card · s spawn"
+				if childCount > 1 {
+					hint = "enter/i/a attach · >/< cycle · h card"
+				}
+			}
+			c.Screen.DrawTruncated(body.X, body.Y+1, body.W, hint, pal.Muted, bg, 0)
 		}
+	}
+	if focused && body.H >= 3 {
+		hint := "enter/i/a attach · h card · s spawn"
+		if childCount > 1 {
+			hint = "enter/i/a attach · >/< cycle · l extra"
+		}
+		c.Screen.DrawTruncated(body.X, body.Y+2, body.W, hint, pal.Muted, bg, 0)
 	}
 }
 
-func drawExtraSidePaneDots(scr *render.Screen, box render.Rect, extras []domain.Record, pal render.Palette) {
+func drawExtraSidePaneDots(scr *render.Screen, box render.Rect, extras []domain.Record, focusIdx int, pal render.Palette) {
 	if box.W < 4 || box.H < 3 {
 		return
 	}
-	scr.DrawTruncated(box.X, box.Y+1, box.W, fmt.Sprintf("+%d pane", len(extras)), pal.Muted, pal.Bg, 0)
+	focused := focusIdx >= 0 && focusIdx < len(extras)
+	bg := pal.Bg
+	hdrFG := pal.Muted
+	var hdrAttr vt.Attr
+	innerX := box.X
+	innerW := box.W
+	if focused {
+		bg = pal.FocusBg
+		hdrFG = pal.Focus
+		hdrAttr = vt.AttrBold
+		scr.FillRect(box, ' ', pal.Text, bg, 0)
+		for ry := box.Y; ry < box.Y+box.H; ry++ {
+			scr.SetCell(box.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+		}
+		if box.W >= 6 {
+			innerX = box.X + 1
+			innerW = box.W - 1
+		}
+	}
+	scr.DrawTruncated(innerX, box.Y+1, innerW, fmt.Sprintf("+%d pane", len(extras)), hdrFG, bg, hdrAttr)
 	dots := make([]domain.DotSpec, 0, len(extras))
 	for _, p := range extras {
 		dots = append(dots, domain.DotSpec{
@@ -636,11 +699,17 @@ func drawExtraSidePaneDots(scr *render.Screen, box render.Rect, extras []domain.
 	}
 	opts := render.DotRenderOptions{
 		Style:    domain.DotStyleBlocks,
-		MaxDots:  max(1, box.W/4),
-		FocusIdx: -1,
-		RowBG:    pal.Bg,
+		MaxDots:  max(1, innerW/4),
+		FocusIdx: focusIdx,
+		RowBG:    bg,
 	}
-	render.DrawDotStrip(scr, box.X, box.Y+2, box.W, dots, pal, opts)
+	render.DrawDotStrip(scr, innerX, box.Y+2, innerW, dots, pal, opts)
+	if focused && box.H >= 4 {
+		scr.DrawTruncated(innerX, box.Y+3, innerW, extras[focusIdx].Title(), pal.Text, bg, vt.AttrBold)
+		if box.H >= 5 {
+			scr.DrawTruncated(innerX, box.Y+4, innerW, "enter attach · P promote", pal.Muted, bg, 0)
+		}
+	}
 }
 
 func (p *Page) drawSignals(c page.Canvas, r render.Rect, s page.Snapshot) {
@@ -685,4 +754,27 @@ func (p *Page) drawSignals(c page.Canvas, r render.Rect, s page.Snapshot) {
 		y++
 	}
 	c.Screen.DrawScrollBadge(r.X+r.W, r.Y, sigStart, sigRendered, len(sigs), pal, pal.Bg)
+}
+
+func scopeChipColor(sc domain.ScopeSpec, pal render.Palette) vt.Color {
+	col := pal.SemanticColor(sc.Color)
+	if sc.Color == "" || col == pal.TextDim || col == pal.Focus || col == pal.FocusBg {
+		col = pal.Violet
+	}
+	if col == pal.Focus || col == pal.FocusBg {
+		col = pal.Cyan
+	}
+	return col
+}
+
+func drawScopeChip(scr *render.Screen, x, y, maxX int, sc domain.ScopeSpec, pal render.Palette) int {
+	icon := sc.Icon
+	if icon == "" {
+		icon = domain.DefaultScopeIcon
+	}
+	title := render.Truncate(sc.Title, 20)
+	if title == "" {
+		title = sc.ID
+	}
+	return scr.DrawBadge(x, y, maxX, icon+" "+title, pal.Bg, scopeChipColor(sc, pal), true) + 1
 }

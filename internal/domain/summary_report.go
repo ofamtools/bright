@@ -400,3 +400,399 @@ func BuildTodayTaskProgress(task Record, panes, turns, questions, services []Rec
 		ChecklistMarkdown: strings.TrimSpace(md.String()),
 	}
 }
+
+// TurnSummaryInput gathers domain records for a single turn-scope summary.
+type TurnSummaryInput struct {
+	Turn         Record
+	PaneTitle    string
+	TaskTitle    string
+	ProjectTitle string
+	FallbackTail []string
+}
+
+// TaskSummaryInput gathers domain records for a task-scope summary.
+type TaskSummaryInput struct {
+	Task            Record
+	Subtasks        []Record
+	Panes           []Record
+	Turns           []Record
+	Questions       []Record
+	Documents       []Record
+	Links           []Record
+	RunningServices []Record
+	ProjectTitle    string
+}
+
+// ProjectSummaryInput gathers domain records for a project-scope summary.
+type ProjectSummaryInput struct {
+	Project         Record
+	Tasks           []Record
+	Panes           []Record
+	Turns           []Record
+	Documents       []Record
+	Links           []Record
+	RunningServices []Record
+}
+
+// BuildTurnSummaryReport creates a deterministic low-cognitive-load report for one turn.
+func BuildTurnSummaryReport(in TurnSummaryInput) PaneSummaryOutput {
+	sum := strings.TrimSpace(in.Turn.StringProp("summary"))
+	if sum == "" {
+		sum = BuildTurnSummary(in.Turn, in.FallbackTail)
+	}
+	headline := cmp.Or(firstMeaningfulLine(sum), firstMeaningfulLine(in.Turn.StringProp("prompt")), in.Turn.Title(), in.Turn.ID)
+	st := cmp.Or(in.Turn.StringProp("status"), "done")
+	var outlineBullets []string
+	for _, line := range meaningfulLines(sum) {
+		if len(outlineBullets) >= 3 {
+			break
+		}
+		outlineBullets = append(outlineBullets, "- "+trimLine(line, 90))
+	}
+	if len(outlineBullets) == 0 {
+		outlineBullets = append(outlineBullets, fmt.Sprintf("- %s [%s]", trimLine(headline, 84), st))
+	}
+	var b strings.Builder
+	b.WriteString("## Outline\n")
+	for _, ob := range outlineBullets {
+		b.WriteString(ob + "\n")
+	}
+	b.WriteString(fmt.Sprintf("\n## Turn Details\n- **Turn:** `%s` · **Status:** %s\n", in.Turn.Ref().String(), st))
+	if in.PaneTitle != "" || in.TaskTitle != "" || in.ProjectTitle != "" {
+		b.WriteString(fmt.Sprintf("- **Context:** Project=%s · Task=%s · Pane=%s\n",
+			cmp.Or(in.ProjectTitle, "Unassigned"), cmp.Or(in.TaskTitle, "Unassigned"), cmp.Or(in.PaneTitle, "None")))
+	}
+	if p := firstMeaningfulLine(in.Turn.StringProp("prompt")); p != "" {
+		b.WriteString("- **Prompt:** " + trimLine(p, 120) + "\n")
+	}
+	if sum != "" {
+		b.WriteString("\n## Summary\n")
+		for _, line := range meaningfulLines(sum) {
+			b.WriteString("- " + trimLine(line, 120) + "\n")
+		}
+	}
+	links := []map[string]any{{
+		"kind":  "turn",
+		"id":    in.Turn.ID,
+		"ref":   in.Turn.Ref().String(),
+		"label": trimLine(headline, 72),
+	}}
+	return PaneSummaryOutput{
+		Title:   trimLine(headline, 80),
+		Outline: strings.Join(outlineBullets, "\n"),
+		Body:    strings.TrimSpace(b.String()),
+		TurnIDs: []string{in.Turn.ID},
+		Links:   links,
+	}
+}
+
+// BuildTaskSummaryReport creates a deterministic low-cognitive-load report for a task and its work.
+func BuildTaskSummaryReport(in TaskSummaryInput) PaneSummaryOutput {
+	prog := BuildTodayTaskProgress(in.Task, in.Panes, in.Turns, in.Questions, in.RunningServices)
+	doneSubs := 0
+	for _, sub := range in.Subtasks {
+		if strings.EqualFold(sub.StringProp("status"), "done") {
+			doneSubs++
+		}
+	}
+	var outlineBullets []string
+	outlineBullets = append(outlineBullets, fmt.Sprintf("- %s [%s]", trimLine(in.Task.Title(), 72), prog.Health))
+	outlineBullets = append(outlineBullets, "- "+trimLine(prog.StatusLine, 84))
+	if len(in.Subtasks) > 0 {
+		outlineBullets = append(outlineBullets, fmt.Sprintf("- Subtasks: %d/%d done · %d pane(s) · %d turn(s)", doneSubs, len(in.Subtasks), len(in.Panes), len(in.Turns)))
+	}
+
+	var turnIDs []string
+	links := []map[string]any{{
+		"kind":  "task",
+		"id":    in.Task.ID,
+		"ref":   in.Task.Ref().String(),
+		"label": in.Task.Title(),
+	}}
+	for _, t := range in.Turns {
+		turnIDs = append(turnIDs, t.ID)
+	}
+	for _, p := range in.Panes {
+		links = append(links, map[string]any{"kind": "pane", "id": p.ID, "ref": p.Ref().String(), "label": p.Title()})
+	}
+	for _, svc := range in.RunningServices {
+		links = append(links, map[string]any{"kind": "service", "id": svc.ID, "ref": svc.Ref().String(), "label": svc.Title(), "url": svc.StringProp("url")})
+	}
+
+	var b strings.Builder
+	b.WriteString("## Outline\n")
+	for _, ob := range outlineBullets {
+		b.WriteString(ob + "\n")
+	}
+	b.WriteString(fmt.Sprintf("\n## Task Summary\n- **Task:** %s (`task:%s`) · **Status:** %s\n", in.Task.Title(), in.Task.ID, cmp.Or(in.Task.StringProp("status"), "todo")))
+	if in.ProjectTitle != "" {
+		b.WriteString("- **Project:** " + in.ProjectTitle + "\n")
+	}
+	b.WriteString(fmt.Sprintf("- **Progress:** %s (%d/%d subtasks done)\n", prog.StatusLine, doneSubs, len(in.Subtasks)))
+	if len(prog.BlockedOn) > 0 {
+		b.WriteString("\n## Blockers\n")
+		for _, bl := range prog.BlockedOn {
+			b.WriteString("- " + bl + "\n")
+		}
+	}
+	if len(prog.UserActions) > 0 {
+		b.WriteString("\n## Next Steps\n")
+		for _, act := range prog.UserActions {
+			b.WriteString("- " + act + "\n")
+		}
+	}
+
+	return PaneSummaryOutput{
+		Title:        fmt.Sprintf("Task: %s", trimLine(in.Task.Title(), 68)),
+		Outline:      strings.Join(outlineBullets, "\n"),
+		Body:         strings.TrimSpace(b.String()),
+		TurnIDs:      turnIDs,
+		DocCount:     len(in.Documents),
+		LinkCount:    len(in.Links),
+		ServiceCount: len(in.RunningServices),
+		Links:        links,
+	}
+}
+
+// BuildProjectSummaryReport creates a deterministic low-cognitive-load roll-up report for a project.
+func BuildProjectSummaryReport(in ProjectSummaryInput) PaneSummaryOutput {
+	doneTasks, activeTasks, blockedTasks := 0, 0, 0
+	for _, tk := range in.Tasks {
+		switch strings.ToLower(strings.TrimSpace(tk.StringProp("status"))) {
+		case "done":
+			doneTasks++
+		case "blocked":
+			blockedTasks++
+		default:
+			activeTasks++
+		}
+	}
+	outlineBullets := []string{
+		fmt.Sprintf("- %s: %d/%d tasks done (%d active, %d blocked)", trimLine(in.Project.Title(), 52), doneTasks, len(in.Tasks), activeTasks, blockedTasks),
+		fmt.Sprintf("- Activity: %d pane(s) · %d turn(s) · %d running service(s)", len(in.Panes), len(in.Turns), len(in.RunningServices)),
+	}
+	var turnIDs []string
+	for _, t := range in.Turns {
+		turnIDs = append(turnIDs, t.ID)
+	}
+	links := []map[string]any{{
+		"kind":  "project",
+		"id":    in.Project.ID,
+		"ref":   in.Project.Ref().String(),
+		"label": in.Project.Title(),
+	}}
+	for _, tk := range in.Tasks {
+		if len(links) >= 12 {
+			break
+		}
+		links = append(links, map[string]any{"kind": "task", "id": tk.ID, "ref": tk.Ref().String(), "label": tk.Title()})
+	}
+
+	var b strings.Builder
+	b.WriteString("## Outline\n")
+	for _, ob := range outlineBullets {
+		b.WriteString(ob + "\n")
+	}
+	b.WriteString(fmt.Sprintf("\n## Project Roll-up\n- **Project:** %s (`project:%s`) · **Status:** %s\n",
+		in.Project.Title(), in.Project.ID, cmp.Or(in.Project.StringProp("status"), "active")))
+	b.WriteString(fmt.Sprintf("- **Tasks:** %d total (%d done · %d active · %d blocked)\n", len(in.Tasks), doneTasks, activeTasks, blockedTasks))
+	if len(in.Tasks) > 0 {
+		b.WriteString("\n## Tasks\n")
+		for i, tk := range in.Tasks {
+			if i >= 10 {
+				b.WriteString(fmt.Sprintf("- ...and %d more task(s)\n", len(in.Tasks)-i))
+				break
+			}
+			b.WriteString(fmt.Sprintf("- [%s] **%s** (`task:%s`)\n", cmp.Or(tk.StringProp("status"), "todo"), trimLine(tk.Title(), 72), tk.ID))
+		}
+	}
+	if len(in.RunningServices) > 0 {
+		b.WriteString(fmt.Sprintf("\n## Running Services (%d)\n", len(in.RunningServices)))
+		for _, svc := range in.RunningServices {
+			b.WriteString(fmt.Sprintf("- **%s** — %s (`service:%s`)\n", svc.Title(), cmp.Or(svc.StringProp("url"), svc.StringProp("command")), svc.ID))
+		}
+	}
+
+	return PaneSummaryOutput{
+		Title:        fmt.Sprintf("Project: %s", trimLine(in.Project.Title(), 68)),
+		Outline:      strings.Join(outlineBullets, "\n"),
+		Body:         strings.TrimSpace(b.String()),
+		TurnIDs:      turnIDs,
+		DocCount:     len(in.Documents),
+		LinkCount:    len(in.Links),
+		ServiceCount: len(in.RunningServices),
+		Links:        links,
+	}
+}
+
+// RenderTurnSummaryContext builds a bounded text context block for agent turn summarization.
+func RenderTurnSummaryContext(in TurnSummaryInput) string {
+	var b strings.Builder
+	b.WriteString(fmt.Sprintf("Turn: %s (%s)\n", in.Turn.Ref().String(), cmp.Or(in.Turn.StringProp("status"), "done")))
+	if in.ProjectTitle != "" {
+		b.WriteString("Project: " + in.ProjectTitle + "\n")
+	}
+	if in.TaskTitle != "" {
+		b.WriteString("Task: " + in.TaskTitle + "\n")
+	}
+	if in.PaneTitle != "" {
+		b.WriteString("Pane: " + in.PaneTitle + "\n")
+	}
+	if p := strings.TrimSpace(in.Turn.StringProp("prompt")); p != "" {
+		b.WriteString("\nPrompt:\n" + trimLine(p, 1200) + "\n")
+	}
+	if resp := strings.TrimSpace(in.Turn.StringProp("response")); resp != "" {
+		b.WriteString("\nResponse:\n" + trimLine(resp, 2400) + "\n")
+	} else if len(in.FallbackTail) > 0 {
+		b.WriteString("\nRecent Terminal Output:\n" + trimLine(strings.Join(in.FallbackTail, "\n"), 1600) + "\n")
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// RenderPaneSummaryContext builds a bounded text context block for agent pane summarization.
+func RenderPaneSummaryContext(in PaneSummaryInput) string {
+	rep := BuildPaneSummaryReport(in)
+	return trimLine(rep.Body, 4000)
+}
+
+// RenderTaskSummaryContext builds a bounded text context block for agent task summarization.
+func RenderTaskSummaryContext(in TaskSummaryInput) string {
+	rep := BuildTaskSummaryReport(in)
+	var b strings.Builder
+	b.WriteString(rep.Body)
+	if notes := strings.TrimSpace(cmp.Or(in.Task.StringProp("body"), in.Task.StringProp("notes"))); notes != "" {
+		b.WriteString("\n\n## Task Notes\n" + trimLine(notes, 1000))
+	}
+	if len(in.Turns) > 0 {
+		b.WriteString("\n\n## Recent Turns\n")
+		for i, tr := range in.Turns {
+			if i >= 6 {
+				break
+			}
+			b.WriteString(fmt.Sprintf("- %s [%s]: %s\n", tr.ID, cmp.Or(tr.StringProp("status"), "done"),
+				trimLine(cmp.Or(firstMeaningfulLine(tr.StringProp("summary")), firstMeaningfulLine(tr.StringProp("prompt"))), 120)))
+		}
+	}
+	return trimLine(b.String(), 4000)
+}
+
+// RenderProjectSummaryContext builds a bounded text context block for agent project summarization.
+func RenderProjectSummaryContext(in ProjectSummaryInput) string {
+	rep := BuildProjectSummaryReport(in)
+	var b strings.Builder
+	b.WriteString(rep.Body)
+	if desc := strings.TrimSpace(in.Project.StringProp("description")); desc != "" {
+		b.WriteString("\n\n## Description\n" + trimLine(desc, 800))
+	}
+	return trimLine(b.String(), 4000)
+}
+
+// AssembleTaskSummaryInput filters flat store record lists into a TaskSummaryInput for one task.
+func AssembleTaskSummaryInput(tk Record, projTitle string, allTasks, allPanes, allTurns, allQs, allDocs, allLinks, allSvcs []Record) TaskSummaryInput {
+	in := TaskSummaryInput{Task: tk, ProjectTitle: projTitle}
+	paneSet := map[string]bool{}
+	for _, sub := range allTasks {
+		if sub.StringProp("parentId") == tk.ID {
+			in.Subtasks = append(in.Subtasks, sub)
+		}
+	}
+	for _, p := range allPanes {
+		if p.StringProp("taskId") == tk.ID {
+			in.Panes = append(in.Panes, p)
+			paneSet[p.ID] = true
+		}
+	}
+	owns := func(r Record) bool { return r.StringProp("taskId") == tk.ID || paneSet[r.StringProp("paneId")] }
+	for _, tr := range allTurns {
+		if owns(tr) {
+			in.Turns = append(in.Turns, tr)
+		}
+	}
+	for _, q := range allQs {
+		if owns(q) {
+			in.Questions = append(in.Questions, q)
+		}
+	}
+	for _, d := range allDocs {
+		if owns(d) {
+			in.Documents = append(in.Documents, d)
+		}
+	}
+	for _, l := range allLinks {
+		if owns(l) {
+			in.Links = append(in.Links, l)
+		}
+	}
+	for _, svc := range allSvcs {
+		if strings.EqualFold(svc.StringProp("status"), "running") && owns(svc) {
+			in.RunningServices = append(in.RunningServices, svc)
+		}
+	}
+	return in
+}
+
+// AssembleProjectSummaryInput filters flat store record lists into a ProjectSummaryInput for one project.
+func AssembleProjectSummaryInput(proj Record, allTasks, allPanes, allTurns, allDocs, allLinks, allSvcs []Record) ProjectSummaryInput {
+	in := ProjectSummaryInput{Project: proj}
+	taskSet, paneSet := map[string]bool{}, map[string]bool{}
+	for _, tk := range allTasks {
+		if tk.StringProp("projectId") == proj.ID {
+			in.Tasks = append(in.Tasks, tk)
+			taskSet[tk.ID] = true
+		}
+	}
+	for _, p := range allPanes {
+		if p.StringProp("projectId") == proj.ID || taskSet[p.StringProp("taskId")] {
+			in.Panes = append(in.Panes, p)
+			paneSet[p.ID] = true
+		}
+	}
+	owns := func(r Record) bool {
+		return r.StringProp("projectId") == proj.ID || taskSet[r.StringProp("taskId")] || paneSet[r.StringProp("paneId")]
+	}
+	for _, tr := range allTurns {
+		if owns(tr) {
+			in.Turns = append(in.Turns, tr)
+		}
+	}
+	for _, d := range allDocs {
+		if owns(d) {
+			in.Documents = append(in.Documents, d)
+		}
+	}
+	for _, l := range allLinks {
+		if owns(l) {
+			in.Links = append(in.Links, l)
+		}
+	}
+	for _, svc := range allSvcs {
+		if strings.EqualFold(svc.StringProp("status"), "running") && owns(svc) {
+			in.RunningServices = append(in.RunningServices, svc)
+		}
+	}
+	return in
+}
+
+// AssemblePaneSummaryInput filters pane turns and services into PaneSummaryInput and reports
+// whether there are no unread turns and no running services (empty == true).
+func AssemblePaneSummaryInput(pane Record, taskTitle, projTitle string, allTurns, allDocs, allLinks, allSvcs []Record) (PaneSummaryInput, bool) {
+	var unreadTurns, runningSvcs []Record
+	for _, t := range allTurns {
+		if t.BoolProp("unread") {
+			unreadTurns = append(unreadTurns, t)
+		}
+	}
+	for _, svc := range allSvcs {
+		if strings.EqualFold(svc.StringProp("status"), "running") {
+			runningSvcs = append(runningSvcs, svc)
+		}
+	}
+	turns := unreadTurns
+	if len(turns) == 0 {
+		turns = allTurns
+	}
+	return PaneSummaryInput{
+		Pane: pane, Turns: turns, Documents: allDocs, Links: allLinks,
+		RunningServices: runningSvcs, TaskTitle: taskTitle, ProjectTitle: projTitle,
+	}, len(unreadTurns) == 0 && len(runningSvcs) == 0
+}

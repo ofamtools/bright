@@ -18,6 +18,7 @@ type data struct {
 	page.Snapshot // the methods that this page does not use
 	questions     []domain.Record
 	search        string
+	flags         map[string]bool
 }
 
 func (d data) Records(string) iter.Seq[domain.Record] { return slices.Values(d.questions) }
@@ -27,7 +28,14 @@ func (d data) Now() time.Time                         { return time.Time{} }
 func (d data) TaskTitle(id string) string             { return id }
 func (d data) PaneTitle(id string) string             { return id }
 func (d data) Search() string                         { return d.search }
-func (d data) Flag(_ string, fallback bool) bool      { return fallback }
+func (d data) Flag(name string, fallback bool) bool {
+	if d.flags != nil {
+		if v, ok := d.flags[name]; ok {
+			return v
+		}
+	}
+	return fallback
+}
 
 // twoGroups has group A with a choice question and a free one, and group B with one.
 func twoGroups() data {
@@ -272,5 +280,225 @@ func TestDrawChangesNothing(t *testing.T) {
 	frame(60, 12) // an area it was not settled for
 	if frame(100, 24) != want {
 		t.Fatal("drawing changed the page")
+	}
+}
+
+func TestClassifyQuestionKinds(t *testing.T) {
+	cases := []struct {
+		name  string
+		props map[string]any
+		want  string
+	}{
+		{"explicit for_me", map[string]any{"questionKind": "for_me", "status": "open"}, KindForMe},
+		{"explicit my_question", map[string]any{"questionKind": "my_question", "status": "answered"}, KindMyQuestion},
+		{"legacy qa", map[string]any{"questionKind": "qa", "status": "answered"}, KindMyQuestion},
+		{"questionKind overrides default from_agent direction", map[string]any{"questionKind": "my_question", "direction": "from_agent", "status": "answered"}, KindMyQuestion},
+		{"questionKind for_me overrides direction", map[string]any{"questionKind": "for_me", "direction": "from_user", "status": "open"}, KindForMe},
+		{"direction from_user", map[string]any{"direction": "from_user", "status": "answered"}, KindMyQuestion},
+		{"direction from_agent stays for_me when answered", map[string]any{"direction": "from_agent", "status": "answered", "answer": "yes"}, KindForMe},
+		{"tag my_question", map[string]any{"tags": []string{"question", "my_question"}, "status": "open"}, KindMyQuestion},
+		{"tag qa", map[string]any{"tags": []string{"qa"}, "status": "open"}, KindMyQuestion},
+		{"answered-only Q&A without choices or direction", map[string]any{"status": "answered", "answer": "29.6us per frame"}, KindMyQuestion},
+		{"answered choice question without direction stays for_me", map[string]any{"status": "answered", "answer": "A", "choices": []any{"A", "B"}}, KindForMe},
+		{"empty defaults to for_me", map[string]any{"status": "open"}, KindForMe},
+		{"nil props defaults to for_me", nil, KindForMe},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := domain.Record{Kind: "question", ID: "q-1", Props: tc.props}
+			if got := Classify(rec); got != tc.want {
+				t.Fatalf("Classify(%v) = %q, want %q", tc.props, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMyQuestionsNeverCountAsUnreadDecisions(t *testing.T) {
+	s := data{
+		questions: []domain.Record{
+			{Kind: "question", ID: "agent-open-1", Props: map[string]any{"title": "Ship now?", "questionKind": "for_me", "status": "open"}},
+			{Kind: "question", ID: "agent-open-legacy", Props: map[string]any{"title": "Legacy open?", "direction": "from_agent", "status": "open"}},
+			{Kind: "question", ID: "agent-answered", Props: map[string]any{"title": "Already answered", "questionKind": "for_me", "status": "answered", "answer": "yes"}},
+			{Kind: "question", ID: "mine-answered", Props: map[string]any{"title": "How does X work?", "questionKind": "my_question", "status": "answered", "answer": "Like this"}},
+			{Kind: "question", ID: "mine-open", Props: map[string]any{"title": "Open owner note?", "questionKind": "my_question", "status": "open"}},
+			{Kind: "question", ID: "qa-open", Props: map[string]any{"title": "Legacy QA open?", "questionKind": "qa", "status": "open"}},
+			{Kind: "question", ID: "from-user-open", Props: map[string]any{"title": "From user open?", "direction": "from_user", "status": "open"}},
+		},
+	}
+	if got := UnreadDecisionCount(s); got != 2 {
+		t.Fatalf("UnreadDecisionCount = %d, want 2 (only open for_me questions)", got)
+	}
+	for _, q := range s.questions {
+		want := q.ID == "agent-open-1" || q.ID == "agent-open-legacy"
+		if got := CountsAsUnreadDecision(q); got != want {
+			t.Errorf("CountsAsUnreadDecision(%s) = %v, want %v", q.ID, got, want)
+		}
+	}
+}
+
+func TestSplitSectionsSeparatesAgentAndOwnerQuestions(t *testing.T) {
+	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	s := data{
+		questions: []domain.Record{
+			{
+				Kind: "question", ID: "q-qa-1", CreatedAt: now, UpdatedAt: now,
+				Props: map[string]any{
+					"title":        "How fast is the renderer?",
+					"questionKind": "my_question",
+					"direction":    "from_user",
+					"status":       "answered",
+					"answer":       "29.6 microseconds per frame.",
+					"taskId":       "task-01",
+					"groupTitle":   "Renderer Performance Q&A",
+				},
+			},
+			{
+				Kind: "question", ID: "q-qa-dismissed", CreatedAt: now, UpdatedAt: now,
+				Props: map[string]any{
+					"title":        "Dismissed Q&A",
+					"questionKind": "qa",
+					"status":       "dismissed",
+					"answer":       "Old note",
+					"groupTitle":   "Dismissed Log",
+				},
+			},
+			{
+				Kind: "question", ID: "q-agent-1", CreatedAt: now, UpdatedAt: now,
+				Props: map[string]any{
+					"title":        "Deploy to canary first?",
+					"questionKind": "for_me",
+					"direction":    "from_agent",
+					"status":       "open",
+					"taskId":       "task-01",
+					"groupTitle":   "Deploy Decisions",
+					"starred":      true,
+				},
+			},
+		},
+	}
+
+	// Same taskId must still split into distinct groups ordered Questions for Me -> My Questions.
+	groups := groupQuestions("open", s)
+	if len(groups) != 2 {
+		t.Fatalf("expected 2 groups in split mode on open filter (dismissed hidden), got %d: %+v", len(groups), groups)
+	}
+	if groups[0].kind != KindForMe || groups[0].questions[0].ID != "q-agent-1" {
+		t.Fatalf("first group must be Questions for Me, got %+v", groups[0])
+	}
+	if groups[1].kind != KindMyQuestion || groups[1].questions[0].ID != "q-qa-1" {
+		t.Fatalf("second group must be My Questions, got %+v", groups[1])
+	}
+
+	p := Spec().New()
+	p.Do(page.Settle{W: 120, H: 30}, s)
+	frame, _ := draw(p, s, 120, 30)
+	for _, want := range []string{
+		"QUESTIONS FOR ME",
+		"MY QUESTIONS",
+		"Deploy Decisions",
+		"Renderer Performance Q&A",
+		"FOR ME",
+		"MY Q&A",
+		"★",
+	} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("split-sections frame missing %q:\n%s", want, frame)
+		}
+	}
+	if strings.Index(frame, "QUESTIONS FOR ME") >= strings.Index(frame, "MY QUESTIONS") {
+		t.Fatalf("QUESTIONS FOR ME must render above MY QUESTIONS:\n%s", frame)
+	}
+	if strings.Contains(frame, "Dismissed Log") {
+		t.Fatalf("dismissed Q&A must stay hidden on open filter:\n%s", frame)
+	}
+
+	// Selecting second group focuses the My Questions sheet with logged answer label.
+	p.Do(page.Window{Step: -1}, s)
+	p.Do(page.Select{Index: 1}, s)
+	p.Do(page.Settle{W: 120, H: 30}, s)
+	frame2, _ := draw(p, s, 120, 30)
+	for _, want := range []string{"Renderer Performance Q&A", "owner question log", "Logged answer", "29.6 microseconds"} {
+		if !strings.Contains(frame2, want) {
+			t.Errorf("My Questions sheet missing %q:\n%s", want, frame2)
+		}
+	}
+}
+
+func TestSplitSectionsOptOutFlag(t *testing.T) {
+	s := data{
+		flags: map[string]bool{"ui.questions_split_sections": false},
+		questions: []domain.Record{
+			{
+				Kind: "question", ID: "q-agent-1",
+				Props: map[string]any{"title": "Agent Q", "questionKind": "for_me", "status": "open", "groupId": "shared", "groupTitle": "Shared Group"},
+			},
+			{
+				Kind: "question", ID: "q-qa-open",
+				Props: map[string]any{"title": "Owner Open Q", "questionKind": "my_question", "status": "open", "groupId": "shared", "groupTitle": "Shared Group"},
+			},
+			{
+				Kind: "question", ID: "q-qa-ans",
+				Props: map[string]any{"title": "Owner Answered Q", "questionKind": "qa", "status": "answered", "answer": "Done", "groupId": "qa-only", "groupTitle": "Answered QA"},
+			},
+		},
+	}
+
+	// With split_sections=false, filter="open" strictly filters to open items and shares groupId.
+	groups := groupQuestions("open", s)
+	if len(groups) != 1 || len(groups[0].questions) != 2 {
+		t.Fatalf("opt-out open groups = %+v, want 1 combined group with 2 open questions", groups)
+	}
+
+	p := Spec().New()
+	p.Do(page.Settle{W: 120, H: 28}, s)
+	frame, _ := draw(p, s, 120, 28)
+	if strings.Contains(frame, "QUESTIONS FOR ME") || strings.Contains(frame, "MY QUESTIONS") {
+		t.Fatalf("opt-out mode must not draw section headings:\n%s", frame)
+	}
+	if strings.Contains(frame, "Answered QA") {
+		t.Fatalf("opt-out open filter must hide answered Q&A:\n%s", frame)
+	}
+}
+
+func TestShowMyQuestionKeepsOpenFilterInSplitMode(t *testing.T) {
+	s := data{
+		questions: []domain.Record{
+			{Kind: "question", ID: "q-agent-1", Props: map[string]any{"title": "Agent Q", "questionKind": "for_me", "status": "open", "groupId": "g1", "groupTitle": "Agent Batch"}},
+			{Kind: "question", ID: "q-qa-1", Props: map[string]any{"title": "Owner Q", "questionKind": "my_question", "status": "answered", "answer": "Yes", "groupId": "g2", "groupTitle": "Owner Log"}},
+		},
+	}
+	p := Spec().New()
+	p.Do(page.Show{Record: s.questions[1]}, s)
+	if got := p.Facts(s).Focused.ID; got != "q-qa-1" {
+		t.Fatalf("focused %q, want q-qa-1", got)
+	}
+	if p.(*Page).filter != "open" {
+		t.Fatalf("filter changed to %q, want open preserved when my_question is already visible", p.(*Page).filter)
+	}
+}
+
+func TestSplitSectionsScrollingWithManyGroups(t *testing.T) {
+	var qs []domain.Record
+	for i := range 6 {
+		qs = append(qs, domain.Record{
+			Kind: "question", ID: fmt.Sprintf("agent-%02d", i),
+			Props: map[string]any{"title": fmt.Sprintf("Agent Q %d", i), "questionKind": "for_me", "status": "open", "groupId": fmt.Sprintf("ag-%02d", i), "groupTitle": fmt.Sprintf("Agent Group %02d", i)},
+		})
+	}
+	for i := range 6 {
+		qs = append(qs, domain.Record{
+			Kind: "question", ID: fmt.Sprintf("mine-%02d", i),
+			Props: map[string]any{"title": fmt.Sprintf("Owner Q %d", i), "questionKind": "my_question", "status": "answered", "answer": "Ans", "groupId": fmt.Sprintf("my-%02d", i), "groupTitle": fmt.Sprintf("Owner Group %02d", i)},
+		})
+	}
+	s := data{questions: qs}
+	p := Spec().New()
+	p.Do(page.Window{Step: -1}, s)
+	// Select the last My Questions group and settle in a compact viewport.
+	p.Do(page.Select{Index: 11}, s)
+	p.Do(page.Settle{W: 100, H: 18}, s)
+	frame, _ := draw(p, s, 100, 18)
+	if !strings.Contains(frame, "MY QUESTIONS") || !strings.Contains(frame, "Owner Group 05") {
+		t.Fatalf("scrolling to last My Questions group must render section heading and selected group:\n%s", frame)
 	}
 }

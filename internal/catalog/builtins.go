@@ -1074,6 +1074,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "title", Type: "string"},
 				{Name: "details", Type: "string"},
+				{Name: "questionKind", Type: "string", Enum: []string{"for_me", "my_question", "qa"}, Default: "for_me", Description: "for_me (agent decision awaiting owner input) or my_question / qa (owner-asked informational Q&A log)"},
 				{Name: "direction", Type: "string", Enum: []string{"from_agent", "from_user"}, Default: "from_agent"},
 				{Name: "answer", Type: "string"},
 				{Name: "groupId", Type: "string", Description: "Optional group identifier for related questions"},
@@ -1398,10 +1399,125 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "ui.filter_mode.cycle", Noun: "ui", Verb: "cycle_filter_mode",
-			Title: "Cycle modal filter mode", Description: "Cycle modal filtering between fuzzy, substring, and regex matching.",
-			Tier: "atomic", Mode: "insert", When: "overlayOpen", ShortLabel: "filter mode",
+			Title: "Cycle filter mode", Description: "Cycle active filter mode across applicable filter_mode records (fuzzy, substring, regex, exact, and noun-specific modes).",
+			Tier: "atomic", Mode: "insert", When: "overlayOpen || filtering", ShortLabel: "filter mode",
 			Params: []ParamSpec{
-				{Name: "mode", Type: "enum", Enum: []string{"fuzzy", "substring", "regex"}, Description: "Optional explicit filter mode"},
+				{Name: "mode", Type: "string", Description: "Optional explicit filter_mode ID or match type (fuzzy, substring, regex, exact, binding.key, binding.action)"},
+			},
+		},
+		{
+			ID: "ui.contextual_settings", Noun: "ui", Verb: "contextual_settings",
+			Title: "Contextual settings", Description: "Open settings relevant to the current page/view with inline toggles and universal record-form editing.",
+			Tier: "mid", Mode: "normal", DefaultKey: "g ,", ShortLabel: "page settings",
+			Params: []ParamSpec{
+				{Name: "page", Type: "string", Description: "Optional page ID to scope settings to (defaults to current page)"},
+				{Name: "all", Type: "bool", Default: false, Description: "Show all settings instead of scoping to the active page"},
+			},
+		},
+		{
+			ID: "ui.indicators.help", Noun: "ui", Verb: "indicators_help",
+			Title: "Rendered indicators help", Description: "List every status, badge, priority, and dot rendered on the current screen (including covered items) with live counts, meanings, and owner highlighting.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g ?", ShortLabel: "indicators",
+		},
+		{
+			ID: "attachment.paste", Noun: "attachment", Verb: "paste",
+			Title: "Paste clipboard attachment", Description: "Capture the clipboard (image, file, or text) to XDG attachments, record an attachment noun, and insert @path when editing.",
+			Tier: "atomic", Mode: "normal", ShortLabel: "attach",
+		},
+
+		// --- First-Class Workspace Scopes ---
+		{
+			ID: "scope.list", Noun: "scope", Verb: "list",
+			Title: "List scopes", Description: "List all first-class workspace scopes (highlighting the active scope).",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "search", Type: "string", Description: "Optional substring filter"},
+				{Name: "includeArchived", Type: "bool", Default: false},
+			},
+		},
+		{
+			ID: "scope.create", Noun: "scope", Verb: "create",
+			Title: "Create scope", Description: "Create a first-class workspace scope binding projects, tasks, panes, tags, layout, and filter query.",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "title", Type: "string", Required: true},
+				{Name: "description", Type: "string"},
+				{Name: "icon", Type: "string", Default: "◎"},
+				{Name: "color", Type: "string", Enum: []string{"violet", "cyan", "emerald", "amber", "blue", "rose", "magenta", "pink"}, Default: "violet"},
+				{Name: "projects", Type: "string", Description: "Comma-separated project IDs (or array in MCP)"},
+				{Name: "tasks", Type: "string", Description: "Comma-separated task IDs (or array in MCP)"},
+				{Name: "panes", Type: "string", Description: "Comma-separated pane IDs (or array in MCP)"},
+				{Name: "sidePanes", Type: "string", Description: "Comma-separated side-pane IDs (or array in MCP)"},
+				{Name: "tags", Type: "string", Description: "Comma-separated tag names (or array in MCP)"},
+				{Name: "layout", Type: "string", Enum: []string{"grid", "columns", "stack", "focus"}},
+				{Name: "filterQuery", Type: "string"},
+				{Name: "defaultPage", Type: "string"},
+				{Name: "pinned", Type: "bool", Default: false},
+				{Name: "activate", Type: "bool", Default: false, Description: "Activate this scope immediately after creation"},
+			},
+		},
+		{
+			ID: "scope.use", Noun: "scope", Verb: "use",
+			Title: "Use scope", Description: "Activate a workspace scope by ID or title, preserving the previous scope's workspace state.",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "scope", Required: true, Description: "Scope ID or title to activate"},
+				{Name: "prevPage", Type: "string", Description: "Optional page snapshot to save on outgoing scope"},
+				{Name: "prevLayout", Type: "string", Description: "Optional mux layout snapshot to save on outgoing scope"},
+				{Name: "prevFilterQuery", Type: "string", Description: "Optional filter query snapshot to save on outgoing scope"},
+			},
+		},
+		{
+			ID: "scope.clear", Noun: "scope", Verb: "clear",
+			Title: "Clear scope", Description: "Clear the active workspace scope and return to the unscoped global view.",
+			Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "prevPage", Type: "string", Description: "Optional page snapshot to save on outgoing scope"},
+				{Name: "prevLayout", Type: "string", Description: "Optional mux layout snapshot to save on outgoing scope"},
+				{Name: "prevFilterQuery", Type: "string", Description: "Optional filter query snapshot to save on outgoing scope"},
+			},
+		},
+		{
+			ID: "scope.bind", Noun: "scope", Verb: "bind",
+			Title: "Bind to scope", Description: "Bind a project, task, pane, side pane, or tag to a workspace scope and record an includes edge.",
+			Tier: "mid", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "scopeId", Type: "ref", TargetKind: "scope", Description: "Target scope (defaults to active scope)"},
+				{Name: "ref", Type: "string", Description: "Target ref in kind:id form (project:..., task:..., pane:..., sidePane:...)"},
+				{Name: "projectId", Type: "ref", TargetKind: "project", Description: "Optional project to bind"},
+				{Name: "taskId", Type: "ref", TargetKind: "task", Description: "Optional task to bind"},
+				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Optional pane to bind"},
+				{Name: "sidePaneId", Type: "ref", TargetKind: "pane", Description: "Optional side pane to bind"},
+				{Name: "sidePane", Type: "bool", Default: false, Description: "Bind paneId as a side pane"},
+				{Name: "tag", Type: "string", Description: "Optional tag name to bind"},
+			},
+		},
+		{
+			ID: "scope.unbind", Noun: "scope", Verb: "unbind",
+			Title: "Unbind from scope", Description: "Unbind a project, task, pane, side pane, or tag from a workspace scope and remove its includes edge.",
+			Tier: "mid", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "scopeId", Type: "ref", TargetKind: "scope", Description: "Target scope (defaults to active scope)"},
+				{Name: "ref", Type: "string", Description: "Target ref in kind:id form (project:..., task:..., pane:..., sidePane:...)"},
+				{Name: "projectId", Type: "ref", TargetKind: "project", Description: "Optional project to unbind"},
+				{Name: "taskId", Type: "ref", TargetKind: "task", Description: "Optional task to unbind"},
+				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Optional pane to unbind"},
+				{Name: "sidePaneId", Type: "ref", TargetKind: "pane", Description: "Optional side pane to unbind"},
+				{Name: "sidePane", Type: "bool", Default: false, Description: "Unbind paneId from side panes"},
+				{Name: "tag", Type: "string", Description: "Optional tag name to unbind"},
+			},
+		},
+		{
+			ID: "scope.active", Noun: "scope", Verb: "active",
+			Title: "Active scope", Description: "Show the currently active workspace scope and its bound item counts.",
+			Tier: "atomic", Mode: "normal",
+		},
+		{
+			ID: "scope.pick", Noun: "scope", Verb: "pick",
+			Title: "Pick scope", Description: "Open the fuzzy workspace scope switcher (or switch directly when id is given).",
+			Tier: "mid", Mode: "normal", DefaultKey: "g w", ShortLabel: "switch scope",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "scope", Description: "Optional scope to activate directly"},
 			},
 		},
 
@@ -1738,6 +1854,54 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.replay", Noun: "ui", Verb: "replay_page",
 			Title: "Open Replay Player & Editor", Description: "Open the Replay page with the dot-stepper prompt player, checklist editor, live terminal/agent target, auto-play on idle, and full output capture.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g R", ShortLabel: "replay",
+		},
+		{
+			ID: "ui.page.activity", Noun: "ui", Verb: "activity_page",
+			Title: "Open Activity & Background History", Description: "Open the unified reverse-chronological Activity timeline aggregating summary reports, pipeline runs, agent turns, and captured signals.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g x", ShortLabel: "activity",
+		},
+		{
+			ID: "ui.page.prompts", Noun: "ui", Verb: "prompts_page",
+			Title: "Open Saved Prompts page", Description: "Browse, edit, and run saved prompts and summarization templates.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g S", ShortLabel: "prompts",
+		},
+		{
+			ID: "verb.list", Noun: "verb", Verb: "list", Title: "List Composed Verbs",
+			Description: "List dynamic composed verb records", Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "includeDisabled", Type: "bool", Description: "Include disabled verbs"},
+			},
+		},
+		{
+			ID: "verb.create", Noun: "verb", Verb: "create", Title: "Create Composed Verb",
+			Description: "Create or update a live composed verb record with validated steps", Tier: "mid", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "actionId", Type: "string", Required: true, Description: "Canonical noun.verb action ID"},
+				{Name: "title", Type: "string", Description: "Human title"},
+				{Name: "description", Type: "string", Description: "Verb description"},
+				{Name: "params", Type: "json", Description: "JSON array of ParamSpec definitions"},
+				{Name: "steps", Type: "json", Required: true, Description: "JSON array of pipeline.StepSpec definitions"},
+				{Name: "enabled", Type: "bool", Default: true, Description: "Expose live in MCP/CLI/Palette"},
+			},
+		},
+		{
+			ID: "verb.run", Noun: "verb", Verb: "run", Title: "Run Composed Verb",
+			Description: "Execute a dynamic composed verb record through the unified step runner", Tier: "mid", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "verb", Description: "Verb record ID or label"},
+				{Name: "actionId", Type: "string", Description: "Verb actionId"},
+				{Name: "args", Type: "json", Description: "JSON object of $args parameters"},
+				{Name: "taskId", Type: "ref", TargetKind: "task", Description: "Optional bound $task record"},
+			},
+		},
+		{
+			ID: "verb.validate", Noun: "verb", Verb: "validate", Title: "Validate Composed Verb",
+			Description: "Validate steps and detect direct recursion cycles before running", Tier: "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "verb", Description: "Verb record ID"},
+				{Name: "actionId", Type: "string", Description: "Verb actionId"},
+				{Name: "steps", Type: "json", Description: "Optional inline JSON steps array to validate"},
+			},
 		},
 		{
 			ID: "ui.page.pin", Noun: "ui", Verb: "pin_page",

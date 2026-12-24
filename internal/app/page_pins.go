@@ -33,6 +33,8 @@ type auxPageMeta struct {
 
 var pinnableAuxPages = []auxPageMeta{
 	{token: "replay", id: pageReplay, label: "Replay", icon: "▶", color: "emerald", hint: "Prompt Replay Player & Checklist Editor (g R)"},
+	{token: "activity", id: pageActivity, label: "Activity", icon: "≡", color: "cyan", hint: "Unified Chronological Activity & Background History (g x)"},
+	{token: "prompts", id: pagePrompts, label: "Prompts", icon: "✦", color: "violet", hint: "Saved Prompts & Summarize Templates (g S)"},
 	{token: "files", id: pageFiles, label: "Files", icon: "▤", color: "cyan", hint: "5 Switchable File Picker Prototypes (g f)"},
 	{token: "today", id: pageToday, label: "Today", icon: "☀", color: "amber", hint: "Daily Today Mode & Rollovers (g y)"},
 	{token: "schedules", id: pageSchedules, label: "Schedules", icon: "⏱", color: "cyan", hint: "Recurring Schedules & Background Monitor (g s)"},

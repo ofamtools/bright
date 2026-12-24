@@ -195,7 +195,12 @@ func (p *Page) passes(taskID string, rec domain.Record) bool {
 
 // openPage is the open page of the open tab, given all rows of that tab in order.
 func (p *Page) openPage(taskID string, rows []domain.Record, s page.Snapshot) hubPage {
+	if p.hubTab == threadTab && threadCardsEnabled(s) {
+		pg, _ := p.threadCardPage(taskID, rows, s)
+		return pg
+	}
 	kept := slices.DeleteFunc(slices.Clone(rows), func(rec domain.Record) bool { return !p.passes(taskID, rec) })
+	kept = p.filterHubRecords(kept, p.hubFilterTargetKind(), s)
 	return newHubPage(kept, p.pages[p.pageKey(taskID)], pageSize(s), p.hubTab == threadTab)
 }
 
@@ -447,20 +452,46 @@ func (p *Page) threadPanesLabel(taskID string, s page.Snapshot) string {
 }
 
 // drawFilterBar shows what the open tab is narrowed to.
-func (p *Page) drawFilterBar(c page.Canvas, x, y, w int, taskID string, artifacts []domain.Record, s page.Snapshot) {
+func (p *Page) drawFilterBar(c page.Canvas, x, y, w int, taskID string, artifacts []domain.Record, active bool, s page.Snapshot) {
 	pal, end := c.Palette, x+w
 	classic, cx := classicHub(s), x
+	if p.hubTab == threadTab {
+		focused := active && p.paneFilterFocus && p.canFocusPaneFilter(s)
+		bg := pal.Bg
+		if focused {
+			bg = pal.FocusBg
+			c.Screen.FillRect(render.Rect{X: x - 1, Y: y, W: w + 1, H: 1}, ' ', pal.Text, bg, 0)
+			c.Screen.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+		}
+		if classic { // the key is in the hints otherwise
+			cx = c.Screen.DrawText(x, y, w, "f ", pal.Cyan, bg, vt.AttrBold)
+		}
+		lblCol := pal.Muted
+		if focused {
+			lblCol = pal.Text
+		}
+		cx = c.Screen.DrawText(cx, y, max(0, end-cx), "Panes: ", lblCol, bg, 0)
+		ddLabel := "[" + p.threadPanesLabel(taskID, s) + " ▾]"
+		if focused {
+			cx = c.Screen.DrawBadge(cx, y, end, ddLabel, pal.Bg, pal.Focus, true) + 1
+		} else {
+			col := pal.TextDim
+			if len(p.threadPanes[taskID]) > 0 {
+				col = pal.Amber
+			}
+			cx = c.Screen.DrawTruncated(cx, y, max(0, end-cx), ddLabel, col, bg, vt.AttrBold) + 1
+		}
+		if q := strings.TrimSpace(p.hubSearchText()); q != "" && cx+4 < end {
+			chip := "/ " + render.Truncate(q, 18)
+			cx = c.Screen.DrawBadge(cx, y, end, chip, pal.Amber, pal.SurfaceHi, true) + 1
+		}
+		if focused && cx+6 < end {
+			c.Screen.DrawTruncated(cx, y, end-cx, "enter choose · l/j threads · h tasks · esc leave", pal.Focus, bg, 0)
+		}
+		return
+	}
 	if classic { // the key is in the hints otherwise
 		cx = c.Screen.DrawText(x, y, w, "f ", pal.Cyan, pal.Bg, vt.AttrBold)
-	}
-	if p.hubTab == threadTab {
-		col := pal.TextDim
-		if len(p.threadPanes[taskID]) > 0 {
-			col = pal.Amber
-		}
-		cx = c.Screen.DrawText(cx, y, max(0, end-cx), "Panes: ", pal.Muted, pal.Bg, 0)
-		c.Screen.DrawTruncated(cx, y, max(0, end-cx), "["+p.threadPanesLabel(taskID, s)+" ▾]", col, pal.Bg, vt.AttrBold)
-		return
 	}
 	nouns := artifactNouns(artifacts, s)
 	open := max(0, slices.IndexFunc(nouns, func(c nounCount) bool { return c.kind == p.artifactNoun[taskID] }))
@@ -481,6 +512,10 @@ func (p *Page) drawFilterBar(c page.Canvas, x, y, w int, taskID string, artifact
 		} else {
 			cx = c.Screen.DrawTruncated(cx, y, end-cx, label(i), pal.TextDim, pal.Bg, 0) + 2
 		}
+	}
+	if q := strings.TrimSpace(p.hubSearchText()); q != "" && cx+4 < end {
+		chip := "/ " + render.Truncate(q, 18)
+		c.Screen.DrawBadge(cx, y, end, chip, pal.Amber, pal.SurfaceHi, true)
 	}
 }
 

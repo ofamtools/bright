@@ -26,12 +26,21 @@ type Palette struct {
 	TextDim     vt.Color
 	Muted       vt.Color
 	Amber       vt.Color
+	Orange      vt.Color // Urgent input/attention status (distinct from Amber)
+	Gold        vt.Color // Unread/waiting signal (distinct from Amber)
 	Emerald     vt.Color
+	Teal        vt.Color // Merged/answered status (distinct from Emerald & Cyan)
+	Lime        vt.Color // Active/approved status (distinct from Emerald)
 	Cyan        vt.Color
 	Rose        vt.Color
+	Crimson     vt.Color // Failed/error status (distinct from Rose)
+	Magenta     vt.Color // Review/gate status (distinct from Focus & Violet)
 	Pink        vt.Color // Semantic magenta/pink for PRs/themes (distinct from Focus)
 	Blue        vt.Color
+	Indigo      vt.Color // Planned/todo/draft status (distinct from Blue & Violet)
 	Violet      vt.Color
+	Slate       vt.Color // Parked/idle status (distinct from TextDim & Muted)
+	Zinc        vt.Color // Cancelled/exited/closed status (distinct from Slate)
 	RunningBg   vt.Color
 }
 
@@ -51,12 +60,21 @@ func DefaultPalette() Palette {
 		TextDim:     Hex("#94A3B8"),
 		Muted:       Hex("#64748B"),
 		Amber:       Hex("#F59E0B"),
+		Orange:      Hex("#FB923C"),
+		Gold:        Hex("#FACC15"),
 		Emerald:     Hex("#34D399"),
+		Teal:        Hex("#2DD4BF"),
+		Lime:        Hex("#A3E635"),
 		Cyan:        Hex("#38BDF8"),
 		Rose:        Hex("#FB7185"),
+		Crimson:     Hex("#F43F5E"),
+		Magenta:     Hex("#E879F9"),
 		Pink:        Hex("#C084FC"),
 		Blue:        Hex("#60A5FA"),
+		Indigo:      Hex("#818CF8"),
 		Violet:      Hex("#A78BFA"),
+		Slate:       Hex("#7C8EA6"),
+		Zinc:        Hex("#71717A"),
 		RunningBg:   Hex("#231D15"),
 	}
 }
@@ -92,41 +110,134 @@ func PaletteFromRecord(rec domain.Record) Palette {
 	return p
 }
 
-// SemanticColor resolves a noun/status color name into a Palette token.
-// It NEVER returns Focus or FocusBg so keyboard focus always owns an exclusive hue.
-func (p Palette) SemanticColor(name string) vt.Color {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "amber", "yellow", "orange", "working", "running", "needs_input", "review", "p0":
+// ResolveIndicatorColor maps a semantic color token name to a Palette RGB color.
+// It NEVER returns pal.Focus or pal.FocusBg so keyboard focus always owns an exclusive hue.
+func ResolveIndicatorColor(token string, pal Palette) vt.Color {
+	return pal.ResolveIndicatorColor(token)
+}
+
+// ResolveIndicatorColor maps a semantic color token name to a Palette RGB color.
+func (p Palette) ResolveIndicatorColor(token string) vt.Color {
+	c := p.tokenColor(token)
+	return p.guardNonFocus(c)
+}
+
+// StatusColor resolves a domain status name to its unique semantic Palette color.
+// It NEVER returns pal.Focus or pal.FocusBg.
+func StatusColor(status string, pal Palette) vt.Color {
+	return pal.StatusColor(status)
+}
+
+// StatusColor resolves a domain status name to its unique semantic Palette color.
+func (p Palette) StatusColor(status string) vt.Color {
+	if spec, ok := domain.LookupStatusIndicator(status); ok {
+		return p.ResolveIndicatorColor(spec.ColorToken)
+	}
+	return p.SemanticColor(status)
+}
+
+func (p Palette) tokenColor(token string) vt.Color {
+	switch strings.ToLower(strings.TrimSpace(token)) {
+	case "amber", "yellow":
 		return p.Amber
-	case "emerald", "green", "done", "passed", "passing", "approved", "ready":
+	case "orange":
+		return p.Orange
+	case "gold":
+		return p.Gold
+	case "emerald", "green":
 		return p.Emerald
-	case "cyan", "teal", "answered", "in_progress", "fetched":
+	case "teal":
+		return p.Teal
+	case "lime":
+		return p.Lime
+	case "cyan":
 		return p.Cyan
-	case "rose", "red", "failed", "failing", "blocked", "exited":
+	case "rose":
 		return p.Rose
-	case "blue", "queued", "open", "p1":
-		return p.Blue
-	case "magenta", "pink":
+	case "crimson", "red":
+		return p.Crimson
+	case "magenta":
+		return p.Magenta
+	case "pink":
 		return p.Pink
+	case "blue":
+		return p.Blue
+	case "indigo":
+		return p.Indigo
 	case "violet", "purple", "accent":
 		return p.Violet
+	case "slate":
+		return p.Slate
+	case "zinc":
+		return p.Zinc
+	case "muted":
+		return p.Muted
 	default:
 		return p.TextDim
 	}
 }
 
+func (p Palette) guardNonFocus(c vt.Color) vt.Color {
+	if c == vt.ColorDefault || (c != p.Focus && c != p.FocusBg) {
+		return c
+	}
+	for _, fallback := range []vt.Color{p.Cyan, p.Amber, p.Emerald, p.Blue, p.Violet, p.TextDim, p.SurfaceHi} {
+		if fallback != vt.ColorDefault && fallback != p.Focus && fallback != p.FocusBg {
+			return fallback
+		}
+	}
+	return vt.Indexed(8)
+}
+
+// SemanticColor resolves a noun/status color name into a Palette token.
+// It NEVER returns Focus or FocusBg so keyboard focus always owns an exclusive hue.
+func (p Palette) SemanticColor(name string) vt.Color {
+	norm := strings.ToLower(strings.TrimSpace(name))
+	if norm == "" {
+		return p.TextDim
+	}
+	if spec, ok := domain.LookupStatusIndicator(norm); ok {
+		return p.ResolveIndicatorColor(spec.ColorToken)
+	}
+	switch norm {
+	case "fetched":
+		return p.guardNonFocus(p.Cyan)
+	}
+	return p.ResolveIndicatorColor(norm)
+}
+
 // SpotColor is the colour of a status drawn as a spot: a square in a lane strip, or the
 // word beside one. It is false for a status that has no colour of its own, such as planned.
 func (p Palette) SpotColor(status string) (vt.Color, bool) {
-	switch status {
-	case "passed", "done", "merged":
-		return p.Emerald, true
-	case "running", "working", "active", "waiting":
-		return p.Amber, true
-	case "review", "gate_api":
-		return p.Cyan, true
-	case "blocked", "failed", "cancelled":
-		return p.Rose, true
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "passed", "done":
+		return p.guardNonFocus(p.Emerald), true
+	case "merged":
+		return p.guardNonFocus(p.Teal), true
+	case "running", "working", "waiting":
+		return p.guardNonFocus(p.Amber), true
+	case "active":
+		return p.guardNonFocus(p.Lime), true
+	case "review":
+		return p.guardNonFocus(p.Cyan), true
+	case "gate_api":
+		return p.guardNonFocus(p.Magenta), true
+	case "needs_input":
+		return p.guardNonFocus(p.Orange), true
+	case "in_progress":
+		return p.guardNonFocus(p.Blue), true
+	case "queued":
+		return p.guardNonFocus(p.Gold), true
+	case "open":
+		return p.guardNonFocus(p.Blue), true
+	case "blocked":
+		return p.guardNonFocus(p.Rose), true
+	case "failed", "failing", "error":
+		return p.guardNonFocus(p.Crimson), true
+	case "parked", "paused":
+		return p.guardNonFocus(p.Slate), true
+	case "cancelled", "canceled":
+		return p.guardNonFocus(p.Zinc), true
 	}
 	return p.Muted, false
 }

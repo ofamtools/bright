@@ -1,12 +1,22 @@
 // Package list is the cursor and scroll position of one list of rows.
 package list
 
-// List does not keep the rows or their count, which can change under it, so callers pass
-// the count. The zero value is at the first row.
-type List struct{ cursor, top, viewEnd int }
+// DefaultScrolloff is the default Vim-style scrolloff margin (rows kept ahead of
+// the cursor toward the leading viewport border before scrolling begins).
+const DefaultScrolloff = 3
 
-// Reset goes back to the first row.
-func (l *List) Reset() { *l = List{} }
+// List does not keep the rows or their count, which can change under it, so callers pass
+// the count. The zero value is at the first row with scrolloff 0.
+type List struct{ cursor, top, viewEnd, scrolloff int }
+
+// Reset goes back to the first row while keeping the configured scrolloff.
+func (l *List) Reset() { l.cursor, l.top, l.viewEnd = 0, 0, 0 }
+
+// SetScrolloff sets the Vim-style scrolloff margin (clamped >= 0; 0 opts out).
+func (l *List) SetScrolloff(n int) { l.scrolloff = max(0, n) }
+
+// Scrolloff returns the configured scrolloff margin.
+func (l List) Scrolloff() int { return l.scrolloff }
 
 // Select moves the cursor to row i of n, or the nearest one.
 func (l *List) Select(i, n int) { l.cursor = clamp(i, n) }
@@ -43,8 +53,98 @@ func (l List) ViewRange(n int) (int, int) {
 	return top, end - 1
 }
 
+// EffectiveScrolloff clamps scrolloff to [0, (visible-1)/2] so tiny viewports
+// (visible <= 2*scrolloff) keep a stable middle row without oscillation.
+func EffectiveScrolloff(visible, scrolloff int) int {
+	if scrolloff <= 0 || visible <= 2 {
+		return 0
+	}
+	return min(scrolloff, (visible-1)/2)
+}
+
+// ClampTop computes the next top visible row for a fixed-height viewport using
+// Vim scrolloff semantics: the cursor moves freely across the viewport without
+// scrolling until its distance to the leading border reaches scrolloff, never
+// hugging the opposite border on reversal, and cleanly reaching true dataset
+// edges (index 0 and total-1).
+func ClampTop(top, cursor, total, visible, scrolloff int) int {
+	if total <= 0 {
+		return 0
+	}
+	vis := max(1, visible)
+	cur := clamp(cursor, total)
+	maxTop := max(0, total-vis)
+	top = max(0, min(top, maxTop))
+
+	pad := EffectiveScrolloff(vis, scrolloff)
+	if cur < top+pad {
+		top = cur - pad
+	} else if cur >= top+vis-pad {
+		top = cur - vis + 1 + pad
+	}
+	return max(0, min(top, maxTop))
+}
+
+// ClampVariableTop computes the next top visible row for a variable-height list
+// using Vim scrolloff semantics. Effective scrolloff shrinks automatically when
+// tall rows or tiny viewports cannot fit symmetric margins around cursor.
+func ClampVariableTop(top, cursor, total, lines, scrolloff int, height func(row int, first bool) int) int {
+	if total <= 0 {
+		return 0
+	}
+	at := clamp(cursor, total)
+	lines = max(1, lines)
+	top = clamp(top, total)
+
+	rowH := func(row int, first bool) int {
+		if height == nil {
+			return 1
+		}
+		return max(1, height(row, first))
+	}
+	fitsWithin := func(from, to, limit int) bool {
+		used := 0
+		for r := from; r <= to; r++ {
+			used += rowH(r, r == from)
+			if used > limit {
+				return false
+			}
+		}
+		return true
+	}
+
+	pad := EffectiveScrolloff(lines, scrolloff)
+	for pad > 0 {
+		if fitsWithin(max(0, at-pad), min(total-1, at+pad), lines) {
+			break
+		}
+		pad--
+	}
+
+	if wantTop := max(0, at-pad); top > wantTop {
+		top = wantTop
+	}
+
+	targetEnd := min(total-1, at+pad)
+	used := 0
+	for r := top; r <= targetEnd; r++ {
+		used += rowH(r, r == top)
+	}
+	for top < at && used > lines {
+		next := top + 1
+		used += rowH(next, true) - rowH(next, false) - rowH(top, true)
+		top = next
+	}
+
+	for top > 0 && fitsWithin(top-1, total-1, lines) {
+		top--
+	}
+	return top
+}
+
 // Settle fits the list to n rows with room for visible, and keeps the cursor in view
-// without blank space at the end. An empty list keeps its position for when rows return.
+// (respecting the configured scrolloff margin) without blank space at the end.
+// An empty list keeps its position for when rows return.
 func (l *List) Settle(n, visible int) {
 	if n <= 0 {
 		l.viewEnd = 0
@@ -52,9 +152,14 @@ func (l *List) Settle(n, visible int) {
 	}
 	vis := max(1, visible)
 	l.Select(l.cursor, n)
-	l.top = max(l.top, l.cursor-vis+1)
-	l.top = max(0, min(l.top, l.cursor, n-vis))
+	l.top = ClampTop(l.top, l.cursor, n, vis, l.scrolloff)
 	l.viewEnd = min(n, l.top+vis)
+}
+
+// SettleWithScrolloff updates scrolloff and settles the fixed-height list.
+func (l *List) SettleWithScrolloff(n, visible, scrolloff int) {
+	l.SetScrolloff(scrolloff)
+	l.Settle(n, visible)
 }
 
 // SettleHeights is Settle for rows of different heights: lines is the space, and height gives
@@ -68,6 +173,12 @@ func (l *List) SettleHeights(n, lines int, height func(row int, first bool) int)
 	}
 }
 
+// SettleHeightsWithScrolloff updates scrolloff and settles the variable-height list.
+func (l *List) SettleHeightsWithScrolloff(n, lines, scrolloff int, height func(row int, first bool) int) {
+	l.SetScrolloff(scrolloff)
+	l.SettleHeights(n, lines, height)
+}
+
 // ScrollHeights is SettleHeights without moving the cursor: when a list gets shorter and then
 // grows back, the cursor is on its old row again.
 func (l *List) ScrollHeights(n, lines int, height func(row int, first bool) int) {
@@ -76,20 +187,15 @@ func (l *List) ScrollHeights(n, lines int, height func(row int, first bool) int)
 		return
 	}
 	at := l.At(n)
-	l.top = min(l.top, at)
-	used := 0
-	for row := l.top; row <= at; row++ {
-		used += height(row, row == l.top)
-	}
-	for ; l.top < at && used > lines; l.top++ {
-		next := l.top + 1
-		used += height(next, true) - height(next, false) - height(l.top, true)
-	}
+	l.top = ClampVariableTop(l.top, at, n, lines, l.scrolloff, height)
 	// Compute inclusive visible end from l.top within lines (always including at least l.top).
 	visUsed := 0
 	end := l.top
 	for row := l.top; row < n; row++ {
-		h := max(1, height(row, row == l.top))
+		h := 1
+		if height != nil {
+			h = max(1, height(row, row == l.top))
+		}
 		if row > l.top && visUsed+h > lines {
 			break
 		}
@@ -97,6 +203,13 @@ func (l *List) ScrollHeights(n, lines int, height func(row int, first bool) int)
 		end = row + 1
 	}
 	l.viewEnd = max(l.top+1, min(n, end))
+}
+
+// ScrollHeightsWithScrolloff updates scrolloff and scrolls the variable-height list
+// without modifying the stored cursor index.
+func (l *List) ScrollHeightsWithScrolloff(n, lines, scrolloff int, height func(row int, first bool) int) {
+	l.SetScrolloff(scrolloff)
+	l.ScrollHeights(n, lines, height)
 }
 
 // JumpRootIndex steps from cur across indices where isRoot(i) is true by delta steps

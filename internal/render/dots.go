@@ -92,11 +92,13 @@ func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette,
 	}
 	for i := start; i < end; i++ {
 		dot := dots[i]
+		dotX := x
 		bg := pal.DotBlockBg(dot.Status, dot.Color)
 		if i == opts.FocusIdx {
 			bg = pal.Focus
 		}
 		gap := " "
+		s.beginComposite()
 		if opts.Style == domain.DotStyleLabels {
 			label := runewidth.Truncate(dot.Label, 20, "…")
 			if i == opts.FocusIdx {
@@ -109,8 +111,13 @@ func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette,
 		} else {
 			draw(" "+string(DotGlyphRune(dot.Glyph))+" ", pal.Bg, bg, vt.AttrBold)
 		}
+		dotW := x - dotX
 		if i+1 < end {
 			draw(gap, pal.Muted, opts.RowBG, 0)
+		}
+		s.endComposite()
+		if dotW > 0 {
+			s.recordDotIndicator(dot, Rect{X: dotX, Y: y, W: dotW, H: 1})
 		}
 	}
 	if len(suffix) <= right-x {

@@ -5,6 +5,7 @@ package agents
 
 import (
 	"slices"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -88,11 +89,66 @@ func (p *Page) onEmptySlot(n int, layout string) bool {
 	return clamp(p.pane, p.slotCount(n, layout)) == n
 }
 
+func paneRecordForScope(pane page.Pane) domain.Record {
+	rec := pane.Record
+	if pane.Task != "" && strings.TrimSpace(rec.StringProp("taskId")) == "" {
+		props := make(map[string]any, len(rec.Props)+1)
+		for k, v := range rec.Props {
+			props[k] = v
+		}
+		props["taskId"] = pane.Task
+		rec.Props = props
+	}
+	return rec
+}
+
+func (p *Page) workspacePanesFor(taskID string, s page.Snapshot) []page.Pane {
+	panes := s.Workspace(taskID)
+	if _, ok := page.ActiveScope(s); !ok {
+		return panes
+	}
+	out := make([]page.Pane, 0, len(panes))
+	for _, pane := range panes {
+		if page.ScopeMatches(s, paneRecordForScope(pane)) {
+			out = append(out, pane)
+		}
+	}
+	return out
+}
+
+func (p *Page) workspacePanes(s page.Snapshot) []page.Pane {
+	return p.workspacePanesFor(p.task, s)
+}
+
+func (p *Page) paneArtifacts(pane page.Pane, s page.Snapshot) []domain.Record {
+	arts := s.Artifacts(pane.Record.ID, pane.Task)
+	if _, ok := page.ActiveScope(s); !ok {
+		return arts
+	}
+	out := make([]domain.Record, 0, len(arts))
+	for _, rec := range arts {
+		if page.ScopeMatches(s, rec) {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+func (p *Page) effectiveLayout(s page.Snapshot) string {
+	if sc, ok := page.ActiveScope(s); ok {
+		switch layout := strings.ToLower(strings.TrimSpace(sc.Layout)); layout {
+		case "grid", "columns", "stack", "focus":
+			return layout
+		}
+	}
+	return s.PaneLayout()
+}
+
 // Facts puts the workspace's task in Extra["workspace"].
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	panes := s.Workspace(p.task)
+	panes := p.workspacePanes(s)
 	n := len(panes)
-	layout := s.PaneLayout()
+	layout := p.effectiveLayout(s)
 	slots := p.slotCount(n, layout)
 	empty := p.onEmptySlot(n, layout) && !p.sidebar
 	f := page.Facts{
@@ -116,7 +172,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	pane := panes[clamp(p.pane, n)]
 	f.Focused, f.HasFocused = pane.Record, true
 	if p.sidebar {
-		arts := s.Artifacts(pane.Record.ID, pane.Task)
+		arts := p.paneArtifacts(pane, s)
 		vt, vb := p.artifacts.ViewRange(len(arts))
 		f.Cursor = page.Cursor{
 			At: p.artifact, Size: len(arts), Chrome: 10, RowHeight: 1,
@@ -173,17 +229,17 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Command:
 		return p.command(in)
 	case page.Select:
-		if p.sidebar && len(s.Workspace(p.task)) > 0 {
+		if p.sidebar && len(p.workspacePanes(s)) > 0 {
 			p.artifact = in.Index
 			if p.lastW > 0 && p.lastH > 0 {
-				p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+				p.settle(page.Settle{W: p.lastW, H: p.lastH, Scrolloff: p.artifacts.Scrolloff()}, s)
 			}
 		} else {
 			p.pane = in.Index
 		}
 	case page.Column:
 		if !p.sidebar {
-			slots := p.slotCount(len(s.Workspace(p.task)), s.PaneLayout())
+			slots := p.slotCount(len(p.workspacePanes(s)), p.effectiveLayout(s))
 			p.pane = clamp(p.pane+in.Step, slots)
 		}
 	case page.Window:
@@ -233,10 +289,10 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	}
 	p.sidebar = false
 	is := func(pane page.Pane) bool { return pane.Record.ID == rec.ID }
-	at := slices.IndexFunc(s.Workspace(p.task), is)
+	at := slices.IndexFunc(p.workspacePanesFor(p.task, s), is)
 	if at < 0 {
 		p.task = ""
-		at = slices.IndexFunc(s.Workspace(""), is)
+		at = slices.IndexFunc(p.workspacePanesFor("", s), is)
 	}
 	if at >= 0 {
 		p.pane = at
@@ -248,17 +304,19 @@ func (p *Page) settle(size page.Settle, s page.Snapshot) {
 	if size.W > 0 && size.H > 0 {
 		p.lastW, p.lastH = size.W, size.H
 	}
-	panes := s.Workspace(p.task)
-	slots := p.slotCount(len(panes), s.PaneLayout())
+	p.artifacts.SetScrolloff(size.Scrolloff)
+	panes := p.workspacePanes(s)
+	layout := p.effectiveLayout(s)
+	slots := p.slotCount(len(panes), layout)
 	if slots > 0 && p.pane >= slots {
 		p.pane = slots - 1
 	}
 	_, side, ok := p.split(size.W, size.H)
-	if !ok || side == 0 || len(panes) == 0 || p.onEmptySlot(len(panes), s.PaneLayout()) {
+	if !ok || side == 0 || len(panes) == 0 || p.onEmptySlot(len(panes), layout) {
 		return
 	}
 	pane := panes[clamp(p.pane, len(panes))]
-	n := len(s.Artifacts(pane.Record.ID, pane.Task))
+	n := len(p.paneArtifacts(pane, s))
 	if n == 0 {
 		return
 	}

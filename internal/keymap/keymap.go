@@ -265,6 +265,14 @@ func EvalWhen(expr string, facts domain.Facts) bool {
 	if expr == "" {
 		return true
 	}
+	if strings.Contains(expr, "||") {
+		for _, branch := range strings.Split(expr, "||") {
+			if EvalWhen(branch, facts) {
+				return true
+			}
+		}
+		return false
+	}
 	clauses := strings.Split(expr, "&&")
 	for _, raw := range clauses {
 		c := strings.TrimSpace(raw)
@@ -331,23 +339,23 @@ func factBool(name string, f domain.Facts) bool {
 	}
 	switch name {
 	case "dotFocused":
-		return f.DotFocused
+		return f.DotFocused || factField(name, f) == "true"
 	case "hasDots":
-		return f.DotCount > 0
+		return f.DotCount > 0 || factField(name, f) == "true"
 	case "hasFocus":
-		return f.HasFocus
+		return f.HasFocus || factField(name, f) == "true"
 	case "atTop":
-		return f.AtTop
+		return f.AtTop || factField(name, f) == "true"
 	case "atBottom":
-		return f.AtBottom
+		return f.AtBottom || factField(name, f) == "true"
 	case "empty":
-		return f.Empty
+		return f.Empty || factField(name, f) == "true"
 	case "filtering":
-		return f.Filtering
+		return f.Filtering || factField(name, f) == "true"
 	case "overlayOpen":
-		return f.OverlayOpen
+		return f.OverlayOpen || factField(name, f) == "true"
 	case "liveAttach":
-		return f.LiveAttach
+		return f.LiveAttach || factField(name, f) == "true"
 	default:
 		return factField(name, f) != ""
 	}

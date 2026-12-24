@@ -25,6 +25,7 @@ type fakeSnap struct {
 	replying bool
 	dots     []domain.DotSpec
 	dotFocus int
+	flags    map[string]bool
 }
 
 func (f fakeSnap) Records(kind string) iter.Seq[domain.Record] { return slices.Values(f.records[kind]) }
@@ -43,14 +44,23 @@ func (f fakeSnap) PaneAlive(id string) bool                     { return f.alive
 func (f fakeSnap) PaneLatestTurn(id string) time.Time           { return f.latest[id] }
 func (f fakeSnap) RecentLines(id string, _ int) []string        { return f.recent[id] }
 func (f fakeSnap) LinkedTasks(domain.Ref) []string              { return nil }
+func (f fakeSnap) Projects(domain.Ref) []domain.Record          { return nil }
+func (f fakeSnap) Latest(kind string, _ int) []domain.Record    { return f.records[kind] }
 func (f fakeSnap) Replying() (domain.Ref, bool)                 { return f.reply, f.replying }
 func (f fakeSnap) TaskTitle(id string) string                   { return id }
 func (f fakeSnap) PaneTitle(id string) string                   { return id }
 func (f fakeSnap) Search() string                               { return "" }
-func (f fakeSnap) Flag(string, bool) bool                       { return false }
-func (f fakeSnap) Starred(r domain.Record) bool                 { return r.BoolProp("starred") }
-func (f fakeSnap) Style(string) (string, string)                { return "◆", "cyan" }
-func (f fakeSnap) Artifacts(string, string) []domain.Record     { return nil }
+func (f fakeSnap) Flag(name string, fallback bool) bool {
+	if f.flags != nil {
+		if v, ok := f.flags[name]; ok {
+			return v
+		}
+	}
+	return fallback
+}
+func (f fakeSnap) Starred(r domain.Record) bool             { return r.BoolProp("starred") }
+func (f fakeSnap) Style(string) (string, string)            { return "◆", "cyan" }
+func (f fakeSnap) Artifacts(string, string) []domain.Record { return nil }
 func (f fakeSnap) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
 	return f.dots, render.DotRenderOptions{FocusIdx: f.dotFocus}
 }

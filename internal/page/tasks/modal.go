@@ -6,40 +6,80 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
+
+type modalRowLayout struct {
+	kind         outlineNodeKind
+	lines        []string
+	curRow       int
+	curCol       int
+	indent       int
+	markerW      int
+	textX        int
+	textW        int
+	showPrio     bool
+	showStatus   bool
+	foldBadge    string
+	truncate     bool
+	overflowLine bool
+}
 
 func (p *Page) settleModal(w, h int, s page.Snapshot) {
 	fv := p.foldView(s)
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
 	if len(tasks) == 0 {
-		p.outline.Reset()
+		p.oScroll.reset()
 		return
 	}
 	curIdx := p.b.at(len(tasks))
 	iw := max(12, w-4)
 	listAvail := max(1, h-5)
+	spans, total, caretRow := p.measureModal(iw, tasks, curIdx, fv, folding, s)
+	cur := tasks[curIdx]
+	reserve, pinned := stickyCallbacks(tasks, spans, fv, curIdx, listAvail, tasksStickyAncestors(s))
+	p.oScroll.settle(spans, total, curIdx, cur.ID, listAvail, iw, p.b.editingTask(cur.ID), caretRow, reserve, pinned)
+}
+
+func (p *Page) measureModal(iw int, tasks []domain.Record, curIdx int, fv taskFoldView, folding bool, s page.Snapshot) ([]outlineSpan, int, int) {
+	outline := isOutlineLayout(s)
+	rootSpacing := tasksRootSpacing(s, true, outline)
 	foldW := 0
 	if folding && fv.hasTree() {
 		foldW = 2
 	}
-	p.outline.Select(curIdx, len(tasks))
-	p.outline.ScrollHeights(len(tasks), listAvail, func(i int, _ bool) int {
-		tk := tasks[i]
-		hidden := 0
-		if folding && p.b.isCollapsed(tk.ID) {
-			hidden = fv.descendantCount(tk.ID)
-		}
-		lines, _, _, _, _, _, _, _, _ := p.modalRowLines(2, iw, tk, foldW, hidden, i == curIdx, p.b.editingTask(tk.ID))
-		return max(1, len(lines))
-	})
+	wrap := tasksWrapEnabled(s)
+	maxLines := tasksExpandMaxLines(s)
+	caretRow := 0
+	spans, total := computeOutlineSpans(
+		len(tasks),
+		func(i int) bool { return outlineGapBefore(tasks, fv, outline, rootSpacing, i) },
+		func(i int) int {
+			tk := tasks[i]
+			hidden := 0
+			if folding && p.b.isCollapsed(tk.ID) {
+				hidden = fv.descendantCount(tk.ID)
+			}
+			editing := p.b.editingTask(tk.ID)
+			lay := p.layoutModalRow(2, iw, tk, fv, outline, foldW, hidden, i == curIdx, editing, wrap, maxLines)
+			if editing {
+				caretRow = lay.curRow
+			}
+			return max(1, len(lay.lines))
+		},
+	)
+	return spans, total, caretRow
 }
 
-func taskModalLayout(x, iw int, tk domain.Record, foldW, hiddenKids int, editing bool) (indent, textX, textW int, showPrio, showStatus bool, foldBadge string) {
-	indent = max(0, min((tk.IntProp("level")-1)*2, max(0, iw-22)))
-	textX = x + render.StarGutterWidth + indent + foldW + 2
+func taskModalLayout(x, iw int, tk domain.Record, fv taskFoldView, outline bool, foldW, hiddenKids int, editing bool) (kind outlineNodeKind, indent, markerW, textX, textW int, showPrio, showStatus bool, foldBadge string) {
+	depth := taskDepth(tk, fv)
+	kind = nodeKindFor(depth, fv.hasChildren(tk.ID), outline)
+	indent = outlineIndent(depth, kind, true, max(0, iw-22))
+	markerW = outlineMarkerWidth(kind)
+	textX = x + render.StarGutterWidth + indent + foldW + markerW
 	if tk.StringProp("todayDate") != "" && iw-indent > 14 {
 		textX += 2
 	}
@@ -54,7 +94,7 @@ func taskModalLayout(x, iw int, tk domain.Record, foldW, hiddenKids int, editing
 			right -= 4
 		}
 		if hiddenKids > 0 {
-			lbl := fmt.Sprintf("+%d", hiddenKids)
+			lbl := fmt.Sprintf("(+%d)", hiddenKids)
 			if right-(len(lbl)+1) > textX+8 {
 				foldBadge = lbl
 				right -= len(lbl) + 1
@@ -62,23 +102,41 @@ func taskModalLayout(x, iw int, tk domain.Record, foldW, hiddenKids int, editing
 		}
 	}
 	textW = max(8, right-textX)
-	return indent, textX, textW, showPrio, showStatus, foldBadge
+	return kind, indent, markerW, textX, textW, showPrio, showStatus, foldBadge
 }
 
-func (p *Page) modalRowLines(x, iw int, tk domain.Record, foldW, hiddenKids int, selected, editing bool) ([]string, int, int, int, int, int, bool, bool, string) {
-	indent, textX, textW, showPrio, showStatus, foldBadge := taskModalLayout(x, iw, tk, foldW, hiddenKids, editing)
+func (p *Page) layoutModalRow(x, iw int, tk domain.Record, fv taskFoldView, outline bool, foldW, hiddenKids int, selected, editing, wrap bool, maxLines int) modalRowLayout {
+	kind, indent, markerW, textX, textW, showPrio, showStatus, foldBadge := taskModalLayout(x, iw, tk, fv, outline, foldW, hiddenKids, editing)
 	if editing {
 		caret, _ := p.b.editCaret()
 		lines, curRow, curCol := render.WrapCells(p.b.editText(), caret, textW)
-		return lines, curRow, curCol, indent, textX, textW, showPrio, showStatus, ""
+		return modalRowLayout{
+			kind:       kind,
+			lines:      lines,
+			curRow:     curRow,
+			curCol:     curCol,
+			indent:     indent,
+			markerW:    markerW,
+			textX:      textX,
+			textW:      textW,
+			showPrio:   showPrio,
+			showStatus: showStatus,
+		}
 	}
-	title := cmp.Or(tk.StringProp("title"), "(empty task)")
-	if selected {
-		full := cmp.Or(tk.TaskBody(), title)
-		lines, _, _ := render.WrapCells(full, 0, textW)
-		return lines, 0, 0, indent, textX, textW, showPrio, showStatus, foldBadge
+	lines, truncate, overflowLine := outlineDisplayLines(tk, textW, selected, false, wrap, maxLines)
+	return modalRowLayout{
+		kind:         kind,
+		lines:        lines,
+		indent:       indent,
+		markerW:      markerW,
+		textX:        textX,
+		textW:        textW,
+		showPrio:     showPrio,
+		showStatus:   showStatus,
+		foldBadge:    foldBadge,
+		truncate:     truncate,
+		overflowLine: overflowLine,
 	}
-	return []string{title}, 0, 0, indent, textX, textW, showPrio, showStatus, foldBadge
 }
 
 func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
@@ -106,7 +164,15 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		hx = c.Screen.DrawBadge(x, y, x+iw, "TASKS · FOCUSED", pal.Bg, pal.Focus, true) + 1
 	}
 	if len(tasks) > 0 {
-		c.Screen.DrawTruncated(hx, y, max(0, x+iw-hx-14), fmt.Sprintf("%d/%d", curIdx+1, len(tasks)), pal.Muted, pal.Surface, 0)
+		hx = c.Screen.DrawTruncated(hx, y, max(0, x+iw-hx-14), fmt.Sprintf("%d/%d", curIdx+1, len(tasks)), pal.Muted, pal.Surface, 0) + 1
+	}
+	if sc, hasScope := page.ActiveScope(s); hasScope && !sc.IsEmpty() && hx+4 < x+iw-10 {
+		scopeCol := pal.SemanticColor(cmp.Or(sc.Color, domain.DefaultScopeColor))
+		if scopeCol == pal.Focus || scopeCol.IsDefault() {
+			scopeCol = pal.Violet
+		}
+		chip := sc.Icon + " " + render.Truncate(sc.Title, 16)
+		c.Screen.DrawBadge(hx, y, x+iw-10, chip, pal.Bg, scopeCol, true)
 	}
 	y++
 	c.Screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
@@ -115,26 +181,53 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 	if len(tasks) == 0 {
 		c.Screen.DrawTruncated(x, y, iw, "No tasks yet. Press o or enter to create one.", pal.Muted, pal.Surface, vt.AttrItalic)
 	} else {
-		start := p.outline.Top()
+		listAvail := max(1, footerY-y)
+		outline := isOutlineLayout(s)
+		wrap := tasksWrapEnabled(s)
+		maxLines := tasksExpandMaxLines(s)
+		spans, _, caretRow := p.measureModal(iw, tasks, curIdx, fv, folding, s)
+		winTop := p.oScroll.topLine()
+		if curIdx >= 0 && curIdx < len(tasks) && p.b.editingTask(tasks[curIdx].ID) {
+			caretLine := spans[curIdx].start + caretRow
+			if caretLine < winTop {
+				winTop = caretLine
+			} else if caretLine >= winTop+listAvail {
+				winTop = caretLine - listAvail + 1
+			}
+		}
+		var sticky []int
+		if tasksStickyAncestors(s) {
+			sticky = computeStickyAncestors(tasks, spans, fv, curIdx, winTop, listAvail)
+		}
+		contentTop := winTop + len(sticky)
+		winEnd := winTop + listAvail
+		firstRow := -1
 		rendered := 0
 		taskIcon, taskColName := s.Style("task")
-		for i := start; i < len(tasks) && y < footerY; i++ {
-			tk := tasks[i]
+		leftMatcher := tasksLeftMatcher(s)
+		leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
+		for si, ancIdx := range sticky {
+			drawStickyRow(c.Screen, x-1, x, y+si, iw+1, max(0, iw-22), true, outline, folding, tasks[ancIdx], fv, taskIcon, taskColName, pal.SurfaceHi, pal)
+		}
+		for i, tk := range tasks {
+			sp := spans[i]
+			if sp.end <= contentTop {
+				continue
+			}
+			if sp.start >= winEnd {
+				break
+			}
+			if firstRow < 0 {
+				firstRow = i
+			}
+			rendered++
 			selected := i == curIdx
 			editing := p.b.editingTask(tk.ID)
 			hidden := 0
 			if folding && p.b.isCollapsed(tk.ID) {
 				hidden = fv.descendantCount(tk.ID)
 			}
-			lines, curRow, curCol, indent, textX, textW, showPrio, showStatus, foldBadge := p.modalRowLines(x, iw, tk, foldW, hidden, selected, editing)
-			rendered++
-
-			avail := footerY - y
-			lineStart := 0
-			if len(lines) > avail && editing && curRow >= avail {
-				lineStart = curRow - avail + 1
-			}
-			lineEnd := min(len(lines), lineStart+avail)
+			lay := p.layoutModalRow(x, iw, tk, fv, outline, foldW, hidden, selected, editing, wrap, maxLines)
 
 			bg := pal.Surface
 			if selected || editing {
@@ -143,30 +236,46 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 
 			st := tk.StringProp("status")
 			starred := tk.BoolProp("starred")
-			tIcon, tCol := taskIcon, pal.SemanticColor(taskColName)
-			if st == "done" {
-				tIcon, tCol = "✓", pal.Muted
-			} else if st == "in_progress" {
-				tCol = pal.SemanticColor(st)
-			}
-
-			fg := pal.Text
-			var attrs vt.Attr
-			if tk.TaskBody() == "" {
-				fg = pal.Muted
-				attrs = vt.AttrItalic
-			} else if st == "done" {
-				fg = pal.Muted
-				attrs = vt.AttrDim
-			} else {
-				if selected {
-					attrs = vt.AttrBold
+			var tIcon string
+			var tCol, fg vt.Color
+			var markerAttr, attrs vt.Attr
+			if outline {
+				tIcon, tCol, markerAttr, fg, attrs = outlineNodeColors(lay.kind, st, starred, selected, taskIcon, taskColName, pal)
+				if tk.TaskBody() == "" {
+					fg = pal.Muted
+					attrs = vt.AttrItalic
+				} else if st == "done" {
+					attrs = vt.AttrDim
 				}
-				fg, attrs = render.StarredText(starred, fg, attrs, pal)
+			} else {
+				tIcon, tCol = taskIcon, pal.SemanticColor(taskColName)
+				markerAttr = vt.AttrBold
+				if st == "done" {
+					tIcon, tCol = "✓", pal.Muted
+				} else if st == "in_progress" {
+					tCol = pal.SemanticColor(st)
+				}
+				fg = pal.Text
+				if tk.TaskBody() == "" {
+					fg = pal.Muted
+					attrs = vt.AttrItalic
+				} else if st == "done" {
+					fg = pal.Muted
+					attrs = vt.AttrDim
+				} else {
+					if selected {
+						attrs = vt.AttrBold
+					}
+					fg, attrs = render.StarredText(starred, fg, attrs, pal)
+				}
 			}
 
-			for li := lineStart; li < lineEnd; li++ {
-				ry := y + (li - lineStart)
+			for li := range lay.lines {
+				vy := sp.start + li
+				if vy < contentTop || vy >= winEnd {
+					continue
+				}
+				ry := y + (vy - winTop)
 				if selected || editing {
 					c.Screen.FillRect(render.Rect{X: x - 1, Y: ry, W: iw + 1, H: 1}, ' ', pal.Text, bg, 0)
 					c.Screen.SetCell(x-1, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
@@ -175,50 +284,60 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				if li == 0 {
 					if folding && fv.hasTree() && fv.hasChildren(tk.ID) {
 						if p.b.isCollapsed(tk.ID) {
-							c.Screen.DrawText(gx+indent, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
+							c.Screen.DrawText(gx+lay.indent, ry, 2, "▸", pal.Cyan, bg, vt.AttrBold)
 						} else {
-							c.Screen.DrawText(gx+indent, ry, 2, "▾", pal.Muted, bg, 0)
+							c.Screen.DrawText(gx+lay.indent, ry, 2, "▾", pal.Muted, bg, 0)
 						}
 					}
-					c.Screen.DrawText(gx+indent+foldW, ry, 2, tIcon, tCol, bg, vt.AttrBold)
-					if td := tk.StringProp("todayDate"); td != "" && iw-indent > 14 {
+					c.Screen.DrawText(gx+lay.indent+foldW, ry, lay.markerW, tIcon, tCol, bg, markerAttr)
+					if td := tk.StringProp("todayDate"); td != "" && iw-lay.indent > 14 {
 						if td == today {
-							c.Screen.DrawText(gx+indent+foldW+2, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
+							c.Screen.DrawText(gx+lay.indent+foldW+lay.markerW, ry, 2, "☀", pal.Amber, bg, vt.AttrBold)
 						} else {
-							c.Screen.DrawText(gx+indent+foldW+2, ry, 2, "◌", pal.Muted, bg, 0)
+							c.Screen.DrawText(gx+lay.indent+foldW+lay.markerW, ry, 2, "◌", pal.Muted, bg, 0)
 						}
 					}
 					if !editing {
 						rx := x + iw
-						if showStatus {
+						if lay.showStatus {
 							rx -= 12
 							c.Screen.DrawTruncated(rx+1, ry, 11, st, pal.SemanticColor(st), bg, 0)
 						}
-						if showPrio {
+						if lay.showPrio {
 							rx -= 4
 							prio := tk.StringProp("priority")
 							c.Screen.DrawText(rx+1, ry, 3, prio, pal.SemanticColor(prio), bg, vt.AttrBold)
 						}
-						if foldBadge != "" {
-							rx -= len(foldBadge) + 1
-							c.Screen.DrawText(rx+1, ry, len(foldBadge), foldBadge, pal.Cyan, bg, vt.AttrBold)
+						if lay.foldBadge != "" {
+							rx -= len(lay.foldBadge) + 1
+							c.Screen.DrawText(rx+1, ry, len(lay.foldBadge), lay.foldBadge, pal.Cyan, bg, vt.AttrBold)
 						}
 					}
 				}
 				if editing {
-					c.Screen.DrawText(textX, ry, textW, lines[li], pal.Emerald, bg, vt.AttrBold)
-					if li == curRow {
-						c.Screen.SetCursor(textX+min(curCol, max(textW-1, 0)), ry, true)
+					c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], pal.Emerald, bg, vt.AttrBold)
+					if li == lay.curRow {
+						c.Screen.SetCursor(lay.textX+min(lay.curCol, max(lay.textW-1, 0)), ry, true)
 					}
-				} else if selected {
-					c.Screen.DrawText(textX, ry, textW, lines[li], fg, bg, attrs)
+				} else if lay.overflowLine && li == len(lay.lines)-1 {
+					c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], pal.Muted, bg, vt.AttrItalic)
+				} else if leftHighlight {
+					spans := leftMatcher.Spans(lay.lines[li])
+					if len(spans) > 0 {
+						searchbox.DrawHighlighted(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs, spans, pal, true)
+					} else if lay.truncate {
+						c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs)
+					} else {
+						c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs)
+					}
+				} else if lay.truncate {
+					c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs)
 				} else {
-					c.Screen.DrawTruncated(textX, ry, textW, lines[li], fg, bg, attrs)
+					c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs)
 				}
 			}
-			y += lineEnd - lineStart
 		}
-		c.Screen.DrawScrollBadge(x+iw, box.Y+1, start, rendered, len(tasks), pal, pal.Surface)
+		c.Screen.DrawScrollBadge(x+iw, box.Y+1, max(0, firstRow), rendered, len(tasks), pal, pal.Surface)
 	}
 
 	if p.b.isEditing() {

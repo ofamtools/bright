@@ -74,7 +74,7 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 	// Explicit `bright action run <id> [--k v ...]`
 	if args[0] == "action" && len(args) >= 3 && args[1] == "run" {
 		actionID := args[2]
-		spec, _ := r.catalog.Get(actionID)
+		spec, _ := r.dispatcher.ResolveActionSpec(ctx, actionID)
 		parsed, asJSON, err := parseFlags(spec, args[3:])
 		if err != nil {
 			return err
@@ -93,7 +93,7 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		return nil
 	}
 	verb := args[1]
-	spec, ok := r.catalog.FindByNounVerb(noun, verb)
+	spec, ok := r.dispatcher.FindActionByNounVerb(ctx, noun, verb)
 	if !ok {
 		return fmt.Errorf("unknown command %q %q (run `bright help` to inspect catalog)", noun, verb)
 	}
@@ -115,7 +115,7 @@ func (r *Runner) runMCP(ctx context.Context, args []string, stdin io.Reader, std
 	}
 	switch args[0] {
 	case "list":
-		b, _ := json.MarshalIndent(r.mcpServer.Tools(), "", "  ")
+		b, _ := json.MarshalIndent(r.mcpServer.ToolsContext(ctx), "", "  ")
 		_, err := fmt.Fprintln(stdout, string(b))
 		return err
 	case "call":
@@ -125,7 +125,7 @@ func (r *Runner) runMCP(ctx context.Context, args []string, stdin io.Reader, std
 		toolName := args[1]
 		argMap := map[string]any{}
 		if len(args) >= 3 && !strings.HasPrefix(strings.TrimSpace(args[2]), "{") {
-			spec, _ := r.catalog.Get(toolName)
+			spec, _ := r.dispatcher.ResolveActionSpec(ctx, toolName)
 			parsed, _, err := parseFlags(spec, args[2:])
 			if err != nil {
 				return err
@@ -163,7 +163,7 @@ func (r *Runner) printHelp(w io.Writer, nounFilter string) {
 	fmt.Fprintln(w, "  bright skill | bright prime          Print agent playbook or live pane/task context")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Catalog Actions:")
-	for _, spec := range r.catalog.All() {
+	for _, spec := range r.dispatcher.AllActionSpecs(context.Background()) {
 		if nounFilter != "" && spec.Noun != nounFilter {
 			continue
 		}

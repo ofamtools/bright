@@ -4,11 +4,19 @@ import (
 	"fmt"
 
 	"bright/internal/page"
+	"bright/internal/page/composer"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
 
-func (p *Page) Draw(c page.Canvas, _ page.Snapshot) {
+func compactFieldsEnabled(snap page.Snapshot) bool {
+	if snap == nil {
+		return true
+	}
+	return snap.Flag("ui.multiline_compact_fields", true)
+}
+
+func (p *Page) Draw(c page.Canvas, snap page.Snapshot) {
 	s, pal, box := c.Screen, c.Palette, c.Area
 	s.DrawBox(box, pal.Focus, pal.Surface, true)
 	x, w := box.X+2, box.W-4
@@ -16,11 +24,11 @@ func (p *Page) Draw(c page.Canvas, _ page.Snapshot) {
 
 	y := p.drawContext(c, x, box.Y+1, w)
 	s.DrawHLine(x, y, w, pal.Border, pal.Surface)
-	p.drawEditor(c, x, y+1, w, footer)
+	p.drawEditor(c, x, y+1, w, footer, snap)
 
 	foot := "j/k scroll info · h/l/w/b/0/$ Vim motions · i/a insert · enter confirm · esc close"
 	if p.insert {
-		foot = "enter confirm · alt+enter newline · esc normal · Readline (ctrl+a/e/w/u/k/y)"
+		foot = "enter confirm · shift+enter newline · esc normal · Readline (ctrl+a/e/w/u/k/y)"
 	}
 	s.DrawTruncated(x, footer, w, foot, pal.Muted, pal.Surface, 0)
 }
@@ -50,12 +58,13 @@ func (p *Page) drawContext(c page.Canvas, x, y, w int) int {
 	return y
 }
 
-// drawEditor draws the mode line at y and the text from there to the footer.
-func (p *Page) drawEditor(c page.Canvas, x, y, w, footer int) {
+// drawEditor draws the mode line at y and the text from there toward the footer.
+func (p *Page) drawEditor(c page.Canvas, x, y, w, footer int, snap page.Snapshot) {
 	s, pal := c.Screen, c.Palette
 	text := p.text.String()
 	width := max(w-2, 12)
-	lines, row, col := render.WrapInput(text, p.text.Cursor(), width)
+	pills := composer.AttachmentPillsEnabled(snap)
+	lines, row, col := composer.WrapRichInput(text, p.text.Cursor(), width, pills)
 
 	mode, fg, bg := "NORMAL", pal.Cyan, pal.SurfaceHi
 	if p.insert {
@@ -65,14 +74,24 @@ func (p *Page) drawEditor(c page.Canvas, x, y, w, footer int) {
 	s.DrawTruncated(next, y, max(x+w-next, 0), fmt.Sprintf("%d chars · %d lines", len([]rune(text)), len(lines)), pal.Muted, pal.Surface, 0)
 	y++
 
-	h := max(1, footer-y)
+	maxH := max(1, footer-y)
+	expanded := p.editorExpanded(snap)
+	h := p.EditorHeight(w, maxH, snap)
 	s.FillRect(render.Rect{X: x, Y: y, W: w, H: h}, ' ', pal.Text, pal.Bg, 0)
-	top := max(0, row-h+1)
 	if text == "" {
-		s.DrawTruncated(x+1, y, width, "type your response… (alt+enter newline)", pal.Muted, pal.Bg, vt.AttrItalic)
+		s.DrawTruncated(x+1, y, width, "type your response… (shift+enter newline)", pal.Muted, pal.Bg, vt.AttrItalic)
+		if p.insert {
+			s.SetCursor(x+1, y, true)
+		}
+		return
 	}
+	if !expanded {
+		composer.DrawCompactRichLine(s, x+1, y, width, text, pal.Text, pal.Muted, pal.Bg, 0, pal, pills)
+		return
+	}
+	top := max(0, row-h+1)
 	for i, l := range lines[top:min(len(lines), top+h)] {
-		s.DrawText(x+1, y+i, width, l, pal.Text, pal.Bg, 0)
+		composer.DrawRichLine(s, x+1, y+i, width, l, pal.Text, pal.Bg, 0, pal)
 	}
 	if p.insert {
 		s.SetCursor(x+1+min(col, width-1), y+row-top, true)

@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/questions"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -149,11 +150,28 @@ func isTurnOrPaneStarred(tr domain.Record, s page.Snapshot) bool {
 	return false
 }
 
+func turnRecordForScope(tr domain.Record, s page.Snapshot) domain.Record {
+	effTask := strings.TrimSpace(effectiveTurnTaskID(tr, s))
+	if effTask == "" || effTask == strings.TrimSpace(tr.StringProp("taskId")) {
+		return tr
+	}
+	props := make(map[string]any, len(tr.Props)+1)
+	for k, v := range tr.Props {
+		props[k] = v
+	}
+	props["taskId"] = effTask
+	tr.Props = props
+	return tr
+}
+
 func (p *Page) matchingTurns(s page.Snapshot) []domain.Record {
 	liveOnly := p.isLiveOnly(s)
 	taskID := p.composer.Task()
 	var out []domain.Record
 	for tr := range s.Records("turn") {
+		if !page.ScopeMatches(s, turnRecordForScope(tr, s)) {
+			continue
+		}
 		if p.unreadOnly && !tr.BoolProp("unread") {
 			continue
 		}
@@ -278,32 +296,12 @@ func (p *Page) signalRecords(s page.Snapshot) []domain.Record {
 	var out []domain.Record
 	for _, kind := range []string{"question", "pr", "document", "snippet", "link"} {
 		for rec := range s.Records(kind) {
-			if matchTask(rec) {
+			if matchTask(rec) && page.ScopeMatches(s, rec) {
 				out = append(out, rec)
 			}
 		}
 	}
 	return out
-}
-
-func (p *Page) childPanes(parentPaneID string, s page.Snapshot) (*domain.Record, []domain.Record) {
-	if parentPaneID == "" {
-		return nil, nil
-	}
-	all := s.ChildPanes(parentPaneID)
-	liveOnly := p.isLiveOnly(s)
-	var kids []domain.Record
-	for _, rec := range all {
-		if liveOnly && !s.PaneAlive(rec.ID) {
-			continue
-		}
-		kids = append(kids, rec)
-	}
-	if len(kids) == 0 {
-		return nil, nil
-	}
-	first := kids[0]
-	return &first, kids[1:]
 }
 
 func turnsForCard(tr domain.Record, s page.Snapshot) []domain.Record {
@@ -422,13 +420,7 @@ func buildConversationLines(turns []domain.Record, width int, pal render.Palette
 }
 
 func openAgentQuestionCount(s page.Snapshot) int {
-	n := 0
-	for q := range s.Records("question") {
-		if q.StringProp("status") == "open" {
-			n++
-		}
-	}
-	return n
+	return questions.UnreadDecisionCount(s)
 }
 
 func inlineDotRows(rec domain.Record, s page.Snapshot) int {

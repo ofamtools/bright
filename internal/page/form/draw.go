@@ -6,9 +6,87 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/composer"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
+
+const maxInlineFieldRows = 6
+
+func compactFieldsEnabled(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.multiline_compact_fields", true)
+}
+
+func isTextField(fld Field) bool {
+	if fld.IsAddRow || Structured(fld) {
+		return false
+	}
+	switch fld.Type {
+	case domain.PropBool, domain.PropInt, domain.PropRef, domain.PropEnum, domain.PropMultiEnum, domain.PropTags, domain.PropColor, domain.PropJSON:
+		return false
+	default:
+		return true
+	}
+}
+
+func (p *Page) fieldExpanded(idx int, s page.Snapshot) bool {
+	if idx < 0 || idx >= len(p.fields) {
+		return false
+	}
+	fld := p.displayField(p.fields[idx], s)
+	if !isTextField(fld) {
+		return false
+	}
+	focused := idx == clamp(p.fieldIdx, len(p.fields))
+	if !compactFieldsEnabled(s) {
+		return true
+	}
+	switch p.fieldExpandMode(p.fields[idx]) {
+	case ExpandAlways:
+		return true
+	case ExpandFocus:
+		return focused
+	default:
+		return focused && p.editingText
+	}
+}
+
+func (p *Page) fieldRowHeight(idx, valW, maxH int, s page.Snapshot) int {
+	if idx < 0 || idx >= len(p.fields) || !p.fieldExpanded(idx, s) {
+		return 1
+	}
+	focused := idx == clamp(p.fieldIdx, len(p.fields))
+	var text string
+	cur := 0
+	if focused && p.editingText {
+		text = p.editBuf.String()
+		cur = p.editBuf.Cursor()
+	} else {
+		text = domain.FormatValue(p.displayField(p.fields[idx], s).Value)
+	}
+	if text == "" {
+		return 1
+	}
+	edW := max(valW-2, 4)
+	wrapped, _, _ := composer.WrapRichInput(text, cur, edW, composer.AttachmentPillsEnabled(s))
+	h := min(maxInlineFieldRows, max(1, len(wrapped)))
+	if maxH > 0 {
+		h = min(h, maxH)
+	}
+	return max(1, h)
+}
+
+func compactPreview(text string) (first string, extra int) {
+	norm := strings.ReplaceAll(text, "\r\n", "\n")
+	lines := strings.Split(norm, "\n")
+	if len(lines) <= 1 {
+		return norm, 0
+	}
+	return lines[0], len(lines) - 1
+}
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	sc, pal, box := c.Screen, c.Palette, c.Area
@@ -29,13 +107,15 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	mx := sc.DrawBadge(x, y, x+iw, modeLabel, pal.Bg, modeBG, true) + 1
 	subHint := fmt.Sprintf("enum:%s · j/k/tab field · space/h/l adjust · enter edit/pick · esc close", enumStyle)
 	if p.editingText {
-		subHint = "enter save field · esc done editing · Readline (ctrl+a/e/w/u/k/y, ctrl+_ undo)"
+		subHint = "enter save field · shift+enter newline · esc done editing · Readline (ctrl+a/e/w/u/k/y, ctrl+_ undo)"
 	}
 	sc.DrawTruncated(mx, y, x+iw-mx, subHint, pal.Muted, pal.Surface, 0)
 	y++
 	sc.DrawHLine(x, y, iw, pal.Border, pal.Surface)
 	y++
 
+	compact := compactFieldsEnabled(s)
+	pills := composer.AttachmentPillsEnabled(s)
 	footerY := box.Y + box.H - 2
 	previewH := 0
 	if box.H >= 15 && len(p.fields) > 0 {
@@ -43,31 +123,51 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	avail := max(1, footerY-y-previewH)
 	cur := clamp(p.fieldIdx, len(p.fields))
-	scroll := p.scroll
-	if cur < scroll {
-		scroll = cur
-	}
-	if cur >= scroll+avail {
-		scroll = cur - avail + 1
-	}
 
 	labelW := min(22, iw/3)
 	typeW := 8
 	valX := x + labelW + typeW + 1
 	valW := max(10, x+iw-valX)
 
+	scroll := p.scroll
+	if cur < scroll {
+		scroll = cur
+	}
+	for scroll < cur {
+		used := 0
+		for i := scroll; i <= cur; i++ {
+			used += p.fieldRowHeight(i, valW, avail, s)
+		}
+		if used <= avail {
+			break
+		}
+		scroll++
+	}
+
 	rendered := 0
-	for i := scroll; i < len(p.fields) && rendered < avail; i++ {
+	usedRows := 0
+	for i := scroll; i < len(p.fields) && usedRows < avail; i++ {
 		fld := p.displayField(p.fields[i], s)
-		rendered++
 		focused := i == cur
+		rem := avail - usedRows
+		rowH := p.fieldRowHeight(i, valW, rem, s)
+		if usedRows > 0 && rowH > rem {
+			if focused {
+				rowH = rem
+			} else {
+				break
+			}
+		}
+		rendered++
 		rowBG := pal.Surface
 		if focused {
 			rowBG = pal.FocusBg
 		}
-		sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1}, ' ', pal.Text, rowBG, 0)
+		sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: rowH}, ' ', pal.Text, rowBG, 0)
 		if focused {
-			sc.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
+			for ry := y; ry < y+rowH; ry++ {
+				sc.SetCell(x-1, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})
+			}
 		}
 		if fld.IsAddRow {
 			col := pal.Emerald
@@ -75,7 +175,8 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 				col = pal.Focus
 			}
 			sc.DrawTruncated(x+1, y, iw-2, fld.Label+"  (press Enter)", col, rowBG, vt.AttrBold)
-			y++
+			y += rowH
+			usedRows += rowH
 			continue
 		}
 
@@ -87,18 +188,35 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		sc.DrawTruncated(x+labelW, y, typeW, string(fld.Type), pal.Muted, rowBG, 0)
 
 		if focused && p.editingText {
-			sc.FillRect(render.Rect{X: valX, Y: y, W: valW, H: 1}, ' ', pal.Text, pal.Bg, 0)
-			visTxt, visCur := render.WindowLine(p.editBuf.String(), p.editBuf.Cursor(), max(valW-2, 4))
-			sc.DrawText(valX+1, y, max(valW-2, 4), visTxt, pal.Amber, pal.Bg, vt.AttrBold)
-			if previewH == 0 {
-				sc.SetCursor(valX+1+min(visCur, max(valW-3, 0)), y, true)
+			edW := max(valW-2, 4)
+			sc.FillRect(render.Rect{X: valX, Y: y, W: valW, H: rowH}, ' ', pal.Text, pal.Bg, 0)
+			wrapped, curRow, curCol := composer.WrapRichInput(p.editBuf.String(), p.editBuf.Cursor(), edW, pills)
+			scrollRow := 0
+			if curRow >= rowH {
+				scrollRow = curRow - rowH + 1
 			}
-			y++
+			for row := 0; row < rowH; row++ {
+				idx := scrollRow + row
+				if idx >= len(wrapped) {
+					break
+				}
+				composer.DrawRichLine(sc, valX+1, y+row, edW, wrapped[idx], pal.Amber, pal.Bg, vt.AttrBold, pal)
+			}
+			if compact || previewH == 0 {
+				sc.SetCursor(valX+1+min(curCol, max(edW-1, 0)), y+(curRow-scrollRow), true)
+			}
+			y += rowH
+			usedRows += rowH
 			continue
 		}
 
-		drawFieldWidget(sc, s, valX, y, valW, fld, enumStyle, focused, rowBG, pal)
-		y++
+		if rowH > 1 && isTextField(fld) {
+			drawExpandedTextField(sc, valX, y, valW, rowH, domain.FormatValue(fld.Value), rowBG, pal, pills)
+		} else {
+			drawFieldWidget(sc, s, valX, y, valW, fld, enumStyle, focused, rowBG, pal, pills)
+		}
+		y += rowH
+		usedRows += rowH
 	}
 	sc.DrawScrollBadge(x+iw, box.Y+1, scroll, rendered, len(p.fields), pal, pal.Surface)
 
@@ -107,12 +225,12 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		py := footerY - previewH
 		if p.editingText && !fld.IsAddRow {
 			sc.DrawHLine(x, py, iw, pal.Focus, pal.Surface)
-			head := fmt.Sprintf(" EDIT %s (%s) · alt+enter newline ", fld.Label, fld.Type)
+			head := fmt.Sprintf(" EDIT %s (%s) · shift+enter newline ", fld.Label, fld.Type)
 			sc.DrawTruncated(x+1, py, max(iw-2, 8), head, pal.Emerald, pal.Surface, vt.AttrBold)
 			edH := previewH - 1
 			edW := max(iw-2, 10)
 			sc.FillRect(render.Rect{X: x, Y: py + 1, W: iw, H: edH}, ' ', pal.Text, pal.Bg, 0)
-			wrapped, curRow, curCol := render.WrapInput(p.editBuf.String(), p.editBuf.Cursor(), edW)
+			wrapped, curRow, curCol := composer.WrapRichInput(p.editBuf.String(), p.editBuf.Cursor(), edW, pills)
 			scrollRow := 0
 			if curRow >= edH {
 				scrollRow = curRow - edH + 1
@@ -122,19 +240,36 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 				if idx >= len(wrapped) {
 					break
 				}
-				sc.DrawText(x+1, py+1+row, edW, wrapped[idx], pal.Amber, pal.Bg, vt.AttrBold)
+				composer.DrawRichLine(sc, x+1, py+1+row, edW, wrapped[idx], pal.Amber, pal.Bg, vt.AttrBold, pal)
 			}
-			sc.SetCursor(x+1+min(curCol, edW-1), py+1+(curRow-scrollRow), true)
+			if !compact {
+				sc.SetCursor(x+1+min(curCol, edW-1), py+1+(curRow-scrollRow), true)
+			}
 		} else if !fld.IsAddRow {
 			valText := domain.FormatValue(fld.Value)
 			if fld.Type == domain.PropRef && fld.TargetKind != "" {
 				valText = refLabel(s, fld.TargetKind, valText)
-			}
-			if valText == "" {
-				valText = "(empty — press enter/i to edit)"
+			} else if pills && isTextField(fld) {
+				valText = composer.FormatPillsPlain(valText)
 			}
 			head := fmt.Sprintf("%s (%s)", fld.Label, fld.Type)
-			sc.DrawModalPreview(x, py, iw, previewH, head, render.Wrap(valText, iw), pal)
+			var previewLines []string
+			if valText == "" {
+				previewLines = render.Wrap("(empty — press enter/i to edit)", iw)
+			} else if compact && isTextField(fld) && !p.fieldExpanded(cur, s) {
+				first, extra := compactPreview(valText)
+				if extra > 0 {
+					previewLines = []string{
+						fmt.Sprintf("%s… (+%dL)", first, extra),
+						"(press i or enter to expand & edit multi-line)",
+					}
+				} else {
+					previewLines = render.Wrap(valText, iw)
+				}
+			} else {
+				previewLines = render.Wrap(valText, iw)
+			}
+			sc.DrawModalPreview(x, py, iw, previewH, head, previewLines, pal)
 		}
 	}
 
@@ -149,9 +284,21 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	foot := "j/k or tab move · space/h/l toggle/cycle/step · enter pick/edit · esc close"
 	if p.editingText {
-		foot = "INSERT · enter save · alt+enter newline · esc back to fields · ctrl+_ undo"
+		foot = "INSERT · enter save · shift+enter newline · esc back to fields · ctrl+_ undo"
 	}
 	sc.DrawTruncated(x, footerY, iw, foot, pal.Muted, pal.Surface, 0)
+}
+
+func drawExpandedTextField(sc *render.Screen, x, y, w, h int, valStr string, rowBG vt.Color, pal render.Palette, pills bool) {
+	edW := max(w-2, 4)
+	wrapped, _, _ := composer.WrapRichInput(valStr, 0, edW, pills)
+	for row := 0; row < h && row < len(wrapped); row++ {
+		if row == h-1 && len(wrapped) > h {
+			composer.DrawCompactRichOverflow(sc, x, y+row, w, wrapped[row], len(wrapped)-h, pal.Text, pal.Muted, rowBG, 0, pal)
+			continue
+		}
+		composer.DrawRichLine(sc, x, y+row, w, wrapped[row], pal.Text, rowBG, 0, pal)
+	}
 }
 
 func (p *Page) displayField(field Field, s page.Snapshot) Field {
@@ -169,7 +316,7 @@ func (p *Page) displayField(field Field, s page.Snapshot) Field {
 	return field
 }
 
-func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field, enumStyle string, focused bool, rowBG vt.Color, pal render.Palette) {
+func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field, enumStyle string, focused bool, rowBG vt.Color, pal render.Palette, pills bool) {
 	switch fld.Type {
 	case domain.PropBool:
 		if domain.Truthy(fld.Value) {
@@ -280,7 +427,7 @@ func drawFieldWidget(sc *render.Screen, s page.Snapshot, x, y, w int, fld Field,
 		if valStr == "" {
 			sc.DrawTruncated(x, y, w, "— (enter to edit)", pal.Muted, rowBG, vt.AttrItalic)
 		} else {
-			sc.DrawTruncated(x, y, w, valStr, pal.Text, rowBG, 0)
+			composer.DrawCompactRichLine(sc, x, y, w, valStr, pal.Text, pal.Muted, rowBG, 0, pal, pills)
 		}
 	}
 }

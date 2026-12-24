@@ -9,6 +9,8 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page/list"
+	"bright/internal/page/questions"
 	"bright/internal/render"
 	"bright/internal/textedit"
 	"bright/internal/vt"
@@ -32,6 +34,8 @@ const (
 	pageDiff      pageID = "diff"
 	pageFiles     pageID = "files"
 	pageReplay    pageID = "replay"
+	pageActivity  pageID = "activity"
+	pagePrompts   pageID = "prompts"
 )
 
 var pageOrder = []struct {
@@ -119,6 +123,8 @@ type dataCache struct {
 	harnesses      []domain.Record
 	tags           []domain.Record
 	views          []domain.Record
+	prompts        []domain.Record
+	scopes         []domain.Record
 	mainSearch     string
 	projectFilter  string
 	themeProjectID string
@@ -204,8 +210,12 @@ func (c *dataCache) projectList() []domain.Record    { return c.projects }
 func (c *dataCache) contextList() []domain.Record    { return c.contexts }
 func (c *dataCache) dirList() []domain.Record        { return c.dirs }
 func (c *dataCache) viewList() []domain.Record       { return c.views }
+func (c *dataCache) promptList() []domain.Record     { return c.prompts }
+func (c *dataCache) scopeList() []domain.Record      { return c.scopes }
 func (c *dataCache) schemaList() []domain.NounSchema { return c.schemas }
 func (c *dataCache) setViews(v []domain.Record)      { c.views = v }
+func (c *dataCache) setPrompts(p []domain.Record)    { c.prompts = p }
+func (c *dataCache) setScopes(s []domain.Record)     { c.scopes = s }
 func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
 	c.contexts = contexts
 	c.dirs = dirs
@@ -285,7 +295,7 @@ func (u *uiState) hasOverlay() bool      { return u.overlay != overlayNone }
 func (u *uiState) isSearchEditing() bool { return u.searchEditing }
 func (u *uiState) resetOverlayScroll()   { u.overlayScroll = 0 }
 
-func (u *uiState) settleOverlayScroll(cur, n, visible int) (top, bottom int) {
+func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bottom int) {
 	if u.overlay != u.overlayScrollKind {
 		u.overlayScroll = 0
 		u.overlayScrollKind = u.overlay
@@ -295,9 +305,7 @@ func (u *uiState) settleOverlayScroll(cur, n, visible int) (top, bottom int) {
 		return 0, 0
 	}
 	vis := max(1, visible)
-	cur = max(0, min(cur, n-1))
-	top = max(u.overlayScroll, cur-vis+1)
-	top = max(0, min(top, cur, n-vis))
+	top = list.ClampTop(u.overlayScroll, cur, n, vis, scrolloff)
 	u.overlayScroll = top
 	return top, min(n-1, top+vis-1)
 }
@@ -446,6 +454,10 @@ func (a *App) refreshCacheIfNeeded() {
 	c.tags, _ = a.store.List(ctx, domain.Query{Kind: "tag", SortBy: "id", IncludeArchived: showArchived})
 	viewRecs, _ := a.store.List(ctx, domain.Query{Kind: "view", SortBy: "id", IncludeArchived: showArchived})
 	c.setViews(viewRecs)
+	promptRecs, _ := a.store.List(ctx, domain.Query{Kind: "prompt", Tag: tagFilter, IncludeArchived: showArchived})
+	c.setPrompts(promptRecs)
+	scopeRecs, _ := a.store.List(ctx, domain.Query{Kind: "scope", IncludeArchived: showArchived})
+	c.setScopes(scopeRecs)
 
 	c.lanes, _ = a.store.List(ctx, domain.Query{Kind: "lane", IncludeArchived: showArchived})
 	c.worktrees, _ = a.store.List(ctx, domain.Query{Kind: "worktree", IncludeArchived: showArchived})
@@ -543,7 +555,7 @@ func (a *App) activePomodoro() (domain.Record, bool) {
 func (a *App) openAgentQuestionCount() int {
 	n := 0
 	for _, q := range a.ui.cache.questions {
-		if q.StringProp("status") == "open" {
+		if questions.CountsAsUnreadDecision(q) {
 			n++
 		}
 	}

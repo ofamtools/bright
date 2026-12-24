@@ -1,0 +1,293 @@
+package app
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"sort"
+	"strings"
+
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/page/config"
+	"bright/internal/page/picker"
+)
+
+const (
+	contextualToggleScopeID      = "__contextual_toggle_scope__"
+	contextualOpenConfigSettings = "__contextual_open_config_settings__"
+)
+
+// contextualSetting pairs a setting record with its resolved scope badge and sort rank.
+type contextualSetting struct {
+	Record   domain.Record
+	Scope    string
+	Priority int
+}
+
+var pageSettingPrefixes = map[string][]string{
+	"tasks":     {"ui.tasks_", "task.", "tasks."},
+	"feed":      {"ui.feed_", "feed.", "ui.reply_", "ui.expand_modal_"},
+	"data":      {"ui.data_", "data."},
+	"questions": {"ui.questions_", "questions.", "question."},
+	"agents":    {"ui.agents_", "ui.pane_", "agent.", "mux."},
+	"pipelines": {"ui.pipelines_", "pipeline.", "pipelines."},
+	"focus":     {"ui.focus_", "focus.", "summary."},
+	"show":      {"ui.show_", "show."},
+	"config":    {"ui.config_", "config.", "input."},
+	"today":     {"ui.today_", "today."},
+	"schedules": {"ui.schedule_", "schedule.", "schedules."},
+}
+
+var pageSettingCategories = map[string][]string{
+	"tasks":     {"tasks"},
+	"feed":      {"feed"},
+	"data":      {"data"},
+	"questions": {"questions"},
+	"agents":    {"agents", "multiplexer"},
+	"pipelines": {"pipelines"},
+	"focus":     {"focus", "summary"},
+	"show":      {"show"},
+	"config":    {"config", "input"},
+	"today":     {"today"},
+	"schedules": {"schedules"},
+}
+
+var pageSettingExtras = map[string][]string{
+	"data":      {"ui.show_archived"},
+	"questions": {"ui.artifacts_by_kind"},
+	"focus":     {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.dot_scroll_margin"},
+	"show":      {"ui.dot_style", "ui.dot_props", "ui.dot_max", "ui.project_theme", "ui.artifacts_by_kind", "ui.show_archived"},
+	"config":    {"ui.theme", "ui.enum_widget", "ui.modal_filter_mode", "ui.filter_highlight", "ui.contextual_settings"},
+}
+
+func settingHasPrefix(id string, prefixes []string) bool {
+	lower := strings.ToLower(id)
+	for _, p := range prefixes {
+		if strings.HasPrefix(lower, p) {
+			return true
+		}
+	}
+	return false
+}
+
+func settingExplicitScopeMatches(rec domain.Record, pageName, focusedKind string) bool {
+	for _, prop := range []string{"page", "scope"} {
+		for _, tok := range strings.FieldsFunc(strings.ToLower(rec.StringProp(prop)), func(r rune) bool {
+			return r == ',' || r == ' ' || r == '|'
+		}) {
+			if tok != "" && (tok == pageName || (focusedKind != "" && tok == focusedKind)) {
+				return true
+			}
+		}
+	}
+	if pageName != "" && rec.HasTag(pageName) {
+		return true
+	}
+	if focusedKind != "" && rec.HasTag(focusedKind) {
+		return true
+	}
+	return false
+}
+
+func settingMatchesPageRule(rec domain.Record, pageName, focusedKind string) bool {
+	if settingHasPrefix(rec.ID, pageSettingPrefixes[pageName]) {
+		return true
+	}
+	if slices.Contains(pageSettingExtras[pageName], rec.ID) {
+		return true
+	}
+	cat := strings.ToLower(strings.TrimSpace(rec.StringProp("category")))
+	if cat != "" && slices.Contains(pageSettingCategories[pageName], cat) {
+		return true
+	}
+	if focusedKind == "project" && (strings.HasPrefix(rec.ID, "project.") || rec.ID == "ui.project_theme" || cat == "projects") {
+		return true
+	}
+	return false
+}
+
+// isOtherPageSpecificSetting reports whether a `ui.*` setting belongs specifically
+// to a different page so it stays out of the default contextual slice unless showAll is on.
+func isOtherPageSpecificSetting(rec domain.Record, currentPage string) bool {
+	for pg, prefixes := range pageSettingPrefixes {
+		if pg == currentPage {
+			continue
+		}
+		if settingHasPrefix(rec.ID, prefixes) {
+			return true
+		}
+	}
+	return false
+}
+
+// contextualSettingsForPage filters and ranks setting records for the currently
+// visible page/view behind the modal, plus global `ui.*` settings.
+func contextualSettingsForPage(settings []domain.Record, pageName, focusedKind string, showAll bool) ([]contextualSetting, int) {
+	pg := strings.ToLower(strings.TrimSpace(pageName))
+	fk := strings.ToLower(strings.TrimSpace(focusedKind))
+	out := make([]contextualSetting, 0, len(settings))
+	for _, rec := range settings {
+		switch {
+		case pg != "" && settingExplicitScopeMatches(rec, pg, fk):
+			out = append(out, contextualSetting{Record: rec, Scope: pg, Priority: 0})
+		case pg != "" && settingMatchesPageRule(rec, pg, fk):
+			out = append(out, contextualSetting{Record: rec, Scope: pg, Priority: 1})
+		case strings.HasPrefix(strings.ToLower(rec.ID), "ui.") && !isOtherPageSpecificSetting(rec, pg):
+			out = append(out, contextualSetting{Record: rec, Scope: "global", Priority: 2})
+		case showAll:
+			scope := cmp.Or(strings.TrimSpace(rec.StringProp("category")), "other")
+			out = append(out, contextualSetting{Record: rec, Scope: scope, Priority: 3})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Priority != out[j].Priority {
+			return out[i].Priority < out[j].Priority
+		}
+		return out[i].Record.ID < out[j].Record.ID
+	})
+	return out, len(settings)
+}
+
+func settingIsBool(rec domain.Record) bool {
+	if strings.EqualFold(strings.TrimSpace(rec.StringProp("valueType")), "bool") {
+		return true
+	}
+	_, isBool := rec.Props["value"].(bool)
+	return isBool
+}
+
+func contextualSettingBadge(rec domain.Record) (badge, color string) {
+	if settingIsBool(rec) {
+		if rec.BoolProp("value") {
+			return "ON", "emerald"
+		}
+		return "OFF", "muted"
+	}
+	val := strings.TrimSpace(domain.FormatValue(rec.Props["value"]))
+	if val == "" {
+		val = "(unset)"
+	}
+	if len([]rune(val)) > 14 {
+		val = string([]rune(val)[:13]) + "…"
+	}
+	return val, "cyan"
+}
+
+// openContextualSettingsModal opens the reusable picker/form modal showing settings
+// relevant to the active page (plus global ui.* settings), with inline bool toggling,
+// universal record-form editing for all setting types, and a toggle to show all settings.
+func (a *App) openContextualSettingsModal(pageOverride string, showAll bool) {
+	pageName := strings.TrimSpace(pageOverride)
+	if pageName == "" {
+		pageName = string(a.ui.currentPage())
+	}
+	focusedKind := ""
+	if rec, ok := a.focusedRecord(); ok {
+		focusedKind = rec.Kind
+	}
+	// Honor opt-out setting `ui.contextual_settings` (default true): when disabled,
+	// default to showing all settings while keeping contextual ones sorted first.
+	if !showAll && pageOverride == "" && !a.settingBool("ui.contextual_settings", true) {
+		showAll = true
+	}
+
+	allSettings := slices.Collect(a.cachedRecords("setting"))
+	scoped, total := contextualSettingsForPage(allSettings, pageName, focusedKind, showAll)
+
+	byID := make(map[string]domain.Record, len(allSettings))
+	for _, rec := range allSettings {
+		byID[rec.ID] = rec
+	}
+
+	items := make([]picker.Item, 0, len(scoped)+2)
+	for _, cs := range scoped {
+		badge, col := contextualSettingBadge(cs.Record)
+		detail := fmt.Sprintf("[%s] %s", cs.Scope, cs.Record.ID)
+		if desc := strings.TrimSpace(cs.Record.StringProp("description")); desc != "" {
+			detail += " · " + desc
+		}
+		items = append(items, picker.Item{
+			ID:     cs.Record.ID,
+			Label:  cs.Record.Title(),
+			Badge:  badge,
+			Detail: detail,
+			Color:  col,
+		})
+	}
+
+	if showAll {
+		items = append(items, picker.Item{
+			ID:     contextualToggleScopeID,
+			Label:  fmt.Sprintf("Filter to %s settings only", cmp.Or(pageName, "page")),
+			Badge:  "scope",
+			Detail: "Hide settings belonging to other pages",
+			Color:  "cyan",
+		})
+	} else {
+		items = append(items, picker.Item{
+			ID:     contextualToggleScopeID,
+			Label:  fmt.Sprintf("Show all settings (%d total)", total),
+			Badge:  "all",
+			Detail: "Include settings from every page and subsystem",
+			Color:  "violet",
+		})
+	}
+	items = append(items, picker.Item{
+		ID:     contextualOpenConfigSettings,
+		Label:  "Open Config -> Settings",
+		Badge:  "tab",
+		Detail: "Jump to the full Settings table on the Config page",
+		Color:  "blue",
+	})
+
+	title := fmt.Sprintf("Settings · %s", cmp.Or(pageName, "global"))
+	if showAll {
+		title = fmt.Sprintf("Settings · All (%s first)", cmp.Or(pageName, "global"))
+	}
+	hint := "enter toggle bool / edit setting · ctrl+r filter mode · esc close"
+
+	a.openPicker(title, hint, items, func(it picker.Item) {
+		switch it.ID {
+		case contextualToggleScopeID:
+			a.openContextualSettingsModal(pageName, !showAll)
+		case contextualOpenConfigSettings:
+			a.openHostedPage(pageConfig, config.Tab(3))
+			a.setStatus("Config -> Settings", false)
+		default:
+			rec, ok := byID[it.ID]
+			if !ok {
+				return
+			}
+			a.activateContextualSetting(rec, pageName, showAll)
+		}
+	})
+}
+
+func (a *App) activateContextualSetting(rec domain.Record, pageName string, showAll bool) {
+	if settingIsBool(rec) {
+		nextVal := !rec.BoolProp("value")
+		if err := a.runAction("record.set", map[string]any{
+			"kind":  "setting",
+			"id":    rec.ID,
+			"key":   "value",
+			"value": nextVal,
+		}); err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.refreshCacheIfNeeded()
+		a.setStatus(fmt.Sprintf("%s -> %v", rec.Title(), nextVal), false)
+		a.openContextualSettingsModal(pageName, showAll)
+		return
+	}
+	a.openRecordForm(rec)
+}
+
+func (a *App) execContextualSettings(args map[string]any) (dispatch.Result, error) {
+	pageArg := strings.TrimSpace(domain.FormatValue(args["page"]))
+	showAll := domain.Truthy(args["all"])
+	a.openContextualSettingsModal(pageArg, showAll)
+	label := cmp.Or(pageArg, string(a.ui.currentPage()))
+	return dispatch.Result{Message: "Contextual settings · " + label}, nil
+}

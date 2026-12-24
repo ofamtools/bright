@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/activity"
 	"bright/internal/page/agents"
 	"bright/internal/page/composer"
 	"bright/internal/page/config"
@@ -24,6 +25,7 @@ import (
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
+	"bright/internal/page/prompts"
 	"bright/internal/page/questions"
 	"bright/internal/page/replay"
 	"bright/internal/page/schedules"
@@ -68,6 +70,8 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageDiff:      diff.Spec(),
 		pageFiles:     files.Spec(),
 		pageReplay:    replay.Spec(),
+		pageActivity:  activity.Spec(),
+		pagePrompts:   prompts.Spec(),
 		pagePipelines: pipelines.Spec(),
 		pageShow:      show.Spec(),
 	} {
@@ -504,7 +508,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 	if kind == overlayTasks || a.dialogOpen() {
 		box = a.modalBox(r)
 	}
-	a.do(p, page.Settle{W: box.W, H: box.H})
+	a.do(p, page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})
 	if a.ui.overlay != kind {
 		return true // it closed itself
 	}
@@ -672,7 +676,7 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	if p, ok := a.hosted.page(a.ui.page); ok {
-		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen()})
+		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})
 		p.Draw(page.Canvas{
 			Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen(),
 			Terminal: func(t page.Terminal) { a.drawPageTerminal(t, pal) },
@@ -752,6 +756,10 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.worktrees)
 	case "view":
 		return slices.Values(c.viewList())
+	case "prompt":
+		return slices.Values(c.promptList())
+	case "scope":
+		return slices.Values(c.scopeList())
 	}
 	panic("page snapshot: no cached list for noun " + kind)
 }

@@ -231,20 +231,27 @@ func (p *Page) focusGroups(on bool) []page.Effect {
 
 func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	p.groupsFocus = false
-	if rec.StringProp("status") != "open" && p.filter == "open" {
-		p.filter = "all"
+	if p.selectRecord(rec.ID, groupQuestions(p.filter, s)) {
+		return
 	}
-	groups := groupQuestions(p.filter, s)
+	if p.filter != "all" {
+		p.filter = "all"
+		p.selectRecord(rec.ID, groupQuestions(p.filter, s))
+	}
+}
+
+func (p *Page) selectRecord(id string, groups []group) bool {
 	for gi, grp := range groups {
 		for qi, q := range grp.questions {
-			if q.ID == rec.ID {
+			if q.ID == id {
 				p.groups.Select(gi, len(groups))
 				p.items.Reset()
 				p.items.Select(qi, len(grp.questions))
-				return
+				return true
 			}
 		}
 	}
+	return false
 }
 
 func (p *Page) edit(q domain.Record) []page.Effect {

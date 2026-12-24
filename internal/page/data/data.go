@@ -1,23 +1,51 @@
-// Package data is the Data page: the nouns on the left, and a table of every record of the
-// selected noun on the right.
+// Package data is the Data page: the nouns on the left, and a cell-first DB explorer
+// table (or tree) of every record of the selected noun on the right.
 package data
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
 
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/page/searchbox"
+	"bright/internal/render"
+)
+
+const (
+	scopeCell   = "cell"
+	scopeRow    = "row"
+	scopeColumn = "column"
+
+	clearPickToken = "__bright_clear_ref__"
+	peekExtraH     = 4
 )
 
 type Page struct {
 	nouns      list.List
 	rows       list.List
 	nounsFocus bool
+	nounChosen bool
 	search     *searchbox.Box
 	viewMode   map[string]string // per-noun view override: "tree" or "table"
 	collapsed  map[string]bool   // folded tree nodes by Ref().String()
+
+	scopeOverride string                     // "", "cell", "row", or "column"
+	colIdx        int                        // focused column index in active column list
+	colOffset     int                        // leftmost visible column index for horizontal scroll
+	lastBodyW     int                        // last known table body width from Settle
+	expandedCols  map[string]map[string]bool // kind -> col -> expanded
+	customWidths  map[string]map[string]int  // kind -> col -> explicit width
+	allCols       map[string]bool            // kind -> show all schema + extra properties
+	peekExpanded  bool                       // multi-line cell value inspector open
+	sortCol       map[string]string          // kind -> sorted column name
+	sortDir       map[string]int             // kind -> 1 (asc), -1 (desc), 0 (none)
+
+	pendingRef        domain.Ref
+	pendingProp       string
+	pendingClearToken string
 }
 
 // Spec registers the page.
@@ -25,10 +53,15 @@ func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page {
 			return &Page{
-				nounsFocus: true,
-				search:     searchbox.New(),
-				viewMode:   map[string]string{},
-				collapsed:  map[string]bool{},
+				nounsFocus:   true,
+				search:       searchbox.New(),
+				viewMode:     map[string]string{},
+				collapsed:    map[string]bool{},
+				expandedCols: map[string]map[string]bool{},
+				customWidths: map[string]map[string]int{},
+				allCols:      map[string]bool{},
+				sortCol:      map[string]string{},
+				sortDir:      map[string]int{},
 			}
 		},
 		Keys: []page.Key{
@@ -38,6 +71,17 @@ func Spec() page.Spec {
 			{Name: "enter", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "open"}},
 			{Name: "f", Mode: "normal", When: "hasTree==true", EndsCount: true, Intent: page.Command{Name: "cycle_view"}},
 			{Name: "space", Mode: "normal", When: "focus==table && view==tree", EndsCount: true, Intent: page.Command{Name: "toggle_fold"}},
+			{Name: "m", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "cycle_scope"}},
+			{Name: "O", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "edit_cell"}},
+			{Name: "ctrl+e", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "edit_cell"}},
+			{Name: "E", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "toggle_expand_col"}},
+			{Name: "K", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "toggle_peek"}},
+			{Name: "W", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "toggle_all_cols"}},
+			{Name: "+", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "widen_col"}},
+			{Name: "-", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "narrow_col"}},
+			{Name: "=", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "reset_col"}},
+			{Name: "~", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "cycle_sort"}},
+			{Name: "alt+s", Mode: "normal", When: "focus==table", EndsCount: true, Intent: page.Command{Name: "cycle_sort"}},
 		},
 	}
 }
@@ -57,6 +101,17 @@ func (p *Page) schema(s page.Snapshot) domain.NounSchema {
 		}
 	}
 	return domain.NounSchema{Kind: k}
+}
+
+func (p *Page) activeScope(s page.Snapshot) string {
+	switch p.scopeOverride {
+	case scopeCell, scopeRow, scopeColumn:
+		return p.scopeOverride
+	}
+	if s.Flag("ui.data_cell_focus", true) {
+		return scopeCell
+	}
+	return scopeRow
 }
 
 func (p *Page) activeView(s page.Snapshot) (mode, parentProp string, hasTree bool) {
@@ -86,16 +141,92 @@ func (p *Page) displayRows(s page.Snapshot) ([]domain.Record, []treeRow, string,
 		}
 		return recs, tr, mode, hasTree
 	}
-	return raw, nil, mode, hasTree
+	return p.sortedRecords(raw, s), nil, mode, hasTree
+}
+
+func (p *Page) sortedRecords(raw []domain.Record, s page.Snapshot) []domain.Record {
+	kind := p.kind(s)
+	col := p.sortCol[kind]
+	dir := p.sortDir[kind]
+	if col == "" || dir == 0 || len(raw) < 2 {
+		return raw
+	}
+	sc := p.schema(s)
+	ps, _ := sc.PropertySpec(col)
+	out := slices.Clone(raw)
+	slices.SortStableFunc(out, func(a, b domain.Record) int {
+		c := compareRecordsByCol(a, b, col, ps, s)
+		if dir < 0 {
+			return -c
+		}
+		return c
+	})
+	return out
+}
+
+func (p *Page) activeColumns(s page.Snapshot, rows []domain.Record) []string {
+	kind := p.kind(s)
+	return columnsFor(p.schema(s), rows, p.allCols[kind])
+}
+
+func (p *Page) activeColIndex(cols []string) int {
+	if len(cols) == 0 {
+		return 0
+	}
+	return clampInt(p.colIdx, 0, len(cols)-1)
+}
+
+func (p *Page) peekExtraLines(h int) int {
+	if p.peekExpanded && h >= 15 {
+		return peekExtraH
+	}
+	return 0
+}
+
+func (p *Page) visibleRowCount(h int) int {
+	return max(1, h-rowsTop-1-p.peekExtraLines(h))
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	rows, _, mode, hasTree := p.displayRows(s)
-	f := page.Facts{Search: p.search.Facts(), NewKind: p.kind(s), Insets: true}
+	cols := p.activeColumns(s, rows)
+	ci := p.activeColIndex(cols)
+	kind := p.kind(s)
+	scope := p.activeScope(s)
+
+	f := page.Facts{Search: p.search.Facts(), NewKind: kind, Insets: true}
 	if len(rows) > 0 {
 		f.Focused, f.HasFocused = rows[p.rows.At(len(rows))], true
+	} else if s.Count("noun") > 0 {
+		if nRec, ok := s.Record(domain.Ref{Kind: "noun", ID: kind}); ok {
+			f.Focused, f.HasFocused = nRec, true
+		}
 	}
-	extra := map[string]string{"view": mode}
+	extra := map[string]string{
+		"view":  mode,
+		"scope": scope,
+	}
+	if len(cols) > 0 {
+		col := cols[ci]
+		extra["column"] = col
+		if p.isColExpanded(kind, col) {
+			extra["colExpanded"] = "true"
+		}
+	}
+	if p.allCols[kind] {
+		extra["allCols"] = "true"
+	}
+	if p.peekExpanded {
+		extra["peek"] = "true"
+	}
+	if scCol := p.sortCol[kind]; scCol != "" && p.sortDir[kind] != 0 {
+		extra["sortCol"] = scCol
+		if p.sortDir[kind] > 0 {
+			extra["sortDir"] = "asc"
+		} else {
+			extra["sortDir"] = "desc"
+		}
+	}
 	if hasTree {
 		extra["hasTree"] = "true"
 	}
@@ -146,18 +277,100 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.rows.Select(i, len(rows))
 		}
 	case page.Column:
+		p.moveColumn(in.Step, s)
+	case page.Window:
 		p.nounsFocus = in.Step < 0
 	case page.Search:
 		if p.search.Do(in) {
 			p.rows.Reset()
 		}
 	case page.Settle:
-		if _, _, ok := split(in.W, in.H); ok {
-			p.nouns.Settle(len(kinds(s)), max(1, in.H-nounsTop-1))
-			p.rows.Settle(len(p.records(s)), max(1, in.H-rowsTop-1))
+		if _, tableW, ok := split(in.W, in.H); ok {
+			p.nouns.SettleWithScrolloff(len(kinds(s)), max(1, in.H-nounsTop-1), in.Scrolloff)
+			rows := p.records(s)
+			p.rows.SettleWithScrolloff(len(rows), p.visibleRowCount(in.H), in.Scrolloff)
+			p.lastBodyW = max(10, tableW-1-render.StarGutterWidth)
+			p.settleColumns(s, rows)
 		}
 	}
 	return nil
+}
+
+func (p *Page) moveColumn(step int, s page.Snapshot) {
+	if step == 0 {
+		return
+	}
+	if p.nounsFocus {
+		if step > 0 {
+			p.nounsFocus = false
+			p.settleColumns(s, p.records(s))
+		}
+		return
+	}
+
+	rows := p.records(s)
+	cols := p.activeColumns(s, rows)
+	if len(cols) == 0 {
+		if step < 0 {
+			p.nounsFocus = true
+		}
+		return
+	}
+
+	scope := p.activeScope(s)
+	if scope == scopeRow {
+		if step < 0 {
+			if p.colOffset > 0 {
+				p.colOffset = max(0, p.colOffset+step)
+				p.colIdx = clampInt(p.colIdx, p.colOffset, len(cols)-1)
+			} else {
+				p.nounsFocus = true
+			}
+			return
+		}
+		widths := p.computeWidths(s, cols, rows, p.effectiveBodyW())
+		_, _, _, hasRight := visibleColumns(widths, p.effectiveBodyW(), p.colOffset)
+		if hasRight {
+			p.colOffset = clampInt(p.colOffset+step, 0, len(cols)-1)
+			if p.colIdx < p.colOffset {
+				p.colIdx = p.colOffset
+			}
+		}
+		return
+	}
+
+	// Cell and Column modes move across columns; moving left from column 0 returns to nouns.
+	cur := p.activeColIndex(cols)
+	if step < 0 && cur == 0 {
+		p.nounsFocus = true
+		return
+	}
+	p.colIdx = clampInt(cur+step, 0, len(cols)-1)
+	p.settleColumns(s, rows)
+}
+
+func (p *Page) effectiveBodyW() int {
+	if p.lastBodyW > 0 {
+		return p.lastBodyW
+	}
+	return 80
+}
+
+func (p *Page) computeWidths(s page.Snapshot, cols []string, rows []domain.Record, bodyW int) []int {
+	kind := p.kind(s)
+	return columnWidths(cols, p.schema(s), rows, s, bodyW, p.expandedCols[kind], p.customWidths[kind], p.allCols[kind])
+}
+
+func (p *Page) settleColumns(s page.Snapshot, rows []domain.Record) {
+	cols := p.activeColumns(s, rows)
+	if len(cols) == 0 {
+		p.colIdx = 0
+		p.colOffset = 0
+		return
+	}
+	p.colIdx = clampInt(p.colIdx, 0, len(cols)-1)
+	widths := p.computeWidths(s, cols, rows, p.effectiveBodyW())
+	p.colOffset = settleColOffset(widths, p.effectiveBodyW(), p.colIdx, p.colOffset)
 }
 
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
@@ -174,62 +387,411 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 			return []page.Effect{page.Open{Ref: rows[p.rows.At(len(rows))].Ref()}}
 		}
 	case "cycle_view":
-		rows, _, mode, hasTree := p.displayRows(s)
-		if !hasTree {
-			return nil
-		}
-		var focused domain.Ref
-		if len(rows) > 0 {
-			focused = rows[p.rows.At(len(rows))].Ref()
-		}
-		next := "tree"
-		if mode == "tree" {
-			next = "table"
-		}
-		if p.viewMode == nil {
-			p.viewMode = map[string]string{}
-		}
-		p.viewMode[p.kind(s)] = next
-		newRows := p.records(s)
-		if !focused.IsZero() {
-			if i := slices.IndexFunc(newRows, func(r domain.Record) bool { return r.Ref() == focused }); i >= 0 {
-				p.rows.Select(i, len(newRows))
-			}
-		}
-		return []page.Effect{page.Status{Text: p.kind(s) + " view: " + next + " (f to cycle)"}}
+		return p.cycleView(s)
 	case "toggle_fold":
-		_, tr, mode, _ := p.displayRows(s)
-		if mode != "tree" || len(tr) == 0 {
-			return nil
+		return p.toggleFold(s)
+	case "cycle_scope":
+		return p.cycleScope(s)
+	case "edit_cell":
+		return p.editCell(s)
+	case "apply_cell_pick":
+		return p.applyCellPick(c.Arg)
+	case "toggle_expand_col":
+		return p.toggleExpandCol(s)
+	case "toggle_peek":
+		p.peekExpanded = !p.peekExpanded
+		if p.peekExpanded {
+			return []page.Effect{page.Status{Text: "Cell inspector open (K to close · O edit)"}}
 		}
-		cur := tr[p.rows.At(len(tr))]
-		if !cur.hasChildren {
-			return nil
-		}
-		if p.collapsed == nil {
-			p.collapsed = map[string]bool{}
-		}
-		key := cur.rec.Ref().String()
-		p.collapsed[key] = !p.collapsed[key]
-		return nil
+		return []page.Effect{page.Status{Text: "Cell inspector closed"}}
+	case "toggle_all_cols":
+		return p.toggleAllCols(s)
+	case "widen_col":
+		return p.adjustColWidth(s, widthStep)
+	case "narrow_col":
+		return p.adjustColWidth(s, -widthStep)
+	case "reset_col":
+		return p.resetColWidth(s)
+	case "cycle_sort":
+		return p.cycleSort(s)
 	}
 	return nil
 }
 
-func (p *Page) selectNoun(index int, s page.Snapshot) {
-	p.nouns.Select(index, len(kinds(s)))
-	p.rows.Reset()
+func (p *Page) cycleView(s page.Snapshot) []page.Effect {
+	rows, _, mode, hasTree := p.displayRows(s)
+	if !hasTree {
+		return nil
+	}
+	var focused domain.Ref
+	if len(rows) > 0 {
+		focused = rows[p.rows.At(len(rows))].Ref()
+	}
+	next := "tree"
+	if mode == "tree" {
+		next = "table"
+	}
+	if p.viewMode == nil {
+		p.viewMode = map[string]string{}
+	}
+	p.viewMode[p.kind(s)] = next
+	newRows := p.records(s)
+	if !focused.IsZero() {
+		if i := slices.IndexFunc(newRows, func(r domain.Record) bool { return r.Ref() == focused }); i >= 0 {
+			p.rows.Select(i, len(newRows))
+		}
+	}
+	return []page.Effect{page.Status{Text: p.kind(s) + " view: " + next + " (f to cycle)"}}
 }
 
-// kind is the selected noun.
+func (p *Page) toggleFold(s page.Snapshot) []page.Effect {
+	_, tr, mode, _ := p.displayRows(s)
+	if mode != "tree" || len(tr) == 0 {
+		return nil
+	}
+	cur := tr[p.rows.At(len(tr))]
+	if !cur.hasChildren {
+		return nil
+	}
+	if p.collapsed == nil {
+		p.collapsed = map[string]bool{}
+	}
+	key := cur.rec.Ref().String()
+	p.collapsed[key] = !p.collapsed[key]
+	return nil
+}
+
+func (p *Page) cycleScope(s page.Snapshot) []page.Effect {
+	cur := p.activeScope(s)
+	next := scopeRow
+	switch cur {
+	case scopeCell:
+		next = scopeRow
+	case scopeRow:
+		next = scopeColumn
+	case scopeColumn:
+		next = scopeCell
+	}
+	p.scopeOverride = next
+	p.settleColumns(s, p.records(s))
+	return []page.Effect{page.Status{Text: fmt.Sprintf("Table focus: %s (m to cycle cell/row/column)", next)}}
+}
+
+func (p *Page) editCell(s page.Snapshot) []page.Effect {
+	rows := p.records(s)
+	if len(rows) == 0 {
+		return nil
+	}
+	cols := p.activeColumns(s, rows)
+	if len(cols) == 0 {
+		return nil
+	}
+	rec := rows[p.rows.At(len(rows))]
+	col := cols[p.activeColIndex(cols)]
+	sc := p.schema(s)
+	ps, _ := propertySpecFor(sc, rec, col)
+
+	// 1. Boolean cell: instant 1-key toggle via Patch.
+	_, isRawBool := rec.Props[col].(bool)
+	if ps.Type == domain.PropBool || (ps.Type == "" && isRawBool) {
+		next := !rec.BoolProp(col)
+		return []page.Effect{
+			page.Patch{Ref: rec.Ref(), Props: map[string]any{col: next}, Status: true},
+			page.Status{Text: fmt.Sprintf("Set %s.%s = %v", cmp.Or(rec.Title(), rec.ID), col, next)},
+		}
+	}
+
+	// 2. Enum cell: crisp fuzzy picker that patches just this property.
+	if ps.Type == domain.PropEnum && len(ps.Options) > 0 {
+		cur := rec.StringProp(col)
+		choices := make([]page.Choice, 0, len(ps.Options))
+		for _, opt := range ps.Options {
+			ch := page.Choice{ID: opt, Label: opt, Badge: "enum", Color: opt}
+			if opt == cur {
+				ch.Badge = "current"
+				ch.Color = "emerald"
+			}
+			choices = append(choices, ch)
+		}
+		p.pendingRef = rec.Ref()
+		p.pendingProp = col
+		p.pendingClearToken = ""
+		return []page.Effect{page.Pick{
+			Title:   fmt.Sprintf("Set %s · %s", cmp.Or(rec.Title(), rec.ID), col),
+			Hint:    fmt.Sprintf("Pick %s value", col),
+			Choices: choices,
+			Arg:     "apply_cell_pick",
+		}}
+	}
+
+	// 3. Ref cell: fuzzy record picker (with clear option + inline create).
+	if ps.Type == domain.PropRef && ps.TargetKind != "" {
+		cur := rec.StringProp(col)
+		targets := s.Find(ps.TargetKind, "")
+		choices := make([]page.Choice, 0, len(targets)+1)
+		choices = append(choices, page.Choice{
+			ID:     clearPickToken,
+			Label:  "(none)",
+			Detail: "Clear " + col,
+			Color:  "muted",
+		})
+		for _, target := range targets {
+			ch := page.Choice{
+				ID:     target.ID,
+				Label:  cmp.Or(target.Title(), target.ID),
+				Detail: target.ID,
+				Badge:  ps.TargetKind,
+				Color:  "cyan",
+			}
+			if target.ID == cur {
+				ch.Badge = "current"
+				ch.Color = "emerald"
+			}
+			choices = append(choices, ch)
+		}
+		p.pendingRef = rec.Ref()
+		p.pendingProp = col
+		p.pendingClearToken = clearPickToken
+		return []page.Effect{page.Pick{
+			Title:   fmt.Sprintf("Pick %s for %s.%s", ps.TargetKind, cmp.Or(rec.Title(), rec.ID), col),
+			Hint:    fmt.Sprintf("ref -> %s", ps.TargetKind),
+			Choices: choices,
+			Create:  ps.TargetKind,
+			Arg:     "apply_cell_pick",
+		}}
+	}
+
+	// 4. All other properties (string, text, int, path, url, json, tags, id, kind, custom):
+	// open the full typed record form focused directly on this cell's property.
+	return []page.Effect{page.Reapply{
+		Change: domain.ChangeSet{Ref: rec.Ref(), After: rec},
+		Focus:  col,
+	}}
+}
+
+func (p *Page) applyCellPick(arg string) []page.Effect {
+	if p.pendingRef.IsZero() || p.pendingProp == "" {
+		return nil
+	}
+	ref, prop, clearTok := p.pendingRef, p.pendingProp, p.pendingClearToken
+	p.pendingRef = domain.Ref{}
+	p.pendingProp = ""
+	p.pendingClearToken = ""
+
+	val := arg
+	if clearTok != "" && val == clearTok {
+		val = ""
+	}
+	return []page.Effect{
+		page.Patch{Ref: ref, Props: map[string]any{prop: val}, Status: true},
+		page.Status{Text: fmt.Sprintf("Set %s.%s = %s", ref.ID, prop, cmp.Or(val, "(empty)"))},
+	}
+}
+
+func (p *Page) isColExpanded(kind, col string) bool {
+	return p.expandedCols[kind][col]
+}
+
+func (p *Page) toggleExpandCol(s page.Snapshot) []page.Effect {
+	rows := p.records(s)
+	cols := p.activeColumns(s, rows)
+	if len(cols) == 0 {
+		return nil
+	}
+	kind := p.kind(s)
+	col := cols[p.activeColIndex(cols)]
+	if p.expandedCols == nil {
+		p.expandedCols = map[string]map[string]bool{}
+	}
+	if p.expandedCols[kind] == nil {
+		p.expandedCols[kind] = map[string]bool{}
+	}
+	next := !p.expandedCols[kind][col]
+	p.expandedCols[kind][col] = next
+	p.settleColumns(s, rows)
+	if next {
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded column %s (E collapse · +/- resize)", col)}}
+	}
+	return []page.Effect{page.Status{Text: fmt.Sprintf("Collapsed column %s", col)}}
+}
+
+func (p *Page) toggleAllCols(s page.Snapshot) []page.Effect {
+	kind := p.kind(s)
+	rows := p.records(s)
+	oldCols := p.activeColumns(s, rows)
+	curColName := ""
+	if len(oldCols) > 0 {
+		curColName = oldCols[p.activeColIndex(oldCols)]
+	}
+	if p.allCols == nil {
+		p.allCols = map[string]bool{}
+	}
+	p.allCols[kind] = !p.allCols[kind]
+	newCols := p.activeColumns(s, rows)
+	if curColName != "" {
+		if idx := slices.Index(newCols, curColName); idx >= 0 {
+			p.colIdx = idx
+		}
+	}
+	p.settleColumns(s, rows)
+	if p.allCols[kind] {
+		return []page.Effect{page.Status{Text: fmt.Sprintf("%s: showing all %d columns (h/l scroll · W summary)", kind, len(newCols))}}
+	}
+	return []page.Effect{page.Status{Text: fmt.Sprintf("%s: showing %d summary columns (W all)", kind, len(newCols))}}
+}
+
+func (p *Page) adjustColWidth(s page.Snapshot, delta int) []page.Effect {
+	rows := p.records(s)
+	cols := p.activeColumns(s, rows)
+	if len(cols) == 0 {
+		return nil
+	}
+	kind := p.kind(s)
+	ci := p.activeColIndex(cols)
+	col := cols[ci]
+	bodyW := p.effectiveBodyW()
+	widths := p.computeWidths(s, cols, rows, bodyW)
+	nextW := clampInt(widths[ci]+delta, minManualWidth, bodyW)
+
+	if p.expandedCols != nil && p.expandedCols[kind] != nil {
+		delete(p.expandedCols[kind], col)
+	}
+	if p.customWidths == nil {
+		p.customWidths = map[string]map[string]int{}
+	}
+	if p.customWidths[kind] == nil {
+		p.customWidths[kind] = map[string]int{}
+	}
+	p.customWidths[kind][col] = nextW
+	p.settleColumns(s, rows)
+	return []page.Effect{page.Status{Text: fmt.Sprintf("Column %s width: %d (= reset)", col, nextW)}}
+}
+
+func (p *Page) resetColWidth(s page.Snapshot) []page.Effect {
+	rows := p.records(s)
+	cols := p.activeColumns(s, rows)
+	if len(cols) == 0 {
+		return nil
+	}
+	kind := p.kind(s)
+	col := cols[p.activeColIndex(cols)]
+	if p.expandedCols[kind] != nil {
+		delete(p.expandedCols[kind], col)
+	}
+	if p.customWidths[kind] != nil {
+		delete(p.customWidths[kind], col)
+	}
+	p.settleColumns(s, rows)
+	return []page.Effect{page.Status{Text: fmt.Sprintf("Reset column %s width", col)}}
+}
+
+func (p *Page) cycleSort(s page.Snapshot) []page.Effect {
+	rows, _, mode, _ := p.displayRows(s)
+	if mode == "tree" {
+		return []page.Effect{page.Status{Text: "Sort applies in table view (press f for table)"}}
+	}
+	cols := p.activeColumns(s, rows)
+	if len(cols) == 0 {
+		return nil
+	}
+	kind := p.kind(s)
+	col := cols[p.activeColIndex(cols)]
+
+	var focused domain.Ref
+	if len(rows) > 0 {
+		focused = rows[p.rows.At(len(rows))].Ref()
+	}
+
+	if p.sortCol == nil {
+		p.sortCol = map[string]string{}
+	}
+	if p.sortDir == nil {
+		p.sortDir = map[string]int{}
+	}
+	switch {
+	case p.sortCol[kind] != col:
+		p.sortCol[kind] = col
+		p.sortDir[kind] = 1
+	case p.sortDir[kind] == 1:
+		p.sortDir[kind] = -1
+	default:
+		delete(p.sortCol, kind)
+		delete(p.sortDir, kind)
+	}
+
+	newRows := p.records(s)
+	if !focused.IsZero() {
+		if i := slices.IndexFunc(newRows, func(r domain.Record) bool { return r.Ref() == focused }); i >= 0 {
+			p.rows.Select(i, len(newRows))
+		}
+	}
+	if dir := p.sortDir[kind]; dir != 0 {
+		arrow := "▲"
+		if dir < 0 {
+			arrow = "▼"
+		}
+		return []page.Effect{page.Status{Text: fmt.Sprintf("Sorted %s by %s %s (~ to cycle)", kind, col, arrow)}}
+	}
+	return []page.Effect{page.Status{Text: fmt.Sprintf("Cleared %s sort", kind)}}
+}
+
+func (p *Page) selectNoun(index int, s page.Snapshot) {
+	p.nounChosen = true
+	p.nouns.Select(index, len(kinds(s)))
+	p.rows.Reset()
+	p.colIdx = 0
+	p.colOffset = 0
+	p.pendingRef = domain.Ref{}
+	p.pendingProp = ""
+	p.pendingClearToken = ""
+}
+
+// kind is the selected noun. Before the user chooses a noun explicitly, if index 0
+// has no records, default to the first non-empty noun so opening Data lands on live data.
 func (p *Page) kind(s page.Snapshot) string {
 	all := kinds(s)
+	if !p.nounChosen && p.nouns.At(len(all)) == 0 && len(all) > 1 && s.Count(all[0]) == 0 {
+		for i, k := range all {
+			if s.Count(k) > 0 {
+				p.nouns.Select(i, len(all))
+				p.nounChosen = true
+				return k
+			}
+		}
+	}
 	return all[p.nouns.At(len(all))]
 }
 
-// rawRecords are the underlying records of the selected noun narrowed by search.
+// isScopeExemptNoun reports whether kind is a config/meta noun that must stay
+// unfiltered by workspace scopes so users can always inspect and edit scopes
+// and system definitions in Data Explorer.
+func isScopeExemptNoun(kind string) bool {
+	switch kind {
+	case "scope", "setting", "noun", "view", "mode", "binding", "theme", "harness", "profile", "filter_mode", "prompt", "verb":
+		return true
+	default:
+		return false
+	}
+}
+
+// rawRecords are the underlying records of the selected noun narrowed by search
+// and active workspace scope (config/meta nouns stay unfiltered).
 func (p *Page) rawRecords(s page.Snapshot) []domain.Record {
-	return s.Find(p.kind(s), p.search.Text())
+	kind := p.kind(s)
+	rows := s.Find(kind, p.search.Text())
+	if isScopeExemptNoun(kind) {
+		return rows
+	}
+	if _, ok := page.ActiveScope(s); !ok {
+		return rows
+	}
+	out := make([]domain.Record, 0, len(rows))
+	for _, rec := range rows {
+		if page.ScopeMatches(s, rec) {
+			out = append(out, rec)
+		}
+	}
+	return out
 }
 
 // records are the displayed rows in the active view (Tree or Table).

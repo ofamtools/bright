@@ -1,8 +1,10 @@
 package tasks
 
 import (
+	"cmp"
 	"strings"
 
+	"bright/internal/domain"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -94,4 +96,86 @@ func previewText(text string, w, n int) []string {
 func firstLine(text string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	return strings.TrimRight(line, "\r\t ")
+}
+
+// hubDetailLine is one wrapped line of a task's right-column header/detail block.
+type hubDetailLine struct {
+	text   string
+	isBody bool
+}
+
+// wrapFirstThenRest wraps the first line at firstW (leaving room for right-aligned status
+// and priority pills on line 0) and all subsequent lines at restW.
+func wrapFirstThenRest(text string, firstW, restW int) []string {
+	firstW = max(1, firstW)
+	restW = max(1, restW)
+	firstPara, restParas, hasNL := strings.Cut(text, "\n")
+	l0, _, _ := render.WrapCells(strings.TrimRight(firstPara, "\r"), 0, firstW)
+	out := []string{strings.TrimRight(l0[0], " ")}
+	if len(l0) > 1 {
+		rem := strings.TrimLeft(strings.Join(l0[1:], ""), " ")
+		if rem != "" {
+			more, _, _ := render.WrapCells(rem, 0, restW)
+			for _, ln := range more {
+				out = append(out, strings.TrimRight(ln, " "))
+			}
+		}
+	}
+	if hasNL {
+		restLines, _, _ := render.WrapCells(restParas, 0, restW)
+		for _, ln := range restLines {
+			out = append(out, strings.TrimRight(ln, " "))
+		}
+	}
+	return out
+}
+
+// hubDetailLines builds the full, unwrapped-into-lines Title + Body display for the right
+// column of the Tasks page. When a task has a distinct custom title and body, both are
+// rendered in full; when title is an auto-compacted prefix of body, the full body is shown
+// without duplicating the abbreviated title.
+func hubDetailLines(t domain.Record, firstW, bodyW int) []hubDetailLine {
+	rawTitle := strings.TrimSpace(t.StringProp("title"))
+	rawBody := strings.TrimSpace(t.StringProp("body"))
+	firstW = max(1, firstW)
+	bodyW = max(1, bodyW)
+
+	if rawBody == "" {
+		text := cmp.Or(rawTitle, "(empty task)")
+		wrapped := wrapFirstThenRest(text, firstW, bodyW)
+		out := make([]hubDetailLine, len(wrapped))
+		for i, ln := range wrapped {
+			out[i] = hubDetailLine{text: ln}
+		}
+		return out
+	}
+
+	if hasDistinctTitle(t) {
+		titleLines := wrapFirstThenRest(rawTitle, firstW, bodyW)
+		bodyLines, _, _ := render.WrapCells(rawBody, 0, bodyW)
+		out := make([]hubDetailLine, 0, len(titleLines)+len(bodyLines))
+		for _, ln := range titleLines {
+			out = append(out, hubDetailLine{text: ln, isBody: false})
+		}
+		for _, ln := range bodyLines {
+			out = append(out, hubDetailLine{text: strings.TrimRight(ln, " "), isBody: true})
+		}
+		return out
+	}
+
+	// Single unified body (title is absent or an abbreviated prefix of body): render first
+	// paragraph bold as the heading and any subsequent paragraphs as body lines.
+	firstPara, restParas, hasNL := strings.Cut(rawBody, "\n")
+	headLines := wrapFirstThenRest(firstPara, firstW, bodyW)
+	out := make([]hubDetailLine, 0, len(headLines))
+	for _, ln := range headLines {
+		out = append(out, hubDetailLine{text: ln, isBody: false})
+	}
+	if hasNL && strings.TrimSpace(restParas) != "" {
+		bodyLines, _, _ := render.WrapCells(restParas, 0, bodyW)
+		for _, ln := range bodyLines {
+			out = append(out, hubDetailLine{text: strings.TrimRight(ln, " "), isBody: true})
+		}
+	}
+	return out
 }

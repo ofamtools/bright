@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.55",
+    "date": "2026-12-24",
+    "summary": "Tiers 1 & 2 + unique status colors & Indicators Help modal",
+    "changes": [
+      "Unique status colors + Rendered Indicators Help (g ?) with counts",
+      "Scopes (g w), Agent Summarizer, Activity (g x), Prompts (g S), MCP",
+      "Cell Data tables, clipboard pills, scrolloff, tree outlines & g ,"
+    ]
+  },
+  {
     "version": "v0.3.54",
     "date": "2026-12-24",
     "summary": "Scrollable About changelog with simple version summaries",

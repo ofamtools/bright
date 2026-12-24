@@ -1,12 +1,12 @@
 package tasks
 
 import (
-	"cmp"
 	"fmt"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -17,7 +17,7 @@ import (
 type hubLayout struct {
 	x, w        int
 	classic     bool
-	hdrLines    []string
+	hdrLines    []hubDetailLine
 	maxHdrLines int
 	firstW      int
 	tabY        int
@@ -45,8 +45,18 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 		pills += 6
 	}
 	lay.firstW = max(8, lay.w-pills)
-	lay.hdrLines, _, _ = render.WrapCells(cmp.Or(t.TaskBody(), t.Title()), 0, lay.firstW)
-	lay.maxHdrLines = min(len(lay.hdrLines), max(1, min(4, r.H/4)))
+	bodyW := max(1, lay.w-2)
+	lay.hdrLines = hubDetailLines(t, lay.firstW, bodyW)
+	aboveComp := max(1, lay.composer.above()-r.Y)
+	maxAllowed := max(1, aboveComp-2)
+	if aboveComp >= 10 {
+		if s.Flag("ui.tasks_detail_right", false) {
+			maxAllowed = max(4, aboveComp-5)
+		} else {
+			maxAllowed = max(4, aboveComp/2)
+		}
+	}
+	lay.maxHdrLines = min(len(lay.hdrLines), maxAllowed)
 	lay.tabY = r.Y + lay.maxHdrLines
 	lay.listY = lay.tabY + 1
 	lay.bottom = lay.composer.above()
@@ -105,11 +115,44 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 		lay.composer.draw(c, nil, target)
 		return
 	}
+	listActive := active && p.composing == "" && !p.paneFilterFocus
+	x, w, maxX := lay.x, lay.w, lay.x+lay.w
+	if p.hubTab == threadTab && threadCardsEnabled(s) {
+		cards, cardPage := p.buildThreadCardList(t.ID, lay.w, groups[threadTab-1], pal, s)
+		hintsList := newHubList([]hubSection{{group: threadTab - 1, rows: cardPage.rows(), total: len(groups[threadTab-1]), paged: cardPage, hasPager: cardPage.count() > 1}}, nil, clamp(p.hubIdx, len(cardPage.rows())), lay.w)
+		lay.composer.draw(c, p.hubHints(hintsList, lay.w, pal, s), target)
+		if lay.filterBar {
+			p.drawFilterBar(c, x, lay.listY-1, w, t.ID, groups[artifactTab-1], active && p.composing == "", s)
+		}
+		if lay.pager {
+			p.drawPager(c, x, lay.bottom, w, open)
+		}
+		focused, _ := cards.focused()
+		start := cards.scroll(p.hubScrolls[p.scrollKey(t.ID)], lay.avail)
+		insetH := 0
+		if !p.paneFilterFocus {
+			insetH = c.Inset.Height(focused.Ref(), w, lay.avail-2)
+		}
+		if insetH > 0 {
+			cards = cards.withInset(insetH)
+			start = cards.scrollToEnd(start, lay.avail)
+		}
+		area := render.Rect{X: x, Y: lay.listY, W: w, H: lay.bottom - lay.listY}
+		drawn := cards.draw(c, area, start, listActive, p.threadCardsEmptyHint(s), func(ref domain.Ref) bool { return p.expanded[ref] }, p.hubSearchMatcher(s, "turn"), p.hubHighlightEnabled(s), s)
+		if y := lay.composer.ruleRow(); y >= 0 {
+			cards.drawBadge(c, maxX, y, start, drawn)
+		}
+		if lay.dotRows > 0 {
+			c.Screen.DrawHLine(x, lay.dotsY-1, w, pal.Border, pal.Bg)
+			drawInlineDots(c.Screen, x, lay.dotsY, w, lay.dotRows, t, pal.Bg, pal, s)
+		}
+		return
+	}
+
 	list := p.buildHubList(t.ID, lay.w, lay.avail, groups, pal, s)
 	lay.composer.draw(c, p.hubHints(list, lay.w, pal, s), target)
-	x, w, maxX := lay.x, lay.w, lay.x+lay.w
 	if lay.filterBar {
-		p.drawFilterBar(c, x, lay.listY-1, w, t.ID, groups[artifactTab-1], s)
+		p.drawFilterBar(c, x, lay.listY-1, w, t.ID, groups[artifactTab-1], active && p.composing == "", s)
 	}
 	if lay.pager {
 		p.drawPager(c, x, lay.bottom, w, open)
@@ -122,7 +165,8 @@ func (p *Page) drawHub(c page.Canvas, r render.Rect, t domain.Record, groups hub
 		start = list.scrollToEnd(start, lay.avail)
 	}
 	area := render.Rect{X: x, Y: lay.listY, W: w, H: lay.bottom - lay.listY}
-	drawn := list.draw(c, area, start, insetH, active && p.composing == "")
+	matcher := p.hubSearchMatcher(s, p.hubFilterTargetKind())
+	drawn := list.draw(c, area, start, insetH, listActive, matcher, p.hubHighlightEnabled(s))
 	if lay.classic {
 		list.drawBadge(c, maxX, r.Y+1, start, drawn)
 	} else if y := lay.composer.ruleRow(); y >= 0 {
@@ -144,7 +188,7 @@ func drawSpans(scr *render.Screen, x, y, maxX int, spans []hubSpan, bg vt.Color)
 	return x
 }
 
-func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg vt.Color) {
+func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg vt.Color, matcher domain.FilterMatcher, highlight bool) {
 	pal := c.Palette
 	if ln.owner >= 0 {
 		x = c.Screen.DrawStarGutter(x, y, ln.starred, bg, pal)
@@ -165,10 +209,21 @@ func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg 
 	if textCol.IsDefault() {
 		textCol = pal.Text
 	}
+	drawText := func(from, width int, text string, col vt.Color, attr vt.Attr) int {
+		if width <= 0 {
+			return from
+		}
+		if highlight && ln.owner >= 0 && !matcher.IsEmpty() {
+			if spans := matcher.Spans(text); len(spans) > 0 {
+				return searchbox.DrawHighlighted(c.Screen, from, y, width, text, col, bg, attr, spans, pal, true)
+			}
+		}
+		return c.Screen.DrawTruncated(from, y, width, text, col, bg, attr)
+	}
 	const gap = 2
 	if ln.columns {
 		cell := func(from, to int, text string, col vt.Color, attr vt.Attr) {
-			c.Screen.DrawTruncated(from, y, max(0, min(to, maxX)-from), text, col, bg, attr)
+			drawText(from, max(0, min(to, maxX)-from), text, col, attr)
 		}
 		tagAttr := vt.AttrBold
 		if ln.dimmed {
@@ -185,7 +240,7 @@ func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg 
 		if tagW := runewidth.StringWidth(ln.tag) + gap; ln.tag != "" && textW-tagW >= 12 {
 			textW -= tagW
 		}
-		x = c.Screen.DrawTruncated(x, y, textW, ln.text, textCol, bg, ln.textAttr)
+		x = drawText(x, textW, ln.text, textCol, ln.textAttr)
 	}
 	if ln.tag != "" && x+gap < maxX {
 		if ln.text != "" {
@@ -212,16 +267,25 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 		glyph = "●"
 	}
 	for i := range lay.maxHdrLines {
+		dl := lay.hdrLines[i]
 		if i > 0 {
-			line := lay.hdrLines[i]
-			if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
-				line += "…"
+			attr := vt.AttrBold
+			fg := pal.Text
+			if dl.isBody {
+				attr = 0
 			}
-			c.Screen.DrawTruncated(x+2, y+i, max(0, w-2), line, pal.Text, pal.Bg, vt.AttrBold)
+			line := dl.text
+			if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
+				rem := len(lay.hdrLines) - lay.maxHdrLines + 1
+				line = fmt.Sprintf("… (+%d more lines)", rem)
+				c.Screen.DrawTruncated(x+2, y+i, max(0, w-2), line, pal.Muted, pal.Bg, vt.AttrItalic)
+				continue
+			}
+			c.Screen.DrawText(x+2, y+i, max(0, w-2), line, fg, pal.Bg, attr)
 			continue
 		}
 		hx := c.Screen.DrawText(x, y, 2, glyph+" ", col, pal.Bg, vt.AttrBold)
-		hx = c.Screen.DrawText(hx, y, min(lay.firstW, maxX-hx), lay.hdrLines[0], pal.Text, pal.Bg, vt.AttrBold) + 2
+		hx = c.Screen.DrawText(hx, y, min(lay.firstW, maxX-hx), dl.text, pal.Text, pal.Bg, vt.AttrBold) + 2
 		if lay.classic {
 			if status != "" && hx < maxX-4 {
 				hx = c.Screen.DrawBadge(hx, y, maxX, "["+status+"]", pal.Bg, pal.SemanticColor(status), true) + 1

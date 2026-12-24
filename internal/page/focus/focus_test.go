@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/render"
 )
 
 type data struct {
@@ -16,6 +17,8 @@ type data struct {
 	records       []domain.Record
 	live          []domain.Record
 	dot           domain.DotSpec
+	dots          []domain.DotSpec
+	dotOpts       render.DotRenderOptions
 }
 
 func (d data) Records(kind string) iter.Seq[domain.Record] {
@@ -38,6 +41,13 @@ func (d data) LivePanes() iter.Seq[domain.Record]    { return slices.Values(d.li
 func (d data) TaskTitle(id string) string            { return id }
 func (d data) ProjectTitle(rec domain.Record) string { return rec.StringProp("projectId") }
 func (d data) FocusedDot() (domain.DotSpec, bool)    { return d.dot, !d.dot.Ref.IsZero() }
+func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	return d.dots, d.dotOpts
+}
+func (d data) Style(kind string) (string, string) { return "◆", "cyan" }
+func (d data) Starred(domain.Record) bool         { return false }
+func (d data) Now() time.Time                     { return time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC) }
+func (d data) Pages() iter.Seq2[string, string]   { return func(func(string, string) bool) {} }
 
 func rec(kind, id string, props map[string]any) domain.Record {
 	r := domain.Record{Kind: kind, ID: id, UpdatedAt: time.Unix(1, 0), Props: map[string]any{"title": id}}
@@ -287,4 +297,131 @@ func TestPreviewReadlineScrollAndDeleteKey(t *testing.T) {
 		t.Fatalf("preview Facts missing hasRecord=true: %+v", f.Extra)
 	}
 	expect(t, v.Do(page.Command{Name: "delete"}, s), page.Bound{Action: "record.delete"})
+}
+
+func TestFocusPageFilterBarContainerFocus(t *testing.T) {
+	s := sample()
+	p := &Page{}
+
+	// At row 0 with container focus enabled by default, Facts exposes atTop + containerFocus.
+	f := p.Facts(s)
+	if f.Extra["atTop"] != "true" || f.Extra["containerFocus"] != "true" {
+		t.Fatalf("at row 0: Extra = %v, want atTop and containerFocus", f.Extra)
+	}
+
+	// Directional motion up onto the filter bar container.
+	p.Do(page.Command{Name: "focus_filter_bar"}, s)
+	f = p.Facts(s)
+	if f.Extra["filterBar"] != "true" || f.Extra["inFilterBar"] != "true" || f.Extra["hubFocus"] != "true" {
+		t.Fatalf("container-focused Extra = %v", f.Extra)
+	}
+	if f.Extra["focused"] == "true" {
+		t.Fatalf("list focused guard should be cleared while in filterBar: %v", f.Extra)
+	}
+
+	// Enter moves focus INSIDE the filter bar container.
+	p.Do(page.Command{Name: "open"}, s)
+	f = p.Facts(s)
+	if f.Extra["filterInside"] != "true" || f.Extra["filterBar"] == "true" {
+		t.Fatalf("after enter: Extra = %v, want filterInside", f.Extra)
+	}
+
+	// Step right with l to select "Unread", then Esc leaves back to outer container.
+	p.Do(page.Command{Name: "filter_step", N: 1}, s)
+	p.Do(page.Command{Name: "esc"}, s)
+	f = p.Facts(s)
+	if f.Extra["filterBar"] != "true" || f.Extra["filterInside"] == "true" {
+		t.Fatalf("first esc must return to outer container: Extra = %v", f.Extra)
+	}
+
+	// Second Esc leaves the container back to the list.
+	p.Do(page.Command{Name: "esc"}, s)
+	f = p.Facts(s)
+	if f.Extra["inFilterBar"] == "true" || f.Extra["focused"] != "true" {
+		t.Fatalf("second esc must leave container back to list: Extra = %v", f.Extra)
+	}
+
+	// Re-enter filter bar, enter inside, step to Read (index 2), Enter applies and returns to list.
+	p.Do(page.Command{Name: "focus_filter_bar"}, s)
+	p.Do(page.Command{Name: "open"}, s)
+	p.Do(page.Command{Name: "filter_step", N: 2}, s)
+	p.Do(page.Command{Name: "open"}, s)
+	if p.filter != showRead || p.inFilterBar() {
+		t.Fatalf("filter = %s inFilterBar = %v, want read and false", p.filter.name(), p.inFilterBar())
+	}
+
+	// Opt-out setting disables directional container entry.
+	s.records = append(s.records, rec("setting", "ui.dot_container_focus", props{"value": false}))
+	if f := p.Facts(s); f.Extra["containerFocus"] == "true" {
+		t.Fatalf("opt-out ui.dot_container_focus=false must clear containerFocus: %v", f.Extra)
+	}
+}
+
+func TestPreviewDotBarContainerFocusContract(t *testing.T) {
+	doc := rec("task", "t1", props{"body": "short body"})
+	d1 := domain.DotSpec{Ref: domain.Ref{Kind: "pr", ID: "p1"}, Kind: "pr", Glyph: "⎇", Color: "pink", Status: "open", Label: "PR 1"}
+	d2 := domain.DotSpec{Ref: domain.Ref{Kind: "document", ID: "d1"}, Kind: "document", Glyph: "▤", Color: "emerald", Label: "Doc 1"}
+	s := data{records: []domain.Record{doc}, dots: []domain.DotSpec{d1, d2}}
+
+	v := &Preview{page: &Page{}}
+	v.Do(page.Show{Record: doc}, s)
+	v.Do(page.Settle{W: 72, H: 18}, s)
+
+	// Moving down at bottom of body lands on outer dot bar container (not directly into a child dot).
+	eff := v.Do(page.Command{Name: "scroll", N: 1}, s)
+	if !v.dotBar || v.inDots {
+		t.Fatalf("expected outer container focus: dotBar=%v inDots=%v eff=%+v", v.dotBar, v.inDots, eff)
+	}
+
+	// Draw in container-focused state: outer chrome uses pal.Focus while unfocused dots stay non-Focus.
+	scr := render.NewScreen(80, 20)
+	pal := render.DefaultPalette()
+	scr.BeginFrame(pal.Bg)
+	v.Draw(page.Canvas{Screen: scr, Area: render.Rect{X: 2, Y: 1, W: 76, H: 18}, Palette: pal, Live: true}, s)
+	foundOuterFocus := false
+	for y := 1; y < 19; y++ {
+		if cell := scr.CellAt(3, y); cell.Rune == '▌' && cell.FG == pal.Focus && cell.BG == pal.FocusBg {
+			foundOuterFocus = true
+			break
+		}
+	}
+	if !foundOuterFocus {
+		t.Fatal("expected pal.Focus outer highlight bar on container-focused Linked Items strip")
+	}
+
+	// Enter moves focus INSIDE the dot bar container (emits StepDots{Delta: 1}).
+	eff = v.Do(page.Command{Name: "open"}, s)
+	if !v.inDots || len(eff) == 0 || eff[0] != (page.StepDots{Delta: 1}) {
+		t.Fatalf("enter on container-focused dot bar: inDots=%v eff=%+v", v.inDots, eff)
+	}
+
+	// Simulate dot focus now active in snapshot; h/l step inside.
+	s.dot = d1
+	expect(t, v.Do(page.Command{Name: "step_right"}, s), page.StepDots{Delta: 1})
+	expect(t, v.Do(page.Command{Name: "step_left"}, s), page.StepDots{Delta: -1})
+
+	// First Esc leaves child navigation back to outer container (clears dot focus, keeps dotBar).
+	eff = v.Do(page.Command{Name: "back"}, s)
+	if !v.dotBar || v.inDots || len(eff) == 0 || eff[0] != (page.StepDots{}) {
+		t.Fatalf("first esc from inside dot bar: dotBar=%v inDots=%v eff=%+v", v.dotBar, v.inDots, eff)
+	}
+
+	// Second Esc leaves outer container back to modal body (does NOT close modal).
+	s.dot = domain.DotSpec{}
+	eff = v.Do(page.Command{Name: "back"}, s)
+	if v.dotBar || len(eff) != 0 {
+		t.Fatalf("second esc should leave container to body without closing: dotBar=%v eff=%+v", v.dotBar, eff)
+	}
+
+	// Third Esc closes the preview modal.
+	expect(t, v.Do(page.Command{Name: "back"}, s), page.Close{})
+
+	// Verify opt-out setting ui.dot_container_focus=false disables directional entry into dot bar.
+	s.records = append(s.records, rec("setting", "ui.dot_container_focus", props{"value": false}))
+	v.Do(page.Show{Record: doc}, s)
+	v.Do(page.Settle{W: 72, H: 18}, s)
+	v.Do(page.Command{Name: "scroll", N: 1}, s)
+	if v.dotBar {
+		t.Fatal("ui.dot_container_focus=false must disable directional container focus in Preview")
+	}
 }

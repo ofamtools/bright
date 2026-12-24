@@ -241,3 +241,266 @@ func TestJumpRootIndex(t *testing.T) {
 		})
 	}
 }
+
+func TestEffectiveScrolloff(t *testing.T) {
+	cases := []struct {
+		name      string
+		visible   int
+		scrolloff int
+		want      int
+	}{
+		{"opt-out zero", 20, 0, 0},
+		{"negative clamped to zero", 20, -3, 0},
+		{"zero height", 0, 3, 0},
+		{"height 1", 1, 3, 0},
+		{"height 2", 2, 3, 0},
+		{"height 3 clamps to 1", 3, 3, 1},
+		{"height 4 clamps to 1", 4, 3, 1},
+		{"height 5 clamps to 2", 5, 3, 2},
+		{"height 6 equals 2*scrolloff clamps to 2", 6, 3, 2},
+		{"height 7 keeps full scrolloff 3", 7, 3, 3},
+		{"height 10 with huge scrolloff clamps to 4", 10, 99, 4},
+		{"height 11 with huge scrolloff clamps to 5", 11, 99, 5},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := EffectiveScrolloff(tc.visible, tc.scrolloff); got != tc.want {
+				t.Errorf("EffectiveScrolloff(%d, %d) = %d, want %d", tc.visible, tc.scrolloff, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestScrolloffDownUpReversalAndBoundaries(t *testing.T) {
+	const total, vis, so = 30, 10, 3
+
+	// Table-driven single-step transitions covering downward, bottom edge,
+	// reversal upward (no opposite-border hugging!), top edge, mid-list reversal,
+	// and scrolloff=0 opt-out.
+	type step struct {
+		cursor   int
+		wantTop  int
+		wantVTop int
+		wantVBot int
+	}
+	runs := []struct {
+		name      string
+		scrolloff int
+		steps     []step
+	}{
+		{
+			name:      "downward holds until margin then scrolls to bottom edge",
+			scrolloff: so,
+			steps: []step{
+				{0, 0, 0, 9},
+				{1, 0, 0, 9},
+				{2, 0, 0, 9},
+				{3, 0, 0, 9},
+				{4, 0, 0, 9},
+				{5, 0, 0, 9},
+				{6, 0, 0, 9}, // distance to bottom = 3 == scrolloff, still no scroll
+				{7, 1, 1, 10},
+				{8, 2, 2, 11},
+				{25, 19, 19, 28},
+				{26, 20, 20, 29}, // maxTop reached with 3 rows below
+				{27, 20, 20, 29}, // < scrolloff from true bottom
+				{28, 20, 20, 29},
+				{29, 20, 20, 29}, // cleanly reaches len-1
+			},
+		},
+		{
+			name:      "reversal upward from bottom moves freely without hugging bottom border",
+			scrolloff: so,
+			steps: []step{
+				{29, 20, 20, 29},
+				{28, 20, 20, 29},
+				{27, 20, 20, 29},
+				{26, 20, 20, 29},
+				{25, 20, 20, 29},
+				{24, 20, 20, 29},
+				{23, 20, 20, 29}, // distance to top = 3 == scrolloff, still stationary!
+				{22, 19, 19, 28}, // crosses top margin -> scrolls up by 1
+				{21, 18, 18, 27},
+				{3, 0, 0, 9}, // top boundary reached with 3 rows above
+				{2, 0, 0, 9}, // < scrolloff from true top
+				{1, 0, 0, 9},
+				{0, 0, 0, 9}, // cleanly reaches index 0
+			},
+		},
+		{
+			name:      "mid-list reversal down then up then down never hugs opposite border",
+			scrolloff: so,
+			steps: []step{
+				{15, 9, 9, 18}, // scrolled down: 3 below (16,17,18)
+				{14, 9, 9, 18}, // reverse up: viewport stays at 9
+				{13, 9, 9, 18}, // still stationary
+				{12, 9, 9, 18}, // at top margin (distance 3): still stationary
+				{11, 8, 8, 17}, // scrolls up by 1
+				{12, 8, 8, 17}, // reverse back down: viewport stays at 8
+				{13, 8, 8, 17}, // still stationary
+				{14, 8, 8, 17}, // at bottom margin (distance 3): still stationary
+				{15, 9, 9, 18}, // scrolls down by 1
+			},
+		},
+		{
+			name:      "opt-out scrolloff=0 scrolls only at viewport edges",
+			scrolloff: 0,
+			steps: []step{
+				{0, 0, 0, 9},
+				{9, 0, 0, 9},
+				{10, 1, 1, 10},
+				{29, 20, 20, 29},
+				{20, 20, 20, 29},
+				{19, 19, 19, 28},
+			},
+		},
+	}
+
+	for _, run := range runs {
+		t.Run(run.name, func(t *testing.T) {
+			var l List
+			l.SetScrolloff(run.scrolloff)
+			for i, st := range run.steps {
+				l.Select(st.cursor, total)
+				l.Settle(total, vis)
+				vt, vb := l.ViewRange(total)
+				if l.Top() != st.wantTop || vt != st.wantVTop || vb != st.wantVBot {
+					t.Fatalf("step %d (cursor=%d): top=%d view=[%d,%d], want top=%d view=[%d,%d]",
+						i, st.cursor, l.Top(), vt, vb, st.wantTop, st.wantVTop, st.wantVBot)
+				}
+			}
+		})
+	}
+}
+
+func TestScrolloffTinyViewportClamping(t *testing.T) {
+	const total = 20
+	for _, tc := range []struct {
+		vis, scrolloff, wantPad int
+	}{
+		{1, 3, 0},
+		{2, 3, 0},
+		{3, 3, 1},
+		{4, 3, 1},
+		{5, 3, 2},
+		{6, 3, 2},
+		{6, 99, 2},
+	} {
+		t.Run("vis_"+string(rune('0'+tc.vis)), func(t *testing.T) {
+			if got := EffectiveScrolloff(tc.vis, tc.scrolloff); got != tc.wantPad {
+				t.Fatalf("EffectiveScrolloff(%d,%d) = %d, want %d", tc.vis, tc.scrolloff, got, tc.wantPad)
+			}
+			var l List
+			l.SetScrolloff(tc.scrolloff)
+
+			// Walk top -> bottom -> top; verify cursor is always visible, reaches 0 and total-1,
+			// and re-settling at the same cursor never oscillates l.Top().
+			for cur := 0; cur < total; cur++ {
+				l.Select(cur, total)
+				l.Settle(total, tc.vis)
+				top1 := l.Top()
+				l.Settle(total, tc.vis)
+				if l.Top() != top1 {
+					t.Fatalf("vis=%d cur=%d oscillated on re-settle: %d -> %d", tc.vis, cur, top1, l.Top())
+				}
+				vt, vb := l.ViewRange(total)
+				if cur < vt || cur > vb {
+					t.Fatalf("vis=%d cur=%d outside ViewRange [%d,%d]", tc.vis, cur, vt, vb)
+				}
+			}
+			if l.At(total) != total-1 || l.Top() != total-tc.vis {
+				t.Fatalf("vis=%d bottom edge: at=%d top=%d, want at=%d top=%d", tc.vis, l.At(total), l.Top(), total-1, total-tc.vis)
+			}
+
+			for cur := total - 1; cur >= 0; cur-- {
+				l.Select(cur, total)
+				l.Settle(total, tc.vis)
+				top1 := l.Top()
+				l.Settle(total, tc.vis)
+				if l.Top() != top1 {
+					t.Fatalf("vis=%d upward cur=%d oscillated on re-settle: %d -> %d", tc.vis, cur, top1, l.Top())
+				}
+				vt, vb := l.ViewRange(total)
+				if cur < vt || cur > vb {
+					t.Fatalf("vis=%d upward cur=%d outside ViewRange [%d,%d]", tc.vis, cur, vt, vb)
+				}
+			}
+			if l.At(total) != 0 || l.Top() != 0 {
+				t.Fatalf("vis=%d top edge: at=%d top=%d, want 0, 0", tc.vis, l.At(total), l.Top())
+			}
+		})
+	}
+}
+
+func TestScrolloffVariableHeightsAndResetPreservesScrolloff(t *testing.T) {
+	// Tasks-outliner style heights: first visible row takes 1 line, subsequent rows take 2 lines.
+	// In 15 lines, 8 rows fit: 1 + 7*2 = 15. With scrolloff=3:
+	// - moving down holds top=0 through cursor=4 (rows 5,6,7 visible below)
+	// - cursor=5 advances top=1 (visible [1..8], 3 rows below)
+	// - at bottom (29), top=22 (visible [22..29])
+	// - reversing up holds top=22 through cursor=25, then cursor=24 pulls top=21.
+	const n, lines = 30, 15
+	spacerH := func(_ int, first bool) int {
+		if first {
+			return 1
+		}
+		return 2
+	}
+
+	var l List
+	l.SetScrolloff(3)
+	for cur := 0; cur <= 4; cur++ {
+		l.Select(cur, n)
+		l.ScrollHeights(n, lines, spacerH)
+		if l.Top() != 0 {
+			t.Fatalf("down cur=%d top=%d, want 0", cur, l.Top())
+		}
+	}
+	l.Select(5, n)
+	l.ScrollHeights(n, lines, spacerH)
+	if vt, vb := l.ViewRange(n); l.Top() != 1 || vt != 1 || vb != 8 {
+		t.Fatalf("down cur=5 top=%d view=[%d,%d], want 1 [1,8]", l.Top(), vt, vb)
+	}
+
+	l.Select(29, n)
+	l.ScrollHeights(n, lines, spacerH)
+	if vt, vb := l.ViewRange(n); l.Top() != 22 || vt != 22 || vb != 29 {
+		t.Fatalf("bottom cur=29 top=%d view=[%d,%d], want 22 [22,29]", l.Top(), vt, vb)
+	}
+	for cur := 28; cur >= 25; cur-- {
+		l.Select(cur, n)
+		l.ScrollHeights(n, lines, spacerH)
+		if l.Top() != 22 {
+			t.Fatalf("reverse up cur=%d moved top to %d, want stationary 22", cur, l.Top())
+		}
+	}
+	l.Select(24, n)
+	l.ScrollHeights(n, lines, spacerH)
+	if vt, vb := l.ViewRange(n); l.Top() != 21 || vt != 21 || vb != 28 {
+		t.Fatalf("up past margin cur=24 top=%d view=[%d,%d], want 21 [21,28]", l.Top(), vt, vb)
+	}
+
+	// Uniform tall cards (4 lines each in 12 lines -> 3 fit): effective margin shrinks to 1 with zero oscillation.
+	tall := func(int, bool) int { return 4 }
+	var cards List
+	cards.SettleHeightsWithScrolloff(10, 12, 3, tall)
+	for cur := 0; cur < 10; cur++ {
+		cards.Select(cur, 10)
+		cards.SettleHeights(10, 12, tall)
+		top1 := cards.Top()
+		cards.SettleHeights(10, 12, tall)
+		if cards.Top() != top1 {
+			t.Fatalf("tall cards cur=%d oscillated %d -> %d", cur, top1, cards.Top())
+		}
+		vt, vb := cards.ViewRange(10)
+		if cur < vt || cur > vb {
+			t.Fatalf("tall cards cur=%d outside [%d,%d]", cur, vt, vb)
+		}
+	}
+
+	// Reset keeps the configured scrolloff while zeroing cursor/top/viewEnd.
+	l.Reset()
+	if l.Scrolloff() != 3 || l.Top() != 0 || l.At(n) != 0 {
+		t.Fatalf("after Reset: scrolloff=%d top=%d at=%d, want 3, 0, 0", l.Scrolloff(), l.Top(), l.At(n))
+	}
+}

@@ -55,7 +55,14 @@ func seedNounView(ctx context.Context, s *Store, id string, view map[string]any)
 	if have, _ := views[shape].(string); have != "" {
 		return nil
 	}
+	if shape == "show" && noun.StringProp("showView") != "" {
+		return nil
+	}
 	views[shape] = id
-	_, err = s.Patch(ctx, noun.Ref(), map[string]any{"views": views})
+	patch := map[string]any{"views": views}
+	if shape == "show" {
+		patch["showView"] = id
+	}
+	_, err = s.Patch(ctx, noun.Ref(), patch)
 	return err
 }

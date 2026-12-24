@@ -18,19 +18,30 @@ import (
 // Page owns the shown record, breadcrumb stack and cursor, and what it last bound: the
 // record's graph, its view filled in, and the breadcrumb line.
 type Page struct {
-	ref      domain.Ref
-	stack    []domain.Ref
-	prevPage string
-	cursor   list.List
+	ref             domain.Ref
+	stack           []domain.Ref
+	stackOverrides  []string
+	prevPage        string
+	originView      string
+	viewOverride    string
+	originOverrides map[string]string
+	nounShowViews   map[string]string
+	cursor          list.List
 
-	graph       page.Graph
-	bound       view.Bound
-	crumb       string
-	viewCache   view.Cache
-	loadedRef   domain.Ref
-	loadedEpoch int64
-	loadedDepth int
-	loaded      bool
+	graph             page.Graph
+	bound             view.Bound
+	crumb             string
+	resolvedSource    string
+	viewCache         view.Cache
+	schemas           []domain.NounSchema
+	schemasByKind     map[string]domain.NounSchema
+	schemasEpoch      int64
+	schemasLoaded     bool
+	loadedRef         domain.Ref
+	loadedEpoch       int64
+	loadedDepth       int
+	loadedNounDefault bool
+	loaded            bool
 }
 
 // Spec registers the Show page and its local keys.
@@ -57,33 +68,86 @@ func (p *Page) depth(s page.Snapshot) int {
 	return 1
 }
 
-func (p *Page) fresh(s page.Snapshot) bool {
-	return p.loaded && p.loadedRef == p.ref && p.loadedEpoch == s.Epoch() && p.loadedDepth == p.depth(s)
+func (p *Page) nounDefaultEnabled(s page.Snapshot) bool {
+	return s.Flag(SettingNounDefaultShowView, true)
 }
 
-// refresh binds again when the record, the store or the depth has changed. An edited view
-// or a newly chosen one is a store change too.
+func (p *Page) syncSchemas(s page.Snapshot) {
+	ep := s.Epoch()
+	if p.schemasLoaded && p.schemasEpoch == ep {
+		return
+	}
+	list := s.Schemas()
+	byKind := make(map[string]domain.NounSchema, len(list))
+	for _, sc := range list {
+		byKind[sc.Kind] = sc
+	}
+	p.schemas = list
+	p.schemasByKind = byKind
+	p.schemasEpoch = ep
+	p.schemasLoaded = true
+}
+
+func (p *Page) schemasSnapshot(s page.Snapshot) ([]domain.NounSchema, map[string]domain.NounSchema) {
+	if p.schemasLoaded && p.schemasEpoch == s.Epoch() {
+		return p.schemas, p.schemasByKind
+	}
+	list := s.Schemas()
+	byKind := make(map[string]domain.NounSchema, len(list))
+	for _, sc := range list {
+		byKind[sc.Kind] = sc
+	}
+	return list, byKind
+}
+
+func (p *Page) fresh(s page.Snapshot) bool {
+	return p.loaded &&
+		p.loadedRef == p.ref &&
+		p.loadedEpoch == s.Epoch() &&
+		p.loadedDepth == p.depth(s) &&
+		p.loadedNounDefault == p.nounDefaultEnabled(s)
+}
+
+// refresh binds again when the record, the store, the depth, or the noun-default setting
+// has changed. An edited view or a newly chosen one is a store change too.
 func (p *Page) refresh(s page.Snapshot) {
 	if p.ref.Kind == "" || p.ref.ID == "" || p.fresh(s) {
 		return
 	}
-	ep, d := s.Epoch(), p.depth(s)
-	p.graph, p.bound, p.crumb = p.bind(s)
-	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loaded = p.ref, ep, d, true
+	ep, d, nd := s.Epoch(), p.depth(s), p.nounDefaultEnabled(s)
+	p.syncSchemas(s)
+	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, p.schemas, p.schemasByKind)
+	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loaded = p.ref, ep, d, nd, true
 }
 
 // current is what refresh would keep, without keeping it.
 func (p *Page) current(s page.Snapshot) (page.Graph, view.Bound, string) {
-	if p.ref.Kind == "" || p.ref.ID == "" {
-		return page.Graph{}, view.Bound{}, ""
-	}
-	if p.fresh(s) {
-		return p.graph, p.bound, p.crumb
-	}
-	return p.bind(s)
+	g, b, crumb, _ := p.currentWithSource(s)
+	return g, b, crumb
 }
 
-func (p *Page) bind(s page.Snapshot) (page.Graph, view.Bound, string) {
+func (p *Page) currentWithSource(s page.Snapshot) (page.Graph, view.Bound, string, string) {
+	if p.ref.Kind == "" || p.ref.ID == "" {
+		return page.Graph{}, view.Bound{}, "", ""
+	}
+	if p.fresh(s) {
+		return p.graph, p.bound, p.crumb, p.resolvedSource
+	}
+	schemas, byKind := p.schemasSnapshot(s)
+	return p.bindWith(s, schemas, byKind)
+}
+
+func (p *Page) resolveShowView(s page.Snapshot, kind string, byKind map[string]domain.NounSchema) (string, string) {
+	sc := byKind[kind]
+	nounShowView := ""
+	if p.nounShowViews != nil {
+		nounShowView = p.nounShowViews[kind]
+	}
+	origins := originCandidates(p.originView, p.prevPage)
+	return ResolveView(kind, sc, nounShowView, origins, p.viewOverride, p.originOverrides, p.nounDefaultEnabled(s))
+}
+
+func (p *Page) bindWith(s page.Snapshot, schemas []domain.NounSchema, byKind map[string]domain.NounSchema) (page.Graph, view.Bound, string, string) {
 	g := s.Graph(p.ref, p.depth(s))
 	trail := []string{p.prevPage}
 	if trail[0] == "" || trail[0] == "show" {
@@ -94,14 +158,16 @@ func (p *Page) bind(s page.Snapshot) (page.Graph, view.Bound, string) {
 	}
 	crumb := "← backspace back  ·  " + strings.Join(append(trail, g.Root.Title()), " › ")
 	if g.Root.Kind == "" || g.Root.ID == "" {
-		return g, view.Bound{}, crumb
+		return g, view.Bound{}, crumb, ""
 	}
+	viewID, source := p.resolveShowView(s, g.Root.Kind, byKind)
 	facts := domain.Facts{Page: "show", FocusedKind: g.Root.Kind, FocusedID: g.Root.ID, HasFocus: true}
-	return g, p.viewCache.For(s.Epoch(), view.Known(s, g), g.Root, "show", "", facts), crumb
+	src := view.Known(wrapSchemas(s, schemas), g)
+	return g, p.viewCache.For(s.Epoch(), src, g.Root, "show", viewID, facts), crumb, source
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
-	g, b, _ := p.current(s)
+	g, b, _, viewSource := p.currentWithSource(s)
 	at := p.cursor.At(b.Len())
 	vt, vb := p.cursor.ViewRange(b.Len())
 	f := page.Facts{
@@ -116,6 +182,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			"stack":   strconv.Itoa(len(p.stack)),
 			"view":    b.View(),
 		},
+	}
+	if viewSource != "" {
+		f.Extra["viewSource"] = viewSource
+	}
+	if origins := originCandidates(p.originView, p.prevPage); len(origins) > 0 {
+		f.Extra["originView"] = origins[0]
 	}
 	if len(p.stack) > 0 {
 		f.Extra["stackTop"] = p.stack[len(p.stack)-1].String()
@@ -190,11 +262,20 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 	if in.From != "" {
 		p.prevPage = in.From
 		p.stack = nil
+		p.stackOverrides = nil
+		if !originMatchesFrom(p.originView, in.From) {
+			p.originView = in.From
+			p.originOverrides = nil
+			p.viewOverride = ""
+		}
 	} else if p.ref.Kind != "" && p.ref != in.Ref {
 		p.stack = append(p.stack, p.ref)
+		p.stackOverrides = append(p.stackOverrides, p.viewOverride)
 		if len(p.stack) > 32 {
 			p.stack = p.stack[len(p.stack)-32:]
+			p.stackOverrides = p.stackOverrides[len(p.stackOverrides)-32:]
 		}
+		p.viewOverride = ""
 	}
 	p.ref = in.Ref
 	p.cursor.Reset()
@@ -216,9 +297,44 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "activate":
 		return p.activate(s)
 	case "pick_view":
-		return p.pickView(s)
+		return p.pickView(s, false)
+	case "pick_origin_view":
+		return p.pickView(s, true)
 	case "use_view":
+		p.viewOverride = ""
+		if p.nounShowViews != nil {
+			p.nounShowViews[p.ref.Kind] = in.Arg
+		}
+		p.loaded = false
 		return []page.Effect{page.Run{Action: "view.use", Args: map[string]any{"kind": p.ref.Kind, "shape": "show", "view": in.Arg}}}
+	case "use_origin_view":
+		p.viewOverride = ""
+		p.loaded = false
+		shape := "show"
+		if origins := originCandidates(p.originView, p.prevPage); len(origins) > 0 {
+			shape = "show:" + origins[0]
+		}
+		return []page.Effect{page.Run{Action: "view.use", Args: map[string]any{"kind": p.ref.Kind, "shape": shape, "view": in.Arg}}}
+	case "set_origin_view":
+		p.originView = strings.TrimSpace(in.Arg)
+		p.loaded = false
+	case "set_view_override":
+		p.viewOverride = strings.TrimSpace(in.Arg)
+		p.loaded = false
+	case "set_origin_overrides":
+		p.originOverrides = parseOriginOverrides(in.Arg)
+		p.loaded = false
+	case "set_noun_show_view":
+		if kind, vid, ok := strings.Cut(in.Arg, "="); ok {
+			kind = strings.TrimSpace(kind)
+			if kind != "" {
+				if p.nounShowViews == nil {
+					p.nounShowViews = map[string]string{}
+				}
+				p.nounShowViews[kind] = strings.TrimSpace(vid)
+				p.loaded = false
+			}
+		}
 	}
 	return nil
 }
@@ -227,6 +343,12 @@ func (p *Page) pop(s page.Snapshot) []page.Effect {
 	if len(p.stack) > 0 {
 		prev := p.stack[len(p.stack)-1]
 		p.stack = p.stack[:len(p.stack)-1]
+		if len(p.stackOverrides) > 0 {
+			p.viewOverride = p.stackOverrides[len(p.stackOverrides)-1]
+			p.stackOverrides = p.stackOverrides[:len(p.stackOverrides)-1]
+		} else {
+			p.viewOverride = ""
+		}
 		p.ref = prev
 		p.cursor.Reset()
 		p.loaded = false
@@ -237,6 +359,8 @@ func (p *Page) pop(s page.Snapshot) []page.Effect {
 	if back == "" || back == "show" {
 		back = "focus"
 	}
+	p.viewOverride = ""
+	p.originOverrides = nil
 	return []page.Effect{
 		page.Back{Page: back},
 		page.Status{Text: "Returned to " + back},
@@ -268,12 +392,14 @@ func (p *Page) activate(s page.Snapshot) []page.Effect {
 }
 
 // pickView lists every view, those made for this noun first. The generic one is always
-// there: choosing it is the way back to the plain record page.
-func (p *Page) pickView(s page.Snapshot) []page.Effect {
+// there: choosing it is the way back to the plain record page. When forOrigin is true,
+// the chosen view is written as a per-origin override (`views["show:<origin>"]`).
+func (p *Page) pickView(s page.Snapshot, forOrigin bool) []page.Effect {
 	if p.ref.Kind == "" {
 		return nil
 	}
-	now := view.Choose(s, p.ref.Kind, "show", "")
+	_, byKind := p.schemasSnapshot(s)
+	now, _ := p.resolveShowView(s, p.ref.Kind, byKind)
 	views := slices.Collect(s.Records("view"))
 	if !slices.ContainsFunc(views, func(v domain.Record) bool { return v.ID == view.Generic }) {
 		views = append(views, domain.Record{Kind: "view", ID: view.Generic, Props: map[string]any{"title": "Record page", "shape": "show"}})
@@ -293,7 +419,15 @@ func (p *Page) pickView(s page.Snapshot) []page.Effect {
 	slices.SortStableFunc(views, func(a, b domain.Record) int {
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.Title(), b.Title()))
 	})
-	pick := page.Pick{Title: "View for " + p.ref.Kind + " pages", Hint: "Any view can draw any record · " + view.Generic + " is the plain page", Arg: "use_view"}
+	title := "View for " + p.ref.Kind + " pages"
+	arg := "use_view"
+	if forOrigin {
+		if origins := originCandidates(p.originView, p.prevPage); len(origins) > 0 {
+			title = "View for " + p.ref.Kind + " from " + origins[0]
+			arg = "use_origin_view"
+		}
+	}
+	pick := page.Pick{Title: title, Hint: "Any view can draw any record · " + view.Generic + " is the plain page", Arg: arg}
 	for _, v := range views {
 		c := page.Choice{ID: v.ID, Label: v.Title(), Detail: v.StringProp("description"), Badge: cmp.Or(v.StringProp("noun"), "any") + " · " + v.StringProp("shape"), Color: "violet"}
 		if v.ID == now {

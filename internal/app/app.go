@@ -126,6 +126,12 @@ func New(opts Options) *App {
 	}
 	a.summarizer = newSummaryDebouncer(a.writeAutoTurnSummary)
 	a.dispatcher.SetUIHandler(a.handleUIAction)
+	a.dispatcher.SetFocusProvider(func() any {
+		if rec, ok := a.focusedRecord(); ok {
+			return rec
+		}
+		return nil
+	})
 	if a.mux != nil {
 		a.mux.SetDirtyCallback(func(paneID string) {
 			if paneID == "__store__" {
@@ -433,6 +439,10 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawInspector(render.Rect{X: leftX + availW, Y: bodyY, W: inspW, H: bodyH}, pal, facts)
 	}
 
+	// 2b. Snapshot all rendered indicators before overlays/modals cover them, and apply any active highlight.
+	a.captureRenderedIndicators()
+	a.applyIndicatorHighlight(pal)
+
 	// 3. Universal Reusable Overlay (Palette / Actions / Help / Input)
 	if a.ui.overlay != overlayNone {
 		a.drawOverlay(render.Rect{X: 0, Y: bodyY, W: sw, H: bodyH}, pal, facts)
@@ -640,6 +650,11 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 	a.syncFocusedDots()
+
+	// Global clipboard paste/attachment capture across live panes, insert textboxes, and normal mode.
+	if a.handleClipboardAttach(k) {
+		return
+	}
 
 	// 1. Live PTY passthrough mode (with universal ctrl+a leader mirroring outside keys!)
 	if a.ui.majorMode == "terminal" {
@@ -875,7 +890,7 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 }
 
 func (a *App) handleNormalKey(k keymap.Key) {
-	if a.hosted.keysFirst(a.ui.page) && a.pageKey(k.Name, "normal") {
+	if a.keymap.Pending() == "" && a.hosted.keysFirst(a.ui.page) && a.pageKey(k.Name, "normal") {
 		return
 	}
 	// Esc clears any in-progress count, window prefix, or chord prefix first;
@@ -1007,15 +1022,16 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 	// Interactive prompt forms for actions that benefit from quick text entry
 	switch actionID {
 	case "record.show":
+		viewOverride := domain.FormatValue(args["view"])
 		if k, id := domain.FormatValue(args["kind"]), domain.FormatValue(args["id"]); k != "" && id != "" {
-			a.openRecordShow(domain.Ref{Kind: k, ID: id})
+			a.openRecordShowWithView(domain.Ref{Kind: k, ID: id}, viewOverride)
 			return
 		}
 		if !ok {
 			a.setStatus("No focused record to show", true)
 			return
 		}
-		a.openRecordShow(rec.Ref())
+		a.openRecordShowWithView(rec.Ref(), viewOverride)
 		return
 
 	case "view.use":
@@ -1868,6 +1884,14 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageReplay)
 			return dispatch.Result{Message: "Page -> Replay Player & Editor"}, true, nil
 		}
+		if target == string(pageActivity) {
+			a.switchPage(pageActivity)
+			return dispatch.Result{Message: "Page -> Activity & Background History"}, true, nil
+		}
+		if target == string(pagePrompts) {
+			a.switchPage(pagePrompts)
+			return dispatch.Result{Message: "Page -> Saved Prompts"}, true, nil
+		}
 		if target == string(pageToday) {
 			a.switchPage(pageToday)
 			return dispatch.Result{Message: "Page -> Today"}, true, nil
@@ -1892,6 +1916,12 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.replay":
 		a.switchPage(pageReplay)
 		return dispatch.Result{Message: "Page -> Replay Player & Checklist Editor (o setup · e checklist)"}, true, nil
+	case "ui.page.activity":
+		a.switchPage(pageActivity)
+		return dispatch.Result{Message: "Page -> Activity & Background History (f/tab category · / search · enter show · r refresh)"}, true, nil
+	case "ui.page.prompts":
+		a.switchPage(pagePrompts)
+		return dispatch.Result{Message: "Page -> Saved Prompts (l/enter drill · h/bksp back · n new · r run)"}, true, nil
 	case "ui.page.pin":
 		_, msg, err := a.togglePinPage(domain.FormatValue(args["page"]))
 		return dispatch.Result{Message: msg}, true, err
@@ -1989,6 +2019,25 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		next := a.cycleModalFilterMode()
 		return dispatch.Result{Message: "Filter mode -> " + filterModeLabel(next)}, true, nil
+	case "ui.contextual_settings":
+		res, err := a.execContextualSettings(args)
+		return res, true, err
+	case "ui.indicators.help":
+		msg, err := a.openIndicatorsModal()
+		return dispatch.Result{Message: msg}, true, err
+	case "attachment.paste":
+		recs, err := a.pasteClipboardAttachment()
+		if err != nil {
+			return dispatch.Result{}, true, err
+		}
+		return dispatch.Result{Message: formatAttachmentToast(recs), Data: recs}, true, nil
+	case "scope.pick":
+		if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" {
+			a.switchScope(id)
+			return dispatch.Result{Message: "Switched scope -> " + id}, true, nil
+		}
+		a.openScopePicker()
+		return dispatch.Result{Message: "Scope picker"}, true, nil
 	case "ui.quit":
 		a.quit.Store(true)
 		return dispatch.Result{Message: "Quitting bright"}, true, nil

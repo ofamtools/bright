@@ -770,7 +770,8 @@ func TestAllActionBindingsSeededUnfilteredInDataAndRebindable(t *testing.T) {
 	a.HandleKeyForTest(keymap.Key{Name: "enter"})
 	sink.Reset()
 	a.RenderFrame(&sink)
-	if !strings.Contains(sink.String(), "minor.pane") || !strings.Contains(sink.String(), "pane.zoom") {
+	txt := screenText(a)
+	if !strings.Contains(txt, "minor.pane") || !strings.Contains(txt, "pane.zoom") {
 		t.Fatalf("expected Config -> Bindings `/pane` filter to show minor.pane + pane.zoom bindings")
 	}
 }

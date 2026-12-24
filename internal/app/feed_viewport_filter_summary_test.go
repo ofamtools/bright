@@ -357,6 +357,7 @@ func TestTopBarFrameRateIsLeftmostInRightColumnWithoutShiftingBadges(t *testing.
 }
 
 func TestFeedShowsPaneLogicalStatusAndWriteOnceDebouncedSummary(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "1")
 	ctx := context.Background()
 	a, st, m := newFeedTestRig(t)
 	a.SetSize(160, 44)

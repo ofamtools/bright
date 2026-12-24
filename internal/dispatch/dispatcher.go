@@ -34,13 +34,14 @@ type UIEffectHandler func(actionID string, args map[string]any) (Result, bool, e
 // (Keybindings, Command Palette, Help/Config, CLI, and MCP).
 // Strictly encapsulated: zero exported fields.
 type Dispatcher struct {
-	mu        sync.RWMutex
-	store     *store.Store
-	catalog   *catalog.Catalog
-	mux       mux.Backend
-	pipeline  pipeline.Runner
-	scheduler *scheduler.Engine
-	uiHook    UIEffectHandler
+	mu            sync.RWMutex
+	store         *store.Store
+	catalog       *catalog.Catalog
+	mux           mux.Backend
+	pipeline      pipeline.Runner
+	scheduler     *scheduler.Engine
+	uiHook        UIEffectHandler
+	focusProvider func() any
 }
 
 // SetScheduler attaches the recurring schedule/loop/pomodoro engine to the dispatcher.
@@ -92,16 +93,42 @@ func (d *Dispatcher) SetUIHandler(fn UIEffectHandler) {
 	d.mu.Unlock()
 }
 
+// SetFocusProvider attaches an optional callback returning the currently focused
+// record or focus context map for typed $focus variable substitution.
+func (d *Dispatcher) SetFocusProvider(fn func() any) {
+	d.mu.Lock()
+	d.focusProvider = fn
+	d.mu.Unlock()
+}
+
+func (d *Dispatcher) focusSnapshot() any {
+	d.mu.RLock()
+	fn := d.focusProvider
+	d.mu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	return fn()
+}
+
 // Catalog returns the catalog backing this dispatcher.
 func (d *Dispatcher) Catalog() *catalog.Catalog {
 	return d.catalog
 }
 
-// Execute validates and executes any registered catalog action by ID.
+// Execute validates and executes any registered catalog action or live dynamic verb record by ID.
 func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	spec, ok := d.catalog.Get(actionID)
+	var dynSteps []pipeline.StepSpec
+	isDynamic := false
 	if !ok {
-		return Result{}, fmt.Errorf("unknown action %q", actionID)
+		dynSpec, steps, _, found := d.lookupDynamicVerb(ctx, actionID)
+		if !found {
+			return Result{}, fmt.Errorf("unknown action %q", actionID)
+		}
+		spec = dynSpec
+		dynSteps = steps
+		isDynamic = true
 	}
 	if args == nil {
 		args = map[string]any{}
@@ -123,32 +150,18 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 		return Result{}, err
 	}
 
-	// Declarative data-driven compositions execute through this exact same Execute gateway.
+	// Live dynamic kind="verb" records execute through the unified pipeline step runner.
+	if isDynamic {
+		return d.executeSteps(ctx, spec.ID, spec.Title, spec, dynSteps, merged, false)
+	}
+
+	// Declarative catalog compositions execute through the exact same unified step runner.
 	if len(spec.Composes) > 0 {
-		var stepResults []Result
-		for _, step := range spec.Composes {
-			stepArgs := make(map[string]any, len(step.Args)+len(merged))
-			for k, v := range merged {
-				stepArgs[k] = v
-			}
-			for k, v := range step.Args {
-				stepArgs[k] = v
-			}
-			res, err := d.Execute(ctx, step.Action, stepArgs)
-			if err != nil {
-				return Result{}, fmt.Errorf("%s -> %s: %w", actionID, step.Action, err)
-			}
-			stepResults = append(stepResults, res)
-		}
-		return Result{
-			ActionID: actionID,
-			Message:  fmt.Sprintf("Executed %s (%d steps)", spec.Title, len(stepResults)),
-			Data:     stepResults,
-		}, nil
+		return d.executeSteps(ctx, actionID, spec.Title, spec, compositionToStepSpecs(spec.Composes), merged, true)
 	}
 
 	// UI actions route through the active TUI hook when attached.
-	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || actionID == "artifacts.browse" || actionID == "pane.attach" || actionID == "pane.detach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.switch_workspace" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.open_pane" || actionID == "app.about" || actionID == "app.upgrade" || actionID == "app.send" || actionID == "today.open_page" || actionID == "today.open_modal" || actionID == "task.fold" {
+	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || actionID == "artifacts.browse" || actionID == "attachment.paste" || actionID == "scope.pick" || actionID == "pane.attach" || actionID == "pane.detach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.switch_workspace" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.open_pane" || actionID == "app.about" || actionID == "app.upgrade" || actionID == "app.send" || actionID == "today.open_page" || actionID == "today.open_modal" || actionID == "task.fold" {
 		d.mu.RLock()
 		hook := d.uiHook
 		d.mu.RUnlock()
@@ -158,7 +171,7 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 				return res, err
 			}
 		}
-		if actionID == "app.about" || actionID == "app.send" {
+		if actionID == "app.about" || actionID == "app.send" || actionID == "scope.pick" {
 			return d.dispatchBuiltin(ctx, actionID, merged)
 		}
 		return d.handleUIHeadless(ctx, actionID, merged)

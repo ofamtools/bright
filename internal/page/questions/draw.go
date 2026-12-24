@@ -29,14 +29,31 @@ func split(area render.Rect) (side, sheet render.Rect, ok bool) {
 // sheetLines is the space for cards in the sheet.
 func sheetLines(sheet render.Rect) int { return max(4, sheet.H-sheetTop-2) }
 
+func groupRowHeight(groups []group, row int, first, splitSections bool) int {
+	if !splitSections {
+		return groupLines
+	}
+	if first {
+		return groupLines + 1 // section heading + group row
+	}
+	if row > 0 && groups[row].kind != groups[row-1].kind {
+		return groupLines + 2 // blank spacer + section heading + group row
+	}
+	return groupLines
+}
+
 func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.lastW, p.lastH = in.W, in.H
 	side, sheet, ok := split(render.Rect{W: in.W, H: in.H})
 	if !ok {
 		return
 	}
+	splitSections := s.Flag("ui.questions_split_sections", true)
 	groups := groupQuestions(p.filter, s)
-	p.groups.Settle(len(groups), max(1, (side.H-groupsTop-1)/groupLines))
+	avail := max(groupLines, side.H-groupsTop-1)
+	p.groups.SettleHeights(len(groups), avail, func(row int, first bool) int {
+		return groupRowHeight(groups, row, first, splitSections)
+	})
 	if grp, ok := p.active(groups); ok {
 		p.items.SettleHeights(len(grp.questions)+1, sheetLines(sheet), func(row int, _ bool) int {
 			return p.cardHeight(grp, row, sheet.W-4) + 1
@@ -61,12 +78,57 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if !ok {
 		return
 	}
+	splitSections := s.Flag("ui.questions_split_sections", true)
 	groups := groupQuestions(p.filter, s)
-	p.drawGroups(c, side, groups)
+	p.drawGroups(c, side, groups, splitSections)
 	p.drawSheet(c, sheet, groups, s)
 }
 
-func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group) {
+func kindBadgeColor(kind string, openCount int, pal render.Palette) vt.Color {
+	if kind == KindMyQuestion {
+		return pal.Cyan
+	}
+	if openCount > 0 {
+		return pal.Amber
+	}
+	return pal.Emerald
+}
+
+func sectionCounts(groups []group, kind string) (items, open int) {
+	for _, g := range groups {
+		if g.kind != kind {
+			continue
+		}
+		items += len(g.questions)
+		open += g.openCount
+	}
+	return items, open
+}
+
+func drawSectionHeader(c page.Canvas, x, y, w int, kind string, items, open int) {
+	pal := c.Palette
+	title := SectionTitle(kind)
+	var label string
+	var fg vt.Color
+	if kind == KindMyQuestion {
+		label = fmt.Sprintf("▸ %s (%d)", title, items)
+		fg = pal.Cyan
+		if items == 0 {
+			fg = pal.Muted
+		}
+	} else {
+		if open > 0 {
+			label = fmt.Sprintf("▸ %s (%d open)", title, open)
+			fg = pal.Amber
+		} else {
+			label = fmt.Sprintf("▸ %s (%d)", title, items)
+			fg = pal.Muted
+		}
+	}
+	c.Screen.DrawTruncated(x, y, w, label, fg, pal.Surface, vt.AttrBold)
+}
+
+func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, splitSections bool) {
 	pal := c.Palette
 	c.Screen.FillRect(sideRect, ' ', pal.Text, pal.Surface, 0)
 	c.Screen.DrawVLine(sideRect.X+sideRect.W-1, sideRect.Y, sideRect.H, pal.Border, pal.Surface)
@@ -78,6 +140,7 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group) {
 	sx := sideRect.X + 2
 	sw := sideRect.W - 3
 	sy := sideRect.Y + 1
+	maxY := sideRect.Y + sideRect.H - 1
 
 	hdr := "QUESTION GROUPS"
 	if p.groupsFocus {
@@ -107,50 +170,109 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group) {
 
 	if len(groups) == 0 {
 		c.Screen.DrawTruncated(sx, sy, sw, "No "+p.filter+" questions.", pal.Muted, pal.Surface, vt.AttrItalic)
-	} else {
-		gCur := p.groups.At(len(groups))
-		start := p.groups.Top()
-		rendered := 0
-		for i := start; i < len(groups) && sy+1 < sideRect.Y+sideRect.H; i++ {
-			g := groups[i]
-			rendered++
-			selected := i == gCur
-			bg := pal.Surface
-			if selected {
-				bg = pal.FocusBg
-				c.Screen.FillRect(render.Rect{X: sideRect.X, Y: sy, W: sideRect.W - 1, H: groupLines}, ' ', pal.Text, bg, 0)
-				if p.groupsFocus {
-					c.Screen.SetCell(sideRect.X, sy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-					c.Screen.SetCell(sideRect.X, sy+1, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
-				} else {
-					c.Screen.SetCell(sideRect.X, sy, vt.Cell{Rune: '▍', FG: pal.Accent, BG: bg, Width: 1})
-				}
-			}
-			groupStarred := false
-			for _, q := range g.questions {
-				if q.BoolProp("starred") {
-					groupStarred = true
-					break
-				}
-			}
-			gx := c.Screen.DrawStarGutter(sx, sy, groupStarred, bg, pal)
-			c.Screen.DrawStarGutter(sx, sy+1, false, bg, pal)
-			dot, dotCol := "✓", pal.Emerald
-			if g.openCount > 0 {
-				dot, dotCol = "●", pal.Amber
-			}
-			c.Screen.DrawText(gx, sy, 2, dot, dotCol, bg, vt.AttrBold)
-			titleFG, titleAttr := render.StarredText(groupStarred, pal.Text, vt.AttrBold, pal)
-			c.Screen.DrawTruncated(gx+2, sy, max(sw-render.StarGutterWidth-2, 6), g.title, titleFG, bg, titleAttr)
-			meta := fmt.Sprintf("%d open / %d total", g.openCount, len(g.questions))
-			if dc := p.draftCount(g); dc > 0 {
-				meta += fmt.Sprintf(" · ✎%d", dc)
-			}
-			c.Screen.DrawTruncated(gx+2, sy+1, max(sw-render.StarGutterWidth-2, 6), meta, pal.Muted, bg, 0)
-			sy += groupLines
-		}
-		c.Screen.DrawScrollBadge(sideRect.X+sideRect.W-2, sideRect.Y+1, start, rendered, len(groups), pal, pal.Surface)
+		return
 	}
+
+	gCur := p.groups.At(len(groups))
+	start := p.groups.Top()
+	rendered := 0
+	forMeItems, forMeOpen := sectionCounts(groups, KindForMe)
+	myItems, myOpen := sectionCounts(groups, KindMyQuestion)
+
+	for i := start; i < len(groups); i++ {
+		first := i == start
+		rowH := groupRowHeight(groups, i, first, splitSections)
+		if !first && sy+rowH > maxY {
+			break
+		}
+		g := groups[i]
+		if splitSections && (first || g.kind != groups[i-1].kind) {
+			if !first {
+				sy++
+			}
+			if sy >= sideRect.Y+sideRect.H {
+				break
+			}
+			if g.kind == KindMyQuestion {
+				drawSectionHeader(c, sx, sy, sw, KindMyQuestion, myItems, myOpen)
+			} else {
+				drawSectionHeader(c, sx, sy, sw, KindForMe, forMeItems, forMeOpen)
+			}
+			sy++
+		}
+		if sy+groupLines > sideRect.Y+sideRect.H {
+			break
+		}
+		rendered++
+		selected := i == gCur
+		bg := pal.Surface
+		if selected {
+			bg = pal.FocusBg
+			c.Screen.FillRect(render.Rect{X: sideRect.X, Y: sy, W: sideRect.W - 1, H: groupLines}, ' ', pal.Text, bg, 0)
+			if p.groupsFocus {
+				c.Screen.SetCell(sideRect.X, sy, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+				c.Screen.SetCell(sideRect.X, sy+1, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+			} else {
+				c.Screen.SetCell(sideRect.X, sy, vt.Cell{Rune: '▍', FG: pal.Accent, BG: bg, Width: 1})
+			}
+		}
+		groupStarred := false
+		for _, q := range g.questions {
+			if q.BoolProp("starred") {
+				groupStarred = true
+				break
+			}
+		}
+		gx := c.Screen.DrawStarGutter(sx, sy, groupStarred, bg, pal)
+		c.Screen.DrawStarGutter(sx, sy+1, false, bg, pal)
+
+		dot, dotCol := "✓", pal.Emerald
+		if g.kind == KindMyQuestion {
+			dot, dotCol = "◇", pal.Cyan
+		} else if g.openCount > 0 {
+			dot, dotCol = "●", pal.Amber
+		}
+		c.Screen.DrawText(gx, sy, 2, dot, dotCol, bg, vt.AttrBold)
+		titleFG, titleAttr := render.StarredText(groupStarred, pal.Text, vt.AttrBold, pal)
+		c.Screen.DrawTruncated(gx+2, sy, max(sw-render.StarGutterWidth-2, 6), g.title, titleFG, bg, titleAttr)
+
+		tagBG := kindBadgeColor(g.kind, g.openCount, pal)
+		mx := c.Screen.DrawBadge(gx+2, sy+1, sx+sw, KindTag(g.kind), pal.Bg, tagBG, false) + 1
+		var meta string
+		if g.kind == KindMyQuestion {
+			if g.openCount > 0 {
+				meta = fmt.Sprintf("%d open/%d", g.openCount, len(g.questions))
+			} else {
+				meta = fmt.Sprintf("%d Q&A", len(g.questions))
+			}
+		} else {
+			meta = fmt.Sprintf("%d open/%d", g.openCount, len(g.questions))
+		}
+		if dc := p.draftCount(g); dc > 0 {
+			meta += fmt.Sprintf(" · ✎%d", dc)
+		}
+		if remW := sx + sw - mx; remW > 0 {
+			c.Screen.DrawTruncated(mx, sy+1, remW, meta, pal.Muted, bg, 0)
+		}
+		sy += groupLines
+	}
+
+	// If split sections is on and only one section has items, show the empty sibling section below when space allows.
+	if splitSections && start+rendered == len(groups) && sy+3 <= maxY {
+		if forMeItems > 0 && myItems == 0 {
+			sy++
+			drawSectionHeader(c, sx, sy, sw, KindMyQuestion, 0, 0)
+			sy++
+			c.Screen.DrawTruncated(sx+2, sy, max(sw-2, 6), "No logged Q&As yet", pal.Muted, pal.Surface, vt.AttrItalic)
+		} else if myItems > 0 && forMeItems == 0 {
+			sy++
+			drawSectionHeader(c, sx, sy, sw, KindForMe, 0, 0)
+			sy++
+			c.Screen.DrawTruncated(sx+2, sy, max(sw-2, 6), "All caught up", pal.Muted, pal.Surface, vt.AttrItalic)
+		}
+	}
+
+	c.Screen.DrawScrollBadge(sideRect.X+sideRect.W-2, sideRect.Y+1, start, rendered, len(groups), pal, pal.Surface)
 }
 
 func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s page.Snapshot) {
@@ -169,8 +291,11 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 	grp, _ := p.active(groups)
 	drafted := p.draftCount(grp)
 
-	// Header row with group title + task/pane badges + drafted badge
-	hx := c.Screen.DrawTruncated(px, py, max(pw-32, 16), "? "+grp.title, pal.Accent, pal.Bg, vt.AttrBold) + 1
+	// Header row with group title + kind/task/pane badges
+	hx := c.Screen.DrawTruncated(px, py, max(pw-42, 16), "? "+grp.title, pal.Accent, pal.Bg, vt.AttrBold) + 1
+	if hx < px+pw-10 {
+		hx = c.Screen.DrawBadge(hx, py, px+pw, KindTag(grp.kind), pal.Bg, kindBadgeColor(grp.kind, grp.openCount, pal), true) + 1
+	}
 	if tl := s.TaskTitle(grp.taskID); tl != "" && hx < px+pw-12 {
 		hx = c.Screen.DrawBadge(hx, py, px+pw, "◆ "+render.Truncate(tl, 20), pal.Bg, pal.Amber, true) + 1
 	}
@@ -179,6 +304,9 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 	}
 	py++
 	summaryLine := fmt.Sprintf("%d question(s) in group · %d open · %d drafted", len(grp.questions), grp.openCount, drafted)
+	if grp.kind == KindMyQuestion {
+		summaryLine = fmt.Sprintf("%d logged Q&A(s) · owner question log · %d drafted", len(grp.questions), drafted)
+	}
 	if p.editing {
 		summaryLine = "INSERT · typing answer inline · Tab next question · alt+enter newline · ctrl+s submit all"
 	}
@@ -269,7 +397,7 @@ func (p *Page) drawCard(c page.Canvas, box render.Rect, num int, q domain.Record
 
 	bg := pal.Surface
 	border := pal.Border
-	if st == "open" && draft == "" {
+	if st == "open" && draft == "" && IsForMe(q) {
 		border = pal.Amber
 	}
 	if draft != "" {
@@ -368,7 +496,11 @@ func (p *Page) drawCard(c page.Canvas, box render.Rect, num int, q domain.Record
 	} else if draft != "" {
 		ansLabel = "Drafted answer (pending ctrl+s submit):"
 	} else if saved != "" {
-		ansLabel = "Submitted answer (i/enter to revise):"
+		if IsMyQuestion(q) {
+			ansLabel = "Logged answer (i/enter to revise):"
+		} else {
+			ansLabel = "Submitted answer (i/enter to revise):"
+		}
 	}
 	c.Screen.DrawTruncated(x, y, iw, ansLabel, pal.Blue, bg, vt.AttrBold)
 	y++

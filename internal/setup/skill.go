@@ -76,6 +76,45 @@ bright page update --id arch-audit --body "# Updated Audit\n..."
 bright page list --json
 ` + "```" + `
 
+## Questions & Owner Q&A Logging (` + "`question`" + ` noun)
+` + "`[8] Questions`" + ` separates questions into two sections based on ` + "`questionKind`" + `:
+1. **Questions for Me (` + "`questionKind=\"for_me\"`" + `, ` + "`direction=\"from_agent\"`" + `):** Agent-to-owner questions awaiting a decision or input. These show in **Questions for Me** and increment the unread ` + "`? NQ`" + ` decision badge until answered.
+2. **My Questions (` + "`questionKind=\"my_question\"`" + `, ` + "`direction=\"from_user\"`" + `; legacy ` + "`\"qa\"`" + ` also recognized):** Informational questions the **owner** asks you (how something works, why a design exists, where a setting lives, status explanations).
+
+**Always log owner-asked informational questions:** Whenever the owner asks you an informational question and you answer it, immediately log the Q&A pair under ` + "`questionKind=\"my_question\"`" + ` so the owner has a complete central log in **My Questions**. Logging ` + "`my_question`" + ` / ` + "`qa`" + ` records NEVER counts toward unread decision-nag badges.
+
+### Log an Owner-Asked Q&A (` + "`my_question`" + `)
+` + "```bash" + `
+# Preferred CLI via question.ask:
+bright question ask \
+  --title "<owner's question>" \
+  --question-kind my_question \
+  --direction from_user \
+  --answer "<concise structured Markdown answer>" \
+  --task-id "$BRIGHT_TASK_ID" \
+  --pane-id "$BRIGHT_PANE_ID"
+
+# Equivalent via record.create (works with my_question or legacy qa):
+bright record create --kind question --title "<owner's question>" \
+  --props '{"questionKind":"my_question","direction":"from_user","status":"answered","answer":"<concise structured Markdown answer>","taskId":"'"$BRIGHT_TASK_ID"'","paneId":"'"$BRIGHT_PANE_ID"'"}'
+
+# Equivalent via MCP:
+bright mcp call question.ask '{"title":"<owner question>","questionKind":"my_question","direction":"from_user","answer":"<concise structured Markdown answer>","taskId":"'"$BRIGHT_TASK_ID"'","paneId":"'"$BRIGHT_PANE_ID"'"}'
+` + "```" + `
+
+### Ask the Owner a Decision Question (` + "`for_me`" + `)
+` + "```bash" + `
+bright question ask \
+  --title "Should we ship option A or option B?" \
+  --question-kind for_me \
+  --direction from_agent \
+  --details "Brief tradeoff context" \
+  --choices "Option A,Option B" \
+  --recommended "Option A" \
+  --task-id "$BRIGHT_TASK_ID" \
+  --pane-id "$BRIGHT_PANE_ID"
+` + "```" + `
+
 ## Views (` + "`view`" + ` noun)
 Record pages (` + "`shape: show`" + `), dot strips (` + "`shape: dots`" + `, ` + "`record.dots`" + `/` + "`task.dots`" + ` over ` + "`links`" + `), and Tasks lane strips (` + "`shape: lanes`" + `, ` + "`task.lanes`" + ` over ` + "`lanes`" + `) are drawn from ` + "`view`" + ` records (JSON layouts of nodes): edit one with ` + "`bright record set --kind view --id task.show --key layout --value '<json>'`" + `, choose a noun's view with ` + "`bright view use --kind task --view record.show`" + ` (add ` + "`--shape dots|lanes`" + `, or ` + "`g V`" + ` on a record page); node keys and sources are in ` + "`docs/spec-view-record.md`" + `.
 
@@ -87,7 +126,8 @@ Every catalog action works identically via ` + "`bright <noun> <verb> [--flag va
 - **Assign anything to task:** ` + "`bright task assign --kind <k> --id <id> --add <task>`" + `
 - **Tasks & subtasks:** ` + "`bright task create --title \"...\"`" + ` · ` + "`bright task add_subtask --id <task> --title \"...\"`" + ` · ` + "`bright task complete --id <task>`" + `
 - **Keep the owner's words:** when you create or rename a task with a shortened title, put the owner's exact original words in ` + "`body`" + ` (` + "`--body \"...\"`" + `)
-- **Questions (owner decisions):** ` + "`bright question ask --title \"...\" --details \"...\" --choices \"Option A,Option B\" --task-id \"$BRIGHT_TASK_ID\"`" + `
+- **Questions for Me (owner decisions):** ` + "`bright question ask --title \"...\" --question-kind for_me --direction from_agent --details \"...\" --choices \"Option A,Option B\" --task-id \"$BRIGHT_TASK_ID\"`" + `
+- **My Questions (log owner-asked Q&A):** ` + "`bright question ask --title \"<owner question>\" --question-kind my_question --direction from_user --answer \"<answer>\" --task-id \"$BRIGHT_TASK_ID\"`" + ` · ` + "`bright record create --kind question --title \"...\" --props '{\"questionKind\":\"my_question\",\"direction\":\"from_user\",\"status\":\"answered\",\"answer\":\"...\"}'`" + `
 - **Documents, links & snippets:** ` + "`bright record create --kind document --props '{\"title\":\"...\",\"body\":\"...\"}'`" + ` · ` + "`bright link attach_task --id <link> --task-id <task>`" + `
 - **Relations (graph):** ` + "`bright relation add --from-kind page --from-id <id> --edge attached_to --to-kind task --to-id \"$BRIGHT_TASK_ID\"`" + `
 - **Custom nouns:** ` + "`bright noun define --kind <name> --plural \"...\" --properties '[...]'`" + `
@@ -104,4 +144,5 @@ const PrimePointerBlock = `<!-- bright:begin -->
 When ` + "`BRIGHT_PANE_ID`" + ` is set, run ` + "`bright prime`" + ` at session start for live pane, current project, task tree, and CLI/MCP context.
 When in a project (` + "`BRIGHT_PROJECT_ID`" + ` or shown by ` + "`bright prime`" + `), fetch it via ` + "`bright project context`" + ` (or MCP ` + "`project.context`" + `) for important saved project context.
 Run ` + "`bright skill`" + ` for the full bright playbook (projects, saved context, custom TUI pages via ` + "`bright page create`" + `, questions, tasks, panes, and MCP).
+Whenever the owner asks an informational question, log the Q&A pair to **My Questions** (` + "`questionKind=\"my_question\"`" + `, ` + "`direction=\"from_user\"`" + `) via ` + "`bright question ask`" + ` or ` + "`bright record create --kind question`" + ` (never nags unread decision badges).
 <!-- bright:end -->`

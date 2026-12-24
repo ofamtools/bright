@@ -50,6 +50,14 @@ func (b *Box) Type(r rune) {
 
 func (b *Box) Insert(text string) {
 	b.buf.InsertText(text)
+	b.histIdx = len(b.history)
+}
+
+// TextAroundCaret returns the buffer text strictly before and after the current cursor.
+func (b *Box) TextAroundCaret() (before, after string) {
+	runes := []rune(b.buf.String())
+	cur := max(0, min(b.buf.Cursor(), len(runes)))
+	return string(runes[:cur]), string(runes[cur:])
 }
 
 func (b *Box) ClampNormal() { b.buf.ClampNormal() }

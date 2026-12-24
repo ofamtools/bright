@@ -11,6 +11,7 @@ import (
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
 	"bright/internal/render"
+	"bright/internal/signals"
 )
 
 // addToProjectLabel formats the contextual "Add <Noun> to Project" action label.
@@ -168,21 +169,39 @@ func (a *App) captureItemsForRecord(rec domain.Record) []picker.Item {
 		if valStr == "" || valStr == "false" || valStr == "0" {
 			continue
 		}
+		if name == "lastOutput" || name == "response" {
+			if cleaned := signals.CleanTerminalCapture(valStr, 6); cleaned != "" {
+				valStr = cleaned
+			} else {
+				valStr = strings.TrimSpace(signals.StripANSI(valStr))
+			}
+			if valStr == "" {
+				continue
+			}
+		}
 		badge, col := "PROP", "cyan"
 		switch name {
 		case "cwd", "worktreePath":
 			badge, col = "DIR", "amber"
-		case "path", "artifactsDir", "manifestPath":
+		case "path", "artifactsDir", "manifestPath", "location":
 			badge, col = "PATH", "emerald"
 			if rec.Kind == "dir" && name == "path" {
 				badge, col = "DIR", "amber"
 			}
+		case "touchedFiles":
+			badge, col = "FILES", "emerald"
 		case "url", "remote":
 			badge, col = "URL", "blue"
 		case "code":
 			badge, col = "CODE", "violet"
-		case "command":
+		case "command", "commandResults":
 			badge, col = "CMD", "emerald"
+		case "summary":
+			badge, col = "SUM", "cyan"
+		case "captureSource", "source":
+			badge, col = "SRC", "violet"
+		case "direction":
+			badge, col = "DIR", "amber"
 		}
 		items = append(items, picker.Item{
 			ID:     "prop:" + rec.Kind + ":" + rec.ID + ":" + name,
