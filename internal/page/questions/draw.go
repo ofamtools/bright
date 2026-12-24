@@ -26,6 +26,9 @@ func split(area render.Rect) (side, sheet render.Rect, ok bool) {
 	return side, sheet, area.W >= 30 && area.H >= 10
 }
 
+// sheetLines is the space for cards in the sheet.
+func sheetLines(sheet render.Rect) int { return max(4, sheet.H-sheetTop-2) }
+
 func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.lastW, p.lastH = in.W, in.H
 	side, sheet, ok := split(render.Rect{W: in.W, H: in.H})
@@ -35,9 +38,10 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	groups := groupQuestions(p.filter, s)
 	p.groups.Settle(len(groups), max(1, (side.H-groupsTop-1)/groupLines))
 	if grp, ok := p.active(groups); ok {
-		p.items.SettleHeights(len(grp.questions)+1, max(4, sheet.H-sheetTop-2), func(row int, _ bool) int {
+		p.items.SettleHeights(len(grp.questions)+1, sheetLines(sheet), func(row int, _ bool) int {
 			return p.cardHeight(grp, row, sheet.W-4) + 1
 		})
+		p.settleScroll(grp, sheet)
 	}
 }
 
@@ -46,8 +50,11 @@ func (p *Page) cardHeight(grp group, row, w int) int {
 	if row == len(grp.questions) {
 		return 3 // submit row
 	}
-	return p.measureCard(grp.questions[row], max(w-4, 16))
+	return p.measureCard(row+1, grp.questions[row], cardInnerW(w))
 }
+
+// cardInnerW is the text width of a card of width w.
+func cardInnerW(w int) int { return max(w-4, 16) }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	side, sheet, ok := split(c.Area)
@@ -186,6 +193,7 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 	rendered := 0
 	for i := p.items.Top(); i < totalItems; i++ {
 		h := p.cardHeight(grp, i, pw)
+		full := h
 		if py+3 > bottomY {
 			break
 		}
@@ -200,6 +208,8 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 		focused := !p.groupsFocus && c.Live && i == cur
 		if i == len(grp.questions) {
 			drawSubmitCard(c, render.Rect{X: px, Y: py, W: pw, H: h}, drafted, len(grp.questions), focused)
+		} else if h < full {
+			p.drawCutCard(c, render.Rect{X: px, Y: py, W: pw, H: h}, full, p.offset(grp, i), i+1, grp.questions[i], focused)
 		} else {
 			p.drawCard(c, render.Rect{X: px, Y: py, W: pw, H: h}, i+1, grp.questions[i], focused)
 		}
@@ -215,12 +225,24 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 	c.Screen.DrawTruncated(px, bottomY, pw, foot, pal.Muted, pal.Bg, 0)
 }
 
-func (p *Page) measureCard(q domain.Record, innerW int) int {
-	titleLines := render.Wrap(FullText(q), max(innerW-14, 12))
+func (p *Page) measureCard(num int, q domain.Record, innerW int) int {
+	titleLines := render.Wrap(FullText(q), p.titleWidth(num, q, innerW))
 	detailLines := render.Wrap(q.StringProp("details"), innerW)
 	opts := choices(q)
-	editing := p.editing && p.editID == q.ID
 
+	h := 2 // top+bottom border
+	h += max(1, len(titleLines))
+	h += len(detailLines)
+	if len(opts) > 0 {
+		h += len(opts)
+	}
+	h += 1 + p.answerHeight(q, innerW) // answer label/box
+	return max(5, h)
+}
+
+// answerHeight is the lines of a card's answer, without its label.
+func (p *Page) answerHeight(q domain.Record, innerW int) int {
+	editing := p.editing && p.editID == q.ID
 	ansText := p.drafts[q.ID]
 	if editing {
 		ansText = p.editor.String()
@@ -232,19 +254,10 @@ func (p *Page) measureCard(q domain.Record, innerW int) int {
 		wrapped, _, _ := render.WrapInput(ansText, p.editor.Cursor(), max(innerW-4, 10))
 		ansLines = wrapped
 	}
-	ansH := max(1, min(len(ansLines), 6))
 	if editing {
-		ansH = max(2, min(len(ansLines), 6))
+		return max(2, min(len(ansLines), 6))
 	}
-
-	h := 2 // top+bottom border
-	h += max(1, len(titleLines))
-	h += len(detailLines)
-	if len(opts) > 0 {
-		h += len(opts)
-	}
-	h += 1 + ansH // answer label/box
-	return max(5, h)
+	return max(1, min(len(ansLines), 6))
 }
 
 func (p *Page) drawCard(c page.Canvas, box render.Rect, num int, q domain.Record, focused bool) {
@@ -282,11 +295,11 @@ func (p *Page) drawCard(c page.Canvas, box render.Rect, num int, q domain.Record
 	maxY := box.Y + box.H - 1
 
 	// Question number + status badge + wrapped question title
-	badgeTxt, badgeBG := strings.ToUpper(st), pal.SemanticColor(st)
+	badgeTxt, badgeBG := p.badgeLabel(q), pal.SemanticColor(st)
 	if editing {
-		badgeTxt, badgeBG = "EDITING", pal.Emerald
+		badgeBG = pal.Emerald
 	} else if strings.TrimSpace(draft) != "" {
-		badgeTxt, badgeBG = "DRAFTED", pal.Cyan
+		badgeBG = pal.Cyan
 	}
 	qPrefix := fmt.Sprintf("Q%d", num)
 	bx := c.Screen.DrawBadge(x, y, x+iw, qPrefix, pal.Bg, pal.Accent, true) + 1

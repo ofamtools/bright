@@ -29,6 +29,12 @@ type Page struct {
 	editID      string
 	editor      *textedit.Buffer
 	submitted   []string // question IDs in the running submit
+
+	// Scrolling inside a card that is taller than the sheet; see scroll.go.
+	sheetW, space int    // the sheet's width, and its lines for cards, at the last Settle
+	scrollID      string // the question that scroll belongs to
+	scroll        int    // its lines above the sheet
+	picked        string // the question whose choices the next Settle must show
 }
 
 // Spec registers the page.
@@ -78,7 +84,7 @@ func keys() []page.Key {
 		d := strconv.Itoa(n)
 		rows = append(rows, page.Key{Name: d, Mode: "normal", When: "!counting && choice" + d, Intent: page.Command{Name: "choose", N: n}})
 	}
-	return rows
+	return append(rows, scrollKeys()...)
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
@@ -113,6 +119,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			f.Extra["drafted"] = "true"
 		}
 	}
+	if ok && !p.groupsFocus {
+		p.scrollFacts(f.Extra, grp, at)
+	}
 	return f
 }
 
@@ -126,6 +135,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.items.Reset()
 		} else if grp, ok := p.active(groupQuestions(p.filter, s)); ok {
 			p.items.Select(in.Index, len(grp.questions)+1)
+			p.scroll = 0
 		}
 		if p.lastW > 0 && p.lastH > 0 {
 			p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
@@ -157,6 +167,9 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.groups.Reset()
 		p.items.Reset()
 		return status("Questions filter -> " + p.filter)
+	case "scroll":
+		p.scrollCard(c.N, s)
+		return nil
 	case "sheet":
 		p.groupsFocus = false
 	case "newline":
@@ -279,6 +292,7 @@ func (p *Page) advance(delta int, s page.Snapshot) []page.Effect {
 
 func (p *Page) choose(q domain.Record, choice string) []page.Effect {
 	p.drafts[q.ID] = choice
+	p.picked = q.ID
 	return status(fmt.Sprintf("Drafted %q · Tab next Q · S or ctrl+s submit all", render.Truncate(choice, 36)))
 }
 

@@ -2,6 +2,7 @@ package questions
 
 import (
 	"errors"
+	"fmt"
 	"iter"
 	"slices"
 	"strings"
@@ -136,21 +137,132 @@ func TestFactsGuardTheKeys(t *testing.T) {
 	}
 }
 
+// draw is the text of one frame, and the screen it is on.
+func draw(p page.Page, s page.Snapshot, w, h int) (string, *render.Screen) {
+	screen := render.NewScreen(w, h)
+	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: w, H: h}, Palette: render.DefaultPalette(), Live: true}, s)
+	var b strings.Builder
+	for y := range h {
+		for x := range w {
+			b.WriteRune(max(' ', screen.CellAt(x, y).Rune))
+		}
+	}
+	return b.String(), screen
+}
+
+// holds evaluates a key's guard as the shell does.
+func holds(when string, extra map[string]string) bool {
+	for clause := range strings.SplitSeq(when, "&&") {
+		clause = strings.TrimSpace(clause)
+		name, want, equals := strings.Cut(clause, "==")
+		switch {
+		case equals && extra[name] != want,
+			!equals && strings.HasPrefix(clause, "!") && extra[clause[1:]] != "",
+			!equals && !strings.HasPrefix(clause, "!") && clause != "" && extra[clause] == "":
+			return false
+		}
+	}
+	return true
+}
+
+// tallSheet is group A with 40 lines of details on its first question, and what the shell
+// does for one key: the page's own key wins over the row motion.
+func tallSheet() (p page.Page, s data, press func(key string) string) {
+	s = twoGroups()
+	var details []string
+	for i := range 40 {
+		details = append(details, fmt.Sprintf("detail-%02d", i))
+	}
+	s.questions[0].Props["details"] = strings.Join(details, "\n")
+	spec := Spec()
+	p = spec.New()
+	settled := func() string {
+		p.Do(page.Settle{W: 100, H: 24}, s)
+		text, _ := draw(p, s, 100, 24)
+		return text
+	}
+	settled()
+	return p, s, func(key string) string {
+		f := p.Facts(s)
+		for _, k := range spec.Keys {
+			if k.Name == key && k.Mode == "normal" && holds(k.When, f.Extra) {
+				p.Do(k.Intent, s)
+				return settled()
+			}
+		}
+		step, ok := map[string]int{"j": 1, "k": -1}[key]
+		if !ok {
+			return settled()
+		}
+		p.Do(page.Select{Index: max(0, min(f.Cursor.At+step, f.Cursor.Size-1))}, s)
+		return settled()
+	}
+}
+
+func TestRowKeysScrollThroughATallCard(t *testing.T) {
+	p, s, press := tallSheet()
+	seen, last := press(""), ""
+	if !strings.Contains(seen, "more lines") || strings.Contains(seen, "detail-39") {
+		t.Fatal("a card that is cut must say how many lines are hidden")
+	}
+	for range 40 {
+		text := press("j")
+		if p.Facts(s).Focused.ID != "a1" {
+			break
+		}
+		seen, last = seen+text, text
+	}
+	for i := range 40 {
+		if want := fmt.Sprintf("detail-%02d", i); !strings.Contains(seen, want) {
+			t.Fatalf("j never showed %s", want)
+		}
+	}
+	for _, want := range []string{"1. Red", "2. Blue", "to pick choice", "↑"} {
+		if !strings.Contains(last, want) {
+			t.Fatalf("the end of the card must show %q", want)
+		}
+	}
+	if got := p.Facts(s).Focused.ID; got != "a2" {
+		t.Fatalf("j past the end is on %q, want a2", got)
+	}
+	if text := press("k"); p.Facts(s).Focused.ID != "a1" || !strings.Contains(text, "2. Blue") {
+		t.Fatal("k into a tall card must show its end")
+	}
+	if text := press("k"); !strings.Contains(text, "↓ 3 more lines") {
+		t.Fatal("k must scroll back inside the card")
+	}
+	p.Do(page.Select{Index: 0}, s)
+	if text := press(""); !strings.Contains(text, "detail-00") {
+		t.Fatal("a jump to the card must show its start")
+	}
+}
+
+func TestAnsweringATallCardShowsWhatChanges(t *testing.T) {
+	p, s, press := tallSheet()
+	if text := press("2"); !strings.Contains(text, "1. Red") || !strings.Contains(text, "● 2. Blue") {
+		t.Fatal("picking a choice must show the choices")
+	}
+	p.Do(page.Select{Index: 0}, s)
+	press("i")
+	for _, r := range "typed" {
+		p.Do(page.Type{Rune: r}, s)
+	}
+	text := press("")
+	_, screen := draw(p, s, 100, 24)
+	x, y, on := screen.Cursor()
+	if !strings.Contains(text, "Bluetyped") || !on || screen.CellAt(x-1, y).Rune != 'd' {
+		t.Fatalf("the answer box and its cursor must show while editing, cursor %d,%d %v", x, y, on)
+	}
+}
+
 func TestDrawChangesNothing(t *testing.T) {
 	s := twoGroups()
 	s.questions[1].Props["details"] = strings.Repeat("Long context that wraps. ", 60)
 	p := Spec().New()
 	p.Do(page.Select{Index: 2}, s)
 	frame := func(w, h int) string {
-		screen := render.NewScreen(w, h)
-		p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: w, H: h}, Palette: render.DefaultPalette(), Live: true}, s)
-		var b strings.Builder
-		for y := range h {
-			for x := range w {
-				b.WriteRune(max(' ', screen.CellAt(x, y).Rune))
-			}
-		}
-		return b.String()
+		text, _ := draw(p, s, w, h)
+		return text
 	}
 	p.Do(page.Settle{W: 100, H: 24}, s)
 	want := frame(100, 24)
