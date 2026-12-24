@@ -222,11 +222,11 @@ func TestFeedSideFocusAttachVsPrimaryExpandAndDrawFocusChrome(t *testing.T) {
 	drawAndCheck := func(label string, wantCard, wantShell, wantExtra bool) {
 		scr := render.NewScreen(area.W, area.H)
 		p.Draw(page.Canvas{Screen: scr, Area: area, Palette: pal, Live: true}, s)
-		// Find the top border of the first row box (at padX + gutterWidth + 1).
+		// Find the top border of the first row box (at cardX, or cardX+peekEdgeReserve when peeking left).
 		cardX := ComputeRowCols(padX, 0, contentW, 6).Card.X
 		rowY := -1
 		for y := 3; y < area.H; y++ {
-			if scr.CellAt(cardX, y).Rune == '╭' {
+			if scr.CellAt(cardX, y).Rune == '╭' || scr.CellAt(cardX+peekEdgeReserve, y).Rune == '╭' {
 				rowY = y
 				break
 			}
@@ -392,7 +392,7 @@ func TestFeedSideFocusOptOutSetting(t *testing.T) {
 	cardX := ComputeRowCols(padX, 0, contentW, 6).Card.X
 	rowY := -1
 	for y := 3; y < area.H; y++ {
-		if scr.CellAt(cardX, y).Rune == '╭' {
+		if scr.CellAt(cardX, y).Rune == '╭' || scr.CellAt(cardX+peekEdgeReserve, y).Rune == '╭' {
 			rowY = y
 			break
 		}

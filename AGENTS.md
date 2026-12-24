@@ -2,22 +2,28 @@
 
 ## Build, Tag, Install & Release
 
-Ship every completed code change in `bright` through the full release sequence without leaving uncommitted or uninstalled work behind:
+Ship every completed code change in `bright` through the selective local gate + free GitHub Actions CI + release sequence without leaving uncommitted or uninstalled work behind:
 
-1. **Verify serially** via `~/bin/heavy` with `GOWORK=off GOFLAGS=-trimpath`:
+1. **Selective local verification (fast & low-CPU)** via `~/bin/heavy` with `HEAVY_CPUS=2 GOWORK=off GOFLAGS=-trimpath`:
    ```bash
-   git ls-files '*.go' | xargs -r gofmt -l   # must print nothing
-   GOWORK=off GOFLAGS=-trimpath ~/bin/heavy go vet ./...
-   GOWORK=off GOFLAGS=-trimpath ~/bin/heavy go test ./...
+   # Format check only on touched Go files
+   git diff --name-only HEAD -- '*.go' | xargs -r gofmt -l   # must print nothing
+   # Vet & test ONLY touched packages + fast archtest gates (~5–15s total)
+   HEAVY_CPUS=2 GOWORK=off GOFLAGS=-trimpath ~/bin/heavy go vet <touched pkgs>
+   HEAVY_CPUS=2 GOWORK=off GOFLAGS=-trimpath ~/bin/heavy go test <touched pkgs>
+   HEAVY_CPUS=2 GOWORK=off GOFLAGS=-trimpath ~/bin/heavy go test -run 'TestStrictEncapsulationBoundaries|TestAccessDebtOnlyShrinks|TestSurfaceParity|TestNoBindingClashes|TestDotKeysNeverClash|TestExclusiveFocusColor|TestPagePackagesStayIndependent' ./internal/archtest/...
    ```
-   Run `go test -race` on any modified concurrent packages (`internal/daemon`, `internal/mux`, `internal/vt`, `internal/pipeline`).
-2. **Update changelog & commit with explicit paths:** Prepend a concise entry (summary + 2–4 plain bullets) to `internal/buildinfo/changelog.json` for user-visible releases, then commit with explicit paths (`git add <files>`, never `git add -A`) and a concise commit message.
+   - **Skip `internal/proto/...` locally** unless `internal/proto/` itself changed (saves ~73s of CPU).
+   - **Run `go test -race` locally ONLY** when modifying concurrent packages (`internal/daemon`, `internal/mux`, `internal/vt`, `internal/pipeline`, `internal/signals`).
+   - **Full suite offloaded to free public GitHub Actions CI (`.github/workflows/ci.yml`):** pushing to `ofamtools/bright` runs full `gofmt`, `go vet ./...`, all `archtest` gates, full `go test ./...`, and `-race` across all concurrent packages in the cloud.
+   - Use `HEAVY_QOS=utility` (macOS E-cores) when running background builds alongside interactive work to keep fans silent.
+2. **Update changelog & commit with explicit paths:** Prepend a concise entry (summary + 2–3 short 1-line bullets) to `internal/buildinfo/changelog.json` for user-visible releases, then commit with explicit paths (`git add <files>`, never `git add -A`) and a concise commit message.
 3. **Tag and push** using the next patch/minor semver tag (`git tag --sort=-v:refname | head -n 5`):
    ```bash
    git tag -a vX.Y.Z -m "vX.Y.Z: <concise summary>"
    git push origin main vX.Y.Z
    ```
-4. **Build, Developer ID sign, verify, and atomically install** into `~/bin/bright`:
+4. **Build, Developer ID sign, verify, and atomically install** into `~/bin/bright` (from a clean detached worktree if the primary tree has unrelated WIP):
    ```bash
    VER="vX.Y.Z"
    COMMIT="$(git rev-parse --short HEAD)"
@@ -25,7 +31,7 @@ Ship every completed code change in `bright` through the full release sequence w
    CODESIGN_ID="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application:/ {print $2; exit}')"
    test -n "$CODESIGN_ID"
    STAGE="$HOME/bin/.bright.new.$$"
-   GOWORK=off GOFLAGS=-trimpath ~/bin/heavy go build \
+   HEAVY_CPUS=2 GOWORK=off GOFLAGS=-trimpath ~/bin/heavy go build \
      -ldflags "-s -w -X bright/internal/buildinfo.Version=$VER -X bright/internal/buildinfo.Commit=$COMMIT -X bright/internal/buildinfo.BuildDate=$BUILD_DATE" \
      -o "$STAGE" ./cmd/bright
    codesign --force --options runtime --timestamp --sign "$CODESIGN_ID" "$STAGE"

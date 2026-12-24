@@ -327,6 +327,67 @@ func turnsForCard(tr domain.Record, s page.Snapshot) []domain.Record {
 	return out
 }
 
+const (
+	unflippedPromptMaxLines = 2
+	unflippedRespMaxLines   = 6
+)
+
+func wrapCapped(text string, width, maxLines int) []string {
+	text = strings.TrimSpace(text)
+	if text == "" || maxLines <= 0 {
+		return nil
+	}
+	w := max(width, 10)
+	wrapped := render.Wrap(text, w)
+	lines := wrapped[:0]
+	for _, ln := range wrapped {
+		if strings.TrimSpace(ln) != "" {
+			lines = append(lines, ln)
+		}
+	}
+	if len(lines) > maxLines {
+		lines = append([]string(nil), lines[:maxLines]...)
+		last := lines[maxLines-1]
+		if len([]rune(last)) >= w {
+			lines[maxLines-1] = render.Truncate(last, max(w-1, 6))
+		} else if !strings.HasSuffix(last, "…") {
+			lines[maxLines-1] = last + "…"
+		}
+	}
+	return lines
+}
+
+// cardPreviewLines returns up to 2 wrapped prompt lines and up to 6 wrapped response/summary/live-tail
+// lines for unflipped Feed cards (both columns and stacked layouts).
+func cardPreviewLines(tr domain.Record, width int, s page.Snapshot) (promptLines, respLines []string) {
+	w := max(width, 10)
+	prompt := strings.TrimSpace(tr.StringProp("prompt"))
+	summary := strings.TrimSpace(tr.StringProp("summary"))
+	resp := strings.TrimSpace(tr.StringProp("response"))
+	pid := tr.StringProp("paneId")
+	st := effectiveCardStatus(tr, s)
+	liveRunning := pid != "" && (st == "running" || st == "working")
+
+	body := resp
+	if (body == "" || liveRunning) && pid != "" {
+		if tail := s.RecentLines(pid, unflippedRespMaxLines); len(tail) > 0 {
+			body = strings.Join(tail, "\n")
+		}
+	}
+	if body == "" {
+		body = summary
+	}
+
+	promptLines = wrapCapped(prompt, w, unflippedPromptMaxLines)
+	respLines = wrapCapped(body, max(w-2, 10), unflippedRespMaxLines)
+	if len(promptLines) == 0 && len(respLines) == 0 {
+		if title := strings.TrimSpace(tr.Title()); title != "" {
+			promptLines = wrapCapped(title, w, unflippedPromptMaxLines)
+		}
+	}
+	return promptLines, respLines
+}
+
 func summaryLines(tr domain.Record, width int, s page.Snapshot) []string {
 	src := strings.TrimSpace(tr.StringProp("summary"))
 	if src == "" {
@@ -336,7 +397,7 @@ func summaryLines(tr domain.Record, width int, s page.Snapshot) []string {
 		st := effectiveCardStatus(tr, s)
 		liveRunning := pid != "" && (st == "running" || st == "working")
 		if (resp == "" || liveRunning) && pid != "" {
-			if tail := s.RecentLines(pid, 3); len(tail) > 0 {
+			if tail := s.RecentLines(pid, unflippedRespMaxLines); len(tail) > 0 {
 				resp = strings.Join(tail, "\n")
 			}
 		}
@@ -348,12 +409,7 @@ func summaryLines(tr domain.Record, width int, s page.Snapshot) []string {
 			src = resp
 		}
 	}
-	lines := render.Wrap(src, max(width, 10))
-	if len(lines) > 3 {
-		lines = append([]string(nil), lines[:3]...)
-		lines[2] = render.Truncate(lines[2], max(width-1, 6))
-	}
-	return lines
+	return render.Wrap(src, max(width, 10))
 }
 
 type turnViewLine struct {

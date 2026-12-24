@@ -101,14 +101,13 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	}
 	curIdx := clamp(p.cursor, len(turns))
 	availH := in.H - yOff
-	innerW := max(20, contentW-4)
 	columns := feedLayoutMode(s) == "columns"
-	cardInnerW := max(14, ComputeRowCols(3, yOff, contentW, 6).Card.W-4)
+	cardBoxW := ComputeRowCols(3, yOff, contentW, 6).Card.W
 	first := min(p.scroll, curIdx)
 	for first < curIdx {
 		used := 0
 		for i := first; i <= curIdx; i++ {
-			used += p.rowHeight(turns[i], columns, cardInnerW, innerW, availH, s) + 1
+			used += p.rowHeight(turns[i], columns, cardBoxW, contentW, availH, s) + 1
 		}
 		if used <= availH {
 			break
@@ -118,7 +117,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	used := 0
 	lastVis := first
 	for i := first; i < len(turns); i++ {
-		h := p.rowHeight(turns[i], columns, cardInnerW, innerW, availH, s)
+		h := p.rowHeight(turns[i], columns, cardBoxW, contentW, availH, s)
 		if i > first && used+h > availH {
 			break
 		}
@@ -199,11 +198,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 	bottom := r.Y + r.H
 	availH := bottom - y
-	innerW := max(20, contentW-4)
 	columns := feedLayoutMode(s) == "columns"
-	cardInnerW := max(14, ComputeRowCols(padX, y, contentW, 6).Card.W-4)
+	cardBoxW := ComputeRowCols(padX, y, contentW, 6).Card.W
 	height := func(i int) int {
-		return p.rowHeight(turns[i], columns, cardInnerW, innerW, availH, s)
+		return p.rowHeight(turns[i], columns, cardBoxW, contentW, availH, s)
 	}
 
 	replyBox := render.Rect{X: padX, W: contentW, H: availH - 6}
@@ -236,7 +234,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if columns {
 		for i := first; i < len(turns); i++ {
 			tr := turns[i]
-			cardH, dotRows := p.measureColumnRow(tr, cardInnerW, s)
+			cardH, dotRows := p.measureColumnRow(tr, cardBoxW, s)
 			if i == curIdx && replyH > 0 {
 				cardH = min(cardH, maxCurH)
 			}
@@ -262,7 +260,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	for i := first; i < len(turns); i++ {
 		tr := turns[i]
 		expanded := p.expanded[tr.ID]
-		promptLines, respLines, cardH, dotRows := p.measureStackedCard(tr, innerW, availH, s)
+		promptLines, respLines, cardH, dotRows := p.measureStackedCard(tr, contentW, availH, s)
 		room := bottom - y
 		if i == curIdx {
 			room = min(room, maxCurH)
@@ -270,13 +268,32 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		if cardH > room {
 			if i == curIdx && (room >= 5 || replyH > 0) {
 				cardH = room
-				maxResp := max(1, cardH-dotRows-3-len(promptLines))
-				if len(respLines) > maxResp {
-					respLines = respLines[len(respLines)-maxResp:]
-				}
 			} else {
 				break
 			}
+		}
+
+		drawnDotRows := dotRows
+		if cardH-drawnDotRows < 4 {
+			drawnDotRows = max(0, cardH-4)
+		}
+		boxH := cardH - drawnDotRows
+		if maxResp := max(0, boxH-3-len(promptLines)); len(respLines) > maxResp {
+			if expanded {
+				respLines = respLines[len(respLines)-maxResp:]
+			} else {
+				respLines = respLines[:maxResp]
+			}
+		}
+
+		hasLeft, hasRight := p.turnPeekSides(tr, s)
+		fullBox := render.Rect{X: padX, Y: y, W: contentW, H: boxH}
+		mainBox, drawLeft, drawRight := cardMainRect(fullBox, hasLeft, hasRight)
+		if drawLeft {
+			drawLeftPeekEdge(c.Screen, fullBox.X, fullBox.Y, fullBox.H, pal)
+		}
+		if drawRight {
+			drawRightPeekEdge(c.Screen, fullBox.X+fullBox.W-2, fullBox.Y, fullBox.H, pal)
 		}
 
 		status := effectiveCardStatus(tr, s)
@@ -292,69 +309,92 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			border = pal.Focus
 		}
 
-		c.Screen.DrawBox(render.Rect{X: padX, Y: y, W: contentW, H: cardH}, border, bg, true)
+		c.Screen.DrawBox(mainBox, border, bg, true)
 		if selected {
-			for ry := y + 1; ry < y+cardH-1; ry++ {
-				c.Screen.SetCell(padX, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+			for ry := mainBox.Y + 1; ry < mainBox.Y+mainBox.H-1; ry++ {
+				c.Screen.SetCell(mainBox.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
 		}
 
-		hx := padX + 2
+		ix := mainBox.X + 2
+		iw := max(10, mainBox.W-4)
+		maxX := mainBox.X + mainBox.W - 2
+		hx := ix
 		foldGlyph := "▸"
 		if expanded {
 			foldGlyph = "▾"
 		}
-		hx = c.Screen.DrawText(hx, y+1, 2, foldGlyph, pal.Muted, bg, 0)
+		hx = c.Screen.DrawText(hx, mainBox.Y+1, 2, foldGlyph, pal.Muted, bg, 0)
 		dot := "○"
 		if tr.BoolProp("unread") || status == "running" || status == "working" || status == "needs_input" {
 			dot = "●"
 		}
-		hx = c.Screen.DrawText(hx, y+1, 2, dot, pal.SemanticColor(status), bg, vt.AttrBold)
+		hx = c.Screen.DrawText(hx, mainBox.Y+1, 2, dot, pal.SemanticColor(status), bg, vt.AttrBold)
 
 		taskLbl := s.TaskTitle(effectiveTurnTaskID(tr, s))
 		if taskLbl != "" {
-			hx = c.Screen.DrawTruncated(hx, y+1, 28, "◆ "+taskLbl, pal.Text, bg, vt.AttrBold) + 2
+			hx = c.Screen.DrawTruncated(hx, mainBox.Y+1, 28, "◆ "+taskLbl, pal.Text, bg, vt.AttrBold) + 2
 		}
 		if pTitle := s.PaneTitle(tr.StringProp("paneId")); pTitle != "" {
-			hx = c.Screen.DrawTruncated(hx, y+1, 20, "▸ "+pTitle, pal.Cyan, bg, 0) + 2
+			hx = c.Screen.DrawTruncated(hx, mainBox.Y+1, 20, "▸ "+pTitle, pal.Cyan, bg, 0) + 2
 		}
 		statusLabel := strings.ToUpper(status)
-		hx = c.Screen.DrawBadge(hx, y+1, padX+contentW-2, statusLabel, pal.Bg, pal.SemanticColor(status), true) + 1
+		hx = c.Screen.DrawBadge(hx, mainBox.Y+1, maxX, statusLabel, pal.Bg, pal.SemanticColor(status), true) + 1
+		if pTurns, pOff := p.paneTurns(tr, s); len(pTurns) > 1 {
+			pager := fmt.Sprintf("‹%d/%d›", len(pTurns)-pOff, len(pTurns))
+			if hx+len(pager)+1 < maxX {
+				hx = c.Screen.DrawText(hx, mainBox.Y+1, len(pager), pager, pal.Cyan, bg, vt.AttrBold) + 1
+			}
+		}
 
 		arts := s.Artifacts(tr.StringProp("paneId"), tr.StringProp("taskId"))
-		if len(arts) > 0 && hx < padX+contentW-24 {
-			hx = c.Screen.DrawText(hx, y+1, 20, fmt.Sprintf("▤ %d artifacts (V)", len(arts)), pal.Emerald, bg, vt.AttrBold)
+		if len(arts) > 0 && hx < maxX-22 {
+			hx = c.Screen.DrawText(hx, mainBox.Y+1, 20, fmt.Sprintf("▤ %d artifacts (V)", len(arts)), pal.Emerald, bg, vt.AttrBold)
 		}
 
 		hint := "space expand · v pane"
 		if expanded {
 			hint = "space collapse · v pane"
 		}
-		if len(hint)+2 < contentW-(hx-padX) {
-			c.Screen.DrawText(padX+contentW-len(hint)-2, y+1, len(hint), hint, pal.Muted, bg, 0)
+		if len(hint)+2 < mainBox.W-(hx-mainBox.X) {
+			c.Screen.DrawText(maxX-len(hint), mainBox.Y+1, len(hint), hint, pal.Muted, bg, 0)
 		}
 
-		rowY := y + 2
+		rowY := mainBox.Y + 2
+		contentBottom := mainBox.Y + mainBox.H - 1
 		for _, pl := range promptLines {
-			if rowY >= y+cardH-dotRows-1 {
+			if rowY >= contentBottom {
 				break
 			}
-			c.Screen.DrawTruncated(padX+2, rowY, innerW, pl, pal.Text, bg, vt.AttrBold)
+			c.Screen.DrawTruncated(ix, rowY, iw, pl, pal.Text, bg, vt.AttrBold)
 			rowY++
 		}
 		for li, line := range respLines {
-			if rowY >= y+cardH-dotRows-1 {
+			if rowY >= contentBottom {
 				break
 			}
 			prefix := "  "
 			if li == 0 {
 				prefix = "└ "
 			}
-			c.Screen.DrawTruncated(padX+2, rowY, innerW, prefix+line, pal.TextDim, bg, 0)
+			c.Screen.DrawTruncated(ix, rowY, iw, prefix+line, pal.TextDim, bg, 0)
 			rowY++
 		}
 
-		drawInlineDots(c.Screen, padX+2, y+cardH-dotRows-1, innerW, dotRows, tr, bg, pal, s)
+		if drawnDotRows > 0 {
+			dotsY := y + boxH
+			drawInlineDots(c.Screen, mainBox.X, dotsY, mainBox.W, 1, tr, pal.Bg, pal, s)
+			if drawnDotRows >= 2 {
+				if fdot, dotFocused := s.FocusedDot(); dotFocused {
+					detailBG := pal.Bg
+					if selected {
+						detailBG = pal.FocusBg
+					}
+					c.Screen.FillRect(render.Rect{X: mainBox.X, Y: dotsY + 1, W: mainBox.W, H: 1}, ' ', pal.Text, detailBG, 0)
+					render.DrawDotDetail(c.Screen, mainBox.X+1, dotsY+1, mainBox.W-2, fdot, pal, detailBG)
+				}
+			}
+		}
 		y += cardH
 		if i == curIdx {
 			replyBox.Y = y
@@ -364,90 +404,144 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 }
 
-func (p *Page) rowHeight(tr domain.Record, columns bool, cardInnerW, innerW, availH int, s page.Snapshot) int {
+const peekEdgeReserve = 3 // 2 cells peeking card edge + 1 cell gap
+
+func (p *Page) turnPeekSides(tr domain.Record, s page.Snapshot) (hasLeft, hasRight bool) {
+	pTurns, pOff := p.paneTurns(tr, s)
+	if len(pTurns) <= 1 {
+		return false, false
+	}
+	return pOff < len(pTurns)-1, pOff > 0
+}
+
+func cardMainRect(box render.Rect, hasLeft, hasRight bool) (main render.Rect, drawLeft, drawRight bool) {
+	main = box
+	const minMainW = 14
+	if hasLeft && main.W-peekEdgeReserve >= minMainW {
+		main.X += peekEdgeReserve
+		main.W -= peekEdgeReserve
+		drawLeft = true
+	}
+	if hasRight && main.W-peekEdgeReserve >= minMainW {
+		main.W -= peekEdgeReserve
+		drawRight = true
+	}
+	return main, drawLeft, drawRight
+}
+
+func drawLeftPeekEdge(scr *render.Screen, x, y, h int, pal render.Palette) {
+	if h < 3 {
+		return
+	}
+	scr.SetCell(x, y, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
+	scr.SetCell(x+1, y, vt.Cell{Rune: '╮', FG: pal.Border, BG: pal.Surface, Width: 1})
+	mid := y + h/2
+	for ry := y + 1; ry < y+h-1; ry++ {
+		ch := ' '
+		if h >= 4 && ry == mid {
+			ch = '‹'
+		}
+		scr.SetCell(x, ry, vt.Cell{Rune: ch, FG: pal.Muted, BG: pal.Surface, Width: 1})
+		scr.SetCell(x+1, ry, vt.Cell{Rune: '│', FG: pal.Border, BG: pal.Surface, Width: 1})
+	}
+	scr.SetCell(x, y+h-1, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
+	scr.SetCell(x+1, y+h-1, vt.Cell{Rune: '╯', FG: pal.Border, BG: pal.Surface, Width: 1})
+}
+
+func drawRightPeekEdge(scr *render.Screen, x, y, h int, pal render.Palette) {
+	if h < 3 {
+		return
+	}
+	scr.SetCell(x, y, vt.Cell{Rune: '╭', FG: pal.Border, BG: pal.Surface, Width: 1})
+	scr.SetCell(x+1, y, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
+	mid := y + h/2
+	for ry := y + 1; ry < y+h-1; ry++ {
+		ch := ' '
+		if h >= 4 && ry == mid {
+			ch = '›'
+		}
+		scr.SetCell(x, ry, vt.Cell{Rune: '│', FG: pal.Border, BG: pal.Surface, Width: 1})
+		scr.SetCell(x+1, ry, vt.Cell{Rune: ch, FG: pal.Muted, BG: pal.Surface, Width: 1})
+	}
+	scr.SetCell(x, y+h-1, vt.Cell{Rune: '╰', FG: pal.Border, BG: pal.Surface, Width: 1})
+	scr.SetCell(x+1, y+h-1, vt.Cell{Rune: '─', FG: pal.Border, BG: pal.Surface, Width: 1})
+}
+
+func (p *Page) rowHeight(tr domain.Record, columns bool, cardBoxW, contentW, availH int, s page.Snapshot) int {
 	if columns {
-		h, _ := p.measureColumnRow(tr, cardInnerW, s)
+		h, _ := p.measureColumnRow(tr, cardBoxW, s)
 		return h
 	}
-	_, _, h, _ := p.measureStackedCard(tr, innerW, availH, s)
+	_, _, h, _ := p.measureStackedCard(tr, contentW, availH, s)
 	return h
 }
 
-func (p *Page) measureColumnRow(tr domain.Record, cardInnerW int, s page.Snapshot) (cardH int, dotRows int) {
+func (p *Page) measureColumnRow(tr domain.Record, cardBoxW int, s page.Snapshot) (cardH int, dotRows int) {
 	dotRows = inlineDotRows(tr, s)
+	hasLeft, hasRight := p.turnPeekSides(tr, s)
+	mainBox, _, _ := cardMainRect(render.Rect{W: cardBoxW}, hasLeft, hasRight)
+	cardInnerW := max(10, mainBox.W-4)
+	var boxH int
 	switch p.cardViewMode(tr) {
 	case viewTurns:
-		cardH = 9 + dotRows
+		boxH = 9
 	default:
-		summary := summaryLines(tr, cardInnerW, s)
+		promptLines, respLines := cardPreviewLines(tr, cardInnerW, s)
 		tagRow := 0
 		if len(tr.Tags()) > 0 {
 			tagRow = 1
 		}
-		cardH = 3 + max(1, len(summary)) + tagRow + dotRows
-		if cardH < 6 {
-			cardH = 6
+		boxH = 3 + max(1, len(promptLines)+len(respLines)) + tagRow
+		if boxH < 6 {
+			boxH = 6
 		}
 	}
-	return cardH, dotRows
+	return boxH + dotRows, dotRows
 }
 
-func (p *Page) measureStackedCard(tr domain.Record, innerW, availH int, s page.Snapshot) (promptLines []string, respLines []string, cardH, dotRows int) {
+func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page.Snapshot) (promptLines []string, respLines []string, cardH, dotRows int) {
 	dotRows = inlineDotRows(tr, s)
+	hasLeft, hasRight := p.turnPeekSides(tr, s)
+	mainBox, _, _ := cardMainRect(render.Rect{W: contentW}, hasLeft, hasRight)
+	innerW := max(14, mainBox.W-4)
 	expanded := p.expanded[tr.ID]
-	maxRespLines := 3
-	if expanded {
-		maxRespLines = max(12, availH-dotRows-6)
-	}
 
-	prompt := tr.StringProp("prompt")
 	if expanded {
+		maxRespLines := max(12, availH-dotRows-6)
+		prompt := tr.StringProp("prompt")
 		promptLines = wrapText(prompt, innerW)
 		if len(promptLines) > 4 {
 			promptLines = promptLines[:4]
 		}
-	} else {
-		promptLines = []string{prompt}
-	}
-
-	rawLines := splitNonEmpty(tr.StringProp("response"))
-	if len(rawLines) == 0 {
-		if pid := tr.StringProp("paneId"); pid != "" {
-			if liveTail := s.RecentLines(pid, max(3, maxRespLines)); len(liveTail) > 0 {
-				rawLines = liveTail
+		rawLines := splitNonEmpty(tr.StringProp("response"))
+		if len(rawLines) == 0 {
+			if pid := tr.StringProp("paneId"); pid != "" {
+				if liveTail := s.RecentLines(pid, max(3, maxRespLines)); len(liveTail) > 0 {
+					rawLines = liveTail
+				}
 			}
 		}
-	}
-
-	if expanded {
 		for _, l := range rawLines {
 			respLines = append(respLines, wrapText(l, innerW-2)...)
 		}
 		if len(respLines) > maxRespLines {
 			respLines = respLines[len(respLines)-maxRespLines:]
 		}
-	} else {
-		if len(rawLines) > 3 {
-			more := len(rawLines) - 3
-			respLines = append([]string(nil), rawLines[:3]...)
-			respLines[2] = fmt.Sprintf("%s  (+%d more — space to expand)", respLines[2], more)
-		} else {
-			respLines = rawLines
-		}
+		boxH := max(5, 3+max(1, len(promptLines)+len(respLines)))
+		return promptLines, respLines, boxH + dotRows, dotRows
 	}
 
-	cardH = max(4, 3+len(promptLines)+len(respLines))
-	return promptLines, respLines, cardH + dotRows, dotRows
+	promptLines, respLines = cardPreviewLines(tr, innerW, s)
+	boxH := max(5, 3+max(1, len(promptLines)+len(respLines)))
+	return promptLines, respLines, boxH + dotRows, dotRows
 }
 
 func (p *Page) drawColumnRow(c page.Canvas, x, y, totalW, cardH, dotRows int, tr domain.Record, selected bool, s page.Snapshot) {
-	boxH := cardH
-	_, dotOpts := s.Dots(tr)
-	dot, dotFocused := s.FocusedDot()
-	hasDetailRow := dotRows == 2 && selected && dotFocused && dotOpts.FocusIdx >= 0
-	if hasDetailRow && boxH > 5 {
-		boxH--
+	drawnDotRows := dotRows
+	if cardH-drawnDotRows < 4 {
+		drawnDotRows = max(0, cardH-4)
 	}
+	boxH := cardH - drawnDotRows
 	cols := ComputeRowCols(x, y, totalW, boxH)
 	viewMode := p.cardViewMode(tr)
 
@@ -458,12 +552,8 @@ func (p *Page) drawColumnRow(c page.Canvas, x, y, totalW, cardH, dotRows int, tr
 
 	p.drawGutter(c, cols.Gutter, tr, selected, viewMode, s)
 
-	cardDotRows := dotRows
-	if hasDetailRow {
-		cardDotRows = 1
-	}
 	primaryFocused := selected && effCol == colPrimary
-	p.drawPrimaryCard(c, cols.Card, tr, primaryFocused, viewMode, cardDotRows, s)
+	mainBox := p.drawPrimaryCard(c, cols.Card, tr, primaryFocused, viewMode, s)
 
 	primaryShell, extraPanes := p.childPanes(tr.StringProp("paneId"), s)
 	if primaryShell != nil && cols.Shell.W >= 18 {
@@ -478,11 +568,22 @@ func (p *Page) drawColumnRow(c page.Canvas, x, y, totalW, cardH, dotRows int, tr
 		drawExtraSidePaneDots(c.Screen, cols.Extra, extraPanes, extraFocusIdx, c.Palette)
 	}
 
-	if hasDetailRow {
-		detailX := cols.Card.X
-		detailW := max(12, totalW-(detailX-x))
-		c.Screen.FillRect(render.Rect{X: detailX, Y: y + boxH, W: detailW, H: 1}, ' ', c.Palette.Text, c.Palette.FocusBg, 0)
-		render.DrawDotDetail(c.Screen, detailX+1, y+boxH, detailW-2, dot, c.Palette, c.Palette.FocusBg)
+	if drawnDotRows > 0 {
+		pal := c.Palette
+		dotsY := y + boxH
+		drawInlineDots(c.Screen, mainBox.X, dotsY, mainBox.W, 1, tr, pal.Bg, pal, s)
+		if drawnDotRows >= 2 {
+			if dot, dotFocused := s.FocusedDot(); dotFocused {
+				detailX := mainBox.X
+				detailW := max(mainBox.W, totalW-(detailX-x))
+				detailBG := pal.Bg
+				if selected {
+					detailBG = pal.FocusBg
+				}
+				c.Screen.FillRect(render.Rect{X: detailX, Y: dotsY + 1, W: detailW, H: 1}, ' ', pal.Text, detailBG, 0)
+				render.DrawDotDetail(c.Screen, detailX+1, dotsY+1, detailW-2, dot, pal, detailBG)
+			}
+		}
 	}
 }
 
@@ -529,8 +630,17 @@ func (p *Page) drawGutter(c page.Canvas, r render.Rect, tr domain.Record, select
 	}
 }
 
-func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record, selected bool, viewMode, dotRows int, s page.Snapshot) {
+func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record, selected bool, viewMode int, s page.Snapshot) render.Rect {
 	pal := c.Palette
+	hasLeft, hasRight := p.turnPeekSides(tr, s)
+	mainBox, drawLeft, drawRight := cardMainRect(box, hasLeft, hasRight)
+	if drawLeft {
+		drawLeftPeekEdge(c.Screen, box.X, box.Y, box.H, pal)
+	}
+	if drawRight {
+		drawRightPeekEdge(c.Screen, box.X+box.W-2, box.Y, box.H, pal)
+	}
+
 	status := effectiveCardStatus(tr, s)
 	bg := pal.Surface
 	border := pal.Border
@@ -542,42 +652,42 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 		bg = pal.FocusBg
 		border = pal.Focus
 	}
-	c.Screen.DrawBox(box, border, bg, true)
+	c.Screen.DrawBox(mainBox, border, bg, true)
 	if selected {
-		for ry := box.Y + 1; ry < box.Y+box.H-1; ry++ {
-			c.Screen.SetCell(box.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
+		for ry := mainBox.Y + 1; ry < mainBox.Y+mainBox.H-1; ry++ {
+			c.Screen.SetCell(mainBox.X, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
 	}
 
-	ix := box.X + 2
-	iw := max(8, box.W-4)
-	maxX := box.X + box.W - 2
+	ix := mainBox.X + 2
+	iw := max(8, mainBox.W-4)
+	maxX := mainBox.X + mainBox.W - 2
 	hx := ix
 
 	viewHint := "f " + collapsedViewShort(viewMode)
 	rightEnd := maxX
 	if rightEnd-len(viewHint) > hx {
 		rightEnd -= len(viewHint)
-		c.Screen.DrawText(rightEnd, box.Y+1, len(viewHint), viewHint, pal.Muted, bg, 0)
+		c.Screen.DrawText(rightEnd, mainBox.Y+1, len(viewHint), viewHint, pal.Muted, bg, 0)
 		rightEnd--
 	}
 	if pTurns, pOff := p.paneTurns(tr, s); len(pTurns) > 1 {
 		pager := fmt.Sprintf("‹%d/%d›", len(pTurns)-pOff, len(pTurns))
 		if rightEnd-len(pager) > hx+8 {
 			rightEnd -= len(pager)
-			c.Screen.DrawText(rightEnd, box.Y+1, len(pager), pager, pal.Cyan, bg, vt.AttrBold)
+			c.Screen.DrawText(rightEnd, mainBox.Y+1, len(pager), pager, pal.Cyan, bg, vt.AttrBold)
 			rightEnd--
 		}
 	}
 	if taskLbl := s.TaskTitle(effectiveTurnTaskID(tr, s)); taskLbl != "" {
-		hx = c.Screen.DrawTruncated(hx, box.Y+1, min(iw/2, max(6, rightEnd-hx)), "◆ "+taskLbl, pal.Amber, bg, vt.AttrBold) + 1
+		hx = c.Screen.DrawTruncated(hx, mainBox.Y+1, min(iw/2, max(6, rightEnd-hx)), "◆ "+taskLbl, pal.Amber, bg, vt.AttrBold) + 1
 	}
 	if pTitle := s.PaneTitle(tr.StringProp("paneId")); pTitle != "" && hx < rightEnd-4 {
-		c.Screen.DrawTruncated(hx, box.Y+1, max(4, rightEnd-hx), "▸ "+pTitle, pal.Cyan, bg, 0)
+		c.Screen.DrawTruncated(hx, mainBox.Y+1, max(4, rightEnd-hx), "▸ "+pTitle, pal.Cyan, bg, 0)
 	}
 
-	contentTop := box.Y + 2
-	contentBottom := box.Y + box.H - 1 - dotRows
+	contentTop := mainBox.Y + 2
+	contentBottom := mainBox.Y + mainBox.H - 1
 
 	switch viewMode {
 	case viewTurns:
@@ -597,19 +707,37 @@ func (p *Page) drawPrimaryCard(c page.Canvas, box render.Rect, tr domain.Record,
 		}
 	default:
 		rowY := contentTop
-		for _, sl := range summaryLines(tr, iw, s) {
-			if rowY >= contentBottom {
+		promptLines, respLines := cardPreviewLines(tr, iw, s)
+		tags := tr.Tags()
+		tagReserve := 0
+		if len(tags) > 0 && contentBottom-contentTop >= 2 {
+			tagReserve = 1
+		}
+		textBottom := contentBottom - tagReserve
+		for _, pl := range promptLines {
+			if rowY >= textBottom {
 				break
 			}
-			c.Screen.DrawTruncated(ix, rowY, iw, sl, pal.Text, bg, 0)
+			c.Screen.DrawTruncated(ix, rowY, iw, pl, pal.Text, bg, vt.AttrBold)
 			rowY++
 		}
-		if tags := tr.Tags(); len(tags) > 0 && rowY < contentBottom {
+		for li, rl := range respLines {
+			if rowY >= textBottom {
+				break
+			}
+			prefix := "  "
+			if li == 0 {
+				prefix = "└ "
+			}
+			c.Screen.DrawTruncated(ix, rowY, iw, prefix+rl, pal.TextDim, bg, 0)
+			rowY++
+		}
+		if len(tags) > 0 && rowY < contentBottom {
 			drawTagChips(c.Screen, ix, rowY, maxX, tags, pal, s)
 		}
 	}
 
-	drawInlineDots(c.Screen, ix, box.Y+box.H-dotRows-1, iw, dotRows, tr, bg, pal, s)
+	return mainBox
 }
 
 func drawSideShellCard(c page.Canvas, box render.Rect, shellRec domain.Record, focused bool, childCount int) {

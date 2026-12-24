@@ -40,6 +40,7 @@ type Page struct {
 	hubDrafts       map[string]string
 	hubTargets      map[string]string
 	threadPanes     map[string][]string // the panes a task's threads are narrowed to
+	paneTurnIdx     map[string]int      // per-pane horizontal turn page offset (0 = newest)
 	artifactNoun    map[string]string   // the noun a task's artifacts are narrowed to
 	pages           map[string]int
 	jumping         string // the list whose page number is being typed
@@ -66,6 +67,7 @@ func Specs() (full, modal page.Spec) {
 				hubDrafts:       map[string]string{},
 				hubTargets:      map[string]string{},
 				threadPanes:     map[string][]string{},
+				paneTurnIdx:     map[string]int{},
 				artifactNoun:    map[string]string{},
 				pages:           map[string]int{},
 				jumpBuf:         textedit.New(""),
@@ -347,7 +349,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.paneFilterFocus = false
 		p.jumpRoot(in.Delta, s)
 	case page.Column:
-		return p.stepHubDirection(in.Step, s)
+		return p.stepHubColumn(in.Step, s)
 	case page.Window:
 		return p.stepHubDirection(in.Step, s)
 	case page.Search:

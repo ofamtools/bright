@@ -114,6 +114,13 @@ func (m *Card) resetState() {
 	m.leader = false
 }
 
+func markReadEffects(rec domain.Record, base ...page.Effect) []page.Effect {
+	if rec.Kind == "turn" && rec.BoolProp("unread") {
+		base = append(base, page.Patch{Ref: rec.Ref(), Props: map[string]any{"unread": false}})
+	}
+	return base
+}
+
 func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	if show, ok := in.(page.Show); ok {
 		rec := show.Record
@@ -125,7 +132,7 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		m.zoom = false
 		m.leader = false
 		m.page.setExpanded(rec.ID, true)
-		return []page.Effect{page.Status{Text: "Expanded " + rec.Title() + " (f cycle 3 views · z zoom · * star · space/esc collapse)"}}
+		return markReadEffects(rec, page.Status{Text: "Expanded " + rec.Title() + " (f cycle 3 views · z zoom · * star · space/esc collapse)"})
 	}
 	if c, ok := in.(page.Command); ok {
 		switch {
@@ -259,7 +266,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 				m.ref = nextRec.Ref()
 				m.scroll = 0
 				m.atEnd = false
-				return []page.Effect{page.Status{Text: status}}
+				return markReadEffects(nextRec, page.Status{Text: status})
 			}
 		}
 	case "left":
@@ -271,7 +278,7 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 				m.ref = nextRec.Ref()
 				m.scroll = 0
 				m.atEnd = false
-				return []page.Effect{page.Status{Text: status}}
+				return markReadEffects(nextRec, page.Status{Text: status})
 			}
 		}
 	case "down":

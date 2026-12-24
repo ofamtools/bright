@@ -69,6 +69,9 @@ func (p *Page) hubHints(list hubList, w int, pal render.Palette, s page.Snapshot
 		switch r.Kind {
 		case "turn":
 			hint(enter, does)
+			if p.hubTab == threadTab && threadCardsEnabled(s) {
+				hint(space, "flip")
+			}
 		case "lane", "run", "pane":
 			hint(enter, "open "+openedBy(r, s))
 		default:

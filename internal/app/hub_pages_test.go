@@ -29,9 +29,33 @@ func pagedHub(t *testing.T, tab string) *hubUI {
 	u.add("question", "q-2", map[string]any{"title": "And then?", "status": "open", "taskId": "full"})
 	u.add("pr", "pr-1", map[string]any{"title": "The PR", "taskId": "full"})
 	u.selectTask("full")
+	u.set("setting", "ui.tasks_thread_cards", "value", false)
 	u.press("l")
 	u.a.hubAction("task.hub_cycle_tab", map[string]any{"tab": tab})
 	return u
+}
+
+func TestTasksThreadsDefaultShowsOneCardPerPane(t *testing.T) {
+	u := newHub(t, 160, 50)
+	u.task("full", "Full", "todo")
+	u.mux.add("pane-a", "Alpha", "full", "idle")
+	u.mux.add("pane-b", "Beta", "full", "idle")
+	for i := 1; i <= 6; i++ {
+		pane := "pane-a"
+		if i%2 == 0 {
+			pane = "pane-b"
+		}
+		u.add("turn", fmt.Sprintf("turn-%02d", i), map[string]any{
+			"prompt": fmt.Sprintf("ASK-%02d", i), "response": "ok", "taskId": "full", "paneId": pane, "unread": true,
+		})
+	}
+	u.selectTask("full")
+	u.press("l")
+	u.a.hubAction("task.hub_cycle_tab", map[string]any{"tab": "thread"})
+	rows := u.rows()
+	if len(rows) != 2 {
+		t.Fatalf("default Tasks > Threads must show 1 card per pane (2 panes), got %d rows: %v", len(rows), rows)
+	}
 }
 
 func (u *hubUI) wantRows(kind string, want ...int) {

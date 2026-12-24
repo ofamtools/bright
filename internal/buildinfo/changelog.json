@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.56",
+    "date": "2026-12-24",
+    "summary": "Thread card carousel edges, 2+6 height, dots under threads & CI gating",
+    "changes": [
+      "Horizontal peeking card edges, 2-line prompt + 6-line response, dots under cards",
+      "Flipping a card clears unread -> read; Tasks > Threads defaults to 1 card/pane",
+      "Added free GitHub Actions CI workflow & selective low-CPU local gating"
+    ]
+  },
+  {
     "version": "v0.3.55",
     "date": "2026-12-24",
     "summary": "Tiers 1 & 2 + unique status colors & Indicators Help modal",

@@ -56,7 +56,7 @@ func TestFeedFourColumnLayoutSideShellAndExtraPaneDots(t *testing.T) {
 	})
 	_, _ = st.Create(ctx, "turn", "turn-1", map[string]any{
 		"prompt":     "Line one\nLine two\nLine three\nLine four should truncate in summary",
-		"summary":    "Summary line one\nSummary line two\nSummary line three\nSummary line four hidden",
+		"summary":    "Summary line one\nSummary line two\nSummary line three\nSummary line four\nSummary line five\nSummary line six\nSummary line seven hidden",
 		"status":     "working",
 		"harness":    "claude",
 		"paneId":     agentPane.ID,
@@ -80,13 +80,13 @@ func TestFeedFourColumnLayoutSideShellAndExtraPaneDots(t *testing.T) {
 	out := sink.String()
 
 	// Gutter status code, 40% card badges/tags, primary side-shell, and extra side-pane dot count all appear!
-	for _, want := range []string{"WRK", "1/2", "Ship feed layout", "Summary line one", "Summary line three", "#ai", "#turn", "Test Shell", "+1 pane"} {
+	for _, want := range []string{"WRK", "1/2", "Ship feed layout", "Summary line one", "Summary line six", "#ai", "#turn", "Test Shell", "+1 pane"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("Feed 4-column render missing %q", want)
 		}
 	}
-	if strings.Contains(out, "Summary line four hidden") {
-		t.Fatalf("View 1 summary must truncate to 3 lines, found line 4")
+	if strings.Contains(out, "Summary line seven hidden") {
+		t.Fatalf("View 1 response/summary must truncate to 6 lines, found line 7")
 	}
 }
 

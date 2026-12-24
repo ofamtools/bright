@@ -202,7 +202,7 @@ func TestThreadsBoxedPaneUniqueCardsWithRealSummaryOutput(t *testing.T) {
 		"OAuth token store migrated",
 		"Replaced legacy session cookies",
 		"Run full auth integration suite",
-		"‹3 turns›",
+		"‹3/3›",
 		"SUM",
 		"Schema Audit Ready",
 		"Verified all 12 SQLite tables",
@@ -213,13 +213,22 @@ func TestThreadsBoxedPaneUniqueCardsWithRealSummaryOutput(t *testing.T) {
 		}
 	}
 
-	// Expanding p1's card shows the underlying conversation turns too!
+	// Inline expand (enter / hub_activate) reveals the underlying conversation turns.
 	p.Do(page.Select{Index: 0}, s)
-	p.Do(page.Command{Name: "hub_expand"}, s)
+	p.Do(page.Command{Name: "hub_activate"}, s)
 	scrExp := renderScreen(p, s, 140, 44)
 	rightExp := sliceColumns(screenPlain(scrExp), max(36, 140*42/100), 140)
 	if !strings.Contains(rightExp, "Latest prompt 3") || !strings.Contains(rightExp, "Old prompt 1") {
 		t.Fatalf("expanded pane-unique Thread card should reveal underlying conversation turns:\n%s", rightExp)
+	}
+
+	// Flipping (space / hub_expand) opens the 70x70 Card modal for the focused turn.
+	flipEff := p.Do(page.Command{Name: "hub_expand"}, s)
+	if len(flipEff) != 1 {
+		t.Fatalf("flip read card effects = %#v, want 1 OpenModal", flipEff)
+	}
+	if om, ok := flipEff[0].(page.OpenModal); !ok || om.Kind != "card" || om.Record.ID != "tr3" {
+		t.Fatalf("flip effect = %#v, want OpenModal{Kind:card, Record:tr3}", flipEff[0])
 	}
 
 	// Opt-out via ui.tasks_thread_cards=false falls back cleanly to non-boxed per-turn list (all 5 turns).
@@ -475,4 +484,219 @@ func rowHasColor(scr *render.Screen, y, fromX, toX int, col vt.Color) bool {
 		}
 	}
 	return false
+}
+
+type dotsFakeSnap struct {
+	*fakeSnap
+	dotsByRef map[domain.Ref][]domain.DotSpec
+}
+
+func (d *dotsFakeSnap) Dots(r domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
+	if dots := d.dotsByRef[r.Ref()]; len(dots) > 0 {
+		return dots, render.DotRenderOptions{Style: domain.DotStyleLabels, FocusIdx: -1}
+	}
+	return nil, render.DotRenderOptions{Style: domain.DotStyleLabels, FocusIdx: -1}
+}
+
+func TestThreadsCardsDefaultPagingPeekingHeightDotsAndFlipModal(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	base := newFakeSnap()
+	base.w, base.h, base.fw = 140, 46, 140
+	base.flags["ui.tasks_hub_split"] = true
+	base.flags["ui.dot_container_focus"] = false
+	// Intentionally DO NOT set ui.tasks_thread_cards — it must default to true!
+	delete(base.flags, "ui.tasks_thread_cards")
+
+	t0 := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	mk := func(kind, id string, at time.Time, props map[string]any) domain.Record {
+		r := rec(kind, id, props)
+		r.CreatedAt = at
+		r.UpdatedAt = at
+		return r
+	}
+
+	longPrompt := "First line of a very detailed user prompt that should wrap cleanly onto a second prompt line and then stop with an ellipsis because unflipped cards allow two prompt lines"
+	longResp := strings.Join([]string{
+		"resp-line-01",
+		"resp-line-02",
+		"resp-line-03",
+		"resp-line-04",
+		"resp-line-05",
+		"resp-line-06",
+		"resp-line-07",
+		"resp-line-08",
+		"resp-line-09",
+		"resp-line-10",
+	}, "\n")
+
+	base.records["task"] = []domain.Record{
+		mk("task", "t1", t0, map[string]any{"title": "Upgrade Cards", "status": "in_progress", "priority": "p1", "level": 1}),
+	}
+	base.records["turn"] = []domain.Record{
+		mk("turn", "tr1", t0, map[string]any{"taskId": "t1", "paneId": "p1", "harness": "claude", "prompt": "Oldest prompt 1", "response": "Oldest reply 1", "status": "done", "unread": false}),
+		mk("turn", "tr2", t0.Add(time.Minute), map[string]any{"taskId": "t1", "paneId": "p1", "harness": "claude", "prompt": "Middle prompt 2", "response": "Middle reply 2", "status": "done", "unread": true}),
+		mk("turn", "tr3", t0.Add(2*time.Minute), map[string]any{"taskId": "t1", "paneId": "p1", "harness": "claude", "prompt": longPrompt, "response": longResp, "status": "done", "unread": true}),
+		mk("turn", "tr4", t0.Add(3*time.Minute), map[string]any{"taskId": "t1", "paneId": "p2", "harness": "codex", "prompt": "Single pane prompt", "response": "Single pane reply", "status": "done", "unread": false}),
+	}
+
+	s := &dotsFakeSnap{
+		fakeSnap: base,
+		dotsByRef: map[domain.Ref][]domain.DotSpec{
+			{Kind: "turn", ID: "tr3"}: {
+				{Ref: domain.Ref{Kind: "document", ID: "d1"}, Kind: "document", Label: "DesignDoc", Glyph: "◆", Color: "cyan"},
+				{Ref: domain.Ref{Kind: "pr", ID: "pr1"}, Kind: "pr", Label: "PR42", Glyph: "●", Color: "emerald"},
+			},
+			{Kind: "turn", ID: "tr2"}: {
+				{Ref: domain.Ref{Kind: "snippet", ID: "sn1"}, Kind: "snippet", Label: "MidSnip", Glyph: "◇", Color: "amber"},
+			},
+		},
+	}
+
+	// 1) Default ui.tasks_thread_cards=true collapses p1's 3 turns into 1 card (+ p2 = 2 cards total).
+	p.Do(FocusHub(threadTab), s)
+	f0 := p.Facts(s)
+	if f0.Cursor.Size != 2 || f0.Focused.ID != "tr3" {
+		t.Fatalf("default thread cards: size=%d focused=%s, want size=2 focused=tr3", f0.Cursor.Size, f0.Focused.ID)
+	}
+
+	pal := render.DefaultPalette()
+	leftW := max(36, 140*42/100)
+	hubX := leftW + 3
+
+	// 2) Verify unflipped 2-line prompt ([You] ) + 6-line response, left peeking edge ONLY (‹3/3›),
+	//    peeking edge never uses pal.Focus, and dots rendered directly below ╰───╯!
+	scr3 := renderSnapScreen(p, s, 140, 46)
+	right3 := sliceColumns(screenPlain(scr3), leftW, 140)
+	if !strings.Contains(right3, "‹3/3›") {
+		t.Fatalf("expected newest pager ‹3/3›:\n%s", right3)
+	}
+	if !strings.Contains(right3, "[You]") || !strings.Contains(right3, "[Agent · claude]") {
+		t.Fatalf("expected [You] and [Agent · claude] speaker prefixes:\n%s", right3)
+	}
+	// Response must show exactly 6 of the 10 lines when unflipped.
+	if got := strings.Count(right3, "resp-line-"); got != 6 {
+		t.Fatalf("unflipped response lines = %d, want 6:\n%s", got, right3)
+	}
+	// Top of card 1 must have left peeking edge (─╮) and NO right peeking edge (╭─) at the end of the row.
+	topY, topRow := findRowContaining(scr3, "─╮ ╭")
+	if topY < 0 {
+		t.Fatalf("expected left peeking edge '─╮ ╭' on newest turn 3/3:\n%s", right3)
+	}
+	if strings.HasSuffix(strings.TrimRight(topRow, " "), "╮ ╭─") {
+		t.Fatalf("newest turn 3/3 must not draw right peeking edge:\n%s", topRow)
+	}
+	// Peeking edge cells must use pal.Border/pal.Surface, NEVER pal.Focus or pal.FocusBg.
+	for px := hubX; px < hubX+2; px++ {
+		c := scr3.CellAt(px, topY)
+		if c.FG == pal.Focus || c.BG == pal.Focus || c.BG == pal.FocusBg {
+			t.Fatalf("left peeking edge at (%d,%d) used focus color: %+v", px, topY, c)
+		}
+		if c.FG != pal.Border || c.BG != pal.Surface {
+			t.Fatalf("left peeking edge at (%d,%d) = FG %v BG %v, want Border/Surface", px, topY, c.FG, c.BG)
+		}
+	}
+	// Bottom border of card 1 (─╯ ╰...) must have tr3's dots directly below it (botY + 1)!
+	botY, _ := findRowContaining(scr3, "─╯ ╰")
+	if botY < 0 {
+		t.Fatalf("expected left peeking bottom edge '─╯ ╰':\n%s", right3)
+	}
+	// Box height = top(1) + hdr(1) + 2 prompt + 6 resp + bot(1) = 11 rows -> botY - topY == 10.
+	if gotH := botY - topY + 1; gotH != 11 {
+		t.Fatalf("unflipped 2+6 card box height = %d, want 11 (topY=%d botY=%d):\n%s", gotH, topY, botY, right3)
+	}
+	dotRow := screenRow(scr3, botY+1)
+	if !strings.Contains(dotRow, "DesignDoc") || !strings.Contains(dotRow, "PR42") {
+		t.Fatalf("expected tr3 dots directly below ╰───╯ at y=%d, got %q:\n%s", botY+1, dotRow, right3)
+	}
+
+	// 3) Flip unread card (space / hub_expand) -> emits OpenModal{Kind:"card"} + Patch{unread:false}!
+	flipUnread := p.Do(page.Command{Name: "hub_expand"}, s)
+	if len(flipUnread) != 2 {
+		t.Fatalf("flip unread card effects = %#v, want OpenModal + Patch", flipUnread)
+	}
+	if om, ok := flipUnread[0].(page.OpenModal); !ok || om.Kind != "card" || om.Record.ID != "tr3" {
+		t.Fatalf("flipUnread[0] = %#v, want OpenModal{Kind:card, Record:tr3}", flipUnread[0])
+	}
+	if pt, ok := flipUnread[1].(page.Patch); !ok || pt.Ref != (domain.Ref{Kind: "turn", ID: "tr3"}) || pt.Props["unread"] != false {
+		t.Fatalf("flipUnread[1] = %#v, want Patch{turn:tr3, unread:false}", flipUnread[1])
+	}
+
+	// 4) Page left with h (Column -1) -> Turn 2/3, BOTH peeking edges visible, tr2's dots shown!
+	eff2 := p.Do(page.Column{Step: -1}, s)
+	if len(eff2) != 1 || eff2[0] != (page.Status{Text: "Turn 2/3 (h/l page)"}) {
+		t.Fatalf("h from 3/3 effects = %#v, want Turn 2/3 status", eff2)
+	}
+	if got := p.Facts(s).Focused.ID; got != "tr2" {
+		t.Fatalf("after h, focused = %s, want tr2", got)
+	}
+	scr2 := renderSnapScreen(p, s, 140, 46)
+	right2 := sliceColumns(screenPlain(scr2), leftW, 140)
+	if !strings.Contains(right2, "‹2/3›") || !strings.Contains(right2, "Middle prompt 2") || !strings.Contains(right2, "Middle reply 2") {
+		t.Fatalf("expected turn 2/3 content:\n%s", right2)
+	}
+	midTopY, midTopRow := findRowContaining(scr2, "─╮ ╭")
+	if midTopY < 0 || !strings.HasSuffix(strings.TrimRight(midTopRow, " "), "╮ ╭─") {
+		t.Fatalf("middle turn 2/3 must show BOTH left ('─╮ ╭') and right ('╮ ╭─') peeking edges:\n%s", right2)
+	}
+	// Right peeking edge must also NEVER use pal.Focus.
+	trimmedMid := strings.TrimRight(midTopRow, " ")
+	rightPeekX := len([]rune(trimmedMid)) - 2
+	for px := rightPeekX; px < rightPeekX+2; px++ {
+		c := scr2.CellAt(px, midTopY)
+		if c.FG == pal.Focus || c.BG == pal.Focus || c.BG == pal.FocusBg {
+			t.Fatalf("right peeking edge at (%d,%d) used focus color: %+v", px, midTopY, c)
+		}
+		if c.FG != pal.Border || c.BG != pal.Surface {
+			t.Fatalf("right peeking edge at (%d,%d) = FG %v BG %v, want Border/Surface", px, midTopY, c.FG, c.BG)
+		}
+	}
+	midBotY, _ := findRowContaining(scr2, "─╯ ╰")
+	if !strings.Contains(screenRow(scr2, midBotY+1), "MidSnip") {
+		t.Fatalf("expected tr2 dots ('MidSnip') directly below ╰───╯ at y=%d:\n%s", midBotY+1, right2)
+	}
+
+	// 5) Page left again -> Turn 1/3 (oldest): ONLY right peeking edge, NO left peeking edge!
+	eff1 := p.Do(page.Column{Step: -1}, s)
+	if len(eff1) != 1 || eff1[0] != (page.Status{Text: "Turn 1/3 (h/l page)"}) {
+		t.Fatalf("h from 2/3 effects = %#v, want Turn 1/3 status", eff1)
+	}
+	if got := p.Facts(s).Focused.ID; got != "tr1" {
+		t.Fatalf("after second h, focused = %s, want tr1", got)
+	}
+	scr1 := renderSnapScreen(p, s, 140, 46)
+	right1 := sliceColumns(screenPlain(scr1), leftW, 140)
+	if !strings.Contains(right1, "‹1/3›") || !strings.Contains(right1, "Oldest prompt 1") {
+		t.Fatalf("expected turn 1/3 content:\n%s", right1)
+	}
+	oldTopY, oldTopRow := findRowContaining(scr1, "╮ ╭─")
+	oldHubRow := strings.TrimSpace(sliceColumns(oldTopRow, leftW+1, 140))
+	if oldTopY < 0 || !strings.HasSuffix(oldHubRow, "╮ ╭─") || strings.HasPrefix(oldHubRow, "─╮ ╭") {
+		t.Fatalf("oldest turn 1/3 must show ONLY right peeking edge (got %q):\n%s", oldHubRow, right1)
+	}
+
+	// Flip already-read turn tr1 -> emits ONLY OpenModal{Kind:"card"} (no unread Patch).
+	flipRead := p.Do(page.Command{Name: "hub_expand"}, s)
+	if len(flipRead) != 1 {
+		t.Fatalf("flip read card tr1 effects = %#v, want 1 OpenModal only", flipRead)
+	}
+	if om, ok := flipRead[0].(page.OpenModal); !ok || om.Kind != "card" || om.Record.ID != "tr1" {
+		t.Fatalf("flipRead[0] = %#v, want OpenModal{Kind:card, Record:tr1}", flipRead[0])
+	}
+
+	// 6) Page right with l (Column +1) from 1/3 -> returns to 2/3!
+	effRight := p.Do(page.Column{Step: 1}, s)
+	if len(effRight) != 1 || effRight[0] != (page.Status{Text: "Turn 2/3 (h/l page)"}) {
+		t.Fatalf("l from 1/3 effects = %#v, want Turn 2/3 status", effRight)
+	}
+	if got := p.Facts(s).Focused.ID; got != "tr2" {
+		t.Fatalf("after l from 1/3, focused = %s, want tr2", got)
+	}
+
+	// 7) Page back to 1/3, then press h again at leftmost (!hasLeft) -> falls through to Tasks tree!
+	p.Do(page.Column{Step: -1}, s) // back to 1/3
+	p.Do(page.Column{Step: -1}, s) // leftmost -> stepHubDirection(-1) -> leaves Hub to Tasks tree
+	if fTree := p.Facts(s); fTree.Extra["hubFocus"] == "true" {
+		t.Fatalf("h at leftmost turn 1/3 must fall through to Tasks tree, got extra=%+v", fTree.Extra)
+	}
 }

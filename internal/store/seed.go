@@ -2572,10 +2572,10 @@ func defaultSettings() map[string]map[string]any {
 		},
 		"ui.tasks_thread_cards": {
 			"title":       "Tasks > Threads Boxed Cards",
-			"value":       false,
+			"value":       true,
 			"valueType":   "bool",
 			"category":    "ui",
-			"description": "Render Tasks > Threads as Feed-style boxed pane-unique cards with real summary output (disable for chronological per-turn pages).",
+			"description": "Render Tasks > Threads as 1 boxed thread card per pane with horizontal turn edges, taller prompt/response preview, and dots (disable for per-turn pages).",
 		},
 		"signals.coalesce_continuations": {
 			"title":       "Coalesce Rapid Signal Continuations",

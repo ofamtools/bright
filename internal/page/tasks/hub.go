@@ -115,6 +115,14 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 	return m.groups
 }
 
+func (m *hubMemo) summaryForTurn(turnID string) (domain.Record, bool) {
+	if turnID == "" {
+		return domain.Record{}, false
+	}
+	rep, ok := m.summaryByTurn[turnID]
+	return rep, ok
+}
+
 func (m *hubMemo) summaryFor(tr domain.Record, paneTurnCount int) (domain.Record, bool) {
 	turnRep, hasTurn := m.summaryByTurn[tr.ID]
 	paneRep, hasPane := domain.Record{}, false
@@ -480,8 +488,8 @@ func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
 	}
 }
 
-// expandHubRow shows all of the focused thread or artifact, or a preview again. Other rows
-// have nothing to expand, so it opens them.
+// expandHubRow flips a boxed thread card into the 70x70 Card modal (clearing unread),
+// or expands other rows inline. Rows with nothing to expand open them.
 func (p *Page) expandHubRow(s page.Snapshot) []page.Effect {
 	f := p.Facts(s)
 	if !f.HasFocused || f.Focused.Kind == "task" {
@@ -490,8 +498,23 @@ func (p *Page) expandHubRow(s page.Snapshot) []page.Effect {
 	switch f.Focused.Kind {
 	case "lane", "run", "pane":
 		return p.activateHubRow(s)
+	case "turn":
+		if p.hubTab == threadTab && threadCardsEnabled(s) {
+			return p.flipThreadCard(f.Focused)
+		}
 	}
 	return p.toggleHubRow(f.Focused)
+}
+
+func (p *Page) flipThreadCard(r domain.Record) []page.Effect {
+	effects := []page.Effect{page.OpenModal{Kind: "card", Record: r}}
+	if r.BoolProp("unread") {
+		effects = append(effects, page.Patch{
+			Ref:   r.Ref(),
+			Props: map[string]any{"unread": false},
+		})
+	}
+	return effects
 }
 
 func (p *Page) toggleHubRow(r domain.Record) []page.Effect {
@@ -500,7 +523,14 @@ func (p *Page) toggleHubRow(r domain.Record) []page.Effect {
 		return []page.Effect{page.Status{Text: "Collapsed " + r.ID}}
 	}
 	if r.Kind == "turn" {
-		return []page.Effect{page.Status{Text: "Expanded " + r.ID + " (space/enter collapse · v open live pane)"}}
+		effects := []page.Effect{page.Status{Text: "Expanded " + r.ID + " (enter collapse · space flip · v open live pane)"}}
+		if r.BoolProp("unread") {
+			effects = append(effects, page.Patch{
+				Ref:   r.Ref(),
+				Props: map[string]any{"unread": false},
+			})
+		}
+		return effects
 	}
 	return []page.Effect{page.Status{Text: "Expanded " + r.ID + " (space collapse · enter open)"}}
 }

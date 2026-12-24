@@ -96,10 +96,10 @@ func TestReplyBoxOpensBelowItsThreadOnEveryPage(t *testing.T) {
 		w, h   int
 		tail   string // the last thing drawn of the thread
 	}{
-		{pageFeed, 7, 140, 42, "╰"},
-		{pageFeed, 0, 80, 24, "╰"},
-		{pageTasks, 7, 140, 42, "Answer 7"},
-		{pageTasks, 3, 140, 42, "Answer 3"},
+		{pageFeed, 7, 140, 42, "▸"},
+		{pageFeed, 0, 80, 24, "▸"},
+		{pageTasks, 7, 140, 42, "▸"},
+		{pageTasks, 3, 140, 42, "▸"},
 		{pageFocus, 5, 80, 24, "Question 5"},
 		{pageData, 0, 80, 24, "turn-0"},
 		{pageShow, 2, 80, 24, "Question 2"},

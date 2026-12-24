@@ -18,6 +18,15 @@ func (p *Page) canFocusPaneFilter(s page.Snapshot) bool {
 		s.Flag("ui.dot_container_focus", true)
 }
 
+func (p *Page) stepHubColumn(step int, s page.Snapshot) []page.Effect {
+	if !p.modal && step != 0 && p.hubFocused(s) && !p.paneFilterFocus && p.hubTab == threadTab && threadCardsEnabled(s) {
+		if eff, paged := p.pageFocusedThreadCard(step, s); paged {
+			return eff
+		}
+	}
+	return p.stepHubDirection(step, s)
+}
+
 func (p *Page) stepHubDirection(step int, s page.Snapshot) []page.Effect {
 	if p.modal || step == 0 {
 		return nil
