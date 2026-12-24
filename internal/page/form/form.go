@@ -132,9 +132,6 @@ func keys() []page.Key {
 		{Name: "+", Mode: "normal", Intent: cmd("inc")},
 		{Name: "=", Mode: "normal", Intent: cmd("inc")},
 	}
-	for _, name := range []string{"alt+enter", "shift+enter", "ctrl+j"} {
-		rows = append(rows, page.Key{Name: name, Mode: "insert", Intent: cmd("newline")})
-	}
 	for _, name := range []string{"enter", "space", "i", "a", "A"} {
 		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("act:" + name)})
 	}

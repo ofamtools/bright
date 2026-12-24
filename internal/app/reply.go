@@ -216,8 +216,6 @@ func (a *App) replyKey(k keymap.Key) {
 	switch k.Name {
 	case "esc":
 		a.closeReply()
-	case "alt+enter", "shift+enter", "ctrl+j":
-		a.reply.Type('\n')
 	case "enter", "ctrl+s":
 		if a.ui.pasting {
 			a.reply.Type('\n')

@@ -146,9 +146,6 @@ func pageKeys() []page.Key {
 
 		// Insert mode: Hub composer
 		{Name: "esc", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_stop"}},
-		{Name: "alt+enter", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_newline"}},
-		{Name: "shift+enter", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_newline"}},
-		{Name: "ctrl+j", Mode: "insert", When: "composing", Intent: page.Command{Name: "hub_newline"}},
 		{Name: "enter", Mode: "insert", When: "composing && pasting", Intent: page.Command{Name: "hub_newline"}},
 		{Name: "enter", Mode: "insert", When: "composing && !pasting", Intent: page.Command{Name: "hub_send"}},
 		{Name: "ctrl+s", Mode: "insert", When: "composing && pasting", Intent: page.Command{Name: "hub_newline"}},
@@ -482,6 +479,9 @@ func (p *Page) typeRune(r rune) []page.Effect {
 
 func (p *Page) editOp(op string, s page.Snapshot) []page.Effect {
 	if p.jumping != "" {
+		if op == "newline" {
+			return nil
+		}
 		p.jumpBuf.ApplyReadline(op)
 		return nil
 	}

@@ -119,6 +119,9 @@ func (a *App) applyReadline(op string) {
 		}
 		return
 	}
+	if op == "newline" {
+		return
+	}
 	if buf.ApplyReadline(op) {
 		a.afterInput(buf)
 	}

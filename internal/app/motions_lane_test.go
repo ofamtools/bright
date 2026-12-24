@@ -233,3 +233,43 @@ func TestTasksInsertModeEnterCreatesNewTask(t *testing.T) {
 		t.Fatalf("expected normal mode after esc, got %q", a.ui.majorMode)
 	}
 }
+
+func TestUniversalReadlineNewlineInTasksAndAllTextFields(t *testing.T) {
+	ctx := context.Background()
+	a := newTasksModalTestApp(t, 120, 24, "Line 1")
+	a.ui.page = pageTasks
+	a.tell(pageTasks, tasks.SelectTask(0))
+	renderApp(a)
+
+	// In Tasks outliner insert mode: shift+enter and alt+enter insert newlines via ui.readline,
+	// while plain enter still commits and creates a new task untouched!
+	pressKeys(a, "A", "shift+enter", "a", "alt+enter", "b", "esc")
+	got, err := a.store.Get(ctx, a.ui.cache.tasks[0].Ref())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Line 1\na\nb"; got.TaskBody() != want {
+		t.Fatalf("tasks inline edit body = %q, want %q", got.TaskBody(), want)
+	}
+
+	// Single-line palette filter ignores newline without corrupting the query.
+	pressKeys(a, ":", "a", "shift+enter", "alt+enter", "b")
+	if q := a.ui.overlayBuf.String(); q != "ab" {
+		t.Fatalf("palette single-line buffer = %q, want %q", q, "ab")
+	}
+	pressKeys(a, "esc", "esc")
+
+	// Disabling bind.rl.newline_alt in config disables alt+enter everywhere with zero Go changes.
+	if _, err := a.store.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "bind.rl.newline_alt"}, "enabled", false); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshCacheIfNeeded()
+	pressKeys(a, "A", "alt+enter", "c", "esc")
+	got2, err := a.store.Get(ctx, a.ui.cache.tasks[0].Ref())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Line 1\na\nbc"; got2.TaskBody() != want {
+		t.Fatalf("disabled alt+enter still inserted newline: body = %q, want %q", got2.TaskBody(), want)
+	}
+}

@@ -281,6 +281,8 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				d.rows.Move(1, n)
 			}
 			d.settleViewport(n)
+		case "newline":
+			return nil
 		default:
 			if d.buf.ApplyReadline(in.Op) {
 				d.rows.Reset()

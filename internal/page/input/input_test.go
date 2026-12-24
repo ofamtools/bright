@@ -26,7 +26,7 @@ func open(ask Prompt) (*Page, func(mode string, names ...string) []page.Effect) 
 
 func TestSubmitAndCancelGiveTheText(t *testing.T) {
 	p, press := open(Prompt{Title: "Ask", Text: "one"})
-	press("insert", "alt+enter")
+	p.Do(page.Edit{Op: "newline"}, nil)
 	p.Do(page.Type{Rune: 'x'}, nil)
 	want := []page.Effect{page.Close{}, page.Result{Value: Submitted{"one\nx"}}}
 	if got := press("insert", "enter"); !reflect.DeepEqual(got, want) {

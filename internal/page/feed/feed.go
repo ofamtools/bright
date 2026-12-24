@@ -113,9 +113,6 @@ func feedKeys() []page.Key {
 
 		// Insert-mode prompt composer controls.
 		{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
-		{Name: "alt+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
-		{Name: "shift+enter", Mode: "insert", Intent: page.Command{Name: "newline"}},
-		{Name: "ctrl+j", Mode: "insert", Intent: page.Command{Name: "newline"}},
 		{Name: "enter", Mode: "insert", When: "pasting", Intent: page.Command{Name: "paste_newline"}},
 		{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "submit"}},
 		{Name: "ctrl+s", Mode: "insert", Intent: page.Command{Name: "submit"}},

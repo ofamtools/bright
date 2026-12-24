@@ -46,9 +46,6 @@ func keys() []page.Key {
 			page.Key{Name: "enter", Mode: mode, When: "pasting", Intent: command("space")},
 			page.Key{Name: "enter", Mode: mode, When: "!pasting", Intent: command("submit")})
 	}
-	for _, name := range []string{"alt+enter", "shift+enter", "ctrl+j"} {
-		rows = append(rows, page.Key{Name: name, Mode: "insert", Intent: command("newline")})
-	}
 	for _, name := range strings.Split("iaAICDxuwbe", "") {
 		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: page.Caret{Key: name, Count: 1}})
 	}

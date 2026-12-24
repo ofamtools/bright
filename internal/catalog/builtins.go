@@ -25,7 +25,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.readline", Noun: "ui", Verb: "readline", Tier: "atomic", Mode: "insert",
 			Title: "Readline text edit", ShortLabel: "readline", Description: "Apply an editing operation to the active input.",
 			Params: []ParamSpec{
-				{Name: "operation", Type: "string", Required: true, Enum: []string{"start", "end", "left", "right", "word-left", "word-right", "backspace", "delete", "kill-word", "kill-next", "kill-start", "kill-end", "yank", "transpose", "undo", "previous", "next"}},
+				{Name: "operation", Type: "string", Required: true, Enum: []string{"start", "end", "left", "right", "word-left", "word-right", "backspace", "delete", "kill-word", "kill-next", "kill-start", "kill-end", "yank", "transpose", "undo", "previous", "next", "newline"}},
 			},
 		},
 		// --- Universal Atomic Record & Schema Actions ---

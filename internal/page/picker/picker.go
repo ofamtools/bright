@@ -201,6 +201,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				p.rows.Move(1, n)
 			}
 			p.settleViewport(n)
+		case "newline":
+			return nil
 		default:
 			if p.buf.ApplyReadline(in.Op) {
 				p.rows.Reset()

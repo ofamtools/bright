@@ -225,6 +225,9 @@ func (b *Buffer) ApplyReadline(op string) bool {
 	case "undo":
 		b.Undo()
 		return true
+	case "newline":
+		b.InsertText("\n")
+		return true
 	case "transpose":
 		if len(b.runes) >= 2 && b.cursor > 0 {
 			b.pushUndo()

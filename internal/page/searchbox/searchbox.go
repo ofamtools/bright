@@ -23,6 +23,8 @@ func (b *Box) Do(in page.Search) bool {
 	case in.Op == "clear":
 		b.buf.Clear()
 		return false
+	case in.Op == "newline":
+		return false
 	}
 	return b.buf.ApplyReadline(in.Op)
 }
