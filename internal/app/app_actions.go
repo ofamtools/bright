@@ -1,0 +1,684 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/agents"
+	"bright/internal/page/picker"
+	"bright/internal/page/pipelines"
+	"bright/internal/page/sandbox"
+	"bright/internal/page/show"
+	"bright/internal/page/tasks"
+	"bright/internal/pipeline"
+)
+
+func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
+	if a.hubAction(actionID, staticArgs) {
+		return
+	}
+	rec, ok := a.focusedRecord()
+	a.executeActionForTarget(actionID, staticArgs, rec, ok)
+}
+
+func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any, rec domain.Record, ok bool) {
+	args := map[string]any{}
+	for k, v := range staticArgs {
+		args[k] = v
+	}
+	if ok {
+		spec, hasSpec := a.catalog.Get(actionID)
+		nounMatches := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
+			(spec.Noun == "slack" && rec.Kind == "slack_message")
+		if nounMatches {
+			if _, has := args["id"]; !has {
+				args["id"] = rec.ID
+			}
+			if _, has := args["kind"]; !has {
+				args["kind"] = rec.Kind
+			}
+		}
+	}
+
+	// Interactive prompt forms for actions that benefit from quick text entry
+	switch actionID {
+	case "rule.create_guided":
+		a.openGuidedRulePicker()
+		return
+	case sandbox.BindAction:
+		a.openSandboxBindFlow(domain.FormatValue(args["key"]))
+		return
+	case "record.toggle_mark":
+		if strings.TrimSpace(domain.FormatValue(args["id"])) == "" || ok {
+			a.toggleFocusedMark()
+			return
+		}
+	case "bulk.apply":
+		if strings.TrimSpace(domain.FormatValue(args["operation"])) == "" {
+			a.openBulkActionsPicker()
+			return
+		}
+	case "pane.spawn_shell":
+		_, _ = a.SpawnCompanionPane(false)
+		return
+	case "pane.spawn_editor":
+		_, _ = a.SpawnCompanionPane(true)
+		return
+	case "record.show":
+		viewOverride := domain.FormatValue(args["view"])
+		if k, id := domain.FormatValue(args["kind"]), domain.FormatValue(args["id"]); k != "" && id != "" {
+			a.openRecordShowWithView(domain.Ref{Kind: k, ID: id}, viewOverride)
+			return
+		}
+		if !ok {
+			a.setStatus("No focused record to show", true)
+			return
+		}
+		a.openRecordShowWithView(rec.Ref(), viewOverride)
+		return
+
+	case "view.use":
+		if a.ui.onPage(pageShow) && domain.FormatValue(args["view"]) == "" {
+			a.tell(pageShow, show.PickView())
+			return
+		}
+
+	case "relation.add":
+		if !ok {
+			a.setStatus("No focused record to relate", true)
+			return
+		}
+		a.openRelatePicker(rec)
+		return
+
+	case "record.restore":
+		if rec, ok := a.focusedRecord(); ok && rec.BoolProp("archived") {
+			a.runAction("record.restore", map[string]any{"kind": rec.Kind, "id": rec.ID})
+			return
+		}
+		a.openRestorePicker()
+		return
+
+	case "record.set":
+		if !ok {
+			a.pickRecord()
+			return
+		}
+		a.openTailoredRecordEditor(rec)
+		return
+
+	case "tag.set":
+		if !ok {
+			a.setStatus("No focused record to tag", true)
+			return
+		}
+		a.openTagMultiPicker(rec)
+		return
+
+	case "project.assign":
+		if !ok {
+			a.setStatus("No focused record to assign to projects", true)
+			return
+		}
+		a.openProjectAssignPicker(rec)
+		return
+
+	case "project.capture":
+		if !ok {
+			a.setStatus("No focused record to add to project", true)
+			return
+		}
+		a.openAddToProjectModal(rec)
+		return
+
+	case "project.add_dir":
+		if ok && rec.Kind == "project" {
+			a.actionForm(actionID, map[string]any{"id": rec.ID})
+			return
+		}
+		if pid := a.activeProjectID(); pid != "" {
+			a.actionForm(actionID, map[string]any{"id": pid})
+			return
+		}
+
+	case "project.add_context":
+		if ok && rec.Kind == "project" {
+			a.actionForm(actionID, map[string]any{"id": rec.ID})
+			return
+		}
+		if pid := a.activeProjectID(); pid != "" {
+			a.actionForm(actionID, map[string]any{"id": pid})
+			return
+		}
+
+	case "project.context":
+		pid := domain.FormatValue(args["id"])
+		if pid == "" && ok && rec.Kind == "project" {
+			pid = rec.ID
+		}
+		if pid == "" {
+			pid = a.activeProjectID()
+		}
+		if pid != "" {
+			a.openRecordShow(domain.Ref{Kind: "project", ID: pid})
+			return
+		}
+		a.openProjectFilterPicker()
+		return
+
+	case "task.assign":
+		if !ok {
+			a.setStatus("No focused record to assign to tasks", true)
+			return
+		}
+		a.openTaskAssignPicker(rec)
+		return
+
+	case "project.items":
+		if !ok || rec.Kind != "project" {
+			a.openProjectFilterPicker()
+			return
+		}
+		a.ui.activeProjectFilter = rec.ID
+		a.reloadCache()
+		a.ui.page = pageTasks
+		icon, _, _ := a.projectVisual(rec, a.ui.cache.palette)
+		a.setStatus("Scoped to "+icon+" "+rec.Title()+" (g @ to clear)", false)
+		return
+
+	case "context.attach":
+		a.openContextAttachPicker(rec, ok)
+		return
+
+	case "tag.records":
+		if !ok || rec.Kind != "tag" {
+			a.openTagFilterPicker()
+			return
+		}
+		name := rec.StringProp("name")
+		if name == "" {
+			name = rec.Title()
+		}
+		a.ui.activeTagFilter = name
+		a.reloadCache()
+		a.ui.page = pageTasks
+		a.setStatus("Filtered by #"+name+" (g # to clear)", false)
+		return
+
+	case "tag.run_action":
+		if !ok || rec.Kind != "tag" {
+			a.setStatus("Focus a tag record to run tag actions", true)
+			return
+		}
+		a.openTagRunActionPicker(rec)
+		return
+
+	case "record.create":
+		kind := "task"
+		if f, _ := a.hostedFacts(); f.NewKind != "" {
+			kind = f.NewKind
+		} else if a.ui.page == pageAgents {
+			a.openSpawnDialog()
+			return
+		} else if a.ui.page == pagePipelines {
+			a.tellShown(pipelines.AddStep())
+			return
+		}
+		a.createForm(kind)
+		return
+	case "pane.pick_layout":
+		if l := domain.FormatValue(args["layout"]); l != "" {
+			a.ui.muxLayout = l
+			a.tell(pageAgents, agents.Unzoom())
+			a.runAction("record.set", map[string]any{"kind": "setting", "id": "mux.layout", "key": "value", "value": l})
+			a.setStatus("Mux layout -> "+l, false)
+			return
+		}
+		a.openLayoutPicker()
+		return
+	case "pane.pick":
+		if id := domain.FormatValue(args["id"]); id != "" {
+			a.jumpToPane(id)
+			return
+		}
+		a.openLivePanePicker()
+		return
+	case "command.pick":
+		a.openStarredCommandsPicker()
+		return
+	case "record.copy":
+		if !ok {
+			a.setStatus("Nothing focused to copy", false)
+			return
+		}
+		cloned := rec.Clone()
+		a.ui.yankRec = &cloned
+		a.ui.yankText = dispatch.RecordCopyText(rec)
+		a.runAction("record.copy", map[string]any{"kind": rec.Kind, "id": rec.ID})
+		return
+	case "record.paste":
+		// On Feed, `p` pastes yanked or clipboard text directly into the composer buffer.
+		if a.ui.page == pageFeed {
+			txt := a.ui.yankText
+			if txt == "" {
+				txt = dispatch.ReadClipboard()
+			}
+			if strings.TrimSpace(txt) == "" {
+				a.setStatus("Nothing copied (use yy to copy first)", false)
+				return
+			}
+			a.composer.Insert(txt)
+			a.saveComposerDraft()
+			a.setStatus("Pasted into Feed composer", false)
+			return
+		}
+		// Paste yanked record (cloning below the focused task when pasting a task).
+		if a.ui.yankRec != nil && a.ui.yankRec.Kind != "pane" && a.ui.yankRec.Kind != "turn" {
+			callArgs := map[string]any{
+				"kind": a.ui.yankRec.Kind,
+				"id":   a.ui.yankRec.ID,
+			}
+			if a.ui.yankRec.Kind == "task" && ok && rec.Kind == "task" {
+				callArgs["afterId"] = rec.ID
+			}
+			res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
+			if err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+			a.reloadCache()
+			if pasted, okP := res.Data.(domain.Record); okP && pasted.Kind == "task" {
+				if td := a.activeTodayFilterDate(); td != "" {
+					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
+						"todayDate":    td,
+						"todayHistory": []string{td},
+					})
+					a.reloadCache()
+				}
+				if a.tasksModalOpen() {
+					a.tellModal(overlayTasks, page.Show{Record: pasted})
+				} else {
+					a.tell(pageTasks, page.Show{Record: pasted})
+				}
+			}
+			a.setStatus(res.Message, false)
+			return
+		}
+		// Fallback: paste yanked text or OS clipboard text as a new task when on Tasks.
+		txt := strings.TrimSpace(a.ui.yankText)
+		if txt == "" {
+			txt = strings.TrimSpace(dispatch.ReadClipboard())
+		}
+		if txt != "" && (a.ui.page == pageTasks || a.tasksModalOpen()) {
+			callArgs := map[string]any{"kind": "task", "text": txt}
+			if ok && rec.Kind == "task" {
+				callArgs["afterId"] = rec.ID
+			}
+			if activeProj := a.activeProjectID(); activeProj != "" {
+				callArgs["projectId"] = activeProj
+			}
+			res, err := a.dispatcher.Execute(context.Background(), "record.paste", callArgs)
+			if err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+			a.reloadCache()
+			if pasted, okP := res.Data.(domain.Record); okP {
+				if td := a.activeTodayFilterDate(); td != "" {
+					_, _ = a.store.Patch(context.Background(), pasted.Ref(), map[string]any{
+						"todayDate":    td,
+						"todayHistory": []string{td},
+					})
+					a.reloadCache()
+				}
+				if a.tasksModalOpen() {
+					a.tellModal(overlayTasks, page.Show{Record: pasted})
+				} else {
+					a.tell(pageTasks, page.Show{Record: pasted})
+				}
+			}
+			a.setStatus(res.Message, false)
+			return
+		}
+		a.setStatus("Nothing copied (use yy to copy first)", false)
+		return
+	case "command.run":
+		id := strings.TrimSpace(domain.FormatValue(args["id"]))
+		if id == "" && ok && rec.Kind == "command" {
+			id = rec.ID
+		}
+		if id != "" {
+			callArgs := map[string]any{"id": id}
+			if cwd := strings.TrimSpace(domain.FormatValue(args["cwd"])); cwd != "" {
+				callArgs["cwd"] = cwd
+			}
+			if tid := strings.TrimSpace(domain.FormatValue(args["taskId"])); tid != "" {
+				callArgs["taskId"] = tid
+			}
+			if pid := strings.TrimSpace(domain.FormatValue(args["parentId"])); pid != "" {
+				callArgs["parentId"] = pid
+			}
+			label := id
+			if ok && rec.Kind == "command" && rec.ID == id {
+				label = rec.Title()
+			}
+			a.launchAndFocusShellPane("command.run", callArgs, label)
+			return
+		}
+	case "ui.theme.pick":
+		if th := domain.FormatValue(args["theme"]); th != "" {
+			a.runAction("ui.theme.pick", map[string]any{"theme": th})
+			return
+		}
+		a.openThemePicker()
+		return
+	case "ui.page.pick":
+		if pg := domain.FormatValue(args["page"]); pg != "" {
+			a.runAction("ui.page.goto", map[string]any{"page": pg})
+			return
+		}
+		a.openPageJumpPicker()
+		return
+	case "task.pick_status":
+		if !ok || rec.Kind != "task" {
+			a.setStatus("Focus a task to pick its status", true)
+			return
+		}
+		if st := domain.FormatValue(args["status"]); st != "" {
+			a.runAction("task.pick_status", map[string]any{"id": rec.ID, "status": st})
+			return
+		}
+		a.openTaskStatusPicker(rec)
+		return
+	case "task.pick_priority":
+		if !ok || rec.Kind != "task" {
+			a.setStatus("Focus a task to pick its priority", true)
+			return
+		}
+		if pr := domain.FormatValue(args["priority"]); pr != "" {
+			a.runAction("task.pick_priority", map[string]any{"id": rec.ID, "priority": pr})
+			return
+		}
+		a.openTaskPriorityPicker(rec)
+		return
+	case "pomodoro.pick":
+		if st := domain.FormatValue(args["state"]); st != "" {
+			a.runAction("pomodoro.pick", args)
+			return
+		}
+		a.openPomodoroPicker()
+		return
+	case "task.indent", "task.outdent":
+		if a.ui.dots.HasFocus() && rec.Ref() != a.ui.dots.Owner() {
+			a.runAction(actionID, args)
+			return
+		}
+		outdent := actionID == "task.outdent"
+		switch {
+		case a.tasksModalOpen():
+			a.tellModal(overlayTasks, tasks.Indent(outdent))
+		case a.ui.page == pageTasks:
+			a.tell(pageTasks, tasks.Indent(outdent))
+		case ok && rec.Kind == "task":
+			a.runAction(actionID, map[string]any{"id": rec.ID})
+			a.refreshCacheIfNeeded()
+			a.tell(pageTasks, page.Show{Record: rec})
+		}
+		return
+
+	case "pipeline.attach_step":
+		selPipe, found := a.selectedPipeline()
+		if !found {
+			a.setStatus("No pipelines available", true)
+			return
+		}
+		a.openAttachStepPicker(selPipe)
+		return
+	case "pipeline.detach_step":
+		if pipeID := a.pipelineChoice("pipeline"); pipeID != "" && ok && rec.Kind == "step" {
+			a.runAction("pipeline.detach_step", map[string]any{"pipelineId": pipeID, "stepId": rec.ID})
+		}
+		return
+	case "pipeline.pick":
+		if id := domain.FormatValue(args["id"]); id != "" {
+			for i, pl := range a.ui.cache.pipelines {
+				if pl.ID == id {
+					a.openHostedPage(pagePipelines, pipelines.Switch(i))
+					a.setStatus("Pipeline -> "+pl.Title(), false)
+					return
+				}
+			}
+		}
+		a.openPipelineJumpPicker()
+		return
+	case "noun.define":
+		a.actionForm(actionID, nil)
+		return
+	case "link.attach_task":
+		if ok && rec.Kind == "link" {
+			a.openPicker("Attach to task", "Choose task (or type new task title to create & assign)", a.taskPickerItems(false), func(it picker.Item) { a.runAction(actionID, map[string]any{"id": rec.ID, "taskId": it.ID}) })
+			a.enablePickerCreate("task")
+			return
+		}
+	case "pane.spawn":
+		a.openSpawnDialog()
+		return
+
+	case "pane.run_shell":
+		if strings.TrimSpace(domain.FormatValue(args["command"])) == "" {
+			a.openRunShellDialog()
+			return
+		}
+	case "shell.run":
+		if strings.TrimSpace(domain.FormatValue(args["command"])) == "" {
+			a.openShellRunnerDialog()
+			return
+		}
+
+	case "pane.copy_mode":
+		pid := strings.TrimSpace(domain.FormatValue(args["id"]))
+		a.openCopyMode(pid, a.ui.majorMode == "terminal", a.ui.overlay == overlayCard)
+		return
+
+	case "page.open":
+		pid := strings.TrimSpace(domain.FormatValue(args["id"]))
+		if pid == "" && ok && rec.Kind == "page" {
+			pid = rec.ID
+		}
+		if pid != "" {
+			a.openCustomPage(pid)
+			return
+		}
+		a.openCustomPagesPicker()
+		return
+
+	case "web.open":
+		a.openWebUI()
+		return
+
+	case "app.send":
+		if hasAppSendInput(args) {
+			a.runAction("app.send", args)
+			return
+		}
+		a.openInputDialog("Send Keystrokes", "Key sequence (e.g. g 3, j j enter, ctrl+k, esc)", "", func(val string) {
+			if strings.TrimSpace(val) == "" {
+				return
+			}
+			a.runAction("app.send", map[string]any{"keys": val})
+		})
+		return
+
+	case "pane.send":
+		if !ok {
+			return
+		}
+		a.openInputDialog("Prompt Pane "+rec.Title(), "Enter prompt to send to live PTY", "", func(val string) {
+			if strings.TrimSpace(val) == "" {
+				return
+			}
+			a.runAction("pane.send", map[string]any{"id": rec.ID, "text": val})
+		})
+		return
+
+	case "pane.assign_task":
+		if !ok || rec.Kind != "pane" {
+			return
+		}
+		a.openPicker("Assign Task to "+rec.Title(), "Fuzzy search tasks (or type new task title to create & assign)", a.taskPickerItems(false), func(it picker.Item) {
+			a.runAction("pane.assign_task", map[string]any{"id": rec.ID, "taskId": it.ID})
+		})
+		a.enablePickerCreate("task")
+		return
+
+	case "turn.reply":
+		if domain.FormatValue(args["text"]) == "" && ok && rec.Kind == "turn" {
+			a.startReply(rec)
+			return
+		}
+
+	case "question.answer":
+		if !ok || rec.Kind != "question" {
+			return
+		}
+		a.answerQuestion(rec)
+		return
+	case "task.add_subtask":
+		if !ok || rec.Kind != "task" {
+			return
+		}
+		a.openInputDialog("Add Subtask under "+rec.Title(), "Enter subtask title", "", func(val string) {
+			if strings.TrimSpace(val) == "" {
+				return
+			}
+			callArgs := map[string]any{"id": rec.ID, "title": val}
+			if td := a.activeTodayFilterDate(); td != "" {
+				callArgs["todayDate"] = td
+			}
+			a.runAction("task.add_subtask", callArgs)
+		})
+		return
+
+	case "task.run_pipeline":
+		if !ok || rec.Kind != "task" {
+			return
+		}
+		pipes := a.ui.cache.pipelines
+		items := make([]picker.Item, 0, len(pipes))
+		for _, p := range pipes {
+			steps := pipeline.LoadSteps(context.Background(), a.store, p)
+			items = append(items, picker.Item{
+				ID:     p.ID,
+				Label:  p.Title(),
+				Badge:  fmt.Sprintf("%d steps", len(steps)),
+				Detail: truncateTitle(p.StringProp("description"), 56),
+				Color:  "cyan",
+			})
+		}
+		taskID := rec.ID
+		taskTitle := rec.Title()
+		a.openPicker("Run Pipeline on "+truncateTitle(taskTitle, 32), "Fuzzy search reusable pipelines (or type new name to create & run)", items, func(chosen picker.Item) {
+			a.pipeline.RunAsyncForTask(chosen.ID, taskID)
+			if !a.stayOnTasksOnSpawn() {
+				a.ui.page = pagePipelines
+				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28), false)
+			} else {
+				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28)+" (g 5 Pipelines)", false)
+			}
+		})
+		a.enablePickerCreate("pipeline")
+		return
+
+	case "pipeline.run":
+		if id, ok := args["id"].(string); ok && id != "" {
+			taskID, _ := args["taskId"].(string)
+			a.pipeline.RunAsyncForTask(id, taskID)
+			a.setStatus("Started pipeline "+id+" asynchronously", false)
+			return
+		}
+
+	case "pipeline.advance", "pipeline.cancel", "pipeline.open_pane":
+		if _, hasRun := args["runId"]; !hasRun {
+			if runID := a.pipelineChoice("run"); runID != "" {
+				if args == nil {
+					args = map[string]any{}
+				}
+				args["runId"] = runID
+			}
+		}
+		if actionID == "pipeline.open_pane" {
+			res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+			if err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+			if data, ok := res.Data.(map[string]any); ok {
+				if pid, ok := data["paneId"].(string); ok && pid != "" {
+					a.tell(pageAgents, agents.Jump(pid))
+				}
+			}
+			a.ui.page = pageAgents
+			a.setStatus(res.Message, false)
+			return
+		}
+	}
+
+	if sp, ok := a.catalog.Get(actionID); ok && needsInput(sp, args) {
+		a.actionForm(actionID, args)
+		return
+	}
+	a.confirmOrRunAction(actionID, args)
+}
+
+func (a *App) runAction(actionID string, args map[string]any) error {
+	if handled, err := a.HandleSafePaneArchive(actionID, args); handled {
+		return err
+	}
+	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+	if err != nil {
+		a.setStatus(err.Error(), true)
+		return err
+	}
+	if actionID == "record.delete" || actionID == "pane.stop" {
+		if id, ok := args["id"].(string); ok && id == a.composer.Target() {
+			a.composer.SetTarget("")
+		}
+		a.tell(pageAgents, agents.Pane(clampIdx(a.agentPane(), len(a.mux.List()))))
+	}
+	if res.Message != "" {
+		a.setStatus(res.Message, false)
+	}
+	if res.UIEffect == "focus_agents" {
+		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "pane" && rec.ID != "" {
+			a.tell(pageAgents, agents.Jump(rec.ID))
+		}
+		if a.stayOnTasksOnSpawn() {
+			if res.Message != "" {
+				a.setStatus(res.Message+" (g 3 Agents)", false)
+			}
+		} else {
+			a.ui.page = pageAgents
+		}
+	} else if res.UIEffect == "rule.create_guided" {
+		a.openGuidedRulePicker()
+	} else if res.UIEffect == "bulk.apply" {
+		a.openBulkActionsPicker()
+	} else if res.UIEffect == "pane.spawn_shell" {
+		_, _ = a.SpawnCompanionPane(false)
+	} else if res.UIEffect == "pane.spawn_editor" {
+		_, _ = a.SpawnCompanionPane(true)
+	} else if res.UIEffect == "ui.sandbox.open" {
+		a.openSandboxPage()
+	} else if res.UIEffect == "page.open" {
+		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "page" && rec.ID != "" {
+			a.openCustomPage(rec.ID)
+		} else {
+			a.openCustomPagesPicker()
+		}
+	}
+	return nil
+}

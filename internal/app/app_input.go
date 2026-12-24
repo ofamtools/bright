@@ -1,0 +1,403 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"strings"
+
+	"bright/internal/keymap"
+	"bright/internal/mux"
+	"bright/internal/page"
+	"bright/internal/page/agents"
+	"bright/internal/page/feed"
+)
+
+func (a *App) handleKey(k keymap.Key) {
+	a.refreshCacheIfNeeded()
+	a.settleReply()
+	if a.handleSandboxKey(k) {
+		return
+	}
+	if k.IsMouse() {
+		a.handleMouse(k)
+		return
+	}
+	if a.strayKey(k) {
+		return
+	}
+	a.syncFocusedDots()
+
+	// Global clipboard paste/attachment capture across live panes, insert textboxes, and normal mode.
+	if a.handleClipboardAttach(k) {
+		return
+	}
+
+	// 1. Live PTY passthrough mode (with universal ctrl+a leader mirroring outside keys!)
+	if a.ui.majorMode == "terminal" {
+		a.handleTerminalKey(k)
+		return
+	}
+
+	// Track bracketed paste boundaries so pasted newlines never accidentally submit!
+	if k.Name == "paste_start" {
+		a.ui.pasting = true
+		return
+	}
+	if k.Name == "paste_end" {
+		a.ui.pasting = false
+		if a.ui.page == pageFeed && a.ui.majorMode == "insert" {
+			a.saveComposerDraft()
+		}
+		return
+	}
+
+	if a.prototypeLive() {
+		a.handlePrototypeKey(k)
+		return
+	}
+
+	if !a.dialogOpen() && a.modalKey(k.Name, "normal") {
+		return
+	}
+	switch a.ui.overlay {
+	case overlayCopyMode:
+		a.handleCopyModeKey(k)
+		return
+	case overlayAbout:
+		a.handleAboutModalKey(k)
+		return
+	}
+
+	mode := a.inputMode()
+	if mode != "normal" {
+		if k.Name == "esc" {
+			cancel := mode == "picker" && (a.ui.vimCount > 0 || a.keymap.Pending() != "")
+			a.resetPrefixes()
+			if cancel {
+				return
+			}
+		} else if a.resolveKey(k) {
+			return
+		}
+		if a.replyFocused() {
+			a.replyKey(k)
+			return
+		}
+		if mode == "insert" && k.Rune != 0 {
+			if buf := a.inputBuffer(); buf != nil {
+				// Only pass literal text. A disabled binding must stay disabled.
+				buf.HandleReadline(keymap.Key{Rune: k.Rune})
+				a.afterInput(buf)
+			} else {
+				a.pageType(k.Rune)
+			}
+			return
+		}
+	}
+	// 2. Overlay input mode
+	if a.ui.overlay != overlayNone {
+		a.handleOverlayKey(k)
+		return
+	}
+
+	// 3. Inline search filter mode (full GNU Readline editing)
+	if a.ui.searchEditing {
+		switch k.Name {
+		case "esc":
+			a.ui.searchEditing = false
+			a.clearSearch()
+		case "enter":
+			if a.ui.pasting {
+				a.pasteSearch(" ")
+			} else {
+				a.ui.searchEditing = false
+			}
+		}
+		return
+	}
+
+	// 4. Inline text editing inside a hosted page
+	if mode == "insert" && a.pageEditing() {
+		a.pageKey(k.Name, mode)
+		return
+	}
+	// 6. Normal mode Vim motions + data-driven keymap resolver
+	a.handleNormalKey(k)
+}
+
+func (a *App) handleTerminalKey(k keymap.Key) {
+	var pane mux.PaneInfo
+	found := false
+	if a.ui.activeTermPaneID != "" && a.mux != nil {
+		if p, ok := a.mux.Get(a.ui.activeTermPaneID); ok {
+			pane = a.enrichPaneInfo(p)
+			found = true
+		}
+	}
+	if !found && a.mux != nil {
+		panes := a.visibleWorkspacePanes()
+		if len(panes) == 0 {
+			panes = a.mux.List()
+		}
+		if len(panes) > 0 {
+			pane = a.enrichPaneInfo(panes[clampIdx(a.agentPane(), len(panes))])
+			found = true
+		}
+	}
+	if !found || pane.Status == "exited" {
+		a.ui.detachTerminal()
+		a.reconcileExitedPanes()
+		return
+	}
+
+	if a.ui.leaderPending {
+		a.ui.leaderPending = false
+		switch k.Name {
+		case "d", "esc":
+			a.ui.majorMode = "normal"
+			a.ui.activeTermPaneID = ""
+			a.resetPrefixes()
+			a.setStatus("Detached from "+pane.Title, false)
+			return
+		case "z":
+			// Live pane zoom/unzoom toggle (`ctrl+a z`) stays attached in live terminal mode!
+			if a.ui.overlay == overlayCard {
+				a.tellModal(overlayCard, feed.Zoom())
+				a.setStatus(fmt.Sprintf("Live modal zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.cardModalZoomed()), false)
+			} else {
+				a.setStatus(fmt.Sprintf("Live pane zoom=%v (ctrl+a z toggle · ctrl+a d detach)", a.toggleAgentsZoom()), false)
+			}
+			return
+		case "[":
+			// Enter tmux/Vim terminal copy mode from live PTY (returns to live PTY on exit).
+			a.openCopyMode(pane.ID, true, a.ui.overlay == overlayCard)
+			return
+		case "ctrl+a":
+			_ = a.mux.Write(pane.ID, []byte{0x01})
+			return
+		default:
+			// Universal leader fallthrough: evaluate key as if in outside normal mode!
+			a.ui.majorMode = "normal"
+			a.ui.activeTermPaneID = ""
+			a.handleNormalKey(k)
+			if a.ui.page == pageAgents && a.ui.overlay == overlayNone {
+				// Stay detached if user switched page/opened overlay; otherwise stay normal or let them reattach.
+			}
+			return
+		}
+	}
+
+	if k.Name == "ctrl+a" {
+		a.ui.leaderPending = true
+		return
+	}
+	if a.matchesDirectLiveDetach(k.Name) {
+		a.ui.detachTerminal()
+		a.resetPrefixes()
+		a.setStatus("Detached from "+pane.Title, false)
+		return
+	}
+	if len(k.Raw) > 0 {
+		_ = a.mux.Write(pane.ID, k.Raw)
+	}
+	a.trackLiveTerminalTurnInput(pane, k)
+}
+
+// matchesDirectLiveDetach checks whether keyName matches any enabled single-key
+// (non-chord) `pane.detach` binding in `minor.pane.live` (e.g., default `f14`, or
+// any custom key rebound by the owner).
+func (a *App) matchesDirectLiveDetach(keyName string) bool {
+	if keyName == "" || strings.Contains(keyName, " ") {
+		return false
+	}
+	facts := a.baseFacts()
+	for _, b := range a.keymap.ActiveBindings(facts) {
+		if b.Mode == "minor.pane.live" && b.Action == "pane.detach" && !strings.Contains(b.Key, " ") && b.Key == keyName {
+			return true
+		}
+	}
+	return false
+}
+
+// trackLiveTerminalTurnInput mirrors submitted prompts/commands typed directly
+// inside a live PTY into Feed turn records so Feed stays live even when the user
+// interacts directly with the terminal instead of the Feed composer.
+func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
+	if a.store == nil || pane.ID == "" {
+		return
+	}
+	if a.ui.termInputBuf == nil {
+		a.ui.termInputBuf = map[string][]rune{}
+	}
+	buf := a.ui.termInputBuf[pane.ID]
+	switch k.Name {
+	case "enter":
+		submitted := strings.TrimSpace(string(buf))
+		delete(a.ui.termInputBuf, pane.ID)
+		if len([]rune(submitted)) < 2 {
+			return
+		}
+		props := map[string]any{
+			"title":   truncateTitle(submitted, 64),
+			"prompt":  submitted,
+			"status":  "working",
+			"harness": cmp.Or(pane.Harness, "shell"),
+			"paneId":  pane.ID,
+			"unread":  true,
+		}
+		if pane.TaskID != "" {
+			props["taskId"] = pane.TaskID
+		}
+		if tr, err := a.store.Create(context.Background(), "turn", "", props); err == nil {
+			a.tell(pageFeed, feed.ResetPaneTurn(pane.ID))
+			if a.ui.overlay == overlayCard {
+				a.tellModal(overlayCard, feed.UpdateModalTurn(tr.ID))
+			}
+		}
+		return
+	case "backspace":
+		if len(buf) > 0 {
+			a.ui.termInputBuf[pane.ID] = buf[:len(buf)-1]
+		}
+		return
+	case "ctrl+u", "ctrl+c", "esc":
+		delete(a.ui.termInputBuf, pane.ID)
+		return
+	case "ctrl+w":
+		for len(buf) > 0 && (buf[len(buf)-1] == ' ' || buf[len(buf)-1] == '\t') {
+			buf = buf[:len(buf)-1]
+		}
+		for len(buf) > 0 && buf[len(buf)-1] != ' ' && buf[len(buf)-1] != '\t' {
+			buf = buf[:len(buf)-1]
+		}
+		a.ui.termInputBuf[pane.ID] = buf
+		return
+	}
+	if k.Rune != 0 && !strings.HasPrefix(k.Name, "ctrl+") && !strings.HasPrefix(k.Name, "alt+") {
+		a.ui.termInputBuf[pane.ID] = append(buf, k.Rune)
+		return
+	}
+	if len(k.Raw) > 0 && k.Raw[0] >= 0x20 && !strings.ContainsRune(string(k.Raw), '\x1b') {
+		for _, r := range string(k.Raw) {
+			if r >= 0x20 && r != 0x7f {
+				buf = append(buf, r)
+			}
+		}
+		a.ui.termInputBuf[pane.ID] = buf
+	}
+}
+
+func (a *App) handleNormalKey(k keymap.Key) {
+	if a.keymap.Pending() == "" && a.hosted.keysFirst(a.ui.page) && a.pageKey(k.Name, "normal") {
+		return
+	}
+	// Esc clears any in-progress count, window prefix, or chord prefix first;
+	// if none were pending, it clears an active page-local `/` search filter.
+	if k.Name == "esc" {
+		hadPrefix := a.ui.vimCount > 0 || a.ui.winPrefixPending || a.keymap.Pending() != ""
+		a.resetPrefixes()
+		if !hadPrefix && a.ui.dots.HasFocus() {
+			a.ui.dots.ClearFocus()
+			a.setStatus("Cleared dot focus", false)
+			return
+		}
+		if !hadPrefix && a.searchBox().Text != "" {
+			a.clearSearch()
+			a.setStatus("Cleared filter", false)
+		} else if f, _ := a.hostedFacts(); !hadPrefix && (f.Extra["hubFocus"] == "true" || f.Extra["dockFocus"] == "true") {
+			a.tellShown(page.Command{Name: "esc"})
+		}
+		return
+	}
+
+	// Vim window switching: ctrl+w w / ctrl+w h/j/k/l cycles Main <-> Split / Dock / Sidebars.
+	if a.ui.winPrefixPending {
+		a.ui.winPrefixPending = false
+		switch k.Name {
+		case "w", "ctrl+w":
+			if a.ui.page == pageTasks {
+				f, _ := a.hostedFacts()
+				if f.Extra["dockFocus"] == "true" {
+					a.tellShown(page.Window{Step: -1, Vertical: true})
+					return
+				}
+				if f.Extra["hubFocus"] != "true" && f.Extra["split"] == "true" {
+					a.tellShown(page.Window{Step: 1})
+					return
+				}
+				a.tellShown(page.Window{Step: -1})
+			}
+			if a.ui.page == pageAgents {
+				side := agents.Terminals()
+				if a.agentTerminalsFocused() {
+					side = agents.Sidebar()
+				}
+				a.tell(pageAgents, side)
+			}
+			a.setStatus(a.focusPaneLabel(), false)
+			return
+		case "h", "left":
+			a.tellShown(page.Window{Step: -1})
+			return
+		case "l", "right":
+			a.tellShown(page.Window{Step: 1})
+			return
+		case "j", "down":
+			a.tellShown(page.Window{Step: 1, Vertical: true})
+			return
+		case "k", "up":
+			a.tellShown(page.Window{Step: -1, Vertical: true})
+			return
+		}
+		return
+	}
+	if k.Name == "ctrl+w" {
+		a.ui.vimCount = 0
+		a.ui.winPrefixPending = true
+		return
+	}
+	if k.Name == "backtab" && a.ui.page == pageTasks && a.tasksFacts().Extra["hubFocus"] != "true" && a.tasksFacts().Extra["dockFocus"] != "true" && a.pageKey(k.Name, "normal") {
+		return
+	}
+
+	if a.keymap.Pending() == "" {
+		if k.Name == "enter" && a.ui.dots.HasFocus() {
+			a.resolveKey(k)
+			return
+		}
+
+		if a.pageKey(k.Name, "normal") {
+			return
+		}
+
+		switch k.Name {
+		case "w":
+			a.moveCursor(a.takeVimCount(1) * 3)
+			return
+		case "b":
+			a.moveCursor(-a.takeVimCount(1) * 3)
+			return
+		case "tab":
+			a.ui.vimCount = 0
+			if a.ui.page == pageAgents {
+				a.moveCursor(1)
+			}
+			return
+		case "backspace", "ctrl+o", "alt+o", "ctrl+shift+o":
+			a.ui.vimCount = 0
+			if k.Name != "backspace" {
+				a.navBack()
+				return
+			}
+		case "alt+i", "ctrl+shift+i":
+			a.ui.vimCount = 0
+			a.navForward()
+			return
+		case "enter":
+			a.ui.vimCount = 0
+		}
+	}
+
+	a.resolveKey(k)
+}

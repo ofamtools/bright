@@ -1,8 +1,11 @@
 package archtest
 
 import (
+	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"bright/internal/catalog"
@@ -161,6 +164,89 @@ func TestExclusiveFocusColor(t *testing.T) {
 	for _, token := range []string{"amber", "emerald", "cyan", "rose", "blue", "magenta", "pink", "violet", "running", "done", "open", "queued", "review", "failed"} {
 		if pal.SemanticColor(token) == pal.Focus {
 			t.Errorf("semantic color %q collides with exclusive Focus color %v", token, pal.Focus)
+		}
+	}
+}
+
+const maxGodFileLines = 1000
+
+// godFileCeilings records pre-existing non-test files >= 1,000 lines that are
+// scheduled for incremental splitting. Ceilings are strict ratchets (0 slack):
+// files may never grow past their ceiling, and once a file drops below 1,000
+// lines it must be removed from this map.
+var godFileCeilings = map[string]int{
+	"internal/store/seed.go":            3447,
+	"internal/catalog/builtins.go":      2377,
+	"internal/store/store.go":           1449,
+	"internal/domain/provider_usage.go": 1403,
+	"internal/vt/terminal.go":           1272,
+}
+
+// TestNoGodFiles enforces that every non-test Go file under cmd/ and internal/
+// stays strictly under 1,000 lines, with a zero-slack shrinking ceiling for the
+// few pre-existing files not yet split.
+func TestNoGodFiles(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	root := filepath.Clean(filepath.Join(wd, "..", ".."))
+	seen := make(map[string]bool, len(godFileCeilings))
+
+	for _, dir := range []string{"cmd", "internal"} {
+		base := filepath.Join(root, dir)
+		if _, err := os.Stat(base); err != nil {
+			continue
+		}
+		err := filepath.WalkDir(base, func(path string, d fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if d.IsDir() {
+				name := d.Name()
+				if strings.HasPrefix(name, ".") || name == "vendor" || name == "testdata" {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			rel, err := filepath.Rel(root, path)
+			if err != nil {
+				return err
+			}
+			rel = filepath.ToSlash(rel)
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			lines := bytes.Count(raw, []byte("\n"))
+			if len(raw) > 0 && raw[len(raw)-1] != '\n' {
+				lines++
+			}
+			if ceiling, listed := godFileCeilings[rel]; listed {
+				seen[rel] = true
+				if lines > ceiling {
+					t.Errorf("%s has %d lines, exceeding grandfathered ceiling %d (ratchet never grows)", rel, lines, ceiling)
+				} else if lines < maxGodFileLines {
+					t.Errorf("%s is now %d lines (< %d) — remove it from godFileCeilings", rel, lines, maxGodFileLines)
+				}
+				return nil
+			}
+			if lines >= maxGodFileLines {
+				t.Errorf("%s has %d lines (must be < %d)", rel, lines, maxGodFileLines)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walk %s: %v", dir, err)
+		}
+	}
+
+	for rel := range godFileCeilings {
+		if !seen[rel] {
+			t.Errorf("stale godFileCeilings entry %s (file no longer exists — remove it)", rel)
 		}
 	}
 }

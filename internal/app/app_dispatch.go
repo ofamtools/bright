@@ -1,0 +1,408 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/agents"
+	"bright/internal/page/feed"
+	"bright/internal/page/sandbox"
+	"bright/internal/page/tasks"
+)
+
+func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
+	switch actionID {
+	case "dot.next", "dot.prev":
+		if a.dotStyle() == domain.DotStyleOff {
+			return dispatch.Result{Message: "Dots hidden · g D to change style"}, true, nil
+		}
+		if err := a.ui.dots.Error(); err != "" {
+			return dispatch.Result{}, true, fmt.Errorf("dots unavailable: %s", err)
+		}
+		if a.ui.dots.IsLoading() {
+			return dispatch.Result{Message: "Loading linked dots…"}, true, nil
+		}
+		delta := 1
+		if actionID == "dot.prev" {
+			delta = -1
+		}
+		if !a.ui.dots.Step(delta) {
+			rec, _ := a.focusedRecord()
+			return dispatch.Result{Message: "No linked dots on " + rec.Title()}, true, nil
+		}
+		a.setStatus("", false)
+		return dispatch.Result{}, true, nil
+	case "dot.clear":
+		a.ui.dots.ClearFocus()
+		return dispatch.Result{Message: "Cleared dot focus"}, true, nil
+	case "dot.open":
+		ref := domain.Ref{Kind: domain.FormatValue(args["kind"]), ID: domain.FormatValue(args["id"])}
+		if ref == (domain.Ref{}) {
+			dot, ok := a.ui.dots.Focused()
+			if !ok {
+				return dispatch.Result{Message: "No focused dot"}, true, nil
+			}
+			ref = dot.Ref
+		}
+		return dispatch.Result{}, true, a.openDotTarget(ref)
+	case "ui.prototype.show", "ui.prototype.live", "ui.prototype.reset", "ui.prototype.full":
+		return a.handlePrototypeAction(actionID, args)
+	case "ui.motion", "ui.readline":
+		if err := a.dispatcher.ValidateUIInput(actionID, args); err != nil {
+			return dispatch.Result{}, true, err
+		}
+		if actionID == "ui.motion" {
+			a.applyMotion(domain.Record{Props: args})
+		} else {
+			a.applyReadline(domain.FormatValue(args["operation"]))
+		}
+		return dispatch.Result{}, true, nil
+	case "ui.page.prev":
+		a.stepPage(-1)
+		return dispatch.Result{Message: "Page -> " + string(a.ui.page)}, true, nil
+	case "ui.page.next":
+		a.stepPage(1)
+		return dispatch.Result{Message: "Page -> " + string(a.ui.page)}, true, nil
+	case "ui.page.goto":
+		target := strings.ToLower(domain.FormatValue(args["page"]))
+		for _, p := range pageOrder {
+			if string(p.id) == target || p.num == target {
+				a.switchPage(p.id)
+				return dispatch.Result{Message: "Page -> " + p.label}, true, nil
+			}
+		}
+		if target == string(pageFiles) {
+			a.switchPage(pageFiles)
+			return dispatch.Result{Message: "Page -> File Picker Prototypes"}, true, nil
+		}
+		if target == string(pageReplay) {
+			a.switchPage(pageReplay)
+			return dispatch.Result{Message: "Page -> Replay Player & Editor"}, true, nil
+		}
+		if target == string(pageActivity) {
+			a.switchPage(pageActivity)
+			return dispatch.Result{Message: "Page -> Activity & Background History"}, true, nil
+		}
+		if target == string(pagePrompts) {
+			a.switchPage(pagePrompts)
+			return dispatch.Result{Message: "Page -> Saved Prompts"}, true, nil
+		}
+		if target == string(pageToday) {
+			a.switchPage(pageToday)
+			return dispatch.Result{Message: "Page -> Today"}, true, nil
+		}
+		if target == string(pageSchedules) {
+			a.switchPage(pageSchedules)
+			return dispatch.Result{Message: "Page -> Schedules"}, true, nil
+		}
+		return dispatch.Result{}, true, fmt.Errorf("unknown page %q", target)
+	case "today.open_page":
+		a.switchPage(pageToday)
+		return dispatch.Result{Message: "Page -> Today (" + a.activeTodayDate() + ")"}, true, nil
+	case "today.open_modal":
+		a.openModal(overlayToday, page.Show{})
+		return dispatch.Result{Message: "Opened Today modal"}, true, nil
+	case "ui.page.schedules":
+		a.switchPage(pageSchedules)
+		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil
+	case "ui.page.files":
+		a.switchPage(pageFiles)
+		return dispatch.Result{Message: "Page -> File Picker Prototypes (tab/v/1-5 cycle)"}, true, nil
+	case "ui.page.replay":
+		a.switchPage(pageReplay)
+		return dispatch.Result{Message: "Page -> Replay Player & Checklist Editor (o setup · e checklist)"}, true, nil
+	case "ui.page.activity":
+		a.switchPage(pageActivity)
+		return dispatch.Result{Message: "Page -> Activity & Background History (f/tab category · / search · enter show · r refresh)"}, true, nil
+	case "ui.page.prompts":
+		a.switchPage(pagePrompts)
+		return dispatch.Result{Message: "Page -> Saved Prompts (l/enter drill · h/bksp back · n new · r run)"}, true, nil
+	case "ui.page.pin":
+		_, msg, err := a.togglePinPage(domain.FormatValue(args["page"]))
+		return dispatch.Result{Message: msg}, true, err
+	case "ui.page.pins":
+		a.openPagePinsEditor()
+		return dispatch.Result{Message: "Opened Page Pins & Tailored Editors"}, true, nil
+	case "ui.nav.back":
+		a.navBack()
+		return dispatch.Result{Message: "History back"}, true, nil
+	case "ui.nav.forward":
+		a.navForward()
+		return dispatch.Result{Message: "History forward"}, true, nil
+	case "ui.palette.open":
+		a.ui.overlay = overlayPalette
+		a.ui.overlayBuf.Clear()
+		a.ui.overlayIdx = 0
+		a.ui.overlayInsert = true
+		return dispatch.Result{Message: "Opened command palette"}, true, nil
+	case "ui.actions.open":
+		a.ui.overlay = overlayActions
+		a.ui.overlayBuf.Clear()
+		a.ui.overlayIdx = 0
+		a.ui.overlayInsert = true
+		return dispatch.Result{Message: "Opened contextual actions"}, true, nil
+	case "ui.help.open":
+		a.ui.overlay = overlayHelp
+		a.ui.overlayInsert = false
+		a.ui.overlayIdx = 0
+		return dispatch.Result{Message: "Opened contextual help"}, true, nil
+	case "ui.sandbox.open", sandbox.BindAction:
+		return a.handleSandboxAction(actionID, args)
+	case "ui.inspector.toggle":
+		a.ui.inspectorOpen = !a.ui.inspectorOpen
+		return dispatch.Result{Message: fmt.Sprintf("Inspector=%v", a.ui.inspectorOpen)}, true, nil
+	case "ui.inspector.pin":
+		if unpin, _ := args["unpin"].(bool); unpin {
+			a.ui.inspectorPinned = false
+			a.ui.inspectorPinRef = domain.Ref{}
+			return dispatch.Result{Message: "Inspector unpinned (following focus)"}, true, nil
+		}
+		if k, id := strings.TrimSpace(domain.FormatValue(args["kind"])), strings.TrimSpace(domain.FormatValue(args["id"])); k != "" && id != "" {
+			a.ui.inspectorOpen = true
+			a.ui.inspectorPinned = true
+			a.ui.inspectorPinRef = domain.Ref{Kind: k, ID: id}
+			return dispatch.Result{Message: fmt.Sprintf("Inspector pinned to %s:%s (g i unpin)", k, id)}, true, nil
+		}
+		if a.ui.inspectorPinned {
+			a.ui.inspectorPinned = false
+			a.ui.inspectorPinRef = domain.Ref{}
+			return dispatch.Result{Message: "Inspector unpinned (following focus)"}, true, nil
+		}
+		rec, ok := a.focusedRecord()
+		if !ok {
+			return dispatch.Result{Message: "Nothing focused to pin in Inspector"}, true, nil
+		}
+		a.ui.inspectorOpen = true
+		a.ui.inspectorPinned = true
+		a.ui.inspectorPinRef = rec.Ref()
+		return dispatch.Result{Message: "Inspector pinned to " + truncateTitle(rec.Title(), 36) + " (g i unpin)"}, true, nil
+	case "ui.tasks_drawer.toggle":
+		if a.tasksModalOpen() {
+			a.closeTasksModal()
+			return dispatch.Result{Message: "Tasks modal closed"}, true, nil
+		}
+		a.openTasksModal()
+		return dispatch.Result{Message: "Tasks modal focused (o/O/enter edit · esc/T close)"}, true, nil
+	case "ui.search.open":
+		a.ui.searchEditing = true
+		return dispatch.Result{Message: "Filter mode"}, true, nil
+	case "ui.filter_tag":
+		if tagArg, ok := args["tag"].(string); ok && strings.TrimSpace(tagArg) != "" {
+			a.ui.activeTagFilter = domain.NormalizeTagName(tagArg)
+			a.reloadCache()
+			return dispatch.Result{Message: "Filtered by #" + a.ui.activeTagFilter}, true, nil
+		}
+		a.openTagFilterPicker()
+		return dispatch.Result{Message: "Tag filter picker"}, true, nil
+	case "ui.filter_project":
+		if projArg, ok := args["project"].(string); ok && strings.TrimSpace(projArg) != "" {
+			a.ui.activeProjectFilter = strings.TrimSpace(projArg)
+			a.reloadCache()
+			if proj, found := a.projectByID(a.ui.activeProjectFilter); found {
+				icon, _, _ := a.projectVisual(proj, a.ui.cache.palette)
+				return dispatch.Result{Message: "Scoped to " + icon + " " + proj.Title()}, true, nil
+			}
+			return dispatch.Result{Message: "Scoped to project " + a.ui.activeProjectFilter}, true, nil
+		}
+		a.openProjectFilterPicker()
+		return dispatch.Result{Message: "Project filter picker"}, true, nil
+	case "ui.filter_mode.cycle":
+		if explicit := strings.TrimSpace(domain.FormatValue(args["mode"])); explicit != "" {
+			next := a.setModalFilterMode(parseFilterMode(explicit))
+			return dispatch.Result{Message: "Filter mode -> " + filterModeLabel(next)}, true, nil
+		}
+		if !a.isFilterableModalOpen() {
+			return dispatch.Result{}, true, nil
+		}
+		next := a.cycleModalFilterMode()
+		return dispatch.Result{Message: "Filter mode -> " + filterModeLabel(next)}, true, nil
+	case "ui.contextual_settings":
+		res, err := a.execContextualSettings(args)
+		return res, true, err
+	case "ui.indicators.help":
+		msg, err := a.openIndicatorsModal()
+		return dispatch.Result{Message: msg}, true, err
+	case "attachment.paste":
+		recs, err := a.pasteClipboardAttachment()
+		if err != nil {
+			return dispatch.Result{}, true, err
+		}
+		return dispatch.Result{Message: formatAttachmentToast(recs), Data: recs}, true, nil
+	case "scope.pick":
+		if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" {
+			a.switchScope(id)
+			return dispatch.Result{Message: "Switched scope -> " + id}, true, nil
+		}
+		a.openScopePicker()
+		return dispatch.Result{Message: "Scope picker"}, true, nil
+	case "ui.quit":
+		a.quit.Store(true)
+		return dispatch.Result{Message: "Quitting bright"}, true, nil
+	case "app.about":
+		a.openAboutModal()
+		return dispatch.Result{Message: "Opened About modal"}, true, nil
+	case "app.upgrade":
+		msg, err := a.triggerLocalUpgrade()
+		return dispatch.Result{Message: msg}, true, err
+	case "app.send":
+		res, err := a.execAppSend(args)
+		return res, true, err
+	case "pane.attach":
+		panes := a.visibleWorkspacePanes()
+		if len(panes) == 0 && a.mux != nil {
+			panes = a.mux.List()
+		}
+		if len(panes) == 0 {
+			return dispatch.Result{}, true, fmt.Errorf("no live panes to attach (press n to spawn)")
+		}
+		target := panes[clampIdx(a.agentPane(), len(panes))]
+		if id := domain.FormatValue(args["id"]); id != "" {
+			if p, ok := a.mux.Get(id); ok {
+				target = p
+			}
+		}
+		if a.ui.overlay != overlayCard && a.ui.page != pageFeed {
+			a.ui.page = pageAgents
+		}
+		a.terms.clearScroll(target.ID)
+		a.ui.activeTermPaneID = target.ID
+		a.ui.majorMode = "terminal"
+		return dispatch.Result{Message: "Attached live PTY " + target.Title + " (ctrl+a d to detach)"}, true, nil
+	case "pane.detach":
+		a.ui.majorMode = "normal"
+		a.ui.activeTermPaneID = ""
+		a.ui.leaderPending = false
+		return dispatch.Result{Message: "Detached from live PTY"}, true, nil
+	case "pane.cycle_view":
+		if a.ui.overlay == overlayCard {
+			a.tellModal(overlayCard, feed.CycleView())
+			f, _ := a.modalFacts(overlayCard)
+			return dispatch.Result{Message: "Expanded pane view -> " + f.Extra["viewLabel"]}, true, nil
+		}
+		rec, ok := a.actionRecord(actionID, args)
+		if !ok || rec.Kind != "pane" {
+			return dispatch.Result{}, true, fmt.Errorf("no focused pane")
+		}
+		a.tell(pageFeed, feed.CycleCardView(rec))
+		return dispatch.Result{Message: "Pane view -> " + a.feedFacts().Extra["lastLabel"]}, true, nil
+	case "pane.zoom":
+		if a.ui.overlay == overlayCard {
+			a.tellModal(overlayCard, feed.Zoom())
+			return dispatch.Result{Message: fmt.Sprintf("Expanded card zoom=%v", a.cardModalZoomed())}, true, nil
+		}
+		return dispatch.Result{Message: fmt.Sprintf("Pane zoom=%v", a.toggleAgentsZoom())}, true, nil
+	case "pane.switch_workspace":
+		a.openWorkspacePicker()
+		return dispatch.Result{Message: "Workspace picker"}, true, nil
+	case "pane.cycle_layout":
+		layouts := []string{"grid", "columns", "stack", "focus"}
+		next := layouts[0]
+		for i, l := range layouts {
+			if l == a.ui.muxLayout {
+				next = layouts[(i+1)%len(layouts)]
+				break
+			}
+		}
+		a.ui.muxLayout = next
+		return dispatch.Result{Message: "Mux layout -> " + next}, true, nil
+	case "turn.cycle_view":
+		if a.ui.overlay == overlayCard {
+			a.tellModal(overlayCard, feed.CycleView())
+			f, _ := a.modalFacts(overlayCard)
+			return dispatch.Result{Message: "Expanded card view -> " + f.Extra["viewLabel"]}, true, nil
+		}
+		rec, ok := a.actionRecord(actionID, args)
+		if !ok || rec.Kind != "turn" {
+			return dispatch.Result{}, true, fmt.Errorf("no focused turn")
+		}
+		a.tell(pageFeed, feed.CycleCardView(rec))
+		return dispatch.Result{Message: "Card view -> " + a.feedFacts().Extra["lastLabel"]}, true, nil
+	case "turn.toggle_expand", "pane.toggle_expand":
+		a.toggleFeedExpand(a.actionRecord(actionID, args))
+		return dispatch.Result{Message: "Toggled expanded card modal"}, true, nil
+	case "artifacts.browse":
+		a.openArtifactsPickerForFocused()
+		return dispatch.Result{Message: "Opened artifacts picker"}, true, nil
+	case "feed.pick_task":
+		a.openTaskPickerForFeed()
+		return dispatch.Result{Message: "Opened task picker"}, true, nil
+	case "feed.pick_target":
+		a.openTargetPickerForFeed()
+		return dispatch.Result{Message: "Opened target pane picker"}, true, nil
+	case "feed.pick_profile":
+		a.openProfilePickerForFeed()
+		return dispatch.Result{Message: "Opened model profile picker"}, true, nil
+	case "feed.expand_all":
+		a.tell(pageFeed, feed.ExpandAll())
+		return dispatch.Result{Message: "Toggled expand all Feed cards"}, true, nil
+	case "task.fold":
+		state := strings.TrimSpace(domain.FormatValue(args["state"]))
+		taskID := strings.TrimSpace(domain.FormatValue(args["id"]))
+		if a.tasksModalOpen() {
+			a.tellModal(overlayTasks, tasks.Fold(state, taskID))
+		} else {
+			a.tell(pageTasks, tasks.Fold(state, taskID))
+		}
+		return dispatch.Result{}, true, nil
+	case "feed.toggle_signals":
+		a.tell(pageFeed, feed.Filter("signals"))
+		return dispatch.Result{Message: fmt.Sprintf("Feed signals view=%s", a.feedFacts().Extra["signals"])}, true, nil
+	case "feed.filter_unread":
+		a.tell(pageFeed, feed.Filter("unread"))
+		return dispatch.Result{Message: fmt.Sprintf("Filter unread=%s", a.feedFacts().Extra["unread"])}, true, nil
+	case "feed.filter_starred":
+		a.tell(pageFeed, feed.Filter("starred"))
+		return dispatch.Result{Message: fmt.Sprintf("Filter starred=%s", a.feedFacts().Extra["starred"])}, true, nil
+	case "feed.filter_active":
+		a.tell(pageFeed, feed.Filter("active"))
+		return dispatch.Result{Message: fmt.Sprintf("Filter active=%s", a.feedFacts().Extra["active"])}, true, nil
+	case "feed.filter_live":
+		a.tell(pageFeed, feed.Filter("live"))
+		return dispatch.Result{Message: fmt.Sprintf("Filter live panes only (hide exited)=%s", a.feedFacts().Extra["liveOnly"])}, true, nil
+	case "feed.filter_task":
+		a.tell(pageFeed, feed.Filter("task"))
+		return dispatch.Result{Message: fmt.Sprintf("Filter this task=%s", a.feedFacts().Extra["taskOnly"])}, true, nil
+	case "feed.filter_reset":
+		a.tell(pageFeed, feed.Filter("reset"))
+		return dispatch.Result{Message: "Cleared all Feed filters"}, true, nil
+	case "turn.open_pane":
+		rec, ok := a.actionRecord(actionID, args)
+		if !ok || rec.Kind != "turn" {
+			return dispatch.Result{}, true, fmt.Errorf("no focused turn")
+		}
+		pid := rec.StringProp("paneId")
+		if pid == "" {
+			return dispatch.Result{}, true, fmt.Errorf("turn %s has no linked live pane", rec.ID)
+		}
+		if p, ok := a.mux.Get(pid); ok {
+			a.openHostedPage(pageAgents, agents.Jump(pid))
+			return dispatch.Result{Message: "Opened live pane " + p.Title}, true, nil
+		}
+		return dispatch.Result{}, true, fmt.Errorf("pane %s is no longer running", pid)
+	}
+	return dispatch.Result{}, false, nil
+}
+
+func (a *App) toggleFeedExpand(rec domain.Record, ok bool) {
+	if !ok || (rec.Kind != "turn" && rec.Kind != "pane") {
+		return
+	}
+	if a.ui.page == pageFeed || rec.Kind == "pane" {
+		if a.ui.overlay == overlayCard && a.cardModalRef() == rec.Ref() {
+			a.closeCardModal()
+			a.setStatus("Collapsed "+rec.ID, false)
+			return
+		}
+		a.openCardModal(rec)
+		return
+	}
+	a.ui.feedExpanded[rec.ID] = !a.ui.feedExpanded[rec.ID]
+	if a.ui.feedExpanded[rec.ID] {
+		a.setStatus("Expanded "+rec.ID+" (space/enter collapse · v open live pane)", false)
+	} else {
+		a.setStatus("Collapsed "+rec.ID, false)
+	}
+}

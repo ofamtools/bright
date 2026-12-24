@@ -54,3 +54,22 @@ Ship every completed code change in `bright` through the selective local gate + 
 - **Task `title` vs `body`:** Long/multi-line task text lives in `body` while `title` holds the ellipsized single-line label; unfocused/compact slots render `title`, focused/detail views and agent prompts use `TaskBody()`.
 - **Never change existing keybindings without approval:** Do not change, override, or repurpose any existing keybinding (in `internal/catalog/bindings.go`, `internal/catalog/builtins.go`, `internal/page/*` `Keys`, or seeded `binding` records) without explicit owner discussion and approval first.
 - **Keep insert mode & task-tree inline editing untouched by default:** Normal-mode features must stay strictly scoped to normal mode. Never modify insert-mode behavior or Tasks outliner inline editing (`enter`, `o`/`O`, `tab`/`backtab`, `esc`, `backspace`) unless the owner explicitly asks for an insert-mode change.
+
+## Constitutional Laws & Single-System Model
+
+- **Complete Transparency:** Zero hidden concepts, zero hidden fields, zero hidden behavior. Every concept (`noun`, `page`, `verb`, `binding`, `setting`, `mode`, `field`) is a first-class inspectable record. Never introduce hiding or omission props (`FormHidden`, `Hidden`, `OmitFrom*`, `HideIn*`, `SkipIn*`, `InternalOnly`).
+- **Enabling Principle:** Expose and enable possibilities; never impose arbitrary restrictions, read gates, or artificial read-only/immutable flags out of CRUD priors. If you hit an apparent limitation, stop and document it for the owner instead of inventing a workaround.
+- **Separate Data from Behavior:** Keep Go code focused on generic engines, renderers, and atomic actions. Express noun schemas, pages, views, bindings, themes, and settings as data loaded through one universal pipeline—built-in and user/MCP instances must follow the exact same path.
+- **Universal `Property` Pipeline:** Every value on a record (including `id`, `kind`, timestamps, status flags, declared fields, extra fields, and relations) is an ordinary editable `Property` presented through one shared pipeline across Show, Edit forms, Index tables, and Settings.
+- **Zero Special-Case Modal Wrappers:** Compose modals and overlays through the single reusable modal/view container rather than adding bespoke per-feature `*_modal.go` wrappers.
+
+## UI & Data Hygiene
+
+- **Zero raw JSON or internal IDs on user surfaces:** Never dump raw JSON blobs, unformatted maps, or opaque internal IDs onto TUI surfaces; render human-readable titles, typed values, badges, and formatted links instead.
+- **Typed schema-driven forms:** Drive form fields, pickers, toggles, and validation from noun `Schema` property definitions (`bool` -> toggle badge, `enum` -> picker, `ref` -> record picker/link) rather than hand-coded per-kind form branches.
+- **God-file gate (`TestNoGodFiles`):** `internal/archtest/architecture_test.go` enforces `< 1,000` lines for every non-test `.go` file under `cmd/` and `internal/`, with a zero-slack shrinking ceiling map for the few pre-existing files not yet split. Keep new and refactored files well under 900 lines and remove entries once split below 1,000.
+
+## Agent & Q&A Logging Rules
+
+- **Lane & pane graph wiring:** When creating or orchestrating lanes and spawning worker panes, always wire `lane.orchestratorPaneId`, `lane.paneId`, and `pane.laneId` (or pass `--lane-id` to `bright pane spawn`) so root lanes, child lanes, and panes stay bidirectionally connected in the data graph.
+- **Log informational owner Q&As:** Whenever the owner asks an informational question (wants an explanation/answer rather than code execution), record the Q&A pair under **My Questions** (`questionKind="my_question"`, `direction="from_user"`) via `bright question ask` or `bright record create --kind question` with a structured Markdown answer—this keeps Q&As searchable without triggering unread decision badges.

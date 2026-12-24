@@ -1,0 +1,504 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page/agents"
+	"bright/internal/page/data"
+	"bright/internal/page/feed"
+	"bright/internal/page/picker"
+	"bright/internal/store"
+	"bright/internal/web"
+)
+
+func (a *App) openSpawnDialog() {
+	var preset map[string]any
+	setPreset := func(k, v string) {
+		if v == "" {
+			return
+		}
+		if preset == nil {
+			preset = map[string]any{}
+		}
+		preset[k] = v
+	}
+	if rec, ok := a.focusedRecord(); ok {
+		parentPaneID := ""
+		switch rec.Kind {
+		case "pane":
+			parentPaneID = rec.ID
+		case "turn":
+			parentPaneID = rec.StringProp("paneId")
+		}
+		if parentPaneID != "" {
+			setPreset("parentId", parentPaneID)
+			if tid := rec.StringProp("taskId"); tid != "" {
+				setPreset("taskId", tid)
+			}
+		}
+		if rec.Kind == "project" {
+			setPreset("projectId", rec.ID)
+		} else if projs := a.projectsForRecord(rec.Ref()); len(projs) > 0 {
+			setPreset("projectId", projs[0].ID)
+		}
+	}
+	if preset["projectId"] == nil {
+		if activeProj := a.activeProjectID(); activeProj != "" {
+			setPreset("projectId", activeProj)
+		}
+	}
+	a.actionForm("pane.spawn", preset)
+}
+
+func (a *App) shellContextDefaults() (taskID, parentID, cwd string) {
+	if rec, ok := a.focusedRecord(); ok {
+		switch rec.Kind {
+		case "task":
+			taskID = rec.ID
+		case "pane":
+			parentID = rec.ID
+			taskID = rec.StringProp("taskId")
+			cwd = rec.StringProp("cwd")
+		case "turn":
+			parentID = rec.StringProp("paneId")
+			taskID = rec.StringProp("taskId")
+		default:
+			taskID = rec.StringProp("taskId")
+		}
+	}
+	return taskID, parentID, cwd
+}
+
+func (a *App) stayOnTasksOnSpawn() bool {
+	return (a.baseFacts().Page == string(pageTasks) || a.tasksModalOpen()) && a.settingBool("ui.tasks_stay_on_spawn", true)
+}
+
+func (a *App) openWebUI() {
+	url := ""
+	if a.mux != nil {
+		type webURLProvider interface{ WebURL() string }
+		if wp, ok := a.mux.(webURLProvider); ok {
+			url = strings.TrimSpace(wp.WebURL())
+		}
+	}
+	if url == "" {
+		if a.localWebSrv == nil {
+			ws := web.NewServer(a.store, a.catalog, a.mux, a.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))
+			u, err := ws.Start()
+			if err != nil {
+				a.setStatus("Start Web UI failed: "+err.Error(), true)
+				return
+			}
+			a.localWebSrv = ws
+			url = u
+		} else {
+			url = a.localWebSrv.URL()
+		}
+	}
+	if err := web.OpenBrowser(url); err != nil {
+		a.setStatus("Web UI at "+url+" (open browser failed: "+err.Error()+")", true)
+		return
+	}
+	a.setStatus("Opened Web UI -> "+url, false)
+}
+
+func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, statusLabel string) {
+	res, err := a.dispatcher.Execute(context.Background(), actionID, callArgs)
+	if err != nil {
+		a.setStatus("Shell command failed: "+err.Error(), true)
+		return
+	}
+	a.reloadCache()
+	if rec, ok := res.Data.(domain.Record); ok && rec.ID != "" {
+		a.tell(pageAgents, agents.Jump(rec.ID))
+	}
+	if a.stayOnTasksOnSpawn() {
+		a.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 42)+" (g 3 Agents)", false)
+		return
+	}
+	if a.ui.page != pageAgents {
+		a.pushNavHistory()
+		a.ui.page = pageAgents
+	}
+	a.tell(pageAgents, agents.Terminals())
+	a.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 48), false)
+}
+
+func (a *App) openRunShellDialog() {
+	taskID, parentID, cwd := a.shellContextDefaults()
+	a.openInputDialog("Run Shell Command", "Type a CLI command · Enter opens a new zsh shell & runs it · Esc cancel", "", func(val string) {
+		cmdText := strings.TrimSpace(val)
+		if cmdText == "" {
+			a.setStatus("No command entered", false)
+			return
+		}
+		callArgs := map[string]any{"command": cmdText}
+		if taskID != "" {
+			callArgs["taskId"] = taskID
+		}
+		if parentID != "" {
+			callArgs["parentId"] = parentID
+		}
+		if cwd != "" {
+			callArgs["cwd"] = cwd
+		}
+		if activeProj := a.activeProjectID(); activeProj != "" {
+			callArgs["projectId"] = activeProj
+		}
+		a.launchAndFocusShellPane("pane.run_shell", callArgs, cmdText)
+	})
+}
+
+func (a *App) openStarredCommandsPicker() {
+	taskID, parentID, cwd := a.shellContextDefaults()
+	var items []picker.Item
+	if a.store != nil {
+		if recs, err := a.store.List(context.Background(), domain.Query{Kind: "command", Limit: 500}); err == nil {
+			for _, rec := range recs {
+				if rec.BoolProp("archived") || !rec.BoolProp("starred") {
+					continue
+				}
+				detail := strings.TrimSpace(rec.StringProp("command"))
+				if rcwd := strings.TrimSpace(rec.StringProp("cwd")); rcwd != "" {
+					detail += " · " + rcwd
+				}
+				items = append(items, picker.Item{
+					ID:     rec.ID,
+					Label:  "★ " + rec.Title(),
+					Badge:  "zsh",
+					Detail: detail,
+					Color:  "emerald",
+				})
+			}
+		}
+	}
+	items = append(items, picker.Item{
+		ID:     "__new__",
+		Label:  "+ Save new CLI command…",
+		Badge:  "new",
+		Detail: "Create a saved CLI command (star with * to show here)",
+		Color:  "cyan",
+	})
+	hint := "Choose a starred command · Enter opens a new zsh shell & runs it"
+	if len(items) == 1 {
+		hint = "No starred CLI commands yet · Enter to save one (or star any command with *)"
+	}
+	a.openPicker("Starred CLI Commands", hint, items, func(chosen picker.Item) {
+		if chosen.ID == "__new__" {
+			preset := map[string]any{"starred": true}
+			if taskID != "" {
+				preset["taskId"] = taskID
+			}
+			if cwd != "" {
+				preset["cwd"] = cwd
+			}
+			a.actionForm("command.create", preset)
+			return
+		}
+		callArgs := map[string]any{"id": chosen.ID}
+		if taskID != "" {
+			callArgs["taskId"] = taskID
+		}
+		if parentID != "" {
+			callArgs["parentId"] = parentID
+		}
+		if cwd != "" {
+			callArgs["cwd"] = cwd
+		}
+		a.launchAndFocusShellPane("command.run", callArgs, strings.TrimPrefix(chosen.Label, "★ "))
+	})
+}
+
+func (a *App) taskPickerItems(includeAll bool) []picker.Item {
+	var items []picker.Item
+	if includeAll {
+		items = append(items, picker.Item{
+			ID:     "",
+			Label:  "All Workspaces (every pane)",
+			Badge:  "ALL",
+			Detail: fmt.Sprintf("%d live", len(a.mux.List())),
+			Color:  "cyan",
+		})
+	}
+	for _, t := range a.ui.cache.tasks {
+		lvl := t.IntProp("level")
+		if lvl < 1 {
+			lvl = 1
+		}
+		indent := strings.Repeat("  ", lvl-1)
+		title := t.StringProp("title")
+		if title == "" {
+			title = "(empty task)"
+		}
+		items = append(items, picker.Item{
+			ID:     t.ID,
+			Label:  indent + title,
+			Badge:  strings.ToUpper(t.StringProp("priority")),
+			Detail: t.StringProp("status"),
+			Color:  t.StringProp("status"),
+		})
+	}
+	return items
+}
+
+func (a *App) openTaskPickerForFeed() {
+	items := append([]picker.Item{{
+		ID:     "",
+		Label:  "None (no task)",
+		Badge:  "NONE",
+		Detail: "Send without linking a task (resets to none after submit)",
+		Color:  "muted",
+	}}, a.taskPickerItems(false)...)
+	a.openPicker("Pick Task for Prompt", "Choose None, pick a task, or type a new task title (resets after submit)", items, func(it picker.Item) {
+		a.composer.SetTask(it.ID)
+		if it.ID == "" {
+			a.setStatus("Feed task -> none", false)
+		} else {
+			a.setStatus("Feed task -> "+strings.TrimSpace(it.Label), false)
+		}
+	})
+	a.enablePickerCreate("task")
+}
+
+func (a *App) openTargetPickerForFeed() {
+	items := []picker.Item{{
+		ID:     "",
+		Label:  "New pane (spawn fresh agent session)",
+		Badge:  "NEW",
+		Detail: a.activeProfile().Title(),
+		Color:  "emerald",
+	}}
+	for _, p := range a.mux.List() {
+		items = append(items, picker.Item{
+			ID:     p.ID,
+			Label:  p.Title,
+			Badge:  p.Status,
+			Detail: a.taskTitleByID(p.TaskID),
+			Color:  p.Status,
+		})
+	}
+	a.openPicker("Pick Target Pane (1 prompt)", "Fuzzy search live panes or type title to spawn & target (resets after send)", items, func(it picker.Item) {
+		a.composer.SetTarget(it.ID)
+		if it.ID == "" {
+			a.setStatus("Target -> New pane", false)
+		} else {
+			a.setStatus("Target -> "+it.Label+" (1 prompt)", false)
+		}
+	})
+	a.enablePickerCreate("pane")
+}
+
+func (a *App) openProfilePickerForFeed() {
+	var items []picker.Item
+	for _, p := range a.ui.cache.profiles {
+		items = append(items, picker.Item{
+			ID:     p.ID,
+			Label:  p.Title(),
+			Badge:  p.StringProp("harness"),
+			Detail: p.StringProp("effort") + " · " + p.StringProp("permissionMode"),
+			Color:  "violet",
+		})
+	}
+	a.openPicker("Pick Model Profile", "Fuzzy search profiles", items, func(it picker.Item) {
+		a.composer.SetProfile(it.ID)
+		a.setStatus("Profile -> "+it.Label, false)
+	})
+}
+
+func (a *App) openWorkspacePicker() {
+	a.openPicker("Switch Agent Workspace", "Filter panes by Task (fuzzy search)", a.taskPickerItems(true), func(it picker.Item) {
+		a.tell(pageAgents, agents.Workspace(it.ID))
+		if it.ID == "" {
+			a.setStatus("Workspace -> All Panes", false)
+		} else {
+			a.setStatus("Workspace -> "+strings.TrimSpace(it.Label), false)
+		}
+	})
+}
+
+func (a *App) openArtifactsPickerForFocused() {
+	rec, ok := a.focusedRecord()
+	var paneID, taskID, scopeLabel string
+	if ok {
+		scopeLabel = rec.Title()
+		switch rec.Kind {
+		case "task":
+			taskID = rec.ID
+		case "pane":
+			paneID = rec.ID
+			taskID = rec.StringProp("taskId")
+		default:
+			paneID = rec.StringProp("paneId")
+			taskID = rec.StringProp("taskId")
+		}
+	}
+	arts := a.artifactsForPaneOrTask(paneID, taskID)
+	if len(arts) == 0 {
+		// Fall back to all workspace signals so V is always useful!
+		arts = a.feedSignalFallback()
+		scopeLabel = "All Workspace"
+	}
+	if len(arts) == 0 {
+		a.setStatus("No captured artifacts yet", false)
+		return
+	}
+	byKey := map[string]domain.Record{}
+	var items []picker.Item
+	for _, art := range arts {
+		key := art.Ref().String()
+		byKey[key] = art
+		detail := art.StringProp("status")
+		if p := art.StringProp("path"); p != "" {
+			detail = p
+		} else if u := art.StringProp("url"); u != "" {
+			detail = u
+		} else if lang := art.StringProp("language"); lang != "" {
+			detail = lang
+		}
+		icon, _, colName := a.nounStyle(art.Kind, a.ui.cache.palette)
+		items = append(items, picker.Item{
+			ID:     key,
+			Label:  art.Title(),
+			Badge:  icon + " " + strings.ToUpper(art.Kind),
+			Detail: detail,
+			Color:  colName,
+		})
+	}
+	a.openPicker("Artifacts · "+truncateTitle(scopeLabel, 32), "Enter to open / answer / copy / inspect", items, func(chosen picker.Item) {
+		art, found := byKey[chosen.ID]
+		if !found {
+			return
+		}
+		a.actOnArtifact(art)
+	})
+}
+
+func (a *App) actOnArtifact(art domain.Record) {
+	switch art.Kind {
+	case "question":
+		a.answerQuestion(art)
+	case "document":
+		a.runAction("document.open", map[string]any{"id": art.ID})
+	case "pr":
+		a.runAction("pr.open", map[string]any{"id": art.ID})
+	case "link":
+		a.runAction("link.open", map[string]any{"id": art.ID})
+	case "video":
+		a.runAction("video.play", map[string]any{"id": art.ID})
+	case "snippet":
+		a.runAction("snippet.copy", map[string]any{"id": art.ID})
+	default:
+		// Jump straight to Data explorer focused on this record!
+		a.openHostedPage(pageData, data.Table())
+		a.setStatus("Inspecting "+art.Ref().String(), false)
+	}
+}
+
+func (a *App) loadComposerDraft() {
+	if a.store == nil {
+		return
+	}
+	rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "draft", ID: "composer"})
+	if err != nil {
+		return
+	}
+	var history []string
+	if hist, ok := rec.Props["history"].([]any); ok {
+		for _, item := range hist {
+			if s, ok := item.(string); ok {
+				history = append(history, s)
+			}
+		}
+	}
+	a.composer.Load(rec.StringProp("text"), history)
+}
+
+func (a *App) saveComposerDraft() {
+	if a.store == nil {
+		return
+	}
+	_, _ = a.store.Upsert(context.Background(), "draft", "composer", map[string]any{
+		"title":   "Feed Prompt Draft",
+		"text":    a.composer.Text(),
+		"history": a.composer.History(),
+	})
+}
+
+func (a *App) recordPromptHistory(text string) {
+	a.composer.RecordHistory(text)
+}
+
+func (a *App) submitFeedPrompt() {
+	text := strings.TrimSpace(a.composer.Text())
+	if text != "" {
+		// Always preserve in prompt history BEFORE attempting send/spawn so text can NEVER be lost.
+		a.composer.RecordHistory(text)
+	}
+
+	if tgt := a.composer.Target(); tgt != "" {
+		if text == "" {
+			a.setStatus("Nothing typed to send (clear Target with t to launch a blank pane)", false)
+			return
+		}
+		res, err := a.dispatcher.Execute(context.Background(), "pane.send", map[string]any{"id": tgt, "text": text})
+		if err != nil {
+			// Target pane may have exited — KEEP the prompt intact and reset stale target!
+			a.composer.SetTarget("")
+			a.saveComposerDraft()
+			a.setStatus("Send failed ("+err.Error()+") — prompt kept! Press Enter to launch fresh pane", true)
+			return
+		}
+		a.tell(pageFeed, feed.ResetPaneTurn(tgt))
+		a.composer.ResetAfterSubmit(true)
+		a.tell(pageFeed, feed.ResetAfterSubmit())
+		a.saveComposerDraft()
+		a.setStatus(res.Message, false)
+		return
+	}
+	prof := a.activeProfile()
+	harness := prof.StringProp("harness")
+	if harness == "" {
+		harness = a.defaultHarness()
+	}
+	taskID := a.composer.Task()
+	// If composer is empty, spawn a clean interactive session with an empty prompt ("") —
+	// never inject filler text or unasked-for task context into an empty launch.
+	fullPrompt := text
+	if text != "" && taskID != "" && !strings.EqualFold(harness, "shell") {
+		if tree, err := a.store.TaskTree(context.Background(), taskID); err == nil && len(tree) > 0 {
+			fullPrompt = text + "\n\n" + store.FormatTaskTreePrompt(tree)
+		}
+	}
+	paneTitle := prof.Title()
+	if taskID != "" {
+		paneTitle = truncateTitle(a.taskTitleByID(taskID), 24)
+	} else if text != "" {
+		paneTitle = truncateTitle(text, 24)
+	}
+	spawnArgs := map[string]any{
+		"harness": harness,
+		"title":   paneTitle,
+		"taskId":  taskID,
+		"prompt":  fullPrompt,
+	}
+	if activeProj := a.activeProjectID(); activeProj != "" && taskID == "" {
+		spawnArgs["projectId"] = activeProj
+	}
+	res, err := a.dispatcher.Execute(context.Background(), "pane.spawn", spawnArgs)
+	if err != nil {
+		// NEVER clear composer when spawn fails!
+		a.saveComposerDraft()
+		a.setStatus("Agent spawn failed ("+err.Error()+") — prompt kept in composer", true)
+		return
+	}
+	a.composer.ResetAfterSubmit(text != "")
+	if text != "" {
+		a.saveComposerDraft()
+	}
+	a.tell(pageFeed, feed.ResetAfterSubmit())
+	a.setStatus(res.Message, false)
+}

@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.69",
+    "date": "2026-12-24",
+    "summary": "[[CLI Extensions]], [[Pipeline Hooks]], [[Lane Verbs]] & [[No God Files]]",
+    "changes": [
+      "[[CLI Extensions]] (`bright-*`, `cli_action`) & [[Pipeline Hooks]] (`contractSHA`/`loopBackTo`)",
+      "[[Contextual Schemas]] (`g ,`), `lane.*` verbs & `TestNoGodFiles` (<1,000 LOC)"
+    ]
+  },
+  {
     "version": "v0.3.68",
     "date": "2026-12-24",
     "summary": "[[Shell Runner]], [[Typed CLI]], [[Seed Markers]], [[Relink]] & [[Active Tags]]",
