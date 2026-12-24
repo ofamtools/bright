@@ -251,6 +251,8 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, s
 			} else {
 				meta = fmt.Sprintf("%d Q&A", len(g.questions))
 			}
+		} else if bsum := batchGroupSummary(g); bsum != "" {
+			meta = fmt.Sprintf("%s · %d open", bsum, g.openCount)
 		} else {
 			meta = fmt.Sprintf("%d open/%d", g.openCount, len(g.questions))
 		}
@@ -315,6 +317,9 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 	if hx < px+pw-10 {
 		hx = c.Screen.DrawBadge(hx, py, px+pw, KindTag(grp.kind), pal.Bg, kindBadgeColor(grp.kind, grp.openCount, pal), true) + 1
 	}
+	if bsum := batchGroupSummary(grp); bsum != "" && hx < px+pw-12 {
+		hx = c.Screen.DrawBadge(hx, py, px+pw, "["+bsum+"]", pal.Bg, pal.Violet, true) + 1
+	}
 	if tl := s.TaskTitle(grp.taskID); tl != "" && hx < px+pw-12 {
 		hx = c.Screen.DrawBadge(hx, py, px+pw, "◆ "+render.Truncate(tl, 20), pal.Bg, pal.Amber, true) + 1
 	}
@@ -378,6 +383,9 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 
 	// Sticky footer bar
 	foot := "j/k move · i/enter answer inline · 1-9/h/l pick choice · tab next Q · S / ctrl+s submit all · c clear draft · x dismiss · f filter"
+	if grp.batchID != "" {
+		foot = "j/k move · i/enter answer · 1-9 pick · B batch form · S / ctrl+s submit batch · c clear · f filter"
+	}
 	if p.editing {
 		foot = "INSERT · tab next Q · shift+tab prev Q · alt+enter newline · enter/esc save draft · ctrl+s submit all"
 	}
@@ -463,6 +471,9 @@ func (p *Page) drawCard(c page.Canvas, box render.Rect, num int, q domain.Record
 	qPrefix := fmt.Sprintf("Q%d", num)
 	bx := c.Screen.DrawBadge(x, y, x+iw, qPrefix, pal.Bg, pal.Accent, true) + 1
 	bx = c.Screen.DrawBadge(bx, y, x+iw, badgeTxt, pal.Bg, badgeBG, true) + 1
+	if bb := domain.BatchBadge(q); bb != "" {
+		bx = c.Screen.DrawBadge(bx, y, x+iw, bb, pal.Bg, pal.Violet, true) + 1
+	}
 
 	firstW := max(x+iw-bx, 10)
 	titleLines := render.Wrap(FullText(q), firstW)

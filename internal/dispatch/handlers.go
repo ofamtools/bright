@@ -31,6 +31,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	if res, handled, err := d.dispatchMarkAndBulkAction(ctx, actionID, args); handled {
 		return res, err
 	}
+	if res, handled, err := d.dispatchQuestionBatchAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	switch actionID {
 	case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":
 		return d.dispatchDotAction(ctx, actionID, args)
@@ -3121,6 +3124,14 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Minor mode %s enabled=%v", modeID, next), Data: updated}, nil
+
+	case "ui.sandbox.open":
+		return Result{
+			ActionID: actionID,
+			Message:  "Open Binding Sandbox",
+			UIEffect: actionID,
+			Meta:     args,
+		}, nil
 
 	default:
 		return Result{

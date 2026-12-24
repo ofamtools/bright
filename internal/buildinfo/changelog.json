@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.66",
+    "date": "2026-12-24",
+    "summary": "[[System Stats]], [[Binding Sandbox]] (g ;) & [[Batch Questionnaires]]",
+    "changes": [
+      "Bottom-left [[CPU/RAM/Disk]] (`ui.sys_stats`): app%/sys% of total",
+      "[[Binding Sandbox]] (g ;): live key/hex + Mode & Action pickers",
+      "[[Batch Questionnaires]] (`question.ask_batch`, `B` form & bundle reply)"
+    ]
+  },
+  {
     "version": "v0.3.65",
     "date": "2026-12-24",
     "summary": "`ctrl+w h` goes straight to the [[Task Tree]]",

@@ -1247,6 +1247,30 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "question.ask_batch", Noun: "question", Verb: "ask_batch",
+			Title: "Ask batch questionnaire", Description: "Create a linked batch of open agent questions sharing a batchId so the owner can answer them together in one form.",
+			Tier: "mid", Mode: "normal", ShortLabel: "ask batch",
+			Params: []ParamSpec{
+				{Name: "title", Type: "string", Description: "Questionnaire title"},
+				{Name: "questions", Type: "json", Required: true, Description: "Array of question objects ({title, prompt, choices, default, required, kind})"},
+				{Name: "taskId", Type: "ref", TargetKind: "task"},
+				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Waiting agent pane ID (defaults to $BRIGHT_PANE_ID)"},
+				{Name: "laneId", Type: "ref", TargetKind: "lane"},
+				{Name: "batchId", Type: "string", Description: "Optional explicit batch identifier (auto-generated qbatch-... if omitted)"},
+				{Name: "projectId", Type: "ref", TargetKind: "project"},
+			},
+		},
+		{
+			ID: "question.submit_batch", Noun: "question", Verb: "submit_batch",
+			Title: "Submit batch questionnaire answers", Description: "Save answers for a batch questionnaire, mark questions answered/read, and deliver one formatted Markdown answer bundle to the waiting agent pane.",
+			Tier: "high", Mode: "normal", ShortLabel: "submit batch",
+			Params: []ParamSpec{
+				{Name: "batchId", Type: "string", Required: true, Description: "Batch identifier (qbatch-...)"},
+				{Name: "answers", Type: "json", Required: true, Description: "Map of questionId->answer or array of {id, answer} objects"},
+				{Name: "deliver", Type: "bool", Default: true, Description: "Deliver formatted Markdown answer bundle to the waiting live agent pane (default true)"},
+			},
+		},
+		{
 			ID: "question.dismiss", Noun: "question", Verb: "dismiss",
 			Title: "Dismiss question", Description: "Mark an open question dismissed.",
 			Tier: "atomic", Mode: "minor.question", DefaultKey: "x", ShortLabel: "dismiss",
@@ -2043,6 +2067,11 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.prompts", Noun: "ui", Verb: "prompts_page",
 			Title: "Open Saved Prompts page", Description: "Browse, edit, and run saved prompts and summarization templates.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g S", ShortLabel: "prompts",
+		},
+		{
+			ID: "ui.sandbox.open", Noun: "ui", Verb: "open_sandbox",
+			Title: "Open Binding Sandbox", Description: "Open the interactive Binding Sandbox page to test keystrokes, when-clauses, and conflict resolution live.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g ;", ShortLabel: "binding sandbox",
 		},
 		{
 			ID: "verb.list", Noun: "verb", Verb: "list", Title: "List Composed Verbs",

@@ -109,6 +109,11 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("page", map[string]any{"name": "showView", "type": string(domain.PropRef), "targetKind": "view"})
 	ensureNounProp("page", map[string]any{"name": "showViews", "type": string(domain.PropJSON)})
 	ensureNounProp("question", map[string]any{"name": "questionKind", "type": string(domain.PropEnum), "options": []string{"for_me", "my_question"}, "default": "for_me"})
+	ensureNounProp("question", map[string]any{"name": "batchId", "type": string(domain.PropString)})
+	ensureNounProp("question", map[string]any{"name": "batchTitle", "type": string(domain.PropString)})
+	ensureNounProp("question", map[string]any{"name": "batchIndex", "type": string(domain.PropInt)})
+	ensureNounProp("question", map[string]any{"name": "batchTotal", "type": string(domain.PropInt)})
+	ensureNounProp("question", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
 	ensureNounProp("scope", map[string]any{"name": "tagMatch", "type": string(domain.PropEnum), "options": []string{"any", "all"}, "default": "any"})
 	ensureNounProp("lane", map[string]any{"name": "orchestratorPaneId", "type": string(domain.PropRef), "targetKind": "pane"})
 	ensureNounProp("lane", map[string]any{"name": "wave", "type": string(domain.PropString)})
@@ -1285,8 +1290,19 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "recommended", Type: domain.PropString},
 				{Name: "groupId", Type: domain.PropString},
 				{Name: "groupTitle", Type: domain.PropString},
+				{Name: "batchId", Type: domain.PropString},
+				{Name: "batchTitle", Type: domain.PropString},
+				{Name: "batchIndex", Type: domain.PropInt},
+				{Name: "batchTotal", Type: domain.PropInt},
+				{Name: "prompt", Type: domain.PropText},
+				{Name: "default", Type: domain.PropString},
+				{Name: "required", Type: domain.PropBool, Default: false},
+				{Name: "unread", Type: domain.PropBool, Default: false},
+				{Name: "batchSubmittedAt", Type: domain.PropDateTime},
+				{Name: "deliveredAt", Type: domain.PropDateTime},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
+				{Name: "laneId", Type: domain.PropRef, TargetKind: "lane"},
 				{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
 				{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
 				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
@@ -3021,6 +3037,27 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "bool",
 			"category":    "ui",
 			"description": "Enable universal record marking and bulk actions on marked sets.",
+		},
+		"ui.sys_stats": {
+			"title":       "Status Bar System Stats",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Show non-blocking CPU, RAM, and Disk usage (Bright vs System / Total) in the bottom-left status bar.",
+		},
+		"ui.sys_stats_warn_pct": {
+			"title":       "System Stats Warning Threshold (%)",
+			"value":       80,
+			"valueType":   "int",
+			"category":    "ui",
+			"description": "System resource percentage at which bottom-left stats highlight Amber.",
+		},
+		"ui.sys_stats_error_pct": {
+			"title":       "System Stats Error Threshold (%)",
+			"value":       92,
+			"valueType":   "int",
+			"category":    "ui",
+			"description": "System resource percentage at which bottom-left stats highlight Rose.",
 		},
 	}
 }

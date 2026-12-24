@@ -28,6 +28,7 @@ import (
 	"bright/internal/page/prompts"
 	"bright/internal/page/questions"
 	"bright/internal/page/replay"
+	"bright/internal/page/sandbox"
 	"bright/internal/page/schedules"
 	"bright/internal/page/show"
 	"bright/internal/page/tasks"
@@ -71,6 +72,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageDiff:      diff.Spec(),
 		pageFiles:     filesPage,
 		pageReplay:    replay.Spec(),
+		pageSandbox:   sandbox.Spec(),
 		pageActivity:  activity.Spec(),
 		pagePrompts:   prompts.Spec(),
 		pagePipelines: pipelines.Spec(),

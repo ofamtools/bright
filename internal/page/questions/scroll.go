@@ -171,5 +171,9 @@ func (p *Page) badgeLabel(q domain.Record) string {
 // titleWidth is the space that the number and status badges leave for the title.
 func (p *Page) titleWidth(num int, q domain.Record, innerW int) int {
 	const padding = 3 // two cells inside each badge and one after it
-	return max(innerW-runewidth.StringWidth("Q"+strconv.Itoa(num))-runewidth.StringWidth(p.badgeLabel(q))-2*padding, 10)
+	extra := 0
+	if bb := domain.BatchBadge(q); bb != "" {
+		extra = runewidth.StringWidth(bb) + padding
+	}
+	return max(innerW-runewidth.StringWidth("Q"+strconv.Itoa(num))-runewidth.StringWidth(p.badgeLabel(q))-2*padding-extra, 10)
 }

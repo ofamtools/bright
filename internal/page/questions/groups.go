@@ -11,6 +11,7 @@ import (
 
 type group struct {
 	id        string
+	batchID   string
 	title     string
 	kind      string // KindForMe or KindMyQuestion
 	taskID    string
@@ -49,7 +50,7 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 			}
 		}
 		if needle != "" {
-			hay := strings.ToLower(q.Title() + " " + q.StringProp("details") + " " + q.StringProp("groupTitle") + " " + q.StringProp("answer") + " " + kind + " " + KindTag(kind))
+			hay := strings.ToLower(q.Title() + " " + q.StringProp("details") + " " + q.StringProp("prompt") + " " + q.StringProp("batchTitle") + " " + q.StringProp("groupTitle") + " " + q.StringProp("answer") + " " + kind + " " + KindTag(kind))
 			if !strings.Contains(hay, needle) {
 				continue
 			}
@@ -86,10 +87,17 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 	var order []string
 	for _, q := range matching {
 		kind := Classify(q)
-		gid := strings.TrimSpace(q.StringProp("groupId"))
+		batchID := strings.TrimSpace(q.StringProp("batchId"))
+		gid := batchID
+		if gid == "" {
+			gid = strings.TrimSpace(q.StringProp("groupId"))
+		}
 		taskID := q.StringProp("taskId")
 		paneID := q.StringProp("paneId")
-		gtitle := strings.TrimSpace(q.StringProp("groupTitle"))
+		gtitle := strings.TrimSpace(q.StringProp("batchTitle"))
+		if gtitle == "" {
+			gtitle = strings.TrimSpace(q.StringProp("groupTitle"))
+		}
 		if gid == "" {
 			switch {
 			case taskID != "" && paneID != "":
@@ -127,14 +135,18 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 		grp, ok := byID[mapKey]
 		if !ok {
 			grp = &group{
-				id:     mapKey,
-				title:  gtitle,
-				kind:   kind,
-				taskID: taskID,
-				paneID: paneID,
+				id:      mapKey,
+				batchID: batchID,
+				title:   gtitle,
+				kind:    kind,
+				taskID:  taskID,
+				paneID:  paneID,
 			}
 			byID[mapKey] = grp
 			order = append(order, mapKey)
+		}
+		if grp.batchID == "" && batchID != "" {
+			grp.batchID = batchID
 		}
 		if grp.title == "" && gtitle != "" {
 			grp.title = gtitle
@@ -159,14 +171,21 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 	for _, id := range order {
 		grp := byID[id]
 		sort.SliceStable(grp.questions, func(i, j int) bool {
-			si := grp.questions[i].StringProp("status") == "open"
-			sj := grp.questions[j].StringProp("status") == "open"
-			if si != sj {
-				return si
-			}
-			oi, oj := grp.questions[i].IntProp("groupOrder"), grp.questions[j].IntProp("groupOrder")
-			if oi > 0 && oj > 0 && oi != oj {
-				return oi < oj
+			if grp.batchID != "" {
+				oi, oj := batchOrder(grp.questions[i]), batchOrder(grp.questions[j])
+				if oi > 0 && oj > 0 && oi != oj {
+					return oi < oj
+				}
+			} else {
+				si := grp.questions[i].StringProp("status") == "open"
+				sj := grp.questions[j].StringProp("status") == "open"
+				if si != sj {
+					return si
+				}
+				oi, oj := grp.questions[i].IntProp("groupOrder"), grp.questions[j].IntProp("groupOrder")
+				if oi > 0 && oj > 0 && oi != oj {
+					return oi < oj
+				}
 			}
 			if !grp.questions[i].CreatedAt.Equal(grp.questions[j].CreatedAt) {
 				return grp.questions[i].CreatedAt.Before(grp.questions[j].CreatedAt)

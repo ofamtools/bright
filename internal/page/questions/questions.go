@@ -53,6 +53,7 @@ func Spec() page.Spec {
 func keys() []page.Key {
 	rows := []page.Key{
 		{Name: "f", Mode: "normal", Intent: page.Command{Name: "filter"}},
+		{Name: "B", Mode: "normal", When: "batched", Intent: page.Command{Name: "open_batch"}},
 		{Name: "S", Mode: "normal", Intent: page.Command{Name: "submit"}},
 		{Name: "ctrl+s", Mode: "normal", Intent: page.Command{Name: "submit"}},
 		{Name: "tab", Mode: "normal", Intent: page.Command{Name: "next"}},
@@ -91,6 +92,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	at := p.items.At(len(grp.questions) + 1)
 	if ok {
 		f.Focused, f.HasFocused = grp.questions[min(at, len(grp.questions)-1)], true
+		if grp.batchID != "" {
+			f.Extra["batched"] = "true"
+			f.Extra["batchId"] = grp.batchID
+		}
 		vt, vb := p.items.ViewRange(len(grp.questions) + 1)
 		f.Cursor = page.Cursor{
 			At: at, Size: len(grp.questions) + 1, Chrome: 6, RowHeight: 5,
@@ -279,6 +284,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		return p.advance(map[string]int{"next": 1, "previous": -1}[c.Name], s)
+	case "open_batch":
+		return p.openBatchForm(s)
 	case "submit":
 		return append(p.saveDraft(), p.submit(s)...)
 	}
@@ -447,12 +454,21 @@ func (p *Page) submit(s page.Snapshot) []page.Effect {
 	if len(answers) == 0 {
 		return []page.Effect{page.Status{Text: "No drafted answers in this group yet — press i/enter or 1-9 to answer", IsErr: true}}
 	}
+	if grp.batchID != "" {
+		return []page.Effect{page.Run{
+			Action: submitBatchAction,
+			Args: map[string]any{
+				"batchId": grp.batchID,
+				"answers": answers,
+			},
+		}}
+	}
 	return []page.Effect{page.Run{Action: answerAction, Args: map[string]any{"answers": answers}}}
 }
 
 // finish drops the submitted drafts. A failed submit keeps them for another try.
 func (p *Page) finish(f page.Finished) {
-	if f.Action != answerAction {
+	if f.Action != answerAction && f.Action != submitBatchAction {
 		return
 	}
 	if f.Err == nil {

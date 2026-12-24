@@ -25,6 +25,7 @@ import (
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/reply"
+	"bright/internal/page/sandbox"
 	"bright/internal/page/show"
 	"bright/internal/page/tasks"
 	"bright/internal/pipeline"
@@ -238,6 +239,7 @@ func (a *App) Run(ctx context.Context) error {
 			a.summarizer.stop()
 		}
 		a.StopPaneArchiver()
+		a.stopSysStats()
 		if a.scheduler != nil {
 			a.scheduler.Stop()
 		}
@@ -643,6 +645,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		a.screen.SetCursor(3+min(box.Caret, sw-6), y, true)
 		return
 	}
+	x = a.drawBottomLeftSysStats(x, y, max(0, sw-x-24), pal)
 	if a.ui.vimCount > 0 {
 		x = a.screen.DrawBadge(x, y, sw, fmt.Sprintf("COUNT: %d", a.ui.vimCount), pal.Bg, pal.Cyan, true) + 2
 	}
@@ -683,6 +686,9 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 func (a *App) handleKey(k keymap.Key) {
 	a.refreshCacheIfNeeded()
 	a.settleReply()
+	if a.handleSandboxKey(k) {
+		return
+	}
 	if k.IsMouse() {
 		a.handleMouse(k)
 		return
@@ -1097,6 +1103,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 	switch actionID {
 	case "rule.create_guided":
 		a.openGuidedRulePicker()
+		return
+	case sandbox.BindAction:
+		a.openSandboxBindFlow(domain.FormatValue(args["key"]))
 		return
 	case "record.toggle_mark":
 		if strings.TrimSpace(domain.FormatValue(args["id"])) == "" || ok {
@@ -1909,6 +1918,8 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		_, _ = a.SpawnCompanionPane(false)
 	} else if res.UIEffect == "pane.spawn_editor" {
 		_, _ = a.SpawnCompanionPane(true)
+	} else if res.UIEffect == "ui.sandbox.open" {
+		a.openSandboxPage()
 	} else if res.UIEffect == "page.open" {
 		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "page" && rec.ID != "" {
 			a.openCustomPage(rec.ID)
@@ -2055,6 +2066,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.ui.overlayInsert = false
 		a.ui.overlayIdx = 0
 		return dispatch.Result{Message: "Opened contextual help"}, true, nil
+	case "ui.sandbox.open", sandbox.BindAction:
+		return a.handleSandboxAction(actionID, args)
 	case "ui.inspector.toggle":
 		a.ui.inspectorOpen = !a.ui.inspectorOpen
 		return dispatch.Result{Message: fmt.Sprintf("Inspector=%v", a.ui.inspectorOpen)}, true, nil
