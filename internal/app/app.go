@@ -68,8 +68,9 @@ type App struct {
 	localWebSrv *web.Server
 	demo        bool
 
-	dirtyCh chan struct{}
-	quit    atomic.Bool
+	dirtyCh     chan struct{}
+	remoteKeyCh chan []keymap.Key
+	quit        atomic.Bool
 }
 
 // Options configures a new App instance.
@@ -98,25 +99,26 @@ func New(opts Options) *App {
 	}
 	comp := composer.New()
 	a := &App{
-		store:      opts.Store,
-		catalog:    opts.Catalog,
-		keymap:     keymap.NewResolver(opts.Catalog, nil),
-		mux:        opts.Mux,
-		pipeline:   opts.Pipeline,
-		scheduler:  opts.Scheduler,
-		signals:    signals.NewExtractor(opts.Store),
-		dispatcher: opts.Dispatcher,
-		screen:     render.NewScreen(140, 42),
-		ui:         newUIState(),
-		prototypes: newPrototypesPage(opts.Prototypes()),
-		hosted:     newPageHost(comp),
-		composer:   comp,
-		reply:      reply.New(),
-		reads:      newPageReads(opts.Store),
-		about:      newAboutState(),
-		terms:      newTermViewportState(),
-		demo:       opts.Demo,
-		dirtyCh:    make(chan struct{}, 1),
+		store:       opts.Store,
+		catalog:     opts.Catalog,
+		keymap:      keymap.NewResolver(opts.Catalog, nil),
+		mux:         opts.Mux,
+		pipeline:    opts.Pipeline,
+		scheduler:   opts.Scheduler,
+		signals:     signals.NewExtractor(opts.Store),
+		dispatcher:  opts.Dispatcher,
+		screen:      render.NewScreen(140, 42),
+		ui:          newUIState(),
+		prototypes:  newPrototypesPage(opts.Prototypes()),
+		hosted:      newPageHost(comp),
+		composer:    comp,
+		reply:       reply.New(),
+		reads:       newPageReads(opts.Store),
+		about:       newAboutState(),
+		terms:       newTermViewportState(),
+		demo:        opts.Demo,
+		dirtyCh:     make(chan struct{}, 1),
+		remoteKeyCh: make(chan []keymap.Key, 64),
 	}
 	a.summarizer = newSummaryDebouncer(a.writeAutoTurnSummary)
 	a.dispatcher.SetUIHandler(a.handleUIAction)
@@ -129,6 +131,12 @@ func New(opts Options) *App {
 		})
 		if !a.mux.IsRemote() {
 			a.mux.SetStateChangeCallback(a.onPaneStateChange)
+		}
+		type appKeySubscriber interface {
+			SetAppKeyCallback(fn func(keys []keymap.Key))
+		}
+		if sub, ok := a.mux.(appKeySubscriber); ok {
+			sub.SetAppKeyCallback(a.EnqueueKeys)
 		}
 	}
 	if a.scheduler != nil {
@@ -303,6 +311,18 @@ func (a *App) Run(ctx context.Context) error {
 				}
 			}
 			// Immediate sub-millisecond render on every keypress for zero input lag!
+			a.renderAndFlush(os.Stdout)
+			needsRender = false
+		case keys := <-a.remoteKeyCh:
+			for _, k := range keys {
+				a.handleKey(k)
+				if a.quit.Load() {
+					if exePath, ok := a.ReloadExecPath(); ok {
+						return &ErrReloadExec{ExePath: exePath}
+					}
+					return nil
+				}
+			}
 			a.renderAndFlush(os.Stdout)
 			needsRender = false
 		case <-a.dirtyCh:
@@ -1371,6 +1391,19 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openWebUI()
 		return
 
+	case "app.send":
+		if hasAppSendInput(args) {
+			a.runAction("app.send", args)
+			return
+		}
+		a.openInputDialog("Send Keystrokes", "Key sequence (e.g. g 3, j j enter, ctrl+k, esc)", "", func(val string) {
+			if strings.TrimSpace(val) == "" {
+				return
+			}
+			a.runAction("app.send", map[string]any{"keys": val})
+		})
+		return
+
 	case "pane.send":
 		if !ok {
 			return
@@ -1905,6 +1938,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "app.upgrade":
 		msg, err := a.triggerLocalUpgrade()
 		return dispatch.Result{Message: msg}, true, err
+	case "app.send":
+		res, err := a.execAppSend(args)
+		return res, true, err
 	case "pane.attach":
 		panes := a.visibleWorkspacePanes()
 		if len(panes) == 0 && a.mux != nil {

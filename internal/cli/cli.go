@@ -267,7 +267,13 @@ func normalizeParams(params []catalog.ParamSpec, out map[string]any, positional 
 	}
 	var primary string
 	var required []string
+	var multiParam string
+	multiCount := 0
 	for _, p := range params {
+		if p.Multiple {
+			multiParam = p.Name
+			multiCount++
+		}
 		var aliases []string
 		switch {
 		case strings.HasSuffix(p.Name, "Id"):
@@ -302,7 +308,11 @@ func normalizeParams(params []catalog.ParamSpec, out map[string]any, positional 
 	if primary == "" && len(required) == 1 {
 		primary = required[0]
 	}
-	if _, set := out[primary]; primary != "" && !set && len(positional) > 0 {
+	if primary == "" && multiCount == 1 && len(positional) > 0 {
+		if _, set := out[multiParam]; !set {
+			out[multiParam] = positional
+		}
+	} else if _, set := out[primary]; primary != "" && !set && len(positional) > 0 {
 		out[primary] = positional[0]
 	}
 }

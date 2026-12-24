@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/vt"
 )
@@ -36,6 +37,11 @@ type Client struct {
 
 	subMu   sync.Mutex
 	subConn net.Conn
+
+	appSubMu      sync.Mutex
+	appSubConn    net.Conn
+	appSubStarted bool
+	onAppKeys     func(keys []keymap.Key)
 
 	cacheMu sync.RWMutex
 	panes   []mux.PaneInfo
@@ -292,6 +298,115 @@ func (c *Client) StopDaemon() error {
 	return c.call("daemon.stop", nil, nil)
 }
 
+// SendAppKeys relays keystrokes through the daemon to every connected live TUI client.
+func (c *Client) SendAppKeys(keys []keymap.Key) (int, error) {
+	var res struct {
+		Delivered int `json:"delivered"`
+	}
+	if err := c.call("app.send", map[string]any{"keys": keys}, &res); err != nil {
+		return 0, err
+	}
+	return res.Delivered, nil
+}
+
+// SetAppKeyCallback registers this client as a live interactive TUI receiver for `app.send`.
+func (c *Client) SetAppKeyCallback(fn func(keys []keymap.Key)) {
+	c.appSubMu.Lock()
+	c.onAppKeys = fn
+	start := fn != nil && !c.appSubStarted && !c.closed.Load()
+	if start {
+		c.appSubStarted = true
+	}
+	c.appSubMu.Unlock()
+	if !start {
+		return
+	}
+	conn, rdr := c.dialAppKeySub()
+	go c.runAppKeySubscriber(conn, rdr)
+}
+
+func (c *Client) dialAppKeySub() (net.Conn, *bufio.Reader) {
+	if c.closed.Load() {
+		return nil, nil
+	}
+	conn, err := net.DialTimeout("unix", c.sockPath, 800*time.Millisecond)
+	if err != nil {
+		return nil, nil
+	}
+	enc := json.NewEncoder(conn)
+	if err := enc.Encode(rpcReq{Method: "subscribe_app"}); err != nil {
+		_ = conn.Close()
+		return nil, nil
+	}
+	rdr := bufio.NewReaderSize(conn, 64*1024)
+	_ = conn.SetReadDeadline(time.Now().Add(800 * time.Millisecond))
+	line, err := rdr.ReadBytes('\n')
+	_ = conn.SetReadDeadline(time.Time{})
+	if err != nil {
+		_ = conn.Close()
+		return nil, nil
+	}
+	var ack pushEvent
+	if err := json.Unmarshal(line, &ack); err != nil || ack.Event != "app_subscribed" {
+		_ = conn.Close()
+		return nil, nil
+	}
+	c.appSubMu.Lock()
+	if c.closed.Load() {
+		c.appSubMu.Unlock()
+		_ = conn.Close()
+		return nil, nil
+	}
+	c.appSubConn = conn
+	c.appSubMu.Unlock()
+	return conn, rdr
+}
+
+func (c *Client) runAppKeySubscriber(conn net.Conn, rdr *bufio.Reader) {
+	backoff := 40 * time.Millisecond
+	for !c.closed.Load() {
+		if conn == nil {
+			conn, rdr = c.dialAppKeySub()
+			if conn == nil {
+				if c.closed.Load() {
+					return
+				}
+				time.Sleep(backoff)
+				if backoff < 300*time.Millisecond {
+					backoff += 40 * time.Millisecond
+				}
+				continue
+			}
+			backoff = 40 * time.Millisecond
+		}
+		for {
+			line, err := rdr.ReadBytes('\n')
+			if err != nil {
+				break
+			}
+			var ev pushEvent
+			if err := json.Unmarshal(line, &ev); err != nil {
+				continue
+			}
+			if ev.Event != "app_keys" || len(ev.Keys) == 0 {
+				continue
+			}
+			c.appSubMu.Lock()
+			cb := c.onAppKeys
+			c.appSubMu.Unlock()
+			if cb != nil {
+				cb(ev.Keys)
+			}
+		}
+		_ = conn.Close()
+		conn, rdr = nil, nil
+		if c.closed.Load() {
+			return
+		}
+		time.Sleep(backoff)
+	}
+}
+
 // --- mux.Backend implementation ---
 
 func (c *Client) IsRemote() bool { return true }
@@ -312,6 +427,13 @@ func (c *Client) Detach() error {
 		c.subConn = nil
 	}
 	c.subMu.Unlock()
+
+	c.appSubMu.Lock()
+	if c.appSubConn != nil {
+		_ = c.appSubConn.Close()
+		c.appSubConn = nil
+	}
+	c.appSubMu.Unlock()
 	return nil
 }
 

@@ -118,6 +118,8 @@ func (a *App) commandTarget(sp catalog.ActionSpec) (target domain.Ref, asks stri
 		}
 	case "record.paste":
 		return domain.Ref{}, ""
+	case "app.send":
+		return domain.Ref{}, "keys"
 	}
 	rec, args := a.commandRecord(sp, rec, ok)
 	if domain.FormatValue(args["id"]) != "" {

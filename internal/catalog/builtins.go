@@ -1731,5 +1731,14 @@ func BuiltinActions() []ActionSpec {
 			Title: "Upgrade local bright instance", Description: "Restart outdated bright daemon without losing data, then close and relaunch the client on the installed version.",
 			Tier: "high", Mode: "normal", DefaultKey: "g U", ShortLabel: "upgrade",
 		},
+		{
+			ID: "app.send", Noun: "app", Verb: "send",
+			Title: "Send keystrokes to app", Description: "Send keystrokes (named keys like enter, esc, tab, ctrl+k, g 3 or literal text) to the running bright TUI. When both text and keys are supplied, text is typed first then keys.",
+			Tier: "atomic", Mode: "normal", ShortLabel: "send keys",
+			Params: []ParamSpec{
+				{Name: "keys", Type: "string", Description: "Named key tokens or space-separated chord sequence (e.g. 'g 3', 'j j enter', 'ctrl+k', 'esc')", Multiple: true},
+				{Name: "text", Type: "string", Description: "Literal text characters to type verbatim into the running bright TUI"},
+			},
+		},
 	}
 }

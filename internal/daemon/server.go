@@ -20,6 +20,7 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
+	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/scheduler"
@@ -46,6 +47,7 @@ type Server struct {
 	webSrv      *web.Server
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}
+	appSubs     map[chan []keymap.Key]struct{}
 	stopCh      chan struct{}
 	stopOnce    sync.Once
 	stopping    atomic.Bool
@@ -80,6 +82,7 @@ func NewServer(st *store.Store, sockPath string) *Server {
 		signals:     signals.NewExtractor(st),
 		dispatcher:  disp,
 		subs:        make(map[chan pushEvent]struct{}),
+		appSubs:     make(map[chan []keymap.Key]struct{}),
 		stopCh:      make(chan struct{}),
 		upgradeDone: make(chan error, 1),
 	}
@@ -236,6 +239,10 @@ func (s *Server) Stop() {
 			close(ch)
 			delete(s.subs, ch)
 		}
+		for ch := range s.appSubs {
+			close(ch)
+			delete(s.appSubs, ch)
+		}
 		s.mu.Unlock()
 
 		if ws != nil {
@@ -293,6 +300,10 @@ func (s *Server) handleConn(conn net.Conn) {
 			s.serveSubscriber(conn, enc)
 			return
 		}
+		if req.Method == "subscribe_app" {
+			s.serveAppKeySubscriber(conn, enc)
+			return
+		}
 		if req.Method == "daemon.upgrade" {
 			s.handleUpgradeConn(conn, enc, req)
 			return
@@ -336,6 +347,50 @@ func (s *Server) serveSubscriber(conn net.Conn, enc *json.Encoder) {
 			return
 		}
 	}
+}
+
+func (s *Server) serveAppKeySubscriber(conn net.Conn, enc *json.Encoder) {
+	ch := make(chan []keymap.Key, 64)
+	s.mu.Lock()
+	if s.stopping.Load() {
+		s.mu.Unlock()
+		return
+	}
+	s.appSubs[ch] = struct{}{}
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		delete(s.appSubs, ch)
+		s.mu.Unlock()
+	}()
+
+	// Acknowledge registration immediately so callers know this TUI can receive app.send keys.
+	if err := enc.Encode(pushEvent{Event: "app_subscribed"}); err != nil {
+		return
+	}
+
+	for keys := range ch {
+		_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+		if err := enc.Encode(pushEvent{Event: "app_keys", Keys: keys}); err != nil {
+			return
+		}
+	}
+}
+
+func (s *Server) deliverAppKeys(keys []keymap.Key) int {
+	cp := append([]keymap.Key(nil), keys...)
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	delivered := 0
+	for ch := range s.appSubs {
+		select {
+		case ch <- cp:
+			delivered++
+		default:
+		}
+	}
+	return delivered
 }
 
 func (s *Server) dispatchRPC(req rpcReq) rpcResp {
@@ -574,6 +629,22 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		return okResp(map[string]bool{"ok": s.pipeline.Cancel(p.RunID)})
+
+	case "app.send":
+		var p struct {
+			Keys []keymap.Key `json:"keys"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return errResp(err)
+		}
+		if len(p.Keys) == 0 {
+			return errResp(errors.New("keys are required"))
+		}
+		delivered := s.deliverAppKeys(p.Keys)
+		if delivered == 0 {
+			return errResp(errors.New("no running bright TUI connected to daemon"))
+		}
+		return okResp(map[string]any{"delivered": delivered, "count": len(p.Keys)})
 
 	default:
 		return errResp(fmt.Errorf("unknown daemon method %q", req.Method))

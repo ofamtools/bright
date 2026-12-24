@@ -18,6 +18,7 @@ import (
 
 	"bright/internal/buildinfo"
 	"bright/internal/domain"
+	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/store"
@@ -2490,9 +2491,77 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			Message:  fmt.Sprintf("%s · %d actions · %d records · db=%s", info.VersionLine(), len(d.catalog.All()), totalRecs, d.store.Path()),
 			Data:     about,
 		}, nil
+	case "app.send":
+		keys, err := ParseAppSendArgs(args)
+		if err != nil {
+			return Result{}, err
+		}
+		type appKeySender interface {
+			SendAppKeys(keys []keymap.Key) (int, error)
+		}
+		sender, ok := d.mux.(appKeySender)
+		if !ok || sender == nil {
+			return Result{}, errors.New("no running bright daemon/TUI connected (launch `bright` first)")
+		}
+		delivered, err := sender.SendAppKeys(keys)
+		if err != nil {
+			return Result{}, err
+		}
+		names := make([]string, len(keys))
+		for i, k := range keys {
+			names[i] = k.Name
+		}
+		return Result{
+			ActionID: actionID,
+			Message:  fmt.Sprintf("Sent %d key(s) to %d TUI client(s): %s", len(keys), delivered, strings.Join(names, " ")),
+			Data: map[string]any{
+				"delivered": delivered,
+				"count":     len(keys),
+				"keys":      names,
+			},
+		}, nil
 	}
 
 	return Result{}, fmt.Errorf("no handler registered for action %q", actionID)
+}
+
+// ParseAppSendArgs decodes the `keys` and `text` arguments for `app.send` into
+// ordered keymap.Key events.
+func ParseAppSendArgs(args map[string]any) ([]keymap.Key, error) {
+	var tokens []string
+	switch v := args["keys"].(type) {
+	case []string:
+		tokens = append(tokens, v...)
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				tokens = append(tokens, s)
+			} else if item != nil {
+				tokens = append(tokens, domain.FormatValue(item))
+			}
+		}
+	case string:
+		trimmed := strings.TrimSpace(v)
+		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
+			var arr []string
+			if err := json.Unmarshal([]byte(trimmed), &arr); err == nil {
+				tokens = append(tokens, arr...)
+				break
+			}
+		}
+		if v != "" {
+			tokens = append(tokens, v)
+		}
+	}
+	var text string
+	if raw, ok := args["text"]; ok && raw != nil {
+		if s, ok := raw.(string); ok {
+			text = s
+		} else {
+			text = domain.FormatValue(raw)
+		}
+	}
+	return keymap.ParseKeySequence(tokens, text)
 }
 
 func orderedTaskChildren(all []domain.Record, byID map[string]domain.Record, parentID string) []domain.Record {
