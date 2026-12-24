@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.72",
+    "date": "2026-12-24",
+    "summary": "[[Project Colors]] on panes, and an orange [[NO PROJECT]] warning",
+    "changes": [
+      "Panes take the color of their [[Project]]; panes without one are orange and say NO PROJECT",
+      "Subtasks and panes inherit the project from their parent task, and each new project gets its own color",
+      "Turn it off with `ui.project_colors`"
+    ]
+  },
+  {
     "version": "v0.3.71",
     "date": "2026-12-24",
     "summary": "[[Today]] includes every subtask of a marked task",
