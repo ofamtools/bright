@@ -223,6 +223,12 @@ func (a *App) pushPicker(title, hint string, items []picker.Item, canDrill, keep
 }
 
 func (a *App) openPickerWith(ask picker.Ask, nest, popOne bool, onSelect func(picker.Item)) {
+	a.openKeyedPicker(ask, nest, popOne, onSelect, nil)
+}
+
+// openKeyedPicker also passes the list's own row keys (Ask.RowKeys) to onKey, by name. The
+// list stays open.
+func (a *App) openKeyedPicker(ask picker.Ask, nest, popOne bool, onSelect func(picker.Item), onKey func(picker.Item, string)) {
 	open := a.openDialog
 	if nest {
 		open = a.pushDialog
@@ -246,6 +252,10 @@ func (a *App) openPickerWith(ask picker.Ask, nest, popOne bool, onSelect func(pi
 			}
 			if onSelect != nil {
 				onSelect(answer.Item)
+			}
+		case picker.RowKeyed:
+			if onKey != nil {
+				onKey(answer.Item, answer.Name)
 			}
 		case picker.Create:
 			a.triggerPickerCreate(answer, ask.CanDrill, onSelect)

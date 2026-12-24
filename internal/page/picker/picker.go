@@ -21,7 +21,14 @@ type Ask struct {
 	Insert      bool
 	CreateKinds []string
 	RefFormat   bool
+	RowKeys     []RowKey
+	EnterLabel  string        // what enter does, in the footer of a list with row keys
+	Reload      func() []Item // the current rows, for Refresh
 }
+
+// RowKey is an extra NORMAL mode key of one list. It answers with RowKeyed and leaves the
+// list open. A key that every picker has keeps its usual meaning.
+type RowKey struct{ Key, Label, Name string }
 
 // Results emitted via page.Result.
 type (
@@ -29,6 +36,10 @@ type (
 	Drilled struct {
 		Item   Item
 		Insert bool
+	}
+	RowKeyed struct {
+		Item Item
+		Name string
 	}
 	Back   struct{}
 	Closed struct{}
@@ -49,6 +60,10 @@ func AllowCreate(kinds []string, refFormat bool) page.Command {
 	return page.Command{Name: "allow_create:" + strings.Join(SanitizeCreateKinds(kinds), ","), N: n}
 }
 
+// Refresh reads the rows again with Ask.Reload. Rows keep their order, and the cursor and the
+// filter stay.
+func Refresh() page.Command { return page.Command{Name: "refresh"} }
+
 type Page struct {
 	title, hint string
 	items       []Item
@@ -61,6 +76,9 @@ type Page struct {
 	lastW       int
 	lastH       int
 	insert      bool
+	rowKeys     []RowKey
+	enterLabel  string
+	reload      func() []Item
 }
 
 func Spec(ask Ask) page.Spec {
@@ -76,13 +94,16 @@ func Spec(ask Ask) page.Spec {
 				refFormat:   ask.RefFormat,
 				buf:         textedit.New(""),
 				insert:      ask.Insert,
+				rowKeys:     slices.Clone(ask.RowKeys),
+				enterLabel:  ask.EnterLabel,
+				reload:      ask.Reload,
 			}
 		},
-		Keys: keys(),
+		Keys: keys(ask.RowKeys),
 	}
 }
 
-func keys() []page.Key {
+func keys(rowKeys []RowKey) []page.Key {
 	cmd := func(name string) page.Command { return page.Command{Name: name} }
 	rows := []page.Key{
 		{Name: "esc", Mode: "insert", Intent: cmd("normal")},
@@ -99,6 +120,9 @@ func keys() []page.Key {
 	}
 	for _, name := range []string{"i", "a", "A", "/"} {
 		rows = append(rows, page.Key{Name: name, Mode: "normal", Intent: cmd("insert")})
+	}
+	for _, k := range rowKeys {
+		rows = append(rows, page.Key{Name: k.Key, Mode: "normal", Intent: page.Command{Name: "row_key", Arg: k.Name}})
 	}
 	return rows
 }
@@ -244,9 +268,50 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.refFormat = in.N != 0
 			return nil
 		}
+		if in.Name == "row_key" {
+			if it, ok := p.current(s); ok {
+				return []page.Effect{page.Result{Value: RowKeyed{Item: it, Name: in.Arg}}}
+			}
+			return nil
+		}
 		return p.command(in.Name, s)
 	}
 	return nil
+}
+
+// current is the row under the cursor.
+func (p *Page) current(s page.Snapshot) (Item, bool) {
+	items := p.filtered(s)
+	if len(items) == 0 {
+		return Item{}, false
+	}
+	return items[p.rows.At(len(items))], true
+}
+
+func (p *Page) refresh(s page.Snapshot) {
+	if p.reload == nil {
+		return
+	}
+	cur, _ := p.current(s)
+	order := make(map[string]int, len(p.items))
+	for i, it := range p.items {
+		order[it.ID] = i
+	}
+	place := func(it Item) int {
+		if i, ok := order[it.ID]; ok {
+			return i
+		}
+		return len(order)
+	}
+	next := slices.Clone(p.reload())
+	slices.SortStableFunc(next, func(a, b Item) int { return place(a) - place(b) })
+	p.items = next
+
+	items := p.filtered(s)
+	if i := slices.IndexFunc(items, func(it Item) bool { return it.ID == cur.ID }); i >= 0 {
+		p.rows.Select(i, len(items))
+	}
+	p.settleViewport(len(items))
 }
 
 func (p *Page) command(name string, s page.Snapshot) []page.Effect {
@@ -260,6 +325,8 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	case "reset":
 		p.rows.Reset()
 		p.settleViewport(len(p.filtered(s)))
+	case "refresh":
+		p.refresh(s)
 	case "close":
 		return []page.Effect{page.Result{Value: Closed{}}}
 	case "create":
@@ -272,11 +339,10 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 			}}}
 		}
 	case "confirm":
-		items := p.filtered(s)
-		if len(items) == 0 {
+		chosen, ok := p.current(s)
+		if !ok {
 			return nil
 		}
-		chosen := items[p.rows.At(len(items))]
 		if p.canDrill {
 			return []page.Effect{page.Result{Value: Drilled{Item: chosen, Insert: p.insert}}}
 		}

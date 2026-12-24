@@ -1,11 +1,22 @@
 [
   {
+    "version": "v0.3.68",
+    "date": "2026-12-24",
+    "summary": "[[Shell Runner]], [[Typed CLI]], [[Seed Markers]], [[Relink]] & [[Active Tags]]",
+    "changes": [
+      "[[Shell Runner]] (`shell.run`) & active-only `g #` tags (`ui.tag_filter_active_only`)",
+      "Typed CLI (`key=val`, `key:=JSON`), `kind: seed` & `record.rename` cascade [[Relink]]"
+    ]
+  },
+  {
     "version": "v0.3.67",
     "date": "2026-12-24",
-    "summary": "[[Shell Runner]], [[Typed CLI Args]], [[Seed Markers]], [[Relink]] & [[Active Tags]]",
+    "summary": "[[Active View]] shows only what is in progress & [[Page Pins]] list keys (g e)",
     "changes": [
-      "[[Shell Runner]] (`shell.run` interactive/artifact/save) & active-only `g #` tags (`ui.tag_filter_active_only`)",
-      "Typed CLI args (`key=val`, `key:=JSON`), `kind: seed` markers, `record.rename` cascade [[Relink]] & input auto-prompts"
+      "[[Active View]]: in-progress tasks, tasks just done, and the focused task (`ui.tasks_active_in_progress_only`)",
+      "Done tasks stay 30 minutes after they were finished or last focused (`ui.tasks_active_done_minutes`)",
+      "Tasks record [[completedAt]] when they become done",
+      "[[Page Pins]] (`g e`): `enter` opens the page, `p` pins or unpins it, `e` edits your own pages"
     ]
   },
   {

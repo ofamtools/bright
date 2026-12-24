@@ -679,7 +679,7 @@ func TestWorkViewsFilterTasks(t *testing.T) {
 		tasks []string
 	}{
 		{"All", []string{"Quiet", "Moving", "Stuck", "Ready", "Shipped", "Asked", "Waiting", "Unseen", "Umbrella", "Handle", "Settled"}},
-		{"Active", []string{"Quiet", "Moving", "Stuck", "Ready", "Asked", "Waiting", "Unseen", "Umbrella", "Handle", "Settled"}},
+		{"Active", []string{"Moving", "Shipped"}}, // in progress, and done within the last 30 minutes
 		{"Needs You", []string{"Stuck", "Ready", "Asked", "Waiting", "Unseen", "Umbrella", "Handle"}},
 		{"Done", []string{"Shipped"}},
 	}

@@ -180,7 +180,7 @@ task.send_prompt(id, text, paneId?, harness?, spawnNew?)
 | View ID | Tab Label | Filter Predicate |
 |---|---|---|
 | `"all"` *(default)* | `All` | Every non-archived task in `a.ui.cache.tasks` (exact 1:1 match with existing `a.ui.cache.tasks`!). |
-| `"active"` | `Active` | Tasks with `status != "done"` (i.e. `todo`, `in_progress`, `review`, `blocked`). |
+| `"active"` | `Active` | Tasks with `status == "in_progress"`; `done` tasks for `ui.tasks_active_done_minutes` (default 30, 0 = none) after the later of their `completedAt` and the moment focus last left them; and the focused task for as long as it keeps focus, whatever its status. `todo`, `blocked` and `review` are not shown. `ui.tasks_active_in_progress_only=false` restores `status != "done"`. |
 | `"needs_you"` | `Needs You` | Tasks that have: `status == "blocked"` OR `status == "review"` OR at least 1 open `question` linked to the task/subtasks/panes OR at least 1 live pane with `Status == "needs_input"` OR at least 1 unread `turn` linked to the task/subtasks. |
 | `"done"` | `Done` | Tasks with `status == "done"`. |
 
@@ -356,7 +356,7 @@ Every criterion below is deterministic and directly tested by Step 2 locked cont
      - Left Tasks Outliner with Matomeru lane progress strip (`▪`) beneath the task,
      - Right Task Hub showing the Hero Task Header, Hub Tab Strip (`Overview`, `Lanes`, `Panes`, `Artifacts`, `Thread`), Lane/Run info, Pane info, Artifact info, Thread message, and Docked Prompt Composer.
 5. **AC-5 (Work View Filtering — `alt+v` & `task.hub_cycle_view`):**
-   - Pressing `alt+v` cycles `All` -> `Active` -> `Needs You` -> `Done` -> `All`, visibly updating the filtered task rows (e.g., `Done` shows only completed tasks; `Needs You` surfaces blocked/review tasks or tasks with open questions / unread turns; `Active` hides `done` tasks).
+   - Pressing `alt+v` cycles `All` -> `Active` -> `Needs You` -> `Done` -> `All`, visibly updating the filtered task rows (e.g., `Done` shows only completed tasks; `Needs You` surfaces blocked/review tasks or tasks with open questions / unread turns; `Active` shows in-progress tasks, tasks done in the last 30 minutes and the focused task).
 6. **AC-6 (Left Outliner <-> Right Hub Focus, Tab Cycling & Minor-Mode Projection):**
    - Pressing `l` (or `ctrl+w l`) from Left Outliner moves focus into Right Hub Pane; pressing `h` (or `ctrl+w h` or `esc`) returns focus to Left Outliner.
    - Inside Right Hub Pane, `tab` / `backtab` and `alt+t` cycle `Overview` <-> `Lanes` <-> `Panes` <-> `Artifacts` <-> `Thread`.

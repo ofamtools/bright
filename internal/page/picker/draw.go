@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"cmp"
 	"fmt"
 
 	"bright/internal/page"
@@ -94,6 +95,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 }
 
 func (p *Page) footer() string {
+	if len(p.rowKeys) > 0 {
+		return p.rowKeyFooter()
+	}
 	if p.insert {
 		foot := "type filter · ctrl+r mode (fuzzy/substr/regex) · ↑↓/ctrl+n/p · enter select · esc normal"
 		if p.canDrill || p.hasParent {
@@ -111,4 +115,20 @@ func (p *Page) footer() string {
 		foot = "j/k move · enter select · h back · i or / filter · m mode · esc close"
 	}
 	return foot + CreateFooterSuffix(p.createKinds, false)
+}
+
+// rowKeyFooter names the list's own keys first, so a narrow list still shows them.
+func (p *Page) rowKeyFooter() string {
+	foot := "enter " + cmp.Or(p.enterLabel, "select")
+	if p.insert {
+		return "type filter · ↑↓/ctrl+n/p · " + foot + " · esc normal" + CreateFooterSuffix(p.createKinds, true)
+	}
+	for _, k := range p.rowKeys {
+		foot += " · " + k.Key + " " + k.Label
+	}
+	foot += " · / filter"
+	if p.hasParent {
+		foot += " · h back"
+	}
+	return foot + " · j/k move · m mode · esc close" + CreateFooterSuffix(p.createKinds, false)
 }

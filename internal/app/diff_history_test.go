@@ -100,14 +100,18 @@ func TestRecordHistoryPerFieldDiffsAndUndoneFlag(t *testing.T) {
 	if latest.EventKind != "record.updated" || !latest.Undone {
 		t.Fatalf("expected latest change set to be undone record.updated, got kind=%s undone=%v", latest.EventKind, latest.Undone)
 	}
-	if len(latest.Changes) != 2 {
-		t.Fatalf("expected 2 field changes in latest set, got %+v", latest.Changes)
+	// The store stamps completedAt when the status becomes done.
+	if len(latest.Changes) != 3 {
+		t.Fatalf("expected 3 field changes in latest set, got %+v", latest.Changes)
 	}
-	if latest.Changes[0].Field != "notes" || !latest.Changes[0].Removed || latest.Changes[0].Before != "First note" || latest.Changes[0].After != nil {
-		t.Fatalf("unexpected notes removal diff: %+v", latest.Changes[0])
+	if latest.Changes[0].Field != "completedAt" || !latest.Changes[0].Added {
+		t.Fatalf("unexpected completedAt diff: %+v", latest.Changes[0])
 	}
-	if latest.Changes[1].Field != "status" || latest.Changes[1].Before != "todo" || latest.Changes[1].After != "done" {
-		t.Fatalf("unexpected status diff: %+v", latest.Changes[1])
+	if latest.Changes[1].Field != "notes" || !latest.Changes[1].Removed || latest.Changes[1].Before != "First note" || latest.Changes[1].After != nil {
+		t.Fatalf("unexpected notes removal diff: %+v", latest.Changes[1])
+	}
+	if latest.Changes[2].Field != "status" || latest.Changes[2].Before != "todo" || latest.Changes[2].After != "done" {
+		t.Fatalf("unexpected status diff: %+v", latest.Changes[2])
 	}
 
 	// Middle: patch 1 (notes added, priority changed, title changed) — sorted alphabetically

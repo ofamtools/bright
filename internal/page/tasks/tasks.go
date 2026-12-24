@@ -59,6 +59,7 @@ type Page struct {
 	hubScratch      string
 	sentTaskID      string
 	sentText        string
+	active          activeView // what the Active view shows
 }
 
 // Specs returns the full Tasks page and the Tasks modal, sharing one outliner board.
@@ -721,6 +722,7 @@ func (p *Page) created(rec domain.Record, s page.Snapshot) []page.Effect {
 		p.view = 0
 	}
 	p.b.startCreated(rec)
+	p.holdCreated(rec)
 	p.expandAncestors(rec.ID, p.baseTasks(s))
 	p.b.selectCreated(p.visible(s), rec.ID)
 	return []page.Effect{page.Mode{Insert: true}}
@@ -805,7 +807,7 @@ func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
 	}
 	base := all
 	if p.view != 0 {
-		views := allTaskViews(base, p.index.of(s), s)
+		views := allTaskViews(base, p.index.of(s), s, p.active.picker(s))
 		if idx := p.activeViewIndex(views); idx != 0 {
 			base = views[idx].tasks
 		}
@@ -821,45 +823,6 @@ func (p *Page) visible(s page.Snapshot) []domain.Record {
 	return p.foldView(s).rows()
 }
 
-const (
-	defaultTasksDrawerPct = 42
-	minTasksDrawerPct     = 25
-	maxTasksDrawerPct     = 70
-)
-
-func clampTasksDrawerPct(pct int) int {
-	return max(minTasksDrawerPct, min(maxTasksDrawerPct, pct))
-}
-
-func tasksDrawerWidthPct(s page.Snapshot) int {
-	if s == nil {
-		return defaultTasksDrawerPct
-	}
-	raw := settingText(s, "ui.tasks_drawer_width_pct")
-	if raw == "" {
-		return defaultTasksDrawerPct
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil {
-		return defaultTasksDrawerPct
-	}
-	return clampTasksDrawerPct(n)
-}
-
-func tasksSplitWidth(w int, s page.Snapshot) int {
-	pct := tasksDrawerWidthPct(s)
-	left := w * pct / 100
-	if pct >= defaultTasksDrawerPct {
-		left = max(36, left)
-	} else {
-		left = max(24, left)
-	}
-	if maxLeft := w - 24; maxLeft > 0 && left > maxLeft {
-		left = maxLeft
-	}
-	return max(1, left)
-}
-
 func allTasks(s page.Snapshot) []domain.Record { return slices.Collect(s.Records("task")) }
 func todayISO(s page.Snapshot) string          { return s.Now().Local().Format(domain.DateISO) }
 func clamp(i, n int) int                       { return max(0, min(i, n-1)) }
@@ -867,6 +830,7 @@ func cycle(index, step, n int) int             { return ((index+step)%n + n) % n
 
 func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effect {
 	idx := p.index.of(s)
+	p.followActive(modalOpen, s)
 	base := p.baseTasks(s)
 	if modalOpen {
 		base = allTasks(s)

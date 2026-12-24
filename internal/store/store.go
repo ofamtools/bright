@@ -205,6 +205,9 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
 	}
 	now := time.Now().UTC()
+	if kind == "task" {
+		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
+	}
 	ep := s.epoch.Add(1)
 
 	raw, err := json.Marshal(cleanProps)
@@ -363,6 +366,7 @@ func (s *Store) Patch(ctx context.Context, ref domain.Ref, patch map[string]any)
 	after.ID = newID
 	if after.Kind == "task" {
 		normalizePatchedTaskProps(before, patch, after.Props)
+		stampTaskCompletedAt(before.Kind == "task" && before.StringProp("status") == "done", patch, after.Props, now)
 	}
 	if domain.SupportsInlineAutoTags(after.Kind) {
 		if inlineTags := domain.ExtractInlineHashtagsFromProps(patch); len(inlineTags) > 0 && s.inlineAutoTagEnabledLocked(ctx) {

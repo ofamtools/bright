@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"cmp"
+	"strconv"
 	"strings"
 
 	"bright/internal/domain"
@@ -297,4 +298,43 @@ func drawStickyRow(scr *render.Screen, railX, gutterX, ry, rowW, maxIndent int, 
 	if availW := endX - textX; availW > 0 {
 		scr.DrawTruncated(textX, ry, availW, title, titleFG, bg, titleAttr)
 	}
+}
+
+const (
+	defaultTasksDrawerPct = 42
+	minTasksDrawerPct     = 25
+	maxTasksDrawerPct     = 70
+)
+
+func clampTasksDrawerPct(pct int) int {
+	return max(minTasksDrawerPct, min(maxTasksDrawerPct, pct))
+}
+
+func tasksDrawerWidthPct(s page.Snapshot) int {
+	if s == nil {
+		return defaultTasksDrawerPct
+	}
+	raw := settingText(s, "ui.tasks_drawer_width_pct")
+	if raw == "" {
+		return defaultTasksDrawerPct
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return defaultTasksDrawerPct
+	}
+	return clampTasksDrawerPct(n)
+}
+
+func tasksSplitWidth(w int, s page.Snapshot) int {
+	pct := tasksDrawerWidthPct(s)
+	left := w * pct / 100
+	if pct >= defaultTasksDrawerPct {
+		left = max(36, left)
+	} else {
+		left = max(24, left)
+	}
+	if maxLeft := w - 24; maxLeft > 0 && left > maxLeft {
+		left = maxLeft
+	}
+	return max(1, left)
 }

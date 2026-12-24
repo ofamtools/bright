@@ -20,6 +20,12 @@ type Page interface {
 	Draw(c Canvas, s Snapshot)
 }
 
+// Waker is a page whose picture changes with time alone. The shell redraws it at WakeAt;
+// a zero time asks for nothing.
+type Waker interface {
+	WakeAt() time.Time
+}
+
 // Spec registers a page with the shell.
 type Spec struct {
 	New  func() Page

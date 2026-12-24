@@ -3,10 +3,12 @@ package app
 import (
 	"cmp"
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
 )
@@ -161,11 +163,8 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 	}
 	a.refreshCacheIfNeeded()
 	label := token
-	for _, aux := range pinnableAuxPages {
-		if aux.token == token {
-			label = aux.label
-			break
-		}
+	if aux, ok := auxPageByToken(token); ok {
+		label = aux.label
 	}
 	if pinned {
 		return true, "Pinned " + label + " to top bar", nil
@@ -226,60 +225,51 @@ func (a *App) isTabActive(tab topTab) bool {
 	return true
 }
 
-// openPagePinsEditor opens the tailored Page Pin & Noun Editor dialog so users can pin/unpin
-// pages to the top bar, edit custom page properties directly, or jump to tailored noun editors
-// without going through the Data screen or generic Show page.
+// openPagePinsEditor lists the pages that can be pinned to the top bar. Enter goes to a page,
+// p pins or unpins it and e edits a custom page. The last rows make a new page or edit any
+// record by noun.
 func (a *App) openPagePinsEditor() {
-	items := make([]picker.Item, 0, 16)
-	if tok, lbl := a.currentPinToken(); tok != "" {
-		action := "Pin"
-		badge := "pin now"
-		col := "emerald"
-		if a.isPageTokenPinned(tok) {
-			action = "Unpin"
-			badge = "📌 pinned"
-			col = "amber"
+	items := a.pagePinItems()
+	a.openKeyedPicker(picker.Ask{
+		Title:      "Page Pins & Tailored Editors (g e)",
+		Hint:       "enter open · p pin/unpin · e edit · / filter",
+		Items:      items,
+		Reload:     a.pagePinItems,
+		EnterLabel: "open",
+		RowKeys: []picker.RowKey{
+			{Key: "p", Label: "pin/unpin", Name: "pin"},
+			{Key: "e", Label: "edit", Name: "edit"},
+		},
+	}, false, false, a.openPagePinRow, a.pagePinRowKey)
+
+	if tok, _ := a.currentPinToken(); tok != "" {
+		if i := slices.IndexFunc(items, func(it picker.Item) bool { return it.ID == tok }); i >= 0 {
+			a.tellOpenModal(page.Select{Index: i})
 		}
-		items = append(items, picker.Item{
-			ID:     "toggle:" + tok,
-			Label:  "★ " + action + " current page (" + lbl + ")",
-			Badge:  badge,
-			Detail: "Keep this page permanently visible on the top bar",
-			Color:  col,
-		})
+	}
+}
+
+// pagePinItems are the rows of the page pins list. The ID of a page's row is its pin token.
+func (a *App) pagePinItems() []picker.Item {
+	items := make([]picker.Item, 0, 16)
+	add := func(token, label, detail, color string) {
+		badge := "unpinned " // as wide as the other badge
+		if a.isPageTokenPinned(token) {
+			badge, color = "📌 pinned", "emerald"
+		}
+		items = append(items, picker.Item{ID: token, Label: label, Badge: badge, Detail: detail, Color: color})
 	}
 	for _, aux := range pinnableAuxPages {
-		pinned := a.isPageTokenPinned(aux.token)
-		badge := "unpinned"
-		col := aux.color
-		if pinned {
-			badge = "📌 pinned"
-			col = "emerald"
-		}
-		items = append(items, picker.Item{
-			ID:     "toggle:" + aux.token,
-			Label:  aux.icon + " " + aux.label,
-			Badge:  badge,
-			Detail: aux.hint + " · Enter toggles top-bar pin",
-			Color:  col,
-		})
+		add(aux.token, aux.icon+" "+aux.label, aux.hint, aux.color)
 	}
 	for _, cp := range a.customPagesList() {
-		badge := cmp.Or(cp.StringProp("pageKind"), "markdown")
-		col := "violet"
-		if cp.BoolProp("pinned") {
-			badge = "📌 " + badge
-			col = "emerald"
+		detail := "Custom " + cmp.Or(cp.StringProp("pageKind"), "markdown") + " page"
+		if sum := strings.TrimSpace(cp.StringProp("summary")); sum != "" {
+			detail += " · " + sum
 		}
-		items = append(items, picker.Item{
-			ID:     "edit_page:" + cp.ID,
-			Label:  "▤ Edit " + cmp.Or(cp.Title(), cp.ID),
-			Badge:  badge,
-			Detail: "Tailored page editor: pin, title, summary, kind, body",
-			Color:  col,
-		})
+		add("page:"+cp.ID, "▤ "+cmp.Or(cp.Title(), cp.ID), detail, "violet")
 	}
-	items = append(items,
+	return append(items,
 		picker.Item{
 			ID:     "__new_page__",
 			Label:  "+ Create & pin new custom page…",
@@ -295,28 +285,59 @@ func (a *App) openPagePinsEditor() {
 			Color:  "cyan",
 		},
 	)
+}
 
-	a.openPicker("Page Pins & Tailored Editors (g e)", "Enter toggles top-bar pin or opens tailored editor", items, func(it picker.Item) {
-		switch {
-		case strings.HasPrefix(it.ID, "toggle:"):
-			tok := strings.TrimPrefix(it.ID, "toggle:")
-			_, msg, err := a.togglePinPage(tok)
-			if err != nil {
-				a.setStatus(err.Error(), true)
-				return
-			}
-			a.setStatus(msg, false)
-		case strings.HasPrefix(it.ID, "edit_page:"):
-			id := strings.TrimPrefix(it.ID, "edit_page:")
-			if rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "page", ID: id}); err == nil {
-				a.openTailoredRecordEditor(rec)
-			}
-		case it.ID == "__new_page__":
-			a.createForm("page")
-		case it.ID == "__edit_noun__":
-			a.openNounTailoredPicker()
+func auxPageByToken(token string) (auxPageMeta, bool) {
+	for _, aux := range pinnableAuxPages {
+		if aux.token == token {
+			return aux, true
 		}
-	})
+	}
+	return auxPageMeta{}, false
+}
+
+func (a *App) openPagePinRow(it picker.Item) {
+	if id, ok := strings.CutPrefix(it.ID, "page:"); ok {
+		a.openCustomPage(id)
+		return
+	}
+	switch it.ID {
+	case "__new_page__":
+		a.createForm("page")
+	case "__edit_noun__":
+		a.openNounTailoredPicker()
+	default:
+		if aux, ok := auxPageByToken(it.ID); ok {
+			a.switchPage(aux.id)
+			a.setStatus("Page -> "+aux.label, false)
+		}
+	}
+}
+
+func (a *App) pagePinRowKey(it picker.Item, key string) {
+	id, custom := strings.CutPrefix(it.ID, "page:")
+	aux, builtin := auxPageByToken(it.ID)
+	switch {
+	case !custom && !builtin:
+		a.setStatus("This row is not a page: press enter to open it", false)
+	case key == "pin":
+		_, msg, err := a.togglePinPage(it.ID)
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.tellOpenModal(picker.Refresh())
+		a.setStatus(msg, false)
+	case key == "edit" && builtin:
+		a.setStatus(aux.label+" is a built-in page: nothing to edit", false)
+	case key == "edit":
+		rec, err := a.store.Get(context.Background(), domain.Ref{Kind: "page", ID: id})
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return
+		}
+		a.openTailoredRecordEditor(rec)
+	}
 }
 
 // openNounTailoredPicker lets the user pick a noun and record to edit directly via

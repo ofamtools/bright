@@ -84,6 +84,7 @@ func StatefulStructs() map[string][]string {
 		"internal/page/show/show.go":            {"Page"},
 		"internal/view/view.go":                 {"View"},
 		"internal/view/bound.go":                {"Bound"},
+		"internal/page/tasks/active_view.go":    {"activeView"},
 		"internal/page/tasks/board.go":          {"board"},
 		"internal/page/tasks/outline_scroll.go": {"outlineScroll"},
 		"internal/page/tasks/tasks.go":          {"Page"},

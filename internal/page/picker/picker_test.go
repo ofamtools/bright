@@ -225,3 +225,30 @@ func TestClickMovesCursorAndDoubleClickConfirms(t *testing.T) {
 		t.Fatalf("cursor after double click = %d, want 1", got)
 	}
 }
+
+func TestRowKeysActInNormalAndTypeInInsert(t *testing.T) {
+	rows := []Item{{ID: "a", Label: "Apple"}, {ID: "b", Label: "Pear"}, {ID: "c", Label: "Plum"}}
+	p, press := open(Ask{
+		Title: "Fruit", Items: rows, RowKeys: []RowKey{{Key: "p", Label: "pick", Name: "pick"}},
+		Reload: func() []Item { return []Item{{ID: "c", Label: "Plum", Badge: "new"}, rows[0], rows[1]} },
+	})
+	s := snap{mode: "substring"}
+
+	press("normal", s, "/")
+	if got := press("insert", s, "p"); got != nil {
+		t.Fatalf("p in INSERT gave %+v, want it left to typing", got)
+	}
+	p.Do(page.Type{Rune: 'p'}, s)
+	press("insert", s, "esc")
+	p.Do(page.Select{Index: 1}, s) // Pear and Plum start with p, Apple comes last
+	want := []page.Effect{page.Result{Value: RowKeyed{Item: rows[2], Name: "pick"}}}
+	if got := press("normal", s, "p"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("p in NORMAL gave %+v, want %+v", got, want)
+	}
+
+	p.Do(Refresh(), s)
+	got := p.Filtered(s)
+	if len(got) != 3 || got[1].Badge != "new" || p.Facts(s).Cursor.At != 1 {
+		t.Fatalf("after refresh rows = %+v at %d, want the same order and cursor", got, p.Facts(s).Cursor.At)
+	}
+}
