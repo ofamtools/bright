@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.71",
+    "date": "2026-12-24",
+    "summary": "[[Today]] includes every subtask of a marked task",
+    "changes": [
+      "Mark a task with `t` and all its [[Subtasks]] are on Today too, with a fainter ☀",
+      "`t` on a subtask that is there through its parent names that parent and changes nothing",
+      "Turn it off with `ui.today_includes_subtasks`"
+    ]
+  },
+  {
     "version": "v0.3.70",
     "date": "2026-12-24",
     "summary": "New panes never reuse an old [[Pane ID]]",
