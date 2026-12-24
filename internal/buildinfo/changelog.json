@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.67",
+    "date": "2026-12-24",
+    "summary": "[[Active View]] shows only what is in progress",
+    "changes": [
+      "[[Active View]]: in-progress tasks, tasks just done, and the focused task (`ui.tasks_active_in_progress_only`)",
+      "Done tasks stay 30 minutes after they were finished or last focused (`ui.tasks_active_done_minutes`)",
+      "Tasks record [[completedAt]] when they become done"
+    ]
+  },
+  {
     "version": "v0.3.66",
     "date": "2026-12-24",
     "summary": "[[System Stats]], [[Binding Sandbox]] (g ;) & [[Batch Questionnaires]]",
