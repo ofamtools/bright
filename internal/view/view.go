@@ -65,7 +65,8 @@ func Parse(rec domain.Record) (View, error) {
 // ID is the ID of the view's record.
 func (v View) ID() string { return v.id }
 
-func (v View) rootNode() node { return v.root }
+func (v View) rootNode() node           { return v.root }
+func (v View) listsDots(b *binder) bool { return v.root.listsDots(b) }
 
 // Bind fills the view in for one record. It fails when a view it uses is missing or broken.
 func (v View) Bind(rec domain.Record, src Source, facts domain.Facts) (Bound, error) {
@@ -79,7 +80,7 @@ func (v View) bind(b *binder) (Bound, error) {
 	if err := b.failure(); err != nil {
 		return Bound{}, err
 	}
-	return Bound{view: v.id, root: b.whole().rec, head: out.head, rows: out.rows, sections: out.sections, dots: out.dots}, nil
+	return Bound{view: v.id, root: b.whole().rec, head: out.head, rows: out.rows, sections: out.sections, dots: out.dots, hasDots: out.hasDots}, nil
 }
 
 // Fallback is the generic view for one shape: `record.<shape>` when that view exists, or
@@ -113,12 +114,12 @@ func Choose(src Source, kind, shape, use string) string {
 // says what is wrong.
 func For(src Source, rec domain.Record, shape, use string, facts domain.Facts) Bound {
 	id := Choose(src, rec.Kind, shape, use)
-	bound, err := bindStored(src, id, rec, facts)
+	bound, err := bindStored(src, id, rec, shape, facts)
 	if err == nil {
 		return bound
 	}
 	fb := Fallback(src, shape)
-	if bound, again := bindStored(src, fb, rec, facts); again == nil && id != fb {
+	if bound, again := bindStored(src, fb, rec, shape, facts); again == nil && id != fb {
 		return bound.explain(err.Error())
 	}
 	fallbackRec := builtin(fb)
@@ -130,7 +131,7 @@ func For(src Source, rec domain.Record, shape, use string, facts domain.Facts) B
 	return bound.explain(err.Error())
 }
 
-func bindStored(src Source, id string, rec domain.Record, facts domain.Facts) (Bound, error) {
+func bindStored(src Source, id string, rec domain.Record, shape string, facts domain.Facts) (Bound, error) {
 	stored, ok := lookup(src, id, false)
 	if !ok {
 		return Bound{}, fmt.Errorf("there is no view %q", id)
@@ -139,7 +140,15 @@ func bindStored(src Source, id string, rec domain.Record, facts domain.Facts) (B
 	if err != nil {
 		return Bound{}, err
 	}
-	return v.Bind(rec, src, facts)
+	b := newBinder(src, facts, rec, false)
+	bound, err := v.bind(b)
+	if err != nil {
+		return Bound{}, err
+	}
+	if shape == "dots" && !bound.listsDots() && !v.listsDots(b) {
+		return Bound{}, fmt.Errorf("view %s: a dots view must list links with each", id)
+	}
+	return bound, nil
 }
 
 // lookup finds a view record: the stored one, which its owner may have edited, or the

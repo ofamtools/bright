@@ -194,7 +194,7 @@ func (a *App) dotsForRecord(rec domain.Record) []domain.DotSpec {
 	if rec.Kind == "" || rec.ID == "" {
 		return nil
 	}
-	return a.dotCache.dots(a.storeEpoch(), a.livePanesSig(), newPageSnapshot(a), rec)
+	return a.dotCache.dots(a.dataVersion(), a.livePanesSig(), newPageSnapshot(a), rec)
 }
 
 func (a *App) syncFocusedDots() {

@@ -15,6 +15,7 @@ type build struct {
 	head, rows []row
 	sections   []header
 	dots       []domain.DotSpec
+	hasDots    bool
 	cur, loose int // the open section and the open untitled one, or -1
 }
 
@@ -67,6 +68,7 @@ func (n node) emit(b *binder, it item, out *build) {
 		put(out, n.row(b, it, sec), sec)
 	case "dots":
 		if n.repeats {
+			out.hasDots = true
 			for _, sub := range n.items(b, it) {
 				out.dots = append(out.dots, b.dotSpec(sub))
 			}
@@ -309,6 +311,28 @@ func (n node) cell(b *binder, it item, gap int) (cell, bool) {
 		kind: n.show, text: text, color: b.colour(n.color, fallback, text, it),
 		width: width, max: n.max, gap: gap, right: n.align == "right", attrs: n.attrs(),
 	}, true
+}
+
+// listsDots reports whether n (or a view it uses) contains a repeating dots node, even
+// when an enclosing `when` did not run for this record.
+func (n node) listsDots(b *binder) bool {
+	if n.show == "dots" && n.repeats {
+		return true
+	}
+	if n.show == "use" {
+		if used, ok := b.enter(n.use, n.path); ok {
+			found := used.listsDots(b)
+			b.leave()
+			return found
+		}
+		return false
+	}
+	for _, p := range n.parts {
+		if p.listsDots(b) {
+			return true
+		}
+	}
+	return false
 }
 
 func (b *binder) dotSpec(sub item) domain.DotSpec {

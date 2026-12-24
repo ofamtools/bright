@@ -98,7 +98,8 @@ type Snapshot interface {
 	// Version changes whenever Records, TaskTree, TrackedTasks or LinkedTasks may answer
 	// differently. Live panes change without it.
 	Version() int64
-	// Epoch is the store's change counter, which advances on every write.
+	// Epoch is the change counter of the loaded snapshot, which advances whenever the cache
+	// reloads after a write. It is never newer than the data returned by this Snapshot.
 	Epoch() int64
 	// Graph is the relations (up to depth hops) and change history around ref.
 	Graph(ref domain.Ref, depth int) Graph

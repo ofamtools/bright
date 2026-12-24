@@ -212,7 +212,7 @@ func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string            { return d
 func (d pageSnapshot) TrackedTasks(ref domain.Ref) []string           { return d.app.trackedTasks(ref) }
 func (d pageSnapshot) Replying() (domain.Ref, bool)                   { return d.app.replyingThread() }
 func (d pageSnapshot) Version() int64                                 { return d.app.dataVersion() }
-func (d pageSnapshot) Epoch() int64                                   { return d.app.storeEpoch() }
+func (d pageSnapshot) Epoch() int64                                   { return d.app.dataVersion() }
 func (d pageSnapshot) Graph(ref domain.Ref, depth int) page.Graph {
 	return d.app.showGraphFor(ref, depth)
 }
@@ -223,13 +223,6 @@ func (d pageSnapshot) TaskTree() []domain.Record               { return d.app.ta
 func (d pageSnapshot) Links(rec domain.Record) []view.Link     { return d.app.rawLinks(rec) }
 
 func (a *App) dataVersion() int64 { return a.taskIndex.version() }
-
-func (a *App) storeEpoch() int64 {
-	if a.store == nil {
-		return 0
-	}
-	return a.store.Epoch()
-}
 
 func (a *App) showRef() domain.Ref {
 	f, ok := a.factsOf(pageShow)

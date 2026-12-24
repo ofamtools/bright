@@ -119,12 +119,20 @@ func (c *Cache) choose(kind, shape, use string) string {
 	return id
 }
 
-func (c *Cache) bind(src Source, id string, rec domain.Record, facts domain.Facts, builtinOnly bool) (Bound, error) {
+func (c *Cache) bind(src Source, id string, rec domain.Record, shape string, facts domain.Facts, builtinOnly bool) (Bound, error) {
 	v, err := c.parse(src, id, builtinOnly)
 	if err != nil {
 		return Bound{}, err
 	}
-	return v.bind(newCachedBinder(src, facts, rec, builtinOnly, c))
+	b := newCachedBinder(src, facts, rec, builtinOnly, c)
+	bound, err := v.bind(b)
+	if err != nil {
+		return Bound{}, err
+	}
+	if shape == "dots" && !bound.listsDots() && !v.listsDots(b) {
+		return Bound{}, fmt.Errorf("view %s: a dots view must list links with each", id)
+	}
+	return bound, nil
 }
 
 // For chooses and binds the view for rec in shape, parsing each view at most once per
@@ -141,7 +149,7 @@ func (c *Cache) ForWithFallback(epoch int64, src Source, rec domain.Record, shap
 	if fallbackView != "" && use == "" && id == Generic && shape != "show" {
 		id = fallbackView
 	}
-	if bound, err := c.bind(src, id, rec, facts, false); err == nil {
+	if bound, err := c.bind(src, id, rec, shape, facts, false); err == nil {
 		return bound
 	} else {
 		fb := fallbackView
@@ -149,14 +157,14 @@ func (c *Cache) ForWithFallback(epoch int64, src Source, rec domain.Record, shap
 			fb = c.fallback(shape)
 		}
 		if id != fb {
-			if bound, again := c.bind(src, fb, rec, facts, false); again == nil {
+			if bound, again := c.bind(src, fb, rec, shape, facts, false); again == nil {
 				return bound.explain(err.Error())
 			}
 		}
-		if bound, again := c.bind(src, fb, rec, facts, true); again == nil {
+		if bound, again := c.bind(src, fb, rec, shape, facts, true); again == nil {
 			return bound.explain(err.Error())
 		}
-		bound, _ := c.bind(src, Generic, rec, facts, true)
+		bound, _ := c.bind(src, Generic, rec, shape, facts, true)
 		return bound.explain(err.Error())
 	}
 }

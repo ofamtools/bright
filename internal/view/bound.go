@@ -20,6 +20,7 @@ type Bound struct {
 	rows     []row
 	sections []header
 	dots     []domain.DotSpec
+	hasDots  bool
 	problem  string
 }
 
@@ -94,6 +95,8 @@ func (b Bound) Len() int { return len(b.rows) }
 
 // Dots are the linked records kept by a dots view, in order.
 func (b Bound) Dots() []domain.DotSpec { return slices.Clone(b.dots) }
+
+func (b Bound) listsDots() bool { return b.hasDots }
 
 // Empty is true when the bound view has no spots and no non-empty head rows.
 func (b Bound) Empty() bool {

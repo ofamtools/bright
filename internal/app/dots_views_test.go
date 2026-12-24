@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/vt"
 )
 
@@ -195,6 +196,116 @@ func TestDotsViewFiltersAndFallback(t *testing.T) {
 	u.screen()
 	if f := u.dotFacts(); f.Count != 4 {
 		t.Fatalf("missing dots view fallback count = %d, want 4", f.Count)
+	}
+
+	// A valid view that lists no links at all (e.g. record.show, whose dots node has no each)
+	// must be treated as broken and fall back to record.dots instead of hiding the strip.
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "noun", ID: "task"}, map[string]any{
+		"views": map[string]any{"show": "task.show", "dots": "record.show", "lanes": "task.lanes"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	u.screen()
+	if f := u.dotFacts(); f.Count != 4 {
+		t.Fatalf("record.show as dots view gave count = %d, want fallback 4", f.Count)
+	}
+
+	// A dots view whose each rule simply matches nothing must still give zero dots.
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.dots"}, map[string]any{
+		"layout": map[string]any{"show": "dots", "each": map[string]any{"of": "links"}, "when": "kind==never"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "noun", ID: "task"}, map[string]any{
+		"views": map[string]any{"show": "task.show", "dots": "task.dots", "lanes": "task.lanes"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	u.screen()
+	if f := u.dotFacts(); f.Count != 0 {
+		t.Fatalf("valid dots view matching nothing gave count = %d, want 0", f.Count)
+	}
+}
+
+// TestStaleCacheRaceAcrossDotsLanesAndShow proves that binding against an unrefreshed
+// dataCache never poisons caches under the store's newer epoch, and Show still refreshes
+// right after an edit.
+func TestStaleCacheRaceAcrossDotsLanesAndShow(t *testing.T) {
+	u := newHub(t, 140, 40)
+	ctx := context.Background()
+	u.task("t1", "Stale race task", "in_progress")
+	u.task("t2", "Sub lane task", "todo")
+	u.add("pr", "pr-race", map[string]any{"title": "Race PR", "status": "open", "taskId": "t1"})
+	u.add("lane", "l-root", map[string]any{"title": "Root", "laneStatus": "running", "taskId": "t1"})
+	u.add("lane", "l-sub", map[string]any{"title": "Sub", "laneStatus": "done", "parentId": "l-root", "taskId": "t2"})
+	u.outliner() // loads cache and binds initial dots & lane strips
+
+	// 1. Write a new linked record without refreshing, read dots (binds old cache), then refresh.
+	// t1 already has pr-race + l-root (2 dots); doc-race brings it to 3.
+	u.add("document", "doc-race", map[string]any{"title": "Race Doc", "taskId": "t1"})
+	_ = u.a.dotsForRecord(u.get("task", "t1"))
+	u.a.refreshCacheIfNeeded()
+	if got := len(u.a.dotsForRecord(u.get("task", "t1"))); got != 3 {
+		t.Fatalf("dots after refresh = %d, want 3 (stale data cached under new epoch)", got)
+	}
+
+	// 2. Edit task.dots without refreshing, read dots (binds old view), then refresh.
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.dots"}, map[string]any{
+		"layout": map[string]any{"show": "dots", "each": map[string]any{"of": "links"}, "when": "kind==pr"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = u.a.dotsForRecord(u.get("task", "t1"))
+	u.a.refreshCacheIfNeeded()
+	if got := len(u.a.dotsForRecord(u.get("task", "t1"))); got != 1 {
+		t.Fatalf("dots after task.dots edit + refresh = %d, want 1 (stale view cached under new epoch)", got)
+	}
+
+	// 3. Edit task.lanes without refreshing, settle Tasks (binds old view under store epoch), then render.
+	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.lanes"}, map[string]any{
+		"layout": map[string]any{
+			"show": "spots", "each": map[string]any{"of": "lanes"}, "style": map[string]any{"gap": 2},
+			"parts": []any{
+				map[string]any{"show": "spots", "when": "@own", "value": []any{"laneStatus", "status"}, "text": "▪", "style": map[string]any{"color": "spot"}},
+				map[string]any{"show": "spots", "when": "!@own", "text": "▪", "style": map[string]any{"color": "cyan"}},
+			},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Force hubMemo to re-bind task.lanes before refreshCacheIfNeeded runs (e.g. a live pane arrives).
+	u.mux.add("p-race", "Race Pane", "t1", "running")
+	u.a.tellShown(page.Settle{W: 140, H: 40})
+	// Now refresh and draw: must pick up the edited cyan color.
+	out := u.outliner()
+	lines := strings.Split(out, "\n")
+	row := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Sub lane task") })
+	if row < 0 {
+		t.Fatalf("Sub lane task not found:\n%s", out)
+	}
+	snap := u.term.Snapshot(nil)
+	cells := snap.Cells[(row+3)*snap.Cols : (row+4)*snap.Cols]
+	var cols []vt.Color
+	for _, c := range cells {
+		if c.Rune == '▪' || c.Rune == '▫' {
+			cols = append(cols, c.FG)
+		}
+	}
+	pal := u.a.ui.cache.palette
+	if !slices.Equal(cols, []vt.Color{pal.Cyan, pal.Emerald}) {
+		t.Fatalf("task.lanes after edit + refresh = %v, want [Cyan Emerald] (stale view cached)", cols)
+	}
+
+	// 4. Show page still refreshes immediately after an edit.
+	u.a.openRecordShow(domain.Ref{Kind: "task", ID: "t1"})
+	if !strings.Contains(u.screen(), "Stale race task") {
+		t.Fatal("Show page did not render initial title")
+	}
+	if _, err := u.st.SetProperty(ctx, domain.Ref{Kind: "task", ID: "t1"}, "title", "Updated race task"); err != nil {
+		t.Fatal(err)
+	}
+	if scr := u.screen(); !strings.Contains(scr, "Updated race task") {
+		t.Fatalf("Show page did not refresh after edit:\n%s", scr)
 	}
 }
 

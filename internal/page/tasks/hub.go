@@ -76,6 +76,7 @@ type hubMemo struct {
 	built     bool
 	version   int64
 	epoch     int64
+	gen       int64
 	panes     string
 	groups    map[string]hubGroups
 	trees     map[domain.Ref]laneTrees
@@ -97,6 +98,7 @@ func (m *hubMemo) of(s page.Snapshot) map[string]hubGroups {
 		m.built = true
 		m.version = v
 		m.epoch = ep
+		m.gen++
 		m.panes = panes.String()
 		m.groups = groups
 		m.trees = laneWorktrees(s)
@@ -129,7 +131,7 @@ func (m *hubMemo) laneStrip(t domain.Record, s page.Snapshot) (view.Bound, bool)
 		return b, !b.Empty()
 	}
 	src := laneViewSource{snap: s, idx: m.laneIdx}
-	b := m.viewCache.ForWithFallback(s.Epoch(), src, t, "lanes", "", "task.lanes", domain.Facts{Page: "tasks"})
+	b := m.viewCache.ForWithFallback(m.gen, src, t, "lanes", "", "task.lanes", domain.Facts{Page: "tasks"})
 	m.strips[t.ID] = b
 	return b, !b.Empty()
 }
