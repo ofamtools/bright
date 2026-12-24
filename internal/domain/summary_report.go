@@ -434,6 +434,19 @@ type ProjectSummaryInput struct {
 	RunningServices []Record
 }
 
+// LaneSummaryInput gathers domain records for a lane-scope summary.
+type LaneSummaryInput struct {
+	Lane            Record
+	ChildLanes      []Record
+	Tasks           []Record
+	Panes           []Record
+	Turns           []Record
+	Documents       []Record
+	Links           []Record
+	RunningServices []Record
+	ProjectTitle    string
+}
+
 // BuildTurnSummaryReport creates a deterministic low-cognitive-load report for one turn.
 func BuildTurnSummaryReport(in TurnSummaryInput) PaneSummaryOutput {
 	sum := strings.TrimSpace(in.Turn.StringProp("summary"))
@@ -625,6 +638,108 @@ func BuildProjectSummaryReport(in ProjectSummaryInput) PaneSummaryOutput {
 	}
 }
 
+// BuildLaneSummaryReport creates a deterministic low-cognitive-load report for a workstream lane.
+func BuildLaneSummaryReport(in LaneSummaryInput) PaneSummaryOutput {
+	laneStatus := cmp.Or(LaneStatus(in.Lane), "planned")
+	wave := strings.TrimSpace(in.Lane.StringProp("wave"))
+	branch := strings.TrimSpace(in.Lane.StringProp("branch"))
+	laneSum := strings.TrimSpace(in.Lane.StringProp("summary"))
+
+	doneChildren := 0
+	for _, ch := range in.ChildLanes {
+		if st := strings.ToLower(strings.TrimSpace(LaneStatus(ch))); st == "done" || st == "merged" {
+			doneChildren++
+		}
+	}
+
+	headerLine := fmt.Sprintf("- %s [%s]", trimLine(in.Lane.Title(), 68), laneStatus)
+	if wave != "" {
+		headerLine += fmt.Sprintf(" (wave %s)", wave)
+	}
+	outlineBullets := []string{headerLine}
+	if sumLine := firstMeaningfulLine(laneSum); sumLine != "" {
+		outlineBullets = append(outlineBullets, "- "+trimLine(sumLine, 84))
+	}
+	if len(in.ChildLanes) > 0 {
+		outlineBullets = append(outlineBullets, fmt.Sprintf("- Child lanes: %d/%d done · %d task(s) · %d pane(s) · %d turn(s)",
+			doneChildren, len(in.ChildLanes), len(in.Tasks), len(in.Panes), len(in.Turns)))
+	} else {
+		outlineBullets = append(outlineBullets, fmt.Sprintf("- %d task(s) · %d pane(s) · %d turn(s)", len(in.Tasks), len(in.Panes), len(in.Turns)))
+	}
+
+	var turnIDs []string
+	for _, t := range in.Turns {
+		turnIDs = append(turnIDs, t.ID)
+	}
+	links := []map[string]any{{"kind": "lane", "id": in.Lane.ID, "ref": in.Lane.Ref().String(), "label": in.Lane.Title()}}
+	appendLinks := func(recs []Record, maxTotal int, withURL bool) {
+		for _, r := range recs {
+			if maxTotal > 0 && len(links) >= maxTotal {
+				break
+			}
+			entry := map[string]any{"kind": r.Kind, "id": r.ID, "ref": r.Ref().String(), "label": r.Title()}
+			if withURL {
+				entry["url"] = r.StringProp("url")
+			}
+			links = append(links, entry)
+		}
+	}
+	appendLinks(in.ChildLanes, 16, false)
+	appendLinks(in.Tasks, 0, false)
+	appendLinks(in.Panes, 0, false)
+	appendLinks(in.RunningServices, 0, true)
+
+	var b strings.Builder
+	b.WriteString("## Outline\n" + strings.Join(outlineBullets, "\n") + "\n")
+	b.WriteString(fmt.Sprintf("\n## Lane Summary\n- **Lane:** %s (`lane:%s`) · **Status:** %s\n", in.Lane.Title(), in.Lane.ID, laneStatus))
+	for _, meta := range [][2]string{
+		{"Wave", wave}, {"Branch", branch}, {"Project", in.ProjectTitle}, {"Summary", trimLine(firstMeaningfulLine(laneSum), 120)},
+	} {
+		if meta[1] != "" {
+			if meta[0] == "Branch" {
+				b.WriteString("- **Branch:** `" + meta[1] + "`\n")
+			} else {
+				b.WriteString("- **" + meta[0] + ":** " + meta[1] + "\n")
+			}
+		}
+	}
+	writeRefSection := func(heading string, recs []Record, statusOf func(Record) string) {
+		if len(recs) == 0 {
+			return
+		}
+		b.WriteString("\n## " + heading + "\n")
+		for _, r := range recs {
+			b.WriteString(fmt.Sprintf("- [%s] **%s** (`%s`)\n", statusOf(r), trimLine(r.Title(), 72), r.Ref().String()))
+		}
+	}
+	writeRefSection(fmt.Sprintf("Child Lanes (%d/%d done)", doneChildren, len(in.ChildLanes)), in.ChildLanes, func(r Record) string { return cmp.Or(LaneStatus(r), "planned") })
+	writeRefSection(fmt.Sprintf("Linked Tasks (%d)", len(in.Tasks)), in.Tasks, func(r Record) string { return cmp.Or(r.StringProp("status"), "todo") })
+	writeRefSection(fmt.Sprintf("Linked Panes (%d)", len(in.Panes)), in.Panes, func(r Record) string { return cmp.Or(r.StringProp("runStatus"), r.StringProp("status"), "idle") })
+	if len(in.Turns) > 0 {
+		b.WriteString(fmt.Sprintf("\n## Recent Turns (%d)\n", len(in.Turns)))
+		for i, tr := range in.Turns {
+			if i >= 8 {
+				b.WriteString(fmt.Sprintf("- ...and %d more turn(s)\n", len(in.Turns)-i))
+				break
+			}
+			b.WriteString(fmt.Sprintf("- [%s] %s (`turn:%s`)\n", cmp.Or(tr.StringProp("status"), "done"),
+				trimLine(cmp.Or(firstMeaningfulLine(tr.StringProp("summary")), firstMeaningfulLine(tr.StringProp("prompt")), tr.ID), 96), tr.ID))
+		}
+	}
+	if len(in.RunningServices) > 0 {
+		b.WriteString(fmt.Sprintf("\n## Running Services (%d)\n", len(in.RunningServices)))
+		for _, svc := range in.RunningServices {
+			b.WriteString(fmt.Sprintf("- **%s** — %s (`service:%s`)\n", svc.Title(), cmp.Or(svc.StringProp("url"), svc.StringProp("command")), svc.ID))
+		}
+	}
+
+	return PaneSummaryOutput{
+		Title: fmt.Sprintf("Lane: %s", trimLine(in.Lane.Title(), 68)), Outline: strings.Join(outlineBullets, "\n"),
+		Body: strings.TrimSpace(b.String()), TurnIDs: turnIDs,
+		DocCount: len(in.Documents), LinkCount: len(in.Links), ServiceCount: len(in.RunningServices), Links: links,
+	}
+}
+
 // RenderTurnSummaryContext builds a bounded text context block for agent turn summarization.
 func RenderTurnSummaryContext(in TurnSummaryInput) string {
 	var b strings.Builder
@@ -683,6 +798,17 @@ func RenderProjectSummaryContext(in ProjectSummaryInput) string {
 	b.WriteString(rep.Body)
 	if desc := strings.TrimSpace(in.Project.StringProp("description")); desc != "" {
 		b.WriteString("\n\n## Description\n" + trimLine(desc, 800))
+	}
+	return trimLine(b.String(), 4000)
+}
+
+// RenderLaneSummaryContext builds a bounded text context block for agent lane summarization.
+func RenderLaneSummaryContext(in LaneSummaryInput) string {
+	rep := BuildLaneSummaryReport(in)
+	var b strings.Builder
+	b.WriteString(rep.Body)
+	if sum := strings.TrimSpace(in.Lane.StringProp("summary")); sum != "" {
+		b.WriteString("\n\n## Lane Notes\n" + trimLine(sum, 1000))
 	}
 	return trimLine(b.String(), 4000)
 }
@@ -795,4 +921,75 @@ func AssemblePaneSummaryInput(pane Record, taskTitle, projTitle string, allTurns
 		Pane: pane, Turns: turns, Documents: allDocs, Links: allLinks,
 		RunningServices: runningSvcs, TaskTitle: taskTitle, ProjectTitle: projTitle,
 	}, len(unreadTurns) == 0 && len(runningSvcs) == 0
+}
+
+// AssembleLaneSummaryInput filters flat store record lists into a LaneSummaryInput for one lane,
+// collecting child lanes, linked tasks, linked panes, turns, docs, links, and running services.
+func AssembleLaneSummaryInput(
+	lane Record, projTitle string,
+	linkedTaskIDs, linkedPaneIDs []string,
+	allLanes, allTasks, allPanes, allTurns, allDocs, allLinks, allSvcs []Record,
+) LaneSummaryInput {
+	in := LaneSummaryInput{Lane: lane, ProjectTitle: projTitle}
+	laneSet := map[string]bool{lane.ID: true}
+	for added := true; added; {
+		added = false
+		for _, ch := range allLanes {
+			if !laneSet[ch.ID] && laneSet[ch.StringProp("parentId")] {
+				laneSet[ch.ID] = true
+				in.ChildLanes = append(in.ChildLanes, ch)
+				added = true
+			}
+		}
+	}
+
+	taskSet, paneSet := map[string]bool{}, map[string]bool{}
+	addID := func(set map[string]bool, id string) {
+		if id = strings.TrimSpace(id); id != "" {
+			set[id] = true
+		}
+	}
+	addID(taskSet, lane.StringProp("taskId"))
+	addID(paneSet, lane.StringProp("paneId"))
+	for _, ch := range in.ChildLanes {
+		addID(taskSet, ch.StringProp("taskId"))
+		addID(paneSet, ch.StringProp("paneId"))
+	}
+	for _, id := range linkedTaskIDs {
+		addID(taskSet, id)
+	}
+	for _, id := range linkedPaneIDs {
+		addID(paneSet, id)
+	}
+	for _, tk := range allTasks {
+		if taskSet[tk.ID] {
+			in.Tasks = append(in.Tasks, tk)
+		}
+	}
+	for _, p := range allPanes {
+		if paneSet[p.ID] || laneSet[p.StringProp("laneId")] || taskSet[p.StringProp("taskId")] {
+			in.Panes = append(in.Panes, p)
+			paneSet[p.ID] = true
+		}
+	}
+	owns := func(r Record) bool {
+		return laneSet[r.StringProp("laneId")] || paneSet[r.StringProp("paneId")] || taskSet[r.StringProp("taskId")]
+	}
+	filterOwned := func(recs []Record, runningOnly bool) []Record {
+		var out []Record
+		for _, r := range recs {
+			if (!runningOnly || strings.EqualFold(r.StringProp("status"), "running")) && owns(r) {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	in.Turns = filterOwned(allTurns, false)
+	slices.SortStableFunc(in.Turns, func(a, b Record) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.ID, b.ID))
+	})
+	in.Documents = filterOwned(allDocs, false)
+	in.Links = filterOwned(allLinks, false)
+	in.RunningServices = filterOwned(allSvcs, true)
+	return in
 }

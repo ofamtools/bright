@@ -206,3 +206,42 @@ func TestScopeMatchesRecord(t *testing.T) {
 		t.Errorf("combined scope must match record satisfying both project and FilterQuery")
 	}
 }
+
+func TestScopeTagMatchAnyAndAll(t *testing.T) {
+	both := Record{ID: "t-both", Kind: "task", Props: map[string]any{"title": "Both", "tags": []string{"ui", "api"}}}
+	onlyUI := Record{ID: "t-ui", Kind: "task", Props: map[string]any{"title": "UI", "tags": []string{"ui"}}}
+	onlyAPI := Record{ID: "t-api", Kind: "task", Props: map[string]any{"title": "API", "tags": []string{"api"}}}
+	other := Record{ID: "t-docs", Kind: "task", Props: map[string]any{"title": "Docs", "tags": []string{"docs"}}}
+
+	// Default TagMatch is "any" (OR semantics).
+	anyRec := Record{ID: "s-any", Kind: "scope", Props: map[string]any{"title": "UI + API", "tags": []string{"ui", "api"}, "active": true}}
+	anySpec := ParseScope(anyRec)
+	if anySpec.TagMatch != ScopeTagMatchAny {
+		t.Fatalf("default TagMatch = %q, want %q", anySpec.TagMatch, ScopeTagMatchAny)
+	}
+	if !ScopeIsTagView(anySpec) {
+		t.Fatalf("expected ScopeIsTagView=true for scope with tags")
+	}
+	if !ScopeMatchesRecord(anySpec, both, nil, nil) ||
+		!ScopeMatchesRecord(anySpec, onlyUI, nil, nil) ||
+		!ScopeMatchesRecord(anySpec, onlyAPI, nil, nil) ||
+		ScopeMatchesRecord(anySpec, other, nil, nil) {
+		t.Fatalf("ANY tag match failed on records")
+	}
+
+	// Explicit TagMatch == "all" (AND semantics).
+	allRec := Record{ID: "s-all", Kind: "scope", Props: map[string]any{"title": "UI & API", "tags": []string{"ui", "api"}, "tagMatch": "all", "active": true}}
+	allSpec := ParseScope(allRec)
+	if allSpec.TagMatch != ScopeTagMatchAll {
+		t.Fatalf("parsed TagMatch = %q, want %q", allSpec.TagMatch, ScopeTagMatchAll)
+	}
+	if !ScopeMatchesRecord(allSpec, both, nil, nil) {
+		t.Fatalf("ALL tag match should accept record having every tag")
+	}
+	if ScopeMatchesRecord(allSpec, onlyUI, nil, nil) || ScopeMatchesRecord(allSpec, onlyAPI, nil, nil) || ScopeMatchesRecord(allSpec, other, nil, nil) {
+		t.Fatalf("ALL tag match must reject records missing any tag")
+	}
+	if got := DefaultTagViewTitle([]string{"ui", "api", "tasks", "extra"}); got != "#ui + #api + #tasks +1" {
+		t.Errorf("DefaultTagViewTitle = %q, want %q", got, "#ui + #api + #tasks +1")
+	}
+}

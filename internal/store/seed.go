@@ -107,6 +107,9 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("page", map[string]any{"name": "showView", "type": string(domain.PropRef), "targetKind": "view"})
 	ensureNounProp("page", map[string]any{"name": "showViews", "type": string(domain.PropJSON)})
 	ensureNounProp("question", map[string]any{"name": "questionKind", "type": string(domain.PropEnum), "options": []string{"for_me", "my_question"}, "default": "for_me"})
+	ensureNounProp("scope", map[string]any{"name": "tagMatch", "type": string(domain.PropEnum), "options": []string{"any", "all"}, "default": "any"})
+	ensureNounProp("lane", map[string]any{"name": "wave", "type": string(domain.PropString)})
+	ensureNounProp("lane", map[string]any{"name": "feature", "type": string(domain.PropString)})
 	if err := seedDefaultPrompts(ctx, s); err != nil {
 		return err
 	}
@@ -664,6 +667,8 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
 				{Name: "branch", Type: domain.PropString},
+				{Name: "wave", Type: domain.PropString},
+				{Name: "feature", Type: domain.PropString},
 				{Name: "summary", Type: domain.PropText},
 			},
 		},
@@ -941,6 +946,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "paneIds", Type: domain.PropJSON},
 				{Name: "sidePaneIds", Type: domain.PropJSON},
 				{Name: "tags", Type: domain.PropJSON},
+				{Name: "tagMatch", Type: domain.PropEnum, Options: []string{"any", "all"}, Default: "any"},
 				{Name: "layout", Type: domain.PropEnum, Options: []string{"", "grid", "columns", "stack", "focus"}},
 				{Name: "filterQuery", Type: domain.PropString},
 				{Name: "defaultPage", Type: domain.PropString},
@@ -1133,6 +1139,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "paneIds", Type: domain.PropJSON},
 				{Name: "sidePaneIds", Type: domain.PropJSON},
 				{Name: "tags", Type: domain.PropJSON},
+				{Name: "tagMatch", Type: domain.PropEnum, Options: []string{"any", "all"}, Default: "any"},
 				{Name: "layout", Type: domain.PropEnum, Options: []string{"", "grid", "columns", "stack", "focus"}},
 				{Name: "filterQuery", Type: domain.PropString},
 				{Name: "defaultPage", Type: domain.PropString},
@@ -1313,6 +1320,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "paneIds", Type: domain.PropJSON},
 				{Name: "sidePaneIds", Type: domain.PropJSON},
 				{Name: "tags", Type: domain.PropJSON},
+				{Name: "tagMatch", Type: domain.PropEnum, Options: []string{"any", "all"}, Default: "any"},
 				{Name: "layout", Type: domain.PropEnum, Options: []string{"", "grid", "columns", "stack", "focus"}},
 				{Name: "filterQuery", Type: domain.PropString},
 				{Name: "defaultPage", Type: domain.PropString},
@@ -2591,6 +2599,21 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Show the collapsible Active Panes dock at the bottom of the Tasks page (one line per live pane with last prompt summary and running time; ctrl+w j/k to focus, g h d to hide).",
 		},
+		"ui.tasks_lane_grouping": {
+			"title":       "Tasks > Lanes Grouping Mode",
+			"value":       "auto",
+			"valueType":   "enum",
+			"options":     []string{"auto", "wave", "feature", "both", "tree"},
+			"category":    "ui",
+			"description": "Default parent grouping on Tasks > Lanes: auto picks wave whenever any lane is running, else tree (cycle live with v).",
+		},
+		"ui.custom_tag_views": {
+			"title":       "Tasks Custom Multi-Tag Views",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Show saved tag-based scope records as custom ANY-match views in the Tasks view bar and view cycler.",
+		},
 		"signals.coalesce_continuations": {
 			"title":       "Coalesce Rapid Signal Continuations",
 			"value":       true,
@@ -2642,6 +2665,20 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "int",
 			"category":    "summary",
 			"description": "Maximum seconds allowed for a headless summary agent invocation before timing out and falling back to heuristic.",
+		},
+		"summary.auto_tag": {
+			"title":       "Auto-Apply Summarizer Tags",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "summary",
+			"description": "Automatically apply tags suggested by the summarizer agent to turns, panes, tasks, and lanes.",
+		},
+		"summary.auto_summarize": {
+			"title":       "Auto-Summarize Prompts & Completions",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "summary",
+			"description": "Automatically summarize and tag outgoing prompts sent to agents and incoming agent completions across turns, tasks, and lanes.",
 		},
 		"ui.filter_highlight": {
 			"title":       "Highlight Filter Matches",

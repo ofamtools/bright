@@ -456,3 +456,206 @@ func TestSummaryMultiLevelScopesAndHeuristicOptOut(t *testing.T) {
 		t.Fatalf("expected skipped result in off mode, got res=%+v err=%v", offRes, err)
 	}
 }
+
+func TestSummaryAgentAutoTagsPropagationAndOptOut(t *testing.T) {
+	ctx := context.Background()
+	st := openSummaryTestStore(t)
+	t.Setenv("BRIGHT_TEST_EXEC_SUMMARY", "1")
+	setSummarySetting(t, st, "summary.mode", "agent")
+	setSummarySetting(t, st, "summary.harness", "claude")
+	setSummarySetting(t, st, "summary.auto_tag", true)
+
+	_, _ = st.Upsert(ctx, "tag", "tag-billing", map[string]any{"name": "billing", "color": "amber"})
+	tk, _ := st.Create(ctx, "task", "task-tag-1", map[string]any{
+		"title": "Fix Billing Modal", "status": "in_progress", "tags": []string{"keep-me"},
+	})
+	lane, _ := st.Create(ctx, "lane", "lane-tag-1", map[string]any{
+		"title": "Billing UI Lane", "laneStatus": "running", "taskId": tk.ID, "tags": []string{"lane-custom"},
+	})
+	pane, _ := st.Create(ctx, "pane", "pane-tag-1", map[string]any{
+		"title": "Worker Tag", "taskId": tk.ID, "runStatus": "idle",
+	})
+	tr, _ := st.Create(ctx, "turn", "turn-tag-1", map[string]any{
+		"prompt": "Fix billing modal focus bug", "response": "Fixed modal focus", "paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true,
+	})
+
+	var sawPrompt string
+	res, err := Summarize(ctx, st, SummaryRequest{
+		Scope:    domain.SummaryScopeTurn,
+		TargetID: tr.ID,
+		Runner: func(ctx context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
+			sawPrompt = req.Prompt
+			return AgentSummaryResponse{
+				Harness: "claude",
+				Stdout:  `{"title":"Billing Modal Fixed","headline":"Fixed modal focus bug","summary":"Resolved billing modal focus bleed.","status":"done","tags":["billing","#UI","bug","turn","pane"]}`,
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("Summarize: %v", err)
+	}
+	if !strings.Contains(sawPrompt, "billing") || !strings.Contains(sawPrompt, `"tags"`) {
+		t.Fatalf("agent prompt missing existing tag hint or tags contract:\n%s", sawPrompt)
+	}
+	// Structural tags ("turn", "pane") must be filtered out of semantic tags.
+	for _, want := range []string{"billing", "ui", "bug"} {
+		if !res.Report.HasTag(want) {
+			t.Fatalf("summary_report missing auto-tag %q (got %v)", want, res.Report.Tags())
+		}
+	}
+	// Turn preserves existing auto-tags ("ai", "turn") AND gains semantic tags.
+	gotTurn, _ := st.Get(ctx, tr.Ref())
+	for _, want := range []string{"ai", "turn", "billing", "ui", "bug"} {
+		if !gotTurn.HasTag(want) {
+			t.Fatalf("turn missing tag %q (got %v)", want, gotTurn.Tags())
+		}
+	}
+	// Linked task preserves "keep-me", gains semantic tags, and does NOT gain "turn"/"pane".
+	gotTask, _ := st.Get(ctx, tk.Ref())
+	for _, want := range []string{"keep-me", "billing", "ui", "bug"} {
+		if !gotTask.HasTag(want) {
+			t.Fatalf("linked task missing tag %q (got %v)", want, gotTask.Tags())
+		}
+	}
+	for _, noisy := range []string{"turn", "pane"} {
+		if gotTask.HasTag(noisy) {
+			t.Fatalf("linked task must not receive structural tag %q (got %v)", noisy, gotTask.Tags())
+		}
+	}
+	// Linked active lane preserves "lane-custom" and gains semantic tags.
+	gotLane, _ := st.Get(ctx, lane.Ref())
+	for _, want := range []string{"lane-custom", "billing", "ui", "bug"} {
+		if !gotLane.HasTag(want) {
+			t.Fatalf("linked lane missing tag %q (got %v)", want, gotLane.Tags())
+		}
+	}
+	// Newly created semantic tag "ui" must have a tag record in the store.
+	tags := listKind(ctx, st, "tag")
+	foundUI := false
+	for _, tg := range tags {
+		if strings.EqualFold(tg.StringProp("name"), "ui") {
+			foundUI = true
+			break
+		}
+	}
+	if !foundUI {
+		t.Fatal("expected canonical tag record created for new semantic tag 'ui'")
+	}
+
+	// Opt-out: summary.auto_tag=false must NOT apply tags.
+	setSummarySetting(t, st, "summary.auto_tag", false)
+	tr2, _ := st.Create(ctx, "turn", "turn-tag-off", map[string]any{
+		"prompt": "Optimize perf cache", "response": "Cached", "paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true,
+	})
+	res2, err := Summarize(ctx, st, SummaryRequest{
+		Scope: domain.SummaryScopeTurn, TargetID: tr2.ID, Mode: domain.SummaryModeHeuristic,
+	})
+	if err != nil {
+		t.Fatalf("Summarize auto_tag=false: %v", err)
+	}
+	if res2.Report.HasTag("perf") {
+		t.Fatalf("expected no auto-tags when summary.auto_tag=false, got %v", res2.Report.Tags())
+	}
+}
+
+func TestSummaryLaneScopeAndRefreshAction(t *testing.T) {
+	ctx := context.Background()
+	st := openSummaryTestStore(t)
+	setSummarySetting(t, st, "summary.mode", "heuristic")
+	setSummarySetting(t, st, "summary.auto_tag", true)
+
+	proj, _ := st.Create(ctx, "project", "proj-lane", map[string]any{"title": "Bright"})
+	tk, _ := st.Create(ctx, "task", "task-lane", map[string]any{"title": "Lane Summarizer", "projectId": proj.ID, "status": "in_progress"})
+	lane, _ := st.Create(ctx, "lane", "lane-1", map[string]any{
+		"title": "Wave 5 Auto-Tagger", "laneStatus": "running", "wave": "5", "branch": "feat/lane-sum", "projectId": proj.ID,
+	})
+	_, _ = st.Create(ctx, "lane", "lane-1a", map[string]any{
+		"title": "Sub-lane Tests", "laneStatus": "done", "parentId": lane.ID,
+	})
+	pane, _ := st.Create(ctx, "pane", "pane-lane", map[string]any{"title": "Lane Worker", "taskId": tk.ID, "runStatus": "running"})
+	_, _ = st.Create(ctx, "turn", "turn-lane", map[string]any{
+		"prompt": "Fix navigation keymap bug in lane", "response": "Fixed navigation bug", "paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true,
+	})
+	_, _ = st.Relate(ctx, lane.Ref(), "track", tk.Ref(), nil)
+	_, _ = st.Relate(ctx, lane.Ref(), "claim", pane.Ref(), nil)
+
+	cat := catalog.NewDefault()
+	disp := New(st, cat, nil, nil)
+
+	actionRes, err := disp.Execute(ctx, "summary.refresh", map[string]any{"laneId": lane.ID})
+	if err != nil {
+		t.Fatalf("summary.refresh laneId failed: %v", err)
+	}
+	rep, ok := actionRes.Data.(domain.Record)
+	if !ok || rep.StringProp("scope") != domain.SummaryScopeLane || rep.StringProp("targetRef") != "lane:lane-1" {
+		t.Fatalf("unexpected lane summary report: %+v", actionRes.Data)
+	}
+	body := rep.StringProp("body")
+	for _, want := range []string{"Wave 5 Auto-Tagger", "(wave 5)", "1/1 done", "Lane Summarizer", "Lane Worker", "Fix navigation keymap bug in lane"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("lane summary report body missing %q:\n%s", want, body)
+		}
+	}
+	// Heuristic auto-tagger should have tagged the lane with semantic feature tags!
+	gotLane, _ := st.Get(ctx, lane.Ref())
+	if !gotLane.HasTag("navigation") && !gotLane.HasTag("bug") && !gotLane.HasTag("summary") {
+		t.Fatalf("expected heuristic semantic tags on lane, got %v", gotLane.Tags())
+	}
+	if strings.TrimSpace(gotLane.StringProp("summary")) == "" {
+		t.Fatalf("expected empty lane.summary to be populated on lane refresh")
+	}
+}
+
+func TestSummaryOutgoingAutoTagAndSummarize(t *testing.T) {
+	ctx := context.Background()
+	st := openSummaryTestStore(t)
+	setSummarySetting(t, st, "summary.mode", "agent")
+	setSummarySetting(t, st, "summary.auto_tag", true)
+	setSummarySetting(t, st, "summary.auto_summarize", true)
+
+	tk, _ := st.Create(ctx, "task", "task-out", map[string]any{"title": "Improve SQLite query perf", "tags": []string{"existing"}})
+	lane, _ := st.Create(ctx, "lane", "lane-out", map[string]any{"title": "Perf Lane", "laneStatus": "running", "taskId": tk.ID})
+	pane, _ := st.Create(ctx, "pane", "pane-out", map[string]any{"title": "Worker Out", "taskId": tk.ID, "runStatus": "running"})
+	tr, _ := st.Create(ctx, "turn", "turn-out", map[string]any{
+		"role": "user", "status": "working", "prompt": "Optimize sqlite query latency and fix slow data index",
+		"paneId": pane.ID, "taskId": tk.ID, "unread": false,
+	})
+
+	res := AutoTagAndSummarizeOutgoing(ctx, st, tr.ID, tk.ID, pane.ID)
+	if res.Skipped {
+		t.Fatal("expected outgoing auto-tag not skipped")
+	}
+	if !strings.Contains(res.PromptSummary, "Optimize sqlite query latency") {
+		t.Fatalf("unexpected PromptSummary: %q", res.PromptSummary)
+	}
+	if len(res.Tags) == 0 {
+		t.Fatal("expected inferred outgoing semantic tags")
+	}
+
+	// Turn must get promptSummary + tags, while leaving turn.summary empty for incoming write-once summary!
+	gotTurn, _ := st.Get(ctx, tr.Ref())
+	if gotTurn.StringProp("summary") != "" {
+		t.Fatalf("outgoing pass must NOT populate turn.summary (blocks incoming write-once), got %q", gotTurn.StringProp("summary"))
+	}
+	if gotTurn.StringProp("promptSummary") == "" {
+		t.Fatal("expected promptSummary set on outgoing turn")
+	}
+	if !gotTurn.HasTag("perf") && !gotTurn.HasTag("data") {
+		t.Fatalf("expected perf/data tag on outgoing turn, got %v", gotTurn.Tags())
+	}
+	gotTask, _ := st.Get(ctx, tk.Ref())
+	if !gotTask.HasTag("existing") || (!gotTask.HasTag("perf") && !gotTask.HasTag("data")) {
+		t.Fatalf("expected non-destructive tags on linked task, got %v", gotTask.Tags())
+	}
+	gotLane, _ := st.Get(ctx, lane.Ref())
+	if !gotLane.HasTag("perf") && !gotLane.HasTag("data") {
+		t.Fatalf("expected semantic tags propagated to active lane, got %v", gotLane.Tags())
+	}
+
+	// Respects summary.mode=off.
+	setSummarySetting(t, st, "summary.mode", "off")
+	offRes := AutoTagAndSummarizeOutgoing(ctx, st, tr.ID, tk.ID, pane.ID)
+	if !offRes.Skipped {
+		t.Fatalf("expected skipped when summary.mode=off, got %+v", offRes)
+	}
+}

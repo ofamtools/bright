@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.60",
+    "date": "2026-12-24",
+    "summary": "[[Dual-Parent Lane Views]], [[Multi-Tag Views]] & [[Auto-Tagger]]",
+    "changes": [
+      "Group lanes by [[Wave]] (auto when running), [[Feature]] tag, or both (v/t, `ui.tasks_lane_grouping`)",
+      "Custom [[Multi-Tag Views]] (ANY-match default, `ui.custom_tag_views`)",
+      "[[Summarizer]] adds `lane` scope + auto-tags outgoing & incoming runs (`summary.auto_tag`)"
+    ]
+  },
+  {
     "version": "v0.3.59",
     "date": "2026-12-24",
     "summary": "[[Active Panes Dock]] on Tasks (ctrl+w j/k)",

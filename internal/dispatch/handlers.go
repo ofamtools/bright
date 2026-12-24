@@ -802,9 +802,37 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		d.applyInheritedProjects(ctx, promoted, nil, orig.Ref())
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Data: promoted}, nil
 
-	case "task.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock":
+	case "task.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock",
+		"task.hub_cycle_lane_scope", "task.hub_cycle_tag", "task.hub_custom_view":
 		spec, _ := d.catalog.Get(actionID)
 		return Result{ActionID: actionID, Message: spec.Title, UIEffect: actionID, Meta: args}, nil
+
+	case "task.hub_create_tag_view":
+		rawTags := normalizeScopeTags(parseStringListArg(args["tags"]))
+		if len(rawTags) == 0 {
+			spec, _ := d.catalog.Get(actionID)
+			return Result{ActionID: actionID, Message: spec.Title, UIEffect: actionID, Meta: args}, nil
+		}
+		title := strings.TrimSpace(strArg(args, "title"))
+		if title == "" {
+			title = domain.DefaultTagViewTitle(rawTags)
+		}
+		createArgs := map[string]any{
+			"title":       title,
+			"tags":        rawTags,
+			"tagMatch":    domain.NormalizeScopeTagMatch(strArg(args, "tagMatch")),
+			"icon":        cmp.Or(strings.TrimSpace(strArg(args, "icon")), "#"),
+			"color":       cmp.Or(strings.TrimSpace(strArg(args, "color")), "pink"),
+			"defaultPage": "tasks",
+			"pinned":      boolArg(args, "pinned", false),
+			"activate":    boolArg(args, "activate", false),
+		}
+		res, err := d.dispatchScopeCreate(ctx, actionID, createArgs)
+		if err != nil {
+			return Result{}, err
+		}
+		res.UIEffect = actionID
+		return res, nil
 
 	case "task.send_prompt":
 		return d.sendTaskPrompt(ctx, args)
@@ -1349,6 +1377,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 			domain.Ref{Kind: "pane", ID: id},
 			domain.Ref{Kind: "task", ID: paneRec.StringProp("taskId")},
 		)
+		AutoTagAndSummarizeOutgoing(ctx, d.store, turnRec.ID, paneRec.StringProp("taskId"), id)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Sent prompt to %s", id), Data: turnRec}, nil
 
 	case "pane.snapshot":
@@ -1484,6 +1513,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		}
 		_, _ = d.store.Relate(ctx, replyRec.Ref(), "replies_to", orig.Ref(), nil)
 		d.applyInheritedProjects(ctx, replyRec, nil, orig.Ref(), domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "task", ID: orig.StringProp("taskId")})
+		AutoTagAndSummarizeOutgoing(ctx, d.store, replyRec.ID, orig.StringProp("taskId"), paneID)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s -> %s", id, replyRec.ID), Data: replyRec}, nil
 
 	case "turn.toggle_read":
@@ -3064,6 +3094,7 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 			return Result{}, err
 		}
 		d.applyInheritedProjects(ctx, turn, nil, task.Ref(), domain.Ref{Kind: "pane", ID: paneID})
+		AutoTagAndSummarizeOutgoing(ctx, d.store, turn.ID, id, paneID)
 		data["turnId"] = turn.ID
 		message = fmt.Sprintf("Sent prompt to %s for %s", title, task.Title())
 	}

@@ -24,7 +24,8 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
 	idx := p.index.of(s)
 	all := allTasks(s)
-	views := taskViews(all, idx)
+	views := allTaskViews(all, idx, s)
+	activeView := p.activeViewIndex(views)
 	modalOpen := !c.Live
 	base := p.baseTasks(s)
 	if modalOpen {
@@ -43,15 +44,29 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		if tx >= maxX {
 			break
 		}
-		label := fmt.Sprintf("%s (%d)", viewLabels[i], len(v))
-		if i == p.view {
-			tx = c.Screen.DrawBadge(tx, r.Y, maxX, "["+label+"]", pal.Bg, pal.Accent, true) + 1
+		label := fmt.Sprintf("%s (%d)", v.label, len(v.tasks))
+		if i == activeView {
+			badgeCol := pal.Accent
+			if v.custom {
+				if ccol := pal.SemanticColor(v.color); !ccol.IsDefault() && ccol != pal.Focus {
+					badgeCol = ccol
+				} else {
+					badgeCol = pal.Pink
+				}
+			}
+			tx = c.Screen.DrawBadge(tx, r.Y, maxX, "["+label+"]", pal.Bg, badgeCol, true) + 1
 		} else {
 			fg := pal.TextDim
 			var attr vt.Attr
-			if i == 2 && len(v) > 0 {
+			if i == 2 && len(v.tasks) > 0 {
 				fg = pal.Amber
 				attr = vt.AttrBold
+			} else if v.custom {
+				if ccol := pal.SemanticColor(v.color); !ccol.IsDefault() && ccol != pal.Focus {
+					fg = ccol
+				} else {
+					fg = pal.Pink
+				}
 			}
 			tx = c.Screen.DrawTruncated(tx, r.Y, max(0, maxX-tx), label, fg, pal.Surface, attr) + 2
 		}
@@ -96,13 +111,17 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			c.Screen.DrawTruncated(right.X+3, right.Y+1, max(0, right.W-4), "Select or create a task to inspect its lanes, panes, artifacts and thread.", pal.Muted, pal.Bg, vt.AttrItalic)
 		} else {
 			t := tasks[curIdx]
-			p.drawHub(c, right, t, idx[t.ID], s)
+			if p.useGroupedLanesHub(s) {
+				p.drawLanesHub(c, right, t, idx[t.ID], s)
+			} else {
+				p.drawHub(c, right, t, idx[t.ID], s)
+			}
 		}
 	}
 	if len(tasks) == 0 {
 		msg := "No tasks yet. Press o or n to create your first task."
-		if p.view != 0 || s.Search() != "" || len(all) > 0 {
-			msg = "No tasks in " + viewLabels[p.view] + " view — alt+v switch · esc clear"
+		if activeView != 0 || s.Search() != "" || len(all) > 0 {
+			msg = "No tasks in " + views[activeView].label + " view — alt+v switch · esc clear"
 		}
 		c.Screen.DrawTruncated(r.X+1, r.Y, r.W-2, msg, pal.Muted, pal.Bg, vt.AttrItalic)
 		if dockH > 0 {

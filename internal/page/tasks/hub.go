@@ -602,15 +602,19 @@ func (p *Page) hubAction(id, arg string, s page.Snapshot) []page.Effect {
 	}
 	switch id {
 	case "task.hub_cycle_view":
-		p.view = advance(workViews, p.view)
-		vis := p.visible(s)
-		p.b.selectAt(p.b.at(len(vis)), len(vis))
-		p.oScroll.reset()
-		p.focusHubRow(0)
+		return p.cycleTaskView(arg, s)
 	case "task.hub_cycle_tab":
 		p.hubTab = advance(taskTabs, p.hubTab)
 		p.paneFilterFocus = false
 		p.focusHubRow(0)
+	case "task.hub_cycle_lane_scope":
+		return p.cycleLaneGrouping(arg, s)
+	case "task.hub_cycle_tag":
+		return p.cycleLaneTag(arg, s)
+	case "task.hub_custom_view":
+		return p.customTagViewAction(arg, s)
+	case "task.hub_create_tag_view":
+		return p.createTagViewAction(arg, s)
 	case "task.hub_filter_threads":
 		return p.filterThreads(arg, s)
 	case "task.hub_filter_artifacts":

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,6 +25,8 @@ const defaultSummaryTimeout = 45 * time.Second
 type SummaryConfig struct {
 	Mode, Harness, Model, WriteMode string
 	Timeout                         time.Duration
+	AutoTag                         bool
+	AutoSummarize                   bool
 }
 
 // AgentSummaryRequest describes one headless summarization CLI invocation.
@@ -118,6 +119,7 @@ func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 	cfg := SummaryConfig{
 		Mode: domain.SummaryModeHeuristic, Harness: "auto",
 		WriteMode: domain.SummaryWriteJSON, Timeout: defaultSummaryTimeout,
+		AutoTag: true, AutoSummarize: true,
 	}
 	if st == nil {
 		return cfg
@@ -145,6 +147,8 @@ func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 			cfg.Timeout = time.Duration(parsed) * time.Second
 		}
 	}
+	cfg.AutoTag = settingBool(ctx, st, "summary.auto_tag", true)
+	cfg.AutoSummarize = settingBool(ctx, st, "summary.auto_summarize", true)
 	return cfg
 }
 
@@ -216,55 +220,7 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 }
 
 // IsSummaryIgnored checks whether a sourceKind or specific kind:id is marked "don't care".
-func IsSummaryIgnored(ctx context.Context, st *store.Store, sourceKind, sourceID string) bool {
-	if st == nil {
-		return false
-	}
-	kind := strings.ToLower(strings.TrimSpace(sourceKind))
-	if kind != "" && settingCSVSet(ctx, st, "summary.ignored_types")[kind] {
-		return true
-	}
-	if kind != "" && strings.TrimSpace(sourceID) != "" {
-		return settingCSVSet(ctx, st, "summary.ignored_sources")[strings.ToLower(kind+":"+strings.TrimSpace(sourceID))]
-	}
-	return false
-}
-
-func settingCSVSet(ctx context.Context, st *store.Store, id string) map[string]bool {
-	out := map[string]bool{}
-	val, ok := settingString(ctx, st, id)
-	if !ok {
-		return out
-	}
-	for _, part := range strings.Split(val, ",") {
-		if t := strings.ToLower(strings.TrimSpace(part)); t != "" {
-			out[t] = true
-		}
-	}
-	return out
-}
-
-func updateSettingCSV(ctx context.Context, st *store.Store, id, item string, add bool) ([]string, error) {
-	item = strings.ToLower(strings.TrimSpace(item))
-	set := settingCSVSet(ctx, st, id)
-	if add && item != "" {
-		set[item] = true
-	} else if !add {
-		delete(set, item)
-	}
-	list := make([]string, 0, len(set))
-	for k := range set {
-		list = append(list, k)
-	}
-	slices.Sort(list)
-	joined := strings.Join(list, ",")
-	if _, err := st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: id}, "value", joined); err != nil {
-		if _, err = st.Upsert(ctx, "setting", id, map[string]any{"title": id, "value": joined, "category": "summary"}); err != nil {
-			return nil, err
-		}
-	}
-	return list, nil
-}
+// (Implementation lives in summary_outgoing.go to keep summary_service.go concise.)
 
 // projectForRefs resolves the primary project ID and title attached to any of the candidate refs.
 func projectForRefs(ctx context.Context, st *store.Store, refs ...domain.Ref) (string, string) {
@@ -338,12 +294,12 @@ func resolveSummaryPrompt(ctx context.Context, st *store.Store, scope string, ta
 }
 
 type scopeData struct {
-	targetRef                                            domain.Ref
-	targetTitle, paneID, taskID, projectID, cwd, turnSum string
-	heuristic                                            domain.PaneSummaryOutput
-	contextText                                          string
-	runningSvcs                                          []domain.Record
-	empty                                                bool
+	targetRef                                                    domain.Ref
+	targetTitle, paneID, taskID, laneID, projectID, cwd, turnSum string
+	heuristic                                                    domain.PaneSummaryOutput
+	contextText                                                  string
+	runningSvcs                                                  []domain.Record
+	empty                                                        bool
 }
 
 func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID string, tailLines []string) (scopeData, error) {
@@ -353,24 +309,26 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		if err != nil {
 			return scopeData{}, err
 		}
-		paneID, taskID := tr.StringProp("paneId"), tr.StringProp("taskId")
+		paneID, taskID, laneID := tr.StringProp("paneId"), tr.StringProp("taskId"), tr.StringProp("laneId")
 		paneTitle, taskTitle, cwd := "", "", ""
 		if paneID != "" {
 			if p, perr := st.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); perr == nil {
 				paneTitle, cwd = p.Title(), p.StringProp("cwd")
 				taskID = cmp.Or(taskID, p.StringProp("taskId"))
+				laneID = cmp.Or(laneID, p.StringProp("laneId"))
 			}
 		}
 		if taskID != "" {
 			if tk, terr := st.Get(ctx, domain.Ref{Kind: "task", ID: taskID}); terr == nil {
 				taskTitle, cwd = tk.Title(), cmp.Or(cwd, tk.StringProp("cwd"))
+				laneID = cmp.Or(laneID, tk.StringProp("laneId"))
 			}
 		}
 		projID, projTitle := projectForRefs(ctx, st, tr.Ref(), domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "task", ID: taskID})
 		in := domain.TurnSummaryInput{Turn: tr, PaneTitle: paneTitle, TaskTitle: taskTitle, ProjectTitle: projTitle, FallbackTail: tailLines}
 		return scopeData{
 			targetRef: tr.Ref(), targetTitle: cmp.Or(tr.Title(), tr.ID),
-			paneID: paneID, taskID: taskID, projectID: projID, cwd: cwd,
+			paneID: paneID, taskID: taskID, laneID: laneID, projectID: projID, cwd: cwd,
 			heuristic: domain.BuildTurnSummaryReport(in), turnSum: domain.BuildTurnSummary(tr, tailLines),
 			contextText: domain.RenderTurnSummaryContext(in),
 		}, nil
@@ -396,7 +354,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		in.ProjectTitle = projTitle
 		return scopeData{
 			targetRef: paneRec.Ref(), targetTitle: cmp.Or(paneRec.Title(), targetID),
-			paneID: targetID, taskID: taskID, projectID: projID, cwd: paneRec.StringProp("cwd"),
+			paneID: targetID, taskID: taskID, laneID: paneRec.StringProp("laneId"), projectID: projID, cwd: paneRec.StringProp("cwd"),
 			heuristic: domain.BuildPaneSummaryReport(in), contextText: domain.RenderPaneSummaryContext(in),
 			runningSvcs: in.RunningServices, empty: empty,
 		}, nil
@@ -417,6 +375,9 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 			runningSvcs: in.RunningServices,
 		}, nil
 
+	case domain.SummaryScopeLane:
+		return collectLaneScope(ctx, st, targetID)
+
 	case domain.SummaryScopeProject:
 		proj, err := st.Get(ctx, domain.Ref{Kind: "project", ID: targetID})
 		if err != nil {
@@ -433,7 +394,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		}, nil
 
 	default:
-		return scopeData{}, fmt.Errorf("unsupported summary scope %q (expected turn, pane, task, or project)", scope)
+		return scopeData{}, fmt.Errorf("unsupported summary scope %q (expected turn, pane, task, lane, or project)", scope)
 	}
 }
 
@@ -452,6 +413,9 @@ func wireSummaryRelations(ctx context.Context, st *store.Store, reportRef domain
 	_, _ = st.Relate(ctx, reportRef, "summarizes", sd.targetRef, nil)
 	if sd.taskID != "" && sd.targetRef.Kind != "task" {
 		_, _ = st.Relate(ctx, reportRef, "about", domain.Ref{Kind: "task", ID: sd.taskID}, nil)
+	}
+	if sd.laneID != "" && sd.targetRef.Kind != "lane" {
+		_, _ = st.Relate(ctx, reportRef, "about", domain.Ref{Kind: "lane", ID: sd.laneID}, nil)
 	}
 	if sd.projectID != "" && sd.targetRef.Kind != "project" {
 		_, _ = st.Relate(ctx, reportRef, "in_project", domain.Ref{Kind: "project", ID: sd.projectID}, nil)
@@ -517,7 +481,7 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 
 	saved, err := upsertUnreadSummaryReport(ctx, st, scope, targetID, domain.BuildSummaryQueuedProps(domain.SummaryRunPropsInput{
 		Scope: scope, TargetID: targetID, TargetRef: sd.targetRef.String(),
-		PaneID: sd.paneID, TaskID: sd.taskID, ProjectID: sd.projectID,
+		PaneID: sd.paneID, TaskID: sd.taskID, LaneID: sd.laneID, ProjectID: sd.projectID,
 		Mode: cfg.Mode, Harness: cfg.Harness, Model: cfg.Model,
 		WriteMode: cfg.WriteMode, PromptID: savedPrompt.ID, Heuristic: sd.heuristic,
 	}))
@@ -546,6 +510,7 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 	finalStatus, finalErr := domain.SummaryStatusDone, ""
 	usedFallback, mcpPreserved := false, false
 	resolvedHarness, resolvedModel := cfg.Harness, cfg.Model
+	existingTags := collectExistingTagNames(ctx, st)
 
 	if cfg.Mode == domain.SummaryModeHeuristic {
 		resolvedHarness, finalOut = "", heuristicOut()
@@ -554,6 +519,7 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 			Scope: scope, TargetRef: sd.targetRef, TargetTitle: sd.targetTitle,
 			WriteMode: cfg.WriteMode, ReportID: saved.ID,
 			CustomTemplate: savedPrompt.Template, ContextBlock: sd.contextText,
+			ExistingTags: existingTags,
 		})
 		binary := ""
 		if hRec, herr := st.Get(ctx, domain.Ref{Kind: "harness", ID: cfg.Harness}); herr == nil {
@@ -611,6 +577,27 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 				_, _ = st.SetProperty(ctx, sd.targetRef, "summary", turnSum)
 			} else if freshTurn, terr := st.Get(ctx, sd.targetRef); terr != nil || strings.TrimSpace(freshTurn.StringProp("summary")) == "" {
 				_, _ = st.SetProperty(ctx, sd.targetRef, "summary", turnSum)
+			}
+		}
+	} else if scope == domain.SummaryScopeLane {
+		if freshLane, lerr := st.Get(ctx, sd.targetRef); lerr == nil && strings.TrimSpace(freshLane.StringProp("summary")) == "" {
+			if laneSum := cmp.Or(domain.FormatAgentTurnSummary(finalOut), sd.heuristic.Outline); laneSum != "" {
+				_, _ = st.SetProperty(ctx, sd.targetRef, "summary", laneSum)
+			}
+		}
+	}
+
+	if cfg.AutoTag {
+		candTags := finalOut.Tags
+		if len(domain.FilterSemanticTags(candTags)) == 0 {
+			tagTitle := cmp.Or(finalOut.Headline, finalOut.Title, sd.targetTitle)
+			tagText := strings.Join([]string{finalOut.Summary, strings.Join(finalOut.Bullets, " "), sd.contextText}, "\n")
+			candTags = domain.InferHeuristicTags(tagTitle, tagText, existingTags)
+		}
+		if applied := applySummaryAutoTags(ctx, st, saved.Ref(), sd, candTags); len(applied) > 0 {
+			finalOut.Tags = applied
+			if freshRep, ferr := st.Get(ctx, saved.Ref()); ferr == nil {
+				saved = freshRep
 			}
 		}
 	}
@@ -895,13 +882,15 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 				scope, targetID = domain.SummaryScopeTurn, strArg(args, "turnId")
 			case strArg(args, "taskId") != "":
 				scope, targetID = domain.SummaryScopeTask, strArg(args, "taskId")
+			case strArg(args, "laneId") != "":
+				scope, targetID = domain.SummaryScopeLane, strArg(args, "laneId")
 			case strArg(args, "projectId") != "":
 				scope, targetID = domain.SummaryScopeProject, strArg(args, "projectId")
 			case strArg(args, "paneId") != "":
 				scope, targetID = domain.SummaryScopePane, strArg(args, "paneId")
 			}
 		} else if targetID == "" {
-			targetID = cmp.Or(strArg(args, "paneId"), strArg(args, "turnId"), strArg(args, "taskId"), strArg(args, "projectId"))
+			targetID = cmp.Or(strArg(args, "paneId"), strArg(args, "turnId"), strArg(args, "taskId"), strArg(args, "laneId"), strArg(args, "projectId"))
 		}
 		if scope != "" && targetID != "" {
 			res, err := Summarize(ctx, d.store, SummaryRequest{

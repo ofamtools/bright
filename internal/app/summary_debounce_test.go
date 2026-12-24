@@ -162,3 +162,130 @@ func TestSummaryDebounceRaceSafetyAndCleanStopCancellation(t *testing.T) {
 		t.Fatalf("expected exactly 1 in-flight execution, got %d", got)
 	}
 }
+
+func TestSummaryDebounceCascadesTaskAndActiveLanesAndRespectsAutoSummarize(t *testing.T) {
+	ctx := context.Background()
+	a, st, m := newFeedTestRig(t)
+	a.summarizer.setDelayOverride(20 * time.Millisecond)
+	a.summarizer.setScopeTimingOverride(25*time.Millisecond, 200*time.Millisecond)
+	defer a.summarizer.stop()
+
+	_, _ = st.Upsert(ctx, "setting", "summary.mode", map[string]any{"title": "Summary Mode", "value": "agent", "category": "summary"})
+	_, _ = st.Upsert(ctx, "setting", "summary.harness", map[string]any{"title": "Summary Harness", "value": "claude", "category": "summary"})
+	_, _ = st.Upsert(ctx, "setting", "summary.auto_summarize", map[string]any{"title": "Auto Summarize", "value": true, "category": "summary"})
+	_, _ = st.Upsert(ctx, "setting", "summary.auto_tag", map[string]any{"title": "Auto Tag", "value": true, "category": "summary"})
+
+	var agentCalls atomic.Int32
+	restore := dispatch.SetSummaryAgentRunner(func(ctx context.Context, req dispatch.AgentSummaryRequest) (dispatch.AgentSummaryResponse, error) {
+		agentCalls.Add(1)
+		return dispatch.AgentSummaryResponse{
+			Harness: "claude",
+			Stdout:  `{"title":"UI Fix Done","headline":"Fixed focus color bug","summary":"Resolved focus color bleed.","status":"done","tags":["ui","bug"]}`,
+		}, nil
+	})
+	defer restore()
+
+	tk, _ := st.Create(ctx, "task", "task-cascade", map[string]any{"title": "Fix Focus UI", "status": "in_progress"})
+	activeLane, _ := st.Create(ctx, "lane", "lane-active", map[string]any{"title": "Active UI Lane", "laneStatus": "running", "taskId": tk.ID})
+	doneLane, _ := st.Create(ctx, "lane", "lane-done", map[string]any{"title": "Finished Lane", "laneStatus": "done", "taskId": tk.ID})
+	p := m.add("pane-cascade", "Cascade Worker", tk.ID, "running")
+	_, _ = st.Create(ctx, "pane", p.ID, map[string]any{"title": p.Title, "harness": "claude", "taskId": tk.ID, "runStatus": "running"})
+	tr, _ := st.Create(ctx, "turn", "tr-cascade", map[string]any{
+		"prompt": "Fix focus UI bug", "response": "Fixed focus bug", "status": "done", "paneId": p.ID, "taskId": tk.ID, "unread": true,
+	})
+
+	a.onPaneStateChange(mux.PaneInfo{ID: p.ID, Title: p.Title, Harness: "claude", TaskID: tk.ID, Status: "idle", Alive: true}, "Fixed focus bug")
+
+	hasReport := func(scope, id string) bool {
+		reps, _ := st.List(ctx, domain.Query{Kind: "summary_report"})
+		for _, r := range reps {
+			if r.StringProp("scope") == scope && r.StringProp("targetId") == id {
+				return true
+			}
+		}
+		return false
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if hasReport(domain.SummaryScopeTask, tk.ID) && hasReport(domain.SummaryScopeLane, activeLane.ID) {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	if !hasReport(domain.SummaryScopeTask, tk.ID) {
+		t.Fatal("expected cascaded task summary_report after incoming turn summary")
+	}
+	if !hasReport(domain.SummaryScopeLane, activeLane.ID) {
+		t.Fatal("expected cascaded active lane summary_report after incoming turn summary")
+	}
+	if hasReport(domain.SummaryScopeLane, doneLane.ID) {
+		t.Fatal("completed lane must not be refreshed by incoming auto-cascade")
+	}
+	// Agent must only be invoked ONCE for the turn; task/lane cascades run deterministically!
+	if got := agentCalls.Load(); got != 1 {
+		t.Fatalf("expected exactly 1 headless agent call across turn+pane+task+lane cascade, got %d", got)
+	}
+	gotTask, _ := st.Get(ctx, tk.Ref())
+	if !gotTask.HasTag("ui") || !gotTask.HasTag("bug") {
+		t.Fatalf("expected propagated agent tags on task, got %v", gotTask.Tags())
+	}
+	gotTurn, _ := st.Get(ctx, tr.Ref())
+	if !gotTurn.HasTag("ui") || !gotTurn.HasTag("bug") {
+		t.Fatalf("expected agent tags on turn, got %v", gotTurn.Tags())
+	}
+
+	// summary.auto_summarize=false disables automatic incoming turn summarization!
+	_, _ = st.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "summary.auto_summarize"}, "value", false)
+	trSkip, _ := st.Create(ctx, "turn", "tr-skip-auto", map[string]any{
+		"prompt": "Another turn", "response": "Output", "status": "done", "paneId": p.ID, "taskId": tk.ID, "unread": true,
+	})
+	a.summarizer.observe(p.ID, "idle", trSkip.ID, false, 15*time.Millisecond)
+	time.Sleep(80 * time.Millisecond)
+	curSkip, _ := st.Get(ctx, trSkip.Ref())
+	if curSkip.StringProp("summary") != "" {
+		t.Fatalf("expected empty summary when summary.auto_summarize=false, got %q", curSkip.StringProp("summary"))
+	}
+}
+
+func TestAutoTagOutgoingNonBlocking(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+	a.summarizer.setScopeTimingOverride(20*time.Millisecond, 100*time.Millisecond)
+	defer a.summarizer.stop()
+
+	_, _ = st.Upsert(ctx, "setting", "summary.mode", map[string]any{"title": "Summary Mode", "value": "heuristic", "category": "summary"})
+	_, _ = st.Upsert(ctx, "setting", "summary.auto_tag", map[string]any{"title": "Auto Tag", "value": true, "category": "summary"})
+	_, _ = st.Upsert(ctx, "setting", "summary.auto_summarize", map[string]any{"title": "Auto Summarize", "value": true, "category": "summary"})
+
+	tk, _ := st.Create(ctx, "task", "task-out-app", map[string]any{"title": "Pipeline schedule runner"})
+	lane, _ := st.Create(ctx, "lane", "lane-out-app", map[string]any{"title": "Pipelines Lane", "laneStatus": "running", "taskId": tk.ID})
+	pane, _ := st.Create(ctx, "pane", "pane-out-app", map[string]any{"title": "Worker", "taskId": tk.ID, "runStatus": "running"})
+	tr, _ := st.Create(ctx, "turn", "turn-out-app", map[string]any{
+		"role": "user", "status": "working", "prompt": "Add pipeline stage retry workflow for cron schedules",
+		"paneId": pane.ID, "taskId": tk.ID,
+	})
+
+	a.OnOutgoingAgentPrompt(tr.ID, tk.ID, pane.ID)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		cur, _ := st.Get(ctx, tr.Ref())
+		curLane, _ := st.Get(ctx, lane.Ref())
+		if cur.HasTag("pipelines") && cur.StringProp("promptSummary") != "" && curLane.HasTag("pipelines") {
+			break
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	curTurn, _ := st.Get(ctx, tr.Ref())
+	if !curTurn.HasTag("pipelines") || curTurn.StringProp("promptSummary") == "" {
+		t.Fatalf("expected outgoing auto-tag and promptSummary on turn, got tags=%v promptSummary=%q", curTurn.Tags(), curTurn.StringProp("promptSummary"))
+	}
+	if curTurn.StringProp("summary") != "" {
+		t.Fatalf("outgoing pass must leave turn.summary empty for incoming summary, got %q", curTurn.StringProp("summary"))
+	}
+	curLane, _ := st.Get(ctx, lane.Ref())
+	if !curLane.HasTag("pipelines") {
+		t.Fatalf("expected pipelines tag propagated to active lane, got %v", curLane.Tags())
+	}
+}

@@ -47,6 +47,9 @@ type Page struct {
 	threadPanes     map[string][]string // the panes a task's threads are narrowed to
 	paneTurnIdx     map[string]int      // per-pane horizontal turn page offset (0 = newest)
 	artifactNoun    map[string]string   // the noun a task's artifacts are narrowed to
+	laneGrouping    string              // session override for Tasks > Lanes grouping (wave|feature|both|tree)
+	laneTagFilter   map[string]string   // per-task active tag filter on Tasks > Lanes
+	pendingTagView  string              // newly created custom tag view title to select on scope.create
 	pages           map[string]int
 	jumping         string // the list whose page number is being typed
 	jumpBuf         *textedit.Buffer
@@ -74,6 +77,7 @@ func Specs() (full, modal page.Spec) {
 				threadPanes:     map[string][]string{},
 				paneTurnIdx:     map[string]int{},
 				artifactNoun:    map[string]string{},
+				laneTagFilter:   map[string]string{},
 				pages:           map[string]int{},
 				jumpBuf:         textedit.New(""),
 			}
@@ -141,6 +145,8 @@ func pageKeys() []page.Key {
 		{Name: "f", Mode: "normal", When: "threads && !dockFocus", Intent: page.Command{Name: "task.hub_filter_threads"}},
 		{Name: "f", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "next"}},
 		{Name: "F", Mode: "normal", When: "artifacts && !dockFocus", Intent: page.Command{Name: "task.hub_filter_artifacts", Arg: "prev"}},
+		{Name: "v", Mode: "normal", When: "hubFocus && lanes && !dockFocus", Intent: page.Command{Name: "task.hub_cycle_lane_scope"}},
+		{Name: "t", Mode: "normal", When: "hubFocus && lanes && !dockFocus", Intent: page.Command{Name: "task.hub_cycle_tag"}},
 
 		// Normal mode: Active Panes dock focused
 		{Name: "enter", Mode: "normal", When: "dockFocus", EndsCount: true, Intent: page.Command{Name: "dock_activate"}},
@@ -251,6 +257,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if split {
 		extra["split"] = "true"
 		switch p.hubTab {
+		case 1:
+			extra["lanes"] = "true"
 		case threadTab:
 			extra["paged"], extra["threads"] = "true", "true"
 		case artifactTab:
@@ -339,7 +347,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			if sec, _, ok := sectionAtWithStart(sections, hubAt); ok && sec.hasPager {
 				extra["paged"] = "true"
 			}
-			vt, vb := p.hubViewRange(tk, groups, len(rows), s)
+			var vt, vb int
+			if p.useGroupedLanesHub(s) {
+				vt, vb = p.lanesHubViewRange(tk, groups, len(rows), s)
+			} else {
+				vt, vb = p.hubViewRange(tk, groups, len(rows), s)
+			}
 			f.Cursor = page.Cursor{
 				At: hubAt, Size: len(rows), Chrome: 8, RowHeight: 1,
 				ViewTop: vt, ViewBottom: vb, HasViewport: true,
@@ -694,6 +707,12 @@ func (p *Page) finished(in page.Finished, s page.Snapshot) []page.Effect {
 	case "task.indent", "task.outdent":
 		p.expandAncestors(p.b.pendingFocus(), p.baseTasks(s))
 		p.b.applyPendingFocus(p.visible(s))
+	case "scope.create":
+		if in.Err == nil && p.pendingTagView != "" {
+			p.selectPendingTagView(s)
+		} else {
+			p.pendingTagView = ""
+		}
 	case "task.send_prompt":
 		if in.Err == nil && p.sentTaskID != "" {
 			delete(p.hubDrafts, p.sentTaskID)
@@ -760,7 +779,10 @@ func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
 	}
 	base := all
 	if p.view != 0 {
-		base = taskViews(base, p.index.of(s))[p.view]
+		views := allTaskViews(base, p.index.of(s), s)
+		if idx := p.activeViewIndex(views); idx != 0 {
+			base = views[idx].tasks
+		}
 	}
 	if p.todayOnly {
 		date := cmp.Or(p.todayDate, todayISO(s))
@@ -815,7 +837,11 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 		right := render.Rect{X: left, Y: 1, W: w - left, H: bodyH}
 		p.hubRect = right
 		if len(tasks) > 0 {
-			p.settleHub(right, tasks[curIdx], idx[tasks[curIdx].ID], s)
+			if p.useGroupedLanesHub(s) {
+				p.settleLanesHub(right, tasks[curIdx], idx[tasks[curIdx].ID], s)
+			} else {
+				p.settleHub(right, tasks[curIdx], idx[tasks[curIdx].ID], s)
+			}
 		}
 	}
 	if len(tasks) == 0 {

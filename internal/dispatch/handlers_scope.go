@@ -118,6 +118,7 @@ func (d *Dispatcher) dispatchScopeCreate(ctx context.Context, actionID string, a
 		"paneIds":     nonNilStrings(paneIDs),
 		"sidePaneIds": nonNilStrings(sidePaneIDs),
 		"tags":        nonNilStrings(tags),
+		"tagMatch":    domain.NormalizeScopeTagMatch(strArg(args, "tagMatch")),
 		"layout":      strings.TrimSpace(strArg(args, "layout")),
 		"filterQuery": strings.TrimSpace(strArg(args, "filterQuery")),
 		"defaultPage": strings.TrimSpace(strArg(args, "defaultPage")),

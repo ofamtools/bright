@@ -12,14 +12,16 @@ import (
 const needsGroup = 4
 
 // hubSection is one list of the open tab: some rows of a group (or one artifact/question
-// kind), out of total, with its own optional independent pager.
+// kind, or one dual-parent lane group), out of total, with its own optional independent pager.
 type hubSection struct {
-	group    int
-	kind     string
-	rows     []domain.Record
-	total    int
-	paged    hubPage
-	hasPager bool
+	group     int
+	kind      string
+	laneGroup domain.LaneParentGroup
+	hasGroup  bool
+	rows      []domain.Record
+	total     int
+	paged     hubPage
+	hasPager  bool
 }
 
 type kindGroup struct {
@@ -103,7 +105,7 @@ func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubS
 		i := p.hubTab - 1
 		rows := groups[i]
 		if p.hubTab == 1 && !classicHub(s) {
-			rows = p.filterHubRecords(p.index.lanesFor(taskID), "lane", s)
+			return p.laneSections(taskID, groups, s)
 		} else if p.hubTab == artifactTab && artifactsByKind(s) {
 			return p.artifactSections(taskID, p.filterHubRecords(rows, "", s), s)
 		} else if p.hubTab == threadTab && threadCardsEnabled(s) {
@@ -346,8 +348,10 @@ func (p *Page) focusHubRow(i int) { p.hubIdx, p.hubAt = i, domain.Ref{} }
 // followHubRow keeps the focus on the same record when rows appear, go or change places.
 func (p *Page) followHubRow(rows []domain.Record, s page.Snapshot) {
 	if p.hubFocused(s) && !p.hubAt.IsZero() {
-		if i := slices.IndexFunc(rows, func(r domain.Record) bool { return r.Ref() == p.hubAt }); i >= 0 {
-			p.hubIdx = i
+		if !(p.hubIdx >= 0 && p.hubIdx < len(rows) && rows[p.hubIdx].Ref() == p.hubAt) {
+			if i := slices.IndexFunc(rows, func(r domain.Record) bool { return r.Ref() == p.hubAt }); i >= 0 {
+				p.hubIdx = i
+			}
 		}
 	}
 	p.hubIdx, p.hubAt = clamp(p.hubIdx, len(rows)), domain.Ref{}

@@ -12,6 +12,8 @@ import (
 const (
 	DefaultScopeIcon  = "◎"
 	DefaultScopeColor = "violet"
+	ScopeTagMatchAny  = "any"
+	ScopeTagMatchAll  = "all"
 )
 
 // ScopeSpec is the pure value object extracted from a first-class `scope` record.
@@ -27,11 +29,20 @@ type ScopeSpec struct {
 	PaneIDs     []string `json:"paneIds,omitempty"`
 	SidePaneIDs []string `json:"sidePaneIds,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
+	TagMatch    string   `json:"tagMatch,omitempty"`
 	Layout      string   `json:"layout,omitempty"`
 	FilterQuery string   `json:"filterQuery,omitempty"`
 	DefaultPage string   `json:"defaultPage,omitempty"`
 	Active      bool     `json:"active"`
 	Pinned      bool     `json:"pinned"`
+}
+
+// NormalizeScopeTagMatch normalizes tagMatch into "any" (OR, default) or "all" (AND).
+func NormalizeScopeTagMatch(raw string) string {
+	if strings.EqualFold(strings.TrimSpace(raw), ScopeTagMatchAll) {
+		return ScopeTagMatchAll
+	}
+	return ScopeTagMatchAny
 }
 
 // ParseScope extracts a normalized pure ScopeSpec from any `scope` Record.
@@ -51,12 +62,46 @@ func ParseScope(rec Record) ScopeSpec {
 		PaneIDs:     parseScopeIDList(rec.Props["paneIds"]),
 		SidePaneIDs: parseScopeIDList(rec.Props["sidePaneIds"]),
 		Tags:        rec.Tags(),
+		TagMatch:    NormalizeScopeTagMatch(rec.StringProp("tagMatch")),
 		Layout:      strings.TrimSpace(rec.StringProp("layout")),
 		FilterQuery: strings.TrimSpace(rec.StringProp("filterQuery")),
 		DefaultPage: strings.TrimSpace(rec.StringProp("defaultPage")),
 		Active:      rec.BoolProp("active"),
 		Pinned:      rec.BoolProp("pinned"),
 	}
+}
+
+// ScopeIsTagView reports whether a scope defines one or more tags and therefore
+// acts as a custom tag-based view on Tasks and other record surfaces.
+func ScopeIsTagView(s ScopeSpec) bool {
+	return len(s.Tags) > 0
+}
+
+// DefaultTagViewTitle formats a concise human-readable title for a multi-tag view.
+func DefaultTagViewTitle(tags []string) string {
+	if len(tags) == 0 {
+		return "Tag View"
+	}
+	shown := tags
+	extra := 0
+	if len(shown) > 3 {
+		extra = len(shown) - 3
+		shown = shown[:3]
+	}
+	parts := make([]string, 0, len(shown))
+	for _, tg := range shown {
+		if norm := NormalizeTagName(tg); norm != "" {
+			parts = append(parts, "#"+norm)
+		}
+	}
+	if len(parts) == 0 {
+		return "Tag View"
+	}
+	title := strings.Join(parts, " + ")
+	if extra > 0 {
+		title += fmt.Sprintf(" +%d", extra)
+	}
+	return title
 }
 
 // IsEmpty reports whether the scope has no ID or imposes no membership or query constraints.
@@ -120,6 +165,9 @@ func (s ScopeSpec) Summary() string {
 	if len(s.Tags) > 0 {
 		for _, tag := range s.Tags {
 			parts = append(parts, "#"+tag)
+		}
+		if len(s.Tags) > 1 && strings.EqualFold(strings.TrimSpace(s.TagMatch), ScopeTagMatchAll) {
+			parts = append(parts, "match:all")
 		}
 	}
 	if q := strings.TrimSpace(s.FilterQuery); q != "" {
@@ -210,23 +258,51 @@ func ScopeMatchesRecord(scope ScopeSpec, rec Record, linkedProjects []string, li
 		}
 	}
 
-	// 4. Tag membership (tag record itself or any matching tag attached to rec).
-	if len(scope.Tags) > 0 {
-		if rec.Kind == "tag" {
-			name := rec.StringProp("name")
-			for _, want := range scope.Tags {
-				if strings.EqualFold(want, rec.ID) || (name != "" && strings.EqualFold(want, name)) {
-					return true
-				}
+	// 4. Tag membership (tag record itself or matching tags attached to rec under TagMatch).
+	if len(scope.Tags) > 0 && ScopeMatchesTags(scope, rec) {
+		return true
+	}
+
+	return false
+}
+
+// ScopeMatchesTags reports whether rec satisfies scope.Tags under scope.TagMatch:
+// "any" (default) matches if rec carries ANY tag in scope.Tags;
+// "all" matches only if rec carries EVERY tag in scope.Tags.
+func ScopeMatchesTags(scope ScopeSpec, rec Record) bool {
+	if len(scope.Tags) == 0 {
+		return false
+	}
+	allMode := strings.EqualFold(strings.TrimSpace(scope.TagMatch), ScopeTagMatchAll)
+	if rec.Kind == "tag" {
+		name := rec.StringProp("name")
+		if allMode {
+			if len(scope.Tags) != 1 {
+				return false
 			}
+			want := scope.Tags[0]
+			return strings.EqualFold(want, rec.ID) || (name != "" && strings.EqualFold(want, name))
 		}
 		for _, want := range scope.Tags {
-			if rec.HasTag(want) {
+			if strings.EqualFold(want, rec.ID) || (name != "" && strings.EqualFold(want, name)) {
 				return true
 			}
 		}
+		return false
 	}
-
+	if allMode {
+		for _, want := range scope.Tags {
+			if !rec.HasTag(want) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, want := range scope.Tags {
+		if rec.HasTag(want) {
+			return true
+		}
+	}
 	return false
 }
 

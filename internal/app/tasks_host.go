@@ -70,6 +70,14 @@ func (a *App) hubAction(id string, args map[string]any) bool {
 		arg = domain.FormatValue(args["view"])
 	case "task.hub_cycle_tab":
 		arg = domain.FormatValue(args["tab"])
+	case "task.hub_cycle_lane_scope":
+		arg = domain.FormatValue(args["mode"])
+	case "task.hub_cycle_tag":
+		arg = domain.FormatValue(args["tag"])
+	case "task.hub_custom_view":
+		arg = domain.FormatValue(args["view"])
+	case "task.hub_create_tag_view":
+		arg = domain.FormatValue(args["tags"])
 	case "task.hub_pick_target":
 		arg, _ = args["paneId"].(string)
 	case "task.hub_filter_threads":

@@ -202,6 +202,7 @@ func (a *App) openCreateScopePrompt() {
 			"paneIds":     []string{},
 			"sidePaneIds": []string{},
 			"tags":        []string{},
+			"tagMatch":    domain.ScopeTagMatchAny,
 			"active":      false,
 			"pinned":      false,
 		})

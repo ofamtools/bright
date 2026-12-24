@@ -394,9 +394,37 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "task.hub_cycle_view", Noun: "task", Verb: "hub_cycle_view",
-			Title: "Switch the task work view", Description: "Switch the task work view.",
+			Title: "Switch the task work view", Description: "Switch the task work view (built-in views plus any custom tag-based scope views).",
 			Tier: "atomic", Mode: "normal", DefaultKey: "alt+v", ShortLabel: "work view", When: "page==tasks",
-			Params: []ParamSpec{{Name: "view", Type: "string", Enum: []string{"all", "active", "needs_you", "done"}}},
+			Params: []ParamSpec{{Name: "view", Type: "string", Description: "Built-in view (all, active, needs_you, done) or custom tag view scope ID/title"}},
+		},
+		{
+			ID: "task.hub_cycle_lane_scope", Noun: "task", Verb: "hub_cycle_lane_scope",
+			Title: "Cycle lane parent grouping view", Description: "Toggle or set Tasks > Lanes dual-parent grouping between wave, feature, both, and tree (v on Lanes tab).",
+			Tier: "atomic", Mode: "normal", ShortLabel: "lane grouping", When: "page==tasks",
+			Params: []ParamSpec{{Name: "mode", Type: "string", Enum: []string{"auto", "wave", "feature", "both", "tree"}}},
+		},
+		{
+			ID: "task.hub_cycle_tag", Noun: "task", Verb: "hub_cycle_tag",
+			Title: "Cycle lane tag filter", Description: "Cycle or set the active feature/wave tag filter on Tasks > Lanes (t on Lanes tab).",
+			Tier: "atomic", Mode: "normal", ShortLabel: "lane tag filter", When: "page==tasks",
+			Params: []ParamSpec{{Name: "tag", Type: "string", Description: "Tag name, wave:<slug>, all, next, or prev"}},
+		},
+		{
+			ID: "task.hub_custom_view", Noun: "task", Verb: "hub_custom_view",
+			Title: "Pick or manage custom tag views", Description: "Open a fuzzy picker of custom tag-based scope views on Tasks or switch directly to one.",
+			Tier: "mid", Mode: "normal", ShortLabel: "custom tag view", When: "page==tasks",
+			Params: []ParamSpec{{Name: "view", Type: "string", Description: "Optional scope ID or title to select directly"}},
+		},
+		{
+			ID: "task.hub_create_tag_view", Noun: "task", Verb: "hub_create_tag_view",
+			Title: "Create custom multi-tag view", Description: "Create a custom multi-tag scope view on Tasks (ANY-match by default, optional tagMatch=all) via multi-select tag picker or explicit tags.",
+			Tier: "mid", Mode: "normal", ShortLabel: "new tag view", When: "page==tasks",
+			Params: []ParamSpec{
+				{Name: "title", Type: "string", Description: "Optional view title (defaults to #tag1 + #tag2)"},
+				{Name: "tags", Type: "string", Description: "Comma-separated tag names (omit in TUI to open multi-select tag picker)"},
+				{Name: "tagMatch", Type: "string", Enum: []string{"any", "all"}, Default: "any", Description: "Tag matching semantics: any (OR, default) or all (AND)"},
+			},
 		},
 		{
 			ID: "task.hub_cycle_tab", Noun: "task", Verb: "hub_cycle_tab",
@@ -1454,6 +1482,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "panes", Type: "string", Description: "Comma-separated pane IDs (or array in MCP)"},
 				{Name: "sidePanes", Type: "string", Description: "Comma-separated side-pane IDs (or array in MCP)"},
 				{Name: "tags", Type: "string", Description: "Comma-separated tag names (or array in MCP)"},
+				{Name: "tagMatch", Type: "string", Enum: []string{"any", "all"}, Default: "any", Description: "Tag matching mode: any (OR, default) or all (AND)"},
 				{Name: "layout", Type: "string", Enum: []string{"grid", "columns", "stack", "focus"}},
 				{Name: "filterQuery", Type: "string"},
 				{Name: "defaultPage", Type: "string"},

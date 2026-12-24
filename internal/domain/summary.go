@@ -20,6 +20,7 @@ const (
 	SummaryScopeTurn    = "turn"
 	SummaryScopePane    = "pane"
 	SummaryScopeTask    = "task"
+	SummaryScopeLane    = "lane"
 	SummaryScopeProject = "project"
 
 	SummaryStatusQueued  = "queued"
@@ -37,6 +38,7 @@ type AgentSummaryOutput struct {
 	Status     string   `json:"status,omitempty"`
 	NextStep   string   `json:"nextStep,omitempty"`
 	Highlights []string `json:"highlights,omitempty"`
+	Tags       []string `json:"tags,omitempty"`
 	Outline    string   `json:"outline,omitempty"`
 	Body       string   `json:"body,omitempty"`
 }
@@ -50,6 +52,7 @@ type SummaryPromptInput struct {
 	ReportID       string
 	CustomTemplate string
 	ContextBlock   string
+	ExistingTags   []string
 }
 
 // NormalizeSummaryMode normalizes summary.mode setting values.
@@ -85,6 +88,8 @@ func NormalizeSummaryScope(raw string) string {
 		return SummaryScopePane
 	case SummaryScopeTask:
 		return SummaryScopeTask
+	case SummaryScopeLane:
+		return SummaryScopeLane
 	case SummaryScopeProject:
 		return SummaryScopeProject
 	default:
@@ -233,15 +238,21 @@ func BuildSummaryPrompt(in SummaryPromptInput) string {
 		base = WrapSummaryPrompt(b.String())
 	}
 
+	tagHints := PromptTagHints(in.ExistingTags)
+	tagDirective := fmt.Sprintf(
+		"\n\nAuto-Tagging: Always include 1-4 concise lowercase feature/topic tags in `tags` (no leading `#`, no structural tags like `turn`/`pane`/`task`). Prefer reusing relevant tags from: %s.",
+		strings.Join(tagHints, ", "),
+	)
+
 	if writeMode == SummaryWriteMCP {
 		targetHint := fmt.Sprintf("summary_report:%s", in.ReportID)
 		if in.ReportID == "" {
 			targetHint = in.TargetRef.String()
 		}
-		base += fmt.Sprintf("\n\nWrite Mode (MCP): Persist the summary directly via bright MCP (update `%s` with `title`, `headline`, `summary`, `bullets`, `nextStep`, `highlights`, `outline`, `body`). After writing, output a short confirmation JSON object with `{\"title\": ..., \"summary\": ..., \"status\": \"done\"}`.", targetHint)
+		base += tagDirective + fmt.Sprintf("\n\nWrite Mode (MCP): Persist the summary directly via bright MCP (update `%s` with `title`, `headline`, `summary`, `bullets`, `nextStep`, `highlights`, `tags`, `outline`, `body`). After writing, output a short confirmation JSON object with `{\"title\": ..., \"summary\": ..., \"tags\": [\"...\"], \"status\": \"done\"}`.", targetHint)
 	} else {
-		base += "\n\nOutput Mode (JSON): Respond ONLY with a single valid JSON object (no markdown fences, no commentary) matching:\n" +
-			`{"title":"short title","headline":"1-line takeaway","summary":"2-3 concise lines","bullets":["key point 1","key point 2"],"status":"done|in_progress|blocked|needs_input|failed","nextStep":"next concrete action","highlights":["notable artifact, file, URL, or result"]}`
+		base += tagDirective + "\n\nOutput Mode (JSON): Respond ONLY with a single valid JSON object (no markdown fences, no commentary) matching:\n" +
+			`{"title":"short title","headline":"1-line takeaway","summary":"2-3 concise lines","bullets":["key point 1","key point 2"],"status":"done|in_progress|blocked|needs_input|failed","nextStep":"next concrete action","highlights":["notable artifact, file, URL, or result"],"tags":["tag1","tag2"]}`
 	}
 	return strings.TrimSpace(base)
 }
@@ -340,6 +351,7 @@ func decodeSummaryObject(data []byte, depth int) (AgentSummaryOutput, bool, erro
 		NextStep   string   `json:"nextStep"`
 		NextStepSn string   `json:"next_step"`
 		Highlights []string `json:"highlights"`
+		Tags       any      `json:"tags"`
 		Outline    string   `json:"outline"`
 		Body       string   `json:"body"`
 	}
@@ -352,6 +364,7 @@ func decodeSummaryObject(data []byte, depth int) (AgentSummaryOutput, bool, erro
 			Status:     wire.Status,
 			NextStep:   cmp.Or(wire.NextStep, wire.NextStepSn),
 			Highlights: wire.Highlights,
+			Tags:       parseSummaryTagsField(wire.Tags),
 			Outline:    wire.Outline,
 			Body:       wire.Body,
 		})
@@ -410,6 +423,7 @@ func normalizeAgentSummaryOutput(out AgentSummaryOutput) AgentSummaryOutput {
 	}
 	out.Bullets = cleanStringList(out.Bullets)
 	out.Highlights = cleanStringList(out.Highlights)
+	out.Tags = NormalizeAutoTags(out.Tags, MaxAutoTags)
 	return out
 }
 
@@ -710,6 +724,7 @@ func AgentOutputFromRecord(rec Record, fallbackTitle string) (AgentSummaryOutput
 		Bullets:    RecordStringSlice(rec.Props["bullets"]),
 		NextStep:   rec.StringProp("nextStep"),
 		Highlights: RecordStringSlice(rec.Props["highlights"]),
+		Tags:       NormalizeAutoTags(RecordStringSlice(rec.Props["tags"]), MaxAutoTags),
 		Outline:    rec.StringProp("outline"),
 		Body:       rec.StringProp("body"),
 		Status:     cmp.Or(rec.StringProp("agentStatus"), "done"),
@@ -736,13 +751,13 @@ func RecordStringSlice(raw any) []string {
 
 // SummaryRunPropsInput carries pure metadata for building summary_report property maps.
 type SummaryRunPropsInput struct {
-	Scope, TargetID, TargetRef, PaneID, TaskID, ProjectID string
-	Mode, Harness, Model, WriteMode, PromptID             string
-	Status, Error, CompletedAt                            string
-	DurationMs                                            int64
-	Fallback, PreserveContent                             bool
-	Heuristic                                             PaneSummaryOutput
-	Final                                                 AgentSummaryOutput
+	Scope, TargetID, TargetRef, PaneID, TaskID, LaneID, ProjectID string
+	Mode, Harness, Model, WriteMode, PromptID                     string
+	Status, Error, CompletedAt                                    string
+	DurationMs                                                    int64
+	Fallback, PreserveContent                                     bool
+	Heuristic                                                     PaneSummaryOutput
+	Final                                                         AgentSummaryOutput
 }
 
 // BuildSummaryQueuedProps constructs the initial queued summary_report property map.
@@ -750,7 +765,7 @@ func BuildSummaryQueuedProps(in SummaryRunPropsInput) map[string]any {
 	return map[string]any{
 		"title": in.Heuristic.Title, "scope": in.Scope, "targetKind": in.Scope, "targetId": in.TargetID,
 		"targetRef": in.TargetRef, "sourceKind": in.Scope, "sourceId": in.TargetID,
-		"paneId": in.PaneID, "taskId": in.TaskID, "projectId": in.ProjectID, "read": false,
+		"paneId": in.PaneID, "taskId": in.TaskID, "laneId": in.LaneID, "projectId": in.ProjectID, "read": false,
 		"status": SummaryStatusQueued, "mode": in.Mode, "harness": in.Harness,
 		"model": in.Model, "writeMode": in.WriteMode, "promptId": in.PromptID,
 		"error": "", "fallback": false, "turnIds": in.Heuristic.TurnIDs, "turnCount": len(in.Heuristic.TurnIDs),

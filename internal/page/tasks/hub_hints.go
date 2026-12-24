@@ -101,6 +101,9 @@ func (p *Page) hubHints(list hubList, w int, pal render.Palette, s page.Snapshot
 				hint(pageKeyOf("toggle_expand"), "show less")
 			}
 		}
+	case 1:
+		hint(pageKeyOf("task.hub_cycle_lane_scope"), "group")
+		hint(pageKeyOf("task.hub_cycle_tag"), "tag")
 	case artifactTab:
 		if sec, ok := list.section(); ok && sec.hasPager {
 			hint("< >", "page "+nounPlural(sec.kind, s))
