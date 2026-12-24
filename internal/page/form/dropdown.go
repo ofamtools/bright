@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/list"
 	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/textedit"
@@ -73,7 +74,7 @@ func PushDropdownLevel(title, crumb string, items []picker.Item) page.Show {
 type dropdownLevel struct {
 	title string
 	items []picker.Item
-	idx   int
+	rows  list.List
 	query string
 }
 
@@ -106,7 +107,8 @@ type Dropdown struct {
 	items           []picker.Item
 	selected        map[string]bool
 	buf             *textedit.Buffer
-	idx             int
+	rows            list.List
+	lastH           int
 	insertMode      bool
 	everything      string
 	toggled         bool
@@ -130,6 +132,8 @@ func DropdownSpec(ask DropdownAsk) page.Spec {
 					order = append(order, it.ID)
 				}
 			}
+			var rows list.List
+			rows.Select(ask.StartIdx, len(items))
 			return &Dropdown{
 				fieldIdx:        ask.FieldIdx,
 				title:           ask.Title,
@@ -144,7 +148,7 @@ func DropdownSpec(ask DropdownAsk) page.Spec {
 				selected:        sel,
 				selectedOrder:   order,
 				buf:             textedit.New(""),
-				idx:             clamp(ask.StartIdx, len(items)),
+				rows:            rows,
 				insertMode:      true,
 				everything:      ask.Everything,
 				canDrill:        ask.CanDrill,
@@ -195,6 +199,32 @@ func (d *Dropdown) filterMode(s page.Snapshot) string {
 	return s.FilterMode()
 }
 
+func (d *Dropdown) visibleRows(boxH, n int) int {
+	if boxH <= 0 {
+		return max(1, n)
+	}
+	previewH := 0
+	if boxH >= 15 && n > 0 {
+		previewH = 3
+	}
+	return max(1, boxH-6-previewH)
+}
+
+func (d *Dropdown) settleViewport(n int) {
+	if d.lastH > 0 {
+		d.rows.Settle(n, d.visibleRows(d.lastH, n))
+	} else {
+		d.rows.Select(d.rows.At(n), n)
+	}
+}
+
+func readlineWrap(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.readline_wrap", true)
+}
+
 func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 	items := d.filtered(s)
 	extra := map[string]string{"filterable": "true", "dropdown": "true"}
@@ -210,12 +240,21 @@ func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 	if len(d.stack) > 0 {
 		extra["hasParent"] = "true"
 	}
+	vt, vb := d.rows.ViewRange(len(items))
 	return page.Facts{
 		Editing: d.insertMode,
 		Caret:   d.buf.Cursor(),
 		TextLen: d.buf.Len(),
-		Cursor:  page.Cursor{At: clamp(d.idx, len(items)), Size: len(items), Chrome: 9, RowHeight: 1},
-		Extra:   extra,
+		Cursor: page.Cursor{
+			At:          d.rows.At(len(items)),
+			Size:        len(items),
+			Chrome:      9,
+			RowHeight:   1,
+			ViewTop:     vt,
+			ViewBottom:  vb,
+			HasViewport: true,
+		},
+		Extra: extra,
 	}
 }
 
@@ -223,22 +262,38 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Type:
 		d.buf.TypeRune(in.Rune)
-		d.idx = 0
+		d.rows.Reset()
+		d.settleViewport(len(d.filtered(s)))
 	case page.Edit:
+		n := len(d.filtered(s))
 		switch in.Op {
 		case "previous":
-			d.idx = clamp(d.idx-1, len(d.filtered(s)))
+			if readlineWrap(s) {
+				d.rows.WrapMove(-1, n)
+			} else {
+				d.rows.Move(-1, n)
+			}
+			d.settleViewport(n)
 		case "next":
-			d.idx = clamp(d.idx+1, len(d.filtered(s)))
+			if readlineWrap(s) {
+				d.rows.WrapMove(1, n)
+			} else {
+				d.rows.Move(1, n)
+			}
+			d.settleViewport(n)
 		default:
 			if d.buf.ApplyReadline(in.Op) {
-				d.idx = 0
+				d.rows.Reset()
+				d.settleViewport(len(d.filtered(s)))
 			}
 		}
 	case page.Select:
-		d.idx = clamp(in.Index, len(d.filtered(s)))
+		n := len(d.filtered(s))
+		d.rows.Select(in.Index, n)
+		d.settleViewport(n)
 	case page.Settle:
-		d.idx = clamp(d.idx, len(d.filtered(s)))
+		d.lastH = in.H
+		d.settleViewport(len(d.filtered(s)))
 	case page.Column:
 		if !d.insertMode {
 			if in.Step > 0 && d.canDrill {
@@ -263,13 +318,14 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				d.check(it.ID, true)
 			}
 			d.buf.Clear()
-			d.idx = 0
+			d.rows.Reset()
+			d.settleViewport(len(d.filtered(s)))
 			d.insertMode = true
 		case "__dropdown_push__":
 			d.stack = append(d.stack, dropdownLevel{
 				title: d.title,
 				items: d.items,
-				idx:   d.idx,
+				rows:  d.rows,
 				query: d.buf.String(),
 			})
 			if nextTitle := in.Record.StringProp("title"); nextTitle != "" {
@@ -282,7 +338,8 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				d.trail = append(d.trail, crumb)
 			}
 			d.buf.Clear()
-			d.idx = 0
+			d.rows.Reset()
+			d.settleViewport(len(d.filtered(s)))
 		}
 	case page.Command:
 		return d.command(in.Name, s)
@@ -298,7 +355,8 @@ func (d *Dropdown) command(name string, s page.Snapshot) []page.Effect {
 	case "insert":
 		d.insertMode = true
 	case "reset":
-		d.idx = 0
+		d.rows.Reset()
+		d.settleViewport(len(d.filtered(s)))
 	case "cancel":
 		return []page.Effect{page.Close{}, page.Result{Value: DropdownCancelled{}}}
 	case "create":
@@ -328,11 +386,12 @@ func (d *Dropdown) command(name string, s page.Snapshot) []page.Effect {
 		d.stack = d.stack[:len(d.stack)-1]
 		d.title = prev.title
 		d.items = prev.items
-		d.idx = prev.idx
+		d.rows = prev.rows
 		d.buf = textedit.New(prev.query)
 		if len(d.trail) > 1 {
 			d.trail = d.trail[:len(d.trail)-1]
 		}
+		d.settleViewport(len(d.filtered(s)))
 	case "toggle":
 		if !d.multiSelect {
 			return nil
@@ -400,7 +459,7 @@ func (d *Dropdown) currentID(s page.Snapshot) (string, bool) {
 	if len(items) == 0 {
 		return "", false
 	}
-	return items[clamp(d.idx, len(items))].ID, true
+	return items[d.rows.At(len(items))].ID, true
 }
 
 func (d *Dropdown) selectedIDs() []string {
@@ -453,7 +512,8 @@ func (d *Dropdown) createTag(id string) bool {
 	d.items = append(d.items, picker.Item{ID: val, Label: prefix + val, Badge: badge, Color: color})
 	d.selected[val] = true
 	d.buf.Clear()
-	d.idx = 0
+	d.rows.Reset()
+	d.settleViewport(len(d.items))
 	return true
 }
 
@@ -516,17 +576,16 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 	y += 2
 
 	items := d.filtered(s)
-	cur := clamp(d.idx, len(items))
 	footerY := box.Y + box.H - 2
 	previewH := 0
 	if box.H >= 15 && len(items) > 0 {
 		previewH = 3
 	}
 	avail := max(1, footerY-y-previewH)
-	start := 0
-	if cur >= avail && avail > 0 {
-		start = cur - avail + 1
-	}
+	view := d.rows
+	view.Settle(len(items), avail)
+	cur := view.At(len(items))
+	start := view.Top()
 
 	rendered := 0
 	if len(items) == 0 {

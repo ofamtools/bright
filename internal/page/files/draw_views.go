@@ -23,7 +23,7 @@ func (p *Page) drawTree(s *render.Screen, r render.Rect, pal render.Palette, liv
 		s.DrawTruncated(inner.X+1, inner.Y+1, inner.W-2, "(empty)", pal.Muted, pal.Bg, vt.AttrItalic)
 	} else {
 		idx := p.st.focusedIndex(items)
-		start := windowStart(idx, len(items), inner.H)
+		start := p.listStart(idx, len(items), inner.H)
 		for row := 0; row < inner.H && start+row < len(items); row++ {
 			it := items[start+row]
 			y := inner.Y + row
@@ -122,7 +122,7 @@ func (p *Page) drawCommander(s *render.Screen, r render.Rect, pal render.Palette
 
 		rowsH := inner.H - 1
 		idx := p.st.focusedIndex(items)
-		start := windowStart(idx, len(items), rowsH)
+		start := p.listStart(idx, len(items), rowsH)
 		for row := 0; row < rowsH && start+row < len(items); row++ {
 			it := items[start+row]
 			y := inner.Y + 1 + row
@@ -218,7 +218,7 @@ func (p *Page) drawGrid(s *render.Screen, r render.Rect, pal render.Palette, liv
 		curRow := idx / cols
 		totalRows := (len(items) + cols - 1) / cols
 		visRows := max(1, gridRect.H/cardH)
-		startRow := windowStart(curRow, totalRows, visRows)
+		startRow := p.listStart(curRow, totalRows, visRows)
 
 		for vr := 0; vr < visRows && startRow+vr < totalRows; vr++ {
 			for col := 0; col < cols; col++ {

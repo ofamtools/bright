@@ -17,7 +17,8 @@ type Page struct {
 	// when its list grows again.
 	pane, artifact int
 	artifacts      list.List // the scroll position of the sidebar
-	sidebar        bool      // the sidebar has the focus, not the terminals
+	lastW, lastH   int
+	sidebar        bool // the sidebar has the focus, not the terminals
 	zoomed         bool
 }
 
@@ -96,7 +97,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	empty := p.onEmptySlot(n, layout) && !p.sidebar
 	f := page.Facts{
 		Pane:   p.pane,
-		Cursor: p.paneCursor(slots, layout),
+		Cursor: p.paneCursor(n, slots, layout),
 		Extra:  map[string]string{"focus": "terminals", "workspace": p.task},
 	}
 	if p.sidebar {
@@ -116,7 +117,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f.Focused, f.HasFocused = pane.Record, true
 	if p.sidebar {
 		arts := s.Artifacts(pane.Record.ID, pane.Task)
-		f.Cursor = page.Cursor{At: p.artifact, Size: len(arts), Chrome: 10, RowHeight: 1}
+		vt, vb := p.artifacts.ViewRange(len(arts))
+		f.Cursor = page.Cursor{
+			At: p.artifact, Size: len(arts), Chrome: 10, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+		}
 		if len(arts) > 0 {
 			f.Focused = arts[clamp(p.artifact, len(arts))]
 		}
@@ -124,9 +129,35 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	return f
 }
 
+func (p *Page) terminalViewRange(n int, layout string) (int, int) {
+	if n == 0 {
+		return 0, 0
+	}
+	if p.zoomed || layout == "focus" {
+		active := clamp(p.pane, n)
+		return active, active
+	}
+	slots := p.slotCount(n, layout)
+	active := clamp(p.pane, slots)
+	start, end := 0, n
+	if n > pageSize {
+		start = active - active%pageSize
+		end = min(start+pageSize, n)
+	}
+	count := end - start
+	if p.hasEmptySlot(n, layout) && end == n && count < pageSize {
+		end++
+	}
+	return start, max(start, end-1)
+}
+
 // paneCursor is the cursor over slots (panes plus any empty "+ New Terminal" slot).
-func (p *Page) paneCursor(slots int, layout string) page.Cursor {
-	c := page.Cursor{At: p.pane, Size: slots, Chrome: 3, RowHeight: 1000} // one row fills the page
+func (p *Page) paneCursor(n, slots int, layout string) page.Cursor {
+	vt, vb := p.terminalViewRange(n, layout)
+	c := page.Cursor{
+		At: p.pane, Size: slots, Chrome: 3, RowHeight: 1000, // one row fills the page
+		ViewTop: vt, ViewBottom: vb, HasViewport: true,
+	}
 	switch {
 	case p.zoomed:
 	case layout == "" || layout == "grid":
@@ -144,6 +175,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		if p.sidebar && len(s.Workspace(p.task)) > 0 {
 			p.artifact = in.Index
+			if p.lastW > 0 && p.lastH > 0 {
+				p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+			}
 		} else {
 			p.pane = in.Index
 		}
@@ -211,6 +245,9 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 
 // settle keeps pane cursor in range when panes exit and scrolls the sidebar to its cursor.
 func (p *Page) settle(size page.Settle, s page.Snapshot) {
+	if size.W > 0 && size.H > 0 {
+		p.lastW, p.lastH = size.W, size.H
+	}
 	panes := s.Workspace(p.task)
 	slots := p.slotCount(len(panes), s.PaneLayout())
 	if slots > 0 && p.pane >= slots {

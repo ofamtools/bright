@@ -69,7 +69,7 @@ func (p *Page) activeView(s page.Snapshot) (mode, parentProp string, hasTree boo
 	if m := p.viewMode[sc.Kind]; m == "tree" || m == "table" {
 		return m, pp, true
 	}
-	if s.Flag("ui.data_tree_default", true) {
+	if s.Flag("ui.data_tree_default", false) {
 		return "tree", pp, true
 	}
 	return "table", pp, true
@@ -101,10 +101,18 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if p.nounsFocus {
 		n := len(kinds(s))
-		f.Cursor = page.Cursor{At: p.nouns.At(n), Size: n, Chrome: 4, RowHeight: 1}
+		vt, vb := p.nouns.ViewRange(n)
+		f.Cursor = page.Cursor{
+			At: p.nouns.At(n), Size: n, Chrome: 4, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+		}
 		extra["focus"] = "nouns"
 	} else {
-		f.Cursor = page.Cursor{At: p.rows.At(len(rows)), Size: len(rows), Chrome: 7, RowHeight: 1}
+		vt, vb := p.rows.ViewRange(len(rows))
+		f.Cursor = page.Cursor{
+			At: p.rows.At(len(rows)), Size: len(rows), Chrome: 7, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+		}
 		extra["focus"] = "table"
 	}
 	f.Extra = extra
@@ -120,6 +128,17 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.selectNoun(in.Index, s)
 		} else {
 			p.rows.Select(in.Index, len(p.records(s)))
+		}
+	case page.JumpRoot:
+		if !p.nounsFocus {
+			_, tr, mode, _ := p.displayRows(s)
+			if mode == "tree" && len(tr) > 0 {
+				cur := p.rows.At(len(tr))
+				next := list.JumpRootIndex(cur, len(tr), in.Delta, func(i int) bool {
+					return tr[i].depth == 0
+				})
+				p.rows.Select(next, len(tr))
+			}
 		}
 	case page.Show:
 		rows := p.records(s)

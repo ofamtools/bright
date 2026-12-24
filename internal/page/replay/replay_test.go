@@ -642,6 +642,18 @@ func TestHelpersNavigationAttachAndPaneExited(t *testing.T) {
 	if st0.Status() != statusError || st0.Output() != "partial output before crash" {
 		t.Fatalf("exited step 0 = status:%q output:%q", st0.Status(), st0.Output())
 	}
+
+	// Player mode guards `d` with a non-destructive hint; editor mode exposes HasViewport
+	effs := p.Do(page.Command{Name: "player_delete_hint"}, snap)
+	if !hasStatusContaining(effs, "Checklist Editor") {
+		t.Fatalf("player d hint effects = %+v", effs)
+	}
+	p.Do(page.Command{Name: "toggle_editor"}, snap)
+	p.Do(page.Settle{W: 100, H: 12}, snap)
+	c := p.Facts(snap).Cursor
+	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom != 2 {
+		t.Fatalf("editor viewport = [%d,%d] has=%v, want [0,2]", c.ViewTop, c.ViewBottom, c.HasViewport)
+	}
 }
 
 func findSubmit(effs []page.Effect) (page.ReplaySubmit, bool) {

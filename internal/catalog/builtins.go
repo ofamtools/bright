@@ -13,11 +13,12 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.motion", Noun: "ui", Verb: "motion", Tier: "atomic", Mode: "normal",
 			Title: "Move selection", ShortLabel: "move", Description: "Move by a relative distance or jump to a position.",
 			Params: []ParamSpec{
-				{Name: "unit", Type: "string", Required: true, Enum: []string{"row", "item", "column", "first", "last", "start", "end", "half", "screen", "viewport_top", "viewport_mid", "viewport_bottom", "group"}},
+				{Name: "unit", Type: "string", Required: true, Enum: []string{"row", "item", "column", "first", "last", "start", "end", "half", "screen", "viewport_top", "viewport_mid", "viewport_bottom", "group", "root"}},
 				{Name: "delta", Type: "int", Default: 1},
 				{Name: "count", Type: "int", Default: 1},
 				{Name: "hasCount", Type: "bool", Default: false},
 				{Name: "firstNonBlank", Type: "bool", Default: false},
+				{Name: "wrap", Type: "bool", Default: false},
 			},
 		},
 		{

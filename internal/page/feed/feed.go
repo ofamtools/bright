@@ -30,6 +30,9 @@ type Page struct {
 	composer        *composer.Box
 	cursor          int
 	scroll          int
+	viewBottom      int
+	lastW           int
+	lastH           int
 	sigList         list.List
 	composing       bool
 	expanded        map[string]bool
@@ -97,8 +100,8 @@ func feedKeys() []page.Key {
 		{Name: "a", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:a"}},
 		{Name: "A", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:A"}},
 		{Name: "C", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:C"}},
-		{Name: "D", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:D"}},
-		{Name: "x", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:x"}},
+		{Name: "D", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim:D"}},
+		{Name: "x", Mode: "normal", When: "hasText && signals!=true", EndsCount: true, Intent: page.Command{Name: "vim:x"}},
 		{Name: "w", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:w"}},
 		{Name: "b", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "vim:b"}},
 		{Name: "u", Mode: "normal", When: "canUndo", EndsCount: true, Intent: page.Command{Name: "vim:u"}},
@@ -140,8 +143,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.signalsView {
 		sigs := p.signalRecords(s)
 		cur := clamp(p.cursor, len(sigs))
+		vt, vb := p.sigList.ViewRange(len(sigs))
 		f := page.Facts{
-			Cursor:  page.Cursor{At: p.cursor, Size: len(sigs), Chrome: 12, RowHeight: 1, InHistory: true},
+			Cursor: page.Cursor{
+				At: p.cursor, Size: len(sigs), Chrome: 12, RowHeight: 1,
+				ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
+			},
 			Editing: p.composing, Caret: at, TextLen: textLen,
 			Extra: extra,
 		}
@@ -152,8 +159,22 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	turns := p.filteredTurns(s)
 	cur := clamp(p.cursor, len(turns))
+	vt, vb := 0, 0
+	if len(turns) > 0 {
+		vt = clamp(p.scroll, len(turns))
+		vb = clamp(p.viewBottom, len(turns))
+		if p.lastH == 0 {
+			vb = len(turns) - 1
+		}
+		if vb < vt {
+			vb = vt
+		}
+	}
 	f := page.Facts{
-		Cursor:  page.Cursor{At: p.cursor, Size: len(turns), Chrome: 10, RowHeight: 5, InHistory: true},
+		Cursor: page.Cursor{
+			At: p.cursor, Size: len(turns), Chrome: 10, RowHeight: 5,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
+		},
 		Editing: p.composing, Caret: at, TextLen: textLen,
 		Insets: true,
 		Extra:  extra,
@@ -193,10 +214,15 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 
 func (p *Page) selectRow(idx int, s page.Snapshot) {
 	if p.signalsView {
-		p.cursor = clamp(idx, len(p.signalRecords(s)))
-		return
+		sigs := p.signalRecords(s)
+		p.cursor = clamp(idx, len(sigs))
+		p.sigList.Select(p.cursor, len(sigs))
+	} else {
+		p.cursor = clamp(idx, len(p.filteredTurns(s)))
 	}
-	p.cursor = clamp(idx, len(p.filteredTurns(s)))
+	if p.lastW >= 30 && p.lastH >= 12 {
+		p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+	}
 }
 
 func (p *Page) show(rec domain.Record, s page.Snapshot) {
@@ -346,6 +372,11 @@ func (p *Page) applyFilter(name string, s page.Snapshot) {
 		p.signalsView = false
 	}
 	p.cursor = 0
+	p.scroll = 0
+	p.viewBottom = 0
+	if p.lastW >= 30 && p.lastH >= 12 {
+		p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+	}
 }
 
 func (p *Page) focusPane(paneID string, s page.Snapshot) {
@@ -364,6 +395,11 @@ func (p *Page) focusPane(paneID string, s page.Snapshot) {
 		}
 	}
 	p.cursor = 0
+	p.scroll = 0
+	p.viewBottom = 0
+	if p.lastW >= 30 && p.lastH >= 12 {
+		p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+	}
 }
 
 func (p *Page) toggleExpandAll(s page.Snapshot) []page.Effect {

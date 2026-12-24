@@ -18,6 +18,7 @@ type Page struct {
 	pipe, run, step   int
 	stepsFocus        bool
 	runRows, stepRows list.List
+	lastW, lastH      int
 }
 
 // Spec registers the page.
@@ -52,7 +53,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if len(runs) > 0 {
 		f.Extra["run"] = runs[at(p.run, len(runs))].ID
 	}
-	f.Cursor = page.Cursor{Chrome: 12, RowHeight: 1}
+	f.Cursor = page.Cursor{Chrome: 12, RowHeight: 1, HasViewport: true}
 	switch {
 	case p.stepsFocus:
 		steps := p.stepRecords(s)
@@ -60,13 +61,20 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			f.Focused = steps[at(p.step, len(steps))]
 		}
 		f.Extra["focus"] = "steps"
+		vt, vb := p.stepRows.ViewRange(len(steps))
 		f.Cursor.At, f.Cursor.Size = p.step, len(steps)
+		f.Cursor.ViewTop, f.Cursor.ViewBottom = vt, vb
 	case len(runs) > 0:
 		f.Extra["focus"] = "runs"
+		vt, vb := p.runRows.ViewRange(len(runs))
 		f.Cursor.At, f.Cursor.Size = p.run, len(runs)
+		f.Cursor.ViewTop, f.Cursor.ViewBottom = vt, vb
 	default:
 		f.Extra["focus"] = "pipelines"
 		f.Cursor.At, f.Cursor.Size = p.pipe, len(pipes)
+		if len(pipes) > 0 {
+			f.Cursor.ViewTop, f.Cursor.ViewBottom = 0, len(pipes)-1
+		}
 	}
 	if !p.stepsFocus {
 		f.NewKind = "pipeline"
@@ -86,6 +94,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.run = in.Index
 		default:
 			p.pipe = in.Index
+		}
+		if fits(p.lastW, p.lastH) {
+			p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
 		}
 	case page.Column:
 		if n := len(pipelines(s)); n > 0 {
@@ -138,6 +149,7 @@ func (p *Page) moveStep(delta int, s page.Snapshot) []page.Effect {
 func (p *Page) selectPipeline(index int) { p.pipe, p.run, p.step = index, 0, 0 }
 
 func (p *Page) settle(in page.Settle, s page.Snapshot) {
+	p.lastW, p.lastH = in.W, in.H
 	pipe, ok := p.selected(s)
 	if !ok || !fits(in.W, in.H) {
 		return

@@ -487,15 +487,10 @@ func (a *App) hostedModalKey(kind overlayKind, name, mode string) bool {
 
 func (a *App) modalMotion(kind overlayKind, boxH int) motionTarget {
 	f, ok := a.modalFacts(kind)
-	if !ok || f.Cursor.RowHeight == 0 {
+	if !ok {
 		return motionTarget{}
 	}
-	c := f.Cursor
-	return motionTarget{
-		get:  func() int { return c.At },
-		set:  func(i int) { a.tellModal(kind, page.Select{Index: i}) },
-		size: c.Size, rows: max(1, (boxH-c.Chrome)/c.RowHeight), cols: max(1, c.Columns),
-	}
+	return cursorTarget(f.Cursor, boxH, func(i int) { a.tellModal(kind, page.Select{Index: i}) })
 }
 
 // drawHostedModal is false when no hosted modal is open.
@@ -664,9 +659,14 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 		return motionTarget{}
 	}
 	return motionTarget{
-		get:  func() int { return c.At },
-		set:  set,
-		size: c.Size, rows: max(1, (body-c.Chrome)/c.RowHeight), cols: max(1, c.Columns),
+		get:         func() int { return c.At },
+		set:         set,
+		size:        c.Size,
+		rows:        max(1, (body-c.Chrome)/c.RowHeight),
+		cols:        max(1, c.Columns),
+		viewTop:     c.ViewTop,
+		viewBottom:  c.ViewBottom,
+		hasViewport: c.HasViewport,
 	}
 }
 

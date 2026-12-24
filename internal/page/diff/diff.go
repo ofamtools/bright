@@ -25,8 +25,8 @@ func Spec() page.Spec {
 func keys() []page.Key {
 	var out []page.Key
 	for _, k := range []struct{ names, command string }{
-		{"j down", "next"},
-		{"k up", "previous"},
+		{"j down ctrl+n", "next"},
+		{"k up ctrl+p", "previous"},
 		{"g", "first"},
 		{"G", "last"},
 		{"u enter", "undo"},

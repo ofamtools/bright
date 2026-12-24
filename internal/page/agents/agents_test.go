@@ -183,3 +183,45 @@ func TestEmptySlotFocusableWhenEmptyAndIn3PaneGrid(t *testing.T) {
 		t.Fatalf("expected QuickTerminal from 4th slot, got %+v", effs)
 	}
 }
+
+func TestViewportTerminalsAndSidebar(t *testing.T) {
+	// 6 panes in grid: page 1 = [0,3], page 2 = [4,5]
+	s, p := world{layout: "grid", artifacts: 30}, Spec().New()
+	c := p.Facts(s).Cursor
+	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom != 3 {
+		t.Fatalf("page 1 viewport = [%d,%d] has=%v, want [0,3]", c.ViewTop, c.ViewBottom, c.HasViewport)
+	}
+	p.Do(Pane(4), s)
+	c = p.Facts(s).Cursor
+	if !c.HasViewport || c.ViewTop != 4 || c.ViewBottom != 5 {
+		t.Fatalf("page 2 viewport = [%d,%d] has=%v, want [4,5]", c.ViewTop, c.ViewBottom, c.HasViewport)
+	}
+	// Zoomed shows only active pane [4,4]
+	p.Do(Zoom(), s)
+	c = p.Facts(s).Cursor
+	if !c.HasViewport || c.ViewTop != 4 || c.ViewBottom != 4 {
+		t.Fatalf("zoomed viewport = [%d,%d] has=%v, want [4,4]", c.ViewTop, c.ViewBottom, c.HasViewport)
+	}
+	p.Do(Unzoom(), s)
+
+	// 3-pane grid includes empty 4th slot -> [0, 3]
+	three := countWorld{world: world{layout: "grid"}, count: 3}
+	p3 := Spec().New()
+	c = p3.Facts(three).Cursor
+	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom != 3 {
+		t.Fatalf("3-pane grid viewport = [%d,%d] has=%v, want [0,3]", c.ViewTop, c.ViewBottom, c.HasViewport)
+	}
+
+	// Sidebar artifacts viewport tracks scrolled window
+	p.Do(Sidebar(), s)
+	p.Do(page.Settle{W: 120, H: 20}, s)
+	c = p.Facts(s).Cursor
+	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom >= 29 {
+		t.Fatalf("sidebar initial viewport = [%d,%d] has=%v", c.ViewTop, c.ViewBottom, c.HasViewport)
+	}
+	p.Do(page.Select{Index: 29}, s)
+	c = p.Facts(s).Cursor
+	if c.ViewTop == 0 || c.ViewBottom != 29 {
+		t.Fatalf("sidebar scrolled viewport = [%d,%d], want top>0 bottom=29", c.ViewTop, c.ViewBottom)
+	}
+}

@@ -81,6 +81,7 @@ func keys() []page.Key {
 		{"space", "toggle_enabled"}, {"v", "toggle_view"},
 		{"J", "preview_down"}, {"K", "preview_up"},
 		{"c", "capture"}, {"w", "save"}, {"P", "pin"},
+		{"d", "player_delete_hint"},
 	})
 	rows = append(rows, page.Key{Name: "0", Mode: "normal", When: "mode==player && !counting", EndsCount: true, Intent: page.Command{Name: "step_first"}})
 	rows = append(rows, add("mode==editor", [][2]string{
@@ -107,7 +108,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		},
 	}
 	if p.activeMode() == modeEditor {
-		f.Cursor = page.Cursor{At: p.dots.focusIdx(), Size: p.session.stepCount(), Chrome: 4, RowHeight: 1}
+		n := p.session.stepCount()
+		vt, vb := p.editorList.ViewRange(n)
+		f.Cursor = page.Cursor{
+			At: p.dots.focusIdx(), Size: n, Chrome: 4, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+		}
 	}
 	if s != nil && p.session.pane() != "" {
 		if rec, ok := s.Current(domain.Ref{Kind: "pane", ID: p.session.pane()}); ok {
@@ -185,9 +191,9 @@ func (p *Page) editorVisibleRows() int {
 	}
 	bodyH := max(1, p.height-3)
 	if p.width >= 90 {
-		return max(1, bodyH-1)
+		return max(1, bodyH)
 	}
-	return max(1, max(3, (bodyH*3)/5)-1)
+	return max(1, min(bodyH, max(3, (bodyH*3)/5)))
 }
 
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
@@ -234,6 +240,8 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return p.saveAll(s)
 	case "pin":
 		return []page.Effect{page.Run{Action: "ui.page.pin", Args: map[string]any{"page": "replay"}}}
+	case "player_delete_hint":
+		return status("Press e to edit/delete steps in Checklist Editor")
 	case "edit_step":
 		return p.editFocusedStep(s)
 	case "add_step":

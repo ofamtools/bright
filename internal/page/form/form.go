@@ -85,6 +85,7 @@ type Page struct {
 	fields      []Field
 	fieldIdx    int
 	scroll      int
+	lastH       int
 	editingText bool
 	editBuf     *textedit.Buffer
 	draft       bool
@@ -162,7 +163,22 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 		Extra:   extra,
 	}
 	if !p.editingText {
-		f.Cursor = page.Cursor{At: clamp(p.fieldIdx, len(p.fields)), Size: len(p.fields), Chrome: 10, RowHeight: 1}
+		n := len(p.fields)
+		avail := p.visibleRows(p.lastH)
+		vt, vb := 0, 0
+		if n > 0 {
+			vt = clamp(p.scroll, n)
+			vb = min(n-1, vt+avail-1)
+		}
+		f.Cursor = page.Cursor{
+			At:          clamp(p.fieldIdx, n),
+			Size:        n,
+			Chrome:      10,
+			RowHeight:   1,
+			ViewTop:     vt,
+			ViewBottom:  vb,
+			HasViewport: true,
+		}
 	}
 	return f
 }
@@ -180,6 +196,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		if !p.editingText {
 			p.fieldIdx = clamp(in.Index, len(p.fields))
+			if p.lastH > 0 {
+				p.settleScroll(p.lastH)
+			}
 		}
 	case page.Settle:
 		p.settleScroll(in.H)
@@ -195,18 +214,32 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	return nil
 }
 
-func (p *Page) settleScroll(boxH int) {
-	p.fieldIdx = clamp(p.fieldIdx, len(p.fields))
+func (p *Page) visibleRows(boxH int) int {
+	if boxH <= 0 {
+		return max(1, len(p.fields))
+	}
 	previewH := 0
 	if boxH >= 15 && len(p.fields) > 0 {
 		previewH = 5
 	}
-	avail := max(1, boxH-6-previewH)
+	return max(1, boxH-6-previewH)
+}
+
+func (p *Page) settleScroll(boxH int) {
+	p.lastH = boxH
+	p.fieldIdx = clamp(p.fieldIdx, len(p.fields))
+	avail := p.visibleRows(boxH)
 	if p.fieldIdx < p.scroll {
 		p.scroll = p.fieldIdx
 	}
 	if p.fieldIdx >= p.scroll+avail {
 		p.scroll = p.fieldIdx - avail + 1
+	}
+	if maxTop := max(0, len(p.fields)-avail); p.scroll > maxTop {
+		p.scroll = maxTop
+	}
+	if p.scroll < 0 {
+		p.scroll = 0
 	}
 }
 
@@ -266,12 +299,24 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		}
 	case "next":
 		p.fieldIdx = clamp(p.fieldIdx+1, len(p.fields))
+		if p.lastH > 0 {
+			p.settleScroll(p.lastH)
+		}
 	case "prev":
 		p.fieldIdx = clamp(p.fieldIdx-1, len(p.fields))
+		if p.lastH > 0 {
+			p.settleScroll(p.lastH)
+		}
 	case "first":
 		p.fieldIdx = 0
+		if p.lastH > 0 {
+			p.settleScroll(p.lastH)
+		}
 	case "last":
 		p.fieldIdx = clamp(len(p.fields)-1, len(p.fields))
+		if p.lastH > 0 {
+			p.settleScroll(p.lastH)
+		}
 	case "dec":
 		if p.draft || (len(p.fields) > 0 && p.fields[clamp(p.fieldIdx, len(p.fields))].Type == domain.PropInt) {
 			return p.adjust(-1, s)

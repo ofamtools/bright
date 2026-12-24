@@ -27,16 +27,15 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	DrawFilterBar(sc, x, y, iw, "INSERT", p.insert, p.buf, p.filterMode(s), pal)
 	y += 2
 
-	cur := clamp(p.idx, len(filtered))
 	previewH := 0
 	if box.H >= 15 && len(filtered) > 0 {
 		previewH = 4
 	}
 	maxRows := max(1, footerY-y-previewH)
-	start := 0
-	if cur >= maxRows {
-		start = cur - maxRows + 1
-	}
+	view := p.rows
+	view.Settle(len(filtered), maxRows)
+	cur := view.At(len(filtered))
+	start := view.Top()
 	if len(filtered) == 0 {
 		msg := "No matching items."
 		if len(p.createKinds) > 0 {

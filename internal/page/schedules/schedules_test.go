@@ -46,3 +46,42 @@ func TestListsOnlyWhatIsActive(t *testing.T) {
 		t.Fatalf("enter must edit the focused row, got %v", e)
 	}
 }
+
+func TestJumpRootAndViewport(t *testing.T) {
+	rec := func(kind, id, prop, val string) domain.Record {
+		return domain.Record{Kind: kind, ID: id, Props: map[string]any{prop: val}}
+	}
+	s := data{records: []domain.Record{
+		rec("schedule", "c1", "title", "s1"),
+		rec("schedule", "c2", "title", "s2"),
+		rec("service", "sv1", "status", "running"),
+		rec("service", "sv2", "status", "running"),
+		rec("run", "r1", "status", "running"),
+		rec("pomodoro", "p1", "state", "focus"),
+	}}
+	p := Spec().New()
+	p.Do(page.Settle{W: 100, H: 14}, s)
+
+	c := p.Facts(s).Cursor
+	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom >= 5 {
+		t.Fatalf("schedules initial viewport = [%d,%d] has=%v", c.ViewTop, c.ViewBottom, c.HasViewport)
+	}
+
+	// JumpRoot steps across kind headers: 0(c1) -> 2(sv1) -> 4(r1) -> 5(p1) -> back to 4(r1) -> 2(sv1)
+	p.Do(page.JumpRoot{Delta: 1}, s)
+	if got := p.Facts(s).Focused.ID; got != "sv1" {
+		t.Fatalf("JumpRoot(+1) = %q, want sv1", got)
+	}
+	p.Do(page.JumpRoot{Delta: 2}, s)
+	if got := p.Facts(s).Focused.ID; got != "p1" {
+		t.Fatalf("JumpRoot(+2) = %q, want p1", got)
+	}
+	c = p.Facts(s).Cursor
+	if c.ViewTop == 0 || c.ViewBottom != 5 {
+		t.Fatalf("schedules scrolled viewport = [%d,%d], want top>0 bottom=5", c.ViewTop, c.ViewBottom)
+	}
+	p.Do(page.JumpRoot{Delta: -1}, s)
+	if got := p.Facts(s).Focused.ID; got != "r1" {
+		t.Fatalf("JumpRoot(-1) = %q, want r1", got)
+	}
+}

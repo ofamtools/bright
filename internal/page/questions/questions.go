@@ -20,6 +20,8 @@ const answerAction = "question.answer_batch"
 type Page struct {
 	groups      list.List
 	items       list.List
+	lastW       int
+	lastH       int
 	groupsFocus bool
 	filter      string // open, all, answered
 	drafts      map[string]string
@@ -86,11 +88,19 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	at := p.items.At(len(grp.questions) + 1)
 	if ok {
 		f.Focused, f.HasFocused = grp.questions[min(at, len(grp.questions)-1)], true
-		f.Cursor = page.Cursor{At: at, Size: len(grp.questions) + 1, Chrome: 6, RowHeight: 5}
+		vt, vb := p.items.ViewRange(len(grp.questions) + 1)
+		f.Cursor = page.Cursor{
+			At: at, Size: len(grp.questions) + 1, Chrome: 6, RowHeight: 5,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+		}
 	}
 	switch {
 	case p.groupsFocus:
-		f.Cursor = page.Cursor{At: p.groups.At(len(groups)), Size: len(groups), Chrome: 6, RowHeight: 1}
+		vt, vb := p.groups.ViewRange(len(groups))
+		f.Cursor = page.Cursor{
+			At: p.groups.At(len(groups)), Size: len(groups), Chrome: 6, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+		}
 		f.Extra["focus"] = "groups"
 	case ok && at == len(grp.questions):
 		f.Extra["focus"] = "submit"
@@ -116,6 +126,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.items.Reset()
 		} else if grp, ok := p.active(groupQuestions(p.filter, s)); ok {
 			p.items.Select(in.Index, len(grp.questions)+1)
+		}
+		if p.lastW > 0 && p.lastH > 0 {
+			p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
 		}
 	case page.Column:
 		return p.column(in.Step, s)

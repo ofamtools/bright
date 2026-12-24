@@ -395,3 +395,166 @@ func TestFixedLaneSpotsEdgeCases(t *testing.T) {
 		t.Fatal("opt-out strip must be empty")
 	}
 }
+
+func TestTasksOutlinerAndModalJumpRootAndViewport(t *testing.T) {
+	fullSpec, modalSpec := Specs()
+	full := fullSpec.New()
+	modal := modalSpec.New()
+	s := newFakeSnap()
+	s.flags["ui.tasks_tree_folding"] = true
+	s.records["task"] = []domain.Record{
+		rec("task", "root1", map[string]any{"title": "Root 1", "status": "todo", "level": 1}),
+		rec("task", "child1", map[string]any{"title": "Child 1", "status": "todo", "level": 2, "parentId": "root1"}),
+		rec("task", "grand1", map[string]any{"title": "Grand 1", "status": "todo", "level": 3, "parentId": "child1"}),
+		rec("task", "root2", map[string]any{"title": "Root 2", "status": "todo", "level": 1}),
+		rec("task", "child2", map[string]any{"title": "Child 2", "status": "todo", "level": 2, "parentId": "root2"}),
+		rec("task", "root3", map[string]any{"title": "Root 3", "status": "todo", "level": 1}),
+	}
+
+	// Expanded tree: } from root1 -> root2; 2} from root1 -> root3; clamps at root3.
+	full.Do(page.JumpRoot{Delta: 1}, s)
+	if got := full.Facts(s).Focused.ID; got != "root2" {
+		t.Fatalf("} from root1 = %s, want root2", got)
+	}
+	full.Do(page.JumpRoot{Delta: 5}, s)
+	if got := full.Facts(s).Focused.ID; got != "root3" {
+		t.Fatalf("5} = %s, want root3", got)
+	}
+	full.Do(page.JumpRoot{Delta: -2}, s)
+	if got := full.Facts(s).Focused.ID; got != "root1" {
+		t.Fatalf("2{ from root3 = %s, want root1", got)
+	}
+	full.Do(page.JumpRoot{Delta: -1}, s)
+	if got := full.Facts(s).Focused.ID; got != "root1" {
+		t.Fatalf("{ at root1 = %s, want root1", got)
+	}
+
+	// From nested grandchild grand1 (index 2): { -> root1, } -> root2.
+	full.Do(page.Select{Index: 2}, s)
+	full.Do(page.JumpRoot{Delta: -1}, s)
+	if got := full.Facts(s).Focused.ID; got != "root1" {
+		t.Fatalf("{ from grand1 = %s, want root1", got)
+	}
+	full.Do(page.Select{Index: 2}, s)
+	full.Do(page.JumpRoot{Delta: 1}, s)
+	if got := full.Facts(s).Focused.ID; got != "root2" {
+		t.Fatalf("} from grand1 = %s, want root2", got)
+	}
+
+	// Folded root1: modal JumpRoot also works cleanly.
+	full.Do(Fold("collapse", "root1"), s)
+	modal.Do(page.Select{Index: 0}, s)
+	modal.Do(page.JumpRoot{Delta: 1}, s)
+	if got := modal.Facts(s).Focused.ID; got != "root2" {
+		t.Fatalf("modal } from folded root1 = %s, want root2", got)
+	}
+	full.Do(Fold("expand_all", ""), s)
+
+	// Scrolled viewport check on both full outliner and modal (30 tasks, small height).
+	s2 := newFakeSnap()
+	s2.h = 14
+	for i := range 30 {
+		s2.records["task"] = append(s2.records["task"], rec("task", "t"+string(rune('A'+i/10))+string(rune('0'+i%10)), map[string]any{"title": "Task", "status": "todo", "level": 1}))
+	}
+	full.Do(page.Select{Index: 25}, s2)
+	full.Do(page.Settle{W: 120, H: 14}, s2)
+	ff := full.Facts(s2)
+	if !ff.Cursor.HasViewport || ff.Cursor.ViewTop <= 0 || ff.Cursor.ViewTop > 25 || ff.Cursor.ViewBottom < 25 {
+		t.Fatalf("outliner viewport = (%d..%d at=%d has=%v)", ff.Cursor.ViewTop, ff.Cursor.ViewBottom, ff.Cursor.At, ff.Cursor.HasViewport)
+	}
+	modal.Do(page.Select{Index: 25}, s2)
+	modal.Do(page.Settle{W: 80, H: 15}, s2) // listAvail = 10 -> rows 16..25
+	mf := modal.Facts(s2)
+	if !mf.Cursor.HasViewport || mf.Cursor.ViewTop != 16 || mf.Cursor.ViewBottom != 25 {
+		t.Fatalf("modal viewport = (%d..%d has=%v), want (16..25, true)", mf.Cursor.ViewTop, mf.Cursor.ViewBottom, mf.Cursor.HasViewport)
+	}
+}
+
+func TestTasksHubViewportPagedAndScrolledAndJumpRoot(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	s := newFakeSnap()
+	s.w, s.h, s.fw = 140, 40, 140
+	tk := rec("task", "t1", map[string]any{"title": "Paged Hub", "status": "in_progress", "level": 1})
+	s.records["task"] = []domain.Record{tk}
+
+	// 50 turns -> 5 pages of 10 rows each on Thread tab.
+	t0 := time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC)
+	for i := range 50 {
+		tr := rec("turn", "tr-"+string(rune('a'+i/10))+string(rune('0'+i%10)), map[string]any{
+			"taskId": "t1",
+			"prompt": "Prompt line",
+			"status": "done",
+		})
+		tr.CreatedAt = t0.Add(time.Duration(i) * time.Minute)
+		s.records["turn"] = append(s.records["turn"], tr)
+	}
+
+	// Go to Thread tab, jump to Page 5 of 5 (10 rows: indices 0..9 of Page 5).
+	p.Do(FocusHub(threadTab), s)
+	p.Do(HubAction("task.hub_page", "5"), s)
+
+	// Tall viewport where all 10 rows of Page 5 fit -> ViewTop=0, ViewBottom=9 (stays on Page 5).
+	p.Do(page.Settle{W: 140, H: 60}, s)
+	fTall := p.Facts(s)
+	if !fTall.Cursor.HasViewport || fTall.Cursor.Size != 10 || fTall.Cursor.ViewTop != 0 || fTall.Cursor.ViewBottom != 9 {
+		t.Fatalf("Page 5 tall hub viewport = (%d..%d size=%d has=%v), want (0..9 size=10 true)",
+			fTall.Cursor.ViewTop, fTall.Cursor.ViewBottom, fTall.Cursor.Size, fTall.Cursor.HasViewport)
+	}
+	page5FirstID := fTall.Focused.ID
+
+	// Short viewport on Page 5: select row 8 and settle -> Hub scrolls vertically within Page 5!
+	p.Do(page.Select{Index: 8}, s)
+	p.Do(page.Settle{W: 140, H: 20}, s)
+	fShort := p.Facts(s)
+	if !fShort.Cursor.HasViewport || fShort.Cursor.Size != 10 || fShort.Cursor.ViewTop <= 0 || fShort.Cursor.ViewBottom < 8 || fShort.Cursor.ViewTop > 8 {
+		t.Fatalf("Page 5 scrolled hub viewport = (%d..%d at=%d size=%d has=%v)",
+			fShort.Cursor.ViewTop, fShort.Cursor.ViewBottom, fShort.Cursor.At, fShort.Cursor.Size, fShort.Cursor.HasViewport)
+	}
+	// Selecting ViewTop (H) keeps us on Page 5 without changing page or shifting scroll.
+	p.Do(page.Select{Index: fShort.Cursor.ViewTop}, s)
+	p.Do(page.Settle{W: 140, H: 20}, s)
+	if fAfterH := p.Facts(s); fAfterH.Cursor.ViewTop != fShort.Cursor.ViewTop || fAfterH.Cursor.ViewBottom != fShort.Cursor.ViewBottom {
+		t.Fatalf("H shifted scrolled hub viewport from (%d..%d) to (%d..%d)",
+			fShort.Cursor.ViewTop, fShort.Cursor.ViewBottom, fAfterH.Cursor.ViewTop, fAfterH.Cursor.ViewBottom)
+	}
+	// Selecting row 0 still points to Page 5's first record (never jumped back to Page 1).
+	p.Do(page.Select{Index: 0}, s)
+	if got := p.Facts(s).Focused.ID; got != page5FirstID {
+		t.Fatalf("row 0 on Page 5 focused %s, want %s", got, page5FirstID)
+	}
+
+	// Hub JumpRoot on Lanes tab (root lanes + nested child lanes) and Overview sections.
+	s3 := newFakeSnap()
+	s3.records["task"] = []domain.Record{tk}
+	s3.records["lane"] = []domain.Record{
+		rec("lane", "l-root1", map[string]any{"title": "Root Lane 1", "laneStatus": "running", "taskId": "t1"}),
+		rec("lane", "l-sub1", map[string]any{"title": "Sub Lane 1", "laneStatus": "running", "parentId": "l-root1", "taskId": "t1"}),
+		rec("lane", "l-root2", map[string]any{"title": "Root Lane 2", "laneStatus": "done", "taskId": "t1"}),
+		rec("lane", "l-sub2", map[string]any{"title": "Sub Lane 2", "laneStatus": "done", "parentId": "l-root2", "taskId": "t1"}),
+	}
+	s3.records["document"] = []domain.Record{
+		rec("document", "d1", map[string]any{"title": "Doc 1", "taskId": "t1"}),
+		rec("document", "d2", map[string]any{"title": "Doc 2", "taskId": "t1"}),
+	}
+	p2 := fullSpec.New()
+	p2.Do(FocusHub(1), s3) // Lanes tab: l-root1(0), l-sub1(1), l-root2(2), l-sub2(3)
+	p2.Do(page.JumpRoot{Delta: 1}, s3)
+	if got := p2.Facts(s3).Focused.ID; got != "l-root2" {
+		t.Fatalf("hub Lanes } from l-root1 = %s, want l-root2", got)
+	}
+	p2.Do(page.Select{Index: 1}, s3) // l-sub1
+	p2.Do(page.JumpRoot{Delta: -1}, s3)
+	if got := p2.Facts(s3).Focused.ID; got != "l-root1" {
+		t.Fatalf("hub Lanes { from l-sub1 = %s, want l-root1", got)
+	}
+	// Overview tab: Lanes section (l-root1, l-sub1, l-root2) + Documents section (d1, d2).
+	p2.Do(FocusHub(0), s3)
+	p2.Do(page.JumpRoot{Delta: 1}, s3)
+	firstJump := p2.Facts(s3).Focused.ID
+	p2.Do(page.JumpRoot{Delta: 1}, s3)
+	secondJump := p2.Facts(s3).Focused.ID
+	if firstJump == "l-sub1" || secondJump == "l-sub1" || secondJump == "d2" {
+		t.Fatalf("hub Overview } landed on non-root/non-section-start: %s -> %s", firstJump, secondJump)
+	}
+}

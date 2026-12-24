@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"fmt"
 	"iter"
 	"slices"
 	"testing"
@@ -140,5 +141,132 @@ func TestFeedFilteringPagingAndCardModalPTY(t *testing.T) {
 	effs := m.Do(page.Command{Name: "attach"}, s)
 	if len(effs) != 1 || effs[0] != (page.Attach{Pane: "p-sh"}) {
 		t.Fatalf("attach effects = %+v, want Attach{p-sh}", effs)
+	}
+}
+
+func TestFeedGuardsXAndDByComposerTextAndSignalsView(t *testing.T) {
+	comp := composer.New()
+	fullSpec, modalSpec := Specs(comp)
+	p := fullSpec.New()
+	s := fakeSnap{
+		records: map[string][]domain.Record{
+			"turn":     {{ID: "tr-1", Kind: "turn", Props: map[string]any{"prompt": "hi", "paneId": "p1", "status": "done"}}},
+			"question": {{ID: "q-1", Kind: "question", Props: map[string]any{"title": "Q1", "status": "open"}}},
+		},
+		dotFocus: -1,
+	}
+
+	// Verify key table guards for x and D
+	for _, keyName := range []string{"x", "D"} {
+		found := false
+		for _, k := range fullSpec.Keys {
+			if k.Name == keyName && k.Mode == "normal" {
+				found = true
+				if k.When != "hasText && signals!=true" {
+					t.Fatalf("feed key %q When = %q, want %q", keyName, k.When, "hasText && signals!=true")
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("missing normal-mode key %q in feedKeys", keyName)
+		}
+	}
+
+	// Empty composer -> hasText is absent -> x/D not captured
+	f := p.Facts(s)
+	if f.Extra["hasText"] == "true" {
+		t.Fatalf("empty composer must not set hasText, got %+v", f.Extra)
+	}
+
+	// Non-empty composer in cards view -> hasText=="true" && signals=="false" -> D/x captured
+	for _, r := range "hello" {
+		p.Do(page.Type{Rune: r}, s)
+	}
+	f = p.Facts(s)
+	if f.Extra["hasText"] != "true" || f.Extra["signals"] != "false" {
+		t.Fatalf("non-empty cards view extra = %+v, want hasText=true signals=false", f.Extra)
+	}
+
+	// Signals view with non-empty composer -> signals=="true" -> x/D not captured
+	p.Do(Filter("signals"), s)
+	f = p.Facts(s)
+	if f.Extra["signals"] != "true" {
+		t.Fatalf("signals view must set signals=true, got %+v", f.Extra)
+	}
+
+	// Card modal includes ctrl+n / ctrl+p readline motions
+	hasN, hasP := false, false
+	for _, k := range modalSpec.Keys {
+		if k.Name == "ctrl+n" && k.Intent == (page.Command{Name: "down"}) {
+			hasN = true
+		}
+		if k.Name == "ctrl+p" && k.Intent == (page.Command{Name: "up"}) {
+			hasP = true
+		}
+	}
+	if !hasN || !hasP {
+		t.Fatalf("card modal missing readline keys: ctrl+n=%v ctrl+p=%v", hasN, hasP)
+	}
+}
+
+func TestFeedCardsAndSignalsViewport(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	turns := make([]domain.Record, 10)
+	sigs := make([]domain.Record, 15)
+	latest := map[string]time.Time{}
+	alive := map[string]bool{}
+	for i := range turns {
+		pid := fmt.Sprintf("p-%02d", i)
+		ts := t0.Add(time.Duration(i) * time.Minute)
+		turns[i] = domain.Record{
+			ID:        fmt.Sprintf("tr-%02d", i),
+			Kind:      "turn",
+			CreatedAt: ts,
+			Props:     map[string]any{"prompt": fmt.Sprintf("Prompt %d", i), "paneId": pid, "status": "done"},
+		}
+		latest[pid] = ts
+		alive[pid] = true
+	}
+	for i := range sigs {
+		sigs[i] = domain.Record{
+			ID:    fmt.Sprintf("q-%02d", i),
+			Kind:  "question",
+			Props: map[string]any{"title": fmt.Sprintf("Question %d", i), "status": "open"},
+		}
+	}
+	s := fakeSnap{
+		records:  map[string][]domain.Record{"turn": turns, "question": sigs},
+		alive:    alive,
+		latest:   latest,
+		dotFocus: -1,
+	}
+
+	fullSpec, _ := Specs(composer.New())
+	p := fullSpec.New()
+
+	// Cards view: settle with compact height so only a subset of cards fit
+	p.Do(page.Settle{W: 100, H: 24}, s)
+	c := p.Facts(s).Cursor
+	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom <= 0 || c.ViewBottom >= len(turns)-1 {
+		t.Fatalf("cards initial viewport = [%d,%d] has=%v (total %d)", c.ViewTop, c.ViewBottom, c.HasViewport, len(turns))
+	}
+	// Scroll to last turn
+	p.Do(page.Select{Index: len(turns) - 1}, s)
+	c = p.Facts(s).Cursor
+	if !c.HasViewport || c.ViewTop == 0 || c.ViewBottom != len(turns)-1 {
+		t.Fatalf("cards scrolled viewport = [%d,%d] has=%v, want top>0 bottom=%d", c.ViewTop, c.ViewBottom, c.HasViewport, len(turns)-1)
+	}
+
+	// Signals view: settle and scroll exposes sigList.ViewRange
+	p.Do(Filter("signals"), s)
+	p.Do(page.Settle{W: 100, H: 20}, s)
+	c = p.Facts(s).Cursor
+	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom >= len(sigs)-1 {
+		t.Fatalf("signals initial viewport = [%d,%d] has=%v (total %d)", c.ViewTop, c.ViewBottom, c.HasViewport, len(sigs))
+	}
+	p.Do(page.Select{Index: len(sigs) - 1}, s)
+	c = p.Facts(s).Cursor
+	if c.ViewTop == 0 || c.ViewBottom != len(sigs)-1 {
+		t.Fatalf("signals scrolled viewport = [%d,%d], want top>0 bottom=%d", c.ViewTop, c.ViewBottom, len(sigs)-1)
 	}
 }

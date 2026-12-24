@@ -212,3 +212,88 @@ func TestHierarchicalNounAutoTreeViewFoldAndCycle(t *testing.T) {
 		t.Fatalf("flat noun link must stay table-only, got %+v", f.Extra)
 	}
 }
+
+func TestViewportRangeWhenScrolledPastPageOne(t *testing.T) {
+	const w, h = 80, 14
+	s, p := world{n: 50}, Spec().New()
+	// Nouns list (default schemas has 2; test table scrolled past page 1).
+	p.Do(Table(), s)
+	p.Do(page.Select{Index: 40}, s)
+	p.Do(page.Settle{W: w, H: h}, s)
+	f := p.Facts(s)
+	// avail = h - rowsTop - 1 = 14 - 5 - 1 = 8 -> top=33, bottom=40.
+	if !f.Cursor.HasViewport || f.Cursor.ViewTop != 33 || f.Cursor.ViewBottom != 40 {
+		t.Fatalf("table viewport = (%d..%d, has=%v), want (33..40, true)", f.Cursor.ViewTop, f.Cursor.ViewBottom, f.Cursor.HasViewport)
+	}
+	// Moving to ViewTop (H) keeps viewport stationary after Settle.
+	p.Do(page.Select{Index: f.Cursor.ViewTop}, s)
+	p.Do(page.Settle{W: w, H: h}, s)
+	if f2 := p.Facts(s); f2.Cursor.ViewTop != 33 || f2.Cursor.ViewBottom != 40 {
+		t.Fatalf("H shifted table viewport to (%d..%d), want (33..40)", f2.Cursor.ViewTop, f2.Cursor.ViewBottom)
+	}
+
+	// Nouns pane viewport when scrolled past page 1 using default built-in nouns (17 schemas).
+	emptySchemas := treeWorld{recs: map[string][]domain.Record{}}
+	p2 := Spec().New()
+	p2.Do(page.Select{Index: 14}, emptySchemas)
+	p2.Do(page.Settle{W: 80, H: 10}, emptySchemas) // avail = 10 - 3 - 1 = 6 -> top=9, bottom=14
+	if f3 := p2.Facts(emptySchemas); !f3.Cursor.HasViewport || f3.Cursor.ViewTop != 9 || f3.Cursor.ViewBottom != 14 {
+		t.Fatalf("nouns viewport = (%d..%d, has=%v), want (9..14, true)", f3.Cursor.ViewTop, f3.Cursor.ViewBottom, f3.Cursor.HasViewport)
+	}
+}
+
+func TestJumpRootInTreeMode(t *testing.T) {
+	s := treeWorld{
+		treeDef: true,
+		schemas: []domain.NounSchema{
+			{Kind: "lane", ParentProp: "parentId", LabelProp: "title", Columns: []string{"title"}},
+		},
+		recs: map[string][]domain.Record{
+			"lane": {
+				{Kind: "lane", ID: "r1", Props: map[string]any{"title": "Root 1", "order": 10}},
+				{Kind: "lane", ID: "c1", Props: map[string]any{"title": "Child 1", "parentId": "r1", "order": 10}},
+				{Kind: "lane", ID: "g1", Props: map[string]any{"title": "Grand 1", "parentId": "c1", "order": 10}},
+				{Kind: "lane", ID: "r2", Props: map[string]any{"title": "Root 2", "order": 20}},
+				{Kind: "lane", ID: "c2", Props: map[string]any{"title": "Child 2", "parentId": "r2", "order": 10}},
+				{Kind: "lane", ID: "r3", Props: map[string]any{"title": "Root 3", "order": 30}},
+			},
+		},
+	}
+	p := Spec().New()
+	p.Do(Table(), s)
+	// Tree order: r1(0), c1(1), g1(2), r2(3), c2(4), r3(5).
+	p.Do(page.JumpRoot{Delta: 1}, s)
+	if got := p.Facts(s).Focused.ID; got != "r2" {
+		t.Fatalf("} from r1 = %s, want r2", got)
+	}
+	p.Do(page.JumpRoot{Delta: 2}, s) // count > 1 clamps at last root r3
+	if got := p.Facts(s).Focused.ID; got != "r3" {
+		t.Fatalf("2} from r2 = %s, want r3", got)
+	}
+	p.Do(page.JumpRoot{Delta: -2}, s) // count > 1 back to r1
+	if got := p.Facts(s).Focused.ID; got != "r1" {
+		t.Fatalf("2{ from r3 = %s, want r1", got)
+	}
+	p.Do(page.JumpRoot{Delta: -1}, s) // clamp at first root
+	if got := p.Facts(s).Focused.ID; got != "r1" {
+		t.Fatalf("{ at r1 = %s, want r1", got)
+	}
+	// From nested grandchild g1(2): { jumps to r1, } jumps to r2.
+	p.Do(page.Select{Index: 2}, s)
+	p.Do(page.JumpRoot{Delta: -1}, s)
+	if got := p.Facts(s).Focused.ID; got != "r1" {
+		t.Fatalf("{ from g1 = %s, want r1", got)
+	}
+	p.Do(page.Select{Index: 2}, s)
+	p.Do(page.JumpRoot{Delta: 1}, s)
+	if got := p.Facts(s).Focused.ID; got != "r2" {
+		t.Fatalf("} from g1 = %s, want r2", got)
+	}
+	// Folded root r1 still jumps cleanly to r2 and back.
+	p.Do(page.Select{Index: 0}, s)
+	p.Do(page.Command{Name: "toggle_fold"}, s)
+	p.Do(page.JumpRoot{Delta: 1}, s)
+	if got := p.Facts(s).Focused.ID; got != "r2" {
+		t.Fatalf("} from folded r1 = %s, want r2", got)
+	}
+}

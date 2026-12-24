@@ -5,10 +5,44 @@ import (
 	"fmt"
 	"strings"
 
+	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
+
+func (p *Page) settle(s page.Snapshot) {
+	if p.lastW <= 0 || p.lastH <= 0 {
+		return
+	}
+	p.settleList(p.board.cursor(p.modal), p.tasks(s), p.lastW, p.lastH)
+}
+
+func (p *Page) settleList(l *list.List, tasks []domain.Record, w, h int) {
+	var availH, titleW int
+	if p.modal {
+		iw := max(12, w-4)
+		availH = max(1, h-8)
+		titleW = max(8, iw-36-render.StarGutterWidth)
+	} else {
+		if w < 30 || h < 10 {
+			return
+		}
+		bodyW := w - 4
+		leftW := max(28, bodyW*42/100)
+		availH = max(1, h-5)
+		titleW = max(8, leftW-18-render.StarGutterWidth)
+	}
+	cur := l.At(len(tasks))
+	l.SettleHeights(len(tasks), availH, func(row int, _ bool) int {
+		if row != cur {
+			return 1
+		}
+		lines, _, _ := render.WrapCells(cmp.Or(tasks[row].TaskBody(), tasks[row].Title()), 0, titleW)
+		return max(1, len(lines))
+	})
+}
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if p.modal {
@@ -45,7 +79,12 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 
 	body := render.Rect{X: r.X + 2, Y: r.Y + 2, W: r.W - 4, H: r.H - 3}
 	tasks := p.tasks(s)
-	cur := p.board.cursor(false).At(len(tasks))
+	view := *p.board.cursor(false)
+	if p.lastH == 0 {
+		p.settleList(&view, tasks, r.W, r.H)
+	}
+	cur := view.At(len(tasks))
+	start := view.Top()
 
 	leftW := max(28, body.W*42/100)
 	rightX := body.X + leftW + 2
@@ -59,10 +98,13 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		c.Screen.DrawTruncated(body.X, ly+1, leftW, "No tasks on "+date+". Press a to add a task or h/l to browse past days.", pal.Muted, pal.Bg, vt.AttrItalic)
 	} else {
 		titleW := max(8, leftW-18-render.StarGutterWidth)
-		for i, tk := range tasks {
+		rendered := 0
+		for i := start; i < len(tasks); i++ {
+			tk := tasks[i]
 			if ly >= body.Y+body.H {
 				break
 			}
+			rendered++
 			sel := i == cur && c.Live
 			starred := tk.BoolProp("starred")
 			bg := pal.Bg
@@ -97,6 +139,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 				ly++
 			}
 		}
+		c.Screen.DrawScrollBadge(body.X+leftW, body.Y, start, rendered, len(tasks), pal, pal.Bg)
 	}
 
 	// Vertical divider
@@ -191,15 +234,23 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 	y++
 
 	tasks := p.tasks(s)
-	cur := p.board.cursor(true).At(len(tasks))
+	view := *p.board.cursor(true)
+	if p.lastH == 0 {
+		p.settleList(&view, tasks, box.W, box.H)
+	}
+	cur := view.At(len(tasks))
+	start := view.Top()
 	if len(tasks) == 0 {
 		c.Screen.DrawTruncated(x, y+1, iw, "No tasks on "+date+". Press a to add a task to Today, or h/l to view past days.", pal.Muted, pal.Surface, vt.AttrItalic)
 	} else {
 		titleW := max(8, iw-36-render.StarGutterWidth)
-		for i, tk := range tasks {
+		rendered := 0
+		for i := start; i < len(tasks); i++ {
+			tk := tasks[i]
 			if y >= footerY-3 {
 				break
 			}
+			rendered++
 			bg := pal.Surface
 			sel := i == cur
 			starred := tk.BoolProp("starred")
@@ -234,6 +285,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				y++
 			}
 		}
+		c.Screen.DrawScrollBadge(x+iw, box.Y+1, start, rendered, len(tasks), pal, pal.Surface)
 		// Compact preview of selected task's checklist actions
 		sel := tasks[cur]
 		prog := progress(sel, s)

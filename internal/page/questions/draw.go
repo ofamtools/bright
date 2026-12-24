@@ -27,6 +27,7 @@ func split(area render.Rect) (side, sheet render.Rect, ok bool) {
 }
 
 func (p *Page) settle(in page.Settle, s page.Snapshot) {
+	p.lastW, p.lastH = in.W, in.H
 	side, sheet, ok := split(render.Rect{W: in.W, H: in.H})
 	if !ok {
 		return

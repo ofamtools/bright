@@ -155,3 +155,102 @@ func TestDrawAllFivePrototypesWideAndNarrow(t *testing.T) {
 		}
 	}
 }
+
+func TestViewportMatchesPaintedWindowAcrossAllPrototypes(t *testing.T) {
+	root := t.TempDir()
+	for i := range 25 {
+		name := filepath.Join(root, "file-"+string(rune('a'+i/10))+string(rune('0'+i%10))+".txt")
+		if err := os.WriteFile(name, []byte("hello\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := newTestPage(t, root)
+	pal := render.DefaultPalette()
+
+	const w, h = 120, 16
+	for idx := range len(prototypes) {
+		p.Do(page.Command{Name: "proto_" + prototypes[idx].num}, nil)
+		p.Do(page.Select{Index: 20}, nil)
+		p.Do(page.Settle{W: w, H: h}, nil)
+		f := p.Facts(nil)
+		if !f.Cursor.HasViewport {
+			t.Fatalf("proto %s missing HasViewport", p.PrototypeID())
+		}
+		if f.Cursor.ViewTop <= 0 || f.Cursor.ViewTop > f.Cursor.At || f.Cursor.At > f.Cursor.ViewBottom || f.Cursor.ViewBottom >= f.Cursor.Size {
+			t.Fatalf("proto %s invalid scrolled viewport (%d..%d at=%d size=%d)",
+				p.PrototypeID(), f.Cursor.ViewTop, f.Cursor.ViewBottom, f.Cursor.At, f.Cursor.Size)
+		}
+
+		// Draw and verify the items at ViewTop and ViewBottom are painted.
+		scr := render.NewScreen(w, h)
+		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: w, H: h}, Palette: pal, Live: true}, nil)
+		var out strings.Builder
+		for y := range h {
+			for x := range w {
+				out.WriteRune(scr.CellAt(x, y).Rune)
+			}
+			out.WriteByte('\n')
+		}
+		frame := out.String()
+		items := p.items()
+		topName := items[f.Cursor.ViewTop].name
+		botName := items[f.Cursor.ViewBottom].name
+		if !strings.Contains(frame, topName) || !strings.Contains(frame, botName) {
+			t.Errorf("proto %s viewport (%d..%d) did not paint %q and %q",
+				p.PrototypeID(), f.Cursor.ViewTop, f.Cursor.ViewBottom, topName, botName)
+		}
+
+		// Pressing H (Select ViewTop) must NOT shift the viewport!
+		p.Do(page.Select{Index: f.Cursor.ViewTop}, nil)
+		p.Do(page.Settle{W: w, H: h}, nil)
+		f2 := p.Facts(nil)
+		if f2.Cursor.ViewTop != f.Cursor.ViewTop || f2.Cursor.ViewBottom != f.Cursor.ViewBottom {
+			t.Errorf("proto %s H shifted viewport from (%d..%d) to (%d..%d)",
+				p.PrototypeID(), f.Cursor.ViewTop, f.Cursor.ViewBottom, f2.Cursor.ViewTop, f2.Cursor.ViewBottom)
+		}
+	}
+}
+
+func TestJumpRootInTreePrototype(t *testing.T) {
+	root := setupTestTree(t)
+	p := newTestPage(t, root)
+	p.Do(page.Command{Name: "proto_3"}, nil) // protoTree
+	// Expand alpha and alpha/nested.
+	p.Do(page.Command{Name: "enter"}, nil) // expands alpha
+	p.Do(page.Select{Index: 1}, nil)       // nested (inside alpha)
+	p.Do(page.Command{Name: "enter"}, nil) // expands nested
+	// Tree items: alpha(0,d0), nested(1,d1), deep.go(2,d2), guide.md(3,d1), beta(4,d0), main.go(5,d0), README.md(6,d0)
+	// Start on deep.go (depth 2).
+	p.Do(page.Select{Index: 2}, nil)
+	if filepath.Base(p.FocusedPath()) != "deep.go" {
+		t.Fatalf("expected deep.go at index 2, got %s", p.FocusedPath())
+	}
+	// { jumps up to enclosing root alpha.
+	p.Do(page.JumpRoot{Delta: -1}, nil)
+	if filepath.Base(p.FocusedPath()) != "alpha" {
+		t.Fatalf("{ from deep.go = %s, want alpha", p.FocusedPath())
+	}
+	// { at first root clamps at alpha.
+	p.Do(page.JumpRoot{Delta: -1}, nil)
+	if filepath.Base(p.FocusedPath()) != "alpha" {
+		t.Fatalf("{ at alpha = %s, want alpha", p.FocusedPath())
+	}
+	// } from alpha skips nested/deep.go/guide.md and lands on beta.
+	p.Do(page.JumpRoot{Delta: 1}, nil)
+	if filepath.Base(p.FocusedPath()) != "beta" {
+		t.Fatalf("} from alpha = %s, want beta", p.FocusedPath())
+	}
+	// 2} from beta jumps 2 roots forward to README.md (or last root), clamping cleanly.
+	p.Do(page.JumpRoot{Delta: 2}, nil)
+	lastRoot := p.FocusedPath()
+	p.Do(page.JumpRoot{Delta: 5}, nil)
+	if p.FocusedPath() != lastRoot {
+		t.Fatalf("5} past end moved from %s to %s", lastRoot, p.FocusedPath())
+	}
+	// From deep.go, } jumps to beta.
+	p.Do(page.Select{Index: 2}, nil)
+	p.Do(page.JumpRoot{Delta: 1}, nil)
+	if filepath.Base(p.FocusedPath()) != "beta" {
+		t.Fatalf("} from deep.go = %s, want beta", p.FocusedPath())
+	}
+}

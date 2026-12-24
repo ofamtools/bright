@@ -86,7 +86,15 @@ func (a *App) afterInput(buf *textedit.Buffer) {
 	switch {
 	case buf == a.ui.overlayBuf:
 		a.ui.overlayIdx = 0
+		a.ui.resetOverlayScroll()
 	}
+}
+
+func readlineDelta(op string) int {
+	if op == "previous" {
+		return -1
+	}
+	return 1
 }
 
 func (a *App) applyReadline(op string) {
@@ -96,17 +104,18 @@ func (a *App) applyReadline(op string) {
 	}
 	buf := a.inputBuffer()
 	if buf == nil {
+		if a.pageSearching() && (op == "previous" || op == "next") {
+			a.moveCursorReadline(readlineDelta(op))
+			return
+		}
 		a.pageEdit(op)
 		return
 	}
 	if op == "previous" || op == "next" {
-		delta := 1
-		if op == "previous" {
-			delta = -1
-		}
+		delta := readlineDelta(op)
 		switch {
-		case buf == a.ui.overlayBuf:
-			a.moveCursor(delta)
+		case buf == a.ui.overlayBuf, a.ui.isSearchEditing():
+			a.moveCursorReadline(delta)
 		}
 		return
 	}
@@ -121,6 +130,17 @@ type motionTarget struct {
 	get              func() int
 	set              func(int)
 	size, rows, cols int
+	viewTop          int
+	viewBottom       int
+	hasViewport      bool
+}
+
+func overlayVisibleRows(boxH, n, previewLines int) int {
+	previewH := 0
+	if boxH >= 15 && n > 0 {
+		previewH = previewLines
+	}
+	return max(1, boxH-6-previewH)
 }
 
 func motionTargetHasCursor(t motionTarget) bool {
@@ -142,7 +162,11 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	body := max(4, h-2)
 	u := a.ui
 	list := func(idx *int, n, rows int) motionTarget {
-		return motionTarget{index: idx, size: n, rows: max(1, rows), cols: 1}
+		vTop, vBot := u.settleOverlayScroll(*idx, n, rows)
+		return motionTarget{
+			index: idx, size: n, rows: max(1, rows), cols: 1,
+			viewTop: vTop, viewBottom: vBot, hasViewport: true,
+		}
 	}
 	box := a.modalBox(render.Rect{X: 0, Y: 1, W: sw, H: body})
 	boxH := box.H
@@ -151,9 +175,11 @@ func (a *App) motionTarget(facts domain.Facts) motionTarget {
 	}
 	switch u.overlay {
 	case overlayPalette, overlayActions:
-		return list(&a.ui.overlayIdx, len(a.overlayActionsList(facts)), max(1, boxH-10))
+		n := len(a.overlayActionsList(facts))
+		return list(&a.ui.overlayIdx, n, overlayVisibleRows(boxH, n, 4))
 	case overlayHelp:
-		return list(&a.ui.overlayIdx, len(a.helpBindings(facts)), max(1, boxH-9))
+		n := len(a.helpBindings(facts))
+		return list(&a.ui.overlayIdx, n, overlayVisibleRows(boxH, n, 3))
 	case overlayTasks:
 		return a.modalMotion(overlayTasks, boxH)
 	}
@@ -169,6 +195,27 @@ func (a *App) moveCursor(delta int) {
 	if motionTargetHasCursor(t) {
 		a.selectIndex(t, motionTargetPos(t)+delta)
 	}
+}
+
+func (a *App) moveCursorReadline(delta int) {
+	t := a.motionTarget(a.baseFacts())
+	if !motionTargetHasCursor(t) || t.size <= 0 {
+		return
+	}
+	pos := clampIdx(motionTargetPos(t), t.size)
+	if a.settingBool("ui.readline_wrap", true) {
+		a.selectIndex(t, cycle(pos, delta, t.size))
+		return
+	}
+	a.selectIndex(t, pos+delta)
+}
+
+func (a *App) jumpRoot(step int) {
+	if a.ui.hasOverlay() {
+		a.tellOpenModal(page.JumpRoot{Delta: step})
+		return
+	}
+	a.tellShown(page.JumpRoot{Delta: step})
 }
 
 func (a *App) selectIndex(t motionTarget, idx int) {
@@ -228,6 +275,10 @@ func (a *App) applyMotion(args domain.Record) {
 		a.moveGroup(step)
 		return
 	}
+	if unit == "root" {
+		a.jumpRoot(step)
+		return
+	}
 	// Detached pane scrollback on Agents page (pgup/pgdn, ctrl+u/ctrl+d, ctrl+b/ctrl+f;
 	// up == back into history, down == forward toward live bottom).
 	if a.ui.overlay == overlayNone && a.ui.page == pageAgents && a.ui.majorMode != "terminal" && a.agentTerminalsFocused() {
@@ -260,10 +311,14 @@ func (a *App) applyMotion(args domain.Record) {
 	next := pos
 	switch unit {
 	case "item", "row":
-		next = pos + step
-		if t.cols > 1 && a.ui.muxLayout == "grid" {
-			row := clampIdx(pos/t.cols+step, (t.size+t.cols-1)/t.cols)
-			next = row*t.cols + pos%t.cols
+		if args.BoolProp("wrap") && a.settingBool("ui.readline_wrap", true) && t.size > 0 {
+			next = cycle(pos, step, t.size)
+		} else {
+			next = pos + step
+			if t.cols > 1 && a.ui.muxLayout == "grid" {
+				row := clampIdx(pos/t.cols+step, (t.size+t.cols-1)/t.cols)
+				next = row*t.cols + pos%t.cols
+			}
 		}
 	case "column":
 		if t.cols == 1 {
@@ -293,11 +348,26 @@ func (a *App) applyMotion(args domain.Record) {
 	case "screen":
 		next += step * t.rows * t.cols
 	case "viewport_top":
-		next = 0
+		if t.hasViewport && t.size > 0 {
+			next = clampIdx(t.viewTop, t.size)
+		} else {
+			next = 0
+		}
 	case "viewport_mid":
-		next = t.size / 2
+		if t.hasViewport && t.size > 0 {
+			vTop := clampIdx(t.viewTop, t.size)
+			vBot := max(vTop, clampIdx(t.viewBottom, t.size))
+			next = vTop + (vBot-vTop+1)/2
+		} else {
+			next = t.size / 2
+		}
 	case "viewport_bottom":
-		next = t.size - 1
+		if t.hasViewport && t.size > 0 {
+			vTop := clampIdx(t.viewTop, t.size)
+			next = max(vTop, clampIdx(t.viewBottom, t.size))
+		} else {
+			next = t.size - 1
+		}
 	}
 	a.selectIndex(t, next)
 }

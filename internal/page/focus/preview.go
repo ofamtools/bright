@@ -29,14 +29,15 @@ func previewKeys() []page.Key {
 	}
 	add(page.Command{Name: "back"}, "esc")
 	add(page.Command{Name: "close"}, "space", "q")
-	add(page.Command{Name: "scroll", N: 1}, "j", "down")
-	add(page.Command{Name: "scroll", N: -1}, "k", "up")
+	add(page.Command{Name: "scroll", N: 1}, "j", "down", "ctrl+n")
+	add(page.Command{Name: "scroll", N: -1}, "k", "up", "ctrl+p")
 	add(page.Command{Name: "scroll", N: jump}, "ctrl+d", "pgdn")
 	add(page.Command{Name: "scroll", N: -jump}, "ctrl+u", "pgup")
 	add(page.Command{Name: "dot", N: 1}, ".")
 	add(page.Command{Name: "dot", N: -1}, ",")
 	add(page.Command{Name: "read"}, "U", "u")
 	add(page.Command{Name: "ignore"}, "D")
+	keys = append(keys, page.Key{Name: "d", Mode: "normal", When: "hasRecord", Intent: page.Command{Name: "delete"}})
 	add(page.Command{Name: "visit"}, "o")
 	add(page.Command{Name: "stop"}, "x")
 	add(page.Command{Name: "ask"}, "X")
@@ -46,7 +47,11 @@ func previewKeys() []page.Key {
 
 func (v *Preview) Facts(s page.Snapshot) page.Facts {
 	rec, ok := v.record(s)
-	return page.Facts{Focused: rec, HasFocused: ok}
+	f := page.Facts{Focused: rec, HasFocused: ok}
+	if ok {
+		f.Extra = map[string]string{"hasRecord": "true"}
+	}
+	return f
 }
 
 // record is the previewed one. When it is gone, the page's focused item takes its place.
@@ -110,6 +115,8 @@ func (v *Preview) command(in page.Command, rec domain.Record, s page.Snapshot) [
 			args = map[string]any{"id": rec.ID, "scope": "type"}
 		}
 		return []page.Effect{page.Run{Action: "summary.dont_care", Args: args}, page.Close{}}
+	case "delete":
+		return []page.Effect{page.Bound{Action: "record.delete"}}
 	case "visit":
 		if rec.Kind == "service" {
 			return run("service.open", rec)

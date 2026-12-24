@@ -103,8 +103,12 @@ func (p *Page) bind(s page.Snapshot) (page.Graph, view.Bound, string) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	g, b, _ := p.current(s)
 	at := p.cursor.At(b.Len())
+	vt, vb := p.cursor.ViewRange(b.Len())
 	f := page.Facts{
-		Cursor: page.Cursor{At: at, Size: b.Len(), Chrome: 8, RowHeight: 1},
+		Cursor: page.Cursor{
+			At: at, Size: b.Len(), Chrome: 8, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+		},
 		Insets: true,
 		Extra: map[string]string{
 			"refKind": p.ref.Kind,
@@ -142,6 +146,15 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		p.refresh(s)
 		p.cursor.Select(in.Index, p.bound.Len())
+	case page.JumpRoot:
+		p.refresh(s)
+		n := p.bound.Len()
+		if n > 0 {
+			next := list.JumpRootIndex(p.cursor.At(n), n, in.Delta, func(i int) bool {
+				return i == 0 || p.bound.SpotHeight(i, false, 80) > p.bound.SpotHeight(i, true, 80)
+			})
+			p.cursor.Select(next, n)
+		}
 	case page.Show:
 		p.refresh(s)
 		spots := p.bound.Spots()

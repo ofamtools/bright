@@ -63,6 +63,7 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	if in.W < 30 || in.H < 12 {
 		return
 	}
+	p.lastW, p.lastH = in.W, in.H
 	contentW := in.W - 6
 	_, replying := s.Replying()
 	compH := p.composer.Height(contentW, replying)
@@ -86,7 +87,12 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 		yOff += 2
 	}
 	turns := p.filteredTurns(s)
-	if len(turns) == 0 || replying {
+	if len(turns) == 0 {
+		p.scroll = 0
+		p.viewBottom = 0
+		return
+	}
+	if replying {
 		return
 	}
 	curIdx := clamp(p.cursor, len(turns))
@@ -105,7 +111,18 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 		}
 		first++
 	}
+	used := 0
+	lastVis := first
+	for i := first; i < len(turns); i++ {
+		h := p.rowHeight(turns[i], columns, cardInnerW, innerW, availH, s)
+		if i > first && used+h > availH {
+			break
+		}
+		lastVis = i
+		used += h + 1
+	}
 	p.scroll = first
+	p.viewBottom = lastVis
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {

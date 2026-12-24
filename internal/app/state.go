@@ -165,10 +165,12 @@ type uiState struct {
 	scrolls map[string]int
 
 	// Single reusable overlay
-	overlay       overlayKind
-	overlayBuf    *textedit.Buffer
-	overlayIdx    int
-	overlayInsert bool
+	overlay           overlayKind
+	overlayBuf        *textedit.Buffer
+	overlayIdx        int
+	overlayScroll     int
+	overlayScrollKind overlayKind
+	overlayInsert     bool
 
 	// Cached snapshot data reloaded when store epoch advances
 	cache       dataCache
@@ -277,6 +279,27 @@ func (u *uiState) detachTerminal() {
 	u.majorMode = "normal"
 	u.activeTermPaneID = ""
 	u.leaderPending = false
+}
+
+func (u *uiState) hasOverlay() bool      { return u.overlay != overlayNone }
+func (u *uiState) isSearchEditing() bool { return u.searchEditing }
+func (u *uiState) resetOverlayScroll()   { u.overlayScroll = 0 }
+
+func (u *uiState) settleOverlayScroll(cur, n, visible int) (top, bottom int) {
+	if u.overlay != u.overlayScrollKind {
+		u.overlayScroll = 0
+		u.overlayScrollKind = u.overlay
+	}
+	if n <= 0 {
+		u.overlayScroll = 0
+		return 0, 0
+	}
+	vis := max(1, visible)
+	cur = max(0, min(cur, n-1))
+	top = max(u.overlayScroll, cur-vis+1)
+	top = max(0, min(top, cur, n-vis))
+	u.overlayScroll = top
+	return top, min(n-1, top+vis-1)
 }
 
 func (a *App) activeProjectID() string {

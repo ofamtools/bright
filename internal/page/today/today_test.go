@@ -1,6 +1,7 @@
 package today
 
 import (
+	"fmt"
 	"iter"
 	"reflect"
 	"slices"
@@ -16,6 +17,14 @@ type data struct {
 	page.Snapshot // the methods that this page does not use
 	records       []domain.Record
 	live          []domain.Record
+	flags         map[string]bool
+}
+
+func (d data) Flag(setting string, fallback bool) bool {
+	if v, ok := d.flags[setting]; ok {
+		return v
+	}
+	return fallback
 }
 
 func (d data) Records(kind string) iter.Seq[domain.Record] {
@@ -119,5 +128,59 @@ func TestDrawChangesNothing(t *testing.T) {
 		if !reflect.DeepEqual(before, p.Facts(s)) {
 			t.Error("Draw changed the page")
 		}
+	}
+}
+
+func TestModalReadlineWrapDeleteAndViewport(t *testing.T) {
+	s := sample()
+	_, modalSpec := Specs()
+	modal := modalSpec.New()
+
+	// ctrl+p wraps from 0 to last (2); ctrl+n wraps from 2 to 0
+	do(modal, s, "previous_wrap")
+	if got := modal.Facts(s).Cursor.At; got != 2 {
+		t.Fatalf("ctrl+p wrap from 0 = %d, want 2", got)
+	}
+	do(modal, s, "next_wrap")
+	if got := modal.Facts(s).Cursor.At; got != 0 {
+		t.Fatalf("ctrl+n wrap from 2 = %d, want 0", got)
+	}
+
+	// d in modal has When=="hasTask" and emits page.Bound{Action:"record.delete"}
+	foundD := false
+	for _, k := range modalSpec.Keys {
+		if k.Name == "d" && k.Mode == "normal" {
+			foundD = true
+			if k.When != "hasTask" {
+				t.Fatalf("modal d When = %q, want hasTask", k.When)
+			}
+		}
+	}
+	if !foundD {
+		t.Fatal("today modal missing d key")
+	}
+	if eff := do(modal, s, "delete"); !reflect.DeepEqual(eff, []page.Effect{page.Bound{Action: "record.delete"}}) {
+		t.Fatalf("modal delete gave %+v", eff)
+	}
+	if modal.Facts(s).Extra["hasTask"] != "true" {
+		t.Fatalf("expected hasTask=true, got %+v", modal.Facts(s).Extra)
+	}
+
+	// Viewport tracks scrolled window on long task list
+	var many []domain.Record
+	for i := range 20 {
+		many = append(many, task(fmt.Sprintf("t-%02d", i), "2026-12-23"))
+	}
+	big := data{records: many}
+	full, _ := views()
+	full.Do(page.Settle{W: 100, H: 14}, big)
+	c := full.Facts(big).Cursor
+	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom >= 19 {
+		t.Fatalf("today initial viewport = [%d,%d] has=%v", c.ViewTop, c.ViewBottom, c.HasViewport)
+	}
+	full.Do(page.Select{Index: 19}, big)
+	c = full.Facts(big).Cursor
+	if c.ViewTop == 0 || c.ViewBottom != 19 {
+		t.Fatalf("today scrolled viewport = [%d,%d], want top>0 bottom=19", c.ViewTop, c.ViewBottom)
 	}
 }

@@ -125,3 +125,19 @@ func TestDrawChangesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestReadlineKeysMapped(t *testing.T) {
+	spec := Spec()
+	hasN, hasP := false, false
+	for _, k := range spec.Keys {
+		if k.Name == "ctrl+n" && k.Intent == (page.Command{Name: "next"}) {
+			hasN = true
+		}
+		if k.Name == "ctrl+p" && k.Intent == (page.Command{Name: "previous"}) {
+			hasP = true
+		}
+	}
+	if !hasN || !hasP {
+		t.Fatalf("diff missing readline keys: ctrl+n=%v ctrl+p=%v", hasN, hasP)
+	}
+}

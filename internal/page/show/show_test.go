@@ -135,3 +135,78 @@ func TestShowDrillPopAndCache(t *testing.T) {
 		t.Fatalf("pop at root = %#v, want Back{Page: tasks}", got)
 	}
 }
+
+func TestShowViewportRangeAndJumpRootSections(t *testing.T) {
+	task := domain.Record{
+		Kind: "task",
+		ID:   "t1",
+		Props: map[string]any{
+			"title":    "Root Task",
+			"status":   "in_progress",
+			"priority": "p1",
+			"summary":  "Line A",
+			"owner":    "alice",
+			"branch":   "feat/nav",
+			"notes":    "Extra note",
+		},
+	}
+	var direct []page.Neighbor
+	for i := range 10 {
+		id := string(rune('a' + i))
+		direct = append(direct, page.Neighbor{
+			Record:    domain.Record{Kind: "document", ID: "d-" + id, Props: map[string]any{"title": "Doc " + id}},
+			Direction: "out",
+			Edge:      "references",
+		})
+	}
+	var hist []domain.ChangeSet
+	for i := range 6 {
+		hist = append(hist, domain.ChangeSet{Seq: int64(i + 1), Ref: task.Ref(), EventKind: "record.updated", Summary: "edit"})
+	}
+	w := &world{
+		epoch:  1,
+		twoHop: true,
+		graphs: map[domain.Ref]page.Graph{
+			task.Ref(): {Root: task, Direct: direct, History: hist},
+		},
+	}
+
+	p := Spec().New()
+	p.Do(page.OpenRecord{Ref: task.Ref(), From: "tasks"}, w)
+	f0 := p.Facts(w)
+	if f0.Cursor.Size < 16 {
+		t.Fatalf("expected many spots across sections, got %d", f0.Cursor.Size)
+	}
+
+	// Scroll to the last spot in a compact viewport and verify ViewTop/ViewBottom.
+	p.Do(page.Select{Index: f0.Cursor.Size - 1}, w)
+	p.Do(page.Settle{W: 80, H: 18}, w)
+	f := p.Facts(w)
+	if !f.Cursor.HasViewport || f.Cursor.ViewTop <= 0 || f.Cursor.ViewBottom != f0.Cursor.Size-1 || f.Cursor.ViewTop > f.Cursor.At {
+		t.Fatalf("scrolled show viewport = (%d..%d at=%d has=%v)", f.Cursor.ViewTop, f.Cursor.ViewBottom, f.Cursor.At, f.Cursor.HasViewport)
+	}
+
+	// JumpRoot steps across section starts (Properties -> Relations -> History) and clamps.
+	p.Do(page.Select{Index: 0}, w)
+	p.Do(page.JumpRoot{Delta: 1}, w)
+	sec1 := p.Facts(w).Cursor.At
+	if sec1 <= 0 {
+		t.Fatalf("} from spot 0 stayed at %d", sec1)
+	}
+	p.Do(page.JumpRoot{Delta: 1}, w)
+	sec2 := p.Facts(w).Cursor.At
+	if sec2 <= sec1 {
+		t.Fatalf("second } went to %d, want > %d", sec2, sec1)
+	}
+	// From mid-section (sec1 + 2), { lands back on sec1.
+	p.Do(page.Select{Index: sec1 + 2}, w)
+	p.Do(page.JumpRoot{Delta: -1}, w)
+	if got := p.Facts(w).Cursor.At; got != sec1 {
+		t.Fatalf("{ from mid-section = %d, want %d", got, sec1)
+	}
+	// Count > 1 back to 0 and clamp at 0.
+	p.Do(page.JumpRoot{Delta: -5}, w)
+	if got := p.Facts(w).Cursor.At; got != 0 {
+		t.Fatalf("5{ = %d, want 0", got)
+	}
+}

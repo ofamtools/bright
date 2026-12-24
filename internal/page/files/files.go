@@ -19,6 +19,7 @@ type Page struct {
 	search    *searchbox.Box
 	gridCols  int
 	viewportH int
+	lastH     int
 }
 
 // Spec registers the Files prototype lab page with the app shell.
@@ -93,20 +94,32 @@ func (p *Page) Facts(_ page.Snapshot) page.Facts {
 	cols := 1
 	rowH := 1
 	chrome := 7
+	var vt, vb int
 	if p.protoIdx == protoGrid {
 		cols = max(1, p.gridCols)
 		rowH = 4
 		chrome = 11
+		if len(items) > 0 {
+			totalRows := (len(items) + cols - 1) / cols
+			topRow, botRow := p.cursor.ViewRange(totalRows)
+			vt = min(len(items)-1, topRow*cols)
+			vb = min(len(items)-1, (botRow+1)*cols-1)
+		}
+	} else {
+		vt, vb = p.cursor.ViewRange(len(items))
 	}
 	meta := prototypes[p.protoIdx]
 	return page.Facts{
 		Cursor: page.Cursor{
-			At:        at,
-			Size:      len(items),
-			Chrome:    chrome,
-			RowHeight: rowH,
-			Columns:   cols,
-			InHistory: true,
+			At:          at,
+			Size:        len(items),
+			Chrome:      chrome,
+			RowHeight:   rowH,
+			Columns:     cols,
+			ViewTop:     vt,
+			ViewBottom:  vb,
+			HasViewport: true,
+			InHistory:   true,
 		},
 		Badge:  page.Badge{Text: fmt.Sprintf("▤ Files · %s %s", meta.num, meta.name), Color: "cyan"},
 		Search: p.search.Facts(),
@@ -124,6 +137,18 @@ func (p *Page) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 		items := p.items()
 		p.st.focusIndex(in.Index, items)
 		p.syncCursor()
+	case page.JumpRoot:
+		if p.protoIdx == protoTree {
+			items := p.items()
+			if len(items) > 0 {
+				cur := p.st.focusedIndex(items)
+				next := list.JumpRootIndex(cur, len(items), in.Delta, func(i int) bool {
+					return items[i].depth == 0
+				})
+				p.st.focusIndex(next, items)
+				p.syncCursor()
+			}
+		}
 	case page.Column:
 		return p.handleColumn(in.Step)
 	case page.Search:
@@ -141,6 +166,7 @@ func (p *Page) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 }
 
 func (p *Page) settle(w, h int) {
+	p.lastH = h
 	p.viewportH = max(4, h-7)
 	if w >= 120 {
 		p.gridCols = 4
@@ -151,23 +177,61 @@ func (p *Page) settle(w, h int) {
 	} else {
 		p.gridCols = 1
 	}
-	items := p.items()
 	p.st.syncSelectionForProto(p.protoIdx, p.search.Text())
-	idx := p.st.focusedIndex(items)
-	p.cursor.Select(idx, len(items))
-	rows := p.visibleRows()
-	if p.protoIdx == protoGrid {
-		row := idx / max(1, p.gridCols)
-		totalRows := (len(items) + max(1, p.gridCols) - 1) / max(1, p.gridCols)
-		p.cursor.Select(row, totalRows)
-		p.cursor.Settle(totalRows, max(1, (h-12)/4))
-		return
-	}
-	p.cursor.Settle(len(items), rows)
+	p.settleCursor(h)
 }
 
-func (p *Page) visibleRows() int {
-	return max(3, p.viewportH)
+func (p *Page) settleCursor(h int) {
+	if h <= 0 {
+		return
+	}
+	items := p.items()
+	idx := p.st.focusedIndex(items)
+	bodyH := max(1, h-3)
+	if p.protoIdx == protoGrid {
+		cols := max(1, p.gridCols)
+		row := idx / cols
+		totalRows := (len(items) + cols - 1) / cols
+		p.cursor.Select(row, totalRows)
+		p.cursor.Settle(totalRows, gridVisibleRows(bodyH))
+		return
+	}
+	p.cursor.Select(idx, len(items))
+	p.cursor.Settle(len(items), p.listHeight(bodyH))
+}
+
+func (p *Page) listHeight(bodyH int) int {
+	switch p.protoIdx {
+	case protoTelescope:
+		promptH := 3
+		if bodyH < 10 {
+			promptH = 1
+		}
+		return max(1, max(1, bodyH-promptH)-2)
+	case protoCommander:
+		return max(1, bodyH-3)
+	default:
+		return max(1, bodyH-2)
+	}
+}
+
+func gridVisibleRows(bodyH int) int {
+	stripH := min(7, max(4, bodyH/3))
+	gridH := max(4, bodyH-stripH)
+	return max(1, gridH/4)
+}
+
+func (p *Page) listStart(idx, total, height int) int {
+	if total <= height || height <= 0 {
+		return 0
+	}
+	top := p.cursor.Top()
+	if idx < top {
+		top = idx
+	} else if idx >= top+height {
+		top = idx - height + 1
+	}
+	return max(0, min(top, total-height))
 }
 
 func (p *Page) items() []entry {
@@ -191,7 +255,9 @@ func (p *Page) switchProto(nextIdx int) []page.Effect {
 	nextIdx = ((nextIdx % n) + n) % n
 	p.protoIdx = nextIdx
 	p.st.syncSelectionForProto(p.protoIdx, p.search.Text())
+	p.cursor.Reset()
 	p.syncCursor()
+	p.settleCursor(p.lastH)
 	m := prototypes[p.protoIdx]
 	return []page.Effect{page.Status{
 		Text: fmt.Sprintf("File Picker [%s/%d] %s — %s · %s (%d marked)",

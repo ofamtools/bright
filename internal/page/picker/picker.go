@@ -2,10 +2,13 @@
 package picker
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	"bright/internal/page"
+	"bright/internal/page/list"
+	"bright/internal/render"
 	"bright/internal/textedit"
 )
 
@@ -54,7 +57,9 @@ type Page struct {
 	createKinds []string
 	refFormat   bool
 	buf         *textedit.Buffer
-	idx         int
+	rows        list.List
+	lastW       int
+	lastH       int
 	insert      bool
 }
 
@@ -113,6 +118,36 @@ func (p *Page) filtered(s page.Snapshot) []Item {
 	return FilterItems(p.items, p.filterMode(s), p.buf.String())
 }
 
+func (p *Page) visibleRows(boxW, boxH, n int) int {
+	if boxH <= 0 {
+		return max(1, n)
+	}
+	iw := boxW - 4
+	title := fmt.Sprintf("%s  (%d / %d)", p.title, n, len(p.items))
+	titleLines := render.Wrap(title, max(iw-14, 16))
+	titleH := min(len(titleLines), 2)
+	previewH := 0
+	if boxH >= 15 && n > 0 {
+		previewH = 4
+	}
+	return max(1, boxH-5-titleH-previewH)
+}
+
+func (p *Page) settleViewport(n int) {
+	if p.lastH > 0 {
+		p.rows.Settle(n, p.visibleRows(p.lastW, p.lastH, n))
+	} else {
+		p.rows.Select(p.rows.At(n), n)
+	}
+}
+
+func readlineWrap(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.readline_wrap", true)
+}
+
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	items := p.filtered(s)
 	extra := map[string]string{"filterable": "true"}
@@ -125,12 +160,21 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if len(p.createKinds) > 0 {
 		extra["canCreate"] = "true"
 	}
+	vt, vb := p.rows.ViewRange(len(items))
 	return page.Facts{
 		Editing: p.insert,
 		Caret:   p.buf.Cursor(),
 		TextLen: p.buf.Len(),
-		Cursor:  page.Cursor{At: clamp(p.idx, len(items)), Size: len(items), Chrome: 10, RowHeight: 1},
-		Extra:   extra,
+		Cursor: page.Cursor{
+			At:          p.rows.At(len(items)),
+			Size:        len(items),
+			Chrome:      10,
+			RowHeight:   1,
+			ViewTop:     vt,
+			ViewBottom:  vb,
+			HasViewport: true,
+		},
+		Extra: extra,
 	}
 }
 
@@ -138,28 +182,44 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Type:
 		p.buf.TypeRune(in.Rune)
-		p.idx = 0
+		p.rows.Reset()
+		p.settleViewport(len(p.filtered(s)))
 	case page.Edit:
+		n := len(p.filtered(s))
 		switch in.Op {
 		case "previous":
-			p.idx = clamp(p.idx-1, len(p.filtered(s)))
+			if readlineWrap(s) {
+				p.rows.WrapMove(-1, n)
+			} else {
+				p.rows.Move(-1, n)
+			}
+			p.settleViewport(n)
 		case "next":
-			p.idx = clamp(p.idx+1, len(p.filtered(s)))
+			if readlineWrap(s) {
+				p.rows.WrapMove(1, n)
+			} else {
+				p.rows.Move(1, n)
+			}
+			p.settleViewport(n)
 		default:
 			if p.buf.ApplyReadline(in.Op) {
-				p.idx = 0
+				p.rows.Reset()
+				p.settleViewport(len(p.filtered(s)))
 			}
 		}
 	case page.Select:
-		p.idx = clamp(in.Index, len(p.filtered(s)))
+		n := len(p.filtered(s))
+		p.rows.Select(in.Index, n)
+		p.settleViewport(n)
 	case page.Settle:
-		p.idx = clamp(p.idx, len(p.filtered(s)))
+		p.lastW, p.lastH = in.W, in.H
+		p.settleViewport(len(p.filtered(s)))
 	case page.Column:
 		if !p.insert {
 			if in.Step > 0 && p.canDrill {
 				items := p.filtered(s)
 				if len(items) > 0 {
-					return []page.Effect{page.Result{Value: Drilled{Item: items[clamp(p.idx, len(items))], Insert: false}}}
+					return []page.Effect{page.Result{Value: Drilled{Item: items[p.rows.At(len(items))], Insert: false}}}
 				}
 			} else if in.Step < 0 && p.hasParent {
 				return []page.Effect{page.Close{}, page.Result{Value: Back{}}}
@@ -181,11 +241,12 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	case "normal":
 		p.insert = false
 		p.buf.ClampNormal()
-		p.idx = clamp(p.idx, len(p.filtered(s)))
+		p.settleViewport(len(p.filtered(s)))
 	case "insert":
 		p.insert = true
 	case "reset":
-		p.idx = 0
+		p.rows.Reset()
+		p.settleViewport(len(p.filtered(s)))
 	case "close":
 		return []page.Effect{page.Result{Value: Closed{}}}
 	case "create":
@@ -202,18 +263,11 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		if len(items) == 0 {
 			return nil
 		}
-		chosen := items[clamp(p.idx, len(items))]
+		chosen := items[p.rows.At(len(items))]
 		if p.canDrill {
 			return []page.Effect{page.Result{Value: Drilled{Item: chosen, Insert: p.insert}}}
 		}
 		return []page.Effect{page.Result{Value: Picked{Item: chosen}}}
 	}
 	return nil
-}
-
-func clamp(i, n int) int {
-	if n <= 0 {
-		return 0
-	}
-	return max(0, min(i, n-1))
 }

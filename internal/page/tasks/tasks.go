@@ -28,6 +28,7 @@ type Page struct {
 	hubTab          int
 	hubIdx          int
 	hubAt           domain.Ref      // the record of row hubIdx, which the focus follows
+	hubRect         render.Rect     // last settled Hub rect, for viewport range queries
 	hubExpandedSec  [5]bool         // by hubSection group
 	hubExpandedKind map[string]bool // by artifact/question kind on Overview
 	hubScrolls      map[string]int
@@ -209,7 +210,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if editing {
 			f.Caret, f.TextLen = p.b.editCaret()
 		} else {
-			f.Cursor = page.Cursor{At: p.b.rawIdx(), Size: len(vis), Chrome: 6, RowHeight: 1}
+			vt, vb := p.outline.ViewRange(len(vis))
+			f.Cursor = page.Cursor{
+				At: p.b.rawIdx(), Size: len(vis), Chrome: 6, RowHeight: 1,
+				ViewTop: vt, ViewBottom: vb, HasViewport: true,
+			}
 		}
 		if len(vis) > 0 {
 			f.Focused, f.HasFocused = vis[at], true
@@ -261,24 +266,33 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if len(vis) > 0 {
 			tk := vis[taskAt]
 			extra["task"] = tk.ID
-			sections := p.sections(tk.ID, p.index.of(s)[tk.ID], s)
+			groups := p.index.of(s)[tk.ID]
+			sections := p.sections(tk.ID, groups, s)
 			rows := sectionRows(sections)
 			hubAt := clamp(p.hubIdx, len(rows))
 			if sec, _, ok := sectionAtWithStart(sections, hubAt); ok && sec.hasPager {
 				extra["paged"] = "true"
 			}
-			f.Cursor = page.Cursor{At: hubAt, Size: len(rows), Chrome: 8, RowHeight: 1}
+			vt, vb := p.hubViewRange(tk, groups, len(rows), s)
+			f.Cursor = page.Cursor{
+				At: hubAt, Size: len(rows), Chrome: 8, RowHeight: 1,
+				ViewTop: vt, ViewBottom: vb, HasViewport: true,
+			}
 			f.Focused, f.HasFocused = tk, true
 			if len(rows) > 0 {
 				f.Focused = rows[hubAt]
 			}
 		} else {
-			f.Cursor = page.Cursor{At: 0, Size: 0, Chrome: 8, RowHeight: 1}
+			f.Cursor = page.Cursor{At: 0, Size: 0, Chrome: 8, RowHeight: 1, HasViewport: true}
 		}
 		return f
 	}
 
-	f.Cursor = page.Cursor{At: taskAt, Size: len(vis), Chrome: 4, RowHeight: 1}
+	vt, vb := p.outline.ViewRange(len(vis))
+	f.Cursor = page.Cursor{
+		At: taskAt, Size: len(vis), Chrome: 4, RowHeight: 1,
+		ViewTop: vt, ViewBottom: vb, HasViewport: true,
+	}
 	if len(vis) > 0 {
 		f.Focused, f.HasFocused = vis[taskAt], true
 		extra["task"] = vis[taskAt].ID
@@ -299,6 +313,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		} else {
 			p.b.selectAt(in.Index, len(p.visible(s)))
 		}
+	case page.JumpRoot:
+		p.jumpRoot(in.Delta, s)
 	case page.Column:
 		if !p.modal {
 			p.hubFocus = in.Step > 0 && p.canSplit(s)
@@ -640,8 +656,9 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	if split {
 		left := max(36, w*42/100)
 		outlineW = left
+		right := render.Rect{X: left, Y: 1, W: w - left, H: bodyH}
+		p.hubRect = right
 		if len(tasks) > 0 {
-			right := render.Rect{X: left, Y: 1, W: w - left, H: bodyH}
 			p.settleHub(right, tasks[curIdx], idx[tasks[curIdx].ID], s)
 		}
 	}

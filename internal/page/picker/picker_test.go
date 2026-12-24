@@ -1,18 +1,28 @@
 package picker
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"bright/internal/page"
+	"bright/internal/render"
 )
 
 type snap struct {
 	page.Snapshot
-	mode string
+	mode  string
+	flags map[string]bool
 }
 
 func (s snap) FilterMode() string { return s.mode }
+func (s snap) Flag(setting string, fallback bool) bool {
+	if v, ok := s.flags[setting]; ok {
+		return v
+	}
+	return fallback
+}
 
 func open(ask Ask) (*Page, func(mode string, s page.Snapshot, names ...string) []page.Effect) {
 	spec := Spec(ask)
@@ -76,5 +86,91 @@ func TestCreateAndEmptyConfirm(t *testing.T) {
 	want := []page.Effect{page.Result{Value: Create{Query: "new item", Kinds: []string{"task"}, Insert: true}}}
 	if got := press("insert", nil, "ctrl+s"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ctrl+s gave %+v", got)
+	}
+}
+
+func TestReadlineWrapAroundAndSelectClamp(t *testing.T) {
+	items := []Item{
+		{ID: "i0", Label: "Zero"},
+		{ID: "i1", Label: "One"},
+		{ID: "i2", Label: "Two"},
+		{ID: "i3", Label: "Three"},
+	}
+	s := snap{mode: "fuzzy"}
+	p, _ := open(Ask{Title: "Pick", Items: items, Insert: true})
+
+	// ctrl+p at index 0 wraps to bottom (n-1)
+	p.Do(page.Edit{Op: "previous"}, s)
+	if got := p.Facts(s).Cursor.At; got != 3 {
+		t.Fatalf("ctrl+p from 0 = %d, want 3", got)
+	}
+	// ctrl+n at n-1 wraps to 0
+	p.Do(page.Edit{Op: "next"}, s)
+	if got := p.Facts(s).Cursor.At; got != 0 {
+		t.Fatalf("ctrl+n from 3 = %d, want 0", got)
+	}
+
+	// ui.readline_wrap=false disables wrapping
+	noWrap := snap{mode: "fuzzy", flags: map[string]bool{"ui.readline_wrap": false}}
+	p.Do(page.Edit{Op: "previous"}, noWrap)
+	if got := p.Facts(noWrap).Cursor.At; got != 0 {
+		t.Fatalf("ctrl+p with wrap disabled = %d, want 0", got)
+	}
+
+	// page.Select always clamps
+	p.Do(page.Select{Index: 99}, s)
+	if got := p.Facts(s).Cursor.At; got != 3 {
+		t.Fatalf("Select(99) = %d, want 3", got)
+	}
+	p.Do(page.Select{Index: -5}, s)
+	if got := p.Facts(s).Cursor.At; got != 0 {
+		t.Fatalf("Select(-5) = %d, want 0", got)
+	}
+
+	// Empty filtered list stays inert
+	empty, _ := open(Ask{Title: "Empty", Items: nil, Insert: true})
+	empty.Do(page.Edit{Op: "previous"}, s)
+	empty.Do(page.Edit{Op: "next"}, s)
+	if c := empty.Facts(s).Cursor; c.At != 0 || c.Size != 0 || !c.HasViewport {
+		t.Fatalf("empty cursor = %+v", c)
+	}
+}
+
+func TestViewportPersistsAcrossScrollAndDraw(t *testing.T) {
+	items := make([]Item, 20)
+	for i := range items {
+		items[i] = Item{ID: fmt.Sprintf("id-%02d", i), Label: fmt.Sprintf("Item %02d", i)}
+	}
+	s := snap{mode: "fuzzy"}
+	p, _ := open(Ask{Title: "Pick", Items: items, Insert: true})
+
+	// Box 60x16 -> titleH=1, previewH=4 -> visibleRows = 16 - 5 - 1 - 4 = 6
+	p.Do(page.Settle{W: 60, H: 16}, s)
+	c := p.Facts(s).Cursor
+	if !c.HasViewport || c.ViewTop != 0 || c.ViewBottom != 5 {
+		t.Fatalf("initial viewport = [%d,%d] has=%v, want [0,5]", c.ViewTop, c.ViewBottom, c.HasViewport)
+	}
+
+	// Scroll to bottom -> viewport [14, 19]
+	p.Do(page.Select{Index: 19}, s)
+	c = p.Facts(s).Cursor
+	if c.ViewTop != 14 || c.ViewBottom != 19 {
+		t.Fatalf("scrolled viewport = [%d,%d], want [14,19]", c.ViewTop, c.ViewBottom)
+	}
+
+	// Jump to ViewTop (H motion) -> viewport must stay [14, 19], and Draw renders Item 14 at top!
+	p.Do(page.Select{Index: c.ViewTop}, s)
+	c = p.Facts(s).Cursor
+	if c.At != 14 || c.ViewTop != 14 || c.ViewBottom != 19 {
+		t.Fatalf("after H viewport = at:%d [%d,%d], want at:14 [14,19]", c.At, c.ViewTop, c.ViewBottom)
+	}
+	sc := render.NewScreen(60, 16)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: 16}, Palette: render.DefaultPalette(), Live: true}, s)
+	var rowText strings.Builder
+	for x := range 60 {
+		rowText.WriteRune(max(' ', sc.CellAt(x, 4).Rune))
+	}
+	if !strings.Contains(rowText.String(), "Item 14") {
+		t.Fatalf("top visible row after H must render Item 14, got %q", rowText.String())
 	}
 }

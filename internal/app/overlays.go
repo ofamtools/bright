@@ -292,10 +292,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		}
 		maxRows := max(1, footerY-y-previewH)
 		keysFirst := a.settingBool("ui.command_keys_first", true)
-		start := 0
-		if cur >= maxRows {
-			start = cur - maxRows + 1
-		}
+		start, _ := a.ui.settleOverlayScroll(cur, len(items), maxRows)
 		rendered := 0
 		for i := start; i < len(items) && i < start+maxRows; i++ {
 			sp := items[i]
@@ -356,10 +353,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			previewH = 3
 		}
 		maxRows := max(1, footerY-y-previewH)
-		start := 0
-		if cur >= maxRows {
-			start = cur - maxRows + 1
-		}
+		start, _ := a.ui.settleOverlayScroll(cur, len(bindings), maxRows)
 		rendered := 0
 		for i := start; i < len(bindings) && i < start+maxRows; i++ {
 			b := bindings[i]

@@ -16,6 +16,10 @@ type Command struct {
 // Select moves the cursor of the focused list to row Index.
 type Select struct{ Index int }
 
+// JumpRoot jumps across root-level items in a tree (or sections in a sectioned list)
+// by Delta steps (negative = previous root, positive = next root).
+type JumpRoot struct{ Delta int }
+
 // Column is a horizontal motion, and Window a switch to the pane on that side.
 type (
 	Column struct{ Step int }
@@ -108,6 +112,7 @@ type ReplayPaneEvent struct {
 
 func (Command) intent()          {}
 func (Select) intent()           {}
+func (JumpRoot) intent()         {}
 func (Column) intent()           {}
 func (Window) intent()           {}
 func (Show) intent()             {}

@@ -35,20 +35,27 @@ func (b *board) show(date string) {
 
 // Page is one view of the board.
 type Page struct {
-	board *board
-	modal bool
+	board        *board
+	modal        bool
+	lastW, lastH int
 }
 
 // Specs returns the full page and the modal, which share one board.
 func Specs() (full, modal page.Spec) {
 	b := &board{}
 	full = page.Spec{New: func() page.Page { return &Page{board: b} }, Keys: append(keys(), key("c", "checklist"))}
-	modal = page.Spec{New: func() page.Page { return &Page{board: b, modal: true} }, Keys: append(keys(),
+	modal = page.Spec{New: func() page.Page { return &Page{board: b, modal: true} }, Keys: modalKeys()}
+	return full, modal
+}
+
+func modalKeys() []page.Key {
+	return append(keys(),
 		key("esc", "close"), key("q", "close"), key("space", "close"),
 		key("j", "next"), key("down", "next"), key("k", "previous"), key("up", "previous"),
+		key("ctrl+n", "next_wrap"), key("ctrl+p", "previous_wrap"),
 		key("o", "page"),
-	)}
-	return full, modal
+		page.Key{Name: "d", Mode: "normal", When: "hasTask", Intent: page.Command{Name: "delete"}},
+	)
 }
 
 func key(name, command string) page.Key {
@@ -64,13 +71,29 @@ func keys() []page.Key {
 	}
 }
 
+func readlineWrap(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.readline_wrap", true)
+}
+
 // Facts puts the shown day in Extra["date"].
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	tasks := p.tasks(s)
-	at := p.board.cursor(p.modal).At(len(tasks))
+	cur := p.board.cursor(p.modal)
+	at := cur.At(len(tasks))
+	vt, vb := cur.ViewRange(len(tasks))
+	extra := map[string]string{"date": p.day(s)}
+	if len(tasks) > 0 {
+		extra["hasTask"] = "true"
+	}
 	f := page.Facts{
-		Cursor: page.Cursor{At: at, Size: len(tasks), Chrome: 6, RowHeight: 1, InHistory: true},
-		Extra:  map[string]string{"date": p.day(s)},
+		Cursor: page.Cursor{
+			At: at, Size: len(tasks), Chrome: 6, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
+		},
+		Extra: extra,
 	}
 	if len(tasks) > 0 {
 		f.Focused, f.HasFocused = tasks[at], true
@@ -84,10 +107,15 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.command(in.Name, s)
 	case page.Select:
 		p.board.cursor(p.modal).Select(in.Index, len(p.tasks(s)))
+		p.settle(s)
 	case page.Show:
 		tasks := p.tasks(s)
 		at := slices.IndexFunc(tasks, func(t domain.Record) bool { return t.ID == in.Record.ID })
 		p.board.cursor(p.modal).Select(at, len(tasks))
+		p.settle(s)
+	case page.Settle:
+		p.lastW, p.lastH = in.W, in.H
+		p.settle(s)
 	}
 	return nil
 }
@@ -100,9 +128,29 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return p.step(-1, s)
 	case "next":
 		p.board.cursor(p.modal).Move(1, len(p.tasks(s)))
+		p.settle(s)
 		return nil
 	case "previous":
 		p.board.cursor(p.modal).Move(-1, len(p.tasks(s)))
+		p.settle(s)
+		return nil
+	case "next_wrap":
+		n := len(p.tasks(s))
+		if readlineWrap(s) {
+			p.board.cursor(p.modal).WrapMove(1, n)
+		} else {
+			p.board.cursor(p.modal).Move(1, n)
+		}
+		p.settle(s)
+		return nil
+	case "previous_wrap":
+		n := len(p.tasks(s))
+		if readlineWrap(s) {
+			p.board.cursor(p.modal).WrapMove(-1, n)
+		} else {
+			p.board.cursor(p.modal).Move(-1, n)
+		}
+		p.settle(s)
 		return nil
 	case "close":
 		return []page.Effect{page.Close{}}
@@ -125,6 +173,8 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Run{Action: "task.rollover_today", Args: map[string]any{"id": f.Focused.ID}}}
 	case "checklist":
 		return p.leaving(checklist(f.Focused, s))
+	case "delete":
+		return []page.Effect{page.Bound{Action: "record.delete"}}
 	}
 	return nil
 }

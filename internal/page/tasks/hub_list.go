@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -70,6 +71,33 @@ func (l hubList) scroll(start, avail int) int {
 func (l hubList) scrollToEnd(start, avail int) int {
 	start = max(l.scroll(start, avail), l.last-avail+1)
 	return max(0, min(start, len(l.lines)-avail))
+}
+
+// viewRange returns the inclusive [firstRow, lastRow] row indices whose lines intersect
+// the visible line window [start, start+avail).
+func (l hubList) viewRange(start, avail int) (int, int) {
+	if len(l.rows) == 0 {
+		return 0, 0
+	}
+	start = max(0, min(start, len(l.lines)))
+	end := min(len(l.lines), start+max(1, avail))
+	first, last := -1, -1
+	for _, ln := range l.lines[start:end] {
+		if ln.owner < 0 {
+			continue
+		}
+		if first < 0 || ln.owner < first {
+			first = ln.owner
+		}
+		if ln.owner > last {
+			last = ln.owner
+		}
+	}
+	if first < 0 {
+		at := clamp(l.at, len(l.rows))
+		return at, at
+	}
+	return first, last
 }
 
 // draw paints the lines from start on in area, with the inset below the focused row, and
@@ -277,4 +305,81 @@ func (p *Page) settleHub(r render.Rect, t domain.Record, groups hubGroups, s pag
 	}
 	list := p.buildHubList(t.ID, lay.w, lay.avail, groups, render.Palette{}, s)
 	p.hubScrolls[p.scrollKey(t.ID)] = list.scroll(p.hubScrolls[p.scrollKey(t.ID)], lay.avail)
+}
+
+// hubViewRange computes the inclusive [firstRow, lastRow] in the active page's sectionRows
+// whose lines intersect the visible line window of the Hub list.
+func (p *Page) hubViewRange(t domain.Record, groups hubGroups, n int, s page.Snapshot) (int, int) {
+	if n <= 0 {
+		return 0, 0
+	}
+	r := p.hubRect
+	if r.W < 6 || r.H < 3 {
+		w, h, _ := s.MainSize()
+		if w >= 88 && h >= 7 {
+			left := max(36, w*42/100)
+			r = render.Rect{X: left, Y: 1, W: w - left, H: max(1, h-1)}
+		}
+	}
+	open, _, _, _ := p.activeSectionPager(t.ID, groups, s)
+	bottomPages := open.count()
+	if p.hubTab != threadTab && artifactsByKind(s) && p.jumping == "" {
+		bottomPages = 1
+	}
+	lay, ok := p.hubMetrics(r, t, bottomPages, s)
+	if !ok {
+		return 0, n - 1
+	}
+	hl := p.buildHubList(t.ID, lay.w, lay.avail, groups, render.Palette{}, s)
+	start := hl.scroll(p.hubScrolls[p.scrollKey(t.ID)], lay.avail)
+	return hl.viewRange(start, lay.avail)
+}
+
+func (p *Page) jumpRoot(delta int, s page.Snapshot) {
+	if !p.modal && p.hubFocused(s) {
+		tk, ok := p.hubTask(s)
+		if !ok {
+			return
+		}
+		sections := p.sections(tk.ID, p.index.of(s)[tk.ID], s)
+		rows := sectionRows(sections)
+		if len(rows) == 0 {
+			return
+		}
+		isRoot := make([]bool, len(rows))
+		offset := 0
+		for _, sec := range sections {
+			if len(sec.rows) == 0 {
+				continue
+			}
+			if sec.group == 0 {
+				depths := laneDepths(sec.rows)
+				for i, rec := range sec.rows {
+					if depths[rec.ID] == 0 {
+						isRoot[offset+i] = true
+					}
+				}
+			} else {
+				isRoot[offset] = true
+			}
+			offset += len(sec.rows)
+		}
+		cur := clamp(p.hubIdx, len(rows))
+		next := list.JumpRootIndex(cur, len(rows), delta, func(i int) bool {
+			return isRoot[i]
+		})
+		p.focusHubRow(next)
+		p.followHubRow(rows, s)
+		return
+	}
+	fv := p.foldView(s)
+	rows := fv.rows()
+	if len(rows) == 0 {
+		return
+	}
+	cur := p.b.at(len(rows))
+	next := list.JumpRootIndex(cur, len(rows), delta, func(i int) bool {
+		return fv.parent(rows[i].ID) == ""
+	})
+	p.b.selectAt(next, len(rows))
 }

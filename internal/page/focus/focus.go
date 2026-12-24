@@ -30,7 +30,14 @@ func Specs() (full, preview page.Spec) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	all := items(p.filter, s)
 	at := p.cursor.At(len(all))
-	f := page.Facts{Cursor: page.Cursor{At: at, Size: len(all), Chrome: 8, RowHeight: 1, InHistory: true}, Insets: true}
+	vt, vb := p.cursor.ViewRange(len(all))
+	f := page.Facts{
+		Cursor: page.Cursor{
+			At: at, Size: len(all), Chrome: 8, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
+		},
+		Insets: true,
+	}
 	if len(all) > 0 {
 		f.Focused, f.HasFocused = all[at].record, true
 		f.Extra = map[string]string{"focused": "true"}
@@ -42,6 +49,14 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Select:
 		p.cursor.Select(in.Index, len(items(p.filter, s)))
+	case page.JumpRoot:
+		all := items(p.filter, s)
+		if len(all) > 0 {
+			next := list.JumpRootIndex(p.cursor.At(len(all)), len(all), in.Delta, func(i int) bool {
+				return i == 0 || all[i].section != all[i-1].section
+			})
+			p.cursor.Select(next, len(all))
+		}
 	case page.Show:
 		all := items(p.filter, s)
 		if i := slices.IndexFunc(all, func(it item) bool { return it.record.Ref() == in.Record.Ref() }); i >= 0 {

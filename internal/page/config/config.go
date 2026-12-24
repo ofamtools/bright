@@ -14,6 +14,8 @@ import (
 type Page struct {
 	tab    int
 	rows   list.List
+	lastW  int
+	lastH  int
 	search *searchbox.Box
 }
 
@@ -51,7 +53,14 @@ func Tab(index int) page.Command { return page.Command{Name: "tab", N: index} }
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	rows := p.records(s)
 	at := p.rows.At(len(rows))
-	f := page.Facts{Search: p.search.Facts(), Cursor: page.Cursor{At: at, Size: len(rows), Chrome: 5, RowHeight: 1}}
+	vt, vb := p.rows.ViewRange(len(rows))
+	f := page.Facts{
+		Search: p.search.Facts(),
+		Cursor: page.Cursor{
+			At: at, Size: len(rows), Chrome: 5, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true,
+		},
+	}
 	if len(rows) > 0 {
 		f.Focused, f.HasFocused = rows[at], true
 	}
@@ -70,7 +79,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 		}
 	case page.Select:
-		p.rows.Select(in.Index, len(p.records(s)))
+		rows := p.records(s)
+		p.rows.Select(in.Index, len(rows))
+		if fits(p.lastW, p.lastH) {
+			p.rows.Settle(len(rows), max(1, p.lastH-rowsTop-1))
+		}
 	case page.Column:
 		p.show(p.tab + in.Step)
 	case page.Search:
@@ -78,6 +91,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.rows.Reset()
 		}
 	case page.Settle:
+		p.lastW, p.lastH = in.W, in.H
 		if fits(in.W, in.H) {
 			p.rows.Settle(len(p.records(s)), max(1, in.H-rowsTop-1))
 		}

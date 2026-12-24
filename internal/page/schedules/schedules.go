@@ -15,7 +15,10 @@ import (
 	"bright/internal/vt"
 )
 
-type Page struct{ cursor list.List }
+type Page struct {
+	cursor       list.List
+	lastW, lastH int
+}
 
 // Spec registers the page.
 func Spec() page.Spec {
@@ -41,10 +44,37 @@ func rows(s page.Snapshot) []domain.Record {
 	return out
 }
 
+func rowHeight(all []domain.Record, row int, first bool) int {
+	if first {
+		return 3 // section title + rule + row
+	}
+	if row > 0 && all[row].Kind != all[row-1].Kind {
+		return 4 // blank spacer + section title + rule + row
+	}
+	return 1
+}
+
+func (p *Page) settle(s page.Snapshot) {
+	if p.lastW < 24 || p.lastH < 10 {
+		return
+	}
+	all := rows(s)
+	avail := max(1, p.lastH-6)
+	p.cursor.SettleHeights(len(all), avail, func(row int, first bool) int {
+		return rowHeight(all, row, first)
+	})
+}
+
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	all := rows(s)
 	at := p.cursor.At(len(all))
-	f := page.Facts{Cursor: page.Cursor{At: at, Size: len(all), Chrome: 8, RowHeight: 1, InHistory: true}}
+	vt, vb := p.cursor.ViewRange(len(all))
+	f := page.Facts{
+		Cursor: page.Cursor{
+			At: at, Size: len(all), Chrome: 8, RowHeight: 1,
+			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
+		},
+	}
 	if len(all) > 0 {
 		f.Focused, f.HasFocused = all[at], true
 	}
@@ -55,6 +85,18 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Select:
 		p.cursor.Select(in.Index, len(rows(s)))
+		p.settle(s)
+	case page.JumpRoot:
+		all := rows(s)
+		cur := p.cursor.At(len(all))
+		next := list.JumpRootIndex(cur, len(all), in.Delta, func(i int) bool {
+			return i == 0 || all[i].Kind != all[i-1].Kind
+		})
+		p.cursor.Select(next, len(all))
+		p.settle(s)
+	case page.Settle:
+		p.lastW, p.lastH = in.W, in.H
+		p.settle(s)
 	case page.Command: // "edit"
 		return []page.Effect{page.Form{Record: p.Facts(s).Focused}}
 	}
@@ -97,12 +139,26 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		c.Screen.DrawText(padX, y+1, contentW, "No schedules or background jobs running. Press n to create a schedule.", pal.Muted, pal.Bg, vt.AttrItalic)
 		return
 	}
-	cur := p.cursor.At(len(all))
+	view := p.cursor
+	if p.lastH == 0 {
+		view.SettleHeights(len(all), max(1, r.H-6), func(row int, first bool) int {
+			return rowHeight(all, row, first)
+		})
+	}
+	cur := view.At(len(all))
+	start := view.Top()
+	bottom := r.Y + r.H - 2
 	lastKind := ""
-	for i, rec := range all {
-		if y >= r.Y+r.H-2 {
+	rendered := 0
+	for i := start; i < len(all); i++ {
+		rec := all[i]
+		if i > start && y+rowHeight(all, i, false) > bottom {
 			break
 		}
+		if y >= bottom {
+			break
+		}
+		rendered++
 		if rec.Kind != lastKind {
 			if lastKind != "" {
 				y++
@@ -164,4 +220,5 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		c.Screen.DrawTruncated(padX+33, y, max(10, contentW-34), detail, pal.TextDim, bg, 0)
 		y++
 	}
+	c.Screen.DrawScrollBadge(padX+contentW, r.Y+1, start, rendered, len(all), pal, pal.Bg)
 }

@@ -216,3 +216,75 @@ func expect(t *testing.T, got []page.Effect, want ...page.Effect) {
 		t.Errorf("effects %+v, want %+v", got, want)
 	}
 }
+
+func TestFocusViewportAndJumpRootSections(t *testing.T) {
+	s := sample()
+	p, _ := views()
+	// Items in showAll:
+	// 0..2: STATUS UPDATES · p (unread, read, z-task)
+	// 3: RUNNING SERVICES (svc)
+	// 4: NEEDS YOUR INPUT (q)
+	// 5..8: RECENT TASKS (t1..t4)
+	// 9..10: LIVE PANES (saved, new)
+	// 11: LINKS (l)
+	p.Do(page.Select{Index: 11}, s)
+	p.Do(page.Settle{W: 80, H: 18}, s)
+	f := p.Facts(s)
+	if !f.Cursor.HasViewport || f.Cursor.ViewTop <= 0 || f.Cursor.ViewBottom != 11 || f.Cursor.ViewTop > f.Cursor.At {
+		t.Fatalf("scrolled focus viewport = (%d..%d at=%d has=%v)", f.Cursor.ViewTop, f.Cursor.ViewBottom, f.Cursor.At, f.Cursor.HasViewport)
+	}
+
+	// JumpRoot across sections: 0 -> 3 -> 4 -> 5 -> 9 -> 11 (clamps).
+	p.Do(page.Select{Index: 0}, s)
+	for _, want := range []int{3, 4, 5, 9, 11, 11} {
+		p.Do(page.JumpRoot{Delta: 1}, s)
+		if got := p.Facts(s).Cursor.At; got != want {
+			t.Fatalf("} landed at %d, want %d", got, want)
+		}
+	}
+	// From mid-section (row 7 = t3), { lands on section start 5 (t1), then 2{ lands on 3 (svc).
+	p.Do(page.Select{Index: 7}, s)
+	p.Do(page.JumpRoot{Delta: -1}, s)
+	if got := p.Facts(s).Cursor.At; got != 5 {
+		t.Fatalf("{ from row 7 = %d, want 5", got)
+	}
+	p.Do(page.JumpRoot{Delta: -2}, s)
+	if got := p.Facts(s).Cursor.At; got != 3 {
+		t.Fatalf("2{ from row 5 = %d, want 3", got)
+	}
+	// Clamp at start.
+	p.Do(page.JumpRoot{Delta: -5}, s)
+	if got := p.Facts(s).Cursor.At; got != 0 {
+		t.Fatalf("5{ = %d, want 0", got)
+	}
+}
+
+func TestPreviewReadlineScrollAndDeleteKey(t *testing.T) {
+	_, previewSpec := Specs()
+	hasKey := func(name, when string, wantCmd string, wantN int) bool {
+		for _, k := range previewSpec.Keys {
+			c, ok := k.Intent.(page.Command)
+			if k.Name == name && k.When == when && ok && c.Name == wantCmd && c.N == wantN {
+				return true
+			}
+		}
+		return false
+	}
+	if !hasKey("ctrl+n", "", "scroll", 1) {
+		t.Fatal("previewKeys missing ctrl+n -> scroll +1")
+	}
+	if !hasKey("ctrl+p", "", "scroll", -1) {
+		t.Fatal("previewKeys missing ctrl+p -> scroll -1")
+	}
+	if !hasKey("d", "hasRecord", "delete", 0) {
+		t.Fatal("previewKeys missing d (When: hasRecord) -> delete")
+	}
+
+	s := sample()
+	v := previewSpec.New()
+	v.Do(page.Show{Record: rec("summary_report", "unread", nil)}, s)
+	if f := v.Facts(s); f.Extra["hasRecord"] != "true" {
+		t.Fatalf("preview Facts missing hasRecord=true: %+v", f.Extra)
+	}
+	expect(t, v.Do(page.Command{Name: "delete"}, s), page.Bound{Action: "record.delete"})
+}

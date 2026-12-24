@@ -185,9 +185,13 @@ type SearchBox struct {
 
 // Cursor describes the list that motions move through. Chrome is the number of lines
 // around the list, and RowHeight the lines per row, so the shell can size a page motion.
-// Columns is how many rows are side by side, if more than one.
+// Columns is how many rows are side by side, if more than one. ViewTop and ViewBottom
+// report the inclusive first and last row indices visible in the current viewport when
+// HasViewport is true.
 type Cursor struct {
 	At, Size, Chrome, RowHeight, Columns int
+	ViewTop, ViewBottom                  int
+	HasViewport                          bool
 	InHistory                            bool // going back or forward to the page restores At
 }
 

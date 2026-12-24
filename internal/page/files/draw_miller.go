@@ -75,7 +75,7 @@ func (p *Page) drawMillerActive(s *render.Screen, r render.Rect, pal render.Pale
 		return
 	}
 	idx := p.st.focusedIndex(items)
-	start := windowStart(idx, len(items), inner.H)
+	start := p.listStart(idx, len(items), inner.H)
 	for row := 0; row < inner.H && start+row < len(items); row++ {
 		it := items[start+row]
 		y := inner.Y + row
@@ -110,7 +110,7 @@ func (p *Page) drawTelescope(s *render.Screen, r render.Rect, pal render.Palette
 		s.DrawTruncated(inner.X+1, inner.Y+1, inner.W-2, "No matches — press esc to clear /", pal.Muted, pal.Bg, vt.AttrItalic)
 	} else {
 		idx := p.st.focusedIndex(items)
-		start := windowStart(idx, len(items), inner.H)
+		start := p.listStart(idx, len(items), inner.H)
 		for row := 0; row < inner.H && start+row < len(items); row++ {
 			it := items[start+row]
 			y := inner.Y + row

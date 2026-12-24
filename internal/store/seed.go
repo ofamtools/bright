@@ -2015,10 +2015,17 @@ func defaultSettings() map[string]map[string]any {
 		},
 		"ui.data_tree_default": {
 			"title":       "Default Hierarchical Nouns to Tree View",
+			"value":       false,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Default any noun with a parent property (such as lane or task) to Tree view on the Data page instead of Table view (press f to cycle Table/Tree).",
+		},
+		"ui.readline_wrap": {
+			"title":       "Wrap Readline List Navigation",
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "ui",
-			"description": "Default any noun with a parent property (such as lane or task) to Tree view on the Data page (press f to cycle Tree/Table).",
+			"description": "Wrap ctrl+n/ctrl+p around top/bottom of lists, pickers, and panes",
 		},
 	}
 }
