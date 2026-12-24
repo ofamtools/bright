@@ -6,27 +6,44 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
 
-// Draw paints the prototype switcher header, shared state breadcrumb, active
-// prototype body, and hint footer.
-func (p *Page) Draw(c page.Canvas, _ page.Snapshot) {
+// Draw paints the view switcher header (plus active scope chip), shared state
+// breadcrumb, active view body, and hint footer — framed inside a modal box
+// when running as the File Picker modal.
+func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
 	if r.W < 30 || r.H < 10 {
 		c.Screen.DrawTruncated(r.X+1, r.Y+1, max(1, r.W-2), "Make terminal larger for Files", pal.Muted, pal.Bg, 0)
 		return
 	}
-	y := r.Y
-	p.drawProtoBar(c.Screen, render.Rect{X: r.X, Y: y, W: r.W, H: 1}, pal)
+	inner := r
+	if p.modal {
+		borderCol := pal.Accent
+		if c.Live {
+			borderCol = pal.Focus
+		}
+		c.Screen.DrawBox(r, borderCol, pal.Surface, true)
+		inner = render.Rect{X: r.X + 1, Y: r.Y + 1, W: max(1, r.W-2), H: max(1, r.H-2)}
+	}
+
+	sc, hasScope := page.ActiveScope(s)
+	if hasScope && sc.IsEmpty() {
+		hasScope = false
+	}
+
+	y := inner.Y
+	p.drawProtoBar(c.Screen, render.Rect{X: inner.X, Y: y, W: inner.W, H: 1}, pal, sc, hasScope)
 	y++
-	p.drawStateBar(c.Screen, render.Rect{X: r.X, Y: y, W: r.W, H: 1}, pal)
+	p.drawStateBar(c.Screen, render.Rect{X: inner.X, Y: y, W: inner.W, H: 1}, pal, hasScope)
 	y++
 
-	footerY := r.Y + r.H - 1
-	body := render.Rect{X: r.X, Y: y, W: r.W, H: max(1, footerY-y)}
+	footerY := inner.Y + inner.H - 1
+	body := render.Rect{X: inner.X, Y: y, W: inner.W, H: max(1, footerY-y)}
 
 	items := p.items()
 	switch p.protoIdx {
@@ -42,17 +59,39 @@ func (p *Page) Draw(c page.Canvas, _ page.Snapshot) {
 		p.drawGrid(c.Screen, body, pal, c.Live, items)
 	}
 
-	p.drawFooter(c.Screen, render.Rect{X: r.X, Y: footerY, W: r.W, H: 1}, pal)
+	p.drawFooter(c.Screen, render.Rect{X: inner.X, Y: footerY, W: inner.W, H: 1}, pal)
 }
 
-func (p *Page) drawProtoBar(s *render.Screen, r render.Rect, pal render.Palette) {
+func (p *Page) drawProtoBar(s *render.Screen, r render.Rect, pal render.Palette, sc domain.ScopeSpec, hasScope bool) {
 	s.FillRect(r, ' ', pal.Text, pal.Surface, 0)
 	end := r.X + r.W - 1
-	x := r.X + 2
-	x = s.DrawText(x, r.Y, end-x, "tab/v prototype ", pal.Muted, pal.Surface, 0)
+	x := r.X + 1
+	if !p.modal {
+		x = r.X + 2
+	}
+
+	if p.modal {
+		x = s.DrawBadge(x, r.Y, end, "FILE PICKER", pal.Bg, pal.Cyan, true) + 1
+	} else {
+		x = s.DrawText(x, r.Y, end-x, "tab/v view ", pal.Muted, pal.Surface, 0)
+	}
+
+	// Reserve space for the active Scope chip on the right so it never clips off.
+	scopeChip := ""
+	scopeChipW := 0
+	if hasScope {
+		scopeChip = sc.Icon + " " + render.Truncate(sc.Title, 16)
+		scopeChipW = len([]rune(scopeChip)) + 3
+	}
+	tabsEnd := end
+	if scopeChipW > 0 && end-x > scopeChipW+16 {
+		tabsEnd = end - scopeChipW
+	}
+
+	compactTabs := r.W < 105 || p.modal
 	for i, m := range prototypes {
 		label := fmt.Sprintf(" [%s] %s ", m.num, m.name)
-		if r.W < 105 {
+		if compactTabs {
 			label = fmt.Sprintf(" %s:%s ", m.num, shortProtoName(m.id))
 		}
 		fg, bg := pal.Muted, pal.Surface
@@ -60,36 +99,49 @@ func (p *Page) drawProtoBar(s *render.Screen, r render.Rect, pal render.Palette)
 		if i == p.protoIdx {
 			fg, bg, attr = pal.Bg, pal.Accent, vt.AttrBold
 		}
-		if x >= end {
+		if x >= tabsEnd {
 			break
 		}
-		x = s.DrawTruncated(x, r.Y, end-x, label, fg, bg, attr) + 1
+		x = s.DrawTruncated(x, r.Y, tabsEnd-x, label, fg, bg, attr) + 1
 	}
-	if x+10 < end {
-		s.DrawTruncated(x+1, r.Y, end-(x+1), "· "+prototypes[p.protoIdx].blurb, pal.TextDim, pal.Surface, vt.AttrItalic)
+	if !p.modal && x+10 < tabsEnd {
+		s.DrawTruncated(x+1, r.Y, tabsEnd-(x+1), "· "+prototypes[p.protoIdx].blurb, pal.TextDim, pal.Surface, vt.AttrItalic)
+	}
+	if hasScope && scopeChip != "" && end-scopeChipW >= r.X+2 {
+		scopeCol := scopeBadgeColor(sc, pal)
+		s.DrawBadge(end-scopeChipW+1, r.Y, end, scopeChip, pal.Bg, scopeCol, true)
 	}
 }
 
-func (p *Page) drawStateBar(s *render.Screen, r render.Rect, pal render.Palette) {
+func (p *Page) drawStateBar(s *render.Screen, r render.Rect, pal render.Palette, hasScope bool) {
 	s.FillRect(r, ' ', pal.Text, pal.Bg, 0)
 	end := r.X + r.W - 2
 	x := r.X + 2
+	if p.modal {
+		x = r.X + 1
+		end = r.X + r.W - 1
+	}
 
 	dirText := shortPath(p.st.currentDir(), p.st.home())
 	x = s.DrawTruncated(x, r.Y, max(10, end-x-36), "▸ "+dirText, pal.Cyan, pal.Bg, vt.AttrBold) + 2
 
-	if q := p.search.Text(); q != "" && x < end {
+	if q := p.st.searchText(); q != "" && x < end {
 		x = s.DrawBadge(x, r.Y, end, "/"+q, pal.Bg, pal.Amber, true) + 1
+	} else if p.modal && p.searching && x < end {
+		x = s.DrawBadge(x, r.Y, end, "/_", pal.Bg, pal.Amber, true) + 1
 	}
 	if n := p.st.markedCount(); n > 0 && x < end {
 		x = s.DrawBadge(x, r.Y, end, fmt.Sprintf("✓ %d marked", n), pal.Bg, pal.Emerald, true) + 1
 	}
-	meta := fmt.Sprintf("sort:%s", p.st.sortOrder().label())
+	meta := fmt.Sprintf("view:%s · sort:%s", shortProtoName(prototypes[p.protoIdx].id), p.st.sortOrder().label())
 	if p.st.showingHidden() {
 		meta += " · hidden:on"
 	}
 	if p.protoIdx == protoTelescope && p.st.isRecursive() {
 		meta += " · deep:on"
+	}
+	if hasScope && len(p.st.scopeRootsList()) > 0 {
+		meta += " · S:scope root"
 	}
 	if x < end {
 		s.DrawTruncated(x, r.Y, end-x, meta, pal.Muted, pal.Bg, 0)
@@ -98,16 +150,33 @@ func (p *Page) drawStateBar(s *render.Screen, r render.Rect, pal render.Palette)
 
 func (p *Page) drawFooter(s *render.Screen, r render.Rect, pal render.Palette) {
 	s.FillRect(r, ' ', pal.Text, pal.Surface, 0)
-	hints := []struct{ k, l string }{
-		{"tab/v/1-5", "switch prototype"},
-		{"j/k", "move"},
-		{"h/l", "parent/open"},
-		{"space", "mark"},
-		{"/", "filter"},
-		{"s", "sort"},
-		{".", "hidden"},
-		{"J/K", "scroll preview"},
-		{"~/-", "home/prev"},
+	var hints []struct{ k, l string }
+	if p.modal {
+		hints = []struct{ k, l string }{
+			{"enter", "pick/open"},
+			{"tab/v/1-5", "view"},
+			{"j/k", "move"},
+			{"h/l", "parent/dir"},
+			{"space", "mark"},
+			{"/", "filter"},
+			{"o", "full page"},
+			{"esc/q", "close"},
+		}
+	} else {
+		hints = []struct{ k, l string }{
+			{"tab/v/1-5", "switch view"},
+			{"j/k", "move"},
+			{"h/l", "parent/open"},
+			{"space", "mark"},
+			{"/", "filter"},
+			{"s", "sort"},
+			{".", "hidden"},
+			{"J/K", "scroll preview"},
+			{"~/-", "home/prev"},
+		}
+	}
+	if len(p.st.scopeRootsList()) > 0 {
+		hints = append(hints, struct{ k, l string }{"S", "scope root"})
 	}
 	if p.protoIdx == protoTelescope {
 		hints = append(hints, struct{ k, l string }{"R", "recursive"})
@@ -116,6 +185,9 @@ func (p *Page) drawFooter(s *render.Screen, r render.Rect, pal render.Palette) {
 		hints = append(hints, struct{ k, l string }{"c", "clear marks"})
 	}
 	x, end := r.X+2, r.X+r.W-2
+	if p.modal {
+		x, end = r.X+1, r.X+r.W-1
+	}
 	for _, h := range hints {
 		if x >= end {
 			break

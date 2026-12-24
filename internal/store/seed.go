@@ -278,6 +278,11 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		return err
 	}
 
+	// Default starter provider_usage rows and opt-in disabled integration templates
+	if err := seedDefaultProviderUsageAndIntegrations(ctx, s); err != nil {
+		return err
+	}
+
 	// Default first-class universal tags (including queue:* tags for multi-queue unloading)
 	if err := seedDefaultTags(ctx, s); err != nil {
 		return err
@@ -1844,6 +1849,55 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "seeded", Type: domain.PropString, Description: "The mark of the built-in content this record was last seeded with."},
 			},
 		},
+		{
+			Kind:        "provider_usage",
+			LabelProp:   "title",
+			Plural:      "Provider Usage",
+			Icon:        "◔",
+			Color:       "cyan",
+			Description: "Live local AI provider quota, token, cost, and session usage tracking across Google, Anthropic, and OpenAI.",
+			MinorMode:   "minor.provider_usage",
+			Columns:     []string{"title", "provider", "status", "dailyUsedPct", "weeklyUsedPct", "sessionUsedPct", "tokensUsed"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "provider", Type: domain.PropEnum, Options: []string{"google", "anthropic", "openai"}, Default: "google"},
+				{Name: "accountLabel", Type: domain.PropString},
+				{Name: "plan", Type: domain.PropString},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"ok", "warning", "exhausted", "unknown"}, Default: "unknown"},
+				{Name: "dailyUsedPct", Type: domain.PropInt, Default: 0},
+				{Name: "weeklyUsedPct", Type: domain.PropInt, Default: 0},
+				{Name: "sessionUsedPct", Type: domain.PropInt, Default: 0},
+				{Name: "tokensUsed", Type: domain.PropInt, Default: 0},
+				{Name: "costUsd", Type: domain.PropString},
+				{Name: "resetAt", Type: domain.PropDateTime},
+				{Name: "source", Type: domain.PropString},
+				{Name: "checkedAt", Type: domain.PropDateTime},
+				{Name: "notes", Type: domain.PropText},
+			},
+		},
+		{
+			Kind:        "integration",
+			LabelProp:   "title",
+			Plural:      "Integrations",
+			Icon:        "⇄",
+			Color:       "violet",
+			Description: "Opt-in external service integrations (Runlayer, Slack, GitHub, Webhooks) referencing env vars with zero raw secrets stored.",
+			MinorMode:   "minor.integration",
+			Columns:     []string{"title", "provider", "enabled", "status", "authKind", "envVar"},
+			Properties: []domain.PropertySpec{
+				{Name: "title", Type: domain.PropString},
+				{Name: "provider", Type: domain.PropEnum, Options: []string{"runlayer", "slack", "github", "webhook", "custom"}, Default: "custom"},
+				{Name: "enabled", Type: domain.PropBool, Default: false},
+				{Name: "endpoint", Type: domain.PropURL},
+				{Name: "authKind", Type: domain.PropEnum, Options: []string{"env", "oauth", "mcp", "token"}, Default: "env"},
+				{Name: "envVar", Type: domain.PropString},
+				{Name: "channelOrScope", Type: domain.PropString},
+				{Name: "syncIntervalSec", Type: domain.PropInt, Default: 300},
+				{Name: "lastSyncAt", Type: domain.PropDateTime},
+				{Name: "status", Type: domain.PropEnum, Options: []string{"configured", "disconnected", "error", "disabled"}, Default: "disabled"},
+				{Name: "notes", Type: domain.PropText},
+			},
+		},
 	}
 }
 
@@ -2118,6 +2172,20 @@ func defaultMinorModes() map[string]map[string]any {
 			"enabled":     true,
 			"priority":    68,
 			"description": "Opt-in property-transition rules that execute catalog actions on property changes.",
+		},
+		"minor.provider_usage": {
+			"title":       "Provider Usage Mode",
+			"targetKind":  "provider_usage",
+			"enabled":     true,
+			"priority":    68,
+			"description": "Refresh and inspect local quota and token usage across Google, Anthropic, and OpenAI.",
+		},
+		"minor.integration": {
+			"title":       "Integration Mode",
+			"targetKind":  "integration",
+			"enabled":     true,
+			"priority":    68,
+			"description": "Verify and manage opt-in external service integrations (Runlayer, Slack, GitHub, Webhooks).",
 		},
 	}
 }
@@ -2868,6 +2936,36 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Render terminal copy mode inline inside the pane viewport while preserving ANSI/VT colors.",
 		},
+		"usage.providers_enabled": {
+			"title":       "Tracked Usage Providers",
+			"value":       "google,anthropic,openai",
+			"valueType":   "string",
+			"category":    "agents",
+			"description": "Comma-separated AI providers tracked by usage.refresh.",
+		},
+		"ui.files_page_default_view": {
+			"title":       "Files Page Default View",
+			"value":       "tree",
+			"valueType":   "enum",
+			"options":     []string{"tree", "miller", "telescope", "commander", "grid"},
+			"category":    "ui",
+			"description": "Default view layout when opening the Files page (g f).",
+		},
+		"ui.files_modal_default_view": {
+			"title":       "File Picker Modal Default View",
+			"value":       "commander",
+			"valueType":   "enum",
+			"options":     []string{"commander", "telescope", "miller", "tree", "grid"},
+			"category":    "ui",
+			"description": "Default view layout when opening the File Picker modal.",
+		},
+		"ui.prototypes_rich_theme": {
+			"title":       "Prototypes Rich Theme",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Enable tasteful color accents, breathing whitespace, and switchable template navigation on the Prototypes showcase.",
+		},
 	}
 }
 
@@ -2933,6 +3031,120 @@ func seedDefaultRules(ctx context.Context, s *Store) error {
 	}
 	for _, r := range rules {
 		if err := ensure(ctx, s, "rule", r.id, r.props); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func seedDefaultProviderUsageAndIntegrations(ctx context.Context, s *Store) error {
+	usages := []struct {
+		id    string
+		props map[string]any
+	}{
+		{
+			id: "usage-google",
+			props: map[string]any{
+				"title":          domain.ProviderDisplayTitle(domain.ProviderGoogle),
+				"provider":       domain.ProviderGoogle,
+				"accountLabel":   "",
+				"plan":           "",
+				"status":         domain.UsageStatusUnknown,
+				"dailyUsedPct":   0,
+				"weeklyUsedPct":  0,
+				"sessionUsedPct": 0,
+				"tokensUsed":     0,
+				"costUsd":        0,
+				"resetAt":        "",
+				"source":         "uninitialized",
+				"checkedAt":      "",
+				"notes":          "Run usage.refresh to inspect local Antigravity / Gemini quota & Bright activity.",
+			},
+		},
+		{
+			id: "usage-anthropic",
+			props: map[string]any{
+				"title":          domain.ProviderDisplayTitle(domain.ProviderAnthropic),
+				"provider":       domain.ProviderAnthropic,
+				"accountLabel":   "",
+				"plan":           "",
+				"status":         domain.UsageStatusUnknown,
+				"dailyUsedPct":   0,
+				"weeklyUsedPct":  0,
+				"sessionUsedPct": 0,
+				"tokensUsed":     0,
+				"costUsd":        0,
+				"resetAt":        "",
+				"source":         "uninitialized",
+				"checkedAt":      "",
+				"notes":          "Run usage.refresh to inspect local ~/.claude stats & Bright activity.",
+			},
+		},
+		{
+			id: "usage-openai",
+			props: map[string]any{
+				"title":          domain.ProviderDisplayTitle(domain.ProviderOpenAI),
+				"provider":       domain.ProviderOpenAI,
+				"accountLabel":   "",
+				"plan":           "",
+				"status":         domain.UsageStatusUnknown,
+				"dailyUsedPct":   0,
+				"weeklyUsedPct":  0,
+				"sessionUsedPct": 0,
+				"tokensUsed":     0,
+				"costUsd":        0,
+				"resetAt":        "",
+				"source":         "uninitialized",
+				"checkedAt":      "",
+				"notes":          "Run usage.refresh to inspect local ~/.codex session rate limits & Bright activity.",
+			},
+		},
+	}
+	for _, u := range usages {
+		if err := ensure(ctx, s, "provider_usage", u.id, u.props); err != nil {
+			return err
+		}
+	}
+
+	integrations := []struct {
+		id    string
+		props map[string]any
+	}{
+		{
+			id: "int-runlayer",
+			props: map[string]any{
+				"title":           "Runlayer",
+				"provider":        "runlayer",
+				"enabled":         false,
+				"endpoint":        "",
+				"authKind":        "env",
+				"envVar":          "RUNLAYER_API_KEY",
+				"channelOrScope":  "",
+				"syncIntervalSec": 300,
+				"lastSyncAt":      "",
+				"status":          domain.IntegrationStatusDisabled,
+				"notes":           "Opt-in Runlayer integration template. Set RUNLAYER_API_KEY in your environment and toggle enabled=true.",
+			},
+		},
+		{
+			id: "int-slack",
+			props: map[string]any{
+				"title":           "Slack",
+				"provider":        "slack",
+				"enabled":         false,
+				"endpoint":        "",
+				"authKind":        "env",
+				"envVar":          "SLACK_BOT_TOKEN",
+				"channelOrScope":  "",
+				"syncIntervalSec": 300,
+				"lastSyncAt":      "",
+				"status":          domain.IntegrationStatusDisabled,
+				"notes":           "Opt-in Slack integration template. Set SLACK_BOT_TOKEN in your environment, set channelOrScope, and toggle enabled=true.",
+			},
+		},
+	}
+	for _, item := range integrations {
+		if err := ensure(ctx, s, "integration", item.id, item.props); err != nil {
 			return err
 		}
 	}

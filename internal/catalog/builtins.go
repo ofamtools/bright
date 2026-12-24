@@ -2082,5 +2082,37 @@ func BuiltinActions() []ActionSpec {
 				{Name: "text", Type: "string", Description: "Literal text characters to type verbatim into the running bright TUI"},
 			},
 		},
+
+		// --- Provider Usage & External Integrations ---
+		{
+			ID: "usage.refresh", Noun: "usage", Verb: "refresh",
+			Title: "Refresh provider usage", ShortLabel: "refresh usage",
+			Description: "Collect local read-only session/quota metrics and Bright activity for Google, Anthropic, and OpenAI and update provider_usage records.",
+			Tier:        "mid", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "provider", Type: "string", Enum: []string{"google", "anthropic", "openai"}, Description: "Optional single provider to refresh (defaults to all enabled providers)"},
+				{Name: "homeDir", Type: "string", Description: "Optional override for local home directory when reading CLI session logs"},
+			},
+		},
+		{
+			ID: "usage.summary", Noun: "usage", Verb: "summary",
+			Title: "Provider usage summary", ShortLabel: "usage summary",
+			Description: "Return the current usage breakdown across Google, Anthropic, and OpenAI with warning and exhausted highlights.",
+			Tier:        "atomic", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "provider", Type: "string", Enum: []string{"google", "anthropic", "openai"}, Description: "Optional filter for a single provider"},
+				{Name: "refresh", Type: "bool", Default: false, Description: "Refresh local usage collectors before building the summary"},
+			},
+		},
+		{
+			ID: "integration.check", Noun: "integration", Verb: "check",
+			Title: "Check integrations", ShortLabel: "check integrations",
+			Description: "Verify configured external integrations (env var presence without printing values, endpoint/MCP readiness) and update status and lastSyncAt.",
+			Tier:        "mid", Mode: "normal",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "integration", Description: "Optional single integration record ID to check (omit to check all)"},
+				{Name: "provider", Type: "string", Enum: []string{"runlayer", "slack", "github", "webhook", "custom"}, Description: "Optional filter by integration provider"},
+			},
+		},
 	}
 }

@@ -118,6 +118,8 @@ func newPrototypeShelf(set proto.Set) *prototypeShelf {
 
 func (sh *prototypeShelf) heading() (title, thesis string) { return sh.title, sh.thesis }
 
+func (sh *prototypeShelf) count() int { return len(sh.slots) }
+
 func (sh *prototypeShelf) visible(filter string) []*prototypeSlot {
 	needle := strings.ToLower(strings.TrimSpace(filter))
 	if needle == "" {
@@ -168,9 +170,23 @@ func newPrototypesPage(sets []proto.Set) *prototypesPage {
 	return &prototypesPage{sets: sets, shelves: map[string]*prototypeShelf{}, search: textedit.New("")}
 }
 
+const filePickerSkillID = "file-picker"
+
+func prototypeSkills() []proto.Skill {
+	skills := append([]proto.Skill(nil), proto.Skills()...)
+	for _, s := range skills {
+		if s.ID == filePickerSkillID {
+			return skills
+		}
+	}
+	return append(skills, proto.Skill{ID: filePickerSkillID, Label: "File Picker"})
+}
+
 // shelf returns the open tab, or nil when that model has not built this skill.
 func (p *prototypesPage) shelf() *prototypeShelf {
-	model, skill := proto.Models()[p.modelIdx].ID, proto.Skills()[p.skillIdx].ID
+	models := proto.Models()
+	skills := prototypeSkills()
+	model, skill := models[p.modelIdx].ID, skills[p.skillIdx].ID
 	key := model + "/" + skill
 	if sh, ok := p.shelves[key]; ok {
 		return sh
@@ -181,7 +197,35 @@ func (p *prototypesPage) shelf() *prototypeShelf {
 			return p.shelves[key]
 		}
 	}
+	if skill == filePickerSkillID {
+		p.shelves[key] = newPrototypeShelf(filePickerShowcaseSet(models[p.modelIdx]))
+		return p.shelves[key]
+	}
 	return nil
+}
+
+func (p *prototypesPage) setComponentCount(modelID, skillID string) int {
+	key := modelID + "/" + skillID
+	if sh, ok := p.shelves[key]; ok {
+		return sh.count()
+	}
+	for _, set := range p.sets {
+		if set.ModelID == modelID && set.SkillID == skillID {
+			return len(set.New)
+		}
+	}
+	if skillID == filePickerSkillID {
+		return len(filePickerTemplateSpecs)
+	}
+	return 0
+}
+
+func (p *prototypesPage) modelComponentCount(modelID string) int {
+	total := 0
+	for _, sk := range prototypeSkills() {
+		total += p.setComponentCount(modelID, sk.ID)
+	}
+	return total
 }
 
 func (p *prototypesPage) rows() []*prototypeSlot {
@@ -217,7 +261,7 @@ func (p *prototypesPage) stepModel(step int) {
 }
 
 func (p *prototypesPage) stepSkill(step int) {
-	p.skillIdx = cycle(p.skillIdx, step, len(proto.Skills()))
+	p.skillIdx = cycle(p.skillIdx, step, len(prototypeSkills()))
 }
 
 // show opens a tab and component by id; empty ids keep the current choice.
@@ -229,7 +273,7 @@ func (p *prototypesPage) show(model, skill, kind string) error {
 		}
 	}
 	if skill != "" {
-		if s = slices.IndexFunc(proto.Skills(), func(v proto.Skill) bool { return v.ID == skill }); s < 0 {
+		if s = slices.IndexFunc(prototypeSkills(), func(v proto.Skill) bool { return v.ID == skill }); s < 0 {
 			return fmt.Errorf("unknown prototype skill %q", skill)
 		}
 	}
@@ -296,5 +340,255 @@ func (p *prototypesPage) tick(now time.Time) bool {
 
 // label names the open tab.
 func (p *prototypesPage) label() string {
-	return proto.Models()[p.modelIdx].Label + " · " + proto.Skills()[p.skillIdx].Label
+	return proto.Models()[p.modelIdx].Label + " · " + prototypeSkills()[p.skillIdx].Label
+}
+
+type filePickerTemplateSpec struct {
+	id    string
+	num   string
+	name  string
+	blurb string
+}
+
+var filePickerTemplateSpecs = [...]filePickerTemplateSpec{
+	{id: "miller", num: "1", name: "Miller Columns", blurb: "3-pane parent · active · live preview (Ranger/Yazi). Press g f for live disk files."},
+	{id: "telescope", num: "2", name: "Telescope Split", blurb: "Fuzzy prompt · ranked matches · tall live preview. Press g f for live disk files."},
+	{id: "tree", num: "3", name: "Tree + Inspector", blurb: "Expandable directory tree · metadata · preview. Press g f for live disk files."},
+	{id: "commander", num: "4", name: "Dual Commander", blurb: "Dense table · marked basket · quick-jump roots. Press g f for live disk files."},
+	{id: "grid", num: "5", name: "Spatial Grid", blurb: "2D card grid · visual scan · bottom preview strip. Press g f for live disk files."},
+}
+
+type showcaseFileItem struct {
+	name    string
+	dir     bool
+	size    string
+	summary string
+	preview string
+}
+
+var showcaseFiles = [...]showcaseFileItem{
+	{name: "cmd/", dir: true, size: "2 items", summary: "CLI entrypoints", preview: "cmd/bright/main.go — launches TUI and daemon CLI"},
+	{name: "internal/", dir: true, size: "14 pkgs", summary: "Core packages", preview: "app, page/files, proto, render, store, mux, vt"},
+	{name: "docs/", dir: true, size: "6 files", summary: "Design notes", preview: "page-packages-design.md — Page Snapshot/Do/Effect contract"},
+	{name: "pages_prototypes.go", dir: false, size: "3.4 KB", summary: "Showcase host", preview: "Hosts model tabs, skill tabs, and interactive live stage."},
+	{name: "README.md", dir: false, size: "4.1 KB", summary: "Project guide", preview: "# bright — terminal workspace & switchable prototypes"},
+	{name: "go.mod", dir: false, size: "0.9 KB", summary: "Go module", preview: "module bright — zero-CGO pure Go TUI workspace"},
+}
+
+func filePickerShowcaseSet(model proto.Model) proto.Set {
+	constructors := make([]func() proto.Component, 0, len(filePickerTemplateSpecs))
+	for i := range filePickerTemplateSpecs {
+		idx := i
+		constructors = append(constructors, func() proto.Component {
+			return newFilePickerShowcase(idx)
+		})
+	}
+	return proto.Set{
+		ModelID:    model.ID,
+		ModelLabel: model.Label,
+		SkillID:    filePickerSkillID,
+		SkillLabel: "File Picker",
+		Title:      "Switchable File Picker Templates",
+		Thesis:     "Five live-switchable file picker alternatives (Miller, Telescope, Tree, Commander, Grid) sharing cursor and marks — press g f for the live Files page.",
+		New:        constructors,
+	}
+}
+
+// filePickerShowcase is an in-memory interactive preview of the 5 switchable
+// File Picker templates. All state stays private; zero I/O or goroutines.
+type filePickerShowcase struct {
+	layoutIdx int
+	cursor    int
+	marked    map[int]bool
+}
+
+func newFilePickerShowcase(layoutIdx int) *filePickerShowcase {
+	return &filePickerShowcase{
+		layoutIdx: clampIdx(layoutIdx, len(filePickerTemplateSpecs)),
+		marked:    map[int]bool{},
+	}
+}
+
+func (f *filePickerShowcase) Title() string {
+	sp := filePickerTemplateSpecs[f.layoutIdx]
+	return sp.num + " · " + sp.name
+}
+
+func (f *filePickerShowcase) Blurb() string {
+	return filePickerTemplateSpecs[f.layoutIdx].blurb
+}
+
+func (f *filePickerShowcase) Kind() proto.Kind { return proto.KindList }
+
+func (f *filePickerShowcase) Hints() []proto.Hint {
+	return []proto.Hint{
+		{Key: "j/k", Label: "move"},
+		{Key: "space", Label: "mark"},
+		{Key: "tab/1-5", Label: "switch template"},
+	}
+}
+
+func (f *filePickerShowcase) Tick(time.Time) bool { return false }
+
+func (f *filePickerShowcase) Handle(k keymap.Key) bool {
+	switch k.Name {
+	case "j", "down":
+		f.cursor = cycle(f.cursor, 1, len(showcaseFiles))
+		return true
+	case "k", "up":
+		f.cursor = cycle(f.cursor, -1, len(showcaseFiles))
+		return true
+	case "space":
+		if f.marked[f.cursor] {
+			delete(f.marked, f.cursor)
+		} else {
+			f.marked[f.cursor] = true
+		}
+		return true
+	case "tab", "v":
+		f.layoutIdx = cycle(f.layoutIdx, 1, len(filePickerTemplateSpecs))
+		return true
+	case "shift+tab", "V":
+		f.layoutIdx = cycle(f.layoutIdx, -1, len(filePickerTemplateSpecs))
+		return true
+	case "1", "2", "3", "4", "5":
+		f.layoutIdx = int(k.Name[0] - '1')
+		return true
+	}
+	return false
+}
+
+func (f *filePickerShowcase) Draw(s *render.Screen, r render.Rect, pal render.Palette, live bool) {
+	if r.W <= 0 || r.H <= 0 {
+		return
+	}
+	s.FillRect(r, ' ', pal.Text, pal.Bg, 0)
+	sp := filePickerTemplateSpecs[f.layoutIdx]
+	selBG, selFG := pal.SurfaceHi, pal.Cyan
+	if live {
+		selBG, selFG = pal.FocusBg, pal.Focus
+	}
+
+	// Row 0: Switchable template strip (1..5) + live disk shortcut note.
+	y := r.Y
+	x := r.X
+	end := r.X + r.W
+	for i, t := range filePickerTemplateSpecs {
+		fg, bg := pal.Muted, pal.Surface
+		if i == f.layoutIdx {
+			fg, bg = pal.Bg, pal.Cyan
+			if live {
+				fg, bg = pal.Bg, pal.Focus
+			}
+		}
+		x = s.DrawTruncated(x, y, end-x, " "+t.num+":"+t.id+" ", fg, bg, vt.AttrBold) + 1
+		if x >= end {
+			break
+		}
+	}
+	y++
+	if y >= r.Y+r.H {
+		return
+	}
+	header := fmt.Sprintf("Layout: %s  ·  Marked: %d  ·  Open real Files page: g f", sp.name, len(f.marked))
+	s.DrawTruncated(r.X, y, r.W, header, pal.TextDim, pal.Bg, 0)
+	y++
+	if y >= r.Y+r.H {
+		return
+	}
+	s.DrawHLine(r.X, y, r.W, pal.Border, pal.Bg)
+	y++
+	if y >= r.Y+r.H {
+		return
+	}
+
+	body := render.Rect{X: r.X, Y: y, W: r.W, H: r.Y + r.H - y}
+	if body.H <= 0 || body.W <= 0 {
+		return
+	}
+
+	if f.layoutIdx == 4 && body.W >= 36 && body.H >= 4 {
+		f.drawGrid(s, body, pal, selFG, selBG)
+		return
+	}
+
+	listW := body.W
+	previewW := 0
+	if body.W >= 44 {
+		listW = max(20, body.W*52/100)
+		previewW = body.W - listW - 1
+	}
+
+	for i, item := range showcaseFiles {
+		rowY := body.Y + i
+		if rowY >= body.Y+body.H {
+			break
+		}
+		mark := "  "
+		if f.marked[i] {
+			mark = "● "
+		}
+		icon := "📄 "
+		if item.dir {
+			icon = "📁 "
+		}
+		label := mark + icon + item.name
+		if i == f.cursor {
+			s.FillRect(render.Rect{X: body.X, Y: rowY, W: listW, H: 1}, ' ', pal.Text, selBG, 0)
+			s.SetCell(body.X, rowY, vt.Cell{Rune: '▌', FG: selFG, BG: selBG, Width: 1})
+			s.DrawTruncated(body.X+2, rowY, listW-2, label, pal.Text, selBG, vt.AttrBold)
+		} else {
+			fg := pal.TextDim
+			if f.marked[i] {
+				fg = pal.Emerald
+			}
+			s.DrawTruncated(body.X+2, rowY, listW-2, label, fg, pal.Bg, 0)
+		}
+	}
+
+	if previewW >= 16 {
+		px := body.X + listW
+		s.DrawVLine(px, body.Y, body.H, pal.Border, pal.Bg)
+		cur := showcaseFiles[f.cursor]
+		s.DrawTruncated(px+2, body.Y, previewW-2, cur.name+" ("+cur.size+")", pal.Cyan, pal.Bg, vt.AttrBold)
+		if body.H >= 2 {
+			s.DrawTruncated(px+2, body.Y+1, previewW-2, cur.summary, pal.TextDim, pal.Bg, vt.AttrItalic)
+		}
+		if body.H >= 3 {
+			s.DrawTruncated(px+2, body.Y+2, previewW-2, cur.preview, pal.Text, pal.Bg, 0)
+		}
+	}
+}
+
+func (f *filePickerShowcase) drawGrid(s *render.Screen, body render.Rect, pal render.Palette, selFG, selBG vt.Color) {
+	cols := min(3, max(1, body.W/18))
+	colW := max(12, body.W/cols)
+	for i, item := range showcaseFiles {
+		col := i % cols
+		row := i / cols
+		cy := body.Y + row*2
+		if cy >= body.Y+body.H-1 {
+			break
+		}
+		cx := body.X + col*colW
+		cw := min(colW-1, body.X+body.W-cx)
+		if cw <= 2 {
+			continue
+		}
+		bg, fg := pal.Surface, pal.TextDim
+		if i == f.cursor {
+			bg, fg = selBG, pal.Text
+		}
+		s.FillRect(render.Rect{X: cx, Y: cy, W: cw, H: 1}, ' ', fg, bg, 0)
+		prefix := "  "
+		if f.marked[i] {
+			prefix = "● "
+		}
+		if i == f.cursor {
+			s.SetCell(cx, cy, vt.Cell{Rune: '▌', FG: selFG, BG: bg, Width: 1})
+		}
+		s.DrawTruncated(cx+2, cy, cw-2, prefix+item.name, fg, bg, vt.AttrBold)
+	}
+	cur := showcaseFiles[f.cursor]
+	s.DrawTruncated(body.X, body.Y+body.H-1, body.W, "Preview: "+cur.name+" — "+cur.preview, pal.Cyan, pal.Bg, 0)
 }

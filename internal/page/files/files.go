@@ -1,40 +1,93 @@
 package files
 
 import (
+	"cmp"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
-	"bright/internal/page/searchbox"
 )
 
-// Page hosts five switchable TUI file picker prototypes backed by one shared
-// pickerState so directory, focus, marks, filter, sort, and scroll carry over.
-type Page struct {
-	st        *pickerState
-	protoIdx  int
-	cursor    list.List
-	search    *searchbox.Box
-	gridCols  int
-	viewportH int
-	lastH     int
+// Picked is emitted via page.Result when the File Picker modal confirms a file
+// selection. Paths holds all multi-marked paths when marks exist, or []string{Path}.
+type Picked struct {
+	Path  string
+	Paths []string
 }
 
-// Spec registers the Files prototype lab page with the app shell.
+// Page hosts five switchable TUI file picker views backed by one shared
+// pickerState so directory, focus, marks, filter, sort, and scroll carry over
+// across layouts and between the full Files page and File Picker modal.
+type Page struct {
+	st             *pickerState
+	modal          bool
+	protoIdx       int
+	defaultProto   int
+	defaultSetting string
+	appliedDefault string
+	protoChosen    bool
+	searching      bool
+	cursor         list.List
+	gridCols       int
+	viewportH      int
+	lastH          int
+}
+
+// Spec registers the backwards-compatible standalone Files page with the app shell.
 func Spec() page.Spec {
 	return page.Spec{
 		New: func() page.Page {
 			return &Page{
-				st:        newPickerState(),
-				search:    searchbox.New(),
-				gridCols:  3,
-				viewportH: 20,
+				st:             newPickerState(),
+				protoIdx:       protoMiller,
+				defaultProto:   protoMiller,
+				defaultSetting: settingPageDefaultView,
+				gridCols:       3,
+				viewportH:      20,
 			}
 		},
 		Keys: keys(),
 	}
+}
+
+// Specs returns the full Files page (defaulting to Tree + Inspector via
+// ui.files_page_default_view) and the File Picker modal (defaulting to Dual
+// Commander via ui.files_modal_default_view), backed by one shared pickerState.
+func Specs() (full, modal page.Spec) {
+	st := newPickerState()
+	full = page.Spec{
+		New: func() page.Page {
+			return &Page{
+				st:             st,
+				protoIdx:       protoTree,
+				defaultProto:   protoTree,
+				defaultSetting: settingPageDefaultView,
+				gridCols:       3,
+				viewportH:      20,
+			}
+		},
+		Keys: keys(),
+	}
+	modal = page.Spec{
+		New: func() page.Page {
+			return &Page{
+				st:             st,
+				modal:          true,
+				protoIdx:       protoCommander,
+				defaultProto:   protoCommander,
+				defaultSetting: settingModalDefaultView,
+				gridCols:       3,
+				viewportH:      20,
+			}
+		},
+		Keys: modalKeys(),
+	}
+	return full, modal
 }
 
 func keys() []page.Key {
@@ -67,6 +120,31 @@ func keys() []page.Key {
 	add("K", "preview_up")
 	add("y", "yank")
 	add("esc", "escape")
+	out = append(out, page.Key{Name: "S", Mode: "normal", When: "hasScopeRoot", Intent: page.Command{Name: "go_scope_root"}})
+	return out
+}
+
+func modalKeys() []page.Key {
+	out := keys()
+	add := func(names, mode, cmd string) {
+		for _, n := range strings.Fields(names) {
+			out = append(out, page.Key{Name: n, Mode: mode, Intent: page.Command{Name: cmd}})
+		}
+	}
+	add("q", "normal", "close")
+	add("o", "normal", "open_page")
+	add("j down", "normal", "move_down")
+	add("k up", "normal", "move_up")
+	add("ctrl+n", "normal", "move_down_wrap")
+	add("ctrl+p", "normal", "move_up_wrap")
+	add("h left", "normal", "col_left")
+	add("l right", "normal", "col_right")
+	add("g home", "normal", "top")
+	add("G end", "normal", "bottom")
+	add("ctrl+d pgdn", "normal", "page_down")
+	add("ctrl+u pgup", "normal", "page_up")
+	add("/", "normal", "start_search")
+	add("esc enter", "insert", "exit_search")
 	return out
 }
 
@@ -88,17 +166,20 @@ func (p *Page) FocusedPath() string { return p.st.focused() }
 // MarkedPaths returns all multi-selected paths in sorted order.
 func (p *Page) MarkedPaths() []string { return p.st.markedPaths() }
 
-func (p *Page) Facts(_ page.Snapshot) page.Facts {
+func (p *Page) Facts(s page.Snapshot) page.Facts {
 	items := p.items()
 	at := p.st.focusedIndex(items)
 	cols := 1
 	rowH := 1
 	chrome := 7
+	if p.modal {
+		chrome = 9
+	}
 	var vt, vb int
 	if p.protoIdx == protoGrid {
 		cols = max(1, p.gridCols)
 		rowH = 4
-		chrome = 11
+		chrome += 4
 		if len(items) > 0 {
 			totalRows := (len(items) + cols - 1) / cols
 			topRow, botRow := p.cursor.ViewRange(totalRows)
@@ -109,7 +190,26 @@ func (p *Page) Facts(_ page.Snapshot) page.Facts {
 		vt, vb = p.cursor.ViewRange(len(items))
 	}
 	meta := prototypes[p.protoIdx]
-	return page.Facts{
+	extra := map[string]string{
+		"prototype": meta.id,
+		"view":      meta.id,
+	}
+	if p.modal {
+		extra["modal"] = "true"
+	}
+	if p.searching {
+		extra["searching"] = "true"
+	}
+	if sc, roots, ok := resolveScopeRoots(s); ok {
+		extra["scope"] = sc.ID
+		if len(roots) > 0 {
+			extra["hasScopeRoot"] = "true"
+		}
+	} else if len(p.st.scopeRootsList()) > 0 {
+		extra["hasScopeRoot"] = "true"
+	}
+	sb := p.st.searchFacts()
+	f := page.Facts{
 		Cursor: page.Cursor{
 			At:          at,
 			Size:        len(items),
@@ -122,16 +222,35 @@ func (p *Page) Facts(_ page.Snapshot) page.Facts {
 			InHistory:   true,
 		},
 		Badge:  page.Badge{Text: fmt.Sprintf("▤ Files · %s %s", meta.num, meta.name), Color: "cyan"},
-		Search: p.search.Facts(),
-		Extra: map[string]string{
-			"prototype": meta.id,
-		},
+		Search: sb,
+		Extra:  extra,
 	}
+	if p.modal && p.searching && sb != nil {
+		f.Editing = true
+		f.Caret = sb.Caret
+		f.TextLen = utf8.RuneCountInString(sb.Text)
+	}
+	return f
 }
 
-func (p *Page) Do(in page.Intent, _ page.Snapshot) []page.Effect {
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
+	case page.Show:
+		p.searching = false
+		p.syncFromSnapshot(s)
+		if !in.Record.Ref().IsZero() {
+			if raw := cmp.Or(in.Record.StringProp("cwd"), in.Record.StringProp("path")); raw != "" {
+				if resolved := domain.ResolveCwd(raw); resolved != "" {
+					if info, err := os.Stat(resolved); err == nil && info.IsDir() {
+						p.st.setDir(resolved, "")
+					}
+				}
+			}
+		}
+		p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
+		p.syncCursor()
 	case page.Settle:
+		p.syncFromSnapshot(s)
 		p.settle(in.W, in.H)
 	case page.Select:
 		items := p.items()
@@ -151,33 +270,82 @@ func (p *Page) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 		}
 	case page.Column:
 		return p.handleColumn(in.Step)
+	case page.Type:
+		if p.modal && p.searching {
+			if p.st.searchDo(page.Search{Rune: in.Rune}) {
+				p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
+				p.syncCursor()
+			}
+		}
+	case page.Edit:
+		if p.modal && p.searching {
+			if p.st.searchDo(page.Search{Op: in.Op}) {
+				p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
+				p.syncCursor()
+			}
+		}
 	case page.Search:
-		if p.search.Do(in) {
-			p.st.syncSelectionForProto(p.protoIdx, p.search.Text())
+		if p.st.searchDo(in) {
+			p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
 			p.syncCursor()
 		} else if in.Op == "clear" {
 			p.st.syncSelectionForProto(p.protoIdx, "")
 			p.syncCursor()
 		}
 	case page.Command:
-		return p.command(in.Name)
+		return p.command(in.Name, s)
 	}
 	return nil
 }
 
+func (p *Page) syncFromSnapshot(s page.Snapshot) {
+	if s == nil {
+		return
+	}
+	if !p.protoChosen && p.defaultSetting != "" {
+		raw := settingText(s, p.defaultSetting)
+		if raw != "" && raw != p.appliedDefault {
+			if idx, ok := protoIndexByID(raw); ok {
+				p.protoIdx = idx
+				p.appliedDefault = raw
+				p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
+				p.cursor.Reset()
+				p.syncCursor()
+			}
+		} else if raw == "" && p.appliedDefault != "" {
+			p.protoIdx = p.defaultProto
+			p.appliedDefault = ""
+			p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
+			p.cursor.Reset()
+			p.syncCursor()
+		}
+	}
+	if p.st.syncScope(s) {
+		p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
+		p.cursor.Reset()
+		p.syncCursor()
+	}
+}
+
 func (p *Page) settle(w, h int) {
 	p.lastH = h
-	p.viewportH = max(4, h-7)
-	if w >= 120 {
+	innerW := w
+	chromeH := 7
+	if p.modal {
+		innerW = max(1, w-2)
+		chromeH = 9
+	}
+	p.viewportH = max(4, h-chromeH)
+	if innerW >= 120 {
 		p.gridCols = 4
-	} else if w >= 88 {
+	} else if innerW >= 88 {
 		p.gridCols = 3
-	} else if w >= 56 {
+	} else if innerW >= 56 {
 		p.gridCols = 2
 	} else {
 		p.gridCols = 1
 	}
-	p.st.syncSelectionForProto(p.protoIdx, p.search.Text())
+	p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
 	p.settleCursor(h)
 }
 
@@ -187,7 +355,11 @@ func (p *Page) settleCursor(h int) {
 	}
 	items := p.items()
 	idx := p.st.focusedIndex(items)
-	bodyH := max(1, h-3)
+	chrome := 3
+	if p.modal {
+		chrome = 5
+	}
+	bodyH := max(1, h-chrome)
 	if p.protoIdx == protoGrid {
 		cols := max(1, p.gridCols)
 		row := idx / cols
@@ -235,7 +407,7 @@ func (p *Page) listStart(idx, total, height int) int {
 }
 
 func (p *Page) items() []entry {
-	return p.st.visibleItems(p.protoIdx, p.search.Text())
+	return p.st.visibleItems(p.protoIdx, p.st.searchText())
 }
 
 func (p *Page) syncCursor() {
@@ -254,7 +426,8 @@ func (p *Page) switchProto(nextIdx int) []page.Effect {
 	n := len(prototypes)
 	nextIdx = ((nextIdx % n) + n) % n
 	p.protoIdx = nextIdx
-	p.st.syncSelectionForProto(p.protoIdx, p.search.Text())
+	p.protoChosen = true
+	p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
 	p.cursor.Reset()
 	p.syncCursor()
 	p.settleCursor(p.lastH)
@@ -276,7 +449,7 @@ func (p *Page) handleColumn(step int) []page.Effect {
 	if step < 0 {
 		return p.goLeft()
 	}
-	return p.goRight()
+	return p.goRight(false)
 }
 
 func (p *Page) goLeft() []page.Effect {
@@ -294,7 +467,7 @@ func (p *Page) goLeft() []page.Effect {
 	return nil
 }
 
-func (p *Page) goRight() []page.Effect {
+func (p *Page) goRight(fromEnter bool) []page.Effect {
 	items := p.items()
 	cur, ok := p.st.focusedEntry(items)
 	if !ok {
@@ -312,22 +485,53 @@ func (p *Page) goRight() []page.Effect {
 		p.syncCursor()
 		return []page.Effect{page.Status{Text: "Dir -> " + shortPath(p.st.currentDir(), p.st.home())}}
 	}
+	if p.modal && !fromEnter {
+		return nil
+	}
 	return p.pickCurrent(cur)
 }
 
 func (p *Page) pickCurrent(cur entry) []page.Effect {
 	p.st.markPicked(cur.path)
+	var statusText string
+	var paths []string
 	if n := p.st.markedCount(); n > 0 {
-		return []page.Effect{page.Status{
-			Text: fmt.Sprintf("Picked %d marked path(s) · active: %s", n, shortPath(cur.path, p.st.home())),
-		}}
+		paths = p.st.markedPaths()
+		statusText = fmt.Sprintf("Picked %d marked path(s) · active: %s", n, shortPath(cur.path, p.st.home()))
+	} else {
+		paths = []string{cur.path}
+		statusText = fmt.Sprintf("Picked %s (%s)", shortPath(cur.path, p.st.home()), formatSize(cur))
 	}
-	return []page.Effect{page.Status{
-		Text: fmt.Sprintf("Picked %s (%s)", shortPath(cur.path, p.st.home()), formatSize(cur)),
-	}}
+	if p.modal {
+		p.searching = false
+		return []page.Effect{
+			page.Result{Value: Picked{Path: cur.path, Paths: paths}},
+			page.Status{Text: statusText},
+			page.Close{},
+		}
+	}
+	return []page.Effect{page.Status{Text: statusText}}
 }
 
-func (p *Page) command(name string) []page.Effect {
+func (p *Page) moveCursor(delta int, wrap bool) {
+	items := p.items()
+	if len(items) == 0 {
+		return
+	}
+	step := delta
+	if p.protoIdx == protoGrid {
+		step = delta * max(1, p.gridCols)
+	}
+	next := p.st.focusedIndex(items) + step
+	if wrap {
+		next = ((next % len(items)) + len(items)) % len(items)
+	}
+	p.st.focusIndex(next, items)
+	p.syncCursor()
+	p.settleCursor(p.lastH)
+}
+
+func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	switch name {
 	case "proto_next":
 		return p.switchProto(p.protoIdx + 1)
@@ -344,9 +548,49 @@ func (p *Page) command(name string) []page.Effect {
 	case "proto_5":
 		return p.switchProto(protoGrid)
 	case "enter":
-		return p.goRight()
+		return p.goRight(true)
 	case "up":
 		return p.goLeft()
+	case "col_left":
+		return p.handleColumn(-1)
+	case "col_right":
+		return p.handleColumn(1)
+	case "move_down":
+		p.moveCursor(1, false)
+	case "move_up":
+		p.moveCursor(-1, false)
+	case "move_down_wrap":
+		wrap := s == nil || s.Flag("ui.readline_wrap", true)
+		p.moveCursor(1, wrap)
+	case "move_up_wrap":
+		wrap := s == nil || s.Flag("ui.readline_wrap", true)
+		p.moveCursor(-1, wrap)
+	case "top":
+		items := p.items()
+		p.st.focusIndex(0, items)
+		p.syncCursor()
+		p.settleCursor(p.lastH)
+	case "bottom":
+		items := p.items()
+		if len(items) > 0 {
+			p.st.focusIndex(len(items)-1, items)
+			p.syncCursor()
+			p.settleCursor(p.lastH)
+		}
+	case "page_down":
+		p.moveCursor(max(1, p.viewportH/2), false)
+	case "page_up":
+		p.moveCursor(-max(1, p.viewportH/2), false)
+	case "start_search":
+		if p.modal {
+			p.searching = true
+			return []page.Effect{page.Mode{Insert: true}}
+		}
+	case "exit_search":
+		if p.modal && p.searching {
+			p.searching = false
+			return []page.Effect{page.Mode{Insert: false}}
+		}
 	case "mark":
 		items := p.items()
 		cur, ok := p.st.focusedEntry(items)
@@ -370,15 +614,15 @@ func (p *Page) command(name string) []page.Effect {
 		n := p.st.clearMarks()
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Cleared %d mark(s)", n)}}
 	case "toggle_hidden":
-		p.st.toggleHidden(p.protoIdx, p.search.Text())
+		p.st.toggleHidden(p.protoIdx, p.st.searchText())
 		p.syncCursor()
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Hidden files = %v", p.st.showingHidden())}}
 	case "cycle_sort":
-		p.st.cycleSort(p.protoIdx, p.search.Text())
+		p.st.cycleSort(p.protoIdx, p.st.searchText())
 		p.syncCursor()
 		return []page.Effect{page.Status{Text: "Sort = " + p.st.sortOrder().label()}}
 	case "toggle_recursive":
-		p.st.toggleRecursive(p.protoIdx, p.search.Text())
+		p.st.toggleRecursive(p.protoIdx, p.st.searchText())
 		p.syncCursor()
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Recursive index = %v", p.st.isRecursive())}}
 	case "go_home":
@@ -390,6 +634,14 @@ func (p *Page) command(name string) []page.Effect {
 		if p.st.goPrevDir() {
 			p.syncCursor()
 			return []page.Effect{page.Status{Text: "Dir -> " + shortPath(p.st.currentDir(), p.st.home())}}
+		}
+	case "go_scope_root":
+		if target, ok := p.st.jumpScopeRoot(s); ok {
+			p.st.syncSelectionForProto(p.protoIdx, p.st.searchText())
+			p.cursor.Reset()
+			p.syncCursor()
+			p.settleCursor(p.lastH)
+			return []page.Effect{page.Status{Text: fmt.Sprintf("Scope root (%s) -> %s", target.Label(), shortPath(target.Dir(), p.st.home()))}}
 		}
 	case "preview_down":
 		p.st.scrollPreview(5)
@@ -404,9 +656,26 @@ func (p *Page) command(name string) []page.Effect {
 		if fp := p.st.focused(); fp != "" {
 			return []page.Effect{page.Status{Text: "Path: " + fp}}
 		}
+	case "close":
+		if p.modal {
+			p.searching = false
+			return []page.Effect{page.Close{}}
+		}
+	case "open_page":
+		if p.modal {
+			p.searching = false
+			return []page.Effect{page.Close{}, page.GoTo{Page: "files"}}
+		}
 	case "escape":
-		if p.search.Text() != "" {
-			p.search.Do(page.Search{Op: "clear"})
+		if p.modal {
+			if p.searching {
+				p.searching = false
+				return []page.Effect{page.Mode{Insert: false}}
+			}
+			return []page.Effect{page.Close{}}
+		}
+		if p.st.searchText() != "" {
+			p.st.searchDo(page.Search{Op: "clear"})
 			p.st.syncSelectionForProto(p.protoIdx, "")
 			p.syncCursor()
 			return []page.Effect{page.Status{Text: "Cleared filter"}}

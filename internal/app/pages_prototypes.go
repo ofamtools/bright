@@ -100,7 +100,8 @@ func (a *App) handlePrototypeAction(actionID string, args map[string]any) (dispa
 }
 
 func (a *App) drawPrototypesPage(r render.Rect, pal render.Palette) {
-	a.prototypes.draw(a.screen, r, pal, a.prototypeLive(), !a.tasksModalOpen())
+	rich := a.settingBool("ui.prototypes_rich_theme", true)
+	a.prototypes.draw(a.screen, r, pal, a.prototypeLive(), !a.tasksModalOpen(), rich)
 }
 
 // topTabLabel drops the names of inactive tabs when all names do not fit.

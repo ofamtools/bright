@@ -13,6 +13,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"bright/internal/page"
+	"bright/internal/page/searchbox"
 )
 
 type sortMode int
@@ -97,26 +100,31 @@ const (
 )
 
 // pickerState owns all shared file-picker data points so cycling between any
-// prototype preserves directory, focused path, marks, filter, sort, and scroll.
+// prototype or switching between the Files page and File Picker modal preserves
+// directory, focused path, marks, filter, sort, and scroll.
 type pickerState struct {
-	dir           string
-	prevDir       string
-	homeDir       string
-	focusedPath   string
-	cursorByDir   map[string]string
-	marked        map[string]bool
-	expanded      map[string]bool
-	sort          sortMode
-	showHidden    bool
-	recursive     bool
-	previewScroll int
-	entries       []entry
-	parentEntries []entry
-	flatEntries   []entry
-	treeEntries   []entry
-	visited       []string
-	preview       previewData
-	lastPicked    string
+	dir            string
+	prevDir        string
+	homeDir        string
+	focusedPath    string
+	cursorByDir    map[string]string
+	marked         map[string]bool
+	expanded       map[string]bool
+	search         *searchbox.Box
+	sort           sortMode
+	showHidden     bool
+	recursive      bool
+	previewScroll  int
+	entries        []entry
+	parentEntries  []entry
+	flatEntries    []entry
+	treeEntries    []entry
+	visited        []string
+	preview        previewData
+	lastPicked     string
+	alignedScopeID string
+	scopeRoots     []scopeRoot
+	scopeRootIdx   int
 }
 
 func newPickerState() *pickerState {
@@ -133,6 +141,7 @@ func newPickerState() *pickerState {
 		cursorByDir: map[string]string{},
 		marked:      map[string]bool{},
 		expanded:    map[string]bool{},
+		search:      searchbox.New(),
 	}
 	st.setDir(wd, "")
 	return st
@@ -149,6 +158,89 @@ func (s *pickerState) markedCount() int         { return len(s.marked) }
 func (s *pickerState) isMarked(p string) bool   { return s.marked[p] }
 func (s *pickerState) isExpanded(p string) bool { return s.expanded[p] }
 func (s *pickerState) lastPickedPath() string   { return s.lastPicked }
+
+func (s *pickerState) searchText() string {
+	if s.search == nil {
+		return ""
+	}
+	return s.search.Text()
+}
+
+func (s *pickerState) searchFacts() *page.SearchBox {
+	if s.search == nil {
+		s.search = searchbox.New()
+	}
+	return s.search.Facts()
+}
+
+func (s *pickerState) searchDo(in page.Search) bool {
+	if s.search == nil {
+		s.search = searchbox.New()
+	}
+	return s.search.Do(in)
+}
+
+func (s *pickerState) scopeRootsList() []scopeRoot {
+	out := make([]scopeRoot, len(s.scopeRoots))
+	copy(out, s.scopeRoots)
+	return out
+}
+
+// syncScope updates cached scope roots from s and aligns the active directory
+// when a scope newly activates with a valid project/task root directory.
+func (s *pickerState) syncScope(snap page.Snapshot) bool {
+	if snap == nil {
+		return false
+	}
+	sc, roots, active := resolveScopeRoots(snap)
+	if !active {
+		s.scopeRoots = nil
+		s.alignedScopeID = ""
+		s.scopeRootIdx = 0
+		return false
+	}
+	s.scopeRoots = roots
+	if len(roots) == 0 {
+		s.alignedScopeID = sc.ID
+		s.scopeRootIdx = 0
+		return false
+	}
+	if sc.ID != s.alignedScopeID {
+		s.alignedScopeID = sc.ID
+		s.scopeRootIdx = 0
+		if s.dir != roots[0].Dir() {
+			s.setDir(roots[0].Dir(), "")
+			return true
+		}
+	}
+	return false
+}
+
+// jumpScopeRoot navigates to the active scope's root directory (cycling through
+// bound project roots when multiple exist).
+func (s *pickerState) jumpScopeRoot(snap page.Snapshot) (scopeRoot, bool) {
+	if snap != nil {
+		_, roots, active := resolveScopeRoots(snap)
+		if active {
+			s.scopeRoots = roots
+		}
+	}
+	if len(s.scopeRoots) == 0 {
+		return scopeRoot{}, false
+	}
+	if s.scopeRootIdx >= len(s.scopeRoots) {
+		s.scopeRootIdx = 0
+	}
+	target := s.scopeRoots[s.scopeRootIdx]
+	if target.Dir() == s.dir && len(s.scopeRoots) > 1 {
+		s.scopeRootIdx = (s.scopeRootIdx + 1) % len(s.scopeRoots)
+		target = s.scopeRoots[s.scopeRootIdx]
+	} else {
+		s.scopeRootIdx = (s.scopeRootIdx + 1) % len(s.scopeRoots)
+	}
+	s.setDir(target.Dir(), "")
+	return target, true
+}
 
 func (s *pickerState) markedPaths() []string {
 	out := make([]string, 0, len(s.marked))

@@ -187,17 +187,37 @@ func (p *Page) drawMarkedBasket(s *render.Screen, r render.Rect, pal render.Pale
 
 func (p *Page) drawRecentRoots(s *render.Screen, r render.Rect, pal render.Palette) {
 	s.DrawBox(r, pal.Border, pal.Surface, true)
-	s.DrawTruncated(r.X+2, r.Y, r.W-4, " Recent Dirs & Peek ", pal.Text, pal.Surface, vt.AttrBold)
+	scopeRoots := p.st.scopeRootsList()
+	title := " Recent Dirs & Peek "
+	if len(scopeRoots) > 0 {
+		title = " Scope Roots & Recent "
+	}
+	s.DrawTruncated(r.X+2, r.Y, r.W-4, title, pal.Text, pal.Surface, vt.AttrBold)
 	inner := render.Rect{X: r.X + 2, Y: r.Y + 1, W: r.W - 4, H: r.H - 2}
-	recent := p.st.recentDirs()
-	for row := 0; row < inner.H && row < len(recent); row++ {
-		prefix := "  "
-		fg := pal.TextDim
-		if recent[row] == p.st.currentDir() {
+	row := 0
+	for _, sr := range scopeRoots {
+		if row >= inner.H {
+			break
+		}
+		prefix := "◎ "
+		fg := pal.Violet
+		if sr.Dir() == p.st.currentDir() {
 			prefix = "▸ "
 			fg = pal.Cyan
 		}
-		s.DrawTruncated(inner.X, inner.Y+row, inner.W, prefix+shortPath(recent[row], p.st.home()), fg, pal.Surface, 0)
+		s.DrawTruncated(inner.X, inner.Y+row, inner.W, prefix+sr.Label()+" · "+shortPath(sr.Dir(), p.st.home()), fg, pal.Surface, vt.AttrBold)
+		row++
+	}
+	recent := p.st.recentDirs()
+	for i := 0; row < inner.H && i < len(recent); i++ {
+		prefix := "  "
+		fg := pal.TextDim
+		if recent[i] == p.st.currentDir() {
+			prefix = "▸ "
+			fg = pal.Cyan
+		}
+		s.DrawTruncated(inner.X, inner.Y+row, inner.W, prefix+shortPath(recent[i], p.st.home()), fg, pal.Surface, 0)
+		row++
 	}
 }
 

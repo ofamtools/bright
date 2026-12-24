@@ -32,6 +32,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":
 		return d.dispatchDotAction(ctx, actionID, args)
 
+	case "usage.refresh", "usage.summary", "integration.check":
+		return d.dispatchProviderUsageAction(ctx, actionID, args)
+
 	// --- Universal Record & Schema ---
 	case "record.list":
 		recs, err := d.store.List(ctx, domain.Query{

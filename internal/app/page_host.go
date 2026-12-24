@@ -56,6 +56,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 	todayPage, todayModal := today.Specs()
 	feedPage, cardModal := feed.Specs(comp)
 	tasksPage, tasksModal := tasks.Specs()
+	filesPage, filesModal := files.Specs()
 	for id, spec := range map[pageID]page.Spec{
 		pageAgents:    agents.Spec(),
 		pageConfig:    config.Spec(),
@@ -68,7 +69,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageSchedules: schedules.Spec(),
 		pageCustom:    custom.Spec(),
 		pageDiff:      diff.Spec(),
-		pageFiles:     files.Spec(),
+		pageFiles:     filesPage,
 		pageReplay:    replay.Spec(),
 		pageActivity:  activity.Spec(),
 		pagePrompts:   prompts.Spec(),
@@ -82,6 +83,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		overlaySummary: summaryModal,
 		overlayTasks:   tasksModal,
 		overlayToday:   todayModal,
+		overlayFiles:   filesModal,
 	} {
 		h.modals[kind], h.modalKeys[kind] = spec.New(), spec.Keys
 	}

@@ -127,7 +127,7 @@ func (p *Page) drawTelescopePrompt(s *render.Screen, r render.Rect, pal render.P
 	if r.H >= 3 {
 		s.DrawBox(r, pal.Accent, pal.Surface, true)
 		y := r.Y + 1
-		q := p.search.Text()
+		q := p.st.searchText()
 		prompt := "press / to fuzzy-filter · R toggles recursive"
 		fg := pal.Muted
 		if q != "" {
@@ -141,7 +141,7 @@ func (p *Page) drawTelescopePrompt(s *render.Screen, r render.Rect, pal render.P
 		return
 	}
 	s.FillRect(r, ' ', pal.Text, pal.Surface, 0)
-	s.DrawTruncated(r.X+2, r.Y, r.W-4, fmt.Sprintf("⌕ /%s (%d)", p.search.Text(), count), pal.Text, pal.Surface, 0)
+	s.DrawTruncated(r.X+2, r.Y, r.W-4, fmt.Sprintf("⌕ /%s (%d)", p.st.searchText(), count), pal.Text, pal.Surface, 0)
 }
 
 func (p *Page) drawFileRow(s *render.Screen, r render.Rect, pal render.Palette, it entry, focused, live, useRel bool) {
