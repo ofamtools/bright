@@ -98,6 +98,17 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if fits(p.lastW, p.lastH) {
 			p.rows.Settle(len(rows), max(1, p.lastH-rowsTop-1))
 		}
+	case page.Click:
+		switch in.Kind {
+		case "tab":
+			p.show(in.Index)
+		case "row":
+			rows := p.records(s)
+			p.rows.Select(in.Index, len(rows))
+			if fits(p.lastW, p.lastH) {
+				p.rows.Settle(len(rows), max(1, p.lastH-rowsTop-1))
+			}
+		}
 	case page.Column:
 		p.show(p.tab + in.Step)
 	case page.Search:

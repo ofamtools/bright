@@ -174,3 +174,54 @@ func TestViewportPersistsAcrossScrollAndDraw(t *testing.T) {
 		t.Fatalf("top visible row after H must render Item 14, got %q", rowText.String())
 	}
 }
+
+func TestClickMovesCursorAndDoubleClickConfirms(t *testing.T) {
+	items := []Item{
+		{ID: "i0", Label: "Alpha"},
+		{ID: "i1", Label: "Beta"},
+		{ID: "i2", Label: "Gamma"},
+	}
+	s := snap{mode: "fuzzy"}
+	p, _ := open(Ask{Title: "Pick", Items: items, Insert: true})
+	p.Do(page.Settle{W: 60, H: 18}, s)
+
+	sc := render.NewScreen(60, 18)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: 18}, Palette: render.DefaultPalette(), Live: true}, s)
+
+	// Locate registered modal item hit zones for all 3 rows.
+	hitsByIdx := map[int]render.HitZone{}
+	for y := 0; y < 18; y++ {
+		for x := 0; x < 60; x++ {
+			for _, z := range sc.HitsAt(x, y) {
+				if z.Scope == "modal" && z.Kind == "item" {
+					hitsByIdx[z.Index] = z
+				}
+			}
+		}
+	}
+	if len(hitsByIdx) != 3 {
+		t.Fatalf("expected 3 modal item hit zones, got %d (%+v)", len(hitsByIdx), hitsByIdx)
+	}
+	if hitsByIdx[2].ID != "i2" {
+		t.Fatalf("hit[2].ID = %q, want i2", hitsByIdx[2].ID)
+	}
+
+	// Single click moves cursor without confirming.
+	eff := p.Do(page.Click{Kind: "item", ID: "i2", Index: 2, Double: false}, s)
+	if eff != nil {
+		t.Fatalf("single click should not emit effects, got %+v", eff)
+	}
+	if got := p.Facts(s).Cursor.At; got != 2 {
+		t.Fatalf("cursor after single click = %d, want 2", got)
+	}
+
+	// Double click moves cursor and confirms item 1.
+	eff = p.Do(page.Click{Kind: "item", ID: "i1", Index: 1, Double: true}, s)
+	want := []page.Effect{page.Result{Value: Picked{Item: items[1]}}}
+	if !reflect.DeepEqual(eff, want) {
+		t.Fatalf("double click effects = %+v, want %+v", eff, want)
+	}
+	if got := p.Facts(s).Cursor.At; got != 1 {
+		t.Fatalf("cursor after double click = %d, want 1", got)
+	}
+}

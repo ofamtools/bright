@@ -582,3 +582,44 @@ func TestShowDeepLinksAndJumpRoot(t *testing.T) {
 		t.Fatalf("JumpRoot(-1) back to groups = %d, want 1", got)
 	}
 }
+
+func TestClickRowsAndBreadcrumbs(t *testing.T) {
+	s := sampleSnap()
+	p := Spec().New()
+	pal := render.DefaultPalette()
+	p.Do(page.Settle{W: 120, H: 26}, s)
+
+	// Drill into Summarize so breadcrumbs have ["Prompts", "Summarize"].
+	p.Do(page.Command{Name: "activate"}, s)
+	sc := render.NewScreen(120, 26)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 120, H: 26}, Palette: pal, Live: true}, s)
+
+	var rowHit, rootCrumb render.HitZone
+	for y := range 26 {
+		for x := range 120 {
+			hz, ok := sc.HitAt(x, y)
+			if !ok {
+				continue
+			}
+			if hz.Kind == "row" && hz.Index == 2 && rowHit.Kind == "" {
+				rowHit = hz
+			}
+			if hz.Kind == "crumb" && hz.Index == 0 && rootCrumb.Kind == "" {
+				rootCrumb = hz
+			}
+		}
+	}
+	if rowHit.Kind != "row" || rootCrumb.Kind != "crumb" {
+		t.Fatalf("missing hits: row=%+v crumb=%+v", rowHit, rootCrumb)
+	}
+	p.Do(page.Click{Kind: rowHit.Kind, ID: rowHit.ID, Index: rowHit.Index}, s)
+	if got := p.Facts(s).Cursor.At; got != 2 {
+		t.Fatalf("after clicking row 2: at=%d, want 2", got)
+	}
+	// Clicking root crumb pops back to depth 0.
+	p.Do(page.Click{Kind: rootCrumb.Kind, ID: rootCrumb.ID, Index: rootCrumb.Index}, s)
+	if got := p.Facts(s).Extra["depth"]; got != "0" {
+		t.Fatalf("after clicking root crumb: depth=%q, want 0", got)
+	}
+}

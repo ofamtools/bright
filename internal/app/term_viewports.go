@@ -330,10 +330,39 @@ func (a *App) renderTermViewports(pal render.Palette) {
 
 			if rv.vp.headerRect.W > 0 && rv.vp.headerRect.H > 0 {
 				a.drawTermViewportHeader(rv.vp, isOwner, reason, screenRect, occ, pal)
+				subFlag := 0
+				if rv.vp.inOverlay {
+					subFlag = 1
+				}
+				for _, hr := range subtractRect(intersectRect(rv.vp.headerRect, screenRect), occ) {
+					a.screen.AddHit(render.HitZone{
+						Rect:  hr,
+						Scope: "term",
+						Kind:  "term",
+						ID:    paneID,
+						Index: rv.order,
+						Sub:   subFlag,
+					})
+				}
 			}
 
 			if len(rv.visRects) == 0 {
 				continue
+			}
+
+			subFlag := 0
+			if rv.vp.inOverlay {
+				subFlag = 1
+			}
+			for _, vr := range rv.visRects {
+				a.screen.AddHit(render.HitZone{
+					Rect:  vr,
+					Scope: "term",
+					Kind:  "term",
+					ID:    paneID,
+					Index: rv.order,
+					Sub:   subFlag,
+				})
 			}
 
 			if isOwner {

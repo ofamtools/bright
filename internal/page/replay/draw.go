@@ -109,7 +109,9 @@ func (p *Page) drawPlayer(c page.Canvas, s page.Snapshot) {
 	}
 
 	if previewH > 0 {
-		p.drawPreviewPanel(screen, render.Rect{X: r.X, Y: bodyTop, W: r.W, H: previewH}, pal)
+		previewRect := render.Rect{X: r.X, Y: bodyTop, W: r.W, H: previewH}
+		screen.AddHit(render.HitZone{Rect: previewRect, Scope: "page", Kind: "region", ID: "preview"})
+		p.drawPreviewPanel(screen, previewRect, pal)
 	}
 
 	termTop := bodyTop + previewH
@@ -121,6 +123,7 @@ func (p *Page) drawPlayer(c page.Canvas, s page.Snapshot) {
 			termH--
 		}
 		termRect := render.Rect{X: r.X, Y: termTop, W: r.W, H: termH}
+		screen.AddHit(render.HitZone{Rect: termRect, Scope: "page", Kind: "region", ID: "term"})
 		if p.session.pane() != "" && c.Terminal != nil {
 			c.Terminal(page.Terminal{Pane: p.session.pane(), Area: termRect, Focused: true})
 		} else {
@@ -287,20 +290,28 @@ func (p *Page) drawEditor(c page.Canvas) {
 			leftW := (r.W * 55) / 100
 			rightX := r.X + leftW + 1
 			rightW := max(0, r.W-leftW-1)
-			p.drawChecklistRows(screen, render.Rect{X: r.X, Y: bodyTop, W: leftW, H: bodyH}, pal)
+			leftRect := render.Rect{X: r.X, Y: bodyTop, W: leftW, H: bodyH}
+			rightRect := render.Rect{X: rightX, Y: bodyTop, W: rightW, H: bodyH}
+			screen.AddHit(render.HitZone{Rect: leftRect, Scope: "page", Kind: "region", ID: "list"})
+			screen.AddHit(render.HitZone{Rect: rightRect, Scope: "page", Kind: "region", ID: "detail"})
+			p.drawChecklistRows(screen, leftRect, pal)
 			screen.DrawVLine(r.X+leftW, bodyTop, bodyH, pal.Border, pal.Bg)
-			p.drawEditorDetail(screen, render.Rect{X: rightX, Y: bodyTop, W: rightW, H: bodyH}, pal)
+			p.drawEditorDetail(screen, rightRect, pal)
 		} else {
 			listH := max(3, (bodyH*3)/5)
 			if listH > bodyH {
 				listH = bodyH
 			}
-			p.drawChecklistRows(screen, render.Rect{X: r.X, Y: bodyTop, W: r.W, H: listH}, pal)
+			listRect := render.Rect{X: r.X, Y: bodyTop, W: r.W, H: listH}
+			screen.AddHit(render.HitZone{Rect: listRect, Scope: "page", Kind: "region", ID: "list"})
+			p.drawChecklistRows(screen, listRect, pal)
 			detailTop := bodyTop + listH
 			detailH := max(0, footerY-detailTop)
 			if detailH >= 2 {
 				screen.DrawHLine(r.X, detailTop, r.W, pal.Border, pal.Bg)
-				p.drawEditorDetail(screen, render.Rect{X: r.X, Y: detailTop + 1, W: r.W, H: detailH - 1}, pal)
+				detailRect := render.Rect{X: r.X, Y: detailTop + 1, W: r.W, H: detailH - 1}
+				screen.AddHit(render.HitZone{Rect: detailRect, Scope: "page", Kind: "region", ID: "detail"})
+				p.drawEditorDetail(screen, detailRect, pal)
 			}
 		}
 	}
@@ -377,6 +388,10 @@ func (p *Page) drawChecklistRows(screen *render.Screen, area render.Rect, pal re
 			textAttrs = vt.AttrBold
 		}
 		screen.DrawTruncated(cx, ry, max(1, maxX-cx), step.summaryLine(), textFG, rowBG, textAttrs)
+		screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: area.X, Y: ry, W: area.W, H: 1},
+			Scope: "page", Kind: "row", ID: "step", Index: idx,
+		})
 	}
 	screen.DrawScrollBadge(area.X+area.W-1, area.Y, top, rendered, n, pal, pal.Bg)
 }

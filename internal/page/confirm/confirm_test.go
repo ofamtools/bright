@@ -53,9 +53,32 @@ func TestDialogDefaultsToCancelAndToggles(t *testing.T) {
 	if d.Accent(pal) != pal.Amber {
 		t.Fatal("soft confirm must use Amber accent")
 	}
+	sc := render.NewScreen(80, 24)
 	d.Draw(page.Canvas{
-		Screen:  render.NewScreen(80, 24),
+		Screen:  sc,
 		Area:    render.Rect{X: 10, Y: 4, W: 60, H: 16},
 		Palette: pal,
 	}, nil)
+
+	choices := map[int]render.HitZone{}
+	for y := 0; y < 24; y++ {
+		for x := 0; x < 80; x++ {
+			for _, z := range sc.HitsAt(x, y) {
+				if z.Scope == "modal" && z.Kind == "choice" {
+					choices[z.Index] = z
+				}
+			}
+		}
+	}
+	if len(choices) != 2 {
+		t.Fatalf("expected 2 modal choice hit zones, got %d (%+v)", len(choices), choices)
+	}
+	d.Do(page.Click{Kind: "choice", ID: "cancel", Index: 0}, nil)
+	if d.Choice() != 0 {
+		t.Fatalf("choice after clicking cancel = %d, want 0", d.Choice())
+	}
+	d.Do(page.Click{Kind: "choice", ID: "confirm", Index: 1}, nil)
+	if d.Choice() != 1 || !d.Confirming() {
+		t.Fatalf("choice after clicking confirm = %d, want 1", d.Choice())
+	}
 }

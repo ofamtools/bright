@@ -174,7 +174,7 @@ func (a *App) settleReply() {
 
 // strayKey is true for a key still meant for a reply box that just went away.
 func (a *App) strayKey(k keymap.Key) bool {
-	return a.reply.Stray(time.Now()) && k.Name != "paste_start" && k.Name != "paste_end"
+	return a.reply.Stray(time.Now()) && !k.IsMouse() && k.Name != "paste_start" && k.Name != "paste_end"
 }
 
 func (a *App) replyStays(t reply.Target) bool {

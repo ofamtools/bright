@@ -29,7 +29,12 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	g, b, crumb := p.current(s)
 	padX, contentW := column(r.X, r.W)
+	c.Screen.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "body"})
 	c.Screen.DrawTruncated(padX, r.Y+1, contentW, crumb, pal.Muted, pal.Bg, vt.AttrItalic)
+	c.Screen.AddHit(render.HitZone{
+		Rect:  render.Rect{X: padX, Y: r.Y + 1, W: contentW, H: 1},
+		Scope: "page", Kind: "crumb", ID: "back",
+	})
 
 	dots, opts := s.Dots(g.Root)
 	f := view.Frame{
@@ -51,6 +56,27 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	f.Top = p.top(c, b, contentW, max(1, r.Y+r.H-2-y), rootInset, f.Cursor)
 	drawn := b.Draw(f)
+	bottom := r.Y + r.H - 1
+	spotY := y
+	room := max(1, bottom-1-spotY)
+	for i := max(0, f.Top); i < f.Top+drawn && i < b.Len() && spotY < bottom; i++ {
+		h := b.SpotHeight(i, i == f.Top, contentW)
+		rowTop, rowH := spotY, h
+		if i > f.Top && b.SpotHeight(i, false, contentW) > b.SpotHeight(i, true, contentW) {
+			rowTop++
+			rowH--
+		}
+		if rowTop < bottom && rowH > 0 {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: padX - 1, Y: rowTop, W: contentW + 2, H: min(rowH, bottom-rowTop)},
+				Scope: "page", Kind: "row", ID: "spot", Index: i,
+			})
+		}
+		spotY += h
+		if i == f.Cursor {
+			spotY += c.Inset.Height(b.Below(i), contentW, room-3)
+		}
+	}
 	c.Screen.DrawScrollBadge(padX+contentW, r.Y+1, f.Top, drawn, b.Len(), pal, pal.Bg)
 }
 

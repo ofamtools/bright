@@ -292,7 +292,21 @@ func (u *uiState) detachTerminal() {
 	u.leaderPending = false
 }
 
-func (u *uiState) hasOverlay() bool         { return u.overlay != overlayNone }
+func (u *uiState) hasOverlay() bool                { return u.overlay != overlayNone }
+func (u *uiState) currentOverlay() overlayKind     { return u.overlay }
+func (u *uiState) currentOverlayRect() render.Rect { return u.overlayRect }
+func (u *uiState) clearOverlay() {
+	u.overlay = overlayNone
+	u.overlayInsert = false
+	u.overlayScroll = 0
+}
+func (u *uiState) exitTransientModes() {
+	u.detachTerminal()
+	u.searchEditing = false
+	if u.majorMode == "insert" {
+		u.majorMode = "normal"
+	}
+}
 func (u *uiState) isSearchEditing() bool    { return u.searchEditing }
 func (u *uiState) isWinPrefixPending() bool { return u.winPrefixPending }
 func (u *uiState) resetOverlayScroll()      { u.overlayScroll = 0 }

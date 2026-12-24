@@ -36,6 +36,7 @@ type Page struct {
 	gridCols       int
 	viewportH      int
 	lastH          int
+	focusRegion    string
 }
 
 // Spec registers the backwards-compatible standalone Files page with the app shell.
@@ -190,9 +191,14 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		vt, vb = p.cursor.ViewRange(len(items))
 	}
 	meta := prototypes[p.protoIdx]
+	focus := p.focusRegion
+	if focus == "" {
+		focus = "list"
+	}
 	extra := map[string]string{
 		"prototype": meta.id,
 		"view":      meta.id,
+		"focus":     focus,
 	}
 	if p.modal {
 		extra["modal"] = "true"
@@ -253,9 +259,68 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.syncFromSnapshot(s)
 		p.settle(in.W, in.H)
 	case page.Select:
+		p.focusRegion = "list"
 		items := p.items()
 		p.st.focusIndex(in.Index, items)
 		p.syncCursor()
+	case page.Click:
+		switch in.Kind {
+		case "tab":
+			p.focusRegion = "list"
+			return p.switchProto(in.Index)
+		case "region":
+			if in.ID != "" {
+				p.focusRegion = in.ID
+			}
+		case "row":
+			switch in.ID {
+			case "parent":
+				p.focusRegion = "list"
+				pItems := p.st.parentItems()
+				if in.Index >= 0 && in.Index < len(pItems) {
+					it := pItems[in.Index]
+					if it.isDir {
+						p.st.setDir(it.path, "")
+						p.syncCursor()
+						p.settleCursor(p.lastH)
+					} else if p.st.goUp() {
+						p.st.focusPathOrFirst(it.path, p.items())
+						p.st.refreshPreview()
+						p.syncCursor()
+						p.settleCursor(p.lastH)
+					}
+				}
+			case "recent":
+				p.focusRegion = "list"
+				recent := p.st.recentDirs()
+				if in.Index >= 0 && in.Index < len(recent) {
+					p.st.setDir(recent[in.Index], "")
+					p.syncCursor()
+					p.settleCursor(p.lastH)
+				}
+			case "basket":
+				p.focusRegion = "basket"
+				marked := p.st.markedPaths()
+				if in.Index >= 0 && in.Index < len(marked) {
+					target := marked[in.Index]
+					items := p.items()
+					for i, it := range items {
+						if it.path == target {
+							p.st.focusIndex(i, items)
+							p.syncCursor()
+							p.settleCursor(p.lastH)
+							break
+						}
+					}
+				}
+			default:
+				p.focusRegion = "list"
+				items := p.items()
+				p.st.focusIndex(in.Index, items)
+				p.syncCursor()
+				p.settleCursor(p.lastH)
+			}
+		}
 	case page.JumpRoot:
 		if p.protoIdx == protoTree {
 			items := p.items()

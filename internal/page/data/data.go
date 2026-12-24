@@ -283,6 +283,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		p.nounsFocus = in.Step < 0
+	case page.Click:
+		return p.click(in, s)
+	case page.Wheel:
+		p.wheel(in, s)
 	case page.Search:
 		if p.search.Do(in) {
 			p.rows.Reset()
@@ -297,6 +301,75 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	}
 	return nil
+}
+
+func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	switch in.Kind {
+	case "region":
+		switch in.ID {
+		case "nouns":
+			p.nounsFocus = true
+		case "table":
+			p.nounsFocus = false
+		}
+	case "noun":
+		all := kinds(s)
+		p.nounsFocus = true
+		if len(all) == 0 {
+			return nil
+		}
+		curKind := p.kind(s)
+		next := clampInt(in.Index, 0, len(all)-1)
+		if all[next] != curKind {
+			p.selectNoun(next, s)
+		} else {
+			p.nounChosen = true
+			p.nouns.Select(next, len(all))
+		}
+	case "row", "cell":
+		p.nounsFocus = false
+		rows := p.records(s)
+		p.rows.Select(in.Index, len(rows))
+		if in.Kind == "cell" && in.Sub >= 0 {
+			cols := p.activeColumns(s, rows)
+			if len(cols) > 0 {
+				p.colIdx = clampInt(in.Sub, 0, len(cols)-1)
+				p.settleColumns(s, rows)
+			}
+		}
+	}
+	return nil
+}
+
+func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
+	if in.Delta == 0 {
+		return
+	}
+	step := 1
+	if in.Delta < 0 {
+		step = -1
+	}
+	overNouns := in.Kind == "noun" || (in.Kind == "region" && in.ID == "nouns")
+	overTable := in.Kind == "row" || in.Kind == "cell" || (in.Kind == "region" && in.ID == "table")
+	if overNouns || (!overTable && p.nounsFocus) {
+		p.nounsFocus = true
+		all := kinds(s)
+		if len(all) == 0 {
+			return
+		}
+		cur := p.nouns.At(len(all))
+		next := clampInt(cur+step, 0, len(all)-1)
+		if next != cur {
+			p.selectNoun(next, s)
+		}
+		return
+	}
+	p.nounsFocus = false
+	rows := p.records(s)
+	if len(rows) == 0 {
+		return
+	}
+	p.rows.Select(p.rows.At(len(rows))+step, len(rows))
 }
 
 func (p *Page) moveColumn(step int, s page.Snapshot) {

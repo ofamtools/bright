@@ -104,6 +104,10 @@ func (d *Dialog) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Select:
 		d.SetChoice(in.Index)
+	case page.Click:
+		if in.Kind == "choice" {
+			d.SetChoice(in.Index)
+		}
 	case page.Column:
 		d.SetChoice(d.selected + in.Step)
 	case page.Command:
@@ -166,13 +170,34 @@ func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 	btnY := min(y, footerY-2)
 	cancelLabel := fmt.Sprintf("  %s (n)  ", d.cancelLabel)
 	confirmLabel := fmt.Sprintf("  %s (y)  ", d.confirmLabel)
-	bx := x
+	cancelX := x
+	var cancelEnd, confirmX, confirmEnd int
 	if d.selected == 0 {
-		bx = screen.DrawBadge(bx, btnY, x+iw, "▸"+cancelLabel, pal.Bg, pal.Focus, true) + 3
-		screen.DrawBadge(bx, btnY, x+iw, confirmLabel, pal.TextDim, pal.SurfaceHi, false)
+		cancelEnd = screen.DrawBadge(cancelX, btnY, x+iw, "▸"+cancelLabel, pal.Bg, pal.Focus, true)
+		confirmX = cancelEnd + 3
+		confirmEnd = screen.DrawBadge(confirmX, btnY, x+iw, confirmLabel, pal.TextDim, pal.SurfaceHi, false)
 	} else {
-		bx = screen.DrawBadge(bx, btnY, x+iw, cancelLabel, pal.TextDim, pal.SurfaceHi, false) + 3
-		screen.DrawBadge(bx, btnY, x+iw, "▸"+confirmLabel, pal.Bg, d.Accent(pal), true)
+		cancelEnd = screen.DrawBadge(cancelX, btnY, x+iw, cancelLabel, pal.TextDim, pal.SurfaceHi, false)
+		confirmX = cancelEnd + 3
+		confirmEnd = screen.DrawBadge(confirmX, btnY, x+iw, "▸"+confirmLabel, pal.Bg, d.Accent(pal), true)
+	}
+	if cancelEnd > cancelX {
+		screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: cancelX, Y: btnY, W: cancelEnd - cancelX, H: 1},
+			Scope: "modal",
+			Kind:  "choice",
+			ID:    "cancel",
+			Index: 0,
+		})
+	}
+	if confirmEnd > confirmX {
+		screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: confirmX, Y: btnY, W: confirmEnd - confirmX, H: 1},
+			Scope: "modal",
+			Kind:  "choice",
+			ID:    "confirm",
+			Index: 1,
+		})
 	}
 
 	screen.DrawTruncated(x, footerY, iw, "y confirm · n/esc cancel · h/l, j/k or tab switch · enter select", pal.Muted, pal.Surface, 0)

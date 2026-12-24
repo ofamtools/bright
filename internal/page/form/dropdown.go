@@ -293,6 +293,14 @@ func (d *Dropdown) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		n := len(d.filtered(s))
 		d.rows.Select(in.Index, n)
 		d.settleViewport(n)
+	case page.Click:
+		if in.Kind == "option" {
+			n := len(d.filtered(s))
+			if in.Index >= 0 && in.Index < n {
+				d.rows.Select(in.Index, n)
+				d.settleViewport(n)
+			}
+		}
 	case page.Settle:
 		d.lastH = in.H
 		d.settleViewport(len(d.filtered(s)))
@@ -608,6 +616,13 @@ func (d *Dropdown) Draw(c page.Canvas, s page.Snapshot) {
 			if i == cur {
 				sc.SetCell(x-1, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
+			sc.AddHit(render.HitZone{
+				Rect:  render.Rect{X: x - 1, Y: y, W: iw + 2, H: 1},
+				Scope: "modal",
+				Kind:  "option",
+				ID:    it.ID,
+				Index: i,
+			})
 			cx := x + 1
 			if d.canDrill && strings.HasPrefix(it.ID, "__drill__:") {
 				cx = sc.DrawText(cx, y, 4, "  › ", pal.Cyan, bg, vt.AttrBold)

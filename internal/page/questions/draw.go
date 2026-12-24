@@ -131,6 +131,12 @@ func drawSectionHeader(c page.Canvas, x, y, w int, kind string, items, open int)
 func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, splitSections bool) {
 	pal := c.Palette
 	c.Screen.FillRect(sideRect, ' ', pal.Text, pal.Surface, 0)
+	c.Screen.AddHit(render.HitZone{
+		Rect:  sideRect,
+		Scope: "page",
+		Kind:  "region",
+		ID:    "groups",
+	})
 	c.Screen.DrawVLine(sideRect.X+sideRect.W-1, sideRect.Y, sideRect.H, pal.Border, pal.Surface)
 	if p.groupsFocus {
 		for ry := sideRect.Y; ry < sideRect.Y+sideRect.H; ry++ {
@@ -254,6 +260,13 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, s
 		if remW := sx + sw - mx; remW > 0 {
 			c.Screen.DrawTruncated(mx, sy+1, remW, meta, pal.Muted, bg, 0)
 		}
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: sideRect.X, Y: sy, W: sideRect.W - 1, H: groupLines},
+			Scope: "page",
+			Kind:  "group",
+			ID:    g.id,
+			Index: i,
+		})
 		sy += groupLines
 	}
 
@@ -277,6 +290,12 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, s
 
 func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s page.Snapshot) {
 	pal := c.Palette
+	c.Screen.AddHit(render.HitZone{
+		Rect:  mainRect,
+		Scope: "page",
+		Kind:  "region",
+		ID:    "sheet",
+	})
 	px := mainRect.X + 2
 	pw := mainRect.W - 4
 	py := mainRect.Y + 1
@@ -334,12 +353,24 @@ func (p *Page) drawSheet(c page.Canvas, mainRect render.Rect, groups []group, s 
 		}
 		rendered++
 		focused := !p.groupsFocus && c.Live && i == cur
+		cardRect := render.Rect{X: px, Y: py, W: pw, H: h}
+		itemID := "submit"
+		if i < len(grp.questions) {
+			itemID = grp.questions[i].ID
+		}
+		c.Screen.AddHit(render.HitZone{
+			Rect:  cardRect,
+			Scope: "page",
+			Kind:  "item",
+			ID:    itemID,
+			Index: i,
+		})
 		if i == len(grp.questions) {
-			drawSubmitCard(c, render.Rect{X: px, Y: py, W: pw, H: h}, drafted, len(grp.questions), focused)
+			drawSubmitCard(c, cardRect, drafted, len(grp.questions), focused)
 		} else if h < full {
-			p.drawCutCard(c, render.Rect{X: px, Y: py, W: pw, H: h}, full, p.offset(grp, i), i+1, grp.questions[i], focused)
+			p.drawCutCard(c, cardRect, full, p.offset(grp, i), i+1, grp.questions[i], focused)
 		} else {
-			p.drawCard(c, render.Rect{X: px, Y: py, W: pw, H: h}, i+1, grp.questions[i], focused)
+			p.drawCard(c, cardRect, i+1, grp.questions[i], focused)
 		}
 		py += h + 1
 	}

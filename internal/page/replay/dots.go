@@ -214,10 +214,18 @@ func (d dotStepper) drawStrip(screen *render.Screen, x, y, availW int, steps []r
 		totalW += 2 * dotGhostSlotWidth
 	}
 	cx := x + max(0, (availW-totalW)/2)
+	screen.AddHit(render.HitZone{
+		Rect:  render.Rect{X: x, Y: y, W: availW, H: 1},
+		Scope: "page", Kind: "region", ID: "dots",
+	})
 
 	if reserveGhosts {
 		if start > 0 {
 			screen.SetCell(cx, y, vt.Cell{Rune: dotGhostRune, FG: pal.Muted, BG: rowBG, Attrs: vt.AttrDim, Width: 1})
+			screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: cx, Y: y, W: 1, H: 1},
+				Scope: "page", Kind: "dot", ID: "step", Index: max(0, start-1),
+			})
 		} else {
 			screen.SetCell(cx, y, vt.Cell{Rune: ' ', FG: pal.Muted, BG: rowBG, Width: 1})
 		}
@@ -232,6 +240,10 @@ func (d dotStepper) drawStrip(screen *render.Screen, x, y, availW int, steps []r
 		} else {
 			screen.SetCell(cx, y, vt.Cell{Rune: glyph, FG: fg, BG: rowBG, Width: 1})
 		}
+		screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: cx, Y: y, W: 1, H: 1},
+			Scope: "page", Kind: "dot", ID: "step", Index: i,
+		})
 		cx++
 		if i+1 < end {
 			screen.SetCell(cx, y, vt.Cell{Rune: ' ', FG: pal.Muted, BG: rowBG, Width: 1})
@@ -243,6 +255,10 @@ func (d dotStepper) drawStrip(screen *render.Screen, x, y, availW int, steps []r
 		screen.SetCell(cx, y, vt.Cell{Rune: ' ', FG: pal.Muted, BG: rowBG, Width: 1})
 		if end < n {
 			screen.SetCell(cx+1, y, vt.Cell{Rune: dotGhostRune, FG: pal.Muted, BG: rowBG, Attrs: vt.AttrDim, Width: 1})
+			screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: cx + 1, Y: y, W: 1, H: 1},
+				Scope: "page", Kind: "dot", ID: "step", Index: min(n-1, end),
+			})
 		} else {
 			screen.SetCell(cx+1, y, vt.Cell{Rune: ' ', FG: pal.Muted, BG: rowBG, Width: 1})
 		}

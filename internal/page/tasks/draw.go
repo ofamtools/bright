@@ -106,6 +106,12 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 		left := tasksSplitWidth(r.W, s)
 		right := render.Rect{X: r.X + left, Y: r.Y, W: r.W - left, H: r.H}
 		r.W = left
+		c.Screen.AddHit(render.HitZone{
+			Rect:  right,
+			Scope: "page",
+			Kind:  "region",
+			ID:    "hub",
+		})
 		if len(tasks) == 0 {
 			c.Screen.DrawVLine(right.X, right.Y, right.H, pal.Border, pal.Bg)
 			c.Screen.DrawTruncated(right.X+3, right.Y+1, max(0, right.W-4), "Select or create a task to inspect its lanes, panes, artifacts and thread.", pal.Muted, pal.Bg, vt.AttrItalic)
@@ -118,6 +124,12 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			}
 		}
 	}
+	c.Screen.AddHit(render.HitZone{
+		Rect:  r,
+		Scope: "page",
+		Kind:  "region",
+		ID:    "tree",
+	})
 	if len(tasks) == 0 {
 		msg := "No tasks yet. Press o or n to create your first task."
 		if activeView != 0 || s.Search() != "" || len(all) > 0 {
@@ -330,6 +342,13 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
 	for si, ancIdx := range sticky {
 		drawStickyRow(c.Screen, r.X, r.X+1, r.Y+si, r.W-1, max(0, r.W-42), false, outline, folding, tasks[ancIdx], fv, taskIcon, taskColorName, pal.Surface, pal)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: r.X, Y: r.Y + si, W: r.W, H: 1},
+			Scope: "page",
+			Kind:  "task_row",
+			ID:    tasks[ancIdx].ID,
+			Index: ancIdx,
+		})
 	}
 	for i, t := range tasks {
 		sp := spans[i]
@@ -475,6 +494,15 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			if dotRows := inlineDotRows(t, s); dotRows > 0 && nextVY >= contentTop && nextVY+dotRows <= winEnd {
 				drawInlineDots(c.Screen, r.X+2, r.Y+(nextVY-winTop), r.W-3, dotRows, t, pal.Bg, pal, s)
 			}
+		}
+		if visStart, visEnd := max(sp.start, contentTop), min(sp.end, winEnd); visStart < visEnd {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: r.X, Y: r.Y + (visStart - winTop), W: r.W, H: visEnd - visStart},
+				Scope: "page",
+				Kind:  "task_row",
+				ID:    t.ID,
+				Index: i,
+			})
 		}
 	}
 	if r.W >= 86 {

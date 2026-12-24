@@ -31,12 +31,22 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	matcher := p.search.Matcher(s, t.kind)
 	highlight := p.search.HighlightEnabled(s)
 
+	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: 1}, Scope: "page", Kind: "region", ID: "tabs"})
+	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: r.Y + rowsTop, W: r.W, H: max(1, r.H-rowsTop)}, Scope: "page", Kind: "region", ID: "list"})
+
 	tx := padX
 	for i, tb := range tabs() {
+		startX := tx
 		if i == p.tab {
 			tx = c.Screen.DrawBadge(tx, y, padX+contentW, tb.label, pal.Bg, pal.Accent, true) + 1
 		} else {
 			tx = c.Screen.DrawText(tx, y, max(12, len(tb.label)+1), tb.label+" ", pal.Muted, pal.Bg, 0) + 1
+		}
+		if endX := min(padX+contentW, tx-1); endX > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: y, W: endX - startX, H: 1},
+				Scope: "page", Kind: "tab", ID: tb.kind, Index: i,
+			})
 		}
 	}
 	filter := strings.TrimSpace(p.search.Text())
@@ -83,6 +93,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		searchbox.DrawHighlighted(c.Screen, gx+2, y, 20, titleText, titleFG, bg, titleAttr, titleSpans, pal, highlight)
 		searchbox.DrawHighlighted(c.Screen, gx+23, y, 26, rec.ID, pal.Muted, bg, 0, idSpans, pal, highlight)
 		searchbox.DrawHighlighted(c.Screen, gx+50, y, max(8, padX+contentW-(gx+50)), sumText, pal.TextDim, bg, 0, sumSpans, pal, highlight)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
+			Scope: "page", Kind: "row", ID: rec.ID, Index: i,
+		})
 		y++
 	}
 	c.Screen.DrawScrollBadge(padX+contentW, r.Y+2, start, rendered, len(rows), pal, pal.Bg)

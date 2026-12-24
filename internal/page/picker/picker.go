@@ -213,6 +213,17 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		n := len(p.filtered(s))
 		p.rows.Select(in.Index, n)
 		p.settleViewport(n)
+	case page.Click:
+		if in.Kind == "item" {
+			n := len(p.filtered(s))
+			if in.Index >= 0 && in.Index < n {
+				p.rows.Select(in.Index, n)
+				p.settleViewport(n)
+				if in.Double {
+					return p.command("confirm", s)
+				}
+			}
+		}
 	case page.Settle:
 		p.lastW, p.lastH = in.W, in.H
 		p.settleViewport(len(p.filtered(s)))

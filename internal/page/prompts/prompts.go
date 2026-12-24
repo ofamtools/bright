@@ -210,6 +210,23 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.previewScroll = 0
 		}
 		p.settle(s)
+	case page.Click:
+		switch in.Kind {
+		case "row", "section":
+			rows := p.rows(s)
+			prev := p.cursor.At(len(rows))
+			p.cursor.Select(in.Index, len(rows))
+			if p.cursor.At(len(rows)) != prev {
+				p.previewScroll = 0
+			}
+			p.settle(s)
+		case "crumb":
+			if p.nestedEnabled(s) && in.Index >= 0 {
+				for len(p.levelKinds) > in.Index {
+					p.popLevel(s)
+				}
+			}
+		}
 	case page.JumpRoot:
 		rows := p.rows(s)
 		cur := p.cursor.At(len(rows))

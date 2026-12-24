@@ -204,3 +204,38 @@ func TestFilterModesTabExposesDefaultAndStoredRecords(t *testing.T) {
 		t.Fatalf("Filter Modes tab expected %d default records, got size=%d focused=%+v", len(domain.DefaultFilterModes()), f.Cursor.Size, f.Focused)
 	}
 }
+
+func TestClickTabsAndRowsWinZOrder(t *testing.T) {
+	s, p := world{}, Spec().New()
+	sc := render.NewScreen(120, 20)
+	pal := render.DefaultPalette()
+	p.Do(page.Settle{W: 120, H: 20}, s)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 120, H: 20}, Palette: pal, Live: true}, s)
+
+	// Row 1 wins over list region fallback.
+	z, ok := sc.HitAt(10, rowsTop+1)
+	if !ok || z.Scope != "page" || z.Kind != "row" || z.Index != 1 {
+		t.Fatalf("row hit = %+v (ok=%v), want row index 1", z, ok)
+	}
+	p.Do(page.Click{Kind: z.Kind, ID: z.ID, Index: z.Index}, s)
+	if f := p.Facts(s); f.Cursor.At != 1 || f.Focused.ID != "two" {
+		t.Fatalf("after clicking row 1: at=%d id=%q, want 1/two", f.Cursor.At, f.Focused.ID)
+	}
+
+	// Find tab 2 ("Themes") hit zone on y=1 and click it.
+	var tabHit render.HitZone
+	for x := 0; x < 120; x++ {
+		if h, ok := sc.HitAt(x, 1); ok && h.Kind == "tab" && h.Index == 2 {
+			tabHit = h
+			break
+		}
+	}
+	if tabHit.Kind != "tab" {
+		t.Fatal("missing tab hit zone for tab 2")
+	}
+	p.Do(page.Click{Kind: tabHit.Kind, ID: tabHit.ID, Index: tabHit.Index}, s)
+	if f := p.Facts(s); f.Focused.Kind != "theme" || f.Cursor.At != 0 {
+		t.Fatalf("after clicking tab 2: kind=%q at=%d, want theme/0", f.Focused.Kind, f.Cursor.At)
+	}
+}

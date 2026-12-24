@@ -39,6 +39,7 @@ func (d data) Current(ref domain.Ref) (domain.Record, bool) {
 }
 func (d data) LivePanes() iter.Seq[domain.Record]    { return slices.Values(d.live) }
 func (d data) TaskTitle(id string) string            { return id }
+func (d data) PaneTitle(id string) string            { return id }
 func (d data) ProjectTitle(rec domain.Record) string { return rec.StringProp("projectId") }
 func (d data) FocusedDot() (domain.DotSpec, bool)    { return d.dot, !d.dot.Ref.IsZero() }
 func (d data) Dots(domain.Record) ([]domain.DotSpec, render.DotRenderOptions) {
@@ -423,5 +424,53 @@ func TestPreviewDotBarContainerFocusContract(t *testing.T) {
 	v.Do(page.Command{Name: "scroll", N: 1}, s)
 	if v.dotBar {
 		t.Fatal("ui.dot_container_focus=false must disable directional container focus in Preview")
+	}
+}
+
+func TestClickFilterChipAndListRow(t *testing.T) {
+	s := data{records: []domain.Record{
+		rec("summary_report", "r-unread", props{"read": false, "projectId": "p1", "taskId": "t1"}),
+		rec("summary_report", "r-read", props{"read": true, "projectId": "p1", "taskId": "t1"}),
+		rec("service", "svc-1", props{"status": "running", "url": "http://localhost:3000"}),
+	}}
+	full, _ := Specs()
+	p := full.New()
+	sc := render.NewScreen(110, 26)
+	pal := render.DefaultPalette()
+	p.Do(page.Settle{W: 110, H: 26}, s)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 110, H: 26}, Palette: pal, Live: true}, s)
+
+	// Clicking row 2 selects svc-1 and keeps focus out of filter bar.
+	var rowHit, tabHit render.HitZone
+	for y := range 26 {
+		for x := range 110 {
+			hz, ok := sc.HitAt(x, y)
+			if !ok {
+				continue
+			}
+			if hz.Kind == "row" && hz.Index == 2 && rowHit.Kind == "" {
+				rowHit = hz
+			}
+			if hz.Kind == "tab" && hz.ID == "services" && tabHit.Kind == "" {
+				tabHit = hz
+			}
+		}
+	}
+	if rowHit.Kind != "row" || tabHit.Kind != "tab" {
+		t.Fatalf("missing hits: row=%+v tab=%+v", rowHit, tabHit)
+	}
+	p.Do(page.Click{Kind: "region", ID: "filter"}, s)
+	if p.Facts(s).Extra["inFilterBar"] != "true" {
+		t.Fatal("clicking filter region should focus filter bar")
+	}
+	p.Do(page.Click{Kind: rowHit.Kind, ID: rowHit.ID, Index: rowHit.Index}, s)
+	if f := p.Facts(s); f.Extra["inFilterBar"] == "true" || f.Cursor.At != 2 || f.Focused.ID != "svc-1" {
+		t.Fatalf("after clicking row 2: %+v", f)
+	}
+	// Clicking Services filter chip switches filter and resets to svc-1 at index 0.
+	p.Do(page.Click{Kind: tabHit.Kind, ID: tabHit.ID, Index: tabHit.Index}, s)
+	if f := p.Facts(s); f.Cursor.Size != 1 || f.Focused.ID != "svc-1" {
+		t.Fatalf("after clicking services chip: size=%d focused=%q", f.Cursor.Size, f.Focused.ID)
 	}
 }

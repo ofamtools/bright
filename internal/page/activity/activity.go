@@ -108,6 +108,15 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		tl := p.timeline(s)
 		p.rows.Select(in.Index, len(tl.entries))
 		p.settle(s)
+	case page.Click:
+		switch in.Kind {
+		case "tab":
+			return p.setCategory(in.Index, s)
+		case "row":
+			tl := p.timeline(s)
+			p.rows.Select(in.Index, len(tl.entries))
+			p.settle(s)
+		}
 	case page.JumpRoot:
 		tl := p.timeline(s)
 		if n := len(tl.entries); n > 0 {

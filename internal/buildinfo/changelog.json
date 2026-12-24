@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.63",
+    "date": "2026-12-24",
+    "summary": "[[Mouse Support]], Spacious [[Tasks Hub]] Styling & [[Pipelines]] Lanes Accordion",
+    "changes": [
+      "SGR [[Mouse Support]] (`ui.mouse`): click top tabs, navs, lists, modals & live terminals to move focus + wheel scroll",
+      "Spacious [[Tasks Hub]]: breathing whitespace between title, elevated `▎` details callout & [[Overview]] tabs + semantic pills",
+      "[[Pipelines]] Lanes-first accordion (`ui.pipelines_lanes_first`): wide segmented status progress bars + tree expand"
+    ]
+  },
+  {
     "version": "v0.3.62",
     "date": "2026-12-24",
     "summary": "Tier 3 Complete: [[Gutter Styling]], [[Inline Copy Mode]], [[Rules]], [[Pipelines]] & [[Usage]]",

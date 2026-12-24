@@ -19,9 +19,9 @@ type Page struct {
 	pane, artifact int
 	artifacts      list.List // the scroll position of the sidebar
 	lastW, lastH   int
-	sidebar      bool // the sidebar has the focus, not the terminals
-	zoomed       bool
-	pinnedStages map[string]string // runId -> pinned stage paneId for single-slot stack
+	sidebar        bool // the sidebar has the focus, not the terminals
+	zoomed         bool
+	pinnedStages   map[string]string // runId -> pinned stage paneId for single-slot stack
 }
 
 // Spec registers the page and its empty-slot enter key.
@@ -294,6 +294,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		return p.window(in.Step)
+	case page.Click:
+		return p.click(in, s)
 	case page.Show:
 		p.show(in.Record, s)
 	case page.Settle:
@@ -346,6 +348,61 @@ func (p *Page) window(step int) []page.Effect {
 	if p.sidebar {
 		p.sidebar = false
 		return []page.Effect{page.Status{Text: "Focus -> Agents Terminals"}}
+	}
+	return nil
+}
+
+func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	switch in.Kind {
+	case "pane_slot":
+		panes := p.workspacePanes(s)
+		p.sidebar = false
+		if len(panes) > 0 {
+			idx := in.Index
+			if in.ID != "" {
+				if found := slices.IndexFunc(panes, func(pane page.Pane) bool { return pane.Record.ID == in.ID }); found >= 0 {
+					idx = found
+				}
+			}
+			p.pane = clamp(idx, len(panes))
+		}
+	case "empty_slot":
+		panes := p.workspacePanes(s)
+		slots := p.slotCount(len(panes), p.effectiveLayout(s))
+		p.sidebar = false
+		if slots > 0 {
+			p.pane = clamp(in.Index, slots)
+		} else {
+			p.pane = 0
+		}
+	case "region":
+		switch in.ID {
+		case "sidebar":
+			p.sidebar = true
+		case "terminals":
+			p.sidebar = false
+		}
+	case "artifact":
+		panes := p.workspacePanes(s)
+		p.sidebar = true
+		if len(panes) > 0 {
+			pane := panes[clamp(p.pane, len(panes))]
+			arts := p.paneArtifacts(pane, s)
+			if len(arts) > 0 {
+				p.artifact = clamp(in.Index, len(arts))
+				if p.lastW > 0 && p.lastH > 0 {
+					p.settle(page.Settle{W: p.lastW, H: p.lastH, Scrolloff: p.artifacts.Scrolloff()}, s)
+				}
+			}
+		}
+	case "term":
+		if in.ID != "" {
+			panes := p.workspacePanesFor(p.task, s)
+			if idx := slices.IndexFunc(panes, func(pane page.Pane) bool { return pane.Record.ID == in.ID }); idx >= 0 {
+				p.sidebar = false
+				p.pane = idx
+			}
+		}
 	}
 	return nil
 }

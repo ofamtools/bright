@@ -164,6 +164,13 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			rowBG = pal.FocusBg
 		}
 		sc.FillRect(render.Rect{X: x - 1, Y: y, W: iw + 2, H: rowH}, ' ', pal.Text, rowBG, 0)
+		sc.AddHit(render.HitZone{
+			Rect:  render.Rect{X: x - 1, Y: y, W: iw + 2, H: rowH},
+			Scope: "modal",
+			Kind:  "field",
+			ID:    fld.Name,
+			Index: i,
+		})
 		if focused {
 			for ry := y; ry < y+rowH; ry++ {
 				sc.SetCell(x-1, ry, vt.Cell{Rune: '▌', FG: pal.Focus, BG: rowBG, Width: 1})

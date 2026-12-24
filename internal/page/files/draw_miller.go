@@ -31,6 +31,7 @@ func (p *Page) drawMiller(s *render.Screen, r render.Rect, pal render.Palette, l
 }
 
 func (p *Page) drawMillerParent(s *render.Screen, r render.Rect, pal render.Palette) {
+	s.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "parent"})
 	s.FillRect(r, ' ', pal.Text, pal.Surface, 0)
 	parent := p.st.parentDir()
 	title := "Parent"
@@ -62,10 +63,15 @@ func (p *Page) drawMillerParent(s *render.Screen, r render.Rect, pal render.Pale
 			s.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', fg, bg, 0)
 		}
 		s.DrawTruncated(r.X+2, y, r.W-3, icon+" "+it.name, fg, bg, attr)
+		s.AddHit(render.HitZone{
+			Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
+			Scope: "page", Kind: "row", ID: "parent", Index: start + row,
+		})
 	}
 }
 
 func (p *Page) drawMillerActive(s *render.Screen, r render.Rect, pal render.Palette, live bool, items []entry) {
+	s.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "list"})
 	s.DrawBox(r, pal.Border, pal.Bg, true)
 	inner := render.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}
 	s.DrawTruncated(r.X+2, r.Y, r.W-4, fmt.Sprintf(" %s (%d) ", filepath.Base(p.st.currentDir()), len(items)), pal.Text, pal.Bg, vt.AttrBold)
@@ -80,7 +86,12 @@ func (p *Page) drawMillerActive(s *render.Screen, r render.Rect, pal render.Pale
 		it := items[start+row]
 		y := inner.Y + row
 		focused := start+row == idx
-		p.drawFileRow(s, render.Rect{X: inner.X, Y: y, W: inner.W, H: 1}, pal, it, focused, live, false)
+		rowRect := render.Rect{X: inner.X, Y: y, W: inner.W, H: 1}
+		p.drawFileRow(s, rowRect, pal, it, focused, live, false)
+		s.AddHit(render.HitZone{
+			Rect:  rowRect,
+			Scope: "page", Kind: "row", ID: "item", Index: start + row,
+		})
 	}
 }
 
@@ -98,6 +109,7 @@ func (p *Page) drawTelescope(s *render.Screen, r render.Rect, pal render.Palette
 	rightW := body.W - leftW
 
 	left := render.Rect{X: body.X, Y: body.Y, W: leftW, H: body.H}
+	s.AddHit(render.HitZone{Rect: left, Scope: "page", Kind: "region", ID: "list"})
 	s.DrawBox(left, pal.Border, pal.Bg, true)
 	modeTag := "flat"
 	if p.st.isRecursive() {
@@ -114,7 +126,12 @@ func (p *Page) drawTelescope(s *render.Screen, r render.Rect, pal render.Palette
 		for row := 0; row < inner.H && start+row < len(items); row++ {
 			it := items[start+row]
 			y := inner.Y + row
-			p.drawFileRow(s, render.Rect{X: inner.X, Y: y, W: inner.W, H: 1}, pal, it, start+row == idx, live, true)
+			rowRect := render.Rect{X: inner.X, Y: y, W: inner.W, H: 1}
+			p.drawFileRow(s, rowRect, pal, it, start+row == idx, live, true)
+			s.AddHit(render.HitZone{
+				Rect:  rowRect,
+				Scope: "page", Kind: "row", ID: "item", Index: start + row,
+			})
 		}
 	}
 

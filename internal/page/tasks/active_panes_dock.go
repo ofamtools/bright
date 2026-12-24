@@ -424,6 +424,12 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 	if len(rows) == 0 {
 		return
 	}
+	c.Screen.AddHit(render.HitZone{
+		Rect:  r,
+		Scope: "page",
+		Kind:  "region",
+		ID:    "dock",
+	})
 	pal := c.Palette
 	focused := p.dockFocused(s) && c.Live
 	hdrBG := pal.Surface
@@ -521,6 +527,13 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 			bg = pal.FocusBg
 		}
 		c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
+			Scope: "page",
+			Kind:  "dock_row",
+			ID:    row.pane.ID,
+			Index: idx,
+		})
 
 		if isCur {
 			c.Screen.DrawText(r.X, y, 1, "▌", pal.Focus, bg, vt.AttrBold)

@@ -146,6 +146,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if left := in.Step < 0; left != p.groupsFocus {
 			return p.focusGroups(left)
 		}
+	case page.Click:
+		return p.click(in, s)
+	case page.Wheel:
+		p.wheel(in, s)
 	case page.Show:
 		p.show(in.Record, s)
 	case page.Type:
@@ -158,6 +162,97 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.finish(in)
 	}
 	return nil
+}
+
+func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	var out []page.Effect
+	if p.editing {
+		out = p.saveDraft()
+	}
+	switch in.Kind {
+	case "region":
+		switch in.ID {
+		case "groups":
+			p.groupsFocus = true
+		case "sheet":
+			p.groupsFocus = false
+		}
+	case "group":
+		groups := groupQuestions(p.filter, s)
+		p.groupsFocus = true
+		if len(groups) > 0 {
+			prev := p.groups.At(len(groups))
+			p.groups.Select(in.Index, len(groups))
+			if p.groups.At(len(groups)) != prev {
+				p.items.Reset()
+			}
+			p.scroll = 0
+			p.scrollID = ""
+		}
+	case "item":
+		p.groupsFocus = false
+		if grp, ok := p.active(groupQuestions(p.filter, s)); ok {
+			p.items.Select(in.Index, len(grp.questions)+1)
+			p.scroll = 0
+			p.scrollID = ""
+		}
+	}
+	if p.lastW > 0 && p.lastH > 0 {
+		p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+	}
+	return out
+}
+
+func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
+	if in.Delta == 0 {
+		return
+	}
+	step := 1
+	if in.Delta < 0 {
+		step = -1
+	}
+	groups := groupQuestions(p.filter, s)
+	if len(groups) == 0 {
+		return
+	}
+	overGroups := in.Kind == "group" || (in.Kind == "region" && in.ID == "groups")
+	overSheet := in.Kind == "item" || (in.Kind == "region" && in.ID == "sheet")
+	if overGroups || (!overSheet && p.groupsFocus) {
+		p.groupsFocus = true
+		prev := p.groups.At(len(groups))
+		p.groups.Move(step, len(groups))
+		if p.groups.At(len(groups)) != prev {
+			p.items.Reset()
+			p.scroll = 0
+			p.scrollID = ""
+		}
+	} else {
+		p.groupsFocus = false
+		if grp, ok := p.active(groups); ok {
+			total := len(grp.questions) + 1
+			at := p.items.At(total)
+			if step > 0 {
+				if p.offset(grp, at) < p.hidden(grp, at) {
+					p.scrollCard(1, s)
+				} else {
+					p.items.Move(1, total)
+					p.scroll = 0
+					p.scrollID = ""
+				}
+			} else {
+				if p.offset(grp, at) > 0 || (at > 0 && p.hidden(grp, at-1) > 0) {
+					p.scrollCard(-1, s)
+				} else {
+					p.items.Move(-1, total)
+					p.scroll = 0
+					p.scrollID = ""
+				}
+			}
+		}
+	}
+	if p.lastW > 0 && p.lastH > 0 {
+		p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+	}
 }
 
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {

@@ -63,6 +63,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 }
 
 func (p *Page) drawProtoBar(s *render.Screen, r render.Rect, pal render.Palette, sc domain.ScopeSpec, hasScope bool) {
+	scope := "page"
+	if p.modal {
+		scope = "modal"
+	}
+	s.AddHit(render.HitZone{Rect: r, Scope: scope, Kind: "region", ID: "protobar"})
 	s.FillRect(r, ' ', pal.Text, pal.Surface, 0)
 	end := r.X + r.W - 1
 	x := r.X + 1
@@ -102,7 +107,14 @@ func (p *Page) drawProtoBar(s *render.Screen, r render.Rect, pal render.Palette,
 		if x >= tabsEnd {
 			break
 		}
+		startX := x
 		x = s.DrawTruncated(x, r.Y, tabsEnd-x, label, fg, bg, attr) + 1
+		if endX := min(tabsEnd, x-1); endX > startX {
+			s.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: r.Y, W: endX - startX, H: 1},
+				Scope: scope, Kind: "tab", ID: m.id, Index: i,
+			})
+		}
 	}
 	if !p.modal && x+10 < tabsEnd {
 		s.DrawTruncated(x+1, r.Y, tabsEnd-(x+1), "· "+prototypes[p.protoIdx].blurb, pal.TextDim, pal.Surface, vt.AttrItalic)
@@ -201,6 +213,7 @@ func (p *Page) drawPreviewPane(s *render.Screen, r render.Rect, pal render.Palet
 	if r.W < 12 || r.H < 4 {
 		return
 	}
+	s.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "preview"})
 	s.DrawBox(r, pal.Border, pal.Bg, true)
 	inner := render.Rect{X: r.X + 2, Y: r.Y + 1, W: r.W - 4, H: r.H - 2}
 	pv := p.st.currentPreview()

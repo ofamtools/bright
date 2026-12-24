@@ -172,6 +172,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		TargetLabel:  s.PaneTitle(p.composer.Target()),
 		ProfileLabel: prof.Title(),
 	})
+	c.Screen.AddHit(render.HitZone{
+		Rect:  render.Rect{X: padX, Y: y, W: contentW, H: compH},
+		Scope: "page",
+		Kind:  "composer",
+	})
 	y += compH + 1
 
 	// Signals / Questions / Artifacts View (`Q` toggle).
@@ -246,7 +251,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 				}
 			}
 			selected := c.Live && i == curIdx
-			p.drawColumnRow(c, padX, y, contentW, cardH, dotRows, tr, selected, s)
+			p.drawColumnRow(c, i, padX, y, contentW, cardH, dotRows, tr, selected, s)
 			y += cardH
 			if i == curIdx {
 				replyBox.Y = y
@@ -288,6 +293,13 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 		hasLeft, hasRight := p.turnPeekSides(tr, s)
 		fullBox := render.Rect{X: padX, Y: y, W: contentW, H: boxH}
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: padX, Y: y, W: contentW, H: cardH},
+			Scope: "page",
+			Kind:  "card",
+			ID:    cardPaneID(tr),
+			Index: i,
+		})
 		mainBox, drawLeft, drawRight := cardMainRect(fullBox, hasLeft, hasRight)
 		if drawLeft {
 			drawLeftPeekEdge(c.Screen, fullBox.X, fullBox.Y, fullBox.H, pal)
@@ -536,7 +548,7 @@ func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page
 	return promptLines, respLines, boxH + dotRows, dotRows
 }
 
-func (p *Page) drawColumnRow(c page.Canvas, x, y, totalW, cardH, dotRows int, tr domain.Record, selected bool, s page.Snapshot) {
+func (p *Page) drawColumnRow(c page.Canvas, rowIdx, x, y, totalW, cardH, dotRows int, tr domain.Record, selected bool, s page.Snapshot) {
 	drawnDotRows := dotRows
 	if cardH-drawnDotRows < 4 {
 		drawnDotRows = max(0, cardH-4)
@@ -544,6 +556,14 @@ func (p *Page) drawColumnRow(c page.Canvas, x, y, totalW, cardH, dotRows int, tr
 	boxH := cardH - drawnDotRows
 	cols := ComputeRowCols(x, y, totalW, boxH)
 	viewMode := p.cardViewMode(tr)
+
+	c.Screen.AddHit(render.HitZone{
+		Rect:  render.Rect{X: x, Y: y, W: totalW, H: cardH},
+		Scope: "page",
+		Kind:  "card",
+		ID:    cardPaneID(tr),
+		Index: rowIdx,
+	})
 
 	effCol, effExtraIdx := colPrimary, -1
 	if selected {
@@ -559,6 +579,14 @@ func (p *Page) drawColumnRow(c page.Canvas, x, y, totalW, cardH, dotRows int, tr
 	if primaryShell != nil && cols.Shell.W >= 18 {
 		shellFocused := selected && effCol == colShell
 		drawSideShellCard(c, cols.Shell, *primaryShell, shellFocused, 1+len(extraPanes))
+		c.Screen.AddHit(render.HitZone{
+			Rect:  cols.Shell,
+			Scope: "page",
+			Kind:  "side_card",
+			ID:    primaryShell.ID,
+			Index: rowIdx,
+			Sub:   -1,
+		})
 	}
 	if len(extraPanes) > 0 && cols.Extra.W >= 4 {
 		extraFocusIdx := -1
@@ -566,6 +594,14 @@ func (p *Page) drawColumnRow(c page.Canvas, x, y, totalW, cardH, dotRows int, tr
 			extraFocusIdx = effExtraIdx
 		}
 		drawExtraSidePaneDots(c.Screen, cols.Extra, extraPanes, extraFocusIdx, c.Palette)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  cols.Extra,
+			Scope: "page",
+			Kind:  "side_card",
+			ID:    extraPanes[0].ID,
+			Index: rowIdx,
+			Sub:   0,
+		})
 	}
 
 	if drawnDotRows > 0 {
@@ -879,6 +915,13 @@ func (p *Page) drawSignals(c page.Canvas, r render.Rect, s page.Snapshot) {
 		titleFG, titleAttr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
 		x = c.Screen.DrawTruncated(x, y, max(8, r.X+r.W-x-12), rec.Title(), titleFG, bg, titleAttr)
 		c.Screen.DrawText(r.X+r.W-11, y, 11, rec.StringProp("status"), pal.SemanticColor(rec.StringProp("status")), bg, 0)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: 1},
+			Scope: "page",
+			Kind:  "card",
+			ID:    rec.ID,
+			Index: i,
+		})
 		y++
 	}
 	c.Screen.DrawScrollBadge(r.X+r.W, r.Y, sigStart, sigRendered, len(sigs), pal, pal.Bg)

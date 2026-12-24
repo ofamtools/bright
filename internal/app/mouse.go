@@ -1,0 +1,323 @@
+package app
+
+import (
+	"io"
+	"strings"
+	"time"
+
+	"bright/internal/keymap"
+	"bright/internal/page"
+	"bright/internal/render"
+)
+
+const (
+	mouseEnableSeq  = "\x1b[?1000h\x1b[?1006h"
+	mouseDisableSeq = "\x1b[?1006l\x1b[?1000l"
+	doubleClickMax  = 400 * time.Millisecond
+)
+
+type mouseState struct {
+	terminalEnabled bool
+	lastAt          time.Time
+	lastScope       string
+	lastKind        string
+	lastID          string
+	lastIndex       int
+}
+
+func newMouseState() *mouseState { return &mouseState{} }
+
+func (m *mouseState) isEnabled() bool     { return m != nil && m.terminalEnabled }
+func (m *mouseState) setEnabled(on bool)  { m.terminalEnabled = on }
+func (m *mouseState) resetClickTracking() { m.lastAt = time.Time{} }
+func (m *mouseState) recordClick(z render.HitZone, now time.Time) bool {
+	dbl := !m.lastAt.IsZero() &&
+		now.Sub(m.lastAt) <= doubleClickMax &&
+		m.lastScope == z.Scope &&
+		m.lastKind == z.Kind &&
+		m.lastID == z.ID &&
+		m.lastIndex == z.Index
+	if dbl {
+		m.lastAt = time.Time{}
+		return true
+	}
+	m.lastAt = now
+	m.lastScope = z.Scope
+	m.lastKind = z.Kind
+	m.lastID = z.ID
+	m.lastIndex = z.Index
+	return false
+}
+
+func (a *App) mouseSettingEnabled() bool {
+	return a.settingBool("ui.mouse", true)
+}
+
+func (a *App) syncTerminalMouseMode(w io.Writer) {
+	if w == nil || a.mouse == nil {
+		return
+	}
+	want := a.mouseSettingEnabled()
+	if want == a.mouse.isEnabled() {
+		return
+	}
+	if want {
+		_, _ = io.WriteString(w, mouseEnableSeq)
+	} else {
+		_, _ = io.WriteString(w, mouseDisableSeq)
+	}
+	a.mouse.setEnabled(want)
+}
+
+func (a *App) handleMouse(k keymap.Key) {
+	if !a.mouseSettingEnabled() {
+		return
+	}
+	ev := k.Mouse
+	switch ev.Kind {
+	case keymap.MouseRelease:
+		return
+	case keymap.MouseWheelUp:
+		a.handleMouseWheel(ev.X, ev.Y, -3)
+		return
+	case keymap.MouseWheelDown:
+		a.handleMouseWheel(ev.X, ev.Y, 3)
+		return
+	case keymap.MousePress:
+		if ev.Button != 0 {
+			return
+		}
+		a.handleLeftClick(ev.X, ev.Y)
+	}
+}
+
+func (a *App) handleLeftClick(x, y int) {
+	hits := a.screen.HitsAt(x, y)
+
+	// 1. Top navigation bar (pages, pinned tabs, status badges) ALWAYS works — even from live PTY or overlays!
+	for _, z := range hits {
+		if z.Scope == "shell" && z.Kind == "tab" {
+			a.clickTopBarTab(z)
+			return
+		}
+		if z.Scope == "shell" && z.Kind == "badge" {
+			a.clickTopBarBadge(z)
+			return
+		}
+	}
+
+	// 2. Active overlay / modal intercepts clicks inside, and closes on click outside.
+	if a.ui.hasOverlay() {
+		ov := a.ui.currentOverlay()
+		rect := a.ui.currentOverlayRect()
+		if rect.W > 0 && rect.H > 0 && !rect.Contains(x, y) {
+			a.dismissOverlayOnMouse()
+			return
+		}
+		// Prefer modal-scoped hits inside the overlay.
+		for _, z := range hits {
+			if z.Scope == "modal" {
+				dbl := a.mouse.recordClick(z, time.Now())
+				a.tellModal(ov, page.Click{
+					Kind: z.Kind, ID: z.ID, Index: z.Index, Sub: z.Sub, X: x, Y: y, Double: dbl,
+				})
+				return
+			}
+			if z.Scope == "term" && z.Sub == 1 {
+				dbl := a.mouse.recordClick(z, time.Now())
+				if dbl {
+					a.attachLivePane(z.ID)
+				} else {
+					a.tellModal(ov, page.Click{
+						Kind: "term", ID: z.ID, Index: z.Index, X: x, Y: y,
+					})
+				}
+				return
+			}
+		}
+		return
+	}
+
+	// 3. Live terminal viewports anywhere on the active page.
+	for _, z := range hits {
+		if z.Scope != "term" || z.Sub == 1 {
+			continue
+		}
+		dbl := a.mouse.recordClick(z, time.Now())
+		attachedID, attached := a.ui.attachedTerminal()
+		if attached && attachedID == z.ID {
+			return
+		}
+		if attached {
+			a.ui.detachTerminal()
+		}
+		if a.ui.isSearchEditing() {
+			a.ui.exitTransientModes()
+		}
+		a.resetPrefixes()
+		a.tell(a.ui.currentPage(), page.Click{
+			Kind: "term", ID: z.ID, Index: z.Index, X: x, Y: y, Double: dbl,
+		})
+		if dbl {
+			a.attachLivePane(z.ID)
+		}
+		return
+	}
+
+	// 4. Active hosted page hit zones (navs, lists, trees, cards, hubs, docks, tabs, cells).
+	for _, z := range hits {
+		if z.Scope != "page" {
+			continue
+		}
+		dbl := a.mouse.recordClick(z, time.Now())
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		a.tell(a.ui.currentPage(), page.Click{
+			Kind: z.Kind, ID: z.ID, Index: z.Index, Sub: z.Sub, X: x, Y: y, Double: dbl,
+		})
+		return
+	}
+}
+
+func (a *App) clickTopBarTab(z render.HitZone) {
+	a.mouse.resetClickTracking()
+	a.dismissOverlayOnMouse()
+	a.ui.exitTransientModes()
+	a.resetPrefixes()
+
+	tabs := a.topBarTabs()
+	if z.Index >= 0 && z.Index < len(tabs) {
+		tab := tabs[z.Index]
+		if tab.id == pageCustom && tab.customID != "" {
+			a.openCustomPage(tab.customID)
+			return
+		}
+		a.switchPage(tab.id)
+		return
+	}
+	if cid, ok := strings.CutPrefix(z.ID, "custom:"); ok && cid != "" {
+		a.openCustomPage(cid)
+		return
+	}
+	if z.ID != "" {
+		a.switchPage(pageID(z.ID))
+	}
+}
+
+func (a *App) clickTopBarBadge(z render.HitZone) {
+	a.mouse.resetClickTracking()
+	switch z.ID {
+	case "questions":
+		a.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		a.switchPage(pageQuestions)
+	case "mode":
+		if _, attached := a.ui.attachedTerminal(); attached {
+			a.ui.detachTerminal()
+			a.resetPrefixes()
+			a.setStatus("Detached from terminal", false)
+			return
+		}
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+	}
+}
+
+func (a *App) dismissOverlayOnMouse() {
+	if !a.ui.hasOverlay() {
+		return
+	}
+	a.ui.detachTerminal()
+	for a.dialogOpen() {
+		if _, ok := a.hosted.dialogTop(a.ui.currentOverlay()); !ok {
+			break
+		}
+		a.hosted.popDialog()
+	}
+	a.ui.clearOverlay()
+}
+
+func (a *App) handleMouseWheel(x, y, delta int) {
+	if delta == 0 {
+		return
+	}
+	hits := a.screen.HitsAt(x, y)
+
+	if a.ui.hasOverlay() {
+		ov := a.ui.currentOverlay()
+		if ov == overlayAbout {
+			key := "down"
+			if delta < 0 {
+				key = "up"
+			}
+			for range absInt(delta) {
+				a.handleAboutModalKey(keymap.Key{Name: key})
+			}
+			return
+		}
+		for _, z := range hits {
+			if z.Scope == "term" && z.Sub == 1 {
+				// Wheel up scrolls back into history (positive offset); wheel down scrolls toward live (negative).
+				a.scrollPaneBy(z.ID, -delta)
+				return
+			}
+		}
+		a.tellModal(ov, page.Wheel{Delta: delta, X: x, Y: y})
+		a.stepModalCursorByWheel(ov, delta)
+		return
+	}
+
+	// Scroll live terminal scrollback when wheel is over a terminal viewport.
+	for _, z := range hits {
+		if z.Scope == "term" && z.Sub == 0 {
+			a.scrollPaneBy(z.ID, -delta)
+			return
+		}
+	}
+
+	var hitKind, hitID string
+	for _, z := range hits {
+		if z.Scope == "page" {
+			hitKind, hitID = z.Kind, z.ID
+			break
+		}
+	}
+	cur := a.ui.currentPage()
+	before, hasFacts := a.hostedFacts()
+	a.tell(cur, page.Wheel{Delta: delta, Kind: hitKind, ID: hitID, X: x, Y: y})
+	if hasFacts && before.Cursor.Size > 1 {
+		if after, ok := a.hostedFacts(); ok && after.Cursor.At == before.Cursor.At {
+			step := 1
+			if delta < 0 {
+				step = -1
+			}
+			next := clampIdx(before.Cursor.At+step, before.Cursor.Size)
+			a.tell(cur, page.Select{Index: next})
+		}
+	}
+}
+
+func (a *App) stepModalCursorByWheel(ov overlayKind, delta int) {
+	p, ok := a.hosted.modal(ov)
+	if !ok {
+		return
+	}
+	f := p.Facts(newPageSnapshot(a))
+	if f.Cursor.Size <= 0 {
+		return
+	}
+	step := 1
+	if delta < 0 {
+		step = -1
+	}
+	next := clampIdx(f.Cursor.At+step, f.Cursor.Size)
+	a.tellModal(ov, page.Select{Index: next})
+}
+
+func absInt(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

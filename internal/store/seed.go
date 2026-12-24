@@ -2584,6 +2584,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "input",
 			"description": "Milliseconds before an in-progress key chord cancels (0 = no timer; press Esc to cancel).",
 		},
+		"ui.mouse": {
+			"title":       "Mouse Support (Click & Scroll)",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "input",
+			"description": "Enable SGR mouse clicking to move focus across top-bar pages, navs, lists, and terminals, plus mouse-wheel scrolling.",
+		},
 		"task.cascade_done": {
 			"title":       "Cascade Done to Subtasks",
 			"value":       true,
@@ -2655,6 +2662,13 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "bool",
 			"category":    "ui",
 			"description": "Default any noun with a parent property (such as lane or task) to Tree view on the Data page instead of Table view (press f to cycle Table/Tree).",
+		},
+		"ui.pipelines_lanes_first": {
+			"title":       "Pipelines Page Lanes-First Accordion",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Show the expandable Lanes accordion tree with segmented status progress bars as the main section of the Pipelines page.",
 		},
 		"ui.data_cell_focus": {
 			"title":       "Cell-First Focus on Data Tables",

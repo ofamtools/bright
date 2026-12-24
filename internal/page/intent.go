@@ -115,11 +115,32 @@ type ReplayPaneEvent struct {
 	ManualCapture  bool
 }
 
+// Click reports a left-click on a hit zone painted by this page during the last frame.
+type Click struct {
+	Kind   string
+	ID     string
+	Index  int
+	Sub    int
+	X, Y   int
+	Double bool
+}
+
+// Wheel reports a mouse wheel scroll over a hit zone painted by this page.
+// Negative Delta scrolls up; positive Delta scrolls down.
+type Wheel struct {
+	Delta int
+	Kind  string
+	ID    string
+	X, Y  int
+}
+
 func (Command) intent()          {}
 func (Select) intent()           {}
 func (JumpRoot) intent()         {}
 func (Column) intent()           {}
 func (Window) intent()           {}
+func (Click) intent()            {}
+func (Wheel) intent()            {}
 func (Show) intent()             {}
 func (ShowChange) intent()       {}
 func (OpenRecord) intent()       {}

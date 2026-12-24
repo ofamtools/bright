@@ -86,6 +86,12 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		p.cursor.Select(in.Index, len(rows(s)))
 		p.settle(s)
+	case page.Click:
+		switch in.Kind {
+		case "row", "section":
+			p.cursor.Select(in.Index, len(rows(s)))
+			p.settle(s)
+		}
 	case page.JumpRoot:
 		all := rows(s)
 		cur := p.cursor.At(len(all))
@@ -135,6 +141,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	y += 2
 
 	all := rows(s)
+	c.Screen.AddHit(render.HitZone{
+		Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: max(1, r.Y+r.H-y)},
+		Scope: "page", Kind: "region", ID: "list",
+	})
 	if len(all) == 0 {
 		c.Screen.DrawText(padX, y+1, contentW, "No schedules or background jobs running. Press n to create a schedule.", pal.Muted, pal.Bg, vt.AttrItalic)
 		return
@@ -180,6 +190,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 				secCol = pal.Violet
 			}
 			c.Screen.DrawText(padX, y, contentW, secTitle, secCol, pal.Bg, vt.AttrBold)
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
+				Scope: "page", Kind: "section", ID: rec.Kind, Index: i,
+			})
 			y++
 			c.Screen.DrawHLine(padX, y, contentW, pal.Border, pal.Bg)
 			y++
@@ -218,6 +232,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			detail = fmt.Sprintf("[%s] %02d:%02d remaining", strings.ToUpper(rec.StringProp("state")), rem/60, rem%60)
 		}
 		c.Screen.DrawTruncated(padX+33, y, max(10, contentW-34), detail, pal.TextDim, bg, 0)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
+			Scope: "page", Kind: "row", ID: rec.ID, Index: i,
+		})
 		y++
 	}
 	c.Screen.DrawScrollBadge(padX+contentW, r.Y+1, start, rendered, len(all), pal, pal.Bg)

@@ -424,6 +424,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return []page.Effect{page.Status{Text: "Tasks tree"}}
 		}
 		return p.stepHubDirection(in.Step, s)
+	case page.Click:
+		return p.click(in, s)
 	case page.Search:
 		return p.searchHub(in, s)
 	case page.Show:

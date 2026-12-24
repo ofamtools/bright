@@ -116,6 +116,19 @@ func (l hubList) draw(c page.Canvas, area render.Rect, start, insetH int, active
 			c.Screen.FillRect(render.Rect{X: area.X - 1, Y: y, W: area.W + 1, H: 1}, ' ', pal.Text, bg, 0)
 			c.Screen.DrawText(area.X-1, y, 1, "▌", pal.Focus, bg, vt.AttrBold)
 		}
+		if ln.owner >= 0 {
+			recID := ""
+			if ln.owner < len(l.rows) {
+				recID = l.rows[ln.owner].ID
+			}
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: area.X - 1, Y: y, W: area.W + 1, H: 1},
+				Scope: "page",
+				Kind:  "hub_row",
+				ID:    recID,
+				Index: ln.owner,
+			})
+		}
 		drawHubLine(c, ln, l.columns, area.X, y, maxX, bg, matcher, highlight)
 	}
 	return n

@@ -167,6 +167,27 @@ func (m *Card) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		m.settle(in, rec, s)
 	case page.Command:
 		return m.command(in, rec, s)
+	case page.Click:
+		switch in.Kind {
+		case "term":
+			paneID := cardPaneID(rec)
+			primaryShell, _ := m.page.childPanes(paneID, s)
+			if primaryShell != nil && in.ID == primaryShell.ID {
+				m.focusShell = true
+			} else if in.ID == paneID {
+				m.focusShell = false
+			}
+		case "view":
+			if in.Index >= 0 && in.Index < expandedViewCount {
+				m.view = in.Index
+				m.scroll = 0
+				m.atEnd = false
+			}
+		}
+	case page.Wheel:
+		if m.view == viewTurns && in.Delta != 0 {
+			m.scroll = max(0, m.scroll+in.Delta)
+		}
 	}
 	return nil
 }
@@ -381,11 +402,19 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 	// View switcher bar.
 	vx := x
 	for i, lbl := range []string{"1 Summary", "2 Turns", "3 PTY"} {
+		startX := vx
 		if i == viewMode {
 			vx = c.Screen.DrawBadge(vx, y, maxX, lbl, pal.Bg, pal.Accent, true) + 1
 		} else {
 			vx = c.Screen.DrawBadge(vx, y, maxX, lbl, pal.Muted, pal.SurfaceHi, false) + 1
 		}
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: startX, Y: y, W: max(0, vx-startX-1), H: 1},
+			Scope: "modal",
+			Kind:  "view",
+			ID:    lbl,
+			Index: i,
+		})
 	}
 	c.Screen.DrawTruncated(vx+1, y, max(0, maxX-vx-1), "f cycle view · * star · space collapse · esc close", pal.Muted, pal.Surface, 0)
 	y++

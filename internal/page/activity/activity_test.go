@@ -592,3 +592,41 @@ func TestSpecKeysAndEncapsulationSanity(t *testing.T) {
 	}
 	_ = vt.AttrBold
 }
+
+func TestClickCategoryChipsAndTimelineRows(t *testing.T) {
+	s := sampleSnapshot()
+	p := Spec().New()
+	pal := render.DefaultPalette()
+	p.Do(page.Settle{W: 120, H: 24}, s)
+
+	sc := render.NewScreen(120, 24)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 120, H: 24}, Palette: pal, Live: true}, s)
+
+	var rowHit, sigTab render.HitZone
+	for y := range 24 {
+		for x := range 120 {
+			hz, ok := sc.HitAt(x, y)
+			if !ok {
+				continue
+			}
+			if hz.Kind == "row" && hz.Index == 3 && rowHit.Kind == "" {
+				rowHit = hz
+			}
+			if hz.Kind == "tab" && hz.ID == "signals" && sigTab.Kind == "" {
+				sigTab = hz
+			}
+		}
+	}
+	if rowHit.Kind != "row" || sigTab.Kind != "tab" {
+		t.Fatalf("missing hits: row=%+v sigTab=%+v", rowHit, sigTab)
+	}
+	p.Do(page.Click{Kind: rowHit.Kind, ID: rowHit.ID, Index: rowHit.Index}, s)
+	if got := p.Facts(s).Cursor.At; got != 3 {
+		t.Fatalf("after clicking row 3: at=%d, want 3", got)
+	}
+	p.Do(page.Click{Kind: sigTab.Kind, ID: sigTab.ID, Index: sigTab.Index}, s)
+	if f := p.Facts(s); f.Extra["category"] != "signals" || f.Cursor.At != 0 {
+		t.Fatalf("after clicking signals tab: cat=%q at=%d, want signals/0", f.Extra["category"], f.Cursor.At)
+	}
+}

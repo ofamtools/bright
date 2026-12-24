@@ -47,8 +47,24 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if !nested {
 		tx = c.Screen.DrawBadge(tx, y, padX+contentW, "FLAT MODE", pal.Bg, pal.Muted, false) + 1
 	} else {
-		crumbs := strings.Join(p.breadcrumbs(), " › ")
-		tx = c.Screen.DrawTruncated(tx, y, max(0, padX+contentW-tx), crumbs, pal.Cyan, pal.Bg, vt.AttrBold) + 1
+		maxX := padX + contentW
+		for ci, seg := range p.breadcrumbs() {
+			if tx >= maxX {
+				break
+			}
+			if ci > 0 {
+				tx = c.Screen.DrawTruncated(tx, y, max(0, maxX-tx), " › ", pal.Cyan, pal.Bg, vt.AttrBold)
+			}
+			startX := tx
+			tx = c.Screen.DrawTruncated(tx, y, max(0, maxX-tx), seg, pal.Cyan, pal.Bg, vt.AttrBold)
+			if tx > startX {
+				c.Screen.AddHit(render.HitZone{
+					Rect:  render.Rect{X: startX, Y: y, W: tx - startX, H: 1},
+					Scope: "page", Kind: "crumb", ID: seg, Index: ci,
+				})
+			}
+		}
+		tx++
 	}
 	if filter := strings.TrimSpace(p.search.Text()); filter != "" && tx < padX+contentW-8 {
 		c.Screen.DrawBadge(tx+1, y, padX+contentW, fmt.Sprintf("FILTER: %s", filter), pal.Bg, pal.Amber, true)
@@ -66,6 +82,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 	bodyRect := render.Rect{X: r.X, Y: r.Y + rowsTop, W: r.W, H: max(1, r.H-rowsTop-1)}
 	left, right, hasPreview := layoutSplit(bodyRect)
+
+	c.Screen.AddHit(render.HitZone{Rect: left, Scope: "page", Kind: "region", ID: "list"})
+	if hasPreview {
+		c.Screen.AddHit(render.HitZone{Rect: right, Scope: "page", Kind: "region", ID: "preview"})
+	}
 
 	p.drawList(c, s, left, rows, r.Y+1)
 	if hasPreview {
@@ -116,6 +137,10 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, area render.Rect, rows [
 				y++
 			}
 			c.Screen.DrawTruncated(padX, y, contentW, row.section, pal.Muted, pal.Bg, vt.AttrBold)
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
+				Scope: "page", Kind: "section", ID: row.section, Index: i,
+			})
 			y++
 			lastSection = row.section
 		}
@@ -161,6 +186,10 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, area render.Rect, rows [
 				c.Screen.DrawTruncated(colX, y, padX+contentW-colX, row.detail, pal.TextDim, bg, 0)
 			}
 		}
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
+			Scope: "page", Kind: "row", ID: row.label, Index: i,
+		})
 		y++
 	}
 	c.Screen.DrawScrollBadge(padX+contentW, badgeY, start, rendered, len(rows), pal, pal.Bg)

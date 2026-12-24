@@ -53,6 +53,13 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			sc.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
 			sc.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 		}
+		sc.AddHit(render.HitZone{
+			Rect:  render.Rect{X: x, Y: y, W: iw, H: 1},
+			Scope: "modal",
+			Kind:  "item",
+			ID:    it.ID,
+			Index: i,
+		})
 		col := pal.SemanticColor(it.Color)
 		lx := x + 2
 		if it.Badge != "" {

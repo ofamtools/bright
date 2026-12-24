@@ -43,6 +43,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.drawHeader(c, x, r.Y+1, w, s)
 
 	y := r.Y + listTop
+	c.Screen.AddHit(render.HitZone{
+		Rect:  render.Rect{X: r.X, Y: y, W: r.W, H: max(1, r.H-listTop-listBottom)},
+		Scope: "page", Kind: "region", ID: "list",
+	})
 	all := items(p.filter, s)
 	if len(all) == 0 {
 		c.Screen.DrawText(x, y+1, w, "No items in this Focus filter. Press f to switch filter or R to refresh summary reports.", pal.Muted, pal.Bg, vt.AttrItalic)
@@ -79,16 +83,31 @@ func (p *Page) drawHeader(c page.Canvas, x, y, w int, s page.Snapshot) {
 		now.Format("Monday, 2 January"), reports, running, today, open), pal.Muted, pal.Bg, vt.AttrItalic)
 
 	fx := x
+	c.Screen.AddHit(render.HitZone{
+		Rect:  render.Rect{X: x - 1, Y: y + 2, W: w + 2, H: 1},
+		Scope: "page", Kind: "region", ID: "filter",
+	})
 	if c.Live && p.inFilterBar() {
 		c.Screen.FillRect(render.Rect{X: x - 1, Y: y + 2, W: w + 2, H: 1}, ' ', pal.Text, pal.FocusBg, 0)
 		c.Screen.SetCell(x-1, y+2, vt.Cell{Rune: '▌', FG: pal.Focus, BG: pal.FocusBg, Width: 1})
 	}
 	for i, label := range []string{"All", fmt.Sprintf("Unread (%d)", reports), "Read", fmt.Sprintf("Services (%d)", running), "Don't Care"} {
+		startX := fx
 		if c.Live && p.filterInside && p.filterCursor == filter(i) {
 			fx = c.Screen.DrawBadge(fx, y+2, x+w, label, pal.Bg, pal.Focus, true) + 1
-			continue
+		} else {
+			fx = c.Screen.DrawFilterChip(fx, y+2, x+w, label, p.filter == filter(i), pal)
 		}
-		fx = c.Screen.DrawFilterChip(fx, y+2, x+w, label, p.filter == filter(i), pal)
+		endX := min(x+w, fx-1)
+		if endX <= startX {
+			endX = min(x+w, fx)
+		}
+		if endX > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: y + 2, W: endX - startX, H: 1},
+				Scope: "page", Kind: "tab", ID: filterNames[i], Index: i,
+			})
+		}
 	}
 	hint, hintColor, hintBG := "f filter · space preview · enter open · U read · D don't care · R refresh · g y Today · g s Sched", pal.Muted, pal.Bg
 	if c.Live && p.filterInside {
@@ -124,6 +143,10 @@ func (p *Page) drawList(c page.Canvas, x, y, w, top int, all []item, s page.Snap
 				break
 			}
 			c.Screen.DrawText(x, y, w, it.section, sectionColor(it.section, pal), pal.Bg, vt.AttrBold)
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: x - 1, Y: y, W: w + 2, H: 1},
+				Scope: "page", Kind: "section", ID: it.section, Index: i,
+			})
 			c.Screen.DrawHLine(x, y+1, w, pal.Border, pal.Bg)
 			y += 2
 			section, task = it.section, ""
@@ -134,6 +157,10 @@ func (p *Page) drawList(c page.Canvas, x, y, w, top int, all []item, s page.Snap
 			task = it.task
 		}
 		newRow(c, x, y, w, it.record, c.Live && !p.inFilterBar() && i == cur, s).draw(it.section, s)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: x - 1, Y: y, W: w + 2, H: 1},
+			Scope: "page", Kind: "row", ID: it.record.ID, Index: i,
+		})
 		rendered++
 		y++
 		if i == cur {

@@ -123,7 +123,14 @@ func TestTheOpenHubTabIsUnderlined(t *testing.T) {
 		for key, name := range map[string]string{"o": "Overview", "l": "Lanes", "p": "Panes", "a": "Artifacts", "t": "Thread"} {
 			u.press("g", "h", key)
 			lines := strings.Split(u.hub(), "\n")
-			label, rule := []rune(lines[1]), []rune(lines[2])
+			ruleRow := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "━") })
+			if ruleRow < 2 {
+				t.Fatalf("width %d: expected blank whitespace row before %s tab bar, got ruleRow=%d:\n%s", w, name, ruleRow, u.hub())
+			}
+			if strings.Trim(lines[ruleRow-2], " │") != "" {
+				t.Errorf("width %d: expected blank whitespace line before tabs (row %d), got %q", w, ruleRow-2, lines[ruleRow-2])
+			}
+			label, rule := []rune(lines[ruleRow-1]), []rune(lines[ruleRow])
 			from, to := slices.Index(rule, '━'), len(rule)
 			for i, r := range rule {
 				if r == '━' {
@@ -131,7 +138,7 @@ func TestTheOpenHubTabIsUnderlined(t *testing.T) {
 				}
 			}
 			if from < 0 || to > len(label) || !strings.HasPrefix(string(label[from:to]), name) {
-				t.Errorf("width %d: %s is not the underlined tab:\n%s", w, name, strings.Join(lines[1:3], "\n"))
+				t.Errorf("width %d: %s is not the underlined tab:\n%s", w, name, strings.Join(lines[ruleRow-1:ruleRow+1], "\n"))
 			}
 		}
 	}

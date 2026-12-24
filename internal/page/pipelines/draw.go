@@ -32,6 +32,72 @@ func (p *Page) stepsTop(h, n int) int {
 	return runsTop + p.shownRuns(h, n) + 3
 }
 
+type pipeLayout struct {
+	showLanes bool
+	lanesY    int
+	laneRows  int
+	runsY     int
+	runRows   int
+	stepsHdrY int
+	stepRows  int
+}
+
+// layoutMetrics allocates vertical space cleanly:
+//   - When lanes exist and ui.pipelines_lanes_first is enabled, Lanes get the majority (~65%)
+//     of vertical space while Steps stay compact at the bottom (and expand when focused with tab).
+//   - When no lanes exist (or classic mode), preserves the exact Runs + Steps layout.
+func (p *Page) layoutMetrics(h, laneCount, runCount int, lanesFirst bool) pipeLayout {
+	if !lanesFirst || laneCount == 0 {
+		stTop := p.stepsTop(h, runCount)
+		return pipeLayout{
+			showLanes: false,
+			runsY:     4,
+			runRows:   max(0, runLines(h)),
+			stepsHdrY: stTop - 2,
+			stepRows:  max(1, h-1-stTop),
+		}
+	}
+	bodyTop := 4
+	avail := max(6, h-bodyTop-1)
+	// Reserve compact steps footer (header + divider + rows); expand when editing steps.
+	stepReserve := 6
+	if p.stepsFocus {
+		stepReserve = max(8, avail/2)
+	} else if avail >= 26 {
+		stepReserve = 7
+	} else if avail < 16 {
+		stepReserve = 4
+	}
+	topBudget := max(4, avail-stepReserve-1)
+	runBudget := 0
+	if runCount > 0 && topBudget >= 8 {
+		// Show compact pipeline runs matrix below lanes when both exist.
+		runRows := min(runCount, max(2, topBudget/4))
+		runBudget = runRows + 3 // header + col header + rows + gap
+		topBudget = max(4, topBudget-runBudget)
+	}
+	laneRows := max(2, topBudget-2) // 2 header lines above lane rows
+	shownLanes := min(laneCount, laneRows)
+	nextY := bodyTop + 2 + shownLanes + 1
+	lay := pipeLayout{
+		showLanes: true,
+		lanesY:    bodyTop,
+		laneRows:  laneRows,
+	}
+	if runCount > 0 && runBudget > 0 {
+		lay.runsY = nextY
+		lay.runRows = max(1, runBudget-3)
+		shownRuns := min(runCount, lay.runRows)
+		nextY = lay.runsY + 2 + shownRuns + 1
+	}
+	lay.stepsHdrY = min(h-4, max(nextY, bodyTop+2+laneRows+1))
+	if runCount > 0 && runBudget > 0 {
+		lay.stepsHdrY = min(h-4, max(nextY, lay.runsY+2+min(runCount, lay.runRows)+1))
+	}
+	lay.stepRows = max(1, h-1-(lay.stepsHdrY+2))
+	return lay
+}
+
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
 	if !fits(r.W, r.H) {
@@ -48,22 +114,30 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 
 	// Pipeline tabs bar (h/l switches between pipelines)
+	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: y, W: r.W, H: 1}, Scope: "page", Kind: "region", ID: "pipelines"})
 	pipeIcon, colorName := s.Style("pipeline")
 	pipeCol := pal.SemanticColor(colorName)
 	cur := at(p.pipe, len(pipes))
 	px := padX
 	for i, pipe := range pipes {
 		label := pipeIcon + " " + pipe.Title()
+		startX := px
 		if i == cur {
 			px = c.Screen.DrawBadge(px, y, padX+contentW, label, pal.Bg, pipeCol, true) + 2
 		} else {
 			px = c.Screen.DrawTruncated(px, y, 36, label+"  ", pal.Muted, pal.Bg, 0) + 1
 		}
+		if endX := min(padX+contentW, px-1); endX > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: y, W: endX - startX, H: 1},
+				Scope: "page", Kind: "tab", ID: pipe.ID, Index: i,
+			})
+		}
 	}
 	y++
 	selPipe := pipes[cur]
 	desc := selPipe.StringProp("description")
-	hint := "(h/l pipeline · j/k select · r run · P pause/resume · tab edit steps)"
+	hint := "(h/l pipeline · j/k select · space expand · r run · P pause/resume · tab edit steps)"
 	if desc != "" {
 		desc += "  " + hint
 	} else {
@@ -72,11 +146,24 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	c.Screen.DrawTruncated(padX, y, contentW, desc, pal.Muted, pal.Bg, vt.AttrItalic)
 	y += 2
 
+	lanes := p.buildLaneRows(s)
 	runs, steps := p.runs(s), s.Steps(selPipe)
+	lay := p.layoutMetrics(r.H, len(lanes), len(runs), p.lanesFirstEnabled(s))
+	stepsHdrY := r.Y + lay.stepsHdrY
+
+	if lay.showLanes {
+		p.drawLanesAccordion(c, r.Y+lay.lanesY, lay.laneRows, lanes, s)
+	}
+	if len(runs) > 0 && lay.runRows > 0 {
+		runsY := r.Y + lay.runsY
+		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: runsY, W: r.W, H: max(1, stepsHdrY-runsY)}, Scope: "page", Kind: "region", ID: "runs"})
+	}
+	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: stepsHdrY, W: r.W, H: max(1, r.Y+r.H-stepsHdrY)}, Scope: "page", Kind: "region", ID: "steps"})
+
 	runLabel, runColor := "No runs yet — press r to run · tab to edit steps visually", pal.Cyan
 	var results []page.StepResult
-	if len(runs) > 0 {
-		p.drawRuns(c, runs, steps, s)
+	if len(runs) > 0 && lay.runRows > 0 {
+		p.drawRunsAt(c, r.Y+lay.runsY, lay.runRows, runs, steps, s)
 		run := runs[at(p.run, len(runs))]
 		info := s.Run(run)
 		runLabel, runColor, results = info.Header, pal.SemanticColor(run.StringProp("status")), info.Results
@@ -85,12 +172,12 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 	}
 
-	y = r.Y + p.stepsTop(r.H, len(runs)) - 2
+	y = stepsHdrY
 	divCol := pal.Border
 	if c.Live && p.stepsFocus {
 		divCol = pal.Focus
 		sx := c.Screen.DrawBadge(padX, y, padX+contentW, fmt.Sprintf("STEP LIST (%d) · FOCUSED", len(steps)), pal.Bg, pal.Focus, true) + 1
-		c.Screen.DrawTruncated(sx, y, contentW-(sx-padX), "a add step · enter/e edit · J/K reorder · A attach · x detach · d del · tab runs", pal.Text, pal.Bg, vt.AttrBold)
+		c.Screen.DrawTruncated(sx, y, contentW-(sx-padX), "a add step · enter/e edit · J/K reorder · A attach · x detach · d del · tab lanes", pal.Text, pal.Bg, vt.AttrBold)
 	} else {
 		c.Screen.DrawTruncated(padX, y, contentW, runLabel+"  (tab edit steps)", runColor, pal.Bg, vt.AttrBold)
 	}
@@ -98,16 +185,16 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.drawSteps(c, y+2, steps, results)
 }
 
-// drawRuns draws the matrix: a row per run, with a cell per step.
-func (p *Page) drawRuns(c page.Canvas, runs []domain.Record, steps []page.Step, s page.Snapshot) {
+// drawRunsAt draws the pipeline run matrix starting at startY with at most maxRows run rows.
+func (p *Page) drawRunsAt(c page.Canvas, startY, maxRows int, runs []domain.Record, steps []page.Step, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
-	padX, contentW, y := r.X+3, r.W-6, r.Y+4
-	focused := c.Live && !p.stepsFocus
+	padX, contentW, y := r.X+3, r.W-6, startY
+	focused := c.Live && !p.stepsFocus && !p.lanesFocusActive(s)
 	if focused {
 		mx := c.Screen.DrawBadge(padX, y, padX+contentW, "FOCUSED", pal.Bg, pal.Focus, true) + 1
 		c.Screen.DrawTruncated(mx, y, contentW-(mx-padX), fmt.Sprintf("PIPELINE RUNS (%d) — P pause/resume · a approve · v pane · x cancel", len(runs)), pal.Text, pal.Bg, vt.AttrBold)
 	} else {
-		c.Screen.DrawTruncated(padX, y, contentW, fmt.Sprintf("PIPELINE RUNS (%d) — Multi-Stage Matrix  (tab to focus runs)", len(runs)), pal.Muted, pal.Bg, vt.AttrBold)
+		c.Screen.DrawTruncated(padX, y, contentW, fmt.Sprintf("PIPELINE RUNS (%d) — Multi-Stage Matrix  (click or tab to focus)", len(runs)), pal.Muted, pal.Bg, vt.AttrBold)
 	}
 	y++
 
@@ -137,7 +224,8 @@ func (p *Page) drawRuns(c page.Canvas, runs []domain.Record, steps []page.Step, 
 	}
 	y++
 
-	cur, start, rendered := p.runRows.At(len(runs)), p.runRows.Top(), p.shownRuns(r.H, len(runs))
+	cur, start := p.runRows.At(len(runs)), p.runRows.Top()
+	rendered := max(0, min(len(runs)-start, maxRows))
 	for ri := start; ri < start+rendered; ri++ {
 		run := runs[ri]
 		selected := focused && ri == cur
@@ -172,9 +260,13 @@ func (p *Page) drawRuns(c page.Canvas, runs []domain.Record, steps []page.Step, 
 			glyph, fg := stageCellStyle(sst, pal)
 			c.Screen.DrawTruncated(stageX+si*stageColW, y, stageColW-1, glyph, fg, bg, vt.AttrBold)
 		}
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: padX, Y: y, W: contentW, H: 1},
+			Scope: "page", Kind: "row", ID: "run", Index: ri,
+		})
 		y++
 	}
-	c.Screen.DrawScrollBadge(padX+contentW, r.Y+4, start, rendered, len(runs), pal, pal.Bg)
+	c.Screen.DrawScrollBadge(padX+contentW, startY, start, rendered, len(runs), pal, pal.Bg)
 }
 
 func (p *Page) drawSteps(c page.Canvas, y int, steps []page.Step, results []page.StepResult) {
@@ -228,6 +320,10 @@ func (p *Page) drawSteps(c page.Canvas, y int, steps []page.Step, results []page
 			x = c.Screen.DrawText(x, y, 7, dur+" ", pal.Muted, rowBG, 0)
 		}
 		c.Screen.DrawTruncated(x, y, padX+contentW-x, strings.ReplaceAll(cmp.Or(out, step.Detail), "\n", " · "), pal.TextDim, rowBG, 0)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: padX, Y: y, W: contentW, H: 1},
+			Scope: "page", Kind: "row", ID: "step", Index: i,
+		})
 		y++
 	}
 	// When there is spare room below the visual step list, show a structured human-readable

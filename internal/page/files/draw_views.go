@@ -15,6 +15,7 @@ func (p *Page) drawTree(s *render.Screen, r render.Rect, pal render.Palette, liv
 	rightW := r.W - leftW
 
 	left := render.Rect{X: r.X, Y: r.Y, W: leftW, H: r.H}
+	s.AddHit(render.HitZone{Rect: left, Scope: "page", Kind: "region", ID: "list"})
 	s.DrawBox(left, pal.Border, pal.Bg, true)
 	s.DrawTruncated(left.X+2, left.Y, left.W-4, fmt.Sprintf(" Tree · %s (l expand / h collapse) ", filepath.Base(p.st.currentDir())), pal.Text, pal.Bg, vt.AttrBold)
 
@@ -66,6 +67,10 @@ func (p *Page) drawTree(s *render.Screen, r render.Rect, pal render.Palette, liv
 				nameFG = pal.Cyan
 			}
 			s.DrawTruncated(x, y, max(1, inner.X+inner.W-x-1), it.name, nameFG, bg, attr)
+			s.AddHit(render.HitZone{
+				Rect:  render.Rect{X: inner.X, Y: y, W: inner.W, H: 1},
+				Scope: "page", Kind: "row", ID: "item", Index: start + row,
+			})
 		}
 	}
 
@@ -77,6 +82,7 @@ func (p *Page) drawTree(s *render.Screen, r render.Rect, pal render.Palette, liv
 }
 
 func (p *Page) drawInspectorCard(s *render.Screen, r render.Rect, pal render.Palette) {
+	s.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "preview"})
 	s.DrawBox(r, pal.Border, pal.Surface, true)
 	s.DrawTruncated(r.X+2, r.Y, r.W-4, " Inspector ", pal.Text, pal.Surface, vt.AttrBold)
 	inner := render.Rect{X: r.X + 2, Y: r.Y + 1, W: r.W - 4, H: r.H - 2}
@@ -107,6 +113,7 @@ func (p *Page) drawCommander(s *render.Screen, r render.Rect, pal render.Palette
 	rightW := r.W - leftW
 
 	left := render.Rect{X: r.X, Y: r.Y, W: leftW, H: r.H}
+	s.AddHit(render.HitZone{Rect: left, Scope: "page", Kind: "region", ID: "list"})
 	s.DrawBox(left, pal.Border, pal.Bg, true)
 	s.DrawTruncated(left.X+2, left.Y, left.W-4, fmt.Sprintf(" Table · %d entries ", len(items)), pal.Text, pal.Bg, vt.AttrBold)
 
@@ -158,6 +165,10 @@ func (p *Page) drawCommander(s *render.Screen, r render.Rect, pal render.Palette
 			s.DrawTruncated(x, y, max(4, nameW-2), it.name, nameFG, bg, attr)
 			s.DrawText(inner.X+3+nameW+1, y, sizeW, fmt.Sprintf("%*s", sizeW, formatSize(it)), pal.TextDim, bg, 0)
 			s.DrawText(inner.X+3+nameW+sizeW+2, y, ageW, fmt.Sprintf("%*s", ageW, formatAge(it.modTime)), pal.Muted, bg, 0)
+			s.AddHit(render.HitZone{
+				Rect:  render.Rect{X: inner.X, Y: y, W: inner.W, H: 1},
+				Scope: "page", Kind: "row", ID: "item", Index: start + row,
+			})
 		}
 	}
 
@@ -169,6 +180,7 @@ func (p *Page) drawCommander(s *render.Screen, r render.Rect, pal render.Palette
 }
 
 func (p *Page) drawMarkedBasket(s *render.Screen, r render.Rect, pal render.Palette) {
+	s.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "basket"})
 	s.DrawBox(r, pal.Border, pal.Bg, true)
 	marked := p.st.markedPaths()
 	s.DrawTruncated(r.X+2, r.Y, r.W-4, fmt.Sprintf(" Selected Basket (%d) ", len(marked)), pal.Emerald, pal.Bg, vt.AttrBold)
@@ -182,10 +194,15 @@ func (p *Page) drawMarkedBasket(s *render.Screen, r render.Rect, pal render.Pale
 	}
 	for row := 0; row < inner.H && row < len(marked); row++ {
 		s.DrawTruncated(inner.X, inner.Y+row, inner.W, "✓ "+shortPath(marked[row], p.st.home()), pal.Emerald, pal.Bg, 0)
+		s.AddHit(render.HitZone{
+			Rect:  render.Rect{X: inner.X, Y: inner.Y + row, W: inner.W, H: 1},
+			Scope: "page", Kind: "row", ID: "basket", Index: row,
+		})
 	}
 }
 
 func (p *Page) drawRecentRoots(s *render.Screen, r render.Rect, pal render.Palette) {
+	s.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "region", ID: "recent"})
 	s.DrawBox(r, pal.Border, pal.Surface, true)
 	scopeRoots := p.st.scopeRootsList()
 	title := " Recent Dirs & Peek "
@@ -217,6 +234,10 @@ func (p *Page) drawRecentRoots(s *render.Screen, r render.Rect, pal render.Palet
 			fg = pal.Cyan
 		}
 		s.DrawTruncated(inner.X, inner.Y+row, inner.W, prefix+shortPath(recent[i], p.st.home()), fg, pal.Surface, 0)
+		s.AddHit(render.HitZone{
+			Rect:  render.Rect{X: inner.X, Y: inner.Y + row, W: inner.W, H: 1},
+			Scope: "page", Kind: "row", ID: "recent", Index: i,
+		})
 		row++
 	}
 }
@@ -226,6 +247,7 @@ func (p *Page) drawGrid(s *render.Screen, r render.Rect, pal render.Palette, liv
 	stripH := min(7, max(4, r.H/3))
 	gridRect := render.Rect{X: r.X, Y: r.Y, W: r.W, H: max(4, r.H-stripH)}
 	stripRect := render.Rect{X: r.X, Y: r.Y + gridRect.H, W: r.W, H: r.H - gridRect.H}
+	s.AddHit(render.HitZone{Rect: gridRect, Scope: "page", Kind: "region", ID: "list"})
 
 	cols := max(1, p.gridCols)
 	cardH := 4
@@ -272,6 +294,10 @@ func (p *Page) drawGrid(s *render.Screen, r render.Rect, pal render.Palette, liv
 				s.DrawTruncated(cx+2, cy+1, cardW-4, mark+icon+" "+it.name, pal.Text, bg, vt.AttrBold)
 				sub := fmt.Sprintf("%s · %s", formatSize(it), formatAge(it.modTime))
 				s.DrawTruncated(cx+2, cy+2, cardW-4, sub, iconFG, bg, 0)
+				s.AddHit(render.HitZone{
+					Rect:  tile,
+					Scope: "page", Kind: "row", ID: "item", Index: itemIdx,
+				})
 			}
 		}
 	}

@@ -184,3 +184,38 @@ func TestModalReadlineWrapDeleteAndViewport(t *testing.T) {
 		t.Fatalf("today scrolled viewport = [%d,%d], want top>0 bottom=19", c.ViewTop, c.ViewBottom)
 	}
 }
+
+func TestClickRowInFullAndModalViews(t *testing.T) {
+	s := sample()
+	full, modal := views()
+	pal := render.DefaultPalette()
+
+	for _, tc := range []struct {
+		name  string
+		p     page.Page
+		scope string
+	}{
+		{"full", full, "page"},
+		{"modal", modal, "modal"},
+	} {
+		sc := render.NewScreen(100, 24)
+		tc.p.Do(page.Settle{W: 100, H: 24}, s)
+		sc.BeginFrame(pal.Bg)
+		tc.p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 24}, Palette: pal, Live: true}, s)
+
+		var hit render.HitZone
+		for y := range 24 {
+			if hz, ok := sc.HitAt(10, y); ok && hz.Scope == tc.scope && hz.Kind == "row" && hz.Index == 2 {
+				hit = hz
+				break
+			}
+		}
+		if hit.Kind != "row" {
+			t.Fatalf("%s: missing row 2 hit zone (scope=%s)", tc.name, tc.scope)
+		}
+		tc.p.Do(page.Click{Kind: hit.Kind, ID: hit.ID, Index: hit.Index}, s)
+		if f := tc.p.Facts(s); f.Cursor.At != 2 || f.Focused.ID != "c" {
+			t.Fatalf("%s: after clicking row 2 got at=%d id=%q, want 2/c", tc.name, f.Cursor.At, f.Focused.ID)
+		}
+	}
+}

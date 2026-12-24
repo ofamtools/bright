@@ -93,6 +93,17 @@ func (v *Preview) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Command:
 		return v.command(in, rec, s)
+	case page.Click:
+		if in.Kind == "region" {
+			if in.ID == "dots" && v.hasFocusableDots(rec, s) {
+				v.dotBar, v.inDots = true, false
+				return []page.Effect{page.Status{Text: "Linked items · enter browse · k/esc leave"}}
+			}
+			v.dotBar, v.inDots = false, false
+			if _, onDot := s.FocusedDot(); onDot {
+				return []page.Effect{page.StepDots{}}
+			}
+		}
 	}
 	return nil
 }
@@ -275,6 +286,10 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 	c.Screen.DrawHLine(f.x, f.header+1, f.w, pal.Border, pal.Surface)
 
 	lines := body(rec, box.W, s)
+	c.Screen.AddHit(render.HitZone{
+		Rect:  render.Rect{X: f.x - 1, Y: f.body, W: f.w + 2, H: f.rows},
+		Scope: "modal", Kind: "region", ID: "body",
+	})
 	shown := lines[min(v.scroll, len(lines)):min(v.scroll+f.rows, len(lines))]
 	for i, line := range shown {
 		fg, attr := lineStyle(line, pal)
@@ -283,6 +298,10 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 	c.Screen.DrawScrollBadge(f.x+f.w, f.body, v.scroll, len(shown), len(lines), pal, pal.Surface)
 
 	if f.dots > f.body {
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: f.x - 1, Y: f.dots, W: f.w + 2, H: 2},
+			Scope: "modal", Kind: "region", ID: "dots",
+		})
 		c.Screen.DrawHLine(f.x, f.dots-1, f.w, pal.Border, pal.Surface)
 		containerFocus := v.dotBar && !onDot
 		hdr, hdrColor, stripBG := "LINKED ITEMS  (,/. step · enter open)", pal.Blue, pal.Surface

@@ -22,7 +22,10 @@ func (w world) Records(kind string) iter.Seq[domain.Record] {
 	if kind == "pipeline" {
 		return slices.Values([]domain.Record{{Kind: kind, ID: "p0"}, {Kind: kind, ID: "p1"}})
 	}
-	return slices.Values(records("run", w.runs))
+	if kind == "run" {
+		return slices.Values(records("run", w.runs))
+	}
+	return slices.Values([]domain.Record(nil))
 }
 
 func (w world) StepRecords(domain.Record) []domain.Record { return records("step", w.steps) }
@@ -30,6 +33,10 @@ func (w world) Steps(domain.Record) []page.Step           { return make([]page.S
 func (w world) Run(domain.Record) page.RunInfo            { return page.RunInfo{} }
 func (w world) Starred(domain.Record) bool                { return false }
 func (w world) Style(string) (icon, color string)         { return "◆", "cyan" }
+func (w world) Flag(_ string, fallback bool) bool         { return fallback }
+func (w world) Search() string                            { return "" }
+func (w world) Record(domain.Ref) (domain.Record, bool)   { return domain.Record{}, false }
+func (w world) PaneTitle(string) string                   { return "" }
 
 func records(kind string, n int) []domain.Record {
 	var out []domain.Record
@@ -125,15 +132,22 @@ func (w richWorld) Records(kind string) iter.Seq[domain.Record] {
 	if kind == "pipeline" {
 		return slices.Values([]domain.Record{{Kind: "pipeline", ID: "p0", Props: map[string]any{"title": "Ship Feature"}}})
 	}
-	return slices.Values(w.runList)
+	if kind == "run" {
+		return slices.Values(w.runList)
+	}
+	return slices.Values([]domain.Record(nil))
 }
 func (w richWorld) StepRecords(domain.Record) []domain.Record { return w.stepRecs }
 func (w richWorld) Steps(domain.Record) []page.Step           { return w.stepSpecs }
 func (w richWorld) Run(r domain.Record) page.RunInfo {
 	return page.RunInfo{Task: r.Title(), Header: "Run " + r.ID}
 }
-func (w richWorld) Starred(domain.Record) bool        { return false }
-func (w richWorld) Style(string) (icon, color string) { return "⚡", "emerald" }
+func (w richWorld) Starred(domain.Record) bool              { return false }
+func (w richWorld) Style(string) (icon, color string)       { return "⚡", "emerald" }
+func (w richWorld) Flag(_ string, fallback bool) bool       { return fallback }
+func (w richWorld) Search() string                          { return "" }
+func (w richWorld) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }
+func (w richWorld) PaneTitle(string) string                 { return "" }
 
 func TestGuidedStepPickerEditAndVisualBadges(t *testing.T) {
 	s := richWorld{
@@ -200,5 +214,54 @@ func TestTogglePauseDispatchesPauseAndResumeForFocusedRun(t *testing.T) {
 	wantResume := []page.Effect{page.Run{Action: "pipeline.resume", Args: map[string]any{"runId": "run-02"}}}
 	if got := p.Do(TogglePause(), s); !reflect.DeepEqual(got, wantResume) {
 		t.Fatalf("resume effect = %+v, want %+v", got, wantResume)
+	}
+}
+
+func TestClickTabsRunsAndStepsMovesFocusAndCursor(t *testing.T) {
+	const w, h = 110, 28
+	s, p, sc := world{runs: 3, steps: 3}, Spec().New(), render.NewScreen(w, h)
+	pal := render.DefaultPalette()
+	p.Do(page.Settle{W: w, H: h}, s)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: w, H: h}, Palette: pal, Live: true}, s)
+
+	// Click step row 2 -> moves focus to steps and selects step 2.
+	var stepHit, runHit, tabHit render.HitZone
+	for y := range h {
+		for x := range w {
+			hz, ok := sc.HitAt(x, y)
+			if !ok {
+				continue
+			}
+			if hz.Kind == "row" && hz.ID == "step" && hz.Index == 2 && stepHit.Kind == "" {
+				stepHit = hz
+			}
+			if hz.Kind == "row" && hz.ID == "run" && hz.Index == 1 && runHit.Kind == "" {
+				runHit = hz
+			}
+			if hz.Kind == "tab" && hz.Index == 1 && tabHit.Kind == "" {
+				tabHit = hz
+			}
+		}
+	}
+	if stepHit.Kind == "" || runHit.Kind == "" || tabHit.Kind == "" {
+		t.Fatalf("missing hit zones: step=%+v run=%+v tab=%+v", stepHit, runHit, tabHit)
+	}
+
+	p.Do(page.Click{Kind: stepHit.Kind, ID: stepHit.ID, Index: stepHit.Index}, s)
+	if f := p.Facts(s); f.Extra["focus"] != "steps" || f.Cursor.At != 2 || f.Focused.ID != "step-02" {
+		t.Fatalf("after clicking step 2: %+v", f)
+	}
+
+	// Click run row 1 -> moves focus back to runs and selects run 1.
+	p.Do(page.Click{Kind: runHit.Kind, ID: runHit.ID, Index: runHit.Index}, s)
+	if f := p.Facts(s); f.Extra["focus"] != "runs" || f.Cursor.At != 1 || f.Extra["run"] != "run-01" {
+		t.Fatalf("after clicking run 1: %+v", f)
+	}
+
+	// Click pipeline tab 1 -> switches to p1.
+	p.Do(page.Click{Kind: tabHit.Kind, ID: tabHit.ID, Index: tabHit.Index}, s)
+	if f := p.Facts(s); f.Extra["pipeline"] != "p1" {
+		t.Fatalf("after clicking pipeline tab 1: %+v", f)
 	}
 }

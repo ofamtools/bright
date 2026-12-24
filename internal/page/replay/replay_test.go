@@ -656,6 +656,64 @@ func TestHelpersNavigationAttachAndPaneExited(t *testing.T) {
 	}
 }
 
+func TestClickDotsTermAndEditorRows(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "steps.json")
+	_ = os.WriteFile(file, []byte(`{"steps":[{"prompt":"One"},{"prompt":"Two"},{"prompt":"Three"}]}`), 0o644)
+
+	p, _ := newTestPage(t)
+	snap := stubSnapshot{}
+	pal := render.DefaultPalette()
+	p.Do(LoadFile(file), snap)
+	p.Do(SetPane("pane-9"), snap)
+	p.Do(page.Settle{W: 100, H: 24}, snap)
+
+	// Draw Player mode and click dot 2 (step #3).
+	sc := render.NewScreen(100, 24)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 24}, Palette: pal, Live: true}, snap)
+
+	var dot2 render.HitZone
+	for x := range 100 {
+		if hz, ok := sc.HitAt(x, 1); ok && hz.Kind == "dot" && hz.Index == 2 {
+			dot2 = hz
+			break
+		}
+	}
+	if dot2.Kind != "dot" {
+		t.Fatal("missing dot hit zone for step 2 on player dot strip")
+	}
+	p.Do(page.Click{Kind: dot2.Kind, ID: dot2.ID, Index: dot2.Index}, snap)
+	if p.dots.focusIdx() != 2 || p.Facts(snap).Extra["focus"] != "dots" {
+		t.Fatalf("after clicking dot 2: focusIdx=%d focus=%q", p.dots.focusIdx(), p.Facts(snap).Extra["focus"])
+	}
+
+	// Clicking Kind:"term" focuses the terminal area.
+	p.Do(page.Click{Kind: "term", ID: "pane-9"}, snap)
+	if f := p.Facts(snap); f.Extra["mode"] != modePlayer || f.Extra["focus"] != "term" {
+		t.Fatalf("after clicking term: extra=%+v, want mode=player focus=term", f.Extra)
+	}
+
+	// Switch to Editor mode, draw, and click row 1.
+	p.Do(ToggleEditor(), snap)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 24}, Palette: pal, Live: true}, snap)
+	var row1 render.HitZone
+	for y := range 24 {
+		if hz, ok := sc.HitAt(10, y); ok && hz.Kind == "row" && hz.Index == 1 {
+			row1 = hz
+			break
+		}
+	}
+	if row1.Kind != "row" {
+		t.Fatal("missing editor row hit zone for step 1")
+	}
+	p.Do(page.Click{Kind: row1.Kind, ID: row1.ID, Index: row1.Index}, snap)
+	if p.dots.focusIdx() != 1 || p.Facts(snap).Cursor.At != 1 {
+		t.Fatalf("after clicking editor row 1: focusIdx=%d at=%d", p.dots.focusIdx(), p.Facts(snap).Cursor.At)
+	}
+}
+
 func findSubmit(effs []page.Effect) (page.ReplaySubmit, bool) {
 	for _, e := range effs {
 		if s, ok := e.(page.ReplaySubmit); ok {

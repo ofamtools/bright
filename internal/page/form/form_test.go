@@ -381,3 +381,78 @@ func TestFormAttachmentPillsAndOptOut(t *testing.T) {
 		t.Fatalf("opt-out ui.attachment_pills=false should render raw path, got %q", rawRow)
 	}
 }
+
+func TestFormAndDropdownClickFocus(t *testing.T) {
+	rec := domain.Record{Kind: "task", ID: "tk-click", Props: map[string]any{"title": "Click Me"}}
+	p := Spec(Ask{
+		Record: rec,
+		Fields: []Field{
+			{Name: "title", Label: "Title", Type: domain.PropString, Value: "Click Me"},
+			{Name: "priority", Label: "Priority", Type: domain.PropEnum, Options: []string{"low", "high"}, Value: "low"},
+			{Name: "done", Label: "Done", Type: domain.PropBool, Value: false},
+		},
+	}).New().(*Page)
+	p.Do(page.Settle{W: 80, H: 20}, nil)
+
+	sc := render.NewScreen(80, 20)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 80, H: 20}, Palette: render.DefaultPalette(), Live: true}, nil)
+
+	fieldHits := map[int]render.HitZone{}
+	for y := 0; y < 20; y++ {
+		for x := 0; x < 80; x++ {
+			for _, z := range sc.HitsAt(x, y) {
+				if z.Scope == "modal" && z.Kind == "field" {
+					fieldHits[z.Index] = z
+				}
+			}
+		}
+	}
+	if len(fieldHits) != 3 {
+		t.Fatalf("expected 3 modal field hit zones, got %d", len(fieldHits))
+	}
+	if fieldHits[2].ID != "done" {
+		t.Fatalf("field hit[2].ID = %q, want done", fieldHits[2].ID)
+	}
+
+	p.Do(page.Click{Kind: "field", ID: "done", Index: 2}, nil)
+	if got := p.FieldIndex(); got != 2 {
+		t.Fatalf("field index after click = %d, want 2", got)
+	}
+
+	// Dropdown option hit zones and click focus.
+	dd := DropdownSpec(DropdownAsk{
+		FieldIdx: 1,
+		Title:    "Priority",
+		Items: []picker.Item{
+			{ID: "low", Label: "Low"},
+			{ID: "med", Label: "Medium"},
+			{ID: "high", Label: "High"},
+		},
+	}).New().(*Dropdown)
+	dd.Do(page.Settle{W: 60, H: 18}, nil)
+
+	dsc := render.NewScreen(60, 18)
+	dd.Draw(page.Canvas{Screen: dsc, Area: render.Rect{W: 60, H: 18}, Palette: render.DefaultPalette(), Live: true}, nil)
+
+	optHits := map[int]render.HitZone{}
+	for y := 0; y < 18; y++ {
+		for x := 0; x < 60; x++ {
+			for _, z := range dsc.HitsAt(x, y) {
+				if z.Scope == "modal" && z.Kind == "option" {
+					optHits[z.Index] = z
+				}
+			}
+		}
+	}
+	if len(optHits) != 3 {
+		t.Fatalf("expected 3 modal option hit zones, got %d", len(optHits))
+	}
+	if optHits[2].ID != "high" {
+		t.Fatalf("option hit[2].ID = %q, want high", optHits[2].ID)
+	}
+
+	dd.Do(page.Click{Kind: "option", ID: "high", Index: 2}, nil)
+	if got := dd.Facts(nil).Cursor.At; got != 2 {
+		t.Fatalf("dropdown cursor after click = %d, want 2", got)
+	}
+}

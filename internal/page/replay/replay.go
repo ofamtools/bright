@@ -30,6 +30,7 @@ type Page struct {
 	autoPlay      bool
 	runningIdx    int
 	showOutput    bool
+	termFocused   bool
 	previewScroll int
 	width         int
 	height        int
@@ -99,10 +100,19 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if name := p.session.shortName(); name != "" {
 		badgeText = "▶ " + name
 	}
+	focusName := "steps"
+	if p.activeMode() == modePlayer {
+		if p.termFocused {
+			focusName = "term"
+		} else {
+			focusName = "dots"
+		}
+	}
 	f := page.Facts{
 		Badge: page.Badge{Text: badgeText, Color: "emerald"},
 		Extra: map[string]string{
 			"mode":     p.activeMode(),
+			"focus":    focusName,
 			"hasPane":  strconv.FormatBool(p.session.pane() != ""),
 			"autoPlay": strconv.FormatBool(p.autoPlay),
 		},
@@ -129,6 +139,22 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.command(in, s)
 	case page.Select:
 		p.selectStep(in.Index, s)
+	case page.Click:
+		switch in.Kind {
+		case "dot", "row", "step":
+			p.termFocused = false
+			p.selectStep(in.Index, s)
+		case "term":
+			p.mode = modePlayer
+			p.termFocused = true
+		case "region":
+			if in.ID == "term" {
+				p.mode = modePlayer
+				p.termFocused = true
+			} else {
+				p.termFocused = false
+			}
+		}
 	case page.Settle:
 		p.settle(in, s)
 	case page.ReplayConfigured:
@@ -149,6 +175,7 @@ func (p *Page) activeMode() string {
 }
 
 func (p *Page) selectStep(idx int, s page.Snapshot) {
+	p.termFocused = false
 	n := p.session.stepCount()
 	if n == 0 {
 		p.dots.reset()
@@ -257,6 +284,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) stepDots(delta int, s page.Snapshot) {
+	p.termFocused = false
 	if n := p.session.stepCount(); n > 0 {
 		p.dots.step(delta, n, p.dotVisibleCount(), p.marginFor(s))
 		p.editorList.Select(p.dots.focusIdx(), n)
@@ -265,6 +293,7 @@ func (p *Page) stepDots(delta int, s page.Snapshot) {
 }
 
 func (p *Page) jumpDot(idx int, s page.Snapshot) {
+	p.termFocused = false
 	if n := p.session.stepCount(); n > 0 {
 		p.dots.jump(idx, n, p.dotVisibleCount(), p.marginFor(s))
 		p.editorList.Select(p.dots.focusIdx(), n)
@@ -355,6 +384,7 @@ func (p *Page) paneReadyForSubmit(s page.Snapshot) bool {
 }
 
 func (p *Page) toggleEditor(s page.Snapshot) []page.Effect {
+	p.termFocused = false
 	n := p.session.stepCount()
 	if p.activeMode() == modePlayer {
 		p.mode = modeEditor

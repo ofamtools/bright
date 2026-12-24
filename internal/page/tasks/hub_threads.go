@@ -781,6 +781,13 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 			sy := area.Y + (boxVisTop - start)
 			sh := boxVisEnd - boxVisTop
 			drawn = max(drawn, boxVisEnd-start)
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: cardX, Y: sy, W: cardW, H: sh},
+				Scope: "page",
+				Kind:  "hub_row",
+				ID:    card.rep.ID,
+				Index: i,
+			})
 
 			if leftRes > 0 {
 				drawPeekingEdge(c.Screen, area.X, area.Y, start, it.boxTop, it.cardH, boxVisTop, boxVisEnd, true, pal)

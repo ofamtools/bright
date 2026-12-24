@@ -241,6 +241,16 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				p.settleScroll(p.lastH)
 			}
 		}
+	case page.Click:
+		if in.Kind == "field" && in.Index >= 0 && in.Index < len(p.fields) {
+			if p.editingText && in.Index != p.fieldIdx {
+				p.editingText = false
+			}
+			p.fieldIdx = clamp(in.Index, len(p.fields))
+			if p.lastH > 0 {
+				p.settleScroll(p.lastH)
+			}
+		}
 	case page.Settle:
 		p.settleScroll(in.H)
 	case page.Column:

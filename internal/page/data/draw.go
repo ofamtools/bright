@@ -46,6 +46,12 @@ func (p *Page) drawNouns(c page.Canvas, r render.Rect, schemas map[string]domain
 	pal, sideW := c.Palette, r.W
 	focused := c.Live && p.nounsFocus
 	c.Screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
+	c.Screen.AddHit(render.HitZone{
+		Rect:  r,
+		Scope: "page",
+		Kind:  "region",
+		ID:    "nouns",
+	})
 	divCol := pal.Border
 	if c.Live {
 		divCol = pal.Focus
@@ -93,6 +99,13 @@ func (p *Page) drawNouns(c page.Canvas, r render.Rect, schemas map[string]domain
 		c.Screen.DrawTruncated(r.X+4, sy, sideW-10, k, fg, bg, 0)
 		cntStr := strconv.Itoa(s.Count(k))
 		c.Screen.DrawText(r.X+sideW-len(cntStr)-2, sy, len(cntStr)+1, cntStr, pal.Muted, bg, 0)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: r.X, Y: sy, W: sideW - 1, H: 1},
+			Scope: "page",
+			Kind:  "noun",
+			ID:    k,
+			Index: i,
+		})
 		sy++
 	}
 }
@@ -100,6 +113,12 @@ func (p *Page) drawNouns(c page.Canvas, r render.Rect, schemas map[string]domain
 func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s page.Snapshot) {
 	pal, tblX, tblW := c.Palette, r.X, r.W
 	focused := c.Live && !p.nounsFocus
+	c.Screen.AddHit(render.HitZone{
+		Rect:  r,
+		Scope: "page",
+		Kind:  "region",
+		ID:    "table",
+	})
 	y := r.Y + 1
 
 	kind := p.kind(s)
@@ -232,6 +251,14 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 		}
 		starred := s.Starred(rec)
 		c.Screen.DrawStarGutter(tblX+1, y, starred, rowBG, pal)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: tblX, Y: y, W: tblW, H: 1},
+			Scope: "page",
+			Kind:  "row",
+			ID:    rec.ID,
+			Index: ri,
+			Sub:   -1,
+		})
 
 		cx := bodyX
 		for vi, ci := range visCols {
@@ -289,6 +316,14 @@ func (p *Page) drawTable(c page.Canvas, r render.Rect, sc domain.NounSchema, s p
 			if drawW > 0 {
 				c.Screen.DrawTruncated(drawX, y, drawW, val, fg, cellBG, attr)
 			}
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: cx, Y: y, W: cellW, H: 1},
+				Scope: "page",
+				Kind:  "cell",
+				ID:    col,
+				Index: ri,
+				Sub:   ci,
+			})
 			cx += dw
 		}
 		y++

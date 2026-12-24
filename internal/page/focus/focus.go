@@ -86,6 +86,27 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		p.filterBar, p.filterInside = false, false
 		p.cursor.Select(in.Index, len(items(p.filter, s)))
+	case page.Click:
+		switch in.Kind {
+		case "tab":
+			if in.Index >= 0 && in.Index < len(filterNames) {
+				p.filter = filter(in.Index)
+				p.filterCursor = p.filter
+				p.filterBar, p.filterInside = false, false
+				p.cursor.Reset()
+				return []page.Effect{page.Status{Text: "Focus filter -> " + p.filter.name()}}
+			}
+		case "region":
+			if in.ID == "filter" {
+				p.filterBar, p.filterInside = true, false
+				p.filterCursor = p.filter
+			} else {
+				p.filterBar, p.filterInside = false, false
+			}
+		case "row", "section":
+			p.filterBar, p.filterInside = false, false
+			p.cursor.Select(in.Index, len(items(p.filter, s)))
+		}
 	case page.JumpRoot:
 		p.filterBar, p.filterInside = false, false
 		all := items(p.filter, s)

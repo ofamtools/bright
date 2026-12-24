@@ -254,3 +254,71 @@ func TestJumpRootInTreePrototype(t *testing.T) {
 		t.Fatalf("} from deep.go = %s, want beta", p.FocusedPath())
 	}
 }
+
+func TestClickRowsRegionsAndPrototypeTabs(t *testing.T) {
+	root := setupTestTree(t)
+	p := newTestPage(t, root)
+	pal := render.DefaultPalette()
+
+	const w, h = 120, 24
+	p.Do(page.Settle{W: w, H: h}, nil)
+	sc := render.NewScreen(w, h)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: w, H: h}, Palette: pal, Live: true}, nil)
+
+	var itemHit, previewRegion, gridTab render.HitZone
+	for y := range h {
+		for x := range w {
+			hz, ok := sc.HitAt(x, y)
+			if !ok {
+				continue
+			}
+			if hz.Kind == "row" && hz.ID == "item" && hz.Index == 2 && itemHit.Kind == "" {
+				itemHit = hz
+			}
+			if hz.Kind == "region" && hz.ID == "preview" && previewRegion.Kind == "" {
+				previewRegion = hz
+			}
+			if hz.Kind == "tab" && hz.ID == "grid" && gridTab.Kind == "" {
+				gridTab = hz
+			}
+		}
+	}
+	if itemHit.Kind == "" || previewRegion.Kind == "" || gridTab.Kind == "" {
+		t.Fatalf("missing hits: item=%+v preview=%+v gridTab=%+v", itemHit, previewRegion, gridTab)
+	}
+
+	// Clicking preview switches focus region; clicking item row switches back to list and selects row 2.
+	p.Do(page.Click{Kind: previewRegion.Kind, ID: previewRegion.ID}, nil)
+	if got := p.Facts(nil).Extra["focus"]; got != "preview" {
+		t.Fatalf("after clicking preview region: focus=%q, want preview", got)
+	}
+	p.Do(page.Click{Kind: itemHit.Kind, ID: itemHit.ID, Index: itemHit.Index}, nil)
+	if f := p.Facts(nil); f.Extra["focus"] != "list" || f.Cursor.At != 2 {
+		t.Fatalf("after clicking row 2: focus=%q at=%d, want list/2", f.Extra["focus"], f.Cursor.At)
+	}
+
+	// Clicking grid prototype tab switches prototype to grid and paints clickable card tiles.
+	p.Do(page.Click{Kind: gridTab.Kind, ID: gridTab.ID, Index: gridTab.Index}, nil)
+	if p.PrototypeID() != "grid" {
+		t.Fatalf("after clicking grid tab: proto=%q, want grid", p.PrototypeID())
+	}
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: w, H: h}, Palette: pal, Live: true}, nil)
+	var cardHit render.HitZone
+	for y := range h {
+		for x := range w {
+			if hz, ok := sc.HitAt(x, y); ok && hz.Kind == "row" && hz.ID == "item" && hz.Index == 1 {
+				cardHit = hz
+				break
+			}
+		}
+	}
+	if cardHit.Kind != "row" {
+		t.Fatal("grid prototype missing clickable card hit zone for index 1")
+	}
+	p.Do(page.Click{Kind: cardHit.Kind, ID: cardHit.ID, Index: cardHit.Index}, nil)
+	if got := p.Facts(nil).Cursor.At; got != 1 {
+		t.Fatalf("after clicking grid card 1: at=%d, want 1", got)
+	}
+}

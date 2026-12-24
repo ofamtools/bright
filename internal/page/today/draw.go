@@ -90,6 +90,9 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	rightX := body.X + leftW + 2
 	rightW := max(20, body.W-leftW-2)
 
+	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: body.X, Y: body.Y, W: leftW, H: body.H}, Scope: "page", Kind: "region", ID: "list"})
+	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: rightX, Y: body.Y, W: rightW, H: body.H}, Scope: "page", Kind: "region", ID: "detail"})
+
 	// Left: Today Task List
 	c.Screen.DrawTruncated(body.X, body.Y, leftW, fmt.Sprintf("TODAY LIST (%d)", len(tasks)), pal.Amber, pal.Bg, vt.AttrBold)
 	c.Screen.DrawHLine(body.X, body.Y+1, leftW, pal.Border, pal.Bg)
@@ -118,6 +121,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 			if sel {
 				lines, _, _ = render.WrapCells(cmp.Or(tk.TaskBody(), tk.Title()), 0, titleW)
 			}
+			rowStartY := ly
 			for li, ln := range lines {
 				if ly >= body.Y+body.H {
 					break
@@ -137,6 +141,12 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 					c.Screen.DrawTruncated(gx+2, ly, titleW, ln, titleFG, bg, titleAttr)
 				}
 				ly++
+			}
+			if ly > rowStartY {
+				c.Screen.AddHit(render.HitZone{
+					Rect:  render.Rect{X: body.X, Y: rowStartY, W: leftW, H: ly - rowStartY},
+					Scope: "page", Kind: "row", ID: tk.ID, Index: i,
+				})
 			}
 		}
 		c.Screen.DrawScrollBadge(body.X+leftW, body.Y, start, rendered, len(tasks), pal, pal.Bg)
@@ -234,6 +244,10 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 	y++
 
 	tasks := p.tasks(s)
+	c.Screen.AddHit(render.HitZone{
+		Rect:  render.Rect{X: x - 1, Y: y, W: iw + 1, H: max(1, footerY-y)},
+		Scope: "modal", Kind: "region", ID: "list",
+	})
 	view := *p.board.cursor(true)
 	if p.lastH == 0 {
 		p.settleList(&view, tasks, box.W, box.H)
@@ -264,6 +278,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			if sel {
 				lines, _, _ = render.WrapCells(cmp.Or(tk.TaskBody(), tk.Title()), 0, titleW)
 			}
+			rowStartY := y
 			for li, ln := range lines {
 				if y >= footerY-3 {
 					break
@@ -283,6 +298,12 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 					c.Screen.DrawTruncated(gx+2, y, titleW, ln, titleFG, bg, titleAttr)
 				}
 				y++
+			}
+			if y > rowStartY {
+				c.Screen.AddHit(render.HitZone{
+					Rect:  render.Rect{X: x - 1, Y: rowStartY, W: iw + 1, H: y - rowStartY},
+					Scope: "modal", Kind: "row", ID: tk.ID, Index: i,
+				})
 			}
 		}
 		c.Screen.DrawScrollBadge(x+iw, box.Y+1, start, rendered, len(tasks), pal, pal.Surface)

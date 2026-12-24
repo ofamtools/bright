@@ -272,6 +272,13 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
 		for si, ancIdx := range sticky {
 			drawStickyRow(c.Screen, x-1, x, y+si, iw+1, max(0, iw-22), true, outline, folding, tasks[ancIdx], fv, taskIcon, taskColName, pal.SurfaceHi, pal)
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: x - 1, Y: y + si, W: iw + 1, H: 1},
+				Scope: "modal",
+				Kind:  "task_row",
+				ID:    tasks[ancIdx].ID,
+				Index: ancIdx,
+			})
 		}
 		for i, tk := range tasks {
 			sp := spans[i]
@@ -399,6 +406,15 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				} else {
 					c.Screen.DrawText(lay.textX, ry, lay.textW, lay.lines[li], fg, bg, attrs)
 				}
+			}
+			if visStart, visEnd := max(sp.start, contentTop), min(sp.end, winEnd); visStart < visEnd {
+				c.Screen.AddHit(render.HitZone{
+					Rect:  render.Rect{X: x - 1, Y: y + (visStart - winTop), W: iw + 1, H: visEnd - visStart},
+					Scope: "modal",
+					Kind:  "task_row",
+					ID:    tk.ID,
+					Index: i,
+				})
 			}
 		}
 		c.Screen.DrawScrollBadge(x+iw, box.Y+1, max(0, firstRow), rendered, len(tasks), pal, pal.Surface)

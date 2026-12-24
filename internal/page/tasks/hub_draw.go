@@ -18,6 +18,10 @@ type hubLayout struct {
 	x, w        int
 	classic     bool
 	hdrLines    []hubDetailLine
+	titleShown  int
+	bodyShown   int
+	titleGap    int // blank breathing row between task title and details callout
+	tabsGap     int // blank breathing row before Overview tabs
 	maxHdrLines int
 	firstW      int
 	tabY        int
@@ -42,10 +46,13 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 	if lay.classic {
 		pills += 14 // for their brackets and gaps
 	} else {
-		pills += 6
+		pills += 12 // for status glyph + semantic badges and gap
 	}
 	lay.firstW = max(8, lay.w-pills)
-	bodyW := max(1, lay.w-2)
+	bodyW := max(1, lay.w-4)
+	if lay.classic {
+		bodyW = max(1, lay.w-2)
+	}
 	lay.hdrLines = hubDetailLines(t, lay.firstW, bodyW)
 	aboveComp := max(1, lay.composer.above()-r.Y)
 	maxAllowed := max(1, aboveComp-2)
@@ -57,7 +64,22 @@ func (p *Page) hubMetrics(r render.Rect, t domain.Record, pages int, s page.Snap
 		}
 	}
 	lay.maxHdrLines = min(len(lay.hdrLines), maxAllowed)
-	lay.tabY = r.Y + lay.maxHdrLines
+	for i := range lay.maxHdrLines {
+		if lay.hdrLines[i].isBody {
+			lay.bodyShown++
+		} else {
+			lay.titleShown++
+		}
+	}
+	if !lay.classic {
+		if aboveComp >= 6 {
+			lay.tabsGap = 1
+		}
+		if lay.bodyShown > 0 && aboveComp >= 8 {
+			lay.titleGap = 1
+		}
+	}
+	lay.tabY = r.Y + lay.maxHdrLines + lay.titleGap + lay.tabsGap
 	lay.listY = lay.tabY + 1
 	lay.bottom = lay.composer.above()
 	if lay.bottom <= lay.listY {
@@ -256,19 +278,61 @@ func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg 
 	}
 }
 
+func taskHeaderGlyph(status string, pal render.Palette) (string, vt.Color) {
+	switch status {
+	case "done":
+		return "✓", pal.StatusColor("done")
+	case "in_progress":
+		return "●", pal.StatusColor("in_progress")
+	case "review":
+		return "◉", pal.StatusColor("review")
+	case "blocked":
+		return "✗", pal.StatusColor("blocked")
+	default:
+		return "◆", pal.Amber
+	}
+}
+
 func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Record, s page.Snapshot) {
 	pal, x, w, maxX := c.Palette, lay.x, lay.w, lay.x+lay.w
 	status, prio := t.StringProp("status"), t.StringProp("priority")
-	glyph, colName := s.Style("task")
-	col := pal.SemanticColor(colName)
-	if status == "done" {
-		glyph, col = "✓", pal.Muted
-	} else if status == "in_progress" {
-		glyph = "●"
+	glyph, col := taskHeaderGlyph(status, pal)
+	if lay.classic {
+		g, colName := s.Style("task")
+		col = pal.SemanticColor(colName)
+		if status == "done" {
+			glyph, col = "✓", pal.Muted
+		} else if status == "in_progress" {
+			glyph = "●"
+		} else {
+			glyph = g
+		}
 	}
+
+	rowY := y
+	bodyStarted := false
 	for i := range lay.maxHdrLines {
 		dl := lay.hdrLines[i]
+		if dl.isBody && !bodyStarted {
+			bodyStarted = true
+			rowY += lay.titleGap
+		}
 		if i > 0 {
+			if !lay.classic && dl.isBody {
+				// Editorial details callout: subtle elevated surface with left semantic rail and crisp full-contrast text.
+				c.Screen.FillRect(render.Rect{X: x, Y: rowY, W: w, H: 1}, ' ', pal.Text, pal.Surface, 0)
+				c.Screen.DrawText(x, rowY, 2, "▎ ", pal.Cyan, pal.Surface, vt.AttrBold)
+				line := dl.text
+				if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
+					rem := len(lay.hdrLines) - lay.maxHdrLines + 1
+					line = fmt.Sprintf("… (+%d more lines)", rem)
+					c.Screen.DrawTruncated(x+2, rowY, max(0, w-3), line, pal.Cyan, pal.Surface, vt.AttrItalic)
+				} else {
+					c.Screen.DrawTruncated(x+2, rowY, max(0, w-3), line, pal.Text, pal.Surface, 0)
+				}
+				rowY++
+				continue
+			}
 			attr := vt.AttrBold
 			fg := pal.Text
 			if dl.isBody {
@@ -278,28 +342,57 @@ func (p *Page) drawHubHeader(c page.Canvas, lay hubLayout, y int, t domain.Recor
 			if i == lay.maxHdrLines-1 && lay.maxHdrLines < len(lay.hdrLines) {
 				rem := len(lay.hdrLines) - lay.maxHdrLines + 1
 				line = fmt.Sprintf("… (+%d more lines)", rem)
-				c.Screen.DrawTruncated(x+2, y+i, max(0, w-2), line, pal.Muted, pal.Bg, vt.AttrItalic)
+				c.Screen.DrawTruncated(x+2, rowY, max(0, w-2), line, pal.Cyan, pal.Bg, vt.AttrItalic)
+				rowY++
 				continue
 			}
-			c.Screen.DrawText(x+2, y+i, max(0, w-2), line, fg, pal.Bg, attr)
+			c.Screen.DrawText(x+2, rowY, max(0, w-2), line, fg, pal.Bg, attr)
+			rowY++
 			continue
 		}
-		hx := c.Screen.DrawText(x, y, 2, glyph+" ", col, pal.Bg, vt.AttrBold)
-		hx = c.Screen.DrawText(hx, y, min(lay.firstW, maxX-hx), dl.text, pal.Text, pal.Bg, vt.AttrBold) + 2
+
+		hx := c.Screen.DrawText(x, rowY, 2, glyph+" ", col, pal.Bg, vt.AttrBold)
+		hx = c.Screen.DrawText(hx, rowY, min(lay.firstW, maxX-hx), dl.text, pal.Text, pal.Bg, vt.AttrBold) + 2
 		if lay.classic {
 			if status != "" && hx < maxX-4 {
-				hx = c.Screen.DrawBadge(hx, y, maxX, "["+status+"]", pal.Bg, pal.SemanticColor(status), true) + 1
+				hx = c.Screen.DrawBadge(hx, rowY, maxX, "["+status+"]", pal.Bg, pal.SemanticColor(status), true) + 1
 			}
 			if prio != "" && hx < maxX-2 {
-				c.Screen.DrawBadge(hx, y, maxX, "["+prio+"]", pal.Bg, pal.SemanticColor(prio), true)
+				c.Screen.DrawBadge(hx, rowY, maxX, "["+prio+"]", pal.Bg, pal.SemanticColor(prio), true)
 			}
+			rowY++
 			continue
 		}
-		pills := []hubSpan{{status, pal.SemanticColor(status), vt.AttrBold}}
-		if prio != "" {
-			pills = append(pills, hubSpan{text: "  "}, hubSpan{prio, pal.SemanticColor(prio), vt.AttrBold})
+
+		// Right-aligned semantic pill badges (paired symbol + high-contrast color, never dimmed).
+		badgeW := 0
+		statusLabel := ""
+		if status != "" {
+			statusLabel = glyph + " " + status
+			badgeW += runewidth.StringWidth(statusLabel) + 2
 		}
-		drawSpans(c.Screen, max(hx, maxX-spansWidth(pills)), y, maxX, pills, pal.Bg)
+		if prio != "" {
+			if badgeW > 0 {
+				badgeW++
+			}
+			badgeW += runewidth.StringWidth(prio) + 2
+		}
+		bx := max(hx, maxX-badgeW)
+		if statusLabel != "" && bx < maxX-2 {
+			stFG, stBG := pal.Bg, pal.StatusColor(status)
+			if status == "todo" {
+				stFG, stBG = pal.Text, pal.SurfaceHi
+			}
+			bx = c.Screen.DrawBadge(bx, rowY, maxX, statusLabel, stFG, stBG, true) + 1
+		}
+		if prio != "" && bx < maxX-2 {
+			prFG, prBG := pal.SemanticColor(prio), pal.SurfaceHi
+			if prio == "p0" || prio == "p1" {
+				prFG, prBG = pal.Bg, pal.SemanticColor(prio)
+			}
+			c.Screen.DrawBadge(bx, rowY, maxX, prio, prFG, prBG, true)
+		}
+		rowY++
 	}
 }
 
@@ -353,6 +446,21 @@ func tabLabels(open int, groups hubGroups, threadCards bool, w int) (names, coun
 	return short, none, 1, from
 }
 
+func hubTabAccent(idx int, pal render.Palette) vt.Color {
+	switch idx {
+	case 1:
+		return pal.Cyan
+	case 2:
+		return pal.Violet
+	case 3:
+		return pal.Amber
+	case 4:
+		return pal.Emerald
+	default:
+		return pal.Cyan
+	}
+}
+
 func (p *Page) drawHubTabs(c page.Canvas, lay hubLayout, groups hubGroups, active bool, s page.Snapshot) {
 	pal, x, y, maxX := c.Palette, lay.x, lay.tabY, lay.x+lay.w
 	if lay.hasDivider {
@@ -368,16 +476,29 @@ func (p *Page) drawHubTabs(c page.Canvas, lay hubLayout, groups hubGroups, activ
 	}
 	names, counts, gap, from := tabLabels(p.hubTab, groups, threadCardsEnabled(s), lay.w)
 	for i := from; i < len(names) && x < maxX; i++ {
-		fg, attr := pal.TextDim, vt.Attr(0)
+		startX := x
+		tabCol := hubTabAccent(i, pal)
+		hasItems := i == 0 || len(groups[i-1]) > 0
+		fg, countCol, bg, attr := pal.Text, tabCol, pal.Bg, vt.Attr(0)
+		countAttr := vt.AttrBold
 		if i == p.hubTab {
-			fg, attr = pal.Text, vt.AttrBold
+			fg, countCol, bg, attr = pal.Text, openCol, pal.Surface, vt.AttrBold
 			if !lay.hasDivider {
 				attr |= vt.AttrUnderline
 			}
-		} else if i > 0 && len(groups[i-1]) == 0 {
-			fg = pal.Muted
+		} else if !hasItems {
+			fg, countCol, countAttr = pal.Slate, pal.Muted, 0
 		}
-		end := drawSpans(c.Screen, x, y, maxX, []hubSpan{{names[i], fg, attr}, {counts[i], pal.Muted, attr}}, pal.Bg)
+		end := drawSpans(c.Screen, x, y, maxX, []hubSpan{{names[i], fg, attr}, {counts[i], countCol, countAttr}}, bg)
+		if end > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: y, W: end - startX, H: 1},
+				Scope: "page",
+				Kind:  "hub_tab",
+				ID:    taskTabs[i],
+				Index: i,
+			})
+		}
 		if i == p.hubTab && lay.hasDivider {
 			c.Screen.DrawText(x, y+1, end-x, strings.Repeat("━", end-x), openCol, pal.Bg, vt.AttrBold)
 		}
@@ -396,6 +517,7 @@ func (p *Page) drawBadgeTabs(c page.Canvas, lay hubLayout, groups hubGroups, ope
 		if x >= maxX {
 			break
 		}
+		startX := x
 		fg := pal.Muted
 		if i > 0 {
 			if lay.w >= 48 {
@@ -405,10 +527,22 @@ func (p *Page) drawBadgeTabs(c page.Canvas, lay hubLayout, groups hubGroups, ope
 				fg = pal.TextDim
 			}
 		}
+		var end int
 		if i == p.hubTab {
-			x = c.Screen.DrawBadge(x, lay.tabY, maxX, "["+label+"]", pal.Bg, openCol, true) + 1
+			end = c.Screen.DrawBadge(x, lay.tabY, maxX, "["+label+"]", pal.Bg, openCol, true)
+			x = end + 1
 		} else {
-			x = c.Screen.DrawTruncated(x, lay.tabY, maxX-x, label, fg, pal.Bg, 0) + gap
+			end = c.Screen.DrawTruncated(x, lay.tabY, maxX-x, label, fg, pal.Bg, 0)
+			x = end + gap
+		}
+		if end > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: lay.tabY, W: end - startX, H: 1},
+				Scope: "page",
+				Kind:  "hub_tab",
+				ID:    taskTabs[i],
+				Index: i,
+			})
 		}
 	}
 }

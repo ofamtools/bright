@@ -218,6 +218,16 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		p.refresh(s)
 		p.cursor.Select(in.Index, p.bound.Len())
+	case page.Click:
+		switch in.Kind {
+		case "row":
+			p.refresh(s)
+			p.cursor.Select(in.Index, p.bound.Len())
+		case "crumb":
+			if in.ID == "back" {
+				return p.pop(s)
+			}
+		}
 	case page.JumpRoot:
 		p.refresh(s)
 		n := p.bound.Len()

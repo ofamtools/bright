@@ -37,8 +37,14 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	sideRect := render.Rect{X: r.X + w, Y: r.Y + 1, W: side, H: r.H - 1}
 	panes := p.workspacePanes(s)
 	layout := p.effectiveLayout(s)
+	c.Screen.AddHit(render.HitZone{
+		Rect:  body,
+		Scope: "page",
+		Kind:  "region",
+		ID:    "terminals",
+	})
 	if len(panes) == 0 {
-		p.drawEmptySlot(c, body, true, true)
+		p.drawEmptySlot(c, body, 0, true, true)
 		if side > 0 {
 			p.drawEmptySidebar(c, sideRect)
 		}
@@ -77,10 +83,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	for _, t := range tiles(body, tileCount, active-start, layout) {
 		idx := start + t.row
 		if idx >= len(panes) {
-			p.drawEmptySlot(c, t.rect, idx == active, false)
+			p.drawEmptySlot(c, t.rect, idx, idx == active, false)
 			continue
 		}
-		p.drawPane(c, t.rect, panes[idx], idx == active, s)
+		p.drawPane(c, t.rect, panes[idx], idx, idx == active, s)
 	}
 	if side > 0 {
 		if active >= len(panes) {
@@ -91,7 +97,13 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 }
 
-func (p *Page) drawEmptySlot(c page.Canvas, r render.Rect, active, wholeScreen bool) {
+func (p *Page) drawEmptySlot(c page.Canvas, r render.Rect, slotIdx int, active, wholeScreen bool) {
+	c.Screen.AddHit(render.HitZone{
+		Rect:  r,
+		Scope: "page",
+		Kind:  "empty_slot",
+		Index: slotIdx,
+	})
 	pal := c.Palette
 	focused := active && c.Live && !p.sidebar
 	border, headerBG := pal.Border, pal.Surface
@@ -166,7 +178,14 @@ func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
 	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W workspace · g a pick pane · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
 }
 
-func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, active bool, s page.Snapshot) {
+func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx int, active bool, s page.Snapshot) {
+	c.Screen.AddHit(render.HitZone{
+		Rect:  r,
+		Scope: "page",
+		Kind:  "pane_slot",
+		ID:    pane.Record.ID,
+		Index: paneIdx,
+	})
 	pal := c.Palette
 	focused := active && c.Live && !p.sidebar
 	border, headerBG := pal.Border, pal.Surface
@@ -214,14 +233,30 @@ func (p *Page) drawDock(c page.Canvas, r render.Rect, panes []page.Pane, start, 
 		if x >= r.X+r.W-8 {
 			break
 		}
+		startX := x
 		x = c.Screen.DrawText(x, r.Y, 2, "●", pal.SemanticColor(pane.Record.StringProp("runStatus")), pal.Surface, vt.AttrBold)
 		x = c.Screen.DrawTruncated(x, r.Y, 18, title(pane)+"  ", pal.TextDim, pal.Surface, 0)
+		if x > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: r.Y, W: x - startX, H: 1},
+				Scope: "page",
+				Kind:  "pane_slot",
+				ID:    pane.Record.ID,
+				Index: i,
+			})
+		}
 	}
 }
 
 func title(pane page.Pane) string { return strings.TrimSpace(pane.Record.StringProp("title")) }
 
 func (p *Page) drawSidebar(c page.Canvas, r render.Rect, pane page.Pane, s page.Snapshot) {
+	c.Screen.AddHit(render.HitZone{
+		Rect:  r,
+		Scope: "page",
+		Kind:  "region",
+		ID:    "sidebar",
+	})
 	pal := c.Palette
 	c.Screen.FillRect(r, ' ', pal.Text, pal.Surface, 0)
 	c.Screen.DrawVLine(r.X, r.Y, r.H, pal.Border, pal.Surface)
@@ -361,6 +396,13 @@ func (p *Page) drawArtifacts(c page.Canvas, r render.Rect, pane page.Pane, task 
 		c.Screen.DrawText(gx, y, 2, icon, pal.SemanticColor(color), bg, vt.AttrBold)
 		fg, attr := render.StarredText(starred, pal.Text, 0, pal)
 		c.Screen.DrawTruncated(gx+2, y, w-render.StarGutterWidth-2, rec.Title(), fg, bg, attr)
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: r.X + 1, Y: y, W: r.W - 1, H: 1},
+			Scope: "page",
+			Kind:  "artifact",
+			ID:    rec.ID,
+			Index: i,
+		})
 		y++
 		rendered++
 	}

@@ -210,3 +210,52 @@ func TestShowViewportRangeAndJumpRootSections(t *testing.T) {
 		t.Fatalf("5{ = %d, want 0", got)
 	}
 }
+
+func TestClickSpotRowAndBackBreadcrumb(t *testing.T) {
+	task := domain.Record{Kind: "task", ID: "t1", Props: map[string]any{"title": "Root Task", "status": "open"}}
+	doc := domain.Record{Kind: "document", ID: "d1", Props: map[string]any{"title": "Spec Doc"}}
+	w := &world{
+		epoch:  1,
+		twoHop: true,
+		graphs: map[domain.Ref]page.Graph{
+			task.Ref(): {
+				Root:   task,
+				Direct: []page.Neighbor{{Record: doc, Direction: "out", Edge: "references"}},
+			},
+		},
+	}
+
+	p := Spec().New()
+	p.Do(page.OpenRecord{Ref: task.Ref(), From: "tasks"}, w)
+	p.Do(page.Settle{W: 100, H: 30}, w)
+	sc := render.NewScreen(100, 30)
+	pal := render.DefaultPalette()
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 30}, Palette: pal, Live: true}, w)
+
+	var spotHit, crumbHit render.HitZone
+	for y := range 30 {
+		hz, ok := sc.HitAt(10, y)
+		if !ok {
+			continue
+		}
+		if hz.Kind == "crumb" && hz.ID == "back" {
+			crumbHit = hz
+		}
+		if hz.Kind == "row" && hz.Index > 0 && spotHit.Kind == "" {
+			spotHit = hz
+		}
+	}
+	if spotHit.Kind != "row" || crumbHit.Kind != "crumb" {
+		t.Fatalf("missing hits: spot=%+v crumb=%+v", spotHit, crumbHit)
+	}
+
+	p.Do(page.Click{Kind: spotHit.Kind, ID: spotHit.ID, Index: spotHit.Index}, w)
+	if got := p.Facts(w).Cursor.At; got != spotHit.Index {
+		t.Fatalf("after clicking spot %d: cursor=%d", spotHit.Index, got)
+	}
+	eff := p.Do(page.Click{Kind: crumbHit.Kind, ID: crumbHit.ID}, w)
+	if len(eff) == 0 || eff[0] != (page.Back{Page: "tasks"}) {
+		t.Fatalf("clicking back crumb = %#v, want Back{tasks}", eff)
+	}
+}

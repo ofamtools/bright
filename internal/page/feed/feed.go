@@ -236,6 +236,16 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		return p.moveSideFocus(in.Step, s)
+	case page.Click:
+		return p.click(in, s)
+	case page.Wheel:
+		if in.Delta != 0 {
+			step := 1
+			if in.Delta < 0 {
+				step = -1
+			}
+			p.selectRow(p.cursor+step, s)
+		}
 	case page.Show:
 		p.show(in.Record, s)
 	case page.Type:
@@ -249,6 +259,124 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.settle(in, s)
 	case page.Finished:
 		p.handleSideSpawnFinished(in, s)
+	}
+	return nil
+}
+
+func (p *Page) exitComposer() []page.Effect {
+	if !p.composing {
+		return nil
+	}
+	p.composing = false
+	p.composer.ClampNormal()
+	return []page.Effect{page.Mode{Insert: false}, page.SaveDraft{}}
+}
+
+func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
+	switch in.Kind {
+	case "composer":
+		p.composing = true
+		p.resetSideFocus()
+		return []page.Effect{page.Mode{Insert: true}}
+
+	case "card":
+		out := p.exitComposer()
+		p.selectRow(in.Index, s)
+		p.resetSideFocus()
+		return out
+
+	case "side_card":
+		out := p.exitComposer()
+		if p.signalsView {
+			p.selectRow(in.Index, s)
+			return out
+		}
+		turns := p.filteredTurns(s)
+		if len(turns) == 0 {
+			return out
+		}
+		p.cursor = clamp(in.Index, len(turns))
+		tr := turns[p.cursor]
+		if p.sideFocusEnabled(s) {
+			primaryShell, extraPanes := p.childPanes(cardPaneID(tr), s)
+			switch {
+			case primaryShell != nil && (in.ID == primaryShell.ID || in.Sub < 0):
+				p.colFocus = colShell
+				p.extraIdx = 0
+			case len(extraPanes) > 0:
+				ei := -1
+				if in.ID != "" {
+					ei = slices.IndexFunc(extraPanes, func(r domain.Record) bool { return r.ID == in.ID })
+				}
+				if ei < 0 && in.Sub >= 0 {
+					ei = clamp(in.Sub, len(extraPanes))
+				}
+				if ei >= 0 {
+					p.colFocus = colExtra
+					p.extraIdx = ei
+				} else if primaryShell != nil {
+					p.colFocus = colShell
+					p.extraIdx = 0
+				} else {
+					p.resetSideFocus()
+				}
+			default:
+				p.resetSideFocus()
+			}
+		} else {
+			p.resetSideFocus()
+		}
+		if p.lastW >= 30 && p.lastH >= 12 {
+			p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+		}
+		return out
+
+	case "term":
+		out := p.exitComposer()
+		if in.ID == "" || p.signalsView {
+			return out
+		}
+		turns := p.filteredTurns(s)
+		for i, tr := range turns {
+			if cardPaneID(tr) == in.ID {
+				p.cursor = i
+				p.resetSideFocus()
+				if p.lastW >= 30 && p.lastH >= 12 {
+					p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+				}
+				return out
+			}
+		}
+		for i, tr := range turns {
+			primaryShell, extraPanes := p.childPanes(cardPaneID(tr), s)
+			if primaryShell != nil && primaryShell.ID == in.ID {
+				p.cursor = i
+				if p.sideFocusEnabled(s) {
+					p.colFocus = colShell
+					p.extraIdx = 0
+				} else {
+					p.resetSideFocus()
+				}
+				if p.lastW >= 30 && p.lastH >= 12 {
+					p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+				}
+				return out
+			}
+			if ei := slices.IndexFunc(extraPanes, func(r domain.Record) bool { return r.ID == in.ID }); ei >= 0 {
+				p.cursor = i
+				if p.sideFocusEnabled(s) {
+					p.colFocus = colExtra
+					p.extraIdx = ei
+				} else {
+					p.resetSideFocus()
+				}
+				if p.lastW >= 30 && p.lastH >= 12 {
+					p.settle(page.Settle{W: p.lastW, H: p.lastH}, s)
+				}
+				return out
+			}
+		}
+		return out
 	}
 	return nil
 }

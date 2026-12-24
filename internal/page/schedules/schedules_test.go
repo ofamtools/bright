@@ -2,10 +2,12 @@ package schedules
 
 import (
 	"iter"
+	"slices"
 	"testing"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/render"
 )
 
 type data struct {
@@ -22,6 +24,11 @@ func (d data) Records(kind string) iter.Seq[domain.Record] {
 		}
 	}
 }
+
+func (d data) LivePanes() iter.Seq[domain.Record] { return slices.Values([]domain.Record(nil)) }
+func (d data) Starred(domain.Record) bool         { return false }
+func (d data) Style(string) (string, string)      { return "◆", "cyan" }
+func (d data) PaneTitle(id string) string         { return id }
 
 func TestListsOnlyWhatIsActive(t *testing.T) {
 	rec := func(kind, id, prop, val string) domain.Record {
@@ -83,5 +90,48 @@ func TestJumpRootAndViewport(t *testing.T) {
 	p.Do(page.JumpRoot{Delta: -1}, s)
 	if got := p.Facts(s).Focused.ID; got != "r1" {
 		t.Fatalf("JumpRoot(-1) = %q, want r1", got)
+	}
+}
+
+func TestClickSectionAndRowMovesCursor(t *testing.T) {
+	rec := func(kind, id, prop, val string) domain.Record {
+		return domain.Record{Kind: kind, ID: id, Props: map[string]any{prop: val}}
+	}
+	s := data{records: []domain.Record{
+		rec("schedule", "c1", "title", "s1"),
+		rec("schedule", "c2", "title", "s2"),
+		rec("service", "sv1", "status", "running"),
+	}}
+	p := Spec().New()
+	sc := render.NewScreen(100, 24)
+	pal := render.DefaultPalette()
+	p.Do(page.Settle{W: 100, H: 24}, s)
+	sc.BeginFrame(pal.Bg)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 100, H: 24}, Palette: pal, Live: true}, s)
+
+	var rowHit, secHit render.HitZone
+	for y := range 24 {
+		hz, ok := sc.HitAt(10, y)
+		if !ok {
+			continue
+		}
+		if hz.Kind == "row" && hz.Index == 2 {
+			rowHit = hz
+		}
+		if hz.Kind == "section" && hz.ID == "service" {
+			secHit = hz
+		}
+	}
+	if rowHit.Kind != "row" || secHit.Kind != "section" {
+		t.Fatalf("missing hits: row=%+v sec=%+v", rowHit, secHit)
+	}
+	p.Do(page.Click{Kind: rowHit.Kind, ID: rowHit.ID, Index: rowHit.Index}, s)
+	if got := p.Facts(s).Focused.ID; got != "sv1" {
+		t.Fatalf("after clicking row 2: got %q, want sv1", got)
+	}
+	p.Do(page.Select{Index: 0}, s)
+	p.Do(page.Click{Kind: secHit.Kind, ID: secHit.ID, Index: secHit.Index}, s)
+	if got := p.Facts(s).Focused.ID; got != "sv1" {
+		t.Fatalf("after clicking service section: got %q, want sv1", got)
 	}
 }

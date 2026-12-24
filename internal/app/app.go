@@ -64,6 +64,7 @@ type App struct {
 	reply       *reply.Box
 	reads       *pageReads
 	about       *aboutState
+	mouse       *mouseState
 	copyMode    *copyModeState
 	terms       *termViewportState
 	replay      *replayHost
@@ -118,6 +119,7 @@ func New(opts Options) *App {
 		reply:       reply.New(),
 		reads:       newPageReads(opts.Store),
 		about:       newAboutState(),
+		mouse:       newMouseState(),
 		terms:       newTermViewportState(),
 		replay:      newReplayHost(),
 		demo:        opts.Demo,
@@ -230,7 +232,7 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	defer func() {
 		a.saveComposerDraft()
-		_, _ = os.Stdout.WriteString("\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
+		_, _ = os.Stdout.WriteString(mouseDisableSeq + "\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
 		if a.summarizer != nil {
 			a.summarizer.stop()
@@ -255,6 +257,8 @@ func (a *App) Run(ctx context.Context) error {
 	// Enter alternate screen buffer, enable bracketed paste so pasted newlines never
 	// accidentally submit prompts, and hide cursor cleanly.
 	_, _ = os.Stdout.WriteString("\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[2J")
+	a.refreshCacheIfNeeded()
+	a.syncTerminalMouseMode(os.Stdout)
 	if w, h, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
 		a.screen.Resize(w, h)
 	}
@@ -455,6 +459,9 @@ func (a *App) renderAndFlush(w io.Writer) {
 	// 4. Bottom Contextual Key-Hint & Status Bar (row sh-1)
 	a.drawBottomBar(sw, sh-1, pal, facts)
 
+	if w == os.Stdout {
+		a.syncTerminalMouseMode(w)
+	}
 	_, _, _ = a.screen.Flush(w)
 	a.ui.lastFrameUs = time.Since(start).Microseconds()
 	a.ui.frameCount++
@@ -467,7 +474,7 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 
 	tabs := a.topBarTabs()
 	activeShown := false
-	for _, tab := range tabs {
+	for i, tab := range tabs {
 		active := a.isTabActive(tab)
 		if active {
 			activeShown = true
@@ -480,6 +487,7 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		if tab.pinned && tab.color != "" && tab.color != "accent" {
 			bg = pal.SemanticColor(tab.color)
 		}
+		startX := x
 		if active {
 			x = a.screen.DrawBadge(x, 0, sw-28, label, pal.Bg, bg, true) + 1
 		} else {
@@ -488,6 +496,19 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 				fg = pal.TextDim
 			}
 			x = a.screen.DrawText(x, 0, sw-28-x, label+" ", fg, pal.Surface, 0) + 1
+		}
+		if tabW := x - startX - 1; tabW > 0 {
+			hitID := string(tab.id)
+			if tab.id == pageCustom && tab.customID != "" {
+				hitID = "custom:" + tab.customID
+			}
+			a.screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: 0, W: tabW, H: 1},
+				Scope: "shell",
+				Kind:  "tab",
+				ID:    hitID,
+				Index: i,
+			})
 		}
 	}
 	if !activeShown {
@@ -533,6 +554,12 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	rx -= modeW
 	if rx > x {
 		a.screen.DrawBadge(rx, 0, rx+modeW, modeLabel, modeFG, modeBG, true)
+		a.screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: rx, Y: 0, W: modeW, H: 1},
+			Scope: "shell",
+			Kind:  "badge",
+			ID:    "mode",
+		})
 	}
 	if pomo, ok := a.activePomodoro(); ok {
 		pst := pomo.StringProp("state")
@@ -558,6 +585,12 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		rx -= qw + 1
 		if rx > x {
 			a.screen.DrawBadge(rx, 0, rx+qw, qLabel, pal.Bg, pal.Amber, true)
+			a.screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: rx, Y: 0, W: qw, H: 1},
+				Scope: "shell",
+				Kind:  "badge",
+				ID:    "questions",
+			})
 		}
 	}
 	if a.ui.activeProjectFilter != "" {
@@ -649,6 +682,10 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 func (a *App) handleKey(k keymap.Key) {
 	a.refreshCacheIfNeeded()
 	a.settleReply()
+	if k.IsMouse() {
+		a.handleMouse(k)
+		return
+	}
 	if a.strayKey(k) {
 		return
 	}

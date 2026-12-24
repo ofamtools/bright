@@ -108,6 +108,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		p.board.cursor(p.modal).Select(in.Index, len(p.tasks(s)))
 		p.settle(s)
+	case page.Click:
+		if in.Kind == "row" {
+			p.board.cursor(p.modal).Select(in.Index, len(p.tasks(s)))
+			p.settle(s)
+		}
 	case page.Show:
 		tasks := p.tasks(s)
 		at := slices.IndexFunc(tasks, func(t domain.Record) bool { return t.ID == in.Record.ID })

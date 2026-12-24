@@ -57,7 +57,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	p.drawHeader(c, padX, r.Y+1, contentW, tl)
 
 	listRect, previewRect, hasPreview := splitLayout(r)
+	c.Screen.AddHit(render.HitZone{Rect: listRect, Scope: "page", Kind: "region", ID: "list"})
 	if hasPreview {
+		c.Screen.AddHit(render.HitZone{Rect: previewRect, Scope: "page", Kind: "region", ID: "preview"})
 		c.Screen.DrawVLine(listRect.X+listRect.W+1, listRect.Y, listRect.H, pal.Border, pal.Bg)
 	}
 
@@ -114,9 +116,21 @@ func (p *Page) drawHeader(c page.Canvas, x, y, w int, tl timeline) {
 		pal.Muted, pal.Bg, vt.AttrItalic)
 
 	fx := x
+	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y + 2, W: w, H: 1}, Scope: "page", Kind: "region", ID: "filters"})
 	for i := range catCount {
 		label := fmt.Sprintf("%s (%d)", i.label(), tl.counts[i])
+		startX := fx
 		fx = c.Screen.DrawFilterChip(fx, y+2, x+w, label, p.category == i, pal)
+		endX := min(x+w, fx-1)
+		if endX <= startX {
+			endX = min(x+w, fx)
+		}
+		if endX > startX {
+			c.Screen.AddHit(render.HitZone{
+				Rect:  render.Rect{X: startX, Y: y + 2, W: endX - startX, H: 1},
+				Scope: "page", Kind: "tab", ID: i.key(), Index: int(i),
+			})
+		}
 	}
 	c.Screen.DrawHLine(x, y+3, w, pal.Border, pal.Bg)
 }
@@ -184,6 +198,10 @@ func (p *Page) drawRows(c page.Canvas, r render.Rect, entries []entry, cur, star
 				c.Screen.DrawTruncated(titleX, y, remW, title, titleFG, bg, titleAttr)
 			}
 		}
+		c.Screen.AddHit(render.HitZone{
+			Rect:  render.Rect{X: r.X - 1, Y: y, W: r.W + 1, H: 1},
+			Scope: "page", Kind: "row", ID: e.rec.ID, Index: i,
+		})
 		y++
 	}
 	return rendered

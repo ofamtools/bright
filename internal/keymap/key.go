@@ -2,14 +2,70 @@ package keymap
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"unicode/utf8"
 )
 
-// Key is an immutable decoded terminal key event.
+// MouseKind identifies the type of terminal mouse event decoded from SGR/X10 input.
+type MouseKind uint8
+
+const (
+	MouseNone MouseKind = iota
+	MousePress
+	MouseRelease
+	MouseWheelUp
+	MouseWheelDown
+)
+
+// MouseEvent is an immutable decoded terminal mouse event in 0-based cell coordinates.
+type MouseEvent struct {
+	Kind   MouseKind
+	Button int // 0=left, 1=middle, 2=right
+	X      int // 0-based column
+	Y      int // 0-based row
+	Shift  bool
+	Alt    bool
+	Ctrl   bool
+}
+
+// Key is an immutable decoded terminal key or mouse event.
 type Key struct {
-	Name string // canonical name: "a", "enter", "esc", "ctrl+a", "up", "tab", "backtab", etc.
-	Rune rune   // non-zero for printable character input
-	Raw  []byte // exact raw bytes for zero-latency PTY passthrough
+	Name  string     // canonical name: "a", "enter", "esc", "ctrl+a", "mouse:left", etc.
+	Rune  rune       // non-zero for printable character input
+	Raw   []byte     // exact raw bytes for zero-latency PTY passthrough
+	Mouse MouseEvent // non-zero Kind for mouse events
+}
+
+// IsMouse reports whether k is a decoded mouse event.
+func (k Key) IsMouse() bool { return k.Mouse.Kind != MouseNone }
+
+// MouseClick builds a left-click Key event at 0-based cell coordinates (x, y).
+func MouseClick(x, y int) Key {
+	raw := []byte(fmt.Sprintf("\x1b[<0;%d;%dM", x+1, y+1))
+	return Key{
+		Name:  "mouse:left",
+		Raw:   raw,
+		Mouse: MouseEvent{Kind: MousePress, Button: 0, X: x, Y: y},
+	}
+}
+
+// MouseWheel builds a mouse wheel scroll Key event at 0-based cell coordinates (x, y).
+func MouseWheel(x, y int, up bool) Key {
+	cb := 65
+	kind := MouseWheelDown
+	name := "mouse:wheel_down"
+	if up {
+		cb = 64
+		kind = MouseWheelUp
+		name = "mouse:wheel_up"
+	}
+	raw := []byte(fmt.Sprintf("\x1b[<%d;%d;%dM", cb, x+1, y+1))
+	return Key{
+		Name:  name,
+		Raw:   raw,
+		Mouse: MouseEvent{Kind: kind, X: x, Y: y},
+	}
 }
 
 // DecodeKeys parses a raw terminal read buffer into zero or more Key events.
@@ -28,6 +84,16 @@ func DecodeKeys(buf []byte) []Key {
 			}
 			next := buf[i+1]
 			if next == '[' {
+				// Legacy X10 mouse sequence: ESC [ M Cb Cx Cy (6 bytes total).
+				if i+2 < len(buf) && buf[i+2] == 'M' {
+					if i+5 < len(buf) {
+						seq := buf[i : i+6]
+						out = append(out, decodeX10Mouse(seq))
+						i += 6
+						continue
+					}
+					break
+				}
 				// CSI sequence: ESC [ <params> <final 0x40..0x7E>
 				end := i + 2
 				for end < len(buf) && (buf[end] < 0x40 || buf[end] > 0x7e) {
@@ -156,7 +222,103 @@ func decodeCSI(seq []byte) Key {
 	case "73;6u", "105;6u":
 		return Key{Name: "ctrl+shift+i", Raw: raw}
 	default:
+		if k, ok := decodeSGRMouse(body, raw); ok {
+			return k
+		}
 		return Key{Name: "csi:" + body, Raw: raw}
+	}
+}
+
+// decodeSGRMouse parses SGR 1006 mouse events: "<Cb;Cx;CyM" (press/wheel) or "<Cb;Cx;Cym" (release).
+func decodeSGRMouse(body string, raw []byte) (Key, bool) {
+	if len(body) < 6 || body[0] != '<' {
+		return Key{}, false
+	}
+	final := body[len(body)-1]
+	if final != 'M' && final != 'm' {
+		return Key{}, false
+	}
+	parts := strings.Split(body[1:len(body)-1], ";")
+	if len(parts) != 3 {
+		return Key{}, false
+	}
+	cb, err1 := strconv.Atoi(parts[0])
+	cx, err2 := strconv.Atoi(parts[1])
+	cy, err3 := strconv.Atoi(parts[2])
+	if err1 != nil || err2 != nil || err3 != nil {
+		return Key{}, false
+	}
+	x := max(0, cx-1)
+	y := max(0, cy-1)
+	ev := MouseEvent{
+		X:     x,
+		Y:     y,
+		Shift: cb&4 != 0,
+		Alt:   cb&8 != 0,
+		Ctrl:  cb&16 != 0,
+	}
+	if cb&64 != 0 {
+		if cb&1 == 0 {
+			ev.Kind = MouseWheelUp
+			return Key{Name: "mouse:wheel_up", Raw: raw, Mouse: ev}, true
+		}
+		ev.Kind = MouseWheelDown
+		return Key{Name: "mouse:wheel_down", Raw: raw, Mouse: ev}, true
+	}
+	ev.Button = cb & 3
+	if final == 'm' {
+		ev.Kind = MouseRelease
+		return Key{Name: "mouse:release", Raw: raw, Mouse: ev}, true
+	}
+	if cb&32 != 0 {
+		// Motion drag event (ignored cleanly as release-equivalent no-op for click focus).
+		ev.Kind = MouseRelease
+		return Key{Name: "mouse:motion", Raw: raw, Mouse: ev}, true
+	}
+	ev.Kind = MousePress
+	return Key{Name: mouseButtonName(ev.Button), Raw: raw, Mouse: ev}, true
+}
+
+func decodeX10Mouse(seq []byte) Key {
+	raw := append([]byte(nil), seq...)
+	cb := int(seq[3]) - 32
+	x := max(0, int(seq[4])-33)
+	y := max(0, int(seq[5])-33)
+	ev := MouseEvent{
+		X:     x,
+		Y:     y,
+		Shift: cb&4 != 0,
+		Alt:   cb&8 != 0,
+		Ctrl:  cb&16 != 0,
+	}
+	if cb&64 != 0 {
+		if cb&1 == 0 {
+			ev.Kind = MouseWheelUp
+			return Key{Name: "mouse:wheel_up", Raw: raw, Mouse: ev}
+		}
+		ev.Kind = MouseWheelDown
+		return Key{Name: "mouse:wheel_down", Raw: raw, Mouse: ev}
+	}
+	btn := cb & 3
+	if btn == 3 {
+		ev.Kind = MouseRelease
+		return Key{Name: "mouse:release", Raw: raw, Mouse: ev}
+	}
+	ev.Button = btn
+	ev.Kind = MousePress
+	return Key{Name: mouseButtonName(btn), Raw: raw, Mouse: ev}
+}
+
+func mouseButtonName(btn int) string {
+	switch btn {
+	case 0:
+		return "mouse:left"
+	case 1:
+		return "mouse:middle"
+	case 2:
+		return "mouse:right"
+	default:
+		return "mouse:other"
 	}
 }
 
