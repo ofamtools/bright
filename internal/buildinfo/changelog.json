@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.65",
+    "date": "2026-12-24",
+    "summary": "`ctrl+w h` goes straight to the [[Task Tree]]",
+    "changes": [
+      "`ctrl+w h` / `ctrl+w w` from the [[Tasks Hub]] skip the Panes filter and focus the [[Task Tree]]",
+      "Plain `h` still pages through turns, then steps to the Panes filter"
+    ]
+  },
+  {
     "version": "v0.3.64",
     "date": "2026-12-24",
     "summary": "[[Tasks Micro-Strip]], [[F14 Detach]], [[Ghostty Keys]] & [[Safe Archive]]",
