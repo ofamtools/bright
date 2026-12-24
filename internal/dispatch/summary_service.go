@@ -752,9 +752,10 @@ func RunTodaySweep(ctx context.Context, st *store.Store, now time.Time) (map[str
 
 	allTasks, allPanes := listKind(ctx, st, "task"), listKind(ctx, st, "pane")
 	allQuestions, allServices := listKind(ctx, st, "question"), listKind(ctx, st, "service")
-	todayTasksUpdated, day := 0, TodayTasks(ctx, st, today)
+	todayTasksUpdated := 0
 	for _, tk := range allTasks {
-		if !day.Has(tk.ID) {
+		// Only the tasks marked themselves: a subtask on Today through a parent gets no checklist.
+		if tk.StringProp("todayDate") != today {
 			continue
 		}
 		in := domain.AssembleTaskSummaryInput(tk, "", allTasks, allPanes, allTurns, allQuestions, nil, nil, allServices)
