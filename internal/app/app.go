@@ -1823,29 +1823,27 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		target := strings.ToLower(domain.FormatValue(args["page"]))
 		for _, p := range pageOrder {
 			if string(p.id) == target || p.num == target {
-				if a.ui.page != p.id {
-					a.pushNavHistory()
-				}
-				a.ui.page = p.id
+				a.switchPage(p.id)
 				return dispatch.Result{Message: "Page -> " + p.label}, true, nil
 			}
 		}
+		if target == string(pageFiles) {
+			a.switchPage(pageFiles)
+			return dispatch.Result{Message: "Page -> File Picker Prototypes"}, true, nil
+		}
 		return dispatch.Result{}, true, fmt.Errorf("unknown page %q", target)
 	case "today.open_page":
-		if a.ui.page != pageToday {
-			a.pushNavHistory()
-		}
-		a.ui.page = pageToday
+		a.switchPage(pageToday)
 		return dispatch.Result{Message: "Page -> Today (" + a.activeTodayDate() + ")"}, true, nil
 	case "today.open_modal":
 		a.openModal(overlayToday, page.Show{})
 		return dispatch.Result{Message: "Opened Today modal"}, true, nil
 	case "ui.page.schedules":
-		if a.ui.page != pageSchedules {
-			a.pushNavHistory()
-		}
-		a.ui.page = pageSchedules
+		a.switchPage(pageSchedules)
 		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil
+	case "ui.page.files":
+		a.switchPage(pageFiles)
+		return dispatch.Result{Message: "Page -> File Picker Prototypes (tab/v/1-5 cycle)"}, true, nil
 	case "ui.nav.back":
 		a.navBack()
 		return dispatch.Result{Message: "History back"}, true, nil
@@ -2104,6 +2102,13 @@ func (a *App) toggleFeedExpand(rec domain.Record, ok bool) {
 	} else {
 		a.setStatus("Collapsed "+rec.ID, false)
 	}
+}
+
+func (a *App) switchPage(id pageID) {
+	if a.ui.page != id {
+		a.pushNavHistory()
+	}
+	a.ui.page = id
 }
 
 func (a *App) stepPage(delta int) {

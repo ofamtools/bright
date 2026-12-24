@@ -30,6 +30,7 @@ const (
 	pageShow      pageID = "show"
 	pageCustom    pageID = "custom_page"
 	pageDiff      pageID = "diff"
+	pageFiles     pageID = "files"
 )
 
 var pageOrder = []struct {

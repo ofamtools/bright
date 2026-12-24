@@ -162,6 +162,13 @@ func (a *App) openPageJumpPicker() {
 			Color:  col,
 		})
 	}
+	items = append(items, picker.Item{
+		ID:     "page:" + string(pageFiles),
+		Label:  "▤ Files (Picker Prototypes)",
+		Badge:  "g f",
+		Detail: "5 switchable file picker prototypes (tab/v/1-5)",
+		Color:  "cyan",
+	})
 	for _, cp := range a.customPagesList() {
 		badge := cmp.Or(cp.StringProp("pageKind"), "page")
 		if cp.BoolProp("pinned") {

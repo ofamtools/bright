@@ -19,6 +19,7 @@ import (
 	"bright/internal/page/data"
 	"bright/internal/page/diff"
 	"bright/internal/page/feed"
+	"bright/internal/page/files"
 	"bright/internal/page/focus"
 	"bright/internal/page/form"
 	"bright/internal/page/picker"
@@ -64,6 +65,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageSchedules: schedules.Spec(),
 		pageCustom:    custom.Spec(),
 		pageDiff:      diff.Spec(),
+		pageFiles:     files.Spec(),
 		pagePipelines: pipelines.Spec(),
 		pageShow:      show.Spec(),
 	} {

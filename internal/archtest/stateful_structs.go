@@ -55,6 +55,8 @@ func StatefulStructs() map[string][]string {
 		"internal/page/composer/composer.go":   {"Box"},
 		"internal/page/custom/custom.go":       {"Page"},
 		"internal/page/diff/diff.go":           {"Page"},
+		"internal/page/files/files.go":         {"Page"},
+		"internal/page/files/state.go":         {"pickerState"},
 		"internal/app/record_find.go":          {"recordFinder"},
 		"internal/page/config/config.go":       {"Page"},
 		"internal/page/confirm/confirm.go":     {"Dialog"},

@@ -1729,6 +1729,11 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal", DefaultKey: "g s", ShortLabel: "schedules",
 		},
 		{
+			ID: "ui.page.files", Noun: "ui", Verb: "files_page",
+			Title: "Open File Picker Prototypes", Description: "Open the Files page with five live-switchable file picker prototypes (Miller, Telescope, Tree, Commander, Grid) that carry directory, selection, marks, and filter state across switches.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "g f", ShortLabel: "files",
+		},
+		{
 			ID: "ui.nav.back", Noun: "ui", Verb: "nav_back",
 			Title: "Navigate history back", Description: "Jump back to the previous page and record in navigation history.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g <", ShortLabel: "nav back",
