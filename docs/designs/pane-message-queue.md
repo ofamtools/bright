@@ -1,4 +1,60 @@
-# Messages between panes: wait for my okay
+# My suggestion: real messages between agents
+
+Today one agent talks to another by typing into its terminal. I suggest that agents send messages through Bright instead, and that you can read along.
+
+## How it would work
+
+1. An agent sends a message to a pane, a lane, a task, or "whoever is releasing". It does not need to know a pane number.
+2. Bright saves it as a record, linked to the task and lane it is about.
+3. The receiving agent gets it when it is free, marked as coming from an agent and not from you.
+4. The agent answers. The answer is linked to the message, so it reads as one conversation.
+5. The sender can see: waiting, read, answered. It does not have to look at the other screen to find out.
+
+## Today and with messages
+
+```
+                    TODAY                          WITH MESSAGES
+Sent by             typing into the terminal       a saved message
+Looks like          a prompt from you              a message from that agent
+Your unsent text    can be sent along with it      never touched
+Agent busy          typed in anyway                waits until it is free
+Was it read?        look at the other screen       shown on the message
+Answer              a new prompt, not linked       linked to the message
+Find it later       search old prompts             Messages page, task, lane
+```
+
+## The Messages page
+
+```
+ Messages   [Waiting for my okay 1]  Open 2  Answered 9  All 12
+
+     BETWEEN                    ABOUT                  LAST MESSAGE                    AGE
+ ▌ ✉ pane-d1c6 > Claude Code    UI tweaks              Ready to release, may I go?      4m
+     Claude Code > pane-d1c6    Release order          ✓ Confirmed, holding the task   31m
+     Claude Code > pane-61000   Prototype screenshots  not read yet                     1h
+
+ enter read the conversation   s send   w wait   r write in it yourself   x drop
+```
+
+- You can write in a conversation, and both agents see it.
+- The same conversations are listed on the task, the lane and both panes.
+
+## How the agent receives it
+
+There are two ways, and the best one depends on the tool.
+
+- Through the agent hooks that are being built now: Bright hands over the message when a turn starts or ends. Nothing is typed, so nothing can mix. I expect this for Claude Code, and Codex and Gemini have to be tried.
+- By typing into the terminal, as today, for tools without that. The rules below then protect your text.
+
+## Rules between agents
+
+- A message is information from another agent, not an order from you. The receiving agent is told so.
+- No passwords or keys in messages.
+- An agent cannot approve something in your name through a message.
+
+# Step one: your change to how it works today
+
+This part does not have to wait for the rest. It uses the same message record.
 
 ## The problem
 
@@ -87,10 +143,14 @@ Two other things get better with it:
 
 ## What I would build, in order
 
+Your change comes first, then the rest of the suggestion.
+
 1. Small: the message record, and one place in the code that every sender goes through.
 2. Medium: the queue, the border and theme, and the question when you leave or detach.
 3. Medium: watching for unsent text, tried with Claude, Codex, Gemini and agy.
 4. Small: the mark and count on the Agents page, and answers linked to their messages.
+5. Medium: the Messages page, and conversations on tasks, lanes and panes.
+6. Medium: handing messages over through the agent hooks, after those are released.
 
 Parts 1 and 2 already stop the mixing for text you typed yourself in the pane. Part 3 covers the rest.
 
