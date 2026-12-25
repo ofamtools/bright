@@ -166,7 +166,7 @@ func ParseHookMap(m map[string]any) (HookEvent, error) {
 			ev.State = "done"
 		case "notification", "permission_request", "permissionrequest", "needs_input":
 			ev.State = "needs_input"
-		case "pretooluse", "posttooluse", "userpromptsubmit", "running", "start":
+		case "pretooluse", "posttooluse", "userpromptsubmit", "beforeagent", "running", "start":
 			ev.State = "running"
 		case "error", "failed", "posttoolusefailure":
 			ev.State = "failed"
@@ -198,7 +198,7 @@ func ParseHookMap(m map[string]any) (HookEvent, error) {
 		parseClaudeToolPayload(m, &ev)
 	}
 
-	if ev.PaneID == "" && ev.Event == "" && ev.Summary == "" && ev.Response == "" &&
+	if ev.PaneID == "" && ev.Event == "" && ev.Summary == "" && ev.Response == "" && ev.Prompt == "" &&
 		len(ev.TouchedFiles) == 0 && len(ev.Links) == 0 && len(ev.PRs) == 0 &&
 		len(ev.Questions) == 0 && len(ev.CommandResults) == 0 && len(ev.Services) == 0 && len(ev.Artifacts) == 0 {
 		return HookEvent{}, errors.New("hook payload contained no recognizable fields")

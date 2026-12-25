@@ -18,9 +18,19 @@ const (
 	// same pane (e.g. typing a URL or file path) update the recent artifact in place.
 	SettingCoalesceContinuations = "signals.coalesce_continuations"
 
+	// SettingPinPromptArtifacts controls whether artifacts captured from user-submitted
+	// prompts are automatically starred, pinned, and attached to active projects so they
+	// float to the top and remain immediately reusable.
+	SettingPinPromptArtifacts = "signals.pin_prompt_artifacts"
+
 	defaultCoalesceWindow = 15 * time.Second
 	maxRecentPerPaneKind  = 32
 )
+
+type scanOptions struct {
+	fromUserPrompt bool
+	promote        bool
+}
 
 // CapturedItem describes one signal record created or updated in place during a scan.
 type CapturedItem struct {
@@ -117,27 +127,41 @@ func (e *Extractor) window() time.Duration {
 	return d
 }
 
-// coalesceEnabled reads `setting:signals.coalesce_continuations` (default true).
-func (e *Extractor) coalesceEnabled(ctx context.Context) bool {
+// boolSetting reads a boolean setting from the store, returning fallback if missing.
+func (e *Extractor) boolSetting(ctx context.Context, id string, fallback bool) bool {
 	if e.store == nil {
-		return true
+		return fallback
 	}
-	rec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: SettingCoalesceContinuations})
+	rec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
 	if err != nil {
-		return true
+		return fallback
 	}
 	val, ok := rec.Prop("value")
 	if !ok || val == nil {
-		return true
+		return fallback
 	}
 	switch b := val.(type) {
 	case bool:
 		return b
 	case string:
-		return !strings.EqualFold(strings.TrimSpace(b), "false") && strings.TrimSpace(b) != "0"
+		s := strings.ToLower(strings.TrimSpace(b))
+		if s == "" {
+			return fallback
+		}
+		return s != "false" && s != "0" && s != "no" && s != "off"
 	default:
-		return true
+		return fallback
 	}
+}
+
+// coalesceEnabled reads `setting:signals.coalesce_continuations` (default true).
+func (e *Extractor) coalesceEnabled(ctx context.Context) bool {
+	return e.boolSetting(ctx, SettingCoalesceContinuations, true)
+}
+
+// pinPromptArtifactsEnabled reads `setting:signals.pin_prompt_artifacts` (default true).
+func (e *Extractor) pinPromptArtifactsEnabled(ctx context.Context) bool {
+	return e.boolSetting(ctx, SettingPinPromptArtifacts, true)
 }
 
 // Scan parses text from a pane/turn and persists any newly discovered PRs, links,
@@ -151,11 +175,34 @@ func (e *Extractor) Scan(ctx context.Context, paneID, taskID, text string) int {
 // coalesces rapid continuations from the same pane in place (unless disabled via
 // setting `signals.coalesce_continuations`), and returns a detailed report.
 func (e *Extractor) ScanDetailed(ctx context.Context, paneID, taskID, text string) ScanReport {
+	return e.scan(ctx, paneID, taskID, text, scanOptions{})
+}
+
+func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts scanOptions) ScanReport {
 	var report ScanReport
 	if e.store == nil || strings.TrimSpace(text) == "" {
 		return report
 	}
-	coalesce := e.coalesceEnabled(ctx)
+	paneID = strings.TrimSpace(paneID)
+	taskID = strings.TrimSpace(taskID)
+	if opts.fromUserPrompt && taskID == "" && paneID != "" {
+		if pRec, err := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+			taskID = strings.TrimSpace(pRec.StringProp("taskId"))
+		}
+	}
+	coalesce := e.coalesceEnabled(ctx) && !opts.fromUserPrompt
+
+	applyPromptProps := func(props map[string]any) {
+		if !opts.fromUserPrompt {
+			return
+		}
+		props["fromUserPrompt"] = true
+		props["captureSource"] = "user_prompt"
+		if opts.promote {
+			props["starred"] = true
+			props["pinned"] = true
+		}
+	}
 
 	record := func(item CapturedItem, ok bool) {
 		if !ok {
@@ -187,7 +234,8 @@ func (e *Extractor) ScanDetailed(ctx context.Context, paneID, taskID, text strin
 			"paneId": paneID,
 			"taskId": taskID,
 		}
-		item, ok := e.persistSignal(ctx, paneID, taskID, "pr", id, pr.URL, "pr:"+pr.URL, props, prSet, coalesce)
+		applyPromptProps(props)
+		item, ok := e.persistSignalOpts(ctx, paneID, taskID, "pr", id, pr.URL, "pr:"+pr.URL, props, prSet, coalesce, opts)
 		record(item, ok)
 	}
 
@@ -206,7 +254,8 @@ func (e *Extractor) ScanDetailed(ctx context.Context, paneID, taskID, text strin
 			"paneId": paneID,
 			"taskId": taskID,
 		}
-		item, ok := e.persistSignal(ctx, paneID, taskID, "link", shortID("lnk", lnk.URL), lnk.URL, "link:"+lnk.URL, props, linkSet, coalesce)
+		applyPromptProps(props)
+		item, ok := e.persistSignalOpts(ctx, paneID, taskID, "link", shortID("lnk", lnk.URL), lnk.URL, "link:"+lnk.URL, props, linkSet, coalesce, opts)
 		record(item, ok)
 	}
 
@@ -228,7 +277,8 @@ func (e *Extractor) ScanDetailed(ctx context.Context, paneID, taskID, text strin
 		if d.Location != "" {
 			props["location"] = d.Location
 		}
-		item, ok := e.persistSignal(ctx, paneID, taskID, "document", shortID("doc", d.Path), d.Path, "doc:"+d.Path, props, docSet, coalesce)
+		applyPromptProps(props)
+		item, ok := e.persistSignalOpts(ctx, paneID, taskID, "document", shortID("doc", d.Path), d.Path, "doc:"+d.Path, props, docSet, coalesce, opts)
 		record(item, ok)
 	}
 
@@ -246,7 +296,8 @@ func (e *Extractor) ScanDetailed(ctx context.Context, paneID, taskID, text strin
 			"paneId":   paneID,
 			"taskId":   taskID,
 		}
-		item, ok := e.persistSignal(ctx, paneID, taskID, "snippet", shortID("snp", sn.Code), sn.Code, "snip:"+sn.Code, props, snipSet, coalesce)
+		applyPromptProps(props)
+		item, ok := e.persistSignalOpts(ctx, paneID, taskID, "snippet", shortID("snp", sn.Code), sn.Code, "snip:"+sn.Code, props, snipSet, coalesce, opts)
 		record(item, ok)
 	}
 
@@ -283,8 +334,9 @@ func (e *Extractor) ScanDetailed(ctx context.Context, paneID, taskID, text strin
 			props["groupTitle"] = groupTitle
 			props["groupOrder"] = agentIdx
 		}
+		applyPromptProps(props)
 		seenKey := "q:" + paneID + ":" + q.Text
-		item, ok := e.persistSignal(ctx, paneID, taskID, "question", shortID("qst", paneID+q.Text), q.Text, seenKey, props, qSet, coalesce)
+		item, ok := e.persistSignalOpts(ctx, paneID, taskID, "question", shortID("qst", paneID+q.Text), q.Text, seenKey, props, qSet, coalesce, opts)
 		record(item, ok)
 	}
 
@@ -303,8 +355,9 @@ func (e *Extractor) ScanDetailed(ctx context.Context, paneID, taskID, text strin
 			"paneId": paneID,
 			"taskId": taskID,
 		}
+		applyPromptProps(props)
 		seenKey := "svc:" + paneID + ":" + svc.URL
-		item, ok := e.persistSignal(ctx, paneID, taskID, "service", shortID("svc", paneID+":"+svc.URL), svc.URL, seenKey, props, svcSet, coalesce)
+		item, ok := e.persistSignalOpts(ctx, paneID, taskID, "service", shortID("svc", paneID+":"+svc.URL), svc.URL, seenKey, props, svcSet, coalesce, opts)
 		if ok {
 			if paneID != "" {
 				_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "runs_service", item.Ref, nil)
@@ -325,12 +378,65 @@ func (e *Extractor) persistSignal(
 	currentValues map[string]bool,
 	coalesce bool,
 ) (CapturedItem, bool) {
+	return e.persistSignalOpts(ctx, paneID, taskID, kind, defaultID, value, seenKey, props, currentValues, coalesce, scanOptions{})
+}
+
+func (e *Extractor) persistSignalOpts(
+	ctx context.Context,
+	paneID, taskID, kind, defaultID, value, seenKey string,
+	props map[string]any,
+	currentValues map[string]bool,
+	coalesce bool,
+	opts scanOptions,
+) (CapturedItem, bool) {
 	now := e.now()
 	win := e.window()
 	rk := paneID + "\x00" + kind
 
 	e.mu.Lock()
 	if _, exists := e.seen[seenKey]; exists {
+		if opts.fromUserPrompt {
+			if !opts.promote {
+				e.mu.Unlock()
+				return CapturedItem{}, false
+			}
+			targetID := defaultID
+			for _, rc := range e.recent[rk] {
+				if rc.Value == value {
+					targetID = rc.ID
+					break
+				}
+			}
+			e.mu.Unlock()
+			if existing, found := e.lookupExistingArtifact(ctx, kind, targetID, value); found {
+				rec, changed, err := e.promoteExistingArtifact(ctx, existing, paneID, taskID)
+				if err != nil || !changed {
+					return CapturedItem{}, false
+				}
+				return CapturedItem{
+					Ref:       rec.Ref(),
+					Kind:      kind,
+					ID:        rec.ID,
+					Value:     value,
+					UpdateID:  rec.ID,
+					Coalesced: true,
+					Source:    "user_prompt",
+				}, true
+			}
+			rec, err := e.store.Upsert(ctx, kind, targetID, props)
+			if err != nil {
+				return CapturedItem{}, false
+			}
+			e.wire(ctx, rec.Ref(), paneID, taskID)
+			return CapturedItem{
+				Ref:    rec.Ref(),
+				Kind:   kind,
+				ID:     rec.ID,
+				Value:  value,
+				Source: "user_prompt",
+			}, true
+		}
+
 		// Allow structured hook enrichments to patch an existing record with richer fields,
 		// while keeping ordinary PTY rescans strictly idempotent.
 		if src, _ := props["source"].(string); src != "hook" {
@@ -463,12 +569,48 @@ func (e *Extractor) persistSignal(
 	}
 	e.mu.Unlock()
 
+	if opts.fromUserPrompt {
+		if existing, found := e.lookupExistingArtifact(ctx, kind, defaultID, value); found {
+			if existing.ID != defaultID && paneID != "" {
+				e.updateRecentID(rk, value, existing.ID)
+			}
+			if opts.promote {
+				rec, changed, err := e.promoteExistingArtifact(ctx, existing, paneID, taskID)
+				if err != nil || !changed {
+					return CapturedItem{}, false
+				}
+				return CapturedItem{
+					Ref:       rec.Ref(),
+					Kind:      kind,
+					ID:        rec.ID,
+					Value:     value,
+					UpdateID:  rec.ID,
+					Coalesced: true,
+					Source:    "user_prompt",
+				}, true
+			}
+			e.wire(ctx, existing.Ref(), paneID, taskID)
+			return CapturedItem{
+				Ref:       existing.Ref(),
+				Kind:      kind,
+				ID:        existing.ID,
+				Value:     value,
+				UpdateID:  existing.ID,
+				Coalesced: true,
+				Source:    "user_prompt",
+			}, true
+		}
+	}
+
 	rec, err := e.store.Upsert(ctx, kind, defaultID, props)
 	if err != nil {
 		return CapturedItem{}, false
 	}
 	e.wire(ctx, rec.Ref(), paneID, taskID)
 	src, _ := props["source"].(string)
+	if opts.fromUserPrompt && src == "" {
+		src = "user_prompt"
+	}
 	return CapturedItem{
 		Ref:    rec.Ref(),
 		Kind:   kind,
@@ -594,43 +736,16 @@ func (e *Extractor) isSeen(key string) bool {
 	return exists
 }
 
-func (e *Extractor) wire(ctx context.Context, ref domain.Ref, paneID, taskID string) {
-	if paneID != "" {
-		_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", ref, nil)
-	}
-	if taskID != "" {
-		_, _ = e.store.Relate(ctx, domain.Ref{Kind: "task", ID: taskID}, "has_artifact", ref, nil)
-	}
-	// Inherit projects from the source pane and/or task onto captured signals.
-	seenProj := map[string]bool{}
-	inheritFrom := func(src domain.Ref) {
-		if src.IsZero() {
-			return
-		}
-		if rec, err := e.store.Get(ctx, src); err == nil {
-			if pid := strings.TrimSpace(rec.StringProp("projectId")); pid != "" && !seenProj[pid] {
-				seenProj[pid] = true
-				_, _ = e.store.Relate(ctx, ref, "in_project", domain.Ref{Kind: "project", ID: pid}, nil)
-			}
-		}
-		if rels, err := e.store.Related(ctx, src, ""); err == nil {
-			for _, rel := range rels {
-				if rel.Edge != "in_project" && rel.Edge != "projectId" {
-					continue
-				}
-				other := rel.To
-				if other == src {
-					other = rel.From
-				}
-				if other.Kind == "project" && !seenProj[other.ID] {
-					seenProj[other.ID] = true
-					_, _ = e.store.Relate(ctx, ref, "in_project", other, nil)
-				}
-			}
+func (e *Extractor) updateRecentID(rk, value, id string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entries := e.recent[rk]
+	for i := len(entries) - 1; i >= 0; i-- {
+		if entries[i].Value == value {
+			entries[i].ID = id
+			break
 		}
 	}
-	inheritFrom(domain.Ref{Kind: "pane", ID: paneID})
-	inheritFrom(domain.Ref{Kind: "task", ID: taskID})
 }
 
 func shortID(prefix, key string) string {

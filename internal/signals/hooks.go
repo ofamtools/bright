@@ -391,7 +391,16 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		}
 	}
 
-	// 10. Scan free-text hook Summary & Response for any additional PRs/URLs/paths/snippets/questions.
+	// 10. Scan user-submitted prompt for artifacts (PRs, links, docs, snippets, services,
+	//     questions) and auto-star/pin + attach them to the active project(s) unless opted out.
+	if strings.TrimSpace(ev.Prompt) != "" {
+		sub := e.ScanUserPrompt(ctx, paneID, taskID, ev.Prompt)
+		for _, it := range sub.Items {
+			recordItem(it)
+		}
+	}
+
+	// 11. Scan free-text hook Summary & Response for any additional PRs/URLs/paths/snippets/questions.
 	for _, textBlock := range []string{ev.Summary, ev.Response} {
 		if strings.TrimSpace(textBlock) == "" {
 			continue
