@@ -12,12 +12,14 @@ import (
 	"syscall"
 	"time"
 
+	"bright/internal/agenthook"
 	"bright/internal/app"
 	"bright/internal/buildinfo"
 	"bright/internal/catalog"
 	"bright/internal/cli"
 	"bright/internal/daemon"
 	"bright/internal/dispatch"
+	"bright/internal/domain"
 	"bright/internal/mcp"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
@@ -28,6 +30,11 @@ import (
 )
 
 func main() {
+	// Agent tools run this on every prompt and answer, so it comes before everything else.
+	if len(os.Args) > 1 && os.Args[1] == "hook" {
+		agenthook.Run(os.Args[2:], os.Stdin, os.Getenv)
+		return
+	}
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "bright: %v\n", err)
 		os.Exit(1)
@@ -93,7 +100,7 @@ func run(args []string) error {
 		return nil
 	}
 	if len(rest) > 0 && rest[0] == "setup" {
-		return runSetupCommand(rest[1:])
+		return runSetupCommand(ctx, dbPath, rest[1:])
 	}
 
 	st, err := store.Open(dbPath)
@@ -126,13 +133,14 @@ func run(args []string) error {
 		var sched *scheduler.Engine
 
 		if demo || local {
+			_ = os.Setenv(agenthook.SocketEnv, agenthook.SocketOff)
 			localMux := mux.New(nil)
 			localMux.SetPaneIDSource(st.NewPaneID)
 			m = localMux
 			pipe = pipeline.NewEngine(st, localMux, nil)
 			sched = scheduler.NewEngine(st, nil)
 		} else {
-			_, _ = setup.AutoSync()
+			_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOn(ctx, st)})
 			if cur := buildinfo.Current(); cur.Version != "" && cur.Version != "dev" {
 				if exePath, eerr := os.Executable(); eerr == nil && exePath != "" {
 					_, _, _ = daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, cur.Version, cur.Commit)
@@ -237,6 +245,9 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		}
 		sigCtx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 		defer cancel()
+		if abs, err := filepath.Abs(sockPath); err == nil {
+			_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
+		}
 		srv := daemon.NewServer(st, sockPath)
 		return srv.Start(sigCtx)
 
@@ -311,7 +322,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		return printDaemonStatus(st, jsonOut)
 
 	case "upgrade":
-		_, _ = setup.AutoSync()
+		_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOnIn(ctx, dbPath)})
 		exePath, err := buildinfo.ResolveExecutablePath()
 		if err != nil {
 			return err
@@ -353,20 +364,41 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 	}
 }
 
-func runSetupCommand(args []string) error {
+// hooksOn reads the setting agent.hooks, which is on unless somebody turned it off.
+func hooksOn(ctx context.Context, st *store.Store) bool {
+	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: setup.SettingHooks})
+	return err != nil || rec.Props["value"] == nil || rec.BoolProp("value")
+}
+
+func hooksOnIn(ctx context.Context, dbPath string) bool {
+	if _, err := os.Stat(dbPath); err != nil {
+		return true
+	}
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return true
+	}
+	defer st.Close()
+	return hooksOn(ctx, st)
+}
+
+func runSetupCommand(ctx context.Context, dbPath string, args []string) error {
 	sub := "sync"
 	force := false
 	jsonOut := false
+	agyHooks := false
 	for _, a := range args {
 		switch a {
 		case "--json":
 			jsonOut = true
 		case "--force", "-f":
 			force = true
+		case "--agy-hooks":
+			agyHooks = true
 		case "sync", "status", "purge":
 			sub = a
 		case "--help", "-h", "help":
-			fmt.Println("Usage: bright setup [sync|status|purge] [--force] [--json]")
+			fmt.Println("Usage: bright setup [sync|status|purge] [--force] [--agy-hooks] [--json]")
 			return nil
 		}
 	}
@@ -374,11 +406,12 @@ func runSetupCommand(args []string) error {
 		rep setup.Report
 		err error
 	)
+	opts := setup.Options{Force: force, AgyHooks: agyHooks, SkipHooks: !hooksOnIn(ctx, dbPath)}
 	switch sub {
 	case "sync":
-		rep, err = setup.Sync(setup.Options{Force: force})
+		rep, err = setup.Sync(opts)
 	case "status":
-		rep = setup.Status(setup.Options{})
+		rep = setup.Status(opts)
 	case "purge":
 		rep, err = setup.Purge(setup.Options{})
 	default:
@@ -401,6 +434,15 @@ func runSetupCommand(args []string) error {
 	}
 	for _, p := range rep.SkippedSymlinks {
 		fmt.Printf("  skipped symlink: %s\n", p)
+	}
+	for _, h := range rep.Hooks {
+		fmt.Printf("  hooks: %-11s  %-11s  %s\n", h.Tool, h.State, h.File)
+		if h.Note != "" {
+			fmt.Printf("         %s\n", h.Note)
+		}
+		if h.Backup != "" {
+			fmt.Printf("         backup: %s\n", h.Backup)
+		}
 	}
 	fmt.Printf("  mcp:   %s\n", rep.MCPServeCommand)
 	return nil

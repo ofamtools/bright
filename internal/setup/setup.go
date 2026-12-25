@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"bright/internal/buildinfo"
 	"bright/internal/domain"
 	"bright/internal/store"
 )
@@ -24,6 +25,10 @@ type Options struct {
 	StateDir  string
 	BrightBin string
 	Force     bool
+	SkipHooks bool // the setting agent.hooks is off
+	AgyHooks  bool // install hooks for Antigravity too
+
+	hookBin string // the bright that hooks run; "" when this is not an installed one
 }
 
 // Report describes what Sync, Status, or Purge inspected or changed.
@@ -35,6 +40,8 @@ type Report struct {
 	InstructionFiles []string `json:"instructionFiles"`
 	SkippedSymlinks  []string `json:"skippedSymlinks,omitempty"`
 	MCPServeCommand  string   `json:"mcpServeCommand"`
+
+	Hooks []HookReport `json:"hooks,omitempty"`
 }
 
 func resolveOpts(opts Options) Options {
@@ -43,6 +50,9 @@ func resolveOpts(opts Options) Options {
 	}
 	if opts.StateDir == "" {
 		opts.StateDir = filepath.Join(opts.HomeDir, ".local", "share", "bright")
+	}
+	if opts.hookBin = opts.BrightBin; opts.hookBin == "" {
+		opts.hookBin = installedBright(opts.HomeDir)
 	}
 	if opts.BrightBin == "" {
 		if exe, err := os.Executable(); err == nil && exe != "" {
@@ -106,9 +116,13 @@ func hashFilePath(stateDir string) string {
 
 // AutoSync performs a hash-gated sync on TUI startup / daemon upgrade; it returns
 // immediately without touching disk when the current content hash is already synced.
-func AutoSync() (Report, error) {
-	opts := resolveOpts(Options{})
-	want := ContentHash()
+// A test or development build only looks: it must not rewrite the person's real files.
+func AutoSync(opts Options) (Report, error) {
+	opts = resolveOpts(opts)
+	if opts.hookBin == "" || buildinfo.Current().Version == "dev" {
+		return Status(opts), nil
+	}
+	want := hooksHash(opts)
 	if raw, err := os.ReadFile(hashFilePath(opts.StateDir)); err == nil && strings.TrimSpace(string(raw)) == want {
 		// Verify primary skill file still exists before fast-returning.
 		primary := filepath.Join(opts.HomeDir, ".agents", "skills", "bright", "SKILL.md")
@@ -168,8 +182,16 @@ func Sync(opts Options) (Report, error) {
 		rep.InstructionFiles = append(rep.InstructionFiles, path)
 	}
 
-	if err := os.MkdirAll(opts.StateDir, 0o755); err == nil {
-		_ = os.WriteFile(hashFilePath(opts.StateDir), []byte(want+"\n"), 0o644)
+	rep.Hooks = syncHooks(opts)
+	refused := false
+	for _, h := range rep.Hooks {
+		changed = changed || h.Changed
+		refused = refused || h.State == HooksRefused
+	}
+
+	// With a refused file the next start tries again.
+	if err := os.MkdirAll(opts.StateDir, 0o755); err == nil && !refused {
+		_ = os.WriteFile(hashFilePath(opts.StateDir), []byte(hooksHash(opts)+"\n"), 0o644)
 	}
 	rep.Synced = true
 	rep.Changed = changed
@@ -207,10 +229,11 @@ func Status(opts Options) Report {
 		}
 	}
 	rep.Synced = allSkillsOK && len(rep.SkillFiles) > 0
+	rep.Hooks = hooksStatus(opts)
 	return rep
 }
 
-// Purge removes all bright-managed SKILL.md files, marker blocks, and hash state.
+// Purge removes all bright-managed SKILL.md files, marker blocks, hooks, and hash state.
 func Purge(opts Options) (Report, error) {
 	opts = resolveOpts(opts)
 	rep := Report{
@@ -244,6 +267,10 @@ func Purge(opts Options) (Report, error) {
 			rep.InstructionFiles = append(rep.InstructionFiles, path)
 			rep.Changed = true
 		}
+	}
+	rep.Hooks = purgeHooks(opts)
+	for _, h := range rep.Hooks {
+		rep.Changed = rep.Changed || h.Changed
 	}
 	_ = os.Remove(hashFilePath(opts.StateDir))
 	rep.Synced = false
