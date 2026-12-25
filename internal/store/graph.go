@@ -308,6 +308,13 @@ func (s *Store) AllRelations(ctx context.Context) ([]domain.Relation, error) {
 	return s.relationsLocked(ctx, "")
 }
 
+// RelationsOf returns all relations of one kind of link, newest first.
+func (s *Store) RelationsOf(ctx context.Context, edge string) ([]domain.Relation, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.relationsLocked(ctx, " WHERE edge=?", edge)
+}
+
 func (s *Store) relationsLocked(ctx context.Context, where string, args ...any) ([]domain.Relation, error) {
 	db, err := s.openDBLocked()
 	if err != nil {
