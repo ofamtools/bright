@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.73",
+    "date": "2026-12-25",
+    "summary": "Auto-assign [[Today Mode]] on every task create & keep [[Enter]] rows visible",
+    "changes": [
+      "[[Today Mode]] auto-marks tasks from `o`/`enter`, `T` modal, `g y` `a` picker (`ensure`), outdent & `task.create`",
+      "[[Active View]] keeps all newly created tasks visible across `enter` instead of dropping prior rows"
+    ]
+  },
+  {
     "version": "v0.3.72",
     "date": "2026-12-24",
     "summary": "[[Project Colors]] on panes, and an orange [[NO PROJECT]] warning",

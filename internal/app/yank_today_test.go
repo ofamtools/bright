@@ -244,3 +244,112 @@ func TestTasksTodayViewIncludesFullAncestorChainAndAutoMarksNewTasks(t *testing.
 		t.Fatalf("expected quick-created task in Today view to be auto-marked for %s, got props=%+v", today, quickTask.Props)
 	}
 }
+
+func TestTodayModeAutoAssignsEveryCreationPathAndStaysVisibleOnEnter(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newFeedTestRig(t)
+	today := todayISO()
+
+	// Seed an in_progress Today root so Active + Today view has a starting row.
+	root, _ := st.Create(ctx, "task", "tk-root-today", map[string]any{
+		"title": "Root Today", "status": "in_progress", "level": 1, "order": 10,
+		"todayDate": today, "todayHistory": []string{today},
+	})
+	a.ui.page = pageTasks
+	a.reloadCache()
+	a.tell(pageTasks, tasks.HubAction("task.hub_cycle_view", "active"))
+	a.tell(pageTasks, tasks.SetToday(today))
+	a.refreshCacheIfNeeded()
+
+	// 1. Active + Today mode: press o, type task 1, press Enter (commit_and_new), type task 2, press Esc.
+	// BOTH tasks must be assigned Today AND BOTH must remain visible (no disappearing on Enter!).
+	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+	id1 := a.tasksFacts().Extra["editID"]
+	for _, r := range "First Today Task" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	id2 := a.tasksFacts().Extra["editID"]
+	if id1 == "" || id2 == "" || id1 == id2 {
+		t.Fatalf("expected two distinct created tasks on o + enter, got id1=%q id2=%q", id1, id2)
+	}
+	for _, r := range "Second Today Task" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	a.refreshCacheIfNeeded()
+
+	for _, id := range []string{id1, id2} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "task", ID: id})
+		if err != nil {
+			t.Fatalf("get %s: %v", id, err)
+		}
+		if rec.StringProp("todayDate") != today {
+			t.Fatalf("task %s (%q) expected todayDate=%s, got %q", id, rec.Title(), today, rec.StringProp("todayDate"))
+		}
+	}
+	n := a.tasksFacts().Cursor.Size
+	if n != 3 {
+		t.Fatalf("expected all 3 tasks (root + 2 created) visible in Active+Today after Enter, got %d", n)
+	}
+
+	// 2. Tasks modal (T) while Today mode is active still auto-assigns Today!
+	a.openTasksModal()
+	a.HandleKeyForTest(keymap.Key{Name: "o", Rune: 'o'})
+	modalID := a.tasksFacts().Extra["editID"]
+	for _, r := range "Modal Today Task" {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "esc"})
+	a.closeTasksModal()
+	if rec, err := st.Get(ctx, domain.Ref{Kind: "task", ID: modalID}); err != nil || rec.StringProp("todayDate") != today {
+		t.Fatalf("modal-created task while Today mode active expected todayDate=%s, got %+v err=%v", today, rec.Props, err)
+	}
+
+	// 3. runAction("task.create", ...) while Today mode is active auto-assigns Today!
+	if err := a.runAction("task.create", map[string]any{"title": "Action Today Task"}); err != nil {
+		t.Fatalf("runAction task.create: %v", err)
+	}
+	a.reloadCache()
+	foundActionTask := false
+	for _, tk := range a.ui.cache.tasks {
+		if tk.Title() == "Action Today Task" {
+			foundActionTask = true
+			if tk.StringProp("todayDate") != today {
+				t.Fatalf("task.create in Today mode expected todayDate=%s, got %q", today, tk.StringProp("todayDate"))
+			}
+		}
+	}
+	if !foundActionTask {
+		t.Fatalf("Action Today Task not found")
+	}
+
+	// 4. Outdenting a child that inherited Today from its parent preserves Today directly on the task!
+	sub, _ := st.Create(ctx, "task", "tk-sub-inherit", map[string]any{
+		"title": "Inherited Sub", "status": "todo", "level": 2, "order": 10, "parentId": root.ID,
+	})
+	a.reloadCache()
+	if err := a.runAction("task.outdent", map[string]any{"id": sub.ID, "todayDate": today}); err != nil {
+		t.Fatalf("outdent: %v", err)
+	}
+	outdented, _ := st.Get(ctx, sub.Ref())
+	if outdented.StringProp("parentId") != "" || outdented.StringProp("todayDate") != today {
+		t.Fatalf("outdented task in Today mode expected parentId='' and todayDate=%s, got parent=%q todayDate=%q",
+			today, outdented.StringProp("parentId"), outdented.StringProp("todayDate"))
+	}
+
+	// 5. Today page (`g y`) `a` picker ensure-mode never toggles a newly created Today task back off!
+	a.ui.page = pageToday
+	a.reloadCache()
+	created, err := a.quickCreateRefRecord("task", "Today Picker New Task")
+	if err != nil {
+		t.Fatalf("quickCreateRefRecord on Today page: %v", err)
+	}
+	if err := a.runAction("task.mark_today", map[string]any{"id": created.ID, "ensure": true, "date": today}); err != nil {
+		t.Fatalf("task.mark_today ensure: %v", err)
+	}
+	afterEnsure, _ := st.Get(ctx, created.Ref())
+	if afterEnsure.StringProp("todayDate") != today {
+		t.Fatalf("Today page add picker must keep todayDate=%s (not toggle off), got %q", today, afterEnsure.StringProp("todayDate"))
+	}
+}

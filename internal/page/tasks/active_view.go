@@ -20,10 +20,11 @@ const (
 // activeView decides which tasks the Active view shows: tasks in progress, tasks finished a
 // short while ago, and the task that has the focus.
 type activeView struct {
-	heldID string               // the focused task, shown whatever its status
-	asOf   time.Time            // when the page last read the clock
-	seen   map[string]time.Time // done tasks: when the focus last left them
-	wake   time.Time            // when the next done task leaves
+	heldID  string               // the focused task, shown whatever its status
+	created map[string]bool      // tasks created while in Active view, kept visible across Enter/navigation
+	asOf    time.Time            // when the page last read the clock
+	seen    map[string]time.Time // done tasks: when the focus last left them
+	wake    time.Time            // when the next done task leaves
 }
 
 // activeStrict is false when the owner chose the old rule: every task that is not done.
@@ -59,6 +60,9 @@ func (v *activeView) picker(s page.Snapshot) func(domain.Record) bool {
 	}
 	return func(t domain.Record) bool {
 		if t.ID == v.heldID && t.ID != "" {
+			return true
+		}
+		if v.created[t.ID] && t.StringProp("status") != statusDone {
 			return true
 		}
 		switch t.StringProp("status") {
@@ -101,6 +105,21 @@ func (v *activeView) look(focus domain.Record, watching bool, tasks []domain.Rec
 		}
 		v.heldID = ""
 	}
+	if !watching {
+		v.created = nil
+	} else if len(v.created) > 0 {
+		present := make(map[string]bool, len(tasks))
+		for _, t := range tasks {
+			if t.StringProp("status") != statusDone {
+				present[t.ID] = true
+			}
+		}
+		for id := range v.created {
+			if !present[id] {
+				delete(v.created, id)
+			}
+		}
+	}
 	v.age(tasks, s)
 	if focus.ID != "" && (watching || v.picker(s)(focus)) {
 		v.heldID = focus.ID
@@ -137,8 +156,17 @@ func (v *activeView) age(tasks []domain.Record, s page.Snapshot) {
 	}
 }
 
-// hold keeps a task in Active from now until the focus leaves it.
-func (v *activeView) hold(id string) { v.heldID = id }
+// hold keeps a task in Active from now until the focus leaves it (and keeps newly created
+// tasks visible across Enter/commit_and_new while staying on Active).
+func (v *activeView) hold(id string) {
+	v.heldID = id
+	if id != "" {
+		if v.created == nil {
+			v.created = map[string]bool{}
+		}
+		v.created[id] = true
+	}
+}
 
 // wakeAt is when Active next changes by time alone, or zero when it will not.
 func (v *activeView) wakeAt() time.Time { return v.wake }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"strconv"
 	"strings"
@@ -47,11 +48,11 @@ func (a *App) openTasksModal() {
 func (a *App) closeTasksModal() { a.tellModal(overlayTasks, tasks.CloseModal()) }
 
 func (a *App) activeTodayFilterDate() string {
-	if !a.tasksModalOpen() && a.ui.page == pageTasks {
-		return a.tasksFacts().Extra["todayDate"]
-	}
 	if a.ui.page == pageToday || a.ui.overlay == overlayToday {
 		return a.activeTodayDate()
+	}
+	if a.ui.page == pageTasks {
+		return a.tasksFacts().Extra["todayDate"]
 	}
 	return ""
 }
@@ -101,9 +102,10 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 		"level":    max(1, e.Level),
 		"parentId": e.ParentID,
 	}
-	if a.markNeeded(e.TodayDate, e.ParentID) {
-		props["todayDate"] = e.TodayDate
-		props["todayHistory"] = []string{e.TodayDate}
+	td := cmp.Or(e.TodayDate, a.activeTodayFilterDate())
+	if a.markNeeded(td, e.ParentID) {
+		props["todayDate"] = td
+		props["todayHistory"] = []string{td}
 	}
 	var inheritProjs []string
 	if e.ParentID == "" {

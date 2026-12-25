@@ -428,7 +428,12 @@ func (a *App) openPagePicker(p page.Page, e page.Pick) {
 			a.do(p, page.Command{Name: e.Arg, Arg: id})
 			return
 		}
-		a.runAction(e.Action, map[string]any{e.Arg: id})
+		args := make(map[string]any, len(e.Args)+1)
+		for k, v := range e.Args {
+			args[k] = v
+		}
+		args[e.Arg] = id
+		a.runAction(e.Action, args)
 	}
 	if e.Many {
 		selected := map[string]bool{}

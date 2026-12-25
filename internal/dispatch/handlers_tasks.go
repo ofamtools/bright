@@ -380,6 +380,19 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 				nextOrd += 10
 			}
 		}
+		// If outdenting in Today mode detached a task that was only on Today through its old
+		// parent, stamp todayDate on it directly so it never vanishes from Today mode.
+		if td := strArg(args, "todayDate"); td != "" {
+			if !domain.TaskOnDate(updated, td) && !TodayTasks(ctx, d.store, td).Has(updated.ID) {
+				hist := appendUniqueDate(updated.Props["todayHistory"], td)
+				if stamped, perr := d.store.Patch(ctx, updated.Ref(), map[string]any{
+					"todayDate":    td,
+					"todayHistory": hist,
+				}); perr == nil {
+					updated = stamped
+				}
+			}
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Outdented %s to level %d", cur.Title(), newLevel), Data: updated}, true, nil
 
 	case "task.mark_today":
@@ -388,10 +401,17 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		today := time.Now().Local().Format("2006-01-02")
+		today := strArg(args, "date")
+		if today == "" {
+			today = time.Now().Local().Format("2006-01-02")
+		}
+		ensure := boolArg(args, "ensure", false)
 		parent, inherits := TodayTasks(ctx, d.store, today).MarkedAbove(rec.ID)
 		remaining, hadInHist := removeDate(rec.Props["todayHistory"], today)
 		if rec.StringProp("todayDate") == today || hadInHist {
+			if ensure {
+				return Result{ActionID: actionID, Message: fmt.Sprintf("%s is already on Today (%s)", rec.Title(), today), Data: rec}, true, nil
+			}
 			nextDate := ""
 			if len(remaining) > 0 {
 				nextDate = remaining[len(remaining)-1]

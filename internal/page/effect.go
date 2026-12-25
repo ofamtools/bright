@@ -66,6 +66,7 @@ type Pick struct {
 	Choices     []Choice
 	Create      string
 	Action, Arg string
+	Args        map[string]any
 	// Many lets people check several choices, starting with Selected; the chosen IDs arrive
 	// joined by commas. Everything is the choice that stands for all of them, if there is one.
 	Many       bool

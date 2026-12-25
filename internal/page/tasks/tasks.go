@@ -686,11 +686,15 @@ func (p *Page) indentInPlace(outdent bool, s page.Snapshot) []page.Effect {
 		return nil
 	}
 	act := "task.indent"
+	runArgs := map[string]any{"id": targetID}
 	if outdent {
 		act = "task.outdent"
+		if !p.modal && p.todayOnly {
+			runArgs["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
+		}
 	}
 	p.b.setPendingFocus(targetID)
-	return append(effects, page.Run{Action: act, Args: map[string]any{"id": targetID}})
+	return append(effects, page.Run{Action: act, Args: runArgs})
 }
 
 func (p *Page) insertRelative(above bool, s page.Snapshot) []page.Effect {

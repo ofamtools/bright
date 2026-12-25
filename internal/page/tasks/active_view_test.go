@@ -155,3 +155,25 @@ func TestActiveSettings(t *testing.T) {
 	f.settle()
 	f.want("todo", "todo", "moving")
 }
+
+func TestActiveViewKeepsMultipleCreatedTasksVisibleAcrossEnter(t *testing.T) {
+	f := newActiveFixture(t, task("moving", "in_progress"))
+	t1 := task("new-1", "todo")
+	f.s.records["task"] = append(f.s.records["task"], t1)
+	f.s.version++
+	f.p.Do(page.Created{Record: t1}, f.s)
+	f.settle()
+	f.want("new-1", "moving", "new-1")
+
+	// Creating a second task (Enter / commit_and_new) must NOT make new-1 disappear!
+	t2 := task("new-2", "todo")
+	f.s.records["task"] = append(f.s.records["task"], t2)
+	f.s.version++
+	f.p.Do(page.Created{Record: t2}, f.s)
+	f.settle()
+	f.want("new-2", "moving", "new-1", "new-2")
+
+	// Moving cursor away keeps both newly created tasks visible while still on Active view.
+	f.move(0)
+	f.want("moving", "moving", "new-1", "new-2")
+}

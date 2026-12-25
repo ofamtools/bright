@@ -638,6 +638,40 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 	if handled, err := a.HandleSafePaneArchive(actionID, args); handled {
 		return err
 	}
+	if td := a.activeTodayFilterDate(); td != "" {
+		switch actionID {
+		case "task.create":
+			if strings.TrimSpace(domain.FormatValue(args["todayDate"])) == "" && a.markNeeded(td, domain.FormatValue(args["parentId"])) {
+				cloned := make(map[string]any, len(args)+1)
+				for k, v := range args {
+					cloned[k] = v
+				}
+				cloned["todayDate"] = td
+				args = cloned
+			}
+		case "record.create":
+			if strings.EqualFold(strings.TrimSpace(domain.FormatValue(args["kind"])), "task") {
+				props, _ := args["props"].(map[string]any)
+				if props == nil {
+					props = map[string]any{}
+				}
+				if strings.TrimSpace(domain.FormatValue(props["todayDate"])) == "" && a.markNeeded(td, domain.FormatValue(props["parentId"])) {
+					pClone := make(map[string]any, len(props)+2)
+					for k, v := range props {
+						pClone[k] = v
+					}
+					pClone["todayDate"] = td
+					pClone["todayHistory"] = []string{td}
+					aClone := make(map[string]any, len(args)+1)
+					for k, v := range args {
+						aClone[k] = v
+					}
+					aClone["props"] = pClone
+					args = aClone
+				}
+			}
+		}
+	}
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
 	if err != nil {
 		a.setStatus(err.Error(), true)

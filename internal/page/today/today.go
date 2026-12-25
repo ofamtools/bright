@@ -162,7 +162,7 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	case "page":
 		return []page.Effect{page.Close{}, page.GoTo{Page: "today"}}
 	case "add":
-		return p.leaving(addPicker(s))
+		return p.leaving(addPicker(s, p.day(s)))
 	case "sweep":
 		return []page.Effect{page.Run{Action: "today.sweep"}}
 	}
@@ -220,14 +220,15 @@ func days(s page.Snapshot) []string {
 	return slices.Compact(out)
 }
 
-func addPicker(s page.Snapshot) page.Pick {
-	date := today(s)
+func addPicker(s page.Snapshot, date string) page.Pick {
+	date = cmp.Or(date, today(s))
 	pick := page.Pick{
 		Title:  "Add Task to Today (" + date + ")",
 		Hint:   "Pick a task or type a new task title to create & add to Today",
 		Create: "task",
 		Action: "task.mark_today",
 		Arg:    "id",
+		Args:   map[string]any{"ensure": true, "date": date},
 	}
 	day := page.TodayTasks(s, date)
 	for t := range s.Records("task") {
