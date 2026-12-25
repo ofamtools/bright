@@ -44,6 +44,19 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	}
 	res.TaskID = taskID
 
+	// An event in a tool's own format is about a known turn, or it is not for this pane.
+	if ev.tool {
+		turnID, ours := "", hasExistingPane
+		if ours && !ev.subagent {
+			turnID, ours = e.recordToolTurn(ctx, existingPane, &ev)
+		}
+		if !ours {
+			res.State = ""
+			return res
+		}
+		res.TurnID = turnID
+	}
+
 	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).
 	if paneID != "" {
 		paneProps := map[string]any{
@@ -72,7 +85,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	}
 
 	// 2. Update newest turn with structured hook summary/response & props (takes precedence over raw VT).
-	if paneID != "" {
+	if paneID != "" && !ev.tool {
 		newest, _ := e.store.SettleTurns(ctx, paneID)
 		if tr, ok := newest[paneID]; ok {
 			res.TurnID = tr.ID

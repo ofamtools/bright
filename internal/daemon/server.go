@@ -732,19 +732,19 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		taskID = strings.TrimSpace(paneRec.StringProp("taskId"))
 	}
 
+	unlock := s.signals.LockTurns(info.ID)
 	newest, _ := s.store.SettleTurns(ctx, info.ID)
 	if tr, ok := newest[info.ID]; ok {
 		curStatus := tr.StringProp("status")
-		hasHookCapture := tr.StringProp("captureSource") == "hook" &&
-			(strings.TrimSpace(tr.StringProp("response")) != "" || strings.TrimSpace(tr.StringProp("summary")) != "")
+		holdsAnswer, holdsStatus := signals.HookHolds(tr)
 		nextStatus := domain.TurnStatus(curStatus, info.Status, info.ExitCode)
-		if hasHookCapture && s.signals != nil && s.signals.HasRecentHook(info.ID, 5*time.Second) &&
-			(curStatus == "done" || curStatus == "failed") && info.Status != "exited" {
+		if info.Status != "exited" && (holdsStatus || holdsAnswer &&
+			s.signals.HasRecentHook(info.ID, 5*time.Second) && (curStatus == "done" || curStatus == "failed")) {
 			nextStatus = curStatus
 		}
 		patch := map[string]any{"status": nextStatus}
 		// Structured hook captures take precedence over raw VT bottom-of-terminal snapshots.
-		if !hasHookCapture {
+		if !holdsAnswer {
 			if cleaned := signals.CleanTerminalCapture(plainText, 12); cleaned != "" {
 				patch["response"] = cleaned
 				patch["captureSource"] = "vt"
@@ -752,6 +752,7 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		}
 		_, _ = s.store.Patch(ctx, tr.Ref(), patch)
 	}
+	unlock()
 
 	if s.signals != nil && plainText != "" {
 		s.signals.Scan(ctx, info.ID, taskID, plainText)

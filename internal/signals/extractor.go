@@ -61,6 +61,8 @@ type Extractor struct {
 	lastHook       map[string]time.Time       // key: paneID
 	coalesceWindow time.Duration
 	nowFn          func() time.Time
+	hookPanes      paneLocks // one hook event of a pane at a time
+	turnWrites     paneLocks // held while a pane's turn is read and written
 }
 
 // NewExtractor creates a strictly encapsulated signal Extractor backed by Store.

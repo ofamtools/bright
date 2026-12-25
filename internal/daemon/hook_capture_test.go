@@ -213,3 +213,32 @@ func TestDaemonHookAndStateChangeConcurrentRaceSafety(t *testing.T) {
 	}()
 	wg.Wait()
 }
+
+// The screen must not take the place of a prompt or answer that the tool's own hooks gave,
+// also not between the two.
+func TestScreenLeavesToolHookTurnsAlone(t *testing.T) {
+	ctx := context.Background()
+	srv, _, st := startTestDaemon(t)
+	_, _ = st.Create(ctx, "pane", "pane-th", map[string]any{"title": "Agent", "harness": "claude"})
+	_, _ = st.Create(ctx, "turn", "turn-th", map[string]any{"paneId": "pane-th", "prompt": "ido it", "status": "working"})
+	send := func(payload string) {
+		t.Helper()
+		ev, err := signals.ParseHookPayload(json.RawMessage(payload))
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv.signals.IngestHook(ctx, ev)
+	}
+	check := func(response, status string) {
+		t.Helper()
+		srv.onPaneStateChange(mux.PaneInfo{ID: "pane-th", Harness: "claude", Status: "running"}, "spinner\nscreen text")
+		tr, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: "turn-th"})
+		if err != nil || tr.StringProp("prompt") != "do it" || tr.StringProp("response") != response || tr.StringProp("status") != status {
+			t.Fatalf("turn = %v (%v)", tr.Props, err)
+		}
+	}
+	send(`{"harness":"claude","paneId":"pane-th","hook_event_name":"UserPromptSubmit","prompt_id":"a","prompt":"do it"}`)
+	check("", "working")
+	send(`{"harness":"claude","paneId":"pane-th","hook_event_name":"Stop","prompt_id":"a","last_assistant_message":"Done."}`)
+	check("Done.", "done")
+}

@@ -89,6 +89,16 @@ type HookEvent struct {
 	Services       []HookService  `json:"services,omitempty"`
 	Artifacts      []HookArtifact `json:"artifacts,omitempty"`
 	Timestamp      time.Time      `json:"timestamp,omitempty"`
+
+	LaneID         string `json:"laneId,omitempty"`
+	SessionID      string `json:"sessionId,omitempty"`
+	PromptID       string `json:"promptId,omitempty"`
+	TranscriptPath string `json:"transcriptPath,omitempty"`
+
+	tool       bool   // the event is in the tool's own format
+	subagent   bool   // it is about a subagent, not the main conversation
+	step       string // what it says about the main conversation
+	background bool   // work goes on after this answer, so more may follow
 }
 
 // HookIngestResult summarizes everything persisted by Extractor.IngestHook.
@@ -103,9 +113,9 @@ type HookIngestResult struct {
 	Items       []CapturedItem `json:"items,omitempty"`
 }
 
-// ParseHookPayload normalizes raw JSON from native bright hooks, Claude Code hooks
-// (Stop, SubagentStop, PostToolUse, Notification, UserPromptSubmit), or Codex notify
-// payloads into a single structured HookEvent.
+// ParseHookPayload normalizes raw JSON from native bright hooks, from the hooks of Claude
+// Code, Codex, Gemini CLI and Antigravity CLI (see hook_tools.go), or from Codex notify
+// into a single structured HookEvent.
 func ParseHookPayload(raw []byte) (HookEvent, error) {
 	if len(strings.TrimSpace(string(raw))) == 0 {
 		return HookEvent{}, errors.New("empty hook payload")
@@ -125,6 +135,7 @@ func ParseHookMap(m map[string]any) (HookEvent, error) {
 	ev := HookEvent{
 		PaneID:   firstString(m, "paneId", "pane_id", "pane"),
 		TaskID:   firstString(m, "taskId", "task_id", "task"),
+		LaneID:   firstString(m, "laneId", "lane_id", "lane"),
 		Harness:  firstString(m, "harness", "agent"),
 		Event:    firstString(m, "event", "hook_event_name", "hookEvent", "type"),
 		State:    strings.ToLower(firstString(m, "state", "status")),
@@ -146,8 +157,10 @@ func ParseHookMap(m map[string]any) (HookEvent, error) {
 		}
 	}
 
-	// Infer lifecycle state from Claude Code / Codex event names when state wasn't explicit.
-	if ev.State == "" && ev.Event != "" {
+	// Infer lifecycle state from the event name when state wasn't explicit.
+	if isToolPayload(m) {
+		readToolEvent(m, &ev)
+	} else if ev.State == "" && ev.Event != "" {
 		switch strings.ToLower(ev.Event) {
 		case "stop", "subagentstop", "agent-turn-complete", "turn_complete", "turn.done", "done":
 			ev.State = "done"
@@ -159,7 +172,7 @@ func ParseHookMap(m map[string]any) (HookEvent, error) {
 			ev.State = "failed"
 		}
 	}
-	if ev.State == "needs_input" {
+	if ev.State == "needs_input" && !ev.tool {
 		if nt := strings.ToLower(firstString(m, "notification_type")); nt == "idle_prompt" && !reAgentAsk.MatchString(ev.Summary) {
 			ev.State = "idle"
 		}
@@ -180,7 +193,10 @@ func ParseHookMap(m map[string]any) (HookEvent, error) {
 	ev.Services = append(ev.Services, parseHookServices(m["services"])...)
 	ev.Artifacts = append(ev.Artifacts, parseHookArtifacts(m["artifacts"])...)
 
-	parseClaudeToolPayload(m, &ev)
+	// A permission request is about a call that has not run yet.
+	if ev.Event != "PermissionRequest" {
+		parseClaudeToolPayload(m, &ev)
+	}
 
 	if ev.PaneID == "" && ev.Event == "" && ev.Summary == "" && ev.Response == "" &&
 		len(ev.TouchedFiles) == 0 && len(ev.Links) == 0 && len(ev.PRs) == 0 &&

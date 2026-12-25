@@ -1,0 +1,222 @@
+package signals
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/store"
+)
+
+func TestToolEventsAreRead(t *testing.T) {
+	for _, tc := range []struct {
+		name, payload, step, state, prompt, response string
+		background, subagent                         bool
+	}{
+		{name: "claude prompt", payload: `{"harness":"claude","hook_event_name":"UserPromptSubmit","prompt_id":"p1","prompt":"fix it"}`, step: stepPrompt, state: "running", prompt: "fix it"},
+		{name: "claude stop", payload: `{"harness":"claude","hook_event_name":"Stop","last_assistant_message":"Fixed."}`, step: stepAnswer, state: "done", response: "Fixed."},
+		{name: "claude stop with work left", payload: `{"harness":"claude","hook_event_name":"Stop","last_assistant_message":"Wait.","background_tasks":[{"id":"b"}]}`, step: stepAnswer, state: "done", response: "Wait.", background: true},
+		{name: "claude subagent", payload: `{"harness":"claude","hook_event_name":"SubagentStop","agent_id":"a1","last_assistant_message":"Sub."}`, subagent: true},
+		{name: "claude permission", payload: `{"harness":"claude","hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission"}`, state: "needs_input"},
+		{name: "claude other notice", payload: `{"harness":"claude","hook_event_name":"Notification","notification_type":"auth_success","message":"ok"}`},
+		{name: "claude failure", payload: `{"harness":"claude","hook_event_name":"StopFailure","last_assistant_message":"API error"}`, step: stepFailure, state: "failed", response: "API error"},
+		{name: "codex prompt", payload: `{"harness":"codex","hook_event_name":"UserPromptSubmit","turn_id":"t1","prompt":"go"}`, step: stepPrompt, state: "running", prompt: "go"},
+		{name: "codex stop", payload: `{"harness":"codex","hook_event_name":"Stop","turn_id":"t1","last_assistant_message":"Gone."}`, step: stepAnswer, state: "done", response: "Gone."},
+		{name: "codex permission", payload: `{"harness":"codex","hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}`, state: "needs_input"},
+		{name: "gemini prompt", payload: `{"harness":"gemini","hook_event_name":"BeforeAgent","prompt":"hi"}`, step: stepPrompt, state: "running", prompt: "hi"},
+		{name: "gemini answer", payload: `{"harness":"gemini","hook_event_name":"AfterAgent","prompt":"hi","prompt_response":"Hello."}`, step: stepAnswer, state: "done", prompt: "hi", response: "Hello."},
+		{name: "agy prompt", payload: `{"harness":"antigravity","hookEventName":"PreInvocation","conversationId":"c","lastUserInput":"hi"}`, step: stepPrompt, state: "running", prompt: "hi"},
+		{name: "agy later call", payload: `{"harness":"antigravity","hookEventName":"PreInvocation","invocationNum":2,"lastUserInput":"hi"}`, state: "running"},
+		{name: "agy cancelled", payload: `{"harness":"antigravity","hookEventName":"Stop","terminationReason":"USER_CANCELED","fullyIdle":true}`, step: stepInterrupt, state: "idle"},
+	} {
+		ev, err := ParseHookPayload(json.RawMessage(tc.payload))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if ev.step != tc.step || ev.State != tc.state || ev.Prompt != tc.prompt || ev.Response != tc.response ||
+			ev.background != tc.background || ev.subagent != tc.subagent || ev.Summary != "" || len(ev.CommandResults) > 0 {
+			t.Errorf("%s: got %+v", tc.name, ev)
+		}
+	}
+}
+
+func TestTypedPromptLeavesOutWhatToolsAdd(t *testing.T) {
+	for in, want := range map[string]string{
+		"plain <b>text</b>": "plain <b>text</b>",
+		"<system-reminder>\nnote\n</system-reminder>\nfix it\n<system-reminder>more</system-reminder>":                     "fix it",
+		"look:\n<pasted_content id=\"1\">\nline a\nline b\n</pasted_content id=\"1\">\nwhy?":                               "look:\nline a\nline b\nwhy?",
+		"<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>12</command-args>": "/review 12",
+		"<task-notification>\n<task-id>x</task-id>\n</task-notification>":                                                  "",
+		"Another Claude session sent a message:\n<agent-message from=\"x\">\nhello\n</agent-message>":                      "",
+		"[SYSTEM NOTIFICATION - NOT USER INPUT]\n<task-notification>done</task-notification>":                              "",
+		"<USER_REQUEST>\nship it\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\ntime\n</ADDITIONAL_METADATA>":                    "ship it",
+		"what does <system-reminder> mean?": "what does <system-reminder> mean?",
+	} {
+		if got := typedPrompt(in); got != want {
+			t.Errorf("typedPrompt(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTranscriptGivesTheFinalAnswer(t *testing.T) {
+	for name, tc := range map[string]struct{ tool, lines, want string }{
+		"claude": {"claude", `{"type":"user","message":{"content":"one"}}
+{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"old"}]}}
+{"type":"user","message":{"content":"two"}}
+{"type":"assistant","message":{"id":"m2","content":[{"type":"text","text":"looking"},{"type":"tool_use","name":"Bash"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","content":"x"}]}}
+{"type":"assistant","isSidechain":true,"message":{"id":"s","content":[{"type":"text","text":"subagent"}]}}
+{"type":"assistant","message":{"id":"m3","content":[{"type":"text","text":"## Done"}]}}
+{"type":"assistant","message":{"id":"m3","content":[{"type":"text","text":"All good."}]}}
+{"cut`, "## Done\n\nAll good."},
+		"antigravity": {"antigravity", `{"type":"USER_INPUT","source":"USER_EXPLICIT","content":"hi"}
+{"type":"PLANNER_RESPONSE","source":"MODEL","content":"","tool_calls":[{}]}
+{"type":"PLANNER_RESPONSE","source":"MODEL","content":"Hello."}`, "Hello."},
+		"no answer yet": {"claude", `{"type":"assistant","message":{"id":"m1","content":[{"type":"text","text":"old"}]}}
+{"type":"user","message":{"content":"two"}}`, ""},
+	} {
+		path := filepath.Join(t.TempDir(), "transcript.jsonl")
+		if err := os.WriteFile(path, []byte(tc.lines), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := lastTranscriptAnswer(tc.tool, path); got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// hookPane is a pane with an agent whose hooks reach the extractor.
+type hookPane struct {
+	t  *testing.T
+	st *store.Store
+	ex *Extractor
+}
+
+func newHookPane(t *testing.T) hookPane {
+	t.Helper()
+	wait := typedTurnWait
+	typedTurnWait = 0
+	t.Cleanup(func() { typedTurnWait = wait })
+	st, err := store.Open(filepath.Join(t.TempDir(), "bright.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if _, err := st.Create(context.Background(), "pane", "p", map[string]any{"harness": "claude", "taskId": "tk", "laneId": "ln"}); err != nil {
+		t.Fatal(err)
+	}
+	return hookPane{t, st, NewExtractor(st)}
+}
+
+func (p hookPane) typed(id, prompt string) {
+	p.t.Helper()
+	if _, err := p.st.Create(context.Background(), "turn", id, map[string]any{"paneId": "p", "title": prompt, "prompt": prompt, "status": "working", "response": "screen junk"}); err != nil {
+		p.t.Fatal(err)
+	}
+	time.Sleep(3 * time.Millisecond)
+}
+
+func (p hookPane) event(fields map[string]any) {
+	p.t.Helper()
+	all := map[string]any{"harness": "claude", "paneId": "p", "session_id": "s1"}
+	for k, v := range fields {
+		all[k] = v
+	}
+	raw, _ := json.Marshal(all)
+	ev, err := ParseHookPayload(raw)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.ex.IngestHook(context.Background(), ev)
+	time.Sleep(3 * time.Millisecond)
+}
+
+func (p hookPane) prompt(id, text string) {
+	p.event(map[string]any{"hook_event_name": "UserPromptSubmit", "prompt_id": id, "prompt": text})
+}
+
+func (p hookPane) stop(id, text string) {
+	p.event(map[string]any{"hook_event_name": "Stop", "prompt_id": id, "last_assistant_message": text})
+}
+
+func (p hookPane) turns(want int) []domain.Record {
+	p.t.Helper()
+	turns := p.ex.paneTurns(context.Background(), "p")
+	if len(turns) != want {
+		for _, tr := range turns {
+			p.t.Logf("%s %v", tr.ID, tr.Props)
+		}
+		p.t.Fatalf("%d turns, want %d", len(turns), want)
+	}
+	return turns
+}
+
+func (p hookPane) check(tr domain.Record, prompt, response, status string) {
+	p.t.Helper()
+	if tr.StringProp("prompt") != prompt || tr.StringProp("response") != response || tr.StringProp("status") != status {
+		p.t.Fatalf("turn %s = %q / %q / %q, want %q / %q / %q", tr.ID, tr.StringProp("prompt"), tr.StringProp("response"),
+			tr.StringProp("status"), prompt, response, status)
+	}
+}
+
+func TestHookPromptCorrectsTheTypedTurn(t *testing.T) {
+	p := newHookPane(t)
+	p.typed("t1", "ifix the parser tests")
+	p.prompt("a", "fix the parser tests")
+	p.check(p.turns(1)[0], "fix the parser tests", "", "working")
+
+	// A subagent, a tool call and a notice say nothing about the answer.
+	p.event(map[string]any{"hook_event_name": "SubagentStop", "agent_id": "x", "last_assistant_message": "sub"})
+	p.event(map[string]any{"hook_event_name": "Notification", "notification_type": "permission_prompt", "message": "may I?"})
+	p.check(p.turns(1)[0], "fix the parser tests", "", "needs_input")
+
+	p.stop("a", "Fixed.\n\n```go\nx := 1\n```")
+	p.stop("a", "Fixed.\n\n```go\nx := 1\n```")
+	p.check(p.turns(1)[0], "fix the parser tests", "Fixed.\n\n```go\nx := 1\n```", "done")
+
+	// Without a typed turn there is a new one, with the pane's task and lane.
+	p.prompt("b", "and now ship")
+	tr := p.turns(2)[1]
+	p.check(tr, "and now ship", "", "working")
+	if tr.StringProp("taskId") != "tk" || tr.StringProp("laneId") != "ln" || tr.Title() != "and now ship" {
+		t.Fatalf("new turn is not linked: %v", tr.Props)
+	}
+}
+
+func TestHookAnswersFindTheirTurn(t *testing.T) {
+	p := newHookPane(t)
+	p.typed("t1", "first")
+	p.prompt("a", "first")
+	p.typed("t2", "second") // queued: the tool has not started it
+	p.stop("a", "One.")
+	turns := p.turns(2)
+	p.check(turns[0], "first", "One.", "done")
+	p.prompt("b", "second")
+	p.stop("b", "Two.")
+	p.check(p.turns(2)[1], "second", "Two.", "done")
+
+	// Background work ends: the tool wakes itself up, and the same turn goes on.
+	p.prompt("c", "<task-notification>build done</task-notification>")
+	p.check(p.turns(2)[1], "second", "Two.", "working")
+	p.stop("c", "Build passed.")
+	last := p.turns(2)[1]
+	if got := last.StringProp("response"); !strings.HasPrefix(got, "Two.") || !strings.HasSuffix(got, "Build passed.") {
+		t.Fatalf("answer = %q", got)
+	}
+}
+
+func TestHookIgnoresAnAgentRunByTheAgent(t *testing.T) {
+	p := newHookPane(t)
+	p.typed("t1", "outer")
+	p.prompt("a", "outer")
+	time.Sleep(5 * time.Millisecond)
+	p.event(map[string]any{"session_id": "s2", "hook_event_name": "UserPromptSubmit", "prompt_id": "z", "prompt": "a completely unrelated inner job"})
+	p.event(map[string]any{"session_id": "s2", "hook_event_name": "Stop", "prompt_id": "z", "last_assistant_message": "inner"})
+	p.event(map[string]any{"harness": "codex", "session_id": "s3", "hook_event_name": "Stop", "last_assistant_message": "inner"})
+	p.check(p.turns(1)[0], "outer", "", "working")
+}

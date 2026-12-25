@@ -1,0 +1,337 @@
+package signals
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"bright/internal/domain"
+)
+
+const (
+	// maxHookText bounds a stored prompt or answer. It is far above any normal one.
+	maxHookText = 200_000
+
+	// promptSourceHook marks a turn whose prompt came from the tool itself.
+	promptSourceHook = "hook"
+)
+
+var (
+	// typedTurnWait is how long a prompt waits for the turn that the keyboard or
+	// pane.send is about to create for it. The tool does not wait for this.
+	typedTurnWait = 1200 * time.Millisecond
+	typedTurnPoll = 100 * time.Millisecond
+)
+
+// paneLocks lets the events of one pane be handled one after the other.
+type paneLocks struct {
+	mu    sync.Mutex
+	panes map[string]*sync.Mutex
+}
+
+func (l *paneLocks) lock(paneID string) (unlock func()) {
+	l.mu.Lock()
+	if l.panes == nil {
+		l.panes = map[string]*sync.Mutex{}
+	}
+	pane := l.panes[paneID]
+	if pane == nil {
+		pane = &sync.Mutex{}
+		l.panes[paneID] = pane
+	}
+	l.mu.Unlock()
+	pane.Lock()
+	return pane.Unlock
+}
+
+// HookHolds reports what the screen of a pane must leave alone on its newest turn: the
+// answer, because the tool gave it or is about to, and the status of a finished turn.
+func HookHolds(turn domain.Record) (answer, status bool) {
+	fromTool := turn.StringProp("promptSource") == promptSourceHook
+	open := turn.BoolProp("hookOpen")
+	given := turn.StringProp("captureSource") == "hook" &&
+		(strings.TrimSpace(turn.StringProp("response")) != "" || strings.TrimSpace(turn.StringProp("summary")) != "")
+	return given || (fromTool && open), fromTool && !open && !domain.UnfinishedStatus(turn.StringProp("status"))
+}
+
+// recordToolTurn writes the prompt or the answer of a tool's event to the right turn of
+// the pane. ours is false when the event is of another agent, for example one that the
+// agent of this pane runs as a command; nothing is written then.
+func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *HookEvent) (turnID string, ours bool) {
+	if has, tool := hookTool(pane.StringProp("harness")), hookTool(ev.Harness); has != "" && tool != "" && has != tool {
+		return "", false
+	}
+	defer e.hookPanes.lock(pane.ID)()
+
+	turns := e.paneTurns(ctx, pane.ID)
+	current, hasCurrent := latestHookTurn(turns)
+	otherSession := hasCurrent && ev.SessionID != "" && current.StringProp("sessionId") != "" &&
+		current.StringProp("sessionId") != ev.SessionID
+	busy := hasCurrent && current.BoolProp("hookOpen")
+
+	if ev.step == stepPrompt {
+		return e.recordToolPrompt(ctx, pane, ev, otherSession, busy)
+	}
+	if otherSession {
+		return "", !busy && ev.step == ""
+	}
+	target, ok := answeredTurn(turns, *ev)
+	if !ok {
+		return "", true
+	}
+	patch := map[string]any{"hookEvent": ev.Event}
+	if ev.State != "" {
+		patch["status"] = domain.TurnStatus(target.StringProp("status"), ev.State, 0)
+	}
+	switch ev.step {
+	case stepAnswer, stepFailure:
+		if ev.step == stepAnswer && ev.Response == "" {
+			ev.Response = lastTranscriptAnswer(ev.Harness, ev.TranscriptPath)
+		}
+		ev.Response = clipHookText(ev.Response)
+		before := ""
+		if target.StringProp("captureSource") == "hook" {
+			before = strings.TrimSpace(target.StringProp("response"))
+		}
+		if ev.step == stepFailure && before != "" {
+			ev.Response = ""
+		}
+		if ev.Response != "" {
+			patch["response"] = clipHookText(domain.JoinAnswers(before, ev.Response))
+			patch["captureSource"] = "hook"
+			patch["hookAt"] = e.now().UTC().Format(time.RFC3339)
+		}
+		patch["hookOpen"] = ev.background
+		// The tool works on one prompt at a time, so a prompt that it took in on the way
+		// is answered with this one. Its own answer still finds it, if there is one.
+		for _, tr := range turns {
+			if tr.ID != target.ID && tr.BoolProp("hookOpen") {
+				_, _ = e.patchTurn(ctx, tr, map[string]any{"hookOpen": false})
+			}
+		}
+	case stepInterrupt, stepEnd:
+		patch["hookOpen"] = false
+	}
+	_, _ = e.patchTurn(ctx, target, patch)
+	return target.ID, true
+}
+
+// recordToolPrompt corrects the turn that Bright made for this prompt from the keyboard
+// or pane.send, or makes one. A message that the tool wrote itself goes on with the
+// current turn.
+func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev *HookEvent, otherSession, busy bool) (string, bool) {
+	text := clipHookText(typedPrompt(ev.Prompt))
+	ev.Prompt = text
+	turns := e.paneTurns(ctx, pane.ID)
+	current, hasCurrent := latestHookTurn(turns)
+	resume := func() (string, bool) {
+		_, _ = e.patchTurn(ctx, current, map[string]any{"status": "working", "hookOpen": true, "hookEvent": ev.Event})
+		return current.ID, true
+	}
+	if text == "" {
+		if otherSession || !hasCurrent {
+			return "", !busy
+		}
+		return resume()
+	}
+	repeated := hasCurrent && !otherSession && current.StringProp("prompt") == text
+	if repeated && ev.PromptID != "" && ev.PromptID == current.StringProp("promptId") {
+		return resume() // the same event a second time
+	}
+
+	typed, found := typedTurn(turns, text, e.now())
+	for waited := time.Duration(0); !found && waited < typedTurnWait; waited += typedTurnPoll {
+		time.Sleep(typedTurnPoll)
+		typed, found = typedTurn(e.paneTurns(ctx, pane.ID), text, e.now())
+	}
+	switch {
+	case !found && otherSession && busy:
+		return "", false // nobody typed it here: an agent run by the agent of this pane
+	case !found && repeated && ev.PromptID == "":
+		return resume() // Antigravity repeats the last prompt when it wakes itself up
+	}
+
+	props := map[string]any{
+		"prompt":        text,
+		"promptSource":  promptSourceHook,
+		"status":        "working",
+		"captureSource": "hook",
+		"hookOpen":      true,
+		"hookEvent":     ev.Event,
+		"hookAt":        e.now().UTC().Format(time.RFC3339),
+	}
+	if ev.SessionID != "" {
+		props["sessionId"] = ev.SessionID
+	}
+	if ev.PromptID != "" {
+		props["promptId"] = ev.PromptID
+	}
+	if found {
+		// What the screen showed until now belongs to the turn before.
+		props["response"] = ""
+		if typed.StringProp("prompt") != text {
+			if _, titled := typed.Props["title"]; titled {
+				props["title"] = promptTitle(text)
+			}
+			if typed.StringProp("promptSummary") != "" {
+				props["promptSummary"] = domain.BuildOutgoingPromptSummary(text)
+			}
+			if typed.StringProp("summary") != "" {
+				props["summary"] = ""
+			}
+		}
+		_, err := e.patchTurn(ctx, typed, props)
+		return typed.ID, err == nil
+	}
+
+	props["title"] = promptTitle(text)
+	props["role"] = "user"
+	props["unread"] = true
+	props["paneId"] = pane.ID
+	if harness := strings.TrimSpace(pane.StringProp("harness")); harness != "" && harness != "shell" {
+		props["harness"] = harness
+	} else {
+		props["harness"] = ev.Harness
+	}
+	for key, given := range map[string]string{"taskId": ev.TaskID, "laneId": ev.LaneID} {
+		if v := strings.TrimSpace(pane.StringProp(key)); v != "" {
+			props[key] = v
+		} else if given != "" {
+			props[key] = given
+		}
+	}
+	made, err := e.store.Create(ctx, "turn", "", props)
+	return made.ID, err == nil
+}
+
+// LockTurns keeps hooks from writing the turns of a pane until unlock, so that the reader
+// of the screen does not write over an answer that came in since it looked.
+func (e *Extractor) LockTurns(paneID string) (unlock func()) {
+	return e.turnWrites.lock(paneID)
+}
+
+func (e *Extractor) patchTurn(ctx context.Context, turn domain.Record, patch map[string]any) (domain.Record, error) {
+	defer e.LockTurns(turn.StringProp("paneId"))()
+	return e.store.Patch(ctx, turn.Ref(), patch)
+}
+
+// paneTurns are the turns of a pane, oldest first.
+func (e *Extractor) paneTurns(ctx context.Context, paneID string) []domain.Record {
+	turns, _ := e.store.List(ctx, domain.Query{Kind: "turn", IncludeArchived: true, Filters: map[string]string{"paneId": paneID}})
+	slices.SortStableFunc(turns, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	return turns
+}
+
+// latestHookTurn is the last turn whose prompt came from the tool.
+func latestHookTurn(turns []domain.Record) (domain.Record, bool) {
+	for _, tr := range slices.Backward(turns) {
+		if tr.StringProp("promptSource") == promptSourceHook {
+			return tr, true
+		}
+	}
+	return domain.Record{}, false
+}
+
+// answeredTurn is the turn that an event after a prompt is about: the one with its
+// prompt ID, else the one with its prompt, else the last one the tool started. Prompts
+// that are typed but still queued are newer, and are not it.
+func answeredTurn(turns []domain.Record, ev HookEvent) (domain.Record, bool) {
+	asked := typedPrompt(ev.Prompt)
+	for _, same := range []func(domain.Record) bool{
+		func(tr domain.Record) bool { return ev.PromptID != "" && tr.StringProp("promptId") == ev.PromptID },
+		func(tr domain.Record) bool { return asked != "" && tr.StringProp("prompt") == asked },
+	} {
+		for _, tr := range slices.Backward(turns) {
+			if tr.StringProp("promptSource") == promptSourceHook && same(tr) {
+				return tr, true
+			}
+		}
+	}
+	if tr, ok := latestHookTurn(turns); ok {
+		return tr, true
+	}
+	if len(turns) == 0 {
+		return domain.Record{}, false
+	}
+	return turns[len(turns)-1], true
+}
+
+// typedTurn finds the turn that Bright made for a prompt before the tool reported it. The
+// keyboard's text can be wrong (keys of an editor mode, completions, history), so after
+// an equal text a similar one counts, and then the turn made at this very moment.
+func typedTurn(turns []domain.Record, text string, now time.Time) (domain.Record, bool) {
+	last, hasLast := latestHookTurn(turns)
+	var open []domain.Record
+	for _, tr := range turns {
+		switch {
+		case tr.StringProp("promptSource") == promptSourceHook,
+			tr.StringProp("captureSource") == "hook" && strings.TrimSpace(tr.StringProp("response")) != "",
+			hasLast && tr.CreatedAt.Before(last.CreatedAt.Add(-2*time.Second)),
+			!hasLast && !domain.UnfinishedStatus(tr.StringProp("status")) && now.Sub(tr.CreatedAt) > 10*time.Minute:
+			continue
+		}
+		open = append(open, tr)
+	}
+	want := strings.Join(strings.Fields(text), " ")
+	best, bestScore := domain.Record{}, 0.6
+	for _, tr := range open {
+		got := strings.Join(strings.Fields(typedPrompt(tr.StringProp("prompt"))), " ")
+		if got == want {
+			return tr, true
+		}
+		if score := likeness(got, want); score > bestScore {
+			best, bestScore = tr, score
+		}
+	}
+	if best.ID != "" {
+		return best, true
+	}
+	if n := len(open); n > 0 && now.Sub(open[n-1].CreatedAt) < 3*time.Second {
+		return open[n-1], true
+	}
+	return domain.Record{}, false
+}
+
+// likeness compares two texts by their pairs of letters: 1 is the same, 0 has none in common.
+func likeness(a, b string) float64 {
+	pairs := func(s string) (map[[2]rune]int, int) {
+		r := []rune(strings.ToLower(s))
+		if len(r) > 2000 {
+			r = r[:2000]
+		}
+		out := map[[2]rune]int{}
+		for i := 1; i < len(r); i++ {
+			out[[2]rune{r[i-1], r[i]}]++
+		}
+		return out, max(0, len(r)-1)
+	}
+	pa, na := pairs(a)
+	pb, nb := pairs(b)
+	if na+nb == 0 {
+		return 0
+	}
+	common := 0
+	for p, n := range pa {
+		common += min(n, pb[p])
+	}
+	return 2 * float64(common) / float64(na+nb)
+}
+
+func promptTitle(text string) string {
+	line, _, _ := strings.Cut(text, "\n")
+	if r := []rune(strings.TrimSpace(line)); len(r) > 64 {
+		return string(r[:63]) + "…"
+	} else {
+		return string(r)
+	}
+}
+
+func clipHookText(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= maxHookText {
+		return s
+	}
+	return strings.ToValidUTF8(s[:maxHookText], "") + "\n\n… (cut: the text was longer)"
+}
