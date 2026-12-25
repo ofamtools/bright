@@ -12,6 +12,7 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
+	"bright/internal/gittrack"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/scheduler"
@@ -41,6 +42,7 @@ type Dispatcher struct {
 	mux           mux.Backend
 	pipeline      pipeline.Runner
 	scheduler     *scheduler.Engine
+	git           *gittrack.Reconciler
 	uiHook        UIEffectHandler
 	focusProvider func() any
 }
@@ -74,6 +76,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 		catalog:  cat,
 		mux:      m,
 		pipeline: pipe,
+		git:      gittrack.NewReconciler(st),
 	}
 	if eng, ok := pipe.(*pipeline.Engine); ok && eng != nil {
 		eng.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {

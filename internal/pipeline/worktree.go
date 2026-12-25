@@ -271,12 +271,12 @@ func prepareAutoWorktree(ctx context.Context, st *store.Store, pipeRec, runRec d
 	wtID := "wt-" + shortHash(wtPath)
 	if st != nil {
 		repoTitle := filepath.Base(info.RepoRoot)
-		_, _ = st.Upsert(ctx, "repo", repoID, map[string]any{
-			"title":         repoTitle,
-			"path":          info.RepoRoot,
-			"defaultBranch": "main",
-			"status":        "active",
-		})
+		if _, err := st.Get(ctx, domain.Ref{Kind: "repo", ID: repoID}); err != nil {
+			// Git tracking finds the real default branch when it looks at the repo.
+			_, _ = st.Upsert(ctx, "repo", repoID, map[string]any{
+				"title": repoTitle, "path": info.RepoRoot, "defaultBranch": "main", "defaultBranchSetBy": store.SetByBright, "status": "active",
+			})
+		}
 		wtProps := map[string]any{
 			"title":      fmt.Sprintf("%s (%s)", repoTitle, branch),
 			"repoId":     repoID,

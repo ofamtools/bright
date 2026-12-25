@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -29,6 +28,10 @@ func (d *Dispatcher) dispatchWorktreeAction(ctx context.Context, actionID string
 			return Result{}, err
 		}
 		return Result{ActionID: actionID, Message: msg}, nil
+	case "worktree.link", "worktree.unlink":
+		return d.linkWorktree(ctx, actionID, args)
+	case "repo.sync":
+		return d.syncRepos(ctx, actionID, args)
 	case "pipeline.report_artifact":
 		return d.handleReportArtifact(ctx, actionID, args)
 	case "pr.create":
@@ -38,130 +41,6 @@ func (d *Dispatcher) dispatchWorktreeAction(ctx context.Context, actionID string
 	default:
 		return Result{}, fmt.Errorf("unknown worktree/pr action %q", actionID)
 	}
-}
-
-func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string, args map[string]any) (Result, error) {
-	wtPath := domain.ResolveCwd(strArg(args, "path"))
-	branch := strings.TrimSpace(strArg(args, "branch"))
-	if wtPath == "" || branch == "" {
-		return Result{}, errors.New("path and branch are required")
-	}
-	if abs, err := filepath.Abs(wtPath); err == nil {
-		wtPath = abs
-	}
-
-	repoPath := domain.ResolveCwd(strArg(args, "repoPath"))
-	remoteURL := ""
-	baseBranch := strings.TrimSpace(strArg(args, "baseBranch"))
-	if baseBranch == "" {
-		baseBranch = "main"
-	}
-
-	// Auto-detect primary repo root & remote from git if repoPath not explicitly provided.
-	if repoPath == "" {
-		if out, err := exec.CommandContext(ctx, "git", "-C", wtPath, "rev-parse", "--git-common-dir").Output(); err == nil {
-			common := strings.TrimSpace(string(out))
-			if common != "" {
-				if !filepath.IsAbs(common) {
-					common = filepath.Join(wtPath, common)
-				}
-				repoPath = filepath.Dir(filepath.Clean(common))
-			}
-		}
-		if repoPath == "" {
-			repoPath = wtPath
-		}
-	}
-	if abs, err := filepath.Abs(repoPath); err == nil {
-		repoPath = abs
-	}
-	if out, err := exec.CommandContext(ctx, "git", "-C", repoPath, "remote", "get-url", "origin").Output(); err == nil {
-		remoteURL = strings.TrimSpace(string(out))
-	}
-
-	runID := strArg(args, "runId")
-	if runID == "" {
-		runID = strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID"))
-	}
-	taskID := strArg(args, "taskId")
-	if taskID == "" {
-		taskID = strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID"))
-	}
-	autoDelete := boolArg(args, "autoDelete", true)
-
-	// 1. Upsert first-class `repo` record.
-	repoID := "repo-" + shortIDHash(repoPath)
-	repoTitle := filepath.Base(repoPath)
-	repoRec, err := d.store.Upsert(ctx, "repo", repoID, map[string]any{
-		"title":         repoTitle,
-		"path":          repoPath,
-		"remote":        remoteURL,
-		"defaultBranch": baseBranch,
-		"status":        "active",
-	})
-	if err != nil {
-		return Result{}, err
-	}
-
-	// 2. Upsert first-class `worktree` record connected to repo, run, and task.
-	wtID := "wt-" + shortIDHash(wtPath)
-	wtProps := map[string]any{
-		"title":      fmt.Sprintf("%s (%s)", repoTitle, branch),
-		"repoId":     repoRec.ID,
-		"path":       wtPath,
-		"branch":     branch,
-		"baseBranch": baseBranch,
-		"status":     "active",
-		"autoDelete": autoDelete,
-	}
-	if runID != "" {
-		wtProps["runId"] = runID
-	}
-	if taskID != "" {
-		wtProps["taskId"] = taskID
-	}
-	wtRec, err := d.store.Upsert(ctx, "worktree", wtID, wtProps)
-	if err != nil {
-		return Result{}, err
-	}
-	d.applyInheritedProjects(ctx, repoRec, nil, domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "run", ID: runID})
-	d.applyInheritedProjects(ctx, wtRec, nil, domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "run", ID: runID}, repoRec.Ref())
-
-	// 3. Patch active pipeline run so all subsequent stages switch cwd -> worktreePath
-	// and automatically attach their artifacts to this worktree + repo!
-	if runID != "" {
-		runRef := domain.Ref{Kind: "run", ID: runID}
-		if runRec, rerr := d.store.Get(ctx, runRef); rerr == nil {
-			if taskID == "" {
-				taskID = runRec.StringProp("taskId")
-				if taskID != "" {
-					_, _ = d.store.SetProperty(ctx, wtRec.Ref(), "taskId", taskID)
-				}
-			}
-			_, _ = d.store.Patch(ctx, runRef, map[string]any{
-				"repoId":       repoRec.ID,
-				"worktreeId":   wtRec.ID,
-				"worktreePath": wtPath,
-				"branch":       branch,
-			})
-			// Retroactively link any document artifacts already produced in this run to the worktree & repo.
-			docs, _ := d.store.List(ctx, domain.Query{Kind: "document", Filters: map[string]string{"runId": runID}})
-			for _, doc := range docs {
-				_, _ = d.store.Patch(ctx, doc.Ref(), map[string]any{
-					"worktreeId": wtRec.ID,
-					"repoId":     repoRec.ID,
-				})
-				_, _ = d.store.Relate(ctx, wtRec.Ref(), "has_artifact", doc.Ref(), nil)
-				_, _ = d.store.Relate(ctx, repoRec.Ref(), "has_artifact", doc.Ref(), nil)
-			}
-		}
-	}
-
-	return Result{
-		ActionID: actionID,
-		Message:  fmt.Sprintf("Registered worktree %s (%s -> %s)", wtRec.ID, branch, wtPath),
-		Data:     map[string]any{"worktree": wtRec, "repo": repoRec},
-	}, nil
 }
 
 func (d *Dispatcher) handleReportArtifact(ctx context.Context, actionID string, args map[string]any) (Result, error) {

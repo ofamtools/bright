@@ -8,7 +8,7 @@ package catalog
 //  4. CLI subcommands ('bright <noun> <verb>')
 //  5. MCP Server Tools ('bright mcp serve')
 func BuiltinActions() []ActionSpec {
-	return []ActionSpec{
+	return append([]ActionSpec{
 		{
 			ID: "ui.motion", Noun: "ui", Verb: "motion", Tier: "atomic", Mode: "normal",
 			Title: "Move selection", ShortLabel: "move", Description: "Move by a relative distance or jump to a position.",
@@ -1017,8 +1017,8 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "path", Type: "string", Required: true, Description: "Absolute path to the created git worktree directory"},
 				{Name: "branch", Type: "string", Required: true, Description: "Git branch checked out in the worktree"},
-				{Name: "repoPath", Type: "string", Description: "Optional primary git repository root (auto-detected from worktree if omitted)"},
-				{Name: "baseBranch", Type: "string", Default: "main", Description: "Base branch used for merge-safety checks before cleanup"},
+				{Name: "repoPath", Type: "string", Description: "Not needed any more: git tells which repo the worktree belongs to"},
+				{Name: "baseBranch", Type: "string", Description: "Base branch used for merge-safety checks before cleanup (defaults to the repo's default branch)"},
 				{Name: "runId", Type: "ref", TargetKind: "run", Description: "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"},
 				{Name: "taskId", Type: "ref", TargetKind: "task", Description: "Task ID (defaults to $BRIGHT_TASK_ID)"},
 				{Name: "autoDelete", Type: "bool", Default: true, Description: "Allow delayed automatic cleanup once the pipeline run passes and branch is merged"},
@@ -2373,5 +2373,5 @@ func BuiltinActions() []ActionSpec {
 				{Name: "edge", Type: "string", Default: "plan", Description: "Relation edge label (default 'plan')"},
 			},
 		},
-	}
+	}, gitActions()...)
 }
