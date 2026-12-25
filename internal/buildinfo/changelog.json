@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.83",
+    "date": "2026-12-25",
+    "summary": "Full-surface [[Prompt Artifacts]] capture, schemas & pinned-first sorting across views",
+    "changes": [
+      "Seeded `signals.pin_prompt_artifacts` and typed `starred`/`pinned`/`projectId` artifact schemas; prompt capture now runs centrally in dispatch across CLI, MCP, Web, TUI & Replay, supporting `@path` mentions, quoted paths & `cwd`-based [[Project]] resolution",
+      "Fixed [[Tasks]] Hub expanded/combined overview, [[Record Show]] linked sections, [[Data Explorer]], and `V` [[Artifacts Browser]] / attach pickers to keep pinned and starred artifacts (`★`) at the top alongside `service` URLs",
+      "Stopped user prompts with question phrasing from creating open `from_agent` decisions and guarded `AfterAgent` hooks from re-pinning manually unpinned items"
+    ]
+  },
+  {
     "version": "v0.3.82",
     "date": "2026-12-25",
     "summary": "[[Waiting Messages]]: nothing is typed into a pane until you say okay",
