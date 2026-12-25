@@ -5,7 +5,7 @@
   "lockedFiles": [
     {
       "path": "internal/app/tasks_hub_contract_test.go",
-      "sha256": "e512e87a79061a58b632f4a18db2694c120e2a5e693eae3fd8b3457618b481e3",
+      "sha256": "9f2ecd338e6107dd3938b7bcfb5c52ff5c80f9bf926d29d6406a4f16721f2036",
       "subtask": "task-06f1cb45 + task-edf532c6",
       "criteria": [
         "AC-1",
