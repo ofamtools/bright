@@ -550,11 +550,17 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 			out = append(out, sn)
 		}
 	}
+	for sv := range a.cachedRecords("service") {
+		if match(sv) {
+			out = append(out, sv)
+		}
+	}
 	for _, v := range a.ui.cache.videos {
 		if match(v) {
 			out = append(out, v)
 		}
 	}
+	sortPinnedStarredFirst(out)
 	return out
 }
 

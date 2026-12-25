@@ -362,7 +362,7 @@ func (a *App) openArtifactsPickerForFocused() {
 		icon, _, colName := a.nounStyle(art.Kind, a.ui.cache.palette)
 		items = append(items, picker.Item{
 			ID:     key,
-			Label:  art.Title(),
+			Label:  pickerLabelForRecord(art),
 			Badge:  icon + " " + strings.ToUpper(art.Kind),
 			Detail: detail,
 			Color:  colName,
@@ -387,6 +387,8 @@ func (a *App) actOnArtifact(art domain.Record) {
 		a.runAction("pr.open", map[string]any{"id": art.ID})
 	case "link":
 		a.runAction("link.open", map[string]any{"id": art.ID})
+	case "service":
+		a.runAction("service.open", map[string]any{"id": art.ID})
 	case "video":
 		a.runAction("video.play", map[string]any{"id": art.ID})
 	case "snippet":
@@ -452,11 +454,6 @@ func (a *App) submitFeedPrompt() {
 			a.setStatus("Send failed ("+err.Error()+") — prompt kept! Press Enter to launch fresh pane", true)
 			return
 		}
-		taskID := a.composer.Task()
-		if tr, ok := res.Data.(domain.Record); ok && tr.StringProp("taskId") != "" {
-			taskID = tr.StringProp("taskId")
-		}
-		a.scanUserPromptText(tgt, taskID, text)
 		a.tell(pageFeed, feed.ResetPaneTurn(tgt))
 		a.composer.ResetAfterSubmit(true)
 		a.tell(pageFeed, feed.ResetAfterSubmit())
@@ -499,13 +496,6 @@ func (a *App) submitFeedPrompt() {
 		a.saveComposerDraft()
 		a.setStatus("Agent spawn failed ("+err.Error()+") — prompt kept in composer", true)
 		return
-	}
-	if text != "" {
-		paneID := ""
-		if pr, ok := res.Data.(domain.Record); ok && pr.Kind == "pane" {
-			paneID = pr.ID
-		}
-		a.scanUserPromptText(paneID, taskID, text)
 	}
 	a.composer.ResetAfterSubmit(text != "")
 	if text != "" {

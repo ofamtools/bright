@@ -144,16 +144,32 @@ func (p *Page) displayRows(s page.Snapshot) ([]domain.Record, []treeRow, string,
 	return p.sortedRecords(raw, s), nil, mode, hasTree
 }
 
+func recordPriorityTier(r domain.Record, s page.Snapshot) int {
+	if r.BoolProp("pinned") {
+		return 0
+	}
+	if s.Starred(r) {
+		return 1
+	}
+	return 2
+}
+
 func (p *Page) sortedRecords(raw []domain.Record, s page.Snapshot) []domain.Record {
+	if len(raw) < 2 {
+		return raw
+	}
 	kind := p.kind(s)
 	col := p.sortCol[kind]
 	dir := p.sortDir[kind]
-	if col == "" || dir == 0 || len(raw) < 2 {
-		return raw
+	out := slices.Clone(raw)
+	if col == "" || dir == 0 {
+		slices.SortStableFunc(out, func(a, b domain.Record) int {
+			return cmp.Compare(recordPriorityTier(a, s), recordPriorityTier(b, s))
+		})
+		return out
 	}
 	sc := p.schema(s)
 	ps, _ := sc.PropertySpec(col)
-	out := slices.Clone(raw)
 	slices.SortStableFunc(out, func(a, b domain.Record) int {
 		c := compareRecordsByCol(a, b, col, ps, s)
 		if dir < 0 {

@@ -576,3 +576,61 @@ func TestFocusChromeHighlightsCellRowAndColumnDistinctly(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultSortFloatsPinnedThenStarredAndExplicitSortOverrides(t *testing.T) {
+	s := explorerWorld{
+		schemas: []domain.NounSchema{
+			{
+				Kind:    "document",
+				Columns: []string{"title", "pinned", "starred"},
+				Properties: []domain.PropertySpec{
+					{Name: "title", Type: domain.PropString},
+					{Name: "pinned", Type: domain.PropBool},
+					{Name: "starred", Type: domain.PropBool},
+				},
+			},
+		},
+		recs: map[string][]domain.Record{
+			"document": {
+				{Kind: "document", ID: "d-plain-1", Props: map[string]any{"title": "Alpha Plain"}},
+				{Kind: "document", ID: "d-star-1", Props: map[string]any{"title": "Delta Star", "starred": true}},
+				{Kind: "document", ID: "d-pin-1", Props: map[string]any{"title": "Zulu Pin", "pinned": true, "starred": true}},
+				{Kind: "document", ID: "d-plain-2", Props: map[string]any{"title": "Bravo Plain"}},
+				{Kind: "document", ID: "d-star-2", Props: map[string]any{"title": "Echo Star", "starred": true}},
+				{Kind: "document", ID: "d-pin-2", Props: map[string]any{"title": "Yankee Pin", "pinned": true}},
+			},
+		},
+	}
+
+	p := Spec().New().(*Page)
+	p.Do(Table(), s)
+
+	rowIDs := func() []string {
+		recs := p.records(s)
+		out := make([]string, len(recs))
+		for i, r := range recs {
+			out[i] = r.ID
+		}
+		return out
+	}
+
+	// Default ordering (no explicit sort): pinned -> starred -> plain, preserving relative order in each tier.
+	wantDefault := []string{"d-pin-1", "d-pin-2", "d-star-1", "d-star-2", "d-plain-1", "d-plain-2"}
+	if got := rowIDs(); !slices.Equal(got, wantDefault) {
+		t.Fatalf("default order = %v, want %v", got, wantDefault)
+	}
+
+	// Explicit column sort on "title" asc overrides pinned/starred tiering.
+	p.Do(page.Command{Name: "cycle_sort"}, s)
+	wantAsc := []string{"d-plain-1", "d-plain-2", "d-star-1", "d-star-2", "d-pin-2", "d-pin-1"}
+	if got := rowIDs(); !slices.Equal(got, wantAsc) {
+		t.Fatalf("title asc order = %v, want %v", got, wantAsc)
+	}
+
+	// Desc then clear restores default pinned -> starred -> plain ordering.
+	p.Do(page.Command{Name: "cycle_sort"}, s)
+	p.Do(page.Command{Name: "cycle_sort"}, s)
+	if got := rowIDs(); !slices.Equal(got, wantDefault) {
+		t.Fatalf("after clearing sort = %v, want %v", got, wantDefault)
+	}
+}

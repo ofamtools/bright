@@ -172,14 +172,28 @@ func (b *binder) linked(rec domain.Record) []group {
 	}
 	var out []group
 	for _, kind := range slices.Sorted(maps.Keys(byKind)) {
+		items := byKind[kind]
+		slices.SortStableFunc(items, func(a, b item) int {
+			return cmp.Compare(linkedPriority(a.rec), linkedPriority(b.rec))
+		})
 		icon, color := b.src.Style(kind)
 		plural := kind + "s"
 		if sc, ok := b.schemas[kind]; ok && sc.Plural != "" {
 			plural = sc.Plural
 		}
-		out = append(out, group{items: byKind[kind], vars: map[string]string{"kind": kind, "plural": plural, "icon": icon, "color": color}})
+		out = append(out, group{items: items, vars: map[string]string{"kind": kind, "plural": plural, "icon": icon, "color": color}})
 	}
 	return out
+}
+
+func linkedPriority(r domain.Record) int {
+	if r.BoolProp("pinned") {
+		return 0
+	}
+	if r.BoolProp("starred") {
+		return 1
+	}
+	return 2
 }
 
 func (b *binder) nearby(rec domain.Record) []item {

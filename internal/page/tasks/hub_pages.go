@@ -46,6 +46,11 @@ func newHubPage(rows []domain.Record, at, size int, newestFirst bool) hubPage {
 			rest = append(rest, rec)
 		}
 	}
+	if !newestFirst && len(rest) > 1 {
+		slices.SortStableFunc(rest, func(a, b domain.Record) int {
+			return cmp.Compare(artifactTier(a), artifactTier(b))
+		})
+	}
 	l.total = len(rest)
 	if size == 0 {
 		size = max(1, l.total)

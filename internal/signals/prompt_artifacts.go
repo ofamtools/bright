@@ -2,6 +2,7 @@ package signals
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -153,9 +154,59 @@ func (e *Extractor) wire(ctx context.Context, ref domain.Ref, paneID, taskID str
 	return wiredNew
 }
 
-// resolveProjectIDs resolves all active project IDs from the source pane and task
-// (including walking up ancestor tasks/panes via parentId or child_of, works_on links,
-// single-project repos, and finally falling back to setting:project.active).
+// resolvePaneTaskID returns the task ID associated with paneID, checking pane.taskId
+// first and then falling back through pane.laneId -> lane.taskId (or lane tracks edge).
+func (e *Extractor) resolvePaneTaskID(ctx context.Context, paneID string) string {
+	paneID = strings.TrimSpace(paneID)
+	if e.store == nil || paneID == "" {
+		return ""
+	}
+	pRec, err := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID})
+	if err != nil {
+		return ""
+	}
+	if tid := strings.TrimSpace(pRec.StringProp("taskId")); tid != "" {
+		return tid
+	}
+	laneID := strings.TrimSpace(pRec.StringProp("laneId"))
+	if laneID == "" {
+		return ""
+	}
+	return e.resolveLaneTaskID(ctx, laneID)
+}
+
+func (e *Extractor) resolveLaneTaskID(ctx context.Context, laneID string) string {
+	laneID = strings.TrimSpace(laneID)
+	if e.store == nil || laneID == "" {
+		return ""
+	}
+	laneRef := domain.Ref{Kind: "lane", ID: laneID}
+	if lRec, err := e.store.Get(ctx, laneRef); err == nil {
+		if tid := strings.TrimSpace(lRec.StringProp("taskId")); tid != "" {
+			return tid
+		}
+	}
+	if rels, err := e.store.Related(ctx, laneRef, ""); err == nil {
+		for _, rel := range rels {
+			if rel.Edge != "tracks" && rel.Edge != "taskId" {
+				continue
+			}
+			other := rel.To
+			if other == laneRef {
+				other = rel.From
+			}
+			if other.Kind == "task" && strings.TrimSpace(other.ID) != "" {
+				return strings.TrimSpace(other.ID)
+			}
+		}
+	}
+	return ""
+}
+
+// resolveProjectIDs resolves all active project IDs from the source pane, its lane,
+// and task (walking ancestor tasks/panes via parentId or child_of, works_on links,
+// single-project repos, matching pane/task cwd against project dirs, and finally
+// falling back to setting:project.active).
 func (e *Extractor) resolveProjectIDs(ctx context.Context, paneID, taskID string) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -168,28 +219,45 @@ func (e *Extractor) resolveProjectIDs(ctx context.Context, paneID, taskID string
 	}
 
 	resolvedTaskID := strings.TrimSpace(taskID)
+	var paneCwd, laneID string
 	if paneID != "" {
 		for _, pid := range e.directProjectIDs(ctx, domain.Ref{Kind: "pane", ID: paneID}) {
 			add(pid)
 		}
 		if pRec, err := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
+			paneCwd = strings.TrimSpace(pRec.StringProp("cwd"))
+			laneID = strings.TrimSpace(pRec.StringProp("laneId"))
 			if resolvedTaskID == "" {
 				resolvedTaskID = strings.TrimSpace(pRec.StringProp("taskId"))
 			}
 		}
 	}
 
+	if laneID != "" {
+		for _, pid := range e.directProjectIDs(ctx, domain.Ref{Kind: "lane", ID: laneID}) {
+			add(pid)
+		}
+		if resolvedTaskID == "" {
+			resolvedTaskID = e.resolveLaneTaskID(ctx, laneID)
+		}
+	}
+
+	var taskCwd string
 	if resolvedTaskID != "" {
 		for _, pid := range e.taskChainProjectIDs(ctx, resolvedTaskID) {
 			add(pid)
 		}
+		if tRec, err := e.store.Get(ctx, domain.Ref{Kind: "task", ID: resolvedTaskID}); err == nil {
+			taskCwd = strings.TrimSpace(tRec.StringProp("cwd"))
+		}
 	}
 
-	// Consult the canonical domain.ResolveProjects resolver for both pane and task to
-	// cover parent panes, works_on links, and single-project repo/worktree inheritance.
+	// Consult the canonical domain.ResolveProjects resolver for pane, lane, and task to
+	// cover parent panes/lanes, works_on links, and single-project repo/worktree inheritance.
 	lookup := e.projectLookup(ctx)
 	for _, ref := range []domain.Ref{
 		{Kind: "pane", ID: paneID},
+		{Kind: "lane", ID: laneID},
 		{Kind: "task", ID: resolvedTaskID},
 	} {
 		if ref.ID == "" {
@@ -204,7 +272,24 @@ func (e *Extractor) resolveProjectIDs(ctx context.Context, paneID, taskID string
 		}
 	}
 
-	// Fallback to the active project setting if neither pane nor task resolved a project.
+	// Before falling back to setting:project.active, match pane.cwd (then task.cwd)
+	// against all project records' cwd, dirs, and linked dir records using longest
+	// path-boundary-safe prefix match.
+	if len(out) == 0 {
+		for _, cwd := range []string{paneCwd, taskCwd} {
+			if cwd == "" {
+				continue
+			}
+			for _, pid := range e.matchProjectsByCwd(ctx, cwd) {
+				add(pid)
+			}
+			if len(out) > 0 {
+				break
+			}
+		}
+	}
+
+	// Fallback to the active project setting if neither pane, lane, task, nor cwd resolved a project.
 	if len(out) == 0 {
 		if sRec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: "project.active"}); err == nil {
 			if pid := strings.TrimSpace(sRec.StringProp("value")); pid != "" {
@@ -215,6 +300,94 @@ func (e *Extractor) resolveProjectIDs(ctx context.Context, paneID, taskID string
 		}
 	}
 	return out
+}
+
+func normalizeMatchPath(raw string) string {
+	p := strings.TrimSpace(domain.ResolveCwd(raw))
+	if p == "" {
+		return ""
+	}
+	return filepath.Clean(p)
+}
+
+func pathMatchesDir(target, base string) bool {
+	if target == "" || base == "" {
+		return false
+	}
+	if target == base {
+		return true
+	}
+	if base == string(filepath.Separator) {
+		return strings.HasPrefix(target, base)
+	}
+	return strings.HasPrefix(target, base+string(filepath.Separator))
+}
+
+func (e *Extractor) projectDirsForMatch(ctx context.Context, proj domain.Record) []string {
+	var dirs []string
+	add := func(raw string) {
+		p := normalizeMatchPath(raw)
+		if p != "" && !slices.Contains(dirs, p) {
+			dirs = append(dirs, p)
+		}
+	}
+	add(proj.StringProp("cwd"))
+	for _, p := range domain.Strings(proj.Props["dirs"]) {
+		add(p)
+	}
+	if rels, err := e.store.Related(ctx, proj.Ref(), ""); err == nil {
+		for _, rel := range rels {
+			if rel.Edge != "in_project" && rel.Edge != "projectId" {
+				continue
+			}
+			other := rel.To
+			if other == proj.Ref() {
+				other = rel.From
+			}
+			if other.Kind != "dir" {
+				continue
+			}
+			if dRec, gerr := e.store.Get(ctx, other); gerr == nil && !dRec.BoolProp("archived") {
+				add(dRec.StringProp("path"))
+			}
+		}
+	}
+	return dirs
+}
+
+func (e *Extractor) matchProjectsByCwd(ctx context.Context, cwd string) []string {
+	target := normalizeMatchPath(cwd)
+	if e.store == nil || target == "" {
+		return nil
+	}
+	projects, err := e.store.List(ctx, domain.Query{Kind: "project"})
+	if err != nil || len(projects) == 0 {
+		return nil
+	}
+	bestLen := 0
+	var matched []string
+	for _, proj := range projects {
+		if proj.BoolProp("archived") {
+			continue
+		}
+		projBest := 0
+		for _, dir := range e.projectDirsForMatch(ctx, proj) {
+			if pathMatchesDir(target, dir) && len(dir) > projBest {
+				projBest = len(dir)
+			}
+		}
+		if projBest == 0 {
+			continue
+		}
+		if projBest > bestLen {
+			bestLen = projBest
+			matched = []string{proj.ID}
+		} else if projBest == bestLen && !slices.Contains(matched, proj.ID) {
+			matched = append(matched, proj.ID)
+		}
+	}
+	sort.Strings(matched)
+	return matched
 }
 
 func (e *Extractor) directProjectIDs(ctx context.Context, ref domain.Ref) []string {

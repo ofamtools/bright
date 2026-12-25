@@ -1,6 +1,9 @@
 package app
 
 import (
+	"cmp"
+	"slices"
+
 	"bright/internal/domain"
 	"bright/internal/render"
 	"bright/internal/vt"
@@ -48,4 +51,33 @@ func (a *App) isRecordStarred(rec domain.Record) bool {
 		}
 	}
 	return false
+}
+
+// recordPinStarTier orders pinned records first, then starred records, then regular records.
+func recordPinStarTier(rec domain.Record) int {
+	if rec.BoolProp("pinned") {
+		return 0
+	}
+	if rec.BoolProp("starred") {
+		return 1
+	}
+	return 2
+}
+
+// sortPinnedStarredFirst stably floats pinned records, then starred records,
+// ahead of regular records while preserving relative order within each tier.
+func sortPinnedStarredFirst(recs []domain.Record) {
+	slices.SortStableFunc(recs, func(a, b domain.Record) int {
+		return cmp.Compare(recordPinStarTier(a), recordPinStarTier(b))
+	})
+}
+
+// pickerLabelForRecord prefixes pinned or starred records with the universal star glyph
+// ("★ ") for scannable display inside picker lists.
+func pickerLabelForRecord(rec domain.Record) string {
+	title := rec.Title()
+	if rec.BoolProp("pinned") || rec.BoolProp("starred") {
+		return starGlyph + " " + title
+	}
+	return title
 }

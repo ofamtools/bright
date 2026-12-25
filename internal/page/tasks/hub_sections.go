@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"cmp"
 	"slices"
 
 	"bright/internal/domain"
@@ -139,6 +140,11 @@ func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubS
 				continue // all of them are under NEEDS YOU
 			}
 			latestFirst(i, rows)
+		} else if i == 2 && len(rows) > 1 {
+			rows = slices.Clone(rows)
+			slices.SortStableFunc(rows, func(a, b domain.Record) int {
+				return cmp.Compare(artifactTier(a), artifactTier(b))
+			})
 		}
 		if i == 2 && artifactsByKind(s) {
 			if len(rows) == 0 {
@@ -187,7 +193,7 @@ func (p *Page) artifactSections(taskID string, rows []domain.Record, s page.Snap
 func (p *Page) previewKind(taskID, kind string, rows []domain.Record, s page.Snapshot) hubSection {
 	if p.hubExpandedKind[kind] {
 		pg := newHubPage(rows, 0, 0, false)
-		return hubSection{group: 2, kind: kind, rows: rows, total: len(rows), paged: pg}
+		return hubSection{group: 2, kind: kind, rows: pg.rows(), total: len(rows), paged: pg}
 	}
 	limit := 4
 	if ps := pageSize(s); ps > 0 && ps < limit {
@@ -246,8 +252,24 @@ func latestFirst(group int, rows []domain.Record) {
 			return b.CreatedAt.Compare(a.CreatedAt)
 		})
 	case 2:
-		slices.SortStableFunc(rows, func(a, b domain.Record) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+		slices.SortStableFunc(rows, func(a, b domain.Record) int {
+			if c := cmp.Compare(artifactTier(a), artifactTier(b)); c != 0 {
+				return c
+			}
+			return b.UpdatedAt.Compare(a.UpdatedAt)
+		})
 	}
+}
+
+// artifactTier orders pinned artifacts first, then starred artifacts, then remaining items.
+func artifactTier(r domain.Record) int {
+	if r.BoolProp("pinned") {
+		return 0
+	}
+	if r.BoolProp("starred") {
+		return 1
+	}
+	return 2
 }
 
 // laneDepths is how many of its ancestors are in the same list, for each child lane.

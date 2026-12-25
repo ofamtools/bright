@@ -16,6 +16,7 @@ import (
 	"bright/internal/mux"
 	"bright/internal/pipeline"
 	"bright/internal/scheduler"
+	"bright/internal/signals"
 	"bright/internal/store"
 )
 
@@ -42,6 +43,7 @@ type Dispatcher struct {
 	mux           mux.Backend
 	pipeline      pipeline.Runner
 	scheduler     *scheduler.Engine
+	signals       *signals.Extractor
 	git           *gittrack.Reconciler
 	uiHook        UIEffectHandler
 	focusProvider func() any
@@ -77,6 +79,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 		catalog:  cat,
 		mux:      m,
 		pipeline: pipe,
+		signals:  signals.NewExtractor(st),
 		git:      gittrack.NewReconciler(st),
 	}
 	if eng, ok := pipe.(*pipeline.Engine); ok && eng != nil {
@@ -96,6 +99,27 @@ func (d *Dispatcher) SetUIHandler(fn UIEffectHandler) {
 	d.mu.Lock()
 	d.uiHook = fn
 	d.mu.Unlock()
+}
+
+// SetSignals attaches a shared signal extractor (e.g. from daemon.Server or app.App)
+// so prompt scanning shares seen/recent state across hooks, PTY scans, and dispatch actions.
+func (d *Dispatcher) SetSignals(ext *signals.Extractor) {
+	d.mu.Lock()
+	d.signals = ext
+	d.mu.Unlock()
+}
+
+func (d *Dispatcher) scanUserPrompt(ctx context.Context, paneID, taskID, text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	d.mu.RLock()
+	ext := d.signals
+	d.mu.RUnlock()
+	if ext == nil {
+		return
+	}
+	ext.ScanUserPrompt(ctx, strings.TrimSpace(paneID), strings.TrimSpace(taskID), text)
 }
 
 // SetFocusProvider attaches an optional callback returning the currently focused

@@ -245,6 +245,10 @@ func (a *App) allTaskAssignableItems(taskRec domain.Record) ([]picker.Item, map[
 		}
 	}
 	sort.SliceStable(recs, func(i, j int) bool {
+		ti, tj := recordPinStarTier(recs[i]), recordPinStarTier(recs[j])
+		if ti != tj {
+			return ti < tj
+		}
 		if recs[i].Kind != recs[j].Kind {
 			return recs[i].Kind < recs[j].Kind
 		}
@@ -267,7 +271,7 @@ func (a *App) allTaskAssignableItems(taskRec domain.Record) ([]picker.Item, map[
 		detail := cmp.Or(r.StringProp("url"), r.StringProp("path"), r.StringProp("command"), r.StringProp("status"), r.StringProp("runStatus"))
 		items = append(items, picker.Item{
 			ID:     r.Ref().String(),
-			Label:  r.Title(),
+			Label:  pickerLabelForRecord(r),
 			Badge:  icon + " " + strings.ToUpper(r.Kind),
 			Detail: truncateTitle(detail, 46),
 			Color:  colName,
@@ -451,6 +455,10 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.
 		}
 	}
 	sort.SliceStable(recs, func(i, j int) bool {
+		ti, tj := recordPinStarTier(recs[i]), recordPinStarTier(recs[j])
+		if ti != tj {
+			return ti < tj
+		}
 		if recs[i].Kind != recs[j].Kind {
 			return recs[i].Kind < recs[j].Kind
 		}
@@ -462,7 +470,7 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.
 		detail := cmp.Or(r.StringProp("url"), r.StringProp("path"), r.StringProp("language"), r.StringProp("status"))
 		items = append(items, picker.Item{
 			ID:     r.Ref().String(),
-			Label:  r.Title(),
+			Label:  pickerLabelForRecord(r),
 			Badge:  icon + " " + strings.ToUpper(r.Kind),
 			Detail: truncateTitle(detail, 46),
 			Color:  colName,

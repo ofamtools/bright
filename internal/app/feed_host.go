@@ -282,11 +282,12 @@ func (a *App) replyingThread() (domain.Ref, bool) {
 
 func (a *App) feedSignalFallback() []domain.Record {
 	var out []domain.Record
-	for _, kind := range []string{"question", "pr", "document", "snippet", "link"} {
+	for _, kind := range []string{"question", "pr", "document", "snippet", "link", "service"} {
 		for rec := range a.cachedRecords(kind) {
 			out = append(out, rec)
 		}
 	}
+	sortPinnedStarredFirst(out)
 	return out
 }
 

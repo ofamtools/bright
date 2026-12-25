@@ -396,9 +396,11 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		}
 	}
 
-	// 10. Scan user-submitted prompt for artifacts (PRs, links, docs, snippets, services,
-	//     questions) and auto-star/pin + attach them to the active project(s) unless opted out.
-	if strings.TrimSpace(ev.Prompt) != "" {
+	// 10. Scan user-submitted prompt for artifacts (PRs, links, docs, snippets, services)
+	//     and auto-star/pin + attach them to the active project(s) unless opted out.
+	//     Gate tool hooks on stepPrompt so AfterAgent/Stop echoes of `prompt` never
+	//     re-star or re-pin an artifact the user manually unstarred/unpinned mid-turn.
+	if strings.TrimSpace(ev.Prompt) != "" && (!ev.tool || ev.step == stepPrompt) {
 		sub := e.ScanUserPrompt(ctx, paneID, taskID, ev.Prompt)
 		for _, it := range sub.Items {
 			recordItem(it)

@@ -270,7 +270,7 @@ func RecordCopyText(rec domain.Record) string {
 		return cmp.Or(rec.StringProp("command"), rec.Title())
 	case "snippet":
 		return cmp.Or(rec.StringProp("code"), rec.Title())
-	case "link", "pr":
+	case "link", "pr", "service":
 		return cmp.Or(rec.StringProp("url"), rec.Title())
 	case "document", "video":
 		return cmp.Or(rec.StringProp("path"), rec.StringProp("body"), rec.Title())

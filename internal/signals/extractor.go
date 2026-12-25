@@ -186,9 +186,7 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	paneID = strings.TrimSpace(paneID)
 	taskID = strings.TrimSpace(taskID)
 	if opts.fromUserPrompt && taskID == "" && paneID != "" {
-		if pRec, err := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); err == nil {
-			taskID = strings.TrimSpace(pRec.StringProp("taskId"))
-		}
+		taskID = e.resolvePaneTaskID(ctx, paneID)
 	}
 	coalesce := e.coalesceEnabled(ctx) && !opts.fromUserPrompt
 
@@ -302,42 +300,46 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	}
 
 	// 5. Questions (agent-asked and owner-asked; grouped when multiple agent questions arrive together)
-	questions := ExtractQuestions(text)
-	qSet := make(map[string]bool, len(questions))
-	agentNewCount := 0
-	var agentGroupTexts []string
-	for _, q := range questions {
-		qSet[q.Text] = true
-		if q.Direction == "from_agent" && !e.isSeen("q:"+paneID+":"+q.Text) {
-			agentNewCount++
-			agentGroupTexts = append(agentGroupTexts, q.Text)
+	// Skip when scanning user-submitted prompts so user questions like "Which approach should I use
+	// for docs/foo.md?" never create starred/pinned open from_agent decision questions.
+	if !opts.fromUserPrompt {
+		questions := ExtractQuestions(text)
+		qSet := make(map[string]bool, len(questions))
+		agentNewCount := 0
+		var agentGroupTexts []string
+		for _, q := range questions {
+			qSet[q.Text] = true
+			if q.Direction == "from_agent" && !e.isSeen("q:"+paneID+":"+q.Text) {
+				agentNewCount++
+				agentGroupTexts = append(agentGroupTexts, q.Text)
+			}
 		}
-	}
-	groupID := ""
-	groupTitle := ""
-	if agentNewCount > 1 {
-		groupID = shortID("grp", paneID+strings.Join(agentGroupTexts, "\n"))
-		groupTitle = fmt.Sprintf("Agent questions (%d)", agentNewCount)
-	}
-	agentIdx := 0
-	for _, q := range questions {
-		props := map[string]any{
-			"title":     q.Text,
-			"direction": q.Direction,
-			"status":    "open",
-			"paneId":    paneID,
-			"taskId":    taskID,
+		groupID := ""
+		groupTitle := ""
+		if agentNewCount > 1 {
+			groupID = shortID("grp", paneID+strings.Join(agentGroupTexts, "\n"))
+			groupTitle = fmt.Sprintf("Agent questions (%d)", agentNewCount)
 		}
-		if q.Direction == "from_agent" && groupID != "" {
-			agentIdx++
-			props["groupId"] = groupID
-			props["groupTitle"] = groupTitle
-			props["groupOrder"] = agentIdx
+		agentIdx := 0
+		for _, q := range questions {
+			props := map[string]any{
+				"title":     q.Text,
+				"direction": q.Direction,
+				"status":    "open",
+				"paneId":    paneID,
+				"taskId":    taskID,
+			}
+			if q.Direction == "from_agent" && groupID != "" {
+				agentIdx++
+				props["groupId"] = groupID
+				props["groupTitle"] = groupTitle
+				props["groupOrder"] = agentIdx
+			}
+			applyPromptProps(props)
+			seenKey := "q:" + paneID + ":" + q.Text
+			item, ok := e.persistSignalOpts(ctx, paneID, taskID, "question", shortID("qst", paneID+q.Text), q.Text, seenKey, props, qSet, coalesce, opts)
+			record(item, ok)
 		}
-		applyPromptProps(props)
-		seenKey := "q:" + paneID + ":" + q.Text
-		item, ok := e.persistSignalOpts(ctx, paneID, taskID, "question", shortID("qst", paneID+q.Text), q.Text, seenKey, props, qSet, coalesce, opts)
-		record(item, ok)
 	}
 
 	// 6. Running Local Services / Web Servers
@@ -396,10 +398,6 @@ func (e *Extractor) persistSignalOpts(
 	e.mu.Lock()
 	if _, exists := e.seen[seenKey]; exists {
 		if opts.fromUserPrompt {
-			if !opts.promote {
-				e.mu.Unlock()
-				return CapturedItem{}, false
-			}
 			targetID := defaultID
 			for _, rc := range e.recent[rk] {
 				if rc.Value == value {
@@ -409,19 +407,36 @@ func (e *Extractor) persistSignalOpts(
 			}
 			e.mu.Unlock()
 			if existing, found := e.lookupExistingArtifact(ctx, kind, targetID, value); found {
-				rec, changed, err := e.promoteExistingArtifact(ctx, existing, paneID, taskID)
-				if err != nil || !changed {
+				if opts.promote {
+					rec, changed, err := e.promoteExistingArtifact(ctx, existing, paneID, taskID)
+					if err != nil || !changed {
+						return CapturedItem{}, false
+					}
+					return CapturedItem{
+						Ref:       rec.Ref(),
+						Kind:      kind,
+						ID:        rec.ID,
+						Value:     value,
+						UpdateID:  rec.ID,
+						Coalesced: true,
+						Source:    "user_prompt",
+					}, true
+				}
+				if !e.wire(ctx, existing.Ref(), paneID, taskID) {
 					return CapturedItem{}, false
 				}
 				return CapturedItem{
-					Ref:       rec.Ref(),
+					Ref:       existing.Ref(),
 					Kind:      kind,
-					ID:        rec.ID,
+					ID:        existing.ID,
 					Value:     value,
-					UpdateID:  rec.ID,
+					UpdateID:  existing.ID,
 					Coalesced: true,
 					Source:    "user_prompt",
 				}, true
+			}
+			if !opts.promote {
+				return CapturedItem{}, false
 			}
 			rec, err := e.store.Upsert(ctx, kind, targetID, props)
 			if err != nil {
@@ -589,7 +604,9 @@ func (e *Extractor) persistSignalOpts(
 					Source:    "user_prompt",
 				}, true
 			}
-			e.wire(ctx, existing.Ref(), paneID, taskID)
+			if !e.wire(ctx, existing.Ref(), paneID, taskID) {
+				return CapturedItem{}, false
+			}
 			return CapturedItem{
 				Ref:       existing.Ref(),
 				Kind:      kind,

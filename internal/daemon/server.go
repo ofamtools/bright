@@ -66,7 +66,9 @@ func NewServer(st *store.Store, sockPath string) *Server {
 	m.SetPaneIDSource(st.NewPaneID)
 	pipe := pipeline.NewEngine(st, m, nil)
 	sched := scheduler.NewEngine(st, nil)
+	sigs := signals.NewExtractor(st)
 	disp := dispatch.New(st, cat, m, pipe)
+	disp.SetSignals(sigs)
 	disp.SetScheduler(sched)
 	sched.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
 		return disp.Execute(ctx, actionID, args)
@@ -82,7 +84,7 @@ func NewServer(st *store.Store, sockPath string) *Server {
 		mux:         m,
 		pipeline:    pipe,
 		scheduler:   sched,
-		signals:     signals.NewExtractor(st),
+		signals:     sigs,
 		dispatcher:  disp,
 		subs:        make(map[chan pushEvent]struct{}),
 		appSubs:     make(map[chan []keymap.Key]struct{}),

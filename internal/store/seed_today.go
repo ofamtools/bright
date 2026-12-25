@@ -35,5 +35,6 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, gitSettings())
 	maps.Copy(all, noiseFreeSettings())
 	maps.Copy(all, messageSettings())
+	maps.Copy(all, artifactSettings())
 	return all
 }

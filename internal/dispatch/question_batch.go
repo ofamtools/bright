@@ -213,6 +213,7 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 			if err != nil {
 				return Result{}, err
 			}
+			d.scanUserPrompt(ctx, cmp.Or(patched.StringProp("paneId"), paneID), cmp.Or(patched.StringProp("taskId"), taskID), strings.TrimSpace(ans))
 			updatedQs = append(updatedQs, patched)
 			answeredIDs = append(answeredIDs, patched.ID)
 		} else {

@@ -169,6 +169,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				return Result{}, true, fmt.Errorf("record feed turn for %s: %w", paneRec.ID, err)
 			}
 			d.applyInheritedProjects(ctx, turnRec, projIDs, paneRec.Ref())
+			d.scanUserPrompt(ctx, paneRec.ID, taskID, prompt)
 		}
 		warnings := d.paneSoftWarnings(ctx, paneRec, skipLaneWarn)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Data: paneRec, Warnings: warnings}, true, nil
@@ -269,6 +270,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			domain.Ref{Kind: "pane", ID: id},
 			domain.Ref{Kind: "task", ID: paneRec.StringProp("taskId")},
 		)
+		d.scanUserPrompt(ctx, id, paneRec.StringProp("taskId"), text)
 		AutoTagAndSummarizeOutgoing(ctx, d.store, turnRec.ID, paneRec.StringProp("taskId"), id)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Sent prompt to %s", id), Data: turnRec}, true, nil
 
@@ -420,6 +422,9 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		_, _ = d.store.Relate(ctx, replyRec.Ref(), "replies_to", orig.Ref(), nil)
 		d.applyInheritedProjects(ctx, replyRec, nil, orig.Ref(), domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "task", ID: orig.StringProp("taskId")})
+		if !spawnedNew {
+			d.scanUserPrompt(ctx, paneID, orig.StringProp("taskId"), text)
+		}
 		AutoTagAndSummarizeOutgoing(ctx, d.store, replyRec.ID, orig.StringProp("taskId"), paneID)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s -> %s", id, replyRec.ID), Data: replyRec}, true, nil
 

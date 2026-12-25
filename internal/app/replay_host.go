@@ -192,6 +192,23 @@ func (a *App) handleReplaySubmit(e page.ReplaySubmit) {
 		a.setStatus("Replay submit failed: "+err.Error(), true)
 		return
 	}
+	taskID := ""
+	if a.store != nil {
+		if pRec, gerr := a.store.Get(context.Background(), domain.Ref{Kind: "pane", ID: e.Pane}); gerr == nil {
+			taskID = strings.TrimSpace(pRec.StringProp("taskId"))
+		}
+	}
+	if taskID == "" {
+		if pRec, ok := a.savedPaneByID(e.Pane); ok {
+			taskID = strings.TrimSpace(pRec.StringProp("taskId"))
+		}
+	}
+	if taskID == "" {
+		if info, ok := a.mux.Get(e.Pane); ok {
+			taskID = strings.TrimSpace(info.TaskID)
+		}
+	}
+	a.scanUserPromptText(e.Pane, taskID, cmp.Or(strings.TrimSpace(e.Text), strings.TrimSpace(body)))
 	a.setStatus(fmt.Sprintf("Submitted step %d -> %s", e.StepIdx+1, e.Pane), false)
 }
 

@@ -68,15 +68,17 @@ var (
 	reAgentAsk = regexp.MustCompile(`(?i)(?:should i|would you like|which (?:option|approach|one)|do you want|please confirm|can i proceed|shall i|ready to proceed|approve\?|allow\?|\[y/n\]|\(y/n\))`)
 	reUserAsk  = regexp.MustCompile(`(?i)^(?:❯|›|you:|user:|owner:|q:)\s+(.+\?)$`)
 
-	reEmailToken   = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
-	rePathToken    = regexp.MustCompile(`(?:^|[\s(\[{"'\x60,;:=])((?:~/|/|\.\.?/|[A-Za-z0-9._-]+/)[A-Za-z0-9._/@+\-]+(?::\d+(?::\d+)?)?)`)
-	reBareFileTok  = regexp.MustCompile(`(?:^|[\s(\[{"'\x60,;:=])([A-Za-z0-9_.\-]+(?::\d+(?::\d+)?)?)`)
-	reLineSuffix   = regexp.MustCompile(`^(.+?):(\d+(?::\d+)?)$`)
-	reVersionLike  = regexp.MustCompile(`(?i)^v?\d+(?:\.\d+)+$`)
-	reIPv4Like     = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3}){3}$`)
-	reShellPrompt  = regexp.MustCompile(`^(?:[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+[:\s][^\s]*\s*[$%#❯›>]|[\w.~/-]+\s*[$%❯›>]|(?:➜|❯|›|\$|%|>)\s*)$`)
-	reSpinnerLine  = regexp.MustCompile(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏◐◓◑◒✻✽✶✳✢·•]\s*(?:[A-Za-z]+ing|Brewed|Thought|Worked|Churned|Baked|Cooked|Pondered|Waiting|Running|Loading)[^a-zA-Z0-9]*.*$`)
-	reProgressLine = regexp.MustCompile(`^(?:\[[=\->#\s]{3,}\]|[▓▒░█▉▊▋▌▍▎▏]{3,})\s*\d*%?$`)
+	reEmailToken       = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
+	reQuotedDoublePath = regexp.MustCompile(`(?:^|[\s(\[{,;:=@])"((?:~/|/|\.\.?/|[A-Za-z0-9._-]+/)[^"\r\n\t]+?)"`)
+	reQuotedSinglePath = regexp.MustCompile(`(?:^|[\s(\[{,;:=@])'((?:~/|/|\.\.?/|[A-Za-z0-9._-]+/)[^'\r\n\t]+?)'`)
+	rePathToken        = regexp.MustCompile(`(?:^|[\s(\[{"'\x60,;:=])@?((?:~/|/|\.\.?/|[A-Za-z0-9._-]+/)[A-Za-z0-9._/@+\-]+(?::\d+(?::\d+)?)?)`)
+	reBareFileTok      = regexp.MustCompile(`(?:^|[\s(\[{"'\x60,;:=])@?([A-Za-z0-9_.\-]+(?::\d+(?::\d+)?)?)`)
+	reLineSuffix       = regexp.MustCompile(`^(.+?):(\d+(?::\d+)?)$`)
+	reVersionLike      = regexp.MustCompile(`(?i)^v?\d+(?:\.\d+)+$`)
+	reIPv4Like         = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3}){3}$`)
+	reShellPrompt      = regexp.MustCompile(`^(?:[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+[:\s][^\s]*\s*[$%#❯›>]|[\w.~/-]+\s*[$%❯›>]|(?:➜|❯|›|\$|%|>)\s*)$`)
+	reSpinnerLine      = regexp.MustCompile(`^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏◐◓◑◒✻✽✶✳✢·•]\s*(?:[A-Za-z]+ing|Brewed|Thought|Worked|Churned|Baked|Cooked|Pondered|Waiting|Running|Loading)[^a-zA-Z0-9]*.*$`)
+	reProgressLine     = regexp.MustCompile(`^(?:\[[=\->#\s]{3,}\]|[▓▒░█▉▊▋▌▍▎▏]{3,})\s*\d*%?$`)
 )
 
 // recognizedFileExts lists code, doc, config, and media extensions eligible for
@@ -496,6 +498,33 @@ func ExtractDocuments(text string) []ExtractedDoc {
 	// URL paths, code identifiers, and emails are never mis-parsed as files.
 	prose := maskNonFileSpans(clean)
 
+	// 2.5. Quoted file paths (supporting spaces, e.g. "/Users/me/My Notes/spec.md" or '~/My Docs/plan.md').
+	// Mask matched quoted path spans before scanning unquoted tokens so trailing segments
+	// after spaces (like Notes/spec.md) are never emitted as duplicate bogus paths.
+	proseBuf := []byte(prose)
+	for _, reQ := range []*regexp.Regexp{reQuotedDoublePath, reQuotedSinglePath} {
+		for _, m := range reQ.FindAllStringSubmatchIndex(prose, -1) {
+			tokStart, tokEnd := m[2], m[3]
+			raw := prose[tokStart:tokEnd]
+			pathPart, loc, ok := parseQuotedFilePath(raw)
+			if !ok {
+				continue
+			}
+			addDoc(pathPart, loc, "")
+			qStart, qEnd := tokStart-1, tokEnd+1
+			if qStart < 0 {
+				qStart = 0
+			}
+			if qEnd > len(proseBuf) {
+				qEnd = len(proseBuf)
+			}
+			for i := qStart; i < qEnd; i++ {
+				proseBuf[i] = ' '
+			}
+		}
+	}
+	prose = string(proseBuf)
+
 	// 3. Paths with slashes: /Users/..., ~/..., ./..., ../..., internal/foo/bar.go[:line[:col]]
 	for _, m := range rePathToken.FindAllStringSubmatchIndex(prose, -1) {
 		tokStart, tokEnd := m[2], m[3]
@@ -519,7 +548,7 @@ func ExtractDocuments(text string) []ExtractedDoc {
 		if tokEnd < len(bareProse) && bareProse[tokEnd] == '(' {
 			continue // function/method call like foo.go()
 		}
-		if tokStart > 0 && (bareProse[tokStart-1] == '@' || bareProse[tokStart-1] == '/') {
+		if tokStart > 0 && bareProse[tokStart-1] == '/' {
 			continue
 		}
 		tok := cleanTrailingPathPunct(bareProse[tokStart:tokEnd])
@@ -621,6 +650,20 @@ func normalizeFilePath(p string) string {
 		return ""
 	}
 	return p
+}
+
+func parseQuotedFilePath(raw string) (string, string, bool) {
+	if raw == "" || strings.TrimSpace(raw) != raw {
+		return "", "", false
+	}
+	if strings.Contains(raw, "://") || strings.ContainsAny(raw, ",;?!*<>|\r\n\t") {
+		return "", "", false
+	}
+	pathPart, loc := splitLineCol(raw)
+	if !isValidFilePath(pathPart) {
+		return "", "", false
+	}
+	return pathPart, loc, true
 }
 
 func isValidFilePath(p string) bool {

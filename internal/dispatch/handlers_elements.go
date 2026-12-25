@@ -393,6 +393,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
+		d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), ans)
 		// If the question came from a live agent pane, forward the answer right into its PTY!
 		if pid := rec.StringProp("paneId"); pid != "" && d.mux != nil {
 			if pInfo, ok := d.mux.Get(pid); ok && pInfo.Alive {
@@ -461,6 +462,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			if err != nil {
 				return Result{}, true, err
 			}
+			d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), p.answer)
 			updated = append(updated, rec)
 			if pid := rec.StringProp("paneId"); pid != "" {
 				if _, seen := byPane[pid]; !seen {

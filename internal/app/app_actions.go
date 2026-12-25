@@ -677,7 +677,6 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		a.setStatus(err.Error(), true)
 		return err
 	}
-	a.scanSubmittedPrompt(actionID, args, res)
 	if actionID == "record.delete" || actionID == "pane.stop" {
 		if id, ok := args["id"].(string); ok && id == a.composer.Target() {
 			a.composer.SetTarget("")
@@ -723,55 +722,4 @@ func (a *App) scanUserPromptText(paneID, taskID, text string) {
 		return
 	}
 	a.signals.ScanUserPrompt(context.Background(), strings.TrimSpace(paneID), strings.TrimSpace(taskID), text)
-}
-
-func (a *App) scanSubmittedPrompt(actionID string, args map[string]any, res dispatch.Result) {
-	if a.signals == nil {
-		return
-	}
-	switch actionID {
-	case "task.send_prompt":
-		text := domain.FormatValue(args["text"])
-		taskID := domain.FormatValue(args["id"])
-		paneID := domain.FormatValue(args["paneId"])
-		if data, ok := res.Data.(map[string]any); ok {
-			if pid := domain.FormatValue(data["paneId"]); pid != "" {
-				paneID = pid
-			}
-			if tid := domain.FormatValue(data["taskId"]); tid != "" {
-				taskID = tid
-			}
-		}
-		a.scanUserPromptText(paneID, taskID, text)
-	case "pane.send":
-		text := domain.FormatValue(args["text"])
-		paneID := domain.FormatValue(args["id"])
-		taskID := ""
-		if tr, ok := res.Data.(domain.Record); ok {
-			if pid := tr.StringProp("paneId"); pid != "" {
-				paneID = pid
-			}
-			taskID = tr.StringProp("taskId")
-		}
-		a.scanUserPromptText(paneID, taskID, text)
-	case "turn.reply":
-		text := domain.FormatValue(args["text"])
-		paneID, taskID := "", ""
-		if tr, ok := res.Data.(domain.Record); ok {
-			paneID = tr.StringProp("paneId")
-			taskID = tr.StringProp("taskId")
-		}
-		a.scanUserPromptText(paneID, taskID, text)
-	case "pane.spawn":
-		text := domain.FormatValue(args["prompt"])
-		paneID := ""
-		taskID := domain.FormatValue(args["taskId"])
-		if pr, ok := res.Data.(domain.Record); ok && pr.Kind == "pane" {
-			paneID = pr.ID
-			if taskID == "" {
-				taskID = pr.StringProp("taskId")
-			}
-		}
-		a.scanUserPromptText(paneID, taskID, text)
-	}
 }

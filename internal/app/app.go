@@ -119,14 +119,19 @@ func New(opts Options) *App {
 		remoteKeyCh: make(chan []keymap.Key, 64),
 	}
 	a.summarizer = newSummaryDebouncer(a.writeAutoTurnSummary)
-	a.dispatcher.SetUIHandler(a.handleUIAction)
-	a.dispatcher.SetOwner(a.queue.byUser)
-	a.dispatcher.SetFocusProvider(func() any {
-		if rec, ok := a.focusedRecord(); ok {
-			return rec
+	if a.dispatcher != nil {
+		if a.signals != nil {
+			a.dispatcher.SetSignals(a.signals)
 		}
-		return nil
-	})
+		a.dispatcher.SetUIHandler(a.handleUIAction)
+		a.dispatcher.SetOwner(a.queue.byUser)
+		a.dispatcher.SetFocusProvider(func() any {
+			if rec, ok := a.focusedRecord(); ok {
+				return rec
+			}
+			return nil
+		})
+	}
 	if a.mux != nil {
 		a.mux.SetDirtyCallback(func(paneID string) {
 			if paneID == "__store__" {

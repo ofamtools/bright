@@ -146,9 +146,11 @@ func (h *uiHarness) focus(kind, id string) {
 		}
 	}
 	h.a.refreshCacheIfNeeded()
-	for i, r := range newPageSnapshot(h.a).Find(kind, "") {
-		if r.ID == id {
-			h.a.tellShown(page.Select{Index: i})
+	n := len(newPageSnapshot(h.a).Find(kind, ""))
+	for i := range n {
+		h.a.tellShown(page.Select{Index: i})
+		if rec, ok := h.a.focusedRecord(); ok && rec.Kind == kind && rec.ID == id {
+			return
 		}
 	}
 	if rec, ok := h.a.focusedRecord(); !ok || rec.Kind != kind || rec.ID != id {

@@ -839,6 +839,7 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 			return Result{}, err
 		}
 		d.applyInheritedProjects(ctx, turn, nil, task.Ref(), domain.Ref{Kind: "pane", ID: paneID})
+		d.scanUserPrompt(ctx, paneID, id, text)
 		AutoTagAndSummarizeOutgoing(ctx, d.store, turn.ID, id, paneID)
 		data["turnId"] = turn.ID
 		message = fmt.Sprintf("Sent prompt to %s for %s", title, task.Title())

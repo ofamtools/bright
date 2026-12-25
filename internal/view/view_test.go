@@ -18,6 +18,7 @@ type fake struct {
 	views, tasks, lanes []domain.Record
 	schemas             []domain.NounSchema
 	links               []Link
+	graph               page.Graph
 	viewReads           *int
 }
 
@@ -44,7 +45,7 @@ func (f fake) Schemas() []domain.NounSchema            { return f.schemas }
 func (f fake) Style(string) (string, string)           { return "◆", "cyan" }
 func (f fake) Label(ref domain.Ref) string             { return ref.ID }
 func (f fake) Projects(domain.Ref) []domain.Record     { return nil }
-func (f fake) Graph(domain.Ref, int) page.Graph        { return page.Graph{} }
+func (f fake) Graph(domain.Ref, int) page.Graph        { return f.graph }
 func (f fake) Flag(_ string, fallback bool) bool       { return fallback }
 func (f fake) Links(domain.Record) []Link              { return f.links }
 
@@ -252,5 +253,58 @@ func TestChooseFallbackDotsAndLanes(t *testing.T) {
 	}
 	if c := scr.CellAt(3, 0); c.Rune == '▪' || c.Rune == '▫' {
 		t.Errorf("depth-2 lane should be omitted, got cell 3 = %q", c.Rune)
+	}
+}
+
+func TestLinkedSortsPinnedThenStarredPreservingRecency(t *testing.T) {
+	root := domain.Record{Kind: "project", ID: "proj-1", Props: map[string]any{"title": "Project"}}
+	mkRec := func(kind, id string, pinned, starred bool) domain.Record {
+		return domain.Record{Kind: kind, ID: id, Props: map[string]any{
+			"title":   id,
+			"pinned":  pinned,
+			"starred": starred,
+		}}
+	}
+	// Graph direct neighbors arrive in recency order (newest first) within each kind.
+	src := fake{
+		schemas: []domain.NounSchema{
+			{Kind: "document", Plural: "documents"},
+			{Kind: "link", Plural: "links"},
+		},
+		graph: page.Graph{
+			Root: root,
+			Direct: []page.Neighbor{
+				{Record: mkRec("document", "d-plain-new", false, false), Direction: "in", Edge: "in_project"},
+				{Record: mkRec("document", "d-star-new", false, true), Direction: "in", Edge: "in_project"},
+				{Record: mkRec("document", "d-pin-new", true, true), Direction: "in", Edge: "in_project"},
+				{Record: mkRec("document", "d-plain-old", false, false), Direction: "in", Edge: "in_project"},
+				{Record: mkRec("document", "d-star-old", false, true), Direction: "in", Edge: "in_project"},
+				{Record: mkRec("document", "d-pin-old", true, false), Direction: "in", Edge: "in_project"},
+				{Record: mkRec("link", "l-plain", false, false), Direction: "in", Edge: "in_project"},
+				{Record: mkRec("link", "l-pin", true, true), Direction: "in", Edge: "in_project"},
+			},
+		},
+	}
+
+	b := For(src, root, "show", "record.details", domain.Facts{})
+	if b.Problem() != "" {
+		t.Fatalf("record.details problem: %s", b.Problem())
+	}
+	var docIDs, linkIDs []string
+	for _, sp := range b.Spots() {
+		switch sp.Opens().Kind {
+		case "document":
+			docIDs = append(docIDs, sp.Opens().ID)
+		case "link":
+			linkIDs = append(linkIDs, sp.Opens().ID)
+		}
+	}
+	wantDocs := []string{"d-pin-new", "d-pin-old", "d-star-new", "d-star-old", "d-plain-new", "d-plain-old"}
+	if !slices.Equal(docIDs, wantDocs) {
+		t.Fatalf("linked documents = %v, want %v", docIDs, wantDocs)
+	}
+	wantLinks := []string{"l-pin", "l-plain"}
+	if !slices.Equal(linkIDs, wantLinks) {
+		t.Fatalf("linked links = %v, want %v", linkIDs, wantLinks)
 	}
 }
