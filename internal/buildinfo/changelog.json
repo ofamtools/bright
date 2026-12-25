@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.74",
+    "date": "2026-12-25",
+    "summary": "New [[Tasks]] page: a full-width list with a [[Task Drawer]]",
+    "changes": [
+      "One line per task with its [[Project]] color, subtask progress and done count; an orange NO PROJECT badge marks unassigned tasks",
+      "`Enter` opens the [[Task Drawer]], `esc` closes it, `-` and `+` change its width; `i` or `A` edits the title",
+      "Set `ui.tasks_layout` to `split` for the old two-column page"
+    ]
+  },
+  {
     "version": "v0.3.73",
     "date": "2026-12-25",
     "summary": "Auto-assign [[Today Mode]] on every task create & keep [[Enter]] rows visible",
