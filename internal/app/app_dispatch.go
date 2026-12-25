@@ -15,6 +15,8 @@ import (
 
 func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Result, bool, error) {
 	switch actionID {
+	case "ui.message.review":
+		return a.reviewMessages(domain.FormatValue(args["paneId"]))
 	case "dot.next", "dot.prev":
 		if a.dotStyle() == domain.DotStyleOff {
 			return dispatch.Result{Message: "Dots hidden · g D to change style"}, true, nil

@@ -73,6 +73,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	// 3b. Resolve single terminal size owner per paneID, blit clipped VT frames,
 	// and draw visible-only locked overlays over secondary viewports.
 	a.renderTermViewports(pal)
+	a.drawMessageNotice(sw, pal)
 
 	// 4. Bottom Contextual Key-Hint & Status Bar (row sh-1)
 	a.drawBottomBar(sw, sh-1, pal, facts)
@@ -195,6 +196,14 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 			if rx > x {
 				a.screen.DrawBadge(rx, 0, rx+pw, pLabel, pal.Bg, pBG, true)
 			}
+		}
+	}
+	if label := a.messageBadge(); label != "" {
+		w := runewidth.StringWidth(label) + 2
+		rx -= w + 1
+		if rx > x {
+			a.screen.DrawBadge(rx, 0, rx+w, label, pal.Bg, a.paneQueueAccent(pal), true)
+			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: w, H: 1}, Scope: "shell", Kind: "badge", ID: "messages"})
 		}
 	}
 	if openQ := a.openAgentQuestionCount(); openQ > 0 {

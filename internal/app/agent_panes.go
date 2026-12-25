@@ -74,7 +74,7 @@ func (a *App) workspace(taskID string) []page.Pane {
 	var out []page.Pane
 	for _, p := range a.workspacePanes(taskID) {
 		off, history := a.paneScroll(p.ID)
-		out = append(out, page.Pane{Record: a.livePaneRecord(p), Task: p.TaskID, Scrolled: off, History: history})
+		out = append(out, page.Pane{Record: a.livePaneRecord(p), Task: p.TaskID, Scrolled: off, History: history, Waiting: a.paneWaiting(p.ID)})
 	}
 	return out
 }
@@ -182,7 +182,7 @@ func (a *App) drawPageTerminal(t page.Terminal, pal render.Palette) {
 	a.registerTermViewport(termViewport{
 		paneID:  t.Pane,
 		rect:    t.Area,
-		bg:      pal.Bg,
+		bg:      a.queueBg(t.Pane, pal),
 		focused: focused,
 		live:    focused && a.ui.majorMode == "terminal" && (attached == "" || attached == t.Pane),
 		label:   "pane",

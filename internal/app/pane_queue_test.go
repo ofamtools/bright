@@ -1,0 +1,238 @@
+package app
+
+import (
+	"io"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/keymap"
+	"bright/internal/mux"
+	"bright/internal/page/agents"
+	"bright/internal/store"
+)
+
+type queueRig struct {
+	t     *testing.T
+	a     *App
+	st    *store.Store
+	panes *mux.Multiplexer
+	agent *dispatch.Dispatcher // as an agent's command line has it
+}
+
+func newQueueRig(t *testing.T) *queueRig {
+	t.Helper()
+	t.Setenv("BRIGHT_PANE_ID", "")
+	st, err := store.Open(filepath.Join(t.TempDir(), "b.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := store.SeedDefaults(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	panes, cat := mux.New(nil), catalog.NewDefault()
+	t.Cleanup(panes.StopAll)
+	for _, title := range []string{"Worker", "Other"} {
+		if _, err := panes.Spawn(mux.SpawnOptions{ID: strings.ToLower(title), Title: title, Harness: "shell", Command: "cat"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := dispatch.New(st, cat, panes, nil)
+	r := &queueRig{t: t, st: st, panes: panes, agent: dispatch.New(st, cat, panes, nil)}
+	r.a = New(Options{Store: st, Catalog: cat, Mux: panes, Dispatcher: d})
+	t.Cleanup(d.StartCourier(panes).Stop)
+	r.a.SetSize(120, 36)
+	r.a.switchPage(pageAgents)
+	r.screen()
+	return r
+}
+
+func (r *queueRig) keys(names ...string) {
+	for _, name := range names {
+		k := keymap.Key{Name: name}
+		if len(name) == 1 {
+			k.Rune, k.Raw = rune(name[0]), []byte(name)
+		}
+		r.a.HandleKeyForTest(k)
+	}
+}
+
+func (r *queueRig) attach() {
+	r.a.tell(pageAgents, agents.Jump("worker"))
+	r.a.attachLivePane("worker")
+	r.a.settlePaneQueue()
+}
+
+func (r *queueRig) screen() string {
+	r.t.Helper()
+	if _, _, err := r.a.RenderFrame(io.Discard); err != nil {
+		r.t.Fatal(err)
+	}
+	w, h := r.a.screen.Size()
+	var b strings.Builder
+	for y := range h {
+		for x := range w {
+			if c := r.a.screen.CellAt(x, y); c.Width > 0 {
+				b.WriteRune(max(c.Rune, ' '))
+			}
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
+}
+
+func (r *queueRig) sendAsAgent(text string) string {
+	r.t.Helper()
+	res, err := r.agent.Execute(r.t.Context(), "pane.send", map[string]any{"id": "worker", "text": text})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return res.Data.(domain.Record).ID
+}
+
+func (r *queueRig) state(id, want string) {
+	r.t.Helper()
+	got := ""
+	for range 60 {
+		rec, err := r.st.Get(r.t.Context(), domain.Ref{Kind: "message", ID: id})
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		if got = rec.StringProp("state"); got == want {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	r.t.Fatalf("message is %s, want %s", got, want)
+}
+
+func (r *queueRig) asks(want bool) {
+	r.t.Helper()
+	if got := r.a.ui.currentOverlay() == overlayMessages; got != want {
+		r.t.Fatalf("asks = %v, want %v:\n%s", got, want, r.screen())
+	}
+}
+
+func (r *queueRig) ready() { time.Sleep(550 * time.Millisecond) } // sending is off at first
+
+func TestLeavingAPaneAsksAboutItsMessages(t *testing.T) {
+	r := newQueueRig(t)
+	r.attach()
+	r.keys("h", "a", "l", "f")
+	id := r.sendAsAgent("Ready to release, may I go?")
+	if got := r.screen(); !strings.Contains(got, "✉ 1 waiting") || !strings.Contains(got, "✉ from Command line: “Ready") {
+		t.Fatalf("the pane shows no message:\n%s", got)
+	}
+	r.asks(false)
+
+	r.keys("ctrl+a", "d")
+	r.asks(true)
+	if got := r.screen(); !strings.Contains(got, "1 message is waiting for Worker") || !strings.Contains(got, "Your unsent text stays: “half”") {
+		t.Fatalf("the question:\n%s", got)
+	}
+	r.ready()
+	r.keys("enter")
+	r.asks(true)
+	r.keys("esc", "esc") // from the text, and then wait
+	r.asks(false)
+	r.state(id, domain.MessageWaiting)
+	r.a.switchPage(pageFeed)
+	r.keys("j", "j")
+	r.asks(false) // not in a loop
+
+	r.a.switchPage(pageAgents)
+	r.attach()
+	r.keys("ctrl+a", "d")
+	r.asks(true)
+	r.ready()
+	r.keys("s")
+	r.asks(false)
+	time.Sleep(600 * time.Millisecond)
+	r.state(id, domain.MessageApproved)
+	if text, _ := r.panes.SnapshotText("worker"); strings.Contains(text, "Ready") {
+		t.Fatalf("mixed with the unsent text:\n%s", text)
+	}
+	if err := r.panes.Write("worker", []byte("\r")); err != nil {
+		t.Fatal(err)
+	}
+	r.state(id, domain.MessageSent)
+}
+
+func TestMovingToAnotherTerminalAsksAndReturnsThere(t *testing.T) {
+	r := newQueueRig(t)
+	r.attach()
+	first, second := r.sendAsAgent("one"), r.sendAsAgent("two")
+	r.a.attachLivePane("other")
+	r.a.refreshCacheIfNeeded()
+	r.a.settlePaneQueue()
+	r.asks(true)
+	r.keys("space", "j", "x") // the second one is dropped
+	r.state(second, domain.MessageDropped)
+	r.keys("w")
+	if id, on := r.a.ui.attachedTerminal(); id != "other" || !on {
+		t.Fatalf("the keys go to %q (%v), not to the terminal the user went to", id, on)
+	}
+	r.state(first, domain.MessageWaiting)
+}
+
+func TestInjectedKeysCannotGiveTheOkay(t *testing.T) {
+	r := newQueueRig(t)
+	id := r.sendAsAgent("let me in")
+	r.a.refreshCacheIfNeeded()
+	if _, _, err := r.a.reviewMessages("worker"); err != nil {
+		t.Fatal(err)
+	}
+	r.ready()
+	r.a.handleRemoteKey(keymap.Key{Name: "s", Rune: 's'})
+	r.asks(false)
+	r.state(id, domain.MessageWaiting)
+}
+
+func TestNewMessageElsewhereIsOnlyANotice(t *testing.T) {
+	r := newQueueRig(t)
+	r.a.switchPage(pageFeed)
+	r.screen()
+	r.sendAsAgent("psst")
+	got := r.screen()
+	if !strings.Contains(got, "Command line → Worker") || !strings.Contains(got, " ✉ 1 ") {
+		t.Fatalf("no notice:\n%s", got)
+	}
+	r.asks(false)
+}
+
+func TestLetThroughEndsWhenTheUserIsBack(t *testing.T) {
+	r := newQueueRig(t)
+	r.keys("j")
+	if !r.a.messageAction("message.let_through", nil) || !r.a.lettingThrough() {
+		t.Fatal("it is not on")
+	}
+	r.a.noteUserKey(time.Now().Add(time.Minute))
+	if !r.a.lettingThrough() {
+		t.Fatal("it went off while the user was still there")
+	}
+	r.a.noteUserKey(time.Now().Add(awayTime + 2*time.Minute))
+	if r.a.lettingThrough() {
+		t.Fatal("it is still on after the user came back")
+	}
+}
+
+func TestQueueThemeSetting(t *testing.T) {
+	r := newQueueRig(t)
+	r.sendAsAgent("hi")
+	r.screen()
+	pal := r.a.ui.currentPalette()
+	if own, ok := r.a.queuePalette(pal); !ok || r.a.queueBg("worker", pal) != own.Bg || own.Bg == pal.Bg {
+		t.Fatal("the theme does not change the pane")
+	}
+	if _, err := r.st.SetProperty(t.Context(), domain.Ref{Kind: "setting", ID: domain.PaneQueueThemeSetting}, "value", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.screen(); r.a.queueBg("worker", pal) != pal.Bg || !strings.Contains(got, "✉ 1 waiting") {
+		t.Fatalf("without a theme only the count stays:\n%s", got)
+	}
+}

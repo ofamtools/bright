@@ -58,6 +58,7 @@ type App struct {
 	copyMode    *copyModeState
 	terms       *termViewportState
 	replay      *replayHost
+	queue       *paneQueue
 	summarizer  *summaryDebouncer
 	localWebSrv *web.Server
 	demo        bool
@@ -112,12 +113,14 @@ func New(opts Options) *App {
 		mouse:       newMouseState(),
 		terms:       newTermViewportState(),
 		replay:      newReplayHost(),
+		queue:       newPaneQueue(),
 		demo:        opts.Demo,
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),
 	}
 	a.summarizer = newSummaryDebouncer(a.writeAutoTurnSummary)
 	a.dispatcher.SetUIHandler(a.handleUIAction)
+	a.dispatcher.SetOwner(a.queue.byUser)
 	a.dispatcher.SetFocusProvider(func() any {
 		if rec, ok := a.focusedRecord(); ok {
 			return rec
@@ -340,7 +343,7 @@ func (a *App) Run(ctx context.Context) error {
 			needsRender = false
 		case keys := <-a.remoteKeyCh:
 			for _, k := range keys {
-				a.handleKey(k)
+				a.handleRemoteKey(k)
 				if a.quit.Load() {
 					if exePath, ok := a.ReloadExecPath(); ok {
 						return &ErrReloadExec{ExePath: exePath}
@@ -355,7 +358,7 @@ func (a *App) Run(ctx context.Context) error {
 		case <-frameTick.C:
 			now := time.Now()
 			moved := a.reply.Tick(now)
-			if a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
+			if a.tickPaneQueue(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}

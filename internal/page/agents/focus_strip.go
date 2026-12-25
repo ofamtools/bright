@@ -139,7 +139,7 @@ func buildFocusStripItems(panes []page.Pane, maxNameW int, pal render.Palette) [
 		glyphW := max(1, runewidth.StringWidth(glyph))
 		name := paneDisplayName(pane)
 		shortName := render.Truncate(name, maxNameW)
-		label := fmt.Sprintf("%d:%s", i+1, shortName)
+		label := fmt.Sprintf("%d:%s%s", i+1, domain.WaitingMark(pane.Record), shortName)
 		labelW := runewidth.StringWidth(label)
 		normStatus := strings.ToLower(status)
 		attention := normStatus == "needs_input" || normStatus == "failed" || normStatus == "error" || normStatus == "blocked"

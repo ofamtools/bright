@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"bright/internal/keymap"
 	"bright/internal/mux"
@@ -15,6 +16,8 @@ import (
 
 func (a *App) handleKey(k keymap.Key) {
 	a.refreshCacheIfNeeded()
+	a.noteUserKey(time.Now())
+	defer a.settlePaneQueue()
 	a.settleReply()
 	if a.handleSandboxKey(k) {
 		return

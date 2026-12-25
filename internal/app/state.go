@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -66,6 +67,7 @@ const (
 	overlayTasks    overlayKind = "tasks"
 	overlayFiles    overlayKind = "files"
 	overlayCopyMode overlayKind = "copy_mode"
+	overlayMessages overlayKind = "messages"
 )
 
 type navEntry struct {
@@ -222,6 +224,37 @@ func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
 func (c *dataCache) projectMembers(id string) map[domain.Ref]bool {
 	return c.projectSet[id]
 }
+
+// settingValue is like settingString, but an empty value is a choice of the user.
+func (c *dataCache) settingValue(id, missing string) string {
+	for _, s := range c.settings {
+		if s.ID == id {
+			return strings.TrimSpace(s.StringProp("value"))
+		}
+	}
+	return missing
+}
+
+func (c *dataCache) theme(id string) (domain.Record, bool) {
+	i := slices.IndexFunc(c.themes, func(rec domain.Record) bool { return rec.ID == id })
+	if i < 0 {
+		return domain.Record{}, false
+	}
+	return c.themes[i], true
+}
+
+func (c *dataCache) loadedEpoch() int64 { return c.epoch }
+
+func (c *dataCache) records(kind string, keep func(domain.Record) bool) []domain.Record {
+	var out []domain.Record
+	for ref, rec := range c.dotRecords {
+		if ref.Kind == kind && keep(rec) {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
 func (c *dataCache) settingString(id, fallback string) string {
 	for _, s := range c.settings {
 		if s.ID == id {
@@ -284,6 +317,12 @@ func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
 }
 func (u *uiState) settingString(id, fallback string) string {
 	return u.cache.settingString(id, fallback)
+}
+func (u *uiState) settingValue(id, missing string) string { return u.cache.settingValue(id, missing) }
+func (u *uiState) theme(id string) (domain.Record, bool)  { return u.cache.theme(id) }
+func (u *uiState) cacheEpoch() int64                      { return u.cache.loadedEpoch() }
+func (u *uiState) cachedRecords(kind string, keep func(domain.Record) bool) []domain.Record {
+	return u.cache.records(kind, keep)
 }
 func (u *uiState) attachedTerminal() (string, bool) {
 	return u.activeTermPaneID, u.majorMode == "terminal"

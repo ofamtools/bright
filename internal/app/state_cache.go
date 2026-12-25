@@ -424,6 +424,10 @@ func (a *App) inspectorRecord() (domain.Record, bool, bool) {
 func (a *App) livePaneRecord(p mux.PaneInfo) domain.Record {
 	p = a.enrichPaneInfo(p)
 	live := paneToRecord(p)
+	waiting := len(a.paneMessages(p.ID))
+	if waiting > 0 {
+		live.Props["waitingMessages"] = waiting
+	}
 	saved, ok := a.savedPaneByID(p.ID)
 	if !ok {
 		return live
@@ -434,6 +438,9 @@ func (a *App) livePaneRecord(p mux.PaneInfo) domain.Record {
 	}
 	for _, k := range []string{"runStatus", "alive", "cols", "rows"} {
 		merged.Props[k] = live.Props[k]
+	}
+	if waiting > 0 {
+		merged.Props["waitingMessages"] = waiting
 	}
 	if strings.TrimSpace(merged.StringProp("title")) == "" {
 		merged.Props["title"] = p.Title

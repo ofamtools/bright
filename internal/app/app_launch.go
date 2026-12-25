@@ -277,7 +277,7 @@ func (a *App) openTargetPickerForFeed() {
 			ID:     p.ID,
 			Label:  p.Title,
 			Badge:  p.Status,
-			Detail: a.taskTitleByID(p.TaskID),
+			Detail: a.waitingMark(p.ID) + a.taskTitleByID(p.TaskID),
 			Color:  p.Status,
 		})
 	}

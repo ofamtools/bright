@@ -242,14 +242,19 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 		border, headerBG = pal.Focus, pal.FocusBg
 	}
 
-	if useProjColors && focused {
-		c.Screen.DrawHeavyBox(r, border, pal.Bg, true)
-	} else {
-		c.Screen.DrawBox(r, border, pal.Bg, true)
+	bodyBG := pal.Bg
+	if pane.Waiting.Themed {
+		border, bodyBG = pane.Waiting.Mark, pane.Waiting.Bg
 	}
+	if useProjColors && focused {
+		c.Screen.DrawHeavyBox(r, border, bodyBG, true)
+	} else {
+		c.Screen.DrawBox(r, border, bodyBG, true)
+	}
+	drawWaiting(c, r, pane.Waiting, s)
 	if focused {
 		for y := r.Y + 1; y < r.Y+r.H-1; y++ {
-			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: barFG, BG: pal.Bg, Width: 1})
+			c.Screen.SetCell(r.X, y, vt.Cell{Rune: '▌', FG: barFG, BG: bodyBG, Width: 1})
 		}
 	}
 
@@ -328,7 +333,7 @@ func (p *Page) drawDock(c page.Canvas, r render.Rect, panes []page.Pane, start, 
 		}
 		startX := x
 		x = c.Screen.DrawText(x, r.Y, 2, "●", pal.SemanticColor(pane.Record.StringProp("runStatus")), pal.Surface, vt.AttrBold)
-		x = c.Screen.DrawTruncated(x, r.Y, 18, title(pane)+"  ", pal.TextDim, pal.Surface, 0)
+		x = c.Screen.DrawTruncated(x, r.Y, 18, domain.WaitingMark(pane.Record)+title(pane)+"  ", pal.TextDim, pal.Surface, 0)
 		if x > startX {
 			c.Screen.AddHit(render.HitZone{
 				Rect:  render.Rect{X: startX, Y: r.Y, W: x - startX, H: 1},

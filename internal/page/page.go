@@ -241,6 +241,16 @@ type Pane struct {
 	Record            domain.Record
 	Task              string
 	Scrolled, History int
+	Waiting           Waiting
+}
+
+// Waiting is the messages that wait for a pane, and how to mark it. Bg is the background of
+// the pane while it is Themed.
+type Waiting struct {
+	Count    int
+	Newest   domain.Record
+	Themed   bool
+	Mark, Bg vt.Color
 }
 
 // Key is a page-local key: in Mode, and while When holds, Name sends Intent. When uses

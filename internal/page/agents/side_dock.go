@@ -193,7 +193,7 @@ func buildSideDockItems(kids []domain.Record, s page.Snapshot, pal render.Palett
 		}
 		items[i] = sideDockItem{
 			rec:     kid,
-			title:   name,
+			title:   domain.WaitingMark(kid) + name,
 			status:  status,
 			glyph:   glyph,
 			glyphW:  max(1, runewidth.StringWidth(glyph)),

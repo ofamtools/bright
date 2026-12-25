@@ -275,7 +275,7 @@ func (a *App) openLivePanePicker() {
 			ID:     p.ID,
 			Label:  p.Title,
 			Badge:  p.Status,
-			Detail: detail,
+			Detail: a.waitingMark(p.ID) + detail,
 			Color:  "violet",
 		})
 	}

@@ -314,7 +314,7 @@ func (l row) task() {
 
 func (l row) pane(s page.Snapshot) {
 	l.drawIcon()
-	l.title(3, 24, l.rec.Title(), l.pal.Text, vt.AttrBold)
+	l.title(3, 24, domain.WaitingMark(l.rec)+l.rec.Title(), l.pal.Text, vt.AttrBold)
 	about := l.rec.StringProp("harness")
 	if task := s.TaskTitle(l.rec.StringProp("taskId")); task != "" {
 		icon, _ := s.Style("task")

@@ -557,7 +557,7 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 	// Compute crisp aligned pane-name column width bounded so prompt summary always dominates.
 	maxNameW := 0
 	for _, row := range rows[start:min(len(rows), start+visRows)] {
-		if nw := runewidth.StringWidth(row.name); nw > maxNameW {
+		if nw := runewidth.StringWidth(domain.WaitingMark(row.pane) + row.name); nw > maxNameW {
 			maxNameW = nw
 		}
 	}
@@ -644,7 +644,7 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 		}
 		drawNameW := min(nameColW, max(0, rightLimit-nameX))
 		if drawNameW > 0 {
-			c.Screen.DrawTruncated(nameX, y, drawNameW, row.name, nameCol, bg, vt.AttrBold)
+			c.Screen.DrawTruncated(nameX, y, drawNameW, domain.WaitingMark(row.pane)+row.name, nameCol, bg, vt.AttrBold)
 		}
 
 		// 4) Last prompt summary (Style 2: spans the rest of the single line).
