@@ -123,6 +123,16 @@ bright question ask \
   --pane-id "$BRIGHT_PANE_ID"
 ` + "```" + `
 
+## Git Repos & Worktrees (` + "`repo`" + ` ↔ ` + "`worktree`" + `)
+bright records every repo and worktree by itself: it hears the git commands run in its panes, reads the rest from git, and links each worktree to its repo, project, panes, tasks and lanes. Do not create these records. ` + "`merged`" + ` comes from git (merge, rebase or squash); ` + "`workDone`" + ` turns true when the work is merged or all its lanes are done.
+
+What is still yours to do:
+- **One lane per worktree:** claim it (` + "`lane.paneId`" + `), or set ` + "`lane.branch`" + ` to the worktree's branch. A pane with several open lanes gets no lane linked, because that would be a guess.
+- **Spawn worker panes with ` + "`--lane-id`" + ` and ` + "`--task-id`" + `,** so their git work is linked to both.
+- **Say when the work is finished** and not merged yet: ` + "`bright record set --kind worktree --id <worktree-id> --key workDone --value true`" + `.
+
+Check it with ` + "`bright repo sync --path .`" + ` (lists the worktrees with branch, workDone and merged). Fix links with ` + "`bright worktree link`" + ` or ` + "`bright worktree unlink`" + ` plus ` + "`--id`" + ` and ` + "`--task-id`, `--lane-id` or `--pane-id`" + `.
+
 ## Lanes & Orchestrator/Worker Pane Tracking (` + "`lane`" + ` ↔ ` + "`pane`" + `)
 Even if a worker agent does not log when it starts a lane, **either the agent or its orchestrator MUST populate lane & pane links**. None of these fields are hard-required (writes never fail), and bright emits non-blocking **soft warnings** (toggle via ` + "`setting:agent.lane_soft_warnings`" + `) whenever they are missing.
 

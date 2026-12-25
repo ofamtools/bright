@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Repo and worktree tracking</title>
+<style>
+  body { background:#0d0f17; color:#d7dae5; font:14px/1.5 -apple-system, "Segoe UI", sans-serif; max-width:980px; margin:2rem auto; padding:0 1rem; }
+  h1 { font-size:1.5rem; margin-bottom:.2rem; }
+  h2 { font-size:1.05rem; margin-top:2rem; color:#7dd3fc; border-bottom:1px solid #262a3a; padding-bottom:.25rem; }
+  code, pre { font-family: "SF Mono", Menlo, monospace; font-size:12.5px; }
+  code { color:#f0abfc; }
+  pre { background:#12141f; border:1px solid #262a3a; border-radius:6px; padding:.8rem; overflow-x:auto; line-height:1.35; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:.3rem .6rem; border-bottom:1px solid #262a3a; vertical-align:top; }
+  th { color:#9aa0b8; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; border-radius:3px; padding:0 .4em; margin-left:.3em; }
+  .new { background:#064e3b; color:#6ee7b7; } .same { background:#1e293b; color:#94a3b8; } .diff { background:#7c2d12; color:#fdba74; }
+  .idx a { color:#93c5fd; text-decoration:none; margin-right:1rem; }
+</style>
+</head>
+<body>
+<h1>Repo and worktree tracking</h1>
+<p>Bright records each repo and worktree its panes work in, and links them. No agent has to do it. Check with <code>bright repo sync --path .</code></p>
+<p class="idx"><a href="#flow">Flow</a><a href="#when">When</a><a href="#facts">Merged and work done</a><a href="#links">Links</a><a href="#which">Which repos</a><a href="#never">Never</a><a href="#refresh">Refresh</a><a href="#code">Code</a></p>
+
+<h2 id="flow">Flow</h2>
+<pre>
+ git in a pane ──trace2──▶ Listener ──Command──▶ Tracker ──one run per repo──▶ Reconciler ──▶ records + links
+                           b-git.sock            groups bursts                 reads git
+ pane, lane, worktree records changed ───────────▶ │                            (worktree list, refs, reflog)
+ start, upgrade, every 5 minutes ────────────────▶ │
+ bright repo sync, bright worktree register ───────────────────────────────────▶ │
+</pre>
+<p>Git reports its own commands (<code>GIT_TRACE2_EVENT</code>). No hook, no git config. Git carries on when nobody listens.</p>
+
+<h2 id="when">When it looks</h2>
+<table>
+<tr><th>Event</th><th>Does</th></tr>
+<tr><td>worktree add/remove/move/prune, commit, merge, rebase, push, pull, fetch, switch, checkout, reset, branch changes</td><td>looks at that repo, at most every 0.4 s</td></tr>
+<tr><td>pane starts, or gets another task or lane</td><td>looks at the repo of its folder</td></tr>
+<tr><td>lane changes</td><td>links and <code>workDone</code> only, no git</td></tr>
+<tr><td>5 minute timer</td><td>two short git reads per repo; a full look when something moved or a pane is open there</td></tr>
+</table>
+
+<h2 id="facts">Merged and work done</h2>
+<table>
+<tr><th>Case</th><th>merged</th><th>workDone</th></tr>
+<tr><td>Fresh branch, no commits of its own</td><td>no</td><td>no</td></tr>
+<tr><td>Commits not in the default branch</td><td>no</td><td>when all linked lanes are done or merged</td></tr>
+<tr><td>Merged, fast-forward or merge commit</td><td>yes: the reflog or the graph shows its own commits</td><td>yes</td></tr>
+<tr><td>Rebased or cherry-picked</td><td>yes: <code>git cherry</code></td><td>yes</td></tr>
+<tr><td>Squashed</td><td>yes: one commit has the same patch, or merging changes nothing</td><td>yes</td></tr>
+<tr><td>Commits thrown away with reset</td><td>no</td><td>no</td></tr>
+<tr><td>Default branch</td><td>no</td><td>no</td></tr>
+</table>
+<ul>
+  <li><b>Default branch:</b> origin/HEAD, else main, else master. A value set by hand on the repo wins.</li>
+  <li><b>By hand:</b> <code>workDoneSetBy</code> and <code>mergedSetBy</code> say <code>hand</code> or <code>bright</code>. Bright leaves <code>hand</code> alone. Clear the value to give it back.</li>
+  <li><b>Lane:</b> when a branch becomes merged, a linked lane with exactly that branch goes from running, review or done to merged.</li>
+  <li><b>Limit:</b> a squash more than 3000 commits back is not searched for.</li>
+</ul>
+
+<h2 id="links">Links</h2>
+<table>
+<tr><th>From</th><th>Edge</th><th>To</th><th></th></tr>
+<tr><td>pane, lane, run</td><td><code>uses_worktree</code></td><td>worktree</td><td><span class="tag diff">DIFF</span> was run only</td></tr>
+<tr><td>task</td><td><code>has_artifact</code></td><td>worktree, repo</td><td><span class="tag same">SAME</span></td></tr>
+<tr><td>lane</td><td><code>uses_repo</code></td><td>repo</td><td><span class="tag new">NEW</span></td></tr>
+<tr><td>worktree</td><td><code>repoId</code></td><td>repo</td><td><span class="tag same">SAME</span></td></tr>
+<tr><td>repo, worktree</td><td><code>in_project</code></td><td>project</td><td><span class="tag same">SAME</span></td></tr>
+</table>
+<ul>
+  <li><b>Which lane:</b> <code>BRIGHT_LANE_ID</code>, or the pane's only open lane, or the lane that names the branch or worktree. Several lanes: none.</li>
+  <li><b>Removed by you:</b> the ledger remembers it, so the link does not come back.</li>
+  <li><b>Single fields</b> (<code>taskId</code>, <code>runId</code>, <code>lane.worktreeId</code>, <code>lane.branch</code>, <code>pane.worktreeId</code>) are filled when empty.</li>
+  <li><b>Project of a pane or lane:</b> the last step of the one resolver asks its repo, and only when that repo is in exactly one project.</li>
+</ul>
+
+<h2 id="which">Which repos</h2>
+<table>
+<tr><th>Setting</th><th>Default</th><th>Does</th></tr>
+<tr><td><code>git.track_repos</code></td><td>true</td><td>the whole feature</td></tr>
+<tr><td><code>git.ignore_paths</code></td><td>empty</td><td>folders to skip; <code>!folder</code> tracks one that is skipped otherwise</td></tr>
+<tr><td><code>git.create_projects</code></td><td>true</td><td>new project for a repo that no project has</td></tr>
+</table>
+<p>Tracking starts when a pane opens in the repo, commits, or adds a worktree. Temp, cache and dependency folders and submodules are skipped. A project on the whole home folder does not count as having every repo.</p>
+
+<h2 id="never">Never</h2>
+<ul>
+  <li>Deletes a folder, branch, record or link. A worktree that is gone gets status <code>removed</code>.</li>
+  <li>Touches the pipeline cleanup. Worktrees found by tracking have <code>autoDelete=false</code>.</li>
+  <li>Writes to the repo. The squash check puts its objects in a temp folder.</li>
+  <li>Takes part in undo. <code>u</code> steps over automatic writes; history still shows them.</li>
+</ul>
+
+<h2 id="refresh">Refresh</h2>
+<p>An open app, the daemon and the web page ask SQLite twice a second whether another process committed (<code>PRAGMA data_version</code>, about 5 µs). Only then do they read the ledger, and only real changes by others cause a reload.</p>
+
+<h2 id="code">Code</h2>
+<table>
+<tr><th>File</th><th>Holds</th></tr>
+<tr><td><code>internal/gittrack/trace.go</code></td><td><code>Listener</code>, <code>Command</code>, <code>PaneEnv</code></td></tr>
+<tr><td><code>internal/gittrack/tracker.go</code></td><td><code>Tracker</code>: queue, bursts, timer</td></tr>
+<tr><td><code>internal/gittrack/reconcile.go</code></td><td><code>Reconciler.Sync</code>: git to records</td></tr>
+<tr><td><code>internal/gittrack/merge.go</code></td><td>is it merged</td></tr>
+<tr><td><code>internal/gittrack/links.go</code>, <code>projects.go</code></td><td>links, projects, workDone, lanes</td></tr>
+<tr><td><code>internal/gittrack/policy.go</code></td><td>settings and ignored folders</td></tr>
+<tr><td><code>internal/daemon/git_tracking.go</code></td><td>start and stop with the daemon</td></tr>
+<tr><td><code>internal/store/outside_writes.go</code></td><td><code>CheckOutside</code>, <code>WatchOutside</code></td></tr>
+<tr><td><code>internal/store/automatic.go</code>, <code>link_history.go</code>, <code>seed_git.go</code></td><td>automatic writes, removed links, noun properties and settings</td></tr>
+<tr><td><code>internal/dispatch/handlers_git.go</code></td><td><code>repo.sync</code>, <code>worktree.register</code>, <code>worktree.link</code>, <code>worktree.unlink</code></td></tr>
+</table>
+</body>
+</html>
