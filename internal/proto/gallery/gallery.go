@@ -11,7 +11,7 @@ import (
 	"bright/internal/proto/opus"
 )
 
-// All returns every set in model tab order.
+// All returns the Work pages section, then every set in model tab order.
 func All() []proto.Set {
-	return slices.Concat(neon.Sets(), astra.Sets(), opus.Sets(), fable.Sets())
+	return slices.Concat(fable.WorkSets(), neon.Sets(), astra.Sets(), opus.Sets(), fable.Sets())
 }

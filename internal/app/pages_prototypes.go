@@ -12,6 +12,9 @@ import (
 
 const pagePrototypes pageID = "prototypes"
 
+// prototypesWorkFirstSetting puts the Work pages tab first and opens the page on it.
+const prototypesWorkFirstSetting = "ui.prototypes_work_pages_first"
+
 // prototypeLive reports whether the component on stage has the keyboard.
 func (a *App) prototypeLive() bool {
 	return a.ui.page == pagePrototypes && a.ui.overlay == overlayNone && a.prototypes.isLive()
@@ -99,8 +102,18 @@ func (a *App) handlePrototypeAction(actionID string, args map[string]any) (dispa
 	return dispatch.Result{Message: message}, true, nil
 }
 
+// prototypesLeadTab is the tab that goes first on the Prototypes page: the Work pages,
+// unless ui.prototypes_work_pages_first is off.
+func (a *App) prototypesLeadTab() string {
+	if a.settingBool(prototypesWorkFirstSetting, true) {
+		return "work"
+	}
+	return ""
+}
+
 func (a *App) drawPrototypesPage(r render.Rect, pal render.Palette) {
 	rich := a.settingBool("ui.prototypes_rich_theme", true)
+	a.prototypes.setLead(a.prototypesLeadTab())
 	a.prototypes.draw(a.screen, r, pal, a.prototypeLive(), !a.tasksModalOpen(), rich)
 }
 

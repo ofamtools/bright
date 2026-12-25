@@ -82,6 +82,42 @@ func Models() []Model {
 	}
 }
 
+// Section is a tab of page designs grouped by subject, not by author and skill. It
+// names its own second-row tabs. A set joins it with ModelID = ID and SkillID = a tab's ID.
+type Section struct {
+	ID    string
+	Label string
+	// TabWord is what one of its tabs is called: "page".
+	TabWord string
+	Tabs    []Skill
+}
+
+// Sections returns the subject tabs. The host shows them beside the models.
+func Sections() []Section {
+	return []Section{{
+		ID: "work", Label: "Work pages", TabWord: "page",
+		Tabs: []Skill{
+			{ID: "worktrees", Label: "Worktrees"},
+			{ID: "repos", Label: "Repos"},
+			{ID: "bindings", Label: "Bindings"},
+			{ID: "review", Label: "Code review"},
+			{ID: "features", Label: "Features"},
+			{ID: "history", Label: "History"},
+			{ID: "artifacts", Label: "Artifacts"},
+		},
+	}}
+}
+
+// Tabs returns the second-row tabs of a model or section, and what one tab is called.
+func Tabs(id string) (word string, tabs []Skill) {
+	for _, s := range Sections() {
+		if s.ID == id {
+			return s.TabWord, s.Tabs
+		}
+	}
+	return "skill", Skills()
+}
+
 // Skill names a TUI design skill.
 type Skill struct {
 	ID    string

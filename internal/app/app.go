@@ -151,6 +151,7 @@ func New(opts Options) *App {
 		a.markDirty()
 	})
 	a.loadComposerDraft()
+	a.prototypes.openOnLead()
 	return a
 }
 

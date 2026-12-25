@@ -78,10 +78,13 @@ func problems(sets []proto.Set) []string {
 	seen := map[string]bool{}
 	for i, s := range sets {
 		name := fmt.Sprintf("set %d (%s/%s)", i, s.ModelID, s.SkillID)
-		if !slices.Contains(proto.Models(), proto.Model{ID: s.ModelID, Label: s.ModelLabel}) {
-			out = append(out, fmt.Sprintf("%s: unknown model %q %q; use an entry of proto.Models", name, s.ModelID, s.ModelLabel))
+		owner := slices.Contains(proto.Models(), proto.Model{ID: s.ModelID, Label: s.ModelLabel}) ||
+			slices.ContainsFunc(proto.Sections(), func(c proto.Section) bool { return c.ID == s.ModelID && c.Label == s.ModelLabel })
+		if !owner {
+			out = append(out, fmt.Sprintf("%s: unknown model %q %q; use an entry of proto.Models or proto.Sections", name, s.ModelID, s.ModelLabel))
 		}
-		if !slices.ContainsFunc(proto.Skills(), func(k proto.Skill) bool { return k.ID == s.SkillID }) {
+		_, tabs := proto.Tabs(s.ModelID)
+		if !slices.ContainsFunc(tabs, func(k proto.Skill) bool { return k.ID == s.SkillID }) {
 			out = append(out, fmt.Sprintf("%s: unknown skill id %q", name, s.SkillID))
 		}
 		if seen[s.ModelID+"/"+s.SkillID] {

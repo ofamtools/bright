@@ -160,6 +160,8 @@ type prototypesPage struct {
 	shelves  map[string]*prototypeShelf
 	modelIdx int
 	skillIdx int
+	lead     string // the tab that goes first in the tab row, or none
+	unplaced bool   // the page has not been shown yet: it opens on the lead tab
 	live     bool
 	full     bool
 	search   *textedit.Buffer
@@ -182,11 +184,72 @@ func prototypeSkills() []proto.Skill {
 	return append(skills, proto.Skill{ID: filePickerSkillID, Label: "File Picker"})
 }
 
+// prototypeTabs are the first-row tabs: the models, then the sections of page designs.
+func prototypeTabs() []proto.Model {
+	tabs := append([]proto.Model(nil), proto.Models()...)
+	for _, s := range proto.Sections() {
+		tabs = append(tabs, proto.Model{ID: s.ID, Label: s.Label})
+	}
+	return tabs
+}
+
+// prototypeSkillsOf are the second-row tabs under the first-row tab id, and what one is called.
+func prototypeSkillsOf(id string) (string, []proto.Skill) {
+	for _, s := range proto.Sections() {
+		if s.ID == id {
+			return s.TabWord, s.Tabs
+		}
+	}
+	return "skill", prototypeSkills()
+}
+
+func (p *prototypesPage) model() proto.Model { return prototypeTabs()[p.modelIdx] }
+
+func (p *prototypesPage) skills() []proto.Skill {
+	_, skills := prototypeSkillsOf(p.model().ID)
+	return skills
+}
+
+// skillAt is the open second-row tab. Tabs differ in number, so the index is clamped.
+func (p *prototypesPage) skillAt() int { return clampIdx(p.skillIdx, len(p.skills())) }
+
+func (p *prototypesPage) skill() proto.Skill { return p.skills()[p.skillAt()] }
+
+// openOnLead makes the page open on its lead tab the first time it is shown.
+func (p *prototypesPage) openOnLead() { p.unplaced = true }
+
+// setLead names the tab drawn first. An unknown id, or a tab with no sets, leads nothing.
+func (p *prototypesPage) setLead(id string) {
+	p.lead = id
+	if !p.unplaced {
+		return
+	}
+	p.unplaced = false
+	if order := p.tabOrder(); prototypeTabs()[order[0]].ID == id {
+		p.modelIdx, p.skillIdx = order[0], 0
+	}
+}
+
+// tabOrder is the first-row tabs as drawn and stepped through: the lead, then the rest.
+func (p *prototypesPage) tabOrder() []int {
+	tabs := prototypeTabs()
+	order := make([]int, 0, len(tabs))
+	for i, m := range tabs {
+		if m.ID == p.lead && p.modelComponentCount(m.ID) > 0 {
+			order = append(order, i)
+		}
+	}
+	for i := range tabs {
+		if !slices.Contains(order, i) {
+			order = append(order, i)
+		}
+	}
+	return order
+}
+
 // shelf returns the open tab, or nil when that model has not built this skill.
 func (p *prototypesPage) shelf() *prototypeShelf {
-	models := proto.Models()
-	skills := prototypeSkills()
-	model, skill := models[p.modelIdx].ID, skills[p.skillIdx].ID
+	model, skill := p.model().ID, p.skill().ID
 	key := model + "/" + skill
 	if sh, ok := p.shelves[key]; ok {
 		return sh
@@ -198,7 +261,7 @@ func (p *prototypesPage) shelf() *prototypeShelf {
 		}
 	}
 	if skill == filePickerSkillID {
-		p.shelves[key] = newPrototypeShelf(filePickerShowcaseSet(models[p.modelIdx]))
+		p.shelves[key] = newPrototypeShelf(filePickerShowcaseSet(p.model()))
 		return p.shelves[key]
 	}
 	return nil
@@ -222,7 +285,8 @@ func (p *prototypesPage) setComponentCount(modelID, skillID string) int {
 
 func (p *prototypesPage) modelComponentCount(modelID string) int {
 	total := 0
-	for _, sk := range prototypeSkills() {
+	_, skills := prototypeSkillsOf(modelID)
+	for _, sk := range skills {
 		total += p.setComponentCount(modelID, sk.ID)
 	}
 	return total
@@ -257,23 +321,26 @@ func (p *prototypesPage) slot() *prototypeSlot {
 }
 
 func (p *prototypesPage) stepModel(step int) {
-	p.modelIdx = cycle(p.modelIdx, step, len(proto.Models()))
+	order := p.tabOrder()
+	at := max(0, slices.Index(order, p.modelIdx))
+	p.modelIdx = order[cycle(at, step, len(order))]
 }
 
 func (p *prototypesPage) stepSkill(step int) {
-	p.skillIdx = cycle(p.skillIdx, step, len(prototypeSkills()))
+	p.skillIdx = cycle(p.skillAt(), step, len(p.skills()))
 }
 
 // show opens a tab and component by id; empty ids keep the current choice.
 func (p *prototypesPage) show(model, skill, kind string) error {
 	m, s := p.modelIdx, p.skillIdx
 	if model != "" {
-		if m = slices.IndexFunc(proto.Models(), func(v proto.Model) bool { return v.ID == model }); m < 0 {
+		if m = slices.IndexFunc(prototypeTabs(), func(v proto.Model) bool { return v.ID == model }); m < 0 {
 			return fmt.Errorf("unknown prototype model %q", model)
 		}
 	}
 	if skill != "" {
-		if s = slices.IndexFunc(prototypeSkills(), func(v proto.Skill) bool { return v.ID == skill }); s < 0 {
+		_, skills := prototypeSkillsOf(prototypeTabs()[m].ID)
+		if s = slices.IndexFunc(skills, func(v proto.Skill) bool { return v.ID == skill }); s < 0 {
 			return fmt.Errorf("unknown prototype skill %q", skill)
 		}
 	}
@@ -340,7 +407,7 @@ func (p *prototypesPage) tick(now time.Time) bool {
 
 // label names the open tab.
 func (p *prototypesPage) label() string {
-	return proto.Models()[p.modelIdx].Label + " · " + prototypeSkills()[p.skillIdx].Label
+	return p.model().Label + " · " + p.skill().Label
 }
 
 type filePickerTemplateSpec struct {

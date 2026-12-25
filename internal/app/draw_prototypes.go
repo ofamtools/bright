@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"bright/internal/proto"
@@ -31,6 +32,8 @@ func prototypeModelAccent(modelID string, pal render.Palette, rich bool) vt.Colo
 		return pal.Violet
 	case "fable":
 		return pal.Amber
+	case "work":
+		return pal.Sky
 	default:
 		return pal.Blue
 	}
@@ -66,10 +69,10 @@ func (p *prototypesPage) draw(s *render.Screen, r render.Rect, pal render.Palett
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	models := proto.Models()
-	skills := prototypeSkills()
-	activeModel := models[p.modelIdx]
-	activeSkill := skills[p.skillIdx]
+	models := prototypeTabs()
+	skills := p.skills()
+	activeModel := p.model()
+	activeSkill := p.skill()
 	modelAccent := prototypeModelAccent(activeModel.ID, pal, rich)
 
 	y := r.Y
@@ -135,7 +138,8 @@ func (p *prototypesPage) drawModelTabs(s *render.Screen, r render.Rect, models [
 
 	if need <= r.W {
 		x = s.DrawText(x, r.Y, len(lead), lead, pal.Muted, pal.Surface, 0) + 2
-		for i, m := range models {
+		for _, i := range p.tabOrder() {
+			m := models[i]
 			accent := prototypeModelAccent(m.ID, pal, rich)
 			label := m.Label
 			if rich && counts[i] > 0 {
@@ -171,7 +175,7 @@ func (p *prototypesPage) drawModelTabs(s *render.Screen, r render.Rect, models [
 				fg = accent
 			}
 		}
-		pill := fmt.Sprintf(" ‹ %s › %d/%d ", m.Label, p.modelIdx+1, len(models))
+		pill := fmt.Sprintf(" ‹ %s › %d/%d ", m.Label, slices.Index(p.tabOrder(), p.modelIdx)+1, len(models))
 		x = s.DrawTruncated(x, r.Y, end-x, pill, fg, bg, vt.AttrBold) + 1
 	}
 
@@ -197,7 +201,9 @@ func (p *prototypesPage) drawSkillTabs(s *render.Screen, r render.Rect, modelID 
 	s.FillRect(r, ' ', pal.Text, pal.Surface, 0)
 	end := r.X + r.W
 	x := r.X + 2
-	const lead = "h/l skill"
+	word, _ := prototypeSkillsOf(modelID)
+	lead := "h/l " + word
+	at := p.skillAt()
 
 	counts := make([]int, len(skills))
 	need := len(lead) + 4
@@ -216,7 +222,7 @@ func (p *prototypesPage) drawSkillTabs(s *render.Screen, r render.Rect, modelID 
 			if rich && counts[i] > 0 {
 				label = fmt.Sprintf("%s (%d)", sk.Label, counts[i])
 			}
-			if i == p.skillIdx {
+			if i == at {
 				if rich {
 					fg, bg := modelAccent, pal.SurfaceHi
 					if live {
@@ -247,7 +253,7 @@ func (p *prototypesPage) drawSkillTabs(s *render.Screen, r render.Rect, modelID 
 	}
 
 	// Narrow fallback: keep the active skill tab visible.
-	sk := skills[p.skillIdx]
+	sk := skills[at]
 	fg, bg := pal.Bg, pal.Accent
 	if rich {
 		fg, bg = modelAccent, pal.SurfaceHi
@@ -255,7 +261,7 @@ func (p *prototypesPage) drawSkillTabs(s *render.Screen, r render.Rect, modelID 
 	if live {
 		fg, bg = pal.Text, pal.SurfaceHi
 	}
-	pill := fmt.Sprintf(" ‹ %s › %d/%d ", sk.Label, p.skillIdx+1, len(skills))
+	pill := fmt.Sprintf(" ‹ %s › %d/%d ", sk.Label, at+1, len(skills))
 	s.DrawTruncated(x, r.Y, end-x, pill, fg, bg, vt.AttrBold)
 }
 
