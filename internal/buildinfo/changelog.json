@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.76",
+    "date": "2026-12-25",
+    "summary": "[[Agent Hooks]]: cards hold your exact prompt and the agent's whole answer",
+    "changes": [
+      "Setup adds hooks to Claude Code, Codex and Gemini beside your own, with a backup; `agent.hooks` turns it off",
+      "Codex: run `/hooks` once and trust Bright's hooks",
+      "Opened cards keep code and tables in shape"
+    ]
+  },
+  {
     "version": "v0.3.75",
     "date": "2026-12-25",
     "summary": "Agents now read [[What Bright Is For]] in the packaged playbook",
