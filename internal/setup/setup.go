@@ -418,6 +418,7 @@ func FormatPrimeFor(ctx context.Context, st *store.Store, paneID, taskID, projec
 		}
 	}
 
+	b.WriteString(primeCoordination(ctx, st))
 	b.WriteString("\n## Quick Commands (CLI & MCP)\n")
 	b.WriteString("- **Full playbook:** `bright skill`\n")
 	b.WriteString("- **Fetch project context:** `bright project context`\n")
