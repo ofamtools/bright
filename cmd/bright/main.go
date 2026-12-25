@@ -534,6 +534,7 @@ func runWebCommand(ctx context.Context, dbPath, sockPath string, args []string) 
 		}
 		sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		go st.WatchOutside(sigCtx, 500*time.Millisecond)
 		<-sigCtx.Done()
 		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()

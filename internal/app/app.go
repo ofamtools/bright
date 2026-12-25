@@ -127,7 +127,8 @@ func New(opts Options) *App {
 	if a.mux != nil {
 		a.mux.SetDirtyCallback(func(paneID string) {
 			if paneID == "__store__" {
-				a.store.BumpEpoch()
+				// The daemon wrote something. This refreshes only if we have not seen it yet.
+				_, _ = a.store.CheckOutside(context.Background())
 			}
 			a.markDirty()
 		})
@@ -210,6 +211,9 @@ func cleanTailLines(plain string, maxLines int) string {
 	return strings.Join(lines, "\n")
 }
 
+// outsideEvery is how often an open app looks for writes by the daemon, CLI and MCP.
+const outsideEvery = 500 * time.Millisecond
+
 // Run starts the raw terminal event loop until the user quits (ctrl+q) or SIGINT/SIGTERM.
 func (a *App) Run(ctx context.Context) error {
 	fd := int(os.Stdin.Fd())
@@ -249,6 +253,9 @@ func (a *App) Run(ctx context.Context) error {
 	// Enter alternate screen buffer, enable bracketed paste so pasted newlines never
 	// accidentally submit prompts, and hide cursor cleanly.
 	_, _ = os.Stdout.WriteString("\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[2J")
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	defer stopWatch()
+	go a.store.WatchOutside(watchCtx, outsideEvery)
 	a.refreshCacheIfNeeded()
 	a.syncTerminalMouseMode(os.Stdout)
 	if w, h, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
