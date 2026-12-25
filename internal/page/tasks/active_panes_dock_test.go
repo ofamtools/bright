@@ -192,10 +192,11 @@ func TestActivePanesDockFocusCollapseAndJumpToTaskThreadOrAgents(t *testing.T) {
 	}
 
 	// ctrl+w j focuses the Active Panes dock.
+	// Active running panes sort alphabetically: Fresh Worker (p-noturn) before Thread Worker (p-thread).
 	p.Do(page.Window{Step: 1, Vertical: true}, s)
 	fDock := p.Facts(s)
-	if fDock.Extra["dockFocus"] != "true" || fDock.Focused.Kind != "pane" || fDock.Focused.ID != "p-thread" {
-		t.Fatalf("after ctrl+w j: focused=%s extra=%+v, want pane:p-thread", fDock.Focused.Ref(), fDock.Extra)
+	if fDock.Extra["dockFocus"] != "true" || fDock.Focused.Kind != "pane" || fDock.Focused.ID != "p-noturn" {
+		t.Fatalf("after ctrl+w j: focused=%s extra=%+v, want pane:p-noturn", fDock.Focused.Ref(), fDock.Extra)
 	}
 
 	// Exclusive focus: dock focused row uses pal.Focus, outliner and hub do NOT.
@@ -229,7 +230,11 @@ func TestActivePanesDockFocusCollapseAndJumpToTaskThreadOrAgents(t *testing.T) {
 		t.Fatalf("enter on collapsed dock should expand it and keep focus, got %+v", f.Extra)
 	}
 
-	// Enter on p-thread jumps to task t2 + Hub Thread tab + focuses p-thread's turn!
+	// Enter on p-thread (index 1) jumps to task t2 + Hub Thread tab + focuses p-thread's turn!
+	p.Do(page.Select{Index: 1}, s)
+	if f := p.Facts(s); f.Focused.ID != "p-thread" {
+		t.Fatalf("expected p-thread selected at index 1, got %s", f.Focused.Ref())
+	}
 	p.Do(page.Command{Name: "dock_activate"}, s)
 	fJump := p.Facts(s)
 	if fJump.Extra["dockFocus"] == "true" || fJump.Extra["hubFocus"] != "true" || fJump.Extra["threads"] != "true" {
@@ -249,11 +254,11 @@ func TestActivePanesDockFocusCollapseAndJumpToTaskThreadOrAgents(t *testing.T) {
 		t.Fatalf("ctrl+w k should return to Hub, got %+v", f.Extra)
 	}
 
-	// Enter on p-noturn (task t3, no turns yet) focuses t3 + Hub Panes tab + pane:p-noturn.
+	// Enter on p-noturn (index 0, task t3, no turns yet) focuses t3 + Hub Panes tab + pane:p-noturn.
 	p.Do(page.Window{Step: 1, Vertical: true}, s)
-	p.Do(page.Select{Index: 1}, s)
+	p.Do(page.Select{Index: 0}, s)
 	if f := p.Facts(s); f.Focused.ID != "p-noturn" {
-		t.Fatalf("expected p-noturn selected at index 1, got %s", f.Focused.Ref())
+		t.Fatalf("expected p-noturn selected at index 0, got %s", f.Focused.Ref())
 	}
 	p.Do(page.Command{Name: "dock_activate"}, s)
 	fPaneJump := p.Facts(s)
@@ -287,5 +292,235 @@ func TestActivePanesDockFocusCollapseAndJumpToTaskThreadOrAgents(t *testing.T) {
 	scrOff := renderScreen(p, s, 140, 36)
 	if strings.Contains(screenPlain(scrOff), "Active Panes") {
 		t.Fatalf("ui.tasks_active_panes_dock=false must hide dock:\n%s", screenPlain(scrOff))
+	}
+}
+
+func dockRowNames(scr *render.Screen) []string {
+	hdrY, _ := findRowContaining(scr, "Active Panes (")
+	if hdrY < 0 {
+		return nil
+	}
+	lines := strings.Split(screenPlain(scr), "\n")
+	var out []string
+	for y := hdrY + 1; y < len(lines); y++ {
+		if ln := strings.TrimSpace(lines[y]); ln != "" {
+			out = append(out, lines[y])
+		}
+	}
+	return out
+}
+
+func TestActivePanesDockActiveAlphabeticalNeverJumps(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	s := newFakeSnap()
+	now := time.Date(2026, 12, 24, 14, 0, 0, 0, time.UTC)
+	s.now = now
+	s.w, s.h, s.fw = 140, 36, 140
+	s.flags["ui.tasks_active_panes_dock"] = true
+
+	s.records["task"] = []domain.Record{
+		rec("task", "t1", map[string]any{"title": "Active Work", "status": "in_progress", "priority": "p1", "level": 1}),
+	}
+	s.panes = []page.Pane{
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-zeta",
+			CreatedAt: now.Add(-30 * time.Minute), UpdatedAt: now.Add(-1 * time.Second),
+			Props: map[string]any{"title": "Zeta", "harness": "claude", "runStatus": "running", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-alpha",
+			CreatedAt: now.Add(-40 * time.Minute), UpdatedAt: now.Add(-10 * time.Minute),
+			Props: map[string]any{"title": "Alpha", "harness": "codex", "runStatus": "running", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+	}
+	s.records["turn"] = []domain.Record{
+		{
+			Kind: "turn", ID: "tr-alpha", CreatedAt: now.Add(-10 * time.Minute), UpdatedAt: now.Add(-10 * time.Minute),
+			Props: map[string]any{"taskId": "t1", "paneId": "p-alpha", "prompt": "Alpha task", "status": "running"},
+		},
+		{
+			Kind: "turn", ID: "tr-zeta-1", CreatedAt: now.Add(-30 * time.Second), UpdatedAt: now.Add(-1 * time.Second),
+			Props: map[string]any{"taskId": "t1", "paneId": "p-zeta", "prompt": "Zeta streaming output", "status": "running"},
+		},
+	}
+
+	rows := dockRowNames(renderScreen(p, s, 140, 36))
+	if len(rows) != 2 || !strings.Contains(rows[0], "Alpha") || !strings.Contains(rows[1], "Zeta") {
+		t.Fatalf("expected active panes alphabetically [Alpha, Zeta], got:\n%s", strings.Join(rows, "\n"))
+	}
+
+	// Advance time and give Zeta an even newer pane UpdatedAt and a fresh turn; order must stay [Alpha, Zeta].
+	s.now = now.Add(15 * time.Second)
+	s.version++
+	s.panes[0].Record.UpdatedAt = s.now
+	s.records["turn"] = append(s.records["turn"], domain.Record{
+		Kind: "turn", ID: "tr-zeta-2", CreatedAt: s.now.Add(-2 * time.Second), UpdatedAt: s.now,
+		Props: map[string]any{"taskId": "t1", "paneId": "p-zeta", "prompt": "Zeta newer prompt", "status": "running"},
+	})
+	rowsAfter := dockRowNames(renderScreen(p, s, 140, 36))
+	if len(rowsAfter) != 2 || !strings.Contains(rowsAfter[0], "Alpha") || !strings.Contains(rowsAfter[1], "Zeta") {
+		t.Fatalf("active panes jumped after Zeta tick; want [Alpha, Zeta], got:\n%s", strings.Join(rowsAfter, "\n"))
+	}
+}
+
+func TestActivePanesDockIdleSortedByLastPromptIgnoringFocusAndPaneUpdatedAt(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	s := newFakeSnap()
+	now := time.Date(2026, 12, 24, 14, 0, 0, 0, time.UTC)
+	s.now = now
+	s.w, s.h, s.fw = 140, 36, 140
+	s.flags["ui.tasks_active_panes_dock"] = true
+
+	s.records["task"] = []domain.Record{
+		rec("task", "t1", map[string]any{"title": "Idle Check", "status": "in_progress", "priority": "p1", "level": 1}),
+	}
+	// p-focused was focused/entered live mode 2s ago, pane created 4d16h ago, last prompt 2h ago.
+	// p-recent was not focused since yesterday, pane created 3d2h ago, last prompt 5m ago.
+	s.panes = []page.Pane{
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-focused",
+			CreatedAt: now.Add(-(4*24 + 16) * time.Hour), UpdatedAt: now.Add(-2 * time.Second),
+			Props: map[string]any{"title": "Focused Idle", "harness": "claude", "runStatus": "idle", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-recent",
+			CreatedAt: now.Add(-(3*24 + 2) * time.Hour), UpdatedAt: now.Add(-24 * time.Hour),
+			Props: map[string]any{"title": "Recent Prompt Idle", "harness": "codex", "runStatus": "idle", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+	}
+	s.records["turn"] = []domain.Record{
+		{
+			Kind: "turn", ID: "tr-focused", CreatedAt: now.Add(-2 * time.Hour), UpdatedAt: now.Add(-1 * time.Second),
+			Props: map[string]any{"taskId": "t1", "paneId": "p-focused", "prompt": "Old prompt from two hours ago", "status": "done"},
+		},
+		{
+			Kind: "turn", ID: "tr-recent", CreatedAt: now.Add(-5 * time.Minute), UpdatedAt: now.Add(-5 * time.Minute),
+			Props: map[string]any{"taskId": "t1", "paneId": "p-recent", "prompt": "Fresh prompt five minutes ago", "status": "done"},
+		},
+	}
+
+	rows := dockRowNames(renderScreen(p, s, 140, 36))
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 dock rows, got %d:\n%s", len(rows), strings.Join(rows, "\n"))
+	}
+	if !strings.Contains(rows[0], "Recent Prompt Idle") || !strings.Contains(rows[0], "5m") {
+		t.Fatalf("row 0 must be Recent Prompt Idle with 5m relative prompt time, got %q", rows[0])
+	}
+	if strings.Contains(rows[0], "3d") {
+		t.Fatalf("row 0 must not show pane.CreatedAt uptime (3d), got %q", rows[0])
+	}
+	if !strings.Contains(rows[1], "Focused Idle") || !strings.Contains(rows[1], "2h00m") {
+		t.Fatalf("row 1 must be Focused Idle with 2h00m relative prompt time, got %q", rows[1])
+	}
+	if strings.Contains(rows[1], "4d") {
+		t.Fatalf("row 1 must not show pane.CreatedAt uptime (4d), got %q", rows[1])
+	}
+}
+
+func TestActivePanesDockPromptlessTurnsIgnoredAndUnpromptedIdleOrder(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	s := newFakeSnap()
+	now := time.Date(2026, 12, 24, 14, 0, 0, 0, time.UTC)
+	s.now = now
+	s.w, s.h, s.fw = 140, 36, 140
+	s.flags["ui.tasks_active_panes_dock"] = true
+
+	s.records["task"] = []domain.Record{
+		rec("task", "t1", map[string]any{"title": "Promptless Test", "status": "todo", "priority": "p1", "level": 1}),
+	}
+	s.panes = []page.Pane{
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-shell-z",
+			CreatedAt: now.Add(-68 * time.Minute), UpdatedAt: now.Add(-1 * time.Second),
+			Props: map[string]any{"title": "Zed Shell", "harness": "shell", "runStatus": "idle", "alive": true, "command": "tail -f app.log"},
+		}},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-shell-a",
+			CreatedAt: now.Add(-3 * time.Hour), UpdatedAt: now.Add(-2 * time.Hour),
+			Props: map[string]any{"title": "Alpha Shell", "harness": "shell", "runStatus": "idle", "alive": true, "command": "zsh"},
+		}},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-prompted-old",
+			CreatedAt: now.Add(-24 * time.Hour), UpdatedAt: now.Add(-1 * time.Second),
+			Props: map[string]any{"title": "Heartbeat Pane", "harness": "claude", "runStatus": "idle", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-prompted-new",
+			CreatedAt: now.Add(-24 * time.Hour), UpdatedAt: now.Add(-5 * time.Hour),
+			Props: map[string]any{"title": "Newer Prompt Pane", "harness": "claude", "runStatus": "idle", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+	}
+	s.records["turn"] = []domain.Record{
+		{
+			Kind: "turn", ID: "tr-old-real", CreatedAt: now.Add(-90 * time.Minute),
+			Props: map[string]any{"taskId": "t1", "paneId": "p-prompted-old", "prompt": "Real earlier prompt", "status": "done"},
+		},
+		{
+			// Newer promptless system/heartbeat turn on p-prompted-old must NOT bump it above p-prompted-new
+			// or overwrite the summary/relative time of "Real earlier prompt".
+			Kind: "turn", ID: "tr-heartbeat", CreatedAt: now.Add(-10 * time.Second),
+			Props: map[string]any{"taskId": "t1", "paneId": "p-prompted-old", "prompt": "   ", "title": "System heartbeat", "status": "done"},
+		},
+		{
+			Kind: "turn", ID: "tr-newer-real", CreatedAt: now.Add(-15 * time.Minute),
+			Props: map[string]any{"taskId": "t1", "paneId": "p-prompted-new", "prompt": "Newer real prompt", "status": "done"},
+		},
+	}
+
+	rows := dockRowNames(renderScreen(p, s, 140, 36))
+	if len(rows) != 4 {
+		t.Fatalf("expected 4 dock rows, got %d:\n%s", len(rows), strings.Join(rows, "\n"))
+	}
+	// Prompted idle panes first (newest prompt time first): Newer Prompt Pane (15m), Heartbeat Pane (1h30m).
+	// Unprompted idle panes below them in stable alphabetical order: Alpha Shell (3h00m), Zed Shell (1h08m).
+	if !strings.Contains(rows[0], "Newer Prompt Pane") || !strings.Contains(rows[0], "15m") {
+		t.Fatalf("row 0 want Newer Prompt Pane (15m), got %q", rows[0])
+	}
+	if !strings.Contains(rows[1], "Heartbeat Pane") || !strings.Contains(rows[1], "Real earlier prompt") || !strings.Contains(rows[1], "1h30m") {
+		t.Fatalf("row 1 want Heartbeat Pane with 'Real earlier prompt' and 1h30m (ignoring promptless heartbeat), got %q", rows[1])
+	}
+	if strings.Contains(rows[1], "System heartbeat") || strings.Contains(rows[1], "10s") {
+		t.Fatalf("row 1 leaked promptless turn summary or timestamp: %q", rows[1])
+	}
+	if !strings.Contains(rows[2], "Alpha Shell") || !strings.Contains(rows[2], "3h00m") {
+		t.Fatalf("row 2 want unprompted Alpha Shell (3h00m), got %q", rows[2])
+	}
+	if !strings.Contains(rows[3], "Zed Shell") || !strings.Contains(rows[3], "1h08m") {
+		t.Fatalf("row 3 want unprompted Zed Shell (1h08m), got %q", rows[3])
+	}
+}
+
+func TestActivePanesDockOptOutLegacyRecencySort(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	s := newFakeSnap()
+	now := time.Date(2026, 12, 24, 14, 0, 0, 0, time.UTC)
+	s.now = now
+	s.w, s.h, s.fw = 140, 36, 140
+	s.flags["ui.tasks_active_panes_dock"] = true
+	s.flags["ui.tasks_dock_stable_active_sort"] = false
+
+	s.records["task"] = []domain.Record{
+		rec("task", "t1", map[string]any{"title": "Legacy Sort", "status": "in_progress", "priority": "p1", "level": 1}),
+	}
+	s.panes = []page.Pane{
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-alpha",
+			CreatedAt: now.Add(-30 * time.Minute), UpdatedAt: now.Add(-10 * time.Minute),
+			Props: map[string]any{"title": "Alpha", "harness": "claude", "runStatus": "running", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-zeta",
+			CreatedAt: now.Add(-20 * time.Minute), UpdatedAt: now.Add(-5 * time.Second),
+			Props: map[string]any{"title": "Zeta", "harness": "claude", "runStatus": "running", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+	}
+
+	rows := dockRowNames(renderScreen(p, s, 140, 36))
+	if len(rows) != 2 || !strings.Contains(rows[0], "Zeta") || !strings.Contains(rows[1], "Alpha") {
+		t.Fatalf("with ui.tasks_dock_stable_active_sort=false, want legacy recency [Zeta, Alpha], got:\n%s", strings.Join(rows, "\n"))
 	}
 }

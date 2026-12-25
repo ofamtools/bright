@@ -20,20 +20,36 @@ const dockMaxVisibleRows = 6
 // activePaneRow is a pure display DTO for one live pane line in the Tasks Active Panes dock.
 // Kept methodless so strict encapsulation treats it as data, not stateful behavior.
 type activePaneRow struct {
-	pane     domain.Record
-	name     string
-	status   string
-	taskID   string
-	summary  string
-	isEmpty  bool
-	since    time.Time
-	hasSince bool
-	sortTime time.Time
-	isShell  bool
+	pane          domain.Record
+	name          string
+	status        string
+	taskID        string
+	summary       string
+	isEmpty       bool
+	since         time.Time
+	hasSince      bool
+	promptTime    time.Time
+	hasPromptTime bool
+	sortTime      time.Time
+	isShell       bool
 }
 
 func activePanesDockEnabled(s page.Snapshot) bool {
 	return s != nil && s.Flag("ui.tasks_active_panes_dock", true)
+}
+
+func dockStableActiveSortEnabled(s page.Snapshot) bool {
+	return s == nil || s.Flag("ui.tasks_dock_stable_active_sort", true)
+}
+
+func compareDockName(a, b activePaneRow) int {
+	if c := strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name)); c != 0 {
+		return c
+	}
+	if c := cmp.Compare(a.name, b.name); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.pane.ID, b.pane.ID)
 }
 
 func (p *Page) dockFocused(s page.Snapshot) bool {
@@ -107,19 +123,12 @@ func dockPromptSummary(pane domain.Record, latestTurn domain.Record, hasTurn boo
 	return "(awaiting prompt…)", true
 }
 
-func dockElapsedStart(pane domain.Record, status string, latestTurn domain.Record, hasTurn bool) (time.Time, bool) {
-	st := strings.ToLower(strings.TrimSpace(status))
-	if (st == "running" || st == "working" || st == "needs_input") && hasTurn && !latestTurn.CreatedAt.IsZero() {
-		return latestTurn.CreatedAt, true
+func dockElapsedStart(pane domain.Record, latestPromptTurn domain.Record, hasPromptTurn bool) (time.Time, bool) {
+	if hasPromptTurn && !latestPromptTurn.CreatedAt.IsZero() {
+		return latestPromptTurn.CreatedAt, true
 	}
 	if !pane.CreatedAt.IsZero() {
 		return pane.CreatedAt, true
-	}
-	if hasTurn && !latestTurn.CreatedAt.IsZero() {
-		return latestTurn.CreatedAt, true
-	}
-	if !pane.UpdatedAt.IsZero() {
-		return pane.UpdatedAt, true
 	}
 	return time.Time{}, false
 }
@@ -166,19 +175,32 @@ func (p *Page) activePaneRows(s page.Snapshot) []activePaneRow {
 		}
 		status := cmp.Or(strings.TrimSpace(rec.StringProp("runStatus")), "idle")
 		latestTurn, hasTurn := p.index.latestTurn(rec.ID)
+		latestPromptTurn, hasPromptTurn := p.index.latestPromptTurn(rec.ID)
+		summaryTurn, hasSummaryTurn := latestTurn, hasTurn
+		if hasPromptTurn {
+			summaryTurn, hasSummaryTurn = latestPromptTurn, true
+		}
 		var sumRec domain.Record
 		var hasSum bool
-		if hasTurn {
-			sumRec, hasSum = p.index.summaryFor(latestTurn, 1)
+		if hasSummaryTurn {
+			sumRec, hasSum = p.index.summaryFor(summaryTurn, 1)
 		} else {
 			sumRec, hasSum = p.index.summaryForPane(rec.ID)
 		}
 		taskID := cmp.Or(strings.TrimSpace(wp.Task), strings.TrimSpace(rec.StringProp("taskId")), p.index.taskForPane(rec.ID))
+		if taskID == "" && hasPromptTurn {
+			taskID = strings.TrimSpace(latestPromptTurn.StringProp("taskId"))
+		}
 		if taskID == "" && hasTurn {
 			taskID = strings.TrimSpace(latestTurn.StringProp("taskId"))
 		}
-		summary, isEmpty := dockPromptSummary(rec, latestTurn, hasTurn, sumRec, hasSum, s)
-		since, hasSince := dockElapsedStart(rec, status, latestTurn, hasTurn)
+		summary, isEmpty := dockPromptSummary(rec, summaryTurn, hasSummaryTurn, sumRec, hasSum, s)
+		since, hasSince := dockElapsedStart(rec, latestPromptTurn, hasPromptTurn)
+		promptTime := time.Time{}
+		hasPromptTime := hasPromptTurn && !latestPromptTurn.CreatedAt.IsZero()
+		if hasPromptTime {
+			promptTime = latestPromptTurn.CreatedAt
+		}
 		sortTime := cmp.Or(rec.UpdatedAt, rec.CreatedAt)
 		if hasTurn {
 			tTime := cmp.Or(latestTurn.UpdatedAt, latestTurn.CreatedAt)
@@ -188,27 +210,53 @@ func (p *Page) activePaneRows(s page.Snapshot) []activePaneRow {
 		}
 		name := cmp.Or(strings.TrimSpace(rec.StringProp("title")), rec.ID)
 		rows = append(rows, activePaneRow{
-			pane:     rec,
-			name:     name,
-			status:   status,
-			taskID:   taskID,
-			summary:  summary,
-			isEmpty:  isEmpty,
-			since:    since,
-			hasSince: hasSince,
-			sortTime: sortTime,
-			isShell:  strings.EqualFold(strings.TrimSpace(rec.StringProp("harness")), "shell"),
+			pane:          rec,
+			name:          name,
+			status:        status,
+			taskID:        taskID,
+			summary:       summary,
+			isEmpty:       isEmpty,
+			since:         since,
+			hasSince:      hasSince,
+			promptTime:    promptTime,
+			hasPromptTime: hasPromptTime,
+			sortTime:      sortTime,
+			isShell:       strings.EqualFold(strings.TrimSpace(rec.StringProp("harness")), "shell"),
 		})
 	}
-	slices.SortFunc(rows, func(a, b activePaneRow) int {
-		if c := cmp.Compare(dockStatusPriority(a.status), dockStatusPriority(b.status)); c != 0 {
-			return c
-		}
-		if c := b.sortTime.Compare(a.sortTime); c != 0 {
-			return c
-		}
-		return cmp.Compare(a.pane.ID, b.pane.ID)
-	})
+	if dockStableActiveSortEnabled(s) {
+		slices.SortFunc(rows, func(a, b activePaneRow) int {
+			pa, pb := dockStatusPriority(a.status), dockStatusPriority(b.status)
+			if c := cmp.Compare(pa, pb); c != 0 {
+				return c
+			}
+			if pa < 2 {
+				return compareDockName(a, b)
+			}
+			if a.hasPromptTime != b.hasPromptTime {
+				if a.hasPromptTime {
+					return -1
+				}
+				return 1
+			}
+			if a.hasPromptTime {
+				if c := b.promptTime.Compare(a.promptTime); c != 0 {
+					return c
+				}
+			}
+			return compareDockName(a, b)
+		})
+	} else {
+		slices.SortFunc(rows, func(a, b activePaneRow) int {
+			if c := cmp.Compare(dockStatusPriority(a.status), dockStatusPriority(b.status)); c != 0 {
+				return c
+			}
+			if c := b.sortTime.Compare(a.sortTime); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.pane.ID, b.pane.ID)
+		})
+	}
 	return rows
 }
 

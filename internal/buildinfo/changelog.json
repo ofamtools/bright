@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.80",
+    "date": "2026-12-25",
+    "summary": "Stable alphabetical [[Active Panes]] dock sorting & prompt-only relative timestamps",
+    "changes": [
+      "Active panes (`needs_input`, `running`) stay pinned at the top sorted alphabetically so live output never makes rows jump (`ui.tasks_dock_stable_active_sort`)",
+      "Idle panes below sort strictly by last prompt time (`turn.CreatedAt`) and show relative time since the last prompt — focusing or live-attaching a pane no longer shifts order or resets timing"
+    ]
+  },
+  {
     "version": "v0.3.79",
     "date": "2026-12-25",
     "summary": "Auto-star, pin & project-attach [[Prompt Artifacts]] captured from user prompts",
