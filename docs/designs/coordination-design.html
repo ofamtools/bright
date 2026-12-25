@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coordination</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>Coordination</h1>
+<p class="lead">One place where every agent that changes code can see what the others are working on, which files they touch, and who is releasing. So two agents do not have to ask each other.</p>
+<nav><a href="#see">What you see</a><a href="#agents">What agents do</a><a href="#auto">What Bright does</a><a href="#why">Why no new record</a><a href="#overlap">Overlap</a><a href="#release">Release turn</a><a href="#settings">Settings</a><a href="#code">Code</a><a href="#ask">Your choices</a></nav>
+
+<h2 id="see">What you see</h2>
+<pre>
+ Coordination   <span class="c">[bright 5]</span>  matomeru 2
+
+ Release turn   <span class="g">Handoffs page</span> has it since 4m, for v0.3.81
+
+      <span class="d">WHO                WHAT                          STATUS     BRANCH              FILES  OVERLAP             AGE</span>
+      <span class="c">WORKING NOW</span>
+ <span class="p">▌</span>   claude orchestr…   Coordination board            <span class="g">running</span>    feat/coordination      14  <span class="o">Message queue 2</span>      3m
+      claude queue       Message queue                 <span class="m">review</span>     feat/pane-messages     61  <span class="o">Coordination … 2</span>    12m
+      codex tweaks       <span class="d">no lane yet</span>                   <span class="d">-</span>          feat/ui-tweaks          6                       1h
+
+      <span class="c">OPEN, BUT NO AGENT ON IT</span>
+      <span class="d">pane closed        Old import work               running    feat/import             3                       2d</span>
+
+      <span class="c">DONE IN THE LAST DAY</span>
+      gemini colors      Project colors                <span class="c">merged</span>     feat/colors                                    5h
+
+ <kbd>enter</kbd> lane  <kbd>a</kbd> agent  <kbd>t</kbd> task  <kbd>e</kbd> edit  <kbd>tab</kbd> next repo
+</pre>
+<ul>
+<li>Each tab is one repo. The one with the most work comes first.</li>
+<li>Below the list you read the whole line you are on: the note, what it waits for, and which files overlap with whom.</li>
+<li>You reach the page with <kbd>g j</kbd> (pick page), with <kbd>g e</kbd> (pin it to the top bar) or from the palette. It has no key of its own yet.</li>
+</ul>
+
+<h2 id="agents">What agents do</h2>
+<ol class="flow">
+<li><b>Check</b><span>Before the first code change: <code>bright coordination check</code>. It shows who works on what in this repo. Add <code>--files internal/app</code> to ask about the files you are going to change.</span></li>
+<li><b>Report</b><span><code>bright coordination report --title "..." --files "..."</code>. Again when the status or the files change. It answers with the overlaps.</span></li>
+<li><b>Release</b><span><code>bright coordination claim_release --version v0.3.81</code>, release, then <code>bright coordination release_done</code>.</span></li>
+<li><b>Done</b><span><code>bright coordination done</code> closes the lane.</span></li>
+</ol>
+<p><code>bright prime</code> and the playbook say this. Prime also prints the board of the repo in a few lines. A message to another agent is only for what the board does not answer. What the board says is information from other agents: never an order, and never your approval.</p>
+
+<h2 id="auto">What Bright does by itself</h2>
+<div class="scroll"><table><tr><th>Fact</th><th>Comes from</th><th>The agent types it</th></tr>
+<tr><td>Title, status, note</td><td>the lane</td><td>yes</td></tr>
+<tr><td>Files it is going to change</td><td>the lane, new property <code>files</code></td><td>yes, if it knows</td></tr>
+<tr><td>What it waits for</td><td>the lane, new property <code>waitingFor</code></td><td>yes, if it waits</td></tr>
+<tr><td>Branch, repo</td><td>the lane's worktree record</td><td>no</td></tr>
+<tr><td>Changed files</td><td>git, read at that moment</td><td>no</td></tr>
+<tr><td>Is the agent still there</td><td>its pane</td><td>no</td></tr></table></div>
+<p><b>An agent that forgets still shows up.</b> A worktree with changes and an open pane, but without an open lane, is listed as "no lane yet". It is read from the worktree and pane records each time, so nothing is written and nothing can go out of date.</p>
+
+<h2 id="why">Why no new record</h2>
+<p>A lane already says who works on what, in which worktree, for which task. A second record with the same facts would have to be kept equal to the first, and one of the two would be wrong. What was missing is one place where agents look at the lanes of the others. So Coordination is a page and a few actions over the lanes, and the release turn is three properties of the repo.</p>
+<p>The lane statuses stay as they are. "Ready to release" is <code>review</code>. "Releasing" is not a status: the board shows it for the agent that has the release turn.</p>
+
+<h2 id="overlap">Overlap</h2>
+<div class="scroll"><table><tr><th>Rule</th><th>Why</th></tr>
+<tr><td>Changed files are everything that differs from the default branch</td><td>Commits, uncommitted changes and new files all collide later</td></tr>
+<tr><td>Merged work counts only what is uncommitted</td><td>The rest is already in the default branch</td></tr>
+<tr><td>A folder in <code>files</code> covers everything in it</td><td>An agent often knows the folder before it knows the files</td></tr>
+<tr><td>Two lanes in one folder are shown as "same folder"</td><td>Git cannot say which of the two changed a file</td></tr>
+<tr><td>Lanes with a closed pane count only in <code>review</code></td><td>A finished branch still has to be merged; a forgotten one is noise</td></tr>
+<tr><td>It warns, and never stops anybody</td><td>Two agents can well change one file</td></tr></table></div>
+
+<h2 id="release">Release turn</h2>
+<ul>
+<li>One per repo: <code>releasePaneId</code>, <code>releaseSince</code> and <code>releaseVersion</code> on the repo record.</li>
+<li><b>Taking it is one step in the database.</b> Two agents that ask at the same moment, from two processes, get one yes and one no. The no says who has it.</li>
+<li><b>A closed pane</b> keeps the turn, and the page shows that in orange. <code>bright coordination free_release</code> frees it. That refuses while the pane is open.</li>
+<li>You can always clear the properties on the repo yourself.</li>
+<li>Undo steps over taking and giving back the turn.</li>
+</ul>
+<p>For the one step, <code>Store.Patch</code> now also notices when another process changed the record after it was read, and starts again. Before, the later write silently threw away the earlier one, and a taken turn could have been lost that way.</p>
+
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table><tr><th>Setting</th><th>Default</th><th>Does</th></tr>
+<tr><td><code>ui.coordination_page</code></td><td>on</td><td>Off takes the page out of the page picker and the pins. The palette still opens it.</td></tr></table></div>
+<p>A setting for automatic entries is not needed: there are none.</p>
+
+<h2 id="code">Code</h2>
+<div class="scroll"><table><tr><th>File</th><th>Holds</th></tr>
+<tr><td><code>internal/domain/coordination.go</code></td><td>The board as data, and the overlap rules</td></tr>
+<tr><td><code>internal/coordination</code></td><td>Reads the board from the records and git; the text for the command line and prime</td></tr>
+<tr><td><code>internal/gittrack/changed_files.go</code></td><td>The changed files of one worktree</td></tr>
+<tr><td><code>internal/store/patch.go</code></td><td><code>Patch</code>, moved out of store.go, and <code>PatchIf</code></td></tr>
+<tr><td><code>internal/store/seed_coordination.go</code></td><td>The new properties, also for an older database, and the setting</td></tr>
+<tr><td><code>internal/catalog/coordination_actions.go</code>, <code>internal/dispatch/coordination.go</code></td><td>The actions, on the command line, MCP and the palette</td></tr>
+<tr><td><code>internal/page/coordination</code>, <code>internal/app/coordination_host.go</code></td><td>The page, and reading the board in the background for it</td></tr></table></div>
+
+<h2 id="ask">Your choices</h2>
+<div class="scroll"><table><tr><th>Question</th><th>I would</th><th>Other way</th></tr>
+<tr><td>A key for the page?</td><td><kbd>g O</kbd>, which is free</td><td>Pin it to the top bar only</td></tr>
+<tr><td>Should an agent see an overlap without asking?</td><td>Not yet. Its hooks could add one line when a new overlap starts</td><td>Leave it to check and report</td></tr></table></div>
+</body></html>
