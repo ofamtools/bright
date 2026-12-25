@@ -45,6 +45,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "lane.create", "lane.sublane", "lane.claim", "lane.status", "lane.attach":
 		return d.DispatchLaneVerb(ctx, actionID, args)
 
+	case "coordination.check", "coordination.report", "coordination.done", "coordination.claim_release", "coordination.release_done", "coordination.free_release":
+		return d.dispatchCoordination(ctx, actionID, args)
+
 	case "shell.run":
 		return d.DispatchShellRun(ctx, args)
 

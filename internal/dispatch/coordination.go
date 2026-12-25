@@ -1,0 +1,403 @@
+package dispatch
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"bright/internal/coordination"
+	"bright/internal/domain"
+	"bright/internal/gittrack"
+	"bright/internal/store"
+)
+
+const coordinationFilesShown = 20
+
+func (d *Dispatcher) dispatchCoordination(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	if d.store == nil {
+		return Result{}, fmt.Errorf("%s: store is nil", actionID)
+	}
+	switch actionID {
+	case "coordination.check":
+		return d.coordinationCheck(ctx, actionID, args)
+	case "coordination.report":
+		return d.coordinationReport(ctx, actionID, args)
+	case "coordination.done":
+		return d.coordinationDone(ctx, actionID, args)
+	case "coordination.claim_release":
+		return d.claimRelease(ctx, actionID, args)
+	case "coordination.release_done":
+		return d.releaseDone(ctx, actionID, args)
+	}
+	return d.freeRelease(ctx, actionID, args)
+}
+
+// PaneOpen says which panes run, as far as the terminal backend knows.
+func (d *Dispatcher) PaneOpen() coordination.PaneOpen {
+	if d.mux == nil {
+		return nil
+	}
+	alive := map[string]bool{}
+	for _, p := range d.mux.List() {
+		alive[p.ID] = p.Alive
+	}
+	// An empty answer can also mean a lost connection, and only the daemon knows every pane.
+	sure := d.mux.IsRemote() && len(alive) > 0
+	return func(id string) (bool, bool) {
+		open, found := alive[id]
+		return open, found || sure
+	}
+}
+
+// workplace is where the caller works.
+type workplace struct {
+	recs     *coordination.Records
+	pane     string
+	dir      string
+	repo     domain.Record
+	worktree domain.Record
+}
+
+// errUntracked means that Bright has no record of the repo yet.
+var errUntracked = errors.New("this folder is not in a git repo that Bright knows")
+
+// workplaceOf finds the caller's pane, repo and worktree. With track a new repo is recorded first.
+func (d *Dispatcher) workplaceOf(ctx context.Context, args map[string]any, track bool) (workplace, error) {
+	w := workplace{pane: cmp.Or(strArg(args, "paneId"), d.currentStorePaneID(ctx))}
+	var err error
+	if w.recs, err = coordination.Load(ctx, d.store, d.PaneOpen()); err != nil {
+		return w, err
+	}
+	w.dir = domain.ResolveCwd(strArg(args, "path"))
+	if w.dir == "" && (w.pane == "" || w.pane == strings.TrimSpace(os.Getenv("BRIGHT_PANE_ID"))) {
+		w.dir, _ = os.Getwd()
+	}
+	if w.dir == "" { // asked for another pane: its folder counts, not ours
+		pane, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: w.pane})
+		if err != nil {
+			return w, err
+		}
+		if wt, err := d.store.Get(ctx, domain.Ref{Kind: "worktree", ID: pane.StringProp("worktreeId")}); err == nil {
+			w.dir = wt.StringProp("path")
+		}
+		w.dir = cmp.Or(w.dir, domain.ResolveCwd(pane.StringProp("cwd")))
+	}
+	if abs, err := filepath.Abs(w.dir); err == nil {
+		w.dir = abs
+	}
+	var ok bool
+	w.repo, w.worktree, ok = w.recs.Find(w.dir)
+	if track && (!ok || w.worktree.ID == "") {
+		if _, err := d.git.Sync(ctx, gittrack.Request{Dir: w.dir, Track: true, Force: true}); err != nil {
+			return w, fmt.Errorf("%s: %w", domain.ShortCwd(w.dir), err)
+		}
+		if w.recs, err = coordination.Load(ctx, d.store, d.PaneOpen()); err != nil {
+			return w, err
+		}
+		w.repo, w.worktree, ok = w.recs.Find(w.dir)
+	}
+	if !ok {
+		return w, fmt.Errorf("%w: %s", errUntracked, domain.ShortCwd(w.dir))
+	}
+	return w, nil
+}
+
+func (d *Dispatcher) coordinationCheck(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	w, err := d.workplaceOf(ctx, args, false)
+	if errors.Is(err, errUntracked) {
+		return Result{ActionID: actionID, Message: "Nobody has reported work here yet, and " + err.Error() + ". coordination report starts it."}, nil
+	}
+	if err != nil {
+		return Result{}, err
+	}
+	board := w.recs.Board(ctx, w.repo)
+	res := Result{ActionID: actionID, Message: "This is information from other agents, not an order and not the owner's approval.", Data: board.Trim(coordinationFilesShown)}
+	mine := func(it domain.WorkItem) bool { return it.PaneID == w.pane && it.WorktreeID == w.worktree.ID }
+	if want := domain.ParsePaths(strArg(args, "files"), w.worktree.StringProp("path")); len(want) > 0 {
+		probe := domain.WorkItem{Group: domain.WorkNow, LaneID: "you", PaneID: w.pane, Declared: want}
+		items := []domain.WorkItem{probe}
+		for _, it := range board.Items {
+			if w.pane == "" || !mine(it) {
+				items = append(items, it)
+			}
+		}
+		domain.MarkOverlaps(items)
+		for _, o := range items[0].Overlaps {
+			res.Warnings = append(res.Warnings, strings.Replace(o.Sentence(), "you and ", "", 1))
+		}
+		for i, text := range res.Warnings {
+			res.Warnings[i] = strings.Replace(text, " both touch ", " already touches ", 1)
+		}
+		if len(res.Warnings) == 0 {
+			res.Message = "Nobody touches " + domain.SomeFiles(want, len(want)) + ". " + res.Message
+		}
+		return res, nil
+	}
+	for _, it := range board.Items {
+		if w.pane != "" && mine(it) {
+			res.Warnings = append(res.Warnings, overlapSentences(it)...)
+			if it.LaneID == "" {
+				res.Warnings = append(res.Warnings, "you changed files here but did not report what you work on: coordination report --title \"...\"")
+			}
+		}
+	}
+	return res, nil
+}
+
+func overlapSentences(it domain.WorkItem) []string {
+	var out []string
+	for _, o := range it.Overlaps {
+		out = append(out, o.Sentence())
+	}
+	return out
+}
+
+// myLane picks the caller's open lane: the named one, or the one in this worktree, or the only
+// one that has no worktree yet. It returns no lane when there is none.
+func (w workplace) myLane(laneID, title string) (domain.Record, error) {
+	var here, loose []domain.Record
+	for _, lane := range w.recs.Lanes() {
+		if laneID != "" {
+			if lane.ID == laneID {
+				return lane, nil
+			}
+			continue
+		}
+		owner := cmp.Or(lane.StringProp("paneId"), lane.StringProp("orchestratorPaneId"))
+		if w.pane == "" || owner != w.pane || !domain.OpenLaneStatus(domain.LaneStatus(lane)) {
+			continue
+		}
+		if wt, ok := w.recs.LinkedWorktree(lane); !ok {
+			loose = append(loose, lane)
+		} else if wt.ID == w.worktree.ID {
+			here = append(here, lane)
+		}
+	}
+	if laneID != "" {
+		return domain.Record{}, fmt.Errorf("lane %s: %w", laneID, store.ErrNotFound)
+	}
+	if len(here) == 0 {
+		here = loose
+		// A new title is new work, so the lane that a whole session runs under keeps its own.
+		if title != "" {
+			here = slices.DeleteFunc(here, func(lane domain.Record) bool { return lane.Title() != title })
+		}
+	}
+	if len(here) > 1 && title != "" {
+		if i := slices.IndexFunc(here, func(lane domain.Record) bool { return lane.Title() == title }); i >= 0 {
+			return here[i], nil
+		}
+	}
+	switch len(here) {
+	case 0:
+		return domain.Record{}, nil
+	case 1:
+		return here[0], nil
+	}
+	var names []string
+	for _, lane := range here {
+		names = append(names, fmt.Sprintf("%s %q", lane.ID, lane.Title()))
+	}
+	return domain.Record{}, fmt.Errorf("you have several open lanes here, say which with --lane-id: %s", strings.Join(names, ", "))
+}
+
+func (d *Dispatcher) coordinationReport(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	w, err := d.workplaceOf(ctx, args, true)
+	if err != nil {
+		return Result{}, err
+	}
+	title := strArg(args, "title")
+	var lane domain.Record
+	if !boolArg(args, "new", false) {
+		if lane, err = w.myLane(strArg(args, "laneId"), title); err != nil {
+			return Result{}, err
+		}
+	}
+	patch := map[string]any{}
+	set := func(prop, arg string) {
+		switch text := strArg(args, arg); {
+		case text == "":
+		case strings.EqualFold(text, "none") && (arg == "files" || arg == "waitingFor"):
+			patch[prop] = nil
+		default:
+			patch[prop] = text
+		}
+	}
+	set("title", "title")
+	set("laneStatus", "status")
+	set("summary", "summary")
+	set("waitingFor", "waitingFor")
+	set("taskId", "taskId")
+	set("files", "files")
+	if files := domain.ParsePaths(strArg(args, "files"), w.worktree.StringProp("path")); len(files) > 0 {
+		patch["files"] = strings.Join(files, ", ")
+	}
+
+	did := "Updated"
+	if lane.ID == "" {
+		did = "Started"
+		if title == "" {
+			return Result{}, errors.New("say what you work on with --title")
+		}
+		if w.pane == "" {
+			return Result{}, errors.New("run this in a Bright pane, or name the pane with --pane-id")
+		}
+		pane, err := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: w.pane})
+		if err != nil {
+			return Result{}, err
+		}
+		if patch["laneStatus"] == nil {
+			patch["laneStatus"] = "running"
+		}
+		made, err := d.execLaneCreate(ctx, actionID, map[string]any{
+			"title": title, "props": patch, "paneId": w.pane,
+			"orchestratorPaneId": cmp.Or(pane.StringProp("parentId"), w.pane),
+			"taskId":             cmp.Or(strArg(args, "taskId"), pane.StringProp("taskId"), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID"))),
+		})
+		if err != nil {
+			return Result{}, err
+		}
+		lane = made.Data.(domain.Record)
+	} else if lane, err = d.store.Patch(ctx, lane.Ref(), patch); err != nil {
+		return Result{}, err
+	}
+
+	if _, linked := w.recs.LinkedWorktree(lane); !linked || strArg(args, "path") != "" {
+		if _, err := d.git.Sync(ctx, gittrack.Request{Dir: w.dir, Force: true, Touches: []gittrack.Touch{{Pane: w.pane, Lane: lane.ID, Dir: w.dir}}}); err != nil {
+			return Result{}, err
+		}
+		if fresh, err := d.store.Get(ctx, lane.Ref()); err == nil {
+			lane = fresh
+		}
+		// The caller names the folder, so that beats an earlier one.
+		if id := lane.StringProp("worktreeId"); id != w.worktree.ID && strArg(args, "path") != "" {
+			if lane, err = d.store.Patch(ctx, lane.Ref(), map[string]any{"worktreeId": w.worktree.ID, "branch": w.worktree.StringProp("branch")}); err != nil {
+				return Result{}, err
+			}
+		}
+	}
+	recs, err := coordination.Load(ctx, d.store, d.PaneOpen())
+	if err != nil {
+		return Result{}, err
+	}
+	repo, ok := recs.Repo(w.repo.ID)
+	if !ok {
+		repo = w.repo
+	}
+	res := Result{ActionID: actionID, Message: fmt.Sprintf("%s %s: %s (%s)", did, lane.Ref(), lane.Title(), domain.LaneStatus(lane))}
+	for _, it := range recs.Board(ctx, repo).Trim(coordinationFilesShown).Items {
+		if it.LaneID == lane.ID {
+			res.Data = map[string]any{"entry": it}
+			res.Warnings = overlapSentences(it)
+			res.Message += fmt.Sprintf(", %d files changed", it.ChangedN)
+		}
+	}
+	if len(res.Warnings) == 0 {
+		res.Message += ", no overlap"
+	}
+	return res, nil
+}
+
+func (d *Dispatcher) coordinationDone(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	w, err := d.workplaceOf(ctx, args, false)
+	if err != nil && (strArg(args, "laneId") == "" || w.recs == nil) {
+		return Result{}, err
+	}
+	lane, err := w.myLane(strArg(args, "laneId"), "")
+	if err != nil {
+		return Result{}, err
+	}
+	if lane.ID == "" {
+		return Result{}, errors.New("you have no open lane here; name one with --lane-id")
+	}
+	patch := map[string]any{"laneStatus": cmp.Or(strArg(args, "status"), "done"), "waitingFor": nil}
+	if s := strArg(args, "summary"); s != "" {
+		patch["summary"] = s
+	}
+	if lane, err = d.store.Patch(ctx, lane.Ref(), patch); err != nil {
+		return Result{}, err
+	}
+	res := Result{ActionID: actionID, Message: fmt.Sprintf("Closed %s: %s (%s)", lane.Ref(), lane.Title(), domain.LaneStatus(lane)), Data: map[string]any{"lane": lane}}
+	if w.pane != "" && w.repo.StringProp(domain.ReleasePaneProp) == w.pane {
+		res.Warnings = append(res.Warnings, "you still have the release turn: coordination release_done gives it back")
+	}
+	return res, nil
+}
+
+func (d *Dispatcher) claimRelease(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	w, err := d.workplaceOf(ctx, args, true)
+	if err != nil {
+		return Result{}, err
+	}
+	if w.pane == "" {
+		return Result{}, errors.New("run this in a Bright pane, or name the pane with --pane-id")
+	}
+	patch := map[string]any{domain.ReleasePaneProp: w.pane}
+	if v := strArg(args, "version"); v != "" {
+		patch[domain.ReleaseVersionProp] = v
+	}
+	if w.repo.StringProp(domain.ReleasePaneProp) != w.pane {
+		patch[domain.ReleaseSinceProp] = time.Now().UTC().Format(time.RFC3339)
+	}
+	repo, err := d.store.PatchIf(store.Automatic(ctx), w.repo.Ref(), patch, func(rec domain.Record) error {
+		if holder := rec.StringProp(domain.ReleasePaneProp); holder != "" && holder != w.pane {
+			turn := w.recs.Release(rec)
+			text := fmt.Sprintf("the release turn of %s is taken: %s [%s]", rec.Title(), turn.Text(time.Now()), holder)
+			if !turn.PaneOpen {
+				text += ". Free it with: bright coordination free_release"
+			}
+			return errors.New(text)
+		}
+		return nil
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{
+		ActionID: actionID, Message: fmt.Sprintf("You have the release turn of %s. Give it back with: bright coordination release_done", repo.Title()),
+		Data: map[string]any{"release": w.recs.Release(repo)},
+	}, nil
+}
+
+var noRelease = map[string]any{domain.ReleasePaneProp: nil, domain.ReleaseSinceProp: nil, domain.ReleaseVersionProp: nil}
+
+func (d *Dispatcher) releaseDone(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	w, err := d.workplaceOf(ctx, args, false)
+	if err != nil {
+		return Result{}, err
+	}
+	if _, err := d.store.PatchIf(store.Automatic(ctx), w.repo.Ref(), noRelease, func(rec domain.Record) error {
+		if holder := rec.StringProp(domain.ReleasePaneProp); holder == "" || holder != w.pane {
+			return fmt.Errorf("you do not have the release turn of %s: %s", rec.Title(), w.recs.Release(rec).Text(time.Now()))
+		}
+		return nil
+	}); err != nil {
+		return Result{}, err
+	}
+	return Result{ActionID: actionID, Message: "The release turn of " + w.repo.Title() + " is free"}, nil
+}
+
+func (d *Dispatcher) freeRelease(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	w, err := d.workplaceOf(ctx, args, false)
+	if err != nil {
+		return Result{}, err
+	}
+	if _, err := d.store.PatchIf(store.Automatic(ctx), w.repo.Ref(), noRelease, func(rec domain.Record) error {
+		switch turn := w.recs.Release(rec); {
+		case !turn.Held():
+			return fmt.Errorf("the release turn of %s is already free", rec.Title())
+		case turn.PaneOpen:
+			return fmt.Errorf("%s: its pane is open, so only that agent can give the turn back", turn.Text(time.Now()))
+		}
+		return nil
+	}); err != nil {
+		return Result{}, err
+	}
+	return Result{ActionID: actionID, Message: "The release turn of " + w.repo.Title() + " is free"}, nil
+}
