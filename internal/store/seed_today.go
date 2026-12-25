@@ -17,6 +17,13 @@ func allSettings() map[string]map[string]any {
 			"category":    "tasks",
 			"description": "Count every subtask of a task marked for Today as on Today too, at any depth.",
 		},
+		"ui.prototypes_work_pages_first": {
+			"title":       "Work Pages First on Prototypes",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Show the Work pages tab first on the Prototypes page and open the page on it.",
+		},
 		"agent.hooks": {
 			"title":       "Agent Hooks",
 			"value":       true,
