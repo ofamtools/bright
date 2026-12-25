@@ -50,6 +50,7 @@ const (
 	AttrItalic
 	AttrUnderline
 	AttrReverse
+	AttrStrike
 )
 
 // Cell is a compact, comparable terminal character cell.

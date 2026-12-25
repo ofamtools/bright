@@ -661,6 +661,7 @@ func (p *Page) editOp(op string, s page.Snapshot) []page.Effect {
 			p.hubHistoryStep(1)
 			return nil
 		}
+		p.hubBuf.SetVisualLines(readlineVisualLines(s))
 		if p.hubBuf.ApplyReadline(op) {
 			p.hubHistoryIdx = len(p.hubHistory)
 		}
@@ -673,6 +674,7 @@ func (p *Page) editOp(op string, s page.Snapshot) []page.Effect {
 		if op == "backspace" && p.b.emptyEdit() {
 			return p.b.mergeBlank(p.visible(s))
 		}
+		p.b.setEditVisualLines(readlineVisualLines(s))
 		p.b.applyReadline(op)
 	}
 	return nil
@@ -850,3 +852,10 @@ func allTasks(s page.Snapshot) []domain.Record { return slices.Collect(s.Records
 func todayISO(s page.Snapshot) string          { return s.Now().Local().Format(domain.DateISO) }
 func clamp(i, n int) int                       { return max(0, min(i, n-1)) }
 func cycle(index, step, n int) int             { return ((index+step)%n + n) % n }
+
+func readlineVisualLines(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.readline_visual_lines", true)
+}

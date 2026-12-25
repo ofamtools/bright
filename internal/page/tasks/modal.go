@@ -117,10 +117,19 @@ func (p *Page) measureModal(iw, listAvail int, tasks []domain.Record, curIdx int
 	}
 	wrap := tasksWrapEnabled(s)
 	maxLines := modalExpandMaxLines(s, listAvail)
+	visualLines := readlineVisualLines(s)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(tasks),
-		func(i int) bool { return outlineGapBefore(tasks, fv, outline, rootSpacing, i) },
+		func(i int) int {
+			if fv.isDoneDividerBefore(i) {
+				return doneDividerLines
+			}
+			if outlineGapBefore(tasks, fv, outline, rootSpacing, i) {
+				return 1
+			}
+			return 0
+		},
 		func(i int) int {
 			tk := tasks[i]
 			hidden := 0
@@ -128,7 +137,7 @@ func (p *Page) measureModal(iw, listAvail int, tasks []domain.Record, curIdx int
 				hidden = fv.descendantCount(tk.ID)
 			}
 			editing := p.b.editingTask(tk.ID)
-			lay := p.layoutModalRow(2, iw, tk, fv, outline, foldW, hidden, i == curIdx, editing, wrap, maxLines)
+			lay := p.layoutModalRow(2, iw, tk, fv, outline, foldW, hidden, i == curIdx, editing, wrap, maxLines, visualLines)
 			if editing {
 				caretRow = lay.curRow
 			}
@@ -169,9 +178,10 @@ func taskModalLayout(x, iw int, tk domain.Record, fv taskFoldView, outline bool,
 	return kind, indent, markerW, textX, textW, showPrio, showStatus, foldBadge
 }
 
-func (p *Page) layoutModalRow(x, iw int, tk domain.Record, fv taskFoldView, outline bool, foldW, hiddenKids int, selected, editing, wrap bool, maxLines int) modalRowLayout {
+func (p *Page) layoutModalRow(x, iw int, tk domain.Record, fv taskFoldView, outline bool, foldW, hiddenKids int, selected, editing, wrap bool, maxLines int, visualLines bool) modalRowLayout {
 	kind, indent, markerW, textX, textW, showPrio, showStatus, foldBadge := taskModalLayout(x, iw, tk, fv, outline, foldW, hiddenKids, editing)
 	if editing {
+		p.b.setEditWrap(textW, visualLines)
 		caret, _ := p.b.editCaret()
 		lines, curRow, curCol := render.WrapCells(p.b.editText(), caret, textW)
 		return modalRowLayout{
@@ -268,6 +278,8 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		firstRow := -1
 		rendered := 0
 		taskIcon, taskColName := s.Style("task")
+		doneStrike := tasksDoneStrikethroughEnabled(s)
+		visualLines := readlineVisualLines(s)
 		leftMatcher := tasksLeftMatcher(s)
 		leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
 		for si, ancIdx := range sticky {
@@ -279,6 +291,13 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				ID:    tasks[ancIdx].ID,
 				Index: ancIdx,
 			})
+		}
+		if splitIdx := fv.doneSplitIndex(); splitIdx > 0 && splitIdx < len(spans) {
+			divVY := spans[splitIdx].start - 1
+			if divVY >= contentTop && divVY < winEnd {
+				ry := y + (divVY - winTop)
+				drawDoneSectionDivider(c.Screen, x, ry, iw, fv.doneCount(), pal.Surface, pal)
+			}
 		}
 		for i, tk := range tasks {
 			sp := spans[i]
@@ -298,7 +317,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			if folding && p.b.isCollapsed(tk.ID) {
 				hidden = fv.descendantCount(tk.ID)
 			}
-			lay := p.layoutModalRow(x, iw, tk, fv, outline, foldW, hidden, selected, editing, wrap, maxLines)
+			lay := p.layoutModalRow(x, iw, tk, fv, outline, foldW, hidden, selected, editing, wrap, maxLines, visualLines)
 
 			bg := pal.Surface
 			if selected || editing {
@@ -316,13 +335,18 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 					fg = pal.Muted
 					attrs = vt.AttrItalic
 				} else if st == "done" {
-					attrs = vt.AttrDim
+					if doneStrike {
+						fg, attrs = applyDoneTaskStyle(st, doneStrike, fg, attrs, pal)
+						tCol = nonFocusGutterColor(tCol, pal)
+					} else {
+						attrs = vt.AttrDim
+					}
 				}
 			} else {
 				tIcon, tCol = taskIcon, pal.SemanticColor(taskColName)
 				markerAttr = vt.AttrBold
 				if st == "done" {
-					tIcon, tCol = "✓", pal.Muted
+					tIcon, tCol = "✓", nonFocusGutterColor(pal.Muted, pal)
 				} else if st == "in_progress" {
 					tCol = pal.SemanticColor(st)
 				}
@@ -331,8 +355,12 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 					fg = pal.Muted
 					attrs = vt.AttrItalic
 				} else if st == "done" {
-					fg = pal.Muted
-					attrs = vt.AttrDim
+					if doneStrike {
+						fg, attrs = applyDoneTaskStyle(st, doneStrike, fg, attrs, pal)
+					} else {
+						fg = pal.Muted
+						attrs = vt.AttrDim
+					}
 				} else {
 					if selected {
 						attrs = vt.AttrBold

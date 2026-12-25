@@ -41,7 +41,14 @@ func (b *board) editCaret() (int, int)      { return b.editBuf.Cursor(), b.editB
 func (b *board) typeRune(r rune)            { b.editBuf.TypeRune(r) }
 func (b *board) insertSpace()               { b.editBuf.InsertText(" ") }
 func (b *board) applyReadline(op string)    { b.editBuf.ApplyReadline(op) }
-func (b *board) emptyEdit() bool            { return b.editBuf.Len() == 0 }
+func (b *board) setEditWrap(w int, visualLines bool) {
+	b.editBuf.SetWrapMode(textedit.WrapCells)
+	b.editBuf.SetWrapWidth(w)
+	b.editBuf.SetVisualLines(visualLines)
+}
+func (b *board) setEditVisualLines(visualLines bool) { b.editBuf.SetVisualLines(visualLines) }
+func (b *board) editWrapWidth() int                  { return b.editBuf.WrapWidth() }
+func (b *board) emptyEdit() bool                     { return b.editBuf.Len() == 0 }
 func (b *board) isEmptyCreated() bool {
 	return b.editing && b.editCreated && strings.TrimSpace(b.editBuf.String()) == ""
 }
@@ -70,7 +77,7 @@ func (b *board) openEditor(tk domain.Record) {
 func (b *board) startEdit(tk domain.Record, trigger string) []page.Effect {
 	b.openEditor(tk)
 	if trigger == "i" {
-		b.editBuf.ApplyReadline("start")
+		b.editBuf.SetCursor(0)
 	}
 	return []page.Effect{page.Mode{Insert: true}}
 }

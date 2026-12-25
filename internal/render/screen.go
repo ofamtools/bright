@@ -464,6 +464,9 @@ func writeSGR(b *bytes.Buffer, fg, bg vt.Color, attrs vt.Attr) {
 	if attrs&vt.AttrReverse != 0 {
 		b.WriteString(";7")
 	}
+	if attrs&vt.AttrStrike != 0 {
+		b.WriteString(";9")
+	}
 	if fg.IsRGB() {
 		r, g, bl := fg.Components()
 		b.WriteString(";38;2;")

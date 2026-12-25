@@ -6,6 +6,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/render"
+	"bright/internal/textedit"
 	"bright/internal/vt"
 )
 
@@ -14,6 +15,13 @@ func compactFieldsEnabled(snap page.Snapshot) bool {
 		return true
 	}
 	return snap.Flag("ui.multiline_compact_fields", true)
+}
+
+func visualLinesEnabled(snap page.Snapshot) bool {
+	if snap == nil {
+		return true
+	}
+	return snap.Flag("ui.readline_visual_lines", true)
 }
 
 func (p *Page) Draw(c page.Canvas, snap page.Snapshot) {
@@ -63,6 +71,9 @@ func (p *Page) drawEditor(c page.Canvas, x, y, w, footer int, snap page.Snapshot
 	s, pal := c.Screen, c.Palette
 	text := p.text.String()
 	width := max(w-2, 12)
+	p.text.SetWrapWidth(width)
+	p.text.SetWrapMode(textedit.WrapInput)
+	p.text.SetVisualLines(visualLinesEnabled(snap))
 	pills := composer.AttachmentPillsEnabled(snap)
 	lines, row, col := composer.WrapRichInput(text, p.text.Cursor(), width, pills)
 

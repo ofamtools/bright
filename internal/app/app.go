@@ -225,9 +225,14 @@ func (a *App) Run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("enter raw mode: %w", err)
 	}
+	kbProtocolEnabled := false
 	defer func() {
 		a.saveComposerDraft()
-		_, _ = os.Stdout.WriteString(mouseDisableSeq + "\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
+		kbOff := ""
+		if kbProtocolEnabled {
+			kbOff = keymap.KeyboardProtocolDisable
+		}
+		_, _ = os.Stdout.WriteString(mouseDisableSeq + kbOff + "\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
 		if a.summarizer != nil {
 			a.summarizer.stop()
@@ -252,12 +257,18 @@ func (a *App) Run(ctx context.Context) error {
 	a.ensureVersionProbeStarted()
 
 	// Enter alternate screen buffer, enable bracketed paste so pasted newlines never
-	// accidentally submit prompts, and hide cursor cleanly.
-	_, _ = os.Stdout.WriteString("\x1b[?1049h\x1b[?2004h\x1b[?25l\x1b[2J")
+	// accidentally submit prompts, enable enhanced keyboard protocol (so shift+enter is
+	// distinguishable from enter; opt-out via ui.keyboard_protocol=false), and hide cursor.
+	a.refreshCacheIfNeeded()
+	kbOn := ""
+	if a.settingBool("ui.keyboard_protocol", true) {
+		kbOn = keymap.KeyboardProtocolEnable
+		kbProtocolEnabled = true
+	}
+	_, _ = os.Stdout.WriteString("\x1b[?1049h\x1b[?2004h" + kbOn + "\x1b[?25l\x1b[2J")
 	watchCtx, stopWatch := context.WithCancel(ctx)
 	defer stopWatch()
 	go a.store.WatchOutside(watchCtx, outsideEvery)
-	a.refreshCacheIfNeeded()
 	a.syncTerminalMouseMode(os.Stdout)
 	if w, h, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
 		a.screen.Resize(w, h)

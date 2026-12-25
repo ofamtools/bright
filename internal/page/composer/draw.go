@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/textedit"
 	"bright/internal/vt"
 )
 
@@ -33,6 +34,13 @@ func compactFieldsEnabled(snap page.Snapshot) bool {
 		return true
 	}
 	return snap.Flag("ui.multiline_compact_fields", true)
+}
+
+func visualLinesEnabled(snap page.Snapshot) bool {
+	if snap == nil {
+		return true
+	}
+	return snap.Flag("ui.readline_visual_lines", true)
 }
 
 func shouldExpand(info Info) bool {
@@ -66,6 +74,9 @@ func (b *Box) HeightFor(contentW int, info Info) int {
 
 func (b *Box) layout(contentW int, compact bool) (wrapped []RichLine, curRow, curCol, visLines int) {
 	textW := max(contentW-4, 16)
+	b.buf.SetWrapWidth(textW)
+	b.buf.SetWrapMode(textedit.WrapInput)
+	b.buf.SetVisualLines(true)
 	wrapped, curRow, curCol = WrapRichInput(b.buf.String(), b.buf.Cursor(), textW, true)
 	visLines = min(6, max(1, len(wrapped)))
 	if compact {
@@ -76,6 +87,9 @@ func (b *Box) layout(contentW int, compact bool) (wrapped []RichLine, curRow, cu
 
 func (b *Box) layoutFor(contentW int, info Info) (wrapped []RichLine, curRow, curCol, visLines int, expanded bool) {
 	textW := max(contentW-4, 16)
+	b.buf.SetWrapWidth(textW)
+	b.buf.SetWrapMode(textedit.WrapInput)
+	b.buf.SetVisualLines(visualLinesEnabled(info.Snapshot))
 	wrapped, curRow, curCol = WrapRichInput(b.buf.String(), b.buf.Cursor(), textW, AttachmentPillsEnabled(info.Snapshot))
 	expanded = shouldExpand(info)
 	if !expanded {

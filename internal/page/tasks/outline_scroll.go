@@ -120,12 +120,12 @@ type outlineSpan struct {
 	end   int
 }
 
-func computeOutlineSpans(n int, gapBefore func(int) bool, height func(int) int) ([]outlineSpan, int) {
+func computeOutlineSpans(n int, spaceBefore func(int) int, height func(int) int) ([]outlineSpan, int) {
 	spans := make([]outlineSpan, n)
 	y := 0
 	for i := range n {
-		if i > 0 && gapBefore != nil && gapBefore(i) {
-			y++
+		if i > 0 && spaceBefore != nil {
+			y += max(0, spaceBefore(i))
 		}
 		h := max(1, height(i))
 		spans[i] = outlineSpan{start: y, end: y + h}

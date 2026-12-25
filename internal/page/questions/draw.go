@@ -8,8 +8,16 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/textedit"
 	"bright/internal/vt"
 )
+
+func visualLinesEnabled(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.readline_visual_lines", true)
+}
 
 const (
 	groupsTop  = 5 // lines above the first group
@@ -48,6 +56,9 @@ func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	if !ok {
 		return
 	}
+	p.editor.SetWrapWidth(max(cardInnerW(sheet.W-4)-2, 10))
+	p.editor.SetWrapMode(textedit.WrapInput)
+	p.editor.SetVisualLines(visualLinesEnabled(s))
 	splitSections := s.Flag("ui.questions_split_sections", true)
 	groups := groupQuestions(p.filter, s)
 	avail := max(groupLines, side.H-groupsTop-1)
@@ -78,6 +89,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if !ok {
 		return
 	}
+	p.editor.SetVisualLines(visualLinesEnabled(s))
 	splitSections := s.Flag("ui.questions_split_sections", true)
 	groups := groupQuestions(p.filter, s)
 	p.drawGroups(c, side, groups, splitSections)
@@ -553,6 +565,8 @@ func (p *Page) drawCard(c page.Canvas, box render.Rect, num int, q domain.Record
 	}
 	edW := max(iw-2, 10)
 	if editing {
+		p.editor.SetWrapWidth(edW)
+		p.editor.SetWrapMode(textedit.WrapInput)
 		c.Screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: remH}, ' ', pal.Text, pal.Bg, 0)
 		wrapped, curRow, curCol := render.WrapInput(p.editor.String(), p.editor.Cursor(), edW)
 		scrollRow := 0

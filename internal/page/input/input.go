@@ -130,7 +130,7 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 	return f
 }
 
-func (p *Page) Do(in page.Intent, _ page.Snapshot) []page.Effect {
+func (p *Page) Do(in page.Intent, snap page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Command:
 		return p.command(in.Name)
@@ -146,6 +146,9 @@ func (p *Page) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 		p.top = in.Index
 	case page.Settle:
 		p.width = in.W - 4
+		p.text.SetWrapWidth(max(p.width-2, 12))
+		p.text.SetWrapMode(textedit.WrapInput)
+		p.text.SetVisualLines(visualLinesEnabled(snap))
 		n := len(p.context(p.width))
 		p.top = max(0, min(p.top, n-contextRows(n, in.H)))
 	}

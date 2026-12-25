@@ -78,6 +78,20 @@ func (m *bufferMachine) ReadlineEditAndCheckUndo(t *rapid.T) {
 	}
 }
 
+func (m *bufferMachine) ConfigureWrap(t *rapid.T) {
+	if rapid.Bool().Draw(t, "unwrapped") {
+		m.buf.SetWrapWidth(0)
+	} else {
+		m.buf.SetWrapWidth(rapid.IntRange(1, 32).Draw(t, "wrapWidth"))
+	}
+	if rapid.Bool().Draw(t, "inputMode") {
+		m.buf.SetWrapMode(WrapInput)
+	} else {
+		m.buf.SetWrapMode(WrapCells)
+	}
+	m.buf.SetVisualLines(rapid.Bool().Draw(t, "visualLines"))
+}
+
 func (m *bufferMachine) SetOrClear(t *rapid.T) {
 	if rapid.Bool().Draw(t, "doClear") {
 		m.buf.Clear()

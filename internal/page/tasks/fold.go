@@ -16,13 +16,16 @@ type taskFoldView struct {
 	hasAnyChildren bool
 	visible        []domain.Record
 	today          domain.DayTasks // for the ☀ markers
+	doneSplitIdx   int             // index in visible where bottom Done section starts, or -1
+	doneRootCount  int             // number of fully-done root trees in Done section
 }
 
 func buildTaskFoldView(base []domain.Record, isCollapsed func(string) bool, enabled bool) taskFoldView {
 	fv := taskFoldView{
-		parentOf:    make(map[string]string, len(base)),
-		childrenOf:  map[string][]string{},
-		descendants: map[string]int{},
+		parentOf:     make(map[string]string, len(base)),
+		childrenOf:   map[string][]string{},
+		descendants:  map[string]int{},
+		doneSplitIdx: -1,
 	}
 	if len(base) == 0 {
 		return fv
@@ -105,6 +108,78 @@ func (fv taskFoldView) withToday(day domain.DayTasks) taskFoldView {
 	return fv
 }
 
+func (fv taskFoldView) rootOf(id string) string {
+	cur := id
+	for {
+		pid := fv.parentOf[cur]
+		if pid == "" {
+			return cur
+		}
+		cur = pid
+	}
+}
+
+// withDoneBottom stably partitions visible rows so fully-done root task trees
+// sit at the bottom of the list while preserving relative order in both sections.
+func (fv taskFoldView) withDoneBottom(base, fullTree []domain.Record) taskFoldView {
+	if len(fv.visible) == 0 {
+		fv.doneSplitIdx = -1
+		fv.doneRootCount = 0
+		return fv
+	}
+	doneRoots := fullyDoneRootTrees(base, fullTree, fv)
+	if len(doneRoots) == 0 {
+		fv.doneSplitIdx = -1
+		fv.doneRootCount = 0
+		return fv
+	}
+	active := make([]domain.Record, 0, len(fv.visible))
+	done := make([]domain.Record, 0, len(fv.visible))
+	doneRootSeen := make(map[string]bool, len(doneRoots))
+	for _, t := range fv.visible {
+		rootID := fv.rootOf(t.ID)
+		if doneRoots[rootID] {
+			done = append(done, t)
+			doneRootSeen[rootID] = true
+		} else {
+			active = append(active, t)
+		}
+	}
+	if len(done) == 0 {
+		fv.doneSplitIdx = -1
+		fv.doneRootCount = 0
+		return fv
+	}
+	if len(active) == 0 {
+		fv.doneSplitIdx = -1
+		fv.doneRootCount = len(doneRootSeen)
+		return fv
+	}
+	fv.visible = append(active, done...)
+	fv.doneSplitIdx = len(active)
+	fv.doneRootCount = len(doneRootSeen)
+	return fv
+}
+
+func (fv taskFoldView) hasDoneDivider() bool {
+	return fv.doneSplitIdx > 0 && fv.doneSplitIdx < len(fv.visible) && fv.doneRootCount > 0
+}
+
+func (fv taskFoldView) doneSplitIndex() int {
+	if !fv.hasDoneDivider() {
+		return -1
+	}
+	return fv.doneSplitIdx
+}
+
+func (fv taskFoldView) doneCount() int {
+	return fv.doneRootCount
+}
+
+func (fv taskFoldView) isDoneDividerBefore(i int) bool {
+	return fv.hasDoneDivider() && i == fv.doneSplitIdx
+}
+
 // todayByParent reports whether the task is on Today only because a parent is.
 func (fv taskFoldView) todayByParent(id string) bool { return fv.today.Inherited(id) }
 
@@ -179,12 +254,30 @@ func (p *Page) foldingEnabled(s page.Snapshot) bool {
 	return s.Flag("ui.tasks_tree_folding", true) && s.Search() == ""
 }
 
-func (p *Page) foldViewFor(base []domain.Record, s page.Snapshot) taskFoldView {
-	return buildTaskFoldView(base, p.b.isCollapsed, p.foldingEnabled(s)).withToday(p.days.of(s, todayISO(s)))
+func (p *Page) shouldGroupDoneBottom(modalOpen bool, s page.Snapshot) bool {
+	if !tasksDoneBottomEnabled(s) {
+		return false
+	}
+	if !p.modal && !modalOpen && !p.todayOnly && p.view == doneViewIndex {
+		return false
+	}
+	return true
+}
+
+func (p *Page) foldViewFor(base []domain.Record, modalOpen bool, s page.Snapshot) taskFoldView {
+	fv := buildTaskFoldView(base, p.b.isCollapsed, p.foldingEnabled(s)).withToday(p.days.of(s, todayISO(s)))
+	if p.shouldGroupDoneBottom(modalOpen, s) {
+		full := s.TaskTree()
+		if len(full) == 0 {
+			full = allTasks(s)
+		}
+		fv = fv.withDoneBottom(base, full)
+	}
+	return fv
 }
 
 func (p *Page) foldView(s page.Snapshot) taskFoldView {
-	return p.foldViewFor(p.baseTasks(s), s)
+	return p.foldViewFor(p.baseTasks(s), false, s)
 }
 
 func (p *Page) expandAncestors(id string, base []domain.Record) {
@@ -221,6 +314,13 @@ func (p *Page) foldAction(state, taskID string, s page.Snapshot) []page.Effect {
 	}
 	base := p.baseTasks(s)
 	fv := buildTaskFoldView(base, p.b.isCollapsed, true)
+	if p.shouldGroupDoneBottom(false, s) {
+		full := s.TaskTree()
+		if len(full) == 0 {
+			full = allTasks(s)
+		}
+		fv = fv.withDoneBottom(base, full)
+	}
 	cur := domain.Record{}
 	if taskID != "" {
 		cur, _ = taskByID(base, taskID)

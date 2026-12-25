@@ -83,7 +83,7 @@ func lanesGapBefore(tasks []domain.Record, fv taskFoldView, i int) bool {
 
 // layoutLanesRow lays out one row: always one line with the title cut, except while its
 // title is edited, when it wraps in the part of the list that is in view.
-func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record, fv taskFoldView, folding, editing bool) outlineLayout {
+func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record, fv taskFoldView, folding, editing, visualLines bool) outlineLayout {
 	depth := taskDepth(t, fv)
 	foldW := 0
 	if folding && fv.hasTree() {
@@ -99,6 +99,7 @@ func (p *Page) layoutLanesRow(r render.Rect, cols lanesColumns, t domain.Record,
 	if editing {
 		lay.right = min(r.X+r.W-1, cols.shownEnd-1)
 		lay.textW = max(1, lay.right-lay.textX)
+		p.b.setEditWrap(lay.textW, visualLines)
 		caret, _ := p.b.editCaret()
 		lay.lines, lay.curRow, lay.curCol = render.WrapCells(p.b.editText(), caret, lay.textW)
 		return lay

@@ -32,7 +32,7 @@ func (p *Page) drawFull(c page.Canvas, s page.Snapshot) {
 	if modalOpen {
 		base = all
 	}
-	fv := p.foldViewFor(base, s)
+	fv := p.foldViewFor(base, modalOpen, s)
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
 	curIdx := p.b.at(len(tasks))
@@ -183,9 +183,9 @@ type outlineLayout struct {
 	curCol       int
 }
 
-func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns) outlineLayout {
+func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Record, g hubGroups, fv taskFoldView, outline, folding, selected, editing, detailRight, wrap bool, maxLines int, cols *lanesColumns, visualLines bool) outlineLayout {
 	if cols != nil {
-		return p.layoutLanesRow(r, *cols, t, fv, folding, editing)
+		return p.layoutLanesRow(r, *cols, t, fv, folding, editing, visualLines)
 	}
 	depth := taskDepth(t, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(t.ID), outline)
@@ -204,6 +204,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	end := r.X + r.W - 1
 	if editing {
 		textW := max(1, end-textX)
+		p.b.setEditWrap(textW, visualLines)
 		caret, _ := p.b.editCaret()
 		lines, curRow, curCol := render.WrapCells(p.b.editText(), caret, textW)
 		return outlineLayout{
@@ -297,21 +298,31 @@ func (p *Page) measureOutline(r render.Rect, tasks []domain.Record, curIdx int, 
 	maxLines := tasksExpandMaxLines(s)
 	laneStripOn := s.Flag("ui.tasks_lane_strip", true)
 	cmdMode := tasksCmdStripMode(s)
+	visualLines := readlineVisualLines(s)
 	cols := p.lanesColumnsOrNil(r, s)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(tasks),
-		func(i int) bool {
-			if cols != nil {
-				return lanesGapBefore(tasks, fv, i)
+		func(i int) int {
+			if fv.isDoneDividerBefore(i) {
+				return doneDividerLines
 			}
-			return outlineGapBefore(tasks, fv, outline, rootSpacing, i)
+			if cols != nil {
+				if lanesGapBefore(tasks, fv, i) {
+					return 1
+				}
+				return 0
+			}
+			if outlineGapBefore(tasks, fv, outline, rootSpacing, i) {
+				return 1
+			}
+			return 0
 		},
 		func(i int) int {
 			t := tasks[i]
 			selected := i == curIdx && !modalOpen
 			editing := p.b.editingTask(t.ID) && !modalOpen
-			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols)
+			lay := p.layoutOutlineRow(r, render.Palette{}, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines)
 			if editing {
 				caretRow = lay.curRow
 			}
@@ -376,7 +387,9 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	cmdMode := tasksCmdStripMode(s)
 	taskIcon, taskColorName := s.Style("task")
 	gutterStyled := tasksGutterStylingEnabled(s)
+	doneStrike := tasksDoneStrikethroughEnabled(s)
 	keepSpacers := tasksKeepSpacersEnabled(s)
+	visualLines := readlineVisualLines(s)
 	leftMatcher := tasksLeftMatcher(s)
 	leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
 	for si, ancIdx := range sticky {
@@ -388,6 +401,13 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			ID:    tasks[ancIdx].ID,
 			Index: ancIdx,
 		})
+	}
+	if splitIdx := fv.doneSplitIndex(); splitIdx > 0 && splitIdx < len(spans) {
+		divVY := spans[splitIdx].start - 1
+		if divVY >= contentTop && divVY < winEnd {
+			ry := r.Y + (divVY - winTop)
+			drawDoneSectionDivider(c.Screen, gutterX, ry, max(0, end-gutterX), fv.doneCount(), pal.Bg, pal)
+		}
 	}
 	for i, t := range tasks {
 		sp := spans[i]
@@ -410,7 +430,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 				bg = pal.FocusBg
 			}
 		}
-		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols)
+		lay := p.layoutOutlineRow(r, pal, t, idx[t.ID], fv, outline, folding, selected, editing, detailRight, wrap, maxLines, cols, visualLines)
 		var mark page.ProjectMark
 		if cols != nil {
 			mark = projectMarkOf(t, s)
@@ -432,6 +452,11 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 		}
 		if cols != nil && glyph == taskIcon { // a task still to do is an open circle, as in the Lanes list
 			glyph, col, glyphAttr = "○", pal.TextDim, 0
+		}
+		if doneStrike && strings.EqualFold(strings.TrimSpace(status), "done") {
+			titleFG, titleAttr = applyDoneTaskStyle(status, true, titleFG, titleAttr, pal)
+			col = nonFocusGutterColor(col, pal)
+			glyphAttr &^= vt.AttrDim
 		}
 
 		for li := range lay.lines {
@@ -583,6 +608,22 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	if r.W >= 86 {
 		c.Screen.DrawScrollBadge(end, badgeY, max(0, firstRow), rendered, len(tasks), pal, pal.Surface)
 	}
+}
+
+// tasksDoneStrikethroughEnabled reports whether done tasks render with subtle
+// italic + strikethrough styling instead of dimmed text (opt-out via
+// `ui.tasks_done_strikethrough`).
+func tasksDoneStrikethroughEnabled(s page.Snapshot) bool {
+	return s.Flag("ui.tasks_done_strikethrough", true)
+}
+
+// applyDoneTaskStyle applies readable muted italic + strikethrough styling to
+// done task text without harsh AttrDim, keeping pal.Focus and project colors untouched.
+func applyDoneTaskStyle(status string, strikeOn bool, titleFG vt.Color, titleAttr vt.Attr, pal render.Palette) (vt.Color, vt.Attr) {
+	if !strikeOn || !strings.EqualFold(strings.TrimSpace(status), "done") {
+		return titleFG, titleAttr
+	}
+	return nonFocusGutterColor(pal.Muted, pal), (titleAttr &^ (vt.AttrDim | vt.AttrBold)) | vt.AttrItalic | vt.AttrStrike
 }
 
 func tagColor(tagName string, pal render.Palette, s page.Snapshot) vt.Color {

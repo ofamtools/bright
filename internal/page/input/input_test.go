@@ -242,3 +242,67 @@ func TestInputAttachmentPillsAndOptOut(t *testing.T) {
 		t.Fatal("expected opt-out input editor to render verbatim @path")
 	}
 }
+
+func TestInputNewlineEditKeepsInsertAndShowsShiftEnterHint(t *testing.T) {
+	p, press := open(Prompt{Title: "Ask", Text: "line1"})
+	if eff := p.Do(page.Edit{Op: "newline"}, nil); eff != nil {
+		t.Fatalf("newline edit should not close dialog, got %+v", eff)
+	}
+	p.Do(page.Type{Rune: '2'}, nil)
+	if got := p.Text(); got != "line1\n2" {
+		t.Fatalf("text = %q, want %q", got, "line1\n2")
+	}
+	sc := render.NewScreen(90, 14)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 90, H: 14}, Palette: render.DefaultPalette(), Live: true}, flagSnap{})
+	if foot := screenRow(sc, 12, 90); !strings.Contains(foot, "shift+enter newline") {
+		t.Fatalf("input footer = %q, want shift+enter newline hint", foot)
+	}
+	eff := press("insert", "enter")
+	want := []page.Effect{page.Close{}, page.Result{Value: Submitted{Text: "line1\n2"}}}
+	if !reflect.DeepEqual(eff, want) {
+		t.Fatalf("submit = %+v, want %+v", eff, want)
+	}
+}
+
+func TestInputVisualLineReadlineOperations(t *testing.T) {
+	// W=22 -> w=18 -> editor width=16: line 0 = [0,16), line 1 = [16,21) "GHIJK".
+	const sample = "0123456789abcdefGHIJK"
+	s := flagSnap{}
+	p, _ := open(Prompt{Title: "Ask", Text: sample})
+	sc := render.NewScreen(22, 14)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 22, H: 14}, Palette: render.DefaultPalette(), Live: true}, s)
+
+	p.Do(page.Edit{Op: "start"}, s)
+	if at := p.Facts(s).Caret; at != 16 {
+		t.Fatalf("ctrl+a caret = %d, want 16", at)
+	}
+	p.Do(page.Edit{Op: "end"}, s)
+	if at := p.Facts(s).Caret; at != 21 {
+		t.Fatalf("ctrl+e caret = %d, want 21", at)
+	}
+	p.Do(page.Edit{Op: "kill-start"}, s)
+	if got := p.Text(); got != "0123456789abcdef" {
+		t.Fatalf("ctrl+u text = %q, want %q", got, "0123456789abcdef")
+	}
+
+	// Verify Settle also wires wrap width and ctrl+k kills only the current visual line.
+	p2, _ := open(Prompt{Title: "Ask", Text: sample})
+	p2.Do(page.Settle{W: 22, H: 14}, s)
+	p2.Do(page.Edit{Op: "start"}, s) // 16
+	p2.Do(page.Edit{Op: "left"}, s)  // 15 (line 0)
+	p2.Do(page.Edit{Op: "start"}, s) // 0
+	p2.Do(page.Edit{Op: "right"}, s) // 1
+	p2.Do(page.Edit{Op: "kill-end"}, s)
+	if got := p2.Text(); got != "0GHIJK" {
+		t.Fatalf("ctrl+k text = %q, want %q", got, "0GHIJK")
+	}
+
+	// Opt-out ui.readline_visual_lines=false falls back to logical lines.
+	noVis := flagSnap{flags: map[string]bool{"ui.readline_visual_lines": false}}
+	p3, _ := open(Prompt{Title: "Ask", Text: sample})
+	p3.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 22, H: 14}, Palette: render.DefaultPalette(), Live: true}, noVis)
+	p3.Do(page.Edit{Op: "start"}, noVis)
+	if at := p3.Facts(noVis).Caret; at != 0 {
+		t.Fatalf("ctrl+a with ui.readline_visual_lines=false = %d, want 0", at)
+	}
+}

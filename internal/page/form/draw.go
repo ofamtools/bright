@@ -8,6 +8,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/render"
+	"bright/internal/textedit"
 	"bright/internal/vt"
 )
 
@@ -18,6 +19,13 @@ func compactFieldsEnabled(s page.Snapshot) bool {
 		return true
 	}
 	return s.Flag("ui.multiline_compact_fields", true)
+}
+
+func visualLinesEnabled(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.readline_visual_lines", true)
 }
 
 func isTextField(fld Field) bool {
@@ -196,6 +204,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 		if focused && p.editingText {
 			edW := max(valW-2, 4)
+			if compact || previewH == 0 {
+				p.editBuf.SetWrapWidth(edW)
+				p.editBuf.SetWrapMode(textedit.WrapInput)
+				p.editBuf.SetVisualLines(visualLinesEnabled(s))
+			}
 			sc.FillRect(render.Rect{X: valX, Y: y, W: valW, H: rowH}, ' ', pal.Text, pal.Bg, 0)
 			wrapped, curRow, curCol := composer.WrapRichInput(p.editBuf.String(), p.editBuf.Cursor(), edW, pills)
 			scrollRow := 0
@@ -236,6 +249,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			sc.DrawTruncated(x+1, py, max(iw-2, 8), head, pal.Emerald, pal.Surface, vt.AttrBold)
 			edH := previewH - 1
 			edW := max(iw-2, 10)
+			if !compact {
+				p.editBuf.SetWrapWidth(edW)
+				p.editBuf.SetWrapMode(textedit.WrapInput)
+				p.editBuf.SetVisualLines(visualLinesEnabled(s))
+			}
 			sc.FillRect(render.Rect{X: x, Y: py + 1, W: iw, H: edH}, ' ', pal.Text, pal.Bg, 0)
 			wrapped, curRow, curCol := composer.WrapRichInput(p.editBuf.String(), p.editBuf.Cursor(), edW, pills)
 			scrollRow := 0

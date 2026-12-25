@@ -198,8 +198,8 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		a.setStatus("Detached from "+pane.Title, false)
 		return
 	}
-	if len(k.Raw) > 0 {
-		_ = a.mux.Write(pane.ID, k.Raw)
+	if raw := k.LegacyRaw(); len(raw) > 0 {
+		_ = a.mux.Write(pane.ID, raw)
 	}
 	a.trackLiveTerminalTurnInput(pane, k)
 }

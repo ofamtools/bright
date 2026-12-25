@@ -37,8 +37,86 @@ type Key struct {
 	Mouse MouseEvent // non-zero Kind for mouse events
 }
 
+// Terminal keyboard protocol enable/disable escape sequences.
+// Enable requests xterm modifyOtherKeys mode 2 and Kitty keyboard protocol
+// flag 1 (disambiguate escape codes) so Shift+Enter, Alt+Enter, and other
+// modified keys arrive as unambiguous CSI sequences across Ghostty, Kitty,
+// WezTerm, Alacritty, iTerm2, xterm, and tmux (with extended-keys).
+const (
+	KeyboardProtocolEnable  = "\x1b[>4;2m\x1b[>1u"
+	KeyboardProtocolDisable = "\x1b[<u\x1b[>4;0m"
+)
+
 // IsMouse reports whether k is a decoded mouse event.
 func (k Key) IsMouse() bool { return k.Mouse.Kind != MouseNone }
+
+// LegacyRaw returns bytes suitable for forwarding to a child PTY running in
+// legacy keyboard mode (Kitty level 0). Keys decoded from Kitty CSI-u or xterm
+// modifyOtherKeys that have standard legacy encodings (Esc, Enter, Shift+Enter, Tab,
+// Shift+Tab, Backspace, Ctrl+A..Z, Alt+key) are translated back to legacy VT
+// bytes (matching what legacy-mode PTYs received before enhanced keyboard
+// protocol enablement, so shells never print raw ";2u" fragments), key-release
+// events return nil, and all other sequences pass through verbatim.
+func (k Key) LegacyRaw() []byte {
+	if strings.HasPrefix(k.Name, "release:") {
+		return nil
+	}
+	if !isEnhancedKeySeq(k.Raw) {
+		return k.Raw
+	}
+	switch k.Name {
+	case "esc":
+		return []byte{0x1b}
+	case "enter", "shift+enter":
+		return []byte{'\r'}
+	case "tab":
+		return []byte{'\t'}
+	case "backtab":
+		return []byte("\x1b[Z")
+	case "backspace":
+		return []byte{0x7f}
+	case "space":
+		return []byte{' '}
+	case "ctrl+space":
+		return []byte{0x00}
+	case `ctrl+\`:
+		return []byte{0x1c}
+	case "ctrl+]":
+		return []byte{0x1d}
+	case "ctrl+^":
+		return []byte{0x1e}
+	case "ctrl+_":
+		return []byte{0x1f}
+	case "alt+enter":
+		return []byte{0x1b, '\r'}
+	case "alt+backspace":
+		return []byte{0x1b, 0x7f}
+	}
+	if rest, ok := strings.CutPrefix(k.Name, "ctrl+"); ok && len(rest) == 1 && rest[0] >= 'a' && rest[0] <= 'z' {
+		return []byte{byte(rest[0] - 'a' + 1)}
+	}
+	if rest, ok := strings.CutPrefix(k.Name, "alt+"); ok {
+		r, sz := utf8.DecodeRuneInString(rest)
+		if r != utf8.RuneError && sz == len(rest) && r >= 0x20 {
+			return append([]byte{0x1b}, []byte(rest)...)
+		}
+	}
+	if k.Rune != 0 {
+		return []byte(string(k.Rune))
+	}
+	return k.Raw
+}
+
+func isEnhancedKeySeq(raw []byte) bool {
+	if len(raw) < 4 || raw[0] != 0x1b || raw[1] != '[' {
+		return false
+	}
+	last := raw[len(raw)-1]
+	if last == 'u' {
+		return true
+	}
+	return last == '~' && len(raw) >= 7 && raw[2] == '2' && raw[3] == '7' && raw[4] == ';'
+}
 
 // MouseClick builds a left-click Key event at 0-based cell coordinates (x, y).
 func MouseClick(x, y int) Key {
@@ -271,10 +349,12 @@ func decodeCSI(seq []byte) Key {
 		return Key{Name: "paste_start", Raw: raw}
 	case "201~":
 		return Key{Name: "paste_end", Raw: raw}
-	case "13;2u", "27;2;13~":
+	case "13;2u", "27;2;13~", "10;2u", "27;2;10~":
 		return Key{Name: "shift+enter", Raw: raw}
-	case "13;3u", "27;3;13~":
+	case "13;3u", "27;3;13~", "10;3u", "27;3;10~":
 		return Key{Name: "alt+enter", Raw: raw}
+	case "9;2u", "27;2;9~":
+		return Key{Name: "backtab", Raw: raw}
 	case "79;6u", "111;6u":
 		return Key{Name: "ctrl+shift+o", Raw: raw}
 	case "73;6u", "105;6u":
@@ -294,11 +374,15 @@ func decodeCSI(seq []byte) Key {
 }
 
 // formatModKey prefixes keyName with canonical modifier order from an xterm/Kitty
-// modifier parameter (1-based bitmask: bit0=shift, bit1=alt, bit2=ctrl, bit3=super).
+// modifier parameter (1-based bitmask: bit0=shift, bit1=alt, bit2=ctrl, bit3=super;
+// lock bits like CapsLock=64 / NumLock=128 are ignored).
 func formatModKey(modParam int, keyName string) string {
-	mask := modParam - 1
+	mask := (modParam - 1) & 0x0f
 	if mask <= 0 {
 		return keyName
+	}
+	if mask == 1 && keyName == "tab" {
+		return "backtab"
 	}
 	var parts []string
 	if mask&4 != 0 {
@@ -321,7 +405,7 @@ func keyNameForCodepoint(cp int) (string, rune) {
 	switch cp {
 	case 9:
 		return "tab", 0
-	case 13:
+	case 13, 57414: // Enter and Kitty KP_ENTER
 		return "enter", 0
 	case 27:
 		return "esc", 0
@@ -373,25 +457,45 @@ func decodeKittyCSI(body string, raw []byte) (Key, bool) {
 	}
 	inner := body[:len(body)-1]
 	cpPart, modPart, hasMod := strings.Cut(inner, ";")
-	cpStr, _, _ := strings.Cut(cpPart, ":")
+	cpStr, cpRest, _ := strings.Cut(cpPart, ":")
+	shiftedStr, _, _ := strings.Cut(cpRest, ":")
 	cp, err := strconv.Atoi(cpStr)
 	if err != nil || cp <= 0 {
 		return Key{}, false
 	}
 	mod := 1
+	release := false
 	if hasMod && modPart != "" {
-		mStr, _, _ := strings.Cut(modPart, ":")
+		mStr, evStr, _ := strings.Cut(modPart, ":")
 		if m, merr := strconv.Atoi(mStr); merr == nil && m >= 1 {
 			mod = m
 		}
+		release = evStr == "3"
 	}
-	name, r := keyNameForCodepoint(cp)
+	mask := (mod - 1) & 0x0f
+	var name string
+	var r rune
+	if cp == 10 {
+		if mask != 0 {
+			name = "enter"
+		} else {
+			name = "ctrl+j"
+		}
+	} else {
+		name, r = keyNameForCodepoint(cp)
+	}
 	if name == "" {
 		return Key{}, false
 	}
 	full := formatModKey(mod, name)
-	if mod > 1 {
+	if mask == 5 && (cp == '_' || shiftedStr == "95") {
+		full = "ctrl+_"
+	}
+	if mask != 0 {
 		r = 0
+	}
+	if release {
+		return Key{Name: "release:" + full, Raw: raw}, true
 	}
 	return Key{Name: full, Rune: r, Raw: raw}, true
 }
@@ -409,11 +513,27 @@ func decodeModifiedCSI(body string, raw []byte) (Key, bool) {
 			mod, err1 := strconv.Atoi(params[1])
 			cp, err2 := strconv.Atoi(params[2])
 			if err1 == nil && err2 == nil {
-				if name, r := keyNameForCodepoint(cp); name != "" {
-					if mod > 1 {
+				mask := (mod - 1) & 0x0f
+				var name string
+				var r rune
+				if cp == 10 {
+					if mask != 0 {
+						name = "enter"
+					} else {
+						name = "ctrl+j"
+					}
+				} else {
+					name, r = keyNameForCodepoint(cp)
+				}
+				if name != "" {
+					if mask != 0 {
 						r = 0
 					}
-					return Key{Name: formatModKey(mod, name), Rune: r, Raw: raw}, true
+					full := formatModKey(mod, name)
+					if mask == 5 && cp == '_' {
+						full = "ctrl+_"
+					}
+					return Key{Name: full, Rune: r, Raw: raw}, true
 				}
 			}
 			return Key{}, false

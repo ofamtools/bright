@@ -92,12 +92,65 @@ func TestSysStatsBarThreeNumberFormatting(t *testing.T) {
 	endX := a.drawBottomLeftSysStats(1, y, 80, pal)
 
 	row := readScreenRow(a, y, 1, endX)
-	want := "CPU 3%/28% 12c · RAM 1%/52% 36G · DSK 44%/926G │ "
+	want := "CPU 3%/28% 12c · RAM 1%/52% 36G · DSK 517G free │ "
 	if row != want {
 		t.Fatalf("rendered row = %q, want %q", row, want)
 	}
 
-	// Verify 1 TiB disk formats compactly as "1T".
+	// Verify free-space formatting across logical units with no '%' shown for disk.
+	diskCases := []struct {
+		name      string
+		freeBytes uint64
+		wantSeg   string
+	}{
+		{name: "gigabytes", freeBytes: 517 << 30, wantSeg: "DSK 517G free"},
+		{name: "megabytes", freeBytes: 512 << 20, wantSeg: "DSK 512M free"},
+		{name: "terabyte_exact", freeBytes: 1 << 40, wantSeg: "DSK 1T free"},
+		{name: "terabyte_fractional", freeBytes: uint64(1.5 * float64(1<<40)), wantSeg: "DSK 1.5T free"},
+		{name: "kilobytes", freeBytes: 64 << 10, wantSeg: "DSK 64K free"},
+		{name: "bytes", freeBytes: 512, wantSeg: "DSK 512B free"},
+		{name: "zero", freeBytes: 0, wantSeg: "DSK 0B free"},
+	}
+	for _, tc := range diskCases {
+		t.Run(tc.name, func(t *testing.T) {
+			snap := sampleSysStatsSnapshot()
+			snap.DiskFreeBytes = tc.freeBytes
+			a.setSysStatsForTest(snap)
+			a.screen.FillRect(render.Rect{X: 0, Y: y, W: 120, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+			end := a.drawBottomLeftSysStats(1, y, 80, pal)
+			got := readScreenRow(a, y, 1, end)
+			if !strings.Contains(got, tc.wantSeg) {
+				t.Fatalf("rendered row = %q, want segment %q", got, tc.wantSeg)
+			}
+			dskPart := got[strings.Index(got, "DSK "):]
+			if strings.Contains(dskPart, "%") {
+				t.Fatalf("default disk segment should not contain '%%', got %q", dskPart)
+			}
+		})
+	}
+}
+
+func TestSysStatsBarDiskFreeOptOutSetting(t *testing.T) {
+	a, st := newSysStatsTestApp(t, 120, 4)
+	pal := render.DefaultPalette()
+	a.setSysStatsForTest(sampleSysStatsSnapshot())
+	y := 3
+
+	_, err := st.Upsert(context.Background(), "setting", "ui.sysstats_disk_free", map[string]any{"value": false})
+	if err != nil {
+		t.Fatalf("upsert ui.sysstats_disk_free=false: %v", err)
+	}
+	a.reloadCache()
+
+	a.screen.FillRect(render.Rect{X: 0, Y: y, W: 120, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+	endX := a.drawBottomLeftSysStats(1, y, 80, pal)
+	row := readScreenRow(a, y, 1, endX)
+	want := "CPU 3%/28% 12c · RAM 1%/52% 36G · DSK 44%/926G │ "
+	if row != want {
+		t.Fatalf("opt-out rendered row = %q, want %q", row, want)
+	}
+
+	// Verify 1 TiB total disk formats compactly as "1T" in legacy % mode.
 	snap1T := sampleSysStatsSnapshot()
 	snap1T.DiskTotalBytes = 1 << 40
 	a.setSysStatsForTest(snap1T)
@@ -105,7 +158,21 @@ func TestSysStatsBarThreeNumberFormatting(t *testing.T) {
 	endX = a.drawBottomLeftSysStats(1, y, 80, pal)
 	row1T := readScreenRow(a, y, 1, endX)
 	if !strings.Contains(row1T, "DSK 44%/1T") {
-		t.Fatalf("expected compact 1T disk format, got %q", row1T)
+		t.Fatalf("expected compact 1T disk format in opt-out mode, got %q", row1T)
+	}
+
+	// Re-enabling ui.sysstats_disk_free restores free-space format.
+	_, err = st.Upsert(context.Background(), "setting", "ui.sysstats_disk_free", map[string]any{"value": true})
+	if err != nil {
+		t.Fatalf("upsert ui.sysstats_disk_free=true: %v", err)
+	}
+	a.reloadCache()
+	a.setSysStatsForTest(sampleSysStatsSnapshot())
+	a.screen.FillRect(render.Rect{X: 0, Y: y, W: 120, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+	endX = a.drawBottomLeftSysStats(1, y, 80, pal)
+	rowFree := readScreenRow(a, y, 1, endX)
+	if !strings.Contains(rowFree, "DSK 517G free") {
+		t.Fatalf("expected free-space format when re-enabled, got %q", rowFree)
 	}
 }
 
@@ -115,11 +182,11 @@ func TestSysStatsBarGracefulWidthDegradation(t *testing.T) {
 	a.setSysStatsForTest(sampleSysStatsSnapshot())
 	y := 3
 
-	// Full fit: CPU + RAM + DSK (49 cols)
+	// Full fit: CPU + RAM + DSK (50 cols)
 	a.screen.FillRect(render.Rect{X: 0, Y: y, W: 120, H: 1}, ' ', pal.Muted, pal.Surface, 0)
 	endFull := a.drawBottomLeftSysStats(1, y, 55, pal)
 	fullRow := readScreenRow(a, y, 1, endFull)
-	if !strings.Contains(fullRow, "CPU ") || !strings.Contains(fullRow, "RAM ") || !strings.Contains(fullRow, "DSK ") {
+	if !strings.Contains(fullRow, "CPU ") || !strings.Contains(fullRow, "RAM ") || !strings.Contains(fullRow, "DSK 517G free") {
 		t.Fatalf("expected all 3 segments at maxW=55, got %q", fullRow)
 	}
 	if endFull-1 > 55 {
@@ -172,15 +239,19 @@ func TestSysStatsBarSemanticWarningColorsNeverUseFocus(t *testing.T) {
 	a.reloadCache()
 
 	snap := sampleSysStatsSnapshot()
-	snap.SysCPUPct = 30   // normal (< 75)
-	snap.SysRAMPct = 82   // warn (>= 75, < 90)
-	snap.DiskUsedPct = 95 // error (>= 90)
+	snap.SysCPUPct = 30            // normal (< 75)
+	snap.SysRAMPct = 82            // warn (>= 75, < 90)
+	snap.DiskUsedPct = 95          // error (>= 90)
+	snap.DiskFreeBytes = 512 << 20 // still displays free space while coloring by DiskUsedPct
 	a.setSysStatsForTest(snap)
 
 	y := 3
 	a.screen.FillRect(render.Rect{X: 0, Y: y, W: 120, H: 1}, ' ', pal.Muted, pal.Surface, 0)
 	endX := a.drawBottomLeftSysStats(1, y, 80, pal)
 	row := readScreenRow(a, y, 1, endX)
+	if !strings.Contains(row, "DSK 512M free") {
+		t.Fatalf("expected free-space disk text in severity test, got %q", row)
+	}
 
 	cpuIdx := strings.Index(row, "CPU ")
 	ramIdx := strings.Index(row, "RAM ")
@@ -203,7 +274,7 @@ func TestSysStatsBarSemanticWarningColorsNeverUseFocus(t *testing.T) {
 		t.Fatalf("warn RAM styling mismatch: label=%+v val=%+v", ramLabelCell, ramValCell)
 	}
 
-	// Error DSK: Rose bold.
+	// Error DSK: Rose bold (driven by DiskUsedPct even while displaying free space).
 	dskLabelCell := a.screen.CellAt(1+dskIdx, y)
 	dskValCell := a.screen.CellAt(1+dskIdx+4, y)
 	if dskLabelCell.FG != pal.Rose || dskValCell.FG != pal.Rose || dskLabelCell.Attrs&vt.AttrBold == 0 {
@@ -216,6 +287,23 @@ func TestSysStatsBarSemanticWarningColorsNeverUseFocus(t *testing.T) {
 		if cell.FG == pal.Focus || cell.BG == pal.Focus || cell.BG == pal.FocusBg {
 			t.Fatalf("cell at x=%d illegally used Focus color: %+v", cx, cell)
 		}
+	}
+
+	// Warn DSK: Amber bold when DiskUsedPct is between warn and error thresholds.
+	snap.DiskUsedPct = 80
+	snap.DiskFreeBytes = 120 << 30
+	a.setSysStatsForTest(snap)
+	a.screen.FillRect(render.Rect{X: 0, Y: y, W: 120, H: 1}, ' ', pal.Muted, pal.Surface, 0)
+	endWarn := a.drawBottomLeftSysStats(1, y, 80, pal)
+	warnRow := readScreenRow(a, y, 1, endWarn)
+	warnDskIdx := strings.Index(warnRow, "DSK 120G free")
+	if warnDskIdx < 0 {
+		t.Fatalf("missing warn DSK segment in %q", warnRow)
+	}
+	warnDskLabel := a.screen.CellAt(1+warnDskIdx, y)
+	warnDskVal := a.screen.CellAt(1+warnDskIdx+4, y)
+	if warnDskLabel.FG != pal.Amber || warnDskVal.FG != pal.Amber || warnDskLabel.Attrs&vt.AttrBold == 0 {
+		t.Fatalf("warn DSK styling mismatch: label=%+v val=%+v", warnDskLabel, warnDskVal)
 	}
 }
 

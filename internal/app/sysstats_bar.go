@@ -85,7 +85,7 @@ func roundSysStatsPct(v float64) int {
 	return int(math.Round(sysstats.ClampPct(v)))
 }
 
-func formatSysStatsSegments(snap sysstats.Snapshot) []sysStatsSegment {
+func formatSysStatsSegments(snap sysstats.Snapshot, diskFree bool) []sysStatsSegment {
 	segs := make([]sysStatsSegment, 0, 3)
 	if snap.HasCPU {
 		val := fmt.Sprintf("%d%%/%d%%", roundSysStatsPct(snap.AppCPUPct), roundSysStatsPct(snap.SysCPUPct))
@@ -110,9 +110,14 @@ func formatSysStatsSegments(snap sysstats.Snapshot) []sysStatsSegment {
 		})
 	}
 	if snap.HasDisk {
-		val := fmt.Sprintf("%d%%", roundSysStatsPct(snap.DiskUsedPct))
-		if snap.DiskTotalBytes > 0 {
-			val += "/" + sysstats.FormatBytesCompact(snap.DiskTotalBytes)
+		var val string
+		if diskFree {
+			val = sysstats.FormatBytesCompact(snap.DiskFreeBytes) + " free"
+		} else {
+			val = fmt.Sprintf("%d%%", roundSysStatsPct(snap.DiskUsedPct))
+			if snap.DiskTotalBytes > 0 {
+				val += "/" + sysstats.FormatBytesCompact(snap.DiskTotalBytes)
+			}
 		}
 		segs = append(segs, sysStatsSegment{
 			label:       "DSK ",
@@ -222,7 +227,8 @@ func (a *App) drawBottomLeftSysStats(x, y, maxW int, pal render.Palette) int {
 	if !ok {
 		return x
 	}
-	fitted := fitSysStatsSegments(formatSysStatsSegments(snap), maxW)
+	diskFree := a.settingBool("ui.sysstats_disk_free", true)
+	fitted := fitSysStatsSegments(formatSysStatsSegments(snap, diskFree), maxW)
 	if len(fitted) == 0 {
 		return x
 	}

@@ -456,3 +456,101 @@ func TestFormAndDropdownClickFocus(t *testing.T) {
 		t.Fatalf("dropdown cursor after click = %d, want 2", got)
 	}
 }
+
+func TestFormNewlineEditPreservesMultilineAndShowsShiftEnterHint(t *testing.T) {
+	p, press := openForm(Ask{
+		Record: domain.Record{Kind: "task", ID: "t-nl"},
+		Fields: []Field{{Name: "body", Label: "Body", Type: domain.PropString, Value: "first"}},
+	})
+	press("normal", "i")
+	if eff := p.Do(page.Edit{Op: "newline"}, nil); eff != nil || !p.EditingText() {
+		t.Fatalf("newline edit should stay in insert mode, got eff=%+v editing=%v", eff, p.EditingText())
+	}
+	p.Do(page.Type{Rune: '2'}, nil)
+	sc := render.NewScreen(96, 18)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 96, H: 18}, Palette: render.DefaultPalette(), Live: true}, flagSnap{})
+	if foot := screenRow(sc, 16, 96); !strings.Contains(foot, "shift+enter newline") {
+		t.Fatalf("form footer = %q, want shift+enter newline hint", foot)
+	}
+	eff := press("insert", "enter")
+	want := []page.Effect{page.Result{Value: CommitField{Index: 0, Name: "body", Value: "first\n2"}}}
+	if !reflect.DeepEqual(eff, want) {
+		t.Fatalf("commit = %+v, want %+v", eff, want)
+	}
+}
+
+func TestFormVisualLineReadlineInlineAndPreviewModes(t *testing.T) {
+	// Inline mode (compact=true, default): W=60 -> iw=56, labelW=18, typeW=8, valW=29, edW=27.
+	inlineLine0 := strings.Repeat("a", 27)
+	inlineSample := inlineLine0 + "TAIL1234"
+	s := flagSnap{}
+	p, press := openForm(Ask{
+		Record: domain.Record{Kind: "task", ID: "t-vis"},
+		Fields: []Field{{Name: "body", Label: "Body", Type: domain.PropString, Value: inlineSample}},
+	})
+	press("normal", "i")
+	sc := render.NewScreen(60, 18)
+	p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: 18}, Palette: render.DefaultPalette(), Live: true}, s)
+
+	p.Do(page.Edit{Op: "start"}, s)
+	if at := p.Facts(s).Caret; at != 27 {
+		t.Fatalf("inline ctrl+a caret = %d, want 27", at)
+	}
+	p.Do(page.Edit{Op: "end"}, s)
+	if at := p.Facts(s).Caret; at != len(inlineSample) {
+		t.Fatalf("inline ctrl+e caret = %d, want %d", at, len(inlineSample))
+	}
+	p.Do(page.Edit{Op: "kill-start"}, s)
+	if got := p.EditText(); got != inlineLine0 {
+		t.Fatalf("inline ctrl+u text = %q, want %q", got, inlineLine0)
+	}
+
+	// ctrl+k on visual line 0 kills only to end of line 0.
+	p2, press2 := openForm(Ask{
+		Record: domain.Record{Kind: "task", ID: "t-vis2"},
+		Fields: []Field{{Name: "body", Label: "Body", Type: domain.PropString, Value: inlineSample}},
+	})
+	press2("normal", "i")
+	p2.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: 18}, Palette: render.DefaultPalette(), Live: true}, s)
+	p2.Do(page.Edit{Op: "start"}, s) // 27
+	p2.Do(page.Edit{Op: "left"}, s)  // 26
+	p2.Do(page.Edit{Op: "start"}, s) // 0
+	p2.Do(page.Edit{Op: "right"}, s) // 1
+	p2.Do(page.Edit{Op: "kill-end"}, s)
+	if got := p2.EditText(); got != "aTAIL1234" {
+		t.Fatalf("inline ctrl+k text = %q, want %q", got, "aTAIL1234")
+	}
+
+	// Preview mode (compact=false): W=60 -> iw=56, preview edW=54.
+	previewLine0 := strings.Repeat("b", 54)
+	previewSample := previewLine0 + "END678"
+	noCompact := flagSnap{flags: map[string]bool{"ui.multiline_compact_fields": false}}
+	p3, press3 := openForm(Ask{
+		Record: domain.Record{Kind: "task", ID: "t-vis3"},
+		Fields: []Field{{Name: "body", Label: "Body", Type: domain.PropString, Value: previewSample}},
+	})
+	press3("normal", "i")
+	p3.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: 18}, Palette: render.DefaultPalette(), Live: true}, noCompact)
+	p3.Do(page.Edit{Op: "start"}, noCompact)
+	if at := p3.Facts(noCompact).Caret; at != 54 {
+		t.Fatalf("preview ctrl+a caret = %d, want 54", at)
+	}
+	p3.Do(page.Edit{Op: "end"}, noCompact)
+	p3.Do(page.Edit{Op: "kill-start"}, noCompact)
+	if got := p3.EditText(); got != previewLine0 {
+		t.Fatalf("preview ctrl+u text = %q, want %q", got, previewLine0)
+	}
+
+	// Opt-out ui.readline_visual_lines=false falls back to logical lines.
+	noVis := flagSnap{flags: map[string]bool{"ui.readline_visual_lines": false}}
+	p4, press4 := openForm(Ask{
+		Record: domain.Record{Kind: "task", ID: "t-vis4"},
+		Fields: []Field{{Name: "body", Label: "Body", Type: domain.PropString, Value: inlineSample}},
+	})
+	press4("normal", "i")
+	p4.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 60, H: 18}, Palette: render.DefaultPalette(), Live: true}, noVis)
+	p4.Do(page.Edit{Op: "start"}, noVis)
+	if at := p4.Facts(noVis).Caret; at != 0 {
+		t.Fatalf("ctrl+a with ui.readline_visual_lines=false = %d, want 0", at)
+	}
+}

@@ -89,7 +89,7 @@ func TestActiveShowsInProgressAndRecentlyDone(t *testing.T) {
 		doneAt("fresh", now.Add(-10*time.Minute)), doneAt("old", now.Add(-31*time.Minute)), task("undated", "done"),
 		task("also", "in_progress"),
 	)
-	f.want("moving", "moving", "fresh", "also")
+	f.want("moving", "moving", "also", "fresh")
 
 	// Nothing is pressed: the page asks to be woken when fresh leaves, and then it has left.
 	wake := f.p.(page.Waker).WakeAt()
@@ -97,7 +97,7 @@ func TestActiveShowsInProgressAndRecentlyDone(t *testing.T) {
 		t.Fatalf("WakeAt = %v, want %v", wake, want)
 	}
 	f.after(19 * time.Minute)
-	f.want("moving", "moving", "fresh", "also")
+	f.want("moving", "moving", "also", "fresh")
 	f.after(time.Minute)
 	f.want("moving", "moving", "also")
 	if wake := f.p.(page.Waker).WakeAt(); !wake.IsZero() {
@@ -107,6 +107,9 @@ func TestActiveShowsInProgressAndRecentlyDone(t *testing.T) {
 
 func TestActiveKeepsFocusedDoneTaskThenCountsFromWhenFocusLeft(t *testing.T) {
 	f := newActiveFixture(t, task("a", "in_progress"), task("b", "in_progress"), task("c", "in_progress"))
+	// Flat order keeps b above c when marked done so expiry also exercises cursor stability
+	// when a row disappears from above the cursor.
+	f.s.flags["ui.tasks_done_bottom"] = false
 	f.move(1)
 	f.setStatus("b", "done", f.s.now)
 	f.after(45 * time.Minute) // well past 30 minutes, but it has the focus

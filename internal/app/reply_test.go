@@ -184,3 +184,102 @@ func TestReplySlideSettingOffOpensAtOnce(t *testing.T) {
 		t.Error("want the whole box in the first frame and no slide")
 	}
 }
+
+func feedRawKeys(a *App, seqs ...string) {
+	for _, s := range seqs {
+		for _, k := range keymap.DecodeKeys([]byte(s)) {
+			a.HandleKeyForTest(k)
+		}
+	}
+}
+
+func TestShiftEnterMatchesAltEnterAcrossTextBoxes(t *testing.T) {
+	shiftSeqs := []string{
+		"\x1b[13;2u",    // Kitty CSI-u
+		"\x1b[13;2:1u",  // Kitty CSI-u press event
+		"\x1b[27;2;13~", // xterm modifyOtherKeys
+	}
+	altSeq := "\x1b\r"
+
+	t.Run("reply box", func(t *testing.T) {
+		a, _, m := newReplyRig(t, 140, 42)
+		showAt(t, a, pageFeed, "turn-7")
+		press(a, "r")
+		feedRawKeys(a, "L1", shiftSeqs[0], "\x1b[13;2:3u", "L2", shiftSeqs[1], "L3", shiftSeqs[2], "L4", altSeq, "L5")
+		const want = "L1\nL2\nL3\nL4\nL5"
+		if got := a.reply.Text(); got != want {
+			t.Fatalf("reply text = %q, want %q", got, want)
+		}
+		if !a.reply.Editing() || len(m.sent) != 0 {
+			t.Fatalf("shift+enter submitted prematurely: editing=%v sent=%v", a.reply.Editing(), m.sent)
+		}
+		press(a, "enter")
+		if len(m.sent) != 1 || m.sent[0] != "pane-7|"+want {
+			t.Fatalf("sent = %v, want [pane-7|%q]", m.sent, want)
+		}
+	})
+
+	t.Run("feed composer", func(t *testing.T) {
+		a, _, _ := newReplyRig(t, 140, 42)
+		a.ui.page = pageFeed
+		press(a, "i")
+		feedRawKeys(a, "A", shiftSeqs[0], "B", shiftSeqs[2], "C", altSeq, "D")
+		const want = "A\nB\nC\nD"
+		if got := a.composer.Text(); got != want || a.ui.majorMode != "insert" {
+			t.Fatalf("composer text=%q mode=%q, want %q insert", got, a.ui.majorMode, want)
+		}
+	})
+
+	t.Run("tasks hub composer", func(t *testing.T) {
+		a, _, m := newReplyRig(t, 140, 42)
+		a.ui.page = pageTasks
+		a.refreshCacheIfNeeded()
+		press(a, "m")
+		feedRawKeys(a, "P1", shiftSeqs[0], "P2", shiftSeqs[2], "P3", altSeq, "P4")
+		if a.ui.majorMode != "insert" || len(m.sent) != 0 {
+			t.Fatalf("hub composer submitted prematurely: mode=%q sent=%v", a.ui.majorMode, m.sent)
+		}
+		rows := frameRows(a)
+		if rowWith(rows, "shift+enter / alt+enter newline") < 0 {
+			t.Fatalf("expected hub composer hint to advertise shift+enter:\n%s", strings.Join(rows, "\n"))
+		}
+		press(a, "enter")
+		const want = "P1\nP2\nP3\nP4"
+		if len(m.sent) != 1 || !strings.HasSuffix(m.sent[0], "|"+want) {
+			t.Fatalf("hub composer sent = %v, want suffix |%q", m.sent, want)
+		}
+	})
+
+	t.Run("input dialog", func(t *testing.T) {
+		a, _, _ := newReplyRig(t, 140, 42)
+		var submitted string
+		a.openInputDialog("Ask", "hint", "", func(v string) { submitted = v })
+		feedRawKeys(a, "X", shiftSeqs[0], "Y", shiftSeqs[2], "Z", altSeq, "W")
+		if a.ui.overlay != overlayInput || submitted != "" {
+			t.Fatalf("input dialog closed prematurely: overlay=%q submitted=%q", a.ui.overlay, submitted)
+		}
+		press(a, "enter")
+		const want = "X\nY\nZ\nW"
+		if submitted != want {
+			t.Fatalf("input dialog submitted %q, want %q", submitted, want)
+		}
+	})
+
+	t.Run("form text field", func(t *testing.T) {
+		a, st, _ := newReplyRig(t, 140, 42)
+		rec, err := st.Get(context.Background(), domain.Ref{Kind: "task", ID: "task-1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.openRecordForm(rec)
+		press(a, "i")
+		feedRawKeys(a, shiftSeqs[0], "note1", shiftSeqs[2], "note2", altSeq, "note3")
+		fp, ok := a.activeFormPage()
+		if !ok || !fp.EditingText() {
+			t.Fatalf("form text field left edit mode prematurely: ok=%v", ok)
+		}
+		if got := fp.EditText(); !strings.HasSuffix(got, "\nnote1\nnote2\nnote3") {
+			t.Fatalf("form field text = %q, want multiline suffix", got)
+		}
+	})
+}

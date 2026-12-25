@@ -32,14 +32,16 @@ type Target struct {
 // Box is closed, or open below one thread. While it closes it is still open, but no
 // longer editing.
 type Box struct {
-	target        Target
-	drafts        map[domain.Ref]string
-	text          *textedit.Buffer
-	open, editing bool
-	slides        bool
-	shown         float64 // how much of the box is out, from 0 to 1
-	moved         time.Time
-	stray         time.Time // the last key after a Drop that was still meant for the box
+	target         Target
+	drafts         map[domain.Ref]string
+	text           *textedit.Buffer
+	open, editing  bool
+	slides         bool
+	shown          float64 // how much of the box is out, from 0 to 1
+	moved          time.Time
+	stray          time.Time // the last key after a Drop that was still meant for the box
+	wrapW          int
+	visualLinesOff bool
 }
 
 func New() *Box { return &Box{drafts: map[domain.Ref]string{}, text: textedit.New("")} }
@@ -56,6 +58,7 @@ func (b *Box) Open(t Target, now time.Time, slides bool) {
 	b.target, b.slides, b.moved = t, slides, now
 	b.open, b.editing = true, true
 	b.text = textedit.New(b.drafts[t.Thread])
+	b.syncWrap()
 	if !slides {
 		b.shown = 1
 	}
@@ -134,8 +137,23 @@ func (b *Box) Clear()                   { b.text.Clear() }
 func (b *Box) Type(r rune)              { b.text.TypeRune(r) }
 func (b *Box) Edit(op string)           { b.text.ApplyReadline(op) }
 func (b *Box) Caret() (at, textLen int) { return b.text.Cursor(), b.text.Len() }
+
+// SetVisualLines enables or disables visual-line scoping for Readline line operations.
+func (b *Box) SetVisualLines(enabled bool) {
+	b.visualLinesOff = !enabled
+	b.syncWrap()
+}
+
+func (b *Box) syncWrap() {
+	b.text.SetWrapWidth(b.wrapW)
+	b.text.SetWrapMode(textedit.WrapCells)
+	b.text.SetVisualLines(!b.visualLinesOff)
+}
+
 func (b *Box) wrap(w int) ([]string, int, int) {
-	return render.WrapCells(b.text.String(), b.text.Cursor(), textWidth(w))
+	b.wrapW = textWidth(w)
+	b.syncWrap()
+	return render.WrapCells(b.text.String(), b.text.Cursor(), b.wrapW)
 }
 
 func textWidth(w int) int { return max(4, w-4) }

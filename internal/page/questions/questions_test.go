@@ -502,3 +502,62 @@ func TestSplitSectionsScrollingWithManyGroups(t *testing.T) {
 		t.Fatalf("scrolling to last My Questions group must render section heading and selected group:\n%s", frame)
 	}
 }
+
+func TestQuestionsVisualLineReadlineOperations(t *testing.T) {
+	// W=60 -> side=24, sheet=36, pw=32, iw=28, edW=26.
+	line0 := strings.Repeat("q", 26)
+	sample := line0 + "REST"
+	s := twoGroups()
+	p := Spec().New()
+	command(p, s, "next", 0) // focus a2 (free-text question)
+	command(p, s, "edit", 0)
+	for _, r := range sample {
+		p.Do(page.Type{Rune: r}, s)
+	}
+	draw(p, s, 60, 20)
+
+	p.Do(page.Edit{Op: "start"}, s)
+	if at := p.Facts(s).Caret; at != 26 {
+		t.Fatalf("ctrl+a caret = %d, want 26", at)
+	}
+	p.Do(page.Edit{Op: "end"}, s)
+	if at := p.Facts(s).Caret; at != len(sample) {
+		t.Fatalf("ctrl+e caret = %d, want %d", at, len(sample))
+	}
+	p.Do(page.Edit{Op: "kill-start"}, s)
+	if got := p.(*Page).editor.String(); got != line0 {
+		t.Fatalf("ctrl+u text = %q, want %q", got, line0)
+	}
+
+	// ctrl+k on visual line 0 kills only to end of line 0.
+	p2 := Spec().New()
+	command(p2, s, "next", 0)
+	command(p2, s, "edit", 0)
+	for _, r := range sample {
+		p2.Do(page.Type{Rune: r}, s)
+	}
+	draw(p2, s, 60, 20)
+	p2.Do(page.Edit{Op: "start"}, s) // 26
+	p2.Do(page.Edit{Op: "left"}, s)  // 25 (line 0)
+	p2.Do(page.Edit{Op: "start"}, s) // 0
+	p2.Do(page.Edit{Op: "right"}, s) // 1
+	p2.Do(page.Edit{Op: "kill-end"}, s)
+	if got := p2.(*Page).editor.String(); got != "qREST" {
+		t.Fatalf("ctrl+k text = %q, want %q", got, "qREST")
+	}
+
+	// Opt-out ui.readline_visual_lines=false falls back to logical lines.
+	noVis := twoGroups()
+	noVis.flags = map[string]bool{"ui.readline_visual_lines": false}
+	p3 := Spec().New()
+	command(p3, noVis, "next", 0)
+	command(p3, noVis, "edit", 0)
+	for _, r := range sample {
+		p3.Do(page.Type{Rune: r}, noVis)
+	}
+	draw(p3, noVis, 60, 20)
+	p3.Do(page.Edit{Op: "start"}, noVis)
+	if at := p3.Facts(noVis).Caret; at != 0 {
+		t.Fatalf("ctrl+a with ui.readline_visual_lines=false = %d, want 0", at)
+	}
+}

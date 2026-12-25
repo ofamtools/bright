@@ -12,7 +12,7 @@ func (p *Page) settleFull(w, h int, modalOpen bool, s page.Snapshot) []page.Effe
 	if modalOpen {
 		base = allTasks(s)
 	}
-	fv := p.foldViewFor(base, s)
+	fv := p.foldViewFor(base, modalOpen, s)
 	folding := p.foldingEnabled(s)
 	tasks := fv.rows()
 	curIdx := p.b.at(len(tasks))

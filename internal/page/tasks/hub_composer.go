@@ -7,6 +7,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/textedit"
 	"bright/internal/vt"
 )
 
@@ -24,10 +25,22 @@ type composerBox struct {
 
 func (p *Page) composer(r render.Rect, t domain.Record, s page.Snapshot) composerBox {
 	if p.composing != "" {
-		return newComposerBox(r, p.hubBuf.String(), p.hubBuf.Cursor(), true, classicHub(s))
+		b := newComposerBox(r, p.hubBuf.String(), p.hubBuf.Cursor(), true, classicHub(s))
+		p.syncHubComposerWrap(b, s)
+		return b
 	}
 	draft := p.hubDrafts[t.ID]
-	return newComposerBox(r, draft, len([]rune(draft)), false, classicHub(s))
+	b := newComposerBox(r, draft, len([]rune(draft)), false, classicHub(s))
+	p.syncHubComposerWrap(b, s)
+	return b
+}
+
+func (p *Page) syncHubComposerWrap(b composerBox, s page.Snapshot) {
+	p.hubBuf.SetWrapMode(textedit.WrapInput)
+	p.hubBuf.SetVisualLines(readlineVisualLines(s))
+	if b.hasWidth() {
+		p.hubBuf.SetWrapWidth(b.textW())
+	}
 }
 
 // newComposerBox lays out the composer at the bottom of r. It is one line with the key hints
@@ -75,6 +88,8 @@ func newComposerBox(r render.Rect, draft string, cursor int, composing, classic 
 	return b
 }
 
+func (b composerBox) hasWidth() bool { return b.w >= 6 }
+
 func (b composerBox) textW() int { return max(4, b.w-3) }
 
 // above is the first line that the composer does not leave to the list.
@@ -117,7 +132,7 @@ func (b composerBox) draw(c page.Canvas, hints []hubSpan, target string) {
 	b.drawBadge(c)
 	start := max(0, b.cursorRow-b.rows+1)
 	if b.draft == "" {
-		placeholder := "> Type prompt for agent… (m compose, alt+enter newline)"
+		placeholder := "> Type prompt for agent… (m compose, shift+enter / alt+enter newline)"
 		if !b.classic {
 			placeholder = "> Type prompt for agent…"
 		}
@@ -149,7 +164,7 @@ func (b composerBox) drawBadge(c page.Canvas) {
 		hint = ""
 	}
 	if b.composing {
-		label, fg, bg, hint, count = "INSERT · FOCUSED", pal.Bg, pal.Focus, "enter send · alt+enter newline · esc save draft", "%d chars"
+		label, fg, bg, hint, count = "INSERT · FOCUSED", pal.Bg, pal.Focus, "enter send · shift+enter / alt+enter newline · esc save draft", "%d chars"
 	}
 	if n := len([]rune(b.draft)); n > 0 {
 		hint = joinParts(fmt.Sprintf(count, n), hint)

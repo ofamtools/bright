@@ -40,21 +40,22 @@ func TestStatusAndPriorityGutterStylingAndFocusExclusivity(t *testing.T) {
 
 	// Unfocused rows get distinct priority/status gutter bars at x=0, NEVER pal.Focus / pal.FocusBg, and NEVER sticky '│'.
 	cases := []struct {
-		title     string
-		wantRune  rune
-		wantFG    vt.Color
-		wantTitle vt.Color
-		wantDim   bool
+		title      string
+		wantRune   rune
+		wantFG     vt.Color
+		wantTitle  vt.Color
+		wantDim    bool
+		wantStrike bool
 	}{
-		{"Urgent P0", '┃', pal.Crimson, pal.Amber, false}, // starred overrides title FG to Amber
-		{"High P1", '▎', pal.Amber, pal.Text, false},
-		{"Normal P2", '▏', pal.Slate, pal.Text, false},
-		{"Low P3", '▏', pal.Muted, pal.TextDim, true},
-		{"Working Item", '▎', pal.Blue, pal.Text, false},
-		{"Review Item", '▎', pal.Cyan, pal.Cyan, false},
-		{"Blocked Item", '┃', pal.Rose, pal.Rose, false},
-		{"Done Item", '▏', pal.Muted, pal.Muted, true},
-		{"Cancelled Item", '▏', pal.Muted, pal.Muted, true},
+		{"Urgent P0", '┃', pal.Crimson, pal.Amber, false, false}, // starred overrides title FG to Amber
+		{"High P1", '▎', pal.Amber, pal.Text, false, false},
+		{"Normal P2", '▏', pal.Slate, pal.Text, false, false},
+		{"Low P3", '▏', pal.Muted, pal.TextDim, true, false},
+		{"Working Item", '▎', pal.Blue, pal.Text, false, false},
+		{"Review Item", '▎', pal.Cyan, pal.Cyan, false, false},
+		{"Blocked Item", '┃', pal.Rose, pal.Rose, false, false},
+		{"Done Item", '▏', pal.Muted, pal.Muted, false, true},
+		{"Cancelled Item", '▏', pal.Muted, pal.Muted, true, false},
 	}
 
 	for _, tc := range cases {
@@ -76,6 +77,12 @@ func TestStatusAndPriorityGutterStylingAndFocusExclusivity(t *testing.T) {
 		}
 		if tc.wantDim && tCell.Attrs&vt.AttrDim == 0 {
 			t.Errorf("%q expected AttrDim on title, got attrs=%v", tc.title, tCell.Attrs)
+		}
+		if tc.wantStrike {
+			want := vt.AttrItalic | vt.AttrStrike
+			if tCell.Attrs&want != want || tCell.Attrs&vt.AttrDim != 0 {
+				t.Errorf("%q expected italic+strikethrough without dim, got attrs=%v", tc.title, tCell.Attrs)
+			}
 		}
 		// Exclusive Focus color invariant across the entire unfocused row.
 		for x := range 90 {

@@ -128,3 +128,51 @@ func TestKeysAfterADropAreStrayUntilAPause(t *testing.T) {
 		t.Error("a box the owner closed leaves no stray keys")
 	}
 }
+
+func TestReplyVisualLineReadlineOperations(t *testing.T) {
+	b := New()
+	b.Open(Target{Thread: one}, t0, false)
+	// W=24 -> textWidth=20: "alpha beta gamma " (17) wraps before "delta epsilon" (13).
+	const sample = "alpha beta gamma delta epsilon"
+	write(b, sample)
+	s := render.NewScreen(24, 10)
+	b.Draw(page.Canvas{Screen: s, Area: render.Rect{W: 24, H: 8}, Live: true}, "Builder", false)
+
+	b.Edit("start")
+	if at, _ := b.Caret(); at != 17 {
+		t.Fatalf("ctrl+a caret = %d, want 17 (start of wrapped line 2)", at)
+	}
+	b.Edit("end")
+	if at, n := b.Caret(); at != n {
+		t.Fatalf("ctrl+e caret = %d, want %d", at, n)
+	}
+	b.Edit("kill-start")
+	if got := b.Text(); got != "alpha beta gamma " {
+		t.Fatalf("ctrl+u text = %q, want %q", got, "alpha beta gamma ")
+	}
+
+	// Re-open keeps wrap width synced; verify ctrl+k kills only the current visual line.
+	b.Clear()
+	write(b, sample)
+	b.Close(t0)
+	b.Open(Target{Thread: one}, t0, false)
+	b.Edit("start") // 17
+	b.Edit("left")  // 16 (visual line 0)
+	b.Edit("start") // 0
+	for range 5 {
+		b.Edit("right")
+	}
+	b.Edit("kill-end")
+	if got := b.Text(); got != "alphadelta epsilon" {
+		t.Fatalf("ctrl+k text = %q, want %q", got, "alphadelta epsilon")
+	}
+
+	// Opt-out disables visual-line scoping and jumps to index 0.
+	b.SetVisualLines(false)
+	b.Clear()
+	write(b, sample)
+	b.Edit("start")
+	if at, _ := b.Caret(); at != 0 {
+		t.Fatalf("ctrl+a with visual lines off = %d, want 0", at)
+	}
+}

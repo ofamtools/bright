@@ -239,3 +239,68 @@ func TestComposerAttachmentPillsAndOptOut(t *testing.T) {
 		t.Fatalf("opt-out ui.attachment_pills=false should draw raw path, got %q", row3)
 	}
 }
+
+func TestComposerNewlineEditAndShiftEnterHint(t *testing.T) {
+	b := New()
+	b.Insert("first")
+	if !b.Edit("newline") {
+		t.Fatal("Edit(newline) should succeed")
+	}
+	b.Insert("second")
+	if b.Text() != "first\nsecond" {
+		t.Fatalf("text = %q, want %q", b.Text(), "first\nsecond")
+	}
+	scr := render.NewScreen(100, 10)
+	b.Draw(page.Canvas{Screen: scr, Area: render.Rect{X: 0, Y: 0, W: 100, H: 10}, Palette: render.DefaultPalette()}, Info{Typing: true})
+	if hdr := screenRow(scr, 1, 100); !strings.Contains(hdr, "shift+enter newline") {
+		t.Fatalf("composer header = %q, want shift+enter newline hint", hdr)
+	}
+}
+
+func TestComposerVisualLineReadlineOperations(t *testing.T) {
+	b := New()
+	// W=24 -> textW=20: line 0 = [0,20), line 1 = [20,25) "KLMNO".
+	const sample = "0123456789abcdefghijKLMNO"
+	b.Set(sample)
+	scr := render.NewScreen(30, 12)
+	c := page.Canvas{Screen: scr, Area: render.Rect{W: 24, H: 10}, Palette: render.DefaultPalette()}
+	b.Draw(c, Info{Typing: true, Snapshot: flagSnap{}})
+
+	b.Edit("start")
+	if at, _ := b.Caret(); at != 20 {
+		t.Fatalf("ctrl+a caret = %d, want 20", at)
+	}
+	b.Edit("end")
+	if at, _ := b.Caret(); at != 25 {
+		t.Fatalf("ctrl+e caret = %d, want 25", at)
+	}
+	b.Edit("kill-start")
+	if got := b.Text(); got != "0123456789abcdefghij" {
+		t.Fatalf("ctrl+u text = %q, want %q", got, "0123456789abcdefghij")
+	}
+
+	b.Set(sample)
+	b.Edit("start") // 20
+	b.Edit("left")  // 19 (line 0)
+	b.Edit("start") // 0
+	b.Edit("right") // 1
+	b.Edit("end")   // soft-end of line 0 -> 19
+	if at, _ := b.Caret(); at != 19 {
+		t.Fatalf("ctrl+e on soft-wrapped line 0 = %d, want 19", at)
+	}
+	b.Edit("start") // 0
+	b.Edit("right") // 1
+	b.Edit("kill-end")
+	if got := b.Text(); got != "0KLMNO" {
+		t.Fatalf("ctrl+k text = %q, want %q", got, "0KLMNO")
+	}
+
+	// Opt-out ui.readline_visual_lines=false falls back to logical lines.
+	noVis := flagSnap{flags: map[string]bool{"ui.readline_visual_lines": false}}
+	b.Set(sample)
+	b.Draw(c, Info{Typing: true, Snapshot: noVis})
+	b.Edit("start")
+	if at, _ := b.Caret(); at != 0 {
+		t.Fatalf("ctrl+a with ui.readline_visual_lines=false = %d, want 0", at)
+	}
+}

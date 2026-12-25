@@ -253,18 +253,20 @@ func TestTasksModalWorksOnNarrowTerminalsAndWrapsFocusedAndInsertText(t *testing
 		t.Fatalf("cursor (%d,%d) outside modal box %+v", cx, cy, box)
 	}
 
-	// Move cursor to start of buffer with ctrl+a -> cursor must move up to an earlier wrapped row!
+	// Move cursor to start of current visual line with ctrl+a -> stays on same wrapped row at left margin!
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.RenderFrame(&sink)
-	_, cyStart, visStart := a.screen.Cursor()
-	if !visStart || cyStart >= cy {
-		t.Fatalf("expected ctrl+a to move cursor to earlier wrapped line: startY=%d endY=%d", cyStart, cy)
+	cxStart, cyStart, visStart := a.screen.Cursor()
+	if !visStart || cyStart != cy || cxStart >= cx {
+		t.Fatalf("expected ctrl+a to move cursor to start of current visual line: start=(%d,%d) end=(%d,%d)", cxStart, cyStart, cx, cy)
 	}
 
-	// Pressing T while in insert mode types literal 'T', does NOT close modal!
+	// Pressing T while in insert mode types literal 'T' at visual line start, does NOT close modal!
+	beforeT := a.tasksFacts().Extra["editText"]
 	a.HandleKeyForTest(keymap.Key{Name: "T", Rune: 'T'})
-	if !a.tasksModalOpen() || !a.tasksEditing() || !strings.HasPrefix(a.tasksFacts().Extra["editText"], "T") {
-		t.Fatalf("T in insert mode should type literal T, got open=%v editing=%v buf=%q", a.tasksModalOpen(), a.tasksEditing(), a.tasksFacts().Extra["editText"])
+	afterT := a.tasksFacts().Extra["editText"]
+	if !a.tasksModalOpen() || !a.tasksEditing() || len(afterT) != len(beforeT)+1 || !strings.Contains(afterT, "T") {
+		t.Fatalf("T in insert mode should type literal T, got open=%v editing=%v buf=%q", a.tasksModalOpen(), a.tasksEditing(), afterT)
 	}
 
 	// First esc exits insert mode into modal normal mode; second esc closes modal.
@@ -306,15 +308,15 @@ func TestTasksPageOutlineWrapsFocusedAndInsertText(t *testing.T) {
 	if !strings.Contains(scr, "PAGEEND") || !strings.Contains(scr, "LIVEEND") {
 		t.Fatalf("expected live insert text on [4] Tasks to wrap and show LIVEEND:\n%s", scr)
 	}
-	_, cyEnd, visEnd := a.screen.Cursor()
+	cxEnd, cyEnd, visEnd := a.screen.Cursor()
 	if !visEnd {
 		t.Fatalf("expected visible cursor while editing on [4] Tasks")
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+a"})
 	a.RenderFrame(&sink)
-	_, cyStart, visStart := a.screen.Cursor()
-	if !visStart || cyStart >= cyEnd {
-		t.Fatalf("expected ctrl+a to move cursor up from wrapped line %d to %d", cyEnd, cyStart)
+	cxStart, cyStart, visStart := a.screen.Cursor()
+	if !visStart || cyStart != cyEnd || cxStart >= cxEnd {
+		t.Fatalf("expected ctrl+a to move cursor to start of current visual line: start=(%d,%d) end=(%d,%d)", cxStart, cyStart, cxEnd, cyEnd)
 	}
 }
 

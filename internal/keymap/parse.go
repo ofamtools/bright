@@ -49,9 +49,9 @@ func ParseKey(token string) (Key, error) {
 		return Key{Name: "pgup", Raw: []byte("\x1b[5~")}, nil
 	case "pgdn", "pagedown":
 		return Key{Name: "pgdn", Raw: []byte("\x1b[6~")}, nil
-	case "shift+enter":
+	case "shift+enter", "shift+return", "s-enter", "s-return":
 		return Key{Name: "shift+enter", Raw: []byte("\x1b[13;2u")}, nil
-	case "alt+enter":
+	case "alt+enter", "alt+return", "m-enter":
 		return Key{Name: "alt+enter", Raw: []byte{0x1b, '\r'}}, nil
 	case "alt+backspace":
 		return Key{Name: "alt+backspace", Raw: []byte{0x1b, 0x7f}}, nil

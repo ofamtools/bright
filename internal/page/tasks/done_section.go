@@ -1,0 +1,130 @@
+package tasks
+
+import (
+	"fmt"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+	"bright/internal/vt"
+)
+
+const (
+	doneViewIndex    = 3 // "done" in workViews
+	doneDividerLines = 2 // 1 blank breathing row + 1 muted divider row
+)
+
+// tasksDoneBottomEnabled reports whether fully-done root task trees move to the
+// bottom Done section (opt-out via `ui.tasks_done_bottom`).
+func tasksDoneBottomEnabled(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.tasks_done_bottom", true)
+}
+
+func isTaskStatusDone(t domain.Record) bool {
+	return strings.EqualFold(strings.TrimSpace(t.StringProp("status")), "done")
+}
+
+// fullyDoneRootTrees computes which top-level roots in base have status=="done"
+// AND every descendant subtask (including folded descendants and any descendants
+// in fullTree) also has status=="done".
+func fullyDoneRootTrees(base, fullTree []domain.Record, fv taskFoldView) map[string]bool {
+	if len(base) == 0 {
+		return nil
+	}
+	byID := make(map[string]domain.Record, len(base)+len(fullTree))
+	for _, t := range fullTree {
+		byID[t.ID] = t
+	}
+	for _, t := range base {
+		byID[t.ID] = t
+	}
+
+	children := make(map[string][]string, len(base))
+	added := make(map[string]map[string]bool)
+	addEdge := func(pid, cid string) {
+		if pid == "" || cid == "" || pid == cid {
+			return
+		}
+		if added[pid] == nil {
+			added[pid] = map[string]bool{}
+		}
+		if !added[pid][cid] {
+			added[pid][cid] = true
+			children[pid] = append(children[pid], cid)
+		}
+	}
+	for _, t := range base {
+		if pid := fv.parent(t.ID); pid != "" {
+			addEdge(pid, t.ID)
+		}
+	}
+	for _, t := range fullTree {
+		if pid := strings.TrimSpace(t.StringProp("parentId")); pid != "" {
+			if _, ok := byID[pid]; ok {
+				addEdge(pid, t.ID)
+			}
+		}
+	}
+
+	memo := make(map[string]bool, len(base))
+	state := make(map[string]uint8, len(base)) // 1=visiting, 2=done
+	var subtreeDone func(id string) bool
+	subtreeDone = func(id string) bool {
+		if state[id] == 2 {
+			return memo[id]
+		}
+		if state[id] == 1 {
+			return true
+		}
+		state[id] = 1
+		rec, ok := byID[id]
+		okDone := !ok || isTaskStatusDone(rec)
+		if okDone {
+			for _, cid := range children[id] {
+				if !subtreeDone(cid) {
+					okDone = false
+					break
+				}
+			}
+		}
+		state[id] = 2
+		memo[id] = okDone
+		return okDone
+	}
+
+	out := map[string]bool{}
+	for _, t := range base {
+		if fv.parent(t.ID) != "" {
+			continue
+		}
+		if isTaskStatusDone(t) && subtreeDone(t.ID) {
+			out[t.ID] = true
+		}
+	}
+	return out
+}
+
+// drawDoneSectionDivider draws a subtle, scannable muted horizontal rule with
+// the done root tree count ("── Done (N) ────"), never using pal.Focus or heavy borders.
+func drawDoneSectionDivider(scr *render.Screen, x, y, w, count int, bg vt.Color, pal render.Palette) {
+	if w <= 0 {
+		return
+	}
+	label := fmt.Sprintf("Done (%d)", count)
+	labelFG := nonFocusGutterColor(pal.Muted, pal)
+	ruleFG := nonFocusGutterColor(pal.Border, pal)
+	if w < len(label)+6 {
+		scr.DrawTruncated(x, y, w, label, labelFG, bg, 0)
+		return
+	}
+	cx := scr.DrawText(x, y, 3, "── ", ruleFG, bg, 0)
+	cx = scr.DrawText(cx, y, len(label), label, labelFG, bg, 0)
+	cx = scr.DrawText(cx, y, 1, " ", ruleFG, bg, 0)
+	if rem := x + w - cx; rem > 0 {
+		scr.DrawText(cx, y, rem, strings.Repeat("─", rem), ruleFG, bg, 0)
+	}
+}

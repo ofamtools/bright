@@ -68,7 +68,7 @@ func (a *App) openPanePrompt(rec domain.Record, alive bool) {
 	if alive {
 		title = "Reply to " + truncateTitle(cmp.Or(a.paneTitleByID(rec.ID), rec.ID), 36)
 	}
-	hint := "Enter send reply · alt+enter newline · Esc cancel"
+	hint := "Enter send reply · shift+enter / alt+enter newline · Esc cancel"
 	a.openInputDialog(title, hint, "", func(val string) {
 		text := strings.TrimSpace(val)
 		if text == "" {

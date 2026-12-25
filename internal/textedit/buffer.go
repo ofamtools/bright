@@ -19,10 +19,13 @@ type undoSnap struct {
 // and an undo stack so accidental deletions are always recoverable.
 // Zero exported fields.
 type Buffer struct {
-	runes     []rune
-	cursor    int
-	killRing  string
-	undoStack []undoSnap
+	runes          []rune
+	cursor         int
+	killRing       string
+	undoStack      []undoSnap
+	wrapWidth      int
+	wrapMode       WrapMode
+	visualLinesOff bool
 }
 
 // New creates a Buffer initialized with text and cursor at the end.
@@ -47,6 +50,65 @@ func (b *Buffer) Len() int {
 // Cursor returns the current rune cursor position (0..Len()).
 func (b *Buffer) Cursor() int {
 	return b.cursor
+}
+
+// SetCursor moves the cursor to rune index pos, clamped to [0, Len()].
+func (b *Buffer) SetCursor(pos int) {
+	if pos < 0 {
+		pos = 0
+	}
+	if pos > len(b.runes) {
+		pos = len(b.runes)
+	}
+	b.cursor = pos
+}
+
+// SetWrapWidth records the rendered text width in columns for visual-line
+// Readline operations. Values <= 0 disable visual wrapping (logical lines only).
+func (b *Buffer) SetWrapWidth(w int) {
+	if w < 0 {
+		w = 0
+	}
+	b.wrapWidth = w
+}
+
+// WrapWidth returns the configured visual-line wrap width (0 means unwrapped).
+func (b *Buffer) WrapWidth() int {
+	return b.wrapWidth
+}
+
+// SetWrapMode selects how visual lines are wrapped when WrapWidth() > 0.
+func (b *Buffer) SetWrapMode(mode WrapMode) {
+	b.wrapMode = mode
+}
+
+// WrapMode returns the active visual-line wrap mode.
+func (b *Buffer) WrapMode() WrapMode {
+	return b.wrapMode
+}
+
+// SetVisualLines enables or disables visual-line scoping for Readline line
+// operations (opt-out for ui.readline_visual_lines=false). When disabled,
+// line operations fall back to newline-delimited logical lines.
+func (b *Buffer) SetVisualLines(enabled bool) {
+	b.visualLinesOff = !enabled
+}
+
+// VisualLines reports whether visual-line scoping is enabled (default true).
+func (b *Buffer) VisualLines() bool {
+	return !b.visualLinesOff
+}
+
+func (b *Buffer) currentLineSpan() lineSpan {
+	if !b.visualLinesOff && b.wrapWidth > 0 {
+		switch b.wrapMode {
+		case WrapInput:
+			return wrapInputLineAt(b.runes, b.cursor, b.wrapWidth)
+		default:
+			return wrapCellsLineAt(b.runes, b.cursor, b.wrapWidth)
+		}
+	}
+	return logicalLineAt(b.runes, b.cursor)
 }
 
 // Set replaces the buffer content and places the cursor at the end.
@@ -150,10 +212,16 @@ func (b *Buffer) HandleReadline(k keymap.Key) bool {
 func (b *Buffer) ApplyReadline(op string) bool {
 	switch op {
 	case "start":
-		b.cursor = 0
+		line := b.currentLineSpan()
+		b.cursor = line.Start
 		return true
 	case "end":
-		b.cursor = len(b.runes)
+		line := b.currentLineSpan()
+		if line.SoftEnd && line.End > line.Start {
+			b.cursor = line.End - 1
+		} else {
+			b.cursor = line.End
+		}
 		return true
 	case "left":
 		if b.cursor > 0 {
@@ -202,18 +270,30 @@ func (b *Buffer) ApplyReadline(op string) bool {
 		}
 		return true
 	case "kill-start":
-		if b.cursor > 0 {
+		line := b.currentLineSpan()
+		if b.cursor > line.Start {
 			b.pushUndo()
-			b.killRing = string(b.runes[:b.cursor])
-			b.runes = append([]rune(nil), b.runes[b.cursor:]...)
-			b.cursor = 0
+			b.killRing = string(b.runes[line.Start:b.cursor])
+			out := make([]rune, 0, len(b.runes)-(b.cursor-line.Start))
+			out = append(out, b.runes[:line.Start]...)
+			out = append(out, b.runes[b.cursor:]...)
+			b.runes = out
+			b.cursor = line.Start
 		}
 		return true
 	case "kill-end":
-		if b.cursor < len(b.runes) {
+		line := b.currentLineSpan()
+		killTo := line.End
+		if b.cursor >= killTo && !line.SoftEnd && line.NextStart > b.cursor {
+			killTo = line.NextStart
+		}
+		if b.cursor < killTo {
 			b.pushUndo()
-			b.killRing = string(b.runes[b.cursor:])
-			b.runes = b.runes[:b.cursor]
+			b.killRing = string(b.runes[b.cursor:killTo])
+			out := make([]rune, 0, len(b.runes)-(killTo-b.cursor))
+			out = append(out, b.runes[:b.cursor]...)
+			out = append(out, b.runes[killTo:]...)
+			b.runes = out
 		}
 		return true
 	case "yank":
