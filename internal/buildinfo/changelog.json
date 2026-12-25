@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.75",
+    "date": "2026-12-25",
+    "summary": "Agents now read [[What Bright Is For]] in the packaged playbook",
+    "changes": [
+      "The [[Agent Playbook]] tells agents to look in Bright first, leave a linked trail and let another agent carry on",
+      "`docs/purpose.md` holds the purpose and the questions to ask of every feature"
+    ]
+  },
+  {
     "version": "v0.3.74",
     "date": "2026-12-25",
     "summary": "New [[Tasks]] page: a full-width list with a [[Task Drawer]]",
