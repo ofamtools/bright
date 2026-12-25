@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.78",
+    "date": "2026-12-25",
+    "summary": "[[Tasks]] done styling & bottom section, visual [[Readline]], `shift+enter` newlines & free [[Disk Meter]]",
+    "changes": [
+      "Done tasks render italic + strikethrough (`ui.tasks_done_strikethrough`), and fully-done root trees sink into a bottom Done section (`ui.tasks_done_bottom`)",
+      "`shift+enter` matches `alt+enter` for newlines across text boxes (`ui.keyboard_protocol`), and `ctrl+a`/`ctrl+e`/`ctrl+u`/`ctrl+k` act on visual wrapped lines (`ui.readline_visual_lines`)",
+      "Bottom-left chrome disk meter shows free space left in GB/MB instead of % used (`ui.sysstats_disk_free`)"
+    ]
+  },
+  {
     "version": "v0.3.77",
     "date": "2026-12-25",
     "summary": "Bright records every [[Repo]] and [[Worktree]] itself and links them to tasks, lanes and panes",
