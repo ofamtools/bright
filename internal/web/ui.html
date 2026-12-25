@@ -27,10 +27,15 @@
   aside { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 14px 10px; gap: 10px; overflow-y: auto; }
   .brand { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; }
   .brand-title { font-weight: 700; letter-spacing: 0.04em; color: var(--accent); font-size: 16px; }
-  .live-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--emerald); background: rgba(52,211,153,0.12); padding: 2px 8px; border-radius: 999px; }
-  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); }
-  .live-pill.off { color: var(--rose); background: rgba(251,113,133,0.12); }
-  .live-pill.off .live-dot { background: var(--rose); }
+  .live-wrap { display: inline-flex; align-items: center; gap: 6px; }
+  .live-pill { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 11px; color: var(--emerald); background: rgba(52,211,153,0.12); padding: 2px 8px; border-radius: 999px; border: 1px solid transparent; cursor: pointer; }
+  .live-pill:hover, .live-pill:focus-visible { border-color: currentColor; outline: none; }
+  .live-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .live-pill.paused { color: var(--dim); background: var(--surface-hi); }
+  .live-pill.paused .live-dot { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+  .live-pill.reconnecting { color: var(--rose); background: rgba(251,113,133,0.12); }
+  .live-pill.new { color: var(--amber); background: rgba(251,191,36,0.14); }
+  .live-show { border: 0; background: transparent; color: var(--amber); font: inherit; font-size: 11px; padding: 0; cursor: pointer; text-decoration: underline; }
   .nav-group { display: flex; flex-direction: column; gap: 2px; }
   .nav-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: transparent; color: var(--dim); padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; text-align: left; }
   .nav-btn:hover { background: var(--surface-hi); color: var(--text); }
@@ -118,7 +123,10 @@
 <aside>
   <div class="brand">
     <span class="brand-title">✦ bright</span>
-    <span id="livePill" class="live-pill"><span class="live-dot"></span>live</span>
+    <span class="live-wrap">
+      <button type="button" id="livePill" class="live-pill live" aria-pressed="true"><span class="live-dot"></span><span id="liveText">live</span></button>
+      <button type="button" id="liveShow" class="live-show" title="Show the new data now" hidden>show</button>
+    </span>
   </div>
   <div class="nav-group" id="nav">
     <button class="nav-btn active" data-view="overview"><span>Overview</span><span class="count" id="c-overview">·</span></button>
@@ -222,23 +230,166 @@ function setView(v) {
   renderView();
 }
 
-async function renderView() {
+// live owns the view's HTML: every redraw goes through the put() it hands out,
+// which keeps scroll, typed text and focus, and holds back redraws the owner
+// did not ask for while they are reading or working in the view.
+const live = (() => {
   const root = document.getElementById('content');
+  const modal = document.getElementById('modal');
+  const pill = document.getElementById('livePill');
+  const label = document.getElementById('liveText');
+  const show = document.getElementById('liveShow');
+  const KEY = 'bright.web.live';
+  const titles = {
+    live: 'Live updates are on. Click to pause.',
+    paused: 'Live updates are paused: the view changes only when you act. Click to resume.',
+    reconnecting: 'Connection lost, reconnecting. Click to pause live updates.',
+    new: 'New data is waiting while you read. Click "show", press ↻ or scroll back to the top to see it. Click here to pause.',
+  };
+  let on = true, lost = false, pending = false, seq = 0, settling = null;
+  let shown = {view: '', detail: '', html: null};
+  try { on = localStorage.getItem(KEY) !== '0'; } catch {}
+
+  function paint() {
+    const st = !on ? 'paused' : lost ? 'reconnecting' : pending ? 'new' : 'live';
+    pill.className = 'live-pill ' + st;
+    pill.title = titles[st];
+    pill.setAttribute('aria-pressed', String(on));
+    label.textContent = st;
+    show.hidden = !(on && pending);
+  }
+
+  // An element is found again after a redraw by data-keep, id, or its place under root.
+  const keyOf = el => {
+    if (el.dataset.keep) return 'k:' + el.dataset.keep;
+    if (el.id) return '#' + el.id;
+    const path = [];
+    for (; el !== root; el = el.parentElement) path.unshift([...el.parentElement.children].indexOf(el));
+    return 'p:' + path.join('/');
+  };
+  const find = key => {
+    if (key[0] === 'k') return [...root.querySelectorAll('[data-keep]')].find(el => el.dataset.keep === key.slice(2));
+    if (key[0] === '#') return document.getElementById(key.slice(1));
+    return key.slice(2).split('/').reduce((el, i) => el && el.children[i], root);
+  };
+  const areas = () => [root, ...root.querySelectorAll('*')];
+  const fields = () => [...root.querySelectorAll('input, textarea, select')];
+  const following = el => el.matches('.term') && el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+
+  function busy() {
+    const focus = document.activeElement, sel = getSelection();
+    return modal.open
+      || areas().some(el => el.scrollTop > 1 && !following(el))
+      || fields().some(el => el.value !== (el.defaultValue ?? el.value))
+      || (root.contains(focus) && focus.matches('input, textarea, select'))
+      || (!sel.isCollapsed && root.contains(sel.anchorNode));
+  }
+
+  function capture() {
+    const focus = document.activeElement;
+    return {
+      scroll: areas().filter(el => el.scrollTop || el.scrollLeft).map(el => ({key: keyOf(el), top: el.scrollTop, left: el.scrollLeft, following: following(el)})),
+      fields: fields().map(el => ({key: keyOf(el), value: el.value, start: el.selectionStart, end: el.selectionEnd})),
+      focus: root.contains(focus) && focus !== root ? keyOf(focus) : '',
+    };
+  }
+
+  // keepDetail false: the last panel (the right side) shows something else now, so it starts fresh.
+  function restore(saved, keepDetail) {
+    root.querySelectorAll('.term').forEach(el => { el.scrollTop = el.scrollHeight; });
+    if (!saved) { root.scrollTop = 0; return; }
+    const detail = [...root.querySelectorAll('.panel')].pop();
+    const kept = el => el && (keepDetail || !detail || !detail.contains(el));
+    for (const s of saved.scroll) {
+      const el = find(s.key);
+      if (kept(el) && !s.following) { el.scrollTop = s.top; el.scrollLeft = s.left; }
+    }
+    for (const f of saved.fields) {
+      const el = find(f.key);
+      if (!kept(el) || !('value' in el) || el.value === f.value) continue;
+      el.value = f.value;
+      try { el.setSelectionRange(f.start, f.end); } catch {}
+    }
+    const el = saved.focus && find(saved.focus);
+    if (kept(el)) el.focus({preventScroll: true});
+  }
+
+  // begin starts one render and returns its put(html, detail, after): detail names
+  // the selected record, after runs once the HTML is in place. put answers whether
+  // it assigned the HTML. An auto render is one the owner did not ask for.
+  function begin(auto) {
+    const mine = auto ? seq : ++seq;
+    return (html, detail = '', after) => {
+      if (mine !== seq) return false;
+      const sameView = state.view === shown.view;
+      const sameDetail = sameView && detail === shown.detail;
+      if (sameDetail && html === shown.html) { pending = false; paint(); return false; }
+      if (auto && busy()) { pending = true; paint(); return false; }
+      const saved = sameView ? capture() : null;
+      root.innerHTML = html;
+      if (after) after();
+      restore(saved, sameDetail);
+      shown = {view: state.view, detail, html};
+      pending = false;
+      paint();
+      return true;
+    };
+  }
+
+  async function event() {
+    try { await loadOverview(); } catch { return; }
+    if (on) renderView(true);
+  }
+
+  function settle() {
+    if (!on || !pending) return;
+    clearTimeout(settling);
+    settling = setTimeout(() => { if (on && pending && !busy()) renderView(true); }, 150);
+  }
+
+  pill.onclick = () => {
+    on = !on;
+    try { localStorage.setItem(KEY, on ? '1' : '0'); } catch {}
+    paint();
+    if (on) refreshAll();
+  };
+  show.onclick = () => refreshAll();
+  root.addEventListener('scroll', settle, true);
+  root.addEventListener('focusout', settle);
+  modal.addEventListener('close', settle);
+  document.addEventListener('selectionchange', settle);
+  paint();
+
+  return {
+    on: () => on,
+    begin,
+    event,
+    connection(up) {
+      const back = lost && up;
+      lost = !up;
+      paint();
+      if (back) event();
+    },
+  };
+})();
+
+async function renderView(auto = false) {
+  const put = live.begin(auto);
   try {
-    if (state.view === 'overview') await renderOverview(root);
-    else if (state.view === 'tasks') await renderTasks(root);
-    else if (state.view === 'panes') await renderPanes(root);
-    else if (state.view === 'feed') await renderFeed(root);
-    else if (state.view === 'pages') await renderPages(root);
-    else if (state.view === 'questions') await renderQuestions(root);
-    else if (state.view === 'services') await renderServices(root);
-    else if (state.view === 'data') await renderData(root);
+    if (state.view === 'overview') await renderOverview(put);
+    else if (state.view === 'tasks') await renderTasks(put);
+    else if (state.view === 'panes') await renderPanes(put);
+    else if (state.view === 'feed') await renderFeed(put);
+    else if (state.view === 'pages') await renderPages(put);
+    else if (state.view === 'questions') await renderQuestions(put);
+    else if (state.view === 'services') await renderServices(put);
+    else if (state.view === 'data') await renderData(put);
   } catch (e) {
-    root.innerHTML = `<div class="callout danger">${esc(e.message)}</div>`;
+    put(`<div class="callout danger">${esc(e.message)}</div>`);
   }
 }
 
-async function renderOverview(root) {
+async function renderOverview(put) {
   const o = state.overview || {};
   const [panes, pages, qs] = await Promise.all([
     api('/api/panes'),
@@ -246,7 +397,7 @@ async function renderOverview(root) {
     api('/api/records?kind=question&limit=8'),
   ]);
   const openQ = (qs.records || []).filter(q => prop(q,'status') !== 'answered' && prop(q,'status') !== 'dismissed');
-  root.innerHTML = `
+  put(`
     <div class="kpis">
       <div class="kpi" onclick="setView('panes')"><div class="kpi-val" style="color:var(--cyan)">${o.livePaneCount||0}</div><div class="kpi-lbl">Live Panes</div></div>
       <div class="kpi" onclick="setView('tasks')"><div class="kpi-val" style="color:var(--accent)">${o.openTaskCount||0}</div><div class="kpi-lbl">Open Tasks (${o.todayTaskCount||0} Today)</div></div>
@@ -281,10 +432,10 @@ async function renderOverview(root) {
           ${(!(pages.records||[]).length && !openQ.length) ? '<div class="muted">No custom pages or open questions yet.</div>' : ''}
         </div>
       </div>
-    </div>`;
+    </div>`);
 }
 
-async function renderTasks(root) {
+async function renderTasks(put) {
   const qs = new URLSearchParams({kind:'task', limit:'500'});
   if (state.search) qs.set('q', state.search);
   if (state.todayOnly) qs.set('today', '1');
@@ -320,7 +471,7 @@ async function renderTasks(root) {
     `;
   }
 
-  root.innerHTML = `
+  put(`
     <div class="split">
       <div class="panel">
         <div class="panel-head">
@@ -347,10 +498,10 @@ async function renderTasks(root) {
         </div>
       </div>
       <div class="panel"><div class="panel-head"><span>Task Inspector</span></div><div class="panel-body">${detailHTML}</div></div>
-    </div>`;
+    </div>`, sel ? sel.id : '');
 }
 
-async function renderPanes(root) {
+async function renderPanes(put) {
   const data = await api('/api/panes');
   const live = data.live || [];
   if (!state.selectedPaneId && live.length) state.selectedPaneId = live[0].id;
@@ -360,7 +511,7 @@ async function renderPanes(root) {
     const snap = await api(`/api/panes/${encodeURIComponent(active.id)}/snapshot`).catch(() => ({text:''}));
     snapText = snap.text || '(empty terminal)';
   }
-  root.innerHTML = `
+  put(`
     <div class="split">
       <div class="panel">
         <div class="panel-head"><span>Live Panes (${live.length})</span><button class="btn sm amber" onclick="openRunShellModal()">! New Shell</button></div>
@@ -377,15 +528,14 @@ async function renderPanes(root) {
           <span>${active ? esc(active.title || active.id) : 'Terminal'}</span>
           ${active ? `<span class="mono muted" style="font-size:11px">${esc(active.id)} · ${esc(active.cwd||'')}</span>` : ''}
         </div>
-        <div class="panel-body"><pre class="term" id="paneTerm">${esc(snapText)}</pre></div>
+        <div class="panel-body"><pre class="term" id="paneTerm"></pre></div>
         ${active ? `<form class="send-bar" id="paneSendForm"><input type="text" id="paneSendInput" placeholder="Send command or prompt to ${esc(active.id)}…"><button class="btn primary sm" type="submit">Send</button></form>` : ''}
       </div>
-    </div>`;
-  const termEl = document.getElementById('paneTerm');
-  if (termEl) termEl.scrollTop = termEl.scrollHeight;
-  const form = document.getElementById('paneSendForm');
-  if (form && active) {
-    form.onsubmit = async e => {
+    </div>`, active ? active.id : '', () => {
+    // The terminal text stays out of the HTML above, so the poll changing it is not a redraw.
+    document.getElementById('paneTerm').textContent = snapText;
+    const form = document.getElementById('paneSendForm');
+    if (form) form.onsubmit = async e => {
       e.preventDefault();
       const inp = document.getElementById('paneSendInput');
       const txt = inp.value.trim();
@@ -397,36 +547,40 @@ async function renderPanes(root) {
       toast('Sent to ' + active.id);
       setTimeout(() => pollActivePane(), 300);
     };
-  }
+  });
   clearInterval(state.panePollTimer);
-  if (active) state.panePollTimer = setInterval(pollActivePane, 1500);
+  if (active) state.panePollTimer = setInterval(() => { if (live.on()) pollActivePane(); }, 1500);
 }
 
 async function pollActivePane() {
-  if (state.view !== 'panes' || !state.selectedPaneId) return;
-  const el = document.getElementById('paneTerm');
-  if (!el) return;
-  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  const id = state.selectedPaneId;
+  if (state.view !== 'panes' || !id) return;
   try {
-    const snap = await api(`/api/panes/${encodeURIComponent(state.selectedPaneId)}/snapshot`);
-    el.textContent = snap.text || '';
+    const snap = await api(`/api/panes/${encodeURIComponent(id)}/snapshot`);
+    const el = document.getElementById('paneTerm');
+    const text = snap.text || '(empty terminal)';
+    if (!el || state.view !== 'panes' || state.selectedPaneId !== id || el.textContent === text) return;
+    const sel = getSelection();
+    if (!sel.isCollapsed && el.contains(sel.anchorNode)) return;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    el.textContent = text;
     if (atBottom) el.scrollTop = el.scrollHeight;
   } catch {}
 }
 
-async function renderFeed(root) {
+async function renderFeed(put) {
   const qs = new URLSearchParams({kind:'turn', limit:'80'});
   if (state.search) qs.set('q', state.search);
   const data = await api('/api/records?' + qs.toString());
   const turns = data.records || [];
-  root.innerHTML = turns.map(tr => `
+  put(turns.map(tr => `
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
         <strong>${esc(prop(tr,'prompt') || titleOf(tr))}</strong>
         <span class="badge ${esc(prop(tr,'status'))}">${esc(prop(tr,'harness'))} · ${esc(prop(tr,'status'))}</span>
       </div>
       ${prop(tr,'response') ? `<pre class="code" style="max-height:220px;overflow:auto;color:var(--text)">${esc(prop(tr,'response'))}</pre>` : '<div class="muted">Waiting for output…</div>'}
-    </div>`).join('') || '<div class="muted">No feed turns yet.</div>';
+    </div>`).join('') || '<div class="muted">No feed turns yet.</div>');
 }
 
 function renderMarkdownHTML(md) {
@@ -477,7 +631,7 @@ async function renderBlocksHTML(blocks) {
   return parts.join('');
 }
 
-async function renderPages(root) {
+async function renderPages(put) {
   const qs = new URLSearchParams({kind:'page', limit:'200'});
   if (state.search) qs.set('q', state.search);
   const data = await api('/api/records?' + qs.toString());
@@ -495,7 +649,7 @@ async function renderPages(root) {
       </div>
       ${rendered}`;
   }
-  root.innerHTML = `
+  put(`
     <div class="split">
       <div class="panel">
         <div class="panel-head"><span>Custom Pages (${pages.length})</span><button class="btn sm emerald" onclick="openNewPageModal()">+ Page</button></div>
@@ -508,13 +662,13 @@ async function renderPages(root) {
         </div>
       </div>
       <div class="panel"><div class="panel-head"><span>Page View</span></div><div class="panel-body">${bodyHTML}</div></div>
-    </div>`;
+    </div>`, active ? active.id : '');
 }
 
-async function renderQuestions(root) {
+async function renderQuestions(put) {
   const data = await api('/api/records?kind=question&limit=200');
   const qs = data.records || [];
-  root.innerHTML = qs.map(q => {
+  put(qs.map(q => {
     const st = prop(q,'status','open');
     const choices = Array.isArray(prop(q,'choices')) ? prop(q,'choices') : [];
     const ans = prop(q,'answer');
@@ -529,16 +683,16 @@ async function renderQuestions(root) {
           ${choices.map(c => `<button class="btn sm emerald" onclick="runAction('question.answer',{id:'${esc(q.id)}',answer:${JSON.stringify(String(c))}})">${esc(c)}</button>`).join('')}
         </div>
         <form style="display:flex;gap:8px;margin-top:8px" onsubmit="event.preventDefault();const v=this.querySelector('input').value.trim();if(v)runAction('question.answer',{id:'${esc(q.id)}',answer:v});">
-          <input type="text" placeholder="Custom answer…" style="flex:1"><button class="btn sm primary" type="submit">Answer</button>
+          <input type="text" data-keep="answer-${esc(q.id)}" placeholder="Custom answer…" style="flex:1"><button class="btn sm primary" type="submit">Answer</button>
         </form>`}
     </div>`;
-  }).join('') || '<div class="muted">No questions.</div>';
+  }).join('') || '<div class="muted">No questions.</div>');
 }
 
-async function renderServices(root) {
+async function renderServices(put) {
   const data = await api('/api/records?kind=service&limit=100');
   const svcs = data.records || [];
-  root.innerHTML = `<table class="data"><thead><tr><th>Title</th><th>Status</th><th>URL</th><th>Port</th><th>PID</th><th>Action</th></tr></thead><tbody>
+  put(`<table class="data"><thead><tr><th>Title</th><th>Status</th><th>URL</th><th>Port</th><th>PID</th><th>Action</th></tr></thead><tbody>
     ${svcs.map(s => `<tr>
       <td>${esc(titleOf(s))}</td>
       <td><span class="badge ${esc(prop(s,'status'))}">${esc(prop(s,'status'))}</span></td>
@@ -547,17 +701,17 @@ async function renderServices(root) {
       <td class="mono">${esc(prop(s,'pid','—'))}</td>
       <td>${prop(s,'status')==='running'?`<button class="btn sm rose" onclick="runAction('service.stop',{id:'${esc(s.id)}'})">Stop</button>`:'—'}</td>
     </tr>`).join('') || '<tr><td colspan="6" class="muted">No services tracked.</td></tr>'}
-  </tbody></table>`;
+  </tbody></table>`);
 }
 
-async function renderData(root) {
+async function renderData(put) {
   const nouns = await api('/api/nouns');
   const schemas = nouns.schemas || [];
   const counts = nouns.counts || {};
   const qs = new URLSearchParams({kind: state.selectedNoun, limit:'200'});
   if (state.search) qs.set('q', state.search);
   const recs = (await api('/api/records?' + qs.toString())).records || [];
-  root.innerHTML = `
+  put(`
     <div style="display:grid;grid-template-columns:200px 1fr;gap:14px;height:calc(100vh - 100px)">
       <div class="panel"><div class="panel-head"><span>Nouns (${schemas.length})</span></div><div class="panel-body">
         ${schemas.map(sc => `<div class="row-item ${state.selectedNoun===sc.kind?'selected':''}" onclick="state.selectedNoun='${esc(sc.kind)}';renderView()">
@@ -575,7 +729,7 @@ async function renderData(root) {
           </tr>`).join('') || '<tr><td colspan="4" class="muted">No records.</td></tr>'}
         </tbody></table>
       </div></div>
-    </div>`;
+    </div>`, state.selectedNoun);
 }
 
 async function openRecordInspector(kind, id) {
@@ -650,16 +804,13 @@ function openRunShellModal() {
 }
 
 function connectSSE() {
-  const pill = document.getElementById('livePill');
   const es = new EventSource('/api/events');
-  es.onopen = () => { pill.classList.remove('off'); pill.innerHTML = '<span class="live-dot"></span>live'; };
-  es.onerror = () => { pill.classList.add('off'); pill.innerHTML = '<span class="live-dot"></span>reconnecting'; };
+  es.onopen = () => live.connection(true);
+  es.onerror = () => live.connection(false);
   let debounce = null;
   es.addEventListener('store', () => {
     clearTimeout(debounce);
-    debounce = setTimeout(() => {
-      if (!document.getElementById('modal').open) refreshAll();
-    }, 250);
+    debounce = setTimeout(live.event, 250);
   });
 }
 
