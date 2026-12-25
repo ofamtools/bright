@@ -113,6 +113,7 @@ type Multiplexer struct {
 	idSource      PaneIDSource
 	onDirty       func(paneID string)
 	onStateChange StateChangeFunc
+	paneEnv       func(env []string) []string
 	stopCh        chan struct{}
 	stopOnce      sync.Once
 }
@@ -144,6 +145,24 @@ func (m *Multiplexer) SetStateChangeCallback(fn StateChangeFunc) {
 	m.mu.Lock()
 	m.onStateChange = fn
 	m.mu.Unlock()
+}
+
+// SetPaneEnv registers a function that adds variables to the environment of each new pane.
+// It gets the environment the pane would have without it.
+func (m *Multiplexer) SetPaneEnv(fn func(env []string) []string) {
+	m.mu.Lock()
+	m.paneEnv = fn
+	m.mu.Unlock()
+}
+
+func (m *Multiplexer) moreEnv(env []string) []string {
+	m.mu.RLock()
+	fn := m.paneEnv
+	m.mu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(env)
 }
 
 // Spawn launches a new live PTY process managed by the multiplexer.
@@ -202,6 +221,8 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if len(opts.Env) > 0 {
 		env = append(env, opts.Env...)
 	}
+
+	env = append(env, m.moreEnv(env)...)
 
 	isShellInit := (h.ID == "shell" || strings.EqualFold(strings.TrimSpace(opts.Harness), "shell")) &&
 		strings.TrimSpace(opts.Command) == "" &&
