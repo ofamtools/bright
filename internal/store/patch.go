@@ -1,0 +1,181 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"bright/internal/domain"
+)
+
+// readLocked also returns the properties exactly as they are stored.
+func (s *Store) readLocked(ctx context.Context, ref domain.Ref) (rec domain.Record, stored string, err error) {
+	db, err := s.openDBLocked()
+	if err != nil {
+		return domain.Record{}, "", err
+	}
+	var createdStr, updatedStr string
+	var ep int64
+	err = db.QueryRowContext(ctx,
+		`SELECT props_json, created_at, updated_at, epoch FROM records WHERE kind = ? AND id = ?`,
+		ref.Kind, ref.ID,
+	).Scan(&stored, &createdStr, &updatedStr, &ep)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.Record{}, "", ErrNotFound
+	}
+	if err != nil {
+		return domain.Record{}, "", err
+	}
+	rec, err = decodeRecord(ref.Kind, ref.ID, stored, createdStr, updatedStr, ep)
+	return rec, stored, err
+}
+
+// Patch merges updated properties into an existing record.
+// Even core metadata ("id", "kind", "createdAt", "updatedAt") is editable through this same path.
+func (s *Store) Patch(ctx context.Context, ref domain.Ref, patch map[string]any) (domain.Record, error) {
+	return s.PatchIf(ctx, ref, patch, nil)
+}
+
+// PatchIf changes a record only when check accepts it as it is at that moment. Reading, checking
+// and writing count as one step, also when several processes do it at the same time.
+func (s *Store) PatchIf(ctx context.Context, ref domain.Ref, patch map[string]any, check func(domain.Record) error) (domain.Record, error) {
+	for range 50 {
+		after, err := s.tryPatch(ctx, ref, patch, check)
+		if !errors.Is(err, errChanged) {
+			return after, err
+		}
+	}
+	return domain.Record{}, fmt.Errorf("%s: %w", ref, errChanged)
+}
+
+// errChanged means that another process changed the record after it was read.
+var errChanged = errors.New("the record keeps changing, try again")
+
+func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]any, check func(domain.Record) error) (domain.Record, error) {
+	s.mu.Lock()
+	before, stored, err := s.readLocked(ctx, ref)
+	if err == nil && check != nil {
+		err = check(before)
+	}
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+	after := before.Clone()
+	newKind := before.Kind
+	newID := before.ID
+	now := time.Now().UTC()
+	after.UpdatedAt = now
+	after.Epoch = s.epoch.Add(1)
+
+	for k, v := range patch {
+		switch k {
+		case "id":
+			if str, ok := v.(string); ok && strings.TrimSpace(str) != "" {
+				newID = strings.TrimSpace(str)
+			}
+		case "kind":
+			if str, ok := v.(string); ok && strings.TrimSpace(str) != "" {
+				newKind = strings.TrimSpace(str)
+			}
+		case "createdAt":
+			if str, ok := v.(string); ok {
+				if parsed, err := time.Parse(time.RFC3339, str); err == nil {
+					after.CreatedAt = parsed.UTC()
+				}
+			}
+		case "updatedAt":
+			if str, ok := v.(string); ok {
+				if parsed, err := time.Parse(time.RFC3339, str); err == nil {
+					after.UpdatedAt = parsed.UTC()
+				}
+			}
+		default:
+			if v == nil {
+				delete(after.Props, k)
+			} else {
+				after.Props[k] = v
+			}
+		}
+	}
+	after.Kind = newKind
+	after.ID = newID
+	if after.Kind == "task" {
+		normalizePatchedTaskProps(before, patch, after.Props)
+		stampTaskCompletedAt(before.Kind == "task" && before.StringProp("status") == "done", patch, after.Props, now)
+	}
+	stampSetBy(after.Kind, before.Props, patch, after.Props)
+	if domain.SupportsInlineAutoTags(after.Kind) {
+		if inlineTags := domain.ExtractInlineHashtagsFromProps(patch); len(inlineTags) > 0 && s.inlineAutoTagEnabledLocked(ctx) {
+			applyInlineAutoTagsToProps(after.Props, inlineTags)
+		}
+	}
+
+	raw, err := json.Marshal(after.Props)
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+
+	db, err := s.openDBLocked()
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+	var schema domain.NounSchema
+	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: after.Kind}); err == nil {
+		schema = nRec.NounSchema()
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+	res, err := tx.ExecContext(ctx,
+		`UPDATE records SET kind=?, id=?, props_json=?, created_at=?, updated_at=?, epoch=? WHERE kind=? AND id=? AND props_json=?`,
+		after.Kind, after.ID, string(raw), after.CreatedAt.Format(time.RFC3339Nano), after.UpdatedAt.Format(time.RFC3339Nano), after.Epoch,
+		before.Kind, before.ID, stored,
+	)
+	if err == nil {
+		if n, _ := res.RowsAffected(); n == 0 {
+			err = errChanged
+		}
+	}
+	if newKind != before.Kind || newID != before.ID {
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `UPDATE relations SET from_kind=?, from_id=? WHERE from_kind=? AND from_id=?`, after.Kind, after.ID, before.Kind, before.ID)
+		}
+		if err == nil {
+			_, err = tx.ExecContext(ctx, `UPDATE relations SET to_kind=?, to_id=? WHERE to_kind=? AND to_id=?`, after.Kind, after.ID, before.Kind, before.ID)
+		}
+	}
+	if err == nil {
+		err = syncRefRelationsTx(ctx, tx, after, schema, now)
+	}
+	if err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+	ev, err := s.appendEventTx(ctx, tx, "record.updated", after.Ref(), map[string]any{
+		"before": before,
+		"after":  after,
+	})
+	if err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+	s.mu.Unlock()
+
+	s.notify(ev)
+	return after.Clone(), nil
+}
