@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.77",
+    "date": "2026-12-25",
+    "summary": "Bright records every [[Repo]] and [[Worktree]] itself and links them to tasks, lanes and panes",
+    "changes": [
+      "A worktree has separate work done and merged marks; `git.track_repos` turns tracking off",
+      "`g 9` opens on [[Work Pages]]: prototypes for worktrees, repos, bindings, code review, features, history and the list filter",
+      "The web page stays where you scroll, and its live mark is a switch"
+    ]
+  },
+  {
     "version": "v0.3.76",
     "date": "2026-12-25",
     "summary": "[[Agent Hooks]]: cards hold your exact prompt and the agent's whole answer",
