@@ -1,5 +1,14 @@
 [
   {
+    "version": "v0.3.79",
+    "date": "2026-12-25",
+    "summary": "Auto-star, pin & project-attach [[Prompt Artifacts]] captured from user prompts",
+    "changes": [
+      "Artifacts mentioned in user-submitted prompts (`UserPromptSubmit`/`BeforeAgent` hooks & Bright UI prompt sends) auto-star (`★`), pin to `PINNED`, and attach to the active [[Project]]",
+      "Re-mentioning an existing artifact in a prompt promotes it and links it to the project; opt out via `signals.pin_prompt_artifacts`"
+    ]
+  },
+  {
     "version": "v0.3.78",
     "date": "2026-12-25",
     "summary": "[[Tasks]] done styling & bottom section, visual [[Readline]], `shift+enter` newlines & free [[Disk Meter]]",
