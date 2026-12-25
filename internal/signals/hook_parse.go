@@ -103,6 +103,9 @@ type HookEvent struct {
 
 // HookIngestResult summarizes everything persisted by Extractor.IngestHook.
 type HookIngestResult struct {
+	TookPrompt bool `json:"-"` // the tool just took in a prompt of its main conversation
+	EndedTurn  bool `json:"-"` // the main conversation is free again
+
 	PaneID      string         `json:"paneId"`
 	TaskID      string         `json:"taskId,omitempty"`
 	State       string         `json:"state,omitempty"`

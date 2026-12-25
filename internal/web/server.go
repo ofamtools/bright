@@ -448,7 +448,7 @@ func (s *Server) handlePaneSubroute(w http.ResponseWriter, r *http.Request) {
 		if body.Submit != nil {
 			submit = *body.Submit
 		}
-		res, err := s.dispatcher.Execute(r.Context(), "pane.send", map[string]any{
+		res, err := s.dispatcher.Execute(domain.WithOrigin(r.Context(), "Web page"), "pane.send", map[string]any{
 			"id":     paneID,
 			"text":   body.Text,
 			"submit": submit,
@@ -522,7 +522,7 @@ func (s *Server) handleAction(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("action is required"))
 		return
 	}
-	res, err := s.dispatcher.Execute(r.Context(), req.Action, req.Args)
+	res, err := s.dispatcher.Execute(domain.WithOrigin(r.Context(), "Web page"), req.Action, req.Args)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

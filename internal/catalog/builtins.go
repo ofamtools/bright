@@ -2373,5 +2373,5 @@ func BuiltinActions() []ActionSpec {
 				{Name: "edge", Type: "string", Default: "plan", Description: "Relation edge label (default 'plan')"},
 			},
 		},
-	}, gitActions()...)
+	}, append(gitActions(), messageActions()...)...)
 }

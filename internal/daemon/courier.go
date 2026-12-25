@@ -1,0 +1,57 @@
+package daemon
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+)
+
+// startCourier runs in the daemon, because it holds the panes when no app is open.
+func (s *Server) startCourier() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.courier = s.dispatcher.StartCourier(s.mux)
+}
+
+func (s *Server) stopCourier() {
+	s.mu.Lock()
+	courier := s.courier
+	s.courier = nil
+	s.mu.Unlock()
+	if courier != nil {
+		courier.Stop()
+	}
+}
+
+func (s *Server) messageRPC(req rpcReq) (sent bool, err error) {
+	var p struct {
+		ID     string `json:"id"`
+		Text   string `json:"text"`
+		Submit bool   `json:"submit"`
+		Force  bool   `json:"force"`
+	}
+	if err = json.Unmarshal(req.Params, &p); err != nil {
+		return false, err
+	}
+	if req.Method == "mux.attend" {
+		return true, s.mux.Attend(p.ID)
+	}
+	return s.mux.Deliver(p.ID, p.Text, p.Submit, p.Force)
+}
+
+// Deliver types a text into a pane, or returns false if its input box may hold unsent text.
+func (c *Client) Deliver(paneID, text string, submit, force bool) (bool, error) {
+	var out struct {
+		Sent bool `json:"sent"`
+	}
+	err := c.call("mux.deliver", map[string]any{"id": paneID, "text": text, "submit": submit, "force": force}, &out)
+	if err != nil && strings.Contains(err.Error(), "unknown daemon method") {
+		err = fmt.Errorf("the running daemon is older than this Bright and cannot protect unsent text; run: bright daemon upgrade")
+	}
+	return out.Sent, err
+}
+
+// Attend tells the daemon that the user is in a pane.
+func (c *Client) Attend(paneID string) error {
+	return c.call("mux.attend", map[string]any{"id": paneID}, nil)
+}

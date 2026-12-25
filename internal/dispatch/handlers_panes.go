@@ -245,10 +245,12 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			return Result{}, true, errors.New("id and text are required")
 		}
 		submit := boolArg(args, "submit", true)
-		if d.mux != nil {
-			if err := d.mux.SendLine(id, text, submit); err != nil {
-				return Result{}, true, err
-			}
+		sending, err := d.SendToPane(ctx, PaneText{PaneID: id, Text: text, NoEnter: !submit, Feed: true})
+		if err != nil {
+			return Result{}, true, err
+		}
+		if !sending.Sent {
+			return sending.result(actionID), true, nil
 		}
 		paneRec, _ := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: id})
 		turnRec, err := d.store.Create(ctx, "turn", "", map[string]any{
@@ -370,8 +372,12 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if d.mux != nil {
 			if paneID != "" {
 				if pInfo, ok := d.mux.Get(paneID); ok && pInfo.Alive {
-					if err := d.mux.SendLine(paneID, text, true); err != nil {
+					sending, err := d.SendToPane(ctx, PaneText{PaneID: paneID, Text: text, TaskID: orig.StringProp("taskId"), ReplyToTurnID: orig.ID, Feed: true})
+					if err != nil {
 						return Result{}, true, err
+					}
+					if !sending.Sent {
+						return sending.result(actionID), true, nil
 					}
 				} else {
 					paneID = ""

@@ -524,11 +524,9 @@ func (c *Client) Write(paneID string, data []byte) error {
 }
 
 func (c *Client) SendLine(paneID, text string, submit bool) error {
-	return c.call("mux.send_line", map[string]any{
-		"id":     paneID,
-		"text":   text,
-		"submit": submit,
-	}, nil)
+	// The mux.send_line call is for others: there the text waits for the owner's okay.
+	_, err := c.Deliver(paneID, text, submit, true)
+	return err
 }
 
 func (c *Client) Resize(paneID string, cols, rows int) error {

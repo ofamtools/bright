@@ -249,13 +249,22 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 	delivered := false
 	deliveredAt := ""
 	turnID := ""
+	later := ""
 	var warnings []string
 
 	if deliver && paneID != "" && d.mux != nil {
 		if pInfo, ok := d.mux.Get(paneID); ok && pInfo.Alive {
-			if err := d.mux.SendLine(paneID, markdown, true); err != nil {
+			sending, err := d.SendToPane(ctx, PaneText{
+				PaneID: paneID, Text: markdown, Title: "Questionnaire Answered: " + batchTitle,
+				TaskID: taskID, LaneID: laneID, BatchID: batchID, Feed: true,
+			})
+			switch {
+			case err != nil:
 				warnings = append(warnings, fmt.Sprintf("failed to deliver batch answers to pane %s: %v", paneID, err))
-			} else {
+			case !sending.Sent:
+				later = " · " + sending.Note()
+				warnings = append(warnings, sending.Note())
+			default:
 				delivered = true
 				deliveredAt = time.Now().UTC().Format(time.RFC3339)
 				for _, qid := range answeredIDs {
@@ -320,6 +329,7 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 	if delivered {
 		msg += fmt.Sprintf(" · delivered to %s", paneID)
 	}
+	msg += later
 	return Result{
 		ActionID: actionID,
 		Message:  msg,

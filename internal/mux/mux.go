@@ -65,6 +65,8 @@ type PaneInfo struct {
 	StartedAt  time.Time `json:"startedAt"`
 	LastOutput time.Time `json:"lastOutput"`
 	Epoch      uint64    `json:"epoch"`
+	Box        BoxState  `json:"box,omitempty"`
+	Unsent     string    `json:"unsent,omitempty"` // the start of the user's unsent text
 }
 
 type paneSession struct {
@@ -96,6 +98,7 @@ type paneSession struct {
 	repaintUntil time.Time
 	readDone     chan struct{}
 	cleanupDir   string
+	input        *inputBox
 }
 
 // StateChangeFunc is notified off-thread whenever a live pane changes lifecycle state
@@ -116,6 +119,7 @@ type Multiplexer struct {
 	paneEnv       func(env []string) []string
 	stopCh        chan struct{}
 	stopOnce      sync.Once
+	attended      attendance
 }
 
 // New creates a new Multiplexer. onDirty is called (non-blocking) whenever a pane
@@ -334,6 +338,7 @@ func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.Fi
 		lastOutput: now,
 		readDone:   make(chan struct{}),
 		cleanupDir: cleanupDir,
+		input:      newInputBox(BoxEmpty, ""),
 	}
 	// Answer VT100 DSR/DA/OSC terminal queries directly back to the PTY so TUI agents
 	// (claude, codex, agy, omp) initialize immediately without blocking.
@@ -384,8 +389,7 @@ func (m *Multiplexer) Write(paneID string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	sess.endRepaint() // what follows answers the input
-	return sess.write(data)
+	return sess.typeKeys(data)
 }
 
 func (s *paneSession) write(data []byte) error {
@@ -671,6 +675,7 @@ func (s *paneSession) readLoop(ptmx *os.File, onDirty func(string)) {
 			chunk := buf[:n]
 			_, _ = s.term.Write(chunk)
 			s.noteOutput(chunk)
+			s.input.noteOutput(time.Now())
 			onDirty(s.paneID())
 		}
 		if err != nil {
@@ -826,7 +831,10 @@ func (s *paneSession) info() PaneInfo {
 			status = "running"
 		}
 	}
+	box, unsent := s.input.export()
 	return PaneInfo{
+		Box:        box,
+		Unsent:     unsent,
 		ID:         id,
 		Title:      title,
 		Harness:    harness,

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -55,6 +56,10 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 			return res
 		}
 		res.TurnID = turnID
+		if !ev.subagent {
+			res.TookPrompt = ev.step == stepPrompt
+			res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
+		}
 	}
 
 	// 1. Update pane record with structured hook status & summary (preserving user title/taskId).

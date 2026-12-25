@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_ref ON events(ref_kind, ref_id, seq);
 CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record.undone';
 `
-	if _, err := s.db.Exec(ddl); err != nil {
+	if _, err := s.db.Exec(ddl + messageSchema); err != nil {
 		return fmt.Errorf("init schema: %w", err)
 	}
 	var maxEpoch sql.NullInt64
@@ -986,7 +986,7 @@ func isBackgroundNoiseEvent(ev domain.Event) bool {
 		}
 	}
 	switch ev.Ref.Kind {
-	case "draft", "step_signal":
+	case "draft", "step_signal", "message":
 		return true
 	case "pomodoro":
 		if ev.Kind == "record.updated" {

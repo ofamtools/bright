@@ -1,0 +1,404 @@
+package dispatch
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+
+	"bright/internal/domain"
+	"bright/internal/store"
+)
+
+// PaneText is a text for the program in a pane.
+type PaneText struct {
+	PaneID, Text string
+	NoEnter      bool // leave the text in the input box
+
+	// What follows matters only if the text has to wait.
+	Title         string // of its turn in the Feed
+	TaskID        string
+	LaneID        string
+	AnswerTo      string // message
+	ReplyToTurnID string
+	BatchID       string // questionnaire that it answers
+	Feed          bool   // make a turn in the Feed once it is sent
+}
+
+// Sending is what became of a PaneText: it went out, or it is a message that waits.
+type Sending struct {
+	Sent    bool
+	Message domain.Record
+}
+
+// Note tells the sender what happens to a text that did not go out.
+func (s Sending) Note() string {
+	switch {
+	case s.Sent:
+		return ""
+	case s.Message.StringProp("state") == domain.MessageApproved:
+		return fmt.Sprintf("not sent yet: message %s goes by itself when the pane's input box is empty", s.Message.ID)
+	}
+	return fmt.Sprintf("not sent yet: message %s is waiting for the owner's okay. Do not send it again; check its state with message.list", s.Message.ID)
+}
+
+func (s Sending) result(actionID string) Result {
+	note := s.Note()
+	return Result{ActionID: actionID, Message: strings.ToUpper(note[:1]) + note[1:], Data: s.Message, Warnings: []string{note}}
+}
+
+// deliverer types a text into a pane, unless its input box holds unsent text.
+type deliverer interface {
+	Deliver(paneID, text string, submit, force bool) (bool, error)
+}
+
+// SetOwner tells the dispatcher how to know that the user is behind an action now. Without it,
+// nobody is: the CLI, MCP and the web page look the same for a user and an agent.
+func (d *Dispatcher) SetOwner(fn func() bool) {
+	d.mu.Lock()
+	d.owner = fn
+	d.mu.Unlock()
+}
+
+func (d *Dispatcher) byOwner(ctx context.Context) bool {
+	if domain.Origin(ctx) != "" {
+		return false
+	}
+	d.mu.RLock()
+	fn := d.owner
+	d.mu.RUnlock()
+	return fn != nil && fn()
+}
+
+func (d *Dispatcher) queueMode(ctx context.Context, paneID string) string {
+	return domain.QueueMode(d.settingText(ctx, domain.MessageQueueSetting), d.paneRecord(ctx, paneID).StringProp("messageQueue"))
+}
+
+func (d *Dispatcher) settingText(ctx context.Context, id string) string {
+	rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
+	if err != nil {
+		return ""
+	}
+	return rec.StringProp("value")
+}
+
+func (d *Dispatcher) paneRecord(ctx context.Context, paneID string) domain.Record {
+	rec, _ := d.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID})
+	return rec
+}
+
+// SendToPane is the one way for a text to get into a running pane. The user's own text goes at
+// once, unless it would mix with unsent text. Every other text waits for the okay.
+func (d *Dispatcher) SendToPane(ctx context.Context, t PaneText) (Sending, error) {
+	if d.mux == nil {
+		return Sending{Sent: true}, nil // nothing runs here; the caller only records the turn
+	}
+	post, ok := d.mux.(deliverer)
+	if !ok || d.queueMode(ctx, t.PaneID) == domain.QueueOff {
+		return Sending{Sent: true}, d.mux.SendLine(t.PaneID, t.Text, !t.NoEnter)
+	}
+	if info, ok := d.mux.Get(t.PaneID); !ok || !info.Alive {
+		return Sending{}, fmt.Errorf("pane %q is not running", t.PaneID)
+	}
+	if !d.byOwner(ctx) {
+		rec, err := d.queueText(ctx, t, domain.MessageWaiting)
+		return Sending{Message: rec}, err
+	}
+	ahead, err := d.approvedAhead(ctx, t.PaneID)
+	if err != nil {
+		return Sending{}, err
+	}
+	if !ahead {
+		if sent, err := post.Deliver(t.PaneID, t.Text, !t.NoEnter, false); sent || err != nil {
+			return Sending{Sent: sent}, err
+		}
+	}
+	rec, err := d.queueText(ctx, t, domain.MessageApproved)
+	return Sending{Message: rec}, err
+}
+
+// approvedAhead keeps the user's texts in order.
+func (d *Dispatcher) approvedAhead(ctx context.Context, paneID string) (bool, error) {
+	open, err := d.store.OpenMessages(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, rec := range open {
+		if rec.StringProp("paneId") != paneID || rec.StringProp("state") != domain.MessageApproved {
+			continue
+		}
+		if okay, has, err := d.store.MessageOkayFor(ctx, rec.ID); err != nil || has && okay.Urgent {
+			return true, err
+		}
+	}
+	return false, nil
+}
+
+func (d *Dispatcher) queueText(ctx context.Context, t PaneText, state string) (domain.Record, error) {
+	text := cleanText(t.Text)
+	if strings.TrimSpace(text) == "" {
+		return domain.Record{}, errors.New("the text is empty")
+	}
+	from, fromPane := d.sender(ctx)
+	if state == domain.MessageWaiting {
+		// An agent that sends the same text again gets the message that is already there.
+		open, err := d.store.OpenMessages(ctx)
+		if err != nil {
+			return domain.Record{}, err
+		}
+		for _, rec := range open {
+			if rec.StringProp("paneId") == t.PaneID && rec.StringProp("from") == from && rec.StringProp("text") == text {
+				return rec, nil
+			}
+		}
+	}
+	pane := d.paneRecord(ctx, t.PaneID)
+	now := time.Now().UTC().Format(time.RFC3339)
+	props := map[string]any{
+		"title": cmp.Or(t.Title, domain.FirstLine(text)), "text": text, "state": state,
+		"from": from, "paneId": t.PaneID, "submit": !t.NoEnter, "feed": t.Feed,
+		"taskId": cmp.Or(t.TaskID, pane.StringProp("taskId")), "arrivedAt": now,
+	}
+	for key, value := range map[string]string{
+		"fromPaneId": fromPane, "laneId": t.LaneID, "answerTo": t.AnswerTo,
+		"replyToTurnId": t.ReplyToTurnID, "batchId": t.BatchID,
+	} {
+		if value != "" {
+			props[key] = value
+		}
+	}
+	if state == domain.MessageApproved {
+		props["approvedAt"] = now
+		props["note"] = "Waits for an empty input box"
+	}
+	// The okay comes first: a record that says approved without one goes back to waiting.
+	id := domain.NewID("message")
+	if state == domain.MessageApproved {
+		if err := d.store.OkayMessage(ctx, id, store.MessageOkay{Text: text, Urgent: true}); err != nil {
+			return domain.Record{}, err
+		}
+	}
+	rec, err := d.store.Create(ctx, "message", id, props)
+	if err != nil {
+		return rec, fmt.Errorf("queue message: %w", err)
+	}
+	d.applyInheritedProjects(ctx, rec, nil, domain.Ref{Kind: "pane", ID: t.PaneID}, domain.Ref{Kind: "task", ID: rec.StringProp("taskId")})
+	return rec, nil
+}
+
+// sender names who sends, in the user's words. It never comes from the arguments.
+func (d *Dispatcher) sender(ctx context.Context) (name, paneID string) {
+	if d.byOwner(ctx) {
+		return "You", ""
+	}
+	if origin := domain.Origin(ctx); origin != "" {
+		return origin, ""
+	}
+	if id := d.currentStorePaneID(ctx); id != "" {
+		return cmp.Or(d.paneRecord(ctx, id).Title(), "Another pane"), id
+	}
+	return "Command line", ""
+}
+
+// cleanText leaves out control characters: in a terminal they are keys, not text.
+func cleanText(s string) string {
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\r", "\n")
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+var errOwnerOnly = errors.New("only the owner can do this, in Bright itself. The message keeps waiting; do not send it again")
+
+func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	switch actionID {
+	case "message.send":
+		t := PaneText{
+			PaneID: strArg(args, "paneId"), Text: strArg(args, "text"), NoEnter: !boolArg(args, "submit", true),
+			TaskID: strArg(args, "taskId"), LaneID: strArg(args, "laneId"), AnswerTo: strArg(args, "answerTo"), Feed: true,
+		}
+		if t.PaneID == "" || t.Text == "" {
+			return Result{}, errors.New("paneId and text are required")
+		}
+		if d.mux == nil {
+			return Result{}, errors.New("no running pane: Bright's daemon is not running")
+		}
+		sending, err := d.SendToPane(ctx, t)
+		if err != nil {
+			return Result{}, err
+		}
+		if !sending.Sent {
+			return sending.result(actionID), nil
+		}
+		turn, err := d.recordTurn(ctx, t)
+		return Result{ActionID: actionID, Message: "Sent to " + d.paneName(ctx, t.PaneID), Data: turn}, err
+
+	case "message.list":
+		filters := map[string]string{}
+		for _, key := range []string{"paneId", "state"} {
+			if v := strArg(args, key); v != "" {
+				filters[key] = v
+			}
+		}
+		recs, err := d.store.List(ctx, domain.Query{Kind: "message", Filters: filters, Limit: intArg(args, "limit")})
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%d message(s)", len(recs)), Data: recs}, err
+
+	case "message.let_through":
+		if !d.byOwner(ctx) {
+			return Result{}, errOwnerOnly
+		}
+		on := d.settingText(ctx, domain.LetMessagesSetting) != "true"
+		if want := strArg(args, "on"); want != "" {
+			on = want == "true"
+		}
+		rec, err := d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: domain.LetMessagesSetting}, "value", on)
+		msg := "Messages wait for your okay again"
+		if on {
+			msg = "Messages go through without your okay until you are back"
+		}
+		return Result{ActionID: actionID, Message: msg, Data: rec}, err
+	}
+
+	rec, err := d.store.Get(ctx, domain.Ref{Kind: "message", ID: strArg(args, "id")})
+	if err != nil {
+		return Result{}, err
+	}
+	if rec.StringProp("state") == domain.MessageSent {
+		return Result{}, store.ErrMessageSent
+	}
+	switch actionID {
+	case "message.approve":
+		if !d.byOwner(ctx) {
+			return Result{}, errOwnerOnly
+		}
+		return d.approveMessage(ctx, rec, args)
+	case "message.wait":
+		return d.holdMessage(ctx, rec, actionID, domain.MessageWaiting, nil, "Waits: ")
+	case "message.drop":
+		return d.holdMessage(ctx, rec, actionID, domain.MessageDropped, nil, "Dropped: ")
+	case "message.edit":
+		text := cleanText(strArg(args, "text"))
+		if strings.TrimSpace(text) == "" {
+			return Result{}, errors.New("text is required; use message.drop to not send it")
+		}
+		from, _ := d.sender(ctx)
+		return d.holdMessage(ctx, rec, actionID, domain.MessageWaiting, map[string]any{
+			"text": text, "title": domain.FirstLine(text), "note": "Edited by " + strings.ToLower(from[:1]) + from[1:],
+		}, "Changed, and waits: ")
+	}
+	return Result{}, fmt.Errorf("unknown message action %q", actionID)
+}
+
+func (d *Dispatcher) approveMessage(ctx context.Context, rec domain.Record, args map[string]any) (Result, error) {
+	text := rec.StringProp("text")
+	if read := strArg(args, "text"); read != "" && read != text {
+		return Result{}, errors.New("the message changed after you read it; read it again")
+	}
+	now := boolArg(args, "now", false)
+	// What the user okays is what is sent, so no control character may be left in it.
+	text = cleanText(text)
+	if err := d.store.OkayMessage(ctx, rec.ID, store.MessageOkay{Text: text, Urgent: now, Force: now}); err != nil {
+		return Result{}, err
+	}
+	rec, err := d.store.Patch(ctx, rec.Ref(), map[string]any{
+		"state": domain.MessageApproved, "text": text, "approvedAt": time.Now().UTC().Format(time.RFC3339), "note": "",
+	})
+	msg := "Goes when the input box is empty and the agent is done: "
+	if now {
+		msg = "Sends now: "
+	}
+	return Result{ActionID: "message.approve", Message: msg + rec.Title(), Data: rec}, err
+}
+
+// holdMessage takes the okay back, so the courier leaves the message alone.
+func (d *Dispatcher) holdMessage(ctx context.Context, rec domain.Record, actionID, state string, more map[string]any, done string) (Result, error) {
+	if err := d.store.TakeBackOkay(ctx, rec.ID); err != nil {
+		return Result{}, err
+	}
+	patch := map[string]any{"state": state, "approvedAt": "", "note": ""}
+	for k, v := range more {
+		patch[k] = v
+	}
+	rec, err := d.store.Patch(ctx, rec.Ref(), patch)
+	return Result{ActionID: actionID, Message: done + rec.Title(), Data: rec}, err
+}
+
+func (d *Dispatcher) paneName(ctx context.Context, paneID string) string {
+	if d.mux != nil {
+		if info, ok := d.mux.Get(paneID); ok && info.Title != "" {
+			return info.Title
+		}
+	}
+	return cmp.Or(d.paneRecord(ctx, paneID).Title(), "the pane")
+}
+
+// recordTurn puts a text that went out into the Feed.
+func (d *Dispatcher) recordTurn(ctx context.Context, t PaneText) (domain.Record, error) {
+	pane := d.paneRecord(ctx, t.PaneID)
+	props := map[string]any{
+		"role": "user", "status": "working", "prompt": t.Text, "unread": true,
+		"harness": pane.StringProp("harness"), "paneId": t.PaneID, "taskId": cmp.Or(t.TaskID, pane.StringProp("taskId")),
+	}
+	for key, value := range map[string]string{"title": t.Title, "laneId": t.LaneID, "batchId": t.BatchID} {
+		if value != "" {
+			props[key] = value
+		}
+	}
+	turn, err := d.store.Create(ctx, "turn", "", props)
+	if err != nil {
+		return turn, fmt.Errorf("record feed turn: %w", err)
+	}
+	parents := []domain.Ref{{Kind: "pane", ID: t.PaneID}}
+	if t.TaskID != "" {
+		parents = append(parents, domain.Ref{Kind: "task", ID: t.TaskID})
+		_, _ = d.store.Relate(ctx, turn.Ref(), "about", domain.Ref{Kind: "task", ID: t.TaskID}, nil)
+	}
+	if t.LaneID != "" {
+		parents = append(parents, domain.Ref{Kind: "lane", ID: t.LaneID})
+		_, _ = d.store.Relate(ctx, turn.Ref(), "about", domain.Ref{Kind: "lane", ID: t.LaneID}, nil)
+	}
+	if t.ReplyToTurnID != "" {
+		_, _ = d.store.Relate(ctx, turn.Ref(), "replies_to", domain.Ref{Kind: "turn", ID: t.ReplyToTurnID}, nil)
+	}
+	d.applyInheritedProjects(ctx, turn, nil, parents...)
+	if t.BatchID == "" {
+		AutoTagAndSummarizeOutgoing(ctx, d.store, turn.ID, turn.StringProp("taskId"), t.PaneID)
+	}
+	return turn, nil
+}
+
+// messageSent does what the sender would have done if the text had gone at once.
+func (d *Dispatcher) messageSent(ctx context.Context, rec domain.Record) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	patch := map[string]any{"state": domain.MessageSent, "sentAt": now, "note": ""}
+	var problem error
+	if rec.BoolProp("feed") {
+		t := PaneText{
+			PaneID: rec.StringProp("paneId"), Text: rec.StringProp("text"), TaskID: rec.StringProp("taskId"),
+			LaneID: rec.StringProp("laneId"), ReplyToTurnID: rec.StringProp("replyToTurnId"), BatchID: rec.StringProp("batchId"),
+		}
+		if t.BatchID != "" {
+			t.Title = rec.Title()
+		}
+		turn, err := d.recordTurn(ctx, t)
+		problem = err
+		if err == nil {
+			patch["turnId"] = turn.ID
+		}
+	}
+	if batch := rec.StringProp("batchId"); batch != "" {
+		questions, err := d.store.List(ctx, domain.Query{Kind: "question", Filters: map[string]string{"batchId": batch, "status": "answered"}})
+		problem = errors.Join(problem, err)
+		for _, q := range questions {
+			_, _ = d.store.Patch(ctx, q.Ref(), map[string]any{"deliveredAt": now})
+		}
+	}
+	_, err := d.store.Patch(ctx, rec.Ref(), patch)
+	return errors.Join(problem, err)
+}

@@ -45,6 +45,7 @@ type Dispatcher struct {
 	git           *gittrack.Reconciler
 	uiHook        UIEffectHandler
 	focusProvider func() any
+	owner         func() bool
 }
 
 // SetScheduler attaches the recurring schedule/loop/pomodoro engine to the dispatcher.

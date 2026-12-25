@@ -46,6 +46,7 @@ type Server struct {
 	dispatcher  *dispatch.Dispatcher
 	webSrv      *web.Server
 	git         *gitWatch
+	courier     *dispatch.Courier
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}
 	appSubs     map[chan []keymap.Key]struct{}
@@ -186,6 +187,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.mu.Unlock()
 
 	s.scheduler.Start()
+	s.startCourier()
 	if os.Getenv("BRIGHT_NO_WEB") != "1" {
 		ws := web.NewServer(s.store, s.catalog, s.mux, s.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))
 		if _, werr := ws.Start(); werr == nil {
@@ -234,6 +236,7 @@ func (s *Server) Stop() {
 		close(s.stopCh)
 		s.scheduler.Stop()
 		s.stopGitWatch()
+		s.stopCourier()
 
 		s.mu.Lock()
 		ln := s.listener
@@ -500,10 +503,19 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if err := json.Unmarshal(req.Params, &p); err != nil {
 			return errResp(err)
 		}
-		if err := s.mux.SendLine(p.ID, p.Text, p.Submit); err != nil {
+		// Older command lines still send with this call.
+		ctx := domain.WithOrigin(context.Background(), "Command line")
+		if _, err := s.dispatcher.SendToPane(ctx, dispatch.PaneText{PaneID: p.ID, Text: p.Text, NoEnter: !p.Submit}); err != nil {
 			return errResp(err)
 		}
 		return okResp(map[string]bool{"ok": true})
+
+	case "mux.deliver", "mux.attend":
+		sent, err := s.messageRPC(req)
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(map[string]bool{"sent": sent})
 
 	case "mux.resize":
 		var p struct {
@@ -657,6 +669,11 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			return errResp(err)
 		}
 		res := s.signals.IngestHook(context.Background(), ev)
+		if res.TookPrompt {
+			s.mux.PromptTaken(res.PaneID)
+		} else if res.EndedTurn {
+			s.mux.TurnEnded(res.PaneID)
+		}
 		s.broadcast(pushEvent{Event: "store"})
 		s.broadcast(pushEvent{Event: "panes", PaneID: res.PaneID, Panes: s.mux.List()})
 		return okResp(res)

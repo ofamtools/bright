@@ -103,7 +103,7 @@ func (d *Dispatcher) runTransitionRules(ctx context.Context, tr domain.PropertyT
 	}
 	for _, rule := range matched {
 		visitKey := rule.ID + "|" + tr.Kind + ":" + tr.ID + "|" + tr.Property + "|" + tr.Phase
-		nextCtx, ok := withRuleStep(ctx, visitKey)
+		nextCtx, ok := withRuleStep(domain.WithOrigin(ctx, "Rule: "+rule.Title), visitKey)
 		if !ok {
 			continue
 		}

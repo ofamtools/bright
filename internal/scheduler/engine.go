@@ -213,7 +213,7 @@ func (e *Engine) FireSchedule(ctx context.Context, sc domain.Record, now time.Ti
 		}
 	}
 
-	_, execErr := e.invoke(ctx, action, args)
+	_, execErr := e.invoke(domain.WithOrigin(ctx, "Schedule: "+sc.Title()), action, args)
 
 	intervalSec := sc.IntProp("everySeconds")
 	if intervalSec <= 0 {
@@ -246,5 +246,5 @@ func (e *Engine) invoke(ctx context.Context, actionID string, args map[string]an
 	if inv == nil {
 		return nil, fmt.Errorf("no action invoker configured")
 	}
-	return inv(ctx, actionID, args)
+	return inv(domain.WithOrigin(ctx, "Schedule"), actionID, args)
 }

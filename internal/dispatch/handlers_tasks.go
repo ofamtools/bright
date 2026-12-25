@@ -814,8 +814,15 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 				return Result{}, fmt.Errorf("pane %q is not running", paneID)
 			}
 			title, harness = cmp.Or(info.Title, title), cmp.Or(info.Harness, harness)
-			if err := d.mux.SendLine(paneID, text, true); err != nil {
+			sending, err := d.SendToPane(ctx, PaneText{PaneID: paneID, Text: text, TaskID: id, Feed: true})
+			if err != nil {
 				return Result{}, err
+			}
+			if !sending.Sent {
+				res := sending.result("task.send_prompt")
+				data["paneId"], data["messageId"] = paneID, sending.Message.ID
+				res.Data = data
+				return res, nil
 			}
 		} else if err != nil {
 			return Result{}, fmt.Errorf("pane %q not found: %w", paneID, err)

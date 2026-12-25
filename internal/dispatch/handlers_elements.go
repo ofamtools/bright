@@ -396,7 +396,9 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		// If the question came from a live agent pane, forward the answer right into its PTY!
 		if pid := rec.StringProp("paneId"); pid != "" && d.mux != nil {
 			if pInfo, ok := d.mux.Get(pid); ok && pInfo.Alive {
-				_ = d.mux.SendLine(pid, ans, true)
+				if sending, err := d.SendToPane(ctx, PaneText{PaneID: pid, Text: ans, TaskID: rec.StringProp("taskId")}); err == nil && !sending.Sent {
+					return Result{ActionID: actionID, Message: "Answer saved, " + sending.Note(), Data: rec, Warnings: []string{sending.Note()}}, true, nil
+				}
 			}
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Answered %s", rec.ID), Data: rec}, true, nil
@@ -468,6 +470,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			}
 		}
 		forwarded := 0
+		var held []string
 		if d.mux != nil {
 			for _, pid := range paneOrder {
 				pInfo, ok := d.mux.Get(pid)
@@ -488,8 +491,10 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 					}
 					msg = b.String()
 				}
-				if err := d.mux.SendLine(pid, msg, true); err == nil {
+				if sending, err := d.SendToPane(ctx, PaneText{PaneID: pid, Text: msg}); err == nil && sending.Sent {
 					forwarded++
+				} else if err == nil {
+					held = append(held, sending.Note())
 				}
 			}
 		}
@@ -497,7 +502,10 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if forwarded > 0 {
 			msg += fmt.Sprintf(" · sent to %d live pane(s)", forwarded)
 		}
-		return Result{ActionID: actionID, Message: msg, Data: updated}, true, nil
+		if len(held) > 0 {
+			msg += fmt.Sprintf(" · %d pane(s) get the answer later", len(held))
+		}
+		return Result{ActionID: actionID, Message: msg, Data: updated, Warnings: held}, true, nil
 
 	case "question.dismiss":
 		rec, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "question", ID: strArg(args, "id")}, "status", "dismissed")

@@ -131,12 +131,13 @@ func run(args []string) error {
 		var m mux.Backend
 		var pipe pipeline.Runner
 		var sched *scheduler.Engine
+		var ownPanes *mux.Multiplexer // set when no daemon holds the panes
 
 		if demo || local {
 			_ = os.Setenv(agenthook.SocketEnv, agenthook.SocketOff)
 			localMux := mux.New(nil)
 			localMux.SetPaneIDSource(st.NewPaneID)
-			m = localMux
+			m, ownPanes = localMux, localMux
 			pipe = pipeline.NewEngine(st, localMux, nil)
 			sched = scheduler.NewEngine(st, nil)
 		} else {
@@ -151,7 +152,7 @@ func run(args []string) error {
 				// Graceful fallback if daemon socket cannot be bound (e.g. restricted sandbox).
 				localMux := mux.New(nil)
 				localMux.SetPaneIDSource(st.NewPaneID)
-				m = localMux
+				m, ownPanes = localMux, localMux
 				pipe = pipeline.NewEngine(st, localMux, nil)
 				sched = scheduler.NewEngine(st, nil)
 			} else {
@@ -166,6 +167,9 @@ func run(args []string) error {
 			sched.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
 				return disp.Execute(ctx, actionID, args)
 			})
+		}
+		if ownPanes != nil {
+			defer disp.StartCourier(ownPanes).Stop()
 		}
 		ui := app.New(app.Options{
 			Store:      st,
@@ -523,6 +527,9 @@ func runWebCommand(ctx context.Context, dbPath, sockPath string, args []string) 
 			pipe = pipeline.NewEngine(st, localMux, nil)
 		}
 		disp := dispatch.New(st, cat, m, pipe)
+		if localMux, ok := m.(*mux.Multiplexer); ok {
+			defer disp.StartCourier(localMux).Stop()
+		}
 		srv := web.NewServer(st, cat, m, disp, addr)
 		u, err := srv.Start()
 		if err != nil {

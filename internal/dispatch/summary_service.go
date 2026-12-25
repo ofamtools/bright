@@ -857,8 +857,12 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 		}
 		prompt := fmt.Sprintf("Please stop the running service %s (%s) and confirm once it has stopped.", rec.Title(), cmp.Or(rec.StringProp("url"), rec.StringProp("command")))
 		if d.mux != nil {
-			if err := d.mux.SendLine(paneID, prompt, true); err != nil {
-				return Result{}, fmt.Errorf("send stop request to pane %s: %w", paneID, err)
+			sending, err := d.SendToPane(ctx, PaneText{PaneID: paneID, Text: prompt})
+			if err != nil {
+				return Result{}, fmt.Errorf("send stop request to %s: %w", d.paneName(ctx, paneID), err)
+			}
+			if !sending.Sent {
+				return sending.result(actionID), nil
 			}
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Asked pane %s to stop %s", paneID, rec.Title()), Data: rec}, nil

@@ -611,7 +611,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 		if _, hasCwd := expandedArgs["cwd"]; !hasCwd && m.WorktreePath != "" && step.Action == "pr.create" {
 			expandedArgs["cwd"] = m.WorktreePath
 		}
-		res, err := inv(ctx, step.Action, expandedArgs)
+		res, err := inv(domain.WithOrigin(ctx, "Pipeline"), step.Action, expandedArgs)
 		if err != nil {
 			return nil, "", err
 		}

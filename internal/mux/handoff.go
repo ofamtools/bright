@@ -34,6 +34,8 @@ type HandoffPane struct {
 	NeedsInput bool      `json:"needsInput,omitempty"`
 	LastStatus string    `json:"lastStatus,omitempty"`
 	LastScanEp uint64    `json:"lastScanEp,omitempty"`
+	Box        BoxState  `json:"box,omitempty"`
+	Unsent     string    `json:"unsent,omitempty"`
 	TermState  vt.State  `json:"termState"`
 }
 
@@ -108,6 +110,7 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 	s.mu.RUnlock()
 
 	hp.TermState = s.term.ExportState()
+	hp.Box, hp.Unsent = s.input.export()
 
 	if !alive || ptmx == nil {
 		return hp, nil, nil
@@ -229,6 +232,7 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 		lastStatus: hp.LastStatus,
 		lastScanEp: hp.LastScanEp,
 		readDone:   make(chan struct{}),
+		input:      newInputBox(hp.Box, hp.Unsent),
 	}
 	sess.term.SetReplyHandler(sess.replyToPTY)
 	return sess

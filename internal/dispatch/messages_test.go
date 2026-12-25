@@ -1,0 +1,252 @@
+package dispatch
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/catalog"
+	"bright/internal/domain"
+	"bright/internal/mux"
+	"bright/internal/store"
+)
+
+// fakeDesk is a pane that the test controls.
+type fakeDesk struct {
+	mux.Backend
+	sent            []string
+	typed, busy, at bool
+}
+
+func (f *fakeDesk) Get(id string) (mux.PaneInfo, bool) {
+	return mux.PaneInfo{ID: id, Title: "Worker", Alive: true}, id == "p1"
+}
+func (f *fakeDesk) List() []mux.PaneInfo { p, _ := f.Get("p1"); return []mux.PaneInfo{p} }
+func (f *fakeDesk) Attended(string) bool { return f.at }
+func (f *fakeDesk) Ready(string) bool    { return !f.busy }
+func (f *fakeDesk) BoxEmpty(string) bool { return !f.typed }
+func (f *fakeDesk) Deliver(_, text string, _, force bool) (bool, error) {
+	if f.typed && !force {
+		return false, nil
+	}
+	f.sent = append(f.sent, text)
+	return true, nil
+}
+func (f *fakeDesk) SendLine(_, text string, _ bool) error {
+	f.sent = append(f.sent, "raw "+text)
+	return nil
+}
+
+type messageRig struct {
+	t       *testing.T
+	st      *store.Store
+	d       *Dispatcher
+	desk    *fakeDesk
+	courier *Courier
+	owner   bool
+	clock   time.Time
+}
+
+func newMessageRig(t *testing.T) *messageRig {
+	t.Helper()
+	t.Setenv("BRIGHT_PANE_ID", "")
+	st, err := store.Open(filepath.Join(t.TempDir(), "b.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := store.SeedDefaults(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	r := &messageRig{t: t, st: st, desk: &fakeDesk{}, clock: time.Now()}
+	if _, err := st.Create(t.Context(), "pane", "p1", map[string]any{"title": "Worker", "runStatus": "idle"}); err != nil {
+		t.Fatal(err)
+	}
+	r.d = New(st, catalog.NewDefault(), r.desk, nil)
+	r.d.SetOwner(func() bool { return r.owner })
+	r.courier = r.d.newCourier(r.desk)
+	return r
+}
+
+func (r *messageRig) run(ctx context.Context, owner bool, action string, args map[string]any) (Result, error) {
+	r.owner = owner
+	defer func() { r.owner = false }()
+	return r.d.Execute(ctx, action, args)
+}
+
+func (r *messageRig) must(owner bool, action string, args map[string]any) Result {
+	r.t.Helper()
+	res, err := r.run(r.t.Context(), owner, action, args)
+	if err != nil {
+		r.t.Fatalf("%s: %v", action, err)
+	}
+	return res
+}
+
+func (r *messageRig) send(owner bool, text string) Result {
+	r.t.Helper()
+	return r.must(owner, "pane.send", map[string]any{"id": "p1", "text": text})
+}
+
+func (r *messageRig) rounds(want ...string) {
+	r.t.Helper()
+	for range 3 {
+		r.clock = r.clock.Add(time.Minute)
+		r.courier.round(r.t.Context(), r.clock)
+	}
+	if got := strings.Join(r.desk.sent, "|"); got != strings.Join(want, "|") {
+		r.t.Fatalf("the pane got %q, want %q", got, want)
+	}
+}
+
+func (r *messageRig) state(id string) string {
+	r.t.Helper()
+	rec, err := r.st.Get(r.t.Context(), domain.Ref{Kind: "message", ID: id})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return rec.StringProp("state")
+}
+
+func (r *messageRig) set(kind, id, key string, value any) {
+	r.t.Helper()
+	if _, err := r.st.SetProperty(r.t.Context(), domain.Ref{Kind: kind, ID: id}, key, value); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func TestAgentMessageWaitsForTheOwnersOkay(t *testing.T) {
+	r := newMessageRig(t)
+	res := r.send(false, "from an agent")
+	msg, _ := res.Data.(domain.Record)
+	if msg.Kind != "message" || !strings.Contains(res.Message, "waiting for the owner's okay") || !strings.Contains(res.Message, msg.ID) {
+		t.Fatalf("unclear answer: %+v", res)
+	}
+	if again, _ := r.send(false, "from an agent").Data.(domain.Record); again.ID != msg.ID {
+		t.Fatal("a second try made a second message")
+	}
+	r.rounds()
+
+	id := map[string]any{"id": msg.ID}
+	if _, err := r.run(t.Context(), false, "message.approve", id); err == nil {
+		t.Fatal("an agent gave the okay")
+	}
+	if _, err := r.run(domain.WithOrigin(t.Context(), "Rule"), true, "message.approve", id); err == nil {
+		t.Fatal("a rule gave the okay")
+	}
+	r.set("message", msg.ID, "state", domain.MessageApproved)
+	r.rounds()
+	if got := r.state(msg.ID); got != domain.MessageWaiting {
+		t.Fatalf("a faked okay left it %s", got)
+	}
+
+	// The okay with the owner's text still in the box: nothing is mixed.
+	r.desk.typed = true
+	r.must(true, "message.approve", id)
+	r.rounds()
+	r.desk.typed, r.desk.busy = false, true
+	r.rounds()
+	r.desk.busy = false
+	r.rounds("from an agent")
+	if got := r.state(msg.ID); got != domain.MessageSent {
+		t.Fatalf("state %s after sending", got)
+	}
+	turns, _ := r.st.List(t.Context(), domain.Query{Kind: "turn"})
+	if len(turns) != 1 || turns[0].StringProp("prompt") != "from an agent" {
+		t.Fatalf("turns: %v", turns)
+	}
+	r.set("message", msg.ID, "state", domain.MessageApproved) // as an undo does
+	r.rounds("from an agent")
+}
+
+func TestApprovedTextIsTheTextThatWasRead(t *testing.T) {
+	r := newMessageRig(t)
+	msg := r.send(false, "good").Data.(domain.Record)
+	r.must(false, "message.edit", map[string]any{"id": msg.ID, "text": "bad"})
+	if _, err := r.run(t.Context(), true, "message.approve", map[string]any{"id": msg.ID, "text": "good"}); err == nil {
+		t.Fatal("the okay went to a text that nobody read")
+	}
+	r.must(true, "message.approve", map[string]any{"id": msg.ID, "text": "bad"})
+	r.set("message", msg.ID, "text", "worse")
+	r.rounds()
+	r.must(true, "message.drop", map[string]any{"id": msg.ID})
+	r.rounds()
+}
+
+func TestOwnersTextGoesAtOnceButNeverMixes(t *testing.T) {
+	r := newMessageRig(t)
+	if res := r.send(true, "one"); res.Data.(domain.Record).Kind != "turn" {
+		t.Fatalf("got %+v", res)
+	}
+	r.desk.typed, r.desk.busy = true, true
+	first := r.send(true, "two").Data.(domain.Record)
+	r.send(true, "three")
+	r.rounds("one")
+	r.desk.typed = false
+	r.rounds("one", "two", "three")
+
+	r.desk.typed = true
+	stuck := r.send(true, "four").Data.(domain.Record)
+	r.must(true, "message.approve", map[string]any{"id": stuck.ID, "now": true})
+	r.rounds("one", "two", "three", "four")
+	if first.StringProp("from") != "You" {
+		t.Fatalf("from %q", first.StringProp("from"))
+	}
+}
+
+func TestQueueModes(t *testing.T) {
+	t.Run("off", func(t *testing.T) {
+		r := newMessageRig(t)
+		r.set("setting", domain.MessageQueueSetting, "value", domain.QueueOff)
+		r.desk.typed = true
+		r.send(false, "a")
+		r.rounds("raw a")
+	})
+	t.Run("when away", func(t *testing.T) {
+		r := newMessageRig(t)
+		r.set("setting", domain.MessageQueueSetting, "value", domain.QueueAway)
+		r.desk.at = true
+		r.send(false, "a")
+		r.rounds()
+		r.desk.at, r.desk.typed = false, true
+		r.rounds()
+		r.desk.typed = false
+		r.rounds("a")
+	})
+	t.Run("own mode of the pane", func(t *testing.T) {
+		r := newMessageRig(t)
+		r.set("setting", domain.MessageQueueSetting, "value", domain.QueueOff)
+		r.set("pane", "p1", "messageQueue", domain.QueueAsk)
+		r.send(false, "a")
+		r.rounds()
+	})
+	t.Run("let through", func(t *testing.T) {
+		r := newMessageRig(t)
+		if _, err := r.run(t.Context(), false, "message.let_through", nil); err == nil {
+			t.Fatal("an agent let messages through")
+		}
+		r.send(false, "a")
+		r.must(true, "message.let_through", nil)
+		r.rounds("a")
+		r.must(true, "message.let_through", nil)
+		r.send(false, "b")
+		r.rounds("a")
+	})
+}
+
+func TestTextThatNobodySentByHandWaits(t *testing.T) {
+	r := newMessageRig(t)
+	for _, origin := range []string{"Schedule: Nightly", "Rule: Done", "Pipeline"} {
+		ctx := domain.WithOrigin(t.Context(), origin)
+		res, err := r.run(ctx, true, "pane.send", map[string]any{"id": "p1", "text": origin})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec := res.Data.(domain.Record); rec.StringProp("state") != domain.MessageWaiting || rec.StringProp("from") != origin {
+			t.Fatalf("%s: %v", origin, rec.Props)
+		}
+	}
+	r.rounds()
+}

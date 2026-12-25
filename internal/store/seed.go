@@ -14,7 +14,7 @@ import (
 // theme, and setting exists in the store as inspectable, editable data.
 // Existing records are preserved so user edits are never overwritten.
 func SeedDefaults(ctx context.Context, s *Store) error {
-	for _, n := range defaultNouns() {
+	for _, n := range append(defaultNouns(), messageNoun()) {
 		if err := ensure(ctx, s, "noun", n.Kind, map[string]any{
 			"title":       n.Plural,
 			"labelProp":   n.EffectiveLabelProp(),
@@ -199,7 +199,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	for id, props := range defaultMinorModes() {
+	for id, props := range withMessageMode(defaultMinorModes()) {
 		if err := ensure(ctx, s, "mode", id, props); err != nil {
 			return err
 		}
@@ -210,7 +210,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	for id, props := range defaultThemes() {
+	for id, props := range withQueueTheme(defaultThemes()) {
 		if err := ensure(ctx, s, "theme", id, props); err != nil {
 			return err
 		}

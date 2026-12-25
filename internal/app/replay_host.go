@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/page"
@@ -180,11 +181,11 @@ func (a *App) handleReplaySubmit(e page.ReplaySubmit) {
 	a.replay.beginStep(e.Pane, e.StepIdx, baseline)
 
 	body, submit := formatReplayPayload(e.Text, e.Template)
-	var err error
-	if submit {
-		err = a.mux.SendLine(e.Pane, body, true)
-	} else {
-		err = a.mux.Write(e.Pane, []byte(body))
+	sending, err := a.dispatcher.SendToPane(a.ctxBG(), dispatch.PaneText{PaneID: e.Pane, Text: body, NoEnter: !submit})
+	if err == nil && !sending.Sent {
+		a.replay.clearActive()
+		a.setStatus("Step "+sending.Note(), true)
+		return
 	}
 	if err != nil {
 		a.replay.clearActive()

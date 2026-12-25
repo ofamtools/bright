@@ -93,5 +93,5 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 			}
 		}
 	}
-	return nil
+	return seedPaneQueueProp(ctx, s)
 }

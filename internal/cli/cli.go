@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -614,7 +615,7 @@ func writeResult(w io.Writer, res dispatch.Result, asJSON bool) error {
 	}
 	if recs, ok := res.Data.([]domain.Record); ok {
 		for _, rec := range recs {
-			fmt.Fprintf(w, "%-16s %-14s %-12s %s\n", rec.ID, rec.Kind, rec.StringProp("status"), rec.Title())
+			fmt.Fprintf(w, "%-16s %-14s %-12s %s\n", rec.ID, rec.Kind, cmp.Or(rec.StringProp("status"), rec.StringProp("state")), rec.Title())
 		}
 		fmt.Fprintf(w, "\n%s\n", res.Message)
 		writeWarnings(w, res.Warnings)
