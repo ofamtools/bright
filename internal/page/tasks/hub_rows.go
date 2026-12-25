@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -90,12 +91,17 @@ type speaker struct {
 	labelCol    vt.Color
 	textCol     vt.Color
 	preview     int
+	markdown    bool
 }
 
 func (v rowView) speakers(r domain.Record) []speaker {
+	answer := r.StringProp("response")
+	if !v.expanded {
+		answer = domain.TurnAnswer(r)
+	}
 	all := []speaker{
-		{"[You]", r.StringProp("prompt"), v.pal.Cyan, v.pal.Text, 2},
-		{"[Agent · " + cmp.Or(r.StringProp("harness"), "agent") + "]", r.StringProp("response"), v.pal.Emerald, v.pal.TextDim, 3},
+		{"[You]", r.StringProp("prompt"), v.pal.Cyan, v.pal.Text, 2, false},
+		{"[Agent · " + cmp.Or(r.StringProp("harness"), "agent") + "]", answer, v.pal.Emerald, v.pal.TextDim, 3, r.StringProp("captureSource") == "hook"},
 	}
 	return slices.DeleteFunc(all, func(sp speaker) bool { return strings.TrimSpace(sp.text) == "" })
 }
@@ -106,11 +112,21 @@ func (v rowView) chatLines(r domain.Record) []hubLine {
 	var lines []hubLine
 	for i, sp := range v.speakers(r) {
 		indent, wrapped := "    ", []string(nil)
+		var styled []view.MarkdownLine // of a whole answer
 		if v.classic {
 			indent = "  "
 		}
 		labelW := runewidth.StringWidth(sp.label) + 1
 		switch {
+		case v.expanded && sp.markdown:
+			w := len(indent)
+			if v.classic {
+				w = labelW
+			}
+			styled = view.Markdown(sp.text, max(10, v.w-w), pal, sp.textCol)
+			for _, ml := range styled {
+				wrapped = append(wrapped, ml.Text)
+			}
 		case v.expanded && v.classic:
 			wrapped = wrapText(sp.text, max(10, v.w-labelW))
 		case v.expanded:
@@ -129,6 +145,11 @@ func (v rowView) chatLines(r domain.Record) []hubLine {
 		}
 		for li, wl := range wrapped {
 			ln := hubLine{prefix: indent, prefixCol: pal.Muted, text: wl, textCol: sp.textCol, textAttr: attr}
+			if styled != nil {
+				if ln.textCol = styled[li].FG; styled[li].Bold {
+					ln.textAttr = vt.AttrBold
+				}
+			}
 			if v.classic && li == 0 {
 				ln.prefix, ln.prefixCol, ln.prefixB = sp.label+" ", sp.labelCol, true
 			}

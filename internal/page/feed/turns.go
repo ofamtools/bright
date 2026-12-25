@@ -11,6 +11,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/questions"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -363,7 +364,7 @@ func cardPreviewLines(tr domain.Record, width int, s page.Snapshot) (promptLines
 	w := max(width, 10)
 	prompt := strings.TrimSpace(tr.StringProp("prompt"))
 	summary := strings.TrimSpace(tr.StringProp("summary"))
-	resp := strings.TrimSpace(tr.StringProp("response"))
+	resp := domain.TurnAnswer(tr)
 	pid := tr.StringProp("paneId")
 	st := effectiveCardStatus(tr, s)
 	liveRunning := pid != "" && (st == "running" || st == "working")
@@ -392,7 +393,7 @@ func summaryLines(tr domain.Record, width int, s page.Snapshot) []string {
 	src := strings.TrimSpace(tr.StringProp("summary"))
 	if src == "" {
 		prompt := strings.TrimSpace(tr.StringProp("prompt"))
-		resp := strings.TrimSpace(tr.StringProp("response"))
+		resp := domain.TurnAnswer(tr)
 		pid := tr.StringProp("paneId")
 		st := effectiveCardStatus(tr, s)
 		liveRunning := pid != "" && (st == "running" || st == "working")
@@ -463,12 +464,15 @@ func buildConversationLines(turns []domain.Record, width int, pal render.Palette
 		}
 		if resp != "" {
 			out = append(out, turnViewLine{isSep: true})
-			for ri, rl := range render.Wrap(resp, max(w-4, 10)) {
-				pref := "    "
+			for ri, rl := range view.Markdown(resp, max(w-4, 10), pal, pal.TextDim) {
+				ln := turnViewLine{prefix: "    ", text: rl.Text, fg: rl.FG}
 				if ri == 0 {
-					pref = "  └ "
+					ln.prefix = "  └ "
 				}
-				out = append(out, turnViewLine{prefix: pref, text: rl, fg: pal.TextDim})
+				if rl.Bold {
+					ln.attrs = vt.AttrBold
+				}
+				out = append(out, ln)
 			}
 		}
 	}

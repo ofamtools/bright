@@ -102,7 +102,7 @@ func NormalizeSummaryScope(raw string) string {
 // (write-once on turn completion) and explicit user-triggered `turn.summarize` refreshes.
 func BuildTurnSummary(tr Record, fallbackTail []string) string {
 	prompt := firstMeaningfulLine(tr.StringProp("prompt"))
-	respLines := meaningfulLines(tr.StringProp("response"))
+	respLines := meaningfulLines(TurnAnswer(tr))
 	if len(respLines) == 0 {
 		for _, l := range fallbackTail {
 			if t := strings.TrimSpace(l); t != "" {
@@ -117,8 +117,12 @@ func BuildTurnSummary(tr Record, fallbackTail []string) string {
 	}
 	if len(respLines) > 0 {
 		// Keep up to 2 concise outcome lines from the end of the response.
+		// A whole answer says its outcome first; the screen shows it last.
 		start := max(0, len(respLines)-2)
-		for _, rl := range respLines[start:] {
+		if tr.StringProp("captureSource") == "hook" {
+			start = 0
+		}
+		for _, rl := range respLines[start:min(start+2, len(respLines))] {
 			trimmed := trimLine(rl, 120)
 			if trimmed != "" && (len(out) == 0 || trimmed != out[0]) {
 				out = append(out, trimmed)

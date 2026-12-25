@@ -10,6 +10,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -519,7 +520,16 @@ func threadCardSummaryLines(card threadCard, iw int, expanded bool, pal render.P
 					resp = strings.Join(tail, "\n")
 				}
 			}
-			if resp != "" {
+			if resp != "" && tr.StringProp("captureSource") == "hook" {
+				lines = append(lines, threadCardLine{prefix: agentSpeakerPrefix(tr, iw), prefixCol: pal.Emerald, prefixAttr: vt.AttrBold})
+				for _, ml := range view.Markdown(resp, max(8, iw-2), pal, pal.TextDim) {
+					ln := threadCardLine{prefix: "  ", prefixCol: pal.Muted, text: ml.Text, fg: ml.FG}
+					if ml.Bold {
+						ln.attr = vt.AttrBold
+					}
+					lines = append(lines, ln)
+				}
+			} else if resp != "" {
 				appendWrapped(agentSpeakerPrefix(tr, iw), pal.Emerald, vt.AttrBold, resp, pal.TextDim, 0, 0)
 			}
 		}
@@ -533,7 +543,7 @@ func threadCardSummaryLines(card threadCard, iw int, expanded bool, pal render.P
 		respBudget -= appendSummaryBlock(respBudget)
 
 		if respBudget > 0 {
-			resp := strings.TrimSpace(card.rep.StringProp("response"))
+			resp := domain.TurnAnswer(card.rep)
 			st := effectiveThreadStatus(card, s)
 			if (resp == "" || st == "running" || st == "working") && card.paneID != "" && card.turnIdx == 0 {
 				if tail := s.RecentLines(card.paneID, respBudget); len(tail) > 0 {

@@ -422,7 +422,7 @@ type textLine struct {
 }
 
 // markdown wraps a text to w columns. It is plain reading text: headings are bold, code
-// and quotes are toned down, and nothing else is restyled.
+// and quotes are toned down, and nothing else is restyled. Code and tables keep their spaces.
 func markdown(text string, w int) []textLine {
 	var out []textLine
 	code := false
@@ -440,11 +440,21 @@ func markdown(text string, w int) []textLine {
 		case strings.HasPrefix(trim, ">"):
 			l.tone = "muted"
 		}
-		wrapped := render.Wrap(raw, w)
+		var wrapped []string
+		indent := min(len(raw)-len(strings.TrimLeft(raw, " ")), w/3)
+		if code || strings.HasPrefix(trim, "|") {
+			wrapped, _, _ = render.WrapCells(strings.ReplaceAll(strings.TrimRight(raw, " \t"), "\t", "    "), 0, w)
+			indent = 0
+		} else {
+			wrapped = render.Wrap(raw, w-indent)
+		}
 		if len(wrapped) == 0 {
 			wrapped = []string{""}
 		}
 		for _, line := range wrapped {
+			if line != "" {
+				line = strings.Repeat(" ", indent) + line
+			}
 			out = append(out, textLine{text: line, tone: l.tone, bold: l.bold})
 		}
 	}
