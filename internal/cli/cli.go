@@ -299,6 +299,9 @@ func parseFlagsWithExtras(spec catalog.ActionSpec, args []string) (map[string]an
 			continue
 		}
 		key, value, hasValue := strings.Cut(tok[2:], "=")
+		if camel := camelCase(key); declared[camel] {
+			key = camel // --task-id is taskId
+		}
 		if !hasValue && i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
 			next := args[i+1]
 			if paramTypes[key] != "bool" || next == "true" || next == "false" {
@@ -475,6 +478,17 @@ func parseFlagsWithExtras(spec catalog.ActionSpec, args []string) (map[string]an
 	return out, extraProps, asJSON, nil
 }
 
+// camelCase turns task-id into taskId.
+func camelCase(flag string) string {
+	words := strings.Split(flag, "-")
+	for i, w := range words[1:] {
+		if w != "" {
+			words[i+1] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	return strings.Join(words, "")
+}
+
 func buildParamAliases(params []catalog.ParamSpec, declared map[string]bool) map[string]string {
 	aliases := map[string]string{}
 	for _, p := range params {
@@ -610,6 +624,9 @@ func writeResult(w io.Writer, res dispatch.Result, asJSON bool) error {
 		fmt.Fprintf(w, "%s  %s\n", rec.Ref(), rec.Title())
 		writeWarnings(w, res.Warnings)
 		return nil
+	}
+	if table, ok := res.Data.(interface{ Table() string }); ok {
+		fmt.Fprintln(w, table.Table())
 	}
 	if _, err := fmt.Fprintln(w, res.Message); err != nil {
 		return err
