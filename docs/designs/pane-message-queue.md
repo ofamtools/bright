@@ -141,6 +141,21 @@ Two other things get better with it:
 - The same setting on a single pane, for example "when away" for a helper that only takes orders from another agent.
 - ui.pane_queue_theme: the border and theme used for a pane with something waiting.
 
+## Step one as built
+
+Parts 1 to 4 below are built. This is where they differ from the plan above, or say more:
+
+- What you send yourself in Bright (composer, reply, Questions page, task prompt, replay) goes at once. If your unsent text is in the box, it waits for that, but not for the end of the agent's turn.
+- Only a key or click of yours in the app can give the okay. The command line, MCP, the web page, schedules, rules, pipelines and keys sent with `app.send` cannot. So answers given on the web page need your okay in the app.
+- The okay is for the exact text you read. If the text changes later, the message waits again. A message goes out at most once, also after an undo or a crash.
+- "Drop" keeps the record, and `message.wait` brings the message back.
+- `n` means "the box is empty, send now". It skips both waits.
+- Sending is off for half a second after the question opens, so a key you were typing cannot send.
+- The question comes when you detach, or when the focus leaves a pane it was on for at least 1.5 seconds. It comes once per visit, and again if a new message arrived.
+- `g n` opens the waiting messages, and `g z` lets messages through until you are back: the first key after five minutes without one, or after a start of the app.
+- The daemon follows the keys that reach the pane. Two things can also prove that a box is empty: the tool's own report that it took a prompt, and for Claude Code the empty box on the screen.
+- The queue protects against mixing and surprise, not against a program that wants to get around it: an agent can still change the settings or write to a terminal directly.
+
 ## What I would build, in order
 
 Your change comes first, then the rest of the suggestion.
