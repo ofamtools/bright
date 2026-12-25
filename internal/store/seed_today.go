@@ -25,5 +25,6 @@ func allSettings() map[string]map[string]any {
 			"description": "Let setup add hooks to Claude Code, Codex and Gemini CLI, so that a turn holds the exact prompt and the whole answer. Off: setup adds none; `bright setup purge` removes them.",
 		},
 	})
+	maps.Copy(all, gitSettings())
 	return all
 }

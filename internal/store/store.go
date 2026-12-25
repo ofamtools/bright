@@ -37,6 +37,7 @@ type Store struct {
 	subMu       sync.RWMutex
 	subscribers map[int]func(domain.Event)
 	nextSubID   int
+	outside     outsideWatch
 }
 
 // Open initializes (or creates) a zero-migration SQLite store at path.
@@ -213,6 +214,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if kind == "task" {
 		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
 	}
+	stampSetBy(kind, nil, cleanProps, cleanProps)
 	ep := s.epoch.Add(1)
 	s.mu.Lock()
 	db, err := s.openDBLocked()
@@ -372,6 +374,7 @@ func (s *Store) Patch(ctx context.Context, ref domain.Ref, patch map[string]any)
 		normalizePatchedTaskProps(before, patch, after.Props)
 		stampTaskCompletedAt(before.Kind == "task" && before.StringProp("status") == "done", patch, after.Props, now)
 	}
+	stampSetBy(after.Kind, before.Props, patch, after.Props)
 	if domain.SupportsInlineAutoTags(after.Kind) {
 		if inlineTags := domain.ExtractInlineHashtagsFromProps(patch); len(inlineTags) > 0 && s.inlineAutoTagEnabledLocked(ctx) {
 			applyInlineAutoTagsToProps(after.Props, inlineTags)
@@ -912,7 +915,7 @@ func (s *Store) Undo(ctx context.Context) (string, error) {
 	}
 
 	for _, ev := range events {
-		if undoneSeqs[ev.Seq] {
+		if undoneSeqs[ev.Seq] || IsAutomatic(ev) {
 			continue
 		}
 		if isBackgroundNoiseEvent(ev) {
@@ -1392,6 +1395,7 @@ func (s *Store) ResolveRef(ctx context.Context, kind, query string) (domain.Reco
 
 func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref domain.Ref, payload map[string]any) (domain.Event, error) {
 	now := time.Now().UTC()
+	markAutomatic(ctx, payload)
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return domain.Event{}, err
@@ -1404,6 +1408,7 @@ func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref 
 		return domain.Event{}, err
 	}
 	seq, _ := res.LastInsertId()
+	s.outside.wrote(seq)
 	return domain.Event{
 		Seq:       seq,
 		Timestamp: now,

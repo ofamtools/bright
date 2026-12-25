@@ -304,7 +304,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	}); err != nil {
 		return err
 	}
-	if err := seedProjectColorDefaults(ctx, s); err != nil {
+	if err := seedLateDefaults(ctx, s); err != nil {
 		return err
 	}
 	if err := s.BackfillRefRelations(ctx); err != nil {
