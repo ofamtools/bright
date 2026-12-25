@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.82",
+    "date": "2026-12-25",
+    "summary": "[[Waiting Messages]]: nothing is typed into a pane until you say okay",
+    "changes": [
+      "A pane with a waiting message changes border and theme, and asks send or wait when you leave it or detach",
+      "`g n` opens waiting messages, `g z` lets them through until you are back",
+      "Your unsent text is never sent along; `pane.message_queue` can be ask, when away or off"
+    ]
+  },
+  {
     "version": "v0.3.81",
     "date": "2026-12-25",
     "summary": "[[Noise-Free Pane View]] on `[3] Agents` + plain focused [[Tasks]] titles, `unstyled` flag & standout Done divider",
