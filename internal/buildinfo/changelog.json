@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.81",
+    "date": "2026-12-25",
+    "summary": "[[Noise-Free Pane View]] on `[3] Agents` + plain focused [[Tasks]] titles, `unstyled` flag & standout Done divider",
+    "changes": [
+      "Press `N` on any pane in `[3] Agents` for a bottom-anchored scrollable [[Noise-Free Pane View]] (`J`/`K` or wheel scroll, `g ,` contextual settings to toggle `ui.pane_noise_free_prompts`, `responses`, `artifacts`, `tools`, `thinking`, `default`)",
+      "Focused task titles temporarily revert to plain easy-to-read text while keeping row chrome styled (`ui.tasks_focus_plain_title`); set `unstyled: true` on any task to keep it plain even when done",
+      "Done-section separator now has blank breathing rows above and below in a standout accent color"
+    ]
+  },
+  {
     "version": "v0.3.80",
     "date": "2026-12-25",
     "summary": "Stable alphabetical [[Active Panes]] dock sorting & prompt-only relative timestamps",

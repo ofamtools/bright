@@ -279,6 +279,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 		rendered := 0
 		taskIcon, taskColName := s.Style("task")
 		doneStrike := tasksDoneStrikethroughEnabled(s)
+		focusPlainTitle := tasksFocusPlainTitleEnabled(s)
 		visualLines := readlineVisualLines(s)
 		leftMatcher := tasksLeftMatcher(s)
 		leftHighlight := !leftMatcher.IsEmpty() && s.Flag("ui.filter_highlight", true)
@@ -293,7 +294,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			})
 		}
 		if splitIdx := fv.doneSplitIndex(); splitIdx > 0 && splitIdx < len(spans) {
-			divVY := spans[splitIdx].start - 1
+			divVY := spans[splitIdx].start - doneDividerRowOffset
 			if divVY >= contentTop && divVY < winEnd {
 				ry := y + (divVY - winTop)
 				drawDoneSectionDivider(c.Screen, x, ry, iw, fv.doneCount(), pal.Surface, pal)
@@ -326,6 +327,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 
 			st := tk.StringProp("status")
 			starred := tk.BoolProp("starred")
+			unstyled := isTaskUnstyled(tk)
 			var tIcon string
 			var tCol, fg vt.Color
 			var markerAttr, attrs vt.Attr
@@ -334,7 +336,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				if tk.TaskBody() == "" {
 					fg = pal.Muted
 					attrs = vt.AttrItalic
-				} else if st == "done" {
+				} else if isTaskStatusDone(tk) {
 					if doneStrike {
 						fg, attrs = applyDoneTaskStyle(st, doneStrike, fg, attrs, pal)
 						tCol = nonFocusGutterColor(tCol, pal)
@@ -345,7 +347,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 			} else {
 				tIcon, tCol = taskIcon, pal.SemanticColor(taskColName)
 				markerAttr = vt.AttrBold
-				if st == "done" {
+				if isTaskStatusDone(tk) {
 					tIcon, tCol = "✓", nonFocusGutterColor(pal.Muted, pal)
 				} else if st == "in_progress" {
 					tCol = pal.SemanticColor(st)
@@ -354,7 +356,7 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 				if tk.TaskBody() == "" {
 					fg = pal.Muted
 					attrs = vt.AttrItalic
-				} else if st == "done" {
+				} else if isTaskStatusDone(tk) {
 					if doneStrike {
 						fg, attrs = applyDoneTaskStyle(st, doneStrike, fg, attrs, pal)
 					} else {
@@ -367,6 +369,9 @@ func (p *Page) drawModal(c page.Canvas, s page.Snapshot) {
 					}
 					fg, attrs = render.StarredText(starred, fg, attrs, pal)
 				}
+			}
+			if tk.TaskBody() != "" {
+				fg, attrs = resolveTaskTitleStyle(unstyled, selected, editing, focusPlainTitle, fg, attrs, pal)
 			}
 
 			for li := range lay.lines {

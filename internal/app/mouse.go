@@ -284,6 +284,10 @@ func (a *App) handleMouseWheel(x, y, delta int) {
 		}
 	}
 	cur := a.ui.currentPage()
+	if hitKind == "noise_free" {
+		a.tell(cur, page.Wheel{Delta: delta, Kind: hitKind, ID: hitID, X: x, Y: y})
+		return
+	}
 	before, hasFacts := a.hostedFacts()
 	a.tell(cur, page.Wheel{Delta: delta, Kind: hitKind, ID: hitID, X: x, Y: y})
 	if hasFacts && before.Cursor.Size > 1 {

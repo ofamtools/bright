@@ -186,7 +186,7 @@ func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
 	if kids := p.activeSideDockPanes(s); len(kids) > 0 && !p.sideDockVisible(s) {
 		x = c.Screen.DrawBadge(x, r.Y, r.X+r.W-2, fmt.Sprintf("DOCK HIDDEN (%d · D)", len(kids)), pal.Bg, pal.Violet, true) + 2
 	}
-	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W workspace · g a pick pane · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · D dock · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
+	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W workspace · g a pick pane · N clean · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · D dock · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
 }
 
 const settingProjectColors = "ui.project_colors"
@@ -298,12 +298,19 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 		if pane.Scrolled > 0 && x < leftMaxX-6 {
 			x = c.Screen.DrawBadge(x, y, leftMaxX, fmt.Sprintf("SCROLL -%d/%d", pane.Scrolled, max(pane.Scrolled, pane.History)), scrollFG, scrollBG, true) + 1
 		}
+		if p.isNoiseFree(pane.Record.ID, s) && x < leftMaxX-7 {
+			x = c.Screen.DrawTruncated(x, y, leftMaxX-x, "· clean", headerFG, headerBG, vt.AttrItalic) + 1
+		}
 		if pane.Task != "" && x < leftMaxX-8 {
 			c.Screen.DrawTruncated(x, y, leftMaxX-x, "◆ "+s.TaskTitle(pane.Task), taskFG, headerBG, 0)
 		}
 	}
 	if inner := (render.Rect{X: r.X + 1, Y: r.Y + 2, W: r.W - 2, H: r.H - 3}); inner.W >= 4 && inner.H >= 2 {
-		c.Terminal(page.Terminal{Pane: pane.Record.ID, Area: inner, Focused: focused})
+		if p.isNoiseFree(pane.Record.ID, s) {
+			p.drawNoiseFreePane(c, inner, pane, paneIdx, focused, s)
+		} else {
+			c.Terminal(page.Terminal{Pane: pane.Record.ID, Area: inner, Focused: focused})
+		}
 	}
 }
 

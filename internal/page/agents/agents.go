@@ -22,6 +22,8 @@ type Page struct {
 	sidebar          bool // the sidebar has the focus, not the terminals
 	zoomed           bool
 	pinnedStages     map[string]string // runId -> pinned stage paneId for single-slot stack
+	noiseFree        map[string]bool   // per-pane explicit Noise-Free override (falls back to ui.pane_noise_free_default)
+	noiseFreeScroll  map[string]int    // per-pane lines scrolled up from bottom (0 = pinned to bottom)
 	sideDockOverride int               // 0 follow ui.agents_side_dock, 1 force show, -1 force hide
 	sideDockFocus    bool              // true while focus is inside the side-pane dock
 	sideDockIdx      int               // selected row inside the side-pane dock
@@ -30,12 +32,21 @@ type Page struct {
 // Spec registers the page and its empty-slot enter key.
 func Spec() page.Spec {
 	return page.Spec{
-		New: func() page.Page { return &Page{pinnedStages: map[string]string{}} },
+		New: func() page.Page {
+			return &Page{
+				pinnedStages:    map[string]string{},
+				noiseFree:       map[string]bool{},
+				noiseFreeScroll: map[string]int{},
+			}
+		},
 		Keys: []page.Key{
 			{Name: "enter", Mode: "normal", When: "emptySlot==true", EndsCount: true, Intent: page.Command{Name: "spawn_terminal"}},
 			{Name: "<", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_prev"}},
 			{Name: ">", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_next"}},
 			{Name: "D", Mode: "normal", When: "focus!=sidebar", EndsCount: true, Intent: page.Command{Name: "toggle_side_dock"}},
+			{Name: "N", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "toggle_noise_free"}},
+			{Name: "J", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_down"}},
+			{Name: "K", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_up"}},
 		},
 	}
 }
@@ -246,6 +257,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if _, ok := p.pipelineSlotFor(pane.Record.ID, s); ok {
 			f.Extra["pipelineSlot"] = "true"
 		}
+		if p.isNoiseFree(pane.Record.ID, s) {
+			f.Extra["noiseFree"] = "true"
+		}
 	}
 	if p.sidebar {
 		arts := p.paneArtifacts(pane, s)
@@ -330,6 +344,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.window(in.Step)
 	case page.Click:
 		return p.click(in, s)
+	case page.Wheel:
+		p.wheel(in, s)
 	case page.Show:
 		p.show(in.Record, s)
 	case page.Settle:
@@ -363,6 +379,33 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		}
 		p.sideDockOverride = 1
 		return []page.Effect{page.Status{Text: "Side-pane dock shown (press D to hide)"}}
+	case "toggle_noise_free":
+		panes := p.workspacePanes(s)
+		if len(panes) == 0 || p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
+			return nil
+		}
+		cur := panes[clamp(p.pane, len(panes))]
+		if p.toggleNoiseFree(cur.Record.ID, s) {
+			return []page.Effect{page.Status{Text: "Noise-Free view on (N live · J/K scroll · g , settings)"}}
+		}
+		return []page.Effect{page.Status{Text: "Live terminal view (N noise-free)"}}
+	case "noise_free_scroll_up", "noise_free_scroll_down":
+		panes := p.workspacePanes(s)
+		if len(panes) == 0 || p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
+			return nil
+		}
+		cur := panes[clamp(p.pane, len(panes))]
+		if !p.isNoiseFree(cur.Record.ID, s) {
+			return nil
+		}
+		step := c.N
+		if step <= 0 {
+			step = defaultNoiseFreeScrollStep
+		}
+		if c.Name == "noise_free_scroll_down" {
+			step = -step
+		}
+		p.scrollNoiseFree(cur.Record.ID, step, s)
 	case "zoom":
 		p.zoomed = !p.zoomed
 	case "unzoom":
@@ -421,7 +464,7 @@ func (p *Page) windowVertical(step int, s page.Snapshot) []page.Effect {
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	switch in.Kind {
-	case "pane_slot":
+	case "pane_slot", "noise_free":
 		panes := p.workspacePanes(s)
 		p.sidebar = false
 		p.sideDockFocus = false
@@ -500,6 +543,23 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 	return nil
 }
 
+func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
+	if in.Delta == 0 {
+		return
+	}
+	paneID := in.ID
+	if paneID == "" {
+		panes := p.workspacePanes(s)
+		if len(panes) > 0 && !p.onEmptySlot(len(panes), p.effectiveLayout(s)) {
+			paneID = panes[clamp(p.pane, len(panes))].Record.ID
+		}
+	}
+	if in.Kind == "noise_free" || p.isNoiseFree(paneID, s) {
+		// Wheel up has negative Delta -> increase scrollback offset from bottom.
+		p.scrollNoiseFree(paneID, -in.Delta*defaultNoiseFreeScrollStep, s)
+	}
+}
+
 func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	if rec.Kind == "task" {
 		p.task, p.pane = rec.ID, 0
@@ -538,6 +598,7 @@ func (p *Page) settle(size page.Settle, s page.Snapshot) {
 	if size.W > 0 && size.H > 0 {
 		p.lastW, p.lastH = size.W, size.H
 	}
+	p.settleNoiseFreeScroll(size.W, size.H, s)
 	p.artifacts.SetScrolloff(size.Scrolloff)
 	panes := p.workspacePanes(s)
 	layout := p.effectiveLayout(s)

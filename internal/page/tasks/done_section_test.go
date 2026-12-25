@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/vt"
 )
 
 func doneSectionSnap(layout string) *fakeSnap {
@@ -116,16 +117,26 @@ func TestDoneSectionRendersNavigatesScrollsAndHitTestsAcrossLayouts(t *testing.T
 			if yActive < 0 || yDiv < 0 || yDone1 < 0 || yDone2 < 0 {
 				t.Fatalf("missing expected rows (active=%d div=%d done1=%d done2=%d):\n%s", yActive, yDiv, yDone1, yDone2, screenPlain(scr))
 			}
-			if !(yActive < yDiv && yDiv == yDone1-1 && yDone1 < yDone2) {
+			if !(yActive < yDiv && yDiv == yDone1-2 && yDone1 < yDone2) {
 				t.Fatalf("row Y ordering wrong: active=%d div=%d done1=%d done2=%d\n%s", yActive, yDiv, yDone1, yDone2, screenPlain(scr))
 			}
-			// There is a clean blank breathing row above the divider (yDiv - 1 > yActive).
+			// Clean blank breathing rows on BOTH sides of the divider (above and below).
 			if yDiv-yActive < 2 {
 				t.Fatalf("expected blank breathing row above Done divider: active=%d div=%d", yActive, yDiv)
 			}
-			// Divider uses subtle muted rule and NEVER leaks Focus colors.
-			if !strings.Contains(divRow, "── Done (2) ─") {
-				t.Fatalf("divider row = %q, want subtle rule containing '── Done (2) ─'", strings.TrimSpace(divRow))
+			if above := strings.TrimSpace(screenRow(scr, yDiv-1)[:min(listMaxCol, len(screenRow(scr, yDiv-1)))]); above != "" {
+				t.Fatalf("expected blank row above Done divider (y=%d), got %q", yDiv-1, above)
+			}
+			if below := strings.TrimSpace(screenRow(scr, yDiv+1)[:min(listMaxCol, len(screenRow(scr, yDiv+1)))]); below != "" {
+				t.Fatalf("expected blank row below Done divider (y=%d), got %q", yDiv+1, below)
+			}
+			// Divider uses standout accent rule (distinct from pal.Muted done style) and NEVER leaks Focus colors.
+			if !strings.Contains(divRow, "─── Done (2) ─") {
+				t.Fatalf("divider row = %q, want standout rule containing '─── Done (2) ─'", strings.TrimSpace(divRow))
+			}
+			labelCol := colOf(divRow, "Done (2)")
+			if lc := scr.CellAt(labelCol, yDiv); lc.FG == pal.Muted || lc.FG == pal.Focus || lc.FG == pal.FocusBg || lc.Attrs&vt.AttrBold == 0 {
+				t.Fatalf("divider label cell = %+v, want bold standout non-Muted non-Focus color", lc)
 			}
 			for x := range listMaxCol {
 				c := scr.CellAt(x, yDiv)
@@ -199,11 +210,17 @@ func TestDoneSectionModalConsistency(t *testing.T) {
 	if yActive < 0 || yDiv < 0 || yDone1 < 0 {
 		t.Fatalf("modal missing expected rows (active=%d div=%d done1=%d):\n%s", yActive, yDiv, yDone1, screenPlain(scr))
 	}
-	if !(yActive < yDiv && yDiv == yDone1-1) {
+	if !(yActive < yDiv && yDiv == yDone1-2) {
 		t.Fatalf("modal Y ordering wrong: active=%d div=%d done1=%d\n%s", yActive, yDiv, yDone1, screenPlain(scr))
+	}
+	if hitAbove, ok := scr.HitAt(4, yDiv-1); ok && hitAbove.Kind == "task_row" {
+		t.Fatalf("modal blank row above divider must not hit task_row, got %+v", hitAbove)
 	}
 	if hitDiv, ok := scr.HitAt(4, yDiv); ok && hitDiv.Kind == "task_row" {
 		t.Fatalf("modal divider click must not hit task_row, got %+v", hitDiv)
+	}
+	if hitBelow, ok := scr.HitAt(4, yDiv+1); ok && hitBelow.Kind == "task_row" {
+		t.Fatalf("modal blank row below divider must not hit task_row, got %+v", hitBelow)
 	}
 	hitDone1, ok := scr.HitAt(4, yDone1)
 	if !ok || hitDone1.Kind != "task_row" || hitDone1.ID != "done-tree-1" || hitDone1.Index != 6 {

@@ -297,3 +297,86 @@ func TestContextualSettingsSurfacesRenderedNounSchemasAndOpensSchemaForm(t *test
 		}
 	}
 }
+
+func TestContextualSettingsAgentsIncludesAllNoiseFreeSettings(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed defaults: %v", err)
+	}
+
+	all, err := st.List(ctx, domain.Query{Kind: "setting", SortBy: "id"})
+	if err != nil {
+		t.Fatalf("list settings: %v", err)
+	}
+
+	expectedDefaults := map[string]bool{
+		store.SettingPaneNoiseFreeDefault:   false,
+		store.SettingPaneNoiseFreePrompts:   true,
+		store.SettingPaneNoiseFreeResponses: true,
+		store.SettingPaneNoiseFreeArtifacts: false,
+		store.SettingPaneNoiseFreeTools:     false,
+		store.SettingPaneNoiseFreeThinking:  false,
+	}
+
+	byID := make(map[string]domain.Record, len(all))
+	for _, rec := range all {
+		byID[rec.ID] = rec
+	}
+	for id, wantVal := range expectedDefaults {
+		rec, ok := byID[id]
+		if !ok {
+			t.Fatalf("missing seeded Noise-Free setting %q", id)
+		}
+		if got := rec.BoolProp("value"); got != wantVal {
+			t.Fatalf("setting %q default = %v, want %v", id, got, wantVal)
+		}
+	}
+
+	// Agents contextual settings must list all 6 ui.pane_noise_free_* settings ahead of global ui.theme.
+	scoped, _ := contextualSettingsForPage(all, "agents", "pane", false)
+	ids := make([]string, len(scoped))
+	for i, cs := range scoped {
+		ids[i] = cs.Record.ID
+	}
+	themeIdx := slices.Index(ids, "ui.theme")
+	for id := range expectedDefaults {
+		idx := slices.Index(ids, id)
+		if idx < 0 {
+			t.Fatalf("agents contextual settings missing %q; got %v", id, ids)
+		}
+		if themeIdx >= 0 && idx > themeIdx {
+			t.Fatalf("agents contextual setting %q (idx=%d) should rank ahead of global ui.theme (idx=%d)", id, idx, themeIdx)
+		}
+	}
+
+	// Other pages (e.g. tasks) must not include ui.pane_noise_free_* in their default contextual slice.
+	tasksScoped, _ := contextualSettingsForPage(all, "tasks", "task", false)
+	for _, cs := range tasksScoped {
+		if _, isNF := expectedDefaults[cs.Record.ID]; isNF {
+			t.Fatalf("tasks contextual settings should exclude agents-specific setting %q", cs.Record.ID)
+		}
+	}
+
+	// Verify inline toggle via contextual settings modal on [3] Agents flips ui.pane_noise_free_tools false -> true.
+	a := newTestAppWithStore(t, st)
+	a.SetSize(140, 40)
+	a.ui.page = pageAgents
+	a.refreshCacheIfNeeded()
+	a.openContextualSettingsModal("", false)
+	for _, r := range store.SettingPaneNoiseFreeTools {
+		a.HandleKeyForTest(keymap.Key{Name: string(r), Rune: r})
+	}
+	a.HandleKeyForTest(keymap.Key{Name: "enter"})
+	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: store.SettingPaneNoiseFreeTools})
+	if err != nil {
+		t.Fatalf("get toggled setting: %v", err)
+	}
+	if !rec.BoolProp("value") {
+		t.Fatal("expected toggling ui.pane_noise_free_tools in Agents contextual settings modal to set value=true")
+	}
+}

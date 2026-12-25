@@ -23,6 +23,7 @@ func laneStripFixture() *fakeSnap {
 	s.flags["ui.tasks_hub_split"] = true
 	s.flags["ui.tasks_lane_strip"] = true
 	s.flags["ui.tasks_gutter_styling"] = false
+	s.flags["ui.tasks_focus_plain_title"] = false
 	t0 := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 	mk := func(kind, id string, at time.Time, props map[string]any) domain.Record {
 		r := rec(kind, id, props)

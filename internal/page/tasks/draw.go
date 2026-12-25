@@ -388,6 +388,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 	taskIcon, taskColorName := s.Style("task")
 	gutterStyled := tasksGutterStylingEnabled(s)
 	doneStrike := tasksDoneStrikethroughEnabled(s)
+	focusPlainTitle := tasksFocusPlainTitleEnabled(s)
 	keepSpacers := tasksKeepSpacersEnabled(s)
 	visualLines := readlineVisualLines(s)
 	leftMatcher := tasksLeftMatcher(s)
@@ -403,7 +404,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 		})
 	}
 	if splitIdx := fv.doneSplitIndex(); splitIdx > 0 && splitIdx < len(spans) {
-		divVY := spans[splitIdx].start - 1
+		divVY := spans[splitIdx].start - doneDividerRowOffset
 		if divVY >= contentTop && divVY < winEnd {
 			ry := r.Y + (divVY - winTop)
 			drawDoneSectionDivider(c.Screen, gutterX, ry, max(0, end-gutterX), fv.doneCount(), pal.Bg, pal)
@@ -439,6 +440,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 		status := t.StringProp("status")
 		priority := t.StringProp("priority")
 		starred := t.BoolProp("starred")
+		unstyled := isTaskUnstyled(t)
 		blankSpacer := !editing && keepSpacers && isBlankSpacerTask(t)
 		var gStyle taskGutterStyle
 		var glyph string
@@ -458,6 +460,7 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 			col = nonFocusGutterColor(col, pal)
 			glyphAttr &^= vt.AttrDim
 		}
+		titleFG, titleAttr = resolveTaskTitleStyle(unstyled, selected, editing, focusPlainTitle, titleFG, titleAttr, pal)
 
 		for li := range lay.lines {
 			vy := sp.start + li
@@ -615,6 +618,30 @@ func (p *Page) drawTaskOutline(c page.Canvas, r render.Rect, tasks []domain.Reco
 // `ui.tasks_done_strikethrough`).
 func tasksDoneStrikethroughEnabled(s page.Snapshot) bool {
 	return s.Flag("ui.tasks_done_strikethrough", true)
+}
+
+// tasksFocusPlainTitleEnabled reports whether the focused task's title/body text
+// temporarily reverts to plain, easy-to-read text while the rest of the row
+// retains its status and theme styling (opt-out via `ui.tasks_focus_plain_title`).
+func tasksFocusPlainTitleEnabled(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag("ui.tasks_focus_plain_title", true)
+}
+
+// isTaskUnstyled reports whether t explicitly opts out of done/status text styling.
+func isTaskUnstyled(t domain.Record) bool {
+	return t.BoolProp("unstyled")
+}
+
+// resolveTaskTitleStyle applies unstyled-task and focused-plain-title overrides
+// to the task title/body text only, leaving row chrome, glyphs, and badges intact.
+func resolveTaskTitleStyle(unstyled, selected, editing, focusPlain bool, titleFG vt.Color, titleAttr vt.Attr, pal render.Palette) (vt.Color, vt.Attr) {
+	if unstyled || (selected && !editing && focusPlain) {
+		return nonFocusGutterColor(pal.Text, pal), 0
+	}
+	return titleFG, titleAttr
 }
 
 // applyDoneTaskStyle applies readable muted italic + strikethrough styling to

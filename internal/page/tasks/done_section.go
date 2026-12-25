@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	doneViewIndex    = 3 // "done" in workViews
-	doneDividerLines = 2 // 1 blank breathing row + 1 muted divider row
+	doneViewIndex        = 3 // "done" in workViews
+	doneDividerLines     = 3 // 1 blank row above + 1 standout divider row + 1 blank row below
+	doneDividerRowOffset = 2 // divider sits on the middle row (spans[splitIdx].start - 2)
 )
 
 // tasksDoneBottomEnabled reports whether fully-done root task trees move to the
@@ -108,21 +109,22 @@ func fullyDoneRootTrees(base, fullTree []domain.Record, fv taskFoldView) map[str
 	return out
 }
 
-// drawDoneSectionDivider draws a subtle, scannable muted horizontal rule with
-// the done root tree count ("── Done (N) ────"), never using pal.Focus or heavy borders.
+// drawDoneSectionDivider draws a standout, high-contrast horizontal rule with
+// the done root tree count ("─── Done (N) ────"), distinct from muted done
+// tasks and strictly never using pal.Focus or pal.FocusBg.
 func drawDoneSectionDivider(scr *render.Screen, x, y, w, count int, bg vt.Color, pal render.Palette) {
 	if w <= 0 {
 		return
 	}
 	label := fmt.Sprintf("Done (%d)", count)
-	labelFG := nonFocusGutterColor(pal.Muted, pal)
-	ruleFG := nonFocusGutterColor(pal.Border, pal)
-	if w < len(label)+6 {
-		scr.DrawTruncated(x, y, w, label, labelFG, bg, 0)
+	labelFG := nonFocusGutterColor(pal.Cyan, pal)
+	ruleFG := nonFocusGutterColor(pal.Cyan, pal)
+	if w < len(label)+7 {
+		scr.DrawTruncated(x, y, w, label, labelFG, bg, vt.AttrBold)
 		return
 	}
-	cx := scr.DrawText(x, y, 3, "── ", ruleFG, bg, 0)
-	cx = scr.DrawText(cx, y, len(label), label, labelFG, bg, 0)
+	cx := scr.DrawText(x, y, 4, "─── ", ruleFG, bg, 0)
+	cx = scr.DrawText(cx, y, len(label), label, labelFG, bg, vt.AttrBold)
 	cx = scr.DrawText(cx, y, 1, " ", ruleFG, bg, 0)
 	if rem := x + w - cx; rem > 0 {
 		scr.DrawText(cx, y, rem, strings.Repeat("─", rem), ruleFG, bg, 0)

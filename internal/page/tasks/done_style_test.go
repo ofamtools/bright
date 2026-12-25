@@ -120,15 +120,20 @@ func TestDoneTaskItalicAndStrikethroughAcrossLayouts(t *testing.T) {
 				assertTextSpanAttrs(t, scr, listMaxCol, nonDone, 0, vt.AttrStrike)
 			}
 
-			// Selecting a done task keeps italic+strikethrough in the task list.
+			// Selecting a done task reverts its title to plain readable text by default,
+			// while opting out via ui.tasks_focus_plain_title=false keeps italic+strikethrough.
 			p.Do(page.Select{Index: 5}, s)
 			if got := p.Facts(s).Focused.ID; got != "t-done-root" {
 				t.Fatalf("layout=%s expected t-done-root focused, got %q", layout, got)
 			}
+			scrSelPlain := renderScreen(p, s, 140, 30)
+			assertTextSpanAttrs(t, scrSelPlain, listMaxCol, "Completed Root Task", 0, vt.AttrItalic|vt.AttrStrike|vt.AttrDim)
+
+			s.flags["ui.tasks_focus_plain_title"] = false
 			scrSel := renderScreen(p, s, 140, 30)
 			assertTextSpanAttrs(t, scrSel, listMaxCol, "Completed Root Task", vt.AttrItalic|vt.AttrStrike, vt.AttrDim)
 
-			// In split layout without hub split, expanded multiline body lines also carry italic+strikethrough.
+			// In split layout without hub split, expanded multiline body lines also carry italic+strikethrough when opted out.
 			if layout == "split" {
 				s.flags["ui.tasks_hub_split"] = false
 				scrExpanded := renderScreen(p, s, 140, 30)
@@ -166,11 +171,17 @@ func TestDoneTaskItalicAndStrikethroughInOutlineTreeAndModal(t *testing.T) {
 				assertTextSpanAttrs(t, scr, 120, nonDone, 0, vt.AttrStrike)
 			}
 
-			// Focused done task in modal keeps italic+strikethrough across wrapped body lines.
+			// Focused done task in modal reverts title/body to plain readable text by default,
+			// and keeps italic+strikethrough when ui.tasks_focus_plain_title=false.
 			modal.Do(page.Select{Index: 5}, s)
 			if got := modal.Facts(s).Focused.ID; got != "t-done-root" {
 				t.Fatalf("modal(%s) expected t-done-root focused, got %q", treeLayout, got)
 			}
+			scrSelPlain := renderScreen(modal, s, 120, 30)
+			assertTextSpanAttrs(t, scrSelPlain, 120, "Completed Root Task", 0, vt.AttrItalic|vt.AttrStrike|vt.AttrDim)
+			assertTextSpanAttrs(t, scrSelPlain, 120, "Second line of done task body", 0, vt.AttrItalic|vt.AttrStrike|vt.AttrDim)
+
+			s.flags["ui.tasks_focus_plain_title"] = false
 			scrSel := renderScreen(modal, s, 120, 30)
 			assertTextSpanAttrs(t, scrSel, 120, "Completed Root Task", vt.AttrItalic|vt.AttrStrike, vt.AttrDim)
 			assertTextSpanAttrs(t, scrSel, 120, "Second line of done task body", vt.AttrItalic|vt.AttrStrike, vt.AttrDim)
