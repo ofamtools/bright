@@ -1,5 +1,9 @@
 # bright — Agent Instructions
 
+## What Bright Is For
+
+**Bright keeps track of everything, so that it is easy to find things out later and easy to act on them.** Read `docs/purpose.md` before designing a feature: record it, link it, make it findable without knowing an ID, make it actionable where it is shown, let Bright do by itself what it can see, and keep the history.
+
 ## Build, Tag, Install & Release
 
 Ship every completed code change in `bright` through the selective local gate + free GitHub Actions CI + release sequence without leaving uncommitted or uninstalled work behind:

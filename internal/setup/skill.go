@@ -12,6 +12,13 @@ description: Interact with the bright TUI, multiplexer, SQLite data graph, custo
 When ` + "`$BRIGHT_PANE_ID`" + ` is set, you are running inside a live **bright** terminal pane.
 Run ` + "`bright prime`" + ` at session start to inspect your live pane, current project, active task tree, and linked artifacts.
 
+## What Bright Is For
+**Bright keeps track of everything, so that it is easy to find things out later and easy to act on them.** Use it that way:
+- **Look first:** earlier decisions, questions and answers, pages, lanes and turns are records. Search them before you ask the owner again or redo work.
+- **Leave a trail:** put what you did, why, and what comes next on a linked record (task, lane, page), not only in chat. Keep statuses true.
+- **Let another agent carry on:** when you stop with work unfinished, write down the state, what was agreed and the next step, linked to the task and lane.
+- **When you design a feature, for any project:** ask what is already recorded that would save the user or the next agent a step, and offer the action where the information is shown.
+
 ## Environment Variables Injected Into Panes
 - ` + "`$BRIGHT_PANE_ID`" + ` — this pane's ID (auto-used as ` + "`paneId`" + ` on created pages/artifacts)
 - ` + "`$BRIGHT_TASK_ID`" + ` — active task ID (auto-used as ` + "`taskId`" + ` when set)

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Handoffs, and letting the record do the work</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>Handoffs, and letting the record do the work</h1>
+<p class="lead">An agent that runs low on context writes a handoff in Bright. Bright opens a new pane, and the next agent finds the handoff and starts by itself.</p>
+<nav><a href="#size">Size</a><a href="#flow">How it goes</a><a href="#find">Finding the right one</a><a href="#record">The record</a><a href="#screens">Screens</a><a href="#work">What changes</a><a href="#hard">Hard parts</a><a href="#filter">One list filter</a><a href="#more">Other examples</a><a href="#order">Order</a><a href="#ask">Your choices</a></nav>
+
+<h2 id="size">How big is it?</h2>
+<div class="v"><div><b class="s">Small</b><span>Handoff record, and a new pane that starts on it. Bright can already open a pane with a prompt and link it to a task and lane.</span></div><div><b class="m">Medium</b><span>An agent in any pane finding its handoff, with no two agents taking the same one.</span></div><div><b class="m">Medium</b><span>Bright noticing that an agent is running low and asking for the handoff.</span></div></div>
+<p>None of it changes how existing pages or records work. The first part is useful alone.</p>
+
+<h2 id="flow">How it goes</h2>
+<ol class="flow">
+<li><b>Notice</b><span>Bright sees that the agent's context is at 75% and tells it. You can also ask for a handoff yourself, or the agent can decide.</span></li>
+<li><b>Write</b><span>The agent writes what only it knows: the goal, what was agreed, what is next, and traps. Bright fills in the rest from its records: task, lanes, worktrees, uncommitted files, open questions, panes still working.</span></li>
+<li><b>Start</b><span>Bright opens a new pane with the same tool, folder, task and lane, and gives it the handoff as its first prompt.</span></li>
+<li><b>Take</b><span>The new agent takes the handoff. It is now marked used, by whom and when, and nobody else can take it.</span></li>
+<li><b>Confirm</b><span>The new agent says what it will do next. Only then does the old pane stop taking work. It stays open until you close it.</span></li>
+</ol>
+
+<h2 id="find">Finding the right one without an ID</h2>
+<p>An agent that starts in any Bright pane asks "is there a handoff for me?" Bright answers by going down this list and stops at the first match.</p>
+<div class="scroll"><table><tr><th>Order</th><th>Match</th><th>What happens</th></tr>
+<tr><td>1. This pane</td><td>The handoff names this pane</td><td>Starts at once</td></tr>
+<tr><td>2. This lane or worktree</td><td>Exactly one open handoff</td><td>Starts at once</td></tr>
+<tr><td>3. This task</td><td>Exactly one open handoff</td><td>Starts at once</td></tr>
+<tr><td>4. This project</td><td>Any open handoffs</td><td>Shows the list; the agent takes one only if your prompt points to it</td></tr>
+<tr><td>5. Nothing</td><td></td><td>Says so, and carries on as normal</td></tr></table></div>
+<p>A pane you opened to do something else must not run off with a handoff, so a match on the project alone never starts by itself.</p>
+
+<h2 id="record">The record</h2>
+<div class="scroll"><table><tr><th>Property</th><th>Values</th><th>Why</th></tr>
+<tr><td>title, body</td><td>text</td><td>What the agent wrote: goal, agreed, next step, traps</td></tr>
+<tr><td>status</td><td>draft, open, in use, finished, dropped</td><td>Your "used" property, with a little more detail</td></tr>
+<tr><td>audience</td><td>one agent, several agents, for reference</td><td>Your "multiple agents" property</td></tr>
+<tr><td>places</td><td>number, empty for no limit</td><td>For several agents: how many may take it</td></tr>
+<tr><td>for</td><td>pane, lane, task, tool or role; may be empty</td><td>Who it is meant for</td></tr>
+<tr><td>from</td><td>pane</td><td>Who wrote it</td></tr>
+<tr><td>taken by</td><td>many panes, each with a time</td><td>Who used it, kept for good</td></tr>
+<tr><td>follows</td><td>handoff</td><td>The one before it, so a long job reads as a chain</td></tr>
+<tr><td>snapshot</td><td>filled in by Bright</td><td>Branches, uncommitted files, lanes and open questions at that moment</td></tr></table></div>
+<p>Actions: <code>handoff.create</code>, <code>handoff.start</code> (create, then open the pane), <code>handoff.find</code>, <code>handoff.take</code>, <code>handoff.finish</code>, <code>handoff.release</code> (put it back). Each works from the screen, the command line and MCP.</p>
+
+<h2 id="screens">What you would see</h2>
+<h3>Handoffs page</h3>
+<pre>
+ Handoffs  <span class="c">[Waiting 2]</span>  In use 1  Finished 14  All 17
+
+      <span class="d">HANDOFF                                    PROJECT  FROM         FOR            AGE</span>
+ <span class="p">▌</span><span class="c">▎</span> <b>Repo tracking: review and release</b>          <span class="c">bright</span>   pane-40000   lane           4m
+  <span class="c">▎</span> Hub mockups: pick the bindings page        <span class="c">bright</span>   pane-61000   any agent      2h
+  <span class="p">▎</span> Encapsulation video: record part 2         <span class="p">7% of…</span>   pane-55000   3 agents 1/3   1d
+
+ <kbd>enter</kbd> read  <kbd>s</kbd> start in a new pane  <kbd>a</kbd> assign to a pane  <kbd>e</kbd> edit  <kbd>x</kbd> drop
+</pre>
+<h3>What a starting agent reads</h3>
+<pre>
+$ bright prime
+## A handoff is waiting for you
+<b>Repo tracking: review and release</b>   from pane-40000, 4 minutes ago, for this lane
+
+Goal     Release feat/repo-tracking, then rebase feat/agent-hooks.
+Agreed   Reset asks first and keeps a copy. Ask before turning on the agy hooks.
+Next     Read the diff of feat/repo-tracking.
+Traps    10 tests already fail on main. Someone has unsaved work in internal/page/custom.
+<span class="d">Bright adds: 3 lanes, 3 worktrees (12 uncommitted files), 2 open questions</span>
+
+Take it:  bright handoff take
+</pre>
+<h3>On the task, lane and pane</h3>
+<p>One line in the drawer: <b>Handed off to pane-3f9a1c2e, 12 minutes ago</b>. Enter goes there.</p>
+
+<h2 id="work">What changes in the code</h2>
+<div class="scroll"><table><tr><th>Part</th><th>Already there</th><th>New</th><th>Size</th></tr>
+<tr><td>Record</td><td>Nouns are data; generic list, page, form and links</td><td>One noun and its view</td><td class="s">Small</td></tr>
+<tr><td>Actions</td><td>Actions appear on screen, command line and MCP by themselves</td><td>Six actions in a new dispatch file</td><td class="s">Small</td></tr>
+<tr><td>New pane</td><td><code>pane.spawn</code> takes prompt, folder, task, lane and parent pane</td><td>Pass the handoff along</td><td class="s">Small</td></tr>
+<tr><td>Taking it once</td><td>Nothing that is safe when two agents ask together</td><td>A claim in one database step, reused by other examples below</td><td class="m">Medium</td></tr>
+<tr><td>Finding it</td><td><code>bright prime</code> already prints pane, task, lane and project</td><td>The matching list above, and a section in prime</td><td class="s">Small</td></tr>
+<tr><td>Starting unasked</td><td>Agent hooks are being built now</td><td>Give the handoff to the agent when its session starts</td><td class="m">Medium</td></tr>
+<tr><td>Running low</td><td>Hooks point to the tool's own log of the session</td><td>Read how full the context is, per tool; show it on the pane; nudge the agent</td><td class="m">Medium</td></tr>
+<tr><td>Handoffs page</td><td>List, drawer and columns from the new Tasks page</td><td>One page</td><td class="m">Medium</td></tr></table></div>
+
+<h2 id="hard">The hard parts</h2>
+<ul>
+<li><b>Subagents do not move.</b> A subagent inside a Claude session ends with that session. A handoff has to wait for them, or list them as unfinished. Helpers started as Bright panes carry on, and the new agent can take them over. This is a good reason to start long jobs as panes.</li>
+<li><b>Not every tool says how full it is.</b> Claude Code and Codex keep token counts in their session logs. Gemini CLI and agy still need checking. Without a number, you or the agent start the handoff.</li>
+<li><b>An agent only acts on a prompt.</b> A pane that Bright opens gets one. An agent you started by hand sees the handoff when it starts, and acts on it with your first message.</li>
+<li><b>A handoff gets old.</b> If the branch moved after it was written, taking it shows what changed since then.</li>
+<li><b>Handoffs are readable by every agent.</b> No passwords or keys in them, as with pages and questions today.</li>
+</ul>
+
+<h2 id="filter">Second example: one filter for every list</h2>
+<p>Artifacts are full of Go files, because Bright saves the files agents work on as plain documents: 357 of them so far. They should stay on record, but you should be able to switch them off. The same picker then works on tasks, panes, lanes, worktrees, history and every other list.</p>
+<ol class="flow">
+<li><b>What by?</b><span>Pick what to filter on: the kind of record, or any property the rows on this list have.</span></li>
+<li><b>Which ones?</b><span>A list of the values that are really there, with counts. Everything starts checked, and checked always means "show me this". Uncheck to hide.</span></li>
+<li><b>Done</b><span>The list changes while you pick. A line above it says what is hidden, so nothing goes missing without you knowing.</span></li>
+</ol>
+<pre>
+ Artifacts  <span class="o">hidden: Code files 357</span>  <span class="d">f change  F show all</span>
+
+ <span class="c">Filter by</span>                        <span class="c">Kind</span>
+ <span class="p">▌</span> <b>Kind</b>            <span class="o">1 hidden</span>       <span class="g">[x]</span> Documents       41
+   Changed file                 <span class="p">▌</span> [ ] <b>Code files</b>     357
+   File type                      <span class="g">[x]</span> Images          12
+   Project                        <span class="g">[x]</span> Links           23
+   Worktree                       <span class="g">[x]</span> Pages            9
+   Pane                           <span class="g">[x]</span> Commits         18
+
+ <kbd>space</kbd> on or off  <kbd>o</kbd> only this one  <kbd>a</kbd> all or none  <kbd>/</kbd> find  <kbd>s</kbd> save as a view  <kbd>esc</kbd> done
+</pre>
+<p class="d">Counts other than Code files are made up. Keys are a proposal, to be checked against each page.</p>
+<div class="scroll"><table><tr><th>Rule</th><th>Why</th></tr>
+<tr><td>Checked is always "show"</td><td>One meaning everywhere. No separate "include" and "exclude" to think about. <kbd>o</kbd> covers "only these".</td></tr>
+<tr><td>Bright remembers what you turned off</td><td>If a new kind appears next week, you see it. If it remembered what was on, new things would be hidden silently.</td></tr>
+<tr><td>Two properties together narrow the list</td><td>Kind and project: a row must be checked in both.</td></tr>
+<tr><td>Each list keeps its own choice</td><td>Hiding code files under Artifacts does not hide them on a worktree page. A saved view can be used on several lists.</td></tr>
+<tr><td>Rows without a value get their own line</td><td>"No project" can be switched off like any other value.</td></tr></table></div>
+<h3>Changed files stay on record</h3>
+<p>A changed file keeps a <b>state</b>: uncommitted, staged, committed, reset or restored, with the time and who did it. So "was this ever changed, and what happened to it?" still has an answer after the file is clean, and the state is one more thing to filter on.</p>
+<div class="scroll"><table><tr><th>Part</th><th>Already there</th><th>New</th><th>Size</th></tr>
+<tr><td>Picker</td><td>Pickers and search box</td><td>Two steps with checkboxes and counts</td><td class="m">Medium</td></tr>
+<tr><td>Which properties</td><td>Every noun lists its properties as data</td><td>Values and counts for the rows on screen</td><td class="s">Small</td></tr>
+<tr><td>Remembering</td><td>Views are records</td><td>Hidden values saved per list, and in a view</td><td class="s">Small</td></tr>
+<tr><td>Every list</td><td>Several pages have their own filters</td><td>Move them over one page at a time, Artifacts first</td><td class="l">Large in total, small per page</td></tr>
+<tr><td>Code files apart from documents</td><td>File type is saved</td><td>The file and changed-file records already planned</td><td class="m">Medium</td></tr></table></div>
+<p>Artifacts could have this before the file records exist, by filtering on file type.</p>
+
+<h2 id="more">Other places to use the same idea</h2>
+<p>All of these came up in our work this week.</p>
+<div class="scroll"><table><tr><th>Example</th><th>Today</th><th>With Bright</th><th>Size</th></tr>
+<tr><td>Held work</td><td>I told another agent to hold a task until the hooks ship. Someone has to remember to tell it when they have.</td><td>The task says what it waits for. When that is released, Bright tells the waiting pane.</td><td class="s">Small</td></tr>
+<tr><td>Who is changing what</td><td>You pasted a list of reserved folders to the other agent.</td><td>Bright sees changed files per worktree and warns both sides on an overlap.</td><td class="m">Medium</td></tr>
+<tr><td>Release turn</td><td>Two agents release within minutes, then one has to rebase and test again.</td><td>One release turn that an agent takes and gives back. The next in line is told.</td><td class="s">Small</td></tr>
+<tr><td>Known failures</td><td>Every agent finds out again that 10 tests already fail.</td><td>Test results are saved per commit. An agent asks "is this failure new?" and gets an answer.</td><td class="m">Medium</td></tr>
+<tr><td>Earlier decisions</td><td>Agents ask you what you already answered.</td><td>Before a question reaches you, Bright shows the agent your earlier answers on the same subject.</td><td class="m">Medium</td></tr>
+<tr><td>Code review</td><td>You ask what to test after an update.</td><td>Every merge makes an entry with steps, already linked. Broken makes a task from your note.</td><td class="l">Large, being prototyped</td></tr>
+<tr><td>Action history</td><td>You would have to search a log of 673,000 changes.</td><td>One item per action, with a note and a restore.</td><td class="l">Large, lanes made</td></tr>
+<tr><td>Back after a break</td><td>You ask each agent where things stand.</td><td>A page for the time you were away: finished, released, waiting for you.</td><td class="m">Medium</td></tr>
+<tr><td>Stopped agents</td><td>A pane dies and its work is forgotten.</td><td>Bright writes a handoff from what it recorded, and offers to start a new agent on it.</td><td class="s">Small, after handoffs</td></tr></table></div>
+<h3>What they share</h3>
+<p>Four small parts do most of it. Building them once makes each later example cheaper.</p>
+<div class="scroll"><table><tr><th>Part</th><th>Question it answers</th><th>Used by</th></tr>
+<tr><td>Claim</td><td>Who has this now? Can I have it?</td><td>Handoffs, release turn, tasks waiting for an agent</td></tr>
+<tr><td>Match</td><td>What is here for me?</td><td>Handoffs, earlier decisions, known failures</td></tr>
+<tr><td>Notify</td><td>Who is waiting for this?</td><td>Held work, overlaps, release turn</td></tr>
+<tr><td>History with notes</td><td>What happened, and why?</td><td>All of them</td></tr></table></div>
+
+<h2 id="order">Order I would build it in</h2>
+<ol><li><b>Record, claim, and start in a new pane.</b> You can say "hand this off" and it works.</li><li><b>Finding it from any pane</b>, and the Handoffs page.</li><li><b>Held work and the release turn</b>, since they reuse the claim and the notice.</li><li><b>Starting unasked and running low</b>, once the agent hooks are released.</li></ol>
+<p>The list filter depends on none of this, so it can be built at the same time, starting with Artifacts.</p>
+
+<h2 id="ask">Your choices</h2>
+<div class="scroll"><table><tr><th>Question</th><th>I would</th><th>Other way</th></tr>
+<tr><td>Who starts a handoff when context runs low?</td><td>The agent does it at 75% and tells you</td><td>Ask you each time</td></tr>
+<tr><td>What happens to the old pane?</td><td>Stays open and idle until you close it</td><td>Bright closes it once the new agent has confirmed</td></tr>
+<tr><td>Which tool does the new pane use?</td><td>The same as the old one, unless the handoff names another</td><td>Ask you each time</td></tr></table></div>
+</body></html>
