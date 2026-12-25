@@ -19,6 +19,8 @@ type projectResolveKey struct {
 	parentID  string
 	taskID    string
 	paneID    string
+	worktree  string
+	repo      string
 }
 
 type projectMarkKey struct {
@@ -120,6 +122,8 @@ func resolveKeyFor(rec domain.Record) projectResolveKey {
 		parentID:  strings.TrimSpace(rec.StringProp("parentId")),
 		taskID:    strings.TrimSpace(rec.StringProp("taskId")),
 		paneID:    strings.TrimSpace(rec.StringProp("paneId")),
+		worktree:  strings.TrimSpace(rec.StringProp("worktreeId")),
+		repo:      strings.TrimSpace(rec.StringProp("repoId")),
 	}
 }
 

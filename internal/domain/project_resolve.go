@@ -18,6 +18,8 @@ type ProjectLookup struct {
 	Record    func(ref Ref) (Record, bool)
 	InProject func(ref Ref) []Record
 	TaskLinks func(ref Ref) []string
+
+	viaRepo bool // also ask the repo; only the second look sets it
 }
 
 // ResolveProject finds which project rec belongs to, in a single canonical order:
@@ -26,6 +28,8 @@ type ProjectLookup struct {
 // 3. nearest ancestor by parentId (any depth, cycle-safe)
 // 4. rec's task (following the same rule)
 // 5. rec's pane (following the same rule)
+// 6. only when none of these gives a project: the git repo of rec, its task or its pane, if
+// that repo is in exactly one project
 func ResolveProject(rec Record, src ProjectLookup) ResolvedProject {
 	if rec.Kind == "project" && rec.ID != "" {
 		if src.Project != nil {
@@ -35,6 +39,10 @@ func ResolveProject(rec Record, src ProjectLookup) ResolvedProject {
 		}
 		return ResolvedProject{Project: rec, Assigned: true}
 	}
+	if res := resolveProjectRec(rec, 0, map[Ref]bool{}, src); res.Assigned {
+		return res
+	}
+	src.viaRepo = true
 	return resolveProjectRec(rec, 0, map[Ref]bool{}, src)
 }
 
@@ -138,6 +146,13 @@ func resolveProjectRec(rec Record, depth int, visited map[Ref]bool, src ProjectL
 		return res
 	}
 
+	// 6. Repo, on the second look.
+	if src.viaRepo {
+		if res := resolveViaRepo(rec, stored, src); res.Assigned {
+			return res
+		}
+	}
+
 	// Fallback: ancestor's task or pane (e.g. a side-pane whose parent pane has a task).
 	for _, anc := range ancestors {
 		ancRef := anc.Ref()
@@ -186,6 +201,22 @@ func resolveViaPane(rec, stored Record, depth int, visited map[Ref]bool, src Pro
 	if res := resolveProjectRec(paneRec, depth+1, visited, src); res.Assigned {
 		res.Inherited = true
 		return res
+	}
+	return ResolvedProject{}
+}
+
+// resolveViaRepo takes the project of the repo that rec names, itself or through its worktree.
+// A repo shared by several projects says nothing about which one is meant.
+func resolveViaRepo(rec, stored Record, src ProjectLookup) ResolvedProject {
+	repoID := mergedProp(rec, stored, "repoId")
+	if wtID := mergedProp(rec, stored, "worktreeId"); repoID == "" && wtID != "" {
+		repoID = strings.TrimSpace(recordOrStub(Ref{Kind: "worktree", ID: wtID}, src).StringProp("repoId"))
+	}
+	if repoID == "" {
+		return ResolvedProject{}
+	}
+	if projs := directProjectsOf(Record{Kind: "repo", ID: repoID}, src); len(projs) == 1 {
+		return ResolvedProject{Project: projs[0], Inherited: true, Assigned: true}
 	}
 	return ResolvedProject{}
 }

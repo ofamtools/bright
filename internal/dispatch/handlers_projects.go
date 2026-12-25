@@ -637,7 +637,7 @@ func (d *Dispatcher) ensureProjectRecord(ctx context.Context, raw string) (domai
 			}
 		}
 	}
-	return d.store.Create(ctx, "project", projectSlugID(name), map[string]any{
+	return d.store.Create(ctx, "project", domain.ProjectSlugID(name), map[string]any{
 		"title":  name,
 		"icon":   "◈",
 		"status": "active",
@@ -734,21 +734,4 @@ func parseRefListArg(raw any) []domain.Ref {
 		}
 	}
 	return out
-}
-
-func projectSlugID(name string) string {
-	var b strings.Builder
-	b.WriteString("proj-")
-	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-		} else {
-			b.WriteRune('-')
-		}
-	}
-	slug := strings.Trim(b.String(), "-")
-	if slug == "proj" {
-		return ""
-	}
-	return slug
 }
