@@ -32,6 +32,8 @@ func TestInputBoxFollowsTheKeys(t *testing.T) {
 		{name: "new line", keys: "one|" + esc + "\r", want: BoxTyped},
 		{name: "backslash and enter", keys: `one\` + "|\r", want: BoxTyped},
 		{name: "a file from the list", keys: "see @ma|\r", want: BoxUnsure},
+		{name: "vim mode, backspace moves", keys: "ab|" + esc + "|\x7f|\x7f", want: BoxTyped},
+		{name: "vim mode, ctrl+u", keys: "ab|" + esc + "|\x15", want: BoxUnsure},
 		{name: "mouse and focus", keys: esc + "[I|" + esc + "[<64;10;5M", want: BoxEmpty},
 		{name: "answer of a question", keys: "1", want: BoxEmpty, dialog: true},
 		{name: "enter in a question keeps the text", keys: "abc|\r", want: BoxTyped, dialog: true},

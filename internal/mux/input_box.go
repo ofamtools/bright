@@ -257,6 +257,7 @@ func (b *inputBox) escape(data []byte, working bool, sc scene) int {
 			b.state = BoxUnsure // clears the box, or brings an earlier text back
 		}
 		b.lastEsc = !b.lastEsc
+		b.moved = true // in vim mode the keys that follow are commands, and backspace deletes nothing
 		return 1
 	}
 	b.lastEsc = false
