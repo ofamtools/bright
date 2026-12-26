@@ -423,3 +423,36 @@ func TestARunThatARestartLeftBehindIsNotAsked(t *testing.T) {
 	r.d.pipeline = following{runs: []string{"r1"}}
 	r.expect("somebody follows it", r.at(11), askDone)
 }
+
+// sleep lets the computer sleep from one minute of the step to another.
+func (r *stepRig) sleep(from, to float64) {
+	for _, minute := range []float64{from, to} {
+		r.courier.tick(r.t.Context(), r.start.Add(time.Duration(minute*float64(time.Minute))), courierEvery)
+	}
+}
+
+func TestTheTimeOfASleepDoesNotCountAsWaiting(t *testing.T) {
+	r := newStepRig(t, nil)
+	r.expect("before the sleep", r.at(30), askLong)
+	r.sleep(31, 331)
+	r.expect("awake again", r.at(331.5)+r.decisions(), "")
+	r.courier = r.d.newCourier(r.desk) // the sleep stands in the records
+	r.expect("9 minutes of it were awake", r.at(339)+r.decisions(), "")
+	r.expect("the next question comes in its time", r.at(340), isStuck)
+	r.expect("and now it is silent", r.decisions(), "Wash: its agent does not answer")
+
+	// The rest that the owner gave the agent stands still in a sleep as well.
+	plans, _ := r.st.OpenCheckIns(t.Context())
+	r.set("check_in", plans[0].ID, "restUntil", r.start.Add(380*time.Minute).UTC().Format(time.RFC3339))
+	r.sleep(350, 450)
+	r.expect("it rests", r.at(451)+r.at(479), "")
+	r.expect("and is asked again", r.at(480), isStuck)
+}
+
+func TestARoundThatComesLateIsNoSleep(t *testing.T) {
+	r := newStepRig(t, nil)
+	r.at(30)
+	r.courier.tick(t.Context(), r.start.Add(31*time.Minute), courierEvery)
+	r.courier.tick(t.Context(), r.start.Add(41*time.Minute), 10*time.Minute) // the computer was awake all the time
+	r.expect("a silent agent is reported", r.decisions(), "Wash: its agent does not answer")
+}
