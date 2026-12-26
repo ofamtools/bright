@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -40,7 +39,7 @@ func (r *Repo) Leavings(ctx context.Context, branches []string) ([]Leaving, erro
 	if r.hasRemote(ctx) && offline == nil {
 		there, offline = r.remoteRefs(ctx, "refs/heads/*")
 	}
-	folders, err := r.folders(ctx)
+	g, err := r.guard(ctx, mainName)
 	if err != nil {
 		return nil, err
 	}
@@ -61,16 +60,18 @@ func (r *Repo) Leavings(ctx context.Context, branches []string) ([]Leaving, erro
 		if pinned && !commitID.MatchString(pin) {
 			return nil, fmt.Errorf("%q is not a commit", pin)
 		}
-		l := Leaving{Name: name, Here: r.commitOf(ctx, "refs/heads/"+name), There: there["refs/heads/"+name]}
-		if f, ok := folders[name]; ok {
-			l.Folder, l.Main = f.at()
+		l := Leaving{Name: name, There: there["refs/heads/"+name], Stays: g.stays(name)}
+		if g.has(name) {
+			l.Here = r.commitOf(ctx, "refs/heads/"+name)
+		}
+		if f, ok := g.folder(name); ok {
+			l.Folder, l.Main = f.path(), f.isMain()
 		}
 		if pinned {
 			pin = r.commitOf(ctx, pin)
 		}
 		switch {
-		case name == strings.TrimPrefix(mainName, remote+"/") || name == "main" || name == "master":
-			l.Stays = "it is the main branch"
+		case l.Stays != "":
 		case pinned && pin == "" && l.Here+l.There != "":
 			l.Stays = "the commit that went out is not here"
 		case l.Here != "":
@@ -109,57 +110,29 @@ func (r *Repo) whyStay(ctx context.Context, tip, pin string, main point, onMain 
 	return ""
 }
 
-type folder struct {
-	path string
-	main bool
-}
-
-func (f folder) at() (path string, main bool) { return f.path, f.main }
-
-// folders are the checkouts that are on disk, by the branch that is open in them.
-func (r *Repo) folders(ctx context.Context) (map[string]folder, error) {
-	out, err := r.git(ctx, "worktree", "list", "--porcelain", "-z")
-	if err != nil {
-		return nil, err
-	}
-	list := map[string]folder{}
-	for i, block := range strings.Split(strings.TrimRight(out, "\x00"), "\x00\x00") {
-		path, branch, gone := "", "", false
-		for _, line := range nulList(block) {
-			key, value, _ := strings.Cut(line, " ")
-			switch key {
-			case "worktree":
-				path = value
-			case "branch":
-				branch = strings.TrimPrefix(value, "refs/heads/")
-			case "prunable":
-				gone = true
-			}
-		}
-		if branch != "" && !gone {
-			list[branch] = folder{path: path, main: i == 0}
-		}
-	}
-	return list, nil
-}
-
 // DropBranch deletes a branch here, if it is still at this commit and open in no folder.
 func (r *Repo) DropBranch(ctx context.Context, name, commit string) error {
 	if err := checkName(name); err != nil {
 		return err
 	}
-	folders, err := r.folders(ctx)
+	main, err := r.mainBranch(ctx)
 	if err != nil {
 		return err
 	}
-	if f, ok := folders[name]; ok {
-		path, _ := f.at()
-		return fmt.Errorf("it is open in %s", path)
+	g, err := r.guard(ctx, main)
+	if err != nil {
+		return err
 	}
-	if r.commitOf(ctx, "refs/heads/"+name) == "" {
+	if why := g.stays(name); why != "" {
+		return errors.New(why)
+	}
+	if f, ok := g.folder(name); ok {
+		return fmt.Errorf("it is open in %s", f.place())
+	}
+	if !g.has(name) {
 		return nil
 	}
-	if _, err := r.git(ctx, "update-ref", "-d", "refs/heads/"+name, commit); err != nil {
+	if _, err := r.git(ctx, "update-ref", "--no-deref", "-d", "refs/heads/"+name, commit); err != nil {
 		return err
 	}
 	_, _ = r.git(ctx, "config", "--local", "--remove-section", "branch."+name) // often there is none
@@ -176,7 +149,7 @@ func (r *Repo) DropPushed(ctx context.Context, name, commit string) error {
 	if err != nil {
 		return err
 	}
-	if slices.Contains([]string{"main", "master", strings.TrimPrefix(main, remote+"/")}, name) {
+	if g := (&guard{main: strings.TrimPrefix(main, remote+"/")}); g.isMain(name) {
 		return errors.New("the main branch is never deleted")
 	}
 	ref := "refs/heads/" + name

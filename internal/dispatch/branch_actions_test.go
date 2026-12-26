@@ -60,11 +60,16 @@ func newBranchLab(t *testing.T) *branchLab {
 
 func (l *branchLab) git(dir string, args ...string) string {
 	l.Helper()
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	out, err := runGit(dir, args...)
 	if err != nil {
 		l.Fatalf("git %v: %v\n%s", args, err, out)
 	}
-	return strings.TrimSpace(string(out))
+	return out
+}
+
+func runGit(dir string, args ...string) (string, error) {
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	return strings.TrimSpace(string(out)), err
 }
 
 func (l *branchLab) commit(dir, file string) string {
@@ -114,7 +119,7 @@ func TestBranchesThatWentOutAreRemoved(t *testing.T) {
 			t.Errorf("merge_set gives back no %s", field)
 		}
 	}
-	l.do("branch.push", map[string]any{"path": set["folder"], "branches": "HEAD:main", "tag": "v0.0.1"})
+	l.do("branch.push", map[string]any{"path": set["folder"], "branches": "HEAD:main", "commit": set["commit"], "tag": "v0.0.1"})
 
 	l.commit(folders["later"], "after")
 	if err := os.WriteFile(filepath.Join(folders["edited"], "edited"), []byte("more\n"), 0o644); err != nil {

@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,6 +36,7 @@ type Repo struct {
 	out io.Writer
 	// main is the main branch as the user set it, without the remote. Without it git says which.
 	main string
+	kept string // where copies go of what git ignores
 }
 
 // In is the repo that a folder is in. pushKey may be empty.
@@ -45,8 +45,15 @@ func In(dir, pushKey string) *Repo { return &Repo{dir: dir, key: pushKey, out: i
 // MainIs says which branch is the main one of this repo.
 func (r *Repo) MainIs(name string) { r.main = name }
 
+// KeepIn says where a copy goes of what git ignores, before a folder with it is removed.
+func (r *Repo) KeepIn(folder string) { r.kept = folder }
+
+func (r *Repo) keeps() string { return r.kept }
+
 // at is the same repo from another folder.
-func (r *Repo) at(dir string) *Repo { return &Repo{dir: dir, key: r.key, out: r.out, main: r.main} }
+func (r *Repo) at(dir string) *Repo {
+	return &Repo{dir: dir, key: r.key, out: r.out, main: r.main, kept: r.kept}
+}
 
 // gitError is a git command that failed, with the reason that git gave.
 type gitError struct {
@@ -78,8 +85,9 @@ var urlLogin = regexp.MustCompile(`://[^/@\s]+@`)
 
 // call is how a git command runs, when it is not the normal way.
 type call struct {
-	env   []string
-	stdin string
+	env        []string
+	stdin      string
+	attributes string // the commit that these come from, and from nowhere else
 }
 
 func (r *Repo) git(ctx context.Context, args ...string) (string, error) {
@@ -94,7 +102,11 @@ func (r *Repo) ok(ctx context.Context, args ...string) bool {
 func (r *Repo) run(ctx context.Context, c call, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitLimit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", r.dir, "-c", "core.fsmonitor=false"}, args...)...)
+	global := []string{"-C", r.dir, "-c", "core.fsmonitor=false"}
+	if c.attributes != "" {
+		global = append(global, "-c", "core.attributesFile=/dev/null", "--attr-source="+c.attributes)
+	}
+	cmd := exec.CommandContext(ctx, "git", append(global, args...)...)
 	cmd.Env = append(gitEnv(), c.env...)
 	cmd.Stdin = strings.NewReader(c.stdin)
 	var out, problem bytes.Buffer
@@ -187,26 +199,6 @@ func (r *Repo) open(ctx context.Context) ([]string, error) {
 		}
 	}
 	return files, nil
-}
-
-// scratch keeps the objects that git makes out of the repo.
-func (r *Repo) scratch(ctx context.Context) (c call, done func(), err error) {
-	common, err := r.common(ctx)
-	if err != nil {
-		return call{}, nil, err
-	}
-	dir, err := os.MkdirTemp("", "bright-git-")
-	if err != nil {
-		return call{}, nil, err
-	}
-	objects := filepath.Join(common, "objects")
-	if strings.ContainsAny(objects, `:"`) {
-		objects = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(objects) + `"`
-	}
-	return call{env: []string{
-		"GIT_OBJECT_DIRECTORY=" + dir, "GIT_ALTERNATE_OBJECT_DIRECTORIES=" + objects,
-		"GIT_AUTHOR_NAME=bright", "GIT_AUTHOR_EMAIL=bright@localhost", "GIT_COMMITTER_NAME=bright", "GIT_COMMITTER_EMAIL=bright@localhost",
-	}}, func() { _ = os.RemoveAll(dir) }, nil
 }
 
 func nulList(out string) []string {

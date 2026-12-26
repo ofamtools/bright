@@ -34,7 +34,8 @@ func checkName(name string) error {
 }
 
 // find is the commit of a branch, a tag or a commit ID. name:commit is that branch at exactly
-// that commit, whatever was added to it since. An empty name is the commit of the folder.
+// that commit, whatever was added to it since; the commit has to be in the
+// branch. An empty name is the commit of the folder.
 func (r *Repo) find(ctx context.Context, name string) (point, error) {
 	if name == "" || name == "HEAD" {
 		commit, err := r.Head(ctx)
@@ -51,19 +52,24 @@ func (r *Repo) find(ctx context.Context, name string) (point, error) {
 		if full == "" {
 			return point{}, fmt.Errorf("the commit %s of %s is not here", short(commit), branch)
 		}
-		return point{name: branch, commit: full}, nil
+		known := false
+		for _, ref := range refsFor(branch) {
+			if r.commitOf(ctx, ref) == "" {
+				continue
+			}
+			if known = true; r.contains(ctx, full, ref) {
+				return point{name: branch, commit: full}, nil
+			}
+		}
+		if !known {
+			return point{}, fmt.Errorf("there is no branch %q here, so nobody can tell whether %s is of it", branch, short(full))
+		}
+		return point{}, fmt.Errorf("the commit %s is not in %s: the commits are in another order than the branches, or the branch was made anew", short(full), branch)
 	}
 	if err := checkName(name); err != nil {
 		return point{}, err
 	}
-	refs := []string{"refs/heads/" + name, "refs/remotes/" + name, "refs/remotes/" + remote + "/" + name, "refs/tags/" + name}
-	switch {
-	case strings.HasPrefix(name, "refs/"):
-		refs = []string{name}
-	case strings.HasPrefix(name, remote+"/"): // a branch here with such a name must not pass for it
-		refs[0], refs[1] = refs[1], refs[0]
-	}
-	for _, ref := range refs {
+	for _, ref := range refsFor(name) {
 		if commit := r.commitOf(ctx, ref); commit != "" {
 			return point{name: name, commit: commit, ref: ref}, nil
 		}
@@ -74,6 +80,18 @@ func (r *Repo) find(ctx context.Context, name string) (point, error) {
 		}
 	}
 	return point{}, fmt.Errorf("there is no branch, tag or commit %q here", name)
+}
+
+// refsFor are the full names that a name can stand for, the first one first.
+func refsFor(name string) []string {
+	refs := []string{"refs/heads/" + name, "refs/remotes/" + name, "refs/remotes/" + remote + "/" + name, "refs/tags/" + name}
+	switch {
+	case strings.HasPrefix(name, "refs/"):
+		return []string{name}
+	case strings.HasPrefix(name, remote+"/"): // a branch here with such a name must not pass for it
+		refs[0], refs[1] = refs[1], refs[0]
+	}
+	return refs
 }
 
 // commitOf needs a full name or an ID.

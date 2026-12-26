@@ -1,18 +1,23 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"bright/internal/coordination"
 	"bright/internal/domain"
 	"bright/internal/gittrack"
 	"bright/internal/gitwork"
+	"bright/internal/pipeline"
+	"bright/internal/store"
 )
 
 // branchWork is the repo that a branch action is about, with what Bright knows of it.
@@ -44,6 +49,7 @@ func (d *Dispatcher) branchWork(ctx context.Context, args map[string]any) (branc
 	rec, _, _ := recs.Find(dir) // one that Bright does not know has no key
 	git := gitwork.In(dir, domain.ResolveCwd(rec.StringProp("pushKey")))
 	git.MainIs(rec.StringProp("defaultBranch"))
+	git.KeepIn(pipeline.KeptFolder(d.store))
 	return branchWork{git: git, recs: recs, dir: dir, pane: pane}, nil
 }
 
@@ -94,10 +100,7 @@ func (d *Dispatcher) dispatchBranch(ctx context.Context, actionID string, args m
 		return done("The next one is "+tag, map[string]any{"tag": tag, "version": strings.TrimPrefix(tag, strArg(args, "prefix"))})
 	case "branch.push":
 		tag, names := strArg(args, "tag"), listArg(args, "branches")
-		if err := w.repo().Push(ctx, names, tag, strArg(args, "message")); err != nil {
-			return Result{}, err
-		}
-		commit, err := w.repo().Head(ctx)
+		commit, err := w.repo().Push(ctx, names, tag, strArg(args, "message"), strArg(args, "commit"))
 		if err != nil {
 			return Result{}, err
 		}
@@ -107,7 +110,7 @@ func (d *Dispatcher) dispatchBranch(ctx context.Context, actionID string, args m
 		d.lookAgain(ctx, w.folder())
 		return done("Pushed "+strings.Join(names, ", "), map[string]any{"commit": commit, "tag": tag})
 	case "branch.find_breaking":
-		got, err := w.repo().FindBreaking(ctx, base, branches, strArg(args, "command"))
+		got, err := w.repo().FindBreaking(ctx, base, branches, strArg(args, "command"), time.Duration(intArg(args, "minutes"))*time.Minute)
 		message := "It passes with all of them now, so no branch is to blame"
 		if len(got.Breaking) > 0 {
 			message = "It fails with " + strings.Join(got.Breaking, ", ")
@@ -130,7 +133,14 @@ func (d *Dispatcher) mergeSet(ctx context.Context, actionID string, args map[str
 			return Result{}, fmt.Errorf("nothing is merged, because %s is open in %s", paneTitles(who), into)
 		}
 	}
-	set, err := w.repo().MergeSet(ctx, strArg(args, "base"), branches, into)
+	claim := d.claimOf(args)
+	if _, err := os.Lstat(into + gittrack.AsideSuffix); into != "" && err == nil {
+		// A cleanup was cut off there. What stands against finishing it, MergeSet says too.
+		if known, err := d.git.Sync(ctx, gittrack.Request{Dir: w.folder(), Force: true}); err == nil {
+			_, _, _ = d.letMergeFolderGo(ctx, w, known, into, claim)
+		}
+	}
+	set, err := w.repo().MergeSet(ctx, strArg(args, "base"), branches, into, claim)
 	if err != nil {
 		return Result{}, err
 	}
@@ -145,9 +155,9 @@ func (d *Dispatcher) mergeSet(ctx context.Context, actionID string, args map[str
 	if set.Kept != "" {
 		message += ". What was in the folder before is under " + set.Kept
 	}
-	return Result{ActionID: actionID, Message: message, Data: map[string]any{
+	return Result{ActionID: actionID, Message: message, Warnings: set.Notes, Data: map[string]any{
 		"folder": set.Folder, "commit": set.Commit, "base": set.Base, "merged": set.Merged, "commits": set.Commits,
-		"clashed": set.Clashed, "clashes": set.Clashes, "kept": set.Kept,
+		"clashed": set.Clashed, "clashes": set.Clashes, "kept": set.Kept, "notes": set.Notes,
 	}}, nil
 }
 
@@ -155,16 +165,18 @@ func (d *Dispatcher) bringIn(ctx context.Context, actionID string, args map[stri
 	if err := d.quietAt(ctx, w); err != nil {
 		return Result{}, err
 	}
-	marked, message := []string{}, "Merged, nothing clashes"
+	marked, message, why := []string{}, "Merged, nothing clashes", ""
 	if boolArg(args, "finish", false) {
 		if _, err := w.repo().FinishMerge(ctx); err != nil {
 			return Result{}, err
 		}
 		message = "The merge is finished"
-	} else if got, err := w.repo().BringIn(ctx, strArg(args, "from")); err != nil {
+	} else if got, clash, err := w.repo().BringIn(ctx, strArg(args, "from")); err != nil {
 		return Result{}, err
 	} else if len(got) > 0 {
-		marked, message = got, "The places that clash are marked in "+strings.Join(got, ", ")
+		marked, why, message = got, clash, "The places that clash are marked in "+strings.Join(got, ", ")
+	} else if clash != "" {
+		why, message = clash, "They clash, and git cannot mark a place. The merge is open: "+clash
 	}
 	commit, err := w.repo().Head(ctx)
 	if err != nil {
@@ -172,10 +184,10 @@ func (d *Dispatcher) bringIn(ctx context.Context, actionID string, args map[stri
 	}
 	d.lookAgain(ctx, w.folder())
 	answer := "clean"
-	if len(marked) > 0 {
+	if why != "" {
 		answer = "marked"
 	}
-	return Result{ActionID: actionID, Message: message, Data: map[string]any{"marked": marked, "commit": commit, "answer": answer}}, nil
+	return Result{ActionID: actionID, Message: message, Data: map[string]any{"marked": marked, "why": why, "commit": commit, "answer": answer}}, nil
 }
 
 // quietAt refuses while a person has a shell open in the folder, or an agent is in the middle of a
@@ -289,6 +301,10 @@ func (d *Dispatcher) lookAgain(ctx context.Context, dir string) {
 func clashText(clashes []gitwork.Clash) string {
 	var out []string
 	for _, c := range clashes {
+		if len(c.Files) == 0 {
+			out = append(out, fmt.Sprintf("%s clashes with %s: %s", c.Branch, c.With, c.Why))
+			continue
+		}
 		out = append(out, fmt.Sprintf("%s clashes with %s in %s", c.Branch, c.With, strings.Join(c.Files, ", ")))
 	}
 	return strings.Join(out, "; ")
@@ -308,8 +324,11 @@ func listArg(args map[string]any, key string) []string {
 // atCommits are the branches, each with the commit that is given for it, if any.
 func atCommits(args map[string]any) ([]string, error) {
 	branches, commits := listArg(args, "branches"), listArg(args, "commits")
-	if len(commits) == 0 {
+	if _, given := args["commits"]; !given {
 		return branches, nil
+	}
+	if len(commits) == 0 && len(branches) > 0 {
+		return nil, errors.New("commits is given and empty, so nobody knows which ones were accepted: give one for each branch, or leave it out for the newest ones")
 	}
 	if len(commits) != len(branches) {
 		return nil, fmt.Errorf("there are %d branches and %d commits: give one for each, or none", len(branches), len(commits))
@@ -318,4 +337,16 @@ func atCommits(args map[string]any) ([]string, error) {
 		branches[i] += ":" + commit
 	}
 	return branches, nil
+}
+
+// claimOf is the run that asks. Another one owns its folder for as long as it goes on.
+func (d *Dispatcher) claimOf(args map[string]any) gitwork.Claim {
+	run := cmp.Or(strArg(args, "runId"), strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID")))
+	return gitwork.ClaimFor(run, func(ctx context.Context, id string) (bool, error) {
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: id})
+		if errors.Is(err, store.ErrNotFound) {
+			return false, nil
+		}
+		return err == nil && !slices.Contains([]string{"passed", "failed", "cancelled"}, rec.StringProp("status")), err
+	})
 }

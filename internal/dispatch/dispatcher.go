@@ -179,7 +179,7 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 		}
 	}
 	for k, v := range args {
-		if v != nil && v != "" {
+		if v != nil && (v != "" || spec.KeepsEmpty(k)) {
 			merged[k] = v
 		}
 	}

@@ -52,9 +52,11 @@ func (p policy) makesProjects() bool { return p.createProjects }
 // Folders that never hold a repo someone works on: temp folders, and any folder of these names.
 var (
 	tempRoots   = []string{"/tmp", "/private/tmp", "/var/folders", "/private/var/folders", "/var/tmp", "/private/var/tmp"}
-	ignoreParts = []string{
-		"/.claude/jobs/", "/node_modules/", "/.cache/", "/Library/Caches/", "/go/pkg/mod/", "/.cargo/", "/.rustup/",
-		"/.npm/", "/.gem/", "/.venv/", "/site-packages/", "/.terraform/", "/.git/",
+	ignoreParts = append([]string{"/.claude/jobs/", "/.git/"}, madeAgain...)
+	// madeAgain is what a program puts there again by itself, so no copy of it is needed.
+	madeAgain = []string{
+		"/node_modules/", "/.cache/", "/Library/Caches/", "/go/pkg/mod/", "/.cargo/", "/.rustup/",
+		"/.npm/", "/.gem/", "/.venv/", "/site-packages/", "/.terraform/",
 	}
 )
 

@@ -25,6 +25,10 @@ type Removal struct {
 	Name                   string // tells its copy apart from others
 	Force                  bool   // also with work that is nowhere else, after a copy of it
 
+	// IgnoredTo is a folder for a copy of what git ignores and nothing can make again. Without it
+	// that goes with the worktree, and is only counted.
+	IgnoredTo string
+
 	// Save is called after the copy and before the first change. When it fails, nothing changes.
 	Save func(Unfinished) error
 }
@@ -57,8 +61,14 @@ func Remove(ctx context.Context, r Removal) (Kept, error) {
 	if kept, err = k.keep(ctx, before, r.Name); err != nil {
 		return Kept{}, untouched(fmt.Errorf("no copy could be made: %w", err), kept)
 	}
+	ignored, err := k.copyIgnored(ctx, before.disk, r.IgnoredTo, r.Name)
+	if err != nil {
+		return Kept{}, untouched(err, kept)
+	}
+	kept = ignored.into(kept)
 	if r.Save != nil {
 		if err := r.Save(k.unfinished(before, kept)); err != nil {
+			ignored.drop()
 			return Kept{}, untouched(err, kept)
 		}
 	}
@@ -66,12 +76,14 @@ func Remove(ctx context.Context, r Removal) (Kept, error) {
 	ctx = context.WithoutCancel(ctx)
 	aside, err := k.moveAside(ctx)
 	if err != nil {
+		ignored.drop()
 		return Kept{}, untouched(err, kept)
 	}
-	if err = aside.same(ctx, before); err == nil {
+	if err = errors.Join(aside.same(ctx, before), aside.hasStill(ctx, ignored)); err == nil {
 		err = aside.unlink(ctx, before)
 	}
 	if err != nil {
+		ignored.drop()
 		return Kept{}, untouched(errors.Join(err, aside.moveBack(ctx)), kept)
 	}
 	return aside.delete(ctx, before.disk, before.tips.branch, kept)

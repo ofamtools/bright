@@ -381,16 +381,14 @@ func (d *Dispatcher) cleanupMerged(ctx context.Context, actionID string, args ma
 		}
 	}
 	if folder := domain.ResolveCwd(strArg(args, "folder")); folder != "" {
-		if _, err := os.Lstat(folder); err == nil {
-			note, why := "", "Bright did not make it for branches that go out together"
-			if gitwork.In(folder, "").IsOwnFolder(ctx) {
-				note, why = d.letFolderGo(ctx, w, known, folder, "")
-			}
-			if why != "" {
-				stays = append(stays, stayed{folder, why})
-			} else {
-				notes = append(notes, note)
-			}
+		note, why, err := d.letMergeFolderGo(ctx, w, known, folder, d.claimOf(args))
+		if err != nil {
+			why = err.Error()
+		}
+		if why != "" {
+			stays = append(stays, stayed{folder, why})
+		} else if note != "" {
+			notes = append(notes, note)
 		}
 	}
 	d.lookAgain(ctx, w.folder())
@@ -439,6 +437,18 @@ func (d *Dispatcher) letGo(ctx context.Context, w branchWork, known gittrack.Syn
 	return note, ""
 }
 
+// letMergeFolderGo removes a folder of branch.merge_set, when no other run has it.
+func (d *Dispatcher) letMergeFolderGo(ctx context.Context, w branchWork, known gittrack.Synced, folder string, claim gitwork.Claim) (note, why string, err error) {
+	own, gone, err := w.repo().LetGo(ctx, folder, claim, func() error {
+		note, why = d.letFolderGo(ctx, w, known, folder, "")
+		return nil
+	})
+	if err == nil && !own && !gone {
+		why = "Bright did not make it for branches that go out together"
+	}
+	return note, why, err
+}
+
 // letFolderGo removes a folder with its branch, by the rules of worktree.cleanup, and not while a
 // pane is open in it.
 func (d *Dispatcher) letFolderGo(ctx context.Context, w branchWork, known gittrack.Synced, folder, branch string) (note, why string) {
@@ -453,7 +463,7 @@ func (d *Dispatcher) letFolderGo(ctx context.Context, w branchWork, known gittra
 	if !ok || rec.StringProp("branch") != branch {
 		return "", "Bright has no true record of its folder " + domain.ShortCwd(folder)
 	}
-	msg, err := pipeline.CleanupWorktreeNow(ctx, d.store, rec.ID, false)
+	msg, err := pipeline.CleanupMergedWorktree(ctx, d.store, rec.ID)
 	if err != nil {
 		return "", err.Error()
 	}

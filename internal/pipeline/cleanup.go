@@ -33,6 +33,26 @@ const removingProp = "removing"
 // One cleanup of a worktree runs at a time, whoever asks. What it needs to go on is on the
 // record before it changes anything, so the next one finishes or undoes one that was cut off.
 func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string, force bool) (string, error) {
+	return cleanUp(ctx, st, worktreeID, force, "")
+}
+
+// CleanupMergedWorktree is the same without force, for when nobody looks at it: what git ignores
+// and nothing can make again is copied first, and when that cannot be done the worktree stays.
+func CleanupMergedWorktree(ctx context.Context, st *store.Store, worktreeID string) (string, error) {
+	return cleanUp(ctx, st, worktreeID, false, KeptFolder(st))
+}
+
+// KeptFolder is where copies go that may not be in a git store.
+func KeptFolder(st *store.Store) string { return filepath.Join(besideStore(st), "kept") }
+
+func besideStore(st *store.Store) string {
+	if p := st.Path(); p != "" && p != ":memory:" {
+		return filepath.Dir(p)
+	}
+	return os.TempDir()
+}
+
+func cleanUp(ctx context.Context, st *store.Store, worktreeID string, force bool, ignoredTo string) (string, error) {
 	if st == nil || strings.TrimSpace(worktreeID) == "" {
 		return "", fmt.Errorf("worktree id is required")
 	}
@@ -45,18 +65,14 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 	if err != nil {
 		return "", err
 	}
-	c := cleanup{store: st, wt: wt, force: force}
+	c := cleanup{store: st, wt: wt, force: force, ignoredTo: ignoredTo}
 	return c.run(ctx)
 }
 
 // lockCleanup waits for another cleanup of the same worktree, also of another program. The lock
 // goes with the program that has it.
 func lockCleanup(ctx context.Context, st *store.Store, worktreeID string) (unlock func(), err error) {
-	dir := os.TempDir()
-	if p := st.Path(); p != "" && p != ":memory:" {
-		dir = filepath.Dir(p)
-	}
-	dir = filepath.Join(dir, "locks")
+	dir := filepath.Join(besideStore(st), "locks")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -87,8 +103,10 @@ type cleanup struct {
 	store *store.Store
 	wt    domain.Record
 	force bool
-	path  string
-	first string // what is to be said before the outcome
+	// ignoredTo is where a copy goes of what git ignores; without it there is none.
+	ignoredTo string
+	path      string
+	first     string // what is to be said before the outcome
 }
 
 func (c *cleanup) run(ctx context.Context) (string, error) {
@@ -178,7 +196,7 @@ func (c *cleanup) remove(ctx context.Context) (string, error) {
 	}
 	var plan *gittrack.Unfinished
 	kept, err := gittrack.Remove(ctx, gittrack.Removal{
-		Worktree: c.path, Branch: branch, Base: base, Name: c.wt.ID, Force: c.force,
+		Worktree: c.path, Branch: branch, Base: base, Name: c.wt.ID, Force: c.force, IgnoredTo: c.ignoredTo,
 		Save: func(u gittrack.Unfinished) error {
 			props := map[string]any{removingProp: u}
 			if text := keptCopy(u.Kept); text != "" {

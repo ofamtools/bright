@@ -20,11 +20,16 @@ const commitLock = "bright-commit.lock"
 const lockWait = 30 * time.Second
 
 func (r *Repo) lock(ctx context.Context, admin string) (unlock func(), err error) {
-	f, err := os.OpenFile(filepath.Join(admin, commitLock), os.O_CREATE|os.O_RDWR, 0o600)
+	return lockFile(ctx, filepath.Join(admin, commitLock), lockWait, "something else is committing in "+r.dir)
+}
+
+// lockFile waits for a lock that goes with the program that has it.
+func lockFile(ctx context.Context, name string, wait time.Duration, busy string) (unlock func(), err error) {
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, lockWait)
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	for {
 		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
@@ -38,7 +43,7 @@ func (r *Repo) lock(ctx context.Context, admin string) (unlock func(), err error
 		select {
 		case <-ctx.Done():
 			f.Close()
-			return nil, fmt.Errorf("something else is committing in %s: %w", r.dir, ctx.Err())
+			return nil, fmt.Errorf("%s: %w", busy, ctx.Err())
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
@@ -72,81 +77,100 @@ func (r *Repo) inFolder(ctx context.Context) (in *Repo, top, admin string, unloc
 	return in, top, admin, unlock, nil
 }
 
-// BringIn merges a branch into the one that the folder is on. marked are the files in which the
-// two clash: then the merge stays open, with the places marked, until FinishMerge. A merge of the
-// same branch that is open already is not begun again. Nothing begins in a folder in which
-// something is not committed.
-func (r *Repo) BringIn(ctx context.Context, from string) (marked []string, err error) {
+// BringIn merges a branch into the one that the folder is on. When the two clash, why says so, and
+// marked are the files, of which there can be none: then the merge stays open, with the places
+// marked, until FinishMerge. A merge of the same branch that is open already is not begun again.
+// Nothing begins in a folder in which something is not committed.
+func (r *Repo) BringIn(ctx context.Context, from string) (marked []string, why string, err error) {
 	r, top, _, unlock, err := r.inFolder(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer unlock()
 	what, err := r.base(ctx, from)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	head, err := r.Head(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if open := r.commitOf(ctx, "MERGE_HEAD"); open != "" {
 		if !r.contains(ctx, open, what.commit) {
-			return nil, fmt.Errorf("a merge of something else than %s is open in %s: finish or abort it first", what.name, top)
+			return nil, "", fmt.Errorf("a merge of something else than %s is open in %s: finish or abort it first", what.name, top)
 		}
-		return r.clashes(ctx, head, open)
+		_, k, err := r.repeat(ctx, head, open)
+		if err != nil || k == nil {
+			return nil, "", err
+		}
+		return k.files(), k.why(), nil
 	}
 	branch, err := r.git(ctx, "symbolic-ref", "--short", "--quiet", "HEAD")
 	if err != nil {
-		return nil, errors.New("this folder is on no branch, so there is nothing to bring it into")
+		return nil, "", errors.New("this folder is on no branch, so there is nothing to bring it into")
 	}
 	files, err := r.open(ctx)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if len(files) > 0 {
-		return nil, fmt.Errorf("nothing is merged, because this is not committed in %s: %s", top, some(files))
+		return nil, "", fmt.Errorf("nothing is merged, because this is not committed in %s: %s", top, some(files))
 	}
 	if r.contains(ctx, what.commit, head) {
-		return nil, nil
+		return nil, "", nil
 	}
-	tree, clashes, err := r.mergeTree(ctx, call{}, head, what.commit)
+	b, err := r.bench(ctx, head, true)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	defer b.close()
+	tree, k, err := b.mergeTree(ctx, head, what.commit)
+	if err != nil {
+		return nil, "", err
 	}
 	if err := r.nothingInTheWay(ctx, top, head, tree); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	message := "Merge " + what.name + " into " + branch
 	// An option that the user set for merges into this branch must not change what comes out.
 	plain := call{env: []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=branch." + branch + ".mergeoptions", "GIT_CONFIG_VALUE_0="}}
-	if len(clashes) == 0 {
+	if k == nil {
 		to := what.commit
 		if !r.contains(ctx, head, to) {
-			if to, err = r.commitTree(ctx, call{}, tree, message, head, what.commit); err != nil {
-				return nil, err
+			if to, err = b.commit(ctx, tree, message, head, what.commit); err != nil {
+				return nil, "", err
 			}
 		}
 		_, err = r.run(ctx, plain, "merge", "--ff-only", "--quiet", "--no-autostash", "--no-overwrite-ignore", "--no-verify-signatures", to)
-		return nil, err
+		return nil, "", err
 	}
 	_, merr := r.run(ctx, plain, "-c", "rerere.enabled=false", "-c", "merge.conflictStyle=merge", "merge", "--no-ff", "--no-commit", "--no-edit", "--no-squash",
 		"--no-autostash", "--no-verify-signatures", "--strategy=ort", "-m", message, what.commit)
 	if r.commitOf(ctx, "MERGE_HEAD") != what.commit {
-		return nil, errors.Join(errors.New("nothing is merged"), merr)
+		return nil, "", errors.Join(errors.New("nothing is merged"), merr)
 	}
-	return clashes, nil
+	// .git/info/attributes counts in a merge on disk, and git has no way around it.
+	left, err := r.git(ctx, "diff", "--name-only", "--diff-filter=U", "-z")
+	if err != nil {
+		return nil, "", err
+	}
+	for _, path := range k.files() {
+		if !slices.Contains(nulList(left), path) {
+			_, aerr := r.git(context.WithoutCancel(ctx), "merge", "--abort")
+			return nil, "", errors.Join(fmt.Errorf("nothing is merged: both sides changed %s, and something that is in no commit, such as .git/info/attributes, makes git put that together without a word", path), aerr)
+		}
+	}
+	return k.files(), k.why(), nil
 }
 
-// clashes are the files in which two commits clash, asked without writing into the repo.
-func (r *Repo) clashes(ctx context.Context, ours, theirs string) ([]string, error) {
-	c, done, err := r.scratch(ctx)
+// repeat makes a merge once more, without writing into the repo.
+func (r *Repo) repeat(ctx context.Context, ours, theirs string) (tree string, k *knot, err error) {
+	b, err := r.bench(ctx, ours, false)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	defer done()
-	_, files, err := r.mergeTree(ctx, c, ours, theirs)
-	return files, err
+	defer b.close()
+	return b.mergeTree(ctx, ours, theirs)
 }
 
 // nothingInTheWay looks for files that git would write over without a word: those that it ignores,
@@ -294,14 +318,18 @@ func (r *Repo) finished(ctx context.Context) (string, error) {
 // leftOpen says what is not decided yet in a merge of two commits. It asks git once more where
 // they clash, so a file counts also after somebody told git that it is done.
 func (r *Repo) leftOpen(ctx context.Context, ours, theirs string, now func(path string) (string, bool)) ([]string, error) {
-	c, done, err := r.scratch(ctx)
+	b, err := r.bench(ctx, ours, false)
 	if err != nil {
 		return nil, err
 	}
-	defer done()
-	tree, clashes, err := r.mergeTree(ctx, c, ours, theirs)
+	defer b.close()
+	tree, k, err := b.mergeTree(ctx, ours, theirs)
 	if err != nil {
 		return nil, err
+	}
+	var clashes []string
+	if k != nil {
+		clashes = k.files()
 	}
 	list, err := r.git(ctx, "diff", "--name-only", "--diff-filter=U", "-z")
 	if err != nil {
@@ -313,20 +341,13 @@ func (r *Repo) leftOpen(ctx context.Context, ours, theirs string, now func(path 
 			clashes = append(clashes, path)
 		}
 	}
-	blob := func(commit, path string) string {
-		text, err := r.run(ctx, c, "cat-file", "blob", commit+":"+path)
-		if err != nil {
-			return "" // it is not in that one
-		}
-		return text
-	}
 	var out []string
 	for _, path := range clashes {
 		text, there := now(path)
 		if !there {
 			continue // it was taken out, and that is an answer too
 		}
-		mine, other := marks(blob(ours, path)), marks(blob(theirs, path))
+		mine, other := marks(b.text(ctx, ours, path)), marks(b.text(ctx, theirs, path))
 		more := func(text string) bool { // than the two sides had themselves
 			for i, n := range marks(text) {
 				if n > mine[i]+other[i] {
@@ -338,7 +359,7 @@ func (r *Repo) leftOpen(ctx context.Context, ours, theirs string, now func(path 
 		switch {
 		case more(text):
 			out = append(out, "marks are left in "+path)
-		case slices.Contains(unmerged, path) && !more(blob(tree, path)):
+		case slices.Contains(unmerged, path) && !more(b.text(ctx, tree, path)):
 			out = append(out, "git cannot mark the place in "+path+": keep it with git add, or take it out with git rm")
 		}
 	}

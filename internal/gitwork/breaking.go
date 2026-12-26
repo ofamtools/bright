@@ -16,6 +16,20 @@ import (
 // outputKept is how much of the end of each failed try is kept.
 const outputKept = 20_000
 
+// TryLimit is how long one try may take when nobody says it.
+const TryLimit = 30 * time.Minute
+
+// outcome is what one try says. One that took too long says nothing about a branch.
+type outcome int
+
+const (
+	passed outcome = iota
+	failed
+	tooLong
+)
+
+func (o outcome) String() string { return [...]string{"passed", "failed", "took too long"}[o] }
+
 // Try is one time that the command ran.
 type Try struct {
 	What    string `json:"what"`
@@ -34,12 +48,15 @@ type Broken struct {
 // trial tries a command with some of the branches on the base, each time in a new folder.
 type trial struct {
 	repo    *Repo
+	bench   *bench
 	base    point
 	list    []point
 	command string
 	dir     string // holds the folders
 	out     io.Writer
-	known   map[string]bool
+	limit   time.Duration // of each try
+	known   map[string]outcome
+	open    []string // the tries that took too long
 	got     Broken
 }
 
@@ -51,8 +68,9 @@ func (r *Repo) ShowOutput(to io.Writer) { r.out = to }
 // an accident. An error says that no single branch is to blame; the tries are given back with it.
 //
 // The command gets MERGED_FOLDER, where it runs, and BASE_FOLDER, which has the base alone: a
-// script that judges the branches is taken from there. It gets no value of Bright.
-func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string, command string) (Broken, error) {
+// script that judges the branches is taken from there. It gets no value of Bright. A try that
+// takes longer than limit is stopped, and no branch is blamed for it.
+func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string, command string, limit time.Duration) (Broken, error) {
 	none := Broken{Breaking: []string{}, Tries: []Try{}}
 	if strings.TrimSpace(command) == "" {
 		return none, errors.New("say which command to try")
@@ -65,11 +83,19 @@ func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string,
 	if err != nil {
 		return none, err
 	}
+	if limit <= 0 {
+		limit = TryLimit
+	}
+	b, err := r.bench(ctx, on.commit, true)
+	if err != nil {
+		return none, err
+	}
+	defer b.close()
 	dir, err := os.MkdirTemp("", "bright-try-")
 	if err != nil {
 		return none, err
 	}
-	t := &trial{repo: r, base: on, list: list, command: command, dir: dir, out: r.out, known: map[string]bool{}, got: none}
+	t := &trial{repo: r, bench: b, base: on, list: list, command: command, dir: dir, out: r.out, limit: limit, known: map[string]outcome{}, got: none}
 	defer t.clean(context.WithoutCancel(ctx))
 	if err := t.addFolder(ctx, t.baseFolder(), on.commit); err != nil {
 		return none, err
@@ -85,19 +111,21 @@ func (t *trial) baseFolder() string { return filepath.Join(t.dir, "base") }
 func (t *trial) blame(name string) { t.got.Breaking = append(t.got.Breaking, name) }
 
 func (t *trial) search(ctx context.Context) error {
-	ok, err := t.try(ctx, "only "+t.base.name, nil)
-	if err != nil {
+	got, err := t.try(ctx, "only "+t.base.name, nil)
+	switch {
+	case err != nil:
 		return err
-	}
-	if !ok {
+	case got == tooLong:
+		return t.undecided()
+	case got == failed:
 		return fmt.Errorf("it fails on %s too, so no branch is to blame", t.base.name)
 	}
 	var all []int
 	for i, b := range t.list {
-		if ok, err = t.try(ctx, "with "+b.name, []int{i}); err != nil {
+		if got, err = t.try(ctx, "with "+b.name, []int{i}); err != nil {
 			return err
 		}
-		if !ok {
+		if got == failed {
 			t.blame(b.name)
 		}
 		all = append(all, i)
@@ -105,61 +133,83 @@ func (t *trial) search(ctx context.Context) error {
 	if len(t.result().Breaking) > 0 {
 		return nil
 	}
-	if ok, err = t.try(ctx, "with all of them", all); ok || err != nil {
+	if got, err = t.try(ctx, "with all of them", all); err != nil {
 		return err
+	}
+	if got != failed {
+		return t.undecided()
 	}
 	for i := len(all) - 1; i >= 0; i-- { // who came last waits
 		name := t.list[i].name
-		if ok, err = t.try(ctx, "without "+name, slices.Delete(slices.Clone(all), i, i+1)); err != nil {
+		if got, err = t.try(ctx, "without "+name, slices.Delete(slices.Clone(all), i, i+1)); err != nil {
 			return err
 		}
-		if ok {
+		if got == passed {
 			t.blame(name)
 			return nil
 		}
 	}
+	if err := t.undecided(); err != nil {
+		return err
+	}
 	return errors.New("each branch passes alone, all of them together fail, and leaving out one does not help")
 }
 
+// undecided is an error when a try took too long: then nobody can say that no branch is to blame.
+func (t *trial) undecided() error {
+	if len(t.open) == 0 {
+		return nil
+	}
+	return fmt.Errorf("no branch can be blamed: the try %s took too long, more than %s", strings.Join(t.open, ", "), t.limit)
+}
+
 // try runs the command once with these branches. The same ones are not tried twice.
-func (t *trial) try(ctx context.Context, what string, with []int) (bool, error) {
+func (t *trial) try(ctx context.Context, what string, with []int) (outcome, error) {
 	key := fmt.Sprint(with)
-	if ok, done := t.known[key]; done {
-		return ok, nil
+	if got, done := t.known[key]; done {
+		return got, nil
 	}
 	folder, commit := t.baseFolder(), t.base.commit
 	if len(with) > 0 {
 		folder = filepath.Join(t.dir, fmt.Sprintf("try-%d", len(t.got.Tries)))
 		for _, i := range with {
-			next, clashes, err := t.repo.join(ctx, call{}, commit, t.list[i])
+			next, k, err := t.bench.join(ctx, commit, t.list[i])
 			if err != nil {
-				return false, err
+				return failed, err
 			}
-			if len(clashes) > 0 {
-				return false, fmt.Errorf("%s clashes with those before it in %s, so it cannot be tried", t.list[i].name, some(clashes))
+			if k != nil {
+				return failed, fmt.Errorf("%s clashes with those before it, so it cannot be tried: %s", t.list[i].name, k.text())
 			}
 			commit = next
 		}
 		if err := t.addFolder(ctx, folder, commit); err != nil {
-			return false, err
+			return failed, err
 		}
 		defer t.removeFolder(context.WithoutCancel(ctx), folder)
 	}
 	begun := time.Now()
-	out, err := t.runIn(ctx, folder)
+	limited, cancel := context.WithTimeout(ctx, t.limit)
+	defer cancel()
+	out, err := t.runIn(limited, folder)
 	if ctx.Err() != nil { // it was stopped, and that is no word against a branch
-		return false, ctx.Err()
+		return failed, ctx.Err()
 	}
-	if e := (*exec.ExitError)(nil); err != nil && !errors.As(err, &e) {
-		return false, err
+	got := passed
+	switch e := (*exec.ExitError)(nil); {
+	case err == nil:
+	case limited.Err() != nil:
+		got, t.open = tooLong, append(t.open, what)
+	case errors.As(err, &e):
+		got = failed
+	default:
+		return failed, err
 	}
-	one := Try{What: what, OK: err == nil, Result: "passed", Seconds: int(time.Since(begun).Round(time.Second).Seconds())}
-	if err != nil {
-		one.Result = "failed"
+	one := Try{What: what, OK: got == passed, Result: got.String(), Seconds: int(time.Since(begun).Round(time.Second).Seconds())}
+	if got != passed {
 		t.got.Output = strings.TrimSpace(t.got.Output + "\n\n== " + what + "\n" + out)
 	}
-	t.got.Tries, t.known[key] = append(t.got.Tries, one), one.OK
-	return one.OK, nil
+	t.got.Tries, t.known[key] = append(t.got.Tries, one), got
+	return got, nil
 }
 
 func (t *trial) runIn(ctx context.Context, folder string) (string, error) {

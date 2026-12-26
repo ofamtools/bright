@@ -134,7 +134,7 @@ func TestBranchesGoTogetherWithoutTheOnesThatClash(t *testing.T) {
 	}
 
 	into := filepath.Join(l.dir, "together")
-	set, err := r.MergeSet(ctx, "", branches, into)
+	set, err := r.MergeSet(ctx, "", branches, into, Claim{})
 	l.must(err)
 	if !slices.Equal(set.Merged, []string{"one", "new"}) || !slices.Equal(set.Clashed, []string{"two", "old"}) || set.Clashes[0].With != "one" || set.Commits[0] != out {
 		t.Errorf("set: %+v", set)
@@ -148,15 +148,15 @@ func TestBranchesGoTogetherWithoutTheOnesThatClash(t *testing.T) {
 
 	// Again in the same folder: what is not committed stops it, what is in no branch is kept.
 	l.file(into, "news", "text\n")
-	_, err = r.MergeSet(ctx, "", branches, into)
+	_, err = r.MergeSet(ctx, "", branches, into, Claim{})
 	l.refused(err, "news")
 	news := l.commit(into, "news", "text\n")
-	set, err = r.MergeSet(ctx, "", []string{"new"}, into)
+	set, err = r.MergeSet(ctx, "", []string{"new"}, into, Claim{})
 	l.must(err)
 	if l.read(into, "news") != "" || l.git(l.repo, "rev-parse", set.Kept+"/head") != news {
 		t.Errorf("the earlier commit is not kept: %+v", set)
 	}
-	_, err = r.MergeSet(ctx, "", branches, one)
+	_, err = r.MergeSet(ctx, "", branches, one, Claim{})
 	l.refused(err, "did not make it")
 }
 
@@ -169,14 +169,14 @@ func TestBringInAndFinish(t *testing.T) {
 	l.git(l.repo, "push", "-q", "origin", "main")
 
 	l.file(folder, "note", "mine\n")
-	_, err := r.BringIn(ctx, "")
+	_, _, err := r.BringIn(ctx, "")
 	l.refused(err, "note")
 	l.must(os.Remove(filepath.Join(folder, "note")))
 
 	// Git would write over an ignored file without a word.
 	l.file(l.repo, ".git/info/exclude", "cache\n")
 	l.file(folder, "cache", "mine\n")
-	_, err = r.BringIn(ctx, "")
+	_, _, err = r.BringIn(ctx, "")
 	l.refused(err, "cache")
 	if l.read(folder, "cache") != "mine\n" {
 		t.Fatal("an ignored file is lost")
@@ -184,7 +184,7 @@ func TestBringInAndFinish(t *testing.T) {
 	l.must(os.Remove(filepath.Join(folder, "cache")))
 
 	for range 2 { // the second time it is open already
-		marked, err := r.BringIn(ctx, "")
+		marked, _, err := r.BringIn(ctx, "")
 		l.must(err)
 		if !slices.Equal(marked, []string{"list"}) || !strings.Contains(l.read(folder, "list"), "<<<<<<<") {
 			t.Fatalf("marked %v:\n%s", marked, l.read(folder, "list"))
@@ -211,7 +211,7 @@ func TestBringInAndFinish(t *testing.T) {
 	careless := l.branch("careless", "other", "x\n")
 	l.git(careless, "reset", "-q", "--hard", "main~2")
 	l.commit(careless, "list", "1c\n2\n3\n")
-	_, err = In(careless, "").BringIn(ctx, "")
+	_, _, err = In(careless, "").BringIn(ctx, "")
 	l.must(err)
 	l.git(careless, "commit", "-qam", "done")
 	_, err = In(careless, "").FinishMerge(ctx)
@@ -221,7 +221,7 @@ func TestBringInAndFinish(t *testing.T) {
 	l.git(l.repo, "branch", "-q", "idle", "main~2")
 	idle := filepath.Join(l.dir, "idle")
 	l.git(l.repo, "worktree", "add", "-q", idle, "idle")
-	marked, err := In(idle, "").BringIn(ctx, "")
+	marked, _, err := In(idle, "").BringIn(ctx, "")
 	if err != nil || len(marked) != 0 || l.git(idle, "rev-parse", "HEAD") != l.git(l.repo, "rev-parse", "main") {
 		t.Errorf("marked %v, %v", marked, err)
 	}
@@ -259,13 +259,17 @@ func TestPushIsAllOrNothing(t *testing.T) {
 		return strings.TrimSpace(string(out))
 	}
 	folder := l.branch("work", "extra", "x\n")
-	r, head := In(folder, ""), l.git(folder, "rev-parse", "HEAD")
+	r, head := In(folder, ""), ""
+	push := func(branches []string, tag, message string) error {
+		_, err := r.Push(ctx, branches, tag, message, l.git(folder, "rev-parse", "HEAD"))
+		return err
+	}
 	other := filepath.Join(l.dir, "other")
 	l.git(l.dir, "clone", "-q", l.bare, other)
 	moved := l.commit(other, "price", "8\n")
 	l.git(other, "push", "-q", "origin", "main")
 
-	l.refused(r.Push(ctx, []string{"HEAD:main", "work"}, "v1.0.0", ""), "Somebody else pushed")
+	l.refused(push([]string{"HEAD:main", "work"}, "v1.0.0", ""), "Somebody else pushed")
 	if there("main") != moved || there("work") != "" || there("v1.0.0") != "" || l.git(folder, "tag") != "" {
 		t.Fatal("a part of it was pushed, or the number is taken")
 	}
@@ -273,32 +277,32 @@ func TestPushIsAllOrNothing(t *testing.T) {
 	// The remote itself refuses one of them: then none is there.
 	l.file(l.bare, "hooks/update", "#!/bin/sh\ncase $1 in refs/tags/*) exit 1;; esac\n")
 	l.must(os.Chmod(filepath.Join(l.bare, "hooks/update"), 0o755))
-	if err := r.Push(ctx, []string{"work"}, "v1.0.0", ""); err == nil || there("work") != "" || l.git(folder, "tag") != "" {
+	if err := push([]string{"work"}, "v1.0.0", ""); err == nil || there("work") != "" || l.git(folder, "tag") != "" {
 		t.Fatalf("%v, work is at %q", err, there("work"))
 	}
 	l.must(os.Remove(filepath.Join(l.bare, "hooks/update")))
 
-	_, err := r.BringIn(ctx, "")
+	_, _, err := r.BringIn(ctx, "")
 	l.must(err)
 	head = l.git(folder, "rev-parse", "HEAD")
-	l.must(r.Push(ctx, []string{"HEAD:main", "work"}, "v1.0.0", "First"))
+	l.must(push([]string{"HEAD:main", "work"}, "v1.0.0", "First"))
 	if there("main") != head || there("work") != head || there("v1.0.0") != head || l.git(folder, "tag", "-n1") != "v1.0.0          First" {
 		t.Error("not all of it is there")
 	}
 	// It was stopped before the tag got its name here, or before the branch was there.
 	l.git(folder, "tag", "-d", "v1.0.0")
 	l.git(l.bare, "update-ref", "-d", "refs/heads/work")
-	l.must(r.Push(ctx, []string{"HEAD:main", "work"}, "v1.0.0", "First"))
+	l.must(push([]string{"HEAD:main", "work"}, "v1.0.0", "First"))
 	if there("work") != head || l.git(folder, "rev-parse", "v1.0.0^{commit}") != head {
 		t.Error("the second push did not go on")
 	}
 	l.commit(folder, "extra", "y\n")
-	l.refused(r.Push(ctx, []string{"HEAD:main"}, "v1.0.0", ""), "at another commit")
+	l.refused(push([]string{"HEAD:main"}, "v1.0.0", ""), "at another commit")
 	if there("main") != head {
 		t.Error("main moved without its tag")
 	}
 	for _, bad := range []string{"+HEAD:main", ":main", "HEAD:--force", "--delete", "HEAD:refs/tags/x", "HEAD:origin/main", "*:*"} {
-		if err := r.Push(ctx, []string{bad}, "", ""); err == nil {
+		if err := push([]string{bad}, "", ""); err == nil {
 			t.Errorf("%s is pushed", bad)
 		}
 	}
@@ -341,12 +345,12 @@ func TestFindBreaking(t *testing.T) {
 		{"left right good", "right", "only origin/main passed; with left passed; with right passed; with good passed; with all of them failed; without good failed; without right passed; "},
 		{"good left", "", "only origin/main passed; with good passed; with left passed; with all of them passed; "},
 	} {
-		got, err := r.FindBreaking(ctx, "", strings.Fields(c.branches), `sh "$BASE_FOLDER/check.sh"`)
+		got, err := r.FindBreaking(ctx, "", strings.Fields(c.branches), `sh "$BASE_FOLDER/check.sh"`, 0)
 		if err != nil || strings.Join(got.Breaking, " ") != c.breaking || tries(got) != c.tries || (c.breaking != "") != strings.Contains(got.Output, "looking at") {
 			t.Errorf("%s: %+v, %v", c.branches, got, err)
 		}
 	}
-	got, err := r.FindBreaking(ctx, "", []string{"good"}, "exit 3")
+	got, err := r.FindBreaking(ctx, "", []string{"good"}, "exit 3", 0)
 	l.refused(err, "no branch is to blame")
 	if tries(got) != "only origin/main failed; " {
 		t.Errorf("%+v", got)

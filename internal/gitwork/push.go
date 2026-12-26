@@ -94,50 +94,61 @@ func (s sending) mayGo(ctx context.Context, r *Repo, there map[string]string) er
 	return nil
 }
 
-// Push sends branches and a new tag at the commit of the folder, all of them or none. from:to
+// Push sends branches and a new tag, all of them or none, at the commit that is to go out. Nothing
+// goes when the folder or one of the branches stands at another one: that was not tested. from:to
 // sends a branch to another name. What is there already, at the same commit, is left as it is, so
 // a push that was cut off can be made again. A tag at another commit is refused, and so is a
 // branch that has commits there which are not in the one that is sent.
 //
 // The tag gets its name here only when it is there: one that never left takes no number.
-func (r *Repo) Push(ctx context.Context, branches []string, tag, message string) error {
+func (r *Repo) Push(ctx context.Context, branches []string, tag, message, expected string) (commit string, err error) {
 	if len(branches) == 0 && tag == "" {
-		return errors.New("name a branch or a tag to push")
+		return "", errors.New("name a branch or a tag to push")
+	}
+	if !commitID.MatchString(expected) {
+		return "", errors.New("nothing is pushed: say which commit is to go out, the one that was tested")
+	}
+	if commit = r.commitOf(ctx, expected); commit == "" {
+		return "", fmt.Errorf("nothing is pushed: the commit %s is not here", short(expected))
+	}
+	if head, err := r.Head(ctx); err != nil {
+		return "", err
+	} else if head != commit {
+		return "", fmt.Errorf("nothing is pushed: %s stands at %s, and %s is to go out. Somebody put something else there", r.dir, short(head), short(commit))
 	}
 	heads := map[string]string{}
 	for _, name := range branches {
-		ref, commit, err := r.target(ctx, name)
+		ref, at, err := r.target(ctx, name)
 		if err != nil {
-			return err
+			return "", err
+		}
+		if at != commit {
+			return "", fmt.Errorf("nothing is pushed: %s stands at %s, and %s is to go out", name, short(at), short(commit))
 		}
 		if heads[ref] != "" {
-			return fmt.Errorf("two branches are to go to %s", ref)
+			return "", fmt.Errorf("two branches are to go to %s", ref)
 		}
 		heads[ref] = commit
 	}
-	full, commit, object := "", "", ""
+	full, object := "", ""
 	if tag != "" {
 		if err := checkName(tag); err != nil {
-			return err
-		}
-		var err error
-		if commit, err = r.Head(ctx); err != nil {
-			return err
+			return "", err
 		}
 		full = "refs/tags/" + tag
 	}
 	s := sending{heads: heads, tag: full, commit: commit}
 	there, err := r.remoteRefs(ctx, s.names()...)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := s.mayGo(ctx, r, there); err != nil {
-		return fmt.Errorf("nothing is pushed: %w", err)
+		return "", fmt.Errorf("nothing is pushed: %w", err)
 	}
 	if tag != "" && s.tagAt(there) == "" {
 		if object, _ = r.git(ctx, "rev-parse", "--verify", "--quiet", full); object == "" {
 			if object, err = r.makeTag(ctx, tag, commit, message); err != nil {
-				return err
+				return "", err
 			}
 		}
 		s = sending{heads: heads, tag: full, commit: commit, object: object}
@@ -147,12 +158,12 @@ func (r *Repo) Push(ctx context.Context, branches []string, tag, message string)
 			// The answer can be lost after all has arrived.
 			now, nerr := r.remoteRefs(context.WithoutCancel(ctx), s.names()...)
 			if nerr != nil || len(s.missing(now)) > 0 {
-				return err
+				return "", err
 			}
 		}
 	}
 	if tag == "" || r.commitOf(ctx, full) == commit {
-		return nil
+		return commit, nil
 	}
 	if object != "" {
 		_, err = r.git(context.WithoutCancel(ctx), "update-ref", full, object, strings.Repeat("0", len(object)))
@@ -160,9 +171,9 @@ func (r *Repo) Push(ctx context.Context, branches []string, tag, message string)
 		err = r.fetch(ctx, full+":"+full)
 	}
 	if err != nil {
-		return fmt.Errorf("all is pushed, but the tag has no name here yet. The same push again gives it one: %w", err)
+		return "", fmt.Errorf("all is pushed, but the tag has no name here yet. The same push again gives it one: %w", err)
 	}
-	return nil
+	return commit, nil
 }
 
 // send is the only place that pushes.
