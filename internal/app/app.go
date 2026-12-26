@@ -66,6 +66,7 @@ type App struct {
 	boards      *backgroundRead[page.ShowBoards]
 	checkouts   *backgroundRead[page.ShowRepos]
 	pulls       pullsHost
+	unsaved     *unsavedHost
 	system      *systemHost
 	steps       *stepsStrip
 	pageTabs    *pageTabs
@@ -131,6 +132,7 @@ func New(opts Options) *App {
 		queue:       newPaneQueue(),
 		boards:      &backgroundRead[page.ShowBoards]{},
 		checkouts:   &backgroundRead[page.ShowRepos]{},
+		unsaved:     &unsavedHost{},
 		system:      &systemHost{},
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
@@ -385,6 +387,7 @@ func (a *App) Run(ctx context.Context) error {
 			now := time.Now()
 			moved := a.reply.Tick(now)
 			a.readHelpers(now)
+			a.readUnsaved(now)
 			a.readFollowed(now)
 			if a.systemDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)

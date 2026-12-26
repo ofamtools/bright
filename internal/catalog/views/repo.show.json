@@ -10,7 +10,8 @@
       { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
       { "name": "title", "show": "text", "value": "@label", "style": { "bold": true, "max": -40 } },
       { "name": "branch", "show": "badge", "when": "defaultBranch", "text": "⑂ {defaultBranch}", "style": { "color": "muted" } },
-      { "name": "turn", "show": "badge", "when": "releasePaneId", "text": "RELEASE TURN TAKEN", "style": { "color": "amber", "bold": true } }
+      { "name": "turn", "show": "badge", "when": "releasePaneId", "text": "RELEASE TURN TAKEN", "style": { "color": "amber", "bold": true } },
+      { "name": "unsaved", "show": "badge", "when": "{@unsaved}", "text": "{@unsaved} NOT SAVED", "style": { "color": "orange", "bold": true } }
     ]},
     { "name": "place", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "path", "show": "text", "text": "{path}  {remote}", "style": { "color": "dim" } },
@@ -21,7 +22,9 @@
       { "name": "row", "show": "line", "parts": [
         { "name": "icon", "show": "glyph" },
         { "name": "branch", "show": "text", "value": "branch", "style": { "width": 28 } },
-        { "name": "task", "show": "text", "value": "taskId.title", "style": { "color": "muted", "width": -34 } },
+        { "name": "task", "show": "text", "value": "taskId.title", "style": { "color": "muted", "width": -48 } },
+        { "name": "unsaved", "show": "text", "when": "{@unsaved}", "text": "{@unsaved} not saved", "style": { "color": "orange", "width": 13 } },
+        { "name": "saved", "show": "text", "when": "!{@unsaved}", "text": "", "style": { "width": 13 } },
         { "name": "done", "show": "text", "when": "workDone==true", "text": "✔ done", "style": { "color": "emerald", "width": 9 } },
         { "name": "notDone", "show": "text", "when": "workDone!=true", "text": "", "style": { "width": 9 } },
         { "name": "merged", "show": "text", "when": "merged==true", "text": "◆ still on disk", "style": { "color": "teal", "width": 16 } },

@@ -48,7 +48,7 @@ func FoldNote(how string, recs []domain.Record, open bool, now time.Time) string
 				next = until
 			}
 		}
-		parts = append(parts, "the next comes back in "+domain.Ago(now.Add(now.Sub(next)), now))
+		parts = append(parts, "the next comes back in "+domain.Since(now.Add(now.Sub(next)), now))
 	case domain.PullArchived:
 		news := 0
 		for _, rec := range recs {

@@ -199,8 +199,8 @@ func OthersText(text string) string {
 	}, text)), " ")
 }
 
-// Ago is how long ago a moment was, in one short word.
-func Ago(at, now time.Time) string {
+// Since is how long ago a moment was, in one short word.
+func Since(at, now time.Time) string {
 	if at.IsZero() {
 		return ""
 	}

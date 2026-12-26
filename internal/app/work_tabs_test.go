@@ -45,7 +45,7 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 		key  string
 		page pageID
 		text string
-	}{{")", pageWorktrees, "◇ waiting"}, {")", pageRepos, "└ "}, {")", pageWhatsNew, "New and broken"}, {")", pageCoordination, "New cart"}, {"(", pageWhatsNew, "New and broken"}, {"(", pageRepos, "└ "}, {"(", pageWorktrees, "NOT MERGED"}} {
+	}{{")", pageUnsaved, "could not be read"}, {")", pageWorktrees, "◇ waiting"}, {")", pageRepos, "└ "}, {")", pageWhatsNew, "New and broken"}, {")", pageCoordination, "New cart"}, {"(", pageWhatsNew, "New and broken"}, {"(", pageRepos, "└ "}, {"(", pageWorktrees, "NOT MERGED"}} {
 		u.press(step.key)
 		on(step.page, step.text)
 		if !strings.Contains(u.screen(), "Coordination") || !strings.Contains(u.screen(), "Repos") {

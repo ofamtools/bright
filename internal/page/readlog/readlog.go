@@ -116,7 +116,7 @@ func readEvery(s page.Snapshot) time.Duration {
 }
 
 func Ago(at, now time.Time) string {
-	if w := domain.Ago(at, now); w != "now" {
+	if w := domain.Since(at, now); w != "now" {
 		return w + " ago"
 	}
 	return "just now"
@@ -157,7 +157,7 @@ func (l Log) Table(c page.Canvas, s page.Snapshot, r render.Rect, at int) {
 			w.Cell(Ago(read.At, now), 16, pal.Cyan, false).Cell("", 12, pal.Text, false).Text("asked for; the reader takes it in a moment", pal.Cyan, false)
 			continue
 		}
-		w.Cell(read.At.Local().Format("15:04")+"  "+domain.Ago(read.At, now), 16, pal.Text, false)
+		w.Cell(read.At.Local().Format("15:04")+"  "+domain.Since(read.At, now), 16, pal.Text, false)
 		w.Cell(read.Account, 12, pal.Violet, false)
 		if wide {
 			w.Cell(fmt.Sprintf("%.1fs", read.Took.Seconds()), 7, pal.TextDim, false)

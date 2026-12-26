@@ -102,6 +102,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageWhatsNew:     whatsnew.Spec(),
 		pageWorktrees:    worktreesPage,
 		pageRepos:        reposPage,
+		pageUnsaved:      checkouts.UnsavedSpec(),
 		pageByPane:       bypane.Spec(),
 		pagePulls:        prs.Spec(),
 		pageNoise:        noise.Spec(),
@@ -790,6 +791,7 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedCoordination()
 	a.feedCheckouts()
+	a.feedUnsaved(time.Now())
 	a.feedSystem(time.Now())
 	a.feedPulls()
 	a.feedHelpers(time.Now())

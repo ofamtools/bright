@@ -189,6 +189,7 @@ func (s schemaSource) Label(ref domain.Ref) string                 { return s.sn
 func (s schemaSource) Projects(ref domain.Ref) []domain.Record     { return s.snap.Projects(ref) }
 func (s schemaSource) Graph(ref domain.Ref, depth int) page.Graph  { return s.snap.Graph(ref, depth) }
 func (s schemaSource) Flag(setting string, fallback bool) bool     { return s.snap.Flag(setting, fallback) }
+func (s schemaSource) Unsaved(ref domain.Ref) page.Unsaved         { return unsavedIn(s.snap, ref) }
 func (s schemaSource) TrackedTasks(ref domain.Ref) []string        { return s.snap.TrackedTasks(ref) }
 func (s schemaSource) LinkedTasks(ref domain.Ref) []string         { return s.snap.LinkedTasks(ref) }
 
@@ -210,6 +211,7 @@ func (s schemaLinkSource) Graph(ref domain.Ref, depth int) page.Graph {
 func (s schemaLinkSource) Flag(setting string, fallback bool) bool {
 	return s.base.Flag(setting, fallback)
 }
+func (s schemaLinkSource) Unsaved(ref domain.Ref) page.Unsaved  { return s.base.Unsaved(ref) }
 func (s schemaLinkSource) TrackedTasks(ref domain.Ref) []string { return s.base.TrackedTasks(ref) }
 func (s schemaLinkSource) LinkedTasks(ref domain.Ref) []string  { return s.base.LinkedTasks(ref) }
 func (s schemaLinkSource) Links(rec domain.Record) []view.Link  { return s.links.Links(rec) }

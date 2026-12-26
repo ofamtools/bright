@@ -82,7 +82,7 @@ func TestOthersTextIsMadeSafeToDraw(t *testing.T) {
 	if got := OthersText("Fix\x1b[31m tax\n\u202Elookup\x07\tnow"); got != "Fix[31m tax lookup now" {
 		t.Errorf("got %q", got)
 	}
-	if Ago(time.Time{}, time.Now()) != "" {
+	if Since(time.Time{}, time.Now()) != "" {
 		t.Error("no time has no age")
 	}
 }

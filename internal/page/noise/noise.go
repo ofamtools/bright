@@ -338,7 +338,7 @@ func (p *Page) drawWants(c page.Canvas, s page.Snapshot, r render.Rect, lines []
 		if want.Away == domain.PullSnoozed {
 			cell(w, "z "+want.Until.Local().Format("Mon"), since, pal.TextDim, false)
 		} else {
-			cell(w, domain.Ago(want.Since, now), since, pal.TextDim, false)
+			cell(w, domain.Since(want.Since, now), since, pal.TextDim, false)
 		}
 		cell(w, want.Size, size, pal.TextDim, false)
 		cell(w, want.Reason, why, pal.TextDim, false)

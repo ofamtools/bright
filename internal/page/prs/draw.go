@@ -190,7 +190,7 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, r render.Rect, rows []ro
 		if row.away == domain.PullSnoozed {
 			w.Cell("z "+row.until.Local().Format("Mon"), cols.age, pal.TextDim, false)
 		} else {
-			w.Cell(domain.Ago(row.need.Waits, now), cols.age, pal.TextDim, false)
+			w.Cell(domain.Since(row.need.Waits, now), cols.age, pal.TextDim, false)
 		}
 		if cols.size > 0 {
 			size := row.need.Size
