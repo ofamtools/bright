@@ -177,9 +177,9 @@ func (a *App) openPageJumpPicker() {
 	if a.nounsInNavigation() {
 		items = append(items, picker.Item{
 			ID:     "page:" + string(pageNouns),
-			Label:  "◈ Nouns (Tailor Every Noun, Bindings & Missing Actions)",
+			Label:  "◈ Nouns (Look, Keys & Missing Actions)",
 			Badge:  "page",
-			Detail: "Nouns on the left; look, opens-on home, pages, actions, bindings, minor mode and missing actions on the right",
+			Detail: "Nouns on the left; look, where enter goes, pages, actions, keys and missing actions on the right",
 			Color:  "cyan",
 		})
 	}
