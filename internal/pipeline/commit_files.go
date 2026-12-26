@@ -75,8 +75,9 @@ func (c stepCommit) make(ctx context.Context, states map[string]string, msg stri
 			continue
 		}
 		gone = append(gone, path)
-		// Git cannot see by itself that this one is to go.
-		if info, err := os.Lstat(filepath.Join(c.top, path)); err == nil && !info.IsDir() {
+		// Something else has the name now: a renamed file where upper and lower case are one, or a
+		// folder. Git cannot see by itself that this one is to go, and commit --only fails.
+		if _, err := os.Lstat(filepath.Join(c.top, path)); err == nil {
 			hidden = true
 		}
 	}

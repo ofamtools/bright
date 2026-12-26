@@ -138,8 +138,12 @@ func gitTrouble(command, out string, err error) error {
 	return fmt.Errorf("commitAfterStep: git %s failed: %w", command, err)
 }
 
-// CountUncommitted is how many files of a worktree are changed or new, and not committed.
+// CountUncommitted is how many files of a worktree are changed or new, and not committed. Without
+// git that is not known, which is not the same as none.
 func CountUncommitted(ctx context.Context, top string) (int, error) {
+	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+		return 0, errors.New("BRIGHT_NO_EXEC=1 keeps Bright from running git")
+	}
 	u, err := readUncommitted(ctx, top, defaultGitRunner)
 	return len(u.files) + len(u.repos), err
 }
