@@ -4,70 +4,71 @@
 
 **Bright keeps track of everything, so that it is easy to find things out later and easy to act on them.** Read `docs/purpose.md` before designing a feature: record it, link it, make it findable without knowing an ID, make it actionable where it is shown, let Bright do by itself what it can see, and keep the history.
 
-## Build, Tag, Install & Release
+## Build, Test & Hand In
 
-Ship every completed code change in `bright` through the checks below, then the release steps, without leaving uncommitted or uninstalled work behind.
+Bright tests, releases and installs itself. You build, test what you changed, commit, and hand in your branch.
+
+### Hand in your branch
+
+```bash
+bright queue add --title "What is new, in one short line" --text "What the owner can do now, and with which keys" --handoff handoff.md
+```
+
+- Run it in the folder of your branch, with everything committed. Leave no other files there. Keep the handoff outside the repo, or give it as a text: what was done, what is open or not tested, what to look at, and which locked file you changed with whose okay.
+- **Never merge into main, push main, tag, sign or install by yourself.** You are done when the branch is handed in. More work on it later: commit, and hand it in again.
+- What happens then, all on the Queues tab of Work:
+  1. Does it clash with main? Then main is brought in, and a new agent resolves the marked places.
+  2. Another agent reviews it. The first "revise" goes to a new agent, which repairs it. After the second one a third agent decides. What was accepted is not reviewed again: later commits get a short look at only what is new.
+  3. 2 minutes after the last hand-in, and at most 10, all that is ready goes out as one version: merged together, news for the changelog, the full test once, build, signature, one push of main and the tag, install. The daemon follows when no pipeline is at work. The owner loads a window with `g U`.
+  4. If the test fails, Bright finds out with which branch. That one goes back and a new agent repairs it. The others go out.
+  5. Once it is out, the branch and its folder are removed.
+- The branch belongs to the work and not to an agent. So whoever is sent to it reads the handoffs first and leaves one.
 
 ### Who tests what, and when
 
-Owner's rule (2026-12-25): **no test suites until the feature is done. Finished features are merged into one test branch and tested together, once.** `~/bin/heavy` lets only a few checks run at a time, so each run that is not needed makes everybody wait.
+Owner's rule (2026-12-25): **no test suites until the feature is done. The full test runs once per release, over all branches together.** `~/bin/heavy` lets only a few checks run at a time, so each run that is not needed makes everybody wait.
 
-| | While building | When you think it is done | Full gate |
+| | While building | When you think it is done | Full test |
 |---|---|---|---|
-| **Agent that builds** | compile, vet, the one test you are writing | tests of the packages you changed, once | never |
-| **Orchestrator** | nothing | read the diff | once, on the test branch |
+| **Agent that builds or repairs** | compile, vet, the one test you are writing | tests of the packages you changed, once | never |
+| **Agent that reviews** | nothing | reads the diff; a single test if in doubt | never |
+| **Orchestrator** | nothing | hands in, or sees that it is handed in | never |
+| **Bright** | nothing | nothing | once per release |
 
-**If you build a feature:**
 - While building: `go build` and `go vet` of the packages you edit, and `go test -run NAME` for the test you are writing.
-- When done: one run, then read your own diff once with fresh eyes, commit and report. Do not merge, push, tag or install.
+- When done: one run, then read your own diff once with fresh eyes, commit and hand in.
 - Put all checks of one step into **one** `heavy` call. Each call waits for its own turn, so four calls wait four times:
   ```bash
   gofmt -l $(git diff --name-only --diff-filter=d origin/main -- '*.go')   # must print nothing
   GOWORK=off GOFLAGS=-trimpath ~/bin/heavy bash -c 'go vet <packages> && go test <packages> ./internal/archtest'
   ```
 - Add `-race` for packages with concurrent work: `internal/daemon`, `internal/mux`, `internal/vt`, `internal/pipeline`, `internal/signals`, `internal/store`.
-- Do not test main to compare. The tests that already fail there are in `scripts/known-failures.txt`.
+- Do not test main to compare. The tests that already fail there are in `scripts/known-failures.txt`. Keep that list true: take out what is fixed. Never add a test to get a change through.
+- For changes to saving, deleting or locking, say so in the handoff, so that the review looks at that first.
+- `scripts/branch-clashes.sh BRANCH...` shows which branches clash. It merges in memory only.
+- The frame budget test (`TestTasksPageWithManyLanesStaysInsideTheFrameBudget`) says little on a busy machine: run it alone, next to the same test of the last release.
+- GitHub Actions runs the full suite after each push, on Linux, with `scripts/app-tests.sh`. It is red only for failures that are not in the list.
+- Orchestrators put these rules into every brief that they write for an agent.
 
-**If you orchestrate:**
-1. Read each finished diff. For changes to saving, deleting or locking, let a second agent read it too. Reading finds bad design and missed cases; only tests find that something far away broke. One does not replace the other.
-2. `scripts/branch-clashes.sh BRANCH...` shows which branches clash. It merges in memory only.
-3. Merge the finished branches into one test branch on the newest `origin/main` and run the full gate once: `scripts/gate.sh WORKTREE LOGDIR` (about 1 minute; it takes the heavy lock itself). It runs every test and lists only new failures, single tests over 10 seconds, and actions without a test.
-4. If it fails, take one feature out and run it again until you know which one it was. Release the others together, as one version.
-5. Keep `scripts/known-failures.txt` true: take out what is fixed. Never add a test to get a change through.
-6. Put these rules into every brief that you write for an agent.
+### The scripts of a release
 
-- A failure of the frame budget test (`TestTasksPageWithManyLanesStaysInsideTheFrameBudget`) on a busy machine says little: run it alone, next to the same test of the last release.
-- GitHub Actions runs the full suite after each push, on Linux. The tests of `internal/app` run in 4 jobs beside the others, with the script of the gate (`scripts/app-tests.sh`), and one more job checks that every test ran once. It names the failures that are in the list and is red only for others.
+The pipelines and the queue stand in `scripts/release/pipelines.json`. `scripts/release/set-up.sh` reads them into Bright, once for each Bright. After that the ones in Bright count: change them on the Pipelines page. The scripts are taken from the last release, so a branch never judges itself, and a change to them counts from the release after the one it is in.
 
-### Release steps
+### By hand, when Bright cannot do it
 
-1. **Checks:** as above.
-2. **Update changelog & commit with explicit paths:** Prepend a concise entry (summary + 2–3 short 1-line bullets using `[[Key Term]]`, `` `setting.id` ``, and keybindings so important concepts pop like reference links) to `internal/buildinfo/changelog.json` for user-visible releases, then commit with explicit paths (`git add <files>`, never `git add -A`) and a concise commit message.
-3. **Tag and push** using the next patch/minor semver tag (`git tag --sort=-v:refname | head -n 5`):
-   ```bash
-   git tag -a vX.Y.Z -m "vX.Y.Z: <concise summary>"
-   git push origin main vX.Y.Z
-   ```
-4. **Build, Developer ID sign, verify, and atomically install** into `~/bin/bright` (from a clean detached worktree if the primary tree has unrelated WIP):
-   ```bash
-   VER="vX.Y.Z"
-   COMMIT="$(git rev-parse --short HEAD)"
-   BUILD_DATE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-   CODESIGN_ID="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application:/ {print $2; exit}')"
-   test -n "$CODESIGN_ID"
-   STAGE="$HOME/bin/.bright.new.$$"
-   HEAVY_CPUS=2 GOWORK=off GOFLAGS=-trimpath ~/bin/heavy go build \
-     -ldflags "-s -w -X bright/internal/buildinfo.Version=$VER -X bright/internal/buildinfo.Commit=$COMMIT -X bright/internal/buildinfo.BuildDate=$BUILD_DATE" \
-     -o "$STAGE" ./cmd/bright
-   codesign --force --options runtime --timestamp --sign "$CODESIGN_ID" "$STAGE"
-   codesign --verify --deep --strict --verbose=2 "$STAGE"
-   mv -f "$STAGE" "$HOME/bin/bright"
-   "$HOME/bin/bright" version --json
-   ```
-   (Done only when `~/bin/bright version --json` reports the new `vX.Y.Z` + commit SHA and `codesign --verify` passes.)
-5. **Daemon & TUI reload:**
-   - Never kill live panes during an upgrade. `bright daemon upgrade` performs a zero-loss in-place `syscall.Exec` handoff on `v0.3.7+` daemons (and refuses to stop older daemons that still have live panes).
-   - Let the owner reload the TUI with `g U`.
+Only when the owner asks for it. Hold the queue first (`bright queue hold --id bright-goes-out`), and let it go on at the end (`--on false`). Each script says at its top what it does; doing one twice does no harm.
+
+```bash
+R=$PWD/scripts/release; TAG=vX.Y.Z; W=/tmp/release-$TAG             # in the repo
+git fetch origin; git worktree add --detach $W origin/main; git -C $W merge --no-ff BRANCH
+$R/put-news.sh NEWS.json $TAG $W $(git -C $W rev-parse HEAD)        # changelog, comparison, commit
+$R/test.sh $W                                                      # the full test
+$R/build.sh $W $(git -C $W rev-parse HEAD) $TAG                     # prints the program
+$R/sign.sh ~/.cache/bright-release/programs/bright-$TAG
+git -C $W tag -a $TAG -m "$TAG: SUMMARY"; git -C $W push --atomic origin HEAD:main $TAG
+$R/check-program.sh $TAG && bright file replace --path ~/bin/bright --with ~/.cache/bright-release/programs/bright-$TAG
+~/bin/bright daemon upgrade; $R/check-running.sh                    # keeps all panes
+```
 
 ## Repo Invariants & Gotchas
 
