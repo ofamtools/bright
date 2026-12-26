@@ -338,29 +338,42 @@ func (p *picture) free(x, n, y int, lines string) bool {
 	return true
 }
 
+// also writes the names that follow the cursor. A place where the whole name is in sight is better.
 func (p *picture) also(x, y int, name, also string) {
 	const lines = "│┃─━┄"
 	row, n := p.wordRow(y), len([]rune(also))
+	type place struct {
+		from       int
+		text       string
+		free, room int // where nothing else may stand
+	}
+	var places []place
+	fg, attr := p.pal.Text, bold
 	if name != "" { // two names at one dot: the first one stays where it is
+		fg, attr = p.pal.TextDim, 0
 		at := p.wordAt(x, name)
-		if from := at + len([]rune(name)); p.free(from, n+4, row, lines) {
-			p.text(from, row, " = "+also, p.pal.TextDim, 0)
-		} else if from := at - n - 3; p.free(from-1, n+4, row, lines) {
-			p.text(from, row, also+" = ", p.pal.TextDim, 0)
+		after := at + len([]rune(name))
+		places = []place{{after, " = " + also, after, n + 4}, {at - n - 3, also + " = ", at - n - 4, n + 4}}
+	} else {
+		from := []int{p.wordAt(x, also)}
+		if p.centred() {
+			from = append(from, x-n+1, x, x+2, x-n-1)
+			for aside := 2; aside <= 12; aside++ { // a name a little aside is better than none
+				from = append(from, x-n-aside, x+aside)
+			}
 		}
-		return
-	}
-	places := []int{p.wordAt(x, also)}
-	if p.centred() {
-		places = append(places, x-n+1, x, x+2, x-n-1)
-		for aside := 2; aside <= 12; aside++ { // a name a little aside is better than none
-			places = append(places, x-n-aside, x+aside)
+		for _, f := range from {
+			places = append(places, place{f, also, f - 1, n + 2})
 		}
 	}
-	for _, from := range places {
-		if p.free(from-1, n+2, row, lines) {
-			p.text(from, row, also, p.pal.Text, bold)
-			return
+	for _, whole := range []bool{true, false} {
+		for _, at := range places {
+			left := at.from - p.sx + p.x0
+			seen := left >= p.x0 && left+len([]rune(at.text)) <= p.x1
+			if (seen || !whole) && p.free(at.free, at.room, row, lines) {
+				p.text(at.from, row, at.text, fg, attr)
+				return
+			}
 		}
 	}
 }
@@ -372,10 +385,15 @@ func (p *picture) workers() {
 		if who == "" || i == 0 || l.Merge >= 0 {
 			continue
 		}
+		who, _, _ = strings.Cut(who, ",")
+		who += " at work"
 		tip, _ := p.layout.Of(l.Dots[len(l.Dots)-1])
 		at := tip.X + tip.W + 1
 		if name := pointNames(p.points, tip.Node, false); name != "" && !p.centred() {
 			at += len([]rune(name)) + 3
+		}
+		if room := p.x1 - p.x0 + p.sx - at; room > 0 && !p.walk.Mirrored() {
+			who = runewidth.Truncate(who, room, "…")
 		}
 		if p.walk.Mirrored() {
 			at = 2*tip.X - at - len([]rune(who)) + 1
@@ -392,15 +410,23 @@ func (p *picture) marks() {
 			continue
 		}
 		y := p.y(at.Line)
-		if !p.centred() {
+		if !p.centred() || !p.free(at.X, 1, y+1, "│┃╰╯├┤┗┛┣┫") { // or in a name that stands there
 			p.put(at.X-1, y, '▸', p.pal.Gold, bold)
 			continue
 		}
-		text := fmt.Sprintf("▲ pin %d", i+1)
-		if !p.free(at.X, len([]rune(text)), y+1, "│┃") {
-			text = fmt.Sprintf("▲%d", i+1)
+		// The arrow is always under the dot; its name is where no other name stands.
+		p.put(at.X, y+1, '▲', p.pal.Gold, bold)
+		for _, text := range []string{fmt.Sprintf(" pin %d", i+1), fmt.Sprintf("pin %d ", i+1), fmt.Sprint(i + 1)} {
+			n := len([]rune(text))
+			from, room := at.X+1, at.X+1
+			if strings.HasSuffix(text, " ") {
+				from, room = at.X-n, at.X-n-1
+			}
+			if p.free(room, n+1, y+1, "│┃") {
+				p.text(from, y+1, text, p.pal.Gold, bold)
+				break
+			}
 		}
-		p.text(at.X, y+1, text, p.pal.Gold, bold)
 	}
 }
 
@@ -410,7 +436,7 @@ func (p *picture) cursor() {
 	y := p.y(at.Line)
 	for dx := -1; dx <= at.W; dx++ {
 		x := at.X + dx + p.x0 - p.sx
-		if x < p.x0-1 || x >= p.x1 || y < p.y0 || y >= p.y1 {
+		if x < p.x0-1 || x > p.x1 || y < p.y0 || y >= p.y1 {
 			continue
 		}
 		cell, edge := p.screen.CellAt(x, y), true

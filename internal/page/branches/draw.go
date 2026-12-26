@@ -197,7 +197,7 @@ func (p *Page) state(i ink, at plan, now time.Time) {
 	if text := w.ChosenText(); text != "" {
 		words = append(words, word{" " + text + " ·", pal.Gold, 0})
 	}
-	words = append(words, i.dim(" in "), i.loud(w.Name(r.To)), i.dim(" and not in "), i.loud(w.Name(r.From)))
+	words = append(words, i.dim(" in "), i.loud(w.EndName(r.To)), i.dim(" and not in "), i.loud(w.EndName(r.From)))
 	if note := w.about(r); note != "" {
 		words = append(words, i.dim(" · "), word{note, pal.Orange, 0})
 	}
@@ -234,7 +234,7 @@ func (p *Page) lists(i ink, at plan, now time.Time) {
 	}
 	i.border(other, false)
 	diff := p.diff.Diff()
-	p.diff.Draw(i.canvas(), render.Rect{X: other.X, Y: other.Y + 1, W: other.W, H: other.H - 1}, domain.ChangedFile{Path: p.open.label, Added: diff.Added, Removed: diff.Removed}, "J K scroll")
+	p.diff.Draw(i.canvas(), render.Rect{X: other.X, Y: other.Y + 1, W: other.W, H: other.H - 1}, domain.ChangedFile{Path: p.open.Label, Added: diff.Added, Removed: diff.Removed}, "J K scroll")
 }
 
 func (i ink) canvas() page.Canvas { return i.c }

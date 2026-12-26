@@ -16,20 +16,20 @@ func (w *Walker) Name(node int) string {
 	if node < 0 {
 		return "the beginning"
 	}
-	fork := false
+	weak := "" // these two say little when the commit has another name too
 	for _, p := range w.points {
 		switch {
 		case p.Node != node:
-		case p.Name == domain.PointFork:
-			fork = true
+		case p.Name == domain.PointFork || p.Letter == "h":
+			weak = cmp.Or(weak, p.Name)
 		case p.Letter == "m" && w.MainNote() != "":
 			return w.graph.Main()
 		default:
 			return p.Name
 		}
 	}
-	if fork {
-		return domain.PointFork
+	if weak != "" {
+		return weak
 	}
 	if f, ok := w.graph.Unsaved(node); ok {
 		return cmp.Or(f.Branch, domain.ShortCwd(f.Path)) + " with what is not saved"
@@ -39,6 +39,17 @@ func (w *Walker) Name(node int) string {
 		return c.Names[0]
 	}
 	return c.Short()
+}
+
+// EndName is Name for an end of a range: there a branch says more than HEAD.
+func (w *Walker) EndName(node int) string {
+	name := w.Name(node)
+	if node >= 0 && name == "HEAD" {
+		if names := w.graph.Commit(node).Names; len(names) > 0 {
+			return names[0]
+		}
+	}
+	return name
 }
 
 // Title is the name before a line. The first one is just the default branch, unless the one here

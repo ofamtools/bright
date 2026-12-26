@@ -72,3 +72,29 @@ func TestFilesOfARange(t *testing.T) {
 		t.Errorf("diff of a file that is not saved: %+v", d)
 	}
 }
+
+func TestDiffAllNamesEachFile(t *testing.T) {
+	l := newLab(t)
+	l.commit(l.repo, "gone", "x")
+	wt := l.worktree("feat")
+	l.git(wt, "rm", "-q", "gone")
+	l.commit(wt, "zwei ä.txt", "1\n2")
+	from, err := domain.ParseFileSource("compare:main..feat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from.Dir = l.repo
+	all, err := DiffAll(t.Context(), from)
+	if err != nil || len(all.Parts) != 2 || all.Added != 2 || all.Removed != 1 {
+		t.Fatalf("%+v, %v", all, err)
+	}
+	for i, name := range []string{"gone", "zwei ä.txt"} {
+		if !strings.HasPrefix(all.Parts[i].Title, name) {
+			t.Errorf("part %d is %q, want the name %q", i, all.Parts[i].Title, name)
+		}
+	}
+	from.Dir, from.To = l.repo, "main"
+	if none, err := DiffAll(t.Context(), from); err != nil || none.Note == "" {
+		t.Errorf("no difference is said: %+v, %v", none, err)
+	}
+}

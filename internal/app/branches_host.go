@@ -53,31 +53,31 @@ type branchesHost struct {
 
 // branchesAsk says which repo somebody wants to see.
 type branchesAsk struct {
-	repo, dir string
-	about     domain.Ref
-	step      int
+	Repo, Dir string
+	About     domain.Ref
+	Step      int
 }
 
 // branchesPlace is that repo, and the folder whose last commit it starts at.
 type branchesPlace struct {
-	repo, name, path string
-	number, of       int
-	folder           string
-	ids, folders     map[string]string // the worktree of a branch
-	problem          string
+	Repo, Name, Path string
+	Number, Of       int
+	Folder           string
+	IDs, Folders     map[string]string // the worktree of a branch
+	Problem          string
 }
 
 type branchesWork struct {
-	repo string
-	who  map[string]string // by branch
+	Repo string
+	Who  map[string]string // by branch
 }
 
 // rangeFiles are the files of one range. It has no methods: branchesHost keeps it.
 type rangeFiles struct {
-	list    domain.FileList
-	problem string
-	at      time.Time
-	busy    bool
+	List    domain.FileList
+	Problem string
+	At      time.Time
+	Busy    bool
 }
 
 func (h *branchesHost) want(ask branchesAsk) {
@@ -115,11 +115,11 @@ func (h *branchesHost) here(epoch int64, now time.Time) (at branchesPlace, ask b
 	if !h.place.begin(epoch, h.asked, now) {
 		return h.at, branchesAsk{}, false
 	}
-	ask = branchesAsk{repo: h.at.repo, dir: h.at.folder}
+	ask = branchesAsk{Repo: h.at.Repo, Dir: h.at.Folder}
 	if h.asked {
-		if h.ask.step != 0 {
-			ask.step = h.ask.step
-		} else if h.ask != (branchesAsk{}) || h.at.repo == "" {
+		if h.ask.Step != 0 {
+			ask.Step = h.ask.Step
+		} else if h.ask != (branchesAsk{}) || h.at.Repo == "" {
 			ask = h.ask
 		}
 	}
@@ -134,10 +134,10 @@ func (h *branchesHost) workers(repo string, now time.Time) (who map[string]strin
 	if read, ok := h.work.take(); ok {
 		h.atWork = read
 	}
-	if h.atWork.repo == repo {
-		who = h.atWork.who
+	if h.atWork.Repo == repo {
+		who = h.atWork.Who
 	}
-	if h.atWork.repo == repo && now.Before(h.nextWork) || !h.work.begin(0, true, now) {
+	if h.atWork.Repo == repo && now.Before(h.nextWork) || !h.work.begin(0, true, now) {
 		return who, false
 	}
 	h.nextWork = now.Add(branchWorkEvery)
@@ -160,17 +160,17 @@ func (h *branchesHost) startFiles(source string, unsaved bool, now time.Time) bo
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	f := h.files[source]
-	if f != nil && (f.busy || !unsaved || now.Sub(f.at) < branchFilesFresh) || h.reading >= branchReadsAtOnce {
+	if f != nil && (f.Busy || !unsaved || now.Sub(f.At) < branchFilesFresh) || h.reading >= branchReadsAtOnce {
 		return false
 	}
 	if len(h.files) >= branchFilesKept {
-		maps.DeleteFunc(h.files, func(_ string, f *rangeFiles) bool { return !f.busy })
+		maps.DeleteFunc(h.files, func(_ string, f *rangeFiles) bool { return !f.Busy })
 	}
 	if f = h.files[source]; f == nil {
 		f = &rangeFiles{}
 		h.files[source] = f
 	}
-	f.busy = true
+	f.Busy = true
 	h.reading++
 	return true
 }
@@ -178,9 +178,9 @@ func (h *branchesHost) startFiles(source string, unsaved bool, now time.Time) bo
 func (h *branchesHost) finishFiles(source string, list domain.FileList, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	f := &rangeFiles{list: list, at: time.Now()}
+	f := &rangeFiles{List: list, At: time.Now()}
 	if err != nil {
-		f.problem = err.Error()
+		f.Problem = err.Error()
 	}
 	h.files[source] = f
 	h.reading--
@@ -191,12 +191,12 @@ func (h *branchesHost) filesOf(source string) (list domain.FileList, problem str
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	f := h.files[source]
-	if f == nil || f.at.IsZero() {
+	if f == nil || f.At.IsZero() {
 		return list, "", at, false
 	}
-	key := source + f.at.String()
+	key := source + f.At.String()
 	isNew, h.shown = key != h.shown, key
-	return f.list, f.problem, f.at, isNew
+	return f.List, f.Problem, f.At, isNew
 }
 
 // startDiff reports whether to read a diff: another one, or one of files that were read again.
@@ -223,10 +223,10 @@ func (a *App) openBranches(args map[string]any) dispatch.Result {
 	if !a.branchesInNavigation() {
 		return dispatch.Result{Message: "The Branches page is off (setting " + domain.BranchesPageSetting + ")"}
 	}
-	ask := branchesAsk{repo: domain.FormatValue(args["repoId"]), dir: domain.FormatValue(args["path"])}
+	ask := branchesAsk{Repo: domain.FormatValue(args["repoId"]), Dir: domain.FormatValue(args["path"])}
 	if ask == (branchesAsk{}) && !a.ui.onPage(pageBranches) {
 		if rec, ok := a.focusedRecord(); ok {
-			ask.about = rec.Ref()
+			ask.About = rec.Ref()
 		}
 	}
 	a.branches.want(ask)
@@ -239,7 +239,7 @@ func (a *App) stepRepo(step int) dispatch.Result {
 	if !a.ui.onPage(pageBranches) {
 		return a.openBranches(nil)
 	}
-	a.branches.want(branchesAsk{step: step})
+	a.branches.want(branchesAsk{Step: step})
 	return dispatch.Result{}
 }
 
@@ -272,26 +272,26 @@ func (a *App) feedBranches(now time.Time) {
 	})
 	at, ask, due := a.branches.here(a.store.Epoch(), now)
 	if due {
-		if ask.about.Kind == "pane" {
-			if pane, ok := a.recordFor(ask.about); ok {
-				ask.dir = pane.StringProp("cwd")
+		if ask.About.Kind == "pane" {
+			if pane, ok := a.recordFor(ask.About); ok {
+				ask.Dir = pane.StringProp("cwd")
 			}
 		}
 		a.inBackground(func(ctx context.Context) { a.branches.finishPlace(a.findBranches(ctx, ask)) })
 	}
 	show := page.ShowGraph{
-		RepoID: at.repo, Repo: at.name, Place: at.number, Repos: at.of, Folder: at.folder, Problem: at.problem,
+		RepoID: at.Repo, Repo: at.Name, Place: at.Number, Repos: at.Of, Folder: at.Folder, Problem: at.Problem,
 		Lines:       a.settingInt(domain.BranchesLinesSetting, domain.DefaultBranchLines),
 		NewestLeft:  a.ui.settingString(domain.BranchesDirectionSetting, domain.OldestLeft) == domain.NewestLeft,
 		Comparisons: domain.ParseComparisons(a.ui.settingString(domain.BranchesComparisonsSetting, "")),
-		Trees:       at.ids, Folders: at.folders,
+		Trees:       at.IDs, Folders: at.Folders,
 	}
-	if at.repo != "" {
+	if at.Repo != "" {
 		var err error
-		if show.Graph, err = graphs.Have(at.repo); err != nil {
+		if show.Graph, err = graphs.Have(at.Repo); err != nil {
 			show.Problem = err.Error()
 		}
-		who, look := a.branches.workers(at.repo, now)
+		who, look := a.branches.workers(at.Repo, now)
 		if show.AtWork = who; look {
 			a.inBackground(func(ctx context.Context) { a.branches.finishWorkers(a.whoIsOnBranches(ctx, at)) })
 		}
@@ -300,7 +300,7 @@ func (a *App) feedBranches(now time.Time) {
 	show.Graph = nil
 	as := fmt.Sprint(show)
 	show.Graph = graph
-	if (at.repo != "" || at.problem != "" || at.of == 0 && !due) && a.branches.news(as, graph) {
+	if (at.Repo != "" || at.Problem != "" || at.Of == 0 && !due) && a.branches.news(as, graph) {
 		a.tell(pageBranches, show)
 	}
 	a.feedBranchFiles(at, now)
@@ -311,7 +311,7 @@ func (a *App) feedBranches(now time.Time) {
 func (a *App) feedBranchFiles(at branchesPlace, now time.Time) {
 	f, _ := a.factsOf(pageBranches)
 	source := f.Extra["source"]
-	if source == "" || f.Extra["repo"] != at.repo {
+	if source == "" || f.Extra["repo"] != at.Repo {
 		return
 	}
 	for _, name := range append([]string{source}, strings.Split(f.Extra["near"], "\n")...) {
@@ -319,7 +319,7 @@ func (a *App) feedBranchFiles(at branchesPlace, now time.Time) {
 		if err != nil || !a.branches.startFiles(name, filepath.IsAbs(from.To), now) {
 			continue
 		}
-		from.Dir = at.path
+		from.Dir = at.Path
 		a.inBackground(func(ctx context.Context) {
 			list, err := gittrack.ListFiles(ctx, from)
 			list.Source = from
@@ -328,7 +328,7 @@ func (a *App) feedBranchFiles(at branchesPlace, now time.Time) {
 	}
 	list, problem, read, isNew := a.branches.filesOf(source)
 	if isNew {
-		list.Source.Dir = cmp.Or(f.Extra["folder"], at.path)
+		list.Source.Dir = cmp.Or(f.Extra["folder"], at.Path)
 		a.tell(pageBranches, page.ShowRange{Files: list, Problem: problem})
 	}
 	if diff, ok := a.branches.takeDiff(); ok {
@@ -347,7 +347,7 @@ func (a *App) feedBranchFiles(at branchesPlace, now time.Time) {
 	if !a.branches.startDiff(want, now) {
 		return
 	}
-	from.Dir = at.path
+	from.Dir = at.Path
 	a.inBackground(func(ctx context.Context) {
 		out := page.ShowDiff{}
 		if path == "" {
@@ -375,12 +375,12 @@ func (a *App) inBackground(read func(context.Context)) {
 func (a *App) findBranches(ctx context.Context, ask branchesAsk) (out branchesPlace) {
 	recs, err := coordination.Load(ctx, a.store, a.dispatcher.PaneOpen())
 	if err != nil {
-		return branchesPlace{problem: err.Error()}
+		return branchesPlace{Problem: err.Error()}
 	}
 	repos, err1 := a.store.List(ctx, domain.Query{Kind: "repo"})
 	trees, err2 := a.store.List(ctx, domain.Query{Kind: "worktree"})
 	if err := cmp.Or(err1, err2); err != nil {
-		return branchesPlace{problem: err.Error()}
+		return branchesPlace{Problem: err.Error()}
 	}
 	if len(repos) == 0 {
 		return out
@@ -397,18 +397,18 @@ func (a *App) findBranches(ctx context.Context, ask branchesAsk) (out branchesPl
 			return -1
 		}
 		repo, tree, _ := recs.Find(dir)
-		if out.folder = tree.StringProp("path"); out.folder == "" {
-			out.folder = repo.StringProp("path")
+		if out.Folder = tree.StringProp("path"); out.Folder == "" {
+			out.Folder = repo.StringProp("path")
 		}
 		return number(repo.ID)
 	}
-	at := number(ask.repo)
+	at := number(ask.Repo)
 	if at >= 0 {
-		if found := folder(ask.dir); found != at {
-			out.folder = ""
+		if found := folder(ask.Dir); found != at {
+			out.Folder = ""
 		}
-	} else if at = folder(ask.dir); at < 0 {
-		at = folder(a.folderOf(ctx, recs, ask.about))
+	} else if at = folder(ask.Dir); at < 0 {
+		at = folder(a.folderOf(ctx, recs, ask.About))
 	}
 	if at < 0 {
 		here, _ := os.Getwd()
@@ -418,17 +418,17 @@ func (a *App) findBranches(ctx context.Context, ask branchesAsk) (out branchesPl
 		at = number(trees[0].StringProp("repoId"))
 	}
 	at = max(0, at)
-	if ask.step != 0 {
-		at, out.folder = ((at+ask.step)%len(repos)+len(repos))%len(repos), ""
+	if ask.Step != 0 {
+		at, out.Folder = ((at+ask.Step)%len(repos)+len(repos))%len(repos), ""
 	}
 	repo := repos[at]
-	out.repo, out.name, out.path, out.number, out.of = repo.ID, repo.Title(), repo.StringProp("path"), at+1, len(repos)
-	out.folder = cmp.Or(out.folder, out.path)
-	out.ids, out.folders = map[string]string{}, map[string]string{}
+	out.Repo, out.Name, out.Path, out.Number, out.Of = repo.ID, repo.Title(), repo.StringProp("path"), at+1, len(repos)
+	out.Folder = cmp.Or(out.Folder, out.Path)
+	out.IDs, out.Folders = map[string]string{}, map[string]string{}
 	for _, wt := range trees {
 		branch, status := wt.StringProp("branch"), wt.StringProp("status")
-		if wt.StringProp("repoId") == repo.ID && branch != "" && status != "removed" && status != "pruned" && out.ids[branch] == "" {
-			out.ids[branch], out.folders[branch] = wt.ID, wt.StringProp("path")
+		if wt.StringProp("repoId") == repo.ID && branch != "" && status != "removed" && status != "pruned" && out.IDs[branch] == "" {
+			out.IDs[branch], out.Folders[branch] = wt.ID, wt.StringProp("path")
 		}
 	}
 	return out
@@ -448,15 +448,15 @@ func (a *App) folderOf(ctx context.Context, recs *coordination.Records, about do
 
 // whoIsOnBranches says who is at work in the worktrees of a repo, by branch.
 func (a *App) whoIsOnBranches(ctx context.Context, at branchesPlace) branchesWork {
-	out := branchesWork{repo: at.repo, who: map[string]string{}}
+	out := branchesWork{Repo: at.Repo, Who: map[string]string{}}
 	recs, err := coordination.Load(ctx, a.store, a.dispatcher.PaneOpen())
 	if err != nil {
 		return out
 	}
-	who, _ := recs.AtWork(ctx, a.dispatcher.Whereabouts(), slices.Collect(maps.Values(at.ids))...)
-	for branch, id := range at.ids {
+	who, _ := recs.AtWork(ctx, a.dispatcher.Whereabouts(), slices.Collect(maps.Values(at.IDs))...)
+	for branch, id := range at.IDs {
 		if text := who[id]; text != "" {
-			out.who[branch] = text
+			out.Who[branch] = text
 		}
 	}
 	return out

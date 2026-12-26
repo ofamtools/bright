@@ -242,12 +242,16 @@ func DiffAll(ctx context.Context, from domain.FileSource) (domain.FileDiff, erro
 	if err != nil {
 		return all, err
 	}
+	return t.all(ctx, all)
+}
+
+func (t twoTrees) all(ctx context.Context, all domain.FileDiff) (domain.FileDiff, error) {
 	out, cut, err := t.g.read(ctx, diffBytesRead, append([]string{"-c", "core.quotePath=false"}, t.diffArgs("-U3")...)...)
 	if err != nil {
 		return all, err
 	}
 	for part := range strings.SplitSeq("\n"+string(out), "\ndiff --git ") {
-		if part == "" {
+		if strings.TrimSpace(part) == "" {
 			continue
 		}
 		one := domain.FileDiff{}

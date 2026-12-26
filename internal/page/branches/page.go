@@ -72,7 +72,7 @@ func Spec() page.Spec {
 }
 
 // wanted is a diff: of one file, or of all of a source when there is no path.
-type wanted struct{ source, path, label string }
+type wanted struct{ Source, Path, Label string }
 
 // Page keeps where you are in each repo that you looked at, and what the two lists show. It asks
 // git nothing: Facts say what it wants to have, and the shell hands it over.
@@ -131,7 +131,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	yes(p.waiting, "waiting")
 	yes(p.walk.Locked(), "locked")
 	f.Extra["repo"], f.Extra["source"], f.Extra["near"] = p.in.RepoID, p.source, strings.Join(p.near, "\n")
-	f.Extra["diffSource"], f.Extra["diffPath"] = p.open.source, p.open.path
+	f.Extra["diffSource"], f.Extra["diffPath"] = p.open.Source, p.open.Path
 	line := p.walk.Line()
 	var names []string
 	for _, l := range p.walk.Lines().Shown {
@@ -182,8 +182,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 		return nil
 	case page.ShowDiff:
-		if in.Diff.Source.Name() == p.open.source && in.Diff.Path == p.open.path {
-			in.Diff.Path = p.open.label
+		if in.Diff.Source.Name() == p.open.Source && in.Diff.Path == p.open.Path {
+			in.Diff.Path = p.open.Label
 			p.diff.Show(in.Diff, in.Err)
 		}
 		return nil
@@ -426,13 +426,13 @@ func (p *Page) openDiff() {
 	if p.onFiles {
 		if r, ok := p.fileRows.Current(p.rows()); ok && !p.reading() {
 			f, _ := r.File()
-			p.open = wanted{source: p.source, path: f.Path, label: f.Path}
+			p.open = wanted{Source: p.source, Path: f.Path, Label: f.Path}
 		}
 		return
 	}
 	if commits := p.selection.Range.Commits; len(commits) > 0 {
 		c := p.walk.Commit(commits[p.commits.At(len(commits))])
-		p.open = wanted{source: p.walk.SourceOf(commits[p.commits.At(len(commits))]), label: strings.TrimSpace(c.Short() + " " + domain.OthersText(c.Subject))}
+		p.open = wanted{Source: p.walk.SourceOf(commits[p.commits.At(len(commits))]), Label: strings.TrimSpace(c.Short() + " " + domain.OthersText(c.Subject))}
 	}
 }
 
