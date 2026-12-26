@@ -16,34 +16,41 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 @media(max-width:720px){.v{grid-template-columns:1fr}}
 </style></head><body>
 <h1>Your own order of the pages</h1>
-<p class="lead">Every page can stand where you want it: move it, hide it, put it in a group with a name. Until you move something, the list is exactly today's.</p>
+<p class="lead">Every page can stand where you want it: move it, hide it, put it in a group with a name. Until you move something, the list is exactly today's, and so are the numbers.</p>
 <div class="v">
 <div><b>Move</b><kbd>g \</kbd> into the list, then <kbd>J</kbd> down and <kbd>K</kbd> up. You see it at once. <kbd>u</kbd> takes it back.</div>
-<div><b>Hide</b><kbd>-</kbd> hides, <kbd>+</kbd> shows what is hidden. The keys of a hidden page still open it.</div>
-<div><b>Numbers</b>I recommend that Tasks stays <kbd>g 4</kbd> wherever it stands. You decide.</div>
+<div><b>Hide</b><kbd>-</kbd> hides, <kbd>+</kbd> shows what is hidden. A hidden page still opens by its own key and by search.</div>
+<div><b>Numbers</b>What you see is what you press: the row that shows 4 opens with <kbd>g 4</kbd>.</div>
 </div>
-<nav><a href="#decide">You decide</a><a href="#move">Moving</a><a href="#groups">Groups</a><a href="#hide">Hiding</a><a href="#numbers">Numbers</a><a href="#new">New pages</a><a href="#data">The data</a><a href="#agents">Agents</a><a href="#keys">Free keys</a><a href="#settings">Settings</a><a href="#steps">Steps</a></nav>
+<nav><a href="#decide">Decided</a><a href="#move">Moving</a><a href="#groups">Groups</a><a href="#hide">Hiding</a><a href="#numbers">Numbers</a><a href="#fixed">Fixed numbers</a><a href="#calls">Calls with a number</a><a href="#new">New pages</a><a href="#data">The data</a><a href="#agents">Agents</a><a href="#keys">Free keys</a><a href="#settings">Settings</a><a href="#steps">Steps</a></nav>
 
-<h2 id="decide">You decide</h2>
-<div class="scroll"><table>
-<tr><th>Question</th><th>I recommend</th><th>The other way</th></tr>
-<tr><td>1. Numbers</td><td>The number belongs to the page. <kbd>g 4</kbd> stays Tasks. No key changes.</td><td>The number belongs to the place. <kbd>g 1</kbd> is always the top row. The keys <kbd>g 1</kbd> to <kbd>g 9</kbd> and <kbd>alt+1</kbd> to <kbd>alt+9</kbd> change with each move.</td></tr>
-<tr><td>2. Side and top</td><td>One order for both. After your first change, Today and Work also stand in the top line.</td><td>Two orders, one for each place. Each move then has to be made twice.</td></tr>
-<tr><td>3. <kbd>u</kbd> in the list</td><td>Takes back your last change of the list first, even if an agent saved something after it.</td><td>As today: takes back the last change of anything, which can be one of an agent.</td></tr>
-<tr><td>4. The heads of groups</td><td><kbd>j</kbd> and <kbd>k</kbd> stop on every head, so that a group can be moved and named. This is the only thing that changes before you move anything.</td><td>As today: they stop only on the head of a closed group. To move a group you close it first.</td></tr>
-</table></div>
-<p>The building can start without the answers. Everything is made the recommended way, and that changes no key.</p>
-
+<h2 id="decide">What is decided</h2>
+<ul>
+<li>The number belongs to the place, like motions. That is way B in the <a href="#numbers">picture</a>, and the default. Way A stays as a value of the setting.</li>
+<li><kbd>j</kbd> and <kbd>k</kbd> stop on the head of every group, open or closed. So a group can be moved and named. Today they stop only on closed ones.</li>
+<li>In the list, <kbd>u</kbd> takes back your own last change of the list first, also when an agent saved something after it. Everywhere else <kbd>u</kbd> stays as it is.</li>
+<li>The side list and the top line have one order. After your first change, Today and Work also stand in the top line.</li>
+</ul>
 <h2 id="move">Moving a page</h2>
 <img src="../../../handoff/designs/page-order-pictures/1-moving.png" alt="The list has the keys. Work was moved from the end of the list to the row under Feed.">
 <ul>
 <li>Each <kbd>J</kbd> or <kbd>K</kbd> moves the row by one line on the screen. <kbd>3J</kbd> moves it by three.</li>
 <li>The cursor stays on the row. The page beside the list does not change.</li>
+<li>The numbers change with each step. The bottom line says the new one: "now g 3".</li>
 <li>Past the head of a group, the row is in that group. A closed group is passed in one step.</li>
-<li>On the head of a group, the whole group moves past the next one.</li>
+<li><kbd>j</kbd> and <kbd>k</kbd> stop on every head. There, <kbd>J</kbd> and <kbd>K</kbd> move the whole group past the next one.</li>
 <li>Agents takes its tasks along. A task alone cannot be moved: tasks are sorted by what they do.</li>
 <li>At the end of the list nothing happens, and the bottom line says so.</li>
-<li>All presses in a row are one change. It is saved after 0.6 seconds without a press, or when you leave the list. One <kbd>u</kbd> takes back all of it.</li>
+<li>All presses in a row are one change. It is saved after 0.6 seconds without a press, or when you leave the list. So one <kbd>u</kbd> takes back all of it.</li>
+</ul>
+<h3>Taking back</h3>
+<ul>
+<li><kbd>u</kbd> in the list, or in the top line while it has the keys, takes back your last change of the list: a move, a group, a name, hiding, or going back to Bright's own order.</li>
+<li>Press it again for the change before that. Closing a window does not end this.</li>
+<li>When none of yours is left, <kbd>u</kbd> does what it does today: it takes back the last change of anything.</li>
+<li>Yours is what you did with keys or the mouse. What came by the command line or from an agent is not.</li>
+<li>Only your change goes back. If you moved Work and an agent then moved Data, Data stays where the agent put it.</li>
+<li>The bottom line says what happened: "Work is back under Today".</li>
 </ul>
 <h3>With the tabs at the top</h3>
 <ul>
@@ -81,7 +88,7 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 <tr><td>The last row</td><td>Says "2 hidden" when you have hidden something, in amber with a count when something waits there. A click opens the same list.</td></tr>
 </table></div>
 <ul>
-<li>Hidden pages still open by <kbd>g 4</kbd>, by their own key, by search (<kbd>g j</kbd>) and by a link. The name then stands in the top row, as for every page without a tab today.</li>
+<li>A hidden page has no number. It opens by its own key, by search (<kbd>g j</kbd>), from the <kbd>+</kbd> list and by a link. Its name then stands in the top row, as for every page without a tab today.</li>
 <li><kbd>[</kbd> and <kbd>]</kbd> go through the pages in your order, without the hidden ones.</li>
 <li>The last row of the <kbd>+</kbd> list is "Back to Bright's own order". It names what will change, and <kbd>u</kbd> takes it back. Pins stay.</li>
 <li>All pages can be hidden. The row "hidden" and <kbd>+</kbd> are always there.</li>
@@ -89,23 +96,79 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 
 <h2 id="numbers">The numbers</h2>
 <img src="../../../handoff/designs/page-order-pictures/3-numbers.png" alt="The same rearranged list twice: numbers that belong to the page, and numbers that belong to the place.">
-<p><b class="g">I recommend A: the number belongs to the page.</b></p>
+<p><b class="g">You chose B: the number belongs to the place.</b> The word "recommended" in the picture is from before that.</p>
 <ul>
-<li>You press <kbd>g 4</kbd> without looking. That only works when it never changes.</li>
-<li>An agent may move a page for you. In B that changes your keys while you type.</li>
-<li>In your data 26 texts about releases name a key such as <kbd>g 4</kbd>. Help and status texts do too. In A they stay true.</li>
-<li>Agents press keys with <code>app send</code>. In B, <kbd>g 4</kbd> takes them to another page.</li>
+<li>The first nine pages in the list have 1 to 9, counted from the top.</li>
+<li>Heads, lines and the tasks under Agents do not count.</li>
+<li>A page in a closed group, a hidden page and the tenth page have no number. They open by their own key, by search or from the list.</li>
+<li>A page that only scrolled out of sight keeps its number.</li>
+<li>The number stands where the mark of the page was. If the page is new too, its name is gold and ● stands at the right.</li>
+<li>A page without a number shows its mark. A main page has none, so it shows <code>·</code>.</li>
 </ul>
-<p><b class="o">What A costs:</b> the numbers in the list are not in a row, and Work has no number.</p>
+<h3>The same number everywhere, at once</h3>
 <ul>
-<li>For that, the nine keys are already records that you can change: <code>bind.page.g9</code> can open Work. The list then shows 9 beside Work. Today the shown number is fixed in the code; step 2 reads it from the key.</li>
-<li>B is a value of a setting, so you can try it with your own fingers: <code>ui.page_numbers = place</code>. Tasks, heads and hidden pages do not count. Texts that Bright writes itself then name the right number; old release texts cannot.</li>
+<li>The numbers are worked out once for each frame, from the order and the closed groups. The list, the narrow list and the top line all take them from there.</li>
+<li>With the list hidden in a small window the numbers are the same as in the open list.</li>
+<li><kbd>g N</kbd> and <kbd>alt+N</kbd> open the page that shows N in the last frame.</li>
+<li>After <kbd>g</kbd> the list waits until the next key. So a change by an agent never comes between <kbd>g</kbd> and <kbd>4</kbd>.</li>
+<li>When no page has that number, the bottom line says "no page has the number 7", and nothing opens.</li>
+<li>If you gave <kbd>g 9</kbd> to something else, the ninth page shows its mark and not a 9.</li>
 </ul>
+<h3>Until you move something</h3>
+<ul>
+<li>All nine open what they open today: Focus, Feed, Agents, Tasks, Pipelines, Data, Config, Decisions, Prototypes. A test holds that for <kbd>g</kbd> and <kbd>alt</kbd>.</li>
+<li>Closing a group changes no number there: the first nine stand above all groups.</li>
+</ul>
+<h3>One thing to know</h3>
+<p>If you put "New from agents" among the first nine, a new page there moves the numbers below it. Close that group or put it lower, and they stay.</p>
+
+<h2 id="fixed">Where a fixed number stands today</h2>
+<p>All of these will take the number from the order. One function gives the way to a page: "g 4", or its own key, or "g j Tasks" when it has neither.</p>
+<div class="scroll"><table>
+<tr><th>Where</th><th>Today</th><th>Then</th></tr>
+<tr><td>Help and hints</td><td>18 bindings with the label "page 1" to "page 9"<br><code>catalog/bindings.go</code></td><td>the name of the page that has the number now</td></tr>
+<tr><td>Search <kbd>g j</kbd></td><td>"[4] Tasks", "Workspace page (g 4)"<br><code>app/pickers.go</code></td><td>number from the order; the pages in your order</td></tr>
+<tr><td>Top line</td><td>"[4] Tasks", or only 4<br><code>app/pages_prototypes.go</code>, <code>top_bar.go</code></td><td>number from the order, or the mark</td></tr>
+<tr><td>Side list</td><td><code>Key</code> in <code>domain/page_list.go</code></td><td>number from the order</td></tr>
+<tr><td>Status texts</td><td>"(g 5 Pipelines)", and "(g 3 Agents)" twice<br><code>app/app_actions.go</code>, <code>app_launch.go</code></td><td>the function</td></tr>
+<tr><td>An error</td><td>"open the Prototypes page first (g 9)"<br><code>app/pages_prototypes.go</code></td><td>the function</td></tr>
+<tr><td>Focus</td><td>"QUICK JUMP (g1..g8"<br><code>page/focus/draw.go</code></td><td>"g 1 to g 9: the numbers in the list"</td></tr>
+<tr><td>Activity, when it is off</td><td>"switch pages with g1..g8"<br><code>page/activity/draw.go</code></td><td>the same words</td></tr>
+<tr><td>Text of a setting</td><td>"Page 5 lists the runs"<br><code>store/seed_pipelines_page.go</code></td><td>"The page Pipelines lists the runs"</td></tr>
+<tr><td>What's new</td><td>40 places: 5 keys to try and 35 texts<br><code>buildinfo/changelog.json</code></td><td>see below</td></tr>
+<tr><td>Send keys</td><td>the example <code>g 3</code>, in the dialog and in the help for agents<br><code>app/app_actions.go</code>, <code>catalog/builtins.go</code></td><td>the example <code>j j enter</code></td></tr>
+<tr><td>README</td><td>"g 1 to g 7" with seven names</td><td>"the first nine pages of the list"</td></tr>
+</table></div>
+<ul>
+<li>I found no separate welcome page in the code. Focus and What's new are what comes nearest, and both are in the table.</li>
+<li><b>Old release notes:</b> up to this release, 4 always meant Tasks. So What's new can put in the right number when it draws <code>g 4</code> or <code>[4] Tasks</code>. The stored text does not change.</li>
+<li><b>New release notes</b> name the page: <code>{page:tasks}</code>. A check refuses <code>g 1</code> to <code>g 9</code> in them.</li>
+<li>"Try it" in What's new already opens pages by name. Its steps with a number follow the page, not the number.</li>
+<li>Pages and messages that agents wrote stay as they are. Bright does not change the words of others.</li>
+</ul>
+
+<h2 id="calls">Agents and pipelines name the page</h2>
+<div class="scroll"><table>
+<tr><th>Who</th><th>Found</th><th>Change</th></tr>
+<tr><td><code>ui.page.goto</code></td><td>Takes the ID already, such as <code>tasks</code>. Not a title ("Work") and not an agent's page.</td><td>Takes a title and <code>page:roadmap</code> too. With an unknown name it lists the names.</td></tr>
+<tr><td>Calls inside Bright</td><td>Search and What's new call it with a name. Only the 18 bindings give a number.</td><td>The bindings say <code>place: 4</code>.</td></tr>
+<tr><td>Pipelines, hooks, saved commands</td><td>In your data I found none that goes to a page by number or sends <code>g N</code>.</td><td>Nothing.</td></tr>
+<tr><td>The help for agents</td><td>Shows <code>g 3</code> as keys to send.</td><td>Says: to open a page, name it. Do not send its number.</td></tr>
+<tr><td><code>page.tabs</code></td><td>Gives <code>key</code>, the fixed number.</td><td>Gives the number of now, and the ID to use.</td></tr>
+</table></div>
+<h3>An old call with a number</h3>
+<div class="scroll"><table>
+<tr><th>Call</th><th>Means</th><th>Why</th></tr>
+<tr><td><code>ui.page.goto page=4</code></td><td>Tasks, always. The answer says "Opened Tasks. Use the name tasks."</td><td>Who writes 4 learned it when 4 was Tasks, and does not see your screen. The row that is fourth now would be a guess.</td></tr>
+<tr><td><code>app send "g 4"</code></td><td>The page that shows 4 now.</td><td>These are keys. They do what they do under your fingers. The answer names the page that has 4 now, so that a wrong one is noticed.</td></tr>
+<tr><td>A binding you made with <code>page: 4</code></td><td>Tasks, as when you made it.</td><td>It is the same call as the first one.</td></tr>
+</table></div>
+<p>When you say "open page 4" to an agent, you mean the screen. <code>page.tabs</code> tells it which page that is, and the help for agents says to look there first.</p>
 
 <h2 id="new">Pages that come later</h2>
 <div class="scroll"><table>
 <tr><th>Page</th><th>Where it goes</th></tr>
-<tr><td>From a release</td><td>Below the page that stands before it in Bright's own order. If that one is hidden or in a group you made, it goes to the end of the rows above the first group. It has the gold sign ● until you open it.</td></tr>
+<tr><td>From a release</td><td>Below the page that stands before it in Bright's own order. If that one is hidden or in a group you made, it goes to the end of the rows above the first group. If that would give it one of the numbers 1 to 9, it goes to the end of the list, so that a release does not move your numbers. It has the gold sign ● until you open it.</td></tr>
 <tr><td>From an agent</td><td>Into "New from agents", wherever you put that group.</td></tr>
 <tr><td>You pin a page</td><td>Into "Pinned", wherever that is, or back to a place it had.</td></tr>
 <tr><td>You move a new or pinned page out of its group</td><td>It keeps that place, and a new one is pinned with it.</td></tr>
@@ -138,7 +201,8 @@ config
 <ul>
 <li>One function in <code>internal/domain</code> puts the rows in this order. The side list, the top line, <kbd>[</kbd> <kbd>]</kbd> and <code>page.tabs</code> all use it.</li>
 <li>A change is an operation ("Work after Feed") on the newest text, not a copy of the whole list. So you and an agent can both move something and nothing is lost.</li>
-<li>It is saved as a normal change: in the history, with undo.</li>
+<li>It is saved as a normal change: in the history, with undo. The change also says what was done and by whom, you or an agent. Today the history does not say that, and <kbd>u</kbd> in the list needs it.</li>
+<li>Taking back is the opposite operation on the newest text ("Work after Today"), not the old text again. If that neighbour is gone, the page goes to the nearest one that is left.</li>
 <li>A line that Bright does not know stays in the text and is not shown. The setting says which one it is.</li>
 <li><code>ui.pinned_pages</code> stays as it is and still says what is pinned.</li>
 </ul>
@@ -155,7 +219,7 @@ config
 <tr><td><code>page.group</code></td><td>a name and the pages in it; without a name a line. <code>rename</code> gives a group another name</td></tr>
 <tr><td><code>page.ungroup</code></td><td>a group; its pages stay</td></tr>
 <tr><td><code>page.order</code></td><td>nothing: gives the text. <code>set</code> writes all of it, <code>reset</code> goes back to Bright's own order</td></tr>
-<tr><td><code>page.tabs</code></td><td>as today, and new: the place, the group and the hidden pages</td></tr>
+<tr><td><code>page.tabs</code></td><td>as today, and new: the number, the group and the hidden pages</td></tr>
 </table></div>
 <ul>
 <li>A page can be named by its title or its ID. If two have the same title, the answer lists both and changes nothing.</li>
@@ -179,7 +243,7 @@ config
 </table></div>
 <ul>
 <li>Pages such as Pipelines and Agents use <kbd>J</kbd> <kbd>K</kbd> themselves. They keep them: the new keys work only while the list has the keys.</li>
-<li><kbd>p</kbd>, <kbd>x</kbd>, <kbd>space</kbd>, <kbd>enter</kbd> and all <kbd>g</kbd> keys stay as they are.</li>
+<li><kbd>p</kbd>, <kbd>x</kbd>, <kbd>space</kbd>, <kbd>enter</kbd> and the other <kbd>g</kbd> keys stay as they are. <kbd>g 1</kbd> to <kbd>g 9</kbd> follow the place.</li>
 <li><kbd>R</kbd> is not used for "rename": on a task it moves things to today.</li>
 <li>The hints below the list get two more rows. In a low window only the first two rows are shown.</li>
 </ul>
@@ -188,7 +252,7 @@ config
 <div class="scroll"><table>
 <tr><th>Setting</th><th>At first</th><th>What it does</th></tr>
 <tr><td><code>ui.page_order</code></td><td>empty</td><td>The order. Empty is Bright's own.</td></tr>
-<tr><td><code>ui.page_numbers</code></td><td><code>page</code></td><td><code>place</code>: the number is that of the row.</td></tr>
+<tr><td><code>ui.page_numbers</code></td><td><code>place</code></td><td>The number is that of the row. <code>page</code>: Tasks is always 4, wherever it stands.</td></tr>
 <tr><td><code>ui.page_groups_closed</code></td><td>empty</td><td>Which groups are closed. Not in the history, so <kbd>u</kbd> does not open groups.</td></tr>
 </table></div>
 <p>The mouse follows <code>ui.mouse</code>, as today.</p>
@@ -198,20 +262,23 @@ config
 <div class="scroll"><table>
 <tr><th>Step</th><th>What</th><th>Where</th></tr>
 <tr><td>1. The order</td><td>Read and write the text, put rows in order, place new pages, the operations. The rule that names Today, Work, Pull requests and うるさい one by one becomes a field of the page.</td><td>new <code>internal/domain/page_order.go</code>, <code>page_list.go</code></td></tr>
-<tr><td>2. Both places draw it</td><td>Side list, top line, <kbd>[</kbd> <kbd>]</kbd>. The top line no longer counts on the first nine being the main pages. The number comes from the key.</td><td><code>side_tabs*.go</code>, <code>page_pins.go</code>, <code>top_bar.go</code></td></tr>
-<tr><td>3. Actions</td><td>The actions for agents and the command line, <code>page.tabs</code>, the settings, the help texts.</td><td><code>catalog/side_tab_actions.go</code>, <code>dispatch/page_tabs.go</code></td></tr>
-<tr><td>4. Keys</td><td><kbd>J</kbd> <kbd>K</kbd> <kbd>N</kbd> <kbd>-</kbd> <kbd>+</kbd> <kbd>e</kbd>, one change for presses in a row, <kbd>u</kbd>, hints, the list of hidden pages (the picker of <kbd>g e</kbd>, used again).</td><td><code>app/side_tabs.go</code>, <code>page_pins.go</code></td></tr>
+<tr><td>2. Both places draw it</td><td>Side list, top line, <kbd>[</kbd> <kbd>]</kbd>. The top line no longer counts on the first nine being the main pages. The numbers of the place in all of them, and for <kbd>g N</kbd> and <kbd>alt+N</kbd>.</td><td><code>side_tabs*.go</code>, <code>page_pins.go</code>, <code>top_bar.go</code></td></tr>
+<tr><td>3. Actions</td><td>The actions for agents and the command line, <code>page.tabs</code>, names in <code>ui.page.goto</code>, the settings, the help texts, and all fixed numbers of the table above. It goes out in one release with step 2, so that no text is wrong in between.</td><td><code>catalog/side_tab_actions.go</code>, <code>dispatch/page_tabs.go</code></td></tr>
+<tr><td>4. Keys</td><td><kbd>J</kbd> <kbd>K</kbd> <kbd>N</kbd> <kbd>-</kbd> <kbd>+</kbd> <kbd>e</kbd>, stops on heads, <kbd>u</kbd>, one change for presses in a row, hints, the list of hidden pages (the picker of <kbd>g e</kbd>, used again).</td><td><code>app/side_tabs.go</code>, <code>page_pins.go</code></td></tr>
 <tr><td>5. The top line</td><td>Keys in it.</td><td><code>app/top_bar.go</code></td></tr>
 <tr><td>6. The mouse</td><td>Drag, and open on letting go.</td><td><code>app/mouse.go</code></td></tr>
-<tr><td>7. Numbers of the place</td><td>Only the setting. Can be left out if you choose A for good.</td><td><code>app/app_dispatch.go</code></td></tr>
 </table></div>
 <p>Steps 1 to 4 are useful alone. Each step can be released.</p>
 <h3>Few tests, for what must not break</h3>
 <ul>
+<li>With an empty order, <kbd>g 1</kbd> to <kbd>g 9</kbd> and <kbd>alt+1</kbd> to <kbd>alt+9</kbd> open the nine pages of today.</li>
+<li>After a move and after closing a group, each number on the screen opens the page beside it: in the list, the narrow list and the top line.</li>
+<li>No text in the code has a fixed number of a page.</li>
 <li>With an empty order, the rows of the side list and of the top line are the same as before.</li>
 <li>Every page is always in the list or in the list of hidden pages, for any text in the setting.</li>
 <li>A new built-in page changes no other row.</li>
-<li>Five <kbd>J</kbd> and one <kbd>u</kbd> give the list from before, also when an agent saved something between.</li>
+<li>Five <kbd>J</kbd> and one <kbd>u</kbd> give the list from before. The same when an agent moved another page in between, and that page stays where it is.</li>
+<li>With no change of yours left, <kbd>u</kbd> in the list does what it does on a page.</li>
 <li>A row with a wide title such as うるさい moves without breaking the edge.</li>
 </ul>
 </body></html>
