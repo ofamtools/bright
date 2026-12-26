@@ -67,7 +67,7 @@ func viewActions() []ActionSpec {
 			Description: "Open the page of the view that draws the record page or the card in front of you, to change what it shows. With a kind (and a shape): the view of that noun. Outside a window it lists the slots.",
 			Params: []ParamSpec{
 				{Name: "kind", Type: "ref", TargetKind: "noun", Description: "The noun whose view to open"},
-				{Name: "shape", Type: "string", Description: "Which of its views: show (the record page, the default), card, open, lanes, dots"},
+				{Name: "shape", Type: "string", Description: "Which of its views, such as card. Without it: show, the record page. view.list has the shapes of every noun"},
 				{Name: "view", Type: "ref", TargetKind: "view", Exact: true, Description: "This view, whatever is in front"},
 			},
 		},

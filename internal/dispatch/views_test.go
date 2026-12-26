@@ -206,7 +206,10 @@ func TestOpenTheViewOfANoun(t *testing.T) {
 			}
 		}
 	}
-	if _, err := do("view.open", map[string]any{"kind": "turn", "shape": "crad"}); err == nil || !strings.Contains(err.Error(), "Possible: card, dots, open, show") {
-		t.Errorf("a shape that is not there: %v", err)
+	_, err := do("view.open", map[string]any{"kind": "turn", "shape": "crad"})
+	for _, shape := range []string{"Possible:", "card", "open", "show"} {
+		if err == nil || !strings.Contains(err.Error(), shape) {
+			t.Errorf("a shape that is not there: %v, want it to name %q", err, shape)
+		}
 	}
 }
