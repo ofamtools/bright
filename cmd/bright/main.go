@@ -106,14 +106,17 @@ func run(args []string) error {
 		return runTurnsCommand(ctx, dbPath, rest[1:])
 	}
 
-	st, err := store.Open(dbPath)
+	open, seed := opener(rest)
+	st, err := open(dbPath)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 
-	if err := store.SeedDefaults(ctx, st); err != nil {
-		return err
+	if seed {
+		if err := store.SeedDefaults(ctx, st); err != nil {
+			return err
+		}
 	}
 	if len(rest) > 0 && rest[0] == "prime" {
 		fmt.Print(setup.FormatPrimeFor(ctx, st, os.Getenv("BRIGHT_PANE_ID"), os.Getenv("BRIGHT_TASK_ID"), os.Getenv("BRIGHT_PROJECT_ID")))
@@ -199,7 +202,7 @@ func run(args []string) error {
 	// and `bright pipeline ...` control live panes and runs across processes!
 	var m mux.Backend
 	var pipe pipeline.Runner
-	if !demo && !local {
+	if !demo && !local && seed {
 		if dc, derr := daemon.Dial(sockPath); derr == nil {
 			defer dc.Detach()
 			m = dc
