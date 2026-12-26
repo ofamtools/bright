@@ -22,10 +22,10 @@ type savedKeys struct {
 	fixed   bool   // g 1 to g 9 go to fixed pages, as they did before v0.3.119
 }
 
-// version is read again when a daemon has saved more changes. That is only once for each
-// release, and the keys are read very often.
-func (k *savedKeys) version(changes int, read func() (string, error)) string {
-	if k.by == "" || k.changes != changes {
+// version is quick to read when the daemon has noted it. In older data it is read again only when
+// a daemon has saved more changes: that is once for each release, and the keys are read very often.
+func (k *savedKeys) version(changes int, noted bool, read func() (string, error)) string {
+	if noted || k.by == "" || k.changes != changes {
 		if by, err := read(); err == nil {
 			k.by, k.changes = by, changes
 		}
@@ -53,7 +53,7 @@ func (a *App) keysForThisVersion(ctx context.Context, saved []domain.Record) []d
 	if here == "" {
 		return saved
 	}
-	by := a.about.savedKeys().version(a.countRecords("change"), func() (string, error) { return a.store.SavedBy(ctx) })
+	by := a.about.savedKeys().version(a.countRecords("change"), a.countRecords("data_version") > 0, func() (string, error) { return a.store.SavedBy(ctx) })
 	older := by != "" && buildinfo.Newer(here, by)
 	a.about.savedKeys().setFixedPages(older && slices.ContainsFunc(saved, func(rec domain.Record) bool {
 		return rec.ID == "bind.page.g1" && bindingOf(rec).Action == "ui.page.goto"

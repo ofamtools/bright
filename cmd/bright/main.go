@@ -117,6 +117,8 @@ func run(args []string) error {
 			dc, notice = daemonForWindow(dbPath, sockPath)
 		} else if c, derr := daemon.Dial(sockPath); derr == nil {
 			dc = c
+		} else if errors.Is(derr, daemon.ErrNoAnswer) {
+			return derr // it can be at work on the data
 		}
 	}
 	if dc != nil && len(rest) > 0 {
@@ -253,11 +255,11 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 	}
 
 	switch sub {
-	case "check": // of a new binary, before an upgrade; it must not touch the database
+	case "check": // of a new binary, before an upgrade; it must not change the database
 		if len(args) != 3 || args[1] != "--handoff" {
 			return errors.New("usage: bright daemon check --handoff FILE")
 		}
-		return daemon.CheckHandoff(os.Stdout, args[2])
+		return daemon.CheckHandoff(os.Stdout, args[2], dbPath)
 
 	case "serve":
 		// Detached daemon host: SIGHUP does nothing, so closing parent terminals never kills panes.
@@ -269,7 +271,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		if abs, err := filepath.Abs(sockPath); err == nil {
 			_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
 		}
-		return daemon.Serve(sigCtx, openForDaemon(sigCtx, dbPath, sockPath), sockPath)
+		return daemon.Serve(sigCtx, daemonData{path: dbPath}, sockPath)
 
 	case "start":
 		dc, err := daemon.EnsureRunning(dbPath, sockPath)
@@ -285,6 +287,9 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 
 	case "status":
 		dc, err := daemon.Dial(sockPath)
+		if errors.Is(err, daemon.ErrNoAnswer) {
+			return err
+		}
 		if err != nil {
 			if jsonOut {
 				fmt.Println(`{"running":false}`)
@@ -302,6 +307,9 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 
 	case "stop":
 		dc, err := daemon.Dial(sockPath)
+		if errors.Is(err, daemon.ErrNoAnswer) {
+			return err
+		}
 		if err != nil {
 			fmt.Printf("bright daemon is not running (socket: %s)\n", sockPath)
 			return nil
@@ -374,6 +382,8 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		}
 		if restarted {
 			fmt.Printf("bright daemon upgraded in-place to %s (%s) · %d pane(s) preserved\n", st.Version, st.Commit, st.PaneCount)
+		} else if st.DataNotReady != "" {
+			fmt.Printf("bright daemon is %s already (%s), but its data are not\n", st.Version, st.Commit)
 		} else {
 			fmt.Printf("bright daemon already up to date (%s %s)\n", st.Version, st.Commit)
 		}
@@ -477,6 +487,9 @@ func printDaemonStatus(st daemon.Status, jsonOut bool) error {
 	fmt.Printf("bright daemon running · pid=%d · %s (%s) · uptime=%ds\n", st.PID, st.Version, st.Commit, st.UptimeSec)
 	fmt.Printf("  socket: %s\n", st.SocketPath)
 	fmt.Printf("  db:     %s\n", st.DBPath)
+	if st.DataNotReady != "" {
+		fmt.Printf("  data:   %s\n", st.DataNotReady)
+	}
 	left := ""
 	if st.LeftBehind > 0 {
 		left = fmt.Sprintf(" · left behind: %d", st.LeftBehind)

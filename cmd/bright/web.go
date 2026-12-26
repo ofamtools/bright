@@ -434,6 +434,9 @@ func runWebServePath(ctx context.Context, spec webCmdSpec, stdout io.Writer) err
 
 func runWebServeDashboard(ctx context.Context, dbPath, sockPath string, spec webCmdSpec, stdout io.Writer) error {
 	dc, derr := daemon.Dial(sockPath)
+	if errors.Is(derr, daemon.ErrNoAnswer) {
+		return derr
+	}
 	if derr == nil {
 		defer dc.Detach()
 	}

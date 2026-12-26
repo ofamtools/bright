@@ -2,41 +2,83 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"time"
-
-	"bright/internal/store"
 )
 
 // Serve runs the daemon until it is stopped or replaced. If the exec of an upgrade fails, this
 // process still has all panes and the program that is running, whatever is on the disk by now.
 // So it goes on itself, with a new Server around the same panes.
-func Serve(ctx context.Context, open func() (*store.Store, error), sockPath string) error {
-	st, err := open()
+func Serve(ctx context.Context, data Data, sockPath string) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	w, err := takenOver(sockPath)
 	if err != nil {
 		return err
 	}
-	srv := NewServer(st, sockPath)
+	var srv *Server
+	if w == nil {
+		if srv, err = firstServer(ctx, data, sockPath); err != nil {
+			return err
+		}
+	}
 	for {
+		if w != nil {
+			st, late := w.open(ctx, data, stop)
+			if st == nil {
+				w.end()
+				return nil
+			}
+			srv = w.server(st)
+			if late != "" {
+				srv.moveLater(data, late)
+			}
+		}
 		err := srv.Start(ctx)
-		_ = st.Close()
+		srv.closeStore()
 		if !srv.execFailed() {
 			return err
 		}
-		// The panes end with this process, so it does not give up.
-		for st, err = open(); err != nil; st, err = open() {
-			fmt.Fprintf(os.Stderr, "bright daemon: open the database again: %v\n", err)
-			select {
-			case <-ctx.Done():
-				return err
-			case <-time.After(time.Second):
-			}
-		}
-		srv = srv.goOn(st)
+		w = srv.goOn()
 	}
 }
+
+// firstServer is for a daemon without panes: it can give up. Beside another daemon it must not
+// touch the data.
+func firstServer(ctx context.Context, data Data, sockPath string) (*Server, error) {
+	if dc, err := Dial(sockPath); err == nil || errors.Is(err, ErrNoAnswer) {
+		if err == nil {
+			_ = dc.Detach()
+		}
+		return nil, fmt.Errorf("a bright daemon is already listening on %s", sockPath)
+	}
+	st, err := data.Open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := data.MoveOn(ctx, st); err != nil {
+		_ = st.Close()
+		return nil, err
+	}
+	return NewServer(st, sockPath), nil
+}
+
+// moveLater goes on with old data, and moves them on as soon as that works.
+func (s *Server) moveLater(data Data, why string) {
+	fmt.Fprintln(os.Stderr, "bright daemon:", why)
+	s.data.follow(why, func(ctx context.Context) string {
+		still := moveData(ctx, data, s.store)
+		if still == "" {
+			fmt.Fprintln(os.Stderr, "bright daemon: the saved data are moved on now")
+		}
+		return still
+	}, &s.work)
+}
+
+func (s *Server) closeStore() { _ = s.store.Close() }
 
 func (s *Server) execFailed() bool {
 	s.mu.RLock()
@@ -44,22 +86,24 @@ func (s *Server) execFailed() bool {
 	return s.failed != nil
 }
 
-// goOn makes the Server that follows this one after a failed exec. It has the same panes, and
-// the same socket, in which clients already wait.
-func (s *Server) goOn(st *store.Store) *Server {
-	next := newServer(st, s.sockPath, s.mux)
-	s.mu.Lock()
-	next.takeOver(s.generation, s.startedAt, s.listener, s.failed)
-	s.mu.Unlock()
-	s.mux.Resume()
-	return next
-}
-
-func (s *Server) takeOver(generation int, startedAt time.Time, ln net.Listener, reason error) {
+// goOn is what is left of this daemon after a failed exec: the same panes, and the same socket,
+// in which clients already wait.
+func (s *Server) goOn() *waiting {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.generation = generation + 1 // clients wait for the next one
+	s.mux.Resume()
+	return &waiting{sockPath: s.sockPath, mux: s.mux, listener: s.listener, generation: s.generation + 1, startedAt: s.startedAt, failed: s.failed}
+}
+
+// takeOver has this Server follow a daemon that waited. ready is called when it can answer.
+func (s *Server) takeOver(generation int, startedAt time.Time, ln net.Listener, reason error, ready func(serveConn)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.generation = generation // clients wait for the next one
 	s.startedAt = startedAt
 	s.listener = ln
-	s.notUpgraded = notUpgraded(reason)
+	s.ready = ready
+	if reason != nil {
+		s.notUpgraded = notUpgraded(reason)
+	}
 }

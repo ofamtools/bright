@@ -4,11 +4,9 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
@@ -54,20 +52,11 @@ func openAndMoveOn(ctx context.Context, path string) (*store.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := moveOn(ctx, st); err != nil {
+	if err := st.MoveOn(ctx); err != nil {
 		_ = st.Close()
 		return nil, err
 	}
 	return st, nil
-}
-
-// moveOn adds what this version brings. Data of a newer version stay as they are.
-func moveOn(ctx context.Context, st *store.Store) error {
-	saved, err := st.SavedBy(ctx)
-	if err != nil || buildinfo.NewerThanRunning(saved) {
-		return err
-	}
-	return store.SeedDefaults(ctx, st)
 }
 
 // keeps is whether the daemon has this database open, and not another one.
@@ -122,47 +111,19 @@ func lockMove(ctx context.Context, path string) (unlock func()) {
 	return func() { _ = f.Close() }
 }
 
-// openForDaemon is how the daemon opens the data. A daemon that took over panes never gives up:
-// they would end with it. One that is started beside another must not touch the data.
-func openForDaemon(ctx context.Context, path, sockPath string) func() (*store.Store, error) {
-	tookOver := strings.TrimSpace(os.Getenv(daemon.EnvDaemonHandoff)) != ""
-	first := true
-	return func() (*store.Store, error) {
-		if first && !tookOver {
-			if dc, err := daemon.Dial(sockPath); err == nil {
-				_ = dc.Detach()
-				return nil, fmt.Errorf("a bright daemon is already listening on %s", sockPath)
-			}
-		}
-		first = false
-		for {
-			unlock := lockMove(ctx, path)
-			st, err := store.Open(path)
-			if err == nil {
-				err = moveOn(ctx, st)
-				if err != nil && tookOver {
-					fmt.Fprintf(os.Stderr, "bright daemon: the saved data stay as they were: %v\n", err)
-					err = nil
-				}
-				if err != nil {
-					_ = st.Close()
-				}
-			}
-			unlock()
-			if err == nil {
-				return st, nil
-			}
-			if !tookOver {
-				return nil, err
-			}
-			fmt.Fprintf(os.Stderr, "bright daemon: open the database for the panes that it took over: %v\n", err)
-			select {
-			case <-ctx.Done():
-				return nil, err
-			case <-time.After(time.Second):
-			}
-		}
-	}
+// daemonData is how the daemon opens the saved data and moves them on.
+type daemonData struct{ path string }
+
+func (d daemonData) Path() string { return d.path }
+
+func (d daemonData) Open(ctx context.Context) (*store.Store, error) {
+	defer lockMove(ctx, d.path)()
+	return store.Open(d.path)
+}
+
+func (d daemonData) MoveOn(ctx context.Context, st *store.Store) error {
+	defer lockMove(ctx, d.path)()
+	return st.MoveOn(ctx)
 }
 
 // daemonForWindow gives the daemon that runs, or starts one. An older one goes on: it can be in
@@ -175,6 +136,9 @@ func daemonForWindow(dbPath, sockPath string) (dc *daemon.Client, notice string)
 	}
 	here := buildinfo.Current()
 	st, err := dc.Status()
+	if st.DataNotReady != "" {
+		return dc, st.DataNotReady
+	}
 	if err != nil || here.Release() == "" || !buildinfo.IsOlderVersion(st.Version, st.Commit, here.Version, here.Commit) {
 		return dc, ""
 	}

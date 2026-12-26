@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"bright/internal/buildinfo"
+	"bright/internal/store"
 	"bright/internal/vt"
 )
 
@@ -23,6 +24,8 @@ const (
 	handoffFormat = 1
 	// checkWithin is long, because macOS looks at a new program before its first start.
 	checkWithin = 5 * time.Second
+	// readWithin is shorter, so that the owner reads what is wrong with the data.
+	readWithin = 3 * time.Second
 )
 
 // handoffCheck is what a binary says about a handoff that it could take over.
@@ -33,14 +36,19 @@ type handoffCheck struct {
 }
 
 // CheckHandoff reads a handoff as a new daemon would, but takes nothing over and leaves the
-// file. An upgrade asks the new binary for this first: `bright daemon check --handoff FILE`.
-func CheckHandoff(w io.Writer, path string) error {
+// file. An upgrade asks the new binary for this first: `bright daemon check --handoff FILE`. It
+// also reads the data, and changes nothing there. An older daemon does not say where they are;
+// then they are at dbPath.
+func CheckHandoff(w io.Writer, path, dbPath string) error {
 	h, err := readHandoff(path)
 	if err != nil {
 		return err
 	}
 	for _, p := range h.Panes {
 		vt.Restore(p.TermState)
+	}
+	if err := store.Readable(cmp.Or(h.DBPath, dbPath), readWithin); err != nil {
+		return err
 	}
 	return json.NewEncoder(w).Encode(handoffCheck{Format: h.Format, Panes: len(h.Panes), Version: buildinfo.Current().Version})
 }

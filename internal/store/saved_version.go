@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"slices"
 
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
 	"bright/internal/buildinfo"
 	"bright/internal/domain"
 )
@@ -13,9 +16,71 @@ import (
 // The daemon moves the saved data on when it starts, and nobody else does while it runs. So a
 // newer window or command can miss records that come with its own version.
 
-// SavedBy is the newest release that moved the saved data on, by the changes that it wrote. It
-// is empty for data from before Bright kept its changes, and for new data.
+const dataVersionKind = "data_version"
+
+func dataVersionRef() domain.Ref { return domain.Ref{Kind: dataVersionKind, ID: "bright"} }
+
+func dataVersionNoun() domain.NounSchema {
+	return domain.NounSchema{
+		Kind:        dataVersionKind,
+		LabelProp:   "title",
+		Plural:      "Data Versions",
+		Icon:        "◷",
+		Color:       "sky",
+		Description: "The release of Bright whose keys, settings and nouns are saved here. The daemon writes it when it has added all of them.",
+		Columns:     []string{"title", "version"},
+		Properties: []domain.PropertySpec{
+			{Name: "title", Type: domain.PropString},
+			{Name: "version", Type: domain.PropString},
+		},
+	}
+}
+
+// MoveOn adds what this version brings, and then notes its release. Data of a newer version stay
+// as they are.
+func (s *Store) MoveOn(ctx context.Context) error {
+	saved, err := s.SavedBy(ctx)
+	if err != nil || buildinfo.NewerThanRunning(saved) {
+		return err
+	}
+	if err := SeedDefaults(ctx, s); err != nil {
+		return err
+	}
+	here := buildinfo.Current().Release()
+	if log := buildinfo.Changelog(); here == "" && len(log) > 0 { // a development build
+		here = log[0].Version
+	}
+	if noted, err := s.notedVersion(ctx); err != nil || noted == here || buildinfo.Newer(noted, here) {
+		return err
+	}
+	_, err = s.Upsert(Automatic(ctx), dataVersionKind, dataVersionRef().ID, map[string]any{"title": "Saved data", "version": here})
+	return err
+}
+
+// lockedOut gives err back when another program kept the write from being done. Such a write has
+// to be tried again, so a move must not go on without it.
+func lockedOut(err error) error {
+	var e *sqlite.Error
+	if errors.As(err, &e) && (e.Code()&0xff == sqlite3.SQLITE_BUSY || e.Code()&0xff == sqlite3.SQLITE_LOCKED) {
+		return err
+	}
+	return nil
+}
+
+func (s *Store) notedVersion(ctx context.Context) (string, error) {
+	rec, err := s.Get(ctx, dataVersionRef())
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	}
+	return rec.StringProp("version"), err
+}
+
+// SavedBy is the release that moved the saved data on. Data from before Bright noted that have
+// only the changes of each release. It is empty when there are none either, and for new data.
 func (s *Store) SavedBy(ctx context.Context) (string, error) {
+	if v, err := s.notedVersion(ctx); err != nil || buildinfo.Newer(v, "v0.0.0") {
+		return v, err
+	}
 	recs, err := s.List(ctx, domain.Query{Kind: "change", IncludeArchived: true})
 	if err != nil {
 		return "", err
@@ -66,10 +131,12 @@ type notSavedError struct {
 	err                error
 }
 
-func (e *notSavedError) Error() string { return Follows(e.what, e.needs, e.saved) }
+func (e *notSavedError) Error() string {
+	return fmt.Sprintf("%s needs %s; the saved data are of %s until the daemon moves them on; g U does it now", e.what, e.needs, e.saved)
+}
 func (e *notSavedError) Unwrap() error { return e.err }
 
-// Follows is the one sentence for all that has to wait for the daemon.
+// Follows is the sentence for what a daemon that is too old does not know.
 func Follows(what, needs, daemon string) string {
 	return fmt.Sprintf("%s needs %s; the daemon is %s and follows when no pipeline is at work; g U does it now", what, needs, daemon)
 }

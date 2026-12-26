@@ -53,7 +53,9 @@ type Status struct {
 	ActiveRuns int            `json:"activeRuns"`     // that the engine is busy with
 	LeftBehind int            `json:"leftBehindRuns"` // that say so, but have no engine any more
 
-	NotUpgraded string `json:"notUpgraded,omitempty"` // why the last upgrade did not happen
+	NotUpgraded  string `json:"notUpgraded,omitempty"`  // why the last upgrade did not happen
+	DataNotReady string `json:"dataNotReady,omitempty"` // why the data are not open, or not of this version
+	Waiting      bool   `json:"waiting,omitempty"`      // the data are not open, so only status and stop work
 }
 
 // UpgradeResponse is returned by `daemon.upgrade` immediately before the daemon

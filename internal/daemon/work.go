@@ -67,6 +67,7 @@ func (s *Server) stopWork() {
 		fmt.Fprintf(os.Stderr, "bright daemon: stopping does not wait any longer for %s\n", what)
 	}
 	webStopped := s.stopWeb(end)
+	s.data.end()
 	if !s.stopQueues(time.Until(end)) { // before the pipelines, because it starts them
 		late("a queue")
 	}

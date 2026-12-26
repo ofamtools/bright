@@ -9,12 +9,9 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"bright/internal/domain"
@@ -67,6 +64,9 @@ func Dial(sockPath string) (*Client, error) {
 		reqEnc:   json.NewEncoder(conn),
 		snaps:    make(map[string]vt.Snapshot),
 	}
+	if err := c.greetLocked(); err != nil {
+		return nil, err
+	}
 	// Prime local pane list immediately so first TUI frame is 0-RTT.
 	if list, err := c.fetchList(); err == nil {
 		c.cacheMu.Lock()
@@ -77,46 +77,29 @@ func Dial(sockPath string) (*Client, error) {
 	return c, nil
 }
 
-// EnsureRunning connects to the daemon for (dbPath, sockPath), automatically launching
-// a detached background `bright daemon serve` process if none is listening yet.
-func EnsureRunning(dbPath, sockPath string) (*Client, error) {
-	if c, err := Dial(sockPath); err == nil {
-		return c, nil
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return nil, fmt.Errorf("resolve executable: %w", err)
-	}
-	if err := os.MkdirAll(filepath.Dir(sockPath), 0o755); err != nil {
-		return nil, err
-	}
-	logFile, err := os.OpenFile(LogPath(sockPath), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	cmd := exec.Command(exe, "daemon", "serve", "--db", dbPath, "--socket", sockPath)
-	cmd.Stdin = nil
-	cmd.Stdout = logFile
-	cmd.Stderr = logFile
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		_ = logFile.Close()
-		return nil, fmt.Errorf("spawn bright daemon: %w", err)
-	}
-	_ = cmd.Process.Release()
-	_ = logFile.Close()
+// ErrNoAnswer is for a daemon that is there, but does not answer.
+var ErrNoAnswer = errors.New("the bright daemon does not answer")
 
-	deadline := time.Now().Add(3 * time.Second)
-	var lastErr error
-	for time.Now().Before(deadline) {
-		c, derr := Dial(sockPath)
-		if derr == nil {
-			return c, nil
-		}
-		lastErr = derr
-		time.Sleep(35 * time.Millisecond)
+// firstAnswerWithin is for the first call on a connection. Later ones can take long, for example
+// one that waits for a pipeline.
+var firstAnswerWithin = 10 * time.Second
+
+// greetLocked is the first call on a connection.
+func (c *Client) greetLocked() error {
+	_ = c.reqConn.SetDeadline(time.Now().Add(firstAnswerWithin))
+	err := c.reqEnc.Encode(rpcReq{Method: "daemon.ping"})
+	if err == nil {
+		_, err = c.reqRdr.ReadBytes('\n')
 	}
-	return nil, fmt.Errorf("bright daemon did not start within 3s: %w", lastErr)
+	if err == nil {
+		return c.reqConn.SetDeadline(time.Time{})
+	}
+	_ = c.reqConn.Close()
+	c.reqConn = nil
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return fmt.Errorf("%w within %s (%s)", ErrNoAnswer, firstAnswerWithin, c.sockPath)
+	}
+	return err
 }
 
 func (c *Client) startSubscriber() {
@@ -207,7 +190,10 @@ func (c *Client) reconnectReqLocked() error {
 			c.reqConn = conn
 			c.reqRdr = bufio.NewReaderSize(conn, 64*1024)
 			c.reqEnc = json.NewEncoder(conn)
-			return nil
+			err = c.greetLocked()
+		}
+		if err == nil || errors.Is(err, ErrNoAnswer) {
+			return err
 		}
 		lastErr = err
 		time.Sleep(backoff)
@@ -311,6 +297,11 @@ func (c *Client) UpgradeDaemon(exePath string) (UpgradeResponse, error) {
 	var resp UpgradeResponse
 	err := c.call("daemon.upgrade", map[string]string{"exePath": exePath}, &resp)
 	return resp, err
+}
+
+// MoveDataOn has the daemon move its saved data on to its version, if that did not work before.
+func (c *Client) MoveDataOn() error {
+	return c.call("daemon.move_data", nil, nil)
 }
 
 // StopDaemon requests the detached daemon process to shut down gracefully.

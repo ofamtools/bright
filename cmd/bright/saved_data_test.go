@@ -73,6 +73,9 @@ func TestOnlyTheDaemonMovesTheSavedDataOn(t *testing.T) {
 		t.Fatal("a command alone did not fill a new database")
 	}
 	change(func(st *store.Store) {
+		if err := st.Delete(ctx, domain.Ref{Kind: "data_version", ID: "bright"}); err != nil {
+			t.Fatal(err)
+		}
 		recs, err := st.List(ctx, domain.Query{Kind: "change"})
 		if err != nil {
 			t.Fatal(err)
@@ -107,7 +110,7 @@ func TestOnlyTheDaemonMovesTheSavedDataOn(t *testing.T) {
 		t.Error(err)
 	}
 	err = run([]string{"record", "set", "setting", zoom.ID, "value", "window"})
-	if err == nil || !errors.Is(err, store.ErrNotFound) || !strings.Contains(err.Error(), "ui.zoom_covers needs v0.3.115; the daemon is v0.3.114 and follows") {
+	if err == nil || !errors.Is(err, store.ErrNotFound) || !strings.Contains(err.Error(), "ui.zoom_covers needs v0.3.115; the saved data are of v0.3.114") {
 		t.Errorf("a setting that is not there yet: %v", err)
 	}
 	if other, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "other"}); err != nil || other.StringProp("value") != "mine" {

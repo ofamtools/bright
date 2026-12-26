@@ -109,6 +109,9 @@ func TestKeysOfAnotherVersion(t *testing.T) {
 	if keys["bind.page.g1"].Action != "ui.page.goto" || a.pageNumbers() != domain.NumberOfPage {
 		t.Errorf("g 1 does %q, and the numbers in the list are those of the %s", keys["bind.page.g1"].Action, a.pageNumbers())
 	}
+	if taken := a.takenNumbers(); taken["1"] || !strings.Contains(a.bindingLabel(keys["bind.page.g1"]), a.pageRows()[0].Title) {
+		t.Errorf("g 1 has the label %q, and its number counts as taken: %v", a.bindingLabel(keys["bind.page.g1"]), taken["1"])
+	}
 	if got := a.ui.statusMsg; !strings.Contains(got, "g ~") || !strings.Contains(got, "g F") {
 		t.Errorf("it says %q", got)
 	}

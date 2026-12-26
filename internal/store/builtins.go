@@ -63,7 +63,7 @@ var defaults = sync.OnceValue(func() map[domain.Ref]domain.Builtin {
 		out[rec.Ref()] = builtinOf(rec)
 	}
 	for _, n := range slices.Concat(defaultNouns(), checklistNouns(), queueNouns(), []domain.NounSchema{
-		messageNoun(), changeNoun(), topicNoun(), systemSourceNoun(), decisionNoun(),
+		messageNoun(), changeNoun(), topicNoun(), systemSourceNoun(), decisionNoun(), dataVersionNoun(),
 	}) {
 		ref := domain.Ref{Kind: "noun", ID: n.Kind}
 		out[ref] = domain.Builtin{ID: n.Kind, Title: cmp.Or(n.Plural, n.Kind)}

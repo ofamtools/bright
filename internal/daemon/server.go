@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -59,6 +60,8 @@ type Server struct {
 	stopping    atomic.Bool
 	stopped     chan struct{} // closed when Stop or an upgrade is through
 	work        work
+	data        dataState       // why they are not ready
+	ready       func(serveConn) // hands over the calls that came before
 	upgrading   atomic.Bool
 	upgradeDone chan error
 	handoffPath string
@@ -230,6 +233,9 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 	}()
 
+	if s.ready != nil {
+		s.ready(s.handleConn)
+	}
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -247,7 +253,7 @@ func (s *Server) Start(ctx context.Context) error {
 			}
 			continue
 		}
-		go s.handleConn(conn)
+		go s.handleConn(conn, conn)
 	}
 }
 
@@ -308,9 +314,10 @@ func (s *Server) broadcast(ev pushEvent) {
 	s.mu.RUnlock()
 }
 
-func (s *Server) handleConn(conn net.Conn) {
+// handleConn answers what comes from calls. That is conn, or more when a part was read before.
+func (s *Server) handleConn(conn net.Conn, calls io.Reader) {
 	defer conn.Close()
-	reader := bufio.NewReaderSize(conn, 64*1024)
+	reader := bufio.NewReaderSize(calls, 64*1024)
 	enc := json.NewEncoder(conn)
 
 	for {
@@ -481,8 +488,13 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			ActiveRuns: active,
 			LeftBehind: leftBehind,
 
-			NotUpgraded: refused,
+			NotUpgraded:  refused,
+			DataNotReady: s.data.text(),
 		})
+
+	case "daemon.move_data":
+		s.data.tryNow()
+		return okResp(map[string]any{"dataNotReady": s.data.text()})
 
 	case "daemon.stop":
 		s.flushPanesToStore()

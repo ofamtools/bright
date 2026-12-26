@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -26,6 +27,8 @@ type fileReplaced struct {
 type textsAdded struct {
 	Path  string `json:"path"`
 	Added int    `json:"added"`
+	// AlreadyThere is how many were in the file before, in the same words.
+	AlreadyThere int `json:"alreadyThere"`
 }
 
 // dispatchFile changes a file whole: who reads it sees the old one or the new one, never a
@@ -35,14 +38,27 @@ func (d *Dispatcher) dispatchFile(ctx context.Context, actionID string, args map
 	if err != nil {
 		return Result{}, err
 	}
-	unlock, err := lockFolder(ctx, filepath.Dir(path))
-	if err != nil {
-		return Result{}, err
+	folders := []string{filepath.Dir(path)}
+	keep := ""
+	if actionID == "file.replace" {
+		if keep, err = keepPath(path, strArg(args, "keep")); err != nil {
+			return Result{}, err
+		}
+		if dir := filepath.Dir(keep); !sameFile(dir, folders[0]) && isFolder(dir) {
+			folders = append(folders, dir)
+		}
 	}
-	defer unlock()
+	slices.Sort(folders) // two that need the same ones must not wait for each other
+	for _, dir := range folders {
+		unlock, err := lockFolder(ctx, dir)
+		if err != nil {
+			return Result{}, err
+		}
+		defer unlock()
+	}
 	switch actionID {
 	case "file.replace":
-		return replaceFile(ctx, actionID, path, args)
+		return replaceFile(ctx, actionID, path, keep, args)
 	case "file.add_texts":
 		return addTexts(ctx, actionID, path, args)
 	}
@@ -96,24 +112,42 @@ func lockFolder(ctx context.Context, dir string) (unlock func(), err error) {
 	}
 }
 
-func replaceFile(ctx context.Context, actionID, path string, args map[string]any) (Result, error) {
+// keepPath is where the old file goes. Links to its folder are followed, so that there is one
+// name for each file.
+func keepPath(path, given string) (string, error) {
+	keep := domain.ResolveCwd(cmp.Or(given, path+".old"))
+	if !filepath.IsAbs(keep) {
+		return "", fmt.Errorf("keep must be a whole path that starts with / or ~/, not %q", keep)
+	}
+	keep = filepath.Clean(keep)
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(keep)); err == nil {
+		keep = filepath.Join(dir, filepath.Base(keep))
+	}
+	return keep, nil
+}
+
+func isFolder(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+func replaceFile(ctx context.Context, actionID, path, keep string, args map[string]any) (Result, error) {
 	with, err := wholeFile("with", strArg(args, "with"))
 	if err != nil {
 		return Result{}, err
 	}
-	keep := domain.ResolveCwd(cmp.Or(strArg(args, "keep"), path+".old"))
-	if !filepath.IsAbs(keep) {
-		return Result{}, fmt.Errorf("keep must be a whole path that starts with / or ~/, not %q", keep)
-	}
-	keep = filepath.Clean(keep)
 	if info, err := os.Lstat(keep); err == nil && !info.Mode().IsRegular() {
 		return Result{}, fmt.Errorf("the old file can not be kept at %s: that is not a file", keep)
 	}
-	for _, other := range []string{path, with} {
-		if sameFile(keep, other) {
-			return Result{}, fmt.Errorf("the old file can not be kept at %s: that is %s itself", keep, other)
-		}
+	if sameFile(keep, with) {
+		return Result{}, fmt.Errorf("the old file can not be kept at %s: that is %s itself", keep, with)
 	}
+	kept := sameFile(keep, path) // by a try that was killed before it replaced the file
+	if kept && !isOwnName(keep, path) {
+		return Result{}, fmt.Errorf("the old file can not be kept at %s: that is %s itself", keep, path)
+	}
+	removeLeftovers(path, with)
+	removeLeftovers(keep, with)
 	info, err := os.Stat(with)
 	if err != nil {
 		return Result{}, err
@@ -129,6 +163,11 @@ func replaceFile(ctx context.Context, actionID, path string, args map[string]any
 		}
 		return Result{ActionID: actionID, Message: path + " is that file already", Data: out}, nil
 	}
+	if canRun(path) == nil {
+		if why := canRun(with); why != nil {
+			return Result{}, fmt.Errorf("nothing is replaced: %s can be run and %s can not, %w", path, with, why)
+		}
+	}
 	fresh, err := copyBeside(path, with, info.Mode().Perm())
 	if err != nil {
 		return Result{}, err
@@ -138,8 +177,10 @@ func replaceFile(ctx context.Context, actionID, path string, args map[string]any
 		return Result{}, err
 	}
 	if _, err := os.Stat(path); err == nil {
-		if err := keepFile(path, keep); err != nil {
-			return Result{}, fmt.Errorf("nothing is replaced, the old file could not be kept: %w", err)
+		if !kept {
+			if err := keepFile(path, keep); err != nil {
+				return Result{}, fmt.Errorf("nothing is replaced, the old file could not be kept: %w", err)
+			}
 		}
 		out.Kept = keep
 	}
@@ -158,10 +199,7 @@ func addTexts(ctx context.Context, actionID, path string, args map[string]any) (
 	if err != nil {
 		return Result{}, err
 	}
-	out := textsAdded{Path: path, Added: len(texts)}
-	if len(texts) == 0 {
-		return Result{ActionID: actionID, Message: "No texts for " + path, Data: out}, nil
-	}
+	out := textsAdded{Path: path}
 	mode := fs.FileMode(0o644)
 	old, err := os.ReadFile(path)
 	if err == nil {
@@ -173,17 +211,30 @@ func addTexts(ctx context.Context, actionID, path string, args map[string]any) (
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return Result{}, err
 	}
+	if len(old) > 0 && !bytes.HasSuffix(old, []byte("\n")) {
+		old = append(old, '\n')
+	}
 	var added bytes.Buffer
 	for _, text := range texts {
-		added.WriteString(strings.TrimRight(text, "\n") + "\n")
+		line := strings.TrimRight(text, "\n") + "\n"
+		if hasLines(old, line) || hasLines(added.Bytes(), line) {
+			out.AlreadyThere++ // a step that runs again must not add it twice
+			continue
+		}
+		added.WriteString(line)
+		out.Added++
+	}
+	said := fmt.Sprintf("Put %d texts into %s", out.Added, path)
+	if out.AlreadyThere > 0 {
+		said += fmt.Sprintf(", %d were there already", out.AlreadyThere)
+	}
+	if out.Added == 0 {
+		return Result{ActionID: actionID, Message: said, Data: out}, nil
 	}
 	var whole []byte
 	if strArg(args, "at") == "start" {
 		whole = append(added.Bytes(), old...)
 	} else {
-		if len(old) > 0 && !bytes.HasSuffix(old, []byte("\n")) {
-			old = append(old, '\n')
-		}
 		whole = append(old, added.Bytes()...)
 	}
 	fresh, err := writeBeside(path, bytes.NewReader(whole), mode)
@@ -197,7 +248,12 @@ func addTexts(ctx context.Context, actionID, path string, args map[string]any) (
 	if err := moveIn(fresh, path); err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: actionID, Message: fmt.Sprintf("Put %d texts into %s", len(texts), path), Data: out}, nil
+	return Result{ActionID: actionID, Message: said, Data: out}, nil
+}
+
+// hasLines is whether the lines of text stand together in whole. Both end with a line end.
+func hasLines(whole []byte, text string) bool {
+	return bytes.Contains(append([]byte("\n"), whole...), []byte("\n"+text))
 }
 
 // textList takes a list as MCP and steps give it, and as the CLI does.
@@ -218,9 +274,10 @@ func textList(value any) ([]string, error) {
 	case string:
 		if text := strings.TrimSpace(v); strings.HasPrefix(text, "[") {
 			var list []any
-			if json.Unmarshal([]byte(text), &list) == nil {
-				return textList(list)
+			if err := json.Unmarshal([]byte(text), &list); err != nil {
+				return nil, fmt.Errorf("texts starts like a list but is none (%w); a text that starts with [ goes into a list: [\"[text\"]", err)
 			}
+			return textList(list)
 		}
 		return []string{v}, nil
 	case nil:
@@ -233,6 +290,16 @@ func sameFile(a, b string) bool {
 	x, errX := os.Stat(a)
 	y, errY := os.Stat(b)
 	return filepath.Clean(a) == filepath.Clean(b) || errX == nil && errY == nil && os.SameFile(x, y)
+}
+
+// isOwnName is whether two paths to one file are two entries on the disk, and not two ways to
+// write one: many disks take PROG for prog.
+func isOwnName(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return false
+	}
+	entries, err := os.ReadDir(filepath.Dir(a))
+	return err == nil && slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == filepath.Base(a) })
 }
 
 // sameContent is also about who may run it. A file that is not there is like no other.
@@ -286,9 +353,24 @@ func copyBeside(path, from string, mode fs.FileMode) (string, error) {
 	return writeBeside(path, src, mode)
 }
 
+// removeLeftovers clears away what killed tries wrote beside path. The caller has the lock of the
+// folder, so nobody is at work there. The file but stays, whatever its name is.
+func removeLeftovers(path, but string) {
+	dir, start := filepath.Dir(path), newName(path)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if number, ok := strings.CutPrefix(e.Name(), start); ok && number != "" && strings.Trim(number, "0123456789") == "" && !sameFile(filepath.Join(dir, e.Name()), but) {
+			_ = os.RemoveAll(filepath.Join(dir, e.Name()))
+		}
+	}
+}
+
+// newName is how the name of a file starts that will be moved to path. A number follows.
+func newName(path string) string { return "." + filepath.Base(path) + ".new-" }
+
 // writeBeside writes a file in the folder of path, from where one move brings it to path.
 func writeBeside(path string, from io.Reader, mode fs.FileMode) (string, error) {
-	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".new-*")
+	f, err := os.CreateTemp(filepath.Dir(path), newName(path)+"*")
 	if err != nil {
 		return "", err
 	}
@@ -307,7 +389,7 @@ func keepFile(path, keep string) error {
 	if err := os.MkdirAll(filepath.Dir(keep), 0o755); err != nil {
 		return err
 	}
-	dir, err := os.MkdirTemp(filepath.Dir(keep), "."+filepath.Base(keep)+".new-*")
+	dir, err := os.MkdirTemp(filepath.Dir(keep), newName(keep)+"*")
 	if err != nil {
 		return err
 	}

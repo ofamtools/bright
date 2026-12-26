@@ -15,7 +15,7 @@ import (
 // theme, and setting exists in the store as inspectable, editable data.
 // Existing records are preserved so user edits are never overwritten.
 func SeedDefaults(ctx context.Context, s *Store) error {
-	for _, n := range slices.Concat(defaultNouns(), []domain.NounSchema{messageNoun(), changeNoun(), topicNoun(), systemSourceNoun()}, queueNouns()) {
+	for _, n := range slices.Concat(defaultNouns(), []domain.NounSchema{messageNoun(), changeNoun(), topicNoun(), systemSourceNoun(), dataVersionNoun()}, queueNouns()) {
 		if err := ensure(ctx, s, "noun", n.Kind, map[string]any{
 			"title":       n.Plural,
 			"labelProp":   n.EffectiveLabelProp(),
@@ -46,14 +46,18 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	// so existing databases never clash with `f` (turn.cycle_view).
 	if oldStar, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.turn.toggle_star"}); err == nil {
 		if oldStar.BoolProp("builtin") && oldStar.StringProp("key") == "f" {
-			_ = s.Delete(ctx, oldStar.Ref())
+			if err := lockedOut(s.Delete(ctx, oldStar.Ref())); err != nil {
+				return err
+			}
 		}
 	}
 	// Non-destructively retire legacy builtin `y` (record.duplicate) and migrate legacy
 	// builtin `p` bindings so `y y` (copy) and `p` (paste) work cleanly on existing databases.
 	if oldDup, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.record.duplicate"}); err == nil {
 		if oldDup.BoolProp("builtin") && oldDup.StringProp("key") == "y" {
-			_ = s.Delete(ctx, oldDup.Ref())
+			if err := lockedOut(s.Delete(ctx, oldDup.Ref())); err != nil {
+				return err
+			}
 		}
 	}
 	for _, mig := range []struct {
@@ -70,11 +74,15 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	} {
 		if bRec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: mig.id}); err == nil {
 			if bRec.BoolProp("builtin") && bRec.StringProp("key") == mig.oldKey {
-				_, _ = s.SetProperty(ctx, bRec.Ref(), "key", mig.newKey)
+				if _, err := s.SetProperty(ctx, bRec.Ref(), "key", mig.newKey); lockedOut(err) != nil {
+					return err
+				}
 			}
 		}
 	}
-	renameLabels(ctx, s)
+	if err := renameLabels(ctx, s); err != nil {
+		return err
+	}
 	// Non-destructively ensure existing `noun:pane` records expose `parentProp: "parentId"`.
 	if paneNoun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: "pane"}); err == nil && paneNoun.StringProp("parentProp") == "" {
 		patch := map[string]any{"parentProp": "parentId"}
@@ -84,11 +92,17 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 				patch["properties"] = append(rawProps, domain.PropertySpec{Name: "parentId", Type: domain.PropRef, TargetKind: "pane"})
 			}
 		}
-		_, _ = s.Patch(ctx, paneNoun.Ref(), patch)
+		if _, err := s.Patch(ctx, paneNoun.Ref(), patch); lockedOut(err) != nil {
+			return err
+		}
 	}
 
 	// Non-destructively ensure `projectId` exists on `noun:task` and `noun:pane`, and `dirs` exists on `noun:project`.
+	var locked error
 	ensureNounProp := func(nounID string, spec map[string]any) {
+		if locked != nil {
+			return
+		}
 		nRec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: nounID})
 		if err != nil {
 			return
@@ -98,7 +112,8 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 			return
 		}
 		if rawProps, ok := nRec.Props["properties"].([]any); ok {
-			_, _ = s.Patch(ctx, nRec.Ref(), map[string]any{"properties": append(rawProps, spec)})
+			_, err := s.Patch(ctx, nRec.Ref(), map[string]any{"properties": append(rawProps, spec)})
+			locked = lockedOut(err)
 		}
 	}
 	ensureNounProp("task", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
@@ -125,6 +140,9 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("run", map[string]any{"name": "worktreeId", "type": string(domain.PropRef), "targetKind": "worktree"})
 	ensureNounProp("run", map[string]any{"name": "worktreePath", "type": string(domain.PropPath)})
 	ensureNounProp("run", map[string]any{"name": "branch", "type": string(domain.PropString)})
+	if locked != nil {
+		return locked
+	}
 	if err := seedDefaultPrompts(ctx, s); err != nil {
 		return err
 	}
@@ -142,7 +160,9 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 					}
 				}
 				if changed {
-					_, _ = s.Patch(ctx, nRec.Ref(), map[string]any{"properties": rawProps})
+					if _, err := s.Patch(ctx, nRec.Ref(), map[string]any{"properties": rawProps}); lockedOut(err) != nil {
+						return err
+					}
 				}
 			}
 		}
@@ -207,7 +227,9 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 		if wantWhen, ok := props["when"].(string); ok && wantWhen != "" {
 			if cur, err := s.Get(ctx, domain.Ref{Kind: "mode", ID: id}); err == nil && cur.StringProp("when") == "" {
-				_, _ = s.SetProperty(ctx, cur.Ref(), "when", wantWhen)
+				if _, err := s.SetProperty(ctx, cur.Ref(), "when", wantWhen); lockedOut(err) != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -234,7 +256,9 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 				}
 			}
 			if len(patch) > 0 {
-				_, _ = s.Patch(ctx, cur.Ref(), patch)
+				if _, err := s.Patch(ctx, cur.Ref(), patch); lockedOut(err) != nil {
+					return err
+				}
 			}
 		}
 	}
@@ -3406,12 +3430,15 @@ func seedDefaultPrompts(ctx context.Context, s *Store) error {
 			return err
 		}
 		if p.targetNoun != "" {
-			_, _ = s.Relate(ctx,
+			_, err := s.Relate(ctx,
 				domain.Ref{Kind: "noun", ID: p.targetNoun},
 				"summary_prompt",
 				domain.Ref{Kind: "prompt", ID: p.id},
 				nil,
 			)
+			if lockedOut(err) != nil {
+				return err
+			}
 		}
 	}
 	return nil
