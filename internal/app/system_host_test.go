@@ -343,6 +343,9 @@ func TestALongQuestionHasToBeRead(t *testing.T) {
 		if u.press(keys...); yes || !u.a.dialogOpen() {
 			t.Fatalf("%v was a yes to a text that nobody saw", keys)
 		}
+		if back := keys[0] == "G"; back != strings.Contains(u.screen(), "k goes back to what you did not see") {
+			t.Errorf("%v: the way to the rest is wrong:\n%s", keys, u.screen())
+		}
 	}
 	for range 90 {
 		u.press("j")
@@ -353,6 +356,33 @@ func TestALongQuestionHasToBeRead(t *testing.T) {
 	}
 	if u.press("y"); !yes {
 		t.Error("the whole text was shown, but y does nothing")
+	}
+}
+
+// In a low window the question still fits: with the text, both buttons and a yes that counts.
+func TestALowWindowTakesAYes(t *testing.T) {
+	for _, h := range []int{16, 14, 10} {
+		for _, lines := range []int{1, 12} {
+			u, _ := newSystemPage(t, 80, h)
+			yes := false
+			body := strings.Repeat("some line\n", lines-1) + "LAST"
+			u.a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{Title: "Sure?", Badge: "TEST", TargetLabel: "Thing", TargetMeta: "META", Body: body, ConfirmLabel: "Do It", CancelLabel: "Cancel"}), func(any) { yes = true })
+			got := u.screen()
+			for range lines {
+				if u.press("j"); lines == 1 {
+					u.press("k")
+				}
+				got = u.screen()
+			}
+			for _, want := range []string{"Sure?", "Thing", "META", "LAST", "Do It (y)", "n/esc cancel"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("80x%d with %d lines does not show %q:\n%s", h, lines, want, got)
+				}
+			}
+			if u.press("y"); !yes {
+				t.Errorf("80x%d with %d lines takes no yes:\n%s", h, lines, u.screen())
+			}
+		}
 	}
 }
 

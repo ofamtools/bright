@@ -149,7 +149,7 @@ func place(file string) string {
 
 // Plan is the question that gives a yes, or takes it back.
 func (t Tool) Plan(verb string) (domain.SystemPlan, error) {
-	about, first, last := t.Now, "Bright will run these commands, as you, without a shell:\n", "Freeing and trimming still ask each time. When something in this record or a program file changes, Bright asks again."
+	about, first, last := t.Now, "Bright will run these commands, as you, without a shell:\n", "Freeing and trimming still ask each time. When something in this record or a program file changes, Bright asks again. Bright does not notice when the content of a script changes."
 	switch {
 	case verb == domain.SystemRevoke && !t.Said:
 		return domain.SystemPlan{}, fmt.Errorf("you did not say yes to %s, so there is nothing to take back", t.Now.Title)

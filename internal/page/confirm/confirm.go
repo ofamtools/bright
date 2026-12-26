@@ -124,7 +124,11 @@ func (d *Dialog) accept() []page.Effect {
 		if d.room() < 1 {
 			return []page.Effect{page.Status{Text: "Make the window larger first: this question does not fit in it"}}
 		}
-		return []page.Effect{page.Status{Text: "You did not see all of it yet: j scrolls to the end, then answer"}}
+		where := "j scrolls to the end, then answer"
+		if d.top > d.seen { // the end shows, but not what comes before it
+			where = "k goes back to what you did not see"
+		}
+		return []page.Effect{page.Status{Text: "You did not see all of it yet. " + where}}
 	}
 	if d.early {
 		return []page.Effect{page.Status{Text: "Too soon to count: read it, wait a moment, answer again"}}
@@ -175,7 +179,18 @@ func (d *Dialog) text(w int) []string {
 	return out
 }
 
-func (d *Dialog) room() int { return d.h - frameLines }
+func (d *Dialog) room() int {
+	if !d.low() {
+		return d.h - frameLines
+	}
+	if d.targetMeta == "" {
+		return d.h - lowFrameLines
+	}
+	return d.h - lowFrameLines - 1
+}
+
+// low reports whether the window is so low that the empty lines have to make room for the text.
+func (d *Dialog) low() bool { return d.h-frameLines < min(4, len(d.lines)) }
 
 // long reports whether the text needs scrolling.
 func (d *Dialog) long() bool { return d.Placed() && len(d.lines) > max(0, d.room()) }
@@ -262,6 +277,9 @@ func (d *Dialog) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 // frameLines is what the dialog needs around its text.
 const frameLines = 12
 
+// lowFrameLines is that without empty lines and without the line below the name.
+const lowFrameLines = 6
+
 // Height is how many lines a box of this width needs to show the whole text.
 func (d *Dialog) Height(w int) int { return len(d.text(w)) + frameLines }
 
@@ -275,22 +293,33 @@ func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 	iw := box.W - 4
 	y := box.Y + 1
 	footerY := box.Y + box.H - 2
+	d.place(box.W, box.H)
+	low, strip := d.low(), 2
+	if low && d.targetMeta == "" {
+		strip = 1
+	}
+	space := func() { // an empty line, where there is room for one
+		if !low {
+			y++
+		}
+	}
 
 	tx := screen.DrawBadge(x, y, x+iw, d.badge, pal.Bg, d.Accent(pal), true) + 2
 	screen.DrawTruncated(tx, y, max(x+iw-tx, 8), d.title, pal.Text, pal.Surface, vt.AttrBold)
-	y += 2
+	y++
+	space()
 
 	// Target record strip
-	screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 2}, ' ', pal.Text, pal.Bg, 0)
+	screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: strip}, ' ', pal.Text, pal.Bg, 0)
 	tCol := pal.SemanticColor(d.targetColor)
 	screen.DrawText(x+1, y, 2, d.targetIcon, tCol, pal.Bg, vt.AttrBold)
 	screen.DrawTruncated(x+3, y, max(iw-4, 8), d.targetLabel, pal.Text, pal.Bg, vt.AttrBold)
 	if d.targetMeta != "" {
 		screen.DrawTruncated(x+3, y+1, max(iw-4, 8), d.targetMeta, pal.Muted, pal.Bg, 0)
 	}
-	y += 3
+	y += strip
+	space()
 
-	d.place(box.W, box.H)
 	d.drawn = true
 	if d.room() >= 1 || len(d.lines) == 0 {
 		if end := d.top + d.rows(); d.top <= d.seen {
@@ -305,18 +334,23 @@ func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 		more := "↑ k scrolls back"
 		if left := len(d.lines) - d.top - d.rows(); left > 0 {
 			more = fmt.Sprintf("↓ %d more lines · j scrolls", left)
+		} else if d.unread() {
+			more = "↑ k goes back to what you did not see"
 		}
 		screen.DrawTruncated(x, y, iw, more, d.Accent(pal), pal.Surface, vt.AttrBold)
 		y++
 	}
-	y++
+	space()
 
 	// Action buttons (Cancel selected by default; Confirm highlighted unmistakably when focused)
-	if y < footerY-1 {
+	if y < footerY-1 && !low {
 		screen.DrawHLine(x, y, iw, pal.Border, pal.Surface)
 		y += 2
 	}
 	btnY := min(y, footerY-2)
+	if low {
+		btnY = footerY - 1
+	}
 	cancelLabel := fmt.Sprintf("  %s (n)  ", d.cancelLabel)
 	confirmLabel, help := fmt.Sprintf("  %s (y)  ", d.confirmLabel), "y confirm · n/esc cancel · h/l, j/k or tab switch · enter select"
 	if d.byChoice {
