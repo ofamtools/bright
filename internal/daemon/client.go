@@ -709,13 +709,6 @@ func (c *Client) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	return rec, err
 }
 
-// Start starts a pipeline with values in the daemon and answers when the run has ended.
-func (c *Client) Start(_ context.Context, req pipeline.RunRequest) (domain.Record, error) {
-	var rec domain.Record
-	err := c.call("pipeline.start", req, &rec)
-	return rec, err
-}
-
 func (c *Client) RunAsyncForTask(pipelineID, taskID string) {
 	_ = c.call("pipeline.run_async", map[string]string{"pipelineId": pipelineID, "taskId": taskID}, nil)
 }
