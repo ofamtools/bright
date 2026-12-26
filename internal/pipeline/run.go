@@ -429,8 +429,8 @@ type stepHandoff struct {
 
 func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
 	m := handoff.manifest
-	if out, ok := e.remembered(ctx, step, m); ok {
-		return out, out, nil
+	if data, out, ok := e.remembered(ctx, step, m); ok {
+		return data, out, nil
 	}
 	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
 	stepOutTarget := filepath.Join(m.ArtifactsDir, fmt.Sprintf("%02d-%s.md", handoff.stepIndex+1, slugify(step.Name)))

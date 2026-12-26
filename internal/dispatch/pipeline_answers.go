@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -34,15 +35,15 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		if runID == "" {
 			return Result{}, true, errors.New("no active pipeline run waiting to advance")
 		}
+		if run, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID}); err == nil && !d.ownersHand(ctx) && pipeline.WaitsForAnswer(ctx, d.store, run) {
+			return Result{}, true, errors.New("this step ends only with one of its answers. Its agent gives it with pipeline.complete_step, and the owner in Bright itself")
+		}
 		if !d.pipeline.Advance(runID, strArg(args, "note")) {
 			return Result{}, true, fmt.Errorf("run %s is not currently waiting in this session", runID)
 		}
 		return Result{ActionID: actionID, Message: "Advanced pipeline run " + runID}, true, nil
 
 	case "pipeline.complete_step":
-		if strArg(args, "answer") != "" || strArg(args, "reason") != "" {
-			return Result{}, true, domain.NotBuilt("an answer of a step")
-		}
 		runID := strArg(args, "runId")
 		if runID == "" {
 			runID = strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID"))
@@ -89,6 +90,17 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		if matched.PaneID != "" && paneID != "" && paneID != matched.PaneID {
 			return Result{}, true, fmt.Errorf("paneId %q does not match active step pane %q", paneID, matched.PaneID)
 		}
+		reason, err := reasonText(strArg(args, "reason"))
+		if err != nil {
+			return Result{}, true, err
+		}
+		answer, err := pipeline.CheckAnswer(ctx, d.store, runRec, *matched, paneID, strArg(args, "answer"), reason)
+		if err != nil {
+			return Result{}, true, err
+		}
+		if answer != "" && status != "passed" {
+			return Result{}, true, fmt.Errorf("status %s and an answer do not go together: leave out the status", status)
+		}
 		sigID := pipeline.StepSignalID(runID, stepID)
 		reportedArtifacts := pipeline.ParseArtifactPaths(args["artifacts"])
 		registeredArtifacts := pipeline.RegisterArtifacts(ctx, d.store, runID, runRec.StringProp("taskId"), paneID, stepID, reportedArtifacts)
@@ -100,11 +112,16 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 			"token":       token,
 			"status":      status,
 			"summary":     summary,
+			"answer":      answer,
+			"reason":      reason,
 			"artifacts":   registeredArtifacts,
 			"completedAt": time.Now().UTC().Format(time.RFC3339),
 		})
 		if err != nil {
 			return Result{}, true, err
+		}
+		if answer != "" {
+			status = answer
 		}
 		return Result{
 			ActionID: actionID,
@@ -113,4 +130,27 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		}, true, nil
 	}
 	return Result{}, false, nil
+}
+
+// reasonText is a reason, or the text of the file that it names.
+func reasonText(given string) (string, error) {
+	given = strings.TrimSpace(given)
+	if given == "" || strings.Contains(given, "\n") {
+		return given, nil
+	}
+	info, err := os.Stat(given)
+	if err != nil || !info.Mode().IsRegular() {
+		if filepath.IsAbs(given) && !strings.Contains(given, " ") {
+			return "", fmt.Errorf("the reason names the file %s, and there is no such file", given)
+		}
+		return given, nil
+	}
+	raw, err := os.ReadFile(given)
+	if err != nil {
+		return "", fmt.Errorf("read the reason: %w", err)
+	}
+	if strings.TrimSpace(string(raw)) == "" {
+		return "", fmt.Errorf("the file %s with the reason is empty", given)
+	}
+	return strings.TrimSpace(string(raw)), nil
 }
