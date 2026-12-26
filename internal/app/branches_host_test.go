@@ -1,9 +1,12 @@
 package app
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 )
@@ -74,6 +77,55 @@ func TestBranchesPageFindsAndTurnsAround(t *testing.T) {
 	u.press("'", "h")
 	if text := u.line("On "); !strings.Contains(text, "HEAD") {
 		t.Errorf("' and h go to HEAD: %s", text)
+	}
+}
+
+// newClipboard stands in for the clipboard: PATH has only git and a pbcopy that writes to a file, so
+// the real one is out of reach.
+func newClipboard(t *testing.T) (copied func(old string) string) {
+	t.Helper()
+	bin := t.TempDir()
+	file := filepath.Join(bin, "clipboard")
+	git, err := exec.LookPath("git")
+	if err == nil {
+		err = os.Symlink(git, filepath.Join(bin, "git"))
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(bin, "pbcopy"), []byte("#!/bin/sh\n/bin/cat > '"+file+".new' && /bin/mv '"+file+".new' '"+file+"'\n"), 0o755)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("BRIGHT_NO_EXEC", "")
+	return func(old string) string {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if text, err := os.ReadFile(file); err == nil && string(text) != old {
+				return string(text)
+			}
+		}
+		t.Fatal("nothing was copied")
+		return ""
+	}
+}
+
+func TestBranchesPageCopiesTheCommandAndTheFiles(t *testing.T) {
+	u, _ := newBranches(t)
+	u.press("g", "G")
+	u.waitFor("add the payment")
+	u.press("h", "h", "space", "j", "$")
+	u.waitFor("cart.go")
+	copied := newClipboard(t)
+
+	u.press("y", "g")
+	command := copied("")
+	if command != "git diff --name-status main...feat/pay" || !strings.Contains(u.screen(), "$ "+command) {
+		t.Errorf("y g copied %q, want the command on the page\n%s", command, u.screen())
+	}
+	u.press("y", "f")
+	if names := copied(command); names != "cart.go\nmenu.go\npay.go" {
+		t.Errorf("y f copied %q", names)
 	}
 }
 
