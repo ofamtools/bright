@@ -14,10 +14,20 @@ import (
 
 type stubSnap struct {
 	page.Snapshot
-	lists  []domain.Record
-	items  []domain.Record
-	search string
-	flags  map[string]bool
+	lists    []domain.Record
+	items    []domain.Record
+	settings map[string]string
+	search   string
+	flags    map[string]bool
+}
+
+func (s stubSnap) Record(ref domain.Ref) (domain.Record, bool) {
+	if ref.Kind == "setting" && s.settings != nil {
+		if v, ok := s.settings[ref.ID]; ok {
+			return domain.Record{Kind: "setting", ID: ref.ID, Props: map[string]any{"value": v}}, true
+		}
+	}
+	return domain.Record{}, false
 }
 
 func (s stubSnap) Records(kind string) iter.Seq[domain.Record] {
@@ -325,7 +335,7 @@ func TestItemOutlinerEditingIndentOutdentAndDefaultFirstState(t *testing.T) {
 	}
 	item1 := domain.Record{
 		Kind: "checklist_item", ID: "ci-1",
-		Props: map[string]any{"title": "Build artifact", "checklistId": listRec.ID, "state": "verified", "level": 1, "order": 10},
+		Props: map[string]any{"title": "Build artifact", "checklistId": listRec.ID, "state": "running", "level": 1, "order": 10},
 	}
 	item2 := domain.Record{
 		Kind: "checklist_item", ID: "ci-2",
@@ -452,13 +462,17 @@ func TestFocusExclusivityFinalStateStrikethroughAndNoRawJSONOrIDs(t *testing.T) 
 		items: []domain.Record{itemDone, itemMid},
 	}
 
-	// Focus items panel on item 1 (itemMid); item 0 (itemDone) is unfocused and in final state
+	// Focus items panel: with Done-bottom enabled (matching Tasks tree), itemMid is index 0
+	// and itemDone sits in the bottom Done section at index 1 behind "─── Done (1) ───".
 	p.Do(page.Settle{W: 110, H: 24}, snap)
 	p.Do(page.Command{Name: "focus_items"}, snap)
-	p.Do(page.Select{Index: 1}, snap)
+	p.Do(page.Select{Index: 0}, snap)
 
 	scr, pal := drawPage(p, snap, 110, 24)
 	out := renderText(scr)
+	if !strings.Contains(out, "Done (1)") {
+		t.Errorf("expected Done (1) bottom section divider in rendered output:\n%s", out)
+	}
 
 	// Zero internal IDs and zero raw JSON brackets like ["open"
 	for _, bad := range []string{"cl-secret-id-77", "ci-secret-item-1", "ci-secret-item-2", `["open"`} {
@@ -503,8 +517,8 @@ func TestFocusExclusivityFinalStateStrikethroughAndNoRawJSONOrIDs(t *testing.T) 
 		t.Errorf("expected unfocused final-state item to render with AttrItalic|AttrStrike")
 	}
 
-	// Now focus item 0 (itemDone): focused row must NOT be struck through!
-	p.Do(page.Select{Index: 0}, snap)
+	// Now focus item 1 (itemDone): focused row must NOT be struck through!
+	p.Do(page.Select{Index: 1}, snap)
 	scr2, _ := drawPage(p, snap, 110, 24)
 	for y := 0; y < h; y++ {
 		var row strings.Builder
@@ -530,5 +544,149 @@ func TestFocusExclusivityFinalStateStrikethroughAndNoRawJSONOrIDs(t *testing.T) 
 	scrListsOnly, _ := drawPage(p, snapNoSplit, 48, 16)
 	if !strings.Contains(renderText(scrListsOnly), "QA Signoff") {
 		t.Errorf("expected lists panel visible after tab switch in single-pane mode")
+	}
+}
+
+func TestChecklistsTasksTreeParityFoldMergeWrapIndentAndOutline(t *testing.T) {
+	spec := Spec()
+	p := spec.New()
+
+	listRec := domain.Record{
+		Kind: "checklist", ID: "cl-tree",
+		Props: map[string]any{
+			"title":  "Launch Tree",
+			"states": []string{"open", "doing", "blocked", "done"},
+			"order":  10,
+		},
+	}
+	rootA := domain.Record{
+		Kind: "checklist_item", ID: "ci-a",
+		Props: map[string]any{"title": "Alpha Root", "checklistId": listRec.ID, "state": "doing", "level": 1, "order": 10},
+	}
+	childA1 := domain.Record{
+		Kind: "checklist_item", ID: "ci-a1",
+		Props: map[string]any{"title": "Alpha Child 1", "checklistId": listRec.ID, "parentId": "ci-a", "state": "blocked", "level": 2, "order": 10},
+	}
+	grandA1 := domain.Record{
+		Kind: "checklist_item", ID: "ci-a1a",
+		Props: map[string]any{"title": "Alpha Grandchild", "checklistId": listRec.ID, "parentId": "ci-a1", "state": "open", "level": 3, "order": 10},
+	}
+	rootB := domain.Record{
+		Kind: "checklist_item", ID: "ci-b",
+		Props: map[string]any{"title": "Beta Root", "checklistId": listRec.ID, "state": "open", "level": 1, "order": 20},
+	}
+	snap := stubSnap{
+		lists: []domain.Record{listRec},
+		items: []domain.Record{rootA, childA1, grandA1, rootB},
+	}
+
+	p.Do(page.Settle{W: 110, H: 26}, snap)
+	p.Do(page.Command{Name: "focus_items"}, snap)
+
+	// 1. Fold rootA -> hides childA1 + grandA1 and renders (+2) badge + ▸ chevron.
+	p.Do(Fold("collapse", ""), snap)
+	if f := p.Facts(snap); f.Cursor.Size != 2 || f.Focused.ID != "ci-a" {
+		t.Fatalf("after collapse rootA: size=%d focused=%s, want 2 & ci-a", f.Cursor.Size, f.Focused.ID)
+	}
+	scrFold, _ := drawPage(p, snap, 110, 26)
+	outFold := renderText(scrFold)
+	if !strings.Contains(outFold, "▸") || !strings.Contains(outFold, "(+2)") {
+		t.Errorf("collapsed root must show ▸ chevron and (+2) hidden badge:\n%s", outFold)
+	}
+	if strings.Contains(outFold, "Alpha Child 1") {
+		t.Errorf("collapsed child must be hidden:\n%s", outFold)
+	}
+
+	// Expand all -> restores all 4 rows.
+	p.Do(Fold("expand_all", ""), snap)
+	if f := p.Facts(snap); f.Cursor.Size != 4 {
+		t.Fatalf("after expand_all: size=%d, want 4", f.Cursor.Size)
+	}
+
+	// 2. JumpRoot jumps directly from ci-a (index 0) -> ci-b (index 3) and back!
+	p.Do(page.JumpRoot{Delta: 1}, snap)
+	if f := p.Facts(snap); f.Focused.ID != "ci-b" {
+		t.Fatalf("JumpRoot(+1) focused = %q, want ci-b", f.Focused.ID)
+	}
+	p.Do(page.JumpRoot{Delta: -1}, snap)
+	if f := p.Facts(snap); f.Focused.ID != "ci-a" {
+		t.Fatalf("JumpRoot(-1) focused = %q, want ci-a", f.Focused.ID)
+	}
+
+	// 3. Outdent childA1 while editing saves typed text AND cascades descendant level updates!
+	p.Do(page.Select{Index: 1}, snap) // childA1
+	p.Do(page.Command{Name: "edit_item", Arg: "A"}, snap)
+	typeString(p, snap, " edited")
+	effects := p.Do(page.Command{Name: "outdent_item"}, snap)
+	var savedEditedText bool
+	var outdentedChild bool
+	var cascadedGrand bool
+	for _, e := range effects {
+		pe, ok := e.(page.Patch)
+		if !ok {
+			continue
+		}
+		if pe.Ref == childA1.Ref() {
+			if title, ok := pe.Props["title"].(string); ok && title == "Alpha Child 1 edited" {
+				savedEditedText = true
+			}
+			if pid, ok := pe.Props["parentId"].(string); ok && pid == "" && pe.Props["level"] == 1 {
+				outdentedChild = true
+			}
+		}
+		if pe.Ref == grandA1.Ref() && pe.Props["level"] == 2 {
+			cascadedGrand = true
+		}
+	}
+	if !savedEditedText || !outdentedChild || !cascadedGrand {
+		t.Fatalf("outdent while editing: savedText=%v outdented=%v cascadedGrand=%v", savedEditedText, outdentedChild, cascadedGrand)
+	}
+	p.Do(page.Command{Name: "commit_item"}, snap)
+
+	// 4. Backspace on empty item merges back into editing previous item (Tasks board.mergeBlank parity).
+	blankItem := domain.Record{
+		Kind: "checklist_item", ID: "ci-blank",
+		Props: map[string]any{"title": "", "body": "", "checklistId": listRec.ID, "state": "open", "level": 1, "order": 30},
+	}
+	snap.items = append(snap.items, blankItem)
+	p.Do(page.Created{Record: blankItem}, snap)
+	effects = p.Do(page.Edit{Op: "backspace"}, snap)
+	var deletedBlank bool
+	for _, e := range effects {
+		if de, ok := e.(page.Delete); ok && de.Ref == blankItem.Ref() {
+			deletedBlank = true
+		}
+	}
+	if !deletedBlank || !p.Facts(snap).Editing || p.Facts(snap).Extra["editID"] != "ci-b" {
+		t.Fatalf("backspace on empty item should delete blank and edit previous item ci-b: deleted=%v facts=%+v", deletedBlank, p.Facts(snap).Extra)
+	}
+	p.Do(page.Command{Name: "commit_item"}, snap)
+	snap.items = snap.items[:4]
+
+	// 5. Outline layout renders # H1 for roots and ## H2 for depth-1 parents, plus left-gutter bars on unfocused rows!
+	snapOutline := snap
+	snapOutline.settings = map[string]string{"ui.tasks_tree_layout": "outline"}
+	p.Do(page.Select{Index: 3}, snapOutline) // focus ci-b so ci-a & ci-a1 are unfocused
+	scrOut, pal := drawPage(p, snapOutline, 110, 26)
+	textOut := renderText(scrOut)
+	if !strings.Contains(textOut, "# Alpha Root") || !strings.Contains(textOut, "## Alpha Child 1") {
+		t.Errorf("outline layout expected '# Alpha Root' and '## Alpha Child 1':\n%s", textOut)
+	}
+	// Verify left-gutter indicator bars exist and pal.Focus only appears on the focused row.
+	w, h := scrOut.Size()
+	focusCells := 0
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			cell := scrOut.CellAt(x, y)
+			if cell.FG == pal.Focus || cell.BG == pal.Focus {
+				focusCells++
+				if cell.Rune != '▌' {
+					t.Errorf("pal.Focus leaked onto rune %q at (%d,%d)", cell.Rune, x, y)
+				}
+			}
+		}
+	}
+	if focusCells != 1 {
+		t.Errorf("expected exactly 1 pal.Focus cell in outline mode, got %d", focusCells)
 	}
 }

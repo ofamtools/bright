@@ -524,3 +524,155 @@ func TestActivePanesDockOptOutLegacyRecencySort(t *testing.T) {
 		t.Fatalf("with ui.tasks_dock_stable_active_sort=false, want legacy recency [Zeta, Alpha], got:\n%s", strings.Join(rows, "\n"))
 	}
 }
+
+func TestActivePanesDockStatusAndConversationGutter(t *testing.T) {
+	fullSpec, _ := Specs()
+	p := fullSpec.New()
+	s := newFakeSnap()
+	now := time.Date(2026, 12, 24, 14, 0, 0, 0, time.UTC)
+	s.now = now
+	s.w, s.h, s.fw = 140, 36, 140
+	s.flags["ui.tasks_active_panes_dock"] = true
+	s.flags["ui.tasks_dock_gutter"] = true
+
+	s.records["task"] = []domain.Record{
+		rec("task", "t1", map[string]any{"title": "Dock Gutter", "status": "in_progress", "priority": "p1", "level": 1}),
+	}
+	s.panes = []page.Pane{
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-ask",
+			CreatedAt: now.Add(-15 * time.Minute),
+			Props:     map[string]any{"title": "Asker", "harness": "claude", "runStatus": "needs_input", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-run",
+			CreatedAt: now.Add(-10 * time.Minute),
+			Props:     map[string]any{"title": "Worker", "harness": "codex", "runStatus": "running", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-unread",
+			CreatedAt: now.Add(-20 * time.Minute),
+			Props:     map[string]any{"title": "Reviewer", "harness": "claude", "runStatus": "idle", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-replied",
+			CreatedAt: now.Add(-30 * time.Minute),
+			Props:     map[string]any{"title": "Finisher", "harness": "claude", "runStatus": "idle", "alive": true, "taskId": "t1"},
+		}, Task: "t1"},
+		{Record: domain.Record{
+			Kind: "pane", ID: "p-shell",
+			CreatedAt: now.Add(-40 * time.Minute),
+			Props:     map[string]any{"title": "Shell", "harness": "shell", "runStatus": "idle", "alive": true, "command": "zsh"},
+		}},
+	}
+	s.records["turn"] = []domain.Record{
+		{Kind: "turn", ID: "tr-ask-1", CreatedAt: now.Add(-5 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-ask", "prompt": "Need your call", "status": "needs_input"}},
+		{Kind: "turn", ID: "tr-run-1", CreatedAt: now.Add(-4 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-run", "prompt": "Build gutter", "status": "running"}},
+		{Kind: "turn", ID: "tr-run-2", CreatedAt: now.Add(-2 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-run", "prompt": "Add tests", "status": "running"}},
+		{Kind: "turn", ID: "tr-unr-1", CreatedAt: now.Add(-3 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-unread", "prompt": "Audit diff", "response": "2 findings ready", "unread": true, "status": "done"}},
+		{Kind: "turn", ID: "tr-rep-1", CreatedAt: now.Add(-8 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-replied", "prompt": "Format code", "response": "Formatted cleanly", "unread": false, "status": "done"}},
+	}
+	s.records["decision"] = []domain.Record{
+		{Kind: "decision", ID: "dec-1", CreatedAt: now.Add(-2 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-ask", "title": "Ship now?", "status": "open"}},
+	}
+
+	pal := render.DefaultPalette()
+	scr := renderScreen(p, s, 140, 36)
+	hdrY, hdrRow := findRowContaining(scr, "Active Panes (5)")
+	if hdrY < 0 {
+		t.Fatalf("missing dock header:\n%s", screenPlain(scr))
+	}
+	if !strings.Contains(hdrRow, "1 unread") || !strings.Contains(hdrRow, "1?") {
+		t.Fatalf("dock header missing unread/ask counts: %q", hdrRow)
+	}
+
+	plainLines := strings.Split(screenPlain(scr), "\n")
+	findDockRow := func(name string) (int, string) {
+		for y := hdrY + 1; y < len(plainLines); y++ {
+			if strings.Contains(plainLines[y], name) {
+				return y, plainLines[y]
+			}
+		}
+		return -1, ""
+	}
+
+	yAsk, rowAsk := findDockRow("Asker")
+	yRun, rowRun := findDockRow("Worker")
+	yUnr, rowUnr := findDockRow("Reviewer")
+	yRep, rowRep := findDockRow("Finisher")
+	yShl, rowShl := findDockRow("Shell")
+	for _, tc := range []struct {
+		name     string
+		y        int
+		row      string
+		bar      rune
+		wantSub  string
+		wantCol  int
+		wantRune rune
+	}{
+		{"Asker", yAsk, rowAsk, '┃', "≡1", 4, '?'},
+		{"Worker", yRun, rowRun, '▎', "≡2", 4, '…'},
+		{"Reviewer", yUnr, rowUnr, '▎', "≡1", 4, '●'},
+		{"Finisher", yRep, rowRep, '▏', "≡1", 4, '✓'},
+		{"Shell", yShl, rowShl, '▏', "│", 4, '·'},
+	} {
+		if tc.y < 0 {
+			t.Fatalf("missing dock row for %s", tc.name)
+		}
+		if got := scr.CellAt(0, tc.y).Rune; got != tc.bar {
+			t.Errorf("%s left rail = %q, want %q (row=%q)", tc.name, got, tc.bar, tc.row)
+		}
+		if got := scr.CellAt(tc.wantCol, tc.y).Rune; got != tc.wantRune {
+			t.Errorf("%s conversation glyph at x=%d = %q, want %q (row=%q)", tc.name, tc.wantCol, got, tc.wantRune, tc.row)
+		}
+		if !strings.Contains(tc.row, tc.wantSub) || !strings.Contains(tc.row, "│") {
+			t.Errorf("%s dock gutter missing %q or │ separator: %q", tc.name, tc.wantSub, tc.row)
+		}
+		if rowHasColor(scr, tc.y, 0, 140, pal.Focus) || rowHasColor(scr, tc.y, 0, 140, pal.FocusBg) {
+			t.Errorf("unfocused dock row %s must never use Focus colors", tc.name)
+		}
+	}
+
+	// Verify pane names stay strictly column-aligned across every row in the dock.
+	askNameX := runewidth.StringWidth(rowAsk[:strings.Index(rowAsk, "Asker")])
+	for _, pair := range []struct{ name, row string }{
+		{"Worker", rowRun}, {"Reviewer", rowUnr}, {"Finisher", rowRep}, {"Shell", rowShl},
+	} {
+		gotX := runewidth.StringWidth(pair.row[:strings.Index(pair.row, pair.name)])
+		if gotX != askNameX {
+			t.Errorf("pane name %q starts at x=%d, want aligned x=%d", pair.name, gotX, askNameX)
+		}
+	}
+
+	// Verify indicators are recorded for g ? Indicators Help.
+	scrRec := render.NewScreen(140, 36)
+	scrRec.BeginFrame(pal.Bg)
+	scrRec.SetIndicatorRecording(true)
+	p.Do(page.Settle{W: 140, H: 36}, s)
+	p.Draw(page.Canvas{Screen: scrRec, Area: render.Rect{X: 0, Y: 0, W: 140, H: 36}, Palette: pal, Live: true}, s)
+	seenInd := map[string]bool{}
+	for _, ind := range scrRec.SnapshotIndicators() {
+		seenInd[ind.Key] = true
+	}
+	for _, wantKey := range []string{"badge:open_questions", "badge:unread", "dock:conversation_pending", "dock:conversation_replied", "dock:conversation_turns"} {
+		if !seenInd[wantKey] {
+			t.Errorf("expected recorded dock indicator %q for g ? help", wantKey)
+		}
+	}
+
+	// Opt-out via ui.tasks_dock_gutter=false removes the gutter rail, conversation glyphs, and │ separator.
+	s.flags["ui.tasks_dock_gutter"] = false
+	scrOff := renderScreen(p, s, 140, 36)
+	offLines := strings.Split(screenPlain(scrOff), "\n")
+	offHdrY, _ := findRowContaining(scrOff, "Active Panes (5)")
+	for y := offHdrY + 1; y < len(offLines); y++ {
+		if strings.Contains(offLines[y], "Reviewer") {
+			if strings.Contains(offLines[y], "│") || strings.Contains(offLines[y], "≡1") {
+				t.Errorf("ui.tasks_dock_gutter=false should hide conversation gutter, got %q", offLines[y])
+			}
+			if got := scrOff.CellAt(0, y).Rune; got == '▎' || got == '┃' || got == '▏' {
+				t.Errorf("ui.tasks_dock_gutter=false should hide left status rail, got %q", got)
+			}
+		}
+	}
+}
