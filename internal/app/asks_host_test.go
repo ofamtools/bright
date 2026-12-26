@@ -10,6 +10,7 @@ import (
 // Decisions and My questions are two pages, and the setting brings the one page back.
 func TestDecisionsAndMyQuestionsAreTwoPages(t *testing.T) {
 	u := newHub(t, 160, 44)
+	tabsAtTop(t, u.a)
 	u.mux.add("pane-a", "Alpha", "", "idle")
 	u.add("decision", "dec-1", map[string]any{"title": "Which tax?", "status": "open", "paneId": "pane-a", "choices": []any{"Old", "New"}, "recommended": "New", "details": "The **new** one is lower."})
 	u.add("question", "ques-1", map[string]any{"title": "Why two taxes?", "status": "answered", "questionKind": "my_question", "direction": "from_user", "answer": "Because of the **law**."})

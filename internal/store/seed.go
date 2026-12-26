@@ -2232,6 +2232,13 @@ func defaultMinorModes() map[string]map[string]any {
 			"priority":    72,
 			"description": "Open, scroll, edit, or pin agent-authored and user-authored custom TUI pages.",
 		},
+		"minor.side_tabs": {
+			"title":       "Side Tabs Mode",
+			"when":        "sideTabs==keys && !dotFocused",
+			"enabled":     true,
+			"priority":    90,
+			"description": "The keys are in the list of pages at the side: enter opens, p pins, x closes the tab, space opens or closes a group, esc goes back.",
+		},
 		"minor.service": {
 			"title":       "Running Service Mode",
 			"targetKind":  "service",

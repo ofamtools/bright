@@ -1,0 +1,265 @@
+package domain
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Settings of the list of pages at the side.
+const (
+	TabsPlaceSetting      = "ui.tabs_place"
+	SideTabsOpenSetting   = "ui.side_tabs_open_from"
+	SideTabsFoldSetting   = "ui.side_tabs_fold_from"
+	SideTabsWidthSetting  = "ui.side_tabs_width"
+	SideTabsWideSetting   = "ui.side_tabs_wide"
+	SideTabsMiddleSetting = "ui.side_tabs_middle"
+	SideTabsSmallSetting  = "ui.side_tabs_small"
+
+	TabsAtSide = "side"
+	TabsAtTop  = "top"
+
+	SideTabsOpen   = "open"
+	SideTabsFolded = "folded"
+	SideTabsHidden = "hidden"
+)
+
+// The groups of the list of pages. A task is under Agents.
+const (
+	PagesMain   = "main"
+	PagesTask   = "task"
+	PagesNew    = "new"
+	PagesPinned = "pinned"
+)
+
+// BuiltinPage is a page that comes with Bright. Key is the number of a main page, Token the
+// name of its pin, and Setting takes it out of the navigation when it is off.
+type BuiltinPage struct {
+	ID, Key, Title     string
+	Token, Icon, Color string
+	Hint, Setting      string
+}
+
+// MainPages are the numbered pages.
+func MainPages() []BuiltinPage {
+	return []BuiltinPage{
+		{ID: "focus", Key: "1", Title: "Focus"},
+		{ID: "feed", Key: "2", Title: "Feed"},
+		{ID: "agents", Key: "3", Title: "Agents"},
+		{ID: "tasks", Key: "4", Title: "Tasks"},
+		{ID: "pipelines", Key: "5", Title: "Pipelines"},
+		{ID: "data", Key: "6", Title: "Data"},
+		{ID: "config", Key: "7", Title: "Config"},
+		{ID: "questions", Key: "8", Title: "Decisions"},
+		{ID: "prototypes", Key: "9", Title: "Prototypes"},
+	}
+}
+
+// MorePages are the pages without a number. They can be pinned.
+func MorePages() []BuiltinPage {
+	return []BuiltinPage{
+		{Token: "replay", ID: "replay", Title: "Replay", Icon: "▶", Color: "emerald", Hint: "Prompt Replay Player & Checklist Editor (g R)"},
+		{Token: "activity", ID: "activity", Title: "Activity", Icon: "≡", Color: "cyan", Hint: "Unified Chronological Activity & Background History (g x)"},
+		{Token: "prompts", ID: "prompts", Title: "Prompts", Icon: "✦", Color: "violet", Hint: "Saved Prompts & Summarize Templates (g S)"},
+		{Token: "files", ID: "files", Title: "Files", Icon: "▤", Color: "cyan", Hint: "5 Switchable File Picker Prototypes (g f)"},
+		{Token: "today", ID: "today", Title: "Today", Icon: "☀", Color: "amber", Hint: "Daily Today Mode & Rollovers (g y)"},
+		{Token: "checklists", ID: "checklists", Title: "Checklists", Icon: "☑", Color: "emerald", Hint: "Custom Named Checklists with Per-List States (g O)"},
+		{Token: "schedules", ID: "schedules", Title: "Schedules", Icon: "⏱", Color: "cyan", Hint: "Recurring Schedules & Background Monitor (g s)"},
+		{Token: "coordination", ID: "coordination", Title: "Coordination", Icon: "⇄", Color: "cyan", Hint: "Who works on what in each repo, overlapping files, release turn (g u)", Setting: CoordinationPageSetting},
+		{Token: "whatsnew", ID: "whatsnew", Title: "What's new", Icon: "✦", Color: "sky", Hint: "What each release changed, how to get there and which keys to try", Setting: WhatsNewPageSetting},
+		{Token: "by_pane", ID: "by_pane", Title: "By pane", Icon: "◫", Color: "cyan", Hint: "What each pane works on, the conversation with it, and what waits there", Setting: ByPanePageSetting},
+		{Token: "nouns", ID: "nouns", Title: "Nouns", Icon: "◈", Color: "cyan", Hint: "Every noun on the left; icon, color, opens-on, pages, actions, bindings, mode and missing actions on the right", Setting: NounsPageSetting},
+		{Token: "system", ID: "system", Title: "System", Icon: "▤", Color: "sky", Hint: "What uses the processor, the memory and the disk, and what is safe to stop or free", Setting: SystemPageSetting},
+		{Token: "topics", ID: "topics", Title: "Topics", Icon: "◈", Color: "teal", Hint: "What you said about each thing, across all panes", Setting: TopicsPageSetting},
+		{Token: "my_questions", ID: "my_questions", Title: "My questions", Icon: "?", Color: "cyan", Hint: "What you asked, in your own words, with the answers (g Q)", Setting: DecisionsPageSetting},
+	}
+}
+
+// SettingChosen is the value of a setting, or what was last chosen instead of it with a key.
+// That is kept apart, as "value>chosen", because the history needs nothing of it, and it ends
+// when the value is changed.
+func SettingChosen(setting Record) string {
+	value := setting.StringProp("value")
+	if from, chosen, ok := strings.Cut(setting.StringProp("chosen"), ">"); ok && from == value {
+		return chosen
+	}
+	return value
+}
+
+// PinTokens reads the setting with the pinned pages of Bright.
+func PinTokens(text string) []string {
+	var out []string
+	for _, part := range strings.Split(text, ",") {
+		if token := strings.TrimSpace(part); token != "" && !slices.Contains(out, token) {
+			out = append(out, token)
+		}
+	}
+	return out
+}
+
+// ListedPages are the pages of Bright that the list shows: the main ones with Today and Work,
+// and those that are pinned. on tells whether a setting is on.
+func ListedPages(pins []string, on func(setting string) bool) (main, pinned []BuiltinPage) {
+	main = MainPages()
+	for i := range main {
+		if main[i].ID == "questions" && !on(DecisionsPageSetting) {
+			main[i].Title = "Questions"
+		}
+	}
+	for _, p := range MorePages() {
+		shown := p.Setting == "" || on(p.Setting)
+		if p.ID == "coordination" && on(WorkPageSetting) {
+			p.Title = "Work"
+			if !shown {
+				p.ID = "worktrees"
+			}
+			shown = true
+		}
+		switch {
+		case !shown:
+		case p.Token == "today" || p.Token == "coordination":
+			main = append(main, p)
+		case slices.Contains(pins, p.Token):
+			pinned = append(pinned, p)
+		}
+	}
+	return main, pinned
+}
+
+// PageRow is one row of the list of pages. Sign says what an agent did that you have not looked
+// at. Working and Waiting count panes, or on Decisions what waits for your answer.
+type PageRow struct {
+	Group   string `json:"group"`
+	ID      string `json:"id"`
+	Kind    string `json:"kind"` // page (made in Bright), builtin or task
+	Title   string `json:"title"`
+	Icon    string `json:"icon,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Token   string `json:"pin,omitempty"` // the name of its pin
+	Sign    string `json:"sign,omitempty"`
+	Working int    `json:"working,omitempty"`
+	Waiting int    `json:"waiting,omitempty"`
+}
+
+// PaneWork is what the list needs to know of a pane.
+type PaneWork struct{ Task, Status string }
+
+// PageListInput is what the list is made of. Reading is a page that was new when it was opened
+// and is still on the screen: it keeps its place until you leave it.
+type PageListInput struct {
+	Main, Pinned  []BuiltinPage // as they are named now, without those that are off
+	Pages         []Record
+	Panes         []PaneWork
+	TaskTitle     func(id string) string // nil: without the tasks
+	Asks          int
+	Now           time.Time
+	Keep          time.Duration
+	NewTabs       bool
+	Here, Reading string
+}
+
+// PageList is the list of pages in the order in which it is shown.
+func PageList(in PageListInput) []PageRow {
+	rows := make([]PageRow, 0, len(in.Main)+len(in.Pinned)+16)
+	for _, p := range in.Main {
+		row := PageRow{Group: PagesMain, Kind: "builtin", ID: p.ID, Title: p.Title, Icon: p.Icon, Key: p.Key, Token: p.Token}
+		switch p.ID {
+		case "agents":
+			row.Working, row.Waiting = countPanes(in.Panes, func(PaneWork) bool { return true })
+		case "questions":
+			row.Waiting = in.Asks
+		}
+		rows = append(rows, row)
+		if p.ID == "agents" && in.TaskTitle != nil {
+			rows = append(rows, taskRows(in)...)
+		}
+	}
+	rows = append(rows, newPageRows(in)...)
+	for _, p := range in.Pinned {
+		if !slices.ContainsFunc(in.Main, func(m BuiltinPage) bool { return m.ID == p.ID }) {
+			rows = append(rows, PageRow{Group: PagesPinned, Kind: "builtin", ID: p.ID, Title: p.Title, Icon: p.Icon, Token: p.Token})
+		}
+	}
+	var pins []Record
+	for _, rec := range in.Pages {
+		if rec.BoolProp("pinned") {
+			pins = append(pins, rec)
+		}
+	}
+	SortPinnedPages(pins)
+	for _, rec := range pins {
+		rows = append(rows, customRow(PagesPinned, rec, in.NewTabs))
+	}
+	return rows
+}
+
+// SortPinnedPages puts pages in the order they were made, so that an update does not move them.
+func SortPinnedPages(pages []Record) {
+	slices.SortFunc(pages, func(x, y Record) int {
+		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), cmp.Compare(x.ID, y.ID))
+	})
+}
+
+func customRow(group string, rec Record, signs bool) PageRow {
+	row := PageRow{Group: group, Kind: "page", ID: rec.ID, Title: cmp.Or(rec.Title(), rec.ID), Icon: "▤", Token: "page:" + rec.ID}
+	if signs {
+		row.Sign = PageSign(rec)
+	}
+	return row
+}
+
+// newPageRows are the pages of agents: what you have not opened first, the newest on top.
+func newPageRows(in PageListInput) []PageRow {
+	if !in.NewTabs {
+		return nil
+	}
+	var pages []Record
+	for _, rec := range in.Pages {
+		_, shown := PageTabUntil(rec, in.Now, in.Keep)
+		if !rec.BoolProp("pinned") && (shown || rec.ID == in.Here && !PageNewsAt(rec).IsZero()) {
+			pages = append(pages, rec)
+		}
+	}
+	read := func(rec Record) int {
+		if PageSign(rec) != "" || rec.ID == in.Reading {
+			return 0
+		}
+		return 1
+	}
+	slices.SortFunc(pages, func(x, y Record) int {
+		return cmp.Or(cmp.Compare(read(x), read(y)), PageNewsAt(y).Compare(PageNewsAt(x)), cmp.Compare(x.ID, y.ID))
+	})
+	rows := make([]PageRow, 0, len(pages))
+	for _, rec := range pages {
+		rows = append(rows, customRow(PagesNew, rec, true))
+	}
+	return rows
+}
+
+// taskRows are the tasks that have panes, in the order of their first pane.
+func taskRows(in PageListInput) []PageRow {
+	var rows []PageRow
+	for _, pane := range in.Panes {
+		if pane.Task == "" || slices.ContainsFunc(rows, func(r PageRow) bool { return r.ID == pane.Task }) {
+			continue
+		}
+		row := PageRow{Group: PagesTask, Kind: "task", ID: pane.Task, Title: cmp.Or(in.TaskTitle(pane.Task), pane.Task)}
+		row.Working, row.Waiting = countPanes(in.Panes, func(p PaneWork) bool { return p.Task == pane.Task })
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func countPanes(panes []PaneWork, of func(PaneWork) bool) (working, waiting int) {
+	for _, p := range panes {
+		switch {
+		case !of(p):
+		case p.Status == "running":
+			working++
+		case p.Status == "needs_input":
+			waiting++
+		}
+	}
+	return working, waiting
+}

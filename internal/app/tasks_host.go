@@ -13,8 +13,8 @@ import (
 
 func (a *App) mainSize() (w, h, fullW int) {
 	sw, sh := a.screen.Size()
-	w = sw
-	if a.ui.inspectorOpen && sw >= 86 {
+	w = sw - a.sideTabsWidth(sw)
+	if a.ui.inspectorOpen && w >= 86 {
 		w -= 36
 	}
 	return w, sh, sw

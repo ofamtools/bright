@@ -2,6 +2,7 @@ package app
 
 import (
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,6 +77,9 @@ func (a *App) handleMouse(k keymap.Key) {
 	ev := k.Mouse
 	switch ev.Kind {
 	case keymap.MouseRelease:
+		if k.Name == "mouse:release" {
+			a.dropSideEdge(ev.X)
+		}
 		return
 	case keymap.MouseWheelUp:
 		a.handleMouseWheel(ev.X, ev.Y, -3)
@@ -95,6 +99,16 @@ func (a *App) handleLeftClick(x, y int) {
 	hits := a.screen.HitsAt(x, y)
 
 	// 1. Top navigation bar (pages, pinned tabs, status badges) ALWAYS works — even from live PTY or overlays!
+	if y > 0 && a.ui.hasOverlay() && a.ui.currentOverlayRect().Contains(x, y) {
+		hits = slices.DeleteFunc(hits, func(z render.HitZone) bool { return z.Scope == "shell" })
+	}
+	if len(hits) > 0 && isSideZone(hits[0]) {
+		a.clickSideTab(hits[0])
+		return
+	}
+	if !a.ui.hasOverlay() {
+		a.sideTabs.leave()
+	}
 	for _, z := range hits {
 		if z.Scope == "shell" && z.Kind == "tab" {
 			a.clickTopBarTab(z)
@@ -280,6 +294,11 @@ func (a *App) handleMouseWheel(x, y, delta int) {
 		}
 		a.tellModal(ov, page.Wheel{Delta: delta, X: x, Y: y})
 		a.stepModalCursorByWheel(ov, delta)
+		return
+	}
+
+	if slices.ContainsFunc(hits, isSideZone) {
+		a.sideTabs.scroll(delta)
 		return
 	}
 
