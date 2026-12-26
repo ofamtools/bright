@@ -37,7 +37,7 @@ Owner's rule (2026-12-25): **no test suites until the feature is done. Finished 
 6. Put these rules into every brief that you write for an agent.
 
 - A failure of the frame budget test (`TestTasksPageWithManyLanesStaysInsideTheFrameBudget`) on a busy machine says little: run it alone, next to the same test of the last release.
-- GitHub Actions runs the full suite after each push. Until the known failures are fixed it is always red, so compare it with the list.
+- GitHub Actions runs the full suite after each push, on Linux. It names the failures that are in the list and is red only for others.
 
 ### Release steps
 

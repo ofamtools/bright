@@ -38,7 +38,10 @@ func TestShellThatShowsAQuestionTakesTextAndSeesRecalledLines(t *testing.T) {
 	if m.BoxEmpty(info.ID) {
 		t.Fatal("a recalled line counts as empty")
 	}
+	before, _ := m.SnapshotText(info.ID)
 	_ = m.Write(info.ID, []byte{0x03})
+	// The terminal throws away what is typed until the shell has handled the ctrl+c.
+	until("at a new prompt", func() bool { text, _ := m.SnapshotText(info.ID); return text != before })
 	_ = m.Write(info.ID, []byte("sleep 5\r"))
 	until("a program", shell(ShellProgram))
 }
