@@ -96,7 +96,10 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 	}
 	savesSoFar := domain.ReadPipelineFields(pipeRec).AfterRestart == domain.RestartAgain
 	e.saveMemory(ctx, p, memory)
-	reasonFor, reason := first.to, first.reason
+	reasonFor, reason, sent := first.to, first.reason, first.back
+	ends := func(status, summary string) { // noted at once, the record can take its time
+		e.noteEnd(runRec.ID, runEnd{status, summary, logs})
+	}
 	var seqErr error
 	if preflightErr != nil {
 		finalStatus = "failed"
@@ -183,7 +186,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						prevOutputPath: prevOutputPath,
 					}
 					if i == reasonFor {
-						handoff.reason = reason
+						handoff.reason, handoff.sent = reason, sent
 					}
 					data, out, err := e.executeWhenAllowed(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
 					if derr := guard.stepDone(stepCtx); err == nil {
@@ -218,7 +221,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						}
 					}
 					if outFile != "" {
-						_ = RegisterArtifacts(ctx, e.store, runRec.ID, manifest.TaskID, logs[i].PaneID, step.ID, []string{outFile})
+						defer RegisterArtifacts(ctx, e.store, runRec.ID, manifest.TaskID, logs[i].PaneID, step.ID, []string{outFile})
 					}
 					manifest.Steps[i].Summary = truncate(strings.TrimSpace(outcome.Output), 500)
 					manifest = refreshManifest(ctx, e.store, manifest, cwd)
@@ -230,12 +233,16 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						WriteManifest(artifactsDir, manifest)
 						finalStatus = "cancelled"
 						finalSummary = "Cancelled during " + step.Name
+						if stays, ok := outcome.Data.(paneStays); ok {
+							finalSummary += ". " + stays.words()
+						}
+						ends(finalStatus, finalSummary)
 						e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
 						return
 					}
 					next := e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: i, data: outcome.Data, output: outcome.Output, err: stepErr, memory: memory, logs: logs, manifest: &manifest})
 					e.saveMemory(ctx, p, memory)
-					reasonFor, reason = next.to, next.reason
+					reasonFor, reason, sent = next.to, next.reason, next.back
 					if next.back {
 						WriteManifest(artifactsDir, manifest)
 						loopNextIdx = next.to
@@ -252,16 +259,20 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						}
 						finalStatus = "failed"
 						finalSummary = fmt.Sprintf("Failed at %s: %v", step.Name, next.why)
+						ends(finalStatus, finalSummary)
 						e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
 						return
 					}
-					if next.to != i+1 {
+					if next.to != i+1 || stepErr != nil { // a step that failed goes on only like that
 						loopNextIdx = next.to
 					}
 					logs[i].Status = "passed"
 					logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: passed", logs[i].Attempts))
 					manifest.Steps[i].Status = "passed"
 					WriteManifest(artifactsDir, manifest)
+					if next.to >= len(steps) {
+						ends(finalStatus, finalSummary)
+					}
 					prevOutputPath = outFile
 					nextRunStatus := "running"
 					nextSummary := "Passed " + step.Name
@@ -301,28 +312,11 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 		}
 	}
 
-	updatedRun, err := e.store.Patch(store.Automatic(ctx), runRec.Ref(), map[string]any{
-		"status":      finalStatus,
-		"currentStep": "",
-		"summary":     finalSummary,
-		"stepLogs":    logs,
-	})
-	_, _ = e.store.Patch(store.Automatic(ctx), pipeRec.Ref(), map[string]any{
-		"status":    finalStatus,
-		"lastRunId": runRec.ID,
-	})
-	// Schedule delayed safe auto-cleanup of registered worktree when the run passes!
-	if finalStatus == "passed" {
-		if wtID := updatedRun.StringProp("worktreeId"); wtID != "" {
-			delay := e.worktreeCleanupDelay(ctx)
-			if delay > 0 {
-				e.cleanups.schedule(e.store, wtID, delay)
-			}
-		}
-	}
+	updatedRun, err := e.saveEnd(ctx, runRec.Ref(), runEnd{finalStatus, finalSummary, logs})
 	if err != nil {
 		return runRec, err
 	}
+	e.afterEnd(ctx, updatedRun)
 	return updatedRun, nil
 }
 
@@ -355,12 +349,13 @@ type stepHandoff struct {
 	manifestPath   string
 	prevOutputPath string
 	reason         string // why the work came back to this step
+	sent           bool   // it came back, so an answer from before does not do
 }
 
 func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
 	m := handoff.manifest
 	if goesOn(ctx) == nil {
-		if data, out, ok := e.remembered(ctx, step, m); ok {
+		if data, out, ok := e.remembered(ctx, step, m, handoff.sent); ok {
 			return data, out, nil
 		}
 	}

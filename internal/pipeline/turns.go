@@ -247,5 +247,5 @@ func (e *Engine) neverBegan(ctx context.Context, p *preparedRun, why error) (dom
 	if pipe, err := e.store.Get(ctx, p.pipe.Ref()); err == nil && pipe.StringProp("lastRunId") == p.run.ID {
 		_, _ = e.store.Patch(ctx, pipe.Ref(), map[string]any{"status": "cancelled"})
 	}
-	return e.store.Patch(ctx, p.run.Ref(), map[string]any{"status": "cancelled", "currentStep": "", "summary": summary})
+	return e.saveEnd(ctx, p.run.Ref(), runEnd{Status: "cancelled", Summary: summary})
 }

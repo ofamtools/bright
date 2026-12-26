@@ -117,7 +117,7 @@ func (e *Engine) stopAndWait(ctx context.Context, paneID string) error {
 func (e *Engine) saidLast(ctx context.Context, w agentWait, note string) string {
 	text := "Another agent (" + w.harness + ", pane " + w.paneID + ") had this step before you and was stopped. Look first at what is in the folder already, also at what is not committed (git status, git diff)."
 	if note != "" {
-		text += "\n\nThe owner says to you:\n" + note
+		text += "\n\nThe owner says to you:\n" + inOwnWords(note)
 	}
 	past, _ := e.store.CheckInsOf(ctx, w.token)
 	var said []string

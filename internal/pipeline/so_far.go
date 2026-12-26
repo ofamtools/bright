@@ -100,12 +100,20 @@ func stillAtWork(ctx context.Context, st *store.Store, lives func(paneID string)
 		if w.log.PaneID == "" || w.log.Token == "" || err == nil && w.sofar.Token == w.log.Token {
 			return nil, nil
 		}
-		if _, said := saidBy(ctx, st, run.ID, w.log); !said && !lives(w.log.PaneID) {
+		_, said, err := saidBy(ctx, st, run.ID, w.log)
+		if err != nil {
+			return nil, err
+		}
+		if !said && !lives(w.log.PaneID) {
 			return nil, nil
 		}
 		pane, _ := st.Get(ctx, domain.Ref{Kind: "pane", ID: w.log.PaneID})
 		w.harness = pane.StringProp("harness")
-		w.guest = pane.StringProp("stepId") != w.log.ID || !slices.ContainsFunc(withEarlier(ctx, st, run.ID), func(r domain.Record) bool { return r.ID == pane.StringProp("runId") })
+		before, err := st.RunAndBefore(ctx, run.ID)
+		if err != nil {
+			return nil, err
+		}
+		w.guest = pane.StringProp("stepId") != w.log.ID || !slices.ContainsFunc(before, func(r domain.Record) bool { return r.ID == pane.StringProp("runId") })
 	} else if !slices.ContainsFunc(children, w.started) {
 		return nil, nil // none of them is from this step
 	}
@@ -122,14 +130,18 @@ func stillAtWork(ctx context.Context, st *store.Store, lives func(paneID string)
 func (w *atWork) started(run domain.Record) bool { return !run.CreatedAt.Before(w.log.StartedAt) }
 
 // saidBy is what the agent of a step said with which it is done, under any ID that the run had.
-func saidBy(ctx context.Context, st *store.Store, runID string, log StepResult) (domain.Record, bool) {
-	for _, run := range withEarlier(ctx, st, runID) {
+func saidBy(ctx context.Context, st *store.Store, runID string, log StepResult) (domain.Record, bool, error) {
+	runs, err := st.RunAndBefore(ctx, runID)
+	for _, run := range runs {
 		said, err := st.Get(ctx, domain.Ref{Kind: "step_signal", ID: StepSignalID(run.ID, log.ID)})
 		if err == nil && said.StringProp("token") == log.Token {
-			return said, true
+			return said, true, nil
+		}
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return domain.Record{}, false, err
 		}
 	}
-	return domain.Record{}, false
+	return domain.Record{}, false, err
 }
 
 // goesOn is in the context of the step that goes on after a restart.
@@ -150,7 +162,8 @@ func (w *atWork) bringAlong(ctx context.Context, st *store.Store, runID string) 
 			_, _ = st.Upsert(store.Automatic(ctx), rec.Kind, id, props)
 		}
 	}
-	for _, run := range withEarlier(ctx, st, runID) {
+	runs, _ := st.RunAndBefore(ctx, runID)
+	for _, run := range runs {
 		if run.ID == runID {
 			continue
 		}
@@ -160,7 +173,7 @@ func (w *atWork) bringAlong(ctx context.Context, st *store.Store, runID string) 
 			break
 		}
 	}
-	if said, ok := saidBy(ctx, st, runID, w.log); ok && w.agent {
+	if said, ok, _ := saidBy(ctx, st, runID, w.log); ok && w.agent {
 		copyTo(StepSignalID(runID, w.log.ID), said)
 	}
 	return began
@@ -171,9 +184,7 @@ func (w *atWork) giveTo(ctx context.Context, st *store.Store, wait agentWait) (a
 	if !w.agent || w.taken.Swap(true) {
 		return wait, false
 	}
-	if began := w.bringAlong(ctx, st, wait.runID); began.ID != "" {
-		wait.commit = began.StringProp("commit")
-	}
+	wait.commit = w.bringAlong(ctx, st, wait.runID).StringProp("commit")
 	wait.paneID, wait.token, wait.guest, wait.before = w.log.PaneID, w.log.Token, w.guest, true
 	wait.harness = cmp.Or(w.harness, wait.harness)
 	return wait, true
@@ -216,6 +227,8 @@ func (w *atWork) scope(s *Scope) (prevOutputPath string) {
 func (w *atWork) begins() stepNext { return stepNext{to: w.at, reason: w.sofar.Reason} }
 
 func (w *atWork) name() string { return w.log.Name }
+
+func (w *atWork) pane() string { return w.log.PaneID }
 
 // stepsOfManifest takes over what the manifest of the run before says about its steps.
 func stepsOfManifest(ctx context.Context, st *store.Store, oldID string, m *RunManifest) {

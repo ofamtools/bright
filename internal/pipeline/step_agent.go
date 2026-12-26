@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -33,20 +34,39 @@ var errAgain = errors.New("again")
 
 // agentStep gives a step to an agent and waits until it is done.
 func (e *Engine) agentStep(ctx context.Context, step StepSpec, pipeTitle string, handoff stepHandoff, baseEnv []string, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
+	m, paneID := handoff.manifest, ""
+	if work := goesOn(ctx); work != nil {
+		paneID = work.pane()
+	}
+	notes := func(stepStatus, pane, token, summary, output string) {
+		paneID = cmp.Or(pane, paneID)
+		if onProgress != nil {
+			onProgress(stepStatus, pane, token, summary, output)
+		}
+	}
+	var anew readAnew
 	for {
-		data, out, err := e.askAgent(ctx, step, pipeTitle, handoff, baseEnv, advanceCh, onProgress)
+		data, out, err := e.askAgent(ctx, step, pipeTitle, handoff, anew.asked(), baseEnv, advanceCh, notes)
 		if errors.Is(err, errAgain) || errors.As(err, new(*freshAsked)) {
 			continue
 		}
+		if err == nil && e.store != nil {
+			var again bool
+			if again, err = anew.needed(ctx, e, step, m, data, out, paneID); again {
+				notes("running", "", "", step.Name+" is asked again, because something changed while it was reading", anew.asked())
+				continue
+			}
+		}
 		if !domain.IsOffLimits(err) && !left(ctx) { // else the step begins again, and still needs it
-			e.forgetFresh(ctx, handoff.manifest.RunID, step.ID)
+			e.forgetFresh(ctx, m.RunID, step.ID)
 		}
 		return data, out, err
 	}
 }
 
-// askAgent asks one agent: in the pane that the step names while it is open, else in a new one.
-func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, handoff stepHandoff, baseEnv []string, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
+// askAgent asks one agent: in the pane that the step names while it is open, else in a new one. anew is
+// why it is asked once more in the same step.
+func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, handoff stepHandoff, anew string, baseEnv []string, advanceCh <-chan string, onProgress progressFunc) (any, string, error) {
 	m := handoff.manifest
 	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
 	harness, model := e.whoDoes(ctx, step)
@@ -58,20 +78,32 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	wait := agentWait{step: step, runID: runID, token: stepToken, harness: harness, strict: usesAnswers([]StepSpec{step})}
 	openPane := ""
 	if e.store != nil {
-		if run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: runID}); err == nil {
+		var run domain.Record
+		err := e.whenFree("the run of "+step.Name, func() (err error) {
+			run, err = e.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+			return err
+		})
+		switch {
+		case err == nil:
 			steps := StepsOfRun(ctx, e.store, run)
 			wait.strict = usesAnswers(steps)
-			openPane = e.openPane(ctx, runID, step, steps)
+			if openPane, err = e.openPane(ctx, runID, step, steps); err != nil {
+				return nil, "", err
+			}
+		case !errors.Is(err, store.ErrNotFound): // without it nobody knows who may answer
+			return nil, "", err
 		}
-	}
-	if asksToSay(step) {
-		wait.commit = e.head(ctx, cwd)
-		_, _ = e.store.Upsert(store.Automatic(ctx), "step_signal", beginRef(runID, step.ID).ID, map[string]any{
-			"title": step.Name + " began", "runId": runID, "stepId": step.ID, "status": "began", "commit": wait.commit,
-		})
 	}
 	if w, ok := e.takeOver(ctx, wait); ok {
 		return e.untilItEnds(ctx, w, advanceCh, onProgress)
+	}
+	var now workNow
+	if e.store != nil && (asksToSay(step) || step.Remember != "") {
+		var err error
+		if _, now, err = e.noteBegin(ctx, step, m); err != nil {
+			return nil, "", err
+		}
+		wait.commit = now.about()
 	}
 	prompt := step.Prompt
 	if handoff.reason != "" {
@@ -83,8 +115,13 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	if fresh != "" {
 		prompt += "\n\n" + fresh
 	}
-	if look := e.lastLook(ctx, step, cwd, wait.commit); look != "" {
+	if anew != "" {
+		prompt += "\n\n" + anew
+	} else if look := e.lastLook(ctx, step, cwd, now.commit); look != "" {
 		prompt += "\n\n" + look
+	}
+	if len(step.Answers) > 0 && now.inGit() && now.about() == "" {
+		prompt += "\n\nThere are changes here that are in no commit (git status shows them). Your answer is about the files as they are now, and about no commit."
 	}
 	if m.ProjectID != "" {
 		prompt = fmt.Sprintf("Project: %s (`%s`) — run `bright project context --id %s` (or MCP `project.context`) to fetch important saved project context.\n\n%s",
@@ -108,6 +145,10 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	if openPane != "" || asksToSay(step) {
 		how = howToEnd(step, m, stepToken, openPane)
 	}
+	prompt, err := shortEnough(prompt, filepath.Join(m.ArtifactsDir, "prompt-"+slugify(step.ID)+"-"+stepToken+".md"))
+	if err != nil {
+		return nil, "", err
+	}
 	prompt += how
 
 	if e.mux == nil {
@@ -116,9 +157,6 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 		}
 		msg := "agent step queued (headless): " + prompt
 		return msg, msg, nil
-	}
-	if wait.strict {
-		forget(advanceCh)
 	}
 	if openPane != "" {
 		wait.paneID, wait.guest = openPane, true
@@ -129,6 +167,7 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 		if message != "" {
 			defer e.takeBack(ctx, message)
 		}
+		e.hears(advanceCh)
 		if onProgress != nil {
 			onProgress("running", openPane, stepToken, fmt.Sprintf("Sent to the open pane %s, as soon as its agent is free", openPane), "Sent to pane "+openPane)
 		}
@@ -184,6 +223,7 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	if taskID != "" {
 		_, _ = e.store.Relate(ctx, domain.Ref{Kind: "pane", ID: info.ID}, "works_on", domain.Ref{Kind: "task", ID: taskID}, nil)
 	}
+	e.hears(advanceCh)
 	if onProgress != nil {
 		onProgress("running", info.ID, stepToken, fmt.Sprintf("Running %s in %s — waiting for MCP pipeline.complete_step (v pane · a advance · x cancel)", harness, info.ID), fmt.Sprintf("Spawned %s pane %s (run=%s step=%s)...", harness, info.ID, runID, step.ID))
 	}
@@ -193,7 +233,9 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 
 // untilItEnds waits for the agent that has a step, and shuts it down after that if the step wants it.
 func (e *Engine) untilItEnds(ctx context.Context, w agentWait, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
+	e.hears(advanceCh)
 	data, out, err := e.waitForAgentStep(ctx, w, advanceCh, onProgress)
+	e.deaf(advanceCh)
 	if asked := (*freshAsked)(nil); errors.As(err, &asked) {
 		return data, out, cmp.Or(e.makeRoom(ctx, w, asked, onProgress), err)
 	}
@@ -255,14 +297,17 @@ func (e *Engine) shutDown(ctx context.Context, w agentWait, onProgress func(step
 }
 
 // openPane is the pane that a step names, if it is open and the step may go to its agent.
-func (e *Engine) openPane(ctx context.Context, runID string, step StepSpec, steps []StepSpec) string {
-	if step.PaneID == "" || e.mux == nil || panesOf(ctx, e.store, runID, steps, step.NotBy)[step.PaneID] {
-		return ""
+func (e *Engine) openPane(ctx context.Context, runID string, step StepSpec, steps []StepSpec) (string, error) {
+	if step.PaneID == "" || e.mux == nil {
+		return "", nil
+	}
+	if did, err := panesOf(ctx, e.store, runID, steps, step.NotBy); err != nil || did[step.PaneID] {
+		return "", err
 	}
 	if info, ok := e.mux.Get(step.PaneID); !ok || !info.Alive {
-		return ""
+		return "", nil
 	}
-	return step.PaneID
+	return step.PaneID, nil
 }
 
 // sendToPane sends a text the way every text goes to an agent: when it is free, and visible as a
@@ -298,14 +343,6 @@ func (e *Engine) takeBack(ctx context.Context, message string) {
 	invoke := e.invoker
 	e.mu.Unlock()
 	_, _ = invoke(domain.WithOrigin(ctx, "Pipeline"), "message.drop", map[string]any{"id": message})
-}
-
-// forget takes away a yes that was meant for an earlier step.
-func forget(advanceCh <-chan string) {
-	select {
-	case <-advanceCh:
-	default:
-	}
 }
 
 // handoffPart is what the command of a step needs besides, when the step asks for a handoff.
@@ -373,7 +410,7 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 	runID, stepID, paneID, stepToken, harness := w.runID, w.step.ID, w.paneID, w.token, w.harness
 	ticker := time.NewTicker(300 * time.Millisecond)
 	defer ticker.Stop()
-	lastReport, lastSummary := time.Time{}, ""
+	lastReport, lastSummary, kept := time.Time{}, "", "" // kept is why "again" was not done
 	var idleSince time.Time
 	sawWorking, gone := w.before, false
 	signalRef := domain.Ref{Kind: "step_signal", ID: StepSignalID(runID, stepID)}
@@ -443,17 +480,37 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 	for {
 		select {
 		case <-ctx.Done():
-			if !left(ctx) && !w.guest {
-				_ = e.mux.Stop(paneID)
-			}
 			out := fmt.Sprintf("Cancelled %s pane %s", harness, paneID)
+			if left(ctx) || w.guest {
+				return out, out, ctx.Err()
+			}
+			if e.typedInto(paneID) {
+				stays := paneStays{"The agent in " + paneID + " was not stopped, because somebody typed into its pane"}
+				return stays, stays.words(), ctx.Err()
+			}
+			_ = e.mux.Stop(paneID)
 			return out, out, ctx.Err()
 
 		case note := <-advanceCh:
 			snap, _ := e.mux.SnapshotText(paneID)
 			tail := lastNonEmptyLines(snap, 8)
 			if _, named := answerNamed(w.step, note); w.strict && !named && strings.EqualFold(strings.TrimSpace(note), errAgain.Error()) {
-				return nil, "", errAgain
+				why := ""
+				if !w.guest {
+					why = e.endsForNext(ctx, w, onProgress)
+				}
+				if ctx.Err() != nil {
+					continue
+				}
+				if why == "" {
+					return nil, "", errAgain
+				}
+				kept, lastSummary = " · "+why, ""
+				if gone || onProgress == nil {
+					continue
+				}
+				onProgress("needs_input", paneID, stepToken, why, "")
+				continue
 			}
 			if len(w.step.Answers) > 0 {
 				said, ok := personSays(w.step, note)
@@ -538,6 +595,7 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 				if len(w.step.Answers) > 0 {
 					summary = waitSummary(w, stepSt)
 				}
+				summary += kept
 				// Each summary goes with one status, so a new status is reported at once.
 				if summary == lastSummary && time.Since(lastReport) < outputEvery {
 					continue

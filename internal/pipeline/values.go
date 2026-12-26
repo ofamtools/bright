@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"bright/internal/domain"
 )
 
 // StepGave is what a step of this run gave back, for {{stepId.field}} in a later one.
@@ -75,6 +77,17 @@ func missingValue(steps []StepSpec, values map[string]any) error {
 				return fmt.Errorf("the step %q needs {{%s}}, and this pipeline has no step %q", name, token, root)
 			}
 			return fmt.Errorf("the step %q needs the value %q, and the run was started without it", name, token)
+		}
+	}
+	return nil
+}
+
+// needsValues refuses a run without what its pipeline says that it needs, also when it was started
+// without any values, and when the name is one that Bright gives a meaning.
+func needsValues(pipeline string, needs []string, values map[string]any) error {
+	for _, name := range needs {
+		if strings.TrimSpace(domain.FormatValue(values[name])) == "" {
+			return fmt.Errorf("the pipeline %q needs the value %q, and the run was started without it. Give all of these: %s", pipeline, name, strings.Join(needs, ", "))
 		}
 	}
 	return nil

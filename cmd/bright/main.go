@@ -163,7 +163,11 @@ func run(args []string) error {
 			localMux := mux.New(nil)
 			localMux.SetPaneIDSource(st.NewPaneID)
 			m, ownPanes = localMux, localMux
-			pipe = pipeline.NewEngine(st, localMux, nil)
+			engine := pipeline.NewEngine(st, localMux, nil)
+			if !demo { // the demo has a database of its own
+				engine.WithoutDaemon()
+			}
+			pipe = engine
 			sched = scheduler.NewEngine(st, nil)
 		} else {
 			if notice == "" || dc == nil { // what agents are told to use, the daemon has to know
@@ -174,7 +178,7 @@ func run(args []string) error {
 				localMux := mux.New(nil)
 				localMux.SetPaneIDSource(st.NewPaneID)
 				m, ownPanes = localMux, localMux
-				pipe = pipeline.NewEngine(st, localMux, nil)
+				pipe = pipeline.NewEngine(st, localMux, nil).WithoutDaemon()
 				sched = scheduler.NewEngine(st, nil)
 			} else {
 				m = dc
@@ -223,7 +227,7 @@ func run(args []string) error {
 		pipe = dc
 	}
 	if pipe == nil {
-		pipe = pipeline.NewEngine(st, m, nil)
+		pipe = pipeline.NewEngine(st, m, nil).WithoutDaemon()
 	}
 	sched := scheduler.NewEngine(st, nil)
 	disp := dispatch.New(st, cat, m, pipe)

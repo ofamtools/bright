@@ -50,12 +50,36 @@ type childRun struct {
 	now                               bool // it is from the step at which the other one goes on
 }
 
+// restartPatience is how long a new daemon waits for a locked database before it answers anybody.
+const restartPatience = 30 * time.Second
+
 // AgainAfterRestart lets the runs go on that the last daemon left and whose pipeline wants it. One
 // with a step that is still at work goes on there. Any other begins again with its first step.
-// The daemon calls it once, when it can answer. When it returns, each of them has its new run.
+// The daemon calls it once, when it can answer. When it returns, each of them has its new run, unless
+// the database is locked for long: then they follow as soon as it is free.
 func (e *Engine) AgainAfterRestart() {
-	ctx := context.Background()
-	runs, err := e.store.List(ctx, domain.Query{Kind: "run", IncludeArchived: true})
+	if !e.begin() {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer e.end()
+		defer close(done)
+		e.allAgain(context.Background())
+	}()
+	select {
+	case <-done:
+	case <-time.After(restartPatience):
+		fmt.Fprintln(os.Stderr, "bright: the runs that a restart cut off go on as soon as the database is free")
+	}
+}
+
+func (e *Engine) allAgain(ctx context.Context) {
+	var runs []domain.Record
+	err := e.whenFree("the runs that a restart cut off", func() (err error) {
+		runs, err = e.store.List(ctx, domain.Query{Kind: "run", IncludeArchived: true})
+		return err
+	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "bright: the runs that a restart cut off: %v\n", err)
 		return
@@ -72,8 +96,13 @@ func (e *Engine) AgainAfterRestart() {
 		return cmp.Or(waited(a)-waited(b), a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
 	})
 	var cut []*cutRun
+	var over []domain.Record // they had ended, and those that waited for them do not know it
 	for _, run := range runs {
-		pipe, err := e.store.Get(ctx, domain.Ref{Kind: "pipeline", ID: run.StringProp("pipelineId")})
+		if e.endedAlready(ctx, run) {
+			over = append(over, run)
+			continue
+		}
+		pipe, err := e.recordWhenFree(ctx, domain.Ref{Kind: "pipeline", ID: run.StringProp("pipelineId")})
 		if err != nil || domain.ReadPipelineFields(pipe).AfterRestart != domain.RestartAgain {
 			continue
 		}
@@ -87,10 +116,17 @@ func (e *Engine) AgainAfterRestart() {
 	// A run came after the one that started it. So from the last to the first, each finds which of
 	// those that it started go on.
 	children := map[string][]domain.Record{}
+	for _, run := range over {
+		by := run.StringProp("startedByRunId")
+		children[by] = append(children[by], run)
+	}
 	byAgeDown := slices.Clone(cut)
 	slices.SortStableFunc(byAgeDown, func(a, b *cutRun) int { return b.run.CreatedAt.Compare(a.run.CreatedAt) })
 	for _, c := range byAgeDown {
-		c.work, c.err = stillAtWork(ctx, e.store, e.paneLives, c.run, children[c.run.ID])
+		c.err = e.whenFree("what was at work in the run "+c.run.ID, func() (err error) {
+			c.work, err = stillAtWork(ctx, e.store, e.paneLives, c.run, children[c.run.ID])
+			return err
+		})
 		if by := c.run.StringProp("startedByRunId"); c.work != nil {
 			children[by] = append(children[by], c.run)
 		}
@@ -103,9 +139,40 @@ func (e *Engine) AgainAfterRestart() {
 			begin = append(begin, start)
 		}
 	}
+	for _, run := range over {
+		if parent := again[run.StringProp("startedByRunId")]; parent != nil {
+			values, _ := run.Props["values"].(map[string]any)
+			e.goesOnIn(ctx, parent, run, run.ID, values)
+		}
+	}
 	for _, start := range begin { // only now, so that a step finds the run that it waited for
 		go start()
 	}
+}
+
+func (e *Engine) recordWhenFree(ctx context.Context, ref domain.Ref) (rec domain.Record, err error) {
+	err = e.whenFree("the "+ref.Kind+" "+ref.ID, func() error {
+		rec, err = e.store.Get(ctx, ref)
+		return err
+	})
+	return rec, err
+}
+
+// goesOnIn notes that the step of a run which goes on gets a run that it started before, when it asks
+// for the same again. started is that run as it was before the restart.
+func (e *Engine) goesOnIn(ctx context.Context, parent *cutRun, started domain.Record, newID string, values map[string]any) {
+	by, err := e.store.RunNow(ctx, started.StringProp("startedByRunId"))
+	if err != nil {
+		return
+	}
+	e.startMu.Lock()
+	defer e.startMu.Unlock()
+	e.goOn = append(e.goOn, childRun{by.ID, newID, started.StringProp("pipelineId"), whatIsAsked(started.StringProp("taskId"), values), parent.startedNow(started)})
+}
+
+// startedNow reports whether a run is from the step at which this one goes on.
+func (c *cutRun) startedNow(run domain.Record) bool {
+	return c != nil && c.work != nil && c.work.started(run)
 }
 
 func (e *Engine) paneLives(paneID string) bool {
@@ -127,15 +194,21 @@ func (e *Engine) startAgain(ctx context.Context, c, parent *cutRun) (begin func(
 				logs[i].Status, logs[i].EndedAt = "cancelled", time.Now().UTC()
 			}
 		}
-		_, _ = e.store.Patch(store.Automatic(ctx), old.Ref(), map[string]any{
-			"status": status, "summary": summary, "currentStep": "", "stepLogs": logs, "goesOnAs": newID,
+		_ = e.whenFree("the run "+old.ID+" that a restart cut off", func() error {
+			_, err := e.store.Patch(store.Automatic(ctx), old.Ref(), map[string]any{
+				"status": status, "summary": summary, "currentStep": "", "stepLogs": logs, "goesOnAs": newID,
+			})
+			return err
 		})
 	}
 	// The run names the next one before that is made, so a start that got only so far is seen here.
 	newID := cmp.Or(old.StringProp("goesOnAs"), domain.NewID("run"))
-	if _, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: newID}); err == nil {
+	if _, err := e.recordWhenFree(ctx, domain.Ref{Kind: "run", ID: newID}); err == nil {
 		end("cancelled", "A restart cut it off. It goes on as the run "+newID, newID)
 		return func() {}
+	} else if !errors.Is(err, store.ErrNotFound) { // not known, so the next start looks again
+		fmt.Fprintf(os.Stderr, "bright: the run %s does not go on: %v\n", old.ID, err)
+		return nil
 	}
 	if c.err != nil {
 		end("failed", "A restart cut it off, and it could not go on: "+c.err.Error(), "")
@@ -158,12 +231,16 @@ func (e *Engine) startAgain(ctx context.Context, c, parent *cutRun) (begin func(
 		return nil
 	}
 	values, _ := old.Props["values"].(map[string]any)
-	p, err := (*preparedRun)(nil), error(nil)
-	if _, err = e.store.Patch(store.Automatic(ctx), old.Ref(), map[string]any{"goesOnAs": newID}); err == nil {
+	var p *preparedRun
+	err := e.whenFree("the run "+newID+" that goes on after a restart", func() (err error) {
+		if _, err = e.store.Patch(store.Automatic(ctx), old.Ref(), map[string]any{"goesOnAs": newID}); err != nil {
+			return err
+		}
 		e.startMu.Lock()
+		defer e.startMu.Unlock()
 		p, err = e.prepare(ctx, RunRequest{PipelineID: pipe.ID, TaskID: old.StringProp("taskId"), Values: values, RunID: newID, NoWait: true}, &old, c.work)
-		e.startMu.Unlock()
-	}
+		return err
+	})
 	if err != nil {
 		e.end()
 		if !errors.Is(err, ErrStopped) {
@@ -173,7 +250,7 @@ func (e *Engine) startAgain(ctx context.Context, c, parent *cutRun) (begin func(
 	}
 	end("cancelled", "A restart cut it off. It goes on as the run "+newID, newID)
 	if by := p.run.StringProp("startedByRunId"); by != "" {
-		now := parent != nil && parent.work != nil && parent.work.started(old)
+		now := parent.startedNow(old)
 		e.startMu.Lock()
 		e.goOn = append(e.goOn, childRun{by, newID, pipe.ID, whatIsAsked(p.taskID, p.values), now})
 		e.startMu.Unlock()
@@ -197,7 +274,7 @@ func beginsAnew(run domain.Record, work *atWork) bool {
 // the same again.
 func (e *Engine) goesOnFor(ctx context.Context, req RunRequest) (run domain.Record, ok bool) {
 	by := e.startedBy(ctx, req)
-	if by == "" || req.RunID != "" || len(e.goOn) == 0 {
+	if by == "" || len(e.goOn) == 0 {
 		return run, false
 	}
 	pipe, err := e.store.Get(ctx, domain.Ref{Kind: "pipeline", ID: req.PipelineID})

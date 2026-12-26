@@ -93,7 +93,7 @@ func (e *Engine) nextStep(ctx context.Context, end stepEnd) stepNext {
 		return stepNext{to: onward(end, end.at+1)}
 	}
 	next := stepNext{to: findStep(end.steps, sentTo), back: way.Go == domain.AnswerBack}
-	next.reason = fmt.Sprintf("%q said %s%s%s:\n\n%s", step.Name, said.Answer, aboutCommit(said.Commit), count, joined(cmp.Or(said.Reason, outputEnd(end)), said.Handoff)) +
+	next.reason = fmt.Sprintf("%q said %s%s%s:\n\n%s", step.Name, said.Answer, aboutCommit(said.Commit), count, inOwnWords(joined(cmp.Or(said.Reason, outputEnd(end)), said.Handoff))) +
 		e.saidBefore(ctx, end.runID, record)
 	if next.back {
 		target := end.steps[next.to]
@@ -111,7 +111,7 @@ func (e *Engine) failed(ctx context.Context, step StepSpec, end stepEnd, err err
 	}
 	next := stepNext{to: to, back: true, say: fmt.Sprintf("Looping back from %s to %s (retry %d/%d)", step.Name, end.steps[to].Name, retry, limit)}
 	if usesAnswers(end.steps) {
-		next.reason = fmt.Sprintf("%q failed (%d of %d): %v\n\n%s", step.Name, retry, limit, err, outputEnd(end)) + e.saidBefore(ctx, end.runID, "")
+		next.reason = fmt.Sprintf("%q failed (%d of %d): %v\n\n%s", step.Name, retry, limit, err, inOwnWords(outputEnd(end))) + e.saidBefore(ctx, end.runID, "")
 	}
 	return next
 }
@@ -238,7 +238,7 @@ func heard(step StepSpec, end stepEnd) (stepSaid, error) {
 		said.Answer = saidPassed
 		return said, end.err
 	}
-	if passesOrFails(step.Kind) && said.Answer == "" {
+	if passesOrFails(step) && said.Answer == "" {
 		said.Answer = saidPassed
 		if end.err != nil {
 			said.Answer = saidFailed
@@ -253,15 +253,25 @@ func heard(step StepSpec, end stepEnd) (stepSaid, error) {
 		return said, end.err
 	}
 	name, ok := answerNamed(step, said.Answer)
-	if !ok && !(passesOrFails(step.Kind) && said.Answer == saidPassed) {
+	if !ok && !(passesOrFails(step) && said.Answer == saidPassed) {
 		return said, fmt.Errorf("it ended with %q, and not with one of its answers: %s", said.Answer, answerNames(step))
 	}
 	said.Answer = cmp.Or(name, said.Answer)
 	return said, nil
 }
 
-func passesOrFails(kind string) bool {
-	return strings.EqualFold(kind, "shell") || strings.EqualFold(kind, "gate")
+// passesOrFails reports whether a step has an answer also when it gives none: passed or failed. An
+// action has it when the step has one of the two. Another action has to say what came out.
+func passesOrFails(step StepSpec) bool {
+	switch strings.ToLower(step.Kind) {
+	case "shell", "gate":
+		return true
+	case "agent":
+		return false
+	}
+	_, passed := step.Answers[saidPassed]
+	_, failed := step.Answers[saidFailed]
+	return passed || failed
 }
 
 func answerNamed(step StepSpec, given string) (string, bool) {
@@ -321,6 +331,11 @@ func joined(parts ...string) string {
 // CheckAnswer is the answer with which an agent ends a step, or why the step goes on waiting. A step
 // without answers takes none. One that asks for a handoff does not end without it.
 func CheckAnswer(ctx context.Context, st *store.Store, run domain.Record, log StepResult, paneID, answer, reason, handoff string) (string, error) {
+	for what, text := range map[string]string{"reason": reason, "handoff": handoff} {
+		if len(text) > mostInPrompt {
+			return "", fmt.Errorf("the step %q goes on waiting: the %s has %d characters, and more than %d are too long for the next agent. Keep what matters, and name the file that has the rest", log.Name, what, len(text), mostInPrompt)
+		}
+	}
 	steps := StepsOfRun(ctx, st, run)
 	i := findStep(steps, log.ID)
 	if i >= 0 && steps[i].Handoff && handoff == "" {
@@ -340,7 +355,11 @@ func CheckAnswer(ctx context.Context, st *store.Store, run domain.Record, log St
 	if step.Answers[name].NeedsReason && reason == "" {
 		return "", fmt.Errorf("the step %q goes on waiting: %s needs a reason. Add --reason with a file or a text", step.Name, name)
 	}
-	if panesOf(ctx, st, run.ID, steps, step.NotBy)[paneID] {
+	did, err := panesOf(ctx, st, run.ID, steps, step.NotBy)
+	if err != nil {
+		return "", fmt.Errorf("the step %q goes on waiting, say it once more: %w", step.Name, err)
+	}
+	if did[paneID] {
 		return "", fmt.Errorf("the step %q goes on waiting: its answer must not come from %s, which did one of the steps %s", step.Name, paneID, strings.Join(step.NotBy, ", "))
 	}
 	return name, nil
@@ -370,15 +389,9 @@ func StepsOfRun(ctx context.Context, st *store.Store, run domain.Record) []StepS
 	return steps
 }
 
-// withEarlier is a run and those before it that a restart cut off.
-func withEarlier(ctx context.Context, st *store.Store, runID string) []domain.Record {
-	runs, _ := st.RunAndBefore(ctx, runID)
-	return runs
-}
-
 // panesOf are the panes that did some steps in a run, in any attempt, or that these steps go to.
-// A step that is not in this pipeline has none.
-func panesOf(ctx context.Context, st *store.Store, runID string, steps []StepSpec, refs []string) map[string]bool {
+// A step that is not in this pipeline has none. Without all of them nobody can say who may answer.
+func panesOf(ctx context.Context, st *store.Store, runID string, steps []StepSpec, refs []string) (map[string]bool, error) {
 	out, ids := map[string]bool{}, map[string]bool{}
 	for _, ref := range refs {
 		if i := findStep(steps, ref); i >= 0 {
@@ -386,15 +399,22 @@ func panesOf(ctx context.Context, st *store.Store, runID string, steps []StepSpe
 		}
 	}
 	if len(ids) == 0 {
-		return out
+		return out, nil
 	}
-	for _, run := range withEarlier(ctx, st, runID) {
+	runs, err := st.RunAndBefore(ctx, runID)
+	if err != nil {
+		return nil, fmt.Errorf("who did the steps before: %w", err)
+	}
+	for _, run := range runs {
 		for _, log := range ParseStepLogs(run) {
 			if ids[log.ID] {
 				out[log.PaneID] = true
 			}
 		}
-		panes, _ := st.List(ctx, domain.Query{Kind: "pane", Filters: map[string]string{"runId": run.ID}})
+		panes, err := st.List(ctx, domain.Query{Kind: "pane", Filters: map[string]string{"runId": run.ID}})
+		if err != nil {
+			return nil, fmt.Errorf("who did the steps before: %w", err)
+		}
 		for _, pane := range panes {
 			if ids[pane.StringProp("stepId")] {
 				out[pane.ID] = true
@@ -402,7 +422,7 @@ func panesOf(ctx context.Context, st *store.Store, runID string, steps []StepSpe
 		}
 	}
 	delete(out, "")
-	return out
+	return out, nil
 }
 
 // usesAnswers reports whether a pipeline uses any of the fields that this file is about. One that
@@ -446,28 +466,45 @@ func (e *Engine) keep(ctx context.Context, step StepSpec, end stepEnd, said step
 		harness = cmp.Or(pane.StringProp("harness"), chosen)
 	}
 	repo, branch := e.repoAndBranch(ctx, cwd)
+	commit := said.Commit
+	if commit == "" && !(asksToSay(step) && strings.EqualFold(step.Kind, "agent")) { // else it knew of none
+		commit = e.workState(ctx, domain.RememberCommit, cwd)
+	}
 	props := map[string]any{
 		"answer": said.Answer, "reason": said.Reason, "stepId": step.ID, "runId": end.runID,
-		"commit": cmp.Or(said.Commit, e.head(ctx, cwd)), "repo": repo, "branch": branch,
+		"commit": commit, "byPerson": said.Person, "repo": repo, "branch": branch,
 		"paneId": paneID, "harness": harness, "output": end.output, "handoff": said.Handoff,
 	}
 	if said.Earlier != "" {
 		who = " (as before)"
 		if old, err := e.store.Get(ctx, domain.Ref{Kind: "answer", ID: said.Earlier}); err == nil {
-			props["paneId"], props["harness"], props["files"] = old.StringProp("paneId"), old.StringProp("harness"), old.StringProp("files")
+			props["paneId"], props["harness"], props["files"], props["byPerson"] = old.StringProp("paneId"), old.StringProp("harness"), old.StringProp("files"), old.BoolProp("byPerson")
 		}
 	}
 	props["title"] = step.Name + ": " + said.Answer + who
 	ctx = store.Automatic(ctx)
-	if key, state := e.keyFor(ctx, step, end, said); key != "" {
-		if step.Remember == domain.RememberFiles {
-			props["files"] = state
-		}
-		if rec, err := e.store.Create(ctx, "answer", key, props); err == nil {
-			return rec.ID
-		}
+	key, state, holds := e.keyFor(ctx, step, end, said)
+	if step.Remember == domain.RememberFiles && holds {
+		props["files"] = state
 	}
-	rec, _ := e.store.Create(ctx, "answer", "", props)
+	var rec domain.Record
+	create := func(id string) error {
+		return e.whenFree("what "+step.Name+" said", func() (err error) {
+			rec, err = e.store.Create(ctx, "answer", id, props)
+			return err
+		})
+	}
+	if key != "" && holds && create(key) == nil {
+		return rec.ID
+	}
+	if create("") != nil || key == "" {
+		return rec.ID
+	}
+	// The one from before does not count any more for the same commit or files.
+	_ = e.whenFree("the newer answer of "+step.Name, func() error {
+		_, err := e.store.Patch(ctx, domain.Ref{Kind: "answer", ID: key}, map[string]any{"replacedById": rec.ID})
+		return err
+	})
 	return rec.ID
 }
 
@@ -482,7 +519,7 @@ func (e *Engine) saidBefore(ctx context.Context, runID, without string) string {
 		if why == "" {
 			why = lastNonEmptyLines(rec.StringProp("output"), 20)
 		}
-		fmt.Fprintf(&b, "\n\n- %s%s\n  %s", rec.Title(), aboutCommit(rec.StringProp("commit")), strings.ReplaceAll(why, "\n", "\n  "))
+		fmt.Fprintf(&b, "\n\n- %s%s\n%s", rec.Title(), aboutCommit(rec.StringProp("commit")), inOwnWords(why))
 	}
 	if b.Len() == 0 {
 		return ""
@@ -500,7 +537,7 @@ func (e *Engine) handoffs(ctx context.Context, runID string) string {
 	}
 	text := ""
 	for _, rec := range slices.SortedFunc(maps.Values(newest), byAge) {
-		text += "\n\n- " + rec.Title() + aboutCommit(rec.StringProp("commit")) + "\n  " + strings.ReplaceAll(rec.StringProp("handoff"), "\n", "\n  ")
+		text += "\n\n- " + rec.Title() + aboutCommit(rec.StringProp("commit")) + "\n" + inOwnWords(rec.StringProp("handoff"))
 	}
 	if text == "" {
 		return ""
@@ -515,7 +552,8 @@ func (e *Engine) answersOf(ctx context.Context, runID string) (all []domain.Reco
 	if e.store == nil {
 		return nil
 	}
-	for _, run := range withEarlier(ctx, e.store, runID) {
+	runs, _ := e.store.RunAndBefore(ctx, runID)
+	for _, run := range runs {
 		recs, _ := e.store.List(ctx, domain.Query{Kind: "answer", Filters: map[string]string{"runId": run.ID}})
 		all = append(all, recs...)
 	}
@@ -534,6 +572,8 @@ func (e *Engine) lastLook(ctx context.Context, step StepSpec, cwd, head string) 
 		return ""
 	}
 	recs, _ := e.store.List(ctx, domain.Query{Kind: "answer", Filters: map[string]string{"stepId": step.ID, "repo": repo, "branch": branch}})
+	// What a person let pass, nobody has read.
+	recs = slices.DeleteFunc(recs, func(rec domain.Record) bool { return rec.BoolProp("byPerson") })
 	if len(recs) == 0 {
 		return ""
 	}
@@ -547,7 +587,7 @@ func (e *Engine) lastLook(ctx context.Context, step StepSpec, cwd, head string) 
 	}
 	text := fmt.Sprintf("This step looked at the branch %s before. The commit it read last is %s, and it said %s", branch, commit, last.StringProp("answer"))
 	if reason := last.StringProp("reason"); reason != "" {
-		text += ":\n\n" + reason
+		text += ":\n\n" + inOwnWords(reason)
 	}
 	if commit == head {
 		return text + "\n\nNothing was committed since then."
@@ -563,25 +603,25 @@ func beginRef(runID, stepID string) domain.Ref {
 }
 
 // remembered is what a step gave back before for the same commit or files, if it keeps its answer.
-// Otherwise it notes what the step begins with, and the step runs.
-func (e *Engine) remembered(ctx context.Context, step StepSpec, m RunManifest) (data any, output string, ok bool) {
+// Otherwise it notes what the step begins with, and the step runs. That is so too when the work was
+// sent to it: then somebody wants it to look again.
+func (e *Engine) remembered(ctx context.Context, step StepSpec, m RunManifest, sentHere bool) (data any, output string, ok bool) {
 	if step.Remember == "" || e.store == nil {
 		return nil, "", false
 	}
-	cwd := domain.ResolveCwd(m.Cwd)
-	begin := stepBegin{about: e.aboutStep(ctx, step, m, cwd), state: e.workState(ctx, step.Remember, cwd), cwd: cwd}
-	_, err := e.store.Upsert(store.Automatic(ctx), "step_signal", beginRef(m.RunID, step.ID).ID, map[string]any{
-		"title": step.Name + " began", "runId": m.RunID, "stepId": step.ID, "status": "began",
-		"about": begin.about, "state": begin.state, "cwd": begin.cwd,
-	})
-	if err != nil || begin.state == "" {
+	begin, _, err := e.noteBegin(ctx, step, m)
+	if err != nil || begin.state == "" || sentHere {
 		return nil, "", false
 	}
-	old, err := e.store.Get(ctx, domain.Ref{Kind: "answer", ID: beginKey(begin)})
-	if err != nil || old.BoolProp("archived") {
+	old, err := e.newestAnswer(ctx, beginKey(begin))
+	if err != nil || old.BoolProp("archived") || passesOrFails(step) && old.StringProp("answer") == saidFailed {
 		return nil, "", false
 	}
-	if run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: m.RunID}); err != nil || panesOf(ctx, e.store, m.RunID, StepsOfRun(ctx, e.store, run), step.NotBy)[old.StringProp("paneId")] {
+	run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: m.RunID})
+	if err != nil {
+		return nil, "", false
+	}
+	if did, err := panesOf(ctx, e.store, m.RunID, StepsOfRun(ctx, e.store, run), step.NotBy); err != nil || did[old.StringProp("paneId")] {
 		return nil, "", false
 	}
 	said := stepSaid{Answer: old.StringProp("answer"), Reason: old.StringProp("reason"), Commit: old.StringProp("commit"), Handoff: old.StringProp("handoff"), Earlier: old.ID}
@@ -595,20 +635,31 @@ func (e *Engine) remembered(ctx context.Context, step StepSpec, m RunManifest) (
 	return said.fields(), strings.TrimSpace(output), true
 }
 
+// newestAnswer is the answer with an ID, or the one that came later for the same.
+func (e *Engine) newestAnswer(ctx context.Context, id string) (rec domain.Record, err error) {
+	for seen := map[string]bool{"": true}; !seen[id]; id = rec.StringProp("replacedById") {
+		seen[id] = true
+		if rec, err = e.store.Get(ctx, domain.Ref{Kind: "answer", ID: id}); err != nil {
+			return rec, err
+		}
+	}
+	return rec, nil
+}
+
 func beginKey(b stepBegin) string {
 	sum := sha256.Sum256([]byte(b.about + "\n" + b.state))
 	return "answer-" + hex.EncodeToString(sum[:])[:24]
 }
 
-// keyFor is the ID under which an answer is found again, or "" when it is not to be: it was
-// remembered itself, a command failed, or it is not certain what it was about.
-func (e *Engine) keyFor(ctx context.Context, step StepSpec, end stepEnd, said stepSaid) (key, state string) {
-	if step.Remember == "" || said.Earlier != "" || passesOrFails(step.Kind) && said.Answer == saidFailed {
-		return "", ""
+// keyFor is the ID under which an answer is found again, or "" when it was remembered itself or it is
+// not certain what it was about. holds is false for a command that failed: it is tried again.
+func (e *Engine) keyFor(ctx context.Context, step StepSpec, end stepEnd, said stepSaid) (key, state string, holds bool) {
+	if step.Remember == "" || said.Earlier != "" {
+		return "", "", false
 	}
 	rec, err := e.store.Get(ctx, beginRef(end.runID, step.ID))
 	if err != nil || rec.StringProp("state") == "" {
-		return "", ""
+		return "", "", false
 	}
 	begin := stepBegin{about: rec.StringProp("about"), state: rec.StringProp("state"), cwd: rec.StringProp("cwd")}
 	// An agent answers for the commit that it read, also when there is a newer one by then. What a
@@ -618,9 +669,9 @@ func (e *Engine) keyFor(ctx context.Context, step StepSpec, end stepEnd, said st
 		same = e.workState(ctx, step.Remember, begin.cwd) == begin.state
 	}
 	if !same {
-		return "", ""
+		return "", "", false
 	}
-	return beginKey(begin), begin.state
+	return beginKey(begin), begin.state, !(passesOrFails(step) && said.Answer == saidFailed)
 }
 
 // aboutStep is a checksum of what a step does, and in which folder of the repo. What is new in

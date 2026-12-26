@@ -47,6 +47,15 @@ type preparedRun struct {
 	goesOn      *atWork // the step at which it begins, after a restart
 }
 
+// WithoutDaemon says that this engine is not that of the daemon, so that another program can run
+// pipelines at the same time. It refuses those that must not run beside others.
+func (e *Engine) WithoutDaemon() *Engine {
+	e.startMu.Lock()
+	defer e.startMu.Unlock()
+	e.alone = true
+	return e
+}
+
 // Run executes a pipeline synchronously (for CLI/MCP/tests) and persists live `run` state.
 func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, error) {
 	return e.RunForTask(ctx, pipelineID, "")
@@ -129,8 +138,15 @@ func (e *Engine) prepareOnce(ctx context.Context, req RunRequest) (*preparedRun,
 		if !errors.Is(err, store.ErrNotFound) {
 			return nil, there, err
 		}
+		if id := e.goesAs[req.RunID]; id != "" { // it asks once more, after it lost the connection
+			there, err = e.store.RunNow(ctx, id)
+			return nil, there, err
+		}
 	}
 	if there, ok := e.goesOnFor(ctx, req); ok {
+		if req.RunID != "" {
+			e.goesAs[req.RunID] = there.ID
+		}
 		return nil, there, nil
 	}
 	p, err := e.prepare(ctx, req, nil, nil)
@@ -172,13 +188,20 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	if err != nil {
 		return nil, err
 	}
+	fields := domain.ReadPipelineFields(pipeRec)
+	if e.alone && fields.Runs != domain.RunsAny {
+		return nil, fmt.Errorf("the pipeline %q says runs: %s, and only the daemon can see to that. Start it with: bright daemon start", pipeRec.Title(), fields.Runs)
+	}
+	if err := needsValues(pipeRec.Title(), fields.Needs, values); err != nil {
+		return nil, err
+	}
 	if err := missingValue(steps, values); err != nil {
 		return nil, err
 	}
 	if taskID == "" {
 		taskID = pipeRec.StringProp("taskId")
 	}
-	if same, ok := e.turns.sameWaits(pipelineID, domain.ReadPipelineFields(pipeRec).Runs, whatIsAsked(taskID, values)); ok && old == nil {
+	if same, ok := e.turns.sameWaits(pipelineID, fields.Runs, whatIsAsked(taskID, values)); ok && old == nil {
 		return nil, sameWaits{same}
 	}
 	p := &preparedRun{

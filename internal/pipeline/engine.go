@@ -76,15 +76,19 @@ type Engine struct {
 	gitRunner       GitRunner
 	cancels         map[string]context.CancelCauseFunc
 	advancers       map[string]chan string
+	listens         map[<-chan string]bool // the steps that wait for a word now
 	paused          map[string]bool
 	resumeCh        map[string]chan struct{}
 	fresh           *freshCalls
 	ended           map[string]chan struct{} // closed when the run is followed no more
 	startMu         sync.Mutex               // held from the look for a run to its record
 	turns           *turnKeeper
-	goOn            []childRun // until the step that started them asks for them again
+	goOn            []childRun        // until the step that started them asks for them again
+	goesAs          map[string]string // the run that is the answer for an ID that was asked for
+	alone           bool              // there can be other programs that run pipelines too
 	cleanups        timedCleanups
 	stopping        bool
+	quit            chan struct{} // closed when Bright stops
 	runs            sync.WaitGroup
 }
 
@@ -99,6 +103,9 @@ func NewEngine(st *store.Store, m mux.Backend, invoker ActionInvoker) *Engine {
 		invoker:   invoker,
 		cancels:   make(map[string]context.CancelCauseFunc),
 		advancers: make(map[string]chan string),
+		listens:   make(map[<-chan string]bool),
+		goesAs:    make(map[string]string),
+		quit:      make(chan struct{}),
 		paused:    make(map[string]bool),
 		resumeCh:  make(map[string]chan struct{}),
 		fresh:     newFreshCalls(),
@@ -146,23 +153,6 @@ func (e *Engine) cancelFor(runID string, why error) bool {
 		cancel(why)
 	}
 	return ok
-}
-
-// Advance approves or completes the currently waiting step (agent step or QA gate)
-// of an active pipeline run so execution advances serially to the next stage.
-func (e *Engine) Advance(runID, note string) bool {
-	e.mu.Lock()
-	ch, ok := e.advancers[runID]
-	e.mu.Unlock()
-	if !ok {
-		return false
-	}
-	select {
-	case ch <- note:
-		return true
-	default:
-		return false
-	}
 }
 
 func truncate(s string, max int) string {

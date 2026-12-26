@@ -456,7 +456,7 @@ func runWebServeDashboard(ctx context.Context, dbPath, sockPath string, spec web
 		localMux.SetPaneIDSource(st.NewPaneID)
 		defer localMux.StopAll()
 		m = localMux
-		pipe = pipeline.NewEngine(st, localMux, nil)
+		pipe = pipeline.NewEngine(st, localMux, nil).WithoutDaemon()
 	}
 	disp := dispatch.New(st, cat, m, pipe)
 	if localMux, ok := m.(*mux.Multiplexer); ok {

@@ -26,10 +26,12 @@ func (e *Engine) executeWhenAllowed(ctx context.Context, step StepSpec, pipeTitl
 		}
 		var begun *partlyRun
 		again := !errors.As(err, &begun)
+		e.hears(advanceCh)
 		if onProgress != nil {
 			onProgress("needs_input", "", "", waitingText(again), err.Error())
 		}
 		over, werr := e.waitUntilAllowed(ctx, step, before, again, advanceCh)
+		e.deaf(advanceCh)
 		if werr != nil {
 			return "", err.Error(), werr
 		}

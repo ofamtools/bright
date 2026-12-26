@@ -26,7 +26,10 @@ func (e *Engine) recordStep(ctx context.Context, step StepSpec, m RunManifest) (
 	}
 	res, err := inv(domain.WithOrigin(inRun(ctx, m.RunID), "Pipeline"), step.Action, expandedArgs)
 	if err != nil {
-		return nil, "", err
+		if res == nil && !domain.IsOffLimits(err) {
+			res = err.Error()
+		}
+		return res, stringifyStepData(res), err
 	}
 	return res, stringifyStepData(res), nil
 }

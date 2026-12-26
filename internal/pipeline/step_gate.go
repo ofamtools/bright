@@ -17,6 +17,8 @@ func (e *Engine) gateStep(ctx context.Context, step StepSpec, lastOutput string,
 	want := strings.TrimSpace(step.Expect)
 	if asksPerson(step) {
 		// Interactive approval / QA checklist gate: block serially until approved or cancelled.
+		e.hears(advanceCh)
+		defer e.deaf(advanceCh)
 		if onProgress != nil {
 			onProgress("needs_input", "", "", "Waiting for QA approval — press a (approve) or x (cancel)", step.Prompt)
 		}
@@ -44,7 +46,6 @@ func (e *Engine) gateStep(ctx context.Context, step StepSpec, lastOutput string,
 // answeredGate waits until a person gives one of the answers of the step. Only to let it go on
 // counts as passed when none is named for that.
 func answeredGate(ctx context.Context, step StepSpec, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
-	forget(advanceCh)
 	for {
 		if onProgress != nil {
 			onProgress("needs_input", "", "", "Waiting for you: "+howPersonAnswers(step), step.Prompt)

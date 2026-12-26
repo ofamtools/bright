@@ -66,6 +66,9 @@ func left(ctx context.Context) bool { return errors.Is(context.Cause(ctx), ErrSt
 // returns false if a run takes longer.
 func (e *Engine) Stop(limit time.Duration) bool {
 	e.mu.Lock()
+	if !e.stopping {
+		close(e.quit)
+	}
 	e.stopping = true
 	for _, cancel := range e.cancels {
 		cancel(ErrStopped)
