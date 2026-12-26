@@ -32,8 +32,8 @@ func (p *Page) topicsOn() bool { return len(p.det.about().All()) > 0 }
 // chips is the row of topics: all, then those of this pane, the last one spoken of first,
 // and how many do not fit. The chosen one is always there.
 func (p *Page) chips() []topicChip {
-	uses := p.det.about().Uses(p.mineOnly())
-	if len(uses) == 0 {
+	uses := slices.Clone(p.uses)
+	if len(uses) == 0 || p.asRows() {
 		return nil
 	}
 	if i := slices.IndexFunc(uses, func(u talk.Use) bool { return u.TopicID() == p.topic }); i > 0 {
@@ -69,7 +69,11 @@ func (p *Page) chips() []topicChip {
 
 // look is how the conversation is shown: with topics, unless they are turned off.
 func (p *Page) look(now time.Time) talk.Look {
-	return talk.Look{Topics: p.det.about(), Chosen: p.topic, Now: now}
+	chosen := p.topic
+	if chosen == noTopic {
+		chosen = ""
+	}
+	return talk.Look{Topics: p.det.about(), Chosen: chosen, Within: p.stacked(), Now: now}
 }
 
 func (p *Page) chipAt(chips []topicChip) int {
@@ -86,8 +90,12 @@ func (p *Page) stepTopic(step int) {
 	}
 }
 
-// openTopic is enter on the row of topics.
+// openTopic is enter on the topics.
 func (p *Page) openTopic() []page.Effect {
+	if p.asRows() {
+		p.toggleTopic()
+		return nil
+	}
 	chips := p.chips()
 	if len(chips) == 0 {
 		return nil
@@ -122,8 +130,7 @@ func (p *Page) only(topic string) {
 
 func (p *Page) pickTopic() []page.Effect {
 	about := p.det.about()
-	uses := about.Uses(p.mineOnly())
-	if len(uses) == 0 {
+	if len(p.uses) == 0 {
 		text := "Nothing in this pane has a topic yet"
 		if !p.topicsOn() {
 			text = "There are no topics yet"
@@ -132,7 +139,7 @@ func (p *Page) pickTopic() []page.Effect {
 	}
 	pick := page.Pick{Title: "Topics of " + p.det.pane().title, Hint: "enter shows only that", Arg: "topic"}
 	pick.Choices = append(pick.Choices, page.Choice{ID: chipAll, Label: "Every topic", Badge: plural(len(p.mineOnly()), "exchange")})
-	for _, use := range uses {
+	for _, use := range p.uses {
 		rec, _ := about.Get(use.TopicID())
 		pick.Choices = append(pick.Choices, page.Choice{ID: rec.ID, Label: rec.Title(), Detail: rec.StringProp("description"), Badge: plural(use.Count(), "exchange"), Color: rec.StringProp("color")})
 	}
@@ -145,13 +152,19 @@ func (p *Page) topicCommand(in page.Command, s page.Snapshot) ([]page.Effect, bo
 	case "topics":
 		return p.pickTopic(), true
 	case "topic":
-		if in.Arg == chipAll {
-			in.Arg = ""
+		switch {
+		case p.asRows() && in.Arg == "":
+			p.closeTopic()
+		case p.asRows():
+			p.readTopic(in.Arg)
+		case in.Arg == chipAll:
+			p.only("")
+		default:
+			p.only(in.Arg)
 		}
-		p.only(in.Arg)
 		return nil, true
 	case "fix":
-		ex, ok := p.read.Current(p.shown())
+		ex, ok := p.reading()
 		if !ok {
 			return []page.Effect{page.Status{Text: "Nothing was said here yet", IsErr: true}}, true
 		}
@@ -159,15 +172,25 @@ func (p *Page) topicCommand(in page.Command, s page.Snapshot) ([]page.Effect, bo
 		return p.fix.Start(ex, p.det.about(), p.topic), true
 	}
 	out, ok := p.fix.Do(in, p.det.about(), s)
-	if ok && in.Name == talk.FixTo && p.topic != "" && p.fix.Replaces() {
-		p.read.Leave(p.shown())
+	if ok && in.Name == talk.FixTo && p.topic != "" && (p.fix.Replaces() || p.topic == noTopic) {
+		if p.stacked() {
+			p.story.Leave(p.shown())
+		} else {
+			p.read.Leave(p.shown())
+		}
 	}
 	return out, ok
 }
 
-// settleTopics leaves a topic that nothing is about any more.
+// settleTopics counts the topics when the exchanges changed, and leaves a topic that nothing
+// is about any more.
 func (p *Page) settleTopics() {
-	if p.topic != "" && len(p.shown()) == 0 {
+	if key := fmt.Sprint(p.paneID, p.builtAt.UnixNano(), p.mine); key != p.counted {
+		said := p.mineOnly()
+		p.uses, p.counted = p.det.about().Uses(said), key
+		p.loose = talk.UseOf(noTopic, p.det.about().Without(said))
+	}
+	if p.topic != "" && (len(p.shown()) == 0 || p.topic == noTopic && !p.asRows()) {
 		p.topic, p.chip = "", ""
 	}
 }

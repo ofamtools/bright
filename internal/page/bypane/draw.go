@@ -29,7 +29,8 @@ type layout struct {
 	workY           int // its heading; the lines follow
 	badgeY          int // first line of badges
 	badgeLines      int
-	topicY          int // the row of topics
+	most            caps
+	topicY          int // the topics
 	talkY, talkRows int // heading of the conversation, and the lines for one exchange
 	footY           int
 }
@@ -64,39 +65,15 @@ func (p *Page) layout() layout {
 	lay := columns(w)
 	lay.ok, lay.listTop, lay.listRows, lay.footY = true, 3, h-5, h-1
 	lay.workY = 3
-	y := lay.workY + 1 + len(p.det.workLines()) + 1
+	lay.most, lay.talkRows = p.share(lay)
+	y := lay.workY + p.workHeight(lay.most)
 	if places := placeBadges(p.det.chips(), lay.w); len(places) > 0 {
 		lay.badgeY, lay.badgeLines = y, places[len(places)-1].line+1
 		y += lay.badgeLines + 1
 	}
-	if len(p.chips()) > 0 {
-		lay.topicY = y
-		y += 2
-	}
-	lay.talkY = y
-	lay.talkRows = max(1, lay.footY-1-(y+1))
+	lay.topicY = y
+	lay.talkY = y + p.topicsHeight(lay.most)
 	return lay
-}
-
-// workLine is one line of what the pane works on.
-type workLine struct{ label, text, note string }
-
-func (d detail) workLines() []workLine {
-	var out []workLine
-	add := func(label, text, note string) {
-		if text != "" {
-			out = append(out, workLine{label, text, note})
-		}
-	}
-	add("Task", d.task, "")
-	add("Lane", d.lane, d.laneStatus)
-	add("Branch", d.branch, "")
-	add("Note", d.note, "")
-	add("Now", d.now, "")
-	if len(out) == 0 {
-		out = append(out, workLine{text: "No task or lane is linked to this pane."})
-	}
-	return out
 }
 
 // badgePlace is where a badge starts on the lines of badges.
@@ -152,7 +129,9 @@ func (p *Page) hint() string {
 		return "j/k pane · enter look inside" + rest
 	}
 	esc := " · esc panes"
-	if p.topic != "" {
+	if p.stacked() {
+		esc = " · esc close the topic"
+	} else if p.topic != "" {
 		esc = " · esc every topic"
 	}
 	switch p.stop {
@@ -165,9 +144,15 @@ func (p *Page) hint() string {
 	case stopBadges:
 		return "h/l badge · enter open it · j/k up, down" + esc + rest
 	case stopTopics:
+		if p.asRows() {
+			return p.foldHint() + " · j/k up, down" + esc + rest
+		}
 		return "h/l topic · enter show only that · j/k up, down" + esc + rest
 	}
-	return "enter open the task · j down" + esc + rest
+	if p.opens() {
+		return p.foldHint() + " · j/k up, down" + esc + rest
+	}
+	return "enter open it · j/k up, down" + esc + rest
 }
 
 func groupName(group int) string {
@@ -289,32 +274,7 @@ func (p *Page) drawContent(c page.Canvas, s page.Snapshot, lay layout) {
 		c.Screen.DrawTruncated(end+3, r.Y+1, room, "◆ "+d.pane().project, d.pane().color, pal.Bg, 0)
 	}
 
-	// What it works on.
-	lines := d.workLines()
-	y := r.Y + lay.workY
-	p.focusOn(c, lay, stopWork, y, len(lines)+1)
-	c.Screen.DrawText(x, y, w, "WORKING ON", pal.Cyan, pal.Bg, vt.AttrBold)
-	for i, line := range lines {
-		ly := y + 1 + i
-		if line.label == "" {
-			c.Screen.DrawTruncated(x, ly, w, line.text, pal.Muted, pal.Bg, 0)
-			continue
-		}
-		fg := pal.TextDim
-		if line.label == "Task" || line.label == "Lane" {
-			fg = pal.Text
-		}
-		c.Screen.DrawText(x, ly, labelW, line.label, pal.Muted, pal.Bg, 0)
-		noteW := runewidth.StringWidth(line.note)
-		room := w - labelW - 1
-		if noteW > 0 {
-			room -= noteW + 2
-		}
-		after := c.Screen.DrawTruncated(x+labelW+1, ly, room, line.text, fg, pal.Bg, 0)
-		if noteW > 0 {
-			c.Screen.DrawText(after+2, ly, noteW, line.note, pal.StatusColor(line.note), pal.Bg, 0)
-		}
-	}
+	p.drawWork(c, s, lay)
 
 	// Badges.
 	_, focused := p.focusedBadge()
@@ -333,8 +293,14 @@ func (p *Page) drawContent(c page.Canvas, s page.Snapshot, lay layout) {
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x + at.x, Y: by, W: at.w, H: 1}, Scope: "page", Kind: "badge", ID: b.kind, Index: i})
 	}
 
-	p.drawTopics(c, lay)
-	p.drawTalk(c, s, lay)
+	if p.asRows() {
+		p.drawTopicRows(c, s, lay)
+	} else {
+		p.drawTopics(c, lay)
+	}
+	if !p.stacked() {
+		p.drawTalk(c, s, lay)
+	}
 }
 
 // drawTalk shows one exchange of the conversation, and which one it is.

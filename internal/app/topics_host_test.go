@@ -104,9 +104,9 @@ func TestByPaneShowsOneTopic(t *testing.T) {
 	if err := u.a.runAction("ui.page.by_pane", nil); err != nil {
 		t.Fatal(err)
 	}
-	for u.a.refreshCacheIfNeeded(); !strings.Contains(u.screen(), "◈ Footer 1"); {
+	for u.a.refreshCacheIfNeeded(); !strings.Contains(u.screen(), "▸ ◈ Footer"); {
 		u.press("j")
-		if f, _ := u.a.factsOf(pageByPane); f.Focused.ID == "pane-a" && !strings.Contains(u.screen(), "◈ Footer 1") {
+		if f, _ := u.a.factsOf(pageByPane); f.Focused.ID == "pane-a" && !strings.Contains(u.screen(), "▸ ◈ Footer") {
 			t.Fatalf("the pane shows its topics:\n%s", u.screen())
 		}
 	}
@@ -115,13 +115,18 @@ func TestByPaneShowsOneTopic(t *testing.T) {
 		u.press(string(r))
 	}
 	u.press("enter")
-	if got := u.screen(); !strings.Contains(got, "◈ Footer   1 of 1") {
-		t.Fatalf("only the footer is shown:\n%s", got)
+	if got := u.screen(); !strings.Contains(got, "▾ ◈ Footer") || !strings.Contains(got, "▸ CONVERSATION") {
+		t.Fatalf("the footer is open in place:\n%s", got)
 	}
 	u.press("esc")
 	if f, _ := u.a.factsOf(pageByPane); f.Extra["topic"] != "" || f.Extra["side"] != "content" {
-		t.Fatalf("esc shows every topic: %v", f.Extra)
+		t.Fatalf("esc closes the topic: %v", f.Extra)
 	}
+	u.press("space")
+	if f, _ := u.a.factsOf(pageByPane); f.Extra["topic"] != "topi-footer" {
+		t.Fatalf("space opens the row in focus: %v", f.Extra)
+	}
+	u.press("esc")
 	u.press("esc")
 	if f, _ := u.a.factsOf(pageByPane); f.Extra["side"] != "panes" {
 		t.Fatalf("esc goes back to the panes: %v", f.Extra)

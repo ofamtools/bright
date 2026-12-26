@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/talk"
 	"bright/internal/render"
@@ -28,6 +29,7 @@ func talkShop() *data {
 
 func TestOneTopicOfAPane(t *testing.T) {
 	d := talkShop()
+	d.unset = domain.ByPaneTopicRowsSetting
 	p := open(d, 132, 40)
 	show := func() string { return strings.Join(frame(p, d, 132, 40), "\n") }
 	if got := show(); !strings.Contains(got, "TOPICS    All 4    ◈ Checkout form 3    ◈ Main branch 2    ◈ Guest checkout 1") || !strings.Contains(got, "4 of 4") {
@@ -60,6 +62,7 @@ func TestOneTopicOfAPane(t *testing.T) {
 // The words about something else are dim in the same line.
 func TestTheRestIsDim(t *testing.T) {
 	d := talkShop()
+	d.unset = domain.ByPaneTopicRowsSetting
 	p := open(d, 132, 40)
 	p.Do(page.Command{Name: "topic", Arg: "topi-form"}, d)
 	p.Do(page.Settle{W: 132, H: 40}, d)

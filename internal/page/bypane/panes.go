@@ -50,16 +50,15 @@ type badge struct {
 
 // detail is what the right side shows about one pane.
 type detail struct {
-	row            paneRow
-	found          bool
-	taskID, laneID string
-	task, lane     string
-	laneStatus     string
-	branch         string
-	note, now      string          // what the lane says it does, and the last line on its screen
-	all            []talk.Exchange // oldest first
-	badges         []badge
-	topics         talk.Topics
+	row          paneRow
+	found        bool
+	tasks, lanes []workItem // the current one first
+	branch       string
+	note, now    string          // what the lane says it does, and the last line on its screen
+	all          []talk.Exchange // oldest first
+	badges       []badge
+	topics       talk.Topics
+	topicRows    bool
 }
 
 // records is every list sorted by pane. It is built once after the data changed.
@@ -70,9 +69,10 @@ type records struct {
 	documents map[string][]domain.Record
 	prs       map[string][]domain.Record
 	services  map[string][]domain.Record
-	lanes     map[string]domain.Record
+	work      workLinks
 	senders   talk.Senders
 	topics    talk.Topics
+	topicRows bool
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -93,8 +93,8 @@ func load(s page.Snapshot) records {
 		services: byPane(s.Records("service"), func(rec domain.Record) bool {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
-		lanes:   map[string]domain.Record{},
-		senders: talk.LoadSenders(s),
+		senders:   talk.LoadSenders(s),
+		topicRows: s.Flag(domain.ByPaneTopicRowsSetting, true),
 	}
 	if s.Flag(domain.ByPaneTopicsSetting, true) {
 		r.topics = talk.LoadTopics(s)
@@ -106,33 +106,9 @@ func load(s page.Snapshot) records {
 	for _, qs := range r.questions {
 		slices.SortStableFunc(qs, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	}
-	for lane := range s.Records("lane") {
-		for _, prop := range []string{"orchestratorPaneId", "paneId"} {
-			id := lane.StringProp(prop)
-			if old, has := r.lanes[id]; id != "" && (!has || laneRank(lane, id) < laneRank(old, id)) {
-				r.lanes[id] = lane
-			}
-		}
-	}
+	r.work = loadWork(s, r.turns)
 	r.rows = r.paneRows(s)
 	return r
-}
-
-// laneRank prefers the lane that the pane works on itself, and that is worked on now.
-func laneRank(lane domain.Record, paneID string) int {
-	rank := 3
-	switch lane.StringProp("laneStatus") {
-	case "running":
-		rank = 0
-	case "review":
-		rank = 1
-	case "planned", "parked":
-		rank = 2
-	}
-	if lane.StringProp("paneId") != paneID {
-		rank += 10 // it only leads this lane
-	}
-	return rank
 }
 
 // panes gives the rows of the left side, in the order they are shown.
@@ -203,18 +179,16 @@ func (r records) row(s page.Snapshot, rec domain.Record, taskID string) paneRow 
 // detail collects what the right side shows about one pane.
 func (r records) detail(s page.Snapshot, row paneRow) detail {
 	id := row.rec.ID
-	var laneID, laneTitle, laneStatus, branch, note, now string
+	var branch, note, now string
 	var all []talk.Exchange
 	var badges []badge
-	lane, hasLane := r.lanes[id]
-	if own := row.rec.StringProp("laneId"); own != "" {
-		if rec, ok := s.Record(domain.Ref{Kind: "lane", ID: own}); ok {
-			lane, hasLane = rec, true
-		}
-	}
+	lanes := r.work.lanesOf(s, row.rec)
+	tasks := r.work.tasksOf(s, row, lanes)
 	worktreeID := row.rec.StringProp("worktreeId")
-	if hasLane {
-		laneID, laneTitle, laneStatus, branch = lane.ID, lane.Title(), lane.StringProp("laneStatus"), lane.StringProp("branch")
+	if len(lanes) > 0 {
+		lane := lanes[0].record()
+		branch = lane.StringProp("branch")
+		note, _, _ = strings.Cut(strings.TrimSpace(lane.StringProp("summary")), "\n")
 		if lane.StringProp("paneId") == id {
 			worktreeID = cmp.Or(worktreeID, lane.StringProp("worktreeId"))
 		}
@@ -226,9 +200,6 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	}
 	for _, turn := range r.turns[id] {
 		all = append(all, r.senders.Exchange(s, turn))
-	}
-	if hasLane {
-		note, _, _ = strings.Cut(strings.TrimSpace(lane.StringProp("summary")), "\n")
 	}
 	if row.group == groupWorking {
 		if lines := s.RecentLines(id, 1); len(lines) > 0 {
@@ -255,9 +226,8 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	add("prs", plural(len(r.prs[id]), "PR"), false, r.prs[id])
 	add("services", plural(len(r.services[id]), "running service"), false, r.services[id])
 	return detail{
-		row: row, found: true, taskID: row.taskID, task: s.TaskTitle(row.taskID),
-		laneID: laneID, lane: laneTitle, laneStatus: laneStatus, branch: branch,
-		note: note, now: now, all: all, badges: badges, topics: r.topics,
+		row: row, found: true, tasks: tasks, lanes: lanes, branch: branch,
+		note: note, now: now, all: all, badges: badges, topics: r.topics, topicRows: r.topicRows,
 	}
 }
 
@@ -267,8 +237,11 @@ func (d detail) pane() paneRow         { return d.row }
 func (d detail) said() []talk.Exchange { return d.all }
 func (d detail) about() talk.Topics    { return d.topics }
 func (d detail) chips() []badge        { return d.badges }
-func (d detail) taskKey() string       { return d.taskID }
-func (d detail) laneKey() string       { return d.laneID }
+func (d detail) asRows() bool          { return d.topicRows }
+func (d detail) onTasks() []workItem   { return d.tasks }
+func (d detail) inLanes() []workItem   { return d.lanes }
+func (d detail) taskKey() string       { return firstID(d.tasks) }
+func (d detail) laneKey() string       { return firstID(d.lanes) }
 
 func plural(n int, word string) string {
 	if n == 1 {

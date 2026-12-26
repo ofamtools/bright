@@ -120,6 +120,15 @@ func (u Use) TopicID() string { return u.id }
 func (u Use) Count() int      { return u.count }
 func (u Use) Last() time.Time { return u.last }
 
+// UseOf counts exchanges as one use, under any name.
+func UseOf(id string, list []Exchange) Use {
+	u := Use{id: id}
+	for _, ex := range list {
+		u.add(ex.Turn().CreatedAt)
+	}
+	return u
+}
+
 // Uses counts the topics that these exchanges are about, the last one first. A topic counts
 // its parts too, as choosing it shows them.
 func (t Topics) Uses(list []Exchange) []Use {
@@ -183,6 +192,11 @@ func (t Topics) Only(list []Exchange, topicID string) []Exchange {
 		}
 	}
 	return out
+}
+
+// Without keeps the exchanges that have no topic.
+func (t Topics) Without(list []Exchange) []Exchange {
+	return slices.DeleteFunc(slices.Clone(list), func(ex Exchange) bool { return len(t.byTurn[ex.Turn().ID]) > 0 })
 }
 
 func (t Topics) colorName(id string) string { return t.byID[id].StringProp("color") }

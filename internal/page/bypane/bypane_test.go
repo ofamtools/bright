@@ -21,7 +21,8 @@ type data struct {
 	live  []domain.Record
 	recs  map[string][]domain.Record
 	rels  []domain.Relation
-	off   bool // the settings are off
+	off   bool   // the settings are off
+	unset string // one setting that is off
 	epoch int64
 	reads *int
 }
@@ -48,10 +49,10 @@ func (d *data) Workspace(string) []page.Pane {
 	}
 	return out
 }
-func (d *data) Latest(string, int) []domain.Record  { return nil }
-func (d *data) Find(kind, _ string) []domain.Record { return d.recs[kind] }
-func (d *data) Relations(string) []domain.Relation  { return d.rels }
-func (d *data) Flag(_ string, fallback bool) bool   { return fallback && !d.off }
+func (d *data) Latest(string, int) []domain.Record   { return nil }
+func (d *data) Find(kind, _ string) []domain.Record  { return d.recs[kind] }
+func (d *data) Relations(string) []domain.Relation   { return d.rels }
+func (d *data) Flag(name string, fallback bool) bool { return fallback && !d.off && name != d.unset }
 
 // about links a turn to a topic, for the parts of its prompt with these words or for all of it.
 func (d *data) about(turn, topic string, words ...string) {

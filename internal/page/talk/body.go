@@ -39,6 +39,7 @@ func (l Line) Marked() bool { return l.marked }
 type Look struct {
 	Topics Topics
 	Chosen string // a topic: its parts are bright and the rest is dim
+	Within bool   // it stands below the name of the chosen topic, which it then does not repeat
 	Where  string
 	Now    time.Time
 }
@@ -87,6 +88,9 @@ func (look Look) chips(turnID string, w int, pal render.Palette) []chip {
 	var out []chip
 	for _, link := range look.Topics.Of(turnID) {
 		id := link.TopicID
+		if look.Within && id == look.Chosen {
+			continue
+		}
 		c := chip{text: look.Topics.Mark(id) + " " + runewidth.Truncate(look.Topics.Title(id), 30, "…"), fg: look.Topics.Color(id, pal)}
 		if look.Chosen != "" {
 			if c.bold = look.Topics.Within(id, look.Chosen); !c.bold {

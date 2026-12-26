@@ -17,20 +17,26 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 </style></head><body>
 <h1>By pane</h1>
 <p class="lead">One page that answers, for each pane: what is it working on, what did we last say to each other, and is anything waiting for me. It only reads records that Bright already has.</p>
-<nav><a href="#see">What you see</a><a href="#keys">Keys</a><a href="#badges">Badges</a><a href="#questions">Which questions count</a><a href="#data">Where the data comes from</a><a href="#code">Code</a><a href="#ask">Your choices</a></nav>
+<nav><a href="#see">What you see</a><a href="#work">Lanes and tasks</a><a href="#topics">Topics</a><a href="#keys">Keys</a><a href="#badges">Badges</a><a href="#questions">Which questions count</a><a href="#data">Where the data comes from</a><a href="#code">Code</a><a href="#ask">Your choices</a></nav>
 
 <h2 id="see">What you see</h2>
 <pre>
  <span class="d">PANES                                   </span>   <b>bright builder</b>  <span class="c">◆ bright</span>  <span class="o">needs you</span>
  <span class="o">NEEDS YOU</span>
- <span class="p">▌</span><span class="c">▎? bright builder</span>     <span class="o">2 questions</span>  3m     <span class="d">Task</span>     Work pages
-  <span class="c">▎</span><span class="o">?</span> <span class="c">orchestrator</span>       <span class="o">1 message</span>   now     <span class="d">Lane</span>     Work page tabs  ·  running
- <span class="c">WORKING</span>                                    <span class="d">Branch</span>   feat/work-page
-  <span class="p">▎</span><span class="g">●</span> <span class="p">slides part 2</span>                  1m     <span class="d">Now</span>      Moving Coordination into the first tab
- <span class="c">IDLE</span>
-  <span class="o">▎</span><span class="d">○</span> shell                          2h     <span class="o">[ 2 questions ]</span>  [ 1 message waiting ]  [ 14 documents ]  [ 1 PR ]
- <span class="d">CLOSED</span>
-  <span class="d">▎· gemini import                  1d</span>     <span class="c">CONVERSATION</span>   <span class="d">12 of 68   h older · l newer</span>
+ <span class="p">▌</span><span class="c">▎? bright builder</span>     <span class="o">2 questions</span>  3m     <span class="d">Task</span>     <span class="g">●</span> <b>Work pages</b>            <span class="g">current</span>  in progress  2h
+  <span class="c">▎</span><span class="o">?</span> <span class="c">orchestrator</span>       <span class="o">1 message</span>   now     <span class="d">Lane</span>     <span class="g">●</span> <b>Work page tabs</b>        <span class="g">current</span>  running      3m
+ <span class="c">WORKING</span>                                             <span class="d">· Worktree list                  merged       1d</span>
+  <span class="p">▎</span><span class="g">●</span> <span class="p">slides part 2</span>                  1m              <span class="c">+ 6 more</span>
+ <span class="c">IDLE</span>                                       <span class="d">Branch</span>     feat/work-page
+  <span class="o">▎</span><span class="d">○</span> shell                          2h
+ <span class="d">CLOSED</span>                                     <span class="o">[ 2 questions ]</span>  [ 1 message waiting ]  [ 14 documents ]
+  <span class="d">▎· gemini import                  1d</span>
+                                            <span class="c">TOPICS</span>   <span class="d">9</span>
+                                            <span class="d">▸</span> <span class="p">◈ Work page</span>                      12 turns   3m
+                                            <span class="d">▸</span> <span class="o">◈ Keys</span>                            4 turns   2h
+                                              <span class="c">+ 8 more</span>
+
+                                            <span class="c">CONVERSATION</span>   <span class="d">12 of 68   h older · l newer</span>
 
                                             <span class="c">You</span>  <span class="d">3m ago</span>
                                             Should Coordination be the first tab?
@@ -41,13 +47,48 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <p>Left: every open pane, the ones that need you first, then working, then idle, and the recently closed ones in grey. The bar and the name are in the colour of the pane's project. Right: only the chosen pane.</p>
 <p>The badges stand above the conversation, not below it: a long answer scrolls with <kbd>j</kbd>, and the questions badge must be one key press away, not behind 60 lines of answer.</p>
 
+<h2 id="work">Lanes and tasks</h2>
+<p>Every task and lane that the pane worked on has a row: the current one first with <span class="g">●</span>, then those that are worked on now, then the finished ones, the last changed first. The columns are the title, what the pane does there, the status, and the age of the last change. When the pane is in no unfinished lane, its last one says <i>last</i>. <i>leads</i> means that the pane only leads that lane. On a narrow page that column goes away.</p>
+<p>A few rows show. <kbd>enter</kbd> on <b>+ N more</b> opens the whole list in place. It takes the free lines, scrolls with the focus, and always leaves 5 lines for the conversation.</p>
+<div class="scroll"><table>
+<tr><th>What is stored</th><th>Gives</th></tr>
+<tr><td>a lane's <code>paneId</code>, a pane's <code>laneId</code>, the link <code>claims</code>, a turn's <code>laneId</code></td><td>a lane the pane is in or was in</td></tr>
+<tr><td>the link <code>works_on</code>, or any other link of a pane and a lane</td><td>such a lane too; Bright also makes this link to the lanes above it</td></tr>
+<tr><td>a lane's <code>orchestratorPaneId</code>, the link <code>orchestrates</code></td><td>a lane the pane leads</td></tr>
+<tr><td>a pane's and its turns' <code>taskId</code>, links of the pane to a task, the tasks of its lanes</td><td>its tasks</td></tr>
+</table></div>
+<p>The links also find archived lanes, and a pane that had the lane before another one took it. Not found: a lane that somebody only wrote about in a text, and what an earlier pane did when an agent was started again in a new pane.</p>
+
+<h2 id="topics">Topics</h2>
+<pre>
+ <span class="c">TOPICS</span>   <span class="d">9</span>
+ <span class="d">▾</span> <b class="p">◈ Work page</b>   <span class="d">1 of 12</span>            12 turns   3m
+   <span class="c">You</span>  <span class="d">·  3m ago</span>
+  <span class="p">▎</span>Should Coordination be the first tab?
+
+   <span class="g">Agent</span>
+  <span class="p">▎</span>Yes. It is the one you open most…
+
+   <span class="c">You</span>  <span class="d">·  1h ago</span>
+  <span class="p">▎</span>put worktrees on the same page
+
+ <span class="d">▸</span> <span class="o">◈ Keys</span>                            4 turns   2h
+ <span class="d">▸ · No topic                        6 turns   5h</span>
+ <span class="d">▸</span> <span class="c">CONVERSATION</span>   <span class="d">every topic, 68 turns</span>
+</pre>
+<ul><li>A row opens in place. Its exchanges stand below each other, the newest first, each with your text and the agent's own answer, never the summary. Scrolling goes on from one into the next. An exchange names only its other topics, as its own stands above it.</li>
+<li><b>One is open at a time.</b> The page has room to read one text. With two open, each would get a few lines, and an exchange about both topics would be there twice.</li>
+<li><b>The conversation is the last row of the same list.</b> While a topic is open it is closed, so no text is on screen twice. When you close the topic with <kbd>esc</kbd>, the conversation is at the exchange that you were reading, with what came before and after it.</li>
+<li>Exchanges without a topic have a row of their own at the end. A topic counts the topics below it too.</li></ul>
+<p>Only the exchanges on screen are laid out, so a pane with 800 turns draws as fast as one with 10.</p>
+
 <h2 id="keys">Keys</h2>
 <div class="scroll"><table>
 <tr><th>Key</th><th>On the panes</th><th>On the right side</th></tr>
-<tr><td><kbd>j</kbd> <kbd>k</kbd> / arrows</td><td>next, previous pane</td><td>next thing down or up: work, badges, conversation. In the conversation it scrolls the answer first, and leaves it at its end</td></tr>
-<tr><td><kbd>h</kbd> <kbd>l</kbd> / arrows</td><td><kbd>l</kbd> goes to the right side</td><td>conversation: older, newer exchange. Badges: previous, next badge</td></tr>
-<tr><td><kbd>enter</kbd></td><td>goes to the right side</td><td>opens the thing in focus: the task, the page behind a badge, or the pane's Feed for the exchange</td></tr>
-<tr><td><kbd>esc</kbd></td><td>–</td><td>back to the panes</td></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd> / arrows</td><td>next, previous pane</td><td>next thing down or up: each task and lane, badges, each topic, conversation. In the conversation it scrolls the answer first, and leaves it at its end</td></tr>
+<tr><td><kbd>h</kbd> <kbd>l</kbd> / arrows</td><td><kbd>l</kbd> goes to the right side</td><td>conversation: older, newer exchange. Badges: previous, next badge. Topics and <b>+ N more</b>: <kbd>l</kbd> opens and goes in, <kbd>h</kbd> closes, and then goes back to the panes</td></tr>
+<tr><td><kbd>enter</kbd></td><td>goes to the right side</td><td>opens or closes a topic or <b>+ N more</b> (<kbd>space</kbd> too), or opens the thing in focus: the task, the lane, the page behind a badge, or the pane's Feed for the exchange</td></tr>
+<tr><td><kbd>esc</kbd></td><td>–</td><td>closes the open topic; pressed once more, back to the panes</td></tr>
 <tr><td><kbd>a</kbd> <kbd>t</kbd> <kbd>L</kbd></td><td colspan="2">go into the pane, open its task, open its lane</td></tr>
 <tr><td><kbd>f</kbd></td><td colspan="2">hide or show the texts that an agent or a schedule sent</td></tr>
 </table></div>
@@ -78,10 +119,15 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <tr><th>File</th><th>Holds</th></tr>
 <tr><td><code>internal/page/bypane/bypane.go</code></td><td>the page: focus, keys, what enter opens</td></tr>
 <tr><td><code>internal/page/bypane/panes.go</code></td><td>the records sorted by pane; which questions count</td></tr>
-<tr><td><code>internal/page/bypane/draw.go</code></td><td>the picture</td></tr>
+<tr><td><code>internal/page/bypane/work.go</code></td><td>which lanes and tasks belong to a pane, and their order</td></tr>
+<tr><td><code>internal/page/bypane/rows.go</code></td><td>the rows: which are shown, the focus, opening and closing</td></tr>
+<tr><td><code>internal/page/bypane/draw.go</code>, <code>draw_rows.go</code></td><td>the picture</td></tr>
+<tr><td><code>internal/page/talk/stack.go</code></td><td>reading in several exchanges below each other</td></tr>
 <tr><td><code>internal/app/bypane_host.go</code></td><td>the page's name in the shell, its setting, its palette command</td></tr>
 </table></div>
 <p>Setting <code>ui.by_pane_page</code> (on): off takes the page out of the page picker and the page pins; the palette command still opens it.</p>
+<p>Setting <code>ui.by_pane_all_lanes</code> (on): off shows only the current task and lane.</p>
+<p>Setting <code>ui.by_pane_topic_rows</code> (on): off shows the topics as one line of badges, and <kbd>enter</kbd> on one narrows the conversation below to it.</p>
 
 <h2 id="ask">Your choices</h2>
 <ul><li><b>Name.</b> "By pane" is the working title. "Catch up" says what it is for.</li>
