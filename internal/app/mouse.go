@@ -185,16 +185,6 @@ func (a *App) clickTopBarTab(z render.HitZone) {
 	a.ui.exitTransientModes()
 	a.resetPrefixes()
 
-	tabs := a.topBarTabs()
-	if z.Index >= 0 && z.Index < len(tabs) {
-		tab := tabs[z.Index]
-		if tab.id == pageCustom && tab.customID != "" {
-			a.openCustomPage(tab.customID)
-			return
-		}
-		a.switchPage(tab.id)
-		return
-	}
 	if cid, ok := strings.CutPrefix(z.ID, "custom:"); ok && cid != "" {
 		a.openCustomPage(cid)
 		return
@@ -207,6 +197,11 @@ func (a *App) clickTopBarTab(z render.HitZone) {
 func (a *App) clickTopBarBadge(z render.HitZone) {
 	a.mouse.resetClickTracking()
 	switch z.ID {
+	case "pins":
+		a.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		a.openPagePinsEditor()
 	case "pages":
 		a.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()

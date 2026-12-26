@@ -90,32 +90,26 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	a.screen.FillRect(render.Rect{X: 0, Y: 0, W: sw, H: 1}, ' ', pal.Text, pal.Surface, 0)
-	x := 1
-	x = a.screen.DrawBadge(x, 0, sw, "bright", pal.Bg, pal.Accent, true) + 1
-
-	badges := a.topBadges(pal, facts)
 	open := a.openPageID()
-	a.layTopBar(sw, x, open, badges, pal)
-	activeShown := false
-	for i, tab := range a.topBarTabs() {
-		active := a.tabShows(tab, open)
-		if active {
-			activeShown = true
+	bar := a.planTopBar(sw, open, a.topBadges(pal, facts), pal)
+	x, end := 1, sw-badgesWidth(bar.badges...)
+	if !bar.noBrand {
+		x = a.screen.DrawBadge(x, 0, end, brandLabel, pal.Bg, pal.Accent, true) + 1
+	}
+	for i, tab := range bar.tabs {
+		if i == bar.pinsAt {
+			x = a.drawBarSign(x, end, pinSign(bar.pins), "pins", pal.TextDim, 0, pal)
 		}
-		label := tab.label
+		label, active := tab.label, a.tabShows(tab, open)
 		if tab.num != "" {
 			label = a.topTabLabel(tab.num, tab.label, active, sw)
 		}
-		bg := pal.Accent
-		if tab.pinned && tab.color != "" && tab.color != "accent" {
-			bg = pal.SemanticColor(tab.color)
-		}
-		end := sw - 28
-		if a.pageTabs.has(tab.customID) {
-			end = sw // there is room for it
-		}
 		startX := x
 		if active {
+			bg := pal.Accent
+			if tab.pinned && tab.color != "" && tab.color != "accent" {
+				bg = pal.SemanticColor(tab.color)
+			}
 			x = a.screen.DrawBadge(x, 0, end, label, pal.Bg, bg, true) + 1
 		} else {
 			fg, attr := pal.Muted, vt.Attr(0)
@@ -128,30 +122,22 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 			x = a.screen.DrawText(x, 0, end-x, label+" ", fg, pal.Surface, attr) + 1
 		}
 		if tabW := x - startX - 1; tabW > 0 {
-			a.screen.AddHit(render.HitZone{
-				Rect:  render.Rect{X: startX, Y: 0, W: tabW, H: 1},
-				Scope: "shell",
-				Kind:  "tab",
-				ID:    tabTarget(tab),
-				Index: i,
-			})
+			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: startX, Y: 0, W: tabW, H: 1}, Scope: "shell", Kind: "tab", ID: tabTarget(tab), Index: i})
 		}
 	}
-	if !activeShown {
-		if b := a.untabbedPage(pal); b.label != "" {
-			x = a.screen.DrawBadge(x, 0, sw-28, b.label, b.fg, b.bg, true) + 1
-		}
+	if bar.pinsAt == len(bar.tabs) {
+		x = a.drawBarSign(x, end, pinSign(bar.pins), "pins", pal.TextDim, 0, pal)
 	}
-	x = a.drawPageSign(x, sw, pal)
+	if b := bar.loose; b.label != "" {
+		x = a.screen.DrawBadge(x, 0, end, b.label, b.fg, b.bg, true) + 1
+	}
+	x = a.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
 
 	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
 	// leftmost side of the right cluster never shifts the stationary mode/status badges).
 	rx := sw
-	for _, b := range badges {
+	for _, b := range bar.badges {
 		rx -= badgeWidth(b) + 1
-		if rx <= x {
-			continue
-		}
 		a.screen.DrawBadge(rx, 0, rx+badgeWidth(b), b.label, b.fg, b.bg, true)
 		if b.id != "" {
 			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: badgeWidth(b), H: 1}, Scope: "shell", Kind: "badge", ID: b.id})
