@@ -134,7 +134,7 @@ func New(onDirty func(paneID string)) *Multiplexer {
 		onDirty:  onDirty,
 		stopCh:   make(chan struct{}),
 	}
-	go m.monitorLoop()
+	go m.monitorLoop(m.stopCh)
 	return m
 }
 
@@ -734,12 +734,12 @@ func (m *Multiplexer) onSessionExit(sess *paneSession) {
 	m.notifyStateChange(sess)
 }
 
-func (m *Multiplexer) monitorLoop() {
+func (m *Multiplexer) monitorLoop(stop <-chan struct{}) {
 	ticker := time.NewTicker(400 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
-		case <-m.stopCh:
+		case <-stop:
 			return
 		case <-ticker.C:
 			m.mu.RLock()

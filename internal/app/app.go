@@ -92,6 +92,7 @@ type Options struct {
 	Dispatcher *dispatch.Dispatcher
 	Prototypes func() []proto.Set // nil shows gallery.All
 	Demo       bool
+	Notice     string // a problem from before the start, such as an upgrade that did not happen
 }
 
 // New creates a strictly encapsulated TUI App wired to the unified Store, Catalog,
@@ -145,6 +146,9 @@ func New(opts Options) *App {
 	}
 	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
 	a.hosted.drawInstead(a.standIn)
+	if opts.Notice != "" {
+		a.setStatus(opts.Notice, true)
+	}
 	if a.dispatcher != nil {
 		if a.signals != nil {
 			a.dispatcher.SetSignals(a.signals)

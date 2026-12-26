@@ -61,13 +61,19 @@ type Server struct {
 	upgradeDone chan error
 	handoffPath string
 	handedOver  []*os.File // kept, because the garbage collector would close them
+	checking    atomic.Bool
+	failed      error  // of the exec; the listener is there again then
+	notUpgraded string // why the last upgrade did not happen
 	execFn      func(argv0 string, argv []string, envv []string) error
 }
 
 // NewServer constructs a detached bright daemon Server bound to st and sockPath.
 func NewServer(st *store.Store, sockPath string) *Server {
+	return newServer(st, sockPath, mux.New(nil))
+}
+
+func newServer(st *store.Store, sockPath string, m *mux.Multiplexer) *Server {
 	cat := catalog.NewDefault()
-	m := mux.New(nil)
 	m.SetPaneIDSource(st.NewPaneID)
 	pipe := pipeline.NewEngine(st, m, nil)
 	sched := scheduler.NewEngine(st, nil)
@@ -135,7 +141,9 @@ func (s *Server) Start(ctx context.Context) error {
 		return err
 	}
 
-	var ln net.Listener
+	s.mu.RLock()
+	ln := s.listener // only after a failed upgrade
+	s.mu.RUnlock()
 	var handoff *daemonHandoff
 	if hp := s.takeHandoffPath(); hp != "" {
 		h, err := loadHandoff(hp)
@@ -446,6 +454,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		gen := s.generation
 		startedAt := s.startedAt
 		ws := s.webSrv
+		refused := s.notUpgraded
 		s.mu.RUnlock()
 		webURL := ""
 		if ws != nil {
@@ -465,6 +474,8 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			Panes:      panes,
 			ActiveRuns: active,
 			LeftBehind: leftBehind,
+
+			NotUpgraded: refused,
 		})
 
 	case "daemon.stop":
