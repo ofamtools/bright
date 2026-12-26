@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/page"
@@ -181,7 +182,7 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 			a.openCopyMode(pane.ID, true, a.ui.overlay == overlayCard)
 			return
 		case "ctrl+a":
-			_ = a.mux.Write(pane.ID, []byte{0x01})
+			a.typeIntoPane(pane.ID, []byte{0x01})
 			return
 		default:
 			// Universal leader fallthrough: evaluate key as if in outside normal mode!
@@ -205,10 +206,17 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		a.setStatus("Detached from "+pane.Title, false)
 		return
 	}
-	if raw := k.LegacyRaw(); len(raw) > 0 {
-		_ = a.mux.Write(pane.ID, raw)
-	}
+	a.typeIntoPane(pane.ID, k.Raw)
 	a.trackLiveTerminalTurnInput(pane, k)
+}
+
+// typeIntoPane sends keys, as Bright's own terminal gave them, to the program in a pane.
+func (a *App) typeIntoPane(paneID string, raw []byte) {
+	send := mux.SendPlainKeys
+	if a.settingBool(domain.ProgramKeysSetting, true) {
+		send = mux.SendKeys
+	}
+	_ = send(a.mux, paneID, raw)
 }
 
 // matchesDirectLiveDetach checks whether keyName matches any enabled single-key
@@ -281,8 +289,14 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 		a.ui.termInputBuf[pane.ID] = buf
 		return
 	}
-	if k.Rune != 0 && !strings.HasPrefix(k.Name, "ctrl+") && !strings.HasPrefix(k.Name, "alt+") {
-		a.ui.termInputBuf[pane.ID] = append(buf, k.Rune)
+	typed := k.Rune
+	if k.NewLine() {
+		typed = '\n'
+	} else if strings.HasPrefix(k.Name, "ctrl+") || strings.HasPrefix(k.Name, "alt+") {
+		typed = 0
+	}
+	if typed != 0 {
+		a.ui.termInputBuf[pane.ID] = append(buf, typed)
 		return
 	}
 	if len(k.Raw) > 0 && k.Raw[0] >= 0x20 && !strings.ContainsRune(string(k.Raw), '\x1b') {

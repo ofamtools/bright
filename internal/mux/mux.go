@@ -101,6 +101,7 @@ type paneSession struct {
 	reading      *reading
 	cleanupDir   string
 	input        *inputBox
+	keys         paneKeys
 }
 
 // StateChangeFunc is notified off-thread whenever a live pane changes lifecycle state
@@ -674,6 +675,7 @@ func (s *paneSession) readLoop(ptmx *os.File, onDirty func(string)) {
 		if n > 0 {
 			chunk := buf[:n]
 			_, _ = s.term.Write(chunk)
+			s.noteKeyRequest()
 			s.noteOutput(chunk)
 			s.input.noteOutput(time.Now())
 			onDirty(s.paneID())

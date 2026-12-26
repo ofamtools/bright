@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -530,6 +531,19 @@ func (c *Client) Write(paneID string, data []byte) error {
 		"id":      paneID,
 		"dataB64": base64.StdEncoding.EncodeToString(data),
 	}, nil)
+}
+
+// WriteKeys sends keys as Bright's terminal gave them; the daemon knows which form the program
+// in the pane asked for.
+func (c *Client) WriteKeys(paneID string, raw []byte) error {
+	err := c.call("mux.keys", map[string]string{
+		"id":      paneID,
+		"dataB64": base64.StdEncoding.EncodeToString(raw),
+	}, nil)
+	if err != nil && strings.Contains(err.Error(), "unknown daemon method") {
+		return mux.ErrPlainKeysOnly
+	}
+	return err
 }
 
 func (c *Client) SendLine(paneID, text string, submit bool) error {
