@@ -109,6 +109,8 @@ func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, a.decisionsPageOn()
 	case pageByPane:
 		return aux, a.byPaneInNavigation()
+	case pagePulls:
+		return aux, a.pullsInNavigation()
 	case pageNouns:
 		return aux, a.nounsInNavigation()
 	case pageSystem:

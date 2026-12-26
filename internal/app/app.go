@@ -65,6 +65,7 @@ type App struct {
 	queue       *paneQueue
 	boards      *backgroundRead[page.ShowBoards]
 	checkouts   *backgroundRead[page.ShowRepos]
+	pulls       pullsHost
 	system      *systemHost
 	steps       *stepsStrip
 	pageTabs    *pageTabs

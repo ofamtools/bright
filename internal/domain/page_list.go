@@ -73,6 +73,7 @@ func MorePages() []BuiltinPage {
 		{Token: "system", ID: "system", Title: "System", Icon: "▤", Color: "sky", Hint: "What uses the processor, the memory and the disk, and what is safe to stop or free", Setting: SystemPageSetting},
 		{Token: "helpers", ID: "helpers", Title: "Helpers", Icon: "●", Color: "violet", Hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, how many tokens it used", Setting: HelpersPageSetting},
 		{Token: "topics", ID: "topics", Title: "Topics", Icon: "◈", Color: "teal", Hint: "What you said about each thing, across all panes", Setting: TopicsPageSetting},
+		{Token: "prs", ID: "prs", Title: "Pull requests", Icon: "⑂", Color: "pink", Hint: "Your pull requests and those that wait for your review, what needs you first (g h)", Setting: PullsPageSetting},
 		{Token: "my_questions", ID: "my_questions", Title: "My questions", Icon: "?", Color: "cyan", Hint: "What you asked, in your own words, with the answers (g Q)", Setting: DecisionsPageSetting},
 	}
 }
@@ -119,7 +120,7 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 		}
 		switch {
 		case !shown:
-		case p.Token == "today" || p.Token == "coordination":
+		case p.Token == "today" || p.Token == "coordination" || p.Token == "prs":
 			main = append(main, p)
 		case slices.Contains(pins, p.Token):
 			pinned = append(pinned, p)
@@ -151,16 +152,17 @@ type PaneWork struct{ Task, Status string }
 // PageListInput is what the list is made of. Reading is a page that was new when it was opened
 // and is still on the screen: it keeps its place until you leave it.
 type PageListInput struct {
-	Main, Pinned  []BuiltinPage // as they are named now, without those that are off
-	Pages         []Record
-	Panes         []PaneWork
-	TaskTitle     func(id string) string // nil: without the tasks
-	Asks, NewAsks int
-	Runs          int // of pipelines, that need you
-	Now           time.Time
-	Keep          time.Duration
-	NewTabs       bool
-	Here, Reading string
+	Main, Pinned    []BuiltinPage // as they are named now, without those that are off
+	Pages           []Record
+	Panes           []PaneWork
+	TaskTitle       func(id string) string // nil: without the tasks
+	Asks, NewAsks   int
+	Pulls, NewPulls int // pull requests that need you, and how many of those are new
+	Runs            int // of pipelines, that need you
+	Now             time.Time
+	Keep            time.Duration
+	NewTabs         bool
+	Here, Reading   string
 }
 
 // PageList is the list of pages in the order in which it is shown.
@@ -175,6 +177,8 @@ func PageList(in PageListInput) []PageRow {
 			row.Waiting, row.New = in.Asks, in.NewAsks
 		case "pipelines":
 			row.Waiting = in.Runs
+		case "prs":
+			row.Waiting, row.New = in.Pulls, in.NewPulls
 		}
 		rows = append(rows, row)
 		if p.ID == "agents" && in.TaskTitle != nil {

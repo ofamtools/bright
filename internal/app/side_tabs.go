@@ -197,6 +197,7 @@ func (a *App) pageRows() []domain.PageRow {
 		Now: time.Now(), Keep: a.pageTabsKeep(), NewTabs: a.pageTabsOn(),
 		Here: a.openPageID(), Reading: a.pageTabs.reading(),
 	}
+	in.Pulls, in.NewPulls = a.pullCounts()
 	in.Main, in.Pinned = domain.ListedPages(a.pinnedPageTokens(), func(id string) bool { return a.settingBool(id, true) })
 	tasks := a.sideTabs.isOpen(domain.PagesTask)
 	if tasks {

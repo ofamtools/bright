@@ -171,6 +171,12 @@ func (a *App) openPageJumpPicker() {
 			Detail: "Your questions in your own words, with the answers", Color: "cyan",
 		})
 	}
+	if a.pullsInNavigation() {
+		items = append(items, picker.Item{
+			ID: "page:" + string(pagePulls), Label: "⑂ Pull requests (Yours and To Review)", Badge: "g h",
+			Detail: "Your pull requests and those that wait for your review: what needs you first, and what Bright read", Color: "pink",
+		})
+	}
 	if a.byPaneInNavigation() {
 		items = append(items, picker.Item{
 			ID:     "page:" + string(pageByPane),

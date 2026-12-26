@@ -210,7 +210,7 @@ func Ago(at, now time.Time) string {
 		return "now"
 	case d < time.Hour:
 		return strconv.Itoa(int(d/time.Minute)) + "m"
-	case d < 48*time.Hour:
+	case d < 24*time.Hour:
 		return strconv.Itoa(int(d/time.Hour)) + "h"
 	}
 	return strconv.Itoa(int(d/(24*time.Hour))) + "d"

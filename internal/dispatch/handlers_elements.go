@@ -81,6 +81,12 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		res, err := d.askPullApproval(ctx, actionID, args)
 		return res, true, err
 
+	case "prs.read_now":
+		if err := d.store.AskSourceRead(ctx, domain.PullsSource, time.Now()); err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: "Asked the reader to read your pull requests now"}, true, nil
+
 	case "pr.open":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})
 		if err != nil {
