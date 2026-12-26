@@ -59,7 +59,7 @@ func (p *Page) searchFacts() *page.SearchBox {
 }
 
 func (p *Page) timeline(s page.Snapshot) timeline {
-	return collectTimeline(s, p.category, p.searchText())
+	return collectTitled(s, p.category, p.searchText(), func(rec domain.Record) string { return p.titleOf(rec, s) })
 }
 
 func (p *Page) settle(s page.Snapshot) {

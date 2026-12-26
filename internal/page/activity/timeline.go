@@ -86,6 +86,13 @@ func enabled(s page.Snapshot) bool {
 // collectTimeline aggregates activity records across cached and store-backed nouns,
 // sorts newest-first, computes per-category counts after search, and filters by cat.
 func collectTimeline(s page.Snapshot, cat category, query string) timeline {
+	return collectTitled(s, cat, query, nil)
+}
+
+// collectTitled is collectTimeline whose search also looks in the title that a row shows
+// (shown), where that is not the record's own: a report is titled by its turn. shown is
+// asked only while a search is typed.
+func collectTitled(s page.Snapshot, cat category, query string, shown func(domain.Record) string) timeline {
 	if !enabled(s) {
 		return timeline{}
 	}
@@ -150,7 +157,11 @@ func collectTimeline(s page.Snapshot, cat category, query string) timeline {
 	tokens := searchTokens(query)
 	var out timeline
 	for _, e := range all {
-		if len(tokens) > 0 && !matchesTokens(e, s, tokens) {
+		title := ""
+		if len(tokens) > 0 && shown != nil {
+			title = shown(e.rec)
+		}
+		if len(tokens) > 0 && !matchesTokens(e, s, tokens, title) {
 			continue
 		}
 		out.counts[catAll]++
@@ -192,10 +203,11 @@ func searchTokens(query string) []string {
 	return strings.Fields(q)
 }
 
-func matchesTokens(e entry, s page.Snapshot, tokens []string) bool {
+func matchesTokens(e entry, s page.Snapshot, tokens []string, shown string) bool {
 	rec := e.rec
 	parts := []string{
 		rec.SearchText("title"),
+		shown,
 		rec.Ref().String(),
 		e.cat.label(),
 		e.status,

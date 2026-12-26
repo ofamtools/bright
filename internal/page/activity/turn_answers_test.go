@@ -45,6 +45,18 @@ func TestReportRowIsTitledByItsTurn(t *testing.T) {
 	if got := p.titleOf(about, s); got != "Why is checkout slow? — The tax lookup runs twice." {
 		t.Errorf("row of a report about a pane = %q", got)
 	}
+	// A search finds the report by what its row shows, and still by its own text.
+	s.records = append(s.records, about, alone)
+	for _, query := range []string{"tax lookup", "perf review"} {
+		found := collectTitled(s, catAll, query, func(rec domain.Record) string { return p.titleOf(rec, s) })
+		ids := map[string]bool{}
+		for _, e := range found.entries {
+			ids[e.rec.ID] = true
+		}
+		if !ids["rep-x"] || ids["rep-y"] {
+			t.Errorf("search %q found %v, want the report rep-x and not rep-y", query, ids)
+		}
+	}
 	if got := p.titleOf(alone, s); got != alone.Title() {
 		t.Errorf("row of a report about no turn = %q, want its own title %q", got, alone.Title())
 	}
