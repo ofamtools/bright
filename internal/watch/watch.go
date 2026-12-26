@@ -1,0 +1,278 @@
+// Package watch reads sources outside Bright, such as GitHub, by itself and keeps the records
+// of what it finds true. It only reads. Every read is written down where a page can show it, and
+// a record is written only when something in it changed.
+package watch
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/store"
+)
+
+// Source is one place to read. Another source, such as a chat or a tracker, is another Source:
+// the Watcher does the timing, the limits, the writing and the list of reads for all of them.
+type Source interface {
+	// Name is the word that the list of reads files the source under.
+	Name() string
+	// Accounts are the logins it can read as. It asks nothing of the network.
+	Accounts(ctx context.Context) ([]string, error)
+	// Read reads everything of one account. open are the keys of the items that were open at
+	// the last read, so that it can say what became of those that are gone.
+	Read(ctx context.Context, account string, open []string) (Result, error)
+}
+
+// Result is what one read found, and what it cost.
+type Result struct {
+	Items           []Item
+	Used, Left, Max int
+}
+
+// Item is one thing of a source: the noun of its record, the property and value that find the
+// record again, and the properties as they are now.
+type Item struct {
+	Kind, KeyProp, Key string
+	Props              map[string]any
+	Gone               bool // it is over (merged, closed): Props say how, and nothing is made for it
+}
+
+// Options are the settings of a Watcher, read again before each read.
+type Options struct {
+	On       bool
+	Every    time.Duration // 0: only when asked
+	Accounts []string      // empty: all
+	Keep     func(Item) bool
+}
+
+const (
+	askEvery   = 2 * time.Second // how often it looks whether somebody asked for a read
+	readLimit  = time.Minute
+	lowOnCalls = 10 // below a tenth of the calls it reads half as often
+	origin     = "Pull request reader"
+)
+
+// Watcher reads one Source for as long as it runs.
+type Watcher struct {
+	store   *store.Store
+	source  Source
+	options func(context.Context) Options
+	now     func() time.Time
+
+	mu     sync.Mutex
+	last   time.Time
+	slow   bool
+	cancel context.CancelFunc
+	ended  chan struct{}
+}
+
+func New(st *store.Store, source Source, options func(context.Context) Options) *Watcher {
+	return &Watcher{store: st, source: source, options: options, now: time.Now}
+}
+
+// Start runs the Watcher in the background until Stop.
+func (w *Watcher) Start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	w.mu.Lock()
+	w.cancel, w.ended = cancel, make(chan struct{})
+	ended := w.ended
+	w.mu.Unlock()
+	go func() {
+		defer close(ended)
+		tick := time.NewTicker(askEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if err := w.Step(ctx); err != nil && ctx.Err() == nil && !errors.Is(err, store.ErrClosed) {
+					fmt.Fprintf(os.Stderr, "bright daemon: reading %s: %v\n", w.source.Name(), err)
+				}
+			}
+		}
+	}()
+}
+
+// Stop waits for a read that is under way, because the store is closed next.
+func (w *Watcher) Stop() {
+	w.mu.Lock()
+	cancel, ended := w.cancel, w.ended
+	w.cancel, w.ended = nil, nil
+	w.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-ended
+	}
+}
+
+// Step reads when it is time, or when somebody asked. Otherwise it does nothing.
+func (w *Watcher) Step(ctx context.Context) error {
+	opts := w.options(ctx)
+	if !opts.On {
+		return nil
+	}
+	asked, err := w.store.TakeSourceAsk(ctx, w.source.Name())
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	every, last := opts.Every, w.last
+	if w.slow {
+		every *= 2
+	}
+	w.mu.Unlock()
+	if !asked && (every <= 0 || w.now().Sub(last) < every) {
+		return nil
+	}
+	return w.ReadAll(ctx, opts)
+}
+
+// ReadAll reads every account once and writes down how it went.
+func (w *Watcher) ReadAll(ctx context.Context, opts Options) error {
+	w.mu.Lock()
+	w.last = w.now()
+	w.mu.Unlock()
+	name := w.source.Name()
+	accounts, err := w.source.Accounts(ctx)
+	if err == nil && len(accounts) == 0 {
+		err = errors.New("no login to read as")
+	}
+	if err != nil {
+		return w.store.AddSourceRead(ctx, domain.SourceRead{Source: name, At: w.now(), Error: err.Error()})
+	}
+	slow := false
+	for _, account := range accounts {
+		if len(opts.Accounts) > 0 && !containsFold(opts.Accounts, account) {
+			continue
+		}
+		read := domain.SourceRead{Source: name, Account: account, At: w.now()}
+		callCtx, cancel := context.WithTimeout(ctx, readLimit)
+		res, err := w.source.Read(callCtx, account, w.openKeys(ctx, account))
+		cancel()
+		read.Took, read.Used, read.Left, read.Max = w.now().Sub(read.At), res.Used, res.Left, res.Max
+		if err != nil {
+			read.Error = err.Error()
+		} else {
+			read.Items, read.Changed, err = w.apply(ctx, account, res.Items, opts.Keep)
+			if err != nil {
+				read.Error = "could not write what was read: " + err.Error()
+			}
+		}
+		if read.Max > 0 && read.Left*lowOnCalls < read.Max {
+			slow = true
+			read.Note = "few calls left: reading half as often"
+		}
+		if err := w.store.AddSourceRead(ctx, read); err != nil {
+			return err
+		}
+	}
+	w.mu.Lock()
+	w.slow = slow
+	w.mu.Unlock()
+	return nil
+}
+
+func containsFold(list []string, s string) bool {
+	for _, x := range list {
+		if strings.EqualFold(strings.TrimSpace(x), s) {
+			return true
+		}
+	}
+	return false
+}
+
+// openKeys are the pull requests of an account that the records call open.
+func (w *Watcher) openKeys(ctx context.Context, account string) []string {
+	recs, _ := w.store.List(ctx, domain.Query{Kind: "pr"})
+	var out []string
+	for _, rec := range recs {
+		st := rec.StringProp("status")
+		listed := rec.BoolProp("mine") || rec.StringProp("reviewAsked") != "" || rec.StringProp("myReviewAt") != ""
+		if listed && rec.StringProp("account") == account && st != "merged" && st != "closed" && rec.StringProp("url") != "" {
+			out = append(out, rec.StringProp("url"))
+		}
+	}
+	return out
+}
+
+// apply writes what differs, and only that. It returns how many items there are and how many
+// records changed.
+func (w *Watcher) apply(ctx context.Context, account string, items []Item, keep func(Item) bool) (n, changed int, err error) {
+	ctx = domain.WithOrigin(ctx, origin)
+	byKey := map[string]domain.Record{}
+	for _, it := range items {
+		if _, done := byKey[it.Kind]; !done {
+			byKey[it.Kind] = domain.Record{}
+			recs, lerr := w.store.List(ctx, domain.Query{Kind: it.Kind, IncludeArchived: true})
+			if lerr != nil {
+				return 0, 0, lerr
+			}
+			for _, rec := range recs {
+				if key := rec.StringProp(it.KeyProp); key != "" {
+					byKey[it.Kind+"\x00"+key] = rec
+				}
+			}
+		}
+	}
+	for _, it := range items {
+		if keep != nil && !it.Gone && !keep(it) {
+			continue
+		}
+		rec, known := byKey[it.Kind+"\x00"+it.Key]
+		if !it.Gone {
+			n++
+		}
+		if !known {
+			if it.Gone {
+				continue
+			}
+			props := map[string]any{it.KeyProp: it.Key, "account": account}
+			for k, v := range it.Props {
+				props[k] = v
+			}
+			if _, err := w.store.Create(ctx, it.Kind, "", props); err != nil {
+				return n, changed, err
+			}
+			changed++
+			continue
+		}
+		patch := map[string]any{}
+		for k, v := range it.Props {
+			if text(v) != rec.StringProp(k) {
+				patch[k] = v
+			}
+		}
+		if has := rec.StringProp("account"); !it.Gone && has != account && (has == "" || mineOf(it)) {
+			patch["account"] = account // the login that it is yours as wins over one that only reviews
+		}
+		if len(patch) == 0 {
+			continue
+		}
+		if _, err := w.store.Patch(ctx, rec.Ref(), patch); err != nil {
+			return n, changed, err
+		}
+		changed++
+	}
+	return n, changed, nil
+}
+
+func mineOf(it Item) bool { b, _ := it.Props["mine"].(bool); return b }
+
+func text(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case bool:
+		return strconv.FormatBool(t)
+	case int:
+		return strconv.Itoa(t)
+	}
+	return domain.FormatValue(v)
+}

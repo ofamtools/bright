@@ -457,6 +457,7 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	// Stop background monitors/scheduler/web server without killing ANY live PTY sessions.
 	s.scheduler.Stop()
 	s.stopGitWatch()
+	s.stopSourceWatch()
 	s.stopCourier()
 	s.settler.Stop()
 	s.mux.StopMonitorOnly()

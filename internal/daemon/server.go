@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bright/internal/watch"
 	"bufio"
 	"context"
 	"encoding/base64"
@@ -49,6 +50,7 @@ type Server struct {
 	git         *gitWatch
 	courier     *dispatch.Courier
 	tidy        *historyTidy
+	sources     *watch.Watcher // reads the pull requests
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}
 	appSubs     map[chan []keymap.Key]struct{}
@@ -189,6 +191,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.mu.Lock()
 	s.listener = ln
 	s.git, s.tidy = watch, tidy
+	s.sources = s.startSourceWatch()
 	s.mu.Unlock()
 
 	s.scheduler.Start()
@@ -242,6 +245,7 @@ func (s *Server) Stop() {
 		s.scheduler.Stop()
 		s.stopGitWatch()
 		s.stopHistoryTidy()
+		s.stopSourceWatch()
 		s.stopCourier()
 		s.settler.Stop()
 

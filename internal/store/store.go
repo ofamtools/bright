@@ -166,7 +166,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_ref ON events(ref_kind, ref_id, seq);
 CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record.undone';
 `
-	if _, err := s.db.Exec(ddl + signalSchema + messageSchema + checkSchema + topicSortSchema + summaryCallSchema + aiCallSchema + historyRunSchema); err != nil {
+	if _, err := s.db.Exec(ddl + signalSchema + messageSchema + checkSchema + topicSortSchema + summaryCallSchema + aiCallSchema + historyRunSchema + sourceReadSchema); err != nil {
 		return fmt.Errorf("init schema: %w", err)
 	}
 	if err := addOkayPane(s.db); err != nil {
