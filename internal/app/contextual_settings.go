@@ -39,6 +39,8 @@ var pageSettingPrefixes = map[string][]string{
 	"today":      {"ui.today_", "today."},
 	"checklists": {"ui.checklists_", "checklist.", "checklists."},
 	"schedules":  {"ui.schedule_", "schedule.", "schedules."},
+
+	"coordination": {"ui.coordination_"},
 }
 
 var pageSettingCategories = map[string][]string{
@@ -77,6 +79,8 @@ var pageRenderedNouns = map[string][]string{
 	"data":       {"noun", "task", "project"},
 	"config":     {"setting", "binding", "noun", "view", "harness"},
 	"show":       {"view", "noun"},
+
+	"coordination": {"lane", "worktree", "repo", "pane"},
 }
 
 // renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on

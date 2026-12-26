@@ -59,6 +59,7 @@ type App struct {
 	terms       *termViewportState
 	replay      *replayHost
 	queue       *paneQueue
+	boards      *coordinationFeed
 	summarizer  *summaryDebouncer
 	localWebSrv *web.Server
 	demo        bool
@@ -114,6 +115,7 @@ func New(opts Options) *App {
 		terms:       newTermViewportState(),
 		replay:      newReplayHost(),
 		queue:       newPaneQueue(),
+		boards:      &coordinationFeed{},
 		demo:        opts.Demo,
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),

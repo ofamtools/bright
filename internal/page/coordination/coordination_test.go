@@ -1,0 +1,107 @@
+package coordination
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+)
+
+type data struct {
+	page.Snapshot
+	now time.Time
+}
+
+func (d data) Now() time.Time             { return d.now }
+func (d data) Starred(domain.Record) bool { return false }
+func (d data) TaskTitle(id string) string { return id }
+func (d data) Record(ref domain.Ref) (domain.Record, bool) {
+	return domain.Record{Kind: ref.Kind, ID: ref.ID}, true
+}
+
+func frame(p *Page, s data, w, h int) []string {
+	p.Do(page.Settle{W: w, H: h}, s)
+	screen := render.NewScreen(w, h)
+	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: w, H: h}, Palette: render.DefaultPalette(), Live: true}, s)
+	lines := make([]string, h)
+	for y := range lines {
+		var b strings.Builder
+		for x := range w {
+			if c := screen.CellAt(x, y); c.Rune != 0 {
+				b.WriteRune(c.Rune)
+			} else {
+				b.WriteByte(' ')
+			}
+		}
+		lines[y] = strings.TrimRight(b.String(), " ")
+	}
+	return lines
+}
+
+// column is where text starts in the line that holds mark.
+func column(t *testing.T, lines []string, mark, text string) int {
+	t.Helper()
+	for _, line := range lines {
+		if strings.Contains(line, mark) {
+			if i := strings.Index(line, text); i >= 0 {
+				return len([]rune(line[:i]))
+			}
+		}
+	}
+	t.Fatalf("no line with %q and %q in\n%s", mark, text, strings.Join(lines, "\n"))
+	return 0
+}
+
+func TestPageShowsTheBoardAtEveryWidth(t *testing.T) {
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	s := data{now: now}
+	items := []domain.WorkItem{
+		{Group: domain.WorkNow, LaneID: "l-1", Title: "Coordination board", Status: "running", PaneID: "p-1", Pane: "claude", PaneOpen: true, Releasing: true, TaskID: "task-9", WorktreeID: "w-1", Branch: "feat/coord", Changed: []string{"cart.go", "pay.go"}, ChangedN: 2, WaitingFor: "the queue", UpdatedAt: now.Add(-3 * time.Minute)},
+		{Group: domain.WorkNow, PaneID: "p-2", Pane: "codex", PaneOpen: true, WorktreeID: "w-2", Branch: "feat/tweaks", Changed: []string{"cart.go"}, ChangedN: 1, UpdatedAt: now.Add(-time.Hour)},
+		{Group: domain.WorkNobody, LaneID: "l-3", Title: "Old import", Status: "running", PaneID: "p-3", Pane: "a very long pane name here", WorktreeID: "w-3", UpdatedAt: now.Add(-50 * time.Hour)},
+		{Group: domain.WorkDone, LaneID: "l-4", Title: "Colors", Status: "merged", UpdatedAt: now.Add(-5 * time.Hour)},
+	}
+	domain.MarkOverlaps(items)
+	p := &Page{}
+	if text := strings.Join(frame(p, s, 80, 24), "\n"); !strings.Contains(text, "Reading the repos") {
+		t.Fatalf("before the first answer:\n%s", text)
+	}
+	p.Do(page.ShowBoards{Boards: []domain.WorkBoard{
+		{RepoID: "r-1", Repo: "bright", Items: items, Release: domain.ReleaseTurn{PaneID: "p-3", Pane: "old agent", Since: now.Add(-4 * time.Minute), Version: "v1"}},
+		{RepoID: "r-2", Repo: "shop", Items: items[3:]},
+	}}, s)
+	for _, w := range []int{80, 132, 180} {
+		lines := frame(p, s, w, 34)
+		text := strings.Join(lines, "\n")
+		for _, want := range []string{
+			"bright 2", "shop 0", "old agent has it since 4m, for v1 (its pane is closed)", "WORKING NOW", "OPEN, BUT NO AGENT ON IT", "DONE IN THE LAST DAY",
+			"releasing", "no lane yet", "(closed)", "Waits for the queue", "codex: cart.go", "task: task-9",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%d columns: no %q in\n%s", w, want, text)
+			}
+		}
+		for head, cells := range map[string][2]string{"AGE": {"3m", "2d"}, "STATUS": {"releasing", "running"}} {
+			at := column(t, lines, "WHO", head)
+			if a, b := column(t, lines, "releasing", cells[0]), column(t, lines, "(closed)", cells[1]); a != at || b != at {
+				t.Errorf("%d columns: %s is at %d, its cells at %d and %d", w, head, at, a, b)
+			}
+		}
+		if branch := strings.Contains(text, "BRANCH"); branch != (w > 100) {
+			t.Errorf("%d columns: branch column shown = %v", w, branch)
+		}
+	}
+
+	// The cursor stays on its line when the boards are read again.
+	p.Do(page.Select{Index: 2}, s)
+	p.Do(page.ShowBoards{Boards: []domain.WorkBoard{{RepoID: "r-1", Repo: "bright", Items: items[1:]}}}, s)
+	if ref := p.Facts(s).Focused.Ref(); ref.ID != "l-3" {
+		t.Errorf("after a refresh the cursor is on %s", ref)
+	}
+	if out := p.Do(page.Command{Name: "open"}, s); len(out) != 1 || out[0].(page.Open).Ref.ID != "l-3" {
+		t.Errorf("enter gives %v", out)
+	}
+}

@@ -96,6 +96,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageToday)
 			return dispatch.Result{Message: "Page -> Today"}, true, nil
 		}
+		if target == string(pageCoordination) {
+			return a.openCoordination(), true, nil
+		}
 		if target == string(pageSchedules) {
 			a.switchPage(pageSchedules)
 			return dispatch.Result{Message: "Page -> Schedules"}, true, nil
@@ -111,6 +114,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "today.open_modal":
 		a.openModal(overlayToday, page.Show{})
 		return dispatch.Result{Message: "Opened Today modal"}, true, nil
+	case "ui.page.coordination":
+		return a.openCoordination(), true, nil
 	case "ui.page.schedules":
 		a.switchPage(pageSchedules)
 		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil

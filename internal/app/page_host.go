@@ -17,6 +17,7 @@ import (
 	"bright/internal/page/checklists"
 	"bright/internal/page/composer"
 	"bright/internal/page/config"
+	"bright/internal/page/coordination"
 	"bright/internal/page/custom"
 	"bright/internal/page/data"
 	"bright/internal/page/diff"
@@ -79,6 +80,8 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageChecklists: checklists.Spec(),
 		pagePipelines:  pipelines.Spec(),
 		pageShow:       show.Spec(),
+
+		pageCoordination: coordination.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
@@ -694,6 +697,7 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 }
 
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
+	a.feedCoordination()
 	if p, ok := a.hosted.page(a.ui.page); ok {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})
 		p.Draw(page.Canvas{

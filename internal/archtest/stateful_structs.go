@@ -104,6 +104,10 @@ func StatefulStructs() map[string][]string {
 		"internal/app/indicators_modal.go":       {"indicatorsModalPage"},
 		"internal/app/prototype_shelf.go":        {"prototypesPage", "prototypeShelf", "prototypeSlot"},
 		"internal/app/summary_debounce.go":       {"summaryDebouncer"},
+
+		"internal/page/coordination/coordination.go": {"Page"},
+		"internal/app/coordination_host.go":          {"coordinationFeed"},
+		"internal/coordination/coordination.go":      {"Records"},
 	}
 }
 
