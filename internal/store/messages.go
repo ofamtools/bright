@@ -69,9 +69,10 @@ func (s *Store) OpenMessages(ctx context.Context) ([]domain.Record, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Times are stored without zeros at the end, and as text "28Z" comes after "2801Z".
 	rows, err := db.QueryContext(ctx, `SELECT id FROM records
 		WHERE kind='message' AND json_extract(props_json,'$.state') IN ('waiting','approved')
-		ORDER BY created_at, rowid`)
+		ORDER BY rtrim(created_at,'Z'), rowid`)
 	if err != nil {
 		return nil, err
 	}

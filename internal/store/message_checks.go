@@ -102,7 +102,7 @@ func (s *Store) messageChecks(ctx context.Context, where string, args ...any) ([
 
 // MessagesSince lists the messages that arrived since then, the oldest first.
 func (s *Store) MessagesSince(ctx context.Context, since time.Time) ([]domain.Record, error) {
-	ids, err := s.recordIDs(ctx, `SELECT id FROM records WHERE kind='message' AND updated_at>=? AND created_at>=? ORDER BY created_at, rowid`, since.UTC().Format(time.RFC3339Nano), since.UTC().Format(time.RFC3339Nano))
+	ids, err := s.recordIDs(ctx, `SELECT id FROM records WHERE kind='message' AND updated_at>=? AND created_at>=? ORDER BY rtrim(created_at,'Z'), rowid`, since.UTC().Format(time.RFC3339Nano), since.UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		return nil, err
 	}
