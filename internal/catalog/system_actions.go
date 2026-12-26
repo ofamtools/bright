@@ -32,6 +32,11 @@ func systemActions() []ActionSpec {
 			},
 		},
 		{
+			ID: "system.history_steps", Noun: "system", Verb: "history_steps", Tier: "atomic", Mode: "normal",
+			Title: "Show old steps in the history", ShortLabel: "old steps",
+			Description: "Which unfinished forms of answers are old enough to go from the history: how many, how big, since when, with examples. It removes nothing. The owner says yes to that on the System page.",
+		},
+		{
 			ID: "system.stop", Noun: "system", Verb: "stop", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true, Single: true,
 			Title: "Stop a program", ShortLabel: "stop",
 			Description: "Ask one program to end. The owner always gets a question first that names it. By force only after it was asked nicely and still runs.",
@@ -55,13 +60,13 @@ func systemActions() []ActionSpec {
 		{
 			ID: "system.allow", Noun: "system", Verb: "allow", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true, Single: true,
 			Title: "Allow the commands of a system source", ShortLabel: "allow",
-			Description: "Let a tool from a system_source record run its commands. The owner always gets a question first that shows them. Until then nothing of it runs.",
+			Description: "Let a tool from a system_source record run its commands, or let old steps go from the history (row bright:history-steps). The owner always gets a question first that shows them. Until then nothing of it runs.",
 			Params:      []ParamSpec{row},
 		},
 		{
 			ID: "system.revoke", Noun: "system", Verb: "revoke", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true, Single: true,
 			Title: "Take back a yes to a system source", ShortLabel: "take back",
-			Description: "Stop running the commands of a tool that the owner allowed. The owner always gets a question first that shows them. The record of the tool stays.",
+			Description: "Stop running the commands of a tool that the owner allowed. The owner always gets a question first that shows them. The record of the tool stays. With the row bright:history-steps, nothing is removed from the history any more.",
 			Params:      []ParamSpec{row},
 		},
 	}

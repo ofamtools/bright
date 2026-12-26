@@ -291,7 +291,7 @@ func (a *App) tellConfirm(key string) {
 func (a *App) systemAway(actionID string, args map[string]any) bool {
 	agents := !a.queue.byUser()
 	switch actionID {
-	case "system.list", "system.status":
+	case "system.list", "system.status", "system.history_steps":
 	case "system.stop", "system.free", "system.trim", "system.allow", "system.revoke":
 		if !agents { // it only opens the question, and that looks in the background
 			return false
@@ -329,7 +329,7 @@ func (a *App) askSystem(plan domain.SystemPlan, question string) {
 	}[plan.Ask.Verb]
 	a.setStatus("", false)
 	a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{
-		Title: words[0] + plan.Row.Name + "?", Badge: plan.Row.Safety, Body: plan.Text, TargetIcon: "▤", TargetLabel: plan.Row.Name, TargetMeta: plan.Head, ConfirmLabel: words[1], CancelLabel: "Cancel",
+		Title: cmp.Or(plan.Title, words[0]+plan.Row.Name+"?"), Badge: plan.Row.Safety, Body: plan.Text, TargetIcon: "▤", TargetLabel: plan.Row.Name, TargetMeta: plan.Head, ConfirmLabel: words[1], CancelLabel: "Cancel",
 		Settle: a.system.settleTime(), ByChoice: plan.Ask.Verb == domain.SystemKill,
 		HardDanger: plan.Ask.Verb == domain.SystemKill || plan.Row.Safety != domain.SystemSafe,
 	}), func(answer any) {

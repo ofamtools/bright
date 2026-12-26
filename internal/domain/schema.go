@@ -38,8 +38,9 @@ type PropertySpec struct {
 	TargetKind  string       `json:"targetKind,omitempty"`
 	Default     any          `json:"default,omitempty"`
 	Description string       `json:"description,omitempty"`
-	// History is what the history keeps of this property: every change, or with HistoryLatest
-	// nothing, so that only the value of now is there.
+	// History is what the history keeps of this property: every change, with HistoryLatest
+	// nothing, so that only the value of now is there, or with HistoryFinished every change at
+	// first and later only the values that lasted.
 	History string `json:"history,omitempty"`
 
 	// ListOf makes a string hold several things of one sort, separated by commas: "noun",
@@ -56,6 +57,9 @@ type PropertySpec struct {
 
 // HistoryLatest is for properties that say how something is now, such as whether a pane is at work.
 const HistoryLatest = "latest"
+
+// HistoryFinished is for texts that are saved again and again while they are written.
+const HistoryFinished = "finished"
 
 // NounSchema defines a first-class noun stored as a "noun" record in the database.
 // Adding or editing a noun requires zero database migrations.
@@ -186,6 +190,17 @@ func (n NounSchema) PropertySpec(name string) (PropertySpec, bool) {
 func (n NounSchema) LatestOnly(name string) bool {
 	p, _ := n.PropertySpec(name)
 	return p.History == HistoryLatest
+}
+
+// Finished names the properties of which only the finished values stay in the history.
+func (n NounSchema) Finished() []string {
+	var out []string
+	for _, p := range n.Properties {
+		if p.History == HistoryFinished {
+			out = append(out, p.Name)
+		}
+	}
+	return out
 }
 
 func (n NounSchema) HasLabelProp() bool {

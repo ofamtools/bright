@@ -77,6 +77,7 @@ func (d *Dispatcher) systemTools(ctx context.Context) (runs []domain.SystemSourc
 		return nil, nil, err
 	}
 	consents := d.system.consents()
+	delete(consents, domain.HistoryStepsRow) // it has its own row
 	for _, rec := range recs {
 		src := domain.ParseSystemSource(rec)
 		own, ok := store.BuiltinSystemSource(src.ID)

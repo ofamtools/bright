@@ -182,6 +182,7 @@ type SystemPlan struct {
 	Command string    `json:"command,omitempty"` // the tool's own command that does it
 	Head    string    `json:"head"`              // which one, in one line
 	Text    string    `json:"text"`
+	Title   string    `json:"title,omitempty"` // the question, when it is not the usual one of the verb
 }
 
 // SystemDone says what came out of an action.
