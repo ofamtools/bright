@@ -72,7 +72,7 @@ func (a *App) pageOrderView() domain.PageOrderView {
 	}
 	v := domain.PageOrderView{
 		Own: a.ownPageOrder(), Text: a.ui.settingString(domain.PageOrderSetting, ""),
-		Numbers: a.ui.settingValue(domain.PageNumbersSetting, domain.NumberOfPlace),
+		Numbers: a.pageNumbers(),
 		Closed:  lines(domain.PageGroupsClosedSetting), Opened: lines(domain.PagesOpenedSetting),
 	}
 	if a.moves.moving() != "" {

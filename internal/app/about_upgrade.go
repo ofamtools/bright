@@ -42,9 +42,12 @@ type aboutState struct {
 	coming          []domain.Record // changes that only the installed program has
 	comingOf        string          // the installed version that was asked for them
 	comingErr       string
+	saved           savedKeys
 }
 
 func newAboutState() *aboutState { return &aboutState{list: whatsnew.Inside()} }
+
+func (s *aboutState) savedKeys() *savedKeys { return &s.saved }
 
 func (s *aboutState) notes() *whatsnew.Page { return s.list }
 

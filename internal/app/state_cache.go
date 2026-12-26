@@ -229,7 +229,7 @@ func (a *App) refreshCacheIfNeeded() {
 	c.palette = pal
 
 	// Reload custom bindings from store dynamically!
-	a.keymap.Reload(a.catalog, c.bindings)
+	a.keymap.Reload(a.catalog, a.keysForThisVersion(ctx, c.bindings))
 }
 
 func (a *App) activePomodoro() (domain.Record, bool) {

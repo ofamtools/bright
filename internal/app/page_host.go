@@ -469,7 +469,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Patch:
 			_, err := a.store.Patch(context.Background(), e.Ref, e.Props)
 			if err != nil && e.Status {
-				a.setStatus(err.Error(), true)
+				a.setStatus(a.store.NotSaved(context.Background(), e.Ref, err).Error(), true)
 			}
 			a.refreshCacheIfNeeded()
 			if e.Action != "" {

@@ -17,12 +17,18 @@ import (
 
 	"bright/internal/buildinfo"
 	"bright/internal/mux"
+	"bright/internal/store"
 )
 
 // EnvDaemonHandoff points a freshly exec'd daemon binary at its mode-0600 JSON
 // state handoff file so it inherits the Unix socket listener and every live PTY
 // master FD without killing any running panes or child processes.
 const EnvDaemonHandoff = "BRIGHT_DAEMON_HANDOFF"
+
+// startWithin is how long a new daemon may take until it answers. One that ends is noticed at once.
+const startWithin = 30 * time.Second
+
+const unknownMethod = "unknown daemon method"
 
 // ErrLegacyDaemonHasLivePanes is returned when UpgradeIfNeeded encounters an
 // older daemon binary that predates in-place exec handoff (`daemon.upgrade`)
@@ -89,20 +95,68 @@ func EnsureRunningWithExe(dbPath, sockPath, exePath string) (*Client, error) {
 		_ = logFile.Close()
 		return nil, fmt.Errorf("spawn bright daemon (%s): %w", exePath, err)
 	}
-	_ = cmd.Process.Release()
 	_ = logFile.Close()
+	ended := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(ended) }()
 
-	deadline := time.Now().Add(3 * time.Second)
-	var lastErr error
-	for time.Now().Before(deadline) {
+	// It moves the saved data on before it answers, and that can take a while after many releases.
+	deadline := time.Now().Add(startWithin)
+	for {
 		c, derr := Dial(sockPath)
 		if derr == nil {
 			return c, nil
 		}
-		lastErr = derr
-		time.Sleep(35 * time.Millisecond)
+		select {
+		case <-ended:
+			if c, err := Dial(sockPath); err == nil { // another one was first
+				return c, nil
+			}
+			return nil, fmt.Errorf("the bright daemon ended at once; %s says why", LogPath(sockPath))
+		case <-time.After(35 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("the bright daemon does not answer after %s: %w", startWithin, derr)
+		}
 	}
-	return nil, fmt.Errorf("bright daemon did not start within 3s: %w", lastErr)
+}
+
+// daemonPeer knows the version of the daemon at the other end of a connection.
+type daemonPeer struct {
+	conn    net.Conn
+	version string
+}
+
+// at asks once for each connection: an upgrade closes it.
+func (p *daemonPeer) at(conn net.Conn, ask func() string) string {
+	if p.conn != conn {
+		p.conn, p.version = conn, ask()
+	}
+	return p.version
+}
+
+// refused is the error of a call. A daemon that is older than this program does not know all
+// of its calls, and then the error says so. The caller holds reqMu.
+func (c *Client) refused(text string) error {
+	if !strings.HasPrefix(text, unknownMethod) {
+		return errors.New(text)
+	}
+	its := c.peer.at(c.reqConn, func() string {
+		var resp rpcResp
+		var st Status
+		if c.reqEnc.Encode(rpcReq{Method: "daemon.status"}) != nil {
+			return ""
+		}
+		line, err := c.reqRdr.ReadBytes('\n')
+		if err != nil || json.Unmarshal(line, &resp) != nil || json.Unmarshal(resp.Data, &st) != nil {
+			return ""
+		}
+		return st.Version
+	})
+	here := buildinfo.Current().Release()
+	if !buildinfo.Newer(here, its) {
+		return errors.New(text)
+	}
+	return fmt.Errorf("%s (%s)", store.Follows("this", here, its), text)
 }
 
 func startDaemonForUpgrade(dbPath, sockPath, exePath string) (*Client, error) {
@@ -195,6 +249,13 @@ func execUpgradeWithClient(dc *Client, dbPath, sockPath, exePath string, st Stat
 	}
 
 	// Legacy daemon binary (predates `daemon.upgrade`): NEVER kill live panes!
+	// It is asked again, for a pane can have started since. No answer counts as a live pane.
+	if now, err := dc.Status(); err != nil {
+		_ = dc.Detach()
+		return Status{}, fmt.Errorf("%w (%s does not say which): %w", ErrLegacyDaemonHasLivePanes, st.Version, err)
+	} else {
+		st = now
+	}
 	if live := countLivePanes(st); live > 0 {
 		_ = dc.Detach()
 		return Status{}, fmt.Errorf("%w (%s, %d live pane(s)); live panes left running", ErrLegacyDaemonHasLivePanes, st.Version, live)
@@ -221,7 +282,7 @@ func isUnknownUpgradeMethod(err error) bool {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "unknown daemon method") && strings.Contains(msg, "daemon.upgrade")
+	return strings.Contains(msg, unknownMethod) && strings.Contains(msg, "daemon.upgrade")
 }
 
 func countLivePanes(st Status) int {

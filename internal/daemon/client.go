@@ -36,6 +36,7 @@ type Client struct {
 	reqRdr  *bufio.Reader
 	reqEnc  *json.Encoder
 	nextID  atomic.Uint64
+	peer    daemonPeer // under reqMu
 
 	subMu   sync.Mutex
 	subConn net.Conn
@@ -269,7 +270,7 @@ func (c *Client) call(method string, params any, out any) error {
 			return err
 		}
 		if resp.Error != "" {
-			return errors.New(resp.Error)
+			return c.refused(resp.Error)
 		}
 		if out != nil && len(resp.Data) > 0 {
 			return json.Unmarshal(resp.Data, out)

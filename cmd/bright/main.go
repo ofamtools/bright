@@ -108,18 +108,33 @@ func run(args []string) error {
 		return runTurnsCommand(ctx, dbPath, rest[1:])
 	}
 
-	open, seed := opener(rest)
+	// The daemon comes first: it says who moves the saved data on.
+	open, saved := opener(rest)
+	var dc *daemon.Client
+	notice := ""
+	if saved && !demo {
+		if len(rest) == 0 && !local {
+			dc, notice = daemonForWindow(dbPath, sockPath)
+		} else if c, derr := daemon.Dial(sockPath); derr == nil {
+			dc = c
+		}
+	}
+	if dc != nil && len(rest) > 0 {
+		defer dc.Detach()
+	}
+	if saved {
+		open = func(path string) (*store.Store, error) { return openSaved(ctx, path, dc) }
+	}
 	st, err := open(dbPath)
+	if local && dc != nil { // it only had to say that it is there
+		_ = dc.Detach()
+		dc = nil
+	}
 	if err != nil {
 		return err
 	}
 	defer st.Close()
 
-	if seed {
-		if err := store.SeedDefaults(ctx, st); err != nil {
-			return err
-		}
-	}
 	if len(rest) > 0 && rest[0] == "prime" {
 		fmt.Print(setup.FormatPrimeFor(ctx, st, os.Getenv("BRIGHT_PANE_ID"), os.Getenv("BRIGHT_TASK_ID"), os.Getenv("BRIGHT_PROJECT_ID")))
 		return nil
@@ -140,7 +155,6 @@ func run(args []string) error {
 		var pipe pipeline.Runner
 		var sched *scheduler.Engine
 		var ownPanes *mux.Multiplexer // set when no daemon holds the panes
-		notice := ""
 
 		if demo || local {
 			_ = os.Setenv(agenthook.SocketEnv, agenthook.SocketOff)
@@ -150,16 +164,10 @@ func run(args []string) error {
 			pipe = pipeline.NewEngine(st, localMux, nil)
 			sched = scheduler.NewEngine(st, nil)
 		} else {
-			_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOn(ctx, st)})
-			if cur := buildinfo.Current(); cur.Version != "" && cur.Version != "dev" {
-				if exePath, eerr := os.Executable(); eerr == nil && exePath != "" {
-					if _, _, uerr := daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, cur.Version, cur.Commit); uerr != nil {
-						notice = uerr.Error()
-					}
-				}
+			if notice == "" || dc == nil { // what agents are told to use, the daemon has to know
+				_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOn(ctx, st)})
 			}
-			dc, derr := daemon.EnsureRunning(dbPath, sockPath)
-			if derr != nil {
+			if dc == nil {
 				// Graceful fallback if daemon socket cannot be bound (e.g. restricted sandbox).
 				localMux := mux.New(nil)
 				localMux.SetPaneIDSource(st.NewPaneID)
@@ -208,12 +216,9 @@ func run(args []string) error {
 	// and `bright pipeline ...` control live panes and runs across processes!
 	var m mux.Backend
 	var pipe pipeline.Runner
-	if !demo && !local && seed {
-		if dc, derr := daemon.Dial(sockPath); derr == nil {
-			defer dc.Detach()
-			m = dc
-			pipe = dc
-		}
+	if dc != nil {
+		m = dc
+		pipe = dc
 	}
 	if pipe == nil {
 		pipe = pipeline.NewEngine(st, m, nil)
@@ -259,23 +264,12 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		// It is caught, not ignored: programs in panes would inherit that, and what a shell runs
 		// would go on after its pane is closed.
 		signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP)
-		open := func() (*store.Store, error) {
-			st, err := store.Open(dbPath)
-			if err != nil {
-				return nil, err
-			}
-			if err := store.SeedDefaults(ctx, st); err != nil {
-				_ = st.Close()
-				return nil, err
-			}
-			return st, nil
-		}
 		sigCtx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 		defer cancel()
 		if abs, err := filepath.Abs(sockPath); err == nil {
 			_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
 		}
-		return daemon.Serve(sigCtx, open, sockPath)
+		return daemon.Serve(sigCtx, openForDaemon(sigCtx, dbPath, sockPath), sockPath)
 
 	case "start":
 		dc, err := daemon.EnsureRunning(dbPath, sockPath)
@@ -348,7 +342,6 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		return printDaemonStatus(st, jsonOut)
 
 	case "upgrade":
-		_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOnIn(ctx, dbPath)})
 		exePath, err := buildinfo.ResolveExecutablePath()
 		if err != nil {
 			return err
@@ -368,6 +361,7 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 		if err != nil {
 			return err
 		}
+		_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOnIn(ctx, dbPath)})
 		if jsonOut {
 			b, _ := json.MarshalIndent(map[string]any{
 				"restarted": restarted,

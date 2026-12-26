@@ -24,7 +24,6 @@ import (
 	"bright/internal/mdweb"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
-	"bright/internal/store"
 	"bright/internal/web"
 )
 
@@ -434,19 +433,19 @@ func runWebServePath(ctx context.Context, spec webCmdSpec, stdout io.Writer) err
 }
 
 func runWebServeDashboard(ctx context.Context, dbPath, sockPath string, spec webCmdSpec, stdout io.Writer) error {
-	st, err := store.Open(dbPath)
+	dc, derr := daemon.Dial(sockPath)
+	if derr == nil {
+		defer dc.Detach()
+	}
+	st, err := openSaved(ctx, dbPath, dc)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
-	if err := store.SeedDefaults(ctx, st); err != nil {
-		return err
-	}
 	cat := catalog.NewDefault()
 	var m mux.Backend
 	var pipe pipeline.Runner
-	if dc, derr := daemon.Dial(sockPath); derr == nil {
-		defer dc.Detach()
+	if derr == nil {
 		m = dc
 		pipe = dc
 	} else {
