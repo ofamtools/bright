@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.123","since":"v0.3.121",
+"keys":[
+{"what":"new","now":{"id":"spec.lane.archive_finished","title":"archive merged","action":"lane.archive_finished","key":"A","mode":"minor.lane","when":"page==pipelines"}}
+],
+"actions":[
+{"what":"new","now":{"id":"lane.archive_finished","title":"Archive merged lane trees","key":"A"}}
+]},
 {"version":"v0.3.121","since":"v0.3.120"},
 {"version":"v0.3.120","since":"v0.3.119"},
 {"version":"v0.3.119","since":"v0.3.117",

@@ -82,7 +82,7 @@ func (d *Dispatcher) handleReportArtifact(ctx context.Context, actionID string, 
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Registered artifact %s", reg[0]),
-		Data:     map[string]any{"path": reg[0], "runId": runID, "taskId": taskID},
+		Done:     map[string]any{"path": reg[0], "runId": runID, "taskId": taskID},
 	}, nil
 }
 
@@ -204,7 +204,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Created %s PR %s (%s)", status, prRec.ID, prURL),
-		Data:     prRec,
+		Done:     prRec,
 	}, nil
 }
 
@@ -258,7 +258,7 @@ func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args 
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("PR %s CI green (ready=%v reviewers=%q)", prRec.ID, readyOnGreen, reviewers),
-			Data:     updated,
+			Done:     updated,
 		}, nil
 	}
 
@@ -289,7 +289,7 @@ func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args 
 				}
 				if len(failed) > 0 {
 					_, _ = d.store.Patch(ctx, prRec.Ref(), map[string]any{"checks": "failing"})
-					return Result{ActionID: actionID, Data: failed}, fmt.Errorf("CI failed on %s:\n%s", prTarget, strings.Join(failed, "\n"))
+					return Result{ActionID: actionID, Done: failed}, fmt.Errorf("CI failed on %s:\n%s", prTarget, strings.Join(failed, "\n"))
 				}
 				if pending == 0 {
 					break
@@ -328,7 +328,7 @@ func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args 
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("PR %s CI green — ready=%v reviewers=%q", prTarget, readyOnGreen, reviewers),
-		Data:     updated,
+		Done:     updated,
 	}, nil
 }
 

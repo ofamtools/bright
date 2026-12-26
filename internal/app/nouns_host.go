@@ -53,7 +53,6 @@ func (a *App) catalogActions() []page.Action {
 			ShortLabel:  sp.ShortLabel,
 			When:        sp.When,
 			TargetKinds: targets,
-			Answers:     sp.Answers,
 			Single:      sp.Single,
 			Sends:       sp.Sends,
 		}

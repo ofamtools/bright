@@ -89,7 +89,7 @@ func (d *Dispatcher) saveOffLimits(ctx context.Context, actionID string, before 
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{ActionID: actionID, Data: map[string]any{"entries": entries}}
+	res := Result{ActionID: actionID, Done: map[string]any{"entries": entries}}
 	said := slices.DeleteFunc(d.blockedChoice(ctx, rec), func(why string) bool { return why == known })
 	res.Message = strings.Join(said, " ")
 	return res, nil

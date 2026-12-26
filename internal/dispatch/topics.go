@@ -230,7 +230,7 @@ func (b topicBook) create(ctx context.Context, args map[string]any) (Result, err
 	if !isNew {
 		text = "That topic exists: "
 	}
-	return Result{Message: text + rec.Title(), Data: rec}, nil
+	return Result{Message: text + rec.Title(), Done: rec}, nil
 }
 
 // ensure finds a topic by any of its names, or makes it.
@@ -271,7 +271,7 @@ func (b topicBook) rename(ctx context.Context, ref domain.Ref, title string) (Re
 		return Result{}, err
 	}
 	rec, err := b.store.Patch(ctx, ref, map[string]any{"title": title}) // the store keeps the old name
-	return Result{Message: fmt.Sprintf("%s is now called %s", old.Title(), title), Data: rec}, err
+	return Result{Message: fmt.Sprintf("%s is now called %s", old.Title(), title), Done: rec}, err
 }
 
 func (b topicBook) merge(ctx context.Context, from, into domain.Ref) (Result, error) {
@@ -326,7 +326,7 @@ func (b topicBook) merge(ctx context.Context, from, into domain.Ref) (Result, er
 	if err := b.store.Delete(ctx, from); err != nil {
 		return Result{}, err
 	}
-	return Result{Message: fmt.Sprintf("Merged %s into %s, with %d exchange(s)", gone.Title(), stays.Title(), moved), Data: stays}, nil
+	return Result{Message: fmt.Sprintf("Merged %s into %s, with %d exchange(s)", gone.Title(), stays.Title(), moved), Done: stays}, nil
 }
 
 // moveLink copies a relation to the topic that stays. It counts the exchanges.
@@ -377,7 +377,7 @@ func (b topicBook) move(ctx context.Context, ref domain.Ref, under string) (Resu
 	if above, err := b.store.Get(ctx, domain.Ref{Kind: "topic", ID: under}); err == nil {
 		text = rec.Title() + " is part of " + above.Title() + " now"
 	}
-	return Result{Message: text, Data: rec}, nil
+	return Result{Message: text, Done: rec}, nil
 }
 
 func (b topicBook) link(ctx context.Context, turnID, name, words string) (Result, error) {
@@ -413,7 +413,7 @@ func (b topicBook) save(ctx context.Context, turn domain.Record, name string, pa
 		return Result{Message: "It is linked to " + topic.Title() + " already"}, nil
 	}
 	rel, err := b.store.Relate(ctx, turn.Ref(), domain.TopicEdge, topic.Ref(), link.Meta())
-	return Result{Message: "Linked to " + topic.Title(), Data: rel}, err
+	return Result{Message: "Linked to " + topic.Title(), Done: rel}, err
 }
 
 // takeOff removes a link, or the parts of it that hold the words, and returns these parts.
@@ -521,7 +521,7 @@ func (b topicBook) sortOlder(ctx context.Context, args map[string]any) (Result, 
 			return Result{}, err
 		}
 	}
-	return Result{Message: plan + ". They are sorted in the background; topic status shows how far it is.", Data: data}, nil
+	return Result{Message: plan + ". They are sorted in the background; topic status shows how far it is.", Done: data}, nil
 }
 
 func (b topicBook) status(ctx context.Context) (Result, error) {

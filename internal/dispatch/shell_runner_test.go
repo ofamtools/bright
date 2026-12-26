@@ -220,9 +220,9 @@ func TestShellRunInteractiveSpawnsPaneAndFocusesAgents(t *testing.T) {
 	if res.UIEffect != "focus_agents" {
 		t.Fatalf("UIEffect = %q, want focus_agents", res.UIEffect)
 	}
-	paneRec, ok := res.Data.(domain.Record)
+	paneRec, ok := res.Done.(domain.Record)
 	if !ok || paneRec.Kind != "pane" || paneRec.ID == "" {
-		t.Fatalf("expected pane record in Data, got %#v", res.Data)
+		t.Fatalf("expected pane record in Data, got %#v", res.Done)
 	}
 	if paneRec.StringProp("cwd") != filepath.Clean(workDir) {
 		t.Fatalf("pane cwd = %q, want %q", paneRec.StringProp("cwd"), filepath.Clean(workDir))
@@ -272,9 +272,9 @@ func TestShellRunTempArtifactCapturesOutputIntoSnippet(t *testing.T) {
 	if gotCWD != filepath.Clean(workDir) || gotCmd != "go test ./..." {
 		t.Fatalf("runner got (%q, %q), want (%q, %q)", gotCWD, gotCmd, filepath.Clean(workDir), "go test ./...")
 	}
-	snip, ok := res.Data.(domain.Record)
+	snip, ok := res.Done.(domain.Record)
 	if !ok || snip.Kind != "snippet" {
-		t.Fatalf("expected snippet record, got %#v", res.Data)
+		t.Fatalf("expected snippet record, got %#v", res.Done)
 	}
 	if snip.Title() != "$ go test ./..." {
 		t.Fatalf("snippet title = %q, want %q", snip.Title(), "$ go test ./...")
@@ -352,9 +352,9 @@ func TestShellRunPromptSaveCreatesRunnableSavedCommand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DispatchShellRun prompt_save: %v", err)
 	}
-	cmdRec, ok := res.Data.(domain.Record)
+	cmdRec, ok := res.Done.(domain.Record)
 	if !ok || cmdRec.Kind != "command" {
-		t.Fatalf("expected command record, got %#v", res.Data)
+		t.Fatalf("expected command record, got %#v", res.Done)
 	}
 	if cmdRec.Title() != "Git Status Short" || cmdRec.StringProp("command") != "git status -sb" {
 		t.Fatalf("unexpected command record props: %+v", cmdRec.Props)
@@ -399,9 +399,9 @@ func TestShellRunDefaultSettingAndNoExecAndErrors(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DispatchShellRun with setting + BRIGHT_NO_EXEC: %v", err)
 	}
-	snip, ok := res.Data.(domain.Record)
+	snip, ok := res.Done.(domain.Record)
 	if !ok || snip.Kind != "snippet" {
-		t.Fatalf("expected snippet from setting default, got %#v", res.Data)
+		t.Fatalf("expected snippet from setting default, got %#v", res.Done)
 	}
 	if !strings.Contains(snip.StringProp("body"), "BRIGHT_NO_EXEC=1") {
 		t.Fatalf("expected BRIGHT_NO_EXEC marker in body, got %q", snip.StringProp("body"))

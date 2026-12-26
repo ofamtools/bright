@@ -514,7 +514,7 @@ func (d *Dispatcher) runShellInteractive(
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Running %q in %s (%s)", shellFirstLineTitle(cmdText, 40), paneRec.ID, cwd),
-		Data:     paneRec,
+		Done:     paneRec,
 		UIEffect: "focus_agents",
 		Meta: map[string]any{
 			"outputMode": ShellOutputInteractive,
@@ -588,7 +588,7 @@ func (d *Dispatcher) runShellTempArtifact(
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Captured %q (exit %d, %dms) -> %s", shellFirstLineTitle(cmdText, 36), execRes.ExitCode, execRes.Duration.Milliseconds(), snippetRec.Ref()),
-		Data:     snippetRec,
+		Done:     snippetRec,
 		Meta: map[string]any{
 			"outputMode": ShellOutputTempArtifact,
 			"cwd":        cwd,
@@ -664,7 +664,7 @@ func (d *Dispatcher) runShellPromptSave(
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Ran & saved command %q (%s, exit %d)", cmdRec.Title(), cmdRec.ID, execRes.ExitCode),
-		Data:     cmdRec,
+		Done:     cmdRec,
 		Meta: map[string]any{
 			"outputMode": ShellOutputPromptSave,
 			"cwd":        cwd,

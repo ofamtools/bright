@@ -44,7 +44,7 @@ func TestLaneVerbsCreateSublaneClaimStatusAttach(t *testing.T) {
 
 	// 1. lane.create auto-defaults orchestratorPaneId from $BRIGHT_PANE_ID and wires task & pane links!
 	t.Setenv("BRIGHT_PANE_ID", orchPane.ID)
-	createRes, err := disp.DispatchLaneVerb(ctx, "lane.create", map[string]any{
+	createRes, err := disp.Execute(ctx, "lane.create", map[string]any{
 		"id":      "lane-root-4d",
 		"title":   "Wave 4D Root",
 		"taskId":  task.ID,
@@ -69,7 +69,7 @@ func TestLaneVerbsCreateSublaneClaimStatusAttach(t *testing.T) {
 	}
 
 	// 2. lane.sublane inherits taskId, orchestratorPaneId, wave, feature from parentId!
-	subRes, err := disp.DispatchLaneVerb(ctx, "lane.sublane", map[string]any{
+	subRes, err := disp.Execute(ctx, "lane.sublane", map[string]any{
 		"id":       "lane-sub-4d",
 		"parentId": rootLane.ID,
 		"title":    "Contract Hooks Sublane",
@@ -91,7 +91,7 @@ func TestLaneVerbsCreateSublaneClaimStatusAttach(t *testing.T) {
 
 	// 3. lane.claim defaults paneId from $BRIGHT_PANE_ID and wires lane.paneId + pane.laneId + claims relation!
 	t.Setenv("BRIGHT_PANE_ID", workerPane.ID)
-	claimRes, err := disp.DispatchLaneVerb(ctx, "lane.claim", map[string]any{
+	claimRes, err := disp.Execute(ctx, "lane.claim", map[string]any{
 		"id": subLane.ID,
 	})
 	if err != nil {
@@ -116,7 +116,7 @@ func TestLaneVerbsCreateSublaneClaimStatusAttach(t *testing.T) {
 	}
 
 	// 4. lane.status updates laneStatus + optional summary!
-	statusRes, err := disp.DispatchLaneVerb(ctx, "lane.status", map[string]any{
+	statusRes, err := disp.Execute(ctx, "lane.status", map[string]any{
 		"id":         subLane.ID,
 		"laneStatus": "review",
 		"summary":    "All contract hook unit tests passing.",
@@ -130,7 +130,7 @@ func TestLaneVerbsCreateSublaneClaimStatusAttach(t *testing.T) {
 	}
 
 	// 5. lane.attach relates dossier document via default edge "plan" and custom ref + edge!
-	if _, err := disp.DispatchLaneVerb(ctx, "lane.attach", map[string]any{
+	if _, err := disp.Execute(ctx, "lane.attach", map[string]any{
 		"id":    subLane.ID,
 		"docId": doc.ID,
 	}); err != nil {
@@ -144,7 +144,7 @@ func TestLaneVerbsCreateSublaneClaimStatusAttach(t *testing.T) {
 		t.Fatalf("expected attached document laneId=%q, got %q", subLane.ID, reloadedDoc.StringProp("laneId"))
 	}
 
-	if _, err := disp.DispatchLaneVerb(ctx, "lane.attach", map[string]any{
+	if _, err := disp.Execute(ctx, "lane.attach", map[string]any{
 		"id":   rootLane.ID,
 		"ref":  "document:" + doc.ID,
 		"edge": "dossier",

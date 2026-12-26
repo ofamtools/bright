@@ -435,7 +435,7 @@ func (d *Dispatcher) askOwnerSystem(ctx context.Context, actionID string, ask do
 	if rec, err = d.store.Patch(ctx, rec.Ref(), asked); err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: actionID, Message: "Nothing was done yet. The owner is asked on the Decisions page, and the answer comes to your pane", Data: rec}, nil
+	return Result{ActionID: actionID, Message: "Nothing was done yet. The owner is asked on the Decisions page, and the answer comes to your pane", Done: rec}, nil
 }
 
 // answersSystemAsk opens the real question when the owner wants to see it. An answer that did not

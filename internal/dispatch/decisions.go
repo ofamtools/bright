@@ -24,7 +24,7 @@ func (d *Dispatcher) dispatchDecisionAction(ctx context.Context, actionID string
 	case "decision.reopen":
 		var rec domain.Record
 		rec, err = d.patchWithRules(ctx, domain.Ref{Kind: "decision", ID: strArg(args, "id")}, map[string]any{"status": "open"})
-		res = Result{Message: "Opened " + rec.ID + " again", Data: rec}
+		res = Result{Message: "Opened " + rec.ID + " again", Done: rec}
 	default:
 		return Result{}, false, nil
 	}

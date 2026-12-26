@@ -30,7 +30,7 @@ func commitActions() []ActionSpec {
 			Description: "Copy the names of the files of the commit or the range on the Branches page, one on each line.",
 		},
 		{
-			ID: "commit.list", Answers: true, Noun: "commit", Verb: "list", Tier: "atomic", Mode: "normal",
+			ID: "commit.list", Noun: "commit", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List the commits of a range", ShortLabel: "list commits",
 			Description: "List the commits that one point has and another lacks, the newest first. Without parameters: all that this branch did since its fork point. The commit you start from is not in it, as in git. For the files of the same range, give the source of the answer to changed_file.list. It changes nothing.",
 			Params: []ParamSpec{
@@ -41,7 +41,7 @@ func commitActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "commit.compare", Answers: true, Noun: "commit", Verb: "compare", Tier: "atomic", Mode: "normal",
+			ID: "commit.compare", Noun: "commit", Verb: "compare", Tier: "atomic", Mode: "normal",
 			Title: "Compare a branch", ShortLabel: "compare branch",
 			Description: "Count what a branch has since its fork point, and what it has more and less than main and origin/main. The setting branches.comparisons says what it is compared with. It changes nothing.",
 			Params: []ParamSpec{

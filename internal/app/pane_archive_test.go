@@ -286,7 +286,7 @@ func TestCompanionPaneSpawnsChildShellAndEditor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SpawnCompanionPane(false): %v", err)
 	}
-	shRec, ok := resSh.Data.(domain.Record)
+	shRec, ok := resSh.Done.(domain.Record)
 	if !ok || shRec.ID == "" {
 		t.Fatalf("expected pane record from SpawnCompanionPane(false), got %+v", resSh)
 	}
@@ -306,7 +306,7 @@ func TestCompanionPaneSpawnsChildShellAndEditor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SpawnCompanionPane(true): %v", err)
 	}
-	edRec, ok := resEd.Data.(domain.Record)
+	edRec, ok := resEd.Done.(domain.Record)
 	if !ok || edRec.ID == "" {
 		t.Fatalf("expected pane record from SpawnCompanionPane(true), got %+v", resEd)
 	}

@@ -11,14 +11,66 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  GOWORK: "off"
+  GOFLAGS: "-trimpath"
+  BRIGHT_NO_EXEC: "1"
+  APP_PARTS: 4 # as many as the parts of the job app
+
 jobs:
-  verify:
-    name: Format, Vet, Archtest & Full Suite
+  # internal/app takes longer than all other packages, so its tests run in jobs of their own.
+  app:
+    name: App tests, part ${{ matrix.part }}
     runs-on: ubuntu-latest
-    env:
-      GOWORK: "off"
-      GOFLAGS: "-trimpath"
-      BRIGHT_NO_EXEC: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install zsh for PTY shell tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+
+      - name: Build the tests
+        run: scripts/app-tests.sh build "$RUNNER_TEMP/app"
+
+      - name: Run this part
+        run: scripts/app-tests.sh part "$RUNNER_TEMP/app" ${{ matrix.part }} "$APP_PARTS"
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: app-part-${{ matrix.part }}
+          path: ${{ runner.temp }}/app/app.${{ matrix.part }}.*
+          if-no-files-found: error
+          retention-days: 7
+
+  app-all:
+    name: App tests, all parts together
+    needs: app
+    if: ${{ !cancelled() }} # also when a part failed or has no result
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-part-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/app
+
+      - name: Every test ran once, and nothing new failed
+        run: scripts/app-tests.sh check "$RUNNER_TEMP/app" "$APP_PARTS"
+
+  verify:
+    name: Format, Vet, Archtest & Other Packages
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -48,10 +100,13 @@ jobs:
           -run 'TestStrictEncapsulationBoundaries|TestAccessDebtOnlyShrinks|TestSurfaceParity|TestNoBindingClashes|TestDotKeysNeverClash|TestExclusiveFocusColor|TestPagePackagesStayIndependent|TestReferenceParamsDeclareTheirTarget|TestNoRawSyntaxPromptsInApp|TestDotGuardsReadTheFacts|TestUnfocusedDotsNeverUseTheFocusColour|TestDotRendererKnowsNoNouns'
           ./internal/archtest/...
 
-      - name: Full Test Suite
+      - name: Tests of the Other Packages
         run: |
-          PKGS=$(go list ./... | grep -v '/internal/archtest$')
+          PKGS=$(go list ./... | grep -vE '/internal/(archtest|app)$')
           scripts/test-known.sh -count=1 $PKGS
+
+      - name: Actions Without a Test (a list, no check)
+        run: go test -v -run '^TestActionsWithoutATest$' ./internal/dispatch
 
       - name: Race Detector (Concurrent Packages)
         run: >

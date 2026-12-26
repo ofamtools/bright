@@ -10,7 +10,7 @@ func helperActions() []ActionSpec {
 			Description: "Open the Helpers page: every AI call that Bright makes by itself, what it was asked, what it answered and how many tokens it used.",
 		},
 		{
-			ID: "helper.list", Answers: true, Noun: "helper", Verb: "list", Tier: "atomic", Mode: "normal",
+			ID: "helper.list", Noun: "helper", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List Bright's own AI calls", ShortLabel: "AI calls",
 			Description: "List the AI calls that Bright makes by itself (summaries, topics, message check): those that run now first, then the last ones, with model, time, tokens and result.",
 			Params: []ParamSpec{
@@ -20,7 +20,7 @@ func helperActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "helper.show", Answers: true, Noun: "helper", Verb: "show", Tier: "atomic", Mode: "normal",
+			ID: "helper.show", Noun: "helper", Verb: "show", Tier: "atomic", Mode: "normal",
 			Title: "Show one of Bright's own AI calls", ShortLabel: "AI call",
 			Description: "Show one AI call that Bright made by itself, with the full question and the raw answer while they are kept.",
 			Params:      []ParamSpec{number},

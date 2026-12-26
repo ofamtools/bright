@@ -107,7 +107,7 @@ func (d *Dispatcher) execLaneCreate(ctx context.Context, actionID string, args m
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Created %s", rec.Ref()),
-		Data:     rec,
+		Done:     rec,
 		Warnings: warnings,
 	}, nil
 }
@@ -145,7 +145,7 @@ func (d *Dispatcher) execLaneSublane(ctx context.Context, actionID string, args 
 	if err != nil {
 		return Result{}, err
 	}
-	if rec, ok := res.Data.(domain.Record); ok {
+	if rec, ok := res.Done.(domain.Record); ok {
 		res.Message = fmt.Sprintf("Created sublane %s under %s", rec.Ref(), parentRec.Ref())
 	}
 	return res, nil
@@ -186,7 +186,7 @@ func (d *Dispatcher) execLaneClaim(ctx context.Context, actionID string, args ma
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Claimed %s for %s", laneRef, paneRef),
-		Data:     laneRec,
+		Done:     laneRec,
 		Warnings: warnings,
 	}, nil
 }
@@ -218,7 +218,7 @@ func (d *Dispatcher) execLaneStatus(ctx context.Context, actionID string, args m
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Updated %s -> %s", laneRef, status),
-		Data:     updated,
+		Done:     updated,
 		Warnings: warnings,
 	}, nil
 }
@@ -253,7 +253,7 @@ func (d *Dispatcher) execLaneAttach(ctx context.Context, actionID string, args m
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Attached %s to %s via %s", targetRef, laneRef, edge),
-		Data:     rel,
+		Done:     rel,
 	}, nil
 }
 

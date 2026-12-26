@@ -52,7 +52,7 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 			if _, err := d.store.SetProperty(ctx, styleRef, "value", string(style)); err != nil {
 				return Result{}, err
 			}
-			res.Data = map[string]any{"style": style}
+			res.Done = map[string]any{"style": style}
 			res.Message = "Dot style → " + string(style)
 			return res, nil
 		}
@@ -82,7 +82,7 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 		if err != nil {
 			return Result{}, fmt.Errorf("open dot %s: %w", ref, err)
 		}
-		res.Data = map[string]any{"opened": ref, "record": rec}
+		res.Done = map[string]any{"opened": ref, "record": rec}
 		res.Message = "Opened " + rec.Title()
 	} else {
 		res.Message = actionID + " is an interactive TUI focus action"

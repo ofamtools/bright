@@ -43,7 +43,7 @@ func (d *Dispatcher) dispatchTagAction(ctx context.Context, actionID string, arg
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: "Tag #" + name, Data: rec}, nil
+		return Result{ActionID: actionID, Message: "Tag #" + name, Done: rec}, nil
 
 	case "tag.add":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -68,7 +68,7 @@ func (d *Dispatcher) dispatchTagAction(ctx context.Context, actionID string, arg
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Tagged %s with #%s", rec.Title(), canonName), Data: updated}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Tagged %s with #%s", rec.Title(), canonName), Done: updated}, nil
 
 	case "tag.remove":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -91,7 +91,7 @@ func (d *Dispatcher) dispatchTagAction(ctx context.Context, actionID string, arg
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Removed #%s from %s", tagName, rec.Title()), Data: updated}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Removed #%s from %s", tagName, rec.Title()), Done: updated}, nil
 
 	case "tag.set":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -110,7 +110,7 @@ func (d *Dispatcher) dispatchTagAction(ctx context.Context, actionID string, arg
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Set %d tag(s) on %s", len(updated.Tags()), rec.Title()),
-			Data:     updated,
+			Done:     updated,
 		}, nil
 
 	case "tag.records":
@@ -178,7 +178,7 @@ func (d *Dispatcher) dispatchTagAction(ctx context.Context, actionID string, arg
 			recs = recs[:limit]
 		}
 		if len(recs) == 0 {
-			return Result{ActionID: actionID, Message: fmt.Sprintf("No records tagged #%s to process", tagName), Data: []any{}}, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("No records tagged #%s to process", tagName), Done: []any{}}, nil
 		}
 
 		removeAfter := boolArg(args, "removeTagAfter", false)
@@ -229,7 +229,7 @@ func (d *Dispatcher) dispatchTagAction(ctx context.Context, actionID string, arg
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Ran %s on %d/%d record(s) tagged #%s", targetAction, succeeded, len(recs), tagName),
-			Data:     results,
+			Done:     results,
 		}, nil
 	}
 	return Result{}, fmt.Errorf("unknown tag action %q", actionID)

@@ -101,7 +101,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			rec = d.syncPaneLaneGraph(ctx, rec, rec.StringProp("laneId"), "")
 			warnings = d.paneSoftWarnings(ctx, rec, false)
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Created %s", rec.Ref()), Data: rec, Warnings: warnings}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created %s", rec.Ref()), Done: rec, Warnings: warnings}, true, nil
 
 	case "record.set":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -133,16 +133,14 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 				rec = d.syncPaneLaneGraph(ctx, rec, rec.StringProp("laneId"), "")
 			}
 		case "setting":
-			if warnings = d.blockedChoice(ctx, rec); len(warnings) > 0 { // a window shows only the message
-				return Result{ActionID: actionID, Message: warnings[0], Data: rec, Warnings: warnings}, true, nil
-			}
+			warnings = d.blockedChoice(ctx, rec)
 		}
 		if ref.Kind == "task" && key == "status" && strings.EqualFold(domain.FormatValue(props[key]), "done") && d.taskCascadeDoneEnabled(ctx) {
 			if n := d.cascadeTaskDone(ctx, ref.ID); n > 0 {
-				return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.status=done (+%d subtask(s))", rec.Ref(), n), Data: rec}, true, nil
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.status=done (+%d subtask(s))", rec.Ref(), n), Done: rec}, true, nil
 			}
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.%s", rec.Ref(), key), Data: rec, Warnings: warnings}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Set %s.%s", rec.Ref(), key), Done: rec, Warnings: warnings}, true, nil
 
 	case "record.toggle_star", "record.toggle_pin":
 		prop := "starred"
@@ -162,7 +160,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s=%v", rec.Ref(), prop, next), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s=%v", rec.Ref(), prop, next), Done: updated}, true, nil
 
 	case "record.delete":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -180,9 +178,9 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 				}
 			}
 			if closedLive {
-				return Result{ActionID: actionID, Message: fmt.Sprintf("Killed & permanently deleted %s", ref), Data: ref}, true, nil
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Killed & permanently deleted %s", ref), Done: ref}, true, nil
 			}
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Permanently deleted %s (u to undo)", ref), Data: ref}, true, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Permanently deleted %s (u to undo)", ref), Done: ref}, true, nil
 		}
 		if ref.Kind == "pane" {
 			rec, err := d.store.Patch(ctx, ref, map[string]any{
@@ -192,14 +190,14 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			})
 			if err != nil {
 				if closedLive && errors.Is(err, store.ErrNotFound) {
-					return Result{ActionID: actionID, Message: fmt.Sprintf("Archived & closed %s", ref), Data: ref}, true, nil
+					return Result{ActionID: actionID, Message: fmt.Sprintf("Archived & closed %s", ref), Done: ref}, true, nil
 				}
 				return Result{}, true, err
 			}
 			if closedLive {
-				return Result{ActionID: actionID, Message: fmt.Sprintf("Archived & closed %s (u to undo)", ref), Data: rec}, true, nil
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Archived & closed %s (u to undo)", ref), Done: rec}, true, nil
 			}
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Archived %s (u to undo)", ref), Data: rec}, true, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Archived %s (u to undo)", ref), Done: rec}, true, nil
 		}
 		if ref.Kind == "lane" {
 			allLanes, _ := d.store.List(ctx, domain.Query{Kind: "lane", Limit: 5000})
@@ -223,7 +221,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 				return Result{
 					ActionID: actionID,
 					Message:  fmt.Sprintf("Archived %s + %d sublane(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
-					Data:     rootRec,
+					Done:     rootRec,
 				}, true, nil
 			}
 		}
@@ -231,7 +229,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Archived %s (u to undo)", ref), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Archived %s (u to undo)", ref), Done: rec}, true, nil
 
 	case "record.restore":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -239,7 +237,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Restored %s", ref), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Restored %s", ref), Done: rec}, true, nil
 
 	case "record.duplicate":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -256,7 +254,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			return Result{}, true, err
 		}
 		d.applyInheritedProjects(ctx, dup, nil, orig.Ref())
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Duplicated -> %s", dup.Ref()), Data: dup}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Duplicated -> %s", dup.Ref()), Done: dup}, true, nil
 
 	case "record.rename":
 		oldKind := strArg(args, "kind")
@@ -276,7 +274,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Renamed %s -> %s (%d relation(s), %d record(s) updated)", res.OldRef, res.NewRef, res.RelationsUpdated, res.RecordsUpdated),
-			Data:     res,
+			Done:     res,
 		}, true, nil
 
 	case "record.copy":
@@ -287,7 +285,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		}
 		copied := RecordCopyText(rec)
 		copyClipboardAsync(copied)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Copied %s: %s", rec.Kind, rec.Title()), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Copied %s: %s", rec.Kind, rec.Title()), Done: rec}, true, nil
 
 	case "record.paste":
 		kind := strings.TrimSpace(strArg(args, "kind"))
@@ -345,7 +343,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			pasteParents = append(pasteParents, domain.Ref{Kind: "task", ID: afterID})
 		}
 		d.applyInheritedProjects(ctx, pasted, parseStringListArg(args["projectId"]), pasteParents...)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Pasted %s: %s", pasted.Kind, pasted.Title()), Data: pasted}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Pasted %s: %s", pasted.Kind, pasted.Title()), Done: pasted}, true, nil
 
 	case "record.undo":
 		msg, err := d.store.Undo(ctx)
@@ -362,7 +360,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			return Result{}, true, err
 		}
 		d.syncLanePaneRelation(ctx, from, to, rel.Edge)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Related %s -[%s]-> %s", from, rel.Edge, to), Data: rel}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Related %s -[%s]-> %s", from, rel.Edge, to), Done: rel}, true, nil
 
 	case "relation.remove":
 		from := domain.Ref{Kind: strArg(args, "fromKind"), ID: strArg(args, "fromId")}
@@ -432,7 +430,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Defined noun %q (zero migrations)", kind), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Defined noun %q (zero migrations)", kind), Done: rec}, true, nil
 
 	case "noun.list":
 		schemas, err := d.store.NounSchemas(ctx)
@@ -449,14 +447,14 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Added missing action for %s: %s", kind, rec.Title()), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Added missing action for %s: %s", kind, rec.Title()), Done: rec}, true, nil
 
 	case "noun.sync_tailors":
 		n, err := d.store.SyncAllNounTailors(ctx, true, strings.TrimSpace(strArg(args, "projectId")))
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Synced tailor tasks and lanes for %d noun(s)", n), Data: map[string]any{"count": n}}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Synced tailor tasks and lanes for %d noun(s)", n), Done: map[string]any{"count": n}}, true, nil
 	}
 	return Result{}, false, nil
 }

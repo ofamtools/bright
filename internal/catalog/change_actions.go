@@ -5,7 +5,7 @@ func changeActions() []ActionSpec {
 	id := ParamSpec{Name: "id", Type: "ref", TargetKind: "change", Required: true, Description: "The change, such as v0.3.86-2 (version and place in the changelog)"}
 	return []ActionSpec{
 		{
-			ID: "change.check", Answers: true, Noun: "change", Verb: "check", Tier: "atomic", Mode: "normal",
+			ID: "change.check", Noun: "change", Verb: "check", Tier: "atomic", Mode: "normal",
 			Title: "Check the changes of a release", ShortLabel: "check changes",
 			Description: "Name the changes of the newest version in the changelog that say neither which keys to press nor what to look at. Run it before a release; it fails when it finds one. It changes nothing.",
 			Params: []ParamSpec{

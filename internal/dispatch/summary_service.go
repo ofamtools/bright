@@ -793,7 +793,7 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Registered service %s (%s)", rec.Title(), cmp.Or(url, "running")), Data: rec}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Registered service %s (%s)", rec.Title(), cmp.Or(url, "running")), Done: rec}, nil
 
 	case "service.list":
 		rows, err := d.store.List(ctx, domain.Query{Kind: "service"})
@@ -821,7 +821,7 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 		if paneID := rec.StringProp("paneId"); paneID != "" {
 			_, _, _ = UpsertPaneSummaryReport(ctx, d.store, paneID)
 		}
-		return Result{ActionID: actionID, Message: "Stopped service " + updated.Title(), Data: updated}, nil
+		return Result{ActionID: actionID, Message: "Stopped service " + updated.Title(), Done: updated}, nil
 
 	case "service.ask_stop":
 		id := strArg(args, "id")
@@ -846,7 +846,7 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 				return sending.result(actionID), nil
 			}
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Asked pane %s to stop %s", paneID, rec.Title()), Data: rec}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Asked pane %s to stop %s", paneID, rec.Title()), Done: rec}, nil
 
 	case "service.open":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "service", ID: strArg(args, "id")})
@@ -858,7 +858,7 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 			return Result{}, fmt.Errorf("service %s has no URL", rec.Title())
 		}
 		openExternalAsync(url)
-		return Result{ActionID: actionID, Message: "Opened " + url, Data: rec}, nil
+		return Result{ActionID: actionID, Message: "Opened " + url, Done: rec}, nil
 
 	case "summary.refresh":
 		scope, targetID := domain.NormalizeSummaryScope(strArg(args, "scope")), cmp.Or(strArg(args, "targetId"), strArg(args, "id"))
@@ -894,7 +894,7 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 			if res.Skipped {
 				return Result{ActionID: actionID, Message: fmt.Sprintf("No unread summary updates for %s %s", scope, targetID)}, nil
 			}
-			return Result{ActionID: actionID, Message: "Updated summary report " + res.Report.Title(), Data: res.Report}, nil
+			return Result{ActionID: actionID, Message: "Updated summary report " + res.Report.Title(), Done: res.Report}, nil
 		}
 		count := 0
 		for _, p := range listKind(ctx, d.store, "pane") {
@@ -926,9 +926,9 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 			return Result{}, err
 		}
 		if targetRead {
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Marked read: %s (%d turn(s) marked read)", updated.Title(), turnsMarked), Data: updated}, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Marked read: %s (%d turn(s) marked read)", updated.Title(), turnsMarked), Done: updated}, nil
 		}
-		return Result{ActionID: actionID, Message: "Marked unread: " + updated.Title(), Data: updated}, nil
+		return Result{ActionID: actionID, Message: "Marked unread: " + updated.Title(), Done: updated}, nil
 
 	case "summary.dont_care", "summary.care":
 		addIgnore := actionID == "summary.dont_care"
@@ -953,7 +953,7 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 		if !addIgnore {
 			verb = "Re-enabled"
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s in summaries", verb, val), Data: list}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s in summaries", verb, val), Done: list}, nil
 
 	case "today.sweep":
 		res, err := RunTodaySweep(ctx, d.store, time.Now())
@@ -964,7 +964,7 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 			ActionID: actionID,
 			Message: fmt.Sprintf("Today sweep: %d turn(s) swept, %d skipped, %d report(s), %d Today task(s) updated",
 				res["sweptTurns"], res["skippedAlreadySwept"], res["reportsUpdated"], res["todayTasksUpdated"]),
-			Data: res,
+			Done: res,
 		}, nil
 	}
 	return Result{}, fmt.Errorf("unknown summary/service action %q", actionID)

@@ -8,7 +8,7 @@ func offLimitsActions() []ActionSpec {
 	}
 	return []ActionSpec{
 		{
-			ID: "offlimits.list", Answers: true, Noun: "offlimits", Verb: "list", Tier: "atomic", Mode: "normal",
+			ID: "offlimits.list", Noun: "offlimits", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List what is off limits", ShortLabel: "off limits",
 			Description: "Show which brands, agent programs and models Bright never starts on this machine, what each entry blocks, and what else could be put on the list.",
 		},

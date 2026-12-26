@@ -162,7 +162,6 @@ func VerbRecordToSpec(rec domain.Record) catalog.ActionSpec {
 		When:        strings.TrimSpace(rec.StringProp("when")),
 		Params:      ParseVerbParams(rec.Props["params"]),
 		Destructive: rec.BoolProp("destructive"),
-		Answers:     rec.BoolProp("answers"),
 		Single:      rec.BoolProp("single"),
 		Sends:       rec.BoolProp("sends"),
 	}
@@ -340,6 +339,8 @@ func (d *Dispatcher) executeSteps(ctx context.Context, callerID, title string, s
 		runSteps[i] = cp
 	}
 
+	var last Result // an answer of the last step is the answer of all
+	var warned []string
 	seqRes, err := pipeline.RunSequence(ctx, runSteps, pipeline.SequenceOptions{
 		MayStart: mayStart,
 		CallerID: callerID,
@@ -350,6 +351,8 @@ func (d *Dispatcher) executeSteps(ctx context.Context, callerID, title string, s
 			if err != nil {
 				return nil, err
 			}
+			last = subRes
+			warned = append(warned, subRes.Warnings...)
 			if subRes.Data != nil {
 				return subRes.Data, nil
 			}
@@ -359,11 +362,16 @@ func (d *Dispatcher) executeSteps(ctx context.Context, callerID, title string, s
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{
+	res := Result{
 		ActionID: callerID,
 		Message:  fmt.Sprintf("Executed %s (%d steps)", cmp.Or(title, callerID), len(seqRes.Steps)),
 		Data:     seqRes,
-	}, nil
+		Warnings: warned,
+	}
+	if _, answers := last.Answer(); !answers {
+		res.Done = seqRes
+	}
+	return res, nil
 }
 
 func (d *Dispatcher) buildStepScope(ctx context.Context, spec catalog.ActionSpec, merged map[string]any) (pipeline.Scope, string) {
@@ -518,7 +526,7 @@ func (d *Dispatcher) dispatchVerbAction(ctx context.Context, actionID string, ar
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Created composed verb %s (%d steps)", verbActionID, len(steps)),
-			Data:     rec,
+			Done:     rec,
 		}, nil
 
 	case "verb.run":

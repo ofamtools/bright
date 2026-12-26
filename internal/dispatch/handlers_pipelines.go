@@ -33,7 +33,7 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 			return Result{}, true, err
 		}
 		d.applyInheritedProjects(ctx, runRec, nil, domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pipeline", ID: id})
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Pipeline %s -> %s (%s)", id, runRec.StringProp("status"), runRec.ID), Data: runRec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Pipeline %s -> %s (%s)", id, runRec.StringProp("status"), runRec.ID), Done: runRec}, true, nil
 
 	case "pipeline.status":
 		runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: strArg(args, "runId")})
@@ -132,7 +132,7 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 				}
 			}
 		}
-		return Result{ActionID: actionID, Message: "Paused pipeline run " + runID, Data: runRec}, true, nil
+		return Result{ActionID: actionID, Message: "Paused pipeline run " + runID, Done: runRec}, true, nil
 
 	case "pipeline.resume":
 		runID := strArg(args, "runId")
@@ -172,7 +172,7 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 				return Result{}, true, err
 			}
 		}
-		return Result{ActionID: actionID, Message: "Resumed pipeline run " + runID, Data: runRec}, true, nil
+		return Result{ActionID: actionID, Message: "Resumed pipeline run " + runID, Done: runRec}, true, nil
 
 	case "pipeline.open_pane":
 		runID := strArg(args, "runId")
@@ -204,7 +204,7 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 		return Result{
 			ActionID: actionID,
 			Message:  "Opened pipeline pane " + paneID,
-			Data:     map[string]any{"paneId": paneID, "runId": runID},
+			Done:     map[string]any{"paneId": paneID, "runId": runID},
 			UIEffect: "focus_agents",
 		}, true, nil
 
@@ -275,7 +275,7 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Recorded %s completion for run %s step %s (%d artifact(s))", status, runID, stepID, len(registeredArtifacts)),
-			Data:     sigRec,
+			Done:     sigRec,
 		}, true, nil
 
 	case "pipeline.pick":
@@ -322,9 +322,9 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 				}
 			}
 			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pipeline", ID: pipeID}, "has_step", rec.Ref(), map[string]any{"order": order})
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Added step %s to %s", rec.Title(), pipeID), Data: rec}, true, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Added step %s to %s", rec.Title(), pipeID), Done: rec}, true, nil
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Created reusable step %s", rec.Title()), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created reusable step %s", rec.Title()), Done: rec}, true, nil
 
 	case "pipeline.attach_step":
 		pipeID := strArg(args, "pipelineId")
@@ -349,7 +349,7 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached step %s to %s (order=%d)", stepRec.Title(), pipeRec.Title(), order), Data: rel}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached step %s to %s (order=%d)", stepRec.Title(), pipeRec.Title(), order), Done: rel}, true, nil
 
 	case "pipeline.detach_step", "pipeline.remove_step":
 		pipeID := strArg(args, "pipelineId")
