@@ -1,0 +1,461 @@
+package queues
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/list"
+	"bright/internal/render"
+)
+
+const (
+	margin     = 3 // left and right of everything
+	indent     = 2 // of what stands under a heading: the place of the star
+	pastRuns   = 8
+	manyQueues = 2 // from so many on they are named in a row at the top
+)
+
+// group is a part of the list of entries, with what the page calls it when the queue does not.
+type group struct{ id, title, ink string }
+
+var groups = []group{
+	{groupTaken, "In this run", "amber"},
+	{groupNext, "Next", "cyan"},
+	{groupWaits, "Waits for you", "orange"},
+	{groupBack, "Given back", "rose"},
+	{groupStopped, "Stopped", "slate"},
+}
+
+// view is what the lines are made for.
+type view struct {
+	b *board
+	s page.Snapshot
+	w int
+}
+
+func (v view) inner() int { return v.w - 2*margin }
+
+// queueLines is the page of one queue.
+func (v view) queueLines(q domain.Record) []line {
+	b, now, w := v.b, v.s.Now(), v.inner()
+	if len(b.queues) == 0 {
+		return append(v.problem(), text(margin, w, "There is no queue yet. bright pipeline read_file FILE brings the ones of a repo.", "muted"))
+	}
+	out := append(v.problem(), v.queueNames(q)...)
+	runs := b.runsOf(q)
+	var current run
+	busy := false
+	if i := slices.IndexFunc(runs, run.live); i >= 0 {
+		current, busy = runs[i], true
+	}
+	state, ink := v.stateOf(q, current, busy)
+	head := line{cells: []cell{{x: margin, w: w, text: state, ink: ink, bold: true}}}
+	if after := v.afterwards(runs); after != "" {
+		width := render.StringWidth(after)
+		if render.StringWidth(state)+4+width <= w {
+			head.cells = append(head.cells, cell{x: margin, w: w, text: after, ink: "dim", right: true})
+			out = append(out, head)
+		} else {
+			out = append(out, head, text(margin, w, after, "dim"))
+		}
+	} else {
+		out = append(out, head)
+	}
+	out = append(out, line{})
+
+	if busy {
+		n := len(b.entriesOf(current.id()))
+		more := []string{}
+		if n > 0 {
+			more = append(more, plural(n, "entry", "entries"))
+		}
+		if current.stepsChanged() {
+			more = append(more, "its steps changed since: the next run has the new ones")
+		}
+		out = append(out, heading(margin, w, strings.ToUpper(current.pipeline()), "cyan", more...))
+		out = append(append(out, b.stepLines(current, margin+indent, w-indent)...), line{})
+	}
+	return append(out, v.table(q, runs, now)...)
+}
+
+func (v view) problem() []line {
+	if v.b.problem == "" {
+		return nil
+	}
+	return []line{text(margin, v.inner(), "The queues could not be read: "+v.b.problem, "rose"), {}}
+}
+
+// queueNames is the row of queues, when there are several.
+func (v view) queueNames(chosen domain.Record) []line {
+	if len(v.b.queues) < manyQueues {
+		return nil
+	}
+	var l line
+	x := margin
+	for _, q := range v.b.queues {
+		name := q.Title()
+		if n := v.waiting(q); n > 0 {
+			name += " " + domain.FormatValue(n)
+		}
+		width := render.StringWidth(name)
+		c := cell{x: x, w: width, text: name, ink: "muted"}
+		if q.ID == chosen.ID {
+			c.ink, c.bold = "cyan", true
+		}
+		l.cells = append(l.cells, c)
+		l.spots = append(l.spots, spot{x: x, w: width, to: target{onQueue, q.ID}, only: true})
+		x += width + 3
+	}
+	return []line{l, {}}
+}
+
+func (v view) waiting(q domain.Record) int {
+	n := 0
+	for _, e := range v.b.entries {
+		if e.StringProp("queueId") == q.ID && groupOf(e) != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// stateOf says what the queue does now, or when it starts.
+func (v view) stateOf(q domain.Record, r run, busy bool) (string, string) {
+	held := q.BoolProp("held")
+	if busy {
+		words, ink := runWords(r, v.s.Now())
+		if held {
+			words += " · held: it stops before its next step"
+		}
+		return r.name() + " " + words, ink
+	}
+	if held {
+		return "Held: nothing starts until H is pressed again", "orange"
+	}
+	if due, ok := v.due(q); ok {
+		if left := due.Sub(v.s.Now()); left > 0 {
+			return "Starts in " + took(left), "cyan"
+		}
+		return "Starts in a moment", "cyan"
+	}
+	for _, e := range v.b.entries {
+		if e.StringProp("queueId") == q.ID && e.StringProp("state") == domain.EntryReady {
+			return "Ready: r starts it", "cyan"
+		}
+	}
+	return "Nothing runs now", "dim"
+}
+
+// due is when the queue starts by itself with what is ready now.
+func (v view) due(q domain.Record) (time.Time, bool) {
+	var last, first time.Time
+	for _, e := range v.b.entries {
+		if e.StringProp("queueId") != q.ID || groupOf(e) != groupNext {
+			continue
+		}
+		if e.CreatedAt.After(last) {
+			last = e.CreatedAt
+		}
+		if e.StringProp("state") != domain.EntryReady {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339Nano, e.StringProp("readyAt"))
+		if err != nil {
+			at = e.UpdatedAt
+		}
+		if first.IsZero() || at.Before(first) {
+			first = at
+		}
+	}
+	if first.IsZero() {
+		return time.Time{}, false
+	}
+	switch q.StringProp("starts") {
+	case domain.QueueAtOnce:
+		return first, true
+	case domain.QueueAfterPause:
+		due := last.Add(time.Duration(q.IntProp("pauseSec")) * time.Second)
+		if limit := q.IntProp("longestSec"); limit > 0 {
+			if end := first.Add(time.Duration(limit) * time.Second); end.Before(due) {
+				due = end
+			}
+		}
+		return due, true
+	}
+	return time.Time{}, false
+}
+
+// startsWhen is the rule of the queue, as a remark.
+func startsWhen(q domain.Record) string {
+	switch q.StringProp("starts") {
+	case domain.QueueAtOnce:
+		return "starts at once"
+	case domain.QueueAfterPause:
+		return "starts " + long(time.Duration(q.IntProp("pauseSec"))*time.Second) + " after the last one came in"
+	}
+	return "starts with r"
+}
+
+// afterwards is what the last run that went through started, and how that is.
+func (v view) afterwards(runs []run) string {
+	i := slices.IndexFunc(runs, func(r run) bool { return !r.live() && r.state() == "passed" })
+	if i < 0 {
+		return ""
+	}
+	parts := []string{runs[i].name() + " is done"}
+	for _, r := range v.b.startedFrom(runs[i].id()) {
+		words, _ := runWords(r, v.s.Now())
+		if r.state() == "passed" {
+			words = "done"
+		}
+		words, _, _ = strings.Cut(words, ":")
+		parts = append(parts, r.pipeline()+" "+words)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// table is the entries by group and the runs before, all under the same heads.
+func (v view) table(q domain.Record, runs []run, now time.Time) []line {
+	w, says := v.inner(), wordsOf(q)
+	search := domain.CompileFilterMode(v.s.FilterMode("*"), v.s.Search())
+	in := map[string][]domain.Record{}
+	var all []domain.Record
+	for _, e := range v.b.entries {
+		g := groupOf(e)
+		if e.StringProp("queueId") != q.ID || g == "" {
+			continue
+		}
+		if _, ok := search.MatchFields(e.Title(), "", strings.Join([]string{e.Title(), e.StringProp("branch"), agentOf(e, v.s), e.StringProp("text")}, " ")); !ok && !search.IsEmpty() {
+			continue
+		}
+		in[g] = append(in[g], e)
+		all = append(all, e)
+	}
+	var past []run
+	for _, r := range runs {
+		if !r.live() && len(past) < pastRuns {
+			past = append(past, r)
+		}
+	}
+
+	var titles, branches, agents []string
+	for _, e := range all {
+		titles, branches, agents = append(titles, e.Title()), append(branches, e.StringProp("branch")), append(agents, agentOf(e, v.s))
+	}
+	for _, r := range past {
+		titles, agents = append(titles, r.name()), append(agents, plural(len(v.b.entriesOf(r.id())), "entry", "entries"))
+	}
+	entry := says.Entry
+	if entry == "" {
+		entry = "What"
+	}
+	branchW, agentW := widest(26, append(branches, "GIT")...), widest(26, append(agents, "AGENT")...)
+	branchNeed := 100
+	if !slices.ContainsFunc(branches, func(s string) bool { return s != "" }) {
+		branchNeed = 1 << 20 // nothing here has a branch
+	}
+	cols := list.FitColumns(margin+indent, w-indent, []list.Column{
+		{ID: "title", Head: strings.ToUpper(entry), W: max(12, widest(min(48, w*2/5), titles...))},
+		{ID: "branch", Head: "GIT", W: branchW, Need: branchNeed},
+		{ID: "agent", Head: "AGENT", W: agentW, Need: 88},
+		{ID: "how", Head: "HOW IT IS"},
+		{ID: "age", Head: "AGE", W: 4, Right: true},
+	})
+	var out []line
+	if len(all) > 0 || len(past) > 0 {
+		heads := map[string]cell{}
+		for _, c := range cols {
+			heads[c.ID] = cell{text: c.Head, ink: "muted"}
+		}
+		out = append(out, row(cols, heads))
+	}
+	for _, g := range groups {
+		if len(in[g.id]) == 0 {
+			continue
+		}
+		title, note := says.Groups[g.id], says.Notes[g.id]
+		if title == "" {
+			title = g.title
+		}
+		if note == "" {
+			note = v.noteOn(q, g.id, in[g.id])
+		}
+		out = append(out, heading(margin, w, strings.ToUpper(title), g.ink, domain.FormatValue(len(in[g.id])), note))
+		for _, e := range in[g.id] {
+			how, ink := v.howOf(e)
+			l := row(cols, map[string]cell{
+				"title":  {text: e.Title(), ink: "text"},
+				"branch": {text: e.StringProp("branch"), ink: "dim"},
+				"agent":  {text: agentOf(e, v.s), ink: "dim"},
+				"how":    {text: how, ink: ink},
+				"age":    {text: domain.AgeSince(e.CreatedAt, now), ink: "muted"},
+			})
+			if v.s.Starred(e) {
+				l.cells = append(l.cells, cell{x: margin, w: 1, text: render.StarGlyph, ink: "amber", bold: true})
+			}
+			out = append(out, l.on(margin-1, w+2, target{onEntry, e.ID}))
+		}
+		out = append(out, line{})
+	}
+	if len(all) == 0 {
+		say := "Nothing is in it. In the folder of the work, “bright queue add” hands something in."
+		if !search.IsEmpty() {
+			say = "Nothing in it fits the search."
+		}
+		out = append([]line{text(margin, w, say, "muted"), {}}, out...)
+	}
+	if len(past) > 0 {
+		out = append(out, heading(margin, w, "EARLIER RUNS", "cyan", domain.FormatValue(len(past))))
+		for _, r := range past {
+			how, ink := runWords(r, now)
+			if r.state() == "passed" {
+				how = joined(", ", "done", took(r.span()))
+			}
+			out = append(out, row(cols, map[string]cell{
+				"title": {text: r.name(), ink: "text"},
+				"agent": {text: plural(len(v.b.entriesOf(r.id())), "entry", "entries"), ink: "dim"},
+				"how":   {text: how, ink: ink},
+				"age":   {text: domain.AgeSince(r.ended(), now), ink: "muted"},
+			}).on(margin-1, w+2, target{onRun, r.id()}))
+		}
+	}
+	return out
+}
+
+// noteOn is the remark beside a group when the queue has none of its own.
+func (v view) noteOn(q domain.Record, group string, in []domain.Record) string {
+	switch group {
+	case groupNext:
+		return startsWhen(q)
+	case groupWaits:
+		return "the others go on without it"
+	case groupBack:
+		if slices.ContainsFunc(in, func(e domain.Record) bool { return v.atWork(e.StringProp("paneId")) }) {
+			if len(in) == 1 {
+				return "its agent is at work on it"
+			}
+			return "an agent is at work on it"
+		}
+	}
+	return ""
+}
+
+func (v view) atWork(paneID string) bool {
+	if paneID == "" || !v.s.PaneAlive(paneID) {
+		return false
+	}
+	pane, _ := v.s.Current(domain.Ref{Kind: "pane", ID: paneID})
+	return pane.StringProp("runStatus") == "running"
+}
+
+// howOf is how an entry is, in a few words. The names of steps and answers come from records.
+func (v view) howOf(e domain.Record) (string, string) {
+	why := firstLine(e.StringProp("reason"))
+	switch e.StringProp("state") {
+	case domain.EntryTaken:
+		if r, ok := v.b.run(e.StringProp("runId")); ok {
+			if i := r.at(); i >= 0 && r.live() {
+				return "at " + stepName(r.parts()[i].Name), "amber"
+			}
+		}
+		return "taken", "amber"
+	case domain.EntryReady:
+		if all := v.b.answersOn(e); len(all) > 0 {
+			return all[len(all)-1].StringProp("answer") + ", ready", "emerald"
+		}
+		return "ready", "emerald"
+	case domain.EntryWaitsForYou:
+		return orElse(why, "waits for your word"), "orange"
+	case domain.EntryGivenBack:
+		return orElse(why, "given back"), "rose"
+	case domain.EntryStopped:
+		return orElse(why, "stopped"), "slate"
+	case domain.EntryDone:
+		return "done", "emerald"
+	case domain.EntryClosed:
+		return "closed", "muted"
+	}
+	r, ok := v.b.run(e.StringProp("readyRunId"))
+	if !ok || r.at() < 0 {
+		return "just came in", "cyan"
+	}
+	step := r.parts()[r.at()]
+	how := "at " + stepName(step.Name)
+	if step.Pane != "" {
+		if pane, ok := v.s.Record(domain.Ref{Kind: "pane", ID: step.Pane}); ok && pane.StringProp("harness") != "" {
+			how += " by " + pane.StringProp("harness")
+		}
+	}
+	switch step.Status {
+	case "failed":
+		return stepName(step.Name) + " failed", "rose"
+	case "needs_input":
+		return how + ", waits for you", "orange"
+	}
+	return how, "cyan"
+}
+
+func orElse(text, other string) string {
+	if text == "" {
+		return other
+	}
+	return text
+}
+
+// detail tells more of what the cursor is on, below the list.
+func (v view) detail(at target) []line {
+	var out []line
+	x, w := margin+indent, v.inner()-indent
+	fact := func(label, say string) {
+		if say = clean(say); say != "" {
+			out = append(out, line{cells: []cell{{x: x, w: 13, text: label, ink: "muted"}, {x: x + 15, w: w - 15, text: say, ink: "dim"}}})
+		}
+	}
+	name := func(s string) { out = append(out, line{cells: []cell{{x: x, w: w, text: s, bold: true}}}) }
+	switch at.kind {
+	case onEntry:
+		e := v.b.entry(at.id)
+		name(e.Title())
+		if all := v.b.answersOn(e); len(all) > 0 {
+			last := all[len(all)-1]
+			say := answerWords(last, v.s)
+			if n := len(all); n > 1 {
+				say += " (" + plural(n, "answer", "answers") + " so far)"
+			}
+			fact(stepOf(last, v.s), say)
+		}
+		if groupOf(e) != groupNext && groupOf(e) != groupTaken {
+			fact("Why", strings.Join(strings.Fields(e.StringProp("reason")), " "))
+		}
+		fact("What is new", e.StringProp("text"))
+	case onStep:
+		runID, i := cutStep(at.id)
+		r, ok := v.b.run(runID)
+		if !ok || i >= len(r.parts()) {
+			return nil
+		}
+		p := r.parts()[i]
+		name(stepName(p.Name))
+		fact("Says", cameOut(p.Output))
+		if p.Attempts > 1 {
+			fact("Tries", "this is try "+domain.FormatValue(p.Attempts))
+		}
+	case onRun:
+		r, ok := v.b.run(at.id)
+		if !ok {
+			return nil
+		}
+		name(r.name())
+		words, _ := runWords(r, v.s.Now())
+		fact("How it is", words)
+		var in []string
+		for _, e := range v.b.entriesOf(r.id()) {
+			in = append(in, e.Title())
+		}
+		fact("In it", strings.Join(in, ", "))
+	}
+	return out
+}

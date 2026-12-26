@@ -1,0 +1,208 @@
+package queues
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/render"
+)
+
+// choice is something that can be done with an entry now.
+type choice struct{ command, name, what string }
+
+// choicesFor are the ones that make sense for an entry as it is.
+func (v view) choicesFor(e domain.Record) []choice {
+	again := choice{"hand_in_again", "Hand it in again", "with the last commit of its branch; everything starts anew"}
+	back := choice{"give_back", "Give it back", "its agent gets your words"}
+	shut := choice{"close_entry", "Close it", "it leaves the queue, and its branch stays"}
+	switch groupOf(e) {
+	case groupWaits:
+		answer := choice{"answer", "Answer it", "opens the step that asks you"}
+		if _, ok := v.decision(e); ok {
+			answer.what = "opens the decision"
+		}
+		return []choice{answer, back, {"back", "Leave it for later", "it stays here, and everything else goes on"}}
+	case groupBack, groupStopped:
+		return []choice{again, shut}
+	}
+	return nil
+}
+
+// decision is the open decision that an entry waits for: one of the run that makes it ready, or
+// of its pane.
+func (v view) decision(e domain.Record) (domain.Record, bool) {
+	if e.StringProp("state") != domain.EntryWaitsForYou {
+		return domain.Record{}, false
+	}
+	run := e.StringProp("readyRunId")
+	for d := range v.s.Records("decision") {
+		if domain.NeedsAnswer(d) && (d.StringProp("queueEntryId") == e.ID || run != "" && d.StringProp("runId") == run) {
+			return d, true
+		}
+	}
+	return domain.Record{}, false
+}
+
+// entryLines is the page of one entry.
+func (v view) entryLines(e domain.Record) []line {
+	w, now := v.inner(), v.s.Now()
+	x, iw := margin+indent, w-indent
+	out := append(v.problem(), line{cells: []cell{{x: margin, w: w, text: e.Title(), bold: true}}})
+	how, ink := v.standing(e, now)
+	out = append(out, heading(margin, w, how, ink, joined(" · ", e.StringProp("branch"), shortCommit(e), agentOf(e, v.s))))
+	if r, ok := v.b.run(e.StringProp("runId")); ok && !r.live() && groupOf(e) == groupBack {
+		out = append(out, text(margin, w, r.name()+" went on without it, "+ago(r.ended(), now)+".", "dim"))
+	}
+	section := func(title, ink string, more ...string) {
+		out = append(out, line{}, heading(margin, w, title, ink, more...))
+	}
+
+	if choices := v.choicesFor(e); len(choices) > 0 {
+		section("WHAT NOW", "orange")
+		names := make([]string, len(choices))
+		for i, c := range choices {
+			names[i] = c.name
+		}
+		nameW := widest(30, names...)
+		for _, c := range choices {
+			out = append(out, line{cells: []cell{
+				{x: x, w: nameW, text: c.name, bold: true},
+				{x: x + nameW + 3, w: iw - nameW - 3, text: c.what, ink: "dim"},
+			}}.on(margin-1, w+2, target{onDo, c.command}))
+		}
+	}
+	if tries := triesOf(e); len(tries) > 0 {
+		section("HOW BRIGHT FOUND IT", "cyan")
+		out = append(out, tryLines(tries, x, iw)...)
+	}
+	if reason := strings.TrimSpace(e.StringProp("reason")); reason != "" {
+		section("WHY", ink)
+		out = append(out, wrapped(reason, x, iw, "dim")...)
+	}
+	if said := strings.TrimSpace(e.StringProp("text")); said != "" {
+		section("WHAT IS NEW IN IT", "cyan")
+		out = append(out, wrapped(said, x, iw, "dim")...)
+	}
+	for _, m := range v.b.told {
+		at := m.CreatedAt
+		if t, err := time.Parse(time.RFC3339Nano, m.StringProp("sentAt")); err == nil {
+			at = t
+		}
+		if at.Before(e.UpdatedAt.Add(-time.Minute)) || groupOf(e) != groupBack {
+			continue // it is about something else, from before
+		}
+		section("ITS AGENT WAS TOLD", "cyan", "in the pane “"+v.s.PaneTitle(m.StringProp("paneId"))+"”, "+ago(at, now))
+		out = append(out, wrapped(m.StringProp("text"), x, iw, "dim")...)
+		if v.atWork(m.StringProp("paneId")) {
+			out = append(out, line{cells: []cell{{x: x, w: 1, text: "●", ink: "emerald"}, {x: x + 2, w: iw - 2, text: "the agent is at work", ink: "emerald"}}})
+		}
+		break
+	}
+	if r, ok := v.b.run(e.StringProp("readyRunId")); ok {
+		words, _ := runWords(r, now)
+		section(strings.ToUpper(r.pipeline()), "cyan", words)
+		out = append(out, v.b.stepLines(r, x, iw)...)
+	}
+	section("EARLIER", "cyan")
+	return append(out, v.history(e, x, iw, now)...)
+}
+
+func shortCommit(e domain.Record) string {
+	c := e.StringProp("commit")
+	return c[:min(7, len(c))]
+}
+
+// standing is the state of an entry with how long it has been so.
+func (v view) standing(e domain.Record, now time.Time) (string, string) {
+	since := long(now.Sub(e.UpdatedAt))
+	how, ink := v.howOf(e)
+	switch groupOf(e) {
+	case groupWaits:
+		return "has waited " + since + " for you", "orange"
+	case groupBack:
+		return "given back " + since + " ago", "rose"
+	case groupStopped:
+		return "stopped " + since + " ago", "slate"
+	}
+	return how, ink
+}
+
+func tryLines(tries []try, x, w int) []line {
+	names, times := make([]string, len(tries)), make([]string, len(tries))
+	for i, t := range tries {
+		names[i], times[i] = clean(t.What), took(time.Duration(t.Seconds*float64(time.Second)))
+	}
+	nameW, timeW := widest(max(12, w*2/5), names...), widest(10, times...)
+	out := make([]line, 0, len(tries))
+	for i, t := range tries {
+		mark, ink := "✗", "rose"
+		if t.OK {
+			mark, ink = "✓", "emerald"
+		}
+		out = append(out, line{cells: []cell{
+			{x: x, w: 1, text: mark, ink: ink, bold: true},
+			{x: x + 2, w: nameW, text: names[i]},
+			{x: x + nameW + 5, w: w - nameW - timeW - 7, text: clean(t.Result), ink: "dim"},
+			{x: x + w - timeW, w: timeW, text: times[i], ink: "muted", right: true},
+		}})
+	}
+	return out
+}
+
+// mostLines is how much of one text stands on the page. o shows the run with all of it.
+const mostLines = 60
+
+func wrapped(body string, x, w int, ink string) []line {
+	var out []line
+	for _, part := range strings.Split(strings.ReplaceAll(escapes.ReplaceAllString(body, ""), "\t", "    "), "\n") {
+		start := len(part) - len(strings.TrimLeft(part, " "))
+		start = min(start, w/2)
+		for _, l := range render.Wrap(strings.TrimSpace(part), w-start) {
+			if len(out) == mostLines {
+				return append(out, text(x, w, "… o opens the run with all of it", "muted"))
+			}
+			out = append(out, text(x+start, w-start, l, ink))
+		}
+	}
+	return out
+}
+
+// history is what happened to an entry, the oldest first.
+func (v view) history(e domain.Record, x, w int, now time.Time) []line {
+	type event struct {
+		at   time.Time
+		said string
+	}
+	by := ""
+	if a := agentOf(e, v.s); a != "" {
+		by = " by " + a
+	}
+	all := []event{{e.CreatedAt, "handed in" + by}}
+	for _, a := range v.b.answersOn(e) {
+		all = append(all, event{a.CreatedAt, stepOf(a, v.s) + ": " + answerWords(a, v.s)})
+	}
+	if r, ok := v.b.run(e.StringProp("runId")); ok {
+		all = append(all, event{r.record().CreatedAt, "taken for " + r.name()})
+	}
+	slices.SortStableFunc(all, func(a, b event) int { return a.at.Compare(b.at) })
+	out := make([]line, 0, len(all))
+	for _, ev := range all {
+		out = append(out, line{cells: []cell{
+			{x: x, w: w - 6, text: ev.said, ink: "dim"},
+			{x: x + w - 4, w: 4, text: domain.AgeSince(ev.at, now), ink: "muted", right: true},
+		}})
+	}
+	return out
+}
+
+func cutStep(id string) (runID string, i int) {
+	at := strings.LastIndex(id, "/")
+	if at < 0 {
+		return id, 0
+	}
+	_, _ = fmt.Sscan(id[at+1:], &i)
+	return id[:at], i
+}
