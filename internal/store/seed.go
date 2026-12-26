@@ -73,6 +73,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 			}
 		}
 	}
+	renameLabels(ctx, s)
 	// Non-destructively ensure existing `noun:pane` records expose `parentProp: "parentId"`.
 	if paneNoun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: "pane"}); err == nil && paneNoun.StringProp("parentProp") == "" {
 		patch := map[string]any{"parentProp": "parentId"}

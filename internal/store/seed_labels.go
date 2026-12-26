@@ -1,0 +1,20 @@
+package store
+
+import (
+	"context"
+
+	"bright/internal/domain"
+)
+
+// renameLabels gives stored key bindings the new name of their action. A label that the owner
+// changed stays.
+func renameLabels(ctx context.Context, s *Store) {
+	for _, r := range []struct{ id, was, now string }{
+		{"spec.pane.switch_workspace", "workspace", "task panes"},
+	} {
+		ref := domain.Ref{Kind: "binding", ID: r.id}
+		if rec, err := s.Get(ctx, ref); err == nil && rec.StringProp("label") == r.was {
+			_, _ = s.SetProperty(ctx, ref, "label", r.now)
+		}
+	}
+}

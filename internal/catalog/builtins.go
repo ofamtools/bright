@@ -751,8 +751,8 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "pane.switch_workspace", Noun: "pane", Verb: "switch_workspace",
-			Title: "Switch pane workspace", Description: "Open fuzzy task workspace switcher on the Agents multiplexer page.",
-			Tier: "atomic", Mode: "normal", DefaultKey: "W", ShortLabel: "workspace",
+			Title: "Show panes of a task", Description: "Choose a task: the Agents page then shows only its panes, or all panes again.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "W", ShortLabel: "task panes",
 			When: "page==agents",
 		},
 		{

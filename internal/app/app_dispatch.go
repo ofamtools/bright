@@ -351,7 +351,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: fmt.Sprintf("Pane zoom=%v", a.toggleAgentsZoom())}, true, nil
 	case "pane.switch_workspace":
 		a.openWorkspacePicker()
-		return dispatch.Result{Message: "Workspace picker"}, true, nil
+		return dispatch.Result{Message: "Choose a task to show its panes"}, true, nil
 	case "pane.cycle_layout":
 		layouts := []string{"grid", "columns", "stack", "focus"}
 		next := layouts[0]

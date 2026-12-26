@@ -130,7 +130,7 @@ func (p *Page) drawEmptySlot(c page.Canvas, r render.Rect, slotIdx int, active, 
 	c.Screen.FillRect(render.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: 1}, ' ', pal.Text, headerBG, 0)
 	titleText := "+ New Terminal"
 	if wholeScreen {
-		titleText = "+ New Terminal (workspace empty)"
+		titleText = "+ New Terminal (no panes here)"
 	}
 	x := c.Screen.DrawText(r.X+2, r.Y+1, 2, "▸", pal.Emerald, headerBG, vt.AttrBold)
 	c.Screen.DrawTruncated(x, r.Y+1, r.W-5, titleText, pal.Text, headerBG, vt.AttrBold)
@@ -147,7 +147,7 @@ func (p *Page) drawEmptySlot(c page.Canvas, r render.Rect, slotIdx int, active, 
 			c.Screen.DrawTruncated(cx, cy+2, maxW, "n / s     Choose agent harness (claude · codex · agy · omp · shell)", pal.Muted, pal.Bg, 0)
 		}
 		if wholeScreen && cy+3 < r.Y+r.H-1 {
-			c.Screen.DrawTruncated(cx, cy+3, maxW, "W         Switch workspace", pal.Muted, pal.Bg, 0)
+			c.Screen.DrawTruncated(cx, cy+3, maxW, "W         Show panes of a task", pal.Muted, pal.Bg, 0)
 		}
 	} else {
 		c.Screen.DrawTruncated(cx, cy, maxW, "Empty slot — move here and press Enter to open a terminal", pal.Muted, pal.Bg, vt.AttrItalic)
@@ -165,18 +165,18 @@ func (p *Page) drawEmptySidebar(c page.Canvas, r render.Rect) {
 	c.Screen.DrawTruncated(x, r.Y+1, w, "NEW TERMINAL SLOT", pal.Emerald, pal.Surface, vt.AttrBold)
 	c.Screen.DrawTruncated(x, r.Y+3, w, "enter  start shell & attach", pal.Text, pal.Surface, 0)
 	c.Screen.DrawTruncated(x, r.Y+4, w, "n / s  pick agent harness", pal.Muted, pal.Surface, 0)
-	c.Screen.DrawTruncated(x, r.Y+5, w, "W      switch workspace", pal.Muted, pal.Surface, 0)
+	c.Screen.DrawTruncated(x, r.Y+5, w, "W      show panes of a task", pal.Muted, pal.Surface, 0)
 }
 
-// drawStrip names the workspace in the top line.
+// drawStrip says whose panes are shown in the top line.
 func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
 	c.Screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, ' ', pal.Text, pal.Surface, 0)
-	label := "All Workspaces"
+	label := "ALL PANES"
 	if p.task != "" {
-		label = "◆ " + s.TaskTitle(p.task)
+		label = "PANES OF ◆ " + s.TaskTitle(p.task)
 	}
-	x := c.Screen.DrawBadge(r.X+2, r.Y, r.X+r.W-2, "WORKSPACE: "+label, pal.Bg, pal.Cyan, true) + 2
+	x := c.Screen.DrawBadge(r.X+2, r.Y, r.X+r.W-2, label, pal.Bg, pal.Cyan, true) + 2
 	if sc, ok := page.ActiveScope(s); ok {
 		x = drawScopeBadge(c.Screen, x, r.Y, r.X+r.W-2, sc, pal) + 2
 	}
@@ -186,7 +186,7 @@ func (p *Page) drawStrip(c page.Canvas, s page.Snapshot) {
 	if kids := p.activeSideDockPanes(s); len(kids) > 0 && !p.sideDockVisible(s) {
 		x = c.Screen.DrawBadge(x, r.Y, r.X+r.W-2, fmt.Sprintf("DOCK HIDDEN (%d · D)", len(kids)), pal.Bg, pal.Violet, true) + 2
 	}
-	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W workspace · g a pick pane · N clean · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · D dock · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
+	c.Screen.DrawTruncated(x, r.Y, r.X+r.W-x-2, "W task panes · g a pick pane · N clean · z zoom · g l pick layout · g L cycle · ctrl+w l artifacts · D dock · s/n spawn · x stop", pal.Muted, pal.Surface, 0)
 }
 
 const settingProjectColors = "ui.project_colors"
