@@ -185,7 +185,9 @@ func (s *Server) routes() http.Handler {
 	muxHTTP := http.NewServeMux()
 	muxHTTP.HandleFunc("/", s.handleIndex)
 	muxHTTP.HandleFunc("/api/overview", s.handleOverview)
-	muxHTTP.HandleFunc("/api/events", s.handleEvents)
+	muxHTTP.HandleFunc("/api/live", s.handleEvents)
+	// A tab from before v0.3.89 kept its connection here for good. This answer makes it stop.
+	muxHTTP.HandleFunc("/api/events", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	muxHTTP.HandleFunc("/api/nouns", s.handleNouns)
 	muxHTTP.HandleFunc("/api/records", s.handleRecords)
 	muxHTTP.HandleFunc("/api/record/", s.handleRecordDetail)

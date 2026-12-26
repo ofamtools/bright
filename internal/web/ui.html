@@ -1183,15 +1183,29 @@ function openRunShellModal() {
   };
 }
 
+// A browser allows only six connections to one site, shared by all its tabs. So only a tab
+// that is in view keeps one for live updates; else the seventh tab would load forever.
 function connectSSE() {
-  const es = new EventSource('/api/events');
-  es.onopen = () => live.connection(true);
-  es.onerror = () => live.connection(false);
-  let debounce = null;
-  es.addEventListener('store', () => {
-    clearTimeout(debounce);
-    debounce = setTimeout(live.event, 250);
-  });
+  let es = null, debounce = null, missed = false;
+  const follow = () => {
+    if (document.hidden) {
+      if (es) { es.close(); es = null; missed = true; }
+      return;
+    }
+    if (es) return;
+    es = new EventSource('/api/live');
+    es.onopen = () => {
+      live.connection(true);
+      if (missed) { missed = false; live.event(); }
+    };
+    es.onerror = () => live.connection(false);
+    es.addEventListener('store', () => {
+      clearTimeout(debounce);
+      debounce = setTimeout(live.event, 250);
+    });
+  };
+  document.addEventListener('visibilitychange', follow);
+  follow();
 }
 
 document.querySelectorAll('.nav-btn').forEach(b => b.onclick = () => setView(b.dataset.view));
