@@ -1,5 +1,41 @@
 [
   {
+    "version": "v0.3.98",
+    "date": "2026-12-25",
+    "summary": "Messages arrive, or say why not",
+    "changes": [
+      {
+        "text": "The message window says why a message is not sent yet, and stays open until it is",
+        "where": "Message window",
+        "open": "agents",
+        "steps": [
+          {"key": "g n", "does": "opens the waiting messages"},
+          {"key": "s", "does": "sends as soon as the pane is free"},
+          {"key": "t", "does": "sends it to another pane instead"}
+        ],
+        "expect": "The yellow lines say what it waits for. The window closes by itself once the message is sent.",
+        "feature": "Message queue"
+      },
+      {
+        "text": "Your answer goes to the agent that asked, not to a shell that only showed the question",
+        "where": "Questions",
+        "open": "questions",
+        "steps": [{"key": "S", "does": "sends your answers"}],
+        "expect": "If it is not certain who asked, you choose from a list.",
+        "feature": "Message queue"
+      },
+      {
+        "text": "A message that waited an hour for a plain shell needs your okay again",
+        "where": "Config",
+        "open": "config",
+        "steps": [{"key": "/", "does": "search for Ask Again for a Plain Shell"}],
+        "expect": "60 is an hour, 0 never asks again.",
+        "setting": "pane.shell_message_minutes",
+        "feature": "Message queue"
+      }
+    ]
+  },
+  {
     "version": "v0.3.97",
     "date": "2026-12-25",
     "summary": "Only decisions need you",
