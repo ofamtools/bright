@@ -89,12 +89,13 @@ func TestOneUnreadSummaryPerPaneFreezeOnReadServicesAndDontCare(t *testing.T) {
 	// Submit 3 unread turns -> MUST produce strictly 1 unread summary_report for pane-rep!
 	for i := 1; i <= 3; i++ {
 		_, _ = st.Create(ctx, "turn", fmt.Sprintf("tr-%d", i), map[string]any{
-			"prompt":  fmt.Sprintf("Step %d", i),
-			"summary": fmt.Sprintf("Completed step %d", i),
-			"status":  "done",
-			"paneId":  p.ID,
-			"taskId":  tk.ID,
-			"unread":  true,
+			"prompt":   fmt.Sprintf("Step %d", i),
+			"summary":  fmt.Sprintf("Completed step %d", i),
+			"response": "Done.", "textState": "whole", "promptSource": "hook", "captureSource": "hook",
+			"status": "done",
+			"paneId": p.ID,
+			"taskId": tk.ID,
+			"unread": true,
 		})
 		if _, ok, err := dispatch.UpsertPaneSummaryReport(ctx, st, p.ID); err != nil || !ok {
 			t.Fatalf("upsert pane summary #%d: ok=%v err=%v", i, ok, err)
@@ -126,7 +127,7 @@ func TestOneUnreadSummaryPerPaneFreezeOnReadServicesAndDontCare(t *testing.T) {
 
 	// Turn 4 arrives -> r1 stays frozen, a BRAND-NEW 2nd unread report r2 is created containing ONLY tr-4!
 	_, _ = st.Create(ctx, "turn", "tr-4", map[string]any{
-		"prompt": "Step 4", "summary": "Completed step 4", "status": "done", "paneId": p.ID, "taskId": tk.ID, "unread": true,
+		"prompt": "Step 4", "summary": "Completed step 4", "response": "Done.", "textState": "whole", "promptSource": "hook", "captureSource": "hook", "status": "done", "paneId": p.ID, "taskId": tk.ID, "unread": true,
 	})
 	r2, ok, err := dispatch.UpsertPaneSummaryReport(ctx, st, p.ID)
 	if err != nil || !ok || r2.ID == r1.ID {

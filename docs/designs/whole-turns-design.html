@@ -21,7 +21,7 @@
 <body>
 <h1>Whole turns</h1>
 <p>A turn holds the whole prompt and the whole final answer, from what the agent reports or saves. A hook's text is stored. Text that only the agent's file has is read when somebody looks at it, and never stored. The screen is the last resort, and says so.</p>
-<p class="idx"><a href="#signal">Signal</a><a href="#props">Properties</a><a href="#sources">Sources</a><a href="#wins">Which wins</a><a href="#pane">Which pane</a><a href="#prompt">What is a prompt</a><a href="#cost">Cost</a><a href="#old">Older turns</a><a href="#why">Why text is stored</a><a href="#code">Code</a></p>
+<p class="idx"><a href="#signal">Signal</a><a href="#props">Properties</a><a href="#sources">Sources</a><a href="#wins">Which wins</a><a href="#pane">Which pane</a><a href="#prompt">What is a prompt</a><a href="#cost">Cost</a><a href="#old">Older turns</a><a href="#why">Why text is stored</a><a href="#summaries">Summaries</a><a href="#code">Code</a></p>
 
 <h2 id="signal">Signal: when a turn is finished and whole</h2>
 <p>Read the turn property <code>textState</code>. When it is <code>whole</code>, take the texts from <code>turntext.Whole(ctx, store, turn)</code>, not from the record: the record may only say where they are.</p>
@@ -99,10 +99,19 @@
 <tr><td>Old conversations</td><td>gone when the tool clears its files. Claude Code does so after 30 days unless <code>cleanupPeriodDays</code> says otherwise</td></tr>
 <tr><td>Search</td><td>finds nothing in answers; it looks in the database</td></tr>
 <tr><td>Topics</td><td>work with <code>turntext.Whole</code>, until the file is gone. The sorter, the topic commands and both pages (By pane, Topics) use the same text. A link keeps the place of a part and a short quote. When the text at that place is another one, the quote is looked for; when it is not found, nothing is marked</td></tr>
-<tr><td>Summaries</td><td>work while the file is there</td></tr>
+<tr><td>Summaries</td><td>work while the file is there, see below</td></tr>
 <tr><td>Web page</td><td>shows only what is stored</td></tr>
 </table>
 <p><b>Suggestion:</b> keep the text, and make the history of a turn store only what changed. That takes away most of the size and breaks none of these.</p>
+
+<h2 id="summaries">Summaries</h2>
+<ul>
+  <li><b>Made from:</b> the prompt and the answer, both from the agent (<code>domain.TurnCanBeSummarized</code>). Never the screen, a shell or a single key. In every scope: a report of a pane, task or lane only counts its other turns.</li>
+  <li><b>Who makes them:</b> <code>dispatch.turnSummarizer</code>, next to the topic sorter, in the process that has the panes. Before, only a window with its own panes did, so with the daemon nobody did.</li>
+  <li><b>When:</b> once for each turn, after it stayed unchanged for <code>feed.summary_debounce_sec</code>. Turns from before this came are left alone.</li>
+  <li><b>Limit:</b> <code>summary.calls_per_hour</code>. After a problem of the model it rests for 10 minutes; a turn without a usable answer is tried three times. The table <code>summary_calls</code> keeps each try and its price.</li>
+  <li><b>The model:</b> Claude runs without tools, settings, hooks or memory. It gets at most 2,000 letters of the prompt and 6,000 of the answer, the beginning and the end.</li>
+</ul>
 
 <h2 id="code">Code</h2>
 <table>

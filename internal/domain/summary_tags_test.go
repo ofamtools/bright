@@ -148,7 +148,7 @@ func TestLaneSummaryReportAndScopeNormalization(t *testing.T) {
 	}
 	task := Record{ID: "t-1", Kind: "task", Props: map[string]any{"title": "Ship Auto-Tagger", "status": "in_progress"}}
 	pane := Record{ID: "p-1", Kind: "pane", Props: map[string]any{"title": "Worker B2", "runStatus": "running", "taskId": "t-1"}}
-	turn := Record{ID: "tr-1", Kind: "turn", CreatedAt: now.Add(3 * time.Second), Props: map[string]any{"prompt": "Add lane summary", "summary": "Lane summary added", "paneId": "p-1", "taskId": "t-1", "status": "done"}}
+	turn := Record{ID: "tr-1", Kind: "turn", CreatedAt: now.Add(3 * time.Second), Props: map[string]any{"prompt": "Add lane summary", "response": "Added.", "summary": "Lane summary added", "textState": "whole", "promptSource": "hook", "captureSource": "hook", "paneId": "p-1", "taskId": "t-1", "status": "done"}}
 	svc := Record{ID: "svc-1", Kind: "service", Props: map[string]any{"title": "Dev Server", "url": "http://localhost:8080", "status": "running", "paneId": "p-1"}}
 
 	in := AssembleLaneSummaryInput(

@@ -41,9 +41,6 @@ func newPaneArchiveTestApp(t *testing.T) (*App, *store.Store, *mux.Multiplexer) 
 	})
 	t.Cleanup(func() {
 		a.StopPaneArchiver()
-		if a.summarizer != nil {
-			a.summarizer.stop()
-		}
 	})
 	a.reloadCache()
 	return a, st, m

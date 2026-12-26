@@ -37,6 +37,7 @@ func StatefulStructs() map[string][]string {
 		"internal/dispatch/courier.go":           {"Courier"},
 		"internal/dispatch/message_checker.go":   {"messageChecker"},
 		"internal/dispatch/topic_sorter.go":      {"topicSorter"},
+		"internal/dispatch/turn_summary.go":      {"turnSummarizer"},
 		"internal/mux/input_box.go":              {"inputBox"},
 		"internal/mux/deliver.go":                {"attendance"},
 		"internal/daemon/server.go":              {"Server"},
@@ -105,7 +106,6 @@ func StatefulStructs() map[string][]string {
 		"internal/app/dialogs.go":                {"dialog", "dialogStack"},
 		"internal/app/indicators_modal.go":       {"indicatorsModalPage"},
 		"internal/app/prototype_shelf.go":        {"prototypesPage", "prototypeShelf", "prototypeSlot"},
-		"internal/app/summary_debounce.go":       {"summaryDebouncer"},
 
 		"internal/page/coordination/coordination.go": {"Page"},
 		"internal/page/checkouts/trees.go":           {"Trees"},

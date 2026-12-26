@@ -36,6 +36,16 @@ func setSummarySetting(t *testing.T, st *store.Store, id string, val any) {
 	}
 }
 
+// agentTurn is a finished turn whose texts the agent itself gave.
+func agentTurn(props map[string]any) map[string]any {
+	for key, value := range map[string]any{"harness": "claude", "textState": "whole", "promptSource": "hook", "captureSource": "hook"} {
+		if _, has := props[key]; !has {
+			props[key] = value
+		}
+	}
+	return props
+}
+
 func TestSummaryLoadConfigSettings(t *testing.T) {
 	ctx := context.Background()
 	st := openSummaryTestStore(t)
@@ -65,10 +75,10 @@ func TestSummaryAgentJSONModeAndLifecycleTracking(t *testing.T) {
 	proj, _ := st.Create(ctx, "project", "proj-1", map[string]any{"title": "Bright"})
 	tk, _ := st.Create(ctx, "task", "task-1", map[string]any{"title": "Ship Summarizer", "projectId": proj.ID, "status": "in_progress"})
 	pane, _ := st.Create(ctx, "pane", "pane-1", map[string]any{"title": "Worker 1", "taskId": tk.ID, "projectId": proj.ID, "runStatus": "idle"})
-	tr, _ := st.Create(ctx, "turn", "turn-1", map[string]any{
+	tr, _ := st.Create(ctx, "turn", "turn-1", agentTurn(map[string]any{
 		"title": "Implement summarizer", "prompt": "Implement real agent summarizer", "response": "Done and tested",
 		"paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true,
-	})
+	}))
 
 	var sawRunningStatus string
 	var capturedReq AgentSummaryRequest
@@ -139,9 +149,9 @@ func TestSummaryMCPWriteModePreservesDirectWrites(t *testing.T) {
 	setSummarySetting(t, st, "summary.write_mode", "mcp")
 
 	pane, _ := st.Create(ctx, "pane", "pane-mcp", map[string]any{"title": "MCP Pane", "runStatus": "idle"})
-	_, _ = st.Create(ctx, "turn", "turn-mcp", map[string]any{
+	_, _ = st.Create(ctx, "turn", "turn-mcp", agentTurn(map[string]any{
 		"prompt": "Update docs", "response": "Docs updated", "paneId": pane.ID, "status": "done", "unread": true,
-	})
+	}))
 
 	mockRunner := func(ctx context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
 		if !strings.Contains(req.Prompt, "Write Mode (MCP)") || !strings.Contains(req.Prompt, "summary_report:"+req.ReportID) {
@@ -257,9 +267,9 @@ func TestSummaryFailureAndTimeoutFallbackNeverLoseData(t *testing.T) {
 
 	tk, _ := st.Create(ctx, "task", "task-fail", map[string]any{"title": "Resilient Task", "status": "in_progress"})
 	pane, _ := st.Create(ctx, "pane", "pane-fail", map[string]any{"title": "Flaky Worker", "taskId": tk.ID, "runStatus": "idle"})
-	tr, _ := st.Create(ctx, "turn", "turn-fail", map[string]any{
+	tr, _ := st.Create(ctx, "turn", "turn-fail", agentTurn(map[string]any{
 		"prompt": "Run checks", "response": "Checks completed cleanly", "paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true,
-	})
+	}))
 
 	// 1. Runner error -> graceful heuristic fallback + status=failed + error recorded.
 	res, err := Summarize(ctx, st, SummaryRequest{
@@ -408,7 +418,7 @@ func TestSummaryMultiLevelScopesAndHeuristicOptOut(t *testing.T) {
 	proj, _ := st.Create(ctx, "project", "p-all", map[string]any{"title": "MultiScope"})
 	tk, _ := st.Create(ctx, "task", "t-all", map[string]any{"title": "Parent Task", "projectId": proj.ID, "status": "in_progress"})
 	pane, _ := st.Create(ctx, "pane", "pane-all", map[string]any{"title": "Pane All", "taskId": tk.ID, "projectId": proj.ID, "runStatus": "idle"})
-	tr, _ := st.Create(ctx, "turn", "tr-all", map[string]any{"prompt": "Do work", "response": "Work done", "paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true})
+	tr, _ := st.Create(ctx, "turn", "tr-all", agentTurn(map[string]any{"prompt": "Do work", "response": "Work done", "paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true}))
 
 	// Heuristic mode must NEVER call AgentRunner.
 	setSummarySetting(t, st, "summary.mode", "heuristic")
@@ -475,9 +485,9 @@ func TestSummaryAgentAutoTagsPropagationAndOptOut(t *testing.T) {
 	pane, _ := st.Create(ctx, "pane", "pane-tag-1", map[string]any{
 		"title": "Worker Tag", "taskId": tk.ID, "runStatus": "idle",
 	})
-	tr, _ := st.Create(ctx, "turn", "turn-tag-1", map[string]any{
+	tr, _ := st.Create(ctx, "turn", "turn-tag-1", agentTurn(map[string]any{
 		"prompt": "Fix billing modal focus bug", "response": "Fixed modal focus", "paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true,
-	})
+	}))
 
 	var sawPrompt string
 	res, err := Summarize(ctx, st, SummaryRequest{
@@ -544,9 +554,9 @@ func TestSummaryAgentAutoTagsPropagationAndOptOut(t *testing.T) {
 
 	// Opt-out: summary.auto_tag=false must NOT apply tags.
 	setSummarySetting(t, st, "summary.auto_tag", false)
-	tr2, _ := st.Create(ctx, "turn", "turn-tag-off", map[string]any{
+	tr2, _ := st.Create(ctx, "turn", "turn-tag-off", agentTurn(map[string]any{
 		"prompt": "Optimize perf cache", "response": "Cached", "paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true,
-	})
+	}))
 	res2, err := Summarize(ctx, st, SummaryRequest{
 		Scope: domain.SummaryScopeTurn, TargetID: tr2.ID, Mode: domain.SummaryModeHeuristic,
 	})
@@ -573,9 +583,9 @@ func TestSummaryLaneScopeAndRefreshAction(t *testing.T) {
 		"title": "Sub-lane Tests", "laneStatus": "done", "parentId": lane.ID,
 	})
 	pane, _ := st.Create(ctx, "pane", "pane-lane", map[string]any{"title": "Lane Worker", "taskId": tk.ID, "runStatus": "running"})
-	_, _ = st.Create(ctx, "turn", "turn-lane", map[string]any{
+	_, _ = st.Create(ctx, "turn", "turn-lane", agentTurn(map[string]any{
 		"prompt": "Fix navigation keymap bug in lane", "response": "Fixed navigation bug", "paneId": pane.ID, "taskId": tk.ID, "status": "done", "unread": true,
-	})
+	}))
 	_, _ = st.Relate(ctx, lane.Ref(), "track", tk.Ref(), nil)
 	_, _ = st.Relate(ctx, lane.Ref(), "claim", pane.Ref(), nil)
 

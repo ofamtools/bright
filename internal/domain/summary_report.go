@@ -74,21 +74,19 @@ func BuildPaneSummaryReport(in PaneSummaryInput) PaneSummaryOutput {
 
 	for _, t := range turns {
 		turnIDs = append(turnIDs, t.ID)
+	}
+	telling, others := tellingTurns(turns)
+	for _, t := range telling {
+		headline := turnSays(t)[0]
 		links = append(links, map[string]any{
 			"kind":   "turn",
 			"id":     t.ID,
 			"ref":    "turn:" + t.ID,
-			"label":  trimLine(cmp.Or(firstMeaningfulLine(t.StringProp("summary")), firstMeaningfulLine(t.StringProp("prompt")), t.ID), 72),
+			"label":  trimLine(headline, 72),
 			"unread": t.BoolProp("unread"),
 		})
 		if len(outlineBullets) < 3 {
-			headline := firstMeaningfulLine(t.StringProp("summary"))
-			if headline == "" {
-				headline = firstMeaningfulLine(t.StringProp("prompt"))
-			}
-			if headline != "" {
-				outlineBullets = append(outlineBullets, "- "+trimLine(headline, 84))
-			}
+			outlineBullets = append(outlineBullets, "- "+trimLine(headline, 84))
 		}
 	}
 
@@ -116,7 +114,7 @@ func BuildPaneSummaryReport(in PaneSummaryInput) PaneSummaryOutput {
 
 	if len(turns) > 0 {
 		b.WriteString(fmt.Sprintf("\n## Turns (%d)\n", len(turns)))
-		for _, t := range turns {
+		for _, t := range telling {
 			readBadge := "READ"
 			if t.BoolProp("unread") {
 				readBadge = "UNREAD"
@@ -124,17 +122,14 @@ func BuildPaneSummaryReport(in PaneSummaryInput) PaneSummaryOutput {
 			st := cmp.Or(t.StringProp("status"), "done")
 			prompt := trimLine(cmp.Or(firstMeaningfulLine(t.StringProp("prompt")), t.ID), 80)
 			b.WriteString(fmt.Sprintf("- [%s] **%s** (`turn:%s`, %s)\n", readBadge, prompt, t.ID, st))
-			sum := strings.TrimSpace(t.StringProp("summary"))
-			if sum == "" {
-				sum = BuildTurnSummary(t, nil)
-			}
-			for _, line := range meaningfulLines(sum) {
+			for _, line := range turnSays(t) {
 				if trimLine(line, 80) == prompt {
 					continue
 				}
 				b.WriteString("  - " + trimLine(line, 100) + "\n")
 			}
 		}
+		b.WriteString(othersLine(others))
 	}
 
 	if len(in.RunningServices) > 0 {
@@ -188,10 +183,8 @@ func BuildPaneSummaryReport(in PaneSummaryInput) PaneSummaryOutput {
 	title := paneTitle
 	if len(turns) > 1 {
 		title = fmt.Sprintf("%s (%d turns)", paneTitle, len(turns))
-	} else if len(turns) == 1 {
-		if h := firstMeaningfulLine(turns[0].StringProp("summary")); h != "" {
-			title = fmt.Sprintf("%s · %s", paneTitle, trimLine(h, 48))
-		}
+	} else if len(telling) == 1 {
+		title = fmt.Sprintf("%s · %s", paneTitle, trimLine(turnSays(telling[0])[0], 48))
 	} else if len(in.RunningServices) > 0 {
 		title = fmt.Sprintf("%s · %d running svc", paneTitle, len(in.RunningServices))
 	}
@@ -206,6 +199,14 @@ func BuildPaneSummaryReport(in PaneSummaryInput) PaneSummaryOutput {
 		ServiceCount: len(in.RunningServices),
 		Links:        links,
 	}
+}
+
+// othersLine counts the turns that a report cannot tell about.
+func othersLine(others int) string {
+	if others == 0 {
+		return ""
+	}
+	return fmt.Sprintf("- %d more turn(s) without an answer from the agent\n", others)
 }
 
 // BuildRecordSummaryReport creates a concise low-cognitive-load report for non-pane records
@@ -407,7 +408,6 @@ type TurnSummaryInput struct {
 	PaneTitle    string
 	TaskTitle    string
 	ProjectTitle string
-	FallbackTail []string
 }
 
 // TaskSummaryInput gathers domain records for a task-scope summary.
@@ -449,10 +449,7 @@ type LaneSummaryInput struct {
 
 // BuildTurnSummaryReport creates a deterministic low-cognitive-load report for one turn.
 func BuildTurnSummaryReport(in TurnSummaryInput) PaneSummaryOutput {
-	sum := strings.TrimSpace(in.Turn.StringProp("summary"))
-	if sum == "" {
-		sum = BuildTurnSummary(in.Turn, in.FallbackTail)
-	}
+	sum := BuildTurnSummary(in.Turn)
 	headline := cmp.Or(firstMeaningfulLine(sum), firstMeaningfulLine(in.Turn.StringProp("prompt")), in.Turn.Title(), in.Turn.ID)
 	st := cmp.Or(in.Turn.StringProp("status"), "done")
 	var outlineBullets []string
@@ -717,13 +714,15 @@ func BuildLaneSummaryReport(in LaneSummaryInput) PaneSummaryOutput {
 	writeRefSection(fmt.Sprintf("Linked Panes (%d)", len(in.Panes)), in.Panes, func(r Record) string { return cmp.Or(r.StringProp("runStatus"), r.StringProp("status"), "idle") })
 	if len(in.Turns) > 0 {
 		b.WriteString(fmt.Sprintf("\n## Recent Turns (%d)\n", len(in.Turns)))
-		for i, tr := range in.Turns {
+		telling, others := tellingTurns(in.Turns)
+		b.WriteString(othersLine(others))
+		for i, tr := range telling {
 			if i >= 8 {
-				b.WriteString(fmt.Sprintf("- ...and %d more turn(s)\n", len(in.Turns)-i))
+				b.WriteString(fmt.Sprintf("- ...and %d more turn(s)\n", len(telling)-i))
 				break
 			}
 			b.WriteString(fmt.Sprintf("- [%s] %s (`turn:%s`)\n", cmp.Or(tr.StringProp("status"), "done"),
-				trimLine(cmp.Or(firstMeaningfulLine(tr.StringProp("summary")), firstMeaningfulLine(tr.StringProp("prompt")), tr.ID), 96), tr.ID))
+				trimLine(turnSays(tr)[0], 96), tr.ID))
 		}
 	}
 	if len(in.RunningServices) > 0 {
@@ -740,30 +739,6 @@ func BuildLaneSummaryReport(in LaneSummaryInput) PaneSummaryOutput {
 	}
 }
 
-// RenderTurnSummaryContext builds a bounded text context block for agent turn summarization.
-func RenderTurnSummaryContext(in TurnSummaryInput) string {
-	var b strings.Builder
-	b.WriteString(fmt.Sprintf("Turn: %s (%s)\n", in.Turn.Ref().String(), cmp.Or(in.Turn.StringProp("status"), "done")))
-	if in.ProjectTitle != "" {
-		b.WriteString("Project: " + in.ProjectTitle + "\n")
-	}
-	if in.TaskTitle != "" {
-		b.WriteString("Task: " + in.TaskTitle + "\n")
-	}
-	if in.PaneTitle != "" {
-		b.WriteString("Pane: " + in.PaneTitle + "\n")
-	}
-	if p := strings.TrimSpace(in.Turn.StringProp("prompt")); p != "" {
-		b.WriteString("\nPrompt:\n" + trimLine(p, 1200) + "\n")
-	}
-	if resp := strings.TrimSpace(in.Turn.StringProp("response")); resp != "" {
-		b.WriteString("\nResponse:\n" + trimLine(resp, 2400) + "\n")
-	} else if len(in.FallbackTail) > 0 {
-		b.WriteString("\nRecent Terminal Output:\n" + trimLine(strings.Join(in.FallbackTail, "\n"), 1600) + "\n")
-	}
-	return strings.TrimSpace(b.String())
-}
-
 // RenderPaneSummaryContext builds a bounded text context block for agent pane summarization.
 func RenderPaneSummaryContext(in PaneSummaryInput) string {
 	rep := BuildPaneSummaryReport(in)
@@ -778,14 +753,14 @@ func RenderTaskSummaryContext(in TaskSummaryInput) string {
 	if notes := strings.TrimSpace(cmp.Or(in.Task.StringProp("body"), in.Task.StringProp("notes"))); notes != "" {
 		b.WriteString("\n\n## Task Notes\n" + trimLine(notes, 1000))
 	}
-	if len(in.Turns) > 0 {
+	if telling, _ := tellingTurns(in.Turns); len(telling) > 0 {
 		b.WriteString("\n\n## Recent Turns\n")
-		for i, tr := range in.Turns {
+		for i, tr := range telling {
 			if i >= 6 {
 				break
 			}
 			b.WriteString(fmt.Sprintf("- %s [%s]: %s\n", tr.ID, cmp.Or(tr.StringProp("status"), "done"),
-				trimLine(cmp.Or(firstMeaningfulLine(tr.StringProp("summary")), firstMeaningfulLine(tr.StringProp("prompt"))), 120)))
+				trimLine(turnSays(tr)[0], 120)))
 		}
 	}
 	return trimLine(b.String(), 4000)
@@ -900,7 +875,7 @@ func AssembleProjectSummaryInput(proj Record, allTasks, allPanes, allTurns, allD
 }
 
 // AssemblePaneSummaryInput filters pane turns and services into PaneSummaryInput and reports
-// whether there are no unread turns and no running services (empty == true).
+// whether there is no unread turn that it can tell about and no running service (empty == true).
 func AssemblePaneSummaryInput(pane Record, taskTitle, projTitle string, allTurns, allDocs, allLinks, allSvcs []Record) (PaneSummaryInput, bool) {
 	var unreadTurns, runningSvcs []Record
 	for _, t := range allTurns {
@@ -917,10 +892,11 @@ func AssemblePaneSummaryInput(pane Record, taskTitle, projTitle string, allTurns
 	if len(turns) == 0 {
 		turns = allTurns
 	}
+	telling, _ := tellingTurns(unreadTurns)
 	return PaneSummaryInput{
 		Pane: pane, Turns: turns, Documents: allDocs, Links: allLinks,
 		RunningServices: runningSvcs, TaskTitle: taskTitle, ProjectTitle: projTitle,
-	}, len(unreadTurns) == 0 && len(runningSvcs) == 0
+	}, len(telling) == 0 && len(runningSvcs) == 0
 }
 
 // AssembleLaneSummaryInput filters flat store record lists into a LaneSummaryInput for one lane,

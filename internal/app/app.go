@@ -65,7 +65,6 @@ type App struct {
 	boards      *backgroundRead[page.ShowBoards]
 	checkouts   *backgroundRead[page.ShowRepos]
 	steps       *stepsStrip
-	summarizer  *summaryDebouncer
 	localWebSrv *web.Server
 	demo        bool
 
@@ -129,7 +128,6 @@ func New(opts Options) *App {
 	}
 	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
 	a.hosted.drawInstead(a.standIn)
-	a.summarizer = newSummaryDebouncer(a.writeAutoTurnSummary)
 	if a.dispatcher != nil {
 		if a.signals != nil {
 			a.dispatcher.SetSignals(a.signals)
@@ -208,10 +206,6 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 			patch["response"] = tail
 		}
 		_, _ = a.store.Patch(ctx, tr.Ref(), patch)
-		if a.summarizer != nil {
-			hasSummary := strings.TrimSpace(tr.StringProp("summary")) != ""
-			a.summarizer.observe(info.ID, info.Status, tr.ID, hasSummary, a.summaryDebounceDuration())
-		}
 	}
 
 	if a.signals != nil && plainText != "" {
@@ -253,9 +247,6 @@ func (a *App) Run(ctx context.Context) error {
 		}
 		_, _ = os.Stdout.WriteString(mouseDisableSeq + kbOff + "\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
-		if a.summarizer != nil {
-			a.summarizer.stop()
-		}
 		a.StopPaneArchiver()
 		a.stopSysStats()
 		if a.scheduler != nil {

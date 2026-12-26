@@ -51,7 +51,6 @@ type AgentRunner func(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 // SummaryRequest configures a multi-level summarization run across turn, pane, task, or project scope.
 type SummaryRequest struct {
 	Scope, TargetID, Mode, Harness, Model, WriteMode, PromptID string
-	TailLines                                                  []string
 	Timeout                                                    time.Duration
 	SkipIfEmpty                                                bool
 	Runner                                                     AgentRunner
@@ -311,37 +310,14 @@ type scopeData struct {
 	empty                                                        bool
 }
 
-func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID string, tailLines []string) (scopeData, error) {
+func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID string) (scopeData, error) {
 	switch scope {
 	case domain.SummaryScopeTurn:
-		tr, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: targetID})
+		turn, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: targetID})
 		if err != nil {
 			return scopeData{}, err
 		}
-		tr = turntext.Whole(ctx, st, tr)
-		paneID, taskID, laneID := tr.StringProp("paneId"), tr.StringProp("taskId"), tr.StringProp("laneId")
-		paneTitle, taskTitle, cwd := "", "", ""
-		if paneID != "" {
-			if p, perr := st.Get(ctx, domain.Ref{Kind: "pane", ID: paneID}); perr == nil {
-				paneTitle, cwd = p.Title(), p.StringProp("cwd")
-				taskID = cmp.Or(taskID, p.StringProp("taskId"))
-				laneID = cmp.Or(laneID, p.StringProp("laneId"))
-			}
-		}
-		if taskID != "" {
-			if tk, terr := st.Get(ctx, domain.Ref{Kind: "task", ID: taskID}); terr == nil {
-				taskTitle, cwd = tk.Title(), cmp.Or(cwd, tk.StringProp("cwd"))
-				laneID = cmp.Or(laneID, tk.StringProp("laneId"))
-			}
-		}
-		projID, projTitle := projectForRefs(ctx, st, tr.Ref(), domain.Ref{Kind: "pane", ID: paneID}, domain.Ref{Kind: "task", ID: taskID})
-		in := domain.TurnSummaryInput{Turn: tr, PaneTitle: paneTitle, TaskTitle: taskTitle, ProjectTitle: projTitle, FallbackTail: tailLines}
-		return scopeData{
-			targetRef: tr.Ref(), targetTitle: cmp.Or(tr.Title(), tr.ID),
-			paneID: paneID, taskID: taskID, laneID: laneID, projectID: projID, cwd: cwd,
-			heuristic: domain.BuildTurnSummaryReport(in), turnSum: domain.BuildTurnSummary(tr, tailLines),
-			contextText: domain.RenderTurnSummaryContext(in),
-		}, nil
+		return turnScope(ctx, st, turntext.Whole(ctx, st, turn)), nil
 
 	case domain.SummaryScopePane:
 		paneRec, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: targetID})
@@ -349,7 +325,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 			paneRec = domain.Record{ID: targetID, Kind: "pane", Props: map[string]any{"title": targetID, "runStatus": "idle"}}
 		}
 		in, empty := domain.AssemblePaneSummaryInput(paneRec, "", "",
-			listByPane(ctx, st, "turn", targetID), listByPane(ctx, st, "document", targetID),
+			wholeTurns(ctx, st, listByPane(ctx, st, "turn", targetID)), listByPane(ctx, st, "document", targetID),
 			listByPane(ctx, st, "link", targetID), listByPane(ctx, st, "service", targetID))
 		taskID := paneRec.StringProp("taskId")
 		if taskID == "" && len(in.Turns) > 0 {
@@ -378,6 +354,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		in := domain.AssembleTaskSummaryInput(tk, projTitle,
 			listKind(ctx, st, "task"), listKind(ctx, st, "pane"), listKind(ctx, st, "turn"),
 			append(listKind(ctx, st, "question"), listKind(ctx, st, "decision")...), listKind(ctx, st, "document"), listKind(ctx, st, "link"), listKind(ctx, st, "service"))
+		in.Turns = wholeTurns(ctx, st, in.Turns)
 		return scopeData{
 			targetRef: tk.Ref(), targetTitle: cmp.Or(tk.Title(), tk.ID),
 			taskID: tk.ID, projectID: projID, cwd: tk.StringProp("cwd"),
@@ -473,11 +450,11 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 		cfg.Timeout = req.Timeout
 	}
 
-	sd, err := collectSummaryScope(ctx, st, scope, targetID, req.TailLines)
+	sd, err := collectSummaryScope(ctx, st, scope, targetID)
 	if err != nil {
 		return SummaryRunResult{}, err
 	}
-	if req.SkipIfEmpty && sd.empty {
+	if sd.empty && (req.SkipIfEmpty || scope == domain.SummaryScopeTurn) {
 		return SummaryRunResult{Skipped: true, Mode: cfg.Mode}, nil
 	}
 
@@ -535,11 +512,15 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 		if hRec, herr := st.Get(ctx, domain.Ref{Kind: "harness", ID: cfg.Harness}); herr == nil {
 			binary = hRec.StringProp("binary")
 		}
-		resp, runErr := resolveSummaryAgentRunner(req.Runner)(ctx, AgentSummaryRequest{
+		ask := AgentSummaryRequest{
 			Scope: scope, TargetRef: sd.targetRef, ReportID: saved.ID,
 			Harness: cfg.Harness, Binary: binary, Model: cfg.Model,
 			WriteMode: cfg.WriteMode, Prompt: prompt, Cwd: sd.cwd, Timeout: cfg.Timeout,
-		})
+		}
+		if scope == domain.SummaryScopeTurn {
+			ask = ask.withoutTools()
+		}
+		resp, runErr := resolveSummaryAgentRunner(req.Runner)(ctx, ask)
 		resolvedHarness, resolvedModel = cmp.Or(resp.Harness, resolvedHarness), cmp.Or(resp.Model, resolvedModel)
 		switch {
 		case runErr != nil:
@@ -598,12 +579,7 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 	}
 
 	if cfg.AutoTag {
-		candTags := finalOut.Tags
-		if len(domain.FilterSemanticTags(candTags)) == 0 {
-			tagTitle := cmp.Or(finalOut.Headline, finalOut.Title, sd.targetTitle)
-			tagText := strings.Join([]string{finalOut.Summary, strings.Join(finalOut.Bullets, " "), sd.contextText}, "\n")
-			candTags = domain.InferHeuristicTags(tagTitle, tagText, existingTags)
-		}
+		candTags := summaryTags(finalOut, sd, existingTags)
 		if applied := applySummaryAutoTags(ctx, st, saved.Ref(), sd, candTags); len(applied) > 0 {
 			finalOut.Tags = applied
 			if freshRep, ferr := st.Get(ctx, saved.Ref()); ferr == nil {
@@ -617,11 +593,6 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 		Harness: resolvedHarness, Model: resolvedModel, WriteMode: cfg.WriteMode,
 		PromptID: savedPrompt.ID, DurationMs: durationMs, Fallback: usedFallback, Error: finalErr,
 	}, nil
-}
-
-// SummarizeTurn summarizes a single turn using the configured summary.mode (agent or heuristic).
-func SummarizeTurn(ctx context.Context, st *store.Store, turnID string, tailLines []string) (SummaryRunResult, error) {
-	return Summarize(ctx, st, SummaryRequest{Scope: domain.SummaryScopeTurn, TargetID: turnID, TailLines: tailLines})
 }
 
 // UpsertPaneSummaryReport enforces the single-unread-report-per-pane invariant.
@@ -736,11 +707,6 @@ func RunTodaySweep(ctx context.Context, st *store.Store, now time.Time) (map[str
 		}
 		status := strings.ToLower(strings.TrimSpace(tr.StringProp("status")))
 		patch := map[string]any{}
-		if strings.TrimSpace(tr.StringProp("summary")) == "" {
-			if sum := domain.BuildTurnSummary(tr, nil); sum != "" {
-				patch["summary"] = sum
-			}
-		}
 		if status == "done" || status == "answered" || status == "failed" || status == "idle" {
 			patch["sweptDate"] = today
 		}
@@ -916,6 +882,9 @@ func (d *Dispatcher) dispatchSummaryAndServiceAction(ctx context.Context, action
 			})
 			if err != nil {
 				return Result{}, err
+			}
+			if res.Skipped && scope == domain.SummaryScopeTurn {
+				return Result{ActionID: actionID, Message: nothingToSummarize}, nil
 			}
 			if res.Skipped {
 				return Result{ActionID: actionID, Message: fmt.Sprintf("No unread summary updates for %s %s", scope, targetID)}, nil

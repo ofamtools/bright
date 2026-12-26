@@ -5,7 +5,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
@@ -356,18 +355,13 @@ func TestTopBarFrameRateIsLeftmostInRightColumnWithoutShiftingBadges(t *testing.
 	_ = sink
 }
 
-func TestFeedShowsPaneLogicalStatusAndWriteOnceDebouncedSummary(t *testing.T) {
+func TestFeedShowsPaneLogicalStatusAndSummarizesOnlyRealAnswers(t *testing.T) {
 	t.Setenv("BRIGHT_NO_EXEC", "1")
 	ctx := context.Background()
 	a, st, m := newFeedTestRig(t)
 	a.SetSize(160, 44)
 	a.ui.inspectorOpen = false
 	a.ui.page = pageFeed
-
-	// Verify default summary debounce setting is 30 seconds!
-	if got := a.summaryDebounceDuration(); got != 30*time.Second {
-		t.Fatalf("default summary debounce = %v, want 30s", got)
-	}
 
 	p := m.add("pane-s1", "Summary Worker", "", "running")
 	_, _ = st.Create(ctx, "pane", p.ID, map[string]any{"title": p.Title, "harness": "claude", "runStatus": "running"})
@@ -391,54 +385,18 @@ func TestFeedShowsPaneLogicalStatusAndWriteOnceDebouncedSummary(t *testing.T) {
 		t.Fatalf("Feed card must reflect live pane idle status (IDL)")
 	}
 
-	// 2. Write-once + status-stability debounced summary lifecycle
-	a.summarizer.setDelayOverride(40 * time.Millisecond)
-	defer a.summarizer.stop()
-
-	// Status = running -> no summary
-	a.onPaneStateChange(mux.PaneInfo{ID: p.ID, Title: p.Title, Harness: "claude", Status: "running", Alive: true}, "working...")
-	time.Sleep(60 * time.Millisecond)
+	// 2. S makes no summary from the screen, only from the agent's own answer.
+	a.HandleKeyForTest(keymap.Key{Name: "S", Rune: 'S'})
 	cur, _ := st.Get(ctx, tr1.Ref())
-	if cur.StringProp("summary") != "" {
-		t.Fatalf("must not auto-summarize while pane is running, got %q", cur.StringProp("summary"))
+	if got := cur.StringProp("summary"); got != "" {
+		t.Fatalf("S summarized the screen: %q", got)
 	}
-
-	// Status becomes idle, then flaps back to running before 40ms debounce elapses -> cancelled!
-	a.onPaneStateChange(mux.PaneInfo{ID: p.ID, Title: p.Title, Harness: "claude", Status: "idle", Alive: true}, "step 1 done")
-	time.Sleep(15 * time.Millisecond)
-	a.onPaneStateChange(mux.PaneInfo{ID: p.ID, Title: p.Title, Harness: "claude", Status: "running", Alive: true}, "step 2 running")
-	time.Sleep(60 * time.Millisecond)
-	cur, _ = st.Get(ctx, tr1.Ref())
-	if cur.StringProp("summary") != "" {
-		t.Fatalf("status flap during debounce window must cancel auto-summary, got %q", cur.StringProp("summary"))
-	}
-
-	// Status transitions to idle and stays unchanged across repeated ticks -> auto-writes summary ONCE!
-	a.onPaneStateChange(mux.PaneInfo{ID: p.ID, Title: p.Title, Harness: "claude", Status: "idle", Alive: true}, "All tests green")
-	time.Sleep(15 * time.Millisecond)
-	a.onPaneStateChange(mux.PaneInfo{ID: p.ID, Title: p.Title, Harness: "claude", Status: "idle", Alive: true}, "All tests green")
-	time.Sleep(50 * time.Millisecond)
-	cur, _ = st.Get(ctx, tr1.Ref())
-	firstSummary := cur.StringProp("summary")
-	if firstSummary == "" || !strings.Contains(firstSummary, "Fix build") || !strings.Contains(firstSummary, "All tests green") {
-		t.Fatalf("expected debounced auto-summary written after stability window, got %q", firstSummary)
-	}
-
-	// Write-once invariant: subsequent output/idle cycles must NOT overwrite the already-written summary!
-	a.onPaneStateChange(mux.PaneInfo{ID: p.ID, Title: p.Title, Harness: "claude", Status: "running", Alive: true}, "later noise")
-	a.onPaneStateChange(mux.PaneInfo{ID: p.ID, Title: p.Title, Harness: "claude", Status: "idle", Alive: true}, "later noise output")
-	time.Sleep(70 * time.Millisecond)
-	cur, _ = st.Get(ctx, tr1.Ref())
-	if cur.StringProp("summary") != firstSummary {
-		t.Fatalf("auto-summarizer must be write-once: got %q, want %q", cur.StringProp("summary"), firstSummary)
-	}
-
-	// Explicit user-triggered `turn.summarize` (`S`) MUST update the summary immediately!
+	_, _ = st.Patch(ctx, tr1.Ref(), map[string]any{"textState": "whole", "promptSource": "hook", "captureSource": "hook"})
 	a.refreshCacheIfNeeded()
 	a.HandleKeyForTest(keymap.Key{Name: "S", Rune: 'S'})
 	cur, _ = st.Get(ctx, tr1.Ref())
-	if cur.StringProp("summary") == firstSummary || !strings.Contains(cur.StringProp("summary"), "later noise output") {
-		t.Fatalf("manual `S` (turn.summarize) must refresh summary, got %q", cur.StringProp("summary"))
+	if got := cur.StringProp("summary"); got != "Fix build\nBuild is green" {
+		t.Fatalf("S wrote %q", got)
 	}
 }
 

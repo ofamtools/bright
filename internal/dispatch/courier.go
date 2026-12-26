@@ -44,6 +44,7 @@ type Courier struct {
 	drafts map[string]string
 	check  *messageChecker
 	topics *topicSorter
+	sums   *turnSummarizer
 }
 
 // StartCourier runs next to the panes: in the daemon, or in an app that has its own panes.
@@ -54,7 +55,7 @@ func (d *Dispatcher) StartCourier(desk paneDesk) *Courier {
 }
 
 func (d *Dispatcher) newCourier(desk paneDesk) *Courier {
-	return &Courier{d: d, store: d.store, desk: desk, stop: make(chan struct{}), done: make(chan struct{}), next: map[string]time.Time{}, check: newMessageChecker(d, d.store), topics: newTopicSorter(d, d.store)}
+	return &Courier{d: d, store: d.store, desk: desk, stop: make(chan struct{}), done: make(chan struct{}), next: map[string]time.Time{}, check: newMessageChecker(d, d.store), topics: newTopicSorter(d, d.store), sums: newTurnSummarizer(d.store)}
 }
 
 // Stop returns after the message that is on its way.
@@ -62,11 +63,13 @@ func (c *Courier) Stop() {
 	c.once.Do(func() { close(c.stop); c.check.stop() })
 	<-c.done
 	c.topics.stop()
+	c.sums.stop()
 }
 
 func (c *Courier) run() {
 	defer close(c.done)
 	c.topics.start()
+	c.sums.start()
 	tick := time.NewTicker(courierEvery)
 	defer tick.Stop()
 	for {

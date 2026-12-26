@@ -168,13 +168,9 @@ func isActiveLaneStatus(status string) bool {
 	}
 }
 
-// FindActiveLanesForTurn returns deduplicated lane IDs linked to a turn via explicit laneId,
-// linked taskId, or paneId (filtering out completed/merged/cancelled lanes when activeOnly is true).
+// FindActiveLanesForTurn lists the lanes of a turn: its own, and those of its task and its
+// pane. It leaves out the ones that are done, merged or cancelled.
 func FindActiveLanesForTurn(ctx context.Context, st *store.Store, taskID, paneID, explicitLaneID string) []string {
-	return findLinkedLaneIDs(ctx, st, taskID, paneID, explicitLaneID, true)
-}
-
-func findLinkedLaneIDs(ctx context.Context, st *store.Store, taskID, paneID, explicitLaneID string, activeOnly bool) []string {
 	if st == nil {
 		return nil
 	}
@@ -184,7 +180,7 @@ func findLinkedLaneIDs(ctx context.Context, st *store.Store, taskID, paneID, exp
 		if lane.ID == "" || seen[lane.ID] {
 			return
 		}
-		if activeOnly && !isActiveLaneStatus(domain.LaneStatus(lane)) {
+		if !isActiveLaneStatus(domain.LaneStatus(lane)) {
 			return
 		}
 		seen[lane.ID] = true
@@ -271,6 +267,7 @@ func collectLaneScope(ctx context.Context, st *store.Store, targetID string) (sc
 	in := domain.AssembleLaneSummaryInput(lane, projTitle, linkedTasks, linkedPanes,
 		listKind(ctx, st, "lane"), listKind(ctx, st, "task"), listKind(ctx, st, "pane"),
 		listKind(ctx, st, "turn"), listKind(ctx, st, "document"), listKind(ctx, st, "link"), listKind(ctx, st, "service"))
+	in.Turns = wholeTurns(ctx, st, in.Turns)
 	cwd := strings.TrimSpace(lane.StringProp("cwd"))
 	if cwd == "" && len(in.Panes) > 0 {
 		cwd = in.Panes[0].StringProp("cwd")
@@ -306,41 +303,11 @@ func applySummaryAutoTags(ctx context.Context, st *store.Store, reportRef domain
 		if sd.taskID != "" {
 			mergeTagsIntoRecord(ctx, st, domain.Ref{Kind: "task", ID: sd.taskID}, semantic)
 		}
-		for _, lid := range findLinkedLaneIDs(ctx, st, sd.taskID, sd.paneID, sd.laneID, true) {
+		for _, lid := range FindActiveLanesForTurn(ctx, st, sd.taskID, sd.paneID, sd.laneID) {
 			mergeTagsIntoRecord(ctx, st, domain.Ref{Kind: "lane", ID: lid}, semantic)
 		}
 	}
 	return semantic
-}
-
-// UpsertTaskSummaryReportHeuristic refreshes a task's unread summary report deterministically
-// without spawning an extra headless agent process.
-func UpsertTaskSummaryReportHeuristic(ctx context.Context, st *store.Store, taskID string) (domain.Record, bool, error) {
-	if st == nil || strings.TrimSpace(taskID) == "" {
-		return domain.Record{}, false, nil
-	}
-	res, err := Summarize(ctx, st, SummaryRequest{
-		Scope: domain.SummaryScopeTask, TargetID: taskID, Mode: domain.SummaryModeHeuristic,
-	})
-	if err != nil || res.Skipped || res.Report.ID == "" {
-		return domain.Record{}, false, err
-	}
-	return res.Report, true, nil
-}
-
-// UpsertLaneSummaryReportHeuristic refreshes a lane's unread summary report deterministically
-// without spawning an extra headless agent process.
-func UpsertLaneSummaryReportHeuristic(ctx context.Context, st *store.Store, laneID string) (domain.Record, bool, error) {
-	if st == nil || strings.TrimSpace(laneID) == "" {
-		return domain.Record{}, false, nil
-	}
-	res, err := Summarize(ctx, st, SummaryRequest{
-		Scope: domain.SummaryScopeLane, TargetID: laneID, Mode: domain.SummaryModeHeuristic,
-	})
-	if err != nil || res.Skipped || res.Report.ID == "" {
-		return domain.Record{}, false, err
-	}
-	return res.Report, true, nil
 }
 
 // AutoTagAndSummarizeOutgoing runs a fast, non-blocking heuristic pass whenever an outgoing
@@ -422,7 +389,7 @@ func AutoTagAndSummarizeOutgoing(ctx context.Context, st *store.Store, turnID, t
 					out.TaggedRefs = append(out.TaggedRefs, ref)
 				}
 			}
-			for _, lid := range findLinkedLaneIDs(ctx, st, taskID, paneID, laneID, true) {
+			for _, lid := range FindActiveLanesForTurn(ctx, st, taskID, paneID, laneID) {
 				ref := domain.Ref{Kind: "lane", ID: lid}
 				if _, changed := mergeTagsIntoRecord(ctx, st, ref, inferred); changed {
 					out.TaggedRefs = append(out.TaggedRefs, ref)

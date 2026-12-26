@@ -39,9 +39,6 @@ func newSysStatsTestApp(t *testing.T, width, height int) (*App, *store.Store) {
 	t.Cleanup(func() {
 		a.stopSysStats()
 		a.StopPaneArchiver()
-		if a.summarizer != nil {
-			a.summarizer.stop()
-		}
 	})
 	a.screen.Resize(width, height)
 	a.reloadCache()
