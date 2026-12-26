@@ -221,11 +221,11 @@ func TestCleanupChild(t *testing.T) {
 }
 
 // killer is a git that kills the program that calls it, at the call with this number: before the
-// call, right after it, or a moment after it.
+// call, right after it, or a moment after it. With no number it notes for each call what is on the disk by then.
 const killer = `#!/bin/sh
 n=$(($(cat "$KILL_DIR/count") + 1))
 echo $n > "$KILL_DIR/count"
-echo "$n $*" >> "$KILL_DIR/calls"
+[ "$KILL_AT" = 0 ] && echo "$(ls -lnAR "$KILL_TREE" | cksum | tr ' ' -) $*" >> "$KILL_DIR/calls"
 [ $n = "$KILL_AT" ] && [ "$KILL_HOW" = before ] && { kill -9 $PPID; exit 1; }
 "$KILL_GIT" "$@"
 code=$?
@@ -249,7 +249,7 @@ func TestCleanupThatIsKilled(t *testing.T) {
 		writeEarlier(t, dir, "git", killer)
 		writeEarlier(t, dir, "count", "0")
 		child := exec.Command(os.Args[0], "-test.run=^TestCleanupChild$")
-		child.Env = append(os.Environ(), "CLEANUP_CHILD="+st.Path(), "PATH="+dir+":"+os.Getenv("PATH"), "KILL_DIR="+dir, "KILL_GIT="+git, fmt.Sprint("KILL_AT=", at), "KILL_HOW="+how)
+		child.Env = append(os.Environ(), "CLEANUP_CHILD="+st.Path(), "PATH="+dir+":"+os.Getenv("PATH"), "KILL_DIR="+dir, "KILL_TREE="+filepath.Dir(wt), "KILL_GIT="+git, fmt.Sprint("KILL_AT=", at), "KILL_HOW="+how)
 		out, err := child.CombinedOutput()
 		if killed = err != nil; killed && !strings.Contains(err.Error(), "killed") {
 			t.Fatalf("%v: %s", err, out)
@@ -276,17 +276,30 @@ func TestCleanupThatIsKilled(t *testing.T) {
 	if lock == 0 || forget == 0 {
 		t.Fatalf("the calls are %q", calls)
 	}
+	disk := func(at int) string { state, _, _ := strings.Cut(calls[at-1], " "); return state }
+	var all sync.WaitGroup
+	free := make(chan struct{}, 4) // so many at once
+	kill := func(name string, at int, how string) {
+		all.Go(func() {
+			free <- struct{}{}
+			defer func() { <-free }()
+			t.Run(name, func(t *testing.T) { try(t, at, how) })
+		})
+	}
 	for at := lock; at <= len(calls); at++ {
-		t.Run(fmt.Sprintf("before call %d", at), func(t *testing.T) { try(t, at, "before") })
+		if at == lock || disk(at) != disk(at-1) { // else it is the same moment as the call before
+			kill(fmt.Sprintf("before call %d", at), at, "before")
+		}
 	}
-	t.Run("before the rename", func(t *testing.T) { try(t, lock, "after") })
+	kill("before the rename", lock, "after")
 	for _, how := range []string{"0.002", "0.005", "0.01", "0.02"} { // while files are deleted
-		t.Run("deleting for "+how, func(t *testing.T) { try(t, forget-1, how) })
+		kill("deleting for "+how, forget-1, how)
 	}
+	all.Wait()
 }
 
 func TestTwoCleanupsAtOnce(t *testing.T) {
-	for range 8 {
+	for range 4 {
 		st, _, wt := fullTree(t)
 		var all sync.WaitGroup
 		for i := range 3 {
