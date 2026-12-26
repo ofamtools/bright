@@ -90,6 +90,23 @@ func TurnIsOver(turn Record, now time.Time, quiet time.Duration) bool {
 	return !UnfinishedStatus(turn.StringProp("status")) && rested
 }
 
+// backgroundCounts is how long the background work of an agent that stopped counts as its work. A
+// server that it left running never ends.
+const backgroundCounts = time.Hour
+
+// TurnWaitsForBackground reports whether the agent stopped and said that work which it started in
+// the background still runs, so that it goes on by itself. Agents that do not say so have none.
+func TurnWaitsForBackground(turn Record, now time.Time) bool {
+	if !turn.BoolProp(HookOpenProp) || turn.StringProp("status") == "failed" {
+		return false
+	}
+	stopped, _ := time.Parse(time.RFC3339Nano, turn.StringProp(StoppedAtProp))
+	if whole, _ := time.Parse(time.RFC3339Nano, turn.StringProp("wholeAt")); TurnIsWhole(turn) && whole.After(stopped) {
+		stopped = whole
+	}
+	return !stopped.IsZero() && now.Sub(stopped) < backgroundCounts
+}
+
 // AnswerFromAgent reports whether the agent itself gave the answer, whole and in Markdown.
 func AnswerFromAgent(turn Record) bool { return fromAgent(turn.StringProp("captureSource")) }
 
