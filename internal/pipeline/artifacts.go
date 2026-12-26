@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/gittrack"
 	"bright/internal/store"
 )
 
@@ -338,6 +339,7 @@ const allUntracked = "status.showUntrackedFiles=all"
 
 // CleanupWorktreeNow verifies a registered worktree is clean and merged into its baseBranch
 // (unless force=true), removes the git worktree + local branch, and marks the record removed.
+// With force, what is not committed or not merged is copied first; without a copy nothing goes.
 func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string, force bool) (string, error) {
 	if st == nil || strings.TrimSpace(worktreeID) == "" {
 		return "", fmt.Errorf("worktree id is required")
@@ -356,6 +358,7 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 		baseBranch = "main"
 	}
 	repoPath := ""
+	var kept gittrack.Kept
 	if rid := wt.StringProp("repoId"); rid != "" {
 		if repoRec, rerr := st.Get(ctx, domain.Ref{Kind: "repo", ID: rid}); rerr == nil {
 			repoPath = domain.ResolveCwd(repoRec.StringProp("path"))
@@ -379,6 +382,12 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 					}
 				}
 			}
+			if force {
+				var err error
+				if kept, err = gittrack.Keep(ctx, wtPath, branch, baseBranch, wt.ID); err != nil {
+					return "", fmt.Errorf("nothing is removed, because no copy could be made: %w", err)
+				}
+			}
 			gitDir := repoPath
 			if gitDir == "" {
 				gitDir = wtPath
@@ -389,7 +398,11 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 			}
 			args = append(args, wtPath)
 			if out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput(); err != nil {
-				return "", fmt.Errorf("git worktree remove failed: %s (%w)", strings.TrimSpace(string(out)), err)
+				err = fmt.Errorf("git worktree remove failed: %s (%w)", strings.TrimSpace(string(out)), err)
+				if kept.Ref != "" {
+					err = fmt.Errorf("%w; a copy of its unsaved work is under %s", err, kept.Ref)
+				}
+				return "", err
 			}
 			if branch != "" && repoPath != "" && branch != baseBranch {
 				flag := "-d"
@@ -401,11 +414,43 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 		}
 	}
 
-	_, _ = st.Patch(ctx, wt.Ref(), map[string]any{
-		"status":      "removed",
-		"deleteAfter": "",
-	})
-	return fmt.Sprintf("Removed worktree %s (%s)", wt.Title(), wtPath), nil
+	props := map[string]any{"status": "removed", "deleteAfter": ""}
+	if kept.Ref != "" {
+		props["keptCopy"] = strings.Join(kept.Restore, "\n")
+	}
+	_, _ = st.Patch(ctx, wt.Ref(), props)
+	return fmt.Sprintf("Removed worktree %s (%s)%s", wt.Title(), wtPath, keptText(kept)), nil
+}
+
+// keptText says what was kept of a removed worktree, and how to get it back.
+func keptText(kept gittrack.Kept) string {
+	text := ""
+	if kept.Ref != "" {
+		text = ". Kept a copy of " + UnsavedText(kept.What) + ". Get it back with: " + strings.Join(kept.Restore, " ; ")
+	}
+	if kept.What.Ignored > 0 {
+		text += fmt.Sprintf(". Not kept: %s that git ignores", plural(kept.What.Ignored, "file or folder", "files or folders"))
+	}
+	return text
+}
+
+// UnsavedText counts what a worktree has that is not committed or not merged.
+func UnsavedText(u gittrack.Unsaved) string {
+	var parts []string
+	if u.Files > 0 {
+		parts = append(parts, fmt.Sprintf("%s not committed (+%d −%d lines)", plural(u.Files, "file", "files"), u.Added, u.Removed))
+	}
+	if u.Commits > 0 {
+		parts = append(parts, plural(u.Commits, "commit", "commits")+" not merged")
+	}
+	return strings.Join(parts, " and ")
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 // ScheduleWorktreeCleanup marks a worktree `cleanup_scheduled` with a grace delay so the

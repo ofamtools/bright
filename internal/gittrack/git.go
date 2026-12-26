@@ -1,6 +1,7 @@
 // Package gittrack keeps repo and worktree records in step with git. Trace hears about git
 // commands, Tracker decides when to look, and Reconciler turns what git says into records.
-// Nothing here deletes a folder, a branch or a record.
+// Keep copies unsaved work before others remove it. Nothing here deletes a folder, a branch or a
+// record.
 package gittrack
 
 import (

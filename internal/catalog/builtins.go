@@ -1031,7 +1031,7 @@ func BuiltinActions() []ActionSpec {
 			When: "focusedKind==worktree && page!=worktrees && page!=repos",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "worktree", Required: true},
-				{Name: "force", Type: "bool", Default: false, Description: "Override clean/merged safety checks"},
+				{Name: "force", Type: "bool", Default: false, Description: "Remove it with unsaved files or an unmerged branch. A copy of them is made first, under refs/bright/kept in the repo; without a copy nothing is removed. Ignored files are not kept"},
 			},
 		},
 
