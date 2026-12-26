@@ -1,5 +1,34 @@
 [
 {
+  "version": "v0.3.122",
+  "date": "2026-12-26",
+  "summary": "Archive merged [[Lane]] trees (`A` on Pipelines) & distinct `done` vs `merged` lifecycle",
+  "changes": [
+    {
+      "text": "Pipelines Lanes now shows a `merged ready (A)` badge and `lane.archive_finished` (`A`) archives every tree whose root and sublanes are all `merged` into `main`",
+      "where": "Pipelines ({page:pipelines}) with focus on Lanes",
+      "open": "pipelines",
+      "steps": [
+        {"key": "A", "does": "opens confirm previewing exact merged trees and lane counts"},
+        {"key": "enter", "does": "archives all fully-merged trees bottom-up in one batch"},
+        {"key": "u", "does": "restores the entire archived batch in one press"}
+      ],
+      "expect": "Only fully-merged trees archive; `done`-only or partially merged trees stay untouched, and parents never inherit `merged` from partial sublanes.",
+      "feature": "Lane Tree Archive"
+    },
+    {
+      "text": "[[Lane]] lifecycle now treats `done` (work finished on branch) and `merged` (in `main`) as distinct stages across Pipelines, Tasks, Coordination, and Git tracking",
+      "where": "Pipelines ({page:pipelines}) and `e` lane status picker",
+      "open": "pipelines",
+      "steps": [
+        {"key": "e", "does": "opens the lane form showing canonical `done` → `merged` order"}
+      ],
+      "expect": "Running/attention sublanes bubble their parent tree to the top (`EffectiveRank`), and unmerged `done` trees sort above already-`merged` trees.",
+      "feature": "Lane Lifecycle"
+    }
+  ]
+},
+{
   "version": "v0.3.121",
   "date": "2026-12-26",
   "summary": "About shows what an update brings",
