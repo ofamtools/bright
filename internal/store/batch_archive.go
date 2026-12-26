@@ -31,6 +31,7 @@ func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.R
 	// (SQLite uses a single connection; calling db.QueryRow while tx is open deadlocks).
 	seen := make(map[domain.Ref]bool, len(refs))
 	var befores []domain.Record
+	rules := map[string]historyRule{}
 	for _, ref := range refs {
 		if ref.IsZero() || seen[ref] {
 			continue
@@ -45,6 +46,9 @@ func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.R
 			continue
 		}
 		befores = append(befores, before)
+		if _, known := rules[before.Kind]; !known {
+			rules[before.Kind] = s.historyRuleLocked(ctx, before.Kind)
+		}
 	}
 	if len(befores) == 0 {
 		s.mu.Unlock()
@@ -82,11 +86,11 @@ func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.R
 			s.mu.Unlock()
 			return nil, err
 		}
-		ev, err := s.appendEventTx(ctx, tx, "record.updated", after.Ref(), map[string]any{
-			"before":  before,
-			"after":   after,
-			"batchId": batchID,
-		})
+		entry := rules[after.Kind].entry(before, after, []string{"archived", "archivedAt"})
+		if entry != nil {
+			entry["batchId"] = batchID
+		}
+		ev, err := s.logUpdateTx(ctx, tx, before, after, entry)
 		if err != nil {
 			_ = tx.Rollback()
 			s.mu.Unlock()
@@ -123,7 +127,7 @@ func (s *Store) undoBatchRecordUpdates(ctx context.Context, batchID string, even
 		if bid, _ := ev.Payload["batchId"].(string); bid != batchID {
 			continue
 		}
-		before, ok := decodeEventRecord(ev.Payload["before"])
+		before, ok := s.takenBack(ctx, ev)
 		if !ok {
 			continue
 		}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/store"
 )
 
 // draftAway is how long the user has to be out of the app before a draft of theirs is moved
@@ -42,7 +43,7 @@ func (c *Courier) makeRoom(ctx context.Context, paneID string) bool {
 		return false
 	}
 	ref := domain.Ref{Kind: "pane", ID: paneID}
-	if _, err := c.store.Patch(ctx, ref, map[string]any{domain.SavedDraft: draft}); err != nil {
+	if _, err := c.store.Patch(store.Automatic(ctx), ref, map[string]any{domain.SavedDraft: draft}); err != nil {
 		return false
 	}
 	c.drafts[paneID] = draft
@@ -69,7 +70,7 @@ func (c *Courier) putDraftsBack(ctx context.Context, needed map[string]bool, now
 }
 
 func (c *Courier) forgetDraft(ctx context.Context, paneID string) {
-	if _, err := c.store.Patch(ctx, domain.Ref{Kind: "pane", ID: paneID}, map[string]any{domain.SavedDraft: nil}); err == nil {
+	if _, err := c.store.Patch(store.Automatic(ctx), domain.Ref{Kind: "pane", ID: paneID}, map[string]any{domain.SavedDraft: nil}); err == nil {
 		delete(c.drafts, paneID)
 	}
 }

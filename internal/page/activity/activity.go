@@ -5,6 +5,7 @@ package activity
 
 import (
 	"slices"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -18,7 +19,11 @@ type Page struct {
 	category     category
 	search       *searchbox.Box
 	lastW, lastH int
+	wake         time.Time
 }
+
+// WakeAt asks for a redraw while the duration of a running pipeline is on the screen.
+func (p *Page) WakeAt() time.Time { return p.wake }
 
 // Spec registers the Activity page and its non-clashing page-local keybindings.
 func Spec() page.Spec {

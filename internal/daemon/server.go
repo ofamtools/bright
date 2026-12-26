@@ -747,12 +747,20 @@ func (s *Server) flushPanesToStore() {
 	}
 }
 
+// activeEvery is how often steady output moves the "last changed" time of a pane. Open windows
+// have the exact time of the last output from the daemon.
+const activeEvery = 5 * time.Second
+
 func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	if s.stopping.Load() {
 		return
 	}
 	ctx := context.Background()
 	paneRec, _ := s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
+	if time.Since(paneRec.UpdatedAt) >= activeEvery {
+		// Only output: nothing in the record changes, but it shows when the pane last did something.
+		_, _ = s.store.SetProperty(ctx, paneRec.Ref(), "updatedAt", time.Now().UTC().Format(time.RFC3339Nano))
+	}
 	taskID := strings.TrimSpace(info.TaskID)
 	if taskID == "" {
 		taskID = strings.TrimSpace(paneRec.StringProp("taskId"))

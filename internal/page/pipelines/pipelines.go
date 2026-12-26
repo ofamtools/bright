@@ -5,6 +5,7 @@ package pipelines
 import (
 	"cmp"
 	"slices"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -20,7 +21,11 @@ type Page struct {
 	expanded                    map[string]bool
 	laneRows, runRows, stepRows list.List
 	lastW, lastH                int
+	wake                        time.Time
 }
+
+// WakeAt asks for a redraw while the duration of a running step is on the screen.
+func (p *Page) WakeAt() time.Time { return p.wake }
 
 // Spec registers the page.
 func Spec() page.Spec {

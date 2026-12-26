@@ -185,6 +185,7 @@ type Step struct {
 type RunInfo struct {
 	Task, Header string
 	Results      []StepResult
+	Ticking      bool // a step is running, so its duration changes with time
 }
 
 type StepResult struct {

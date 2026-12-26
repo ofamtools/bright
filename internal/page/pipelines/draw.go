@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -162,11 +163,15 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 	runLabel, runColor := "No runs yet — press r to run · tab to edit steps visually", pal.Cyan
 	var results []page.StepResult
+	p.wake = time.Time{}
 	if len(runs) > 0 && lay.runRows > 0 {
 		p.drawRunsAt(c, r.Y+lay.runsY, lay.runRows, runs, steps, s)
 		run := runs[at(p.run, len(runs))]
 		info := s.Run(run)
 		runLabel, runColor, results = info.Header, pal.SemanticColor(run.StringProp("status")), info.Results
+		if info.Ticking {
+			p.wake = s.Now().Add(time.Second)
+		}
 		if branch := strings.TrimSpace(run.StringProp("branch")); branch != "" {
 			runLabel += " · ⎇ " + branch
 		}

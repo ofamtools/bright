@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"strings"
+	"time"
 
 	"bright/internal/page"
 	"bright/internal/render"
@@ -41,6 +42,7 @@ func splitLayout(r render.Rect) (listRect, previewRect render.Rect, hasPreview b
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	p.wake = time.Time{}
 	r, pal := c.Area, c.Palette
 	if !fits(r.W, r.H) {
 		return
@@ -78,6 +80,12 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	cur := view.At(len(tl.entries))
 	start := view.Top()
 	rendered := p.drawRows(c, listRect, tl.entries, cur, start, s)
+	for _, e := range tl.entries[start : start+rendered] {
+		if e.rec.Kind == "run" && s.Run(e.rec).Ticking {
+			p.wake = s.Now().Add(time.Second)
+			break
+		}
+	}
 	c.Screen.DrawScrollBadge(padX+contentW, r.Y+1, start, rendered, len(tl.entries), pal, pal.Bg)
 
 	if hasPreview {

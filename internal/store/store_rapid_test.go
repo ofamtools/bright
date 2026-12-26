@@ -91,7 +91,9 @@ func (m *storeMachine) PatchTitle(t *rapid.T) {
 	ref := rapid.SampledFrom(refs).Draw(t, "ref")
 	newTitle := rapid.StringMatching(`[a-zA-Z0-9 _-]{1,20}`).Draw(t, "newTitle")
 
-	m.history = append(m.history, m.snapshot())
+	if newTitle != m.recs[ref].title { // the same title again is no change, so nothing to undo
+		m.history = append(m.history, m.snapshot())
+	}
 	if _, err := m.st.Patch(m.ctx, ref, map[string]any{"title": newTitle}); err != nil {
 		t.Fatalf("Patch(%s): %v", ref, err)
 	}

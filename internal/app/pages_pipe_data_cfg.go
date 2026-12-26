@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -93,8 +94,10 @@ func (a *App) runInfo(run domain.Record) page.RunInfo {
 	tasks := a.ui.cache.tasks
 	task, _ := runTaskLabel(run, tasks)
 	info := page.RunInfo{Task: task, Header: formatSelectedRunHeader(run, tasks)}
+	now := time.Now()
 	for _, l := range pipeline.ParseStepLogs(run) {
-		info.Results = append(info.Results, page.StepResult{Status: l.Status, Output: l.Output, DurationMs: l.DurationMs})
+		info.Ticking = info.Ticking || !l.StartedAt.IsZero() && l.EndedAt.IsZero()
+		info.Results = append(info.Results, page.StepResult{Status: l.Status, Output: l.Output, DurationMs: l.Took(now).Milliseconds()})
 	}
 	return info
 }

@@ -39,6 +39,7 @@ func (s *Store) readLocked(ctx context.Context, ref domain.Ref) (rec domain.Reco
 
 // Patch merges updated properties into an existing record.
 // Even core metadata ("id", "kind", "createdAt", "updatedAt") is editable through this same path.
+// A patch that changes nothing writes nothing, and leaves updatedAt as it is.
 func (s *Store) Patch(ctx context.Context, ref domain.Ref, patch map[string]any) (domain.Record, error) {
 	return s.PatchIf(ctx, ref, patch, nil)
 }
@@ -73,7 +74,7 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 	newID := before.ID
 	now := time.Now().UTC()
 	after.UpdatedAt = now
-	after.Epoch = s.epoch.Add(1)
+	dated := false
 
 	for k, v := range patch {
 		switch k {
@@ -94,7 +95,7 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		case "updatedAt":
 			if str, ok := v.(string); ok {
 				if parsed, err := time.Parse(time.RFC3339, str); err == nil {
-					after.UpdatedAt = parsed.UTC()
+					after.UpdatedAt, dated = parsed.UTC(), true
 				}
 			}
 		default:
@@ -125,15 +126,25 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		return domain.Record{}, err
 	}
 
+	changed, err := changedProps(stored, string(raw))
+	if err != nil {
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
+	if len(changed) == 0 && after.Ref() == before.Ref() && after.CreatedAt.Equal(before.CreatedAt) &&
+		(!dated || after.UpdatedAt.Equal(before.UpdatedAt)) {
+		s.mu.Unlock()
+		return before, nil // nothing changed, so there is nothing to write
+	}
+	after.Epoch = s.epoch.Add(1)
+
 	db, err := s.openDBLocked()
 	if err != nil {
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
-	var schema domain.NounSchema
-	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: after.Kind}); err == nil {
-		schema = nRec.NounSchema()
-	}
+	rule := s.historyRuleLocked(ctx, after.Kind)
+	entry := rule.entry(before, after, changed)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -158,17 +169,14 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		}
 	}
 	if err == nil {
-		err = syncRefRelationsTx(ctx, tx, after, schema, now)
+		err = syncRefRelationsTx(ctx, tx, after, rule.noun(), now)
 	}
 	if err != nil {
 		_ = tx.Rollback()
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
-	ev, err := s.appendEventTx(ctx, tx, "record.updated", after.Ref(), map[string]any{
-		"before": before,
-		"after":  after,
-	})
+	ev, err := s.logUpdateTx(ctx, tx, before, after, entry)
 	if err != nil {
 		_ = tx.Rollback()
 		s.mu.Unlock()

@@ -630,3 +630,22 @@ func TestClickCategoryChipsAndTimelineRows(t *testing.T) {
 		t.Fatalf("after clicking signals tab: cat=%q at=%d, want signals/0", f.Extra["category"], f.Cursor.At)
 	}
 }
+
+func TestARunningStepKeepsItsDurationMoving(t *testing.T) {
+	run := domain.Record{Kind: "run", ID: "run-1", Props: map[string]any{"title": "Build", "status": "running"}}
+	s := fakeSnap{records: []domain.Record{run}, latest: map[string][]domain.Record{"run": {run}}, runs: map[string]page.RunInfo{"run-1": {Ticking: true}}}
+	p := Spec().New()
+	draw := func() time.Time {
+		p.Do(page.Settle{W: 120, H: 20}, s)
+		scr, pal := render.NewScreen(120, 20), render.DefaultPalette()
+		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 120, H: 20}, Palette: pal, Live: true}, s)
+		return p.(page.Waker).WakeAt()
+	}
+	if at := draw(); !at.Equal(s.Now().Add(time.Second)) {
+		t.Errorf("next redraw at %v", at)
+	}
+	s.runs["run-1"] = page.RunInfo{}
+	if at := draw(); !at.IsZero() {
+		t.Errorf("a finished run still redraws, at %v", at)
+	}
+}

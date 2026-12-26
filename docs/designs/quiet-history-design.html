@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quiet history</title>
+<style>
+  body { background:#0d0f17; color:#d7dae5; font:14px/1.5 -apple-system, "Segoe UI", sans-serif; max-width:980px; margin:2rem auto; padding:0 1rem; }
+  h1 { font-size:1.5rem; margin-bottom:.2rem; }
+  h2 { font-size:1.05rem; margin-top:2rem; color:#7dd3fc; border-bottom:1px solid #262a3a; padding-bottom:.25rem; }
+  code, pre { font-family: "SF Mono", Menlo, monospace; font-size:12.5px; }
+  code { color:#f0abfc; }
+  pre { background:#12141f; border:1px solid #262a3a; border-radius:6px; padding:.8rem; overflow-x:auto; line-height:1.35; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:.3rem .6rem; border-bottom:1px solid #262a3a; vertical-align:top; }
+  th { color:#9aa0b8; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; border-radius:3px; padding:0 .4em; margin-left:.3em; }
+  .new { background:#064e3b; color:#6ee7b7; } .same { background:#1e293b; color:#94a3b8; } .diff { background:#7c2d12; color:#fdba74; }
+  .idx a { color:#93c5fd; text-decoration:none; margin-right:1rem; }
+</style>
+</head>
+<body>
+<h1>Quiet history</h1>
+<p>The history (<code>events</code>) gets a row only when something changed that is worth keeping. What only says how a thing is now changes the record and leaves no row.</p>
+<p class="idx"><a href="#save">A save</a><a href="#props">Properties</a><a href="#hear">Other processes</a><a href="#undo">Undo</a><a href="#runs">Runs</a><a href="#panes">Panes</a><a href="#size">Measured</a><a href="#old">Older windows</a><a href="#code">Code</a></p>
+
+<h2 id="save">What a save writes</h2>
+<table>
+<tr><th>What changed</th><th>Record</th><th>History row</th><th>Signal</th></tr>
+<tr><td>nothing</td><td>untouched, <code>updatedAt</code> too</td><td>no</td><td>no</td></tr>
+<tr><td>only "latest" properties, or only <code>updatedAt</code></td><td>saved</td><td>no</td><td>yes</td></tr>
+<tr><td>any other property</td><td>saved</td><td>yes, both copies without the "latest" properties</td><td>no</td></tr>
+<tr><td>id, kind or <code>createdAt</code></td><td>saved</td><td>yes, whole</td><td>no</td></tr>
+</table>
+<p>Values are compared as JSON: the order of keys does not matter, a null counts as absent, and numbers keep all their digits. Relating what is already related with the same data writes nothing either. Rows for created, deleted, unlinked and undone stay as they were.</p>
+
+<h2 id="props">Which properties: the noun says it</h2>
+<pre>{ "name": "runStatus", "type": "enum", "history": "latest" }     no "history": every change is kept</pre>
+<table>
+<tr><th>Noun</th><th>Marked at first</th></tr>
+<tr><td>pane</td><td><code>runStatus lastOutput lastHookAt captureSource summary touchedFiles</code> (the turn keeps its own summary and files)</td></tr>
+<tr><td>turn</td><td><code>status textState hookAt hookEvent hookOpen</code></td></tr>
+<tr><td>run</td><td><code>status currentStep summary stepLogs</code></td></tr>
+<tr><td>pipeline</td><td><code>status lastRunId</code></td></tr>
+<tr><td>pomodoro</td><td><code>remainingSec</code></td></tr>
+</table>
+<ul>
+  <li>The marks are put into the nouns once (<code>seed:history-latest-only-v1</code>). After that they are yours: a mark that you take out stays out, and any noun can get one.</li>
+  <li><code>history.keep_all</code> (off) keeps these changes too, for debugging. An unchanged save still writes nothing.</li>
+</ul>
+
+<h2 id="hear">How another process hears of it</h2>
+<pre>record_signals(seq AUTOINCREMENT, ref_kind, ref_id, UNIQUE(ref_kind, ref_id))</pre>
+<p>A change without a history row replaces the one row of its record, which gets a new, higher <code>seq</code>. The table has one row for each record at most. <code>CheckOutside</code> reads what is new in both tables; it runs when the daemon pushes "store", and every half second.</p>
+
+<h2 id="undo">Undo</h2>
+<ul>
+  <li>Undo puts back only the properties that the change changed. The rest stays as it is now, so undoing a pane's title does not set it back to "running".</li>
+  <li>It steps over rows in which only "latest" properties differ. The rules for panes and pomodoros in <code>isBackgroundNoiseEvent</code> are gone: <code>u</code> now also takes back a star, a tag or a project of a pane.</li>
+  <li>Still a list of kinds: <code>draft</code>, <code>step_signal</code>, <code>message</code>. Undo skips these also when they are created, which no property can say. <code>setByProps</code> stays: it says who set a value, not what is kept.</li>
+</ul>
+
+<h2 id="runs">Runs</h2>
+<p>A step stores <code>startedAt</code> and <code>endedAt</code>. <code>StepResult.Took(now)</code> works out the duration, also from <code>durationMs</code> in older runs. The summary has no running clock any more. A new status is saved at once, changed output every 3 seconds at most. The Pipelines and Activity pages redraw once a second while a running step is on the screen.</p>
+
+<h2 id="panes">When a pane last did something</h2>
+<p>Steady output changes no property. The daemon moves <code>updatedAt</code> every 5 seconds then. Open windows use the exact time that the daemon sends them.</p>
+
+<h2 id="size">Measured, for one minute on a temporary database</h2>
+<table>
+<tr><th>What</th><th>Rows before</th><th>Rows now</th><th>KB before</th><th>KB now</th></tr>
+<tr><td>pane with constant output</td><td>150</td><td>0</td><td>86</td><td>0</td></tr>
+<tr><td>waiting pipeline step</td><td>36</td><td>0</td><td>677</td><td>0</td></tr>
+<tr><td>agent that answers twice</td><td>221</td><td>11</td><td>169</td><td>8</td></tr>
+</table>
+<p>A second process sees a pane's change as fast as before: about 1 ms after the daemon's push, and 0.2 s (0.5 s at most) with the timer alone. The write-ahead file is cut back to 16 MB (<code>journal_size_limit</code>).</p>
+
+<h2 id="old">An older window with a newer daemon</h2>
+<p>It goes on working. It does not know <code>record_signals</code>, so saved run progress and saved pane state show late: with the next change that has a history row. Live panes are not affected, because the daemon sends their status and output itself. Restart the window (<code>g U</code>) to get the rest.</p>
+
+<h2 id="code">Code</h2>
+<table>
+<tr><th>File</th><th>Holds</th></tr>
+<tr><td><code>internal/store/ledger.go</code></td><td><code>changedProps</code>, <code>historyRule</code>, <code>logUpdateTx</code>, the setting and the first marks</td></tr>
+<tr><td><code>internal/store/patch.go</code></td><td>the gate in <code>tryPatch</code></td></tr>
+<tr><td><code>internal/store/undo.go</code></td><td>Undo, moved out of <code>store.go</code>; <code>takenBack</code></td></tr>
+<tr><td><code>internal/store/outside_writes.go</code></td><td><code>CheckOutside</code> with a place in each of the two tables</td></tr>
+<tr><td><code>internal/pipeline/engine.go</code></td><td><code>StepResult.Took</code>, <code>outputEvery</code></td></tr>
+</table>
+</body>
+</html>

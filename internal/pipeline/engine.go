@@ -40,16 +40,29 @@ type StepSpec struct {
 
 // StepResult captures the outcome of a single executed step.
 type StepResult struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	Kind       string   `json:"kind"`
-	Status     string   `json:"status"` // pending, running, needs_input, passed, failed, cancelled
-	Output     string   `json:"output"`
-	PaneID     string   `json:"paneId,omitempty"`
-	Token      string   `json:"token,omitempty"`
-	DurationMs int64    `json:"durationMs"`
-	Attempts   int      `json:"attempts,omitempty"`
-	AttemptLog []string `json:"attemptLog,omitempty"`
+	ID         string    `json:"id"`
+	Name       string    `json:"name"`
+	Kind       string    `json:"kind"`
+	Status     string    `json:"status"` // pending, running, needs_input, passed, failed, cancelled
+	Output     string    `json:"output"`
+	PaneID     string    `json:"paneId,omitempty"`
+	Token      string    `json:"token,omitempty"`
+	StartedAt  time.Time `json:"startedAt,omitzero"` // of the last attempt
+	EndedAt    time.Time `json:"endedAt,omitzero"`
+	DurationMs int64     `json:"durationMs,omitempty"` // only in runs from before StartedAt was stored
+	Attempts   int       `json:"attempts,omitempty"`
+	AttemptLog []string  `json:"attemptLog,omitempty"`
+}
+
+// Took is how long the step ran, or has been running at now.
+func (r StepResult) Took(now time.Time) time.Duration {
+	if r.StartedAt.IsZero() {
+		return time.Duration(r.DurationMs) * time.Millisecond
+	}
+	if !r.EndedAt.IsZero() {
+		now = r.EndedAt
+	}
+	return max(0, now.Sub(r.StartedAt))
 }
 
 // StepSignalID returns the deterministic store record ID for a run+step completion signal.
@@ -255,7 +268,6 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	prevOutputPath := ""
 	finalStatus := "passed"
 	finalSummary := fmt.Sprintf("Completed all %d steps.", len(steps))
-	var stepStarted time.Time
 
 	guard, preflightErr := newContractGuard(ctx, e.store, pipeRec, runRec, cwd, gitRunner)
 	seqScope := Scope{
@@ -290,7 +302,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 					manifest.Steps[i].Status = "running"
 					manifestPath = WriteManifest(artifactsDir, manifest)
 
-					stepStarted = time.Now()
+					logs[i].StartedAt, logs[i].EndedAt = time.Now().UTC(), time.Time{}
 					logs[i].Status = "running"
 					logs[i].Attempts++
 					e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
@@ -317,7 +329,6 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						if token != "" {
 							logs[i].Token = token
 						}
-						logs[i].DurationMs = time.Since(stepStarted).Milliseconds()
 						if output != "" {
 							logs[i].Output = truncate(output, 2000)
 						}
@@ -345,7 +356,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 				},
 				AfterStep: func(_ context.Context, localIdx int, step StepSpec, outcome StepOutcome, stepErr error) {
 					i := startIdx + localIdx
-					logs[i].DurationMs = outcome.DurationMs
+					logs[i].EndedAt = time.Now().UTC()
 					logs[i].Output = truncate(outcome.Output, 2000)
 
 					outFile := WriteStepOutput(artifactsDir, i, step.ID, step.Name, outcome.Output)
@@ -708,15 +719,17 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 	}
 }
 
+// outputEvery is how often the output of a waiting step is saved while it changes.
+const outputEvery = 3 * time.Second
+
 // waitForAgentStep blocks serially until the spawned agent reports completion via
 // MCP/CLI `pipeline.complete_step` (persisted as a verified `step_signal` record in
 // SQLite WAL using BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, BRIGHT_STEP_TOKEN),
 // exits cleanly, is manually advanced (`a`), or the pipeline run is cancelled (`x`).
 func (e *Engine) waitForAgentStep(ctx context.Context, runID, stepID, paneID, stepToken, harness string, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (string, error) {
-	started := time.Now()
 	ticker := time.NewTicker(300 * time.Millisecond)
 	defer ticker.Stop()
-	lastReport := time.Time{}
+	lastReport, lastSummary := time.Time{}, ""
 	var idleSince time.Time
 	sawWorking := false
 	signalRef := domain.Ref{Kind: "step_signal", ID: StepSignalID(runID, stepID)}
@@ -821,9 +834,8 @@ func (e *Engine) waitForAgentStep(ctx context.Context, runID, stepID, paneID, st
 				idleSince = time.Now()
 			}
 
-			if onProgress != nil && time.Since(lastReport) >= 1500*time.Millisecond {
-				lastReport = time.Now()
-				summary := fmt.Sprintf("Running %s in %s (%s) — awaiting pipeline.complete_step (v pane · a advance · x cancel)", harness, paneID, time.Since(started).Truncate(time.Second))
+			if onProgress != nil {
+				summary := fmt.Sprintf("Running %s in %s — awaiting pipeline.complete_step (v pane · a advance · x cancel)", harness, paneID)
 				stepSt := "running"
 				if info.Status == "needs_input" {
 					stepSt = "needs_input"
@@ -832,6 +844,11 @@ func (e *Engine) waitForAgentStep(ctx context.Context, runID, stepID, paneID, st
 					stepSt = "needs_input"
 					summary = fmt.Sprintf("%s (%s) is idle — press a to advance or v to inspect", harness, paneID)
 				}
+				// Each summary goes with one status, so a new status is reported at once.
+				if summary == lastSummary && time.Since(lastReport) < outputEvery {
+					continue
+				}
+				lastReport, lastSummary = time.Now(), summary
 				outText := tail
 				if outText == "" {
 					outText = fmt.Sprintf("Running %s in %s...", harness, paneID)
