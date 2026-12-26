@@ -208,7 +208,7 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = time.Second // a child that keeps the output open must not hang us
 
-	onPlan := paidByPlan(harness, resolvedBin, cmd.Dir, cmd.Env)
+	onPlan := paidByPlan(runCtx, harness, resolvedBin, cmd.Dir, cmd.Env)
 	start := time.Now()
 	runErr := cmd.Run()
 	resp := AgentSummaryResponse{

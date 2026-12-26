@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os/exec"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -17,8 +16,12 @@ const (
 // planAnswers keeps what the Claude program said about who pays, by program and folder. A
 // folder can have an API key in its settings.
 type planAnswers struct {
-	mu    sync.Mutex
+	turn  chan struct{} // one question at a time; a stopped call does not wait for its turn
 	known map[string]planAnswer
+}
+
+func newPlanAnswers() *planAnswers {
+	return &planAnswers{turn: make(chan struct{}, 1), known: map[string]planAnswer{}}
 }
 
 type planAnswer struct {
@@ -26,31 +29,38 @@ type planAnswer struct {
 	until  time.Time
 }
 
-var plans = &planAnswers{known: map[string]planAnswer{}}
+var plans = newPlanAnswers()
 
 // paidByPlan asks the Claude program, beside the call, whether a subscription pays. The returned
-// function waits for the answer. Without a clear yes it is false.
-func paidByPlan(harness, binary, dir string, env []string) func() bool {
+// function waits for the answer. Without a clear yes it is false. The question ends with the call.
+func paidByPlan(ctx context.Context, harness, binary, dir string, env []string) func() bool {
 	if harness != "claude" {
 		return func() bool { return false }
 	}
 	answer := make(chan bool, 1)
-	go func() { answer <- plans.ask(binary, dir, env) }()
+	go func() { answer <- plans.ask(ctx, binary, dir, env) }()
 	return func() bool { return <-answer }
 }
 
-func (p *planAnswers) ask(binary, dir string, env []string) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+func (p *planAnswers) ask(ctx context.Context, binary, dir string, env []string) bool {
+	select {
+	case p.turn <- struct{}{}:
+		defer func() { <-p.turn }()
+	case <-ctx.Done():
+		return false
+	}
 	key, now := binary+"\x00"+dir, time.Now()
 	if known, ok := p.known[key]; ok && now.Before(known.until) {
 		return known.onPlan
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), planLook)
+	look, cancel := context.WithTimeout(ctx, planLook)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, "auth", "status", "--json")
+	cmd := exec.CommandContext(look, binary, "auth", "status", "--json")
 	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, env, time.Second
 	out, err := cmd.Output()
+	if err != nil && ctx.Err() != nil {
+		return false // the call was stopped: this says nothing about the plan
+	}
 	onPlan := err == nil && planPays(out)
 	p.known[key] = planAnswer{onPlan, now.Add(planHolds)}
 	return onPlan
