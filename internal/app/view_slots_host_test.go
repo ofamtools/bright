@@ -1,0 +1,66 @@
+package app
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"bright/internal/domain"
+)
+
+// The page of a view lists its slots. Enter on one offers what it could show, a wrong text
+// is asked again with what is wrong, and a record can be tried on.
+func TestAViewsPageChangesItsSlots(t *testing.T) {
+	a, st := viewRig(t)
+	set := func(action string, args map[string]any) {
+		t.Helper()
+		if err := a.runAction(action, args); err != nil {
+			t.Fatal(err)
+		}
+		a.refreshCacheIfNeeded()
+	}
+	slot := func() any {
+		rec, _ := st.Get(context.Background(), domain.Ref{Kind: "view", ID: "task.show"})
+		return domain.FormatValue(rec.Props["layout"])
+	}
+	a.openRecordShow(domain.Ref{Kind: "view", ID: "task.show"})
+	wants(t, frame(a), []string{"SLOTS (", "heading", "title"})
+
+	set("ui.view.change_slot", map[string]any{"view": "task.show", "slot": "title"})
+	items := pickerItems(a)
+	if len(items) < 8 || items[0].ID != "value" {
+		t.Fatalf("the slot offers %+v", items)
+	}
+	press(a, "enter")
+	found := false
+	for _, it := range pickerItems(a) {
+		found = found || it.ID == "projectId.title"
+	}
+	if !found {
+		t.Fatalf("no property behind a reference in %+v", pickerItems(a))
+	}
+	for _, r := range "projectId.title" {
+		press(a, string(r))
+	}
+	press(a, "enter")
+	if got := slot().(string); !strings.Contains(got, "projectId.title") {
+		t.Fatalf("the slot was not changed: %s", got)
+	}
+
+	before := slot()
+	a.askSlotText("Text", "", "", "", func(text string) error {
+		return a.runAction("view.set", map[string]any{"view": "task.show", "slot": "title", "text": text})
+	})
+	for _, r := range "{titel}" {
+		press(a, string(r))
+	}
+	press(a, "enter")
+	wants(t, frame(a), []string{`unknown property "titel"`})
+	if slot() != before {
+		t.Fatal("a wrong text was saved")
+	}
+	press(a, "esc", "esc")
+
+	set("ui.view.try_on", map[string]any{"view": "record.show", "kind": "task", "id": "task-1"})
+	wants(t, frame(a), []string{"Ship the view record", "PROPERTIES"}, "SUBTASKS (")
+}

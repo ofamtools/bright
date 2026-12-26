@@ -17,6 +17,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	switch actionID {
 	case "ui.message.review":
 		return a.reviewMessages(domain.FormatValue(args["paneId"]))
+	case "ui.view.change_slot", "ui.view.try_on", "view.edit":
+		return a.viewAction(actionID, args)
 	case "dot.next", "dot.prev":
 		if a.dotStyle() == domain.DotStyleOff {
 			return dispatch.Result{Message: "Dots hidden · g D to change style"}, true, nil
