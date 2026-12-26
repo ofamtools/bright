@@ -1082,8 +1082,8 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pr.approve", Noun: "pr", Verb: "approve", Sends: true,
-			Title: "Approve PR", Description: "Mark pull request status as approved.",
+			ID: "pr.approve", Noun: "pr", Verb: "approve", Sends: true, AlwaysAsks: true, Single: true,
+			Title: "Approve PR", Description: "Ask the owner, then send the approval to GitHub. Others see it. Only the owner's key sends it.",
 			Tier: "atomic", Mode: "minor.pr", DefaultKey: "a", ShortLabel: "approve PR",
 			When:   "focusedKind==pr",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pr", Required: true}},

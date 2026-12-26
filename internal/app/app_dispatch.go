@@ -162,6 +162,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.whatsNewAction(actionID, args)
 	case "ui.page.system", "ui.system.measure", "system.ask":
 		return a.systemAction(actionID, args)
+	case "pr.approve.ask":
+		return dispatch.Result{}, true, a.askPullApproval(domain.FormatValue(args["id"]))
 	case "ui.page.helpers":
 		return a.openHelpers(), true, nil
 	case "ui.page.topics":

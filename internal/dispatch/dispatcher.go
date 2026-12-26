@@ -49,6 +49,7 @@ type Dispatcher struct {
 	uiHook        UIEffectHandler
 	focusProvider func() any
 	owner         func() bool
+	pullApprover  PullApprover
 	system        systemDesk
 }
 
