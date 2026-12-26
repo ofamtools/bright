@@ -208,7 +208,7 @@ func squeeze(bar topBar, used, sw int) topBar {
 	drop("whatsnew")
 	shorten(&bar.loose, shortTab)
 	drop("") // the filters and the timer
-	if over() > 0 {
+	if over() > 0 && !bar.noBrand {
 		used, bar.noBrand = used-badgesWidth(topBadge{label: brandLabel}), true
 	}
 	if over() > 0 && bar.badges[0].label == ptyModeLabel {

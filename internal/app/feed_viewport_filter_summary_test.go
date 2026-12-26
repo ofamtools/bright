@@ -587,6 +587,7 @@ func TestLiveTerminalInputAndPaneEditsUpdateFeed(t *testing.T) {
 	pipe := pipeline.NewEngine(st, tm, nil)
 	disp := dispatch.New(st, cat, tm, pipe)
 	a := New(Options{Store: st, Catalog: cat, Mux: tm, Pipeline: pipe, Dispatcher: disp})
+	tabsAtTop(t, a)
 	a.SetSize(150, 40)
 	a.ui.page = pageFeed
 	a.refreshCacheIfNeeded()

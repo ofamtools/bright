@@ -210,6 +210,11 @@ func seedLatestOnly(ctx context.Context, s *Store) error {
 	}); err != nil {
 		return err
 	}
+	if err := markLatestOnly(ctx, s, "history-setting-chosen-v1", "The History Leaves Out What a Key Chose", map[string][]map[string]any{
+		"setting": {{"name": "chosen", "type": string(domain.PropString), "description": "What you last chose with a key instead of the value, such as open>folded."}},
+	}); err != nil {
+		return err
+	}
 	return markHistory(ctx, s, domain.HistoryFinished, "history-finished-only-v1", "Old Steps of an Answer Can Go from the History", map[string][]map[string]any{
 		"turn": {{"name": "response", "type": string(domain.PropText)}},
 	})

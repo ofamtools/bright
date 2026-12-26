@@ -56,6 +56,7 @@ type App struct {
 	reads       *pageReads
 	turnTexts   *turnTexts
 	revealed    *revealState
+	chosenMode  filterChoice
 	about       *aboutState
 	mouse       *mouseState
 	copyMode    *copyModeState
@@ -67,6 +68,8 @@ type App struct {
 	system      *systemHost
 	steps       *stepsStrip
 	pageTabs    *pageTabs
+	sideTabs    *sideTabs
+	helpers     *helpersHost
 	run         *actionRun
 	calls       *windowCalls
 	localWebSrv *web.Server
@@ -128,6 +131,8 @@ func New(opts Options) *App {
 		system:      &systemHost{},
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
+		sideTabs:    &sideTabs{},
+		helpers:     &helpersHost{},
 		run:         &actionRun{},
 		calls:       &windowCalls{},
 		demo:        opts.Demo,
@@ -373,6 +378,7 @@ func (a *App) Run(ctx context.Context) error {
 		case <-frameTick.C:
 			now := time.Now()
 			moved := a.reply.Tick(now)
+			a.readHelpers(now)
 			if a.systemDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false

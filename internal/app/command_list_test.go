@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
+	"bright/internal/catalog"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 )
@@ -24,9 +26,229 @@ func TestCommandListOrder(t *testing.T) {
 		if i < 0 {
 			t.Fatalf("dot.prev is not listed:\n%s", strings.Join(rows, "\n"))
 		}
-		key, name, id := strings.Index(rows[i], "▌,"), strings.Index(rows[i], "Focus previous dot"), strings.Index(rows[i], "dot.prev")
+		key, name, id := strings.Index(rows[i], ","), strings.Index(rows[i], "Focus previous dot"), strings.Index(rows[i], "dot.prev")
 		if got := key >= 0 && key < name && name < id; got != keysFirst {
 			t.Errorf("keys first %v: %q", keysFirst, rows[i])
 		}
+	}
+}
+
+func actionIndex(items []catalog.ActionSpec, id string) int {
+	return slices.IndexFunc(items, func(sp catalog.ActionSpec) bool { return sp.ID == id })
+}
+
+func TestContextualActionsOrderNounPageGlobal(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageTasks, dotsOwner)
+	h.press(";")
+
+	items := h.a.overlayActionsList(h.a.currentFacts())
+	iNoun := actionIndex(items, "task.cycle_status")
+	iPage := actionIndex(items, "task.hub_compose")
+	iGlobal := actionIndex(items, "record.set")
+	if iNoun < 0 || iPage < 0 || iGlobal < 0 {
+		t.Fatalf("missing expected actions: task.cycle_status=%d task.hub_compose=%d record.set=%d", iNoun, iPage, iGlobal)
+	}
+	if !(iNoun < iPage && iPage < iGlobal) {
+		t.Fatalf("`;` must order this noun -> this page -> global; got noun=%d page=%d global=%d", iNoun, iPage, iGlobal)
+	}
+	for _, otherPage := range []string{"feed.expand_all", "ui.prototype.live", "view.use", "pane.switch_workspace"} {
+		if idx := actionIndex(items, otherPage); idx >= 0 {
+			t.Errorf("`;` on tasks page must not show other-page action %q (index %d)", otherPage, idx)
+		}
+	}
+	if scr := h.screen(); !strings.Contains(scr, "THIS NOUN") {
+		t.Errorf("`;` overlay must label the THIS NOUN group:\n%s", scr)
+	}
+
+	// Opt out of showing global actions in `;`.
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.actions_show_global"}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	noGlobal := h.a.overlayActionsList(h.a.currentFacts())
+	if actionIndex(noGlobal, "task.cycle_status") < 0 || actionIndex(noGlobal, "task.hub_compose") < 0 {
+		t.Fatalf("with ui.actions_show_global=false, this noun and this page actions must remain")
+	}
+	if idx := actionIndex(noGlobal, "record.set"); idx >= 0 {
+		t.Errorf("with ui.actions_show_global=false, global action record.set must be omitted (got %d)", idx)
+	}
+
+	// Opt out of scope grouping in `;`: restores plain catalog order and drops scope labels.
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.actions_group_by_scope"}, "value", false); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	if scr := h.screen(); strings.Contains(scr, "THIS NOUN") {
+		t.Errorf("with ui.actions_group_by_scope=false, scope gutter must be hidden:\n%s", scr)
+	}
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.actions_group_by_scope"}, "value", true); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+
+	// Re-enable global and test focused dot: dot noun -> this page -> global.
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "setting", ID: "ui.actions_show_global"}, "value", true); err != nil {
+		t.Fatal(err)
+	}
+	h.a.reloadCache()
+	h.press("esc", "esc")
+	h.focusDot(dotsPR)
+	h.press(";")
+	dotItems := h.a.overlayActionsList(h.a.currentFacts())
+	iDotNoun := actionIndex(dotItems, "pr.approve")
+	iDotPage := actionIndex(dotItems, "task.hub_compose")
+	iDotGlobal := actionIndex(dotItems, "record.set")
+	if !(iDotNoun >= 0 && iDotNoun < iDotPage && iDotPage < iDotGlobal) {
+		t.Fatalf("`;` on focused PR dot must order pr noun -> tasks page -> global; got pr=%d page=%d global=%d", iDotNoun, iDotPage, iDotGlobal)
+	}
+}
+
+func TestContextualActionsOrderFocusedNounBeforeParentsThenPageThenGlobal(t *testing.T) {
+	a, _, _ := newReplyRig(t, 140, 42)
+	showAt(t, a, pageFeed, "turn-7")
+	press(a, ";")
+
+	items := a.overlayActionsList(a.currentFacts())
+	iTurn := actionIndex(items, "turn.reply")
+	iPane := actionIndex(items, "pane.send")
+	iTask := actionIndex(items, "task.cycle_status")
+	iPage := actionIndex(items, "feed.expand_all")
+	iGlobal := actionIndex(items, "record.set")
+	if !(iTurn >= 0 && iTurn < iPane && iPane < iTask && iTask < iPage && iPage < iGlobal) {
+		t.Fatalf("`;` on a turn must order turn -> parent pane -> grandparent task -> feed page -> global; got turn=%d pane=%d task=%d page=%d global=%d",
+			iTurn, iPane, iTask, iPage, iGlobal)
+	}
+	if idx := actionIndex(items, "task.hub_compose"); idx >= 0 {
+		t.Errorf("`;` on feed page must not offer tasks-page action task.hub_compose (index %d)", idx)
+	}
+}
+
+func TestLiveBindingOverridesFlowThroughAllSurfaces(t *testing.T) {
+	h := newDotsUI(t)
+	ctx := context.Background()
+
+	// 1. Rebind task.cycle_status from "s" -> "g z".
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.task.cycle_status"}, "key", "g z"); err != nil {
+		t.Fatal(err)
+	}
+	// 2. Disable record.toggle_star completely.
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.record.toggle_star"}, "enabled", false); err != nil {
+		t.Fatal(err)
+	}
+	// 3. Add a custom binding for previously unbound task.complete.
+	mustCreate(t, h.st, "binding", "bind.custom.complete_task", map[string]any{
+		"key":     "g !",
+		"mode":    "minor.task",
+		"action":  "task.complete",
+		"label":   "complete now",
+		"when":    "focusedKind==task",
+		"enabled": true,
+	})
+	h.a.reloadCache()
+	h.on(pageTasks, dotsOwner)
+
+	// Verify `;` shows live rebound key, omits disabled key, and displays custom key.
+	h.press(";")
+	entries := h.a.overlayActionItems(h.a.currentFacts())
+	findEntry := func(list []overlayActionItem, id string) (overlayActionItem, bool) {
+		for _, e := range list {
+			if e.spec.ID == id {
+				return e, true
+			}
+		}
+		return overlayActionItem{}, false
+	}
+	if e, ok := findEntry(entries, "task.cycle_status"); !ok || e.key != "g z" {
+		t.Fatalf("`;` must show live rebound key 'g z' for task.cycle_status, got %+v (ok=%v)", e, ok)
+	}
+	if e, ok := findEntry(entries, "record.toggle_star"); !ok || e.key != "" {
+		t.Fatalf("`;` must show empty key for disabled record.toggle_star, got %+v (ok=%v)", e, ok)
+	}
+	if e, ok := findEntry(entries, "task.complete"); !ok || e.key != "g !" {
+		t.Fatalf("`;` must show custom binding key 'g !' for task.complete, got %+v (ok=%v)", e, ok)
+	}
+	// Searching by the rebound key matches task.cycle_status.
+	h.text("g z")
+	if !h.offers("task.cycle_status") {
+		t.Fatalf("searching `;` by rebound key 'g z' must match task.cycle_status")
+	}
+	h.press("esc", "esc")
+
+	// Verify `:` Command Palette uses ContextChain (this noun -> this page -> global -> other)
+	// AND shows live configured keys while preserving 100% catalog parity.
+	h.press(":")
+	palEntries := h.a.overlayActionItems(h.a.currentFacts())
+	palSpecs := h.a.overlayActionsList(h.a.currentFacts())
+	iNoun := actionIndex(palSpecs, "task.cycle_status")
+	iPage := actionIndex(palSpecs, "task.hub_compose")
+	iGlobal := actionIndex(palSpecs, "record.set")
+	iOther := actionIndex(palSpecs, "pr.approve")
+	if !(iNoun >= 0 && iNoun < iPage && iPage < iGlobal && iGlobal < iOther) {
+		t.Fatalf("`:` palette must order this noun -> this page -> global -> other; got noun=%d page=%d global=%d other=%d",
+			iNoun, iPage, iGlobal, iOther)
+	}
+	if e, ok := findEntry(palEntries, "task.cycle_status"); !ok || e.key != "g z" {
+		t.Fatalf("`:` palette must show live rebound key 'g z', got %+v", e)
+	}
+	if e, ok := findEntry(palEntries, "record.toggle_star"); !ok || e.key != "" {
+		t.Fatalf("`:` palette must show empty key for disabled record.toggle_star, got %+v", e)
+	}
+	if scr := h.screen(); !strings.Contains(scr, "THIS NOUN") || !strings.Contains(scr, "g z") {
+		t.Errorf("`:` palette screen must render THIS NOUN gutter and live key 'g z':\n%s", scr)
+	}
+	h.press("esc", "esc")
+
+	// Verify `?` Help uses ContextChain (THIS NOUN -> THIS PAGE -> GLOBAL -> OTHER),
+	// includes page-local keys under THIS PAGE, and shows live keys.
+	h.press("?")
+	help := h.a.helpEntries(h.a.currentFacts())
+	lastScope := keymap.ScopeNoun
+	seenNoun, seenPage, seenGlobal, seenRebound := false, false, false, false
+	for _, e := range help {
+		if e.scope < lastScope {
+			t.Fatalf("`?` help broke ContextChain order at %s (%s): scope %d after %d", e.binding.Action, e.binding.Key, e.scope, lastScope)
+		}
+		lastScope = e.scope
+		if e.scope == keymap.ScopeNoun {
+			seenNoun = true
+		}
+		if e.scope == keymap.ScopePage {
+			seenPage = true
+		}
+		if e.scope == keymap.ScopeGlobal {
+			seenGlobal = true
+		}
+		if e.binding.Action == "task.cycle_status" && e.binding.Key == "g z" {
+			seenRebound = true
+		}
+		if e.binding.Action == "record.toggle_star" {
+			t.Fatalf("`?` help must not list disabled binding record.toggle_star")
+		}
+	}
+	if !seenNoun || !seenPage || !seenGlobal || !seenRebound {
+		t.Fatalf("`?` help missing expected entries: noun=%v page=%v global=%v rebound=%v", seenNoun, seenPage, seenGlobal, seenRebound)
+	}
+	if scr := h.screen(); !strings.Contains(scr, "THIS NOUN") {
+		t.Errorf("`?` help screen must render THIS NOUN scope gutter:\n%s", scr)
+	}
+	h.press("esc")
+
+	// Verify Inspector TOP ACTIONS walks ContextChain (this noun -> this page -> global) with live keys.
+	top := h.a.inspectorTopActions(h.a.currentFacts(), "task")
+	lastTopScope := keymap.ScopeNoun
+	foundTopRebound := false
+	for _, b := range top {
+		sc := keymap.BindingScope(b)
+		if sc < lastTopScope {
+			t.Fatalf("Inspector TOP ACTIONS broke ContextChain order at %s: scope %d after %d", b.Action, sc, lastTopScope)
+		}
+		lastTopScope = sc
+		if b.Action == "task.cycle_status" && b.Key == "g z" {
+			foundTopRebound = true
+		}
+	}
+	if !foundTopRebound {
+		t.Fatalf("Inspector TOP ACTIONS must show live rebound key 'g z' for task.cycle_status")
 	}
 }

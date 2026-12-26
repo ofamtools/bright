@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
 )
@@ -16,7 +17,9 @@ type snap struct {
 	flags map[string]bool
 }
 
-func (s snap) FilterMode() string { return s.mode }
+func (s snap) FilterMode(kind string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(domain.ApplicableFilterModes(nil, kind), s.mode)
+}
 func (s snap) Flag(setting string, fallback bool) bool {
 	if v, ok := s.flags[setting]; ok {
 		return v

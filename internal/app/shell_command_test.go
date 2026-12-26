@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,22 @@ import (
 	"bright/internal/pipeline"
 	"bright/internal/store"
 )
+
+// stubProgram puts a program that only waits first in PATH, so that a test needs no installed
+// one and starts none. It returns the path of the stub.
+func stubProgram(t *testing.T, name string) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexec sleep 60\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return path
+}
 
 func newRealShellTestApp(t *testing.T) (*App, *store.Store, *mux.Multiplexer) {
 	t.Helper()
@@ -53,6 +71,7 @@ func newRealShellTestApp(t *testing.T) (*App, *store.Store, *mux.Multiplexer) {
 
 func TestBangBindingOpensShellModalFromAnyPageAndRunsCommand(t *testing.T) {
 	ctx := context.Background()
+	stubProgram(t, "claude") // task.dispatch_agent starts it
 	a, st, m := newRealShellTestApp(t)
 
 	tk, err := st.Create(ctx, "task", "tk-shell-bang", map[string]any{

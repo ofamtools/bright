@@ -81,7 +81,7 @@ func (t *turnSummarizer) round(ctx context.Context, now time.Time) (bool, error)
 		}
 	}
 	for _, turn := range waiting {
-		sd := turnScope(ctx, t.store, turntext.Whole(ctx, t.store, turn))
+		sd := turnScope(ctx, t.store, turntext.Read(ctx, t.store, turn))
 		if sd.empty || IsSummaryIgnored(ctx, t.store, "turn", turn.ID) {
 			if err := t.store.SaveSummaryCall(ctx, turn.ID, store.SummaryNoText, 0, "", now); err != nil {
 				return false, err
@@ -168,22 +168,32 @@ func (t *turnSummarizer) ask(ctx context.Context, cfg SummaryConfig, turn domain
 			CustomTemplate: saved.Template, ContextBlock: sd.contextText, ExistingTags: tags,
 		}),
 	}
-	resp, err := resolveSummaryAgentRunner(nil)(ctx, req.withoutTools())
-	if errors.Is(err, context.DeadlineExceeded) {
-		return out, 0, store.SummaryFailed, err
-	}
-	if err != nil {
-		return out, 0, store.SummaryRefused, err
-	}
 	var envelope struct {
 		IsError bool    `json:"is_error"`
 		Cost    float64 `json:"total_cost_usd"`
 	}
-	_ = json.Unmarshal([]byte(resp.Stdout), &envelope) // other harnesses answer without it
-	if out, err = domain.ParseAgentSummaryJSON(resp.Stdout); envelope.IsError {
-		return out, envelope.Cost, store.SummaryRefused, cmp.Or(err, errors.New("the model could not answer"))
+	var unusable error
+	_, err = askAI(ctx, t.store, nil, req.withoutTools(), aiCall{
+		kind: domain.AITurnSummary, about: inPane(ctx, t.store, "a turn", sd.paneID), refs: []domain.Ref{turn},
+		read: func(resp AgentSummaryResponse) (string, error) {
+			_ = json.Unmarshal([]byte(resp.Stdout), &envelope) // other harnesses answer without it
+			if out, unusable = domain.ParseAgentSummaryJSON(resp.Stdout); envelope.IsError {
+				unusable = cmp.Or(unusable, errors.New("the model could not answer"))
+			}
+			return "one summary", unusable
+		},
+	})
+	switch {
+	case errors.Is(err, errAIStopped):
+		return out, 0, store.SummaryStopped, err
+	case errors.Is(err, context.DeadlineExceeded):
+		return out, 0, store.SummaryFailed, err
+	case err != nil:
+		return out, 0, store.SummaryRefused, err
+	case envelope.IsError:
+		return out, envelope.Cost, store.SummaryRefused, unusable
 	}
-	return out, envelope.Cost, store.SummaryFailed, err
+	return out, envelope.Cost, store.SummaryFailed, unusable
 }
 
 // withoutTools asks Claude as a plain model, without tools, settings, hooks or memory: what it
@@ -237,7 +247,7 @@ func wholeTurns(ctx context.Context, st *store.Store, turns []domain.Record) []d
 			finished, at = append(finished, turn), append(at, i)
 		}
 	}
-	for n, turn := range turntext.All(ctx, st, finished) {
+	for n, turn := range turntext.ReadAll(ctx, st, finished) {
 		out[at[n]] = turn
 	}
 	return out

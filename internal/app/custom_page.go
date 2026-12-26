@@ -50,6 +50,7 @@ func (a *App) openCustomPage(pageIDStr string) {
 		return
 	}
 	if rec.BoolProp("unread") {
+		a.pageTabs.opened(rec.ID)
 		a.sawPage(rec.ID)
 	}
 	if shown, _ := a.hostedFacts(); a.ui.page != pageCustom || shown.Focused.ID != rec.ID {

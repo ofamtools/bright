@@ -84,6 +84,7 @@ type NounSchema struct {
 type Query struct {
 	Kind            string            `json:"kind,omitempty"`
 	Search          string            `json:"search,omitempty"`
+	Mode            FilterModeSpec    `json:"mode,omitzero"` // how Search matches, fuzzy without one
 	Tag             string            `json:"tag,omitempty"`
 	Filters         map[string]string `json:"filters,omitempty"`
 	SortBy          string            `json:"sortBy,omitempty"`

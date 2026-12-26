@@ -3,6 +3,7 @@
 package result
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -27,17 +28,18 @@ type Page struct {
 	body   body
 	ran    bool
 
-	view    string
-	shown   []int // the rows that the search lets through
-	rows    list.List
-	columns []column
-	choice  choice
-	strip   strip
-	ask     ask
-	past    []visit
-	target  string // what an action would run on, in words
-	search  *searchbox.Box
-	scroll  int
+	view     string
+	shown    []int // the rows that the search lets through
+	rows     list.List
+	columns  []column
+	choice   choice
+	strip    strip
+	ask      ask
+	past     []visit
+	target   string // what an action would run on, in words
+	search   *searchbox.Box
+	siftedBy string // the filter mode of shown
+	scroll   int
 
 	lastW, lastH int
 }
@@ -88,7 +90,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Badge: page.Badge{Text: "≡ Result", Color: "cyan"},
 		Extra: map[string]string{"reading": fmt.Sprint(p.reading()), "acting": fmt.Sprint(p.acting())},
 	}
-	f.Search = p.search.Facts()
+	f.Search, f.ModeFor = p.search.Facts(), "*"
+	if p.body.size() > 0 {
+		f.ModeFor = cmp.Or(p.body.kind(), "*")
+	}
 	if p.reading() {
 		return f
 	}
@@ -118,6 +123,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.choice.took(in)
 		p.columns = p.fitColumns(s)
 	case page.Settle:
+		if p.siftedBy != searchbox.Mode(s, p.body.kind()).ID {
+			p.sift(s) // the mode was changed in a dialog over this page
+		}
 		wider := p.lastW != in.W
 		p.lastW, p.lastH = in.W, in.H
 		p.strip.resize(in.W - 2*margin)
@@ -127,7 +135,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 		out = p.endAsk(s)
 	case page.Search:
-		if p.search.DoForKind(in, s, p.body.kind()) {
+		if p.search.Do(in) {
 			p.rows.Reset()
 		}
 		p.sift(s)
@@ -195,7 +203,6 @@ func (p *Page) take(a page.Answer, s page.Snapshot) []page.Effect {
 		p.choice = newChoice()
 		p.strip.reset()
 	}
-	p.search.SetTargetKind(b.kind())
 	p.sift(s)
 	if same && was.isRecord() {
 		p.goTo(was.ref())
@@ -223,6 +230,7 @@ func nothing(a page.Answer) string {
 func (p *Page) sift(s page.Snapshot) {
 	p.shown = p.shown[:0]
 	match := p.search.Matcher(s, p.body.kind())
+	p.siftedBy = match.Spec().ID
 	for i, r := range p.body.all() {
 		if match.IsEmpty() || r.found(match) {
 			p.shown = append(p.shown, i)

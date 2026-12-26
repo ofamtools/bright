@@ -2232,6 +2232,13 @@ func defaultMinorModes() map[string]map[string]any {
 			"priority":    72,
 			"description": "Open, scroll, edit, or pin agent-authored and user-authored custom TUI pages.",
 		},
+		"minor.side_tabs": {
+			"title":       "Side Tabs Mode",
+			"when":        "sideTabs==keys && !dotFocused",
+			"enabled":     true,
+			"priority":    90,
+			"description": "The keys are in the list of pages at the side: enter opens, p pins, x closes the tab, space opens or closes a group, esc goes back.",
+		},
 		"minor.service": {
 			"title":       "Running Service Mode",
 			"targetKind":  "service",
@@ -2543,6 +2550,20 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "In the command and action lists, show the key, then the name, then the ID. Turn it off to show the ID first and the key last.",
 		},
+		"ui.actions_group_by_scope": {
+			"title":       "Contextual Actions Ordered by Scope",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "In the ; contextual actions list, order and label actions as this noun, then this page, then global. Turn it off for plain catalog order.",
+		},
+		"ui.actions_show_global": {
+			"title":       "Contextual Actions Include Global",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "layout",
+			"description": "Include global actions after this noun and this page in the ; contextual actions list. Turn it off to show only actions for this noun and this page.",
+		},
 		"ui.reply_slide": {
 			"title":       "Slide the Reply Box Out",
 			"value":       true,
@@ -2592,7 +2613,7 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "enum",
 			"options":     []string{"fuzzy", "substring", "regex"},
 			"category":    "appearance",
-			"description": "Default matching mode for modal filter inputs: fuzzy, substring, or regex (cycle in modal with ctrl+r).",
+			"description": "How searches and dialogs match until you change it with ctrl+r: fuzzy, substring, or regex.",
 		},
 		"feed.summary_debounce_sec": {
 			"title":       "Feed Summary Debounce (sec)",

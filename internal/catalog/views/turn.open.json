@@ -4,7 +4,7 @@
   "noun": "turn",
   "shape": "open",
   "nounDefault": true,
-  "description": "A turn in an open card or in a modal: the whole prompt and the whole response. Without a response it shows the last lines of the pane (@tail), then 'no answer yet'. When the text could not be read from the agent's file, @note says why.",
+  "description": "A turn in an open card or in a modal: the whole prompt and the whole response. Without a response it shows the last lines of the pane (@tail), then 'no answer yet'. When the text could not be read from the agent's file, @note says why. Of several replies the response is the last one; @earlier says how many came before.",
   "layout": {
     "show": "stack",
     "parts": [
@@ -15,6 +15,15 @@
         "text": "**[You]** {prompt}",
         "style": {
           "bold": true
+        }
+      },
+      {
+        "name": "earlier",
+        "show": "markdown",
+        "when": "{@earlier}",
+        "text": "{@earlier}",
+        "style": {
+          "color": "muted"
         }
       },
       {

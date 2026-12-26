@@ -1,4 +1,53 @@
 [
+{"version":"v0.3.110","since":"v0.3.107",
+"keys":[
+{"what":"new","now":{"id":"spec.summary.toggle_replies","title":"earlier replies","action":"summary.toggle_replies","key":"Z","mode":"minor.summary_report","when":"focusedKind==summary_report"}}
+,{"what":"new","now":{"id":"spec.turn.toggle_replies","title":"earlier replies","action":"turn.toggle_replies","key":"Z","mode":"minor.turn","when":"focusedKind==turn"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.close","title":"close tab","action":"ui.tabs.close","key":"x","mode":"minor.side_tabs"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.focus","title":"side tabs","action":"ui.tabs.focus","key":"g \\","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.fold","title":"fold tabs","action":"ui.tabs.fold","key":"g |","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.group","title":"group","action":"ui.tabs.group","key":"space","mode":"minor.side_tabs"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.open","title":"open","action":"ui.tabs.open","key":"enter","mode":"minor.side_tabs"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.pin","title":"pin","action":"ui.tabs.pin","key":"p","mode":"minor.side_tabs"}}
+,{"what":"changed","now":{"id":"bind.filter.mode.normal","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"normal","when":"filterByMode"},"was":{"id":"bind.filter.mode.normal","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"normal","when":"filtering"}}
+,{"what":"changed","now":{"id":"bind.modal.filter_mode.insert","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"insert","when":"filterByMode"},"was":{"id":"bind.modal.filter_mode.insert","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"insert","when":"overlayOpen || filtering"}}
+,{"what":"changed","now":{"id":"bind.modal.filter_mode.picker","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"picker","when":"filterByMode"},"was":{"id":"bind.modal.filter_mode.picker","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"picker","when":"overlayOpen"}}
+,{"what":"changed","now":{"id":"bind.modal.filter_mode.picker_m","title":"filter mode","action":"ui.filter_mode.cycle","key":"m","mode":"picker","when":"filterByMode"},"was":{"id":"bind.modal.filter_mode.picker_m","title":"filter mode","action":"ui.filter_mode.cycle","key":"m","mode":"picker","when":"overlayOpen"}}
+],
+"settings":[
+{"what":"new","now":{"id":"helpers.keep_text_days","title":"Helpers: Keep Texts for Days","value":30}}
+,{"what":"new","now":{"id":"signals.screen_questions","title":"Collect Questions From the Screen","value":true}}
+,{"what":"new","now":{"id":"turns.all_replies","title":"Show All Replies of a Turn","value":false}}
+,{"what":"new","now":{"id":"ui.actions_group_by_scope","title":"Contextual Actions Ordered by Scope","value":true}}
+,{"what":"new","now":{"id":"ui.actions_show_global","title":"Contextual Actions Include Global","value":true}}
+,{"what":"new","now":{"id":"ui.helpers_page","title":"Helpers Page","value":true}}
+,{"what":"new","now":{"id":"ui.side_tabs_fold_from","title":"Tabs at the Side: Middle Window From","value":100}}
+,{"what":"new","now":{"id":"ui.side_tabs_middle","title":"Tabs at the Side: Middle Window","value":"folded"}}
+,{"what":"new","now":{"id":"ui.side_tabs_open_from","title":"Tabs at the Side: Wide Window From","value":150}}
+,{"what":"new","now":{"id":"ui.side_tabs_small","title":"Tabs at the Side: Small Window","value":"hidden"}}
+,{"what":"new","now":{"id":"ui.side_tabs_wide","title":"Tabs at the Side: Wide Window","value":"open"}}
+,{"what":"new","now":{"id":"ui.side_tabs_width","title":"Tabs at the Side: Width","value":22}}
+,{"what":"new","now":{"id":"ui.tabs_place","title":"Place of the Tabs","value":"side"}}
+],
+"actions":[
+{"what":"new","now":{"id":"helper.list","title":"List Bright's own AI calls"}}
+,{"what":"new","now":{"id":"helper.show","title":"Show one of Bright's own AI calls"}}
+,{"what":"new","now":{"id":"helper.stop","title":"Stop an AI call"}}
+,{"what":"new","now":{"id":"page.tabs","title":"List page tabs"}}
+,{"what":"new","now":{"id":"summary.toggle_replies","title":"Show or hide earlier replies","key":"Z"}}
+,{"what":"new","now":{"id":"turn.answer","title":"Answer of a turn"}}
+,{"what":"new","now":{"id":"turn.toggle_replies","title":"Show or hide earlier replies","key":"Z"}}
+,{"what":"new","now":{"id":"ui.page.helpers","title":"Open Helpers"}}
+,{"what":"new","now":{"id":"ui.tabs.close","title":"Close a tab of the list","key":"x"}}
+,{"what":"new","now":{"id":"ui.tabs.focus","title":"Go to the list of pages","key":"g \\"}}
+,{"what":"new","now":{"id":"ui.tabs.fold","title":"Fold or open the list of pages","key":"g |"}}
+,{"what":"new","now":{"id":"ui.tabs.group","title":"Open or close a group of the list","key":"space"}}
+,{"what":"new","now":{"id":"ui.tabs.open","title":"Open a page of the list","key":"enter"}}
+,{"what":"new","now":{"id":"ui.tabs.pin","title":"Pin or unpin a page of the list","key":"p"}}
+],
+"pages":[
+{"what":"new","now":{"id":"helpers","title":"Helpers"}}
+]},
 {"version":"v0.3.107","since":"v0.3.106",
 "keys":[
 {"what":"new","now":{"id":"spec.ui.page.system","title":"system","action":"ui.page.system","key":"g %","mode":"normal"}}

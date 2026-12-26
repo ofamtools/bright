@@ -162,6 +162,9 @@ func motionTargetPos(t motionTarget) int {
 }
 
 func (a *App) motionTarget(facts domain.Facts) motionTarget {
+	if a.sideTabsFocused() {
+		return a.sideTabsMotion()
+	}
 	sw, h := a.screen.Size()
 	body := max(4, h-2)
 	u := a.ui
@@ -275,6 +278,9 @@ func (a *App) applyMotion(args domain.Record) {
 			return
 		}
 	}
+	if a.sideTabsFocused() && (unit == "group" || unit == "root" || unit == "column") {
+		return // the list has none of these
+	}
 	if unit == "group" {
 		a.moveGroup(step)
 		return
@@ -285,7 +291,7 @@ func (a *App) applyMotion(args domain.Record) {
 	}
 	// Detached pane scrollback on Agents page (pgup/pgdn, ctrl+u/ctrl+d, ctrl+b/ctrl+f;
 	// up == back into history, down == forward toward live bottom).
-	if a.ui.overlay == overlayNone && a.ui.page == pageAgents && a.ui.majorMode != "terminal" && a.agentTerminalsFocused() {
+	if a.ui.overlay == overlayNone && a.ui.page == pageAgents && a.ui.majorMode != "terminal" && !a.sideTabs.hasKeys() && a.agentTerminalsFocused() {
 		if paneID, paneRows, ok := a.focusedDetachedAgentPane(); ok {
 			switch unit {
 			case "half":

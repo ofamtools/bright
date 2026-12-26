@@ -133,8 +133,9 @@ type Snapshot interface {
 	Steps(pipe domain.Record) []Step
 	// Run describes a pipeline run.
 	Run(run domain.Record) RunInfo
-	// FilterMode is the modal filter mode: fuzzy, substring or regex.
-	FilterMode() string
+	// FilterMode is how the app filters records of a kind now, "*" for any kind. The app owns
+	// the mode: every search box, list and dialog filters by this one.
+	FilterMode(kind string) domain.FilterModeSpec
 	// RecentLines is the last n non-empty terminal lines of a live pane.
 	RecentLines(paneID string, n int) []string
 	// ChildPanes are the non-archived side-panes whose parent is paneID, shells and live first.
@@ -222,6 +223,9 @@ type Facts struct {
 	Badge Badge
 	// Search is the page's own search box, or nil if it uses the shared one.
 	Search *SearchBox
+	// ModeFor is the kind of record that the search here filters by Snapshot.FilterMode, "*"
+	// for any. It is empty where the search has a way of its own, and then no mode is offered.
+	ModeFor string
 	// NewKind is the noun that "new record" makes here, if the page chooses it.
 	NewKind string
 	// Insets means that the page draws Canvas.Inset below the row of its focused record.
@@ -230,8 +234,18 @@ type Facts struct {
 	View string
 	// DetailView is the ID of the view that draws the focused row once more, in a detail beside it.
 	DetailView string
+	// About tells the Inspector of what has the focus when that is no record.
+	About *About
 	// Extra holds the page's own guard names for Key.When.
 	Extra map[string]string
+}
+
+// About is a thing that is no record, as the Inspector shows it: a line below its title, facts,
+// and the keys that work on it.
+type About struct {
+	Title, Line string
+	Color       string // the semantic colour of Line
+	Facts, Keys [][2]string
 }
 
 // Badge is a label with the name of its semantic colour.

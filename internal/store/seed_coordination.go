@@ -45,6 +45,23 @@ func lateNounProps() map[string][]map[string]any {
 	return all
 }
 
+// offerFilterModeWhereItWorks updates the saved ctrl+r and m keys of an older database: they were
+// offered in every dialog and search, also where no filter mode is used. A guard that the user
+// changed stays.
+func offerFilterModeWhereItWorks(ctx context.Context, s *Store) {
+	for id, was := range map[string]string{
+		"bind.modal.filter_mode.insert":   "overlayOpen || filtering",
+		"bind.filter.mode.normal":         "filtering",
+		"bind.modal.filter_mode.picker":   "overlayOpen",
+		"bind.modal.filter_mode.picker_m": "overlayOpen",
+	} {
+		rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: id})
+		if err == nil && rec.BoolProp("builtin") && rec.StringProp("when") == was {
+			_, _ = s.SetProperty(ctx, rec.Ref(), "when", "filterByMode")
+		}
+	}
+}
+
 // hideCleanupOnWorkTabs updates the saved x key of an older database: the Worktrees and Repos
 // tabs only read, so they must not offer it. A guard that the user changed stays.
 func hideCleanupOnWorkTabs(ctx context.Context, s *Store) {

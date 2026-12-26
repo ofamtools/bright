@@ -246,8 +246,10 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 
 	switch sub {
 	case "serve":
-		// Detached daemon host: ignore SIGHUP so closing parent terminals never kills panes.
-		signal.Ignore(syscall.SIGHUP)
+		// Detached daemon host: SIGHUP does nothing, so closing parent terminals never kills panes.
+		// It is caught, not ignored: programs in panes would inherit that, and what a shell runs
+		// would go on after its pane is closed.
+		signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP)
 		st, err := store.Open(dbPath)
 		if err != nil {
 			return err

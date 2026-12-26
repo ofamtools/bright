@@ -15,6 +15,10 @@ func decisionSettings() map[string]map[string]any {
 			"title": "Decisions and My Questions Pages", "value": true, "valueType": "bool", "category": "display",
 			"description": "What agents ask you is on the Decisions page (8), what you asked is on the My questions page (g Q). Off: both are on the one Questions page (8), as before.",
 		},
+		domain.ScreenQuestionsSetting: {
+			"title": "Collect Questions From the Screen", "value": true, "valueType": "bool", "category": "signals",
+			"description": "Off: only real questions are saved, those an agent asks with a tool or a hook. On: lines on a terminal that look like questions are saved too, under Read off the screen on the Decisions page. What was collected before stays there.",
+		},
 	}
 }
 

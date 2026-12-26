@@ -31,9 +31,7 @@ var (
 // code, tables or marks. An answer in several parts shows the last one, its outcome.
 func AnswerPreview(md string) string {
 	const maxLines, maxBytes = 12, 1200
-	if at := strings.LastIndex(md, answerGoesOn); at >= 0 {
-		md = md[at+len(answerGoesOn):]
-	}
+	md = LastReply(md)
 	var kept, blocks []string // blocks: code and tables, used when there is nothing else
 	size, fence := 0, ""
 	for raw := range strings.Lines(md) {
@@ -85,9 +83,8 @@ func AnswerPreview(md string) string {
 // TurnAnswer is a turn's answer for a card. What was read from the screen is short and
 // plain already, and stays as it is.
 func TurnAnswer(turn Record) string {
-	answer := strings.TrimSpace(turn.StringProp("response"))
 	if !AnswerFromAgent(turn) {
-		return answer
+		return strings.TrimSpace(turn.StringProp("response"))
 	}
-	return AnswerPreview(answer)
+	return AnswerPreview(AnswerOf(turn))
 }

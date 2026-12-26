@@ -41,6 +41,7 @@ const settingValues = `{
   "pane.shell_message_minutes":    {"unit": "minutes"},
   "pipeline.worktree_cleanup_delay_sec": {"unit": "seconds"},
   "summary.timeout_sec":           {"unit": "seconds"},
+  "helpers.keep_text_days":       {"min": 0, "unit": "days"},
   "topics.calls_per_hour":         {"unit": "per hour"},
   "history.step_days":             {"min": 0, "unit": "days"},
   "summary.calls_per_hour":        {"unit": "per hour"},

@@ -52,6 +52,7 @@ bright task assign --kind document --id <doc-id> --add "$BRIGHT_TASK_ID"
 **Not for short answers.** What fits in a few lines stays in chat.
 - **It finds the owner by itself:** the page gets a tab in the top bar of every open window, marked as new until the owner has looked at it. Do not pin it, and do not ask the owner to open it.
 - **Update the same page, do not make a second one.** Give each page a ` + "`--slug`" + `. ` + "`page create`" + ` with the same slug, or ` + "`page update`" + `, changes it in place, and the tab then shows that it was updated.
+- **See what the owner sees.** ` + "`bright page tabs --json`" + ` gives the list of pages as it is at the side of the window: what is new, what is pinned, and which tasks have panes that work or wait.
 - **Title:** two or three words, the most important first. The tab has room for about 12 letters.
 - **First lines of the page:** the result, or what the owner has to do.
 

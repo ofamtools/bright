@@ -110,7 +110,7 @@ func (p *Page) fresh(s page.Snapshot) bool {
 		p.loadedEpoch == s.Epoch() &&
 		p.loadedDepth == p.depth(s) &&
 		p.loadedNounDefault == p.nounDefaultEnabled(s) &&
-		p.loadedFilter == p.filter()
+		p.loadedFilter == p.filter(s)
 }
 
 // refresh binds again when the record, the store, the depth, or the noun-default setting
@@ -123,7 +123,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	p.syncSchemas(s)
 	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, p.schemas, p.schemasByKind)
 	p.bound, p.crumb, p.kept = p.filtered(p.bound, p.crumb, s)
-	p.loadedFilter = p.filter()
+	p.loadedFilter = p.filter(s)
 	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loaded = p.ref, ep, d, nd, true
 }
 
@@ -184,9 +184,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			At: at, Size: b.Len(), Chrome: 8, RowHeight: 1,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true,
 		},
-		Insets: true,
-		View:   b.View(),
-		Search: p.search.Facts(),
+		Insets:  true,
+		View:    b.View(),
+		Search:  p.search.Facts(),
+		ModeFor: cmp.Or(p.ref.Kind, "*"),
 		Extra: map[string]string{
 			"refKind": p.ref.Kind,
 			"refId":   p.ref.ID,

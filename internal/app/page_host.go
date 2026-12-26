@@ -29,6 +29,7 @@ import (
 	"bright/internal/page/files"
 	"bright/internal/page/focus"
 	"bright/internal/page/form"
+	"bright/internal/page/helpers"
 	"bright/internal/page/nouns"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
@@ -101,6 +102,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageByPane:       bypane.Spec(),
 		pageNouns:        nouns.Spec(),
 		pageTopics:       topics.Spec(),
+		pageHelpers:      helpers.Spec(),
 		pageResult:       result.Spec(),
 		pageMyQuestions:  minePage,
 		pageAsksBefore:   questions.Spec(),
@@ -152,6 +154,21 @@ func (h *pageHost) keysFirst(id pageID) bool { return h.first[h.standIn(id)] }
 // key finds the page's own key whose guard holds.
 func (h *pageHost) key(id pageID, name, mode string, guards map[string]string) (page.Key, bool) {
 	return matchKey(h.keys[h.standIn(id)], name, mode, guards)
+}
+
+// activeKeys returns the page's own keys whose guard holds in mode, first match per key name.
+func (h *pageHost) activeKeys(id pageID, mode string, guards map[string]string) []page.Key {
+	facts := domain.Facts{Extra: guards}
+	seen := map[string]bool{}
+	var out []page.Key
+	for _, k := range h.keys[h.standIn(id)] {
+		if k.Mode != mode || seen[k.Name] || !keymap.EvalWhen(k.When, facts) {
+			continue
+		}
+		seen[k.Name] = true
+		out = append(out, k)
+	}
+	return out
 }
 
 func (h *pageHost) modalKey(kind overlayKind, name, mode string, guards map[string]string) (page.Key, bool) {
@@ -250,7 +267,7 @@ func (d pageSnapshot) Flag(setting string, fallback bool) bool {
 func (d pageSnapshot) StepRecords(pipe domain.Record) []domain.Record { return d.app.stepRecords(pipe) }
 func (d pageSnapshot) Steps(pipe domain.Record) []page.Step           { return d.app.pipelineSteps(pipe) }
 func (d pageSnapshot) Run(run domain.Record) page.RunInfo             { return d.app.runInfo(run) }
-func (d pageSnapshot) FilterMode() string                             { return string(d.app.activeModalFilterMode()) }
+func (d pageSnapshot) FilterMode(kind string) domain.FilterModeSpec   { return d.app.filterModeFor(kind) }
 func (d pageSnapshot) RecentLines(paneID string, n int) []string      { return d.app.recentLines(paneID, n) }
 func (d pageSnapshot) ChildPanes(paneID string) []domain.Record       { return d.app.childPanesFor(paneID) }
 func (d pageSnapshot) PaneAlive(paneID string) bool                   { return d.app.isPaneAliveForFeed(paneID) }
@@ -305,7 +322,7 @@ func (a *App) factsOf(id pageID) (page.Facts, bool) {
 	if !ok {
 		return page.Facts{}, false
 	}
-	return p.Facts(newPageSnapshot(a)), true
+	return a.storedFacts(p.Facts(newPageSnapshot(a))), true
 }
 
 // tell sends an intent to a page and carries out what it asks for. It is false when no
@@ -354,6 +371,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Open:
 			a.openFromPage(e)
 		case page.Follow:
+			e.Record = a.storedOf(e.Record)
 			if !e.NoHistory {
 				a.ui.vimCount = 0
 			}
@@ -374,7 +392,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.StepDots:
 			a.stepDots(e.Delta)
 		case page.OpenModal:
-			a.openModal(overlayKind(e.Kind), page.Show{Record: e.Record})
+			a.openModal(overlayKind(e.Kind), page.Show{Record: a.storedOf(e.Record)})
 		case page.GoTo:
 			a.pushNavHistory()
 			a.ui.page = pageID(e.Page)
@@ -406,7 +424,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.PickTask:
 			a.openTaskPickerForFeed()
 		case page.Reply:
-			a.startReply(e.Record)
+			a.startReply(a.storedOf(e.Record))
 		case page.Attach:
 			if e.OnAgents {
 				a.tell(pageAgents, agents.Jump(e.Pane))
@@ -765,6 +783,7 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedCoordination()
 	a.feedCheckouts()
 	a.feedSystem(time.Now())
+	a.feedHelpers(time.Now())
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.page); ok {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})
@@ -845,7 +864,7 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 	case "task":
 		return slices.Values(c.tasks)
 	case "turn":
-		return slices.Values(c.turns)
+		return slices.Values(c.turnList(a.showsProperties()))
 	case "mode":
 		return slices.Values(c.modes)
 	case "binding":

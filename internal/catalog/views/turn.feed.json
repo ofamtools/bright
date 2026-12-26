@@ -23,7 +23,7 @@
         "name": "answer",
         "show": "markdown",
         "when": "{@answer|@tail}",
-        "text": "{@answer|@tail}",
+        "text": "{@answer|@tail} {@more}",
         "style": {
           "lines": 6,
           "tight": true,

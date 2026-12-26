@@ -166,10 +166,13 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_ref ON events(ref_kind, ref_id, seq);
 CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record.undone';
 `
-	if _, err := s.db.Exec(ddl + signalSchema + messageSchema + checkSchema + topicSortSchema + summaryCallSchema + historyRunSchema); err != nil {
+	if _, err := s.db.Exec(ddl + signalSchema + messageSchema + checkSchema + topicSortSchema + summaryCallSchema + aiCallSchema + historyRunSchema); err != nil {
 		return fmt.Errorf("init schema: %w", err)
 	}
 	if err := addOkayPane(s.db); err != nil {
+		return err
+	}
+	if err := addAIUse(s.db); err != nil {
 		return err
 	}
 	var maxEpoch sql.NullInt64
@@ -414,7 +417,7 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 	}
 	defer rows.Close()
 
-	needle := strings.ToLower(strings.TrimSpace(q.Search))
+	search := domain.CompileFilterMode(q.Mode, q.Search)
 	var out []domain.Record
 	for rows.Next() {
 		var kind, id, raw, createdStr, updatedStr string
@@ -435,7 +438,7 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 		return nil, err
 	}
 
-	if needle != "" {
+	if !search.IsEmpty() {
 		labels := map[string]string{}
 		scores := map[domain.Ref]int{}
 		filtered := out[:0]
@@ -444,7 +447,7 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 				schema, _ := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: rec.Kind})
 				labels[rec.Kind] = schema.NounSchema().EffectiveLabelProp()
 			}
-			if score, ok := domain.MatchRecord(rec, labels[rec.Kind], needle); ok {
+			if score, ok := search.MatchRecord(rec, labels[rec.Kind]); ok {
 				filtered = append(filtered, rec)
 				scores[rec.Ref()] = score
 			}

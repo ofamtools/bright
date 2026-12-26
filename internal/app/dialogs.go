@@ -124,7 +124,7 @@ func (a *App) dialogFacts() (page.Facts, bool) {
 	if !ok {
 		return page.Facts{}, false
 	}
-	return d.page().Facts(newPageSnapshot(a)), true
+	return a.storedFacts(d.page().Facts(newPageSnapshot(a))), true
 }
 
 // tellOpenModal sends an intent to the open modal. The mode follows a dialog's page, or the

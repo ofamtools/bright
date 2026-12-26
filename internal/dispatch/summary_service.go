@@ -43,6 +43,7 @@ type AgentSummaryResponse struct {
 	Stdout, Stderr, Harness, Model string
 	ExitCode                       int
 	Duration                       time.Duration
+	OnPlan                         bool // the harness says that a subscription pays
 }
 
 // AgentRunner invokes a headless AI CLI (or deterministic test double) to produce a summary.
@@ -207,11 +208,12 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = time.Second // a child that keeps the output open must not hang us
 
+	onPlan := paidByPlan(harness, resolvedBin, cmd.Dir, cmd.Env)
 	start := time.Now()
 	runErr := cmd.Run()
 	resp := AgentSummaryResponse{
 		Stdout: stdout.String(), Stderr: stderr.String(),
-		Harness: harness, Model: req.Model, Duration: time.Since(start),
+		Harness: harness, Model: req.Model, Duration: time.Since(start), OnPlan: onPlan(),
 	}
 	if runErr != nil {
 		var exitErr *exec.ExitError
@@ -317,7 +319,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		if err != nil {
 			return scopeData{}, err
 		}
-		return turnScope(ctx, st, turntext.Whole(ctx, st, turn)), nil
+		return turnScope(ctx, st, turntext.Read(ctx, st, turn)), nil
 
 	case domain.SummaryScopePane:
 		paneRec, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: targetID})
@@ -520,7 +522,15 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 		if scope == domain.SummaryScopeTurn {
 			ask = ask.withoutTools()
 		}
-		resp, runErr := resolveSummaryAgentRunner(req.Runner)(ctx, ask)
+		resp, runErr := askAI(ctx, st, req.Runner, ask, aiCall{
+			kind: domain.AISummary, about: summaryAbout(ctx, st, scope, sd), refs: []domain.Ref{sd.targetRef, saved.Ref()},
+			read: func(resp AgentSummaryResponse) (string, error) {
+				if _, err := domain.ParseAgentSummaryJSON(resp.Stdout); err != nil && cfg.WriteMode != domain.SummaryWriteMCP {
+					return "", err
+				}
+				return "one report", nil
+			},
+		})
 		resolvedHarness, resolvedModel = cmp.Or(resp.Harness, resolvedHarness), cmp.Or(resp.Model, resolvedModel)
 		switch {
 		case runErr != nil:
@@ -593,6 +603,14 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 		Harness: resolvedHarness, Model: resolvedModel, WriteMode: cfg.WriteMode,
 		PromptID: savedPrompt.ID, DurationMs: durationMs, Fallback: usedFallback, Error: finalErr,
 	}, nil
+}
+
+// summaryAbout names what a summary is about. A turn is named by its pane, not by its text.
+func summaryAbout(ctx context.Context, st *store.Store, scope string, sd scopeData) string {
+	if scope == domain.SummaryScopeTurn {
+		return inPane(ctx, st, "a turn", sd.paneID)
+	}
+	return fmt.Sprintf("the %s “%s”", scope, sd.targetTitle)
 }
 
 // UpsertPaneSummaryReport enforces the single-unread-report-per-pane invariant.

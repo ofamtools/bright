@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/render"
@@ -131,11 +132,11 @@ func (p *Page) Title() string                   { return p.title }
 func (p *Page) Items() []Item                   { return p.items }
 func (p *Page) Filtered(s page.Snapshot) []Item { return p.filtered(s) }
 
-func (p *Page) filterMode(s page.Snapshot) string {
+func (p *Page) filterMode(s page.Snapshot) domain.FilterModeSpec {
 	if s == nil {
-		return "fuzzy"
+		return domain.ResolveFilterMode(nil, "")
 	}
-	return s.FilterMode()
+	return s.FilterMode("*")
 }
 
 func (p *Page) filtered(s page.Snapshot) []Item {
@@ -174,7 +175,7 @@ func readlineWrap(s page.Snapshot) bool {
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	items := p.filtered(s)
-	extra := map[string]string{"filterable": "true"}
+	extra := map[string]string{}
 	if p.canDrill {
 		extra["canDrill"] = "true"
 	}
@@ -187,6 +188,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	vt, vb := p.rows.ViewRange(len(items))
 	return page.Facts{
 		Editing: p.insert,
+		ModeFor: "*",
 		Caret:   p.buf.Cursor(),
 		TextLen: p.buf.Len(),
 		Cursor: page.Cursor{

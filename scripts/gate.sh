@@ -11,5 +11,4 @@ cd internal/app; $L/app.test -test.list . | grep -E "^(Test|Example|Fuzz)" > $L/
 for i in 0 1 2 3; do re=$(awk "NR%4==$i" $L/names | paste -sd "|" -); $L/app.test -test.run "^($re)\$" -test.v > $L/app$i.log 2>&1 & done; wait'
 echo "packages ok: $(grep -c '^ok' $L/rest.log)  app tests listed: $(wc -l < $L/names) ran: $(cat $L/app?.log | grep -cE '^--- (PASS|FAIL|SKIP)')"
 cat $L/rest.log $L/app?.log | grep -E '^--- FAIL|^panic|^FAIL.*(build|setup)' | sort
-echo "--- new failures (not in known-failures.txt):"
-cat $L/rest.log $L/app?.log | grep -oE 'FAIL: Test[A-Za-z]+' | sed 's/FAIL: //' | sort -u | grep -vxFf "$HERE/known-failures.txt" || true
+"$HERE/new-failures.sh" $L/rest.log $L/app?.log

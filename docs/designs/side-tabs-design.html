@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tabs at the side</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>Tabs at the side</h1>
+<p class="lead">The pages are a list at the left, like the tabs of a browser at the side. All of them fit, with what is new and what waits for you.</p>
+<nav><a href="#list">The list</a><a href="#window">Windows</a><a href="#keys">Keys</a><a href="#mouse">Mouse</a><a href="#panes">Panes</a><a href="#agents">Agents</a><a href="#settings">Settings</a><a href="#code">Code</a></nav>
+
+<h2 id="list">The list</h2>
+<pre>
+ <b class="c">bright</b>           «
+ 
+ 1 Focus
+ 3 Agents          <b class="m">2</b>    <span class="d">waiting (amber), or else working (green)</span>
+ <b class="p">4 Tasks</b>                 <span class="d">the page that is open</span>
+ 8 Decisions       <b class="m">3</b>
+
+ <span class="d">NEW FROM AGENTS   3</span>
+ <b class="m">● Database choice</b>
+ <b class="m">↻ Slow frames</b>
+ ▤ CI on Linux           <span class="d">you have looked at it</span>
+
+ <span class="d">PINNED            2</span>
+ ▤ Roadmap
+ <span class="d">▾ 4 more · 1 new</span>
+</pre>
+<ul>
+<li>The tasks that have panes are under Agents. They are closed at first.</li>
+<li>When the list is too long, the main pages stay and the rest scrolls. The last row counts what is not in sight, and is gold when something there is new.</li>
+<li>A new page that you open keeps its place until you leave it, so nothing moves under your hands.</li>
+<li>The top row is quiet: the name of the page, and the badges at the right.</li>
+</ul>
+
+<h2 id="window">Wide, middle and small windows</h2>
+<div class="scroll"><table>
+<tr><th>Window</th><th>At first</th><th>Takes</th></tr>
+<tr><td>from 150 columns</td><td>open</td><td>22 columns</td></tr>
+<tr><td>100 to 149</td><td>folded to numbers, marks and two letters</td><td>6 columns</td></tr>
+<tr><td>below 100</td><td>hidden; the top row says "+3 new"</td><td>nothing</td></tr>
+</table></div>
+<p>When the list is folded or hidden and gets the keys, it opens over the page and goes away again after that.</p>
+<p>What you choose with <kbd>g |</kbd> holds for this window at this size. The next window starts with it. Other open windows stay as they are.</p>
+
+<h2 id="keys">Keys</h2>
+<div class="scroll"><table>
+<tr><th>Key</th><th>Does</th></tr>
+<tr><td><kbd>g \</kbd></td><td>into the list, and back</td></tr>
+<tr><td><kbd>ctrl+w h</kbd></td><td>into the list, from the left edge of a page. Inside a page it still goes to the left</td></tr>
+<tr><td><kbd>g |</kbd></td><td>fold or open</td></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd> <kbd>g g</kbd> <kbd>G</kbd></td><td>move in the list</td></tr>
+<tr><td><kbd>enter</kbd></td><td>open. On a task: Agents with only its panes</td></tr>
+<tr><td><kbd>space</kbd></td><td>open or close the tasks, the new or the pinned pages</td></tr>
+<tr><td><kbd>p</kbd>, <kbd>x</kbd></td><td>pin, close the tab</td></tr>
+<tr><td><kbd>esc</kbd>, <kbd>ctrl+w l</kbd></td><td>back into the page</td></tr>
+</table></div>
+<p>The other keys, such as <kbd>d</kbd>, <kbd>e</kbd>, <kbd>*</kbd> and <kbd>#</kbd>, act on the record of the row: the page of an agent, or the task. The inspector shows it. The pages of Bright have no record, so there these keys do nothing and say so. A key that is about the page beside the list, such as <kbd>n</kbd>, does the same. Nothing reaches the record behind the list.</p>
+<p><kbd>[</kbd> and <kbd>]</kbd> go through the pages in the order of the list, With the tabs at the top they keep the order of the top bar.</p>
+
+<h2 id="mouse">Mouse</h2>
+<p>A click opens a page and leaves the keys in it. The wheel scrolls the list. « and » fold and open it. Drag the edge to change the width: it changes when you let go.</p>
+
+<h2 id="panes">Panes get one new size</h2>
+<p>There is no animation. The width is the same on every page, and a list over the page takes no room. So a program in a pane is told a new size once when you fold the list, and never when you only change pages.</p>
+
+<h2 id="agents">What agents read</h2>
+<p><code>bright page tabs --json</code>, or <code>page.tabs</code> over MCP, gives the same rows with their signs and counts, and how the list is in each size of window. Both come from one function, so they cannot differ.</p>
+
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table>
+<tr><th>Setting</th><th>Default</th><th>What it does</th></tr>
+<tr><td><code>ui.tabs_place</code></td><td>side</td><td>top brings back the tabs in the top bar</td></tr>
+<tr><td><code>ui.side_tabs_open_from</code></td><td>150</td><td>from here on a window is wide</td></tr>
+<tr><td><code>ui.side_tabs_fold_from</code></td><td>100</td><td>from here on it is middle, below it small</td></tr>
+<tr><td><code>ui.side_tabs_wide</code>, <code>_middle</code>, <code>_small</code></td><td>open, folded, hidden</td><td>how the list is there</td></tr>
+<tr><td><code>ui.side_tabs_width</code></td><td>22</td><td>16 to 40 columns</td></tr>
+</table></div>
+<p>What a key or the mouse chose is kept next to the value, in <code>chosen</code>, without a history row. It ends when you change the value itself.</p>
+
+<h2 id="code">Code</h2>
+<div class="scroll"><table>
+<tr><th>File</th><th>Holds</th></tr>
+<tr><td><code>internal/domain/page_list.go</code></td><td>the pages of Bright, and the rows of the list</td></tr>
+<tr><td><code>internal/dispatch/page_tabs.go</code></td><td>the same rows for agents</td></tr>
+<tr><td><code>internal/app/side_tabs.go</code></td><td>what this window keeps, the keys and the actions</td></tr>
+<tr><td><code>internal/app/side_tabs_draw.go</code></td><td>drawing, the quiet top row and the mouse</td></tr>
+<tr><td><code>internal/store/seed_side_tabs.go</code></td><td>the settings</td></tr>
+</table></div>
+</body></html>

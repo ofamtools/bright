@@ -59,7 +59,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if filter != "" {
 		tx = c.Screen.DrawBadge(tx, y, padX+contentW, fmt.Sprintf("FILTER: %s · ctrl+r mode · esc clear", filter), pal.Bg, pal.Amber, true) + 1
 	}
-	const hint = "h/l tabs · / filter · ctrl+r mode · enter edit"
+	const hint = "h/l tabs · / filter · enter edit"
 	if hintX := padX + contentW - len(hint); hintX > tx+1 {
 		c.Screen.DrawText(hintX, y, len(hint), hint, pal.Muted, pal.Bg, 0)
 	}

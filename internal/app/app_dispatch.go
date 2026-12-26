@@ -124,6 +124,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageSystem) {
 			return a.openSystem(""), true, nil
 		}
+		if target == string(pageHelpers) {
+			return a.openHelpers(), true, nil
+		}
 		if target == string(pageTopics) {
 			return a.openTopics(), true, nil
 		}
@@ -156,6 +159,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.whatsNewAction(actionID, args)
 	case "ui.page.system", "ui.system.measure", "system.ask":
 		return a.systemAction(actionID, args)
+	case "ui.page.helpers":
+		return a.openHelpers(), true, nil
 	case "ui.page.topics":
 		return a.openTopics(), true, nil
 	case "ui.page.by_pane":
@@ -183,6 +188,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.pin":
 		_, msg, err := a.togglePinPage(domain.FormatValue(args["page"]))
 		return dispatch.Result{Message: msg}, true, err
+	case "ui.tabs.focus", "ui.tabs.fold", "ui.tabs.open", "ui.tabs.pin", "ui.tabs.close", "ui.tabs.group":
+		return a.sideTabsAction(actionID, args), true, nil
 	case "ui.page.pins":
 		a.openPagePinsEditor()
 		return dispatch.Result{Message: "Opened Page Pins & Tailored Editors"}, true, nil
@@ -271,14 +278,14 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Project filter picker"}, true, nil
 	case "ui.filter_mode.cycle":
 		if explicit := strings.TrimSpace(domain.FormatValue(args["mode"])); explicit != "" {
-			next := a.setModalFilterMode(parseFilterMode(explicit))
-			return dispatch.Result{Message: "Filter mode -> " + filterModeLabel(next)}, true, nil
+			a.setModalFilterMode(parseFilterMode(explicit))
+			return dispatch.Result{Message: a.filterModeMessage()}, true, nil
 		}
-		if !a.isFilterableModalOpen() {
-			return dispatch.Result{}, true, nil
+		if _, on := a.filterKind(); !on {
+			return dispatch.Result{Message: "Nothing here filters by a mode"}, true, nil
 		}
-		next := a.cycleModalFilterMode()
-		return dispatch.Result{Message: "Filter mode -> " + filterModeLabel(next)}, true, nil
+		a.cycleModalFilterMode()
+		return dispatch.Result{Message: a.filterModeMessage()}, true, nil
 	case "ui.contextual_settings":
 		res, err := a.execContextualSettings(args)
 		return res, true, err
@@ -380,6 +387,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		a.tell(pageFeed, feed.CycleCardView(rec))
 		return dispatch.Result{Message: "Card view -> " + a.feedFacts().Extra["lastLabel"]}, true, nil
+	case "turn.toggle_replies", "summary.toggle_replies":
+		return a.toggleReplies(a.actionRecord(actionID, args))
 	case "turn.toggle_expand", "pane.toggle_expand":
 		a.toggleFeedExpand(a.actionRecord(actionID, args))
 		return dispatch.Result{Message: "Toggled expanded card modal"}, true, nil

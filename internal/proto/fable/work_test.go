@@ -202,7 +202,12 @@ func TestWorktreeResetKeepsACopy(t *testing.T) {
 func TestBindingsResolveKeyByKey(t *testing.T) {
 	now := workStart
 	c := workComp(t, "4 ·")
-	wantText(t, c, 150, 40, "THIS PAGE", "THIS NOUN", "GLOBAL", "shadowed by this page", "conflict", "never reached: d runs first", "off while not merged")
+	text := workText(c, 150, 40)
+	wantText(t, c, 150, 40, "THIS NOUN", "THIS PAGE", "GLOBAL", "noun → page → global", "shadowed by this noun", "shadowed by this page", "conflict", "never reached: d runs first", "off while not merged")
+	iNoun, iPage, iGlobal := strings.Index(text, "THIS NOUN"), strings.Index(text, "THIS PAGE"), strings.Index(text, "GLOBAL")
+	if !(iNoun >= 0 && iNoun < iPage && iPage < iGlobal) {
+		t.Fatalf("bindings levels must appear in order THIS NOUN -> THIS PAGE -> GLOBAL (indices %d, %d, %d):\n%s", iNoun, iPage, iGlobal, text)
+	}
 	workPress(c, &now, "t", "x")
 	wantText(t, c, 150, 40, "TRYING")
 	if strings.Contains(workText(c, 150, 40), "Runs record.archive") {

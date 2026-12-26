@@ -29,6 +29,7 @@ func TestWorkPagesLeadThePrototypesPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	off.a.refreshCacheIfNeeded()
+	tabsAtTop(t, off.a)
 	off.resize(150, 44)
 	off.press("g", "9")
 	if strings.Contains(off.screen(), "1 · Worktrees") {

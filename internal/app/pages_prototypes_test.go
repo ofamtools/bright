@@ -97,6 +97,7 @@ func TestPrototypesPageIsReachedLikeTheOthers(t *testing.T) {
 
 func TestPrototypeTabsAndPicking(t *testing.T) {
 	h := newPrototypesUI(t)
+	tabsAtTop(t, h.a)
 	h.wantScreen("[9] Prototypes", "Alpha", "Thesis of Alpha", "FORM", "Alpha Form", "Type into Alpha Page.", "BROWSE")
 	h.press("j")
 	h.wantScreen("Type into Alpha Form.")
@@ -228,6 +229,7 @@ func TestPrototypeKeysYieldToTheTasksDrawer(t *testing.T) {
 
 func TestPrototypesPageAtEverySize(t *testing.T) {
 	h := newPrototypesUI(t)
+	tabsAtTop(t, h.a)
 	h.a.prototypes = newPrototypesPage(append(fakePrototypes(), gallery.All()...))
 	for _, sz := range [][2]int{{200, 60}, {120, 36}, {80, 24}, {60, 20}, {50, 16}, {30, 10}, {20, 6}, {8, 4}} {
 		h.resize(sz[0], sz[1])

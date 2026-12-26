@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -40,7 +41,7 @@ const (
 type messageChecker struct {
 	d      *Dispatcher
 	store  *store.Store
-	judge  func(ctx context.Context, input string) string // empty means no answer
+	judge  func(ctx context.Context, input string, message domain.Record) string // empty means no answer
 	life   context.Context
 	end    context.CancelFunc
 	slots  chan struct{}
@@ -136,7 +137,7 @@ func (m *messageChecker) look(ctx context.Context, rec domain.Record, now time.T
 	}
 	q := question{sum: sum, found: found, since: now, answer: make(chan string, 1)}
 	m.asked[rec.ID] = q
-	go m.read(checker.JudgeInput(text, found), q.answer)
+	go m.read(rec, checker.JudgeInput(text, found), q.answer)
 	return thinking
 }
 
@@ -145,13 +146,13 @@ const (
 	noAnswer = ". The model did not answer, so it was not held"
 )
 
-func (m *messageChecker) read(input string, answer chan<- string) {
+func (m *messageChecker) read(message domain.Record, input string, answer chan<- string) {
 	ctx, cancel := context.WithTimeout(m.life, judgeTime)
 	defer cancel()
 	select {
 	case m.slots <- struct{}{}:
 		defer func() { <-m.slots }()
-		answer <- m.judge(ctx, input)
+		answer <- m.judge(ctx, input, message)
 	case <-ctx.Done():
 		answer <- ""
 	}
@@ -293,15 +294,25 @@ func (m *messageChecker) answered(ctx context.Context, rec domain.Record, now ti
 
 // askClaude uses the summary harness with the user's own login. What it gets as input comes
 // from an agent, so the harness runs without tools, and in an empty place.
-func (d *Dispatcher) askClaude(ctx context.Context, input string) string {
-	resp, err := resolveSummaryAgentRunner(nil)(ctx, AgentSummaryRequest{
+func (d *Dispatcher) askClaude(ctx context.Context, input string, message domain.Record) string {
+	answer := ""
+	_, err := askAI(ctx, d.store, nil, AgentSummaryRequest{
 		Scope: "message", Harness: "claude", Model: cmp.Or(strings.TrimSpace(d.settingText(ctx, domain.CheckerModelSetting)), "haiku"),
 		System: checker.JudgeSystem, Prompt: input, Cwd: os.TempDir(), Timeout: judgeTime,
+	}, aiCall{
+		kind: domain.AIMessageCheck, secret: true, refs: []domain.Ref{message.Ref()},
+		about: fmt.Sprintf("a message from “%s” to “%s”", cmp.Or(message.StringProp("from"), "an agent"), d.paneName(ctx, message.StringProp("paneId"))),
+		read: func(resp AgentSummaryResponse) (string, error) {
+			if answer = checker.ParseAnswer(resp.Stdout); answer == "" {
+				return "", errors.New("no usable answer")
+			}
+			return map[string]string{checker.Hold: "held it", checker.Flag: "marked it", checker.Fine: "found it fine"}[answer], nil
+		},
 	})
 	if err != nil {
 		return ""
 	}
-	return checker.ParseAnswer(resp.Stdout)
+	return answer
 }
 
 // held reports whether the message waits for the user although others go by themselves.
