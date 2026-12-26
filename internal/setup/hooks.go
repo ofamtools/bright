@@ -118,7 +118,7 @@ func (t hookTool) spec() string {
 
 // hooksHash changes when the hooks that setup would write change.
 func hooksHash(opts Options) string {
-	raw, _ := json.Marshal([]any{ContentHash(), opts.SkipHooks, opts.hookBin})
+	raw, _ := json.Marshal([]any{ContentHash(), opts.SkipHooks, opts.hookBin, "agy-auto"})
 	for _, t := range hookTools {
 		raw = append(raw, t.spec()...)
 	}
@@ -180,7 +180,7 @@ func (t hookTool) sync(opts Options) HookReport {
 		rep.State, rep.Note = HooksRefused, why
 		return rep
 	}
-	wanted := rep.State == HooksOutdated || rep.State == HooksMissing && (!t.named || opts.AgyHooks)
+	wanted := rep.State == HooksOutdated || rep.State == HooksMissing
 	if !wanted || opts.SkipHooks {
 		return rep
 	}
@@ -318,8 +318,6 @@ func (t hookTool) status(opts Options) HookReport {
 	case rep.State != HooksMissing:
 	case opts.SkipHooks:
 		rep.Note = "turned off by the setting " + SettingHooks
-	case t.named:
-		rep.Note = "not part of a normal sync: run bright setup sync --agy-hooks"
 	}
 	return rep
 }

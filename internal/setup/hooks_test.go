@@ -140,17 +140,15 @@ func TestHooksSettingAndAntigravityFlag(t *testing.T) {
 	opts.SkipHooks = true
 	rep, _ := Sync(opts)
 	if r := state(t, rep.Hooks, "claude"); r.State != HooksMissing || r.Changed {
-		t.Fatalf("setting off: %+v", r)
+		t.Fatalf("setting off (claude): %+v", r)
+	}
+	if r := state(t, rep.Hooks, "antigravity"); r.State != HooksMissing || r.Changed {
+		t.Fatalf("setting off (antigravity): %+v", r)
 	}
 	opts.SkipHooks = false
 	rep, _ = Sync(opts)
-	if r := state(t, rep.Hooks, "antigravity"); r.State != HooksMissing || !strings.Contains(r.Note, "--agy-hooks") {
-		t.Fatalf("antigravity without the flag: %+v", r)
-	}
-	opts.AgyHooks = true
-	rep, _ = Sync(opts)
 	if r := state(t, rep.Hooks, "antigravity"); r.State != HooksInstalled {
-		t.Fatalf("antigravity with the flag: %+v", r)
+		t.Fatalf("antigravity should auto-install during normal sync: %+v", r)
 	}
 	if _, err := Purge(opts); err != nil {
 		t.Fatal(err)

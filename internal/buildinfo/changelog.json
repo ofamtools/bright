@@ -1,5 +1,13 @@
 [
   {
+    "version": "v0.3.85",
+    "date": "2026-12-25",
+    "summary": "Auto-install [[Antigravity]] (`agy`) [[Agent Hooks]] during normal setup",
+    "changes": [
+      "`bright setup sync` and auto-sync now install `agy` hooks alongside Claude, Codex and Gemini (`agent.hooks` turns all hooks off)"
+    ]
+  },
+  {
     "version": "v0.3.84",
     "date": "2026-12-25",
     "summary": "Custom [[Checklists]], [[Pane Rearrange]] & default `P2` priority",
