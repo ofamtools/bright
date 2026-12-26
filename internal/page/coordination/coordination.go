@@ -88,6 +88,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		if it.LaneID == "" {
 			f.Extra["noLane"] = "true"
 		}
+		f.Places = it.Places()
 	}
 	return f
 }

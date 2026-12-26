@@ -49,6 +49,8 @@ type Dispatcher struct {
 	uiHook        UIEffectHandler
 	focusProvider func() any
 	owner         func() bool
+	pullApprover  PullApprover
+	pullsOut      map[string]bool // approvals on their way to GitHub, by record
 	system        systemDesk
 }
 

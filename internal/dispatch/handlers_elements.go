@@ -78,26 +78,8 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Queued %s review for %s", harness, rec.ID), Data: turnRec}, true, nil
 
 	case "pr.approve":
-		ref := domain.Ref{Kind: "pr", ID: strArg(args, "id")}
-		rec, err := d.store.Get(ctx, ref)
-		if err != nil {
-			return Result{}, true, err
-		}
-		ghNote := ""
-		if !noExec() && rec.StringProp("repo") != "" && rec.StringProp("number") != "" {
-			if ghBin, err := exec.LookPath("gh"); err == nil {
-				cmdCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-				defer cancel()
-				if err := exec.CommandContext(cmdCtx, ghBin, "pr", "review", rec.StringProp("number"), "-R", rec.StringProp("repo"), "--approve").Run(); err == nil {
-					ghNote = " (via gh)"
-				}
-			}
-		}
-		updated, err := d.setPropertyWithRules(ctx, ref, "status", "approved")
-		if err != nil {
-			return Result{}, true, err
-		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Approved %s%s", updated.ID, ghNote), Data: updated}, true, nil
+		res, err := d.askPullApproval(ctx, actionID, args)
+		return res, true, err
 
 	case "pr.open":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})

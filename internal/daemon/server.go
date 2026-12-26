@@ -692,6 +692,16 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		}
 		return okResp(map[string]any{"delivered": delivered, "count": len(p.Keys)})
 
+	case "app.notice":
+		var p struct {
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return errResp(err)
+		}
+		s.broadcast(pushEvent{Event: "notice", Text: p.Text})
+		return okResp(map[string]bool{"ok": true})
+
 	case "agent.hook", "agent.event":
 		ev, err := signals.ParseHookPayload(req.Params)
 		if err != nil {

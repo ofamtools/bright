@@ -49,6 +49,7 @@ type Client struct {
 	panes   []mux.PaneInfo
 	snaps   map[string]vt.Snapshot
 	onDirty func(paneID string)
+	notices func(text string)
 	closed  atomic.Bool
 }
 
@@ -161,8 +162,15 @@ func (c *Client) startSubscriber() {
 				if ev.Panes != nil {
 					c.panes = ev.Panes
 				}
-				cb := c.onDirty
+				cb, notice := c.onDirty, c.notices
 				c.cacheMu.Unlock()
+
+				if ev.Event == "notice" {
+					if notice != nil {
+						notice(ev.Text)
+					}
+					continue
+				}
 
 				if cb != nil {
 					if ev.Event == "store" {
@@ -334,6 +342,18 @@ func (c *Client) ReportHookRaw(raw json.RawMessage) (signals.HookIngestResult, e
 	var res signals.HookIngestResult
 	err := c.call("agent.hook", raw, &res)
 	return res, err
+}
+
+// SendNotice shows one line in the status row of every open window.
+func (c *Client) SendNotice(text string) error {
+	return c.call("app.notice", map[string]string{"text": text}, nil)
+}
+
+// SetNoticeCallback is for what others tell the owner with SendNotice.
+func (c *Client) SetNoticeCallback(fn func(text string)) {
+	c.cacheMu.Lock()
+	c.notices = fn
+	c.cacheMu.Unlock()
 }
 
 // SetAppKeyCallback registers this client as a live interactive TUI receiver for `app.send`.
