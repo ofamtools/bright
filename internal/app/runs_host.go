@@ -86,7 +86,7 @@ func (a *App) askFollowed() ([]string, bool) {
 
 // readFollowed asks again now and then, and wants a new frame only for another answer.
 func (a *App) readFollowed(now time.Time) {
-	if !a.pipelinesPageOn() || !a.runs.start(now, false) {
+	if !a.runs.start(now, false) {
 		return
 	}
 	go func() {

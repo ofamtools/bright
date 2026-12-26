@@ -29,7 +29,7 @@ const (
 const (
 	// The engine writes to a run every few seconds while an agent works. A command is only
 	// heard of when it ends, so it may be silent for longer.
-	agentSilence   = 3 * time.Minute
+	agentSilence   = domain.RunSilence
 	commandSilence = time.Hour
 )
 
@@ -219,7 +219,7 @@ func (r run) readState(busy followed) state {
 		return stopped
 	}
 	yes, known := busy(r.id())
-	if known && !yes && r.quiet > agentSilence {
+	if known && domain.RunLeftBehind(r.rec, yes, r.rec.UpdatedAt.Add(r.quiet)) {
 		return lost
 	}
 	st, limit := working, commandSilence

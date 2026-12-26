@@ -50,7 +50,8 @@ type Status struct {
 	WebURL     string         `json:"webUrl,omitempty"`
 	PaneCount  int            `json:"paneCount"`
 	Panes      []mux.PaneInfo `json:"panes,omitempty"`
-	ActiveRuns int            `json:"activeRuns"`
+	ActiveRuns int            `json:"activeRuns"`     // that the engine is busy with
+	LeftBehind int            `json:"leftBehindRuns"` // that say so, but have no engine any more
 }
 
 // UpgradeResponse is returned by `daemon.upgrade` immediately before the daemon

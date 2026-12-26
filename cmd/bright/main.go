@@ -572,7 +572,11 @@ func printDaemonStatus(st daemon.Status, jsonOut bool) error {
 	fmt.Printf("bright daemon running · pid=%d · %s (%s) · uptime=%ds\n", st.PID, st.Version, st.Commit, st.UptimeSec)
 	fmt.Printf("  socket: %s\n", st.SocketPath)
 	fmt.Printf("  db:     %s\n", st.DBPath)
-	fmt.Printf("  panes:  %d live · active runs: %d\n", st.PaneCount, st.ActiveRuns)
+	left := ""
+	if st.LeftBehind > 0 {
+		left = fmt.Sprintf(" · left behind: %d", st.LeftBehind)
+	}
+	fmt.Printf("  panes:  %d live · active runs: %d%s\n", st.PaneCount, st.ActiveRuns, left)
 	for _, p := range st.Panes {
 		fmt.Printf("    ▸ %-12s %-28s [%s] %s\n", p.ID, p.Title, p.Status, p.Harness)
 	}

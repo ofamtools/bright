@@ -406,6 +406,13 @@ func (s *Server) deliverAppKeys(keys []keymap.Key) int {
 	return delivered
 }
 
+// countRuns is how many runs the engine is busy with, and how many say so but are left behind.
+func (s *Server) countRuns(now time.Time) (active, leftBehind int) {
+	followed, _ := s.pipeline.Active()
+	runs, _ := s.store.List(context.Background(), domain.Query{Kind: "run"})
+	return len(followed), domain.RunsLeftBehind(runs, followed, now)
+}
+
 func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 	okResp := func(v any) rpcResp {
 		b, _ := json.Marshal(v)
@@ -422,15 +429,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 	case "daemon.status":
 		info := buildinfo.Current()
 		panes := s.mux.List()
-		activeRuns := 0
-		if runs, err := s.store.List(context.Background(), domain.Query{Kind: "run", Limit: 50}); err == nil {
-			for _, r := range runs {
-				st := r.StringProp("status")
-				if st == "running" || st == "needs_input" {
-					activeRuns++
-				}
-			}
-		}
+		active, leftBehind := s.countRuns(time.Now())
 		s.mu.RLock()
 		gen := s.generation
 		startedAt := s.startedAt
@@ -452,7 +451,8 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			WebURL:     webURL,
 			PaneCount:  len(panes),
 			Panes:      panes,
-			ActiveRuns: activeRuns,
+			ActiveRuns: active,
+			LeftBehind: leftBehind,
 		})
 
 	case "daemon.stop":

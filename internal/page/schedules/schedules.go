@@ -31,7 +31,15 @@ func Spec() page.Spec {
 func rows(s page.Snapshot) []domain.Record {
 	out := slices.Collect(s.Records("schedule"))
 	out = append(out, domain.RunningServices(s.Records("service"))...)
+	var followed []string
+	known := false
+	if f, ok := s.(page.RunFollower); ok {
+		followed, known = f.FollowedRuns()
+	}
 	for r := range s.Records("run") {
+		if known && domain.RunLeftBehind(r, slices.Contains(followed, r.ID), s.Now()) {
+			continue // Pipelines lists it under "needs you"
+		}
 		if st := r.StringProp("status"); st == "running" || st == "needs_input" {
 			out = append(out, r)
 		}
