@@ -119,7 +119,7 @@ func BuildTurnSummary(tr Record, fallbackTail []string) string {
 		// Keep up to 2 concise outcome lines from the end of the response.
 		// A whole answer says its outcome first; the screen shows it last.
 		start := max(0, len(respLines)-2)
-		if tr.StringProp("captureSource") == "hook" {
+		if AnswerFromAgent(tr) {
 			start = 0
 		}
 		for _, rl := range respLines[start:min(start+2, len(respLines))] {

@@ -51,6 +51,7 @@ func artifactNounProps() map[string][]map[string]any {
 		"snippet":  common(),
 		"service":  common(),
 		"question": common(),
+		"turn":     turnTextProps(),
 		"context": {
 			spec("starred", domain.PropBool, "default", false),
 		},

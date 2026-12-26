@@ -96,6 +96,7 @@ type HookEvent struct {
 	TranscriptPath string `json:"transcriptPath,omitempty"`
 
 	tool       bool   // the event is in the tool's own format
+	detached   bool   // it runs in the background, so the pane it names is only where it was born
 	subagent   bool   // it is about a subagent, not the main conversation
 	step       string // what it says about the main conversation
 	background bool   // work goes on after this answer, so more may follow
@@ -105,6 +106,9 @@ type HookEvent struct {
 type HookIngestResult struct {
 	TookPrompt bool `json:"-"` // the tool just took in a prompt of its main conversation
 	EndedTurn  bool `json:"-"` // the main conversation is free again
+
+	Tool       string `json:"-"` // the tool of the event, and the file it saves the conversation in
+	Transcript string `json:"-"`
 
 	PaneID      string         `json:"paneId"`
 	TaskID      string         `json:"taskId,omitempty"`

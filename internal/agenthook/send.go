@@ -67,6 +67,9 @@ func send(tool string, in io.Reader, getenv func(string) string) {
 		return
 	}
 	params := map[string]any{"harness": tool, "paneId": pane}
+	if getenv("CLAUDE_CODE_SESSION_KIND") == "bg" {
+		params["detached"] = true // it has the environment of whoever started Claude's own daemon
+	}
 	for _, key := range passed {
 		if v, ok := event[key]; ok {
 			params[key] = v

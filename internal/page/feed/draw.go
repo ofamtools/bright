@@ -536,7 +536,7 @@ func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page
 		for _, l := range rawLines {
 			respLines = append(respLines, wrapText(l, innerW-2)...)
 		}
-		if len(respLines) > maxRespLines && tr.StringProp("captureSource") == "hook" {
+		if len(respLines) > maxRespLines && domain.AnswerFromAgent(tr) {
 			// A whole answer is read from its beginning; the opened card has the rest.
 			respLines = append(respLines[:maxRespLines-1], "…")
 		}

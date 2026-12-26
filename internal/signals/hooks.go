@@ -17,6 +17,9 @@ import (
 // properties (`captureSource: "hook"`) so hook updates take precedence over raw VT
 // bottom-of-terminal snapshots, while coalescing cleanly with recent pane captures.
 func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResult {
+	if pane := e.paneOf(ctx, ev); pane != strings.TrimSpace(ev.PaneID) {
+		ev.PaneID, ev.TaskID, ev.LaneID = pane, "", ""
+	}
 	res := HookIngestResult{
 		PaneID: ev.PaneID,
 		TaskID: ev.TaskID,
@@ -59,6 +62,7 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if !ev.subagent {
 			res.TookPrompt = ev.step == stepPrompt
 			res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
+			res.Tool, res.Transcript = ev.Harness, ev.TranscriptPath
 		}
 	}
 

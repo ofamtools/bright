@@ -36,6 +36,7 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, noiseFreeSettings())
 	maps.Copy(all, messageSettings())
 	maps.Copy(all, artifactSettings())
+	maps.Copy(all, turnTextSettings())
 	maps.Copy(all, checklistSettings())
 	maps.Copy(all, coordinationSettings())
 	maps.Copy(all, changeSettings())

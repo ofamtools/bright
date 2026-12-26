@@ -43,6 +43,7 @@ type Server struct {
 	pipeline    *pipeline.Engine
 	scheduler   *scheduler.Engine
 	signals     *signals.Extractor
+	follower    *signals.Follower
 	dispatcher  *dispatch.Dispatcher
 	webSrv      *web.Server
 	git         *gitWatch
@@ -85,6 +86,7 @@ func NewServer(st *store.Store, sockPath string) *Server {
 		pipeline:    pipe,
 		scheduler:   sched,
 		signals:     sigs,
+		follower:    newFollower(sigs, st.Path()),
 		dispatcher:  disp,
 		subs:        make(map[chan pushEvent]struct{}),
 		appSubs:     make(map[chan []keymap.Key]struct{}),
@@ -190,6 +192,7 @@ func (s *Server) Start(ctx context.Context) error {
 
 	s.scheduler.Start()
 	s.startCourier()
+	s.follower.Start()
 	if os.Getenv("BRIGHT_NO_WEB") != "1" {
 		ws := web.NewServer(s.store, s.catalog, s.mux, s.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))
 		if _, werr := ws.Start(); werr == nil {
@@ -239,6 +242,7 @@ func (s *Server) Stop() {
 		s.scheduler.Stop()
 		s.stopGitWatch()
 		s.stopCourier()
+		s.follower.Stop()
 
 		s.mu.Lock()
 		ln := s.listener
@@ -671,6 +675,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			return errResp(err)
 		}
 		res := s.signals.IngestHook(context.Background(), ev)
+		s.follower.Follow(res.PaneID, res.Tool, res.Transcript)
 		if res.TookPrompt {
 			s.mux.PromptTaken(res.PaneID)
 		} else if res.EndedTurn {
@@ -755,27 +760,7 @@ func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		taskID = strings.TrimSpace(paneRec.StringProp("taskId"))
 	}
 
-	unlock := s.signals.LockTurns(info.ID)
-	newest, _ := s.store.SettleTurns(ctx, info.ID)
-	if tr, ok := newest[info.ID]; ok {
-		curStatus := tr.StringProp("status")
-		holdsAnswer, holdsStatus := signals.HookHolds(tr)
-		nextStatus := domain.TurnStatus(curStatus, info.Status, info.ExitCode)
-		if info.Status != "exited" && (holdsStatus || holdsAnswer &&
-			s.signals.HasRecentHook(info.ID, 5*time.Second) && (curStatus == "done" || curStatus == "failed")) {
-			nextStatus = curStatus
-		}
-		patch := map[string]any{"status": nextStatus}
-		// Structured hook captures take precedence over raw VT bottom-of-terminal snapshots.
-		if !holdsAnswer {
-			if cleaned := signals.CleanTerminalCapture(plainText, 12); cleaned != "" {
-				patch["response"] = cleaned
-				patch["captureSource"] = "vt"
-			}
-		}
-		_, _ = s.store.Patch(ctx, tr.Ref(), patch)
-	}
-	unlock()
+	s.updateTurn(ctx, info, plainText)
 
 	if s.signals != nil && plainText != "" {
 		s.signals.Scan(ctx, info.ID, taskID, plainText)

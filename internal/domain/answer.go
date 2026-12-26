@@ -86,7 +86,7 @@ func AnswerPreview(md string) string {
 // plain already, and stays as it is.
 func TurnAnswer(turn Record) string {
 	answer := strings.TrimSpace(turn.StringProp("response"))
-	if turn.StringProp("captureSource") != "hook" {
+	if !AnswerFromAgent(turn) {
 		return answer
 	}
 	return AnswerPreview(answer)

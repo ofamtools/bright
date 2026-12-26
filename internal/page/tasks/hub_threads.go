@@ -520,7 +520,7 @@ func threadCardSummaryLines(card threadCard, iw int, expanded bool, pal render.P
 					resp = strings.Join(tail, "\n")
 				}
 			}
-			if resp != "" && tr.StringProp("captureSource") == "hook" {
+			if resp != "" && domain.AnswerFromAgent(tr) {
 				lines = append(lines, threadCardLine{prefix: agentSpeakerPrefix(tr, iw), prefixCol: pal.Emerald, prefixAttr: vt.AttrBold})
 				for _, ml := range view.Markdown(resp, max(8, iw-2), pal, pal.TextDim) {
 					ln := threadCardLine{prefix: "  ", prefixCol: pal.Muted, text: ml.Text, fg: ml.FG}

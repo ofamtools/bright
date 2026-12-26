@@ -101,7 +101,7 @@ func (v rowView) speakers(r domain.Record) []speaker {
 	}
 	all := []speaker{
 		{"[You]", r.StringProp("prompt"), v.pal.Cyan, v.pal.Text, 2, false},
-		{"[Agent · " + cmp.Or(r.StringProp("harness"), "agent") + "]", answer, v.pal.Emerald, v.pal.TextDim, 3, r.StringProp("captureSource") == "hook"},
+		{"[Agent · " + cmp.Or(r.StringProp("harness"), "agent") + "]", answer, v.pal.Emerald, v.pal.TextDim, 3, domain.AnswerFromAgent(r)},
 	}
 	return slices.DeleteFunc(all, func(sp speaker) bool { return strings.TrimSpace(sp.text) == "" })
 }

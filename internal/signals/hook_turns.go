@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/transcript"
 )
 
 const (
@@ -15,7 +16,7 @@ const (
 	maxHookText = 200_000
 
 	// promptSourceHook marks a turn whose prompt came from the tool itself.
-	promptSourceHook = "hook"
+	promptSourceHook = domain.FromHook
 )
 
 var (
@@ -49,9 +50,9 @@ func (l *paneLocks) lock(paneID string) (unlock func()) {
 // HookHolds reports what the screen of a pane must leave alone on its newest turn: the
 // answer, because the tool gave it or is about to, and the status of a finished turn.
 func HookHolds(turn domain.Record) (answer, status bool) {
-	fromTool := turn.StringProp("promptSource") == promptSourceHook
+	fromTool := domain.PromptFromAgent(turn)
 	open := turn.BoolProp("hookOpen")
-	given := turn.StringProp("captureSource") == "hook" &&
+	given := domain.AnswerFromAgent(turn) &&
 		(strings.TrimSpace(turn.StringProp("response")) != "" || strings.TrimSpace(turn.StringProp("summary")) != "")
 	return given || (fromTool && open), fromTool && !open && !domain.UnfinishedStatus(turn.StringProp("status"))
 }
@@ -62,6 +63,9 @@ func HookHolds(turn domain.Record) (answer, status bool) {
 func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *HookEvent) (turnID string, ours bool) {
 	if has, tool := hookTool(pane.StringProp("harness")), hookTool(ev.Harness); has != "" && tool != "" && has != tool {
 		return "", false
+	}
+	if e.screenOnly(ctx) {
+		return "", true
 	}
 	defer e.hookPanes.lock(pane.ID)()
 
@@ -92,7 +96,7 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		}
 		ev.Response = clipHookText(ev.Response)
 		before := ""
-		if target.StringProp("captureSource") == "hook" {
+		if domain.AnswerFromAgent(target) {
 			before = strings.TrimSpace(target.StringProp("response"))
 		}
 		if ev.step == stepFailure && before != "" {
@@ -104,6 +108,9 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 			patch["hookAt"] = e.now().UTC().Format(time.RFC3339)
 		}
 		patch["hookOpen"] = ev.background
+		if domain.PromptFromAgent(target) && (before != "" || ev.Response != "") {
+			e.markWhole(patch)
+		}
 		// The tool works on one prompt at a time, so a prompt that it took in on the way
 		// is answered with this one. Its own answer still finds it, if there is one.
 		for _, tr := range turns {
@@ -113,6 +120,9 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		}
 	case stepInterrupt, stepEnd:
 		patch["hookOpen"] = false
+		if target.StringProp(domain.TextStateProp) == domain.TextOpen && !transcript.Saves(ev.Harness) {
+			e.markWhole(patch) // else the saved conversation has what it wrote until then
+		}
 	}
 	_, _ = e.patchTurn(ctx, target, patch)
 	return target.ID, true
@@ -127,7 +137,7 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 	turns := e.paneTurns(ctx, pane.ID)
 	current, hasCurrent := latestHookTurn(turns)
 	resume := func() (string, bool) {
-		_, _ = e.patchTurn(ctx, current, map[string]any{"status": "working", "hookOpen": true, "hookEvent": ev.Event})
+		_, _ = e.patchTurn(ctx, current, map[string]any{"status": "working", "hookOpen": true, "hookEvent": ev.Event, domain.TextStateProp: domain.TextOpen})
 		return current.ID, true
 	}
 	if text == "" {
@@ -159,6 +169,7 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 		"status":        "working",
 		"captureSource": "hook",
 		"hookOpen":      true,
+		"textState":     domain.TextOpen,
 		"hookEvent":     ev.Event,
 		"hookAt":        e.now().UTC().Format(time.RFC3339),
 	}
@@ -167,6 +178,9 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 	}
 	if ev.PromptID != "" {
 		props["promptId"] = ev.PromptID
+	}
+	if ev.TranscriptPath != "" {
+		props["transcriptPath"] = ev.TranscriptPath
 	}
 	if found {
 		// What the screen showed until now belongs to the turn before.
@@ -227,7 +241,7 @@ func (e *Extractor) paneTurns(ctx context.Context, paneID string) []domain.Recor
 // latestHookTurn is the last turn whose prompt came from the tool.
 func latestHookTurn(turns []domain.Record) (domain.Record, bool) {
 	for _, tr := range slices.Backward(turns) {
-		if tr.StringProp("promptSource") == promptSourceHook {
+		if domain.PromptFromAgent(tr) {
 			return tr, true
 		}
 	}
@@ -244,7 +258,7 @@ func answeredTurn(turns []domain.Record, ev HookEvent) (domain.Record, bool) {
 		func(tr domain.Record) bool { return asked != "" && tr.StringProp("prompt") == asked },
 	} {
 		for _, tr := range slices.Backward(turns) {
-			if tr.StringProp("promptSource") == promptSourceHook && same(tr) {
+			if domain.PromptFromAgent(tr) && same(tr) {
 				return tr, true
 			}
 		}
@@ -266,8 +280,8 @@ func typedTurn(turns []domain.Record, text string, now time.Time) (domain.Record
 	var open []domain.Record
 	for _, tr := range turns {
 		switch {
-		case tr.StringProp("promptSource") == promptSourceHook,
-			tr.StringProp("captureSource") == "hook" && strings.TrimSpace(tr.StringProp("response")) != "",
+		case domain.PromptFromAgent(tr),
+			domain.AnswerFromAgent(tr) && strings.TrimSpace(tr.StringProp("response")) != "",
 			hasLast && tr.CreatedAt.Before(last.CreatedAt.Add(-2*time.Second)),
 			!hasLast && !domain.UnfinishedStatus(tr.StringProp("status")) && now.Sub(tr.CreatedAt) > 10*time.Minute:
 			continue
