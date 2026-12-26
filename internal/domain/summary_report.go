@@ -644,7 +644,7 @@ func BuildLaneSummaryReport(in LaneSummaryInput) PaneSummaryOutput {
 
 	doneChildren := 0
 	for _, ch := range in.ChildLanes {
-		if st := strings.ToLower(strings.TrimSpace(LaneStatus(ch))); st == "done" || st == "merged" {
+		if LaneStateOf(ch).WorkDone() {
 			doneChildren++
 		}
 	}

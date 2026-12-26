@@ -23,7 +23,7 @@ type IndicatorSpec struct {
 // statusLifecycles defines every distinct status set within each domain lifecycle.
 // Every status within the same lifecycle MUST map to a distinct ColorToken and RGB color.
 var statusLifecycles = map[string][]string{
-	"lane":     {"planned", "running", "review", "merged", "done", "parked", "cancelled", "blocked", "failed"},
+	"lane":     {"planned", "running", "review", "done", "merged", "parked", "cancelled", "blocked", "failed"},
 	"task":     {"todo", "in_progress", "review", "blocked", "done", "cancelled"},
 	"pane":     {"running", "idle", "needs_input", "exited", "failed"},
 	"run":      {"queued", "running", "passed", "failed", "cancelled", "gate_api"},

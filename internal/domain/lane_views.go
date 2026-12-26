@@ -54,32 +54,17 @@ func NormalizeLaneGrouping(raw string) string {
 
 // IsLaneRunning reports whether a lane or run status indicates active execution.
 func IsLaneRunning(status string) bool {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "running", "working", "active":
-		return true
-	default:
-		return false
-	}
+	return ParseLaneState(status).Running()
 }
 
 // IsLaneDone reports whether a lane or run status represents completed work.
 func IsLaneDone(status string) bool {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "done", "merged", "passed":
-		return true
-	default:
-		return false
-	}
+	return ParseLaneState(status).WorkDone()
 }
 
 // IsLaneBlocked reports whether a lane or run status needs attention.
 func IsLaneBlocked(status string) bool {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "blocked", "failed", "review":
-		return true
-	default:
-		return false
-	}
+	return ParseLaneState(status).Attention()
 }
 
 // HasRunningLane reports whether any lane or run in lanes is currently running.
