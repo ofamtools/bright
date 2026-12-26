@@ -27,6 +27,7 @@ func (a *App) showAnswer(actionID string, args map[string]any, res dispatch.Resu
 	}
 	if answered {
 		a.ui.keepAnswer(nil) // this one is newer
+		a.ui.waitingWarnings().stay()
 	}
 	a.refreshCacheIfNeeded()
 	answer := a.unanswered(sp, args)
@@ -146,7 +147,7 @@ func (a *App) actionSpec(id string) (catalog.ActionSpec, bool) {
 }
 
 func (a *App) resultPickerItems() []picker.Item {
-	if !a.settingBool(domain.ActionResultsSetting, true) {
+	if !a.settingBool(domain.ActionResultsSetting, true) && a.ui.waitingWarnings().isEmpty() {
 		return nil
 	}
 	return []picker.Item{{

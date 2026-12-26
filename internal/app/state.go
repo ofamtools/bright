@@ -147,6 +147,8 @@ type uiState struct {
 	yankRec             *domain.Record
 	yankText            string
 	kept                *ranAction // an answer that waits for the owner to open the Result page
+	warned              warnings   // they wait for the same
+	statusRoom          int        // cells that the bottom line has for a message
 	winPrefixPending    bool
 	searchBuf           *textedit.Buffer
 	searchEditing       bool

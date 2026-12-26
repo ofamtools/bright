@@ -142,7 +142,7 @@ func (a *App) runEach(p page.Page, e page.Each) {
 }
 
 func (a *App) runOnAll(p page.Page, sp catalog.ActionSpec, recs []domain.Record, values map[string]any) {
-	hand := func(run func()) { a.calls.hand(run, a.markDirty) }
+	hand, owners := func(run func()) { a.calls.hand(run, a.markDirty) }, a.queue.byUser()
 	a.startRun(p, sp.ID, sp.Title, recs, func(rec domain.Record) error {
 		args := commandArgs(sp, rec, true)
 		for name, v := range values {
@@ -162,6 +162,9 @@ func (a *App) runOnAll(p page.Page, sp catalog.ActionSpec, recs []domain.Record,
 		res, err := a.dispatcher.Execute(dispatch.OffWindow(a.ctxBG(), rec, hand), sp.ID, args)
 		if answer, ok := res.Answer(); ok && err == nil {
 			a.run.gave(rec, answer)
+		}
+		if owners && err == nil {
+			a.run.warn(rec, res.Warnings)
 		}
 		return err
 	})

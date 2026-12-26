@@ -340,6 +340,7 @@ func (d *Dispatcher) executeSteps(ctx context.Context, callerID, title string, s
 	}
 
 	var last Result // an answer of the last step is the answer of all
+	var warned []string
 	seqRes, err := pipeline.RunSequence(ctx, runSteps, pipeline.SequenceOptions{
 		CallerID: callerID,
 		Scope:    scope,
@@ -350,6 +351,7 @@ func (d *Dispatcher) executeSteps(ctx context.Context, callerID, title string, s
 				return nil, err
 			}
 			last = subRes
+			warned = append(warned, subRes.Warnings...)
 			if subRes.Data != nil {
 				return subRes.Data, nil
 			}
@@ -363,6 +365,7 @@ func (d *Dispatcher) executeSteps(ctx context.Context, callerID, title string, s
 		ActionID: callerID,
 		Message:  fmt.Sprintf("Executed %s (%d steps)", cmp.Or(title, callerID), len(seqRes.Steps)),
 		Data:     seqRes,
+		Warnings: warned,
 	}
 	if _, answers := last.Answer(); !answers {
 		res.Done = seqRes

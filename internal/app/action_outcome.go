@@ -55,29 +55,37 @@ func (a *App) finishedLate(ran ranAction) {
 		return
 	}
 	a.sayOutcome(ran)
-	if _, answered := ran.Res.Answer(); !answered || ran.Err != nil || !a.settingBool(domain.ActionResultsSetting, true) {
+	if ran.Err != nil {
 		return
 	}
-	ran.Away = false
-	a.ui.keepAnswer(&ran)
-	title := ran.ID
-	if sp, ok := a.actionSpec(ran.ID); ok {
-		title = sp.Title
+	if _, answered := ran.Res.Answer(); answered && a.settingBool(domain.ActionResultsSetting, true) {
+		ran.Away = false
+		a.ui.keepAnswer(&ran)
+		a.setStatus(a.titleOf(ran.ID)+" has answered: "+a.wayToPage(pageResult)+" opens it", false)
 	}
-	a.setStatus(title+" has answered: "+a.wayToPage(pageResult)+" opens it", false)
+	a.warn(ran.ID, ran.Res)
+}
+
+func (a *App) titleOf(actionID string) string {
+	if sp, ok := a.actionSpec(actionID); ok {
+		return sp.Title
+	}
+	return actionID
 }
 
 // takesPage says that nothing is lost when another page opens now.
 func (a *App) takesPage() bool { return !a.ui.hasOverlay() && a.inputMode() == "normal" }
 
-// followKept opens the answer that waits when the owner comes to the Result page. One who was
-// there all the time asks for it with the key.
+// followKept opens what waits, an answer or warnings, when the owner comes to the Result page.
+// One who was there all the time asks for it with the key.
 func (a *App) followKept() {
-	if ran := a.ui.keptAnswer(); ran == nil {
-		return
-	} else if !a.ui.onPage(pageResult) {
-		ran.Away = true
-	} else if ran.Away && a.takesPage() {
+	ran, warned := a.ui.keptAnswer(), a.ui.waitingWarnings()
+	if !a.ui.onPage(pageResult) {
+		if ran != nil {
+			ran.Away = true
+		}
+		warned.leave()
+	} else if (ran != nil && ran.Away || warned.follow()) && a.takesPage() {
 		a.openKept()
 	}
 }
@@ -87,6 +95,7 @@ func (a *App) openKept() {
 		a.ui.keepAnswer(nil)
 		a.showAnswer(ran.ID, ran.Args, ran.Res)
 	}
+	a.openWarnings()
 }
 
 func (u *uiState) keepAnswer(ran *ranAction) { u.kept = ran }

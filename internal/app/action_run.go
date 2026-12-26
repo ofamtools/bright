@@ -15,6 +15,7 @@ type actionRun struct {
 	from    page.Page // the page that started it, nil when nothing runs
 	out     page.Outcome
 	answers map[string]any // what it answered, by the title of the record
+	warned  []string       // its warnings, with the title of the record
 	news    bool
 	stopped bool
 }
@@ -27,7 +28,7 @@ func (r *actionRun) begin(from page.Page, out page.Outcome) bool {
 		return false
 	}
 	out.Running = true
-	r.from, r.out, r.news, r.stopped, r.answers = from, out, true, false, map[string]any{}
+	r.from, r.out, r.news, r.stopped, r.answers, r.warned = from, out, true, false, map[string]any{}, nil
 	return true
 }
 
@@ -71,6 +72,20 @@ func (r *actionRun) gave(rec domain.Record, answer any) {
 		title += " (" + rec.ID + ")"
 	}
 	r.answers[title] = answer
+}
+
+func (r *actionRun) warn(rec domain.Record, texts []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, text := range texts {
+		r.warned = append(r.warned, rec.Title()+": "+text)
+	}
+}
+
+func (r *actionRun) warnings() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.warned
 }
 
 func (r *actionRun) given() map[string]any {
@@ -198,7 +213,11 @@ func (a *App) followRun() {
 		text += ". The rows say why."
 	}
 	a.setStatus(text, none)
+	res := dispatch.Result{Message: text, Warnings: a.run.warnings()}
 	if answers := a.run.given(); len(answers) > 0 {
-		a.finishedLate(ranAction{ID: out.Action, Res: dispatch.Result{Message: text, Data: answers}, From: pageResult})
+		res.Data = answers
+		a.finishedLate(ranAction{ID: out.Action, Res: res, From: pageResult})
+	} else {
+		a.warn(out.Action, res)
 	}
 }
