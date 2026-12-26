@@ -1,5 +1,60 @@
 [
 {
+  "version": "v0.3.116",
+  "date": "2026-12-26",
+  "summary": "Dirty files, your pull requests, and What's new on its own page",
+  "changes": [
+    {
+      "text": "Dirty: every file that is not committed, and who is on it",
+      "where": "Work",
+      "open": "dirty",
+      "steps": [
+        {"key": "g ~", "does": "opens it: files that nobody works on come first"},
+        {"key": "enter", "does": "on a file: what changed in it"}
+      ],
+      "expect": "Commits that are only on this Mac are listed too. It only reads. Worktrees, repos and lanes show their files as well.",
+      "feature": "Dirty"
+    },
+    {
+      "text": "Pull requests: yours and the ones to review",
+      "where": "Pull requests",
+      "open": "prs",
+      "steps": [
+        {"key": "g h", "does": "opens it, with a group for each GitHub account"},
+        {"key": "enter", "does": "files, commits, checks, comments and diff on one page"}
+      ],
+      "expect": "It only reads from GitHub. Archive and snooze stay in Bright.",
+      "feature": "Pull requests"
+    },
+    {
+      "text": "What's new is its own page, and ] reaches every page",
+      "where": "What's new",
+      "open": "whatsnew",
+      "steps": [
+        {"key": "]", "does": "goes on to the next page in the list, all the way round"}
+      ],
+      "expect": "Only one row of the list is lit at a time.",
+      "feature": "Pages at the side"
+    },
+    {
+      "text": "Steps that commit say which files they took",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "look": "The note of a step that commits: it names the files, and those it left alone.",
+      "expect": "In a folder that others use too, only files that changed during a step are committed. What you staged stays staged.",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "No worktree goes while somebody works in it",
+      "where": "Work",
+      "open": "worktrees",
+      "look": "Clean up a worktree in which an agent works: Bright says who is there, and removes nothing.",
+      "expect": "It waits until nobody was there for 10 minutes. Helpers of agents count too.",
+      "feature": "Worktrees"
+    }
+  ]
+},
+{
   "version": "v0.3.115",
   "date": "2026-12-26",
   "summary": "shift+enter, fast pastes, Lanes first, and zoom keeps the tabs",
