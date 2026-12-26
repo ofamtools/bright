@@ -81,7 +81,7 @@ func TestARunWithValues(t *testing.T) {
 	dir := t.TempDir()
 	steps := []any{
 		map[string]any{"id": "take", "name": "Take", "kind": "record", "action": "basket.take", "args": map[string]any{"from": "{{basket}}", "note": "for {{who}}: $last"}},
-		map[string]any{"id": "wash", "name": "Wash", "kind": "shell", "command": "printf '%s %s' {{who}} {{take.count}}"},
+		map[string]any{"id": "wash", "name": "Wash", "kind": "shell", "command": "printf '%s %s %s' {{who}} {{take.count}} {{take.shirts}}"},
 		map[string]any{"id": "tell", "name": "Tell", "kind": "record", "action": "basket.tell", "args": map[string]any{"list": "{{take.shirts}}", "text": "{{wash.output}}", "last": "{{lastOutput}}"}},
 	}
 	if _, err := st.Create(t.Context(), "pipeline", "laundry", map[string]any{"title": "Laundry", "cwd": dir, "useWorktree": false, "steps": steps}); err != nil {
@@ -102,7 +102,7 @@ func TestARunWithValues(t *testing.T) {
 	if want := map[string]any{"from": []any{"b1", "b2"}, "note": "for " + hostile + ": "}; !reflect.DeepEqual(got["basket.take"], want) {
 		t.Errorf("take got %q", got["basket.take"])
 	}
-	if want := map[string]any{"list": []any{"red", "blue"}, "text": hostile + " 2", "last": hostile + " 2"}; !reflect.DeepEqual(got["basket.tell"], want) {
+	if want := map[string]any{"list": []any{"red", "blue"}, "text": hostile + ` 2 ["red","blue"]`, "last": hostile + ` 2 ["red","blue"]`}; !reflect.DeepEqual(got["basket.tell"], want) {
 		t.Errorf("tell got %q", got["basket.tell"])
 	}
 	if _, err := os.Stat(filepath.Join(dir, "broken")); err == nil {
