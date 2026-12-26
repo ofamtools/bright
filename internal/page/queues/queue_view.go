@@ -359,6 +359,9 @@ func (v view) howOf(e domain.Record) (string, string) {
 	case domain.EntryClosed:
 		return "closed", "muted"
 	}
+	if d, ok := v.decision(e); ok {
+		return d.Title(), "orange"
+	}
 	r, ok := v.b.run(e.StringProp("readyRunId"))
 	if !ok || r.at() < 0 {
 		return "just came in", "cyan"

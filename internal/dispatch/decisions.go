@@ -84,7 +84,7 @@ func laneOf(args map[string]any) string { return strArg(args, "laneId") }
 // answer as text, empty when there is none.
 func readAnswer(args map[string]any) (string, map[string]any) {
 	text, notes := strings.TrimSpace(strArg(args, "answer")), strings.TrimSpace(strArg(args, "notes"))
-	picked := domain.Strings(args[domain.PickedProp])
+	picked := listArg(args, domain.PickedProp)
 	if text == "" {
 		text = strings.Join(picked, ", ")
 	}

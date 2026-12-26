@@ -404,7 +404,7 @@ func TestTheOwnerGivesAStuckStepToAFreshAgent(t *testing.T) {
 		t.Errorf("the decision does not say what waits for it: %v", d.Props)
 	}
 	r.desk.sent = nil
-	r.must(true, "decision.answer", map[string]any{"id": recs[0].ID, "picked": []any{domain.StepFreshAgent}, "notes": "take the blue one"})
+	r.must(true, "decision.answer", map[string]any{"id": recs[0].ID, "picked": `["` + domain.StepFreshAgent + `"]`, "notes": "take the blue one"})
 	r.expect("the engine is asked", strings.Join(engine.got, "|"), "r1 wash take the blue one")
 	r.expect("the old agent gets nothing, and nobody waits any more", strings.Join(r.desk.sent, "|")+r.decisions(), "")
 }
