@@ -46,6 +46,16 @@ func TestAValueIsOnlyText(t *testing.T) {
 		"cat <<'EOF' >/dev/null; printf %s {{v}}\nx\nEOF",
 		"true <<-A <<- B\n\tA\nx\n\tB\nprintf %s {{v}}",
 		`[[ a == a ]] && eval true && printf %s {{v}}`,
+		// Beside a program that runs code, as an argument.
+		`bash -euo pipefail -c 'printf %s "$1"' - {{v}}`,
+		`bash -- /dev/stdin {{v}} <<<'printf %s "$1"'`,
+		`python3 -c 'import sys; sys.stdout.write(sys.argv[1])' {{v}}`,
+		`perl -e 'print $ARGV[0]' -- {{v}}`,
+		`printf %s {{v}} | python3 -c 'import sys; sys.stdout.write(sys.stdin.read())'`,
+		`printf %s {{v}} | sh -c cat`,
+		`echo 'printf %s "$1"' >s.sh; sh s.sh {{v}} 2>&1`,
+		`true {{v}} | true || { true; exit 1; }; echo true | sh && printf %s {{v}}`,
+		`make --version >/dev/null; true >/dev/null 2>&1 &>/dev/null; printf %s {{v}}`,
 	} {
 		step, err := ExpandStep(StepSpec{Command: command}, scope)
 		if err != nil {
@@ -62,8 +72,14 @@ func TestAValueIsOnlyText(t *testing.T) {
 		`eval echo {{v}}`, `eval "$(echo {{v}})"`, `if true; then eval {{v}}; fi`, `echo $(( {{v}} + 1 ))`, `(( {{v}} ))`, `echo $[ {{v}} ]`,
 		`echo ${HOME:{{v}}}`, `a[{{v}}]=1`, `[[ 1 -eq 1 && {{v}} -eq 1 ]]`, `let {{v}}`, `unset {{v}}`, `export {{v}}`, `printf -v {{v}} x`,
 		"cat <<EOF\n{{v}}\nEOF", `echo \{{v}}`, `echo "${{v}}"`, `trap {{v}} EXIT`,
+		`bash -c -- {{v}}`, `sh -c -e {{v}}`, `bash +x -c {{v}}`, `bash --rcfile x -c {{v}}`, `bash "-c" {{v}}`, `sh {{v}}`,
+		`python3 -W ignore -c {{v}}`, `perl -E {{v}}`, `node -p {{v}}`, `node --eval={{v}}`, `ruby -e true -e {{v}}`,
+		`bash <<<{{v}}`, `source /dev/stdin <<< {{v}}`, `bash <(echo {{v}})`, `. <(echo {{v}})`,
+		`echo {{v}} | bash`, `echo {{v}} | tee x | env bash -s`, `echo {{v}} |& sh`, "echo {{v}} |\n sh", `echo {{v}} | (cd /; sh)`, `echo {{v}} | { cd /; sh; }`, `echo "$(echo {{v}} | sh)"`,
+		`>/dev/null eval {{v}}`, `2>&1 eval {{v}}`, `1>&2 bash -c {{v}}`, `true &>/dev/null; eval {{v}}`, `time -p eval {{v}}`, `f() { eval {{v}}; }; f`,
+		`make X={{v}}`,
 	} {
-		if step, err := ExpandStep(StepSpec{Command: command}, scope); err == nil || !strings.Contains(err.Error(), "a value cannot stand") {
+		if step, err := ExpandStep(StepSpec{Command: command}, scope); err == nil || !strings.Contains(err.Error(), "a value cannot stand") || !strings.Contains(err.Error(), "Instead, ") {
 			t.Errorf("%s became %s, %v", command, step.Command, err)
 		}
 	}

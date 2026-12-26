@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"errors"
 	"path"
 	"regexp"
 	"slices"
@@ -22,6 +21,7 @@ type shellText struct {
 	comment bool
 	lesses  int // how many < stand here in a row
 	here    hereText
+	refused refusal // found only after the value was put there
 }
 
 // hereText is the text after a line with <<END, up to the line END.
@@ -41,6 +41,13 @@ type shellPlace struct {
 	word  []byte
 	begun bool // word has begun, maybe with empty quotes
 	test  bool // between [[ and ]]
+
+	target  bool     // the next word is where < or > leads
+	isInput bool     // and after <<< it is the input itself
+	valued  bool     // there is a value in these commands with | between them
+	fed     bool     // a value can come in to this command
+	allFed  bool     // and to all that follow
+	before  []string // the words before an &, until it is clear that it is no &>
 }
 
 const (
@@ -81,9 +88,13 @@ func (p *shellPlace) endWord() {
 		return
 	}
 	word := string(p.word)
-	p.words = append(p.words, word)
 	p.word = nil
 	p.begun = false
+	if p.target {
+		p.target, p.isInput = false, false
+		return
+	}
+	p.words = append(p.words, word)
 	p.test = word != "]]" && (p.test || p.firstWord() == "[[")
 }
 
@@ -115,6 +126,58 @@ func (p *shellPlace) endCommand() {
 	if !p.test {
 		p.words = nil
 	}
+}
+
+// leads is for a < or >. The number of a file before it is no word.
+func (p *shellPlace) leads(lesses int) {
+	if p.begun && strings.Trim(string(p.word), "0123456789") == "" {
+		p.takeWord()
+	}
+	p.endWord()
+	p.target, p.isInput = lesses != 2, lesses == 3 // after << comes the end of a text
+}
+
+// both is for the > of &>: what stood before the & goes on.
+func (p *shellPlace) both() { p.words = p.before }
+
+// takesValue notes that a value stands here, or in something that is open here.
+func (p *shellPlace) takesValue() {
+	p.valued = true
+	p.fed = p.fed || p.isInput || strings.HasPrefix(string(p.word), processFile)
+}
+
+func (p *shellPlace) goesInto()    { p.fed = p.valued } // for a |
+func (p *shellPlace) starts()      { p.fed, p.valued = p.allFed, p.allFed }
+func (p *shellPlace) isFed() bool  { return p.fed }
+func (p *shellPlace) getsInput()   { p.fed, p.valued, p.allFed = true, true, true }
+func (p *shellPlace) empty() bool  { return !p.begun && len(p.words) == 0 }
+func (p *shellPlace) keepsBefore() { p.before = p.words }
+
+// processFile is the word that a shell makes of <( ).
+const processFile = "/dev/fd/"
+
+// process is for the ( of <( and >(.
+func (p *shellPlace) process() {
+	p.target, p.isInput = false, false
+	p.word, p.begun = append(p.word, processFile...), true
+}
+
+// runsInput says why a value must not come in to this command.
+func (p *shellPlace) runsInput() refusal {
+	if !p.fed {
+		return refusal{}
+	}
+	if len(p.words) > 0 && slices.Contains(blocks, p.words[0]) {
+		p.getsInput() // where it ends is not looked for
+	}
+	const instead = "give the value as an argument of a script, or let the program read it as data with code of its own"
+	if name, ok := takesInput(p.words); ok {
+		return refusal{"in what comes in to " + name, instead}
+	}
+	if first := p.firstWord(); first == "source" || first == "." {
+		return refusal{"in what comes in to " + first, instead}
+	}
+	return refusal{}
 }
 
 func (s *shellText) open(kind byte) { s.places = append(s.places, shellPlace{kind: kind}) }
@@ -310,16 +373,23 @@ func (s *shellText) readCommands(c byte) {
 	case c == '(' && s.last == '(' && len(s.places) > 1 && p.becomesNumbers():
 		s.open(placeNumbers)
 	case s.substitutes(c):
+	case c == '(' && (s.last == '<' || s.last == '>'):
+		p.process()
+		s.open(placeCommands)
 	case c == '(':
 		p.endCommand()
+		fed := p.isFed()
 		s.open(placeCommands)
+		if fed {
+			s.top().getsInput()
+		}
 	case c == ')':
+		s.ends(p)
 		if len(s.places) > 1 && p.what() == placeCommands {
 			s.close()
 			s.commands().begin()
 			return
 		}
-		p.endCommand()
 	case c == '\\':
 		s.escaped = true
 		p.begin()
@@ -331,12 +401,30 @@ func (s *shellText) readCommands(c byte) {
 		s.open(c)
 	case c == '#' && !p.hasBegun():
 		s.comment = true
-	case c == ' ', c == '\t', c == '<', c == '>':
+	case c == ' ', c == '\t':
 		s.here.ending(p)
 		p.endWord()
-	case c == '\n', c == ';', c == '&', c == '|':
+	case (c == '&' || c == '|') && (s.last == '>' || s.last == '<'): // 2>&1, >|
+	case c == '<', c == '>':
 		s.here.ending(p)
-		p.endCommand()
+		if c == '>' && s.last == '&' {
+			p.both()
+		}
+		p.leads(s.lesses)
+	case c == '&' && s.last == '|': // |&
+	case c == '|':
+		s.here.ending(p)
+		s.runs(p)
+		if s.last == '|' { // ||
+			p.starts()
+		} else {
+			p.goesInto()
+		}
+	case c == '\n' && p.empty() && s.last != ';': // after a | the command goes on
+		s.here.lineEnds()
+	case c == '\n', c == ';', c == '&':
+		s.here.ending(p)
+		s.ends(p)
 		if c == '\n' {
 			s.here.lineEnds()
 		}
@@ -345,10 +433,40 @@ func (s *shellText) readCommands(c byte) {
 	}
 }
 
+// runs looks at a command that is over, before its words are forgotten.
+func (s *shellText) runs(p *shellPlace) {
+	p.endWord()
+	if why := p.runsInput(); why.is() && !s.refused.is() {
+		s.refused = why
+	}
+	p.keepsBefore()
+	p.endCommand()
+}
+
+// ends is for a command after which the next one gets nothing from it.
+func (s *shellText) ends(p *shellPlace) {
+	s.runs(p)
+	p.starts()
+}
+
+// end is asked when all of the text was written.
+func (s *shellText) end() error {
+	for i := range s.places {
+		s.runs(&s.places[i])
+	}
+	if s.refused.is() {
+		return s.refused
+	}
+	return nil
+}
+
 // place puts the variable name where the text stands now.
 func (s *shellText) place(name string) error {
-	if why := s.codeHere(); why != "" {
-		return errors.New("a value cannot stand " + why + ": a shell would read it as a command there. Put it into a variable or give it as a word of its own")
+	if why := s.codeHere(); why.is() {
+		return why
+	}
+	for i := range s.places {
+		s.places[i].takesValue()
 	}
 	ref := "${" + name + "}"
 	switch s.top().what() {
@@ -365,23 +483,30 @@ func (s *shellText) place(name string) error {
 }
 
 var (
-	arrayPlace  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\[[^\]]*$`)
-	assignment  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
-	codeOption  = regexp.MustCompile(`^(-[A-Za-z]*[ce]|--command|--eval|--execute)$`)
-	codeAtOnce  = regexp.MustCompile(`^(-[^-]|--command=|--eval=)`)
-	namedOption = regexp.MustCompile(`^[-+][A-Za-z]*[oO]$`) // it has a word after it
+	arrayPlace = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\[[^\]]*$`)
+	assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
 
 	// beforeCommand can stand before the word that says what runs.
 	beforeCommand = []string{"if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "command", "builtin", "exec"}
+	// blocks have several commands in them, which share what comes in.
+	blocks = []string{"{", "if", "while", "until", "for", "case"}
 	// readsNames are built into shells and read a word as a name, which can have $( ) in it, or as code.
 	readsNames = []string{"eval", "let", "trap", "alias", "unset", "read", "declare", "typeset", "local", "getopts", "mapfile", "readarray", "[["}
-	// readsCode are programs that take code after -c or -e.
-	readsCode = regexp.MustCompile(`^(sh|bash|dash|zsh|ksh|fish|python[0-9.]*|perl|ruby|node|osascript)$`)
 )
 
+// firstWord is the word that says what runs.
 func (p *shellPlace) firstWord() string {
-	for _, word := range p.words {
-		if !slices.Contains(beforeCommand, word) && !assignment.MatchString(word) {
+	words := p.words
+	if i := slices.Index(words, "{"); i >= 0 { // f() {, function f {
+		words = words[i+1:]
+	}
+	prefix := false
+	for _, word := range words {
+		switch {
+		case slices.Contains(beforeCommand, word):
+			prefix = true
+		case word == "", assignment.MatchString(word), prefix && strings.HasPrefix(word, "-"): // time -p
+		default:
 			return word
 		}
 	}
@@ -389,61 +514,48 @@ func (p *shellPlace) firstWord() string {
 }
 
 // codeHere says where the text stands, when a shell would read a variable there as code.
-func (s *shellText) codeHere() string {
+func (s *shellText) codeHere() refusal {
 	switch {
 	case s.here.open(), s.lesses == 2:
-		return "in the text after <<"
+		return refusal{where: "in the text after <<"}
 	case s.escaped:
-		return "after a backslash"
+		return refusal{where: "after a backslash"}
 	case s.last == '$' && s.top().what() != placeSingle:
-		return "directly after $"
+		return refusal{where: "directly after $"}
 	case s.within(placeNumbers), s.within(placeOldNumbers):
-		return "in a calculation"
+		return refusal{where: "in a calculation"}
 	case s.within(placeBraces):
-		return "in ${ }"
+		return refusal{where: "in ${ }"}
 	case s.top().what() == placeCStyle:
-		return "in $' '"
+		return refusal{where: "in $' '"}
 	}
 	for i := range s.places {
 		if p := &s.places[i]; p.hasWords() {
-			if why := p.codeHere(); why != "" {
+			if why := p.codeHere(); why.is() {
 				return why
 			}
 		}
 	}
-	return ""
+	return refusal{}
 }
 
-func (p *shellPlace) codeHere() string {
+func (p *shellPlace) codeHere() refusal {
 	first, word := p.firstWord(), string(p.word)
 	switch {
 	case arrayPlace.MatchString(word):
-		return "in [ ] after a name"
+		return refusal{where: "in [ ] after a name"}
 	case p.test:
-		return "in [[ ]]"
+		return refusal{where: "in [[ ]]"}
 	case slices.Contains(readsNames, first):
-		return "after " + first
+		return refusal{where: "after " + first}
 	case (first == "export" || first == "readonly") && !assignment.MatchString(word):
-		return "in the name after " + first
+		return refusal{where: "in the name after " + first}
 	case len(p.words) > 0 && p.words[len(p.words)-1] == "-v" && slices.Contains([]string{"[", "test", "printf"}, first):
-		return "after " + first + " -v"
+		return refusal{where: "after " + first + " -v"}
 	}
-	for i, program := range p.words {
-		if !readsCode.MatchString(path.Base(program)) {
-			continue
-		}
-		// Only options can stand between the program and its code.
-		rest := p.words[i+1:]
-		for len(rest) > 1 && strings.HasPrefix(rest[0], "-") && !codeOption.MatchString(rest[0]) {
-			if namedOption.MatchString(rest[0]) {
-				rest = rest[1:]
-			}
-			rest = rest[1:]
-		}
-		options := len(rest) == 0 || len(rest) == 1 && strings.HasPrefix(rest[0], "-")
-		if options && (len(rest) == 1 && codeOption.MatchString(rest[0]) || codeAtOnce.MatchString(word)) {
-			return "in the code for " + path.Base(program)
-		}
+	makes := func(w string) bool { return slices.Contains([]string{"make", "gmake"}, path.Base(w)) }
+	if slices.ContainsFunc(p.words, makes) && assignment.MatchString(word) {
+		return refusal{"in a variable of make", "let the recipe read it from a file or call a script with it, because make runs a $(shell ...) in it"}
 	}
-	return ""
+	return besideCode(p.words, word)
 }

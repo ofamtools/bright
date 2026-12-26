@@ -355,5 +355,5 @@ func (s Scope) fillCommand(command string) (text string, env []string, err error
 		}
 		env = append(env, name+"="+val)
 	}
-	return sh.text(), env, nil
+	return sh.text(), env, sh.end()
 }
