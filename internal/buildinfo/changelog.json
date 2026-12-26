@@ -1,5 +1,31 @@
 [
 {
+  "version": "v0.3.128",
+  "date": "2026-12-26",
+  "summary": "Configure where Bright finds and runs [[gh]]",
+  "changes": [
+    {
+      "text": "Set `gh.bin`, `gh.cwd`, `gh.config_dir`, and `gh.host` so [[Pull Requests]] reading, diff, approve, create, and babysit use the right [[gh]] binary, working folder, config folder, and host",
+      "where": "Pull requests (`g h`), Noise, or Config (`g s`)",
+      "open": "prs",
+      "steps": [
+        {"key": ",", "does": "opens contextual settings for Pull requests and gh"},
+        {"key": "enter", "does": "edits gh.bin, gh.cwd, gh.config_dir, or gh.host"}
+      ],
+      "expect": "Bright runs the configured gh executable from the configured folder with GH_CONFIG_DIR and GH_HOST applied, and names the binary and folder when gh fails.",
+      "setting": "gh.cwd",
+      "feature": "GitHub CLI configuration"
+    },
+    {
+      "text": "When `prs.accounts` names specific logins, the [[Pull Requests]] reader uses them directly without requiring a default `hosts.yml`",
+      "where": "Pull requests (`g h`)",
+      "open": "prs",
+      "setting": "prs.accounts",
+      "feature": "GitHub CLI configuration"
+    }
+  ]
+},
+{
   "version": "v0.3.127",
   "date": "2026-12-26",
   "summary": "Bright can test and release branches by itself",
