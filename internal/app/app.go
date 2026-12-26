@@ -66,6 +66,7 @@ type App struct {
 	boards      *backgroundRead[page.ShowBoards]
 	checkouts   *backgroundRead[page.ShowRepos]
 	pulls       pullsHost
+	pull        pullHost
 	unsaved     *unsavedHost
 	system      *systemHost
 	steps       *stepsStrip

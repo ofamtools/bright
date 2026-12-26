@@ -197,7 +197,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			return nil
 		}
 		if in.Name == "open" {
-			return []page.Effect{page.Patch{Ref: l.want.Opens, Props: map[string]any{"seenAt": s.Now().UTC().Format(time.RFC3339)}}, page.Open{Ref: l.want.Opens}}
+			return []page.Effect{page.Run{Action: prs.OpenOne, Args: map[string]any{"id": l.want.Opens.ID}}}
 		}
 		focus, found := p.record(s, l.want.Opens)
 		if !found {

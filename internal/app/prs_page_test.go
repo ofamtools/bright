@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -125,5 +126,66 @@ func TestTheNoiseTitleIsASettingAndWideCharactersLineUp(t *testing.T) {
 				t.Fatalf("title %q: line %d has half a character:\n%s", title, i, line)
 			}
 		}
+	}
+}
+
+// One pull request is one column: head, files, commits, checks, comments, and the changes at
+// the bottom. enter on a file brings its changes into view and esc goes back to the row.
+func TestOnePullRequestIsOneColumnAndEscGoesBack(t *testing.T) {
+	h := newUI(t)
+	seedPulls(t, h)
+	ctx := context.Background()
+	if _, err := h.st.Patch(ctx, domain.Ref{Kind: "pr", ID: "p-fail"}, map[string]any{"url": "https://example.test/acme/shop/pull/412", "seenAt": "2026-03-01T08:30:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	at := func(clock string) time.Time { v, _ := time.Parse(time.RFC3339, "2026-03-01T"+clock+"Z"); return v }
+	from := domain.FileSource{Kind: domain.FilesPull, ID: "https://example.test/acme/shop/pull/412"}
+	body, _ := json.Marshal(domain.PullDetail{
+		URL:  from.ID,
+		Text: "Tries the lookup once more.\x1b[31m",
+		Files: domain.NewFileList(from, []domain.ChangedFile{
+			{Path: "tax/lookup.go", Letter: domain.LetterModified, Added: 2, Removed: 1},
+			{Path: "tax/lookup_test.go", Letter: domain.LetterAdded, Added: 30},
+		}, 2, nil),
+		Patches: map[string]string{"tax/lookup.go": "@@ -10,3 +10,4 @@ func Lookup() {\n \ta := 1\n-\tb := 2\n+\tb := 3\n+\tretries := 4\n"},
+		Commits: domain.NewCommitList(from.Name(), []domain.Commit{
+			{Hash: "bbbbbbb2222", Subject: "Fix the test", Author: "tomas", At: at("09:00:00")},
+			{Hash: "aaaaaaa1111", Subject: "Retry once", Author: "jo-work", At: at("08:00:00")},
+		}, 2, nil),
+		Checks:   []domain.PullCheck{{Name: "unit", State: domain.CheckPassed}, {Name: "lint", State: domain.CheckFailed, Note: "timed out"}},
+		Comments: []domain.PullComment{{Who: "mira", Kind: "line", Path: "tax/lookup.go", Line: 12, Text: "Why twice?", At: at("09:32:00")}},
+	})
+	if err := h.st.AskSourceDetail(ctx, domain.PullsSource, from.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.st.PutSourceDetail(ctx, domain.PullsSource, domain.SourceDetail{Key: from.ID, At: time.Now(), Body: body}); err != nil {
+		t.Fatal(err)
+	}
+	h.press("g", "h")
+	h.press("enter")
+	scr := h.screen()
+	order := []string{"acme/shop #412", "FILES  2", "tax/lookup.go", "COMMITS  2", "1 new since you looked", "Fix the test", "CHECKS  2   1 failed", "lint", "COMMENTS  1", "Why twice?", "DIFF"}
+	last := -1
+	for _, want := range order {
+		i := strings.Index(scr, want)
+		if i < last {
+			t.Fatalf("%q is missing or out of its place:\n%s", want, scr)
+		}
+		last = i
+	}
+	if strings.Contains(scr, "\x1b[31m") || strings.Contains(scr, "retries := 4") {
+		t.Fatalf("control characters are stripped, and no diff is open yet:\n%s", scr)
+	}
+	h.press("enter") // the first file
+	if scr = h.screen(); !strings.Contains(scr, "retries := 4") || !strings.Contains(scr, "esc goes back to the row") {
+		t.Fatalf("enter on a file brings its changes into view:\n%s", scr)
+	}
+	h.press("esc")
+	if f, _ := h.a.factsOf(pagePull); f.Cursor.At != 0 || f.Extra["file"] != "tax/lookup.go" || !h.a.ui.onPage(pagePull) {
+		t.Fatalf("esc goes back to the row of the file, got %q", f.Extra["file"])
+	}
+	h.press("esc")
+	if !h.a.ui.onPage(pagePulls) {
+		t.Fatalf("esc on a row goes back to where the owner came from, got %q:\n%s", h.a.ui.page, h.screen())
 	}
 }

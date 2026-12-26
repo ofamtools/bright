@@ -19,13 +19,25 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <h1>Pull requests page</h1>
 <p class="lead">One page for your pull requests: those you opened, and those that wait for your review. What needs you is first. Bright only reads; anything that others can see asks you first.</p>
 <p class="d">Design only. Nothing here is built yet. Pictures: <code>handoff/designs/prs-page-pictures/</code>, at 180 and 132 columns, with made-up data.</p>
-<nav><a href="#shape">Shape</a><a href="#mine">Mine</a><a href="#review">To review</a><a href="#one">One pull request</a><a href="#reading">Reading</a><a href="#accounts">Two accounts</a><a href="#stored">What is stored</a><a href="#links">Links</a><a href="#actions">Actions</a><a href="#new">Sign for new</a><a href="#keys">Place and keys</a><a href="#sources">Other sources later</a><a href="#code">Code</a><a href="#steps">Steps</a><a href="#ask">Questions</a></nav>
+<nav><a href="#decided">Decided</a><a href="#shape">Shape</a><a href="#mine">Mine</a><a href="#review">To review</a><a href="#one">One pull request</a><a href="#reading">Reading</a><a href="#accounts">Two accounts</a><a href="#stored">What is stored</a><a href="#links">Links</a><a href="#actions">Actions</a><a href="#new">Sign for new</a><a href="#keys">Place and keys</a><a href="#sources">Other sources later</a><a href="#code">Code</a><a href="#steps">Steps</a><a href="#ask">Questions</a></nav>
 
 <div class="v">
 <div><b>2 tabs</b><span>Mine and To review on one page, each with its count. One list at a time.</span></div>
 <div><b>Read only</b><span>Bright reads with <code>gh</code> and your own login. It never switches the active account.</span></div>
 <div><b>Asks first</b><span>Approve, comment, ask for changes, merge, ready, close: you see the exact text and say yes.</span></div>
 </div>
+
+<h2 id="decided">Decided, and built as decided</h2>
+<p>These answers of the owner stand over what the sections below proposed. Where they differ, this section is right.</p>
+<div class="scroll"><table><tr><th>Subject</th><th>Decision</th><th>Built</th></tr>
+<tr><td>One pull request</td><td>One column at every width: head with links, Files, Commits, Checks, Comments, Diff at the bottom. The whole page scrolls. <kbd>enter</kbd> on a file or a commit brings its changes into view, <kbd>esc</kbd> goes back to the row, and again to where you came from.</td><td>step 2</td></tr>
+<tr><td>Reviews</td><td>Not a tab here. They are the first section of a second page for what other people want from you, with the working title うるさい (a setting, <code>ui.noise_title</code>; its id, action and settings say <code>noise</code>). Groups there: Needs you, Worth knowing, later Filtered out with the rule that put a row there. The Reading tab is on that page. More work on that page comes later.</td><td>step 1</td></tr>
+<tr><td>Which repos</td><td>All of your pull requests on GitHub (<code>prs.repos</code> = all).</td><td>step 1</td></tr>
+<tr><td>Archive and snooze</td><td>Both, on one row or on the marked rows, with undo, kept in Bright only. <kbd>d</kbd> archives (Bright's own <code>archived</code>), <kbd>z</kbd> snoozes until 08:00 of the next day (<kbd>3 z</kbd>: three days; property <code>snoozedUntil</code>), <kbd>space</kbd> marks, <kbd>u</kbd> takes it back. What is put away is folded at the bottom with a count; a snoozed one comes back at its time; an archived one stays, and the folded line says when something happened since.</td><td>step 1</td></tr>
+<tr><td>Two accounts</td><td>Grouped by account, one group under the other; sorting works inside the groups. <kbd>b</kbd> steps through account, repo, none (<code>prs.group</code>); <kbd>s</kbd> the column to sort by, <kbd>S</kbd> turns it round (<code>prs.sort</code>). Without groups the account is a column. The active login of gh is never switched.</td><td>step 1</td></tr>
+<tr><td>Sending</td><td>Bright may send to GitHub after asking each time, with exactly what would be sent in the question (steps 3 and 4). That also goes for <code>pr.create</code> and <code>pr.babysit</code>, which act without asking today: both are to ask in step 4. Until then everything here only reads, apart from the approval that exists and asks.</td><td>later</td></tr>
+</table></div>
+<p><b>How one pull request is read.</b> The lists need little for each pull request. Its files with their changes, commits, checks and comments are read when you open it (two calls), by the reader in the daemon, and kept as the last good copy in a table that is no record. The files of one commit are one more call when you open that commit. Files use the shared list of files, commits the shared <code>domain.CommitList</code> drawn by <code>internal/page/commitlist</code>.</p>
 
 <h2 id="shape">Shape: tabs, not one long page</h2>
 <div class="scroll"><table><tr><th>Choice</th><th>Good</th><th>Bad</th><th></th></tr>

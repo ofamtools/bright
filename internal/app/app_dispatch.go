@@ -188,6 +188,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.openPulls(), true, nil
 	case "ui.page.noise":
 		return a.openNoise(), true, nil
+	case "ui.page.pull":
+		res, err := a.openPull(domain.FormatValue(args["id"]))
+		return res, true, err
 	case "ui.page.nouns":
 		return a.openNouns(), true, nil
 	case "ui.page.schedules":

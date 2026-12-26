@@ -14,6 +14,10 @@ import (
 	"bright/internal/page/readlog"
 )
 
+// OpenOne is the action that shows one pull request on its page. That page notes that the owner
+// has seen it.
+const OpenOne = "ui.page.pull"
+
 // ReadNow is the action that asks the reader to read at once.
 const ReadNow = "prs.read_now"
 
@@ -266,7 +270,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	}
 	switch in.Name {
 	case "open":
-		return []page.Effect{page.Patch{Ref: r.rec.Ref(), Props: map[string]any{"seenAt": s.Now().UTC().Format(time.RFC3339)}}, page.Open{Ref: r.rec.Ref()}}
+		return []page.Effect{page.Run{Action: OpenOne, Args: map[string]any{"id": r.rec.ID}}}
 	case "mark", "archive", "snooze":
 		return AwayEffects(in, r.rec, marked, s.Now())
 	}
