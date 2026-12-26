@@ -1,5 +1,47 @@
 [
 {
+  "version": "v0.3.127",
+  "date": "2026-12-26",
+  "summary": "Bright can test and release branches by itself",
+  "changes": [
+    {
+      "text": "Agents hand in a branch, Bright does the rest",
+      "where": "Work, Queues",
+      "open": "queues",
+      "look": "Each branch with how it is: in review, ready, in the release, or given back with the reason. Nothing is there until a repo has a queue.",
+      "feature": "Queues"
+    },
+    {
+      "text": "A pipeline step can say no and send the work back",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "look": "A review goes back with its reason to a fresh agent, which gets a handoff. A closed pane is no yes any more in such a pipeline.",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "Bright asks an agent that takes long how it goes",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "look": "After 10, 20 and 30 minutes, then every 10. When it is stuck, you get a decision: let it go on, write to it, or give it to a fresh agent.",
+      "feature": "Check-ins"
+    },
+    {
+      "text": "A pipeline goes on after Bright was updated",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "look": "The agent keeps its pane and its step, and is not asked again.",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "Bright says when a newer version is installed",
+      "where": "About",
+      "open": "whatsnew",
+      "look": "The program, the daemon and this window, each with its version.",
+      "feature": "Updates"
+    }
+  ]
+},
+{
   "version": "v0.3.126",
   "date": "2026-12-26",
   "summary": "[[Files]] inspects focused files and dirs, tracks marks, and opens or reveals them",

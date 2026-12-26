@@ -1,4 +1,79 @@
 [
+{"version":"v0.3.127","since":"v0.3.125",
+"keys":[
+{"what":"new","now":{"id":"spec.dir.copy_basename","title":"copy basename","action":"dir.copy_basename","key":"B","mode":"minor.dir","when":"focusedKind==dir"}}
+,{"what":"new","now":{"id":"spec.dir.copy_dirname","title":"copy dirname","action":"dir.copy_dirname","key":"D","mode":"minor.dir","when":"focusedKind==dir"}}
+,{"what":"new","now":{"id":"spec.dir.copy_path","title":"copy full path","action":"dir.copy_path","key":"Y","mode":"minor.dir","when":"focusedKind==dir"}}
+,{"what":"new","now":{"id":"spec.dir.open_bright","title":"open in bright","action":"dir.open_bright","key":"o","mode":"minor.dir","when":"focusedKind==dir"}}
+,{"what":"new","now":{"id":"spec.dir.open_files","title":"open in Files","action":"dir.open_files","key":"f","mode":"minor.dir","when":"focusedKind==dir"}}
+,{"what":"new","now":{"id":"spec.dir.open_os","title":"open in OS","action":"dir.open_os","key":"O","mode":"minor.dir","when":"focusedKind==dir"}}
+,{"what":"new","now":{"id":"spec.dir.reveal","title":"reveal in OS","action":"dir.reveal","key":"r","mode":"minor.dir","when":"focusedKind==dir"}}
+,{"what":"new","now":{"id":"spec.file.copy_basename","title":"copy basename","action":"file.copy_basename","key":"B","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"new","now":{"id":"spec.file.copy_dirname","title":"copy dirname","action":"file.copy_dirname","key":"D","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"new","now":{"id":"spec.file.copy_path","title":"copy full path","action":"file.copy_path","key":"Y","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"new","now":{"id":"spec.file.open_bright","title":"open in bright","action":"file.open_bright","key":"o","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"new","now":{"id":"spec.file.open_os","title":"open in OS","action":"file.open_os","key":"O","mode":"minor.file","when":"focusedKind==file"}}
+,{"what":"new","now":{"id":"spec.file.reveal","title":"reveal in OS","action":"file.reveal","key":"r","mode":"minor.file","when":"focusedKind==file"}}
+],
+"settings":[
+{"what":"new","now":{"id":"files.track_marks","title":"Track Marked Files & Directories","value":true}}
+,{"what":"new","now":{"id":"ui.queues_page","title":"Queues Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"branch.bring_in","title":"Bring one branch into another"}}
+,{"what":"new","now":{"id":"branch.check_clash","title":"Check branches for clashes"}}
+,{"what":"new","now":{"id":"branch.find_breaking","title":"Which branch breaks it"}}
+,{"what":"new","now":{"id":"branch.merge_set","title":"Merge branches together"}}
+,{"what":"new","now":{"id":"branch.next_tag","title":"The next number"}}
+,{"what":"new","now":{"id":"branch.push","title":"Push branches and tags"}}
+,{"what":"new","now":{"id":"branch.touches","title":"Which of these files a branch changes"}}
+,{"what":"new","now":{"id":"check_in.answer","title":"Say how a step goes"}}
+,{"what":"new","now":{"id":"check_in.fresh_agent","title":"Give a step to a fresh agent"}}
+,{"what":"new","now":{"id":"check_in.go_on","title":"Let a step go on"}}
+,{"what":"new","now":{"id":"check_in.list","title":"List the check-ins of a run"}}
+,{"what":"new","now":{"id":"coordination.end_turn","title":"Not built yet: End your turn"}}
+,{"what":"new","now":{"id":"coordination.free_turn","title":"Not built yet: Free a turn"}}
+,{"what":"new","now":{"id":"coordination.take_turn","title":"Not built yet: Take a turn"}}
+,{"what":"new","now":{"id":"dir.copy_basename","title":"Copy directory basename","key":"B"}}
+,{"what":"new","now":{"id":"dir.copy_dirname","title":"Copy directory dirname","key":"D"}}
+,{"what":"new","now":{"id":"dir.copy_path","title":"Copy directory full path","key":"Y"}}
+,{"what":"new","now":{"id":"dir.open_bright","title":"Open directory in Bright","key":"o"}}
+,{"what":"new","now":{"id":"dir.open_files","title":"Open directory in Files page","key":"f"}}
+,{"what":"new","now":{"id":"dir.open_os","title":"Open directory in OS","key":"O"}}
+,{"what":"new","now":{"id":"dir.reveal","title":"Reveal directory in OS","key":"r"}}
+,{"what":"new","now":{"id":"dir.track","title":"Track directory"}}
+,{"what":"new","now":{"id":"file.add_texts","title":"Put texts into a file"}}
+,{"what":"new","now":{"id":"file.copy_basename","title":"Copy file basename","key":"B"}}
+,{"what":"new","now":{"id":"file.copy_dirname","title":"Copy file dirname","key":"D"}}
+,{"what":"new","now":{"id":"file.copy_path","title":"Copy file full path","key":"Y"}}
+,{"what":"new","now":{"id":"file.open_bright","title":"Open file in Bright","key":"o"}}
+,{"what":"new","now":{"id":"file.open_os","title":"Open file in OS","key":"O"}}
+,{"what":"new","now":{"id":"file.replace","title":"Put a file in place of another"}}
+,{"what":"new","now":{"id":"file.reveal","title":"Reveal file in OS","key":"r"}}
+,{"what":"new","now":{"id":"file.track","title":"Track file"}}
+,{"what":"new","now":{"id":"pipeline.read_file","title":"Read pipelines from a file"}}
+,{"what":"new","now":{"id":"queue.add","title":"Hand in to a queue"}}
+,{"what":"new","now":{"id":"queue.close","title":"Close an entry"}}
+,{"what":"new","now":{"id":"queue.done","title":"Say that an entry is in"}}
+,{"what":"new","now":{"id":"queue.give_back","title":"Give an entry back"}}
+,{"what":"new","now":{"id":"queue.hold","title":"Hold a queue"}}
+,{"what":"new","now":{"id":"queue.put_back","title":"Put an entry back for the next run"}}
+,{"what":"new","now":{"id":"queue.start","title":"Start a queue now"}}
+,{"what":"new","now":{"id":"queue.take","title":"Take what is ready"}}
+,{"what":"new","now":{"id":"queue.use_commit","title":"Say for which commit an entry is ready"}}
+,{"what":"new","now":{"id":"worktree.cleanup_merged","title":"Clean up after branches that went out"}}
+],
+"pages":[
+{"what":"new","now":{"id":"queues","title":"Queues"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"answer","title":"Answers"}}
+,{"what":"new","now":{"id":"check_in","title":"Check-ins"}}
+,{"what":"new","now":{"id":"data_version","title":"Data Versions"}}
+,{"what":"new","now":{"id":"file","title":"Files"}}
+,{"what":"new","now":{"id":"queue","title":"Queues"}}
+,{"what":"new","now":{"id":"queue_entry","title":"Queue Entries"}}
+]},
 {"version":"v0.3.125","since":"v0.3.124",
 "settings":[
 {"what":"new","now":{"id":"signals.turn_quiet_minutes","title":"End of a Waiting Turn (min)","value":60}}

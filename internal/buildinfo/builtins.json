@@ -1,4 +1,4 @@
-{"version":"v0.3.125",
+{"version":"v0.3.127",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -151,6 +151,13 @@
 ,{"id":"spec.context.attach","title":"attach context","action":"context.attach","key":"g c","mode":"normal"}
 ,{"id":"spec.decision.answer","title":"answer","action":"decision.answer","key":"a","mode":"minor.decision","when":"focusedKind==decision"}
 ,{"id":"spec.decision.dismiss","title":"dismiss","action":"decision.dismiss","key":"x","mode":"minor.decision","when":"focusedKind==decision"}
+,{"id":"spec.dir.copy_basename","title":"copy basename","action":"dir.copy_basename","key":"B","mode":"minor.dir","when":"focusedKind==dir"}
+,{"id":"spec.dir.copy_dirname","title":"copy dirname","action":"dir.copy_dirname","key":"D","mode":"minor.dir","when":"focusedKind==dir"}
+,{"id":"spec.dir.copy_path","title":"copy full path","action":"dir.copy_path","key":"Y","mode":"minor.dir","when":"focusedKind==dir"}
+,{"id":"spec.dir.open_bright","title":"open in bright","action":"dir.open_bright","key":"o","mode":"minor.dir","when":"focusedKind==dir"}
+,{"id":"spec.dir.open_files","title":"open in Files","action":"dir.open_files","key":"f","mode":"minor.dir","when":"focusedKind==dir"}
+,{"id":"spec.dir.open_os","title":"open in OS","action":"dir.open_os","key":"O","mode":"minor.dir","when":"focusedKind==dir"}
+,{"id":"spec.dir.reveal","title":"reveal in OS","action":"dir.reveal","key":"r","mode":"minor.dir","when":"focusedKind==dir"}
 ,{"id":"spec.document.open","title":"open doc","action":"document.open","key":"o","mode":"minor.document","when":"focusedKind==document"}
 ,{"id":"spec.dot.cycle_style","title":"cycle dot style","action":"dot.cycle_style","key":"g D","mode":"normal"}
 ,{"id":"spec.dot.next","title":"focus next dot","action":"dot.next","key":".","mode":"normal"}
@@ -167,6 +174,12 @@
 ,{"id":"spec.feed.pick_target","title":"pick target","action":"feed.pick_target","key":"t","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.toggle_signals","title":"signals/Q&A","action":"feed.toggle_signals","key":"Q","mode":"normal","when":"page==feed"}
+,{"id":"spec.file.copy_basename","title":"copy basename","action":"file.copy_basename","key":"B","mode":"minor.file","when":"focusedKind==file"}
+,{"id":"spec.file.copy_dirname","title":"copy dirname","action":"file.copy_dirname","key":"D","mode":"minor.file","when":"focusedKind==file"}
+,{"id":"spec.file.copy_path","title":"copy full path","action":"file.copy_path","key":"Y","mode":"minor.file","when":"focusedKind==file"}
+,{"id":"spec.file.open_bright","title":"open in bright","action":"file.open_bright","key":"o","mode":"minor.file","when":"focusedKind==file"}
+,{"id":"spec.file.open_os","title":"open in OS","action":"file.open_os","key":"O","mode":"minor.file","when":"focusedKind==file"}
+,{"id":"spec.file.reveal","title":"reveal in OS","action":"file.reveal","key":"r","mode":"minor.file","when":"focusedKind==file"}
 ,{"id":"spec.lane.archive_finished","title":"archive merged","action":"lane.archive_finished","key":"A","mode":"minor.lane","when":"page==pipelines"}
 ,{"id":"spec.link.attach_task","title":"attach task","action":"link.attach_task","key":"t","mode":"minor.link","when":"focusedKind==link"}
 ,{"id":"spec.link.open","title":"open link","action":"link.open","key":"o","mode":"minor.link","when":"focusedKind==link"}
@@ -351,6 +364,7 @@
 ,{"id":"extensions.enabled","title":"Enable CLI Extensions & Actions","value":true}
 ,{"id":"feed.hide_exited_panes","title":"Hide Exited Panes in Feed","value":false}
 ,{"id":"feed.summary_debounce_sec","title":"Feed Summary Debounce (sec)","value":30}
+,{"id":"files.track_marks","title":"Track Marked Files & Directories","value":true}
 ,{"id":"git.create_projects","title":"Create Projects for Repos","value":true}
 ,{"id":"git.ignore_paths","title":"Ignored Git Folders","value":""}
 ,{"id":"git.track_repos","title":"Track Git Repos","value":true}
@@ -504,6 +518,7 @@
 ,{"id":"ui.prs_page","title":"Pull Requests Page","value":true}
 ,{"id":"ui.questions_grouped","title":"Group Questions on Questions Page","value":true}
 ,{"id":"ui.questions_split_sections","title":"Split Questions into For Me & My Questions","value":true}
+,{"id":"ui.queues_page","title":"Queues Page","value":true}
 ,{"id":"ui.readline_wrap","title":"Wrap Readline List Navigation","value":true}
 ,{"id":"ui.relate_top_nouns","title":"Relate Picker Top Nouns","value":"task,project,pane,lane,document,pr,question,command"}
 ,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
@@ -569,6 +584,13 @@
 ,{"id":"app.version","title":"Show version"}
 ,{"id":"artifacts.browse","title":"Browse & act on artifacts","key":"V"}
 ,{"id":"attachment.paste","title":"Paste clipboard attachment"}
+,{"id":"branch.bring_in","title":"Bring one branch into another"}
+,{"id":"branch.check_clash","title":"Check branches for clashes"}
+,{"id":"branch.find_breaking","title":"Which branch breaks it"}
+,{"id":"branch.merge_set","title":"Merge branches together"}
+,{"id":"branch.next_tag","title":"The next number"}
+,{"id":"branch.push","title":"Push branches and tags"}
+,{"id":"branch.touches","title":"Which of these files a branch changes"}
 ,{"id":"bulk.apply","title":"Bulk actions on marked set","key":"g B"}
 ,{"id":"bulk.archive","title":"Bulk archive marked records"}
 ,{"id":"bulk.tag","title":"Bulk tag marked records"}
@@ -577,6 +599,10 @@
 ,{"id":"change.mark","title":"Mark a change"}
 ,{"id":"changed_file.diff","title":"Show what changed in a file"}
 ,{"id":"changed_file.list","title":"List dirty files"}
+,{"id":"check_in.answer","title":"Say how a step goes"}
+,{"id":"check_in.fresh_agent","title":"Give a step to a fresh agent"}
+,{"id":"check_in.go_on","title":"Let a step go on"}
+,{"id":"check_in.list","title":"List the check-ins of a run"}
 ,{"id":"cli_action.run","title":"Run CLI action"}
 ,{"id":"command.create","title":"Save CLI command"}
 ,{"id":"command.list","title":"List saved CLI commands"}
@@ -588,13 +614,24 @@
 ,{"id":"coordination.check","title":"Check Coordination"}
 ,{"id":"coordination.claim_release","title":"Take the release turn"}
 ,{"id":"coordination.done","title":"Report your work done"}
+,{"id":"coordination.end_turn","title":"Not built yet: End your turn"}
 ,{"id":"coordination.free_release","title":"Free a left release turn"}
+,{"id":"coordination.free_turn","title":"Not built yet: Free a turn"}
 ,{"id":"coordination.release_done","title":"Give the release turn back"}
 ,{"id":"coordination.report","title":"Report your work"}
+,{"id":"coordination.take_turn","title":"Not built yet: Take a turn"}
 ,{"id":"decision.answer","title":"Answer a decision","key":"a"}
 ,{"id":"decision.ask","title":"Ask the owner to decide"}
 ,{"id":"decision.dismiss","title":"Dismiss a decision","key":"x"}
 ,{"id":"decision.reopen","title":"Open a decision again"}
+,{"id":"dir.copy_basename","title":"Copy directory basename","key":"B"}
+,{"id":"dir.copy_dirname","title":"Copy directory dirname","key":"D"}
+,{"id":"dir.copy_path","title":"Copy directory full path","key":"Y"}
+,{"id":"dir.open_bright","title":"Open directory in Bright","key":"o"}
+,{"id":"dir.open_files","title":"Open directory in Files page","key":"f"}
+,{"id":"dir.open_os","title":"Open directory in OS","key":"O"}
+,{"id":"dir.reveal","title":"Reveal directory in OS","key":"r"}
+,{"id":"dir.track","title":"Track directory"}
 ,{"id":"document.open","title":"Open document","key":"o"}
 ,{"id":"dot.clear","title":"Clear dot focus"}
 ,{"id":"dot.cycle_style","title":"Cycle dot style","key":"g D"}
@@ -615,6 +652,15 @@
 ,{"id":"feed.pick_target","title":"Pick target pane","key":"t"}
 ,{"id":"feed.pick_task","title":"Pick task for prompt","key":"K"}
 ,{"id":"feed.toggle_signals","title":"Toggle Signals & Q&A view","key":"Q"}
+,{"id":"file.add_texts","title":"Put texts into a file"}
+,{"id":"file.copy_basename","title":"Copy file basename","key":"B"}
+,{"id":"file.copy_dirname","title":"Copy file dirname","key":"D"}
+,{"id":"file.copy_path","title":"Copy file full path","key":"Y"}
+,{"id":"file.open_bright","title":"Open file in Bright","key":"o"}
+,{"id":"file.open_os","title":"Open file in OS","key":"O"}
+,{"id":"file.replace","title":"Put a file in place of another"}
+,{"id":"file.reveal","title":"Reveal file in OS","key":"r"}
+,{"id":"file.track","title":"Track file"}
 ,{"id":"helper.list","title":"List Bright's own AI calls"}
 ,{"id":"helper.show","title":"Show one of Bright's own AI calls"}
 ,{"id":"helper.stop","title":"Stop an AI call"}
@@ -686,6 +732,7 @@
 ,{"id":"pipeline.open_pane","title":"Open active stage pane","key":"v"}
 ,{"id":"pipeline.pause","title":"Pause pipeline run","key":"P"}
 ,{"id":"pipeline.pick","title":"Pick pipeline","key":"g k"}
+,{"id":"pipeline.read_file","title":"Read pipelines from a file"}
 ,{"id":"pipeline.remove_step","title":"Remove step from pipeline"}
 ,{"id":"pipeline.report_artifact","title":"Report stage artifact file"}
 ,{"id":"pipeline.resume","title":"Resume pipeline run","key":"R"}
@@ -719,6 +766,15 @@
 ,{"id":"question.ask_batch","title":"Ask batch questionnaire"}
 ,{"id":"question.dismiss","title":"Dismiss question","key":"x"}
 ,{"id":"question.submit_batch","title":"Submit batch questionnaire answers"}
+,{"id":"queue.add","title":"Hand in to a queue"}
+,{"id":"queue.close","title":"Close an entry"}
+,{"id":"queue.done","title":"Say that an entry is in"}
+,{"id":"queue.give_back","title":"Give an entry back"}
+,{"id":"queue.hold","title":"Hold a queue"}
+,{"id":"queue.put_back","title":"Put an entry back for the next run"}
+,{"id":"queue.start","title":"Start a queue now"}
+,{"id":"queue.take","title":"Take what is ready"}
+,{"id":"queue.use_commit","title":"Say for which commit an entry is ready"}
 ,{"id":"record.clear_marks","title":"Clear all marks","key":"g X"}
 ,{"id":"record.copy","title":"Copy (yank) record","key":"y y"}
 ,{"id":"record.create","title":"Create record","key":"n"}
@@ -945,6 +1001,7 @@
 ,{"id":"view.use","title":"Use view","key":"g V"}
 ,{"id":"web.open","title":"Open Web UI in browser","key":"g W"}
 ,{"id":"worktree.cleanup","title":"Clean up git worktree","key":"x"}
+,{"id":"worktree.cleanup_merged","title":"Clean up after branches that went out"}
 ,{"id":"worktree.link","title":"Link worktree"}
 ,{"id":"worktree.register","title":"Register git worktree for run"}
 ,{"id":"worktree.unlink","title":"Unlink worktree"}
@@ -977,24 +1034,29 @@
 ,{"id":"noise","title":"うるさい"}
 ,{"id":"branches","title":"Branches"}
 ,{"id":"my_questions","title":"My questions"}
+,{"id":"queues","title":"Queues"}
 ,{"id":"dirty","title":"Dirty"}
 ,{"id":"worktrees","title":"Worktrees"}
 ,{"id":"repos","title":"Repos"}
 ,{"id":"lanes","title":"Lanes"}
 ],
 "nouns":[
-{"id":"attachment","title":"Attachments"}
+{"id":"answer","title":"Answers"}
+,{"id":"attachment","title":"Attachments"}
 ,{"id":"binding","title":"Keybindings"}
 ,{"id":"change","title":"Changes"}
+,{"id":"check_in","title":"Check-ins"}
 ,{"id":"checklist","title":"Checklists"}
 ,{"id":"checklist_item","title":"Checklist Items"}
 ,{"id":"cli_action","title":"CLI Actions"}
 ,{"id":"command","title":"CLI Commands"}
 ,{"id":"context","title":"Context Items"}
+,{"id":"data_version","title":"Data Versions"}
 ,{"id":"decision","title":"Decisions"}
 ,{"id":"dir","title":"Directories"}
 ,{"id":"document","title":"Documents & Artifacts"}
 ,{"id":"extension","title":"Extensions"}
+,{"id":"file","title":"Files"}
 ,{"id":"filter_mode","title":"Filter Modes"}
 ,{"id":"harness","title":"Agent Harnesses"}
 ,{"id":"integration","title":"Integrations"}
@@ -1013,6 +1075,8 @@
 ,{"id":"prompt","title":"Saved Prompts"}
 ,{"id":"provider_usage","title":"Provider Usage"}
 ,{"id":"question","title":"My Questions"}
+,{"id":"queue","title":"Queues"}
+,{"id":"queue_entry","title":"Queue Entries"}
 ,{"id":"repo","title":"Git Repos"}
 ,{"id":"rule","title":"Rules"}
 ,{"id":"run","title":"Pipeline Runs"}
