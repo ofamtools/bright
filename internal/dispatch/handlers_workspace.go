@@ -255,6 +255,13 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Opened page %s", rec.Title()), Data: rec, UIEffect: "page.open"}, true, nil
 
+	case "page.tabs":
+		list, err := d.pageTabs(ctx)
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: list.summary(), Data: list}, true, nil
+
 	case "page.close_tab":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "page", ID: strings.TrimSpace(strArg(args, "id"))})
 		if err != nil {
