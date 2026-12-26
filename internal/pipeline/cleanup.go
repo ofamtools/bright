@@ -18,6 +18,7 @@ import (
 	"bright/internal/coordination"
 	"bright/internal/domain"
 	"bright/internal/gittrack"
+	"bright/internal/gitwork"
 	"bright/internal/store"
 )
 
@@ -156,7 +157,8 @@ func (c *cleanup) resume(ctx context.Context) (done bool, msg string, err error)
 }
 
 func (c *cleanup) remove(ctx context.Context) (string, error) {
-	branch, base := strings.TrimSpace(c.wt.StringProp("branch")), cmp.Or(strings.TrimSpace(c.wt.StringProp("baseBranch")), "main")
+	branch := strings.TrimSpace(c.wt.StringProp("branch"))
+	base := c.base(ctx, branch)
 	if _, err := os.Stat(c.path); errors.Is(err, fs.ErrNotExist) {
 		if aside := c.leftAside(); aside != "" {
 			return "", fmt.Errorf("nothing is removed: %s is not there, but %s is. Look at what is in it, and move it back or away", c.path, aside)
@@ -198,6 +200,18 @@ func (c *cleanup) remove(ctx context.Context) (string, error) {
 		return "", errors.Join(err, perr)
 	}
 	return "", fmt.Errorf("the removal stopped half way: %w%s. Clean it up again to go on", err, keptText(plan.Kept))
+}
+
+// base is the branch that must have the work: the base branch here, or as the remote has it when
+// that one holds the branch and the one here does not, because nobody moved it on yet. Nothing is
+// fetched, and the removal looks once more at the commit that the branch has then.
+func (c *cleanup) base(ctx context.Context, branch string) string {
+	base := cmp.Or(strings.TrimSpace(c.wt.StringProp("baseBranch")), "main")
+	repo := gitwork.In(cmp.Or(c.repo(ctx), c.path), "")
+	if there := "refs/remotes/origin/" + base; branch != "" && !repo.Holds(ctx, "refs/heads/"+base, branch) && repo.Holds(ctx, there, branch) {
+		return there
+	}
+	return base
 }
 
 // errAtWork is the refusal of a worktree in which somebody works. It ends by itself.
