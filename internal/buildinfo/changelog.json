@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.88",
+    "date": "2026-12-25",
+    "summary": "[[Agent Messages]] keep flowing overnight, without your okay",
+    "changes": [
+      "Messages go by themselves once the other agent is free; `pane.message_queue` can still make them ask",
+      "A half-typed prompt no longer blocks a pane: after ten minutes away it is set aside and put back (`pane.set_draft_aside`)",
+      "Fixed: a message to [[Codex]] could stay unsent in its box while Bright said it was sent"
+    ]
+  },
+  {
     "version": "v0.3.87",
     "date": "2026-12-25",
     "summary": "[[Bright Web]] full GFM Markdown renderer & single-pane [[Custom Pages]] layout",
