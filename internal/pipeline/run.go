@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -13,109 +12,19 @@ import (
 	"bright/internal/store"
 )
 
-// Run executes a pipeline synchronously (for CLI/MCP/tests) and persists live `run` state.
-func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, error) {
-	return e.RunForTask(ctx, pipelineID, "")
-}
-
-// Start runs a pipeline with values that its steps can read.
-func (e *Engine) Start(ctx context.Context, req RunRequest) (domain.Record, error) {
-	if len(req.Values) > 0 {
-		return domain.Record{}, domain.NotBuilt("a run with values")
+// execute runs the steps and answers when the run has ended.
+func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, error) {
+	defer e.leave(p)
+	if err := e.waitForTurn(ctx, p); err != nil {
+		return e.neverBegan(ctx, p, err)
 	}
-	return e.RunForTask(ctx, req.PipelineID, req.TaskID)
-}
-
-// RunForTask executes a reusable pipeline template against a specific task (optional).
-// When taskID is supplied, the task's title, cwd, notes, and subtask tree are bound to the run.
-func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (domain.Record, error) {
-	if !e.begin() {
-		return domain.Record{}, errStopped
-	}
-	defer e.end()
-	// Guard against recursive pipeline self-invocation before creating a new run record.
-	if _, err := EnterCall(ctx, "pipeline:"+pipelineID, DefaultMaxCallDepth); err != nil {
-		return domain.Record{}, err
-	}
-	pipeRec, err := e.store.Get(ctx, domain.Ref{Kind: "pipeline", ID: pipelineID})
-	if err != nil {
-		return domain.Record{}, fmt.Errorf("load pipeline %s: %w", pipelineID, err)
-	}
-	steps := enrichStepsFromStore(ctx, e.store, LoadSteps(ctx, e.store, pipeRec))
-	if err := cmp.Or(answersNotBuilt(steps), runsNotBuilt(pipeRec, steps)); err != nil {
-		return domain.Record{}, err
-	}
-	if taskID == "" {
-		taskID = pipeRec.StringProp("taskId")
-	}
-	cwd := pipeRec.StringProp("cwd")
-	taskTitle := ""
-	taskSnap := BuildTaskManifest(ctx, e.store, taskID)
-	if taskSnap != nil {
-		taskTitle = taskSnap.Title
-		if taskSnap.Cwd != "" {
-			cwd = taskSnap.Cwd
-		}
-	}
-
-	logs := make([]StepResult, len(steps))
-	for i, st := range steps {
-		logs[i] = StepResult{ID: st.ID, Name: st.Name, Kind: st.Kind, Status: "pending"}
-	}
-
-	runProps := map[string]any{
-		"title":       pipeRec.Title(),
-		"pipelineId":  pipelineID,
-		"taskId":      taskID,
-		"status":      "running",
-		"currentStep": firstStepName(steps),
-		"summary":     "Running deterministic & AI steps...",
-		"stepLogs":    logs,
-	}
-	if taskTitle != "" {
-		runProps["taskTitle"] = taskTitle
-		runProps["title"] = pipeRec.Title() + " · " + taskTitle
-	}
-	runRec, err := e.store.Create(ctx, "run", "", runProps)
-	if err != nil {
-		return domain.Record{}, err
-	}
-	_, _ = e.store.Patch(store.Automatic(ctx), pipeRec.Ref(), map[string]any{
-		"status":    "running",
-		"lastRunId": runRec.ID,
-	})
-	_, _ = e.store.Relate(ctx, runRec.Ref(), "executes", pipeRec.Ref(), nil)
-	if taskID != "" {
-		_, _ = e.store.Relate(ctx, runRec.Ref(), "tracks", domain.Ref{Kind: "task", ID: taskID}, nil)
-	}
-	projID, projTitle := resolveRunProject(ctx, e.store, taskID, pipelineID)
-	if projID != "" {
-		_, _ = e.store.Relate(ctx, runRec.Ref(), "in_project", domain.Ref{Kind: "project", ID: projID}, nil)
-		if cwd == "" {
-			if pRec, perr := e.store.Get(ctx, domain.Ref{Kind: "project", ID: projID}); perr == nil && strings.TrimSpace(pRec.StringProp("cwd")) != "" {
-				cwd = pRec.StringProp("cwd")
-			}
-		}
-	}
-
-	advanceCh := make(chan string, 1)
-	runCtx, cancel := e.track(ctx, runRec.ID, advanceCh)
+	pipeRec, runRec, steps, logs := p.pipe, p.run, p.steps, p.logs
+	pipelineID, taskID, taskTitle, cwd := pipeRec.ID, p.taskID, p.taskTitle, p.cwd
+	runCtx, advanceCh := p.runContext, p.advance
 	e.mu.Lock()
 	wtCreator := e.worktreeCreator
 	gitRunner := e.gitRunner
 	e.mu.Unlock()
-	defer func() {
-		cancel()
-		e.mu.Lock()
-		delete(e.cancels, runRec.ID)
-		delete(e.advancers, runRec.ID)
-		delete(e.paused, runRec.ID)
-		if ch := e.resumeCh[runRec.ID]; ch != nil {
-			close(ch)
-			delete(e.resumeCh, runRec.ID)
-		}
-		e.mu.Unlock()
-	}()
 
 	// Automatic git worktree isolation when enabled and not already running inside a worktree.
 	wtOutcome := prepareAutoWorktree(ctx, e.store, pipeRec, runRec, taskID, taskTitle, cwd, wtCreator)
@@ -132,9 +41,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		PipelineID:   pipelineID,
 		TaskID:       taskID,
 		TaskTitle:    taskTitle,
-		ProjectID:    projID,
-		ProjectTitle: projTitle,
-		Task:         taskSnap,
+		ProjectID:    p.projID,
+		ProjectTitle: p.projTitle,
+		Task:         p.task,
 		Cwd:          cwd,
 		RepoID:       wtOutcome.RepoID,
 		WorktreeID:   wtOutcome.WorktreeID,
@@ -152,6 +61,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 			Status: "pending",
 		}
 	}
+	if p.goesOn != nil {
+		stepsOfManifest(ctx, e.store, runRec.StringProp("goesOnFrom"), &manifest)
+	}
 	manifestPath := WriteManifest(artifactsDir, manifest)
 	_, _ = e.store.Patch(store.Automatic(ctx), runRec.Ref(), map[string]any{
 		"artifactsDir": artifactsDir,
@@ -162,7 +74,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	finalStatus := "passed"
 	finalSummary := fmt.Sprintf("Completed all %d steps.", len(steps))
 
-	guard, preflightErr := newContractGuard(ctx, e.store, pipeRec, runRec, cwd, steps, gitRunner)
+	guard, preflightErr := newContractGuard(ctx, e.store, asLocked(pipeRec, runRec), runRec, cwd, steps, gitRunner)
 	seqScope := Scope{
 		Args: map[string]any{
 			"pipelineId": pipelineID,
@@ -170,11 +82,20 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 			"runId":      runRec.ID,
 			"cwd":        cwd,
 		},
-		Task:   taskSnap,
-		Record: pipeRec,
+		Task:    p.task,
+		Record:  pipeRec,
+		Values:  p.values,
+		Results: gaveNothing(steps),
 	}
-	memory := &stepMemory{}
-	first := e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: -1, memory: memory, logs: logs, manifest: &manifest})
+	memory := readMemory(runRec)
+	var first stepNext
+	if p.goesOn != nil {
+		first, prevOutputPath = p.goesOn.begins(), p.goesOn.scope(&seqScope)
+	} else {
+		first = e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: -1, memory: memory, logs: logs, manifest: &manifest})
+	}
+	savesSoFar := domain.ReadPipelineFields(pipeRec).AfterRestart == domain.RestartAgain
+	e.saveMemory(ctx, p, memory)
 	reasonFor, reason := first.to, first.reason
 	var seqErr error
 	if preflightErr != nil {
@@ -190,16 +111,20 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 				Scope:    seqScope,
 				BeforeStep: func(stepCtx context.Context, localIdx int, step StepSpec, sc *Scope) {
 					i := startIdx + localIdx
-					if err := e.waitIfPaused(stepCtx, runRec.Ref(), step.Name, logs); err != nil {
-						return
+					if p.goesOn == nil { // a step that is still at work does not wait
+						if err := e.waitIfPaused(stepCtx, runRec.Ref(), step.Name, logs); err != nil {
+							return
+						}
 					}
 					manifest = refreshManifest(ctx, e.store, manifest, cwd)
 					manifest.Steps[i].Status = "running"
 					manifestPath = WriteManifest(artifactsDir, manifest)
 
-					logs[i].StartedAt, logs[i].EndedAt = time.Now().UTC(), time.Time{}
+					if p.goesOn == nil {
+						logs[i].StartedAt, logs[i].EndedAt = time.Now().UTC(), time.Time{}
+						logs[i].Attempts++
+					}
 					logs[i].Status = "running"
-					logs[i].Attempts++
 					e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
 
 					if manifest.Task != nil {
@@ -210,7 +135,21 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 				ExecStep: func(stepCtx context.Context, localIdx int, expanded StepSpec, sc Scope) (any, string, error) {
 					i := startIdx + localIdx
 					stepCwd := domain.ResolveCwd(manifest.Cwd)
-					stepLocked, stepSHA, err := guard.preStep(stepCtx, stepCwd, expanded)
+					var stepLocked []string
+					var stepSHA string
+					var err error
+					if work := p.goesOn; work != nil {
+						p.goesOn = nil
+						stepCtx = context.WithValue(stepCtx, goesOnKey{}, work)
+						work.bringAlong(stepCtx, e.store, runRec.ID)
+						stepLocked, stepSHA, err = guard.goesOn(stepCtx, stepCwd, expanded, work)
+					} else if stepLocked, stepSHA, err = guard.preStep(stepCtx, stepCwd, expanded); err == nil && savesSoFar {
+						now := soFar{Step: expanded.ID, Token: logs[i].Token, Locked: stepSHA, Gave: sc.Results, Last: sc.Last, LastOutput: sc.LastOutput, OutputPath: prevOutputPath}
+						if i == reasonFor {
+							now.Reason = reason
+						}
+						err = now.save(artifactsDir)
+					}
 					if err != nil {
 						return nil, "", err
 					}
@@ -266,6 +205,8 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						return
 					}
 					i := startIdx + localIdx
+					p.goesOn = nil // also when the step could not even begin
+					seqScope.Results[step.ID] = &StepGave{Data: outcome.Data, Output: outcome.Output}
 					logs[i].EndedAt = time.Now().UTC()
 					logs[i].Output = truncate(outcome.Output, 2000)
 
@@ -293,6 +234,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						return
 					}
 					next := e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: i, data: outcome.Data, output: outcome.Output, err: stepErr, memory: memory, logs: logs, manifest: &manifest})
+					e.saveMemory(ctx, p, memory)
 					reasonFor, reason = next.to, next.reason
 					if next.back {
 						WriteManifest(artifactsDir, manifest)
@@ -347,7 +289,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		}
 	}
 	if left(runCtx) {
-		return runRec, errStopped
+		return runRec, ErrStopped
 	}
 	if seqErr != nil && finalStatus == "passed" {
 		if runCtx.Err() != nil {
@@ -407,18 +349,6 @@ func (e *Engine) worktreeCleanupDelay(ctx context.Context) time.Duration {
 	return time.Duration(sec) * time.Second
 }
 
-// RunAsync launches a pipeline off the UI thread and returns immediately.
-func (e *Engine) RunAsync(pipelineID string) {
-	e.RunAsyncForTask(pipelineID, "")
-}
-
-// RunAsyncForTask launches a reusable pipeline against a specific task off the UI thread.
-func (e *Engine) RunAsyncForTask(pipelineID, taskID string) {
-	go func() {
-		_, _ = e.RunForTask(context.Background(), pipelineID, taskID)
-	}()
-}
-
 type stepHandoff struct {
 	stepIndex      int
 	manifest       RunManifest
@@ -429,8 +359,10 @@ type stepHandoff struct {
 
 func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
 	m := handoff.manifest
-	if out, ok := e.remembered(ctx, step, m); ok {
-		return out, out, nil
+	if goesOn(ctx) == nil {
+		if data, out, ok := e.remembered(ctx, step, m); ok {
+			return data, out, nil
+		}
 	}
 	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
 	stepOutTarget := filepath.Join(m.ArtifactsDir, fmt.Sprintf("%02d-%s.md", handoff.stepIndex+1, slugify(step.Name)))
@@ -464,7 +396,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 
 	switch strings.ToLower(step.Kind) {
 	case "shell":
-		return e.shellStep(ctx, step, cwd, baseEnv)
+		return e.shellStep(ctx, step, cwd, baseEnv, onProgress)
 
 	case "gate":
 		return e.gateStep(ctx, step, lastOutput, advanceCh, onProgress)

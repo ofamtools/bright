@@ -1,27 +1,15 @@
 package pipeline
 
 import (
-	"bytes"
 	"context"
-	"os"
-	"os/exec"
-	"strings"
-
-	"bright/internal/domain"
+	"fmt"
 )
 
-// shellStep runs the command of a step and gives back all that it wrote.
-func (e *Engine) shellStep(ctx context.Context, step StepSpec, cwd string, baseEnv []string) (any, string, error) {
-	cmd := exec.CommandContext(ctx, "sh", "-c", step.Command)
-	if err := domain.CheckCwd(cwd); err != nil {
-		return "", "", err
-	}
-	cmd.Dir = cwd
-	cmd.Env = append(os.Environ(), baseEnv...)
-	var buf bytes.Buffer
-	cmd.Stdout = &buf
-	cmd.Stderr = &buf
-	err := cmd.Run()
-	out := strings.TrimSpace(buf.String())
+// shellStep runs the command of a step and gives back all that it wrote. While it runs, the last
+// lines of that are on the run.
+func (e *Engine) shellStep(ctx context.Context, step StepSpec, cwd string, baseEnv []string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
+	out, err := runCommand(ctx, step, cwd, baseEnv, func(tail string) {
+		onProgress("", "", "", fmt.Sprintf("Executing %s", step.Name), tail)
+	})
 	return out, out, err
 }

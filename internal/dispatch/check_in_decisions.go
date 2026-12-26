@@ -1,0 +1,240 @@
+package dispatch
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/mux"
+	"bright/internal/pipeline"
+	"bright/internal/store"
+)
+
+// stepNews is what the owner has to hear about the agent of a step.
+type stepNews struct {
+	about       domain.Record // the check-in that it comes from
+	run         domain.Record
+	step        pipeline.StepSpec
+	now         time.Time
+	title, text string
+	mark        map[string]any // goes on the check-in as well
+}
+
+// tellOfSilence tells the owner once about a question that got no answer in time.
+func (k *checkInKeeper) tellOfSilence(ctx context.Context, run domain.Record, step pipeline.StepSpec, silent domain.Record, rest, now time.Time) {
+	asked := domain.CheckInTime(silent, "askedAt")
+	if silent.ID == "" || asked.Before(rest) || now.Sub(asked) < step.AnswerWithin(silent.BoolProp("asksIfStuck")) {
+		return
+	}
+	if _, open, err := k.d.stepDecision(ctx, silent.StringProp("token")); err != nil || open {
+		return // what the agent said itself counts more
+	}
+	text := fmt.Sprintf("Bright asked at %s: %s\n\nThe agent got it and said nothing.", asked.Local().Format("15:04"), silent.StringProp("text"))
+	if silent.BoolProp("askedAtWork") {
+		text = fmt.Sprintf("Bright asked at %s, while the agent worked: %s\n\nIt said nothing. It reads that at its next pause, so maybe it had none yet.", asked.Local().Format("15:04"), silent.StringProp("text"))
+	}
+	_ = k.d.tellOwnerAboutStep(ctx, stepNews{about: silent, run: run, step: step, now: now, title: step.Name + ": its agent does not answer", text: text})
+}
+
+// tellNotAsked tells the owner about an agent that works without a break and cannot be asked. That
+// comes once for each step.
+func (k *checkInKeeper) tellNotAsked(ctx context.Context, run domain.Record, step pipeline.StepSpec, past []domain.Record, waits domain.Record, pane mux.PaneInfo, now time.Time) {
+	if !waits.BoolProp("wantsAnswer") || pane.Status == "needs_input" || k.desk.Asking(pane.ID) ||
+		slices.ContainsFunc(past, func(rec domain.Record) bool { return rec.BoolProp("notAsked") }) {
+		return
+	}
+	why := "Its program does not keep what is typed while it works, so Bright typed nothing."
+	if k.d.keepsTyping(ctx, pane) {
+		if now.Sub(domain.CheckInTime(waits, "dueAt")) < step.AnswerWithin(waits.BoolProp("asksIfStuck")) {
+			return // its box can be empty soon
+		}
+		message, _ := k.store.Get(ctx, domain.Ref{Kind: "message", ID: waits.StringProp("messageId")})
+		why = "Bright typed nothing: " + cmp.Or(message.StringProp("note"), "the question still waits") + "."
+	}
+	if _, open, err := k.d.stepDecision(ctx, waits.StringProp("token")); err != nil || open {
+		return
+	}
+	_ = k.d.tellOwnerAboutStep(ctx, stepNews{about: waits, run: run, step: step, now: now,
+		title: step.Name + ": its agent is busy and could not be asked",
+		text: fmt.Sprintf("It has been busy for %s without a break and could not be asked: %s\n\n%s This goes away when the agent is free and gets the question.",
+			minutesLong(now.Sub(k.busySince(past, waits))), waits.StringProp("text"), why),
+		mark: map[string]any{"notAsked": true, "note": "It worked without a break and could not be asked"},
+	})
+}
+
+// busySince is when the agent was last seen free. After a restart nobody has seen that, but a
+// question that still waits has waited all the time.
+func (k *checkInKeeper) busySince(past []domain.Record, waits domain.Record) time.Time {
+	since := k.free[waits.StringProp("token")]
+	for _, rec := range slices.Backward(past) {
+		switch {
+		case rec.StringProp("state") == domain.CheckInPlanned:
+			continue
+		case rec.ID != waits.ID && rec.StringProp("note") != laterQuestion:
+			return since
+		}
+		if due := domain.CheckInTime(rec, "dueAt"); !due.IsZero() && due.Before(since) {
+			since = due
+		}
+	}
+	return since
+}
+
+func minutesLong(d time.Duration) string {
+	n := int(d.Round(time.Minute).Minutes())
+	if n == 1 {
+		return "1 minute"
+	}
+	return fmt.Sprintf("%d minutes", n)
+}
+
+// stepDecision is what the owner was asked about this agent on its step and has not answered yet.
+func (d *Dispatcher) stepDecision(ctx context.Context, token string) (domain.Record, bool, error) {
+	past, err := d.store.CheckInsOf(ctx, token)
+	for _, rec := range past {
+		if id := rec.StringProp("decisionId"); id != "" {
+			if asked, err := d.store.Get(ctx, domain.Ref{Kind: "decision", ID: id}); err == nil && domain.NeedsAnswer(asked) {
+				return asked, true, nil
+			}
+		}
+	}
+	return domain.Record{}, false, err
+}
+
+// tellOwnerAboutStep makes a decision for the owner, because that is what the owner sees on every
+// page. There is one at a time for each step, and later news bring it up to date.
+func (d *Dispatcher) tellOwnerAboutStep(ctx context.Context, news stepNews) error {
+	started := domain.CheckInTime(news.about, "startedAt")
+	details := fmt.Sprintf("%s\n\nThe step has been running for %s, since %s, in the run “%s”.\n\n"+
+		"- **%s**: Bright asks nothing for %s.\n- **%s**: put your words in your notes. Or answer in your own words, they go to the agent as well.\n- **%s**: you see what it does.",
+		news.text, minutesLong(news.now.Sub(started)), started.Local().Format("15:04"), news.run.Title(),
+		domain.StepGoesOn, minutesLong(news.step.Rest()), domain.StepGetsText, domain.StepPaneOpens)
+	asked, open, err := d.stepDecision(ctx, news.about.StringProp("token"))
+	if err != nil {
+		return err
+	}
+	if open {
+		_, err = d.store.Patch(ctx, asked.Ref(), map[string]any{"title": news.title, "details": details})
+	} else {
+		var res Result
+		res, err = d.Execute(domain.WithOrigin(ctx, "Bright"), "decision.ask", map[string]any{
+			"title": news.title, "details": details, "paneId": news.about.StringProp("paneId"), "taskId": news.about.StringProp("taskId"),
+			"choices": []any{domain.StepGoesOn, domain.StepGetsText, domain.StepPaneOpens},
+		})
+		asked, _ = res.Data.(domain.Record)
+	}
+	if err != nil {
+		return err
+	}
+	mark := map[string]any{"decisionId": asked.ID}
+	for name, value := range news.mark {
+		mark[name] = value
+	}
+	_, err = d.store.Patch(store.Automatic(ctx), news.about.Ref(), mark)
+	return err
+}
+
+// settleStepDecision closes what the owner has no need to answer any more.
+func (d *Dispatcher) settleStepDecision(ctx context.Context, token string) error {
+	asked, open, err := d.stepDecision(ctx, token)
+	if err != nil || !open {
+		return err
+	}
+	_, err = d.Execute(domain.WithOrigin(ctx, "Bright"), "decision.dismiss", map[string]any{"id": asked.ID})
+	return err
+}
+
+// settleNotAsked closes the news that an agent could not be asked, now that this check-in went out.
+// News that the agent is stuck or silent stay.
+func (d *Dispatcher) settleNotAsked(ctx context.Context, sent domain.Record) {
+	token := sent.StringProp("token")
+	asked, open, err := d.stepDecision(ctx, token)
+	if err != nil || !open {
+		return
+	}
+	past, err := d.store.CheckInsOf(ctx, token)
+	if err != nil || slices.ContainsFunc(past, func(rec domain.Record) bool {
+		wentOut := rec.ID != sent.ID && rec.StringProp("state") != domain.CheckInDropped
+		return rec.StringProp("decisionId") == asked.ID && (wentOut || !rec.BoolProp("notAsked"))
+	}) {
+		return
+	}
+	_ = d.settleStepDecision(ctx, token)
+}
+
+// letStepGoOn gives the agent of a step a rest from questions, and closes what the owner was asked.
+func (d *Dispatcher) letStepGoOn(ctx context.Context, runID, stepID string) (Result, error) {
+	open, err := d.store.OpenCheckIns(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	var plan, waits domain.Record
+	for _, rec := range open {
+		switch {
+		case rec.StringProp("runId") != runID || rec.StringProp("stepId") != stepID:
+		case rec.StringProp("state") == domain.CheckInWaiting:
+			waits = rec
+		default:
+			plan = rec
+		}
+	}
+	if plan.ID == "" {
+		return Result{}, fmt.Errorf("no agent has the step %s of the run %s now", stepID, runID)
+	}
+	run, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+	if err != nil {
+		return Result{}, err
+	}
+	rest := pipeline.StepNow(ctx, d.store, run, stepID).Rest()
+	plan, err = d.store.Patch(store.Automatic(ctx), plan.Ref(), map[string]any{"restUntil": time.Now().Add(rest).UTC().Format(time.RFC3339)})
+	if err != nil {
+		return Result{}, err
+	}
+	d.takeBackMessage(ctx, waits.StringProp("messageId"))
+	return Result{ActionID: "check_in.go_on", Message: "It goes on. Bright asks nothing for " + minutesLong(rest), Done: plan},
+		d.settleStepDecision(ctx, plan.StringProp("token"))
+}
+
+var errWordsMissing = errors.New("put what the agent shall read in your notes, or answer in your own words")
+
+// answersStep does what the owner chose for a step that takes too long. Any other answer goes to the
+// agent, as with every decision.
+func (d *Dispatcher) answersStep(ctx context.Context, asked domain.Record) (handled bool, message string, err error) {
+	chosen := asked.StringProp("answer")
+	if !slices.Contains([]string{domain.StepGoesOn, domain.StepGetsText, domain.StepPaneOpens}, chosen) {
+		return false, "", nil
+	}
+	of, err := d.store.List(ctx, domain.Query{Kind: "check_in", Filters: map[string]string{"decisionId": asked.ID}})
+	if err != nil || len(of) == 0 {
+		return false, "", err
+	}
+	about := of[0]
+	run, err := d.store.RunNow(ctx, about.StringProp("runId")) // it can go on under another ID after a restart
+	if err != nil {
+		return true, "", err
+	}
+	var res Result
+	switch notes := strings.TrimSpace(asked.StringProp("notes")); chosen {
+	case domain.StepGoesOn:
+		res, err = d.Execute(ctx, "check_in.go_on", map[string]any{"runId": run.ID, "stepId": about.StringProp("stepId")})
+		if err == nil && notes != "" {
+			_, err = d.Execute(ctx, "pane.send", map[string]any{"id": about.StringProp("paneId"), "text": notes})
+		}
+	case domain.StepGetsText:
+		if err = errWordsMissing; notes != "" {
+			res, err = d.Execute(ctx, "pane.send", map[string]any{"id": about.StringProp("paneId"), "text": notes})
+		}
+	case domain.StepPaneOpens:
+		res, err = d.Execute(ctx, "pane.attach", map[string]any{"id": about.StringProp("paneId")})
+	}
+	if err != nil { // nothing happened, so the owner is still asked
+		_, back := d.store.Patch(ctx, asked.Ref(), map[string]any{"status": "open", "answer": nil, domain.PickedProp: nil})
+		return true, "", errors.Join(err, back)
+	}
+	return true, res.Message, nil
+}

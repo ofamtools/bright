@@ -197,8 +197,11 @@ func (l *linker) touchWorktree(ctx context.Context, t Touch, wt domain.Record, w
 	l.linkTask(ctx, cmp.Or(pane.StringProp("taskId"), t.Task), wt)
 	if t.Run != "" && !wt.BoolProp("mainCheckout") {
 		run := domain.Ref{Kind: "run", ID: t.Run}
+		if now, err := l.store.RunNow(ctx, t.Run); err == nil { // the pane has the ID from before a restart
+			run = now.Ref()
+		}
 		if l.link(ctx, run, EdgeUsesWorktree, wt.Ref()) {
-			l.fill(ctx, wt.Ref(), "runId", t.Run)
+			l.fill(ctx, wt.Ref(), "runId", run.ID)
 		}
 	}
 	if id := cmp.Or(t.Lane, l.onlyLane(ctx, pane)); id != "" {

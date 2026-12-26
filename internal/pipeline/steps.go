@@ -1,9 +1,10 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
-	"sort"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -38,63 +39,81 @@ func pipelineLegacyVars(m RunManifest, pipeTitle, lastOutput, manifestPath, prev
 	}
 }
 
-// LoadStepRecords resolves the ordered step records attached to pipeRec via many-to-many
-// `has_step` relations (ordered by edge `meta.order`), falling back to legacy `pipelineId`
-// links only if no `has_step` relations exist yet.
+// StepSource is where the steps of one pipeline are looked up: in the store, or in what a page has
+// read of it already.
+type StepSource struct {
+	Links      []domain.Relation                          // of the pipeline, in any order
+	Step       func(ref domain.Ref) (domain.Record, bool) // not when it is gone
+	Named      func() []domain.Record                     // the steps that name the pipeline in pipelineId
+	EverLinked func() bool                                // had it a has_step link at any time?
+}
+
+// StepsOf answers which steps a pipeline has. The run and the page both ask it. The steps that are
+// linked to it count. The older ways, steps with a pipelineId and the text in its field steps,
+// count only for a pipeline that never had a linked one: from others the owner took the steps out.
+func StepsOf(pipe domain.Record, from StepSource) []StepSpec {
+	if recs, only := stepRecordsOf(pipe, from); only || len(recs) > 0 {
+		return StepSpecs(recs)
+	}
+	return ParseSteps(pipe)
+}
+
+// stepRecordsOf are the records in it, in their order. only means that nothing else counts.
+func stepRecordsOf(pipe domain.Record, from StepSource) (recs []domain.Record, only bool) {
+	order := map[string]int{}
+	for _, rel := range from.Links {
+		if rel.From != pipe.Ref() || rel.Edge != "has_step" || rel.To.Kind != "step" {
+			continue
+		}
+		if _, seen := order[rel.To.ID]; seen {
+			continue
+		}
+		if rec, ok := from.Step(rel.To); ok {
+			recs = append(recs, rec)
+			order[rec.ID] = RelationOrder(rel.Meta, rec.IntProp("order"))
+		}
+	}
+	if only = len(recs) > 0 || from.EverLinked(); !only {
+		recs = from.Named()
+		for _, rec := range recs {
+			order[rec.ID] = rec.IntProp("order")
+		}
+	}
+	slices.SortStableFunc(recs, func(a, b domain.Record) int {
+		return cmp.Or(cmp.Compare(order[a.ID], order[b.ID]), cmp.Compare(a.ID, b.ID))
+	})
+	return recs, only
+}
+
+func stepsInStore(ctx context.Context, st *store.Store, pipe domain.Record) (StepSource, error) {
+	links, err := st.Related(ctx, pipe.Ref(), "has_step")
+	return StepSource{
+		Links: links,
+		Step: func(ref domain.Ref) (domain.Record, bool) {
+			rec, err := st.Get(ctx, ref)
+			return rec, err == nil
+		},
+		Named: func() []domain.Record {
+			recs, _ := st.List(ctx, domain.Query{Kind: "step", Filters: map[string]string{"pipelineId": pipe.ID}})
+			return recs
+		},
+		EverLinked: func() bool {
+			ever, _ := st.EverLinked(ctx, pipe.Ref(), "has_step")
+			return ever
+		},
+	}, err
+}
+
+// LoadStepRecords are the records of the steps of a pipeline, or of a verb, in their order.
 func LoadStepRecords(ctx context.Context, st *store.Store, pipeRec domain.Record) ([]domain.Record, error) {
 	if st == nil {
 		return nil, nil
 	}
-	rels, err := st.Related(ctx, pipeRec.Ref(), "has_step")
-	if err == nil {
-		type orderedStep struct {
-			rec   domain.Record
-			order int
-		}
-		var attached []orderedStep
-		seen := map[string]bool{}
-		for _, rel := range rels {
-			if rel.From != pipeRec.Ref() || rel.To.Kind != "step" || seen[rel.To.ID] {
-				continue
-			}
-			rec, gerr := st.Get(ctx, rel.To)
-			if gerr != nil {
-				continue
-			}
-			seen[rel.To.ID] = true
-			ord := RelationOrder(rel.Meta, rec.IntProp("order"))
-			attached = append(attached, orderedStep{rec: rec, order: ord})
-		}
-		if len(attached) > 0 {
-			sort.SliceStable(attached, func(i, j int) bool {
-				if attached[i].order != attached[j].order {
-					return attached[i].order < attached[j].order
-				}
-				return attached[i].rec.ID < attached[j].rec.ID
-			})
-			out := make([]domain.Record, len(attached))
-			for i, item := range attached {
-				out[i] = item.rec
-			}
-			return out, nil
-		}
-	}
-
-	// Legacy 1:N fallback for records/tests that set step.pipelineId directly.
-	recs, err := st.List(ctx, domain.Query{
-		Kind:    "step",
-		Filters: map[string]string{"pipelineId": pipeRec.ID},
-	})
+	from, err := stepsInStore(ctx, st, pipeRec)
 	if err != nil {
 		return nil, err
 	}
-	sort.SliceStable(recs, func(i, j int) bool {
-		oi, oj := recs[i].IntProp("order"), recs[j].IntProp("order")
-		if oi != oj {
-			return oi < oj
-		}
-		return recs[i].ID < recs[j].ID
-	})
+	recs, _ := stepRecordsOf(pipeRec, from)
 	return recs, nil
 }
 
@@ -119,19 +138,19 @@ func RelationOrder(meta map[string]any, fallback int) int {
 	return fallback
 }
 
-// LoadSteps prefers first-class `kind="step"` records belonging to pipeRec (sorted by `order`),
-// falling back to the embedded `steps` JSON array when no standalone step records exist.
+// LoadSteps are the steps that a pipeline has now.
 func LoadSteps(ctx context.Context, st *store.Store, pipeRec domain.Record) []StepSpec {
-	if st != nil {
-		recs, err := LoadStepRecords(ctx, st, pipeRec)
-		if err == nil && len(recs) > 0 {
-			return StepSpecs(recs)
-		}
+	if st == nil {
+		return ParseSteps(pipeRec)
 	}
-	return ParseSteps(pipeRec)
+	from, err := stepsInStore(ctx, st, pipeRec)
+	if err != nil {
+		return ParseSteps(pipeRec)
+	}
+	return StepsOf(pipeRec, from)
 }
 
-// StepSpecs converts ordered step records to executable specs.
+// StepSpecs converts ordered step records to executable specs, with every field that a step has.
 func StepSpecs(recs []domain.Record) []StepSpec {
 	out := make([]StepSpec, 0, len(recs))
 	for _, rec := range recs {
@@ -159,6 +178,13 @@ func StepSpecs(recs []domain.Record) []StepSpec {
 			Prompt:  rec.StringProp("prompt"),
 			Action:  rec.StringProp("action"),
 			Args:    stepArgs,
+
+			LoopBackTo:       strings.TrimSpace(rec.StringProp("loopBackTo")),
+			MaxRetries:       rec.IntProp("maxRetries"),
+			RequireCleanTree: rec.BoolProp("requireCleanTree"),
+			CommitAfterStep:  rec.BoolProp("commitAfterStep"),
+			LockedFiles:      parseStringList(rec.Props["lockedFiles"]),
+			ContractSHA:      strings.TrimSpace(rec.StringProp("contractSHA")),
 
 			StepFields: domain.ReadStepFields(rec),
 		})

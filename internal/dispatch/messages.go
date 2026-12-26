@@ -26,6 +26,7 @@ type PaneText struct {
 	ReplyToTurnID string
 	BatchID       string // questionnaire that it answers
 	Feed          bool   // make a turn in the Feed once it is sent
+	AlsoAtWork    bool   // it does not wait for a free agent, if its program keeps what is typed
 	// QuestionPaneID is where a question was seen, if its answer goes to another pane.
 	QuestionPaneID string
 }
@@ -199,6 +200,9 @@ func (d *Dispatcher) queueText(ctx context.Context, t PaneText, state string) (d
 		if value != "" {
 			props[key] = value
 		}
+	}
+	if t.AlsoAtWork {
+		props[domain.AlsoAtWork] = true
 	}
 	if t.PaneID == "" {
 		props["note"] = domain.NoteNoPane

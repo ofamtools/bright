@@ -25,7 +25,7 @@ func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string
 	if abs, err := filepath.Abs(wtPath); err == nil {
 		wtPath = abs
 	}
-	runID := cmp.Or(strArg(args, "runId"), strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID")))
+	runID := d.runOfCaller(ctx, args)
 	taskID := cmp.Or(strArg(args, "taskId"), strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID")))
 	synced, err := d.git.Sync(ctx, gittrack.Request{Dir: wtPath, Force: true, Touches: []gittrack.Touch{{
 		Pane: d.currentStorePaneID(ctx), Lane: strings.TrimSpace(os.Getenv("BRIGHT_LANE_ID")), Task: taskID, Run: runID, Dir: wtPath, Made: true,

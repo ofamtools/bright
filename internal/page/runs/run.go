@@ -44,8 +44,10 @@ type run struct {
 	st     state
 	reason why
 	quiet  time.Duration
-	open   bool // the terminal of the step's agent is still open
-	hidden bool // a newer run took its place
+	open   bool   // the terminal of the step's agent is still open
+	hidden bool   // a newer run took its place
+	said   string // the last thing that its agent said about the step
+	needs  string // what its agent needs, who said that it is stuck
 }
 
 func (r run) record() domain.Record      { return r.rec }
@@ -184,6 +186,13 @@ func readRun(rec, pipe domain.Record, plan []page.Step, known reasons, busy foll
 		r.open = s.PaneAlive(pane)
 	}
 	r.st = r.readState(busy)
+	if r.live() || r.st == lost {
+		going := readGoings(rec, s).of(r.step().ID)
+		r.said, r.needs = going.newest(r.step().Started), going.stuck(s)
+	}
+	if r.st == working && r.needs != "" {
+		r.st = stuck
+	}
 	if r.st == failed && known != nil {
 		r.reason = r.findReason(known, s)
 	}
@@ -275,6 +284,9 @@ func (r run) sentence() string {
 	case asking:
 		return "You check it: " + step
 	case stuck:
+		if r.needs != "" {
+			return fmt.Sprintf("%s: %s is stuck, it needs: %s", step, doer, r.needs)
+		}
 		if strings.Contains(r.rec.StringProp("summary"), "is idle") {
 			return fmt.Sprintf("%s: %s went silent and did not say it is done", step, doer)
 		}
@@ -302,7 +314,7 @@ func (r run) doing() string {
 	case "a command":
 		return "the command runs"
 	default:
-		return doer + " is at work"
+		return doer + " is at work" + with(", ", r.said)
 	}
 }
 

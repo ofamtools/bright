@@ -262,6 +262,11 @@ type StepOutputs interface {
 	StepOutput(run domain.Record, i int) string
 }
 
+// CheckIns is an optional Snapshot capability: what Bright asked the agents of a run, and what they said.
+type CheckIns interface {
+	CheckIns(runID string) []domain.Record
+}
+
 // Facts is what the shell needs to know to route keys and run motions.
 type Facts struct {
 	Focused    domain.Record // the record that actions apply to

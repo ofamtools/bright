@@ -20,6 +20,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/pipeline"
 	"bright/internal/signals"
 	"bright/internal/vt"
 )
@@ -700,9 +701,11 @@ func (c *Client) RecentLines(paneID string, n int) ([]string, error) {
 
 // --- pipeline.Runner implementation ---
 
-func (c *Client) RunForTask(_ context.Context, pipelineID, taskID string) (domain.Record, error) {
-	var rec domain.Record
-	err := c.call("pipeline.run", map[string]string{"pipelineId": pipelineID, "taskId": taskID}, &rec)
+func (c *Client) RunForTask(ctx context.Context, pipelineID, taskID string) (domain.Record, error) {
+	rec, err := c.Start(ctx, pipeline.RunRequest{PipelineID: pipelineID, TaskID: taskID})
+	if err != nil && strings.Contains(err.Error(), "unknown daemon method") {
+		err = c.call("pipeline.run", map[string]string{"pipelineId": pipelineID, "taskId": taskID}, &rec)
+	}
 	return rec, err
 }
 

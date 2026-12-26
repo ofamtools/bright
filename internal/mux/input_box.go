@@ -48,6 +48,7 @@ type inputBox struct {
 	rest    []byte // a sequence that is not complete yet
 	lastEsc bool
 	entered bool // the last key was enter
+	typed   bool // there was a key that is no click, scroll or arrow
 	lastKey time.Time
 	busy    bool      // the program worked when this spell of typing began
 	own     time.Time // last output that was no echo
@@ -82,6 +83,19 @@ func (b *inputBox) exact() (string, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return string(b.text), b.state == BoxTyped && !b.moved && !b.rough && !b.pasting && len(b.rest) == 0
+}
+
+func (b *inputBox) everTyped() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.typed
+}
+
+// noteTyped brings back what was known before an upgrade.
+func (b *inputBox) noteTyped(typed bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.typed = typed
 }
 
 // doubt records that nobody knows what is in the box.
@@ -167,6 +181,7 @@ func (b *inputBox) feed(data []byte, now time.Time, sc scene) {
 			b.rest = append([]byte(nil), data...)
 			return
 		}
+		b.typed = b.typed || data[0] != 0x1b || n == 1
 		b.entered = data[0] == '\r' && !b.pasting
 		data = data[n:]
 	}

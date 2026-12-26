@@ -1,14 +1,11 @@
 package pipeline
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"time"
@@ -147,6 +144,7 @@ func RunSequence(ctx context.Context, steps []StepSpec, opts SequenceOptions) (S
 
 	scope := opts.Scope
 	scope.Args = cloneScopeArgs(opts.Scope.Args)
+	ctx = scope.takeCare(ctx)
 
 	for i, raw := range steps {
 		if ctx.Err() != nil {
@@ -163,13 +161,14 @@ func RunSequence(ctx context.Context, steps []StepSpec, opts SequenceOptions) (S
 			return res, ctx.Err()
 		}
 
-		expanded := ExpandStep(step, scope)
+		expanded, stepErr := ExpandStep(step, scope)
 		started := time.Now()
 
 		var data any
 		var out string
-		var stepErr error
-		if opts.ExecStep != nil {
+		if stepErr != nil {
+			out = stepErr.Error()
+		} else if opts.ExecStep != nil {
 			data, out, stepErr = opts.ExecStep(ctx, i, expanded, scope)
 		} else {
 			data, out, stepErr = executeDefaultStep(ctx, expanded, scope, opts)
@@ -274,20 +273,7 @@ func executeDefaultStep(ctx context.Context, step StepSpec, scope Scope, opts Se
 		return data, stringifyStepData(data), nil
 
 	case "shell":
-		cwd := domain.ResolveCwd(opts.Cwd)
-		if err := domain.CheckCwd(cwd); err != nil {
-			return nil, "", err
-		}
-		cmd := exec.CommandContext(ctx, "sh", "-c", step.Command)
-		cmd.Dir = cwd
-		if len(opts.Env) > 0 {
-			cmd.Env = append(os.Environ(), opts.Env...)
-		}
-		var buf bytes.Buffer
-		cmd.Stdout = &buf
-		cmd.Stderr = &buf
-		err := cmd.Run()
-		out := strings.TrimSpace(buf.String())
+		out, err := runCommand(ctx, step, domain.ResolveCwd(opts.Cwd), opts.Env, nil)
 		return out, out, err
 
 	case "gate":

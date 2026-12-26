@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/pipeline"
+	"bright/internal/store"
 )
 
 func runTaskLabel(run domain.Record, tasks []domain.Record) (string, string) {
@@ -42,43 +42,60 @@ func formatSelectedRunHeader(run domain.Record, tasks []domain.Record) string {
 	return label
 }
 
-// cachedPipelineSteps uses the same attachment order and legacy fallbacks as LoadSteps.
-func cachedPipelineSteps(pipe domain.Record, relations []domain.Relation, byRef map[domain.Ref]domain.Record, steps []domain.Record) []pipeline.StepSpec {
-	var records []domain.Record
-	order := make(map[string]int)
-	for _, rel := range relations {
-		if rel.From != pipe.Ref() || rel.Edge != "has_step" || rel.To.Kind != "step" {
-			continue
-		}
-		if _, seen := order[rel.To.ID]; seen {
-			continue
-		}
-		if rec, ok := byRef[rel.To]; ok {
-			records = append(records, rec)
-			order[rec.ID] = pipeline.RelationOrder(rel.Meta, rec.IntProp("order"))
-		}
+// pipeStepCache is which steps the pipelines have, until something is saved. The page asks at each
+// frame, and the answer for a pipeline without steps is in the history.
+type pipeStepCache struct {
+	epoch int64
+	of    map[string][]pipeline.StepSpec // by the ID of the pipeline
+}
+
+// steps gives the steps of a pipeline, and reads them only when something was saved since.
+func (k *pipeStepCache) steps(epoch int64, pipeID string, read func() []pipeline.StepSpec) []pipeline.StepSpec {
+	if k.of == nil || k.epoch != epoch {
+		k.epoch, k.of = epoch, map[string][]pipeline.StepSpec{}
 	}
-	if len(records) == 0 {
-		for _, rec := range steps {
-			if rec.StringProp("pipelineId") == pipe.ID {
-				records = append(records, rec)
-				order[rec.ID] = rec.IntProp("order")
+	specs, ok := k.of[pipeID]
+	if !ok {
+		specs = read()
+		k.of[pipeID] = specs
+	}
+	return specs
+}
+
+// stepsOf asks what a run asks too, with what the page has read already.
+func (c *dataCache) stepsOf(st *store.Store, pipe domain.Record) []pipeline.StepSpec {
+	return c.pipeSteps.steps(c.epoch, pipe.ID, func() []pipeline.StepSpec { return c.readSteps(st, pipe) })
+}
+
+func (c *dataCache) readSteps(st *store.Store, pipe domain.Record) []pipeline.StepSpec {
+	return pipeline.StepsOf(pipe, pipeline.StepSource{
+		Links: c.dotRels,
+		Step: func(ref domain.Ref) (domain.Record, bool) {
+			if rec, ok := c.dotRecords[ref]; ok {
+				return rec, true
 			}
-		}
-	}
-	if len(records) == 0 {
-		return pipeline.ParseSteps(pipe)
-	}
-	slices.SortFunc(records, func(a, b domain.Record) int {
-		return cmp.Or(cmp.Compare(order[a.ID], order[b.ID]), cmp.Compare(a.ID, b.ID))
+			rec, err := st.Get(context.Background(), ref) // an archived one, which runs too
+			return rec, err == nil
+		},
+		Named: func() (named []domain.Record) {
+			for _, rec := range c.steps {
+				if rec.StringProp("pipelineId") == pipe.ID {
+					named = append(named, rec)
+				}
+			}
+			return named
+		},
+		EverLinked: func() bool {
+			ever, _ := st.EverLinked(context.Background(), pipe.Ref(), "has_step")
+			return ever
+		},
 	})
-	return pipeline.StepSpecs(records)
 }
 
 // pipelineSteps is what a pipeline runs, as the page shows it.
 func (a *App) pipelineSteps(pipe domain.Record) []page.Step {
 	c := &a.ui.cache
-	specs := cachedPipelineSteps(pipe, c.dotRels, c.dotRecords, c.steps)
+	specs := c.stepsOf(a.store, pipe)
 	out := make([]page.Step, len(specs))
 	for i, spec := range specs {
 		rec := c.dotRecords[domain.Ref{Kind: "step", ID: spec.ID}]

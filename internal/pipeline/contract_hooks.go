@@ -357,6 +357,18 @@ func (cg contractGuard) preStep(ctx context.Context, stepCwd string, step StepSp
 	return stepLocked, stepSHA, nil
 }
 
+// goesOn comes in place of preStep for a step that was at work already before a restart.
+func (cg contractGuard) goesOn(ctx context.Context, stepCwd string, step StepSpec, w *atWork) (stepLocked []string, stepSHA string, err error) {
+	locked, working := w.began()
+	if err := cg.files.goesOn(ctx, stepCwd, working); err != nil {
+		return nil, "", err
+	}
+	if err := cg.files.begin(ctx, stepCwd, false); err != nil {
+		return nil, "", err
+	}
+	return normalizeLockedFiles(step.LockedFiles), locked, nil
+}
+
 // waits is told when a step waits for a person, and when it goes on.
 func (cg contractGuard) waits(ctx context.Context, waiting bool) { cg.files.waits(ctx, waiting) }
 

@@ -19,6 +19,8 @@ import (
 //   - $record — primary target record being acted upon
 //   - $focus  — currently focused record or UI focus context
 //   - Legacy  — optional {{key}} replacements for backward-compatible pipeline templates
+//   - Values  — what the run was started with, as {{name}}
+//   - Results — what its steps gave back, as {{stepId.field}}
 type Scope struct {
 	Args       map[string]any
 	Task       any
@@ -27,6 +29,9 @@ type Scope struct {
 	Record     any
 	Focus      any
 	Legacy     map[string]string
+	Values     map[string]any
+	Results    map[string]*StepGave
+	careful    bool
 }
 
 var knownRoots = map[string]bool{
@@ -73,7 +78,10 @@ func ExpandValue(v any, scope Scope) any {
 			}
 			return nil
 		}
-		return ExpandString(t, scope)
+		if val, ok := scope.whole(t); ok {
+			return val
+		}
+		return scope.fillText(t)
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, mv := range t {
@@ -97,7 +105,7 @@ func ExpandValue(v any, scope Scope) any {
 	case []string:
 		out := make([]string, len(t))
 		for i, elem := range t {
-			out[i] = ExpandString(elem, scope)
+			out[i] = scope.fillText(elem)
 		}
 		return out
 	default:
@@ -125,61 +133,76 @@ func ExpandString(s string, scope Scope) string {
 
 	var b strings.Builder
 	b.Grow(len(s))
+	eachRef(s, func(lit string) { b.WriteString(lit) }, func(root string, path []string) {
+		if val, found := resolveRootPath(scope, root, path); found {
+			b.WriteString(formatExpandedString(val))
+		}
+	})
+	return b.String()
+}
+
+// eachRef cuts s at its $root.path and ${root.path} expressions, and turns "$$" into "$".
+func eachRef(s string, literal func(string), ref func(root string, path []string)) {
 	for i := 0; i < len(s); {
 		if s[i] != '$' {
-			b.WriteByte(s[i])
-			i++
+			next := strings.IndexByte(s[i:], '$')
+			if next < 0 {
+				next = len(s) - i
+			}
+			literal(s[i : i+next])
+			i += next
 			continue
 		}
 		// Escaped literal "$$" -> "$"
 		if i+1 < len(s) && s[i+1] == '$' {
-			b.WriteByte('$')
+			literal("$")
 			i += 2
 			continue
 		}
 		// Braced form: ${root} or ${root.a.b}
 		if i+1 < len(s) && s[i+1] == '{' {
 			if closeIdx := strings.IndexByte(s[i+2:], '}'); closeIdx >= 0 {
-				expr := s[i+2 : i+2+closeIdx]
-				if root, path, ok := splitVarExpr(expr, true); ok {
-					if val, found := resolveRootPath(scope, root, path); found {
-						b.WriteString(formatExpandedString(val))
-					}
+				if root, path, ok := splitVarExpr(s[i+2:i+2+closeIdx], true); ok {
+					ref(root, path)
 					i = i + 2 + closeIdx + 1
 					continue
 				}
 			}
-			b.WriteByte('$')
+			literal("$")
 			i++
 			continue
 		}
 		// Unbraced form: $root or $root.a.b
-		root, path, consumed, ok := scanBareVarExpr(s[i+1:])
-		if ok {
-			if val, found := resolveRootPath(scope, root, path); found {
-				b.WriteString(formatExpandedString(val))
-			}
+		if root, path, consumed, ok := scanBareVarExpr(s[i+1:]); ok {
+			ref(root, path)
 			i += 1 + consumed
 			continue
 		}
-		b.WriteByte('$')
+		literal("$")
 		i++
 	}
-	return b.String()
 }
 
-// ExpandStep returns a copy of step with Command, Prompt, Expect, Action, and Args
-// expanded against scope.
-func ExpandStep(step StepSpec, scope Scope) StepSpec {
+// ExpandStep returns a copy of step with Command, Prompt, Expect, Action, PaneID, and Args
+// expanded against scope. It fails when a step needs what is not there, and when a value would
+// stand where a shell reads it as code.
+func ExpandStep(step StepSpec, scope Scope) (StepSpec, error) {
+	if err := scope.check(step); err != nil {
+		return step, err
+	}
 	out := step
-	out.Command = ExpandString(step.Command, scope)
-	out.Prompt = ExpandString(step.Prompt, scope)
-	out.Expect = ExpandString(step.Expect, scope)
-	out.Action = ExpandString(step.Action, scope)
+	var err error
+	if out.Command, out.ValueEnv, err = scope.fillCommand(step.Command); err != nil {
+		return step, err
+	}
+	out.Prompt = scope.fillText(step.Prompt)
+	out.Expect = scope.fillText(step.Expect)
+	out.PaneID = scope.fillText(step.PaneID)
+	out.Action = ExpandString(step.Action, scope) // a value of the run does not choose what is done
 	if len(step.Args) > 0 {
 		out.Args = ExpandArgs(step.Args, scope)
 	}
-	return out
+	return out, nil
 }
 
 // HasVarRef reports whether v (or any nested map/slice entry) contains a reference

@@ -30,6 +30,8 @@ type StepSpec struct {
 	LockedFiles      []string       `json:"lockedFiles,omitempty"`
 	ContractSHA      string         `json:"contractSHA,omitempty"`
 	domain.StepFields
+
+	ValueEnv []string `json:"-"` // the values of the run that the command names
 }
 
 // StepResult captures the outcome of a single executed step.
@@ -76,6 +78,10 @@ type Engine struct {
 	advancers       map[string]chan string
 	paused          map[string]bool
 	resumeCh        map[string]chan struct{}
+	ended           map[string]chan struct{} // closed when the run is followed no more
+	startMu         sync.Mutex               // held from the look for a run to its record
+	turns           *turnKeeper
+	goOn            []childRun // until the step that started them asks for them again
 	cleanups        timedCleanups
 	stopping        bool
 	runs            sync.WaitGroup
@@ -94,6 +100,8 @@ func NewEngine(st *store.Store, m mux.Backend, invoker ActionInvoker) *Engine {
 		advancers: make(map[string]chan string),
 		paused:    make(map[string]bool),
 		resumeCh:  make(map[string]chan struct{}),
+		ended:     make(map[string]chan struct{}),
+		turns:     newTurnKeeper(),
 	}
 }
 
@@ -126,12 +134,14 @@ func (e *Engine) Active() ([]string, error) {
 }
 
 // Cancel aborts an in-flight pipeline run by run ID.
-func (e *Engine) Cancel(runID string) bool {
+func (e *Engine) Cancel(runID string) bool { return e.cancelFor(runID, nil) }
+
+func (e *Engine) cancelFor(runID string, why error) bool {
 	e.mu.Lock()
 	cancel, ok := e.cancels[runID]
 	e.mu.Unlock()
 	if ok {
-		cancel(nil)
+		cancel(why)
 	}
 	return ok
 }

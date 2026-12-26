@@ -16,6 +16,13 @@ func (s *Store) WasUnlinked(ctx context.Context, a, b domain.Ref) (bool, error) 
 		a.Kind, a.ID, b.Kind, b.ID, b.Kind, b.ID, a.Kind, a.ID)
 }
 
+// EverLinked reports whether a record had a relation of this kind to anything, now or earlier. So a
+// record that lost its last one is told from one that never had any.
+func (s *Store) EverLinked(ctx context.Context, from domain.Ref, edge string) (bool, error) {
+	return s.hasEvent(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE ref_kind=? AND ref_id=? AND kind='relation.created'
+			AND json_extract(payload_json,'$.relation.edge')=?)`, from.Kind, from.ID, edge)
+}
+
 // WasDeleted reports whether the record was deleted at some time.
 func (s *Store) WasDeleted(ctx context.Context, ref domain.Ref) (bool, error) {
 	return s.hasEvent(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE ref_kind=? AND ref_id=? AND kind='record.deleted')`, ref.Kind, ref.ID)

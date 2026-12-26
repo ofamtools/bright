@@ -78,6 +78,9 @@ func runProperties() map[string][]domain.PropertySpec {
 			{Name: "onlyWhenSent", Type: domain.PropBool, Label: "Only When Sent", Description: "Passed over until a step sends the work here"},
 			{Name: "paneId", Type: domain.PropRef, TargetKind: "pane", Description: "An agent step goes to this pane while it is open"},
 			{Name: "cleanEnv", Type: domain.PropBool, Label: "Clean Environment", Description: "A command gets no BRIGHT_ values"},
+			{Name: "handoff", Type: domain.PropBool, Label: "Handoff", Description: "The agent has to leave a text for the next one: what was done, what is open, what to look at"},
+			{Name: "model", Type: domain.PropString, Description: "The model that the program of the agent is started with. Empty: its own choice"},
+			{Name: "whenDone", Type: domain.PropEnum, Label: "When Done", Options: []string{domain.WhenDoneKeep, domain.WhenDoneStop}, Default: domain.WhenDoneKeep, Description: "stop: the agent that Bright started for this step is shut down once it has said how the step ended, unless somebody typed into its pane"},
 		},
 		"pipeline": {
 			{Name: "runs", Type: domain.PropEnum, Options: []string{domain.RunsAny, domain.RunsOne, domain.RunsAlone}, Default: domain.RunsAny, Description: "How many at a time: any, one, or alone without any other pipeline"},

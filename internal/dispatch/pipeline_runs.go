@@ -1,13 +1,37 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/pipeline"
 )
+
+// valuesArg are the values for a run. A text that is no JSON object is an error, not no values.
+func valuesArg(args map[string]any) (map[string]any, error) {
+	values := jsonMapArg(args, "values")
+	if raw, given := args["values"]; len(values) == 0 && given && raw != nil {
+		if text := strArg(args, "values"); text != "" && text != "{}" && text != "map[]" {
+			return nil, fmt.Errorf("values has to be a JSON object such as {\"name\": \"text\"}, not %s", text)
+		}
+	}
+	return values, nil
+}
+
+func (d *Dispatcher) startPipeline(ctx context.Context, req pipeline.RunRequest) (domain.Record, error) {
+	if starter, ok := d.pipeline.(pipeline.Starter); ok {
+		return starter.Start(ctx, req)
+	}
+	if len(req.Values) > 0 || req.NoWait {
+		return domain.Record{}, errors.New("this Bright can start a pipeline neither with values nor without waiting")
+	}
+	return d.pipeline.RunForTask(ctx, req.PipelineID, req.TaskID)
+}
 
 // dispatchPipelineRuns starts, stops and shows the runs of pipelines.
 func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
@@ -25,10 +49,11 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		if d.pipeline == nil {
 			return Result{}, true, errors.New("pipeline engine not configured")
 		}
-		if len(jsonMapArg(args, "values")) > 0 {
-			return Result{}, true, domain.NotBuilt("a run with values")
+		values, err := valuesArg(args)
+		if err != nil {
+			return Result{}, true, err
 		}
-		runRec, err := d.pipeline.RunForTask(ctx, id, taskID)
+		runRec, err := d.startPipeline(ctx, pipeline.RunRequest{PipelineID: id, TaskID: taskID, Values: values, NoWait: !boolArg(args, "wait", true)})
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -51,7 +76,7 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 			if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: 10}); err == nil {
 				for _, r := range runs {
 					st := r.StringProp("status")
-					if st == "running" || st == "needs_input" || st == "paused" {
+					if st == "running" || st == "needs_input" || st == "paused" || st == "queued" {
 						runID = r.ID
 						break
 					}
@@ -188,4 +213,17 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		return Result{ActionID: actionID, Message: "Open picker: " + actionID, UIEffect: actionID, Meta: args}, true, nil
 	}
 	return Result{}, false, nil
+}
+
+// runOfCaller is the run that a call is about, or that it comes from. An agent that outlived a restart
+// has the ID of the run from before.
+func (d *Dispatcher) runOfCaller(ctx context.Context, args map[string]any) string {
+	id := cmp.Or(strArg(args, "runId"), strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID")))
+	if id == "" {
+		return ""
+	}
+	if run, err := d.store.RunNow(ctx, id); err == nil {
+		return run.ID
+	}
+	return id
 }

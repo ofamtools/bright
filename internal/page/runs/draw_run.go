@@ -20,6 +20,9 @@ func (r run) standing() string {
 	case asking:
 		return fmt.Sprintf("waits for you at step %d of %d", r.on+1, n)
 	case stuck:
+		if r.needs != "" {
+			return fmt.Sprintf("needs a look at step %d of %d", r.on+1, n)
+		}
 		return fmt.Sprintf("its agent waits for you at step %d of %d", r.on+1, n)
 	case paused:
 		return fmt.Sprintf("you paused it at step %d of %d", r.on+1, n)
@@ -133,6 +136,7 @@ func (p *Page) runSide(c page.Canvas, s page.Snapshot, r run, i int, area render
 			out = append(out, blank())
 		}
 	}
+	out = append(out, r.howItGoes(c, s, i, x, w)...)
 	if i != r.at() || r.state() != failed {
 		out = append(out, r.about(c, s, i, x, w)...)
 	}

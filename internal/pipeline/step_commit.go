@@ -222,6 +222,8 @@ type knownFolders struct {
 	Branches map[string]string        `json:"branches"` // when the run came, "" for none
 }
 
+const changedFiles = "changed-files.json"
+
 // runFiles commits what the steps of a run changed. In a worktree that is there for this run,
 // that is everything. Any other folder is shared: only what changed while a step was at work
 // counts, and not what changes while the run waits for a person.
@@ -253,7 +255,7 @@ func newRunFiles(st *store.Store, run domain.Ref, steps []StepSpec, runner GitRu
 		}
 		runner = defaultGitRunner
 	}
-	r.runner, r.saved = runner, filepath.Join(RunArtifactsDir(st, run.ID), "changed-files.json")
+	r.runner, r.saved = runner, filepath.Join(RunArtifactsDir(st, run.ID), changedFiles)
 	raw, err := os.ReadFile(r.saved)
 	if errors.Is(err, os.ErrNotExist) {
 		return r, nil
@@ -337,6 +339,20 @@ func (r *runFiles) arrive(ctx context.Context, top string) error {
 
 // commitsFor says which step the next commit is of.
 func (r *runFiles) commitsFor(step string) { r.step = step }
+
+// goesOn takes over what changed in a shared folder while Bright was not there. The step that goes on
+// was at work all the time, or waited.
+func (r *runFiles) goesOn(ctx context.Context, cwd string, working bool) error {
+	if r.runner == nil {
+		return nil
+	}
+	top, _, err := r.where(ctx, cwd)
+	if err != nil || r.known.Shared[top] == nil {
+		return nil
+	}
+	_, err = r.look(ctx, top, working)
+	return err
+}
 
 // waits is told whenever a step begins or stops waiting for a person.
 func (r *runFiles) waits(ctx context.Context, waiting bool) {

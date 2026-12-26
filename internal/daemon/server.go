@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -139,62 +138,40 @@ func (s *Server) SetExecFunc(fn func(argv0 string, argv []string, envv []string)
 // connections until Stop() is called, an in-place upgrade replaces the process,
 // or ctx is cancelled.
 func (s *Server) Start(ctx context.Context) error {
-	if err := os.MkdirAll(filepath.Dir(s.sockPath), 0o755); err != nil {
-		return err
-	}
-
 	s.mu.RLock()
 	ln := s.listener // only after a failed upgrade
 	s.mu.RUnlock()
-	var handoff *daemonHandoff
-	if hp := s.takeHandoffPath(); hp != "" {
-		h, err := loadHandoff(hp)
-		if err != nil {
-			return err
-		}
-		handoff = h
-		if handoff.UnixFD >= 0 {
-			adopted, err := adoptUnixListener(handoff.UnixFD)
-			if err != nil {
-				return err
-			}
-			ln = adopted
-		}
+	// Restore inherited live PTYs BEFORE accepting any client connections so the
+	// first attaching client immediately sees every live pane and screen buffer.
+	handoff, notes := s.takePanes(s.takeHandoffPath())
+	if handoff != nil {
 		s.mu.Lock()
 		s.generation = handoff.Generation + 1
 		if !handoff.StartedAt.IsZero() {
 			s.startedAt = handoff.StartedAt
 		}
 		s.mu.Unlock()
-	}
-
-	if ln == nil {
-		// Remove stale socket only if no live daemon responds on it.
-		if _, err := os.Stat(s.sockPath); err == nil {
-			if conn, derr := net.DialTimeout("unix", s.sockPath, 200*time.Millisecond); derr == nil {
-				_ = conn.Close()
-				return fmt.Errorf("bright daemon already listening on %s", s.sockPath)
-			}
-			_ = os.Remove(s.sockPath)
-		}
-
+		var more []string
 		var err error
-		ln, err = net.Listen("unix", s.sockPath)
-		if err != nil {
-			return fmt.Errorf("listen %s: %w", s.sockPath, err)
+		if ln, more, err = s.listenAgain(ctx, handoff.UnixFD); err != nil {
+			return err
 		}
-		_ = os.Chmod(s.sockPath, 0o600)
+		notes = append(notes, more...)
 	}
-	_ = os.WriteFile(PIDPath(s.sockPath), []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600)
-
-	// Restore inherited live PTYs BEFORE accepting any client connections so the
-	// first attaching client immediately sees every live pane and screen buffer.
-	if handoff != nil && len(handoff.Panes) > 0 {
-		if err := s.mux.AdoptFromUpgrade(handoff.Panes); err != nil {
-			_ = ln.Close()
+	if ln == nil {
+		var err error
+		if len(s.mux.List()) > 0 { // after a failed upgrade that lost the socket
+			ln, _, err = s.listenAgain(ctx, -1)
+		} else {
+			ln, err = s.listen()
+		}
+		if err != nil {
 			return err
 		}
 	}
+	_ = os.WriteFile(PIDPath(s.sockPath), []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600)
+
+	s.tellTakeOver(ctx, notes)
 	if err := s.repairSavedStatuses(ctx); err != nil {
 		fmt.Fprintf(os.Stderr, "bright daemon: repair saved statuses: %v\n", err)
 	}
@@ -656,6 +633,17 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		rec, err := s.pipeline.RunForTask(context.Background(), p.PipelineID, p.TaskID)
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(rec)
+
+	case "pipeline.start": // a daemon without it refuses, instead of starting without the values
+		var p pipeline.RunRequest
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return errResp(err)
+		}
+		rec, err := s.pipeline.Start(context.Background(), p)
 		if err != nil {
 			return errResp(err)
 		}
