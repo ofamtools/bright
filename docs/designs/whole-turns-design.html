@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Whole turns</title>
+<style>
+  body { background:#0d0f17; color:#d7dae5; font:14px/1.5 -apple-system, "Segoe UI", sans-serif; max-width:980px; margin:2rem auto; padding:0 1rem; }
+  h1 { font-size:1.5rem; margin-bottom:.2rem; }
+  h2 { font-size:1.05rem; margin-top:2rem; color:#7dd3fc; border-bottom:1px solid #262a3a; padding-bottom:.25rem; }
+  code, pre { font-family: "SF Mono", Menlo, monospace; font-size:12.5px; }
+  code { color:#f0abfc; }
+  pre { background:#12141f; border:1px solid #262a3a; border-radius:6px; padding:.8rem; overflow-x:auto; line-height:1.35; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:.3rem .6rem; border-bottom:1px solid #262a3a; vertical-align:top; }
+  th { color:#9aa0b8; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; border-radius:3px; padding:0 .4em; margin-left:.3em; }
+  .new { background:#064e3b; color:#6ee7b7; } .same { background:#1e293b; color:#94a3b8; } .diff { background:#7c2d12; color:#fdba74; }
+  .idx a { color:#93c5fd; text-decoration:none; margin-right:1rem; }
+</style>
+</head>
+<body>
+<h1>Whole turns</h1>
+<p>A turn holds the whole prompt and the whole final answer, from what the agent reports or saves. The screen is the last resort, and says so.</p>
+<p class="idx"><a href="#signal">Signal</a><a href="#props">Properties</a><a href="#sources">Sources</a><a href="#wins">Which wins</a><a href="#pane">Which pane</a><a href="#prompt">What is a prompt</a><a href="#cost">Cost</a><a href="#old">Older turns</a><a href="#code">Code</a></p>
+
+<h2 id="signal">Signal: when a turn is finished and whole</h2>
+<p>Read the turn property <code>textState</code>. It changes in the same write as the text, so a <code>record.updated</code> event of the turn with <code>textState = whole</code> has everything.</p>
+<table>
+<tr><th>textState</th><th>Means</th><th>A reader of texts</th></tr>
+<tr><td><code>open</code></td><td>the agent is at work, or Bright is still looking for its texts</td><td>wait</td></tr>
+<tr><td><code>whole</code></td><td>finished; prompt and answer are complete, from the agent itself</td><td>use it</td></tr>
+<tr><td><code>screen</code></td><td>finished, but only the screen had it: the text may be cut or have junk in it</td><td>use it with care</td></tr>
+<tr><td>empty</td><td>a turn from before this feature</td><td>as <code>screen</code></td></tr>
+</table>
+<ul>
+  <li><b><code>wholeAt</code>:</b> when the text last became whole (RFC 3339). An agent that goes on after background work sets the turn to <code>open</code> and later to <code>whole</code> again, with a later <code>wholeAt</code>. Work is due when <code>wholeAt</code> is later than the time of your last look.</li>
+  <li><b><code>answeredWith</code>:</b> a message sent while the agent was at work has a turn of its own with the same answer. This names the turn that started the work. Skip its answer to avoid doubles; its prompt is new.</li>
+  <li><b>In Go:</b> <code>domain.TurnIsWhole(turn)</code>.</li>
+</ul>
+</body>
+</html>
