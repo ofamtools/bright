@@ -114,6 +114,7 @@ func StatefulStructs() map[string][]string {
 		"internal/coordination/coordination.go":      {"Records"},
 		"internal/page/whatsnew/whatsnew.go":         {"Page"},
 		"internal/app/whatsnew_host.go":              {"stepsStrip"},
+		"internal/page/bypane/bypane.go":             {"Page"},
 	}
 }
 

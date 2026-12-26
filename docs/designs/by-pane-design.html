@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>By pane</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>By pane</h1>
+<p class="lead">One page that answers, for each pane: what is it working on, what did we last say to each other, and is anything waiting for me. It only reads records that Bright already has.</p>
+<nav><a href="#see">What you see</a><a href="#keys">Keys</a><a href="#badges">Badges</a><a href="#questions">Which questions count</a><a href="#data">Where the data comes from</a><a href="#code">Code</a><a href="#ask">Your choices</a></nav>
+
+<h2 id="see">What you see</h2>
+<pre>
+ <span class="d">PANES                                   </span>   <b>bright builder</b>  <span class="c">◆ bright</span>  <span class="o">needs you</span>
+ <span class="o">NEEDS YOU</span>
+ <span class="p">▌</span><span class="c">▎? bright builder</span>     <span class="o">2 questions</span>  3m     <span class="d">Task</span>     Work pages
+  <span class="c">▎</span><span class="o">?</span> <span class="c">orchestrator</span>       <span class="o">1 message</span>   now     <span class="d">Lane</span>     Work page tabs  ·  running
+ <span class="c">WORKING</span>                                    <span class="d">Branch</span>   feat/work-page
+  <span class="p">▎</span><span class="g">●</span> <span class="p">slides part 2</span>                  1m     <span class="d">Now</span>      Moving Coordination into the first tab
+ <span class="c">IDLE</span>
+  <span class="o">▎</span><span class="d">○</span> shell                          2h     <span class="o">[ 2 questions ]</span>  [ 1 message waiting ]  [ 14 documents ]  [ 1 PR ]
+ <span class="d">CLOSED</span>
+  <span class="d">▎· gemini import                  1d</span>     <span class="c">CONVERSATION</span>   <span class="d">12 of 68   h older · l newer</span>
+
+                                            <span class="c">You</span>  <span class="d">3m ago</span>
+                                            Should Coordination be the first tab?
+
+                                            <span class="g">Agent</span>
+                                            Yes. It is the one you open most…
+</pre>
+<p>Left: every open pane, the ones that need you first, then working, then idle, and the recently closed ones in grey. The bar and the name are in the colour of the pane's project. Right: only the chosen pane.</p>
+<p>The badges stand above the conversation, not below it: a long answer scrolls with <kbd>j</kbd>, and the questions badge must be one key press away, not behind 60 lines of answer.</p>
+
+<h2 id="keys">Keys</h2>
+<div class="scroll"><table>
+<tr><th>Key</th><th>On the panes</th><th>On the right side</th></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd> / arrows</td><td>next, previous pane</td><td>next thing down or up: work, badges, conversation. In the conversation it scrolls the answer first, and leaves it at its end</td></tr>
+<tr><td><kbd>h</kbd> <kbd>l</kbd> / arrows</td><td><kbd>l</kbd> goes to the right side</td><td>conversation: older, newer exchange. Badges: previous, next badge</td></tr>
+<tr><td><kbd>enter</kbd></td><td>goes to the right side</td><td>opens the thing in focus: the task, the page behind a badge, or the pane's Feed for the exchange</td></tr>
+<tr><td><kbd>esc</kbd></td><td>–</td><td>back to the panes</td></tr>
+<tr><td><kbd>a</kbd> <kbd>t</kbd> <kbd>L</kbd></td><td colspan="2">go into the pane, open its task, open its lane</td></tr>
+<tr><td><kbd>f</kbd></td><td colspan="2">hide or show the texts that an agent or a schedule sent</td></tr>
+</table></div>
+<p>All of them are the page's own keys. No binding of the app changes. There is no key for the page itself yet.</p>
+
+<h2 id="badges">Badges</h2>
+<div class="scroll"><table>
+<tr><th>Badge</th><th>Counts</th><th>Enter opens</th></tr>
+<tr><td>questions</td><td>open questions for you from this pane, see below</td><td>the Questions page on that group of questions</td></tr>
+<tr><td>messages waiting</td><td>messages that wait for your okay</td><td>the waiting messages of this pane</td></tr>
+<tr><td>changed files</td><td>the pane's worktree has changes that are not committed</td><td>the worktree's record</td></tr>
+<tr><td>documents, PRs, services</td><td>records that name this pane</td><td>the record, or a list of only these when there are several</td></tr>
+</table></div>
+<p>A badge with nothing in it is not drawn.</p>
+
+<h2 id="questions">Which questions count</h2>
+<p>Many open question records are text that Bright read off a terminal: half sentences, the same question three times. The badge counts a question only when</p>
+<ul><li>it was asked through Bright, or came with choices, or</li>
+<li>it was read off the terminal, is a whole sentence that ends in a question mark, is newer than your last message to that pane, and is not a repeat of another one.</li></ul>
+<p>So a question that you have already answered by typing into the pane stops counting, even if its record is still open.</p>
+
+<h2 id="data">Where the data comes from</h2>
+<p>The page reads the lists that the app has in memory (panes, turns, questions, lanes, worktrees, documents, PRs, services). It sorts them by pane once after each change of the data, not for every frame. A turn record is one exchange: your text and the answer. A text counts as not yours when it starts with <code>[From …]</code>, was sent as a message by another pane, or is the standard text that starts work on a task.</p>
+<p>When the data changes, the page stays on the same pane and on the same exchange. Only if you were on the newest exchange does it follow to the new one.</p>
+
+<h2 id="code">Code</h2>
+<div class="scroll"><table>
+<tr><th>File</th><th>Holds</th></tr>
+<tr><td><code>internal/page/bypane/bypane.go</code></td><td>the page: focus, keys, what enter opens</td></tr>
+<tr><td><code>internal/page/bypane/panes.go</code></td><td>the records sorted by pane; which questions count</td></tr>
+<tr><td><code>internal/page/bypane/draw.go</code></td><td>the picture</td></tr>
+<tr><td><code>internal/app/bypane_host.go</code></td><td>the page's name in the shell, its setting, its palette command</td></tr>
+</table></div>
+<p>Setting <code>ui.by_pane_page</code> (on): off takes the page out of the page picker and the page pins; the palette command still opens it.</p>
+
+<h2 id="ask">Your choices</h2>
+<ul><li><b>Name.</b> "By pane" is the working title. "Catch up" says what it is for.</li>
+<li><b>Feed or Tasks.</b> This could become the Feed page, since both show turns by pane. See the report.</li>
+<li><b>A key.</b> None is taken. Free ones are named in the report.</li></ul>
+</body></html>

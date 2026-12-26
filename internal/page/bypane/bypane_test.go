@@ -1,0 +1,280 @@
+package bypane
+
+import (
+	"fmt"
+	"iter"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+)
+
+var noon = time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+
+// data is a made-up shop: live panes, and the records that name them.
+type data struct {
+	page.Snapshot
+	live  []domain.Record
+	recs  map[string][]domain.Record
+	epoch int64
+	reads *int
+}
+
+func (d *data) add(kind, id string, at time.Duration, props map[string]any) {
+	rec := domain.Record{Kind: kind, ID: id, Props: props, CreatedAt: noon.Add(at), UpdatedAt: noon.Add(at)}
+	d.recs[kind] = append(d.recs[kind], rec)
+	d.epoch++
+}
+
+func (d *data) pane(id, title, status string) {
+	d.live = append(d.live, domain.Record{Kind: "pane", ID: id, UpdatedAt: noon, Props: map[string]any{"title": title, "runStatus": status, "taskId": "task-1"}})
+}
+
+func (d *data) Records(kind string) iter.Seq[domain.Record] {
+	*d.reads++
+	return slices.Values(d.recs[kind])
+}
+func (d *data) LivePanes() iter.Seq[domain.Record] { return slices.Values(d.live) }
+func (d *data) Workspace(string) []page.Pane {
+	var out []page.Pane
+	for _, rec := range d.live {
+		out = append(out, page.Pane{Record: rec, Task: rec.StringProp("taskId")})
+	}
+	return out
+}
+func (d *data) Latest(string, int) []domain.Record { return nil }
+func (d *data) Record(ref domain.Ref) (domain.Record, bool) {
+	i := slices.IndexFunc(d.recs[ref.Kind], func(r domain.Record) bool { return r.ID == ref.ID })
+	if i < 0 {
+		return domain.Record{}, false
+	}
+	return d.recs[ref.Kind][i], true
+}
+func (d *data) ProjectMark(domain.Record) page.ProjectMark {
+	return page.ProjectMark{Title: "Shop", Assigned: true}
+}
+func (d *data) RecentLines(string, int) []string { return []string{"Running the tests"} }
+func (d *data) TaskTitle(id string) string {
+	return map[string]string{"task-1": "Checkout in one step"}[id]
+}
+func (d *data) PaneTitle(id string) string { return map[string]string{"pane-boss": "orchestrator"}[id] }
+func (d *data) Now() time.Time             { return noon.Add(time.Hour) }
+func (d *data) Epoch() int64               { return d.epoch }
+func (d *data) Version() int64             { return 0 }
+func (d *data) Search() string             { return "" }
+
+// shop has a pane with a question, a working one, an idle one, and a closed one.
+func shop() *data {
+	d := &data{recs: map[string][]domain.Record{}, reads: new(int)}
+	d.pane("pane-idle", "scratch shell", "idle")
+	d.pane("pane-work", "slides", "running")
+	d.pane("pane-ask", "checkout builder", "idle")
+	d.add("pane", "pane-old", 0, map[string]any{"title": "old importer", "runStatus": "exited"})
+	d.add("turn", "turn-old", 0, map[string]any{"paneId": "pane-old", "prompt": "Import the orders.", "response": "Imported."})
+	d.add("turn", "turn-1", time.Minute, map[string]any{"paneId": "pane-ask", "prompt": "Make the checkout one step.", "response": "# Plan\n\nOne form.\n" + strings.Repeat("\n- another point", 60)})
+	d.add("turn", "turn-2", 2*time.Minute, map[string]any{"paneId": "pane-ask", "prompt": "[From pane-boss, lead] Rebase onto main.", "response": "Rebased."})
+	d.add("turn", "turn-3", 3*time.Minute, map[string]any{"paneId": "pane-ask", "prompt": "May guests pay?", "response": "Yes, guests can pay now."})
+	d.add("question", "ques-1", 4*time.Minute, map[string]any{"paneId": "pane-ask", "status": "open", "direction": "from_agent", "title": "Delete the old steps now?"})
+	d.add("lane", "lane-1", 0, map[string]any{"title": "One-step form", "paneId": "pane-ask", "laneStatus": "running", "branch": "feat/checkout"})
+	for i := range 3 {
+		d.add("document", fmt.Sprint("doc-", i), 0, map[string]any{"paneId": "pane-ask", "title": fmt.Sprint("Notes ", i)})
+	}
+	return d
+}
+
+func open(d *data, w, h int) *Page {
+	p := Spec().New().(*Page)
+	p.Do(page.Settle{W: w, H: h}, d)
+	return p
+}
+
+func frame(p *Page, d *data, w, h int) []string {
+	p.Do(page.Settle{W: w, H: h}, d)
+	screen := render.NewScreen(w, h)
+	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: w, H: h}, Palette: render.DefaultPalette(), Live: true}, d)
+	lines := make([]string, h)
+	for y := range lines {
+		var b strings.Builder
+		for x := range w {
+			if c := screen.CellAt(x, y); c.Rune != 0 {
+				b.WriteRune(c.Rune)
+			} else {
+				b.WriteByte(' ')
+			}
+		}
+		lines[y] = strings.TrimRight(b.String(), " ")
+	}
+	return lines
+}
+
+func press(p *Page, d *data, names ...string) []page.Effect {
+	var out []page.Effect
+	for _, name := range names {
+		in := page.Intent(page.Command{Name: name})
+		switch name {
+		case "j", "k":
+			in = page.Command{Name: "move", N: map[string]int{"j": 1, "k": -1}[name]}
+		case "h", "l":
+			in = page.Column{Step: map[string]int{"h": -1, "l": 1}[name]}
+		}
+		out = p.Do(in, d)
+		p.Do(page.Settle{W: p.lastW, H: p.lastH}, d)
+	}
+	return out
+}
+
+// The panes that need the owner come first, then the working, the idle and the closed ones,
+// and the ages stand in one column at every width.
+func TestPanesAreSortedByWhoNeedsTheOwner(t *testing.T) {
+	d := shop()
+	for _, w := range []int{180, 132, 80} {
+		lines := frame(open(d, w, 30), d, w, 30)
+		text := strings.Join(lines, "\n")
+		at := -1
+		ages := map[int]bool{}
+		for _, want := range []string{"NEEDS YOU", "checkout builder", "WORKING", "slides", "IDLE", "scratch shell", "CLOSED", "old importer"} {
+			i := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(string([]rune(l)[:min(len([]rune(l)), 26)]), want) })
+			if i <= at {
+				t.Fatalf("width %d: %q is not below the line before it:\n%s", w, want, text)
+			}
+			at = i
+		}
+		lay := open(d, w, 30).layout()
+		for _, line := range lines[lay.listTop : lay.listTop+lay.listRows] {
+			if cells := []rune(line); len(cells) > 3 && cells[3] == '▎' {
+				left := strings.TrimRight(string(cells[:min(len(cells), lay.listX+lay.listW)]), " ")
+				ages[len([]rune(left))] = true
+			}
+		}
+		if len(ages) != 1 {
+			t.Errorf("width %d: the ages end in columns %v:\n%s", w, ages, text)
+		}
+		if !strings.Contains(text, "1 question") || !strings.Contains(text, "3 documents") {
+			t.Errorf("width %d: the badges of the first pane are missing:\n%s", w, text)
+		}
+	}
+}
+
+// Text that was only read off a terminal does not count as a question, unless it is a whole
+// question that nobody has answered in the pane since.
+func TestOnlyRealQuestionsCount(t *testing.T) {
+	d := shop()
+	scraped := func(id, title string, at time.Duration) {
+		d.add("question", id, at, map[string]any{"paneId": "pane-ask", "status": "open", "direction": "from_agent", "title": title})
+	}
+	scraped("qst-1", "setting for a week?**", 5*time.Minute)
+	scraped("qst-2", "✻ Pondering… (12s · esc to interrupt)", 5*time.Minute)
+	scraped("qst-3", "Should I keep the old steps for a week?", 5*time.Minute)
+	scraped("qst-4", "**Should I keep the old steps for a week?**", 5*time.Minute)
+	scraped("qst-5", "Should I have asked this before your last text?", 2*time.Minute)
+	d.add("question", "ques-2", 0, map[string]any{"paneId": "pane-ask", "status": "open", "direction": "from_user", "title": "How does the cache work?"})
+
+	var got []string
+	for _, q := range load(d).questions["pane-ask"] {
+		got = append(got, q.ID)
+	}
+	if want := []string{"ques-1", "qst-3"}; !slices.Equal(got, want) {
+		t.Fatalf("counted %v, want %v", got, want)
+	}
+}
+
+// One exchange is shown, the newest first. h and l step through them, a text from another pane
+// is marked and f hides it, and a new exchange does not take the owner away from an older one.
+func TestConversationShowsOneExchangeAtATime(t *testing.T) {
+	d := shop()
+	p := open(d, 132, 40)
+	show := func() string { return strings.Join(frame(p, d, 132, 40), "\n") }
+	if got := show(); !strings.Contains(got, "3 of 3") || !strings.Contains(got, "May guests pay?") || strings.Contains(got, "Rebase onto main") {
+		t.Fatalf("the newest exchange alone is shown first:\n%s", got)
+	}
+	press(p, d, "open", "h")
+	if got := show(); !strings.Contains(got, "2 of 3") || !strings.Contains(got, "Not you: orchestrator, lead") || strings.Contains(got, "[From") {
+		t.Fatalf("h shows the exchange before, and says who sent it:\n%s", got)
+	}
+	d.add("turn", "turn-4", 9*time.Minute, map[string]any{"paneId": "pane-ask", "prompt": "And the tax?", "response": "Cached."})
+	p.builtAt = time.Time{}
+	if got := show(); !strings.Contains(got, "2 of 4") {
+		t.Fatalf("a new exchange must not move the owner off the one being read:\n%s", got)
+	}
+	press(p, d, "mine")
+	if got := show(); !strings.Contains(got, "3 of 3") || !strings.Contains(got, "1 not from you hidden") || !strings.Contains(got, "And the tax?") {
+		t.Fatalf("f hides the text that the owner did not send:\n%s", got)
+	}
+}
+
+// Down and up go to the next thing on the right side. Inside a long answer they scroll first.
+func TestFocusMovesThroughTheRightSide(t *testing.T) {
+	d := shop()
+	p := open(d, 132, 30)
+	stop := func() string { return p.Facts(d).Extra["side"] + " " + p.Facts(d).Extra["stop"] }
+	press(p, d, "open")
+	if stop() != "content talk" {
+		t.Fatalf("enter goes to the conversation, got %q", stop())
+	}
+	press(p, d, "k", "k", "j", "j")
+	if stop() != "content talk" || p.scroll != 0 {
+		t.Fatalf("k k j j goes over the badges to the work and back, got %q scroll %d", stop(), p.scroll)
+	}
+	press(p, d, "h", "h") // the long answer
+	press(p, d, "j")
+	if p.scroll == 0 || stop() != "content talk" {
+		t.Fatalf("j scrolls a long answer, got scroll %d at %q", p.scroll, stop())
+	}
+	press(p, d, "k")
+	if p.scroll != 0 || stop() != "content talk" {
+		t.Fatalf("k scrolls back first, got scroll %d at %q", p.scroll, stop())
+	}
+	press(p, d, "k")
+	if stop() != "content badges" {
+		t.Fatalf("k at the top of the answer goes up to the badges, got %q", stop())
+	}
+	press(p, d, "panes")
+	if stop() != "panes badges" {
+		t.Fatalf("esc goes back to the panes, got %q", stop())
+	}
+}
+
+// Enter on a badge opens the page for exactly what it counts, and a, t and L leave for the pane,
+// its task and its lane.
+func TestBadgesAndKeysOpenTheRightPlace(t *testing.T) {
+	d := shop()
+	p := open(d, 132, 30)
+	press(p, d, "open", "k")
+	if got := press(p, d, "open"); len(got) != 1 || got[0].(page.Follow).Record.ID != "ques-1" {
+		t.Fatalf("the questions badge opens the Questions page on its question, got %#v", got)
+	}
+	press(p, d, "l")
+	got := press(p, d, "open")
+	if pick, ok := got[0].(page.Pick); !ok || len(pick.Choices) != 3 || pick.Choices[0].ID != "document:doc-0" {
+		t.Fatalf("several documents open as a list of only these, got %#v", got)
+	}
+	if got := press(p, d, "pane"); got[0] != (page.Attach{Pane: "pane-ask", OnAgents: true}) {
+		t.Errorf("a goes into the pane, got %#v", got)
+	}
+	if got := press(p, d, "task"); got[0].(page.Follow).Record.ID != "task-1" {
+		t.Errorf("t opens the task, got %#v", got)
+	}
+	if got := press(p, d, "lane"); got[0].(page.Open).Ref.ID != "lane-1" {
+		t.Errorf("L opens the lane, got %#v", got)
+	}
+}
+
+// Drawing again without a change reads no list, even with thousands of turns.
+func TestRecordsAreSortedOnlyWhenTheyChange(t *testing.T) {
+	d := shop()
+	for i := range 5000 {
+		d.add("turn", fmt.Sprint("turn-many-", i), time.Duration(i)*time.Second, map[string]any{"paneId": "pane-work", "prompt": "next", "response": "done"})
+	}
+	p := open(d, 132, 30)
+	reads := *d.reads
+	for range 20 {
+		frame(p, d, 132, 30)
+	}
+	if *d.reads != reads {
+		t.Fatalf("20 frames without a change read the lists %d times", *d.reads-reads)
+	}
+}

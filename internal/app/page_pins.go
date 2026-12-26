@@ -43,6 +43,7 @@ var pinnableAuxPages = []auxPageMeta{
 	{token: "schedules", id: pageSchedules, label: "Schedules", icon: "⏱", color: "cyan", hint: "Recurring Schedules & Background Monitor (g s)"},
 	{token: "coordination", id: pageCoordination, label: "Coordination", icon: "⇄", color: "cyan", hint: "Who works on what in each repo, overlapping files, release turn (g u)"},
 	{token: "whatsnew", id: pageWhatsNew, label: "What's new", icon: "✦", color: "sky", hint: "What each release changed, how to get there and which keys to try"},
+	{token: "by_pane", id: pageByPane, label: "By pane", icon: "◫", color: "cyan", hint: "What each pane works on, the conversation with it, and what waits there"},
 }
 
 func (a *App) activeCustomPageID() string {

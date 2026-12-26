@@ -165,6 +165,15 @@ func (a *App) openPageJumpPicker() {
 		})
 	}
 	items = append(items, a.workPickerItems()...)
+	if a.byPaneInNavigation() {
+		items = append(items, picker.Item{
+			ID:     "page:" + string(pageByPane),
+			Label:  "◫ By pane (What Each Pane Does and Asks)",
+			Badge:  "page",
+			Detail: "Each pane: what it works on, the conversation with it, and badges for what waits there",
+			Color:  "cyan",
+		})
+	}
 	items = append(items,
 		picker.Item{
 			ID:     "page:" + string(pageReplay),

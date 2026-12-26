@@ -39,5 +39,6 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, checklistSettings())
 	maps.Copy(all, coordinationSettings())
 	maps.Copy(all, changeSettings())
+	maps.Copy(all, byPaneSettings())
 	return all
 }

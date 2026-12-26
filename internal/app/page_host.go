@@ -14,6 +14,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/activity"
 	"bright/internal/page/agents"
+	"bright/internal/page/bypane"
 	"bright/internal/page/checklists"
 	"bright/internal/page/checkouts"
 	"bright/internal/page/composer"
@@ -88,6 +89,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageWhatsNew:     whatsnew.Spec(),
 		pageWorktrees:    worktreesPage,
 		pageRepos:        reposPage,
+		pageByPane:       bypane.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
