@@ -22,7 +22,7 @@ func TestStepFieldsAreReadFromARecord(t *testing.T) {
 			t.Errorf("%s: got %+v, want %+v", name, got, want)
 		}
 	}
-	if got := ReadPipelineFields(Record{}); got != (PipelineFields{Runs: RunsAny, AfterRestart: RestartLeave}) {
+	if got := ReadPipelineFields(Record{}); !reflect.DeepEqual(got, PipelineFields{Runs: RunsAny, AfterRestart: RestartLeave}) {
 		t.Errorf("a pipeline without the fields runs as %+v", got)
 	}
 }

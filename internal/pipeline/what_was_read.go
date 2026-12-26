@@ -113,6 +113,18 @@ func (r *readAnew) needed(ctx context.Context, e *Engine, step StepSpec, m RunMa
 	return true, nil
 }
 
+// takeAnswerBack removes what the agent said before the step begins anew. After a restart in that
+// moment it would count for the newer files.
+func (e *Engine) takeAnswerBack(ctx context.Context, runID string, step StepSpec) error {
+	return e.whenFree("the answer of "+step.Name+" that does not count", func() error {
+		err := e.store.Delete(store.Automatic(ctx), domain.Ref{Kind: "step_signal", ID: StepSignalID(runID, step.ID)})
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		return err
+	})
+}
+
 func orNothing(changes string) string {
 	if changes == "" {
 		return "nothing that is not in a commit"

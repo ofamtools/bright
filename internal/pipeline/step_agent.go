@@ -53,6 +53,9 @@ func (e *Engine) agentStep(ctx context.Context, step StepSpec, pipeTitle string,
 		if err == nil && e.store != nil {
 			var again bool
 			if again, err = anew.needed(ctx, e, step, m, data, out, paneID); again {
+				if err = e.takeAnswerBack(ctx, m.RunID, step); err != nil {
+					return nil, "", err
+				}
 				notes("running", "", "", step.Name+" is asked again, because something changed while it was reading", anew.asked())
 				continue
 			}

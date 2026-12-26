@@ -85,6 +85,9 @@ func TestAYesDoesNotHoldForFilesThatChangedMeanwhile(t *testing.T) {
 	r.must(look, map[string]any{"answer": "clean"})
 	look = r.next("look")
 	r.told(look, "that does not count", "?? shirt", "in no commit")
+	if said, err := r.st.Get(t.Context(), domain.Ref{Kind: "step_signal", ID: pipeline.StepSignalID(look.run, "look")}); err == nil {
+		t.Errorf("a restart now would find %v", said.Props)
+	}
 	if err := os.Remove(filepath.Join(r.repo, "shirt")); err != nil {
 		t.Fatal(err)
 	}

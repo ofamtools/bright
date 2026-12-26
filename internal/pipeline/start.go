@@ -192,8 +192,10 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	if e.alone && fields.Runs != domain.RunsAny {
 		return nil, fmt.Errorf("the pipeline %q says runs: %s, and only the daemon can see to that. Start it with: bright daemon start", pipeRec.Title(), fields.Runs)
 	}
-	if err := needsValues(pipeRec.Title(), fields.Needs, values); err != nil {
-		return nil, err
+	if old == nil { // one that goes on began without what its pipeline needs since then
+		if err := needsValues(pipeRec.Title(), fields.Needs, values); err != nil {
+			return nil, err
+		}
 	}
 	if err := missingValue(steps, values); err != nil {
 		return nil, err
