@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Page tabs</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>Page tabs</h1>
+<p class="lead">A page that an agent makes gets a tab in the top bar by itself, with a clear sign until you have looked at it. It never takes the focus.</p>
+<nav><a href="#bar">The bar</a><a href="#signs">Signs</a><a href="#life">How long</a><a href="#room">Room</a><a href="#keys">Keys</a><a href="#data">Data</a><a href="#settings">Settings</a><a href="#code">Code</a></nav>
+
+<h2 id="bar">The bar</h2>
+<pre>
+ <b>bright</b>  <b class="p">[4] Tasks</b>  [8] Decisions  <span class="d">📌 Notes</span>  <span class="d">▤ Old audit</span>  <b class="m">● Compare DBs</b>  <b class="m">↻ Release plan</b>  <b class="m">+2 new</b>      <span class="o">? 2Q</span>  NORMAL
+</pre>
+<p>The order is: the core tabs, the pinned pages, then the pages of agents. A new tab goes after the others.</p>
+
+<h2 id="signs">Signs</h2>
+<div class="scroll"><table>
+<tr><th>Tab</th><th>Looks like</th><th>Means</th></tr>
+<tr><td>New</td><td><b class="m">● Name</b>, bold, the theme's unread colour (<code>gold</code>)</td><td>an agent made it, you have not opened it</td></tr>
+<tr><td>Updated</td><td><b class="m">↻ Name</b>, bold, same colour</td><td>you had read it, and an agent changed its text</td></tr>
+<tr><td>Quiet</td><td><span class="d">▤ Name</span></td><td>you have looked at it; it stays for a time</td></tr>
+<tr><td>Pinned</td><td><span class="d">📌 Name</span>; with news <b class="m">●</b> or <b class="m">↻</b> in place of the pin</td><td>stays until you unpin it</td></tr>
+<tr><td>Open now</td><td>filled badge, as for every tab</td><td>you are on it</td></tr>
+</table></div>
+<p>All marks take the same room, so a tab does not move when you open it.</p>
+<ul>
+<li>Only a changed title, summary or text counts. Saving the same text again shows nothing.</li>
+<li>Several updates in a row are one sign.</li>
+<li>What you make or edit yourself, in Bright or on the web page, shows no sign.</li>
+<li>When the page you are on changes, its tab gets the sign until your next key. So you also see it when you were away.</li>
+</ul>
+
+<h2 id="life">How long a tab stays</h2>
+<ol class="flow">
+<li><b>Made</b><span>The tab is there in every open window, until you open the page.</span></li>
+<li><b>Opened</b><span>Normal style.</span></li>
+<li><b>Left</b><span>It stays as a quiet tab for 60 minutes, then goes. The page itself stays.</span></li>
+<li><b>Changed again</b><span>It comes back with ↻.</span></li>
+</ol>
+<p>Pages from before this version get no tab. They come first in the list of pages, which says how many you have not opened.</p>
+
+<h2 id="room">Room</h2>
+<ul>
+<li>At most 3 of these tabs. The page you are on goes first, then what you have not opened, the newest first. The rest is <b class="m">+N new</b>; a click opens the list of pages.</li>
+<li>When all places are taken, a new page takes the place of the one that goes. The others stay where they are.</li>
+<li>Core tabs, pinned pages and the badges at the right are never moved or cut. Only the frame time and the <code>λ</code> text give way.</li>
+<li>The room is counted as if the widest mode badge was shown, so tabs do not come and go when you enter a pane.</li>
+</ul>
+
+<h2 id="keys">Keys</h2>
+<div class="scroll"><table>
+<tr><th>You want to</th><th>Do</th></tr>
+<tr><td>keep a tab</td><td><kbd>g b</kbd> on the page (pin), or <kbd>p</kbd> on its row in <kbd>g e</kbd></td></tr>
+<tr><td>close a tab</td><td>the same key on a pinned page, so <kbd>g b</kbd> twice; or the action "Close page tab" (<code>page.close_tab</code>) in the palette. The page is not deleted</td></tr>
+<tr><td>see all pages</td><td><kbd>g v</kbd>, those you have not opened come first</td></tr>
+</table></div>
+<p>No key changes. <code>page.close_tab</code> has no key of its own.</p>
+
+<h2 id="data">Data</h2>
+<p>All of it is on the page record: <code>unread</code>, <code>news</code> (new or updated), <code>newsAt</code>, <code>seenAt</code>, <code>tabClosedAt</code>. The store sets the sign in the same write as the text, so it adds no history row, and every way to write a page counts: the CLI, MCP and <code>record.set</code>.</p>
+<p>Looking at a page and closing a tab only change how things are shown. They write no history row and do not make the page look newer. The page noun says so with <code>history: latest</code> on these properties, and other windows are told all the same.</p>
+
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table>
+<tr><th>Setting</th><th>Default</th><th>What it does</th></tr>
+<tr><td><code>ui.page_tabs_new</code></td><td>on</td><td>tabs and signs for the pages of agents</td></tr>
+<tr><td><code>ui.page_tabs_max</code></td><td>3</td><td>how many; 0 shows only +N new</td></tr>
+<tr><td><code>ui.page_tabs_keep_minutes</code></td><td>60</td><td>how long a tab stays after you left the page; 0: it goes at once</td></tr>
+</table></div>
+
+<h2 id="code">Code</h2>
+<div class="scroll"><table>
+<tr><th>File</th><th>Holds</th></tr>
+<tr><td><code>internal/domain/page_news.go</code></td><td>which sign a page has, and until when it has a tab</td></tr>
+<tr><td><code>internal/store/page_news.go</code></td><td>setting the sign when an agent writes; the settings</td></tr>
+<tr><td><code>internal/app/page_tabs.go</code></td><td>which tabs are shown, in which place, and noticing that you look</td></tr>
+</table></div>
+</body></html>
