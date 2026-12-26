@@ -266,3 +266,80 @@ func TestOtherWindowsSeeThatAPageWasLookedAt(t *testing.T) {
 		t.Fatalf("the second window still shows the sign:\n%s", bar)
 	}
 }
+
+func TestWhatWaitsIsAlwaysInTheTopBar(t *testing.T) {
+	for _, w := range []int{80, 132, 180} {
+		for _, pins := range []int{0, 2, 8} {
+			t.Run(fmt.Sprintf("%d columns, %d pins", w, pins), func(t *testing.T) {
+				u := newPageTabsUI(t, w)
+				for i := range pins {
+					u.add("page", fmt.Sprintf("pin%d", i+1), map[string]any{"title": fmt.Sprintf("Pinned%d with a name", i+1), "pinned": true})
+				}
+				for i := range 2 {
+					u.add("decision", fmt.Sprintf("ask%d", i), map[string]any{"title": "Which one?", "status": "open", "direction": "from_agent"})
+				}
+				u.make("Report1", "Report2", "Report3")
+				check := func(where, name string, signs ...string) {
+					t.Helper()
+					bar := u.bar()
+					more := 0
+					if before, _, ok := strings.Cut(bar, " new"); ok {
+						fmt.Sscanf(before[strings.LastIndex(before, "+"):], "+%d", &more)
+					}
+					if got := strings.Count(bar, "● Report") + more; got != 3 {
+						t.Errorf("%s: %d of 3 new pages are told:\n%s", where, got, bar)
+					}
+					for _, sign := range append(signs, name, "? 2Q") {
+						if !strings.Contains(bar, sign) {
+							t.Errorf("%s: %q is gone:\n%s", where, sign, bar)
+						}
+					}
+					if hidden := pins - strings.Count(bar, "📌 P"); hidden > 0 && !strings.Contains(bar, fmt.Sprintf("📌 +%d", hidden)) {
+						t.Errorf("%s: %d pinned pages are not told:\n%s", where, hidden, bar)
+					}
+				}
+				check("Tasks", "[4] Tasks", "NORMAL")
+				u.press("g", "9")
+				check("the widest main tab", "[9] Prototypes", "NORMAL")
+				if pins > 0 {
+					u.a.openCustomPage(fmt.Sprintf("pin%d", pins))
+					check("the last pin", "📌 Pinn", "NORMAL")
+				}
+				u.add("page", "mine", map[string]any{"title": "Mine"})
+				u.a.openCustomPage("mine")
+				check("a page without a tab", "▤ Mine", "NORMAL")
+				u.press("g", "3")
+				u.a.ui.majorMode = "terminal"
+				check("live", "[3] Agents", "ctrl+a d")
+				u.a.ui.majorMode = "normal"
+				if hidden := pins - strings.Count(u.bar(), "📌 P"); hidden > 0 {
+					clickHitCenter(u.a, findHitZone(t, u.a, "shell", "badge", "pins", -1))
+					if screen := u.screen(); !strings.Contains(screen, "Page Pins") {
+						t.Errorf("📌 +N opens the list of pages:\n%s", screen)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestMessagesStayInASmallTopBar(t *testing.T) {
+	u := newPageTabsUI(t, 80)
+	for i := range 8 {
+		u.add("page", fmt.Sprintf("pin%d", i+1), map[string]any{"title": "Pinned with a name", "pinned": true})
+	}
+	u.make("Report1")
+	u.press("g", "3")
+	u.a.ui.majorMode = "terminal"
+	u.bar()
+	pal := u.a.ui.cache.palette
+	badges := append(u.a.topBadges(pal, domain.Facts{}), topBadge{label: "✉ 12  3 flagged", id: "messages"}, topBadge{label: "? 12Q", id: "questions"})
+	bar := u.a.planTopBar(80, "", badges, pal)
+	var got []string
+	for _, b := range bar.badges {
+		got = append(got, b.label)
+	}
+	if got := strings.Join(got, "|"); !strings.HasPrefix(got, "ctrl+a d|✉ 12 ") || !strings.HasSuffix(got, "|? 12Q") {
+		t.Errorf("the badges are %q", got)
+	}
+}

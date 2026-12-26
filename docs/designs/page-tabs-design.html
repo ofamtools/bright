@@ -55,8 +55,10 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <ul>
 <li>At most 3 of these tabs. The page you are on goes first, then what you have not opened, the newest first. The rest is <b class="m">+N new</b>; a click opens the list of pages.</li>
 <li>When all places are taken, a new page takes the place of the one that goes. The others stay where they are.</li>
-<li>Core tabs, pinned pages and the badges at the right are never moved or cut. Only the frame time and the <code>λ</code> text give way.</li>
-<li>The room is counted as if the widest mode badge was shown, so tabs do not come and go when you enter a pane.</li>
+<li>What says that something waits is never left out: <b class="m">+N new</b>, the questions, the messages and the way out of a live pane. The page you are on always has its name.</li>
+<li>With little room the names of pinned pages get shorter first, the longest ones first. Then pinned pages go one by one into <b>📌 +N</b>; a click opens the list of pages. Then the tabs of agents' pages go into <b class="m">+N new</b>.</li>
+<li>In a very small window these go too, in this order: the count of What's new, the timer and the filters, and the word "bright". The way out of a live pane is then only <kbd>ctrl+a d</kbd>.</li>
+<li>The room is counted as if the widest mode badge was shown, so the tabs of agents' pages do not come and go when you enter a pane. Pinned pages use that room until then.</li>
 </ul>
 
 <h2 id="keys">Keys</h2>
@@ -85,6 +87,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <tr><th>File</th><th>Holds</th></tr>
 <tr><td><code>internal/domain/page_news.go</code></td><td>which sign a page has, and until when it has a tab</td></tr>
 <tr><td><code>internal/store/page_news.go</code></td><td>setting the sign when an agent writes; the settings</td></tr>
-<tr><td><code>internal/app/page_tabs.go</code></td><td>which tabs are shown, in which place, and noticing that you look</td></tr>
+<tr><td><code>internal/app/page_tabs.go</code></td><td>which pages of agents may have a tab, in which place, and noticing that you look</td></tr>
+<tr><td><code>internal/app/top_bar.go</code></td><td>what fits in the top bar and what gives way</td></tr>
 </table></div>
 </body></html>

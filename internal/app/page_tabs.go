@@ -5,26 +5,18 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/render"
-	"bright/internal/vt"
-
-	"github.com/mattn/go-runewidth"
 )
 
-const (
-	pageTabName  = 12 // longest name of a page in its own tab
-	ptyModeLabel = "LIVE PTY (ctrl+a d)"
-)
+const pageTabName = 12 // longest name of a page in its own tab
 
 // pageTabs remembers which pages of agents have a tab in this window and in which order, so
 // that a tab stays where it is while others come and go.
 type pageTabs struct {
 	ids    []string
-	hidden int       // pages with a sign that got no tab
+	hidden int       // pages with a sign that are not in the bar
 	here   string    // the page that the owner is on
 	ends   time.Time // when the next tab goes
 }
@@ -32,10 +24,14 @@ type pageTabs struct {
 func (t *pageTabs) shown() []string { return t.ids }
 
 func (t *pageTabs) more() string {
-	if t.hidden == 0 {
+	return newSign(t.hidden)
+}
+
+func newSign(n int) string {
+	if n == 0 {
 		return ""
 	}
-	return fmt.Sprintf("+%d new", t.hidden)
+	return fmt.Sprintf("+%d new", n)
 }
 
 // place gives the chosen pages, most important first, their tabs. A page that had one keeps its
@@ -140,25 +136,19 @@ func (a *App) pageTabsKeep() time.Duration {
 // openPageID is the page that is on the screen.
 func (a *App) openPageID() string { return a.activeCustomPageID() }
 
-// layPageTabs chooses which pages of agents get a tab. fixed is what the other tabs take, and
-// badges what stands at the right: neither ever gives way.
-func (a *App) layPageTabs(sw, fixed int, badges []topBadge, loose int) {
+// pagesForTabs are the pages of agents that may have a tab, the most important first: the one
+// you are on, then what you have not opened, the newest first. ends is when the next one goes.
+func (a *App) pagesForTabs() (pages []domain.Record, ends time.Time) {
 	if !a.pageTabsOn() {
-		a.pageTabs.place(nil, 0, time.Time{})
-		return
+		return nil, time.Time{}
 	}
 	now, keep, here := time.Now(), a.pageTabsKeep(), a.openPageID()
-	var pages []domain.Record
-	var ends time.Time
-	waiting := 0
 	for _, rec := range a.findRecords("page", "") {
 		until, shown := domain.PageTabUntil(rec, now, keep)
 		if rec.BoolProp("pinned") || !shown && (rec.ID != here || domain.PageNewsAt(rec).IsZero()) {
 			continue
 		}
-		if a.pageSign(rec) != "" {
-			waiting++
-		} else if shown && (ends.IsZero() || until.Before(ends)) {
+		if a.pageSign(rec) == "" && shown && (ends.IsZero() || until.Before(ends)) {
 			ends = until
 		}
 		pages = append(pages, rec)
@@ -175,39 +165,7 @@ func (a *App) layPageTabs(sw, fixed int, badges []topBadge, loose int) {
 	slices.SortStableFunc(pages, func(x, y domain.Record) int {
 		return cmp.Or(cmp.Compare(rank(x), rank(y)), domain.PageNewsAt(y).Compare(domain.PageNewsAt(x)), cmp.Compare(x.ID, y.ID))
 	})
-	right, widest := 1, 1
-	for _, b := range badges {
-		right += badgeWidth(b) + 1
-		widest += badgeWidth(b) + 1
-		if b.id == "mode" { // so that the tabs stay when you go into a pane
-			widest += max(0, runewidth.StringWidth(ptyModeLabel)+2-badgeWidth(b))
-		}
-	}
-	for n := min(len(pages), a.settingInt(domain.PageTabsMaxSetting, 3)); n >= 0; n-- {
-		chosen, hidden, need := make([]string, 0, n), waiting, fixed
-		for _, rec := range pages[:n] {
-			chosen = append(chosen, rec.ID)
-			need += runewidth.StringWidth(a.pageTab(rec, false, pageTabName).label) + 2
-			if a.pageSign(rec) != "" {
-				hidden--
-			}
-		}
-		if !slices.Contains(chosen, here) {
-			need += loose
-		}
-		room := sw - widest
-		if n == 0 {
-			room = sw - right
-		}
-		a.pageTabs.place(chosen, hidden, ends)
-		if more := a.pageTabs.more(); more != "" {
-			need += runewidth.StringWidth(more) + 2
-		}
-		if need <= room {
-			return
-		}
-	}
-	a.pageTabs.place(nil, 0, ends)
+	return pages, ends
 }
 
 // notePageLook runs after each key and click of the owner: the page that is on the screen now
@@ -239,114 +197,4 @@ func (a *App) keepOnPage(id string, props map[string]any) {
 	if err := a.store.NoteOnPage(context.Background(), id, props); err != nil {
 		a.setStatus(err.Error(), true)
 	}
-}
-
-// topBadge is one of the badges at the right of the top bar. With an id it can be clicked.
-type topBadge struct {
-	label, id string
-	fg, bg    vt.Color
-}
-
-func badgeWidth(b topBadge) int { return runewidth.StringWidth(b.label) + 2 }
-
-// drawPageSign draws +N new after the tabs.
-func (a *App) drawPageSign(x, end int, pal render.Palette) int {
-	more := a.pageTabs.more()
-	if more == "" {
-		return x
-	}
-	from := x
-	x = a.screen.DrawText(x, 0, end-x, more, pal.Gold, pal.Surface, vt.AttrBold)
-	a.screen.AddHit(render.HitZone{Rect: render.Rect{X: from, Y: 0, W: x - from, H: 1}, Scope: "shell", Kind: "badge", ID: "pages"})
-	return x + 2
-}
-
-func (t *pageTabs) has(id string) bool { return slices.Contains(t.ids, id) }
-
-// layTopBar measures the tabs that are always there, from x on, and gives the pages of agents
-// what is left. The widest core tab counts as open, so that going to another page moves nothing.
-func (a *App) layTopBar(sw, x int, open string, badges []topBadge, pal render.Palette) {
-	extra, lasting := 1, a.lastingTabs()
-	for _, tab := range lasting {
-		w := runewidth.StringWidth(tab.label)
-		if tab.num != "" {
-			w = runewidth.StringWidth(a.topTabLabel(tab.num, tab.label, false, sw))
-			extra = max(extra, runewidth.StringWidth(a.topTabLabel(tab.num, tab.label, true, sw))+1-w)
-		}
-		x += w + 2
-	}
-	loose := 0
-	if !slices.ContainsFunc(lasting, func(tab topTab) bool { return a.tabShows(tab, open) }) {
-		if b := a.untabbedPage(pal); b.label != "" && x+badgeWidth(b) <= sw-28 {
-			loose = badgeWidth(b) + 1
-		}
-	}
-	a.layPageTabs(sw, x+extra, badges, loose)
-}
-
-// untabbedPage names the open page when it has no tab.
-func (a *App) untabbedPage(pal render.Palette) topBadge {
-	switch cur := a.ui.currentPage(); {
-	case cur == pageToday:
-		return topBadge{label: "☀ Today", fg: pal.Bg, bg: pal.Amber}
-	case cur == pageSchedules:
-		return topBadge{label: "⏱ Schedules", fg: pal.Bg, bg: pal.Cyan}
-	case cur == pageCustom:
-		title := "Custom Page"
-		if id := a.openPageID(); id != "" {
-			title = id
-			if rec, ok := a.pageByID(id); ok {
-				title = cmp.Or(rec.Title(), id)
-			}
-		}
-		return topBadge{label: "▤ " + truncateTitle(title, 20), fg: pal.Bg, bg: pal.Violet}
-	case a.onWorkTab() >= 0:
-		return topBadge{label: "⇄ Work", fg: pal.Bg, bg: pal.Cyan}
-	}
-	f, _ := a.hostedFacts()
-	return topBadge{label: f.Badge.Text, fg: pal.Bg, bg: pal.SemanticColor(f.Badge.Color)}
-}
-
-// topBadges are the badges at the right, the outermost first.
-func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
-	mode := topBadge{label: strings.ToUpper(a.ui.majorMode), id: "mode", fg: pal.Cyan, bg: pal.SurfaceHi}
-	switch {
-	case a.ui.majorMode == "insert":
-		mode.fg, mode.bg = pal.Bg, pal.Emerald
-	case a.ui.majorMode == "terminal":
-		mode.label, mode.fg, mode.bg = ptyModeLabel, pal.Bg, pal.Amber
-	case facts.MajorMode == "live":
-		mode.label, mode.fg, mode.bg = "LIVE (ctrl+g)", pal.Bg, pal.Focus
-	}
-	out := []topBadge{mode}
-	if pomo, ok := a.activePomodoro(); ok {
-		colors := map[string]vt.Color{"focus": pal.Emerald, "break": pal.Amber, "paused": pal.Muted}
-		state := pomo.StringProp("state")
-		if bg, runs := colors[state]; runs {
-			left := pomo.IntProp("remainingSec")
-			out = append(out, topBadge{label: fmt.Sprintf("◉ %s %02d:%02d", strings.ToUpper(state), left/60, left%60), fg: pal.Bg, bg: bg})
-		}
-	}
-	if label := a.messageBadge(); label != "" {
-		out = append(out, topBadge{label: label, id: "messages", fg: pal.Bg, bg: a.paneQueueAccent(pal)})
-	}
-	if label := a.whatsNewBadge(); label != "" {
-		out = append(out, topBadge{label: label, id: "whatsnew", fg: pal.Bg, bg: pal.Sky})
-	}
-	if n := a.openAgentQuestionCount(); n > 0 {
-		out = append(out, topBadge{label: fmt.Sprintf("? %dQ", n), id: "questions", fg: pal.Bg, bg: pal.Amber})
-	}
-	if a.ui.activeProjectFilter != "" {
-		b := topBadge{label: "@ " + a.ui.activeProjectFilter, fg: pal.Bg, bg: pal.Cyan}
-		if proj, ok := a.projectByID(a.ui.activeProjectFilter); ok {
-			icon, col, _ := a.projectVisual(proj, pal)
-			b.label, b.bg = icon+" "+truncateTitle(proj.Title(), 18), col
-		}
-		out = append(out, b)
-	}
-	if a.ui.activeTagFilter != "" {
-		col, _ := a.tagColor(a.ui.activeTagFilter, pal)
-		out = append(out, topBadge{label: "#" + a.ui.activeTagFilter, fg: pal.Bg, bg: col})
-	}
-	return out
 }

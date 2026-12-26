@@ -1,0 +1,311 @@
+package app
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/render"
+	"bright/internal/vt"
+
+	"github.com/mattn/go-runewidth"
+)
+
+const (
+	brandLabel   = "bright"
+	ptyModeLabel = "LIVE PTY (ctrl+a d)"
+	ptyModeShort = "ctrl+a d"
+	shortTab     = 9 // the least a name is cut to, with its mark
+)
+
+// topBar is what the top bar shows. There is always room for the main pages, for the name of
+// the page you are on, and for what says that something waits.
+type topBar struct {
+	tabs    []topTab
+	pins    int      // pinned pages that are not shown
+	pinsAt  int      // the place of their count among the tabs
+	loose   topBadge // the open page when it has no tab
+	badges  []topBadge
+	noBrand bool
+}
+
+func pinSign(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("📌 +%d", n)
+}
+
+// textWidth is the room that a text takes in the bar, with the gap after it.
+func textWidth(s string) int {
+	if s == "" {
+		return 0
+	}
+	return runewidth.StringWidth(s) + 2
+}
+
+// badgeWidth is the room of a badge without the gap.
+func badgeWidth(b topBadge) int { return runewidth.StringWidth(b.label) + 2 }
+
+func badgesWidth(badges ...topBadge) (w int) {
+	for _, b := range badges {
+		if b.label != "" {
+			w += badgeWidth(b) + 1
+		}
+	}
+	return w
+}
+
+// planTopBar decides what gives way when there is little room: first the names of pinned pages
+// get shorter, then pinned pages go one by one, then the tabs of the pages of agents.
+func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Palette) topBar {
+	lasting := a.lastingTabs()
+	core, pins := lasting[:len(pageOrder)], lasting[len(pageOrder):]
+	// An open tab is a badge, which is one wider. The widest main tab counts as open, so that
+	// going to another page moves nothing.
+	fixed, active, widest := 1+badgesWidth(topBadge{label: brandLabel}), 1, 1
+	named := false
+	for _, tab := range core {
+		w := textWidth(a.topTabLabel(tab.num, tab.label, false, sw))
+		more := textWidth(a.topTabLabel(tab.num, tab.label, true, sw)) + 1 - w
+		fixed, widest = fixed+w, max(widest, more)
+		if a.tabShows(tab, open) {
+			named, active = true, more
+		}
+	}
+	openPin := slices.IndexFunc(pins, func(tab topTab) bool { return a.tabShows(tab, open) })
+	right := badgesWidth(badges...)
+
+	// The pages of agents get what is left when the pinned ones are only a count.
+	pages, ends := a.pagesForTabs()
+	room := sw - fixed - widest - right - textWidth(pinSign(len(pins)))
+	room -= max(0, runewidth.StringWidth(ptyModeLabel)-runewidth.StringWidth(badges[0].label)) // they stay when you go into a pane
+	if openPin >= 0 {
+		room -= shortTab + 2
+	}
+	loose := topBadge{}
+	if !named && openPin < 0 {
+		loose = a.untabbedPage(pal)
+	}
+	hasTab := len(pages) > 0 && pages[0].ID == open
+	if !hasTab {
+		room -= badgesWidth(loose)
+	}
+	chosen, agents, waiting := a.choosePageTabs(pages, pinsWithSign(pins), room)
+	if hasTab && len(chosen) > 0 {
+		loose = topBadge{}
+	}
+
+	shown := fitPins(pins, openPin, waiting, sw-fixed-widest-right-agents-badgesWidth(loose))
+	waiting += pinsWithSign(pins) - pinsWithSign(shown)
+	a.pageTabs.place(chosen, waiting, ends)
+	bar := topBar{tabs: append(slices.Clone(core), shown...), pins: len(pins) - len(shown), loose: loose, badges: badges}
+	bar.pinsAt = len(bar.tabs)
+	bar.tabs = append(bar.tabs, a.agentPageTabs()...)
+	if loose.label != "" {
+		active = 0
+	}
+	if waiting > 0 {
+		active-- // one column between the sign and the badges is enough
+	}
+	return squeeze(bar, fixed+active+agents+tabsWidth(shown)+textWidth(newSign(waiting)), sw)
+}
+
+func pinsWithSign(pins []topTab) (n int) {
+	for _, tab := range pins {
+		if tab.sign != "" {
+			n++
+		}
+	}
+	return n
+}
+
+func tabsWidth(tabs []topTab) (w int) {
+	for _, tab := range tabs {
+		w += textWidth(tab.label)
+	}
+	return w
+}
+
+// choosePageTabs takes as many pages as there is room for, next to the sign for the others.
+// waiting is how many with a sign are left out, pinned how many of those there are among the pins.
+func (a *App) choosePageTabs(pages []domain.Record, pinned, room int) (ids []string, width, waiting int) {
+	for _, rec := range pages {
+		if a.pageSign(rec) != "" {
+			waiting++
+		}
+	}
+	most := max(0, min(len(pages), a.settingInt(domain.PageTabsMaxSetting, 3)))
+	for n := most; n > 0; n-- {
+		width, left := 0, waiting
+		for _, rec := range pages[:n] {
+			width += textWidth(a.pageTab(rec, false, pageTabName).label)
+			if a.pageSign(rec) != "" {
+				left--
+			}
+		}
+		if width+textWidth(newSign(left+pinned)) > room {
+			continue
+		}
+		for _, rec := range pages[:n] {
+			ids = append(ids, rec.ID)
+		}
+		return ids, width, left
+	}
+	return nil, 0, waiting
+}
+
+// fitPins gives the pinned pages that fit, with names cut as little as possible. The last ones
+// go first, but never the open one. waiting is what +N new counts without them.
+func fitPins(pins []topTab, open, waiting, room int) []topTab {
+	for left := len(pins); left > 0; left-- {
+		shown := slices.Clone(pins[:left])
+		if open >= left {
+			shown[left-1] = pins[open]
+		}
+		free := room - textWidth(pinSign(len(pins)-left)) - textWidth(newSign(waiting+pinsWithSign(pins)-pinsWithSign(shown)))
+		longest, least := 0, 0
+		for _, tab := range shown {
+			w := runewidth.StringWidth(tab.label)
+			longest, least = max(longest, w), least+min(w, shortTab)+2
+		}
+		if least > free && (left > 1 || open < 0) {
+			continue
+		}
+		for tabsWidth(shown) > free && longest > shortTab {
+			longest--
+			for i := range shown {
+				shown[i].label = render.Truncate(shown[i].label, longest)
+			}
+		}
+		return shown
+	}
+	return nil
+}
+
+// squeeze makes the bar fit when even that was not enough: what says nothing about waiting
+// goes first, and the way out of a live pane only gets shorter. used is all but the badges,
+// the open page without a tab and the count of pins.
+func squeeze(bar topBar, used, sw int) topBar {
+	bar.badges = slices.Clone(bar.badges)
+	over := func() int {
+		return used + badgesWidth(bar.badges...) + badgesWidth(bar.loose) + textWidth(pinSign(bar.pins)) - sw
+	}
+	drop := func(id string) {
+		for i := len(bar.badges) - 1; i >= 0 && over() > 0; i-- {
+			if bar.badges[i].id == id {
+				bar.badges = slices.Delete(bar.badges, i, i+1)
+			}
+		}
+	}
+	shorten := func(b *topBadge, least int) {
+		if n := over(); n > 0 && b.label != "" {
+			b.label = render.Truncate(b.label, max(least, runewidth.StringWidth(b.label)-n))
+		}
+	}
+	drop("whatsnew")
+	shorten(&bar.loose, shortTab)
+	drop("") // the filters and the timer
+	if over() > 0 {
+		used, bar.noBrand = used-badgesWidth(topBadge{label: brandLabel}), true
+	}
+	if over() > 0 && bar.badges[0].label == ptyModeLabel {
+		bar.badges[0].label = ptyModeShort
+	}
+	for i := range bar.badges {
+		if bar.badges[i].id == "messages" {
+			count, _, _ := strings.Cut(bar.badges[i].label, "  ")
+			shorten(&bar.badges[i], runewidth.StringWidth(count)+1)
+		}
+	}
+	if over() > 0 {
+		bar.pins = 0
+	}
+	return bar
+}
+
+// topBadge is one of the badges at the right of the top bar. With an id it can be clicked.
+type topBadge struct {
+	label, id string
+	fg, bg    vt.Color
+}
+
+// drawBarSign draws a count of pages that are not in the bar. A click opens their list.
+func (a *App) drawBarSign(x, end int, text, id string, fg vt.Color, attr vt.Attr, pal render.Palette) int {
+	if text == "" {
+		return x
+	}
+	from := x
+	x = a.screen.DrawText(x, 0, end-x, text, fg, pal.Surface, attr)
+	a.screen.AddHit(render.HitZone{Rect: render.Rect{X: from, Y: 0, W: x - from, H: 1}, Scope: "shell", Kind: "badge", ID: id})
+	return x + 2
+}
+
+// untabbedPage names the open page when it has no tab.
+func (a *App) untabbedPage(pal render.Palette) topBadge {
+	switch cur := a.ui.currentPage(); {
+	case cur == pageToday:
+		return topBadge{label: "☀ Today", fg: pal.Bg, bg: pal.Amber}
+	case cur == pageSchedules:
+		return topBadge{label: "⏱ Schedules", fg: pal.Bg, bg: pal.Cyan}
+	case cur == pageCustom:
+		title := "Custom Page"
+		if id := a.openPageID(); id != "" {
+			title = id
+			if rec, ok := a.pageByID(id); ok {
+				title = cmp.Or(rec.Title(), id)
+			}
+		}
+		return topBadge{label: "▤ " + truncateTitle(title, 20), fg: pal.Bg, bg: pal.Violet}
+	case a.onWorkTab() >= 0:
+		return topBadge{label: "⇄ Work", fg: pal.Bg, bg: pal.Cyan}
+	}
+	f, _ := a.hostedFacts()
+	return topBadge{label: f.Badge.Text, fg: pal.Bg, bg: pal.SemanticColor(f.Badge.Color)}
+}
+
+// topBadges are the badges at the right, the outermost first.
+func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
+	mode := topBadge{label: strings.ToUpper(a.ui.majorMode), id: "mode", fg: pal.Cyan, bg: pal.SurfaceHi}
+	switch {
+	case a.ui.majorMode == "insert":
+		mode.fg, mode.bg = pal.Bg, pal.Emerald
+	case a.ui.majorMode == "terminal":
+		mode.label, mode.fg, mode.bg = ptyModeLabel, pal.Bg, pal.Amber
+	case facts.MajorMode == "live":
+		mode.label, mode.fg, mode.bg = "LIVE (ctrl+g)", pal.Bg, pal.Focus
+	}
+	out := []topBadge{mode}
+	if pomo, ok := a.activePomodoro(); ok {
+		colors := map[string]vt.Color{"focus": pal.Emerald, "break": pal.Amber, "paused": pal.Muted}
+		state := pomo.StringProp("state")
+		if bg, runs := colors[state]; runs {
+			left := pomo.IntProp("remainingSec")
+			out = append(out, topBadge{label: fmt.Sprintf("◉ %s %02d:%02d", strings.ToUpper(state), left/60, left%60), fg: pal.Bg, bg: bg})
+		}
+	}
+	if label := a.messageBadge(); label != "" {
+		out = append(out, topBadge{label: label, id: "messages", fg: pal.Bg, bg: a.paneQueueAccent(pal)})
+	}
+	if label := a.whatsNewBadge(); label != "" {
+		out = append(out, topBadge{label: label, id: "whatsnew", fg: pal.Bg, bg: pal.Sky})
+	}
+	if n := a.openAgentQuestionCount(); n > 0 {
+		out = append(out, topBadge{label: fmt.Sprintf("? %dQ", n), id: "questions", fg: pal.Bg, bg: pal.Amber})
+	}
+	if a.ui.activeProjectFilter != "" {
+		b := topBadge{label: "@ " + a.ui.activeProjectFilter, fg: pal.Bg, bg: pal.Cyan}
+		if proj, ok := a.projectByID(a.ui.activeProjectFilter); ok {
+			icon, col, _ := a.projectVisual(proj, pal)
+			b.label, b.bg = icon+" "+truncateTitle(proj.Title(), 18), col
+		}
+		out = append(out, b)
+	}
+	if a.ui.activeTagFilter != "" {
+		col, _ := a.tagColor(a.ui.activeTagFilter, pal)
+		out = append(out, topBadge{label: "#" + a.ui.activeTagFilter, fg: pal.Bg, bg: col})
+	}
+	return out
+}
