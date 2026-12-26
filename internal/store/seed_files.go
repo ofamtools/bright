@@ -33,6 +33,7 @@ func fileNoun() domain.NounSchema {
 			{Name: "mode", Type: domain.PropString},
 			{Name: "marked", Type: domain.PropBool, Default: false},
 			{Name: "description", Type: domain.PropText},
+			{Name: "content", Type: domain.PropText, Description: "The beginning of the file, read from the disk when its page is shown"},
 			{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
 			{Name: "dirId", Type: domain.PropRef, TargetKind: "dir"},
 		},

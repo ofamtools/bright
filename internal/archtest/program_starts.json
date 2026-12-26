@@ -21,6 +21,8 @@
     "internal/dispatch/ai_plan.go ask": "asks the Claude program who pays, beside a call that passed the gate; no model",
     "internal/dispatch/handlers.go copyClipboardAsync": "one of the clipboard tools that stand in the function",
     "internal/dispatch/handlers.go openExternalAsync": "mtm web open or the system's opener, for a file or a page",
+    "internal/dispatch/handlers.go openOSAsync": "the system's opener, for a file or a folder",
+    "internal/dispatch/handlers.go revealExternalAsync": "the system's file browser",
     "internal/dispatch/handlers_elements.go dispatchElementAction": "gh, found on the PATH",
     "internal/dispatch/pr_approve.go ghApprove": "gh, found on the PATH",
     "internal/dispatch/show_in_finder.go openPlace": "the system's file browser",
