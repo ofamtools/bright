@@ -717,7 +717,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "pane.zoom", Noun: "pane", Verb: "zoom",
-			Title: "Toggle pane zoom", Description: "Fullscreen the focused live terminal pane and snap back to tiled view (z in minor.pane, ctrl+a z in minor.pane.live).",
+			Title: "Toggle pane zoom", Description: "Show only the focused live terminal pane, and go back to the tiled view (z in minor.pane, ctrl+a z in minor.pane.live). The setting ui.zoom_covers says whether it also takes the room of the list of pages.",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "z", ShortLabel: "zoom",
 			When: "focusedKind==pane",
 		},

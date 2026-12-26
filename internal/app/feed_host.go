@@ -76,15 +76,19 @@ func (a *App) closeCardModal() {
 	a.tellModal(overlayCard, feed.CloseModal())
 }
 
-// cardModalBox computes the 70%x70% (or zoomed fullscreen) modal frame.
+// zoomedCardBox is the frame of a zoomed card: all of r but the list of pages.
+func (a *App) zoomedCardBox(r render.Rect) render.Rect {
+	if !a.zoomCoversTabs() {
+		side := a.sideTabsWidth(r.W)
+		r.X, r.W = r.X+side, r.W-side
+	}
+	return render.Rect{X: r.X + 1, Y: r.Y, W: max(24, r.W-2), H: max(12, r.H)}
+}
+
+// cardModalBox computes the 70%x70% (or zoomed) modal frame.
 func (a *App) cardModalBox(r render.Rect) render.Rect {
 	if a.cardModalZoomed() {
-		return render.Rect{
-			X: r.X + 1,
-			Y: r.Y,
-			W: max(24, r.W-2),
-			H: max(12, r.H),
-		}
+		return a.zoomedCardBox(r)
 	}
 	wPct := max(40, min(95, a.settingInt("ui.expand_modal_width_pct", 70)))
 	hPct := max(40, min(95, a.settingInt("ui.expand_modal_height_pct", 70)))
