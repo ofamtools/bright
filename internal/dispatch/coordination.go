@@ -286,8 +286,17 @@ func (d *Dispatcher) coordinationReport(ctx context.Context, actionID string, ar
 			return Result{}, err
 		}
 		lane = made.Data.(domain.Record)
-	} else if lane, err = d.store.Patch(ctx, lane.Ref(), patch); err != nil {
-		return Result{}, err
+	} else {
+		adopt := w.paneID() != "" && w.records().PaneOf(lane) == ""
+		if adopt { // a lane that nobody has yet
+			patch["paneId"] = w.paneID()
+		}
+		if lane, err = d.store.Patch(ctx, lane.Ref(), patch); err != nil {
+			return Result{}, err
+		}
+		if adopt {
+			lane = d.syncLanePaneGraph(ctx, lane)
+		}
 	}
 
 	if _, linked := w.records().LinkedWorktree(lane); !linked || strArg(args, "path") != "" {
@@ -317,7 +326,7 @@ func (d *Dispatcher) coordinationReport(ctx context.Context, actionID string, ar
 		if it.LaneID == lane.ID {
 			res.Data = map[string]any{"entry": it}
 			res.Warnings = overlapSentences(it)
-			res.Message += fmt.Sprintf(", %d files changed", it.ChangedN)
+			res.Message += ", " + domain.CountFiles(it.ChangedN) + " changed"
 		}
 	}
 	if len(res.Warnings) == 0 {

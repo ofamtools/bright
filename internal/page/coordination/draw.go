@@ -211,17 +211,22 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 	}
 	cell(cols.status, cols.statusW, it.State(), statusCol, 0)
 	cell(cols.branch, cols.branchW, it.Branch, dim, 0)
-	cell(cols.files, cols.filesW, it.FilesText(), dim, 0)
+	files := it.FilesText()
+	if cols.filesW < 10 {
+		files, _, _ = strings.Cut(files, " ") // the line below the list tells planned files apart
+	}
+	cell(cols.files, cols.filesW, files, dim, 0)
 	cell(cols.overlap, cols.overW, it.OverlapText(), pal.Orange, 0)
 	cell(cols.age, cols.ageW, domain.AgeSince(it.UpdatedAt, s.Now()), dim, 0)
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X - 1, Y: y, W: r.W + 2, H: 1}, Scope: "page", Kind: "row", ID: it.Ref().ID, Index: i})
 }
 
-// whoCell keeps "closed" in view when the name of the pane is long.
+// whoCell keeps "closed" in view when the name of the pane is long. In a narrow column the name
+// comes first: the heading says that no agent is there.
 func whoCell(it domain.WorkItem, width int) string {
 	const closed = " (closed)"
 	name, was := strings.CutSuffix(it.Who(), closed)
-	if !was {
+	if !was || width < 18 {
 		return name
 	}
 	if room := max(1, width-len(closed)); len([]rune(name)) > room {

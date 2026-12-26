@@ -77,8 +77,8 @@ func TestPageShowsTheBoardAtEveryWidth(t *testing.T) {
 		lines := frame(p, s, w, 34)
 		text := strings.Join(lines, "\n")
 		for _, want := range []string{
-			"bright 2", "shop 0", "old agent has it since 4m, for v1 (its pane is closed)", "WORKING NOW", "OPEN, BUT NO AGENT ON IT", "DONE IN THE LAST DAY",
-			"releasing", "no lane yet", "(closed)", "Waits for the queue", "codex: cart.go", "task: task-9",
+			"bright 2", "shop 0", "old agent (pane closed) has had it for 4m, to release v1", "WORKING NOW", "OPEN, BUT NO AGENT ON IT", "DONE IN THE LAST DAY",
+			"releasing", "no lane yet", "Waits for the queue", "codex: cart.go", "task: task-9",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%d columns: no %q in\n%s", w, want, text)
@@ -86,7 +86,7 @@ func TestPageShowsTheBoardAtEveryWidth(t *testing.T) {
 		}
 		for head, cells := range map[string][2]string{"AGE": {"3m", "2d"}, "STATUS": {"releasing", "running"}} {
 			at := column(t, lines, "WHO", head)
-			if a, b := column(t, lines, "releasing", cells[0]), column(t, lines, "(closed)", cells[1]); a != at || b != at {
+			if a, b := column(t, lines, "releasing", cells[0]), column(t, lines, "Old import", cells[1]); a != at || b != at {
 				t.Errorf("%d columns: %s is at %d, its cells at %d and %d", w, head, at, a, b)
 			}
 		}

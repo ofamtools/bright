@@ -142,7 +142,7 @@ func active(wt domain.Record) bool {
 func (r *Records) Busy() []domain.WorkBoard {
 	var out []domain.WorkBoard
 	for _, repo := range r.repos {
-		if b := r.outline(repo); len(b.Items) > 0 || b.Release.Held() {
+		if b := r.outline(repo, false); len(b.Items) > 0 || b.Release.Held() {
 			out = append(out, b)
 		}
 	}
@@ -154,7 +154,7 @@ func (r *Records) Busy() []domain.WorkBoard {
 
 // Board is the whole board of a repo, with the files that git says are changed.
 func (r *Records) Board(ctx context.Context, repo domain.Record) domain.WorkBoard {
-	b := r.outline(repo)
+	b := r.outline(repo, true)
 	changed := r.changedFiles(ctx, repo, b.Items)
 	b.Items = slices.DeleteFunc(b.Items, func(it domain.WorkItem) bool {
 		return it.LaneID == "" && len(changed[it.WorktreeID]) == 0
@@ -169,8 +169,9 @@ func (r *Records) Board(ctx context.Context, repo domain.Record) domain.WorkBoar
 	return b
 }
 
-// outline is the board as far as the records tell it.
-func (r *Records) outline(repo domain.Record) domain.WorkBoard {
+// outline is the board as far as the records tell it. With all it also has the worktrees without a
+// lane that look unchanged, for git to say.
+func (r *Records) outline(repo domain.Record, all bool) domain.WorkBoard {
 	b := domain.WorkBoard{RepoID: repo.ID, Repo: repo.Title(), Path: repo.StringProp("path"), Release: r.Release(repo), ReadAt: r.now}
 	taken := map[string]bool{} // worktrees and panes that an open lane is about
 	for _, lane := range r.lanes {
@@ -198,7 +199,7 @@ func (r *Records) outline(repo domain.Record) domain.WorkBoard {
 	}
 	for _, wt := range r.worktrees {
 		if wt.StringProp("repoId") != repo.ID || !active(wt) || wt.BoolProp("workDone") || taken["worktree:"+wt.ID] ||
-			!wt.BoolProp("dirty") && wt.IntProp("commitsAhead") == 0 && !wt.BoolProp("mainCheckout") {
+			!all && !wt.BoolProp("dirty") && wt.IntProp("commitsAhead") == 0 {
 			continue
 		}
 		if pane := r.paneIn(wt); pane != "" && !taken["pane:"+pane] {

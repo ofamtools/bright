@@ -26,15 +26,20 @@ func (r ReleaseTurn) Text(now time.Time) string {
 	if !r.Held() {
 		return "free"
 	}
-	s := cmp.Or(r.Pane, r.PaneID) + " has it"
-	if age := AgeSince(r.Since, now); age != "" {
-		s += " since " + age
+	s := cmp.Or(r.Pane, r.PaneID)
+	if !r.PaneOpen {
+		s += " (pane closed)"
+	}
+	switch age := AgeSince(r.Since, now); age {
+	case "":
+		s += " has it"
+	case "now":
+		s += " has just taken it"
+	default:
+		s += " has had it for " + age
 	}
 	if r.Version != "" {
-		s += ", for " + r.Version
-	}
-	if !r.PaneOpen {
-		s += " (its pane is closed)"
+		s += ", to release " + r.Version
 	}
 	return s
 }
@@ -87,6 +92,14 @@ func (o WorkOverlap) Sentence() string {
 		return "you work in the same folder as " + who
 	}
 	return "you and " + who + " both touch " + SomeFiles(o.Files, o.FilesN)
+}
+
+// CountFiles is a number of files in words.
+func CountFiles(n int) string {
+	if n == 1 {
+		return "1 file"
+	}
+	return fmt.Sprintf("%d files", n)
 }
 
 // SomeFiles names up to five files and counts the rest.
