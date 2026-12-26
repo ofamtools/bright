@@ -25,6 +25,7 @@ type VersionStatus struct {
 	DaemonPID      int       `json:"daemonPid,omitempty"`
 	DaemonUptime   int64     `json:"daemonUptime,omitempty"`
 	DaemonRunning  bool      `json:"daemonRunning"`
+	NotUpgraded    string    `json:"notUpgraded,omitempty"` // why the daemon did not take the last upgrade
 	ClientOutdated bool      `json:"clientOutdated"`
 	DaemonOutdated bool      `json:"daemonOutdated"`
 	CheckedAt      time.Time `json:"checkedAt"`

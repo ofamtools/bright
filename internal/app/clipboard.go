@@ -218,7 +218,7 @@ func (a *App) pasteClipboardAttachmentWith(read ClipboardReader, paneRaw []byte)
 			}
 		}
 		if ok && a.mux != nil && len(paneRaw) > 0 {
-			_ = a.mux.Write(pane.ID, paneRaw)
+			a.typeIntoPane(pane.ID, paneRaw)
 		}
 		return records, capErr
 	}
@@ -273,7 +273,7 @@ func (a *App) forwardRawToAttachedPane(raw []byte) {
 		return
 	}
 	if pane, ok := a.resolveAttachedPane(paneID); ok && pane.ID != "" {
-		_ = a.mux.Write(pane.ID, raw)
+		a.typeIntoPane(pane.ID, raw)
 	}
 }
 

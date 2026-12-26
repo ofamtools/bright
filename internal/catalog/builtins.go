@@ -717,7 +717,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "pane.zoom", Noun: "pane", Verb: "zoom",
-			Title: "Toggle pane zoom", Description: "Fullscreen the focused live terminal pane and snap back to tiled view (z in minor.pane, ctrl+a z in minor.pane.live).",
+			Title: "Toggle pane zoom", Description: "Show only the focused live terminal pane, and go back to the tiled view (z in minor.pane, ctrl+a z in minor.pane.live). The setting ui.zoom_covers says whether it also takes the room of the list of pages.",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "z", ShortLabel: "zoom",
 			When: "focusedKind==pane",
 		},
@@ -1031,7 +1031,7 @@ func BuiltinActions() []ActionSpec {
 			When: "focusedKind==worktree && page!=worktrees && page!=repos && page!=dirty",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "worktree", Required: true},
-				{Name: "force", Type: "bool", Default: false, Description: "Override clean/merged safety checks"},
+				{Name: "force", Type: "bool", Default: false, Description: "Remove it with unsaved files or an unmerged branch. A copy of them is made first, under refs/bright/kept in the repo; without a copy nothing is removed. Ignored files are not kept"},
 			},
 		},
 

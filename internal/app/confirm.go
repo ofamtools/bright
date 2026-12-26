@@ -1,15 +1,20 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"os"
 	"strings"
+	"time"
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
+	"bright/internal/gittrack"
 	"bright/internal/page"
 	"bright/internal/page/confirm"
 	"bright/internal/page/picker"
+	"bright/internal/pipeline"
 )
 
 // confirmOrRunAction gates every destructive catalog action behind the single
@@ -122,7 +127,7 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		title = "Confirm Worktree Cleanup"
 		badge = "CLEANUP"
 		confirmLabel = "Clean Up Worktree"
-		body = "Remove this git worktree and its branch from disk?"
+		body = a.worktreeCleanupQuestion(targetID, domain.Truthy(args["force"]))
 		hardDanger = true
 	}
 
@@ -138,6 +143,40 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		CancelLabel:  "Cancel",
 		HardDanger:   hardDanger,
 	}
+}
+
+// worktreeCleanupQuestion says what goes with a worktree. By force that can be work that is
+// nowhere else, so it is counted now.
+func (a *App) worktreeCleanupQuestion(id string, force bool) string {
+	const ask = "Remove this git worktree and its branch from disk?"
+	if !force {
+		return ask
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	wt, err := a.store.Get(ctx, domain.Ref{Kind: "worktree", ID: id})
+	if err != nil {
+		return ask
+	}
+	path := domain.ResolveCwd(wt.StringProp("path"))
+	if _, err := os.Stat(path); err != nil {
+		return ask + "\n\nIts folder is gone already."
+	}
+	u, err := gittrack.WhatIsUnsaved(ctx, path, wt.StringProp("branch"), cmp.Or(wt.StringProp("baseBranch"), "main"))
+	if err != nil {
+		return ask + "\n\nBright could not read what is unsaved in it: " + err.Error() + "\nWithout a copy nothing is removed."
+	}
+	text := ask + "\n\nEverything in it is committed and merged."
+	if u.Any() {
+		text = ask + "\n\nThis goes with it: " + pipeline.UnsavedText(u) + ".\n\nA copy is made first, in the git store of the repo under " + gittrack.KeptRefs + ". If that fails, nothing is removed."
+	}
+	if len(u.Repos) > 0 {
+		text += "\n\nIn folders that git ignores are git repos of their own. They go too, and no copy has their commits: " + strings.Join(u.Repos, ", ") + "."
+	}
+	if not := pipeline.NotKeptText(u); not != "" {
+		text += "\n\nNot kept: " + not + "."
+	}
+	return text
 }
 
 func (a *App) confirmTargetRef(sp catalog.ActionSpec, args map[string]any) (string, string) {

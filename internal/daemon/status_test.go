@@ -39,7 +39,15 @@ func TestStatusCountsOnlyTheRunsThatTheEngineFollows(t *testing.T) {
 	if len(ids) != 1 {
 		t.Fatalf("the engine follows %v", ids)
 	}
-	defer srv.pipeline.Cancel(ids[0])
+	defer func() { // a run writes files next to the database until it has ended
+		srv.pipeline.Cancel(ids[0])
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if left, _ := srv.pipeline.Active(); len(left) == 0 {
+				return
+			}
+		}
+		t.Error("the cancelled run did not end")
+	}()
 	if active, left := srv.countRuns(time.Now().Add(time.Hour)); active != 1 || left != 3 {
 		t.Errorf("active %d, left behind %d; want 1 and 3", active, left)
 	}

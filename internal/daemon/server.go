@@ -55,16 +55,25 @@ type Server struct {
 	stopCh      chan struct{}
 	stopOnce    sync.Once
 	stopping    atomic.Bool
+	stopped     chan struct{} // closed when Stop or an upgrade is through
+	work        work
 	upgrading   atomic.Bool
 	upgradeDone chan error
 	handoffPath string
+	handedOver  []*os.File // kept, because the garbage collector would close them
+	checking    atomic.Bool
+	failed      error  // of the exec; the listener is there again then
+	notUpgraded string // why the last upgrade did not happen
 	execFn      func(argv0 string, argv []string, envv []string) error
 }
 
 // NewServer constructs a detached bright daemon Server bound to st and sockPath.
 func NewServer(st *store.Store, sockPath string) *Server {
+	return newServer(st, sockPath, mux.New(nil))
+}
+
+func newServer(st *store.Store, sockPath string, m *mux.Multiplexer) *Server {
 	cat := catalog.NewDefault()
-	m := mux.New(nil)
 	m.SetPaneIDSource(st.NewPaneID)
 	pipe := pipeline.NewEngine(st, m, nil)
 	sched := scheduler.NewEngine(st, nil)
@@ -92,6 +101,7 @@ func NewServer(st *store.Store, sockPath string) *Server {
 		subs:        make(map[chan pushEvent]struct{}),
 		appSubs:     make(map[chan []keymap.Key]struct{}),
 		stopCh:      make(chan struct{}),
+		stopped:     make(chan struct{}),
 		upgradeDone: make(chan error, 1),
 	}
 
@@ -131,7 +141,9 @@ func (s *Server) Start(ctx context.Context) error {
 		return err
 	}
 
-	var ln net.Listener
+	s.mu.RLock()
+	ln := s.listener // only after a failed upgrade
+	s.mu.RUnlock()
 	var handoff *daemonHandoff
 	if hp := s.takeHandoffPath(); hp != "" {
 		h, err := loadHandoff(hp)
@@ -220,7 +232,11 @@ func (s *Server) Start(ctx context.Context) error {
 				// without closing inherited PTYs or unlinking the socket.
 				return <-s.upgradeDone
 			}
-			if s.stopping.Load() || errors.Is(err, net.ErrClosed) {
+			if s.stopping.Load() {
+				<-s.stopped // the caller closes the store and ends the process
+				return nil
+			}
+			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
 			continue
@@ -236,20 +252,15 @@ func (s *Server) Stop() {
 		return
 	}
 	s.stopOnce.Do(func() {
+		defer close(s.stopped)
 		s.flushPanesToStore()
 		s.stopping.Store(true)
 		close(s.stopCh)
-		s.scheduler.Stop()
-		s.stopGitWatch()
-		s.stopHistoryTidy()
-		s.stopCourier()
-		s.settler.Stop()
+		s.stopWork()
 
 		s.mu.Lock()
 		ln := s.listener
 		s.listener = nil
-		ws := s.webSrv
-		s.webSrv = nil
 		for ch := range s.subs {
 			close(ch)
 			delete(s.subs, ch)
@@ -260,11 +271,6 @@ func (s *Server) Stop() {
 		}
 		s.mu.Unlock()
 
-		if ws != nil {
-			shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			_ = ws.Stop(shutCtx)
-			cancel()
-		}
 		if ln != nil {
 			_ = ln.Close()
 		}
@@ -323,11 +329,16 @@ func (s *Server) handleConn(conn net.Conn) {
 			s.handleUpgradeConn(conn, enc, req)
 			return
 		}
-		resp := s.dispatchRPC(req)
-		if err := enc.Encode(resp); err != nil {
+		if !s.work.begin() {
+			// The client asks again when the connection ends, but only once. So it ends when
+			// this daemon does: the next one has the same socket.
+			<-s.stopped
 			return
 		}
-		if req.Method == "daemon.stop" && resp.Error == "" {
+		if err := s.reply(enc, req); err != nil {
+			return
+		}
+		if req.Method == "daemon.stop" {
 			go func() {
 				time.Sleep(40 * time.Millisecond)
 				s.Stop()
@@ -415,6 +426,13 @@ func (s *Server) countRuns(now time.Time) (active, leftBehind int) {
 	return len(followed), domain.RunsLeftBehind(runs, followed, now)
 }
 
+// reply needs a begin of the work before. The answer is part of the work: a client that does
+// not get it asks the next daemon to do the same again.
+func (s *Server) reply(enc *json.Encoder, req rpcReq) error {
+	defer s.work.end()
+	return enc.Encode(s.dispatchRPC(req))
+}
+
 func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 	okResp := func(v any) rpcResp {
 		b, _ := json.Marshal(v)
@@ -436,6 +454,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		gen := s.generation
 		startedAt := s.startedAt
 		ws := s.webSrv
+		refused := s.notUpgraded
 		s.mu.RUnlock()
 		webURL := ""
 		if ws != nil {
@@ -455,6 +474,8 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			Panes:      panes,
 			ActiveRuns: active,
 			LeftBehind: leftBehind,
+
+			NotUpgraded: refused,
 		})
 
 	case "daemon.stop":
@@ -484,7 +505,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		s.broadcast(pushEvent{Event: "panes", Panes: s.mux.List()})
 		return okResp(info)
 
-	case "mux.write":
+	case "mux.write", "mux.keys":
 		var p struct {
 			ID      string `json:"id"`
 			DataB64 string `json:"dataB64"`
@@ -496,7 +517,11 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if err != nil {
 			return errResp(err)
 		}
-		if err := s.mux.Write(p.ID, raw); err != nil {
+		write := s.mux.Write
+		if req.Method == "mux.keys" {
+			write = s.mux.WriteKeys
+		}
+		if err := write(p.ID, raw); err != nil {
 			return errResp(err)
 		}
 		return okResp(map[string]bool{"ok": true})
@@ -782,9 +807,10 @@ func (s *Server) flushPanesToStore() {
 const activeEvery = 5 * time.Second
 
 func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
-	if s.stopping.Load() {
+	if s.stopping.Load() || !s.work.begin() {
 		return
 	}
+	defer s.work.end()
 	ctx := context.Background()
 	paneRec, _ := s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
 	if time.Since(paneRec.UpdatedAt) >= activeEvery {
