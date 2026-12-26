@@ -63,7 +63,7 @@ func coordinationActions() []ActionSpec {
 			Params:      []ParamSpec{path},
 		},
 		{
-			ID: "ui.page.coordination", Noun: "ui", Verb: "page_coordination", Tier: "atomic", Mode: "normal",
+			ID: "ui.page.coordination", Noun: "ui", Verb: "page_coordination", Tier: "atomic", Mode: "normal", DefaultKey: "g u",
 			Title: "Open Coordination", ShortLabel: "coordination",
 			Description: "Open the Coordination page: who works on what in each repo, overlapping files and the release turn.",
 		},

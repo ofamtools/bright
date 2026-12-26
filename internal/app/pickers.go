@@ -168,7 +168,7 @@ func (a *App) openPageJumpPicker() {
 		items = append(items, picker.Item{
 			ID:     "page:" + string(pageCoordination),
 			Label:  "⇄ Coordination (Who Works on What)",
-			Badge:  "page",
+			Badge:  "g u",
 			Detail: "Agents and lanes of each repo, overlapping files and the release turn",
 			Color:  "cyan",
 		})

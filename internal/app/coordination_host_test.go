@@ -32,10 +32,8 @@ func TestCoordinationPageAndItsSetting(t *testing.T) {
 		}
 	}
 
-	// The palette opens it, whatever the setting says.
-	if err := u.a.runAction("ui.page.coordination", nil); err != nil {
-		t.Fatal(err)
-	}
+	// Its key opens it, whatever the setting says.
+	u.press("g", "u")
 	deadline := time.Now().Add(10 * time.Second)
 	for !strings.Contains(u.screen(), "New cart") {
 		if time.Now().After(deadline) {
