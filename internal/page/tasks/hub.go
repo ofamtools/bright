@@ -151,14 +151,6 @@ func (m *hubMemo) taskForPane(paneID string) string {
 	return m.paneTaskByID[paneID]
 }
 
-func (m *hubMemo) summaryForPane(paneID string) (domain.Record, bool) {
-	if paneID == "" {
-		return domain.Record{}, false
-	}
-	rep, ok := m.summaryByPane[paneID]
-	return rep, ok
-}
-
 func (m *hubMemo) summaryForTurn(turnID string) (domain.Record, bool) {
 	if turnID == "" {
 		return domain.Record{}, false

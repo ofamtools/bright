@@ -128,6 +128,9 @@ var absFSRoots = []string{
 	"/Users/", "/home/", "/tmp/", "/var/", "/etc/", "/opt/", "/usr/", "/private/", "/Volumes/",
 }
 
+// reStatusBar matches the status bars of agent tools: the context meter and the editor mode.
+var reStatusBar = regexp.MustCompile(`(?i)\bctx:?\s*\d+\s*%|^--\s*(insert|normal|visual|replace)\s*--`)
+
 // chromeFragments identify interactive TUI footer/status chrome lines that carry no
 // conversational or artifact value.
 var chromeFragments = []string{
@@ -219,7 +222,7 @@ func isTerminalChromeLine(t string) bool {
 	if reShellPrompt.MatchString(t) {
 		return true
 	}
-	if reProgressLine.MatchString(t) {
+	if reProgressLine.MatchString(t) || reStatusBar.MatchString(t) {
 		return true
 	}
 	if len(t) <= 64 && reSpinnerLine.MatchString(t) {

@@ -148,7 +148,7 @@ func TestPanesDropdownDirectionalFocusContract(t *testing.T) {
 	}
 }
 
-func TestThreadsBoxedPaneUniqueCardsWithRealSummaryOutput(t *testing.T) {
+func TestThreadsBoxedPaneUniqueCardsShowPromptAndAnswer(t *testing.T) {
 	fullSpec, _ := Specs()
 	p := fullSpec.New()
 	s := newFakeSnap()
@@ -213,16 +213,19 @@ func TestThreadsBoxedPaneUniqueCardsWithRealSummaryOutput(t *testing.T) {
 	if !strings.Contains(right, "╭") || !strings.Contains(right, "╰") {
 		t.Fatalf("expected boxed Feed-style cards in Tasks > Threads:\n%s", right)
 	}
-	// Real summarization output from summary_report AND turn summary/headline on card front!
+	// The cards show the prompt and the answer of the turn, and nothing of the summaries.
+	for _, not := range []string{"OAuth token store migrated", "Run full auth integration suite", "SUM", "Schema Audit Ready", "Verified all 12 SQLite tables"} {
+		if strings.Contains(right, not) {
+			t.Fatalf("Tasks > Threads card shows %q of a summary:\n%s", not, right)
+		}
+	}
 	for _, want := range []string{
-		"OAuth token store migrated",
-		"Replaced legacy session cookies",
-		"Run full auth integration suite",
+		"Latest prompt 3",
+		"Latest resp 3",
 		"‹3/3›",
-		"SUM",
-		"Schema Audit Ready",
-		"Verified all 12 SQLite tables",
+		"Audit schema",
 		"Standalone note prompt",
+		"Standalone response line",
 	} {
 		if !strings.Contains(right, want) {
 			t.Fatalf("Tasks > Threads card missing %q:\n%s", want, right)
@@ -399,15 +402,15 @@ func TestContextualThreadsSearchFilteringHighlightsAndEscClear(t *testing.T) {
 	if !strings.Contains(left, "Primary Task") || !strings.Contains(left, "Second Unrelated Task") {
 		t.Fatalf("contextual Threads search must not filter left task tree:\n%s", left)
 	}
-	if !strings.Contains(right, "OAuth refresh token hardened") || strings.Contains(right, "Tweak button padding") {
+	if !strings.Contains(right, "Fix OAuth refresh") || strings.Contains(right, "Tweak button padding") {
 		t.Fatalf("contextual Threads search failed to filter right cards:\n%s", right)
 	}
 	if !strings.Contains(right, "/ OAuth") {
 		t.Fatalf("expected contextual '/ OAuth' filter chip in Threads bar:\n%s", right)
 	}
-	yHit, rowHit := findRowContaining(scr, "OAuth refresh token hardened")
+	yHit, rowHit := findRowContaining(scr, "Fix OAuth refresh")
 	if yHit < 0 {
-		t.Fatalf("missing highlighted summary headline row")
+		t.Fatalf("missing highlighted prompt row")
 	}
 	hitCol := colOf(rowHit, "OAuth")
 	cell := scr.CellAt(hitCol, yHit)
@@ -617,9 +620,11 @@ func TestThreadsCardsDefaultPagingPeekingHeightDotsAndFlipModal(t *testing.T) {
 	if botY < 0 {
 		t.Fatalf("expected left peeking bottom edge '─╯ ╰':\n%s", right3)
 	}
-	// Box height = top(1) + hdr(1) + 2 prompt + 6 resp + bot(1) = 11 rows -> botY - topY == 10.
-	if gotH := botY - topY + 1; gotH != 11 {
-		t.Fatalf("unflipped 2+6 card box height = %d, want 11 (topY=%d botY=%d):\n%s", gotH, topY, botY, right3)
+	// Box height = top(1) + hdr(1) + 2 prompt + agent line(1) + 6 resp + bot(1) = 12 rows. The
+	// agent's name has its own line (view turn.card), so that an answer that starts with a
+	// heading or a table is drawn right.
+	if gotH := botY - topY + 1; gotH != 12 {
+		t.Fatalf("unflipped 2+1+6 card box height = %d, want 12 (topY=%d botY=%d):\n%s", gotH, topY, botY, right3)
 	}
 	dotRow := screenRow(scr3, botY+1)
 	if !strings.Contains(dotRow, "DesignDoc") || !strings.Contains(dotRow, "PR42") {

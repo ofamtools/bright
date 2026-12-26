@@ -98,13 +98,6 @@ func (p *Page) hubRecordMatches(r domain.Record, matcher domain.FilterMatcher, s
 			return true
 		}
 	}
-	if r.Kind == "turn" {
-		if rep, ok := p.index.summaryFor(r, 1); ok {
-			if _, ok := matcher.MatchRecord(rep, "headline"); ok {
-				return true
-			}
-		}
-	}
 	return false
 }
 
