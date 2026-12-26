@@ -183,13 +183,11 @@ func (p *Page) applyRebind(rawKey string) []page.Effect {
 				page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"enabled": false}, Status: true, Action: "binding.disable"},
 			}
 		}
-		if clash, hasClash := p.data.findKeyConflict(e.mode, key, e.binding.ID); hasClash {
-			return []page.Effect{page.Status{
-				Text:  fmt.Sprintf("Key %q is already bound to %s in %s — unbind it first or pick another key", key, cmp.Or(clash.StringProp("action"), clash.ID), e.mode),
-				IsErr: true,
-			}}
+		use := p.data.keyUseOf(e.mode, key, e.binding.StringProp("when"), e.binding.ID)
+		if refused, no := use.refusal(key, e.mode); no {
+			return refused
 		}
-		p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)", key, e.actionID, e.mode)
+		p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)%s", key, e.actionID, e.mode, use.note())
 		return []page.Effect{
 			page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"key": key, "enabled": true}, Status: true, Action: "binding.rebind"},
 		}
@@ -198,12 +196,6 @@ func (p *Page) applyRebind(rawKey string) []page.Effect {
 		return nil
 	}
 	mode := p.targetModeForEntry(e)
-	if clash, hasClash := p.data.findKeyConflict(mode, key, ""); hasClash {
-		return []page.Effect{page.Status{
-			Text:  fmt.Sprintf("Key %q is already bound to %s in %s — unbind it first or pick another key", key, cmp.Or(clash.StringProp("action"), clash.ID), mode),
-			IsErr: true,
-		}}
-	}
 	prio := 10
 	if strings.HasPrefix(mode, "minor.") {
 		prio = 60
@@ -212,7 +204,11 @@ func (p *Page) applyRebind(rawKey string) []page.Effect {
 	if when == "" && strings.HasPrefix(mode, "minor.") {
 		when = "focusedKind==" + p.kind
 	}
-	p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)", key, e.actionID, mode)
+	use := p.data.keyUseOf(mode, key, when, "")
+	if refused, no := use.refusal(key, mode); no {
+		return refused
+	}
+	p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)%s", key, e.actionID, mode, use.note())
 	return []page.Effect{
 		page.Create{
 			Kind: "binding",
@@ -237,15 +233,7 @@ func (p *Page) toggleSelectedBinding() []page.Effect {
 	if !e.hasBinding {
 		return p.rebindSelected()
 	}
-	next := !e.enabled
-	if next {
-		if clash, hasClash := p.data.findKeyConflict(e.mode, e.key, e.binding.ID); hasClash {
-			return []page.Effect{page.Status{
-				Text:  fmt.Sprintf("Cannot enable: key %q is already bound to %s in %s", e.key, cmp.Or(clash.StringProp("action"), clash.ID), e.mode),
-				IsErr: true,
-			}}
-		}
-	}
+	next := !e.enabled // turning one on again is never refused: shared keys are told apart by their guards
 	state := "off"
 	if next {
 		state = "on"
@@ -323,23 +311,21 @@ func (p *Page) applyCreateBinding(raw string) []page.Effect {
 		return nil
 	}
 	mode := p.targetModeForEntry(actionEntry{actionID: actID})
-	if clash, hasClash := p.data.findKeyConflict(mode, key, ""); hasClash {
-		return []page.Effect{page.Status{
-			Text:  fmt.Sprintf("Key %q is already bound to %s in %s — unbind it first or pick another key", key, cmp.Or(clash.StringProp("action"), clash.ID), mode),
-			IsErr: true,
-		}}
-	}
 	prio := 10
 	when := ""
 	if strings.HasPrefix(mode, "minor.") {
 		prio = 60
 		when = "focusedKind==" + p.kind
 	}
+	use := p.data.keyUseOf(mode, key, when, "")
+	if refused, no := use.refusal(key, mode); no {
+		return refused
+	}
 	label := actID
 	if spec, has := p.data.actionSpec(actID); has {
 		label = cmp.Or(spec.ShortLabel, spec.Title, actID)
 	}
-	p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)", key, actID, mode)
+	p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)%s", key, actID, mode, use.note())
 	return []page.Effect{
 		page.Create{
 			Kind: "binding",

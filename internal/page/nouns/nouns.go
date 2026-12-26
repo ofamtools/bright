@@ -250,7 +250,17 @@ func (p *Page) refresh(s page.Snapshot) {
 	if stamp == p.stamp {
 		return
 	}
+	was, had := p.selectedAction()
 	p.data, p.stamp = load(s, p.search.Text()), stamp
+	defer func() {
+		// Stay on the same action when the change sorted it elsewhere, as turning a binding off does.
+		acts := p.shownActions()
+		if i := slices.IndexFunc(acts, func(e actionEntry) bool {
+			return had && e.actionID == was.actionID && e.binding.ID == was.binding.ID
+		}); i >= 0 {
+			p.actions.Select(i, len(acts))
+		}
+	}()
 	rows := p.data.nouns()
 	if i := slices.IndexFunc(rows, func(r nounRow) bool { return r.kind == p.kind }); i >= 0 {
 		p.nouns.Select(i, len(rows))
