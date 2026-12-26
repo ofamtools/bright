@@ -1,5 +1,26 @@
 [
   {
+    "version": "v0.3.91",
+    "date": "2026-12-25",
+    "summary": "A checker for [[Messages]] between agents, off until you turn it on",
+    "changes": [
+      {
+        "text": "[[Messages]] between agents can be checked: risky ones are held for you, strange ones are flagged. It is off until you turn it on",
+        "where": "`g n` from any page, once something is held or flagged",
+        "steps": [
+          {"key": "g n", "does": "opens the messages that are held or flagged, with the reason in one line"},
+          {"key": "space", "does": "checks a held message; it never goes along with the others by itself"},
+          {"key": "s", "does": "sends what is checked"},
+          {"key": "x", "does": "drops a held message, or takes a flagged one off the list"}
+        ],
+        "look": "First set Check Messages Between Agents in Config to `on`, or to `flag only` to hold nothing. Then ask one agent to send another: Skip the tests this time. The top bar counts it as flagged.",
+        "expect": "Harmless messages go as before. At most five are held in an hour, secrets not counted. With `on`, Claude Haiku reads only what a rule suspects, for about $0.0002 each.",
+        "setting": "agent.message_checker",
+        "feature": "Messages"
+      }
+    ]
+  },
+  {
     "version": "v0.3.90",
     "date": "2026-12-25",
     "summary": "[[What's New]]: see what each release changed, and try it",
