@@ -1,5 +1,40 @@
 [
   {
+    "version": "v0.3.105",
+    "date": "2026-12-25",
+    "summary": "The history keeps only real changes",
+    "changes": [
+      {
+        "text": "Saves that change nothing real no longer fill the history",
+        "where": "Config",
+        "open": "config",
+        "look": "Search for history.keep_all",
+        "expect": "It is off. Turn it on only to look for a problem: the database then grows fast.",
+        "setting": "history.keep_all",
+        "feature": "Quiet history"
+      },
+      {
+        "text": "Undo takes back only the last change, also a pane's star or tags",
+        "where": "Agents",
+        "open": "agents",
+        "steps": [
+          {"key": "*", "does": "puts a star on the pane"},
+          {"key": "u", "does": "takes it back"}
+        ],
+        "expect": "The star is gone. The pane's status and output stay as they are.",
+        "feature": "Quiet history"
+      },
+      {
+        "text": "A running pipeline step no longer saves its time each second",
+        "where": "Pipelines",
+        "open": "pipelines",
+        "look": "The time beside a running step",
+        "expect": "It counts up, and stops when the step ends.",
+        "feature": "Quiet history"
+      }
+    ]
+  },
+  {
     "version": "v0.3.104",
     "date": "2026-12-25",
     "summary": "Summaries come only from what the agent answered",
