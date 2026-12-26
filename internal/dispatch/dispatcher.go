@@ -46,6 +46,7 @@ type Dispatcher struct {
 	scheduler     *scheduler.Engine
 	signals       *signals.Extractor
 	git           *gittrack.Reconciler
+	graphs        *gittrack.Graphs
 	uiHook        UIEffectHandler
 	focusProvider func() any
 	owner         func() bool
@@ -85,6 +86,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 		pipeline: pipe,
 		signals:  signals.NewExtractor(st),
 		git:      gittrack.NewReconciler(st),
+		graphs:   gittrack.NewGraphs(st, nil),
 	}
 	if st != nil {
 		st.GuardWrites("view", d.checkView)

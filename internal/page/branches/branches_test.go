@@ -1,0 +1,253 @@
+package branches
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"testing"
+	"time"
+
+	"bright/internal/domain"
+)
+
+// repo makes a graph by hand: main with a long run, a branch that stands on another one, one that
+// was merged, and unsaved work. extra commits go on the branch at the end.
+func repo(t *testing.T, extra int) *domain.CommitGraph {
+	t.Helper()
+	start := time.Date(2026, 3, 1, 8, 0, 0, 0, time.UTC)
+	data := domain.GraphData{Main: "main", Tags: map[string]string{"v1": "m40"}}
+	add := func(hash string, parents ...string) {
+		at := start.Add(time.Duration(len(data.Commits)) * time.Hour)
+		data.Commits = append(data.Commits, domain.GraphCommit{Commit: domain.Commit{Hash: hash, Subject: "work " + hash, At: at}, Parents: parents})
+	}
+	add("m0")
+	last := "m0"
+	main := func(n int, more ...string) {
+		hash := fmt.Sprintf("m%d", n)
+		add(hash, append([]string{last}, more...)...)
+		last = hash
+	}
+	for i := 1; i <= 5; i++ {
+		main(i)
+	}
+	add("p1", "m5")
+	add("p2", "p1")
+	main(6, "p2")
+	for i := 7; i <= 80; i++ { // a run that is long enough to be folded
+		main(i)
+	}
+	add("a1", "m80")
+	add("a2", "a1")
+	add("b1", "a2")
+	for i := 81; i <= 90; i++ {
+		main(i)
+	}
+	for i := 3; i <= 40; i++ {
+		add(fmt.Sprintf("a%d", i), fmt.Sprintf("a%d", i-1))
+	}
+	add("b2", "b1")
+	tip := "a40"
+	for i := range extra {
+		next := fmt.Sprintf("x%d", i)
+		add(next, tip)
+		tip = next
+	}
+	branch := func(name, hash string) domain.GraphBranch {
+		i := slices.IndexFunc(data.Commits, func(c domain.GraphCommit) bool { return c.Commit.Hash == hash })
+		return domain.GraphBranch{Name: name, Hash: hash, At: data.Commits[i].Commit.At}
+	}
+	origin := branch("origin/main", "m90")
+	origin.Remote = true
+	data.Branches = []domain.GraphBranch{branch("feat/b", "b2"), branch("feat/a", tip), origin, branch("main", "m82"), branch("fix/p", "p2")}
+	data.Folders = []domain.GraphFolder{{Path: "/r", Branch: "feat/a", Head: tip, Unsaved: true}, {Path: "/r/main", Branch: "main", Head: "m82", Unsaved: true}}
+	g, err := domain.NewCommitGraph(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+func walker(t *testing.T, newestLeft bool, room int) *Walker {
+	w := NewWalker(repo(t, 0), Options{Folder: "/r", NewestLeft: newestLeft, Comparisons: domain.ParseComparisons("")})
+	w.Resize(room, 20)
+	return w
+}
+
+func hash(w *Walker) string { return w.graph.Commit(w.Cursor()).Hash }
+
+// bothWays runs a test with the oldest left, and mirrored.
+func bothWays(t *testing.T, test func(t *testing.T, newestLeft bool)) {
+	t.Run(domain.OldestLeft, func(t *testing.T) { test(t, false) })
+	t.Run(domain.NewestLeft, func(t *testing.T) { test(t, true) })
+}
+
+// The owner's rule: what you move is what moves on the screen. The picture stands still, and scrolls
+// only when the cursor would come too close to an edge.
+func TestMotionsFollowTheScreen(t *testing.T) {
+	bothWays(t, func(t *testing.T, newestLeft bool) {
+		w := walker(t, newestLeft, 90)
+		rng := rand.New(rand.NewPCG(1, 2))
+		pinned := false
+		for i := range 3000 {
+			stop, _ := w.Layout().Of(w.Cursor())
+			before, layout, was := w.x, w.Layout(), w.Cursor()
+			side, down := 0, 0
+			switch rng.IntN(7) {
+			case 0, 1:
+				side = 1 + rng.IntN(9)
+				w.Side(side)
+			case 2, 3:
+				side = -1 - rng.IntN(9)
+				w.Side(side)
+			case 4:
+				side = 1 - 2*rng.IntN(2)
+				w.Jump(side)
+			case 5:
+				down = 1 - 2*rng.IntN(2)
+				w.Down(down)
+			case 6:
+				side = 1 - 2*rng.IntN(2)
+				w.End(side)
+			}
+			if !pinned && i == 500 {
+				w.Pin()
+				pinned = true
+			}
+			now, ok := w.Layout().Of(w.Cursor())
+			if !ok || w.Layout() != layout {
+				t.Fatalf("move %d made another picture", i)
+			}
+			if w.Cursor() != was && side != 0 && sign(now.X-stop.X) != sign(side) {
+				t.Fatalf("move %d: side %d went from column %d to %d", i, side, stop.X, now.X)
+			}
+			if w.Cursor() == was && w.Note() == "" {
+				t.Fatalf("move %d did nothing and did not say so", i)
+			}
+			col := now.X - w.x
+			if col < 0 || col+now.W > w.room {
+				t.Fatalf("move %d: the cursor is out of sight, at column %d", i, col)
+			}
+			if old := now.X - before; w.x != before && old >= 11 && old+now.W <= w.room-11 {
+				t.Fatalf("move %d scrolled from %d to %d, but the cursor was in sight at %d", i, before, w.x, old)
+			}
+		}
+	})
+}
+
+func TestDownAndUpIsTheSameDot(t *testing.T) {
+	bothWays(t, func(t *testing.T, newestLeft bool) {
+		w := walker(t, newestLeft, 90)
+		w.GoTo(w.graph.Find("a12"))
+		w.Down(1)
+		if hash(w) == "a12" {
+			t.Fatal("down stayed where it was")
+		}
+		w.Down(-1)
+		if hash(w) != "a12" {
+			t.Errorf("down and up went from a12 to %s", hash(w))
+		}
+	})
+}
+
+// Opening a fold moves only what is newer. The cursor goes to the first commit in it.
+func TestAFoldOpensInPlace(t *testing.T) {
+	bothWays(t, func(t *testing.T, newestLeft bool) {
+		w := walker(t, newestLeft, 90)
+		w.End(w.later(-1))
+		fold := slices.IndexFunc(w.Layout().Line(0), Stop.Fold)
+		if fold < 0 {
+			t.Fatal("the long run of main is not folded")
+		}
+		at := w.Layout().Line(0)[fold]
+		w.GoTo(w.graph.Find("m1"))
+		w.cursor = at.Node
+		w.scroll()
+		if s := w.Selected(); s.Fold != at.Last-at.First+1 || len(s.Range.Commits) != s.Fold {
+			t.Fatalf("a fold of %d commits selects %d", at.Last-at.First+1, len(s.Range.Commits))
+		}
+		older := w.graph.Find("m3")
+		column := func(node int) int { s, _ := w.Layout().Of(node); return s.X - w.x }
+		before, apartBefore := column(older), column(w.Lines().Shown[0].Dots[at.First])-column(older)
+		stops := len(w.Layout().Line(0))
+		w.Fold()
+		if len(w.Layout().Line(0)) <= stops || w.Cursor() != w.Lines().Shown[0].Dots[at.First] {
+			t.Fatal("the fold did not open")
+		}
+		if got := column(w.Cursor()) - column(older); !newestLeft && got != apartBefore {
+			t.Errorf("what is older moved: %d columns between, before %d", got, apartBefore)
+		}
+		if col := column(older); w.x > 0 && col != before && column(w.Cursor()) > 11 && column(w.Cursor()) < w.room-11 {
+			t.Errorf("the older side went from column %d to %d", before, col)
+		}
+		w.Fold()
+		if len(w.Layout().Line(0)) != stops {
+			t.Error("the run did not fold again")
+		}
+	})
+}
+
+func TestFlipKeepsTheCursorAndTheRange(t *testing.T) {
+	w := walker(t, false, 90)
+	w.Choose(1)
+	x, cursor, chosen := w.x, w.Cursor(), w.Chosen()
+	was := w.Selected()
+	col := w.onScreen()
+	w.Flip()
+	if got := w.Selected(); w.Cursor() != cursor || w.Chosen() != chosen || !slices.Equal(got.Range.Commits, was.Range.Commits) {
+		t.Error("a flip changed the range")
+	}
+	if got := w.onScreen(); got != w.room-1-col {
+		t.Errorf("the cursor was at column %d and is at %d, not at its mirror", col, got)
+	}
+	w.Flip()
+	if w.x != x || w.Cursor() != cursor {
+		t.Errorf("flipped twice: scrolled %d, before %d", w.x, x)
+	}
+}
+
+func TestTheFiveComparisons(t *testing.T) {
+	w := walker(t, false, 90)
+	want := []struct {
+		pin     string
+		commits int
+		other   int
+	}{{"m80", 40, 0}, {"m82", 40, 2}, {"m82", 2, 40}, {"m90", 40, 10}, {"m90", 10, 40}}
+	for i, c := range want {
+		w.Choose(1)
+		r := w.Selected().Range
+		if w.Chosen() != i || w.graph.Commit(w.Pins()[0]).Hash != c.pin || hash(w) != "a40" || len(r.Commits) != c.commits || r.Other != c.other {
+			t.Errorf("comparison %d is %d: pin %s, cursor %s, %d commits, %d on the other side; want %+v", i, w.Chosen(), w.graph.Commit(w.Pins()[0]).Hash, hash(w), len(r.Commits), r.Other, c)
+		}
+		if slices.Contains(r.Commits, w.Pins()[0]) && !w.turned {
+			t.Error("the commit with the pin is in the range")
+		}
+	}
+	w.Turn()
+	if w.Chosen() != 3 {
+		t.Errorf("turned, origin/main has more is %d, want 3", w.Chosen())
+	}
+	w.Choose(1)
+	w.Choose(1)
+	w.Side(-1)
+	if w.Chosen() != none || len(w.Selected().Range.Commits) != 39 {
+		t.Error("the cursor moved, but the name of the comparison stayed")
+	}
+}
+
+// A newer graph comes while you look: the cursor, the pin and the picture stay.
+func TestNewCommitsKeepYourPlace(t *testing.T) {
+	bothWays(t, func(t *testing.T, newestLeft bool) {
+		w := walker(t, newestLeft, 90)
+		w.GoTo(w.graph.Find("a10"))
+		w.Pin()
+		w.Side(w.later(3))
+		cursor, col := hash(w), w.onScreen()
+		w.SetGraph(repo(t, 3))
+		if hash(w) != cursor || w.graph.Commit(w.Pins()[0]).Hash != "a10" || w.onScreen() != col {
+			t.Errorf("cursor %s at column %d with pin %s, before %s at %d", hash(w), w.onScreen(), w.graph.Commit(w.Pins()[0]).Hash, cursor, col)
+		}
+		if n := len(w.Selected().Range.Commits); n != 3 {
+			t.Errorf("the range has %d commits, want 3", n)
+		}
+	})
+}

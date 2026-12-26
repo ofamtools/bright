@@ -52,6 +52,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "coordination.check", "coordination.report", "coordination.done", "coordination.claim_release", "coordination.release_done", "coordination.free_release":
 		return d.dispatchCoordination(ctx, actionID, args)
 
+	case "commit.list", "commit.compare":
+		return d.dispatchCommit(ctx, actionID, args)
+
 	case "topic.list", "topic.create", "topic.rename", "topic.merge", "topic.move", "topic.link", "topic.unlink", "topic.change", "topic.turns", "topic.sort", "topic.sort_older", "topic.status":
 		return d.dispatchTopic(ctx, actionID, args)
 

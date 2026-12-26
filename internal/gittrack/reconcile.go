@@ -414,6 +414,13 @@ func (r *Reconciler) answer(ctx context.Context, q mergeQuestion) (mergeAnswer, 
 	return a, err
 }
 
+// branchesMoved notes on the repo that a branch or a worktree is not where it was, for example after
+// a fetch. No other record says so. Pages in other programs hear it as a change of the record.
+func (r *Reconciler) branchesMoved(ctx context.Context, repo domain.Ref) error {
+	_, err := r.store.SetProperty(store.Automatic(ctx), repo, "branchesMovedAt", time.Now().UTC().Format(time.RFC3339Nano))
+	return err
+}
+
 func (run *repoRun) stamp() string { return run.now.UTC().Format(time.RFC3339) }
 
 func (run *repoRun) write(ctx context.Context, ref domain.Ref, rec domain.Record, want map[string]any) (domain.Record, error) {

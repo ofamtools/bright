@@ -10,6 +10,7 @@ func groupedActions() []ActionSpec {
 		messageActions(),
 		checklistActions(),
 		coordinationActions(),
+		commitActions(),
 		changeActions(),
 		decisionActions(),
 		byPaneActions(),

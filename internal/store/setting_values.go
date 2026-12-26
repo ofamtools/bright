@@ -52,6 +52,7 @@ const settingValues = `{
   "ui.modal_height_pct":           {"min": 30, "max": 95, "unit": "%"},
   "ui.modal_width_pct":            {"min": 30, "max": 95, "unit": "%"},
   "ui.pane_safe_archive_sec":      {"unit": "seconds"},
+  "branches.lines":                {"min": 1, "max": 100, "unit": "lines"},
   "ui.scrolloff":                  {"unit": "rows"},
   "ui.sys_stats_error_pct":        {"unit": "%"},
   "system.keep_paths":            {"listOf": "folder"},
