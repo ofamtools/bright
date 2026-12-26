@@ -1,5 +1,47 @@
 [
   {
+    "version": "v0.3.108",
+    "date": "2026-12-26",
+    "summary": "Contextual actions (;) and Bindings work page ordered: this noun, then this page, then global",
+    "changes": [
+      {
+        "text": "Contextual actions (;) show [[This Noun]], then [[This Page]], then [[Global]] — with other pages' actions filtered out",
+        "where": "Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": ";",
+            "does": "opens contextual actions grouped as THIS NOUN, THIS PAGE, GLOBAL"
+          },
+          {
+            "key": "esc",
+            "does": "leaves filter input; press esc again to close"
+          }
+        ],
+        "expect": "Focused noun actions appear first (followed by nearest parent nouns), then actions for this page, then global actions. Turn off `ui.actions_show_global` to omit global actions or `ui.actions_group_by_scope` for plain catalog order.",
+        "setting": "ui.actions_group_by_scope",
+        "feature": "Contextual actions"
+      },
+      {
+        "text": "[[Bindings]] proto work page walks [[This Noun]] -> [[This Page]] -> [[Global]]",
+        "where": "Prototypes",
+        "open": "prototypes",
+        "steps": [
+          {
+            "key": "g 9",
+            "does": "opens Prototypes on the Work pages tab"
+          },
+          {
+            "key": "t",
+            "does": "tries any key and watches it resolve noun -> page -> global"
+          }
+        ],
+        "expect": "THIS NOUN appears first, then THIS PAGE, then GLOBAL, with the trace header reading noun → page → global.",
+        "feature": "Bindings"
+      }
+    ]
+  },
+  {
     "version": "v0.3.107",
     "date": "2026-12-26",
     "summary": "Answers of actions on a page, a System page, By pane with topics",
