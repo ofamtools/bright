@@ -185,6 +185,9 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 	} else {
 		a.sideHit(r, row.target)
 	}
+	if p.Kind == "builtin" && pageID(p.ID) == pageQuestions && !row.head {
+		defer a.runDecisionRow(r, on, pal) // over the finished row
+	}
 	end := r.X + r.W - 1
 	if row.head {
 		a.drawSideHead(r, row, folded, bg, pal)

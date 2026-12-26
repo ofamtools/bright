@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	// runTime is how long the colour runs along the border of a pane after its agent asked.
-	runTime = 3 * time.Second
+	// runTime is how long the colour runs after an agent asked: along the border of its pane,
+	// and over the row of Decisions. Both go by the time of the decision, so they move together.
+	runTime = 5 * time.Second
 	// runTurns is how often it goes around. A whole number: it ends where it stands still.
-	runTurns = 2
+	runTurns = 3
 	// runGap between two frames of it makes at most 15 in a second.
 	runGap = 66 * time.Millisecond
 	// lookTime after a key or click, the owner looks at what is on the screen. What comes in
@@ -30,20 +31,29 @@ type decisionNews struct {
 	count  int
 	first  domain.Record
 	panes  map[string]time.Time // which panes asked, and when they did last
+	last   time.Time            // when the newest open decision came, seen or not
 
 	page  pageID
 	came  time.Time // to that page
-	until time.Time // a border on the screen moves until then
+	row   bool      // the row of Decisions is in this frame
+	until time.Time // something on the screen moves until then
 	drawn time.Time
 }
 
 func (n *decisionNews) stale(epoch int64) bool { return !n.loaded || n.epoch != epoch }
 
 func (n *decisionNews) load(epoch int64) {
-	n.loaded, n.epoch, n.count, n.first, n.panes = true, epoch, 0, domain.Record{}, map[string]time.Time{}
+	n.loaded, n.epoch, n.count, n.first, n.last = true, epoch, 0, domain.Record{}, time.Time{}
+	n.panes = map[string]time.Time{}
 }
 
 func (n *decisionNews) add(rec domain.Record) {
+	if rec.CreatedAt.After(n.last) {
+		n.last = rec.CreatedAt
+	}
+	if !domain.IsNewDecision(rec) {
+		return
+	}
 	n.count++
 	if n.first.ID == "" || rec.CreatedAt.Before(n.first.CreatedAt) {
 		n.first = rec
@@ -63,8 +73,15 @@ func (n *decisionNews) askedAt(pane string) (time.Time, bool) {
 	return at, ok
 }
 
-// visit notes which page the owner is on.
+func (n *decisionNews) lastAt() time.Time { return n.last }
+
+func (n *decisionNews) showRow() { n.row = true }
+
+func (n *decisionNews) rowShown() bool { return n.row }
+
+// visit begins a frame, and notes which page the owner is on.
 func (n *decisionNews) visit(id pageID, now time.Time) {
+	n.row = false
 	if n.page != id {
 		n.page, n.came = id, now
 	}
@@ -72,10 +89,10 @@ func (n *decisionNews) visit(id pageID, now time.Time) {
 
 func (n *decisionNews) cameAt() time.Time { return n.came }
 
-// frame notes that a frame was drawn, and until when a border in it moves.
+// frame notes that a frame was drawn, and until when something in it moves.
 func (n *decisionNews) frame(until, now time.Time) { n.until, n.drawn = until, now }
 
-// due reports whether a moving border needs another frame. The last one is the still picture.
+// due reports whether what moves needs another frame. The last one is the still picture.
 func (n *decisionNews) due(now time.Time) bool {
 	return !n.until.IsZero() && now.Sub(n.drawn) >= runGap
 }
@@ -85,7 +102,7 @@ func (a *App) newDecisions() *decisionNews {
 		a.decisions.load(epoch)
 		for _, kind := range []string{"decision", "question"} {
 			for rec := range a.cachedRecords(kind) {
-				if domain.IsNewDecision(rec) {
+				if domain.NeedsAnswer(rec) {
 					a.decisions.add(rec)
 				}
 			}
@@ -111,12 +128,37 @@ func (a *App) decisionEdge(paneID string, now time.Time) render.Edge {
 	to, turn := newDecisionColor(pal), 0.0
 	from := to
 	if start, ok := domain.GradientStart(a.decisionBorder()); ok {
-		from = pal.SemanticColor(start)
-		if a.settingBool(domain.DecisionMovementSetting, true) {
-			turn = runAt(now.Sub(at))
-		}
+		from, turn = pal.SemanticColor(start), a.runAt(at, now)
 	}
 	return render.NewEdge(from, to, a.queueBg(paneID, pal), turn)
+}
+
+// runDecisionRow lets the colour run over the row or tab of Decisions after one came in. While
+// the keys are in the list, the row under them keeps its background and only the text changes.
+func (a *App) runDecisionRow(r render.Rect, keys bool, pal render.Palette) {
+	a.decisions.showRow()
+	turn := a.runAt(a.newDecisions().lastAt(), time.Now())
+	if turn == 0 {
+		return
+	}
+	start, ok := domain.GradientStart(a.decisionBorder())
+	if !ok {
+		start, _ = domain.GradientStart(domain.BorderGradient)
+	}
+	from, to := pal.SemanticColor(start), newDecisionColor(pal)
+	if keys {
+		a.screen.FillEdge(render.Rect{X: r.X + 1, Y: r.Y, W: r.W - 1, H: 1}, render.NewEdge(from, to, pal.FocusBg, turn))
+		return
+	}
+	a.screen.FillEdge(r, render.NewEdge(from, to, pal.Surface, turn), pal.Bg, pal.Text)
+}
+
+// runAt is zero when nothing moves for what was asked at that time.
+func (a *App) runAt(asked, now time.Time) float64 {
+	if !a.settingBool(domain.DecisionMovementSetting, true) {
+		return 0
+	}
+	return runAt(now.Sub(asked))
 }
 
 // runAt is how far the colour has gone, fast at first and then slower until it stands.
@@ -132,16 +174,19 @@ func runAt(age time.Duration) float64 {
 func (a *App) borderRuns(paneID string, now time.Time) time.Time {
 	at, asked := a.newDecisions().askedAt(paneID)
 	_, gradient := domain.GradientStart(a.decisionBorder())
-	if !asked || !gradient || runAt(now.Sub(at)) == 0 || !a.settingBool(domain.DecisionMovementSetting, true) {
+	if !asked || !gradient || a.runAt(at, now) == 0 {
 		return time.Time{}
 	}
 	return at.Add(runTime)
 }
 
 // settleDecisionNews runs after each frame, with what was on the screen in it: new decisions
-// that the owner looked at are not new any more, and a border that moves gets its next frame.
+// that the owner looked at are not new any more, and what moves gets its next frame.
 func (a *App) settleDecisionNews(now time.Time) {
 	var until time.Time
+	if last := a.newDecisions().lastAt(); a.decisions.rowShown() && a.runAt(last, now) != 0 {
+		until = last.Add(runTime)
+	}
 	if a.newDecisions().many() > 0 {
 		for _, rec := range a.recordsInSight() {
 			if end := a.borderRuns(rec.ID, now); end.After(until) {

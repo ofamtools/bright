@@ -126,7 +126,7 @@ func TestThePaneThatAsksHasAGradientBorder(t *testing.T) {
 	}
 }
 
-func TestTheBorderMovesForThreeSecondsOnly(t *testing.T) {
+func TestTheBorderMovesForFiveSecondsOnly(t *testing.T) {
 	u, _, _ := twoPanes(t)
 	rec, err := u.st.Get(t.Context(), domain.Ref{Kind: "decision", ID: "ask1"})
 	if err != nil {
@@ -135,7 +135,7 @@ func TestTheBorderMovesForThreeSecondsOnly(t *testing.T) {
 	n := u.a.newDecisions()
 	frames := func(from time.Duration) (count int) {
 		n.frame(rec.CreatedAt.Add(runTime), rec.CreatedAt.Add(from))
-		for at := from; at < 5*time.Second; at += 16 * time.Millisecond {
+		for at := from; at < 7*time.Second; at += 16 * time.Millisecond {
 			if now := rec.CreatedAt.Add(at); n.due(now) {
 				count++
 				u.a.settleDecisionNews(now)
@@ -143,17 +143,48 @@ func TestTheBorderMovesForThreeSecondsOnly(t *testing.T) {
 		}
 		return count
 	}
-	if got := frames(0); got < 30 || got > 46 {
-		t.Errorf("%d frames in 3 seconds", got)
+	if got := frames(0); got < 50 || got > 76 {
+		t.Errorf("%d frames in 5 seconds", got)
 	}
-	if got := frames(3 * time.Second); got > 1 {
+	if got := frames(runTime); got > 1 {
 		t.Errorf("%d frames after it", got)
 	}
-	u.a.settleDecisionNews(rec.CreatedAt.Add(time.Second))
 	u.press("g", "4")
 	u.screen()
+	n.visit(pageTasks, rec.CreatedAt) // a frame without the list
+	u.a.settleDecisionNews(rec.CreatedAt.Add(time.Second))
 	if n.due(rec.CreatedAt.Add(2 * time.Second)) {
 		t.Error("it draws for a pane that is not on the screen")
+	}
+}
+
+func TestTheRowRunsAfterANewDecisionAndEnds(t *testing.T) {
+	for _, place := range []string{domain.TabsAtSide, domain.TabsAtTop} {
+		u := newSideTabsUI(t, 180, 40)
+		u.set("setting", domain.TabsPlaceSetting, "value", place)
+		u.set("setting", domain.DecisionBorderSetting, "value", domain.BorderOff)
+		u.press("g", "4")
+		colors := func() int {
+			u.screen()
+			r, seen := findHitZone(t, u.a, "shell", "tab", string(pageQuestions), -1).Rect, map[vt.Color]bool{}
+			for i := range r.W {
+				seen[u.a.screen.CellAt(r.X+i, r.Y).BG] = true
+			}
+			return len(seen)
+		}
+		if got := colors(); got != 1 {
+			t.Errorf("%s: %d colours before", place, got)
+		}
+		for _, id := range []string{"ask1", "ask2"} {
+			u.ask(id, "")
+			if got := colors(); got < 5 || !u.a.decisions.due(time.Now().Add(runGap)) {
+				t.Errorf("%s: after %s the row has %d colours", place, id, got)
+			}
+			u.a.decisions.last = time.Now().Add(-runTime)
+			if got := colors(); got != 1 || u.a.decisions.due(time.Now().Add(time.Minute)) {
+				t.Errorf("%s: it does not end after %s: %d colours", place, id, got)
+			}
+		}
 	}
 }
 

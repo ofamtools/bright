@@ -29,12 +29,13 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <h2 id="where">Where you see it</h2>
 <div class="scroll"><table>
 <tr><th>Place</th><th>New</th><th>Seen</th></tr>
-<tr><td>Border of the pane</td><td>violet to pink; it runs for 3 seconds</td><td>as always</td></tr>
+<tr><td>Border of the pane</td><td>violet to pink; it runs for 5 seconds</td><td>as always</td></tr>
 <tr><td>Top row</td><td>◆ 2 new decisions (a click opens the oldest new one)</td><td>? 3Q</td></tr>
-<tr><td>List at the side</td><td>◆2 in pink</td><td>3 in amber</td></tr>
+<tr><td>List at the side</td><td>the same colours run over the row for 5 seconds, then ◆2 in pink</td><td>3 in amber</td></tr>
 <tr><td>Decisions</td><td>◆ before the title, "◆ 2 new · N next" above</td><td>?</td></tr>
 </table></div>
 <p>On Decisions the marks stay until you leave the page. <kbd>N</kbd> goes to the next new one.</p>
+<p>The row runs again for each decision that comes in, also when an older one is still new, and on whatever page you are. It is the same in the narrow list and for the tab at the top. With a plain border or none, the row still runs from violet to pink.</p>
 <h2 id="wins">Which border wins</h2>
 <ol class="flow">
 <li><b>Focus</b><span>The heavy line, the bar at the left and the filled title always stay.</span></li>
@@ -52,7 +53,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <h2 id="agents">Agents</h2>
 <p>A decision without <code>seenAt</code> is new. <code>page.tabs</code> gives the number of new ones on the row of Decisions.</p>
 <h2 id="cost">Cost</h2>
-<p>A frame is only drawn for the movement while such a border is on the screen, at most every 66 ms, and for 3 seconds. After that nothing is drawn for it.</p>
+<p>The border and the row go by one clock: the time of the decision. A frame is only drawn for them while one of them is on the screen, at most every 66 ms, and for 5 seconds. After that nothing is drawn for it.</p>
 <h2 id="code">Code</h2>
 <div class="scroll"><table>
 <tr><th>File</th><th>What</th></tr>

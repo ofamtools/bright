@@ -138,6 +138,9 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		}
 		if tabW := x - startX - 1; tabW > 0 {
 			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: startX, Y: 0, W: tabW, H: 1}, Scope: "shell", Kind: "tab", ID: tabTarget(tab), Index: i})
+			if tab.id == pageQuestions {
+				a.runDecisionRow(render.Rect{X: startX, W: tabW, H: 1}, false, pal)
+			}
 		}
 	}
 	if bar.pinsAt == len(bar.tabs) {

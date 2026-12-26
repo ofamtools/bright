@@ -16,8 +16,8 @@ func decisionNewsSettings() map[string]map[string]any {
 			"description": "The border of a pane whose agent asked something that you have not seen. gradient: from violet to pink. gradient_amber: from amber to pink. plain: all pink. off: the border stays as it is. It goes before the border colour of waiting messages, which keep their background and their count.",
 		},
 		domain.DecisionMovementSetting: {
-			"title": "New Decisions: Border Moves", "value": true, "valueType": "bool", "category": "ui",
-			"description": "When a decision comes in, the gradient runs around the pane for 3 seconds and then stands still. Off: it never moves.",
+			"title": "New Decisions: Colour Runs", "value": true, "valueType": "bool", "category": "ui",
+			"description": "When a decision comes in, the gradient runs for 5 seconds: around the pane that asked, and over Decisions in the list of pages, on whatever page you are. Off: nothing moves.",
 		},
 		domain.DecisionTopRowSetting: {
 			"title": "New Decisions: Top Row", "value": domain.TopRowWords, "valueType": "enum", "category": "ui",

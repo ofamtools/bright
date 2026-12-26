@@ -1,7 +1,9 @@
 package render
 
 import (
+	"cmp"
 	"math"
+	"slices"
 
 	"bright/internal/vt"
 )
@@ -53,6 +55,21 @@ func (s *Screen) DrawEdge(r Rect, e Edge) {
 	for i := 1; i < r.H-1; i++ {
 		paint(r.X+r.W-1, r.Y+i, w+2*float64(i))
 		paint(r.X, r.Y+i, around-2*float64(i))
+	}
+}
+
+// FillEdge runs the colours of e once over the row r, behind its text. Each letter gets the
+// one of the inks that is easiest to read there. Without inks the letters get the colours.
+func (s *Screen) FillEdge(r Rect, e Edge, inks ...vt.Color) {
+	for i := range r.W {
+		c, color := s.CellAt(r.X+i, r.Y), e.at(float64(i)/float64(r.W))
+		if len(inks) == 0 {
+			c.FG = color
+		} else {
+			c.BG = color
+			c.FG = slices.MaxFunc(inks, func(a, b vt.Color) int { return cmp.Compare(contrast(a, color), contrast(b, color)) })
+		}
+		s.SetCell(r.X+i, r.Y, c)
 	}
 }
 
