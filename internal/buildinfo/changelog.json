@@ -1,5 +1,47 @@
 [
   {
+    "version": "v0.3.95",
+    "date": "2026-12-25",
+    "summary": "Whole prompts and answers, straight from the agents",
+    "changes": [
+      {
+        "text": "Bright keeps the whole prompt and the whole answer. They come from the agent itself, not from the screen",
+        "where": "By pane, Feed and Tasks, for Claude Code, Codex, Antigravity and omp",
+        "open": "by_pane",
+        "steps": [
+          {"key": "enter", "does": "goes into the conversation of the chosen pane"},
+          {"key": "ctrl+d", "does": "scrolls a long answer"}
+        ],
+        "expect": "A new answer starts at its first line, also when it is long. Text that could only be read off the screen is marked as such on its turn.",
+        "setting": "signals.turn_text",
+        "feature": "Whole conversations"
+      },
+      {
+        "text": "Older conversations can be completed from what the agents saved. Stars, tags and links stay",
+        "where": "in a terminal",
+        "steps": [
+          {"key": "bright turns fill", "does": "only counts what would change"},
+          {"key": "bright turns fill --write", "does": "fills in cut texts and adds missing ones"}
+        ],
+        "expect": "A list with how many texts get better and how many are added.",
+        "feature": "Whole conversations"
+      },
+      {
+        "text": "All that an agent wrote on the way to an answer can be read too",
+        "where": "in a terminal",
+        "steps": [{"key": "bright turns texts ID", "does": "prints the texts before the final answer, and the answer"}],
+        "expect": "The texts in the order the agent wrote them.",
+        "feature": "Whole conversations"
+      },
+      {
+        "text": "A busy agent no longer saves its turn again and again, so the database grows more slowly",
+        "where": "everywhere",
+        "steps": [],
+        "expect": "Nothing to see. The history has far fewer entries for a working agent."
+      }
+    ]
+  },
+  {
     "version": "v0.3.94",
     "date": "2026-12-25",
     "summary": "Archiving a [[Lane]] archives its whole tree bottom-up, with single-`u` [[Undo]]",
