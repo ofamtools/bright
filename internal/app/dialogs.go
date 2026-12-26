@@ -27,7 +27,10 @@ func (d dialog) answer() func(any) { return d.onResult }
 
 // dialogStack is the open dialogs. ui.overlay says whether the last one shows: a stack left
 // behind by another overlay is dropped when the next dialog opens.
-type dialogStack struct{ open []dialog }
+type dialogStack struct {
+	open  []dialog
+	under overlayKind // what shows again after the last one: About, or nothing
+}
 
 func (s *dialogStack) top(shown overlayKind) (dialog, bool) {
 	if n := len(s.open); n > 0 && s.open[n-1].kind() == shown {
@@ -35,6 +38,11 @@ func (s *dialogStack) top(shown overlayKind) (dialog, bool) {
 	}
 	return dialog{}, false
 }
+
+// over says what stays below the dialogs that open next.
+func (s *dialogStack) over(under overlayKind) { s.under = under }
+
+func (h *pageHost) dialogsOver(under overlayKind) { h.dialogs.over(under) }
 
 func (s *dialogStack) reset(d dialog) {
 	s.open = []dialog{d}
@@ -61,7 +69,7 @@ func (s *dialogStack) popEntry() (dialog, overlayKind) {
 	if len(s.open) > 0 {
 		return popped, s.open[len(s.open)-1].kind()
 	}
-	return popped, overlayNone
+	return popped, s.under
 }
 
 func (s *dialogStack) answerOf(p page.Page) func(any) {
@@ -103,6 +111,11 @@ func (a *App) pushDialog(kind overlayKind, spec page.Spec, answer func(any)) {
 }
 
 func (a *App) showDialog(d dialog, nest bool) {
+	if a.ui.currentOverlay() == overlayAbout {
+		a.hosted.dialogsOver(overlayAbout)
+	} else if !a.dialogOpen() {
+		a.hosted.dialogsOver(overlayNone)
+	}
 	if nest {
 		a.hosted.pushDialog(d, a.ui.overlay)
 	} else {

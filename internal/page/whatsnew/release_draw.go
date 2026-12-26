@@ -98,7 +98,7 @@ func (v *releaseView) draw(c page.Canvas, s page.Snapshot, opened bool) {
 	}
 	lines := wrapRich(about, w)
 	for i, line := range lines[:min(2, len(lines))] {
-		c.Screen.DrawRichText(x, bottom+1+i, w, line, pal.TextDim, pal.Bg, pal)
+		drawRich(c, s, x, bottom+1+i, w, line, pal.TextDim, pal.Bg)
 	}
 	c.Screen.DrawTruncated(x, bottom+3, w, keys+leave, pal.Muted, pal.Bg, 0)
 }
@@ -147,7 +147,7 @@ func (v *releaseView) drawHead(c page.Canvas, s page.Snapshot, rows []releaseRow
 	}
 	at = c.Screen.DrawText(at, y, max(0, right-at), date, pal.Muted, pal.Bg, 0) + 2
 	if at < right-8 {
-		c.Screen.DrawRichText(at, y, right-at, summary, pal.Text, pal.Bg, pal)
+		drawRich(c, s, at, y, right-at, summary, pal.Text, pal.Bg)
 	}
 	line := ""
 	if h, ok := releasesOn(s); ok {

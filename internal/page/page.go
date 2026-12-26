@@ -82,6 +82,12 @@ type RunningWindow interface {
 	KeyFor(action string) string
 }
 
+// ReleaseChanges is an optional Snapshot capability: the change records, and those of releases
+// that are installed but have no records yet.
+type ReleaseChanges interface {
+	Changes(search string) []domain.Record
+}
+
 // PageWords is an optional Snapshot capability: a note of a release with the keys that open its
 // pages now.
 type PageWords interface {

@@ -105,6 +105,7 @@ func (a *App) whatsNewInWork() bool {
 }
 
 func (a *App) openWhatsNew() dispatch.Result {
+	a.leaveAbout()
 	return a.openWorkTab(pageWhatsNew)
 }
 
@@ -140,6 +141,9 @@ func (a *App) tryChange(id string) (dispatch.Result, error) {
 		return dispatch.Result{}, fmt.Errorf("%s is not in this window yet: it runs %s (%s updates it)", rec.StringProp("version"), buildinfo.Version, a.normalKeyOf("app.upgrade"))
 	}
 	target := strings.TrimSpace(rec.StringProp("open"))
+	if target != "" {
+		a.leaveAbout()
+	}
 	var err error
 	switch kind, rest, isRef := strings.Cut(target, ":"); {
 	case target == "":

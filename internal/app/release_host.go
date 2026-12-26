@@ -79,7 +79,7 @@ func (a *App) openRelease(version string) (dispatch.Result, error) {
 		if !strings.HasPrefix(version, "v") {
 			version = "v" + version
 		}
-		if !slices.ContainsFunc(a.findRecords("change", ""), func(r domain.Record) bool { return r.StringProp("version") == version }) {
+		if !slices.ContainsFunc(a.changeRecords(""), func(r domain.Record) bool { return r.StringProp("version") == version }) {
 			return dispatch.Result{}, fmt.Errorf("What's new has no release %s", version)
 		}
 	}

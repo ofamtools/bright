@@ -2210,7 +2210,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "app.about", Noun: "app", Verb: "about",
-			Title: "About bright", Description: "Display version, stale-install warning, daemon status, architecture summary, DB path, and installed agent CLIs.",
+			Title: "About bright", Description: "Show which version runs and which is installed, what an update brings, the What's new list, the daemon, the database and the installed agent CLIs.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g A", ShortLabel: "about",
 		},
 		{

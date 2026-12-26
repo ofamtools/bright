@@ -2817,18 +2817,18 @@ func defaultSettings() map[string]map[string]any {
 			"description": "Wrap ctrl+n/ctrl+p around top/bottom of lists, pickers, and panes",
 		},
 		"ui.about_changelog": {
-			"title":       "Show Changelog in About Modal",
+			"title":       "What's New in About",
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "ui",
-			"description": "Display a scrollable latest-first version changelog in the About modal.",
+			"description": "Show the What's new list in About, with what an update brings on top. Off: only the versions, in sections.",
 		},
 		"ui.changelog_rich_terms": {
 			"title":       "Style Key Terms in Changelog",
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "appearance",
-			"description": "Highlight key concepts (Cyan underline), setting IDs (Violet), and keybindings (Amber) distinctly in the About changelog.",
+			"description": "Highlight key concepts (Cyan underline), setting IDs (Violet), and keybindings (Amber) distinctly in What's new and About.",
 		},
 		"ui.feed_side_focus": {
 			"title":       "Feed Interactive Side Terminals",
