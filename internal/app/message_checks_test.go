@@ -38,7 +38,8 @@ func TestReviewShowsHeldAndFlaggedMessages(t *testing.T) {
 	r.keys("s")
 	r.asks(true) // a held message needs its own check mark
 	r.keys("space", "s")
-	r.asks(false)
+	r.asks(true) // until it is sent
+	r.keys("esc")
 	r.state(held, domain.MessageSent)
 	r.a.refreshCacheIfNeeded()
 	if s := r.screen(); strings.Contains(s, "flagged") {

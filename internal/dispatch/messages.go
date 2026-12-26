@@ -26,20 +26,33 @@ type PaneText struct {
 	ReplyToTurnID string
 	BatchID       string // questionnaire that it answers
 	Feed          bool   // make a turn in the Feed once it is sent
+	// QuestionPaneID is where a question was seen, if its answer goes to another pane.
+	QuestionPaneID string
 }
 
 // Sending is what became of a PaneText: it went out, or it is a message that waits.
 type Sending struct {
 	Sent    bool
 	Message domain.Record
-	asks    bool // the message needs the user's okay
+	asks    bool   // the message needs the user's okay
+	nobody  bool   // no agent is there to get an answer
+	pane    string // that got an answer
 }
+
+func (s Sending) in(paneID string) Sending { s.pane = paneID; return s }
+func (s Sending) gotBy() string            { return s.pane }
 
 // Note tells the sender what happens to a text that did not go out.
 func (s Sending) Note() string {
 	switch {
 	case s.Sent:
 		return ""
+	case s.nobody:
+		return "no agent is running that could get it"
+	case s.Message.ID == "":
+		return ""
+	case s.Message.StringProp("paneId") == "":
+		return "it is not certain which agent asked: the owner chooses with g n in Bright"
 	case s.Message.StringProp("state") == domain.MessageApproved:
 		return fmt.Sprintf("not sent yet: message %s goes by itself when the pane's input box is empty", s.Message.ID)
 	case s.held():
@@ -175,11 +188,14 @@ func (d *Dispatcher) queueText(ctx context.Context, t PaneText, state string) (d
 	}
 	for key, value := range map[string]string{
 		"fromPaneId": fromPane, "laneId": t.LaneID, "answerTo": t.AnswerTo,
-		"replyToTurnId": t.ReplyToTurnID, "batchId": t.BatchID,
+		"replyToTurnId": t.ReplyToTurnID, "batchId": t.BatchID, "questionPaneId": t.QuestionPaneID,
 	} {
 		if value != "" {
 			props[key] = value
 		}
+	}
+	if t.PaneID == "" {
+		props["note"] = domain.NoteNoPane
 	}
 	if state == domain.MessageApproved {
 		props["approvedAt"] = now
@@ -258,7 +274,14 @@ func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string,
 			}
 		}
 		recs, err := d.store.List(ctx, domain.Query{Kind: "message", Filters: filters, Limit: intArg(args, "limit")})
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%d message(s)", len(recs)), Data: recs}, err
+		msg := fmt.Sprintf("%d message(s)", len(recs))
+		for _, rec := range recs {
+			state := rec.StringProp("state")
+			if note := rec.StringProp("note"); note != "" && (state == domain.MessageApproved || state == domain.MessageWaiting) {
+				msg += fmt.Sprintf("\n%s: %s", rec.ID, note)
+			}
+		}
+		return Result{ActionID: actionID, Message: msg, Data: recs}, err
 
 	case "message.let_through":
 		if !d.byOwner(ctx) {
@@ -289,6 +312,11 @@ func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string,
 			return Result{}, errOwnerOnly
 		}
 		return d.approveMessage(ctx, rec, args)
+	case "message.move":
+		if !d.byOwner(ctx) {
+			return Result{}, errOwnerOnly
+		}
+		return d.moveMessage(ctx, rec, args)
 	case "message.wait":
 		return d.holdMessage(ctx, rec, actionID, domain.MessageWaiting, nil, "Waits: ")
 	case "message.drop":
@@ -311,6 +339,9 @@ func (d *Dispatcher) approveMessage(ctx context.Context, rec domain.Record, args
 	if read := strArg(args, "text"); read != "" && read != text {
 		return Result{}, errors.New("the message changed after you read it; read it again")
 	}
+	if err := d.canTake(ctx, rec.StringProp("paneId")); err != nil {
+		return Result{}, err
+	}
 	now := boolArg(args, "now", false)
 	// What the user okays is what is sent, so no control character may be left in it.
 	text = cleanText(text)
@@ -318,7 +349,7 @@ func (d *Dispatcher) approveMessage(ctx context.Context, rec domain.Record, args
 		return Result{}, err
 	}
 	rec, err := d.store.Patch(ctx, rec.Ref(), map[string]any{
-		"state": domain.MessageApproved, "text": text, "approvedAt": time.Now().UTC().Format(time.RFC3339), "note": "",
+		"state": domain.MessageApproved, "text": text, "approvedAt": time.Now().UTC().Format(time.RFC3339), "note": domain.NoteOkayed,
 	})
 	msg := "Goes when the input box is empty and the agent is done: "
 	if now {

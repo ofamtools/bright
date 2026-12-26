@@ -12,10 +12,7 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/keymap"
-	"bright/internal/mux"
 	"bright/internal/page"
-	"bright/internal/page/input"
-	"bright/internal/page/messages"
 	"bright/internal/render"
 	"bright/internal/store"
 	"bright/internal/vt"
@@ -205,6 +202,9 @@ func (a *App) needsOkay(rec domain.Record) bool {
 	if a.queue.found().isHeld(rec.ID) {
 		return true
 	}
+	if domain.TooLateForShell(rec, domain.ShellLimit(a.ui.settingValue(domain.ShellLimitSetting, "")), time.Now()) {
+		return true
+	}
 	if a.lettingThrough() {
 		return false
 	}
@@ -215,16 +215,13 @@ func (a *App) needsOkay(rec domain.Record) bool {
 	return domain.QueueMode(a.ui.settingValue(domain.MessageQueueSetting, ""), own) == domain.QueueAsk
 }
 
-// messagesWaiting counts only messages for panes that run.
+// messagesWaiting counts only messages that the user can do something about.
 func (a *App) messagesWaiting() int {
 	a.loadPaneMessages()
 	n := 0
 	for _, id := range a.queue.panes() {
-		if !a.paneRuns(id) {
-			continue
-		}
 		for _, rec := range a.queue.of(id) {
-			if isWaiting(rec) {
+			if isWaiting(rec) && a.canReview(rec) {
 				n++
 			}
 		}
@@ -339,76 +336,6 @@ func (a *App) settlePaneQueue() {
 	a.askAboutMessages(left, ask, back)
 }
 
-func (a *App) askAboutMessages(paneID string, recs []domain.Record, back string) {
-	a.queue.noteAsked(recs)
-	info, _ := a.mux.Get(paneID)
-	a.openDialog(overlayMessages, messages.Spec(messages.Options{
-		Pane: cmp.Or(a.paneTitleByID(paneID), "this pane"), Messages: recs, Accent: a.paneQueueAccent(a.ui.currentPalette()), Opened: time.Now(),
-		Unsent: info.Unsent, Unsure: info.Box != mux.BoxEmpty,
-		Held: a.queue.found().heldFor(), Flagged: a.queue.found().flaggedFor(),
-	}), func(answer any) { a.answerMessages(paneID, back, answer) })
-}
-
-func (a *App) answerMessages(paneID, back string, answer any) {
-	again := func() {
-		if recs := a.messagesToReview(paneID); len(recs) > 0 {
-			a.askAboutMessages(paneID, recs, back)
-			return
-		}
-		a.returnToTerminal(back)
-	}
-	switch answer := answer.(type) {
-	case messages.Send:
-		sent := 0
-		for _, rec := range answer.Messages {
-			if a.messageAction("message.approve", map[string]any{"id": rec.ID, "text": rec.StringProp("text"), "now": answer.Now}) {
-				sent++
-			}
-		}
-		a.returnToTerminal(back)
-		if sent == len(answer.Messages) {
-			a.setStatus(a.sendNote(paneID, sent, answer.Now), false)
-		}
-	case messages.Wait:
-		a.returnToTerminal(back)
-		if n := len(a.paneMessages(paneID)); n > 0 {
-			a.setStatus(fmt.Sprintf("%s for %s · g n to look again", countMessages(n, "waits", "wait"), a.paneTitleByID(paneID)), false)
-		}
-	case messages.Drop:
-		if answer.Message.StringProp("state") == domain.MessageSent {
-			a.forgetFlag(answer.Message.ID)
-			return
-		}
-		a.messageAction("message.drop", map[string]any{"id": answer.Message.ID})
-	case messages.Edit:
-		text := answer.Message.StringProp("text")
-		a.openInput(input.Prompt{Title: "Edit message", Hint: "Enter save · shift+enter / alt+enter newline · Esc cancel", Text: text, ExpandMode: input.ExpandAlways}, false, func(edited string) {
-			if edited != text {
-				a.messageAction("message.edit", map[string]any{"id": answer.Message.ID, "text": edited})
-			}
-			again()
-		}, again)
-	}
-}
-
-func (a *App) returnToTerminal(paneID string) {
-	if paneID != "" && a.paneRuns(paneID) {
-		a.attachLivePane(paneID)
-	}
-}
-
-func (a *App) sendNote(paneID string, n int, now bool) string {
-	info, _ := a.mux.Get(paneID)
-	what, to := countMessages(n, "goes", "go"), cmp.Or(a.paneTitleByID(paneID), "the pane")
-	switch {
-	case now:
-		return what + " to " + to + " now"
-	case info.Box != mux.BoxEmpty:
-		return what + " to " + to + " when your text there is sent or cleared"
-	}
-	return what + " to " + to + " when it is free"
-}
-
 func countMessages(n int, one, many string) string {
 	if n == 1 {
 		return "1 message " + one
@@ -434,13 +361,13 @@ func (a *App) reviewMessages(paneID string) (dispatch.Result, bool, error) {
 	if len(a.messagesToReview(paneID)) == 0 {
 		paneID = a.queue.found().nextPane()
 		for _, id := range a.queue.panes() {
-			if a.paneRuns(id) {
+			if slices.ContainsFunc(a.queue.of(id), a.canReview) {
 				paneID = id
 				break
 			}
 		}
 	}
-	if paneID == "" {
+	if len(a.messagesToReview(paneID)) == 0 {
 		return dispatch.Result{Message: "No messages are waiting"}, true, nil
 	}
 	a.askAboutMessages(paneID, a.messagesToReview(paneID), "")
@@ -463,7 +390,7 @@ func (a *App) lettingThrough() bool {
 
 // tickPaneQueue reports whether the screen has to be drawn again.
 func (a *App) tickPaneQueue(now time.Time) bool {
-	redraw := a.queue.expired(now)
+	redraw := a.settleMessageWindow() || a.queue.expired(now)
 	if desk, ok := a.mux.(interface{ Attend(string) error }); ok && a.queue.attendDue(now) {
 		id, _ := a.paneHere()
 		go func() { _ = desk.Attend(id) }() // an older daemon does not know this

@@ -21,7 +21,7 @@ func messageActions() []ActionSpec {
 		{
 			ID: "message.list", Noun: "message", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List messages", ShortLabel: "messages",
-			Description: "List the messages to panes with their state: waiting, approved, sent or dropped.",
+			Description: "List the messages to panes with their state: waiting, approved, sent or dropped. The note says what a message waits for.",
 			Params: []ParamSpec{
 				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Only messages to this pane"},
 				{Name: "state", Type: "string", Enum: []string{"waiting", "approved", "sent", "dropped"}},
@@ -55,6 +55,12 @@ func messageActions() []ActionSpec {
 			Title: "Edit message", ShortLabel: "edit text",
 			Description: "Change the text of a message that is not sent yet.",
 			Params:      []ParamSpec{id, {Name: "text", Type: "string", Required: true}},
+		},
+		{
+			ID: "message.move", Noun: "message", Verb: "move", Tier: "atomic", Mode: "minor.message",
+			Title: "Send message to another pane", ShortLabel: "other pane", When: focused,
+			Description: "Change which pane gets a message, and give the okay for it. Only the user can do this, in Bright itself.",
+			Params:      []ParamSpec{id, {Name: "paneId", Type: "ref", TargetKind: "pane", Required: true, Description: "The pane that gets it"}},
 		},
 		{
 			ID: "message.let_through", Noun: "message", Verb: "let_through", Tier: "high", Mode: "normal", DefaultKey: "g z",

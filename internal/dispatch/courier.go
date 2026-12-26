@@ -84,6 +84,7 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 	}
 	c.loadDrafts(ctx)
 	c.check.forget(open)
+	limit := c.d.shellLimit(ctx)
 	held, needed := map[string]bool{}, map[string]bool{}
 	defer func() { c.putDraftsBack(ctx, needed, now) }()
 	for _, rec := range open {
@@ -100,12 +101,21 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 		info, here := c.desk.Get(paneID)
 		if !here || !info.Alive {
 			if approved && c.ended(ctx, paneID, here) {
-				c.hold(ctx, rec, "The pane has ended")
+				c.hold(ctx, rec, domain.NotePaneEnded)
 			}
 			continue
 		}
 		if approved && (!has || okay.Text != rec.StringProp("text")) {
 			c.hold(ctx, rec, "Changed after the okay")
+			continue
+		}
+		rec = c.noteShell(ctx, rec, info)
+		if !okay.Force && domain.TooLateForShell(rec, limit, now) {
+			if approved {
+				c.hold(ctx, rec, domain.NoteTooLate)
+			} else {
+				c.explain(ctx, rec, domain.NoteTooLate)
+			}
 			continue
 		}
 		if !approved {
@@ -130,7 +140,7 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 				continue
 			}
 			if may {
-				why = c.blocked(ctx, paneID)
+				why = c.blocked(ctx, info, false)
 			}
 			if why != "" {
 				held[paneID] = true
@@ -156,29 +166,59 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 		if okay.Urgent {
 			lane += " urgent"
 		}
-		if held[lane] {
-			continue
+		why := ""
+		switch {
+		case okay.Force: // the user looked, so nothing holds it up
+		case held[lane]:
+			why = "An earlier message goes first"
+		default:
+			why = c.blocked(ctx, info, okay.Urgent)
 		}
-		if !okay.Urgent && !c.desk.Ready(paneID) || !okay.Force && !c.desk.BoxEmpty(paneID) && !(c.desk.Ready(paneID) && c.makeRoom(ctx, paneID)) || !c.send(ctx, rec, okay) {
+		if why == "" && !c.send(ctx, rec, okay) {
+			why = "Bright could not type it in yet and tries again"
+		}
+		if why != "" {
 			held[lane] = true
+			c.explain(ctx, rec, why)
 		}
 	}
 }
 
-// blocked says why a pane cannot take a message now, or "" if it can.
-func (c *Courier) blocked(ctx context.Context, paneID string) string {
+// blocked says why a pane cannot take a message now, or "" if it can. An urgent text waits only
+// for an empty box.
+func (c *Courier) blocked(ctx context.Context, pane mux.PaneInfo, urgent bool) string {
+	ready := c.desk.Ready(pane.ID)
 	switch {
-	case c.desk.Asking(paneID):
+	case !urgent && c.desk.Asking(pane.ID):
 		return "That agent is asking the owner something"
-	case !c.desk.Ready(paneID):
+	case !urgent && !ready:
 		return "That agent is at work"
-	case !c.desk.BoxEmpty(paneID) && !c.makeRoom(ctx, paneID):
+	case c.desk.BoxEmpty(pane.ID) || ready && c.makeRoom(ctx, pane.ID):
+		return ""
+	case pane.Box != mux.BoxUnsure:
 		return "Unsent text is in that input box"
+	case pane.Shell == mux.ShellPrompt:
+		return "Bright cannot tell if the line of that shell is empty"
 	}
-	return ""
+	return "Bright cannot tell if that input box is empty"
 }
 
-// explain tells the sender what a message waits for.
+// noteShell remembers that a message was for a plain shell, also after a program starts there.
+func (c *Courier) noteShell(ctx context.Context, rec domain.Record, pane mux.PaneInfo) domain.Record {
+	if pane.Shell != mux.ShellPrompt || rec.BoolProp("toShell") {
+		return rec
+	}
+	if noted, err := c.store.Patch(ctx, rec.Ref(), map[string]any{"toShell": true}); err == nil {
+		return noted
+	}
+	return rec
+}
+
+func (d *Dispatcher) shellLimit(ctx context.Context) time.Duration {
+	return domain.ShellLimit(d.settingText(ctx, domain.ShellLimitSetting))
+}
+
+// explain tells the sender and the user what a message waits for.
 func (c *Courier) explain(ctx context.Context, rec domain.Record, why string) {
 	if rec.StringProp("note") != why {
 		_, _ = c.store.Patch(ctx, rec.Ref(), map[string]any{"note": why})

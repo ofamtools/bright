@@ -149,7 +149,7 @@ Parts 1 to 4 below are built. This is where they differ from the plan above, or 
 - Only a key or click of yours in the app can give the okay. The command line, MCP, the web page, schedules, rules, pipelines and keys sent with `app.send` cannot. So answers given on the web page need your okay in the app.
 - The okay is for the exact text you read. If the text changes later, the message waits again. A message goes out at most once, also after an undo or a crash.
 - "Drop" keeps the record, and `message.wait` brings the message back.
-- `n` means "the box is empty, send now". It skips both waits.
+- `n` means "type it in now anyway". It skips both waits.
 - Sending is off for half a second after the question opens, so a key you were typing cannot send.
 - In the mode "ask", the question comes when you detach, or when the focus leaves a pane it was on for at least 1.5 seconds. It comes once per visit, and again if a new message arrived.
 - `g n` opens the waiting messages, and `g z` lets messages through until you are back: the first key after five minutes without one, or after a start of the app.
@@ -182,6 +182,32 @@ There is no question when you leave a pane, and no corner notice. The mark stays
 "Known exactly" means that the keys and the screen tell the same text, and the caret is at its end. Pasted text that the tool shows as one sign, a recalled prompt, or an escape in the text make it not exact. A shell pane never qualifies. `pane.set_draft_aside` turns it off.
 
 Tried with the real Claude Code 2.1.358 and Codex 0.179 on a local stand-in for their model: each had a half-typed prompt, got two messages one by one, and had the prompt back in its box afterwards. Antigravity draws the same box as Claude Code, but was not tried.
+
+## A message that you okayed arrives, or says why not
+
+An answer once went to a plain shell. The question had been read off its screen, where it only showed the conversation of an agent. Every okay closed the window, and nothing happened. This changed:
+
+- **It says what it waits for.** An okayed message has the reason in its `note`: in the window, in the border of the pane, and in `message.list`.
+- **The window stays open** until the message is really sent. Then it closes by itself. It also says what runs in the pane.
+- **Another pane:** `t` lists the panes with an agent, the likely one first. Choosing one is the okay (`message.move`, only for you). `n` types the text in at once, `w` closes and it keeps waiting.
+- **The whole text:** `enter`, and then the usual movement keys scroll.
+
+### Who gets an answer
+
+Only if the pane of the question is a shell or has ended, Bright looks for the agent that asked. The first line that finds exactly one agent counts:
+
+1. The same question from another pane. If several have it, the parent pane if it is one of them
+2. The parent pane
+3. The agent of the task
+
+A line that finds several agents is not certain. Then you choose, and the answer waits as a message without a pane. A question that an agent sent from a program in a shell goes back to that shell. An answer for another pane starts with the question.
+
+### A plain shell
+
+Bright asks the system which program has the pane's keyboard. If it is the shell itself:
+
+- Nothing on its screen counts as a question. Before, a list like "❯ 1. Yes" in the output blocked every message. It also made Bright miss the up arrow, so an answer could be added to a recalled command.
+- A message that waited for an hour needs your okay again, also if something else runs there by then. The setting is `pane.shell_message_minutes`, and 0 turns it off. A shell where a program ran all the time is not meant.
 
 ### Handing a message over without typing
 

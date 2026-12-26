@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -42,7 +43,36 @@ const (
 	CheckerModelSetting   = "agent.message_checker_model"
 	SetDraftAsideSetting  = "pane.set_draft_aside"
 	PaneQueueThemeSetting = "ui.pane_queue_theme"
+	ShellLimitSetting     = "pane.shell_message_minutes"
 )
+
+// Notes that the app also reads.
+const (
+	NoteOkayed    = "It goes as soon as that pane is free"
+	NotePaneEnded = "The pane has ended"
+	NoteNoPane    = "Choose which agent gets it"
+	NoteTooLate   = "It waited too long for a plain shell, so it needs your okay again"
+)
+
+// ShellLimit reads the setting. 0 means no limit.
+func ShellLimit(value string) time.Duration {
+	n, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil {
+		n = 60
+	}
+	return time.Duration(max(0, n)) * time.Minute
+}
+
+// TooLateForShell is true for a message that waited longer than limit for a plain shell. What
+// runs there later may be something else, so it must not get an old text by surprise.
+func TooLateForShell(msg Record, limit time.Duration, now time.Time) bool {
+	since := msg.StringProp("approvedAt")
+	if msg.StringProp("state") != MessageApproved {
+		since = msg.StringProp("arrivedAt")
+	}
+	at, err := time.Parse(time.RFC3339, since)
+	return err == nil && limit > 0 && msg.BoolProp("toShell") && now.Sub(at) > limit
+}
 
 // QueueMode is the mode for a pane: its own one, else the setting's. An unknown value must
 // not stop agents that work alone.

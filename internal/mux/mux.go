@@ -48,25 +48,26 @@ type PaneHistory struct {
 
 // PaneInfo is an immutable snapshot of a live multiplexed pane's metadata.
 type PaneInfo struct {
-	ID         string    `json:"id"`
-	Title      string    `json:"title"`
-	Harness    string    `json:"harness"`
-	Model      string    `json:"model"`
-	Command    string    `json:"command"`
-	Cwd        string    `json:"cwd"`
-	TaskID     string    `json:"taskId"`
-	LaneID     string    `json:"laneId,omitempty"`
-	ProjectID  string    `json:"projectId,omitempty"`
-	Status     string    `json:"runStatus"` // running, idle, needs_input, exited
-	Alive      bool      `json:"alive"`
-	ExitCode   int       `json:"exitCode"`
-	Cols       int       `json:"cols"`
-	Rows       int       `json:"rows"`
-	StartedAt  time.Time `json:"startedAt"`
-	LastOutput time.Time `json:"lastOutput"`
-	Epoch      uint64    `json:"epoch"`
-	Box        BoxState  `json:"box,omitempty"`
-	Unsent     string    `json:"unsent,omitempty"` // the start of the user's unsent text
+	ID         string     `json:"id"`
+	Title      string     `json:"title"`
+	Harness    string     `json:"harness"`
+	Model      string     `json:"model"`
+	Command    string     `json:"command"`
+	Cwd        string     `json:"cwd"`
+	TaskID     string     `json:"taskId"`
+	LaneID     string     `json:"laneId,omitempty"`
+	ProjectID  string     `json:"projectId,omitempty"`
+	Status     string     `json:"runStatus"` // running, idle, needs_input, exited
+	Alive      bool       `json:"alive"`
+	ExitCode   int        `json:"exitCode"`
+	Cols       int        `json:"cols"`
+	Rows       int        `json:"rows"`
+	StartedAt  time.Time  `json:"startedAt"`
+	LastOutput time.Time  `json:"lastOutput"`
+	Epoch      uint64     `json:"epoch"`
+	Box        BoxState   `json:"box,omitempty"`
+	Unsent     string     `json:"unsent,omitempty"` // the start of the user's unsent text
+	Shell      ShellState `json:"shell,omitempty"`
 }
 
 type paneSession struct {
@@ -835,6 +836,7 @@ func (s *paneSession) info() PaneInfo {
 	return PaneInfo{
 		Box:        box,
 		Unsent:     unsent,
+		Shell:      s.shellState(),
 		ID:         id,
 		Title:      title,
 		Harness:    harness,

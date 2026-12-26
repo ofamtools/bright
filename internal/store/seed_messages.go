@@ -37,6 +37,8 @@ func messageNoun() domain.NounSchema {
 			{Name: "note", Type: domain.PropString},
 			{Name: "feed", Label: "Goes Into Feed", Type: domain.PropBool, Default: true},
 			{Name: "batchId", Label: "Questionnaire", Type: domain.PropString},
+			{Name: "questionPaneId", Label: "Question Seen In", Type: domain.PropRef, TargetKind: "pane"},
+			{Name: "toShell", Label: "For a Plain Shell", Type: domain.PropBool},
 		},
 	}
 }
@@ -87,6 +89,10 @@ func messageSettings() map[string]map[string]any {
 			"title": "Set Your Draft Aside While You Are Away", "value": true, "valueType": "bool", "category": "agents",
 			"description": "After ten minutes without you, a half-typed prompt no longer stops the messages for that agent. Bright saves your text, sends the messages, and puts your text back. Only if it knows the text exactly. Off: the messages wait for you.",
 		},
+		domain.ShellLimitSetting: {
+			"title": "Ask Again for a Plain Shell After (minutes)", "value": 60, "valueType": "int", "category": "agents",
+			"description": "A message that waited this long for a pane where only a shell runs needs your okay again, so that an old text is not typed in when something else runs there. 0: never ask again.",
+		},
 		domain.CheckerSetting: {
 			"title": "Check Messages Between Agents", "value": domain.CheckerOff, "valueType": "enum", "category": "agents",
 			"options":     []string{domain.CheckerOff, domain.CheckerFlag, domain.CheckerOn},
@@ -103,9 +109,22 @@ func messageSettings() map[string]map[string]any {
 	}
 }
 
-// seedPaneQueueProp adds the pane's own properties, also to the noun of an older database.
+// seedPaneQueueProp adds the properties for messages, also to the nouns of an older database.
 func seedPaneQueueProp(ctx context.Context, s *Store) error {
-	rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: "pane"})
+	if err := addProperties(ctx, s, "message", []map[string]any{
+		{"name": "questionPaneId", "label": "Question Seen In", "type": string(domain.PropRef), "targetKind": "pane"},
+		{"name": "toShell", "label": "For a Plain Shell", "type": string(domain.PropBool)},
+	}); err != nil {
+		return err
+	}
+	return addProperties(ctx, s, "pane", []map[string]any{
+		{"name": "messageQueue", "type": string(domain.PropEnum), "options": []string{domain.QueueAsk, domain.QueueAway, domain.QueueOff}},
+		{"name": domain.SavedDraft, "type": string(domain.PropText)},
+	})
+}
+
+func addProperties(ctx context.Context, s *Store, noun string, specs []map[string]any) error {
+	rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: noun})
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
@@ -117,10 +136,7 @@ func seedPaneQueueProp(ctx context.Context, s *Store) error {
 		return nil
 	}
 	have := len(props)
-	for _, spec := range []map[string]any{
-		{"name": "messageQueue", "type": string(domain.PropEnum), "options": []string{domain.QueueAsk, domain.QueueAway, domain.QueueOff}},
-		{"name": domain.SavedDraft, "type": string(domain.PropText)},
-	} {
+	for _, spec := range specs {
 		if _, has := rec.NounSchema().PropertySpec(spec["name"].(string)); !has {
 			props = append(props, spec)
 		}

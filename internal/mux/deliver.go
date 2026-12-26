@@ -30,7 +30,7 @@ func (s *paneSession) typeKeys(data []byte) error {
 
 func (s *paneSession) typeKeysLocked(data []byte) error {
 	s.endRepaint() // what follows answers the input
-	s.input.feed(data, time.Now(), scene{shell: s.isShell(), dialog: s.questionShown})
+	s.input.feed(data, time.Now(), scene{shell: s.isShell(), dialog: s.dialogShown})
 	return s.write(data)
 }
 
@@ -165,15 +165,18 @@ var pickRow = regexp.MustCompile(`^[\s│|]*[❯›>●]\s*\d+[.)]\s`)
 // the input box is there, nothing is asked: "Do you want to go on?" is only the end of an
 // answer then, and must not stop messages for a whole night.
 func (s *paneSession) asking() bool {
-	if s.questionShown() {
+	if s.dialogShown() {
 		return true
 	}
-	if s.info().Status != "needs_input" {
+	if s.info().Status != "needs_input" || s.atPrompt() {
 		return false
 	}
 	_, found := s.shownBox()
 	return !found
 }
+
+// dialogShown is a question of a program that takes the user's keys.
+func (s *paneSession) dialogShown() bool { return s.questionShown() && !s.atPrompt() }
 
 func (s *paneSession) questionShown() bool {
 	if _, found := s.shownBox(); found {

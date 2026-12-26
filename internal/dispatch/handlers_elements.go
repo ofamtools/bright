@@ -376,12 +376,9 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{}, true, err
 		}
 		d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), ans)
-		// If the question came from a live agent pane, forward the answer right into its PTY!
-		if pid := rec.StringProp("paneId"); pid != "" && d.mux != nil {
-			if pInfo, ok := d.mux.Get(pid); ok && pInfo.Alive {
-				if sending, err := d.SendToPane(ctx, PaneText{PaneID: pid, Text: ans, TaskID: rec.StringProp("taskId")}); err == nil && !sending.Sent {
-					return Result{ActionID: actionID, Message: "Answer saved, " + sending.Note(), Data: rec, Warnings: []string{sending.Note()}}, true, nil
-				}
+		if rec.StringProp("paneId") != "" && d.mux != nil {
+			if sending, err := d.answerQuestion(ctx, rec, PaneText{Text: ans, TaskID: rec.StringProp("taskId")}); err == nil && sending.Note() != "" {
+				return Result{ActionID: actionID, Message: "Answer saved, " + sending.Note(), Data: rec, Warnings: []string{sending.Note()}, Meta: noPane(sending)}, true, nil
 			}
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Answered %s", rec.ID), Data: rec}, true, nil
@@ -447,6 +444,8 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), p.answer)
 			updated = append(updated, rec)
 			if pid := rec.StringProp("paneId"); pid != "" {
+				asker, _ := d.askerOf(ctx, rec)
+				pid += " " + asker // one shell can show the questions of two agents
 				if _, seen := byPane[pid]; !seen {
 					paneOrder = append(paneOrder, pid)
 				}
@@ -455,12 +454,9 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		}
 		forwarded := 0
 		var held []string
+		var waiting []Sending
 		if d.mux != nil {
 			for _, pid := range paneOrder {
-				pInfo, ok := d.mux.Get(pid)
-				if !ok || !pInfo.Alive {
-					continue
-				}
 				qs := byPane[pid]
 				var msg string
 				if len(qs) == 1 {
@@ -475,10 +471,11 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 					}
 					msg = b.String()
 				}
-				if sending, err := d.SendToPane(ctx, PaneText{PaneID: pid, Text: msg}); err == nil && sending.Sent {
+				if sending, err := d.answerQuestion(ctx, qs[0], PaneText{Text: msg}); err == nil && sending.Sent {
 					forwarded++
-				} else if err == nil {
+				} else if err == nil && sending.Note() != "" {
 					held = append(held, sending.Note())
+					waiting = append(waiting, sending)
 				}
 			}
 		}
@@ -487,9 +484,9 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			msg += fmt.Sprintf(" · sent to %d live pane(s)", forwarded)
 		}
 		if len(held) > 0 {
-			msg += fmt.Sprintf(" · %d pane(s) get the answer later", len(held))
+			msg += " · " + strings.Join(held, " · ")
 		}
-		return Result{ActionID: actionID, Message: msg, Data: updated, Warnings: held}, true, nil
+		return Result{ActionID: actionID, Message: msg, Data: updated, Warnings: held, Meta: noPane(waiting...)}, true, nil
 
 	case "question.dismiss":
 		rec, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "question", ID: strArg(args, "id")}, "status", "dismissed")

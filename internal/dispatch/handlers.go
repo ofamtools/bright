@@ -33,7 +33,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "dot.list", "dot.next", "dot.prev", "dot.open", "dot.clear", "dot.cycle_style":
 		return d.dispatchDotAction(ctx, actionID, args)
 
-	case "message.send", "message.list", "message.approve", "message.wait", "message.drop", "message.edit", "message.let_through":
+	case "message.send", "message.list", "message.approve", "message.wait", "message.drop", "message.edit", "message.move", "message.let_through":
 		return d.dispatchMessageAction(ctx, actionID, args)
 
 	case "usage.refresh", "usage.summary", "integration.check":

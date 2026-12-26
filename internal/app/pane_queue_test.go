@@ -154,9 +154,13 @@ func TestLeavingAPaneAsksAboutItsMessages(t *testing.T) {
 	r.asks(true)
 	r.ready()
 	r.keys("s")
-	r.asks(false)
-	time.Sleep(600 * time.Millisecond)
+	time.Sleep(3 * time.Second) // its output makes the pane look busy at first
 	r.state(id, domain.MessageApproved)
+	r.a.tickPaneQueue(time.Now())
+	r.asks(true) // it is not sent, so the window stays and says why
+	if got := r.screen(); !strings.Contains(got, "Not sent yet. It has your okay for Worker. Unsent text is in that") {
+		t.Fatalf("no reason:\n%s", got)
+	}
 	if text, _ := r.panes.SnapshotText("worker"); strings.Contains(text, "Ready") {
 		t.Fatalf("mixed with the unsent text:\n%s", text)
 	}
@@ -164,6 +168,9 @@ func TestLeavingAPaneAsksAboutItsMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.state(id, domain.MessageSent)
+	r.a.refreshCacheIfNeeded()
+	r.a.tickPaneQueue(time.Now())
+	r.asks(false)
 }
 
 func TestMovingToAnotherTerminalAsksAndReturnsThere(t *testing.T) {
@@ -192,7 +199,10 @@ func TestInjectedKeysCannotGiveTheOkay(t *testing.T) {
 	}
 	r.ready()
 	r.a.handleRemoteKey(keymap.Key{Name: "s", Rune: 's'})
-	r.asks(false)
+	r.asks(true)
+	if got := r.screen(); !strings.Contains(got, "Not sent: only the owner") {
+		t.Fatalf("no reason:\n%s", got)
+	}
 	r.state(id, domain.MessageWaiting)
 }
 

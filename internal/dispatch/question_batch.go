@@ -251,61 +251,64 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 	deliveredAt := ""
 	turnID := ""
 	later := ""
+	var meta map[string]any
 	var warnings []string
 
 	if deliver && paneID != "" && d.mux != nil {
-		if pInfo, ok := d.mux.Get(paneID); ok && pInfo.Alive {
-			sending, err := d.SendToPane(ctx, PaneText{
-				PaneID: paneID, Text: markdown, Title: "Questionnaire Answered: " + batchTitle,
-				TaskID: taskID, LaneID: laneID, BatchID: batchID, Feed: true,
-			})
-			switch {
-			case err != nil:
-				warnings = append(warnings, fmt.Sprintf("failed to deliver batch answers to pane %s: %v", paneID, err))
-			case !sending.Sent:
-				later = " · " + sending.Note()
-				warnings = append(warnings, sending.Note())
-			default:
-				delivered = true
-				deliveredAt = time.Now().UTC().Format(time.RFC3339)
-				for _, qid := range answeredIDs {
-					_, _ = d.store.Patch(ctx, domain.Ref{Kind: "question", ID: qid}, map[string]any{
-						"deliveredAt": deliveredAt,
-					})
-				}
-				turnProps := map[string]any{
-					"title":       fmt.Sprintf("Questionnaire Answered: %s", batchTitle),
-					"role":        "user",
-					"status":      "working",
-					"prompt":      markdown,
-					"unread":      false,
-					"harness":     cmp.Or(pInfo.Harness, d.store.DefaultHarness(ctx)),
-					"paneId":      paneID,
-					"batchId":     batchID,
+		asked := domain.Record{Kind: "question", Props: map[string]any{"title": updatedQs[0].Title(), "paneId": paneID, "taskId": taskID}}
+		sending, err := d.answerQuestion(ctx, asked, PaneText{
+			Text: markdown, Title: "Questionnaire Answered: " + batchTitle,
+			TaskID: taskID, LaneID: laneID, BatchID: batchID, Feed: true,
+		})
+		switch {
+		case err != nil:
+			warnings = append(warnings, fmt.Sprintf("failed to deliver batch answers to pane %s: %v", paneID, err))
+		case !sending.Sent:
+			later = " · " + sending.Note()
+			meta = noPane(sending)
+			warnings = append(warnings, sending.Note())
+		default:
+			delivered = true
+			paneID = sending.gotBy()
+			pInfo, _ := d.mux.Get(paneID)
+			deliveredAt = time.Now().UTC().Format(time.RFC3339)
+			for _, qid := range answeredIDs {
+				_, _ = d.store.Patch(ctx, domain.Ref{Kind: "question", ID: qid}, map[string]any{
 					"deliveredAt": deliveredAt,
-				}
+				})
+			}
+			turnProps := map[string]any{
+				"title":       fmt.Sprintf("Questionnaire Answered: %s", batchTitle),
+				"role":        "user",
+				"status":      "working",
+				"prompt":      markdown,
+				"unread":      false,
+				"harness":     cmp.Or(pInfo.Harness, d.store.DefaultHarness(ctx)),
+				"paneId":      paneID,
+				"batchId":     batchID,
+				"deliveredAt": deliveredAt,
+			}
+			if taskID != "" {
+				turnProps["taskId"] = taskID
+			}
+			if laneID != "" {
+				turnProps["laneId"] = laneID
+			}
+			if tr, terr := d.store.Create(ctx, "turn", "", turnProps); terr == nil {
+				turnID = tr.ID
+				var turnParents []domain.Ref
 				if taskID != "" {
-					turnProps["taskId"] = taskID
+					tRef := domain.Ref{Kind: "task", ID: taskID}
+					_, _ = d.store.Relate(ctx, tr.Ref(), "about", tRef, nil)
+					turnParents = append(turnParents, tRef)
 				}
 				if laneID != "" {
-					turnProps["laneId"] = laneID
+					lRef := domain.Ref{Kind: "lane", ID: laneID}
+					_, _ = d.store.Relate(ctx, tr.Ref(), "about", lRef, nil)
+					turnParents = append(turnParents, lRef)
 				}
-				if tr, terr := d.store.Create(ctx, "turn", "", turnProps); terr == nil {
-					turnID = tr.ID
-					var turnParents []domain.Ref
-					if taskID != "" {
-						tRef := domain.Ref{Kind: "task", ID: taskID}
-						_, _ = d.store.Relate(ctx, tr.Ref(), "about", tRef, nil)
-						turnParents = append(turnParents, tRef)
-					}
-					if laneID != "" {
-						lRef := domain.Ref{Kind: "lane", ID: laneID}
-						_, _ = d.store.Relate(ctx, tr.Ref(), "about", lRef, nil)
-						turnParents = append(turnParents, lRef)
-					}
-					turnParents = append(turnParents, domain.Ref{Kind: "pane", ID: paneID})
-					d.applyInheritedProjects(ctx, tr, nil, turnParents...)
-				}
+				turnParents = append(turnParents, domain.Ref{Kind: "pane", ID: paneID})
+				d.applyInheritedProjects(ctx, tr, nil, turnParents...)
 			}
 		}
 	}
@@ -336,6 +339,7 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 		Message:  msg,
 		Data:     bundle,
 		Warnings: warnings,
+		Meta:     meta,
 	}, nil
 }
 

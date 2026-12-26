@@ -20,13 +20,25 @@ type fakeDesk struct {
 	typed, busy, at bool
 	asks            bool
 	away            time.Duration
-	draft           string // what typed stands for, if it is known exactly
+	draft           string         // what typed stands for, if it is known exactly
+	panes           []mux.PaneInfo // instead of p1
+	to              []string       // the pane of each sent text
 }
 
 func (f *fakeDesk) Get(id string) (mux.PaneInfo, bool) {
-	return mux.PaneInfo{ID: id, Title: "Worker", Alive: true}, id == "p1"
+	for _, p := range f.List() {
+		if p.ID == id {
+			return p, true
+		}
+	}
+	return mux.PaneInfo{}, false
 }
-func (f *fakeDesk) List() []mux.PaneInfo        { p, _ := f.Get("p1"); return []mux.PaneInfo{p} }
+func (f *fakeDesk) List() []mux.PaneInfo {
+	if f.panes != nil {
+		return f.panes
+	}
+	return []mux.PaneInfo{{ID: "p1", Title: "Worker", Alive: true}}
+}
 func (f *fakeDesk) Attended(string) bool        { return f.at }
 func (f *fakeDesk) Ready(string) bool           { return !f.busy && !f.asks }
 func (f *fakeDesk) BoxEmpty(string) bool        { return !f.typed }
@@ -46,10 +58,11 @@ func (f *fakeDesk) PutDraft(_, text string) bool {
 	f.sent = append(f.sent, "+"+text)
 	return true
 }
-func (f *fakeDesk) Deliver(_, text string, _, force bool) (bool, error) {
+func (f *fakeDesk) Deliver(pane, text string, _, force bool) (bool, error) {
 	if f.typed && !force {
 		return false, nil
 	}
+	f.to = append(f.to, pane)
 	f.sent = append(f.sent, text)
 	return true, nil
 }
