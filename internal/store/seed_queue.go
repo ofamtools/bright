@@ -24,6 +24,7 @@ func queueNouns() []domain.NounSchema {
 				{Name: "held", Type: domain.PropBool, Description: "Nothing starts until this is off"},
 				{Name: "words", Type: domain.PropText, Description: "What an agent is told that wants to do this by itself"},
 				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
+				{Name: "page", Type: domain.PropJSON, Label: "Words on the Page", Description: "How this queue names its things on the page: the groups, a run, and the noun that lists what the runs made"},
 			},
 		},
 		{
@@ -92,6 +93,7 @@ func runProperties() map[string][]domain.PropertySpec {
 			{Name: "values", Type: domain.PropJSON, Description: "What it was started with"},
 			{Name: "memory", Type: domain.PropJSON, Description: "How often each step sent the work back"},
 			{Name: "goesOnFrom", Type: domain.PropRef, Label: "Goes On From", TargetKind: "run", Description: "The run that a restart cut off"},
+			{Name: "startedByRunId", Type: domain.PropRef, Label: "Started By", TargetKind: "run", Description: "The run that started this one"},
 		},
 	}
 }
