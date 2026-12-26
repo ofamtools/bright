@@ -117,3 +117,58 @@ func TestDecodeF14AndInsert(t *testing.T) {
 		}
 	}
 }
+
+func TestContextChainResolutionOrder(t *testing.T) {
+	cat := catalog.NewDefault()
+	res := NewResolver(cat, nil)
+
+	// 1. This page beats global motions even without numeric priority hacks (H on prototypes).
+	protoFacts := domain.Facts{Page: "prototypes", MajorMode: "normal", HasFocus: false}
+	m := res.Feed("H", protoFacts)
+	if !m.Matched || m.Binding.ID != "bind.prototype.model_prev" {
+		t.Fatalf("H on prototypes expected bind.prototype.model_prev, got %+v", m)
+	}
+
+	// 2. ActiveBindings places this noun -> this page -> global in ContextChain order.
+	tasksFacts := domain.Facts{
+		Page:        "tasks",
+		MajorMode:   "normal",
+		MinorModes:  []string{"minor.task"},
+		FocusedKind: "task",
+		HasFocus:    true,
+	}
+	active := res.ActiveBindings(tasksFacts)
+	lastScope := ScopeNoun
+	for _, b := range active {
+		sc := BindingScope(b)
+		if sc < lastScope {
+			t.Fatalf("ActiveBindings broke ContextChain order at %s (%s): scope %d after %d", b.ID, b.Key, sc, lastScope)
+		}
+		lastScope = sc
+	}
+
+	// 3. Focused dot beats page and global on enter.
+	dotFacts := domain.Facts{Page: "tasks", MajorMode: "normal", DotFocused: true, HasFocus: true}
+	if md := res.Feed("enter", dotFacts); !md.Matched || md.Binding.Action != "dot.open" {
+		t.Fatalf("enter with dotFocused expected dot.open, got %+v", md)
+	}
+
+	// 4. User custom binding overrides built-ins cleanly.
+	custom := []domain.Record{
+		{
+			ID:   "bind.custom.cycle",
+			Kind: "binding",
+			Props: map[string]any{
+				"key":     "s",
+				"mode":    "normal",
+				"action":  "record.toggle_star",
+				"label":   "custom star",
+				"enabled": true,
+			},
+		},
+	}
+	res.Reload(cat, custom)
+	if mc := res.Feed("s", tasksFacts); !mc.Matched || mc.Binding.Action != "record.toggle_star" {
+		t.Fatalf("user custom binding on s must win over minor.task, got %+v", mc)
+	}
+}

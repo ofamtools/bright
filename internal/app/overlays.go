@@ -1,13 +1,9 @@
 package app
 
 import (
-	"context"
 	"fmt"
-	"slices"
-	"sort"
 	"strings"
 
-	"bright/internal/catalog"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/render"
@@ -104,24 +100,17 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		y += 2
 	}
 
-	// TOP ACTIONS from active minor modes + keymap
+	// TOP ACTIONS from ContextChain (this noun -> this page -> global record actions)
 	a.screen.DrawText(x, y, w, "TOP ACTIONS   ; all", pal.Blue, pal.Surface, vt.AttrBold)
 	y++
-	bindings := a.hintBindings(inspFacts)
+	bindings := a.inspectorTopActions(inspFacts, rec.Kind)
 	shown := 0
 	for _, b := range bindings {
 		if shown >= 6 || y >= r.Y+r.H-8 {
 			break
 		}
-		if !strings.HasPrefix(b.Mode, "minor.") && b.Action != "record.set" && b.Action != "record.delete" && b.Action != "project.capture" {
-			continue
-		}
-		lbl := b.Label
-		if b.Action == "project.capture" {
-			lbl = addToProjectLabel(rec.Kind)
-		}
 		a.screen.DrawText(x, y, 7, b.Key, pal.Amber, pal.Surface, vt.AttrBold)
-		a.screen.DrawTruncated(x+7, y, w-7, lbl, pal.TextDim, pal.Surface, 0)
+		a.screen.DrawTruncated(x+7, y, w-7, b.Label, pal.TextDim, pal.Surface, 0)
 		y++
 		shown++
 	}
@@ -203,31 +192,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 }
 
 // drawOverlay renders the single reusable modal container (Palette, Actions, Help, Input, or Tasks).
-// Help describes the page plus each editing and navigation mode. Only
-// picker bindings are active for input while the help overlay is open.
-func (a *App) helpBindings(facts domain.Facts) []keymap.Binding {
-	facts.OverlayOpen = false
-	facts.OverlayKind = ""
-	facts.MajorMode = a.ui.majorMode
-	rows := a.keymap.ActiveBindings(facts)
-	modes := map[string]bool{facts.MajorMode: true, "global": true, "": true}
-	facts.OverlayOpen = true
-	facts.OverlayKind = string(a.ui.overlay)
-	for _, b := range a.keymap.AllBindings() {
-		if modes[b.Mode] || strings.HasPrefix(b.Mode, "minor.") {
-			continue
-		}
-		modes[b.Mode] = true
-		facts.MajorMode = b.Mode
-		for _, row := range a.keymap.ActiveBindings(facts) {
-			if row.Mode == b.Mode {
-				rows = append(rows, row)
-			}
-		}
-	}
-	return rows
-}
-
+// Help describes active bindings in ContextChain order (this noun -> this page -> global -> other).
 func (a *App) modalBox(r render.Rect) render.Rect {
 	wPct := max(30, min(95, a.settingInt("ui.modal_width_pct", 60)))
 	hPct := max(30, min(95, a.settingInt("ui.modal_height_pct", 60)))
@@ -282,7 +247,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 	switch a.ui.overlay {
 	case overlayPalette, overlayActions:
 		isActions := a.ui.overlay == overlayActions
-		title := "Command Palette — 100% Catalog Parity (:)"
+		title := "Command Palette — All Actions (:)"
 		if isActions {
 			title = "Contextual Actions — This Noun · This Page · Global (;)"
 			if !a.settingBool("ui.actions_show_global", true) {
@@ -308,7 +273,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 		}
 		maxRows := max(1, footerY-y-previewH)
 		keysFirst := a.settingBool("ui.command_keys_first", true)
-		showScopes := isActions && a.settingBool("ui.actions_group_by_scope", true) && iw >= 56
+		showScopes := a.settingBool("ui.actions_group_by_scope", true) && iw >= 56
 		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.scrolloff())
 		rendered := 0
 		for i := start; i < len(entries) && i < start+maxRows; i++ {
@@ -326,7 +291,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			if showScopes {
 				const scopeW = 10
 				if i == start || entries[i-1].scope != entry.scope {
-					a.screen.DrawTruncated(rowX, y, scopeW-1, strings.ToUpper(actionScopeLabel(entry.scope)), pal.Muted, bg, vt.AttrBold)
+					a.screen.DrawTruncated(rowX, y, scopeW-1, strings.ToUpper(keymap.ScopeLabel(entry.scope)), pal.Muted, bg, vt.AttrBold)
 				}
 				rowX += scopeW
 				rowW -= scopeW
@@ -338,13 +303,13 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			}
 			titleW := max(rowW-idW-keyW-2, 8)
 			if keysFirst {
-				a.screen.DrawTruncated(rowX, y, keyW-1, sp.DefaultKey, pal.Amber, bg, vt.AttrBold)
+				a.screen.DrawTruncated(rowX, y, keyW-1, entry.key, pal.Amber, bg, vt.AttrBold)
 				a.screen.DrawTruncated(rowX+keyW, y, titleW, sp.Title, pal.Text, bg, 0)
 				a.screen.DrawTruncated(rowX+rowW-idW, y, idW, sp.ID, pal.Muted, bg, 0)
 			} else {
 				a.screen.DrawTruncated(rowX, y, idW, sp.ID, pal.Cyan, bg, vt.AttrBold)
 				a.screen.DrawTruncated(rowX+idW+1, y, titleW, sp.Title, pal.Text, bg, 0)
-				a.screen.DrawTruncated(rowX+rowW-keyW, y, keyW, sp.DefaultKey, pal.Amber, bg, 0)
+				a.screen.DrawTruncated(rowX+rowW-keyW, y, keyW, entry.key, pal.Amber, bg, 0)
 			}
 			y++
 		}
@@ -353,13 +318,13 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			entry := entries[cur]
 			sp := entry.spec
 			head := sp.ID
-			if isActions && entry.scope >= 0 {
-				head += " · " + actionScopeLabel(entry.scope)
+			if lbl := keymap.ScopeLabel(entry.scope); lbl != "" {
+				head += " · " + lbl
 			} else if sp.Mode != "" {
 				head += " · " + sp.Mode
 			}
-			if sp.DefaultKey != "" {
-				head += " · key " + sp.DefaultKey
+			if entry.key != "" {
+				head += " · key " + entry.key
 			}
 			var plines []string
 			plines = append(plines, wrapMultiline(sp.Title, iw)...)
@@ -376,21 +341,23 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 
 	case overlayHelp:
 		facts.MajorMode = a.ui.majorMode
-		a.screen.DrawTruncated(x, y, iw-14, "Contextual Help — Active Major & Emacs Minor Modes (?)", pal.Accent, pal.Surface, vt.AttrBold)
+		a.screen.DrawTruncated(x, y, iw-14, "Contextual Help — This Noun · This Page · Global (?)", pal.Accent, pal.Surface, vt.AttrBold)
 		y++
 		a.screen.DrawTruncated(x, y, iw, fmt.Sprintf("Page: %s · Major: %s · Minor: %s", facts.Page, facts.MajorMode, strings.Join(facts.MinorModes, ", ")), pal.Emerald, pal.Surface, 0)
 		y += 2
-		bindings := a.helpBindings(facts)
-		cur := clampIdx(a.ui.overlayIdx, len(bindings))
+		entries := a.helpEntries(facts)
+		cur := clampIdx(a.ui.overlayIdx, len(entries))
 		previewH := 0
-		if box.H >= 15 && len(bindings) > 0 {
+		if box.H >= 15 && len(entries) > 0 {
 			previewH = 3
 		}
 		maxRows := max(1, footerY-y-previewH)
-		start, _ := a.ui.settleOverlayScroll(cur, len(bindings), maxRows, a.scrolloff())
+		showScopes := iw >= 56
+		start, _ := a.ui.settleOverlayScroll(cur, len(entries), maxRows, a.scrolloff())
 		rendered := 0
-		for i := start; i < len(bindings) && i < start+maxRows; i++ {
-			b := bindings[i]
+		for i := start; i < len(entries) && i < start+maxRows; i++ {
+			entry := entries[i]
+			b := entry.binding
 			rendered++
 			bg := pal.Surface
 			if i == cur {
@@ -398,15 +365,29 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 				a.screen.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, bg, 0)
 				a.screen.SetCell(x, y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
 			}
-			a.screen.DrawText(x+1, y, 12, b.Key, pal.Amber, bg, vt.AttrBold)
-			a.screen.DrawTruncated(x+14, y, 26, b.Action, pal.Cyan, bg, 0)
-			a.screen.DrawTruncated(x+41, y, max(iw-42, 8), fmt.Sprintf("[%s] %s", b.Mode, b.Label), pal.TextDim, bg, 0)
+			rowX := x + 1
+			rowW := iw - 1
+			if showScopes {
+				const scopeW = 10
+				if i == start || entries[i-1].scope != entry.scope {
+					a.screen.DrawTruncated(rowX, y, scopeW-1, strings.ToUpper(keymap.ScopeLabel(entry.scope)), pal.Muted, bg, vt.AttrBold)
+				}
+				rowX += scopeW
+				rowW -= scopeW
+			}
+			keyW := 10
+			actW := min(24, max(16, rowW/3))
+			lblW := max(rowW-keyW-actW-2, 8)
+			a.screen.DrawTruncated(rowX, y, keyW-1, b.Key, pal.Amber, bg, vt.AttrBold)
+			a.screen.DrawTruncated(rowX+keyW, y, actW, b.Action, pal.Cyan, bg, 0)
+			a.screen.DrawTruncated(rowX+keyW+actW+1, y, lblW, fmt.Sprintf("[%s] %s", b.Mode, b.Label), pal.TextDim, bg, 0)
 			y++
 		}
-		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(bindings), pal, pal.Surface)
+		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(entries), pal, pal.Surface)
 		if previewH > 0 {
-			b := bindings[cur]
-			head := fmt.Sprintf("%s  ·  %s  ·  [%s]", b.Key, b.Action, b.Mode)
+			entry := entries[cur]
+			b := entry.binding
+			head := fmt.Sprintf("%s  ·  %s  ·  %s  ·  [%s]", b.Key, b.Action, keymap.ScopeLabel(entry.scope), b.Mode)
 			desc := b.Label
 			if sp, ok := a.catalog.Get(b.Action); ok && sp.Description != "" {
 				desc = sp.Title + " — " + sp.Description
@@ -432,178 +413,6 @@ func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
 	if pending != "" {
 		a.screen.DrawBadge(x, y, maxX, "CHORD: "+pending+" …", pal.Bg, pal.Amber, true)
 	}
-}
-
-const (
-	actionScopeNoun   = 0
-	actionScopePage   = 1
-	actionScopeGlobal = 2
-)
-
-func actionScopeLabel(scope int) string {
-	switch scope {
-	case actionScopeNoun:
-		return "this noun"
-	case actionScopePage:
-		return "this page"
-	case actionScopeGlobal:
-		return "global"
-	default:
-		return ""
-	}
-}
-
-type overlayActionItem struct {
-	spec  catalog.ActionSpec
-	scope int
-}
-
-// isPageScopedWhen reports whether a When expression constrains the active page or work tab.
-func isPageScopedWhen(expr string) bool {
-	for _, branch := range strings.Split(expr, "||") {
-		for _, clause := range strings.Split(branch, "&&") {
-			c := strings.TrimSpace(clause)
-			if strings.HasPrefix(c, "page==") || strings.HasPrefix(c, "workTab==") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
-	allSpecs := a.dispatcher.AllActionSpecs(context.Background())
-	query := a.ui.overlayBuf.String()
-	if a.ui.overlay != overlayActions {
-		filtered := filterActionsWithMode(allSpecs, a.filterModeFor("*"), query)
-		out := make([]overlayActionItem, len(filtered))
-		for i, sp := range filtered {
-			out[i] = overlayActionItem{spec: sp, scope: -1}
-		}
-		return out
-	}
-
-	evalFacts := facts
-	ownModes := slices.Clone(facts.MinorModes)
-	var parentModes [][]string
-	if dot, ok := a.ui.dots.Focused(); ok {
-		ownModes = a.minorModes(dot.Kind, true)
-		evalFacts.FocusedKind = dot.Kind
-		evalFacts.HasFocus = true
-	} else if rec, ok := a.focusedRecord(); ok {
-		for _, parent := range a.parentsOf(rec) {
-			if pm := a.minorModes(parent.Kind, true); len(pm) > 0 {
-				parentModes = append(parentModes, pm)
-			}
-		}
-	}
-
-	showGlobal := a.settingBool("ui.actions_show_global", true)
-	groupByScope := a.settingBool("ui.actions_group_by_scope", true)
-
-	if !groupByScope {
-		allModes := slices.Clone(ownModes)
-		for _, pm := range parentModes {
-			allModes = append(allModes, pm...)
-		}
-		facts.MinorModes = allModes
-		filtered := filterActionsWithMode(allSpecs, a.filterModeFor("*"), query)
-		var out []overlayActionItem
-		for _, sp := range filtered {
-			if facts.HasMinorMode(sp.Mode) {
-				out = append(out, overlayActionItem{spec: sp, scope: actionScopeNoun})
-			} else if sp.Mode == "normal" {
-				if isPageScopedWhen(sp.When) {
-					if keymap.EvalWhen(sp.When, evalFacts) {
-						out = append(out, overlayActionItem{spec: sp, scope: actionScopePage})
-					}
-				} else if showGlobal {
-					out = append(out, overlayActionItem{spec: sp, scope: actionScopeGlobal})
-				}
-			}
-		}
-		return out
-	}
-
-	type ranked struct {
-		item    overlayActionItem
-		subrank int
-		bound   bool
-	}
-	var candidates []ranked
-	for _, sp := range allSpecs {
-		if slices.Contains(ownModes, sp.Mode) {
-			candidates = append(candidates, ranked{
-				item:    overlayActionItem{spec: sp, scope: actionScopeNoun},
-				subrank: 0,
-				bound:   strings.TrimSpace(sp.DefaultKey) != "",
-			})
-			continue
-		}
-		if idx := slices.IndexFunc(parentModes, func(pm []string) bool { return slices.Contains(pm, sp.Mode) }); idx >= 0 {
-			candidates = append(candidates, ranked{
-				item:    overlayActionItem{spec: sp, scope: actionScopeNoun},
-				subrank: 1 + idx,
-				bound:   strings.TrimSpace(sp.DefaultKey) != "",
-			})
-			continue
-		}
-		if sp.Mode != "normal" {
-			continue
-		}
-		if sp.When != "" && !keymap.EvalWhen(sp.When, evalFacts) {
-			continue
-		}
-		if isPageScopedWhen(sp.When) {
-			candidates = append(candidates, ranked{
-				item:  overlayActionItem{spec: sp, scope: actionScopePage},
-				bound: strings.TrimSpace(sp.DefaultKey) != "",
-			})
-			continue
-		}
-		if showGlobal {
-			candidates = append(candidates, ranked{
-				item:  overlayActionItem{spec: sp, scope: actionScopeGlobal},
-				bound: strings.TrimSpace(sp.DefaultKey) != "",
-			})
-		}
-	}
-
-	sort.SliceStable(candidates, func(i, j int) bool {
-		if candidates[i].item.scope != candidates[j].item.scope {
-			return candidates[i].item.scope < candidates[j].item.scope
-		}
-		if candidates[i].subrank != candidates[j].subrank {
-			return candidates[i].subrank < candidates[j].subrank
-		}
-		if candidates[i].bound != candidates[j].bound {
-			return candidates[i].bound
-		}
-		return false
-	})
-
-	orderedSpecs := make([]catalog.ActionSpec, len(candidates))
-	scopeByID := make(map[string]int, len(candidates))
-	for i, c := range candidates {
-		orderedSpecs[i] = c.item.spec
-		scopeByID[c.item.spec.ID] = c.item.scope
-	}
-
-	matched := filterActionsWithMode(orderedSpecs, a.filterModeFor("*"), query)
-	out := make([]overlayActionItem, len(matched))
-	for i, sp := range matched {
-		out[i] = overlayActionItem{spec: sp, scope: scopeByID[sp.ID]}
-	}
-	return out
-}
-
-func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
-	items := a.overlayActionItems(facts)
-	out := make([]catalog.ActionSpec, len(items))
-	for i, it := range items {
-		out[i] = it.spec
-	}
-	return out
 }
 
 func fuzzySubseq(hay, needle string) bool {

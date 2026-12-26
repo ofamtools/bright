@@ -1,5 +1,47 @@
 [
   {
+    "version": "v0.3.109",
+    "date": "2026-12-26",
+    "summary": "Unified ContextChain bindings and live configured key overrides across ;, :, ?, Inspector, and keymap",
+    "changes": [
+      {
+        "text": "Live configured key overrides now flow through `;`, `:`, `?`, and [[Inspector]] `TOP ACTIONS`",
+        "where": "Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": ";",
+            "does": "shows live rebound keys (and blank when a binding is disabled)"
+          },
+          {
+            "key": ":",
+            "does": "orders all actions by THIS NOUN -> THIS PAGE -> GLOBAL -> OTHER with live keys"
+          }
+        ],
+        "expect": "Rebinding or disabling any binding immediately updates `;`, `:`, `?`, and Inspector; searching `;` or `:` also matches rebound keys.",
+        "setting": "ui.actions_group_by_scope",
+        "feature": "ContextChain bindings"
+      },
+      {
+        "text": "[[Contextual Help]] (`?`) and [[Keymap Resolver]] walk the same [[ContextChain]] (`this noun` -> `this page` -> `global`)",
+        "where": "Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "?",
+            "does": "lists THIS NOUN, THIS PAGE (including page-local keys), GLOBAL, and OTHER modes"
+          },
+          {
+            "key": "esc",
+            "does": "closes Contextual Help"
+          }
+        ],
+        "expect": "Key resolution walks user overrides -> focused dot/live -> this noun -> this page -> active guard -> global -> fallback motions without ad-hoc numeric priorities.",
+        "feature": "Contextual help"
+      }
+    ]
+  },
+  {
     "version": "v0.3.108",
     "date": "2026-12-26",
     "summary": "Contextual actions (;) and Bindings work page ordered: this noun, then this page, then global",

@@ -26,7 +26,7 @@ func TestCommandListOrder(t *testing.T) {
 		if i < 0 {
 			t.Fatalf("dot.prev is not listed:\n%s", strings.Join(rows, "\n"))
 		}
-		key, name, id := strings.Index(rows[i], "▌,"), strings.Index(rows[i], "Focus previous dot"), strings.Index(rows[i], "dot.prev")
+		key, name, id := strings.Index(rows[i], ","), strings.Index(rows[i], "Focus previous dot"), strings.Index(rows[i], "dot.prev")
 		if got := key >= 0 && key < name && name < id; got != keysFirst {
 			t.Errorf("keys first %v: %q", keysFirst, rows[i])
 		}
@@ -121,5 +121,134 @@ func TestContextualActionsOrderFocusedNounBeforeParentsThenPageThenGlobal(t *tes
 	}
 	if idx := actionIndex(items, "task.hub_compose"); idx >= 0 {
 		t.Errorf("`;` on feed page must not offer tasks-page action task.hub_compose (index %d)", idx)
+	}
+}
+
+func TestLiveBindingOverridesFlowThroughAllSurfaces(t *testing.T) {
+	h := newDotsUI(t)
+	ctx := context.Background()
+
+	// 1. Rebind task.cycle_status from "s" -> "g z".
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.task.cycle_status"}, "key", "g z"); err != nil {
+		t.Fatal(err)
+	}
+	// 2. Disable record.toggle_star completely.
+	if _, err := h.st.SetProperty(ctx, domain.Ref{Kind: "binding", ID: "spec.record.toggle_star"}, "enabled", false); err != nil {
+		t.Fatal(err)
+	}
+	// 3. Add a custom binding for previously unbound task.complete.
+	mustCreate(t, h.st, "binding", "bind.custom.complete_task", map[string]any{
+		"key":     "g !",
+		"mode":    "minor.task",
+		"action":  "task.complete",
+		"label":   "complete now",
+		"when":    "focusedKind==task",
+		"enabled": true,
+	})
+	h.a.reloadCache()
+	h.on(pageTasks, dotsOwner)
+
+	// Verify `;` shows live rebound key, omits disabled key, and displays custom key.
+	h.press(";")
+	entries := h.a.overlayActionItems(h.a.currentFacts())
+	findEntry := func(list []overlayActionItem, id string) (overlayActionItem, bool) {
+		for _, e := range list {
+			if e.spec.ID == id {
+				return e, true
+			}
+		}
+		return overlayActionItem{}, false
+	}
+	if e, ok := findEntry(entries, "task.cycle_status"); !ok || e.key != "g z" {
+		t.Fatalf("`;` must show live rebound key 'g z' for task.cycle_status, got %+v (ok=%v)", e, ok)
+	}
+	if e, ok := findEntry(entries, "record.toggle_star"); !ok || e.key != "" {
+		t.Fatalf("`;` must show empty key for disabled record.toggle_star, got %+v (ok=%v)", e, ok)
+	}
+	if e, ok := findEntry(entries, "task.complete"); !ok || e.key != "g !" {
+		t.Fatalf("`;` must show custom binding key 'g !' for task.complete, got %+v (ok=%v)", e, ok)
+	}
+	// Searching by the rebound key matches task.cycle_status.
+	h.text("g z")
+	if !h.offers("task.cycle_status") {
+		t.Fatalf("searching `;` by rebound key 'g z' must match task.cycle_status")
+	}
+	h.press("esc", "esc")
+
+	// Verify `:` Command Palette uses ContextChain (this noun -> this page -> global -> other)
+	// AND shows live configured keys while preserving 100% catalog parity.
+	h.press(":")
+	palEntries := h.a.overlayActionItems(h.a.currentFacts())
+	palSpecs := h.a.overlayActionsList(h.a.currentFacts())
+	iNoun := actionIndex(palSpecs, "task.cycle_status")
+	iPage := actionIndex(palSpecs, "task.hub_compose")
+	iGlobal := actionIndex(palSpecs, "record.set")
+	iOther := actionIndex(palSpecs, "pr.approve")
+	if !(iNoun >= 0 && iNoun < iPage && iPage < iGlobal && iGlobal < iOther) {
+		t.Fatalf("`:` palette must order this noun -> this page -> global -> other; got noun=%d page=%d global=%d other=%d",
+			iNoun, iPage, iGlobal, iOther)
+	}
+	if e, ok := findEntry(palEntries, "task.cycle_status"); !ok || e.key != "g z" {
+		t.Fatalf("`:` palette must show live rebound key 'g z', got %+v", e)
+	}
+	if e, ok := findEntry(palEntries, "record.toggle_star"); !ok || e.key != "" {
+		t.Fatalf("`:` palette must show empty key for disabled record.toggle_star, got %+v", e)
+	}
+	if scr := h.screen(); !strings.Contains(scr, "THIS NOUN") || !strings.Contains(scr, "g z") {
+		t.Errorf("`:` palette screen must render THIS NOUN gutter and live key 'g z':\n%s", scr)
+	}
+	h.press("esc", "esc")
+
+	// Verify `?` Help uses ContextChain (THIS NOUN -> THIS PAGE -> GLOBAL -> OTHER),
+	// includes page-local keys under THIS PAGE, and shows live keys.
+	h.press("?")
+	help := h.a.helpEntries(h.a.currentFacts())
+	lastScope := keymap.ScopeNoun
+	seenNoun, seenPage, seenGlobal, seenRebound := false, false, false, false
+	for _, e := range help {
+		if e.scope < lastScope {
+			t.Fatalf("`?` help broke ContextChain order at %s (%s): scope %d after %d", e.binding.Action, e.binding.Key, e.scope, lastScope)
+		}
+		lastScope = e.scope
+		if e.scope == keymap.ScopeNoun {
+			seenNoun = true
+		}
+		if e.scope == keymap.ScopePage {
+			seenPage = true
+		}
+		if e.scope == keymap.ScopeGlobal {
+			seenGlobal = true
+		}
+		if e.binding.Action == "task.cycle_status" && e.binding.Key == "g z" {
+			seenRebound = true
+		}
+		if e.binding.Action == "record.toggle_star" {
+			t.Fatalf("`?` help must not list disabled binding record.toggle_star")
+		}
+	}
+	if !seenNoun || !seenPage || !seenGlobal || !seenRebound {
+		t.Fatalf("`?` help missing expected entries: noun=%v page=%v global=%v rebound=%v", seenNoun, seenPage, seenGlobal, seenRebound)
+	}
+	if scr := h.screen(); !strings.Contains(scr, "THIS NOUN") {
+		t.Errorf("`?` help screen must render THIS NOUN scope gutter:\n%s", scr)
+	}
+	h.press("esc")
+
+	// Verify Inspector TOP ACTIONS walks ContextChain (this noun -> this page -> global) with live keys.
+	top := h.a.inspectorTopActions(h.a.currentFacts(), "task")
+	lastTopScope := keymap.ScopeNoun
+	foundTopRebound := false
+	for _, b := range top {
+		sc := keymap.BindingScope(b)
+		if sc < lastTopScope {
+			t.Fatalf("Inspector TOP ACTIONS broke ContextChain order at %s: scope %d after %d", b.Action, sc, lastTopScope)
+		}
+		lastTopScope = sc
+		if b.Action == "task.cycle_status" && b.Key == "g z" {
+			foundTopRebound = true
+		}
+	}
+	if !foundTopRebound {
+		t.Fatalf("Inspector TOP ACTIONS must show live rebound key 'g z' for task.cycle_status")
 	}
 }
