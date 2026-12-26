@@ -225,7 +225,7 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 		args, env, cleanupDir, nativeShellInit = prepareInteractiveShellInit(bin, args, env, opts.InitialPrompt)
 	}
 
-	m.aboutToStart(opts, h, bin, env)
+	m.aboutToStart(opts, h, bin, args, env)
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = opts.Cwd
 	cmd.Env = env

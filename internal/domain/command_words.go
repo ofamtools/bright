@@ -305,6 +305,9 @@ func startedBy(words, sets []string, depth int) ([]CommandWords, bool) {
 	if name == "function" {
 		return nil, false
 	}
+	if name == "command" && len(words) > 1 && (words[1] == "-v" || words[1] == "-V") {
+		return nil, true // it only says where a program is
+	}
 	if withValue, ok := starters[name]; ok {
 		rest, sure := pastFlags(words[1:], withValue, strings.HasSuffix(name, "timeout"))
 		if !sure {

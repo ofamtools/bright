@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"bright/internal/domain"
@@ -49,5 +50,32 @@ func TestSeedingAgainKeepsRowsAndDescribesValues(t *testing.T) {
 	pins, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.pinned_pages"})
 	if err != nil || pins.StringProp("listOf") != "page" || pins.StringProp("value") != "topics,by_pane" {
 		t.Fatalf("the pins are described and kept: %+v %v", pins.Props, err)
+	}
+}
+
+// The states that the code writes are the ones that the data of the noun offers.
+func TestTheRecordsInFilesComeWithANewDatabase(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := SeedDefaults(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	if on, err := s.Get(t.Context(), domain.Ref{Kind: "setting", ID: domain.TrustWorktreesSetting}); err != nil || !on.BoolProp("value") {
+		t.Errorf("the setting: %v %v", on.Props, err)
+	}
+	noun, err := s.Get(t.Context(), domain.Ref{Kind: "noun", ID: domain.TrustedFolderKind})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for prop, want := range map[string][]string{
+		"state":  {domain.TrustAdding, domain.TrustAdded, domain.TrustNotAdded, domain.TrustStuck, domain.TrustTakenOff},
+		"before": {domain.TrustNoEntry, domain.TrustNoAnswer, domain.TrustNotYet},
+	} {
+		if spec, _ := noun.NounSchema().PropertySpec(prop); !slices.Equal(spec.Options, want) {
+			t.Errorf("%s offers %v, want %v", prop, spec.Options, want)
+		}
 	}
 }

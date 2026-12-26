@@ -19,17 +19,18 @@ type LinkedFolder struct {
 // worktree of a bare repo. A folder that only says that it belongs to a repo is not enough: the
 // repo must have it in its own list.
 func FindLinked(ctx context.Context, dir string) (found LinkedFolder, ok bool, err error) {
-	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+	asked, err := os.Stat(dir)
+	if err != nil || !asked.IsDir() {
 		return found, false, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	g := newGitDir(dir)
-	top, err := g.run(ctx, "rev-parse", "--show-toplevel")
+	top, err := g.exact(ctx, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return found, false, ctx.Err() // no repo, or git did not answer in time
 	}
-	within, err := g.run(ctx, "rev-parse", "--show-prefix")
+	within, err := g.exact(ctx, "rev-parse", "--show-prefix")
 	if err != nil {
 		return found, false, err
 	}
@@ -47,7 +48,11 @@ func FindLinked(ctx context.Context, dir string) (found LinkedFolder, ok bool, e
 	for _, c := range list[1:] {
 		if there, err := os.Stat(c.path); err == nil && os.SameFile(here, there) {
 			top = canonical(top)
-			return LinkedFolder{Folder: filepath.Join(top, strings.TrimSuffix(within, "/")), Worktree: top, Main: list[0].path}, true, nil
+			folder := filepath.Join(top, strings.TrimSuffix(within, "/"))
+			if named, err := os.Stat(folder); err != nil || !os.SameFile(asked, named) {
+				return found, false, err // never another folder than the one asked about
+			}
+			return LinkedFolder{Folder: folder, Worktree: top, Main: list[0].path}, true, nil
 		}
 	}
 	return found, false, nil

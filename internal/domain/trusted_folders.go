@@ -9,15 +9,12 @@ const TrustedFolderKind = "trusted_folder"
 
 // The states of such an entry.
 const (
+	TrustAdding   = "adding" // about to be written, and not Bright's yet
 	TrustAdded    = "added"
 	TrustNotAdded = "not_added"
 	TrustStuck    = "not_taken_off" // the worktree is gone, and the entry could not be taken off yet
 	TrustTakenOff = "taken_off"
 )
-
-func TrustStates() []string {
-	return []string{TrustAdded, TrustNotAdded, TrustStuck, TrustTakenOff}
-}
 
 // What a list said of a folder before Bright wrote it.
 const (
@@ -25,5 +22,3 @@ const (
 	TrustNoAnswer = "no_answer" // an entry without a word on trust
 	TrustNotYet   = "not_trusted"
 )
-
-func TrustBefore() []string { return []string{TrustNoEntry, TrustNoAnswer, TrustNotYet} }

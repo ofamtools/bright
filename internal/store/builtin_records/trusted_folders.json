@@ -1,0 +1,36 @@
+{
+  "settings": {
+    "agent.trust_worktrees": {
+      "title": "Trust the Worktrees of Trusted Repos",
+      "value": true,
+      "valueType": "bool",
+      "category": "agents",
+      "description": "Before Claude Code, Codex or Antigravity starts in a worktree, write that folder to the program's own list of trusted folders, so that it does not stop to ask. Only when the program trusts the main folder of the repo already. Trusted Folders lists what was written; it is taken off again when Bright removes the worktree. Off: nothing is written, and the program asks."
+    }
+  },
+  "nouns": [
+    {
+      "kind": "trusted_folder",
+      "labelProp": "title",
+      "plural": "Trusted Folders",
+      "icon": "⚿",
+      "color": "emerald",
+      "description": "Folders that Bright wrote to the list of trusted folders of a program, so that it does not ask there. What the owner trusted is not here.",
+      "columns": ["title", "state", "program", "folder"],
+      "properties": [
+        {"name": "title", "type": "string"},
+        {"name": "state", "type": "enum", "options": ["adding", "added", "not_added", "not_taken_off", "taken_off"], "default": "not_added", "description": "Only what is added, or not taken off yet, is taken off with the worktree"},
+        {"name": "note", "type": "text", "description": "Why it could not be written or taken off the last time"},
+        {"name": "program", "type": "ref", "targetKind": "harness"},
+        {"name": "folder", "type": "path"},
+        {"name": "file", "label": "Written To", "type": "path", "description": "The file in which the program keeps its list"},
+        {"name": "repoFolder", "label": "Main Folder", "type": "path", "description": "The program trusts this folder already"},
+        {"name": "worktreePath", "label": "Worktree Folder", "type": "path", "description": "When Bright removes it, the folder is taken off the list"},
+        {"name": "worktreeId", "type": "ref", "targetKind": "worktree"},
+        {"name": "before", "label": "There Before", "type": "enum", "options": ["no_entry", "no_answer", "not_trusted"], "default": "no_entry", "description": "What the list said of this folder before. Taking it off brings that back"},
+        {"name": "addedAt", "label": "Added", "type": "datetime"},
+        {"name": "takenOffAt", "label": "Taken Off", "type": "datetime"}
+      ]
+    }
+  ]
+}

@@ -17,14 +17,14 @@ func (m *Multiplexer) SetBeforeStart(fn BeforeStart) {
 	m.mu.Unlock()
 }
 
-func (m *Multiplexer) aboutToStart(opts SpawnOptions, h HarnessSpec, bin string, env []string) {
+func (m *Multiplexer) aboutToStart(opts SpawnOptions, h HarnessSpec, bin string, args, env []string) {
 	m.mu.RLock()
 	fn := m.beforeStart
 	m.mu.RUnlock()
 	if fn == nil {
 		return
 	}
-	start := domain.ProgramStart{Harness: h.ID, Binary: bin, Text: opts.Command}
+	start := domain.ProgramStart{Harness: h.ID, Binary: bin, Args: args, Text: opts.Command}
 	if strings.TrimSpace(opts.Command) != "" {
 		start.Harness = "" // the command runs instead of the program
 	} else if h.ID == "shell" || strings.EqualFold(strings.TrimSpace(opts.Harness), "shell") {

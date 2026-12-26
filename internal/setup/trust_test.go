@@ -1,6 +1,8 @@
 package setup
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +11,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/gittrack"
 	"bright/internal/store"
 )
 
@@ -271,5 +274,120 @@ func TestTrustKeepsEveryEntryOfStartsAtTheSameTime(t *testing.T) {
 				t.Errorf("%s lost %s: %v", l.program(), wt, err)
 			}
 		}
+	}
+}
+
+func TestTrustOnlyForAProgramThatReallyStarts(t *testing.T) {
+	for text, want := range map[string]bool{
+		"echo 'codex'":               false,
+		"grep claude README":         false,
+		"cat ~/notes/codex":          false,
+		"command -v codex":           false,
+		"echo \"codex":               false, // cannot be taken apart
+		"git commit -m 'x; codex'":   false,
+		"cd x && codex":              true,
+		"echo 'codex' && codex -m x": true,
+		"X=1 nohup /opt/bin/codex":   true,
+		"sh -c 'codex resume'":       true,
+	} {
+		for how, start := range map[string]domain.ProgramStart{
+			"typed in a shell": {Binary: "zsh", Text: text},
+			"as the command":   {Binary: "sh", Args: []string{"-c", text}, Text: text},
+		} {
+			if got := startsProgram(start, codexTrust{}); got != want {
+				t.Errorf("%s, %s: %v", text, how, got)
+			}
+		}
+	}
+	if startsProgram(domain.ProgramStart{Harness: "claude", Binary: "claude", Args: []string{"ask codex; codex"}}, codexTrust{}) {
+		t.Error("a prompt starts nothing")
+	}
+}
+
+// meddled is a list whose file somebody else changes right after Bright read it.
+type meddled struct {
+	trustList
+	meddle func(next []byte)
+}
+
+func (m meddled) add(src []byte, folder string) ([]byte, string, error) {
+	next, before, err := m.trustList.add(src, folder)
+	m.meddle(next)
+	return next, before, err
+}
+
+func TestTrustThatSomebodyElseAddedInBetweenStays(t *testing.T) {
+	p := newTrustPlace(t)
+	wt := p.worktree(t, "wt")
+	agy := agyTrust{}
+	at := gittrack.LinkedFolder{Folder: wt, Worktree: wt, Main: p.main}
+	p.write(t, agy, `{"trustedWorkspaces":["`+p.main+`"]}`)
+	theirs := `{"trustedWorkspaces":["` + p.main + `", "` + wt + `"],"theirs":1}`
+	p.trust.add(t.Context(), meddled{agy, func([]byte) { p.write(t, agy, theirs) }}, at, p.file(agy), p.home)
+	if rec := p.records(t)["antigravity wt"]; rec.StringProp("state") != domain.TrustNotAdded || rec.StringProp("note") != errTrustedByOther.Error() {
+		t.Fatalf("the record: %v", rec.Props)
+	}
+	p.git(t, p.main, "worktree", "remove", "--force", wt)
+	if said := TakeOffTrust(t.Context(), p.store, wt); said != "" || p.read(t, agy) != theirs {
+		t.Fatalf("the removal said %q and left %s", said, p.read(t, agy))
+	}
+}
+
+func TestTrustDoesNotBringBackAFileThatIsGone(t *testing.T) {
+	p := newTrustPlace(t)
+	wt := p.worktree(t, "wt")
+	agy := agyTrust{}
+	was := `{"trustedWorkspaces":["` + p.main + `"]}`
+	p.write(t, agy, was)
+	gone := func([]byte) {
+		if err := os.Remove(p.file(agy)); err != nil {
+			t.Error(err)
+		}
+	}
+	p.trust.add(t.Context(), meddled{agy, gone}, gittrack.LinkedFolder{Folder: wt, Worktree: wt, Main: p.main}, p.file(agy), p.home)
+	if rec := p.records(t)["antigravity wt"]; rec.StringProp("state") != domain.TrustNotAdded {
+		t.Fatalf("the record: %v", rec.Props)
+	}
+	// The same when it goes only after the last look at its rights.
+	if err := replaceExisting(p.file(agy), []byte(was), []byte("{}")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("got %v", err)
+	}
+	if left, _ := os.ReadDir(filepath.Dir(p.file(agy))); len(left) != 0 {
+		t.Fatalf("there is %v", left)
+	}
+	// And when it goes while the new text is written beside it.
+	p.write(t, agy, was)
+	err := putInPlace(p.file(agy), []byte("{}"), 0o600, func() error { gone(nil); return fs.ErrNotExist })
+	if left, _ := os.ReadDir(filepath.Dir(p.file(agy))); !errors.Is(err, fs.ErrNotExist) || len(left) != 0 {
+		t.Fatalf("got %v, there is %v", err, left)
+	}
+}
+
+func TestAFailureLaterLeavesTheEntryBrights(t *testing.T) {
+	p := newTrustPlace(t)
+	wt := p.worktree(t, "wt")
+	l := claudeTrust{}
+	was := `{"projects":{"` + p.main + `":{"hasTrustDialogAccepted":true},"` + wt + `":{"hasTrustDialogAccepted":false}}}`
+	p.write(t, l, was)
+	p.start(l, wt)
+	added := p.read(t, l)
+	look := func(noted bool) {
+		t.Helper()
+		rec := p.records(t)["claude wt"]
+		if rec.StringProp("state") != domain.TrustAdded || rec.StringProp("before") != domain.TrustNotYet || (rec.StringProp("note") != "") != noted {
+			t.Fatalf("the record: %v", rec.Props)
+		}
+	}
+	look(false)
+	p.write(t, l, added[:len(added)-1])
+	p.start(l, wt)
+	look(true)
+	p.write(t, l, added)
+	p.start(l, wt)
+	look(false)
+	p.git(t, p.main, "worktree", "remove", "--force", wt)
+	TakeOffTrust(t.Context(), p.store, wt)
+	if got := p.read(t, l); got != was {
+		t.Fatalf("after the removal: %s", got)
 	}
 }

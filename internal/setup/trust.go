@@ -2,6 +2,7 @@ package setup
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -75,6 +76,7 @@ func (t *Trust) BeforeStart(start domain.ProgramStart, cwd string, env []string)
 			continue // the program keeps no list yet
 		}
 		if yes, _ := l.trusts(src, gittrack.Canonical(cwd)); yes && err == nil {
+			t.allWell(ctx, trustRef(l, gittrack.Canonical(cwd), file))
 			continue
 		}
 		if !looked {
@@ -82,7 +84,7 @@ func (t *Trust) BeforeStart(start domain.ProgramStart, cwd string, env []string)
 			var gerr error
 			if at, linked, gerr = gittrack.FindLinked(ctx, cwd); gerr != nil {
 				at = gittrack.LinkedFolder{Folder: gittrack.Canonical(cwd)}
-				t.note(ctx, l, at, file, domain.TrustNotAdded, "", errors.New("git did not say to which repo this folder belongs"))
+				t.failed(ctx, l, at, file, errors.New("git did not say to which repo this folder belongs"))
 				return
 			} else if !linked {
 				return
@@ -93,27 +95,39 @@ func (t *Trust) BeforeStart(start domain.ProgramStart, cwd string, env []string)
 	}
 }
 
-// startsProgram finds the program in a command text too, such as cd x && claude.
+// startsProgram finds the program in a command text too, such as cd x && claude. A name that is
+// only a word there, and a text that cannot be taken apart for certain, count for nothing.
 func startsProgram(start domain.ProgramStart, l trustList) bool {
 	if start.Harness == l.program() || filepath.Base(start.Binary) == l.binary() {
 		return true
 	}
-	words := strings.FieldsFunc(start.Text, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(`;&|()"'`+"`", r) })
-	return slices.ContainsFunc(words, func(w string) bool { return filepath.Base(w) == l.binary() })
+	run, _ := domain.ProgramsOf(start.Binary, start.Args)
+	typed, _ := domain.ProgramsIn(start.Text)
+	return slices.ContainsFunc(slices.Concat(run, typed), func(c domain.CommandWords) bool {
+		return filepath.Base(c.Program) == l.binary()
+	})
 }
 
-// add writes one entry. The record comes first, so that nothing is ever written unseen.
+var (
+	errTrustedByOther = errors.New("something else added it while Bright was about to, so it is not Bright's to take off")
+	errMainNotTrusted = errors.New("the program stopped trusting the main folder while Bright was about to write, so nothing was written")
+)
+
+// add writes one entry. The record says first what is about to happen, so that nothing is ever
+// written unseen, and says that the entry is Bright's only once the file has it from Bright.
 func (t *Trust) add(ctx context.Context, l trustList, at gittrack.LinkedFolder, file, home string) {
 	if !utf8.ValidString(at.Folder) || strings.ContainsFunc(at.Folder, unicode.IsControl) {
-		t.note(ctx, l, at, file, domain.TrustNotAdded, "", errors.New("the name of the folder has characters that Bright does not write there"))
+		t.failed(ctx, l, at, file, errors.New("the name of the folder has characters that Bright does not write there"))
 		return
 	}
-	before, noted := "", error(nil)
-	err := changeTrustFile(ctx, l, file, func(src []byte) ([]byte, error) {
+	planned, before, notNow := false, "", error(nil)
+	wrote, err := changeTrustFile(ctx, l, file, func(src []byte) ([]byte, error) {
 		if yes, err := l.trusts(src, at.Folder); yes || err != nil {
+			notNow = errTrustedByOther
 			return src, err
 		}
 		if yes, err := l.covers(src, at.Main, gittrack.Canonical(home)); !yes || err != nil {
+			notNow = errMainNotTrusted
 			return src, err
 		}
 		next, was, err := l.add(src, at.Folder)
@@ -123,16 +137,22 @@ func (t *Trust) add(ctx context.Context, l trustList, at gittrack.LinkedFolder, 
 		if !onlyAdded(l, src, next, at.Folder, was) {
 			return nil, errOtherForm
 		}
-		if was != before {
-			before = was
-			if noted = t.note(ctx, l, at, file, domain.TrustAdded, before, nil); noted != nil {
-				return nil, noted
+		if !planned || was != before {
+			if err := t.plan(ctx, l, at, file, was); err != nil {
+				return nil, err
 			}
+			planned, before = true, was
 		}
 		return next, nil
 	})
-	if err != nil && noted == nil && !errors.Is(err, fs.ErrNotExist) {
-		_ = t.note(ctx, l, at, file, domain.TrustNotAdded, before, err)
+	ctx = context.WithoutCancel(ctx) // what became of it is noted also when the time is up
+	switch {
+	case wrote:
+		t.confirm(ctx, trustRef(l, at.Folder, file))
+	case planned:
+		t.failed(ctx, l, at, file, cmp.Or(err, notNow))
+	case err != nil && !errors.Is(err, fs.ErrNotExist):
+		t.failed(ctx, l, at, file, err)
 	}
 }
 
@@ -152,18 +172,61 @@ func trustRef(l trustList, folder, file string) domain.Ref {
 	return domain.Ref{Kind: domain.TrustedFolderKind, ID: "trust-" + hex.EncodeToString(sum[:])[:10]}
 }
 
-func (t *Trust) note(ctx context.Context, l trustList, at gittrack.LinkedFolder, file, state, before string, why error) error {
+// plan notes what is about to be written. The entry is not Bright's yet.
+func (t *Trust) plan(ctx context.Context, l trustList, at gittrack.LinkedFolder, file, before string) error {
+	props := t.describe(ctx, l, at, file, domain.TrustAdding, "Bright is about to write it. If this stays, Bright was stopped in the middle, and does not take the entry off")
+	props["before"], props["addedAt"], props["takenOffAt"] = before, "", ""
+	ref := trustRef(l, at.Folder, file)
+	_, err := t.store.Upsert(ctx, ref.Kind, ref.ID, props)
+	return err
+}
+
+// confirm makes the entry Bright's, to be taken off with the worktree.
+func (t *Trust) confirm(ctx context.Context, ref domain.Ref) {
+	_, _ = t.store.Patch(ctx, ref, map[string]any{"state": domain.TrustAdded, "note": "", "addedAt": time.Now().UTC().Format(time.RFC3339)})
+}
+
+var errOtherState = errors.New("the record is in another state")
+
+// brightAdded reports whether the entry is one that Bright wrote and did not take off yet.
+func brightAdded(rec domain.Record) bool {
+	return slices.Contains([]string{domain.TrustAdded, domain.TrustStuck}, rec.StringProp("state"))
+}
+
+// failed notes why nothing was written. An entry that Bright added earlier stays Bright's, with
+// what was there before it: only the note changes.
+func (t *Trust) failed(ctx context.Context, l trustList, at gittrack.LinkedFolder, file string, why error) {
+	ref := trustRef(l, at.Folder, file)
+	only := func(added bool) func(domain.Record) error {
+		return func(rec domain.Record) error {
+			if brightAdded(rec) != added {
+				return errOtherState
+			}
+			return nil
+		}
+	}
+	if _, err := t.store.PatchIf(ctx, ref, map[string]any{"note": why.Error()}, only(true)); err == nil {
+		return
+	}
+	props := t.describe(ctx, l, at, file, domain.TrustNotAdded, why.Error())
+	if _, err := t.store.PatchIf(ctx, ref, props, only(false)); errors.Is(err, store.ErrNotFound) {
+		_, _ = t.store.Create(ctx, ref.Kind, ref.ID, props)
+	}
+}
+
+// allWell takes away the note of an earlier failure, now that the entry was seen in the file.
+func (t *Trust) allWell(ctx context.Context, ref domain.Ref) {
+	_, _ = t.store.PatchIf(ctx, ref, map[string]any{"note": ""}, func(rec domain.Record) error {
+		if rec.StringProp("state") != domain.TrustAdded {
+			return errOtherState
+		}
+		return nil
+	})
+}
+
+func (t *Trust) describe(ctx context.Context, l trustList, at gittrack.LinkedFolder, file, state, note string) map[string]any {
 	title := l.program() + " · " + filepath.Base(at.Folder)
-	props := map[string]any{"title": title, "state": state, "program": l.program(), "folder": at.Folder, "file": file, "note": "", "worktreePath": at.Worktree, "repoFolder": at.Main}
-	if before != "" {
-		props["before"] = before
-	}
-	if why != nil {
-		props["note"] = why.Error()
-	}
-	if state == domain.TrustAdded {
-		props["addedAt"], props["takenOffAt"] = time.Now().UTC().Format(time.RFC3339), ""
-	}
+	props := map[string]any{"title": title, "state": state, "program": l.program(), "folder": at.Folder, "file": file, "note": note, "worktreePath": at.Worktree, "repoFolder": at.Main}
 	if at.Worktree != "" {
 		if recs, err := t.store.List(ctx, domain.Query{Kind: "worktree", Filters: map[string]string{"path": at.Worktree}}); err == nil {
 			for _, rec := range recs {
@@ -173,9 +236,7 @@ func (t *Trust) note(ctx context.Context, l trustList, at gittrack.LinkedFolder,
 			}
 		}
 	}
-	ref := trustRef(l, at.Folder, file)
-	_, err := t.store.Upsert(ctx, ref.Kind, ref.ID, props)
-	return err
+	return props
 }
 
 // TakeOffTrust takes off the entries that Bright added for a worktree that it removed, and those
@@ -200,7 +261,7 @@ func TakeOffTrust(ctx context.Context, st *store.Store, worktree string) string 
 			continue
 		}
 		l, folder := trustLists()[i], rec.StringProp("folder")
-		err := changeTrustFile(ctx, l, rec.StringProp("file"), func(src []byte) ([]byte, error) {
+		_, err := changeTrustFile(ctx, l, rec.StringProp("file"), func(src []byte) ([]byte, error) {
 			return l.takeOff(src, folder, rec.StringProp("before"))
 		})
 		props := map[string]any{"state": domain.TrustTakenOff, "note": "", "takenOffAt": time.Now().UTC().Format(time.RFC3339)}
@@ -223,34 +284,35 @@ func TakeOffTrust(ctx context.Context, st *store.Store, worktree string) string 
 }
 
 // changeTrustFile changes the file of a program that may write it at the same moment. Each try
-// reads it again, and replaces it only while it is still what was read.
-func changeTrustFile(ctx context.Context, l trustList, file string, change func(src []byte) ([]byte, error)) error {
+// reads it again, and replaces it only while it is still what was read. wrote is true only when
+// this call replaced it.
+func changeTrustFile(ctx context.Context, l trustList, file string, change func(src []byte) ([]byte, error)) (wrote bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, trustPatience)
 	defer cancel()
 	unlock, err := lockTrustFile(ctx, l, file)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer unlock()
 	for {
 		src, err := os.ReadFile(file)
 		if err != nil {
-			return err
+			return false, err
 		}
 		next, err := change(src)
 		if err != nil || bytes.Equal(next, src) {
-			return err
+			return false, err
 		}
 		if st, err := os.Stat(file); err != nil {
-			return err
+			return false, err
 		} else if st.Mode().Perm()&0o200 == 0 {
-			return errors.New("the file is set to read only, so nothing was written")
+			return false, errors.New("the file is set to read only, so nothing was written")
 		}
-		if _, err = replaceFile(file, src, next, false); !errors.Is(err, errFileChanged) {
-			return err
+		if err = replaceExisting(file, src, next); !errors.Is(err, errFileChanged) {
+			return err == nil, err
 		}
 		if !pause(ctx) {
-			return errors.New("other programs kept writing the file, so nothing was written")
+			return false, errors.New("other programs kept writing the file, so nothing was written")
 		}
 	}
 }

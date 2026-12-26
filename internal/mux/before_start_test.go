@@ -25,7 +25,7 @@ func TestBeforeStartHearsWhatRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(heard) != 2 || heard[0].Harness != "claude" || heard[0].Text != "" || heard[1].Harness != "" || heard[1].Text != "true" {
+	if len(heard) != 2 || heard[0].Harness != "claude" || heard[0].Text != "" || heard[1].Harness != "" || heard[1].Text != "true" || len(heard[1].Args) == 0 {
 		t.Fatalf("heard %+v", heard)
 	}
 }
