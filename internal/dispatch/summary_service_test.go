@@ -325,7 +325,9 @@ func TestSummaryExecAgentCLIHappyTimeoutAndMissingBinary(t *testing.T) {
 
 	// Fake `claude` binary returning Claude JSON envelope and recording argv + env.
 	fakeClaude := filepath.Join(binDir, "claude")
+	// `claude auth status` runs beside the call: it must not write over the call's arguments.
 	script := "#!/bin/sh\n" +
+		"[ \"$1\" = auth ] && exit 1\n" +
 		"printf '%s\\n' \"$@\" > '" + argsLog + "'\n" +
 		"printf 'ENV_REPORT=%s\\n' \"$BRIGHT_SUMMARY_REPORT_ID\" >> '" + argsLog + "'\n" +
 		"cat <<'EOF'\n" +

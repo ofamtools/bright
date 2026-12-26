@@ -227,15 +227,40 @@ echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subs
 		t.Fatal(err)
 	}
 	for range 2 {
-		if !paidByPlan("claude", program, dir, []string{"PATH=/bin:/usr/bin"})() {
+		if !paidByPlan(t.Context(), "claude", program, dir, []string{"PATH=/bin:/usr/bin"})() {
 			t.Error("a plan pays")
 		}
 	}
 	if asked, _ := os.ReadFile(filepath.Join(dir, "asked")); string(asked) != "x\n" {
 		t.Errorf("asked %q", asked)
 	}
-	fresh := &planAnswers{known: map[string]planAnswer{}}
-	if fresh.ask(program, dir, []string{"PATH=/bin:/usr/bin", "ANTHROPIC_API_KEY=k"}) || paidByPlan("codex", program, dir, nil)() {
+	fresh := newPlanAnswers()
+	if fresh.ask(t.Context(), program, dir, []string{"PATH=/bin:/usr/bin", "ANTHROPIC_API_KEY=k"}) || paidByPlan(t.Context(), "codex", program, dir, nil)() {
 		t.Error("no plan is known to pay")
+	}
+}
+
+func TestAStoppedCallDoesNotWaitForWhoPays(t *testing.T) {
+	dir := t.TempDir()
+	program := filepath.Join(dir, "claude")
+	write := func(script string) {
+		if err := os.WriteFile(program, []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("exec sleep 30\n")
+	answers, env := newPlanAnswers(), []string{"PATH=/bin:/usr/bin"}
+	stopped, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	start, done := time.Now(), make(chan bool, 2)
+	for range 2 { // one asks, the other waits for its turn
+		go func() { done <- answers.ask(stopped, program, dir, env) }()
+	}
+	if <-done || <-done || time.Since(start) > planLook/2 {
+		t.Errorf("a stopped call waited %s", time.Since(start))
+	}
+	write(`echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}'`)
+	if !answers.ask(t.Context(), program, dir, env) {
+		t.Error("an answer that was cut off must not be kept")
 	}
 }
