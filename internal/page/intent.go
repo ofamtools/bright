@@ -34,6 +34,10 @@ type (
 // has none to start on.
 type Show struct{ Record domain.Record }
 
+// Reveal moves the cursor to a record like Show, and also brings it into sight when a filter,
+// a view, a fold or a done section of the page hides it. The page keeps what the user saved.
+type Reveal struct{ Record domain.Record }
+
 // ShowChange opens a change set.
 type ShowChange struct{ Change domain.ChangeSet }
 
@@ -142,6 +146,7 @@ func (Window) intent()           {}
 func (Click) intent()            {}
 func (Wheel) intent()            {}
 func (Show) intent()             {}
+func (Reveal) intent()           {}
 func (ShowChange) intent()       {}
 func (OpenRecord) intent()       {}
 func (Undone) intent()           {}

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Enter goes where you work on it</title>
+<style>
+body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:920px;margin:2rem auto;padding:0 1rem;color:#1d2230;background:#fbfbf9}
+h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:2rem;border-bottom:1px solid #ddd;padding-bottom:.2rem}
+code{background:#eef0f4;padding:.05rem .3rem;border-radius:3px;font-size:.9em}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:.3rem .5rem;text-align:left;vertical-align:top}
+.b{display:inline-block;font-size:.7rem;padding:0 .4rem;border-radius:9px;background:#dde7ff;color:#234;margin-left:.3rem}
+.b.x{background:#ffe3c2}.card{border:1px solid #ddd;border-radius:6px;padding:.6rem .9rem;margin:.6rem 0;background:#fff}
+ul{margin:.3rem 0}
+</style></head><body>
+<h1>Enter goes where you work on it</h1>
+<p>Step 1 of the noun page work. Enter on a record, anywhere, goes to the page where that noun is worked on and puts the focus on that record. The record page is the last resort; <code>g o</code> still opens it.</p>
+
+<h2>Index</h2>
+<ul>
+<li><a href="#data">Data</a>: <code>opensOn</code> on each noun · setting <code>ui.enter_opens_home</code></li>
+<li><a href="#domain">internal/domain/record_home.go</a>: <code>Record.OpensOn</code></li>
+<li><a href="#page">internal/page/intent.go</a>: <code>Reveal</code></li>
+<li><a href="#app">internal/app/record_home.go</a>: <code>homeOf</code> · <code>openHome</code> · <code>openAt</code> · <code>openOnPage</code> · <code>openOnCustomPage</code> · <code>openSourceOf</code> · <code>focusIsOn</code> · <code>revealState</code></li>
+<li><a href="#store">internal/store/seed_homes.go</a>: <code>nounHomes</code> · <code>seedNounHomes</code></li>
+<li><a href="#pages">Pages that take Reveal</a></li>
+<li><a href="#homes">Seeded homes</a> · <a href="#matrix">Boundary crossings</a></li>
+</ul>
+
+<h2 id="data">Data</h2>
+<div class="card"><b>noun.opensOn</b><span class="b">PROPERTY</span><span class="b">EDITABLE</span>
+<ul><li>One or more places, with spaces between. The first that lists the record takes it.</li>
+<li>A place is a page id (<code>tasks</code>, <code>worktrees</code>, <code>by_pane</code>…), <code>custom:PAGE-ID</code>, <code>source</code> (what the record is about), <code>self</code> (a custom page opens as itself) or <code>show</code>.</li>
+<li>Empty means <code>show</code>. A noun that already has a value keeps it on upgrade.</li></ul></div>
+<div class="card"><b>setting ui.enter_opens_home</b><span class="b">OPT-OUT</span>
+<ul><li>On (default): the noun decides.</li><li>Off: the way before. Only pane, turn, question, task, page and summary_report leave the record page.</li></ul></div>
+
+<h2 id="domain">internal/domain/record_home.go</h2>
+<div class="card"><b>func (r Record) OpensOn() string</b><span class="b">PURE</span><span class="b">ARGLESS</span><ul><li>INTERNAL <code>r.StringProp</code></li></ul></div>
+
+<h2 id="page">internal/page/intent.go</h2>
+<div class="card"><b>type Reveal struct{ Record }</b><span class="b">INTENT</span>
+<ul><li>"Put the cursor on this record, and show it if a view, a filter or a fold of yours hides it."</li>
+<li>Differs from <code>Show</code>, which only moves the cursor when the record is listed.</li>
+<li>A page widens only its own passing state (view tab, Today filter, folds, its search box). Saved filters and settings are not written.</li>
+<li>The record stays listed until the cursor moves (next <code>Select</code>); then the filters hold again.</li></ul></div>
+
+<h2 id="app">internal/app/record_home.go</h2>
+<div class="card"><b>func (a *App) homeOf(kind) string</b><ul><li>INTERNAL <code>a.settingBool</code>, <code>a.storedRecord</code></li><li>CROSS-TYPE <code>Record.OpensOn()</code></li></ul></div>
+<div class="card"><b>func (a *App) openHome(rec)</b><span class="b">ENTRY</span>
+<ul><li>Callers: <code>deepLinkRecord</code> (Data, pickers, inspector, Focus), <code>openFromPage</code> (every <code>page.Open</code>: By pane badges, Work, custom pages), dots.</li>
+<li>Record already in focus on one of its places: opens the record page (so enter at home still drills in).</li>
+<li>Else tries each place with <code>openAt</code>; when none lists it: record page plus a status line that says which page did not list it. Never quiet.</li></ul></div>
+<div class="card"><b>func (a *App) openOnPage(id, rec) (name, ok)</b><span class="b x">CROSS-SUBSYSTEM</span>
+<ul><li>CROSS-SUBSYSTEM <code>page.Reveal</code> to the page through <code>a.tell</code>; reads <code>page.Facts</code> through <code>a.factsOf</code>.</li>
+<li>Checks with <code>focusIsOn</code> that the page really has the record in front. If the typed search of the shell hides it, the search is cleared and said so.</li>
+<li>INTERNAL <code>a.switchPage</code>, <code>revealState.with/landed</code></li></ul></div>
+<div class="card"><b>type revealState</b><span class="b">ZERO EXPORTED FIELDS</span>
+<ul><li>The record enter went to. <code>pageSnapshot.Records</code> and <code>TaskTree</code> add it when the loaded lists leave it out (archived). Valid while the owner is on that page.</li></ul></div>
+<div class="card"><b>func focusIsOn(facts, rec) bool</b><span class="b">PURE</span>
+<ul><li>True when <code>Facts.Focused</code> is the record, or belongs to it (<code>&lt;kind&gt;Id</code>), or <code>Facts.Extra[kind]</code> names it.</li></ul></div>
+
+<h2 id="store">internal/store/seed_homes.go</h2>
+<div class="card"><b>nounHomes()</b><span class="b">PURE</span> · <b>seedNounHomes(ctx, s)</b><span class="b">IDEMPOTENT</span><ul><li>Sets <code>opensOn</code> only where a noun has none.</li></ul></div>
+
+<h2 id="pages">Pages that take Reveal</h2>
+<table><tr><th>Page</th><th>What it widens to show the record</th></tr>
+<tr><td>Tasks</td><td>Today filter off, first view, parents unfolded, immune to scope and search; a lane is focused in the task's hub</td></tr>
+<tr><td>Feed</td><td>view toggles off, the pane's card on the exact turn, immune to scope</td></tr>
+<tr><td>Questions</td><td>filter to All when Open hides it; group and item</td></tr>
+<tr><td>Worktrees / Repos</td><td>view tab All, removed ones shown, repo unfolded; waits until the lines are read</td></tr>
+<tr><td>What's new</td><td>kept under "to try" filter</td></tr>
+<tr><td>Checklists</td><td>list and item</td></tr>
+<tr><td>Pipelines</td><td>pipeline, its run or step; a lane with the lanes above it opened</td></tr>
+<tr><td>Schedules</td><td>row (schedules, running services)</td></tr>
+<tr><td>Prompts</td><td>back to All Prompts, own search cleared</td></tr>
+<tr><td>Config</td><td>tab of the noun, kept under its search</td></tr>
+<tr><td>By pane</td><td>pane; exchange of a turn or a message</td></tr>
+<tr><td>Custom page</td><td>scrolls to the first line that names the record</td></tr></table>
+
+<h2 id="homes">Seeded homes</h2>
+<table><tr><th>Noun</th><th>opensOn</th><th></th></tr>
+<tr><td>pane, turn</td><td>feed</td><td>SAME as before</td></tr>
+<tr><td>question</td><td>questions</td><td>SAME</td></tr>
+<tr><td>task</td><td>tasks</td><td>SAME</td></tr>
+<tr><td>page</td><td>self</td><td>SAME</td></tr>
+<tr><td>summary_report</td><td>source</td><td>SAME</td></tr>
+<tr><td>lane</td><td>tasks pipelines</td><td>NEW</td></tr>
+<tr><td>worktree / repo</td><td>worktrees / repos</td><td>NEW</td></tr>
+<tr><td>change</td><td>whatsnew</td><td>NEW</td></tr>
+<tr><td>checklist, checklist_item</td><td>checklists</td><td>NEW</td></tr>
+<tr><td>pipeline, step, run</td><td>pipelines</td><td>NEW</td></tr>
+<tr><td>schedule, service</td><td>schedules</td><td>NEW</td></tr>
+<tr><td>prompt</td><td>prompts</td><td>NEW</td></tr>
+<tr><td>message</td><td>by_pane</td><td>NEW</td></tr>
+<tr><td>setting, binding, mode, theme, profile, pomodoro, filter_mode</td><td>config</td><td>NEW</td></tr>
+<tr><td>all others</td><td>show</td><td>no page of their own yet</td></tr></table>
+
+<h2 id="matrix">Boundary crossings</h2>
+<table><tr><th>From</th><th>To</th><th>Through</th></tr>
+<tr><td>app</td><td>page</td><td><code>page.Reveal</code> intent, <code>page.Facts</code></td></tr>
+<tr><td>app</td><td>domain</td><td><code>Record.OpensOn()</code></td></tr>
+<tr><td>store</td><td>domain</td><td><code>OpensOnProp</code>, <code>EnterOpensHomeSetting</code></td></tr>
+<tr><td>page</td><td>app</td><td>none (pages answer through Facts only)</td></tr></table>
+</body></html>

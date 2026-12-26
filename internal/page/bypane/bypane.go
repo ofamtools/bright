@@ -37,13 +37,14 @@ type Page struct {
 	wake    time.Time
 	loaded  bool
 
-	paneID string // the chosen pane, kept while panes come and go
-	side   string
-	stop   string
-	badge  string // kind of the badge in focus
-	turnID string // the exchange shown; empty follows the newest
-	scroll int
-	mine   bool // leave out the texts that the owner did not send
+	paneID  string // the chosen pane, kept while panes come and go
+	side    string
+	stop    string
+	badge   string // kind of the badge in focus
+	turnID  string // the exchange shown; empty follows the newest
+	message string // the message that enter went to, while its pane is in front
+	scroll  int
+	mine    bool // leave out the texts that the owner did not send
 
 	bodyLines    int
 	lastW, lastH int
@@ -125,6 +126,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Badge: page.Badge{Text: "◫ By pane", Color: "cyan"},
 		Extra: map[string]string{"side": p.side, "stop": p.stop},
 	}
+	if p.message != "" {
+		f.Extra["message"] = p.message
+	}
 	if p.det.known() {
 		f.Focused, f.HasFocused = p.det.pane().rec, true
 	}
@@ -148,7 +152,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.lastW, p.lastH = in.W, in.H
 		p.panes.SetScrolloff(in.Scrolloff)
 		p.refresh(s)
+	case page.Reveal:
+		p.reveal(in.Record, s)
 	case page.Select:
+		p.message = ""
 		if p.side == sidePanes {
 			p.choose(in.Index, s)
 		} else if p.stop == stopTalk {

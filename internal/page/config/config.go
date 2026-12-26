@@ -18,6 +18,7 @@ type Page struct {
 	lastW  int
 	lastH  int
 	search *searchbox.Box
+	shown  domain.Ref // the record that enter went to: listed whatever the search
 }
 
 type tab struct {
@@ -92,7 +93,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 				return activate(rows[p.rows.At(len(rows))])
 			}
 		}
+	case page.Reveal:
+		p.reveal(in.Record, s)
 	case page.Select:
+		p.shown = domain.Ref{}
 		rows := p.records(s)
 		p.rows.Select(in.Index, len(rows))
 		if fits(p.lastW, p.lastH) {
@@ -131,6 +135,23 @@ func (p *Page) show(index int) {
 	p.tab = (index%n + n) % n
 	p.search.SetTargetKind(tabs()[p.tab].kind)
 	p.rows.Reset()
+}
+
+// reveal goes to the tab of a record and puts the cursor on it, also under a search.
+func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
+	tab := slices.IndexFunc(tabs(), func(t tab) bool { return t.kind == rec.Kind })
+	if tab < 0 {
+		return
+	}
+	p.show(tab)
+	p.shown = rec.Ref()
+	rows := p.records(s)
+	if at := slices.IndexFunc(rows, func(r domain.Record) bool { return r.Ref() == rec.Ref() }); at >= 0 {
+		p.rows.Select(at, len(rows))
+		if fits(p.lastW, p.lastH) {
+			p.rows.Settle(len(rows), max(1, p.lastH-rowsTop-1))
+		}
+	}
 }
 
 // activate toggles or applies a record, or opens its form when there is nothing to toggle.
@@ -198,7 +219,7 @@ func (p *Page) records(s page.Snapshot) []domain.Record {
 	}
 	hits := make([]scored, 0, len(rows))
 	for _, rec := range rows {
-		if sc, ok := matcher.MatchRecord(rec, t.title); ok {
+		if sc, ok := matcher.MatchRecord(rec, t.title); ok || rec.Ref() == p.shown {
 			hits = append(hits, scored{rec: rec, score: sc})
 		}
 	}

@@ -24,5 +24,15 @@ func pageName(id pageID) string {
 			return aux.label
 		}
 	}
+	for _, main := range pageOrder {
+		if main.id == id {
+			return main.label
+		}
+	}
+	for _, tab := range workTabs {
+		if tab.id == id {
+			return tab.label
+		}
+	}
 	return string(id)
 }

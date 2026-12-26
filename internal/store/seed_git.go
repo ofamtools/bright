@@ -106,5 +106,8 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedMessagesWhenAway(ctx, s); err != nil {
 		return err
 	}
+	if err := seedNounHomes(ctx, s); err != nil {
+		return err
+	}
 	return seedChanges(ctx, s)
 }

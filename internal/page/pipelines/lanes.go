@@ -514,3 +514,25 @@ func firstSummaryLine(body string) string {
 	}
 	return ""
 }
+
+// revealLane selects a lane in the lanes, and opens the lanes above it.
+func (p *Page) revealLane(rec domain.Record, s page.Snapshot) {
+	if !p.lanesFirstEnabled(s) {
+		return
+	}
+	for id, seen := rec.StringProp("parentId"), 0; id != "" && seen < 32; seen++ {
+		if p.expanded == nil {
+			p.expanded = map[string]bool{}
+		}
+		p.expanded[id] = true
+		parent, ok := s.Record(domain.Ref{Kind: "lane", ID: id})
+		if !ok {
+			break
+		}
+		id = parent.StringProp("parentId")
+	}
+	rows := p.buildLaneRows(s)
+	if at := slices.IndexFunc(rows, func(r laneRow) bool { return r.lane.ID == rec.ID }); at >= 0 {
+		p.lane, p.stepsFocus, p.runsFocus = at, false, false
+	}
+}

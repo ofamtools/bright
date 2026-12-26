@@ -54,6 +54,7 @@ type App struct {
 	composer    *composer.Box
 	reply       *reply.Box
 	reads       *pageReads
+	revealed    *revealState
 	about       *aboutState
 	mouse       *mouseState
 	copyMode    *copyModeState

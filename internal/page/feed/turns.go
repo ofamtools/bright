@@ -170,6 +170,10 @@ func (p *Page) matchingTurns(s page.Snapshot) []domain.Record {
 	taskID := p.composer.Task()
 	var out []domain.Record
 	for tr := range s.Records("turn") {
+		if p.isShown(tr) {
+			out = append(out, tr)
+			continue
+		}
 		if !page.ScopeMatches(s, turnRecordForScope(tr, s)) {
 			continue
 		}

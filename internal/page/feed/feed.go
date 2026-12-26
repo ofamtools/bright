@@ -46,6 +46,7 @@ type Page struct {
 	liveInit               bool
 	taskOnly               bool
 	signalsView            bool
+	shown                  domain.Ref // the pane or turn that enter went to: listed whatever the filter
 	lastCycleLabel         string
 	lastToggleState        bool
 	colFocus               int
@@ -228,7 +229,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Command:
 		return p.command(in, s)
 	case page.Select:
+		p.shown = domain.Ref{}
 		p.selectRow(in.Index, s)
+	case page.Reveal:
+		p.reveal(in.Record, s)
 	case page.Column:
 		return p.column(in.Step, s)
 	case page.Window:

@@ -33,7 +33,8 @@ type Trees struct {
 	src    source
 	cursor list.List
 	view   int
-	all    bool // also the worktrees that were removed longer ago
+	all    bool   // also the worktrees that were removed longer ago
+	want   string // the worktree that enter went to, until its line is read
 	w, h   int
 }
 
@@ -58,7 +59,7 @@ func (p *Trees) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{
 		Cursor: page.Cursor{At: p.cursor.At(n), Size: n, Chrome: 8, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true},
 		Badge:  page.Badge{Text: "⑂ Worktrees", Color: "cyan"},
-		Extra:  p.src.extra(),
+		Extra:  wanted(p.src.extra(), domain.Ref{Kind: "worktree", ID: p.want}),
 	}
 	if n > 0 {
 		f.Focused, f.HasFocused = s.Record(domain.Ref{Kind: "worktree", ID: rows[p.cursor.At(n)].ID})
@@ -75,7 +76,16 @@ func (p *Trees) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.ShowRepos:
 		p.src.show(in, s.Now())
 		p.stayOn(rows, s)
+		lost := p.seek(s)
+		if lay, ok := layoutFor(p.w, p.h); ok {
+			p.cursor.SettleWithScrolloff(len(p.rows(s)), lay.rows, p.cursor.Scrolloff())
+		}
+		return afterRead(lost)
+	case page.Reveal:
+		p.want = in.Record.ID
+		p.seek(s)
 	case page.Select:
+		p.want = ""
 		p.cursor.Select(in.Index, n)
 	case page.Column:
 		p.choose(p.view + in.Step)

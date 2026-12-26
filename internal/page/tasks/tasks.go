@@ -26,8 +26,9 @@ type Page struct {
 	index           hubMemo
 	days            dayMemo
 	hubFocus        bool
-	paneFilterFocus bool // directional container focus on Tasks > Threads 'Panes' dropdown
-	dockFocus       bool // focus on bottom Active Panes dock (ctrl+w j/k)
+	revealedID      string // the task that enter went to: listed whatever the filter
+	paneFilterFocus bool   // directional container focus on Tasks > Threads 'Panes' dropdown
+	dockFocus       bool   // focus on bottom Active Panes dock (ctrl+w j/k)
 	dockCollapsed   bool
 	dockIdx         int
 	dockScroll      int
@@ -403,6 +404,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Command:
 		return p.command(in, s)
 	case page.Select:
+		p.revealedID = "" // the cursor moves on: the filters hold again
 		if !p.modal && p.dockFocused(s) {
 			rows := p.activePaneRows(s)
 			p.dockIdx = clamp(in.Index, len(rows))
@@ -448,6 +450,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.searchHub(in, s)
 	case page.Show:
 		p.show(in.Record, s)
+	case page.Reveal:
+		p.reveal(in.Record, s)
 	case page.Type:
 		return p.typeRune(in.Rune)
 	case page.Edit:
@@ -811,7 +815,7 @@ func (p *Page) baseTasks(s page.Snapshot) []domain.Record {
 // viewTasks is every task in scope, and those of the current view, without the Today filter.
 func (p *Page) viewTasks(s page.Snapshot) (all, base []domain.Record) {
 	all = allTasks(s)
-	immuneID := ""
+	immuneID := p.revealedID
 	if p.b.isEditing() {
 		immuneID = p.b.editingID()
 	}

@@ -17,9 +17,10 @@ import (
 // Page keeps where the cursor is, whether an entry is open and which entries are listed.
 type Page struct {
 	cursor       list.List
-	open         bool // the entry under the cursor is open
-	onlyToTry    bool // list only new and broken entries
-	scroll       int  // first line of an open entry that does not fit
+	open         bool       // the entry under the cursor is open
+	onlyToTry    bool       // list only new and broken entries
+	scroll       int        // first line of an open entry that does not fit
+	shown        domain.Ref // the entry that enter went to: listed whatever the filter
 	lastW, lastH int
 }
 
@@ -67,7 +68,7 @@ func (p *Page) entries(s page.Snapshot) []domain.Record {
 	if p.onlyToTry {
 		recs = slices.DeleteFunc(recs, func(r domain.Record) bool {
 			st := stateOf(r)
-			return st != domain.ChangeNew && st != domain.ChangeBroken
+			return st != domain.ChangeNew && st != domain.ChangeBroken && r.Ref() != p.shown
 		})
 	}
 	slices.SortStableFunc(recs, func(a, b domain.Record) int {
@@ -109,8 +110,15 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	var out []page.Effect
 	switch in := in.(type) {
 	case page.Select:
+		p.shown = domain.Ref{}
 		p.cursor.Select(in.Index, n)
 		out = p.see(recs)
+	case page.Reveal:
+		p.shown = in.Record.Ref()
+		recs = p.entries(s)
+		if i := slices.IndexFunc(recs, func(r domain.Record) bool { return r.ID == in.Record.ID }); i >= 0 {
+			p.cursor.Select(i, len(recs))
+		}
 	case page.JumpRoot:
 		p.cursor.Select(list.JumpRootIndex(p.cursor.At(n), n, in.Delta, func(i int) bool { return firstOfVersion(recs, i) }), n)
 		out = p.see(recs)

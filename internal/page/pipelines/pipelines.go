@@ -220,10 +220,42 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if i := slices.IndexFunc(pipelines(s), func(r domain.Record) bool { return r.ID == in.Record.ID }); i >= 0 {
 			p.selectPipeline(i)
 		}
+	case page.Reveal:
+		p.reveal(in.Record, s)
 	case page.Settle:
 		p.settle(in, s)
 	}
 	return nil
+}
+
+// reveal selects a pipeline, or the pipeline of a run or a step with that run or step. A
+// lane is selected in the lanes above them.
+func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
+	if rec.Kind == "lane" {
+		p.revealLane(rec, s)
+		return
+	}
+	for i, pipe := range pipelines(s) {
+		p.selectPipeline(i)
+		p.stepsFocus, p.runsFocus = false, true
+		switch rec.Kind {
+		case "pipeline":
+			if pipe.ID == rec.ID {
+				return
+			}
+		case "run":
+			if at := slices.IndexFunc(p.runs(s), func(r domain.Record) bool { return r.ID == rec.ID }); at >= 0 {
+				p.run = at
+				return
+			}
+		case "step":
+			if at := slices.IndexFunc(p.stepRecords(s), func(r domain.Record) bool { return r.ID == rec.ID }); at >= 0 {
+				p.step, p.stepsFocus = at, true
+				return
+			}
+		}
+	}
+	p.selectPipeline(0)
 }
 
 func (p *Page) toggleLaneAt(lanes []laneRow, idx int) {

@@ -157,6 +157,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.wheel(in, s)
 	case page.Show:
 		p.show(in.Record, s)
+	case page.Reveal:
+		p.show(in.Record, s) // it leaves the filter that hides the question
 	case page.Type:
 		p.editor.TypeRune(in.Rune)
 	case page.Edit:

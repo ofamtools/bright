@@ -187,6 +187,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.wheel(in, s)
 	case page.Show:
 		p.show(in.Record, s)
+	case page.Reveal:
+		p.show(in.Record, s)
 	case page.Type:
 		if p.editing != editNone {
 			p.editBuf.TypeRune(in.Rune)

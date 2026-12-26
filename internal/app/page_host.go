@@ -191,7 +191,7 @@ func (d pageSnapshot) Pages() iter.Seq2[string, string] {
 }
 
 func (d pageSnapshot) Records(kind string) iter.Seq[domain.Record] {
-	return d.app.cachedRecords(kind)
+	return d.app.withRevealed(kind, d.app.cachedRecords(kind))
 }
 
 func (d pageSnapshot) LivePanes() iter.Seq[domain.Record]  { return d.app.livePanes() }
@@ -248,8 +248,14 @@ func (d pageSnapshot) Graph(ref domain.Ref, depth int) page.Graph {
 func (d pageSnapshot) Label(ref domain.Ref) string             { return d.app.labelForRef(ref) }
 func (d pageSnapshot) Projects(ref domain.Ref) []domain.Record { return d.app.projectsForRecord(ref) }
 func (d pageSnapshot) MainSize() (w, h, fullW int)             { return d.app.mainSize() }
-func (d pageSnapshot) TaskTree() []domain.Record               { return d.app.taskTreeRecords() }
-func (d pageSnapshot) Links(rec domain.Record) []view.Link     { return d.app.rawLinks(rec) }
+func (d pageSnapshot) TaskTree() []domain.Record {
+	tree := d.app.taskTreeRecords()
+	if _, ok := d.app.revealedOf("task"); !ok {
+		return tree
+	}
+	return slices.Collect(d.app.withRevealed("task", slices.Values(tree)))
+}
+func (d pageSnapshot) Links(rec domain.Record) []view.Link { return d.app.rawLinks(rec) }
 
 func (a *App) dataVersion() int64 { return a.taskIndex.version() }
 
@@ -426,11 +432,7 @@ func (a *App) openFromPage(e page.Open) {
 			_, _ = a.store.Upsert(a.ctxBG(), e.Ref.Kind, e.Ref.ID, e.Missing)
 		}
 	}
-	if e.Ref.Kind == "page" {
-		a.openCustomPage(e.Ref.ID)
-		return
-	}
-	a.openRecordShow(e.Ref)
+	a.openHomeRef(e.Ref)
 }
 
 func (a *App) openPagePicker(p page.Page, e page.Pick) {

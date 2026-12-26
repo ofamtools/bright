@@ -41,5 +41,6 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, coordinationSettings())
 	maps.Copy(all, changeSettings())
 	maps.Copy(all, byPaneSettings())
+	maps.Copy(all, homeSettings())
 	return all
 }

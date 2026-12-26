@@ -38,7 +38,8 @@ type Repos struct {
 	src    source
 	cursor list.List
 	folded map[string]bool
-	all    bool // also the worktrees that were removed longer ago
+	all    bool       // also the worktrees that were removed longer ago
+	want   domain.Ref // the repo or worktree that enter went to, until its line is read
 	w, h   int
 }
 
@@ -74,7 +75,7 @@ func (p *Repos) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{
 		Cursor: page.Cursor{At: p.cursor.At(n), Size: n, Chrome: 8, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true},
 		Badge:  page.Badge{Text: "⑂ Repos", Color: "cyan"},
-		Extra:  p.src.extra(),
+		Extra:  wanted(p.src.extra(), p.want),
 	}
 	if n > 0 {
 		f.Focused, f.HasFocused = s.Record(refOf(rows[p.cursor.At(n)]))
@@ -91,7 +92,14 @@ func (p *Repos) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.ShowRepos:
 		p.src.show(in, s.Now())
 		p.stayOn(rows, s)
+		lost := p.seek(s)
+		p.settle(p.rows(s))
+		return afterRead(lost)
+	case page.Reveal:
+		p.want = in.Record.Ref()
+		p.seek(s)
 	case page.Select:
+		p.want = domain.Ref{}
 		p.cursor.Select(in.Index, n)
 	case page.Column:
 		p.fold(rows, in.Step > 0, s)

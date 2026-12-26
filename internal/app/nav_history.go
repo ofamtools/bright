@@ -109,51 +109,8 @@ func (a *App) focusFeedByPaneID(paneID string) {
 	a.openHostedPage(pageFeed, feed.FocusPane(paneID))
 }
 
-// deepLinkRecord goes to where a record is worked on: a pane on the Feed, a task on Tasks,
-// a question on Questions, and anything else as itself.
+// deepLinkRecord goes to where a record is worked on, and remembers where it came from.
 func (a *App) deepLinkRecord(rec domain.Record) {
 	a.pushNavHistory()
-	switch rec.Kind {
-	case "page":
-		a.openCustomPage(rec.ID)
-		return
-	case "summary_report":
-		srcKind := rec.StringProp("sourceKind")
-		srcID := rec.StringProp("sourceId")
-		paneID := rec.StringProp("paneId")
-		if srcKind == "pane" || paneID != "" {
-			if paneID == "" {
-				paneID = srcID
-			}
-			a.focusFeedByPaneID(paneID)
-			a.setStatus("Opened Feed for pane "+a.paneTitleByID(paneID)+" (ctrl+o back · v Agents)", false)
-			return
-		}
-		if srcKind == "question" && srcID != "" {
-			if q, ok := a.ui.cache.dotRecords[domain.Ref{Kind: "question", ID: srcID}]; ok {
-				a.openQuestionsPageFor(q)
-				return
-			}
-		}
-		if srcKind != "" && srcID != "" {
-			a.openRecordShow(domain.Ref{Kind: srcKind, ID: srcID})
-			return
-		}
-		a.openRecordShow(rec.Ref())
-	case "pane":
-		a.focusFeedByPaneID(rec.ID)
-		a.setStatus("Opened Feed for pane "+rec.Title()+" (ctrl+o back · v Agents)", false)
-	case "turn":
-		if pid := rec.StringProp("paneId"); pid != "" {
-			a.focusFeedByPaneID(pid)
-			return
-		}
-		a.ui.page = pageFeed
-	case "question":
-		a.openQuestionsPageFor(rec)
-	case "task":
-		a.openHostedPage(pageTasks, tasks.Open(rec.ID))
-	default:
-		a.openRecordShow(rec.Ref())
-	}
+	a.openHome(rec)
 }

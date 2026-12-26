@@ -4,6 +4,7 @@ package custom
 
 import (
 	"cmp"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -17,6 +18,7 @@ import (
 // first visible line.
 type Page struct {
 	id     string
+	found  domain.Ref // the record that enter went to, when a line of the page names it
 	scroll list.List
 	width  int // of the text, from the last Settle
 }
@@ -32,16 +34,41 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		return page.Facts{}
 	}
 	n := max(1, len(pageLines(rec, p.width, render.Palette{}, s)))
-	return page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: p.scroll.At(n), Size: n, Chrome: 4, RowHeight: 1}}
+	f := page.Facts{Focused: rec, HasFocused: true, Cursor: page.Cursor{At: p.scroll.At(n), Size: n, Chrome: 4, RowHeight: 1}}
+	if p.found.ID != "" {
+		f.Extra = map[string]string{p.found.Kind: p.found.ID}
+	}
+	return f
+}
+
+// reveal scrolls to the first line that names rec, by its title or its id.
+func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
+	p.found = domain.Ref{}
+	open, ok := p.open(s)
+	if !ok {
+		return
+	}
+	lines := pageLines(open, p.width, render.Palette{}, s)
+	title := strings.TrimSpace(rec.Title())
+	at := slices.IndexFunc(lines, func(l line) bool {
+		return strings.Contains(l.text, rec.ID) || title != "" && strings.Contains(l.text, title)
+	})
+	if at >= 0 {
+		p.found = rec.Ref()
+		p.scroll.Select(at, len(lines))
+	}
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
+	case page.Reveal:
+		p.reveal(in.Record, s)
 	case page.Show:
-		p.id = in.Record.ID
+		p.id, p.found = in.Record.ID, domain.Ref{}
 		p.scroll.Reset()
 		return []page.Effect{page.Status{Text: "Custom Page · " + in.Record.Title() + " (j/k scroll · e edit · g v switch · ctrl+o back)"}}
 	case page.Select:
+		p.found = domain.Ref{}
 		p.scroll.Select(in.Index, in.Index+1)
 	case page.Settle:
 		p.width = textWidth(in.W)

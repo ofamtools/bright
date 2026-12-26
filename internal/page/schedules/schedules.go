@@ -86,6 +86,12 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		p.cursor.Select(in.Index, len(rows(s)))
 		p.settle(s)
+	case page.Reveal:
+		all := rows(s)
+		if at := slices.IndexFunc(all, func(r domain.Record) bool { return r.Ref() == in.Record.Ref() }); at >= 0 {
+			p.cursor.Select(at, len(all))
+			p.settle(s)
+		}
 	case page.Click:
 		switch in.Kind {
 		case "row", "section":

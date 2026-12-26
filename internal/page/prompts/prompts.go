@@ -253,6 +253,12 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Show:
 		p.focusRecord(in.Record, s)
+	case page.Reveal:
+		p.focusRecord(in.Record, s)
+		if f := p.Facts(s); f.Focused.Ref() != in.Record.Ref() && p.search.Text() != "" {
+			p.search.Do(page.Search{Op: "clear"}) // the typed search hid it
+			p.focusRecord(in.Record, s)
+		}
 	case page.Command:
 		return p.command(in, s)
 	}
