@@ -93,6 +93,22 @@ func TestRealBinaryExecUpgradePreservesLivePTYs(t *testing.T) {
 		t.Fatalf("send setup command: %v", err)
 	}
 	shellPID := waitMarkerInt(t, c1, pane.ID, "BEFORE_PID=", 4*time.Second)
+
+	// The program of a shell with job control has a process group of its own, so only the
+	// hangup of the terminal reaches it.
+	job, err := c1.Spawn(mux.SpawnOptions{
+		ID: "pane-job", Harness: "shell", Cols: 80, Rows: 24,
+		Command: `set -m; sh -c 'echo JOB_PID=$$; exec sleep 300'; :`,
+	})
+	if err != nil {
+		t.Fatalf("spawn job pane on v1: %v", err)
+	}
+	jobPID := waitMarkerInt(t, c1, job.ID, "JOB_PID=", 4*time.Second)
+	t.Cleanup(func() {
+		if t.Failed() {
+			_ = syscall.Kill(jobPID, syscall.SIGKILL)
+		}
+	})
 	_ = c1.Detach()
 
 	// Run UpgradeIfNeeded pointing at binV2 (v0.3.7).
@@ -112,8 +128,8 @@ func TestRealBinaryExecUpgradePreservesLivePTYs(t *testing.T) {
 	if st2.Generation != 2 {
 		t.Fatalf("expected generation=2 after exec upgrade, got %d", st2.Generation)
 	}
-	if st2.PaneCount != 1 || len(st2.Panes) != 1 || !st2.Panes[0].Alive || st2.Panes[0].ID != pane.ID {
-		t.Fatalf("expected live pane preserved after exec upgrade, got %+v", st2.Panes)
+	if st2.PaneCount != 2 || len(st2.Panes) != 2 || !st2.Panes[0].Alive || st2.Panes[0].ID != pane.ID || !st2.Panes[1].Alive {
+		t.Fatalf("expected live panes preserved after exec upgrade, got %+v", st2.Panes)
 	}
 
 	// Reconnect a fresh client and verify:
@@ -148,18 +164,34 @@ func TestRealBinaryExecUpgradePreservesLivePTYs(t *testing.T) {
 		t.Fatalf("observer snapshot missing post-upgrade output:\n%s", obsText)
 	}
 
-	// Verify closing an adopted pane cleanly terminates the inherited child PID.
-	if err := c2.Close(pane.ID); err != nil {
-		t.Fatalf("close adopted pane: %v", err)
+	// Closing an adopted pane ends what ran in it.
+	for _, p := range []struct {
+		pane string
+		pid  int
+	}{{pane.ID, shellPID}, {job.ID, jobPID}} {
+		if err := c2.Close(p.pane); err != nil {
+			t.Fatalf("close adopted pane: %v", err)
+		}
+		waitProcessGone(t, p.pane, p.pid, st2.PID)
 	}
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if kerr := syscall.Kill(shellPID, 0); errors.Is(kerr, syscall.ESRCH) {
+}
+
+// waitProcessGone also accepts a dead process that somebody else than the daemon has to clear
+// away: its own parent died first, so it went to init.
+func waitProcessGone(t *testing.T, pane string, pid, daemonPID int) {
+	t.Helper()
+	var ps string
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(40 * time.Millisecond) {
+		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
 			return
 		}
-		time.Sleep(40 * time.Millisecond)
+		out, _ := exec.Command("ps", "-o", "stat=", "-o", "ppid=", "-o", "pgid=", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
+		ps = strings.TrimSpace(string(out))
+		if f := strings.Fields(ps); len(f) > 1 && strings.HasPrefix(f[0], "Z") && f[1] != strconv.Itoa(daemonPID) {
+			return
+		}
 	}
-	t.Fatalf("adopted pane shell PID %d still alive after Close()", shellPID)
+	t.Fatalf("process %d of closed pane %s is still there (daemon is %d); state, parent, group, command: %s", pid, pane, daemonPID, ps)
 }
 
 // TestUpgradeIfNeededNeverKillsLivePanesOnLegacyDaemon proves that if a running
