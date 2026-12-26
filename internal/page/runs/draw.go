@@ -18,6 +18,8 @@ const (
 )
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
+	gap := gapAbove(c.Area.H)
+	c.Area.Y, c.Area.H = c.Area.Y+gap, c.Area.H-gap
 	r, pal := c.Area, c.Palette
 	if !fits(r.W, r.H) {
 		c.Screen.DrawTruncated(r.X, r.Y, r.W, "Pipelines needs more room", pal.Muted, pal.Bg, 0)

@@ -70,6 +70,7 @@ func (p pipe) worksOn() string       { return p.on }
 type board struct {
 	runs    []run
 	pipes   []pipe
+	found   int // the first pipes are those that the search finds, the others belong to runs
 	list    []line
 	counts  map[section]int
 	longest int // the most steps that a run in the list has
@@ -127,16 +128,45 @@ func (r run) newest(other run) int {
 // behind notes whether a newer run took the place of this one.
 func (r *run) behind(newer bool) { r.hidden = newer }
 
+// NeedYou is how many runs stand under "needs you". It looks at no reasons and no steps of the
+// pipelines, so that the number is cheap to keep in sight on other pages.
+func NeedYou(s page.Snapshot) int {
+	var b board
+	b.readRuns(s, nil)
+	n := 0
+	for _, r := range b.all() {
+		if r.section(s.Now()) == needsYou {
+			n++
+		}
+	}
+	return n
+}
+
 func readBoard(s page.Snapshot, known reasons, openEarlier bool) board {
-	b, busy := board{counts: map[section]int{}}, askFollowed(s)
+	b := board{counts: map[section]int{}}
 	for rec := range s.Records("pipeline") {
 		b.pipes = append(b.pipes, newPipe(rec, s))
 	}
+	b.found = len(b.pipes)
+	b.readRuns(s, known)
+	b.sort(s, openEarlier)
+	return b
+}
+
+// readRuns reads the runs of the pipelines, the newest first.
+func (b *board) readRuns(s page.Snapshot, known reasons) {
+	busy := askFollowed(s)
 	for rec := range s.Records("run") {
 		if rec.StringProp("pipelineId") == "" {
 			continue // it belongs to no pipeline, and has no steps to show
 		}
-		p, _ := b.pipeByID(rec.StringProp("pipelineId"))
+		p, ok := b.pipeByID(rec.StringProp("pipelineId"))
+		if !ok && known != nil {
+			if stored, ok := s.Record(domain.Ref{Kind: "pipeline", ID: rec.StringProp("pipelineId")}); ok {
+				p = newPipe(stored, s)
+				b.pipes = append(b.pipes, p)
+			}
+		}
 		b.runs = append(b.runs, readRun(rec, p.record(), p.steps(), known, busy, s))
 	}
 	// A run that failed or went silent is settled by a newer one of the same.
@@ -147,15 +177,14 @@ func readBoard(s page.Snapshot, known reasons, openEarlier bool) board {
 		b.runs[i].behind(seen[key])
 		seen[key] = true
 	}
-	b.sort(s, openEarlier)
-	return b
 }
 
 func (b *board) sort(s page.Snapshot, openEarlier bool) {
 	in := map[section][]line{}
-	search := strings.ToLower(strings.TrimSpace(s.Search()))
-	hit := func(words ...string) bool {
-		return search == "" || strings.Contains(strings.ToLower(strings.Join(words, " ")), search)
+	search := domain.CompileFilterMode(s.FilterMode("*"), s.Search())
+	hit := func(name string, more ...string) bool {
+		_, ok := search.MatchFields(name, "", name+" "+strings.Join(more, " "))
+		return search.IsEmpty() || ok
 	}
 	for i := range b.runs {
 		if r := &b.runs[i]; hit(r.name(), r.pipeline(), r.sentence()) {
@@ -168,16 +197,14 @@ func (b *board) sort(s page.Snapshot, openEarlier bool) {
 		b, _ := y.ofRun()
 		return b.last().Compare(a.last())
 	})
-	for i := range b.pipes {
-		if p := &b.pipes[i]; hit(p.name(), p.record().StringProp("description")) {
-			in[canStart] = append(in[canStart], line{in: canStart, pipe: p})
-		}
+	for i := range b.found {
+		in[canStart] = append(in[canStart], line{in: canStart, pipe: &b.pipes[i]})
 	}
 	for _, where := range sections {
 		b.counts[where] = len(in[where])
 		if where == earlier && len(in[where]) > 0 {
 			b.list = append(b.list, line{in: earlier})
-			if !openEarlier && search == "" {
+			if !openEarlier && search.IsEmpty() {
 				continue
 			}
 		}

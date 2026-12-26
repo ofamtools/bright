@@ -261,6 +261,8 @@ func (a *App) untabbedPage(pal render.Palette) topBadge {
 		return topBadge{label: "▤ " + truncateTitle(title, 20), fg: pal.Bg, bg: pal.Violet}
 	case a.onWorkTab() >= 0:
 		return topBadge{label: "⇄ Work", fg: pal.Bg, bg: pal.Cyan}
+	case a.onPipelineTab() >= 0:
+		return topBadge{label: "Pipelines", fg: pal.Bg, bg: pal.Cyan}
 	}
 	f, _ := a.hostedFacts()
 	return topBadge{label: f.Badge.Text, fg: pal.Bg, bg: pal.SemanticColor(f.Badge.Color)}

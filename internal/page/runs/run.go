@@ -165,7 +165,7 @@ func (r run) findReason(known reasons, s page.Snapshot) why {
 	return w
 }
 
-// readRun reads a stored run of pipe, whose steps are plan.
+// readRun reads a stored run of pipe, whose steps are plan. Without known it finds no reason.
 func readRun(rec, pipe domain.Record, plan []page.Step, known reasons, busy followed, s page.Snapshot) run {
 	info := s.Run(rec)
 	r := run{rec: rec, title: info.Task, pipe: pipe.StringProp("title"), steps: info.Results, plan: plan}
@@ -184,7 +184,7 @@ func readRun(rec, pipe domain.Record, plan []page.Step, known reasons, busy foll
 		r.open = s.PaneAlive(pane)
 	}
 	r.st = r.readState(busy)
-	if r.st == failed {
+	if r.st == failed && known != nil {
 		r.reason = r.findReason(known, s)
 	}
 	return r

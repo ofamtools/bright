@@ -21,18 +21,33 @@ type store struct {
 	recs    map[string][]domain.Record
 	results map[string][]page.StepResult
 	busy    []string
+	search  string
+	mode    string
 }
 
-func (d *store) Now() time.Time                     { return now }
-func (d *store) Epoch() int64                       { return 1 }
-func (d *store) Version() int64                     { return 1 }
-func (d *store) Search() string                     { return "" }
+func (d *store) Now() time.Time { return now }
+func (d *store) Epoch() int64   { return 1 }
+func (d *store) Version() int64 { return 1 }
+func (d *store) Search() string { return d.search }
+func (d *store) Record(ref domain.Ref) (domain.Record, bool) {
+	i := slices.IndexFunc(d.recs[ref.Kind], func(r domain.Record) bool { return r.ID == ref.ID })
+	if i < 0 {
+		return domain.Record{}, false
+	}
+	return d.recs[ref.Kind][i], true
+}
+func (d *store) FilterMode(kind string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(domain.ApplicableFilterModes(nil, kind), d.mode)
+}
 func (d *store) PaneAlive(string) bool              { return false }
 func (d *store) TaskTitle(id string) string         { return "Task " + id }
 func (d *store) Flag(_ string, usual bool) bool     { return usual }
 func (d *store) Relations(string) []domain.Relation { return nil }
 func (d *store) FollowedRuns() ([]string, bool)     { return d.busy, true }
 func (d *store) Records(kind string) iter.Seq[domain.Record] {
+	if kind == "pipeline" && d.search != "" { // the app leaves out those that the search does not find
+		return slices.Values([]domain.Record(nil))
+	}
 	return slices.Values(d.recs[kind])
 }
 func (d *store) StepRecords(domain.Record) []domain.Record { return d.recs["step"] }
@@ -133,6 +148,22 @@ func TestRunsAreSortedByWhatTheyNeed(t *testing.T) {
 	}
 	if out := screen(p, d); !strings.Contains(out, "4 need you · 1 at work · 2 done today") {
 		t.Error(out)
+	}
+	if n := NeedYou(d); n != p.data.count(needsYou) || n != 4 {
+		t.Errorf("the number beside the page: %d, want %d", n, p.data.count(needsYou))
+	}
+	for mode, want := range map[string]int{"substring": 0, "fuzzy": 1, "regex": 0} {
+		d.search, d.mode = "wrk brkn", mode
+		p.Do(page.Settle{W: 140, H: 40}, d)
+		if n := p.data.count(needsYou); n != want {
+			t.Errorf("%s: %d runs, want %d", mode, n, want)
+		}
+		if n := p.data.count(canStart); n != 0 {
+			t.Errorf("%s: %d pipelines that it does not find", mode, n)
+		}
+		if r, _ := p.data.runByID("broken"); r.pipeline() != "Build and check" {
+			t.Errorf("%s: the pipeline of a run is %q", mode, r.pipeline())
+		}
 	}
 }
 

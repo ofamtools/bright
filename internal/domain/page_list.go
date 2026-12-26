@@ -129,7 +129,8 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 }
 
 // PageRow is one row of the list of pages. Sign says what an agent did that you have not looked
-// at. Working and Waiting count panes, or on Decisions what waits for your answer.
+// at. Working and Waiting count panes, or on Decisions what waits for your answer and on
+// Pipelines the runs that need you.
 type PageRow struct {
 	Group   string `json:"group"`
 	ID      string `json:"id"`
@@ -154,6 +155,7 @@ type PageListInput struct {
 	Panes         []PaneWork
 	TaskTitle     func(id string) string // nil: without the tasks
 	Asks          int
+	Runs          int // of pipelines, that need you
 	Now           time.Time
 	Keep          time.Duration
 	NewTabs       bool
@@ -170,6 +172,8 @@ func PageList(in PageListInput) []PageRow {
 			row.Working, row.Waiting = countPanes(in.Panes, func(PaneWork) bool { return true })
 		case "questions":
 			row.Waiting = in.Asks
+		case "pipelines":
+			row.Waiting = in.Runs
 		}
 		rows = append(rows, row)
 		if p.ID == "agents" && in.TaskTitle != nil {

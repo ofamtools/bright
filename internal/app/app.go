@@ -69,6 +69,7 @@ type App struct {
 	steps       *stepsStrip
 	pageTabs    *pageTabs
 	sideTabs    *sideTabs
+	runs        *runsHost
 	helpers     *helpersHost
 	run         *actionRun
 	calls       *windowCalls
@@ -132,6 +133,7 @@ func New(opts Options) *App {
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
 		sideTabs:    &sideTabs{},
+		runs:        &runsHost{},
 		helpers:     &helpersHost{},
 		run:         &actionRun{},
 		calls:       &windowCalls{},
@@ -379,6 +381,7 @@ func (a *App) Run(ctx context.Context) error {
 			now := time.Now()
 			moved := a.reply.Tick(now)
 			a.readHelpers(now)
+			a.readFollowed(now)
 			if a.systemDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false

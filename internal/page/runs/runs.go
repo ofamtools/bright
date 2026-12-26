@@ -127,6 +127,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if hasRun {
 		f.Extra["run"] = r.id()
 	}
+	if p.side == sideRight || p.view == viewChange && p.edit.onRight() {
+		f.Extra["side"] = "right"
+	}
 	switch p.view {
 	case viewChange:
 		f.Focused, f.HasFocused = target.record(), hasPipe
@@ -151,6 +154,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			f.Cursor = page.Cursor{At: p.parts.At(n), Size: n, Chrome: 10, RowHeight: 1}
 		}
 	default:
+		f.ModeFor = "*" // the search is only over the list
 		n := len(p.data.rows())
 		top, bottom := p.rows.ViewRange(n)
 		f.Cursor = page.Cursor{At: p.rows.At(n), Size: n, Chrome: 5, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true}
@@ -169,7 +173,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	var out []page.Effect
 	switch in := in.(type) {
 	case page.Settle:
-		p.lastW, p.lastH, p.scrolloff = in.W, in.H, in.Scrolloff
+		p.lastW, p.lastH, p.scrolloff = in.W, in.H-gapAbove(in.H), in.Scrolloff
 	case page.Select:
 		p.toRow(in.Index)
 	case page.JumpRoot:
@@ -205,7 +209,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 // refresh reads the runs again when they changed, or when time may have changed what they need.
 func (p *Page) refresh(s page.Snapshot) {
 	now := s.Now()
-	stamp := fmt.Sprintf("%d %d %q %d %t", s.Epoch(), s.Version(), s.Search(), now.Unix()/5, p.open[string(earlier)])
+	var busy []string
+	if f, ok := s.(page.RunFollower); ok {
+		busy, _ = f.FollowedRuns()
+	}
+	stamp := fmt.Sprintf("%d %d %q %s %d %t %v", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, now.Unix()/5, p.open[string(earlier)], busy)
 	if stamp != p.stamp {
 		p.data, p.stamp = readBoard(s, p.known, p.open[string(earlier)]), stamp
 		if i := p.data.index(p.focus); i >= 0 {
@@ -458,6 +466,14 @@ func (p *Page) settle(s page.Snapshot) {
 func (p *Page) outputRows() int { return max(1, p.lastH-6) }
 
 func fits(w, h int) bool { return w >= 40 && h >= 12 }
+
+// gapAbove is the empty line under the tabs. A low window needs it for the list.
+func gapAbove(h int) int {
+	if h < 24 {
+		return 0
+	}
+	return 1
+}
 
 // output is what a step printed. It is read once for each change of the run.
 type output struct {

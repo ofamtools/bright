@@ -7,6 +7,28 @@ import (
 	"bright/internal/domain"
 )
 
+func TestTheListOfPagesCountsTheRunsThatNeedYou(t *testing.T) {
+	u := newHub(t, 132, 40)
+	count := func() int {
+		u.a.refreshCacheIfNeeded()
+		for _, row := range u.a.pageRows() {
+			if row.ID == string(pagePipelines) {
+				return row.Waiting
+			}
+		}
+		return -1
+	}
+	was := count()
+	u.add("run", "run-broken", map[string]any{"title": "Broken", "pipelineId": "pipe-tdd-7step", "taskId": "full", "status": "failed"})
+	if n := count(); n != was+1 {
+		t.Errorf("after a run failed: %d, want %d", n, was+1)
+	}
+	u.set("run", "run-broken", "status", "passed")
+	if n := count(); n != was {
+		t.Errorf("after it passed: %d, want %d", n, was)
+	}
+}
+
 func TestPipelineTabs(t *testing.T) {
 	u := newHub(t, 132, 40)
 	row := func() string { return strings.Split(u.screen(), "\n")[1] }
@@ -20,6 +42,9 @@ func TestPipelineTabs(t *testing.T) {
 		u.press(")")
 		if !u.a.ui.onPage(want) {
 			t.Fatalf("on %s, want %s", u.a.ui.page, want)
+		}
+		if top := strings.Split(u.screen(), "\n")[0]; !strings.Contains(top, "Pipelines") {
+			t.Errorf("the top line on %s: %q", want, top)
 		}
 	}
 	u.set("setting", domain.HelpersPageSetting, "value", false)

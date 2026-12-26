@@ -1,0 +1,132 @@
+package app
+
+import (
+	"encoding/binary"
+	"hash/fnv"
+	"slices"
+	"sync"
+	"time"
+
+	"bright/internal/page/runs"
+	"bright/internal/pipeline"
+)
+
+const followedEvery = 5 * time.Second
+
+// runsHost knows which runs the engine is busy with, and how many runs need the owner. The
+// engine is in the daemon, so it is asked in the background and no frame waits for it.
+type runsHost struct {
+	mu    sync.Mutex
+	asked bool // there was an answer, or an error
+	busy  bool
+	next  time.Time
+	ids   []string
+	known bool
+
+	print uint64 // of the runs that count is for
+	count int
+}
+
+// start reports whether to ask now. The first time somebody waits for the answer.
+func (h *runsHost) start(now time.Time, first bool) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.busy || first == h.asked || !first && now.Before(h.next) {
+		return false
+	}
+	h.busy, h.next = true, now.Add(followedEvery)
+	return true
+}
+
+// finish keeps the answer, and reports whether it is another one.
+func (h *runsHost) finish(ids []string, known bool) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	changed := h.known != known || !slices.Equal(h.ids, ids)
+	h.asked, h.busy, h.ids, h.known = true, false, ids, known
+	return changed
+}
+
+func (h *runsHost) followed() ([]string, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.ids, h.known
+}
+
+func (h *runsHost) counted(print uint64) (int, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.count, h.print == print
+}
+
+func (h *runsHost) keep(print uint64, count int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.print, h.count = print, count
+}
+
+// FollowedRuns is the page.RunFollower capability.
+func (d pageSnapshot) FollowedRuns() ([]string, bool) { return d.app.followedRuns() }
+
+func (a *App) followedRuns() ([]string, bool) {
+	if a.runs.start(time.Now(), true) {
+		a.runs.finish(a.askFollowed())
+	}
+	return a.runs.followed()
+}
+
+func (a *App) askFollowed() ([]string, bool) {
+	follower, ok := a.pipeline.(pipeline.Follower)
+	if !ok {
+		return nil, false
+	}
+	ids, err := follower.Active()
+	return ids, err == nil
+}
+
+// readFollowed asks again now and then, and wants a new frame only for another answer.
+func (a *App) readFollowed(now time.Time) {
+	if !a.pipelinesPageOn() || !a.runs.start(now, false) {
+		return
+	}
+	go func() {
+		if a.runs.finish(a.askFollowed()) {
+			a.markDirty()
+		}
+	}()
+}
+
+// runsThatNeedYou is the number beside Pipelines in the list of pages. The runs are read again
+// only when one of them changed, or when time may have made one silent.
+func (a *App) runsThatNeedYou() int {
+	if !a.pipelinesPageOn() {
+		return 0
+	}
+	sum := fnv.New64a()
+	add := func(text string, n int64) {
+		_, _ = sum.Write(binary.LittleEndian.AppendUint64([]byte(text), uint64(n)))
+	}
+	some := false
+	for rec := range a.cachedRecords("run") {
+		some = true
+		add(rec.ID, rec.UpdatedAt.UnixNano())
+	}
+	if !some {
+		return 0
+	}
+	ids, known := a.followedRuns()
+	for _, id := range ids {
+		add(id, 0)
+	}
+	if known {
+		add("known", 0)
+	}
+	add("", time.Now().Unix()/int64(followedEvery/time.Second))
+	print := sum.Sum64()
+	if n, ok := a.runs.counted(print); ok {
+		return n
+	}
+	n := runs.NeedYou(newPageSnapshot(a))
+	a.runs.keep(print, n)
+	return n
+}

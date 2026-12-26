@@ -78,15 +78,3 @@ func (d pageSnapshot) StepOutput(run domain.Record, i int) string {
 	}
 	return pipeline.ReadStepOutput(run.StringProp("artifactsDir"), i, logs[i].ID, logs[i].Name)
 }
-
-// FollowedRuns is the page.RunFollower capability.
-func (d pageSnapshot) FollowedRuns() ([]string, bool) { return d.app.followedRuns() }
-
-func (a *App) followedRuns() ([]string, bool) {
-	follower, ok := a.pipeline.(pipeline.Follower)
-	if !ok {
-		return nil, false
-	}
-	ids, err := follower.Active()
-	return ids, err == nil
-}
