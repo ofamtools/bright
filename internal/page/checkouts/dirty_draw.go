@@ -16,11 +16,11 @@ import (
 	"github.com/mattn/go-runewidth"
 )
 
-func (p *Unsaved) Draw(c page.Canvas, s page.Snapshot) {
+func (p *Dirty) Draw(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
 	lay, ok := layoutFor(r.W, r.H)
 	if !ok {
-		c.Screen.DrawTruncated(r.X, r.Y, r.W, "Unsaved needs more room", pal.Muted, pal.Bg, 0)
+		c.Screen.DrawTruncated(r.X, r.Y, r.W, "The dirty files need more room", pal.Muted, pal.Bg, 0)
 		return
 	}
 	if p.alone() {
@@ -28,7 +28,7 @@ func (p *Unsaved) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	f := frameFor(c, lay)
-	x := f.title(c, "Unsaved")
+	x := f.title(c, "Dirty")
 	if p.trouble() == "" {
 		n := p.board.Counts()
 		if text := n.NobodyText(); text != "" {
@@ -40,7 +40,7 @@ func (p *Unsaved) Draw(c page.Canvas, s page.Snapshot) {
 		f.text(c, x, n.RestText(), pal.TextDim, 0)
 	}
 	x = f.left()
-	for i, v := range unsavedViews {
+	for i, v := range dirtyViews {
 		x = f.below().chip(c, x, fmt.Sprintf("%s %d", v.label, p.count(s, i)), i, i == p.view)
 	}
 	rows := p.rows(s)
@@ -68,7 +68,7 @@ func (p *Unsaved) Draw(c page.Canvas, s page.Snapshot) {
 }
 
 // trouble is why there is nothing to show, or nothing when all is well.
-func (p *Unsaved) trouble() string {
+func (p *Dirty) trouble() string {
 	switch {
 	case p.problem != "":
 		return "Could not read the worktrees: " + p.problem
@@ -78,23 +78,23 @@ func (p *Unsaved) trouble() string {
 	return ""
 }
 
-func (p *Unsaved) nothing() string {
+func (p *Dirty) nothing() string {
 	if p.view > 0 {
 		return "No file here. tab shows the next view."
 	}
-	return "Everything is saved in " + count(p.board.Looked, "worktree") + "."
+	return "Nothing is dirty in " + count(p.board.Looked, "worktree") + "."
 }
 
 // heading names a group on the last line above its first row. The first one has no blank line.
-func (p *Unsaved) heading(c page.Canvas, f frame, g group, s page.Snapshot, y int, blank, first bool) {
+func (p *Dirty) heading(c page.Canvas, f frame, g group, s page.Snapshot, y int, blank, first bool) {
 	n := p.board.Counts()
 	pal := c.Palette
 	name, col, number, more := "NOBODY IS WORKING ON IT", pal.Orange, n.Nobody, ""
 	switch g {
 	case workedOn:
 		name, col, number = "BEING WORKED ON", pal.Cyan, n.Worked
-	case onlyThisMac:
-		name, col, number, more = "SAVED, BUT ONLY ON THIS MAC", pal.SemanticColor("yellow"), 0, "no copy on a server"
+	case notPushed:
+		name, col, number, more = "NOT PUSHED", pal.SemanticColor("yellow"), 0, "only on this Mac"
 		for _, r := range p.rows(s) {
 			if line, ok := r.Line().(treeLine); ok && line.group == g {
 				number++
@@ -127,9 +127,9 @@ func (l treeLine) draw(pen filelist.Pen, f frame, cols list.Columns, s page.Snap
 	right, col := t.List.LinesText(), pal.TextDim
 	right = strings.TrimSpace(count(t.List.Count, "file") + " " + right)
 	switch {
-	case l.aside > 0:
-		right = domain.AgeSince(t.Aside[l.aside-1].At, now)
-	case l.group == onlyThisMac:
+	case l.stash > 0:
+		right = domain.AgeSince(t.Stashes[l.stash-1].At, now)
+	case l.group == notPushed:
 		right = domain.AgeSince(t.Commits[0].At, now)
 	case t.Problem != "":
 		right = ""
@@ -145,14 +145,14 @@ func (l treeLine) draw(pen filelist.Pen, f frame, cols list.Columns, s page.Snap
 	}
 	yellow := pal.SemanticColor("yellow")
 	switch {
-	case l.aside > 0:
-		a := t.Aside[l.aside-1]
-		x = text(middle, limit, "1 bundle set aside (git: stash) · "+count(a.Files, "file"), yellow, 0)
+	case l.stash > 0:
+		a := t.Stashes[l.stash-1]
+		x = text(middle, limit, "1 stash · "+count(a.Files, "file"), yellow, 0)
 		if a.ByGit {
 			text(x+2, limit, "made by a git pull or rebase", pal.Muted, 0)
 		}
-	case l.group == onlyThisMac:
-		x = text(middle, limit, count(t.CommitsN, "commit")+" (git: not pushed)", yellow, 0)
+	case l.group == notPushed:
+		x = text(middle, limit, count(t.CommitsN, "commit"), yellow, 0)
 		if t.NoRemote {
 			x = text(x+2, limit, "this repo has no other place", pal.Muted, 0)
 		}
@@ -179,7 +179,7 @@ func (l treeLine) draw(pen filelist.Pen, f frame, cols list.Columns, s page.Snap
 }
 
 // detail tells all about the line with the cursor.
-func (p *Unsaved) detail(c page.Canvas, f frame, r filelist.Row, s page.Snapshot) {
+func (p *Dirty) detail(c page.Canvas, f frame, r filelist.Row, s page.Snapshot) {
 	pal, now := c.Palette, s.Now()
 	f.rule(c)
 	t, ok := p.here(s)
@@ -209,7 +209,7 @@ func (p *Unsaved) detail(c page.Canvas, f frame, r filelist.Row, s page.Snapshot
 	d.line("Where", strings.Join(where, " · "), pal.TextDim)
 	d.line("Who", whoText(file, now), pal.TextDim)
 	if len(file.Also) > 0 {
-		d.line("Also", "⚠ not saved in "+alsoText(file), pal.Orange)
+		d.line("Also", "⚠ dirty in "+alsoText(file), pal.Orange)
 	}
 	d.line("Lost if", lostText(file), pal.TextDim)
 	d.hint("enter diff · a agent · t task · v lane · y p copy path · tab view · / search · r reread · " + p.readText(now))
@@ -230,7 +230,7 @@ func (d *detail) file(f domain.ChangedFile, strip vt.Color) {
 	d.y++
 }
 
-func (p *Unsaved) treeDetail(d *detail, r filelist.Row, t domain.UnsavedTree, mark page.ProjectMark, pal render.Palette, s page.Snapshot) {
+func (p *Dirty) treeDetail(d *detail, r filelist.Row, t domain.DirtyTree, mark page.ProjectMark, pal render.Palette, s page.Snapshot) {
 	now := s.Now()
 	d.head(t.Branch, mark, func(x int) {
 		if t.Main {
@@ -239,11 +239,11 @@ func (p *Unsaved) treeDetail(d *detail, r filelist.Row, t domain.UnsavedTree, ma
 	}, t.Repo, domain.ShortCwd(t.Path), s.TaskTitle(t.TaskID))
 	line, _ := r.Line().(treeLine)
 	switch {
-	case line.aside > 0:
-		a := t.Aside[line.aside-1]
-		d.line("Aside", a.Title, pal.TextDim)
+	case line.stash > 0:
+		a := t.Stashes[line.stash-1]
+		d.line("Stash", a.Title, pal.TextDim)
 		d.line("Lost if", "someone drops it (git stash drop). All worktrees of the repo share it", pal.TextDim)
-	case line.group == onlyThisMac:
+	case line.group == notPushed:
 		for _, commit := range t.Commits[:min(3, len(t.Commits))] {
 			d.line(commit.Hash, commit.Subject, pal.TextDim)
 		}
@@ -256,7 +256,7 @@ func (p *Unsaved) treeDetail(d *detail, r filelist.Row, t domain.UnsavedTree, ma
 	d.hint("enter files · a agent · t task · v lane · tab view · / search · r reread · " + p.readText(now))
 }
 
-func (p *Unsaved) readText(now time.Time) string {
+func (p *Dirty) readText(now time.Time) string {
 	return "read " + domain.Ago(p.board.ReadAt, now)
 }
 

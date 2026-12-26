@@ -78,10 +78,10 @@ Every key is optional.
 
 | Key | What it says |
 |---|---|
-| `show` | Holders: `line`, `stack`, `section` (rows under a title and a rule). Values: `text`, `badge`, `glyph`, `count`, `spots`, `markdown`, `rule`, `dots`, `file` (one changed file, as every list of files draws it; for the items of `unsaved`). |
+| `show` | Holders: `line`, `stack`, `section` (rows under a title and a rule). Values: `text`, `badge`, `glyph`, `count`, `spots`, `markdown`, `rule`, `dots`, `file` (one changed file, as every list of files draws it; for the items of `dirty`). |
 | `value` | A property: `"status"`. Dots follow references: `"projectId.title"`. A list is the first that is not empty. `id` and `kind` work too. |
 | `text` | A literal text. `{path}` is filled in, and `{a\|b}` is the first that is not empty: `"{icon\|@icon} {kind}"`. A `'quoted'` path is itself. |
-| `each` | Repeat the node. A query in the store's own form, with `$id` and `$prop` of the record being drawn: `{"kind":"question","filters":{"taskId":"$id","status":"open"}}`. `sortBy` compares numbers as numbers and `createdAt`/`updatedAt` as times; records without the value (empty or 0) come last, and ties go by creation time, then ID. Or what the record already has: `{"of":"properties"}`, `linked` (grouped by noun), `nearby` (two hops), `history`, `tags`, `projects`, `links` (dot-ordered links), `lanes` (lane trees and runs in fixed `LaneForest` order, grouped by root), `slots` (of a view record), `samples` (the newest records of a view's noun), `unsaved` (the files of its worktrees that are in no commit, grouped by worktree). |
+| `each` | Repeat the node. A query in the store's own form, with `$id` and `$prop` of the record being drawn: `{"kind":"question","filters":{"taskId":"$id","status":"open"}}`. `sortBy` compares numbers as numbers and `createdAt`/`updatedAt` as times; records without the value (empty or 0) come last, and ties go by creation time, then ID. Or what the record already has: `{"of":"properties"}`, `linked` (grouped by noun), `nearby` (two hops), `history`, `tags`, `projects`, `links` (dot-ordered links), `lanes` (lane trees and runs in fixed `LaneForest` order, grouped by root), `slots` (of a view record), `samples` (the newest records of a view's noun), `dirty` (the files of its worktrees that are in no commit, grouped by worktree). |
 | `parts` | The nodes inside, in order. On `spots`, `parts` select each square's glyph and colour per item with `when`. |
 | `use` | Draw another view here: `{"use":"record.details"}`. A view that uses itself is an error. |
 | `when` | Show it only if this holds. The key bindings' grammar (`a && !b && c==x && d!=y`); names are the record's properties, `@names`, `focused`, and the app's facts. `{path}` is filled in first (including on the left of `==`/`!=`, e.g. `{@live\|kind}!=pane`). With `each`, it is asked of every item. |
@@ -91,7 +91,7 @@ Every key is optional.
 
 `@names` are what a record or an `each` item offers besides its properties:
 
-- any record: `@answer` (the last part of its `response`: of an answer in several parts, the outcome), `@label` (its name in lists), `@icon` and `@color` (its noun's), `@linked` and `@nearby` (counts), `@unsaved` (how many files of its worktrees are in no commit, or nothing)
+- any record: `@answer` (the last part of its `response`: of an answer in several parts, the outcome), `@label` (its name in lists), `@icon` and `@color` (its noun's), `@linked` and `@nearby` (counts), `@dirty` (how many files of its worktrees are in no commit, or nothing)
 - `properties`: `@name`, `@text`, `@link`
 - `linked`: `@edge`; in the section title `@plural`, `@icon`, `@color`
 - `links`: `@edge`, `@live` (`"true"` for a pane alive in the mux), `@owner` (the owning record's ID)
@@ -99,7 +99,7 @@ Every key is optional.
 - `nearby`: `@via` · `history`: `@seq`, `@time`, `@event`, `@fields`, `@undone` · `tags`: `@name`, `@color`
 - `slots`: `@slot` (its address), `@row` (indented), `@show`, `@now`, `@when`, `@style`, `@says` (for a real record), `@view`, `@used`
 - `samples`: `@view`
-- `unsaved`: `@path`, `@source` (the list the file is in, as the action `ui.files.diff` takes it); in the section title `@total`, `@lines`, `@branch`, `@leftOut`
+- `dirty`: `@path`, `@source` (the list the file is in, as the action `ui.files.diff` takes it); in the section title `@total`, `@lines`, `@branch`, `@leftOut`
 - a section title or a `count`: `@count`
 - a turn whose text could not be read from the agent's file: `@note` says why, and that the answer is the text Bright had saved (and when that is cut short). The views that show a whole turn put it after the answer; the views of one line leave it out
 - a turn with several replies: its `response` is the last reply, the answer (`domain.LastReply`). `@earlier` says how many replies came before and the key that opens them in place (`Z`, the action `turn.toggle_replies`). The setting `turns.all_replies` shows all replies joined, as before

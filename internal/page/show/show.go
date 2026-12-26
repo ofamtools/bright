@@ -46,7 +46,7 @@ type Page struct {
 	loadedDepth       int
 	loadedNounDefault bool
 	loadedFilter      string
-	loadedUnsaved     int64
+	loadedDirty       int64
 	loaded            bool
 }
 
@@ -113,7 +113,7 @@ func (p *Page) fresh(s page.Snapshot) bool {
 		p.loadedDepth == p.depth(s) &&
 		p.loadedNounDefault == p.nounDefaultEnabled(s) &&
 		p.loadedFilter == p.filter(s) &&
-		p.loadedUnsaved == unsavedIn(s, p.ref).Stamp
+		p.loadedDirty == dirtyIn(s, p.ref).Stamp
 }
 
 // refresh binds again when the record, the store, the depth, or the noun-default setting
@@ -127,7 +127,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	files, same := len(filesOf(p.bound)), p.loaded && p.loadedRef == p.ref
 	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, p.schemas, p.schemasByKind)
 	p.bound, p.crumb, p.kept = p.filtered(p.bound, p.crumb, s)
-	p.loadedFilter, p.loadedUnsaved = p.filter(s), unsavedIn(s, p.ref).Stamp
+	p.loadedFilter, p.loadedDirty = p.filter(s), dirtyIn(s, p.ref).Stamp
 	if at := p.cursor.At(p.bound.Len()); same && at >= files && at > 0 {
 		p.cursor.Select(at+len(filesOf(p.bound))-files, p.bound.Len()) // the files are above it
 	}
@@ -226,8 +226,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if b.Len() > 0 {
 		spot := b.Spots()[at]
 		f.Focused, f.HasFocused = spot.Record(), true
-		if file, _, ok := spot.File(); ok {
+		if file, from, ok := spot.File(); ok {
 			f.Extra["file"] = file.Path
+			f.Places = []string{filelist.OnDisk(from, file)}
 		}
 	} else if g.Root.ID != "" {
 		f.Focused, f.HasFocused = g.Root, true

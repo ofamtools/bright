@@ -14,26 +14,26 @@ import (
 // showsFile is the component that draws one changed file, as every list of files does.
 const showsFile = "file"
 
-func (b *binder) unsavedOf(rec domain.Record) page.Unsaved {
-	src, ok := underlying(b.src).(page.UnsavedFiles)
+func (b *binder) dirtyOf(rec domain.Record) page.Dirty {
+	src, ok := underlying(b.src).(page.DirtyFiles)
 	if !ok {
-		return page.Unsaved{}
+		return page.Dirty{}
 	}
-	return src.Unsaved(rec.Ref())
+	return src.Dirty(rec.Ref())
 }
 
-// unsavedCount is @unsaved: how many files of the record are in no commit, or nothing.
-func (b *binder) unsavedCount(rec domain.Record) string {
-	if n := b.unsavedOf(rec).Count(); n > 0 {
+// dirtyCount is @dirty: how many files of the record are in no commit, or nothing.
+func (b *binder) dirtyCount(rec domain.Record) string {
+	if n := b.dirtyOf(rec).Count(); n > 0 {
 		return strconv.Itoa(n)
 	}
 	return ""
 }
 
-// unsaved lists those files, one group for each worktree.
-func (b *binder) unsaved(rec domain.Record) []group {
+// dirty lists those files, one group for each worktree.
+func (b *binder) dirty(rec domain.Record) []group {
 	var out []group
-	for _, t := range b.unsavedOf(rec).Trees {
+	for _, t := range b.dirtyOf(rec).Trees {
 		g := group{vars: map[string]string{
 			"branch": t.Branch, "total": strconv.Itoa(t.List.Count), "lines": t.List.LinesText(),
 			"leftOut": strings.Join(t.List.LeftOut, " · "),
