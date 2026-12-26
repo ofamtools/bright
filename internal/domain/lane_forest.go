@@ -142,6 +142,39 @@ func (f LaneForest) TopSub(id string) string     { return f.topSub[id] }
 func (f LaneForest) DepthOf(id string) int       { return f.depthOf[id] }
 func (f LaneForest) Ordered() []Record           { return f.ordered }
 
+// Trees builds an immutable LaneTree value object for every root lane in deterministic order.
+func (f LaneForest) Trees() []LaneTree {
+	out := make([]LaneTree, 0, len(f.roots))
+	for _, root := range f.roots {
+		out = append(out, buildLaneTree(root, f.children))
+	}
+	return out
+}
+
+// TreeFor returns the root LaneTree containing laneID (whether laneID is a root or descendant).
+func (f LaneForest) TreeFor(laneID string) (LaneTree, bool) {
+	rootID := f.rootOf[laneID]
+	if rootID == "" {
+		return LaneTree{}, false
+	}
+	nodes := f.tree[rootID]
+	if len(nodes) == 0 {
+		return LaneTree{}, false
+	}
+	return buildLaneTree(nodes[0], f.children), true
+}
+
+// ArchivableTrees returns every root LaneTree that satisfies policy.
+func (f LaneForest) ArchivableTrees(policy LaneArchivePolicy) []LaneTree {
+	var out []LaneTree
+	for _, t := range f.Trees() {
+		if t.Archivable(policy) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
 // PostOrder returns the subtree rooted at id in bottom-up post-order (deepest leaves
 // first, working up to id last). Works for both root lanes and intermediate parents.
 func (f LaneForest) PostOrder(id string) []Record {

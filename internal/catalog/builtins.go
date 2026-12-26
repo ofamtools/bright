@@ -2210,7 +2210,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "app.about", Noun: "app", Verb: "about",
-			Title: "About bright", Description: "Display version, stale-install warning, daemon status, architecture summary, DB path, and installed agent CLIs.",
+			Title: "About bright", Description: "Show which version runs and which is installed, what an update brings, the What's new list, the daemon, the database and the installed agent CLIs.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g A", ShortLabel: "about",
 		},
 		{
@@ -2317,7 +2317,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "parentId", Type: "ref", TargetKind: "lane", Description: "Optional parent lane ID"},
 				{Name: "wave", Type: "string", Description: "Optional wave grouping label"},
 				{Name: "feature", Type: "string", Description: "Optional feature grouping label"},
-				{Name: "laneStatus", Type: "string", Enum: []string{"planned", "running", "review", "merged", "done", "parked", "cancelled", "blocked", "failed"}, Default: "planned", Description: "Initial lane status"},
+				{Name: "laneStatus", Type: "string", Enum: []string{"planned", "running", "review", "done", "merged", "parked", "cancelled", "blocked", "failed"}, Default: "planned", Description: "Initial lane status"},
 				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Optional worker pane ID"},
 				{Name: "orchestratorPaneId", Type: "ref", TargetKind: "pane", Description: "Optional orchestrator pane ID"},
 				{Name: "summary", Type: "string", Description: "Optional concise lane summary"},
@@ -2357,7 +2357,7 @@ func BuiltinActions() []ActionSpec {
 			Tier:        "atomic", Mode: "minor.lane",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "lane", Required: true, Description: "Lane ID"},
-				{Name: "laneStatus", Type: "string", Required: true, Enum: []string{"planned", "running", "review", "merged", "done", "parked", "cancelled", "blocked", "failed"}, Description: "New lane status"},
+				{Name: "laneStatus", Type: "string", Required: true, Enum: []string{"planned", "running", "review", "done", "merged", "parked", "cancelled", "blocked", "failed"}, Description: "New lane status"},
 				{Name: "summary", Type: "string", Description: "Optional updated lane summary"},
 			},
 		},

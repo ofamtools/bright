@@ -65,7 +65,7 @@ func (v *releaseView) show(version string) {
 // versions are the releases with an entry, newest first.
 func versions(s page.Snapshot) []string {
 	var out []string
-	for _, rec := range s.Find("change", "") {
+	for _, rec := range changesIn(s, "") {
 		out = append(out, rec.StringProp("version"))
 	}
 	slices.SortFunc(out, func(a, b string) int {
@@ -85,7 +85,7 @@ func (v *releaseView) beside(s page.Snapshot, step int) string {
 }
 
 func changesOf(s page.Snapshot, version string) []domain.Record {
-	recs := slices.DeleteFunc(slices.Clone(s.Find("change", "")), func(r domain.Record) bool { return r.StringProp("version") != version })
+	recs := slices.DeleteFunc(slices.Clone(changesIn(s, "")), func(r domain.Record) bool { return r.StringProp("version") != version })
 	slices.SortFunc(recs, func(a, b domain.Record) int { return cmp.Compare(place(a), place(b)) })
 	return recs
 }

@@ -1,0 +1,140 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/buildinfo"
+	"bright/internal/domain"
+	"bright/internal/keymap"
+	"bright/internal/page/whatsnew"
+	"bright/internal/render"
+)
+
+// runningRelease makes this test run as a release.
+func runningRelease(t *testing.T, version string) buildinfo.Info {
+	t.Helper()
+	old := buildinfo.Version
+	t.Cleanup(func() { buildinfo.Version = old })
+	buildinfo.Version = version
+	return buildinfo.Current()
+}
+
+func drawnAbout(a *App, w, h int) string {
+	a.screen = render.NewScreen(w, h)
+	a.refreshCacheIfNeeded()
+	a.screen.BeginFrame(render.DefaultPalette().Bg)
+	a.drawAboutModal(render.Rect{Y: 1, W: w, H: h - 2}, render.DefaultPalette())
+	return screenPlainText(a.screen)
+}
+
+func TestAboutShowsWhatAnUpdateBringsOverTheWhatsNewList(t *testing.T) {
+	u := newHub(t, 180, 50)
+	log := buildinfo.Changelog()
+	run := runningRelease(t, log[2].Version)
+	st := buildinfo.VersionStatus{Running: run, Installed: buildinfo.Info{Version: log[0].Version}, ClientOutdated: true, CheckedAt: time.Now()}
+	u.a.setVersionStatusCache(st, nil)
+	u.a.ui.overlay = overlayAbout
+	n := len(log[0].Details) + len(log[1].Details)
+	want := fmt.Sprintf("You run %s. Updating gives you %s and %s: %d changes", log[2].Version, log[1].Version, log[0].Version, n)
+	screen := drawnAbout(u.a, 180, 50)
+	at := -1
+	for _, part := range []string{want, "Harnesses", "CHANGE", log[0].Version, "You are on " + log[2].Version} {
+		i := strings.Index(screen[at+1:], part)
+		if i < 0 {
+			t.Fatalf("%q is missing, or not below the part before it:\n%s", part, screen)
+		}
+		at += i + 1
+	}
+	key := func(name string) { u.a.handleAboutModalKey(keymap.Key{Name: name}) }
+	cursor := func() int { return u.a.aboutNotesFacts().Cursor.At }
+	key("j")
+	if cursor() != 1 {
+		t.Fatalf("j: cursor at %d", cursor())
+	}
+	key("G")
+	key("g")
+	if cursor() != 0 {
+		t.Fatalf("g: cursor at %d", cursor())
+	}
+	key("enter")
+	if screen := drawnAbout(u.a, 180, 50); !strings.Contains(screen, "CHANGED") || !strings.Contains(screen, "enter or t updates it") {
+		t.Fatalf("enter opens the entry:\n%s", screen)
+	}
+	key("enter") // it is not in this window yet: a question, and About is there again after it
+	if u.a.ui.overlay != overlayPicker {
+		t.Fatalf("the update is offered, got overlay %q", u.a.ui.overlay)
+	}
+	u.press("esc", "esc")
+	if u.a.ui.overlay != overlayAbout {
+		t.Fatalf("after the question: overlay %q", u.a.ui.overlay)
+	}
+	key("esc")
+	if u.a.ui.overlay != overlayAbout {
+		t.Fatal("the first esc closes the entry, not About")
+	}
+	key("esc")
+	if u.a.ui.overlay != overlayNone {
+		t.Fatal("esc closes About")
+	}
+
+	// A small window: the versions get shorter, the list stays.
+	if small := drawnAbout(u.a, 80, 24); !strings.Contains(small, "CHANGE") || !strings.Contains(small, "Updating gives you") || strings.Contains(small, "Harnesses") {
+		t.Fatalf("80x24:\n%s", small)
+	}
+	if tiny := drawnAbout(u.a, 80, 13); !strings.Contains(tiny, "Updating gives you") {
+		t.Fatalf("80x13:\n%s", tiny)
+	}
+	u.set("setting", "ui.about_changelog", "value", false)
+	if off := drawnAbout(u.a, 180, 50); strings.Contains(off, "STATE") || !strings.Contains(off, "RUNNING CLIENT") {
+		t.Fatalf("without the list:\n%s", off)
+	}
+}
+
+// Bright can install a version before any daemon has made its records.
+func TestAboutAsksTheInstalledProgramForItsChanges(t *testing.T) {
+	u := newHub(t, 132, 40)
+	run := runningRelease(t, "v9.0.0")
+	dir := t.TempDir()
+	log := filepath.Join(dir, "log.json")
+	out, err := os.Create(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := []buildinfo.ChangelogEntry{{Version: "v9.0.1", Summary: "Nine", Details: []buildinfo.Change{{Text: "A [[New Thing]]", Look: "there"}, {Text: "Another"}}}}
+	if err := buildinfo.WriteChangelog(out, entries); err != nil {
+		t.Fatal(err)
+	}
+	out.Close()
+	exe := filepath.Join(dir, "bright")
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\n[ \"$*\" = 'release changes --after v9.0.0' ] && cat '"+log+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st := buildinfo.VersionStatus{Running: run, Installed: buildinfo.Info{Version: "v9.0.1"}, InstalledPath: exe, ClientOutdated: true, CheckedAt: time.Now()}
+	if text := u.a.aboutUpdate(st); !strings.Contains(text, "reading what is new") {
+		t.Fatalf("before the answer: %q", text)
+	}
+	u.a.readComing(st)
+	if text := u.a.aboutUpdate(st); text != "You run v9.0.0. Updating gives you v9.0.1: 2 changes" {
+		t.Fatalf("after the answer: %q", text)
+	}
+	if got := whatsnew.After(u.a.changeRecords("v9.0.1 New"), "v9.0.0", ""); got.Changes != 1 {
+		t.Fatalf("a search narrows them too: %+v", got)
+	}
+	// Once the records are there, no change is listed twice.
+	u.add("change", domain.ChangeID("v9.0.1", 0), map[string]any{"title": "A New Thing", "version": "v9.0.1"})
+	u.a.refreshCacheIfNeeded()
+	if got := whatsnew.After(u.a.changeRecords(""), "v9.0.0", ""); got.Changes != 1 {
+		t.Fatalf("records and program both count: %+v", got)
+	}
+	st.InstalledPath = filepath.Join(dir, "missing")
+	st.Installed.Version = "v9.0.2"
+	u.a.readComing(st)
+	if text := u.a.aboutUpdate(st); !strings.Contains(text, "v9.0.1") {
+		t.Fatalf("what is known still shows: %q", text)
+	}
+}

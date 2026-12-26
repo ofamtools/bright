@@ -147,11 +147,7 @@ type WorkOverlap struct {
 
 // OpenLaneStatus reports whether a lane with this status is still open work.
 func OpenLaneStatus(status string) bool {
-	switch status {
-	case "done", "merged", "cancelled", "parked":
-		return false
-	}
-	return true
+	return ParseLaneState(status).Open()
 }
 
 // ParsePaths reads the files property: paths split by commas or lines, below top when they are

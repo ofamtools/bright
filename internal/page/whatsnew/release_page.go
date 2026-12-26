@@ -21,10 +21,13 @@ func ownRelease(s page.Snapshot) string {
 }
 
 func update(answer string) []page.Effect {
-	if answer != "update" {
-		return nil
+	switch answer {
+	case "update":
+		return []page.Effect{page.Run{Action: updateAction}}
+	case "see":
+		return []page.Effect{page.Run{Action: "app.about"}}
 	}
-	return []page.Effect{page.Run{Action: updateAction}}
+	return nil
 }
 
 func (p *Page) openRelease(version string, s page.Snapshot) {

@@ -280,3 +280,122 @@ func TestPipelinesLanesInlineDossierPreview(t *testing.T) {
 		t.Fatalf("expected focused child sublane summary preview:\n%s", frame)
 	}
 }
+
+func TestPipelinesLanesEffectiveRankAndDistinctDoneVsMergedSegments(t *testing.T) {
+	p := Spec().New().(*Page)
+	s := &fakePipeSnap{
+		pipes: []domain.Record{
+			{Kind: "pipeline", ID: "pipe-1", Props: map[string]any{"title": "TDD Flow"}},
+		},
+		lanes: []domain.Record{
+			{Kind: "lane", ID: "l-idle", Props: map[string]any{"title": "Idle Planned", "laneStatus": "planned"}},
+			{Kind: "lane", ID: "l-parent", Props: map[string]any{"title": "Planned Root With Active Child", "laneStatus": "planned"}},
+			{Kind: "lane", ID: "l-kid-run", Props: map[string]any{"title": "Active Worker", "laneStatus": "running", "parentId": "l-parent"}},
+			{Kind: "lane", ID: "l-kid-done", Props: map[string]any{"title": "Done Worker", "laneStatus": "done", "parentId": "l-parent"}},
+			{Kind: "lane", ID: "l-kid-merged", Props: map[string]any{"title": "Merged Worker", "laneStatus": "merged", "parentId": "l-parent"}},
+		},
+		flags: map[string]bool{"ui.pipelines_lanes_first": true},
+	}
+
+	rows := p.buildLaneRows(s)
+	if len(rows) != 2 {
+		t.Fatalf("expected 2 root rows, got %d", len(rows))
+	}
+	if rows[0].lane.ID != "l-parent" {
+		t.Fatalf("expected planned root with running child ranked first, got %q", rows[0].lane.ID)
+	}
+	if rows[0].doneCount != 2 || rows[0].totalCount != 3 || rows[0].allMerged || !rows[0].hasRunning {
+		t.Fatalf("unexpected row stats: done=%d total=%d allMerged=%v hasRunning=%v", rows[0].doneCount, rows[0].totalCount, rows[0].allMerged, rows[0].hasRunning)
+	}
+
+	scr := render.NewScreen(130, 24)
+	pal := render.DefaultPalette()
+	scr.BeginFrame(pal.Bg)
+	p.Do(page.Settle{W: 130, H: 24}, s)
+	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 130, H: 24}, Palette: pal, Live: true}, s)
+
+	// Find row with Planned Root With Active Child and assert distinct done vs merged segment colors.
+	var rowY = -1
+	for y := 0; y < 24; y++ {
+		var line strings.Builder
+		for x := 0; x < 130; x++ {
+			r := scr.CellAt(x, y).Rune
+			if r == 0 {
+				r = ' '
+			}
+			line.WriteRune(r)
+		}
+		if strings.Contains(line.String(), "Planned Root With Active Child") {
+			rowY = y
+			break
+		}
+	}
+	if rowY < 0 {
+		t.Fatal("root lane row not rendered")
+	}
+	seenDone, seenMerged, seenRun := false, false, false
+	for x := 40; x < 125; x++ {
+		c := scr.CellAt(x, rowY)
+		if c.Rune == '━' && c.FG == pal.StatusColor("done") {
+			seenDone = true
+		}
+		if c.Rune == '━' && c.FG == pal.StatusColor("merged") {
+			seenMerged = true
+		}
+		if c.Rune == '━' && c.FG == pal.StatusColor("running") {
+			seenRun = true
+		}
+	}
+	if !seenDone || !seenMerged || !seenRun {
+		t.Fatalf("expected distinct done=%v merged=%v running=%v segment colors", seenDone, seenMerged, seenRun)
+	}
+}
+
+func TestPipelinesLanesHeaderShowsMergedReadyBadgeOnlyForFullyMergedTrees(t *testing.T) {
+	renderHeader := func(lanes []domain.Record) string {
+		p := Spec().New().(*Page)
+		s := &fakePipeSnap{
+			pipes: []domain.Record{{Kind: "pipeline", ID: "pipe-1", Props: map[string]any{"title": "TDD Flow"}}},
+			lanes: lanes,
+			flags: map[string]bool{"ui.pipelines_lanes_first": true},
+		}
+		scr := render.NewScreen(140, 24)
+		pal := render.DefaultPalette()
+		scr.BeginFrame(pal.Bg)
+		p.Do(page.Settle{W: 140, H: 24}, s)
+		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: 24}, Palette: pal, Live: true}, s)
+		var out strings.Builder
+		for y := 0; y < 10; y++ {
+			for x := 0; x < 140; x++ {
+				r := scr.CellAt(x, y).Rune
+				if r == 0 {
+					r = ' '
+				}
+				out.WriteRune(r)
+			}
+			out.WriteByte('\n')
+		}
+		return out.String()
+	}
+
+	// Done-only & partial merge trees must NOT show merged ready badge.
+	noReady := renderHeader([]domain.Record{
+		{Kind: "lane", ID: "d-root", Props: map[string]any{"title": "Done Root", "laneStatus": "done"}},
+		{Kind: "lane", ID: "p-root", Props: map[string]any{"title": "Partial Root", "laneStatus": "running"}},
+		{Kind: "lane", ID: "p-kid", Props: map[string]any{"title": "Merged Kid", "laneStatus": "merged", "parentId": "p-root"}},
+	})
+	if strings.Contains(noReady, "merged ready (A)") {
+		t.Fatalf("done-only and partial trees must not show merged ready badge:\n%s", noReady)
+	}
+
+	// Two fully merged trees show `2 merged ready (A)` badge.
+	twoReady := renderHeader([]domain.Record{
+		{Kind: "lane", ID: "m1-root", Props: map[string]any{"title": "Merged Tree One", "laneStatus": "merged"}},
+		{Kind: "lane", ID: "m1-kid", Props: map[string]any{"title": "Merged Kid One", "laneStatus": "merged", "parentId": "m1-root"}},
+		{Kind: "lane", ID: "m2-root", Props: map[string]any{"title": "Merged Tree Two", "laneStatus": "merged"}},
+		{Kind: "lane", ID: "d-root", Props: map[string]any{"title": "Still Done Only", "laneStatus": "done"}},
+	})
+	if !strings.Contains(twoReady, "2 merged ready (A)") {
+		t.Fatalf("expected `2 merged ready (A)` badge in Pipelines Lanes header:\n%s", twoReady)
+	}
+}

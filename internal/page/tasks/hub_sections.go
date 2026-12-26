@@ -63,7 +63,7 @@ func needsOwner(r domain.Record) bool {
 	case "question", "decision":
 		return domain.NeedsAnswer(r)
 	case "lane", "run":
-		return slices.Contains([]string{"blocked", "failed", "review"}, domain.LaneStatus(r))
+		return domain.LaneStateOf(r).Attention()
 	case "pane":
 		return r.BoolProp("alive") && r.StringProp("runStatus") == "needs_input"
 	case "turn":

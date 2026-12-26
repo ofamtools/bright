@@ -25,6 +25,23 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 		a.runAction(actionID, args)
 		return
 	}
+	if ok && sp.ID == "lane.archive_finished" && strings.TrimSpace(domain.FormatValue(args["id"])) == "" {
+		forest, policy := a.activeLaneForestForArchive(args)
+		if len(forest.ArchivableTrees(policy)) == 0 {
+			doneUnmerged := 0
+			for _, tr := range forest.Trees() {
+				if !tr.Archivable(policy) && tr.AllWorkDone() {
+					doneUnmerged++
+				}
+			}
+			msg := "No fully merged lane trees to archive"
+			if doneUnmerged > 0 {
+				msg = fmt.Sprintf("No fully merged lane trees to archive (%d done %s still unmerged)", doneUnmerged, pluralConfirmWord(doneUnmerged, "tree", "trees"))
+			}
+			a.setStatus(msg, false)
+			return
+		}
+	}
 	if ok && sp.Destructive && a.settingBool("ui.confirm_destructive", true) {
 		a.openConfirmForAction(sp, args)
 		return
@@ -129,6 +146,13 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		confirmLabel = "Clean Up Worktree"
 		body = a.worktreeCleanupQuestion(targetID, domain.Truthy(args["force"]))
 		hardDanger = true
+	case "lane.archive_finished":
+		title = "Archive Merged Lane Trees"
+		badge = "ARCHIVE"
+		confirmLabel = "Archive Merged"
+		targetIcon = "⎇"
+		targetColor = "teal"
+		targetLabel, targetMeta, body = a.laneArchiveConfirmSummary(args)
 	}
 
 	return confirm.Options{
@@ -143,6 +167,55 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		CancelLabel:  "Cancel",
 		HardDanger:   hardDanger,
 	}
+}
+
+func (a *App) activeLaneForestForArchive(args map[string]any) (domain.LaneForest, domain.LaneArchivePolicy) {
+	var active []domain.Record
+	for _, l := range a.ui.cachedLanes() {
+		if !l.BoolProp("archived") {
+			active = append(active, l)
+		}
+	}
+	policy := domain.LaneArchivePolicy{AllowCancelled: domain.Truthy(args["includeCancelled"])}
+	return domain.BuildLaneForest(active), policy
+}
+
+func (a *App) laneArchiveConfirmSummary(args map[string]any) (label, meta, body string) {
+	forest, policy := a.activeLaneForestForArchive(args)
+	if explicitID := strings.TrimSpace(domain.FormatValue(args["id"])); explicitID != "" {
+		if tree, ok := forest.TreeFor(explicitID); ok {
+			rootTitle := cmp.Or(strings.TrimSpace(tree.Root().Title()), "Untitled lane")
+			n := len(tree.Nodes())
+			return rootTitle,
+				fmt.Sprintf("merged lane tree · %d %s", n, pluralConfirmWord(n, "lane", "lanes")),
+				fmt.Sprintf("Archive merged lane tree %q (%d %s total)? Partial or done-only trees are never touched. Press u to undo all %d at once.", rootTitle, n, pluralConfirmWord(n, "lane", "lanes"), n)
+		}
+	}
+	archivable := forest.ArchivableTrees(policy)
+	totalLanes := 0
+	titles := make([]string, 0, len(archivable))
+	for _, tr := range archivable {
+		totalLanes += len(tr.Nodes())
+		titles = append(titles, cmp.Or(strings.TrimSpace(tr.Root().Title()), "Untitled lane"))
+	}
+	shown := titles[:min(4, len(titles))]
+	titleList := strings.Join(shown, ", ")
+	if len(titles) > 4 {
+		titleList += fmt.Sprintf(" (+%d more)", len(titles)-4)
+	}
+	treeWord := pluralConfirmWord(len(archivable), "tree", "trees")
+	laneWord := pluralConfirmWord(totalLanes, "lane", "lanes")
+	label = fmt.Sprintf("%d merged lane %s", len(archivable), treeWord)
+	meta = fmt.Sprintf("%d %s total", totalLanes, laneWord)
+	body = fmt.Sprintf("Archive %d merged lane %s (%d %s total): %s.\n\nPartial or done-only trees are never touched. Press u to undo all %d at once.", len(archivable), treeWord, totalLanes, laneWord, titleList, totalLanes)
+	return label, meta, body
+}
+
+func pluralConfirmWord(n int, singular, plural string) string {
+	if n == 1 {
+		return singular
+	}
+	return plural
 }
 
 // worktreeCleanupQuestion says what goes with a worktree. By force that can be work that is

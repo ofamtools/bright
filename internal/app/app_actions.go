@@ -37,7 +37,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		spec, hasSpec := a.catalog.Get(actionID)
 		nounMatches := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
-		if nounMatches {
+		if nounMatches && actionID != "lane.archive_finished" {
 			if _, has := args["id"]; !has {
 				args["id"] = rec.ID
 			}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -17,13 +18,28 @@ const releaseUsage = `Usage:
                                          compare the keys, settings, actions, pages and nouns
                                          of this build with the release before, and store the
                                          result beside the changelog (run in the source tree;
-                                         default version: the newest in the changelog)`
+                                         default version: the newest in the changelog)
+  bright release changes [--after vX.Y.Z]
+                                         the changelog of this program as JSON, or only what
+                                         came after a version; it reads no database`
 
 // runReleaseCommand needs no database: it compares what is built in.
 func runReleaseCommand(ctx context.Context, args []string) error {
 	version, dir := "", filepath.Join("internal", "buildinfo")
 	if entries := buildinfo.Changelog(); len(entries) > 0 {
 		version = entries[0].Version
+	}
+	if len(args) > 0 && args[0] == "changes" {
+		after := ""
+		switch {
+		case len(args) == 3 && args[1] == "--after":
+			after = args[2]
+		case len(args) == 2 && strings.HasPrefix(args[1], "--after="):
+			after = strings.TrimPrefix(args[1], "--after=")
+		case len(args) != 1:
+			return errors.New(releaseUsage)
+		}
+		return buildinfo.WriteChangelog(os.Stdout, buildinfo.ChangesAfter(after))
 	}
 	if len(args) == 0 || args[0] != "compare" {
 		if len(args) == 0 || args[0] != "--help" && args[0] != "-h" {

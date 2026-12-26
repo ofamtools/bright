@@ -33,6 +33,7 @@ func (a *App) homeOf(kind string) string {
 
 // openHomeRef opens the record of ref where it is worked on, or as itself when it is gone.
 func (a *App) openHomeRef(ref domain.Ref) {
+	a.leaveAbout()
 	if rec, ok := a.storedRecord(ref); ok {
 		a.openHome(rec)
 		return

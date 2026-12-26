@@ -26,6 +26,8 @@ func windowOf(s page.Snapshot) window {
 	return window{version: w.RunningVersion(), key: w.KeyFor(updateAction)}
 }
 
+func (w window) updatedBy(key string) window { return window{version: w.version, key: key} }
+
 func (w window) known() bool              { return w.version != "" }
 func (w window) runs(version string) bool { return w.known() && w.version == version }
 
@@ -33,17 +35,6 @@ func (w window) runs(version string) bool { return w.known() && w.version == ver
 func (w window) newer(version string) bool {
 	a, b := versionParts(version), versionParts(w.version)
 	return w.known() && slices.Compare(a[:], b[:]) > 0
-}
-
-// newerReleases is how many releases of recs this window does not have.
-func (w window) newerReleases(recs []domain.Record) int {
-	seen := map[string]bool{}
-	for _, rec := range recs {
-		if v := rec.StringProp("version"); w.newer(v) {
-			seen[v] = true
-		}
-	}
-	return len(seen)
 }
 
 // border is the first row that this window has, below the newer ones; len(recs) when it has
@@ -59,15 +50,22 @@ func (w window) border(recs []domain.Record) int {
 }
 
 // updateFirst says that version is not in this window yet, and offers to get it.
-func (w window) updateFirst(version string) []page.Effect {
+// With see, one of the choices shows everything that the update brings.
+func (w window) updateFirst(version string, recs []domain.Record, see bool) []page.Effect {
+	newer := w.coming(recs)
+	choices := []page.Choice{
+		{ID: "update", Label: "Update this window now", Badge: cmp.Or(w.key, "update"), Detail: "You get " + newer.Count(), Color: "emerald"},
+		{ID: "see", Label: "See what you get", Badge: "list", Detail: "All that is new, in About", Color: "sky"},
+		{ID: "stay", Label: "Stay on " + w.version, Badge: "later", Detail: "Nothing changes", Color: "slate"},
+	}
+	if !see {
+		choices = slices.Delete(choices, 1, 2)
+	}
 	return []page.Effect{page.Pick{
-		Title: version + " is not in this window yet",
-		Hint:  "This window runs " + w.version + ". Updating keeps your panes running.",
-		Choices: []page.Choice{
-			{ID: "update", Label: "Update this window now", Badge: cmp.Or(w.key, "update"), Detail: "Then this is there to try", Color: "emerald"},
-			{ID: "stay", Label: "Stay on " + w.version, Badge: "later", Detail: "Nothing changes", Color: "slate"},
-		},
-		Arg: "update",
+		Title:   version + " is not in this window yet",
+		Hint:    "This window runs " + w.version + ". Updating gives you " + newer.Gives() + ". Your panes keep running.",
+		Choices: choices,
+		Arg:     "update",
 	}}
 }
 
@@ -76,25 +74,24 @@ func (w window) updateHint() string {
 }
 
 // sign is the version for the top line of the page.
-func (w window) sign(newer int) string {
-	if newer == 0 {
+func (w window) sign(newer Coming, long bool) string {
+	switch {
+	case len(newer.Versions) == 0:
 		return "this window: " + w.version
+	case long:
+		return fmt.Sprintf("this window: %s · %d newer, %s", w.version, len(newer.Versions), counted(newer.Changes, "change"))
 	}
-	return fmt.Sprintf("this window: %s · %d newer", w.version, newer)
+	return fmt.Sprintf("this window: %s · %d newer", w.version, len(newer.Versions))
 }
 
 // drawBorder is the line between what this window has and what comes with its next update.
-func (w window) drawBorder(c page.Canvas, y, newer int) {
+func (w window) drawBorder(c page.Canvas, y int, newer Coming) {
 	r, pal := c.Area, c.Palette
 	for x := range r.W {
 		c.Screen.SetCell(r.X+x, y, vt.Cell{Rune: '━', FG: pal.Amber, BG: pal.Bg, Width: 1})
 	}
-	releases := "releases"
-	if newer == 1 {
-		releases = "release"
-	}
 	text := " You are on " + w.version + " "
-	long := fmt.Sprintf("%s· %d newer %s above ", text, newer, releases)
+	long := text + "· " + counted(len(newer.Versions), "newer release") + " above, " + counted(newer.Changes, "change") + " "
 	if w.key != "" {
 		long += "· " + w.key + " to update "
 	}

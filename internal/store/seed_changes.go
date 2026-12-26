@@ -97,22 +97,40 @@ func seedChangesFrom(ctx context.Context, s *Store, log []buildinfo.ChangelogEnt
 			state = domain.ChangeNew
 		}
 		for i, c := range entry.Details {
-			steps := make([]domain.ChangeStep, len(c.Steps))
-			for j, st := range c.Steps {
-				steps[j] = domain.ChangeStep{Key: st.Key, Does: st.Does}
-			}
-			props := map[string]any{
-				"title": buildinfo.PlainText(c.Text), "version": entry.Version, "releasedAt": entry.Date, "release": entry.Summary,
-				"changed": c.Text, "where": c.Where, "open": c.Open, "steps": domain.ChangeStepsText(steps),
-				"look": c.Look, "expect": c.Expect, "setting": changeSetting(ctx, s, c),
-				"state": state, "feature": entry.FeatureOf(i),
-			}
+			props := changeProps(ctx, s, entry, i, c)
+			props["state"] = state
 			if err := ensure(ctx, s, "change", domain.ChangeID(entry.Version, i), props); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// ChangeRecords are the change records of log as Bright would store them. It stores nothing.
+func (s *Store) ChangeRecords(ctx context.Context, log []buildinfo.ChangelogEntry) []domain.Record {
+	var out []domain.Record
+	for _, entry := range log {
+		for i, c := range entry.Details {
+			props := changeProps(ctx, s, entry, i, c)
+			props["state"] = domain.ChangeNew
+			out = append(out, domain.Record{Kind: "change", ID: domain.ChangeID(entry.Version, i), Props: props})
+		}
+	}
+	return out
+}
+
+// changeProps is line i of a release as a record, without its state.
+func changeProps(ctx context.Context, s *Store, entry buildinfo.ChangelogEntry, i int, c buildinfo.Change) map[string]any {
+	steps := make([]domain.ChangeStep, len(c.Steps))
+	for j, st := range c.Steps {
+		steps[j] = domain.ChangeStep{Key: st.Key, Does: st.Does}
+	}
+	return map[string]any{
+		"title": buildinfo.PlainText(c.Text), "version": entry.Version, "releasedAt": entry.Date, "release": entry.Summary,
+		"changed": c.Text, "where": c.Where, "open": c.Open, "steps": domain.ChangeStepsText(steps),
+		"look": c.Look, "expect": c.Expect, "setting": changeSetting(ctx, s, c), "feature": entry.FeatureOf(i),
+	}
 }
 
 // changeSetting is the setting that turns a change off: the one it names, else the first

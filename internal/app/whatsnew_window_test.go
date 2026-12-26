@@ -30,7 +30,7 @@ func TestWhatsNewSaysWhichReleasesThisWindowLacks(t *testing.T) {
 		}
 		return u.screen()
 	}
-	const border, here = "You are on v9.0.2 · 2 newer releases above · g U to update", "you are here"
+	const border, here = "You are on v9.0.2 · 2 newer releases above, 2 changes · g U to update", "you are here"
 
 	screen := list("v9.0.2")
 	at := strings.Index(screen, border)

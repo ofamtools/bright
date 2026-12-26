@@ -36,6 +36,8 @@ func (d *Dispatcher) DispatchLaneVerb(ctx context.Context, actionID string, args
 		return d.execLaneStatus(ctx, actionID, args)
 	case "lane.attach":
 		return d.execLaneAttach(ctx, actionID, args)
+	case "lane.archive_finished":
+		return d.execLaneArchiveFinished(ctx, actionID, args)
 	default:
 		return Result{}, fmt.Errorf("unknown lane verb %q", actionID)
 	}

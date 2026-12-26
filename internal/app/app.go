@@ -460,6 +460,9 @@ func (a *App) switchPage(id pageID) {
 	id = a.shownPage(id)
 	if a.ui.page != id {
 		a.pushNavHistory()
+		if id == pageWhatsNew {
+			a.refreshVersionStatusAsync() // a newer version may be installed by now
+		}
 	}
 	a.ui.page = id
 }

@@ -235,3 +235,97 @@ func TestDefaultHarnessDrivesFeedProfile(t *testing.T) {
 		t.Fatalf("expected activeProfile harness=omp when agent.default_harness=omp, got %+v", prof)
 	}
 }
+
+func TestLaneArchiveFinishedConfirmSkipsWhenZeroReadyAndShowsHumanPreview(t *testing.T) {
+	ctx := context.Background()
+	a, st, _ := newConfirmTestApp(t)
+
+	// Only a done-only tree and a running lane exist -> 0 archivable trees!
+	runningLane, err := st.Create(ctx, "lane", "lane-run-xyz", map[string]any{
+		"title":      "Active Refactor",
+		"laneStatus": "running",
+	})
+	if err != nil {
+		t.Fatalf("create running lane: %v", err)
+	}
+	if _, err := st.Create(ctx, "lane", "lane-done-xyz", map[string]any{
+		"title":      "Done Unmerged Work",
+		"laneStatus": "done",
+	}); err != nil {
+		t.Fatalf("create done lane: %v", err)
+	}
+	a.reloadCache()
+
+	// Invoking lane.archive_finished while focused on the running lane must NOT auto-inject
+	// runningLane.ID and must skip the confirm modal with a clear status message.
+	a.executeActionForTarget("lane.archive_finished", nil, runningLane, true)
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected no confirm dialog when 0 trees are merged-ready, got overlay=%q", a.ui.overlay)
+	}
+	if !strings.Contains(a.ui.statusMsg, "No fully merged lane trees to archive (1 done tree still unmerged)") {
+		t.Fatalf("unexpected zero-ready statusMsg: %q", a.ui.statusMsg)
+	}
+
+	// Now add 5 fully merged trees (6 lanes total) to verify up-to-4 titles + (+1 more) & ZERO raw IDs.
+	for i, name := range []string{"Alpha Feature", "Beta Fix", "Gamma Cleanup", "Delta Polish", "Epsilon Extra"} {
+		id := "lane-m-" + string(rune('a'+i))
+		if _, err := st.Create(ctx, "lane", id, map[string]any{
+			"title":      name,
+			"laneStatus": "merged",
+		}); err != nil {
+			t.Fatalf("create merged lane %s: %v", id, err)
+		}
+	}
+	if _, err := st.Create(ctx, "lane", "lane-m-a-kid", map[string]any{
+		"title":      "Alpha Sublane",
+		"laneStatus": "merged",
+		"parentId":   "lane-m-a",
+	}); err != nil {
+		t.Fatalf("create merged sublane: %v", err)
+	}
+	a.reloadCache()
+
+	// Trigger while focused on the running lane -> opens confirm preview of ALL 5 merged trees (6 lanes).
+	a.executeActionForTarget("lane.archive_finished", nil, runningLane, true)
+	if a.ui.overlay != overlayConfirm {
+		t.Fatalf("expected overlayConfirm when merged trees exist, got %q", a.ui.overlay)
+	}
+	var out bytes.Buffer
+	a.RenderFrame(&out)
+	frame := out.String()
+	for _, want := range []string{"Archive Merged Lane Trees", "5 merged lane trees", "6 lanes total", "Alpha Feature", "Delta Polish", "+1 more"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("confirm modal missing %q", want)
+		}
+	}
+	if strings.Contains(frame, "lane-m-a") || strings.Contains(frame, "lane-run-xyz") {
+		t.Errorf("confirm modal must never leak raw lane IDs")
+	}
+
+	// Confirm with `y` -> archives all 6 merged lanes in one batch while keeping running & done lanes active!
+	a.HandleKeyForTest(keymap.Key{Name: "y", Rune: 'y'})
+	if a.ui.overlay != overlayNone {
+		t.Fatalf("expected confirm modal closed after y, got %q", a.ui.overlay)
+	}
+	for _, id := range []string{"lane-m-a", "lane-m-a-kid", "lane-m-b", "lane-m-c", "lane-m-d", "lane-m-e"} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
+		if err != nil || !rec.BoolProp("archived") {
+			t.Errorf("merged lane %s should be archived, got archived=%v err=%v", id, rec.BoolProp("archived"), err)
+		}
+	}
+	for _, id := range []string{"lane-run-xyz", "lane-done-xyz"} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
+		if err != nil || rec.BoolProp("archived") {
+			t.Errorf("unmerged lane %s must remain active, got archived=%v err=%v", id, rec.BoolProp("archived"), err)
+		}
+	}
+
+	// Pressing `u` once restores ALL 6 lanes!
+	a.HandleKeyForTest(keymap.Key{Name: "u", Rune: 'u'})
+	for _, id := range []string{"lane-m-a", "lane-m-a-kid", "lane-m-b", "lane-m-c", "lane-m-d", "lane-m-e"} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
+		if err != nil || rec.BoolProp("archived") {
+			t.Errorf("merged lane %s should be restored by single u, got archived=%v err=%v", id, rec.BoolProp("archived"), err)
+		}
+	}
+}

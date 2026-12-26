@@ -17,6 +17,7 @@ type data struct {
 
 func (d data) Find(kind, search string) []domain.Record { return d.recs }
 func (d data) Search() string                           { return "" }
+func (d data) Flag(string, bool) bool                   { return true }
 func (d data) Starred(domain.Record) bool               { return false }
 func (d data) TaskTitle(id string) string               { return "Fix the swap" }
 

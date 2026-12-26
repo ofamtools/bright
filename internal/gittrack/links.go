@@ -231,7 +231,7 @@ func (l *linker) onlyLane(ctx context.Context, pane domain.Record) string {
 	claimed := map[string]bool{}
 	for _, lane := range l.lanes {
 		if lane.StringProp("paneId") == pane.ID || lane.StringProp("orchestratorPaneId") == pane.ID || lane.ID == pane.StringProp("laneId") {
-			claimed[lane.ID] = laneOpen(lane)
+			claimed[lane.ID] = domain.LaneStateOf(lane).Open()
 		}
 	}
 	rels, _ := l.store.Related(ctx, pane.Ref(), "orchestrates")
@@ -256,14 +256,6 @@ func (l *linker) onlyLane(ctx context.Context, pane domain.Record) string {
 		return only
 	}
 	return ""
-}
-
-func laneOpen(lane domain.Record) bool {
-	switch domain.LaneStatus(lane) {
-	case "done", "merged", "cancelled", "parked":
-		return false
-	}
-	return true
 }
 
 // lanesOf are the lanes linked to a worktree.
@@ -294,10 +286,11 @@ func (l *linker) settleWorkDone(ctx context.Context, wt domain.Record, defaultBr
 	if branch := wt.StringProp("branch"); !done && !wt.BoolProp("mainCheckout") && branch != defaultBranch {
 		finished, open := 0, 0
 		for _, lane := range l.lanesOf(ctx, wt) {
-			switch domain.LaneStatus(lane) {
-			case "done", "merged":
+			st := domain.LaneStateOf(lane)
+			switch {
+			case st.WorkDone():
 				finished++
-			case "cancelled":
+			case st.Cancelled():
 			default:
 				open++
 			}
@@ -316,7 +309,7 @@ func (l *linker) markLanesMerged(ctx context.Context, wt domain.Record) {
 		if branch == "" || lane.StringProp("branch") != branch {
 			continue
 		}
-		switch domain.LaneStatus(lane) {
+		switch domain.LaneStateOf(lane).String() {
 		case "running", "review", "done":
 			if _, err := l.store.SetProperty(ctx, lane.Ref(), "laneStatus", "merged"); err == nil {
 				l.added++

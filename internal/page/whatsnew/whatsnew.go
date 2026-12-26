@@ -23,6 +23,37 @@ type Page struct {
 	shown        domain.Ref // the entry that enter went to: listed whatever the filter
 	lastW, lastH int
 	release      releaseView // the page of one release, over the list
+	inside       bool        // the list is a part of About, which has a title and keys of its own
+}
+
+// Inside is the list as a part of About.
+func Inside() *Page { return &Page{inside: true} }
+
+// Restart goes back to the newest entry.
+func (p *Page) Restart() { *p = Page{inside: p.inside, lastW: p.lastW, lastH: p.lastH} }
+
+// search is what the list is narrowed to. About has no search of its own.
+func (p *Page) search(s page.Snapshot) string {
+	if p.inside {
+		return ""
+	}
+	return s.Search()
+}
+
+// scope is where a click on the list belongs.
+func (p *Page) scope() string {
+	if p.inside {
+		return "modal"
+	}
+	return "page"
+}
+
+// changesIn are the change records, with those that only the installed program has yet.
+func changesIn(s page.Snapshot, search string) []domain.Record {
+	if c, ok := s.(page.ReleaseChanges); ok {
+		return c.Changes(search)
+	}
+	return s.Find("change", search)
 }
 
 // Spec registers the page.
@@ -67,7 +98,7 @@ func stateOf(rec domain.Record) string { return cmp.Or(rec.StringProp("state"), 
 
 // entries are the listed changes: newest version first, in the order of the changelog.
 func (p *Page) entries(s page.Snapshot) []domain.Record {
-	recs := slices.Clone(s.Find("change", s.Search()))
+	recs := slices.Clone(changesIn(s, p.search(s)))
 	if p.onlyToTry {
 		recs = slices.DeleteFunc(recs, func(r domain.Record) bool {
 			st := stateOf(r)
@@ -230,6 +261,11 @@ func (p *Page) command(name string, recs []domain.Record, s page.Snapshot) []pag
 // entryCommand does something with one change, in the list and on the page of a release.
 func (p *Page) entryCommand(name string, rec domain.Record, s page.Snapshot) []page.Effect {
 	mark := func(state string) []page.Effect {
+		if windowOf(s).newer(rec.StringProp("version")) {
+			if _, stored := s.Record(rec.Ref()); !stored {
+				return []page.Effect{page.Status{Text: rec.StringProp("version") + " is not in this window yet: update first, then mark it", IsErr: true}}
+			}
+		}
 		return []page.Effect{page.Run{Action: "change.mark", Args: map[string]any{"id": rec.ID, "state": state}}}
 	}
 	switch name {
@@ -241,7 +277,7 @@ func (p *Page) entryCommand(name string, rec domain.Record, s page.Snapshot) []p
 		return p.seeEntry(rec, s)
 	case "try":
 		if w := windowOf(s); w.newer(rec.StringProp("version")) {
-			return w.updateFirst(rec.StringProp("version"))
+			return w.updateFirst(rec.StringProp("version"), changesIn(s, ""), !p.inside)
 		}
 		if rec.StringProp("open") == "" {
 			return []page.Effect{page.Status{Text: "This change has no page of its own: see what to look for", IsErr: true}}

@@ -142,6 +142,10 @@ func (a *App) handleLeftClick(x, y int) {
 		for _, z := range hits {
 			if z.Scope == "modal" {
 				dbl := a.mouse.recordClick(z, time.Now())
+				if ov == overlayAbout {
+					a.clickAbout(z, dbl)
+					return
+				}
 				a.tellModal(ov, page.Click{
 					Kind: z.Kind, ID: z.ID, Index: z.Index, Sub: z.Sub, X: x, Y: y, Double: dbl,
 				})
@@ -288,13 +292,7 @@ func (a *App) handleMouseWheel(x, y, delta int) {
 	if a.ui.hasOverlay() {
 		ov := a.ui.currentOverlay()
 		if ov == overlayAbout {
-			key := "down"
-			if delta < 0 {
-				key = "up"
-			}
-			for range absInt(delta) {
-				a.handleAboutModalKey(keymap.Key{Name: key})
-			}
+			a.wheelAbout(delta)
 			return
 		}
 		for _, z := range hits {
