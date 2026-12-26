@@ -8,7 +8,6 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
-	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -19,6 +18,7 @@ type world struct {
 	byKind        map[string][]domain.Record
 	filterModes   []domain.Record
 	highlightOff  bool
+	mode          string
 }
 
 func (w world) Records(kind string) iter.Seq[domain.Record] {
@@ -38,6 +38,10 @@ func (w world) Latest(kind string, _ int) []domain.Record {
 		return w.filterModes
 	}
 	return nil
+}
+
+func (w world) FilterMode(kind string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(domain.ApplicableFilterModes(nil, kind), w.mode)
 }
 
 func (w world) Flag(setting string, fallback bool) bool {
@@ -131,13 +135,7 @@ func TestBindingsKeyAndActionFilterModesAndHighlighting(t *testing.T) {
 	p := Spec().New()
 	p.Do(Tab(1), s) // Bindings tab
 
-	// Cycle fuzzy -> substring -> regex -> binding.key
-	for _, want := range []string{"substring", "regex", "binding.key"} {
-		p.Do(page.Search{Op: searchbox.OpCycleMode}, s)
-		if got := p.Facts(s).Extra["filterMode"]; got != want {
-			t.Fatalf("after cycle got mode %q, want %q", got, want)
-		}
-	}
+	s.mode = "binding.key"
 	for _, r := range "ctrl+r" {
 		p.Do(page.Search{Rune: r}, s)
 	}
@@ -184,8 +182,8 @@ func TestBindingsKeyAndActionFilterModesAndHighlighting(t *testing.T) {
 		}
 	}
 
-	// Cycle next -> binding.action; query "ctrl+r" now matches ONLY bind.ctrlr.doc (action/label)!
-	p.Do(page.Search{Op: searchbox.OpCycleMode}, s)
+	// In binding.action the query "ctrl+r" matches ONLY bind.ctrlr.doc (action/label)!
+	s.mode = "binding.action"
 	if got := p.Facts(s).Extra["filterMode"]; got != "binding.action" {
 		t.Fatalf("expected binding.action mode, got %q", got)
 	}
@@ -242,14 +240,13 @@ func TestClickTabsAndRowsWinZOrder(t *testing.T) {
 
 func TestSearchHighlightsInsideTheValueOfASetting(t *testing.T) {
 	for query, want := range map[string]string{"away": "away", "true": "on", "turn": "turn"} {
-		s := world{byKind: map[string][]domain.Record{"setting": {
+		s := world{mode: "substring", byKind: map[string][]domain.Record{"setting": {
 			{Kind: "setting", ID: "a", Props: map[string]any{"title": "A", "value": "when away", "options": []any{"ask", "when away"}}},
 			{Kind: "setting", ID: "b", Props: map[string]any{"title": "B", "value": true, "valueType": "bool"}},
 			{Kind: "setting", ID: "c", Props: map[string]any{"title": "C", "value": "pane,turn", "listOf": "noun"}},
 		}}}
 		p := Spec().New()
 		p.Do(Tab(3), s)
-		p.Do(page.Search{Op: searchbox.OpCycleMode}, s) // substring
 		for _, r := range query {
 			p.Do(page.Search{Rune: r}, s)
 		}

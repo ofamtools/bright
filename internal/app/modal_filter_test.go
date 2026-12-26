@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
+	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page/config"
 	"bright/internal/page/picker"
@@ -35,7 +36,7 @@ func TestModalFilterModeCyclesBindingsSearchBoxAndCustomStoreRecords(t *testing.
 	a.refreshCacheIfNeeded()
 	a.ui.searchEditing = true
 
-	if !a.isFilterableModalOpen() {
+	if _, on := a.filterKind(); !on {
 		t.Fatal("inline page search editing must be recognized as filterable for ctrl+r mode cycling")
 	}
 
@@ -55,7 +56,7 @@ func TestModalFilterModeCyclesBindingsSearchBoxAndCustomStoreRecords(t *testing.
 		{ID: "ui.quit", Label: "Quit"},
 		{ID: "ui.quit_all", Label: "Quit All"},
 	}
-	exactHits := filterPickerItemsWithMode(items, filterModeExact, "quit")
+	exactHits := picker.FilterItems(items, domain.ResolveFilterMode(nil, "exact"), "quit")
 	if len(exactHits) != 1 || exactHits[0].ID != "ui.quit" {
 		t.Fatalf("exact picker filter expected [ui.quit], got %+v", exactHits)
 	}
@@ -64,7 +65,7 @@ func TestModalFilterModeCyclesBindingsSearchBoxAndCustomStoreRecords(t *testing.
 		{ID: "ui.quit", Title: "Quit", DefaultKey: "q"},
 		{ID: "ui.quit_now", Title: "Quit Now", DefaultKey: "Q"},
 	}
-	actHits := filterActionsWithMode(specs, filterModeExact, "ui.quit")
+	actHits := filterActionsWithMode(specs, domain.ResolveFilterMode(nil, "exact"), "ui.quit")
 	if len(actHits) != 1 || actHits[0].ID != "ui.quit" {
 		t.Fatalf("exact action filter expected [ui.quit], got %+v", actHits)
 	}

@@ -465,7 +465,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	allSpecs := a.dispatcher.AllActionSpecs(context.Background())
 	query := a.ui.overlayBuf.String()
 	if a.ui.overlay != overlayActions {
-		filtered := filterActionsWithMode(allSpecs, a.activeModalFilterMode(), query)
+		filtered := filterActionsWithMode(allSpecs, a.filterModeFor("*"), query)
 		out := make([]overlayActionItem, len(filtered))
 		for i, sp := range filtered {
 			out[i] = overlayActionItem{spec: sp, scope: -1}
@@ -497,7 +497,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 			allModes = append(allModes, pm...)
 		}
 		facts.MinorModes = allModes
-		filtered := filterActionsWithMode(allSpecs, a.activeModalFilterMode(), query)
+		filtered := filterActionsWithMode(allSpecs, a.filterModeFor("*"), query)
 		var out []overlayActionItem
 		for _, sp := range filtered {
 			if facts.HasMinorMode(sp.Mode) {
@@ -579,7 +579,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 		scopeByID[c.item.spec.ID] = c.item.scope
 	}
 
-	matched := filterActionsWithMode(orderedSpecs, a.activeModalFilterMode(), query)
+	matched := filterActionsWithMode(orderedSpecs, a.filterModeFor("*"), query)
 	out := make([]overlayActionItem, len(matched))
 	for i, sp := range matched {
 		out[i] = overlayActionItem{spec: sp, scope: scopeByID[sp.ID]}

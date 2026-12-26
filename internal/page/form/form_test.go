@@ -17,7 +17,7 @@ type flagSnap struct {
 	flags map[string]bool
 }
 
-func (f flagSnap) FilterMode() string { return "fuzzy" }
+func (f flagSnap) FilterMode(string) domain.FilterModeSpec { return domain.DefaultFilterModes()[0] }
 func (f flagSnap) Style(string) (string, string) {
 	return "◆", "cyan"
 }

@@ -2606,7 +2606,7 @@ func defaultSettings() map[string]map[string]any {
 			"valueType":   "enum",
 			"options":     []string{"fuzzy", "substring", "regex"},
 			"category":    "appearance",
-			"description": "Default matching mode for modal filter inputs: fuzzy, substring, or regex (cycle in modal with ctrl+r).",
+			"description": "How searches and dialogs match until you change it with ctrl+r: fuzzy, substring, or regex.",
 		},
 		"feed.summary_debounce_sec": {
 			"title":       "Feed Summary Debounce (sec)",

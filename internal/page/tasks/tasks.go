@@ -142,7 +142,6 @@ func pageKeys() []page.Key {
 		{Name: "up", Mode: "normal", When: "hubFocus && threads && hubAtTop && !paneFilterFocus && containerFocus && !counting", Intent: page.Command{Name: "focus_pane_filter"}},
 		{Name: "j", Mode: "normal", When: "hubFocus && paneFilterFocus", Intent: page.Command{Name: "leave_pane_filter"}},
 		{Name: "down", Mode: "normal", When: "hubFocus && paneFilterFocus", Intent: page.Command{Name: "leave_pane_filter"}},
-		{Name: "ctrl+r", Mode: "normal", When: "hubFocus && filtering", EndsCount: true, Intent: page.Search{Op: searchbox.OpCycleMode}},
 
 		{Name: "P", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "bound", Arg: "record.toggle_pin"}},
 		{Name: ">", Mode: "normal", When: "hubFocus && paged", Intent: page.Command{Name: "task.hub_page", Arg: "next"}},
@@ -299,6 +298,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 
 	f := page.Facts{
 		Editing: p.composing != "" || p.jumping != "" || editing,
+		ModeFor: "*", // the shared search, over the outline
 		Extra:   extra,
 	}
 	if p.jumping != "" {
@@ -331,9 +331,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		paneFilterOn := p.paneFilterFocus && p.canFocusPaneFilter(s)
 		f.Insets = !paneFilterOn
 		if p.hubSearch != nil {
-			f.Search = p.hubSearch.Facts()
 			tkind := p.hubFilterTargetKind()
-			mode := p.hubSearch.ActiveMode(s, tkind)
+			f.Search, f.ModeFor = p.hubSearch.Facts(), cmp.Or(tkind, "*")
+			mode := searchbox.Mode(s, tkind)
 			extra["filterTargetKind"] = tkind
 			extra["filterMode"] = mode.ID
 			extra["filterModeLabel"] = mode.Name

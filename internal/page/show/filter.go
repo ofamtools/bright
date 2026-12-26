@@ -5,21 +5,22 @@ import (
 	"strings"
 
 	"bright/internal/page"
+	"bright/internal/page/searchbox"
 	"bright/internal/view"
 )
 
 // filter is the text of the page's own search box and its mode, "" without a text.
-func (p *Page) filter() string {
+func (p *Page) filter(s page.Snapshot) string {
 	if strings.TrimSpace(p.search.Text()) == "" {
 		return ""
 	}
-	return p.search.ModeID() + "\x00" + p.search.Text()
+	return searchbox.Mode(s, p.ref.Kind).ID + "\x00" + p.search.Text()
 }
 
 // filtered leaves only the spots that match the search box, and says so in front of the
 // breadcrumb. kept is where they are among all spots.
 func (p *Page) filtered(b view.Bound, crumb string, s page.Snapshot) (shown view.Bound, line string, kept []int) {
-	if p.filter() == "" {
+	if p.filter(s) == "" {
 		return b, crumb, nil
 	}
 	m := p.search.Matcher(s, p.ref.Kind)
@@ -29,12 +30,11 @@ func (p *Page) filtered(b view.Bound, crumb string, s page.Snapshot) (shown view
 
 func (p *Page) filterFacts(extra map[string]string, s page.Snapshot) {
 	extra["filterTargetKind"] = p.ref.Kind
-	if p.filter() != "" {
-		extra["filtering"] = "true"
-	} else if p.search.ModeID() == "" {
+	if p.filter(s) == "" {
 		return
 	}
-	mode := p.search.ActiveMode(s, p.ref.Kind)
+	extra["filtering"] = "true"
+	mode := searchbox.Mode(s, p.ref.Kind)
 	extra["filterMode"], extra["filterModeLabel"] = mode.ID, mode.Name
 }
 
@@ -46,9 +46,9 @@ func (p *Page) find(in page.Search, s page.Snapshot) {
 	if at < len(p.kept) {
 		at = p.kept[at]
 	}
-	p.search.DoForKind(in, s, p.ref.Kind)
+	p.search.Do(in)
 	p.refresh(s)
-	if p.filter() != "" {
+	if p.filter(s) != "" {
 		at = 0
 	}
 	p.cursor.Select(at, p.bound.Len())

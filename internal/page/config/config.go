@@ -46,7 +46,6 @@ func Spec() page.Spec {
 		Keys: []page.Key{
 			{Name: "tab", Mode: "normal", EndsCount: true, Intent: page.Column{Step: 1}},
 			{Name: "enter", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "activate"}},
-			{Name: "ctrl+r", Mode: "normal", When: "filtering", EndsCount: true, Intent: page.Search{Op: searchbox.OpCycleMode}},
 		},
 	}
 }
@@ -59,7 +58,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	rows := p.records(s)
 	at := p.rows.At(len(rows))
 	vt, vb := p.rows.ViewRange(len(rows))
-	mode := p.search.ActiveMode(s, t.kind)
+	mode := searchbox.Mode(s, t.kind)
 	extra := map[string]string{
 		"filterTargetKind": t.kind,
 		"filterMode":       mode.ID,
@@ -69,7 +68,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["filtering"] = "true"
 	}
 	f := page.Facts{
-		Search: p.search.Facts(),
+		Search:  p.search.Facts(),
+		ModeFor: t.kind,
 		Cursor: page.Cursor{
 			At: at, Size: len(rows), Chrome: 5, RowHeight: 1,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true,
@@ -116,8 +116,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Column:
 		p.show(p.tab + in.Step)
 	case page.Search:
-		t := tabs()[p.tab]
-		if p.search.DoForKind(in, s, t.kind) {
+		if p.search.Do(in) {
 			p.rows.Reset()
 		}
 	case page.Settle:
@@ -133,7 +132,6 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 func (p *Page) show(index int) {
 	n := len(tabs())
 	p.tab = (index%n + n) % n
-	p.search.SetTargetKind(tabs()[p.tab].kind)
 	p.rows.Reset()
 }
 

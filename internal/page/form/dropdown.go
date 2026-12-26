@@ -192,11 +192,11 @@ func (d *Dropdown) MultiSelect() bool                      { return d.multiSelec
 func (d *Dropdown) IsSelected(id string) bool              { return d.selected[id] }
 func (d *Dropdown) Filtered(s page.Snapshot) []picker.Item { return d.filtered(s) }
 
-func (d *Dropdown) filterMode(s page.Snapshot) string {
+func (d *Dropdown) filterMode(s page.Snapshot) domain.FilterModeSpec {
 	if s == nil {
-		return "fuzzy"
+		return domain.ResolveFilterMode(nil, "")
 	}
-	return s.FilterMode()
+	return s.FilterMode("*")
 }
 
 func (d *Dropdown) visibleRows(boxH, n int) int {
@@ -227,7 +227,7 @@ func readlineWrap(s page.Snapshot) bool {
 
 func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 	items := d.filtered(s)
-	extra := map[string]string{"filterable": "true", "dropdown": "true"}
+	extra := map[string]string{"dropdown": "true"}
 	if d.multiSelect {
 		extra["multi"] = "true"
 	}
@@ -243,6 +243,7 @@ func (d *Dropdown) Facts(s page.Snapshot) page.Facts {
 	vt, vb := d.rows.ViewRange(len(items))
 	return page.Facts{
 		Editing: d.insertMode,
+		ModeFor: "*",
 		Caret:   d.buf.Cursor(),
 		TextLen: d.buf.Len(),
 		Cursor: page.Cursor{

@@ -56,6 +56,7 @@ type App struct {
 	reads       *pageReads
 	turnTexts   *turnTexts
 	revealed    *revealState
+	chosenMode  filterChoice
 	about       *aboutState
 	mouse       *mouseState
 	copyMode    *copyModeState

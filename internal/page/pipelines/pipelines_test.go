@@ -35,6 +35,7 @@ func (w world) Starred(domain.Record) bool                { return false }
 func (w world) Style(string) (icon, color string)         { return "◆", "cyan" }
 func (w world) Flag(_ string, fallback bool) bool         { return fallback }
 func (w world) Search() string                            { return "" }
+func (w world) FilterMode(string) domain.FilterModeSpec   { return domain.DefaultFilterModes()[0] }
 func (w world) Record(domain.Ref) (domain.Record, bool)   { return domain.Record{}, false }
 func (w world) PaneTitle(string) string                   { return "" }
 
@@ -146,6 +147,7 @@ func (w richWorld) Starred(domain.Record) bool              { return false }
 func (w richWorld) Style(string) (icon, color string)       { return "⚡", "emerald" }
 func (w richWorld) Flag(_ string, fallback bool) bool       { return fallback }
 func (w richWorld) Search() string                          { return "" }
+func (w richWorld) FilterMode(string) domain.FilterModeSpec { return domain.DefaultFilterModes()[0] }
 func (w richWorld) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }
 func (w richWorld) PaneTitle(string) string                 { return "" }
 

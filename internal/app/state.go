@@ -126,7 +126,7 @@ type dataCache struct {
 	scopes         []domain.Record
 	checklists     []domain.Record
 	checklistItems []domain.Record
-	mainSearch     string
+	mainSearch     listSearch
 	projectFilter  string
 	themeProjectID string
 	palette        render.Palette
@@ -163,8 +163,7 @@ type uiState struct {
 	overlayDrafts    map[string]string
 
 	// Per-frame overlay occlusion tracking
-	overlayRect     render.Rect
-	modalFilterMode filterMode
+	overlayRect render.Rect
 
 	// Terminal layout
 	muxLayout string // grid, columns, stack, focus
@@ -456,6 +455,14 @@ func (a *App) baseFacts() domain.Facts {
 	}
 	if a.onWorkTab() >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
+	}
+	if !f.OverlayOpen && !f.Filtering {
+		// no filter is open
+	} else if _, on := a.filterKind(); on {
+		if f.Extra == nil {
+			f.Extra = map[string]string{}
+		}
+		f.Extra["filterByMode"] = "true"
 	}
 	f.MinorModes = a.minorModesForFacts(f)
 	return f

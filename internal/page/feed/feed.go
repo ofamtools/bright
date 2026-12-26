@@ -196,8 +196,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
 		},
 		Editing: p.composing, Caret: at, TextLen: textLen,
-		Insets: true,
-		Extra:  extra,
+		Insets:  true,
+		ModeFor: "*",
+		Extra:   extra,
 	}
 	if p.sideFocusEnabled(s) {
 		extra["sideFocusEnabled"] = "true"
