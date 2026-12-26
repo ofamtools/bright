@@ -1,5 +1,24 @@
 [
 {
+  "version": "v0.3.120",
+  "date": "2026-12-26",
+  "summary": "Bright Web opens local Markdown, files, and directories; catalog list prints the full list",
+  "changes": [
+    {
+      "text": "[[Bright Web]] renders local Markdown, Mermaid, files, and directories directly via `bright web <FILE>` or `bright web open <PATH>`",
+      "where": "From a shell: `bright web README.md`, `bright web open ./docs`, `bright web url <PATH>`, `bright web serve <PATH>`, `bright web actions`",
+      "expect": "Running `bright web <FILE>` opens the rendered file in your browser on `/md/...` with live reload, Mermaid diagrams, and directory browsing; `bright web` with no path still opens the dashboard.",
+      "feature": "Bright Web"
+    },
+    {
+      "text": "[[Catalog List]] and other CLI list commands print aligned tables of every item instead of only a count",
+      "where": "From a shell: `bright catalog list`, `bright noun list`, `bright relation list`, `bright page tabs`, `bright task tree`",
+      "expect": "`bright catalog list` prints every action's ID, command, key, mode, and title followed by the summary count (`--json` unchanged).",
+      "feature": "CLI"
+    }
+  ]
+},
+{
   "version": "v0.3.119",
   "date": "2026-12-26",
   "summary": "Your own order of the pages",

@@ -26,7 +26,6 @@ import (
 	"bright/internal/scheduler"
 	"bright/internal/setup"
 	"bright/internal/store"
-	"bright/internal/web"
 )
 
 func main() {
@@ -89,7 +88,7 @@ func run(args []string) error {
 		return runDaemonCommand(ctx, dbPath, sockPath, rest[1:])
 	}
 
-	// Local Web UI (`bright web open|url|serve`)
+	// Local Web UI & Markdown viewer (`bright web [<PATH>|open|url|serve|actions]`)
 	if len(rest) > 0 && rest[0] == "web" {
 		return runWebCommand(ctx, dbPath, sockPath, rest[1:])
 	}
@@ -473,106 +472,6 @@ func runSetupCommand(ctx context.Context, dbPath string, args []string) error {
 	}
 	fmt.Printf("  mcp:   %s\n", rep.MCPServeCommand)
 	return nil
-}
-
-func runWebCommand(ctx context.Context, dbPath, sockPath string, args []string) error {
-	sub := "open"
-	addr := ""
-	openFlag := false
-	jsonOut := false
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "open", "url", "serve":
-			sub = args[i]
-		case "--addr", "-a":
-			if i+1 < len(args) {
-				addr = args[i+1]
-				i++
-			}
-		case "--open":
-			openFlag = true
-		case "--json":
-			jsonOut = true
-		case "--help", "-h", "help":
-			fmt.Println("Usage: bright web [open|url|serve] [--addr 127.0.0.1:7420] [--open] [--json]")
-			return nil
-		}
-	}
-
-	switch sub {
-	case "open", "url":
-		dc, err := daemon.EnsureRunning(dbPath, sockPath)
-		if err != nil {
-			return fmt.Errorf("connect bright daemon: %w", err)
-		}
-		defer dc.Detach()
-		st, err := dc.Status()
-		if err != nil {
-			return err
-		}
-		if st.WebURL == "" {
-			return errors.New("daemon is running without Web UI (run `bright daemon upgrade` first, or `bright web serve --open`)")
-		}
-		if sub == "open" {
-			if err := web.OpenBrowser(st.WebURL); err != nil {
-				return fmt.Errorf("open browser for %s: %w", st.WebURL, err)
-			}
-		}
-		if jsonOut {
-			b, _ := json.MarshalIndent(map[string]any{"url": st.WebURL, "opened": sub == "open"}, "", "  ")
-			fmt.Println(string(b))
-			return nil
-		}
-		fmt.Println(st.WebURL)
-		return nil
-
-	case "serve":
-		st, err := store.Open(dbPath)
-		if err != nil {
-			return err
-		}
-		defer st.Close()
-		if err := store.SeedDefaults(ctx, st); err != nil {
-			return err
-		}
-		cat := catalog.NewDefault()
-		var m mux.Backend
-		var pipe pipeline.Runner
-		if dc, derr := daemon.Dial(sockPath); derr == nil {
-			defer dc.Detach()
-			m = dc
-			pipe = dc
-		} else {
-			localMux := mux.New(nil)
-			localMux.SetPaneIDSource(st.NewPaneID)
-			defer localMux.StopAll()
-			m = localMux
-			pipe = pipeline.NewEngine(st, localMux, nil)
-		}
-		disp := dispatch.New(st, cat, m, pipe)
-		if localMux, ok := m.(*mux.Multiplexer); ok {
-			defer disp.StartCourier(localMux).Stop()
-		}
-		srv := web.NewServer(st, cat, m, disp, addr)
-		u, err := srv.Start()
-		if err != nil {
-			return err
-		}
-		fmt.Printf("bright web serving at %s (Ctrl-C to stop)\n", u)
-		if openFlag {
-			_ = web.OpenBrowser(u)
-		}
-		sigCtx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-		defer stop()
-		go st.WatchOutside(sigCtx, 500*time.Millisecond)
-		<-sigCtx.Done()
-		shutCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		return srv.Stop(shutCtx)
-
-	default:
-		return fmt.Errorf("unknown web subcommand %q (expected: open, url, serve)", sub)
-	}
 }
 
 func printDaemonStatus(st daemon.Status, jsonOut bool) error {
