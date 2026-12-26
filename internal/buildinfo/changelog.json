@@ -1,5 +1,64 @@
 [
 {
+  "version": "v0.3.131",
+  "date": "2026-12-26",
+  "summary": "[[Trusted Folders]] for branch worktrees, and panes say when an agent asks you something",
+  "changes": [
+    {
+      "text": "When an agent shows a question of its own, its pane and [[Queues]] say so",
+      "where": "Work, Queues",
+      "open": "queues",
+      "look": "When Codex or Antigravity stops on a menu of its own, such as whether to trust a folder, the pane gets needs_input and the run says it is waiting for your answer in its pane. Before, it said the agent had stopped without an answer.",
+      "feature": "Queues"
+    },
+    {
+      "text": "Bright's worktrees are trusted from the start when the program trusts the repo (`agent.trust_worktrees`)",
+      "where": "Config, Settings",
+      "open": "config",
+      "steps": [
+        {
+          "key": "tab",
+          "does": "goes from tab to tab until Settings"
+        },
+        {
+          "key": "/",
+          "does": "searches; type: trust"
+        },
+        {
+          "key": "enter",
+          "does": "opens Trust the Worktrees of Trusted Repos to turn it on or off"
+        }
+      ],
+      "expect": "When on, Claude Code, Codex and Antigravity start in a worktree of a trusted repo without stopping to ask, and Bright takes the folder off again when it removes the worktree. When off, nothing is written and the program asks.",
+      "setting": "agent.trust_worktrees",
+      "feature": "Trusted Folders"
+    },
+    {
+      "text": "[[Trusted Folders]] lists every branch folder Bright wrote to a program's trust list",
+      "where": "Data, Trusted Folders",
+      "open": "data",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "moves in the noun list to Trusted Folders"
+        },
+        {
+          "key": "enter",
+          "does": "moves into the table of folders Bright wrote"
+        },
+        {
+          "key": "enter",
+          "does": "opens an entry to see the program, file, state and any note"
+        }
+      ],
+      "expect": "Only entries Bright added appear here, with whether each is added or taken off. Folders you trusted yourself are not listed.",
+      "setting": "agent.trust_worktrees",
+      "feature": "Trusted Folders"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.130",
   "date": "2026-12-26",
   "summary": "[[Check-ins]] ignore Mac sleep, and [[Claude]] runs branch repairs",

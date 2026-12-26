@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.131","since":"v0.3.130",
+"settings":[
+{"what":"new","now":{"id":"agent.trust_worktrees","title":"Trust the Worktrees of Trusted Repos","value":true}}
+],
+"nouns":[
+{"what":"new","now":{"id":"trusted_folder","title":"Trusted Folders"}}
+]},
 {"version":"v0.3.130","since":"v0.3.129"},
 {"version":"v0.3.129","since":"v0.3.127",
 "settings":[
