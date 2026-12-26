@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"time"
 
 	"bright/internal/dispatch"
@@ -20,14 +21,15 @@ const (
 type pullsHost struct {
 	looked, asked time.Time
 	fed           pageID // the page that got the list last
+	epoch         int64  // the state of the store then
 }
 
 // due is true when the page on has not got the list for a while, or not at all.
-func (h *pullsHost) due(on pageID, now time.Time) bool {
-	if on == h.fed && now.Sub(h.looked) < pullReadsEvery {
+func (h *pullsHost) due(on pageID, epoch int64, now time.Time) bool {
+	if on == h.fed && epoch == h.epoch && now.Sub(h.looked) < pullReadsEvery {
 		return false
 	}
-	h.looked, h.fed = now, on
+	h.looked, h.fed, h.epoch = now, on, epoch
 	return true
 }
 
@@ -66,11 +68,13 @@ func (a *App) feedPulls() {
 	if a.ui.onPage(pageNoise) {
 		on = pageNoise
 	}
-	if !a.ui.onPage(on) || a.store == nil || !a.pulls.due(on, now) {
+	if !a.ui.onPage(on) || a.store == nil || !a.pulls.due(on, a.store.Epoch(), now) {
 		return
 	}
 	reads, err := a.store.SourceReads(a.ctxBG(), domain.PullsSource, 200)
-	a.tell(on, page.ShowReads{Reads: reads, Err: err})
+	all, _ := a.store.List(a.ctxBG(), domain.Query{Kind: "pr", IncludeArchived: true})
+	archived := slices.DeleteFunc(all, func(rec domain.Record) bool { return !rec.BoolProp("archived") })
+	a.tell(on, page.ShowReads{Reads: reads, Err: err, Archived: archived})
 	if err == nil && a.settingInt(domain.PullsReadEverySetting, 5) > 0 && a.pulls.stale(reads, now) {
 		_ = a.store.AskSourceRead(a.ctxBG(), domain.PullsSource, now)
 	}
@@ -83,6 +87,9 @@ func (a *App) pullCounts() (waiting, fresh int) {
 	}
 	sizes := domain.PullSizes(a.ui.settingValue(domain.PullsSizesSetting, ""))
 	for _, rec := range a.ui.cachedPulls() {
+		if how, _ := domain.PullAway(rec, time.Now()); how != "" {
+			continue
+		}
 		switch need := domain.PullNeedOf(rec, sizes); need.Group {
 		case domain.PullNeedsYou, domain.PullReady:
 			waiting++

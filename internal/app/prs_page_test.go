@@ -40,12 +40,12 @@ func TestPullRequestsPageShowsMineAndLeadsToTheReviews(t *testing.T) {
 	seedPulls(t, h)
 	h.press("g", "h")
 	scr := h.screen()
-	for _, want := range []string{"Your pull requests", "NEEDS YOU", "checks failed", "DRAFT", "Weekly plan page", "1 review waits for you", "Read 2m ago"} {
+	for _, want := range []string{"Your pull requests", "jo-work  2", "checks failed", "Weekly plan page", "1 review waits for you", "Read 2m ago"} {
 		if !strings.Contains(scr, want) {
 			t.Fatalf("the page lacks %q:\n%s", want, scr)
 		}
 	}
-	if strings.Contains(scr, "Refunds in parts") || strings.Index(scr, "NEEDS YOU") > strings.Index(scr, "DRAFT") {
+	if strings.Contains(scr, "Refunds in parts") || strings.Index(scr, "Retry tax lookup") > strings.Index(scr, "Weekly plan page") {
 		t.Fatalf("reviews are not shown here, and what needs the owner is first:\n%s", scr)
 	}
 	if rec, ok := h.a.focusedRecord(); !ok || rec.ID != "p-fail" {
@@ -64,6 +64,39 @@ func TestPullRequestsPageShowsMineAndLeadsToTheReviews(t *testing.T) {
 	h.press("tab")
 	if scr = h.screen(); !strings.Contains(scr, "nothing written") {
 		t.Fatalf("the Reading tab lists each read:\n%s", scr)
+	}
+}
+
+// Putting away is kept in Bright, nothing vanishes, and u takes it back. Grouping is a setting.
+func TestPullRequestsAreArchivedSnoozedAndGrouped(t *testing.T) {
+	h := newUI(t)
+	seedPulls(t, h)
+	h.press("g", "h")
+	h.press("d")
+	scr := h.screen()
+	if !strings.Contains(scr, "ARCHIVED  1") || strings.Contains(scr, "#412") {
+		t.Fatalf("an archived one is folded at the bottom with a count:\n%s", scr)
+	}
+	h.press("G")
+	h.press("enter")
+	if scr = h.screen(); !strings.Contains(scr, "#412") {
+		t.Fatalf("enter on the folded line shows them:\n%s", scr)
+	}
+	h.press("u")
+	if scr = h.screen(); strings.Contains(scr, "ARCHIVED  ") || !strings.Contains(scr, "#412") {
+		t.Fatalf("u takes the archiving back:\n%s", scr)
+	}
+	h.press("g", "g")
+	h.press("z")
+	if scr = h.screen(); !strings.Contains(scr, "SNOOZED  1") || !strings.Contains(scr, "comes back in") {
+		t.Fatalf("a snoozed one is folded with the time it comes back:\n%s", scr)
+	}
+	if waiting, _ := h.a.pullCounts(); waiting != 0 {
+		t.Fatalf("a snoozed one does not count as waiting, got %d", waiting)
+	}
+	h.press("b")
+	if scr = h.screen(); !strings.Contains(scr, "acme/shop  1") || h.a.ui.settingValue(domain.PullsGroupSetting, "") != domain.PullsByRepo {
+		t.Fatalf("b groups by repo and keeps it as the setting:\n%s", scr)
 	}
 }
 

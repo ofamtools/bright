@@ -28,6 +28,14 @@ func pullSettings() map[string]map[string]any {
 			"title": "Repos for Pull Requests", "value": domain.PullsAllRepos, "valueType": "string", "category": "behavior",
 			"description": "all: every pull request that GitHub lists for you. known: only those in repos that Bright has a record of.",
 		},
+		domain.PullsGroupSetting: {
+			"title": "Group Pull Requests By", "value": domain.PullsByAccount, "valueType": "string", "category": "display",
+			"description": "account: one group for each GitHub login, one under the other. repo: one group for each repo. none: one list, with the account as a column. Key b on the page steps through them.",
+		},
+		domain.PullsSortSetting: {
+			"title": "Sort Pull Requests By", "value": "need", "valueType": "string", "category": "display",
+			"description": "The order inside a group: need (what needs you first), repo, number, title, age, size or account. A - before it turns the order round. Keys s and S on the page change it.",
+		},
 		domain.PullsSizesSetting: {
 			"title": "Pull Request Sizes", "value": "50,300,1000", "valueType": "string", "category": "display",
 			"description": "The most changed lines of a pull request of size S, M and L. Above the last it is XL.",
@@ -53,5 +61,5 @@ func pullProperties() []domain.PropertySpec {
 	out := text("account", "author", "base", "reviewAsked", "reviewTeam", "reviewers", "commenters", "reviewDecision", "myReview", "mergeable", "headCommit")
 	out = append(out, num("checksFailed", "checksPending", "checksTotal", "openComments", "added", "removed", "files")...)
 	out = append(out, domain.PropertySpec{Name: "mine", Type: domain.PropBool}, domain.PropertySpec{Name: "draft", Type: domain.PropBool})
-	return append(out, text("createdOn", "askedAt", "pushedAt", "myReviewAt", "changedAt", "seenAt")...)
+	return append(out, text("createdOn", "askedAt", "pushedAt", "myReviewAt", "changedAt", "seenAt", "snoozedUntil")...)
 }

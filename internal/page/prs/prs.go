@@ -21,47 +21,79 @@ func Spec() page.Spec {
 	key := func(name string, in page.Intent) page.Key {
 		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
 	}
-	return page.Spec{New: func() page.Page { return &Page{} }, Keys: []page.Key{
+	return page.Spec{New: func() page.Page { return &Page{} }, Keys: append([]page.Key{
 		key("enter", page.Command{Name: "open"}),
-		key("f", page.Command{Name: "account"}),
 		key("R", page.Command{Name: "read"}),
-		key("space", page.Command{Name: "seen"}),
 		key("tab", page.Command{Name: "others"}),
-	}}
+		key("b", page.Command{Name: "group"}),
+		key("s", page.Command{Name: "sort"}),
+		key("S", page.Command{Name: "reverse"}),
+	}, AwayKeys()...)}
 }
 
-// Page keeps where the owner is: the row, and the account to show.
+// AwayKeys are the keys that put pull requests away in Bright and bring them back. The page for
+// what others want has the same.
+func AwayKeys() []page.Key {
+	key := func(name string, in page.Intent) page.Key {
+		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
+	}
+	return []page.Key{
+		key("space", page.Command{Name: "mark"}),
+		key("d", page.Command{Name: "archive"}),
+		key("z", page.Command{Name: "snooze"}),
+	}
+}
+
+// Page keeps where the owner is: the row, and which of the folded groups are open.
 type Page struct {
-	at      int
-	account string
-	log     readlog.Log
+	at       int
+	open     Folds
+	archived []domain.Record
+	log      readlog.Log
 }
 
-// row is one line of the list: the head of a group, or a pull request.
+// row is one line of the list: the head of a group, a folded group, or a pull request.
 type row struct {
-	head  string
-	count int
-	rec   domain.Record
-	need  domain.PullNeed
+	head, note string
+	fold       string // the head of a group that enter opens and closes
+	count      int
+	rec        domain.Record
+	need       domain.PullNeed
+	away       string
+	until      time.Time
 }
 
 func sizes(s page.Snapshot) [3]int {
-	rec, _ := s.Record(domain.Ref{Kind: "setting", ID: domain.PullsSizesSetting})
-	return domain.PullSizes(rec.StringProp("value"))
+	return domain.PullSizes(setting(s, domain.PullsSizesSetting, ""))
 }
 
-// pulls are the owner's open pull requests, of the account that is shown.
+func setting(s page.Snapshot, id, or string) string {
+	rec, _ := s.Record(domain.Ref{Kind: "setting", ID: id})
+	return cmp.Or(strings.TrimSpace(rec.StringProp("value")), or)
+}
+
+// pulls are the owner's open pull requests, also those that the owner put away.
 func (p *Page) pulls(s page.Snapshot) (out []row) {
-	limits := sizes(s)
-	for rec := range s.Records("pr") {
+	limits, now := sizes(s), s.Now()
+	add := func(rec domain.Record) {
 		need := domain.PullNeedOf(rec, limits)
-		if need.Group == "" || !need.Mine || p.account != "" && rec.StringProp("account") != p.account {
-			continue
+		if need.Group == "" || !need.Mine {
+			return
 		}
 		if q := strings.TrimSpace(s.Search()); q != "" && !matches(q, rec) {
-			continue
+			return
 		}
-		out = append(out, row{rec: rec, need: need})
+		r := row{rec: rec, need: need}
+		r.away, r.until = domain.PullAway(rec, now)
+		out = append(out, r)
+	}
+	for rec := range s.Records("pr") {
+		if !rec.BoolProp("archived") {
+			add(rec)
+		}
+	}
+	for _, rec := range p.archived {
+		add(rec)
 	}
 	return out
 }
@@ -73,8 +105,8 @@ func reviews(s page.Snapshot) (n, fresh int) {
 	for rec := range s.Records("pr") {
 		recs = append(recs, rec)
 	}
-	for _, w := range domain.PullWants(recs, sizes(s)) {
-		if w.Group != domain.WantNeedsYou {
+	for _, w := range domain.PullWants(recs, sizes(s), s.Now()) {
+		if w.Group != domain.WantNeedsYou || w.Away != "" {
 			continue
 		}
 		n++
@@ -85,36 +117,47 @@ func reviews(s page.Snapshot) (n, fresh int) {
 	return n, fresh
 }
 
-func matches(search string, rec domain.Record) bool {
-	all := strings.ToLower(strings.Join([]string{rec.Title(), rec.StringProp("repo"), rec.StringProp("number"), rec.StringProp("author"), rec.StringProp("branch")}, "\n"))
-	for _, word := range strings.Fields(strings.ToLower(search)) {
-		if !strings.Contains(all, word) {
-			return false
-		}
-	}
-	return true
-}
-
-// rows are the lines of the list: each group with its head, what is new first, then what waits
-// longest.
+// rows are the lines of the list: the groups one under the other, each sorted as the setting
+// says, then what the owner put away, folded.
 func (p *Page) rows(s page.Snapshot) []row {
 	all := p.pulls(s)
+	grouping, sort := setting(s, domain.PullsGroupSetting, domain.PullsByAccount), setting(s, domain.PullsSortSetting, "need")
+	slices.SortStableFunc(all, func(a, b row) int { return domain.PullLess(sort, a.rec, b.rec, a.need, b.need) })
+	var names []string
+	for _, r := range all {
+		if name := domain.PullGroupOf(r.rec, grouping); r.away == "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
 	var out []row
-	for _, g := range domain.PullGroups(true) {
+	for _, name := range names {
 		var in []row
 		for _, r := range all {
-			if r.need.Group == g[0] {
+			if r.away == "" && domain.PullGroupOf(r.rec, grouping) == name {
 				in = append(in, r)
+			}
+		}
+		if name != "" {
+			out = append(out, row{head: name, count: len(in)})
+		}
+		out = append(out, in...)
+	}
+	for _, how := range []string{domain.PullSnoozed, domain.PullArchived} {
+		var in []row
+		var recs []domain.Record
+		for _, r := range all {
+			if r.away == how {
+				in, recs = append(in, r), append(recs, r.rec)
 			}
 		}
 		if len(in) == 0 {
 			continue
 		}
-		slices.SortStableFunc(in, func(a, b row) int {
-			return cmp.Or(cmp.Compare(b2i(b.need.New), b2i(a.need.New)), a.need.Waits.Compare(b.need.Waits), cmp.Compare(a.rec.ID, b.rec.ID))
-		})
-		out = append(out, row{head: g[1], count: len(in)})
-		out = append(out, in...)
+		out = append(out, row{head: strings.ToUpper(how), fold: how, count: len(in), note: FoldNote(how, recs, p.open.Has(how), s.Now())})
+		if p.open.Has(how) {
+			out = append(out, in...)
+		}
 	}
 	return out
 }
@@ -129,7 +172,7 @@ func b2i(b bool) int {
 // picks are the lines that the cursor can stand on.
 func picks(rows []row) (out []int) {
 	for i, r := range rows {
-		if r.head == "" {
+		if r.head == "" || r.fold != "" {
 			out = append(out, i)
 		}
 	}
@@ -154,7 +197,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if p.log.Loaded() {
 		f.Extra["loaded"] = "true"
 	}
-	if r, ok := p.focused(s); ok {
+	if r, ok := p.focused(s); ok && r.fold == "" {
 		f.Focused, f.HasFocused = r.rec, true
 	}
 	return f
@@ -168,6 +211,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.ShowReads:
 		p.log.Show(in)
+		p.archived = in.Archived
 	case page.Settle:
 		p.at = max(0, min(p.at, size-1))
 	case page.Select:
@@ -179,33 +223,62 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
+	set := func(id, value, say string) []page.Effect {
+		return []page.Effect{page.Patch{Ref: domain.Ref{Kind: "setting", ID: id}, Props: map[string]any{"value": value}}, page.Status{Text: say}}
+	}
+	sort := setting(s, domain.PullsSortSetting, "need")
+	col, back := strings.CutPrefix(sort, "-")
 	switch in.Name {
 	case "others":
 		return []page.Effect{page.GoTo{Page: domain.NoisePage}}
 	case "read":
 		return []page.Effect{page.Run{Action: ReadNow}}
-	case "account":
-		names := readlog.Accounts(p.log.Reads(), s)
-		if len(names) < 2 {
-			return []page.Effect{page.Status{Text: "There is one account only"}}
-		}
-		p.account = append([]string{""}, names...)[(slices.Index(names, p.account)+2)%(len(names)+1)]
+	case "group":
+		all := domain.PullGroupings()
+		next := all[(slices.Index(all, setting(s, domain.PullsGroupSetting, domain.PullsByAccount))+1)%len(all)]
 		p.at = 0
-		return []page.Effect{page.Status{Text: "Showing " + cmp.Or(p.account, "all accounts")}}
-	case "open", "seen":
-		r, ok := p.focused(s)
-		if !ok {
-			return nil
+		return set(domain.PullsGroupSetting, next, map[string]string{domain.PullsByNone: "One list, without groups"}[next]+map[bool]string{true: "Grouped by " + next}[next != domain.PullsByNone])
+	case "sort":
+		all := domain.PullSorts()
+		next := all[(slices.Index(all, col)+1)%len(all)]
+		return set(domain.PullsSortSetting, next, "Sorted by "+next)
+	case "reverse":
+		if back {
+			return set(domain.PullsSortSetting, col, "Sorted by "+col)
 		}
-		seen := s.Now().UTC().Format(time.RFC3339)
-		if in.Name == "seen" && !r.need.New {
-			seen = "" // back to new
-		}
-		out := []page.Effect{page.Patch{Ref: r.rec.Ref(), Props: map[string]any{"seenAt": seen}}}
+		return set(domain.PullsSortSetting, "-"+col, "Sorted by "+col+", turned round")
+	}
+	r, ok := p.focused(s)
+	if !ok {
+		return nil
+	}
+	if r.fold != "" {
 		if in.Name == "open" {
-			out = append(out, page.Open{Ref: r.rec.Ref()})
+			p.open.Toggle(r.fold)
 		}
-		return out
+		return nil
+	}
+	var marked []domain.Record
+	for _, o := range p.rows(s) {
+		if o.head == "" && o.rec.BoolProp("marked") {
+			marked = append(marked, o.rec)
+		}
+	}
+	switch in.Name {
+	case "open":
+		return []page.Effect{page.Patch{Ref: r.rec.Ref(), Props: map[string]any{"seenAt": s.Now().UTC().Format(time.RFC3339)}}, page.Open{Ref: r.rec.Ref()}}
+	case "mark", "archive", "snooze":
+		return AwayEffects(in, r.rec, marked, s.Now())
 	}
 	return nil
+}
+
+func matches(search string, rec domain.Record) bool {
+	all := strings.ToLower(strings.Join([]string{rec.Title(), rec.StringProp("repo"), rec.StringProp("number"), rec.StringProp("author"), rec.StringProp("branch")}, "\n"))
+	for _, word := range strings.Fields(strings.ToLower(search)) {
+		if !strings.Contains(all, word) {
+			return false
+		}
+	}
+	return true
 }

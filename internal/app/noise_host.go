@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"strings"
+	"time"
 
 	"bright/internal/dispatch"
 	"bright/internal/domain"
@@ -35,8 +36,8 @@ func (a *App) wantCounts() (waiting, fresh int) {
 	if !a.noiseInNavigation() {
 		return 0, 0
 	}
-	for _, w := range domain.PullWants(a.ui.cachedPulls(), domain.PullSizes(a.ui.settingValue(domain.PullsSizesSetting, ""))) {
-		if w.Group == domain.WantNeedsYou {
+	for _, w := range domain.PullWants(a.ui.cachedPulls(), domain.PullSizes(a.ui.settingValue(domain.PullsSizesSetting, "")), time.Now()) {
+		if w.Group == domain.WantNeedsYou && w.Away == "" {
 			waiting++
 			if w.New {
 				fresh++

@@ -190,7 +190,7 @@ func containsFold(list []string, s string) bool {
 
 // openKeys are the pull requests of an account that the records call open.
 func (w *Watcher) openKeys(ctx context.Context, account string) []string {
-	recs, _ := w.store.List(ctx, domain.Query{Kind: "pr"})
+	recs, _ := w.store.List(ctx, domain.Query{Kind: "pr", IncludeArchived: true})
 	var out []string
 	for _, rec := range recs {
 		st := rec.StringProp("status")

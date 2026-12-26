@@ -36,6 +36,10 @@ type Want struct {
 	Size         string
 	Account      string
 	Opens        Ref
+	Away         string    // archived or snoozed by the owner, in Bright only
+	Until        time.Time // when a snoozed one comes back
+	News         bool      // something happened after it was archived
+	Marked       bool
 }
 
 // WantGroups are the groups with their titles, in the order in which they are shown.
@@ -43,8 +47,9 @@ func WantGroups() [][2]string {
 	return [][2]string{{WantNeedsYou, "NEEDS YOU"}, {WantKnowing, "WORTH KNOWING"}, {WantFiltered, "FILTERED OUT"}}
 }
 
-// PullWants are the pull requests that wait for a review of the owner.
-func PullWants(pulls []Record, sizes [3]int) []Want {
+// PullWants are the pull requests that wait for a review of the owner. Those that the owner put
+// away are among them, and say so.
+func PullWants(pulls []Record, sizes [3]int, now time.Time) []Want {
 	var out []Want
 	for _, rec := range pulls {
 		need := PullNeedOf(rec, sizes)
@@ -55,8 +60,9 @@ func PullWants(pulls []Record, sizes [3]int) []Want {
 			Source: PullsSource, Kind: "review", Who: OthersText(rec.StringProp("author")), What: OthersText(rec.Title()),
 			Where: OthersText(rec.StringProp("repo")) + " #" + rec.StringProp("number"), Wants: need.Why, Tone: need.Tone, Mark: need.Mark,
 			Since: need.Waits, New: need.New, Answer: true, Group: WantNeedsYou, Size: need.SizeTag + " " + need.Size,
-			Account: rec.StringProp("account"), Opens: rec.Ref(),
+			Account: rec.StringProp("account"), Opens: rec.Ref(), News: PullNewsAway(rec), Marked: rec.BoolProp("marked"),
 		}
+		w.Away, w.Until = PullAway(rec, now)
 		switch need.Group {
 		case PullAskedOfYou:
 			w.Reason = "asked of you by name"

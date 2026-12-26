@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -49,7 +50,17 @@ func TestWhatOthersWantHasAGroupAndAReason(t *testing.T) {
 		pullRec("mine", map[string]any{"mine": true}),
 		pullRec("team", map[string]any{"reviewAsked": "team", "reviewTeam": "web", "askedAt": "2026-02-20T08:00:00Z"}),
 		pullRec("asked", map[string]any{"reviewAsked": "you", "author": "tomas", "askedAt": "2026-02-25T08:00:00Z"}),
-	}, PullSizes(""))
+		pullRec("later", map[string]any{"reviewAsked": "you", "snoozedUntil": "2026-03-02T08:00:00Z"}),
+		pullRec("old", map[string]any{"reviewAsked": "you", "archived": true, "archivedAt": "2026-02-01T08:00:00Z"}),
+	}, PullSizes(""), time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC))
+	away := map[string]Want{}
+	wants = slices.DeleteFunc(wants, func(w Want) bool {
+		away[w.Away] = w
+		return w.Away != ""
+	})
+	if away[PullSnoozed].Opens.ID != "later" || away[PullArchived].Opens.ID != "old" || !away[PullArchived].News {
+		t.Fatalf("what the owner put away says so, and says when something happened since: %+v", away)
+	}
 	if len(wants) != 2 {
 		t.Fatalf("the owner's own pull request is no want of others: %+v", wants)
 	}

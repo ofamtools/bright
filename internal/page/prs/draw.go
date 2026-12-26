@@ -35,7 +35,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		for y := body.Y; y < body.Y+body.H; y++ {
 			c.Screen.DrawText(list.X+list.W+1, y, 1, "│", pal.Border, pal.Bg, 0)
 		}
-		if r, ok := p.focused(s); ok {
+		if r, ok := p.focused(s); ok && r.fold == "" {
 			p.drawDetail(c, s, render.Rect{X: list.X + list.W + 3, Y: body.Y, W: detailWidth, H: body.H}, r, st)
 		}
 	}
@@ -45,18 +45,17 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 // drawHead names the page, counts it, and leads over to the reviews that others ask for.
 func (p *Page) drawHead(c page.Canvas, s page.Snapshot) {
 	pal, a := c.Palette, c.Area
-	rows := p.pulls(s)
-	fresh := 0
-	for _, r := range rows {
-		fresh += b2i(r.need.New)
+	open, fresh := 0, 0
+	for _, r := range p.pulls(s) {
+		if r.away == "" {
+			open++
+			fresh += b2i(r.need.New)
+		}
 	}
 	w := &readlog.Pen{Screen: c.Screen, X: a.X + 2, Y: a.Y, End: a.X + a.W - 1, Bg: pal.Bg}
-	w.Text("Your pull requests  ", pal.Text, true).Text(strconv.Itoa(len(rows))+" open", pal.TextDim, false)
+	w.Text("Your pull requests  ", pal.Text, true).Text(strconv.Itoa(open)+" open", pal.TextDim, false)
 	if fresh > 0 {
 		w.Text("  ● "+strconv.Itoa(fresh)+" new", pal.Orange, true)
-	}
-	if p.account != "" {
-		w.Text("  only "+p.account, pal.Violet, false)
 	}
 	if n, news := reviews(s); n > 0 {
 		w.Text("   ·   ", pal.Muted, false).Text(map[bool]string{true: "1 review waits for you", false: strconv.Itoa(n) + " reviews wait for you"}[n == 1], pal.Cyan, false)
@@ -65,8 +64,14 @@ func (p *Page) drawHead(c page.Canvas, s page.Snapshot) {
 		}
 		w.Text(" on "+noiseTitle(s)+" (tab)", pal.Muted, false)
 	}
-	if hint := "f account · R read now"; w.End-w.X > len(hint)+4 {
-		w.Text("   "+hint, pal.Muted, false)
+	for _, hint := range []string{
+		"b by " + setting(s, domain.PullsGroupSetting, domain.PullsByAccount) + " · s S sort " + setting(s, domain.PullsSortSetting, "need") + " · d archive · z snooze · space mark · R read",
+		"b group · s sort · d archive · z snooze",
+	} {
+		if w.End-w.X > len([]rune(hint))+4 {
+			w.Text("   "+hint, pal.Muted, false)
+			break
+		}
 	}
 }
 
@@ -83,7 +88,7 @@ func noiseTitle(s page.Snapshot) string {
 type columns struct{ repo, num, title, why, detail, account, age, size int }
 
 func columnsFor(w int, review, oneAccount bool) columns {
-	c := columns{repo: 14, num: 6, why: 18, age: 5}
+	c := columns{repo: 14, num: 6, why: 18, age: 6}
 	if w >= 76 {
 		c.size = 13
 	}
@@ -106,7 +111,7 @@ func columnsFor(w int, review, oneAccount bool) columns {
 func (p *Page) drawList(c page.Canvas, s page.Snapshot, r render.Rect, rows []row, st readlog.State) {
 	pal := c.Palette
 	const review = false
-	cols := columnsFor(r.W, review, p.account != "" || len(readlog.Accounts(p.log.Reads(), s)) < 2)
+	cols := columnsFor(r.W, review, setting(s, domain.PullsGroupSetting, domain.PullsByAccount) == domain.PullsByAccount || len(readlog.Accounts(p.log.Reads(), s)) < 2)
 	head := &readlog.Pen{Screen: c.Screen, X: r.X + 5, Y: r.Y, End: r.X + r.W, Bg: pal.Bg}
 	dim := pal.Muted
 	head.Cell("REPO", cols.repo, dim, false).Cell("PR", cols.num, dim, false).Cell("TITLE", cols.title, dim, false)
@@ -133,7 +138,10 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, r render.Rect, rows []ro
 		return
 	}
 	at := picks(rows)
-	cursor := at[min(p.at, len(at)-1)]
+	cursor := -1
+	if len(at) > 0 {
+		cursor = at[min(p.at, len(at)-1)]
+	}
 	room := r.H - 1
 	top := 0
 	if cursor >= room {
@@ -142,24 +150,32 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, r render.Rect, rows []ro
 	now := s.Now()
 	for i := top; i < len(rows) && i-top < room; i++ {
 		row, y := rows[i], r.Y+1+i-top
-		if row.head != "" {
-			tone := map[string]vt.Color{"NEEDS YOU": pal.Orange, "READY": pal.Emerald, "ASKED OF YOU": pal.Orange, "NEW COMMITS SINCE YOUR REVIEW": pal.Gold, "DRAFT": pal.TextDim}[row.head]
-			if tone == 0 {
-				tone = pal.Cyan
-			}
-			(&readlog.Pen{Screen: c.Screen, X: r.X + 2, Y: y, End: r.X + r.W, Bg: pal.Bg}).Text(row.head, tone, true).Text("  "+strconv.Itoa(row.count), pal.Muted, false)
-			continue
-		}
 		bg, focus := pal.Bg, i == cursor
 		if focus {
 			bg = pal.FocusBg
 			c.Screen.FillRect(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, ' ', pal.Text, bg, 0)
 			c.Screen.DrawText(r.X, y, 1, "▌", pal.Focus, bg, 0)
 		}
+		if row.head != "" {
+			tone, sign := pal.Violet, ""
+			if row.fold != "" {
+				tone, sign = pal.TextDim, map[bool]string{true: "▾ ", false: "▸ "}[p.open.Has(row.fold)]
+			}
+			(&readlog.Pen{Screen: c.Screen, X: r.X + 2, Y: y, End: r.X + r.W, Bg: bg}).Text(sign+row.head, tone, true).Text("  "+strconv.Itoa(row.count), pal.Muted, false).Text("   "+row.note, pal.Muted, false)
+			continue
+		}
 		c.Screen.DrawStarGutter(r.X+1, y, s.Starred(row.rec), bg, pal)
 		w := &readlog.Pen{Screen: c.Screen, X: r.X + 3, Y: y, End: r.X + r.W, Bg: bg}
 		tone := pal.SemanticColor(row.need.Tone)
-		w.Cell(row.need.Mark, 2, tone, true)
+		switch {
+		case row.rec.BoolProp("marked"):
+			w.Cell("☑", 2, pal.Focus, true)
+		case row.away != "":
+			tone = pal.TextDim
+			w.Cell(map[bool]string{true: "●", false: " "}[domain.PullNewsAway(row.rec)], 2, pal.Orange, true)
+		default:
+			w.Cell(row.need.Mark, 2, tone, true)
+		}
 		rec := row.rec
 		w.Cell(shortRepo(rec.StringProp("repo")), cols.repo, pal.Text, focus)
 		w.Cell("#"+rec.StringProp("number"), cols.num, pal.Cyan, false)
@@ -171,7 +187,11 @@ func (p *Page) drawList(c page.Canvas, s page.Snapshot, r render.Rect, rows []ro
 		if cols.account > 0 {
 			w.Cell(rec.StringProp("account"), cols.account, pal.Violet, false)
 		}
-		w.Cell(domain.Ago(row.need.Waits, now), cols.age, pal.TextDim, false)
+		if row.away == domain.PullSnoozed {
+			w.Cell("z "+row.until.Local().Format("Mon"), cols.age, pal.TextDim, false)
+		} else {
+			w.Cell(domain.Ago(row.need.Waits, now), cols.age, pal.TextDim, false)
+		}
 		if cols.size > 0 {
 			size := row.need.Size
 			if review {
@@ -249,6 +269,6 @@ func (p *Page) drawDetail(c page.Canvas, s page.Snapshot, r render.Rect, row row
 	y++
 	if y+2 < r.Y+r.H {
 		line().Text("enter open · o browser · D diff", pal.Muted, false)
-		line().Text("space seen or new · a approve (asks)", pal.Muted, false)
+		line().Text("d archive · z snooze · u undo", pal.Muted, false)
 	}
 }
