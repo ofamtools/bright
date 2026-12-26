@@ -37,6 +37,9 @@ func (c *filterChoice) current(setting filterMode) filterMode {
 	return setting
 }
 
+func (c *filterChoice) keep() keptMode    { return keptMode{string(c.mode), string(c.setting)} }
+func (c *filterChoice) resume(k keptMode) { c.choose(filterMode(k.Mode), filterMode(k.Setting)) }
+
 // listSearch is what the lists of the shared search were loaded with.
 type listSearch struct{ text, mode string }
 

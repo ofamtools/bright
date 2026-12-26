@@ -80,6 +80,9 @@ type App struct {
 	helpers     *helpersHost
 	branches    *branchesHost
 	run         *actionRun
+	resume      resumeHost
+	brand       brandBadge
+	updates     *updateWatch
 	calls       *windowCalls
 	localWebSrv *web.Server
 	demo        bool
@@ -99,7 +102,8 @@ type Options struct {
 	Dispatcher *dispatch.Dispatcher
 	Prototypes func() []proto.Set // nil shows gallery.All
 	Demo       bool
-	Notice     string // a problem from before the start, such as an upgrade that did not happen
+	Resume     *Resume // where the owner was before an update, or nil
+	Notice     string  // a problem from before the start, such as an upgrade that did not happen
 }
 
 // New creates a strictly encapsulated TUI App wired to the unified Store, Catalog,
@@ -132,6 +136,7 @@ func New(opts Options) *App {
 		reply:       reply.New(),
 		reads:       newPageReads(opts.Store),
 		about:       newAboutState(),
+		updates:     newUpdateWatch(),
 		mouse:       newMouseState(),
 		terms:       newTermViewportState(),
 		replay:      newReplayHost(),
@@ -200,6 +205,7 @@ func New(opts Options) *App {
 		a.markDirty()
 	})
 	a.loadComposerDraft()
+	a.resume.hold(opts.Resume)
 	a.prototypes.openOnLead()
 	return a
 }
@@ -316,6 +322,7 @@ func (a *App) Run(ctx context.Context) error {
 	if w, h, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
 		a.screen.Resize(w, h)
 	}
+	a.comeBack(time.Now())
 
 	if a.demo {
 		a.spawnDemoPanes()
@@ -376,7 +383,7 @@ func (a *App) Run(ctx context.Context) error {
 				a.handleKey(k)
 				if a.quit.Load() {
 					if exePath, ok := a.ReloadExecPath(); ok {
-						return &ErrReloadExec{ExePath: exePath}
+						return a.reloadExec(exePath)
 					}
 					return nil
 				}
@@ -389,7 +396,7 @@ func (a *App) Run(ctx context.Context) error {
 				a.handleRemoteKey(k)
 				if a.quit.Load() {
 					if exePath, ok := a.ReloadExecPath(); ok {
-						return &ErrReloadExec{ExePath: exePath}
+						return a.reloadExec(exePath)
 					}
 					return nil
 				}
@@ -404,14 +411,16 @@ func (a *App) Run(ctx context.Context) error {
 			a.readHelpers(now)
 			a.readDirty(now)
 			a.readFollowed(now)
+			a.watchUpdates(now)
 			if a.tickPageOrder(now) || a.systemDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}
+			a.tickBrand(os.Stdout, now)
 		}
 	}
 	if exePath, ok := a.ReloadExecPath(); ok {
-		return &ErrReloadExec{ExePath: exePath}
+		return a.reloadExec(exePath)
 	}
 	return nil
 }
