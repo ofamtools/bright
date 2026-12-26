@@ -55,6 +55,7 @@ func previewKeys() []page.Key {
 	add(page.Command{Name: "ask"}, "X")
 	add(page.Command{Name: "open"}, "enter")
 	add(page.Command{Name: "its_view"}, "E")
+	add(page.Command{Name: "replies"}, domain.RepliesKey)
 	return keys
 }
 
@@ -209,6 +210,10 @@ func (v *Preview) command(in page.Command, rec domain.Record, s page.Snapshot) [
 		return []page.Effect{page.Bound{Action: "record.delete"}}
 	case "its_view":
 		return []page.Effect{page.Bound{Action: "view.open"}}
+	case "replies":
+		if talk := talkOf(rec, s); len(talk) > 0 {
+			return run("turn.toggle_replies", talk[len(talk)-1])
+		}
 	case "visit":
 		if rec.Kind == "service" {
 			return run("service.open", rec)

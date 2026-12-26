@@ -31,9 +31,7 @@ var (
 // code, tables or marks. An answer in several parts shows the last one, its outcome.
 func AnswerPreview(md string) string {
 	const maxLines, maxBytes = 12, 1200
-	if at := strings.LastIndex(md, answerGoesOn); at >= 0 {
-		md = md[at+len(answerGoesOn):]
-	}
+	md = LastReply(md)
 	var kept, blocks []string // blocks: code and tables, used when there is nothing else
 	size, fence := 0, ""
 	for raw := range strings.Lines(md) {

@@ -66,6 +66,7 @@ func Spec() page.Spec {
 		key("R", "side==topics", page.Command{Name: "rename"}),
 		key("m", "side==topics", page.Command{Name: "merge"}),
 		key(">", "side==topics", page.Command{Name: "below"}),
+		key(domain.RepliesKey, "side==content && stop==talk", page.Command{Name: "replies"}),
 	}
 	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Command{Name: "move", N: step}})
@@ -312,6 +313,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.move(in.N)
 	case "scroll":
 		p.read.ScrollBy(in.N * max(scrollStep, p.layout().talkRows/2))
+	case "replies":
+		if ex, ok := p.read.Current(p.shown()); ok {
+			return []page.Effect{page.Run{Action: "turn.toggle_replies", Args: map[string]any{"id": ex.Turn().ID}}}
+		}
 	case "mine":
 		p.mine = !p.mine
 		text := "Showing every text again"

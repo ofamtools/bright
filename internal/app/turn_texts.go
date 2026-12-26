@@ -28,6 +28,8 @@ type turnTexts struct {
 	busy    bool
 	arrived bool
 	redraw  func()
+	all     bool            // the setting: all replies of a turn joined, as before
+	opened  map[string]bool // turns whose earlier replies are open
 }
 
 // turnCopy is what was read for a turn, as the turn was then.
@@ -94,12 +96,50 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 			out[i] = out[i].Clone()
 			out[i].Props["response"] = text
 		}
+		if answered := t.answered(out[i]); len(answered.Props) != 0 && !t.all {
+			if &out[0] == &turns[0] {
+				out = slices.Clone(turns)
+			}
+			out[i] = answered
+		}
 	}
 	if len(missing) > 0 && !t.busy && t.store != nil {
 		t.busy = true
 		go t.read(missing)
 	}
 	return out
+}
+
+// answered is the copy of a turn with several replies: its response is the last one, or all
+// of them when the owner opened them. For a turn with one reply it is empty.
+func (t *turnTexts) answered(turn domain.Record) domain.Record {
+	if !domain.SeveralReplies(turn.StringProp("response")) {
+		return domain.Record{}
+	}
+	if t.opened[turn.ID] {
+		return domain.WithEarlierReplies(turn)
+	}
+	return domain.WithLastReply(turn)
+}
+
+// joinAll follows the setting that shows all replies joined.
+func (t *turnTexts) joinAll(on bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.all = on
+}
+
+// toggleReplies opens or closes the earlier replies of a turn, and reports whether they are
+// open now.
+func (t *turnTexts) toggleReplies(id string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.opened == nil {
+		t.opened = map[string]bool{}
+	}
+	t.opened[id] = !t.opened[id]
+	t.arrived = true // the pages take new copies
+	return t.opened[id]
 }
 
 // plainAnswer is a screen answer as it was cleaned.

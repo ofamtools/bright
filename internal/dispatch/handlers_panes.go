@@ -429,6 +429,18 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		AutoTagAndSummarizeOutgoing(ctx, d.store, replyRec.ID, orig.StringProp("taskId"), paneID)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s -> %s", id, replyRec.ID), Data: replyRec}, true, nil
 
+	case "turn.answer":
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "turn", ID: strArg(args, "id")})
+		if err != nil {
+			return Result{}, true, err
+		}
+		replies := domain.Replies(turntext.Whole(ctx, d.store, rec).StringProp("response"))
+		data := map[string]any{"id": rec.ID, "answer": "", "earlierReplies": []string{}, domain.ReplyTimesProp: domain.RecordStringSlice(rec.Props[domain.ReplyTimesProp])}
+		if n := len(replies); n > 0 {
+			data["answer"], data["earlierReplies"] = replies[n-1], replies[:n-1]
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Answer of %s", rec.ID), Data: data}, true, nil
+
 	case "turn.toggle_read":
 		id := strArg(args, "id")
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "turn", ID: id})
@@ -461,7 +473,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if err != nil {
 			return Result{}, true, err
 		}
-		summary := domain.BuildTurnSummary(turntext.Whole(ctx, d.store, rec))
+		summary := domain.BuildTurnSummary(turntext.Read(ctx, d.store, rec))
 		if summary == "" {
 			return Result{ActionID: actionID, Message: nothingToSummarize, Data: rec}, true, nil
 		}

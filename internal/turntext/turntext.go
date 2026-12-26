@@ -49,6 +49,29 @@ func Whole(ctx context.Context, st *store.Store, turn domain.Record) domain.Reco
 	return All(ctx, st, []domain.Record{turn})[0]
 }
 
+// Read is Whole for a reader that wants the answer of a turn, such as a summary: of several
+// replies the response is the last one, unless the setting shows all of them.
+func Read(ctx context.Context, st *store.Store, turn domain.Record) domain.Record {
+	return ReadAll(ctx, st, []domain.Record{turn})[0]
+}
+
+// ReadAll is Read for many turns.
+func ReadAll(ctx context.Context, st *store.Store, turns []domain.Record) []domain.Record {
+	out := All(ctx, st, turns)
+	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.AllRepliesSetting}); err == nil && rec.BoolProp("value") {
+		return out
+	}
+	for i, turn := range out {
+		if domain.SeveralReplies(turn.StringProp("response")) {
+			if &out[0] == &turns[0] {
+				out = append([]domain.Record(nil), out...)
+			}
+			out[i] = domain.WithLastReply(turn)
+		}
+	}
+	return out
+}
+
 // All is Whole for many turns, and reads each file once.
 func All(ctx context.Context, st *store.Store, turns []domain.Record) []domain.Record {
 	out := turns

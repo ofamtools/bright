@@ -186,9 +186,10 @@ type Option struct {
 var alwaysSays = map[string]string{
 	"label": "its name in lists", "icon": "the icon of its noun", "color": "the colour of its noun",
 	"linked": "how many records are linked to it", "nearby": "how many records are two links away",
-	"answer": "the last part of its response: of an answer in several parts, the outcome",
-	"tail":   "the last lines on the screen of its pane, where the place offers them (cards of turns do)",
-	"note":   "of a turn whose text could not be read from the agent's file: why, and what is shown in its place",
+	"answer":  "the last part of its response: of an answer in several parts, the outcome",
+	"tail":    "the last lines on the screen of its pane, where the place offers them (cards of turns do)",
+	"note":    "of a turn whose text could not be read from the agent's file: why, and what is shown in its place",
+	"earlier": "of a turn with several replies: how many came before the answer, and the key that opens them",
 }
 
 // Options lists what one slot could show: the properties of its record, those behind a

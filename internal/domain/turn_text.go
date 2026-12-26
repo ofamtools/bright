@@ -29,10 +29,14 @@ const (
 // never stored.
 const TextNoteProp = "textNote"
 
-// AnswerWithNote is the answer for a place that shows all of it: the answer first, then the
-// note as a last paragraph. Without an answer it is the note alone.
+// AnswerWithNote is the answer for a place that shows all of it: the line that says how many
+// replies came before it, the answer, then the note as a last paragraph. Without an answer
+// it is the note alone.
 func AnswerWithNote(turn Record) string {
 	answer, note := turn.StringProp("response"), turn.StringProp(TextNoteProp)
+	if earlier := turn.StringProp(EarlierRepliesProp); earlier != "" {
+		answer = earlier + "\n\n" + answer
+	}
 	if note == "" {
 		return answer
 	}

@@ -115,3 +115,23 @@ func TestTopicPagesMarkPartsInTheTextOfTheFile(t *testing.T) {
 	}
 	t.Errorf("By pane:\n%s", u.screen())
 }
+
+// Pages get the last reply as the answer. The owner opens the earlier ones, and the setting
+// shows all of them joined, as before.
+func TestPagesGetTheLastReplyAsTheAnswer(t *testing.T) {
+	texts := newTurnTexts(nil, 100, func() {})
+	response := domain.JoinAnswers("I start the build.", "Done: 3 files changed.")
+	turn := domain.Record{ID: "a", Kind: "turn", Props: map[string]any{"status": "done", "captureSource": "hook", "response": response}}
+	shown := func() domain.Record { return texts.shown([]domain.Record{turn})[0] }
+	if got := shown(); got.StringProp("response") != "Done: 3 files changed." || !strings.Contains(got.StringProp(domain.EarlierRepliesProp), "1 earlier reply") {
+		t.Errorf("closed: %v", got.Props)
+	}
+	if !texts.toggleReplies("a") || !strings.Contains(shown().StringProp("response"), "*Reply 1 of 2*\n\nI start the build.") {
+		t.Errorf("opened: %q", shown().StringProp("response"))
+	}
+	texts.toggleReplies("a")
+	texts.joinAll(true)
+	if got := shown(); got.StringProp("response") != response || got.StringProp(domain.EarlierRepliesProp) != "" {
+		t.Errorf("the old way: %v", got.Props)
+	}
+}

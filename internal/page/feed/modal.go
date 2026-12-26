@@ -58,6 +58,7 @@ func cardKeys() []page.Key {
 	add("", page.Command{Name: "enter"}, "enter")
 	add("", page.Command{Name: "attach"}, "i", "a")
 	add("", page.Command{Name: "its_view"}, "E")
+	add("", page.Command{Name: "replies"}, domain.RepliesKey)
 	return keys
 }
 
@@ -267,6 +268,10 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 		return []page.Effect{page.Status{Text: "Expanded card view -> " + modalViewLabel(next)}}
 	case "its_view":
 		return []page.Effect{page.Bound{Action: "view.open"}}
+	case "replies":
+		if rec.Kind == "turn" {
+			return []page.Effect{page.Run{Action: "turn.toggle_replies", Args: map[string]any{"id": rec.ID}}}
+		}
 	case "zoom_status":
 		m.zoom = !m.zoom
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded card zoom=%v", m.zoom)}}

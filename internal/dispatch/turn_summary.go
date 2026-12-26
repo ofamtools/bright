@@ -81,7 +81,7 @@ func (t *turnSummarizer) round(ctx context.Context, now time.Time) (bool, error)
 		}
 	}
 	for _, turn := range waiting {
-		sd := turnScope(ctx, t.store, turntext.Whole(ctx, t.store, turn))
+		sd := turnScope(ctx, t.store, turntext.Read(ctx, t.store, turn))
 		if sd.empty || IsSummaryIgnored(ctx, t.store, "turn", turn.ID) {
 			if err := t.store.SaveSummaryCall(ctx, turn.ID, store.SummaryNoText, 0, "", now); err != nil {
 				return false, err
@@ -237,7 +237,7 @@ func wholeTurns(ctx context.Context, st *store.Store, turns []domain.Record) []d
 			finished, at = append(finished, turn), append(at, i)
 		}
 	}
-	for n, turn := range turntext.All(ctx, st, finished) {
+	for n, turn := range turntext.ReadAll(ctx, st, finished) {
 		out[at[n]] = turn
 	}
 	return out

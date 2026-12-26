@@ -380,6 +380,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		a.tell(pageFeed, feed.CycleCardView(rec))
 		return dispatch.Result{Message: "Card view -> " + a.feedFacts().Extra["lastLabel"]}, true, nil
+	case "turn.toggle_replies", "summary.toggle_replies":
+		return a.toggleReplies(a.actionRecord(actionID, args))
 	case "turn.toggle_expand", "pane.toggle_expand":
 		a.toggleFeedExpand(a.actionRecord(actionID, args))
 		return dispatch.Result{Message: "Toggled expanded card modal"}, true, nil

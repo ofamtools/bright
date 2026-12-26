@@ -72,6 +72,9 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 		head += "  ·  no answer recorded"
 	}
 	out = append(out, Line{text: head, fg: pal.Emerald, attr: vt.AttrBold})
+	if earlier := ex.Turn().StringProp(domain.EarlierRepliesProp); earlier != "" {
+		out = append(out, Line{text: earlier, fg: pal.Muted})
+	}
 	if answer != "" {
 		out = append(out, answered(answer, about, parts, w, pal)...)
 	}
