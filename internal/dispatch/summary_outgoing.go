@@ -160,12 +160,7 @@ func mergeTagsIntoRecord(ctx context.Context, st *store.Store, ref domain.Ref, t
 }
 
 func isActiveLaneStatus(status string) bool {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "done", "merged", "cancelled":
-		return false
-	default:
-		return true
-	}
+	return domain.ParseLaneState(status).Active()
 }
 
 // FindActiveLanesForTurn lists the lanes of a turn: its own, and those of its task and its
