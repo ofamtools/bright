@@ -263,7 +263,7 @@ func (p *Page) entryCommand(name string, rec domain.Record, s page.Snapshot) []p
 	mark := func(state string) []page.Effect {
 		if windowOf(s).newer(rec.StringProp("version")) {
 			if _, stored := s.Record(rec.Ref()); !stored {
-				return []page.Effect{page.Status{Text: rec.StringProp("version") + " is not in this window yet: update first, then mark it", IsErr: true}}
+				return []page.Effect{page.Status{Text: rec.StringProp("version") + " is not in the app you're running yet: update first, then mark it", IsErr: true}}
 			}
 		}
 		return []page.Effect{page.Run{Action: "change.mark", Args: map[string]any{"id": rec.ID, "state": state}}}

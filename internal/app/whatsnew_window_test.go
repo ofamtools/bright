@@ -37,8 +37,8 @@ func TestWhatsNewSaysWhichReleasesThisWindowLacks(t *testing.T) {
 	if at < 0 || strings.Index(screen, "Change of v9.0.3") > at || strings.Index(screen, "Change of v9.0.2") < at || strings.Count(screen, "after update") != 2 {
 		t.Fatalf("the line stands between v9.0.3 and v9.0.2:\n%s", screen)
 	}
-	if !strings.Contains(screen[at:], "v9.0.2  "+" "+here) || !strings.Contains(screen, "this window: v9.0.2 · 2 newer") {
-		t.Fatalf("the heading and the top line name the version of this window:\n%s", screen)
+	if !strings.Contains(screen[at:], "v9.0.2  "+" "+here) || !strings.Contains(screen, "you're running v9.0.2 · 2 newer") {
+		t.Fatalf("the heading and the top line name the version that runs:\n%s", screen)
 	}
 
 	state := func(id string) string {
@@ -48,10 +48,10 @@ func TestWhatsNewSaysWhichReleasesThisWindowLacks(t *testing.T) {
 	u.press("g", "g", "enter", "j", "j") // opens the newest entry and reads on
 	u.a.refreshCacheIfNeeded()
 	if state("v9.0.4-1") != domain.ChangeNew || state("v9.0.3-1") != domain.ChangeNew || state("v9.0.2-1") != domain.ChangeSeen {
-		t.Fatalf("only what this window has becomes seen: %s, %s, %s", state("v9.0.4-1"), state("v9.0.3-1"), state("v9.0.2-1"))
+		t.Fatalf("only what the running app has becomes seen: %s, %s, %s", state("v9.0.4-1"), state("v9.0.3-1"), state("v9.0.2-1"))
 	}
 	u.press("g", "g", "t")
-	if !u.a.ui.onPage(pageWhatsNew) || !strings.Contains(u.screen(), "Update this window now") {
+	if !u.a.ui.onPage(pageWhatsNew) || !strings.Contains(u.screen(), "Update Bright now") || !strings.Contains(u.screen(), "Panes keep running.") {
 		t.Fatalf("t on a newer entry offers the update instead of going there:\n%s", u.screen())
 	}
 	u.press("esc", "esc", "esc")
@@ -62,7 +62,7 @@ func TestWhatsNewSaysWhichReleasesThisWindowLacks(t *testing.T) {
 	if screen := list("v9.0.4"); strings.Contains(screen, "You are on") || !strings.Contains(screen, here) {
 		t.Fatalf("the newest release has the badge and no line:\n%s", screen)
 	}
-	if screen := list("dev"); strings.Contains(screen, "You are on") || strings.Contains(screen, here) || strings.Contains(screen, "this window") {
+	if screen := list("dev"); strings.Contains(screen, "You are on") || strings.Contains(screen, here) || strings.Contains(screen, "you're running") {
 		t.Fatalf("a development build has no place in the list:\n%s", screen)
 	}
 	u.set("setting", domain.WhatsNewHereSetting, "value", false)
