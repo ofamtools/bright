@@ -65,6 +65,8 @@ type App struct {
 	queue       *paneQueue
 	boards      *backgroundRead[page.ShowBoards]
 	checkouts   *backgroundRead[page.ShowRepos]
+	pulls       pullsHost
+	pull        pullHost
 	dirty       *dirtyHost
 	system      *systemHost
 	paste       panePaste

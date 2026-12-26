@@ -1590,7 +1590,7 @@ func defaultNouns() []domain.NounSchema {
 			Description: "GitHub pull requests with custom PR minor-mode actions (diff, review, checkout, merge).",
 			MinorMode:   "minor.pr",
 			Columns:     []string{"title", "repo", "number", "status", "checks"},
-			Properties: []domain.PropertySpec{
+			Properties: append([]domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "repo", Type: domain.PropString},
 				{Name: "number", Type: domain.PropInt},
@@ -1599,7 +1599,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "checks", Type: domain.PropEnum, Options: []string{"pending", "passing", "failing"}, Default: "pending"},
 				{Name: "url", Type: domain.PropURL},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
-			},
+			}, pullProperties()...),
 		},
 		{
 			Kind:        "slack_message",

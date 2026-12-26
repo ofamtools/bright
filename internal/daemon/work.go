@@ -81,6 +81,7 @@ func (s *Server) stopWork() {
 	}
 	s.stopGitWatch()
 	s.stopHistoryTidy()
+	s.stopSourceWatch()
 	s.stopCourier()
 	s.settler.Stop()
 	<-webStopped

@@ -386,8 +386,10 @@ func (u *uiState) exitTransientModes() {
 }
 func (u *uiState) isSearchEditing() bool          { return u.searchEditing }
 func (c *dataCache) laneRecords() []domain.Record { return c.lanes }
+func (c *dataCache) pullRecords() []domain.Record { return c.prs }
 func (u *uiState) isWinPrefixPending() bool       { return u.winPrefixPending }
 func (u *uiState) cachedLanes() []domain.Record   { return u.cache.laneRecords() }
+func (u *uiState) cachedPulls() []domain.Record   { return u.cache.pullRecords() }
 func (u *uiState) resetOverlayScroll()            { u.overlayScroll = 0 }
 
 func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bottom int) {

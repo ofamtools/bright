@@ -36,7 +36,7 @@ func (s FileSource) Name() string {
 // ParseFileSource reads such a name.
 func ParseFileSource(name string) (FileSource, error) {
 	kind, id, ok := strings.Cut(strings.TrimSpace(name), ":")
-	if !ok || id == "" || !slices.Contains([]string{FilesDirty, FilesCommit, FilesCompare}, kind) {
+	if !ok || id == "" || !slices.Contains([]string{FilesDirty, FilesCommit, FilesCompare, FilesPull}, kind) {
 		return FileSource{}, fmt.Errorf("%q is no list of files: write dirty:<worktree ID>", name)
 	}
 	s := FileSource{Kind: kind, ID: id}

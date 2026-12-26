@@ -202,7 +202,14 @@ func (a *App) pageRows() []domain.PageRow {
 		Now: time.Now(), Keep: a.pageTabsKeep(), NewTabs: a.pageTabsOn(),
 		Here: a.openPageID(), Reading: a.pageTabs.reading(),
 	}
+	in.Pulls, in.NewPulls = a.pullCounts()
+	in.Wants, in.NewWants = a.wantCounts()
 	in.Main, in.Pinned = domain.ListedPages(a.pinnedPageTokens(), func(id string) bool { return a.settingBool(id, true) })
+	for i := range in.Main {
+		if in.Main[i].ID == domain.NoisePage {
+			in.Main[i].Title = a.noiseTitle()
+		}
+	}
 	tasks := a.sideTabs.isOpen(domain.PagesTask)
 	if tasks {
 		in.TaskTitle = a.taskTitleByID

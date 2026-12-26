@@ -125,6 +125,12 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageByPane) {
 			return a.openByPane(), true, nil
 		}
+		if target == string(pagePulls) {
+			return a.openPulls(), true, nil
+		}
+		if target == string(pageNoise) {
+			return a.openNoise(), true, nil
+		}
 		if target == string(pageNouns) {
 			return a.openNouns(), true, nil
 		}
@@ -185,6 +191,13 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.openTopics(), true, nil
 	case "ui.page.by_pane":
 		return a.openByPane(), true, nil
+	case "ui.page.prs":
+		return a.openPulls(), true, nil
+	case "ui.page.noise":
+		return a.openNoise(), true, nil
+	case "ui.page.pull":
+		res, err := a.openPull(domain.FormatValue(args["id"]))
+		return res, true, err
 	case "ui.page.nouns":
 		return a.openNouns(), true, nil
 	case "ui.page.schedules":
