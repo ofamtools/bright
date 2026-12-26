@@ -18,9 +18,9 @@ type ShowRepos struct {
 	Err   error
 }
 
-// ShowUnsaved hands over what is not saved in all worktrees, or why it could not be read.
-type ShowUnsaved struct {
-	Board domain.UnsavedBoard
+// ShowDirty hands over what is dirty in all worktrees, or why it could not be read.
+type ShowDirty struct {
+	Board domain.DirtyBoard
 	Err   error
 }
 
@@ -40,7 +40,7 @@ type OpenFile struct {
 	Away   bool // it was asked for on another page, and esc goes back there
 }
 
-func (ShowUnsaved) intent()   {}
+func (ShowDirty) intent()     {}
 func (ShowDiff) intent()      {}
 func (OpenFile) intent()      {}
 func (ShowRepos) intent()     {}

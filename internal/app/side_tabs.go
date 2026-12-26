@@ -154,12 +154,17 @@ func (a *App) windowSize(sw int) int {
 	return 2
 }
 
-// sideTabsState is how the list stands beside the page. A zoomed pane has the whole window.
+// zoomCoversTabs is whether something zoomed takes the room of the list of pages too.
+func (a *App) zoomCoversTabs() bool {
+	return a.ui.settingValue(domain.ZoomCoversSetting, domain.ZoomCoversPage) == domain.ZoomCoversWindow
+}
+
+// sideTabsState is how the list stands beside the page.
 func (a *App) sideTabsState(sw int) string {
 	if !a.sideTabs.isLoaded() {
 		a.sideTabs.adopt([4]string{}, a.savedSideTabs())
 	}
-	if a.ui.onPage(pageAgents) && a.agentsZoomed() || a.prototypeFullStage() {
+	if a.zoomCoversTabs() && (a.ui.onPage(pageAgents) && a.agentsZoomed() || a.prototypeFullStage()) {
 		return domain.SideTabsHidden
 	}
 	return cmp.Or(a.sideTabs.keptFor(a.windowSize(sw)), domain.SideTabsOpen)
@@ -193,11 +198,18 @@ func (a *App) sideTabsOverWidth(sw int) int {
 // only looked up while that group is open.
 func (a *App) pageRows() []domain.PageRow {
 	in := domain.PageListInput{
-		Pages: a.findRecords("page", ""), Asks: a.openAgentQuestionCount(), NewAsks: a.newDecisions().many(), Runs: a.runsThatNeedYou(), Unsaved: a.unsavedCount(),
+		Pages: a.findRecords("page", ""), Asks: a.openAgentQuestionCount(), NewAsks: a.newDecisions().many(), Runs: a.runsThatNeedYou(), Dirty: a.dirtyCount(),
 		Now: time.Now(), Keep: a.pageTabsKeep(), NewTabs: a.pageTabsOn(),
 		Here: a.openPageID(), Reading: a.pageTabs.reading(),
 	}
+	in.Pulls, in.NewPulls = a.pullCounts()
+	in.Wants, in.NewWants = a.wantCounts()
 	in.Main, in.Pinned = domain.ListedPages(a.pinnedPageTokens(), func(id string) bool { return a.settingBool(id, true) })
+	for i := range in.Main {
+		if in.Main[i].ID == domain.NoisePage {
+			in.Main[i].Title = a.noiseTitle()
+		}
+	}
 	tasks := a.sideTabs.isOpen(domain.PagesTask)
 	if tasks {
 		in.TaskTitle = a.taskTitleByID
@@ -497,7 +509,7 @@ func (a *App) openSideTab(target string) {
 		a.switchPage(pageAgents)
 		a.tell(pageAgents, agents.Workspace(id))
 	} else if target != "" {
-		a.switchPage(pageID(target))
+		a.switchPage(a.frontTab(pageID(target)))
 	}
 }
 

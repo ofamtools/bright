@@ -1,5 +1,78 @@
 [
 {
+  "version": "v0.3.115",
+  "date": "2026-12-26",
+  "summary": "shift+enter, fast pastes, Lanes first, and zoom keeps the tabs",
+  "changes": [
+    {
+      "text": "shift+enter makes a new line in Claude and Codex",
+      "where": "Agents",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "shift+enter",
+          "does": "in an attached pane: a new line, nothing is sent"
+        }
+      ],
+      "expect": "No line in the Ghostty config is needed any more. A long paste arrives whole, in about a second for 1 MB.",
+      "setting": "pane.program_keys",
+      "feature": "Panes"
+    },
+    {
+      "text": "Lanes come first, then Helpers, then Pipelines",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "steps": [
+        {
+          "key": "g 5",
+          "does": "opens Lanes"
+        },
+        {
+          "key": "( )",
+          "does": "goes through the tabs"
+        }
+      ],
+      "expect": "The order is a setting.",
+      "setting": "ui.pipelines_tabs",
+      "feature": "Pipelines"
+    },
+    {
+      "text": "Zoom leaves the list of pages and the tabs in sight",
+      "where": "Agents",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "z",
+          "does": "on a pane or a card: it fills the room of the page"
+        }
+      ],
+      "expect": "The program in the pane gets the new size. With the setting on window it covers all, as before.",
+      "setting": "ui.zoom_covers",
+      "feature": "Panes"
+    },
+    {
+      "text": "An upgrade that fails leaves the panes alive",
+      "where": "Agents",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "u",
+          "does": "in About: tries the new version before anything stops"
+        }
+      ],
+      "expect": "If the new version does not start, the old one goes on, and Bright says why. It counts from the next upgrade on.",
+      "feature": "Upgrades"
+    },
+    {
+      "text": "Removing a worktree loses nothing written meanwhile",
+      "where": "Data",
+      "open": "data",
+      "expect": "Only files that are in the copy or in git are deleted. If a removal is cut off, the next cleanup finishes it or puts the worktree back.",
+      "feature": "Worktrees"
+    }
+  ]
+},
+{
   "version": "v0.3.114",
   "date": "2026-12-26",
   "summary": "Show in Finder, and approving a pull request asks first",

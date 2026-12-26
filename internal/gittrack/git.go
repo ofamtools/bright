@@ -1,6 +1,7 @@
 // Package gittrack keeps repo and worktree records in step with git. Trace hears about git
 // commands, Tracker decides when to look, and Reconciler turns what git says into records.
-// Nothing here deletes a folder, a branch or a record.
+// Nothing here deletes a record. Only Remove deletes a folder and a branch, when it is asked to,
+// and after a copy of what is nowhere else.
 package gittrack
 
 import (
@@ -43,10 +44,16 @@ func newGitDir(path string, extraEnv ...string) gitDir {
 
 func (g gitDir) folder() string { return g.path }
 
+// global are the options before the command. No program that watches the files is asked, and no
+// setting of the repo makes git trust less than all it can see of a file.
+func (g gitDir) global() []string {
+	return []string{"-C", g.path, "-c", "core.fsmonitor=false", "-c", "core.checkStat=default", "-c", "core.trustctime=true"}
+}
+
 func (g gitDir) run(ctx context.Context, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", g.path}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append(g.global(), args...)...)
 	cmd.Env = g.env
 	cmd.WaitDelay = time.Second
 	out, err := cmd.Output()

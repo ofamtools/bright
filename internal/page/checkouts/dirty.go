@@ -11,15 +11,15 @@ import (
 	"bright/internal/page/filelist"
 )
 
-// UnsavedSpec registers the Unsaved page: the files of all worktrees that are in no commit, and
+// DirtySpec registers the Dirty page: the files of all worktrees that are in no commit, and
 // one worktree with its files and the diff of one. Both only read.
-func UnsavedSpec() page.Spec {
+func DirtySpec() page.Spec {
 	inside := func(name string, in page.Intent) page.Key {
 		k := key(name, in)
 		k.When = "oneTree==true && !counting"
 		return k
 	}
-	return page.Spec{New: func() page.Page { return &Unsaved{} }, KeysFirst: true, Keys: []page.Key{
+	return page.Spec{New: func() page.Page { return &Dirty{} }, KeysFirst: true, Keys: []page.Key{
 		key("tab", page.Column{Step: 1}),
 		key("backtab", page.Column{Step: -1}),
 		key("enter", page.Command{Name: "open"}),
@@ -36,14 +36,14 @@ func UnsavedSpec() page.Spec {
 	}}
 }
 
-// unsavedViews are the filters at the top.
-var unsavedViews = []struct {
+// dirtyViews are the filters at the top.
+var dirtyViews = []struct {
 	label string
-	tree  func(domain.UnsavedTree) bool
+	tree  func(domain.DirtyTree) bool
 	file  func(domain.ChangedFile) bool
 }{
 	{label: "All"},
-	{label: "Nobody on it", tree: func(t domain.UnsavedTree) bool { return !t.WorkedOn() }},
+	{label: "Nobody on it", tree: func(t domain.DirtyTree) bool { return !t.WorkedOn() }},
 	{label: "Whole file only here", file: domain.ChangedFile.IsNew},
 	{label: "Same file twice", file: func(f domain.ChangedFile) bool { return len(f.Also) > 0 }},
 }
@@ -54,19 +54,19 @@ type group int
 const (
 	nobodyOnIt group = iota
 	workedOn
-	onlyThisMac
+	notPushed
 )
 
 // treeLine is a line about a whole worktree: the one above its files, or one of the last group.
 type treeLine struct {
-	tree  domain.UnsavedTree
+	tree  domain.DirtyTree
 	group group
-	aside int // which bundle that is set aside, from 1 on
+	stash int // which stash, from 1 on
 }
 
-// Unsaved is the page.
-type Unsaved struct {
-	board   domain.UnsavedBoard
+// Dirty is the page.
+type Dirty struct {
+	board   domain.DirtyBoard
 	problem string
 	loaded  bool
 	wake    time.Time
@@ -87,14 +87,14 @@ type Unsaved struct {
 }
 
 // WakeAt asks for a redraw when the list is due again.
-func (p *Unsaved) WakeAt() time.Time { return p.wake }
+func (p *Dirty) WakeAt() time.Time { return p.wake }
 
-func (p *Unsaved) alone() bool { return p.one.ID != "" }
+func (p *Dirty) alone() bool { return p.one.ID != "" }
 
-// tree is the worktree that is shown alone. All in it can be saved by now.
-func (p *Unsaved) tree() (domain.UnsavedTree, bool) { return p.board.Tree(p.one.ID) }
+// tree is the worktree that is shown alone. It can be clean by now.
+func (p *Dirty) tree() (domain.DirtyTree, bool) { return p.board.Tree(p.one.ID) }
 
-func (p *Unsaved) rows(s page.Snapshot) []filelist.Row {
+func (p *Dirty) rows(s page.Snapshot) []filelist.Row {
 	if p.alone() {
 		t, _ := p.tree()
 		return filelist.Files(p.searched(s, t))
@@ -103,7 +103,7 @@ func (p *Unsaved) rows(s page.Snapshot) []filelist.Row {
 }
 
 // searched is what the search leaves of the files of a worktree.
-func (p *Unsaved) searched(s page.Snapshot, t domain.UnsavedTree) domain.FileList {
+func (p *Dirty) searched(s page.Snapshot, t domain.DirtyTree) domain.FileList {
 	search := s.Search()
 	if strings.TrimSpace(search) == "" {
 		return t.List
@@ -118,9 +118,9 @@ func (p *Unsaved) searched(s page.Snapshot, t domain.UnsavedTree) domain.FileLis
 }
 
 // all are the lines of one view over all worktrees.
-func (p *Unsaved) all(s page.Snapshot, view int) []filelist.Row {
+func (p *Dirty) all(s page.Snapshot, view int) []filelist.Row {
 	var out []filelist.Row
-	v := unsavedViews[view]
+	v := dirtyViews[view]
 	add := func(g group, rows []filelist.Row) {
 		if len(rows) == 0 {
 			return
@@ -162,10 +162,10 @@ func (p *Unsaved) all(s page.Snapshot, view int) []filelist.Row {
 			continue
 		}
 		if t.CommitsN > 0 {
-			add(onlyThisMac, []filelist.Row{filelist.Own("commits:"+t.WorktreeID, treeLine{tree: t, group: onlyThisMac})})
+			add(notPushed, []filelist.Row{filelist.Own("commits:"+t.WorktreeID, treeLine{tree: t, group: notPushed})})
 		}
-		for i := range t.Aside {
-			add(onlyThisMac, []filelist.Row{filelist.Own(fmt.Sprintf("aside:%s:%d", t.WorktreeID, i), treeLine{tree: t, group: onlyThisMac, aside: i + 1})})
+		for i := range t.Stashes {
+			add(notPushed, []filelist.Row{filelist.Own(fmt.Sprintf("stash:%s:%d", t.WorktreeID, i), treeLine{tree: t, group: notPushed, stash: i + 1})})
 		}
 	}
 	return out
@@ -181,16 +181,16 @@ func lastGroup(rows []filelist.Row) (group, bool) {
 }
 
 // count is how many files a view has. A file that is changed twice counts once there.
-func (p *Unsaved) count(s page.Snapshot, view int) int {
+func (p *Dirty) count(s page.Snapshot, view int) int {
 	n, seen := 0, map[string]bool{}
 	for _, r := range p.all(s, view) {
 		line, isTree := r.Line().(treeLine)
 		switch f, isFile := r.File(); {
-		case unsavedViews[view].file == nil && isTree && line.group != onlyThisMac:
+		case dirtyViews[view].file == nil && isTree && line.group != notPushed:
 			n += line.tree.List.Count
-		case unsavedViews[view].file != nil && isFile && len(f.Also) == 0:
+		case dirtyViews[view].file != nil && isFile && len(f.Also) == 0:
 			n++
-		case unsavedViews[view].file != nil && isFile:
+		case dirtyViews[view].file != nil && isFile:
 			t, _ := p.board.Tree(r.Source().ID)
 			if key := t.RepoID + "\x00" + f.Path; !seen[key] {
 				seen[key] = true
@@ -202,7 +202,7 @@ func (p *Unsaved) count(s page.Snapshot, view int) int {
 }
 
 // here is the worktree that the cursor is in.
-func (p *Unsaved) here(s page.Snapshot) (domain.UnsavedTree, bool) {
+func (p *Dirty) here(s page.Snapshot) (domain.DirtyTree, bool) {
 	if p.alone() {
 		t, ok := p.tree()
 		if !ok {
@@ -212,7 +212,7 @@ func (p *Unsaved) here(s page.Snapshot) (domain.UnsavedTree, bool) {
 	}
 	r, ok := p.files.Current(p.rows(s))
 	if !ok {
-		return domain.UnsavedTree{}, false
+		return domain.DirtyTree{}, false
 	}
 	if line, own := r.Line().(treeLine); own {
 		return line.tree, true
@@ -220,12 +220,12 @@ func (p *Unsaved) here(s page.Snapshot) (domain.UnsavedTree, bool) {
 	return p.board.Tree(r.Source().ID)
 }
 
-func (p *Unsaved) Facts(s page.Snapshot) page.Facts {
+func (p *Dirty) Facts(s page.Snapshot) page.Facts {
 	rows, l, chrome := p.rows(s), &p.files, headLines
 	if p.alone() {
 		l = &p.inOne
 	}
-	f := page.Facts{Cursor: l.Cursor(rows, chrome), Badge: page.Badge{Text: "~ Unsaved", Color: "orange"}, Extra: map[string]string{}}
+	f := page.Facts{Cursor: l.Cursor(rows, chrome), Badge: page.Badge{Text: "~ Dirty", Color: "orange"}, Extra: map[string]string{}}
 	if p.loaded {
 		f.Extra["loaded"] = "true"
 	}
@@ -238,6 +238,9 @@ func (p *Unsaved) Facts(s page.Snapshot) page.Facts {
 	r, _ := l.Current(rows)
 	if file, ok := r.File(); ok {
 		f.Extra["file"] = file.Path
+		f.Places = []string{filelist.OnDisk(r.Source(), file)}
+	} else if t, ok := p.here(s); ok {
+		f.Places = append([]string{t.Path}, filelist.Paths(filelist.Files(t.List))...)
 	}
 	if p.alone() {
 		f.Extra["oneTree"], f.Extra["fileSource"] = "true", p.one.Name()
@@ -245,7 +248,7 @@ func (p *Unsaved) Facts(s page.Snapshot) page.Facts {
 	return f
 }
 
-func (p *Unsaved) Do(in page.Intent, s page.Snapshot) []page.Effect {
+func (p *Dirty) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	defer p.settle(s)
 	rows := p.rows(s)
 	l := &p.files
@@ -260,7 +263,7 @@ func (p *Unsaved) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.ReadingBoards:
 		p.wake = time.Time{}
 		return nil
-	case page.ShowUnsaved:
+	case page.ShowDirty:
 		p.show(in, rows, s)
 		return nil
 	case page.ShowDiff:
@@ -275,7 +278,7 @@ func (p *Unsaved) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 		return nil
 	case page.Reveal:
-		if p.want = (page.OpenFile{Source: domain.FileSource{Kind: domain.FilesUnsaved, ID: in.Record.ID}}); p.loaded {
+		if p.want = (page.OpenFile{Source: domain.FileSource{Kind: domain.FilesDirty, ID: in.Record.ID}}); p.loaded {
 			p.seek(s)
 		}
 		return nil
@@ -319,7 +322,7 @@ func (p *Unsaved) Do(in page.Intent, s page.Snapshot) []page.Effect {
 }
 
 // stayHere opens the diff of a file on this page instead of going through the action.
-func (p *Unsaved) stayHere(out []page.Effect, s page.Snapshot) []page.Effect {
+func (p *Dirty) stayHere(out []page.Effect, s page.Snapshot) []page.Effect {
 	for _, e := range out {
 		if run, ok := e.(page.Run); ok && run.Action == filelist.OpenDiff {
 			if !p.alone() {
@@ -332,7 +335,7 @@ func (p *Unsaved) stayHere(out []page.Effect, s page.Snapshot) []page.Effect {
 }
 
 // command carries out what is about the page or a whole worktree.
-func (p *Unsaved) command(in page.Command, s page.Snapshot) ([]page.Effect, bool) {
+func (p *Dirty) command(in page.Command, s page.Snapshot) ([]page.Effect, bool) {
 	switch in.Name {
 	case "refresh":
 		p.wake = s.Now()
@@ -354,12 +357,12 @@ func (p *Unsaved) command(in page.Command, s page.Snapshot) ([]page.Effect, bool
 		if !ok {
 			return nil, true
 		}
-		return unsavedLinks(t).open(in.Name), true
+		return dirtyLinks(t).open(in.Name), true
 	}
 	return nil, false
 }
 
-func unsavedLinks(t domain.UnsavedTree) links {
+func dirtyLinks(t domain.DirtyTree) links {
 	l := links{ref: domain.Ref{Kind: "worktree", ID: t.WorktreeID}, panes: t.Panes, lanes: t.Lanes}
 	if len(t.AtWork) > 0 {
 		l.panes = t.AtWork
@@ -370,13 +373,13 @@ func unsavedLinks(t domain.UnsavedTree) links {
 	return l
 }
 
-func (p *Unsaved) choose(view int) {
-	p.view = (view + len(unsavedViews)) % len(unsavedViews)
+func (p *Dirty) choose(view int) {
+	p.view = (view + len(dirtyViews)) % len(dirtyViews)
 	p.files.Reset()
 }
 
 // enter shows the worktree of the cursor alone, with the cursor on the same file.
-func (p *Unsaved) enter(s page.Snapshot) {
+func (p *Dirty) enter(s page.Snapshot) {
 	r, _ := p.files.Current(p.rows(s))
 	t, ok := p.here(s)
 	if !ok {
@@ -386,8 +389,8 @@ func (p *Unsaved) enter(s page.Snapshot) {
 	p.openTree(t.WorktreeID, f.Path, s)
 }
 
-func (p *Unsaved) openTree(id, path string, s page.Snapshot) {
-	p.one, p.away, p.commits = domain.FileSource{Kind: domain.FilesUnsaved, ID: id}, false, nil
+func (p *Dirty) openTree(id, path string, s page.Snapshot) {
+	p.one, p.away, p.commits = domain.FileSource{Kind: domain.FilesDirty, ID: id}, false, nil
 	if t, ok := p.tree(); ok && t.List.Source.ID != "" {
 		p.one = t.List.Source
 	}
@@ -398,7 +401,7 @@ func (p *Unsaved) openTree(id, path string, s page.Snapshot) {
 }
 
 // leave goes back to all worktrees, with the cursor on the file that was open.
-func (p *Unsaved) leave(s page.Snapshot) {
+func (p *Dirty) leave(s page.Snapshot) {
 	r, _ := p.inOne.Current(p.rows(s))
 	from := p.one
 	p.one, p.away = domain.FileSource{}, false
@@ -407,7 +410,7 @@ func (p *Unsaved) leave(s page.Snapshot) {
 	}
 }
 
-func (p *Unsaved) show(in page.ShowUnsaved, old []filelist.Row, s page.Snapshot) {
+func (p *Dirty) show(in page.ShowDirty, old []filelist.Row, s page.Snapshot) {
 	p.wake, p.loaded, p.problem = s.Now().Add(refreshEvery), true, ""
 	if in.Err != nil {
 		p.problem = in.Err.Error()
@@ -424,7 +427,7 @@ func (p *Unsaved) show(in page.ShowUnsaved, old []filelist.Row, s page.Snapshot)
 }
 
 // seek opens what was asked for.
-func (p *Unsaved) seek(s page.Snapshot) {
+func (p *Dirty) seek(s page.Snapshot) {
 	want := p.want
 	p.want = page.OpenFile{}
 	if want.Source.ID == "" {
@@ -435,7 +438,7 @@ func (p *Unsaved) seek(s page.Snapshot) {
 	p.away = want.Away
 }
 
-func (p *Unsaved) settle(s page.Snapshot) {
+func (p *Dirty) settle(s page.Snapshot) {
 	if p.w == 0 {
 		return
 	}

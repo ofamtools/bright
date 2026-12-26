@@ -15,6 +15,7 @@ func groupedActions() []ActionSpec {
 		changeActions(),
 		decisionActions(),
 		byPaneActions(),
+		pullActions(),
 		turnReplyActions(),
 		nounsActions(),
 		topicActions(),

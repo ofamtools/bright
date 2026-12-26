@@ -349,7 +349,7 @@ func TestTaskOverviewArtifactsAndQuestionsWrapDetailsAlignedWithTitle(t *testing
 		var sb strings.Builder
 		for x := 0; x < sw; x++ {
 			r := a.screen.CellAt(x, y).Rune
-			if r == 0 {
+			if r == 0 || x < a.sideTabsWidth(sw) { // the list of pages is not what is tested
 				r = ' '
 			}
 			sb.WriteRune(r)

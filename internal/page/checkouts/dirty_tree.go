@@ -30,7 +30,7 @@ type places struct {
 	diff    render.Rect
 }
 
-func (p *Unsaved) placesFor(w, h, files int) places {
+func (p *Dirty) placesFor(w, h, files int) places {
 	inner, room := w-6, h-1-oneHead-2 // the hint and a blank line below
 	if inner < sideBySide {
 		at := places{leftW: inner, list: max(3, min(files, room*2/5))}
@@ -56,8 +56,8 @@ func (p *Unsaved) placesFor(w, h, files int) places {
 	return at
 }
 
-// drawTree draws one worktree: its files, what is saved but not merged, and the diff.
-func (p *Unsaved) drawTree(c page.Canvas, s page.Snapshot) {
+// drawTree draws one worktree: its files, what is committed but not merged, and the diff.
+func (p *Dirty) drawTree(c page.Canvas, s page.Snapshot) {
 	r, pal, now := c.Area, c.Palette, s.Now()
 	t, known := p.tree()
 	x, y, w := r.X+3, r.Y+1, r.W-6
@@ -72,7 +72,7 @@ func (p *Unsaved) drawTree(c page.Canvas, s page.Snapshot) {
 		say(p.trouble())
 		return
 	case !known || t.List.Count == 0 && t.Problem == "":
-		say("Everything in this worktree is saved.")
+		say("Nothing in this worktree is dirty.")
 	case t.Problem != "":
 		say("Could not be read: " + t.Problem)
 		return
@@ -89,7 +89,7 @@ func (p *Unsaved) drawTree(c page.Canvas, s page.Snapshot) {
 	cur, _ := p.inOne.Current(rows)
 	file, isFile := cur.File()
 	if isFile {
-		head(y+2, "NOT SAVED", pal.Orange, strings.Join(append([]string{count(t.List.Count, "file")}, t.List.LeftOut...), " · "))
+		head(y+2, "DIRTY", pal.Orange, strings.Join(append([]string{count(t.List.Count, "file")}, t.List.LeftOut...), " · "))
 		cols := filelist.Columns(x+2, at.leftW-2, true)
 		drawn := p.inOne.Draw(c, filelist.Place{X: x + 2, Y: y + oneHead, W: at.leftW - 2, H: at.list, Gutter: 3}, rows, cols, now, nil, nil)
 		c.Screen.DrawScrollBadge(x+at.leftW, y+2, p.inOne.Top(), drawn, len(rows), pal, pal.Bg)
@@ -107,7 +107,7 @@ func (p *Unsaved) drawTree(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	if at.commits > 0 {
-		head(below, "SAVED HERE, NOT MERGED", pal.Cyan, count(len(p.commits), "commit"))
+		head(below, "COMMITTED, NOT MERGED", pal.Cyan, count(len(p.commits), "commit"))
 		for i, commit := range p.commits[:at.commits-2] {
 			p.commitLine(c, x+2, below+1+i, at.leftW-2, commit, s)
 		}
@@ -145,7 +145,7 @@ func (p *Unsaved) drawTree(c page.Canvas, s page.Snapshot) {
 	}
 }
 
-func (p *Unsaved) treeHead(c page.Canvas, s page.Snapshot, t domain.UnsavedTree, rec domain.Record, x, y, w int) {
+func (p *Dirty) treeHead(c page.Canvas, s page.Snapshot, t domain.DirtyTree, rec domain.Record, x, y, w int) {
 	pal, end := c.Palette, x+w
 	mark, strip := s.ProjectMark(rec), pal.Border
 	if mark.Assigned {
@@ -180,7 +180,7 @@ func (p *Unsaved) treeHead(c page.Canvas, s page.Snapshot, t domain.UnsavedTree,
 	}
 }
 
-func (p *Unsaved) commitLine(c page.Canvas, x, y, w int, commit domain.SavedCommit, s page.Snapshot) {
+func (p *Dirty) commitLine(c page.Canvas, x, y, w int, commit domain.SavedCommit, s page.Snapshot) {
 	pal := c.Palette
 	age := domain.AgeSince(commit.At, s.Now())
 	at := c.Screen.DrawText(x, y, 10, commit.Hash, pal.Muted, pal.Bg, 0) + 2

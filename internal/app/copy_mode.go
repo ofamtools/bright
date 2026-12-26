@@ -236,12 +236,7 @@ func (a *App) yankCopyModeText(txt string) {
 
 func (a *App) copyCardModalBox(r render.Rect) render.Rect {
 	if f, ok := a.modalFacts(overlayCard); ok && f.Extra["zoomed"] == "true" {
-		return render.Rect{
-			X: r.X + 1,
-			Y: r.Y,
-			W: max(24, r.W-2),
-			H: max(12, r.H),
-		}
+		return a.zoomedCardBox(r)
 	}
 	return a.cardModalBox(r)
 }

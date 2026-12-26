@@ -65,8 +65,11 @@ type App struct {
 	queue       *paneQueue
 	boards      *backgroundRead[page.ShowBoards]
 	checkouts   *backgroundRead[page.ShowRepos]
-	unsaved     *unsavedHost
+	pulls       pullsHost
+	pull        pullHost
+	dirty       *dirtyHost
 	system      *systemHost
+	paste       panePaste
 	steps       *stepsStrip
 	pageTabs    *pageTabs
 	decisions   *decisionNews
@@ -93,6 +96,7 @@ type Options struct {
 	Dispatcher *dispatch.Dispatcher
 	Prototypes func() []proto.Set // nil shows gallery.All
 	Demo       bool
+	Notice     string // a problem from before the start, such as an upgrade that did not happen
 }
 
 // New creates a strictly encapsulated TUI App wired to the unified Store, Catalog,
@@ -131,7 +135,7 @@ func New(opts Options) *App {
 		queue:       newPaneQueue(),
 		boards:      &backgroundRead[page.ShowBoards]{},
 		checkouts:   &backgroundRead[page.ShowRepos]{},
-		unsaved:     &unsavedHost{},
+		dirty:       &dirtyHost{},
 		system:      &systemHost{},
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
@@ -147,6 +151,9 @@ func New(opts Options) *App {
 	}
 	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
 	a.hosted.drawInstead(a.standIn)
+	if opts.Notice != "" {
+		a.setStatus(opts.Notice, true)
+	}
 	if a.dispatcher != nil {
 		if a.signals != nil {
 			a.dispatcher.SetSignals(a.signals)
@@ -270,7 +277,7 @@ func (a *App) Run(ctx context.Context) error {
 		a.StopPaneArchiver()
 		a.stopSysStats()
 		if a.scheduler != nil {
-			a.scheduler.Stop()
+			a.scheduler.StopWithin(time.Second) // the caller closes the store next
 		}
 		if a.mux != nil {
 			if a.mux.IsRemote() {
@@ -311,11 +318,13 @@ func (a *App) Run(ctx context.Context) error {
 	// Non-blocking input reader goroutine.
 	keyCh := make(chan []keymap.Key, 64)
 	go func() {
-		buf := make([]byte, 4096)
+		var decoder keymap.Decoder
+		buf := make([]byte, 64*1024)
 		for {
+			asked := time.Now()
 			n, err := os.Stdin.Read(buf)
 			if n > 0 {
-				keys := keymap.DecodeKeys(buf[:n])
+				keys := decoder.Decode(buf[:n], time.Since(asked))
 				if len(keys) > 0 {
 					keyCh <- keys
 				}
@@ -386,7 +395,7 @@ func (a *App) Run(ctx context.Context) error {
 			now := time.Now()
 			moved := a.reply.Tick(now)
 			a.readHelpers(now)
-			a.readUnsaved(now)
+			a.readDirty(now)
 			a.readFollowed(now)
 			if a.systemDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
@@ -475,7 +484,7 @@ func (a *App) stepPage(delta int) {
 		a.openCustomPage(target.customID)
 		return
 	}
-	a.switchPage(target.id)
+	a.switchPage(a.frontTab(target.id))
 }
 
 func (a *App) takeVimCount(def int) int {

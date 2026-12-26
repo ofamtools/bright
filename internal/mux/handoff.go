@@ -3,16 +3,21 @@ package mux
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
+	"sync"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"bright/internal/vt"
 )
 
 // HandoffPane describes one multiplexed PTY pane passed across a zero-loss
 // in-place daemon exec upgrade. For live panes, FD is a dup'd PTY master file
-// descriptor with FD_CLOEXEC cleared so child processes never receive SIGHUP.
+// descriptor that stays open across the exec, so child processes never receive SIGHUP.
 type HandoffPane struct {
 	ID         string    `json:"id"`
 	Title      string    `json:"title"`
@@ -36,7 +41,8 @@ type HandoffPane struct {
 	LastScanEp uint64    `json:"lastScanEp,omitempty"`
 	Box        BoxState  `json:"box,omitempty"`
 	Unsent     string    `json:"unsent,omitempty"`
-	Exact      bool      `json:"exact,omitempty"` // Unsent is the whole text, to the last letter
+	Exact      bool      `json:"exact,omitempty"`   // Unsent is the whole text, to the last letter
+	KeysFor    int       `json:"keysFor,omitempty"` // the process group that chose the keyboard mode
 	TermState  vt.State  `json:"termState"`
 }
 
@@ -49,9 +55,43 @@ func ClearCloseOnExec(fd uintptr) error {
 	return nil
 }
 
+// HoldOutput stops the reading of all panes until Resume. What their programs write from now on
+// waits in the terminals for the next daemon, so nothing falls between the picture that
+// ExportForUpgrade takes and the exec. It returns how many panes are still read after limit.
+func (m *Multiplexer) HoldOutput(limit time.Duration) (late int) {
+	m.mu.RLock()
+	sessions := slices.Collect(maps.Values(m.panes))
+	m.mu.RUnlock()
+	end := time.Now().Add(limit)
+	for _, s := range sessions {
+		if !s.holdOutput(time.Until(end)) {
+			late++
+		}
+	}
+	return late
+}
+
+func (s *paneSession) holdOutput(limit time.Duration) bool { return s.reading.hold(limit) }
+
+func (s *paneSession) releaseOutput() { s.reading.release() }
+
+// Resume goes on after StopMonitorOnly and HoldOutput, because the exec failed.
+func (m *Multiplexer) Resume() {
+	stop := make(chan struct{})
+	m.mu.Lock()
+	m.stopCh, m.stopOnce = stop, sync.Once{}
+	sessions := slices.Collect(maps.Values(m.panes))
+	m.mu.Unlock()
+	for _, s := range sessions {
+		s.releaseOutput()
+	}
+	go m.monitorLoop(stop)
+}
+
 // ExportForUpgrade snapshots all panes in creation order and duplicates every
-// live PTY master FD with FD_CLOEXEC cleared so the replacement daemon binary
-// launched via syscall.Exec can adopt them without killing running processes.
+// live PTY master FD so the replacement daemon binary launched via syscall.Exec
+// can adopt them without killing running processes. ClearCloseOnExec has to come
+// right before the exec: until then other programs that start would inherit them.
 // The caller must keep returned files referenced until syscall.Exec completes
 // (or close them if the upgrade is aborted).
 func (m *Multiplexer) ExportForUpgrade() ([]HandoffPane, []*os.File, error) {
@@ -111,6 +151,7 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 	s.mu.RUnlock()
 
 	hp.TermState = s.term.ExportState()
+	hp.KeysFor = s.keys.askedBy()
 	hp.Box, hp.Unsent = s.input.export()
 	if text, exact := s.input.exact(); exact {
 		hp.Unsent, hp.Exact = text, true
@@ -134,20 +175,16 @@ func dupInheritFD(f *os.File) (int, error) {
 	var dupErr error
 	if rc, err := f.SyscallConn(); err == nil {
 		cerr := rc.Control(func(fd uintptr) {
-			dupFD, dupErr = syscall.Dup(int(fd))
+			dupFD, dupErr = unix.FcntlInt(fd, unix.F_DUPFD_CLOEXEC, 0)
 		})
 		if cerr != nil {
 			return -1, cerr
 		}
 	} else {
-		dupFD, dupErr = syscall.Dup(int(f.Fd()))
+		dupFD, dupErr = unix.FcntlInt(f.Fd(), unix.F_DUPFD_CLOEXEC, 0)
 	}
 	if dupErr != nil {
 		return -1, dupErr
-	}
-	if err := ClearCloseOnExec(uintptr(dupFD)); err != nil {
-		_ = syscall.Close(dupFD)
-		return -1, err
 	}
 	return dupFD, nil
 }
@@ -189,7 +226,12 @@ func (m *Multiplexer) AdoptFromUpgrade(items []HandoffPane) error {
 
 		if ptmx != nil {
 			sess.expectRepaint()
-			go sess.readLoop(ptmx, m.fireDirty)
+			go func() {
+				if hp.TermState.Keyboard == nil {
+					sess.recallKeyboard()
+				}
+				sess.readLoop(ptmx, m.fireDirty)
+			}()
 			go sess.reapInherited(m.onSessionExit)
 			if hp.PID > 0 {
 				// Ask full-screen TUIs (Claude Code, Codex, agy, vim) to repaint cleanly.
@@ -238,6 +280,7 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 		reading:    newReading(),
 		input:      newInputBox(hp.Box, hp.Unsent, hp.Exact),
 	}
+	sess.keys.adopt(hp.KeysFor)
 	sess.term.SetReplyHandler(sess.replyToPTY)
 	return sess
 }

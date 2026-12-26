@@ -29,9 +29,7 @@ func (s *paneSession) typeKeys(data []byte) error {
 }
 
 func (s *paneSession) typeKeysLocked(data []byte) error {
-	s.endRepaint() // what follows answers the input
-	s.input.feed(data, time.Now(), scene{shell: s.isShell(), dialog: s.dialogShown})
-	return s.write(data)
+	return s.typeLocked(data, data)
 }
 
 func (s *paneSession) isShell() bool {

@@ -1,6 +1,7 @@
 package mux
 
 import (
+	"bytes"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ const (
 )
 
 const (
+	pasteEnd = "\x1b[201~"
 	// burstGap separates two spells of typing.
 	burstGap = 1200 * time.Millisecond
 	// echoTime is how long output after a key still counts as its echo.
@@ -173,6 +175,13 @@ func (b *inputBox) feed(data []byte, now time.Time, sc scene) {
 // next reads one key and returns its length, or 0 if it is not complete.
 func (b *inputBox) next(data []byte, working bool, sc scene) int {
 	c := data[0]
+	if c == 0x1b && b.pasting && !bytes.HasPrefix(data, []byte(pasteEnd)) {
+		if strings.HasPrefix(pasteEnd, string(data[:min(len(data), len(pasteEnd))])) {
+			return 0
+		}
+		b.rough = true // text of the paste; what the program makes of it is not known
+		return 1
+	}
 	if c == 0x1b {
 		return b.escape(data, working, sc)
 	}

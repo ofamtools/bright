@@ -6,10 +6,10 @@ func changedFileActions() []ActionSpec {
 	return []ActionSpec{
 		{
 			ID: "changed_file.list", Answers: true, Noun: "changed_file", Verb: "list", Tier: "atomic", Mode: "normal",
-			Title: "List unsaved files", ShortLabel: "list unsaved files",
-			Description: "List the files that are in no commit, and the commits that are only on this Mac: the same facts as the Unsaved page. Without parameters: all worktrees. Who changed a file is a guess from times, and says how sure it is. It changes nothing.",
+			Title: "List dirty files", ShortLabel: "list dirty files",
+			Description: "List the dirty files (unsaved: not saved in a commit), and the commits that are not pushed: the same facts as the Dirty page. Without parameters: all worktrees. Who changed a file is a guess from times, and says how sure it is. It changes nothing.",
 			Params: []ParamSpec{
-				{Name: "source", Type: "string", Description: "One list by its name: unsaved:<worktree ID>, commit:<commit>, or compare:<from>..<to> for what the second one changed since they parted"},
+				{Name: "source", Type: "string", Description: "One list by its name: dirty:<worktree ID>, commit:<commit>, or compare:<from>..<to> for what the second one changed since they parted"},
 				{Name: "path", Type: "string", Description: "A folder in the worktree to list, or in the repo that the commits of the source are in"},
 				{Name: "worktreeId", Type: "ref", TargetKind: "worktree", Description: "Only this worktree"},
 				{Name: "repoId", Type: "ref", TargetKind: "repo", Description: "Only the worktrees of this repo"},
@@ -34,7 +34,7 @@ func changedFileActions() []ActionSpec {
 			Title: "Open the diff of a file", ShortLabel: "open diff",
 			Description: "Open a file of a list of changed files with its diff, beside the other files of the list.",
 			Params: []ParamSpec{
-				{Name: "source", Type: "string", Required: true, Description: "The list, such as unsaved:<worktree ID>"},
+				{Name: "source", Type: "string", Required: true, Description: "The list, such as dirty:<worktree ID>"},
 				{Name: "file", Type: "string", Description: "The file to start on, from the top folder of the repo"},
 			},
 		},

@@ -11,6 +11,9 @@ import (
 	"bright/internal/vt"
 )
 
+// tabOfPage is the Sub of a click on the line of tabs, which means that very tab.
+const tabOfPage = 1
+
 // workTab is a page that is a tab of Work. It is left out while its setting is off.
 type workTab struct {
 	id             pageID
@@ -22,7 +25,7 @@ type workTab struct {
 // nothing of the others, so a new tab is one line here.
 var workTabs = []workTab{
 	{id: pageCoordination, label: "Coordination", setting: domain.CoordinationPageSetting},
-	{id: pageUnsaved, label: "Unsaved", setting: domain.UnsavedPageSetting, key: "g ~"},
+	{id: pageDirty, label: "Dirty", setting: domain.DirtyPageSetting, key: "g ~"},
 	{id: pageWorktrees, label: "Worktrees"},
 	{id: pageRepos, label: "Repos"},
 	{id: pageWhatsNew, label: "What's new", setting: domain.WhatsNewPageSetting},
@@ -33,9 +36,23 @@ func (a *App) shownWorkTabs() []workTab {
 	if !a.settingBool(domain.WorkPageSetting, true) {
 		return nil
 	}
-	return slices.DeleteFunc(slices.Clone(workTabs), func(t workTab) bool {
-		return t.setting != "" && !a.settingBool(t.setting, true)
-	})
+	return a.shownTabs(workTabs, "")
+}
+
+// shownTabs are the tabs of a row that are not off, in the order of a setting.
+func (a *App) shownTabs(all []workTab, order string) []workTab {
+	names := make([]string, len(all))
+	for i, t := range all {
+		names[i] = string(t.id)
+	}
+	var out []workTab
+	for _, name := range domain.InOrder(order, names) {
+		t := all[slices.Index(names, name)]
+		if t.setting == "" || a.settingBool(t.setting, true) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // homeTab is where g u goes.
@@ -97,7 +114,7 @@ func (a *App) drawWorkTabs(r render.Rect, pal render.Palette) (render.Rect, bool
 		} else {
 			x = a.screen.DrawBadge(x, r.Y, end, label, pal.TextDim, pal.Surface, false) + 1
 		}
-		a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: r.Y, W: x - start - 1, H: 1}, Scope: "shell", Kind: "tab", ID: string(t.id), Index: -1})
+		a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: r.Y, W: x - start - 1, H: 1}, Scope: "shell", Kind: "tab", ID: string(t.id), Sub: tabOfPage, Index: -1})
 	}
 	if hint := "( ) tab"; x+len(hint)+4 < end {
 		a.screen.DrawText(end-len(hint)-3, r.Y, len(hint), hint, pal.Muted, pal.Surface, vt.Attr(0))
@@ -116,6 +133,11 @@ func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, a.decisionsPageOn()
 	case pageByPane:
 		return aux, a.byPaneInNavigation()
+	case pagePulls:
+		return aux, a.pullsInNavigation()
+	case pageNoise:
+		aux.label = a.noiseTitle()
+		return aux, a.noiseInNavigation()
 	case pageNouns:
 		return aux, a.nounsInNavigation()
 	case pageSystem:
@@ -140,7 +162,7 @@ func (a *App) workPickerItems() []picker.Item {
 	news := cmp.Or(a.whatsNewBadge(), "page")
 	details := map[pageID]string{
 		pageCoordination: "Agents and lanes of each repo, overlapping files and the release turn",
-		pageUnsaved:      "Files that are in no commit: whose they are, and what is lost if the folder goes",
+		pageDirty:        "Unsaved work: files that are not saved in a commit, whose they are, and what is lost if the folder goes",
 		pageWorktrees:    "Every branch and folder: who works in it, what is not committed, merged or finished",
 		pageRepos:        "Every repo with its worktrees, agents, open lanes and release turn",
 		pageWhatsNew:     "What each release changed, how to get there and which keys to try",

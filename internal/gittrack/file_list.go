@@ -31,12 +31,12 @@ type fileReader struct {
 
 // fileReaders has one line for each source that Bright can read.
 var fileReaders = map[string]fileReader{
-	domain.FilesUnsaved: {
+	domain.FilesDirty: {
 		list: func(ctx context.Context, from domain.FileSource) (domain.FileList, error) {
-			list, _, err := listUnsaved(ctx, from)
+			list, _, err := listDirty(ctx, from)
 			return list, err
 		},
-		diff: diffUnsaved,
+		diff: diffDirty,
 	},
 	domain.FilesCommit:  {list: listRange, diff: diffRange},
 	domain.FilesCompare: {list: listRange, diff: diffRange},
@@ -56,7 +56,7 @@ func ListFiles(ctx context.Context, from domain.FileSource) (domain.FileList, er
 	if err != nil {
 		return domain.FileList{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, unsavedTimeout)
+	ctx, cancel := context.WithTimeout(ctx, dirtyTimeout)
 	defer cancel()
 	return r.list(ctx, from)
 }
@@ -70,7 +70,7 @@ func DiffFile(ctx context.Context, from domain.FileSource, path string) (domain.
 	if path = filepath.Clean(path); !filepath.IsLocal(path) {
 		return domain.FileDiff{}, fmt.Errorf("%s is no path inside the worktree", path)
 	}
-	ctx, cancel := context.WithTimeout(ctx, unsavedTimeout)
+	ctx, cancel := context.WithTimeout(ctx, dirtyTimeout)
 	defer cancel()
 	return r.diff(ctx, from, path)
 }
@@ -119,9 +119,9 @@ func plainError(ctx context.Context, err error) error {
 	return err
 }
 
-// diffUnsaved compares a file on the disk with the last commit. Only a file that git calls
+// diffDirty compares a file on the disk with the last commit. Only a file that git calls
 // changed is read.
-func diffUnsaved(ctx context.Context, from domain.FileSource, path string) (domain.FileDiff, error) {
+func diffDirty(ctx context.Context, from domain.FileSource, path string) (domain.FileDiff, error) {
 	d := domain.FileDiff{Source: from, Path: path}
 	g := newGitDir(from.Dir, "GIT_LITERAL_PATHSPECS=1")
 	files, noCommit, _, err := g.status(ctx, path)
@@ -134,7 +134,7 @@ func diffUnsaved(ctx context.Context, from domain.FileSource, path string) (doma
 		}
 	}
 	if d.Letter == "" {
-		return d, fmt.Errorf("%s has nothing that is not saved", path)
+		return d, fmt.Errorf("%s is not dirty", path)
 	}
 	if !noCommit {
 		if at, err := g.run(ctx, "log", "-1", "--format=%ct", "--", path); err == nil {

@@ -100,7 +100,7 @@ func Draw(p Pen, cols list.Columns, f domain.ChangedFile, now time.Time) {
 	} else {
 		p.cell(staged, f.Staged, pal.Teal, 0)
 	}
-	p.cell(cols.Of("who"), f.By.Text(), WhoColor(pal, f.By), 0)
+	p.cell(cols.Of("who"), f.By.Short(), WhoColor(pal, f.By), 0)
 	here := pal.TextDim
 	if f.IsNew() {
 		here = pal.Orange

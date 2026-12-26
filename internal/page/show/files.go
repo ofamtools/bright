@@ -9,12 +9,12 @@ import (
 	"bright/internal/view"
 )
 
-// unsavedIn is what is not saved in the worktrees of a record, where the shell knows it.
-func unsavedIn(s page.Snapshot, ref domain.Ref) page.Unsaved {
-	if src, ok := s.(page.UnsavedFiles); ok {
-		return src.Unsaved(ref)
+// dirtyIn is what is dirty in the worktrees of a record, where the shell knows it.
+func dirtyIn(s page.Snapshot, ref domain.Ref) page.Dirty {
+	if src, ok := s.(page.DirtyFiles); ok {
+		return src.Dirty(ref)
 	}
-	return page.Unsaved{}
+	return page.Dirty{}
 }
 
 // filesOf are the full paths of the changed files on the page.

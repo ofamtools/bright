@@ -15,12 +15,13 @@ import (
 type format struct {
 	files string // under the home directory
 	read  func(c *conversation, line []byte)
+	steps func(w *workLog, line []byte) // nil: Bright cannot tell where it works
 }
 
 var formats = map[string]format{
-	"claude":      {files: ".claude/projects/*/*.jsonl", read: readClaude},
-	"codex":       {files: ".codex/sessions/*/*/*/*.jsonl", read: readCodex},
-	"antigravity": {files: ".gemini/antigravity-cli/brain/*/.system_generated/logs/transcript_full.jsonl", read: readAntigravity},
+	"claude":      {files: ".claude/projects/*/*.jsonl", read: readClaude, steps: stepsClaude},
+	"codex":       {files: ".codex/sessions/*/*/*/*.jsonl", read: readCodex, steps: stepsCodex},
+	"antigravity": {files: ".gemini/antigravity-cli/brain/*/.system_generated/logs/transcript_full.jsonl", read: readAntigravity, steps: stepsAntigravity},
 	"omp":         {files: ".omp/agent/sessions/*/*.jsonl", read: readOmp},
 }
 

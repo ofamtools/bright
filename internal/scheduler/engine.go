@@ -25,6 +25,7 @@ type Engine struct {
 	stopCh   chan struct{}
 	stopOnce sync.Once
 	started  bool
+	ended    chan struct{} // closed after the last tick
 }
 
 // NewEngine creates a strictly encapsulated Scheduler & Pomodoro Engine.
@@ -33,6 +34,7 @@ func NewEngine(st *store.Store, invoker ActionInvoker) *Engine {
 		store:   st,
 		invoker: invoker,
 		stopCh:  make(chan struct{}),
+		ended:   make(chan struct{}),
 	}
 }
 
@@ -69,7 +71,26 @@ func (e *Engine) Stop() {
 	})
 }
 
+// StopWithin also waits for a tick that is under way, because it writes to the store. It
+// returns false if the tick takes longer, as it can when it runs a command.
+func (e *Engine) StopWithin(limit time.Duration) bool {
+	e.Stop()
+	e.mu.Lock()
+	started := e.started
+	e.mu.Unlock()
+	if !started {
+		return true
+	}
+	select {
+	case <-e.ended:
+		return true
+	case <-time.After(limit):
+		return false
+	}
+}
+
 func (e *Engine) loop() {
+	defer close(e.ended)
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 	for {

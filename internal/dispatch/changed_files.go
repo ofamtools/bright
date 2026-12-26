@@ -33,12 +33,12 @@ func (d *Dispatcher) dispatchChangedFile(ctx context.Context, actionID string, a
 		if err != nil {
 			return Result{}, err
 		}
-		if from.Kind != domain.FilesUnsaved {
+		if from.Kind != domain.FilesDirty {
 			return rangeFilesOf(ctx, actionID, from)
 		}
 		of = domain.Ref{Kind: "worktree", ID: from.ID}
 	}
-	board, err := recs.Unsaved(ctx)
+	board, err := recs.Dirty(ctx, d.Whereabouts())
 	if err != nil {
 		return Result{}, err
 	}
@@ -46,7 +46,7 @@ func (d *Dispatcher) dispatchChangedFile(ctx context.Context, actionID string, a
 		board.Trees, _ = board.Of(of)
 	}
 	if boolArg(args, "nobody", false) {
-		var left []domain.UnsavedTree
+		var left []domain.DirtyTree
 		for _, t := range board.Trees {
 			if !t.WorkedOn() {
 				left = append(left, t)
@@ -58,12 +58,15 @@ func (d *Dispatcher) dispatchChangedFile(ctx context.Context, actionID string, a
 	return Result{ActionID: actionID, Message: counts.Text(), Data: changedFiles{counts, board.Trees, board.Looked, board.ReadAt}}, nil
 }
 
+// Whereabouts knows where agents work. There is one, since it remembers what it read.
+func (d *Dispatcher) Whereabouts() *coordination.Whereabouts { return d.where }
+
 // changedFiles is the answer of changed_file.list.
 type changedFiles struct {
-	Counts        domain.UnsavedCounts `json:"counts"`
-	Worktrees     []domain.UnsavedTree `json:"worktrees"`
-	WorktreesRead int                  `json:"worktreesRead"`
-	ReadAt        time.Time            `json:"readAt"`
+	Counts        domain.DirtyCounts `json:"counts"`
+	Worktrees     []domain.DirtyTree `json:"worktrees"`
+	WorktreesRead int                `json:"worktreesRead"`
+	ReadAt        time.Time          `json:"readAt"`
 }
 
 // Table is the answer for reading: a block for each worktree.
@@ -72,10 +75,10 @@ func (c changedFiles) Table() string {
 	for _, t := range c.Worktrees {
 		about := []string{t.Branch, domain.ShortCwd(t.Path), t.AgentText(c.ReadAt)}
 		if t.CommitsN > 0 {
-			about = append(about, fmt.Sprintf("%d commits only on this Mac", t.CommitsN))
+			about = append(about, fmt.Sprintf("commits not pushed: %d", t.CommitsN))
 		}
-		if len(t.Aside) > 0 {
-			about = append(about, fmt.Sprintf("%d set aside (git stash)", len(t.Aside)))
+		if len(t.Stashes) > 0 {
+			about = append(about, fmt.Sprintf("stashes: %d", len(t.Stashes)))
 		}
 		if t.Problem != "" {
 			about = append(about, t.Problem)
@@ -131,7 +134,7 @@ func (d *Dispatcher) listSource(ctx context.Context, name string, args map[strin
 	if err != nil {
 		return from, err
 	}
-	if from.Kind != domain.FilesUnsaved {
+	if from.Kind != domain.FilesDirty {
 		from.Dir, err = d.callerFolder(ctx, strArg(args, "path"), d.currentStorePaneID(ctx))
 		return from, err
 	}

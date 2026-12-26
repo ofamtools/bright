@@ -11,7 +11,7 @@ import (
 // Where a list of changed files comes from. A new source needs a name here and a
 // reader in gittrack; everything that shows or takes a list works then.
 const (
-	FilesUnsaved = "unsaved" // of a worktree, since its last commit
+	FilesDirty   = "dirty"   // of a worktree, since its last commit
 	FilesCommit  = "commit"  // of one commit
 	// FilesCompare is what the second point changed since it parted from the first, as in
 	// git diff from...to. The second point can also be the path of a worktree: then what is not
@@ -27,7 +27,7 @@ type FileSource struct {
 	Dir  string `json:"dir,omitempty"` // the folder in which the paths start
 }
 
-// Name is the source in one word, as actions take it: unsaved:<worktree>, commit:<hash> or
+// Name is the source in one word, as actions take it: dirty:<worktree>, commit:<hash> or
 // compare:<from>..<to>.
 func (s FileSource) Name() string {
 	if s.To != "" {
@@ -39,8 +39,8 @@ func (s FileSource) Name() string {
 // ParseFileSource reads such a name.
 func ParseFileSource(name string) (FileSource, error) {
 	kind, id, ok := strings.Cut(strings.TrimSpace(name), ":")
-	if !ok || id == "" || !slices.Contains([]string{FilesUnsaved, FilesCommit, FilesCompare}, kind) {
-		return FileSource{}, fmt.Errorf("%q is no list of files: write unsaved:<worktree ID>", name)
+	if !ok || id == "" || !slices.Contains([]string{FilesDirty, FilesCommit, FilesCompare, FilesPull}, kind) {
+		return FileSource{}, fmt.Errorf("%q is no list of files: write dirty:<worktree ID>", name)
 	}
 	s := FileSource{Kind: kind, ID: id}
 	if kind == FilesCompare {
@@ -65,7 +65,7 @@ const (
 	PartStaged = "partly"
 )
 
-// SamePath is another worktree in which the same file of the repo is not saved either.
+// SamePath is another worktree in which the same file of the repo is dirty too.
 type SamePath struct {
 	WorktreeID string    `json:"worktreeId"`
 	Branch     string    `json:"branch"`
@@ -84,7 +84,7 @@ type ChangedFile struct {
 	Size      int64      `json:"size,omitempty"`
 	ChangedAt time.Time  `json:"changedAt,omitzero"` // of the file on disk; a deleted one has none
 	By        ChangedBy  `json:"changedBy,omitzero"`
-	Also      []SamePath `json:"alsoUnsavedIn,omitempty"`
+	Also      []SamePath `json:"alsoDirtyIn,omitempty"`
 }
 
 // IsNew reports whether the older side has no version of the file.
@@ -120,7 +120,7 @@ func (f ChangedFile) Sign() string {
 	return "~"
 }
 
-// OnlyHere is what is gone when a file that is not saved goes.
+// OnlyHere is what is gone when a dirty file goes.
 func (f ChangedFile) OnlyHere() string {
 	switch n := f.Added + f.Removed; {
 	case f.Letter == LetterDeleted:

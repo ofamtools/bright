@@ -172,8 +172,8 @@ func (b *binder) path(p string, it item) string {
 			return color
 		case "linked":
 			return strconv.Itoa(len(b.graphOf(it.rec).Direct))
-		case "unsaved":
-			return b.unsavedCount(it.rec)
+		case "dirty":
+			return b.dirtyCount(it.rec)
 		case "nearby":
 			return strconv.Itoa(len(b.graphOf(it.rec).Indirect))
 		}
