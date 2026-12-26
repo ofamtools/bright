@@ -145,8 +145,8 @@ func (r *Repo) findThose(ctx context.Context, names []string, on point) (list []
 			return nil, nil, err
 		}
 		branch, _, _ := strings.Cut(name, ":")
-		if left.commit != "" && r.contains(ctx, left.commit, on.commit) {
-			list = append(list, point{name: branch, commit: left.commit})
+		if left.found() != "" && r.contains(ctx, left.found(), on.commit) {
+			list = append(list, point{name: branch, commit: left.found()})
 			continue
 		}
 		gone, lost = append(gone, Clash{Branch: branch, Files: []string{}, Why: left.Error()}), append(lost, left)
@@ -155,7 +155,7 @@ func (r *Repo) findThose(ctx context.Context, names []string, on point) (list []
 	// wrong order, and a mistake of whoever wrote it.
 	for i, left := range lost {
 		for j, other := range gone {
-			if p, err := r.find(ctx, other.Branch); i != j && left.commit != "" && err == nil && r.contains(ctx, left.commit, p.commit) {
+			if p, err := r.find(ctx, other.Branch); i != j && left.found() != "" && err == nil && r.contains(ctx, left.found(), p.commit) {
 				return nil, nil, left
 			}
 		}

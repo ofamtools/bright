@@ -41,6 +41,9 @@ type leftError struct {
 
 func (e *leftError) Error() string { return e.why }
 
+// found is the commit, or empty when it is not here at all.
+func (e *leftError) found() string { return e.commit }
+
 // find is the commit of a branch, a tag or a commit ID. name:commit is that branch at exactly
 // that commit, whatever was added to it since; the commit has to be in the
 // branch. An empty name is the commit of the folder.

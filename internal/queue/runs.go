@@ -137,6 +137,9 @@ func (b *runBook) makes(entry domain.Record) (domain.Record, bool) {
 // startOf is a start of a queue.
 type startOf struct{ first domain.Record }
 
+// asBegun is the run as it was first, before any restart.
+func (s startOf) asBegun() domain.Record { return s.first }
+
 // had is true for an entry that was ready when the queue started.
 func (s startOf) had(entry domain.Record) bool {
 	if offered := startedFor(s.first, offerValue); offered != "" {
@@ -160,7 +163,7 @@ func (b *runBook) started(queueID string) (run domain.Record, begin startOf, ok 
 		return run, begin, false
 	}
 	begin = startOf{first: runs[len(runs)-1]}
-	return b.latest(begin.first), begin, true
+	return b.latest(begin.asBegun()), begin, true
 }
 
 func (b *runBook) follows(run domain.Record) bool { return slices.Contains(b.followed, run.ID) }

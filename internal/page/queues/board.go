@@ -76,6 +76,7 @@ func (r run) makes() string            { return r.words.Makes }
 func (r run) record() domain.Record    { return r.rec }
 func (r run) of() string               { return r.rec.StringProp("pipelineId") }
 func (r run) stepsChanged() bool       { return r.changed }
+func (r run) oneAtATime() bool         { return r.pipe.StringProp("runs") == domain.RunsOne }
 
 // pipeline is its name.
 func (r run) pipeline() string {
@@ -322,7 +323,7 @@ func (b *board) run(id string) (run, bool) {
 // turnOf is the run that a pipeline has to wait for, when it does one at a time.
 func (b *board) turnOf(pipelineID string) (run, bool) {
 	i := slices.IndexFunc(b.runs, func(r run) bool {
-		return pipelineID != "" && r.of() == pipelineID && r.live() && r.pipe.StringProp("runs") == domain.RunsOne
+		return pipelineID != "" && r.of() == pipelineID && r.live() && r.oneAtATime()
 	})
 	if i < 0 {
 		return run{}, false
