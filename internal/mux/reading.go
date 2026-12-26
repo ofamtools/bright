@@ -23,6 +23,7 @@ type reading struct {
 	since atomic.Int64 // when the loop began to wait for output; 0 while it does not wait
 	ended chan struct{}
 	take  sync.Mutex // held while output is taken from the terminal and put on the screen
+	held  atomic.Bool
 }
 
 func newReading() *reading { return &reading{ended: make(chan struct{})} }
@@ -83,10 +84,19 @@ func (r *reading) hold(limit time.Duration) bool {
 	}()
 	select {
 	case <-held:
+		r.held.Store(true)
 		r.got() // a held loop is not quiet, there can be output that it did not take
 		return true
 	case <-time.After(limit):
 		return false
+	}
+}
+
+// release ends a hold.
+func (r *reading) release() {
+	if r.held.CompareAndSwap(true, false) {
+		r.wait()
+		r.take.Unlock()
 	}
 }
 
