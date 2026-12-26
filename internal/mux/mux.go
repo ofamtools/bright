@@ -98,7 +98,7 @@ type paneSession struct {
 	lastScanEp uint64
 	// Output before this time is the pane redrawing itself because we asked it to.
 	repaintUntil time.Time
-	readDone     chan struct{}
+	reading      *reading
 	cleanupDir   string
 	input        *inputBox
 }
@@ -338,7 +338,7 @@ func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.Fi
 		rows:       opts.Rows,
 		startedAt:  now,
 		lastOutput: now,
-		readDone:   make(chan struct{}),
+		reading:    newReading(),
 		cleanupDir: cleanupDir,
 		input:      newInputBox(BoxEmpty, "", true),
 	}
@@ -665,14 +665,12 @@ func (m *Multiplexer) session(paneID string) (*paneSession, error) {
 }
 
 func (s *paneSession) readLoop(ptmx *os.File, onDirty func(string)) {
-	defer func() {
-		if s.readDone != nil {
-			close(s.readDone)
-		}
-	}()
+	defer s.reading.end()
 	buf := make([]byte, 32*1024)
 	for {
+		s.reading.wait()
 		n, err := ptmx.Read(buf)
+		s.reading.got()
 		if n > 0 {
 			chunk := buf[:n]
 			_, _ = s.term.Write(chunk)
@@ -697,9 +695,9 @@ func (s *paneSession) waitLoop(onExit func(*paneSession)) {
 			code = 1
 		}
 	}
+	s.drainOutput(code)
 	s.mu.Lock()
 	ptmx := s.detachLocked()
-	s.exitCode = code
 	cleanupDir := s.cleanupDir
 	s.cleanupDir = ""
 	s.mu.Unlock()
@@ -710,6 +708,19 @@ func (s *paneSession) waitLoop(onExit func(*paneSession)) {
 		_ = os.RemoveAll(cleanupDir)
 	}
 	onExit(s)
+}
+
+// drainOutput notes how the program ended and reads the rest of what it wrote. Until then the
+// pane counts as alive: who sees it exited sees its whole screen. A stopped pane has no
+// terminal to read any more.
+func (s *paneSession) drainOutput(code int) {
+	s.mu.Lock()
+	s.exitCode = code
+	open := s.ptmx != nil
+	s.mu.Unlock()
+	if open {
+		s.reading.drain()
+	}
 }
 
 // detachLocked transfers responsibility for closing the PTY to the caller.
