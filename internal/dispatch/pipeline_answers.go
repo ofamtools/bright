@@ -106,6 +106,13 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		if answer != "" && status != "passed" {
 			return Result{}, true, fmt.Errorf("status %s and an answer do not go together: leave out the status", status)
 		}
+		given := pipeline.StepWord{Token: token, Status: status, Answer: answer, Reason: reason, Handoff: handoff}
+		switch said, err := pipeline.SaidAlready(ctx, d.store, runRec, *matched, given); {
+		case err != nil:
+			return Result{}, true, err
+		case said.ID != "":
+			return Result{ActionID: actionID, Message: "The step has this answer already", Done: said}, true, nil
+		}
 		reportedArtifacts := pipeline.ParseArtifactPaths(args["artifacts"])
 		registeredArtifacts := pipeline.RegisterArtifacts(ctx, d.store, runID, runRec.StringProp("taskId"), paneID, stepID, reportedArtifacts)
 		signal := map[string]any{
@@ -138,7 +145,7 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 			status = answer
 		}
 		kept := ""
-		if matched.Status != "running" && matched.Status != "needs_input" {
+		if matched.Token == "" {
 			kept = ". The step does not wait now, so this is kept until it does"
 		}
 		return Result{
@@ -160,6 +167,10 @@ func fileOrText(what, given string) (string, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		if filepath.IsAbs(given) && !strings.Contains(given, " ") {
 			return "", fmt.Errorf("the %s names the file %s, and there is no such file", what, given)
+		}
+		looksLikeFile := strings.ContainsAny(given, `/\`) || strings.HasSuffix(given, ".md") || strings.HasSuffix(given, ".txt")
+		if looksLikeFile && !strings.ContainsAny(given, " \t") {
+			return "", fmt.Errorf("the %s looks like the name of a file, and %s is not there: give the whole path of the file, or write more than one word", what, given)
 		}
 		return given, nil
 	}

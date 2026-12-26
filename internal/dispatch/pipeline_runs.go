@@ -53,12 +53,17 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		if err != nil {
 			return Result{}, true, err
 		}
-		runRec, err := d.startPipeline(ctx, pipeline.RunRequest{PipelineID: id, TaskID: taskID, Values: values, NoWait: !boolArg(args, "wait", true)})
+		wait := boolArg(args, "wait", true)
+		runRec, err := d.startPipeline(ctx, pipeline.RunRequest{PipelineID: id, TaskID: taskID, Values: values, NoWait: !wait})
 		if err != nil {
 			return Result{}, true, err
 		}
 		d.applyInheritedProjects(ctx, runRec, nil, domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pipeline", ID: id})
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Pipeline %s -> %s (%s)", id, runRec.StringProp("status"), runRec.ID), Done: runRec}, true, nil
+		res := Result{ActionID: actionID, Message: fmt.Sprintf("Pipeline %s -> %s (%s)", id, runRec.StringProp("status"), runRec.ID), Done: runRec}
+		if status := runRec.StringProp("status"); wait && status != "passed" { // whoever waited must not take it for a yes
+			return res, true, fmt.Errorf("the run of %q ended as %s: %s", cmp.Or(runRec.Title(), id), status, runRec.StringProp("summary"))
+		}
+		return res, true, nil
 
 	case "pipeline.status":
 		runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: strArg(args, "runId")})

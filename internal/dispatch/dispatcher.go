@@ -115,10 +115,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 	if eng, ok := pipe.(*pipeline.Engine); ok && eng != nil {
 		eng.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
 			res, err := d.Execute(ctx, actionID, args)
-			if err != nil {
-				return nil, err
-			}
-			return res.Data, nil
+			return res.Data, err // what came of it also when it failed
 		})
 	}
 	return d

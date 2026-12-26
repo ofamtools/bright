@@ -262,7 +262,7 @@ func (r *laundryRig) toTheJudge() askedAgent {
 		if mend.pane != "writer" {
 			r.t.Errorf("the work went to %s", mend.pane)
 		}
-		r.told(mend, finding+"\nand where it is")
+		r.told(mend, "  "+finding+"\n  and where it is")
 		r.commit()
 		r.must(mend, map[string]any{"summary": "mended " + finding})
 	}
@@ -310,11 +310,8 @@ func TestAnAnswerHoldsForTheCommitThatWasRead(t *testing.T) {
 	look := r.next("look")
 	newer := r.commit() // while it reads
 	r.must(look, map[string]any{"answer": "clean", "reason": "all is well"})
-	r.end(ended, "passed")
-
-	ended = r.start()
-	look = r.next("look")
-	r.told(look, "it said clean", "all is well", "git diff "+read+".."+newer)
+	look = r.next("look") // in the same run, and only at what is new
+	r.told(look, "said clean", "git diff "+read+".."+newer)
 	r.must(look, map[string]any{"answer": "clean"})
 	r.end(ended, "passed")
 
