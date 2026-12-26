@@ -77,6 +77,14 @@ type Pick struct {
 // Choice is one row of a Pick. Color is the name of a semantic colour.
 type Choice struct{ ID, Label, Detail, Badge, Color string }
 
+// Prompt opens a text input dialog, then runs Action with the typed text as Arg,
+// or sends Command{Name: Arg, Arg: text} back to the page when Action is empty.
+type Prompt struct {
+	Title, Body, Hint, Initial string
+	Action, Arg                string
+	Args                       map[string]any
+}
+
 // Ask opens the form of a catalog action with Args filled in.
 type Ask struct {
 	Action string
@@ -223,6 +231,7 @@ func (GoTo) effect()           {}
 func (Close) effect()          {}
 func (Form) effect()           {}
 func (Pick) effect()           {}
+func (Prompt) effect()         {}
 func (Ask) effect()            {}
 func (Undo) effect()           {}
 func (Reapply) effect()        {}

@@ -108,6 +108,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageByPane) {
 			return a.openByPane(), true, nil
 		}
+		if target == string(pageNouns) {
+			return a.openNouns(), true, nil
+		}
 		if target == string(pageSchedules) {
 			a.switchPage(pageSchedules)
 			return dispatch.Result{Message: "Page -> Schedules"}, true, nil
@@ -137,6 +140,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.whatsNewAction(actionID, args)
 	case "ui.page.by_pane":
 		return a.openByPane(), true, nil
+	case "ui.page.nouns":
+		return a.openNouns(), true, nil
 	case "ui.page.schedules":
 		a.switchPage(pageSchedules)
 		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil

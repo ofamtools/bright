@@ -104,6 +104,8 @@ func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, a.whatsNewInNavigation()
 	case pageByPane:
 		return aux, a.byPaneInNavigation()
+	case pageNouns:
+		return aux, a.nounsInNavigation()
 	default:
 		return aux, true
 	}

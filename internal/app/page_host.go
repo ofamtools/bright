@@ -27,6 +27,7 @@ import (
 	"bright/internal/page/files"
 	"bright/internal/page/focus"
 	"bright/internal/page/form"
+	"bright/internal/page/nouns"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/prompts"
@@ -90,6 +91,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageWorktrees:    worktreesPage,
 		pageRepos:        reposPage,
 		pageByPane:       bypane.Spec(),
+		pageNouns:        nouns.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
@@ -366,6 +368,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			}
 		case page.Pick:
 			a.openPagePicker(p, e)
+		case page.Prompt:
+			a.openPagePrompt(p, e)
 		case page.Ask:
 			a.actionForm(e.Action, e.Args)
 		case page.UseProfile:

@@ -310,7 +310,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	if err := s.BackfillRefRelations(ctx); err != nil {
 		return err
 	}
-	return s.BackfillPipelineStepRelations(ctx)
+	return s.finishSeedDefaults(ctx)
 }
 
 func seedDefaultTags(ctx context.Context, s *Store) (int, error) {

@@ -280,6 +280,9 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		// The turn is saved; a failure here is corrected by the next pane update.
 		_, _ = s.SettleTurns(ctx, paneID)
 	}
+	if kind == "noun" {
+		_, _, _ = s.EnsureNounTailor(ctx, rec)
+	}
 	return rec.Clone(), nil
 }
 

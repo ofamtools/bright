@@ -27,6 +27,31 @@ type Waker interface {
 	WakeAt() time.Time
 }
 
+// Action is one registered catalog action, as plain data for pages that inspect actions.
+type Action struct {
+	ID, Noun, Verb, Title, Description string
+	Tier, Mode, DefaultKey, ShortLabel string
+	When                               string
+	TargetKinds                        []string
+}
+
+// ActionCatalog is an optional Snapshot capability exposing all registered catalog actions.
+type ActionCatalog interface {
+	Actions() []Action
+}
+
+// PageTarget describes one page of Bright for pickers and noun-to-page listings.
+type PageTarget struct {
+	ID, Label, Icon, Color string
+	Custom                 bool
+	Kinds                  []string
+}
+
+// PageDirectory is an optional Snapshot capability exposing all built-in and custom pages.
+type PageDirectory interface {
+	PageTargets() []PageTarget
+}
+
 // Spec registers a page with the shell.
 type Spec struct {
 	New  func() Page

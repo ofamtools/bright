@@ -436,6 +436,23 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			return Result{}, true, err
 		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("%d noun(s)", len(schemas)), Data: schemas}, true, nil
+
+	case "noun.missing_action":
+		kind := strings.TrimSpace(strArg(args, "kind"))
+		title := strings.TrimSpace(strArg(args, "title"))
+		details := strings.TrimSpace(strArg(args, "details"))
+		rec, err := d.store.AddMissingAction(ctx, kind, title, details)
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Added missing action for %s: %s", kind, rec.Title()), Data: rec}, true, nil
+
+	case "noun.sync_tailors":
+		n, err := d.store.SyncAllNounTailors(ctx, true, strings.TrimSpace(strArg(args, "projectId")))
+		if err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Synced tailor tasks and lanes for %d noun(s)", n), Data: map[string]any{"count": n}}, true, nil
 	}
 	return Result{}, false, nil
 }

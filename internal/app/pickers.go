@@ -174,6 +174,15 @@ func (a *App) openPageJumpPicker() {
 			Color:  "cyan",
 		})
 	}
+	if a.nounsInNavigation() {
+		items = append(items, picker.Item{
+			ID:     "page:" + string(pageNouns),
+			Label:  "◈ Nouns (Tailor Every Noun, Bindings & Missing Actions)",
+			Badge:  "page",
+			Detail: "Nouns on the left; look, opens-on home, pages, actions, bindings, minor mode and missing actions on the right",
+			Color:  "cyan",
+		})
+	}
 	items = append(items,
 		picker.Item{
 			ID:     "page:" + string(pageReplay),
