@@ -1,5 +1,43 @@
 [
   {
+    "version": "v0.3.93",
+    "date": "2026-12-25",
+    "summary": "[[By pane]]: what each pane works on, says and asks",
+    "changes": [
+      {
+        "text": "[[By pane]] lists every pane by who needs you, with what it works on, the conversation one exchange at a time, and badges for what waits there",
+        "where": "`g j`, then type `by pane`",
+        "open": "by_pane",
+        "steps": [
+          {"key": "j", "does": "goes to the next pane"},
+          {"key": "enter", "does": "goes into the conversation"},
+          {"key": "h", "does": "shows the exchange before"},
+          {"key": "k", "does": "goes up to the badges"},
+          {"key": "enter", "does": "opens the page for what the badge counts"},
+          {"key": "ctrl+o", "does": "comes back"},
+          {"key": "esc", "does": "goes back to the panes"}
+        ],
+        "expect": "Panes that need you are on top in orange. A questions badge opens Questions on that group, ready to answer.",
+        "setting": "ui.by_pane_page",
+        "feature": "By pane"
+      },
+      {
+        "text": "**Bold** and `code` in an answer no longer show their marks",
+        "where": "By pane, record pages, Tasks, Feed and Agents",
+        "open": "by_pane",
+        "steps": [{"key": "enter", "does": "goes into the conversation"}],
+        "expect": "No stars or backticks are left in the text. In By pane and on record pages bold is bold and code is green."
+      },
+      {
+        "text": "The bottom bar and the inspector no longer name a key that the page shown uses for something else",
+        "where": "any page with its own keys, such as By pane",
+        "open": "by_pane",
+        "steps": [{"key": "f", "does": "hides the texts that you did not send"}],
+        "expect": "The bottom bar has no `f cycle view` and no `enter attach` here."
+      }
+    ]
+  },
+  {
     "version": "v0.3.92",
     "date": "2026-12-25",
     "summary": "One [[Work]] page: Coordination, Worktrees, Repos and What's new",
