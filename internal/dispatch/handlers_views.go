@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -197,23 +198,20 @@ func (d *Dispatcher) setSlots(ctx context.Context, actionID string, rec domain.R
 		var did []string
 		about := ""
 		one := func(address string, change map[string]any, clear []string) error {
-			full, err := l.Address(address)
+			place, err := l.Place(address)
 			if err != nil {
 				return err
 			}
-			before, _ := l.Node(full)
-			gone, err := l.Set(full, change, clear)
+			before, _ := l.Node(place)
+			gone, err := l.Set(place, change, clear)
 			if err != nil {
 				return err
 			}
-			if name, ok := change["name"].(string); ok && name != "" {
-				if to, err := l.Address(name); err == nil {
-					full = to
-				} else if up, _, ok := cutLast(full); ok {
-					full, _ = l.Address(up + "." + name)
-				}
+			full, err := l.Address(place)
+			if err != nil {
+				return err
 			}
-			after, _ := l.Node(full)
+			after, _ := l.Node(place)
 			line := full + " " + slotChange(before, after)
 			if len(gone) > 0 {
 				line += " (taken off: " + strings.Join(gone, ", ") + ")"
@@ -245,14 +243,6 @@ func (d *Dispatcher) setSlots(ctx context.Context, actionID string, rec domain.R
 	})
 }
 
-func cutLast(address string) (up, last string, ok bool) {
-	i := strings.LastIndex(address, ".")
-	if i < 0 {
-		return "", address, false
-	}
-	return address[:i], address[i+1:], true
-}
-
 // slotChange says in a few words what a slot was and is.
 func slotChange(before, after map[string]any) string {
 	was, is := view.ReadSlot(before), view.ReadSlot(after)
@@ -265,10 +255,13 @@ func slotChange(before, after map[string]any) string {
 			out = append(out, fmt.Sprintf("%s %s (was %s)", part.name, cmp.Or(part.is, "nothing"), cmp.Or(part.was, "nothing")))
 		}
 	}
-	if len(out) == 0 {
+	switch {
+	case len(out) > 0:
+		return strings.Join(out, ", ")
+	case reflect.DeepEqual(before, after):
 		return "is as it was"
 	}
-	return strings.Join(out, ", ")
+	return "is changed, but still has " + is.Now // the same number of other parts
 }
 
 var contentKeys = []string{"name", "show", "value", "text", "use", "when", "each", "style", "on", "parts"}

@@ -92,6 +92,18 @@ func TestSetUndoAndResetASlot(t *testing.T) {
 	if _, err := do("record.undo", nil); err != nil || slotNow(t, st, "repo.show", "title") != came || state() != "built-in" {
 		t.Fatalf("undo (%v) left %s, view is %s", err, slotNow(t, st, "repo.show", "title"), state())
 	}
+	for want, args := range map[string]map[string]any{
+		"place.branch name branch":  {"slot": "path", "name": "branch"},
+		"is changed, but still has": {"slot": "place", "parts": []any{map[string]any{"value": "id"}, map[string]any{"value": "path"}}},
+	} {
+		args["view"] = "repo.show"
+		if res, err := do("view.set", args); err != nil || !strings.Contains(res.Message, want) {
+			t.Errorf("%v says %q (%v), want %q", args, res.Message, err, want)
+		}
+		if _, err := do("view.reset", map[string]any{"view": "repo.show"}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := do("view.remove_slot", map[string]any{"view": "repo.show", "slot": "title"}); err != nil {
 		t.Fatal(err)
 	}

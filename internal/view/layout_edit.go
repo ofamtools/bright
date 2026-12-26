@@ -202,6 +202,19 @@ func (l Layout) Address(address string) (string, error) {
 	return addressOf(all, i), nil
 }
 
+// Place is where a slot is, in numbers: 2.3. It stays when the slot gets another name.
+func (l Layout) Place(address string) (string, error) {
+	all, i, err := l.at(address)
+	if err != nil {
+		return "", err
+	}
+	place := ""
+	for ; all[i].parent >= 0; i = all[i].parent {
+		place = "." + strconv.Itoa(all[i].index+1) + place
+	}
+	return Whole + place, nil
+}
+
 // Beside is the address of the slot that is step places further in the same parts, or "".
 func (l Layout) Beside(address string, step int) string {
 	all, i, err := l.at(address)
