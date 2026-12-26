@@ -1,5 +1,26 @@
 [
   {
+    "version": "v0.3.96",
+    "date": "2026-12-25",
+    "summary": "Enter goes to the page where you work on it",
+    "changes": [
+      {
+        "text": "Enter on a record goes to the page where you work on it, with the focus on that record",
+        "where": "Data, pickers, Focus, Work, By pane badges and custom pages",
+        "open": "data",
+        "steps": [
+          {"key": "h, then j to lane, l", "does": "chooses the lanes and moves into the rows"},
+          {"key": "enter", "does": "opens Tasks with that lane in focus"},
+          {"key": "enter", "does": "again: opens the record page, because the lane is already in focus"},
+          {"key": "ctrl+o", "does": "goes back"}
+        ],
+        "expect": "The record is shown even when a filter or fold hides it. If no page lists it, its record page opens and the status line says why.",
+        "setting": "ui.enter_opens_home",
+        "feature": "Noun page"
+      }
+    ]
+  },
+  {
     "version": "v0.3.95",
     "date": "2026-12-25",
     "summary": "Whole prompts and answers, straight from the agents",
