@@ -100,7 +100,7 @@ func (p *Page) drawDisabled(c page.Canvas, x, y, w int) {
 	c.Screen.DrawText(x, y, w, "Activity & Background History", pal.Text, pal.Bg, vt.AttrBold)
 	c.Screen.DrawHLine(x, y+1, w, pal.Border, pal.Bg)
 	c.Screen.DrawTruncated(x, y+3, w, "Activity page is disabled by setting:ui.activity_page (false).", pal.Amber, pal.Bg, vt.AttrBold)
-	c.Screen.DrawTruncated(x, y+4, w, "Press enter to open setting:ui.activity_page and re-enable it, or switch pages with g1..g8 / g s.", pal.Muted, pal.Bg, vt.AttrItalic)
+	c.Screen.DrawTruncated(x, y+4, w, "Press enter to open setting:ui.activity_page and re-enable it, or switch pages with [ and ].", pal.Muted, pal.Bg, vt.AttrItalic)
 }
 
 func (p *Page) drawHeader(c page.Canvas, x, y, w int, tl timeline) {

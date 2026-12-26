@@ -73,7 +73,7 @@ func (a *App) handlePrototypeAction(actionID string, args map[string]any) (dispa
 		return dispatch.Result{Message: "Prototypes -> " + p.label()}, true, nil
 	}
 	if a.ui.page != pagePrototypes {
-		return dispatch.Result{}, true, fmt.Errorf("open the Prototypes page first (g 9)")
+		return dispatch.Result{}, true, fmt.Errorf("open the Prototypes page first (%s)", a.wayToPage(pagePrototypes))
 	}
 	message := ""
 	switch actionID {

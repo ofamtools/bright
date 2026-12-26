@@ -175,7 +175,7 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 // pinned auxiliary pages and pinned custom pages so pinned pages never disappear, and then the
 // pages of agents that have a tab for now.
 func (a *App) topBarTabs() []topTab {
-	if a.sideTabsOn() {
+	if a.sideTabsOn() || a.ownPageOrder() && a.ui.settingString(domain.PageOrderSetting, "") != "" {
 		return a.sideTabsAsTabs()
 	}
 	return append(a.lastingTabs(), a.agentPageTabs()...)

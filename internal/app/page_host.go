@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"bright/internal/buildinfo"
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
@@ -228,12 +229,26 @@ func (d pageSnapshot) FocusedDot() (domain.DotSpec, bool) { return d.app.focused
 
 func (d pageSnapshot) Pages() iter.Seq2[string, string] {
 	return func(yield func(string, string) bool) {
-		for _, p := range pageOrder {
-			if !yield(p.num, d.app.mainLabel(p.id, p.label)) {
+		for _, p := range d.app.pageRows() {
+			if p.Key != "" && !yield(p.Key, p.Title) {
 				return
 			}
 		}
 	}
+}
+
+func (d pageSnapshot) WithPageKeys(version, text string) string {
+	return domain.PageWords(text, namesFixedNumbers(version), d.wayTo)
+}
+
+func (d pageSnapshot) StepsWithPageKeys(version string, steps []domain.ChangeStep) []domain.ChangeStep {
+	return domain.PageSteps(steps, namesFixedNumbers(version), d.wayTo)
+}
+
+func (d pageSnapshot) wayTo(id string) string { return d.app.wayToPage(pageID(id)) }
+
+func namesFixedNumbers(version string) bool {
+	return !buildinfo.Newer(version, domain.FixedNumbersUntil)
 }
 
 func (d pageSnapshot) Records(kind string) iter.Seq[domain.Record] {

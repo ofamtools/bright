@@ -2237,7 +2237,7 @@ func defaultMinorModes() map[string]map[string]any {
 			"when":        "sideTabs==keys && !dotFocused",
 			"enabled":     true,
 			"priority":    90,
-			"description": "The keys are in the list of pages at the side: enter opens, p pins, x closes the tab, space opens or closes a group, esc goes back.",
+			"description": "The keys are in the list of pages: enter opens, J and K move a page, N starts a group and e names it, - hides, + shows what is hidden, u takes your last change back, p pins, x closes the tab, space opens or closes a group, esc goes back. In the line at the top h and l go and H and L move.",
 		},
 		"minor.service": {
 			"title":       "Running Service Mode",
@@ -2648,14 +2648,14 @@ func defaultSettings() map[string]map[string]any {
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "layout",
-			"description": "Organize questions into batch groups on [8] Questions so you can answer a whole set together.",
+			"description": "Organize questions into batch groups on Questions so you can answer a whole set together.",
 		},
 		"ui.questions_split_sections": {
 			"title":       "Split Questions into For Me & My Questions",
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "layout",
-			"description": "Separate [8] Questions into two sections: Questions for Me (agent decisions) and My Questions (owner Q&A log). Disable for one combined list.",
+			"description": "Separate Questions into two sections: Questions for Me (agent decisions) and My Questions (owner Q&A log). Disable for one combined list.",
 		},
 		"ui.activity_page": {
 			"title":       "Enable Activity & Background History Page",

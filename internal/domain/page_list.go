@@ -157,7 +157,9 @@ type PageRow struct {
 	Sign    string `json:"sign,omitempty"`
 	Working int    `json:"working,omitempty"`
 	Waiting int    `json:"waiting,omitempty"`
-	New     int    `json:"new,omitempty"` // how many of Waiting you have not seen
+	New     int    `json:"new,omitempty"`   // how many of Waiting you have not seen
+	From    string `json:"from,omitempty"`  // the group that it is in without your own order
+	Later   bool   `json:"later,omitempty"` // it came with a later release, and you have not placed it
 }
 
 // PaneWork is what the list needs to know of a pane.

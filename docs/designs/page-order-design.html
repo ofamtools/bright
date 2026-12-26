@@ -22,7 +22,7 @@ img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
 <div><b>Hide</b><kbd>-</kbd> hides, <kbd>+</kbd> shows what is hidden. A hidden page still opens by its own key and by search.</div>
 <div><b>Numbers</b>What you see is what you press: the row that shows 4 opens with <kbd>g 4</kbd>.</div>
 </div>
-<nav><a href="#decide">Decided</a><a href="#move">Moving</a><a href="#groups">Groups</a><a href="#hide">Hiding</a><a href="#numbers">Numbers</a><a href="#fixed">Fixed numbers</a><a href="#calls">Calls with a number</a><a href="#new">New pages</a><a href="#data">The data</a><a href="#agents">Agents</a><a href="#keys">Free keys</a><a href="#settings">Settings</a><a href="#steps">Steps</a></nav>
+<nav><a href="#decide">Decided</a><a href="#move">Moving</a><a href="#groups">Groups</a><a href="#hide">Hiding</a><a href="#numbers">Numbers</a><a href="#fixed">Fixed numbers</a><a href="#calls">Calls with a number</a><a href="#new">New pages</a><a href="#data">The data</a><a href="#agents">Agents</a><a href="#keys">Free keys</a><a href="#settings">Settings</a><a href="#steps">Steps</a><a href="#built">As it is built</a></nav>
 
 <h2 id="decide">What is decided</h2>
 <ul>
@@ -280,5 +280,16 @@ config
 <li>Five <kbd>J</kbd> and one <kbd>u</kbd> give the list from before. The same when an agent moved another page in between, and that page stays where it is.</li>
 <li>With no change of yours left, <kbd>u</kbd> in the list does what it does on a page.</li>
 <li>A row with a wide title such as うるさい moves without breaking the edge.</li>
+</ul>
+<h2 id="built">As it is built</h2>
+<p>All steps of the design are in. The setting <code>ui.page_own_order</code> (on) gives the old fixed order and numbers back when it is off; your order is kept for later.</p>
+<img src="../../../handoff/designs/page-order-pictures/built/2-groups.png" alt="The built list with a closed group, a named group and one hidden page">
+<ul>
+<li>What differs: a closed group is closed in every window, not in one. A group cannot stand above the rows that are in no group, because those rows would then be in it.</li>
+<li>In the list a click opens when the button goes up, because the same press can begin a drag. The tabs at the top open at once and are moved with <kbd>H</kbd> and <kbd>L</kbd>, not with the mouse.</li>
+<li>While nothing was moved, the tabs at the top are as before. They show the order of the list, with groups, from your first change on and while the keys are in them.</li>
+<li><kbd>g 1</kbd> to <kbd>g 9</kbd> run the new action <code>ui.page.place</code>. <code>ui.page.goto</code> goes by name, and <code>page=4</code> there still means Tasks. A key of your own that ran it with a number keeps its page.</li>
+<li>When somebody else changed the same rows after you, <kbd>u</kbd> puts your row next to the neighbour that it had, and leaves theirs.</li>
+<li>Notes of releases after v0.3.116 write <code>{page:tasks}</code> in <code>where</code>, <code>steps</code>, <code>look</code> and <code>expect</code>. Bright shows the keys that open the page now. A test refuses <code>g 1</code> to <code>g 9</code> there.</li>
 </ul>
 </body></html>

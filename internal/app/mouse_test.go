@@ -45,7 +45,13 @@ func findHitZone(t *testing.T, a *App, scope, kind, id string, index int) render
 func clickHitCenter(a *App, z render.HitZone) {
 	cx := z.Rect.X + z.Rect.W/2
 	cy := z.Rect.Y + z.Rect.H/2
-	a.HandleKeyForTest(keymap.MouseClick(cx, cy))
+	clickAt(a, cx, cy)
+}
+
+// clickAt is a whole click: the button goes down and up.
+func clickAt(a *App, x, y int) {
+	a.HandleKeyForTest(keymap.MouseClick(x, y))
+	a.HandleKeyForTest(keymap.Key{Name: "mouse:release", Mouse: keymap.MouseEvent{Kind: keymap.MouseRelease, X: x, Y: y}})
 }
 
 func TestMouseTopBarTabSwitching(t *testing.T) {

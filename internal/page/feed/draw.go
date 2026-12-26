@@ -189,7 +189,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if openQ := openAgentQuestionCount(s); openQ > 0 && y+2 < r.Y+r.H {
 		c.Screen.FillRect(render.Rect{X: padX, Y: y, W: contentW, H: 1}, ' ', pal.Bg, pal.RunningBg, 0)
 		c.Screen.DrawTruncated(padX+1, y, contentW-2,
-			fmt.Sprintf("? %d open agent question(s) waiting on you — press g q for [8] Questions (batch answer) · Q signals", openQ),
+			fmt.Sprintf("? %d open agent question(s) waiting on you — press g q for Questions (batch answer) · Q signals", openQ),
 			pal.Amber, pal.RunningBg, vt.AttrBold)
 		y += 2
 	}

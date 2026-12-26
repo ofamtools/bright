@@ -74,6 +74,7 @@ type App struct {
 	pageTabs    *pageTabs
 	decisions   *decisionNews
 	sideTabs    *sideTabs
+	moves       *pageMoves
 	runs        *runsHost
 	helpers     *helpersHost
 	run         *actionRun
@@ -141,6 +142,7 @@ func New(opts Options) *App {
 		pageTabs:    &pageTabs{},
 		decisions:   &decisionNews{},
 		sideTabs:    &sideTabs{},
+		moves:       &pageMoves{},
 		runs:        &runsHost{},
 		helpers:     &helpersHost{},
 		run:         &actionRun{},
@@ -347,6 +349,7 @@ func (a *App) Run(ctx context.Context) error {
 	// 60Hz frame-pacing ticker so high-throughput PTY streams never cause lag or tearing.
 	frameTick := time.NewTicker(16 * time.Millisecond)
 	defer frameTick.Stop()
+	defer a.saveMove()
 
 	needsRender := true
 	a.renderAndFlush(os.Stdout)
@@ -397,7 +400,7 @@ func (a *App) Run(ctx context.Context) error {
 			a.readHelpers(now)
 			a.readDirty(now)
 			a.readFollowed(now)
-			if a.systemDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
+			if a.tickPageOrder(now) || a.systemDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.decisions.due(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}

@@ -55,6 +55,13 @@ func NewerThanRunning(version string) bool {
 	return ok && known && compareSemver(v, here) > 0
 }
 
+// Newer is true when release a came after release b.
+func Newer(a, b string) bool {
+	x, okX := parseSemver(a)
+	y, okY := parseSemver(b)
+	return okX && okY && compareSemver(x, y) > 0
+}
+
 // VersionLine returns a concise single-line version banner.
 func (i Info) VersionLine() string {
 	return fmt.Sprintf("%s %s (%s, %s, %s)", i.Name, i.Version, i.Commit, i.BuildDate, i.Platform)

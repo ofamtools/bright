@@ -154,7 +154,7 @@ func (a *App) tryChange(id string) (dispatch.Result, error) {
 	if err != nil {
 		return dispatch.Result{}, err
 	}
-	steps := domain.ChangeSteps(rec.StringProp("steps"))
+	steps := newPageSnapshot(a).StepsWithPageKeys(rec.StringProp("version"), domain.ChangeSteps(rec.StringProp("steps")))
 	if !a.settingBool(domain.WhatsNewStripSetting, true) || len(steps) == 0 {
 		return dispatch.Result{Message: "You are there: " + rec.Title()}, nil
 	}

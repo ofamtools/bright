@@ -149,8 +149,27 @@ func (a *App) openTaskPriorityPicker(rec domain.Record) {
 
 func (a *App) openPageJumpPicker() {
 	var items []picker.Item
+	seen := map[pageID]bool{}
+	pages := make([]mainPage, 0, len(pageOrder))
+	for _, row := range a.pageRows() { // in the order of the list, then the hidden ones
+		for _, p := range pageOrder {
+			if row.Kind == "builtin" && string(p.id) == row.ID {
+				seen[p.id] = true
+				pages = append(pages, p)
+			}
+		}
+	}
 	for _, p := range pageOrder {
-		badge := "[" + p.num + "]"
+		if !seen[p.id] {
+			pages = append(pages, p)
+		}
+	}
+	for _, p := range pages {
+		way := a.wayToPage(p.id)
+		badge := "[" + strings.TrimPrefix(way, "g ") + "]"
+		if strings.HasPrefix(way, "g j ") {
+			badge = "[·]"
+		}
 		col := "cyan"
 		if a.ui.page == p.id {
 			badge = "active"
@@ -160,7 +179,7 @@ func (a *App) openPageJumpPicker() {
 			ID:     "page:" + string(p.id),
 			Label:  a.mainLabel(p.id, p.label),
 			Badge:  badge,
-			Detail: "Workspace page (g " + p.num + ")",
+			Detail: "Workspace page (" + way + ")",
 			Color:  col,
 		})
 	}

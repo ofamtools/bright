@@ -262,6 +262,9 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		}
 		return Result{ActionID: actionID, Message: list.summary(), Data: list}, true, nil
 
+	case "page.move", "page.hide", "page.unhide", "page.group", "page.ungroup", "page.order", "page.take_back":
+		return d.dispatchPageOrder(ctx, actionID, args)
+
 	case "page.close_tab":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "page", ID: strings.TrimSpace(strArg(args, "id"))})
 		if err != nil {

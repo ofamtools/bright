@@ -82,6 +82,13 @@ type RunningWindow interface {
 	KeyFor(action string) string
 }
 
+// PageWords is an optional Snapshot capability: a note of a release with the keys that open its
+// pages now.
+type PageWords interface {
+	WithPageKeys(version, text string) string
+	StepsWithPageKeys(version string, steps []domain.ChangeStep) []domain.ChangeStep
+}
+
 // ReleaseHistory is an optional Snapshot capability: what each release added, changed and
 // removed, what a setting or binding is before anybody changes it, and what there is of one
 // sort (such as noun, page or theme) to fill a value with.

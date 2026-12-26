@@ -49,7 +49,8 @@ go build -o ./bright ./cmd/bright
 
 | Key | Action |
 |---|---|
-| `g 1`–`g 7` / `alt+1`–`7` / `[` `]` | Switch pages (`Focus`, `Feed`, `Agents`, `Tasks`, `Pipelines`, `Data`, `Config`) |
+| `g 1`–`g 9` / `alt+1`–`9` / `[` `]` | Switch pages: the number is the place in the list of pages, from the top |
+| `g \` then `J` `K` / `N` / `-` / `+` / `u` | In the list of pages: move a page / start a group / hide / show what is hidden / take back |
 | `<count>j` `k` / `g g` / `G` / `H` `M` `L` | Full Vim motions outside insert mode (`ctrl+d`/`u`, `ctrl+f`/`b`, `w`/`b`/`e`/`0`/`^`/`$`) |
 | `ctrl+a`/`e`, `ctrl+w`/`u`/`k`/`y`, `alt+b`/`f`/`d` | Full GNU Readline editing in every insert/input mode (Composer, Search, Palette, Dialogs) |
 | `:` / `;` / `?` | Command Palette / Contextual Minor-Mode Actions / Live Help |

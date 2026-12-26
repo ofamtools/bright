@@ -71,6 +71,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.next":
 		a.stepPage(1)
 		return dispatch.Result{Message: "Page -> " + string(a.ui.page)}, true, nil
+	case "ui.page.place":
+		res, err := a.openPagePlace(domain.FormatValue(args["place"]))
+		return res, true, err
 	case "ui.page.goto":
 		target := string(a.shownPage(pageID(strings.ToLower(domain.FormatValue(args["page"])))))
 		for _, p := range pageOrder {
@@ -155,7 +158,17 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageChecklists)
 			return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
 		}
-		return dispatch.Result{}, true, fmt.Errorf("unknown page %q", target)
+		what := strings.TrimSpace(domain.FormatValue(args["page"]))
+		if a.openNamedPage(what) {
+			return dispatch.Result{Message: "Page -> " + what}, true, nil
+		}
+		var names []string
+		for _, p := range a.pageRows() {
+			if p.Kind != "task" {
+				names = append(names, p.Title)
+			}
+		}
+		return dispatch.Result{}, true, fmt.Errorf("unknown page %q. The list has: %s", what, strings.Join(names, ", "))
 	case "today.open_page":
 		a.switchPage(pageToday)
 		return dispatch.Result{Message: "Page -> Today (" + a.activeTodayDate() + ")"}, true, nil
@@ -221,7 +234,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.pin":
 		_, msg, err := a.togglePinPage(domain.FormatValue(args["page"]))
 		return dispatch.Result{Message: msg}, true, err
-	case "ui.tabs.focus", "ui.tabs.fold", "ui.tabs.open", "ui.tabs.pin", "ui.tabs.close", "ui.tabs.group":
+	case "ui.tabs.focus", "ui.tabs.fold", "ui.tabs.open", "ui.tabs.pin", "ui.tabs.close", "ui.tabs.group",
+		"ui.tabs.move", "ui.tabs.new_group", "ui.tabs.rename", "ui.tabs.hide", "ui.tabs.hidden", "ui.tabs.take_back":
 		return a.sideTabsAction(actionID, args), true, nil
 	case "ui.page.pins":
 		a.openPagePinsEditor()

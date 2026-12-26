@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
@@ -33,7 +35,7 @@ func (a *App) resolveKey(k keymap.Key) bool {
 	count := a.takeVimCount(0)
 	if res.Matched {
 		args := res.Binding.Args
-		if res.Binding.Action == "ui.motion" && count > 0 {
+		if (res.Binding.Action == "ui.motion" || res.Binding.Action == "ui.tabs.move") && count > 0 {
 			args = map[string]any{}
 			for key, v := range res.Binding.Args {
 				args[key] = v
@@ -278,8 +280,15 @@ func (a *App) applyMotion(args domain.Record) {
 			return
 		}
 	}
-	if a.sideTabsFocused() && (unit == "group" || unit == "root" || unit == "column") {
-		return // the list has none of these
+	if a.sideTabsFocused() {
+		// The list goes down, the line at the top goes to the right. They have no other way.
+		none := []string{"group", "root", "column"}
+		if !a.sideTabsOn() {
+			none = []string{"group", "root", "row", "item"}
+		}
+		if slices.Contains(none, unit) {
+			return
+		}
 	}
 	if unit == "group" {
 		a.moveGroup(step)

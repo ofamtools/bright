@@ -117,7 +117,7 @@ func (a *App) launchAndFocusShellPane(actionID string, callArgs map[string]any, 
 		a.tell(pageAgents, agents.Jump(rec.ID))
 	}
 	if a.stayOnTasksOnSpawn() {
-		a.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 42)+" (g 3 Agents)", false)
+		a.setStatus("Running in new zsh: "+truncateTitle(statusLabel, 42)+" ("+a.wayToPage(pageAgents)+": Agents)", false)
 		return
 	}
 	if a.ui.page != pageAgents {

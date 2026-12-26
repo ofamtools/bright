@@ -96,7 +96,7 @@ func TestListOfPagesWorksWhileZoomed(t *testing.T) {
 		t.Fatal("the list has no keys")
 	}
 	u.press("esc")
-	u.a.HandleKeyForTest(keymap.MouseClick(5, 2)) // Focus
+	clickAt(u.a, 5, 2) // Focus
 	if !u.a.ui.onPage(pageFocus) {
 		t.Fatalf("a click in the list opened %q", u.a.ui.currentPage())
 	}

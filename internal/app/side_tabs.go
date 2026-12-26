@@ -14,6 +14,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/page"
 	"bright/internal/page/agents"
+	"bright/internal/render"
 )
 
 const (
@@ -41,6 +42,9 @@ type sideTabs struct {
 	on     string // the row with the keys
 	top    int
 	drags  bool
+	grip   render.HitZone // the row under the pressed button of the mouse
+	gripY  int
+	pulled bool // the pointer went to another row since
 }
 
 func (t *sideTabs) isLoaded() bool  { return t.loaded }
@@ -112,12 +116,31 @@ func (t *sideTabs) drag(on bool) (was bool) {
 	return was
 }
 
+// grab takes a row with the mouse. It opens when the button goes up at the same place.
+func (t *sideTabs) grab(z render.HitZone, y int) { t.grip, t.gripY, t.pulled = z, y, false }
+
+func (t *sideTabs) dragging() bool { return t.grip.ID != "" }
+
+// pull gives the row that is held once the pointer has left its place.
+func (t *sideTabs) pull(y int) (target string, ok bool) {
+	t.pulled = t.pulled || t.dragging() && y != t.gripY
+	return rowOfZone(t.grip), t.pulled
+}
+
+func (t *sideTabs) letGo() (z render.HitZone, pulled bool) {
+	z, pulled = t.grip, t.pulled
+	t.grip, t.pulled = render.HitZone{}, false
+	return z, pulled
+}
+
 // sideRow is a line of the list: a page, a task, or the head of a group.
 type sideRow struct {
 	page   domain.PageRow
 	target string
 	head   bool
-	rows   int // of the group of a head
+	rows   int  // of the group of a head
+	closed bool // the group shows only its head
+	line   bool // the group has no name
 }
 
 func sideTarget(p domain.PageRow) string {
@@ -194,9 +217,12 @@ func (a *App) sideTabsOverWidth(sw int) int {
 	return 0
 }
 
-// pageRows is the list of pages, as page.tabs gives it to agents. The titles of the tasks are
-// only looked up while that group is open.
-func (a *App) pageRows() []domain.PageRow {
+// pageRows is the list of pages from top to bottom, as page.tabs gives it to agents.
+func (a *App) pageRows() []domain.PageRow { return a.pageLayout().Rows() }
+
+// listedPages are the pages of the list in Bright's own order. The titles of the tasks are only
+// looked up while that group is open.
+func (a *App) listedPages() []domain.PageRow {
 	in := domain.PageListInput{
 		Pages: a.findRecords("page", ""), Asks: a.openAgentQuestionCount(), NewAsks: a.newDecisions().many(), Runs: a.runsThatNeedYou(), Dirty: a.dirtyCount(),
 		Now: time.Now(), Keep: a.pageTabsKeep(), NewTabs: a.pageTabsOn(),
@@ -204,7 +230,11 @@ func (a *App) pageRows() []domain.PageRow {
 	}
 	in.Pulls, in.NewPulls = a.pullCounts()
 	in.Wants, in.NewWants = a.wantCounts()
-	in.Main, in.Pinned = domain.ListedPages(a.pinnedPageTokens(), func(id string) bool { return a.settingBool(id, true) })
+	pins := a.pinnedPageTokens()
+	in.Main, in.Pinned = domain.ListedPages(pins, func(id string) bool { return a.settingBool(id, true) })
+	if !a.sideTabsOn() {
+		domain.SortAsPinned(in.Pinned, pins)
+	}
 	for i := range in.Main {
 		if in.Main[i].ID == domain.NoisePage {
 			in.Main[i].Title = a.noiseTitle()
@@ -228,42 +258,48 @@ func (a *App) pageRows() []domain.PageRow {
 	return domain.PageList(in)
 }
 
-// sideRows are the lines of the list, with a head above the new and the pinned pages.
-func (a *App) sideRows() []sideRow { return a.sideRowsOf(a.pageRows()) }
+// sideRows are the lines of the list: the pages, and the heads of the groups.
+func (a *App) sideRows() []sideRow { return a.sideRowsOf(a.pageLayout()) }
 
-func (a *App) sideRowsOf(pages []domain.PageRow) []sideRow {
-	rows := make([]sideRow, 0, len(pages)+4)
-	for i, p := range pages {
-		if p.Group == domain.PagesNew || p.Group == domain.PagesPinned {
-			if i == 0 || pages[i-1].Group != p.Group {
-				n := 0
-				for _, other := range pages[i:] {
-					if other.Group == p.Group {
-						n++
+func (a *App) sideRowsOf(l domain.PageLayout) []sideRow {
+	var rows []sideRow
+	view, tasks := a.pageOrderView(), a.sideTabs.isOpen(domain.PagesTask)
+	for _, g := range l.Groups {
+		if g.Key != domain.PagesMain {
+			if !g.Shown() {
+				continue
+			}
+			head := sideRow{page: domain.PageRow{Group: g.Key, Title: g.Title}, target: groupTarget + g.Key, head: true, line: g.IsLine(), rows: len(g.Rows), closed: !view.Open(g.Key)}
+			if head.closed {
+				for _, p := range g.Rows {
+					head.page.Sign = cmp.Or(head.page.Sign, p.Sign)
+					if p.Kind != "task" {
+						head.page.Waiting += p.Waiting
 					}
 				}
-				rows = append(rows, sideRow{page: domain.PageRow{Group: p.Group}, target: groupTarget + p.Group, head: true, rows: n})
 			}
-			if !a.sideTabs.isOpen(p.Group) {
-				if p.Sign != "" {
-					rows[len(rows)-1].page.Sign = p.Sign
-				}
+			rows = append(rows, head)
+			if head.closed {
 				continue
 			}
 		}
-		rows = append(rows, sideRow{page: p, target: sideTarget(p)})
-		if p.ID == string(pageAgents) && p.Kind == "builtin" && a.sideTabs.isOpen(domain.PagesTask) {
-			rows = append(rows, sideRow{page: domain.PageRow{Group: domain.PagesTask, Kind: "task", Title: "All panes"}, target: allPanes})
+		for _, p := range g.Rows {
+			rows = append(rows, sideRow{page: p, target: sideTarget(p)})
+			if p.ID == string(pageAgents) && p.Kind == "builtin" && tasks {
+				rows = append(rows, sideRow{page: domain.PageRow{Group: domain.PagesTask, Kind: "task", Title: "All panes"}, target: allPanes})
+			}
 		}
 	}
 	return rows
 }
 
-// sideTargets are the rows that the keys can be on.
+// sideTargets are the rows that the keys can be on. With the fixed order of Bright they pass
+// the head of an open group.
 func (a *App) sideTargets(rows []sideRow) []string {
 	var out []string
+	own := a.ownPageOrder()
 	for _, row := range rows {
-		if !row.head || !a.sideTabs.isOpen(row.page.Group) {
+		if own || !row.head || row.closed {
 			out = append(out, row.target)
 		}
 	}
@@ -292,7 +328,7 @@ func (a *App) currentSideRow(pages []domain.PageRow) string {
 		return ""
 	}
 	p := pages[at]
-	if (p.Group == domain.PagesNew || p.Group == domain.PagesPinned) && !a.sideTabs.isOpen(p.Group) {
+	if p.Group != domain.PagesMain && !a.groupOpen(p.Group) {
 		return groupTarget + p.Group
 	}
 	return sideTarget(p)
@@ -316,7 +352,13 @@ func (a *App) showsTask(row sideRow) bool {
 
 func (a *App) sideTabsMotion() motionTarget {
 	targets := a.sideTargets(a.sideRows())
-	_, h := a.screen.Size()
+	w, h := a.screen.Size()
+	if !a.sideTabsOn() { // a line of tabs: h and l go along it
+		return motionTarget{
+			get: func() int { return a.sideTabs.place(targets) }, set: func(i int) { a.sideTabs.choose(targets, i) },
+			size: len(targets), rows: 1, cols: max(1, len(targets)), viewBottom: max(0, len(targets)-1), hasViewport: w > 0,
+		}
+	}
 	return motionTarget{
 		get: func() int { return a.sideTabs.place(targets) }, set: func(i int) { a.sideTabs.choose(targets, i) },
 		size: len(targets), rows: max(1, h-6), cols: 1,
@@ -327,6 +369,23 @@ func (a *App) sideTabsMotion() motionTarget {
 // sideTabsFocused is whether the next key goes to the list. A picker or a question that was
 // opened from a row stands before it, and is still about that row.
 func (a *App) sideTabsFocused() bool { return a.sideTabs.hasKeys() && !a.ui.hasOverlay() }
+
+// sideTabsFacts are what the keys of the list can depend on.
+func (a *App) sideTabsFacts() map[string]string {
+	facts := map[string]string{"sideTabs": "keys", "tabsAt": domain.TabsAtTop, "tabsRow": "page"}
+	if a.sideTabsOn() {
+		facts["tabsAt"] = domain.TabsAtSide
+	}
+	if a.ownPageOrder() {
+		facts["ownOrder"] = "true"
+	}
+	if target := a.sideTabs.row(); strings.HasPrefix(target, groupTarget) {
+		facts["tabsRow"] = "head"
+	} else if strings.HasPrefix(target, taskTarget) {
+		facts["tabsRow"] = "task"
+	}
+	return facts
+}
 
 // sideTabRecord is the record that the row with the keys stands for: a page that was made in
 // Bright, or a task. The pages of Bright itself have none.
@@ -421,14 +480,20 @@ func movedInPage(before, after page.Facts) bool {
 // settleSideTabs runs after every key and click. A setting that was changed in this window
 // counts here at once, and the keys leave the list when the page or the mode is another one.
 func (a *App) settleSideTabs(saved [4]string, shown string) {
+	a.holdPageNumbers()
 	if a.sideTabs.isLoaded() {
 		a.sideTabs.adopt(saved, a.savedSideTabs())
 	}
+	defer func() {
+		if !a.sideTabs.hasKeys() && !a.sideTabs.dragging() {
+			a.saveMove()
+		}
+	}()
 	if !a.sideTabs.hasKeys() {
 		return
 	}
 	switch {
-	case !a.sideTabsOn() || a.shownPageKey() != shown:
+	case !a.sideTabsOn() && !a.ownPageOrder() || a.shownPageKey() != shown:
 		a.sideTabs.leave()
 	case a.ui.hasOverlay(): // it is about the row, which must stay the same
 	case a.inputMode() != "normal":
@@ -467,7 +532,7 @@ func (a *App) foldSideTabs(state string) {
 }
 
 func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Result {
-	if !a.sideTabsOn() {
+	if !a.sideTabsOn() && (!a.ownPageOrder() || actionID == "ui.tabs.fold") {
 		return dispatch.Result{Message: "The tabs are at the top. The setting “Place of the Tabs” puts them at the side"}
 	}
 	tab := strings.TrimSpace(domain.FormatValue(args["tab"]))
@@ -476,12 +541,24 @@ func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Resu
 		tab = a.sideTabs.row()
 	}
 	switch actionID {
+	case "ui.tabs.move", "ui.tabs.new_group", "ui.tabs.rename", "ui.tabs.hide", "ui.tabs.hidden", "ui.tabs.take_back":
+		row, ok := a.sideRowOf(tab)
+		if !ok && actionID != "ui.tabs.hidden" && actionID != "ui.tabs.take_back" {
+			return dispatch.Result{Message: "No row of the list is called " + tab}
+		}
+		return a.pageOrderAction(actionID, row, args)
+	}
+	a.saveMove()
+	switch actionID {
 	case "ui.tabs.focus":
 		if a.sideTabs.hasKeys() {
 			a.sideTabs.leave()
 			return dispatch.Result{Message: "The keys are in the page"}
 		}
 		a.focusSideTabs()
+		if !a.sideTabsOn() {
+			return dispatch.Result{Message: "h l go · H L move · N group · e name · - hide · + hidden · u take back · enter open · esc back"}
+		}
 		return dispatch.Result{Message: "The keys are in the list of pages"}
 	case "ui.tabs.fold":
 		a.foldSideTabs(domain.FormatValue(args["state"]))
@@ -520,39 +597,53 @@ func (a *App) openSideTab(target string) {
 
 // toggleSideGroup shows or hides the group of a row. On Agents these are its tasks.
 func (a *App) toggleSideGroup(target string) dispatch.Result {
-	group, ok := strings.CutPrefix(target, groupTarget)
-	for _, row := range a.sideRows() {
-		if !ok && row.target == target {
-			group = row.page.Group
-		}
+	row, _ := a.sideRowOf(target)
+	key := row.page.Group
+	if target == string(pageAgents) || key == domain.PagesTask {
+		a.sideTabs.toggle(domain.PagesTask)
+		a.sideTabs.goTo(string(pageAgents))
+		return dispatch.Result{}
 	}
-	switch {
-	case target == string(pageAgents) || group == domain.PagesTask:
-		group, target = domain.PagesTask, string(pageAgents)
-	case group == domain.PagesNew || group == domain.PagesPinned:
-		target = groupTarget + group
-	default:
-		return dispatch.Result{Message: "This row has no group: space works on Agents, on new and on pinned pages"}
+	if key == "" || key == domain.PagesMain {
+		return dispatch.Result{Message: "This row has no group: space works on Agents and on every group"}
 	}
-	first := ""
-	a.sideTabs.toggle(group)
-	if a.sideTabs.isOpen(group) && group != domain.PagesTask {
+	head, _ := a.sideRowOf(groupTarget + key)
+	if head.line {
+		return dispatch.Result{Message: "A line has nothing to close. e gives it a name"}
+	}
+	closed := a.pageOrderView().Closed
+	if head.closed {
+		closed = slices.DeleteFunc(closed, func(g string) bool { return g == key })
+	} else {
+		closed = append(closed, key)
+	}
+	if err := a.store.KeepChosen(context.Background(), domain.PageGroupsClosedSetting, strings.Join(closed, "\n")); err != nil {
+		a.setStatus(err.Error(), true)
+		return dispatch.Result{}
+	}
+	a.refreshCacheIfNeeded()
+	a.sideTabs.goTo(head.target)
+	if !a.ownPageOrder() && head.closed { // the keys pass an open head
 		for _, row := range a.sideRows() {
-			if first == "" && !row.head && row.page.Group == group {
-				first = row.target
+			if !row.head && row.page.Group == key {
+				a.sideTabs.goTo(row.target)
+				break
 			}
 		}
 	}
-	a.sideTabs.goTo(cmp.Or(first, target))
 	return dispatch.Result{}
 }
 
 func (a *App) pinSideTab(target string) dispatch.Result {
+	if row, ok := a.sideRowOf(target); ok && a.ownPageOrder() {
+		a.saveMove()
+		return dispatch.Result{Message: a.pinOwnTab(row)}
+	}
 	for _, row := range a.sideRows() {
 		if row.target != target || row.page.Token == "" {
 			continue
 		}
-		if row.page.Group == domain.PagesMain {
+		if row.page.From == domain.PagesMain {
 			break
 		}
 		_, msg, err := a.togglePinPage(row.page.Token)

@@ -110,7 +110,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 			break
 		}
 		a.screen.DrawText(x, y, 7, b.Key, pal.Amber, pal.Surface, vt.AttrBold)
-		a.screen.DrawTruncated(x+7, y, w-7, b.Label, pal.TextDim, pal.Surface, 0)
+		a.screen.DrawTruncated(x+7, y, w-7, a.bindingLabel(b), pal.TextDim, pal.Surface, 0)
 		y++
 		shown++
 	}
@@ -380,7 +380,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			lblW := max(rowW-keyW-actW-2, 8)
 			a.screen.DrawTruncated(rowX, y, keyW-1, b.Key, pal.Amber, bg, vt.AttrBold)
 			a.screen.DrawTruncated(rowX+keyW, y, actW, b.Action, pal.Cyan, bg, 0)
-			a.screen.DrawTruncated(rowX+keyW+actW+1, y, lblW, fmt.Sprintf("[%s] %s", b.Mode, b.Label), pal.TextDim, bg, 0)
+			a.screen.DrawTruncated(rowX+keyW+actW+1, y, lblW, fmt.Sprintf("[%s] %s", b.Mode, a.bindingLabel(b)), pal.TextDim, bg, 0)
 			y++
 		}
 		a.drawScrollBadge(x+iw, box.Y+1, start, rendered, len(entries), pal, pal.Surface)
@@ -388,7 +388,7 @@ func (a *App) drawOverlay(r render.Rect, pal render.Palette, facts domain.Facts)
 			entry := entries[cur]
 			b := entry.binding
 			head := fmt.Sprintf("%s  ·  %s  ·  %s  ·  [%s]", b.Key, b.Action, keymap.ScopeLabel(entry.scope), b.Mode)
-			desc := b.Label
+			desc := a.bindingLabel(b)
 			if sp, ok := a.catalog.Get(b.Action); ok && sp.Description != "" {
 				desc = sp.Title + " — " + sp.Description
 			}

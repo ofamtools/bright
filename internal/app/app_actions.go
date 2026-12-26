@@ -515,7 +515,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			a.runAction("app.send", args)
 			return
 		}
-		a.openInputDialog("Send Keystrokes", "Key sequence (e.g. g 3, j j enter, ctrl+k, esc)", "", func(val string) {
+		a.openInputDialog("Send Keystrokes", "Key sequence (e.g. j j enter, ctrl+k, esc)", "", func(val string) {
 			if strings.TrimSpace(val) == "" {
 				return
 			}
@@ -597,7 +597,7 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 				a.ui.page = pagePipelines
 				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28), false)
 			} else {
-				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28)+" (g 5 Pipelines)", false)
+				a.setStatus("Started "+chosen.Label+" on "+truncateTitle(taskTitle, 28)+" ("+a.wayToPage(pagePipelines)+": Pipelines)", false)
 			}
 		})
 		a.enablePickerCreate("pipeline")
@@ -712,7 +712,7 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		}
 		if a.stayOnTasksOnSpawn() {
 			if res.Message != "" {
-				a.setStatus(res.Message+" (g 3 Agents)", false)
+				a.setStatus(res.Message+" ("+a.wayToPage(pageAgents)+": Agents)", false)
 			}
 		} else {
 			a.ui.page = pageAgents

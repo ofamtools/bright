@@ -35,6 +35,9 @@ func (a *App) handleKey(k keymap.Key) {
 	if a.strayKey(k) {
 		return
 	}
+	if k.Name == "esc" && a.putSideRowBack() {
+		return
+	}
 	a.steps.saw(k.Name, a.ui.typing())
 	a.tellConfirm(k.Name)
 	a.syncFocusedDots()

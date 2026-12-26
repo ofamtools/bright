@@ -171,7 +171,10 @@ func (q *paneQueue) attendDue(now time.Time) bool {
 
 // handleRemoteKey handles a key that an agent sent with app.send.
 func (a *App) handleRemoteKey(k keymap.Key) {
-	a.queue.asRemote(func() { a.handleKey(k) })
+	a.queue.asRemote(func() {
+		a.handleKey(k)
+		a.saveMove() // now, so that it is not taken for a move of the owner
+	})
 }
 
 // paneMessages are the messages for a pane that are not sent yet, the oldest first.

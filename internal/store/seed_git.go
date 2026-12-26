@@ -78,6 +78,7 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	}
 	hideCleanupOnWorkTabs(ctx, s)
 	offerFilterModeWhereItWorks(ctx, s)
+	numbersNameThePlace(ctx, s)
 	if err := seedDecisions(ctx, s); err != nil {
 		return err
 	}

@@ -1,9 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/render"
@@ -35,9 +37,17 @@ func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
 	a.sideHit(render.Rect{X: w - 4, W: 3, H: 1}, "fold")
 	bottom := h
 	if keys && !folded {
-		bottom -= 2
-		a.screen.DrawTruncated(1, h-2, w-2, "enter open   p pin", pal.TextDim, pal.Surface, 0)
-		a.screen.DrawTruncated(1, h-1, w-2, "x close    esc back", pal.TextDim, pal.Surface, 0)
+		hints := []string{"enter open   p pin", "x close    esc back"}
+		if a.ownPageOrder() {
+			hints = append([]string{"J K move   N group", "- hide     + hidden"}, hints...)
+			if h < 24 {
+				hints = hints[:2]
+			}
+		}
+		bottom -= len(hints)
+		for i, text := range hints {
+			a.screen.DrawTruncated(1, bottom+i, w-2, text, pal.TextDim, pal.Surface, 0)
+		}
 	}
 	a.drawSideRows(render.Rect{Y: 2, W: w - 1, H: bottom - 2}, folded, pal)
 }
@@ -49,8 +59,8 @@ func (a *App) sideHit(r render.Rect, id string) {
 // drawSideRows draws the lines that fit. The main pages stay while the rest scrolls, unless
 // they leave too little room. The last line then counts what is not in sight.
 func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
-	pages := a.pageRows()
-	rows := a.sideRowsOf(pages)
+	layout := a.pageLayout()
+	rows := a.sideRowsOf(layout)
 	lines := make([]sideRow, 0, len(rows)+2)
 	fixed, on := 0, -1
 	if a.sideTabsFocused() {
@@ -59,14 +69,21 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 	}
 	for _, row := range rows {
 		if row.head {
-			lines = append(lines, sideRow{}) // a gap
+			if len(lines) > 0 && !row.line {
+				lines = append(lines, sideRow{}) // a gap
+			}
 		} else if row.page.Group == domain.PagesMain {
 			fixed++
 		}
 		lines = append(lines, row)
 	}
+	if row, ok := hiddenRow(layout); ok {
+		lines = append(lines, sideRow{}, row)
+	}
 	cursor := -1
-	if on >= 0 {
+	if a.sideTabs.dragging() && a.moves.moving() != "" {
+		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.name() == a.moves.moving() })
+	} else if on >= 0 {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.target == a.sideTabs.row() })
 	}
 	if a.sideTabs.isOpen(domain.PagesTask) || r.H < fixed+sideTabsFixed {
@@ -81,13 +98,18 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 		}
 		top = a.sideTabs.settleScroll(at, len(lines)-fixed, room)
 	}
-	current := a.currentSideRow(pages)
+	current, taken := a.currentSideRow(layout.Rows()), a.takenNumbers()
 	y := r.Y
 	for i, row := range lines {
 		if i >= fixed && (i < fixed+top || i >= fixed+top+room) {
 			continue
 		}
-		if row.target != "" {
+		if taken[row.page.Key] && a.ownPageOrder() {
+			row.page.Key = "" // this number opens something else
+		}
+		if row.target == hiddenTarget {
+			a.drawHiddenRow(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, row, folded, pal)
+		} else if row.target != "" {
 			a.drawSideRow(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, row, folded, row.target == current || a.showsTask(row), i == cursor, pal)
 		}
 		y++
@@ -153,8 +175,11 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 			count = "◆+"
 		}
 	}
-	icon := p.Icon
+	icon := cmp.Or(p.Icon, "·")
 	switch {
+	case p.Key != "" && p.Sign != "":
+		icon, mark, name, attr = p.Key, pal.Gold, pal.Gold, vt.AttrBold
+		count, countFG = strings.TrimSpace(count+" "+strings.TrimSpace(pageTabIcon(p.Sign, false))), pal.Gold
 	case p.Key != "":
 		icon = p.Key
 	case p.Sign != "":
@@ -220,8 +245,15 @@ func (a *App) drawSideHead(r render.Rect, row sideRow, folded, lit bool, bg, lit
 		a.screen.DrawText(r.X+1, r.Y, 3, "───", pal.Border, bg, 0)
 		return
 	}
-	text, fg := map[string]string{domain.PagesNew: "NEW FROM AGENTS", domain.PagesPinned: "PINNED"}[row.page.Group], pal.Muted
-	if !a.sideTabs.isOpen(row.page.Group) {
+	text, fg := strings.ToUpper(row.page.Title), pal.Muted
+	if row.line {
+		if fg = pal.Border; lit {
+			fg = litFG
+		}
+		a.screen.DrawTruncated(r.X+1, r.Y, r.W-2, strings.Repeat("─", r.W-2), fg, bg, 0)
+		return
+	}
+	if row.closed {
 		text = "▸ " + text
 		if row.page.Sign != "" {
 			fg = pal.Gold
@@ -230,9 +262,32 @@ func (a *App) drawSideHead(r render.Rect, row sideRow, folded, lit bool, bg, lit
 	if lit {
 		fg = litFG
 	}
-	n := strconv.Itoa(row.rows)
-	a.screen.DrawTruncated(r.X+1, r.Y, r.W-len(n)-3, text, fg, bg, vt.AttrBold)
+	n, asks := strconv.Itoa(row.rows), ""
+	if row.page.Waiting > 0 {
+		asks = "?" + strconv.Itoa(row.page.Waiting)
+	}
+	a.screen.DrawTruncated(r.X+1, r.Y, r.W-len(n)-len(asks)-4, text, fg, bg, vt.AttrBold)
+	a.screen.DrawText(r.X+r.W-2-len(n)-len(asks), r.Y, len(asks), asks, pal.Amber, bg, vt.AttrBold)
 	a.screen.DrawText(r.X+r.W-1-len(n), r.Y, len(n), n, fg, bg, 0)
+}
+
+// drawHiddenRow counts what is hidden, in amber when something waits there.
+func (a *App) drawHiddenRow(r render.Rect, row sideRow, folded bool, pal render.Palette) {
+	text, fg := strconv.Itoa(row.rows)+" hidden", pal.TextDim
+	if folded {
+		text = "+" + strconv.Itoa(row.rows)
+	}
+	if row.page.Sign != "" {
+		fg = pal.Gold
+	}
+	if row.page.Waiting > 0 {
+		fg = pal.Amber
+		if !folded {
+			text += "  ?" + strconv.Itoa(row.page.Waiting)
+		}
+	}
+	a.screen.DrawTruncated(r.X+1, r.Y, r.W-1, text, fg, pal.Surface, 0)
+	a.sideHit(r, hiddenTarget)
 }
 
 // drawQuietBar is the top bar while the tabs are at the side: the name of the page and the
@@ -249,12 +304,7 @@ func (a *App) drawQuietBar(x, sw int, pal render.Palette, facts domain.Facts) {
 		}
 	}
 	a.pageTabs.place(nil, waiting, ends)
-	name := a.untabbedPage(pal)
-	for _, p := range pageOrder {
-		if a.ui.onPage(p.id) {
-			name.label = a.mainLabel(p.id, p.label)
-		}
-	}
+	name := a.openPageBadge(pal)
 	name.fg, name.bg = pal.Text, pal.Surface
 	used := x + textWidth(a.pageTabs.more())
 	if hidden {
@@ -270,6 +320,17 @@ func (a *App) drawQuietBar(x, sw int, pal render.Palette, facts domain.Facts) {
 	x = a.screen.DrawBadge(x, 0, end, bar.loose.label, bar.loose.fg, bar.loose.bg, true) + 1
 	x = a.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
 	a.drawBarEnd(bar.badges, x, sw, pal, facts)
+}
+
+// openPageBadge is the name of the open page, also of a main one.
+func (a *App) openPageBadge(pal render.Palette) topBadge {
+	name := a.untabbedPage(pal)
+	for _, p := range pageOrder {
+		if a.ui.onPage(p.id) {
+			name.label = a.mainLabel(p.id, p.label)
+		}
+	}
+	return name
 }
 
 // clickSideTab handles a click on the list that is not on the tab of a page. The keys stay in the page.
@@ -293,6 +354,8 @@ func (a *App) clickSideTab(z render.HitZone) {
 	a.ui.exitTransientModes()
 	a.resetPrefixes()
 	switch {
+	case z.ID == hiddenTarget:
+		a.openHiddenPages("")
 	case z.ID == "show":
 		a.focusSideTabs()
 	case z.ID == "fold" && over:

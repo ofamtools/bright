@@ -58,7 +58,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	c.Screen.DrawScrollBadge(x+w, r.Y+1, top, rendered, len(all), pal, pal.Bg)
 
 	if y+3 < r.Y+r.H {
-		c.Screen.DrawText(x, y+1, w, "QUICK JUMP  (g1..g8 · g y Today · g Y Today modal · g s Schedules · g A About · g U Upgrade · ctrl+o back)", pal.Blue, pal.Bg, vt.AttrBold)
+		c.Screen.DrawText(x, y+1, w, "QUICK JUMP  (g y Today · g Y Today modal · g s Schedules · g A About · g U Upgrade · ctrl+o back)", pal.Blue, pal.Bg, vt.AttrBold)
 		jx := x
 		for num, label := range s.Pages() {
 			jx = c.Screen.DrawText(jx, y+2, 4, "g"+num+" ", pal.Accent, pal.Bg, vt.AttrBold)

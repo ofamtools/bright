@@ -273,9 +273,9 @@ func (v *releaseView) aboutRow(s page.Snapshot, row releaseRow, win window) (abo
 	id := row.item.Now.ID
 	if row.section == secChanges {
 		if win.newer(v.version) {
-			return cmp.Or(row.rec.StringProp("expect"), row.rec.StringProp("look")), "enter how to try it · t updates this window"
+			return said(s, row.rec, cmp.Or(row.rec.StringProp("expect"), row.rec.StringProp("look"))), "enter how to try it · t updates this window"
 		}
-		return cmp.Or(row.rec.StringProp("expect"), row.rec.StringProp("look"), "Where: "+row.rec.StringProp("where")), "enter how to try it · t take me there · w works · b broken"
+		return said(s, row.rec, cmp.Or(row.rec.StringProp("expect"), row.rec.StringProp("look"), "Where: "+row.rec.StringProp("where"))), "enter how to try it · t take me there · w works · b broken"
 	}
 	if gone(row) {
 		return id + " is not in Bright any more", "j k rows"

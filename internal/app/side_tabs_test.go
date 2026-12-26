@@ -148,7 +148,7 @@ func TestSideTabsKeys(t *testing.T) {
 	if !u.get("page", "audit").BoolProp("pinned") {
 		t.Fatalf("p did not pin the page:\n%s", u.screen())
 	}
-	u.press("G", "k", "x")
+	u.press("G", "k", "k", "x") // past the head of the pinned pages
 	u.press("g", "g", "enter")
 	if u.a.ui.page != pageFocus || strings.Contains(u.side(22), "Notes") {
 		t.Fatalf("x did not close the tab, or enter did not open Focus:\n%s", u.screen())
@@ -285,7 +285,7 @@ func TestStepPageVisitsEveryRowOnce(t *testing.T) {
 				}
 			}
 			u.a.openWhatsNew()
-			u.a.sideTabs.toggle(domain.PagesPinned)
+			u.a.toggleSideGroup(groupTarget + domain.PagesPinned)
 			if got := u.lit(22); len(got) != 1 || strings.Contains(tc.pins, "whatsnew") != strings.Contains(got[0], "PINNED") {
 				t.Errorf("with the group closed %q is lit", got)
 			}

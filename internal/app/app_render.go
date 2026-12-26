@@ -105,6 +105,10 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	a.screen.FillRect(render.Rect{X: 0, Y: 0, W: sw, H: 1}, ' ', pal.Text, pal.Surface, 0)
+	if a.ownTopBar() {
+		a.drawOwnTopBar(sw, pal, facts)
+		return
+	}
 	open := a.openPageID()
 	bar := a.planTopBar(sw, open, a.topBadges(pal, facts), pal)
 	x, end := 1, sw-badgesWidth(bar.badges...)
@@ -225,6 +229,6 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 			keyFG = pal.Amber
 		}
 		x = a.screen.DrawText(x, y, sw-x, b.Key, keyFG, pal.Surface, vt.AttrBold)
-		x = a.screen.DrawText(x, y, sw-x, " "+b.Label+"  ", pal.Muted, pal.Surface, 0)
+		x = a.screen.DrawText(x, y, sw-x, " "+a.bindingLabel(b)+"  ", pal.Muted, pal.Surface, 0)
 	}
 }

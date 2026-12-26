@@ -507,7 +507,7 @@ func (a *App) baseFacts() domain.Facts {
 	f.Extra = a.withPlace(f.Extra, rec, here.Places)
 	if a.sideTabsFocused() {
 		// The list has only its own mode. The modes of the record of a row are in its actions (;).
-		f.Page, f.Extra = sideTabsPage, map[string]string{"sideTabs": "keys"}
+		f.Page, f.Extra = sideTabsPage, a.sideTabsFacts()
 		list := f
 		list.HasFocus, list.FocusedKind, list.FocusedID = false, "", ""
 		f.MinorModes = a.minorModesForFacts(list)

@@ -185,6 +185,7 @@ func (a *App) notePageLook() {
 	if !a.queue.byUser() {
 		return
 	}
+	a.noteLaterPage()
 	here := a.openPageID()
 	if left := a.pageTabs.moveTo(here); left != "" {
 		if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: left}); ok && !domain.PageNewsAt(rec).IsZero() {

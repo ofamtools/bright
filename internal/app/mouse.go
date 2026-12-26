@@ -19,6 +19,7 @@ const (
 
 type mouseState struct {
 	terminalEnabled bool
+	followed        bool // the terminal also reports a move of the pointer
 	lastAt          time.Time
 	lastScope       string
 	lastKind        string
@@ -30,6 +31,8 @@ func newMouseState() *mouseState { return &mouseState{} }
 
 func (m *mouseState) isEnabled() bool     { return m != nil && m.terminalEnabled }
 func (m *mouseState) setEnabled(on bool)  { m.terminalEnabled = on }
+func (m *mouseState) isFollowed() bool    { return m.followed }
+func (m *mouseState) setFollowed(on bool) { m.followed = on }
 func (m *mouseState) resetClickTracking() { m.lastAt = time.Time{} }
 func (m *mouseState) recordClick(z render.HitZone, now time.Time) bool {
 	dbl := !m.lastAt.IsZero() &&
@@ -59,6 +62,7 @@ func (a *App) syncTerminalMouseMode(w io.Writer) {
 		return
 	}
 	want := a.mouseSettingEnabled()
+	defer a.followMouse(w)
 	if want == a.mouse.isEnabled() {
 		return
 	}
@@ -79,6 +83,9 @@ func (a *App) handleMouse(k keymap.Key) {
 	case keymap.MouseRelease:
 		if k.Name == "mouse:release" {
 			a.dropSideEdge(ev.X)
+			a.dropSideRow()
+		} else {
+			a.pullSideRow(ev.X, ev.Y)
 		}
 		return
 	case keymap.MouseWheelUp:
@@ -101,6 +108,9 @@ func (a *App) handleLeftClick(x, y int) {
 	// 1. Top navigation bar (pages, pinned tabs, status badges) ALWAYS works — even from live PTY or overlays!
 	if y > 0 && a.ui.hasOverlay() && a.ui.currentOverlayRect().Contains(x, y) {
 		hits = slices.DeleteFunc(hits, func(z render.HitZone) bool { return z.Scope == "shell" })
+	}
+	if a.grabSideRow(hits, y) {
+		return
 	}
 	if len(hits) > 0 && isSideZone(hits[0]) {
 		a.clickSideTab(hits[0])

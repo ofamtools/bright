@@ -258,7 +258,7 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 		fg, attr = pal.Text, vt.AttrBold
 	}
 	fg, attr = render.StarredText(starred, fg, attr, pal)
-	c.Screen.DrawTruncated(cols.change, y, cols.changeW, rec.Title(), fg, bg, attr)
+	c.Screen.DrawTruncated(cols.change, y, cols.changeW, said(s, rec, rec.Title()), fg, bg, attr)
 	if cols.featureW > 0 {
 		c.Screen.DrawTruncated(cols.feature, y, cols.featureW, rec.StringProp("feature"), pal.TextDim, bg, 0)
 	}
@@ -280,6 +280,14 @@ type line struct {
 	bold              bool
 }
 
+// said is a text of an entry with the keys that open its pages now.
+func said(s page.Snapshot, rec domain.Record, text string) string {
+	if w, ok := s.(page.PageWords); ok {
+		return w.WithPageKeys(rec.StringProp("version"), text)
+	}
+	return text
+}
+
 // entryLines is an open entry from top to bottom, wrapped to width cells of text.
 func entryLines(s page.Snapshot, rec domain.Record, width int, pal render.Palette) []line {
 	var out []line
@@ -295,9 +303,12 @@ func entryLines(s page.Snapshot, rec domain.Record, width int, pal render.Palett
 			out = append(out, line{})
 		}
 	}
-	section("CHANGED", rec.StringProp("changed"), pal.Text)
-	section("GET THERE", rec.StringProp("where"), pal.Text)
+	section("CHANGED", said(s, rec, rec.StringProp("changed")), pal.Text)
+	section("GET THERE", said(s, rec, rec.StringProp("where")), pal.Text)
 	steps := domain.ChangeSteps(rec.StringProp("steps"))
+	if w, ok := s.(page.PageWords); ok {
+		steps = w.StepsWithPageKeys(rec.StringProp("version"), steps)
+	}
 	keyW := 0
 	for _, st := range steps {
 		keyW = max(keyW, utf8.RuneCountInString(st.Key))
@@ -329,8 +340,8 @@ func entryLines(s page.Snapshot, rec domain.Record, width int, pal render.Palett
 	if len(steps) == 0 {
 		look = "LOOK AT" // nothing to press: this is what to look at instead
 	}
-	section(look, rec.StringProp("look"), pal.Text)
-	section("EXPECT", rec.StringProp("expect"), pal.Text)
+	section(look, said(s, rec, rec.StringProp("look")), pal.Text)
+	section("EXPECT", said(s, rec, rec.StringProp("expect")), pal.Text)
 	if id := rec.StringProp("setting"); id != "" {
 		section("TURN OFF", "`"+id+"` · S opens it", pal.TextDim)
 	}

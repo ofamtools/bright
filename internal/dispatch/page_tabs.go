@@ -17,6 +17,16 @@ type pageTabList struct {
 	Middle string           `json:"middleWindow"`
 	Small  string           `json:"smallWindow"`
 	Tabs   []domain.PageRow `json:"tabs"`
+	Groups []pageGroup      `json:"groups,omitempty"`
+	Hidden []domain.PageRow `json:"hidden,omitempty"`
+}
+
+// pageGroup is a group of the list, with the key that its pages carry.
+type pageGroup struct {
+	Key    string `json:"key"`
+	Title  string `json:"title"`
+	Closed bool   `json:"closed,omitempty"`
+	Hidden bool   `json:"hidden,omitempty"`
 }
 
 func (l pageTabList) summary() string {
@@ -34,10 +44,11 @@ func (l pageTabList) summary() string {
 	return text
 }
 
-func (d *Dispatcher) pageTabs(ctx context.Context) (pageTabList, error) {
+// pageRows are the pages of the list in Bright's own order.
+func (d *Dispatcher) pageRows(ctx context.Context) ([]domain.PageRow, error) {
 	pages, err := d.store.List(ctx, domain.Query{Kind: "page", Limit: 500})
 	if err != nil {
-		return pageTabList{}, err
+		return nil, err
 	}
 	on := func(id string) bool { return d.settingText(ctx, id) != "false" }
 	keep := 60
@@ -51,11 +62,15 @@ func (d *Dispatcher) pageTabs(ctx context.Context) (pageTabList, error) {
 			return task.Title()
 		},
 	}
-	in.Main, in.Pinned = domain.ListedPages(domain.PinTokens(d.settingText(ctx, "ui.pinned_pages")), on)
+	pins := domain.PinTokens(d.settingText(ctx, "ui.pinned_pages"))
+	in.Main, in.Pinned = domain.ListedPages(pins, on)
+	if d.settingText(ctx, domain.TabsPlaceSetting) == domain.TabsAtTop {
+		domain.SortAsPinned(in.Pinned, pins)
+	}
 	for _, kind := range []string{"decision", "question"} {
 		asks, err := d.store.List(ctx, domain.Query{Kind: kind})
 		if err != nil {
-			return pageTabList{}, err
+			return nil, err
 		}
 		for _, ask := range asks {
 			if domain.NeedsAnswer(ask) {
@@ -78,6 +93,22 @@ func (d *Dispatcher) pageTabs(ctx context.Context) (pageTabList, error) {
 			in.Panes = append(in.Panes, domain.PaneWork{Task: task, Status: pane.Status})
 		}
 	}
+	return domain.PageList(in), nil
+}
+
+func (d *Dispatcher) pageTabs(ctx context.Context) (pageTabList, error) {
+	rows, err := d.pageRows(ctx)
+	if err != nil {
+		return pageTabList{}, err
+	}
+	view := d.pageOrderView(ctx)
+	layout := view.Layout(rows)
+	var groups []pageGroup
+	for _, g := range layout.Groups {
+		if g.Key != domain.PagesMain && (g.Shown() || g.Hidden) {
+			groups = append(groups, pageGroup{Key: g.Key, Title: g.Title, Closed: !view.Open(g.Key), Hidden: g.Hidden})
+		}
+	}
 	chosen := func(id string) string {
 		rec, _ := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
 		return domain.SettingChosen(rec)
@@ -87,6 +118,8 @@ func (d *Dispatcher) pageTabs(ctx context.Context) (pageTabList, error) {
 		Wide:   chosen(domain.SideTabsWideSetting),
 		Middle: chosen(domain.SideTabsMiddleSetting),
 		Small:  chosen(domain.SideTabsSmallSetting),
-		Tabs:   domain.PageList(in),
+		Tabs:   layout.Rows(),
+		Groups: groups,
+		Hidden: layout.Hidden,
 	}, nil
 }
