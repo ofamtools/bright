@@ -39,6 +39,7 @@ var pinnableAuxPages = []auxPageMeta{
 	{token: "prompts", id: pagePrompts, label: "Prompts", icon: "✦", color: "violet", hint: "Saved Prompts & Summarize Templates (g S)"},
 	{token: "files", id: pageFiles, label: "Files", icon: "▤", color: "cyan", hint: "5 Switchable File Picker Prototypes (g f)"},
 	{token: "today", id: pageToday, label: "Today", icon: "☀", color: "amber", hint: "Daily Today Mode & Rollovers (g y)"},
+	{token: "checklists", id: pageChecklists, label: "Checklists", icon: "☑", color: "emerald", hint: "Custom Named Checklists with Per-List States (g O)"},
 	{token: "schedules", id: pageSchedules, label: "Schedules", icon: "⏱", color: "cyan", hint: "Recurring Schedules & Background Monitor (g s)"},
 }
 

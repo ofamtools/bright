@@ -98,7 +98,7 @@ func (a *App) insertTaskForPage(p page.Page, e page.InsertTask) {
 	props := map[string]any{
 		"title":    "",
 		"status":   "todo",
-		"priority": "p1",
+		"priority": "p2",
 		"level":    max(1, e.Level),
 		"parentId": e.ParentID,
 	}

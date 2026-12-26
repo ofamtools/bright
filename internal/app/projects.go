@@ -188,7 +188,7 @@ func (a *App) openTaskAssignPicker(rec domain.Record) {
 	items := make([]picker.Item, 0, len(tasks))
 	for _, tk := range tasks {
 		indent := strings.Repeat("  ", max(0, tk.IntProp("level")-1))
-		detail := cmp.Or(tk.StringProp("status"), "todo") + " · " + cmp.Or(tk.StringProp("priority"), "p1")
+		detail := cmp.Or(tk.StringProp("status"), "todo") + " · " + cmp.Or(tk.StringProp("priority"), "p2")
 		items = append(items, picker.Item{
 			ID:     tk.ID,
 			Label:  indent + "◆ " + tk.Title(),
@@ -344,7 +344,7 @@ func (a *App) openContextAttachPicker(rec domain.Record, hasFocus bool) {
 				ID:     tk.Ref().String(),
 				Label:  "◆ " + tk.Title(),
 				Badge:  "TASK",
-				Detail: cmp.Or(tk.StringProp("status"), "todo") + " · " + cmp.Or(tk.StringProp("priority"), "p1"),
+				Detail: cmp.Or(tk.StringProp("status"), "todo") + " · " + cmp.Or(tk.StringProp("priority"), "p2"),
 				Color:  "amber",
 			})
 		}

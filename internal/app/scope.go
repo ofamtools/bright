@@ -441,6 +441,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageActivity, true
 	case pagePrompts:
 		return pagePrompts, true
+	case pageChecklists:
+		return pageChecklists, true
 	default:
 		return "", false
 	}

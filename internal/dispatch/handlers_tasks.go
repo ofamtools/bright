@@ -54,7 +54,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		props := map[string]any{
 			"title":    title,
 			"status":   "todo",
-			"priority": strArg(args, "priority"),
+			"priority": cmp.Or(strArg(args, "priority"), "p2"),
 			"level":    level,
 			"parentId": parentID,
 			"harness":  harness,
@@ -182,7 +182,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		subProps := map[string]any{
 			"title":    title,
 			"status":   "todo",
-			"priority": parent.StringProp("priority"),
+			"priority": cmp.Or(strArg(args, "priority"), parent.StringProp("priority"), "p2"),
 			"level":    level,
 			"parentId": parentID,
 			"harness":  parent.StringProp("harness"),

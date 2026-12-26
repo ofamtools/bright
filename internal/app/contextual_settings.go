@@ -27,31 +27,33 @@ type contextualSetting struct {
 }
 
 var pageSettingPrefixes = map[string][]string{
-	"tasks":     {"ui.tasks_", "task.", "tasks."},
-	"feed":      {"ui.feed_", "feed.", "ui.reply_", "ui.expand_modal_"},
-	"data":      {"ui.data_", "data."},
-	"questions": {"ui.questions_", "questions.", "question."},
-	"agents":    {"ui.agents_", "ui.pane_", "agent.", "mux."},
-	"pipelines": {"ui.pipelines_", "pipeline.", "pipelines."},
-	"focus":     {"ui.focus_", "focus.", "summary."},
-	"show":      {"ui.show_", "show."},
-	"config":    {"ui.config_", "config.", "input."},
-	"today":     {"ui.today_", "today."},
-	"schedules": {"ui.schedule_", "schedule.", "schedules."},
+	"tasks":      {"ui.tasks_", "task.", "tasks."},
+	"feed":       {"ui.feed_", "feed.", "ui.reply_", "ui.expand_modal_"},
+	"data":       {"ui.data_", "data."},
+	"questions":  {"ui.questions_", "questions.", "question."},
+	"agents":     {"ui.agents_", "ui.pane_", "agent.", "mux."},
+	"pipelines":  {"ui.pipelines_", "pipeline.", "pipelines."},
+	"focus":      {"ui.focus_", "focus.", "summary."},
+	"show":       {"ui.show_", "show."},
+	"config":     {"ui.config_", "config.", "input."},
+	"today":      {"ui.today_", "today."},
+	"checklists": {"ui.checklists_", "checklist.", "checklists."},
+	"schedules":  {"ui.schedule_", "schedule.", "schedules."},
 }
 
 var pageSettingCategories = map[string][]string{
-	"tasks":     {"tasks"},
-	"feed":      {"feed"},
-	"data":      {"data"},
-	"questions": {"questions"},
-	"agents":    {"agents", "multiplexer"},
-	"pipelines": {"pipelines"},
-	"focus":     {"focus", "summary"},
-	"show":      {"show"},
-	"config":    {"config", "input"},
-	"today":     {"today"},
-	"schedules": {"schedules"},
+	"tasks":      {"tasks"},
+	"feed":       {"feed"},
+	"data":       {"data"},
+	"questions":  {"questions"},
+	"agents":     {"agents", "multiplexer"},
+	"pipelines":  {"pipelines"},
+	"focus":      {"focus", "summary"},
+	"show":       {"show"},
+	"config":     {"config", "input"},
+	"today":      {"today"},
+	"checklists": {"checklists", "layout"},
+	"schedules":  {"schedules"},
 }
 
 var pageSettingExtras = map[string][]string{
@@ -63,17 +65,18 @@ var pageSettingExtras = map[string][]string{
 }
 
 var pageRenderedNouns = map[string][]string{
-	"tasks":     {"task", "lane", "pane", "turn"},
-	"agents":    {"pane", "task"},
-	"questions": {"question"},
-	"pipelines": {"pipeline", "run", "step", "lane"},
-	"feed":      {"turn", "pane", "summary_report"},
-	"focus":     {"task", "pane", "question", "summary_report"},
-	"today":     {"task", "document", "pomodoro"},
-	"schedules": {"schedule", "pomodoro", "pipeline"},
-	"data":      {"noun", "task", "project"},
-	"config":    {"setting", "binding", "noun", "view", "harness"},
-	"show":      {"view", "noun"},
+	"tasks":      {"task", "lane", "pane", "turn"},
+	"agents":     {"pane", "task"},
+	"questions":  {"question"},
+	"pipelines":  {"pipeline", "run", "step", "lane"},
+	"feed":       {"turn", "pane", "summary_report"},
+	"focus":      {"task", "pane", "question", "summary_report"},
+	"today":      {"task", "document", "pomodoro"},
+	"checklists": {"checklist", "checklist_item"},
+	"schedules":  {"schedule", "pomodoro", "pipeline"},
+	"data":       {"noun", "task", "project"},
+	"config":     {"setting", "binding", "noun", "view", "harness"},
+	"show":       {"view", "noun"},
 }
 
 // renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on

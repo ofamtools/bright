@@ -187,6 +187,13 @@ func (a *App) openPageJumpPicker() {
 			Color:  "violet",
 		},
 		picker.Item{
+			ID:     "page:" + string(pageChecklists),
+			Label:  "☑ Checklists (Custom Lists & Per-List States)",
+			Badge:  "g O",
+			Detail: "Multiple named/unnamed checklists with custom per-list states & outliner editing",
+			Color:  "emerald",
+		},
+		picker.Item{
 			ID:     "page:" + string(pageFiles),
 			Label:  "▤ Files (Picker Prototypes)",
 			Badge:  "g f",

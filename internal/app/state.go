@@ -14,23 +14,24 @@ import (
 type pageID string
 
 const (
-	pageFocus     pageID = "focus"
-	pageFeed      pageID = "feed"
-	pageAgents    pageID = "agents"
-	pageTasks     pageID = "tasks"
-	pagePipelines pageID = "pipelines"
-	pageData      pageID = "data"
-	pageConfig    pageID = "config"
-	pageQuestions pageID = "questions"
-	pageToday     pageID = "today"
-	pageSchedules pageID = "schedules"
-	pageShow      pageID = "show"
-	pageCustom    pageID = "custom_page"
-	pageDiff      pageID = "diff"
-	pageFiles     pageID = "files"
-	pageReplay    pageID = "replay"
-	pageActivity  pageID = "activity"
-	pagePrompts   pageID = "prompts"
+	pageFocus      pageID = "focus"
+	pageFeed       pageID = "feed"
+	pageAgents     pageID = "agents"
+	pageTasks      pageID = "tasks"
+	pagePipelines  pageID = "pipelines"
+	pageData       pageID = "data"
+	pageConfig     pageID = "config"
+	pageQuestions  pageID = "questions"
+	pageToday      pageID = "today"
+	pageSchedules  pageID = "schedules"
+	pageShow       pageID = "show"
+	pageCustom     pageID = "custom_page"
+	pageDiff       pageID = "diff"
+	pageFiles      pageID = "files"
+	pageReplay     pageID = "replay"
+	pageActivity   pageID = "activity"
+	pagePrompts    pageID = "prompts"
+	pageChecklists pageID = "checklists"
 )
 
 var pageOrder = []struct {
@@ -122,6 +123,8 @@ type dataCache struct {
 	views          []domain.Record
 	prompts        []domain.Record
 	scopes         []domain.Record
+	checklists     []domain.Record
+	checklistItems []domain.Record
 	mainSearch     string
 	projectFilter  string
 	themeProjectID string
@@ -203,20 +206,26 @@ func newUIState() *uiState {
 	}
 }
 
-func (c *dataCache) projectList() []domain.Record    { return c.projects }
-func (c *dataCache) contextList() []domain.Record    { return c.contexts }
-func (c *dataCache) dirList() []domain.Record        { return c.dirs }
-func (c *dataCache) viewList() []domain.Record       { return c.views }
-func (c *dataCache) promptList() []domain.Record     { return c.prompts }
-func (c *dataCache) scopeList() []domain.Record      { return c.scopes }
-func (c *dataCache) schemaList() []domain.NounSchema { return c.schemas }
-func (c *dataCache) currentPalette() render.Palette  { return c.palette }
+func (c *dataCache) projectList() []domain.Record       { return c.projects }
+func (c *dataCache) contextList() []domain.Record       { return c.contexts }
+func (c *dataCache) dirList() []domain.Record           { return c.dirs }
+func (c *dataCache) viewList() []domain.Record          { return c.views }
+func (c *dataCache) promptList() []domain.Record        { return c.prompts }
+func (c *dataCache) scopeList() []domain.Record         { return c.scopes }
+func (c *dataCache) checklistList() []domain.Record     { return c.checklists }
+func (c *dataCache) checklistItemList() []domain.Record { return c.checklistItems }
+func (c *dataCache) schemaList() []domain.NounSchema    { return c.schemas }
+func (c *dataCache) currentPalette() render.Palette     { return c.palette }
 func (c *dataCache) loadProjectIndex(idx *projectIndex, version int64, tasks *taskIndex) {
 	idx.load(version, c.projects, c.dotRecords, c.dotRels, tasks)
 }
 func (c *dataCache) setViews(v []domain.Record)   { c.views = v }
 func (c *dataCache) setPrompts(p []domain.Record) { c.prompts = p }
 func (c *dataCache) setScopes(s []domain.Record)  { c.scopes = s }
+func (c *dataCache) setChecklists(lists, items []domain.Record) {
+	c.checklists = lists
+	c.checklistItems = items
+}
 func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
 	c.contexts = contexts
 	c.dirs = dirs
@@ -299,6 +308,18 @@ func (c *dataCache) filterByProject(projFilter string, match func(domain.Record)
 	c.savedPanes = keep(c.savedPanes)
 	c.runs = keep(c.runs)
 	c.worktrees = keep(c.worktrees)
+	c.checklists = keep(c.checklists)
+	keptLists := make(map[string]bool, len(c.checklists))
+	for _, cl := range c.checklists {
+		keptLists[cl.ID] = true
+	}
+	filteredItems := make([]domain.Record, 0, len(c.checklistItems))
+	for _, it := range c.checklistItems {
+		if keptLists[it.StringProp("checklistId")] || members[it.Ref()] || (match != nil && match(it)) {
+			filteredItems = append(filteredItems, it)
+		}
+	}
+	c.checklistItems = filteredItems
 }
 
 func (u *uiState) activeProject() string              { return u.activeProjectFilter }

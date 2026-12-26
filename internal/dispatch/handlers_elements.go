@@ -130,7 +130,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		}
 		taskRes, err := d.Execute(ctx, "task.create", map[string]any{
 			"title":    fmt.Sprintf("[%s] %s", msgRec.StringProp("channel"), msgRec.Title()),
-			"priority": "p1",
+			"priority": "p2",
 			"harness":  d.store.DefaultHarness(ctx),
 		})
 		if err != nil {

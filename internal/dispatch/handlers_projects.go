@@ -371,7 +371,7 @@ func (d *Dispatcher) ensureTaskRecord(ctx context.Context, raw string) (domain.R
 			}
 		}
 	}
-	res, err := d.Execute(ctx, "task.create", map[string]any{"title": name, "priority": "p1"})
+	res, err := d.Execute(ctx, "task.create", map[string]any{"title": name, "priority": "p2"})
 	if err != nil {
 		return domain.Record{}, err
 	}

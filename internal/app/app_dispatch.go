@@ -100,6 +100,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageSchedules)
 			return dispatch.Result{Message: "Page -> Schedules"}, true, nil
 		}
+		if target == string(pageChecklists) {
+			a.switchPage(pageChecklists)
+			return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
+		}
 		return dispatch.Result{}, true, fmt.Errorf("unknown page %q", target)
 	case "today.open_page":
 		a.switchPage(pageToday)
@@ -122,6 +126,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.prompts":
 		a.switchPage(pagePrompts)
 		return dispatch.Result{Message: "Page -> Saved Prompts (l/enter drill · h/bksp back · n new · r run)"}, true, nil
+	case "ui.page.checklists", "checklist.open_page":
+		a.switchPage(pageChecklists)
+		return dispatch.Result{Message: "Page -> Checklists (N new · S states · o item · space cycle)"}, true, nil
 	case "ui.page.pin":
 		_, msg, err := a.togglePinPage(domain.FormatValue(args["page"]))
 		return dispatch.Result{Message: msg}, true, err

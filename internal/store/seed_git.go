@@ -70,6 +70,9 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedArtifactNounProps(ctx, s); err != nil {
 		return err
 	}
+	if err := seedChecklists(ctx, s); err != nil {
+		return err
+	}
 	for noun, specs := range gitNounProps() {
 		rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: noun})
 		if err != nil {

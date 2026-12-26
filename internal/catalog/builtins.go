@@ -334,7 +334,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "title", Type: "string", Required: true},
 				{Name: "body", Type: "string", Description: "Full original words. When title is short or a summary, put the owner's exact words here"},
 				{Name: "parentId", Type: "ref", TargetKind: "task"},
-				{Name: "priority", Type: "string", Enum: []string{"p0", "p1", "p2", "p3"}, Default: "p1"},
+				{Name: "priority", Type: "string", Enum: []string{"p0", "p1", "p2", "p3"}, Default: "p2"},
 				{Name: "harness", Type: "ref", TargetKind: "harness"},
 				{Name: "cwd", Type: "string"},
 				{Name: "projectId", Type: "ref", TargetKind: "project"},
@@ -2373,5 +2373,5 @@ func BuiltinActions() []ActionSpec {
 				{Name: "edge", Type: "string", Default: "plan", Description: "Relation edge label (default 'plan')"},
 			},
 		},
-	}, append(gitActions(), messageActions()...)...)
+	}, append(append(gitActions(), messageActions()...), checklistActions()...)...)
 }

@@ -160,6 +160,17 @@ type InsertTask struct {
 	Above                         bool
 }
 
+// Create creates a record of Kind with Props (optionally ordered relative to AnchorID
+// among siblings sharing GroupProp/ParentID) and answers with Created.
+type Create struct {
+	Kind      string
+	Props     map[string]any
+	AnchorID  string
+	Above     bool
+	GroupProp string
+	ParentID  string
+}
+
 // Bound runs a bound shell action (opening its form, picker or confirm dialog when needed).
 type Bound struct {
 	Action string
@@ -232,6 +243,7 @@ func (ScrollPane) effect()     {}
 func (Patch) effect()          {}
 func (Delete) effect()         {}
 func (InsertTask) effect()     {}
+func (Create) effect()         {}
 func (Bound) effect()          {}
 func (ReplaySetup) effect()    {}
 func (ReplaySubmit) effect()   {}

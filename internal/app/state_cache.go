@@ -143,6 +143,9 @@ func (a *App) refreshCacheIfNeeded() {
 	c.setPrompts(promptRecs)
 	scopeRecs, _ := a.store.List(ctx, domain.Query{Kind: "scope", IncludeArchived: showArchived})
 	c.setScopes(scopeRecs)
+	checklistRecs, _ := a.store.List(ctx, domain.Query{Kind: "checklist", Tag: tagFilter, IncludeArchived: showArchived})
+	checklistItemRecs, _ := a.store.List(ctx, domain.Query{Kind: "checklist_item", Tag: tagFilter, IncludeArchived: showArchived})
+	c.setChecklists(checklistRecs, checklistItemRecs)
 
 	c.lanes, _ = a.store.List(ctx, domain.Query{Kind: "lane", IncludeArchived: showArchived})
 	c.worktrees, _ = a.store.List(ctx, domain.Query{Kind: "worktree", IncludeArchived: showArchived})

@@ -732,7 +732,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "title", Type: domain.PropString},
 				{Name: "body", Type: domain.PropText},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"todo", "in_progress", "review", "blocked", "done"}, Default: "todo"},
-				{Name: "priority", Type: domain.PropEnum, Options: []string{"p0", "p1", "p2", "p3"}, Default: "p1"},
+				{Name: "priority", Type: domain.PropEnum, Options: []string{"p0", "p1", "p2", "p3"}, Default: "p2"},
 				{Name: "level", Type: domain.PropInt, Default: 1},
 				{Name: "parentId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},

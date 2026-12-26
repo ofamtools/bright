@@ -167,6 +167,7 @@ const bindingJSON = `[
   {"id":"bind.page.g9","key":"g 9","mode":"normal","action":"ui.page.goto","label":"page 9","args":{"page":"9"},"priority":10},
   {"id":"bind.page.alt9","key":"alt+9","mode":"normal","action":"ui.page.goto","label":"page 9","args":{"page":"9"},"priority":10},
   {"id":"bind.page.gm","key":"g m","mode":"normal","action":"ui.page.goto","label":"prototypes","args":{"page":"prototypes"},"priority":10},
+  {"id":"bind.page.checklists","key":"g O","mode":"normal","action":"ui.page.goto","label":"checklists","args":{"page":"checklists"},"priority":10},
   {"id":"bind.prototype.model_prev","key":"H","mode":"normal","action":"ui.motion","label":"prev model","when":"page==prototypes && !hasFocus","args":{"unit":"group","delta":-1},"priority":30},
   {"id":"bind.prototype.model_next","key":"L","mode":"normal","action":"ui.motion","label":"next model","when":"page==prototypes && !hasFocus","args":{"unit":"group","delta":1},"priority":30},
   {"id":"bind.prototype.leave","key":"ctrl+g","mode":"live","action":"ui.prototype.live","label":"back to browsing","args":{"live":false},"priority":10},

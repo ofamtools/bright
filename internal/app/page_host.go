@@ -14,6 +14,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/activity"
 	"bright/internal/page/agents"
+	"bright/internal/page/checklists"
 	"bright/internal/page/composer"
 	"bright/internal/page/config"
 	"bright/internal/page/custom"
@@ -59,24 +60,25 @@ func newPageHost(comp *composer.Box) *pageHost {
 	tasksPage, tasksModal := tasks.Specs()
 	filesPage, filesModal := files.Specs()
 	for id, spec := range map[pageID]page.Spec{
-		pageAgents:    agents.Spec(),
-		pageConfig:    config.Spec(),
-		pageData:      data.Spec(),
-		pageFeed:      feedPage,
-		pageFocus:     focusPage,
-		pageQuestions: questions.Spec(),
-		pageTasks:     tasksPage,
-		pageToday:     todayPage,
-		pageSchedules: schedules.Spec(),
-		pageCustom:    custom.Spec(),
-		pageDiff:      diff.Spec(),
-		pageFiles:     filesPage,
-		pageReplay:    replay.Spec(),
-		pageSandbox:   sandbox.Spec(),
-		pageActivity:  activity.Spec(),
-		pagePrompts:   prompts.Spec(),
-		pagePipelines: pipelines.Spec(),
-		pageShow:      show.Spec(),
+		pageAgents:     agents.Spec(),
+		pageConfig:     config.Spec(),
+		pageData:       data.Spec(),
+		pageFeed:       feedPage,
+		pageFocus:      focusPage,
+		pageQuestions:  questions.Spec(),
+		pageTasks:      tasksPage,
+		pageToday:      todayPage,
+		pageSchedules:  schedules.Spec(),
+		pageCustom:     custom.Spec(),
+		pageDiff:       diff.Spec(),
+		pageFiles:      filesPage,
+		pageReplay:     replay.Spec(),
+		pageSandbox:    sandbox.Spec(),
+		pageActivity:   activity.Spec(),
+		pagePrompts:    prompts.Spec(),
+		pageChecklists: checklists.Spec(),
+		pagePipelines:  pipelines.Spec(),
+		pageShow:       show.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
@@ -386,6 +388,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			a.refreshCacheIfNeeded()
 		case page.InsertTask:
 			a.insertTaskForPage(p, e)
+		case page.Create:
+			a.createRecordForPage(p, e)
 		case page.Bound:
 			a.executeBoundAction(e.Action, e.Args)
 		case page.ReplaySetup:
@@ -789,6 +793,10 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.promptList())
 	case "scope":
 		return slices.Values(c.scopeList())
+	case "checklist":
+		return slices.Values(c.checklistList())
+	case "checklist_item":
+		return slices.Values(c.checklistItemList())
 	}
 	panic("page snapshot: no cached list for noun " + kind)
 }

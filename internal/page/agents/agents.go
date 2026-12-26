@@ -22,6 +22,7 @@ type Page struct {
 	sidebar          bool // the sidebar has the focus, not the terminals
 	zoomed           bool
 	pinnedStages     map[string]string // runId -> pinned stage paneId for single-slot stack
+	paneOrder        map[string]int    // per-pane immediate reading-order values (10, 20, 30, ...)
 	noiseFree        map[string]bool   // per-pane explicit Noise-Free override (falls back to ui.pane_noise_free_default)
 	noiseFreeScroll  map[string]int    // per-pane lines scrolled up from bottom (0 = pinned to bottom)
 	sideDockOverride int               // 0 follow ui.agents_side_dock, 1 force show, -1 force hide
@@ -35,6 +36,7 @@ func Spec() page.Spec {
 		New: func() page.Page {
 			return &Page{
 				pinnedStages:    map[string]string{},
+				paneOrder:       map[string]int{},
 				noiseFree:       map[string]bool{},
 				noiseFreeScroll: map[string]int{},
 			}
@@ -43,6 +45,12 @@ func Spec() page.Spec {
 			{Name: "enter", Mode: "normal", When: "emptySlot==true", EndsCount: true, Intent: page.Command{Name: "spawn_terminal"}},
 			{Name: "<", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_prev"}},
 			{Name: ">", Mode: "normal", When: "focus==terminals && pipelineSlot==true", EndsCount: true, Intent: page.Command{Name: "stage_next"}},
+			{Name: "<", Mode: "normal", When: "focus==terminals && emptySlot!=true && pipelineSlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_prev"}},
+			{Name: ">", Mode: "normal", When: "focus==terminals && emptySlot!=true && pipelineSlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_next"}},
+			{Name: "alt+h", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_prev"}},
+			{Name: "alt+left", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_prev"}},
+			{Name: "alt+l", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_next"}},
+			{Name: "alt+right", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "pane_swap_next"}},
 			{Name: "D", Mode: "normal", When: "focus!=sidebar", EndsCount: true, Intent: page.Command{Name: "toggle_side_dock"}},
 			{Name: "N", Mode: "normal", When: "focus==terminals && emptySlot!=true", EndsCount: true, Intent: page.Command{Name: "toggle_noise_free"}},
 			{Name: "J", Mode: "normal", When: "focus==terminals && noiseFree==true", EndsCount: true, Intent: page.Command{Name: "noise_free_scroll_down"}},
@@ -141,30 +149,29 @@ func (p *Page) workspacePanesFor(taskID string, s page.Snapshot) []page.Pane {
 		}
 		panes = filtered
 	}
-	if !s.Flag("ui.agents_pipeline_single_slot", true) || len(panes) <= 1 {
-		return panes
-	}
-	hasRun := false
-	recs := make([]domain.Record, len(panes))
-	byID := make(map[string]page.Pane, len(panes))
-	for i, pane := range panes {
-		recs[i] = pane.Record
-		byID[pane.Record.ID] = pane
-		if strings.TrimSpace(pane.Record.StringProp("runId")) != "" {
-			hasRun = true
+	if s.Flag("ui.agents_pipeline_single_slot", true) && len(panes) > 1 {
+		hasRun := false
+		recs := make([]domain.Record, len(panes))
+		byID := make(map[string]page.Pane, len(panes))
+		for i, pane := range panes {
+			recs[i] = pane.Record
+			byID[pane.Record.ID] = pane
+			if strings.TrimSpace(pane.Record.StringProp("runId")) != "" {
+				hasRun = true
+			}
+		}
+		if hasRun {
+			slots := domain.GroupPipelinePaneSlots(recs, p.pinnedStages)
+			out := make([]page.Pane, 0, len(slots))
+			for _, sl := range slots {
+				if pane, ok := byID[sl.Primary().ID]; ok {
+					out = append(out, pane)
+				}
+			}
+			panes = out
 		}
 	}
-	if !hasRun {
-		return panes
-	}
-	slots := domain.GroupPipelinePaneSlots(recs, p.pinnedStages)
-	out := make([]page.Pane, 0, len(slots))
-	for _, sl := range slots {
-		if pane, ok := byID[sl.Primary().ID]; ok {
-			out = append(out, pane)
-		}
-	}
-	return out
+	return p.sortWorkspacePanes(panes, s)
 }
 
 func (p *Page) pipelineSlotFor(paneID string, s page.Snapshot) (domain.PipelineSlotGroup, bool) {
@@ -412,6 +419,10 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		p.zoomed = false
 	case "spawn_terminal":
 		return []page.Effect{page.QuickTerminal{TaskID: p.task}}
+	case "pane_swap_prev":
+		return p.swapPane(-max(1, c.N), s)
+	case "pane_swap_next":
+		return p.swapPane(max(1, c.N), s)
 	case "stage_prev", "stage_next":
 		panes := p.workspacePanes(s)
 		if len(panes) == 0 {
