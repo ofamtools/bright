@@ -61,7 +61,7 @@ func items(f filter, s page.Snapshot) []item {
 	}
 
 	for q := range s.Records("question") {
-		if q.StringProp("status") == "open" && !ignored.has("question", q.ID) {
+		if domain.NeedsAnswer(q) && !ignored.has("question", q.ID) {
 			out = append(out, item{section: input, record: q})
 		}
 	}

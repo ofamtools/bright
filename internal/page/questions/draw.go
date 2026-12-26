@@ -100,10 +100,20 @@ func kindBadgeColor(kind string, openCount int, pal render.Palette) vt.Color {
 	if kind == KindMyQuestion {
 		return pal.Cyan
 	}
+	if kind == KindOffScreen {
+		return pal.Muted
+	}
 	if openCount > 0 {
 		return pal.Amber
 	}
 	return pal.Emerald
+}
+
+func emptyText(filter string) string {
+	if filter == filterOffScreen {
+		return "Nothing was read off a screen."
+	}
+	return "No " + filter + " questions."
 }
 
 func sectionCounts(groups []group, kind string) (items, open int) {
@@ -122,7 +132,9 @@ func drawSectionHeader(c page.Canvas, x, y, w int, kind string, items, open int)
 	title := SectionTitle(kind)
 	var label string
 	var fg vt.Color
-	if kind == KindMyQuestion {
+	if kind == KindOffScreen {
+		label, fg = fmt.Sprintf("▸ %s (%d)", title, items), pal.Muted
+	} else if kind == KindMyQuestion {
 		label = fmt.Sprintf("▸ %s (%d)", title, items)
 		fg = pal.Cyan
 		if items == 0 {
@@ -174,6 +186,7 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, s
 		{"open", "Open"},
 		{"all", "All"},
 		{"answered", "Done"},
+		{filterOffScreen, "Off screen"},
 	} {
 		active := p.filter == flt.id
 		if active {
@@ -187,15 +200,15 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, s
 	sy += 2
 
 	if len(groups) == 0 {
-		c.Screen.DrawTruncated(sx, sy, sw, "No "+p.filter+" questions.", pal.Muted, pal.Surface, vt.AttrItalic)
+		c.Screen.DrawTruncated(sx, sy, sw, emptyText(p.filter), pal.Muted, pal.Surface, vt.AttrItalic)
 		return
 	}
 
 	gCur := p.groups.At(len(groups))
 	start := p.groups.Top()
 	rendered := 0
-	forMeItems, forMeOpen := sectionCounts(groups, KindForMe)
-	myItems, myOpen := sectionCounts(groups, KindMyQuestion)
+	forMeItems, _ := sectionCounts(groups, KindForMe)
+	myItems, _ := sectionCounts(groups, KindMyQuestion)
 
 	for i := start; i < len(groups); i++ {
 		first := i == start
@@ -211,11 +224,8 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, s
 			if sy >= sideRect.Y+sideRect.H {
 				break
 			}
-			if g.kind == KindMyQuestion {
-				drawSectionHeader(c, sx, sy, sw, KindMyQuestion, myItems, myOpen)
-			} else {
-				drawSectionHeader(c, sx, sy, sw, KindForMe, forMeItems, forMeOpen)
-			}
+			items, open := sectionCounts(groups, g.kind)
+			drawSectionHeader(c, sx, sy, sw, g.kind, items, open)
 			sy++
 		}
 		if sy+groupLines > sideRect.Y+sideRect.H {
@@ -247,6 +257,8 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, s
 		dot, dotCol := "✓", pal.Emerald
 		if g.kind == KindMyQuestion {
 			dot, dotCol = "◇", pal.Cyan
+		} else if g.kind == KindOffScreen {
+			dot, dotCol = "·", pal.Muted
 		} else if g.openCount > 0 {
 			dot, dotCol = "●", pal.Amber
 		}
@@ -263,6 +275,8 @@ func (p *Page) drawGroups(c page.Canvas, sideRect render.Rect, groups []group, s
 			} else {
 				meta = fmt.Sprintf("%d Q&A", len(g.questions))
 			}
+		} else if g.kind == KindOffScreen {
+			meta = fmt.Sprintf("%d read", len(g.questions))
 		} else if bsum := batchGroupSummary(g); bsum != "" {
 			meta = fmt.Sprintf("%s · %d open", bsum, g.openCount)
 		} else {

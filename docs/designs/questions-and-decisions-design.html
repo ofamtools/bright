@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Questions and decisions</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>Questions and decisions</h1>
+<p class="lead">You ask questions. Agents ask for decisions. They are two kinds of record, with a page each, and only decisions can say that something needs you.</p>
+<nav><a href="#rule">The rule</a><a href="#nouns">Two nouns</a><a href="#move">The move</a><a href="#decisions">Decisions page</a><a href="#mine">My questions page</a><a href="#keys">Keys</a><a href="#settings">Settings</a><a href="#code">Code</a></nav>
+
+<h2 id="rule">The rule</h2>
+<div class="scroll"><table><tr><th>What it is</th><th>How Bright knows</th><th>Needs you</th></tr>
+<tr><td>Decision</td><td>An agent asked it through Bright, or its question tool did</td><td class="o">while it is open</td></tr>
+<tr><td>Your question</td><td>Any mark that says it comes from you: direction, kind or tag. One such mark is enough</td><td class="d">never</td></tr>
+<tr><td>Read off the screen</td><td>Bright saw a line in a terminal that looks like a question. Nobody saved it on purpose</td><td class="d">never</td></tr></table></div>
+<p>The rule is in one file, <code>internal/domain/asks.go</code>. The top bar, Tasks, By pane, Focus, Feed, Today, the reports, the replay box and the web page all ask it. Before, eleven places had a rule of their own.</p>
+<p>On the owner's database this takes the badge from 71 to 7.</p>
+
+<h2 id="nouns">Two nouns</h2>
+<div class="scroll"><table><tr><th>Field</th><th>decision</th><th>question</th></tr>
+<tr><td>title</td><td>what the agent wants to know</td><td>your exact words</td></tr>
+<tr><td>details</td><td>the short explanation and the context</td><td>not needed</td></tr>
+<tr><td>choices, recommended</td><td>the options, and the one the agent suggests</td><td class="d">none</td></tr>
+<tr><td>several</td><td>true when more than one option may be picked</td><td class="d">none</td></tr>
+<tr><td>answer</td><td>your pick, or your own words</td><td>what the agent answered</td></tr>
+<tr><td>notes</td><td>what you want to add to your pick</td><td class="d">none</td></tr>
+<tr><td>pane, task, project, lane</td><td>who asks, and for what</td><td>where you asked it</td></tr></table></div>
+<p>Texts read off the screen stay <code>question</code> records. They keep their ID, and have a view of their own on the Decisions page.</p>
+
+<h2 id="move">The move</h2>
+<ol class="flow">
+<li><b>Repair</b><span>Records that say <code>from_user</code> and <code>for_me</code> at once become <code>my_question</code>. The second mark was only the default of the action.</span></li>
+<li><b>Move</b><span>Each decision changes its kind from <code>question</code> to <code>decision</code> and keeps its ID, dates, tags, stars and groups. All its links move with it in the same transaction.</span></li>
+<li><b>Old names</b><span><code>question:ID</code> of a moved record still opens it, and <code>question.ask</code>, <code>answer</code>, <code>answer_batch</code>, <code>submit_batch</code> and <code>dismiss</code> work on both.</span></li>
+</ol>
+<p>Both steps look only at records that still need them, so a second run changes nothing. An older Bright that writes a decision as a question is put right at the next start.</p>
+
+<h2 id="decisions">Decisions page</h2>
+<pre>
+  <b>[Open 3]</b>  Answered 12  All 15  Read off the screen 64
+
+  <span class="o">RELEASE PLAN</span>  2 open            <span class="d">claude · Work page</span>  asks about  <span class="c">Release v0.4</span>  <span class="d">4m ago</span>
+ <span class="p">▌</span> <b>Which day do we release?</b>      <b>Which day do we release?</b>
+    claude · 4m
+   Keep the old page?            The release needs the owner for ten minutes, because
+    claude · 4m                  the daemon restarts once.
+                                 <span class="d">▼ 12 more lines · ctrl+f</span>
+  <span class="o">OTHER</span>  1 open
+   Which tax rate?               Pick one
+    codex · 2h                   <span class="c">▌ (•) 1  Today</span>      <span class="g">suggested</span>
+                                   ( ) 2  Monday
+
+                                 Your notes
+                                 <span class="d">│ a adds a note, or answers in your own words</span>
+
+                                 <span class="g">[ Send ctrl+s ]</span>
+</pre>
+<ul>
+<li>Radio marks for one choice, square marks for several.</li>
+<li>Details are drawn as Markdown. The part that has the focus scrolls with <kbd>ctrl+f</kbd> and <kbd>ctrl+b</kbd>, and says how much is left.</li>
+<li>A title in the list may be cut. The right side always has all of it.</li>
+</ul>
+
+<h2 id="mine">My questions page</h2>
+<pre>
+  <b>[By day]</b>  By pane      48 questions
+
+  <span class="d">TODAY</span>                         <b>How does the cache know that a row is stale?</b>
+ <span class="p">▌</span> <b>How does the cache know…</b>      <span class="d">claude · Work page · Tables · today 14:02</span>
+    14:02  claude
+   Why two rules?                The cache compares the epoch …
+    11:40  codex
+  <span class="d">YESTERDAY</span>                     <span class="d">enter opens the place in the conversation</span>
+</pre>
+<ul>
+<li>The title is your question. The names of the pane and the task are only below it.</li>
+<li><kbd>/</kbd> searches in questions and answers.</li>
+</ul>
+
+<h2 id="keys">Keys</h2>
+<div class="scroll"><table><tr><th>Key</th><th>Does</th><th>On</th></tr>
+<tr><td><kbd>8</kbd> <kbd>g q</kbd></td><td>opens Decisions</td><td>as before, one page</td></tr>
+<tr><td><kbd>g Q</kbd></td><td>opens My questions</td><td>was free</td></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd> <kbd>tab</kbd></td><td>move in a part, change the part</td><td>both</td></tr>
+<tr><td><kbd>ctrl+f</kbd> <kbd>ctrl+b</kbd></td><td>scroll the part that has the focus</td><td>both</td></tr>
+<tr><td><kbd>1</kbd>-<kbd>9</kbd> <kbd>space</kbd></td><td>pick an option</td><td>Decisions</td></tr>
+<tr><td><kbd>a</kbd></td><td>write notes or an answer of your own</td><td>Decisions</td></tr>
+<tr><td><kbd>ctrl+s</kbd></td><td>send</td><td>Decisions</td></tr>
+<tr><td><kbd>f</kbd></td><td>next view</td><td>both</td></tr></table></div>
+
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table><tr><th>Setting</th><th>Default</th><th>Off</th></tr>
+<tr><td><code>ui.decisions_page</code></td><td>on</td><td>one Questions page with both, as before</td></tr></table></div>
+
+<h2 id="code">Code</h2>
+<div class="scroll"><table><tr><th>Part</th><th>File</th></tr>
+<tr><td>the rule</td><td><code>internal/domain/asks.go</code></td></tr>
+<tr><td>noun, repair and move</td><td><code>internal/store/seed_decisions.go</code></td></tr>
+<tr><td>actions</td><td><code>internal/dispatch/decisions.go</code>, <code>internal/catalog/decision_actions.go</code></td></tr>
+<tr><td>pages</td><td><code>internal/page/decisions</code>, <code>internal/page/myquestions</code></td></tr></table></div>
+</body></html>

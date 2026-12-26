@@ -226,8 +226,11 @@ func entryStatus(rec domain.Record) (label, colorName string) {
 		return st, statusColorName(st)
 	case "question":
 		st := normStatus(rec.StringProp("status"), "open")
-		if st == "open" {
+		if domain.NeedsAnswer(rec) {
 			return "open", "amber"
+		}
+		if st == "open" {
+			return "open", "muted" // nobody waits for an answer
 		}
 		return st, statusColorName(st)
 	case "pr":

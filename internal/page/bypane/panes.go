@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -111,9 +110,9 @@ func load(s page.Snapshot) records {
 			r.sentBy[id] = cmp.Or(s.PaneTitle(m.StringProp("fromPaneId")), m.StringProp("from"), "another pane")
 		}
 	}
-	r.questions = byPane(s.Records("question"), forOwner)
-	for id, qs := range r.questions {
-		r.questions[id] = thatCount(qs, r.lastTurn(id))
+	r.questions = byPane(s.Records("question"), domain.NeedsAnswer)
+	for _, qs := range r.questions {
+		slices.SortStableFunc(qs, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	}
 	for lane := range s.Records("lane") {
 		for _, prop := range []string{"orchestratorPaneId", "paneId"} {
@@ -311,75 +310,6 @@ func said(turn domain.Record) string {
 		}
 	}
 	return text
-}
-
-// forOwner is true for an open question that an agent asks the owner.
-func forOwner(q domain.Record) bool {
-	if q.StringProp("status") != "open" {
-		return false
-	}
-	for _, prop := range []string{"questionKind", "direction"} {
-		switch strings.ToLower(strings.TrimSpace(q.StringProp(prop))) {
-		case "my_question", "qa", "from_user", "user", "owner":
-			return false
-		case "for_me", "from_agent", "agent", "decision":
-			return true
-		}
-	}
-	return !q.HasTag("my_question") && !q.HasTag("qa")
-}
-
-// thatCount leaves out the questions that are only text read off a terminal, unless such a
-// text is a whole question, newer than the last text sent to the pane, and not a repeat.
-func thatCount(qs []domain.Record, lastTurn time.Time) []domain.Record {
-	slices.SortStableFunc(qs, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
-	var out []domain.Record
-	var seen []string
-	for _, q := range qs {
-		if asked(q) {
-			out = append(out, q)
-			continue
-		}
-		key := letters(q.StringProp("title"))
-		repeat := slices.ContainsFunc(seen, func(old string) bool {
-			return strings.Contains(old, key) || strings.Contains(key, old)
-		})
-		if !repeat && wholeQuestion(q.StringProp("title")) && q.CreatedAt.After(lastTurn) {
-			out = append(out, q)
-			seen = append(seen, key)
-		}
-	}
-	return out
-}
-
-// asked is true for a question that came through Bright or with choices, not off the screen.
-func asked(q domain.Record) bool {
-	if !strings.HasPrefix(q.ID, "qst-") {
-		return true
-	}
-	choices, _ := q.Prop("choices")
-	if list, ok := choices.([]any); ok {
-		return len(list) > 0
-	}
-	text, _ := choices.(string)
-	return strings.TrimSpace(text) != "" && strings.TrimSpace(text) != "[]"
-}
-
-func wholeQuestion(title string) bool {
-	title = strings.TrimSpace(title)
-	if strings.ContainsAny(title, "\n") || !strings.HasSuffix(title, "?") || len([]rune(title)) < 15 {
-		return false
-	}
-	return unicode.IsUpper([]rune(title)[0])
-}
-
-func letters(text string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			return unicode.ToLower(r)
-		}
-		return -1
-	}, text)
 }
 
 func plural(n int, word string) string {

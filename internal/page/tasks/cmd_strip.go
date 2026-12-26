@@ -282,7 +282,7 @@ func buildCmdStripIndex(s page.Snapshot, groups map[string]hubGroups) map[string
 					continue
 				}
 				kindCounts[rec.Kind]++
-				if rec.Kind == "question" && strings.EqualFold(rec.StringProp("status"), "open") {
+				if rec.Kind == "question" && domain.NeedsAnswer(rec) {
 					openQuestions++
 				}
 			}

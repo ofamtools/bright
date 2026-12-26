@@ -8,7 +8,6 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/mux"
-	"bright/internal/page/questions"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -245,7 +244,7 @@ func (a *App) activePomodoro() (domain.Record, bool) {
 func (a *App) openAgentQuestionCount() int {
 	n := 0
 	for _, q := range a.ui.cache.questions {
-		if questions.CountsAsUnreadDecision(q) {
+		if domain.NeedsAnswer(q) {
 			n++
 		}
 	}

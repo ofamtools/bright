@@ -338,3 +338,15 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 		Warnings: warnings,
 	}, nil
 }
+
+// askMarks gives the kind and direction to save a question with. One mark is enough to say
+// that the owner asked it.
+func askMarks(args map[string]any) (kind, direction string) {
+	asked := domain.Record{Kind: "question", Props: map[string]any{
+		"questionKind": strArg(args, "questionKind"), "direction": strArg(args, "direction"),
+	}}
+	if domain.AskKind(asked) == domain.AskQuestion {
+		return "my_question", "from_user"
+	}
+	return "for_me", "from_agent"
+}

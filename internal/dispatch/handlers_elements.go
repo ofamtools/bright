@@ -2,7 +2,6 @@ package dispatch
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -258,27 +257,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		return Result{ActionID: actionID, Message: "Copied snippet " + rec.Title(), Data: rec}, true, nil
 
 	case "question.ask":
-		resolveKindDir := func(rawKind, rawDir string) (string, string) {
-			k := strings.ToLower(strings.TrimSpace(rawKind))
-			d := strings.ToLower(strings.TrimSpace(rawDir))
-			switch {
-			case k == "my_question" || k == "qa" || k == "from_user":
-				if d == "" {
-					d = "from_user"
-				}
-				return "my_question", d
-			case k == "for_me" || k == "from_agent":
-				if d == "" {
-					d = "from_agent"
-				}
-				return "for_me", d
-			case d == "from_user":
-				return "my_question", "from_user"
-			default:
-				return "for_me", "from_agent"
-			}
-		}
-		qKind, dir := resolveKindDir(strArg(args, "questionKind"), strArg(args, "direction"))
+		qKind, dir := askMarks(args)
 		taskID := strArg(args, "taskId")
 		paneID := strArg(args, "paneId")
 		groupID := strArg(args, "groupId")
@@ -304,7 +283,10 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 				if qTitle == "" {
 					return Result{}, true, errors.New("each question in batch requires title")
 				}
-				itemKind, itemDir := resolveKindDir(cmp.Or(strArg(item, "questionKind"), qKind), cmp.Or(strArg(item, "direction"), dir))
+				itemKind, itemDir := qKind, dir
+				if strArg(item, "questionKind") != "" || strArg(item, "direction") != "" {
+					itemKind, itemDir = askMarks(item)
+				}
 				qAns := strArg(item, "answer")
 				qSt := "open"
 				if qAns != "" {

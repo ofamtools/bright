@@ -236,7 +236,7 @@ func (p *Page) layoutOutlineRow(r render.Rect, pal render.Palette, t domain.Reco
 	if r.W >= 43 {
 		open := 0
 		for _, rec := range g[2] {
-			if rec.Kind == "question" && rec.StringProp("status") == "open" {
+			if rec.Kind == "question" && domain.NeedsAnswer(rec) {
 				open++
 			}
 		}

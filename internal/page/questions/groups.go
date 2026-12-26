@@ -9,6 +9,9 @@ import (
 	"bright/internal/page"
 )
 
+// filterOffScreen shows the texts that were only read off a terminal.
+const filterOffScreen = "off_screen"
+
 type group struct {
 	id        string
 	batchID   string
@@ -33,6 +36,9 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 	for q := range s.Records("question") {
 		kind := Classify(q)
 		st := q.StringProp("status")
+		if (kind == KindOffScreen) != (filter == filterOffScreen) {
+			continue // these texts have a view of their own
+		}
 		switch filter {
 		case "open":
 			if splitSections && kind == KindMyQuestion {

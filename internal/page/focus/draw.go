@@ -71,7 +71,7 @@ func (p *Page) drawHeader(c page.Canvas, x, y, w int, s page.Snapshot) {
 	reports, running := unread(s), len(domain.RunningServices(s.Records("service")))
 	open := 0
 	for q := range s.Records("question") {
-		if q.StringProp("status") == "open" {
+		if domain.NeedsAnswer(q) {
 			open++
 		}
 	}

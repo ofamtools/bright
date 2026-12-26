@@ -1,0 +1,72 @@
+package domain
+
+import "strings"
+
+// What a saved question is. This file is the only place that decides it, and that decides
+// whether it needs the owner.
+const (
+	AskDecision  = "decision"   // an agent wants the owner to decide something
+	AskQuestion  = "question"   // the owner asked something
+	AskOffScreen = "off_screen" // a line in a terminal that looked like a question
+)
+
+// AskKind says which of the three a record is.
+func AskKind(q Record) string {
+	switch {
+	case q.Kind == "decision":
+		return AskDecision
+	case readOffScreen(q):
+		return AskOffScreen
+	case askedByOwner(q):
+		return AskQuestion
+	}
+	return AskDecision
+}
+
+// NeedsAnswer is true for a decision that the owner has not made yet. The owner's own
+// questions and text read off a screen never need the owner.
+func NeedsAnswer(q Record) bool {
+	return AskKind(q) == AskDecision && strings.EqualFold(q.StringProp("status"), "open") && !q.BoolProp("archived")
+}
+
+// readOffScreen is true for text that was only seen in a terminal. A question tool saves its
+// questions under the same kind of ID, but with a source or with choices.
+func readOffScreen(q Record) bool {
+	return strings.HasPrefix(q.ID, "qst-") && q.StringProp("source") != "hook" && !hasChoices(q)
+}
+
+// askedByOwner is true when any mark says so. The kind "for_me" does not speak against it:
+// it was also filled in for questions that only had a direction.
+func askedByOwner(q Record) bool {
+	marks := []string{"questionKind", "direction"}
+	for _, prop := range marks {
+		switch askMark(q, prop) {
+		case "my_question", "qa", "from_user", "user", "owner":
+			return true
+		}
+	}
+	for _, prop := range marks {
+		switch askMark(q, prop) {
+		case "for_me", "from_agent", "agent", "decision":
+			return false
+		}
+	}
+	if q.HasTag("my_question") || q.HasTag("qa") || q.HasTag("from_user") {
+		return true
+	}
+	if q.HasTag("for_me") || q.HasTag("from_agent") {
+		return false
+	}
+	// Old records have no mark. One with an answer and no options is a logged question.
+	return q.StringProp("status") == "answered" && strings.TrimSpace(q.StringProp("answer")) != "" &&
+		!hasChoices(q) && strings.TrimSpace(q.StringProp("recommended")) == ""
+}
+
+func askMark(q Record, prop string) string {
+	return strings.ToLower(strings.TrimSpace(q.StringProp(prop)))
+}
+
+func hasChoices(q Record) bool {
+	list := Strings(q.Props["choices"])
+	return len(list) > 0 && list[0] != "[]"
+}

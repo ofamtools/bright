@@ -159,8 +159,7 @@ func TestPanesAreSortedByWhoNeedsTheOwner(t *testing.T) {
 	}
 }
 
-// Text that was only read off a terminal does not count as a question, unless it is a whole
-// question that nobody has answered in the pane since.
+// Text that was only read off a terminal never counts, also when it reads like a question.
 func TestOnlyRealQuestionsCount(t *testing.T) {
 	d := shop()
 	scraped := func(id, title string, at time.Duration) {
@@ -177,7 +176,7 @@ func TestOnlyRealQuestionsCount(t *testing.T) {
 	for _, q := range load(d).questions["pane-ask"] {
 		got = append(got, q.ID)
 	}
-	if want := []string{"ques-1", "qst-3"}; !slices.Equal(got, want) {
+	if want := []string{"ques-1"}; !slices.Equal(got, want) {
 		t.Fatalf("counted %v, want %v", got, want)
 	}
 }

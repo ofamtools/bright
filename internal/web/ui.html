@@ -494,9 +494,9 @@ async function renderOverview(put) {
   const [panes, pages, qs] = await Promise.all([
     api('/api/panes'),
     api('/api/records?kind=page&limit=8'),
-    api('/api/records?kind=question&limit=8'),
+    api('/api/records?kind=question&limit=500'),
   ]);
-  const openQ = (qs.records || []).filter(q => prop(q,'status') !== 'answered' && prop(q,'status') !== 'dismissed');
+  const openQ = (qs.records || []).filter(q => (o.needsAnswer || []).includes(q.id)).slice(0, 8);
   put(`
     <div class="kpis">
       <div class="kpi" onclick="setView('panes')"><div class="kpi-val" style="color:var(--cyan)">${o.livePaneCount||0}</div><div class="kpi-lbl">Live Panes</div></div>
@@ -1046,8 +1046,10 @@ async function renderPages(put) {
 }
 
 async function renderQuestions(put) {
-  const data = await api('/api/records?kind=question&limit=200');
-  const qs = data.records || [];
+  const data = await api('/api/records?kind=question&limit=500');
+  // Decisions that wait for you first. Your own questions and text read off a screen never do.
+  const waits = new Set((state.overview || {}).needsAnswer || []);
+  const qs = [...(data.records || [])].sort((a, b) => waits.has(b.id) - waits.has(a.id));
   put(qs.map(q => {
     const st = prop(q,'status','open');
     const choices = Array.isArray(prop(q,'choices')) ? prop(q,'choices') : [];

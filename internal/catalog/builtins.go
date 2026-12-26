@@ -1241,8 +1241,8 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "title", Type: "string"},
 				{Name: "details", Type: "string"},
-				{Name: "questionKind", Type: "string", Enum: []string{"for_me", "my_question", "qa"}, Default: "for_me", Description: "for_me (agent decision awaiting owner input) or my_question / qa (owner-asked informational Q&A log)"},
-				{Name: "direction", Type: "string", Enum: []string{"from_agent", "from_user"}, Default: "from_agent"},
+				{Name: "questionKind", Type: "string", Enum: []string{"for_me", "my_question", "qa"}, Description: "for_me (agent decision awaiting owner input) or my_question / qa (owner-asked informational Q&A log). Without it, direction decides; without both it is for_me"},
+				{Name: "direction", Type: "string", Enum: []string{"from_agent", "from_user"}},
 				{Name: "answer", Type: "string"},
 				{Name: "groupId", Type: "string", Description: "Optional group identifier for related questions"},
 				{Name: "groupTitle", Type: "string", Description: "Human-readable heading for the question group"},

@@ -293,7 +293,7 @@ func TestClassifyQuestionKinds(t *testing.T) {
 		{"explicit my_question", map[string]any{"questionKind": "my_question", "status": "answered"}, KindMyQuestion},
 		{"legacy qa", map[string]any{"questionKind": "qa", "status": "answered"}, KindMyQuestion},
 		{"questionKind overrides default from_agent direction", map[string]any{"questionKind": "my_question", "direction": "from_agent", "status": "answered"}, KindMyQuestion},
-		{"questionKind for_me overrides direction", map[string]any{"questionKind": "for_me", "direction": "from_user", "status": "open"}, KindForMe},
+		{"direction from_user beats a filled-in for_me", map[string]any{"questionKind": "for_me", "direction": "from_user", "status": "open"}, KindMyQuestion},
 		{"direction from_user", map[string]any{"direction": "from_user", "status": "answered"}, KindMyQuestion},
 		{"direction from_agent stays for_me when answered", map[string]any{"direction": "from_agent", "status": "answered", "answer": "yes"}, KindForMe},
 		{"tag my_question", map[string]any{"tags": []string{"question", "my_question"}, "status": "open"}, KindMyQuestion},
@@ -330,8 +330,8 @@ func TestMyQuestionsNeverCountAsUnreadDecisions(t *testing.T) {
 	}
 	for _, q := range s.questions {
 		want := q.ID == "agent-open-1" || q.ID == "agent-open-legacy"
-		if got := CountsAsUnreadDecision(q); got != want {
-			t.Errorf("CountsAsUnreadDecision(%s) = %v, want %v", q.ID, got, want)
+		if got := domain.NeedsAnswer(q); got != want {
+			t.Errorf("NeedsAnswer(%s) = %v, want %v", q.ID, got, want)
 		}
 	}
 }
@@ -559,5 +559,26 @@ func TestQuestionsVisualLineReadlineOperations(t *testing.T) {
 	p3.Do(page.Edit{Op: "start"}, noVis)
 	if at := p3.Facts(noVis).Caret; at != 0 {
 		t.Fatalf("ctrl+a with ui.readline_visual_lines=false = %d, want 0", at)
+	}
+}
+
+// Texts read off a terminal are in no view but their own, and a link to one still opens it.
+func TestOffScreenTextsHaveTheirOwnView(t *testing.T) {
+	s := data{questions: []domain.Record{
+		{Kind: "question", ID: "ques-1", Props: map[string]any{"title": "Ship it?", "direction": "from_agent", "status": "open"}},
+		{Kind: "question", ID: "qst-1", Props: map[string]any{"title": "Seen in a pane?", "direction": "from_agent", "status": "open"}},
+	}}
+	p := Spec().New()
+	for range 4 {
+		frame, _ := draw(p, s, 120, 30)
+		off := p.(*Page).filter == filterOffScreen
+		if got := strings.Contains(frame, "Seen in a pane?"); got != off {
+			t.Errorf("filter %s shows the text: %v", p.(*Page).filter, got)
+		}
+		p.Do(page.Command{Name: "filter"}, s)
+	}
+	p.Do(page.Show{Record: s.questions[1]}, s)
+	if got := p.Facts(s).Focused.ID; got != "qst-1" {
+		t.Errorf("a link to the text focused %q", got)
 	}
 }

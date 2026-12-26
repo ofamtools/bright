@@ -52,7 +52,7 @@ func splitArtifactsByKind(rows []domain.Record) []kindGroup {
 func needsOwner(r domain.Record) bool {
 	switch r.Kind {
 	case "question":
-		return r.StringProp("status") == "open"
+		return domain.NeedsAnswer(r)
 	case "lane", "run":
 		return slices.Contains([]string{"blocked", "failed", "review"}, domain.LaneStatus(r))
 	case "pane":

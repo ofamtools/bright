@@ -230,10 +230,11 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	questions, _ := s.store.List(ctx, domain.Query{Kind: "question", Limit: 500})
-	openQuestions := 0
+	openQuestions, needsAnswer := 0, []string{}
 	for _, q := range questions {
-		if !q.BoolProp("archived") && q.StringProp("status") != "answered" && q.StringProp("status") != "dismissed" {
+		if domain.NeedsAnswer(q) {
 			openQuestions++
+			needsAnswer = append(needsAnswer, q.ID)
 		}
 	}
 	services, _ := s.store.List(ctx, domain.Query{Kind: "service", Limit: 200})
@@ -260,6 +261,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		"todayTaskCount":  todayTasks,
 		"pageCount":       activePages,
 		"openQuestions":   openQuestions,
+		"needsAnswer":     needsAnswer,
 		"runningServices": runningServices,
 		"schemas":         schemas,
 		"counts":          counts,

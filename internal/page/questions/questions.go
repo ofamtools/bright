@@ -23,7 +23,7 @@ type Page struct {
 	lastW       int
 	lastH       int
 	groupsFocus bool
-	filter      string // open, all, answered
+	filter      string // open, all, answered, off_screen
 	drafts      map[string]string
 	editing     bool
 	editID      string
@@ -265,10 +265,13 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) {
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	switch c.Name {
 	case "filter":
-		p.filter = map[string]string{"open": "all", "all": "answered", "answered": "open"}[p.filter]
+		p.filter = map[string]string{"open": "all", "all": "answered", "answered": filterOffScreen}[p.filter]
+		if p.filter == "" {
+			p.filter = "open"
+		}
 		p.groups.Reset()
 		p.items.Reset()
-		return status("Questions filter -> " + p.filter)
+		return status("Questions filter -> " + filterLabel(p.filter))
 	case "scroll":
 		p.scrollCard(c.N, s)
 		return nil
@@ -341,8 +344,8 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 	if p.selectRecord(rec.ID, groupQuestions(p.filter, s)) {
 		return
 	}
-	if p.filter != "all" {
-		p.filter = "all"
+	if want := showAllOf(rec); p.filter != want {
+		p.filter = want
 		p.selectRecord(rec.ID, groupQuestions(p.filter, s))
 	}
 }
@@ -495,3 +498,18 @@ func (p *Page) draftCount(grp group) int {
 func choices(q domain.Record) []string { return domain.Strings(q.Props["choices"]) }
 
 func status(text string) []page.Effect { return []page.Effect{page.Status{Text: text}} }
+
+// showAllOf is the filter that has rec whatever its status is.
+func showAllOf(rec domain.Record) string {
+	if Classify(rec) == KindOffScreen {
+		return filterOffScreen
+	}
+	return "all"
+}
+
+func filterLabel(filter string) string {
+	if filter == filterOffScreen {
+		return "read off the screen"
+	}
+	return filter
+}

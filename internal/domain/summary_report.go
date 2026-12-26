@@ -269,8 +269,8 @@ func BuildTodayTaskProgress(task Record, panes, turns, questions, services []Rec
 	var agentActions []AgentActionItem
 
 	for _, q := range questions {
-		if q.StringProp("status") == "open" {
-			blocked = append(blocked, "Open question: "+trimLine(q.Title(), 72))
+		if NeedsAnswer(q) {
+			blocked = append(blocked, "Open decision: "+trimLine(q.Title(), 72))
 			userActions = append(userActions, fmt.Sprintf("Answer question (%s): %s", q.ID, trimLine(q.Title(), 68)))
 		}
 	}

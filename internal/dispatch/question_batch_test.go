@@ -250,3 +250,36 @@ func TestQuestionBatchSeededSettingsSchemaAndSandboxAction(t *testing.T) {
 		t.Fatalf("ui.sandbox.open UIEffect = %q, want ui.sandbox.open", sbRes.UIEffect)
 	}
 }
+
+// Direction alone is enough to save a question as the owner's, alone and in a group.
+func TestDirectionAloneMakesAnOwnerQuestion(t *testing.T) {
+	d := newPromptFixture(t, false).disp
+	kinds := func(args map[string]any) string {
+		res, err := d.Execute(t.Context(), "question.ask", args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recs, ok := res.Data.(map[string]any)["questions"].([]domain.Record)
+		if !ok {
+			t.Fatalf("no records in %#v", res.Data)
+		}
+		var out []string
+		for _, r := range recs {
+			out = append(out, r.StringProp("questionKind")+"/"+r.StringProp("direction"))
+		}
+		return strings.Join(out, " ")
+	}
+	items := []any{map[string]any{"title": "How?"}, map[string]any{"title": "Which?", "direction": "from_agent"}}
+	if got := kinds(map[string]any{"direction": "from_user", "questions": items}); got != "my_question/from_user for_me/from_agent" {
+		t.Errorf("a group from the owner was saved as %s", got)
+	}
+	for direction, want := range map[string]string{"from_user": "my_question", "from_agent": "for_me", "": "for_me"} {
+		res, err := d.Execute(t.Context(), "question.ask", map[string]any{"title": "How?", "direction": direction})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec := res.Data.(domain.Record); rec.StringProp("questionKind") != want {
+			t.Errorf("direction %q was saved as %q, want %q", direction, rec.StringProp("questionKind"), want)
+		}
+	}
+}
