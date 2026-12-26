@@ -35,6 +35,7 @@ import (
 	"bright/internal/page/show"
 	"bright/internal/page/tasks"
 	"bright/internal/page/today"
+	"bright/internal/page/whatsnew"
 	"bright/internal/render"
 	"bright/internal/view"
 )
@@ -82,6 +83,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageShow:       show.Spec(),
 
 		pageCoordination: coordination.Spec(),
+		pageWhatsNew:     whatsnew.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}

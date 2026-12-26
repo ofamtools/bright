@@ -99,6 +99,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageCoordination) {
 			return a.openCoordination(), true, nil
 		}
+		if target == string(pageWhatsNew) {
+			return a.openWhatsNew(), true, nil
+		}
 		if target == string(pageSchedules) {
 			a.switchPage(pageSchedules)
 			return dispatch.Result{Message: "Page -> Schedules"}, true, nil
@@ -116,6 +119,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Opened Today modal"}, true, nil
 	case "ui.page.coordination":
 		return a.openCoordination(), true, nil
+	case "ui.page.whatsnew", "ui.change.try", "ui.change.steps_close":
+		return a.whatsNewAction(actionID, args)
 	case "ui.page.schedules":
 		a.switchPage(pageSchedules)
 		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil

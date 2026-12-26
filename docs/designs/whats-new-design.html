@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>What's new: design</title>
+<style>
+  body { font: 15px/1.5 -apple-system, "Segoe UI", sans-serif; background: #12131c; color: #d9dcef; max-width: 1040px; margin: 0 auto; padding: 28px 22px 80px; }
+  h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 34px 0 8px; color: #8be9fd; }
+  p { margin: 6px 0; } .dim { color: #8a8fa8; }
+  code, kbd { font: 13px Menlo, monospace; background: #1f2130; padding: 1px 5px; border-radius: 4px; }
+  kbd { color: #ffcb6b; } code { color: #c3e88d; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid #262838; vertical-align: top; }
+  th { color: #8a8fa8; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .b { display: inline-block; font: 11px Menlo, monospace; padding: 0 6px; border-radius: 3px; margin-left: 6px; background: #2a2d40; color: #8be9fd; }
+  .card { background: #181a26; border-left: 3px solid #8be9fd; padding: 10px 14px; margin: 10px 0; }
+  .card b { color: #fff; }
+  pre { background: #181a26; padding: 12px 14px; overflow-x: auto; font: 13px/1.45 Menlo, monospace; }
+  a { color: #8be9fd; }
+</style>
+</head>
+<body>
+<h1>What's new</h1>
+<p class="dim">A page that says what each release changed and lets the owner try it. It is not a review to approve.</p>
+<p>The owner's words: "the stuff that I want to review isn't so that I can approve it. It's just so I can know what's new. I could try it out."</p>
+
+<h2>Index</h2>
+<table>
+<tr><th>Where</th><th>What</th><th>Tags</th></tr>
+<tr><td><a href="#data"><code>internal/buildinfo/changelog.go</code></a></td><td><code>Change</code>, <code>Step</code>, <code>ChangelogEntry.Details</code>, <code>WithoutSteps</code></td><td><span class="b">PURE</span></td></tr>
+<tr><td><a href="#noun"><code>internal/store/seed_changes.go</code></a></td><td>noun <code>change</code>, settings, <code>seedChanges</code></td><td><span class="b">CROSS-SUBSYSTEM</span> reads buildinfo</td></tr>
+<tr><td><a href="#verbs"><code>internal/catalog/change_actions.go</code>, <code>internal/dispatch/changes.go</code></a></td><td><code>change.check</code>, <code>change.mark</code>, <code>ui.page.whatsnew</code>, <code>ui.change.steps_close</code></td><td>CLI and MCP by the catalog</td></tr>
+<tr><td><a href="#page"><code>internal/page/whatsnew</code></a></td><td><code>Page</code>: list, entry, marks</td><td><span class="b">ZERO EXPORTED FIELDS</span></td></tr>
+<tr><td><a href="#strip"><code>internal/app/whatsnew_host.go</code></a></td><td>take me there, the steps strip, the count in the top bar</td><td><span class="b">CROSS-SUBSYSTEM</span> page, store, catalog</td></tr>
+</table>
+
+<h2 id="data">1. The text is written once, in the changelog</h2>
+<p>A change in <code>internal/buildinfo/changelog.json</code> stays a plain line, or becomes an object with the same line and the extra facts. Old lines stay valid.</p>
+<pre>"changes": [
+  "A plain line, as before",
+  { "text": "`Enter` opens the [[Task Drawer]], `esc` closes it",
+    "where": "g 4 opens Tasks", "open": "tasks",
+    "steps": [ { "key": "enter", "does": "the drawer opens over the list" },
+               { "key": "esc",   "does": "it closes; the cursor has not moved" } ],
+    "look": "any task row", "expect": "the list keeps its columns",
+    "setting": "ui.tasks_layout", "feature": "Tasks / Task drawer" }
+]</pre>
+<table>
+<tr><th>Field</th><th>Meaning</th><th>When left out</th></tr>
+<tr><td><code>text</code></td><td>what changed (the changelog line)</td><td>needed</td></tr>
+<tr><td><code>where</code></td><td>how to get there, in words</td><td>empty</td></tr>
+<tr><td><code>open</code></td><td>what "take me there" opens: a page name or an action id</td><td>no "take me there"</td></tr>
+<tr><td><code>steps</code></td><td>keys in order, each with what happens; <code>a or b</code> for either key, <code>g 4</code> for two in a row; a step without a key is something to do by hand</td><td>none</td></tr>
+<tr><td><code>look</code></td><td>what to look for; for a change with no keys, what to look at instead</td><td>empty</td></tr>
+<tr><td><code>expect</code></td><td>the result</td><td>empty</td></tr>
+<tr><td><code>setting</code></td><td>the setting that turns it off</td><td>the first <code>`setting.id`</code> in the text</td></tr>
+<tr><td><code>feature</code></td><td>feature tag, plain text for now</td><td>the first <code>[[Key Term]]</code> of the line, else of the summary</td></tr>
+</table>
+
+<h2 id="noun">2. Noun <code>change</code></h2>
+<p>The name was free. One record per changelog line, id <code>v0.3.86-2</code> (version and place in the list). Properties: <code>title</code>, <code>version</code>, <code>releasedAt</code>, <code>release</code> (the summary of its version), <code>changed</code>, <code>where</code>, <code>open</code>, <code>steps</code>, <code>look</code>, <code>expect</code>, <code>setting</code>, <code>state</code> (new, seen, works, broken), <code>note</code>, <code>taskId</code>, <code>laneId</code>, <code>worktreeId</code>, <code>commit</code>, <code>feature</code>. All of them are ordinary editable properties.</p>
+<div class="card"><b>Entries come by themselves.</b> When Bright starts and the newest changelog version has no record yet, every changelog line without a record gets one. Nothing waits for an agent. Changes of the last few versions (<code>whatsnew.new_versions</code>, 3) start as <b>new</b>, older ones as <b>seen</b>. A record that exists is never written over, so marks and edits stay.</div>
+
+<h2 id="verbs">3. Actions (keys, CLI, MCP)</h2>
+<table>
+<tr><th>Action</th><th>Does</th><th>For</th></tr>
+<tr><td><code>change.check</code></td><td>names the changes of the newest version that have neither steps nor a "look at" line; fails when there are any</td><td>the agent that releases; a test runs the same check, it never waits for the owner</td></tr>
+<tr><td><code>change.mark</code></td><td>sets seen, works, broken or new; broken takes a note and makes a linked task "Fix: ..."</td><td>owner (keys on the page) and agents</td></tr>
+<tr><td><code>ui.page.whatsnew</code></td><td>opens the page</td><td>palette, page picker, pins</td></tr>
+<tr><td><code>ui.change.steps_close</code></td><td>closes the steps strip</td><td>key <kbd>_</kbd>, which was free</td></tr>
+</table>
+
+<h2 id="page">4. The page</h2>
+<p>The look of prototype 5 on the Prototypes page, without the sandbox. The list is grouped by version, newest first, with the shared column edges of the Tasks lanes look: CHANGE, FEATURE, STEPS, STATE. New entries are bright and carry a dot; the others are dim.</p>
+<table>
+<tr><th>Key</th><th>In the list</th><th>In an entry</th></tr>
+<tr><td><kbd>enter</kbd></td><td>open the entry (it becomes seen)</td><td>take me there</td></tr>
+<tr><td><kbd>t</kbd></td><td>take me there</td><td>take me there</td></tr>
+<tr><td><kbd>w</kbd> <kbd>b</kbd> <kbd>u</kbd></td><td colspan="2">works, broken (asks for a note, makes a task), new again</td></tr>
+<tr><td><kbd>S</kbd></td><td colspan="2">open the setting that turns the change off</td></tr>
+<tr><td><kbd>tab</kbd></td><td>all, or only new and broken</td><td>-</td></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>move</td><td>next and previous entry (each becomes seen)</td></tr>
+<tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>-</td><td>scroll a long entry</td></tr>
+<tr><td><kbd>esc</kbd></td><td>-</td><td>back to the list</td></tr>
+</table>
+
+<h2 id="strip">5. Take me there, and the steps strip</h2>
+<p>"Take me there" opens the real page (<code>open</code>). The steps stay on the screen in a small strip at the lower right. The strip only watches the keys: every key still goes to the page. A step is ticked when its key is pressed in order; a letter typed into a text box is text, not a step. <kbd>_</kbd> closes it. <code>ui.whatsnew_strip</code> turns the strip off; then "take me there" only opens the page.</p>
+<p>The top bar shows a small count of new entries (<code>✦ 3</code>); <code>ui.whatsnew_count</code> turns it off. <code>ui.whatsnew_page</code> takes the page out of the page picker and the pins.</p>
+
+<h2>6. Boundaries</h2>
+<table>
+<tr><th>From</th><th>To</th><th>How</th></tr>
+<tr><td>store</td><td>buildinfo</td><td><code>buildinfo.Changelog()</code>, read only</td></tr>
+<tr><td>page/whatsnew</td><td>shell</td><td><code>Snapshot.Records("change")</code>; effects <code>Run</code>, <code>Ask</code>, <code>Open</code></td></tr>
+<tr><td>app</td><td>page/whatsnew</td><td>intents only; the strip is the shell's own state behind methods</td></tr>
+<tr><td>dispatch</td><td>store</td><td><code>change.mark</code> patches the record and creates the task</td></tr>
+</table>
+
+<h2>7. Open choices</h2>
+<table>
+<tr><th>Question</th><th>Chosen</th><th>Other way</th></tr>
+<tr><td>A direct key for the page?</td><td>none bound; <kbd>g F</kbd> is free</td><td>pin it to the top bar</td></tr>
+<tr><td>One entry per changelog line or per release?</td><td>per line: each can be tried by itself</td><td>one per release with the lines as steps</td></tr>
+<tr><td>Later fixes to the steps of an old release?</td><td>existing records are kept as they are</td><td>refresh the text of entries nobody edited</td></tr>
+</table>
+</body>
+</html>

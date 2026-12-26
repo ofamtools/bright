@@ -42,6 +42,7 @@ var pinnableAuxPages = []auxPageMeta{
 	{token: "checklists", id: pageChecklists, label: "Checklists", icon: "☑", color: "emerald", hint: "Custom Named Checklists with Per-List States (g O)"},
 	{token: "schedules", id: pageSchedules, label: "Schedules", icon: "⏱", color: "cyan", hint: "Recurring Schedules & Background Monitor (g s)"},
 	{token: "coordination", id: pageCoordination, label: "Coordination", icon: "⇄", color: "cyan", hint: "Who works on what in each repo, overlapping files, release turn (g u)"},
+	{token: "whatsnew", id: pageWhatsNew, label: "What's new", icon: "✦", color: "sky", hint: "What each release changed, how to get there and which keys to try"},
 }
 
 func (a *App) activeCustomPageID() string {
@@ -189,7 +190,7 @@ func (a *App) topBarTabs() []topTab {
 	seenAux := map[pageID]bool{}
 	for _, tok := range a.pinnedPageTokens() {
 		for _, aux := range pinnableAuxPages {
-			if tok == aux.token && !seenAux[aux.id] && (aux.id != pageCoordination || a.coordinationInNavigation()) {
+			if tok == aux.token && !seenAux[aux.id] && (aux.id != pageCoordination || a.coordinationInNavigation()) && (aux.id != pageWhatsNew || a.whatsNewInNavigation()) {
 				seenAux[aux.id] = true
 				tabs = append(tabs, topTab{
 					id:     aux.id,
@@ -262,7 +263,7 @@ func (a *App) pagePinItems() []picker.Item {
 		items = append(items, picker.Item{ID: token, Label: label, Badge: badge, Detail: detail, Color: color})
 	}
 	for _, aux := range pinnableAuxPages {
-		if aux.id == pageCoordination && !a.coordinationInNavigation() {
+		if aux.id == pageCoordination && !a.coordinationInNavigation() || aux.id == pageWhatsNew && !a.whatsNewInNavigation() {
 			continue
 		}
 		add(aux.token, aux.icon+" "+aux.label, aux.hint, aux.color)

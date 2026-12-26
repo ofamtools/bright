@@ -102,5 +102,8 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedPaneQueueProp(ctx, s); err != nil {
 		return err
 	}
-	return seedMessagesWhenAway(ctx, s)
+	if err := seedMessagesWhenAway(ctx, s); err != nil {
+		return err
+	}
+	return seedChanges(ctx, s)
 }

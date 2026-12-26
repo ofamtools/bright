@@ -207,6 +207,11 @@ func (a *App) clickTopBarTab(z render.HitZone) {
 func (a *App) clickTopBarBadge(z render.HitZone) {
 	a.mouse.resetClickTracking()
 	switch z.ID {
+	case "whatsnew":
+		a.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		a.openWhatsNew()
 	case "messages":
 		a.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()

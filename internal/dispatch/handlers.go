@@ -48,6 +48,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "coordination.check", "coordination.report", "coordination.done", "coordination.claim_release", "coordination.release_done", "coordination.free_release":
 		return d.dispatchCoordination(ctx, actionID, args)
 
+	case "change.check", "change.mark":
+		return d.dispatchChange(ctx, actionID, args)
+
 	case "shell.run":
 		return d.DispatchShellRun(ctx, args)
 

@@ -325,6 +325,7 @@ func (c *dataCache) filterByProject(projFilter string, match func(domain.Record)
 func (u *uiState) activeProject() string              { return u.activeProjectFilter }
 func (u *uiState) onPage(id pageID) bool              { return u.page == id }
 func (u *uiState) currentPage() pageID                { return u.page }
+func (u *uiState) typing() bool                       { return u.majorMode == "insert" }
 func (u *uiState) cachedProjects() []domain.Record    { return u.cache.projectList() }
 func (u *uiState) cachedContexts() []domain.Record    { return u.cache.contextList() }
 func (u *uiState) cachedDirs() []domain.Record        { return u.cache.dirList() }

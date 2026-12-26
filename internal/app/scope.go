@@ -435,6 +435,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageSchedules, true
 	case pageCoordination:
 		return pageCoordination, true
+	case pageWhatsNew:
+		return pageWhatsNew, true
 	case pageFiles:
 		return pageFiles, true
 	case pageReplay:

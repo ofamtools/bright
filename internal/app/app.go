@@ -60,6 +60,7 @@ type App struct {
 	replay      *replayHost
 	queue       *paneQueue
 	boards      *coordinationFeed
+	steps       *stepsStrip
 	summarizer  *summaryDebouncer
 	localWebSrv *web.Server
 	demo        bool
@@ -116,6 +117,7 @@ func New(opts Options) *App {
 		replay:      newReplayHost(),
 		queue:       newPaneQueue(),
 		boards:      &coordinationFeed{},
+		steps:       &stepsStrip{},
 		demo:        opts.Demo,
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),

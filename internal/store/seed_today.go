@@ -38,5 +38,6 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, artifactSettings())
 	maps.Copy(all, checklistSettings())
 	maps.Copy(all, coordinationSettings())
+	maps.Copy(all, changeSettings())
 	return all
 }

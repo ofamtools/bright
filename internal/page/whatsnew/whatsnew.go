@@ -1,0 +1,236 @@
+// Package whatsnew is the What's new page: what each release changed, how to get there and
+// which keys to try. The entries are change records that Bright makes from the changelog.
+package whatsnew
+
+import (
+	"cmp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/list"
+	"bright/internal/render"
+)
+
+// Page keeps where the cursor is, whether an entry is open and which entries are listed.
+type Page struct {
+	cursor       list.List
+	open         bool // the entry under the cursor is open
+	onlyToTry    bool // list only new and broken entries
+	scroll       int  // first line of an open entry that does not fit
+	lastW, lastH int
+}
+
+// Spec registers the page.
+func Spec() page.Spec {
+	key := func(name string, in page.Intent) page.Key {
+		return page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: in}
+	}
+	return page.Spec{
+		New: func() page.Page { return &Page{} },
+		Keys: []page.Key{
+			key("enter", page.Command{Name: "open"}),
+			key("t", page.Command{Name: "try"}),
+			key("w", page.Command{Name: "works"}),
+			key("b", page.Command{Name: "broken"}),
+			key("u", page.Command{Name: "new"}),
+			key("S", page.Command{Name: "setting"}),
+			key("tab", page.Command{Name: "filter"}),
+			key("J", page.Command{Name: "down"}),
+			key("K", page.Command{Name: "up"}),
+		},
+	}
+}
+
+// versionParts are the numbers of a version such as v0.3.86, for sorting.
+func versionParts(v string) [3]int {
+	var out [3]int
+	for i, part := range strings.SplitN(strings.TrimPrefix(v, "v"), ".", 3) {
+		out[i], _ = strconv.Atoi(part)
+	}
+	return out
+}
+
+// place is where a change stands in its release: the number at the end of its ID.
+func place(rec domain.Record) int {
+	n, _ := strconv.Atoi(rec.ID[strings.LastIndexByte(rec.ID, '-')+1:])
+	return n
+}
+
+func stateOf(rec domain.Record) string { return cmp.Or(rec.StringProp("state"), domain.ChangeNew) }
+
+// entries are the listed changes: newest version first, in the order of the changelog.
+func (p *Page) entries(s page.Snapshot) []domain.Record {
+	recs := slices.Clone(s.Find("change", s.Search()))
+	if p.onlyToTry {
+		recs = slices.DeleteFunc(recs, func(r domain.Record) bool {
+			st := stateOf(r)
+			return st != domain.ChangeNew && st != domain.ChangeBroken
+		})
+	}
+	slices.SortStableFunc(recs, func(a, b domain.Record) int {
+		va, vb := versionParts(a.StringProp("version")), versionParts(b.StringProp("version"))
+		return cmp.Or(slices.Compare(vb[:], va[:]), cmp.Compare(place(a), place(b)), cmp.Compare(a.ID, b.ID))
+	})
+	return recs
+}
+
+func (p *Page) focused(recs []domain.Record) (domain.Record, bool) {
+	if len(recs) == 0 {
+		return domain.Record{}, false
+	}
+	return recs[p.cursor.At(len(recs))], true
+}
+
+func (p *Page) Facts(s page.Snapshot) page.Facts {
+	recs := p.entries(s)
+	n := len(recs)
+	top, bottom := p.cursor.ViewRange(n)
+	f := page.Facts{
+		Cursor: page.Cursor{
+			At: p.cursor.At(n), Size: n, Chrome: headLines + 1, RowHeight: 1,
+			ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true,
+		},
+		Badge: page.Badge{Text: "✦ What's new", Color: "sky"},
+		Extra: map[string]string{},
+	}
+	if p.open && n > 0 {
+		f.Extra["drawer"] = "open" // the shell sends esc to a page that says so
+	}
+	f.Focused, f.HasFocused = p.focused(recs)
+	return f
+}
+
+func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	recs := p.entries(s)
+	n := len(recs)
+	var out []page.Effect
+	switch in := in.(type) {
+	case page.Select:
+		p.cursor.Select(in.Index, n)
+		out = p.see(recs)
+	case page.JumpRoot:
+		p.cursor.Select(list.JumpRootIndex(p.cursor.At(n), n, in.Delta, func(i int) bool { return firstOfVersion(recs, i) }), n)
+		out = p.see(recs)
+	case page.Show:
+		if i := slices.IndexFunc(recs, func(r domain.Record) bool { return r.ID == in.Record.ID }); i >= 0 {
+			p.cursor.Select(i, n)
+		}
+	case page.Click:
+		if in.Kind == "row" {
+			p.cursor.Select(in.Index, n)
+			if in.Double {
+				out = p.command("open", recs)
+			} else {
+				out = p.see(recs)
+			}
+		}
+	case page.Wheel:
+		p.scrollBy(in.Delta, recs, s)
+	case page.Settle:
+		p.lastW, p.lastH = in.W, in.H
+		p.cursor.SetScrolloff(in.Scrolloff)
+	case page.Command:
+		p.scrollBy(map[string]int{"down": 3, "up": -3}[in.Name], recs, s)
+		out = p.command(in.Name, recs)
+	}
+	p.settle(len(p.entries(s)), recs)
+	return out
+}
+
+// scrollBy moves the text of the open entry, and stops at its end.
+func (p *Page) scrollBy(delta int, recs []domain.Record, s page.Snapshot) {
+	rec, ok := p.focused(recs)
+	if !ok || !p.open || delta == 0 {
+		return
+	}
+	_, textW, bodyH := entrySize(p.lastW, p.lastH)
+	last := len(entryLines(s, rec, textW, render.Palette{})) - bodyH
+	p.scroll = max(0, min(p.scroll+delta, last))
+}
+
+// see marks the entry under the cursor as seen while entries are read one after the other.
+func (p *Page) see(recs []domain.Record) []page.Effect {
+	p.scroll = 0
+	rec, ok := p.focused(recs)
+	if !ok || !p.open || stateOf(rec) != domain.ChangeNew {
+		return nil
+	}
+	return []page.Effect{page.Patch{Ref: rec.Ref(), Props: map[string]any{"state": domain.ChangeSeen}}}
+}
+
+func (p *Page) command(name string, recs []domain.Record) []page.Effect {
+	switch name {
+	case "filter":
+		p.onlyToTry = !p.onlyToTry
+		p.cursor.Reset()
+		p.open = false
+		return nil
+	case "esc":
+		p.open = false
+		return nil
+	case "down", "up": // a long entry on a small screen
+		return nil // scrolled in Do, where the page knows how long the entry is
+	}
+	rec, ok := p.focused(recs)
+	if !ok {
+		return nil
+	}
+	mark := func(state string) []page.Effect {
+		return []page.Effect{page.Run{Action: "change.mark", Args: map[string]any{"id": rec.ID, "state": state}}}
+	}
+	switch name {
+	case "open":
+		if p.open {
+			return p.command("try", recs)
+		}
+		p.open = true
+		return p.see(recs)
+	case "try":
+		if rec.StringProp("open") == "" {
+			return []page.Effect{page.Status{Text: "This change has no page of its own: see what to look for", IsErr: true}}
+		}
+		return []page.Effect{page.Run{Action: "ui.change.try", Args: map[string]any{"id": rec.ID}}}
+	case "works":
+		return mark(domain.ChangeWorks)
+	case "new":
+		p.open = false // an open entry would become seen again at once
+		return mark(domain.ChangeNew)
+	case "broken":
+		return []page.Effect{page.Ask{Action: "change.mark", Args: map[string]any{"id": rec.ID, "state": domain.ChangeBroken}}}
+	case "setting":
+		if id := rec.StringProp("setting"); id != "" {
+			return []page.Effect{page.Open{Ref: domain.Ref{Kind: "setting", ID: id}}}
+		}
+		return []page.Effect{page.Status{Text: "No setting turns this change off", IsErr: true}}
+	}
+	return nil
+}
+
+func (p *Page) settle(n int, recs []domain.Record) {
+	if n == 0 {
+		p.open = false
+	}
+	if lay, ok := layoutFor(p.lastW, p.lastH); ok {
+		p.cursor.SettleHeightsWithScrolloff(len(recs), lay.rows, p.cursor.Scrolloff(), func(row int, first bool) int {
+			return rowHeight(recs, row, first)
+		})
+	}
+}
+
+func firstOfVersion(recs []domain.Record, i int) bool {
+	return i == 0 || i < len(recs) && recs[i].StringProp("version") != recs[i-1].StringProp("version")
+}
+
+// rowHeight is one line, and more for the version heading above it.
+func rowHeight(recs []domain.Record, row int, first bool) int {
+	switch {
+	case first:
+		return 2
+	case firstOfVersion(recs, row):
+		return 3
+	}
+	return 1
+}
