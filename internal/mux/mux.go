@@ -668,14 +668,12 @@ func (s *paneSession) readLoop(ptmx *os.File, onDirty func(string)) {
 	defer s.reading.end()
 	buf := make([]byte, 32*1024)
 	for {
-		s.reading.wait()
-		n, err := ptmx.Read(buf)
-		s.reading.got()
-		if n > 0 {
-			chunk := buf[:n]
+		n, err := s.reading.next(ptmx, buf, func(chunk []byte) {
 			_, _ = s.term.Write(chunk)
 			s.noteOutput(chunk)
 			s.input.noteOutput(time.Now())
+		})
+		if n > 0 {
 			onDirty(s.paneID())
 		}
 		if err != nil {

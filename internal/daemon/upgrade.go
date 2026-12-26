@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -453,16 +451,37 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 	go s.execUpgrade(bin, handoffPath, keepFiles)
 }
 
+// holdWithin is how long an upgrade waits until no pane is read any more.
+const holdWithin = time.Second
+
+// lastHandoff replaces the handoff that showed that the upgrade can be done. The panes went on
+// since then. If it fails now, there is still the first one.
+func (s *Server) lastHandoff(firstPath string, firstFiles []*os.File) (string, []*os.File) {
+	path, files, _, err := s.ExportHandoff()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bright daemon: the upgrade uses an older picture of the panes: %v\n", err)
+		return firstPath, firstFiles
+	}
+	for _, f := range firstFiles {
+		_ = f.Close()
+	}
+	_ = os.Remove(firstPath)
+	return path, files
+}
+
 func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	// Stop background monitors/scheduler/web server without killing ANY live PTY sessions.
+	defer close(s.stopped)
 	s.stopWork()
 	s.mux.StopMonitorOnly()
+	if late := s.mux.HoldOutput(holdWithin); late > 0 {
+		fmt.Fprintf(os.Stderr, "bright daemon: %d panes are still read, some of their output can be lost\n", late)
+	}
+	handoffPath, keepFiles = s.lastHandoff(handoffPath, keepFiles)
 
 	s.mu.Lock()
 	ln := s.listener
 	s.listener = nil
-	ws := s.webSrv
-	s.webSrv = nil
 	for ch := range s.subs {
 		close(ch)
 		delete(s.subs, ch)
@@ -471,12 +490,6 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	dbPath := s.dbPath
 	sockPath := s.sockPath
 	s.mu.Unlock()
-
-	if ws != nil {
-		shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = ws.Stop(shutCtx)
-		cancel()
-	}
 
 	if ln != nil {
 		if ul, ok := ln.(*net.UnixListener); ok {
@@ -504,7 +517,7 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 		execFn = syscall.Exec
 	}
 	err := execFn(binary, argv, env)
-	runtime.KeepAlive(keepFiles)
+	s.handedOver = keepFiles
 
 	// Reached only in tests (mock execFn) or if syscall.Exec failed.
 	// On nil error in an in-process test, the adopting server now owns the inherited FDs.

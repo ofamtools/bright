@@ -55,11 +55,12 @@ type Server struct {
 	stopCh      chan struct{}
 	stopOnce    sync.Once
 	stopping    atomic.Bool
-	stopped     chan struct{} // closed when Stop is through
+	stopped     chan struct{} // closed when Stop or an upgrade is through
 	work        work
 	upgrading   atomic.Bool
 	upgradeDone chan error
 	handoffPath string
+	handedOver  []*os.File // kept, because the garbage collector would close them
 	execFn      func(argv0 string, argv []string, envv []string) error
 }
 
@@ -252,8 +253,6 @@ func (s *Server) Stop() {
 		s.mu.Lock()
 		ln := s.listener
 		s.listener = nil
-		ws := s.webSrv
-		s.webSrv = nil
 		for ch := range s.subs {
 			close(ch)
 			delete(s.subs, ch)
@@ -264,11 +263,6 @@ func (s *Server) Stop() {
 		}
 		s.mu.Unlock()
 
-		if ws != nil {
-			shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			_ = ws.Stop(shutCtx)
-			cancel()
-		}
 		if ln != nil {
 			_ = ln.Close()
 		}
@@ -328,10 +322,12 @@ func (s *Server) handleConn(conn net.Conn) {
 			return
 		}
 		if !s.work.begin() {
-			return // the client asks the next daemon again
+			// The client asks again when the connection ends, but only once. So it ends when
+			// this daemon does: the next one has the same socket.
+			<-s.stopped
+			return
 		}
-		err = enc.Encode(s.answer(req))
-		if err != nil {
+		if err := s.reply(enc, req); err != nil {
 			return
 		}
 		if req.Method == "daemon.stop" {
@@ -422,10 +418,11 @@ func (s *Server) countRuns(now time.Time) (active, leftBehind int) {
 	return len(followed), domain.RunsLeftBehind(runs, followed, now)
 }
 
-// answer needs a begin of the work before.
-func (s *Server) answer(req rpcReq) rpcResp {
+// reply needs a begin of the work before. The answer is part of the work: a client that does
+// not get it asks the next daemon to do the same again.
+func (s *Server) reply(enc *json.Encoder, req rpcReq) error {
 	defer s.work.end()
-	return s.dispatchRPC(req)
+	return enc.Encode(s.dispatchRPC(req))
 }
 
 func (s *Server) dispatchRPC(req rpcReq) rpcResp {

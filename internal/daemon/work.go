@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sync"
@@ -65,6 +66,7 @@ func (s *Server) stopWork() {
 	late := func(what string) {
 		fmt.Fprintf(os.Stderr, "bright daemon: stopping does not wait any longer for %s\n", what)
 	}
+	webStopped := s.stopWeb(end)
 	if !s.pipeline.Stop(time.Until(end)) { // first, because schedules and requests wait for runs
 		late("a pipeline")
 	}
@@ -78,4 +80,23 @@ func (s *Server) stopWork() {
 	s.stopHistoryTidy()
 	s.stopCourier()
 	s.settler.Stop()
+	<-webStopped
+}
+
+// stopWeb ends the web server while the other work ends, because its requests write too.
+func (s *Server) stopWeb(end time.Time) <-chan struct{} {
+	s.mu.Lock()
+	ws := s.webSrv
+	s.webSrv = nil
+	s.mu.Unlock()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		if ws != nil {
+			ctx, cancel := context.WithDeadline(context.Background(), end)
+			defer cancel()
+			_ = ws.Stop(ctx)
+		}
+	}()
+	return stopped
 }
