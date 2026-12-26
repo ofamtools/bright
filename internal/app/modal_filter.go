@@ -90,6 +90,22 @@ func filterActionsWithMode(specs []catalog.ActionSpec, mode domain.FilterModeSpe
 	return out
 }
 
+func filterActionEntriesInPlace(entries []overlayActionItem, mode domain.FilterModeSpec, query string) []overlayActionItem {
+	matcher := domain.CompileFilterMode(mode, query)
+	if matcher.IsEmpty() {
+		return entries
+	}
+	var out []overlayActionItem
+	for _, e := range entries {
+		sp := e.spec
+		hay := sp.ID + " " + sp.Title + " " + sp.Description + " " + sp.Mode + " " + e.key
+		if _, ok := matcher.MatchFields(sp.Title, sp.ID, hay); ok {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 func filterActionEntriesWithMode(entries []overlayActionItem, mode domain.FilterModeSpec, query string) []overlayActionItem {
 	matcher := domain.CompileFilterMode(mode, query)
 	if matcher.IsEmpty() {
