@@ -17,6 +17,9 @@ type choice struct{ command, name, what string }
 // choicesFor are the ones that make sense for an entry as it is.
 func (v view) choicesFor(e domain.Record) []choice {
 	again := choice{"hand_in_again", "Hand it in again", "with the last commit of its branch; everything starts anew"}
+	if v.b.group(e) == "" {
+		return nil // the newer hand-in has them
+	}
 	back := choice{"give_back", "Give it back", "its agent gets your words"}
 	shut := choice{"close_entry", "Close it", "it leaves the queue, and its branch stays"}
 	switch groupOf(e) {
@@ -27,13 +30,42 @@ func (v view) choicesFor(e domain.Record) []choice {
 		}
 		return []choice{answer, back, {"back", "Leave it for later", "it stays here, and everything else goes on"}}
 	case groupBack, groupStopped: // the first one is under the cursor, so it changes nothing
-		look := choice{"output", "See the output", "opens the run that it was in"}
-		if id := e.StringProp("paneId"); id != "" && v.s.PaneAlive(id) {
-			look = choice{"its_agent", "Open its agent", "the pane that handed it in"}
+		if pane, ok := v.agentOn(e); ok {
+			return []choice{{"its_agent", "Open the agent that repairs it", "in the pane “" + v.s.PaneTitle(pane) + "”"}, again, shut}
 		}
-		return []choice{look, again, shut}
+		fresh := choice{"hand_in_again", "Start a fresh agent on it", "hands it in again; the new agent gets why it came back and the last handoff"}
+		return []choice{{"output", "See the output", "opens the run that it was in"}, fresh, shut}
 	}
 	return nil
+}
+
+// agentOn is the pane of the agent that works on an entry now: the one that a step of its run has,
+// also after it was handed in again, or the one that handed it in while that is still there.
+func (v view) agentOn(e domain.Record) (paneID string, ok bool) {
+	last := e
+	for range v.b.allEntries() {
+		next, again := v.b.next(last)
+		if !again {
+			break
+		}
+		last = next
+	}
+	if r, there := v.b.run(last.StringProp("readyRunId")); there && r.live() && r.at() >= 0 {
+		if id := r.parts()[r.at()].Pane; v.isAgent(id) {
+			return id, true
+		}
+	}
+	id := e.StringProp("paneId")
+	return id, v.isAgent(id)
+}
+
+// isAgent is false for a pane that is closed, and for a shell.
+func (v view) isAgent(paneID string) bool {
+	if paneID == "" || !v.s.PaneAlive(paneID) {
+		return false
+	}
+	pane, _ := v.s.Record(domain.Ref{Kind: "pane", ID: paneID})
+	return !strings.EqualFold(pane.StringProp("harness"), "shell")
 }
 
 // decision is the open decision that an entry waits for: one of the run that makes it ready, or
@@ -96,7 +128,7 @@ func (v view) entryLines(e domain.Record) []line {
 		if t, err := time.Parse(time.RFC3339Nano, m.StringProp("sentAt")); err == nil {
 			at = t
 		}
-		if at.Before(e.UpdatedAt.Add(-time.Minute)) || groupOf(e) != groupBack {
+		if at.Before(since(e).Add(-time.Minute)) || groupOf(e) != groupBack {
 			continue // it is about something else, from before
 		}
 		section("ITS AGENT WAS TOLD", "cyan", "in the pane “"+v.s.PaneTitle(m.StringProp("paneId"))+"”, "+ago(at, now))
@@ -133,7 +165,7 @@ func shortCommit(e domain.Record) string {
 
 // standing is the state of an entry with how long it has been so.
 func (v view) standing(e domain.Record, now time.Time) (string, string) {
-	since := long(now.Sub(e.UpdatedAt))
+	since := long(now.Sub(since(e)))
 	how, ink := v.howOf(e)
 	switch groupOf(e) {
 	case groupWaits:
@@ -200,7 +232,7 @@ func (v view) history(e domain.Record, x, w int, now time.Time) []line {
 	if a := agentOf(e, v.s); a != "" {
 		by = " by " + a
 	}
-	all := []event{{e.CreatedAt, "handed in" + by}}
+	all := []event{{handedIn(e), "handed in" + by}}
 	for _, a := range v.b.answersOn(e) {
 		all = append(all, event{a.CreatedAt, stepOf(a, v.s) + ": " + answerWords(a, v.s)})
 	}

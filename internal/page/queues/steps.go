@@ -102,7 +102,7 @@ func runWords(r run, now time.Time) (words, ink string) {
 	}
 	switch r.state() {
 	case "queued":
-		return joined(": ", "waits", clean(r.record().StringProp("summary"))), "orange"
+		return waitsFor(clean(r.record().StringProp("summary"))), "orange"
 	case "running":
 		return joined(": ", "at work", step), "amber"
 	case "needs_input":
@@ -117,6 +117,14 @@ func runWords(r run, now time.Time) (words, ink string) {
 		return "stopped " + ago(r.ended(), now), "muted"
 	}
 	return r.state(), "dim"
+}
+
+// waitsFor is why a run has not begun, in the words that it was given for it.
+func waitsFor(why string) string {
+	if after, ok := strings.CutPrefix(why, "Waits "); ok {
+		return "waits " + after
+	}
+	return joined(": ", "waits", why)
 }
 
 // span is from the start of the first step to the end of the last one.

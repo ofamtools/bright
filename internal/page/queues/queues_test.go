@@ -290,7 +290,7 @@ func TestKeysAskForActions(t *testing.T) {
 		{"a", "output", page.Open{Ref: domain.Ref{Kind: "run", ID: "r1"}}},
 		{"a", "steps", page.Open{Ref: domain.Ref{Kind: "pipeline", ID: "laundry"}}},
 		{"a", "its_agent", page.Attach{Pane: "p1", OnAgents: true}},
-		{"d", "its_agent", page.Status{Text: "The pane that handed it in is closed", IsErr: true}},
+		{"d", "its_agent", page.Status{Text: "No agent is at work on it now", IsErr: true}},
 	} {
 		d.on("queue_entry", c.entry)
 		if got := d.do(page.Command{Name: c.command}); !reflect.DeepEqual(got, []page.Effect{c.want}) {

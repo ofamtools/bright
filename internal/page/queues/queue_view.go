@@ -115,7 +115,7 @@ func (v view) queueNames(chosen domain.Record) []line {
 func (v view) waiting(q domain.Record) int {
 	n := 0
 	for _, e := range v.b.allEntries() {
-		if e.StringProp("queueId") == q.ID && groupOf(e) != "" {
+		if e.StringProp("queueId") == q.ID && v.b.group(e) != "" {
 			n++
 		}
 	}
@@ -151,41 +151,13 @@ func (v view) stateOf(q domain.Record, r run, busy bool) (string, string) {
 
 // due is when the queue starts by itself with what is ready now.
 func (v view) due(q domain.Record) (time.Time, bool) {
-	var last, first time.Time
+	var in []domain.Record
 	for _, e := range v.b.allEntries() {
-		if e.StringProp("queueId") != q.ID || groupOf(e) != groupNext {
-			continue
-		}
-		if e.CreatedAt.After(last) {
-			last = e.CreatedAt
-		}
-		if e.StringProp("state") != domain.EntryReady {
-			continue
-		}
-		at, err := time.Parse(time.RFC3339Nano, e.StringProp("readyAt"))
-		if err != nil {
-			at = e.UpdatedAt
-		}
-		if first.IsZero() || at.Before(first) {
-			first = at
+		if e.StringProp("queueId") == q.ID {
+			in = append(in, e)
 		}
 	}
-	if first.IsZero() {
-		return time.Time{}, false
-	}
-	switch q.StringProp("starts") {
-	case domain.QueueAtOnce:
-		return first, true
-	case domain.QueueAfterPause:
-		due := last.Add(time.Duration(q.IntProp("pauseSec")) * time.Second)
-		if limit := q.IntProp("longestSec"); limit > 0 {
-			if end := first.Add(time.Duration(limit) * time.Second); end.Before(due) {
-				due = end
-			}
-		}
-		return due, true
-	}
-	return time.Time{}, false
+	return domain.QueueStartsAt(q, in)
 }
 
 // startsWhen is the rule of the queue, as a remark.
@@ -194,7 +166,7 @@ func startsWhen(q domain.Record) string {
 	case domain.QueueAtOnce:
 		return "starts at once"
 	case domain.QueueAfterPause:
-		return "starts " + long(time.Duration(q.IntProp("pauseSec"))*time.Second) + " after the last one came in"
+		return "starts " + long(domain.QueuePause(q)) + " after the last one came in"
 	}
 	return "starts with r"
 }
@@ -224,7 +196,7 @@ func (v view) table(q domain.Record, runs []run, now time.Time) []line {
 	in := map[string][]domain.Record{}
 	var all []domain.Record
 	for _, e := range v.b.allEntries() {
-		g := groupOf(e)
+		g := v.b.group(e)
 		if e.StringProp("queueId") != q.ID || g == "" {
 			continue
 		}
@@ -291,7 +263,7 @@ func (v view) table(q domain.Record, runs []run, now time.Time) []line {
 				"branch": {text: e.StringProp("branch"), ink: "dim"},
 				"agent":  {text: agentOf(e, v.s), ink: "dim"},
 				"how":    {text: how, ink: ink},
-				"age":    {text: domain.AgeSince(e.CreatedAt, now), ink: "muted"},
+				"age":    {text: domain.AgeSince(handedIn(e), now), ink: "muted"},
 			})
 			if v.s.Starred(e) {
 				l.Cells = append(l.Cells, cell{x: margin, w: 1, text: render.StarGlyph, ink: "amber", bold: true})

@@ -63,7 +63,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	}
 	e := p.entry()
 	if in.Name == "its_agent" && e.ID == "" {
-		return say("Put the cursor on an entry: a opens its agent")
+		return say("Put the cursor on an entry: a opens the agent that works on it")
 	}
 	if e.ID == "" {
 		return nil
@@ -125,14 +125,14 @@ func (p *Page) onEntry(what string, e domain.Record, s page.Snapshot) []page.Eff
 		}
 		return []page.Effect{page.Run{Action: "queue.close", Args: map[string]any{"id": e.ID}}}
 	case "hand_in_again":
-		if g := groupOf(e); g != groupBack && g != groupStopped {
-			return say("It is still in the queue")
+		if g := p.data.group(e); g != groupBack && g != groupStopped {
+			return say("It is in the queue already")
 		}
 		return []page.Effect{page.Run{Action: "queue.add", Args: p.again(e, s)}}
 	case "its_agent":
-		id := e.StringProp("paneId")
-		if id == "" || !s.PaneAlive(id) {
-			return sorry("The pane that handed it in is closed")
+		id, ok := (view{b: p.data, s: s}).agentOn(e)
+		if !ok {
+			return sorry("No agent is at work on it now")
 		}
 		return []page.Effect{page.Attach{Pane: id, OnAgents: true}}
 	case "diff":
@@ -161,7 +161,7 @@ func folderOf(e domain.Record, s page.Snapshot) string {
 // again is what hands the same thing in once more, with the last commit of its branch.
 func (p *Page) again(e domain.Record, s page.Snapshot) map[string]any {
 	args := map[string]any{"queueId": e.StringProp("queueId"), "title": e.Title()}
-	for _, name := range []string{"branch", "text", "laneId", "paneId", "taskId", "values"} {
+	for _, name := range []string{"branch", "text", "handoff", "laneId", "paneId", "taskId", "values"} {
 		if v := e.Props[name]; v != nil && v != "" {
 			args[name] = v
 		}

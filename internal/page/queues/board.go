@@ -303,18 +303,64 @@ func byID(all []domain.Record, id string) domain.Record {
 	return domain.Record{}
 }
 
+// run is the run with an ID, or the one that goes on from it after a restart.
 func (b *board) run(id string) (run, bool) {
-	if i := slices.IndexFunc(b.runs, func(r run) bool { return r.id() == id }); i >= 0 && id != "" {
-		return b.runs[i], true
+	at := func(id string) int { return slices.IndexFunc(b.runs, func(r run) bool { return r.id() == id }) }
+	i := at(id)
+	if i < 0 || id == "" {
+		return run{}, false
 	}
-	return run{}, false
+	now := domain.RunNow(b.runs[i].record(), func(id string) (domain.Record, bool) {
+		if i := at(id); i >= 0 {
+			return b.runs[i].record(), true
+		}
+		return domain.Record{}, false
+	})
+	return b.runs[at(now.ID)], true
 }
+
+// goesOn is true for a run that a restart cut off and that goes on as another one here.
+func (b *board) goesOn(r run) bool {
+	now, _ := b.run(r.id())
+	return now.id() != r.id()
+}
+
+// next is the hand-in of the same branch after this one.
+func (b *board) next(e domain.Record) (domain.Record, bool) {
+	i := slices.IndexFunc(b.entries, func(o domain.Record) bool { return e.ID != "" && o.StringProp("replacesId") == e.ID })
+	if i < 0 {
+		return domain.Record{}, false
+	}
+	return b.entries[i], true
+}
+
+// group is where an entry stands. One that came back and was handed in again stands there once.
+func (b *board) group(e domain.Record) string {
+	if _, again := b.next(e); again && groupOf(e) != groupTaken {
+		return ""
+	}
+	return groupOf(e)
+}
+
+// timeOf is a time that an entry keeps, or else the one that every record has.
+func timeOf(e domain.Record, prop string, or time.Time) time.Time {
+	if at := domain.EntryTime(e, prop); !at.IsZero() {
+		return at
+	}
+	return or
+}
+
+func handedIn(e domain.Record) time.Time { return timeOf(e, "handedInAt", e.CreatedAt) }
+func since(e domain.Record) time.Time    { return timeOf(e, "stateSince", e.UpdatedAt) }
 
 // runsOf are the runs with the entries of a queue, the newest first.
 func (b *board) runsOf(queue domain.Record) []run {
 	pipe := queue.StringProp("runPipelineId")
 	var out []run
 	for _, r := range b.runs {
+		if b.goesOn(r) {
+			continue
+		}
 		if from := queueOf(r.record()); from == queue.ID || from == "" && pipe != "" && r.of() == pipe {
 			out = append(out, r)
 		}
