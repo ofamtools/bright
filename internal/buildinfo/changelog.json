@@ -14,9 +14,38 @@
     "date": "2026-12-25",
     "summary": "[[Agent Messages]] keep flowing overnight, without your okay",
     "changes": [
-      "Messages go by themselves once the other agent is free; `pane.message_queue` can still make them ask",
-      "A half-typed prompt no longer blocks a pane: after ten minutes away it is set aside and put back (`pane.set_draft_aside`)",
-      "Fixed: a message to [[Codex]] could stay unsent in its box while Bright said it was sent"
+      {
+        "text": "Messages go by themselves once the other agent is free; `pane.message_queue` can still make them ask",
+        "where": "From a shell: `bright message send --pane-id <pane> --text \"...\"`, then `g 3` for [3] Agents",
+        "open": "agents",
+        "steps": [
+          {
+            "key": "g n",
+            "does": "opens the waiting messages, if one still waits"
+          },
+          {
+            "key": "s",
+            "does": "sends it now"
+          }
+        ],
+        "look": "The sender is told that the message goes by itself once that agent is free. `bright message list` says waiting or sent, and the note on a waiting message says what it waits for.",
+        "expect": "A message that waits has the note \"The owner is typing in that pane\" only while you really are. In my try with a shell pane it kept that note for more than a minute after my last key: look at this one closely.",
+        "setting": "pane.message_queue",
+        "feature": "Agent Messages"
+      },
+      {
+        "text": "A half-typed prompt no longer blocks a pane: after ten minutes away it is set aside and put back (`pane.set_draft_aside`)",
+        "look": "Not tried: it needs ten minutes away. Type half a prompt into an agent pane, leave it for ten minutes and send that pane a message from another one.",
+        "expect": "Your half-typed text is taken out, the message is typed, and your text is put back.",
+        "setting": "pane.set_draft_aside",
+        "feature": "Agent Messages"
+      },
+      {
+        "text": "Fixed: a message to [[Codex]] could stay unsent in its box while Bright said it was sent",
+        "look": "Not tried: it needs a Codex pane. Send a message to one and watch its input box.",
+        "expect": "`bright message list` says sent only after the text has really left the box.",
+        "feature": "Codex"
+      }
     ]
   },
   {
@@ -24,9 +53,27 @@
     "date": "2026-12-25",
     "summary": "[[Bright Web]] full GFM Markdown renderer & single-pane [[Custom Pages]] layout",
     "changes": [
-      "Full GFM Markdown in [[Bright Web]]: tables with alignment, inline code/bold/italic/links, nested lists, checklists, blockquotes & fenced code headers",
-      "Dedicated full-width `/page/<slug>` view without a cramping left list pane; [[Custom Pages]] is a dedicated index page (opt-in `Split view` toggle via `bright.web.pages.split`)",
-      "Fixed [[Live Panes]] auto-poll variable shadowing and enabled Markdown rendering on [[Questions]] answers"
+      {
+        "text": "Full GFM Markdown in [[Bright Web]]: tables with alignment, inline code/bold/italic/links, nested lists, checklists, blockquotes & fenced code headers",
+        "where": "From a shell: `bright page create --title \"Table\" --kind markdown --body \"...\"`, then `bright web open` and the page under Custom Pages",
+        "look": "Lists with boxes, quotes, code with its language on top, bold, italic, links and inline code all showed right in my try. A table showed right with `|:---|---:|` under its head, but stayed plain text with only two dashes (`|:--|--:|`).",
+        "expect": "A table has a head row and columns lined up left or right as written.",
+        "feature": "Bright Web"
+      },
+      {
+        "text": "Dedicated full-width `/page/<slug>` view without a cramping left list pane; [[Custom Pages]] is a dedicated index page (opt-in `Split view` toggle via `bright.web.pages.split`)",
+        "where": "From a shell: `bright page create --title \"Table\" --kind markdown --body \"...\"`, then `bright web open` and the page under Custom Pages",
+        "look": "The page fills the whole width, with Overview and All Pages on the left above it and a Split view switch on the right. Tried: the page opened at `/page/table-test`, by its title.",
+        "expect": "No list of pages squeezes the text. I did not press Split view.",
+        "setting": "bright.web.pages.split",
+        "feature": "Custom Pages"
+      },
+      {
+        "text": "Fixed [[Live Panes]] auto-poll variable shadowing and enabled Markdown rendering on [[Questions]] answers",
+        "look": "Not tried. In Bright Web open Live Panes and leave it open: the pane text should keep up by itself. Open Questions: an answer with Markdown should show as headings and lists.",
+        "expect": "No raw Markdown marks in an answer.",
+        "feature": "Live Panes"
+      }
     ]
   },
   {
@@ -34,9 +81,40 @@
     "date": "2026-12-25",
     "summary": "[[Coordination]]: one page with who works on what in each repo, read live from the lanes",
     "changes": [
-      "Warns when two agents change the same files, and shows agents that have no lane yet",
-      "[[Release Turn]]: one agent releases at a time; a stuck one can be freed after 45 minutes",
-      "Every agent is told to check it before changing code or releasing; `ui.coordination_page` hides it from the menus"
+      {
+        "text": "Warns when two agents change the same files, and shows agents that have no lane yet",
+        "where": "`g j`, type coordination, `enter`. It is empty until an agent reports: `bright coordination report --title \"...\"` from a pane inside a git repo",
+        "open": "coordination",
+        "steps": [
+          {
+            "key": "j or k",
+            "does": "moves through the agents"
+          },
+          {
+            "key": "enter",
+            "does": "opens the lane of that agent"
+          }
+        ],
+        "look": "One line per agent: WHO, WHAT, STATUS, FILES, OVERLAP, AGE under shared column edges, grouped under WORKING NOW. Tried with one agent only: the overlap warning needs two agents on the same files, and I did not make that happen.",
+        "expect": "`bright coordination check` in the same repo prints the same lines.",
+        "setting": "ui.coordination_page",
+        "feature": "Coordination"
+      },
+      {
+        "text": "[[Release Turn]]: one agent releases at a time; a stuck one can be freed after 45 minutes",
+        "where": "From a pane inside a git repo: `bright coordination claim_release --version v1`, then the Coordination page",
+        "open": "coordination",
+        "look": "The Release turn line on top names who has it and for which version, and that agent's status says releasing. `bright coordination release_done` gives it back: \"The release turn is free\". Freeing a stuck one after 45 minutes: not tried.",
+        "expect": "Only one agent has the turn at a time.",
+        "feature": "Release Turn"
+      },
+      {
+        "text": "Every agent is told to check it before changing code or releasing; `ui.coordination_page` hides it from the menus",
+        "look": "`bright skill` holds the text that tells agents to check before changing code or releasing. Tried: with `ui.coordination_page` off, Coordination is gone from the `g j` picker.",
+        "expect": "With the setting on again it is back.",
+        "setting": "ui.coordination_page",
+        "feature": "Coordination"
+      }
     ]
   },
   {
@@ -44,7 +122,13 @@
     "date": "2026-12-25",
     "summary": "Auto-install [[Antigravity]] (`agy`) [[Agent Hooks]] during normal setup",
     "changes": [
-      "`bright setup sync` and auto-sync now install `agy` hooks alongside Claude, Codex and Gemini (`agent.hooks` turns all hooks off)"
+      {
+        "text": "`bright setup sync` and auto-sync now install `agy` hooks alongside Claude, Codex and Gemini (`agent.hooks` turns all hooks off)",
+        "look": "`bright setup status` has a line \"hooks: antigravity\" beside claude, codex and gemini. In my empty test home all four said \"not present\", so I did not see the hooks written: look at it on a machine where agy is set up.",
+        "expect": "After `bright setup sync` the antigravity line says installed.",
+        "setting": "agent.hooks",
+        "feature": "Antigravity"
+      }
     ]
   },
   {
@@ -52,9 +136,68 @@
     "date": "2026-12-25",
     "summary": "Custom [[Checklists]], [[Pane Rearrange]] & default `P2` priority",
     "changes": [
-      "`g O` opens [[Checklists]] with per-list custom states (`S`/`space`)",
-      "Reorder detached panes on `[3] Agents` via `<`/`>` or `alt+h`/`l`",
-      "Tasks default to `p2` normal; fixed filtered [[Done Section]] order"
+      {
+        "text": "`g O` opens [[Checklists]] with per-list custom states (`S`/`space`)",
+        "where": "`g O` from any page",
+        "open": "checklists",
+        "steps": [
+          {
+            "key": "N",
+            "does": "asks for the name of a new list"
+          },
+          {
+            "key": "",
+            "does": "type a name and press enter"
+          },
+          {
+            "key": "o",
+            "does": "adds an item: type it, press enter, then esc"
+          },
+          {
+            "key": "space",
+            "does": "moves the item to its next state"
+          },
+          {
+            "key": "S",
+            "does": "edits the states of this list, separated by commas; esc leaves"
+          }
+        ],
+        "look": "Lists on the left with a count such as 1/1, items on the right. Under the list name: States: open → done.",
+        "expect": "After space the box of the item is checked and the bottom line says \"→ done\".",
+        "feature": "Checklists"
+      },
+      {
+        "text": "Reorder detached panes on `[3] Agents` via `<`/`>` or `alt+h`/`l`",
+        "where": "`g 3` for [3] Agents, with at least two panes",
+        "open": "agents",
+        "steps": [
+          {
+            "key": "> or <",
+            "does": "swaps the pane with the next or the one before"
+          }
+        ],
+        "look": "Tried with one pane only: the bottom line says \"Only one pane in workspace — nothing to swap\". `alt+h` and `alt+l`: not tried.",
+        "expect": "With two panes they change places.",
+        "feature": "Pane Rearrange"
+      },
+      {
+        "text": "Tasks default to `p2` normal; fixed filtered [[Done Section]] order",
+        "where": "`g 4` for [4] Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "o",
+            "does": "adds a task under the focused one"
+          },
+          {
+            "key": "",
+            "does": "type a title and press esc"
+          }
+        ],
+        "look": "The inspector on the right says priority p2 for the new task. The fixed order of the Done section: not tried.",
+        "expect": "No new task starts without a priority.",
+        "feature": "Tasks"
+      }
     ]
   },
   {
@@ -62,9 +205,41 @@
     "date": "2026-12-25",
     "summary": "Full-surface [[Prompt Artifacts]] capture, schemas & pinned-first sorting across views",
     "changes": [
-      "Seeded `signals.pin_prompt_artifacts` and typed `starred`/`pinned`/`projectId` artifact schemas; prompt capture now runs centrally in dispatch across CLI, MCP, Web, TUI & Replay, supporting `@path` mentions, quoted paths & `cwd`-based [[Project]] resolution",
-      "Fixed [[Tasks]] Hub expanded/combined overview, [[Record Show]] linked sections, [[Data Explorer]], and `V` [[Artifacts Browser]] / attach pickers to keep pinned and starred artifacts (`★`) at the top alongside `service` URLs",
-      "Stopped user prompts with question phrasing from creating open `from_agent` decisions and guarded `AfterAgent` hooks from re-pinning manually unpinned items"
+      {
+        "text": "Seeded `signals.pin_prompt_artifacts` and typed `starred`/`pinned`/`projectId` artifact schemas; prompt capture now runs centrally in dispatch across CLI, MCP, Web, TUI & Replay, supporting `@path` mentions, quoted paths & `cwd`-based [[Project]] resolution",
+        "look": "Not tried: it needs an agent pane with hooks. Send a prompt that names a file as `@path`: the file should show up as a starred, pinned artifact of the project of that folder, whether the prompt came from the app, the command line, MCP or the web.",
+        "expect": "The setting `signals.pin_prompt_artifacts` is there; off stops it.",
+        "setting": "signals.pin_prompt_artifacts",
+        "feature": "Prompt Artifacts"
+      },
+      {
+        "text": "Fixed [[Tasks]] Hub expanded/combined overview, [[Record Show]] linked sections, [[Data Explorer]], and `V` [[Artifacts Browser]] / attach pickers to keep pinned and starred artifacts (`★`) at the top alongside `service` URLs",
+        "where": "`g 4` for [4] Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "V",
+            "does": "opens the artifacts browser"
+          },
+          {
+            "key": "esc",
+            "does": "leaves its search box"
+          },
+          {
+            "key": "esc",
+            "does": "closes it"
+          }
+        ],
+        "look": "Tried in the demo data: the browser opens with every artifact. Pinned and starred ones first: not seen, the demo has none starred.",
+        "expect": "Starred artifacts (★) and service links stand on top.",
+        "feature": "Artifacts Browser"
+      },
+      {
+        "text": "Stopped user prompts with question phrasing from creating open `from_agent` decisions and guarded `AfterAgent` hooks from re-pinning manually unpinned items",
+        "look": "Not tried: it needs an agent pane with hooks. Send an agent a prompt worded as a question and open [8] Questions.",
+        "expect": "No new open decision comes from your own prompt, and something you unpinned stays unpinned.",
+        "feature": "Questions"
+      }
     ]
   },
   {
@@ -72,9 +247,48 @@
     "date": "2026-12-25",
     "summary": "[[Waiting Messages]]: nothing is typed into a pane until you say okay",
     "changes": [
-      "A pane with a waiting message changes border and theme, and asks send or wait when you leave it or detach",
-      "`g n` opens waiting messages, `g z` lets them through until you are back",
-      "Your unsent text is never sent along; `pane.message_queue` can be ask, when away or off"
+      {
+        "text": "A pane with a waiting message changes border and theme, and asks send or wait when you leave it or detach",
+        "where": "From a shell: `bright message send --pane-id <pane> --text \"...\"`, then `g 3` for [3] Agents",
+        "open": "agents",
+        "look": "The border of the pane says \"✉ 1 waiting\", the top bar has a yellow ✉ 1, and the line under the pane names the sender and the text. The send-or-wait question on leaving a pane: not tried.",
+        "expect": "Nothing is typed into the pane before you say so, or before you are away.",
+        "feature": "Waiting Messages"
+      },
+      {
+        "text": "`g n` opens waiting messages, `g z` lets them through until you are back",
+        "where": "From a shell: `bright message send --pane-id <pane> --text \"...\"`, then `g 3` for [3] Agents",
+        "open": "agents",
+        "steps": [
+          {
+            "key": "g n",
+            "does": "opens SEND OR WAIT with the waiting messages"
+          },
+          {
+            "key": "s",
+            "does": "sends them: the text is typed into the pane"
+          },
+          {
+            "key": "g z",
+            "does": "lets messages through until you are back: the top bar says \"✉ let through\""
+          },
+          {
+            "key": "g z",
+            "does": "turns that off again"
+          }
+        ],
+        "look": "The box lists each message with its sender; its bottom line has the keys: s send, w wait, space check, enter read, e edit, x drop, n now.",
+        "expect": "After s the text is in the pane and the ✉ count is gone.",
+        "setting": "pane.let_messages_through",
+        "feature": "Waiting Messages"
+      },
+      {
+        "text": "Your unsent text is never sent along; `pane.message_queue` can be ask, when away or off",
+        "look": "`pane.message_queue` in [7] Config has ask, when away and off. Tried: the setting and its three values are there. That half-typed text is never sent along: not tried.",
+        "expect": "With ask every message waits for your okay.",
+        "setting": "pane.message_queue",
+        "feature": "Waiting Messages"
+      }
     ]
   },
   {
@@ -82,9 +296,44 @@
     "date": "2026-12-25",
     "summary": "[[Noise-Free Pane View]] on `[3] Agents` + plain focused [[Tasks]] titles & Done divider",
     "changes": [
-      "Press `N` on `[3] Agents` for [[Noise-Free Pane View]] (`J`/`K` scroll, `g ,` toggles `ui.pane_noise_free_*`)",
-      "Focused task titles stay plain (`ui.tasks_focus_plain_title`); `unstyled: true` keeps done tasks plain",
-      "Done-section separator adds blank rows above and below in standout color"
+      {
+        "text": "Press `N` on `[3] Agents` for [[Noise-Free Pane View]] (`J`/`K` scroll, `g ,` toggles `ui.pane_noise_free_*`)",
+        "where": "`g 3` for [3] Agents, on a pane",
+        "open": "agents",
+        "steps": [
+          {
+            "key": "N",
+            "does": "shows only prompts and answers; the pane head says \"clean\""
+          },
+          {
+            "key": "g ,",
+            "does": "opens the settings of this page; esc closes"
+          },
+          {
+            "key": "N",
+            "does": "back to the live terminal"
+          }
+        ],
+        "look": "Tried on a pane without turns: it says \"No turns captured yet\". `J` and `K` scroll: not tried, there was nothing to scroll.",
+        "expect": "The bottom line says \"Noise-Free view on\".",
+        "feature": "Noise-Free Pane View"
+      },
+      {
+        "text": "Focused task titles stay plain (`ui.tasks_focus_plain_title`); `unstyled: true` keeps done tasks plain",
+        "where": "`g 4` for [4] Tasks",
+        "open": "tasks",
+        "look": "The title of the focused task is plain text on the focus bar, not bold or colored. `unstyled: true`: not tried.",
+        "expect": "The focused line reads the same as the others, only with the bar.",
+        "feature": "Tasks"
+      },
+      {
+        "text": "Done-section separator adds blank rows above and below in standout color",
+        "where": "`g 4` for [4] Tasks, with a whole tree of tasks done",
+        "open": "tasks",
+        "look": "Not tried: my test data had no tree that was done as a whole. Finish every task of one tree and look at the bottom of the list.",
+        "expect": "A blank line, a line in a standout color, a blank line, then the done trees.",
+        "feature": "Done Section"
+      }
     ]
   },
   {
@@ -92,8 +341,22 @@
     "date": "2026-12-25",
     "summary": "Stable alphabetical [[Active Panes]] dock sorting & prompt-only relative timestamps",
     "changes": [
-      "Active panes (`needs_input`, `running`) stay pinned at the top sorted alphabetically so live output never makes rows jump (`ui.tasks_dock_stable_active_sort`)",
-      "Idle panes below sort strictly by last prompt time (`turn.CreatedAt`) and show relative time since the last prompt — focusing or live-attaching a pane no longer shifts order or resets timing"
+      {
+        "text": "Active panes (`needs_input`, `running`) stay pinned at the top sorted alphabetically so live output never makes rows jump (`ui.tasks_dock_stable_active_sort`)",
+        "where": "`g 4` for [4] Tasks, the Active Panes part at the bottom",
+        "open": "tasks",
+        "look": "Tried with one pane: Active Panes (1) lists it with the time since its last prompt at the right. The order of several running panes: not tried.",
+        "expect": "Running panes stay on top in order of their names while they print.",
+        "feature": "Active Panes"
+      },
+      {
+        "text": "Idle panes below sort strictly by last prompt time (`turn.CreatedAt`) and show relative time since the last prompt — focusing or live-attaching a pane no longer shifts order or resets timing",
+        "where": "`g 4` for [4] Tasks, the Active Panes part at the bottom",
+        "open": "tasks",
+        "look": "Not tried with several panes. Focus or attach an idle pane and look at its place and its time.",
+        "expect": "Neither changes: only a new prompt moves a pane or starts its time again.",
+        "feature": "Active Panes"
+      }
     ]
   },
   {
@@ -101,8 +364,20 @@
     "date": "2026-12-25",
     "summary": "Auto-star, pin & project-attach [[Prompt Artifacts]] captured from user prompts",
     "changes": [
-      "Artifacts mentioned in user-submitted prompts (`UserPromptSubmit`/`BeforeAgent` hooks & Bright UI prompt sends) auto-star (`★`), pin to `PINNED`, and attach to the active [[Project]]",
-      "Re-mentioning an existing artifact in a prompt promotes it and links it to the project; opt out via `signals.pin_prompt_artifacts`"
+      {
+        "text": "Artifacts mentioned in user-submitted prompts (`UserPromptSubmit`/`BeforeAgent` hooks & Bright UI prompt sends) auto-star (`★`), pin to `PINNED`, and attach to the active [[Project]]",
+        "look": "Not tried: it needs an agent pane with hooks. Name a file in a prompt to an agent, then press `V` on [4] Tasks.",
+        "expect": "The file is there with a ★, under PINNED, and linked to the project.",
+        "setting": "signals.pin_prompt_artifacts",
+        "feature": "Prompt Artifacts"
+      },
+      {
+        "text": "Re-mentioning an existing artifact in a prompt promotes it and links it to the project; opt out via `signals.pin_prompt_artifacts`",
+        "look": "Not tried. Name the same file again in a later prompt.",
+        "expect": "No second artifact: the one that exists is starred and linked.",
+        "setting": "signals.pin_prompt_artifacts",
+        "feature": "Prompt Artifacts"
+      }
     ]
   },
   {
@@ -110,9 +385,36 @@
     "date": "2026-12-25",
     "summary": "[[Tasks]] done styling & bottom section, visual [[Readline]], `shift+enter` newlines & free [[Disk Meter]]",
     "changes": [
-      "Done tasks render italic + strikethrough (`ui.tasks_done_strikethrough`), and fully-done root trees sink into a bottom Done section (`ui.tasks_done_bottom`)",
-      "`shift+enter` matches `alt+enter` for newlines across text boxes (`ui.keyboard_protocol`), and `ctrl+a`/`ctrl+e`/`ctrl+u`/`ctrl+k` act on visual wrapped lines (`ui.readline_visual_lines`)",
-      "Bottom-left chrome disk meter shows free space left in GB/MB instead of % used (`ui.sysstats_disk_free`)"
+      {
+        "text": "Done tasks render italic + strikethrough (`ui.tasks_done_strikethrough`), and fully-done root trees sink into a bottom Done section (`ui.tasks_done_bottom`)",
+        "where": "`g 4` for [4] Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "S",
+            "does": "opens the status picker of the focused task"
+          },
+          {
+            "key": "",
+            "does": "type done and press enter"
+          }
+        ],
+        "look": "The task gets a ✓ and its parent's bar and done count go up. Crossed-out, slanted text and the Done section at the bottom: I saw the ✓ and the count, not the text style.",
+        "expect": "A tree that is done as a whole sinks to the bottom.",
+        "feature": "Tasks"
+      },
+      {
+        "text": "`shift+enter` matches `alt+enter` for newlines across text boxes (`ui.keyboard_protocol`), and `ctrl+a`/`ctrl+e`/`ctrl+u`/`ctrl+k` act on visual wrapped lines (`ui.readline_visual_lines`)",
+        "look": "Not tried: my test terminal cannot send shift+enter. In a text box press `shift+enter` for a new line, and `ctrl+a`, `ctrl+e`, `ctrl+u`, `ctrl+k` in a long wrapped line.",
+        "expect": "They work on the line you see, not on the whole text.",
+        "feature": "Readline"
+      },
+      {
+        "text": "Bottom-left chrome disk meter shows free space left in GB/MB instead of % used (`ui.sysstats_disk_free`)",
+        "look": "The bottom left corner says DSK and the free space, such as \"DSK 22G free\". Tried.",
+        "expect": "Free space in GB or MB, not percent used.",
+        "feature": "Disk Meter"
+      }
     ]
   },
   {
@@ -120,9 +422,35 @@
     "date": "2026-12-25",
     "summary": "Bright records every [[Repo]] and [[Worktree]] itself and links them to tasks, lanes and panes",
     "changes": [
-      "A worktree has separate work done and merged marks; `git.track_repos` turns tracking off",
-      "`g 9` opens on [[Work Pages]]: prototypes for worktrees, repos, bindings, code review, features, history and the list filter",
-      "The web page stays where you scroll, and its live mark is a switch"
+      {
+        "text": "A worktree has separate work done and merged marks; `git.track_repos` turns tracking off",
+        "where": "`g 6` for [6] Data, the repo and worktree nouns",
+        "open": "data",
+        "look": "Tried: after an agent reported from a git folder, `bright record list --kind repo` and `--kind worktree` had one record each, named after the folder and its branch, and the lane and the pane were linked to the worktree. The done and merged marks: not tried.",
+        "expect": "No one has to make these records by hand.",
+        "setting": "git.track_repos",
+        "feature": "Repo"
+      },
+      {
+        "text": "`g 9` opens on [[Work Pages]]: prototypes for worktrees, repos, bindings, code review, features, history and the list filter",
+        "where": "`g 9`",
+        "open": "prototypes",
+        "steps": [
+          {
+            "key": "g 9",
+            "does": "opens Prototypes on the Work pages group"
+          }
+        ],
+        "look": "The top line has Work pages first, with Worktrees as the first of its pages.",
+        "expect": "Each page shows its templates on the left.",
+        "feature": "Work Pages"
+      },
+      {
+        "text": "The web page stays where you scroll, and its live mark is a switch",
+        "look": "Tried only that the live mark is there, top left. Scroll down a long page and wait for a refresh.",
+        "expect": "The page stays where you scrolled; a click on the live mark stops the refresh.",
+        "feature": "Bright Web"
+      }
     ]
   },
   {
@@ -130,9 +458,25 @@
     "date": "2026-12-25",
     "summary": "[[Agent Hooks]]: cards hold your exact prompt and the agent's whole answer",
     "changes": [
-      "Setup adds hooks to Claude Code, Codex and Gemini beside your own, with a backup; `agent.hooks` turns it off",
-      "Codex: run `/hooks` once and trust Bright's hooks",
-      "Opened cards keep code and tables in shape"
+      {
+        "text": "Setup adds hooks to Claude Code, Codex and Gemini beside your own, with a backup; `agent.hooks` turns it off",
+        "look": "`bright setup status` lists hooks for claude, codex, gemini and antigravity with the file of each. In my empty test home they said \"not present\": I did not see hooks written or a backup made.",
+        "expect": "On your machine the lines say installed, and your own hooks are still in the file.",
+        "setting": "agent.hooks",
+        "feature": "Agent Hooks"
+      },
+      {
+        "text": "Codex: run `/hooks` once and trust Bright's hooks",
+        "look": "Not tried: it needs Codex. Run `/hooks` once in Codex and trust Bright's hooks.",
+        "expect": "Cards of Codex panes then hold your prompt and the whole answer.",
+        "feature": "Agent Hooks"
+      },
+      {
+        "text": "Opened cards keep code and tables in shape",
+        "look": "Not tried: it needs an agent pane with hooks. Open a card in [2] Feed whose answer has code or a table.",
+        "expect": "Code keeps its line breaks and the table its columns.",
+        "feature": "Agent Hooks"
+      }
     ]
   },
   {
@@ -140,8 +484,18 @@
     "date": "2026-12-25",
     "summary": "Agents now read [[What Bright Is For]] in the packaged playbook",
     "changes": [
-      "The [[Agent Playbook]] tells agents to look in Bright first, leave a linked trail and let another agent carry on",
-      "`docs/purpose.md` holds the purpose and the questions to ask of every feature"
+      {
+        "text": "The [[Agent Playbook]] tells agents to look in Bright first, leave a linked trail and let another agent carry on",
+        "look": "`bright skill` starts with \"What Bright Is For\" right after the first lines. Tried.",
+        "expect": "It tells agents to look in Bright first and to leave a linked trail.",
+        "feature": "Agent Playbook"
+      },
+      {
+        "text": "`docs/purpose.md` holds the purpose and the questions to ask of every feature",
+        "look": "The file `docs/purpose.md` in the repo holds the purpose and the questions.",
+        "expect": "Nothing to press.",
+        "feature": "Agent Playbook"
+      }
     ]
   },
   {
@@ -149,9 +503,51 @@
     "date": "2026-12-25",
     "summary": "New [[Tasks]] page: a full-width list with a [[Task Drawer]]",
     "changes": [
-      "One line per task with its [[Project]] color, subtask progress and done count; an orange NO PROJECT badge marks unassigned tasks",
-      "`Enter` opens the [[Task Drawer]], `esc` closes it, `-` and `+` change its width; `i` or `A` edits the title",
-      "Set `ui.tasks_layout` to `split` for the old two-column page"
+      {
+        "text": "One line per task with its [[Project]] color, subtask progress and done count; an orange NO PROJECT badge marks unassigned tasks",
+        "where": "`g 4` for [4] Tasks",
+        "open": "tasks",
+        "look": "One line per task under TASK, PROJECT, SUBTASKS and DONE, with a bar at the left for its project, a bar per subtask and a count such as 1/3. The orange NO PROJECT badge: seen on panes, not on a task.",
+        "expect": "All columns start at the same place on every line.",
+        "feature": "Tasks"
+      },
+      {
+        "text": "`Enter` opens the [[Task Drawer]], `esc` closes it, `-` and `+` change its width; `i` or `A` edits the title",
+        "where": "`g 4` for [4] Tasks, on a task",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "enter",
+            "does": "opens the drawer at the right: Overview, Lanes, Panes, Artifacts, Thread"
+          },
+          {
+            "key": "+",
+            "does": "makes it wider"
+          },
+          {
+            "key": "-",
+            "does": "makes it narrower"
+          },
+          {
+            "key": "esc",
+            "does": "closes it"
+          },
+          {
+            "key": "i",
+            "does": "edits the title in place; esc ends"
+          }
+        ],
+        "look": "The list stays at the left while the drawer is open.",
+        "expect": "After esc the list has its full width again.",
+        "feature": "Task Drawer"
+      },
+      {
+        "text": "Set `ui.tasks_layout` to `split` for the old two-column page",
+        "look": "`ui.tasks_layout` in [7] Config: the setting is there. Split: not tried.",
+        "expect": "With split the page has the old two columns.",
+        "setting": "ui.tasks_layout",
+        "feature": "Tasks"
+      }
     ]
   },
   {
@@ -159,8 +555,30 @@
     "date": "2026-12-25",
     "summary": "Auto-assign [[Today Mode]] on every task create & keep [[Enter]] rows visible",
     "changes": [
-      "[[Today Mode]] auto-marks tasks from `o`/`enter`, `T` modal, `g y` `a` picker (`ensure`), outdent & `task.create`",
-      "[[Active View]] keeps all newly created tasks visible across `enter` instead of dropping prior rows"
+      {
+        "text": "[[Today Mode]] auto-marks tasks from `o`/`enter`, `T` modal, `g y` `a` picker (`ensure`), outdent & `task.create`",
+        "where": "`g 4` for [4] Tasks, on a task that is on Today",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "o",
+            "does": "adds a task under it"
+          },
+          {
+            "key": "",
+            "does": "type a title and press esc"
+          }
+        ],
+        "look": "The new task has a ☀ at once. The `T` box, `g y` then `a`, and outdent: not tried.",
+        "expect": "No new task is left out of Today.",
+        "feature": "Today Mode"
+      },
+      {
+        "text": "[[Active View]] keeps all newly created tasks visible across `enter` instead of dropping prior rows",
+        "look": "Not tried. On [4] Tasks choose Active, add several tasks one after the other with `enter`.",
+        "expect": "Every new line stays on the screen.",
+        "feature": "Active View"
+      }
     ]
   },
   {
@@ -168,9 +586,29 @@
     "date": "2026-12-24",
     "summary": "[[Project Colors]] on panes, and an orange [[NO PROJECT]] warning",
     "changes": [
-      "Panes take the color of their [[Project]]; panes without one are orange and say NO PROJECT",
-      "Subtasks and panes inherit the project from their parent task, and each new project gets its own color",
-      "Turn it off with `ui.project_colors`"
+      {
+        "text": "Panes take the color of their [[Project]]; panes without one are orange and say NO PROJECT",
+        "where": "`g 3` for [3] Agents",
+        "open": "agents",
+        "look": "A pane without a project has an orange NO PROJECT at the right of its head. Tried. In the demo data the head of a pane names its project.",
+        "expect": "You see at once which panes belong nowhere.",
+        "setting": "ui.project_colors",
+        "feature": "Project Colors"
+      },
+      {
+        "text": "Subtasks and panes inherit the project from their parent task, and each new project gets its own color",
+        "look": "In the demo data a subtask's drawer says the project \"from its parent\". That each new project gets its own color: not tried.",
+        "expect": "A subtask or pane has no project of its own to set.",
+        "setting": "ui.project_colors",
+        "feature": "Project Colors"
+      },
+      {
+        "text": "Turn it off with `ui.project_colors`",
+        "look": "`ui.project_colors` in [7] Config: the setting is there. Off: not tried.",
+        "expect": "Without it panes have their old colors.",
+        "setting": "ui.project_colors",
+        "feature": "Project Colors"
+      }
     ]
   },
   {
@@ -178,9 +616,43 @@
     "date": "2026-12-24",
     "summary": "[[Today]] includes every subtask of a marked task",
     "changes": [
-      "Mark a task with `t` and all its [[Subtasks]] are on Today too, with a fainter ☀",
-      "`t` on a subtask that is there through its parent names that parent and changes nothing",
-      "Turn it off with `ui.today_includes_subtasks`"
+      {
+        "text": "Mark a task with `t` and all its [[Subtasks]] are on Today too, with a fainter ☀",
+        "where": "`g 4` for [4] Tasks, on a task with subtasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "t",
+            "does": "marks the task for Today"
+          }
+        ],
+        "look": "The task and each of its subtasks get a ☀.",
+        "expect": "The bottom line says \"Marked ... for Today\" with the date.",
+        "setting": "ui.today_includes_subtasks",
+        "feature": "Today"
+      },
+      {
+        "text": "`t` on a subtask that is there through its parent names that parent and changes nothing",
+        "where": "`g 4` for [4] Tasks, on a subtask of a marked task",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "t",
+            "does": "changes nothing and names the parent"
+          }
+        ],
+        "look": "The bottom line says the subtask \"is on Today through its\" parent.",
+        "expect": "Nothing else changes.",
+        "setting": "ui.today_includes_subtasks",
+        "feature": "Today"
+      },
+      {
+        "text": "Turn it off with `ui.today_includes_subtasks`",
+        "look": "`ui.today_includes_subtasks` in [7] Config: the setting is there. Off: not tried.",
+        "expect": "Only the marked task itself is on Today.",
+        "setting": "ui.today_includes_subtasks",
+        "feature": "Today"
+      }
     ]
   },
   {
@@ -188,8 +660,30 @@
     "date": "2026-12-24",
     "summary": "New panes never reuse an old [[Pane ID]]",
     "changes": [
-      "[[Pane ID]]s are now like `pane-3f9a1c2e` and are checked against every open, closed or linked pane",
-      "Fixes a new pane taking over the record and history of an older, closed one"
+      {
+        "text": "[[Pane ID]]s are now like `pane-3f9a1c2e` and are checked against every open, closed or linked pane",
+        "where": "`g 3` for [3] Agents",
+        "open": "agents",
+        "steps": [
+          {
+            "key": "enter",
+            "does": "on the empty slot starts a shell and attaches"
+          },
+          {
+            "key": "ctrl+a d",
+            "does": "detaches"
+          }
+        ],
+        "look": "The inspector at the right shows the id of the pane, such as pane-8ebb4d7f: eight letters and digits, new each time.",
+        "expect": "No two panes share an id.",
+        "feature": "Pane ID"
+      },
+      {
+        "text": "Fixes a new pane taking over the record and history of an older, closed one",
+        "look": "Not tried: it needs an old closed pane. Close a pane, start a new one and open the old one's record in [6] Data.",
+        "expect": "The old pane keeps its own record and history.",
+        "feature": "Pane ID"
+      }
     ]
   },
   {
