@@ -42,6 +42,8 @@ func (s Sending) Note() string {
 		return ""
 	case s.Message.StringProp("state") == domain.MessageApproved:
 		return fmt.Sprintf("not sent yet: message %s goes by itself when the pane's input box is empty", s.Message.ID)
+	case s.held():
+		return fmt.Sprintf("message %s is held for the owner. Carry on with other work and do not send it again", s.Message.ID)
 	case !s.asks:
 		return fmt.Sprintf("message %s goes by itself as soon as that agent is free. Carry on with other work and do not send it again. message.list shows if it went, and what it waits for", s.Message.ID)
 	}

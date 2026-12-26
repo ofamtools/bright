@@ -87,6 +87,15 @@ func messageSettings() map[string]map[string]any {
 			"title": "Set Your Draft Aside While You Are Away", "value": true, "valueType": "bool", "category": "agents",
 			"description": "After ten minutes without you, a half-typed prompt no longer stops the messages for that agent. Bright saves your text, sends the messages, and puts your text back. Only if it knows the text exactly. Off: the messages wait for you.",
 		},
+		domain.CheckerSetting: {
+			"title": "Check Messages Between Agents", "value": domain.CheckerOff, "valueType": "enum", "category": "agents",
+			"options":     []string{domain.CheckerOff, domain.CheckerFlag, domain.CheckerOn},
+			"description": "off: nobody checks. flag only: plain rules mark strange messages for you, every message goes, and it costs nothing. on: messages with a secret, with an okay of yours that you never gave, or that ask to destroy something or to pay or publish in your name are held for you; a small model reads only those that a rule found. At most five are held in an hour, secrets not counted. Press g n to see them. Agents are not told about it.",
+		},
+		domain.CheckerModelSetting: {
+			"title": "Model That Checks Messages", "value": "haiku", "valueType": "string", "category": "agents",
+			"description": "The Claude model that reads a message when a rule suspects something, with your Claude login and without any tools. Without Claude, only secrets are held.",
+		},
 		domain.PaneQueueThemeSetting: {
 			"title": "Theme for a Pane With Messages", "value": QueueTheme, "valueType": "ref", "targetKind": "theme", "category": "appearance",
 			"description": "The accent of this theme is the border and its background is the background of a pane with messages. Empty changes neither; the count stays.",

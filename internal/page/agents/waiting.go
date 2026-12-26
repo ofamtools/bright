@@ -33,7 +33,7 @@ func drawWaiting(c page.Canvas, r render.Rect, w page.Waiting, s page.Snapshot) 
 	}
 	y, x, maxX := r.Y+r.H-1, r.X+2, r.X+r.W-2-ageW
 	from := render.Truncate(domain.FirstLine(w.Newest.StringProp("from")), max(8, r.W/3))
-	line := fmt.Sprintf(" ✉ from %s: “%s” ", from, domain.FirstLine(w.Newest.StringProp("text")))
+	line := fmt.Sprintf(" ✉ from %s: “%s” ", from, domain.HideSecrets(domain.FirstLine(w.Newest.StringProp("text"))))
 	c.Screen.DrawTruncated(x, y, maxX-x-1, line, w.Mark, bg, 0)
 	c.Screen.DrawText(maxX, y, ageW, age, pal.Muted, bg, 0)
 }

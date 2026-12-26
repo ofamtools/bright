@@ -43,6 +43,7 @@ type paneQueue struct {
 	loaded bool
 	epoch  int64
 	open   map[string][]domain.Record
+	checks messageChecks
 
 	pane     string // where the user is
 	attached bool
@@ -70,7 +71,8 @@ func (q *paneQueue) asRemote(run func()) {
 
 func (q *paneQueue) stale(epoch int64) bool { return !q.loaded || q.epoch != epoch }
 
-func (q *paneQueue) load(epoch int64, open []domain.Record) {
+func (q *paneQueue) load(epoch int64, open []domain.Record, checks messageChecks) {
+	q.checks = checks
 	q.loaded, q.epoch, q.open = true, epoch, map[string][]domain.Record{}
 	for _, rec := range open {
 		id := rec.StringProp("paneId")
@@ -79,6 +81,8 @@ func (q *paneQueue) load(epoch int64, open []domain.Record) {
 }
 
 func (q *paneQueue) of(paneID string) []domain.Record { return q.open[paneID] }
+
+func (q *paneQueue) found() messageChecks { return q.checks }
 
 func (q *paneQueue) panes() []string {
 	ids := make([]string, 0, len(q.open))
@@ -188,14 +192,20 @@ func (a *App) loadPaneMessages() {
 	slices.SortFunc(open, func(x, y domain.Record) int {
 		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), strings.Compare(x.ID, y.ID))
 	})
-	a.queue.load(epoch, open)
+	a.queue.load(epoch, open, a.loadMessageChecks(open))
 }
 
 func isWaiting(rec domain.Record) bool { return rec.StringProp("state") == domain.MessageWaiting }
 
-// needsOkay is false for messages that go by themselves.
+// needsOkay is false for messages that go by themselves. The record comes from paneMessages.
 func (a *App) needsOkay(rec domain.Record) bool {
-	if !isWaiting(rec) || a.lettingThrough() {
+	if !isWaiting(rec) {
+		return false
+	}
+	if a.queue.found().isHeld(rec.ID) {
+		return true
+	}
+	if a.lettingThrough() {
 		return false
 	}
 	own := ""
@@ -335,12 +345,13 @@ func (a *App) askAboutMessages(paneID string, recs []domain.Record, back string)
 	a.openDialog(overlayMessages, messages.Spec(messages.Options{
 		Pane: cmp.Or(a.paneTitleByID(paneID), "this pane"), Messages: recs, Accent: a.paneQueueAccent(a.ui.currentPalette()), Opened: time.Now(),
 		Unsent: info.Unsent, Unsure: info.Box != mux.BoxEmpty,
+		Held: a.queue.found().heldFor(), Flagged: a.queue.found().flaggedFor(),
 	}), func(answer any) { a.answerMessages(paneID, back, answer) })
 }
 
 func (a *App) answerMessages(paneID, back string, answer any) {
 	again := func() {
-		if recs := a.paneMessages(paneID); len(recs) > 0 {
+		if recs := a.messagesToReview(paneID); len(recs) > 0 {
 			a.askAboutMessages(paneID, recs, back)
 			return
 		}
@@ -364,6 +375,10 @@ func (a *App) answerMessages(paneID, back string, answer any) {
 			a.setStatus(fmt.Sprintf("%s for %s · g n to look again", countMessages(n, "waits", "wait"), a.paneTitleByID(paneID)), false)
 		}
 	case messages.Drop:
+		if answer.Message.StringProp("state") == domain.MessageSent {
+			a.forgetFlag(answer.Message.ID)
+			return
+		}
 		a.messageAction("message.drop", map[string]any{"id": answer.Message.ID})
 	case messages.Edit:
 		text := answer.Message.StringProp("text")
@@ -416,8 +431,8 @@ func (a *App) reviewMessages(paneID string) (dispatch.Result, bool, error) {
 	if paneID == "" {
 		paneID, _ = a.paneHere()
 	}
-	if len(a.paneMessages(paneID)) == 0 {
-		paneID = ""
+	if len(a.messagesToReview(paneID)) == 0 {
+		paneID = a.queue.found().nextPane()
 		for _, id := range a.queue.panes() {
 			if a.paneRuns(id) {
 				paneID = id
@@ -428,7 +443,7 @@ func (a *App) reviewMessages(paneID string) (dispatch.Result, bool, error) {
 	if paneID == "" {
 		return dispatch.Result{Message: "No messages are waiting"}, true, nil
 	}
-	a.askAboutMessages(paneID, a.paneMessages(paneID), "")
+	a.askAboutMessages(paneID, a.messagesToReview(paneID), "")
 	return dispatch.Result{}, true, nil
 }
 
@@ -477,7 +492,7 @@ func (a *App) drawMessageNotice(sw int, pal render.Palette) {
 	from, to := domain.FirstLine(rec.StringProp("from")), a.paneTitleByID(rec.StringProp("paneId"))
 	a.screen.DrawTruncated(r.X+2, r.Y+1, w-4, "✉ "+from+" → "+to, accent, pal.Surface, vt.AttrBold)
 	const hint = "g n look"
-	a.screen.DrawTruncated(r.X+2, r.Y+2, w-5-len(hint), domain.FirstLine(rec.StringProp("text")), pal.Text, pal.Surface, 0)
+	a.screen.DrawTruncated(r.X+2, r.Y+2, w-5-len(hint), domain.HideSecrets(domain.FirstLine(rec.StringProp("text"))), pal.Text, pal.Surface, 0)
 	a.screen.DrawText(r.X+w-2-len(hint), r.Y+2, len(hint), hint, pal.Muted, pal.Surface, 0)
 }
 
@@ -486,6 +501,9 @@ func (a *App) messageBadge() string {
 	label := ""
 	if n := a.messagesWaiting(); n > 0 {
 		label = fmt.Sprintf("✉ %d", n)
+	}
+	if n := a.queue.found().count(); n > 0 {
+		label = strings.TrimSpace(fmt.Sprintf("%s  %d flagged", label, n))
 	}
 	if a.lettingThrough() {
 		label = strings.TrimSpace(label + " ✉ let through")

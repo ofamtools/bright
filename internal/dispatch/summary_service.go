@@ -34,6 +34,7 @@ type AgentSummaryRequest struct {
 	Scope, ReportID, Harness, Binary, Model, WriteMode, Prompt, Cwd string
 	TargetRef                                                       domain.Ref
 	Timeout                                                         time.Duration
+	System                                                          string // if set, the harness only answers, without tools
 }
 
 // AgentSummaryResponse captures raw output from a headless summarization CLI invocation.
@@ -175,6 +176,12 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 		}
 	}
 	bin, args := domain.BuildHeadlessSummaryCommand(harness, binary, req.Model, req.WriteMode, req.Prompt)
+	if req.System != "" {
+		var err error
+		if bin, args, err = domain.BuildHeadlessJudgeCommand(harness, binary, req.Model, req.System, req.Prompt); err != nil {
+			return AgentSummaryResponse{Harness: harness, Model: req.Model}, err
+		}
+	}
 	resolvedBin, err := exec.LookPath(bin)
 	if err != nil {
 		return AgentSummaryResponse{Harness: harness, Model: req.Model}, fmt.Errorf("summary harness binary %q not found: %w", bin, err)
@@ -198,6 +205,7 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	cmd.WaitDelay = time.Second // a child that keeps the output open must not hang us
 
 	start := time.Now()
 	runErr := cmd.Run()

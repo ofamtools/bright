@@ -23,6 +23,9 @@ type Options struct {
 	Unsure   bool
 	Accent   vt.Color
 	Opened   time.Time
+	// Held and Flagged are the user's reasons to look at a message, by its id. A flagged
+	// message that was sent is only here to be read.
+	Held, Flagged map[string]string
 }
 
 // The answers. All of them but Drop close the question.
@@ -52,6 +55,7 @@ type Page struct {
 	reading bool
 	top     int // first visible line of the text that is read
 	early   bool
+	none    bool // send was pressed without a check mark
 }
 
 func Spec(ask Options) page.Spec {
@@ -61,9 +65,23 @@ func Spec(ask Options) page.Spec {
 func newPage(ask Options) *Page {
 	p := &Page{ask: ask}
 	for _, rec := range ask.Messages {
-		p.rows = append(p.rows, row{rec: rec, send: true})
+		// What was held needs its own check mark, so it never goes along with the others.
+		p.rows = append(p.rows, row{rec: rec, send: ask.Held[rec.ID] == "" && !gone(rec)})
 	}
 	return p
+}
+
+// gone is true for a message that was already sent.
+func gone(rec domain.Record) bool { return rec.StringProp("state") == domain.MessageSent }
+
+func (p *Page) waiting() int {
+	n := 0
+	for _, r := range p.rows {
+		if !gone(r.rec) {
+			n++
+		}
+	}
+	return n
 }
 
 func keys() []page.Key {
@@ -116,14 +134,14 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) check() {
-	if len(p.rows) > 0 {
+	if cur, ok := p.current(); ok && !gone(cur.rec) {
 		at := p.list.At(len(p.rows))
 		p.rows[at].send = !p.rows[at].send
 	}
 }
 
 func (p *Page) command(name string, s page.Snapshot) []page.Effect {
-	p.early = false
+	p.early, p.none = false, false
 	cur, ok := p.current()
 	switch name {
 	case "wait":
@@ -150,8 +168,9 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		if len(send.Messages) > 0 {
 			return answer(send)
 		}
+		p.none = p.waiting() > 0
 	case "edit":
-		if ok {
+		if ok && !gone(cur.rec) {
 			return answer(Edit{Message: cur.rec})
 		}
 	case "drop":
@@ -179,10 +198,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	x, w := box.X+2, box.W-4
 	y, footer := box.Y+1, box.Y+box.H-2
 
-	title := fmt.Sprintf("%d messages are waiting for %s", len(p.rows), p.ask.Pane)
-	if len(p.rows) == 1 {
-		title = "1 message is waiting for " + p.ask.Pane
-	}
+	title := p.title()
 	tx := screen.DrawBadge(x, y, x+w, "✉ SEND OR WAIT", pal.Bg, accent, true) + 2
 	screen.DrawTruncated(tx, y, max(0, x+w-tx), title, pal.Text, pal.Surface, vt.AttrBold)
 	y += 2
@@ -201,7 +217,12 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		screen.DrawTruncated(x, footer-len(notes)+i, w, line, pal.Amber, pal.Surface, 0)
 	}
 	hint := "s send · w wait · space check · enter read · e edit · x drop · n now"
-	if p.early {
+	if cur, ok := p.current(); ok && gone(cur.rec) {
+		hint = "already sent · x take it off this list · enter read · esc close"
+	}
+	if p.none {
+		hint = "Nothing is checked. Press space on a message first."
+	} else if p.early {
 		hint = "The question had just opened. Press s again to send."
 	} else if p.reading {
 		hint = "wheel scroll · enter or esc back · s send · w wait"
@@ -209,8 +230,29 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	screen.DrawTruncated(x, footer, w, hint, pal.Muted, pal.Surface, 0)
 }
 
-// notes says why a message can still wait after the okay.
+func (p *Page) title() string {
+	n := p.waiting()
+	title := fmt.Sprintf("%d messages are waiting for %s", n, p.ask.Pane)
+	if n == 1 {
+		title = "1 message is waiting for " + p.ask.Pane
+	}
+	if sent := len(p.rows) - n; n == 0 {
+		title = fmt.Sprintf("%d flagged for %s", sent, p.ask.Pane)
+	} else if sent > 0 {
+		title += fmt.Sprintf(" · %d flagged", sent)
+	}
+	return title
+}
+
+// notes says why to look at this message, or else why one can still wait after the okay.
 func (p *Page) notes(w int) []string {
+	cur, _ := p.current()
+	if why := p.ask.Held[cur.rec.ID]; why != "" {
+		return []string{render.Truncate("Held: "+why, w)}
+	}
+	if why := p.ask.Flagged[cur.rec.ID]; why != "" {
+		return []string{render.Truncate("Flagged: "+why, w)}
+	}
 	switch {
 	case p.ask.Unsent != "":
 		return []string{
@@ -245,21 +287,33 @@ func (p *Page) drawRows(c page.Canvas, r render.Rect, now time.Time) {
 		if p.rows[i].send {
 			box, boxFG = "[x]", pal.Emerald
 		}
+		if gone(rec) {
+			box, boxFG = " ! ", pal.Amber
+		}
 		c.Screen.DrawText(r.X+2, y, 3, box, boxFG, bg, vt.AttrBold)
 		textX := r.X + 6 + fromW + 2
 		ageX := r.X + r.W - ageW
 		c.Screen.DrawTruncated(r.X+6, y, fromW, domain.FirstLine(rec.StringProp("from")), pal.Cyan, bg, 0)
-		c.Screen.DrawTruncated(textX, y, max(0, ageX-1-textX), domain.FirstLine(rec.StringProp("text")), pal.Text, bg, 0)
+		c.Screen.DrawTruncated(textX, y, max(0, ageX-1-textX), domain.FirstLine(p.text(rec)), pal.Text, bg, 0)
 		c.Screen.DrawTruncated(ageX, y, ageW, fmt.Sprintf("%*s", ageW, domain.ShortAge(now.Sub(rec.CreatedAt))), pal.Muted, bg, 0)
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: y, W: r.W, H: 1}, Scope: "modal", Kind: "message", ID: rec.ID, Index: i})
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X + 2, Y: y, W: 3, H: 1}, Scope: "modal", Kind: "message", ID: rec.ID, Index: i, Sub: 1})
 	}
 }
 
+// text hides secrets. What is sent is the original.
+func (p *Page) text(rec domain.Record) string {
+	text := rec.StringProp("text")
+	if p.ask.Held[rec.ID] != "" || p.ask.Flagged[rec.ID] != "" {
+		return domain.HideSecrets(text)
+	}
+	return text
+}
+
 // drawText shows the whole text of a message, or its start.
 func (p *Page) drawText(c page.Canvas, r render.Rect, rec domain.Record) {
 	pal := c.Palette
-	lines := render.Wrap(strings.ReplaceAll(domain.ShowControls(rec.StringProp("text")), "\t", "    "), r.W-2)
+	lines := render.Wrap(strings.ReplaceAll(domain.ShowControls(p.text(rec)), "\t", "    "), r.W-2)
 	if rec.StringProp("state") == domain.MessageApproved {
 		lines = append([]string{"(It has your okay and goes by itself.)", ""}, lines...)
 	}

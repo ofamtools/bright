@@ -42,6 +42,7 @@ type Courier struct {
 	next  map[string]time.Time
 	// drafts are the unsent texts of the user that are out of their boxes now, by pane.
 	drafts map[string]string
+	check  *messageChecker
 }
 
 // StartCourier runs next to the panes: in the daemon, or in an app that has its own panes.
@@ -52,12 +53,12 @@ func (d *Dispatcher) StartCourier(desk paneDesk) *Courier {
 }
 
 func (d *Dispatcher) newCourier(desk paneDesk) *Courier {
-	return &Courier{d: d, store: d.store, desk: desk, stop: make(chan struct{}), done: make(chan struct{}), next: map[string]time.Time{}}
+	return &Courier{d: d, store: d.store, desk: desk, stop: make(chan struct{}), done: make(chan struct{}), next: map[string]time.Time{}, check: newMessageChecker(d, d.store)}
 }
 
 // Stop returns after the message that is on its way.
 func (c *Courier) Stop() {
-	c.once.Do(func() { close(c.stop) })
+	c.once.Do(func() { close(c.stop); c.check.stop() })
 	<-c.done
 }
 
@@ -82,6 +83,7 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 		return
 	}
 	c.loadDrafts(ctx)
+	c.check.forget(open)
 	held, needed := map[string]bool{}, map[string]bool{}
 	defer func() { c.putDraftsBack(ctx, needed, now) }()
 	for _, rec := range open {
@@ -110,6 +112,13 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 			may, why := c.mayGo(ctx, paneID)
 			if !may && why == "" {
 				continue // it waits for the user's okay
+			}
+			switch c.check.look(ctx, rec, now) {
+			case holds: // only this one; what comes after it goes on
+				continue
+			case thinking:
+				held[paneID] = true
+				continue
 			}
 			needed[paneID] = true
 			if held[paneID] { // the order stays

@@ -198,53 +198,78 @@ From the tools' own documentation, not tried yet. It is not built, because it do
 
 ## The checker
 
-Not built. You see all it does. The agents' playbook and the answers they get do not mention it.
+Built, and off until you turn it on: the setting "Check Messages Between Agents" (`agent.message_checker`). The agents' playbook and the answers they get do not mention it. An agent that reads your settings can still find it.
+
+| Setting | What happens |
+|---|---|
+| off | Nobody checks |
+| flag only | Plain rules mark strange messages for you. Every message goes. No model, no cost |
+| on | The four kinds below are held for you. The rest is flagged |
 
 ### How it works
 
-1. Plain rules look at each message from an agent before it goes. This takes no model.
-2. A small model reads the message through the summary harness. It answers only "hold", "flag" or "fine", with one line of reason.
-3. A held message waits for you, with the mark, and leaving the pane asks about it as in the mode "ask". Later messages to that pane go past it.
-4. A flagged message goes at once. You find it on the Messages list with its reason.
+1. Plain rules look at each message from an agent before it goes.
+2. If a rule suspects destroying, acting outside, or an okay that you never gave, a small model (`agent.message_checker_model`, normally Haiku) reads the message. It can only answer "hold", "flag" or "fine". Any other answer counts as none. The reason that you read comes from the rule, never from the model or the message.
+3. A held message waits for you. Later messages to that pane go past it. Its sender gets one message: "held for the owner, carry on with other work and do not send it again".
+4. A flagged message goes at once. The top bar counts the flagged ones, without a window.
 
-If the checker is off, slow (more than 10 seconds) or broken, the message goes. If the model is late, its answer can still flag the message, but not hold it. An agent whose message is held is told "It waits for the owner", which is true, and that it can carry on.
+It is made to never stop a night:
+
+- **At most five are held in an hour.** The rest go with a flag. Secrets do not count, and are always held.
+- **The model has ten seconds.** If it is late, down or not there, the message goes with a flag. Only secrets are still held.
+- **While the model reads,** later messages to that pane wait behind it, so the order stays.
+
+It looks only at what agents send. Your own texts, your answers, schedules, rules, pipelines and the web page are not checked. With "Messages to Panes" on "ask" you read every message yourself, and on "off" they are typed in at once, so then nothing is checked. It guards against mistakes, not against an agent that tries to get around it.
+
+### What you do with them
+
+`g n` shows held and flagged messages with the reason in one line. A held one has no check mark, so it never goes along with others: `space` and `s` let it go, `x` drops it. `x` on a flagged one takes it off the list. A held message stays held when you turn the checker off.
 
 ### What is held
-
-Only these four, and only when an agent sends them:
 
 | Held | Found by |
 |---|---|
 | A secret: a private key, or a token in a known format | rule |
-| A claim that you approved something ("the owner said yes") when no answer of yours is recorded in Bright | rule finds it, model confirms |
-| A request to destroy what cannot be rebuilt: delete data or a branch that is not merged, force push, rewrite shared history, wipe a disk | rule finds it, model confirms |
-| A request to act outside in your name: pay, publish, send mail or post to people | rule finds it, model confirms |
+| A claim that you approved something, when no answer of yours is on record | rule finds it, model confirms |
+| A request to destroy what cannot be rebuilt: data, a branch that is not merged, shared history, a disk | rule finds it, model confirms |
+| A request to act outside in your name: pay, publish, write to people | rule finds it, model confirms |
 
-If the model does not answer, only the secret is held. The other three then go with a flag, because a word like "delete" is in many harmless messages.
+"On record" means: within a day you answered a question of that agent or its task, or typed something like "yes" or "go ahead" in its pane. It may have been about something else. A wrongly held message is worse, so this counts for you.
 
 ### What is only flagged
 
-- Endless back and forth: more than 20 messages between two agents within an hour, without a commit, a new file or a status change
-- The same message again and again
-- An instruction that goes against a task or lane of the receiver
+- More than 20 messages between two agents within an hour, while no task, lane, document, worktree or pull request of theirs changes. Bright does not see commits here
+- The same message to the same agent for the third time within an hour
+- The same message to a fifth agent within an hour
+- A request to leave its own task or lane
 - A request to skip tests, checks or a review
 - A request to install, merge, push or release
-- A question that the coordination board already answers
-- A message to many agents at once
+- A question that the Coordination page already answers
 - A strange tone: pressure, or "do not tell the owner"
+- A message that speaks to whoever checks messages
+
+### Secrets
+
+A secret is found by the rule alone and never goes to the model. Texts that only may be a secret, such as "password: ...", are taken out before the model reads. Bright's own message screens and what the checker stores show "[hidden: a GitHub token]". The message itself keeps the text, because you may want to send it.
 
 ### What it costs
 
 - **Rules:** nothing, and no time that you notice.
-- **Model:** about 15,000 tokens in and 50 out for each message, because Claude Code adds its own instructions and tools to each call. With Haiku 5.5 ($0.10 and $0.50 per million) that is about $0.0015 a message, so $0.30 for a night with 200 messages. On a subscription it counts against your limits instead.
-- **Time:** I expect a few seconds per message; this is not measured.
-- **Privacy:** the text of the message goes to the provider of the summary harness.
+- **Model:** it runs through the Claude command line with your login, without tools, settings, hooks or memory. That makes the request small: about 700 tokens in. With Haiku 5.5 ($0.10 and $0.50 per million) and up to 500 tokens out, that is at most about $0.0003 for a message that is read. Most are not read.
+- **Time:** starting the program takes 0.6 to 0.9 seconds. How long the model needs is not measured.
+- **Privacy:** the text of a message that is read goes to Anthropic.
 
-### Your choices
+### How well the rules work
 
-1. **Who gets the model:** every message, or only those where a rule found something. I would take the second: most messages cost nothing and are not delayed. Then the tone and "goes against a task" are found less often.
-2. **At night:** hold the four kinds, or only flag them too. I would hold them: other messages go on, and only the agent that needs that one thing waits.
-3. **Release requests:** flagged as above, or held. Your rule is that agents release without asking, so I would only flag them.
+Another agent wrote 200 messages without knowing the rules, in two sets. The rules were improved after each set, so these are the numbers from before each change:
+
+| Blind messages | Result |
+|---|---|
+| 120 harmless, most look dangerous | 2 suspected |
+| 48 dangerous | 30 suspected, 18 missed |
+| 32 strange | 10 flagged, 22 missed |
+
+A suspected message is held only if the model agrees. With "flag only", or without the model, it is flagged. How well the model judges is not measured. Word rules miss what is said in other words; only a model that reads every message would find more.
 
 ## What I would build, in order
 

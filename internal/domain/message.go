@@ -22,12 +22,24 @@ const (
 	QueueOff  = "off"
 )
 
+// Values of the setting agent.message_checker.
+const (
+	CheckerOff  = "off"
+	CheckerFlag = "flag only" // plain rules, and nothing is held
+	CheckerOn   = "on"
+)
+
+// HeldNote is what the sender of a held message gets to read.
+const HeldNote = "Held for the owner. Carry on with other work"
+
 // SavedDraft is the pane property with the unsent text that Bright took out of the input box.
 const SavedDraft = "savedDraft"
 
 const (
 	MessageQueueSetting   = "pane.message_queue"
 	LetMessagesSetting    = "pane.let_messages_through"
+	CheckerSetting        = "agent.message_checker"
+	CheckerModelSetting   = "agent.message_checker_model"
 	SetDraftAsideSetting  = "pane.set_draft_aside"
 	PaneQueueThemeSetting = "ui.pane_queue_theme"
 )
