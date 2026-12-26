@@ -279,7 +279,7 @@ func (m *hubMemo) laneStripPreloaded(t domain.Record, s page.Snapshot) (view.Bou
 		return b, !b.Empty()
 	}
 	src := laneViewSource{snap: s, idx: m.laneIdx}
-	b := m.viewCache.ForWithFallback(m.gen, src, t, "lanes", "", "task.lanes", domain.Facts{Page: "tasks"})
+	b := m.viewCache.ForWithFallback(m.gen, src, t, "lanes", "", laneStripView, domain.Facts{Page: "tasks"})
 	m.strips[t.ID] = b
 	return b, !b.Empty()
 }

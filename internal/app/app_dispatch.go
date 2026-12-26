@@ -17,7 +17,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	switch actionID {
 	case "ui.message.review":
 		return a.reviewMessages(domain.FormatValue(args["paneId"]))
-	case "ui.view.change_slot", "ui.view.try_on", "view.edit":
+	case "ui.view.change_slot", "ui.view.try_on", "view.edit", "view.open":
 		return a.viewAction(actionID, args)
 	case "dot.next", "dot.prev":
 		if a.dotStyle() == domain.DotStyleOff {

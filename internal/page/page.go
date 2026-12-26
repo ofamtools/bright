@@ -224,6 +224,8 @@ type Facts struct {
 	NewKind string
 	// Insets means that the page draws Canvas.Inset below the row of its focused record.
 	Insets bool
+	// View is the ID of the view that draws what has the focus, or the whole page, if one does.
+	View string
 	// Extra holds the page's own guard names for Key.When.
 	Extra map[string]string
 }

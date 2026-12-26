@@ -141,14 +141,20 @@ func (c *Cache) For(epoch int64, src Source, rec domain.Record, shape, use strin
 	return c.ForWithFallback(epoch, src, rec, shape, use, "", facts)
 }
 
+// Choose is the ID of the view that ForWithFallback draws the records of a noun with.
+func (c *Cache) Choose(epoch int64, src Source, kind, shape, use, fallbackView string) string {
+	c.sync(epoch, src)
+	id := c.choose(kind, shape, use)
+	if fallbackView != "" && use == "" && id == Generic && shape != "show" {
+		return fallbackView
+	}
+	return id
+}
+
 // ForWithFallback is like For, but allows a caller to supply a shape-specific built-in
 // fallback view ID (e.g. "task.lanes") when no `record.<shape>` view exists.
 func (c *Cache) ForWithFallback(epoch int64, src Source, rec domain.Record, shape, use, fallbackView string, facts domain.Facts) Bound {
-	c.sync(epoch, src)
-	id := c.choose(rec.Kind, shape, use)
-	if fallbackView != "" && use == "" && id == Generic && shape != "show" {
-		id = fallbackView
-	}
+	id := c.Choose(epoch, src, rec.Kind, shape, use, fallbackView)
 	if bound, err := c.bind(src, id, rec, shape, facts, false); err == nil {
 		return bound
 	} else {

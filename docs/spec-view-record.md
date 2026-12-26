@@ -33,6 +33,7 @@ A node is a slot. You change one without writing the layout again:
 
 ```bash
 bright view list                                   # every view, where it is used, changed or not
+bright view open --kind turn --shape card          # the view of a noun; g E opens the one in front of you
 bright view slots repo.show                        # its slots, and what they show
 bright view slots repo.show --slot title           # one slot, and all it could show
 bright view set repo.show title=path               # a property
@@ -48,7 +49,7 @@ bright view export repo.show > v.json; bright view apply --file v.json
 ```
 
 MCP has the same actions (`view.set` and so on). On screen, enter on a slot of a view's record
-page opens the same choices, and TRY IT ON shows a real record with the view.
+page opens the same choices, `/` leaves only the rows that match, and TRY IT ON shows a real record with the view.
 
 **Address.** The name of the slot, when only one has it. Else with the name of a slot around it:
 `worktrees.branch`. Without a name it is its place: `worktrees.1`, or `2.3` for the third part of

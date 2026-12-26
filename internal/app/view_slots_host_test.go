@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/page/tasks"
 )
 
 // The page of a view lists its slots. Enter on one offers what it could show, a wrong text
@@ -63,4 +64,42 @@ func TestAViewsPageChangesItsSlots(t *testing.T) {
 
 	set("ui.view.try_on", map[string]any{"view": "record.show", "kind": "task", "id": "task-1"})
 	wants(t, frame(a), []string{"Ship the view record", "PROPERTIES"}, "SUBTASKS (")
+}
+
+// g E opens the view that draws what is in front: the record page or a card of a turn, and
+// says so when there is none. / finds a slot there, and esc keeps the cursor on it.
+func TestTheViewOfWhatIsInFront(t *testing.T) {
+	a, st := viewRig(t)
+	at := func(step, want string) {
+		t.Helper()
+		if ref := a.showRef(); !a.ui.onPage(pageShow) || ref.String() != want {
+			t.Fatalf("%s: page %s shows %s, want %s\n%s", step, a.ui.page, ref, want, frame(a))
+		}
+	}
+	press(a, "g", "E")
+	at("a task's page", "view:task.show")
+	press(a, "/")
+	for _, r := range "projectId.title" {
+		press(a, string(r))
+	}
+	press(a, "enter")
+	wants(t, frame(a), []string{"/ projectId.title  2 of ", "projectId.title"}, "SUBTASKS (")
+	press(a, "esc")
+	wants(t, frame(a), []string{"SUBTASKS ("}, "esc shows all")
+	press(a, "enter")
+	wants(t, frame(a), []string{"task.show · project"})
+	press(a, "esc", "esc")
+
+	mustCreate(t, st, "turn", "turn-1", map[string]any{"prompt": "Why?", "response": "Because.", "status": "done", "taskId": "task-1"})
+	a.refreshCacheIfNeeded()
+	a.ui.page = pageTasks
+	a.tell(pageTasks, tasks.Open("task-1"))
+	press(a, "g", "E")
+	wants(t, frame(a), []string{"no view draws this"})
+	a.tell(pageTasks, tasks.FocusHub(4))
+	if rec, _ := a.focusedRecord(); rec.Kind != "turn" {
+		t.Fatalf("focused %s, want the turn\n%s", rec.Ref(), frame(a))
+	}
+	press(a, "g", "E")
+	at("a turn's card", "view:turn.card")
 }

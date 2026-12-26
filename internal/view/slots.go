@@ -75,7 +75,7 @@ func ReadSlot(n map[string]any) Slot {
 	case use != "":
 		s.Show, s.Now = "use", "view "+use
 	case hasText:
-		s.Now = `"` + text + `"`
+		s.Now = `"` + strings.ReplaceAll(text, "\n", "⏎") + `"` // a list has one line for each slot
 	case n["value"] != nil:
 		s.Now = strings.Join(paths(n["value"]), " | ")
 	case len(parts) == 1:
