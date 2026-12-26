@@ -613,7 +613,7 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 					summary = fmt.Sprintf("%s (%s) is idle — press a to advance or v to inspect", harness, paneID)
 				}
 				if asks {
-					summary = fmt.Sprintf("%s (%s) asks you something in its pane: v opens it", harness, paneID)
+					summary = harness + " is waiting for your answer in its pane"
 				} else if len(w.step.Answers) > 0 {
 					summary = waitSummary(w, stepSt)
 				}

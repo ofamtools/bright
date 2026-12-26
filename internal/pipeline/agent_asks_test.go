@@ -29,7 +29,7 @@ func TestAProgramThatAsksHasNotStopped(t *testing.T) {
 	done := make(chan struct{})
 	go func() { defer close(done); _, _ = e.Run(t.Context(), "laundry") }()
 	a.until("the run says that it asks", func() bool {
-		return a.says() == "needs_input: codex (pane-1) asks you something in its pane: v opens it"
+		return a.says() == "needs_input: codex is waiting for your answer in its pane"
 	})
 	a.let(func() { a.answered = true })
 	a.until("the step goes on", func() bool { return strings.HasPrefix(a.says(), "running: codex works in pane-1") })
