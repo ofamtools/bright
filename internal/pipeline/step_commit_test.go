@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -60,7 +62,7 @@ func step(t *testing.T, r *runFiles, cwd string, work func()) {
 
 func mustCommit(t *testing.T, r *runFiles, cwd string) string {
 	t.Helper()
-	committed, notes, err := r.commit(t.Context(), cwd, "checkpoint")
+	committed, notes, err := r.commit(t.Context(), cwd, cwd, "checkpoint")
 	if err != nil || !committed {
 		t.Fatalf("committed %v, %v, %v", committed, notes, err)
 	}
@@ -107,7 +109,12 @@ func TestInASharedFolderOnlyWorkOfStepsIsCommitted(t *testing.T) {
 	if got := inCommit(t, repo); got != "A\tafter the answer\nA\tmade*\nM\tmine\nD\told" {
 		t.Errorf("the commit holds\n%s", got)
 	}
-	for _, want := range []string{"Not in the commit of this step: both.", "changed it: between steps, theirs, while waiting.", "Others can work in this folder too"} {
+	for _, want := range []string{
+		"whoever changed it. That is 4 files: after the answer, made*, mine, old.",
+		"2 files that changed while the run waited, or right after: between steps, while waiting.",
+		"1 file that had changes when the run first looked here, and changed again since: both.",
+		"1 file that had changes when the run first looked here: theirs.",
+	} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("the notes do not say %q:\n%s", want, notes)
 		}
@@ -124,6 +131,127 @@ func TestInASharedFolderOnlyWorkOfStepsIsCommitted(t *testing.T) {
 	}
 }
 
+func TestAFileOfTheStepStaysInWhenItChangesWhileTheRunWaits(t *testing.T) {
+	repo := newRepo(t)
+	st, run := newRun(t)
+	r := filesOf(t, st, run)
+	hook(t, repo, "test -e .git/formatted && exit 0; touch .git/formatted; echo formatted >> mine; exit 1")
+	step(t, r, repo, func() {
+		write(t, repo, "mine", "two\n")
+		r.waits(t.Context(), true)
+		write(t, repo, "mine", "two\nand more\n") // right after the answer, before Bright looks
+		write(t, repo, "right after", "x\n")
+		r.waits(t.Context(), false)
+	})
+	// The hook changes the file and then fails.
+	if committed, _, err := r.commit(t.Context(), repo, repo, "checkpoint"); committed || err == nil {
+		t.Fatalf("committed %v, %v", committed, err)
+	}
+	step(t, r, repo, func() {})
+	notes := mustCommit(t, r, repo)
+	if got := gitIn(t, repo, "show", "HEAD:mine"); got != "two\nand more\nformatted" {
+		t.Errorf("committed is %q", got)
+	}
+	for _, want := range []string{"Of these, 1 file changed also while the run waited, or right after: mine.", "1 file that changed while the run waited, or right after: right after."} {
+		if !strings.Contains(notes, want) {
+			t.Errorf("the notes do not say %q:\n%s", want, notes)
+		}
+	}
+}
+
+func TestOnAnotherBranchNothingIsCommitted(t *testing.T) {
+	repo := newRepo(t)
+	st, run := newRun(t)
+	r := filesOf(t, st, run)
+	step(t, r, repo, func() {
+		write(t, repo, "mine", "two\n")
+		gitIn(t, repo, "checkout", "-q", "-b", "elsewhere")
+	})
+	committed, notes, err := r.commit(t.Context(), repo, repo, "checkpoint")
+	if text := strings.Join(notes, " "); committed || err != nil || !strings.Contains(text, "was on main when the run came, and is on elsewhere now. Not committed: mine.") {
+		t.Errorf("committed %v, %q, %v", committed, notes, err)
+	}
+	gitIn(t, repo, "checkout", "-q", "main")
+	step(t, r, repo, func() {})
+	mustCommit(t, r, repo)
+}
+
+func TestAFileThatGoesAwayBeforeTheCommitIsLeftOut(t *testing.T) {
+	repo := newRepo(t)
+	st, run := newRun(t)
+	lost := false
+	r, err := newRunFiles(st, run, committing, func(ctx context.Context, cwd string, args ...string) (string, error) {
+		if args[0] == "add" && !lost {
+			lost = true
+			if err := os.Remove(filepath.Join(repo, "temporary")); err != nil {
+				t.Error(err)
+			}
+		}
+		return defaultGitRunner(ctx, cwd, args...)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(r.saved)) })
+	step(t, r, repo, func() { write(t, repo, "made", "x\n"); write(t, repo, "temporary", "x\n") })
+	if notes := mustCommit(t, r, repo); !lost || strings.Contains(notes, "temporary") {
+		t.Errorf("lost %v, and the notes say\n%s", lost, notes)
+	}
+	if got := inCommit(t, repo); got != "A\tmade" {
+		t.Errorf("the commit holds\n%s", got)
+	}
+}
+
+// TestCommitChild is a program of its own, for the test that kills it.
+func TestCommitChild(t *testing.T) {
+	repo := os.Getenv("COMMIT_CHILD")
+	if repo == "" {
+		t.Skip("only for TestBrightStopsDuringAHook")
+	}
+	st, run := newRun(t)
+	r := filesOf(t, st, run)
+	step(t, r, repo, func() {
+		write(t, repo, "mine", "two\n")
+		gitIn(t, repo, "add", "mine")
+	})
+	_, _, err := r.commit(t.Context(), repo, repo, "checkpoint")
+	t.Fatalf("it was to be killed: %v", err)
+}
+
+func TestBrightStopsDuringAHook(t *testing.T) {
+	repo := newRepo(t)
+	write(t, repo, "theirs", "staged by the owner\n")
+	gitIn(t, repo, "add", "theirs")
+	hook(t, repo, "touch .git/slow; sleep 1; echo formatted >> mine; git add mine")
+	child := exec.Command(os.Args[0], "-test.run=^TestCommitChild$")
+	child.Env = append(os.Environ(), "COMMIT_CHILD="+repo)
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for range 500 {
+		if _, err := os.Stat(filepath.Join(repo, ".git", "slow")); err == nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_ = child.Process.Kill()
+	_ = child.Wait()
+
+	// Another run comes while git still goes on by itself.
+	st, run := newRun(t)
+	r := filesOf(t, st, run)
+	step(t, r, repo, func() {})
+	if got := gitIn(t, repo, "log", "--format=%s"); got != "checkpoint\nfirst" {
+		t.Fatalf("the commits are\n%s", got)
+	}
+	if got := gitIn(t, repo, "status", "--porcelain"); got != "M  theirs" {
+		t.Errorf("after that: %q", got)
+	}
+	if left, _ := filepath.Glob(filepath.Join(repo, ".git", "bright-commit.json*")); len(left) > 0 {
+		t.Errorf("left are %v", left)
+	}
+}
+
 func TestAWorktreeForTheRunIsCommittedWhole(t *testing.T) {
 	repo := newRepo(t)
 	st, run := newRun(t)
@@ -137,7 +265,7 @@ func TestAWorktreeForTheRunIsCommittedWhole(t *testing.T) {
 	r := filesOf(t, st, run)
 	step(t, r, wt, func() {})
 	// That the run did something there is not enough.
-	if committed, _, err := r.commit(t.Context(), wt, "checkpoint"); committed || err != nil {
+	if committed, _, err := r.commit(t.Context(), wt, wt, "checkpoint"); committed || err != nil {
 		t.Fatalf("committed %v, %v", committed, err)
 	}
 	if _, err := st.Patch(t.Context(), rec.Ref(), map[string]any{"madeForRun": run.ID}); err != nil {
@@ -158,7 +286,7 @@ func TestCommitObeysTheHookOfTheRepo(t *testing.T) {
 	r := filesOf(t, st, run)
 	step(t, r, repo, func() { write(t, repo, "made", "new\n") })
 	hook(t, repo, "echo no tests >&2; exit 1")
-	if committed, _, err := r.commit(t.Context(), repo, "checkpoint"); committed || err == nil || !strings.Contains(err.Error(), "no tests") {
+	if committed, _, err := r.commit(t.Context(), repo, repo, "checkpoint"); committed || err == nil || !strings.Contains(err.Error(), "no tests") {
 		t.Errorf("committed %v, %v", committed, err)
 	}
 	if got := gitIn(t, repo, "status", "--porcelain"); got != "?? made" {
@@ -178,7 +306,7 @@ func TestTwoRunsCommitAtOnce(t *testing.T) {
 		var all sync.WaitGroup
 		for _, r := range runs {
 			all.Go(func() {
-				if _, _, err := r.commit(t.Context(), repo, "checkpoint"); err != nil {
+				if _, _, err := r.commit(t.Context(), repo, repo, "checkpoint"); err != nil {
 					t.Error(err)
 				}
 			})
@@ -205,7 +333,7 @@ func TestAHookThatFormatsLeavesNothingStaged(t *testing.T) {
 	}
 	// Now the hook makes of the change what is committed already.
 	step(t, r, repo, func() { write(t, repo, "mine", "raw again\n") })
-	if committed, _, err := r.commit(t.Context(), repo, "checkpoint"); committed || err != nil {
+	if committed, _, err := r.commit(t.Context(), repo, repo, "checkpoint"); committed || err != nil {
 		t.Errorf("with nothing to commit: %v, %v", committed, err)
 	}
 }
@@ -219,11 +347,14 @@ func TestAChangeThatWasTakenBackIsNoError(t *testing.T) {
 		gitIn(t, repo, "add", "mine")
 		write(t, repo, "mine", "one\n") // as it is committed
 	})
-	if committed, _, err := r.commit(t.Context(), repo, "checkpoint"); committed || err != nil {
+	if committed, _, err := r.commit(t.Context(), repo, repo, "checkpoint"); committed || err != nil {
 		t.Errorf("committed %v, %v", committed, err)
 	}
 	if got := gitIn(t, repo, "rev-list", "--count", "HEAD"); got != "1" {
 		t.Errorf("there are %s commits", got)
+	}
+	if got := gitIn(t, repo, "status", "--porcelain"); got != "" {
+		t.Errorf("staged is still %q", got)
 	}
 }
 
@@ -259,7 +390,7 @@ func TestAHookThatHangsLeavesNoLock(t *testing.T) {
 		cancel()
 	}()
 	start := time.Now()
-	if committed, _, err := r.commit(ctx, repo, "checkpoint"); committed || err == nil {
+	if committed, _, err := r.commit(ctx, repo, repo, "checkpoint"); committed || err == nil {
 		t.Errorf("committed %v, %v", committed, err)
 	}
 	if took := time.Since(start); took > 15*time.Second {
@@ -313,7 +444,7 @@ func TestAnOpenMergeSaysWhatToDo(t *testing.T) {
 	st, run := newRun(t)
 	r := filesOf(t, st, run)
 	step(t, r, repo, func() { write(t, repo, "mine", "two\n") })
-	if _, _, err := r.commit(t.Context(), repo, "checkpoint"); err == nil || !strings.Contains(err.Error(), "git merge --abort") {
+	if _, _, err := r.commit(t.Context(), repo, repo, "checkpoint"); err == nil || !strings.Contains(err.Error(), "git merge --abort") {
 		t.Errorf("got %v", err)
 	}
 }
@@ -337,8 +468,52 @@ func TestRunCommitsTheWorkOfEarlierSteps(t *testing.T) {
 	if got := inCommit(t, repo); got != "A\tfirst\nA\tsecond\nA\tthird" {
 		t.Errorf("the commit holds\n%s", got)
 	}
-	if out := ParseStepLogs(run)[1].Output; !strings.Contains(out, "Not in the commit of this step: both") {
+	if out := ParseStepLogs(run)[1].Output; !strings.Contains(out, "changed again since: both.") {
 		t.Errorf("the output says %q", out)
+	}
+}
+
+func TestTheCommitFollowsTheRunToItsWorktree(t *testing.T) {
+	repo := newRepo(t)
+	wt := repo + "-made"
+	st, _ := newRun(t)
+	steps := []map[string]any{{"id": "s1", "name": "Work", "kind": "record", "action": "test.work", "commitAfterStep": true}}
+	if _, err := st.Create(t.Context(), "pipeline", "pipe-1", map[string]any{"title": "p", "cwd": repo, "useWorktree": false, "steps": steps}); err != nil {
+		t.Fatal(err)
+	}
+	for _, own := range []bool{true, false} {
+		e := NewEngine(st, nil, func(ctx context.Context, _ string, _ map[string]any) (any, error) {
+			runs, err := st.List(ctx, domain.Query{Kind: "run"})
+			if err != nil {
+				return nil, err
+			}
+			i := slices.IndexFunc(runs, func(r domain.Record) bool { return r.StringProp("status") == "running" })
+			if own {
+				gitIn(t, repo, "worktree", "add", "-q", "-b", "made", wt)
+				if _, err := st.Create(ctx, "worktree", "wt-1", map[string]any{"path": wt, "madeForRun": runs[i].ID, "status": "active"}); err != nil {
+					return nil, err
+				}
+			}
+			write(t, wt, "old", fmt.Sprintf("own %v\n", own))
+			write(t, repo, "stays", "x\n")
+			_, err = st.Patch(ctx, runs[i].Ref(), map[string]any{"worktreeId": "wt-1", "worktreePath": wt})
+			return "done", err
+		})
+		run, err := e.Run(t.Context(), "pipe-1")
+		if err != nil || run.StringProp("status") != "passed" {
+			t.Fatalf("%v, %v", run.Props, err)
+		}
+		out := ParseStepLogs(run)[0].Output
+		if !strings.Contains(out, "so the commit is made there") || !strings.Contains(out, "not committed: stays.") {
+			t.Errorf("the output says %q", out)
+		}
+		// The second run comes to a worktree that another one has.
+		if got := gitIn(t, wt, "show", "HEAD:old"); got != "own true" {
+			t.Errorf("own %v: committed is %q", own, got)
+		}
+		if !own && !strings.Contains(out, "had changes when the run first looked here: old.") {
+			t.Errorf("it does not say what is left: %q", out)
+		}
 	}
 }
 

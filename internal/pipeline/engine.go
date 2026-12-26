@@ -358,7 +358,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 					if err != nil {
 						return data, out, err
 					}
-					out, err = guard.postStep(stepCtx, stepCwd, manifest.RunID, expanded, stepLocked, stepSHA, &logs[i], out)
+					// The step can have made a worktree for the run, and the work is there then.
+					nowCwd := domain.ResolveCwd(refreshManifest(ctx, e.store, manifest, cwd).Cwd)
+					out, err = guard.postStep(stepCtx, stepCwd, nowCwd, manifest.RunID, expanded, stepLocked, stepSHA, &logs[i], out)
 					if err != nil {
 						return nil, "", err
 					}

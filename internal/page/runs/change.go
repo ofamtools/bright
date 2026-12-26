@@ -425,7 +425,7 @@ func stepFacts(steps []domain.Record, at int, others []string) [][2]string {
 		add("After that", "the run needs you")
 	}
 	if (kind == kindAgent || kind == kindCommand) && step.BoolProp("commitAfterStep") {
-		add("Commits", "all that changed while a step was at work. In a folder that others use too, that can be work of theirs. With its own copy of the code it can't")
+		add("Commits", "in its own copy of the code, everything. In a folder that others use too, all that changed while a step was at work, whoever changed it")
 	}
 	if len(others) > 0 {
 		add("Also in", strings.Join(others, ", ")+". A change counts there too")

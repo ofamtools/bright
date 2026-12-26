@@ -37,6 +37,13 @@ func withIndex(ctx context.Context, file string) context.Context {
 	return context.WithValue(ctx, indexKey{}, file)
 }
 
+type startedKey struct{}
+
+// whenStarted tells which process git is, as soon as it runs.
+func whenStarted(ctx context.Context, tell func(pid int)) context.Context {
+	return context.WithValue(ctx, startedKey{}, tell)
+}
+
 // gitGrace is how long git and its hooks have to clean up when they are to stop.
 const gitGrace = 5 * time.Second
 
@@ -53,16 +60,22 @@ func defaultGitRunner(ctx context.Context, cwd string, args ...string) (string, 
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
 	cmd.WaitDelay = gitGrace
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Start()
+	if err == nil {
+		if tell, ok := ctx.Value(startedKey{}).(func(int)); ok {
+			tell(cmd.Process.Pid)
+		}
+		err = cmd.Wait()
+	}
 	if ctx.Err() != nil && cmd.Process != nil {
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // a hook that does not listen
 	}
 	if err != nil {
-		return strings.TrimSpace(string(out) + "\n" + stderr.String()), err
+		return strings.TrimSpace(stdout.String() + "\n" + stderr.String()), err
 	}
-	return string(out), nil
+	return stdout.String(), nil
 }
 
 func normalizeLockedFiles(lockedFiles []string) []string {
@@ -349,7 +362,7 @@ func (cg contractGuard) waits(ctx context.Context, waiting bool) { cg.files.wait
 // stepDone comes after every step, also after one that failed.
 func (cg contractGuard) stepDone(ctx context.Context) error { return cg.files.end(ctx) }
 
-func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, step StepSpec, stepLocked []string, stepSHA string, log *StepResult, out string) (string, error) {
+func (cg contractGuard) postStep(ctx context.Context, stepCwd, nowCwd, runID string, step StepSpec, stepLocked []string, stepSHA string, log *StepResult, out string) (string, error) {
 	if len(cg.pipeLockedFiles) > 0 && cg.pipeContractSHA != "" {
 		if err := VerifyContractSHA(stepCwd, cg.pipeContractSHA, cg.pipeLockedFiles); err != nil {
 			return "", err
@@ -362,7 +375,7 @@ func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, ste
 	}
 	if step.CommitAfterStep {
 		msg := CheckpointCommitMessage(runID, step.ID, step.Name)
-		committed, notes, err := cg.files.commit(ctx, stepCwd, msg)
+		committed, notes, err := cg.files.commit(ctx, stepCwd, nowCwd, msg)
 		if err != nil {
 			return "", err
 		}
