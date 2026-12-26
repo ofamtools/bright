@@ -210,6 +210,7 @@ func TestQuestionsPageGroupedBatchFlowZeroModals(t *testing.T) {
 
 func TestSignalsExtractorAutoGroupsMultipleQuestions(t *testing.T) {
 	h := newUI(t)
+	_, _ = h.a.store.Patch(context.Background(), domain.Ref{Kind: "setting", ID: domain.ScreenQuestionsSetting}, map[string]any{"value": true})
 	ext := signals.NewExtractor(h.a.store)
 	n := ext.Scan(context.Background(), "pane-1", "task-01",
 		"Should I run migrations now?\nWould you like me to keep legacy endpoints enabled?\n")

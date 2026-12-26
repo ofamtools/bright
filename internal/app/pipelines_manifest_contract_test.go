@@ -52,6 +52,7 @@ func newPipeUI(t *testing.T) *pipeUI {
 	if err := store.SeedDefaults(ctx, st); err != nil {
 		t.Fatal(err)
 	}
+	_, _ = st.Patch(ctx, domain.Ref{Kind: "setting", ID: domain.PipelinesPageSetting}, map[string]any{"value": false})
 	cat := catalog.NewDefault()
 	m := mux.New(nil)
 	t.Cleanup(m.StopAll)
