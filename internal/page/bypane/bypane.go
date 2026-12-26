@@ -78,6 +78,7 @@ func Spec() page.Spec {
 		key("t", "", page.Command{Name: "task"}),
 		key("L", "", page.Command{Name: "lane"}),
 		key("f", "", page.Command{Name: "mine"}),
+		key(domain.RepliesKey, "side==content && stop==talk", page.Command{Name: "replies"}),
 	}
 	keys = append(keys, key("space", "side==content && opens==yes", page.Command{Name: "open"}))
 	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
@@ -322,6 +323,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.move(in.N)
 	case "scroll":
 		p.scroll(in.N * max(scrollStep, p.layout().talkRows/2))
+	case "replies":
+		if ex, ok := p.reading(); ok {
+			return []page.Effect{page.Run{Action: "turn.toggle_replies", Args: map[string]any{"id": ex.Turn().ID}}}
+		}
 	case "mine":
 		p.mine = !p.mine
 		p.read.ScrollBy(-p.read.Scroll())

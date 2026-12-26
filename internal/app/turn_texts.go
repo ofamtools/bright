@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/signals"
 	"bright/internal/store"
 	"bright/internal/turntext"
@@ -28,6 +29,8 @@ type turnTexts struct {
 	busy    bool
 	arrived bool
 	redraw  func()
+	all     bool            // the setting: all replies of a turn joined, as before
+	opened  map[string]bool // turns whose earlier replies are open
 }
 
 // turnCopy is what was read for a turn, as the turn was then.
@@ -40,11 +43,49 @@ func newTurnTexts(st *store.Store, limit int, redraw func()) *turnTexts {
 	return &turnTexts{store: st, limit: limit, texts: map[string]turnCopy{}, redraw: redraw}
 }
 
-// shownTurns are turns for the pages, with their whole texts as far as they were read.
-func (a *App) shownTurns(ctx context.Context, q domain.Query) []domain.Record {
-	turns, _ := a.store.List(ctx, q)
-	return a.turnTexts.shown(turns)
+// shownTurns are turns as they are stored, and the copies of them for the pages that show
+// a conversation: with their whole texts as far as they were read, and the last reply as the
+// answer.
+func (a *App) shownTurns(ctx context.Context, q domain.Query) (stored, shown []domain.Record) {
+	stored, _ = a.store.List(ctx, q)
+	return stored, a.turnTexts.shown(stored)
 }
+
+// storedOf is the record as it is stored. A page that shows a conversation has a copy of a
+// turn, whose texts are made for reading. What leaves a page, to the inspector, a form or
+// an action, is the stored record again, so that a copy is never shown as the record's
+// properties and never saved.
+func (a *App) storedOf(rec domain.Record) domain.Record {
+	if rec.Kind == "turn" {
+		if stored, ok := a.storedRecord(rec.Ref()); ok {
+			return stored
+		}
+	}
+	return rec
+}
+
+// storedFacts are a page's facts with the stored record in focus.
+func (a *App) storedFacts(f page.Facts) page.Facts {
+	if f.HasFocused {
+		f.Focused = a.storedOf(f.Focused)
+	}
+	return f
+}
+
+// setTurns takes the turns as they are stored and the copies of them for reading.
+func (c *dataCache) setTurns(stored, shown []domain.Record) { c.storedTurns, c.turns = stored, shown }
+
+// turnList is the turns as they are stored, or the copies for reading.
+func (c *dataCache) turnList(stored bool) []domain.Record {
+	if stored {
+		return c.storedTurns
+	}
+	return c.turns
+}
+
+// showsProperties reports whether the page in front lists the properties of records: such a
+// page gets turns as they are stored.
+func (a *App) showsProperties() bool { return a.ui.onPage(pageData) || a.ui.onPage(pageShow) }
 
 // shownRecord is a record for the pages. Forms and actions use storedRecord.
 func (a *App) shownRecord(ref domain.Ref) (domain.Record, bool) {
@@ -53,7 +94,7 @@ func (a *App) shownRecord(ref domain.Ref) (domain.Record, bool) {
 }
 
 func (a *App) shownCopy(rec domain.Record) domain.Record {
-	if rec.Kind == "turn" {
+	if rec.Kind == "turn" && !a.showsProperties() {
 		return a.turnTexts.shown([]domain.Record{rec})[0]
 	}
 	return rec
@@ -94,12 +135,50 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 			out[i] = out[i].Clone()
 			out[i].Props["response"] = text
 		}
+		if answered := t.answered(out[i]); len(answered.Props) != 0 && !t.all {
+			if &out[0] == &turns[0] {
+				out = slices.Clone(turns)
+			}
+			out[i] = answered
+		}
 	}
 	if len(missing) > 0 && !t.busy && t.store != nil {
 		t.busy = true
 		go t.read(missing)
 	}
 	return out
+}
+
+// answered is the copy of a turn with several replies: its response is the last one, or all
+// of them when the owner opened them. For a turn with one reply it is empty.
+func (t *turnTexts) answered(turn domain.Record) domain.Record {
+	if !domain.SeveralReplies(turn.StringProp("response")) {
+		return domain.Record{}
+	}
+	if t.opened[turn.ID] {
+		return domain.WithEarlierReplies(turn)
+	}
+	return domain.WithLastReply(turn)
+}
+
+// joinAll follows the setting that shows all replies joined.
+func (t *turnTexts) joinAll(on bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.all = on
+}
+
+// toggleReplies opens or closes the earlier replies of a turn, and reports whether they are
+// open now.
+func (t *turnTexts) toggleReplies(id string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.opened == nil {
+		t.opened = map[string]bool{}
+	}
+	t.opened[id] = !t.opened[id]
+	t.arrived = true // the pages take new copies
+	return t.opened[id]
 }
 
 // plainAnswer is a screen answer as it was cleaned.

@@ -113,7 +113,8 @@ func (a *App) refreshCacheIfNeeded() {
 	a.ui.loadProjectIndex(&a.projectIdx, a.taskIndex.version(), &a.taskIndex)
 
 	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Mode: mode, Tag: tagFilter, IncludeArchived: showArchived})
-	c.turns = a.shownTurns(ctx, domain.Query{Kind: "turn", Search: searchQ, Mode: mode, Tag: tagFilter, IncludeArchived: showArchived})
+	a.turnTexts.joinAll(a.settingBool(domain.AllRepliesSetting, false))
+	c.setTurns(a.shownTurns(ctx, domain.Query{Kind: "turn", Search: searchQ, Mode: mode, Tag: tagFilter, IncludeArchived: showArchived}))
 	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ, Mode: mode, IncludeArchived: showArchived})
 	c.steps, _ = a.store.List(ctx, domain.Query{Kind: "step", IncludeArchived: showArchived})
 	c.runs, _ = a.store.List(ctx, domain.Query{Kind: "run", IncludeArchived: showArchived})

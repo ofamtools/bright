@@ -307,7 +307,7 @@ func (a *App) factsOf(id pageID) (page.Facts, bool) {
 	if !ok {
 		return page.Facts{}, false
 	}
-	return p.Facts(newPageSnapshot(a)), true
+	return a.storedFacts(p.Facts(newPageSnapshot(a))), true
 }
 
 // tell sends an intent to a page and carries out what it asks for. It is false when no
@@ -356,6 +356,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.Open:
 			a.openFromPage(e)
 		case page.Follow:
+			e.Record = a.storedOf(e.Record)
 			if !e.NoHistory {
 				a.ui.vimCount = 0
 			}
@@ -376,7 +377,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.StepDots:
 			a.stepDots(e.Delta)
 		case page.OpenModal:
-			a.openModal(overlayKind(e.Kind), page.Show{Record: e.Record})
+			a.openModal(overlayKind(e.Kind), page.Show{Record: a.storedOf(e.Record)})
 		case page.GoTo:
 			a.pushNavHistory()
 			a.ui.page = pageID(e.Page)
@@ -408,7 +409,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.PickTask:
 			a.openTaskPickerForFeed()
 		case page.Reply:
-			a.startReply(e.Record)
+			a.startReply(a.storedOf(e.Record))
 		case page.Attach:
 			if e.OnAgents {
 				a.tell(pageAgents, agents.Jump(e.Pane))
@@ -848,7 +849,7 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 	case "task":
 		return slices.Values(c.tasks)
 	case "turn":
-		return slices.Values(c.turns)
+		return slices.Values(c.turnList(a.showsProperties()))
 	case "mode":
 		return slices.Values(c.modes)
 	case "binding":

@@ -4,10 +4,19 @@
   "noun": "turn",
   "shape": "answer",
   "nounDefault": true,
-  "description": "Only the answer of a turn, for a place that draws the prompt itself, such as the noise free view of Agents. Without a response it shows the last lines of the pane (@tail), then 'no answer yet'.",
+  "description": "Only the answer of a turn, for a place that draws the prompt itself, such as the noise free view of Agents. Without a response it shows the last lines of the pane (@tail), then 'no answer yet'. Of several replies the response is the last one; @earlier says how many came before.",
   "layout": {
     "show": "stack",
     "parts": [
+      {
+        "name": "earlier",
+        "show": "markdown",
+        "when": "{@earlier}",
+        "text": "{@earlier}",
+        "style": {
+          "color": "muted"
+        }
+      },
       {
         "name": "answer",
         "show": "markdown",

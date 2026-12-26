@@ -24,7 +24,7 @@ func (a *App) modalFacts(kind overlayKind) (page.Facts, bool) {
 	if !ok {
 		return page.Facts{}, false
 	}
-	return p.Facts(newPageSnapshot(a)), true
+	return a.storedFacts(p.Facts(newPageSnapshot(a))), true
 }
 
 func (a *App) tellModal(kind overlayKind, in page.Intent) bool {

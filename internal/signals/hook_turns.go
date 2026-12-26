@@ -105,6 +105,9 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		}
 		if ev.Response != "" {
 			patch["response"] = clipHookText(domain.JoinAnswers(before, ev.Response))
+			if joined := patch["response"].(string); joined != before {
+				patch[domain.ReplyTimesProp] = domain.AddReplyTime(target, e.now())
+			}
 			patch["captureSource"] = "hook"
 			patch["hookAt"] = e.now().UTC().Format(time.RFC3339)
 		}
