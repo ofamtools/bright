@@ -1,5 +1,47 @@
 [
   {
+    "version": "v0.3.111",
+    "date": "2026-12-26",
+    "summary": "Prefix-grouped sections and in-place filtering for ;, :, ?, and Inspector",
+    "changes": [
+      {
+        "text": "Filtering `;` and `:` now filters in place without scrambling [[This Noun]], [[This Page]], [[Global]], or prefix groups",
+        "where": "Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": ";",
+            "does": "opens contextual actions grouped as THIS NOUN, THIS PAGE, GLOBAL"
+          },
+          {
+            "key": "type",
+            "does": "filters in place while keeping every section and prefix group intact"
+          }
+        ],
+        "expect": "Non-matching actions disappear while matching actions stay in their exact ContextChain section and prefix group (`record.*`, `ui.*`, `pane.*`, etc.).",
+        "setting": "ui.actions_group_by_scope",
+        "feature": "ContextChain bindings"
+      },
+      {
+        "text": "Actions and bindings inside each section are grouped contiguously by prefix (`record.*`, `ui.*`, `dot.*`, `pane.*`)",
+        "where": "Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "?",
+            "does": "shows bindings grouped by ContextChain ring and contiguous prefix"
+          },
+          {
+            "key": ":",
+            "does": "shows all actions grouped by ContextChain ring and contiguous prefix"
+          }
+        ],
+        "expect": "Every prefix stays together inside THIS NOUN, THIS PAGE, GLOBAL, and OTHER across `;`, `:`, `?`, and Inspector.",
+        "feature": "ContextChain bindings"
+      }
+    ]
+  },
+  {
     "version": "v0.3.110",
     "date": "2026-12-26",
     "summary": "Pages at the side, the last reply as the answer, and a Helpers page",

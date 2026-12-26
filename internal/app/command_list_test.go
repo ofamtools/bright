@@ -252,3 +252,115 @@ func TestLiveBindingOverridesFlowThroughAllSurfaces(t *testing.T) {
 		t.Fatalf("Inspector TOP ACTIONS must show live rebound key 'g z' for task.cycle_status")
 	}
 }
+
+func TestSectionEntriesGroupedByActionPrefix(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageTasks, dotsOwner)
+
+	assertContiguousPrefixes := func(label string, ids []string) {
+		t.Helper()
+		seen := map[string]bool{}
+		prev := ""
+		for _, id := range ids {
+			p := actionPrefix(id)
+			if p != prev {
+				if seen[p] {
+					t.Fatalf("%s: prefix %q is split across non-contiguous runs (at %s)", label, p, id)
+				}
+				seen[p] = true
+				prev = p
+			}
+		}
+	}
+
+	// Verify `;` GLOBAL section keeps every prefix (record.*, ui.*, dot.*, etc.) contiguous.
+	h.press(";")
+	var globalIDs []string
+	for _, e := range h.a.overlayActionItems(h.a.currentFacts()) {
+		if e.scope == keymap.ScopeGlobal {
+			globalIDs = append(globalIDs, e.spec.ID)
+		}
+	}
+	if len(globalIDs) < 10 {
+		t.Fatalf("expected global actions in `;`, got %d", len(globalIDs))
+	}
+	assertContiguousPrefixes("`;` GLOBAL", globalIDs)
+	h.press("esc", "esc")
+
+	// Verify `:` OTHER section keeps every prefix contiguous too.
+	h.press(":")
+	var otherIDs []string
+	for _, e := range h.a.overlayActionItems(h.a.currentFacts()) {
+		if e.scope == keymap.ScopeOther {
+			otherIDs = append(otherIDs, e.spec.ID)
+		}
+	}
+	if len(otherIDs) < 10 {
+		t.Fatalf("expected other actions in `:`, got %d", len(otherIDs))
+	}
+	assertContiguousPrefixes("`:` OTHER", otherIDs)
+	h.press("esc", "esc")
+
+	// Verify `?` GLOBAL section keeps every prefix (record.*, ui.*, etc.) contiguous.
+	h.press("?")
+	var helpGlobalIDs []string
+	for _, e := range h.a.helpEntries(h.a.currentFacts()) {
+		if e.scope == keymap.ScopeGlobal {
+			helpGlobalIDs = append(helpGlobalIDs, e.binding.Action)
+		}
+	}
+	if len(helpGlobalIDs) < 10 {
+		t.Fatalf("expected global bindings in `?`, got %d", len(helpGlobalIDs))
+	}
+	assertContiguousPrefixes("`?` GLOBAL", helpGlobalIDs)
+}
+
+func TestFilteringPreservesScopeAndPrefixOrderInPlace(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageTasks, dotsOwner)
+
+	// Filtering `;` with a broad query must keep THIS NOUN -> THIS PAGE -> GLOBAL intact
+	// (no score-based interleaving of GLOBAL and THIS NOUN) and keep prefixes contiguous.
+	h.press(";")
+	h.text("t")
+	entries := h.a.overlayActionItems(h.a.currentFacts())
+	if len(entries) < 5 {
+		t.Fatalf("expected multiple matches for query 't', got %d", len(entries))
+	}
+	lastScope := keymap.ScopeNoun
+	seenPrefixByScope := map[keymap.Scope]map[string]bool{}
+	prevPrefixByScope := map[keymap.Scope]string{}
+	for _, e := range entries {
+		if e.scope < lastScope {
+			t.Fatalf("filtered `;` broke ContextChain order at %s: scope %d after %d", e.spec.ID, e.scope, lastScope)
+		}
+		lastScope = e.scope
+		p := actionPrefix(e.spec.ID)
+		if seenPrefixByScope[e.scope] == nil {
+			seenPrefixByScope[e.scope] = map[string]bool{}
+		}
+		if p != prevPrefixByScope[e.scope] {
+			if seenPrefixByScope[e.scope][p] {
+				t.Fatalf("filtered `;` split prefix %q inside scope %d at %s", p, e.scope, e.spec.ID)
+			}
+			seenPrefixByScope[e.scope][p] = true
+			prevPrefixByScope[e.scope] = p
+		}
+	}
+	h.press("esc", "esc")
+
+	// Filtering `:` with a broad query must also preserve THIS NOUN -> THIS PAGE -> GLOBAL -> OTHER.
+	h.press(":")
+	h.text("a")
+	palEntries := h.a.overlayActionItems(h.a.currentFacts())
+	if len(palEntries) < 10 {
+		t.Fatalf("expected multiple palette matches for 'a', got %d", len(palEntries))
+	}
+	lastScope = keymap.ScopeNoun
+	for _, e := range palEntries {
+		if e.scope < lastScope {
+			t.Fatalf("filtered `:` broke ContextChain order at %s: scope %d after %d", e.spec.ID, e.scope, lastScope)
+		}
+		lastScope = e.scope
+	}
+}

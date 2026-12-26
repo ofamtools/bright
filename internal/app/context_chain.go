@@ -13,6 +13,47 @@ import (
 	"bright/internal/page"
 )
 
+func actionPrefix(id string) string {
+	if p, _, ok := strings.Cut(id, "."); ok && p != "" {
+		return p
+	}
+	return id
+}
+
+func sortHelpGroup(rows []helpBindingItem, byMode bool) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		bi, bj := rows[i].binding, rows[j].binding
+		if byMode && bi.Mode != bj.Mode {
+			return bi.Mode < bj.Mode
+		}
+		pi, pj := actionPrefix(bi.Action), actionPrefix(bj.Action)
+		if pi != pj {
+			return pi < pj
+		}
+		mi, mj := bi.Action == "ui.motion", bj.Action == "ui.motion"
+		if mi != mj {
+			return !mi
+		}
+		if bi.Action != bj.Action {
+			return bi.Action < bj.Action
+		}
+		return bi.Key < bj.Key
+	})
+}
+
+func sortBindingsByPrefix(rows []keymap.Binding) {
+	sort.SliceStable(rows, func(i, j int) bool {
+		pi, pj := actionPrefix(rows[i].Action), actionPrefix(rows[j].Action)
+		if pi != pj {
+			return pi < pj
+		}
+		if rows[i].Action != rows[j].Action {
+			return rows[i].Action < rows[j].Action
+		}
+		return rows[i].Key < rows[j].Key
+	})
+}
+
 // overlayActionItem pairs a catalog action with its ContextChain scope and live configured key.
 type overlayActionItem struct {
 	spec  catalog.ActionSpec
@@ -169,6 +210,18 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 		}
 	}
 
+	type groupKey struct {
+		scope   keymap.Scope
+		subrank int
+		prefix  string
+	}
+	prefixHasBound := map[groupKey]bool{}
+	for _, c := range candidates {
+		if c.bound {
+			prefixHasBound[groupKey{scope: c.item.scope, subrank: c.subrank, prefix: actionPrefix(c.item.spec.ID)}] = true
+		}
+	}
+
 	sort.SliceStable(candidates, func(i, j int) bool {
 		if candidates[i].item.scope != candidates[j].item.scope {
 			return candidates[i].item.scope < candidates[j].item.scope
@@ -176,17 +229,30 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 		if candidates[i].subrank != candidates[j].subrank {
 			return candidates[i].subrank < candidates[j].subrank
 		}
+		pi, pj := actionPrefix(candidates[i].item.spec.ID), actionPrefix(candidates[j].item.spec.ID)
+		if pi != pj {
+			bi := prefixHasBound[groupKey{scope: candidates[i].item.scope, subrank: candidates[i].subrank, prefix: pi}]
+			bj := prefixHasBound[groupKey{scope: candidates[j].item.scope, subrank: candidates[j].subrank, prefix: pj}]
+			if bi != bj {
+				return bi
+			}
+			return pi < pj
+		}
 		if candidates[i].bound != candidates[j].bound {
 			return candidates[i].bound
 		}
-		return false
+		mi, mj := candidates[i].item.spec.ID == "ui.motion", candidates[j].item.spec.ID == "ui.motion"
+		if mi != mj {
+			return !mi
+		}
+		return candidates[i].item.spec.ID < candidates[j].item.spec.ID
 	})
 
 	ordered := make([]overlayActionItem, len(candidates))
 	for i, c := range candidates {
 		ordered[i] = c.item
 	}
-	return filterActionEntriesWithMode(ordered, a.filterModeFor("*"), query)
+	return filterActionEntriesInPlace(ordered, a.filterModeFor("*"), query)
 }
 
 func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
@@ -256,7 +322,7 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 		baseFacts.MajorMode = "normal"
 	}
 
-	var nounRows, pageRows, globalRows, globalMotions, otherRows []helpBindingItem
+	var nounRows, pageRows, globalRows, otherRows []helpBindingItem
 	seenPageKey := map[string]bool{}
 
 	for _, b := range a.keymap.ActiveBindings(baseFacts) {
@@ -268,11 +334,7 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 			seenPageKey[b.Key] = true
 			pageRows = append(pageRows, helpBindingItem{binding: b, scope: keymap.ScopePage})
 		case keymap.ScopeGlobal:
-			if b.Action == "ui.motion" {
-				globalMotions = append(globalMotions, helpBindingItem{binding: b, scope: keymap.ScopeGlobal})
-			} else {
-				globalRows = append(globalRows, helpBindingItem{binding: b, scope: keymap.ScopeGlobal})
-			}
+			globalRows = append(globalRows, helpBindingItem{binding: b, scope: keymap.ScopeGlobal})
 		default:
 			otherRows = append(otherRows, helpBindingItem{binding: b, scope: keymap.ScopeOther})
 		}
@@ -304,11 +366,15 @@ func (a *App) helpEntries(facts domain.Facts) []helpBindingItem {
 		}
 	}
 
-	out := make([]helpBindingItem, 0, len(nounRows)+len(pageRows)+len(globalRows)+len(globalMotions)+len(otherRows))
+	sortHelpGroup(nounRows, false)
+	sortHelpGroup(pageRows, false)
+	sortHelpGroup(globalRows, false)
+	sortHelpGroup(otherRows, true)
+
+	out := make([]helpBindingItem, 0, len(nounRows)+len(pageRows)+len(globalRows)+len(otherRows))
 	out = append(out, nounRows...)
 	out = append(out, pageRows...)
 	out = append(out, globalRows...)
-	out = append(out, globalMotions...)
 	out = append(out, otherRows...)
 	return out
 }
@@ -343,6 +409,9 @@ func (a *App) inspectorTopActions(inspFacts domain.Facts, recKind string) []keym
 			}
 		}
 	}
+	sortBindingsByPrefix(nounRows)
+	sortBindingsByPrefix(pageRows)
+	sortBindingsByPrefix(globalRows)
 	out := make([]keymap.Binding, 0, len(nounRows)+len(pageRows)+len(globalRows))
 	out = append(out, nounRows...)
 	out = append(out, pageRows...)
