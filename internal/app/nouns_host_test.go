@@ -80,9 +80,9 @@ func TestNounsPageSettingNavigationInPlaceEditsAndMissingActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updatedNoun.StringProp("icon") != "☑" || updatedNoun.StringProp("color") != "emerald" || updatedNoun.StringProp(domain.NounOpensOnKey) != "tasks" {
+	if updatedNoun.StringProp("icon") != "☑" || updatedNoun.StringProp("color") != "emerald" || updatedNoun.OpensOn() != "tasks" {
 		t.Fatalf("unexpected updated noun props: icon=%q color=%q opensOn=%q",
-			updatedNoun.StringProp("icon"), updatedNoun.StringProp("color"), updatedNoun.StringProp(domain.NounOpensOnKey))
+			updatedNoun.StringProp("icon"), updatedNoun.StringProp("color"), updatedNoun.OpensOn())
 	}
 	modeRec, err := u.st.Get(ctx, domain.Ref{Kind: "mode", ID: "minor.task"})
 	if err != nil {
@@ -129,5 +129,44 @@ func TestNounsPageSettingNavigationInPlaceEditsAndMissingActions(t *testing.T) {
 	}
 	if !foundDeploy {
 		t.Fatalf("expected new noun deployment to automatically get a tailor task under Tailor every noun")
+	}
+
+	// Real-key press test on every property row (Icon, Color, Opens on, Mode, Tailor) + page.Reveal via enter-goes-home.
+	u.a.switchPage(pageTasks)
+	u.a.openHome(taskNoun)
+	if u.a.ui.page != pageNouns {
+		t.Fatalf("enter on a noun record opened %q, want %q", u.a.ui.page, pageNouns)
+	}
+	u.wantFocused("noun", "task")
+
+	// Press real keys: enter into right side, enter on Icon (input dialog), esc; j + enter on Color (picker), esc;
+	// j + enter on Opens on (multi-picker), esc; j + enter on Mode (toggles minor.task back on); j + enter on Tailor (follows to Tasks).
+	u.press("enter") // enters right side on propIcon (row 0)
+	u.press("enter") // Icon prompt (starts in insert mode)
+	if !u.a.dialogOpen() || !strings.Contains(dialogTitle(u.a), "Icon for") {
+		t.Fatalf("real enter on Icon row did not open Icon prompt: overlay=%v title=%q", u.a.ui.overlay, dialogTitle(u.a))
+	}
+	u.press("esc", "esc") // exit insert mode, then close input dialog
+	u.press("j", "enter") // Color picker
+	if !u.a.dialogOpen() || !strings.Contains(dialogTitle(u.a), "Color for") {
+		t.Fatalf("real enter on Color row did not open Color picker: overlay=%v title=%q", u.a.ui.overlay, dialogTitle(u.a))
+	}
+	u.press("esc", "esc")
+	u.press("j", "enter") // Opens on multi-picker
+	if !u.a.dialogOpen() || !strings.Contains(dialogTitle(u.a), "Where enter goes") {
+		t.Fatalf("real enter on Opens on row did not open Opens on picker: overlay=%v title=%q", u.a.ui.overlay, dialogTitle(u.a))
+	}
+	u.press("esc")
+	if u.a.dialogOpen() {
+		u.press("esc")
+	}
+	u.press("j", "enter") // Mode toggle (minor.task was false -> now true)
+	modeAfter, err := u.st.Get(ctx, domain.Ref{Kind: "mode", ID: "minor.task"})
+	if err != nil || !modeAfter.BoolProp("enabled") {
+		t.Fatalf("real enter on Mode row did not toggle minor.task back on: err=%v enabled=%v", err, modeAfter.BoolProp("enabled"))
+	}
+	u.press("j", "enter") // Tailor task -> follows to Tasks page
+	if u.a.ui.page != pageTasks {
+		t.Fatalf("real enter on Tailor row opened %q, want %q", u.a.ui.page, pageTasks)
 	}
 }

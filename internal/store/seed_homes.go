@@ -33,6 +33,7 @@ func nounHomes() map[string]string {
 		"schedule": "schedules", "prompt": "prompts",
 		"setting": "config", "binding": "config", "mode": "config", "theme": "config",
 		"profile": "config", "pomodoro": "config", "filter_mode": "config",
+		"noun": "nouns",
 	}
 }
 

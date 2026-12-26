@@ -14,13 +14,6 @@ const (
 	TailorRootTitle = "Tailor every noun"
 	// MissingActionTag marks a task created as a wished-for missing action on a noun.
 	MissingActionTag = "missing-action"
-
-	// NounOpensOnKey is the noun property that names where enter takes records of that noun.
-	NounOpensOnKey       = "opensOn"
-	NounHomeShow         = "show"
-	NounHomeSelf         = "self"
-	NounHomeSource       = "source"
-	NounHomeCustomPrefix = "custom:"
 )
 
 // IsTailorRoot reports whether rec is the root task or root lane of "Tailor every noun".

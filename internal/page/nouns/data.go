@@ -183,12 +183,9 @@ func load(s page.Snapshot, search string) snapshotData {
 		if !hasRec {
 			rec = domain.Record{Kind: "noun", ID: sc.Kind, Props: map[string]any{"plural": sc.Plural, "icon": sc.Icon, "color": sc.Color}}
 		}
-		opensOn := strings.TrimSpace(rec.StringProp(domain.NounOpensOnKey))
-		if opensOn == "" {
-			opensOn = domain.NounHomeShow
-		}
+		opensOn := rec.OpensOn()
 		grp := groupHasHome
-		if opensOn == domain.NounHomeShow {
+		if opensOn == domain.HomeShow {
 			grp = groupShowFallback
 		}
 		plural := cmp.Or(strings.TrimSpace(sc.Plural), sc.Kind)
@@ -371,7 +368,7 @@ func (d snapshotData) pagesFor(row nounRow) []pageBadge {
 
 	// 1. The noun's opensOn home page(s) come first (space-separated list).
 	for _, home := range strings.Fields(row.opensOn) {
-		if cid, ok := strings.CutPrefix(home, domain.NounHomeCustomPrefix); ok && cid != "" {
+		if cid, ok := strings.CutPrefix(home, domain.HomeCustomPrefix); ok && cid != "" {
 			label := cid
 			for _, cp := range d.customPages {
 				if cp.ID == cid {
@@ -380,7 +377,7 @@ func (d snapshotData) pagesFor(row nounRow) []pageBadge {
 				}
 			}
 			add(pageBadge{id: home, label: "★ " + label, icon: "▤", color: "violet", isHome: true, custom: true})
-		} else if home != domain.NounHomeShow && home != domain.NounHomeSelf && home != domain.NounHomeSource {
+		} else if home != domain.HomeShow && home != domain.HomeSelf && home != domain.HomeSource {
 			for _, pt := range d.pages {
 				if pt.ID == home {
 					add(pageBadge{id: pt.ID, label: "★ " + pt.Label, icon: pt.Icon, color: pt.Color, isHome: true})
@@ -401,7 +398,7 @@ func (d snapshotData) pagesFor(row nounRow) []pageBadge {
 	for _, cp := range d.customPages {
 		if customPageShowsKind(cp, row.kind) {
 			add(pageBadge{
-				id:     domain.NounHomeCustomPrefix + cp.ID,
+				id:     domain.HomeCustomPrefix + cp.ID,
 				label:  cmp.Or(cp.Title(), cp.ID),
 				icon:   "▤",
 				color:  "violet",
@@ -609,14 +606,14 @@ func (d detail) opensOnLabel(pages []page.PageTarget, customPages []domain.Recor
 
 func formatSingleHome(v string, pages []page.PageTarget, customPages []domain.Record) string {
 	switch v {
-	case "", domain.NounHomeShow:
+	case "", domain.HomeShow:
 		return "Show page (last resort)"
-	case domain.NounHomeSelf:
+	case domain.HomeSelf:
 		return "Self (opens as a custom page)"
-	case domain.NounHomeSource:
+	case domain.HomeSource:
 		return "Source record (follows what it summarizes)"
 	}
-	if cid, ok := strings.CutPrefix(v, domain.NounHomeCustomPrefix); ok {
+	if cid, ok := strings.CutPrefix(v, domain.HomeCustomPrefix); ok {
 		for _, cp := range customPages {
 			if cp.ID == cid {
 				return fmt.Sprintf("%s (custom page)", cmp.Or(cp.Title(), cid))
@@ -707,6 +704,9 @@ func semanticColors() []string {
 func pluralWord(n int, word string) string {
 	if n == 1 {
 		return "1 " + word
+	}
+	if strings.HasSuffix(word, "sh") || strings.HasSuffix(word, "ch") || strings.HasSuffix(word, "s") {
+		return fmt.Sprintf("%d %ses", n, word)
 	}
 	return fmt.Sprintf("%d %ss", n, word)
 }

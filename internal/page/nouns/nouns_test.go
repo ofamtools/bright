@@ -38,7 +38,7 @@ func (f *fakeSnap) addNoun(sc domain.NounSchema, opensOn string, count int) {
 		Kind: "noun", ID: sc.Kind,
 		Props: map[string]any{
 			"title": sc.Plural, "plural": sc.Plural, "icon": sc.Icon,
-			"color": sc.Color, "minorMode": sc.MinorMode, domain.NounOpensOnKey: opensOn,
+			"color": sc.Color, "minorMode": sc.MinorMode, domain.OpensOnProp: opensOn,
 		},
 	}
 	f.records[rec.Ref()] = rec
@@ -170,7 +170,7 @@ func TestNounsPageLayoutSortModesAndInPlaceEdits(t *testing.T) {
 	}
 
 	eff = p.Do(page.Command{Name: "set_opens_on", Arg: "tasks"}, s)
-	if patch, ok := eff[0].(page.Patch); !ok || patch.Props[domain.NounOpensOnKey] != "tasks" {
+	if patch, ok := eff[0].(page.Patch); !ok || patch.Props[domain.OpensOnProp] != "tasks" {
 		t.Fatalf("set_opens_on effect = %#v", eff[0])
 	}
 

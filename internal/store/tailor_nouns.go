@@ -88,12 +88,12 @@ func (s *Store) EnsureTailorRoot(ctx context.Context, projectID string) (taskRec
 // tailorIndex holds a single-pass snapshot of the Tailor root and existing child tasks/lanes
 // (including archived entries so archived Tailor items are never resurrected).
 type tailorIndex struct {
-	rootTask     domain.Record
-	hasRootTask  bool
-	rootLane     domain.Record
-	hasRootLane  bool
-	tasksByKind  map[string]domain.Record
-	lanesByKind  map[string]domain.Record
+	rootTask    domain.Record
+	hasRootTask bool
+	rootLane    domain.Record
+	hasRootLane bool
+	tasksByKind map[string]domain.Record
+	lanesByKind map[string]domain.Record
 }
 
 func (s *Store) loadTailorIndex(ctx context.Context) (tailorIndex, error) {

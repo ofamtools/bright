@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 )
@@ -101,15 +102,14 @@ func TestAddMissingActionWorksWhenNounTailorTaskIsDone(t *testing.T) {
 	ctx := context.Background()
 	st := openTailorTestStore(t)
 
-	rootTask, rootLane, err := st.EnsureTailorRoot(ctx, "proj-bright")
-	if err != nil {
+	if _, _, err := st.EnsureTailorRoot(ctx, "proj-bright"); err != nil {
 		t.Fatal(err)
 	}
 	repoNoun, err := st.Get(ctx, domain.Ref{Kind: "noun", ID: "repo"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	nounTask, _, err := st.ensureNounTailorUnder(ctx, repoNoun, rootTask, true, rootLane, true)
+	nounTask, _, err := st.EnsureNounTailor(ctx, repoNoun)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,9 +232,12 @@ func TestSyncAllNounTailorsSingleScanZeroWrites(t *testing.T) {
 		}
 	}
 	epochBefore := st.Epoch()
+	start := time.Now()
 	if _, err := st.SyncAllNounTailors(ctx, false, ""); err != nil {
 		t.Fatal(err)
 	}
+	elapsed := time.Since(start)
+	t.Logf("SyncAllNounTailors on 300+ task store (single scan, zero writes): %s", elapsed)
 	if st.Epoch() != epochBefore {
 		t.Fatalf("expected zero writes on clean sync, epoch advanced %d -> %d", epochBefore, st.Epoch())
 	}

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nouns page</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}.m{color:var(--gold)}
+</style></head><body>
+<h1>Nouns</h1>
+<p class="lead">One page modeled on By pane: every noun on the left, and everything you can see and change about the chosen noun on the right — icon, color, where enter goes, which pages show it, actions and bindings by sort and mode, its minor mode, and its missing actions.</p>
+<nav><a href="#see">What you see</a><a href="#keys">Keys</a><a href="#modes">Actions &amp; bindings</a><a href="#missing">Missing actions &amp; auto-tailor</a><a href="#data">Data-driven sections</a><a href="#code">Code</a></nav>
+
+<h2 id="see">What you see</h2>
+<pre>
+ <b>Nouns</b>  <span class="d">49 nouns</span>                          <span class="c">⎇</span> <b>Git Repos</b>  <span class="d">repo · 4 records</span>       <span class="g">tailor: done</span>
+ <span class="c">HAS HOME PAGE</span>
+ <span class="p">▌</span><span class="c">▎⎇</span> <b>Git Repos</b>        <span class="o">2 wishes</span>     4     <span class="c">LOOK &amp; HOME</span>
+  <span class="g">▎☑</span> Tasks                        42     <span class="d">Icon</span>        <span class="c">⎇</span>                                 <span class="d">i change</span>
+  <span class="c">▎∥</span> Lanes                        18     <span class="d">Color</span>       <span class="c">● cyan</span>                              <span class="d">c pick</span>
+  <span class="p">▎▸</span> Agent Panes                  12     <span class="d">Opens on</span>    <span class="g">Repos (repos)</span>                       <span class="d">o pick</span>
+ <span class="d">FALLS BACK TO SHOW</span>                      <span class="d">Mode</span>        <span class="g">minor.repo · on</span>             <span class="d">enter toggle · e edit</span>
+  <span class="m">▎✎</span> Notes                        19     <span class="d">Tailor</span>      Tailor Git Repos · task done       <span class="d">enter open task</span>
+
+                                         <span class="c">SHOWS UP ON</span>
+                                         <span class="c">[ ★ Repos ]</span>  [ Coordination ]  [ Data ]
+
+                                         <span class="c">ACTIONS &amp; BINDINGS</span>  <span class="d">3</span>  [ with keys first ]
+                                         <span class="c">[ all ]</span>  [ normal ]  [ insert ]  [ filter ]  [ minor.repo ]
+                                         <span class="m">f</span>          <span class="d">minor.repo</span>     Fetch remotes  repo.fetch
+                                         <span class="d">—</span>          <span class="d">minor.repo</span>     Refresh status  repo.status
+
+                                         <span class="c">MISSING ACTIONS</span>  <span class="d">2 wishes · w add (open even when done)</span>
+                                         <span class="o">○</span> Rebase onto main                                     <span class="d">2m</span>
+                                         <span class="g">+ Write down a missing action for Git Repos…</span>
+</pre>
+<p>Left: every noun dynamically read from the store (never hardcoded), grouped into <b>HAS HOME PAGE</b> (nouns whose <code>opensOn</code> leaves the Show page) and <b>FALLS BACK TO SHOW</b>. Each row shows the noun's color bar, icon, plural name, open wish count when any exist, and record count. Press <kbd>/</kbd> to filter nouns in place.</p>
+<p>Right: only the chosen noun. Everything can be changed in place without leaving the page.</p>
+
+<h2 id="keys">Keys</h2>
+<div class="scroll"><table>
+<tr><th>Key</th><th>On the nouns list</th><th>On the right side</th></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd> / arrows</td><td>next, previous noun</td><td>step through Look &amp; Home rows, Shows up on, Actions &amp; Bindings, and Missing Actions</td></tr>
+<tr><td><kbd>h</kbd> <kbd>l</kbd> / arrows</td><td><kbd>l</kbd> enters right side</td><td>Shows up on: previous/next page badge; Actions: previous/next mode tab; <kbd>h</kbd> from edge returns left</td></tr>
+<tr><td><kbd>enter</kbd></td><td>enters right side</td><td>edits focused property row, opens focused page badge, rebinds focused action, or opens/adds missing action</td></tr>
+<tr><td><kbd>esc</kbd></td><td>–</td><td>returns to the nouns list</td></tr>
+<tr><td><kbd>i</kbd> <kbd>c</kbd> <kbd>o</kbd></td><td colspan="2">quick shortcuts to change icon, color, or opens-on pages (multi-select preserves existing space-separated homes)</td></tr>
+<tr><td><kbd>s</kbd> <kbd>m</kbd></td><td colspan="2">toggle action sort (with keys first / without keys first) and cycle mode view (all, normal, insert, filter, minor.&lt;kind&gt;)</td></tr>
+<tr><td><kbd>w</kbd> <kbd>a</kbd></td><td colspan="2">write down a missing action task (works even when Tailor is done); bind a catalog action to this noun</td></tr>
+<tr><td><kbd>b</kbd> <kbd>space</kbd> <kbd>x</kbd> <kbd>r</kbd></td><td>–</td><td>on Actions &amp; Bindings: rebind key (checks conflicts in that mode), toggle on/off, disable/remove binding, run action</td></tr>
+<tr><td><kbd>e</kbd></td><td colspan="2">Bright's native global edit key — opens the form for whichever record has focus (noun, minor mode, binding, or missing action)</td></tr>
+</table></div>
+<p>No existing global keybinding is modified. <kbd>M</kbd> (viewport mid) and <kbd>e</kbd> (edit) remain untouched. Setting <code>ui.nouns_page</code> (on by default) takes Nouns out of the page picker and page pins; the palette command <code>ui.page.nouns</code> still opens it. Enter on any <code>noun</code> record opens Nouns focused on that noun via <code>page.Reveal</code>.</p>
+
+<h2 id="modes">Actions &amp; bindings</h2>
+<ul>
+<li><b>Sort:</b> <i>with keys first</i> (bound enabled → bound disabled → unbound) or <i>without keys first</i> (unbound actions at the top so you see what still needs a key).</li>
+<li><b>Mode views:</b> <code>all</code>, <code>normal</code>, <code>insert</code>, <code>filter</code> (matches <code>picker</code>/<code>filter</code> bindings), and the noun's own <code>minor.&lt;kind&gt;</code>. Empty <code>normal</code> or <code>own</code> views stay cleanly empty instead of bleeding unrelated bindings.</li>
+<li><b>Conflict check:</b> Rebinding or adding a key checks enabled bindings in the same mode and refuses clashes before writing. Confirmation status appears only after the store write completes.</li>
+</ul>
+
+<h2 id="missing">Missing actions &amp; auto-tailor</h2>
+<ul>
+<li><b>Missing actions:</b> <code>noun.missing_action</code> creates a level-3 task tagged <code>missing-action</code> with <code>nounKind</code> under that noun's Tailor task (creating the root/child only if absent, and working even when the noun's Tailor task is already <code>done</code>).</li>
+<li><b>Auto-tailor:</b> Creating a new <code>noun</code> record automatically creates its child task and child lane under the active <code>Tailor every noun</code> root (<code>tailorRoot=true</code>).</li>
+<li><b>Archive safety &amp; startup cost:</b> Archived Tailor roots, tasks, and lanes count as existing and are never resurrected on startup. <code>SyncAllNounTailors</code> scans tasks and lanes once and performs zero writes when nothing is missing.</li>
+</ul>
+
+<h2 id="data">Data-driven sections</h2>
+<p>Every noun defaults to <code>["props", "pages", "actions", "missing"]</code>, and any <code>noun</code> record may set a <code>sections</code> list in data to reorder or select which sections appear for that noun so nouns need not look alike.</p>
+
+<h2 id="code">Code</h2>
+<div class="scroll"><table>
+<tr><th>File</th><th>Holds</th></tr>
+<tr><td><code>internal/page/nouns/nouns.go</code></td><td>page state, focus, real-key navigation, in-place edits, clash-aware rebinding, <code>page.Reveal</code></td></tr>
+<tr><td><code>internal/page/nouns/data.go</code></td><td>dynamic schema loading, multi-home <code>opensOn</code>, action/binding mode &amp; sort views, data-driven sections</td></tr>
+<tr><td><code>internal/page/nouns/draw.go</code></td><td>By-pane-style two-pane layout and rendering</td></tr>
+<tr><td><code>internal/app/nouns_host.go</code></td><td>page registration, <code>ui.nouns_page</code> setting, <code>ActionCatalog</code>, <code>PageDirectory</code>, <code>page.Prompt</code></td></tr>
+<tr><td><code>internal/store/tailor_nouns.go</code></td><td>single-scan auto-tailor hook, archive-safe sync, and <code>AddMissingAction</code></td></tr>
+<tr><td><code>internal/catalog/nouns_actions.go</code></td><td><code>ui.page.nouns</code>, <code>noun.missing_action</code>, and <code>noun.sync_tailors</code></td></tr>
+</table></div>
+</body></html>

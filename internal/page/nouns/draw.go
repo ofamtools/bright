@@ -175,18 +175,18 @@ func (p *Page) drawNouns(c page.Canvas, lay layout) {
 	r, pal, rows := c.Area, c.Palette, p.data.nouns()
 	x, w := r.X+lay.listX, lay.listW
 	end := c.Screen.DrawText(x+1, r.Y+1, w, "Nouns", pal.Text, pal.Bg, vt.AttrBold)
-	meta := fmt.Sprintf("%d nouns", len(rows))
+	meta := pluralWord(len(rows), "noun")
 	if q := strings.TrimSpace(p.search.Text()); q != "" {
 		meta += " · /" + q
 	}
 	c.Screen.DrawTruncated(end+3, r.Y+1, x+w-end-3, meta, pal.Muted, pal.Bg, 0)
 
 	wishW := 0
-	if w >= 36 {
-		wishW = 9
+	if w >= 38 {
+		wishW = 10
 	}
-	titleX := x + 5
-	titleW := w - 5 - countW - 1
+	titleX := x + 6
+	titleW := w - 6 - countW - 1
 	if wishW > 0 {
 		titleW -= wishW + 1
 	}
@@ -305,7 +305,7 @@ func (p *Page) drawProps(c page.Canvas, lay layout) {
 		valCol           vt.Color
 	}
 	homeCol := pal.Emerald
-	if row.opensOn == domain.NounHomeShow {
+	if row.opensOn == domain.HomeShow {
 		homeCol = pal.Amber
 	}
 	modeCol := pal.Muted
@@ -377,7 +377,12 @@ func (p *Page) drawActions(c page.Canvas, lay layout) {
 	y := r.Y + lay.actY
 	acts := p.shownActions()
 
-	p.focusOn(c, lay, stopActions, y, lay.actRows+2)
+	cur, top := p.actions.At(len(acts)), p.actions.Top()
+	visible := 1
+	if len(acts) > 0 {
+		visible = min(lay.actRows, max(1, len(acts)-top))
+	}
+	p.focusOn(c, lay, stopActions, y, visible+2)
 
 	// Header row 1: ACTIONS & BINDINGS + count + sort toggle pill.
 	end := c.Screen.DrawText(x, y, w, "ACTIONS & BINDINGS", pal.Cyan, pal.Bg, vt.AttrBold)
@@ -413,7 +418,6 @@ func (p *Page) drawActions(c page.Canvas, lay layout) {
 		return
 	}
 
-	cur, top := p.actions.At(len(acts)), p.actions.Top()
 	onActions := p.side == sideContent && p.stop == stopActions && c.Live
 	keyW := 10
 	modeW := 16
@@ -479,7 +483,8 @@ func (p *Page) drawMissing(c page.Canvas, s page.Snapshot, lay layout) {
 	y := r.Y + lay.wishY
 
 	total := len(missing) + 1 // +1 for the "+ Add a missing action…" row
-	p.focusOn(c, lay, stopMissing, y, lay.wishRows+1)
+	cur, top := p.missing.At(total), p.missing.Top()
+	p.focusOn(c, lay, stopMissing, y, min(lay.wishRows, max(1, total-top))+1)
 
 	end := c.Screen.DrawText(x, y, w, "MISSING ACTIONS", pal.Cyan, pal.Bg, vt.AttrBold)
 	note := pluralWord(len(missing), "wish") + " · w add"
@@ -488,7 +493,6 @@ func (p *Page) drawMissing(c page.Canvas, s page.Snapshot, lay layout) {
 	}
 	c.Screen.DrawTruncated(end+2, y, right-end-2, note, pal.Muted, pal.Bg, 0)
 
-	cur, top := p.missing.At(total), p.missing.Top()
 	onMissing := p.side == sideContent && p.stop == stopMissing && c.Live
 	drawn := 0
 	for i := 0; i < lay.wishRows && top+i < total; i++ {
