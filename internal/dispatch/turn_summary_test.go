@@ -70,7 +70,15 @@ func TestEachTurnGetsOneSummaryOfItsPromptAndAnswer(t *testing.T) {
 	talk.Ask("q1", "Please do the export", time.Now())
 	talk.Answer("m1", "It makes a zip. "+strings.Repeat("More of it. ", 2000)+"THE END")
 	// The record has the end of the answer off the screen, and the agent's file all of it.
-	r.turn("whole", map[string]any{"response": "-- INSERT -- 60%", "captureSource": "vt", "transcriptPath": talk.Path(), "promptId": "q1"})
+	for ref, props := range map[domain.Ref]map[string]any{
+		{Kind: "task", ID: "tk"}: {"title": "Export"},
+		{Kind: "lane", ID: "ln"}: {"title": "Zip", "laneStatus": "running", "taskId": "tk"},
+	} {
+		if _, err := r.st.Create(t.Context(), ref.Kind, ref.ID, props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.turn("whole", map[string]any{"taskId": "tk", "laneId": "ln", "response": "-- INSERT -- 60%", "captureSource": "vt", "transcriptPath": talk.Path(), "promptId": "q1"})
 	r.turn("later", map[string]any{"response": "-- INSERT --", "captureSource": "vt", "textState": "screen"})
 	r.turn("shell", map[string]any{"harness": "shell"})
 	r.turn("old", nil)
@@ -91,8 +99,10 @@ func TestEachTurnGetsOneSummaryOfItsPromptAndAnswer(t *testing.T) {
 	if got.System == "" || got.Model != "haiku" {
 		t.Errorf("asked %q with the system text %q", got.Model, got.System)
 	}
-	if rec, _ := r.st.Get(t.Context(), domain.Ref{Kind: "turn", ID: "whole"}); !rec.HasTag("export") {
-		t.Errorf("tags %v", rec.Tags())
+	for ref, want := range map[domain.Ref]bool{{Kind: "turn", ID: "whole"}: true, {Kind: "task", ID: "tk"}: false, {Kind: "lane", ID: "ln"}: false} {
+		if rec, err := r.st.Get(t.Context(), ref); err != nil || rec.HasTag("export") != want {
+			t.Errorf("%s has the tags %v (%v)", ref, rec.Tags(), err)
+		}
 	}
 
 	// The real answer arrives, and somebody clears a summary: only the first makes a new one.

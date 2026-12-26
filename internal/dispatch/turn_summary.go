@@ -146,7 +146,8 @@ func (t *turnSummarizer) summarize(ctx context.Context, cfg SummaryConfig, turn 
 		return err
 	}
 	if cfg.AutoTag {
-		applySummaryAutoTags(ctx, t.store, domain.Ref{}, sd, summaryTags(out, sd, tags))
+		// The turn only: the task and its lanes get tags from a summary that somebody asked for.
+		mergeTagsIntoRecord(ctx, t.store, turn, domain.FilterSemanticTags(summaryTags(out, sd, tags)))
 	}
 	return nil
 }

@@ -1,6 +1,25 @@
 package store
 
-import "bright/internal/domain"
+import (
+	"context"
+
+	"bright/internal/domain"
+)
+
+const (
+	summaryTagHelp    = "Apply the tags that a summary suggests. An automatic summary of a turn tags that turn only. A summary that you start by hand also tags its target and, for a turn or a pane, the task and the active lanes."
+	summaryTagHelpOld = "Automatically apply tags suggested by the summarizer agent to turns, panes, tasks, and lanes."
+)
+
+// seedSummaryTagHelp corrects the help of summary.auto_tag, unless the user wrote another one.
+func seedSummaryTagHelp(ctx context.Context, s *Store) error {
+	rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: "summary.auto_tag"})
+	if err != nil || rec.StringProp("description") != summaryTagHelpOld {
+		return nil // deleted, or not the first text
+	}
+	_, err = s.SetProperty(Automatic(ctx), rec.Ref(), "description", summaryTagHelp)
+	return err
+}
 
 // summarySettings say how summaries are made, and by which model.
 func summarySettings() map[string]map[string]any {
@@ -55,7 +74,7 @@ func summarySettings() map[string]map[string]any {
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "summary",
-			"description": "Automatically apply tags suggested by the summarizer agent to turns, panes, tasks, and lanes.",
+			"description": summaryTagHelp,
 		},
 		"summary.auto_summarize": {
 			"title":       "Auto-Summarize Prompts & Completions",
