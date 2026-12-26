@@ -165,11 +165,11 @@ func TestOnlyRealQuestionsCount(t *testing.T) {
 	scraped := func(id, title string, at time.Duration) {
 		d.add("question", id, at, map[string]any{"paneId": "pane-ask", "status": "open", "direction": "from_agent", "title": title})
 	}
-	scraped("qst-1", "setting for a week?**", 5*time.Minute)
-	scraped("qst-2", "✻ Pondering… (12s · esc to interrupt)", 5*time.Minute)
-	scraped("qst-3", "Should I keep the old steps for a week?", 5*time.Minute)
-	scraped("qst-4", "**Should I keep the old steps for a week?**", 5*time.Minute)
-	scraped("qst-5", "Should I have asked this before your last text?", 2*time.Minute)
+	scraped("qst-00000001", "setting for a week?**", 5*time.Minute)
+	scraped("qst-00000002", "✻ Pondering… (12s · esc to interrupt)", 5*time.Minute)
+	scraped("qst-00000003", "Should I keep the old steps for a week?", 5*time.Minute)
+	scraped("qst-00000004", "**Should I keep the old steps for a week?**", 5*time.Minute)
+	scraped("qst-00000005", "Should I have asked this before your last text?", 2*time.Minute)
 	d.add("question", "ques-2", 0, map[string]any{"paneId": "pane-ask", "status": "open", "direction": "from_user", "title": "How does the cache work?"})
 
 	var got []string

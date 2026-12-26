@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // What a saved question is. This file is the only place that decides it, and that decides
 // whether it needs the owner.
@@ -29,10 +32,12 @@ func NeedsAnswer(q Record) bool {
 	return AskKind(q) == AskDecision && strings.EqualFold(q.StringProp("status"), "open") && !q.BoolProp("archived")
 }
 
+var capturedID = regexp.MustCompile(`^qst-[0-9a-f]{8}$`)
+
 // readOffScreen is true for text that was only seen in a terminal. A question tool saves its
 // questions under the same kind of ID, but with a source or with choices.
 func readOffScreen(q Record) bool {
-	return strings.HasPrefix(q.ID, "qst-") && q.StringProp("source") != "hook" && !hasChoices(q)
+	return strings.HasPrefix(q.ID, "qst-") && capturedID.MatchString(q.ID) && q.StringProp("source") != "hook" && !hasChoices(q)
 }
 
 // askedByOwner is true when any mark says so. The kind "for_me" does not speak against it:

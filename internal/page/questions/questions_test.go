@@ -566,7 +566,7 @@ func TestQuestionsVisualLineReadlineOperations(t *testing.T) {
 func TestOffScreenTextsHaveTheirOwnView(t *testing.T) {
 	s := data{questions: []domain.Record{
 		{Kind: "question", ID: "ques-1", Props: map[string]any{"title": "Ship it?", "direction": "from_agent", "status": "open"}},
-		{Kind: "question", ID: "qst-1", Props: map[string]any{"title": "Seen in a pane?", "direction": "from_agent", "status": "open"}},
+		{Kind: "question", ID: "qst-0a1b2c3d", Props: map[string]any{"title": "Seen in a pane?", "direction": "from_agent", "status": "open"}},
 	}}
 	p := Spec().New()
 	for range 4 {
@@ -578,7 +578,7 @@ func TestOffScreenTextsHaveTheirOwnView(t *testing.T) {
 		p.Do(page.Command{Name: "filter"}, s)
 	}
 	p.Do(page.Show{Record: s.questions[1]}, s)
-	if got := p.Facts(s).Focused.ID; got != "qst-1" {
+	if got := p.Facts(s).Focused.ID; got != "qst-0a1b2c3d" {
 		t.Errorf("a link to the text focused %q", got)
 	}
 }
