@@ -252,3 +252,65 @@ func TestLiveBindingOverridesFlowThroughAllSurfaces(t *testing.T) {
 		t.Fatalf("Inspector TOP ACTIONS must show live rebound key 'g z' for task.cycle_status")
 	}
 }
+
+func TestSectionEntriesGroupedByActionPrefix(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageTasks, dotsOwner)
+
+	assertContiguousPrefixes := func(label string, ids []string) {
+		t.Helper()
+		seen := map[string]bool{}
+		prev := ""
+		for _, id := range ids {
+			p := actionPrefix(id)
+			if p != prev {
+				if seen[p] {
+					t.Fatalf("%s: prefix %q is split across non-contiguous runs (at %s)", label, p, id)
+				}
+				seen[p] = true
+				prev = p
+			}
+		}
+	}
+
+	// Verify `;` GLOBAL section keeps every prefix (record.*, ui.*, dot.*, etc.) contiguous.
+	h.press(";")
+	var globalIDs []string
+	for _, e := range h.a.overlayActionItems(h.a.currentFacts()) {
+		if e.scope == keymap.ScopeGlobal {
+			globalIDs = append(globalIDs, e.spec.ID)
+		}
+	}
+	if len(globalIDs) < 10 {
+		t.Fatalf("expected global actions in `;`, got %d", len(globalIDs))
+	}
+	assertContiguousPrefixes("`;` GLOBAL", globalIDs)
+	h.press("esc", "esc")
+
+	// Verify `:` OTHER section keeps every prefix contiguous too.
+	h.press(":")
+	var otherIDs []string
+	for _, e := range h.a.overlayActionItems(h.a.currentFacts()) {
+		if e.scope == keymap.ScopeOther {
+			otherIDs = append(otherIDs, e.spec.ID)
+		}
+	}
+	if len(otherIDs) < 10 {
+		t.Fatalf("expected other actions in `:`, got %d", len(otherIDs))
+	}
+	assertContiguousPrefixes("`:` OTHER", otherIDs)
+	h.press("esc", "esc")
+
+	// Verify `?` GLOBAL section keeps every prefix (record.*, ui.*, etc.) contiguous.
+	h.press("?")
+	var helpGlobalIDs []string
+	for _, e := range h.a.helpEntries(h.a.currentFacts()) {
+		if e.scope == keymap.ScopeGlobal {
+			helpGlobalIDs = append(helpGlobalIDs, e.binding.Action)
+		}
+	}
+	if len(helpGlobalIDs) < 10 {
+		t.Fatalf("expected global bindings in `?`, got %d", len(helpGlobalIDs))
+	}
+	assertContiguousPrefixes("`?` GLOBAL", helpGlobalIDs)
+}
