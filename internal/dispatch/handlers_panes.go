@@ -470,7 +470,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			return Result{}, true, err
 		}
 		if pid := rec.StringProp("paneId"); pid != "" {
-			_, _, _ = UpsertPaneSummaryReport(ctx, d.store, pid)
+			_, _, _ = UpsertPaneSummaryReport(d.forSender(ctx), d.store, pid)
 		}
 		return Result{ActionID: actionID, Message: "Summarized " + id, Data: updated}, true, nil
 	}

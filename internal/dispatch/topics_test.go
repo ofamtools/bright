@@ -25,7 +25,7 @@ type topicRig struct {
 func newTopicRig(t *testing.T) *topicRig {
 	r := &topicRig{messageRig: newMessageRig(t), at: time.Now()}
 	r.sorter = r.courier.topics
-	r.sorter.ask = func(_ context.Context, input string) (string, error) {
+	r.sorter.ask = func(_ context.Context, input string, _ aiCall) (string, error) {
 		r.inputs = append(r.inputs, input)
 		if r.answer == "" {
 			return "", topics.ErrNoAnswer

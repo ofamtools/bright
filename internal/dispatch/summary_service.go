@@ -520,7 +520,15 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 		if scope == domain.SummaryScopeTurn {
 			ask = ask.withoutTools()
 		}
-		resp, runErr := resolveSummaryAgentRunner(req.Runner)(ctx, ask)
+		resp, runErr := askAI(ctx, st, req.Runner, ask, aiCall{
+			kind: domain.AISummary, about: summaryAbout(ctx, st, scope, sd), refs: []domain.Ref{sd.targetRef, saved.Ref()},
+			read: func(resp AgentSummaryResponse) (string, error) {
+				if _, err := domain.ParseAgentSummaryJSON(resp.Stdout); err != nil && cfg.WriteMode != domain.SummaryWriteMCP {
+					return "", err
+				}
+				return "one report", nil
+			},
+		})
 		resolvedHarness, resolvedModel = cmp.Or(resp.Harness, resolvedHarness), cmp.Or(resp.Model, resolvedModel)
 		switch {
 		case runErr != nil:
@@ -593,6 +601,14 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 		Harness: resolvedHarness, Model: resolvedModel, WriteMode: cfg.WriteMode,
 		PromptID: savedPrompt.ID, DurationMs: durationMs, Fallback: usedFallback, Error: finalErr,
 	}, nil
+}
+
+// summaryAbout names what a summary is about. A turn is named by its pane, not by its text.
+func summaryAbout(ctx context.Context, st *store.Store, scope string, sd scopeData) string {
+	if scope == domain.SummaryScopeTurn {
+		return inPane(ctx, st, "a turn", sd.paneID)
+	}
+	return fmt.Sprintf("the %s “%s”", scope, sd.targetTitle)
 }
 
 // UpsertPaneSummaryReport enforces the single-unread-report-per-pane invariant.

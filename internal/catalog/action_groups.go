@@ -18,5 +18,6 @@ func groupedActions() []ActionSpec {
 		viewActions(),
 		pageTabActions(),
 		systemActions(),
+		helperActions(),
 	)
 }

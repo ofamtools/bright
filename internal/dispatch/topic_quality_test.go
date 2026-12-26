@@ -56,8 +56,8 @@ func TestTopicQuality(t *testing.T) {
 		titles[rec.ID] = rec.Title()
 	}
 	ask := r.courier.topics.ask
-	r.courier.topics.ask = func(ctx context.Context, input string) (string, error) {
-		out, err := ask(ctx, input)
+	r.courier.topics.ask = func(ctx context.Context, input string, call aiCall) (string, error) {
+		out, err := ask(ctx, input, call)
 		if os.Getenv("TOPIC_SHOW") != "" {
 			t.Logf("%s\n%s", input, out)
 		}

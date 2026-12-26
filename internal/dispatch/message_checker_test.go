@@ -26,7 +26,7 @@ func newCheckerRig(t *testing.T, mode, answer string) *checkerRig {
 	t.Setenv("BRIGHT_PANE_ID", "p2")
 	r.set("setting", domain.MessageQueueSetting, "value", domain.QueueAway)
 	r.set("setting", domain.CheckerSetting, "value", mode)
-	r.courier.check.judge = func(_ context.Context, input string) string {
+	r.courier.check.judge = func(_ context.Context, input string, _ domain.Record) string {
 		r.reads <- input
 		return r.answer
 	}
@@ -162,7 +162,7 @@ func TestSlowModelStopsNothing(t *testing.T) {
 	r := newCheckerRig(t, domain.CheckerOn, "")
 	never := make(chan struct{})
 	t.Cleanup(func() { close(never) })
-	r.courier.check.judge = func(context.Context, string) string { <-never; return checker.Hold }
+	r.courier.check.judge = func(context.Context, string, domain.Record) string { <-never; return checker.Hold }
 	rec := r.send(false, danger).Data.(domain.Record)
 	r.send(false, "next")
 	r.courier.round(t.Context(), r.clock)

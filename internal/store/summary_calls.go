@@ -25,6 +25,7 @@ const (
 	SummaryMade    = "made"
 	SummaryFailed  = "failed"  // no usable answer; tried again later, a few times
 	SummaryRefused = "refused" // the model itself has a problem; the turn goes on waiting
+	SummaryStopped = "stopped" // you stopped it, so it is not tried again
 	SummaryNoText  = "no text" // nothing to summarize, until the turn changes
 )
 
@@ -37,7 +38,7 @@ const (
 // change after quiet. Those that were tried least come first, then the oldest.
 func (s *Store) TurnsToSummarize(ctx context.Context, since, quiet, now time.Time, limit int) ([]domain.Record, error) {
 	ids, err := s.recordIDs(ctx, `SELECT r.id FROM records r LEFT JOIN (
-			SELECT turn_id, COUNT(*) AS tries, SUM(result='made') AS made, SUM(result='failed') AS failed,
+			SELECT turn_id, COUNT(*) AS tries, SUM(result IN ('made','stopped')) AS made, SUM(result='failed') AS failed,
 				MAX(CASE result WHEN 'failed' THEN called_at END) AS failed_at, MAX(CASE result WHEN 'no text' THEN called_at END) AS empty_at
 			FROM summary_calls GROUP BY turn_id) c ON c.turn_id=r.id
 		WHERE r.kind='turn' AND r.updated_at>=?1 AND r.created_at>=?1 AND r.updated_at<=?2

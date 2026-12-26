@@ -72,10 +72,15 @@ func (c *Courier) run() {
 	c.sums.start()
 	tick := time.NewTicker(courierEvery)
 	defer tick.Stop()
+	tidy := time.NewTicker(aiTidyEach)
+	defer tidy.Stop()
+	_ = tidyAICalls(context.Background(), c.store, time.Now())
 	for {
 		select {
 		case <-c.stop:
 			return
+		case <-tidy.C:
+			_ = tidyAICalls(context.Background(), c.store, time.Now())
 		case <-tick.C:
 			c.round(context.Background(), time.Now())
 		}
