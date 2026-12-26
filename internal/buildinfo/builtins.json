@@ -1,4 +1,4 @@
-{"version":"v0.3.127",
+{"version":"v0.3.129",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -365,6 +365,10 @@
 ,{"id":"feed.hide_exited_panes","title":"Hide Exited Panes in Feed","value":false}
 ,{"id":"feed.summary_debounce_sec","title":"Feed Summary Debounce (sec)","value":30}
 ,{"id":"files.track_marks","title":"Track Marked Files & Directories","value":true}
+,{"id":"gh.bin","title":"GitHub CLI (gh) Path","value":""}
+,{"id":"gh.config_dir","title":"GitHub CLI Config Folder","value":""}
+,{"id":"gh.cwd","title":"GitHub CLI Working Folder","value":""}
+,{"id":"gh.host","title":"GitHub CLI Host","value":""}
 ,{"id":"git.create_projects","title":"Create Projects for Repos","value":true}
 ,{"id":"git.ignore_paths","title":"Ignored Git Folders","value":""}
 ,{"id":"git.track_repos","title":"Track Git Repos","value":true}

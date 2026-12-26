@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.129",
+  "date": "2026-12-26",
+  "summary": "Two pipeline tests also pass on GitHub's Linux machines",
+  "changes": [
+    {
+      "text": "Two [[Pipelines]] tests now pass on Linux and GitHub Actions without bash or a global git user",
+      "look": "Nothing changes on the screen; only two test files changed so automated checks pass on GitHub.",
+      "feature": "Tests"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.128",
   "date": "2026-12-26",
   "summary": "Configure where Bright finds and runs [[gh]]",
