@@ -56,6 +56,7 @@ type App struct {
 	reads       *pageReads
 	turnTexts   *turnTexts
 	revealed    *revealState
+	chosenMode  filterChoice
 	about       *aboutState
 	mouse       *mouseState
 	copyMode    *copyModeState
@@ -67,6 +68,7 @@ type App struct {
 	system      *systemHost
 	steps       *stepsStrip
 	pageTabs    *pageTabs
+	sideTabs    *sideTabs
 	helpers     *helpersHost
 	run         *actionRun
 	calls       *windowCalls
@@ -129,6 +131,7 @@ func New(opts Options) *App {
 		system:      &systemHost{},
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
+		sideTabs:    &sideTabs{},
 		helpers:     &helpersHost{},
 		run:         &actionRun{},
 		calls:       &windowCalls{},

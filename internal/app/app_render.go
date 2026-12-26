@@ -33,7 +33,12 @@ func (a *App) renderAndFlush(w io.Writer) {
 	facts := a.currentFacts()
 
 	// 1. Top Navigation Bar (row 0)
-	a.drawTopBar(sw, pal, facts)
+	sideW := a.sideTabsWidth(sw)
+	if a.sideTabsOn() {
+		a.drawQuietBar(max(sideW, a.sideTabsOverWidth(sw)), sw, pal, facts)
+	} else {
+		a.drawTopBar(sw, pal, facts)
+	}
 
 	// 2. Main content geometry (rows 1 .. sh-2)
 	bodyY := 1
@@ -41,8 +46,8 @@ func (a *App) renderAndFlush(w io.Writer) {
 	if bodyH < 4 {
 		bodyH = 4
 	}
-	leftX := 0
-	availW := sw
+	leftX := sideW
+	availW := sw - sideW
 
 	inspW := 0
 	if a.ui.inspectorOpen && availW >= 86 && !a.prototypeFullStage() {
@@ -62,6 +67,11 @@ func (a *App) renderAndFlush(w io.Writer) {
 		a.drawInspector(render.Rect{X: leftX + availW, Y: bodyY, W: inspW, H: bodyH}, pal, facts)
 	}
 
+	over := a.sideTabsOverWidth(sw)
+	if sideW > 0 && over == 0 {
+		a.drawSideTabs(sideW, sh, pal)
+	}
+
 	// 2b. Snapshot all rendered indicators before overlays/modals cover them, and apply any active highlight.
 	a.captureRenderedIndicators()
 	a.applyIndicatorHighlight(pal)
@@ -74,6 +84,9 @@ func (a *App) renderAndFlush(w io.Writer) {
 	// 3b. Resolve single terminal size owner per paneID, blit clipped VT frames,
 	// and draw visible-only locked overlays over secondary viewports.
 	a.renderTermViewports(pal)
+	if over > 0 {
+		a.drawSideTabs(over, sh, pal)
+	}
 	a.drawMessageNotice(sw, pal)
 	a.drawStepsStrip(sw, sh, pal)
 
@@ -133,10 +146,15 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	}
 	x = a.drawBarSign(x, end, a.pageTabs.more(), "pages", pal.Gold, vt.AttrBold, pal)
 
+	a.drawBarEnd(bar.badges, x, sw, pal, facts)
+}
+
+// drawBarEnd draws the badges at the right of the top bar. x is where the rest of the bar ends.
+func (a *App) drawBarEnd(badges []topBadge, x, sw int, pal render.Palette, facts domain.Facts) {
 	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
 	// leftmost side of the right cluster never shifts the stationary mode/status badges).
 	rx := sw
-	for _, b := range bar.badges {
+	for _, b := range badges {
 		rx -= badgeWidth(b) + 1
 		a.screen.DrawBadge(rx, 0, rx+badgeWidth(b), b.label, b.fg, b.bg, true)
 		if b.id != "" {
@@ -164,9 +182,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	x := 1
 
 	if a.ui.searchEditing {
-		box := a.searchBox()
-		x = a.screen.DrawText(x, y, sw-2, "/ "+box.Text+"  (enter apply · esc clear · Readline)", pal.Amber, pal.Surface, vt.AttrBold)
-		a.screen.SetCursor(3+min(box.Caret, sw-6), y, true)
+		a.drawSearchLine(y, sw, pal)
 		return
 	}
 	x = a.drawBottomLeftSysStats(x, y, max(0, sw-x-24), pal)

@@ -51,11 +51,11 @@ jobs:
       - name: Full Test Suite
         run: |
           PKGS=$(go list ./... | grep -v '/internal/archtest$')
-          go test -count=1 $PKGS
+          scripts/test-known.sh -count=1 $PKGS
 
       - name: Race Detector (Concurrent Packages)
         run: >
-          go test -race -count=1
+          scripts/test-known.sh -race -count=1
           ./internal/daemon/...
           ./internal/mux/...
           ./internal/vt/...

@@ -42,22 +42,14 @@ type auxPageMeta struct {
 	hint  string
 }
 
-var pinnableAuxPages = []auxPageMeta{
-	{token: "replay", id: pageReplay, label: "Replay", icon: "▶", color: "emerald", hint: "Prompt Replay Player & Checklist Editor (g R)"},
-	{token: "activity", id: pageActivity, label: "Activity", icon: "≡", color: "cyan", hint: "Unified Chronological Activity & Background History (g x)"},
-	{token: "prompts", id: pagePrompts, label: "Prompts", icon: "✦", color: "violet", hint: "Saved Prompts & Summarize Templates (g S)"},
-	{token: "files", id: pageFiles, label: "Files", icon: "▤", color: "cyan", hint: "5 Switchable File Picker Prototypes (g f)"},
-	{token: "today", id: pageToday, label: "Today", icon: "☀", color: "amber", hint: "Daily Today Mode & Rollovers (g y)"},
-	{token: "checklists", id: pageChecklists, label: "Checklists", icon: "☑", color: "emerald", hint: "Custom Named Checklists with Per-List States (g O)"},
-	{token: "schedules", id: pageSchedules, label: "Schedules", icon: "⏱", color: "cyan", hint: "Recurring Schedules & Background Monitor (g s)"},
-	{token: "coordination", id: pageCoordination, label: "Coordination", icon: "⇄", color: "cyan", hint: "Who works on what in each repo, overlapping files, release turn (g u)"},
-	{token: "whatsnew", id: pageWhatsNew, label: "What's new", icon: "✦", color: "sky", hint: "What each release changed, how to get there and which keys to try"},
-	{token: "by_pane", id: pageByPane, label: "By pane", icon: "◫", color: "cyan", hint: "What each pane works on, the conversation with it, and what waits there"},
-	{token: "nouns", id: pageNouns, label: "Nouns", icon: "◈", color: "cyan", hint: "Every noun on the left; icon, color, opens-on, pages, actions, bindings, mode and missing actions on the right"},
-	{token: "system", id: pageSystem, label: "System", icon: "▤", color: "sky", hint: "What uses the processor, the memory and the disk, and what is safe to stop or free"},
-	{token: "helpers", id: pageHelpers, label: "Helpers", icon: "●", color: "violet", hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, how many tokens it used"},
-	{token: "topics", id: pageTopics, label: "Topics", icon: "◈", color: "teal", hint: "What you said about each thing, across all panes"},
-	{token: "my_questions", id: pageMyQuestions, label: "My questions", icon: "?", color: "cyan", hint: "What you asked, in your own words, with the answers (g Q)"},
+var pinnableAuxPages = auxPages()
+
+func auxPages() []auxPageMeta {
+	var out []auxPageMeta
+	for _, p := range domain.MorePages() {
+		out = append(out, auxPageMeta{token: p.Token, id: pageID(p.ID), label: p.Title, icon: p.Icon, color: p.Color, hint: p.Hint})
+	}
+	return out
 }
 
 func (a *App) activeCustomPageID() string {
@@ -93,21 +85,7 @@ func (a *App) currentPinToken() (token, label string) {
 }
 
 func (a *App) pinnedPageTokens() []string {
-	raw := a.ui.settingString("ui.pinned_pages", "")
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	seen := map[string]bool{}
-	var out []string
-	for _, part := range strings.Split(raw, ",") {
-		tok := strings.TrimSpace(part)
-		if tok == "" || seen[tok] {
-			continue
-		}
-		seen[tok] = true
-		out = append(out, tok)
-	}
-	return out
+	return domain.PinTokens(a.ui.settingString("ui.pinned_pages", ""))
 }
 
 func (a *App) isPageTokenPinned(token string) bool {
@@ -196,7 +174,12 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 // topBarTabs returns the ordered list of permanent top-bar tabs: core pages followed by
 // pinned auxiliary pages and pinned custom pages so pinned pages never disappear, and then the
 // pages of agents that have a tab for now.
-func (a *App) topBarTabs() []topTab { return append(a.lastingTabs(), a.agentPageTabs()...) }
+func (a *App) topBarTabs() []topTab {
+	if a.sideTabsOn() {
+		return a.sideTabsAsTabs()
+	}
+	return append(a.lastingTabs(), a.agentPageTabs()...)
+}
 
 // lastingTabs are the tabs that stay: core pages and pins.
 func (a *App) lastingTabs() []topTab {
@@ -225,10 +208,7 @@ func (a *App) lastingTabs() []topTab {
 		}
 	}
 	pages := slices.DeleteFunc(slices.Clone(a.findRecords("page", "")), func(rec domain.Record) bool { return !rec.BoolProp("pinned") })
-	// In the order they were made, so that an update does not move them.
-	slices.SortFunc(pages, func(x, y domain.Record) int {
-		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), cmp.Compare(x.ID, y.ID))
-	})
+	domain.SortPinnedPages(pages)
 	for _, rec := range pages {
 		tabs = append(tabs, a.pageTab(rec, true, 16))
 	}

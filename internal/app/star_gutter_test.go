@@ -157,6 +157,7 @@ func TestListStarGutterAlignsStarredAndUnstarredAcrossPages(t *testing.T) {
 	pipe := pipeline.NewEngine(st, m, nil)
 	disp := dispatch.New(st, cat, m, pipe)
 	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: disp})
+	tabsAtTop(t, a)
 	a.SetSize(140, 34)
 	a.refreshCacheIfNeeded()
 

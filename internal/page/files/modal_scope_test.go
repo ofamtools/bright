@@ -95,7 +95,7 @@ func (f *fakeSnap) Flag(setting string, fallback bool) bool {
 func (f *fakeSnap) StepRecords(domain.Record) []domain.Record { return nil }
 func (f *fakeSnap) Steps(domain.Record) []page.Step           { return nil }
 func (f *fakeSnap) Run(domain.Record) page.RunInfo            { return page.RunInfo{} }
-func (f *fakeSnap) FilterMode() string                        { return "fuzzy" }
+func (f *fakeSnap) FilterMode(string) domain.FilterModeSpec   { return domain.DefaultFilterModes()[0] }
 func (f *fakeSnap) RecentLines(string, int) []string          { return nil }
 func (f *fakeSnap) ChildPanes(string) []domain.Record         { return nil }
 func (f *fakeSnap) PaneAlive(string) bool                     { return false }

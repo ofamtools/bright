@@ -23,7 +23,7 @@
         "name": "answer",
         "show": "markdown",
         "when": "{@answer|@tail}",
-        "text": "`[Agent · {harness|'agent'}]`\n{@answer|@tail}",
+        "text": "`[Agent · {harness|'agent'}]`\n{@answer|@tail} {@more}",
         "style": {
           "lines": 7,
           "tight": true,

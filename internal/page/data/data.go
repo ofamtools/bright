@@ -210,7 +210,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	kind := p.kind(s)
 	scope := p.activeScope(s)
 
-	f := page.Facts{Search: p.search.Facts(), NewKind: kind, Insets: true}
+	f := page.Facts{Search: p.search.Facts(), ModeFor: kind, NewKind: kind, Insets: true}
 	if len(rows) > 0 {
 		f.Focused, f.HasFocused = rows[p.rows.At(len(rows))], true
 	} else if s.Count("noun") > 0 {

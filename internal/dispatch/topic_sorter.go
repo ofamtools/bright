@@ -147,7 +147,7 @@ func (t *topicSorter) whole(ctx context.Context, waiting []domain.Record, now ti
 			ask, at = append(ask, turn), append(at, i)
 		}
 	}
-	for n, turn := range turntext.All(ctx, t.store, ask) {
+	for n, turn := range turntext.ReadAll(ctx, t.store, ask) {
 		out[at[n]], kept[turn.ID] = turn, readTurn{turn: turn, of: ask[n].UpdatedAt}
 	}
 	t.texts = kept

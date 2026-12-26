@@ -19,6 +19,7 @@ func (a *App) handleKey(k keymap.Key) {
 	a.noteUserKey(time.Now())
 	defer a.settlePaneQueue()
 	defer a.notePageLook()
+	defer a.settleSideTabs(a.savedSideTabs(), a.shownPageKey())
 	a.settleReply()
 	if a.handleSandboxKey(k) {
 		return
@@ -295,7 +296,11 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 }
 
 func (a *App) handleNormalKey(k keymap.Key) {
-	if a.keymap.Pending() == "" && a.hosted.keysFirst(a.ui.page) && a.pageKey(k.Name, "normal") {
+	if a.sideTabsFocused() {
+		a.sideTabsKey(k)
+		return
+	}
+	if !a.ui.isWinPrefixPending() && a.keymap.Pending() == "" && a.hosted.keysFirst(a.ui.page) && a.pageKey(k.Name, "normal") {
 		return
 	}
 	// Esc clears any in-progress count, window prefix, or chord prefix first;
@@ -344,7 +349,7 @@ func (a *App) handleNormalKey(k keymap.Key) {
 			a.setStatus(a.focusPaneLabel(), false)
 			return
 		case "h", "left":
-			a.tellShown(page.Window{Step: -1})
+			a.windowLeft()
 			return
 		case "l", "right":
 			a.tellShown(page.Window{Step: 1})

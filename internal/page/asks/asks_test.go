@@ -23,6 +23,13 @@ type data struct {
 func (d data) Records(kind string) iter.Seq[domain.Record] {
 	return slices.Values(slices.DeleteFunc(slices.Clone(d.records), func(r domain.Record) bool { return r.Kind != kind }))
 }
+func (d data) Record(ref domain.Ref) (domain.Record, bool) {
+	at := slices.IndexFunc(d.records, func(r domain.Record) bool { return r.Ref() == ref })
+	if at < 0 {
+		return domain.Record{}, false
+	}
+	return d.records[at], true
+}
 func (d data) Now() time.Time             { return noon }
 func (d data) Search() string             { return d.search }
 func (d data) PaneTitle(id string) string { return "Pane " + id }
@@ -141,7 +148,7 @@ func TestFailedSendKeepsTheDraft(t *testing.T) {
 func TestDecisionViews(t *testing.T) {
 	s := decisions()
 	p := settled(newDecisions(), s, 140, 40)
-	for _, want := range [][]string{{"Answered (1)", "Old one?", "(•) 1  Yes"}, {"All (4)", "Which day?", "Old one?"}, {"Read off the screen (1)", "Seen in a pane?", "read off the terminal"}, {"Open (3)"}} {
+	for _, want := range [][]string{{"Answered (1)", "Old one?", "(•) 1  Yes"}, {"All (4)", "Which day?", "Old one?"}, {"Read off the screen (1)", "Seen in a pane?", "read off the terminal", "Collecting is off"}, {"Open (3)"}} {
 		do(p, s, "view", 0)
 		wantText(t, frame(p, s, 140, 40), want...)
 	}

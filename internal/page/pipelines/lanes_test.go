@@ -49,8 +49,11 @@ func (f *fakePipeSnap) Run(domain.Record) page.RunInfo            { return page.
 func (f *fakePipeSnap) Starred(domain.Record) bool                { return false }
 func (f *fakePipeSnap) Style(string) (string, string)             { return "⚡", "emerald" }
 func (f *fakePipeSnap) Search() string                            { return "" }
-func (f *fakePipeSnap) Record(domain.Ref) (domain.Record, bool)   { return domain.Record{}, false }
-func (f *fakePipeSnap) PaneTitle(id string) string                { return f.paneTitles[id] }
+func (f *fakePipeSnap) FilterMode(string) domain.FilterModeSpec {
+	return domain.DefaultFilterModes()[0]
+}
+func (f *fakePipeSnap) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }
+func (f *fakePipeSnap) PaneTitle(id string) string              { return f.paneTitles[id] }
 func (f *fakePipeSnap) Flag(k string, fallback bool) bool {
 	if v, ok := f.flags[k]; ok {
 		return v

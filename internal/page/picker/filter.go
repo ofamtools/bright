@@ -19,7 +19,7 @@ type Item struct {
 	ID, Label, Detail, Badge, Color string
 }
 
-// Matcher matches picker rows and actions under fuzzy, substring or regex mode.
+// Matcher matches picker rows under the match type of a filter mode.
 type Matcher struct {
 	mode     string
 	query    string
@@ -28,22 +28,10 @@ type Matcher struct {
 	regexErr bool
 }
 
-// ParseFilterMode normalizes a filter mode name to fuzzy, substring or regex.
-func ParseFilterMode(raw string) string {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "substring", "substr":
-		return "substring"
-	case "regex", "regexp":
-		return "regex"
-	default:
-		return "fuzzy"
-	}
-}
-
 // CompileFilter prepares a matcher for mode and rawQuery.
-func CompileFilter(mode, rawQuery string) Matcher {
+func CompileFilter(mode domain.FilterModeSpec, rawQuery string) Matcher {
 	m := Matcher{
-		mode:  ParseFilterMode(mode),
+		mode:  domain.NormalizeMatchType(mode.MatchType),
 		query: strings.TrimSpace(rawQuery),
 	}
 	m.lower = strings.ToLower(m.query)
@@ -65,6 +53,12 @@ func (m Matcher) Match(primary, id, fullHaystack string) (int, bool) {
 		return 1, true
 	}
 	switch m.mode {
+	case "exact":
+		if strings.EqualFold(strings.TrimSpace(primary), m.query) || strings.EqualFold(id, m.query) {
+			return 100, true
+		}
+		return 0, false
+
 	case "substring":
 		pl := strings.ToLower(primary)
 		il := strings.ToLower(id)
@@ -120,7 +114,7 @@ func (m Matcher) Match(primary, id, fullHaystack string) (int, bool) {
 }
 
 // FilterItems narrows and ranks items according to mode and query.
-func FilterItems(items []Item, mode, query string) []Item {
+func FilterItems(items []Item, mode domain.FilterModeSpec, query string) []Item {
 	matcher := CompileFilter(mode, query)
 	if matcher.IsEmpty() {
 		return items
@@ -146,25 +140,8 @@ func FilterItems(items []Item, mode, query string) []Item {
 	return out
 }
 
-// FilterModeBadge returns the pill text and semantic color name for mode and query.
-func FilterModeBadge(mode, query string) (label, colorToken string) {
-	switch ParseFilterMode(mode) {
-	case "substring":
-		return "SUBSTR", "cyan"
-	case "regex":
-		if q := strings.TrimSpace(query); q != "" {
-			if _, err := regexp.Compile("(?i)" + q); err != nil {
-				return "REGEX!", "rose"
-			}
-		}
-		return "REGEX", "amber"
-	default:
-		return "FUZZY", "violet"
-	}
-}
-
 // DrawFilterBar draws the shared filter input row used by pickers, dropdowns and palettes.
-func DrawFilterBar(s *render.Screen, x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, mode string, pal render.Palette) {
+func DrawFilterBar(s *render.Screen, x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, mode domain.FilterModeSpec, pal render.Palette) {
 	s.FillRect(render.Rect{X: x, Y: y, W: iw, H: 1}, ' ', pal.Text, pal.Bg, 0)
 	modeTag := "NORMAL"
 	tagFG, tagBG := pal.Cyan, pal.SurfaceHi
@@ -177,7 +154,7 @@ func DrawFilterBar(s *render.Screen, x, y, iw int, insertTag string, insert bool
 	}
 	tx := s.DrawBadge(x, y, x+iw, modeTag, tagFG, tagBG, true) + 1
 
-	fLabel, fColToken := FilterModeBadge(mode, buf.String())
+	fLabel, fColToken := domain.CompileFilterMode(mode, buf.String()).Badge()
 	fBadgeW := runewidth.StringWidth(fLabel) + 2
 	rightReserve := 0
 	if iw-(tx-x) >= fBadgeW+10 {

@@ -112,6 +112,7 @@ func TestPickerModalShowsFullDetailInPreviewPane(t *testing.T) {
 
 func TestQuestionsPageGroupedBatchFlowZeroModals(t *testing.T) {
 	h := newUI(t)
+	h.setSetting(domain.TabsPlaceSetting, domain.TabsAtTop)
 	h.onePageForQuestions()
 	h.a.screen.Resize(160, 48)
 

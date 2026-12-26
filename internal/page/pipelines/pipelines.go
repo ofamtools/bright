@@ -88,7 +88,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	pipes := pipelines(s)
 	runs := p.runs(s)
-	f := page.Facts{Extra: map[string]string{}}
+	f := page.Facts{ModeFor: "*", Extra: map[string]string{}}
 	if len(pipes) > 0 {
 		f.Focused, f.HasFocused = pipes[at(p.pipe, len(pipes))], true
 		f.Extra["pipeline"] = f.Focused.ID

@@ -1,5 +1,112 @@
 [
   {
+    "version": "v0.3.110",
+    "date": "2026-12-26",
+    "summary": "Pages at the side, the last reply as the answer, and a Helpers page",
+    "changes": [
+      {
+        "text": "Your pages are a list at the side, with what each waits for",
+        "where": "Everywhere",
+        "open": "feed",
+        "steps": [
+          { "key": "g \\", "does": "goes to the list; enter opens a page" },
+          { "key": "g |", "does": "makes the list narrow or wide" },
+          { "key": "ctrl+w h", "does": "also goes to the list" }
+        ],
+        "expect": "d, e, * and # act only on the row you are on. For tabs at the top as before, set ui.tabs_place to top.",
+        "setting": "ui.tabs_place",
+        "feature": "Pages at the side"
+      },
+      {
+        "text": "The last reply of a turn is its answer",
+        "where": "Threads, Topics, Feed, Tasks",
+        "open": "topics",
+        "steps": [
+          { "key": "Z", "does": "opens the earlier replies, each with its time" }
+        ],
+        "expect": "No more Continued parts. A very short answer ends with +2 earlier. The whole text stays stored.",
+        "setting": "turns.all_replies",
+        "feature": "Answers"
+      },
+      {
+        "text": "Helpers: every AI call that Bright makes by itself",
+        "where": "Helpers",
+        "open": "helpers",
+        "steps": [
+          { "key": "enter", "does": "shows what it was asked and what it answered" },
+          { "key": "x", "does": "stops one that is at work" }
+        ],
+        "expect": "Turn summaries, topics, reports and the message check, with what they are doing now and how many tokens they used.",
+        "setting": "ui.helpers_page",
+        "feature": "Helpers"
+      },
+      {
+        "text": "ctrl+r switches the filter on every page",
+        "where": "Config, Tasks, Feed, Focus, Data",
+        "open": "config",
+        "steps": [
+          { "key": "/", "does": "starts the filter; its line names the mode" },
+          { "key": "ctrl+r", "does": "goes to the next mode, for all pages" }
+        ],
+        "expect": "The rows change at once, and the mode is the same everywhere.",
+        "feature": "Filter"
+      },
+      {
+        "text": "Closing a pane also ends the program in it",
+        "where": "Agents",
+        "open": "agents",
+        "steps": [
+          { "key": ":", "does": "type system and press enter to see what still runs" }
+        ],
+        "expect": "Counts for panes opened from now on. Also new: turn signals.screen_questions off and lines on the screen that look like questions are not saved.",
+        "setting": "signals.screen_questions",
+        "feature": "Panes"
+      }
+    ]
+  },
+  {
+    "version": "v0.3.109",
+    "date": "2026-12-26",
+    "summary": "Unified ContextChain bindings and live configured key overrides across ;, :, ?, Inspector, and keymap",
+    "changes": [
+      {
+        "text": "Live configured key overrides now flow through `;`, `:`, `?`, and [[Inspector]] `TOP ACTIONS`",
+        "where": "Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": ";",
+            "does": "shows live rebound keys (and blank when a binding is disabled)"
+          },
+          {
+            "key": ":",
+            "does": "orders all actions by THIS NOUN -> THIS PAGE -> GLOBAL -> OTHER with live keys"
+          }
+        ],
+        "expect": "Rebinding or disabling any binding immediately updates `;`, `:`, `?`, and Inspector; searching `;` or `:` also matches rebound keys.",
+        "setting": "ui.actions_group_by_scope",
+        "feature": "ContextChain bindings"
+      },
+      {
+        "text": "[[Contextual Help]] (`?`) and [[Keymap Resolver]] walk the same [[ContextChain]] (`this noun` -> `this page` -> `global`)",
+        "where": "Tasks",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "?",
+            "does": "lists THIS NOUN, THIS PAGE (including page-local keys), GLOBAL, and OTHER modes"
+          },
+          {
+            "key": "esc",
+            "does": "closes Contextual Help"
+          }
+        ],
+        "expect": "Key resolution walks user overrides -> focused dot/live -> this noun -> this page -> active guard -> global -> fallback motions without ad-hoc numeric priorities.",
+        "feature": "Contextual help"
+      }
+    ]
+  },
+  {
     "version": "v0.3.108",
     "date": "2026-12-26",
     "summary": "Contextual actions (;) and Bindings work page ordered: this noun, then this page, then global",

@@ -32,6 +32,10 @@ func NeedsAnswer(q Record) bool {
 	return (q.Kind == "decision" || q.Kind == "question") && AskKind(q) == AskDecision && strings.EqualFold(q.StringProp("status"), "open") && !q.BoolProp("archived")
 }
 
+// ScreenQuestionsSetting says whether lines on a terminal that look like questions are saved
+// as records. Off, only what an agent asks through a tool or a hook is saved.
+const ScreenQuestionsSetting = "signals.screen_questions"
+
 var capturedID = regexp.MustCompile(`^qst-[0-9a-f]{8}$`)
 
 // FiledAs is the noun that a new record belongs to. A question from an agent is a decision,

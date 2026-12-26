@@ -319,7 +319,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		if err != nil {
 			return scopeData{}, err
 		}
-		return turnScope(ctx, st, turntext.Whole(ctx, st, turn)), nil
+		return turnScope(ctx, st, turntext.Read(ctx, st, turn)), nil
 
 	case domain.SummaryScopePane:
 		paneRec, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: targetID})

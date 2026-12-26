@@ -32,7 +32,7 @@ func (p *Page) lanesFirstEnabled(s page.Snapshot) bool {
 // child sublanes immediately underneath.
 func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
 	var all []domain.Record
-	search := strings.ToLower(strings.TrimSpace(s.Search()))
+	search := domain.CompileFilterMode(s.FilterMode("*"), s.Search())
 	for l := range s.Records("lane") {
 		if l.Kind != "lane" || l.BoolProp("archived") {
 			continue
@@ -70,14 +70,6 @@ func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
 		return cmp.Compare(rootRank(a), rootRank(b))
 	})
 
-	matchesSearch := func(l domain.Record) bool {
-		if search == "" {
-			return true
-		}
-		hay := strings.ToLower(l.Title() + " " + l.StringProp("summary") + " " + l.StringProp("branch") + " " + domain.LaneStatus(l))
-		return strings.Contains(hay, search)
-	}
-
 	var rows []laneRow
 	var walk func(l domain.Record, depth int, isLast bool)
 	walk = func(l domain.Record, depth int, isLast bool) {
@@ -102,11 +94,11 @@ func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
 	}
 
 	for i, r := range roots {
-		if search != "" {
+		if !search.IsEmpty() {
 			tree := forest.Tree(r.ID)
 			hit := false
 			for _, node := range tree {
-				if matchesSearch(node) {
+				if _, ok := search.MatchRecord(node, "title"); ok {
 					hit = true
 					break
 				}

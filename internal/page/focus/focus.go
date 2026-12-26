@@ -53,7 +53,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			At: at, Size: len(all), Chrome: 8, RowHeight: 1,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
 		},
-		Insets: true,
+		Insets:  true,
+		ModeFor: "*",
 	}
 	if len(all) > 0 {
 		f.Focused, f.HasFocused = all[at].record, true

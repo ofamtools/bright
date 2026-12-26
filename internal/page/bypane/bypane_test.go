@@ -83,11 +83,12 @@ func (d *data) RecentLines(string, int) []string { return []string{"Running the 
 func (d *data) TaskTitle(id string) string {
 	return map[string]string{"task-1": "Checkout in one step"}[id]
 }
-func (d *data) PaneTitle(id string) string { return map[string]string{"pane-boss": "orchestrator"}[id] }
-func (d *data) Now() time.Time             { return noon.Add(time.Hour) }
-func (d *data) Epoch() int64               { return d.epoch }
-func (d *data) Version() int64             { return 0 }
-func (d *data) Search() string             { return "" }
+func (d *data) PaneTitle(id string) string              { return map[string]string{"pane-boss": "orchestrator"}[id] }
+func (d *data) Now() time.Time                          { return noon.Add(time.Hour) }
+func (d *data) Epoch() int64                            { return d.epoch }
+func (d *data) Version() int64                          { return 0 }
+func (d *data) Search() string                          { return "" }
+func (d *data) FilterMode(string) domain.FilterModeSpec { return domain.DefaultFilterModes()[0] }
 
 // shop has a pane with a question, a working one, an idle one, and a closed one.
 func shop() *data {

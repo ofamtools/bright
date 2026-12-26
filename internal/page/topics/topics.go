@@ -66,6 +66,7 @@ func Spec() page.Spec {
 		key("R", "side==topics", page.Command{Name: "rename"}),
 		key("m", "side==topics", page.Command{Name: "merge"}),
 		key(">", "side==topics", page.Command{Name: "below"}),
+		key(domain.RepliesKey, "side==content && stop==talk", page.Command{Name: "replies"}),
 	}
 	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", When: inside, Intent: page.Command{Name: "move", N: step}})
@@ -107,6 +108,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{
 		Badge:   page.Badge{Text: "◈ Topics", Color: "teal"},
 		Search:  p.search.Facts(),
+		ModeFor: "topic",
 		NewKind: "topic",
 		Extra:   map[string]string{"side": p.side, "stop": p.stop},
 	}
@@ -135,7 +137,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.refresh(s, false)
 	case page.Search:
 		before := p.search.Text()
-		p.search.DoForKind(in, s, "topic")
+		p.search.Do(in)
 		p.refresh(s, true)
 		if text := p.search.Text(); text != "" && text != before {
 			p.choose(p.data.bestMatch())
@@ -175,7 +177,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 
 // refresh sorts the records again when they or the search changed, and stays on the topic.
 func (p *Page) refresh(s page.Snapshot, now bool) {
-	stamp := fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), p.search.Text(), p.search.ModeID())
+	stamp := fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), p.search.Text(), searchbox.Mode(s, "topic").ID)
 	switch {
 	case stamp == p.stamp:
 		p.wake = time.Time{}
@@ -312,6 +314,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.move(in.N)
 	case "scroll":
 		p.read.ScrollBy(in.N * max(scrollStep, p.layout().talkRows/2))
+	case "replies":
+		if ex, ok := p.read.Current(p.shown()); ok {
+			return []page.Effect{page.Run{Action: "turn.toggle_replies", Args: map[string]any{"id": ex.Turn().ID}}}
+		}
 	case "mine":
 		p.mine = !p.mine
 		text := "Showing every text again"

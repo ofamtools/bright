@@ -1627,7 +1627,7 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "ui.filter_mode.cycle", Noun: "ui", Verb: "cycle_filter_mode",
 			Title: "Cycle filter mode", Description: "Cycle active filter mode across applicable filter_mode records (fuzzy, substring, regex, exact, and noun-specific modes).",
-			Tier: "atomic", Mode: "insert", When: "overlayOpen || filtering", ShortLabel: "filter mode",
+			Tier: "atomic", Mode: "insert", When: "filterByMode", ShortLabel: "filter mode",
 			Params: []ParamSpec{
 				{Name: "mode", Type: "string", Description: "Optional explicit filter_mode ID or match type (fuzzy, substring, regex, exact, binding.key, binding.action)"},
 			},

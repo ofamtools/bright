@@ -153,7 +153,11 @@ func (b *binder) path(p string, it item) string {
 		}
 		switch name {
 		case "answer":
-			return domain.LastAnswerPart(it.rec.StringProp("response"))
+			return domain.AnswerOf(it.rec)
+		case "more":
+			return it.rec.StringProp(domain.EarlierShortProp)
+		case "earlier":
+			return it.rec.StringProp(domain.EarlierRepliesProp)
 		case "note":
 			return it.rec.StringProp(domain.TextNoteProp)
 		case "label":

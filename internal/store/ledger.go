@@ -193,8 +193,13 @@ func seedLatestOnly(ctx context.Context, s *Store) error {
 	if err := markLatestOnly(ctx, s, "history-latest-only-v1", "What the History Leaves Out", latestOnlyProps()); err != nil {
 		return err
 	}
-	return markLatestOnly(ctx, s, "history-page-unread-v1", "The History Leaves Out Whether a Page Was Read", map[string][]map[string]any{
+	if err := markLatestOnly(ctx, s, "history-page-unread-v1", "The History Leaves Out Whether a Page Was Read", map[string][]map[string]any{
 		"page": {{"name": "unread", "type": string(domain.PropBool)}},
+	}); err != nil {
+		return err
+	}
+	return markLatestOnly(ctx, s, "history-setting-chosen-v1", "The History Leaves Out What a Key Chose", map[string][]map[string]any{
+		"setting": {{"name": "chosen", "type": string(domain.PropString), "description": "What you last chose with a key instead of the value, such as open>folded."}},
 	})
 }
 

@@ -43,9 +43,13 @@ func NewResolver(cat *catalog.Catalog, customRecords []domain.Record) *Resolver 
 
 // Reload rebuilds the binding table from Catalog defaults + store `binding` records.
 func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
-	var list []Binding
+	type entry struct {
+		binding Binding
+		custom  bool
+	}
+	var list []entry
 	byID := map[string]int{}
-	add := func(b Binding) {
+	add := func(b Binding, custom bool) {
 		b.Key = normalizeSeq(b.Key)
 		if b.Mode == "" {
 			b.Mode = "normal"
@@ -58,35 +62,35 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 		}
 		if b.ID != "" {
 			if i, exists := byID[b.ID]; exists {
-				list[i] = b
+				list[i] = entry{binding: b, custom: custom}
 				return
 			}
 			byID[b.ID] = len(list)
 		}
-		list = append(list, b)
+		list = append(list, entry{binding: b, custom: custom})
 	}
 	if cat != nil {
 		for _, spec := range cat.All() {
 			if strings.TrimSpace(spec.DefaultKey) != "" {
-				add(Binding{ID: "spec." + spec.ID, Key: spec.DefaultKey, Mode: spec.Mode, Action: spec.ID, Label: spec.ShortLabel, When: spec.When})
+				add(Binding{ID: "spec." + spec.ID, Key: spec.DefaultKey, Mode: spec.Mode, Action: spec.ID, Label: spec.ShortLabel, When: spec.When}, false)
 			}
 		}
 		for _, b := range cat.DefaultBindings() {
-			add(b)
+			add(b, false)
 		}
 	}
 	for _, rec := range customRecords {
 		i, exists := byID[rec.ID]
 		if enabled, ok := rec.Props["enabled"].(bool); ok && !enabled {
 			if exists {
-				list[i].Key = ""
+				list[i].binding.Key = ""
 			}
 			continue
 		}
 		key, action := rec.StringProp("key"), strings.TrimSpace(rec.StringProp("action"))
 		if strings.TrimSpace(key) == "" || action == "" {
 			if exists && strings.TrimSpace(key) == "" {
-				list[i].Key = ""
+				list[i].binding.Key = ""
 			}
 			continue
 		}
@@ -94,12 +98,13 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 		if label == "" {
 			label = action
 		}
+		isCustom := !rec.BoolProp("builtin")
 		prio := rec.IntProp("priority")
 		if prio <= 0 {
-			if !rec.BoolProp("builtin") {
+			if isCustom {
 				prio = 100
 			} else if exists {
-				prio = list[i].Priority
+				prio = list[i].binding.Priority
 			}
 		}
 		var args map[string]any
@@ -111,23 +116,33 @@ func (r *Resolver) Reload(cat *catalog.Catalog, customRecords []domain.Record) {
 				args = nil
 			}
 		}
-		add(Binding{ID: rec.ID, Key: key, Mode: rec.StringProp("mode"), Action: action, Label: label, When: rec.StringProp("when"), Args: args, Priority: prio})
+		add(Binding{ID: rec.ID, Key: key, Mode: rec.StringProp("mode"), Action: action, Label: label, When: rec.StringProp("when"), Args: args, Priority: prio}, isCustom)
 	}
-	list = slices.DeleteFunc(list, func(b Binding) bool { return b.Key == "" })
+	list = slices.DeleteFunc(list, func(e entry) bool { return e.binding.Key == "" })
 
-	// Sort descending by priority so minor modes and user overrides win deterministically.
+	// Sort by ContextChain specificity (user override -> dot/live -> this noun -> this page ->
+	// active guard -> global -> fallback motions) so resolution always walks from focused outward.
 	sort.SliceStable(list, func(i, j int) bool {
-		if list[i].Priority != list[j].Priority {
-			return list[i].Priority > list[j].Priority
+		ri, rj := contextChainRank(list[i].binding, list[i].custom), contextChainRank(list[j].binding, list[j].custom)
+		if ri != rj {
+			return ri < rj
 		}
-		if list[i].Key != list[j].Key {
-			return list[i].Key < list[j].Key
+		if list[i].binding.Priority != list[j].binding.Priority {
+			return list[i].binding.Priority > list[j].binding.Priority
 		}
-		return list[i].ID < list[j].ID
+		if list[i].binding.Key != list[j].binding.Key {
+			return list[i].binding.Key < list[j].binding.Key
+		}
+		return list[i].binding.ID < list[j].binding.ID
 	})
 
+	bindings := make([]Binding, len(list))
+	for i, e := range list {
+		bindings[i] = e.binding
+	}
+
 	r.mu.Lock()
-	r.bindings = list
+	r.bindings = bindings
 	// Preserve r.pending across live store refreshes (e.g. background pane/pipeline
 	// status updates) so an in-progress chord never silently cancels mid-sequence.
 	r.mu.Unlock()

@@ -4,6 +4,10 @@ import "bright/internal/domain"
 
 func turnTextSettings() map[string]map[string]any {
 	return map[string]map[string]any{
+		domain.AllRepliesSetting: {
+			"title": "Show All Replies of a Turn", "value": false, "valueType": "bool", "category": "display",
+			"description": "Off: when an agent answered a turn more than once, the last reply is the answer, and a line says how many came before (Z opens them). On: all replies are shown one after the other, as before.",
+		},
 		domain.TurnTextSetting: {
 			"title": "Text of Agent Turns", "value": domain.TurnTextAgent, "valueType": "enum", "category": "signals",
 			"options":     []string{domain.TurnTextAgent, domain.TurnTextScreen},

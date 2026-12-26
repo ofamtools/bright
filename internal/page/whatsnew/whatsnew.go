@@ -100,8 +100,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			At: p.cursor.At(n), Size: n, Chrome: headLines + 1, RowHeight: 1,
 			ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true,
 		},
-		Badge: page.Badge{Text: "✦ What's new", Color: "sky"},
-		Extra: map[string]string{},
+		Badge:   page.Badge{Text: "✦ What's new", Color: "sky"},
+		ModeFor: "change",
+		Extra:   map[string]string{},
 	}
 	if p.open && n > 0 {
 		f.Extra["drawer"] = "open" // the shell sends esc to a page that says so

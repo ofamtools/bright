@@ -127,7 +127,7 @@ func (p *Page) searchHub(in page.Search, s page.Snapshot) []page.Effect {
 	if p.hubSearch == nil {
 		p.hubSearch = searchbox.New()
 	}
-	changed := p.hubSearch.DoForKind(in, s, p.hubFilterTargetKind())
+	changed := p.hubSearch.Do(in)
 	if changed || in.Op == "clear" {
 		p.focusHubRow(0)
 		if tk, ok := p.hubTask(s); ok {
@@ -145,11 +145,7 @@ func tasksLeftMatcher(s page.Snapshot) domain.FilterMatcher {
 	if q == "" {
 		return domain.FilterMatcher{}
 	}
-	mt := strings.ToLower(strings.TrimSpace(s.FilterMode()))
-	if mt != "fuzzy" && mt != "substring" && mt != "regex" && mt != "exact" {
-		mt = "substring"
-	}
-	return domain.CompileFilterMode(domain.FilterModeSpec{ID: mt, MatchType: mt}, q)
+	return domain.CompileFilterMode(s.FilterMode("*"), q)
 }
 
 func filterTasksByScope(tasks []domain.Record, s page.Snapshot, immuneID string) []domain.Record {

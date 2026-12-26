@@ -34,20 +34,20 @@ const (
 	pageChecklists pageID = "checklists"
 )
 
-var pageOrder = []struct {
+type mainPage struct {
 	id    pageID
 	num   string
 	label string
-}{
-	{pageFocus, "1", "Focus"},
-	{pageFeed, "2", "Feed"},
-	{pageAgents, "3", "Agents"},
-	{pageTasks, "4", "Tasks"},
-	{pagePipelines, "5", "Pipelines"},
-	{pageData, "6", "Data"},
-	{pageConfig, "7", "Config"},
-	{pageQuestions, "8", "Decisions"},
-	{pagePrototypes, "9", "Prototypes"},
+}
+
+var pageOrder = mainPages()
+
+func mainPages() []mainPage {
+	var out []mainPage
+	for _, p := range domain.MainPages() {
+		out = append(out, mainPage{id: pageID(p.ID), num: p.Key, label: p.Title})
+	}
+	return out
 }
 
 type overlayKind string
@@ -96,7 +96,8 @@ type dataCache struct {
 	taskTree       []domain.Record
 	tracks         map[domain.Ref][]string
 	tasks          []domain.Record
-	turns          []domain.Record
+	turns          []domain.Record // copies for the pages that show a conversation
+	storedTurns    []domain.Record // the same turns as they are stored
 	pipelines      []domain.Record
 	steps          []domain.Record
 	runs           []domain.Record
@@ -126,7 +127,7 @@ type dataCache struct {
 	scopes         []domain.Record
 	checklists     []domain.Record
 	checklistItems []domain.Record
-	mainSearch     string
+	mainSearch     listSearch
 	projectFilter  string
 	themeProjectID string
 	palette        render.Palette
@@ -163,8 +164,7 @@ type uiState struct {
 	overlayDrafts    map[string]string
 
 	// Per-frame overlay occlusion tracking
-	overlayRect     render.Rect
-	modalFilterMode filterMode
+	overlayRect render.Rect
 
 	// Terminal layout
 	muxLayout string // grid, columns, stack, focus
@@ -245,6 +245,14 @@ func (c *dataCache) settingValue(id, missing string) string {
 	return missing
 }
 
+func (c *dataCache) setting(id string) (domain.Record, bool) {
+	i := slices.IndexFunc(c.settings, func(rec domain.Record) bool { return rec.ID == id })
+	if i < 0 {
+		return domain.Record{}, false
+	}
+	return c.settings[i], true
+}
+
 func (c *dataCache) theme(id string) (domain.Record, bool) {
 	i := slices.IndexFunc(c.themes, func(rec domain.Record) bool { return rec.ID == id })
 	if i < 0 {
@@ -293,7 +301,7 @@ func (c *dataCache) filterByProject(projFilter string, match func(domain.Record)
 		return out
 	}
 	c.tasks = keep(c.tasks)
-	c.turns = keep(c.turns)
+	c.turns, c.storedTurns = keep(c.turns), keep(c.storedTurns)
 	c.prs = keep(c.prs)
 	c.slackMsgs = keep(c.slackMsgs)
 	c.videos = keep(c.videos)
@@ -342,9 +350,11 @@ func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
 func (u *uiState) settingString(id, fallback string) string {
 	return u.cache.settingString(id, fallback)
 }
-func (u *uiState) settingValue(id, missing string) string { return u.cache.settingValue(id, missing) }
-func (u *uiState) theme(id string) (domain.Record, bool)  { return u.cache.theme(id) }
-func (u *uiState) cacheEpoch() int64                      { return u.cache.loadedEpoch() }
+func (u *uiState) settingValue(id, missing string) string  { return u.cache.settingValue(id, missing) }
+func (u *uiState) setting(id string) (domain.Record, bool) { return u.cache.setting(id) }
+func (u *uiState) setWinPrefix()                           { u.winPrefixPending = true }
+func (u *uiState) theme(id string) (domain.Record, bool)   { return u.cache.theme(id) }
+func (u *uiState) cacheEpoch() int64                       { return u.cache.loadedEpoch() }
 func (u *uiState) cachedRecords(kind string, keep func(domain.Record) bool) []domain.Record {
 	return u.cache.records(kind, keep)
 }
@@ -412,7 +422,23 @@ func (a *App) activeSearchBuf() *textedit.Buffer {
 	}
 }
 
+// leaveDots takes the focus off the linked dots, and is false when it was not there.
+func (u *uiState) leaveDots() bool {
+	had := u.dots.HasFocus()
+	u.dots.ClearFocus()
+	return had
+}
+
 func (a *App) focusedRecord() (domain.Record, bool) {
+	if a.sideTabs.hasKeys() && !a.tasksModalOpen() {
+		return a.sideTabRecord()
+	}
+	return a.pageRecord()
+}
+
+// pageRecord is the record that has the focus in the page, also while the keys are in the list
+// of pages beside it.
+func (a *App) pageRecord() (domain.Record, bool) {
 	if a.tasksModalOpen() {
 		f, _ := a.modalFacts(overlayTasks)
 		return f.Focused, f.HasFocused
@@ -456,6 +482,22 @@ func (a *App) baseFacts() domain.Facts {
 	}
 	if _, _, at := a.tabRow(); at >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
+	}
+	if a.sideTabsFocused() {
+		// The list has only its own mode. The modes of the record of a row are in its actions (;).
+		f.Page, f.Extra = sideTabsPage, map[string]string{"sideTabs": "keys"}
+		list := f
+		list.HasFocus, list.FocusedKind, list.FocusedID = false, "", ""
+		f.MinorModes = a.minorModesForFacts(list)
+		return f
+	}
+	if !f.OverlayOpen && !f.Filtering {
+		// no filter is open
+	} else if _, on := a.filterKind(); on {
+		if f.Extra == nil {
+			f.Extra = map[string]string{}
+		}
+		f.Extra["filterByMode"] = "true"
 	}
 	f.MinorModes = a.minorModesForFacts(f)
 	return f

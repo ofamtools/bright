@@ -78,6 +78,7 @@ func Spec() page.Spec {
 		key("t", "", page.Command{Name: "task"}),
 		key("L", "", page.Command{Name: "lane"}),
 		key("f", "", page.Command{Name: "mine"}),
+		key(domain.RepliesKey, "side==content && stop==talk", page.Command{Name: "replies"}),
 	}
 	keys = append(keys, key("space", "side==content && opens==yes", page.Command{Name: "open"}))
 	for name, step := range map[string]int{"j": 1, "down": 1, "k": -1, "up": -1} {
@@ -122,8 +123,9 @@ func (p *Page) focusedBadge() (badge, int) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	n := len(p.data.panes())
 	f := page.Facts{
-		Badge: page.Badge{Text: "◫ By pane", Color: "cyan"},
-		Extra: map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic},
+		Badge:   page.Badge{Text: "◫ By pane", Color: "cyan"},
+		ModeFor: "*",
+		Extra:   map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic},
 	}
 	if p.topic != "" {
 		f.Extra["chosen"] = "topic"
@@ -201,7 +203,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	for rec := range s.LivePanes() {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), s.Search(), live.String())
+	stamp := fmt.Sprintf("%d %d %q %s %s", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, live.String())
 	now := s.Now()
 	switch {
 	case stamp == p.stamp:
@@ -321,6 +323,10 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		p.move(in.N)
 	case "scroll":
 		p.scroll(in.N * max(scrollStep, p.layout().talkRows/2))
+	case "replies":
+		if ex, ok := p.reading(); ok {
+			return []page.Effect{page.Run{Action: "turn.toggle_replies", Args: map[string]any{"id": ex.Turn().ID}}}
+		}
 	case "mine":
 		p.mine = !p.mine
 		p.read.ScrollBy(-p.read.Scroll())

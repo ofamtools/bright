@@ -288,6 +288,7 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 	defer os.RemoveAll(dir)
 	dbPath := filepath.Join(dir, "bright.db")
 	sockPath := filepath.Join(dir, "b.sock")
+	exe := stubProgram(t, "bright")
 
 	stDaemon1, err := store.Open(dbPath)
 	if err != nil {
@@ -418,8 +419,8 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 		t.Fatalf("unexpected upgrade status message: %q", msg)
 	}
 	exePath, ok := a.ReloadExecPath()
-	if !ok || exePath == "" {
-		t.Fatalf("expected ReloadExecPath() to return non-empty path, got (%q, %v)", exePath, ok)
+	if !ok || exePath != exe {
+		t.Fatalf("ReloadExecPath() = (%q, %v), want the bright of this test, %q", exePath, ok, exe)
 	}
 	if !a.quit.Load() {
 		t.Fatalf("expected quit=true after triggerLocalUpgrade")

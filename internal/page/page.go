@@ -133,8 +133,9 @@ type Snapshot interface {
 	Steps(pipe domain.Record) []Step
 	// Run describes a pipeline run.
 	Run(run domain.Record) RunInfo
-	// FilterMode is the modal filter mode: fuzzy, substring or regex.
-	FilterMode() string
+	// FilterMode is how the app filters records of a kind now, "*" for any kind. The app owns
+	// the mode: every search box, list and dialog filters by this one.
+	FilterMode(kind string) domain.FilterModeSpec
 	// RecentLines is the last n non-empty terminal lines of a live pane.
 	RecentLines(paneID string, n int) []string
 	// ChildPanes are the non-archived side-panes whose parent is paneID, shells and live first.
@@ -241,6 +242,9 @@ type Facts struct {
 	Badge Badge
 	// Search is the page's own search box, or nil if it uses the shared one.
 	Search *SearchBox
+	// ModeFor is the kind of record that the search here filters by Snapshot.FilterMode, "*"
+	// for any. It is empty where the search has a way of its own, and then no mode is offered.
+	ModeFor string
 	// NewKind is the noun that "new record" makes here, if the page chooses it.
 	NewKind string
 	// Insets means that the page draws Canvas.Inset below the row of its focused record.

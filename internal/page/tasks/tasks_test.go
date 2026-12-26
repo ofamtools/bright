@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"cmp"
 	"errors"
 	"iter"
 	"slices"
@@ -65,11 +66,8 @@ func (f *fakeSnap) TaskTree() []domain.Record {
 	}
 	return f.records["task"]
 }
-func (f *fakeSnap) FilterMode() string {
-	if f.filterMode != "" {
-		return f.filterMode
-	}
-	return "substring"
+func (f *fakeSnap) FilterMode(kind string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(domain.ApplicableFilterModes(nil, kind), cmp.Or(f.filterMode, "substring"))
 }
 func (f *fakeSnap) Record(ref domain.Ref) (domain.Record, bool) {
 	for _, r := range f.records[ref.Kind] {
