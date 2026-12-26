@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>View slots</title>
+<style>
+:root{--bg:#11111b;--p:#1a1a27;--l:#2c2c3d;--t:#e2e8f0;--m:#8b93a7;--gr:#34d399;--cy:#38bdf8;--vi:#a78bfa;--ro:#fb7185;--am:#f59e0b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px/1.6 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:40px 20px 80px}
+h1{font-size:32px;margin:0 0 6px}h2{font-size:21px;margin:40px 0 10px;padding-top:12px;border-top:1px solid var(--l)}p{max-width:72ch}
+code,pre{font-family:Menlo,monospace;font-size:13.5px}code{color:var(--cy)}pre{background:var(--p);padding:16px;border-radius:8px;overflow:auto;line-height:1.55}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid var(--l);vertical-align:top}th{color:var(--m)}
+.c{color:var(--m)}.g{color:var(--gr)}.r{color:var(--ro)}.k{color:var(--vi)}.b{font:700 11px Menlo,monospace;padding:2px 6px;border-radius:4px;margin-left:6px;color:#11111b;background:var(--gr)}.x{background:var(--am)}
+nav{background:var(--p);border-radius:8px;padding:12px 20px;margin:20px 0}nav a{color:var(--cy)}nav ul{margin:4px 0;padding-left:20px}
+</style></head><body><main>
+<h1>View slots</h1><p>Change what a card or page shows, one spot at a time, without code. The view record in the database is the only real copy. The JSON files in the program are starting values, and what reset goes back to.</p>
+
+<h2 id="ex">Examples</h2>
+<pre><span class="c"># What is on the repo page?</span>
+bright view slots repo.show
+<span class="c">SLOT                SHOWS    NOW                       WHEN            STYLE</span>
+layout              stack    6 parts
+  heading           line     4 parts
+    noun            badge    "{icon|@icon} {kind}"
+    heading.branch  badge    "⑂ {defaultBranch}"       defaultBranch   color=muted
+  worktrees         section  "WORKTREES ({@count})"    status!=removed
+    worktrees.branch text    branch
+  details           use      view record.details
+    linked          section  <span class="c">in record.details</span>
+
+<span class="c"># A property, the first of several that has a value, a text, several parts, another view</span>
+bright view set repo.show heading.branch=defaultBranch
+bright view set repo.show --slot title --value "nickname|@label"
+bright view set repo.show --slot path  --text  "{path}  on {defaultBranch}"
+bright view set repo.show --slot path  --parts '[{"value":"path"},{"value":"remote"}]'
+bright view set repo.show --slot dots  --use   record.dots
+
+<span class="c"># Nothing wrong is saved</span>
+bright view set repo.show title=defaultBranc
+<span class="r">repo.show is not changed. title: unknown property "defaultBranc". Possible: defaultBranch, …</span>
+
+<span class="c"># Back to how it came</span>
+bright view reset repo.show --slot title
+bright view reset repo.show</pre>
+
+<h2 id="address">The address of a slot</h2>
+<p>Its name, when only one slot has it. Else the name of a slot around it goes in front: <code>worktrees.branch</code>. A slot without a name is its place: <code>worktrees.1</code> is the first part of <code>worktrees</code>, and <code>2.3</code> the third part of the second part of the layout. The outermost node is <code>layout</code>. Built-in views name every slot. An address that fits several slots is refused with the full addresses.</p>
+<p>Slots of a view that is drawn with <code>use</code> are listed, marked with that view's ID. They are changed there, because a change is seen everywhere that view is used.</p>
+
+<h2 id="actions">Actions <span class="b">CLI = MCP = TUI</span></h2>
+<table><tr><th>Action</th><th>Does</th></tr>
+<tr><td class="k">view.list</td><td>Every view, where it is used, and whether it was changed.</td></tr>
+<tr><td class="k">view.slots</td><td>The slots. With <code>--slot</code>: that one, and all it could show.</td></tr>
+<tr><td class="k">view.set</td><td>Changes one slot, or several at once (<code>a=x b=y</code>).</td></tr>
+<tr><td class="k">view.add_slot · move_slot · remove_slot</td><td><code>--into</code>, <code>--before</code> or <code>--after</code> another slot.</td></tr>
+<tr><td class="k">view.reset</td><td>The built-in view, or one slot of it. Your own views have history and undo.</td></tr>
+<tr><td class="k">view.export · view.apply</td><td>The view as JSON, out and in. The JSON has a <code>mark</code>: when the view changed since, apply refuses.</td></tr>
+<tr><td class="k">view.edit</td><td>The same JSON in <code>$VISUAL</code> or <code>$EDITOR</code>. After an error your text stays and opens again.</td></tr></table>
+
+<h2 id="check">The check <span class="b x">ON EVERY WRITE</span></h2>
+<p>The store asks a guard before it writes a record of a noun. The guard for <code>view</code> compares the layout before and after, and refuses problems that the write would add. So a saved view that is already wrong can still be renamed, starred and repaired step by step.</p>
+<table><tr><th>Refused</th><th>Allowed with a note</th></tr>
+<tr><td>unknown component, key, style, colour, <code>each</code> source or action</td><td>a property that no noun declares, but records have</td></tr>
+<tr><td>a property that nothing has; a path through something that is no reference</td><td>a property that only other nouns declare</td></tr>
+<tr><td>a view that is not there, or that uses itself</td><td>an <code>@name</code> that only means something in another place</td></tr>
+<tr><td>a text with an open <code>{</code>; a <code>when</code> that cannot be read</td><td></td></tr></table>
+<p>Each message names the slot and lists what is possible, the closest first.</p>
+
+<h2 id="tui">On screen</h2>
+<p>A view's own record page is a view too: <code>view.show</code>. It lists the slots with what each says for a real record. Enter on a slot opens a list: show a property, write a text, draw another view, when, style, name, add, move, remove, back to built-in. Enter on a record under TRY IT ON opens that record drawn with this view. No new keys.</p>
+
+<nav id="code"><b>In the code</b><ul>
+<li><code>internal/view/layout_edit.go</code>: <code>Layout</code> <span class="b">PRIVATE FIELDS</span>: <code>ReadLayout</code>, <code>Set</code>, <code>Add</code>, <code>Move</code>, <code>Remove</code>, <code>Restore</code>, <code>JSON</code>. Calls nothing outside.</li>
+<li><code>internal/view/slots.go</code>: <code>Slots</code>, the list. <code>slot_source.go</code>: <code>each: {"of": "slots"}</code> and <code>"samples"</code> for the record page.</li>
+<li><code>internal/view/check.go</code>: <code>Check</code>, <code>Options</code>. Reads a <code>Library</code>, which the dispatcher fills from the store. <span class="b x">CROSS-SUBSYSTEM</span></li>
+<li><code>internal/store/guards.go</code>: <code>GuardWrites(kind, guard)</code>, asked by <code>Create</code> and <code>Patch</code>.</li>
+<li><code>internal/dispatch/handlers_views.go</code>, <code>views_editor.go</code>, <code>views_library.go</code>: the actions.</li>
+<li><code>internal/app/view_slots_host.go</code>: the lists and text fields.</li></ul></nav>
+</main></body></html>
