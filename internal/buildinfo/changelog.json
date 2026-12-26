@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.89",
+    "date": "2026-12-25",
+    "summary": "The web page no longer hangs with many tabs open, and `g u` opens [[Coordination]]",
+    "changes": [
+      "[[Web UI]]: only the tab in view keeps a live connection, so a new tab loads at once",
+      "Coordination shows lanes as a tree, and open lanes without a repo in their own tab",
+      "`o` on Coordination shows all work finished in the last day"
+    ]
+  },
+  {
     "version": "v0.3.88",
     "date": "2026-12-25",
     "summary": "[[Agent Messages]] keep flowing overnight, without your okay",
