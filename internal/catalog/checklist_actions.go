@@ -15,5 +15,21 @@ func checklistActions() []ActionSpec {
 			Tier:        "atomic",
 			Mode:        "normal",
 		},
+		{
+			ID:          "checklist_item.fold",
+			Noun:        "checklist_item",
+			Verb:        "fold",
+			Single:      true,
+			Title:       "Fold or unfold checklist subtree",
+			Description: "Collapse or expand a checklist item's nested subtree (toggle, collapse, expand, collapse_all, expand_all).",
+			Tier:        "atomic",
+			Mode:        "minor.checklist_item",
+			ShortLabel:  "fold/unfold",
+			When:        "focusedKind==checklist_item",
+			Params: []ParamSpec{
+				{Name: "id", Type: "ref", TargetKind: "checklist_item"},
+				{Name: "state", Type: "string", Enum: []string{"toggle", "collapse", "expand", "collapse_all", "expand_all"}, Default: "toggle"},
+			},
+		},
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/render"
 	"bright/internal/textedit"
 )
 
@@ -27,6 +28,8 @@ type Page struct {
 	listsFocus     bool
 	listCursor     list.List
 	itemCursor     list.List
+	oScroll        outlineScroll
+	collapsed      map[string]bool
 	selectedListID string
 	lastW, lastH   int
 	scrolloff      int
@@ -35,6 +38,7 @@ type Page struct {
 	editID         string
 	editCreated    bool
 	editSaved      string
+	keepTitle      bool
 	editBuf        *textedit.Buffer
 	pendingFocusID string
 	pendingKind    string
@@ -47,6 +51,7 @@ func Spec() page.Spec {
 		New: func() page.Page {
 			return &Page{
 				listsFocus: true,
+				collapsed:  map[string]bool{},
 				editBuf:    textedit.New(""),
 			}
 		},
@@ -60,9 +65,9 @@ func pageKeys() []page.Key {
 		{Name: "N", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "new_list"}},
 		{Name: "S", Mode: "normal", When: "hasList", EndsCount: true, Intent: page.Command{Name: "edit_states"}},
 		{Name: "E", Mode: "normal", When: "hasList", EndsCount: true, Intent: page.Command{Name: "edit_states"}},
-		{Name: "tab", Mode: "normal", When: "hasList", EndsCount: true, Intent: page.Command{Name: "switch_panel"}},
 
 		// Normal mode: Checklists sidebar focused
+		{Name: "tab", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "switch_panel"}},
 		{Name: "n", Mode: "normal", When: "listsFocus", EndsCount: true, Intent: page.Command{Name: "new_list"}},
 		{Name: "r", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "A"}},
 		{Name: "i", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "rename_list", Arg: "i"}},
@@ -70,12 +75,15 @@ func pageKeys() []page.Key {
 		{Name: "enter", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "focus_items"}},
 		{Name: "d", Mode: "normal", When: "listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "delete_focused"}},
 
-		// Normal mode: Items outliner focused
+		// Normal mode: Items outliner focused (matches Tasks tree: tab/backtab indent/outdent!)
 		{Name: "o", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "insert_item_below"}},
 		{Name: "O", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "insert_item_above"}},
 		{Name: "i", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "edit_item", Arg: "i"}},
 		{Name: "A", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "edit_item", Arg: "A"}},
 		{Name: "enter", Mode: "normal", When: "!listsFocus && hasList", EndsCount: true, Intent: page.Command{Name: "edit_item", Arg: "enter"}},
+		{Name: "tab", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "indent_item"}},
+		{Name: "backtab", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "outdent_item"}},
+		{Name: "tab", Mode: "normal", When: "!listsFocus && hasList && !hasItem", EndsCount: true, Intent: page.Command{Name: "switch_panel"}},
 		{Name: "space", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
 		{Name: "x", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: 1}},
 		{Name: "X", Mode: "normal", When: "!listsFocus && hasItem", EndsCount: true, Intent: page.Command{Name: "cycle_state", N: -1}},
@@ -91,7 +99,7 @@ func pageKeys() []page.Key {
 		{Name: "esc", Mode: "insert", When: "statesEditing", Intent: page.Command{Name: "cancel_states"}},
 		{Name: "enter", Mode: "insert", When: "statesEditing", Intent: page.Command{Name: "commit_states"}},
 
-		// Insert mode: inline item text outliner editing
+		// Insert mode: inline item text outliner editing (exact Tasks tree parity)
 		{Name: "esc", Mode: "insert", When: "itemEditing", Intent: page.Command{Name: "commit_item"}},
 		{Name: "enter", Mode: "insert", When: "itemEditing && pasting", Intent: page.Command{Name: "edit_space"}},
 		{Name: "enter", Mode: "insert", When: "itemEditing && !pasting", Intent: page.Command{Name: "commit_item_and_new"}},
@@ -127,6 +135,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["editText"] = p.editBuf.String()
 	case editItemText:
 		extra["itemEditing"] = "true"
+		extra["editID"] = p.editID
 		extra["editText"] = p.editBuf.String()
 	}
 
@@ -155,7 +164,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 
 	f.NewKind = "checklist_item"
 	at := p.itemCursor.At(len(items))
-	vt, vb := p.itemCursor.ViewRange(len(items))
+	vt, vb := p.oScroll.viewRange(len(items))
 	f.Cursor = page.Cursor{
 		At: at, Size: len(items), Chrome: 6, RowHeight: 1,
 		ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
@@ -175,6 +184,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.command(in, s)
 	case page.Select:
 		return p.selectRow(in.Index, s)
+	case page.JumpRoot:
+		return p.jumpRoot(in.Delta, s)
 	case page.Column:
 		return p.stepPanel(in.Step, s)
 	case page.Window:
@@ -199,6 +210,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		return p.onCreated(in.Record, s)
 	case page.Settle:
 		p.lastW, p.lastH, p.scrolloff = in.W, in.H, in.Scrolloff
+		p.oScroll.setScrolloff(in.Scrolloff)
 		p.settle(s)
 	}
 	return nil
@@ -207,7 +219,13 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	lists := p.visibleLists(s)
 	active, hasList := p.activeList(lists)
-	items := p.itemsFor(active, s)
+	base := p.baseItemsFor(active, s)
+	fv := p.foldViewFor(active, base, s)
+	items := fv.rows()
+
+	if state, ok := strings.CutPrefix(c.Name, "fold:"); ok {
+		return p.foldAction(state, c.Arg, active, hasList, s)
+	}
 
 	switch c.Name {
 	case "switch_panel":
@@ -219,7 +237,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if p.listsFocus {
 			return []page.Effect{page.Status{Text: "Checklists sidebar · N new · r rename · S states · enter items"}}
 		}
-		return []page.Effect{page.Status{Text: ChecklistTitle(active) + " · o item · space cycle state · S states"}}
+		return []page.Effect{page.Status{Text: ChecklistTitle(active) + " · o item · tab/S-tab indent · space cycle · za fold · S states"}}
 
 	case "focus_items":
 		if !hasList {
@@ -232,7 +250,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "new_list":
 		var effects []page.Effect
 		if p.editing != editNone {
-			effects = append(effects, p.commitCurrentEdit(lists, items, false)...)
+			effects = append(effects, p.commitCurrentEdit(lists, items, false, s)...)
 		}
 		p.pendingKind = "checklist"
 		p.pendingAbove = false
@@ -290,23 +308,23 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if !hasList {
 			return nil
 		}
-		return p.insertItem(active, items, false)
+		return p.insertItem(active, p.itemAtCursor(items), false)
 
 	case "insert_item_above":
 		if !hasList {
 			return nil
 		}
-		return p.insertItem(active, items, true)
+		return p.insertItem(active, p.itemAtCursor(items), true)
 
 	case "edit_item":
 		if !hasList {
 			return nil
 		}
 		if len(items) == 0 {
-			return p.insertItem(active, items, false)
+			return p.insertItem(active, domain.Record{}, false)
 		}
 		cur := p.itemCursor.At(len(items))
-		return p.startItemEdit(items[cur], c.Arg, false)
+		return p.startItemEdit(items[cur], c.Arg, false, s)
 
 	case "edit_space":
 		if p.editing != editNone {
@@ -315,17 +333,21 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return nil
 
 	case "commit_item":
-		return p.commitItemEdit(items, true)
+		return p.commitItemEdit(items, true, s)
 
 	case "commit_item_and_new":
-		if p.editing == editItemText && p.editCreated && strings.TrimSpace(p.editBuf.String()) == "" {
-			return p.commitItemEdit(items, true)
+		if !checklistsKeepSpacersEnabled(s) && p.editing == editItemText && p.editCreated && strings.TrimSpace(p.editBuf.String()) == "" {
+			return p.commitItemEdit(items, true, s)
 		}
-		effects := p.commitItemEdit(items, false)
+		anchor, ok := itemByID(items, p.editID)
+		if !ok {
+			anchor = p.itemAtCursor(items)
+		}
+		effects := p.commitItemEdit(items, false, s)
 		if !hasList {
 			return effects
 		}
-		return append(effects, p.insertItem(active, items, false)...)
+		return append(effects, p.insertItem(active, anchor, false)...)
 
 	case "cycle_state":
 		if !hasList || len(items) == 0 {
@@ -389,13 +411,13 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if !hasList || len(items) == 0 {
 			return nil
 		}
-		return p.indentItem(items)
+		return p.indentItem(p.allItemsFor(active, s), items)
 
 	case "outdent_item":
 		if !hasList || len(items) == 0 {
 			return nil
 		}
-		return p.outdentItem(items)
+		return p.outdentItem(p.allItemsFor(active, s), items)
 	}
 	return nil
 }
@@ -407,6 +429,7 @@ func (p *Page) selectRow(index int, s page.Snapshot) []page.Effect {
 		if len(lists) > 0 {
 			p.selectedListID = lists[p.listCursor.At(len(lists))].ID
 			p.itemCursor.Reset()
+			p.oScroll.reset()
 		}
 		p.settle(s)
 		return nil
@@ -415,9 +438,61 @@ func (p *Page) selectRow(index int, s page.Snapshot) []page.Effect {
 	if !hasList {
 		return nil
 	}
-	items := p.itemsFor(active, s)
+	base := p.baseItemsFor(active, s)
+	fv := p.foldViewFor(active, base, s)
+	items := fv.rows()
+	if len(items) > 0 && p.lastW > 0 && p.lastH > 0 {
+		cur := p.itemCursor.At(len(items))
+		ir := p.itemsListRect(s)
+		if ir.W > 0 && ir.H > 0 {
+			spans, total, _ := p.measureItemOutline(ir, active, items, cur, fv, checklistsFoldingEnabled(s), true, s)
+			if p.oScroll.trySubScroll(spans, total, cur, items[cur].ID, index, ir.H, ir.W) {
+				return nil
+			}
+		}
+	}
 	p.itemCursor.Select(index, len(items))
 	p.settle(s)
+	return nil
+}
+
+func (p *Page) jumpRoot(delta int, s page.Snapshot) []page.Effect {
+	if delta == 0 {
+		return nil
+	}
+	lists := p.visibleLists(s)
+	if p.isListsFocused(lists) {
+		return nil
+	}
+	active, hasList := p.activeList(lists)
+	if !hasList {
+		return nil
+	}
+	base := p.baseItemsFor(active, s)
+	fv := p.foldViewFor(active, base, s)
+	items := fv.rows()
+	if len(items) == 0 {
+		return nil
+	}
+	cur := p.itemCursor.At(len(items))
+	isRoot := func(i int) bool { return itemTreeDepth(items[i], fv) == 0 }
+	if delta > 0 {
+		for i := cur + 1; i < len(items); i++ {
+			if isRoot(i) {
+				p.itemCursor.Select(i, len(items))
+				p.settle(s)
+				return nil
+			}
+		}
+	} else {
+		for i := cur - 1; i >= 0; i-- {
+			if isRoot(i) {
+				p.itemCursor.Select(i, len(items))
+				p.settle(s)
+				return nil
+			}
+		}
+	}
 	return nil
 }
 
@@ -450,6 +525,7 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		if len(lists) > 0 {
 			p.selectedListID = lists[p.listCursor.At(len(lists))].ID
 			p.itemCursor.Reset()
+			p.oScroll.reset()
 		}
 		p.settle(s)
 		if in.Double && len(lists) > 0 {
@@ -484,6 +560,7 @@ func (p *Page) wheel(in page.Wheel, s page.Snapshot) []page.Effect {
 		if len(lists) > 0 {
 			p.selectedListID = lists[p.listCursor.At(len(lists))].ID
 			p.itemCursor.Reset()
+			p.oScroll.reset()
 		}
 		p.settle(s)
 		return nil
@@ -510,13 +587,16 @@ func (p *Page) show(rec domain.Record, s page.Snapshot) {
 			p.selectedListID = rec.ID
 			p.listsFocus = true
 			p.itemCursor.Reset()
+			p.oScroll.reset()
 		}
 	case "checklist_item":
 		cid := strings.TrimSpace(rec.StringProp("checklistId"))
 		if i := slices.IndexFunc(lists, func(r domain.Record) bool { return r.ID == cid }); i >= 0 {
 			p.listCursor.Select(i, len(lists))
 			p.selectedListID = cid
-			items := p.itemsFor(lists[i], s)
+			base := p.baseItemsFor(lists[i], s)
+			p.expandAncestors(rec.ID, base)
+			items := p.foldViewFor(lists[i], base, s).rows()
 			if j := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == rec.ID }); j >= 0 {
 				p.itemCursor.Select(j, len(items))
 				p.listsFocus = false
@@ -606,7 +686,17 @@ func (p *Page) activeList(lists []domain.Record) (domain.Record, bool) {
 	return lists[at], true
 }
 
-func (p *Page) itemsFor(active domain.Record, s page.Snapshot) []domain.Record {
+// itemAtCursor is the item under the cursor, or an empty record when there is none.
+func (p *Page) itemAtCursor(items []domain.Record) domain.Record {
+	if len(items) == 0 {
+		return domain.Record{}
+	}
+	return items[p.itemCursor.At(len(items))]
+}
+
+// allItemsFor returns the complete checklist in depth-first tree order, whatever the search
+// or the folds hide.
+func (p *Page) allItemsFor(active domain.Record, s page.Snapshot) []domain.Record {
 	if s == nil || active.ID == "" {
 		return nil
 	}
@@ -616,10 +706,29 @@ func (p *Page) itemsFor(active domain.Record, s page.Snapshot) []domain.Record {
 			raw = append(raw, it)
 		}
 	}
-	ordered := orderItemTree(raw)
+	return orderItemTree(raw)
+}
+
+// baseItemsFor returns the items of active in depth-first tree order, applying search
+// filtering with insert-mode immunity so an edited/created item and its ancestors stay visible.
+func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Record {
+	if s == nil || active.ID == "" {
+		return nil
+	}
+	ordered := p.allItemsFor(active, s)
 	q := strings.ToLower(strings.TrimSpace(s.Search()))
 	if q == "" || listMatchesSearch(active, q) {
 		return ordered
+	}
+	if p.editing == editItemText && p.editID != "" {
+		matcher := domain.CompileFilterMode(s.FilterMode("*"), q)
+		return domain.FilterRecordsWithImmunity(
+			ordered,
+			matcher,
+			"title",
+			"parentId",
+			domain.FilterImmunity{Editing: true, ActiveID: p.editID},
+		)
 	}
 	filtered := make([]domain.Record, 0, len(ordered))
 	for _, it := range ordered {
@@ -630,13 +739,22 @@ func (p *Page) itemsFor(active domain.Record, s page.Snapshot) []domain.Record {
 	return filtered
 }
 
+func (p *Page) itemsFor(active domain.Record, s page.Snapshot) []domain.Record {
+	base := p.baseItemsFor(active, s)
+	return p.foldViewFor(active, base, s).rows()
+}
+
 func (p *Page) progressFor(listRec domain.Record, s page.Snapshot) (done, total int) {
 	if s == nil || listRec.ID == "" {
 		return 0, 0
 	}
 	states := ParseStates(listRec)
+	keepSpacers := checklistsKeepSpacersEnabled(s)
 	for it := range s.Records("checklist_item") {
 		if strings.TrimSpace(it.StringProp("checklistId")) != listRec.ID {
+			continue
+		}
+		if keepSpacers && isBlankSpacerItem(it) {
 			continue
 		}
 		total++
@@ -645,6 +763,24 @@ func (p *Page) progressFor(listRec domain.Record, s page.Snapshot) (done, total 
 		}
 	}
 	return done, total
+}
+
+func (p *Page) itemsListRect(s page.Snapshot) render.Rect {
+	w, h := p.lastW, p.lastH
+	if w < 20 || h < 6 {
+		return render.Rect{}
+	}
+	body := render.Rect{X: 1, Y: 2, W: max(1, w-2), H: max(1, h-2)}
+	panel := body
+	if p.canSplit(s, w) {
+		leftW := max(24, min(38, body.W*34/100))
+		panel = render.Rect{X: body.X + leftW + 2, Y: body.Y, W: max(20, body.W-leftW-2), H: body.H}
+	}
+	hdrH := 3 // title + state pipeline + hline
+	if p.editing == editListStates {
+		hdrH = 4
+	}
+	return render.Rect{X: panel.X, Y: panel.Y + hdrH, W: panel.W, H: max(1, panel.H-hdrH)}
 }
 
 func (p *Page) settle(s page.Snapshot) {
@@ -672,8 +808,13 @@ func (p *Page) settle(s page.Snapshot) {
 	}
 
 	active, hasList := p.activeList(lists)
-	items := p.itemsFor(active, s)
+	base := p.baseItemsFor(active, s)
+	fv := p.foldViewFor(active, base, s)
+	items := fv.rows()
 	if p.pendingFocusID != "" && hasList {
+		p.expandAncestors(p.pendingFocusID, base)
+		fv = p.foldViewFor(active, base, s)
+		items = fv.rows()
 		if j := slices.IndexFunc(items, func(r domain.Record) bool { return r.ID == p.pendingFocusID }); j >= 0 {
 			p.itemCursor.Select(j, len(items))
 			p.pendingFocusID = ""
@@ -681,10 +822,20 @@ func (p *Page) settle(s page.Snapshot) {
 	}
 
 	listVis := max(1, p.lastH-5)
-	itemVis := max(1, p.lastH-7)
-	if p.editing == editListStates {
-		itemVis = max(1, itemVis-2)
-	}
 	p.listCursor.SettleWithScrolloff(len(lists), listVis, p.scrolloff)
-	p.itemCursor.SettleWithScrolloff(len(items), itemVis, p.scrolloff)
+
+	cur := p.itemCursor.At(len(items))
+	p.itemCursor.Select(cur, len(items))
+	if len(items) == 0 {
+		p.oScroll.reset()
+		return
+	}
+	ir := p.itemsListRect(s)
+	if ir.W <= 0 || ir.H <= 0 {
+		p.oScroll.settle(make([]outlineSpan, len(items)), len(items), cur, items[cur].ID, max(1, p.lastH-7), max(1, p.lastW), p.editing == editItemText, 0, nil, nil)
+		return
+	}
+	spans, total, caretRow := p.measureItemOutline(ir, active, items, cur, fv, checklistsFoldingEnabled(s), !p.listsFocus, s)
+	reserve, pinned := stickyCallbacks(items, spans, fv, cur, ir.H, checklistsStickyAncestors(s))
+	p.oScroll.settle(spans, total, cur, items[cur].ID, ir.H, ir.W, p.editing == editItemText, caretRow, reserve, pinned)
 }

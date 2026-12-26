@@ -2842,6 +2842,13 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "ui",
 			"description": "Show the collapsible Active Panes dock at the bottom of the Tasks page (one line per live pane with last prompt summary and running time; ctrl+w j/k to focus, g h d to hide).",
 		},
+		"ui.tasks_dock_gutter": {
+			"title":       "Tasks Dock Status & Conversation Gutter",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "ui",
+			"description": "Show the aligned left gutter of status rails and conversation/attention indicators (open questions, unread replies, turn count) in the Tasks Active Panes dock.",
+		},
 		"ui.tasks_lane_grouping": {
 			"title":       "Tasks > Lanes Grouping Mode",
 			"value":       "auto",

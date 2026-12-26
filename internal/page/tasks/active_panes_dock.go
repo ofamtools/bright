@@ -32,10 +32,19 @@ type activePaneRow struct {
 	hasPromptTime bool
 	sortTime      time.Time
 	isShell       bool
+	turns         int
+	unread        int
+	openQuestions int
+	hasResponse   bool
+	waitingMsg    bool
 }
 
 func activePanesDockEnabled(s page.Snapshot) bool {
 	return s != nil && s.Flag("ui.tasks_active_panes_dock", true)
+}
+
+func dockGutterEnabled(s page.Snapshot) bool {
+	return s == nil || s.Flag("ui.tasks_dock_gutter", true)
 }
 
 func dockStableActiveSortEnabled(s page.Snapshot) bool {
@@ -195,6 +204,7 @@ func (p *Page) activePaneRows(s page.Snapshot) []activePaneRow {
 			}
 		}
 		name := cmp.Or(strings.TrimSpace(rec.StringProp("title")), rec.ID)
+		conv := p.index.paneConv(rec.ID)
 		rows = append(rows, activePaneRow{
 			pane:          rec,
 			name:          name,
@@ -208,6 +218,11 @@ func (p *Page) activePaneRows(s page.Snapshot) []activePaneRow {
 			hasPromptTime: hasPromptTime,
 			sortTime:      sortTime,
 			isShell:       strings.EqualFold(strings.TrimSpace(rec.StringProp("harness")), "shell"),
+			turns:         conv.turns,
+			unread:        conv.unread,
+			openQuestions: conv.openQuestions,
+			hasResponse:   conv.hasResponse,
+			waitingMsg:    domain.WaitingMark(rec) != "",
 		})
 	}
 	if dockStableActiveSortEnabled(s) {
@@ -475,13 +490,19 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 	}
 	c.Screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, ' ', pal.Text, hdrBG, 0)
 
-	runningCnt, needsCnt := 0, 0
+	runningCnt, needsCnt, unreadCnt, askCnt := 0, 0, 0, 0
 	for _, row := range rows {
 		switch strings.ToLower(row.status) {
 		case "running", "working", "in_progress":
 			runningCnt++
 		case "needs_input":
 			needsCnt++
+		}
+		if row.unread > 0 {
+			unreadCnt++
+		}
+		if row.openQuestions > 0 {
+			askCnt++
 		}
 	}
 
@@ -505,6 +526,12 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 	}
 	if runningCnt > 0 && hx+4 < maxX {
 		hx = c.Screen.DrawText(hx, r.Y, max(0, maxX-hx), fmt.Sprintf(" · %d running", runningCnt), pal.Amber, hdrBG, vt.AttrBold)
+	}
+	if dockGutterEnabled(s) && unreadCnt > 0 && hx+4 < maxX {
+		hx = c.Screen.DrawText(hx, r.Y, max(0, maxX-hx), fmt.Sprintf(" · %d unread", unreadCnt), nonFocusGutterColor(pal.Gold, pal), hdrBG, vt.AttrBold)
+	}
+	if dockGutterEnabled(s) && askCnt > 0 && hx+4 < maxX {
+		hx = c.Screen.DrawText(hx, r.Y, max(0, maxX-hx), fmt.Sprintf(" · %d?", askCnt), nonFocusGutterColor(pal.Orange, pal), hdrBG, vt.AttrBold)
 	}
 
 	hint := "ctrl+w j focus · g h d hide"
@@ -540,11 +567,19 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 		start = curIdx - visRows + 1
 	}
 
-	// Compute crisp aligned pane-name column width bounded so prompt summary always dominates.
+	// Compute crisp aligned indicator gutter + pane-name column widths so prompt summary dominates.
+	gutterOn := dockGutterEnabled(s)
+	visSlice := rows[start:min(len(rows), start+visRows)]
 	maxNameW := 0
-	for _, row := range rows[start:min(len(rows), start+visRows)] {
+	turnColW := 0
+	for _, row := range visSlice {
 		if nw := runewidth.StringWidth(domain.WaitingMark(row.pane) + row.name); nw > maxNameW {
 			maxNameW = nw
+		}
+		if gutterOn && r.W >= 54 && row.turns > 0 {
+			if tw := runewidth.StringWidth(fmt.Sprintf("≡%d", row.turns)); tw > turnColW {
+				turnColW = tw
+			}
 		}
 	}
 	nameCap := max(10, min(26, r.W/3))
@@ -574,12 +609,17 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 
 		if isCur {
 			c.Screen.DrawText(r.X, y, 1, "▌", pal.Focus, bg, vt.AttrBold)
+		} else if gutterOn {
+			barRune, barCol, barAttr := dockStatusBar(row, pal)
+			if barRune != 0 {
+				c.Screen.DrawText(r.X, y, 1, string(barRune), barCol, bg, barAttr)
+			}
 		}
 
 		// 1) Status indicator glyph (semantic unique color, recorded for g ? Indicators Help).
 		spec, _ := domain.LookupStatusIndicator(row.status)
 		glyph := cmp.Or(spec.Glyph, "●")
-		statusCol := pal.SemanticColor(row.status)
+		statusCol := nonFocusGutterColor(pal.SemanticColor(row.status), pal)
 		gx := r.X + 2
 		c.Screen.DrawText(gx, y, 2, glyph, statusCol, bg, vt.AttrBold)
 		if spec.Key != "" {
@@ -595,6 +635,11 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 				OwnerRef:   row.pane.Ref(),
 				OwnerLabel: row.name,
 			})
+		}
+
+		nameX := gx + 2
+		if gutterOn {
+			nameX = drawDockConversationGutter(c.Screen, gx+2, y, r, row, turnColW, bg, pal)
 		}
 
 		// 2) Elapsed / running duration (right-aligned, Style 3).
@@ -614,13 +659,12 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 		}
 		durW := runewidth.StringWidth(durStr)
 		rightLimit := r.X + r.W - 1
-		if durW > 0 && rightLimit-durW > gx+nameColW+6 {
+		if durW > 0 && rightLimit-durW > nameX+nameColW+4 {
 			c.Screen.DrawText(rightLimit-durW, y, durW, durStr, durCol, bg, durAttr)
 			rightLimit -= durW + 2
 		}
 
 		// 3) Pane name (Style 1: distinct bold accent color).
-		nameX := gx + 2
 		nameCol := pal.Cyan
 		if row.isShell {
 			nameCol = pal.Violet
@@ -649,4 +693,109 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 			c.Screen.DrawTruncated(promptX, y, promptW, row.summary, pCol, bg, pAttr)
 		}
 	}
+}
+
+// dockStatusBar resolves the semantic left-edge status/attention rail for an
+// unfocused Active Panes dock row (never pal.Focus or pal.FocusBg).
+func dockStatusBar(row activePaneRow, pal render.Palette) (rune, vt.Color, vt.Attr) {
+	st := strings.ToLower(strings.TrimSpace(row.status))
+	switch {
+	case st == "needs_input" || row.openQuestions > 0:
+		return '┃', nonFocusGutterColor(pal.Orange, pal), vt.AttrBold
+	case st == "failed" || st == "error":
+		return '┃', nonFocusGutterColor(pal.Crimson, pal), vt.AttrBold
+	case st == "running" || st == "working" || st == "in_progress":
+		return '▎', nonFocusGutterColor(pal.Amber, pal), vt.AttrBold
+	case row.unread > 0:
+		return '▎', nonFocusGutterColor(pal.Gold, pal), vt.AttrBold
+	default:
+		return '▏', nonFocusGutterColor(pal.Slate, pal), vt.AttrDim
+	}
+}
+
+// drawDockConversationGutter draws the aligned conversation & attention indicator
+// slots (open ask / unread reply / queued message / reply state + turn count + │)
+// and returns the X coordinate where the pane name column begins.
+func drawDockConversationGutter(scr *render.Screen, x, y int, rowRect render.Rect, row activePaneRow, turnColW int, bg vt.Color, pal render.Palette) int {
+	ownerRect := render.Rect{X: rowRect.X, Y: y, W: rowRect.W, H: 1}
+	convGlyph, convCol, convAttr := "·", nonFocusGutterColor(pal.Muted, pal), vt.AttrDim
+	var indKey, indLabel, indToken, indCat, indMeaning string
+
+	switch {
+	case row.openQuestions > 0:
+		convGlyph = "?"
+		convCol = nonFocusGutterColor(pal.Orange, pal)
+		convAttr = vt.AttrBold
+		if sp, ok := domain.LookupIndicatorByKey("badge:open_questions"); ok {
+			indKey, indLabel, indToken, indCat, indMeaning = sp.Key, sp.Label, sp.ColorToken, sp.Category, sp.Meaning
+		}
+	case row.unread > 0:
+		convGlyph = "●"
+		convCol = nonFocusGutterColor(pal.Gold, pal)
+		convAttr = vt.AttrBold
+		if sp, ok := domain.LookupIndicatorByKey("badge:unread"); ok {
+			indKey, indLabel, indToken, indCat, indMeaning = sp.Key, sp.Label, sp.ColorToken, sp.Category, sp.Meaning
+		}
+	case row.waitingMsg:
+		convGlyph = "◷"
+		convCol = nonFocusGutterColor(pal.Gold, pal)
+		convAttr = vt.AttrBold
+		indKey, indLabel, indToken, indCat, indMeaning = "dock:waiting_message", "Queued Message", "gold", "signal", "A message is waiting to be delivered to this pane once it is free."
+	case row.turns > 0 && row.hasResponse:
+		convGlyph = "✓"
+		convCol = nonFocusGutterColor(pal.Emerald, pal)
+		convAttr = 0
+		indKey, indLabel, indToken, indCat, indMeaning = "dock:conversation_replied", "Conversation Replied", "emerald", "conversation", "Latest conversation turn has an agent reply you have read."
+	case row.turns > 0:
+		convGlyph = "…"
+		convCol = nonFocusGutterColor(pal.Cyan, pal)
+		convAttr = vt.AttrBold
+		indKey, indLabel, indToken, indCat, indMeaning = "dock:conversation_pending", "Awaiting Reply", "cyan", "conversation", "Prompt sent in this pane's conversation; awaiting agent reply."
+	}
+
+	scr.DrawText(x, y, 2, convGlyph, convCol, bg, convAttr)
+	if indKey != "" {
+		scr.RecordIndicator(render.RenderedIndicator{
+			Key:        indKey,
+			Label:      indLabel,
+			Glyph:      convGlyph,
+			ColorToken: indToken,
+			Category:   indCat,
+			Meaning:    indMeaning,
+			BadgeRect:  render.Rect{X: x, Y: y, W: 1, H: 1},
+			OwnerRect:  ownerRect,
+			OwnerRef:   row.pane.Ref(),
+			OwnerLabel: row.name,
+		})
+	}
+	cx := x + 2
+
+	if turnColW > 0 {
+		if row.turns > 0 {
+			lbl := fmt.Sprintf("≡%d", row.turns)
+			tCol := nonFocusGutterColor(pal.TextDim, pal)
+			var tAttr vt.Attr
+			if row.unread > 0 || row.openQuestions > 0 {
+				tCol = nonFocusGutterColor(pal.Cyan, pal)
+				tAttr = vt.AttrBold
+			}
+			scr.DrawText(cx, y, turnColW, fmt.Sprintf("%-*s", turnColW, lbl), tCol, bg, tAttr)
+			scr.RecordIndicator(render.RenderedIndicator{
+				Key:        "dock:conversation_turns",
+				Label:      "Conversation Turns",
+				Glyph:      lbl,
+				ColorToken: "cyan",
+				Category:   "conversation",
+				Meaning:    "Number of recorded conversation turns on this pane.",
+				BadgeRect:  render.Rect{X: cx, Y: y, W: runewidth.StringWidth(lbl), H: 1},
+				OwnerRect:  ownerRect,
+				OwnerRef:   row.pane.Ref(),
+				OwnerLabel: row.name,
+			})
+		}
+		cx += turnColW + 1
+	}
+
+	scr.DrawText(cx, y, 1, "│", nonFocusGutterColor(pal.Border, pal), bg, vt.AttrDim)
+	return cx + 2
 }

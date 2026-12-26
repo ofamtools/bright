@@ -9,6 +9,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/branches"
+	"bright/internal/page/checklists"
 	"bright/internal/page/feed"
 	"bright/internal/page/filelist"
 	"bright/internal/page/sandbox"
@@ -479,6 +480,11 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		} else {
 			a.tell(pageTasks, tasks.Fold(state, taskID))
 		}
+		return dispatch.Result{}, true, nil
+	case "checklist_item.fold":
+		state := strings.TrimSpace(domain.FormatValue(args["state"]))
+		itemID := strings.TrimSpace(domain.FormatValue(args["id"]))
+		a.tell(pageChecklists, checklists.Fold(state, itemID))
 		return dispatch.Result{}, true, nil
 	case "feed.toggle_signals":
 		a.tell(pageFeed, feed.Filter("signals"))
