@@ -663,6 +663,17 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		}
 		return okResp(rec)
 
+	case "pipeline.start": // a daemon without it refuses, instead of starting without the values
+		var p pipeline.RunRequest
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return errResp(err)
+		}
+		rec, err := s.pipeline.Start(context.Background(), p)
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(rec)
+
 	case "pipeline.run_async":
 		var p struct {
 			PipelineID string `json:"pipelineId"`

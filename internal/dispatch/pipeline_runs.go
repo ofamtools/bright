@@ -9,6 +9,27 @@ import (
 	"bright/internal/pipeline"
 )
 
+// valuesArg are the values for a run. A text that is no JSON object is an error, not no values.
+func valuesArg(args map[string]any) (map[string]any, error) {
+	values := jsonMapArg(args, "values")
+	if raw, given := args["values"]; len(values) == 0 && given && raw != nil {
+		if text := strArg(args, "values"); text != "" && text != "{}" && text != "map[]" {
+			return nil, fmt.Errorf("values has to be a JSON object such as {\"name\": \"text\"}, not %s", text)
+		}
+	}
+	return values, nil
+}
+
+func (d *Dispatcher) startPipeline(ctx context.Context, req pipeline.RunRequest) (domain.Record, error) {
+	if starter, ok := d.pipeline.(pipeline.Starter); ok {
+		return starter.Start(ctx, req)
+	}
+	if len(req.Values) > 0 {
+		return domain.Record{}, errors.New("this Bright cannot start a pipeline with values")
+	}
+	return d.pipeline.RunForTask(ctx, req.PipelineID, req.TaskID)
+}
+
 // dispatchPipelineRuns starts, stops and shows the runs of pipelines.
 func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, args map[string]any) (Result, bool, error) {
 	switch actionID {
@@ -25,10 +46,11 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		if d.pipeline == nil {
 			return Result{}, true, errors.New("pipeline engine not configured")
 		}
-		if len(jsonMapArg(args, "values")) > 0 {
-			return Result{}, true, domain.NotBuilt("a run with values")
+		values, err := valuesArg(args)
+		if err != nil {
+			return Result{}, true, err
 		}
-		runRec, err := d.pipeline.RunForTask(ctx, id, taskID)
+		runRec, err := d.startPipeline(ctx, pipeline.RunRequest{PipelineID: id, TaskID: taskID, Values: values})
 		if err != nil {
 			return Result{}, true, err
 		}

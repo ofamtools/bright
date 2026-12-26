@@ -30,6 +30,8 @@ type StepSpec struct {
 	LockedFiles      []string       `json:"lockedFiles,omitempty"`
 	ContractSHA      string         `json:"contractSHA,omitempty"`
 	domain.StepFields
+
+	valueEnv []string // the values of the run that the command names
 }
 
 // StepResult captures the outcome of a single executed step.
