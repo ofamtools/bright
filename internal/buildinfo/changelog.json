@@ -4,9 +4,49 @@
     "date": "2026-12-25",
     "summary": "The web page no longer hangs with many tabs open, and `g u` opens [[Coordination]]",
     "changes": [
-      "[[Web UI]]: only the tab in view keeps a live connection, so a new tab loads at once",
-      "Coordination shows lanes as a tree, and open lanes without a repo in their own tab",
-      "`o` on Coordination shows all work finished in the last day"
+      {
+        "text": "[[Web UI]]: only the tab in view keeps a live connection, so a new tab loads at once",
+        "look": "Not tried: it needs many browser tabs. Open Bright Web in several tabs and then one more.",
+        "expect": "The new tab loads at once, and only the tab you look at keeps updating.",
+        "feature": "Web UI"
+      },
+      {
+        "text": "Coordination shows lanes as a tree, and open lanes without a repo in their own tab",
+        "where": "`g u` from any page",
+        "open": "coordination",
+        "steps": [
+          {
+            "key": "g u",
+            "does": "opens Coordination"
+          },
+          {
+            "key": "tab",
+            "does": "goes to the next repo, and to No repo at the end"
+          }
+        ],
+        "look": "The top line has one tab per repo with its count, and a No repo tab for open lanes that belong to no repo; that tab says how to link one. Tried with two such lanes. Lanes under their parent as a tree: not tried, my lanes had no parent.",
+        "expect": "Every open lane is somewhere on this page.",
+        "setting": "ui.coordination_page",
+        "feature": "Coordination"
+      },
+      {
+        "text": "`o` on Coordination shows all work finished in the last day",
+        "where": "`g u` from any page",
+        "open": "coordination",
+        "steps": [
+          {
+            "key": "g u",
+            "does": "opens Coordination"
+          },
+          {
+            "key": "o",
+            "does": "shows all work finished in the last day"
+          }
+        ],
+        "look": "Tried with nothing finished: the bottom line says \"All work that was finished in the last day is already shown\". With more finished work than fits: not tried.",
+        "expect": "The finished lanes are listed under the open ones.",
+        "feature": "Coordination"
+      }
     ]
   },
   {
@@ -83,12 +123,16 @@
     "changes": [
       {
         "text": "Warns when two agents change the same files, and shows agents that have no lane yet",
-        "where": "`g j`, type coordination, `enter`. It is empty until an agent reports: `bright coordination report --title \"...\"` from a pane inside a git repo",
+        "where": "`g u`. It is empty until an agent reports: `bright coordination report --title \"...\"` from a pane inside a git repo",
         "open": "coordination",
         "steps": [
           {
             "key": "j or k",
             "does": "moves through the agents"
+          },
+          {
+            "key": "a",
+            "does": "goes to the pane of that agent; ctrl+a d comes back"
           },
           {
             "key": "enter",

@@ -54,7 +54,7 @@ func TestChangeIsPlainTextOrTextWithStepsToTry(t *testing.T) {
 // asks the same of the newest version.
 func TestFilledReleasesSayHowToTryEachChange(t *testing.T) {
 	first, _ := parseSemver("v0.3.70")
-	last, _ := parseSemver("v0.3.88")
+	last, _ := parseSemver("v0.3.89")
 	for _, e := range Changelog() {
 		v, _ := parseSemver(e.Version)
 		if compareSemver(v, first) < 0 || compareSemver(v, last) > 0 {
