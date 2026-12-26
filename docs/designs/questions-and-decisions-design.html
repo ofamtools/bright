@@ -48,43 +48,48 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 
 <h2 id="decisions">Decisions page</h2>
 <pre>
-  <b>[Open 3]</b>  Answered 12  All 15  Read off the screen 64
+  Decisions  <b>[Open (3)]</b>  Answered  All  Read off the screen
 
-  <span class="o">RELEASE PLAN</span>  2 open            <span class="d">claude · Work page</span>  asks about  <span class="c">Release v0.4</span>  <span class="d">4m ago</span>
- <span class="p">▌</span> <b>Which day do we release?</b>      <b>Which day do we release?</b>
-    claude · 4m
-   Keep the old page?            The release needs the owner for ten minutes, because
-    claude · 4m                  the daemon restarts once.
-                                 <span class="d">▼ 12 more lines · ctrl+f</span>
-  <span class="o">OTHER</span>  1 open
-   Which tax rate?               Pick one
-    codex · 2h                   <span class="c">▌ (•) 1  Today</span>      <span class="g">suggested</span>
-                                   ( ) 2  Monday
+  <span class="c">Release of the new cart · codex, tax rates</span>    <b>When does the new cart go out?</b>
+ <span class="p">▌</span> <span class="o">?</span> <b>When does the new cart go out?</b>   2m
+   <span class="p">●</span> Which parts go out with it?      2m    <span class="d">Pane: codex, tax rates</span>
+   <span class="o">?</span> What should the button say?      2m    <span class="d">Task: New tax rates in the cart</span>
+                                         <span class="d">Asked: Fri 25 Dec 21:54</span>
+  <span class="c">claude, cart</span>
+   <span class="o">?</span> Which tax rate …                 2h    Both days are free. On <b>Monday</b> support is there all day.
 
-                                 Your notes
-                                 <span class="d">│ a adds a note, or answers in your own words</span>
+                                         <span class="c">PICK ONE</span>
+                                         (•) 1  Today
+                                         ( ) 2  Monday  <span class="g">suggested</span>
 
-                                 <span class="g">[ Send ctrl+s ]</span>
+                                         <span class="c">YOUR NOTES</span>
+                                         <span class="d">a to add a note, or to answer in your own words</span>
+
+                                         <span class="g">[ Send 2 answers ]</span>  ctrl+s
 </pre>
 <ul>
 <li>Radio marks for one choice, square marks for several.</li>
-<li>Details are drawn as Markdown. The part that has the focus scrolls with <kbd>ctrl+f</kbd> and <kbd>ctrl+b</kbd>, and says how much is left.</li>
+<li>A pink dot marks a decision with an answer that was not sent yet. Send sends all of a group; those without an answer stay open.</li>
+<li>Details are drawn as Markdown. The whole right side is one text that scrolls with <kbd>ctrl+f</kbd> and <kbd>ctrl+b</kbd> when it has the focus, and says how much is left.</li>
 <li>A title in the list may be cut. The right side always has all of it.</li>
 </ul>
 
 <h2 id="mine">My questions page</h2>
 <pre>
-  <b>[By day]</b>  By pane      48 questions
+  My questions  <b>[By day]</b>  By pane   48 questions
 
-  <span class="d">TODAY</span>                         <b>How does the cache know that a row is stale?</b>
- <span class="p">▌</span> <b>How does the cache know…</b>      <span class="d">claude · Work page · Tables · today 14:02</span>
-    14:02  claude
-   Why two rules?                The cache compares the epoch …
-    11:40  codex
-  <span class="d">YESTERDAY</span>                     <span class="d">enter opens the place in the conversation</span>
+  <span class="c">TODAY</span>                                  <b>How does the cache know that a row is stale?</b>
+ <span class="p">▌</span> <span class="g">✓</span> <b>How does the cache know th…</b>  14:02
+   <span class="g">✓</span> Why two rules?                11:40   <span class="d">Pane: claude, tables</span>
+                                         <span class="d">Task: Work page</span>
+  <span class="c">YESTERDAY</span>                              <span class="d">Asked: Fri 25 Dec 14:02</span>
+   <span class="g">✓</span> Which file holds the rates?   17:30
+                                         <span class="g">ANSWER</span>
+                                         The cache compares the epoch …
 </pre>
 <ul>
 <li>The title is your question. The names of the pane and the task are only below it.</li>
+<li><kbd>enter</kbd> opens the place in the conversation where you asked it.</li>
 <li><kbd>/</kbd> searches in questions and answers.</li>
 </ul>
 
@@ -92,12 +97,20 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <div class="scroll"><table><tr><th>Key</th><th>Does</th><th>On</th></tr>
 <tr><td><kbd>8</kbd> <kbd>g q</kbd></td><td>opens Decisions</td><td>as before, one page</td></tr>
 <tr><td><kbd>g Q</kbd></td><td>opens My questions</td><td>was free</td></tr>
-<tr><td><kbd>j</kbd> <kbd>k</kbd> <kbd>tab</kbd></td><td>move in a part, change the part</td><td>both</td></tr>
-<tr><td><kbd>ctrl+f</kbd> <kbd>ctrl+b</kbd></td><td>scroll the part that has the focus</td><td>both</td></tr>
+<tr><td><kbd>j</kbd> <kbd>k</kbd></td><td>move in the list, or in the options</td><td>both</td></tr>
+<tr><td><kbd>enter</kbd> <kbd>l</kbd>, <kbd>esc</kbd> <kbd>h</kbd></td><td>into the text, back to the list</td><td>both; enter opens the conversation in My questions</td></tr>
+<tr><td><kbd>tab</kbd> <kbd>shift+tab</kbd></td><td>next or previous decision</td><td>Decisions</td></tr>
+<tr><td><kbd>ctrl+f</kbd> <kbd>ctrl+b</kbd></td><td>scroll the text</td><td>both</td></tr>
+<tr><td><kbd>v</kbd> <kbd>t</kbd></td><td>go to the pane, the task</td><td>both</td></tr>
+<tr><td><kbd>x</kbd></td><td>dismiss</td><td>both</td></tr>
 <tr><td><kbd>1</kbd>-<kbd>9</kbd> <kbd>space</kbd></td><td>pick an option</td><td>Decisions</td></tr>
 <tr><td><kbd>a</kbd></td><td>write notes or an answer of your own</td><td>Decisions</td></tr>
 <tr><td><kbd>ctrl+s</kbd></td><td>send</td><td>Decisions</td></tr>
 <tr><td><kbd>f</kbd></td><td>next view</td><td>both</td></tr></table></div>
+
+<h2 id="homes">Where enter goes</h2>
+<p>The property <code>opensOn</code> says it: <code>decision</code> opens on <code>decisions</code>, <code>question</code> on <code>my_questions</code>, or on <code>decisions</code> when it was read off the screen. The page has kept its old ID, so <code>questions</code> and <code>decisions</code> both open Decisions.</p>
+<p>Tasks, tab Artifacts, shows both under headings of their own.</p>
 
 <h2 id="settings">Settings</h2>
 <div class="scroll"><table><tr><th>Setting</th><th>Default</th><th>Off</th></tr>
@@ -108,5 +121,5 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <tr><td>the rule</td><td><code>internal/domain/asks.go</code></td></tr>
 <tr><td>noun, repair and move</td><td><code>internal/store/seed_decisions.go</code></td></tr>
 <tr><td>actions</td><td><code>internal/dispatch/decisions.go</code>, <code>internal/catalog/decision_actions.go</code></td></tr>
-<tr><td>pages</td><td><code>internal/page/decisions</code>, <code>internal/page/myquestions</code></td></tr></table></div>
+<tr><td>pages</td><td><code>internal/page/asks</code>, <code>internal/app/asks_host.go</code></td></tr></table></div>
 </body></html>
