@@ -1,5 +1,7 @@
 package domain
 
+import "strings"
+
 // TurnTextSetting says where the texts of agent turns come from.
 const (
 	TurnTextSetting = "signals.turn_text"
@@ -21,6 +23,21 @@ const (
 	FromTranscript = "transcript"
 	FromScreen     = "vt"
 )
+
+// TextNoteProp is on the copy of a turn that a page gets when its text could not be read
+// from the agent's file. It says why, and that the text is what Bright had saved. It is
+// never stored.
+const TextNoteProp = "textNote"
+
+// AnswerWithNote is the answer for a place that shows all of it: the answer first, then the
+// note as a last paragraph. Without an answer it is the note alone.
+func AnswerWithNote(turn Record) string {
+	answer, note := turn.StringProp("response"), turn.StringProp(TextNoteProp)
+	if note == "" {
+		return answer
+	}
+	return strings.TrimSpace(answer + "\n\n(" + note + ")")
+}
 
 // TurnIsWhole reports whether a turn is finished and its whole texts can be had. They are not
 // always stored: turntext.Whole gives them. The property wholeAt has the time; an agent that

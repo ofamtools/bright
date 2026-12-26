@@ -16,7 +16,7 @@ import (
 
 // NoteProp is on the copy of a turn whose text could not be read, and says why. It is never
 // stored.
-const NoteProp = "textNote"
+const NoteProp = domain.TextNoteProp
 
 // cutMark ends a text that was too long to store.
 const cutMark = "… (cut: the text was longer)"
@@ -29,6 +29,10 @@ func Clip(text string, limit int) string {
 	}
 	return strings.ToValidUTF8(text[:limit], "") + "\n\n" + cutMark
 }
+
+// CutShort reports whether a stored text ends with the mark of a text that was too long to
+// store.
+func CutShort(text string) bool { return strings.HasSuffix(strings.TrimSpace(text), cutMark) }
 
 // Missing reports whether the agent's file has more of a finished turn than is stored.
 func Missing(turn domain.Record) bool {

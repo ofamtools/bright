@@ -525,7 +525,7 @@ func (p *Page) measureStackedCard(tr domain.Record, contentW, availH int, s page
 		if len(promptLines) > 4 {
 			promptLines = promptLines[:4]
 		}
-		rawLines := splitNonEmpty(tr.StringProp("response"))
+		rawLines := splitNonEmpty(domain.AnswerWithNote(tr))
 		if len(rawLines) == 0 {
 			if pid := tr.StringProp("paneId"); pid != "" {
 				if liveTail := s.RecentLines(pid, max(3, maxRespLines)); len(liveTail) > 0 {

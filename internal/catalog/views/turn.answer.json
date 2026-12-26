@@ -15,9 +15,18 @@
         "text": "{response|@tail}"
       },
       {
+        "name": "note",
+        "show": "markdown",
+        "when": "{@note}",
+        "text": "*({@note})*",
+        "style": {
+          "color": "muted"
+        }
+      },
+      {
         "name": "waiting",
         "show": "markdown",
-        "when": "!{response|@tail}",
+        "when": "!{response|@tail} && !{@note}",
         "text": "*no answer yet*",
         "style": {
           "color": "muted"

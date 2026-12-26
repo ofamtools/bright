@@ -31,9 +31,20 @@
         }
       },
       {
+        "name": "note",
+        "show": "markdown",
+        "when": "!{@answer|@tail} && {@note}",
+        "text": "*({@note})*",
+        "style": {
+          "color": "muted",
+          "lines": 2,
+          "tight": true
+        }
+      },
+      {
         "name": "waiting",
         "show": "markdown",
-        "when": "!{@answer|@tail} && {prompt}",
+        "when": "!{@answer|@tail} && !{@note} && {prompt}",
         "text": "*no answer yet*",
         "style": {
           "color": "muted"

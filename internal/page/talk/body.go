@@ -71,10 +71,16 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 		head += "  ·  no answer recorded"
 	}
 	out = append(out, Line{text: head, fg: pal.Emerald, attr: vt.AttrBold})
-	if answer == "" {
-		return out
+	if answer != "" {
+		out = append(out, answered(answer, about, parts, w, pal)...)
 	}
-	return append(out, answered(answer, about, parts, w, pal)...)
+	if note := ex.Turn().StringProp(domain.TextNoteProp); note != "" {
+		out = append(out, Line{})
+		for _, line := range render.Wrap("("+note+")", w) {
+			out = append(out, Line{text: line, fg: pal.Muted})
+		}
+	}
+	return out
 }
 
 func (look Look) chips(turnID string, w int, pal render.Palette) []chip {
