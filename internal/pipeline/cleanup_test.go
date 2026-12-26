@@ -30,7 +30,15 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 
 func write(t *testing.T, dir, name, text string) {
 	t.Helper()
-	path, old := filepath.Join(dir, name), time.Now().Add(-time.Hour) // a fresh file means that somebody is there
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeEarlier writes a file as if an hour ago: a fresh one means that somebody is at work there.
+func writeEarlier(t *testing.T, dir, name, text string) {
+	t.Helper()
+	path, old := filepath.Join(dir, name), time.Now().Add(-time.Hour)
 	if err := errors.Join(os.WriteFile(path, []byte(text), 0o755), os.Chtimes(path, old, old)); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +58,7 @@ func newRepo(t *testing.T) string {
 	gitIn(t, repo, "config", "user.name", "t")
 	gitIn(t, repo, "config", "user.email", "t@localhost")
 	for _, name := range []string{"mine", "theirs", "both", "old"} {
-		write(t, repo, name, "one\n")
+		writeEarlier(t, repo, name, "one\n")
 	}
 	gitIn(t, repo, "add", ".")
 	gitIn(t, repo, "commit", "-qm", "first")
@@ -68,7 +76,7 @@ func trackedTree(t *testing.T) (st *store.Store, repo, wt string) {
 	t.Cleanup(func() { _ = st.Close() })
 	wt = repo + "-work"
 	gitIn(t, repo, "worktree", "add", "-q", "-b", "work", wt)
-	write(t, wt, "a", "1\n")
+	writeEarlier(t, wt, "a", "1\n")
 	gitIn(t, wt, "add", "a")
 	gitIn(t, wt, "commit", "-qm", "not merged")
 	if _, err := st.Create(t.Context(), "repo", "repo-1", map[string]any{"path": repo}); err != nil {
@@ -95,7 +103,7 @@ func TestCleanupOfAFolderThatIsGoneNamesTheBranch(t *testing.T) {
 
 func TestCleanupThatStopsHalfWaySaysHowToGetItBack(t *testing.T) {
 	st, repo, wt := trackedTree(t)
-	write(t, wt, "idea.md", "one\n")
+	writeEarlier(t, wt, "idea.md", "one\n")
 	// Git cannot delete what it knows of the worktree.
 	logs := filepath.Join(repo, ".git", "worktrees", filepath.Base(wt), "logs")
 	if err := os.Chmod(logs, 0o500); err != nil {
@@ -114,11 +122,11 @@ func TestCleanupThatStopsHalfWaySaysHowToGetItBack(t *testing.T) {
 
 func TestForcedCleanupKeepsACopyOrRemovesNothing(t *testing.T) {
 	st, repo, wt := trackedTree(t)
-	write(t, wt, "idea.md", "one\ntwo\n")
+	writeEarlier(t, wt, "idea.md", "one\ntwo\n")
 
 	// The place for the copy is taken by a file, so git cannot make it.
 	blocked := filepath.Join(repo, ".git", "refs", "bright")
-	write(t, filepath.Dir(blocked), "bright", "x")
+	writeEarlier(t, filepath.Dir(blocked), "bright", "x")
 	_, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true)
 	if err == nil || !strings.Contains(err.Error(), "nothing is removed") {
 		t.Errorf("without a copy: %v", err)
@@ -189,10 +197,10 @@ func comesBack(t *testing.T, st *store.Store, wt string) {
 
 func fullTree(t *testing.T) (st *store.Store, repo, wt string) {
 	st, repo, wt = trackedTree(t)
-	write(t, wt, "idea.md", "one\ntwo\n")
-	write(t, wt, "mine", "changed\n")
+	writeEarlier(t, wt, "idea.md", "one\ntwo\n")
+	writeEarlier(t, wt, "mine", "changed\n")
 	for i := range 200 {
-		write(t, wt, fmt.Sprintf("new %d", i), "x\n")
+		writeEarlier(t, wt, fmt.Sprintf("new %d", i), "x\n")
 	}
 	return st, repo, wt
 }
@@ -238,8 +246,8 @@ func TestCleanupThatIsKilled(t *testing.T) {
 	try := func(t *testing.T, at int, how string) (calls []string, killed bool) {
 		st, _, wt := fullTree(t)
 		dir := t.TempDir()
-		write(t, dir, "git", killer)
-		write(t, dir, "count", "0")
+		writeEarlier(t, dir, "git", killer)
+		writeEarlier(t, dir, "count", "0")
 		child := exec.Command(os.Args[0], "-test.run=^TestCleanupChild$")
 		child.Env = append(os.Environ(), "CLEANUP_CHILD="+st.Path(), "PATH="+dir+":"+os.Getenv("PATH"), "KILL_DIR="+dir, "KILL_GIT="+git, fmt.Sprint("KILL_AT=", at), "KILL_HOW="+how)
 		out, err := child.CombinedOutput()
@@ -363,8 +371,8 @@ func TestATimedCleanupWaitsForWhoWorksThere(t *testing.T) {
 	if err := os.MkdirAll(helper, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Dir(talk), "talk.jsonl", "")
-	write(t, helper, "agent-1.jsonl", fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"content":[{"type":"tool_use","id":"1","name":"Bash","input":{"command":"cd %s && make"}}]}}`+"\n", time.Now().UTC().Format(time.RFC3339), wt))
+	writeEarlier(t, filepath.Dir(talk), "talk.jsonl", "")
+	writeEarlier(t, helper, "agent-1.jsonl", fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"content":[{"type":"tool_use","id":"1","name":"Bash","input":{"command":"cd %s && make"}}]}}`+"\n", time.Now().UTC().Format(time.RFC3339), wt))
 	for kind, props := range map[string]map[string]any{
 		"pane": {"title": "claude", "runStatus": "running"},
 		"turn": {"paneId": "pane", "status": "working", "harness": "claude", "transcriptPath": talk},
@@ -424,7 +432,7 @@ func TestGoingOnLeavesAnotherWorktreeAlone(t *testing.T) {
 		st, repo, wt := fullTree(t)
 		u := cutOff(t, st, wt)
 		gitIn(t, repo, "worktree", "add", "-q", "-f", "-f", wt, "work")
-		write(t, wt, "fresh", "x\n")
+		writeEarlier(t, wt, "fresh", "x\n")
 		_, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true)
 		if err == nil || !strings.Contains(err.Error(), u.Aside+" is in the way") {
 			t.Errorf("got %v", err)
