@@ -124,6 +124,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageSystem) {
 			return a.openSystem(""), true, nil
 		}
+		if target == string(pageHelpers) {
+			return a.openHelpers(), true, nil
+		}
 		if target == string(pageTopics) {
 			return a.openTopics(), true, nil
 		}
@@ -156,6 +159,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.whatsNewAction(actionID, args)
 	case "ui.page.system", "ui.system.measure", "system.ask":
 		return a.systemAction(actionID, args)
+	case "ui.page.helpers":
+		return a.openHelpers(), true, nil
 	case "ui.page.topics":
 		return a.openTopics(), true, nil
 	case "ui.page.by_pane":

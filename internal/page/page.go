@@ -234,8 +234,18 @@ type Facts struct {
 	View string
 	// DetailView is the ID of the view that draws the focused row once more, in a detail beside it.
 	DetailView string
+	// About tells the Inspector of what has the focus when that is no record.
+	About *About
 	// Extra holds the page's own guard names for Key.When.
 	Extra map[string]string
+}
+
+// About is a thing that is no record, as the Inspector shows it: a line below its title, facts,
+// and the keys that work on it.
+type About struct {
+	Title, Line string
+	Color       string // the semantic colour of Line
+	Facts, Keys [][2]string
 }
 
 // Badge is a label with the name of its semantic colour.

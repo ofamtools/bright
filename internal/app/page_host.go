@@ -29,6 +29,7 @@ import (
 	"bright/internal/page/files"
 	"bright/internal/page/focus"
 	"bright/internal/page/form"
+	"bright/internal/page/helpers"
 	"bright/internal/page/nouns"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
@@ -101,6 +102,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageByPane:       bypane.Spec(),
 		pageNouns:        nouns.Spec(),
 		pageTopics:       topics.Spec(),
+		pageHelpers:      helpers.Spec(),
 		pageResult:       result.Spec(),
 		pageMyQuestions:  minePage,
 		pageAsksBefore:   questions.Spec(),
@@ -765,6 +767,7 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedCoordination()
 	a.feedCheckouts()
 	a.feedSystem(time.Now())
+	a.feedHelpers(time.Now())
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.page); ok {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})

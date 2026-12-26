@@ -19,5 +19,6 @@ func groupedActions() []ActionSpec {
 		pageTabActions(),
 		sideTabActions(),
 		systemActions(),
+		helperActions(),
 	)
 }

@@ -115,6 +115,9 @@ func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetK
 		confirmLabel = "Cancel Run"
 		body = "Stop the active stage pane and cancel this pipeline run?"
 		hardDanger = true
+	case "helper.stop":
+		title, badge, confirmLabel = "Stop This AI Call", "STOP", "Stop"
+		targetLabel, targetMeta, body = a.helperToStop(domain.FormatValue(args["number"]))
 	case "worktree.cleanup":
 		title = "Confirm Worktree Cleanup"
 		badge = "CLEANUP"

@@ -58,6 +58,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "system.status", "system.list", "system.stop", "system.free", "system.trim", "system.allow", "system.revoke":
 		return d.dispatchSystem(ctx, actionID, args)
 
+	case "helper.list", "helper.show", "helper.stop":
+		return d.dispatchHelper(ctx, actionID, args)
+
 	case "change.check", "change.mark":
 		return d.dispatchChange(ctx, actionID, args)
 
@@ -88,7 +91,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "service.create", "service.list", "service.stop", "service.ask_stop", "service.open",
 		"summary.refresh", "summary.toggle_read", "summary.mark_read", "summary.dont_care", "summary.care",
 		"today.sweep":
-		return d.dispatchSummaryAndServiceAction(ctx, actionID, args)
+		return d.dispatchSummaryAndServiceAction(d.forSender(ctx), actionID, args)
 
 	case "today.open_page", "today.open_modal", "app.upgrade":
 		return Result{ActionID: actionID, Message: "UI action: " + actionID, UIEffect: actionID, Meta: args}, nil

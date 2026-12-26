@@ -190,6 +190,7 @@ func (a *App) openPageJumpPicker() {
 		})
 	}
 	items = append(items, a.topicsPickerItems()...)
+	items = append(items, a.helpersPickerItems()...)
 	items = append(items, a.resultPickerItems()...)
 	items = append(items, a.systemPickerItems()...)
 	items = append(items,

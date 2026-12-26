@@ -543,7 +543,7 @@ func (b topicBook) status(ctx context.Context) (Result, error) {
 	if !on {
 		text = "Sorting by topic is off"
 	}
-	text += fmt.Sprintf(" · %d older exchange(s) wait · %d of %d calls this hour · %d exchange(s) in %d calls today, $%.2f",
+	text += fmt.Sprintf(" · %d older exchange(s) wait · %d of %d calls this hour · %d exchange(s) in %d calls today, $%.2f at API prices",
 		asked, hour.Calls, topicCallsPerHour(ctx, b.store), day.Turns, day.Calls, day.Cost)
 	if day.LastNote != "" {
 		text += " · last problem: " + day.LastNote

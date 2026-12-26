@@ -37,7 +37,7 @@ const (
 type topicSorter struct {
 	d     *Dispatcher
 	store *store.Store
-	ask   func(ctx context.Context, input string) (string, error)
+	ask   func(ctx context.Context, input string, call aiCall) (string, error)
 	life  context.Context
 	end   context.CancelFunc
 	done  chan struct{}
@@ -219,8 +219,11 @@ func (t *topicSorter) sort(ctx context.Context, turns []domain.Record) error {
 		exchanges[i].Text, exchanges[i].Answer = topicTexts(turn)
 	}
 	known := t.known(ctx, turns)
-	output, err := t.ask(ctx, topics.Input(known, exchanges))
 	var reply topics.Reply
+	output, err := t.ask(ctx, topics.Input(known, exchanges), t.call(ctx, turns, func(output string) (string, error) {
+		_, err := topics.Parse(output, known, exchanges)
+		return "sorted " + turnsWord(len(turns)), err
+	}))
 	if err == nil {
 		reply, err = topics.Parse(output, known, exchanges)
 	}
@@ -240,6 +243,10 @@ func (t *topicSorter) sort(ctx context.Context, turns []domain.Record) error {
 	}
 	made := map[*topics.New]string{}
 	for i, turn := range turns {
+		if errors.Is(err, errAIStopped) {
+			_ = t.store.SaveTopicSort(ctx, turn.ID, store.TopicSortDone, note, now) // and not tried again
+			continue
+		}
 		if err == nil && reply.Sorted[i].Missing {
 			_ = t.store.SaveTopicSort(ctx, turn.ID, store.TopicSortFailed, "the model left it out", now)
 			continue
@@ -251,6 +258,34 @@ func (t *topicSorter) sort(ctx context.Context, turns []domain.Record) error {
 		t.apply(ctx, turn, reply.Sorted[i], made)
 	}
 	return err
+}
+
+// call says which turns a question is about.
+func (t *topicSorter) call(ctx context.Context, turns []domain.Record, read func(string) (string, error)) aiCall {
+	call := aiCall{kind: domain.AITopics, read: func(resp AgentSummaryResponse) (string, error) { return read(resp.Stdout) }}
+	var panes []string
+	for _, turn := range turns {
+		call.refs = append(call.refs, turn.Ref())
+		if pane := turn.StringProp("paneId"); pane != "" && !slices.Contains(panes, pane) {
+			panes = append(panes, pane)
+		}
+	}
+	call.about = turnsWord(len(turns))
+	switch len(panes) {
+	case 0:
+	case 1:
+		call.about = inPane(ctx, t.store, call.about, panes[0])
+	default:
+		call.about += fmt.Sprintf(" in %d panes", len(panes))
+	}
+	return call
+}
+
+func turnsWord(n int) string {
+	if n == 1 {
+		return "a turn"
+	}
+	return fmt.Sprintf("%d turns", n)
 }
 
 // exchange is what was spoken of before a turn: in the turn before it, and in a few before that.
@@ -489,11 +524,14 @@ func topicLink(ctx context.Context, st *store.Store, turnID, topicID string) (do
 
 // askForTopics uses the summary harness like the message checker: without tools, settings or
 // memory, and in an empty place.
-func (d *Dispatcher) askForTopics(ctx context.Context, input string) (string, error) {
-	resp, err := resolveSummaryAgentRunner(nil)(ctx, AgentSummaryRequest{
+func (d *Dispatcher) askForTopics(ctx context.Context, input string, call aiCall) (string, error) {
+	resp, err := askAI(ctx, d.store, nil, AgentSummaryRequest{
 		Scope: "topics", Harness: "claude", Model: cmp.Or(strings.TrimSpace(d.settingText(ctx, domain.TopicsModelSetting)), "haiku"),
 		System: topics.System, Prompt: input, Cwd: os.TempDir(), Timeout: sortTime,
-	})
+	}, call)
+	if errors.Is(err, errAIStopped) {
+		return "", err
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "", errors.New("the model did not answer in time")
 	}
