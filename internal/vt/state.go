@@ -3,6 +3,7 @@ package vt
 import (
 	"encoding/base64"
 	"encoding/binary"
+	"slices"
 )
 
 const encodedCellBytes = 14
@@ -30,6 +31,13 @@ type State struct {
 	Title         string   `json:"title,omitempty"`
 	Epoch         uint64   `json:"epoch,omitempty"`
 	ScrollbackB64 []string `json:"scrollbackB64,omitempty"`
+	// The beginning of a letter or a control sequence of which the rest has not come yet.
+	Parse int    `json:"parse,omitempty"`
+	CSI   []byte `json:"csi,omitempty"`
+	OSC   []byte `json:"osc,omitempty"`
+	UTF8  []byte `json:"utf8,omitempty"`
+	// Keyboard is missing in a state that an older Bright saved.
+	Keyboard *KeyboardState `json:"keyboard,omitempty"`
 }
 
 // EncodeCells packs a slice of Cell into a compact binary base64 string (14 bytes/cell).
@@ -87,7 +95,9 @@ func (t *Terminal) ExportState() State {
 		scrollB64[i] = EncodeCells(trimTrailingBlankCells(row))
 	}
 
+	keys := t.keys.state()
 	return State{
+		Keyboard:      &keys,
 		Cols:          t.cols,
 		Rows:          t.rows,
 		CellsB64:      EncodeCells(t.cells),
@@ -107,6 +117,10 @@ func (t *Terminal) ExportState() State {
 		Title:         t.title,
 		Epoch:         t.epoch.Load(),
 		ScrollbackB64: scrollB64,
+		Parse:         int(t.state),
+		CSI:           slices.Clone(t.csiBuf),
+		OSC:           slices.Clone(t.oscBuf),
+		UTF8:          slices.Clone(t.utf8Buf[:t.utf8Len]),
 	}
 }
 
@@ -137,6 +151,10 @@ func (t *Terminal) ApplyState(st State) {
 		copy(t.altCells, decoded)
 	}
 	t.inAlt = st.InAlt
+	t.state = parseState(st.Parse)
+	t.csiBuf = append(t.csiBuf[:0], st.CSI...)
+	t.oscBuf = append(t.oscBuf[:0], st.OSC...)
+	t.utf8Len = copy(t.utf8Buf[:], st.UTF8)
 	t.curX = clamp(st.CurX, 0, cols-1)
 	t.curY = clamp(st.CurY, 0, rows-1)
 	t.savedX = clamp(st.SavedX, 0, cols-1)
@@ -157,6 +175,10 @@ func (t *Terminal) ApplyState(st State) {
 	t.title = st.Title
 	t.syncMode = false
 	t.syncCells = nil
+	t.keys.clear()
+	if st.Keyboard != nil {
+		t.keys = newKeyboard(*st.Keyboard)
+	}
 
 	if len(st.ScrollbackB64) > 0 {
 		limit := len(st.ScrollbackB64)

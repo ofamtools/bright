@@ -16,6 +16,7 @@ const (
 	SideTabsWideSetting   = "ui.side_tabs_wide"
 	SideTabsMiddleSetting = "ui.side_tabs_middle"
 	SideTabsSmallSetting  = "ui.side_tabs_small"
+	ZoomCoversSetting     = "ui.zoom_covers"
 
 	TabsAtSide = "side"
 	TabsAtTop  = "top"
@@ -23,6 +24,9 @@ const (
 	SideTabsOpen   = "open"
 	SideTabsFolded = "folded"
 	SideTabsHidden = "hidden"
+
+	ZoomCoversPage   = "page"
+	ZoomCoversWindow = "window"
 )
 
 // The groups of the list of pages. A task is under Agents.

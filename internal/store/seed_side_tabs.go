@@ -33,6 +33,11 @@ func sideTabSettings() map[string]map[string]any {
 			"options":     []string{domain.TabsAtSide, domain.TabsAtTop},
 			"description": "side: the pages are a list at the left (g \\ goes into it, g | folds it). top: they are tabs in the top bar.",
 		},
+		domain.ZoomCoversSetting: {
+			"title": "Zoom Covers", "value": domain.ZoomCoversPage, "valueType": "enum", "category": "ui",
+			"options":     []string{domain.ZoomCoversPage, domain.ZoomCoversWindow},
+			"description": "What a zoomed pane, card or prototype covers. page: the room of the page, and the list of pages stays. window: the list goes away too.",
+		},
 		domain.SideTabsOpenSetting: {
 			"title": "Tabs at the Side: Wide Window From", "value": 150, "valueType": "int", "category": "ui",
 			"description": "From this many columns on a window counts as wide.",
