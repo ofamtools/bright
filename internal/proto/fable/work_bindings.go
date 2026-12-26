@@ -11,36 +11,36 @@ import (
 
 // The bindings panel of a show page: every key that works on the record, grouped by
 // where the row comes from, and a trace of how one key is resolved: one walk from the
-// page outward, first row that matches and whose guard holds wins.
+// noun outward (this noun → this page → global), first row that matches and whose guard holds wins.
 
 type bindRow struct {
 	key    string // chord steps are joined with a space
 	label  string
 	action string
-	level  int    // 0 this page, 1 this noun, 2 global
+	level  int    // 0 this noun, 1 this page, 2 global
 	when   string // a guard on the record, or none
 }
 
-var bindLevels = []string{"this page", "this noun", "global"}
+var bindLevels = []string{"this noun", "this page", "global"}
 
 func bindRows() []bindRow {
 	return []bindRow{
-		{"j", "next row", "ui.motion", 0, ""},
-		{"k", "previous row", "ui.motion", 0, ""},
-		{"tab", "next section", "ui.motion", 0, ""},
-		{"enter", "open the link, or toggle", "worktree.show.activate", 0, ""},
+		{"x", "remove from disk", "worktree.remove", 0, "merged"},
+		{"m", "move to a project", "worktree.move", 0, ""},
+		{"o", "open in the editor", "worktree.open", 0, "on disk"},
+		{"p", "spawn a pane here", "pane.spawn", 0, "on disk"},
+		{"p", "all properties", "record.props", 0, ""},
+		{"y", "copy the path", "worktree.copy_path", 0, ""},
 		{"d", "toggle work done", "worktree.mark_done", 0, ""},
-		{"m", "toggle merged", "worktree.mark_merged", 0, ""},
-		{"n", "do the next action", "worktree.next", 0, ""},
-		{"b", "show these bindings", "ui.bindings.toggle", 0, ""},
-		{"g g", "first row", "ui.motion", 0, ""},
-		{"x", "remove from disk", "worktree.remove", 1, "merged"},
-		{"m", "move to a project", "worktree.move", 1, ""},
-		{"o", "open in the editor", "worktree.open", 1, "on disk"},
-		{"p", "spawn a pane here", "pane.spawn", 1, "on disk"},
-		{"p", "all properties", "record.props", 1, ""},
-		{"y", "copy the path", "worktree.copy_path", 1, ""},
-		{"d d", "delete the record", "worktree.delete", 1, ""},
+		{"d d", "delete the record", "worktree.delete", 0, ""},
+		{"j", "next row", "ui.motion", 1, ""},
+		{"k", "previous row", "ui.motion", 1, ""},
+		{"tab", "next section", "ui.motion", 1, ""},
+		{"enter", "open the link, or toggle", "worktree.show.activate", 1, ""},
+		{"m", "toggle merged", "worktree.mark_merged", 1, ""},
+		{"n", "do the next action", "worktree.next", 1, ""},
+		{"b", "show these bindings", "ui.bindings.toggle", 1, ""},
+		{"g g", "first row", "ui.motion", 1, ""},
 		{"enter", "open the record", "record.open", 2, ""},
 		{"x", "archive the record", "record.archive", 2, ""},
 		{"m", "mark the record", "record.mark", 2, ""},
@@ -83,7 +83,7 @@ type bindTrace struct {
 	result  string
 }
 
-// resolveBinding walks the levels from the page outward for the sequence seq.
+// resolveBinding walks the levels from the noun outward for the sequence seq.
 func resolveBinding(rows []bindRow, t *wTree, seq string) bindTrace {
 	tr := bindTrace{seq: seq, winner: -1}
 	prior := ""
@@ -172,6 +172,8 @@ func bindState(rows []bindRow, t *wTree, i int) (word, tone string) {
 			return "✖ conflict: " + rows[tr.winner].label + " wins", "rose"
 		case tr.winner >= 0:
 			return "· shadowed by " + bindLevels[rows[tr.winner].level], ""
+		case tr.pending:
+			return "· shadowed by chord", ""
 		}
 	}
 	return "○ unreachable", ""
@@ -194,7 +196,7 @@ type bindingsView struct {
 
 func newBindings(w *world, t *wTree) *bindingsView {
 	v := &bindingsView{w: w, tree: t.branch, rows: bindRows()}
-	v.sel.set(9, len(v.rows))
+	v.sel.set(0, len(v.rows))
 	v.follow()
 	return v
 }
@@ -392,7 +394,7 @@ func (v *bindingsView) drawTrace(p pen) {
 	case v.trying && v.trace.seq == "":
 		p.badge(x, 0, "PRESS ANY KEY", c.Bg, p.focus())
 		p.cellA(0, 2, p.w(), "Every key you press is resolved here, step by step.", c.TextDim, plain)
-		for i, l := range wrap("Try x (a guard is off), p (two rows clash), m (the page shadows the noun), g then g or 4 (a chord), d (it hides d d).", p.w()) {
+		for i, l := range wrap("Try x (a guard is off), p (two rows clash), m (the noun shadows the page), g then g or 4 (a chord), d (it hides d d).", p.w()) {
 			p.cellA(0, 4+i, p.w(), l, c.Muted, italic)
 		}
 		return
@@ -403,7 +405,7 @@ func (v *bindingsView) drawTrace(p pen) {
 		x = p.badge(x, 0, part, c.Bg, c.Amber) + 1
 	}
 	if p.w()-x > 22 {
-		p.right(x, 0, p.w()-x, "page → noun → global", c.Muted)
+		p.right(x, 0, p.w()-x, "noun → page → global", c.Muted)
 	}
 	y := 2
 	for i, s := range v.trace.steps {
