@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -25,7 +26,7 @@ func TestAValueIsOnlyText(t *testing.T) {
 		Last:    map[string]any{"output": "LAST"}, LastOutput: hostile,
 		Legacy: map[string]string{"lastOutput": hostile},
 	}
-	for _, command := range []string{
+	commands := []string{
 		`printf %s {{v}}`,
 		`printf %s "{{v}}"`,
 		`printf %s '{{v}}'`,
@@ -38,17 +39,13 @@ func TestAValueIsOnlyText(t *testing.T) {
 		`export X={{v}} && printf %s "$X"`,
 		`sh -c 'printf %s "$1"' - {{v}}`,
 		"true # don't\nprintf %s {{v}}",
-		`true don\'t "it's" 'a"b' $'it\'s'; printf %s {{v}}`,
 		`case a in a) printf %s {{v}} ;; esac`,
 		`if [ -n {{v}} ]; then (printf %s {{v}}); fi`,
-		`true "${HOME:-"}"}" $((1 + (2))) <<<x; printf %s {{v}}`,
 		"true <<'EOF'\nit's $((\nEOF\nprintf %s {{v}}",
 		"cat <<'EOF' >/dev/null; printf %s {{v}}\nx\nEOF",
 		"true <<-A <<- B\n\tA\nx\n\tB\nprintf %s {{v}}",
-		`[[ a == a ]] && eval true && printf %s {{v}}`,
 		// Beside a program that runs code, as an argument.
 		`bash -euo pipefail -c 'printf %s "$1"' - {{v}}`,
-		`bash -- /dev/stdin {{v}} <<<'printf %s "$1"'`,
 		`python3 -c 'import sys; sys.stdout.write(sys.argv[1])' {{v}}`,
 		`perl -e 'print $ARGV[0]' -- {{v}}`,
 		`printf %s {{v}} | python3 -c 'import sys; sys.stdout.write(sys.stdin.read())'`,
@@ -56,7 +53,17 @@ func TestAValueIsOnlyText(t *testing.T) {
 		`echo 'printf %s "$1"' >s.sh; sh s.sh {{v}} 2>&1`,
 		`true {{v}} | true || { true; exit 1; }; echo true | sh && printf %s {{v}}`,
 		`make --version >/dev/null; true >/dev/null 2>&1 &>/dev/null; printf %s {{v}}`,
-	} {
+	}
+	// On a Mac sh is bash. Elsewhere it can be a shell that does not know these.
+	if exec.Command("sh", "-c", "[[ a == a ]]").Run() == nil {
+		commands = append(commands,
+			`true don\'t "it's" 'a"b' $'it\'s'; printf %s {{v}}`,
+			`true "${HOME:-"}"}" $((1 + (2))) <<<x; printf %s {{v}}`,
+			`[[ a == a ]] && eval true && printf %s {{v}}`,
+			`bash -- /dev/stdin {{v}} <<<'printf %s "$1"'`,
+		)
+	}
+	for _, command := range commands {
 		step, err := ExpandStep(StepSpec{Command: command}, scope)
 		if err != nil {
 			t.Errorf("%s: %v", command, err)
