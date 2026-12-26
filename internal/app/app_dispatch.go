@@ -74,8 +74,15 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		target := string(a.shownPage(pageID(strings.ToLower(domain.FormatValue(args["page"])))))
 		for _, p := range pageOrder {
 			if string(p.id) == target || p.num == target {
-				a.switchPage(p.id)
-				return dispatch.Result{Message: "Page -> " + a.mainLabel(p.id, p.label)}, true, nil
+				id, label := p.id, a.mainLabel(p.id, p.label)
+				if p.num == target { // the key means the page, a name means that tab
+					id = a.frontTab(id)
+				}
+				if id != p.id {
+					label += " › " + pageName(id)
+				}
+				a.switchPage(id)
+				return dispatch.Result{Message: "Page -> " + label}, true, nil
 			}
 		}
 		if target == string(pageFiles) {

@@ -472,7 +472,7 @@ func (a *App) stepPage(delta int) {
 		a.openCustomPage(target.customID)
 		return
 	}
-	a.switchPage(target.id)
+	a.switchPage(a.frontTab(target.id))
 }
 
 func (a *App) takeVimCount(def int) int {
