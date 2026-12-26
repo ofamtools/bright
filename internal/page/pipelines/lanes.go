@@ -18,21 +18,19 @@ type laneRow struct {
 	isLast      bool
 	hasChildren bool
 	expanded    bool
-	segments    []string // ordered child lane statuses (or own status if leaf)
+	segments    []string // ordered leaf lane statuses (or own status if leaf)
 	doneCount   int
 	totalCount  int
+	allMerged   bool
+	hasRunning  bool
 }
 
 func (p *Page) lanesFirstEnabled(s page.Snapshot) bool {
 	return p.lanesOnly || s.Flag("ui.pipelines_lanes_first", true)
 }
 
-// buildLaneRows flattens active lanes into an expandable accordion tree.
-// Root lanes appear in priority/active-first order; expanded nodes reveal their
-// child sublanes immediately underneath.
-func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
+func activeScopedLanes(s page.Snapshot) []domain.Record {
 	var all []domain.Record
-	search := domain.CompileFilterMode(s.FilterMode("*"), s.Search())
 	for l := range s.Records("lane") {
 		if l.Kind != "lane" || l.BoolProp("archived") {
 			continue
@@ -42,39 +40,29 @@ func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
 		}
 		all = append(all, l)
 	}
+	return all
+}
+
+// buildLaneRows flattens active lanes into an expandable accordion tree.
+// Root lanes appear in EffectiveRank order (running/attention descendants bubble their root up);
+// expanded nodes reveal their child sublanes immediately underneath.
+func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
+	all := activeScopedLanes(s)
 	if len(all) == 0 {
 		return nil
 	}
-
+	search := domain.CompileFilterMode(s.FilterMode("*"), s.Search())
 	forest := domain.BuildLaneForest(all)
-	roots := slices.Clone(forest.Roots())
-	// Surface active/running/review root lanes ahead of planned/done roots while keeping stable order.
-	rootRank := func(l domain.Record) int {
-		st := strings.ToLower(strings.TrimSpace(domain.LaneStatus(l)))
-		switch st {
-		case "running", "working", "active":
-			return 0
-		case "review", "blocked", "needs_input":
-			return 1
-		case "planned":
-			return 2
-		case "parked":
-			return 3
-		case "done", "merged", "passed":
-			return 4
-		default:
-			return 5
-		}
-	}
-	slices.SortStableFunc(roots, func(a, b domain.Record) int {
-		return cmp.Compare(rootRank(a), rootRank(b))
+	trees := forest.Trees()
+	slices.SortStableFunc(trees, func(a, b domain.LaneTree) int {
+		return cmp.Compare(a.EffectiveRank(), b.EffectiveRank())
 	})
 
 	var rows []laneRow
-	var walk func(l domain.Record, depth int, isLast bool)
-	walk = func(l domain.Record, depth int, isLast bool) {
+	var walk func(l domain.Record, sub domain.LaneTree, depth int, isLast bool)
+	walk = func(l domain.Record, sub domain.LaneTree, depth int, isLast bool) {
 		children := forest.Children(l.ID)
-		segs, done, total := laneProgressSegments(l, forest)
+		segs, done, total := laneProgressSegments(sub)
 		exp := p.expanded != nil && p.expanded[l.ID]
 		rows = append(rows, laneRow{
 			lane:        l,
@@ -85,19 +73,21 @@ func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
 			segments:    segs,
 			doneCount:   done,
 			totalCount:  total,
+			allMerged:   sub.AllMerged(),
+			hasRunning:  sub.HasRunning(),
 		})
 		if exp {
 			for i, ch := range children {
-				walk(ch, depth+1, i == len(children)-1)
+				childSub, _ := sub.SubtreeOf(ch.ID)
+				walk(ch, childSub, depth+1, i == len(children)-1)
 			}
 		}
 	}
 
-	for i, r := range roots {
+	for i, tree := range trees {
 		if !search.IsEmpty() {
-			tree := forest.Tree(r.ID)
 			hit := false
-			for _, node := range tree {
+			for _, node := range tree.Nodes() {
 				if _, ok := search.MatchRecord(node, "title"); ok {
 					hit = true
 					break
@@ -107,114 +97,47 @@ func (p *Page) buildLaneRows(s page.Snapshot) []laneRow {
 				continue
 			}
 		}
-		walk(r, 0, i == len(roots)-1)
+		walk(tree.Root(), tree, 0, i == len(trees)-1)
 	}
 	return rows
 }
 
-func laneProgressSegments(l domain.Record, forest domain.LaneForest) (statuses []string, done, total int) {
-	children := forest.Children(l.ID)
-	if len(children) == 0 {
-		st := strings.ToLower(strings.TrimSpace(domain.LaneStatus(l)))
-		if st == "" {
-			st = "planned"
-		}
-		if isCompleteLaneStatus(st) {
-			done = 1
-		}
-		return []string{st}, done, 1
-	}
-	// Flatten direct + nested descendants in tree order so every sublane contributes a segment.
-	tree := forest.Tree(l.ID)
-	segs := make([]string, 0, max(len(children), len(tree)-1))
-	for _, node := range tree {
-		if node.ID == l.ID {
-			continue
-		}
-		// Leaf sublanes (or direct children if all are leaves) represent actionable segments.
-		if len(forest.Children(node.ID)) > 0 {
-			continue
-		}
-		st := strings.ToLower(strings.TrimSpace(domain.LaneStatus(node)))
-		if st == "" {
-			st = "planned"
-		}
-		if isCompleteLaneStatus(st) {
+func laneProgressSegments(tree domain.LaneTree) (statuses []string, done, total int) {
+	leaves := tree.Leaves()
+	segs := make([]string, 0, len(leaves))
+	for _, leaf := range leaves {
+		st := domain.LaneStateOf(leaf)
+		if st.WorkDone() {
 			done++
 		}
-		segs = append(segs, st)
-	}
-	if len(segs) == 0 {
-		for _, ch := range children {
-			st := strings.ToLower(strings.TrimSpace(domain.LaneStatus(ch)))
-			if st == "" {
-				st = "planned"
-			}
-			if isCompleteLaneStatus(st) {
-				done++
-			}
-			segs = append(segs, st)
-		}
+		segs = append(segs, st.String())
 	}
 	return segs, done, len(segs)
 }
 
-func isCompleteLaneStatus(st string) bool {
-	switch st {
-	case "done", "merged", "passed":
-		return true
-	default:
-		return false
-	}
-}
-
 func laneStatusVisual(st string, pal render.Palette) (glyph string, label string, col vt.Color) {
-	st = strings.ToLower(strings.TrimSpace(st))
-	if st == "" {
-		st = "planned"
+	ls := domain.ParseLaneState(st)
+	label = ls.String()
+	if label == "needs_input" {
+		label = "input"
 	}
-	switch st {
-	case "done", "passed":
-		return "✓", st, pal.StatusColor(st)
-	case "merged":
-		return "⎇", st, pal.StatusColor("merged")
-	case "running", "working", "active":
-		return "●", st, pal.StatusColor("running")
-	case "review":
-		return "◉", st, pal.StatusColor("review")
-	case "blocked", "failed":
-		return "✗", st, pal.StatusColor(st)
-	case "needs_input":
-		return "?", "input", pal.StatusColor("needs_input")
-	case "parked":
-		return "⏸", st, pal.StatusColor("parked")
-	case "cancelled":
-		return "⊘", st, pal.StatusColor("cancelled")
-	default:
-		return "○", st, pal.StatusColor("planned")
-	}
+	return ls.Glyph(), label, pal.StatusColor(ls.String())
 }
 
 func laneSegmentColor(st string, pal render.Palette) (rune, vt.Color, vt.Attr) {
-	st = strings.ToLower(strings.TrimSpace(st))
-	switch st {
-	case "done", "passed":
-		return '━', pal.StatusColor("done"), vt.AttrBold
-	case "merged":
+	ls := domain.ParseLaneState(st)
+	switch {
+	case ls.Merged():
 		return '━', pal.StatusColor("merged"), vt.AttrBold
-	case "running", "working", "active":
+	case ls.WorkDone():
+		return '━', pal.StatusColor("done"), vt.AttrBold
+	case ls.Running():
 		return '━', pal.StatusColor("running"), vt.AttrBold
-	case "review":
-		return '━', pal.StatusColor("review"), vt.AttrBold
-	case "blocked":
-		return '━', pal.StatusColor("blocked"), vt.AttrBold
-	case "failed":
-		return '━', pal.StatusColor("failed"), vt.AttrBold
-	case "needs_input":
-		return '━', pal.StatusColor("needs_input"), vt.AttrBold
-	case "parked":
+	case ls.Attention():
+		return '━', pal.StatusColor(ls.String()), vt.AttrBold
+	case ls.String() == "parked":
 		return '─', pal.StatusColor("parked"), 0
-	case "cancelled":
+	case ls.Cancelled():
 		return '┄', pal.StatusColor("cancelled"), 0
 	default:
 		// Planned / unstarted: quiet thin hairline track so it never looks like a solid wall.
@@ -334,11 +257,13 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 			// Completion ratio
 			ratio := fmt.Sprintf("%d/%d", lr.doneCount, lr.totalCount)
 			ratioCol := pal.Cyan
-			if lr.totalCount > 0 && lr.doneCount == lr.totalCount {
+			if lr.allMerged {
+				ratioCol = pal.StatusColor("merged")
+			} else if lr.totalCount > 0 && lr.doneCount == lr.totalCount {
 				ratioCol = pal.Emerald
-			} else if slices.Contains(lr.segments, "running") || slices.Contains(lr.segments, "working") {
+			} else if lr.hasRunning {
 				ratioCol = pal.Amber
-			} else if slices.Contains(lr.segments, "blocked") || slices.Contains(lr.segments, "failed") {
+			} else if slices.ContainsFunc(lr.segments, func(st string) bool { return domain.ParseLaneState(st).Attention() }) {
 				ratioCol = pal.Rose
 			}
 			c.Screen.DrawText(countX, y, countColW, ratio, ratioCol, bg, vt.AttrBold)
