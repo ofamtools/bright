@@ -164,24 +164,7 @@ func (a *App) openPageJumpPicker() {
 			Color:  col,
 		})
 	}
-	if a.coordinationInNavigation() {
-		items = append(items, picker.Item{
-			ID:     "page:" + string(pageCoordination),
-			Label:  "⇄ Coordination (Who Works on What)",
-			Badge:  "g u",
-			Detail: "Agents and lanes of each repo, overlapping files and the release turn",
-			Color:  "cyan",
-		})
-	}
-	if a.whatsNewInNavigation() {
-		items = append(items, picker.Item{
-			ID:     "page:" + string(pageWhatsNew),
-			Label:  "✦ What's new (Changes of Each Release)",
-			Badge:  cmp.Or(a.whatsNewBadge(), "page"),
-			Detail: "What each release changed, how to get there and which keys to try",
-			Color:  "sky",
-		})
-	}
+	items = append(items, a.workPickerItems()...)
 	items = append(items,
 		picker.Item{
 			ID:     "page:" + string(pageReplay),

@@ -83,6 +83,8 @@ var pageRenderedNouns = map[string][]string{
 
 	"coordination": {"lane", "worktree", "repo", "pane"},
 	"whatsnew":     {"change"},
+	"worktrees":    {"worktree", "repo", "lane", "pane"},
+	"repos":        {"repo", "worktree", "lane", "pane"},
 }
 
 // renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on

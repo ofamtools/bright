@@ -450,6 +450,9 @@ func (a *App) baseFacts() domain.Facts {
 		LiveAttach:  a.ui.majorMode == "terminal",
 		Filtering:   a.searchBox().Text != "" || a.ui.searchEditing,
 	}
+	if a.onWorkTab() >= 0 {
+		f.Extra = map[string]string{"workTab": "true"}
+	}
 	f.MinorModes = a.minorModesForFacts(f)
 	return f
 }

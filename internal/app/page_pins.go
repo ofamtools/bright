@@ -190,7 +190,8 @@ func (a *App) topBarTabs() []topTab {
 	seenAux := map[pageID]bool{}
 	for _, tok := range a.pinnedPageTokens() {
 		for _, aux := range pinnableAuxPages {
-			if tok == aux.token && !seenAux[aux.id] && (aux.id != pageCoordination || a.coordinationInNavigation()) && (aux.id != pageWhatsNew || a.whatsNewInNavigation()) {
+			aux, shown := a.workEntry(aux)
+			if tok == aux.token && !seenAux[aux.id] && shown {
 				seenAux[aux.id] = true
 				tabs = append(tabs, topTab{
 					id:     aux.id,
@@ -219,6 +220,9 @@ func (a *App) topBarTabs() []topTab {
 }
 
 func (a *App) isTabActive(tab topTab) bool {
+	if tabs := a.shownWorkTabs(); len(tabs) > 0 && tab.id == tabs[0].id {
+		return a.onWorkTab() >= 0
+	}
 	if !a.ui.onPage(tab.id) {
 		return false
 	}
@@ -263,7 +267,8 @@ func (a *App) pagePinItems() []picker.Item {
 		items = append(items, picker.Item{ID: token, Label: label, Badge: badge, Detail: detail, Color: color})
 	}
 	for _, aux := range pinnableAuxPages {
-		if aux.id == pageCoordination && !a.coordinationInNavigation() || aux.id == pageWhatsNew && !a.whatsNewInNavigation() {
+		aux, shown := a.workEntry(aux)
+		if !shown {
 			continue
 		}
 		add(aux.token, aux.icon+" "+aux.label, aux.hint, aux.color)

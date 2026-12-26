@@ -107,7 +107,10 @@ func StatefulStructs() map[string][]string {
 		"internal/app/summary_debounce.go":       {"summaryDebouncer"},
 
 		"internal/page/coordination/coordination.go": {"Page"},
-		"internal/app/coordination_host.go":          {"coordinationFeed"},
+		"internal/page/checkouts/trees.go":           {"Trees"},
+		"internal/page/checkouts/repos.go":           {"Repos"},
+		"internal/page/checkouts/checkouts.go":       {"source"},
+		"internal/app/background_read.go":            {"backgroundRead"},
 		"internal/coordination/coordination.go":      {"Records"},
 		"internal/page/whatsnew/whatsnew.go":         {"Page"},
 		"internal/app/whatsnew_host.go":              {"stepsStrip"},

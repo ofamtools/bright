@@ -3,59 +3,20 @@ package app
 import (
 	"context"
 	"slices"
-	"sync"
 	"time"
 
 	"bright/internal/coordination"
-	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
 )
 
-const pageCoordination pageID = "coordination"
-
 const (
-	coordinationTimeout = 20 * time.Second
-	coordinationPause   = time.Second // between two reads, however fast records change
+	pageCoordination pageID = "coordination"
+	pageWorktrees    pageID = "worktrees"
+	pageRepos        pageID = "repos"
 )
 
-// coordinationFeed reads the boards in the background while the Coordination page is shown.
-type coordinationFeed struct {
-	mu     sync.Mutex
-	busy   bool
-	ready  *page.ShowBoards
-	epoch  int64
-	readAt time.Time
-}
-
-// begin reports whether a read should start now, and marks it as started.
-func (f *coordinationFeed) begin(epoch int64, due bool, now time.Time) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.busy || !due && (epoch == f.epoch || now.Sub(f.readAt) < coordinationPause) {
-		return false
-	}
-	f.busy, f.epoch, f.readAt = true, epoch, now
-	return true
-}
-
-func (f *coordinationFeed) finish(boards []domain.WorkBoard, err error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.busy, f.ready = false, &page.ShowBoards{Boards: boards, Err: err}
-}
-
-// take returns what was read since the last time.
-func (f *coordinationFeed) take() (page.ShowBoards, bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.ready == nil {
-		return page.ShowBoards{}, false
-	}
-	out := *f.ready
-	f.ready = nil
-	return out, true
-}
+const coordinationTimeout = 20 * time.Second
 
 // feedCoordination runs before each frame of the Coordination page: it hands over what was read
 // and starts the next read when that is due.
@@ -75,7 +36,8 @@ func (a *App) feedCoordination() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), coordinationTimeout)
 		defer cancel()
-		a.boards.finish(a.readCoordination(ctx, repo))
+		boards, err := a.readCoordination(ctx, repo)
+		a.boards.finish(page.ShowBoards{Boards: boards, Err: err})
 		a.markDirty()
 	}()
 }
@@ -96,9 +58,34 @@ func (a *App) readCoordination(ctx context.Context, repoID string) ([]domain.Wor
 	return boards, nil
 }
 
-func (a *App) openCoordination() dispatch.Result {
-	a.switchPage(pageCoordination)
-	return dispatch.Result{Message: "Page -> Coordination"}
+// feedCheckouts does the same for the Worktrees page and the Repos page, which show one read. It
+// asks git about every worktree, so it reads again only when that is due, not at every change.
+func (a *App) feedCheckouts() {
+	if !a.ui.onPage(pageWorktrees) && !a.ui.onPage(pageRepos) || a.store == nil {
+		return
+	}
+	if repos, ok := a.checkouts.take(); ok {
+		a.tell(pageWorktrees, repos)
+		a.tell(pageRepos, repos)
+	}
+	f, _ := a.hostedFacts()
+	now := time.Now()
+	if !a.checkouts.begin(0, a.hostedWakeDue(now) || f.Extra["loaded"] == "", now) {
+		return
+	}
+	a.tellShown(page.ReadingBoards{})
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), coordinationTimeout)
+		defer cancel()
+		var out page.ShowRepos
+		if recs, err := coordination.Load(ctx, a.store, a.dispatcher.PaneOpen()); err != nil {
+			out.Err = err
+		} else {
+			out.Repos = recs.Checkouts(ctx)
+		}
+		a.checkouts.finish(out)
+		a.markDirty()
+	}()
 }
 
 // coordinationInNavigation is the setting that shows the page in the page picker and the pins.

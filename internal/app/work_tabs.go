@@ -1,0 +1,148 @@
+package app
+
+import (
+	"cmp"
+	"slices"
+
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/page/picker"
+	"bright/internal/render"
+	"bright/internal/vt"
+)
+
+// workTab is a page that is a tab of Work. It is left out while its setting is off.
+type workTab struct {
+	id             pageID
+	label, setting string
+}
+
+// workTabs are the tabs of the Work page in their order. Each is a page of its own that knows
+// nothing of the others, so a new tab is one line here.
+var workTabs = []workTab{
+	{pageCoordination, "Coordination", domain.CoordinationPageSetting},
+	{pageWorktrees, "Worktrees", ""},
+	{pageRepos, "Repos", ""},
+	{pageWhatsNew, "What's new", domain.WhatsNewPageSetting},
+}
+
+// shownWorkTabs are the tabs to show, or none while the Work page is off.
+func (a *App) shownWorkTabs() []workTab {
+	if !a.settingBool(domain.WorkPageSetting, true) {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(workTabs), func(t workTab) bool {
+		return t.setting != "" && !a.settingBool(t.setting, true)
+	})
+}
+
+// onWorkTab is the tab that is on the screen, or -1.
+func (a *App) onWorkTab() int {
+	return slices.IndexFunc(a.shownWorkTabs(), func(t workTab) bool { return a.ui.onPage(t.id) })
+}
+
+// openWork opens Work on its first tab, or Coordination alone while Work is off.
+func (a *App) openWork() dispatch.Result {
+	id := pageCoordination
+	if tabs := a.shownWorkTabs(); len(tabs) > 0 {
+		id = tabs[0].id
+	}
+	return a.openWorkTab(id)
+}
+
+func (a *App) openWorkTab(id pageID) dispatch.Result {
+	a.switchPage(id)
+	label := string(id)
+	if i := slices.IndexFunc(workTabs, func(t workTab) bool { return t.id == id }); i >= 0 {
+		label = workTabs[i].label
+	}
+	if a.onWorkTab() >= 0 {
+		label = "Work › " + label
+	}
+	return dispatch.Result{Message: "Page -> " + label}
+}
+
+// stepWorkTab goes to the next or previous tab.
+func (a *App) stepWorkTab(step int) dispatch.Result {
+	at := a.onWorkTab()
+	if at < 0 {
+		return dispatch.Result{Message: "This is not a tab of the Work page (g u)"}
+	}
+	tabs := a.shownWorkTabs()
+	return a.openWorkTab(tabs[((at+step)%len(tabs)+len(tabs))%len(tabs)].id)
+}
+
+// drawWorkTabs draws the tab line above a tab of Work and returns the room below it.
+func (a *App) drawWorkTabs(r render.Rect, pal render.Palette) (render.Rect, bool) {
+	at := a.onWorkTab()
+	if at < 0 || r.H < 2 {
+		return r, false
+	}
+	a.screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, ' ', pal.Text, pal.Surface, 0)
+	x, end := r.X+3, r.X+r.W
+	for i, t := range a.shownWorkTabs() {
+		start := x
+		if i == at {
+			x = a.screen.DrawBadge(x, r.Y, end, t.label, pal.Bg, pal.Cyan, true) + 1
+		} else {
+			x = a.screen.DrawBadge(x, r.Y, end, t.label, pal.TextDim, pal.Surface, false) + 1
+		}
+		a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: r.Y, W: x - start - 1, H: 1}, Scope: "shell", Kind: "tab", ID: string(t.id), Index: -1})
+	}
+	if hint := "( ) tab"; x+len(hint)+4 < end {
+		a.screen.DrawText(end-len(hint)-3, r.Y, len(hint), hint, pal.Muted, pal.Surface, vt.Attr(0))
+	}
+	return render.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: r.H - 1}, true
+}
+
+// workEntry is how the page pins and the top bar name the page behind g u: Work, or plain
+// Coordination while Work is off. Its pin keeps the token that it has had from the start.
+func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
+	switch aux.id {
+	case pageCoordination:
+	case pageWhatsNew:
+		return aux, a.whatsNewInNavigation()
+	default:
+		return aux, true
+	}
+	tabs := a.shownWorkTabs()
+	if len(tabs) == 0 {
+		return aux, a.coordinationInNavigation()
+	}
+	aux.id, aux.label, aux.hint = tabs[0].id, "Work", "Who works on what, worktrees and repos (g u)"
+	return aux, true
+}
+
+// workPickerItems are the rows of the page picker for Work and its other tabs.
+func (a *App) workPickerItems() []picker.Item {
+	news := cmp.Or(a.whatsNewBadge(), "page")
+	details := map[pageID]string{
+		pageCoordination: "Agents and lanes of each repo, overlapping files and the release turn",
+		pageWorktrees:    "Every branch and folder: who works in it, what is not committed, merged or finished",
+		pageRepos:        "Every repo with its worktrees, agents, open lanes and release turn",
+		pageWhatsNew:     "What each release changed, how to get there and which keys to try",
+	}
+	tabs := a.shownWorkTabs()
+	if len(tabs) == 0 { // Work is off: each of these is a page of its own
+		var out []picker.Item
+		if a.coordinationInNavigation() {
+			out = append(out, picker.Item{ID: "page:" + string(pageCoordination), Label: "⇄ Coordination (Who Works on What)", Badge: "g u", Detail: details[pageCoordination], Color: "cyan"})
+		}
+		if a.whatsNewInNavigation() {
+			out = append(out, picker.Item{ID: "page:" + string(pageWhatsNew), Label: "✦ What's new (Changes of Each Release)", Badge: news, Detail: details[pageWhatsNew], Color: "sky"})
+		}
+		return out
+	}
+	out := make([]picker.Item, 0, len(tabs))
+	for i, t := range tabs {
+		badge := "tab"
+		switch {
+		case i == 0:
+			badge = "g u"
+		case t.id == pageWhatsNew:
+			badge = news
+		}
+		out = append(out, picker.Item{ID: "page:" + string(t.id), Label: "⇄ Work › " + t.label, Badge: badge, Detail: details[t.id], Color: "cyan"})
+	}
+	return out
+}

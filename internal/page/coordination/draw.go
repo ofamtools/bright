@@ -143,7 +143,10 @@ func (p *Page) doneHint(b domain.WorkBoard) string {
 func (p *Page) drawHead(c page.Canvas, now time.Time, x, y, w int) {
 	pal := c.Palette
 	board, at := p.board()
-	left := c.Screen.DrawText(x, y, w, "Coordination", pal.Text, pal.Bg, vt.AttrBold) + 3
+	left := x
+	if !c.Tabbed {
+		left = c.Screen.DrawText(x, y, w, "Coordination", pal.Text, pal.Bg, vt.AttrBold) + 3
+	}
 	first := 0
 	if len(p.boards)*24 > w {
 		first = at // not all repos fit, so the chosen one comes first

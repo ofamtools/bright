@@ -97,7 +97,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			return dispatch.Result{Message: "Page -> Today"}, true, nil
 		}
 		if target == string(pageCoordination) {
-			return a.openCoordination(), true, nil
+			return a.openWorkTab(pageCoordination), true, nil
+		}
+		if target == string(pageWorktrees) || target == string(pageRepos) {
+			return a.openWorkTab(pageID(target)), true, nil
 		}
 		if target == string(pageWhatsNew) {
 			return a.openWhatsNew(), true, nil
@@ -118,7 +121,15 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.openModal(overlayToday, page.Show{})
 		return dispatch.Result{Message: "Opened Today modal"}, true, nil
 	case "ui.page.coordination":
-		return a.openCoordination(), true, nil
+		return a.openWork(), true, nil
+	case "ui.page.worktrees":
+		return a.openWorkTab(pageWorktrees), true, nil
+	case "ui.page.repos":
+		return a.openWorkTab(pageRepos), true, nil
+	case "ui.work.next_tab":
+		return a.stepWorkTab(1), true, nil
+	case "ui.work.prev_tab":
+		return a.stepWorkTab(-1), true, nil
 	case "ui.page.whatsnew", "ui.change.try", "ui.change.steps_close":
 		return a.whatsNewAction(actionID, args)
 	case "ui.page.schedules":

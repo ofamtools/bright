@@ -17,6 +17,8 @@ func TestCoordinationPageAndItsSetting(t *testing.T) {
 	u.mux.add("pane-a", "Alpha", "", "idle")
 	u.add("lane", "lane-1", map[string]any{"title": "New cart", "laneStatus": "running", "paneId": "pane-a", "worktreeId": "wt-1"})
 
+	// Without the Work page Coordination is a page of its own.
+	u.set("setting", domain.WorkPageSetting, "value", false)
 	inNavigation := func() (pins, picks bool) {
 		u.a.refreshCacheIfNeeded()
 		pins = slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return it.ID == "coordination" })

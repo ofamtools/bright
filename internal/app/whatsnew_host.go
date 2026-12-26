@@ -85,8 +85,7 @@ func (s *stepsStrip) finished() bool { return s.shown() && s.next() >= len(s.ste
 func (a *App) whatsNewInNavigation() bool { return a.settingBool(domain.WhatsNewPageSetting, true) }
 
 func (a *App) openWhatsNew() dispatch.Result {
-	a.switchPage(pageWhatsNew)
-	return dispatch.Result{Message: "Page -> What's new"}
+	return a.openWorkTab(pageWhatsNew)
 }
 
 // newChangeCount is the number of What's new entries nobody has opened yet.

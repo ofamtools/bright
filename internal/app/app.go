@@ -16,6 +16,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/mux"
+	"bright/internal/page"
 	"bright/internal/page/composer"
 	"bright/internal/page/reply"
 	"bright/internal/pipeline"
@@ -59,7 +60,8 @@ type App struct {
 	terms       *termViewportState
 	replay      *replayHost
 	queue       *paneQueue
-	boards      *coordinationFeed
+	boards      *backgroundRead[page.ShowBoards]
+	checkouts   *backgroundRead[page.ShowRepos]
 	steps       *stepsStrip
 	summarizer  *summaryDebouncer
 	localWebSrv *web.Server
@@ -116,7 +118,8 @@ func New(opts Options) *App {
 		terms:       newTermViewportState(),
 		replay:      newReplayHost(),
 		queue:       newPaneQueue(),
-		boards:      &coordinationFeed{},
+		boards:      &backgroundRead[page.ShowBoards]{},
+		checkouts:   &backgroundRead[page.ShowRepos]{},
 		steps:       &stepsStrip{},
 		demo:        opts.Demo,
 		dirtyCh:     make(chan struct{}, 1),

@@ -15,6 +15,7 @@ import (
 	"bright/internal/page/activity"
 	"bright/internal/page/agents"
 	"bright/internal/page/checklists"
+	"bright/internal/page/checkouts"
 	"bright/internal/page/composer"
 	"bright/internal/page/config"
 	"bright/internal/page/coordination"
@@ -61,6 +62,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 	feedPage, cardModal := feed.Specs(comp)
 	tasksPage, tasksModal := tasks.Specs()
 	filesPage, filesModal := files.Specs()
+	worktreesPage, reposPage := checkouts.Specs()
 	for id, spec := range map[pageID]page.Spec{
 		pageAgents:     agents.Spec(),
 		pageConfig:     config.Spec(),
@@ -84,6 +86,8 @@ func newPageHost(comp *composer.Box) *pageHost {
 
 		pageCoordination: coordination.Spec(),
 		pageWhatsNew:     whatsnew.Spec(),
+		pageWorktrees:    worktreesPage,
+		pageRepos:        reposPage,
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
@@ -700,10 +704,12 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedCoordination()
+	a.feedCheckouts()
+	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.page); ok {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})
 		p.Draw(page.Canvas{
-			Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen(),
+			Screen: a.screen, Area: r, Palette: pal, Live: !a.tasksModalOpen(), Tabbed: tabbed,
 			Terminal: func(t page.Terminal) { a.drawPageTerminal(t, pal) },
 			Inset:    a.replyInset(string(a.ui.page), pal),
 		}, newPageSnapshot(a))

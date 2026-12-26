@@ -220,6 +220,7 @@ type Canvas struct {
 	Area    render.Rect
 	Palette render.Palette
 	Live    bool // false while a task modal covers the page
+	Tabbed  bool // a tab line above the page names it already
 	// Terminal puts a live pane on the screen. The shell draws it, sizes it and sends it the
 	// keys.
 	Terminal func(Terminal)

@@ -1,0 +1,210 @@
+package checkouts
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+)
+
+type data struct {
+	page.Snapshot
+	now    time.Time
+	search string
+}
+
+func (d data) Now() time.Time                             { return d.now }
+func (d data) Search() string                             { return d.search }
+func (d data) Starred(domain.Record) bool                 { return false }
+func (d data) TaskTitle(id string) string                 { return "about " + id }
+func (d data) ProjectMark(domain.Record) page.ProjectMark { return page.ProjectMark{} }
+func (d data) Record(ref domain.Ref) (domain.Record, bool) {
+	return domain.Record{Kind: ref.Kind, ID: ref.ID}, true
+}
+
+func frameOf(p page.Page, s data, w, h int) []string {
+	p.Do(page.Settle{W: w, H: h}, s)
+	screen := render.NewScreen(w, h)
+	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: w, H: h}, Palette: render.DefaultPalette(), Live: true, Tabbed: true}, s)
+	lines := make([]string, h)
+	for y := range lines {
+		var b strings.Builder
+		for x := range w {
+			if c := screen.CellAt(x, y); c.Rune != 0 {
+				b.WriteRune(c.Rune)
+			} else {
+				b.WriteByte(' ')
+			}
+		}
+		lines[y] = strings.TrimRight(b.String(), " ")
+	}
+	return lines
+}
+
+func at(t *testing.T, lines []string, mark, text string) int {
+	t.Helper()
+	for _, line := range lines {
+		if strings.Contains(line, mark) {
+			if i := strings.Index(line, text); i >= 0 {
+				return len([]rune(line[:i]))
+			}
+		}
+	}
+	t.Fatalf("no line with %q and %q in\n%s", mark, text, strings.Join(lines, "\n"))
+	return 0
+}
+
+func sample(now time.Time) page.ShowRepos {
+	ago := func(h int) time.Time { return now.Add(-time.Duration(h) * time.Hour) }
+	tree := func(id, branch string, more func(*domain.WorkTree)) domain.WorkTree {
+		t := domain.WorkTree{ID: id, RepoID: "r", Repo: "shop", Branch: branch, Path: "/x/" + id, Since: ago(5), ChangedAt: ago(2)}
+		more(&t)
+		return t
+	}
+	return page.ShowRepos{Repos: []domain.WorkRepo{{
+		ID: "r", Name: "shop", Path: "/x/shop", Branch: "main",
+		Release: domain.ReleaseTurn{PaneID: "p", Pane: "claude", PaneOpen: true, Since: ago(0)},
+		Lanes:   []domain.WorkLane{{ID: "l", Title: "New cart", Status: "running"}}, Tasks: []string{"t"},
+		Trees: []domain.WorkTree{
+			tree("w-main", "main", func(t *domain.WorkTree) { t.Main = true }),
+			tree("w-now", "feat/now", func(t *domain.WorkTree) {
+				t.TaskID, t.Edits, t.Ahead = "t", 4, 3
+				t.Panes = []domain.WorkPane{{ID: "p", Name: "claude", Status: "running"}, {ID: "q", Name: "codex", Status: "idle"}}
+				t.Lanes = []domain.WorkLane{{ID: "l", Title: "New cart", Status: "running"}, {ID: "m", Title: "Old part", Status: "done"}}
+			}),
+			tree("w-done", "feat/waits", func(t *domain.WorkTree) { t.Done, t.TaskID = true, "u" }),
+			tree("w-merged", "feat/left", func(t *domain.WorkTree) { t.Done, t.Merged, t.MergedInto = true, true, "origin/main" }),
+			tree("w-gone", "feat/gone", func(t *domain.WorkTree) { t.Done, t.Merged, t.Removed = true, true, true }),
+			tree("w-old", "feat/ancient", func(t *domain.WorkTree) { t.Merged, t.Removed, t.ChangedAt = true, true, ago(90) }),
+		},
+	}, {ID: "s", Name: "vault", Branch: "main"}}}
+}
+
+func TestWorktreesShowDoneAndMergedApart(t *testing.T) {
+	s := data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
+	p := &Trees{}
+	if text := strings.Join(frameOf(p, s, 80, 24), "\n"); !strings.Contains(text, "Reading the repos") {
+		t.Fatalf("before the first answer:\n%s", text)
+	}
+	p.Do(sample(s.now), s)
+	p.Do(page.Select{Index: 1}, s)
+	for _, w := range []int{60, 80, 132, 180} {
+		lines := frameOf(p, s, w, 34)
+		text := strings.Join(lines, "\n")
+		for _, want := range []string{"All 5", "4 worktrees on disk · 1 done", "◇ waiting", "◆ main", "NOT DONE", "4 uncommitted files", "about t", "claude, codex", "New cart (running) · Old part (done)"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%d columns: no %q in\n%s", w, want, text)
+			}
+		}
+		for head, cell := range map[string]string{"DONE": "✔", "MERGED": "◇"} {
+			if a, b := at(t, lines, "WORKTREE  ", head), at(t, lines, "feat/waits", cell); a != b {
+				t.Errorf("%d columns: %s is at %d, its cell at %d", w, head, a, b)
+			}
+		}
+		if strings.Contains(text, "ancient") {
+			t.Errorf("%d columns: a worktree removed days ago is shown", w)
+		}
+	}
+
+	names := func() string {
+		var out []string
+		for _, r := range p.rows(s) {
+			out = append(out, r.Branch)
+		}
+		return strings.Join(out, " ")
+	}
+	for _, want := range []string{"feat/waits", "feat/left", "feat/left", "feat/now", "feat/now", "main feat/now feat/waits feat/left feat/gone"} {
+		p.Do(page.Column{Step: 1}, s)
+		if got := names(); got != want {
+			t.Errorf("view %d has %q, want %q", p.view, got, want)
+		}
+	}
+	p.Do(page.Command{Name: "all_removed"}, s)
+	if got := names(); !strings.HasSuffix(got, "feat/ancient") {
+		t.Errorf("after o: %s", got)
+	}
+	s.search = "cart"
+	if got := names(); got != "feat/now" {
+		t.Errorf("a search for a lane finds %q", got)
+	}
+}
+
+func TestKeysOpenAndNeverChange(t *testing.T) {
+	s := data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
+	trees, repos := &Trees{}, &Repos{folded: map[string]bool{}}
+	for _, p := range []page.Page{trees, repos} {
+		p.Do(page.Settle{W: 132, H: 34}, s)
+		p.Do(sample(s.now), s)
+	}
+	trees.Do(page.Select{Index: 1}, s)
+	repos.Do(page.Select{Index: 2}, s) // below the repo and its main checkout
+	for _, p := range []page.Page{trees, repos} {
+		want := map[string]page.Effect{
+			"open":  page.Open{Ref: domain.Ref{Kind: "worktree", ID: "w-now"}},
+			"agent": page.Attach{Pane: "p", OnAgents: true},
+			"lane":  page.Open{Ref: domain.Ref{Kind: "lane", ID: "l"}},
+		}
+		for name, effect := range want {
+			if out := p.Do(page.Command{Name: name}, s); !reflect.DeepEqual(out, []page.Effect{effect}) {
+				t.Errorf("%T %s gives %v", p, name, out)
+			}
+		}
+	}
+	// x and d change a worktree elsewhere in Bright: here they are taken, and only say something.
+	treeSpec, repoSpec := Specs()
+	for _, spec := range []page.Spec{treeSpec, repoSpec} {
+		taken := 0
+		for _, k := range spec.Keys {
+			if k.Name == "x" || k.Name == "d" {
+				taken++
+				out := trees.Do(k.Intent, s)
+				if _, ok := out[0].(page.Status); len(out) != 1 || !ok {
+					t.Errorf("%s gives %v", k.Name, out)
+				}
+			}
+		}
+		if taken != 2 {
+			t.Errorf("%d of x and d are taken", taken)
+		}
+	}
+}
+
+func TestReposFoldAndCount(t *testing.T) {
+	s := data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
+	p := &Repos{folded: map[string]bool{}}
+	p.Do(sample(s.now), s)
+	for _, w := range []int{60, 80, 132, 180} {
+		lines := frameOf(p, s, w, 34)
+		text := strings.Join(lines, "\n")
+		for _, want := range []string{"2 repos · 4 worktrees on disk · 2 agents at work", "▾ shop", "├ ", "└ ", "Release claude has just taken it", "New cart (running)"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%d columns: no %q in\n%s", w, want, text)
+			}
+		}
+		if taken := strings.Contains(text, "now claude") && strings.Contains(text, "free"); taken != (w > 60) {
+			t.Errorf("%d columns: the release turns are shown: %v", w, taken)
+		}
+		if a, b := at(t, lines, "AGENTS", "AGENTS")+5, at(t, lines, "▾ shop", "2"); a != b {
+			t.Errorf("%d columns: the number of agents ends at %d, its head at %d", w, b, a)
+		}
+	}
+	size := func() int { return p.Facts(s).Cursor.Size }
+	all := size()
+	p.Do(page.Select{Index: 3}, s)
+	p.Do(page.Column{Step: -1}, s) // to the repo
+	if on := p.Facts(s).Focused.Ref(); on.ID != "r" || size() != all {
+		t.Errorf("h goes to %v with %d lines", on, size())
+	}
+	p.Do(page.Column{Step: -1}, s) // folds it
+	if size() != 2 {
+		t.Errorf("folded there are %d lines", size())
+	}
+	p.Do(page.Command{Name: "repo", N: 1}, s)
+	if on := p.Facts(s).Focused.Ref(); on.ID != "s" {
+		t.Errorf("tab goes to %v", on)
+	}
+}

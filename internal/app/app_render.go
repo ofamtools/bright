@@ -147,6 +147,8 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 				}
 			}
 			x = a.screen.DrawBadge(x, 0, sw-28, "▤ "+title, pal.Bg, pal.Violet, true) + 1
+		} else if a.onWorkTab() >= 0 {
+			x = a.screen.DrawBadge(x, 0, sw-28, "⇄ Work", pal.Bg, pal.Cyan, true) + 1
 		} else if f, _ := a.hostedFacts(); f.Badge.Text != "" {
 			x = a.screen.DrawBadge(x, 0, sw-28, f.Badge.Text, pal.Bg, pal.SemanticColor(f.Badge.Color), true) + 1
 		}

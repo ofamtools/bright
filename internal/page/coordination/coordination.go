@@ -41,6 +41,8 @@ func Spec() page.Spec {
 			key("o", page.Command{Name: "all_done"}),
 			key("tab", page.Column{Step: 1}),
 			key("backtab", page.Column{Step: -1}),
+			// On a worktree x removes it elsewhere in Bright. This page only reads.
+			{Name: "x", Mode: "normal", When: "noLane", EndsCount: true, Intent: page.Command{Name: "only_reads"}},
 		},
 	}
 }
@@ -83,6 +85,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	if it, ok := p.focused(); ok {
 		f.Focused, f.HasFocused = s.Record(it.Ref())
+		if it.LaneID == "" {
+			f.Extra["noLane"] = "true"
+		}
 	}
 	return f
 }
@@ -161,6 +166,8 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return p.toggleDone(it)
 	}
 	switch name {
+	case "only_reads":
+		return []page.Effect{page.Status{Text: "This page only reads: it does not change or remove worktrees"}}
 	case "open":
 		return []page.Effect{page.Open{Ref: it.Ref()}}
 	case "agent":

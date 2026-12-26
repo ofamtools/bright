@@ -1,12 +1,20 @@
 package store
 
-import "bright/internal/domain"
+import (
+	"context"
+
+	"bright/internal/domain"
+)
 
 func coordinationSettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		domain.CoordinationPageSetting: {
 			"title": "Coordination Page", "value": true, "valueType": "bool", "category": "display",
-			"description": "Show the Coordination page (who works on what in a repo) in the page picker and the page pins. Off: only the palette opens it.",
+			"description": "Show Coordination (who works on what in a repo) as a tab of the Work page. While the Work page is off: in the page picker and the page pins.",
+		},
+		domain.WorkPageSetting: {
+			"title": "Work Page", "value": true, "valueType": "bool", "category": "display",
+			"description": "One Work page (g u) with tabs for Coordination, Worktrees, Repos and What's new. Off: g u opens Coordination alone, without tabs.",
 		},
 	}
 }
@@ -33,4 +41,13 @@ func lateNounProps() map[string][]map[string]any {
 		all[noun] = append(all[noun], specs...)
 	}
 	return all
+}
+
+// hideCleanupOnWorkTabs updates the saved x key of an older database: the Worktrees and Repos
+// tabs only read, so they must not offer it. A guard that the user changed stays.
+func hideCleanupOnWorkTabs(ctx context.Context, s *Store) {
+	rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.worktree.cleanup"})
+	if err == nil && rec.BoolProp("builtin") && rec.StringProp("when") == "focusedKind==worktree" {
+		_, _ = s.SetProperty(ctx, rec.Ref(), "when", "focusedKind==worktree && page!=worktrees && page!=repos")
+	}
 }

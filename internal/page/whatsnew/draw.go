@@ -160,7 +160,10 @@ func (p *Page) drawHead(c page.Canvas, s page.Snapshot, x, y, w, listed int) {
 			broken++
 		}
 	}
-	left := c.Screen.DrawText(x, y, w, "What's new", pal.Text, pal.Bg, vt.AttrBold) + 3
+	left := x
+	if !c.Tabbed { // the tab line says it already
+		left = c.Screen.DrawText(x, y, w, "What's new", pal.Text, pal.Bg, vt.AttrBold) + 3
+	}
 	left = c.Screen.DrawFilterChip(left, y, x+w, fmt.Sprintf("All %d", all), !p.onlyToTry, pal)
 	left = c.Screen.DrawFilterChip(left, y, x+w, fmt.Sprintf("New and broken %d", fresh+broken), p.onlyToTry, pal)
 	if broken > 0 && left < x+w-12 {
