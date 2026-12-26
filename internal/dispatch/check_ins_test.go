@@ -229,7 +229,8 @@ func TestCheckInsFollowARunThatGoesOn(t *testing.T) {
 		r.create("run", "r2", map[string]any{"title": "Laundry", "status": "running", "goesOnFrom": "r1", "stepLogs": []pipeline.StepResult{
 			{ID: "wash", Name: "Wash", Kind: "agent", Status: "running", PaneID: "p1", Token: token},
 		}})
-		r.set("run", "r1", "status", "failed")
+		r.set("run", "r1", "status", "cancelled")
+		r.set("run", "r1", "goesOnAs", "r2")
 		r.expect("the agent with the step now is "+token, r.at(10), want)
 		if want != "" && !strings.Contains(r.desk.sent[0], `--runId "r2"`) {
 			t.Errorf("it names the old run: %s", r.desk.sent[0])

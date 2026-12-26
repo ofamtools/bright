@@ -165,7 +165,7 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	if len(steps) == 0 { // also after a run from before they were saved
 		steps = enrichStepsFromStore(ctx, e.store, LoadSteps(ctx, e.store, pipeRec))
 	}
-	if err := answersNotBuilt(steps); err != nil {
+	if err := checkSteps(steps); err != nil {
 		return nil, err
 	}
 	values, err := plainValues(req.Values)

@@ -67,6 +67,7 @@ func TestOnePaneThatIsWrongCostsNoOther(t *testing.T) {
 	old.mu.Lock()
 	old.handedOver = files
 	_ = old.listener.Close() // as the exec does it
+	_ = files[0].Close()     // the socket, which is gone
 	old.mu.Unlock()
 
 	serve(path)

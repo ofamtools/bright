@@ -712,9 +712,8 @@ func (e *Engine) gitOut(ctx context.Context, cwd string, args ...string) (string
 	return runner(ctx, cwd, args...)
 }
 
-// answersNotBuilt refuses what no run can obey, before one is made. Its name is from when the
-// fields were not built; run.go calls it.
-func answersNotBuilt(steps []StepSpec) error {
+// checkSteps refuses what no run can obey, before one is made.
+func checkSteps(steps []StepSpec) error {
 	for i, s := range steps {
 		if s = normalizeStepSpec(s, i); len(s.Answers) > 0 && steps[i].ID == "" {
 			return fmt.Errorf("the step %q has answers, so it needs an ID", s.Name)
