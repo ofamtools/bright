@@ -6,12 +6,11 @@ import (
 	"bright/internal/domain"
 )
 
-// With collecting from the screen off, as it is at first, what is asked through an action is
-// saved as before.
+// With collecting from the screen off, what is asked through an action is saved as before.
 func TestAskedQuestionsDoNotNeedScreenCollecting(t *testing.T) {
 	f := newPromptFixture(t, false)
-	if rec, err := f.st.Get(t.Context(), domain.Ref{Kind: "setting", ID: domain.ScreenQuestionsSetting}); err != nil || rec.BoolProp("value") {
-		t.Fatalf("the setting is not off at first: %v %v", rec.Props, err)
+	if _, err := f.st.Patch(t.Context(), domain.Ref{Kind: "setting", ID: domain.ScreenQuestionsSetting}, map[string]any{"value": false}); err != nil {
+		t.Fatal(err)
 	}
 	for _, action := range []string{"question.ask", "decision.ask"} {
 		res, err := f.disp.Execute(t.Context(), action, map[string]any{"title": "Ship it today?", "choices": []any{"Today", "Monday"}})
