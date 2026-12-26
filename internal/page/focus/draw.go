@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -156,7 +157,12 @@ func (p *Page) drawList(c page.Canvas, x, y, w, top int, all []item, s page.Snap
 			y++
 			task = it.task
 		}
-		newRow(c, x, y, w, it.record, c.Live && !p.inFilterBar() && i == cur, s).draw(it.section, s)
+		line := newRow(c, x, y, w, it.record, c.Live && !p.inFilterBar() && i == cur, s)
+		if it.record.Kind == "summary_report" {
+			turn, about := p.reports.Newest(s.Epoch(), it.record, s.Records("turn"))
+			line = line.saying(view.ReportTitle(s, it.record, turn, about, "focus", nil))
+		}
+		line.draw(it.section, s)
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: x - 1, Y: y, W: w + 2, H: 1},
 			Scope: "page", Kind: "row", ID: it.record.ID, Index: i,
@@ -193,6 +199,13 @@ type row struct {
 	bg      vt.Color
 	x, y, w int
 	right   int
+	said    string // the title of a report's row, from the turn it is about
+}
+
+// saying is the row with the title that a report's row shows.
+func (l row) saying(title string) row {
+	l.said = title
+	return l
 }
 
 func newRow(c page.Canvas, x, y, w int, rec domain.Record, selected bool, s page.Snapshot) row {
@@ -269,7 +282,7 @@ func (l row) report(s page.Snapshot) {
 	}
 	meta := strings.Join(badges, " ")
 	reserve := len(meta) + len(tag) + 4
-	l.title(x+1-l.x, max(12, l.right-(x+1)-reserve), l.rec.Title(), fg, attr)
+	l.title(x+1-l.x, max(12, l.right-(x+1)-reserve), cmp.Or(l.said, l.rec.Title()), fg, attr)
 	if meta != "" {
 		l.screen.DrawText(l.right-reserve+1, l.y, len(meta), meta, pal.Cyan, l.bg, 0)
 	}

@@ -14,7 +14,7 @@ Design: `docs/designs/view-record-design.html`.
 |---|---|
 | `title` | Its name in pickers. |
 | `noun` | The noun it was made for. It sorts pickers; it is never a limit. Any view draws any record. |
-| `shape` | Where it is meant to go: `show` (a record page), `dots` (which linked records become dots), `lanes` (lane squares under a row), `part` (a piece for `use`), `card` (a closed card of Tasks > Turns), `open` (the same record in an open card), `feed`, `line` and `answer` (see Where a turn is shown), or your own word. |
+| `shape` | Where it is meant to go: `show` (a record page), `dots` (which linked records become dots), `lanes` (lane squares under a row), `part` (a piece for `use`), `card` (a closed card of Tasks > Turns), `open` (the same record in an open card), `feed`, `line`, `answer` and `title` (see Where a turn is shown), or your own word. |
 | `layout` | One node. Everything else is nodes inside it. |
 | `builtin`, `seeded`, `nounDefault` | Set on built-ins. A built-in you have not edited is refreshed when bright changes it; one you have edited is never overwritten. |
 
@@ -25,7 +25,7 @@ or `--shape lanes` for other shapes; MCP `view.use`), or `g V` on a record page.
 `record.show` is the way back to the plain page.
 
 Built-ins: `record.show` (= `record.hero` + `record.details`), `task.show`, `record.dots`,
-`task.dots`, `task.lanes`, `repo.show`, `worktree.show`, `turn.card`, `turn.open`, `turn.feed`, `turn.line`, `turn.answer`, and `view.show` (the page of a view).
+`task.dots`, `task.lanes`, `repo.show`, `worktree.show`, `turn.card`, `turn.open`, `turn.feed`, `turn.line`, `turn.answer`, `turn.title`, and `view.show` (the page of a view).
 
 ## Change one slot
 
@@ -118,6 +118,7 @@ What a place says of a turn is a view record. None of them shows the summary.
 | `turn.feed` | `feed` | a card in Feed (the slot `prompt` is drawn bold, the others as the answer) |
 | `turn.line` | `line` | the line of a turn in Activity |
 | `turn.answer` | `answer` | Agents, noise free: a turn that has no answer of its own |
+| `turn.title` | `title` | the row of a report in Focus and in Activity: the newest turn the report is about |
 
 By default they show the prompt, then the agent's answer, then the pane's last lines
 (`@tail`), then "no answer yet". To show another text, change the record, for example the

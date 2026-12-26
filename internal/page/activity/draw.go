@@ -6,8 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -194,7 +196,7 @@ func (p *Page) drawRows(c page.Canvas, r render.Rect, entries []entry, cur, star
 		remW := r.X + r.W - titleX
 		if remW > 0 {
 			titleFG, titleAttr := render.StarredText(starred, pal.Text, vt.AttrBold, pal)
-			title := e.rec.Title()
+			title := p.titleOf(e.rec, s)
 			if e.summary != "" && remW >= 46 {
 				titleW := min(max(22, remW*52/100), remW-14)
 				c.Screen.DrawTruncated(titleX, y, titleW, title, titleFG, bg, titleAttr)
@@ -271,7 +273,7 @@ func (p *Page) drawPreview(c page.Canvas, r render.Rect, e entry, s page.Snapsho
 
 	// Title (wrapped, max 2 lines)
 	titleFG, titleAttr := render.StarredText(s.Starred(e.rec), pal.Text, vt.AttrBold, pal)
-	titleLines := render.Wrap(e.rec.Title(), pw)
+	titleLines := render.Wrap(p.titleOf(e.rec, s), pw)
 	for i, line := range titleLines {
 		if i >= 2 || y >= bottom {
 			break
@@ -319,4 +321,14 @@ func (p *Page) drawPreview(c page.Canvas, r render.Rect, e entry, s page.Snapsho
 
 	// Footer hint
 	c.Screen.DrawTruncated(px, r.Y+r.H-1, pw, "enter open show · r refresh/re-run", pal.Muted, pal.Surface, vt.AttrItalic)
+}
+
+// titleOf is the title of a row. A report is titled by the newest turn that it is about, as
+// that turn's view says it (turn.title); the turn is looked up once per report.
+func (p *Page) titleOf(rec domain.Record, s page.Snapshot) string {
+	if rec.Kind != "summary_report" {
+		return rec.Title()
+	}
+	turn, about := p.reports.Newest(s.Epoch(), rec, s.Records("turn"))
+	return view.ReportTitle(s, rec, turn, about, "activity", nil)
 }

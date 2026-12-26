@@ -20,6 +20,7 @@ type Page struct {
 	search       *searchbox.Box
 	lastW, lastH int
 	wake         time.Time
+	reports      domain.ReportTurns // the turn that each report on screen is about
 }
 
 // WakeAt asks for a redraw while the duration of a running pipeline is on the screen.

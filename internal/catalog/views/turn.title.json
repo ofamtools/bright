@@ -1,0 +1,16 @@
+{
+  "id": "turn.title",
+  "title": "Turn as the title of a row",
+  "noun": "turn",
+  "shape": "title",
+  "nounDefault": true,
+  "description": "The row of a report in Focus and in Activity is titled by the newest turn that the report is about: its prompt and, where there is room, the start of the agent's answer. A report about no turn keeps its own title.",
+  "layout": {
+    "show": "line",
+    "parts": [
+      { "name": "prompt", "show": "text", "value": ["prompt", "title"] },
+      { "name": "divider", "show": "text", "text": "—", "when": "{@answer|@tail}" },
+      { "name": "answer", "show": "text", "value": ["@answer", "@tail"] }
+    ]
+  }
+}

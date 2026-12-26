@@ -3,10 +3,12 @@ package activity
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 )
 
+func (f fakeSnap) Epoch() int64                     { return int64(len(f.records)) }
 func (f fakeSnap) Schemas() []domain.NounSchema     { return nil }
 func (f fakeSnap) RecentLines(string, int) []string { return nil }
 
@@ -25,5 +27,25 @@ func TestTurnLineShowsWhatTheTurnViewSays(t *testing.T) {
 	}}})
 	if got := entrySummary(turn, s); !strings.Contains(got, "Agent looked into performance.") {
 		t.Errorf("the changed view points at the summary, line of a turn = %q", got)
+	}
+}
+
+// The row of a report is titled by the newest turn it is about, as that turn's view says it
+// (turn.title): the prompt, then the start of the answer. Not by the report's summary. A
+// report about no turn keeps its own title.
+func TestReportRowIsTitledByItsTurn(t *testing.T) {
+	s := sampleSnapshot()
+	s.records = append(s.records,
+		domain.Record{Kind: "turn", ID: "tr-old", CreatedAt: s.now.Add(-2 * time.Hour), Props: map[string]any{"paneId": "px", "prompt": "An older prompt", "response": "Older."}},
+		domain.Record{Kind: "turn", ID: "tr-new", CreatedAt: s.now.Add(-time.Hour), Props: map[string]any{"paneId": "px", "prompt": "Why is checkout slow?", "response": "The tax lookup runs twice.", "summary": "Agent looked into performance."}},
+	)
+	about := domain.Record{Kind: "summary_report", ID: "rep-x", Props: map[string]any{"paneId": "px", "headline": "Perf review", "summary": "A report text."}}
+	alone := domain.Record{Kind: "summary_report", ID: "rep-y", Props: map[string]any{"headline": "Weekly digest"}}
+	p := &Page{}
+	if got := p.titleOf(about, s); got != "Why is checkout slow? — The tax lookup runs twice." {
+		t.Errorf("row of a report about a pane = %q", got)
+	}
+	if got := p.titleOf(alone, s); got != alone.Title() {
+		t.Errorf("row of a report about no turn = %q, want its own title %q", got, alone.Title())
 	}
 }

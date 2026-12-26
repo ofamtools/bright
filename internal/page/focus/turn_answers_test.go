@@ -7,6 +7,7 @@ import (
 	"bright/internal/domain"
 )
 
+func (d data) Epoch() int64                            { return 1 }
 func (d data) Schemas() []domain.NounSchema            { return nil }
 func (d data) RecentLines(string, int) []string        { return nil }
 func (d data) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }

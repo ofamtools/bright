@@ -16,6 +16,7 @@ type Page struct {
 	filterBar    bool // outer container focus on the filter chip bar
 	filterInside bool // inside the filter chip bar selecting a chip
 	filterCursor filter
+	reports      domain.ReportTurns // the turn that each report on screen is about
 }
 
 // Specs returns the page and its preview modal, which falls back to the page's focused item.
