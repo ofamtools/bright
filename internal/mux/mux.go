@@ -188,12 +188,9 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if opts.HarnessSpec != nil {
 		h = *opts.HarnessSpec
 	}
-	modelArgs, err := h.ModelArgs(opts.Model)
+	bin, args, err := h.start(&opts)
 	if err != nil {
 		return PaneInfo{}, err
-	}
-	if opts.Model == "" {
-		opts.Model = h.Model
 	}
 	if opts.Title == "" {
 		opts.Title = h.Title
@@ -213,14 +210,7 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	}
 	opts.ID = id
 
-	bin, args := h.BuildCommand(opts.Command, opts.InitialPrompt)
-	if strings.TrimSpace(opts.Command) == "" {
-		args = append(modelArgs, args...)
-	}
-	cmdStr := bin
-	if len(args) > 0 {
-		cmdStr += " " + strings.Join(args, " ")
-	}
+	cmdStr := strings.Join(append([]string{bin}, args...), " ")
 
 	env := append(os.Environ(),
 		"TERM=xterm-256color",
