@@ -157,6 +157,9 @@ func (q *paneQueue) keyed(now time.Time) bool {
 	return back
 }
 
+// keyedWithin is true for a moment after a key or click of the user.
+func (q *paneQueue) keyedWithin(now time.Time, d time.Duration) bool { return now.Sub(q.lastKey) < d }
+
 // attendDue is false when the user is not at the keys: an open app must not stop messages.
 func (q *paneQueue) attendDue(now time.Time) bool {
 	if now.Sub(q.attendAt) < attendEvery || now.Sub(q.lastKey) >= hereTime {

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The sign for new decisions</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>The sign for new decisions</h1>
+<p class="lead">When an agent asks you something, you see that it is new, and which pane asked. After you have seen it, the sign is quiet again.</p>
+<nav><a href="#new">New and seen</a><a href="#where">Where you see it</a><a href="#wins">Which border wins</a><a href="#settings">Settings</a><a href="#agents">Agents</a><a href="#cost">Cost</a><a href="#code">Code</a></nav>
+<h2 id="new">New and seen</h2>
+<ul>
+<li>A decision is new while it is open and you have not seen it.</li>
+<li>Seen means: it was in the list or beside it on Decisions while you pressed a key or clicked, or you opened the window that asks for the answer.</li>
+<li>What comes in while nobody touches the window stays new until your next key there.</li>
+<li>This is kept on the decision (<code>seenAt</code>), so it holds for all windows and after a restart. The history keeps nothing of it.</li>
+<li>What was open before the update is not new.</li>
+</ul>
+<h2 id="where">Where you see it</h2>
+<div class="scroll"><table>
+<tr><th>Place</th><th>New</th><th>Seen</th></tr>
+<tr><td>Border of the pane</td><td>violet to pink; it runs for 5 seconds</td><td>as always</td></tr>
+<tr><td>Top row</td><td>◆ 2 new decisions (a click opens the oldest new one)</td><td>? 3Q</td></tr>
+<tr><td>List at the side</td><td>the same colours run over the row for 5 seconds, then ◆2 in pink</td><td>3 in amber</td></tr>
+<tr><td>Decisions</td><td>◆ before the title, "◆ 2 new · N next" above</td><td>?</td></tr>
+</table></div>
+<p>On Decisions the marks stay until you leave the page. <kbd>N</kbd> goes to the next new one.</p>
+<p>The row runs again for each decision that comes in, also when an older one is still new, and on whatever page you are. It is the same in the narrow list and for the tab at the top. With a plain border or none, the row still runs from violet to pink.</p>
+<h2 id="wins">Which border wins</h2>
+<ol class="flow">
+<li><b>Focus</b><span>The heavy line, the bar at the left and the filled title always stay.</span></li>
+<li><b>New decision</b><span>Colours the lines of the border.</span></li>
+<li><b>Messages</b><span>Keep their background, their count and their text in the border. Without a new decision they also colour the lines.</span></li>
+<li><b>Project</b><span>Colours the lines when nothing else does, and always the title.</span></li>
+</ol>
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table>
+<tr><th>Setting</th><th>At first</th><th>Others</th></tr>
+<tr><td><code>ui.decision_border</code></td><td>gradient: violet to pink</td><td>gradient_amber: amber to pink, gradient_teal: teal to pink, plain, off</td></tr>
+<tr><td><code>ui.decision_border_movement</code></td><td>true</td><td>false</td></tr>
+<tr><td><code>ui.decision_top_row</code></td><td>words</td><td>badge: only ◆ 2</td></tr>
+</table></div>
+<h2 id="agents">Agents</h2>
+<p>A decision without <code>seenAt</code> is new. <code>page.tabs</code> gives the number of new ones on the row of Decisions.</p>
+<h2 id="cost">Cost</h2>
+<p>The border and the row go by one clock: the time of the decision. A frame is only drawn for them while one of them is on the screen, at most every 66 ms, and for 5 seconds. After that nothing is drawn for it.</p>
+<h2 id="code">Code</h2>
+<div class="scroll"><table>
+<tr><th>File</th><th>What</th></tr>
+<tr><td><code>domain/decision_news.go</code></td><td>what is new, and the names of the settings</td></tr>
+<tr><td><code>store/decision_news.go</code></td><td>the settings, and the property for older databases</td></tr>
+<tr><td><code>render/edge.go</code></td><td>a border with a gradient, readable on any background</td></tr>
+<tr><td><code>page/in_sight.go</code></td><td>how a page tells which records are on the screen</td></tr>
+<tr><td><code>app/decision_news.go</code></td><td>what was seen, the movement, and the badge</td></tr>
+<tr><td><code>page/asks/new.go</code></td><td>the marks and the jump on Decisions</td></tr>
+</table></div>
+</body></html>

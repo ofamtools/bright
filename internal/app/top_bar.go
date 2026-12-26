@@ -220,6 +220,11 @@ func squeeze(bar topBar, used, sw int) topBar {
 			shorten(&bar.badges[i], runewidth.StringWidth(count)+1)
 		}
 	}
+	for i := range bar.badges {
+		if b := &bar.badges[i]; over() > 0 && b.short != "" {
+			b.label = b.short
+		}
+	}
 	if over() > 0 {
 		bar.pins = 0
 	}
@@ -229,6 +234,7 @@ func squeeze(bar topBar, used, sw int) topBar {
 // topBadge is one of the badges at the right of the top bar. With an id it can be clicked.
 type topBadge struct {
 	label, id string
+	short     string // for a small window, without cutting the text
 	fg, bg    vt.Color
 }
 
@@ -294,8 +300,8 @@ func (a *App) topBadges(pal render.Palette, facts domain.Facts) []topBadge {
 	if label := a.whatsNewBadge(); label != "" {
 		out = append(out, topBadge{label: label, id: "whatsnew", fg: pal.Bg, bg: pal.Sky})
 	}
-	if n := a.openAgentQuestionCount(); n > 0 {
-		out = append(out, topBadge{label: fmt.Sprintf("? %dQ", n), id: "questions", fg: pal.Bg, bg: pal.Amber})
+	if b, any := a.decisionBadge(pal); any {
+		out = append(out, b)
 	}
 	if a.ui.activeProjectFilter != "" {
 		b := topBadge{label: "@ " + a.ui.activeProjectFilter, fg: pal.Bg, bg: pal.Cyan}

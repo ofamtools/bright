@@ -20,13 +20,18 @@ type pageTabList struct {
 }
 
 func (l pageTabList) summary() string {
-	fresh := 0
+	fresh, asks := 0, 0
 	for _, row := range l.Tabs {
 		if row.Sign != "" {
 			fresh++
 		}
+		asks += row.New
 	}
-	return fmt.Sprintf("%d tabs at the %s, %d not looked at", len(l.Tabs), l.Place, fresh)
+	text := fmt.Sprintf("%d tabs at the %s, %d not looked at", len(l.Tabs), l.Place, fresh)
+	if asks > 0 {
+		text += fmt.Sprintf(", new decisions: %d", asks)
+	}
+	return text
 }
 
 func (d *Dispatcher) pageTabs(ctx context.Context) (pageTabList, error) {
@@ -55,6 +60,9 @@ func (d *Dispatcher) pageTabs(ctx context.Context) (pageTabList, error) {
 		for _, ask := range asks {
 			if domain.NeedsAnswer(ask) {
 				in.Asks++
+			}
+			if domain.IsNewDecision(ask) {
+				in.NewAsks++
 			}
 		}
 	}

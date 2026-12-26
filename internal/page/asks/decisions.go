@@ -64,6 +64,7 @@ func decisionKeys() []page.Key {
 		key("tab", "", page.Command{Name: "next", N: 1}),
 		key("backtab", "", page.Command{Name: "next", N: -1}),
 		key("ctrl+s", "", page.Command{Name: "send"}),
+		key("N", "", page.Command{Name: "new"}),
 		page.Key{Name: "esc", Mode: "insert", Intent: page.Command{Name: "leave"}},
 		page.Key{Name: "tab", Mode: "insert", Intent: page.Command{Name: "leave"}},
 		page.Key{Name: "enter", Mode: "insert", When: "!pasting", Intent: page.Command{Name: "leave"}},
@@ -201,7 +202,7 @@ func (p *Decisions) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Reveal:
 		p.show(in.Record, s)
 	case page.Click:
-		out = p.click(in, rows)
+		out = p.click(in, rows, s)
 	case page.Wheel:
 		p.side.wheel(in, rows)
 	case page.Type:
@@ -280,14 +281,17 @@ func (p *Decisions) show(rec domain.Record, s page.Snapshot) {
 	p.side.read(true)
 }
 
-func (p *Decisions) click(in page.Click, rows []entry) []page.Effect {
+func (p *Decisions) click(in page.Click, rows []entry, s page.Snapshot) []page.Effect {
 	var out []page.Effect
 	if p.editing {
 		out = p.saveNotes()
 	}
-	if in.Kind == "view" {
+	switch in.Kind {
+	case "view":
 		p.setView(in.ID)
 		return out
+	case "new":
+		return append(out, p.nextNew(rows, s)...)
 	}
 	stop := p.side.click(in, rows)
 	if stop == "" {
@@ -319,6 +323,8 @@ func (p *Decisions) command(in page.Command, rows []entry, s page.Snapshot) []pa
 		next := views[(i+1)%len(views)]
 		p.setView(next.id)
 		return status("Decisions: " + next.label)
+	case "new":
+		return p.nextNew(rows, s)
 	case "newline":
 		p.editor.InsertText("\n")
 	case "leave":

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
@@ -74,7 +75,7 @@ func (a *App) workspace(taskID string) []page.Pane {
 	var out []page.Pane
 	for _, p := range a.workspacePanes(taskID) {
 		off, history := a.paneScroll(p.ID)
-		out = append(out, page.Pane{Record: a.livePaneRecord(p), Task: p.TaskID, Scrolled: off, History: history, Waiting: a.paneWaiting(p.ID)})
+		out = append(out, page.Pane{Record: a.livePaneRecord(p), Task: p.TaskID, Scrolled: off, History: history, Waiting: a.paneWaiting(p.ID), Edge: a.decisionEdge(p.ID, time.Now())})
 	}
 	return out
 }

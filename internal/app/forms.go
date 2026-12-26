@@ -300,6 +300,7 @@ func (a *App) applyFormField(idx int, v any) {
 }
 
 func (a *App) answerQuestion(rec domain.Record) {
+	a.sawDecision(rec)
 	if rec.BoolProp(domain.SeveralProp) && a.decisionsPageOn() {
 		a.openQuestionsPageFor(rec) // the list below allows one option only
 		return

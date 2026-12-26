@@ -36,7 +36,6 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	body := render.Rect{X: r.X, Y: r.Y + 1, W: w, H: r.H - 1}
 	sideRect := render.Rect{X: r.X + w, Y: r.Y + 1, W: side, H: r.H - 1}
 	panes := p.workspacePanes(s)
-	layout := p.effectiveLayout(s)
 	c.Screen.AddHit(render.HitZone{
 		Rect:  body,
 		Scope: "page",
@@ -51,12 +50,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 
-	slots := p.slotCount(len(panes), layout)
-	active := clamp(p.pane, slots)
-	if p.zoomed {
-		layout = "focus"
-		active = clamp(p.pane, len(panes))
-	}
+	layout, active, start, end := p.tiled(len(panes), s)
 	stripMode := focusStripMode(s)
 	showFocusStrip := p.shouldDrawFocusStrip(stripMode, layout, len(panes), body.H)
 	if showFocusStrip {
@@ -65,14 +59,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		body.Y += stripH
 		body.H -= stripH
 	}
-	start, end := 0, len(panes)
-	if len(panes) > pageSize && layout != "focus" {
-		start = active - active%pageSize
-		end = min(start+pageSize, len(panes))
-		if !showFocusStrip {
-			body.H--
-			p.drawDock(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: 1}, panes, start, end)
-		}
+	if end-start < len(panes) && !showFocusStrip {
+		body.H--
+		p.drawDock(c, render.Rect{X: body.X, Y: body.Y + body.H, W: body.W, H: 1}, panes, start, end)
 	}
 	var sideDockKids []domain.Record
 	if active < len(panes) && p.sideDockVisible(s) {
@@ -103,6 +92,37 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			p.drawSidebar(c, sideRect, panes[active], s)
 		}
 	}
+}
+
+// tiled is how n panes are laid out: which one is active, and which ones have a place.
+func (p *Page) tiled(n int, s page.Snapshot) (layout string, active, start, end int) {
+	layout = p.effectiveLayout(s)
+	active, end = clamp(p.pane, p.slotCount(n, layout)), n
+	if p.zoomed {
+		layout, active = "focus", clamp(p.pane, n)
+	}
+	if n > pageSize && layout != "focus" {
+		start = active - active%pageSize
+		end = min(start+pageSize, n)
+	}
+	return layout, active, start, end
+}
+
+// InSight are the panes that have a place on the screen.
+func (p *Page) InSight(s page.Snapshot) []domain.Record {
+	panes := p.workspacePanes(s)
+	if len(panes) == 0 {
+		return nil
+	}
+	layout, active, start, end := p.tiled(len(panes), s)
+	if layout == "focus" && active < end {
+		start, end = active, active+1
+	}
+	out := make([]domain.Record, 0, end-start)
+	for _, pane := range panes[start:end] {
+		out = append(out, pane.Record)
+	}
+	return out
 }
 
 func (p *Page) drawEmptySlot(c page.Canvas, r render.Rect, slotIdx int, active, wholeScreen bool) {
@@ -246,11 +266,12 @@ func (p *Page) drawPane(c page.Canvas, r render.Rect, pane page.Pane, paneIdx in
 	if pane.Waiting.Themed {
 		border, bodyBG = pane.Waiting.Mark, pane.Waiting.Bg
 	}
-	if useProjColors && focused {
+	if focused && (useProjColors || pane.Edge.Shown()) {
 		c.Screen.DrawHeavyBox(r, border, bodyBG, true)
 	} else {
 		c.Screen.DrawBox(r, border, bodyBG, true)
 	}
+	c.Screen.DrawEdge(r, pane.Edge) // before the colour of waiting messages; the focus keeps its bar and head
 	drawWaiting(c, r, pane.Waiting, s)
 	if focused {
 		for y := r.Y + 1; y < r.Y+r.H-1; y++ {

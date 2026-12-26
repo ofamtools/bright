@@ -30,6 +30,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.terms.reset()
 	a.ui.overlayRect = render.Rect{}
 
+	a.decisions.visit(a.ui.currentPage(), start)
 	facts := a.currentFacts()
 
 	// 1. Top Navigation Bar (row 0)
@@ -92,6 +93,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 	// 4. Bottom Contextual Key-Hint & Status Bar (row sh-1)
 	a.drawBottomBar(sw, sh-1, pal, facts)
+	a.settleDecisionNews(start)
 
 	if w == os.Stdout {
 		a.syncTerminalMouseMode(w)
@@ -136,6 +138,9 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		}
 		if tabW := x - startX - 1; tabW > 0 {
 			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: startX, Y: 0, W: tabW, H: 1}, Scope: "shell", Kind: "tab", ID: tabTarget(tab), Index: i})
+			if tab.id == pageQuestions {
+				a.runDecisionRow(render.Rect{X: startX, W: tabW, H: 1}, false, pal)
+			}
 		}
 	}
 	if bar.pinsAt == len(bar.tabs) {

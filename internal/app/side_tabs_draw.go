@@ -145,6 +145,13 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 	if p.Waiting > 0 {
 		count, countFG = strconv.Itoa(p.Waiting), pal.Amber
 	}
+	if p.New > 0 {
+		countFG = newDecisionColor(pal)
+		count, name, attr = "◆"+strconv.Itoa(p.New), countFG, vt.AttrBold
+		if folded && p.New > 9 {
+			count = "◆+"
+		}
+	}
 	icon := p.Icon
 	switch {
 	case p.Key != "":
@@ -178,6 +185,9 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 	} else {
 		a.sideHit(r, row.target)
 	}
+	if p.Kind == "builtin" && pageID(p.ID) == pageQuestions && !row.head {
+		defer a.runDecisionRow(r, on, pal) // over the finished row
+	}
 	end := r.X + r.W - 1
 	if row.head {
 		a.drawSideHead(r, row, folded, bg, pal)
@@ -198,8 +208,8 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 	}
 	a.screen.DrawText(x, r.Y, 1, icon, mark, bg, attr)
 	if count != "" {
-		end -= len(count) + 1
-		a.screen.DrawText(end+1, r.Y, len(count), count, countFG, bg, vt.AttrBold)
+		end -= runewidth.StringWidth(count) + 1
+		a.screen.DrawText(end+1, r.Y, r.W, count, countFG, bg, vt.AttrBold)
 	}
 	a.screen.DrawTruncated(x+2, r.Y, end-x-2, p.Title, name, bg, attr)
 }

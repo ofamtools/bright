@@ -128,6 +128,7 @@ bright decision ask \
 - The owner can always add notes, or answer in their own words.
 - Several at once: ` + "`--questions`" + ` takes a JSON list of objects with title, details, choices, recommended and several. They are shown and answered as one group.
 - ` + "`bright question ask --question-kind for_me`" + ` still works and makes a decision too.
+- ` + "`seenAt`" + ` on a decision says when the owner first had it on the screen. While it is missing, the decision is new: Bright shows a sign for it, so there is no need to ask twice.
 
 ### Log the Owner's Question
 Whenever the owner asks you an informational question and you answer it, log both. **The title is the owner's question in their exact words**, not a summary and not the task's name.

@@ -62,7 +62,11 @@ func stampPageNews(ctx context.Context, kind string, before, patch, props map[st
 // NoteOnPage keeps what the owner did with a page, such as looking at it. That does not make the
 // page newer, and the noun says that the history keeps nothing of it.
 func (s *Store) NoteOnPage(ctx context.Context, id string, props map[string]any) error {
-	ref := domain.Ref{Kind: "page", ID: id}
+	return s.NoteOn(ctx, domain.Ref{Kind: "page", ID: id}, props)
+}
+
+// NoteOn does the same for any record, with properties of which the history keeps nothing.
+func (s *Store) NoteOn(ctx context.Context, ref domain.Ref, props map[string]any) error {
 	rec, err := s.Get(ctx, ref)
 	if err != nil {
 		return err
