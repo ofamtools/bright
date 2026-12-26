@@ -111,11 +111,12 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	if !bar.noBrand {
 		x = a.screen.DrawBadge(x, 0, end, brandLabel, pal.Bg, pal.Accent, true) + 1
 	}
+	current := a.currentTab(bar.tabs, open)
 	for i, tab := range bar.tabs {
 		if i == bar.pinsAt {
 			x = a.drawBarSign(x, end, pinSign(bar.pins), "pins", pal.TextDim, 0, pal)
 		}
-		label, active := tab.label, a.tabShows(tab, open)
+		label, active := tab.label, i == current
 		if tab.num != "" {
 			label = a.topTabLabel(tab.num, tab.label, active, sw)
 		}

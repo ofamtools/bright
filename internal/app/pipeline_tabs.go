@@ -34,10 +34,17 @@ func (a *App) shownPipelineTabs() []workTab {
 }
 
 // frontTab is what opens for a page of the list of pages or its number key: the first tab of
-// Pipelines, or the page itself. Who means one tab names it and does not ask here.
+// Pipelines that has no tab of its own in the list, or the page itself. Who means one tab names
+// it and does not ask here.
 func (a *App) frontTab(id pageID) pageID {
-	if tabs := a.shownPipelineTabs(); id == pagePipelines && len(tabs) > 0 {
-		return tabs[0].id
+	if id != pagePipelines {
+		return id
+	}
+	listed := a.topBarTabs()
+	for _, tab := range a.shownPipelineTabs() {
+		if tab.id == id || !slices.ContainsFunc(listed, func(t topTab) bool { return t.id == tab.id }) {
+			return tab.id
+		}
 	}
 	return id
 }

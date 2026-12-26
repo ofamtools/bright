@@ -49,7 +49,8 @@ func (a *App) sideHit(r render.Rect, id string) {
 // drawSideRows draws the lines that fit. The main pages stay while the rest scrolls, unless
 // they leave too little room. The last line then counts what is not in sight.
 func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
-	rows := a.sideRows()
+	pages := a.pageRows()
+	rows := a.sideRowsOf(pages)
 	lines := make([]sideRow, 0, len(rows)+2)
 	fixed, on := 0, -1
 	if a.sideTabsFocused() {
@@ -80,14 +81,14 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 		}
 		top = a.sideTabs.settleScroll(at, len(lines)-fixed, room)
 	}
-	open := a.openPageID()
+	current := a.currentSideRow(pages)
 	y := r.Y
 	for i, row := range lines {
 		if i >= fixed && (i < fixed+top || i >= fixed+top+room) {
 			continue
 		}
 		if row.target != "" {
-			a.drawSideRow(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, row, folded, a.sideRowShows(row, open), i == cursor, pal)
+			a.drawSideRow(render.Rect{X: r.X, Y: y, W: r.W, H: 1}, row, folded, row.target == current || a.showsTask(row), i == cursor, pal)
 		}
 		y++
 	}
@@ -190,7 +191,7 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 	}
 	end := r.X + r.W - 1
 	if row.head {
-		a.drawSideHead(r, row, folded, bg, pal)
+		a.drawSideHead(r, row, folded, open || on, bg, name, pal)
 		return
 	}
 	x := r.X + 1
@@ -214,7 +215,7 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 	a.screen.DrawTruncated(x+2, r.Y, end-x-2, p.Title, name, bg, attr)
 }
 
-func (a *App) drawSideHead(r render.Rect, row sideRow, folded bool, bg vt.Color, pal render.Palette) {
+func (a *App) drawSideHead(r render.Rect, row sideRow, folded, lit bool, bg, litFG vt.Color, pal render.Palette) {
 	if folded {
 		a.screen.DrawText(r.X+1, r.Y, 3, "───", pal.Border, bg, 0)
 		return
@@ -225,6 +226,9 @@ func (a *App) drawSideHead(r render.Rect, row sideRow, folded bool, bg vt.Color,
 		if row.page.Sign != "" {
 			fg = pal.Gold
 		}
+	}
+	if lit {
+		fg = litFG
 	}
 	n := strconv.Itoa(row.rows)
 	a.screen.DrawTruncated(r.X+1, r.Y, r.W-len(n)-3, text, fg, bg, vt.AttrBold)

@@ -462,13 +462,7 @@ func (a *App) stepPage(delta int) {
 	if len(tabs) == 0 {
 		return
 	}
-	cur := -1
-	for i, tab := range tabs {
-		if a.isTabActive(tab) {
-			cur = i
-			break
-		}
-	}
+	cur := a.currentTab(tabs, a.openPageID())
 	var next int
 	if cur < 0 {
 		if delta >= 0 {

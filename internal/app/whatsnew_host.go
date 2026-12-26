@@ -100,6 +100,10 @@ func (a *App) normalKeyOf(action string) string {
 
 func (a *App) whatsNewInNavigation() bool { return a.settingBool(domain.WhatsNewPageSetting, true) }
 
+func (a *App) whatsNewInWork() bool {
+	return domain.WhatsNewInWork(func(id string) bool { return a.settingBool(id, true) })
+}
+
 func (a *App) openWhatsNew() dispatch.Result {
 	return a.openWorkTab(pageWhatsNew)
 }

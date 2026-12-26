@@ -86,7 +86,7 @@ func (h *uiHarness) resize(w, ht int) {
 }
 
 func TestPrototypesPageIsReachedLikeTheOthers(t *testing.T) {
-	for _, keys := range [][]string{{"g", "9"}, {"alt+9"}, {"g", "m"}, {"["}} {
+	for _, keys := range [][]string{{"g", "9"}, {"alt+9"}, {"g", "m"}, {"g", "8", "]"}} {
 		h := newUI(t)
 		h.press(keys...)
 		if h.a.ui.page != pagePrototypes {

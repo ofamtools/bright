@@ -22,7 +22,8 @@ type workTab struct {
 }
 
 // workTabs are the tabs of the Work page in their order. Each is a page of its own that knows
-// nothing of the others, so a new tab is one line here.
+// nothing of the others, so a new tab is one line here. What's new is only one of them while a
+// setting says so.
 var workTabs = []workTab{
 	{id: pageCoordination, label: "Coordination", setting: domain.CoordinationPageSetting},
 	{id: pageDirty, label: "Dirty", setting: domain.DirtyPageSetting, key: "g ~"},
@@ -36,7 +37,7 @@ func (a *App) shownWorkTabs() []workTab {
 	if !a.settingBool(domain.WorkPageSetting, true) {
 		return nil
 	}
-	return a.shownTabs(workTabs, "")
+	return slices.DeleteFunc(a.shownTabs(workTabs, ""), func(t workTab) bool { return t.id == pageWhatsNew && !a.whatsNewInWork() })
 }
 
 // shownTabs are the tabs of a row that are not off, in the order of a setting.
@@ -157,7 +158,7 @@ func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 	return aux, true
 }
 
-// workPickerItems are the rows of the page picker for Work and its other tabs.
+// workPickerItems are the rows of the page picker for Work with its tabs, and for What's new.
 func (a *App) workPickerItems() []picker.Item {
 	news := cmp.Or(a.whatsNewBadge(), "page")
 	details := map[pageID]string{
@@ -168,17 +169,12 @@ func (a *App) workPickerItems() []picker.Item {
 		pageWhatsNew:     "What each release changed, how to get there and which keys to try",
 	}
 	tabs := a.shownWorkTabs()
-	if len(tabs) == 0 { // Work is off: each of these is a page of its own
-		var out []picker.Item
+	var out []picker.Item
+	if len(tabs) == 0 { // Work is off: Coordination is a page of its own
 		if a.coordinationInNavigation() {
 			out = append(out, picker.Item{ID: "page:" + string(pageCoordination), Label: "⇄ Coordination (Who Works on What)", Badge: "g u", Detail: details[pageCoordination], Color: "cyan"})
 		}
-		if a.whatsNewInNavigation() {
-			out = append(out, picker.Item{ID: "page:" + string(pageWhatsNew), Label: "✦ What's new (Changes of Each Release)", Badge: news, Detail: details[pageWhatsNew], Color: "sky"})
-		}
-		return out
 	}
-	out := make([]picker.Item, 0, len(tabs))
 	for i, t := range tabs {
 		badge := "tab"
 		switch {
@@ -190,6 +186,9 @@ func (a *App) workPickerItems() []picker.Item {
 			badge = news
 		}
 		out = append(out, picker.Item{ID: "page:" + string(t.id), Label: "⇄ Work › " + t.label, Badge: badge, Detail: details[t.id], Color: "cyan"})
+	}
+	if a.whatsNewInNavigation() && !a.whatsNewInWork() {
+		out = append(out, picker.Item{ID: "page:" + string(pageWhatsNew), Label: "✦ What's new (Changes of Each Release)", Badge: news, Detail: details[pageWhatsNew], Color: "sky"})
 	}
 	return out
 }

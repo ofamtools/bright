@@ -22,7 +22,7 @@ func coordinationSettings() map[string]map[string]any {
 		},
 		domain.WorkPageSetting: {
 			"title": "Work Page", "value": true, "valueType": "bool", "category": "display",
-			"description": "One Work page (g u) with tabs for Coordination, Dirty, Worktrees, Repos and What's new. Off: g u opens Coordination alone, without tabs.",
+			"description": "One Work page (g u) with tabs for Coordination, Dirty, Worktrees and Repos. Off: g u opens Coordination alone, without tabs.",
 		},
 	}
 }
