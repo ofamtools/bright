@@ -375,3 +375,18 @@ func TestWhatTheOwnerWritesGoesToTheStuckAgent(t *testing.T) {
 	r.must(true, "question.answer_batch", map[string]any{"answers": []any{map[string]any{"id": recs[0].ID, "picked": []any{domain.StepGetsText}, "notes": "take the blue one"}}})
 	r.expect("the words, not the option", strings.Join(r.desk.sent, "|"), "take the blue one")
 }
+
+type following struct {
+	pipeline.Runner
+	runs []string
+}
+
+func (f following) Active() ([]string, error) { return f.runs, nil }
+
+func TestARunThatARestartLeftBehindIsNotAsked(t *testing.T) {
+	r := newStepRig(t, nil)
+	r.d.pipeline = following{}
+	r.expect("nobody follows it", r.at(10), "")
+	r.d.pipeline = following{runs: []string{"r1"}}
+	r.expect("somebody follows it", r.at(11), askDone)
+}
