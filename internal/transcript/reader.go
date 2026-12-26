@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 const (
@@ -24,6 +25,7 @@ type Reader struct {
 	rest       []byte
 	skipping   bool // in a line that began before the part we read, or that is too long
 	begun      bool
+	changed    time.Time
 	talk       *conversation
 	work       *workLog // set when only the steps are read, not the texts
 }
@@ -52,6 +54,13 @@ func (r *Reader) Path() string          { return r.path }
 func (r *Reader) Session() string       { return SessionOf(r.tool, r.path) }
 func (r *Reader) Exchanges() []Exchange { return r.talk.exchanges() }
 
+// Began is the place of a run among all runs of the conversation, from 1; 0 is an unknown one.
+func (r *Reader) Began(run string) int { return r.talk.began(run) }
+
+// Waiting are the messages that the person sent and the agent has not begun with. One that is
+// stopped left the line without that.
+func (r *Reader) Waiting() []Exchange { return r.talk.waiting() }
+
 // Read takes in what is new. The first time that is at most the last tail bytes; 0 means all.
 func (r *Reader) Read(tail int64) error {
 	f, err := os.Open(r.path)
@@ -67,8 +76,9 @@ func (r *Reader) Read(tail int64) error {
 		return errors.New("not a file: " + r.path)
 	}
 	if st.Size() < r.from { // written anew
-		*r = Reader{tool: r.tool, path: r.path, talk: &conversation{}, work: r.work.anew()}
+		*r = Reader{tool: r.tool, path: r.path, talk: r.talk.anew(), work: r.work.anew()}
 	}
+	r.changed = st.ModTime()
 	if !r.begun {
 		r.begun = true
 		if tail > 0 && st.Size() > tail {
@@ -122,18 +132,31 @@ func (r *Reader) take(part []byte) {
 	}
 }
 
-// finishedText is the newest answer, also when the last line has no line break yet.
-func (r *Reader) finishedText() string {
+// AtRest takes what was read as all there is, because the agent stopped: also a last line
+// without a line break, and a last text that is not marked as final.
+func (r *Reader) AtRest() {
 	if len(r.rest) > 0 {
 		formats[r.tool].read(r.talk, r.rest)
+		r.rest = nil
 	}
+	r.talk.rest()
+}
+
+// Stopped tells, before the first Read, when the agent stopped working. A message after that
+// does not belong to the work before it.
+func (r *Reader) Stopped(at []time.Time) { r.talk.stoppedAt(at) }
+
+// Changed is when the file was written to the last time, as of the last Read.
+func (r *Reader) Changed() time.Time { return r.changed }
+
+// finishedText is the newest answer.
+func (r *Reader) finishedText() string {
+	r.AtRest()
 	all := r.talk.exchanges()
 	if len(all) == 0 {
 		return ""
 	}
-	x := all[len(all)-1]
-	x.finish(x.End())
-	return x.Answer()
+	return all[len(all)-1].Answer()
 }
 
 // LastAnswer reads the answer to the last prompt of a conversation, as far as it goes.

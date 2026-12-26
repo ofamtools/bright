@@ -15,7 +15,7 @@ func JoinAnswers(before, more string) string {
 	switch {
 	case more == "" || before == more || strings.HasSuffix(before, answerGoesOn+more):
 		return before
-	case before == "":
+	case before == "", strings.HasPrefix(more, before+answerGoesOn): // it holds the earlier one
 		return more
 	}
 	return before + answerGoesOn + more

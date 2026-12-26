@@ -47,6 +47,7 @@ func TestHelpersTakeOnlyAnAllowedProgram(t *testing.T) {
 }
 
 func TestOffLimitsActions(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "") // with it no command comes as far as the list
 	r := newMessageRig(t)
 	do := func(action string, args map[string]any) (Result, error) {
 		return r.d.Execute(t.Context(), action, args)

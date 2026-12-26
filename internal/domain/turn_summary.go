@@ -8,6 +8,9 @@ import (
 // SummariesPerHourSetting limits the model calls for summaries that Bright makes by itself.
 const SummariesPerHourSetting = "summary.calls_per_hour"
 
+// SummaryRemakesSetting limits how often the summary of one turn is made again.
+const SummaryRemakesSetting = "summary.again_per_turn"
+
 const (
 	summaryPromptLength = 2000
 	summaryAnswerLength = 6000
@@ -17,7 +20,7 @@ const (
 // finished answer, both from the agent itself. Text off the screen, a shell and stray keys do
 // not count. Give it the copy of turntext.Whole.
 func TurnCanBeSummarized(turn Record) bool {
-	if !TurnIsWhole(turn) || turn.StringProp("harness") == "shell" || turn.StringProp("answeredWith") != "" {
+	if !TurnIsWhole(turn) || turn.StringProp("harness") == "shell" || turn.StringProp(AnsweredWithProp) != "" {
 		return false
 	}
 	return PromptFromAgent(turn) && holdsWord(turn.StringProp("prompt")) &&

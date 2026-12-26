@@ -2497,7 +2497,7 @@ func defaultSettings() map[string]map[string]any {
 			"value":       30,
 			"valueType":   "int",
 			"category":    "performance",
-			"description": "Seconds a finished turn must stay unchanged before its summary is written.",
+			"description": summaryQuietHelp,
 		},
 		"feed.hide_exited_panes": {
 			"title":       "Hide Exited Panes in Feed",

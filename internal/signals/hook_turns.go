@@ -55,7 +55,7 @@ func HookHolds(turn domain.Record) (answer, status bool) {
 	open := turn.BoolProp("hookOpen")
 	given := domain.AnswerFromAgent(turn) &&
 		(strings.TrimSpace(turn.StringProp("response")) != "" || strings.TrimSpace(turn.StringProp("summary")) != "")
-	return given || (fromTool && open), fromTool && !open && !domain.UnfinishedStatus(turn.StringProp("status"))
+	return given || (fromTool && open) || turn.StringProp(domain.AnsweredWithProp) != "", fromTool && !open && !domain.UnfinishedStatus(turn.StringProp("status"))
 }
 
 // recordToolTurn writes the prompt or the answer of a tool's event to the right turn of
@@ -74,7 +74,7 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 	current, hasCurrent := latestHookTurn(turns)
 	otherSession := hasCurrent && ev.SessionID != "" && current.StringProp("sessionId") != "" &&
 		current.StringProp("sessionId") != ev.SessionID
-	busy := hasCurrent && current.BoolProp("hookOpen")
+	busy := slices.ContainsFunc(turns, func(tr domain.Record) bool { return tr.BoolProp(domain.HookOpenProp) })
 
 	if ev.step == stepPrompt {
 		return e.recordToolPrompt(ctx, pane, ev, otherSession, busy)
@@ -83,6 +83,13 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		return "", !busy && ev.step == ""
 	}
 	target, ok := answeredTurn(turns, *ev)
+	var owners *owners
+	var ended *stopped
+	known := true
+	if ev.step == stepAnswer || ev.step == stepFailure || ev.step == stepInterrupt {
+		owners, ended, ok = e.stoppedOn(ctx, turns, *ev)
+		target, known = ended.work()
+	}
 	if !ok {
 		return "", true
 	}
@@ -90,16 +97,28 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 	if ev.State != "" {
 		patch["status"] = domain.TurnStatus(target.StringProp("status"), ev.State, 0)
 	}
+	if ev.step != "" {
+		patch[domain.StoppedAtProp] = e.now().UTC().Format(time.RFC3339Nano)
+	}
+	if owners != nil {
+		if id := owners.ownID(target); id != "" {
+			patch["promptId"] = id
+		}
+	}
 	switch ev.step {
 	case stepAnswer, stepFailure:
-		if ev.step == stepAnswer && ev.Response == "" {
-			ev.Response = lastTranscriptAnswer(ev.Harness, ev.TranscriptPath)
+		before, last := "", !ended.goesOn()
+		if !known {
+			ev.Response = "" // a wrong answer is worse than none
 		}
-		ev.Response = clipHookText(ev.Response)
-		before := ""
-		if domain.AnswerFromAgent(target) {
+		if hasOwnAnswer(target) {
 			before = strings.TrimSpace(target.StringProp("response"))
 		}
+		if ev.step == stepAnswer && ev.Response == "" && known {
+			ev.Response, last = e.answerInFile(ctx, turns, target, *ev, patch)
+			defer func() { e.settle(ctx, pane.ID, &ending{open: ev.background, final: ev.final}) }()
+		}
+		ev.Response = clipHookText(ev.Response)
 		if ev.step == stepFailure && before != "" {
 			ev.Response = ""
 		}
@@ -110,20 +129,48 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 			}
 			patch["captureSource"] = "hook"
 			patch["hookAt"] = e.now().UTC().Format(time.RFC3339)
+			if target.StringProp(domain.AnsweredWithProp) != "" {
+				patch[domain.AnsweredWithProp] = ""
+			}
 		}
-		patch["hookOpen"] = ev.background
+		ending{open: ev.background, final: ev.final}.write(patch, last)
 		if domain.PromptFromAgent(target) && (before != "" || ev.Response != "") {
 			e.markWhole(patch)
 		}
 		// The tool works on one prompt at a time, so a prompt that it took in on the way
 		// is answered with this one. Its own answer still finds it, if there is one.
 		for _, tr := range turns {
-			if tr.ID != target.ID && tr.BoolProp("hookOpen") {
-				_, _ = e.patchTurn(ctx, tr, map[string]any{"hookOpen": false})
+			if tr.ID == target.ID {
+				continue
+			}
+			lost := owners.lost(tr)
+			if ended.before(tr) && !lost {
+				continue // it has its own answer, or none yet
+			}
+			patch := map[string]any{}
+			if lost {
+				patch["status"], patch[domain.TextStateProp] = "idle", domain.TextScreen
+			}
+			if tr.BoolProp(domain.HookOpenProp) {
+				patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByNext
+			}
+			open := tr.StringProp(domain.TextStateProp) == domain.TextOpen
+			switch {
+			case hasOwnAnswer(tr):
+				if open && len(patch) > 0 {
+					e.markWhole(patch)
+				}
+			case !lost && owners.sameRun(tr, target) && tr.StringProp(domain.AnsweredWithProp) == "" && ev.Response != "":
+				answeredWith(patch, target.ID)
+				patch[domain.OverByProp] = domain.OverByNext
+				e.markWhole(patch)
+			}
+			if len(patch) > 0 {
+				_, _ = e.patchTurn(ctx, tr, patch)
 			}
 		}
 	case stepInterrupt, stepEnd:
-		patch["hookOpen"] = false
+		patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByAgent
 		if target.StringProp(domain.TextStateProp) == domain.TextOpen && !transcript.Saves(ev.Harness) {
 			e.markWhole(patch) // else the saved conversation has what it wrote until then
 		}
@@ -141,7 +188,7 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 	turns := e.paneTurns(ctx, pane.ID)
 	current, hasCurrent := latestHookTurn(turns)
 	resume := func() (string, bool) {
-		_, _ = e.patchTurn(ctx, current, map[string]any{"status": "working", "hookOpen": true, "hookEvent": ev.Event, domain.TextStateProp: domain.TextOpen})
+		_, _ = e.patchTurn(ctx, current, map[string]any{"status": "working", domain.HookOpenProp: true, domain.OverByProp: "", domain.StoppedAtProp: "", "hookEvent": ev.Event, domain.TextStateProp: domain.TextOpen})
 		return current.ID, true
 	}
 	if text == "" {
@@ -151,10 +198,6 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 		return resume()
 	}
 	repeated := hasCurrent && !otherSession && current.StringProp("prompt") == text
-	if repeated && ev.PromptID != "" && ev.PromptID == current.StringProp("promptId") {
-		return resume() // the same event a second time
-	}
-
 	typed, found := typedTurn(turns, text, e.now())
 	for waited := time.Duration(0); !found && waited < typedTurnWait; waited += typedTurnPoll {
 		time.Sleep(typedTurnPoll)
@@ -163,6 +206,8 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 	switch {
 	case !found && otherSession && busy:
 		return "", false // nobody typed it here: an agent run by the agent of this pane
+	case repeated && ev.PromptID != "" && ev.PromptID == current.StringProp("promptId") && !(found && typedPrompt(typed.StringProp("prompt")) == text):
+		return resume() // the same event a second time, not the same words sent again
 	case !found && repeated && ev.PromptID == "":
 		return resume() // Antigravity repeats the last prompt when it wakes itself up
 	}
@@ -177,6 +222,13 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 		"hookEvent":     ev.Event,
 		"hookAt":        e.now().UTC().Format(time.RFC3339),
 	}
+	// The agent has begun with this message. What its helpers bring later belongs to it, so an
+	// earlier turn that waited for them is over, also when they never end.
+	for _, tr := range turns {
+		if tr.BoolProp(domain.HookOpenProp) && domain.TurnIsWhole(tr) {
+			_, _ = e.patchTurn(ctx, tr, map[string]any{domain.HookOpenProp: false, domain.OverByProp: domain.OverByNext})
+		}
+	}
 	if ev.SessionID != "" {
 		props["sessionId"] = ev.SessionID
 	}
@@ -186,9 +238,20 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 	if ev.TranscriptPath != "" {
 		props["transcriptPath"] = ev.TranscriptPath
 	}
+	if hasCurrent && !otherSession && !(found && domain.TurnIsWhole(typed)) { // else it goes on with that one
+		e.runBegan(ctx, current, *ev)
+	}
 	if found {
 		// What the screen showed until now belongs to the turn before.
 		props["response"] = ""
+		for _, key := range []string{domain.AnsweredWithProp, domain.OverByProp, domain.StoppedAtProp} {
+			if typed.StringProp(key) != "" {
+				props[key] = ""
+			}
+		}
+		if typed.StringProp("harness") == "" { // without it nobody can read the file
+			props["harness"] = ev.Harness
+		}
 		if typed.StringProp("prompt") != text {
 			if _, titled := typed.Props["title"]; titled {
 				props["title"] = promptTitle(text)

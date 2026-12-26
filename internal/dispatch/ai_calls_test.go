@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/checker"
 	"bright/internal/domain"
+	"bright/internal/store"
 )
 
 func lastCall(t *testing.T, r *messageRig) domain.AICall {
@@ -173,7 +174,7 @@ func TestEveryKindIsWrittenDown(t *testing.T) {
 	if call := lastCall(t, r); call.Kind != domain.AITopics || call.About != "a turn in “Worker”" || call.Result != "sorted a turn" {
 		t.Errorf("%+v", call)
 	}
-	_, _, _, _ = r.courier.sums.ask(t.Context(), LoadSummaryConfig(t.Context(), r.st), turn.Ref(), scopeData{paneID: "p1"}, nil)
+	_, _, _, _ = r.courier.sums.ask(t.Context(), LoadSummaryConfig(t.Context(), r.st), newSummaryJob(turn, turn, scopeData{paneID: "p1"}, store.SummaryCall{}, time.Now()), nil)
 	if call := lastCall(t, r); call.Kind != domain.AITurnSummary || call.About != "a turn in “Worker”" || call.Refs[0] != turn.Ref() {
 		t.Errorf("%+v", call)
 	}

@@ -566,6 +566,7 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 			} else if freshTurn, terr := st.Get(ctx, sd.targetRef); terr != nil || strings.TrimSpace(freshTurn.StringProp("summary")) == "" {
 				_, _ = st.SetProperty(ctx, sd.targetRef, "summary", turnSum)
 			}
+			_ = st.SaveSummaryCall(ctx, store.SummaryCall{TurnID: targetID, Result: store.SummaryByHand, At: time.Now()})
 		}
 	} else if scope == domain.SummaryScopeLane {
 		if freshLane, lerr := st.Get(ctx, sd.targetRef); lerr == nil && strings.TrimSpace(freshLane.StringProp("summary")) == "" {

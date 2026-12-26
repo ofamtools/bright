@@ -1,5 +1,27 @@
 [
 {
+  "version": "v0.3.125",
+  "date": "2026-12-26",
+  "summary": "Every message has its own answer and one summary",
+  "changes": [
+    {
+      "text": "A summary comes when the agent is finished, once",
+      "where": "Feed",
+      "open": "feed",
+      "look": "Before, the same message was summarized several times while the agent was still working. It is made again only when the agent said something new.",
+      "setting": "summary.again_per_turn",
+      "feature": "Summaries"
+    },
+    {
+      "text": "A message you send while Claude works gets its own answer",
+      "where": "Feed",
+      "open": "feed",
+      "look": "Before, it could show the answer to the message before it. Until its turn comes, it stays open without an answer.",
+      "feature": "Whole answers"
+    }
+  ]
+},
+{
   "version": "v0.3.124",
   "date": "2026-12-26",
   "summary": "You say which programs and models Bright may use",

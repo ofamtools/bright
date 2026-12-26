@@ -1,4 +1,9 @@
 [
+{"version":"v0.3.125","since":"v0.3.124",
+"settings":[
+{"what":"new","now":{"id":"signals.turn_quiet_minutes","title":"End of a Waiting Turn (min)","value":60}}
+,{"what":"new","now":{"id":"summary.again_per_turn","title":"Summaries Made Again per Turn","value":2}}
+]},
 {"version":"v0.3.124","since":"v0.3.123",
 "keys":[
 {"what":"new","now":{"id":"spec.record.toggle_off_limits","title":"off limits","action":"record.toggle_off_limits","key":"x","mode":"normal","when":"page==config && focusedKind==harness || page==config && focusedKind==profile"}}

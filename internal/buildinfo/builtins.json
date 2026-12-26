@@ -1,4 +1,4 @@
-{"version":"v0.3.124",
+{"version":"v0.3.125",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -383,7 +383,9 @@
 ,{"id":"signals.coalesce_continuations","title":"Coalesce Rapid Signal Continuations","value":true}
 ,{"id":"signals.pin_prompt_artifacts","title":"Auto-Star & Pin Prompt Artifacts","value":true}
 ,{"id":"signals.screen_questions","title":"Collect Questions From the Screen","value":false}
+,{"id":"signals.turn_quiet_minutes","title":"End of a Waiting Turn (min)","value":60}
 ,{"id":"signals.turn_text","title":"Text of Agent Turns","value":"agent"}
+,{"id":"summary.again_per_turn","title":"Summaries Made Again per Turn","value":2}
 ,{"id":"summary.auto_summarize","title":"Auto-Summarize Prompts & Completions","value":true}
 ,{"id":"summary.auto_tag","title":"Auto-Apply Summarizer Tags","value":true}
 ,{"id":"summary.calls_per_hour","title":"Summary Calls per Hour","value":60}

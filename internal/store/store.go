@@ -175,6 +175,9 @@ CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record
 	if err := addAIUse(s.db); err != nil {
 		return err
 	}
+	if err := addSummaryTexts(s.db); err != nil {
+		return err
+	}
 	var maxEpoch sql.NullInt64
 	if err := s.db.QueryRow(`SELECT MAX(epoch) FROM records`).Scan(&maxEpoch); err == nil && maxEpoch.Valid {
 		s.epoch.Store(maxEpoch.Int64)
