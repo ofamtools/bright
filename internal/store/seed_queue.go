@@ -116,6 +116,8 @@ func runProperties() map[string][]domain.PropertySpec {
 			{Name: "values", Type: domain.PropJSON, Description: "What it was started with"},
 			{Name: "memory", Type: domain.PropJSON, Description: "How often each step sent the work back"},
 			{Name: "goesOnFrom", Type: domain.PropRef, Label: "Goes On From", TargetKind: "run", Description: "The run that a restart cut off"},
+			{Name: "goesOnAs", Type: domain.PropRef, Label: "Goes On As", TargetKind: "run", Description: "The run that goes on from it after a restart"},
+			{Name: "heldByQueueId", Type: domain.PropRef, Label: "Held By", TargetKind: "queue", Description: "The queue that paused it. It goes on when the queue does"},
 			{Name: "startedByRunId", Type: domain.PropRef, Label: "Started By", TargetKind: "run", Description: "The run that started this one"},
 		},
 	}

@@ -146,17 +146,36 @@ func (l *laundry) began(pipe string) string {
 // starts are all that ever began. Nothing else may be on its way.
 func (l *laundry) starts(want ...string) {
 	l.t.Helper()
-	l.k.mu.Lock()
-	waiting := len(l.k.starting)
-	l.k.mu.Unlock()
+	if l.startsOnTheWay() {
+		l.t.Fatal("a start is on its way")
+	}
 	l.eng.mu.Lock()
 	defer l.eng.mu.Unlock()
 	if got := *l.eng.all; !slices.Equal(got, want) {
 		l.t.Fatalf("started %v, want %v", got, want)
 	}
-	if waiting > len(l.eng.open) {
-		l.t.Fatalf("%d starts are on their way, and there are %d runs", waiting, len(l.eng.open))
+}
+
+// settled returns when the keeper knows what became of all that it asked the engine for.
+func (l *laundry) settled() {
+	for l.startsOnTheWay() {
+		<-l.k.wake
 	}
+}
+
+// startsOnTheWay is true while the keeper waits for a run that is not there.
+func (l *laundry) startsOnTheWay() bool {
+	l.k.mu.Lock()
+	defer l.k.mu.Unlock()
+	l.eng.mu.Lock()
+	defer l.eng.mu.Unlock()
+	there := 0
+	for _, end := range l.eng.open {
+		if end != nil { // one that this keeper started
+			there++
+		}
+	}
+	return len(l.k.starting) > there
 }
 
 func (l *laundry) end(run, status, summary string) {
@@ -168,7 +187,7 @@ func (l *laundry) end(run, status, summary string) {
 	l.eng.mu.Unlock()
 	if end != nil {
 		close(end)
-		<-l.k.wake
+		l.settled()
 	}
 }
 

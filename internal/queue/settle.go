@@ -153,19 +153,19 @@ func (k *Keeper) dropRun(e domain.Record, runs *runBook) {
 
 // hold lets the runs of a held queue stop before their next step, and go on after it. One that
 // a person paused stays so.
-func (k *Keeper) hold(q domain.Record, entries []domain.Record, runs *runBook) {
+func (k *Keeper) hold(ctx context.Context, q domain.Record, entries []domain.Record, runs *runBook) error {
 	pauser, can := k.start.(pipeline.Pauser)
 	if !can {
-		return
+		return nil
 	}
 	if !q.BoolProp("held") {
-		for id, queueID := range k.holds {
-			if queueID == q.ID {
-				pauser.Resume(id)
-				delete(k.holds, id)
+		for _, run := range runs.heldBy(q.ID) {
+			pauser.Resume(runs.latest(run).ID)
+			if _, err := k.store.Patch(ctx, run.Ref(), map[string]any{"heldByQueueId": nil}); err != nil {
+				return err
 			}
 		}
-		return
+		return nil
 	}
 	var at []domain.Record
 	if run, _, ok := runs.started(q.ID); ok {
@@ -177,13 +177,16 @@ func (k *Keeper) hold(q domain.Record, entries []domain.Record, runs *runBook) {
 		}
 	}
 	for _, run := range at {
-		if _, holds := k.holds[run.ID]; holds || domain.RunEnded(run) || run.StringProp("status") == "paused" || !runs.follows(run) {
+		if run.StringProp("heldByQueueId") != "" || domain.RunEnded(run) || run.StringProp("status") == "paused" || !runs.follows(run) {
 			continue
 		}
 		if pauser.Pause(run.ID) {
-			k.holds[run.ID] = q.ID
+			if _, err := k.store.Patch(ctx, run.Ref(), map[string]any{"heldByQueueId": q.ID}); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 // tellOf lets the one who handed in know that it came back, once.

@@ -33,19 +33,18 @@ type Keeper struct {
 	mu       sync.Mutex
 	tell     Tell
 	head     Head
-	starting map[string]bool // what was started and has not come back, by entry or queue
-	left     map[string]bool // runs that a restart cut off, and nothing goes on with them
+	starting map[string]string // the pipelines of runs that have not come back, by entry or queue
+	left     map[string]bool   // runs that a restart cut off, and nothing goes on with them
 	stopping bool
 	quit     context.CancelFunc
 	ended    chan struct{}
 
-	wake  chan struct{}
-	holds map[string]string // runs that wait because of their queue; only look uses it
+	wake chan struct{}
 }
 
 // NewKeeper makes one that does nothing before Start.
 func NewKeeper(st *store.Store, start pipeline.Starter) *Keeper {
-	return &Keeper{store: st, start: start, starting: map[string]bool{}, left: map[string]bool{}, holds: map[string]string{}, wake: make(chan struct{}, 1)}
+	return &Keeper{store: st, start: start, starting: map[string]string{}, left: map[string]bool{}, wake: make(chan struct{}, 1)}
 }
 
 // Use says how an agent hears that its entry came back, and how the commit of a branch is read.
@@ -172,18 +171,18 @@ func (k *Keeper) look(ctx context.Context, now time.Time) (next time.Time, err e
 	return next, all
 }
 
-func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, starting map[string]bool, now time.Time) (time.Time, error) {
+func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, starting map[string]string, now time.Time) (time.Time, error) {
 	entries, err := entriesOf(ctx, k.store, q.ID, false)
 	if err != nil {
 		return time.Time{}, err
 	}
 	run, since, started := runs.started(q.ID)
-	busy := starting[q.ID] || started && runs.live(run)
-	if started && !starting[q.ID] && runs.unsure(run) {
+	busy := starting[q.ID] != "" || started && runs.live(run)
+	if started && starting[q.ID] == "" && runs.unsure(run) {
 		k.askFor(run)
 	}
 	for i := range entries {
-		if run, ok := runs.makes(entries[i]); ok && domain.EntryWaits(entries[i].StringProp("state")) && !starting[entries[i].ID] && runs.unsure(run) {
+		if run, ok := runs.makes(entries[i]); ok && domain.EntryWaits(entries[i].StringProp("state")) && starting[entries[i].ID] == "" && runs.unsure(run) {
 			k.askFor(run)
 		}
 		if entries[i], err = k.settle(ctx, entries[i], runs, now); err != nil {
@@ -199,7 +198,9 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 			return time.Time{}, err
 		}
 	}
-	k.hold(q, entries, runs)
+	if err := k.hold(ctx, q, entries, runs); err != nil {
+		return time.Time{}, err
+	}
 	if q.BoolProp("held") {
 		return time.Time{}, nil
 	}
@@ -216,14 +217,14 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 	if !due || at.After(now) {
 		return at, nil
 	}
-	return time.Time{}, k.startWith(ctx, q, entries, now)
+	return time.Time{}, k.startWith(ctx, q, entries, runs, now)
 }
 
 // makeReady starts the pipeline that makes an entry ready, for each one that has no run yet.
-func (k *Keeper) makeReady(ctx context.Context, q domain.Record, entries []domain.Record, runs *runBook, starting map[string]bool, now time.Time) (err error) {
+func (k *Keeper) makeReady(ctx context.Context, q domain.Record, entries []domain.Record, runs *runBook, starting map[string]string, now time.Time) (err error) {
 	pipe := q.StringProp("readyPipelineId")
 	for i, e := range entries {
-		if _, made := runs.makes(e); made || e.StringProp("state") != domain.EntryGettingReady || starting[e.ID] {
+		if _, made := runs.makes(e); made || e.StringProp("state") != domain.EntryGettingReady || starting[e.ID] != "" {
 			continue
 		}
 		if pipe == "" { // nothing has to be done for it
@@ -232,7 +233,7 @@ func (k *Keeper) makeReady(ctx context.Context, q domain.Record, entries []domai
 			}
 			continue
 		}
-		k.begin(e.ID, pipeline.RunRequest{PipelineID: pipe, Values: valuesOf(e)}, func(err error) {
+		k.begin(e.ID, pipeline.RunRequest{PipelineID: pipe, Values: valuesOf(e)}, runs, func(err error) {
 			_, _ = k.write(context.Background(), e, to(domain.EntryWaitsForYou, "It could not be started\n"+err.Error(), now))
 		})
 	}
@@ -241,7 +242,7 @@ func (k *Keeper) makeReady(ctx context.Context, q domain.Record, entries []domai
 
 // startWith starts the queue with what is ready, after a last look at the branches: what has a
 // newer commit is made ready again, and does not hold up the others.
-func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domain.Record, now time.Time) error {
+func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domain.Record, runs *runBook, now time.Time) error {
 	_, head := k.uses()
 	for i, e := range entries {
 		if e.StringProp("state") != domain.EntryReady {
@@ -261,7 +262,7 @@ func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domai
 		k.lookSoon()
 		return nil
 	}
-	k.begin(q.ID, pipeline.RunRequest{PipelineID: q.StringProp("runPipelineId"), Values: map[string]any{"queueId": q.ID}}, func(err error) {
+	k.begin(q.ID, pipeline.RunRequest{PipelineID: q.StringProp("runPipelineId"), Values: map[string]any{"queueId": q.ID}}, runs, func(err error) {
 		for _, e := range entries {
 			if e.StringProp("state") == domain.EntryReady {
 				_, _ = k.write(context.Background(), e, to(domain.EntryWaitsForYou, "The queue could not start\n"+err.Error(), now))
@@ -294,10 +295,10 @@ func (k *Keeper) asked(ctx context.Context, q domain.Record, entries []domain.Re
 func (k *Keeper) askFor(run domain.Record) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.stopping || k.starting[run.ID] {
+	if k.stopping || k.starting[run.ID] != "" {
 		return
 	}
-	k.starting[run.ID] = true
+	k.starting[run.ID] = run.StringProp("pipelineId")
 	go func() {
 		now, err := k.start.Start(context.Background(), pipeline.RunRequest{PipelineID: run.StringProp("pipelineId"), RunID: run.ID})
 		k.mu.Lock()
@@ -312,14 +313,15 @@ func (k *Keeper) askFor(run domain.Record) {
 	}()
 }
 
-// begin starts a pipeline and does not wait for it. failed is called when there is no run.
-func (k *Keeper) begin(key string, req pipeline.RunRequest, failed func(error)) {
+// begin starts a pipeline and does not wait for it. failed is called when there is no run. A
+// pipeline that is at work and runs one at a time is left for a later look.
+func (k *Keeper) begin(key string, req pipeline.RunRequest, runs *runBook, failed func(error)) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.stopping || k.starting[key] {
+	if k.stopping || k.starting[key] != "" || runs.hasNoTurn(req.PipelineID, k.starting) {
 		return
 	}
-	k.starting[key] = true
+	k.starting[key] = req.PipelineID
 	go func() {
 		run, err := k.start.Start(context.Background(), req)
 		if err != nil && run.ID == "" && !errors.Is(err, pipeline.ErrStopped) {

@@ -63,7 +63,7 @@ func TestARestartBeforeEachLook(t *testing.T) {
 	l.starts("Wash") // its run is there, whoever started it
 	l.restart()      // and now nobody goes on with it
 	l.look(time.Second)
-	<-l.k.wake
+	l.settled()
 	l.starts("Wash")
 	l.look(time.Second)
 	l.is(sock, domain.EntryGettingReady, "The daemon stopped during Wash")
@@ -151,7 +151,7 @@ func TestAFailedStartWaitsForAPerson(t *testing.T) {
 	l.ok(StartNow(ctx, l.st, "basket"))
 	l.eng.refuses = errors.New("no power")
 	l.look(time.Second)
-	<-l.k.wake
+	l.settled()
 	l.is(sock, domain.EntryWaitsForYou, "no power")
 	l.eng.refuses = nil
 	l.ok(StartNow(ctx, l.st, "basket"))
@@ -287,10 +287,50 @@ func TestAHeldQueueStopsWhatIsAtWork(t *testing.T) {
 		t.Fatal("the run goes on")
 	}
 	l.starts("Wash", "Dry")
+	l.restart(dry) // the next daemon still knows that the queue paused it
+	l.eng.paused[dry] = true
 	l.ok(Hold(ctx, l.st, "basket", false))
 	l.look(time.Second)
 	if l.eng.paused[dry] {
 		t.Fatal("the run does not go on")
 	}
 	l.began("Wash")
+}
+
+// TestAPipelineThatRunsOneAtATime loses no entry: of the runs that wait only the newest is kept.
+func TestAPipelineThatRunsOneAtATime(t *testing.T) {
+	ctx := context.Background()
+	l := newLaundry(t, nil)
+	for _, pipe := range []string{"Wash", "Dry"} {
+		_, err := l.st.Create(ctx, "pipeline", pipe, map[string]any{"title": pipe, "runs": domain.RunsOne})
+		l.ok(err)
+	}
+	// A run by hand takes the place of one that waited, and is over after a while.
+	instead := func(run, pipe string, starts ...string) {
+		hand, err := l.st.Create(ctx, "run", "", map[string]any{"title": pipe, "pipelineId": pipe, "status": "running"})
+		l.ok(err)
+		l.patch("run", hand.ID, map[string]any{"createdAt": stamp(l.now.Add(time.Millisecond))})
+		l.eng.open[hand.ID] = nil
+		l.end(run, "cancelled", "A newer one waits in its place")
+		l.look(time.Second)
+		l.look(time.Second)
+		l.starts(starts...) // it would only take the place of the other one
+		l.end(hand.ID, "passed", "")
+		l.look(time.Second)
+	}
+	sock, shirt := l.add("sock", "s1"), l.add("shirt", "h1")
+	l.look(time.Second)
+	wash := l.began("Wash")
+	l.look(time.Second)
+	l.starts("Wash")
+	l.end(wash, "passed", "")
+	l.look(time.Second)
+	instead(l.began("Wash"), "Wash", "Wash", "Wash")
+	l.is(sock, domain.EntryReady, "")
+	l.is(shirt, domain.EntryGettingReady, "")
+	l.end(l.began("Wash"), "passed", "")
+	l.look(time.Second)
+	l.look(time.Hour)
+	instead(l.began("Dry"), "Dry", "Wash", "Wash", "Wash", "Dry")
+	l.take(l.began("Dry"), sock, shirt)
 }

@@ -3,10 +3,12 @@ package queue
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/pipeline"
 	"bright/internal/store"
 )
 
@@ -18,6 +20,7 @@ type runBook struct {
 	forEntry map[string][]domain.Record // that make an entry ready, the newest last
 	forQueue map[string][]domain.Record // that a queue started, the newest last
 	followed []string                   // that the engine is busy with
+	one      map[string]bool            // the pipelines that do not run any number at a time
 	knows    bool                       // whether the engine can say it
 	left     map[string]bool            // of which the engine said that nothing goes on with them
 	now      time.Time
@@ -28,12 +31,21 @@ func readRuns(ctx context.Context, st *store.Store, followed []string, knows boo
 	if err != nil {
 		return nil, err
 	}
-	b := &runBook{byID: map[string]domain.Record{}, next: map[string]string{}, forEntry: map[string][]domain.Record{}, forQueue: map[string][]domain.Record{}, followed: followed, knows: knows, left: left, now: now}
+	pipes, err := st.List(ctx, domain.Query{Kind: "pipeline", IncludeArchived: true})
+	if err != nil {
+		return nil, err
+	}
+	one := map[string]bool{}
+	for _, p := range pipes {
+		one[p.ID] = domain.ReadPipelineFields(p).Runs != domain.RunsAny
+	}
+	b := &runBook{one: one, byID: map[string]domain.Record{}, next: map[string]string{}, forEntry: map[string][]domain.Record{}, forQueue: map[string][]domain.Record{}, followed: followed, knows: knows, left: left, now: now}
 	slices.SortFunc(all, func(a, c domain.Record) int {
 		return cmp.Or(a.CreatedAt.Compare(c.CreatedAt), cmp.Compare(a.ID, c.ID))
 	})
+	newest := map[string]string{}
 	for _, r := range all {
-		b.byID[r.ID] = r
+		b.byID[r.ID], newest[r.StringProp("pipelineId")] = r, r.ID
 	}
 	for _, r := range all {
 		if from := r.StringProp("goesOnFrom"); from != "" {
@@ -41,6 +53,9 @@ func readRuns(ctx context.Context, st *store.Store, followed []string, knows boo
 			if _, there := b.byID[from]; there {
 				continue // counts as the one it goes on for
 			}
+		}
+		if newest[r.StringProp("pipelineId")] != r.ID && b.neverBegan(r) {
+			continue // a newer one took its place while it waited: as if it had not been started
 		}
 		values, _ := r.Props["values"].(map[string]any)
 		if id, _ := values["entryId"].(string); id != "" {
@@ -50,6 +65,37 @@ func readRuns(ctx context.Context, st *store.Store, followed []string, knows boo
 		}
 	}
 	return b, nil
+}
+
+// neverBegan is a run that was cancelled while it waited for its turn.
+func (b *runBook) neverBegan(r domain.Record) bool {
+	return b.one[r.StringProp("pipelineId")] && r.StringProp("status") == "cancelled" && r.StringProp("goesOnAs") == "" &&
+		!slices.ContainsFunc(pipeline.ParseStepLogs(r), func(s pipeline.StepResult) bool { return !s.StartedAt.IsZero() })
+}
+
+// hasNoTurn is true for a pipeline that runs one at a time while it is at work. Of the runs that
+// wait for their turn only the newest is kept, so a queue starts none that would have to wait
+// behind another one.
+func (b *runBook) hasNoTurn(pipelineID string, starting map[string]string) bool {
+	if !b.one[pipelineID] {
+		return false
+	}
+	for _, r := range b.byID {
+		if r.StringProp("pipelineId") == pipelineID && b.live(r) {
+			return true
+		}
+	}
+	return slices.Contains(slices.Collect(maps.Values(starting)), pipelineID)
+}
+
+// heldBy are the runs that a queue paused.
+func (b *runBook) heldBy(queueID string) (runs []domain.Record) {
+	for _, r := range b.byID {
+		if r.StringProp("heldByQueueId") == queueID {
+			runs = append(runs, r)
+		}
+	}
+	return runs
 }
 
 // latest is the run that goes on for this one now, or the run itself.

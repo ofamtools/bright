@@ -302,6 +302,7 @@ func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string,
 <ul><li><b>A newer commit.</b> When the branch has another commit than the one that is ready, the entry is not taken. It is made ready again and goes into the next run. Bright reads the branch when an entry has just been made ready, right before a queue starts, and in <code>queue.take</code>; never in between. After 3 times in a row it waits for the owner; handing in again counts anew.</li>
 <li><b>The same run takes twice.</b> It gets the same entries with the same commits, also when it goes on after a restart.</li>
 <li><b>A run that a restart cut off,</b> and that nothing goes on with: what it had is ready again, with a note, and goes along with the next start. What it was making ready is made ready again.</li>
+<li><b>A pipeline that runs one at a time.</b> Of its runs that wait for their turn only the newest is kept, so a queue starts none while one is at work. When a run by hand takes the place of one that waited, that one counts as not started: its entries stay as they were and get a new run. The pipeline that makes entries ready should have <code>runs: any</code>, or they are made ready one after the other.</li>
 <li><b>A run that fails.</b> What it had, and what was ready when it began, waits for the owner with the reason. <code>queue.start</code> tries again with it.</li>
 <li><b>When does it start next?</b> <code>domain.QueueStartsAt(queue, entries)</code> says it, for the page and for the keeper.</li></ul>
 <h3>F and G: the file with pipelines</h3>
