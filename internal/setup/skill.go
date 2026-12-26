@@ -84,14 +84,30 @@ bright page update --id arch-audit --body "# Updated Audit\n..."
 bright page list --json
 ` + "```" + `
 
-## Questions & Owner Q&A Logging (` + "`question`" + ` noun)
-` + "`[8] Questions`" + ` separates questions into two sections based on ` + "`questionKind`" + `:
-1. **Questions for Me (` + "`questionKind=\"for_me\"`" + `, ` + "`direction=\"from_agent\"`" + `):** Agent-to-owner questions awaiting a decision or input. These show in **Questions for Me** and increment the unread ` + "`? NQ`" + ` decision badge until answered.
-2. **My Questions (` + "`questionKind=\"my_question\"`" + `, ` + "`direction=\"from_user\"`" + `; legacy ` + "`\"qa\"`" + ` also recognized):** Informational questions the **owner** asks you (how something works, why a design exists, where a setting lives, status explanations).
+## Decisions and Questions (` + "`decision`" + ` and ` + "`question`" + ` nouns)
+There are two nouns, and each has its own page:
+1. **` + "`decision`" + `: you ask the owner.** It is on the **Decisions** page (key 8), and counts as waiting for the owner until it is answered. The answer is typed into your pane.
+2. **` + "`question`" + `: the owner asked you.** It is on the **My Questions** page (keys g Q) with your answer. It never counts as waiting (` + "`questionKind=\"my_question\"`" + `, ` + "`direction=\"from_user\"`" + `).
 
-**Always log owner-asked informational questions:** Whenever the owner asks you an informational question and you answer it, immediately log the Q&A pair under ` + "`questionKind=\"my_question\"`" + ` so the owner has a complete central log in **My Questions**. Logging ` + "`my_question`" + ` / ` + "`qa`" + ` records NEVER counts toward unread decision-nag badges.
+### Ask the Owner to Decide
+` + "```" + `bash
+bright decision ask \
+  --title "Which tax rate should the cart use?" \
+  --details "The cart still uses the 2025 rate. **2026** is right from January, but old orders would change." \
+  --choices "2026 for new orders only" --choices "2026 for all orders" \
+  --recommended "2026 for new orders only" \
+  --task-id "$BRIGHT_TASK_ID" \
+  --pane-id "$BRIGHT_PANE_ID"
+` + "```" + `
+- **Title:** the question itself, never a task or pane name.
+- **Details:** always. Say in a few plain sentences what you ask, in what context, and what each option means. Markdown is fine.
+- **Choices and recommended:** give the options, and the one you suggest word for word. Add ` + "`--several true`" + ` when more than one may be picked.
+- The owner can always add notes, or answer in their own words.
+- Several at once: ` + "`--questions`" + ` takes a JSON list of objects with title, details, choices, recommended and several. They are shown and answered as one group.
+- ` + "`bright question ask --question-kind for_me`" + ` still works and makes a decision too.
 
-### Log an Owner-Asked Q&A (` + "`my_question`" + `)
+### Log the Owner's Question
+Whenever the owner asks you an informational question and you answer it, log both. **The title is the owner's question in their exact words**, not a summary and not the task's name.
 ` + "```bash" + `
 # Preferred CLI via question.ask:
 bright question ask \
@@ -108,19 +124,6 @@ bright record create --kind question --title "<owner's question>" \
 
 # Equivalent via MCP:
 bright mcp call question.ask '{"title":"<owner question>","questionKind":"my_question","direction":"from_user","answer":"<concise structured Markdown answer>","taskId":"'"$BRIGHT_TASK_ID"'","paneId":"'"$BRIGHT_PANE_ID"'"}'
-` + "```" + `
-
-### Ask the Owner a Decision Question (` + "`for_me`" + `)
-` + "```bash" + `
-bright question ask \
-  --title "Should we ship option A or option B?" \
-  --question-kind for_me \
-  --direction from_agent \
-  --details "Brief tradeoff context" \
-  --choices "Option A,Option B" \
-  --recommended "Option A" \
-  --task-id "$BRIGHT_TASK_ID" \
-  --pane-id "$BRIGHT_PANE_ID"
 ` + "```" + `
 
 ## Git Repos & Worktrees (` + "`repo`" + ` ↔ ` + "`worktree`" + `)
@@ -185,7 +188,7 @@ Every catalog action works identically via ` + "`bright <noun> <verb> [--flag va
 - **Assign anything to task:** ` + "`bright task assign --kind <k> --id <id> --add <task>`" + `
 - **Tasks & subtasks:** ` + "`bright task create --title \"...\"`" + ` · ` + "`bright task add_subtask --id <task> --title \"...\"`" + ` · ` + "`bright task complete --id <task>`" + `
 - **Keep the owner's words:** when you create or rename a task with a shortened title, put the owner's exact original words in ` + "`body`" + ` (` + "`--body \"...\"`" + `)
-- **Questions for Me (owner decisions):** ` + "`bright question ask --title \"...\" --question-kind for_me --direction from_agent --details \"...\" --choices \"Option A,Option B\" --task-id \"$BRIGHT_TASK_ID\"`" + `
+- **Ask the owner to decide:** ` + "`bright decision ask --title \"...\" --details \"...\" --choices \"Option A\" --choices \"Option B\" --recommended \"Option A\" --task-id \"$BRIGHT_TASK_ID\"`" + `
 - **My Questions (log owner-asked Q&A):** ` + "`bright question ask --title \"<owner question>\" --question-kind my_question --direction from_user --answer \"<answer>\" --task-id \"$BRIGHT_TASK_ID\"`" + ` · ` + "`bright record create --kind question --title \"...\" --props '{\"questionKind\":\"my_question\",\"direction\":\"from_user\",\"status\":\"answered\",\"answer\":\"...\"}'`" + `
 - **Documents, links & snippets:** ` + "`bright record create --kind document --props '{\"title\":\"...\",\"body\":\"...\"}'`" + ` · ` + "`bright link attach_task --id <link> --task-id <task>`" + `
 - **Relations (graph):** ` + "`bright relation add --from-kind page --from-id <id> --edge attached_to --to-kind task --to-id \"$BRIGHT_TASK_ID\"`" + `
@@ -209,5 +212,5 @@ When ` + "`BRIGHT_PANE_ID`" + ` is set, run ` + "`bright prime`" + ` at session 
 When in a project (` + "`BRIGHT_PROJECT_ID`" + ` or shown by ` + "`bright prime`" + `), fetch it via ` + "`bright project context`" + ` (or MCP ` + "`project.context`" + `) for important saved project context.
 Run ` + "`bright skill`" + ` for the full bright playbook (projects, saved context, lanes & orchestrator/worker pane tracking, custom TUI pages via ` + "`bright page create`" + `, questions, tasks, panes, and MCP).
 When starting or orchestrating a lane, make sure you populate ` + "`lane.orchestratorPaneId`" + `, ` + "`lane.paneId`" + `, and ` + "`pane.laneId`" + ` (or pass ` + "`--lane-id`" + ` to ` + "`bright pane spawn`" + `) so root and child lanes maintain the many-to-many pane graph (non-blocking soft warnings remind you if omitted).
-Whenever the owner asks an informational question, log the Q&A pair to **My Questions** (` + "`questionKind=\"my_question\"`" + `, ` + "`direction=\"from_user\"`" + `) via ` + "`bright question ask`" + ` or ` + "`bright record create --kind question`" + ` (never nags unread decision badges).
+Whenever the owner asks an informational question, log it with their exact words as the title, and your answer, to **My Questions** (` + "`questionKind=\"my_question\"`" + `, ` + "`direction=\"from_user\"`" + `) via ` + "`bright question ask`" + ` or ` + "`bright record create --kind question`" + ` (it never counts as waiting). When you need the owner to decide, use ` + "`bright decision ask`" + ` with details, choices and the one you recommend.
 <!-- bright:end -->`

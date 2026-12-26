@@ -229,7 +229,9 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 			activePages++
 		}
 	}
-	questions, _ := s.store.List(ctx, domain.Query{Kind: "question", Limit: 500})
+	questions, _ := s.store.List(ctx, domain.Query{Kind: "decision", Limit: 500})
+	older, _ := s.store.List(ctx, domain.Query{Kind: "question", Limit: 500}) // saved without the noun decision
+	questions = append(questions, older...)
 	openQuestions, needsAnswer := 0, []string{}
 	for _, q := range questions {
 		if domain.NeedsAnswer(q) {

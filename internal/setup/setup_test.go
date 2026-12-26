@@ -168,16 +168,17 @@ func TestSkillAndPrimeInformAgentOfCurrentProjectAndContext(t *testing.T) {
 
 func TestSkillAndPrimeIncludeOwnerQALoggingGuidance(t *testing.T) {
 	for _, want := range []string{
-		"Questions for Me",
+		"bright decision ask",
+		"--recommended",
+		"exact words",
 		"My Questions",
 		"questionKind",
 		"my_question",
 		"for_me",
-		`"qa"`,
 		"bright question ask",
 		"bright record create --kind question",
 		"question.ask",
-		"NEVER counts toward unread",
+		"never counts as waiting",
 	} {
 		if !strings.Contains(SkillMarkdown, want) {
 			t.Errorf("SkillMarkdown missing %q", want)
@@ -199,7 +200,7 @@ func TestSkillAndPrimeIncludeOwnerQALoggingGuidance(t *testing.T) {
 
 	out := FormatPrime(ctx, st, "pane-qa", "")
 	for _, want := range []string{
-		"for_me",
+		"bright decision ask",
 		"my_question",
 		"My Questions",
 		"bright question ask",

@@ -181,7 +181,7 @@
     <button class="nav-btn" data-view="panes"><span>Live Panes</span><span class="count" id="c-panes">0</span></button>
     <button class="nav-btn" data-view="feed"><span>Feed</span><span class="count" id="c-feed">·</span></button>
     <button class="nav-btn" data-view="pages"><span>Custom Pages</span><span class="count" id="c-pages">0</span></button>
-    <button class="nav-btn" data-view="questions"><span>Questions</span><span class="count" id="c-questions">0</span></button>
+    <button class="nav-btn" data-view="questions"><span>Decisions</span><span class="count" id="c-questions">0</span></button>
     <button class="nav-btn" data-view="services"><span>Services</span><span class="count" id="c-services">0</span></button>
     <button class="nav-btn" data-view="data"><span>Data Browser</span><span class="count" id="c-data">·</span></button>
   </div>
@@ -298,7 +298,7 @@ function applyRouteFromLocation() {
 function updateNavChrome() {
   const activeNav = state.view === 'page' ? 'pages' : state.view;
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === activeNav));
-  const titles = {overview:'Overview', tasks:'Tasks', panes:'Live Panes', feed:'Feed', pages:'Custom Pages', page:'Page', questions:'Questions', services:'Running Services', data:'Data Browser'};
+  const titles = {overview:'Overview', tasks:'Tasks', panes:'Live Panes', feed:'Feed', pages:'Custom Pages', page:'Page', questions:'Decisions and My Questions', services:'Running Services', data:'Data Browser'};
   document.getElementById('viewTitle').textContent = titles[state.view] || state.view;
 }
 
@@ -494,15 +494,15 @@ async function renderOverview(put) {
   const [panes, pages, qs] = await Promise.all([
     api('/api/panes'),
     api('/api/records?kind=page&limit=8'),
-    api('/api/records?kind=question&limit=500'),
+    loadAsks(),
   ]);
-  const openQ = (qs.records || []).filter(q => (o.needsAnswer || []).includes(q.id)).slice(0, 8);
+  const openQ = qs.filter(q => (o.needsAnswer || []).includes(q.id)).slice(0, 8);
   put(`
     <div class="kpis">
       <div class="kpi" onclick="setView('panes')"><div class="kpi-val" style="color:var(--cyan)">${o.livePaneCount||0}</div><div class="kpi-lbl">Live Panes</div></div>
       <div class="kpi" onclick="setView('tasks')"><div class="kpi-val" style="color:var(--accent)">${o.openTaskCount||0}</div><div class="kpi-lbl">Open Tasks (${o.todayTaskCount||0} Today)</div></div>
       <div class="kpi" onclick="setView('pages')"><div class="kpi-val" style="color:var(--emerald)">${o.pageCount||0}</div><div class="kpi-lbl">Custom Pages</div></div>
-      <div class="kpi" onclick="setView('questions')"><div class="kpi-val" style="color:var(--amber)">${o.openQuestions||0}</div><div class="kpi-lbl">Open Questions</div></div>
+      <div class="kpi" onclick="setView('questions')"><div class="kpi-val" style="color:var(--amber)">${o.openQuestions||0}</div><div class="kpi-lbl">Open Decisions</div></div>
       <div class="kpi" onclick="setView('services')"><div class="kpi-val" style="color:var(--emerald)">${o.runningServices||0}</div><div class="kpi-lbl">Running Services</div></div>
     </div>
     <div class="split" style="height:auto">
@@ -517,7 +517,7 @@ async function renderOverview(put) {
         </div>
       </div>
       <div class="panel">
-        <div class="panel-head"><span>Custom Pages & Open Questions</span><button class="btn sm" onclick="setView('pages')">Pages</button></div>
+        <div class="panel-head"><span>Custom Pages & Open Decisions</span><button class="btn sm" onclick="setView('pages')">Pages</button></div>
         <div class="panel-body">
           ${(pages.records||[]).map(p => `
             <div class="row-item" onclick="openPage(${esc(JSON.stringify(p.id))})">
@@ -527,9 +527,9 @@ async function renderOverview(put) {
           ${openQ.map(q => `
             <div class="row-item" onclick="setView('questions')">
               <div class="row-main"><span style="color:var(--amber)">?</span><span class="row-title">${esc(titleOf(q))}</span></div>
-              <span class="badge amber">question</span>
+              <span class="badge amber">decision</span>
             </div>`).join('')}
-          ${(!(pages.records||[]).length && !openQ.length) ? '<div class="muted">No custom pages or open questions yet.</div>' : ''}
+          ${(!(pages.records||[]).length && !openQ.length) ? '<div class="muted">No custom pages or open decisions yet.</div>' : ''}
         </div>
       </div>
     </div>`);
@@ -1045,30 +1045,47 @@ async function renderPages(put) {
     </div>`);
 }
 
+// loadAsks reads what agents want decided and what you asked.
+async function loadAsks() {
+  const lists = await Promise.all(['decision', 'question'].map(k => api(`/api/records?kind=${k}&limit=500`)));
+  return lists.flatMap(l => l.records || []);
+}
+
+function answerDecision(ev, id) {
+  ev.preventDefault();
+  const form = ev.target;
+  const picked = [...form.querySelectorAll('input[name=pick]:checked')].map(el => el.value);
+  const notes = form.querySelector('input[name=notes]').value.trim();
+  if (picked.length || notes) runAction('question.answer', {id, picked, notes});
+}
+
 async function renderQuestions(put) {
-  const data = await api('/api/records?kind=question&limit=500');
-  // Decisions that wait for you first. Your own questions and text read off a screen never do.
+  const all = await loadAsks();
   const waits = new Set((state.overview || {}).needsAnswer || []);
-  const qs = [...(data.records || [])].sort((a, b) => waits.has(b.id) - waits.has(a.id));
-  put(qs.map(q => {
-    const st = prop(q,'status','open');
+  const isDecision = q => q.kind === 'decision' || waits.has(q.id);
+  const answered = q => {
+    const notes = prop(q,'notes');
+    return `<div class="callout success"><div style="font-weight:600;margin-bottom:6px">Answer</div>${renderMarkdownHTML(prop(q,'answer'))}${notes ? renderMarkdownHTML(notes) : ''}</div>`;
+  };
+  const form = q => {
     const choices = Array.isArray(prop(q,'choices')) ? prop(q,'choices') : [];
-    const ans = prop(q,'answer');
-    return `<div class="card">
+    const type = prop(q,'several') ? 'checkbox' : 'radio';
+    return `<form style="margin-top:8px" onsubmit="answerDecision(event, ${esc(JSON.stringify(q.id))})">
+      ${choices.map(c => `<label style="display:block;margin:4px 0"><input type="${type}" name="pick" value="${esc(c)}"> ${esc(c)}${c === prop(q,'recommended') ? ' <span class="badge emerald">suggested</span>' : ''}</label>`).join('')}
+      <div style="display:flex;gap:8px;margin-top:8px"><input type="text" name="notes" data-keep="answer-${esc(q.id)}" placeholder="${choices.length ? 'Your notes, or your own answer' : 'Your answer'}" style="flex:1"><button class="btn sm primary" type="submit">Send</button></div>
+    </form>`;
+  };
+  const card = q => `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <h3>${esc(titleOf(q))}</h3>
-        <span class="badge ${esc(st)}">${esc(st)}</span>
+        <span class="badge ${esc(prop(q,'status','open'))}">${esc(prop(q,'status','open'))}</span>
       </div>
       ${prop(q,'details') ? `<div class="dim" style="margin:6px 0">${renderMarkdownHTML(prop(q,'details'))}</div>` : ''}
-      ${ans ? `<div class="callout success"><div style="font-weight:600;margin-bottom:6px">Answer</div>${renderMarkdownHTML(ans)}</div>` : `
-        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
-          ${choices.map(c => `<button class="btn sm emerald" onclick="runAction('question.answer',{id:'${esc(q.id)}',answer:${JSON.stringify(String(c))}})">${esc(c)}</button>`).join('')}
-        </div>
-        <form style="display:flex;gap:8px;margin-top:8px" onsubmit="event.preventDefault();const v=this.querySelector('input').value.trim();if(v)runAction('question.answer',{id:'${esc(q.id)}',answer:v});">
-          <input type="text" data-keep="answer-${esc(q.id)}" placeholder="Custom answer…" style="flex:1"><button class="btn sm primary" type="submit">Answer</button>
-        </form>`}
+      ${prop(q,'answer') ? answered(q) : waits.has(q.id) ? form(q) : ''}
     </div>`;
-  }).join('') || '<div class="muted">No questions.</div>');
+  const section = (title, list, none) => `<h2 style="margin:12px 0 8px">${title} (${list.length})</h2>` + (list.map(card).join('') || `<div class="muted">${none}</div>`);
+  const decisions = all.filter(isDecision).sort((a, b) => waits.has(b.id) - waits.has(a.id));
+  put(section('Decisions', decisions, 'Nothing waits for you.') + section('My Questions', all.filter(q => !isDecision(q)), 'No questions.'));
 }
 
 async function renderServices(put) {
