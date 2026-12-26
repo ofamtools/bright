@@ -69,6 +69,9 @@ func BuiltinHarness(id string) HarnessSpec {
 // HarnessFromRecord builds a HarnessSpec from a store `harness` record.
 func HarnessFromRecord(rec domain.Record) HarnessSpec {
 	base := BuiltinHarness(rec.ID)
+	if binary := rec.StringProp("binary"); base.ID == "shell" && rec.ID != base.ID && binary != "" && !onlyShell(binary) {
+		base = HarnessSpec{ID: rec.ID, Title: rec.ID, Model: "default"} // a program that Bright does not know
+	}
 	if v := rec.StringProp("title"); v != "" {
 		base.Title = v
 	}
