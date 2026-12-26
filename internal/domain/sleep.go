@@ -19,9 +19,10 @@ func SleepsOf(rec Record) (out Sleeps) {
 
 // Awake is how long the computer was awake between two times.
 func (s Sleeps) Awake(from, to time.Time) time.Duration {
+	from, to = from.Round(0), to.Round(0)
 	long := to.Sub(from)
 	for _, one := range s {
-		begin, end := one.From, one.To
+		begin, end := one.From.Round(0), one.To.Round(0)
 		if begin.Before(from) {
 			begin = from
 		}
@@ -35,14 +36,15 @@ func (s Sleeps) Awake(from, to time.Time) time.Duration {
 
 // After is when the computer has been awake for this long since from.
 func (s Sleeps) After(from time.Time, long time.Duration) time.Time {
+	from = from.Round(0)
 	at := from.Add(long)
 	for _, one := range s {
-		if one.From.Before(at) && one.To.After(from) {
-			begin := one.From
+		begin, end := one.From.Round(0), one.To.Round(0)
+		if begin.Before(at) && end.After(from) {
 			if begin.Before(from) {
 				begin = from
 			}
-			at = at.Add(one.To.Sub(begin))
+			at = at.Add(end.Sub(begin))
 		}
 	}
 	return at

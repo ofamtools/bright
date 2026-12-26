@@ -122,12 +122,17 @@ func (k *checkInKeeper) look(ctx context.Context, plan, waits domain.Record, now
 		return
 	}
 	step := pipeline.StepNow(ctx, k.store, run, plan.StringProp("stepId"))
-	started, since, rest := domain.CheckInTime(plan, "startedAt"), domain.CheckInTime(plan, "since"), domain.CheckInTime(plan, "restUntil")
+	started, since := domain.CheckInTime(plan, "startedAt"), domain.CheckInTime(plan, "since")
+	restFrom, rest := domain.CheckInTime(plan, "restFrom"), domain.CheckInTime(plan, "restUntil")
 	slept, fresh := domain.SleepsOf(plan), k.newSleeps(plan)
 	for _, one := range fresh {
 		slept = append(slept, one)
-		if one.From.Before(rest) { // the rest that the owner gave the agent stood still as well
-			rest = rest.Add(one.To.Sub(one.From))
+		if one.From.Before(rest) && one.To.After(restFrom) { // the rest that the owner gave the agent stood still as well
+			begin := one.From
+			if begin.Before(restFrom) {
+				begin = restFrom
+			}
+			rest = rest.Add(one.To.Sub(begin))
 		}
 	}
 	next := pipeline.NextCheckIn(step, started, since, rest, slept)
@@ -188,7 +193,8 @@ func (k *checkInKeeper) look(ctx context.Context, plan, waits domain.Record, now
 func (k *checkInKeeper) ask(ctx context.Context, plan domain.Record, step pipeline.StepSpec, question domain.CheckInQuestion, now time.Time) {
 	if _, err := pipeline.PlanCheckIn(ctx, k.store, step, pipeline.CheckInPlan{
 		RunID: plan.StringProp("runId"), TaskID: plan.StringProp("taskId"), PaneID: plan.StringProp("paneId"), Token: plan.StringProp("token"),
-		Number: plan.IntProp("number") + 1, Started: domain.CheckInTime(plan, "startedAt"), Since: now, RestUntil: domain.CheckInTime(plan, "restUntil"),
+		Number: plan.IntProp("number") + 1, Started: domain.CheckInTime(plan, "startedAt"), Since: now,
+		RestFrom: domain.CheckInTime(plan, "restFrom"), RestUntil: domain.CheckInTime(plan, "restUntil"),
 		Slept: domain.SleepsOf(plan),
 	}); err != nil {
 		return

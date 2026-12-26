@@ -203,7 +203,11 @@ func (d *Dispatcher) letStepGoOn(ctx context.Context, runID, stepID string) (Res
 		return Result{}, err
 	}
 	rest := pipeline.StepNow(ctx, d.store, run, stepID).Rest()
-	plan, err = d.store.Patch(store.Automatic(ctx), plan.Ref(), map[string]any{"restUntil": time.Now().Add(rest).UTC().Format(time.RFC3339)})
+	from := time.Now().UTC().Truncate(time.Second)
+	plan, err = d.store.Patch(store.Automatic(ctx), plan.Ref(), map[string]any{
+		"restFrom":  from.Format(time.RFC3339),
+		"restUntil": from.Add(rest).Format(time.RFC3339),
+	})
 	if err != nil {
 		return Result{}, err
 	}

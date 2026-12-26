@@ -33,7 +33,7 @@ type CheckInPlan struct {
 	RunID, TaskID, PaneID, Token string
 	Number                       int
 	Started, Since               time.Time
-	RestUntil                    time.Time // the owner let the agent go on until then
+	RestFrom, RestUntil          time.Time // the owner let the agent go on from then until then
 	Slept                        domain.Sleeps
 }
 
@@ -47,6 +47,9 @@ func PlanCheckIn(ctx context.Context, st *store.Store, step StepSpec, p CheckInP
 		"title": fmt.Sprintf("%s: check-in %d", step.Name, p.Number), "state": domain.CheckInPlanned, "number": p.Number,
 		"runId": p.RunID, "stepId": step.ID, "paneId": p.PaneID, "taskId": p.TaskID, "token": p.Token,
 		"startedAt": stamp(p.Started),
+	}
+	if !p.RestFrom.IsZero() {
+		props["restFrom"] = stamp(p.RestFrom)
 	}
 	if !p.RestUntil.IsZero() {
 		props["restUntil"] = stamp(p.RestUntil)
