@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your own order of the pages</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:500}td:first-child{font-weight:600}
+.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;margin-bottom:.3rem}
+.g{color:var(--green)}.o{color:var(--orange)}.d{color:var(--dim)}
+img{width:100%;border-radius:8px;border:1px solid var(--line);margin:.6rem 0}
+@media(max-width:720px){.v{grid-template-columns:1fr}}
+</style></head><body>
+<h1>Your own order of the pages</h1>
+<p class="lead">Every page can stand where you want it: move it, hide it, put it in a group with a name. Until you move something, the list is exactly today's.</p>
+<div class="v">
+<div><b>Move</b><kbd>g \</kbd> into the list, then <kbd>J</kbd> down and <kbd>K</kbd> up. You see it at once. <kbd>u</kbd> takes it back.</div>
+<div><b>Hide</b><kbd>-</kbd> hides, <kbd>+</kbd> shows what is hidden. The keys of a hidden page still open it.</div>
+<div><b>Numbers</b>I recommend that Tasks stays <kbd>g 4</kbd> wherever it stands. You decide.</div>
+</div>
+<nav><a href="#decide">You decide</a><a href="#move">Moving</a><a href="#groups">Groups</a><a href="#hide">Hiding</a><a href="#numbers">Numbers</a><a href="#new">New pages</a><a href="#data">The data</a><a href="#agents">Agents</a><a href="#keys">Free keys</a><a href="#settings">Settings</a><a href="#steps">Steps</a></nav>
+
+<h2 id="decide">You decide</h2>
+<div class="scroll"><table>
+<tr><th>Question</th><th>I recommend</th><th>The other way</th></tr>
+<tr><td>1. Numbers</td><td>The number belongs to the page. <kbd>g 4</kbd> stays Tasks. No key changes.</td><td>The number belongs to the place. <kbd>g 1</kbd> is always the top row. The keys <kbd>g 1</kbd> to <kbd>g 9</kbd> and <kbd>alt+1</kbd> to <kbd>alt+9</kbd> change with each move.</td></tr>
+<tr><td>2. Side and top</td><td>One order for both. After your first change, Today and Work also stand in the top line.</td><td>Two orders, one for each place. Each move then has to be made twice.</td></tr>
+<tr><td>3. <kbd>u</kbd> in the list</td><td>Takes back your last change of the list first, even if an agent saved something after it.</td><td>As today: takes back the last change of anything, which can be one of an agent.</td></tr>
+<tr><td>4. The heads of groups</td><td><kbd>j</kbd> and <kbd>k</kbd> stop on every head, so that a group can be moved and named. This is the only thing that changes before you move anything.</td><td>As today: they stop only on the head of a closed group. To move a group you close it first.</td></tr>
+</table></div>
+<p>The building can start without the answers. Everything is made the recommended way, and that changes no key.</p>
+
+<h2 id="move">Moving a page</h2>
+<img src="../../../handoff/designs/page-order-pictures/1-moving.png" alt="The list has the keys. Work was moved from the end of the list to the row under Feed.">
+<ul>
+<li>Each <kbd>J</kbd> or <kbd>K</kbd> moves the row by one line on the screen. <kbd>3J</kbd> moves it by three.</li>
+<li>The cursor stays on the row. The page beside the list does not change.</li>
+<li>Past the head of a group, the row is in that group. A closed group is passed in one step.</li>
+<li>On the head of a group, the whole group moves past the next one.</li>
+<li>Agents takes its tasks along. A task alone cannot be moved: tasks are sorted by what they do.</li>
+<li>At the end of the list nothing happens, and the bottom line says so.</li>
+<li>All presses in a row are one change. It is saved after 0.6 seconds without a press, or when you leave the list. One <kbd>u</kbd> takes back all of it.</li>
+</ul>
+<h3>With the tabs at the top</h3>
+<ul>
+<li><kbd>g \</kbd> puts the keys into the top line. Today it only says there that the tabs are at the top.</li>
+<li><kbd>h</kbd> <kbd>l</kbd> go left and right, <kbd>H</kbd> <kbd>L</kbd> move the page left and right.</li>
+<li>The other keys are the same. When a tab does not fit, the line scrolls to it while it has the keys.</li>
+</ul>
+<h3>With the mouse</h3>
+<ul>
+<li>Drag a row. A line shows where it will land; it moves when you let go. <kbd>esc</kbd> stops the drag.</li>
+<li>Today the terminal tells Bright only when the button goes down and up. Bright asks for the way between (mode 1002) while the button is down in the list, and stops after it. The rest of the app sees no change.</li>
+<li>So that a drag does not open the page, a click in the list opens it when you let go, not when you press.</li>
+</ul>
+
+<h2 id="groups">Groups</h2>
+<img src="../../../handoff/designs/page-order-pictures/2-groups.png" alt="The list with groups named Daily, Code and Reading, a line, and the same order in the top line.">
+<ul>
+<li><kbd>N</kbd> starts a group above the row of the cursor and asks for a name. The rows below, up to the next head, are in it.</li>
+<li>Without a name it is a line. So a line and a group are one thing.</li>
+<li><kbd>e</kbd> on a head changes its name. <kbd>-</kbd> on a head takes the head away; the pages stay.</li>
+<li><kbd>space</kbd> closes and opens a group, as today. New: Bright remembers it for the next window.</li>
+<li>A closed group still counts what waits in it.</li>
+<li>"New from agents" and "Pinned" are groups too. They move, close and get another name like yours. Taking away their head hides the group, and <kbd>+</kbd> brings it back.</li>
+<li>Rows above the first group stay in sight while the rest scrolls. That is today's rule for the main pages.</li>
+<li>No group inside a group.</li>
+</ul>
+
+<h2 id="hide">Hiding and bringing back</h2>
+<div class="scroll"><table>
+<tr><th>You</th><th>What happens</th></tr>
+<tr><td><kbd>-</kbd> on a main page</td><td>It leaves the list. Its place is remembered.</td></tr>
+<tr><td><kbd>-</kbd> on a pinned page</td><td>The pin goes off, as <kbd>p</kbd> does.</td></tr>
+<tr><td><kbd>-</kbd> on a new page of an agent</td><td>The tab closes, as <kbd>x</kbd> does.</td></tr>
+<tr><td><kbd>+</kbd></td><td>Opens the list of what is not in sight: hidden pages, pages without a pin, hidden groups. <kbd>enter</kbd> brings one back to its old place, or to the cursor if it had none.</td></tr>
+<tr><td>The last row</td><td>Says "2 hidden" when you have hidden something, in amber with a count when something waits there. A click opens the same list.</td></tr>
+</table></div>
+<ul>
+<li>Hidden pages still open by <kbd>g 4</kbd>, by their own key, by search (<kbd>g j</kbd>) and by a link. The name then stands in the top row, as for every page without a tab today.</li>
+<li><kbd>[</kbd> and <kbd>]</kbd> go through the pages in your order, without the hidden ones.</li>
+<li>The last row of the <kbd>+</kbd> list is "Back to Bright's own order". It names what will change, and <kbd>u</kbd> takes it back. Pins stay.</li>
+<li>All pages can be hidden. The row "hidden" and <kbd>+</kbd> are always there.</li>
+</ul>
+
+<h2 id="numbers">The numbers</h2>
+<img src="../../../handoff/designs/page-order-pictures/3-numbers.png" alt="The same rearranged list twice: numbers that belong to the page, and numbers that belong to the place.">
+<p><b class="g">I recommend A: the number belongs to the page.</b></p>
+<ul>
+<li>You press <kbd>g 4</kbd> without looking. That only works when it never changes.</li>
+<li>An agent may move a page for you. In B that changes your keys while you type.</li>
+<li>In your data 26 texts about releases name a key such as <kbd>g 4</kbd>. Help and status texts do too. In A they stay true.</li>
+<li>Agents press keys with <code>app send</code>. In B, <kbd>g 4</kbd> takes them to another page.</li>
+</ul>
+<p><b class="o">What A costs:</b> the numbers in the list are not in a row, and Work has no number.</p>
+<ul>
+<li>For that, the nine keys are already records that you can change: <code>bind.page.g9</code> can open Work. The list then shows 9 beside Work. Today the shown number is fixed in the code; step 2 reads it from the key.</li>
+<li>B is a value of a setting, so you can try it with your own fingers: <code>ui.page_numbers = place</code>. Tasks, heads and hidden pages do not count. Texts that Bright writes itself then name the right number; old release texts cannot.</li>
+</ul>
+
+<h2 id="new">Pages that come later</h2>
+<div class="scroll"><table>
+<tr><th>Page</th><th>Where it goes</th></tr>
+<tr><td>From a release</td><td>Below the page that stands before it in Bright's own order. If that one is hidden or in a group you made, it goes to the end of the rows above the first group. It has the gold sign ● until you open it.</td></tr>
+<tr><td>From an agent</td><td>Into "New from agents", wherever you put that group.</td></tr>
+<tr><td>You pin a page</td><td>Into "Pinned", wherever that is, or back to a place it had.</td></tr>
+<tr><td>You move a new or pinned page out of its group</td><td>It keeps that place, and a new one is pinned with it.</td></tr>
+<tr><td>Switched off by a setting</td><td>Not shown. It keeps its place for when it is on again.</td></tr>
+<tr><td>Deleted</td><td>Its line is skipped. If you undo the deletion, it is back in its place.</td></tr>
+</table></div>
+<p>A new page never changes the stored order. Its place is worked out when the list is drawn, and is stored with your next move.</p>
+
+<h2 id="data">The data</h2>
+<p>One setting, <code>ui.page_order</code>, one line for each row. Empty means Bright's own order. You can change it as text on Config.</p>
+<pre>feed
+coordination
+questions
+= Daily
+tasks
+today
+page:roadmap
+= Code
+agents
+prs
+noise
+pipelines
+= new              <span class="d">the group of Bright, "= new Inbox" gives it a name</span>
+=                  <span class="d">without a name: a line</span>
+data
+config
+= pinned
+- focus            <span class="d">hidden, with its place</span>
+- prototypes</pre>
+<ul>
+<li>One function in <code>internal/domain</code> puts the rows in this order. The side list, the top line, <kbd>[</kbd> <kbd>]</kbd> and <code>page.tabs</code> all use it.</li>
+<li>A change is an operation ("Work after Feed") on the newest text, not a copy of the whole list. So you and an agent can both move something and nothing is lost.</li>
+<li>It is saved as a normal change: in the history, with undo.</li>
+<li>A line that Bright does not know stays in the text and is not shown. The setting says which one it is.</li>
+<li><code>ui.pinned_pages</code> stays as it is and still says what is pinned.</li>
+</ul>
+<h3>Exactly as today until you move something</h3>
+<p>Today the side and the top differ: the top line sorts pins as you pinned them and has no Today and Work. With an empty order each stays so, and <kbd>[</kbd> <kbd>]</kbd> too. The first change starts from the list in which you make it.</p>
+
+<h2 id="agents">Agents and the command line</h2>
+<p>"Put Work under Feed" is one call:</p>
+<pre>bright page move Work --after Feed</pre>
+<div class="scroll"><table>
+<tr><th>Action</th><th>Takes</th></tr>
+<tr><td><code>page.move</code></td><td>a page or group, and one of <code>after</code>, <code>before</code>, <code>group</code>, <code>top</code>, <code>bottom</code></td></tr>
+<tr><td><code>page.hide</code>, <code>page.unhide</code></td><td>a page or group</td></tr>
+<tr><td><code>page.group</code></td><td>a name and the pages in it; without a name a line. <code>rename</code> gives a group another name</td></tr>
+<tr><td><code>page.ungroup</code></td><td>a group; its pages stay</td></tr>
+<tr><td><code>page.order</code></td><td>nothing: gives the text. <code>set</code> writes all of it, <code>reset</code> goes back to Bright's own order</td></tr>
+<tr><td><code>page.tabs</code></td><td>as today, and new: the place, the group and the hidden pages</td></tr>
+</table></div>
+<ul>
+<li>A page can be named by its title or its ID. If two have the same title, the answer lists both and changes nothing.</li>
+<li>Same actions as the keys use, so nothing works for only one of the two.</li>
+<li>When an agent moves something, the bottom line says it: "claude put Work under Feed". It is on Activity too.</li>
+<li>While you move a row, a change of an agent waits until you are done.</li>
+<li>The help for agents says: change the order only when the owner asks.</li>
+</ul>
+
+<h2 id="keys">The keys are free</h2>
+<p>Checked in three ways on v0.3.114: all bindings and actions in the code; all 318 bindings in the live data, read only; and a trial copy of Bright, pressing each new key in the list: over the pages 1 to 9, and on the rows of Bright's pages, of a pinned page and of a new page.</p>
+<div class="scroll"><table>
+<tr><th>Key in the list</th><th>Will do</th><th>Today</th></tr>
+<tr><td><kbd>J</kbd></td><td>move down</td><td>"does nothing on this row"</td></tr>
+<tr><td><kbd>K</kbd></td><td>move up</td><td>"does nothing on this row", also over Feed, where it picks a task when the page has the keys</td></tr>
+<tr><td><kbd>N</kbd></td><td>new group</td><td>"does nothing on this row"</td></tr>
+<tr><td><kbd>-</kbd></td><td>hide</td><td>"does nothing on this row"</td></tr>
+<tr><td><kbd>+</kbd></td><td>show what is hidden</td><td>"does nothing on this row"</td></tr>
+<tr><td><kbd>e</kbd> on a head</td><td>change the name</td><td>nothing: a head has no record. On the row of an agent's page <kbd>e</kbd> still edits the page</td></tr>
+<tr><td><kbd>h</kbd> <kbd>l</kbd> <kbd>H</kbd> <kbd>L</kbd> in the top line</td><td>go and move</td><td>the top line cannot have the keys today</td></tr>
+</table></div>
+<ul>
+<li>Pages such as Pipelines and Agents use <kbd>J</kbd> <kbd>K</kbd> themselves. They keep them: the new keys work only while the list has the keys.</li>
+<li><kbd>p</kbd>, <kbd>x</kbd>, <kbd>space</kbd>, <kbd>enter</kbd> and all <kbd>g</kbd> keys stay as they are.</li>
+<li><kbd>R</kbd> is not used for "rename": on a task it moves things to today.</li>
+<li>The hints below the list get two more rows. In a low window only the first two rows are shown.</li>
+</ul>
+
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table>
+<tr><th>Setting</th><th>At first</th><th>What it does</th></tr>
+<tr><td><code>ui.page_order</code></td><td>empty</td><td>The order. Empty is Bright's own.</td></tr>
+<tr><td><code>ui.page_numbers</code></td><td><code>page</code></td><td><code>place</code>: the number is that of the row.</td></tr>
+<tr><td><code>ui.page_groups_closed</code></td><td>empty</td><td>Which groups are closed. Not in the history, so <kbd>u</kbd> does not open groups.</td></tr>
+</table></div>
+<p>The mouse follows <code>ui.mouse</code>, as today.</p>
+
+<h2 id="steps">Steps to build it</h2>
+<p>After <code>feat/prs-page</code> and <code>feat/changed-files</code> are in main. Both change the same functions. The commit walker can come before or after: a page is one line in the list of built-in pages.</p>
+<div class="scroll"><table>
+<tr><th>Step</th><th>What</th><th>Where</th></tr>
+<tr><td>1. The order</td><td>Read and write the text, put rows in order, place new pages, the operations. The rule that names Today, Work, Pull requests and うるさい one by one becomes a field of the page.</td><td>new <code>internal/domain/page_order.go</code>, <code>page_list.go</code></td></tr>
+<tr><td>2. Both places draw it</td><td>Side list, top line, <kbd>[</kbd> <kbd>]</kbd>. The top line no longer counts on the first nine being the main pages. The number comes from the key.</td><td><code>side_tabs*.go</code>, <code>page_pins.go</code>, <code>top_bar.go</code></td></tr>
+<tr><td>3. Actions</td><td>The actions for agents and the command line, <code>page.tabs</code>, the settings, the help texts.</td><td><code>catalog/side_tab_actions.go</code>, <code>dispatch/page_tabs.go</code></td></tr>
+<tr><td>4. Keys</td><td><kbd>J</kbd> <kbd>K</kbd> <kbd>N</kbd> <kbd>-</kbd> <kbd>+</kbd> <kbd>e</kbd>, one change for presses in a row, <kbd>u</kbd>, hints, the list of hidden pages (the picker of <kbd>g e</kbd>, used again).</td><td><code>app/side_tabs.go</code>, <code>page_pins.go</code></td></tr>
+<tr><td>5. The top line</td><td>Keys in it.</td><td><code>app/top_bar.go</code></td></tr>
+<tr><td>6. The mouse</td><td>Drag, and open on letting go.</td><td><code>app/mouse.go</code></td></tr>
+<tr><td>7. Numbers of the place</td><td>Only the setting. Can be left out if you choose A for good.</td><td><code>app/app_dispatch.go</code></td></tr>
+</table></div>
+<p>Steps 1 to 4 are useful alone. Each step can be released.</p>
+<h3>Few tests, for what must not break</h3>
+<ul>
+<li>With an empty order, the rows of the side list and of the top line are the same as before.</li>
+<li>Every page is always in the list or in the list of hidden pages, for any text in the setting.</li>
+<li>A new built-in page changes no other row.</li>
+<li>Five <kbd>J</kbd> and one <kbd>u</kbd> give the list from before, also when an agent saved something between.</li>
+<li>A row with a wide title such as うるさい moves without breaking the edge.</li>
+</ul>
+</body></html>
