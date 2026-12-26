@@ -4,7 +4,7 @@ package catalog
 func entryParams() []ParamSpec {
 	return []ParamSpec{
 		{Name: "id", Type: "ref", TargetKind: "queue_entry"},
-		{Name: "branches", Type: "json", Description: "Instead of id: a list of branches that the run took. An empty list does nothing"},
+		{Name: "branches", Type: "json", Description: "Instead of id: a list of branches, or of their commits, that the run took. An empty list does nothing"},
 		{Name: "runId", Type: "ref", TargetKind: "run", Description: "The run that took them. Default: $BRIGHT_RUN_ID"},
 	}
 }

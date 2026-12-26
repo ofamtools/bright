@@ -3,6 +3,7 @@ package dispatch
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -59,7 +60,7 @@ func (d *Dispatcher) queueLeave(ctx context.Context, actionID string, args map[s
 	if err != nil {
 		return Result{}, err
 	}
-	ids, branches, runID := []string{strArg(args, "id")}, parseStringListArg(args["branches"]), runArg(args)
+	ids, branches, runID := []string{strArg(args, "id")}, branchNames(args["branches"]), runArg(args)
 	if ids[0] == "" {
 		if _, given := args["branches"]; !given && runID == "" {
 			return Result{}, errors.New("say which entry with id, or which branches of a run with branches and runId")
@@ -89,6 +90,32 @@ func (d *Dispatcher) queueLeave(ctx context.Context, actionID string, args map[s
 		word = "Nothing named, so nothing changed"
 	}
 	return Result{ActionID: actionID, Message: word, Data: map[string]any{"entryIds": append([]string{}, ids...)}}, nil
+}
+
+// branchNames reads a list of branches: of names or of things with a branch, as Go values, as
+// JSON text, or as names with commas or on lines of their own.
+func branchNames(raw any) []string {
+	text, isText := raw.(string)
+	if !isText {
+		b, _ := json.Marshal(raw)
+		text = string(b)
+	}
+	var names []string
+	var list []any
+	if json.Unmarshal([]byte(text), &list) != nil {
+		names = strings.FieldsFunc(text, func(r rune) bool { return r == ',' || r == '\n' })
+	}
+	for _, item := range list {
+		if m, ok := item.(map[string]any); ok {
+			item = m["branch"]
+		}
+		names = append(names, domain.FormatValue(item))
+	}
+	for i := range names {
+		names[i] = strings.TrimSpace(names[i])
+	}
+	slices.Sort(names)
+	return slices.DeleteFunc(slices.Compact(names), func(s string) bool { return s == "" })
 }
 
 func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[string]any) (Result, error) {

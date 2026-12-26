@@ -138,8 +138,8 @@ func listed(entries []domain.Record) Taken {
 	return t
 }
 
-// OfRun are the entries with these branches that a run took. A branch that it did not take is
-// refused, so that a mistake in a step is seen.
+// OfRun are the entries with these branches, or commits, that a run took. One that it did not
+// take is refused, so that a mistake in a step is seen.
 func OfRun(ctx context.Context, st *store.Store, runID string, branches []string) ([]string, error) {
 	all, err := st.List(ctx, domain.Query{Kind: kind, Filters: map[string]string{"runId": runID}})
 	if err != nil {
@@ -147,9 +147,9 @@ func OfRun(ctx context.Context, st *store.Store, runID string, branches []string
 	}
 	var ids []string
 	for _, b := range branches {
-		i := slices.IndexFunc(all, func(e domain.Record) bool { return e.StringProp("branch") == b })
+		i := slices.IndexFunc(all, func(e domain.Record) bool { return e.StringProp("branch") == b || e.StringProp("readyCommit") == b })
 		if i < 0 {
-			return nil, fmt.Errorf("the run %s has taken no entry with the branch %q", runID, b)
+			return nil, fmt.Errorf("the run %s has taken no entry with the branch or commit %q", runID, b)
 		}
 		ids = append(ids, all[i].ID)
 	}
