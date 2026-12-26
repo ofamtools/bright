@@ -90,6 +90,9 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 	if ev.State != "" {
 		patch["status"] = domain.TurnStatus(target.StringProp("status"), ev.State, 0)
 	}
+	if ev.step != "" {
+		patch[domain.StoppedAtProp] = e.now().UTC().Format(time.RFC3339Nano)
+	}
 	switch ev.step {
 	case stepAnswer, stepFailure:
 		before, last := "", true
@@ -97,7 +100,7 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 			before = strings.TrimSpace(target.StringProp("response"))
 		}
 		if ev.step == stepAnswer && ev.Response == "" {
-			ev.Response, last = e.answerInFile(ctx, target, *ev, patch)
+			ev.Response, last = e.answerInFile(ctx, turns, target, *ev, patch)
 			defer func() { e.settle(ctx, pane.ID, &ending{open: ev.background, final: ev.final}) }()
 		}
 		ev.Response = clipHookText(ev.Response)
@@ -130,13 +133,12 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 				patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByNext
 			}
 			open := tr.StringProp(domain.TextStateProp) == domain.TextOpen
-			switch id := tr.StringProp("promptId"); {
+			switch {
 			case hasOwnAnswer(tr):
 				if open && len(patch) > 0 {
 					e.markWhole(patch)
 				}
-			case id != "" && id == target.StringProp("promptId") && tr.StringProp("sessionId") == target.StringProp("sessionId") &&
-				tr.StringProp(domain.AnsweredWithProp) == "" && ev.Response != "":
+			case sameRun(tr, target) && tr.StringProp(domain.AnsweredWithProp) == "" && ev.Response != "":
 				answeredWith(patch, target.ID)
 				patch[domain.OverByProp] = domain.OverByNext
 				e.markWhole(patch)
@@ -164,7 +166,7 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 	turns := e.paneTurns(ctx, pane.ID)
 	current, hasCurrent := latestHookTurn(turns)
 	resume := func() (string, bool) {
-		_, _ = e.patchTurn(ctx, current, map[string]any{"status": "working", domain.HookOpenProp: true, domain.OverByProp: "", "hookEvent": ev.Event, domain.TextStateProp: domain.TextOpen})
+		_, _ = e.patchTurn(ctx, current, map[string]any{"status": "working", domain.HookOpenProp: true, domain.OverByProp: "", domain.StoppedAtProp: "", "hookEvent": ev.Event, domain.TextStateProp: domain.TextOpen})
 		return current.ID, true
 	}
 	if text == "" {
@@ -216,10 +218,13 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 	if ev.TranscriptPath != "" {
 		props["transcriptPath"] = ev.TranscriptPath
 	}
+	if hasCurrent && !otherSession && !(found && domain.TurnIsWhole(typed)) { // else it goes on with that one
+		e.runBegan(ctx, current, *ev)
+	}
 	if found {
 		// What the screen showed until now belongs to the turn before.
 		props["response"] = ""
-		for _, key := range []string{domain.AnsweredWithProp, domain.OverByProp} {
+		for _, key := range []string{domain.AnsweredWithProp, domain.OverByProp, domain.StoppedAtProp} {
 			if typed.StringProp(key) != "" {
 				props[key] = ""
 			}

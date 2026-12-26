@@ -140,8 +140,7 @@ func (t *turnSummarizer) job(ctx context.Context, turn domain.Record, now time.T
 	if j.nothingNew() {
 		return j, store.SummarySame, nil
 	}
-	call := j.call("", 0, "")
-	if asked, err := t.store.AnswerWasAsked(ctx, turn.ID, call.Session, call.Answer); err != nil || asked {
+	if has, err := t.store.AnswerHasSummary(ctx, turn, answerMark(whole)); err != nil || has {
 		return j, store.SummarySame, err
 	}
 	return j, "", nil

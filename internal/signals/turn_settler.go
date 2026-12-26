@@ -13,6 +13,8 @@ const (
 	settleEvery = 5 * time.Second
 	// runningEvery is how often the turn of a running pane is looked at.
 	runningEvery = 3 * time.Second
+	// waitingEvery is how often the turns that wait for helpers of their agent are looked at.
+	waitingEvery = time.Minute
 )
 
 // paneSight is when the turn of a pane was last looked at, and how the pane was.
@@ -31,10 +33,37 @@ type Settler struct {
 	timers  map[string]*time.Timer
 	work    sync.WaitGroup
 	stopped bool
+	quit    chan struct{} // closed when it was stopped
 }
 
 func NewSettler(ex *Extractor) *Settler {
-	return &Settler{ex: ex, sights: map[string]paneSight{}, settled: map[string]time.Time{}, timers: map[string]*time.Timer{}}
+	return &Settler{ex: ex, sights: map[string]paneSight{}, settled: map[string]time.Time{}, timers: map[string]*time.Timer{}, quit: make(chan struct{})}
+}
+
+// Watch looks now and then for the turns that wait for helpers of their agent, also when nothing
+// changes in their pane: the end of the wait may have been missed, or never comes.
+func (s *Settler) Watch() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return
+	}
+	s.work.Add(1)
+	go func() {
+		defer s.work.Done()
+		tick := time.NewTicker(waitingEvery)
+		defer tick.Stop()
+		for {
+			for _, pane := range s.ex.waitingPanes(context.Background()) {
+				s.Later(pane)
+			}
+			select {
+			case <-s.quit:
+				return
+			case <-tick.C:
+			}
+		}
+	}()
 }
 
 // Due reports whether the turn of a pane needs a look: always when the pane changed how it
@@ -75,6 +104,9 @@ func (s *Settler) Later(paneID string) {
 // Stop ends the work and waits for a write that is under way.
 func (s *Settler) Stop() {
 	s.mu.Lock()
+	if !s.stopped {
+		close(s.quit)
+	}
 	s.stopped = true
 	for id, timer := range s.timers {
 		if timer.Stop() {

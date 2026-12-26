@@ -35,8 +35,9 @@
 <ul>
   <li><b><code>wholeAt</code>:</b> when the text last became whole (RFC 3339). An agent that goes on after background work sets the turn to <code>open</code> and later to <code>whole</code> again, with a later <code>wholeAt</code>. Work is due when <code>wholeAt</code> is later than the time of your last look.</li>
   <li><b><code>answeredWith</code>:</b> a message sent while the agent was at work has a turn of its own, but its answer is with another turn: the one that started the work, or, when Claude gives several messages one prompt id, the last of them. This names that turn. <code>turntext.Whole</code> gives the message no answer, only a line that says where the answer is.</li>
-  <li><b>When it is over:</b> <code>domain.TurnIsOver</code> is the only place that decides it, for summaries and for topics. <code>whole</code> is not enough: an agent stops while helpers that it started still run (<code>hookOpen</code>), and goes on in the same turn later. <code>overBy</code> says how Bright knows: <code>agent</code> (its Stop says that nothing goes on), <code>next</code> (it began with a later message; that also ends a wait for a server that never ends) or <code>pane</code> (the pane ended). Empty: nothing said so, and the turn is over after <code>feed.summary_debounce_sec</code> without a change.</li>
-  <li><b>Who says it:</b> Claude (<code>background_tasks</code>) and Antigravity (<code>fullyIdle</code>). Codex, Gemini and omp do not.</li>
+  <li><b>When it is over:</b> <code>domain.TurnIsOver</code> is the only place that decides it, for summaries and for topics. <code>whole</code> is not enough: an agent stops while helpers that it started still run (<code>hookOpen</code>), and goes on in the same turn later. <code>overBy</code> says how Bright knows: <code>agent</code> (its Stop says that nothing goes on), <code>next</code> (it began with a later message; that also ends a wait for a server that never ends), <code>pane</code> (the pane ended) or <code>quiet</code> (it waited for helpers, and neither Bright nor the file of the agent got anything new for <code>signals.turn_quiet_minutes</code>). Empty: nothing said so, and the turn is over after <code>feed.summary_debounce_sec</code> without a change.</li>
+  <li><b>Who says it:</b> Claude (<code>background_tasks</code>) and Antigravity (<code>fullyIdle</code>). Codex, Gemini and omp do not, and neither does a Stop of Claude without that key.</li>
+  <li><b><code>stoppedAt</code>:</b> when the agent stopped working on the turn, by itself, by you or by an error; empty while it works. The reader of the file gets these times. A message after one has an answer of its own, also when the file shows no last text before it. Which turn has an answer is decided in one place, <code>internal/signals/turn_owner.go</code>.</li>
   <li><b>In Go:</b> <code>domain.TurnIsWhole(turn)</code> says when, <code>turntext.Whole</code> gives the text, and <code>turntext.All</code> does it for many turns. They read files, so not in the goroutine that draws. The copy is not to be written back.</li>
 </ul>
 
@@ -111,8 +112,8 @@
   <li><b>Made from:</b> the prompt and the answer, both from the agent (<code>domain.TurnCanBeSummarized</code>). Never the screen, a shell or a single key. In every scope: a report of a pane, task or lane only counts its other turns.</li>
   <li><b>Who makes them:</b> <code>dispatch.turnSummarizer</code>, next to the topic sorter, in the process that has the panes. Before, only a window with its own panes did, so with the daemon nobody did.</li>
   <li><b>When:</b> once for each turn, when it is over (see above). Turns from before this came are left alone.</li>
-  <li><b>Again:</b> when a turn went on after its summary and has another answer, at most <code>summary.again_per_turn</code> times. The new summary is made from all replies, and the tags of the old one go. One that somebody wrote or asked for stays.</li>
-  <li><b>Never twice:</b> an answer that another turn of the session has already is not sent to the model.</li>
+  <li><b>Again:</b> when a turn went on after its summary and has another answer, at most <code>summary.again_per_turn</code> times. The new summary is made from all replies, and the tags of the old one go. A tag that Bright once put on the turn and that is gone never comes back. A summary that somebody wrote or asked for stays.</li>
+  <li><b>Never twice:</b> an answer that another turn already has a summary of is not sent to the model. The place in the file counts, or the prompt when a place is not known; equal words alone do not.</li>
   <li><b>Limit:</b> <code>summary.calls_per_hour</code>. After a problem of the model it rests for 10 minutes; a turn without a usable answer is tried three times. The table <code>summary_calls</code> keeps each try and its price.</li>
   <li><b>The model:</b> Claude runs without tools, settings, hooks or memory. It gets at most 2,000 letters of the prompt and 6,000 of the answer, the beginning and the end.</li>
 </ul>
@@ -123,7 +124,8 @@
 <tr><td><code>internal/transcript</code></td><td>reads the files: <code>Reader</code>, <code>Exchange</code>, <code>Find</code>. A new tool is one row in <code>formats</code> and one line reader</td></tr>
 <tr><td><code>internal/turntext</code></td><td>which exchange is which turn, and the whole text of a turn</td></tr>
 <tr><td><code>internal/app/turn_texts.go</code></td><td>keeps the texts for the pages and reads in the background</td></tr>
-<tr><td><code>internal/signals/turn_text.go</code>, <code>turn_settler.go</code></td><td>say when a turn without hooks is finished, and where its text is</td></tr>
+<tr><td><code>internal/signals/turn_text.go</code>, <code>turn_settler.go</code></td><td>say when a turn without hooks is finished, and where its text is; end the wait for helpers</td></tr>
+<tr><td><code>internal/signals/turn_owner.go</code></td><td>which turn has an answer, for all agents</td></tr>
 <tr><td><code>internal/signals/hook_pane.go</code></td><td>which pane a hook is about</td></tr>
 <tr><td><code>internal/daemon/turn_text.go</code></td><td>what a change of the screen writes</td></tr>
 </table>

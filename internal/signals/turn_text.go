@@ -3,6 +3,7 @@ package signals
 import (
 	"cmp"
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -77,7 +78,8 @@ func (e *Extractor) Settle(ctx context.Context, paneID string) {
 }
 
 // settle is Settle with the pane locked. end is what the tool just said about its last message,
-// if it did.
+// if it did. It also looks at whole turns that wait for helpers: nobody may have told Bright that
+// the agent went on, or that it ended.
 func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
 	pane, _ := e.paneRecord(ctx, paneID)
 	over := pane.StringProp("runStatus") == "exited"
@@ -86,48 +88,25 @@ func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
 		finder.AtRest()
 	}
 	turns := e.paneTurns(ctx, paneID)
-	place := func(session, prompt string) string { return session + "/" + prompt }
-	asked := map[string]string{} // the turn of each prompt, for those sent into its work
-	for _, tr := range turns {
-		if id := tr.StringProp("promptId"); id != "" {
-			asked[place(tr.StringProp("sessionId"), id)] = tr.ID
-		}
-	}
-	// turnOf is the turn of a prompt. A turn that a hook made may not know its place yet.
-	turnOf := func(session, prompt string) string {
-		for _, tr := range turns {
-			if asked[place(session, prompt)] != "" {
-				break
-			}
-			if tr.StringProp("promptId") != "" || tr.StringProp("sessionId") != session || tr.StringProp("transcriptPath") == "" {
-				continue
-			}
-			if found, err := finder.Find(tr); err == nil {
-				x := found.Exchange()
-				asked[place(session, x.ID())] = tr.ID
-			}
-		}
-		return asked[place(session, prompt)]
-	}
-	for _, tr := range turns {
-		if tr.StringProp(domain.TextStateProp) != domain.TextOpen {
-			if over && domain.TurnIsWhole(tr) && tr.BoolProp(domain.HookOpenProp) {
-				_, _ = e.patchTurn(ctx, tr, paneEnded())
-			}
+	owners := newOwners(finder, turns)
+	for _, tr := range slices.Clone(turns) {
+		open, waits := tr.StringProp(domain.TextStateProp) == domain.TextOpen, domain.TurnIsWhole(tr) && tr.BoolProp(domain.HookOpenProp)
+		if !open && !waits {
 			continue
 		}
 		patch := map[string]any{}
 		found, err := finder.Find(tr)
 		x := found.Exchange()
-		switch {
-		case err == nil && x.Done() && (over || !beforeItWentOn(tr, x)):
+		quiet := e.quietTooLong(ctx, tr, found.Changed())
+		switch wentOn := err == nil && x.Done() && !beforeItWentOn(tr, x); {
+		case wentOn, open && err == nil && x.Done() && (over || quiet):
 			patch = found.Pointer()
 			session := patch["sessionId"].(string)
-			asked[place(session, x.ID())] = tr.ID
-			if with := x.With(); with != "" && !hasOwnAnswer(tr) {
-				if id := turnOf(session, with); id != "" && id != tr.ID {
-					answeredWith(patch, id)
-				}
+			owners.note(session, x.ID(), tr.ID)
+			if id := owners.of(tr, session, x); id == "" {
+				e.keepAnswer(patch, tr, x)
+			} else if !hasOwnAnswer(tr) {
+				answeredWith(patch, id)
 			}
 			e.markWhole(patch)
 			switch last := found.Last(); {
@@ -135,25 +114,96 @@ func (e *Extractor) settle(ctx context.Context, paneID string, end *ending) {
 				patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByPane
 			case end != nil || !last:
 				cmp.Or(end, &ending{}).write(patch, last)
+			case quiet:
+				patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByQuiet
 			default:
 				patch[domain.HookOpenProp] = false
 			}
-		case over, err != nil && !tr.BoolProp(domain.HookOpenProp) && !domain.UnfinishedStatus(tr.StringProp("status")):
+		case waits && over:
+			patch = waitedLongEnough(tr, domain.OverByPane)
+		case waits && err == nil && !found.Last():
+			patch = waitedLongEnough(tr, domain.OverByNext)
+		case waits && quiet:
+			patch = waitedLongEnough(tr, domain.OverByQuiet)
+		case open && (over || err != nil && !tr.BoolProp(domain.HookOpenProp) && !domain.UnfinishedStatus(tr.StringProp("status"))):
 			patch[domain.TextStateProp], patch[domain.HookOpenProp] = domain.TextScreen, false
 		default:
 			continue // it is still at work
 		}
-		_, _ = e.patchTurn(ctx, tr, patch)
+		if now, err := e.patchTurn(ctx, tr, patch); err == nil {
+			owners.changed(now)
+		}
 	}
 }
 
-func paneEnded() map[string]any {
-	return map[string]any{domain.HookOpenProp: false, domain.OverByProp: domain.OverByPane}
+// keepAnswer stores the answer of the file when nobody would read it there: readers take what is
+// stored, or the file does not say that its last text is the answer. No reply that a hook gave is
+// lost.
+func (e *Extractor) keepAnswer(patch map[string]any, turn domain.Record, x transcript.Exchange) {
+	if turn.StringProp(domain.AnsweredWithProp) != "" && x.Answer() != "" {
+		patch[domain.AnsweredWithProp] = ""
+	}
+	if x.Answer() == "" || !readsStored(turn) && !x.ByRest() {
+		return
+	}
+	before := ""
+	if hasOwnAnswer(turn) {
+		before = strings.TrimSpace(turn.StringProp("response"))
+	}
+	text := before
+	for _, reply := range domain.Replies(x.Answer()) {
+		if !strings.Contains(text, reply) {
+			text = domain.JoinAnswers(text, reply)
+		}
+	}
+	if text = clipHookText(text); text == before {
+		return
+	}
+	patch["response"], patch["captureSource"] = text, domain.FromTranscript
+	patch[domain.ReplyTimesProp] = domain.AddReplyTime(turn, x.End())
+}
+
+// quietTooLong reports whether a turn waited for helpers of its agent as long as the setting
+// says, and the agent wrote nothing to its file in that time.
+func (e *Extractor) quietTooLong(ctx context.Context, turn domain.Record, changed time.Time) bool {
+	since, err := time.Parse(time.RFC3339Nano, turn.StringProp("wholeAt"))
+	if err != nil || !turn.BoolProp(domain.HookOpenProp) {
+		return false
+	}
+	if changed.After(since) {
+		since = changed
+	}
+	minutes := 60
+	if rec, err := e.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.TurnQuietSetting}); err == nil {
+		minutes = rec.IntProp("value")
+	}
+	return minutes > 0 && e.now().Sub(since) >= time.Duration(minutes)*time.Minute
+}
+
+// waitedLongEnough ends the wait of a turn whose text is known. Nothing happened in the turn, so
+// it keeps its place in lists: updatedAt stays the same.
+func waitedLongEnough(turn domain.Record, by string) map[string]any {
+	return map[string]any{domain.HookOpenProp: false, domain.OverByProp: by, "updatedAt": turn.UpdatedAt.UTC().Format(time.RFC3339Nano)}
 }
 
 // PaneEnded closes a turn that waits for helpers of its agent, because the pane is gone.
 func (e *Extractor) PaneEnded(ctx context.Context, turn domain.Record) {
 	if domain.TurnIsWhole(turn) && turn.BoolProp(domain.HookOpenProp) {
-		_, _ = e.patchTurn(ctx, turn, paneEnded())
+		_, _ = e.patchTurn(ctx, turn, waitedLongEnough(turn, domain.OverByPane))
 	}
+}
+
+// waitingPanes are the panes with a turn that was whole and waits for helpers of its agent.
+func (e *Extractor) waitingPanes(ctx context.Context) []string {
+	var out []string
+	if turntext.ScreenOnly(ctx, e.store) {
+		return nil
+	}
+	turns, _ := e.store.List(ctx, domain.Query{Kind: "turn"})
+	for _, tr := range turns {
+		if pane := tr.StringProp("paneId"); pane != "" && tr.BoolProp(domain.HookOpenProp) && tr.StringProp("wholeAt") != "" && !slices.Contains(out, pane) {
+			out = append(out, pane)
+		}
+	}
+	return out
 }

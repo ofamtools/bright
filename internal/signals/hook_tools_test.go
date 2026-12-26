@@ -19,7 +19,8 @@ func TestToolEventsAreRead(t *testing.T) {
 		background, final, subagent                  bool
 	}{
 		{name: "claude prompt", payload: `{"harness":"claude","hook_event_name":"UserPromptSubmit","prompt_id":"p1","prompt":"fix it"}`, step: stepPrompt, state: "running", prompt: "fix it"},
-		{name: "claude stop", payload: `{"harness":"claude","hook_event_name":"Stop","last_assistant_message":"Fixed."}`, step: stepAnswer, state: "done", response: "Fixed.", final: true},
+		{name: "claude stop", payload: `{"harness":"claude","hook_event_name":"Stop","last_assistant_message":"Fixed.","background_tasks":[]}`, step: stepAnswer, state: "done", response: "Fixed.", final: true},
+		{name: "claude stop that says nothing of tasks", payload: `{"harness":"claude","hook_event_name":"Stop","last_assistant_message":"Fixed."}`, step: stepAnswer, state: "done", response: "Fixed."},
 		{name: "claude stop with work left", payload: `{"harness":"claude","hook_event_name":"Stop","last_assistant_message":"Wait.","background_tasks":[{"id":"b"}]}`, step: stepAnswer, state: "done", response: "Wait.", background: true},
 		{name: "claude subagent", payload: `{"harness":"claude","hook_event_name":"SubagentStop","agent_id":"a1","last_assistant_message":"Sub."}`, subagent: true},
 		{name: "claude permission", payload: `{"harness":"claude","hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission"}`, state: "needs_input"},

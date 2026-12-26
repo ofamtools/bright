@@ -48,7 +48,7 @@ const (
 	SummaryRefused = "refused"     // the model itself has a problem; the turn goes on waiting
 	SummaryStopped = "stopped"     // you stopped it, so it is not tried again
 	SummaryNoText  = "no text"     // nothing to summarize, until the turn changes
-	SummarySame    = "same answer" // another turn of the session has this answer, until the turn changes
+	SummarySame    = "same answer" // another turn has a summary of this answer, until the turn changes
 	SummaryByHand  = "by hand"     // somebody asked for the summary; Bright does not replace it
 )
 
@@ -59,6 +59,7 @@ type SummaryCall struct {
 	Session, Answer      string   // the conversation, and a mark of the answer that was summarized
 	Summary              string   // what was written
 	Tags                 []string // the tags that came with it, without those that were there
+	EverTags             []string // LastSummary: the tags of all summaries of the turn
 	At                   time.Time
 }
 
@@ -116,24 +117,34 @@ func (s *Store) TurnsToSummarizeAgain(ctx context.Context, since, now time.Time,
 // LastSummary is the last summary that Bright made of a turn. Without one it is empty.
 func (s *Store) LastSummary(ctx context.Context, turnID string) (SummaryCall, error) {
 	out := SummaryCall{}
-	err := s.eachRow(ctx, `SELECT turn_id, result, session, answer, summary, tags FROM summary_calls WHERE turn_id=? AND result='made' ORDER BY rowid DESC LIMIT 1`, func(rows *sql.Rows) error {
+	var ever []string
+	err := s.eachRow(ctx, `SELECT turn_id, result, session, answer, summary, tags FROM summary_calls WHERE turn_id=? AND result='made' ORDER BY rowid`, func(rows *sql.Rows) error {
 		var tags string
+		out = SummaryCall{}
 		if err := rows.Scan(&out.TurnID, &out.Result, &out.Session, &out.Answer, &out.Summary, &tags); err != nil {
 			return err
 		}
-		return json.Unmarshal([]byte(tags), &out.Tags)
+		err := json.Unmarshal([]byte(tags), &out.Tags)
+		ever = append(ever, out.Tags...)
+		return err
 	}, turnID)
+	out.EverTags = ever
 	return out, err
 }
 
-// AnswerWasAsked reports whether a model was asked about this answer for another turn of the
-// conversation.
-func (s *Store) AnswerWasAsked(ctx context.Context, turnID, session, answer string) (bool, error) {
+// AnswerHasSummary reports whether another turn has a summary of this very answer: it is at the
+// same place of the conversation, or, when a place is not known, it answers the same prompt.
+// Two answers can have the same words.
+func (s *Store) AnswerHasSummary(ctx context.Context, turn domain.Record, answer string) (bool, error) {
+	session := turn.StringProp("sessionId")
 	if session == "" || answer == "" {
 		return false, nil
 	}
-	ids, err := s.recordIDs(ctx, `SELECT turn_id FROM summary_calls WHERE session=? AND answer=? AND turn_id<>? AND result NOT IN ('no text','same answer','by hand') LIMIT 1`,
-		session, answer, turnID)
+	ids, err := s.recordIDs(ctx, `SELECT o.id FROM summary_calls c JOIN records o ON o.kind='turn' AND o.id=c.turn_id
+		WHERE c.session=?1 AND c.answer=?2 AND c.turn_id<>?3 AND c.result='made'
+			AND CASE WHEN ?4<>'' AND COALESCE(json_extract(o.props_json,'$.promptId'),'')<>'' THEN json_extract(o.props_json,'$.promptId')=?4
+				ELSE TRIM(json_extract(o.props_json,'$.prompt'))=TRIM(?5) END LIMIT 1`,
+		session, answer, turn.ID, turn.StringProp("promptId"), turn.StringProp("prompt"))
 	return len(ids) > 0, err
 }
 

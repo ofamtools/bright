@@ -59,7 +59,8 @@ func answerMark(turn domain.Record) string {
 }
 
 // tagChanges are the tags that a summary puts on a turn and takes off it. On a turn whose
-// summary is made again the tags of the one before go, and one that somebody took off stays off.
+// summary is made again the tags of the one before go. A tag that any of its summaries had and that
+// is not there now stays off, because somebody may have taken it off.
 func (j summaryJob) tagChanges(has, wanted []string) (put, gone []string) {
 	before := j.before.Tags
 	in := func(list []string, tag string) bool {
@@ -69,7 +70,7 @@ func (j summaryJob) tagChanges(has, wanted []string) (put, gone []string) {
 	}
 	for _, tag := range wanted {
 		// A tag of the summary before is put again, so that the next one knows whose it is.
-		if in(before, tag) == in(has, tag) {
+		if in(has, tag) && in(before, tag) || !in(has, tag) && !in(j.before.EverTags, tag) {
 			put = append(put, tag)
 		}
 	}

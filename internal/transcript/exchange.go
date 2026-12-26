@@ -22,6 +22,7 @@ type Exchange struct {
 	last       string   // the newest text, in finals when final
 	final      bool
 	done       bool
+	byRest     bool   // only the end of the reading made the last text the final one
 	stopped    bool   // the person interrupted it
 	local      bool   // a command that the tool did itself, such as /copy
 	with       string // the exchange that was at work when this prompt was sent
@@ -35,6 +36,7 @@ func (x *Exchange) Done() bool      { return x.done }
 func (x *Exchange) Stopped() bool   { return x.stopped }
 func (x *Exchange) Local() bool     { return x.local }
 func (x *Exchange) With() string    { return x.with }
+func (x *Exchange) ByRest() bool    { return x.byRest }
 func (x *Exchange) clone() Exchange { return *x }
 
 // Said are the texts the agent wrote before its final one.
@@ -81,6 +83,11 @@ func (x *Exchange) finish(at time.Time) {
 	}
 }
 
+func (x *Exchange) rest(at time.Time) {
+	x.byRest = x.last != "" && !x.final
+	x.finish(at)
+}
+
 func (x *Exchange) interrupt(at time.Time) {
 	x.finish(at)
 	x.stopped = true
@@ -101,6 +108,7 @@ type conversation struct {
 	heard   []*Exchange
 	turn    string // the ID that Codex gives to a run
 	stamp   time.Time
+	stops   []time.Time // when Bright heard that the agent stopped
 }
 
 // keepExchanges bounds what a long conversation takes in memory.
@@ -133,6 +141,24 @@ func (c *conversation) newest() *Exchange {
 	return nil
 }
 
+func (c *conversation) stoppedAt(times []time.Time) { c.stops = times }
+
+// anew is for a file that was written anew.
+func (c *conversation) anew() *conversation { return &conversation{stops: c.stops} }
+
+// stoppedBefore ends the exchanges that were at work when the agent stopped, before a message.
+// The file does not say that the person stopped the agent, or that it failed.
+func (c *conversation) stoppedBefore(at time.Time) {
+	for _, x := range c.open() {
+		for _, stop := range c.stops {
+			if stop.After(x.At()) && !stop.After(at) {
+				x.finish(stop)
+				break
+			}
+		}
+	}
+}
+
 // ask starts an exchange. While another one is at work, the agent answers both at once.
 func (c *conversation) ask(id, prompt string, at time.Time) {
 	if prompt = strings.TrimSpace(prompt); prompt == "" {
@@ -142,6 +168,7 @@ func (c *conversation) ask(id, prompt string, at time.Time) {
 	if at.IsZero() {
 		at = c.stamp
 	}
+	c.stoppedBefore(at)
 	for _, x := range c.open() {
 		if with = x.With(); with == "" {
 			with = x.ID()
@@ -181,8 +208,21 @@ func (c *conversation) finish() {
 	}
 }
 
-func (c *conversation) interrupt() {
+// rest ends what is still at work, because nothing more is to be read.
+func (c *conversation) rest() {
 	for _, x := range c.open() {
+		x.rest(c.stamp)
+	}
+}
+
+// interrupt ends the exchanges at work. With none at work, the agent had woken up by itself, and
+// the last one was to go on.
+func (c *conversation) interrupt() {
+	stopped := c.open()
+	if last := c.newest(); len(stopped) == 0 && last != nil {
+		stopped = append(stopped, last)
+	}
+	for _, x := range stopped {
 		x.interrupt(c.stamp)
 	}
 }

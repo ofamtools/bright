@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 const (
@@ -24,6 +25,7 @@ type Reader struct {
 	rest       []byte
 	skipping   bool // in a line that began before the part we read, or that is too long
 	begun      bool
+	changed    time.Time
 	talk       *conversation
 	work       *workLog // set when only the steps are read, not the texts
 }
@@ -67,8 +69,9 @@ func (r *Reader) Read(tail int64) error {
 		return errors.New("not a file: " + r.path)
 	}
 	if st.Size() < r.from { // written anew
-		*r = Reader{tool: r.tool, path: r.path, talk: &conversation{}, work: r.work.anew()}
+		*r = Reader{tool: r.tool, path: r.path, talk: r.talk.anew(), work: r.work.anew()}
 	}
+	r.changed = st.ModTime()
 	if !r.begun {
 		r.begun = true
 		if tail > 0 && st.Size() > tail {
@@ -129,8 +132,15 @@ func (r *Reader) AtRest() {
 		formats[r.tool].read(r.talk, r.rest)
 		r.rest = nil
 	}
-	r.talk.finish()
+	r.talk.rest()
 }
+
+// Stopped tells, before the first Read, when the agent stopped working. A message after that
+// does not belong to the work before it.
+func (r *Reader) Stopped(at []time.Time) { r.talk.stoppedAt(at) }
+
+// Changed is when the file was written to the last time, as of the last Read.
+func (r *Reader) Changed() time.Time { return r.changed }
 
 // finishedText is the newest answer.
 func (r *Reader) finishedText() string {

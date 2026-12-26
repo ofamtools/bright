@@ -72,6 +72,17 @@ next > Half (stopped)`},
 {"type":"PLANNER_RESPONSE","step_index":3,"content":"Both done."}
 {"type":"SYSTEM_MESSAGE","step_index":4,"content":"The following is a <SYSTEM_MESSAGE>"}
 `, "hi > Both done.\nalso this > Both done. (with step-0)"},
+		"antigravity stopped by the person": {"antigravity", `{"type":"USER_INPUT","step_index":0,"content":"hi"}
+{"type":"PLANNER_RESPONSE","step_index":1,"tool_calls":[{}]}
+{"type":"PLANNER_RESPONSE","step_index":2,"status":"CANCELED"}
+{"type":"USER_INPUT","step_index":3,"content":"this instead"}
+{"type":"PLANNER_RESPONSE","step_index":4,"content":"Done."}
+`, "hi >  (stopped)\nthis instead > Done."},
+		"omp after an error": {"omp", `{"type":"message","id":"e1","message":{"role":"user","content":"ping"}}
+{"type":"message","id":"e2","message":{"role":"assistant","stopReason":"error","content":[]}}
+{"type":"message","id":"e3","message":{"role":"user","content":"again"}}
+{"type":"message","id":"e4","message":{"role":"assistant","stopReason":"stop","content":"Pong."}}
+`, "ping > \nagain > Pong."},
 		"omp": {"omp", `{"type":"session","id":"s"}
 {"type":"message","id":"e1","message":{"role":"user","attribution":"user","content":[{"type":"text","text":"ping"}]}}
 {"type":"message","id":"e2","message":{"role":"assistant","stopReason":"toolUse","content":[{"type":"text","text":"Wait."},{"type":"toolCall"}]}}

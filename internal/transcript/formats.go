@@ -201,6 +201,7 @@ func readCodex(c *conversation, line []byte) {
 func readAntigravity(c *conversation, line []byte) {
 	var l struct {
 		Type    string            `json:"type"`
+		Status  string            `json:"status"`
 		Step    int               `json:"step_index"`
 		At      time.Time         `json:"created_at"`
 		Content json.RawMessage   `json:"content"`
@@ -216,6 +217,9 @@ func readAntigravity(c *conversation, line []byte) {
 	case "PLANNER_RESPONSE":
 		c.now(l.At)
 		c.say("", messageText(l.Content), len(l.Calls) == 0)
+		if l.Status == "CANCELED" {
+			c.interrupt()
+		}
 	}
 }
 
@@ -244,6 +248,9 @@ func readOmp(c *conversation, line []byte) {
 		c.interrupt()
 	case m.Role == "assistant":
 		c.say(l.ID, text, m.Stop != "toolUse")
+		if m.Stop != "toolUse" {
+			c.finish() // also without a text, after an error
+		}
 	}
 }
 

@@ -27,6 +27,14 @@ const AnsweredWithProp = "answeredWith"
 // HookOpenProp is on while the agent works on a turn, or waits for helpers that it started.
 const HookOpenProp = "hookOpen"
 
+// StoppedAtProp is when the agent said that it stopped working on a turn, or began anew with the
+// next message. It is empty while it works. A message after that has an answer of its own.
+const StoppedAtProp = "stoppedAt"
+
+// TurnQuietSetting is after how many minutes without anything new a turn that waits for helpers
+// of its agent is over. 0 is never.
+const TurnQuietSetting = "signals.turn_quiet_minutes"
+
 // The property overBy says how Bright knows that a turn is over. It is empty when nothing said
 // so; then the turn is over when it stayed unchanged for a while.
 const (
@@ -34,6 +42,7 @@ const (
 	OverByAgent = "agent" // the agent stopped, and nothing goes on in the background
 	OverByNext  = "next"  // the agent has begun with a later message
 	OverByPane  = "pane"  // the pane ended
+	OverByQuiet = "quiet" // it waited for helpers, and nothing new came for a long time
 )
 
 // The properties promptSource and captureSource say who gave the prompt and the answer.

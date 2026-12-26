@@ -37,6 +37,15 @@ type Found struct {
 
 func (f *Found) Exchange() transcript.Exchange { return f.exchange }
 
+// Changed is when the agent wrote to the conversation the last time. It is zero when nothing was
+// found.
+func (f *Found) Changed() time.Time {
+	if f.talk == nil {
+		return time.Time{}
+	}
+	return f.talk.Changed()
+}
+
 // Last reports whether the person has asked nothing after this in the conversation. What the
 // agent says later belongs to the last exchange.
 func (f *Found) Last() bool {
@@ -61,7 +70,8 @@ type Finder struct {
 	tail   int64
 	atRest bool
 	talks  map[string]*transcript.Reader // nil for a file that cannot be read
-	owners map[string]string
+	owners map[string]string             // the pane of each conversation; nil: the turns were not read yet
+	stops  map[string][]time.Time        // when the agent stopped, in each conversation
 }
 
 // NewFinder reads at most the last tail bytes of a file; 0 is all.
@@ -157,7 +167,12 @@ func (f *Finder) talk(tool, path string) *transcript.Reader {
 		return talk
 	}
 	talk, err := transcript.Open(tool, path)
-	if err != nil || talk.Read(f.tail) != nil {
+	if err == nil {
+		f.readTurns()
+		talk.Stopped(f.stops[talk.Session()])
+		err = talk.Read(f.tail)
+	}
+	if err != nil {
 		talk = nil
 	} else if f.atRest {
 		talk.AtRest()
@@ -168,17 +183,28 @@ func (f *Finder) talk(tool, path string) *transcript.Reader {
 
 // owner is the pane that has turns of a conversation.
 func (f *Finder) owner(session string) string {
-	if f.owners == nil {
-		f.owners = map[string]string{}
-		turns, _ := f.store.List(f.ctx, domain.Query{Kind: "turn", IncludeArchived: true})
-		slices.SortStableFunc(turns, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
-		for _, tr := range turns {
-			if session := tr.StringProp("sessionId"); session != "" {
-				f.owners[session] = tr.StringProp("paneId")
-			}
+	f.readTurns()
+	return f.owners[session]
+}
+
+// readTurns takes from the turns what they say about their conversations, once.
+func (f *Finder) readTurns() {
+	if f.owners != nil {
+		return
+	}
+	f.owners, f.stops = map[string]string{}, map[string][]time.Time{}
+	turns, _ := f.store.List(f.ctx, domain.Query{Kind: "turn", IncludeArchived: true})
+	slices.SortStableFunc(turns, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	for _, tr := range turns {
+		session := tr.StringProp("sessionId")
+		if session == "" {
+			continue
+		}
+		f.owners[session] = tr.StringProp("paneId")
+		if at, err := time.Parse(time.RFC3339Nano, tr.StringProp(domain.StoppedAtProp)); err == nil {
+			f.stops[session] = append(f.stops[session], at)
 		}
 	}
-	return f.owners[session]
 }
 
 // Alike compares a prompt as Bright saw it with the one that the tool took in: 1 is equal.

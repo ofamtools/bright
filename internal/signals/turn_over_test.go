@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/transcript/faketalk"
+	"bright/internal/turntext"
 )
 
 // agyTalk is a pane with Antigravity: its hooks, and the file that it writes.
@@ -132,8 +134,112 @@ func TestTurnThatWaitsForHelpersIsOverWithTheNextMessageOrThePane(t *testing.T) 
 	}
 	p.event(map[string]any{"hook_event_name": "Stop", "prompt_id": "b", "last_assistant_message": "Fine.", "background_tasks": []any{map[string]any{"id": "server"}}})
 	p.set("pane", "p", map[string]any{"runStatus": "exited"})
+	before := p.turns(3)[2]
 	p.ex.Settle(context.Background(), "p")
-	if last := p.turns(3)[2]; last.StringProp("overBy") != "pane" || last.BoolProp("hookOpen") {
+	if last := p.turns(3)[2]; !last.UpdatedAt.Equal(before.UpdatedAt) || last.StringProp("overBy") != "pane" || last.BoolProp("hookOpen") {
 		t.Errorf("after the end of the pane: %v", last.Props)
+	}
+}
+
+// The person stops the agent after a tool call, or it fails there. The file has no last text for
+// that turn, so it looks as if the agent were still at work.
+func TestMessageAfterAStoppedTurnHasItsOwnAnswer(t *testing.T) {
+	for name, stop := range map[string]map[string]any{
+		"cancelled": {"terminationReason": "USER_CANCELED", "fullyIdle": true},
+		"failed":    {"terminationReason": "ERROR", "fullyIdle": true},
+		"no event":  nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAgyTalk(t)
+			a.ask("t1", "Please draw the new map")
+			a.line("PLANNER_RESPONSE", "I look for the old one.", 1)
+			if stop != nil {
+				a.hook("Stop", stop)
+			}
+			a.ask("t2", "Leave the map, count the towns")
+			a.line("PLANNER_RESPONSE", "There are nine towns.", 0)
+			a.hook("Stop", map[string]any{"fullyIdle": true})
+			a.is("t2", map[string]any{"response": "There are nine towns.", "answeredWith": "", "overBy": "agent"})
+			first := a.is("t1", map[string]any{"response": "I look for the old one.", "answeredWith": "", "textState": "whole"})
+			a.is("t1", map[string]any{"response": turntext.Whole(context.Background(), a.st, first).StringProp("response")})
+			if name == "cancelled" && !domain.TurnIsOver(first, time.Now(), time.Hour) {
+				t.Errorf("not over: %v", first.Props)
+			}
+		})
+	}
+}
+
+func TestWaitForHelpersEndsWhenNothingNewComes(t *testing.T) {
+	p, home := atHome(t)
+	talk := faketalk.New(t, home, "s1")
+	ctx, start := context.Background(), time.Now()
+	prompt := func(id, text string) {
+		talk.Ask(id, text, time.Now())
+		p.event(map[string]any{"hook_event_name": "UserPromptSubmit", "prompt_id": id, "prompt": text, "transcript_path": talk.Path()})
+	}
+	stop := func(id, text string) {
+		talk.Answer("m"+id, text)
+		time.Sleep(2 * time.Millisecond)
+		p.event(map[string]any{"hook_event_name": "Stop", "prompt_id": id, "last_assistant_message": text, "background_tasks": []any{map[string]any{"id": "server"}}})
+	}
+	after := func(wait time.Duration) domain.Record {
+		p.ex.SetNowFunc(func() time.Time { return start.Add(wait) })
+		p.ex.Settle(ctx, "p")
+		p.ex.SetNowFunc(time.Now)
+		turns := p.ex.paneTurns(ctx, "p")
+		return turns[len(turns)-1]
+	}
+	prompt("a", "start the server please")
+	stop("a", "It runs.")
+	before := after(59 * time.Minute)
+	if before.StringProp("overBy") != "" || !before.BoolProp("hookOpen") {
+		t.Errorf("after 59 minutes: %v", before.Props)
+	}
+	if tr := after(61 * time.Minute); tr.StringProp("overBy") != "quiet" || tr.BoolProp("hookOpen") || !tr.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Errorf("after 61 minutes: %v", tr.Props)
+	}
+
+	// Bright was away when the agent went on: the new text is in the file only.
+	prompt("b", "and now the second one")
+	stop("b", "Started.")
+	time.Sleep(2 * time.Millisecond)
+	talk.Answer("m3", "It is up.")
+	tr := after(time.Second)
+	if got := domain.Replies(tr.StringProp("response")); strings.Join(got, "|") != "Started.|It is up." || tr.BoolProp("hookOpen") {
+		t.Errorf("newer text: %v", tr.Props)
+	}
+
+	// The setting is off. Then the person stops the agent that woke up, before it says anything.
+	if _, err := p.st.Create(ctx, "setting", domain.TurnQuietSetting, map[string]any{"value": 0}); err != nil {
+		t.Fatal(err)
+	}
+	prompt("c", "and the third")
+	stop("c", "Started too.")
+	if tr := after(1000 * time.Hour); tr.StringProp("overBy") != "" || !tr.BoolProp("hookOpen") {
+		t.Errorf("without the setting: %v", tr.Props)
+	}
+	p.prompt("d", "<task-notification>server ended</task-notification>")
+	if tr := after(time.Second); tr.StringProp("textState") != "open" {
+		t.Errorf("it woke up: %v", tr.Props)
+	}
+	talk.Ask("x", "[Request interrupted by user]", time.Now())
+	if tr := after(time.Second); tr.StringProp("textState") != "whole" || tr.BoolProp("hookOpen") || tr.StringProp("response") != "Started too." {
+		t.Errorf("after the interruption: %v", tr.Props)
+	}
+}
+
+// The last words before a stop can stand next to a tool call. A later reader of the file does not
+// take them as the answer.
+func TestAnswerThatTheFileDoesNotMarkIsStored(t *testing.T) {
+	a := newAgyTalk(t)
+	a.ask("t1", "Please draw the new map")
+	a.line("PLANNER_RESPONSE", "Here it is.", 0)
+	a.send("t2", "And count the towns on it")
+	a.line("PLANNER_RESPONSE", "Nine so far.", 1)
+	a.hook("Stop", map[string]any{"fullyIdle": true})
+	a.is("t1", map[string]any{"response": "Here it is."})
+	tr := a.is("t2", map[string]any{"response": "Nine so far.", "textState": "whole"})
+	if got := turntext.Whole(context.Background(), a.st, tr).StringProp("response"); got != "Nine so far." {
+		t.Errorf("a reader gets %q", got)
 	}
 }

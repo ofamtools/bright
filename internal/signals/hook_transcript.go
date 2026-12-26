@@ -31,7 +31,7 @@ func lastTranscriptAnswer(tool, path string) string {
 // its Stop event. The person may have sent more messages since, so the last answer of the file
 // can belong to one of those; last reports whether this turn is the last. The patch gets the
 // place of the turn in the file, by which later messages find it.
-func (e *Extractor) answerInFile(ctx context.Context, turn domain.Record, ev HookEvent, patch map[string]any) (answer string, last bool) {
+func (e *Extractor) answerInFile(ctx context.Context, turns []domain.Record, turn domain.Record, ev HookEvent, patch map[string]any) (answer string, last bool) {
 	turn = turn.Clone()
 	turn.Props["harness"] = ev.Harness
 	turn.Props["transcriptPath"] = cmp.Or(ev.TranscriptPath, turn.StringProp("transcriptPath"))
@@ -48,8 +48,8 @@ func (e *Extractor) answerInFile(ctx context.Context, turn domain.Record, ev Hoo
 			for key, value := range found.Pointer() {
 				patch[key] = value
 			}
-			if x.With() != "" {
-				return "", found.Last() // the answer belongs to the turn that began the work
+			if newOwners(finder, turns).of(turn, patch["sessionId"].(string), x) != "" {
+				return "", found.Last()
 			}
 			return x.Answer(), found.Last()
 		}

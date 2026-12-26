@@ -37,8 +37,8 @@ func TestSummaryWaitsForTheHelpersOfTheAgentAndNotForTheClock(t *testing.T) {
 
 func TestTheSameAnswerIsSummarizedOnce(t *testing.T) {
 	r := newSummaryRig(t)
-	r.turn("one", map[string]any{"sessionId": "s", "overBy": "next"})
-	r.turn("two", map[string]any{"sessionId": "s", "overBy": "agent", "prompt": "And quickly please"})
+	r.turn("one", map[string]any{"sessionId": "s", "promptId": "a", "overBy": "next"})
+	r.turn("two", map[string]any{"sessionId": "s", "promptId": "a", "overBy": "agent", "prompt": "And quickly please"})
 	r.turn("else", map[string]any{"sessionId": "another", "overBy": "agent"})
 	r.turn("with", map[string]any{"sessionId": "s", "overBy": "agent", "answeredWith": "one", "response": "Other words."})
 	r.after(0)
@@ -93,5 +93,36 @@ func TestSummaryIsMadeAgainWhenTheTurnWentOn(t *testing.T) {
 	goesOn("t", 6)
 	if r.after(0); r.summary("t") != "My own words" {
 		t.Errorf("a summary written by hand became %q", r.summary("t"))
+	}
+}
+
+func TestAnEqualAnswerToAnotherPromptGetsItsSummary(t *testing.T) {
+	r := newSummaryRig(t)
+	r.turn("one", map[string]any{"sessionId": "s", "promptId": "a", "overBy": "agent"})
+	r.reply = func() (string, error) { return "no summary", nil }
+	r.after(0) // this call fails
+	r.says("Fine")
+	r.turn("two", map[string]any{"sessionId": "s", "promptId": "b", "overBy": "agent"})
+	r.turn("three", map[string]any{"sessionId": "s", "promptId": "c", "overBy": "agent"})
+	r.turn("copy", map[string]any{"sessionId": "s", "promptId": "b", "overBy": "agent"})
+	r.after(0)
+	if len(r.asked) != 3 || r.summary("two") == "" || r.summary("three") == "" || r.summary("copy") != "" {
+		t.Errorf("%d calls; two %q, three %q, copy %q", len(r.asked), r.summary("two"), r.summary("three"), r.summary("copy"))
+	}
+}
+
+func TestATagThatWasTakenOffStaysOff(t *testing.T) {
+	r := newSummaryRig(t)
+	r.says("First", "export", "zip")
+	r.turn("t", map[string]any{"overBy": "agent"})
+	r.after(0)
+	r.patch("t", map[string]any{"tags": []string{"zip"}})
+	for n := 1; n < 3; n++ {
+		r.patch("t", map[string]any{"response": fmt.Sprintf("Part %d is in.", n)})
+		r.after(0)
+	}
+	rec, _ := r.st.Get(t.Context(), domain.Ref{Kind: "turn", ID: "t"})
+	if len(r.asked) != 3 || rec.HasTag("export") || !rec.HasTag("zip") {
+		t.Errorf("%d calls, tags %v", len(r.asked), rec.Tags())
 	}
 }
