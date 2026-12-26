@@ -188,3 +188,25 @@ func TestEditAView(t *testing.T) {
 		t.Fatal("it was overwritten")
 	}
 }
+
+// view.open finds the view of a noun in a shape, and says which shapes there are.
+func TestOpenTheViewOfANoun(t *testing.T) {
+	_, _, do := viewRig(t)
+	for want, args := range map[string]map[string]any{
+		"turn.card": {"kind": "turn", "shape": "card"}, "repo.show": {"kind": "repo"}, "record.show": {"kind": "lane"}, "task.dots": {"view": "task.dots"},
+	} {
+		res, err := do("view.open", args)
+		list, _ := res.Data.(slotList)
+		if err != nil || len(list.Slots) == 0 || list.Slots[0].View != want {
+			t.Errorf("%v opens %+v (%v), want %s", args, res.Data, err, want)
+		}
+		for _, line := range strings.Split(list.Slots.Table(), "\n")[1:] {
+			if strings.HasPrefix(line, "{") {
+				t.Errorf("%s: a slot takes two lines: %q", want, line)
+			}
+		}
+	}
+	if _, err := do("view.open", map[string]any{"kind": "turn", "shape": "crad"}); err == nil || !strings.Contains(err.Error(), "Possible: card, dots, open, show") {
+		t.Errorf("a shape that is not there: %v", err)
+	}
+}

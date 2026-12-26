@@ -379,6 +379,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			f.Focused, f.HasFocused = tk, true
 			if len(rows) > 0 && !paneFilterOn {
 				f.Focused = rows[hubAt]
+				f.View = p.viewOf(f.Focused, s)
 			}
 		} else {
 			extra["hubAtTop"] = "true"
@@ -395,6 +396,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if len(vis) > 0 {
 		f.Focused, f.HasFocused = vis[taskAt], true
 		extra["task"] = vis[taskAt].ID
+		f.View = p.viewOf(vis[taskAt], s)
 	}
 	return f
 }

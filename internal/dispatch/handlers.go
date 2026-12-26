@@ -76,7 +76,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "view.use":
 		return d.useView(ctx, actionID, args)
 
-	case "view.list", "view.slots", "view.set", "view.add_slot", "view.move_slot", "view.remove_slot", "view.reset", "view.export", "view.apply", "view.edit":
+	case "view.list", "view.slots", "view.set", "view.add_slot", "view.move_slot", "view.remove_slot", "view.reset", "view.export", "view.apply", "view.edit", "view.open":
 		return d.dispatchViewAction(ctx, actionID, args)
 
 	case "project.list", "project.create", "project.assign", "project.items", "project.add_dir", "project.context", "project.add_context", "project.capture", "context.attach":

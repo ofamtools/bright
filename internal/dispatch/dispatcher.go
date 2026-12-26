@@ -196,7 +196,7 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 	}
 
 	// UI actions route through the active TUI hook when attached.
-	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || actionID == "artifacts.browse" || actionID == "attachment.paste" || actionID == "scope.pick" || actionID == "pane.attach" || actionID == "pane.detach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.switch_workspace" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.open_pane" || actionID == "app.about" || actionID == "app.upgrade" || actionID == "app.send" || actionID == "today.open_page" || actionID == "today.open_modal" || actionID == "task.fold" || actionID == "view.edit" {
+	if strings.HasPrefix(actionID, "ui.") || strings.HasPrefix(actionID, "feed.") || actionID == "artifacts.browse" || actionID == "attachment.paste" || actionID == "scope.pick" || actionID == "pane.attach" || actionID == "pane.detach" || actionID == "pane.cycle_layout" || actionID == "pane.zoom" || actionID == "pane.switch_workspace" || actionID == "pane.cycle_view" || actionID == "pane.toggle_expand" || actionID == "turn.toggle_expand" || actionID == "turn.cycle_view" || actionID == "turn.open_pane" || actionID == "app.about" || actionID == "app.upgrade" || actionID == "app.send" || actionID == "today.open_page" || actionID == "today.open_modal" || actionID == "task.fold" || actionID == "view.edit" || actionID == "view.open" {
 		d.mu.RLock()
 		hook := d.uiHook
 		d.mu.RUnlock()
@@ -206,7 +206,7 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 				return res, err
 			}
 		}
-		if actionID == "app.about" || actionID == "app.send" || actionID == "scope.pick" || actionID == "view.edit" {
+		if actionID == "app.about" || actionID == "app.send" || actionID == "scope.pick" || actionID == "view.edit" || actionID == "view.open" {
 			return d.dispatchBuiltin(ctx, actionID, merged)
 		}
 		return d.handleUIHeadless(ctx, actionID, merged)

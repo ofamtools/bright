@@ -50,12 +50,54 @@ func (d *Dispatcher) useView(ctx context.Context, actionID string, args map[stri
 	return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s pages now use %s", kind, shape, view.Title()), Data: rec}, nil
 }
 
+// ViewFor is the ID of the view that view.open means: the given one, or the one that draws
+// the records of a noun in a shape.
+func (d *Dispatcher) ViewFor(ctx context.Context, args map[string]any) (string, error) {
+	if id := strArg(args, "view"); id != "" {
+		return id, nil
+	}
+	kind, shape := strArg(args, "kind"), cmp.Or(strArg(args, "shape"), "show")
+	if kind == "" {
+		return "", errors.New("which view? Give a noun, such as bright view open --kind turn --shape card. In a window, g E opens the view of what is in front")
+	}
+	lib, err := d.viewLibrary(ctx)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(lib.Schemas(), func(sc domain.NounSchema) bool { return sc.Kind == kind })
+	if i < 0 {
+		return "", fmt.Errorf("there is no noun %q", kind)
+	}
+	views := lib.Schemas()[i].Views
+	if id := views[shape]; id != "" {
+		return id, nil
+	}
+	if _, ok := lib.View("record." + shape); ok {
+		return "record." + shape, nil
+	}
+	return "", fmt.Errorf("no view draws a %s in the shape %q. Possible: %s", kind, shape,
+		strings.Join(slices.Compact(slices.Sorted(maps.Keys(withShapes(views)))), ", "))
+}
+
+// withShapes adds the shapes that every noun has.
+func withShapes(views map[string]string) map[string]string {
+	out := map[string]string{"show": "", "dots": ""}
+	maps.Copy(out, views)
+	return out
+}
+
 func (d *Dispatcher) dispatchViewAction(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	switch actionID {
 	case "view.list":
 		return d.listViews(ctx, actionID)
 	case "view.apply":
 		return d.applyView(ctx, actionID, args)
+	case "view.open":
+		id, err := d.ViewFor(ctx, args)
+		if err != nil {
+			return Result{}, err
+		}
+		args = map[string]any{"view": id}
 	}
 	rec, err := d.store.Get(ctx, domain.Ref{Kind: "view", ID: strArg(args, "view")})
 	if err != nil {
@@ -63,7 +105,7 @@ func (d *Dispatcher) dispatchViewAction(ctx context.Context, actionID string, ar
 	}
 	slot := strArg(args, "slot")
 	switch actionID {
-	case "view.slots":
+	case "view.slots", "view.open":
 		return d.viewSlots(ctx, actionID, rec, slot)
 	case "view.export":
 		return Result{ActionID: actionID, Message: strings.TrimSuffix(exportView(rec), "\n")}, nil

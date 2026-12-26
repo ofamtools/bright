@@ -62,6 +62,16 @@ func viewActions() []ActionSpec {
 		action("edit", "Edit a view in your editor", "edit view", "high",
 			"Open a view as JSON in $VISUAL or $EDITOR. It is checked and saved when you close the editor; after an error your text stays and opens again.", only(view)),
 		{
+			ID: "view.open", Noun: "view", Verb: "open", Tier: "high", Mode: "normal", DefaultKey: "g E",
+			Title: "Open the view of what is in front", ShortLabel: "its view",
+			Description: "Open the page of the view that draws the record page or the card in front of you, to change what it shows. With a kind (and a shape): the view of that noun. Outside a window it lists the slots.",
+			Params: []ParamSpec{
+				{Name: "kind", Type: "ref", TargetKind: "noun", Description: "The noun whose view to open"},
+				{Name: "shape", Type: "string", Description: "Which of its views: show (the record page, the default), card, open, lanes, dots"},
+				{Name: "view", Type: "ref", TargetKind: "view", Exact: true, Description: "This view, whatever is in front"},
+			},
+		},
+		{
 			ID: "ui.view.change_slot", Noun: "view", Verb: "change_slot", Tier: "high", Mode: "normal",
 			Title: "Change a slot", ShortLabel: "change slot",
 			Description: "Open the list of what you can do with one slot of a view: another property, a text, a style, move, remove, reset.",

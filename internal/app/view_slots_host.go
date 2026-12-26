@@ -23,9 +23,33 @@ func (a *App) viewAction(actionID string, args map[string]any) (dispatch.Result,
 		return dispatch.Result{Message: "Drawn with " + id + " · backspace goes back"}, true, nil
 	case "view.edit":
 		return dispatch.Result{}, true, a.editViewInPane(id)
+	case "view.open":
+		return a.openViewInFront(args)
 	}
 	slot := cmp.Or(domain.FormatValue(args["slot"]), view.Whole)
 	return dispatch.Result{}, true, a.openSlotMenu(id, slot)
+}
+
+// openViewInFront opens the page of a view: the one that args name, or else the one that
+// draws what is in front.
+func (a *App) openViewInFront(args map[string]any) (dispatch.Result, bool, error) {
+	id := ""
+	if len(args) == 0 {
+		f, _ := a.hostedFacts()
+		if a.tasksModalOpen() {
+			f, _ = a.modalFacts(overlayTasks)
+		}
+		if id = f.View; id == "" {
+			return dispatch.Result{}, true, errors.New("no view draws this. Record pages and the cards of turns have one")
+		}
+	} else {
+		var err error
+		if id, err = a.dispatcher.ViewFor(a.ctxBG(), args); err != nil {
+			return dispatch.Result{}, true, err
+		}
+	}
+	a.openRecordShow(domain.Ref{Kind: "view", ID: id})
+	return dispatch.Result{Message: "View " + id + " · enter on a slot changes it · backspace goes back"}, true, nil
 }
 
 // openSlotMenu lists what can be done with one slot of a view.

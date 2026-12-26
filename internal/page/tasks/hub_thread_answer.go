@@ -15,7 +15,31 @@ import (
 const (
 	turnCardView = "turn.card"
 	turnOpenView = "turn.open"
+	// laneStripView is the lane squares under a task.
+	laneStripView = "task.lanes"
 )
+
+// viewOf is the ID of the view that draws a row of the page: a card of a turn, or the lane
+// squares under a task. It is "" for a row that no view draws.
+func (p *Page) viewOf(rec domain.Record, s page.Snapshot) string {
+	switch {
+	case rec.Kind == "turn" && p.hubTab == threadTab && threadCardsEnabled(s):
+		if p.expanded[rec.Ref()] {
+			return p.index.chosenView(rec, "open", turnOpenView, s)
+		}
+		return p.index.chosenView(rec, "card", turnCardView, s)
+	case rec.Kind == "task" && !p.lanesLayout(s):
+		if _, drawn := p.index.laneStrip(rec, s); drawn {
+			return p.index.chosenView(rec, "lanes", laneStripView, s)
+		}
+	}
+	return ""
+}
+
+func (m *hubMemo) chosenView(rec domain.Record, shape, fallback string, s page.Snapshot) string {
+	m.of(s)
+	return m.viewCache.Choose(m.gen, s, rec.Kind, shape, "", fallback)
+}
 
 // cardLines is the text of a card. What it shows of a turn is not decided here: the turn's
 // view says it (turn.card closed, turn.open for every turn of an open card). The page only

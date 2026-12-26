@@ -81,6 +81,9 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openRecordShowWithView(rec.Ref(), viewOverride)
 		return
 
+	case "view.open":
+		args = staticArgs // not the focused record: it is about what draws that
+
 	case "view.use":
 		if a.ui.onPage(pageShow) && domain.FormatValue(args["view"]) == "" {
 			a.tell(pageShow, show.PickView())
