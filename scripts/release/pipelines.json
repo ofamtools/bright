@@ -1,0 +1,602 @@
+{
+  "pipelines": [
+    {
+      "id": "ready-for-release",
+      "title": "Make a branch ready",
+      "description": "For each branch that is handed in: does it clash, a review, and a repair by a new agent when something is wrong. Values, from the queue: entryId, branch, commit, text, handoff, earlierCommit, earlierReason, earlierHandoff.",
+      "runs": "any",
+      "afterRestart": "again",
+      "useWorktree": false,
+      "steps": [
+        {
+          "id": "ready-scripts",
+          "name": "Scripts of the last release",
+          "stepKind": "shell",
+          "command": "perl -e 'alarm 120; exec @ARGV' git fetch --quiet origin && mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && printf '{\"folder\": \"%s\"}' \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release\""
+        },
+        {
+          "id": "ready-folder",
+          "name": "Where the branch is",
+          "stepKind": "shell",
+          "command": "\"{{ready-scripts.folder}}\"/folder.sh {{branch}}"
+        },
+        {
+          "id": "ready-register",
+          "name": "Work in that folder",
+          "stepKind": "record",
+          "action": "worktree.register",
+          "args": {
+            "path": "{{ready-folder.path}}",
+            "branch": "{{branch}}",
+            "autoDelete": false
+          }
+        },
+        {
+          "id": "ready-came-back",
+          "name": "Did a release give it back?",
+          "stepKind": "shell",
+          "command": "\"{{ready-scripts.folder}}\"/came-back.sh {{commit}} {{earlierCommit}} {{earlierReason}} {{earlierHandoff}}",
+          "answers": {
+            "failed": {
+              "go": "on",
+              "to": "ready-repair"
+            }
+          }
+        },
+        {
+          "id": "ready-pause",
+          "name": "Wait for the end of a turn",
+          "stepKind": "shell",
+          "command": "sleep 20",
+          "onlyWhenSent": true,
+          "answers": {
+            "passed": {
+              "go": "on",
+              "to": "ready-bring-in"
+            }
+          }
+        },
+        {
+          "id": "ready-bring-in",
+          "name": "Bring main in",
+          "stepKind": "record",
+          "action": "branch.bring_in",
+          "args": {
+            "path": "{{ready-folder.path}}"
+          },
+          "loopBackTo": "ready-pause",
+          "maxRetries": 5,
+          "answers": {
+            "clean": {
+              "go": "on"
+            },
+            "marked": {
+              "go": "on",
+              "to": "ready-repair"
+            }
+          },
+          "onlyWhenSent": true
+        },
+        {
+          "id": "ready-repair",
+          "name": "Repair",
+          "stepKind": "agent",
+          "prompt": "Repair the branch {{branch}} in the folder {{ready-folder.path}}. Below stands why it needs that. You are new on this branch: read what the ones before you left, then the difference `git diff origin/main...HEAD`.\n\nWhat it is for:\n{{text}}\n\nWhat the one who handed it in left for you:\n{{handoff}}\n\n- Change only what the reason asks for, and what has to change with it. AGENTS.md of the repo has the rules.\n- When a merge is open, the places that clash are marked. Keep what both sides wanted, then finish the merge with `git commit`.\n- Files that are not committed and do not belong to the branch: move them out of the repo, do not delete them.\n- Test what you changed once, with `~/bin/heavy`, and not the full test: that runs once for the whole release.\n- Commit all of it on this branch. Do not merge, push, tag or install.",
+          "whenDone": "stop",
+          "handoff": true,
+          "onlyWhenSent": true
+        },
+        {
+          "id": "ready-whole",
+          "name": "Is all of it committed?",
+          "stepKind": "shell",
+          "command": "\"{{ready-scripts.folder}}\"/whole-branch.sh",
+          "answers": {
+            "failed": {
+              "go": "back",
+              "to": "ready-repair",
+              "times": 2,
+              "then": "end"
+            }
+          }
+        },
+        {
+          "id": "ready-clash",
+          "name": "Does it clash with main?",
+          "stepKind": "record",
+          "action": "branch.check_clash",
+          "args": {
+            "path": "{{ready-folder.path}}",
+            "branches": "{{branch}}"
+          },
+          "answers": {
+            "clean": {
+              "go": "on"
+            },
+            "clash": {
+              "go": "back",
+              "to": "ready-bring-in",
+              "times": 3,
+              "then": "end"
+            }
+          }
+        },
+        {
+          "id": "ready-guarded",
+          "name": "Files that need the owner",
+          "stepKind": "shell",
+          "command": "\"{{ready-scripts.folder}}\"/guarded.sh"
+        },
+        {
+          "id": "ready-review",
+          "name": "Review of the branch",
+          "stepKind": "agent",
+          "prompt": "Review the branch {{branch}} in the folder {{ready-folder.path}}, and change nothing there. The difference is `git diff origin/main...HEAD`.\n\nWhat it is for:\n{{text}}\n\nWhat the one who made it says about it:\n{{handoff}}\n\n- Say revise only for what must not go out: wrong behaviour, lost or damaged data, a hole, a broken rule of AGENTS.md, a missing case that somebody will meet, or a change that nobody asked for. Each point with the file, the line and what has to be there instead.\n- Taste and small wishes are no reason. Put them into the summary.\n- Files that nobody changes without the owner, and that this branch changes: {{ready-guarded.files}}. If there are any, the handoff has to say that the owner allowed it, or that the change only keeps the old look or default. If it does not, say revise.\n- When main was merged into the branch since the last look, look at that merge with `git show --remerge-diff <commit>`, and not at all that came from main.\n- Do not run the full test: that runs once for the whole release. A single test is fine, with `~/bin/heavy`.",
+          "whenDone": "stop",
+          "harness": "codex",
+          "remember": "commit",
+          "notBy": [
+            "ready-repair"
+          ],
+          "answers": {
+            "accept": {
+              "go": "on"
+            },
+            "revise": {
+              "go": "back",
+              "to": "ready-repair",
+              "needsReason": true,
+              "times": 1,
+              "then": "ready-decide"
+            }
+          },
+          "requireCleanTree": true
+        },
+        {
+          "id": "ready-decide",
+          "name": "A third agent decides",
+          "stepKind": "agent",
+          "prompt": "Two reviews of the branch {{branch}} said revise. You are neither the one who made it nor the one who reviewed it. Decide, and change nothing in the folder {{ready-folder.path}}.\n\nWhat it is for:\n{{text}}\n\nRead the difference `git diff origin/main...HEAD`, the findings below, and what was done about each.\n- accept: it can go out as it is. Say why the open findings do not matter.\n- revise: one last time, with a list of exactly what has to be done. The next answer after that is only about this list, and nothing new comes onto it.\nIf you said revise before, look only if your list is done.",
+          "whenDone": "stop",
+          "harness": "antigravity",
+          "notBy": [
+            "ready-repair",
+            "ready-review"
+          ],
+          "answers": {
+            "accept": {
+              "go": "on",
+              "to": "ready-use-decided"
+            },
+            "revise": {
+              "go": "back",
+              "to": "ready-repair",
+              "needsReason": true,
+              "skip": [
+                "ready-review"
+              ],
+              "times": 1,
+              "then": "end"
+            }
+          },
+          "onlyWhenSent": true,
+          "requireCleanTree": true
+        },
+        {
+          "id": "ready-use-reviewed",
+          "name": "Ready for the reviewed commit",
+          "stepKind": "record",
+          "action": "queue.use_commit",
+          "args": {
+            "id": "{{entryId}}",
+            "commit": "{{ready-review.commit}}"
+          }
+        },
+        {
+          "id": "ready-use-decided",
+          "name": "Ready for the decided commit",
+          "stepKind": "record",
+          "action": "queue.use_commit",
+          "args": {
+            "id": "{{entryId}}",
+            "commit": "{{ready-decide.commit}}"
+          },
+          "onlyWhenSent": true
+        }
+      ]
+    },
+    {
+      "id": "release-what-is-ready",
+      "title": "Release Bright",
+      "description": "All branches that are ready go out together, as one version: merge, news, one full test, build, sign, push. A branch with which the test fails goes back, and the others go out. Value, from the queue: queueId.",
+      "runs": "one",
+      "afterRestart": "again",
+      "restartTimes": 3,
+      "useWorktree": false,
+      "steps": [
+        {
+          "id": "out-where",
+          "name": "The folder of the repo",
+          "stepKind": "shell",
+          "command": "mkdir -p \"$HOME/.cache/bright-release\" && printf '{\"folder\": \"%s\"}' \"$PWD\""
+        },
+        {
+          "id": "out-take",
+          "name": "Take what is ready",
+          "stepKind": "record",
+          "action": "queue.take",
+          "args": {
+            "id": "{{queueId}}",
+            "runId": "$args.runId"
+          },
+          "answers": {
+            "taken": {
+              "go": "on"
+            },
+            "nothing": {
+              "go": "on",
+              "to": "out-tidy"
+            }
+          }
+        },
+        {
+          "id": "out-merge",
+          "name": "Merge them",
+          "stepKind": "record",
+          "action": "branch.merge_set",
+          "args": {
+            "path": "{{out-where.folder}}",
+            "branches": "{{out-take.branches}}",
+            "commits": "{{out-take.commits}}",
+            "into": "~/.cache/bright-release/merged",
+            "runId": "$args.runId"
+          }
+        },
+        {
+          "id": "out-put-back",
+          "name": "What clashes waits for the next one",
+          "stepKind": "record",
+          "action": "queue.put_back",
+          "args": {
+            "branches": "{{out-merge.clashed}}",
+            "runId": "$args.runId",
+            "reason": "It clashes with another branch of this release: {{out-merge.clashes}}"
+          }
+        },
+        {
+          "id": "out-scripts",
+          "name": "Scripts of the last release",
+          "stepKind": "shell",
+          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && git archive {{out-merge.base}} scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && printf '{\"folder\": \"%s\"}' \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release\""
+        },
+        {
+          "id": "out-any",
+          "name": "Is there anything left?",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/any-left.sh {{out-merge.merged}}",
+          "answers": {
+            "failed": {
+              "go": "on",
+              "to": "out-tidy"
+            }
+          }
+        },
+        {
+          "id": "out-new",
+          "name": "Is it out already?",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/is-new.sh {{out-merge.commit}} {{out-merge.base}}",
+          "answers": {
+            "failed": {
+              "go": "on",
+              "to": "out-done"
+            }
+          }
+        },
+        {
+          "id": "out-number",
+          "name": "Which number it gets",
+          "stepKind": "record",
+          "action": "branch.next_tag",
+          "args": {
+            "path": "{{out-where.folder}}"
+          }
+        },
+        {
+          "id": "out-kept-news",
+          "name": "Are the news written already?",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/kept-news.sh {{out-merge.folder}} \"$BRIGHT_ARTIFACTS_DIR/news.json\"",
+          "answers": {
+            "passed": {
+              "go": "on",
+              "to": "out-put-news"
+            },
+            "failed": {
+              "go": "on"
+            }
+          }
+        },
+        {
+          "id": "out-write-news",
+          "name": "Write the news",
+          "stepKind": "agent",
+          "prompt": "Write the news for {{out-number.tag}} of this program, for its owner, who tries each change from the What's new page. Write them as one JSON object to the file news.json in the folder $BRIGHT_ARTIFACTS_DIR. When it is there already, correct it or write it again.\n\nWhat goes out, as those who made it named it:\n{{out-take.titles}}\n\nand described it:\n{{out-take.texts}}\n\nThe code is in {{out-merge.folder}}: read it there, with `git -C`, and work in no folder of the repo. All that is new: `git -C {{out-merge.folder}} log --no-merges {{out-merge.base}}..{{out-merge.commit}}`.\n\n{\"summary\": \"one short line\", \"changes\": [{\n  \"text\": \"what is new, in one short line, with [[Key Term]] and `setting.id`\",\n  \"where\": \"how to get there, in words\", \"open\": \"the page or action that opens it\",\n  \"steps\": [{\"key\": \"enter\", \"does\": \"what happens then\"}],\n  \"look\": \"what to look at, when there are no keys\",\n  \"expect\": \"the result\", \"setting\": \"the setting that turns it off\", \"feature\": \"a word or two\"}]}\n\n- 1 to 3 changes for each branch, only what the owner can see or use. text is needed, and steps or look. Leave out what you do not know.\n- Only keys and settings that you found in the code. A page is named {page:tasks} there and not by a number. The newest entries of internal/buildinfo/changelog.json show how it is done.\n- Plain and short words. No version and no date: a script puts them in, checks the entry and commits it.",
+          "whenDone": "stop",
+          "answers": {
+            "written": {
+              "go": "on"
+            }
+          }
+        },
+        {
+          "id": "out-plain-news",
+          "name": "News from the titles",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/plain-news.sh {{out-take.titles}} {{out-take.texts}} >\"$BRIGHT_ARTIFACTS_DIR/news.json\"",
+          "onlyWhenSent": true
+        },
+        {
+          "id": "out-put-news",
+          "name": "Check the news and commit them",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/put-news.sh \"$BRIGHT_ARTIFACTS_DIR/news.json\" {{out-number.tag}} {{out-merge.folder}} {{out-merge.commit}}",
+          "answers": {
+            "failed": {
+              "go": "back",
+              "to": "out-write-news",
+              "times": 2,
+              "then": "out-plain-news"
+            }
+          }
+        },
+        {
+          "id": "out-test",
+          "name": "The full test, once",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/test.sh {{out-merge.folder}}",
+          "cleanEnv": true,
+          "answers": {
+            "failed": {
+              "go": "on",
+              "to": "out-find"
+            }
+          }
+        },
+        {
+          "id": "out-build",
+          "name": "Build it",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/build.sh {{out-merge.folder}} {{out-put-news.commit}} {{out-number.tag}}",
+          "cleanEnv": true
+        },
+        {
+          "id": "out-sign",
+          "name": "Sign it",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/sign.sh {{out-build.program}}",
+          "cleanEnv": true
+        },
+        {
+          "id": "out-push",
+          "name": "Push main and the tag",
+          "stepKind": "record",
+          "action": "branch.push",
+          "args": {
+            "path": "{{out-merge.folder}}",
+            "branches": "HEAD:main",
+            "commit": "{{out-put-news.commit}}",
+            "tag": "{{out-number.tag}}",
+            "message": "{{out-number.tag}}: {{out-take.titles}}"
+          },
+          "loopBackTo": "out-take",
+          "maxRetries": 3
+        },
+        {
+          "id": "out-done",
+          "name": "They are in",
+          "stepKind": "record",
+          "action": "queue.done",
+          "args": {
+            "branches": "{{out-merge.merged}}",
+            "runId": "$args.runId"
+          }
+        },
+        {
+          "id": "out-newest",
+          "name": "The newest program",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/newest.sh"
+        },
+        {
+          "id": "out-start-install",
+          "name": "Start the install",
+          "stepKind": "record",
+          "action": "pipeline.run",
+          "args": {
+            "id": "install-a-version",
+            "values": {
+              "tag": "{{out-newest.tag}}"
+            },
+            "wait": false
+          }
+        },
+        {
+          "id": "out-find",
+          "name": "Which branch it was",
+          "stepKind": "record",
+          "action": "branch.find_breaking",
+          "args": {
+            "path": "{{out-where.folder}}",
+            "branches": "{{out-merge.merged}}",
+            "commits": "{{out-merge.commits}}",
+            "command": "\"$BASE_FOLDER/scripts/release/test-again.sh\""
+          },
+          "answers": {
+            "found": {
+              "go": "on",
+              "to": "out-send-back"
+            },
+            "none": {
+              "go": "back",
+              "to": "out-test",
+              "times": 1,
+              "then": "end"
+            }
+          },
+          "onlyWhenSent": true
+        },
+        {
+          "id": "out-send-back",
+          "name": "It goes back, the others go out",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/send-back.sh {{out-take.entryIds}} {{out-find.breaking}} {{out-find.output}} {{out-find.tries}}",
+          "answers": {
+            "passed": {
+              "go": "back",
+              "to": "out-take",
+              "times": 5,
+              "then": "end"
+            }
+          },
+          "onlyWhenSent": true
+        },
+        {
+          "id": "out-tidy",
+          "name": "Tidy up",
+          "stepKind": "shell",
+          "command": "if [ -x \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/tidy-up.sh\" ]; then \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/tidy-up.sh\" {{queueId}}; fi"
+        }
+      ]
+    },
+    {
+      "id": "install-a-version",
+      "title": "Install Bright",
+      "description": "Puts the program of one version, named by its tag, in place. What runs goes on as it is until the next pipeline. Value: tag, such as v0.3.123.",
+      "runs": "one",
+      "afterRestart": "again",
+      "restartTimes": 3,
+      "useWorktree": false,
+      "steps": [
+        {
+          "id": "place-scripts",
+          "name": "Scripts of the last release",
+          "stepKind": "shell",
+          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && printf '{\"folder\": \"%s\"}' \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release\""
+        },
+        {
+          "id": "place-check",
+          "name": "Look at the program",
+          "stepKind": "shell",
+          "command": "\"{{place-scripts.folder}}\"/check-program.sh {{tag}}"
+        },
+        {
+          "id": "place-put",
+          "name": "Put it in place",
+          "stepKind": "record",
+          "action": "file.replace",
+          "args": {
+            "path": "~/bin/bright",
+            "with": "{{place-check.program}}"
+          }
+        },
+        {
+          "id": "place-start-update",
+          "name": "Start the update",
+          "stepKind": "record",
+          "action": "pipeline.run",
+          "args": {
+            "id": "update-what-runs",
+            "wait": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "update-what-runs",
+      "title": "Update what runs",
+      "description": "Waits until no other pipeline is at work. Then the daemon hands its panes to the installed program, and the owner gets a note. It needs no value.",
+      "runs": "alone",
+      "afterRestart": "again",
+      "restartTimes": 3,
+      "useWorktree": false,
+      "steps": [
+        {
+          "id": "load-scripts",
+          "name": "Scripts of the last release",
+          "stepKind": "shell",
+          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && printf '{\"folder\": \"%s\"}' \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release\""
+        },
+        {
+          "id": "load-daemon",
+          "name": "Hand over the panes",
+          "stepKind": "shell",
+          "command": "\"{{load-scripts.folder}}\"/check-running.sh || \"$HOME/bin/bright\" daemon upgrade --force"
+        },
+        {
+          "id": "load-check",
+          "name": "Does the new one answer?",
+          "stepKind": "shell",
+          "command": "\"{{load-scripts.folder}}\"/check-running.sh"
+        },
+        {
+          "id": "load-tell",
+          "name": "Tell the owner",
+          "stepKind": "record",
+          "action": "page.create",
+          "args": {
+            "slug": "newest-version",
+            "title": "{{load-check.version}} is installed: g U",
+            "summary": "g U loads it into this window",
+            "body": "# {{load-check.version}} is installed\n\nThe daemon runs it already. Your windows still have the version they began with.\n\n- **g U** loads the new one into a window. Your panes keep running.\n- What is new stands on the What's new page.\n- The program from before is beside the new one: `~/bin/bright.old`."
+          }
+        }
+      ]
+    },
+    {
+      "id": "try-the-signature",
+      "title": "Try to sign",
+      "description": "Signs a copy of the installed program the way a release does, and throws the copy away. For the first time, with the owner at the Mac.",
+      "runs": "one",
+      "useWorktree": false,
+      "steps": [
+        {
+          "id": "try-scripts",
+          "name": "Scripts of the last release",
+          "stepKind": "shell",
+          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && printf '{\"folder\": \"%s\"}' \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release\""
+        },
+        {
+          "id": "try-sign",
+          "name": "Sign a copy",
+          "stepKind": "shell",
+          "command": "\"{{try-scripts.folder}}\"/try-signing.sh",
+          "cleanEnv": true
+        }
+      ]
+    }
+  ],
+  "queues": [
+    {
+      "id": "bright-goes-out",
+      "title": "Release Bright",
+      "description": "Branches that are done. They go out together, 2 minutes after the last one was handed in and at the latest 10 minutes after the first one was ready.",
+      "starts": "after_pause",
+      "pauseSec": 120,
+      "longestSec": 600,
+      "readyPipelineId": "ready-for-release",
+      "runPipelineId": "release-what-is-ready",
+      "words": "Do not release by yourself. Commit your branch and hand it in: bright queue add --handoff FILE",
+      "page": {
+        "run": "Release {{out-number.tag}}",
+        "entry": "Branch",
+        "notes": {
+          "waits_for_you": "the others go out without it"
+        },
+        "results": {
+          "out-take": "{{out-take.entryIds}} branches"
+        }
+      }
+    }
+  ]
+}

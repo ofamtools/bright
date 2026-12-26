@@ -1,0 +1,10 @@
+#!/bin/bash
+# tidy-up.sh QUEUE: remove the branches and folders of all that went out. A folder in which somebody
+# is, or was a moment ago, stays until the next time. Then the main checkout, where this has to run,
+# goes on to the newest main if nothing is in the way. It never fails a release.
+[ -n "$1" ] || { sed -n '2,4s/^# //p' "$0"; exit 2; }
+out=$(bright record list --kind queue_entry --json | jq -r --arg q "$1" '.data[]?.props | select(.queueId == $q and .state == "done") | "\(.branch) \(.readyCommit)"' |
+	sort -u | while read -r branch commit; do ! git show-ref --verify --quiet "refs/heads/$branch" || echo "$branch $commit"; done)
+[ -z "$out" ] || "$(dirname "$0")/limit.sh" 300 bright worktree cleanup_merged --path "$PWD" --branches "$(cut -d' ' -f1 <<<"$out" | paste -sd, -)" --commits "$(cut -d' ' -f2 <<<"$out" | paste -sd, -)" || true
+[ "$(git symbolic-ref --short -q HEAD)" != main ] || git merge --quiet --ff-only origin/main 2>&1 | tail -2
+exit 0
