@@ -1,4 +1,11 @@
 [
+{"version":"v0.3.114","since":"v0.3.113",
+"keys":[
+{"what":"new","now":{"id":"spec.record.show_in_finder","title":"show in Finder","action":"record.show_in_finder","key":"g F","mode":"normal","when":"hasPlace"}}
+],
+"actions":[
+{"what":"new","now":{"id":"record.show_in_finder","title":"Show in Finder","key":"g F"}}
+]},
 {"version":"v0.3.113","since":"v0.3.110",
 "settings":[
 {"what":"new","now":{"id":"history.remove_steps","title":"Remove Old Steps from the History","value":true}}

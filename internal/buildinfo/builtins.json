@@ -1,4 +1,4 @@
-{"version":"v0.3.113",
+{"version":"v0.3.114",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -219,6 +219,7 @@
 ,{"id":"spec.record.paste","title":"paste","action":"record.paste","key":"p","mode":"normal"}
 ,{"id":"spec.record.set","title":"edit","action":"record.set","key":"e","mode":"normal"}
 ,{"id":"spec.record.show","title":"show page","action":"record.show","key":"g o","mode":"normal"}
+,{"id":"spec.record.show_in_finder","title":"show in Finder","action":"record.show_in_finder","key":"g F","mode":"normal","when":"hasPlace"}
 ,{"id":"spec.record.toggle_mark","title":"mark","action":"record.toggle_mark","key":"g M","mode":"normal","when":"hasFocus"}
 ,{"id":"spec.record.toggle_pin","title":"pin","action":"record.toggle_pin","key":"g *","mode":"normal","when":"hasFocus"}
 ,{"id":"spec.record.toggle_star","title":"star","action":"record.toggle_star","key":"*","mode":"normal","when":"hasFocus"}
@@ -664,6 +665,7 @@
 ,{"id":"record.restore","title":"Restore archived record"}
 ,{"id":"record.set","title":"Set property","key":"e"}
 ,{"id":"record.show","title":"Open record Show page","key":"g o"}
+,{"id":"record.show_in_finder","title":"Show in Finder","key":"g F"}
 ,{"id":"record.toggle_mark","title":"Toggle mark","key":"g M"}
 ,{"id":"record.toggle_pin","title":"Toggle pin","key":"g *"}
 ,{"id":"record.toggle_star","title":"Toggle star","key":"*"}

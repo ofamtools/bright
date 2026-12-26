@@ -175,6 +175,7 @@ func New(opts Options) *App {
 		if sub, ok := a.mux.(appKeySubscriber); ok {
 			sub.SetAppKeyCallback(a.EnqueueKeys)
 		}
+		a.hearNotices()
 	}
 	if a.scheduler != nil {
 		a.scheduler.SetTickCallback(func() {

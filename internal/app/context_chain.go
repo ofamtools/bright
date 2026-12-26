@@ -117,6 +117,8 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 		evalFacts.FocusedKind = dot.Kind
 		evalFacts.HasFocus = true
 		evalFacts.MinorModes = ownModes
+		target, _ := a.dotActionTarget()
+		evalFacts.Extra = a.withPlace(evalFacts.Extra, target, nil)
 	} else if rec, ok := a.focusedRecord(); ok {
 		for _, parent := range a.parentsOf(rec) {
 			if pm := a.minorModes(parent.Kind, true); len(pm) > 0 {

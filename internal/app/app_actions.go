@@ -84,6 +84,10 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		a.openRecordShowWithView(rec.Ref(), viewOverride)
 		return
 
+	case showInFinder:
+		a.showInFinder(args, rec)
+		return
+
 	case "view.open":
 		args = staticArgs // not the focused record: it is about what draws that
 
