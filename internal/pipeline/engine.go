@@ -80,6 +80,7 @@ type Engine struct {
 	resumeCh        map[string]chan struct{}
 	ended           map[string]chan struct{} // closed when the run is followed no more
 	startMu         sync.Mutex               // held from the look for a run to its record
+	turns           *turnKeeper
 	cleanups        timedCleanups
 	stopping        bool
 	runs            sync.WaitGroup
@@ -99,6 +100,7 @@ func NewEngine(st *store.Store, m mux.Backend, invoker ActionInvoker) *Engine {
 		paused:    make(map[string]bool),
 		resumeCh:  make(map[string]chan struct{}),
 		ended:     make(map[string]chan struct{}),
+		turns:     newTurnKeeper(),
 	}
 }
 
@@ -131,12 +133,14 @@ func (e *Engine) Active() ([]string, error) {
 }
 
 // Cancel aborts an in-flight pipeline run by run ID.
-func (e *Engine) Cancel(runID string) bool {
+func (e *Engine) Cancel(runID string) bool { return e.cancelFor(runID, nil) }
+
+func (e *Engine) cancelFor(runID string, why error) bool {
 	e.mu.Lock()
 	cancel, ok := e.cancels[runID]
 	e.mu.Unlock()
 	if ok {
-		cancel(nil)
+		cancel(why)
 	}
 	return ok
 }

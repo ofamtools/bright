@@ -73,7 +73,7 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 			if runs, err := d.store.List(ctx, domain.Query{Kind: "run", Limit: 10}); err == nil {
 				for _, r := range runs {
 					st := r.StringProp("status")
-					if st == "running" || st == "needs_input" || st == "paused" {
+					if st == "running" || st == "needs_input" || st == "paused" || st == "queued" {
 						runID = r.ID
 						break
 					}

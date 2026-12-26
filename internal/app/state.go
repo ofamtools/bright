@@ -102,6 +102,7 @@ type dataCache struct {
 	storedTurns    []domain.Record // the same turns as they are stored
 	pipelines      []domain.Record
 	steps          []domain.Record
+	pipeSteps      pipeStepCache
 	runs           []domain.Record
 	prs            []domain.Record
 	slackMsgs      []domain.Record
