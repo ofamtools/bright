@@ -69,11 +69,11 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		a.stepPage(1)
 		return dispatch.Result{Message: "Page -> " + string(a.ui.page)}, true, nil
 	case "ui.page.goto":
-		target := strings.ToLower(domain.FormatValue(args["page"]))
+		target := string(a.shownPage(pageID(strings.ToLower(domain.FormatValue(args["page"])))))
 		for _, p := range pageOrder {
 			if string(p.id) == target || p.num == target {
 				a.switchPage(p.id)
-				return dispatch.Result{Message: "Page -> " + p.label}, true, nil
+				return dispatch.Result{Message: "Page -> " + a.mainLabel(p.id, p.label)}, true, nil
 			}
 		}
 		if target == string(pageFiles) {
@@ -104,6 +104,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		if target == string(pageWhatsNew) {
 			return a.openWhatsNew(), true, nil
+		}
+		if target == string(pageMyQuestions) {
+			a.switchPage(pageMyQuestions)
+			return dispatch.Result{Message: "Page -> My questions"}, true, nil
 		}
 		if target == string(pageByPane) {
 			return a.openByPane(), true, nil

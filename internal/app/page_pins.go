@@ -46,6 +46,7 @@ var pinnableAuxPages = []auxPageMeta{
 	{token: "by_pane", id: pageByPane, label: "By pane", icon: "◫", color: "cyan", hint: "What each pane works on, the conversation with it, and what waits there"},
 	{token: "nouns", id: pageNouns, label: "Nouns", icon: "◈", color: "cyan", hint: "Every noun on the left; icon, color, opens-on, pages, actions, bindings, mode and missing actions on the right"},
 	{token: "topics", id: pageTopics, label: "Topics", icon: "◈", color: "teal", hint: "What you said about each thing, across all panes"},
+	{token: "my_questions", id: pageMyQuestions, label: "My questions", icon: "?", color: "cyan", hint: "What you asked, in your own words, with the answers (g Q)"},
 }
 
 func (a *App) activeCustomPageID() string {
@@ -186,7 +187,7 @@ func (a *App) topBarTabs() []topTab {
 		tabs = append(tabs, topTab{
 			id:    p.id,
 			num:   p.num,
-			label: p.label,
+			label: a.mainLabel(p.id, p.label),
 			color: "accent",
 		})
 	}

@@ -120,6 +120,9 @@ func StatefulStructs() map[string][]string {
 		"internal/page/talk/exchange.go":             {"Reader", "Senders"},
 		"internal/page/talk/topics.go":               {"Topics"},
 		"internal/page/talk/fix.go":                  {"Fix"},
+		"internal/page/asks/asks.go":                 {"side"},
+		"internal/page/asks/decisions.go":            {"Decisions"},
+		"internal/page/asks/mine.go":                 {"Mine"},
 		"internal/app/record_home.go":                {"revealState"},
 		"internal/page/nouns/nouns.go":               {"Page"},
 	}

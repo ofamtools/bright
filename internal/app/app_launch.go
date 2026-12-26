@@ -379,7 +379,7 @@ func (a *App) openArtifactsPickerForFocused() {
 
 func (a *App) actOnArtifact(art domain.Record) {
 	switch art.Kind {
-	case "question":
+	case "question", "decision":
 		a.answerQuestion(art)
 	case "document":
 		a.runAction("document.open", map[string]any{"id": art.ID})

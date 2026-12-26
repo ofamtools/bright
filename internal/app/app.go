@@ -128,6 +128,7 @@ func New(opts Options) *App {
 		remoteKeyCh: make(chan []keymap.Key, 64),
 	}
 	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
+	a.hosted.drawInstead(a.standIn)
 	a.summarizer = newSummaryDebouncer(a.writeAutoTurnSummary)
 	if a.dispatcher != nil {
 		if a.signals != nil {
@@ -426,6 +427,7 @@ func (a *App) spawnDemoPanes() {
 }
 
 func (a *App) switchPage(id pageID) {
+	id = a.shownPage(id)
 	if a.ui.page != id {
 		a.pushNavHistory()
 	}

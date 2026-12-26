@@ -148,7 +148,7 @@ func (a *App) openProjectFilterPicker() {
 
 func isContextItemKind(kind string) bool {
 	switch kind {
-	case "context", "page", "link", "document", "pr", "snippet", "video", "question", "slack_message", "command", "service", "repo", "worktree":
+	case "context", "page", "link", "document", "pr", "snippet", "video", "question", "decision", "slack_message", "command", "service", "repo", "worktree":
 		return true
 	default:
 		return false
@@ -417,7 +417,7 @@ func (a *App) openContextTargetChooser() {
 func (a *App) allContextRecords() []domain.Record {
 	ctx := context.Background()
 	showArchived := a.settingBool("ui.show_archived", false)
-	kinds := []string{"context", "page", "link", "document", "pr", "snippet", "video", "question", "slack_message", "command", "service", "dir", "repo", "worktree"}
+	kinds := []string{"context", "page", "link", "document", "pr", "snippet", "video", "question", "decision", "slack_message", "command", "service", "dir", "repo", "worktree"}
 	var out []domain.Record
 	for _, k := range kinds {
 		list, _ := a.store.List(ctx, domain.Query{Kind: k, IncludeArchived: showArchived})
@@ -443,7 +443,7 @@ func (a *App) allAttachableItems(includeWork bool, exclude domain.Ref) []picker.
 			}
 		}
 	} else {
-		kinds = []string{"context", "page", "link", "document", "pr", "snippet", "video", "question", "slack_message", "command", "service", "dir", "repo", "worktree"}
+		kinds = []string{"context", "page", "link", "document", "pr", "snippet", "video", "question", "decision", "slack_message", "command", "service", "dir", "repo", "worktree"}
 	}
 	var recs []domain.Record
 	for _, k := range kinds {

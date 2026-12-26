@@ -158,13 +158,19 @@ func (a *App) openPageJumpPicker() {
 		}
 		items = append(items, picker.Item{
 			ID:     "page:" + string(p.id),
-			Label:  p.label,
+			Label:  a.mainLabel(p.id, p.label),
 			Badge:  badge,
 			Detail: "Workspace page (g " + p.num + ")",
 			Color:  col,
 		})
 	}
 	items = append(items, a.workPickerItems()...)
+	if a.decisionsPageOn() {
+		items = append(items, picker.Item{
+			ID: "page:" + string(pageMyQuestions), Label: "? My questions (What You Asked)", Badge: "g Q",
+			Detail: "Your questions in your own words, with the answers", Color: "cyan",
+		})
+	}
 	if a.byPaneInNavigation() {
 		items = append(items, picker.Item{
 			ID:     "page:" + string(pageByPane),

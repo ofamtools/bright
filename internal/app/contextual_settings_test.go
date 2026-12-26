@@ -226,7 +226,7 @@ func TestContextualSettingsSurfacesRenderedNounSchemasAndOpensSchemaForm(t *test
 	}{
 		{"tasks", "task", []string{"task", "lane", "pane", "turn"}},
 		{"agents", "pane", []string{"pane", "task"}},
-		{"questions", "question", []string{"question"}},
+		{"questions", "question", []string{"decision", "question"}},
 		{"pipelines", "lane", []string{"pipeline", "run", "step", "lane"}},
 		{"feed", "turn", []string{"turn", "pane", "summary_report"}},
 		{"tasks", "project", []string{"task", "lane", "pane", "turn", "project"}},

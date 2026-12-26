@@ -11,7 +11,7 @@ import (
 
 // The setting takes the By pane page out of the page picker and the pins. Its command opens
 // it either way, the hints name no key that the page takes, and enter on the questions badge
-// lands on the Questions page, on that question.
+// lands on the Decisions page, on that decision.
 func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
 	u := newHub(t, 132, 40)
 	u.mux.add("pane-a", "Alpha", "", "idle")
@@ -35,7 +35,7 @@ func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
 	if err := u.a.runAction("ui.page.by_pane", nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := u.screen(); !strings.Contains(got, "NEEDS YOU") || !strings.Contains(got, "1 question") || !strings.Contains(got, "The cart is made.") {
+	if got := u.screen(); !strings.Contains(got, "NEEDS YOU") || !strings.Contains(got, "1 decision") || !strings.Contains(got, "The cart is made.") {
 		t.Fatalf("the page shows the pane, its badge and the last exchange:\n%s", got)
 	}
 	u.wantFocused("pane", "pane-a")

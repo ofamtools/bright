@@ -13,7 +13,7 @@ import (
 // domain.EnterOpensHomeSetting restores when it is off.
 var homesBefore = map[string]string{
 	"page": domain.HomeSelf, "summary_report": domain.HomeSource,
-	"pane": "feed", "turn": "feed", "question": "questions", "task": "tasks",
+	"pane": "feed", "turn": "feed", "question": "decisions my_questions", "decision": "decisions", "task": "tasks",
 }
 
 // homeOf is where enter takes a record of this noun.
@@ -47,7 +47,7 @@ func (a *App) openHomeRef(ref domain.Ref) {
 func (a *App) openHome(rec domain.Record) {
 	places := strings.Fields(a.homeOf(rec.Kind))
 	for _, place := range places {
-		id := pageID(place)
+		id := a.shownPage(pageID(place))
 		if place == domain.HomeSelf && rec.Kind == "page" {
 			id = pageCustom
 		}
@@ -90,7 +90,7 @@ func (a *App) openAt(place string, rec domain.Record) (string, bool) {
 	case isCustom:
 		return a.openOnCustomPage(custom, rec)
 	}
-	return a.openOnPage(pageID(place), rec)
+	return a.openOnPage(a.shownPage(pageID(place)), rec)
 }
 
 // openSourceOf follows a record that is about another one, such as a summary of a pane.

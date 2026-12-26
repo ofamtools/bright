@@ -112,6 +112,7 @@ func TestPickerModalShowsFullDetailInPreviewPane(t *testing.T) {
 
 func TestQuestionsPageGroupedBatchFlowZeroModals(t *testing.T) {
 	h := newUI(t)
+	h.onePageForQuestions()
 	h.a.screen.Resize(160, 48)
 
 	// Create a 3-question batch via question.ask (choices + choices + freeform).
@@ -235,6 +236,7 @@ func TestSignalsExtractorAutoGroupsMultipleQuestions(t *testing.T) {
 
 func TestQuestionsGroupedOptOutSetting(t *testing.T) {
 	h := newUI(t)
+	h.onePageForQuestions()
 	h.a.runAction("record.set", map[string]any{"kind": "setting", "id": "ui.questions_grouped", "key": "value", "value": false})
 	h.a.refreshCacheIfNeeded()
 
@@ -247,6 +249,7 @@ func TestQuestionsGroupedOptOutSetting(t *testing.T) {
 
 func TestFailedQuestionSubmitKeepsDrafts(t *testing.T) {
 	h := newUI(t)
+	h.onePageForQuestions()
 	h.a.openQuestionsPageFor(h.get("question", "qst-agent-01"))
 	h.press("i")
 	h.text("keep me")
@@ -260,4 +263,10 @@ func TestFailedQuestionSubmitKeepsDrafts(t *testing.T) {
 	if f, _ := h.a.hostedFacts(); f.Extra["drafted"] == "" {
 		t.Fatal("a failed submit must keep the draft")
 	}
+}
+
+// onePageForQuestions brings back the page that had decisions and questions together.
+func (h *uiHarness) onePageForQuestions() {
+	h.a.runAction("record.set", map[string]any{"kind": "setting", "id": domain.DecisionsPageSetting, "key": "value", "value": false})
+	h.a.refreshCacheIfNeeded()
 }

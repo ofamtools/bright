@@ -237,7 +237,8 @@ func (a *App) isReplayPaneAskingQuestion(paneID, captured string, info mux.PaneI
 	// Check open agent-originated questions captured for this pane since submission.
 	if a.store != nil && a.replay != nil {
 		since := a.replay.submittedAt()
-		if qs, err := a.store.List(context.Background(), domain.Query{Kind: "question", Limit: 50}); err == nil {
+		for _, kind := range []string{"decision", "question"} {
+			qs, _ := a.store.List(context.Background(), domain.Query{Kind: kind, Limit: 50})
 			for _, q := range qs {
 				if q.StringProp("paneId") == paneID &&
 					domain.NeedsAnswer(q) &&

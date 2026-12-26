@@ -316,6 +316,10 @@ func (a *App) applyFormField(idx int, v any) {
 }
 
 func (a *App) answerQuestion(rec domain.Record) {
+	if rec.BoolProp(domain.SeveralProp) && a.decisionsPageOn() {
+		a.openQuestionsPageFor(rec) // the list below allows one option only
+		return
+	}
 	send := func(val string) {
 		if strings.TrimSpace(val) != "" {
 			a.runAction("question.answer", map[string]any{"id": rec.ID, "answer": val})
@@ -324,7 +328,7 @@ func (a *App) answerQuestion(rec domain.Record) {
 	title := "Answer · " + questions.FullText(rec)
 	details := rec.StringProp("details")
 	custom := func() {
-		a.openInputDialogWithContext(title, details, "Enter answer (g q opens the grouped Questions page)", rec.StringProp("answer"), send)
+		a.openInputDialogWithContext(title, details, "Enter answer (g q opens the whole explanation)", rec.StringProp("answer"), send)
 	}
 	var items []picker.Item
 	for _, s := range extractStringSlice(rec.Props["choices"]) {

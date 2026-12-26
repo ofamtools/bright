@@ -46,7 +46,7 @@ var pageOrder = []struct {
 	{pagePipelines, "5", "Pipelines"},
 	{pageData, "6", "Data"},
 	{pageConfig, "7", "Config"},
-	{pageQuestions, "8", "Questions"},
+	{pageQuestions, "8", "Decisions"},
 	{pagePrototypes, "9", "Prototypes"},
 }
 
@@ -109,6 +109,7 @@ type dataCache struct {
 	dirs           []domain.Record
 	snippets       []domain.Record
 	questions      []domain.Record
+	decisions      []domain.Record
 	profiles       []domain.Record
 	schedules      []domain.Record
 	pomodoros      []domain.Record
@@ -302,6 +303,7 @@ func (c *dataCache) filterByProject(projFilter string, match func(domain.Record)
 	c.dirs = keep(c.dirs)
 	c.snippets = keep(c.snippets)
 	c.questions = keep(c.questions)
+	c.decisions = keep(c.decisions)
 	c.lanes = keep(c.lanes)
 	c.services = keep(c.services)
 	c.summaryReports = keep(c.summaryReports)

@@ -429,6 +429,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageConfig, true
 	case pageQuestions:
 		return pageQuestions, true
+	case pageMyQuestions:
+		return pageMyQuestions, true
 	case pageToday:
 		return pageToday, true
 	case pageSchedules:

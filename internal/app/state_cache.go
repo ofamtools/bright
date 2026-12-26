@@ -126,6 +126,7 @@ func (a *App) refreshCacheIfNeeded() {
 	c.setProjectExtras(ctxRecs, dirRecs)
 	c.snippets, _ = a.store.List(ctx, domain.Query{Kind: "snippet", Tag: tagFilter, IncludeArchived: showArchived})
 	c.questions, _ = a.store.List(ctx, domain.Query{Kind: "question", Tag: tagFilter, IncludeArchived: showArchived})
+	c.decisions, _ = a.store.List(ctx, domain.Query{Kind: "decision", Tag: tagFilter, IncludeArchived: showArchived})
 	c.profiles, _ = a.store.List(ctx, domain.Query{Kind: "profile", SortBy: "id", IncludeArchived: showArchived})
 	c.schedules, _ = a.store.List(ctx, domain.Query{Kind: "schedule", SortBy: "id", IncludeArchived: showArchived})
 	c.pomodoros, _ = a.store.List(ctx, domain.Query{Kind: "pomodoro", SortBy: "id", IncludeArchived: showArchived})
@@ -243,9 +244,11 @@ func (a *App) activePomodoro() (domain.Record, bool) {
 
 func (a *App) openAgentQuestionCount() int {
 	n := 0
-	for _, q := range a.ui.cache.questions {
-		if domain.NeedsAnswer(q) {
-			n++
+	for _, kind := range []string{"decision", "question"} {
+		for q := range a.cachedRecords(kind) {
+			if domain.NeedsAnswer(q) {
+				n++
+			}
 		}
 	}
 	return n
@@ -522,9 +525,11 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 		}
 		return false
 	}
-	for _, q := range a.ui.cache.questions {
-		if match(q) {
-			out = append(out, q)
+	for _, kind := range []string{"decision", "question"} {
+		for q := range a.cachedRecords(kind) {
+			if match(q) {
+				out = append(out, q)
+			}
 		}
 	}
 	for _, pr := range a.ui.cache.prs {

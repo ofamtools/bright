@@ -144,7 +144,7 @@ func TestArtifactsSplitByType(t *testing.T) {
 	// Default ui.artifacts_by_kind=true: separate sections per present kind, independent
 	// pagers per kind (Documents 12 -> Page 1 of 2, Links 12 -> Page 1 of 2), empty kinds hidden.
 	hub := u.hub()
-	u.wantText("per-kind sections", hub, "QUESTIONS & Q&A (2)", "DOCUMENTS & ARTIFACTS (12)", "LINKS (12)", "PULL REQUESTS (1)", "Page 1 of 2")
+	u.wantText("per-kind sections", hub, "DECISIONS (2)", "DOCUMENTS & ARTIFACTS (12)", "LINKS (12)", "PULL REQUESTS (1)", "Page 1 of 2")
 	u.wantNoText("empty kinds hidden", hub, "SNIPPETS", "VIDEOS", "ARTIFACTS & QUESTIONS")
 
 	// Move cursor into Documents and page ONLY Documents to Page 2; Links stays on Page 1.
@@ -189,7 +189,7 @@ func TestArtifactsSplitByType(t *testing.T) {
 		t.Errorf("documents page 2 after filtering has %d rows, want 2:\n%s", n, u.hub())
 	}
 	u.set("setting", "ui.tasks_hub_filter_bar", "value", false)
-	if strings.Contains(u.hub(), "Questions 2") {
+	if strings.Contains(u.hub(), "Decisions 2") {
 		t.Error("ui.tasks_hub_filter_bar off must hide the filter bar")
 	}
 

@@ -1,0 +1,52 @@
+package app
+
+import (
+	"bright/internal/domain"
+	"bright/internal/page"
+)
+
+const (
+	pageMyQuestions pageID = "my_questions"
+	// pageAsksBefore is the one page that had both decisions and questions. It is drawn in the
+	// place of Decisions while the setting is off.
+	pageAsksBefore pageID = "questions_before"
+)
+
+// decisionsPageOn is false when the setting brings the one Questions page back.
+func (a *App) decisionsPageOn() bool {
+	return a.settingBool(domain.DecisionsPageSetting, true)
+}
+
+// shownPage is the page to open for a name. Decisions has the place and the ID that the
+// Questions page had, so that keys, pins and links to it still work.
+func (a *App) shownPage(id pageID) pageID {
+	if id == "decisions" || id == pageMyQuestions && !a.decisionsPageOn() {
+		return pageQuestions
+	}
+	return id
+}
+
+// standIn is the page to draw at the place of another one.
+func (a *App) standIn(id pageID) pageID {
+	if id == pageQuestions && !a.decisionsPageOn() {
+		return pageAsksBefore
+	}
+	return id
+}
+
+// mainLabel is the name of a page that has a number key.
+func (a *App) mainLabel(id pageID, label string) string {
+	if a.standIn(id) == pageAsksBefore {
+		return "Questions"
+	}
+	return label
+}
+
+// openQuestionsPageFor opens the page of a decision or a question, on that record.
+func (a *App) openQuestionsPageFor(rec domain.Record) {
+	id := pageQuestions
+	if domain.AskKind(rec) == domain.AskQuestion {
+		id = pageMyQuestions
+	}
+	a.openHostedPage(id, page.Show{Record: rec})
+}

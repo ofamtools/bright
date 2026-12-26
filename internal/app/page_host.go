@@ -14,6 +14,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/activity"
 	"bright/internal/page/agents"
+	"bright/internal/page/asks"
 	"bright/internal/page/bypane"
 	"bright/internal/page/checklists"
 	"bright/internal/page/checkouts"
@@ -52,13 +53,15 @@ type pageHost struct {
 	keys      map[pageID][]page.Key
 	modals    map[overlayKind]page.Page
 	modalKeys map[overlayKind][]page.Key
-	first     map[pageID]bool // pages whose keys win over the shell's
+	first     map[pageID]bool     // pages whose keys win over the shell's
+	standIn   func(pageID) pageID // the page that is drawn under this ID
 }
 
 func newPageHost(comp *composer.Box) *pageHost {
 	h := &pageHost{
 		pages: map[pageID]page.Page{}, keys: map[pageID][]page.Key{}, first: map[pageID]bool{},
 		modals: map[overlayKind]page.Page{}, modalKeys: map[overlayKind][]page.Key{},
+		standIn: func(id pageID) pageID { return id },
 	}
 	focusPage, summaryModal := focus.Specs()
 	todayPage, todayModal := today.Specs()
@@ -66,13 +69,14 @@ func newPageHost(comp *composer.Box) *pageHost {
 	tasksPage, tasksModal := tasks.Specs()
 	filesPage, filesModal := files.Specs()
 	worktreesPage, reposPage := checkouts.Specs()
+	decisionsPage, minePage := asks.Specs()
 	for id, spec := range map[pageID]page.Spec{
 		pageAgents:     agents.Spec(),
 		pageConfig:     config.Spec(),
 		pageData:       data.Spec(),
 		pageFeed:       feedPage,
 		pageFocus:      focusPage,
-		pageQuestions:  questions.Spec(),
+		pageQuestions:  decisionsPage,
 		pageTasks:      tasksPage,
 		pageToday:      todayPage,
 		pageSchedules:  schedules.Spec(),
@@ -94,6 +98,8 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageByPane:       bypane.Spec(),
 		pageNouns:        nouns.Spec(),
 		pageTopics:       topics.Spec(),
+		pageMyQuestions:  minePage,
+		pageAsksBefore:   questions.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
@@ -110,7 +116,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 }
 
 func (h *pageHost) page(id pageID) (page.Page, bool) {
-	p, ok := h.pages[id]
+	p, ok := h.pages[h.standIn(id)]
 	return p, ok
 }
 
@@ -133,11 +139,14 @@ func (h *pageHost) modal(kind overlayKind) (page.Page, bool) {
 	return p, ok
 }
 
-func (h *pageHost) keysFirst(id pageID) bool { return h.first[id] }
+// drawInstead sets which page takes the place of another one.
+func (h *pageHost) drawInstead(standIn func(pageID) pageID) { h.standIn = standIn }
+
+func (h *pageHost) keysFirst(id pageID) bool { return h.first[h.standIn(id)] }
 
 // key finds the page's own key whose guard holds.
 func (h *pageHost) key(id pageID, name, mode string, guards map[string]string) (page.Key, bool) {
-	return matchKey(h.keys[id], name, mode, guards)
+	return matchKey(h.keys[h.standIn(id)], name, mode, guards)
 }
 
 func (h *pageHost) modalKey(kind overlayKind, name, mode string, guards map[string]string) (page.Key, bool) {
@@ -187,7 +196,7 @@ func (d pageSnapshot) FocusedDot() (domain.DotSpec, bool) { return d.app.focused
 func (d pageSnapshot) Pages() iter.Seq2[string, string] {
 	return func(yield func(string, string) bool) {
 		for _, p := range pageOrder {
-			if !yield(p.num, p.label) {
+			if !yield(p.num, d.app.mainLabel(p.id, p.label)) {
 				return
 			}
 		}
@@ -338,7 +347,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 				a.ui.vimCount = 0
 			}
 			if !e.Record.Ref().IsZero() {
-				if e.NoHistory && e.Record.Kind == "question" {
+				if e.NoHistory && page.IsAsk(e.Record.Kind) {
 					a.openQuestionsPageFor(e.Record)
 				} else {
 					a.deepLinkRecord(e.Record)
@@ -757,12 +766,9 @@ func (a *App) hostedWakeDue(now time.Time) bool {
 	return !at.IsZero() && !now.Before(at)
 }
 
-func (a *App) openQuestionsPageFor(rec domain.Record) {
-	a.openHostedPage(pageQuestions, page.Show{Record: rec})
-}
-
 // openHostedPage goes to a page and tells it what to show.
 func (a *App) openHostedPage(id pageID, in page.Intent) {
+	id = a.shownPage(id)
 	a.ui.page = id
 	a.tell(id, in)
 }
@@ -794,6 +800,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.prs)
 	case "question":
 		return slices.Values(c.questions)
+	case "decision":
+		return slices.Values(c.decisions)
 	case "run":
 		return slices.Values(c.runs)
 	case "schedule":

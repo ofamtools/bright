@@ -541,8 +541,8 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 			return
 		}
 
-	case "question.answer":
-		if !ok || rec.Kind != "question" {
+	case "question.answer", "decision.answer":
+		if !ok || !page.IsAsk(rec.Kind) {
 			return
 		}
 		a.answerQuestion(rec)

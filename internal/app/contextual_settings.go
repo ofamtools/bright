@@ -30,7 +30,7 @@ var pageSettingPrefixes = map[string][]string{
 	"tasks":      {"ui.tasks_", "task.", "tasks."},
 	"feed":       {"ui.feed_", "feed.", "ui.reply_", "ui.expand_modal_"},
 	"data":       {"ui.data_", "data."},
-	"questions":  {"ui.questions_", "questions.", "question."},
+	"questions":  {"ui.questions_", "questions.", "question.", "ui.decisions_"},
 	"agents":     {"ui.agents_", "ui.pane_", "agent.", "mux."},
 	"pipelines":  {"ui.pipelines_", "pipeline.", "pipelines."},
 	"focus":      {"ui.focus_", "focus.", "summary."},
@@ -70,10 +70,10 @@ var pageSettingExtras = map[string][]string{
 var pageRenderedNouns = map[string][]string{
 	"tasks":      {"task", "lane", "pane", "turn"},
 	"agents":     {"pane", "task"},
-	"questions":  {"question"},
+	"questions":  {"decision", "question"},
 	"pipelines":  {"pipeline", "run", "step", "lane"},
 	"feed":       {"turn", "pane", "summary_report"},
-	"focus":      {"task", "pane", "question", "summary_report"},
+	"focus":      {"task", "pane", "decision", "summary_report"},
 	"today":      {"task", "document", "pomodoro"},
 	"checklists": {"checklist", "checklist_item"},
 	"schedules":  {"schedule", "pomodoro", "pipeline"},
@@ -83,6 +83,7 @@ var pageRenderedNouns = map[string][]string{
 
 	"coordination": {"lane", "worktree", "repo", "pane"},
 	"whatsnew":     {"change"},
+	"my_questions": {"question"},
 	"worktrees":    {"worktree", "repo", "lane", "pane"},
 	"repos":        {"repo", "worktree", "lane", "pane"},
 }
