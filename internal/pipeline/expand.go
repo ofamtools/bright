@@ -442,6 +442,14 @@ func lookupField(cur any, seg string) (any, bool) {
 		return lookupRecordField(*v, seg)
 	case map[string]any:
 		val, ok := v[seg]
+		if props, isRecord := v["props"].(map[string]any); !ok && isRecord { // a record that was saved as JSON
+			raw, err := json.Marshal(v)
+			var rec domain.Record
+			if err == nil && json.Unmarshal(raw, &rec) == nil {
+				return lookupRecordField(rec, seg)
+			}
+			val, ok = props[seg]
+		}
 		return val, ok
 	case map[string]string:
 		val, ok := v[seg]
