@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"iter"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -340,6 +341,15 @@ func (s Scope) fillsInto(text string) bool {
 	return err == nil && len(parts) > 1 && slices.ContainsFunc(parts, func(p part) bool { return p.filled })
 }
 
+// listAsJSON is for a command, which gets every list as JSON, also one that an action gave back as a
+// list of Go. Joined with commas nobody could tell a comma in a text from the next one.
+func listAsJSON(val any) any {
+	if kind := reflect.ValueOf(val).Kind(); kind == reflect.Slice || kind == reflect.Array {
+		return plainValue(val)
+	}
+	return val
+}
+
 // fillCommand puts the values into a command. The text of a value is never part of the command: it
 // goes into the environment of the shell, and the command names only the variable, quoted for the
 // place where it stands. So the shell never reads a value as anything but one piece of text.
@@ -358,7 +368,7 @@ func (s Scope) fillCommand(command string) (text string, env []string, err error
 			sh.write(p.text)
 			continue
 		}
-		val := formatExpandedString(p.val)
+		val := formatExpandedString(listAsJSON(p.val))
 		if strings.ContainsRune(val, 0) {
 			return "", nil, errors.New("a value for a command has a zero byte in it")
 		}

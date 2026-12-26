@@ -143,6 +143,8 @@ func valuesOf(e, earlier domain.Record) map[string]any {
 	for _, name := range []string{"reason", "handoff", "commit"} {
 		values["earlier"+strings.ToUpper(name[:1])+name[1:]] = earlier.StringProp(name)
 	}
+	// It came back with the commit that it was ready for: that can be one that repaired something.
+	values["earlierCommit"] = cmp.Or(earlier.StringProp("readyCommit"), earlier.StringProp("commit"))
 	return values
 }
 

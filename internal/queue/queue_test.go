@@ -231,7 +231,8 @@ func TestGivenBackIsToldOnceAndComesInAsNewWork(t *testing.T) {
 		t.Fatalf("%v", e.Props)
 	}
 	before, _ := l.st.Get(ctx, domain.Ref{Kind: kind, ID: sock})
-	if v := valuesOf(e, before); v["earlierCommit"] != "s1" || !strings.Contains(fmt.Sprint(v["earlierReason"]), "hole") {
+	before.Props["readyCommit"] = "s2"
+	if v := valuesOf(e, before); v["earlierCommit"] != "s2" || !strings.Contains(fmt.Sprint(v["earlierReason"]), "hole") {
 		t.Fatalf("the run does not hear why it came back: %v", v)
 	}
 	if list, _ := l.is(sock, domain.EntryGivenBack, "hole").Props["tries"].([]any); len(list) != 1 {
