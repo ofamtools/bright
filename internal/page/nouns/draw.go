@@ -464,6 +464,7 @@ func (p *Page) drawActions(c page.Canvas, lay layout) {
 			if e.actionID != "" && !strings.EqualFold(e.title, e.actionID) {
 				text += "  " + e.actionID
 			}
+			text += e.marks
 			titleCol := pal.Text
 			if e.hasBinding && !e.enabled {
 				titleCol = pal.Muted

@@ -113,7 +113,7 @@ func (p *Page) swapPane(delta int, s page.Snapshot) []page.Effect {
 		return nil
 	}
 	if len(panes) == 1 {
-		return []page.Effect{page.Status{Text: "Only one pane in workspace — nothing to swap"}}
+		return []page.Effect{page.Status{Text: "Only one pane here: nothing to swap"}}
 	}
 	idx := clamp(p.pane, len(panes))
 	if delta < 0 && idx == 0 {

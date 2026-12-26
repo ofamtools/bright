@@ -113,6 +113,7 @@ func StatefulStructs() map[string][]string {
 		"internal/page/checkouts/repos.go":           {"Repos"},
 		"internal/page/checkouts/checkouts.go":       {"source"},
 		"internal/app/background_read.go":            {"backgroundRead"},
+		"internal/app/action_run.go":                 {"actionRun", "windowCalls"},
 		"internal/coordination/coordination.go":      {"Records"},
 		"internal/page/whatsnew/whatsnew.go":         {"Page"},
 		"internal/app/whatsnew_host.go":              {"stepsStrip"},
@@ -126,6 +127,11 @@ func StatefulStructs() map[string][]string {
 		"internal/page/asks/mine.go":                 {"Mine"},
 		"internal/app/record_home.go":                {"revealState"},
 		"internal/page/nouns/nouns.go":               {"Page"},
+		"internal/page/result/result.go":             {"Page"},
+		"internal/page/result/body.go":               {"body"},
+		"internal/page/result/choice.go":             {"choice"},
+		"internal/page/result/ask.go":                {"ask"},
+		"internal/page/result/strip.go":              {"strip"},
 	}
 }
 

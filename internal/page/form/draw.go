@@ -103,7 +103,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 	hIcon, hColName := styleFor(s, p.rec.Kind)
 	hCol := pal.SemanticColor(hColName)
-	hx := sc.DrawTruncated(x, y, iw-20, "Edit "+p.rec.Title(), pal.Accent, pal.Surface, vt.AttrBold) + 1
+	heading := p.rec.Title()
+	if !p.draft {
+		heading = "Edit " + heading
+	}
+	hx := sc.DrawTruncated(x, y, iw-20, heading, pal.Accent, pal.Surface, vt.AttrBold) + 1
 	sc.DrawBadge(hx, y, x+iw, hIcon+" "+p.rec.Kind, pal.Bg, hCol, true)
 	y++
 

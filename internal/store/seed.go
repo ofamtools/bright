@@ -73,6 +73,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 			}
 		}
 	}
+	renameLabels(ctx, s)
 	// Non-destructively ensure existing `noun:pane` records expose `parentProp: "parentId"`.
 	if paneNoun, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: "pane"}); err == nil && paneNoun.StringProp("parentProp") == "" {
 		patch := map[string]any{"parentProp": "parentId"}
@@ -934,7 +935,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "shortLabel", Type: domain.PropString},
 				{Name: "defaultKey", Type: domain.PropString},
 				{Name: "enabled", Type: domain.PropBool, Default: true},
-				{Name: "destructive", Type: domain.PropBool, Default: false},
+				{Name: "destructive", Type: domain.PropBool, Default: false}, {Name: "answers", Type: domain.PropBool, Default: false, Description: "What it returns is what you run it for: Bright shows that on a page."}, {Name: "single", Type: domain.PropBool, Default: false, Description: "It runs on one record at a time, not on a selection."}, {Name: "sends", Type: domain.PropBool, Default: false, Description: "It gives work or words to somebody: for several records Bright asks first."},
 				{Name: "params", Type: domain.PropJSON},
 				{Name: "steps", Type: domain.PropJSON},
 				{Name: "tags", Type: domain.PropTags},
@@ -1154,7 +1155,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "shortLabel", Type: domain.PropString},
 				{Name: "defaultKey", Type: domain.PropString},
 				{Name: "enabled", Type: domain.PropBool, Default: true},
-				{Name: "destructive", Type: domain.PropBool, Default: false},
+				{Name: "destructive", Type: domain.PropBool, Default: false}, {Name: "answers", Type: domain.PropBool, Default: false, Description: "What it returns is what you run it for: Bright shows that on a page."}, {Name: "single", Type: domain.PropBool, Default: false, Description: "It runs on one record at a time, not on a selection."}, {Name: "sends", Type: domain.PropBool, Default: false, Description: "It gives work or words to somebody: for several records Bright asks first."},
 				{Name: "params", Type: domain.PropJSON},
 				{Name: "steps", Type: domain.PropJSON},
 				{Name: "tags", Type: domain.PropTags},
@@ -1373,7 +1374,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "shortLabel", Type: domain.PropString},
 				{Name: "defaultKey", Type: domain.PropString},
 				{Name: "enabled", Type: domain.PropBool, Default: true},
-				{Name: "destructive", Type: domain.PropBool, Default: false},
+				{Name: "destructive", Type: domain.PropBool, Default: false}, {Name: "answers", Type: domain.PropBool, Default: false, Description: "What it returns is what you run it for: Bright shows that on a page."}, {Name: "single", Type: domain.PropBool, Default: false, Description: "It runs on one record at a time, not on a selection."}, {Name: "sends", Type: domain.PropBool, Default: false, Description: "It gives work or words to somebody: for several records Bright asks first."},
 				{Name: "params", Type: domain.PropJSON},
 				{Name: "steps", Type: domain.PropJSON},
 				{Name: "tags", Type: domain.PropTags},
@@ -1999,7 +2000,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "enabled", Type: domain.PropBool, Default: true},
 				{Name: "outputMode", Type: domain.PropEnum, Options: []string{"capture", "interactive", "snippet"}, Default: "capture"},
 				{Name: "cwd", Type: domain.PropPath},
-				{Name: "timeoutSeconds", Type: domain.PropInt, Default: 30},
+				{Name: "timeoutSeconds", Type: domain.PropInt, Default: 30}, {Name: "answers", Type: domain.PropBool, Default: false, Description: "What it returns is what you run it for: Bright shows that on a page."}, {Name: "single", Type: domain.PropBool, Default: false, Description: "It runs on one record at a time, not on a selection."}, {Name: "sends", Type: domain.PropBool, Default: false, Description: "It gives work or words to somebody: for several records Bright asks first."},
 				{Name: "extensionId", Type: domain.PropRef, TargetKind: "extension"},
 				{Name: "extensionAction", Type: domain.PropString},
 				{Name: "params", Type: domain.PropJSON, Description: "JSON array of typed parameter specs for CLI, MCP, and the typed form builder."},

@@ -23,3 +23,10 @@ func (r Record) OpensOn() string {
 	}
 	return HomeShow
 }
+
+const (
+	// ActionResultsSetting opens the Result page for an action that is run for its answer.
+	ActionResultsSetting = "ui.action_results"
+	// ResultPage is the name of that page.
+	ResultPage = "result"
+)

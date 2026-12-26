@@ -367,14 +367,8 @@ func (d *Dispatcher) dispatchScopePick(ctx context.Context, actionID string, arg
 	if target := cmp.Or(strings.TrimSpace(strArg(args, "id")), strings.TrimSpace(strArg(args, "scope"))); target != "" {
 		return d.dispatchScopeUse(ctx, actionID, map[string]any{"id": target})
 	}
-	d.mu.RLock()
-	hook := d.uiHook
-	d.mu.RUnlock()
-	if hook != nil {
-		if res, handled, err := hook(actionID, args); handled || err != nil {
-			res.ActionID = actionID
-			return res, err
-		}
+	if res, handled, err := d.askWindow(ctx, actionID, args); handled || err != nil {
+		return res, err
 	}
 	return Result{ActionID: actionID, Message: "Open scope picker", UIEffect: actionID, Meta: args}, nil
 }

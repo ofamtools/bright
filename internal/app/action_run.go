@@ -1,0 +1,168 @@
+package app
+
+import (
+	"sync"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+)
+
+// actionRun is one action that runs on many records in the background, one after the other.
+// The window takes how far it is before each frame.
+type actionRun struct {
+	mu      sync.Mutex
+	from    page.Page // the page that started it, nil when nothing runs
+	out     page.Outcome
+	news    bool
+	stopped bool
+}
+
+// begin takes the records of a run. It says no while another run is not over.
+func (r *actionRun) begin(from page.Page, out page.Outcome) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.from != nil {
+		return false
+	}
+	out.Running = true
+	r.from, r.out, r.news, r.stopped = from, out, true, false
+	return true
+}
+
+func (r *actionRun) isOn() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.from != nil
+}
+
+// next marks a record as running, unless the run was stopped.
+func (r *actionRun) next(i int) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.stopped {
+		return false
+	}
+	r.out.Did[i].State, r.news = page.DidStart, true
+	return true
+}
+
+func (r *actionRun) did(i int, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.out.Did[i].State, r.out.Did[i].Err, r.news = page.DidRun, err, true
+}
+
+// stop lets the record that is running finish, and leaves out the rest.
+func (r *actionRun) stop() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.from != nil && r.out.Running {
+		r.stopped, r.out.Stopping, r.news = true, true, true
+	}
+}
+
+func (r *actionRun) end() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.out.Did {
+		if r.out.Did[i].State == page.DidWait {
+			r.out.Did[i].State = page.DidSkip
+		}
+	}
+	r.out.Running, r.out.Stopping, r.news = false, false, true
+}
+
+// take returns how far the run is, when that changed. The next run can begin when the end of
+// this one was taken.
+func (r *actionRun) take() (page.Page, page.Outcome, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.news {
+		return nil, page.Outcome{}, false
+	}
+	r.news = false
+	from, out := r.from, r.out
+	out.Did = append([]page.Did(nil), out.Did...)
+	if !out.Running {
+		r.from = nil
+	}
+	return from, out, true
+}
+
+// windowCalls is what a background run wants done on the window's thread.
+type windowCalls struct {
+	mu   sync.Mutex
+	list []func()
+}
+
+// hand waits until the window has done run.
+func (w *windowCalls) hand(run, wake func()) {
+	done := make(chan struct{})
+	w.mu.Lock()
+	w.list = append(w.list, func() { defer close(done); run() })
+	w.mu.Unlock()
+	wake()
+	<-done
+}
+
+func (w *windowCalls) take() []func() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	list := w.list
+	w.list = nil
+	return list
+}
+
+// startRun does work on every record in the background, and reports to the page.
+func (a *App) startRun(from page.Page, action, title string, recs []domain.Record, work func(domain.Record) error) {
+	out := page.Outcome{Action: action, Title: title}
+	for _, rec := range recs {
+		out.Did = append(out.Did, page.Did{Ref: rec.Ref(), State: page.DidWait})
+	}
+	if !a.run.begin(from, out) {
+		a.stillRunning()
+		return
+	}
+	a.markDirty()
+	go func() {
+		for i, rec := range recs {
+			if !a.run.next(i) {
+				break
+			}
+			a.markDirty()
+			a.run.did(i, work(rec))
+			a.markDirty()
+		}
+		a.run.end()
+		a.markDirty()
+	}()
+}
+
+func (a *App) stillRunning() {
+	a.setStatus("An action still runs on the rows of the Result page. Wait for it, or stop it there with esc.", true)
+}
+
+// followRun goes before each frame: it does what the run asks of the window, and hands over
+// how far it is. The end also goes to the status line, as the owner may be on another page.
+func (a *App) followRun() {
+	for _, do := range a.calls.take() {
+		do()
+	}
+	from, out, ok := a.run.take()
+	if !ok {
+		return
+	}
+	a.refreshCacheIfNeeded()
+	a.do(from, out)
+	if out.Running {
+		return
+	}
+	text, none := out.Verdict(), out.Failed() == len(out.Did)
+	switch {
+	case none:
+		text += ": " + out.Did[len(out.Did)-1].Err.Error()
+	case out.Failed() > 0:
+		text += ". The rows say why."
+	}
+	a.setStatus(text, none)
+}

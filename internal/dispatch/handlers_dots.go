@@ -71,14 +71,8 @@ func (d *Dispatcher) dispatchDotAction(ctx context.Context, actionID string, arg
 		res.Message = fmt.Sprintf("%d linked dots", len(dots))
 		return res, nil
 	}
-	d.mu.RLock()
-	hook := d.uiHook
-	d.mu.RUnlock()
-	if hook != nil {
-		if r, handled, err := hook(actionID, args); handled || err != nil {
-			r.ActionID = actionID
-			return r, err
-		}
+	if r, handled, err := d.askWindow(ctx, actionID, args); handled || err != nil {
+		return r, err
 	}
 	if actionID == "dot.open" {
 		if ref.Kind == "" || ref.ID == "" {

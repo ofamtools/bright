@@ -30,7 +30,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		// --- Universal Atomic Record & Schema Actions ---
 		{
-			ID: "record.list", Noun: "record", Verb: "list",
+			ID: "record.list", Answers: true, Noun: "record", Verb: "list",
 			Title: "List records", Description: "Query records of any noun kind with optional search and filters.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -42,7 +42,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "dot.list", Noun: "dot", Verb: "list", Tier: "atomic", Mode: "normal",
+			ID: "dot.list", Answers: true, Noun: "dot", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List linked dots", Description: "Resolve linked records in display order.",
 			Params: []ParamSpec{
 				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
@@ -60,7 +60,7 @@ func BuiltinActions() []ActionSpec {
 			DefaultKey: ",", ShortLabel: "focus previous dot",
 		},
 		{
-			ID: "dot.open", Noun: "dot", Verb: "open", Tier: "atomic", Mode: "normal",
+			ID: "dot.open", Noun: "dot", Verb: "open", Tier: "atomic", Mode: "normal", Single: true,
 			Title: "Open dot", Description: "Open the focused dot or a specified record.",
 			DefaultKey: "g d", ShortLabel: "open dot",
 			Params: []ParamSpec{
@@ -80,7 +80,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "style", Type: "string", Enum: []string{"blocks", "labels", "off"}}},
 		},
 		{
-			ID: "record.show", Noun: "record", Verb: "show",
+			ID: "record.show", Answers: true, Noun: "record", Verb: "show",
 			Title: "Open record Show page", Description: "Open a Focus-style page for any record with live editable properties and dynamic relation sections.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g o", ShortLabel: "show page",
 			Params: []ParamSpec{
@@ -89,7 +89,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "record.graph", Noun: "record", Verb: "graph",
+			ID: "record.graph", Answers: true, Noun: "record", Verb: "graph",
 			Title: "Inspect connected record graph", Description: "Return 1-hop direct and 2-hop indirect connected records across all relations for any record.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -226,7 +226,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "record.rename", Noun: "record", Verb: "rename",
+			ID: "record.rename", Noun: "record", Verb: "rename", Single: true,
 			Title: "Rename / relink record", Description: "Atomically rename a record's ID or change its noun kind and cascade all relations and reference properties.",
 			Tier: "atomic", Mode: "normal", ShortLabel: "rename",
 			Params: []ParamSpec{
@@ -237,7 +237,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "record.copy", Noun: "record", Verb: "copy",
+			ID: "record.copy", Noun: "record", Verb: "copy", Single: true,
 			Title: "Copy (yank) record", Description: "Copy the focused record to the yank register and system clipboard.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "y y", ShortLabel: "copy",
 			Params: []ParamSpec{
@@ -246,7 +246,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "record.paste", Noun: "record", Verb: "paste",
+			ID: "record.paste", Noun: "record", Verb: "paste", Single: true,
 			Title: "Paste copied record or text", Description: "Paste the last yanked record below the cursor (or paste text into the Feed composer).",
 			Tier: "atomic", Mode: "normal", DefaultKey: "p", ShortLabel: "paste",
 			Params: []ParamSpec{
@@ -286,7 +286,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "relation.list", Noun: "relation", Verb: "list",
+			ID: "relation.list", Answers: true, Noun: "relation", Verb: "list",
 			Title: "List relations", Description: "List all incoming and outgoing edges for a record.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -310,14 +310,14 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "noun.list", Noun: "noun", Verb: "list",
+			ID: "noun.list", Answers: true, Noun: "noun", Verb: "list",
 			Title: "List noun schemas", Description: "List all built-in and user-defined noun schemas.",
 			Tier: "atomic", Mode: "normal",
 		},
 
 		// --- Task Management & Agent Wiring (minor.task) ---
 		{
-			ID: "task.list", Noun: "task", Verb: "list",
+			ID: "task.list", Answers: true, Noun: "task", Verb: "list",
 			Title: "List tasks", Description: "List hierarchical tasks with optional status filter.",
 			Tier: "atomic", Mode: "minor.task",
 			Params: []ParamSpec{
@@ -341,7 +341,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "task.tree", Noun: "task", Verb: "tree",
+			ID: "task.tree", Answers: true, Noun: "task", Verb: "tree",
 			Title: "Inspect task & subtasks", Description: "Return a task and all its recursive subtasks in tree order.",
 			Tier: "atomic", Mode: "minor.task",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
@@ -358,21 +358,21 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "task.indent", Noun: "task", Verb: "indent",
+			ID: "task.indent", Noun: "task", Verb: "indent", Single: true,
 			Title: "Indent into subtask", Description: "Nest focused task as a subtask of the task above it.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: ">", ShortLabel: "indent",
 			When:   "focusedKind==task",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
 		},
 		{
-			ID: "task.outdent", Noun: "task", Verb: "outdent",
+			ID: "task.outdent", Noun: "task", Verb: "outdent", Single: true,
 			Title: "Outdent subtask", Description: "Promote a subtask up one hierarchy level.",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "<", ShortLabel: "outdent",
 			When:   "focusedKind==task",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
 		},
 		{
-			ID: "task.fold", Noun: "task", Verb: "fold",
+			ID: "task.fold", Noun: "task", Verb: "fold", Single: true,
 			Title: "Fold or unfold task tree", Description: "Collapse or expand a task's subtask tree (toggle, collapse, expand, collapse_all, expand_all).",
 			Tier: "atomic", Mode: "minor.task", DefaultKey: "space", ShortLabel: "fold/unfold",
 			When: "focusedKind==task",
@@ -438,7 +438,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "task.send_prompt", Noun: "task", Verb: "send_prompt",
+			ID: "task.send_prompt", Noun: "task", Verb: "send_prompt", Sends: true,
 			Title: "Send task prompt", Description: "Send text to a chosen pane, a live agent in the task tree, or a new agent.",
 			Tier: "atomic", Mode: "minor.task", ShortLabel: "send prompt", When: "focusedKind==task",
 			Params: []ParamSpec{
@@ -543,7 +543,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "task.dispatch_agent", Noun: "task", Verb: "dispatch_agent",
+			ID: "task.dispatch_agent", Noun: "task", Verb: "dispatch_agent", Sends: true,
 			Title: "Dispatch agent to task", Description: "Spawn a live CLI agent pane (claude/codex/antigravity/omp), link it to the task, and send the prompt.",
 			Tier: "high", Mode: "minor.task", DefaultKey: "a", ShortLabel: "dispatch agent",
 			When: "focusedKind==task",
@@ -555,7 +555,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "task.run_pipeline", Noun: "task", Verb: "run_pipeline",
+			ID: "task.run_pipeline", Noun: "task", Verb: "run_pipeline", Sends: true,
 			Title: "Run pipeline on task", Description: "Pick and run any reusable deterministic + AI pipeline against this task.",
 			Tier: "high", Mode: "minor.task", DefaultKey: "r", ShortLabel: "run pipeline",
 			When: "focusedKind==task",
@@ -567,7 +567,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- Multiplexer & Agent Pane Actions (minor.pane) ---
 		{
-			ID: "pane.list", Noun: "pane", Verb: "list",
+			ID: "pane.list", Answers: true, Noun: "pane", Verb: "list",
 			Title: "List agent panes", Description: "List all active and historical multiplexed agent panes.",
 			Tier: "atomic", Mode: "minor.pane",
 		},
@@ -648,7 +648,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.send", Noun: "pane", Verb: "send",
+			ID: "pane.send", Noun: "pane", Verb: "send", Sends: true,
 			Title: "Send prompt to pane", Description: "Write text + enter to a running multiplexed PTY session and record a Feed turn.",
 			Tier: "mid", Mode: "minor.pane", DefaultKey: "r", ShortLabel: "prompt pane",
 			When: "focusedKind==pane",
@@ -659,7 +659,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.snapshot", Noun: "pane", Verb: "snapshot",
+			ID: "pane.snapshot", Answers: true, Noun: "pane", Verb: "snapshot",
 			Title: "Snapshot pane screen", Description: "Capture current visible VT100 terminal text from a live pane.",
 			Tier: "atomic", Mode: "minor.pane",
 			Params: []ParamSpec{
@@ -667,7 +667,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.attach", Noun: "pane", Verb: "attach",
+			ID: "pane.attach", Noun: "pane", Verb: "attach", Single: true,
 			Title: "Attach live terminal", Description: "Enter live PTY keyboard passthrough mode (ctrl+a d to detach).",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "enter", ShortLabel: "attach",
 			When: "focusedKind==pane && !dotFocused",
@@ -708,7 +708,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.pick", Noun: "pane", Verb: "pick",
+			ID: "pane.pick", Noun: "pane", Verb: "pick", Single: true,
 			Title: "Pick live agent pane", Description: "Open fuzzy picker to jump directly to any live multiplexed agent pane.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g a", ShortLabel: "pick pane",
 			Params: []ParamSpec{
@@ -728,7 +728,7 @@ func BuiltinActions() []ActionSpec {
 			When: "liveAttach",
 		},
 		{
-			ID: "pane.copy_mode", Noun: "pane", Verb: "copy_mode",
+			ID: "pane.copy_mode", Noun: "pane", Verb: "copy_mode", Single: true,
 			Title: "Enter terminal copy mode", Description: "Open tmux/Vim copy mode on the live or focused terminal pane (ctrl+a [) to scroll, search, select, and yank to clipboard.",
 			Tier: "mid", Mode: "normal", DefaultKey: "ctrl+a [", ShortLabel: "copy mode",
 			Params: []ParamSpec{
@@ -736,14 +736,14 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.cycle_view", Noun: "pane", Verb: "cycle_view",
+			ID: "pane.cycle_view", Noun: "pane", Verb: "cycle_view", Single: true,
 			Title: "Cycle pane card view", Description: "Cycle collapsed card between Summary (1/2) and Turns (2/2), or expanded modal across Summary/Turns/PTY (3 views).",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "f", ShortLabel: "cycle view",
 			When:   "focusedKind==pane",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pane"}},
 		},
 		{
-			ID: "pane.toggle_expand", Noun: "pane", Verb: "toggle_expand",
+			ID: "pane.toggle_expand", Noun: "pane", Verb: "toggle_expand", Single: true,
 			Title: "Expand / collapse pane modal", Description: "Expand the focused pane into a 70%x70% modal with Summary, Turns, and Liveable PTY views.",
 			Tier: "atomic", Mode: "minor.pane", DefaultKey: "space", ShortLabel: "expand",
 			When:   "focusedKind==pane",
@@ -751,8 +751,8 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "pane.switch_workspace", Noun: "pane", Verb: "switch_workspace",
-			Title: "Switch pane workspace", Description: "Open fuzzy task workspace switcher on the Agents multiplexer page.",
-			Tier: "atomic", Mode: "normal", DefaultKey: "W", ShortLabel: "workspace",
+			Title: "Show panes of a task", Description: "Choose a task: the Agents page then shows only its panes, or all panes again.",
+			Tier: "atomic", Mode: "normal", DefaultKey: "W", ShortLabel: "task panes",
 			When: "page==agents",
 		},
 		{
@@ -781,7 +781,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "turn.reply", Noun: "turn", Verb: "reply",
+			ID: "turn.reply", Noun: "turn", Verb: "reply", Sends: true,
 			Title: "Reply to turn", Description: "Send a follow-up prompt to the turn's linked agent pane (spawning one if needed). Without text it opens the reply box below the thread.",
 			Tier: "high", Mode: "minor.turn", DefaultKey: "r", ShortLabel: "reply",
 			When: "focusedKind==turn",
@@ -805,7 +805,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn", Required: true}},
 		},
 		{
-			ID: "turn.cycle_view", Noun: "turn", Verb: "cycle_view",
+			ID: "turn.cycle_view", Noun: "turn", Verb: "cycle_view", Single: true,
 			Title: "Cycle card view", Description: "Cycle collapsed card between Summary (1/2) and Conversation Turns (2/2) — expand (space) for 3-view modal with Liveable PTY.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "f", ShortLabel: "cycle view",
 			When:   "focusedKind==turn",
@@ -819,14 +819,14 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn", Required: true}},
 		},
 		{
-			ID: "turn.toggle_expand", Noun: "turn", Verb: "toggle_expand",
+			ID: "turn.toggle_expand", Noun: "turn", Verb: "toggle_expand", Single: true,
 			Title: "Expand / collapse turn card", Description: "Expand the focused Feed card to show full live agent output and response.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "space", ShortLabel: "expand",
 			When:   "focusedKind==turn",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "turn"}},
 		},
 		{
-			ID: "turn.open_pane", Noun: "turn", Verb: "open_pane",
+			ID: "turn.open_pane", Noun: "turn", Verb: "open_pane", Single: true,
 			Title: "Open turn live pane", Description: "Jump to the Agents multiplexer focused on this turn's live PTY session.",
 			Tier: "atomic", Mode: "minor.turn", DefaultKey: "v", ShortLabel: "open pane",
 			When:   "focusedKind==turn",
@@ -907,12 +907,12 @@ func BuiltinActions() []ActionSpec {
 
 		// --- Deterministic + AI Pipeline Automation Actions (minor.pipeline) ---
 		{
-			ID: "pipeline.list", Noun: "pipeline", Verb: "list",
+			ID: "pipeline.list", Answers: true, Noun: "pipeline", Verb: "list",
 			Title: "List pipelines", Description: "List all configured deterministic and AI pipelines.",
 			Tier: "atomic", Mode: "minor.pipeline",
 		},
 		{
-			ID: "pipeline.pick", Noun: "pipeline", Verb: "pick",
+			ID: "pipeline.pick", Noun: "pipeline", Verb: "pick", Single: true,
 			Title: "Pick pipeline", Description: "Open fuzzy picker to jump directly to any configured pipeline.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g k", ShortLabel: "pick pipeline",
 			Params: []ParamSpec{
@@ -920,7 +920,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pipeline.run", Noun: "pipeline", Verb: "run",
+			ID: "pipeline.run", Noun: "pipeline", Verb: "run", Sends: true,
 			Title: "Run pipeline", Description: "Execute a reusable pipeline's deterministic shell/gate/record steps and AI agent steps (optionally bound to a task).",
 			Tier: "high", Mode: "minor.pipeline", DefaultKey: "r", ShortLabel: "run pipeline",
 			When: "focusedKind==pipeline",
@@ -930,7 +930,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pipeline.status", Noun: "pipeline", Verb: "status",
+			ID: "pipeline.status", Answers: true, Noun: "pipeline", Verb: "status",
 			Title: "Inspect pipeline run", Description: "Show step-by-step execution status and logs for a pipeline run.",
 			Tier: "atomic", Mode: "minor.pipeline",
 			Params: []ParamSpec{
@@ -1052,7 +1052,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pr.babysit", Noun: "pr", Verb: "babysit",
+			ID: "pr.babysit", Noun: "pr", Verb: "babysit", Sends: true,
 			Title: "Babysit PR CI -> ready & reviewers", Description: "Deterministically wait for GitHub CI checks on a PR; when all green, promote draft PR to ready and request reviewers.",
 			Tier: "high", Mode: "minor.pr",
 			Params: []ParamSpec{
@@ -1065,14 +1065,14 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pr.diff", Noun: "pr", Verb: "diff",
+			ID: "pr.diff", Answers: true, Noun: "pr", Verb: "diff",
 			Title: "Inspect PR diff", Description: "Open or log a diff summary for the focused pull request.",
 			Tier: "mid", Mode: "minor.pr", DefaultKey: "D", ShortLabel: "PR diff",
 			When:   "focusedKind==pr",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pr", Required: true}},
 		},
 		{
-			ID: "pr.review", Noun: "pr", Verb: "review",
+			ID: "pr.review", Noun: "pr", Verb: "review", Sends: true,
 			Title: "Review PR with agent", Description: "Dispatch an AI agent pane to review this pull request and link the turn.",
 			Tier: "high", Mode: "minor.pr", DefaultKey: "r", ShortLabel: "PR review",
 			When: "focusedKind==pr",
@@ -1082,14 +1082,14 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pr.approve", Noun: "pr", Verb: "approve",
+			ID: "pr.approve", Noun: "pr", Verb: "approve", Sends: true,
 			Title: "Approve PR", Description: "Mark pull request status as approved.",
 			Tier: "atomic", Mode: "minor.pr", DefaultKey: "a", ShortLabel: "approve PR",
 			When:   "focusedKind==pr",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pr", Required: true}},
 		},
 		{
-			ID: "pr.open", Noun: "pr", Verb: "open",
+			ID: "pr.open", Noun: "pr", Verb: "open", Single: true,
 			Title: "Open PR URL", Description: "Record/open the pull request URL in browser.",
 			Tier: "atomic", Mode: "minor.pr", DefaultKey: "o", ShortLabel: "open PR",
 			When:   "focusedKind==pr",
@@ -1098,7 +1098,7 @@ func BuiltinActions() []ActionSpec {
 
 		// 2) Slack Messages (minor.slack_message)
 		{
-			ID: "slack.reply", Noun: "slack", Verb: "reply",
+			ID: "slack.reply", Noun: "slack", Verb: "reply", Sends: true,
 			Title: "Reply to Slack message", Description: "Log a reply and mark the Slack message replied.",
 			Tier: "mid", Mode: "minor.slack_message", DefaultKey: "r", ShortLabel: "reply Slack",
 			When: "focusedKind==slack_message",
@@ -1124,7 +1124,7 @@ func BuiltinActions() []ActionSpec {
 
 		// 3) Videos (minor.video)
 		{
-			ID: "video.play", Noun: "video", Verb: "play",
+			ID: "video.play", Noun: "video", Verb: "play", Single: true,
 			Title: "Play video", Description: "Launch or log playback for the focused video file.",
 			Tier: "atomic", Mode: "minor.video", DefaultKey: "o", ShortLabel: "play video",
 			When:   "focusedKind==video",
@@ -1147,7 +1147,7 @@ func BuiltinActions() []ActionSpec {
 
 		// 4) Links (minor.link)
 		{
-			ID: "link.open", Noun: "link", Verb: "open",
+			ID: "link.open", Noun: "link", Verb: "open", Single: true,
 			Title: "Open link", Description: "Open the focused URL.",
 			Tier: "atomic", Mode: "minor.link", DefaultKey: "o", ShortLabel: "open link",
 			When:   "focusedKind==link",
@@ -1176,7 +1176,7 @@ func BuiltinActions() []ActionSpec {
 
 		// 5) Documents & Artifacts (minor.document)
 		{
-			ID: "document.open", Noun: "document", Verb: "open",
+			ID: "document.open", Noun: "document", Verb: "open", Single: true,
 			Title: "Open document", Description: "Open the focused document/artifact in MTM Web or default system viewer.",
 			Tier: "atomic", Mode: "minor.document", DefaultKey: "o", ShortLabel: "open doc",
 			When:   "focusedKind==document",
@@ -1185,7 +1185,7 @@ func BuiltinActions() []ActionSpec {
 
 		// 6) Code Snippets (minor.snippet)
 		{
-			ID: "snippet.copy", Noun: "snippet", Verb: "copy",
+			ID: "snippet.copy", Noun: "snippet", Verb: "copy", Single: true,
 			Title: "Copy code snippet", Description: "Copy the focused code snippet to the system clipboard.",
 			Tier: "atomic", Mode: "minor.snippet", DefaultKey: "c", ShortLabel: "copy code",
 			When:   "focusedKind==snippet",
@@ -1208,7 +1208,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "command.list", Noun: "command", Verb: "list",
+			ID: "command.list", Answers: true, Noun: "command", Verb: "list",
 			Title: "List saved CLI commands", Description: "List saved CLI commands (optionally starred only).",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -1216,7 +1216,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "command.run", Noun: "command", Verb: "run",
+			ID: "command.run", Noun: "command", Verb: "run", Sends: true,
 			Title: "Run saved CLI command", Description: "Open a new interactive zsh shell pane and run the saved CLI command.",
 			Tier: "mid", Mode: "minor.command", DefaultKey: "r", ShortLabel: "run cmd",
 			When: "focusedKind==command",
@@ -1254,7 +1254,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "question.answer", Noun: "question", Verb: "answer",
+			ID: "question.answer", Noun: "question", Verb: "answer", Single: true,
 			Title: "Answer question", Description: "Save your answer and forward it directly to the waiting agent PTY if linked.",
 			Tier: "high", Mode: "minor.question", DefaultKey: "a", ShortLabel: "answer",
 			When: "focusedKind==question",
@@ -1321,7 +1321,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "step.move", Noun: "step", Verb: "move",
+			ID: "step.move", Noun: "step", Verb: "move", Single: true,
 			Title: "Reorder pipeline step", Description: "Move a step up or down in a specific pipeline's has_step order without affecting other pipelines.",
 			Tier: "atomic", Mode: "minor.step",
 			Params: []ParamSpec{
@@ -1412,7 +1412,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "schedule", Required: true}},
 		},
 		{
-			ID: "schedule.run_now", Noun: "schedule", Verb: "run_now",
+			ID: "schedule.run_now", Noun: "schedule", Verb: "run_now", Sends: true,
 			Title: "Run schedule now", Description: "Immediately trigger the scheduled action or agent loop once.",
 			Tier: "high", Mode: "minor.schedule", DefaultKey: "r", ShortLabel: "run now",
 			When:   "focusedKind==schedule",
@@ -1421,34 +1421,34 @@ func BuiltinActions() []ActionSpec {
 
 		// 10) First-Class Pomodoro Timers (minor.pomodoro + global `g p`)
 		{
-			ID: "pomodoro.start", Noun: "pomodoro", Verb: "start",
+			ID: "pomodoro.start", Noun: "pomodoro", Verb: "start", Single: true,
 			Title: "Start Pomodoro focus", Description: "Start or resume Pomodoro focus timer (tints UI background/accent to focus colors).",
 			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "s", ShortLabel: "start pomo",
 			When:   "focusedKind==pomodoro",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 		{
-			ID: "pomodoro.pause", Noun: "pomodoro", Verb: "pause",
+			ID: "pomodoro.pause", Noun: "pomodoro", Verb: "pause", Single: true,
 			Title: "Pause Pomodoro", Description: "Pause the running Pomodoro timer (tints UI to paused color).",
 			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "P", ShortLabel: "pause pomo",
 			When:   "focusedKind==pomodoro",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 		{
-			ID: "pomodoro.stop", Noun: "pomodoro", Verb: "stop",
+			ID: "pomodoro.stop", Noun: "pomodoro", Verb: "stop", Single: true,
 			Title: "Stop Pomodoro", Description: "Stop Pomodoro and restore normal theme colors.",
 			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "x", ShortLabel: "stop pomo",
 			When:   "focusedKind==pomodoro",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 		{
-			ID: "pomodoro.toggle", Noun: "pomodoro", Verb: "toggle",
+			ID: "pomodoro.toggle", Noun: "pomodoro", Verb: "toggle", Single: true,
 			Title: "Toggle Pomodoro focus/pause", Description: "Quickly start, pause, or resume the active Pomodoro timer from anywhere.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g p", ShortLabel: "pomodoro",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "pomodoro", Default: "pomo-default"}},
 		},
 		{
-			ID: "pomodoro.pick", Noun: "pomodoro", Verb: "pick",
+			ID: "pomodoro.pick", Noun: "pomodoro", Verb: "pick", Single: true,
 			Title: "Pick Pomodoro mode / timer", Description: "Open fuzzy picker to choose a Pomodoro timer or set its exact state (focus, break, paused, stopped).",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g P", ShortLabel: "pick pomo",
 			Params: []ParamSpec{
@@ -1457,7 +1457,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pomodoro.reset", Noun: "pomodoro", Verb: "reset",
+			ID: "pomodoro.reset", Noun: "pomodoro", Verb: "reset", Single: true,
 			Title: "Reset Pomodoro", Description: "Reset Pomodoro countdown to full focusMinutes.",
 			Tier: "atomic", Mode: "minor.pomodoro", DefaultKey: "R", ShortLabel: "reset pomo",
 			When:   "focusedKind==pomodoro",
@@ -1505,7 +1505,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "page.update", Noun: "page", Verb: "update",
+			ID: "page.update", Noun: "page", Verb: "update", Single: true,
 			Title: "Update custom page", Description: "Update title, summary, Markdown body, JSON blocks, or pinned/unread flags on an existing custom page.",
 			Tier: "mid", Mode: "minor.page", ShortLabel: "update page",
 			Params: []ParamSpec{
@@ -1520,7 +1520,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "page.list", Noun: "page", Verb: "list",
+			ID: "page.list", Answers: true, Noun: "page", Verb: "list",
 			Title: "List custom pages", Description: "List all agent- and user-authored custom TUI pages (optionally filtered by task, project, or pinned).",
 			Tier: "atomic", Mode: "normal", ShortLabel: "list pages",
 			Params: []ParamSpec{
@@ -1530,7 +1530,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "page.open", Noun: "page", Verb: "open",
+			ID: "page.open", Noun: "page", Verb: "open", Single: true,
 			Title: "Open custom page", Description: "Open a custom TUI page directly or pick from all custom pages (g v).",
 			Tier: "mid", Mode: "normal", DefaultKey: "g v", ShortLabel: "custom pages",
 			Params: []ParamSpec{
@@ -1589,7 +1589,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal", DefaultKey: "I", ShortLabel: "inspector",
 		},
 		{
-			ID: "ui.inspector.pin", Noun: "ui", Verb: "pin_inspector",
+			ID: "ui.inspector.pin", Noun: "ui", Verb: "pin_inspector", Single: true,
 			Title: "Pin / freeze inspector", Description: "Pin or unpin the Inspector on the focused record (or a specified record) while navigating elsewhere.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g i", ShortLabel: "pin inspector",
 			Params: []ParamSpec{
@@ -1654,7 +1654,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- First-Class Workspace Scopes ---
 		{
-			ID: "scope.list", Noun: "scope", Verb: "list",
+			ID: "scope.list", Answers: true, Noun: "scope", Verb: "list",
 			Title: "List scopes", Description: "List all first-class workspace scopes (highlighting the active scope).",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -1685,7 +1685,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "scope.use", Noun: "scope", Verb: "use",
+			ID: "scope.use", Noun: "scope", Verb: "use", Single: true,
 			Title: "Use scope", Description: "Activate a workspace scope by ID or title, preserving the previous scope's workspace state.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -1736,12 +1736,12 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "scope.active", Noun: "scope", Verb: "active",
+			ID: "scope.active", Answers: true, Noun: "scope", Verb: "active",
 			Title: "Active scope", Description: "Show the currently active workspace scope and its bound item counts.",
 			Tier: "atomic", Mode: "normal",
 		},
 		{
-			ID: "scope.pick", Noun: "scope", Verb: "pick",
+			ID: "scope.pick", Noun: "scope", Verb: "pick", Single: true,
 			Title: "Pick scope", Description: "Open the fuzzy workspace scope switcher (or switch directly when id is given).",
 			Tier: "mid", Mode: "normal", DefaultKey: "g w", ShortLabel: "switch scope",
 			Params: []ParamSpec{
@@ -1751,7 +1751,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- First-Class Projects & Many-to-Many Context Assignment ---
 		{
-			ID: "project.list", Noun: "project", Verb: "list",
+			ID: "project.list", Answers: true, Noun: "project", Verb: "list",
 			Title: "List projects", Description: "List all first-class projects with their icon, color, theme, and status.",
 			Tier: "atomic", Mode: "minor.project",
 			Params: []ParamSpec{
@@ -1786,7 +1786,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "project.items", Noun: "project", Verb: "items",
+			ID: "project.items", Answers: true, Noun: "project", Verb: "items",
 			Title: "List project items", Description: "List every task, dir, context item, link, document, PR, snippet, or other record linked to a project.",
 			Tier: "atomic", Mode: "minor.project", DefaultKey: "v", ShortLabel: "project items",
 			When: "focusedKind==project",
@@ -1809,7 +1809,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "project.context", Noun: "project", Verb: "context",
+			ID: "project.context", Answers: true, Noun: "project", Verb: "context",
 			Title: "Fetch project context", Description: "Return the project's metadata, assigned directories, saved context items, attached docs/links/pages/commands, and active tasks.",
 			Tier: "atomic", Mode: "minor.project", DefaultKey: "C", ShortLabel: "project context",
 			When: "focusedKind==project",
@@ -1863,7 +1863,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- Universal Tagging & Tag-Driven Actions ---
 		{
-			ID: "tag.list", Noun: "tag", Verb: "list",
+			ID: "tag.list", Answers: true, Noun: "tag", Verb: "list",
 			Title: "List tags", Description: "List all first-class tags with usage counts and queue defaults.",
 			Tier: "atomic", Mode: "normal",
 		},
@@ -1910,7 +1910,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "tag.records", Noun: "tag", Verb: "records",
+			ID: "tag.records", Answers: true, Noun: "tag", Verb: "records",
 			Title: "List records with tag", Description: "List every record across all nouns carrying the given tag.",
 			Tier: "atomic", Mode: "minor.tag", DefaultKey: "v", ShortLabel: "tagged items",
 			When: "focusedKind==tag",
@@ -1966,7 +1966,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal", DefaultKey: "ctrl+q", ShortLabel: "quit",
 		},
 		{
-			ID: "catalog.list", Noun: "catalog", Verb: "list",
+			ID: "catalog.list", Answers: true, Noun: "catalog", Verb: "list",
 			Title: "Inspect action catalog", Description: "Dump every registered action with its params, mode, and default key.",
 			Tier: "atomic", Mode: "normal",
 		},
@@ -1986,7 +1986,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "service.list", Noun: "service", Verb: "list",
+			ID: "service.list", Answers: true, Noun: "service", Verb: "list",
 			Title: "List services", Description: "List all tracked local services started across panes.",
 			Tier: "atomic", Mode: "normal",
 		},
@@ -1998,14 +1998,14 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "service", Required: true}},
 		},
 		{
-			ID: "service.ask_stop", Noun: "service", Verb: "ask_stop",
+			ID: "service.ask_stop", Noun: "service", Verb: "ask_stop", Single: true,
 			Title: "Ask agent to stop service", Description: "Send a message to the owning agent pane asking it to stop this running service.",
 			Tier: "mid", Mode: "minor.service", DefaultKey: "X", ShortLabel: "ask stop",
 			When:   "focusedKind==service",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "service", Required: true}},
 		},
 		{
-			ID: "service.open", Noun: "service", Verb: "open",
+			ID: "service.open", Noun: "service", Verb: "open", Single: true,
 			Title: "Open service URL", Description: "Open the running service URL in the system browser.",
 			Tier: "atomic", Mode: "minor.service", DefaultKey: "o", ShortLabel: "open url",
 			When:   "focusedKind==service",
@@ -2099,7 +2099,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal", DefaultKey: "g ;", ShortLabel: "binding sandbox",
 		},
 		{
-			ID: "verb.list", Noun: "verb", Verb: "list", Title: "List Composed Verbs",
+			ID: "verb.list", Answers: true, Noun: "verb", Verb: "list", Title: "List Composed Verbs",
 			Description: "List dynamic composed verb records", Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
 				{Name: "includeDisabled", Type: "bool", Description: "Include disabled verbs"},
@@ -2118,7 +2118,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "verb.run", Noun: "verb", Verb: "run", Title: "Run Composed Verb",
+			ID: "verb.run", Noun: "verb", Verb: "run", Title: "Run Composed Verb", Single: true,
 			Description: "Execute a dynamic composed verb record through the unified step runner", Tier: "mid", Mode: "normal",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "verb", Description: "Verb record ID or label"},
@@ -2128,7 +2128,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "verb.validate", Noun: "verb", Verb: "validate", Title: "Validate Composed Verb",
+			ID: "verb.validate", Answers: true, Noun: "verb", Verb: "validate", Title: "Validate Composed Verb",
 			Description: "Validate steps and detect direct recursion cycles before running", Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "verb", Description: "Verb record ID"},
@@ -2167,7 +2167,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "rule.test", Noun: "rule", Verb: "test",
+			ID: "rule.test", Answers: true, Noun: "rule", Verb: "test",
 			Title: "Dry-run transition rule", ShortLabel: "test rule",
 			Description: "Dry-run a property-transition rule against a sample transition without side effects and report match + expanded action args.",
 			Tier:        "atomic", Mode: "normal",
@@ -2240,7 +2240,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "usage.summary", Noun: "usage", Verb: "summary",
+			ID: "usage.summary", Answers: true, Noun: "usage", Verb: "summary",
 			Title: "Provider usage summary", ShortLabel: "usage summary",
 			Description: "Return the current usage breakdown across Google, Anthropic, and OpenAI with warning and exhausted highlights.",
 			Tier:        "atomic", Mode: "normal",
@@ -2250,7 +2250,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "integration.check", Noun: "integration", Verb: "check",
+			ID: "integration.check", Answers: true, Noun: "integration", Verb: "check",
 			Title: "Check integrations", ShortLabel: "check integrations",
 			Description: "Verify configured external integrations (env var presence without printing values, endpoint/MCP readiness) and update status and lastSyncAt.",
 			Tier:        "mid", Mode: "normal",
@@ -2262,7 +2262,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- CLI Extensions & User-Defined CLI Actions ---
 		{
-			ID: "extension.discover", Noun: "extension", Verb: "discover",
+			ID: "extension.discover", Answers: true, Noun: "extension", Verb: "discover",
 			Title: "Discover PATH extensions", ShortLabel: "discover extensions",
 			Description: "Scan PATH directories for executable bright-* binaries, invoke '<bin> catalog', and sync extension and cli_action records.",
 			Tier:        "mid", Mode: "normal",
@@ -2273,7 +2273,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "extension.run", Noun: "extension", Verb: "run",
+			ID: "extension.run", Answers: true, Noun: "extension", Verb: "run",
 			Title: "Run extension action", ShortLabel: "run extension",
 			Description: "Execute an action exposed by a bright-* CLI extension, passing JSON arguments and returning stdout or parsed JSON output.",
 			Tier:        "mid", Mode: "normal",
@@ -2289,7 +2289,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "cli_action.run", Noun: "cli_action", Verb: "run",
+			ID: "cli_action.run", Answers: true, Noun: "cli_action", Verb: "run",
 			Title: "Run CLI action", ShortLabel: "run cli action",
 			Description: "Run a user-defined or extension-synced cli_action record with $arg command expansion and capture, interactive, or snippet output.",
 			Tier:        "mid", Mode: "normal",

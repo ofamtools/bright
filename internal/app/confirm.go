@@ -32,6 +32,31 @@ func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 	returnToTasksModal := a.tasksModalOpen()
 	targetKind, targetID := a.confirmTargetRef(sp, args)
+	opts := a.confirmOptions(sp, args, targetKind, targetID)
+	argsCopy := map[string]any{}
+	for k, v := range args {
+		argsCopy[k] = v
+	}
+
+	a.openDialog(overlayConfirm, confirm.Spec(opts), func(answer any) {
+		switch answer.(type) {
+		case confirm.Accepted:
+			a.runAction(sp.ID, argsCopy)
+		case confirm.Cancelled:
+			a.setStatus("Cancelled", false)
+		}
+		if returnToTasksModal && !a.dialogOpen() {
+			a.refreshCacheIfNeeded()
+			a.openTasksModal()
+			if f, ok := a.modalFacts(overlayTasks); ok && !f.Editing {
+				a.tellModal(overlayTasks, page.Select{Index: f.Cursor.At})
+			}
+		}
+	})
+}
+
+// confirmOptions are the words of the question for one target.
+func (a *App) confirmOptions(sp catalog.ActionSpec, args map[string]any, targetKind, targetID string) confirm.Options {
 	targetLabel, targetMeta, targetIcon, targetColor := a.describeConfirmTarget(targetKind, targetID)
 
 	title := "Confirm " + sp.Title
@@ -94,12 +119,7 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 		hardDanger = true
 	}
 
-	argsCopy := map[string]any{}
-	for k, v := range args {
-		argsCopy[k] = v
-	}
-
-	a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{
+	return confirm.Options{
 		Title:        title,
 		Badge:        badge,
 		TargetLabel:  targetLabel,
@@ -110,21 +130,7 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 		ConfirmLabel: confirmLabel,
 		CancelLabel:  "Cancel",
 		HardDanger:   hardDanger,
-	}), func(answer any) {
-		switch answer.(type) {
-		case confirm.Accepted:
-			a.runAction(sp.ID, argsCopy)
-		case confirm.Cancelled:
-			a.setStatus("Cancelled", false)
-		}
-		if returnToTasksModal && !a.dialogOpen() {
-			a.refreshCacheIfNeeded()
-			a.openTasksModal()
-			if f, ok := a.modalFacts(overlayTasks); ok && !f.Editing {
-				a.tellModal(overlayTasks, page.Select{Index: f.Cursor.At})
-			}
-		}
-	})
+	}
 }
 
 func (a *App) confirmTargetRef(sp catalog.ActionSpec, args map[string]any) (string, string) {

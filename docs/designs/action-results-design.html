@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>What an action answers is shown on a page</title>
+<style>
+body{font:15px/1.5 -apple-system,system-ui,sans-serif;max-width:1080px;margin:2rem auto;padding:0 1rem;color:#1d2230;background:#fbfbf9}
+h1{font-size:1.5rem}h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid #ddd;padding-bottom:.2rem}h3{font-size:1rem;margin:1.2rem 0 .3rem}
+code{background:#eef0f4;padding:.05rem .3rem;border-radius:3px;font-size:.9em}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:.3rem .5rem;text-align:left;vertical-align:top}
+.b{display:inline-block;font-size:.7rem;padding:0 .4rem;border-radius:9px;background:#dde7ff;color:#234;margin-left:.3rem}
+.b.x{background:#ffe3c2}.card{border:1px solid #ddd;border-radius:6px;padding:.6rem .9rem;margin:.6rem 0;background:#fff}
+pre{background:#12141c;color:#d5d9e6;padding:.8rem;border-radius:6px;overflow-x:auto;font:12px/1.35 ui-monospace,Menlo,monospace}
+ul{margin:.3rem 0}
+</style></head><body>
+<h1>What an action answers is shown on a page</h1>
+<p>Before: <code>pane.list</code> from the palette said "6 live pane(s)" in the status line, and the six panes were lost. Now the answer opens the <b>Result page</b>. It is one page for all actions, made of parts that can each be there or not.</p>
+
+<h2>Index</h2>
+<ul>
+<li><a href="#rule">The rule</a>: what comes back decides what is shown</li>
+<li><a href="#mark">The mark <code>answers</code></a> on an action</li>
+<li><a href="#a">Step a: header, list, tree, text</a></li>
+<li><a href="#b">Step b: select several, actions at the bottom, results per row</a></li>
+<li><a href="#c">Step c: the form on the page</a></li>
+<li><a href="#full">Which page shows it better</a></li>
+<li><a href="#code">Code</a>: files, types, calls</li>
+<li><a href="#agents">Pages made by agents</a> · <a href="#limits">Not done</a></li>
+</ul>
+
+<h2 id="rule">The rule</h2>
+<table><tr><th>What comes back</th><th>What the owner sees</th></tr>
+<tr><td>a list of records</td><td>the Result page with a list: icon, title, status and the noun's columns. Enter opens the record where it is worked on.</td></tr>
+<tr><td>a list of records that belong to each other (the noun's parent property)</td><td>the same, indented</td></tr>
+<tr><td>a list of other things (actions, relations)</td><td>the same, with their own fields as columns. A row that names a record opens it.</td></tr>
+<tr><td>one record</td><td>its record page</td></tr>
+<tr><td>a text, counts, a check with findings</td><td>the Result page with text: label and value lines, a heading for each list in it. <code>y</code> copies it.</td></tr>
+<tr><td>an empty list</td><td>no page: the status line says "List panes: there are none"</td></tr>
+</table>
+<p>The code never asks which action or which noun it is. The setting <code>ui.action_results</code> (on) turns the page off; then only the status line speaks, as before. The command line and MCP get the same answers as before.</p>
+
+<h2 id="mark">The mark <code>answers</code></h2>
+<ul><li><code>task.create</code> also returns a record, but must not open a page. So an action says of itself that its answer is what you run it for: <code>answers: true</code>.</li>
+<li>There was no such mark. "Read only" would be wrong: <code>coordination.report</code> changes a lane and still answers with the overlaps.</li>
+<li>Shown by <code>catalog.list</code> (field), the MCP list (<code>_meta.answers</code>) and the Nouns page (word "answers" at the action).</li>
+<li>Extensions and own verbs set it the same way: <code>"answers": true</code> in the action of an extension, the property <code>answers</code> on a <code>verb</code> record.</li>
+<li>A test runs over the catalog: every action answers, or leaves a message, or changes the screen.</li></ul>
+
+<h2 id="a">Step a: header, list, tree, text</h2>
+<h3>132 columns</h3>
+<pre>
+  List panes                                                                                                   6 panes · 22:31
+  List all live terminal multiplexer panes and their status.
+
+    TITLE                                          STATUS        HARNESS     TASK                               UPDATED
+  ▌ ▸ Fix the login form                           working       claude      Login does not work                2m
+    ▸ Release notes                                idle          codex       Release 0.4                        1h
+    ▸ zsh                                          idle          shell       -                                  3h
+
+  enter open · / find · N run again · J as text · O all on Feed · esc back
+</pre>
+<h3>80 columns</h3>
+<pre>
+  List panes                                                     6 panes · 22:31
+  List all live terminal multiplexer panes and their status.
+
+    TITLE                                STATUS     HARNESS     TASK
+  ▌ ▸ Fix the login form                 working    claude      Login does not…
+    ▸ Release notes                      idle       codex       Release 0.4
+
+  enter open · / find · N run again · J as text · O all on Feed · esc back
+</pre>
+<ul><li>The page's own keys are ones that no record uses, so <code>e</code>, <code>*</code>, <code>d</code>, <code>y y</code>, <code>a</code>, <code>;</code> and the rest work on the row as everywhere.</li>
+<li>Rows are read again when the store changes. <code>N</code> runs the action again. It never runs again by itself.</li></ul>
+
+<h2 id="b">Step b: select several, actions at the bottom, results per row</h2>
+<h3>132 columns</h3>
+<pre>
+  List panes                                                                                      2 of 6 selected · 6 panes · 22:31
+  List all live terminal multiplexer panes and their status.
+
+        TITLE                                      STATUS        HARNESS     TASK                               UPDATED
+     ●  ▸ Fix the login form                       working       claude      Login does not work                2m
+  ▌  ●  ▸ Release notes                            idle          codex       Release 0.4                        1h
+     ○  ▸ zsh                                      idle          shell       -                                  3h
+
+  ─ DO WITH 2 PANES ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Send prompt   Stop pane   Assign task   Star   Pin   Edit tags   Archive   All actions…
+  Archive 2 panes. Asks first.
+  space select · tab actions · enter open · / find · N run again · O open Feed · esc clears the selection
+</pre>
+<h3>After it, 80 columns</h3>
+<pre>
+  List panes                                                     6 panes · 22:31
+  Archive: 1 of 2 worked, 1 did not
+
+        TITLE                          STATUS     HARNESS     RESULT
+     ○  ▸ Fix the login form           working    claude      ✗ pane is attached
+  ▌  ○  ▸ Release notes                archived   codex       ✓ Archive
+     ○  ▸ zsh                          idle       shell
+
+  ─ DO WITH “Release notes” ──────────────────────────────────────────────────
+   Send prompt   Stop pane   Assign task   Star   All actions…
+  Send a prompt to 1 pane. Asks for: text
+  space select · tab actions · enter open · / find · esc back
+</pre>
+<ul><li><b>space</b> selects a row, <b>V</b>-like ranges are not needed: <b>ctrl+a</b> is the leader, so "all" is an entry of its own (<code>+</code> selects all that the search shows, <code>-</code> none).</li>
+<li>With nothing selected the actions are for the row under the cursor.</li>
+<li>Which actions: those of the catalog that take the id of this noun, or of any record. Order: the noun's own before those of every record, those with a key before those without. The last entry opens the search over all of them, with a picker that exists already.</li>
+<li>With several selected, an action runs once for each row. Actions that only make sense for one (they answer, or go to another page) stay in the list, last, and say "one at a time".</li>
+<li>An action that destroys asks once for the whole selection, with the dialog that exists. One that sends a text to somebody asks once when several are selected.</li>
+<li>A row keeps its result until the next action. "Worked" is said only when all rows worked; else the failed ones stay selected, so the same action can be run again on them.</li>
+<li>An action on several rows runs in the background. The page says "3 of 50 done" and marks each row as it finishes. <b>esc</b> stops it after the row it is at: what is done stays done, the others say "not run" and stay selected. It goes on when the owner leaves the page, and its end is in the status line. The next one can start when it is over.</li>
+<li>The first two are marks in the catalog, as data: <code>single</code> (one record at a time) and <code>sends</code> (asks first for several). Extensions and own verbs can set them too.</li>
+<li><code>bulk.apply</code> and marks stay as they are.</li></ul>
+
+<h2 id="c">Step c: the form on the page</h2>
+<h3>132 columns</h3>
+<pre>
+  List tasks                                                                                       3 of 41 selected · 41 tasks · 22:31
+        TITLE                                      STATUS        PRIORITY    PROJECT
+     ●  ☑ Write the notes                          todo          p2          Bright
+     ●  ☑ Check the pictures                       todo          p2          Bright
+  ▌  ●  ☑ Ask for a review                         todo          p1          Bright
+
+  ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+  │ Pick task status · for 3 tasks                                                                                             │
+  │ ▌ status *      enum     todo · in_progress · (review) · blocked · done                                                    │
+  │   ✓ Set the status of 3 tasks                                                                                              │
+  │ * is needed · enter edit or pick · ctrl+s run · esc back to the list                                                       │
+  └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+</pre>
+<h3>80 columns, started from the palette</h3>
+<pre>
+  Create a topic
+  Make a topic by hand. Bright sorts what you say into it from then on.
+
+  ┌──────────────────────────────────────────────────────────────────────────┐
+  │ Create a topic                                                           │
+  │ ▌ title *        string                                                  │
+  │   description    string                                                  │
+  │   under          ref      choose a topic                                 │
+  │   ✓ Create a topic                                                       │
+  │ * is needed · enter edit or pick · ctrl+s run · esc back                 │
+  └──────────────────────────────────────────────────────────────────────────┘
+</pre>
+<ul><li>It is the action form that exists, with its pickers and choices. It only stands in the lower part of this page instead of over the middle of the screen.</li>
+<li>After it ran, the page shows the answer, or the result in each row, or the record it made. <code>V</code> opens the form again with the same values. <code>N</code> runs a list again at once; for an action that makes or changes something it opens the form, so nothing is made twice by accident.</li>
+<li>Closing the form without running goes back to the page it was started from.</li>
+<li>One choice alone (a status, a record) stays the plain list that it is today.</li>
+<li>An action that fails because of a value nobody was asked for opens its form with the reason.</li></ul>
+
+<h2 id="full">Which page shows it better</h2>
+<p>The result opens first, because it shows just what was asked. <code>O</code> goes to the page where the noun lives. That is the noun's own property <code>opensOn</code>, so there is no list of actions in the code: tasks to Tasks, topics to Topics, panes to Feed. A noun without a page has no <code>O</code>.</p>
+
+<h2 id="code">Code</h2>
+<div class="card"><b>internal/page/result</b><span class="b">PAGE</span>
+<ul><li><code>newBody(answer, snapshot) body</code><span class="b">PURE</span> sorts any answer into rows, one record, or text. INTERNAL; CROSS-TYPE <code>data.Outline</code> for trees.</li>
+<li><code>Page</code><span class="b">ZERO EXPORTED FIELDS</span> has a <code>body</code>, a <code>choice</code> (selected rows, last results), a <code>strip</code> (actions) and an <code>ask</code> (open form). CROSS-TYPE <code>list.List</code>, <code>searchbox.Box</code>; CROSS-SUBSYSTEM <code>view.Markdown</code>.</li></ul></div>
+<div class="card"><b>internal/app/result_host.go, result_actions.go</b><span class="b x">CROSS-SUBSYSTEM</span>
+<ul><li><code>showAnswer</code>: called by <code>runAction</code>; sends <code>page.Answered</code>.</li>
+<li><code>fitsFor(records)</code>: the actions of the catalog that take these records, in order.</li>
+<li><code>runEach</code>: one record goes the way of the palette; several get one form, one question, then the dispatcher for each. The page gets <code>page.Outcome</code>.</li>
+<li><code>startRun</code> (action_run.go): the background run. Before each frame <code>followRun</code> hands over how far it is. What an action does to the window goes to the window's thread through <code>dispatch.OffWindow</code>.</li>
+<li><code>askOnResult</code>, <code>formBox</code>: make room on the page for the form dialog that exists.</li></ul></div>
+<div class="card"><b>catalog.ActionSpec: Answers, Single, Sends</b><span class="b">DATA</span><ul><li>Read by the shell, <code>mcp.Server</code>, <code>catalog.list</code>, the Nouns page. Set by <code>VerbRecordToSpec</code> and extension actions too.</li></ul></div>
+
+<h2 id="agents">Pages made by agents</h2>
+<p>A <code>page</code> record already has blocks: <code>heading</code>, <code>markdown</code>, <code>kv</code>, <code>records</code>. The parts of the Result page fit as blocks. This is the next step, not part of this work:</p>
+<table><tr><th>Part</th><th>Block</th></tr>
+<tr><td>Header</td><td>exists: <code>{"type":"markdown","text":"…"}</code></td></tr>
+<tr><td>List from a query</td><td><code>{"type":"answer","action":"task.list","args":{"status":"review"},"select":true}</code> any action that answers, run when the page opens</td></tr>
+<tr><td>Actions for the selection</td><td>on that block: <code>"actions":["task.complete","record.set"]</code>. Left out: the rule of step b.</td></tr>
+<tr><td>Form</td><td><code>{"type":"form","action":"task.create","args":{"projectId":"…"}}</code></td></tr></table>
+<p>The Custom page draws lines only. To take these blocks it needs a focus that moves between blocks. That is why it is a step of its own.</p>
+
+<h2 id="limits">Not done</h2>
+<ul><li>Esc goes back through the answers of this visit. They are not kept after Bright closes.</li><li>An action that asks for values it can also do without shows them only with several rows selected.</li></ul>
+</body></html>

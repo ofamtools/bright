@@ -162,6 +162,9 @@ func VerbRecordToSpec(rec domain.Record) catalog.ActionSpec {
 		When:        strings.TrimSpace(rec.StringProp("when")),
 		Params:      ParseVerbParams(rec.Props["params"]),
 		Destructive: rec.BoolProp("destructive"),
+		Answers:     rec.BoolProp("answers"),
+		Single:      rec.BoolProp("single"),
+		Sends:       rec.BoolProp("sends"),
 	}
 	steps := parseStepsProp(rec.Props["steps"])
 	for _, st := range steps {
@@ -380,7 +383,7 @@ func (d *Dispatcher) buildStepScope(ctx context.Context, spec catalog.ActionSpec
 		if scope.Focus == nil {
 			scope.Focus = map[string]any{"kind": fKind, "id": fID}
 		}
-	} else if focus := d.focusSnapshot(); focus != nil {
+	} else if focus := d.focusSnapshot(ctx); focus != nil {
 		scope.Focus = focus
 	}
 

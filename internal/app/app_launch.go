@@ -218,7 +218,7 @@ func (a *App) taskPickerItems(includeAll bool) []picker.Item {
 	if includeAll {
 		items = append(items, picker.Item{
 			ID:     "",
-			Label:  "All Workspaces (every pane)",
+			Label:  "All panes",
 			Badge:  "ALL",
 			Detail: fmt.Sprintf("%d live", len(a.mux.List())),
 			Color:  "cyan",
@@ -310,12 +310,12 @@ func (a *App) openProfilePickerForFeed() {
 }
 
 func (a *App) openWorkspacePicker() {
-	a.openPicker("Switch Agent Workspace", "Filter panes by Task (fuzzy search)", a.taskPickerItems(true), func(it picker.Item) {
+	a.openPicker("Show panes of a task", "Type to find a task · enter shows only its panes", a.taskPickerItems(true), func(it picker.Item) {
 		a.tell(pageAgents, agents.Workspace(it.ID))
 		if it.ID == "" {
-			a.setStatus("Workspace -> All Panes", false)
+			a.setStatus("Showing all panes", false)
 		} else {
-			a.setStatus("Workspace -> "+strings.TrimSpace(it.Label), false)
+			a.setStatus("Showing the panes of "+strings.TrimSpace(it.Label), false)
 		}
 	})
 }

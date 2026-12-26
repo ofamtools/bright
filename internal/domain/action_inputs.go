@@ -335,3 +335,6 @@ func humanizeActionInputLabel(name string) string {
 	}
 	return strings.Join(words, " ")
 }
+
+// HumanName is a field name such as projectId as people read it: "Project ID".
+func HumanName(name string) string { return humanizeActionInputLabel(name) }
