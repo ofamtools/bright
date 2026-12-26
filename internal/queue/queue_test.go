@@ -58,21 +58,27 @@ func TestARestartBeforeEachLook(t *testing.T) {
 	l.restart()
 	l.look(time.Second)
 	wash := l.began("Wash")
-	l.restart()
+	l.restart(wash)
 	l.look(time.Second)
 	l.starts("Wash") // its run is there, whoever started it
-	l.end(wash, "passed", "")
+	l.restart()      // and now nobody goes on with it
+	l.look(time.Second)
+	<-l.k.wake
+	l.starts("Wash")
+	l.look(time.Second)
+	l.is(sock, domain.EntryGettingReady, "The daemon stopped during Wash")
+	l.end(l.began("Wash"), "passed", "")
 	l.restart()
 	l.look(time.Second)
 	l.is(sock, domain.EntryReady, "")
 	l.restart()
 	l.look(3 * time.Minute)
 	dry := l.began("Dry")
-	l.restart()
+	l.restart(dry)
 	l.look(time.Second)
-	l.starts("Wash", "Dry") // it has taken nothing yet, and is the one all the same
+	l.starts("Wash", "Wash", "Dry") // it has taken nothing yet, and is the one all the same
 	l.take(dry, sock)
-	l.restart()
+	l.restart(dry)
 	l.look(time.Second)
 	l.is(sock, domain.EntryTaken, "")
 
@@ -80,7 +86,7 @@ func TestARestartBeforeEachLook(t *testing.T) {
 	l.head["sock"] = "s2"
 	_, err := l.st.Create(ctx, "run", "dry-again", map[string]any{"title": "Dry", "pipelineId": "Dry", "status": "running", "goesOnFrom": dry})
 	l.ok(err)
-	l.eng.open["dry-again"] = make(chan struct{})
+	l.restart("dry-again")
 	late := l.add("late", "l1")
 	l.patch(kind, late, map[string]any{"state": domain.EntryReady, "readyAt": stamp(l.now), "readyCommit": "l1"})
 	l.look(domain.RunSilence + time.Second) // before the run takes again
@@ -90,12 +96,14 @@ func TestARestartBeforeEachLook(t *testing.T) {
 	if got := l.is(sock, domain.EntryTaken, ""); got.StringProp("runId") != "dry-again" || got.StringProp("readyCommit") != "s1" {
 		t.Fatalf("taken by %s with %s", got.StringProp("runId"), got.StringProp("readyCommit"))
 	}
-	l.starts("Wash", "Dry")
+	l.starts("Wash", "Wash", "Dry")
 
-	// This one is left for good.
+	// This one is left for good, and silent for long. What it had goes along with what came since.
+	l.head["sock"] = "s1"
 	l.restart()
-	l.look(domain.RunSilence + time.Hour)
-	l.is(sock, domain.EntryWaitsForYou, "The daemon stopped during Dry")
+	l.look(time.Second)
+	l.is(sock, domain.EntryReady, "The daemon stopped during Dry")
+	l.take(l.began("Dry"), sock, late)
 }
 
 func TestAnEntryIsTakenOnce(t *testing.T) {
@@ -245,7 +253,7 @@ func TestTheSameBranchAtTheSameMomentIsOneEntry(t *testing.T) {
 	ids := make([]string, 6)
 	for i := range ids {
 		wg.Go(func() {
-			rec, err := Add(context.Background(), l.st, Entry{QueueID: "basket", Branch: "sock", Commit: "s1", Text: "Clean"})
+			rec, err := Add(context.Background(), l.st, Entry{QueueID: "basket", Branch: "sock", Commit: "s1", Handoff: fmt.Sprint(i)})
 			if err != nil {
 				t.Error(err)
 			}
@@ -255,6 +263,11 @@ func TestTheSameBranchAtTheSameMomentIsOneEntry(t *testing.T) {
 	wg.Wait()
 	if slices.Sort(ids); ids[0] != ids[5] {
 		t.Fatalf("entries %v", ids)
+	}
+	_, err := Add(context.Background(), l.st, Entry{QueueID: "basket", Branch: "sock", Commit: "s1", Handoff: "The heel is new"})
+	l.ok(err)
+	if e := l.is(ids[0], domain.EntryGettingReady, ""); valuesOf(e)["handoff"] != "The heel is new" {
+		t.Fatalf("the run gets %v", valuesOf(e))
 	}
 	l.patch(kind, ids[0], map[string]any{"state": domain.EntryTaken, "readyCommit": "s1"})
 	if l.add("sock", "s1") != ids[0] || l.add("sock", "s2") == ids[0] {

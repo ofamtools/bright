@@ -31,9 +31,7 @@ func (k *Keeper) settle(ctx context.Context, e domain.Record, runs *runBook, now
 	case !ok:
 		return e, nil
 	case runs.lost(run):
-		props := to(domain.EntryWaitsForYou, runs.trouble(run), now)
-		props["readyRunId"] = nil // so that a start by hand begins again
-		return k.write(ctx, e, props)
+		return k.write(ctx, e, again(e, "", runs.trouble(run), now))
 	case run.StringProp("status") == "passed":
 		return k.isReady(ctx, e, run.ID, now)
 	case domain.RunEnded(run):
@@ -77,16 +75,19 @@ func (k *Keeper) isReady(ctx context.Context, e domain.Record, runID string, now
 }
 
 func (k *Keeper) settleTaken(ctx context.Context, e domain.Record, runs *runBook, now time.Time) (domain.Record, error) {
-	run, there := runs.byID[e.StringProp("runId")]
+	run, there := runs.byName(e.StringProp("runId"))
 	if !there {
 		return k.write(ctx, e, to(domain.EntryWaitsForYou, "The run that took it is gone", now))
 	}
-	run = runs.latest(run)
 	switch {
 	case runs.live(run):
 		return k.write(ctx, e, map[string]any{"runId": run.ID})
-	case run.StringProp("status") == "passed":
-		props := to(domain.EntryReady, run.Title()+" is through and did not say what became of this", now)
+	case runs.lost(run) || run.StringProp("status") == "passed":
+		why := run.Title() + " is through and did not say what became of this"
+		if runs.lost(run) {
+			why = runs.trouble(run)
+		}
+		props := to(domain.EntryReady, why, now)
 		props["goesAlong"] = true
 		return k.write(ctx, e, props)
 	}
@@ -99,13 +100,13 @@ func (k *Keeper) passedOver(ctx context.Context, e domain.Record, runs *runBook,
 	if e.StringProp("state") != domain.EntryReady || domain.EntryTime(e, "readyAt").After(since) {
 		return e, nil
 	}
-	if run.StringProp("status") != "passed" {
+	if domain.RunEnded(run) && run.StringProp("status") != "passed" {
 		return k.write(ctx, e, to(domain.EntryWaitsForYou, runs.trouble(run), now))
 	}
 	if e.BoolProp("goesAlong") {
 		return e, nil
 	}
-	return k.write(ctx, e, map[string]any{"goesAlong": true, "reason": run.Title() + " is through and did not take this"})
+	return k.write(ctx, e, map[string]any{"goesAlong": true, "reason": run.Title() + " is over and did not take this"})
 }
 
 // write changes an entry if it is still in the state in which it was read. If not, the next
@@ -113,7 +114,7 @@ func (k *Keeper) passedOver(ctx context.Context, e domain.Record, runs *runBook,
 func (k *Keeper) write(ctx context.Context, e domain.Record, props map[string]any) (domain.Record, error) {
 	was := e.StringProp("state")
 	if props["state"] == was {
-		delete(props, "stateAt")
+		delete(props, "stateSince")
 		if props["reason"] == nil && was == domain.EntryGettingReady {
 			delete(props, "reason") // why it is made ready again
 		}
@@ -132,7 +133,7 @@ func valuesOf(e domain.Record) map[string]any {
 	if own, ok := e.Props["values"].(map[string]any); ok {
 		maps.Copy(values, own)
 	}
-	for _, name := range []string{"title", "branch", "commit", "text", "path", "paneId", "laneId", "taskId", "repoId", "queueId"} {
+	for _, name := range []string{"title", "branch", "commit", "text", "handoff", "path", "paneId", "laneId", "taskId", "repoId", "queueId"} {
 		values[name] = e.StringProp(name)
 	}
 	values["entryId"] = e.ID

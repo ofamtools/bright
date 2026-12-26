@@ -204,7 +204,7 @@ func Close(ctx context.Context, st *store.Store, entryID string) error {
 func move(ctx context.Context, st *store.Store, id string, props map[string]any, from ...string) error {
 	_, err := change(ctx, st, id, props, from...)
 	var other *StateError
-	if errors.As(err, &other) && other.state == props["state"] {
+	if errors.As(err, &other) && other.is(props["state"]) {
 		return nil
 	}
 	return err

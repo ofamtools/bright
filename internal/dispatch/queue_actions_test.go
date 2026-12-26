@@ -79,15 +79,15 @@ func TestAQueueOfBranches(t *testing.T) {
 	}
 
 	// Nothing has to be named: queue, branch and commit are those of the folder.
-	if err := os.WriteFile(filepath.Join(repo, "open.txt"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, "open.txt"), []byte("The heel is\nnot tested.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err := d.Execute(ctx, "queue.add", map[string]any{"path": repo})
+	res, err := d.Execute(ctx, "queue.add", map[string]any{"path": repo, "handoff": "open.txt"})
 	if err != nil || len(res.Warnings) != 1 {
 		t.Fatalf("%v, warnings %q", err, res.Warnings)
 	}
 	sock := res.Data.(map[string]any)["entryId"].(string)
-	if e, _ := st.Get(ctx, domain.Ref{Kind: "queue_entry", ID: sock}); e.StringProp("branch") != "sock" || e.StringProp("commit") != first || e.StringProp("queueId") != "basket" {
+	if e, _ := st.Get(ctx, domain.Ref{Kind: "queue_entry", ID: sock}); e.StringProp("branch") != "sock" || e.StringProp("commit") != first || e.StringProp("queueId") != "basket" || e.StringProp("handoff") != "The heel is\nnot tested." {
 		t.Fatalf("%v", e.Props)
 	}
 

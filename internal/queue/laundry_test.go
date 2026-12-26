@@ -42,6 +42,10 @@ func (e *engine) Start(ctx context.Context, req pipeline.RunRequest) (domain.Rec
 		defer e.mu.Unlock()
 		return domain.Record{}, e.refuses
 	}
+	if req.RunID != "" { // the tests ask for none that goes on
+		defer e.mu.Unlock()
+		return domain.Record{ID: req.RunID, Kind: "run"}, fmt.Errorf("%s: %w", req.RunID, pipeline.ErrLeftBehind)
+	}
 	id, at := fmt.Sprintf("run-%d", len(*e.all)+1), stamp(e.l.now)
 	*e.all = append(*e.all, req.PipelineID)
 	end := make(chan struct{})
@@ -90,14 +94,17 @@ func newLaundry(t *testing.T, queue map[string]any) *laundry {
 	return l
 }
 
-// restart is a daemon that stops at once, and the next one.
-func (l *laundry) restart() {
+// restart is a daemon that stops at once, and the next one, which goes on with these runs.
+func (l *laundry) restart(goesOn ...string) {
 	all := new([]string)
 	if l.eng != nil {
 		all = l.eng.all
 		l.k.Stop(0)
 	}
 	l.eng = &engine{l: l, began: make(chan domain.Record, 9), open: map[string]chan struct{}{}, all: all, paused: map[string]bool{}}
+	for _, id := range goesOn {
+		l.eng.open[id] = nil
+	}
 	l.k = NewKeeper(l.st, l.eng)
 	l.k.Use(func(_ context.Context, pane, text string) (string, error) {
 		l.told = append(l.told, pane+": "+text)

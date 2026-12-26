@@ -23,6 +23,7 @@ const kind = "queue_entry"
 // Entry is one thing to hand in, such as a branch.
 type Entry struct {
 	QueueID, Title, Branch, Commit, Text string
+	Handoff                              string // what the next one has to know
 
 	Values                       map[string]any
 	LaneID, PaneID, TaskID, Path string
@@ -115,7 +116,7 @@ func (e Entry) add(ctx context.Context, st *store.Store) (domain.Record, error) 
 func (e Entry) given() map[string]any {
 	props := map[string]any{"title": e.Title}
 	for key, value := range map[string]string{
-		"text": e.Text, "path": e.Path, "laneId": e.LaneID, "paneId": e.PaneID, "taskId": e.TaskID,
+		"text": e.Text, "handoff": e.Handoff, "path": e.Path, "laneId": e.LaneID, "paneId": e.PaneID, "taskId": e.TaskID,
 	} {
 		if value != "" {
 			props[key] = value
@@ -136,7 +137,7 @@ func (e Entry) fresh(replaces string) map[string]any {
 		}
 	}
 	props["queueId"], props["state"] = e.QueueID, domain.EntryGettingReady
-	props["handedInAt"], props["askedAt"], props["stateAt"] = stamp(e.At), stamp(e.At), stamp(e.At)
+	props["handedInAt"], props["askedAt"], props["stateSince"] = stamp(e.At), stamp(e.At), stamp(e.At)
 	return props
 }
 
@@ -189,6 +190,8 @@ func entriesOf(ctx context.Context, st *store.Store, queueID string, archived bo
 // StateError means that an entry is not in a state in which this can be done.
 type StateError struct{ title, state string }
 
+func (e *StateError) is(state any) bool { return e.state == state }
+
 func (e *StateError) Error() string {
 	return fmt.Sprintf("%q is %s, so this cannot be done with it now", e.title, strings.ReplaceAll(cmp.Or(e.state, "in no state"), "_", " "))
 }
@@ -208,7 +211,7 @@ func stamp(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
 
 // to is a patch that brings an entry into a state.
 func to(state, reason string, at time.Time) map[string]any {
-	props := map[string]any{"state": state, "stateAt": stamp(at), "reason": nil}
+	props := map[string]any{"state": state, "stateSince": stamp(at), "reason": nil}
 	if reason != "" {
 		props["reason"] = reason
 	}

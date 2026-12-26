@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -128,6 +129,15 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 			return Result{}, errors.New(`values has to be an object such as {"file": "a.txt"}`)
 		}
 	}
+	if e.Handoff = strArg(args, "handoff"); e.Handoff != "" {
+		dir, err := d.callerFolder(ctx, strArg(args, "path"), e.PaneID)
+		if err != nil {
+			return Result{}, err
+		}
+		if e.Handoff, err = textOrFile(e.Handoff, dir); err != nil {
+			return Result{}, err
+		}
+	}
 	pane := d.paneRecord(ctx, e.PaneID)
 	e.LaneID, e.TaskID = cmp.Or(e.LaneID, pane.StringProp("laneId")), cmp.Or(e.TaskID, pane.StringProp("taskId"))
 	q, err := d.store.Get(ctx, domain.Ref{Kind: "queue", ID: e.QueueID})
@@ -174,6 +184,26 @@ func (d *Dispatcher) queueAdd(ctx context.Context, actionID string, args map[str
 		Message: fmt.Sprintf("%s is in the queue: %s", rec.Title(), strings.ReplaceAll(state, "_", " ")),
 		Data:    map[string]any{"entryId": rec.ID, "state": state, "commit": rec.StringProp("commit"), "queueId": e.QueueID},
 	}, nil
+}
+
+// textOrFile is a text, or what stands in the file that it names, seen from dir. One word that
+// looks like the name of a file has to be one.
+func textOrFile(text, dir string) (string, error) {
+	if text == "" || strings.Contains(text, "\n") {
+		return text, nil
+	}
+	name := domain.ResolveCwd(text)
+	if !filepath.IsAbs(name) {
+		name = filepath.Join(dir, text)
+	}
+	if info, err := os.Stat(name); err != nil || !info.Mode().IsRegular() {
+		if !strings.ContainsAny(text, " \t") && (strings.Contains(text, "/") || len(filepath.Ext(text)) > 1) {
+			return "", fmt.Errorf("there is no file %s", text)
+		}
+		return text, nil
+	}
+	b, err := os.ReadFile(name)
+	return strings.TrimSpace(string(b)), err
 }
 
 // queueOfRepo is the only queue of a repo.

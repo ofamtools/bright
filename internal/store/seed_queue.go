@@ -10,7 +10,7 @@ import (
 const pageOfQueueHelp = `How the page names things. One JSON object; leave out what you do not need. ` +
 	`run: the name of a run, with values of its steps, as {{number.tag}}. entry: the word for one entry. ` +
 	`groups: the titles of the groups, by taken, next, waits_for_you, given_back and stopped. ` +
-	`notes: a line under a group, by the same names. makes: the noun that lists what the runs made. ` +
+	`notes: a line under a group, by the same names. results: words beside a step, by its ID, as {"take": "{{take.entryIds}} pictures"} (a list gives its count). makes: the noun that lists what the runs made. ` +
 	`Example: {"entry": "Picture", "groups": {"next": "Goes next"}, "notes": {"waits_for_you": "the others go on without it"}}`
 
 // queueNouns are a queue, what is in it, and the answers that steps keep.
@@ -44,7 +44,7 @@ func queueNouns() []domain.NounSchema {
 				{Name: "title", Type: domain.PropString},
 				{Name: "queueId", Type: domain.PropRef, TargetKind: "queue"},
 				{Name: "state", Type: domain.PropEnum, Options: domain.QueueEntryStates(), Default: domain.EntryGettingReady},
-				{Name: "stateAt", Type: domain.PropString, Label: "State Since"},
+				{Name: "stateSince", Type: domain.PropString, Label: "State Since"},
 				{Name: "reason", Type: domain.PropText, Description: "Why it was given back, or why it waits. The first line is the short reason"},
 				{Name: "tries", Type: domain.PropJSON, Label: "How It Was Found Out", Description: `A list of {"what": text, "ok": true or false, "result": text, "seconds": number}`},
 				{Name: "told", Type: domain.PropText, Description: "What became of the message to the one who handed it in"},
@@ -54,6 +54,7 @@ func queueNouns() []domain.NounSchema {
 				{Name: "path", Type: domain.PropPath, Label: "Folder", Description: "Where it was handed in"},
 				{Name: "values", Type: domain.PropJSON},
 				{Name: "text", Type: domain.PropText},
+				{Name: "handoff", Type: domain.PropText, Description: "What was done, what is open or not tested, and what to look at"},
 				{Name: "laneId", Type: domain.PropRef, TargetKind: "lane"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
@@ -85,6 +86,7 @@ func queueNouns() []domain.NounSchema {
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
 				{Name: "output", Type: domain.PropText},
+				{Name: "handoff", Type: domain.PropText, Description: "What the next one has to know"},
 			},
 		},
 	}

@@ -34,6 +34,7 @@ type Keeper struct {
 	tell     Tell
 	head     Head
 	starting map[string]bool // what was started and has not come back, by entry or queue
+	left     map[string]bool // runs that a restart cut off, and nothing goes on with them
 	stopping bool
 	quit     context.CancelFunc
 	ended    chan struct{}
@@ -44,7 +45,7 @@ type Keeper struct {
 
 // NewKeeper makes one that does nothing before Start.
 func NewKeeper(st *store.Store, start pipeline.Starter) *Keeper {
-	return &Keeper{store: st, start: start, starting: map[string]bool{}, holds: map[string]string{}, wake: make(chan struct{}, 1)}
+	return &Keeper{store: st, start: start, starting: map[string]bool{}, left: map[string]bool{}, holds: map[string]string{}, wake: make(chan struct{}, 1)}
 }
 
 // Use says how an agent hears that its entry came back, and how the commit of a branch is read.
@@ -142,7 +143,7 @@ func (k *Keeper) lookSoon() {
 func (k *Keeper) look(ctx context.Context, now time.Time) (next time.Time, err error) {
 	ctx = store.Automatic(ctx)
 	k.mu.Lock()
-	starting := maps.Clone(k.starting)
+	starting, left := maps.Clone(k.starting), maps.Clone(k.left)
 	k.mu.Unlock()
 	queues, err := k.store.List(ctx, domain.Query{Kind: "queue"})
 	if err != nil || len(queues) == 0 {
@@ -154,7 +155,7 @@ func (k *Keeper) look(ctx context.Context, now time.Time) (next time.Time, err e
 		followed, err = follower.Active()
 		knows = err == nil
 	}
-	runs, err := readRuns(ctx, k.store, followed, knows, now)
+	runs, err := readRuns(ctx, k.store, followed, knows, left, now)
 	if err != nil {
 		return next, err
 	}
@@ -178,7 +179,13 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 	}
 	run, since, started := runs.started(q.ID)
 	busy := starting[q.ID] || started && runs.live(run)
+	if started && !starting[q.ID] && runs.unsure(run) {
+		k.askFor(run)
+	}
 	for i := range entries {
+		if run, ok := runs.makes(entries[i]); ok && domain.EntryWaits(entries[i].StringProp("state")) && !starting[entries[i].ID] && runs.unsure(run) {
+			k.askFor(run)
+		}
 		if entries[i], err = k.settle(ctx, entries[i], runs, now); err != nil {
 			return time.Time{}, err
 		}
@@ -282,6 +289,29 @@ func (k *Keeper) asked(ctx context.Context, q domain.Record, entries []domain.Re
 	return k.store.Patch(ctx, q.Ref(), map[string]any{"startNow": nil, "startNowAt": nil})
 }
 
+// askFor asks the engine what became of a run that it is not busy with, as after a restart. It
+// starts nothing: the run is there. What the answer changes is seen at the next look.
+func (k *Keeper) askFor(run domain.Record) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.stopping || k.starting[run.ID] {
+		return
+	}
+	k.starting[run.ID] = true
+	go func() {
+		now, err := k.start.Start(context.Background(), pipeline.RunRequest{PipelineID: run.StringProp("pipelineId"), RunID: run.ID})
+		k.mu.Lock()
+		delete(k.starting, run.ID)
+		if errors.Is(err, pipeline.ErrLeftBehind) {
+			k.left[now.ID] = true
+		}
+		k.mu.Unlock()
+		if err == nil || errors.Is(err, pipeline.ErrLeftBehind) {
+			k.lookSoon()
+		}
+	}()
+}
+
 // begin starts a pipeline and does not wait for it. failed is called when there is no run.
 func (k *Keeper) begin(key string, req pipeline.RunRequest, failed func(error)) {
 	k.mu.Lock()
@@ -292,10 +322,7 @@ func (k *Keeper) begin(key string, req pipeline.RunRequest, failed func(error)) 
 	k.starting[key] = true
 	go func() {
 		run, err := k.start.Start(context.Background(), req)
-		k.mu.Lock()
-		stopping := k.stopping
-		k.mu.Unlock()
-		if err != nil && run.ID == "" && !stopping {
+		if err != nil && run.ID == "" && !errors.Is(err, pipeline.ErrStopped) {
 			failed(err)
 		}
 		k.mu.Lock()

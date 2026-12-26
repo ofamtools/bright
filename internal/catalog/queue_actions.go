@@ -22,6 +22,7 @@ func queueActions() []ActionSpec {
 				{Name: "branch", Type: "string", Description: "Default: the branch you are on"},
 				{Name: "commit", Type: "string", Description: "Default: the last commit of the branch"},
 				{Name: "text", Type: "string", Description: "What is new in it, in your words"},
+				{Name: "handoff", Type: "string", Stdin: true, Description: "What was done, what is open or not tested, and what to look at: a text, or the name of a file with it"},
 				{Name: "values", Type: "json", Description: "Values that the pipelines can read"},
 				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "laneId", Type: "ref", TargetKind: "lane"},

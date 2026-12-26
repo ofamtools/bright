@@ -114,7 +114,7 @@ figure{margin:1.2rem 0}img{width:100%;border-radius:8px;border:1px solid var(--l
 <h3>The last step of the work</h3>
 <p>"Conflict-Safe Merge" becomes <b>Hand in</b>: a step of the kind <code>record</code> with the action <code>queue.add</code>. The task is done when the release with it is out, not before.</p>
 <h3>Work that did not go through a pipeline</h3>
-<p>An agent runs <code>bright queue add</code>. The queue starts "Make a branch ready", and the review is in it. It is the same step record as in the big pipeline: steps can already belong to several. So a commit that was accepted there passes here at once, and one that nobody looked at gets its review now. "Repair" goes to the pane that handed it in; when that is closed, a new agent gets it.</p>
+<p>An agent runs <code>bright queue add</code>. With <code>--handoff</code>, a text or the name of a file, it says what was done, what is open or not tested, and what to look at. The queue starts "Make a branch ready", and the review is in it. It is the same step record as in the big pipeline: steps can already belong to several. So a commit that was accepted there passes here at once, and one that nobody looked at gets its review now. "Repair" goes to the pane that handed it in; when that is closed, a new agent gets it.</p>
 <p class="rec"><b>Decided by the owner:</b> The review is a step of the pipeline. After the third revise a third agent decides, not you.</p>
 
 <h2 id="queue">The queue</h2>
@@ -277,7 +277,7 @@ func (k *Keeper) Stop(limit time.Duration) bool
 // daemon/queue.go; the daemon calls both already
 func (s *Server) startQueues()
 func (s *Server) stopQueues(limit time.Duration) bool</pre>
-<ul><li><code>queue.start</code> sets <code>startNow</code> on the queue, and the keeper sees it.</li><li>The pipeline that makes an entry ready gets the values <code>entryId</code>, <code>branch</code>, <code>commit</code>, <code>paneId</code>, <code>laneId</code>, <code>taskId</code>, <code>repoId</code>, <code>queueId</code>, <code>title</code>, <code>path</code> and <code>text</code>, and those of the entry. The one that runs gets <code>queueId</code>.</li><li>E reads the nouns <code>queue</code>, <code>queue_entry</code>, <code>run</code> and <code>answer</code>, and changes something only with the actions.</li></ul>
+<ul><li><code>queue.start</code> sets <code>startNow</code> on the queue, and the keeper sees it.</li><li>The pipeline that makes an entry ready gets the values <code>entryId</code>, <code>branch</code>, <code>commit</code>, <code>paneId</code>, <code>laneId</code>, <code>taskId</code>, <code>repoId</code>, <code>queueId</code>, <code>title</code>, <code>path</code>, <code>text</code> and <code>handoff</code> (empty when there is none), and those of the entry. The one that runs gets <code>queueId</code>.</li><li>E reads the nouns <code>queue</code>, <code>queue_entry</code>, <code>run</code> and <code>answer</code>, and changes something only with the actions.</li></ul>
 <h3>C: git</h3>
 <pre>package gitwork
 func In(dir, pushKey string) *Repo
@@ -301,6 +301,7 @@ func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string,
 <tr><td>Right after the push, before the tidying up</td><td><code>queue.done</code> with <code>branches: {{merge.merged}}</code>, <code>runId: $args.runId</code>. What fails after it does not bring them back</td></tr></table></div>
 <ul><li><b>A newer commit.</b> When the branch has another commit than the one that is ready, the entry is not taken. It is made ready again and goes into the next run. Bright reads the branch when an entry has just been made ready, right before a queue starts, and in <code>queue.take</code>; never in between. After 3 times in a row it waits for the owner; handing in again counts anew.</li>
 <li><b>The same run takes twice.</b> It gets the same entries with the same commits, also when it goes on after a restart.</li>
+<li><b>A run that a restart cut off,</b> and that nothing goes on with: what it had is ready again, with a note, and goes along with the next start. What it was making ready is made ready again.</li>
 <li><b>A run that fails.</b> What it had, and what was ready when it began, waits for the owner with the reason. <code>queue.start</code> tries again with it.</li>
 <li><b>When does it start next?</b> <code>domain.QueueStartsAt(queue, entries)</code> says it, for the page and for the keeper.</li></ul>
 <h3>F and G: the file with pipelines</h3>
