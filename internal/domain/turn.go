@@ -1,5 +1,7 @@
 package domain
 
+import "strings"
+
 // UnfinishedStatus reports whether a turn or pane status means work is still open.
 func UnfinishedStatus(status string) bool {
 	switch status {
@@ -48,4 +50,15 @@ func NewestTurns(turns []Record) map[string]Record {
 		}
 	}
 	return newest
+}
+
+// SaidText is a turn's text without the note of who sent it.
+func SaidText(turn Record) string {
+	text := strings.TrimSpace(turn.StringProp("prompt"))
+	if strings.HasPrefix(text, "[From ") {
+		if _, rest, ok := strings.Cut(text, "]"); ok {
+			return strings.TrimSpace(rest)
+		}
+	}
+	return text
 }

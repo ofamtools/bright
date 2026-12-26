@@ -1,0 +1,630 @@
+{
+ "topics": [
+  {
+   "title": "Shopping list",
+   "also": "grocery list, the list",
+   "about": "The recipe app's list of ingredients to buy, built from chosen recipes or typed in by hand."
+  },
+  {
+   "title": "Shopping mode",
+   "also": "store mode, in-shop view",
+   "about": "The recipe app's large checkable view used while walking around the shop."
+  },
+  {
+   "title": "Meal planner",
+   "also": "week plan, planner",
+   "about": "The recipe app's calendar where recipes are placed on days of the week."
+  },
+  {
+   "title": "Meal reminders",
+   "also": "cooking reminders, defrost alerts",
+   "about": "The recipe app's notifications that say when to defrost or start cooking."
+  },
+  {
+   "title": "Recipe import",
+   "also": "importer, add from link",
+   "about": "The recipe app's tool that pulls a recipe in from a web link or file."
+  },
+  {
+   "title": "Recipe export",
+   "also": "sharing, PDF export",
+   "about": "The recipe app's tool that saves or sends recipes out as PDF or a data file."
+  },
+  {
+   "title": "Cook mode",
+   "also": "step by step view",
+   "about": "The recipe app's full screen view showing one step at a time with timers."
+  },
+  {
+   "title": "Pantry page",
+   "also": "pantry, stock page",
+   "about": "The recipe app's page listing what food is already in the house."
+  },
+  {
+   "title": "Ingredient scaling",
+   "also": "servings slider, doubling",
+   "about": "The recipe app's feature that changes quantities when the number of servings changes."
+  },
+  {
+   "title": "Unit conversion",
+   "also": "metric toggle, cups to grams",
+   "about": "The recipe app's switching of quantities between measuring systems."
+  },
+  {
+   "title": "Ratings page",
+   "also": "stars, favourites",
+   "about": "The recipe app's page of star ratings and notes on recipes already cooked."
+  },
+  {
+   "title": "Light schedules",
+   "also": "timers for lights",
+   "about": "The home server's rules that turn lights on and off at set times."
+  },
+  {
+   "title": "Light scenes",
+   "also": "scenes, movie scene",
+   "about": "The home server's saved combinations of brightness and colour applied all at once."
+  },
+  {
+   "title": "Backup job",
+   "also": "nightly backup",
+   "about": "The home server's scheduled copy of its settings and data to another disk."
+  },
+  {
+   "title": "Backup battery",
+   "also": "UPS",
+   "about": "The battery that keeps the home server running during a power cut."
+  },
+  {
+   "title": "Door sensor",
+   "also": "contact sensor",
+   "about": "The sensor that tells the home server whether the front door is open or closed."
+  },
+  {
+   "title": "Doorbell camera",
+   "also": "doorbell, front camera",
+   "about": "The camera doorbell whose clips and alerts go through the home server."
+  },
+  {
+   "title": "Thermostat rules",
+   "also": "heating rules",
+   "about": "The home server's rules for when the heating runs and at what temperature."
+  },
+  {
+   "title": "Energy dashboard",
+   "also": "power graphs",
+   "about": "The home server's page showing electricity use over time."
+  },
+  {
+   "title": "Status dashboard",
+   "also": "health page",
+   "about": "The home server's page showing which devices and services are online."
+  },
+  {
+   "title": "Voice commands",
+   "also": "voice control",
+   "about": "Controlling the home server by speaking to it."
+  },
+  {
+   "title": "Guest access",
+   "also": "guest login",
+   "about": "The home server's limited accounts for visitors."
+  },
+  {
+   "title": "Dentist appointment",
+   "also": "dentist",
+   "about": "The person's own visit to the dentist."
+  },
+  {
+   "title": "Mum's birthday",
+   "also": "mum's present",
+   "about": "Plans and presents for the person's mother's birthday."
+  },
+  {
+   "title": "Bike repair",
+   "also": "the bike",
+   "about": "Getting the person's bicycle fixed."
+  }
+ ],
+ "exchanges": [
+  {
+   "pane": "a",
+   "text": "morning hope you had a nice quiet night",
+   "answer": "Morning! Ready when you are.",
+   "want": []
+  },
+  {
+   "pane": "a",
+   "text": "so the shopping list is putting onions on twice when two recipes both want them and also when im in the shop the tick boxes are way to small for my thumb",
+   "answer": "I'll merge duplicate ingredients by name and unit when the list is built.\n\nFor the in-shop view I'll make the whole row tappable so you don't have to hit the box.",
+   "want": [
+    {
+     "topic": "Shopping list",
+     "words": "is putting onions on twice"
+    },
+    {
+     "topic": "Shopping mode",
+     "words": "the tick boxes are way to"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "can you look at why the nightly back up didnt run last night i think the disk might be full",
+   "answer": "The target disk is at 99 percent, so the job stopped before copying anything.\n\nI can delete copies older than 30 days to make room.",
+   "want": [
+    {
+     "topic": "Backup job",
+     "words": "the nightly back up didnt run"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "yep do it",
+   "answer": "Done. Old copies are removed and a fresh backup finished without errors.",
+   "want": [
+    {
+     "topic": "Backup job",
+     "words": "yep do it"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "i want the hall lights to come on at half five now its dark so early and can you make a cosy one for the living room with everything orange and low and remind me i have the dentist on tuesday",
+   "answer": "Hall lights are set to come on at 17:30.\n\nI saved a Cosy scene with warm orange at 25 percent.\n\nI can't see your calendar from here, so please add the dentist reminder on your phone.",
+   "want": [
+    {
+     "topic": "Light schedules",
+     "words": "come on at half five now"
+    },
+    {
+     "topic": "Light scenes",
+     "words": "cosy one for the living room"
+    },
+    {
+     "topic": "Dentist appointment",
+     "words": "i have the dentist on tuesday"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "also it needs to not go to sleep while im walking round the isles",
+   "answer": "I'll keep the screen awake for as long as the shop view is open.",
+   "want": [
+    {
+     "topic": "Shopping mode",
+     "words": "not go to sleep while im"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "hiya thanks for sorting that thing yesterday",
+   "answer": "You're very welcome. What's next?",
+   "want": []
+  },
+  {
+   "pane": "d",
+   "text": "ok when i paste a link from that baking site the importer grabs the whole life story instead of the steps and i also want a warning if a recipe has nuts in because my nephew is coming",
+   "answer": "The site has no structured recipe data on that page, so the importer falls back to all the text. I'll add a rule that picks out the numbered steps.\n\nFor nuts I can flag any recipe whose ingredients match a list of nut names.",
+   "want": [
+    {
+     "topic": "Recipe import",
+     "words": "importer grabs the whole life story"
+    },
+    {
+     "topic": "NEW allergen warnings",
+     "words": "warning if a recipe has nuts"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "the garage door thing i bought can it go on the server and while your at it the server should tell me if the front door is left open more then five minutes",
+   "answer": "Most garage openers with a local API can be added. Tell me the model and I'll check.\n\nI added an alert for the front door being open longer than five minutes.",
+   "want": [
+    {
+     "topic": "NEW garage opener",
+     "words": "garage door thing i bought can"
+    },
+    {
+     "topic": "Door sensor",
+     "words": "front door is left open more"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "the cosy one is to dark actually bump it up a bit",
+   "answer": "Raised the Cosy scene from 25 to 40 percent.",
+   "want": [
+    {
+     "topic": "Light scenes",
+     "words": "cosy one is to dark actually"
+    }
+   ]
+  },
+  {
+   "pane": "f",
+   "text": "right so mums birthday is in january and i was thinking id print her a little book of grans recipes can the app spit them out as a nice pdf and id need pictures on each one too",
+   "answer": "The app can export selected recipes to a single PDF, one per page.\n\nPhotos aren't stored on recipes yet. I can add a picture field and include it in the PDF.",
+   "want": [
+    {
+     "topic": "Mum's birthday",
+     "words": "mums birthday is in january and"
+    },
+    {
+     "topic": "Recipe export",
+     "words": "spit them out as a nice"
+    },
+    {
+     "topic": "NEW recipe photos",
+     "words": "need pictures on each one too"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "good now what happens to it if the power goes off like it did last week does the battery thing actually hold it up and can i see that on the page that shows whats online",
+   "answer": "The battery should carry the server for about 20 minutes, though it hasn't been tested since it was fitted.\n\nIts charge isn't on the status page yet. I can add it there.",
+   "want": [
+    {
+     "topic": "Backup battery",
+     "words": "does the battery thing actually hold"
+    },
+    {
+     "topic": "Status dashboard",
+     "words": "the page that shows whats online"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "yes add it please",
+   "answer": "Added. The status page now shows battery charge and whether it's on mains.",
+   "want": [
+    {
+     "topic": "Backup battery",
+     "words": "yes add it please"
+    },
+    {
+     "topic": "Status dashboard",
+     "words": "yes add it please"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "ok next the week plan wont let me drag thursdays curry to friday and the ping to take chicken out the freezer came at midnight which is no use to anyone",
+   "answer": "Dragging fails because Friday already has a meal and the planner only allows one. I'll let a day hold several.\n\nThe defrost reminder used the wrong time zone. I'll fix it to fire at 8 in the morning.",
+   "want": [
+    {
+     "topic": "Meal planner",
+     "words": "wont let me drag thursdays curry"
+    },
+    {
+     "topic": "Meal reminders",
+     "words": "take chicken out the freezer came"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "the first one",
+   "answer": "I'll start with the importer rule for numbered steps and do the nut warning after.",
+   "want": [
+    {
+     "topic": "Recipe import",
+     "words": "the first one"
+    },
+    {
+     "topic": "NEW allergen warnings",
+     "words": "the first one"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "its a mertik one i think the box is in the shed next to my bike which still has the flat by the way need to book that in",
+   "answer": "Send me the model number from the box when you get a chance and I'll check whether it works locally.\n\nWorth ringing the bike shop early, as they may be busy after the holidays.",
+   "want": [
+    {
+     "topic": "NEW garage opener",
+     "words": "mertik one i think the box"
+    },
+    {
+     "topic": "Bike repair",
+     "words": "bike which still has the flat"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "can i just say movie time and have it do that one",
+   "answer": "Yes. I added the phrase movie time to turn on the Cosy scene.",
+   "want": [
+    {
+     "topic": "Voice commands",
+     "words": "just say movie time and have"
+    },
+    {
+     "topic": "Light scenes",
+     "words": "have it do that one"
+    }
+   ]
+  },
+  {
+   "pane": "f",
+   "text": "the pictures can they come from my phone or do they have to be from a link",
+   "answer": "Both can work. I'll allow uploading from your phone's gallery as well as pasting a link.",
+   "want": [
+    {
+     "topic": "NEW recipe photos",
+     "words": "can they come from my phone"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "when i double the servings it says three and a half eggs which is daft and the american ones still show cups even with grams turned on",
+   "answer": "I'll round eggs to whole numbers and note the rounding.\n\nCups stay because those ingredients have no density set. I'll add densities for flour, sugar and butter.",
+   "want": [
+    {
+     "topic": "Ingredient scaling",
+     "words": "says three and a half eggs"
+    },
+    {
+     "topic": "Unit conversion",
+     "words": "still show cups even with grams"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "why did it do that",
+   "answer": "The server stores times in UTC and the reminder was never converted to your local time, and the default was set to midnight.",
+   "want": [
+    {
+     "topic": "Meal planner",
+     "words": "why did it do that"
+    },
+    {
+     "topic": "Meal reminders",
+     "words": "why did it do that"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "we are going to wales for new year so can the heating drop down while were gone and give my neighbour a login so she can feed the cat and turn lights on",
+   "answer": "I set heating to 12 degrees from 30 December to 2 January.\n\nI made a guest account limited to the lights and front door. You can send your neighbour the link.",
+   "want": [
+    {
+     "topic": "NEW wales trip",
+     "words": "going to wales for new year"
+    },
+    {
+     "topic": "Thermostat rules",
+     "words": "the heating drop down while were"
+    },
+    {
+     "topic": "Guest access",
+     "words": "give my neighbour a login so"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "the graph of electric looks mental since tuesday is that the tumble dryer or what",
+   "answer": "The jump lines up with a steady 2 kW draw in the utility room. That fits a heater or dryer left running.",
+   "want": [
+    {
+     "topic": "Energy dashboard",
+     "words": "graph of electric looks mental since"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "and when someone rings the bell at night flash the hall light but dont mess up the half five thing",
+   "answer": "I added a rule that flashes the hall light on a doorbell press after dark, then returns it to whatever it was doing. The 17:30 schedule is unchanged.",
+   "want": [
+    {
+     "topic": "Doorbell camera",
+     "words": "someone rings the bell at night"
+    },
+    {
+     "topic": "Light schedules",
+     "words": "mess up the half five thing"
+    }
+   ]
+  },
+  {
+   "pane": "f",
+   "text": "also can cook mode read the steps out loud because my hands are always covered in dough and gran did everything by weight so check the pdf says grams",
+   "answer": "Cook mode can read each step using your device's built in speech. I'll add a speaker button.\n\nThe PDF will follow your metric setting, so it'll print in grams.",
+   "want": [
+    {
+     "topic": "Cook mode",
+     "words": "read the steps out loud because"
+    },
+    {
+     "topic": "Recipe export",
+     "words": "so check the pdf says grams"
+    },
+    {
+     "topic": "Unit conversion",
+     "words": "gran did everything by weight so"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "ok the stars i gave the lasagne vanished",
+   "answer": "The rating is still saved but hidden because the recipe was re-imported as a copy. I'll move the stars and notes over.",
+   "want": [
+    {
+     "topic": "Ratings page",
+     "words": "the stars i gave the lasagne"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "does the nut thing count pesto",
+   "answer": "Not yet. I'll add pesto, praline, marzipan and similar items that usually contain nuts.",
+   "want": [
+    {
+     "topic": "NEW allergen warnings",
+     "words": "does the nut thing count"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "actually were leaving on the 29th not the 30th",
+   "answer": "Moved the heating change to start on 29 December. The guest account is active from that day too.",
+   "want": [
+    {
+     "topic": "NEW wales trip",
+     "words": "were leaving on the 29th not"
+    },
+    {
+     "topic": "Thermostat rules",
+     "words": "leaving on the 29th not the"
+    },
+    {
+     "topic": "Guest access",
+     "words": "on the 29th not the 30th"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "found the number its mg220 and yeah the dryer was on so ignore that but can the graph show cost in pounds",
+   "answer": "I can't confirm local control for that model from the number alone. I'll need the manual or the maker's page.\n\nAdding cost is easy. Tell me your unit price and I'll show pounds beside kWh.",
+   "want": [
+    {
+     "topic": "NEW garage opener",
+     "words": "found the number its mg220 and"
+    },
+    {
+     "topic": "Energy dashboard",
+     "words": "can the graph show cost in"
+    }
+   ]
+  },
+  {
+   "pane": "f",
+   "text": "mum hates coriander can you leave that curry out of the book",
+   "answer": "Left the curry out. The book now has 11 recipes.",
+   "want": [
+    {
+     "topic": "Mum's birthday",
+     "words": "mum hates coriander can you"
+    },
+    {
+     "topic": "Recipe export",
+     "words": "that curry out of the book"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "the bell clips are only saving like two seconds",
+   "answer": "The camera is set to stop recording as soon as motion ends. I changed it to record at least 20 seconds.",
+   "want": [
+    {
+     "topic": "Doorbell camera",
+     "words": "bell clips are only saving like"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "can the list skip stuff we already got in the cupboard and put the picture of the thing next to it so my other half buys the right one",
+   "answer": "Yes, items in the pantry can be left off or shown as already in.\n\nFor pictures I can attach a photo to a list item. That is separate from recipe photos.",
+   "want": [
+    {
+     "topic": "Shopping list",
+     "words": "can the list skip stuff we"
+    },
+    {
+     "topic": "Pantry page",
+     "words": "we already got in the cupboard"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "cool thanks and the dentist moved me to the 8th so i cant do the bike that morning",
+   "answer": "Noted. Pick another day for the bike shop, and update the dentist reminder on your phone to the 8th.",
+   "want": [
+    {
+     "topic": "Dentist appointment",
+     "words": "dentist moved me to the 8th"
+    },
+    {
+     "topic": "Bike repair",
+     "words": "cant do the bike that morning"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "before we go can you run a copy of everything and make sure the neighbour cant see the camera",
+   "answer": "A manual backup has finished.\n\nThe guest account has no camera permission, and I checked by signing in as it.",
+   "want": [
+    {
+     "topic": "Backup job",
+     "words": "run a copy of everything and"
+    },
+    {
+     "topic": "Guest access",
+     "words": "make sure the neighbour cant see"
+    },
+    {
+     "topic": "Doorbell camera",
+     "words": "neighbour cant see the camera"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "put the garage on that health page too once its working and if the trip means the car is gone leave it shut",
+   "answer": "Once the opener is connected I'll show it on the status page.\n\nI'll also add a rule that keeps the garage closed while you're away in Wales.",
+   "want": [
+    {
+     "topic": "NEW garage opener",
+     "words": "put the garage on that health"
+    },
+    {
+     "topic": "Status dashboard",
+     "words": "on that health page too once"
+    },
+    {
+     "topic": "NEW wales trip",
+     "words": "if the trip means the car"
+    }
+   ]
+  },
+  {
+   "pane": "f",
+   "text": "lovely do that page again with the photos bigger",
+   "answer": "I've made each photo fill the top half of its page and re-exported the book.",
+   "want": [
+    {
+     "topic": "Recipe export",
+     "words": "do that page again with"
+    },
+    {
+     "topic": "NEW recipe photos",
+     "words": "again with the photos bigger"
+    }
+   ]
+  }
+ ]
+}

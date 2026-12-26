@@ -1,0 +1,479 @@
+{
+ "topics": [
+  {
+   "title": "Pane Grid",
+   "also": "panes, grid, layout, splits",
+   "about": "The main screen that shows many agents side by side and lets you split, resize and arrange their panes."
+  },
+  {
+   "title": "Task Board",
+   "also": "tasks, board, cards, todo",
+   "about": "A board of cards in columns that tracks the work waiting, in progress and done."
+  },
+  {
+   "title": "Notes Page",
+   "also": "notes, scratchpad",
+   "about": "A page for writing and keeping free-form notes next to the agents."
+  },
+  {
+   "title": "Activity Feed",
+   "also": "feed, timeline, event list",
+   "about": "A running list of events from all agents, newest first."
+  },
+  {
+   "title": "Schedules Page",
+   "also": "schedules, cron, timed runs",
+   "about": "A page for setting up agent runs that start at fixed times."
+  },
+  {
+   "title": "Keyboard Help Overlay",
+   "also": "keyboard help, shortcuts, key list, cheat sheet",
+   "about": "A pop-over that lists every keyboard shortcut for the current screen."
+  },
+  {
+   "title": "Theme Picker",
+   "also": "themes, colors, dark mode",
+   "about": "A list for choosing the color theme of the program."
+  },
+  {
+   "title": "Desktop Notifications",
+   "also": "notifications, alerts, banners",
+   "about": "System banners and sounds that tell you when an agent needs attention."
+  },
+  {
+   "title": "Command Palette",
+   "also": "palette, command menu, quick open",
+   "about": "A pop-up box where you type to find and run any command."
+  },
+  {
+   "title": "Agent Launcher",
+   "also": "launcher, new agent dialog",
+   "about": "The dialog that starts a new agent with a chosen folder, model and first prompt."
+  },
+  {
+   "title": "Session History",
+   "also": "history, old sessions, past chats",
+   "about": "A list of past agent sessions that can be reopened and resumed."
+  },
+  {
+   "title": "Cost Meter",
+   "also": "cost, spend, token usage",
+   "about": "A counter that shows the tokens used and money spent per agent and per day."
+  },
+  {
+   "title": "Permission Prompts",
+   "also": "permissions, approvals, allow list",
+   "about": "The questions an agent asks before running a command, with rules for what is always allowed."
+  },
+  {
+   "title": "Diff Viewer",
+   "also": "diff, changes view, review screen",
+   "about": "A screen that shows the code changes an agent made, file by file."
+  },
+  {
+   "title": "Worktree Manager",
+   "also": "worktrees, branches, checkouts",
+   "about": "A tool that creates, lists and removes the git worktrees that agents work in."
+  },
+  {
+   "title": "Voice Dictation",
+   "also": "dictation, voice input, microphone",
+   "about": "Speech input that turns what you say into text in the prompt box."
+  },
+  {
+   "title": "Status Bar",
+   "also": "bottom bar, status line",
+   "about": "The single line at the bottom that shows the branch, model and agent state."
+  },
+  {
+   "title": "Search Page",
+   "also": "search, find",
+   "about": "A page that searches the text of all conversations across agents."
+  },
+  {
+   "title": "Prompt Library",
+   "also": "saved prompts, snippets, templates",
+   "about": "A collection of saved prompts that can be reused in any pane."
+  },
+  {
+   "title": "Settings File",
+   "also": "config, settings, preferences",
+   "about": "The text file that holds the program's options, limits and defaults."
+  }
+ ],
+ "exchanges": [
+  {
+   "pane": "a",
+   "text": "hey morning",
+   "answer": "Good morning! What would you like to work on?",
+   "want": []
+  },
+  {
+   "pane": "b",
+   "text": "ok so the task board like when i drag a card to done it jumps back to doing for a second and then goes to done its really anoying can you fix that",
+   "answer": "The card flickers because the board redraws from the old saved state before the move is written to disk.\n\nI can update the board first and save in the background, then roll back only if the save fails. Want me to do that?",
+   "want": [
+    {
+     "topic": "Task Board",
+     "words": "it jumps back to doing"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "so the feed is showing every single tool call and its way to noisy i only want to see when an agent finishes or gets stuck, oh and also the notifications are doing the same thing like i got forty of them banners last night",
+   "answer": "Both read from the same event stream, and neither one filters it.\n\nI added a filter so the feed only shows finished and stuck events. The banners now use the same filter, and repeats from one agent are grouped into a single banner.",
+   "want": [
+    {
+     "topic": "Activity Feed",
+     "words": "only want to see when"
+    },
+    {
+     "topic": "Desktop Notifications",
+     "words": "got forty of them banners"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "i want a way to look at all this from my phone like a little web page where i can see which agents are waiting and tap yes or no, nothing fancy",
+   "answer": "That works as a small web server inside the program that serves one page. It would list the waiting agents, with the question and two buttons for each.\n\nI'll start with a version that is only reachable on your home network.",
+   "want": [
+    {
+     "topic": "NEW phone remote",
+     "words": "see which agents are waiting"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "yep do it",
+   "answer": "Done. Cards now stay where you drop them, and a failed save moves the card back with a short message.",
+   "want": [
+    {
+     "topic": "Task Board",
+     "words": "yep do it"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "the theme picker doesnt preview anything until you hit enter it should change the colors live while i move up and down, also the status bar at the bottom stays the old color till i restart",
+   "answer": "The picker now applies each theme as you move over it, and escape puts the old one back.\n\nThe bottom bar was caching its colors at startup. It now reads them again whenever the theme changes.",
+   "want": [
+    {
+     "topic": "Theme Picker",
+     "words": "change the colors live while"
+    },
+    {
+     "topic": "Status Bar",
+     "words": "stays the old color till"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "can you make it so when i start a new agent it remembers the last folder and model i picked, right now the launcher always starts in home which is dumb",
+   "answer": "The launcher now opens with the last folder and model you used. If that folder no longer exists, it falls back to home.",
+   "want": [
+    {
+     "topic": "Agent Launcher",
+     "words": "remembers the last folder and model"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "yeah and put it behind a password or something i dont want the hole internet poking at it",
+   "answer": "I added a login with a long random password that is created on first start. The page also refuses connections from outside your network unless you turn that on.",
+   "want": [
+    {
+     "topic": "NEW phone remote",
+     "words": "put it behind a password"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "ok thats better but the feed still dosent say which pane the thing came from, just put the pane letter in front of each line",
+   "answer": "Each line now starts with the pane letter, in the same color as that pane's border.",
+   "want": [
+    {
+     "topic": "Activity Feed",
+     "words": "say which pane the thing"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "next thing the diff few is cutting off long lines, make it wrap, and like when i press n it should go to the next file not the next hunk, and also put that n key in the keyboard help cause its not listed there",
+   "answer": "Long lines now wrap, with a small marker on the continued part. Pressing n goes to the next file, and I moved next hunk to the ] key.\n\nBoth keys are now listed in the keyboard help under the diff section.",
+   "want": [
+    {
+     "topic": "Diff Viewer",
+     "words": "go to the next file not"
+    },
+    {
+     "topic": "Keyboard Help Overlay",
+     "words": "n key in the keyboard help"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "the bar still looks wrong, its grey on the left where the branch name is and blue everywhere else",
+   "answer": "The branch section had its own hard-coded background. I changed it to use the theme color like the rest of the bar.",
+   "want": [
+    {
+     "topic": "Status Bar",
+     "words": "where the branch name is"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "also i want a record thing for panes like it saves everything that happend in the pane and i can play it back later at double speed, for when an agent did something weird over night",
+   "answer": "I would save the pane output with timestamps to one file per session, then add a player with pause, skip and speed keys.\n\nI suggest building the saving part first, so you have real files to play back. Should I start there?",
+   "want": [
+    {
+     "topic": "NEW pane recording",
+     "words": "play it back later at"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "the cost number is wrong i think it counts cached tokens at full price, can you check that, oh and on the settings file i changed the daily limit to 40 and it didnt pick it up till i restarted the hole thing",
+   "answer": "You were right about the cost. Cached tokens were billed at the normal input price, so the total was too high. They now use the cached price.\n\nThe settings file was only read at startup. The program now watches it and applies changes when you save.",
+   "want": [
+    {
+     "topic": "Cost Meter",
+     "words": "counts cached tokens at full price"
+    },
+    {
+     "topic": "Settings File",
+     "words": "changed the daily limit to 40"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "nope try again",
+   "answer": "I found a second place that set the grey, used only when the branch has unsaved changes. I removed it, and the whole bar now has one background color in both cases.",
+   "want": [
+    {
+     "topic": "Status Bar",
+     "words": "nope try again"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "i want to run the test suite every night at like 2 am and have an agent fix whatever broke, put that on the schedules page, and then it should make a task for each thing it couldnt fix",
+   "answer": "I added a nightly run at 2:00 that runs the tests and starts an agent if anything fails.\n\nAnything the agent can't fix becomes a card in the waiting column, with the test name and the error in it.",
+   "want": [
+    {
+     "topic": "Schedules Page",
+     "words": "every night at like 2 am"
+    },
+    {
+     "topic": "Task Board",
+     "words": "make a task for each"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "when i switch to the notes page and come back my cursor is at the top again, it should stay were i left it",
+   "answer": "The page was rebuilt each time you opened it, which reset the cursor. It now keeps the cursor and scroll position for every note.",
+   "want": [
+    {
+     "topic": "Notes Page",
+     "words": "cursor is at the top"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "yes start with that",
+   "answer": "Saving works now. Every pane writes its output with timestamps to a file in the recordings folder, and the player comes next.",
+   "want": [
+    {
+     "topic": "NEW pane recording",
+     "words": "yes start with that"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "can there be a tree of the files on the left side like in an editor, so i can see what the agents are touching, it should light up the ones that changed, and if i hit enter on one it opens the diff",
+   "answer": "I added a file tree on the left that you can show or hide with ctrl+b. Files changed by an agent are highlighted in that agent's color.\n\nPressing enter on a changed file opens the diff at that file. On an unchanged file it does nothing for now.",
+   "want": [
+    {
+     "topic": "NEW file tree sidebar",
+     "words": "see what the agents are touching"
+    },
+    {
+     "topic": "Diff Viewer",
+     "words": "enter on one it opens"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "permission prompts are killing me it asks for git status every time, just always allow the read only ones. oh and the dictation keeps typing get instead of git when i talk to it, can we teach it words",
+   "answer": "Read-only commands such as git status, git log and ls are now allowed without asking. Anything that writes still asks.\n\nFor dictation, I added a word list that is passed to the speech model. It starts with git, tmux, repo and your project names, and you can add more.",
+   "want": [
+    {
+     "topic": "Permission Prompts",
+     "words": "always allow the read only ones"
+    },
+    {
+     "topic": "Voice Dictation",
+     "words": "keeps typing get instead of git"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "that page should also show when each one ran last and if it worked",
+   "answer": "Each schedule now shows its last run and a green or red mark for the result. Pressing enter on it opens the output of that run.",
+   "want": [
+    {
+     "topic": "Schedules Page",
+     "words": "show when each one ran"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "the search is super slow when i look for something old, it takes like ten seconds or more, and also old sessions when i reopen one from the history it opens with the wrong title",
+   "answer": "Search was reading every conversation file from disk on each query. I added an index that updates as messages arrive, so old results now come back right away.\n\nThe wrong title came from the history list using the title of the last open pane. It now uses the title saved with the session.",
+   "want": [
+    {
+     "topic": "Search Page",
+     "words": "it takes like ten seconds"
+    },
+    {
+     "topic": "Session History",
+     "words": "reopen one from the history"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "for the recordings they are getting huge like 2 gigs for one night, squeeze them or throw them away after a week, also the launcher should have a check box to turn it on per agent",
+   "answer": "Recordings are now compressed as they are written, and files older than seven days are deleted at startup.\n\nThe launcher has a new \"record this pane\" check box. It is off by default and remembers your last choice.",
+   "want": [
+    {
+     "topic": "NEW pane recording",
+     "words": "2 gigs for one night"
+    },
+    {
+     "topic": "Agent Launcher",
+     "words": "have a check box to turn"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "i keep loosing stuff i copied, make like a list of the last 50 things i copied from any pane and a key to open it and paste one",
+   "answer": "I added a list of your last 50 copies, opened with ctrl+y. Move to an entry and press enter to paste it into the current pane.\n\nThe list is kept in memory only, so it is empty after a restart.",
+   "want": [
+    {
+     "topic": "NEW clipboard history",
+     "words": "last 50 things i copied"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "make the grid so i can have one big pane on the left and three small ones stacked on the right, and remember it when i restart",
+   "answer": "The new layout is called \"main left\", and the program now restores the last layout at startup.\n\nOne thing to know: your old saved layout was reset to the default when I made this change, so you will need to pick the new one once.",
+   "want": [
+    {
+     "topic": "Pane Grid",
+     "words": "three small ones stacked on"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "every sunday send me a email with what all the agents got done that week, what got merged and what is still stuck, keep it short like one screen",
+   "answer": "I set up a Sunday email with three short lists: done, merged and stuck. Each list is cut at eight lines so it fits on one screen.\n\nIt goes out at midnight for now. Tell me if you want another time.",
+   "want": [
+    {
+     "topic": "NEW weekly digest email",
+     "words": "what all the agents got done"
+    }
+   ]
+  },
+  {
+   "pane": "b",
+   "text": "worktrees are pilling up i have like 60 of them, delete the ones where the branch is merged, and in the command pallet add a thing to jump right to a worktree",
+   "answer": "I found 43 worktrees with merged branches and removed them. Two more are merged but have unsaved changes, so I left those alone.\n\nThe palette now has \"Go to worktree\", which lists the remaining ones by branch name.",
+   "want": [
+    {
+     "topic": "Worktree Manager",
+     "words": "delete the ones where the branch"
+    },
+    {
+     "topic": "Command Palette",
+     "words": "add a thing to jump"
+    }
+   ]
+  },
+  {
+   "pane": "e",
+   "text": "the prompts i saved in the library should have blanks i can fill in like the project name, and then the copied things list should let me save one as a prompt from there",
+   "answer": "Saved prompts can now contain blanks written as {{project}}. When you use one, you are asked for each value in turn.\n\nIn the list of copied things, pressing s saves the selected entry as a new prompt and asks for a name.",
+   "want": [
+    {
+     "topic": "Prompt Library",
+     "words": "have blanks i can fill in"
+    },
+    {
+     "topic": "NEW clipboard history",
+     "words": "copied things list should let me"
+    }
+   ]
+  },
+  {
+   "pane": "c",
+   "text": "also the file tree shows node modules and all that junk, hide whatever git ignores, and when im on the phone page the buttons are too tiny i keep hitting no when i mean yes",
+   "answer": "The tree now hides everything git ignores. Press the . key to show those files again when you need them.\n\nOn the phone page, the buttons now fill the width of the screen, with yes and no on separate rows and a gap between them.",
+   "want": [
+    {
+     "topic": "NEW file tree sidebar",
+     "words": "shows node modules and all that"
+    },
+    {
+     "topic": "NEW phone remote",
+     "words": "the buttons are too tiny"
+    }
+   ]
+  },
+  {
+   "pane": "d",
+   "text": "why did it do that",
+   "answer": "The new layout needed an extra field for stacked panes, and the old saved file didn't have it. The loader treated the file as broken and went back to the default.\n\nI changed the loader to fill in missing fields, so a later change won't reset your layout again.",
+   "want": [
+    {
+     "topic": "Pane Grid",
+     "words": "why did it do that"
+    }
+   ]
+  },
+  {
+   "pane": "a",
+   "text": "yeah make the sunday email go out at 8 in the morning not midnight, and put the stuck stuff first",
+   "answer": "The email now goes out on Sundays at 8:00, and the stuck list is at the top, followed by merged and done.",
+   "want": [
+    {
+     "topic": "NEW weekly digest email",
+     "words": "go out at 8 in"
+    }
+   ]
+  }
+ ]
+}

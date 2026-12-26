@@ -123,7 +123,7 @@ func body(ex exchange, w int, pal render.Palette, now time.Time) []bodyLine {
 		who += "  ·  " + age + " ago"
 	}
 	out := []bodyLine{{text: who, fg: col, attr: vt.AttrBold}}
-	for _, line := range render.Wrap(said(ex.rec), w) {
+	for _, line := range render.Wrap(domain.SaidText(ex.rec), w) {
 		out = append(out, bodyLine{text: line, fg: pal.Text})
 	}
 	out = append(out, bodyLine{})

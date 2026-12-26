@@ -36,6 +36,7 @@ func StatefulStructs() map[string][]string {
 		"internal/mux/mux.go":                    {"Multiplexer", "paneSession"},
 		"internal/dispatch/courier.go":           {"Courier"},
 		"internal/dispatch/message_checker.go":   {"messageChecker"},
+		"internal/dispatch/topic_sorter.go":      {"topicSorter"},
 		"internal/mux/input_box.go":              {"inputBox"},
 		"internal/mux/deliver.go":                {"attendance"},
 		"internal/daemon/server.go":              {"Server"},

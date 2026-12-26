@@ -301,17 +301,6 @@ func (r records) sender(s page.Snapshot, turn domain.Record) string {
 	return ""
 }
 
-// said is a turn's text without the note of who sent it.
-func said(turn domain.Record) string {
-	text := strings.TrimSpace(turn.StringProp("prompt"))
-	if strings.HasPrefix(text, "[From ") {
-		if _, rest, ok := strings.Cut(text, "]"); ok {
-			return strings.TrimSpace(rest)
-		}
-	}
-	return text
-}
-
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word
