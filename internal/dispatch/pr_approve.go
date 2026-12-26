@@ -15,7 +15,7 @@ import (
 )
 
 // An approval is seen by other people, so it goes out only after the owner said yes to a question
-// on the screen. pr.approve asks; ApprovePull sends, and no action or argument reaches it.
+// on the screen. pr.approve asks; SendPullApproval sends, and no action or argument reaches it.
 
 const (
 	pullAskHook    = "pr.approve.ask"
@@ -48,22 +48,61 @@ func (d *Dispatcher) PlanPullApproval(ctx context.Context, id string) (PullAppro
 	if err != nil {
 		return PullApproval{}, err
 	}
-	plan := PullApproval{ID: rec.ID, Title: rec.Title(), Repo: rec.StringProp("repo"), Number: rec.StringProp("number")}
-	if plan.Repo == "" || plan.Number == "" || plan.Number == "0" {
-		return plan, errors.New("nothing to send: this pull request has no repo and number, so GitHub cannot be told. It was not approved")
+	plan, local, err := pullPlan(rec)
+	if err == nil && local {
+		err = errors.New("nothing to send: this pull request is in Bright only")
+	}
+	if err != nil {
+		return plan, err
 	}
 	plan.Account = ghAccount()
 	return plan, nil
 }
 
-// askPullApproval is the action pr.approve: it opens the question for the owner and sends nothing.
+// pullPlan says what a record allows. local: it has no repo and number, so it is in Bright only.
+// A record with one of the two, or with the web address of a pull request, is not whole.
+func pullPlan(rec domain.Record) (plan PullApproval, local bool, err error) {
+	plan = PullApproval{ID: rec.ID, Title: rec.Title(), Repo: rec.StringProp("repo"), Number: rec.StringProp("number")}
+	if plan.Number == "0" {
+		plan.Number = ""
+	}
+	const left = ". Nothing was sent and it was not marked approved: fill in repo and number first"
+	switch {
+	case plan.Repo != "" && plan.Number != "":
+		return plan, false, nil
+	case plan.Repo != "":
+		return plan, false, errors.New("this pull request has a repo but no number" + left)
+	case plan.Number != "":
+		return plan, false, errors.New("this pull request has a number but no repo" + left)
+	case strings.Contains(rec.StringProp("url"), "/pull/"):
+		return plan, false, errors.New("this pull request has a web address but no repo and number" + left)
+	}
+	return plan, true, nil
+}
+
+// askPullApproval is the action pr.approve. For a pull request on GitHub it opens the question for
+// the owner and sends nothing. One that is in Bright only is marked: nobody else sees that.
 func (d *Dispatcher) askPullApproval(ctx context.Context, actionID string, args map[string]any) (Result, error) {
-	plan, err := d.PlanPullApproval(ctx, strArg(args, "id"))
+	rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})
 	if err != nil {
 		return Result{}, err
 	}
 	if !d.byOwner(ctx) {
 		return Result{}, errors.New(pullAgentAsked)
+	}
+	plan, local, err := pullPlan(rec)
+	if err != nil {
+		return Result{}, err
+	}
+	if local {
+		updated, err := d.setPropertyWithRules(ctx, rec.Ref(), "status", "approved")
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{ActionID: actionID, Message: "Marked approved in Bright only: it has no repo and number, so nothing was sent to GitHub", Data: updated}, nil
+	}
+	if d.pullSending(plan.ID) {
+		return Result{}, pullBusy(plan)
 	}
 	d.mu.RLock()
 	hook := d.uiHook
@@ -77,32 +116,63 @@ func (d *Dispatcher) askPullApproval(ctx context.Context, actionID string, args 
 	return Result{ActionID: actionID, Message: "Nothing is sent until you say so"}, nil
 }
 
-// ApprovePull sends the approval after the owner's yes in the question. The record says
-// "approved" only when GitHub took it.
-func (d *Dispatcher) ApprovePull(ctx context.Context, id string) (Result, error) {
+func pullBusy(plan PullApproval) error {
+	return fmt.Errorf("the approval of %s #%s is being sent already. Nothing was sent a second time", plan.Repo, plan.Number)
+}
+
+func (d *Dispatcher) pullSending(id string) bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.pullsOut[id]
+}
+
+// SendPullApproval starts sending after the owner's yes in the question, and returns at once.
+// wait gives the result. The owner is checked here, on the thread of the key; a second yes while
+// the first is on its way sends nothing. The record says "approved" only when GitHub took it.
+func (d *Dispatcher) SendPullApproval(ctx context.Context, id string) (wait func() (Result, error), err error) {
 	if !d.byOwner(ctx) {
-		return Result{}, errors.New(pullAgentAsked)
+		return nil, errors.New(pullAgentAsked)
 	}
 	plan, err := d.PlanPullApproval(ctx, id)
 	if err != nil {
-		return Result{}, err
+		return nil, err
 	}
-	d.mu.RLock()
+	d.mu.Lock()
+	if d.pullsOut[plan.ID] {
+		d.mu.Unlock()
+		return nil, pullBusy(plan)
+	}
+	if d.pullsOut == nil {
+		d.pullsOut = map[string]bool{}
+	}
+	d.pullsOut[plan.ID] = true
 	send := d.pullApprover
-	d.mu.RUnlock()
+	d.mu.Unlock()
 	if send == nil {
 		send = ghApprove
 	}
-	sendCtx, cancel := context.WithTimeout(ctx, pullSendLimit)
-	defer cancel()
-	if err := send(sendCtx, plan.Repo, plan.Number); err != nil {
-		return Result{}, fmt.Errorf("not approved: %w. %s #%s is as it was", err, plan.Repo, plan.Number)
+	type outcome struct {
+		res Result
+		err error
 	}
-	updated, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "pr", ID: plan.ID}, "status", "approved")
-	if err != nil {
-		return Result{}, fmt.Errorf("GitHub has the approval, but the record could not be changed: %w", err)
-	}
-	return Result{ActionID: "pr.approve", Message: fmt.Sprintf("Approved %s #%s on GitHub", plan.Repo, plan.Number), Data: updated}, nil
+	done := make(chan outcome, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pullSendLimit)
+		defer cancel()
+		var out outcome
+		if err := send(ctx, plan.Repo, plan.Number); err != nil {
+			out.err = fmt.Errorf("not approved: %w. %s #%s is as it was", err, plan.Repo, plan.Number)
+		} else if updated, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "pr", ID: plan.ID}, "status", "approved"); err != nil {
+			out.err = fmt.Errorf("GitHub has the approval of %s #%s, but the record could not be changed: %w", plan.Repo, plan.Number, err)
+		} else {
+			out.res = Result{ActionID: "pr.approve", Message: fmt.Sprintf("Approved %s #%s on GitHub", plan.Repo, plan.Number), Data: updated}
+		}
+		d.mu.Lock()
+		delete(d.pullsOut, plan.ID)
+		d.mu.Unlock()
+		done <- out
+	}()
+	return func() (Result, error) { out := <-done; return out.res, out.err }, nil
 }
 
 func ghApprove(ctx context.Context, repo, number string) error {

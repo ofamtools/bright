@@ -29,13 +29,23 @@ func (a *App) askPullApproval(id string) error {
 			a.setStatus("Nothing was sent: only you can say yes to this", true)
 			return
 		}
-		res, err := a.dispatcher.ApprovePull(a.ctxBG(), plan.ID)
+		wait, err := a.dispatcher.SendPullApproval(a.ctxBG(), plan.ID)
 		if err != nil {
 			a.setStatus(err.Error(), true)
 			return
 		}
-		a.setStatus(res.Message, false)
-		a.refreshCacheIfNeeded()
+		a.setStatus("Sending the approval of "+plan.Repo+" #"+plan.Number+" to GitHub…", false)
+		go func() { // GitHub can take seconds; the result comes to the status line of any page
+			res, err := wait()
+			a.calls.hand(func() {
+				if err != nil {
+					a.setStatus(err.Error(), true)
+					return
+				}
+				a.setStatus(res.Message, false)
+				a.refreshCacheIfNeeded()
+			}, a.markDirty)
+		}()
 	})
 	return nil
 }
