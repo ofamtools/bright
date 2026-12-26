@@ -69,6 +69,7 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, resultSettings())
 	maps.Copy(all, decisionNewsSettings())
 	maps.Copy(all, offLimitsSettings())
+	maps.Copy(all, trustedFolderSettings())
 	describeSettingValues(all)
 	return all
 }

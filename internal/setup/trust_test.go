@@ -1,0 +1,275 @@
+package setup
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"bright/internal/domain"
+	"bright/internal/store"
+)
+
+// trustPlace is a made-up home folder with the three files, and a repo with worktrees.
+type trustPlace struct {
+	home, main string
+	store      *store.Store
+	trust      *Trust
+}
+
+func newTrustPlace(t *testing.T) trustPlace {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(filepath.Join(root, "b.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	p := trustPlace{home: filepath.Join(root, "home"), main: filepath.Join(root, "home", "code", "repo"), store: st, trust: NewTrust(st)}
+	p.git(t, "", "init", "-q", p.main)
+	p.git(t, p.main, "commit", "-q", "--allow-empty", "-m", "first")
+	return p
+}
+
+func (p trustPlace) git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "user.name=x", "-c", "user.email=x@example.com"}, args...)...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func (p trustPlace) worktree(t *testing.T, name string) string {
+	t.Helper()
+	path := filepath.Join(filepath.Dir(p.main), name)
+	p.git(t, p.main, "worktree", "add", "-q", "--detach", path)
+	return path
+}
+
+func (p trustPlace) file(l trustList) string { return l.file([]string{"HOME=" + p.home}) }
+
+func (p trustPlace) write(t *testing.T, l trustList, text string) {
+	t.Helper()
+	path := p.file(l)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p trustPlace) read(t *testing.T, l trustList) string {
+	t.Helper()
+	raw, err := os.ReadFile(p.file(l))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func (p trustPlace) start(l trustList, cwd string) {
+	p.trust.BeforeStart(domain.ProgramStart{Harness: l.program(), Binary: l.binary()}, cwd, []string{"HOME=" + p.home})
+}
+
+func (p trustPlace) records(t *testing.T) map[string]domain.Record {
+	t.Helper()
+	recs, err := p.store.List(t.Context(), domain.Query{Kind: domain.TrustedFolderKind})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]domain.Record{}
+	for _, rec := range recs {
+		out[rec.StringProp("program")+" "+filepath.Base(rec.StringProp("folder"))] = rec
+	}
+	return out
+}
+
+// Texts in the style of each program, with things that must stay as they are. MAIN is a folder
+// that the program trusts, and WT the one that Bright adds.
+var trustTexts = []struct {
+	name       string
+	list       trustList
+	was, after string
+}{
+	{"claude", claudeTrust{},
+		"{\n  \"big\": 12345678901234567890.10,\n  \"odd\" : [1,  2],\n  \"projects\": {\n    \"MAIN\": {\n      \"allowedTools\": [],\n      \"hasTrustDialogAccepted\": true\n    }\n  },\n  \"login\": \"<made & up>\"\n}",
+		"{\n  \"big\": 12345678901234567890.10,\n  \"odd\" : [1,  2],\n  \"projects\": {\n    \"MAIN\": {\n      \"allowedTools\": [],\n      \"hasTrustDialogAccepted\": true\n    },\n    \"WT\": {\n      \"hasTrustDialogAccepted\": true\n    }\n  },\n  \"login\": \"<made & up>\"\n}"},
+	{"claude said no before", claudeTrust{},
+		`{"projects":{"WT":{"lastCost":0.10,"hasTrustDialogAccepted":false},"MAIN":{"hasTrustDialogAccepted":true}}}`,
+		`{"projects":{"WT":{"lastCost":0.10,"hasTrustDialogAccepted":true},"MAIN":{"hasTrustDialogAccepted":true}}}`},
+	{"codex", codexTrust{},
+		"# mine\nmodel = \"x\" # why\nnote = \"\"\"\n[projects.\"WT\"]\n\"\"\"\nargs = [ \"a\", # ]\n  \"b\" ]\n\n[projects.\"MAIN\"]\ntrust_level = \"trusted\"\n\n[hooks.state.'x:y']\ntrusted_hash = \"abc\"\n",
+		"# mine\nmodel = \"x\" # why\nnote = \"\"\"\n[projects.\"WT\"]\n\"\"\"\nargs = [ \"a\", # ]\n  \"b\" ]\n\n[projects.\"MAIN\"]\ntrust_level = \"trusted\"\n\n[hooks.state.'x:y']\ntrusted_hash = \"abc\"\n\n[projects.\"WT\"]\ntrust_level = \"trusted\"\n"},
+	{"codex has a table", codexTrust{},
+		"[projects.\"WT\"]\r\nother = 1\r\n[projects.\"MAIN\"]\r\ntrust_level = 'trusted'",
+		"[projects.\"WT\"]\r\ntrust_level = \"trusted\"\r\nother = 1\r\n[projects.\"MAIN\"]\r\ntrust_level = 'trusted'"},
+	{"antigravity", agyTrust{},
+		"{\n\t\"trustedWorkspaces\": [\n\t\t\"/other\",\n\t\t\"MAIN\"\n\t],\n\t\"n\": 1e3\n}\n",
+		"{\n\t\"trustedWorkspaces\": [\n\t\t\"/other\",\n\t\t\"MAIN\",\n\t\t\"WT\"\n\t],\n\t\"n\": 1e3\n}\n"},
+}
+
+func TestTrustAddsOneEntryAndTakesOnlyThatOffAgain(t *testing.T) {
+	for _, tt := range trustTexts {
+		t.Run(tt.name, func(t *testing.T) {
+			p := newTrustPlace(t)
+			wt := p.worktree(t, "branch one")
+			fill := strings.NewReplacer("MAIN", p.main, "WT", wt)
+			// The file is a link, as in a folder of dotfiles.
+			p.write(t, tt.list, "")
+			link, real := p.file(tt.list), filepath.Join(p.home, "dotfile")
+			if err := os.Rename(link, real); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(real, link); err != nil {
+				t.Fatal(err)
+			}
+			p.write(t, tt.list, fill.Replace(tt.was))
+
+			p.start(tt.list, wt)
+			if got, want := p.read(t, tt.list), fill.Replace(tt.after); got != want {
+				t.Fatalf("after the start:\n%s\nwant:\n%s", got, want)
+			}
+			if st, _ := os.Lstat(link); st.Mode()&os.ModeSymlink == 0 {
+				t.Fatal("the link was replaced by a file")
+			}
+			before, _ := os.Stat(real)
+			if before.Mode().Perm() != 0o600 {
+				t.Fatalf("the rights are %v", before.Mode())
+			}
+			p.start(tt.list, wt)
+			if again, _ := os.Stat(real); !os.SameFile(before, again) {
+				t.Fatal("the entry was there, and the file was written again")
+			}
+			rec := p.records(t)[tt.list.program()+" branch one"]
+			if rec.StringProp("state") != domain.TrustAdded || rec.StringProp("repoFolder") != p.main {
+				t.Fatalf("the record: %v", rec.Props)
+			}
+
+			p.git(t, p.main, "worktree", "remove", "--force", wt)
+			if said := TakeOffTrust(t.Context(), p.store, wt); !strings.Contains(said, tt.list.program()) {
+				t.Fatalf("the removal said %q", said)
+			}
+			if got, want := p.read(t, tt.list), fill.Replace(tt.was); got != want {
+				t.Fatalf("after the removal:\n%s\nwant:\n%s", got, want)
+			}
+			if rec := p.records(t)[tt.list.program()+" branch one"]; rec.StringProp("state") != domain.TrustTakenOff {
+				t.Fatalf("the record: %v", rec.Props)
+			}
+		})
+	}
+}
+
+func TestTrustWritesNothingWhereItMayNot(t *testing.T) {
+	p := newTrustPlace(t)
+	wt := p.worktree(t, "wt")
+	agy := agyTrust{}
+	same := func(why, text, cwd string) {
+		t.Helper()
+		p.write(t, agy, text)
+		p.start(agy, cwd)
+		if got := p.read(t, agy); got != text {
+			t.Fatalf("%s: %s", why, got)
+		}
+	}
+	trusted := `{"trustedWorkspaces":["` + p.main + `"]}`
+	same("only a folder above the repo is trusted", `{"trustedWorkspaces":["`+p.home+`"]}`, wt)
+	same("no worktree", trusted, p.home)
+	// A folder that only says that it is a worktree of the trusted repo.
+	fake := filepath.Join(p.home, "download")
+	link, err := os.ReadFile(filepath.Join(wt, ".git"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(fake, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fake, ".git"), link, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	same("a folder that git does not list", trusted, fake)
+	// Claude Code does not keep trust in the home folder.
+	p.write(t, claudeTrust{}, `{"projects":{"`+p.home+`":{"hasTrustDialogAccepted":true}}}`)
+	was := p.read(t, claudeTrust{})
+	p.start(claudeTrust{}, wt)
+	if got := p.read(t, claudeTrust{}); got != was {
+		t.Fatalf("trust in the home folder: %s", got)
+	}
+	if recs := p.records(t); len(recs) > 0 {
+		t.Fatalf("nothing happened, but there are records: %v", recs)
+	}
+
+	broken := trusted + ","
+	same("a file that is broken", broken, wt)
+	if rec := p.records(t)["antigravity wt"]; rec.StringProp("state") != domain.TrustNotAdded || rec.StringProp("note") == "" {
+		t.Fatalf("a failure must be seen: %v", rec.Props)
+	}
+
+	if _, err := p.store.Upsert(t.Context(), "setting", domain.TrustWorktreesSetting, map[string]any{"value": false}); err != nil {
+		t.Fatal(err)
+	}
+	same("the setting is off", trusted, wt)
+	if InstalledTrust(p.store) != nil {
+		t.Fatal("a test must never write to the real files")
+	}
+}
+
+func TestTrustWaitsForTheLockOfClaude(t *testing.T) {
+	p := newTrustPlace(t)
+	wt := p.worktree(t, "wt")
+	l := claudeTrust{}
+	was := `{"projects":{"` + filepath.Dir(p.main) + `":{"hasTrustDialogAccepted":true}}}` // above the repo counts here
+	p.write(t, l, was)
+	lock := p.file(l) + ".lock"
+	if err := os.Mkdir(lock, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p.start(l, wt)
+	if got := p.read(t, l); got != was {
+		t.Fatalf("it wrote while the file was locked: %s", got)
+	}
+	if rec := p.records(t)["claude wt"]; rec.StringProp("state") != domain.TrustNotAdded {
+		t.Fatalf("the record: %v", rec.Props)
+	}
+	if err := os.Remove(lock); err != nil { // fails if Bright took it away
+		t.Fatal(err)
+	}
+	p.start(l, wt)
+	if yes, err := l.trusts([]byte(p.read(t, l)), wt); !yes || err != nil {
+		t.Fatalf("not added: %v", err)
+	}
+	if _, err := os.Stat(lock); err == nil {
+		t.Fatal("the lock is still there")
+	}
+}
+
+func TestTrustKeepsEveryEntryOfStartsAtTheSameTime(t *testing.T) {
+	p := newTrustPlace(t)
+	p.write(t, claudeTrust{}, `{"projects":{"`+p.main+`":{"hasTrustDialogAccepted":true}}}`)
+	p.write(t, codexTrust{}, "[projects.\""+p.main+"\"]\ntrust_level = \"trusted\"\n")
+	p.write(t, agyTrust{}, `{"trustedWorkspaces":["`+p.main+`"]}`)
+	var trees []string
+	for _, name := range []string{"a", "b", "c", "d"} {
+		trees = append(trees, p.worktree(t, name))
+	}
+	var wg sync.WaitGroup
+	for _, wt := range trees {
+		for _, l := range trustLists() {
+			wg.Go(func() { p.start(l, wt) })
+		}
+	}
+	wg.Wait()
+	for _, l := range trustLists() {
+		for _, wt := range trees {
+			if yes, err := l.trusts([]byte(p.read(t, l)), wt); !yes || err != nil {
+				t.Errorf("%s lost %s: %v", l.program(), wt, err)
+			}
+		}
+	}
+}

@@ -19,6 +19,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/gittrack"
 	"bright/internal/gitwork"
+	"bright/internal/setup"
 	"bright/internal/store"
 )
 
@@ -106,11 +107,13 @@ type cleanup struct {
 	// ignoredTo is where a copy goes of what git ignores; without it there is none.
 	ignoredTo string
 	path      string
+	real      string // the same without links, as long as it was there
 	first     string // what is to be said before the outcome
 }
 
 func (c *cleanup) run(ctx context.Context) (string, error) {
 	c.path = domain.ResolveCwd(c.wt.StringProp("path"))
+	c.real = gittrack.Canonical(c.path)
 	done, msg, err := c.resume(ctx)
 	if done || err != nil {
 		return msg, err
@@ -299,7 +302,7 @@ func (c *cleanup) removed(ctx context.Context, kept gittrack.Kept, extra string)
 	if _, err := c.store.Patch(context.WithoutCancel(ctx), c.wt.Ref(), props); err != nil {
 		return "", fmt.Errorf("%s. But its record could not be changed: %w", done, err)
 	}
-	return done, nil
+	return done + setup.TakeOffTrust(context.WithoutCancel(ctx), c.store, c.real), nil
 }
 
 // keptCopy is what the record of a worktree says of its copy: commands, and notes as comments.

@@ -125,6 +125,7 @@ type Multiplexer struct {
 	onStateChange StateChangeFunc
 	paneEnv       func(env []string) []string
 	rules         StartRules
+	beforeStart   BeforeStart
 	stopCh        chan struct{}
 	stopOnce      sync.Once
 	attended      attendance
@@ -224,6 +225,7 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 		args, env, cleanupDir, nativeShellInit = prepareInteractiveShellInit(bin, args, env, opts.InitialPrompt)
 	}
 
+	m.aboutToStart(opts, h, bin, env)
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = opts.Cwd
 	cmd.Env = env

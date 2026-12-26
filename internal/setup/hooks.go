@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -512,6 +513,8 @@ func backupsOf(path string) []string {
 	return out
 }
 
+var errFileChanged = errors.New("the file changed while setup was at work; run setup again")
+
 // replaceFile writes next in place of was, in one step, keeping the mode of the file and a
 // link to it. It gives up when somebody else changed the file in the meantime.
 func replaceFile(path string, was, next []byte, keep bool) (backup string, err error) {
@@ -540,7 +543,7 @@ func replaceFile(path string, was, next []byte, keep bool) (backup string, err e
 	}
 	if now, err := os.ReadFile(target); existed && (err != nil || !bytes.Equal(now, was)) {
 		_ = os.Remove(tmp)
-		return backup, fmt.Errorf("the file changed while setup was at work; run setup again")
+		return backup, errFileChanged
 	}
 	if err := os.Rename(tmp, target); err != nil {
 		_ = os.Remove(tmp)
