@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -23,7 +24,8 @@ const (
 	HardCapLoopBackMaxRetries = domain.MostGoBacks
 )
 
-// GitRunner executes a git command inside cwd and returns its combined output.
+// GitRunner executes a git command inside cwd and returns what it prints. When it fails, that
+// includes the reason that git or a hook gave.
 type GitRunner func(ctx context.Context, cwd string, args ...string) (string, error)
 
 func defaultGitRunner(ctx context.Context, cwd string, args ...string) (string, error) {
@@ -32,8 +34,13 @@ func defaultGitRunner(ctx context.Context, cwd string, args ...string) (string, 
 	}
 	fullArgs := append([]string{"-C", cwd}, args...)
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
-	out, err := cmd.CombinedOutput()
-	return strings.TrimSpace(string(out)), err
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return strings.TrimSpace(string(out) + "\n" + stderr.String()), err
+	}
+	return string(out), nil
 }
 
 func normalizeLockedFiles(lockedFiles []string) []string {
@@ -181,34 +188,6 @@ func CheckpointCommitMessage(runID, stepID, stepName string) string {
 	return fmt.Sprintf("checkpoint(%s/%s): %s", strings.TrimSpace(runID), strings.TrimSpace(stepID), label)
 }
 
-// CheckpointCommit stages and commits pending changes after a step succeeds using a structured
-// checkpoint message. If the working tree is clean (or BRIGHT_NO_EXEC=1 with default runner),
-// it returns (false, "", nil) without creating an empty commit.
-func CheckpointCommit(ctx context.Context, cwd, runID, stepID, stepName string, runner GitRunner) (committed bool, msg string, err error) {
-	msg = CheckpointCommitMessage(runID, stepID, stepName)
-	if runner == nil {
-		if os.Getenv("BRIGHT_NO_EXEC") == "1" {
-			return false, "", nil
-		}
-		runner = defaultGitRunner
-	}
-	dir := domain.ResolveCwd(cwd)
-	statusOut, err := runner(ctx, dir, "status", "--porcelain")
-	if err != nil {
-		return false, msg, fmt.Errorf("commitAfterStep: git status failed: %w", err)
-	}
-	if strings.TrimSpace(statusOut) == "" {
-		return false, "", nil
-	}
-	if _, err := runner(ctx, dir, "add", "-A"); err != nil {
-		return false, msg, fmt.Errorf("commitAfterStep: git add failed: %w", err)
-	}
-	if _, err := runner(ctx, dir, "commit", "-m", msg); err != nil {
-		return false, msg, fmt.Errorf("commitAfterStep: git commit failed: %w", err)
-	}
-	return true, msg, nil
-}
-
 // enrichStepsFromStore populates hook properties (loopBackTo, maxRetries, requireCleanTree,
 // commitAfterStep, lockedFiles, contractSHA) from standalone kind="step" records when present.
 func enrichStepsFromStore(ctx context.Context, st *store.Store, steps []StepSpec) []StepSpec {
@@ -275,6 +254,7 @@ type contractGuard struct {
 	pipeLockedFiles []string
 	pipeContractSHA string
 	gitRunner       GitRunner
+	commits         map[string]*StepCommit // of steps that began and did not commit yet
 }
 
 func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec domain.Record, cwd string, gitRunner GitRunner) (contractGuard, error) {
@@ -282,6 +262,7 @@ func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec doma
 		pipeLockedFiles: parseStringList(pipeRec.Props["lockedFiles"]),
 		pipeContractSHA: strings.TrimSpace(pipeRec.StringProp("contractSHA")),
 		gitRunner:       gitRunner,
+		commits:         map[string]*StepCommit{},
 	}
 	if len(cg.pipeLockedFiles) == 0 {
 		return cg, nil
@@ -302,6 +283,10 @@ func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec doma
 		return cg, err
 	}
 	return cg, nil
+}
+
+func commitKey(stepCwd string, step StepSpec) string {
+	return stepCwd + "\x00" + step.ID + "\x00" + step.Name
 }
 
 func (cg contractGuard) preStep(ctx context.Context, stepCwd string, step StepSpec) (stepLocked []string, stepSHA string, err error) {
@@ -330,6 +315,13 @@ func (cg contractGuard) preStep(ctx context.Context, stepCwd string, step StepSp
 			stepSHA = baseSHA
 		}
 	}
+	// When a step fails and is tried again, what the first try changed is its own work too.
+	if key := commitKey(stepCwd, step); step.CommitAfterStep && cg.commits[key] == nil {
+		if cg.commits[key], err = BeginStepCommit(ctx, stepCwd, cg.gitRunner); err != nil {
+			delete(cg.commits, key)
+			return nil, "", err
+		}
+	}
 	return stepLocked, stepSHA, nil
 }
 
@@ -345,15 +337,22 @@ func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, ste
 		}
 	}
 	if step.CommitAfterStep {
-		committed, msg, err := CheckpointCommit(ctx, stepCwd, runID, step.ID, step.Name, cg.gitRunner)
+		msg, key := CheckpointCommitMessage(runID, step.ID, step.Name), commitKey(stepCwd, step)
+		committed, left, err := cg.commits[key].Commit(ctx, msg)
 		if err != nil {
 			return "", err
 		}
+		delete(cg.commits, key)
 		if committed {
 			log.AttemptLog = append(log.AttemptLog, "checkpoint: "+msg)
 			if strings.TrimSpace(out) == "" {
 				out = msg
 			}
+		}
+		if len(left) > 0 {
+			note := leftOutText(left)
+			log.AttemptLog = append(log.AttemptLog, note)
+			out = strings.TrimSpace(out + "\n\n" + note)
 		}
 	}
 	return out, nil

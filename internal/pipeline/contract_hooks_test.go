@@ -230,9 +230,13 @@ func TestRequireCleanTreeAndCommitAfterStepHooks(t *testing.T) {
 	if err := CheckCleanTree(ctx, t.TempDir(), nil); err != nil {
 		t.Fatalf("CheckCleanTree under BRIGHT_NO_EXEC=1 should skip cleanly, got %v", err)
 	}
-	committed, _, err := CheckpointCommit(ctx, t.TempDir(), "run-1", "s1", "Build", nil)
+	step, err := BeginStepCommit(ctx, t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	committed, _, err := step.Commit(ctx, "checkpoint")
 	if err != nil || committed {
-		t.Fatalf("CheckpointCommit under BRIGHT_NO_EXEC=1 should skip cleanly, got committed=%v err=%v", committed, err)
+		t.Fatalf("StepCommit under BRIGHT_NO_EXEC=1 should skip cleanly, got committed=%v err=%v", committed, err)
 	}
 
 	// Injectable runner: dirty tree blocks requireCleanTree.
@@ -309,17 +313,17 @@ func TestRequireCleanTreeAndCommitAfterStepHooks(t *testing.T) {
 		t.Fatalf("expected passed run, got %q (%s)", runRec.StringProp("status"), runRec.StringProp("summary"))
 	}
 	wantCommitMsg := fmt.Sprintf("checkpoint(%s/step-impl): Implement Feature", runRec.ID)
-	sawAdd, sawCommit := false, false
+	sawCommit := false
 	for _, call := range gitCalls {
-		if call == "add -A" {
-			sawAdd = true
-		}
-		if call == "commit -m "+wantCommitMsg {
+		if strings.HasPrefix(call, "commit --only -m "+wantCommitMsg+" ") {
 			sawCommit = true
 		}
+		if strings.Contains(call, "add -A") || strings.Contains(call, "--no-verify") {
+			t.Errorf("git %s", call)
+		}
 	}
-	if !sawAdd || !sawCommit {
-		t.Fatalf("expected git add -A and structured checkpoint commit %q, got calls: %v", wantCommitMsg, gitCalls)
+	if !sawCommit {
+		t.Fatalf("expected structured checkpoint commit %q, got calls: %v", wantCommitMsg, gitCalls)
 	}
 
 	// Now verify Engine fails fast when requireCleanTree sees a dirty tree!
