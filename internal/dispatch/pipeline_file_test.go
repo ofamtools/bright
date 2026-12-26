@@ -141,7 +141,7 @@ func TestAMadeUpQueueGivesAndTakes(t *testing.T) {
 			{"id": "fill", "name": "Fill", "stepKind": "record", "action": "queue.take", "args": {"id": "basket", "runId": "$args.runId"}}]}],
 		"queues": [{"id": "basket", "title": "Basket", "starts": "by_key", "readyPipelineId": "wash", "runPipelineId": "dry"}]}`, nil)
 	ctx := t.Context()
-	do("queue.add", map[string]any{"queueId": "basket", "title": "Socks", "branch": "socks", "commit": "abc"})
+	do("queue.add", map[string]any{"queueId": "basket", "title": "Socks"})
 	entries, err := st.List(ctx, domain.Query{Kind: "queue_entry"})
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("handed in one thing, and there are %d: %v", len(entries), err)
