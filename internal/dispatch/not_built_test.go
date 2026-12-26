@@ -30,11 +30,7 @@ func TestUnfinishedActionsSaySo(t *testing.T) {
 			t.Errorf("%s answers %v", spec.ID, err)
 		}
 	}
-	if _, err := st.Create(ctx, "pipeline", "p", map[string]any{"title": "Laundry"}); err != nil {
-		t.Fatal(err)
-	}
 	for id, args := range map[string]map[string]any{
-		"pipeline.run":           {"id": "p", "values": map[string]any{"file": "a.txt"}},
 		"pipeline.complete_step": {"answer": "clean"},
 	} {
 		if _, err := d.Execute(ctx, id, args); err == nil || !strings.Contains(err.Error(), "not built yet") {

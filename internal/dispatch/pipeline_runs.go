@@ -24,8 +24,8 @@ func (d *Dispatcher) startPipeline(ctx context.Context, req pipeline.RunRequest)
 	if starter, ok := d.pipeline.(pipeline.Starter); ok {
 		return starter.Start(ctx, req)
 	}
-	if len(req.Values) > 0 {
-		return domain.Record{}, errors.New("this Bright cannot start a pipeline with values")
+	if len(req.Values) > 0 || req.NoWait {
+		return domain.Record{}, errors.New("this Bright can start a pipeline neither with values nor without waiting")
 	}
 	return d.pipeline.RunForTask(ctx, req.PipelineID, req.TaskID)
 }
@@ -50,7 +50,7 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		if err != nil {
 			return Result{}, true, err
 		}
-		runRec, err := d.startPipeline(ctx, pipeline.RunRequest{PipelineID: id, TaskID: taskID, Values: values})
+		runRec, err := d.startPipeline(ctx, pipeline.RunRequest{PipelineID: id, TaskID: taskID, Values: values, NoWait: !boolArg(args, "wait", true)})
 		if err != nil {
 			return Result{}, true, err
 		}

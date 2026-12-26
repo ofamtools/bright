@@ -78,6 +78,8 @@ type Engine struct {
 	advancers       map[string]chan string
 	paused          map[string]bool
 	resumeCh        map[string]chan struct{}
+	ended           map[string]chan struct{} // closed when the run is followed no more
+	startMu         sync.Mutex               // held from the look for a run to its record
 	cleanups        timedCleanups
 	stopping        bool
 	runs            sync.WaitGroup
@@ -96,6 +98,7 @@ func NewEngine(st *store.Store, m mux.Backend, invoker ActionInvoker) *Engine {
 		advancers: make(map[string]chan string),
 		paused:    make(map[string]bool),
 		resumeCh:  make(map[string]chan struct{}),
+		ended:     make(map[string]chan struct{}),
 	}
 }
 

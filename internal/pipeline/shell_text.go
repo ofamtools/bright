@@ -20,8 +20,17 @@ type shellText struct {
 	last    byte // the character before, 0 after a value and when it was escaped
 	escaped bool // after a backslash
 	comment bool
-	lesses  int  // how many < stand here in a row
-	hereDoc bool // a text after << follows, or has followed
+	lesses  int // how many < stand here in a row
+	here    hereText
+}
+
+// hereText is the text after a line with <<END, up to the line END.
+type hereText struct {
+	named bool     // << was read, and the word that ends the text comes now
+	tabs  bool     // <<- : tabs before the END do not count
+	ends  []string // of the texts that begin with the next line
+	in    bool
+	line  []byte
 }
 
 // shellPlace is something that is open: quotes, or a list of commands with the words of the
@@ -106,11 +115,44 @@ func (s *shellText) write(text string) {
 	s.out.WriteString(text)
 }
 
+func (h *hereText) read(c byte) {
+	if c != '\n' {
+		h.line = append(h.line, c)
+		return
+	}
+	line := string(h.line)
+	h.line = nil
+	if h.tabs {
+		line = strings.TrimLeft(line, "\t")
+	}
+	if line == h.ends[0] {
+		h.ends = h.ends[1:]
+		h.in = len(h.ends) > 0
+	}
+}
+
+// ending takes the word that ends the text after <<. It is not a word of the command.
+func (h *hereText) ending(p *shellPlace) {
+	if !h.named || !p.begun {
+		return
+	}
+	word, tabs := strings.CutPrefix(string(p.word), "-")
+	h.tabs = h.tabs || tabs
+	p.word, p.begun = nil, false
+	if word != "" { // <<- END has it after a space
+		h.ends, h.named = append(h.ends, word), false
+	}
+}
+
 func (s *shellText) read(c byte) {
+	if s.here.in {
+		s.here.read(c)
+		return
+	}
 	if c == '<' && s.top().hasWords() && !s.escaped && !s.comment {
 		s.lesses++
 	} else {
-		s.hereDoc = s.hereDoc || s.lesses == 2
+		s.here.named = s.here.named || s.lesses == 2
 		s.lesses = 0
 	}
 	if s.comment {
@@ -245,9 +287,12 @@ func (s *shellText) readCommands(c byte) {
 	case c == '#' && !p.begun:
 		s.comment = true
 	case c == ' ', c == '\t', c == '<', c == '>':
+		s.here.ending(p)
 		p.endWord()
 	case c == '\n', c == ';', c == '&', c == '|':
+		s.here.ending(p)
 		p.endCommand()
+		s.here.in = c == '\n' && len(s.here.ends) > 0
 	default:
 		p.add(c)
 	}
@@ -299,8 +344,8 @@ func (p *shellPlace) firstWord() string {
 // codeHere says where the text stands, when a shell would read a variable there as code.
 func (s *shellText) codeHere() string {
 	switch {
-	case s.hereDoc || s.lesses == 2:
-		return "after <<"
+	case s.here.named, s.here.in, s.lesses == 2:
+		return "in the text after <<"
 	case s.escaped:
 		return "after a backslash"
 	case s.last == '$' && s.top().kind != placeSingle:
