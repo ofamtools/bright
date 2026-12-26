@@ -1,4 +1,57 @@
 [
+{"version":"v0.3.119","since":"v0.3.117",
+"keys":[
+{"what":"new","now":{"id":"bind.tabs.move_down","title":"move down","action":"ui.tabs.move","key":"J","mode":"minor.side_tabs","when":"tabsAt!=top && ownOrder"}}
+,{"what":"new","now":{"id":"bind.tabs.move_left","title":"move left","action":"ui.tabs.move","key":"H","mode":"minor.side_tabs","when":"tabsAt==top && ownOrder"}}
+,{"what":"new","now":{"id":"bind.tabs.move_right","title":"move right","action":"ui.tabs.move","key":"L","mode":"minor.side_tabs","when":"tabsAt==top && ownOrder"}}
+,{"what":"new","now":{"id":"bind.tabs.move_up","title":"move up","action":"ui.tabs.move","key":"K","mode":"minor.side_tabs","when":"tabsAt!=top && ownOrder"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.hidden","title":"hidden","action":"ui.tabs.hidden","key":"+","mode":"minor.side_tabs","when":"ownOrder"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.hide","title":"hide","action":"ui.tabs.hide","key":"-","mode":"minor.side_tabs","when":"ownOrder"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.new_group","title":"group","action":"ui.tabs.new_group","key":"N","mode":"minor.side_tabs","when":"ownOrder"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.rename","title":"name","action":"ui.tabs.rename","key":"e","mode":"minor.side_tabs","when":"tabsRow==head && ownOrder"}}
+,{"what":"new","now":{"id":"spec.ui.tabs.take_back","title":"take back","action":"ui.tabs.take_back","key":"u","mode":"minor.side_tabs","when":"ownOrder"}}
+,{"what":"changed","now":{"id":"bind.page.alt1","title":"page 1","action":"ui.page.place","key":"alt+1","mode":"normal"},"was":{"id":"bind.page.alt1","title":"page 1","action":"ui.page.goto","key":"alt+1","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.alt2","title":"page 2","action":"ui.page.place","key":"alt+2","mode":"normal"},"was":{"id":"bind.page.alt2","title":"page 2","action":"ui.page.goto","key":"alt+2","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.alt3","title":"page 3","action":"ui.page.place","key":"alt+3","mode":"normal"},"was":{"id":"bind.page.alt3","title":"page 3","action":"ui.page.goto","key":"alt+3","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.alt4","title":"page 4","action":"ui.page.place","key":"alt+4","mode":"normal"},"was":{"id":"bind.page.alt4","title":"page 4","action":"ui.page.goto","key":"alt+4","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.alt5","title":"page 5","action":"ui.page.place","key":"alt+5","mode":"normal"},"was":{"id":"bind.page.alt5","title":"page 5","action":"ui.page.goto","key":"alt+5","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.alt6","title":"page 6","action":"ui.page.place","key":"alt+6","mode":"normal"},"was":{"id":"bind.page.alt6","title":"page 6","action":"ui.page.goto","key":"alt+6","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.alt7","title":"page 7","action":"ui.page.place","key":"alt+7","mode":"normal"},"was":{"id":"bind.page.alt7","title":"page 7","action":"ui.page.goto","key":"alt+7","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.alt8","title":"page 8","action":"ui.page.place","key":"alt+8","mode":"normal"},"was":{"id":"bind.page.alt8","title":"page 8","action":"ui.page.goto","key":"alt+8","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.alt9","title":"page 9","action":"ui.page.place","key":"alt+9","mode":"normal"},"was":{"id":"bind.page.alt9","title":"page 9","action":"ui.page.goto","key":"alt+9","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.g1","title":"page 1","action":"ui.page.place","key":"g 1","mode":"normal"},"was":{"id":"bind.page.g1","title":"page 1","action":"ui.page.goto","key":"g 1","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.g2","title":"page 2","action":"ui.page.place","key":"g 2","mode":"normal"},"was":{"id":"bind.page.g2","title":"page 2","action":"ui.page.goto","key":"g 2","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.g3","title":"page 3","action":"ui.page.place","key":"g 3","mode":"normal"},"was":{"id":"bind.page.g3","title":"page 3","action":"ui.page.goto","key":"g 3","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.g4","title":"page 4","action":"ui.page.place","key":"g 4","mode":"normal"},"was":{"id":"bind.page.g4","title":"page 4","action":"ui.page.goto","key":"g 4","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.g5","title":"page 5","action":"ui.page.place","key":"g 5","mode":"normal"},"was":{"id":"bind.page.g5","title":"page 5","action":"ui.page.goto","key":"g 5","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.g6","title":"page 6","action":"ui.page.place","key":"g 6","mode":"normal"},"was":{"id":"bind.page.g6","title":"page 6","action":"ui.page.goto","key":"g 6","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.g7","title":"page 7","action":"ui.page.place","key":"g 7","mode":"normal"},"was":{"id":"bind.page.g7","title":"page 7","action":"ui.page.goto","key":"g 7","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.g8","title":"page 8","action":"ui.page.place","key":"g 8","mode":"normal"},"was":{"id":"bind.page.g8","title":"page 8","action":"ui.page.goto","key":"g 8","mode":"normal"}}
+,{"what":"changed","now":{"id":"bind.page.g9","title":"page 9","action":"ui.page.place","key":"g 9","mode":"normal"},"was":{"id":"bind.page.g9","title":"page 9","action":"ui.page.goto","key":"g 9","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.page_groups_closed","title":"Closed Groups of Pages","value":""}}
+,{"what":"new","now":{"id":"ui.page_numbers","title":"Numbers of the Pages","value":"place"}}
+,{"what":"new","now":{"id":"ui.page_order","title":"Order of the Pages","value":""}}
+,{"what":"new","now":{"id":"ui.page_own_order","title":"Your Own Order of the Pages","value":true}}
+,{"what":"new","now":{"id":"ui.pages_opened","title":"New Pages of Bright That You Opened","value":""}}
+],
+"actions":[
+{"what":"new","now":{"id":"page.group","title":"Make or name a group of pages"}}
+,{"what":"new","now":{"id":"page.hide","title":"Hide a page of the list"}}
+,{"what":"new","now":{"id":"page.move","title":"Move a page of the list"}}
+,{"what":"new","now":{"id":"page.order","title":"Order of the pages as text"}}
+,{"what":"new","now":{"id":"page.take_back","title":"Take back your last change of the list"}}
+,{"what":"new","now":{"id":"page.ungroup","title":"Take the head of a group away"}}
+,{"what":"new","now":{"id":"page.unhide","title":"Bring a hidden page back"}}
+,{"what":"new","now":{"id":"ui.page.place","title":"Open the page with a number"}}
+,{"what":"new","now":{"id":"ui.tabs.hidden","title":"Show hidden pages","key":"+"}}
+,{"what":"new","now":{"id":"ui.tabs.hide","title":"Hide a page of the list","key":"-"}}
+,{"what":"new","now":{"id":"ui.tabs.move","title":"Move a page of the list up or down"}}
+,{"what":"new","now":{"id":"ui.tabs.new_group","title":"Start a group of pages","key":"N"}}
+,{"what":"new","now":{"id":"ui.tabs.rename","title":"Give a group of pages another name","key":"e"}}
+,{"what":"new","now":{"id":"ui.tabs.take_back","title":"Take back in the list of pages","key":"u"}}
+]},
 {"version":"v0.3.117","since":"v0.3.116",
 "keys":[
 {"what":"new","now":{"id":"spec.ui.branches.copy_command","title":"copy git command","action":"ui.branches.copy_command","key":"y g","mode":"normal","when":"page==branches"}}

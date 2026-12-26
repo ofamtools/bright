@@ -1,5 +1,46 @@
 [
 {
+  "version": "v0.3.119",
+  "date": "2026-12-26",
+  "summary": "Your own order of the pages",
+  "changes": [
+    {
+      "text": "Put the pages in your own order",
+      "where": "Pages at the side",
+      "open": "focus",
+      "steps": [
+        {"key": "g \\", "does": "puts the keys in the list of pages"},
+        {"key": "J", "does": "moves the page down, K moves it up; dragging with the mouse works too"},
+        {"key": "u", "does": "takes your last change back"}
+      ],
+      "expect": "The number is the place you see, so g and a number open the page that stands there. Until you move something, all is as before.",
+      "setting": "ui.page_own_order",
+      "feature": "Pages at the side"
+    },
+    {
+      "text": "Groups in the list of pages, open or closed",
+      "where": "Pages at the side",
+      "open": "focus",
+      "steps": [
+        {"key": "N", "does": "in the list: starts a group above the page; e gives it another name"},
+        {"key": "space", "does": "closes or opens the group"}
+      ],
+      "expect": "j and k stop on the names of groups, so a group can be moved like a page.",
+      "feature": "Pages at the side"
+    },
+    {
+      "text": "Hide the pages that you do not use",
+      "where": "Pages at the side",
+      "open": "focus",
+      "steps": [
+        {"key": "-", "does": "in the list: hides the page"},
+        {"key": "+", "does": "shows what is hidden; enter brings a page back"}
+      ],
+      "feature": "Pages at the side"
+    }
+  ]
+},
+{
   "version": "v0.3.118",
   "date": "2026-12-26",
   "summary": "Feed draws much faster while nothing changes",
