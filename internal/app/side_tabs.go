@@ -154,12 +154,17 @@ func (a *App) windowSize(sw int) int {
 	return 2
 }
 
-// sideTabsState is how the list stands beside the page. A zoomed pane has the whole window.
+// zoomCoversTabs is whether something zoomed takes the room of the list of pages too.
+func (a *App) zoomCoversTabs() bool {
+	return a.ui.settingValue(domain.ZoomCoversSetting, domain.ZoomCoversPage) == domain.ZoomCoversWindow
+}
+
+// sideTabsState is how the list stands beside the page.
 func (a *App) sideTabsState(sw int) string {
 	if !a.sideTabs.isLoaded() {
 		a.sideTabs.adopt([4]string{}, a.savedSideTabs())
 	}
-	if a.ui.onPage(pageAgents) && a.agentsZoomed() || a.prototypeFullStage() {
+	if a.zoomCoversTabs() && (a.ui.onPage(pageAgents) && a.agentsZoomed() || a.prototypeFullStage()) {
 		return domain.SideTabsHidden
 	}
 	return cmp.Or(a.sideTabs.keptFor(a.windowSize(sw)), domain.SideTabsOpen)
@@ -504,7 +509,7 @@ func (a *App) openSideTab(target string) {
 		a.switchPage(pageAgents)
 		a.tell(pageAgents, agents.Workspace(id))
 	} else if target != "" {
-		a.switchPage(pageID(target))
+		a.switchPage(a.frontTab(pageID(target)))
 	}
 }
 

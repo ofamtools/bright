@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	// stillThere is how long an agent counts as at work after its last call in a worktree.
-	stillThere = 10 * time.Minute
+	// StillThere is how long an agent counts as at work after its last call in a worktree.
+	StillThere = 10 * time.Minute
 	// longestCall is how long a call counts of which no end was seen: it runs, or it was cut off.
 	longestCall = 10 * time.Minute
 )

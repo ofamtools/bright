@@ -114,8 +114,11 @@ type DirtyTree struct {
 // WorkedOn reports whether somebody works in the worktree: an open pane uses it, an agent is at
 // work there, or files changed a moment ago.
 func (t DirtyTree) WorkedOn() bool {
-	return len(t.Panes) > 0 || len(t.AtWork) > 0 || !t.Somebody.IsZero()
+	return len(t.Panes) > 0 || t.Busy()
 }
+
+// Busy reports whether somebody works there right now. An open pane alone does not say that.
+func (t DirtyTree) Busy() bool { return len(t.AtWork) > 0 || !t.Somebody.IsZero() }
 
 // NotPushed reports whether the worktree has commits or stashes that are only on this Mac.
 func (t DirtyTree) NotPushed() bool { return t.CommitsN > 0 || len(t.Stashes) > 0 }

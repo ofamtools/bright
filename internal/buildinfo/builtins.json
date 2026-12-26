@@ -1,4 +1,4 @@
-{"version":"v0.3.114",
+{"version":"v0.3.115",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -339,6 +339,7 @@
 ,{"id":"mux.leader","title":"Terminal Leader Key","value":"ctrl+a"}
 ,{"id":"pane.let_messages_through","title":"Let Messages Through Until I Am Back","value":false}
 ,{"id":"pane.message_queue","title":"Messages to Panes","value":"when away"}
+,{"id":"pane.program_keys","title":"Keys as the Program in a Pane Asks","value":true}
 ,{"id":"pane.set_draft_aside","title":"Set Your Draft Aside While You Are Away","value":true}
 ,{"id":"pane.shell_message_minutes","title":"Ask Again for a Plain Shell After (minutes)","value":60}
 ,{"id":"pipeline.auto_worktree","title":"Auto-Isolate Pipeline Runs in Git Worktree","value":true}
@@ -450,6 +451,7 @@
 ,{"id":"ui.pinned_pages","title":"Pinned Top-Bar Pages","value":""}
 ,{"id":"ui.pipelines_lanes_first","title":"Pipelines Page Lanes-First Accordion","value":true}
 ,{"id":"ui.pipelines_page","title":"New Pipelines Page","value":true}
+,{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"lanes, helpers, pipelines"}
 ,{"id":"ui.project_colors","title":"Project Colors on Panes & Tasks","value":true}
 ,{"id":"ui.project_theme","title":"Apply Active Project Theme","value":true}
 ,{"id":"ui.prompts_page","title":"Saved Prompts Nested Navigation","value":true}
@@ -509,6 +511,7 @@
 ,{"id":"ui.whatsnew_release","title":"What's New: A Page for Each Release","value":true}
 ,{"id":"ui.whatsnew_strip","title":"What's New Steps Strip","value":true}
 ,{"id":"ui.work_page","title":"Work Page","value":true}
+,{"id":"ui.zoom_covers","title":"Zoom Covers","value":"page"}
 ,{"id":"usage.providers_enabled","title":"Tracked Usage Providers","value":"google,anthropic,openai"}
 ,{"id":"whatsnew.new_versions","title":"What's New: Versions That Start As New","value":3}
 ],

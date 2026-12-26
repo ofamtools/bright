@@ -192,7 +192,7 @@ func (g gitDir) measure(ctx context.Context, files []domain.ChangedFile, noCommi
 			f.Uncounted = "large"
 		case f.IsNew():
 			room -= f.Size
-			f.Added, f.Uncounted = countLines(path)
+			f.Added, f.Uncounted = linesOnDisk(path)
 		case counted && n[0] == "-":
 			f.Uncounted = "binary"
 		case counted:
@@ -220,17 +220,14 @@ func (g gitDir) numstat(ctx context.Context, since string) map[string][2]string 
 	return out
 }
 
-func countLines(path string) (n int, uncounted string) {
-	data, err := os.ReadFile(path)
+// linesOnDisk counts the lines of a file, or says why they are not counted.
+func linesOnDisk(path string) (n int, uncounted string) {
+	n, err := countLines(path)
 	if err != nil {
 		return 0, "cannot be read"
 	}
-	if isBinary(data) {
+	if st, err := os.Stat(path); n == 0 && err == nil && st.Size() > 0 {
 		return 0, "binary"
-	}
-	n = bytes.Count(data, []byte("\n"))
-	if len(data) > 0 && data[len(data)-1] != '\n' {
-		n++
 	}
 	return n, ""
 }
@@ -291,8 +288,8 @@ func unixTime(text string) time.Time {
 	return time.Unix(sec, 0)
 }
 
-// UnmergedCommits are the newest commits of a worktree that the default branch does not have.
-func UnmergedCommits(ctx context.Context, worktree, base string) ([]domain.SavedCommit, error) {
+// ListUnmerged are the newest commits of a worktree that the default branch does not have.
+func ListUnmerged(ctx context.Context, worktree, base string) ([]domain.SavedCommit, error) {
 	g := newGitDir(worktree)
 	not := []string{"--not"}
 	for _, name := range []string{"refs/heads/" + base, "refs/remotes/origin/" + base} {

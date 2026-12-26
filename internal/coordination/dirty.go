@@ -18,10 +18,44 @@ import (
 // that Bright knows, and who works there. It reads git and conversations, and writes nothing.
 func (r *Records) Dirty(ctx context.Context, where *Whereabouts) (domain.DirtyBoard, error) {
 	start := time.Now()
+	trees, err := r.dirtyTrees(ctx, where, func(string) bool { return true })
+	if err != nil {
+		return domain.DirtyBoard{}, err
+	}
+	board := domain.NewDirtyBoard(trees, r.now)
+	board.Took = time.Since(start)
+	return board, nil
+}
+
+// AtWork says of some worktrees who works there now, in a few words, by the same rules as Dirty.
+// One without an answer is not surely left: Bright cannot see everybody.
+func (r *Records) AtWork(ctx context.Context, where *Whereabouts, worktrees ...string) (map[string]string, error) {
+	if len(worktrees) == 0 {
+		return nil, nil
+	}
+	trees, err := r.dirtyTrees(ctx, where, func(id string) bool { return slices.Contains(worktrees, id) })
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, t := range trees {
+		if t.Busy() {
+			out[t.WorktreeID] = t.AgentText(r.now)
+		}
+	}
+	return out, nil
+}
+
+// dirtyTrees reads the worktrees that are wanted.
+func (r *Records) dirtyTrees(ctx context.Context, where *Whereabouts, want func(id string) bool) ([]domain.DirtyTree, error) {
 	var recs []domain.Record
+	paths := map[string]string{} // of all of them, as one can be inside another
 	for _, wt := range r.worktrees {
 		if active(wt) && wt.StringProp("path") != "" {
-			recs = append(recs, wt)
+			paths[wt.ID] = wt.StringProp("path")
+			if want(wt.ID) {
+				recs = append(recs, wt)
+			}
 		}
 	}
 	lanes := r.lanesByWorktree()
@@ -32,20 +66,14 @@ func (r *Records) Dirty(ctx context.Context, where *Whereabouts) (domain.DirtyBo
 	})
 	turns, err := r.store.List(ctx, domain.Query{Kind: "turn"})
 	if err != nil {
-		return domain.DirtyBoard{}, err
-	}
-	paths := map[string]string{}
-	for _, wt := range recs {
-		paths[wt.ID] = wt.StringProp("path")
+		return nil, err
 	}
 	visits, seen := where.visits(conversations(turns), paths)
 	work := r.turnTimes(turns, seen)
 	for i := range trees {
 		r.whoWasThere(&trees[i], read[i], recs[i], visits[recs[i].ID], work)
 	}
-	board := domain.NewDirtyBoard(trees, r.now)
-	board.Took = time.Since(start)
-	return board, nil
+	return trees, nil
 }
 
 func (r *Records) dirtyTree(ctx context.Context, wt domain.Record, lanes []domain.Record) (domain.DirtyTree, gittrack.Dirty) {
@@ -170,7 +198,7 @@ func (r *Records) whoWasThere(t *domain.DirtyTree, u gittrack.Dirty, wt domain.R
 	for i := range t.List.Files {
 		f := &t.List.Files[i]
 		f.By = r.changedBy(filepath.Join(gittrack.Canonical(t.Path), f.Path), f.ChangedAt, visits, linked, work, u)
-		if age := r.now.Sub(f.ChangedAt); f.By.Sureness == domain.WhoUnknown && age < stillThere && age > -time.Minute {
+		if age := r.now.Sub(f.ChangedAt); f.By.Sureness == domain.WhoUnknown && age < StillThere && age > -time.Minute {
 			t.Somebody = later(t.Somebody, f.ChangedAt)
 		}
 	}
@@ -212,7 +240,7 @@ func (r *Records) atWork(t *domain.DirtyTree, visits []visit) {
 		if !met {
 			order = append(order, who)
 		}
-		if v.since().Sub(s.until) > stillThere {
+		if v.since().Sub(s.until) > StillThere {
 			s.since = v.since()
 		}
 		s.until = later(s.until, v.until())
@@ -220,7 +248,7 @@ func (r *Records) atWork(t *domain.DirtyTree, visits []visit) {
 	}
 	for _, who := range order {
 		s := stays[who]
-		if r.IsOpen(who.ID) && r.now.Sub(s.until) < stillThere {
+		if r.IsOpen(who.ID) && r.now.Sub(s.until) < StillThere {
 			r.addAtWork(t, who.ID, who.Helper, s.since)
 		} else {
 			t.LastWork = later(t.LastWork, s.until)

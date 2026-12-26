@@ -94,7 +94,7 @@ func (d *Dispatcher) SystemSizesDue(ctx context.Context) bool {
 
 // MeasureSystem measures the sizes on the disk again. It can take a minute.
 func (d *Dispatcher) MeasureSystem(ctx context.Context, force bool) error {
-	trees, err := d.systemTrees(ctx)
+	trees, _, err := d.systemTrees(ctx)
 	if err != nil {
 		return err
 	}
@@ -147,8 +147,12 @@ func (d *Dispatcher) systemNow(ctx context.Context, ask domain.SystemAsk) (sysmo
 	}
 	var trees []sysmon.Place
 	if strings.HasPrefix(ask.Row, domain.SystemBright+":") {
-		if trees, err = d.systemTrees(ctx); err != nil {
+		var busy map[string]string
+		if trees, busy, err = d.systemTrees(ctx); err != nil {
 			return look, sysmon.Disk{}, err
+		}
+		if who := busy[strings.TrimPrefix(ask.Row, domain.SystemBright+":")]; who != "" {
+			return look, sysmon.Disk{}, fmt.Errorf("this worktree is in use, so it stays: %s", who)
 		}
 	}
 	disk, err := d.systemDisk(ctx, trees)
@@ -259,13 +263,14 @@ func (d *Dispatcher) systemDisk(ctx context.Context, trees []sysmon.Place) (sysm
 	return disk, nil
 }
 
-// systemTrees are the worktrees that are merged, have nothing uncommitted and where no pane works.
-func (d *Dispatcher) systemTrees(ctx context.Context) ([]sysmon.Place, error) {
+// systemTrees are the worktrees that are merged, have nothing uncommitted and where nobody
+// works. busy has the others of them, by the ID of their place, with who works there.
+func (d *Dispatcher) systemTrees(ctx context.Context) (out []sysmon.Place, busy map[string]string, err error) {
 	recs, err := coordination.Load(ctx, d.store, d.PaneOpen())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []sysmon.Place
+	var ids []string
 	for _, repo := range recs.Checkouts(ctx) {
 		for _, t := range repo.Trees {
 			if t.Branch == "" || t.Branch == "no branch" || repo.Path == "" || t.Path == "" { // git cannot say if its work is safe
@@ -292,10 +297,16 @@ func (d *Dispatcher) systemTrees(ctx context.Context) ([]sysmon.Place, error) {
 			if p.Careful == "" && len(t.Lanes) > 0 {
 				p.Careful = "A lane for it is still open"
 			}
-			out = append(out, p)
+			out, ids = append(out, p), append(ids, t.ID)
 		}
 	}
-	return out, nil
+	// When this cannot be read, the checks above decide alone, as the removal has its own.
+	atWork, _ := recs.AtWork(ctx, d.where, ids...)
+	busy = map[string]string{}
+	for id, who := range atWork {
+		busy["worktree-"+id] = who
+	}
+	return slices.DeleteFunc(out, func(p sysmon.Place) bool { return busy[p.ID] != "" }), busy, nil
 }
 
 // headLanded asks git, right before a worktree goes, if what is really checked out there is on the
@@ -469,7 +480,7 @@ func (d *Dispatcher) systemMeters(ctx context.Context) []domain.SystemMeter {
 func (d *Dispatcher) listSystem(ctx context.Context, args map[string]any) (Result, error) {
 	part := strArg(args, "part")
 	if _, looked := d.system.known(); !looked && (part == "" || part == domain.PartDisk) {
-		trees, err := d.systemTrees(ctx)
+		trees, _, err := d.systemTrees(ctx)
 		if err != nil {
 			return Result{}, err
 		}

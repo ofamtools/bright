@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/catalog"
 	"bright/internal/domain"
@@ -152,10 +153,16 @@ func TestOpenPlacePassesThePathAsItIs(t *testing.T) {
 		{"linux", file, dir + "\n"},
 		{"linux", dir, dir + "\n"},
 	} {
+		_ = os.Remove(said)
 		if _, err := openPlace(c.goos, c.path); err != nil {
 			t.Fatal(err)
 		}
-		if got, _ := os.ReadFile(said); string(got) != c.want {
+		// openPlace does not wait for a slow opener, and a busy computer makes any one slow.
+		var got []byte
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end) && string(got) != c.want; time.Sleep(10 * time.Millisecond) {
+			got, _ = os.ReadFile(said)
+		}
+		if string(got) != c.want {
 			t.Errorf("%s %s: got %q, want %q", c.goos, c.path, got, c.want)
 		}
 	}

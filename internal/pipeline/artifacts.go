@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -335,106 +334,6 @@ func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, pane
 
 // allUntracked has git count new files, also when the owner's git settings leave them out.
 const allUntracked = "status.showUntrackedFiles=all"
-
-// CleanupWorktreeNow verifies a registered worktree is clean and merged into its baseBranch
-// (unless force=true), removes the git worktree + local branch, and marks the record removed.
-func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string, force bool) (string, error) {
-	if st == nil || strings.TrimSpace(worktreeID) == "" {
-		return "", fmt.Errorf("worktree id is required")
-	}
-	wt, err := st.Get(ctx, domain.Ref{Kind: "worktree", ID: worktreeID})
-	if err != nil {
-		return "", err
-	}
-	if wt.StringProp("status") == "removed" {
-		return "Worktree already removed: " + wt.Title(), nil
-	}
-	wtPath := domain.ResolveCwd(wt.StringProp("path"))
-	branch := strings.TrimSpace(wt.StringProp("branch"))
-	baseBranch := strings.TrimSpace(wt.StringProp("baseBranch"))
-	if baseBranch == "" {
-		baseBranch = "main"
-	}
-	repoPath := ""
-	if rid := wt.StringProp("repoId"); rid != "" {
-		if repoRec, rerr := st.Get(ctx, domain.Ref{Kind: "repo", ID: rid}); rerr == nil {
-			repoPath = domain.ResolveCwd(repoRec.StringProp("path"))
-		}
-	}
-
-	if wtPath != "" {
-		if _, statErr := os.Stat(wtPath); statErr == nil {
-			if !force {
-				out, err := exec.CommandContext(ctx, "git", "-C", wtPath, "-c", allUntracked, "status", "--porcelain").Output()
-				if err != nil {
-					return "", fmt.Errorf("git status check failed on %s: %w", wtPath, err)
-				}
-				if strings.TrimSpace(string(out)) != "" {
-					return "", fmt.Errorf("refusing to remove dirty worktree %s (uncommitted changes; use force=true to override)", wtPath)
-				}
-				if branch != "" && repoPath != "" {
-					mergeCheck := exec.CommandContext(ctx, "git", "-C", repoPath, "merge-base", "--is-ancestor", branch, baseBranch)
-					if err := mergeCheck.Run(); err != nil {
-						return "", fmt.Errorf("refusing to remove unmerged branch %s (not in %s; use force=true to override)", branch, baseBranch)
-					}
-				}
-			}
-			gitDir := repoPath
-			if gitDir == "" {
-				gitDir = wtPath
-			}
-			args := []string{"-C", gitDir, "-c", allUntracked, "worktree", "remove"}
-			if force {
-				args = append(args, "--force")
-			}
-			args = append(args, wtPath)
-			if out, err := exec.CommandContext(ctx, "git", args...).CombinedOutput(); err != nil {
-				return "", fmt.Errorf("git worktree remove failed: %s (%w)", strings.TrimSpace(string(out)), err)
-			}
-			if branch != "" && repoPath != "" && branch != baseBranch {
-				flag := "-d"
-				if force {
-					flag = "-D"
-				}
-				_ = exec.CommandContext(ctx, "git", "-C", repoPath, "branch", flag, branch).Run()
-			}
-		}
-	}
-
-	_, _ = st.Patch(ctx, wt.Ref(), map[string]any{
-		"status":      "removed",
-		"deleteAfter": "",
-	})
-	return fmt.Sprintf("Removed worktree %s (%s)", wt.Title(), wtPath), nil
-}
-
-// ScheduleWorktreeCleanup marks a worktree `cleanup_scheduled` with a grace delay so the
-// owner can inspect it or flip `autoDelete=false` before automatic clean+merged removal.
-func ScheduleWorktreeCleanup(st *store.Store, worktreeID string, delay time.Duration) {
-	if st == nil || worktreeID == "" || delay <= 0 {
-		return
-	}
-	ctx := context.Background()
-	wt, err := st.Get(ctx, domain.Ref{Kind: "worktree", ID: worktreeID})
-	if err != nil || !wt.BoolProp("autoDelete") || wt.StringProp("status") == "removed" {
-		return
-	}
-	deleteAt := time.Now().UTC().Add(delay).Format(time.RFC3339)
-	_, _ = st.Patch(ctx, wt.Ref(), map[string]any{
-		"status":      "cleanup_scheduled",
-		"deleteAfter": deleteAt,
-	})
-	go func() {
-		timer := time.NewTimer(delay)
-		defer timer.Stop()
-		<-timer.C
-		fresh, err := st.Get(context.Background(), domain.Ref{Kind: "worktree", ID: worktreeID})
-		if err != nil || !fresh.BoolProp("autoDelete") || fresh.StringProp("status") == "removed" {
-			return
-		}
-		_, _ = CleanupWorktreeNow(context.Background(), st, worktreeID, false)
-	}()
-}
 
 func slugify(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))

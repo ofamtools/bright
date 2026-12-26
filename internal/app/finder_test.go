@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,15 @@ func offered(u *hubUI) bool {
 	u.press(";")
 	defer u.press("esc", "esc")
 	return slices.ContainsFunc(u.a.overlayActionItems(u.a.currentFacts()), func(e overlayActionItem) bool { return e.spec.ID == showInFinder })
+}
+
+// shownFile is what Bright says after it showed a file. Only the Finder can select one; on Linux
+// its folder is opened.
+func shownFile(path string) string {
+	if runtime.GOOS == "darwin" {
+		return "Shown in Finder: " + domain.ShortCwd(path)
+	}
+	return "Opened the folder " + domain.ShortCwd(filepath.Dir(path))
 }
 
 func TestShowInFinderIsThereForWhatHasAPlace(t *testing.T) {
@@ -42,36 +52,44 @@ func TestShowInFinderIsThereForWhatHasAPlace(t *testing.T) {
 
 func TestShowInFinderOnTheFilesPage(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "a b.txt"), nil, 0o644); err != nil {
+	file := filepath.Join(dir, "a b.txt")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	u := newHub(t, 132, 40)
 	u.a.switchPage(pageFiles)
 	p, _ := u.a.hosted.page(pageFiles)
 	p.(*files.Page).SetDir(dir)
+	if got := u.a.focusFacts().Places; !slices.Equal(got, []string{file}) {
+		t.Fatalf("the place is %q, want the file", got)
+	}
 	u.press("g", "F")
-	if !strings.Contains(u.a.ui.statusMsg, "a b.txt") {
+	if u.a.ui.statusMsg != shownFile(file) {
 		t.Fatalf("g F says %q", u.a.ui.statusMsg)
 	}
 }
 
 func TestShowInFinderOnWorkOffersTheChangedFiles(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "cart.go"), nil, 0o644); err != nil {
+	file := filepath.Join(dir, "shop", "cart.go") // not in the folder that is offered too
+	if err := os.Mkdir(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	u := newHub(t, 132, 40)
 	u.add("lane", "lane-1", map[string]any{"title": "New cart"})
 	u.a.switchPage(pageCoordination)
 	u.a.tell(pageCoordination, page.ShowBoards{Boards: []domain.WorkBoard{{Items: []domain.WorkItem{
-		{Group: domain.WorkNow, LaneID: "lane-1", Title: "New cart", Path: dir, Changed: []string{"cart.go"}, ChangedN: 1},
+		{Group: domain.WorkNow, LaneID: "lane-1", Title: "New cart", Path: dir, Changed: []string{"shop/cart.go"}, ChangedN: 1},
 	}}}})
 	u.press("g", "F")
-	if got := u.choices(); len(got) != 2 || got[0].ID != dir || got[1].Label != "cart.go" {
+	if got := u.choices(); len(got) != 2 || got[0].ID != dir || got[1].ID != file || got[1].Label != "shop/cart.go" {
 		t.Fatalf("offers %+v", got)
 	}
 	u.press("down", "enter")
-	if !strings.Contains(u.a.ui.statusMsg, "cart.go") {
+	if u.a.ui.statusMsg != shownFile(file) {
 		t.Fatalf("says %q", u.a.ui.statusMsg)
 	}
 }
