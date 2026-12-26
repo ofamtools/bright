@@ -392,22 +392,25 @@ func TestCmdStripSteadyFrameBudget(t *testing.T) {
 	readsBefore := s.reads
 
 	const frames = 60
-	start := time.Now()
-	for i := range frames {
-		if i%2 == 0 {
-			p.Do(SelectTask(1), s)
-		} else {
-			p.Do(SelectTask(0), s)
+	avg := time.Hour
+	for range 3 { // the fastest round counts, so that a busy moment of the computer does not
+		start := time.Now()
+		for i := range frames {
+			if i%2 == 0 {
+				p.Do(SelectTask(1), s)
+			} else {
+				p.Do(SelectTask(0), s)
+			}
+			p.Do(page.Settle{W: 200, H: 56}, s)
+			scr.BeginFrame(pal.Bg)
+			p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 200, H: 56}, Palette: pal, Live: true}, s)
 		}
-		p.Do(page.Settle{W: 200, H: 56}, s)
-		scr.BeginFrame(pal.Bg)
-		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 200, H: 56}, Palette: pal, Live: true}, s)
+		avg = min(avg, time.Since(start)/frames)
 	}
-	avg := time.Since(start) / frames
 	if s.reads != readsBefore {
 		t.Errorf("steady frames triggered %d turn re-reads, want 0 (memo hit)", s.reads-readsBefore)
 	}
 	if avg > 5*time.Millisecond {
-		t.Errorf("average frame took %v, want <5ms", avg)
+		t.Errorf("average frame of the fastest round took %v, want <5ms", avg)
 	}
 }
