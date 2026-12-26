@@ -1,0 +1,21 @@
+package catalog
+
+import "slices"
+
+// groupedActions are the actions that live in a file of their own, one line for each group so
+// that two features that add one do not clash.
+func groupedActions() []ActionSpec {
+	return slices.Concat(
+		gitActions(),
+		messageActions(),
+		checklistActions(),
+		coordinationActions(),
+		changeActions(),
+		decisionActions(),
+		byPaneActions(),
+		nounsActions(),
+		topicActions(),
+		viewActions(),
+		pageTabActions(),
+	)
+}

@@ -1,7 +1,5 @@
 package catalog
 
-import "slices"
-
 // BuiltinActions declares the complete data-driven action catalog.
 // Every action listed here automatically appears in:
 //  1. Keybindings (Vim major + Emacs minor modes)
@@ -10,7 +8,7 @@ import "slices"
 //  4. CLI subcommands ('bright <noun> <verb>')
 //  5. MCP Server Tools ('bright mcp serve')
 func BuiltinActions() []ActionSpec {
-	return slices.Concat([]ActionSpec{
+	return append([]ActionSpec{
 		{
 			ID: "ui.motion", Noun: "ui", Verb: "motion", Tier: "atomic", Mode: "normal",
 			Title: "Move selection", ShortLabel: "move", Description: "Move by a relative distance or jump to a position.",
@@ -2375,17 +2373,5 @@ func BuiltinActions() []ActionSpec {
 				{Name: "edge", Type: "string", Default: "plan", Description: "Relation edge label (default 'plan')"},
 			},
 		},
-	},
-		gitActions(),
-		messageActions(),
-		checklistActions(),
-		coordinationActions(),
-		changeActions(),
-		decisionActions(),
-		byPaneActions(),
-		nounsActions(),
-		topicActions(),
-		viewActions(),
-		pageTabActions(),
-	)
+	}, groupedActions()...)
 }
