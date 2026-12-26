@@ -22,13 +22,18 @@ const (
 	QueueOff  = "off"
 )
 
+// SavedDraft is the pane property with the unsent text that Bright took out of the input box.
+const SavedDraft = "savedDraft"
+
 const (
 	MessageQueueSetting   = "pane.message_queue"
 	LetMessagesSetting    = "pane.let_messages_through"
+	SetDraftAsideSetting  = "pane.set_draft_aside"
 	PaneQueueThemeSetting = "ui.pane_queue_theme"
 )
 
-// QueueMode is the mode for a pane: its own one, else the setting's. An unknown value asks.
+// QueueMode is the mode for a pane: its own one, else the setting's. An unknown value must
+// not stop agents that work alone.
 func QueueMode(setting, pane string) string {
 	for _, mode := range []string{pane, setting} {
 		switch mode = strings.ToLower(strings.TrimSpace(mode)); mode {
@@ -36,7 +41,7 @@ func QueueMode(setting, pane string) string {
 			return mode
 		}
 	}
-	return QueueAsk
+	return QueueAway
 }
 
 // ShowControls makes the control characters of a text visible. A text from an agent goes into

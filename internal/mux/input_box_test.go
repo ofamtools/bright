@@ -39,7 +39,7 @@ func TestInputBoxFollowsTheKeys(t *testing.T) {
 		{name: "enter in a question keeps the text", keys: "abc|\r", want: BoxTyped, dialog: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			b, now := newInputBox(BoxEmpty, ""), time.Now()
+			b, now := newInputBox(BoxEmpty, "", true), time.Now()
 			if tc.working {
 				b.noteOutput(now)
 			}
@@ -51,14 +51,14 @@ func TestInputBoxFollowsTheKeys(t *testing.T) {
 			}
 		})
 	}
-	if got, _ := newInputBox("", "").export(); got != BoxUnsure {
+	if got, _ := newInputBox("", "", false).export(); got != BoxUnsure {
 		t.Fatalf("a box that an older daemon handed over is %s", got)
 	}
 }
 
 func TestPromptTakenKeepsTheNextPrompt(t *testing.T) {
 	sc := scene{dialog: func() bool { return false }}
-	b := newInputBox(BoxEmpty, "")
+	b := newInputBox(BoxEmpty, "", true)
 	b.feed([]byte("see @main.go"), time.Now(), sc)
 	b.feed([]byte("\r"), time.Now(), sc)
 	b.promptTaken()
@@ -70,18 +70,6 @@ func TestPromptTakenKeepsTheNextPrompt(t *testing.T) {
 	b.promptTaken()
 	if got, text := b.export(); got != BoxTyped || text != "next" {
 		t.Fatalf("the next prompt is lost: %s %q", got, text)
-	}
-}
-
-func TestShowsEmptyBox(t *testing.T) {
-	rule := strings.Repeat("─", 40)
-	if !showsEmptyBox([]string{"● Done.", rule, "❯\u00a0", rule, "  ? for shortcuts"}) {
-		t.Fatal("does not see an empty box")
-	}
-	for _, box := range [][]string{{"❯ half a prompt"}, {"❯", "  second line"}} {
-		if showsEmptyBox(append(append([]string{rule}, box...), rule)) {
-			t.Fatalf("%q is not empty", box)
-		}
 	}
 }
 

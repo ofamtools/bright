@@ -40,6 +40,8 @@ type inputBox struct {
 	state   BoxState
 	text    []rune
 	moved   bool // the caret may not be at the end
+	rough   bool // text is close to what is in the box, but maybe not the same
+	pasted  bool // a tool can show a paste as one sign and erase it with one key
 	pasting bool
 	rest    []byte // a sequence that is not complete yet
 	lastEsc bool
@@ -48,15 +50,16 @@ type inputBox struct {
 	busy    bool      // the program worked when this spell of typing began
 	own     time.Time // last output that was no echo
 	inTurn  bool      // the tool said that it began a turn, and not yet that it ended it
+	over    bool      // the tool said that its turn ended, and nothing was sent since
 }
 
 // newInputBox starts from a saved state. A state that nobody saved is unsure.
-func newInputBox(state BoxState, text string) *inputBox {
+func newInputBox(state BoxState, text string, exact bool) *inputBox {
 	if state != BoxEmpty && state != BoxTyped {
 		state = BoxUnsure
 	}
-	// The saved text can be cut off, so the caret is not to be trusted.
-	return &inputBox{state: state, text: []rune(text), moved: text != ""}
+	// Without exact the saved text can be cut off, and the caret can be anywhere.
+	return &inputBox{state: state, text: []rune(text), moved: text != "" && !exact, rough: text != "" && !exact}
 }
 
 func (b *inputBox) lock()   { b.turn.Lock() }
@@ -70,6 +73,27 @@ func (b *inputBox) export() (BoxState, string) {
 		text = text[:maxUnsent]
 	}
 	return b.state, string(text)
+}
+
+// exact returns the whole unsent text if it is known to the last letter.
+func (b *inputBox) exact() (string, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return string(b.text), b.state == BoxTyped && !b.moved && !b.rough && !b.pasting && len(b.rest) == 0
+}
+
+// doubt records that nobody knows what is in the box.
+func (b *inputBox) doubt() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.state = BoxUnsure
+}
+
+// turnOver reports whether the tool itself said that it is done.
+func (b *inputBox) turnOver() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.over
 }
 
 // noteOutput remembers output that is no echo of a key: the program works by itself.
@@ -99,7 +123,7 @@ func (b *inputBox) settle() {
 func (b *inputBox) promptTaken() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.inTurn = true
+	b.inTurn, b.over = true, false
 	if b.entered {
 		b.empty()
 	}
@@ -108,7 +132,7 @@ func (b *inputBox) promptTaken() {
 func (b *inputBox) turnEnded() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.inTurn = false
+	b.inTurn, b.over = false, true
 }
 
 // midTurn believes the tool while it is silent, but not forever: an interrupted turn has no end.
@@ -154,6 +178,7 @@ func (b *inputBox) next(data []byte, working bool, sc scene) int {
 	}
 	b.lastEsc = false
 	if b.pasting && (c == '\r' || c == '\n' || c == '\t') {
+		b.rough = b.rough || c == '\t'
 		b.add('\n')
 		return 1
 	}
@@ -219,6 +244,10 @@ func (b *inputBox) erase(cut func([]rune) []rune) {
 	if b.state != BoxTyped || b.moved || len(b.text) == 0 {
 		return
 	}
+	// What one erase key removes from a paste or a joined letter differs between tools.
+	if b.pasted || b.text[len(b.text)-1] >= 0x300 {
+		b.rough = true
+	}
 	b.text = cut(b.text)
 	switch {
 	case len(b.text) > 0:
@@ -237,6 +266,7 @@ func (b *inputBox) enter(sc scene) {
 	fields := strings.Fields(text)
 	switch {
 	case b.state == BoxTyped && strings.HasSuffix(text, `\`):
+		b.rough = true // the tool takes the backslash away
 		b.add('\n')
 		return
 	case sc.shell && (strings.Count(text, `"`)%2 == 1 || strings.Count(text, "'")%2 == 1):
@@ -248,7 +278,7 @@ func (b *inputBox) enter(sc scene) {
 		return
 	}
 	b.empty()
-	b.busy = true
+	b.busy, b.over = true, false
 }
 
 func (b *inputBox) escape(data []byte, working bool, sc scene) int {
@@ -295,7 +325,7 @@ func (b *inputBox) csi(data []byte, sc scene) int {
 	args, final := string(data[2:end]), data[end]
 	switch {
 	case final == '~' && args == "200":
-		b.pasting = true
+		b.pasting, b.pasted = true, true
 	case final == '~' && args == "201":
 		b.pasting = false
 	case final == 'u' && strings.HasPrefix(args, "13;"):
@@ -330,5 +360,5 @@ func (b *inputBox) add(r rune) {
 }
 
 func (b *inputBox) empty() {
-	b.state, b.text, b.moved = BoxEmpty, nil, false
+	b.state, b.text, b.moved, b.rough, b.pasted = BoxEmpty, nil, false, false, false
 }

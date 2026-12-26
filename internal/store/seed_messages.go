@@ -70,16 +70,22 @@ func withQueueTheme(themes map[string]map[string]any) map[string]map[string]any 
 	return themes
 }
 
+const messageQueueHelp = "What happens to a text that an agent or a schedule sends to a pane. ask: it waits for your okay. when away: it goes by itself once the agent is done, its input box is empty and you are not typing or clicking in that pane. off: it is typed in at once, also into your unsent text. messageQueue on a pane overrides this."
+
 func messageSettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		domain.MessageQueueSetting: {
-			"title": "Messages to Panes", "value": domain.QueueAsk, "valueType": "enum", "category": "agents",
+			"title": "Messages to Panes", "value": domain.QueueAway, "valueType": "enum", "category": "agents",
 			"options":     []string{domain.QueueAsk, domain.QueueAway, domain.QueueOff},
-			"description": "What happens to a text that an agent or a schedule sends to a pane. ask: it waits for your okay. when away: it goes by itself while you are not in the pane, its input box is empty and the agent is done. off: it is typed in at once, also into your unsent text. messageQueue on a pane overrides this.",
+			"description": messageQueueHelp,
 		},
 		domain.LetMessagesSetting: {
 			"title": "Let Messages Through Until I Am Back", "value": false, "valueType": "bool", "category": "agents",
 			"description": "Send messages without asking while you are away. It turns itself off when you come back. Your unsent text still stops them.",
+		},
+		domain.SetDraftAsideSetting: {
+			"title": "Set Your Draft Aside While You Are Away", "value": true, "valueType": "bool", "category": "agents",
+			"description": "After ten minutes without you, a half-typed prompt no longer stops the messages for that agent. Bright saves your text, sends the messages, and puts your text back. Only if it knows the text exactly. Off: the messages wait for you.",
 		},
 		domain.PaneQueueThemeSetting: {
 			"title": "Theme for a Pane With Messages", "value": QueueTheme, "valueType": "ref", "targetKind": "theme", "category": "appearance",
@@ -88,7 +94,7 @@ func messageSettings() map[string]map[string]any {
 	}
 }
 
-// seedPaneQueueProp adds the pane's own queue mode, also to the noun of an older database.
+// seedPaneQueueProp adds the pane's own properties, also to the noun of an older database.
 func seedPaneQueueProp(ctx context.Context, s *Store) error {
 	rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: "pane"})
 	if errors.Is(err, ErrNotFound) {
@@ -98,11 +104,52 @@ func seedPaneQueueProp(ctx context.Context, s *Store) error {
 		return err
 	}
 	props, ok := rec.Props["properties"].([]any)
-	if _, has := rec.NounSchema().PropertySpec("messageQueue"); has || !ok {
+	if !ok {
 		return nil
 	}
-	_, err = s.Patch(ctx, rec.Ref(), map[string]any{"properties": append(props, map[string]any{
-		"name": "messageQueue", "type": string(domain.PropEnum), "options": []string{domain.QueueAsk, domain.QueueAway, domain.QueueOff},
-	})})
+	have := len(props)
+	for _, spec := range []map[string]any{
+		{"name": "messageQueue", "type": string(domain.PropEnum), "options": []string{domain.QueueAsk, domain.QueueAway, domain.QueueOff}},
+		{"name": domain.SavedDraft, "type": string(domain.PropText)},
+	} {
+		if _, has := rec.NounSchema().PropertySpec(spec["name"].(string)); !has {
+			props = append(props, spec)
+		}
+	}
+	if len(props) == have {
+		return nil
+	}
+	_, err = s.Patch(ctx, rec.Ref(), map[string]any{"properties": props})
 	return err
+}
+
+// seedMessagesWhenAway moves a database from the first default, ask, to the new one. A setting
+// that was ever changed is a choice of the user and stays.
+func seedMessagesWhenAway(ctx context.Context, s *Store) error {
+	_, err := ApplySeedBatchOnce(ctx, s, "messages-when-away-v1", "Messages Go While You Are Away", "1", func() (int, error) {
+		ref := domain.Ref{Kind: "setting", ID: domain.MessageQueueSetting}
+		rec, err := s.Get(ctx, ref)
+		if err != nil || rec.StringProp("value") != domain.QueueAsk {
+			return 0, err
+		}
+		if changed, err := s.wasChanged(ctx, ref); err != nil || changed {
+			return 0, err
+		}
+		_, err = s.Patch(ctx, ref, map[string]any{"value": domain.QueueAway, "description": messageQueueHelp})
+		return 1, err
+	})
+	return err
+}
+
+// wasChanged reports whether a record was edited after it was made.
+func (s *Store) wasChanged(ctx context.Context, ref domain.Ref) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		return false, err
+	}
+	var n int
+	err = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE ref_kind=? AND ref_id=? AND kind='record.updated'`, ref.Kind, ref.ID).Scan(&n)
+	return n > 0, err
 }

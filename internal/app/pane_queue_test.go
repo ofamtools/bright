@@ -35,6 +35,9 @@ func newQueueRig(t *testing.T) *queueRig {
 	if err := store.SeedDefaults(t.Context(), st); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := st.SetProperty(t.Context(), domain.Ref{Kind: "setting", ID: domain.MessageQueueSetting}, "value", domain.QueueAsk); err != nil {
+		t.Fatal(err)
+	}
 	panes, cat := mux.New(nil), catalog.NewDefault()
 	t.Cleanup(panes.StopAll)
 	for _, title := range []string{"Worker", "Other"} {
@@ -234,5 +237,31 @@ func TestQueueThemeSetting(t *testing.T) {
 	}
 	if got := r.screen(); r.a.queueBg("worker", pal) != pal.Bg || !strings.Contains(got, "✉ 1 waiting") {
 		t.Fatalf("without a theme only the count stays:\n%s", got)
+	}
+}
+
+func TestWhenAwayNothingAsksAndAnOpenAppIsNoUser(t *testing.T) {
+	r := newQueueRig(t)
+	if _, err := r.st.SetProperty(t.Context(), domain.Ref{Kind: "setting", ID: domain.MessageQueueSetting}, "value", domain.QueueAway); err != nil {
+		t.Fatal(err)
+	}
+	r.attach()
+	r.keys("h", "a", "l", "f")
+	id := r.sendAsAgent("done, your turn")
+	if got := r.screen(); !strings.Contains(got, "✉ 1 waiting") {
+		t.Fatalf("no mark:\n%s", got)
+	}
+	r.keys("ctrl+a", "d")
+	r.asks(false)
+	r.state(id, domain.MessageWaiting) // for the end of the unsent text
+
+	now := time.Now()
+	r.a.noteUserKey(now)
+	if !r.a.queue.attendDue(now.Add(hereTime - time.Second)) {
+		t.Fatal("the user just pressed a key and is not there")
+	}
+	r.a.queue.asRemote(func() { r.a.noteUserKey(now.Add(hereTime)) })
+	if r.a.queue.attendDue(now.Add(hereTime + time.Second)) {
+		t.Fatal("nobody touched the keys, and the app says that the user is in the pane")
 	}
 }

@@ -32,6 +32,7 @@ type PaneText struct {
 type Sending struct {
 	Sent    bool
 	Message domain.Record
+	asks    bool // the message needs the user's okay
 }
 
 // Note tells the sender what happens to a text that did not go out.
@@ -41,6 +42,8 @@ func (s Sending) Note() string {
 		return ""
 	case s.Message.StringProp("state") == domain.MessageApproved:
 		return fmt.Sprintf("not sent yet: message %s goes by itself when the pane's input box is empty", s.Message.ID)
+	case !s.asks:
+		return fmt.Sprintf("message %s goes by itself as soon as that agent is free. Carry on with other work and do not send it again. message.list shows if it went, and what it waits for", s.Message.ID)
 	}
 	return fmt.Sprintf("not sent yet: message %s is waiting for the owner's okay. Do not send it again; check its state with message.list", s.Message.ID)
 }
@@ -77,6 +80,11 @@ func (d *Dispatcher) queueMode(ctx context.Context, paneID string) string {
 	return domain.QueueMode(d.settingText(ctx, domain.MessageQueueSetting), d.paneRecord(ctx, paneID).StringProp("messageQueue"))
 }
 
+// asksOwner reports whether a message to this pane waits for the user's okay.
+func (d *Dispatcher) asksOwner(ctx context.Context, paneID string) bool {
+	return d.queueMode(ctx, paneID) == domain.QueueAsk && d.settingText(ctx, domain.LetMessagesSetting) != "true"
+}
+
 func (d *Dispatcher) settingText(ctx context.Context, id string) string {
 	rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
 	if err != nil {
@@ -91,7 +99,8 @@ func (d *Dispatcher) paneRecord(ctx context.Context, paneID string) domain.Recor
 }
 
 // SendToPane is the one way for a text to get into a running pane. The user's own text goes at
-// once, unless it would mix with unsent text. Every other text waits for the okay.
+// once, unless it would mix with unsent text. Every other text
+// waits until the agent is free, and in the mode ask also for the okay.
 func (d *Dispatcher) SendToPane(ctx context.Context, t PaneText) (Sending, error) {
 	if d.mux == nil {
 		return Sending{Sent: true}, nil // nothing runs here; the caller only records the turn
@@ -105,7 +114,7 @@ func (d *Dispatcher) SendToPane(ctx context.Context, t PaneText) (Sending, error
 	}
 	if !d.byOwner(ctx) {
 		rec, err := d.queueText(ctx, t, domain.MessageWaiting)
-		return Sending{Message: rec}, err
+		return Sending{Message: rec, asks: d.asksOwner(ctx, t.PaneID)}, err
 	}
 	ahead, err := d.approvedAhead(ctx, t.PaneID)
 	if err != nil {

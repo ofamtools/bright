@@ -10,11 +10,14 @@ import (
 
 const (
 	// submitPause separates a text from the enter after it. Without it, agents take the enter
-	// for a part of a pasted text.
-	submitPause = 60 * time.Millisecond
+	// for a part of a pasted text: Codex does so for 120 ms.
+	submitPause = 180 * time.Millisecond
+	// takenWithin is how long a tool gets to take a text out of its box after an enter.
+	takenWithin = 700 * time.Millisecond
+	submitTries = 4
 	// lookPause is how long the user's keys have to be still before the screen shows their result.
 	lookPause = 1500 * time.Millisecond
-	// lookLines is how much of the screen can hold the input box or a question.
+	// lookLines is how much of the screen can hold a question.
 	lookLines = 14
 )
 
@@ -27,7 +30,7 @@ func (s *paneSession) typeKeys(data []byte) error {
 
 func (s *paneSession) typeKeysLocked(data []byte) error {
 	s.endRepaint() // what follows answers the input
-	s.input.feed(data, time.Now(), scene{shell: s.isShell(), dialog: s.asking})
+	s.input.feed(data, time.Now(), scene{shell: s.isShell(), dialog: s.questionShown})
 	return s.write(data)
 }
 
@@ -61,21 +64,53 @@ func (s *paneSession) deliver(text string, submit, force bool) (bool, error) {
 		return false, err
 	}
 	if submit {
-		time.Sleep(submitPause)
-		if err := s.typeKeysLocked([]byte{'\r'}); err != nil {
-			return false, fmt.Errorf("the text is in the pane, but enter failed: %w", err)
-		}
-		s.input.settle() // a quote or an @ in the message is not the user's text
+		return true, s.submitLocked()
 	}
 	return true, nil
 }
 
-// boxEmpty also believes the screen: agents draw their box, so an empty one can be seen.
+// submitLocked presses enter until the text is out of the box. The box was empty before it and
+// no key of the user can get in between, so what is in there is the message.
+func (s *paneSession) submitLocked() error {
+	for range submitTries {
+		time.Sleep(submitPause)
+		if err := s.typeKeysLocked([]byte{'\r'}); err != nil {
+			return fmt.Errorf("the text is in the pane, but enter failed: %w", err)
+		}
+		s.input.settle() // a quote or an @ in the message is not the user's text
+		if s.boxTaken() {
+			return nil
+		}
+	}
+	s.input.doubt() // the message may still be in the box, so nothing else may go there
+	return nil
+}
+
+func (s *paneSession) boxTaken() bool {
+	for end := time.Now().Add(takenWithin); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if box, found := s.shownBox(); s.isShell() || !found || !box.plain {
+			return true
+		}
+	}
+	return false
+}
+
+// boxEmpty also believes the screen: agents draw their box. An empty one settles a doubt, and
+// text in it counts more than the keys, because a tool can ignore a key that should erase.
 func (s *paneSession) boxEmpty() bool {
-	if state, _ := s.input.export(); state == BoxEmpty {
+	state, _ := s.input.export()
+	if s.isShell() || s.input.quietFor(time.Now()) < lookPause {
+		return state == BoxEmpty
+	}
+	box, found := s.shownBox()
+	if state == BoxEmpty {
+		if found && box.plain {
+			s.input.doubt()
+			return false
+		}
 		return true
 	}
-	if s.isShell() || s.input.quietFor(time.Now()) < lookPause || !showsEmptyBox(s.recentLines(lookLines)) {
+	if !found || box.text != "" {
 		return false
 	}
 	s.input.settle()
@@ -95,7 +130,16 @@ func (m *Multiplexer) Ready(paneID string) bool {
 }
 
 func (s *paneSession) ready() bool {
-	return s.info().Status == "idle" && !s.input.midTurn(time.Now()) && !s.asking()
+	switch s.info().Status {
+	case "exited":
+		return false
+	case "running":
+		// A clock in a tool's status line is output too, so the tool's own word counts more.
+		if !s.input.turnOver() {
+			return false
+		}
+	}
+	return !s.input.midTurn(time.Now()) && !s.asking()
 }
 
 func (s *paneSession) promptTaken() { s.input.promptTaken() }
@@ -117,8 +161,24 @@ func (m *Multiplexer) TurnEnded(paneID string) {
 
 var pickRow = regexp.MustCompile(`^[\s│|]*[❯›>●]\s*\d+[.)]\s`)
 
-// asking reports whether a question of the program is on screen, such as a permission.
+// asking reports whether a question of the program is on screen, such as a permission. While
+// the input box is there, nothing is asked: "Do you want to go on?" is only the end of an
+// answer then, and must not stop messages for a whole night.
 func (s *paneSession) asking() bool {
+	if s.questionShown() {
+		return true
+	}
+	if s.info().Status != "needs_input" {
+		return false
+	}
+	_, found := s.shownBox()
+	return !found
+}
+
+func (s *paneSession) questionShown() bool {
+	if _, found := s.shownBox(); found {
+		return false
+	}
 	for _, line := range s.recentLines(lookLines) {
 		low := strings.ToLower(line)
 		if pickRow.MatchString(line) || strings.Contains(low, "[y/n]") || strings.Contains(low, "(y/n)") ||
@@ -129,18 +189,10 @@ func (s *paneSession) asking() bool {
 	return false
 }
 
-// showsEmptyBox finds a bare prompt sign between two lines, as Claude Code draws an empty box.
-func showsEmptyBox(lines []string) bool {
-	rule := func(i int) bool {
-		return i >= 0 && i < len(lines) && strings.Count(lines[i], "─") >= 10
-	}
-	for i := len(lines) - 1; i >= 0; i-- {
-		switch strings.Trim(lines[i], " \u00a0│|") {
-		case "❯", "›", ">":
-			return rule(i-1) && rule(i+1)
-		}
-	}
-	return false
+// Asking reports whether a pane's program waits for an answer of the user.
+func (m *Multiplexer) Asking(paneID string) bool {
+	sess, err := m.session(paneID)
+	return err == nil && sess.asking()
 }
 
 // attendance is which panes the user looks at now. Each look runs out by itself, so a closed
@@ -148,6 +200,7 @@ func showsEmptyBox(lines []string) bool {
 type attendance struct {
 	mu    sync.Mutex
 	until map[string]time.Time
+	last  time.Time // the user was in the app, in any pane or none
 }
 
 const attendFor = 6 * time.Second
@@ -158,7 +211,20 @@ func (a *attendance) note(paneID string) {
 	if a.until == nil {
 		a.until = map[string]time.Time{}
 	}
-	a.until[paneID] = time.Now().Add(attendFor)
+	a.last = time.Now()
+	if paneID != "" {
+		a.until[paneID] = a.last.Add(attendFor)
+	}
+}
+
+// awayFor counts from the first question about it, if the user was not seen since the start.
+func (a *attendance) awayFor() time.Duration {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.last.IsZero() {
+		a.last = time.Now()
+	}
+	return time.Since(a.last)
 }
 
 func (a *attendance) has(paneID string) bool {
@@ -167,7 +233,8 @@ func (a *attendance) has(paneID string) bool {
 	return time.Now().Before(a.until[paneID])
 }
 
-// Attend notes that the user is in a pane. It has to be repeated.
+// Attend notes that the user is in a pane, or with no pane, only in the app. It has to be
+// repeated.
 func (m *Multiplexer) Attend(paneID string) error {
 	m.attended.note(paneID)
 	return nil
@@ -175,3 +242,6 @@ func (m *Multiplexer) Attend(paneID string) error {
 
 // Attended reports whether the user is in a pane.
 func (m *Multiplexer) Attended(paneID string) bool { return m.attended.has(paneID) }
+
+// AwayFor is how long the user has not been in the app.
+func (m *Multiplexer) AwayFor() time.Duration { return m.attended.awayFor() }

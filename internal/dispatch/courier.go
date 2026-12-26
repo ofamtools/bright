@@ -24,6 +24,11 @@ type paneDesk interface {
 	Attended(paneID string) bool
 	Ready(paneID string) bool
 	BoxEmpty(paneID string) bool
+	Asking(paneID string) bool
+	AwayFor() time.Duration
+	Draft(paneID string) (text string, exact bool)
+	ClearDraft(paneID, want string) bool
+	PutDraft(paneID, text string) bool
 }
 
 // Courier sends the messages that may go, one at a time and in order.
@@ -35,6 +40,8 @@ type Courier struct {
 	done  chan struct{}
 	once  sync.Once
 	next  map[string]time.Time
+	// drafts are the unsent texts of the user that are out of their boxes now, by pane.
+	drafts map[string]string
 }
 
 // StartCourier runs next to the panes: in the daemon, or in an app that has its own panes.
@@ -71,10 +78,12 @@ func (c *Courier) run() {
 // round goes once over the open messages, the oldest first.
 func (c *Courier) round(ctx context.Context, now time.Time) {
 	open, err := c.store.OpenMessages(ctx)
-	if err != nil || len(open) == 0 {
+	if err != nil {
 		return
 	}
-	held := map[string]bool{}
+	c.loadDrafts(ctx)
+	held, needed := map[string]bool{}, map[string]bool{}
+	defer func() { c.putDraftsBack(ctx, needed, now) }()
 	for _, rec := range open {
 		paneID := rec.StringProp("paneId")
 		okay, has, err := c.store.MessageOkayFor(ctx, rec.ID)
@@ -97,11 +106,26 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 			c.hold(ctx, rec, "Changed after the okay")
 			continue
 		}
-		if now.Before(c.next[paneID]) {
-			continue
-		}
 		if !approved {
-			if held[paneID] || !c.mayGo(ctx, paneID) || !c.desk.Ready(paneID) || !c.desk.BoxEmpty(paneID) {
+			may, why := c.mayGo(ctx, paneID)
+			if !may && why == "" {
+				continue // it waits for the user's okay
+			}
+			needed[paneID] = true
+			if held[paneID] { // the order stays
+				c.explain(ctx, rec, "An earlier message goes first")
+				continue
+			}
+			if now.Before(c.next[paneID]) {
+				held[paneID] = true
+				continue
+			}
+			if may {
+				why = c.blocked(ctx, paneID)
+			}
+			if why != "" {
+				held[paneID] = true
+				c.explain(ctx, rec, why)
 				continue
 			}
 			okay = store.MessageOkay{Text: rec.StringProp("text")}
@@ -109,8 +133,13 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 				continue
 			}
 			if !c.send(ctx, rec, okay) {
+				held[paneID] = true
 				_ = c.store.TakeBackOkay(ctx, rec.ID)
 			}
+			continue
+		}
+		needed[paneID] = true
+		if now.Before(c.next[paneID]) {
 			continue
 		}
 		// The user's own text does not wait behind an agent's text, only behind their own.
@@ -121,9 +150,29 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 		if held[lane] {
 			continue
 		}
-		if !okay.Force && !c.desk.BoxEmpty(paneID) || !okay.Urgent && !c.desk.Ready(paneID) || !c.send(ctx, rec, okay) {
+		if !okay.Urgent && !c.desk.Ready(paneID) || !okay.Force && !c.desk.BoxEmpty(paneID) && !(c.desk.Ready(paneID) && c.makeRoom(ctx, paneID)) || !c.send(ctx, rec, okay) {
 			held[lane] = true
 		}
+	}
+}
+
+// blocked says why a pane cannot take a message now, or "" if it can.
+func (c *Courier) blocked(ctx context.Context, paneID string) string {
+	switch {
+	case c.desk.Asking(paneID):
+		return "That agent is asking the owner something"
+	case !c.desk.Ready(paneID):
+		return "That agent is at work"
+	case !c.desk.BoxEmpty(paneID) && !c.makeRoom(ctx, paneID):
+		return "Unsent text is in that input box"
+	}
+	return ""
+}
+
+// explain tells the sender what a message waits for.
+func (c *Courier) explain(ctx context.Context, rec domain.Record, why string) {
+	if rec.StringProp("note") != why {
+		_, _ = c.store.Patch(ctx, rec.Ref(), map[string]any{"note": why})
 	}
 }
 
@@ -138,17 +187,15 @@ func (c *Courier) hold(ctx context.Context, rec domain.Record, why string) {
 	}
 }
 
-// mayGo reports whether the settings let a message go without an okay.
-func (c *Courier) mayGo(ctx context.Context, paneID string) bool {
-	switch c.d.queueMode(ctx, paneID) {
-	case domain.QueueOff:
-		return true
-	case domain.QueueAway:
-		if !c.desk.Attended(paneID) {
-			return true
-		}
+// mayGo reports whether a message goes without an okay. If it does, but not now, why says so.
+func (c *Courier) mayGo(ctx context.Context, paneID string) (may bool, why string) {
+	switch {
+	case c.d.asksOwner(ctx, paneID):
+		return false, ""
+	case c.d.queueMode(ctx, paneID) == domain.QueueAway && c.desk.Attended(paneID) && c.d.settingText(ctx, domain.LetMessagesSetting) != "true":
+		return false, "The owner is typing in that pane"
 	}
-	return c.d.settingText(ctx, domain.LetMessagesSetting) == "true"
+	return true, ""
 }
 
 func (c *Courier) send(ctx context.Context, rec domain.Record, okay store.MessageOkay) bool {

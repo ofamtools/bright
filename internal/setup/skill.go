@@ -192,8 +192,8 @@ Every catalog action works identically via ` + "`bright <noun> <verb> [--flag va
 - **Services:** ` + "`bright service create --title \"Dev Server\" --url http://localhost:3000 --port 3000 --pid 12345`" + `
 - **Web UI:** ` + "`bright web open`" + ` · ` + "`bright web url`" + ` · ` + "`bright web serve`" + `
 - **Panes:** ` + "`bright pane list`" + ` · ` + "`bright pane spawn --harness claude --lane-id <lane> --parent-id \"$BRIGHT_PANE_ID\"`" + ` · ` + "`bright pane run_shell --command \"go test ./...\"`" + ` · ` + "`bright pane snapshot --id <pane>`" + `
-- **Message to another pane:** ` + "`bright pane send --id <pane> --text \"...\"`" + `. It may wait for the owner's okay; the answer says so and names the message. Do not send it again.
-- **Was it sent?** ` + "`bright message list --pane-id <pane>`" + ` shows waiting, approved, sent or dropped. Only the owner can give the okay.
+- **Message to another pane:** ` + "`bright pane send --id <pane> --text \"...\"`" + `. If that agent is at work, it goes by itself once the agent is free. Carry on with other work and do not send it again.
+- **Was it sent?** ` + "`bright message list --pane-id <pane>`" + ` shows its state: waiting, sent or dropped. While it waits, its note says for what, such as an agent that asks the owner something.
 - **Who works on what, may I release?** Do not ask by message: ` + "`" + `bright coordination check` + "`" + ` answers at once (see Coordination).
 - **Lanes (fill out ` + "`laneId`" + `, ` + "`paneId`" + `, ` + "`orchestratorPaneId`" + `):** ` + "`bright record set --kind lane --id <lane> --key paneId --value \"$BRIGHT_PANE_ID\"`" + ` · ` + "`bright record set --kind lane --id <lane> --key orchestratorPaneId --value <orch-pane>`" + ` · ` + "`bright record set --kind pane --id \"$BRIGHT_PANE_ID\" --key laneId --value <lane>`" + `
 - **Pipelines:** ` + "`bright pipeline report_artifact --path <file>`" + ` · ` + "`bright pipeline complete_step --summary \"...\"`" + `

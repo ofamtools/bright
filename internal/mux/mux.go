@@ -338,7 +338,7 @@ func newPaneSession(opts SpawnOptions, cmdStr string, cmd *exec.Cmd, ptmx *os.Fi
 		lastOutput: now,
 		readDone:   make(chan struct{}),
 		cleanupDir: cleanupDir,
-		input:      newInputBox(BoxEmpty, ""),
+		input:      newInputBox(BoxEmpty, "", true),
 	}
 	// Answer VT100 DSR/DA/OSC terminal queries directly back to the PTY so TUI agents
 	// (claude, codex, agy, omp) initialize immediately without blocking.
@@ -413,7 +413,7 @@ func (m *Multiplexer) SendLine(paneID, text string, submit bool) error {
 	}
 	if submit {
 		go func() {
-			time.Sleep(60 * time.Millisecond)
+			time.Sleep(submitPause)
 			_ = m.Write(paneID, []byte{'\r'})
 		}()
 	}

@@ -29,6 +29,9 @@ const (
 	noticeTime = 6 * time.Second
 	// awayTime without a key means that the user was away.
 	awayTime = 5 * time.Minute
+	// hereTime after the last key or click, the user is no longer in a pane, also if the app
+	// still shows it.
+	hereTime = 2 * time.Minute
 	// attendEvery is how often the daemon hears which pane the user is in.
 	attendEvery = 2 * time.Second
 )
@@ -153,8 +156,9 @@ func (q *paneQueue) keyed(now time.Time) bool {
 	return back
 }
 
+// attendDue is false when the user is not at the keys: an open app must not stop messages.
 func (q *paneQueue) attendDue(now time.Time) bool {
-	if now.Sub(q.attendAt) < attendEvery {
+	if now.Sub(q.attendAt) < attendEvery || now.Sub(q.lastKey) >= hereTime {
 		return false
 	}
 	q.attendAt = now
@@ -187,10 +191,22 @@ func (a *App) loadPaneMessages() {
 	a.queue.load(epoch, open)
 }
 
-func needsOkay(rec domain.Record) bool { return rec.StringProp("state") == domain.MessageWaiting }
+func isWaiting(rec domain.Record) bool { return rec.StringProp("state") == domain.MessageWaiting }
 
-// messagesNeedingOkay counts only messages for panes that run.
-func (a *App) messagesNeedingOkay() int {
+// needsOkay is false for messages that go by themselves.
+func (a *App) needsOkay(rec domain.Record) bool {
+	if !isWaiting(rec) || a.lettingThrough() {
+		return false
+	}
+	own := ""
+	if pane, ok := a.savedPaneByID(rec.StringProp("paneId")); ok {
+		own = pane.StringProp("messageQueue")
+	}
+	return domain.QueueMode(a.ui.settingValue(domain.MessageQueueSetting, ""), own) == domain.QueueAsk
+}
+
+// messagesWaiting counts only messages for panes that run.
+func (a *App) messagesWaiting() int {
 	a.loadPaneMessages()
 	n := 0
 	for _, id := range a.queue.panes() {
@@ -198,7 +214,7 @@ func (a *App) messagesNeedingOkay() int {
 			continue
 		}
 		for _, rec := range a.queue.of(id) {
-			if needsOkay(rec) {
+			if isWaiting(rec) {
 				n++
 			}
 		}
@@ -297,7 +313,7 @@ func (a *App) settlePaneQueue() {
 	var ask []domain.Record
 	fresh := false
 	for _, rec := range a.paneMessages(left) {
-		if needsOkay(rec) {
+		if a.needsOkay(rec) {
 			ask = append(ask, rec)
 			fresh = fresh || !asked[rec.ID]
 		}
@@ -434,9 +450,8 @@ func (a *App) lettingThrough() bool {
 func (a *App) tickPaneQueue(now time.Time) bool {
 	redraw := a.queue.expired(now)
 	if desk, ok := a.mux.(interface{ Attend(string) error }); ok && a.queue.attendDue(now) {
-		if id, _ := a.paneHere(); id != "" {
-			go func() { _ = desk.Attend(id) }() // an older daemon does not know this
-		}
+		id, _ := a.paneHere()
+		go func() { _ = desk.Attend(id) }() // an older daemon does not know this
 	}
 	return redraw
 }
@@ -446,7 +461,7 @@ func (a *App) tickPaneQueue(now time.Time) bool {
 func (a *App) drawMessageNotice(sw int, pal render.Palette) {
 	now := time.Now()
 	a.loadPaneMessages()
-	if rec, ok := a.queue.arrived(); ok && needsOkay(rec) {
+	if rec, ok := a.queue.arrived(); ok && a.needsOkay(rec) {
 		if here, _ := a.paneHere(); rec.StringProp("paneId") != here {
 			a.queue.show(rec, now)
 		}
@@ -469,7 +484,7 @@ func (a *App) drawMessageNotice(sw int, pal render.Palette) {
 // messageBadge is the count for the top bar, or empty.
 func (a *App) messageBadge() string {
 	label := ""
-	if n := a.messagesNeedingOkay(); n > 0 {
+	if n := a.messagesWaiting(); n > 0 {
 		label = fmt.Sprintf("✉ %d", n)
 	}
 	if a.lettingThrough() {

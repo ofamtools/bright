@@ -18,15 +18,34 @@ type fakeDesk struct {
 	mux.Backend
 	sent            []string
 	typed, busy, at bool
+	asks            bool
+	away            time.Duration
+	draft           string // what typed stands for, if it is known exactly
 }
 
 func (f *fakeDesk) Get(id string) (mux.PaneInfo, bool) {
 	return mux.PaneInfo{ID: id, Title: "Worker", Alive: true}, id == "p1"
 }
-func (f *fakeDesk) List() []mux.PaneInfo { p, _ := f.Get("p1"); return []mux.PaneInfo{p} }
-func (f *fakeDesk) Attended(string) bool { return f.at }
-func (f *fakeDesk) Ready(string) bool    { return !f.busy }
-func (f *fakeDesk) BoxEmpty(string) bool { return !f.typed }
+func (f *fakeDesk) List() []mux.PaneInfo        { p, _ := f.Get("p1"); return []mux.PaneInfo{p} }
+func (f *fakeDesk) Attended(string) bool        { return f.at }
+func (f *fakeDesk) Ready(string) bool           { return !f.busy && !f.asks }
+func (f *fakeDesk) BoxEmpty(string) bool        { return !f.typed }
+func (f *fakeDesk) Asking(string) bool          { return f.asks }
+func (f *fakeDesk) AwayFor() time.Duration      { return f.away }
+func (f *fakeDesk) Draft(string) (string, bool) { return f.draft, f.typed && f.draft != "" }
+func (f *fakeDesk) ClearDraft(_, want string) bool {
+	f.typed, f.draft = false, ""
+	f.sent = append(f.sent, "-"+want)
+	return true
+}
+func (f *fakeDesk) PutDraft(_, text string) bool {
+	if f.typed {
+		return false
+	}
+	f.typed, f.draft = true, text
+	f.sent = append(f.sent, "+"+text)
+	return true
+}
 func (f *fakeDesk) Deliver(_, text string, _, force bool) (bool, error) {
 	if f.typed && !force {
 		return false, nil
@@ -67,6 +86,7 @@ func newMessageRig(t *testing.T) *messageRig {
 	r.d = New(st, catalog.NewDefault(), r.desk, nil)
 	r.d.SetOwner(func() bool { return r.owner })
 	r.courier = r.d.newCourier(r.desk)
+	r.set("setting", domain.MessageQueueSetting, "value", domain.QueueAsk)
 	return r
 }
 
@@ -208,12 +228,28 @@ func TestQueueModes(t *testing.T) {
 		r := newMessageRig(t)
 		r.set("setting", domain.MessageQueueSetting, "value", domain.QueueAway)
 		r.desk.at = true
-		r.send(false, "a")
-		r.rounds()
-		r.desk.at, r.desk.typed = false, true
-		r.rounds()
+		res := r.send(false, "a")
+		if !strings.Contains(res.Message, "goes by itself") || strings.Contains(res.Message, "owner") {
+			t.Fatalf("the sender reads %q", res.Message)
+		}
+		r.send(false, "b")
+		waits := func(why string) {
+			t.Helper()
+			r.rounds()
+			rec, _ := r.st.Get(t.Context(), res.Data.(domain.Record).Ref())
+			if got := rec.StringProp("note"); got != why {
+				t.Fatalf("it waits for %q, want %q", got, why)
+			}
+		}
+		waits("The owner is typing in that pane")
+		r.desk.at, r.desk.asks = false, true
+		waits("That agent is asking the owner something")
+		r.desk.asks, r.desk.busy = false, true
+		waits("That agent is at work")
+		r.desk.busy, r.desk.typed = false, true
+		waits("Unsent text is in that input box")
 		r.desk.typed = false
-		r.rounds("a")
+		r.rounds("a", "b")
 	})
 	t.Run("own mode of the pane", func(t *testing.T) {
 		r := newMessageRig(t)
@@ -249,4 +285,42 @@ func TestTextThatNobodySentByHandWaits(t *testing.T) {
 		}
 	}
 	r.rounds()
+}
+
+func TestDraftIsSetAsideWhileTheOwnerIsAway(t *testing.T) {
+	setup := func(t *testing.T) *messageRig {
+		r := newMessageRig(t)
+		r.set("setting", domain.MessageQueueSetting, "value", domain.QueueAway)
+		r.desk.typed, r.desk.draft, r.desk.away = true, "half a prompt", draftAway
+		r.send(false, "a")
+		r.send(false, "b")
+		return r
+	}
+	t.Run("saved and put back", func(t *testing.T) {
+		r := setup(t)
+		r.desk.away = draftAway - time.Second
+		r.rounds()
+		r.desk.away = draftAway
+		r.courier.round(t.Context(), r.clock)
+		pane, _ := r.st.Get(t.Context(), domain.Ref{Kind: "pane", ID: "p1"})
+		if got := pane.StringProp(domain.SavedDraft); got != "half a prompt" {
+			t.Fatalf("saved %q", got)
+		}
+		r.courier = r.d.newCourier(r.desk) // a daemon upgrade in between
+		r.rounds("-half a prompt", "a", "b", "+half a prompt")
+		pane, _ = r.st.Get(t.Context(), pane.Ref())
+		if got := pane.StringProp(domain.SavedDraft); got != "" || r.desk.draft != "half a prompt" {
+			t.Fatalf("still saved %q, in the box %q", got, r.desk.draft)
+		}
+	})
+	t.Run("not known exactly", func(t *testing.T) {
+		r := setup(t)
+		r.desk.draft = ""
+		r.rounds()
+	})
+	t.Run("setting off", func(t *testing.T) {
+		r := setup(t)
+		r.set("setting", domain.SetDraftAsideSetting, "value", false)
+		r.rounds()
+	})
 }

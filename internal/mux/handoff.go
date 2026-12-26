@@ -36,6 +36,7 @@ type HandoffPane struct {
 	LastScanEp uint64    `json:"lastScanEp,omitempty"`
 	Box        BoxState  `json:"box,omitempty"`
 	Unsent     string    `json:"unsent,omitempty"`
+	Exact      bool      `json:"exact,omitempty"` // Unsent is the whole text, to the last letter
 	TermState  vt.State  `json:"termState"`
 }
 
@@ -111,6 +112,9 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 
 	hp.TermState = s.term.ExportState()
 	hp.Box, hp.Unsent = s.input.export()
+	if text, exact := s.input.exact(); exact {
+		hp.Unsent, hp.Exact = text, true
+	}
 
 	if !alive || ptmx == nil {
 		return hp, nil, nil
@@ -232,7 +236,7 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 		lastStatus: hp.LastStatus,
 		lastScanEp: hp.LastScanEp,
 		readDone:   make(chan struct{}),
-		input:      newInputBox(hp.Box, hp.Unsent),
+		input:      newInputBox(hp.Box, hp.Unsent, hp.Exact),
 	}
 	sess.term.SetReplyHandler(sess.replyToPTY)
 	return sess
