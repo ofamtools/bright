@@ -1,4 +1,4 @@
-{"version":"v0.3.106",
+{"version":"v0.3.107",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -183,7 +183,7 @@
 ,{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.spawn","title":"spawn pane","action":"pane.spawn","key":"s","mode":"minor.pane"}
 ,{"id":"spec.pane.stop","title":"stop pane","action":"pane.stop","key":"x","mode":"minor.pane","when":"focusedKind==pane"}
-,{"id":"spec.pane.switch_workspace","title":"workspace","action":"pane.switch_workspace","key":"W","mode":"normal","when":"page==agents"}
+,{"id":"spec.pane.switch_workspace","title":"task panes","action":"pane.switch_workspace","key":"W","mode":"normal","when":"page==agents"}
 ,{"id":"spec.pane.toggle_expand","title":"expand","action":"pane.toggle_expand","key":"space","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pane.zoom","title":"zoom","action":"pane.zoom","key":"z","mode":"minor.pane","when":"focusedKind==pane"}
 ,{"id":"spec.pipeline.advance","title":"approve step","action":"pipeline.advance","key":"a","mode":"minor.pipeline","when":"focusedKind==pipeline"}
@@ -288,6 +288,7 @@
 ,{"id":"spec.ui.page.prompts","title":"prompts","action":"ui.page.prompts","key":"g S","mode":"normal"}
 ,{"id":"spec.ui.page.replay","title":"replay","action":"ui.page.replay","key":"g R","mode":"normal"}
 ,{"id":"spec.ui.page.schedules","title":"schedules","action":"ui.page.schedules","key":"g s","mode":"normal"}
+,{"id":"spec.ui.page.system","title":"system","action":"ui.page.system","key":"g %","mode":"normal"}
 ,{"id":"spec.ui.palette.open","title":"commands","action":"ui.palette.open","key":":","mode":"normal"}
 ,{"id":"spec.ui.prototype.full","title":"full stage","action":"ui.prototype.full","key":"f","mode":"normal","when":"page==prototypes && !hasFocus"}
 ,{"id":"spec.ui.prototype.live","title":"play","action":"ui.prototype.live","key":"enter","mode":"normal","when":"page==prototypes && !hasFocus"}
@@ -303,6 +304,7 @@
 ,{"id":"spec.video.extract_frames","title":"keyframes","action":"video.extract_frames","key":"f","mode":"minor.video","when":"focusedKind==video"}
 ,{"id":"spec.video.play","title":"play video","action":"video.play","key":"o","mode":"minor.video","when":"focusedKind==video"}
 ,{"id":"spec.video.transcribe","title":"transcribe","action":"video.transcribe","key":"x","mode":"minor.video","when":"focusedKind==video"}
+,{"id":"spec.view.open","title":"its view","action":"view.open","key":"g E","mode":"normal"}
 ,{"id":"spec.view.use","title":"view","action":"view.use","key":"g V","mode":"normal","when":"page==show"}
 ,{"id":"spec.web.open","title":"web UI","action":"web.open","key":"g W","mode":"normal"}
 ,{"id":"spec.worktree.cleanup","title":"cleanup worktree","action":"worktree.cleanup","key":"x","mode":"minor.worktree","when":"focusedKind==worktree && page!=worktrees && page!=repos"}
@@ -347,11 +349,20 @@
 ,{"id":"summary.model","title":"Summarization Model Override","value":""}
 ,{"id":"summary.timeout_sec","title":"Summarization Timeout (sec)","value":45}
 ,{"id":"summary.write_mode","title":"Summarization Write Mode","value":"json"}
+,{"id":"system.keep_paths","title":"System: Folders to Keep","value":"/Volumes/yaba"}
+,{"id":"system.leftover_minutes","title":"System: Leftover After Minutes","value":60}
+,{"id":"system.leftover_paths","title":"System: Folders for Temporary Work","value":"/tmp,/var/tmp,$TMPDIR,~/.claude/jobs"}
+,{"id":"system.measure_seconds","title":"System: Measure Every Seconds","value":3}
+,{"id":"system.quiet_minutes","title":"System: Quiet for Minutes","value":10}
+,{"id":"system.stop_wait_seconds","title":"System: Wait Seconds for a Stop","value":8}
+,{"id":"system.system_paths","title":"System: Folders of the System","value":"/System/Library,/usr/libexec,/usr/sbin,/sbin,/Library/Apple,/usr/lib/systemd,/lib/systemd"}
+,{"id":"system.waiting_programs","title":"System: Programs That Wait on Purpose","value":"sh,bash,zsh,dash,ksh,fish,csh,tcsh,sleep,tail,caffeinate,watch,node,bun,deno,python,ruby,perl,osascript,screen,tmux,ssh,nc"}
 ,{"id":"task.cascade_done","title":"Cascade Done to Subtasks","value":true}
 ,{"id":"topics.calls_per_hour","title":"Topic Calls per Hour","value":60}
 ,{"id":"topics.model","title":"Model That Sorts by Topic","value":"haiku"}
 ,{"id":"topics.sort","title":"Sort Conversations by Topic","value":true}
 ,{"id":"ui.about_changelog","title":"Show Changelog in About Modal","value":true}
+,{"id":"ui.action_results","title":"Show What Actions Answer","value":true}
 ,{"id":"ui.activity_page","title":"Enable Activity & Background History Page","value":true}
 ,{"id":"ui.agents_focus_strip","title":"Agents Focus Strip","value":"dots"}
 ,{"id":"ui.agents_pipeline_single_slot","title":"Collapse Pipeline Panes to Single Slot","value":true}
@@ -359,7 +370,9 @@
 ,{"id":"ui.artifacts_by_kind","title":"Separate Artifact Sections by Type","value":true}
 ,{"id":"ui.attachment_pills","title":"Compact Attachment Pills","value":true}
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
+,{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}
 ,{"id":"ui.by_pane_page","title":"By Pane Page","value":true}
+,{"id":"ui.by_pane_topic_rows","title":"Topic Rows in By Pane","value":true}
 ,{"id":"ui.by_pane_topics","title":"Topics in By Pane","value":true}
 ,{"id":"ui.changelog_rich_terms","title":"Style Key Terms in Changelog","value":true}
 ,{"id":"ui.checklists_split","title":"Checklists Split Sidebar","value":true}
@@ -432,6 +445,7 @@
 ,{"id":"ui.sys_stats","title":"Status Bar System Stats","value":true}
 ,{"id":"ui.sys_stats_error_pct","title":"System Stats Error Threshold (%)","value":92}
 ,{"id":"ui.sys_stats_warn_pct","title":"System Stats Warning Threshold (%)","value":80}
+,{"id":"ui.system_page","title":"System Page","value":true}
 ,{"id":"ui.tag_filter_active_only","title":"Filter Tag Pickers to Active Tags","value":true}
 ,{"id":"ui.tasks_active_done_minutes","title":"Active View: Keep Done Tasks (minutes)","value":30}
 ,{"id":"ui.tasks_active_in_progress_only","title":"Active View: In Progress Only","value":true}
@@ -561,7 +575,7 @@
 ,{"id":"pane.spawn_editor","title":"Spawn companion editor pane"}
 ,{"id":"pane.spawn_shell","title":"Spawn companion shell pane"}
 ,{"id":"pane.stop","title":"Stop pane","key":"x"}
-,{"id":"pane.switch_workspace","title":"Switch pane workspace","key":"W"}
+,{"id":"pane.switch_workspace","title":"Show panes of a task","key":"W"}
 ,{"id":"pane.toggle_expand","title":"Expand / collapse pane modal","key":"space"}
 ,{"id":"pane.zoom","title":"Toggle pane zoom","key":"z"}
 ,{"id":"pipeline.add_step","title":"Add pipeline step"}
@@ -657,6 +671,13 @@
 ,{"id":"summary.mark_read","title":"Mark summary read"}
 ,{"id":"summary.refresh","title":"Refresh summary reports"}
 ,{"id":"summary.toggle_read","title":"Toggle summary read status","key":"U"}
+,{"id":"system.allow","title":"Allow the commands of a system source"}
+,{"id":"system.free","title":"Free a place on the disk"}
+,{"id":"system.list","title":"List what uses the computer"}
+,{"id":"system.revoke","title":"Take back a yes to a system source"}
+,{"id":"system.status","title":"Measure the computer"}
+,{"id":"system.stop","title":"Stop a program"}
+,{"id":"system.trim","title":"Trim a place on the disk"}
 ,{"id":"tag.add","title":"Add tag to record"}
 ,{"id":"tag.create","title":"Create tag"}
 ,{"id":"tag.list","title":"List tags"}
@@ -750,6 +771,7 @@
 ,{"id":"ui.page.replay","title":"Open Replay Player & Editor","key":"g R"}
 ,{"id":"ui.page.repos","title":"Open Repos"}
 ,{"id":"ui.page.schedules","title":"Open Schedules & Monitor","key":"g s"}
+,{"id":"ui.page.system","title":"Open System","key":"g %"}
 ,{"id":"ui.page.topics","title":"Open Topics"}
 ,{"id":"ui.page.whatsnew","title":"Open What's new"}
 ,{"id":"ui.page.worktrees","title":"Open Worktrees"}
@@ -762,6 +784,7 @@
 ,{"id":"ui.readline","title":"Readline text edit"}
 ,{"id":"ui.sandbox.open","title":"Open Binding Sandbox","key":"g ;"}
 ,{"id":"ui.search.open","title":"Search / filter","key":"/"}
+,{"id":"ui.system.measure","title":"Measure the computer again"}
 ,{"id":"ui.tasks_drawer.toggle","title":"Toggle tasks modal","key":"T"}
 ,{"id":"ui.theme.cycle","title":"Cycle theme","key":"g t"}
 ,{"id":"ui.theme.pick","title":"Pick theme","key":"g T"}
@@ -784,6 +807,7 @@
 ,{"id":"view.export","title":"Print a view"}
 ,{"id":"view.list","title":"List views"}
 ,{"id":"view.move_slot","title":"Move a slot of a view"}
+,{"id":"view.open","title":"Open the view of what is in front","key":"g E"}
 ,{"id":"view.remove_slot","title":"Remove a slot from a view"}
 ,{"id":"view.reset","title":"Reset a view"}
 ,{"id":"view.set","title":"Change a slot of a view"}
@@ -816,6 +840,7 @@
 ,{"id":"whatsnew","title":"What's new"}
 ,{"id":"by_pane","title":"By pane"}
 ,{"id":"nouns","title":"Nouns"}
+,{"id":"system","title":"System"}
 ,{"id":"topics","title":"Topics"}
 ,{"id":"my_questions","title":"My questions"}
 ,{"id":"worktrees","title":"Worktrees"}
@@ -864,6 +889,7 @@
 ,{"id":"snippet","title":"Code Snippets"}
 ,{"id":"step","title":"Pipeline Steps"}
 ,{"id":"summary_report","title":"Summary Reports"}
+,{"id":"system_source","title":"System Sources"}
 ,{"id":"tag","title":"Tags"}
 ,{"id":"task","title":"Tasks"}
 ,{"id":"theme","title":"Themes"}

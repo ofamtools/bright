@@ -1,4 +1,41 @@
 [
+{"version":"v0.3.107","since":"v0.3.106",
+"keys":[
+{"what":"new","now":{"id":"spec.ui.page.system","title":"system","action":"ui.page.system","key":"g %","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.view.open","title":"its view","action":"view.open","key":"g E","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"system.keep_paths","title":"System: Folders to Keep","value":"/Volumes/yaba"}}
+,{"what":"new","now":{"id":"system.leftover_minutes","title":"System: Leftover After Minutes","value":60}}
+,{"what":"new","now":{"id":"system.leftover_paths","title":"System: Folders for Temporary Work","value":"/tmp,/var/tmp,$TMPDIR,~/.claude/jobs"}}
+,{"what":"new","now":{"id":"system.measure_seconds","title":"System: Measure Every Seconds","value":3}}
+,{"what":"new","now":{"id":"system.quiet_minutes","title":"System: Quiet for Minutes","value":10}}
+,{"what":"new","now":{"id":"system.stop_wait_seconds","title":"System: Wait Seconds for a Stop","value":8}}
+,{"what":"new","now":{"id":"system.system_paths","title":"System: Folders of the System","value":"/System/Library,/usr/libexec,/usr/sbin,/sbin,/Library/Apple,/usr/lib/systemd,/lib/systemd"}}
+,{"what":"new","now":{"id":"system.waiting_programs","title":"System: Programs That Wait on Purpose","value":"sh,bash,zsh,dash,ksh,fish,csh,tcsh,sleep,tail,caffeinate,watch,node,bun,deno,python,ruby,perl,osascript,screen,tmux,ssh,nc"}}
+,{"what":"new","now":{"id":"ui.action_results","title":"Show What Actions Answer","value":true}}
+,{"what":"new","now":{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}}
+,{"what":"new","now":{"id":"ui.by_pane_topic_rows","title":"Topic Rows in By Pane","value":true}}
+,{"what":"new","now":{"id":"ui.system_page","title":"System Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"system.allow","title":"Allow the commands of a system source"}}
+,{"what":"new","now":{"id":"system.free","title":"Free a place on the disk"}}
+,{"what":"new","now":{"id":"system.list","title":"List what uses the computer"}}
+,{"what":"new","now":{"id":"system.revoke","title":"Take back a yes to a system source"}}
+,{"what":"new","now":{"id":"system.status","title":"Measure the computer"}}
+,{"what":"new","now":{"id":"system.stop","title":"Stop a program"}}
+,{"what":"new","now":{"id":"system.trim","title":"Trim a place on the disk"}}
+,{"what":"new","now":{"id":"ui.page.system","title":"Open System","key":"g %"}}
+,{"what":"new","now":{"id":"ui.system.measure","title":"Measure the computer again"}}
+,{"what":"new","now":{"id":"view.open","title":"Open the view of what is in front","key":"g E"}}
+],
+"pages":[
+{"what":"new","now":{"id":"system","title":"System"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"system_source","title":"System Sources"}}
+]},
 {"version":"v0.3.106","since":"v0.3.105",
 "keys":[
 {"what":"new","now":{"id":"bind.page.topics","title":"topics","action":"ui.page.topics","key":"g I","mode":"normal"}}

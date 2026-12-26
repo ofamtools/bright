@@ -1,5 +1,111 @@
 [
   {
+    "version": "v0.3.107",
+    "date": "2026-12-26",
+    "summary": "Answers of actions on a page, a System page, By pane with topics",
+    "changes": [
+      {
+        "text": "Lists that an action gives open on a page you can work on",
+        "where": "Result",
+        "open": "result",
+        "steps": [
+          {
+            "key": ":",
+            "does": "opens the commands; type list panes and press enter"
+          },
+          {
+            "key": "space",
+            "does": "selects a row; + selects all that are shown"
+          },
+          {
+            "key": "tab",
+            "does": "goes to the actions at the bottom, enter runs one"
+          },
+          {
+            "key": "esc",
+            "does": "stops the rest of a long run, or goes back"
+          }
+        ],
+        "expect": "Each row says if it worked, and why not. An action that needs values asks for them on the same page.",
+        "setting": "ui.action_results",
+        "feature": "Action results"
+      },
+      {
+        "text": "System page: what runs, what fills the disk, and cleaning up",
+        "where": "System",
+        "open": "system",
+        "steps": [
+          {
+            "key": "g %",
+            "does": "opens the page"
+          },
+          {
+            "key": "enter",
+            "does": "shows what would be stopped or removed, and asks"
+          }
+        ],
+        "expect": "It says why each thing is safe, needs care or is kept. Nothing goes without your yes. Long questions scroll and take a yes only when you saw all of it.",
+        "feature": "System"
+      },
+      {
+        "text": "By pane lists all lanes and tasks; topics open in place",
+        "where": "By pane",
+        "open": "by_pane",
+        "steps": [
+          {
+            "key": "enter",
+            "does": "goes to the right side"
+          },
+          {
+            "key": "k",
+            "does": "goes up to the topics and lanes"
+          },
+          {
+            "key": "enter",
+            "does": "opens a topic, a lane or + N more"
+          }
+        ],
+        "expect": "The current lane is first, with a green dot. A topic shows your prompts and the agent's answers.",
+        "setting": "ui.by_pane_topic_rows",
+        "feature": "By pane"
+      },
+      {
+        "text": "Feed, Focus, Activity and Agents show the real answer",
+        "where": "Feed, Focus, Activity, Agents",
+        "open": "feed",
+        "steps": [
+          {
+            "key": "space",
+            "does": "opens the whole prompt and answer"
+          }
+        ],
+        "expect": "Your prompt, then the agent's answer. No summary. A note about a missing file stands after the answer.",
+        "feature": "Cards"
+      },
+      {
+        "text": "g E opens what draws this page or card, to change it",
+        "where": "Record pages, Tasks, Feed, Activity, Focus",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "g E",
+            "does": "opens the view of what is in front; E in the windows of Feed and Focus"
+          },
+          {
+            "key": "/",
+            "does": "on a record page leaves only the rows that match"
+          },
+          {
+            "key": "W",
+            "does": "on Agents: show panes of a task, the new name of switch workspace"
+          }
+        ],
+        "expect": "The page with its slots opens; backspace brings you back to the same row.",
+        "feature": "Views"
+      }
+    ]
+  },
+  {
     "version": "v0.3.106",
     "date": "2026-12-25",
     "summary": "Real answers on cards, a page per release, tabs for new pages",
