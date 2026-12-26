@@ -22,6 +22,7 @@ type Page struct {
 	scroll       int        // first line of an open entry that does not fit
 	shown        domain.Ref // the entry that enter went to: listed whatever the filter
 	lastW, lastH int
+	release      releaseView // the page of one release, over the list
 }
 
 // Spec registers the page.
@@ -41,6 +42,8 @@ func Spec() page.Spec {
 			key("tab", page.Command{Name: "filter"}),
 			key("J", page.Command{Name: "down"}),
 			key("K", page.Command{Name: "up"}),
+			{Name: "space", Mode: "normal", When: "release", EndsCount: true, Intent: page.Command{Name: "toggle"}},
+			{Name: "r", Mode: "normal", When: "release", EndsCount: true, Intent: page.Command{Name: "run"}},
 		},
 	}
 }
@@ -86,6 +89,9 @@ func (p *Page) focused(recs []domain.Record) (domain.Record, bool) {
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	if p.release.shown() {
+		return p.release.facts(s)
+	}
 	recs := p.entries(s)
 	n := len(recs)
 	top, bottom := p.cursor.ViewRange(n)
@@ -105,6 +111,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 }
 
 func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
+	_, on := releasesOn(s)
+	if _, found := in.(page.Reveal); p.release.shown() && on && !found {
+		return p.doRelease(in, s)
+	}
+	p.release.close()
 	recs := p.entries(s)
 	n := len(recs)
 	var out []page.Effect
@@ -119,6 +130,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if i := slices.IndexFunc(recs, func(r domain.Record) bool { return r.ID == in.Record.ID }); i >= 0 {
 			p.cursor.Select(i, len(recs))
 		}
+	case page.Column:
+		if rec, ok := p.focused(recs); ok && in.Step > 0 {
+			p.openRelease(rec.StringProp("version"), s)
+		}
 	case page.JumpRoot:
 		p.cursor.Select(list.JumpRootIndex(p.cursor.At(n), n, in.Delta, func(i int) bool { return firstOfVersion(recs, i) }), n)
 		out = p.see(recs, s)
@@ -127,6 +142,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			p.cursor.Select(i, n)
 		}
 	case page.Click:
+		if in.Kind == "version" {
+			p.openRelease(in.ID, s)
+		}
 		if in.Kind == "row" {
 			p.cursor.Select(in.Index, n)
 			if in.Double {
@@ -142,13 +160,14 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.cursor.SetScrolloff(in.Scrolloff)
 	case page.Command:
 		p.scrollBy(map[string]int{"down": 3, "up": -3}[in.Name], recs, s)
-		if in.Name == "update" {
-			if in.Arg == "update" {
-				out = []page.Effect{page.Run{Action: updateAction}}
-			}
-			break
+		switch {
+		case in.Name == "release":
+			p.openRelease(cmp.Or(in.Arg, ownRelease(s)), s)
+		case in.Name == "update":
+			out = update(in.Arg)
+		default:
+			out = p.command(in.Name, recs, s)
 		}
-		out = p.command(in.Name, recs, s)
 	}
 	p.settle(len(p.entries(s)), recs, windowOf(s))
 	return out
@@ -156,8 +175,13 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 
 // scrollBy moves the text of the open entry, and stops at its end.
 func (p *Page) scrollBy(delta int, recs []domain.Record, s page.Snapshot) {
-	rec, ok := p.focused(recs)
-	if !ok || !p.open || delta == 0 {
+	if rec, ok := p.focused(recs); ok {
+		p.scrollEntry(delta, rec, s)
+	}
+}
+
+func (p *Page) scrollEntry(delta int, rec domain.Record, s page.Snapshot) {
+	if !p.open || delta == 0 {
 		return
 	}
 	_, textW, bodyH := entrySize(p.lastW, p.lastH)
@@ -168,9 +192,16 @@ func (p *Page) scrollBy(delta int, recs []domain.Record, s page.Snapshot) {
 // see marks the entry under the cursor as seen while entries are read one after the other. What
 // this window does not have yet stays new: nobody could try it.
 func (p *Page) see(recs []domain.Record, s page.Snapshot) []page.Effect {
-	p.scroll = 0
 	rec, ok := p.focused(recs)
-	if !ok || !p.open || stateOf(rec) != domain.ChangeNew || windowOf(s).newer(rec.StringProp("version")) {
+	if !ok {
+		return nil
+	}
+	return p.seeEntry(rec, s)
+}
+
+func (p *Page) seeEntry(rec domain.Record, s page.Snapshot) []page.Effect {
+	p.scroll = 0
+	if !p.open || stateOf(rec) != domain.ChangeNew || windowOf(s).newer(rec.StringProp("version")) {
 		return nil
 	}
 	return []page.Effect{page.Patch{Ref: rec.Ref(), Props: map[string]any{"state": domain.ChangeSeen}}}
@@ -189,20 +220,24 @@ func (p *Page) command(name string, recs []domain.Record, s page.Snapshot) []pag
 	case "down", "up": // a long entry on a small screen
 		return nil // scrolled in Do, where the page knows how long the entry is
 	}
-	rec, ok := p.focused(recs)
-	if !ok {
-		return nil
+	if rec, ok := p.focused(recs); ok {
+		return p.entryCommand(name, rec, s)
 	}
+	return nil
+}
+
+// entryCommand does something with one change, in the list and on the page of a release.
+func (p *Page) entryCommand(name string, rec domain.Record, s page.Snapshot) []page.Effect {
 	mark := func(state string) []page.Effect {
 		return []page.Effect{page.Run{Action: "change.mark", Args: map[string]any{"id": rec.ID, "state": state}}}
 	}
 	switch name {
 	case "open":
 		if p.open {
-			return p.command("try", recs, s)
+			return p.entryCommand("try", rec, s)
 		}
 		p.open = true
-		return p.see(recs, s)
+		return p.seeEntry(rec, s)
 	case "try":
 		if w := windowOf(s); w.newer(rec.StringProp("version")) {
 			return w.updateFirst(rec.StringProp("version"))

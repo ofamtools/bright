@@ -59,6 +59,15 @@ type RunningWindow interface {
 	KeyFor(action string) string
 }
 
+// ReleaseHistory is an optional Snapshot capability: what each release added, changed and
+// removed, what a setting or binding is before anybody changes it, and what there is of one
+// sort (such as noun, page or theme) to fill a value with.
+type ReleaseHistory interface {
+	Release(version string) (domain.Release, bool)
+	Default(ref domain.Ref) (domain.Builtin, bool)
+	Members(word string) []Choice
+}
+
 // Spec registers a page with the shell.
 type Spec struct {
 	New  func() Page

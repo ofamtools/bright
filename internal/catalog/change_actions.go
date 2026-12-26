@@ -28,6 +28,14 @@ func changeActions() []ActionSpec {
 			Description: "Open the What's new page: what each release changed, how to get there and which keys to try.",
 		},
 		{
+			ID: "ui.page.release", Noun: "ui", Verb: "page_release", Tier: "atomic", Mode: "normal",
+			Title: "Open a release", ShortLabel: "release",
+			Description: "Open the page of one release: its changes, and the keys, settings, actions, pages and nouns that are new or different, each usable there.",
+			Params: []ParamSpec{
+				{Name: "version", Type: "string", Description: "Version such as v0.3.86 (default: the one this window runs)"},
+			},
+		},
+		{
 			ID: "ui.change.try", Noun: "change", Verb: "try", Tier: "high", Mode: "normal",
 			Title: "Take me there", ShortLabel: "take me there",
 			Description: "Open the page a change is on and keep its steps on the screen in a small strip that ticks off the keys you press.",

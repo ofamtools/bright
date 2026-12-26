@@ -224,7 +224,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		// without ever overwriting the user's saved `value`.
 		if cur, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id}); err == nil {
 			patch := map[string]any{}
-			for _, metaKey := range []string{"valueType", "options", "targetKind"} {
+			for _, metaKey := range domain.ValueSpecProps() {
 				if want, ok := props[metaKey]; ok {
 					if _, exists := cur.Props[metaKey]; !exists {
 						patch[metaKey] = want

@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/keybind"
 )
 
 const (
@@ -277,97 +278,14 @@ func (d snapshotData) actionSpec(id string) (page.Action, bool) {
 	a, ok := d.actionByID[id]
 	return a, ok
 }
+func (d snapshotData) allBindings() []domain.Record    { return d.bindings }
 func (d snapshotData) pageTargets() []page.PageTarget  { return d.pages }
 func (d snapshotData) customPageList() []domain.Record { return d.customPages }
-
-// keyUse is what else uses a key in a mode: blocker has the same guard, so both would fire
-// together; sharer has another guard, which Bright does on purpose (m on Feed and on Tasks).
-type keyUse struct {
-	blocker, sharer       domain.Record
-	hasBlocker, hasSharer bool
-}
-
-// refusal is the status line that refuses the key, when a binding with the same guard has it.
-func (u keyUse) refusal(key, mode string) ([]page.Effect, bool) {
-	if !u.hasBlocker {
-		return nil, false
-	}
-	text := fmt.Sprintf("Key %q is already bound to %s in %s", key, bindingName(u.blocker), mode)
-	if when := strings.TrimSpace(u.blocker.StringProp("when")); when != "" {
-		text += " when " + when
-	}
-	return []page.Effect{page.Status{Text: text + " — unbind it first or pick another key", IsErr: true}}, true
-}
-
-// note names the binding that shares the key under another guard, for the status line.
-func (u keyUse) note() string {
-	if !u.hasSharer {
-		return ""
-	}
-	note := " · also used by " + bindingName(u.sharer)
-	if when := strings.TrimSpace(u.sharer.StringProp("when")); when != "" {
-		note += " when " + when
-	}
-	return note
-}
-
-// see notes another binding of the key: the first with the same guard, the first with another.
-func (u *keyUse) see(b domain.Record, sameGuard bool) {
-	switch {
-	case sameGuard && !u.hasBlocker:
-		u.blocker, u.hasBlocker = b, true
-	case !sameGuard && !u.hasSharer:
-		u.sharer, u.hasSharer = b, true
-	}
-}
-
-func bindingName(b domain.Record) string { return cmp.Or(b.StringProp("action"), b.ID) }
-
-// guardOf is the guard of a binding. A minor mode is on only for its noun, so no guard
-// there is the same as the guard that this page writes for it.
-func guardOf(mode, when string) string {
-	when = strings.TrimSpace(when)
-	if kind, minor := strings.CutPrefix(mode, "minor."); minor && when == "" {
-		return "focusedKind==" + kind
-	}
-	return when
-}
-
-// keyUseOf finds the other enabled bindings of key in mode, apart from the one excluded.
-func (d snapshotData) keyUseOf(mode, key, when, excludeID string) keyUse {
-	var use keyUse
-	wantMode := strings.ToLower(strings.TrimSpace(mode))
-	wantKey, wantWhen := strings.TrimSpace(key), guardOf(wantMode, when)
-	if wantKey == "" {
-		return use
-	}
-	for _, b := range d.bindings {
-		if excludeID != "" && b.ID == excludeID {
-			continue
-		}
-		if raw, has := b.Prop("enabled"); has {
-			if v, ok := raw.(bool); ok && !v {
-				continue
-			}
-		}
-		if strings.ToLower(strings.TrimSpace(b.StringProp("mode"))) != wantMode || strings.TrimSpace(b.StringProp("key")) != wantKey {
-			continue
-		}
-		use.see(b, guardOf(wantMode, b.StringProp("when")) == wantWhen)
-	}
-	return use
-}
 
 func (d snapshotData) bindingToEntry(b domain.Record, bucket string, shared bool) actionEntry {
 	actID := strings.TrimSpace(b.StringProp("action"))
 	spec := d.actionByID[actID]
 	title := cmp.Or(strings.TrimSpace(b.StringProp("label")), spec.Title, actID)
-	enabled := true
-	if raw, has := b.Prop("enabled"); has {
-		if v, ok := raw.(bool); ok {
-			enabled = v
-		}
-	}
 	return actionEntry{
 		actionID:    actID,
 		title:       title,
@@ -378,7 +296,7 @@ func (d snapshotData) bindingToEntry(b domain.Record, bucket string, shared bool
 		key:         strings.TrimSpace(b.StringProp("key")),
 		mode:        strings.TrimSpace(b.StringProp("mode")),
 		when:        strings.TrimSpace(b.StringProp("when")),
-		enabled:     enabled,
+		enabled:     keybind.On(b),
 		bucket:      bucket,
 		shared:      shared,
 	}

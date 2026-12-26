@@ -143,7 +143,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.stepWorkTab(1), true, nil
 	case "ui.work.prev_tab":
 		return a.stepWorkTab(-1), true, nil
-	case "ui.page.whatsnew", "ui.change.try", "ui.change.steps_close":
+	case "ui.page.whatsnew", "ui.page.release", "ui.change.try", "ui.change.steps_close":
 		return a.whatsNewAction(actionID, args)
 	case "ui.page.topics":
 		return a.openTopics(), true, nil

@@ -239,3 +239,29 @@ func TestClickTabsAndRowsWinZOrder(t *testing.T) {
 		t.Fatalf("after clicking tab 2: kind=%q at=%d, want theme/0", f.Focused.Kind, f.Cursor.At)
 	}
 }
+
+func TestSearchHighlightsInsideTheValueOfASetting(t *testing.T) {
+	for query, want := range map[string]string{"away": "away", "true": "on", "turn": "turn"} {
+		s := world{byKind: map[string][]domain.Record{"setting": {
+			{Kind: "setting", ID: "a", Props: map[string]any{"title": "A", "value": "when away", "options": []any{"ask", "when away"}}},
+			{Kind: "setting", ID: "b", Props: map[string]any{"title": "B", "value": true, "valueType": "bool"}},
+			{Kind: "setting", ID: "c", Props: map[string]any{"title": "C", "value": "pane,turn", "listOf": "noun"}},
+		}}}
+		p := Spec().New()
+		p.Do(Tab(3), s)
+		p.Do(page.Search{Op: searchbox.OpCycleMode}, s) // substring
+		for _, r := range query {
+			p.Do(page.Search{Rune: r}, s)
+		}
+		sc, pal, got := render.NewScreen(140, 20), render.DefaultPalette(), ""
+		p.Draw(page.Canvas{Screen: sc, Area: render.Rect{W: 140, H: 20}, Palette: pal}, s)
+		for x := range 140 {
+			if cell := sc.CellAt(x, rowsTop); cell.Attrs&vt.AttrUnderline != 0 {
+				got += string(cell.Rune)
+			}
+		}
+		if got != want {
+			t.Errorf("searching %q highlights %q, want %q", query, got, want)
+		}
+	}
+}

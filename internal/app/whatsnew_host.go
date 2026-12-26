@@ -163,6 +163,9 @@ func (a *App) whatsNewAction(actionID string, args map[string]any) (dispatch.Res
 	switch actionID {
 	case "ui.page.whatsnew":
 		return a.openWhatsNew(), true, nil
+	case "ui.page.release":
+		res, err := a.openRelease(strings.TrimSpace(domain.FormatValue(args["version"])))
+		return res, true, err
 	case "ui.change.try":
 		res, err := a.tryChange(domain.FormatValue(args["id"]))
 		return res, true, err

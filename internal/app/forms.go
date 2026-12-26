@@ -119,27 +119,11 @@ func (a *App) openRecordForm(rec domain.Record) {
 		}
 	}
 
-	resolveSettingValueSpec := func(base domain.PropertySpec) domain.PropertySpec {
-		if rec.Kind != "setting" || base.Name != "value" {
-			return base
-		}
-		if vt := strings.TrimSpace(rec.StringProp("valueType")); vt != "" {
-			base.Type = domain.PropertyType(vt)
-		}
-		if tk := strings.TrimSpace(rec.StringProp("targetKind")); tk != "" {
-			base.TargetKind = tk
-		}
-		if opts := extractStringSlice(rec.Props["options"]); len(opts) > 0 {
-			base.Options = opts
-		}
-		return base
-	}
-
 	fields := make([]form.Field, 0, len(schema.Properties)+len(rec.Props)+3)
 	seen := map[string]bool{}
 	if hasSchema {
 		for _, ps := range schema.Properties {
-			ps = resolveSettingValueSpec(ps)
+			ps = domain.ValueSpec(rec, ps)
 			val, _ := rec.Prop(ps.Name)
 			if val == nil && ps.Default != nil {
 				val = ps.Default
@@ -169,7 +153,7 @@ func (a *App) openRecordForm(rec domain.Record) {
 	sort.Strings(extraKeys)
 	for _, k := range extraKeys {
 		val := rec.Props[k]
-		ps := resolveSettingValueSpec(domain.PropertySpec{Name: k})
+		ps := domain.ValueSpec(rec, domain.PropertySpec{Name: k})
 		fields = append(fields, form.Field{
 			Name:       k,
 			Label:      k,

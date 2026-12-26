@@ -41,6 +41,17 @@ type PropertySpec struct {
 	// History is what the history keeps of this property: every change, or with HistoryLatest
 	// nothing, so that only the value of now is there.
 	History string `json:"history,omitempty"`
+
+	// ListOf makes a string hold several things of one sort, separated by commas: "noun",
+	// "page" or any other word. ValueOf is what a free value is, such as "model". Suggestions
+	// are known values where others are possible too. Unit, Min and Max describe a number.
+	// None of them refuses a value.
+	ListOf      string   `json:"listOf,omitempty"`
+	ValueOf     string   `json:"valueOf,omitempty"`
+	Suggestions []string `json:"suggestions,omitempty"`
+	Unit        string   `json:"unit,omitempty"`
+	Min         *int     `json:"min,omitempty"`
+	Max         *int     `json:"max,omitempty"`
 }
 
 // HistoryLatest is for properties that say how something is now, such as whether a pane is at work.
