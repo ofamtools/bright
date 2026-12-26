@@ -250,7 +250,7 @@ func (d pageSnapshot) Flag(setting string, fallback bool) bool {
 func (d pageSnapshot) StepRecords(pipe domain.Record) []domain.Record { return d.app.stepRecords(pipe) }
 func (d pageSnapshot) Steps(pipe domain.Record) []page.Step           { return d.app.pipelineSteps(pipe) }
 func (d pageSnapshot) Run(run domain.Record) page.RunInfo             { return d.app.runInfo(run) }
-func (d pageSnapshot) FilterMode() string                             { return string(d.app.activeModalFilterMode()) }
+func (d pageSnapshot) FilterMode(kind string) domain.FilterModeSpec   { return d.app.filterModeFor(kind) }
 func (d pageSnapshot) RecentLines(paneID string, n int) []string      { return d.app.recentLines(paneID, n) }
 func (d pageSnapshot) ChildPanes(paneID string) []domain.Record       { return d.app.childPanesFor(paneID) }
 func (d pageSnapshot) PaneAlive(paneID string) bool                   { return d.app.isPaneAliveForFeed(paneID) }

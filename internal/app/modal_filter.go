@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"sort"
 	"strings"
 
@@ -12,6 +11,9 @@ import (
 	"bright/internal/page/searchbox"
 	"bright/internal/render"
 	"bright/internal/textedit"
+	"bright/internal/vt"
+
+	"github.com/mattn/go-runewidth"
 )
 
 type filterMode string
@@ -22,6 +24,29 @@ const (
 	filterModeRegex     filterMode = "regex"
 	filterModeExact     filterMode = "exact"
 )
+
+// filterChoice is the mode chosen with ctrl+r. Changing the setting later wins over it.
+type filterChoice struct{ mode, setting filterMode }
+
+func (c *filterChoice) choose(mode, setting filterMode) { c.mode, c.setting = mode, setting }
+
+func (c *filterChoice) current(setting filterMode) filterMode {
+	if c.mode != "" && c.setting == setting {
+		return c.mode
+	}
+	return setting
+}
+
+// listSearch is what the lists of the shared search were loaded with.
+type listSearch struct{ text, mode string }
+
+func (a *App) listSearch() listSearch {
+	text := a.pageSearch()
+	if text == "" {
+		return listSearch{}
+	}
+	return listSearch{text: text, mode: a.filterModeFor("*").ID}
+}
 
 func parseFilterMode(raw string) filterMode {
 	s := strings.TrimSpace(raw)
@@ -39,63 +64,8 @@ func parseFilterMode(raw string) filterMode {
 	}
 }
 
-func nextFilterMode(m filterMode) filterMode {
-	next := domain.CycleFilterMode(domain.ApplicableFilterModes(nil, ""), string(m))
-	return filterMode(next.ID)
-}
-
-func filterModeLabel(m filterMode) string {
-	switch m {
-	case filterModeSubstring:
-		return "substring"
-	case filterModeRegex:
-		return "regex"
-	case filterModeExact:
-		return "exact"
-	case "", filterModeFuzzy:
-		return "fuzzy"
-	default:
-		spec := domain.ResolveFilterMode(domain.DefaultFilterModes(), string(m))
-		if strings.EqualFold(spec.ID, string(m)) && len(spec.Fields) > 0 {
-			return fmt.Sprintf("%s (%s)", spec.Name, strings.Join(spec.Fields, ","))
-		}
-		return string(m)
-	}
-}
-
-func filterPickerItemsWithMode(items []picker.Item, mode filterMode, query string) []picker.Item {
-	if mode == filterModeFuzzy || mode == filterModeSubstring || mode == filterModeRegex {
-		return picker.FilterItems(items, string(mode), query)
-	}
-	spec := domain.ResolveFilterMode(domain.DefaultFilterModes(), string(mode))
-	matcher := domain.CompileFilterMode(spec, query)
-	if matcher.IsEmpty() {
-		return items
-	}
-	type scored struct {
-		item  picker.Item
-		score int
-	}
-	var hits []scored
-	for _, it := range items {
-		hay := it.Label + " " + it.ID + " " + it.Detail + " " + it.Badge
-		if sc, ok := matcher.MatchFields(it.Label, it.ID, hay); ok {
-			hits = append(hits, scored{item: it, score: sc})
-		}
-	}
-	sort.SliceStable(hits, func(i, j int) bool {
-		return hits[i].score > hits[j].score
-	})
-	out := make([]picker.Item, len(hits))
-	for i, h := range hits {
-		out[i] = h.item
-	}
-	return out
-}
-
-func filterActionsWithMode(specs []catalog.ActionSpec, mode filterMode, query string) []catalog.ActionSpec {
-	spec := domain.ResolveFilterMode(domain.DefaultFilterModes(), string(mode))
-	matcher := domain.CompileFilterMode(spec, query)
+func filterActionsWithMode(specs []catalog.ActionSpec, mode domain.FilterModeSpec, query string) []catalog.ActionSpec {
+	matcher := domain.CompileFilterMode(mode, query)
 	if matcher.IsEmpty() {
 		return specs
 	}
@@ -124,72 +94,83 @@ func (a *App) applicableFilterModes(targetKind string) []domain.FilterModeSpec {
 	return domain.ApplicableFilterModes(a.latestRecords("filter_mode", 200), targetKind)
 }
 
-func (a *App) activeFilterTargetKind() string {
-	if f, ok := a.dialogFacts(); ok && f.Extra["filterTargetKind"] != "" {
-		return f.Extra["filterTargetKind"]
+// filterKind is what the filter that is open filters: a kind of record, or "*" for any. It is
+// false where nothing filters by the app's mode, so that no key or label offers one there.
+func (a *App) filterKind() (kind string, on bool) {
+	if f, open := a.dialogFacts(); open {
+		return f.ModeFor, f.ModeFor != ""
 	}
-	if !a.ui.hasOverlay() {
-		if f, ok := a.hostedFacts(); ok && f.Extra["filterTargetKind"] != "" {
-			return f.Extra["filterTargetKind"]
-		}
+	if on := a.ui.currentOverlay(); on == overlayPalette || on == overlayActions {
+		return "*", true
 	}
-	return ""
+	f, _ := a.hostedFacts()
+	if a.ui.hasOverlay() || f.ModeFor == "" {
+		return "", false
+	}
+	return f.ModeFor, a.ui.isSearchEditing() || !a.ui.typing() && a.searchBox().Text != ""
 }
 
-func (a *App) activeFilterModeSpec() domain.FilterModeSpec {
-	return domain.ResolveFilterMode(a.applicableFilterModes(a.activeFilterTargetKind()), string(a.activeModalFilterMode()))
+// filterModeFor is the mode in effect for a kind. A mode that is only for another kind, such as
+// the key of a binding, gives way to the first one that fits.
+func (a *App) filterModeFor(kind string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(a.applicableFilterModes(kind), string(a.activeModalFilterMode()))
 }
 
+// activeModalFilterMode is the mode that the user chose last, with ctrl+r or in the settings.
 func (a *App) activeModalFilterMode() filterMode {
-	if a.ui.modalFilterMode != "" {
-		return a.ui.modalFilterMode
-	}
-	for _, s := range a.ui.cache.settings {
-		if s.ID == "ui.modal_filter_mode" {
-			return parseFilterMode(s.StringProp("value"))
-		}
-	}
-	return filterModeFuzzy
+	return a.chosenMode.current(a.filterModeSetting())
 }
 
-func (a *App) isFilterableModalOpen() bool {
-	if f, ok := a.dialogFacts(); ok && f.Extra["filterable"] == "true" {
-		return true
-	}
-	if a.ui.overlay == overlayPalette || a.ui.overlay == overlayActions {
-		return true
-	}
-	return !a.ui.hasOverlay() && a.ui.isSearchEditing()
+func (a *App) filterModeSetting() filterMode {
+	return parseFilterMode(a.ui.settingString("ui.modal_filter_mode", string(filterModeFuzzy)))
 }
 
 func (a *App) setModalFilterMode(mode filterMode) filterMode {
 	mode = parseFilterMode(string(mode))
-	a.ui.modalFilterMode = mode
+	a.chosenMode.choose(mode, a.filterModeSetting())
 	a.ui.overlayIdx = 0
-	if f, ok := a.dialogFacts(); ok && f.Extra["filterable"] == "true" {
+	if _, on := a.filterKind(); !on {
+		return mode
+	}
+	if a.dialogOpen() {
 		a.tellOpenModal(page.Command{Name: "reset"})
-	} else if !a.ui.hasOverlay() && a.ui.isSearchEditing() {
-		if _, hasOwn := a.pageSearchBox(); hasOwn {
-			a.tellShown(page.Search{Op: searchbox.OpSetModePrefix + string(mode)})
-		}
+	} else if _, own := a.pageSearchBox(); own && !a.ui.hasOverlay() {
+		a.tellShown(page.Search{Op: searchbox.OpModeChanged})
 	}
 	return mode
 }
 
 func (a *App) cycleModalFilterMode() filterMode {
-	if !a.ui.hasOverlay() && a.ui.isSearchEditing() {
-		if _, hasOwn := a.pageSearchBox(); hasOwn {
-			a.tellShown(page.Search{Op: searchbox.OpCycleMode})
-			if f, ok := a.hostedFacts(); ok && f.Extra["filterMode"] != "" {
-				return a.setModalFilterMode(parseFilterMode(f.Extra["filterMode"]))
-			}
-		}
-	}
-	modes := a.applicableFilterModes(a.activeFilterTargetKind())
-	next := domain.CycleFilterMode(modes, string(a.activeModalFilterMode()))
+	kind, _ := a.filterKind()
+	next := domain.CycleFilterMode(a.applicableFilterModes(kind), string(a.activeModalFilterMode()))
 	return a.setModalFilterMode(filterMode(next.ID))
 }
 
+// filterModeMessage names the mode that filters here now.
+func (a *App) filterModeMessage() string {
+	kind, _ := a.filterKind()
+	return "Filter mode -> " + strings.ToLower(a.filterModeFor(kind).Name)
+}
+
 func (a *App) drawModalFilterBar(x, y, iw int, insertTag string, insert bool, buf *textedit.Buffer, pal render.Palette) {
-	picker.DrawFilterBar(a.screen, x, y, iw, insertTag, insert, buf, string(a.activeModalFilterMode()), pal)
+	picker.DrawFilterBar(a.screen, x, y, iw, insertTag, insert, buf, a.filterModeFor("*"), pal)
+}
+
+// drawSearchLine is the bottom line while a search is typed: the text, the mode that filters and
+// the keys. The mode stays in view beside a long text.
+func (a *App) drawSearchLine(y, w int, pal render.Palette) {
+	box, keys := a.searchBox(), "(enter apply · esc clear · Readline)"
+	badge, color, badgeW := "", "", 0
+	if kind, on := a.filterKind(); on {
+		badge, color = domain.CompileFilterMode(a.filterModeFor(kind), box.Text).Badge()
+		badgeW = runewidth.StringWidth(badge) + 3
+		keys = "(enter apply · esc clear · ctrl+r mode · Readline)"
+	}
+	text, caret := windowLine(box.Text, box.Caret, max(2, w-5-badgeW))
+	x := a.screen.DrawText(1, y, w-2, "/ "+text+"  ", pal.Amber, pal.Surface, vt.AttrBold)
+	if badge != "" {
+		x = a.screen.DrawBadge(x, y, w-1, badge, pal.Bg, pal.SemanticColor(color), true) + 1
+	}
+	a.screen.DrawTruncated(x, y, max(0, w-1-x), keys, pal.Amber, pal.Surface, vt.AttrBold)
+	a.screen.SetCursor(3+caret, y, true)
 }

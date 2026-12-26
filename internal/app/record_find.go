@@ -10,6 +10,7 @@ import (
 type findKey struct {
 	kind     string
 	search   string
+	mode     string
 	archived bool
 }
 
@@ -20,15 +21,15 @@ type recordFinder struct {
 }
 
 // find lists a noun's records. Nouns that set bright up come in ID order.
-func (f *recordFinder) find(st *store.Store, kind, search string, archived bool) []domain.Record {
-	key := findKey{kind: kind, search: search, archived: archived}
+func (f *recordFinder) find(st *store.Store, kind, search string, mode domain.FilterModeSpec, archived bool) []domain.Record {
+	key := findKey{kind: kind, search: search, mode: mode.ID, archived: archived}
 	if rows, ok := f.cache[key]; ok {
 		return rows
 	}
 	if st == nil {
 		return nil
 	}
-	q := domain.Query{Kind: kind, Search: search, IncludeArchived: archived}
+	q := domain.Query{Kind: kind, Search: search, Mode: mode, IncludeArchived: archived}
 	if search == "" {
 		switch kind {
 		case "binding", "mode", "setting", "theme", "profile", "harness", "noun", "tag":
@@ -50,5 +51,5 @@ func (f *recordFinder) find(st *store.Store, kind, search string, archived bool)
 func (f *recordFinder) forget() { f.cache = nil }
 
 func (a *App) findRecords(kind, search string) []domain.Record {
-	return a.found.find(a.store, kind, search, a.settingBool("ui.show_archived", false))
+	return a.found.find(a.store, kind, search, a.filterModeFor(kind), a.settingBool("ui.show_archived", false))
 }

@@ -27,3 +27,21 @@ func TestOlderDatabaseHidesCleanupOnTheWorkTabs(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedFilterModeKeysAreOfferedOnlyWhereAModeFilters(t *testing.T) {
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ref := domain.Ref{Kind: "binding", ID: "bind.modal.filter_mode.picker"}
+	for saved, want := range map[string]string{"overlayOpen": "filterByMode", "overlayOpen && page==config": "overlayOpen && page==config"} {
+		if _, err := s.Upsert(t.Context(), ref.Kind, ref.ID, map[string]any{"key": "ctrl+r", "action": "ui.filter_mode.cycle", "builtin": true, "when": saved}); err != nil {
+			t.Fatal(err)
+		}
+		offerFilterModeWhereItWorks(t.Context(), s)
+		if rec, err := s.Get(t.Context(), ref); err != nil || rec.StringProp("when") != want {
+			t.Errorf("%q became %q (%v), want %q", saved, rec.StringProp("when"), err, want)
+		}
+	}
+}

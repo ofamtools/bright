@@ -164,9 +164,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 	x := 1
 
 	if a.ui.searchEditing {
-		box := a.searchBox()
-		x = a.screen.DrawText(x, y, sw-2, "/ "+box.Text+"  (enter apply · esc clear · Readline)", pal.Amber, pal.Surface, vt.AttrBold)
-		a.screen.SetCursor(3+min(box.Caret, sw-6), y, true)
+		a.drawSearchLine(y, sw, pal)
 		return
 	}
 	x = a.drawBottomLeftSysStats(x, y, max(0, sw-x-24), pal)

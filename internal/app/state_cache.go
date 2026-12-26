@@ -28,7 +28,7 @@ func sortBindings(rows []domain.Record) {
 
 func (a *App) refreshCacheIfNeeded() {
 	ep := a.store.Epoch()
-	searchQ := a.ui.searchBuf.String()
+	search := a.listSearch()
 	projFilter := a.ui.activeProjectFilter
 	themeProjID := projFilter
 	if a.ui.page == pageShow {
@@ -36,7 +36,7 @@ func (a *App) refreshCacheIfNeeded() {
 			themeProjID = ref.ID
 		}
 	}
-	if !a.turnTexts.news() && a.ui.cache.epoch == ep && a.ui.cache.mainSearch == searchQ &&
+	if !a.turnTexts.news() && a.ui.cache.epoch == ep && a.ui.cache.mainSearch == search &&
 		a.ui.cache.projectFilter == projFilter && a.ui.cache.themeProjectID == themeProjID {
 		return
 	}
@@ -61,12 +61,13 @@ func (a *App) refreshCacheIfNeeded() {
 	a.taskIndex.load(c.dotRels)
 	c.epoch = ep
 	c.labels = make(map[domain.Ref]string)
-	c.mainSearch = searchQ
 	c.projectFilter = projFilter
 	c.themeProjectID = themeProjID
 
 	tagFilter := a.ui.activeTagFilter
 	c.settings, _ = a.store.List(ctx, domain.Query{Kind: "setting", SortBy: "id"})
+	c.mainSearch = a.listSearch() // the setting for the mode may be another one now
+	searchQ, mode := a.pageSearch(), a.filterModeFor("*")
 	showArchived := a.settingBool("ui.show_archived", false)
 
 	c.schemas, _ = a.store.NounSchemas(ctx)
@@ -111,9 +112,9 @@ func (a *App) refreshCacheIfNeeded() {
 	}
 	a.ui.loadProjectIndex(&a.projectIdx, a.taskIndex.version(), &a.taskIndex)
 
-	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
-	c.turns = a.shownTurns(ctx, domain.Query{Kind: "turn", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
-	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ, IncludeArchived: showArchived})
+	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Mode: mode, Tag: tagFilter, IncludeArchived: showArchived})
+	c.turns = a.shownTurns(ctx, domain.Query{Kind: "turn", Search: searchQ, Mode: mode, Tag: tagFilter, IncludeArchived: showArchived})
+	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ, Mode: mode, IncludeArchived: showArchived})
 	c.steps, _ = a.store.List(ctx, domain.Query{Kind: "step", IncludeArchived: showArchived})
 	c.runs, _ = a.store.List(ctx, domain.Query{Kind: "run", IncludeArchived: showArchived})
 	c.prs, _ = a.store.List(ctx, domain.Query{Kind: "pr", Tag: tagFilter, IncludeArchived: showArchived})

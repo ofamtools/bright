@@ -122,8 +122,9 @@ func (p *Page) focusedBadge() (badge, int) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	n := len(p.data.panes())
 	f := page.Facts{
-		Badge: page.Badge{Text: "◫ By pane", Color: "cyan"},
-		Extra: map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic},
+		Badge:   page.Badge{Text: "◫ By pane", Color: "cyan"},
+		ModeFor: "*",
+		Extra:   map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic},
 	}
 	if p.topic != "" {
 		f.Extra["chosen"] = "topic"
@@ -201,7 +202,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	for rec := range s.LivePanes() {
 		live.WriteString(rec.ID + rec.StringProp("runStatus") + " ")
 	}
-	stamp := fmt.Sprintf("%d %d %q %s", s.Epoch(), s.Version(), s.Search(), live.String())
+	stamp := fmt.Sprintf("%d %d %q %s %s", s.Epoch(), s.Version(), s.Search(), s.FilterMode("*").ID, live.String())
 	now := s.Now()
 	switch {
 	case stamp == p.stamp:

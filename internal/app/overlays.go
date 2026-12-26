@@ -402,7 +402,7 @@ func (a *App) drawPrefix(box render.Rect, pal render.Palette) {
 }
 
 func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {
-	all := filterActionsWithMode(a.dispatcher.AllActionSpecs(context.Background()), a.activeModalFilterMode(), a.ui.overlayBuf.String())
+	all := filterActionsWithMode(a.dispatcher.AllActionSpecs(context.Background()), a.filterModeFor("*"), a.ui.overlayBuf.String())
 	if a.ui.overlay != overlayActions {
 		return all
 	}

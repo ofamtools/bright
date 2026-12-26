@@ -271,14 +271,14 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Project filter picker"}, true, nil
 	case "ui.filter_mode.cycle":
 		if explicit := strings.TrimSpace(domain.FormatValue(args["mode"])); explicit != "" {
-			next := a.setModalFilterMode(parseFilterMode(explicit))
-			return dispatch.Result{Message: "Filter mode -> " + filterModeLabel(next)}, true, nil
+			a.setModalFilterMode(parseFilterMode(explicit))
+			return dispatch.Result{Message: a.filterModeMessage()}, true, nil
 		}
-		if !a.isFilterableModalOpen() {
-			return dispatch.Result{}, true, nil
+		if _, on := a.filterKind(); !on {
+			return dispatch.Result{Message: "Nothing here filters by a mode"}, true, nil
 		}
-		next := a.cycleModalFilterMode()
-		return dispatch.Result{Message: "Filter mode -> " + filterModeLabel(next)}, true, nil
+		a.cycleModalFilterMode()
+		return dispatch.Result{Message: a.filterModeMessage()}, true, nil
 	case "ui.contextual_settings":
 		res, err := a.execContextualSettings(args)
 		return res, true, err

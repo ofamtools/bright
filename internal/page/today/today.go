@@ -93,7 +93,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			At: at, Size: len(tasks), Chrome: 6, RowHeight: 1,
 			ViewTop: vt, ViewBottom: vb, HasViewport: true, InHistory: true,
 		},
-		Extra: extra,
+		ModeFor: "*",
+		Extra:   extra,
 	}
 	if len(tasks) > 0 {
 		f.Focused, f.HasFocused = tasks[at], true

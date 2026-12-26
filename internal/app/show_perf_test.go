@@ -81,16 +81,16 @@ func TestRecordFinderMultiQueryCache(t *testing.T) {
 	}
 
 	var rf recordFinder
-	if got := rf.find(st, "task", "", false); len(got) != 1 {
+	if got := rf.find(st, "task", "", domain.FilterModeSpec{}, false); len(got) != 1 {
 		t.Fatalf("initial task find = %d, want 1", len(got))
 	}
-	if got := rf.find(st, "document", "", false); len(got) != 1 {
+	if got := rf.find(st, "document", "", domain.FilterModeSpec{}, false); len(got) != 1 {
 		t.Fatalf("initial document find = %d, want 1", len(got))
 	}
-	if got := rf.find(st, "lane", "", false); len(got) != 1 {
+	if got := rf.find(st, "lane", "", domain.FilterModeSpec{}, false); len(got) != 1 {
 		t.Fatalf("initial lane find = %d, want 1", len(got))
 	}
-	if got := rf.find(st, "pr", "", false); len(got) != 0 {
+	if got := rf.find(st, "pr", "", domain.FilterModeSpec{}, false); len(got) != 0 {
 		t.Fatalf("initial pr find = %d, want 0", len(got))
 	}
 
@@ -106,30 +106,30 @@ func TestRecordFinderMultiQueryCache(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := rf.find(st, "task", "", false); len(got) != 1 {
+	if got := rf.find(st, "task", "", domain.FilterModeSpec{}, false); len(got) != 1 {
 		t.Fatalf("cached task find = %d, want 1 (evicted by other kinds)", len(got))
 	}
-	if got := rf.find(st, "document", "", false); len(got) != 1 {
+	if got := rf.find(st, "document", "", domain.FilterModeSpec{}, false); len(got) != 1 {
 		t.Fatalf("cached document find = %d, want 1 (evicted by other kinds)", len(got))
 	}
-	if got := rf.find(st, "pr", "", false); len(got) != 0 {
+	if got := rf.find(st, "pr", "", domain.FilterModeSpec{}, false); len(got) != 0 {
 		t.Fatalf("cached empty pr find = %d, want 0 (empty result not cached)", len(got))
 	}
 
 	// Distinct search / archived keys are cached independently.
-	if got := rf.find(st, "task", "Task 2", false); len(got) != 1 {
+	if got := rf.find(st, "task", "Task 2", domain.FilterModeSpec{}, false); len(got) != 1 {
 		t.Fatalf("search query find = %d, want 1", len(got))
 	}
 
 	// forget() clears all cached queries.
 	rf.forget()
-	if got := rf.find(st, "task", "", false); len(got) != 2 {
+	if got := rf.find(st, "task", "", domain.FilterModeSpec{}, false); len(got) != 2 {
 		t.Fatalf("post-forget task find = %d, want 2", len(got))
 	}
-	if got := rf.find(st, "document", "", false); len(got) != 2 {
+	if got := rf.find(st, "document", "", domain.FilterModeSpec{}, false); len(got) != 2 {
 		t.Fatalf("post-forget document find = %d, want 2", len(got))
 	}
-	if got := rf.find(st, "pr", "", false); len(got) != 1 {
+	if got := rf.find(st, "pr", "", domain.FilterModeSpec{}, false); len(got) != 1 {
 		t.Fatalf("post-forget pr find = %d, want 1", len(got))
 	}
 }
