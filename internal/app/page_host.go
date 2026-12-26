@@ -15,6 +15,7 @@ import (
 	"bright/internal/page/activity"
 	"bright/internal/page/agents"
 	"bright/internal/page/asks"
+	"bright/internal/page/branches"
 	"bright/internal/page/bypane"
 	"bright/internal/page/checklists"
 	"bright/internal/page/checkouts"
@@ -115,6 +116,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageMyQuestions:  minePage,
 		pageAsksBefore:   questions.Spec(),
 		pageSystem:       system.Spec(),
+		pageBranches:     branches.Spec(),
 		pageLanes:        pipelines.LanesSpec(),
 
 		pagePipelinesBefore: pipelines.Spec(),
@@ -799,6 +801,7 @@ func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedSystem(time.Now())
 	a.feedPulls()
 	a.feedPull()
+	a.feedBranches(time.Now())
 	a.feedHelpers(time.Now())
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.page); ok {

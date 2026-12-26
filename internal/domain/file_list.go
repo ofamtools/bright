@@ -8,12 +8,15 @@ import (
 	"time"
 )
 
-// Where a list of changed files comes from. Only FilesDirty can be read so far. A new source
-// needs a name here and a reader in gittrack; everything that shows or takes a list works then.
+// Where a list of changed files comes from. A new source needs a name here and a
+// reader in gittrack; everything that shows or takes a list works then.
 const (
-	FilesDirty   = "dirty"   // of a worktree, since its last commit
-	FilesCommit  = "commit"  // of one commit
-	FilesCompare = "compare" // between two points
+	FilesDirty  = "dirty"  // of a worktree, since its last commit
+	FilesCommit = "commit" // of one commit
+	// FilesCompare is what the second point changed since it parted from the first, as in
+	// git diff from...to. The second point can also be the path of a worktree: then what is not
+	// saved there counts too.
+	FilesCompare = "compare"
 )
 
 // FileSource says which list it is, so that somebody else can ask for the same one.

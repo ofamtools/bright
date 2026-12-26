@@ -43,6 +43,7 @@ var pageSettingPrefixes = map[string][]string{
 
 	"coordination": {"ui.coordination_"},
 	"whatsnew":     {"ui.whatsnew_", "whatsnew."},
+	"branches":     {"ui.branches_", "branches."},
 }
 
 var pageSettingCategories = map[string][]string{
@@ -89,6 +90,7 @@ var pageRenderedNouns = map[string][]string{
 	"dirty":        {"worktree", "repo", "lane", "pane"},
 	"worktrees":    {"worktree", "repo", "lane", "pane"},
 	"repos":        {"repo", "worktree", "lane", "pane"},
+	"branches":     {"repo", "worktree"},
 }
 
 // renderedNounSchemasForPage returns the ordered, deduplicated noun schemas rendered on

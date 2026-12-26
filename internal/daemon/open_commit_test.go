@@ -13,6 +13,7 @@ import (
 )
 
 func TestTheStartLooksForCommitsToFinish(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "") // with 1 it does not run git, and so leaves the note
 	dir, err := os.MkdirTemp("/tmp", "bright-open-*")
 	if err != nil {
 		t.Fatal(err)

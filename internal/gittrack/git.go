@@ -42,6 +42,8 @@ func newGitDir(path string, extraEnv ...string) gitDir {
 	return gitDir{path: path, env: append(env, extraEnv...)}
 }
 
+func (g gitDir) folder() string { return g.path }
+
 // global are the options before the command. No program that watches the files is asked, and no
 // setting of the repo makes git trust less than all it can see of a file.
 func (g gitDir) global() []string {

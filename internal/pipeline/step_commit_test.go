@@ -706,6 +706,26 @@ func TestAHookThatHangsLeavesNoLock(t *testing.T) {
 	mustCommit(t, r, repo)
 }
 
+// On a Mac the rename in the next test has git take another way, so this one is by itself.
+func TestAFileThatBecameAFolderIsCommitted(t *testing.T) {
+	repo := newRepo(t)
+	st, run := newRun(t)
+	r := filesOf(t, st, run)
+	step(t, r, repo, func() {
+		if err := errors.Join(os.Remove(filepath.Join(repo, "mine")), os.Mkdir(filepath.Join(repo, "mine"), 0o755)); err != nil {
+			t.Fatal(err)
+		}
+		write(t, repo, "mine/inside", "new\n")
+	})
+	mustCommit(t, r, repo)
+	if got := inCommit(t, repo); got != "D\tmine\nA\tmine/inside" {
+		t.Errorf("the commit holds\n%s", got)
+	}
+	if got := gitIn(t, repo, "status", "--porcelain"); got != "" {
+		t.Errorf("after the commit: %q", got)
+	}
+}
+
 func TestRenamesAndFoldersAreCommitted(t *testing.T) {
 	repo := newRepo(t)
 	if err := os.Mkdir(filepath.Join(repo, "folder"), 0o755); err != nil {

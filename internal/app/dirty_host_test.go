@@ -110,7 +110,7 @@ func TestRecordPageListsDirtyFiles(t *testing.T) {
 		u.screen()
 	}
 	u.press("g", "F")
-	if !strings.Contains(u.a.ui.statusMsg, "cart.go") {
+	if want := shownFile(filepath.Join(repo, "cart.go")); u.a.ui.statusMsg != want {
 		t.Errorf("g F says %q", u.a.ui.statusMsg)
 	}
 	u.press("enter")

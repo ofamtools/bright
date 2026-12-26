@@ -1,4 +1,4 @@
-{"version":"v0.3.116",
+{"version":"v0.3.117",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -269,6 +269,8 @@
 ,{"id":"spec.turn.toggle_read","title":"toggle read","action":"turn.toggle_read","key":"U","mode":"minor.turn","when":"focusedKind==turn"}
 ,{"id":"spec.turn.toggle_replies","title":"earlier replies","action":"turn.toggle_replies","key":"Z","mode":"minor.turn","when":"focusedKind==turn"}
 ,{"id":"spec.ui.actions.open","title":"actions","action":"ui.actions.open","key":";","mode":"normal"}
+,{"id":"spec.ui.branches.copy_command","title":"copy git command","action":"ui.branches.copy_command","key":"y g","mode":"normal","when":"page==branches"}
+,{"id":"spec.ui.branches.copy_files","title":"copy file names","action":"ui.branches.copy_files","key":"y f","mode":"normal","when":"page==branches"}
 ,{"id":"spec.ui.change.steps_close","title":"close steps","action":"ui.change.steps_close","key":"_","mode":"normal"}
 ,{"id":"spec.ui.contextual_settings","title":"page settings","action":"ui.contextual_settings","key":"g ,","mode":"normal"}
 ,{"id":"spec.ui.files.copy_path","title":"copy path","action":"ui.files.copy_path","key":"y p","mode":"normal","when":"changedFile==true"}
@@ -283,6 +285,7 @@
 ,{"id":"spec.ui.nav.back","title":"nav back","action":"ui.nav.back","key":"g <","mode":"normal"}
 ,{"id":"spec.ui.nav.forward","title":"nav fwd","action":"ui.nav.forward","key":"g >","mode":"normal"}
 ,{"id":"spec.ui.page.activity","title":"activity","action":"ui.page.activity","key":"g x","mode":"normal"}
+,{"id":"spec.ui.page.branches","title":"branches","action":"ui.page.branches","key":"g G","mode":"normal"}
 ,{"id":"spec.ui.page.coordination","title":"work","action":"ui.page.coordination","key":"g u","mode":"normal"}
 ,{"id":"spec.ui.page.dirty","title":"dirty files","action":"ui.page.dirty","key":"g ~","mode":"normal"}
 ,{"id":"spec.ui.page.files","title":"files","action":"ui.page.files","key":"g f","mode":"normal"}
@@ -329,6 +332,9 @@
 ,{"id":"agent.lane_soft_warnings","title":"Lane Tracking Soft Warnings","value":true}
 ,{"id":"agent.message_checker","title":"Check Messages Between Agents","value":"off"}
 ,{"id":"agent.message_checker_model","title":"Model That Checks Messages","value":"haiku"}
+,{"id":"branches.comparisons","title":"Branches: Comparisons","value":"fork point, main, main has more, origin/main, origin/main has more"}
+,{"id":"branches.direction","title":"Branches: Direction","value":"oldest left"}
+,{"id":"branches.lines","title":"Branches: Lines","value":8}
 ,{"id":"extensions.enabled","title":"Enable CLI Extensions & Actions","value":true}
 ,{"id":"feed.hide_exited_panes","title":"Hide Exited Panes in Feed","value":false}
 ,{"id":"feed.summary_debounce_sec","title":"Feed Summary Debounce (sec)","value":30}
@@ -397,6 +403,7 @@
 ,{"id":"ui.agents_side_dock","title":"Agents Side-Pane Dock","value":true}
 ,{"id":"ui.artifacts_by_kind","title":"Separate Artifact Sections by Type","value":true}
 ,{"id":"ui.attachment_pills","title":"Compact Attachment Pills","value":true}
+,{"id":"ui.branches_page","title":"Branches Page","value":true}
 ,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
 ,{"id":"ui.by_pane_all_lanes","title":"All Lanes in By Pane","value":true}
 ,{"id":"ui.by_pane_page","title":"By Pane Page","value":true}
@@ -553,6 +560,8 @@
 ,{"id":"command.list","title":"List saved CLI commands"}
 ,{"id":"command.pick","title":"Starred CLI commands","key":"g !"}
 ,{"id":"command.run","title":"Run saved CLI command","key":"r"}
+,{"id":"commit.compare","title":"Compare a branch"}
+,{"id":"commit.list","title":"List the commits of a range"}
 ,{"id":"context.attach","title":"Search & attach context","key":"g c"}
 ,{"id":"coordination.check","title":"Check Coordination"}
 ,{"id":"coordination.claim_release","title":"Take the release turn"}
@@ -801,6 +810,9 @@
 ,{"id":"turn.toggle_replies","title":"Show or hide earlier replies","key":"Z"}
 ,{"id":"turn.toggle_star","title":"Toggle star"}
 ,{"id":"ui.actions.open","title":"Contextual actions","key":";"}
+,{"id":"ui.branches.copy_command","title":"Copy the range as a git command","key":"y g"}
+,{"id":"ui.branches.copy_files","title":"Copy the names of the files of the range","key":"y f"}
+,{"id":"ui.branches.step_repo","title":"Show the next repo on Branches"}
 ,{"id":"ui.change.steps_close","title":"Close the steps strip","key":"_"}
 ,{"id":"ui.change.try","title":"Take me there"}
 ,{"id":"ui.contextual_settings","title":"Contextual settings","key":"g ,"}
@@ -820,6 +832,7 @@
 ,{"id":"ui.nav.back","title":"Navigate history back","key":"g <"}
 ,{"id":"ui.nav.forward","title":"Navigate history forward","key":"g >"}
 ,{"id":"ui.page.activity","title":"Open Activity & Background History","key":"g x"}
+,{"id":"ui.page.branches","title":"Open Branches","key":"g G"}
 ,{"id":"ui.page.by_pane","title":"Open By pane"}
 ,{"id":"ui.page.checklists","title":"Open Checklists page"}
 ,{"id":"ui.page.coordination","title":"Open Work","key":"g u"}
@@ -921,6 +934,7 @@
 ,{"id":"topics","title":"Topics"}
 ,{"id":"prs","title":"Pull requests"}
 ,{"id":"noise","title":"うるさい"}
+,{"id":"branches","title":"Branches"}
 ,{"id":"my_questions","title":"My questions"}
 ,{"id":"dirty","title":"Dirty"}
 ,{"id":"worktrees","title":"Worktrees"}
