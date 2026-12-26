@@ -154,6 +154,21 @@ func (h *pageHost) key(id pageID, name, mode string, guards map[string]string) (
 	return matchKey(h.keys[h.standIn(id)], name, mode, guards)
 }
 
+// activeKeys returns the page's own keys whose guard holds in mode, first match per key name.
+func (h *pageHost) activeKeys(id pageID, mode string, guards map[string]string) []page.Key {
+	facts := domain.Facts{Extra: guards}
+	seen := map[string]bool{}
+	var out []page.Key
+	for _, k := range h.keys[h.standIn(id)] {
+		if k.Mode != mode || seen[k.Name] || !keymap.EvalWhen(k.When, facts) {
+			continue
+		}
+		seen[k.Name] = true
+		out = append(out, k)
+	}
+	return out
+}
+
 func (h *pageHost) modalKey(kind overlayKind, name, mode string, guards map[string]string) (page.Key, bool) {
 	if d, ok := h.dialogs.top(kind); ok {
 		return matchKey(d.keys(), name, mode, guards)

@@ -120,6 +120,34 @@ func filterActionsWithMode(specs []catalog.ActionSpec, mode filterMode, query st
 	return out
 }
 
+func filterActionEntriesWithMode(entries []overlayActionItem, mode filterMode, query string) []overlayActionItem {
+	spec := domain.ResolveFilterMode(domain.DefaultFilterModes(), string(mode))
+	matcher := domain.CompileFilterMode(spec, query)
+	if matcher.IsEmpty() {
+		return entries
+	}
+	type scored struct {
+		entry overlayActionItem
+		score int
+	}
+	var hits []scored
+	for _, e := range entries {
+		sp := e.spec
+		hay := sp.ID + " " + sp.Title + " " + sp.Description + " " + sp.Mode + " " + e.key
+		if sc, ok := matcher.MatchFields(sp.Title, sp.ID, hay); ok {
+			hits = append(hits, scored{entry: e, score: sc})
+		}
+	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		return hits[i].score > hits[j].score
+	})
+	out := make([]overlayActionItem, len(hits))
+	for i, h := range hits {
+		out[i] = h.entry
+	}
+	return out
+}
+
 func (a *App) applicableFilterModes(targetKind string) []domain.FilterModeSpec {
 	return domain.ApplicableFilterModes(a.latestRecords("filter_mode", 200), targetKind)
 }
