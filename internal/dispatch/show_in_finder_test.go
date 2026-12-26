@@ -101,7 +101,7 @@ func TestShowInFinderFindsThePlaceOfAnyRecord(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 			continue
 		}
-		if got := res.Data.(map[string]any)["path"]; got != c.want {
+		if got := res.Done.(map[string]any)["path"]; got != c.want {
 			t.Errorf("%s: got %v, want %s", c.name, got, c.want)
 		}
 	}

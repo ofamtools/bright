@@ -236,8 +236,10 @@ func (p *Page) hint(s page.Snapshot) string {
 	if _, name := p.home(s); name != "" {
 		home = " · O all on " + name
 	}
-	run := "N run again"
-	if p.answer.Asks {
+	run := " · N run again"
+	if p.answer.Action == "" {
+		run = "" // no action gave this
+	} else if p.answer.Asks {
 		run += " · V other values"
 	}
 	switch {
@@ -248,7 +250,7 @@ func (p *Page) hint(s page.Snapshot) string {
 	case p.view == viewRow || p.reading() && p.body.size() > 0:
 		return "j/k scroll · y copy · esc back to the list"
 	case p.reading():
-		return "j/k scroll · / find · y copy · " + run + " · esc back"
+		return "j/k scroll · / find · y copy" + run + " · esc back"
 	}
 	esc := " · esc back"
 	if len(p.past) > 0 {
@@ -260,7 +262,7 @@ func (p *Page) hint(s page.Snapshot) string {
 	case p.choice.size() > 0:
 		esc = fmt.Sprintf(" · esc clears the %d selected", p.choice.size())
 	}
-	return "enter open · space select · tab actions · / find · " + run + " · J as text" + home + esc
+	return "enter open · space select · tab actions · / find" + run + " · J as text" + home + esc
 }
 
 // drawVerdict says how the last action went, and why it did not work on the current row.

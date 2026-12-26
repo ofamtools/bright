@@ -17,16 +17,21 @@ import (
 
 const pageResult pageID = domain.ResultPage
 
-// showAnswer opens what an action returned, when people run the action for that. An action
-// that is run for what it does shows it only on the page that asked for its values.
+// showAnswer opens the answer of an action. What an action did shows only on the page that
+// asked for its values.
 func (a *App) showAnswer(actionID string, args map[string]any, res dispatch.Result) {
 	sp, ok := a.actionSpec(actionID)
-	if !ok || !a.settingBool(domain.ActionResultsSetting, true) || !sp.Answers && !a.ui.onPage(pageResult) {
+	_, answered := res.Answer()
+	if !ok || !a.settingBool(domain.ActionResultsSetting, true) || !answered && !a.ui.onPage(pageResult) {
 		return
+	}
+	if answered {
+		a.ui.keepAnswer(nil) // this one is newer
+		a.ui.waitingWarnings().stay()
 	}
 	a.refreshCacheIfNeeded()
 	answer := a.unanswered(sp, args)
-	answer.Message, answer.Warnings, answer.Data, answer.Stay = res.Message, res.Warnings, res.Data, !sp.Answers
+	answer.Message, answer.Warnings, answer.Data, answer.Stay = res.Message, res.Warnings, res.Data, !answered
 	a.tell(pageResult, page.Answered{Answer: answer})
 }
 
@@ -142,7 +147,7 @@ func (a *App) actionSpec(id string) (catalog.ActionSpec, bool) {
 }
 
 func (a *App) resultPickerItems() []picker.Item {
-	if !a.settingBool(domain.ActionResultsSetting, true) {
+	if !a.settingBool(domain.ActionResultsSetting, true) && a.ui.waitingWarnings().isEmpty() {
 		return nil
 	}
 	return []picker.Item{{

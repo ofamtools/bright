@@ -58,7 +58,7 @@ func (p *Page) endAsk(s page.Snapshot) []page.Effect {
 // again opens the form of the last action with the values it had.
 func (p *Page) again() []page.Effect {
 	switch {
-	case !p.ran:
+	case !p.ran || p.answer.Action == "":
 		return nil
 	case !p.answer.Asks:
 		return []page.Effect{page.Status{Text: p.answer.Title + " takes no values · N runs it again"}}

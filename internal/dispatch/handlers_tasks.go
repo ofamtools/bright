@@ -80,7 +80,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Created task %s", rec.ID), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created task %s", rec.ID), Done: rec}, true, nil
 
 	case "task.cycle_status":
 		id := strArg(args, "id")
@@ -103,10 +103,10 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		}
 		if next == "done" && d.taskCascadeDoneEnabled(ctx) {
 			if n := d.cascadeTaskDone(ctx, id); n > 0 {
-				return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> done (+%d subtask(s))", id, n), Data: updated}, true, nil
+				return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> done (+%d subtask(s))", id, n), Done: updated}, true, nil
 			}
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> %s", id, next), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Task %s -> %s", id, next), Done: updated}, true, nil
 
 	case "task.pick_status":
 		id := strArg(args, "id")
@@ -122,7 +122,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", rec.Title(), status), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", rec.Title(), status), Done: rec}, true, nil
 
 	case "task.pick_priority":
 		id := strArg(args, "id")
@@ -134,7 +134,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", rec.Title(), prio), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("%s -> %s", rec.Title(), prio), Done: rec}, true, nil
 
 	case "task.complete":
 		id := strArg(args, "id")
@@ -154,7 +154,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if cascaded > 0 {
 			msg = fmt.Sprintf("Completed %s (+%d subtask(s))", updated.Title(), cascaded)
 		}
-		return Result{ActionID: actionID, Message: msg, Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: msg, Done: updated}, true, nil
 
 	case "task.tree":
 		id := strArg(args, "id")
@@ -204,7 +204,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if fresh, ferr := d.store.Get(ctx, sub.Ref()); ferr == nil {
 			sub = fresh
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Added subtask %s under %s", sub.ID, parentID), Data: sub}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Added subtask %s under %s", sub.ID, parentID), Done: sub}, true, nil
 
 	case "task.indent":
 		id := strArg(args, "id")
@@ -269,7 +269,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if deltaLevel != 0 {
 			shiftDescendantLevels(ctx, d.store, cur.ID, deltaLevel)
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Indented %s under %s", cur.Title(), prevSib.Title()), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Indented %s under %s", cur.Title(), prevSib.Title()), Done: updated}, true, nil
 
 	case "task.outdent":
 		id := strArg(args, "id")
@@ -393,7 +393,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 				}
 			}
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Outdented %s to level %d", cur.Title(), newLevel), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Outdented %s to level %d", cur.Title(), newLevel), Done: updated}, true, nil
 
 	case "task.mark_today":
 		id := strArg(args, "id")
@@ -410,7 +410,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		remaining, hadInHist := removeDate(rec.Props["todayHistory"], today)
 		if rec.StringProp("todayDate") == today || hadInHist {
 			if ensure {
-				return Result{ActionID: actionID, Message: fmt.Sprintf("%s is already on Today (%s)", rec.Title(), today), Data: rec}, true, nil
+				return Result{ActionID: actionID, Message: fmt.Sprintf("%s is already on Today (%s)", rec.Title(), today), Done: rec}, true, nil
 			}
 			nextDate := ""
 			if len(remaining) > 0 {
@@ -427,10 +427,10 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 			if inherits {
 				msg = fmt.Sprintf("Removed the mark of %s, but it stays on Today through its parent %s", rec.Title(), parent.Title())
 			}
-			return Result{ActionID: actionID, Message: msg, Data: updated}, true, nil
+			return Result{ActionID: actionID, Message: msg, Done: updated}, true, nil
 		}
 		if inherits {
-			return Result{ActionID: actionID, Message: fmt.Sprintf("%s is on Today through its parent %s; nothing changed", rec.Title(), parent.Title()), Data: rec}, true, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("%s is on Today through its parent %s; nothing changed", rec.Title(), parent.Title()), Done: rec}, true, nil
 		}
 		history := appendUniqueDate(rec.Props["todayHistory"], today)
 		patch := map[string]any{
@@ -444,7 +444,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Marked %s for Today (%s)", rec.Title(), today), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Marked %s for Today (%s)", rec.Title(), today), Done: updated}, true, nil
 
 	case "task.rollover_today":
 		id := strArg(args, "id")
@@ -454,7 +454,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		}
 		// A subtask that is on a Today list only through a parent is not an item of its own.
 		if parent, ok := anyDayTasks(ctx, d.store).MarkedAbove(orig.ID); ok && len(domain.TaskDates(orig)) == 0 {
-			return Result{ActionID: actionID, Message: fmt.Sprintf("%s is on Today through its parent %s; roll that over instead", orig.Title(), parent.Title()), Data: orig}, true, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("%s is on Today through its parent %s; roll that over instead", orig.Title(), parent.Title()), Done: orig}, true, nil
 		}
 		today := time.Now().Format("2006-01-02")
 		cpProps := orig.Clone().Props
@@ -468,7 +468,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		}
 		_, _ = d.store.Relate(ctx, promoted.Ref(), "rolled_over_from", orig.Ref(), nil)
 		d.applyInheritedProjects(ctx, promoted, nil, orig.Ref())
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Data: promoted}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Rolled over %s -> %s for %s (history preserved)", orig.ID, promoted.ID, today), Done: promoted}, true, nil
 
 	case "task.fold", "task.hub_compose", "task.hub_pick_target", "task.hub_cycle_view", "task.hub_cycle_tab", "task.hub_toggle_split", "task.hub_toggle_dock",
 		"task.hub_cycle_lane_scope", "task.hub_cycle_tag", "task.hub_custom_view", "task.hub_filter_threads", "task.hub_filter_artifacts", "task.hub_page":
@@ -558,7 +558,7 @@ func (d *Dispatcher) dispatchTaskAction(ctx context.Context, actionID string, ar
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Dispatched %s for %s (+%d subtasks)", harness, taskRec.ID, len(tree)-1),
-			Data:     spawnRes.Data,
+			Done:     spawnRes.Data,
 			UIEffect: "focus_agents",
 		}, true, nil
 
@@ -821,7 +821,7 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 			if !sending.Sent {
 				res := sending.result("task.send_prompt")
 				data["paneId"], data["messageId"] = paneID, sending.Message.ID
-				res.Data = data
+				res.Done = data
 				return res, nil
 			}
 		} else if err != nil {
@@ -850,5 +850,5 @@ func (d *Dispatcher) sendTaskPrompt(ctx context.Context, args map[string]any) (R
 		}
 	}
 	data["paneId"] = paneID
-	return Result{ActionID: "task.send_prompt", Message: message, Data: data}, nil
+	return Result{ActionID: "task.send_prompt", Message: message, Done: data}, nil
 }

@@ -1,5 +1,43 @@
 [
 {
+  "version": "v0.3.123",
+  "date": "2026-12-26",
+  "summary": "What an action answers or warns about always reaches you",
+  "changes": [
+    {
+      "text": "A list that you ask for always opens",
+      "where": "Any page",
+      "open": "system",
+      "steps": [
+        {"key": ":", "does": "opens the list of actions; type: what uses the computer"},
+        {"key": "enter", "does": "measures, then opens the list on the Result page"}
+      ],
+      "expect": "Before, some lists that take a moment only said that they were done, and you never saw the rows.",
+      "setting": "ui.action_results",
+      "feature": "Result page"
+    },
+    {
+      "text": "An answer that comes late does not take you away",
+      "where": "Any page",
+      "open": "tasks",
+      "steps": [
+        {"key": ":", "does": "run List what uses the computer, and go to another page at once"},
+        {"key": "{page:result}", "does": "opens the answer when the line below says it is there"}
+      ],
+      "expect": "You stay where you are, also while you type. If you just wait, the answer opens by itself.",
+      "feature": "Result page"
+    },
+    {
+      "text": "Warnings of an action are shown",
+      "where": "The line below, on any page",
+      "open": "pipelines",
+      "look": "The line below after you set a lane without an agent to running.",
+      "expect": "One short warning stands behind the message. For more, the line says how many there are and which key opens them.",
+      "feature": "Result page"
+    }
+  ]
+},
+{
   "version": "v0.3.122",
   "date": "2026-12-26",
   "summary": "Archive merged [[Lane]] trees (`A` on Pipelines) & distinct `done` vs `merged` lifecycle",

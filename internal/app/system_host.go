@@ -286,8 +286,7 @@ func (a *App) tellConfirm(key string) {
 	}
 }
 
-// systemAway runs an action that has to look at the computer first, away from the keys. What an
-// agent started with app.send stays the agent's: it is not the owner's key any more out there.
+// systemAway runs an action that has to look at the computer first, away from the keys.
 func (a *App) systemAway(actionID string, args map[string]any) bool {
 	agents := !a.queue.byUser()
 	switch actionID {
@@ -299,24 +298,8 @@ func (a *App) systemAway(actionID string, args map[string]any) bool {
 	default:
 		return false
 	}
-	ctx := context.Background()
-	if agents {
-		ctx = domain.WithOrigin(ctx, "app.send")
-	}
 	a.setStatus("Looking at it…", false)
-	go func() {
-		ctx, cancel := context.WithTimeout(ctx, systemSizeLimit)
-		defer cancel()
-		res, err := a.dispatcher.Execute(ctx, actionID, args)
-		a.system.later(func(a *App) {
-			if err != nil {
-				a.setStatus(err.Error(), true)
-				return
-			}
-			a.setStatus(res.Message, false)
-		})
-		a.markDirty()
-	}()
+	a.runAway(actionID, args, systemSizeLimit)
 	return true
 }
 

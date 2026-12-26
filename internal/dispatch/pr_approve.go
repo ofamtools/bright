@@ -99,7 +99,7 @@ func (d *Dispatcher) askPullApproval(ctx context.Context, actionID string, args 
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: "Marked approved in Bright only: it has no repo and number, so nothing was sent to GitHub", Data: updated}, nil
+		return Result{ActionID: actionID, Message: "Marked approved in Bright only: it has no repo and number, so nothing was sent to GitHub", Done: updated}, nil
 	}
 	if d.pullSending(plan.ID) {
 		return Result{}, pullBusy(plan)
@@ -165,7 +165,7 @@ func (d *Dispatcher) SendPullApproval(ctx context.Context, id string) (wait func
 		} else if updated, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "pr", ID: plan.ID}, "status", "approved"); err != nil {
 			out.err = fmt.Errorf("GitHub has the approval of %s #%s, but the record could not be changed: %w", plan.Repo, plan.Number, err)
 		} else {
-			out.res = Result{ActionID: "pr.approve", Message: fmt.Sprintf("Approved %s #%s on GitHub", plan.Repo, plan.Number), Data: updated}
+			out.res = Result{ActionID: "pr.approve", Message: fmt.Sprintf("Approved %s #%s on GitHub", plan.Repo, plan.Number), Done: updated}
 		}
 		d.mu.Lock()
 		delete(d.pullsOut, plan.ID)

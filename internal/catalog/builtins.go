@@ -30,7 +30,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		// --- Universal Atomic Record & Schema Actions ---
 		{
-			ID: "record.list", Answers: true, Noun: "record", Verb: "list",
+			ID: "record.list", Noun: "record", Verb: "list",
 			Title: "List records", Description: "Query records of any noun kind with optional search and filters.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -42,7 +42,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "dot.list", Answers: true, Noun: "dot", Verb: "list", Tier: "atomic", Mode: "normal",
+			ID: "dot.list", Single: true, Noun: "dot", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List linked dots", Description: "Resolve linked records in display order.",
 			Params: []ParamSpec{
 				{Name: "kind", Type: "ref", TargetKind: "noun", Required: true},
@@ -80,7 +80,7 @@ func BuiltinActions() []ActionSpec {
 			Params: []ParamSpec{{Name: "style", Type: "string", Enum: []string{"blocks", "labels", "off"}}},
 		},
 		{
-			ID: "record.show", Answers: true, Noun: "record", Verb: "show",
+			ID: "record.show", Single: true, Noun: "record", Verb: "show",
 			Title: "Open record Show page", Description: "Open a Focus-style page for any record with live editable properties and dynamic relation sections.",
 			Tier: "atomic", Mode: "normal", DefaultKey: "g o", ShortLabel: "show page",
 			Params: []ParamSpec{
@@ -89,7 +89,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "record.graph", Answers: true, Noun: "record", Verb: "graph",
+			ID: "record.graph", Single: true, Noun: "record", Verb: "graph",
 			Title: "Inspect connected record graph", Description: "Return 1-hop direct and 2-hop indirect connected records across all relations for any record.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -286,7 +286,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "relation.list", Answers: true, Noun: "relation", Verb: "list",
+			ID: "relation.list", Single: true, Noun: "relation", Verb: "list",
 			Title: "List relations", Description: "List all incoming and outgoing edges for a record.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -310,14 +310,14 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "noun.list", Answers: true, Noun: "noun", Verb: "list",
+			ID: "noun.list", Noun: "noun", Verb: "list",
 			Title: "List noun schemas", Description: "List all built-in and user-defined noun schemas.",
 			Tier: "atomic", Mode: "normal",
 		},
 
 		// --- Task Management & Agent Wiring (minor.task) ---
 		{
-			ID: "task.list", Answers: true, Noun: "task", Verb: "list",
+			ID: "task.list", Noun: "task", Verb: "list",
 			Title: "List tasks", Description: "List hierarchical tasks with optional status filter.",
 			Tier: "atomic", Mode: "minor.task",
 			Params: []ParamSpec{
@@ -341,7 +341,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "task.tree", Answers: true, Noun: "task", Verb: "tree",
+			ID: "task.tree", Single: true, Noun: "task", Verb: "tree",
 			Title: "Inspect task & subtasks", Description: "Return a task and all its recursive subtasks in tree order.",
 			Tier: "atomic", Mode: "minor.task",
 			Params: []ParamSpec{{Name: "id", Type: "ref", TargetKind: "task", Required: true}},
@@ -567,7 +567,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- Multiplexer & Agent Pane Actions (minor.pane) ---
 		{
-			ID: "pane.list", Answers: true, Noun: "pane", Verb: "list",
+			ID: "pane.list", Noun: "pane", Verb: "list",
 			Title: "List agent panes", Description: "List all active and historical multiplexed agent panes.",
 			Tier: "atomic", Mode: "minor.pane",
 		},
@@ -659,7 +659,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pane.snapshot", Answers: true, Noun: "pane", Verb: "snapshot",
+			ID: "pane.snapshot", Single: true, Noun: "pane", Verb: "snapshot",
 			Title: "Snapshot pane screen", Description: "Capture current visible VT100 terminal text from a live pane.",
 			Tier: "atomic", Mode: "minor.pane",
 			Params: []ParamSpec{
@@ -907,7 +907,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- Deterministic + AI Pipeline Automation Actions (minor.pipeline) ---
 		{
-			ID: "pipeline.list", Answers: true, Noun: "pipeline", Verb: "list",
+			ID: "pipeline.list", Noun: "pipeline", Verb: "list",
 			Title: "List pipelines", Description: "List all configured deterministic and AI pipelines.",
 			Tier: "atomic", Mode: "minor.pipeline",
 		},
@@ -930,7 +930,7 @@ func BuiltinActions() []ActionSpec {
 			}, runParams()...),
 		},
 		{
-			ID: "pipeline.status", Answers: true, Noun: "pipeline", Verb: "status",
+			ID: "pipeline.status", Noun: "pipeline", Verb: "status",
 			Title: "Inspect pipeline run", Description: "Show step-by-step execution status and logs for a pipeline run.",
 			Tier: "atomic", Mode: "minor.pipeline",
 			Params: []ParamSpec{
@@ -1065,7 +1065,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "pr.diff", Answers: true, Noun: "pr", Verb: "diff",
+			ID: "pr.diff", Single: true, Noun: "pr", Verb: "diff",
 			Title: "Inspect PR diff", Description: "Open or log a diff summary for the focused pull request.",
 			Tier: "mid", Mode: "minor.pr", DefaultKey: "D", ShortLabel: "PR diff",
 			When:   "focusedKind==pr",
@@ -1208,7 +1208,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "command.list", Answers: true, Noun: "command", Verb: "list",
+			ID: "command.list", Noun: "command", Verb: "list",
 			Title: "List saved CLI commands", Description: "List saved CLI commands (optionally starred only).",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -1520,7 +1520,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "page.list", Answers: true, Noun: "page", Verb: "list",
+			ID: "page.list", Noun: "page", Verb: "list",
 			Title: "List custom pages", Description: "List all agent- and user-authored custom TUI pages (optionally filtered by task, project, or pinned).",
 			Tier: "atomic", Mode: "normal", ShortLabel: "list pages",
 			Params: []ParamSpec{
@@ -1654,7 +1654,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- First-Class Workspace Scopes ---
 		{
-			ID: "scope.list", Answers: true, Noun: "scope", Verb: "list",
+			ID: "scope.list", Noun: "scope", Verb: "list",
 			Title: "List scopes", Description: "List all first-class workspace scopes (highlighting the active scope).",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
@@ -1736,7 +1736,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "scope.active", Answers: true, Noun: "scope", Verb: "active",
+			ID: "scope.active", Noun: "scope", Verb: "active",
 			Title: "Active scope", Description: "Show the currently active workspace scope and its bound item counts.",
 			Tier: "atomic", Mode: "normal",
 		},
@@ -1751,7 +1751,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- First-Class Projects & Many-to-Many Context Assignment ---
 		{
-			ID: "project.list", Answers: true, Noun: "project", Verb: "list",
+			ID: "project.list", Noun: "project", Verb: "list",
 			Title: "List projects", Description: "List all first-class projects with their icon, color, theme, and status.",
 			Tier: "atomic", Mode: "minor.project",
 			Params: []ParamSpec{
@@ -1786,7 +1786,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "project.items", Answers: true, Noun: "project", Verb: "items",
+			ID: "project.items", Single: true, Noun: "project", Verb: "items",
 			Title: "List project items", Description: "List every task, dir, context item, link, document, PR, snippet, or other record linked to a project.",
 			Tier: "atomic", Mode: "minor.project", DefaultKey: "v", ShortLabel: "project items",
 			When: "focusedKind==project",
@@ -1809,7 +1809,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "project.context", Answers: true, Noun: "project", Verb: "context",
+			ID: "project.context", Single: true, Noun: "project", Verb: "context",
 			Title: "Fetch project context", Description: "Return the project's metadata, assigned directories, saved context items, attached docs/links/pages/commands, and active tasks.",
 			Tier: "atomic", Mode: "minor.project", DefaultKey: "C", ShortLabel: "project context",
 			When: "focusedKind==project",
@@ -1863,7 +1863,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- Universal Tagging & Tag-Driven Actions ---
 		{
-			ID: "tag.list", Answers: true, Noun: "tag", Verb: "list",
+			ID: "tag.list", Noun: "tag", Verb: "list",
 			Title: "List tags", Description: "List all first-class tags with usage counts and queue defaults.",
 			Tier: "atomic", Mode: "normal",
 		},
@@ -1910,7 +1910,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "tag.records", Answers: true, Noun: "tag", Verb: "records",
+			ID: "tag.records", Noun: "tag", Verb: "records",
 			Title: "List records with tag", Description: "List every record across all nouns carrying the given tag.",
 			Tier: "atomic", Mode: "minor.tag", DefaultKey: "v", ShortLabel: "tagged items",
 			When: "focusedKind==tag",
@@ -1966,7 +1966,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal", DefaultKey: "ctrl+q", ShortLabel: "quit",
 		},
 		{
-			ID: "catalog.list", Answers: true, Noun: "catalog", Verb: "list",
+			ID: "catalog.list", Noun: "catalog", Verb: "list",
 			Title: "Inspect action catalog", Description: "Dump every registered action with its params, mode, and default key.",
 			Tier: "atomic", Mode: "normal",
 		},
@@ -1986,7 +1986,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "service.list", Answers: true, Noun: "service", Verb: "list",
+			ID: "service.list", Noun: "service", Verb: "list",
 			Title: "List services", Description: "List all tracked local services started across panes.",
 			Tier: "atomic", Mode: "normal",
 		},
@@ -2099,7 +2099,7 @@ func BuiltinActions() []ActionSpec {
 			Tier: "atomic", Mode: "normal", DefaultKey: "g ;", ShortLabel: "binding sandbox",
 		},
 		{
-			ID: "verb.list", Answers: true, Noun: "verb", Verb: "list", Title: "List Composed Verbs",
+			ID: "verb.list", Noun: "verb", Verb: "list", Title: "List Composed Verbs",
 			Description: "List dynamic composed verb records", Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
 				{Name: "includeDisabled", Type: "bool", Description: "Include disabled verbs"},
@@ -2128,7 +2128,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "verb.validate", Answers: true, Noun: "verb", Verb: "validate", Title: "Validate Composed Verb",
+			ID: "verb.validate", Single: true, Noun: "verb", Verb: "validate", Title: "Validate Composed Verb",
 			Description: "Validate steps and detect direct recursion cycles before running", Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "verb", Description: "Verb record ID"},
@@ -2167,7 +2167,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "rule.test", Answers: true, Noun: "rule", Verb: "test",
+			ID: "rule.test", Single: true, Noun: "rule", Verb: "test",
 			Title: "Dry-run transition rule", ShortLabel: "test rule",
 			Description: "Dry-run a property-transition rule against a sample transition without side effects and report match + expanded action args.",
 			Tier:        "atomic", Mode: "normal",
@@ -2240,7 +2240,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "usage.summary", Answers: true, Noun: "usage", Verb: "summary",
+			ID: "usage.summary", Noun: "usage", Verb: "summary",
 			Title: "Provider usage summary", ShortLabel: "usage summary",
 			Description: "Return the current usage breakdown across Google, Anthropic, and OpenAI with warning and exhausted highlights.",
 			Tier:        "atomic", Mode: "normal",
@@ -2250,7 +2250,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "integration.check", Answers: true, Noun: "integration", Verb: "check",
+			ID: "integration.check", Single: true, Noun: "integration", Verb: "check",
 			Title: "Check integrations", ShortLabel: "check integrations",
 			Description: "Verify configured external integrations (env var presence without printing values, endpoint/MCP readiness) and update status and lastSyncAt.",
 			Tier:        "mid", Mode: "normal",
@@ -2262,7 +2262,7 @@ func BuiltinActions() []ActionSpec {
 
 		// --- CLI Extensions & User-Defined CLI Actions ---
 		{
-			ID: "extension.discover", Answers: true, Noun: "extension", Verb: "discover",
+			ID: "extension.discover", Noun: "extension", Verb: "discover",
 			Title: "Discover PATH extensions", ShortLabel: "discover extensions",
 			Description: "Scan PATH directories for executable bright-* binaries, invoke '<bin> catalog', and sync extension and cli_action records.",
 			Tier:        "mid", Mode: "normal",
@@ -2273,7 +2273,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "extension.run", Answers: true, Noun: "extension", Verb: "run",
+			ID: "extension.run", Noun: "extension", Verb: "run",
 			Title: "Run extension action", ShortLabel: "run extension",
 			Description: "Execute an action exposed by a bright-* CLI extension, passing JSON arguments and returning stdout or parsed JSON output.",
 			Tier:        "mid", Mode: "normal",
@@ -2289,7 +2289,7 @@ func BuiltinActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "cli_action.run", Answers: true, Noun: "cli_action", Verb: "run",
+			ID: "cli_action.run", Single: true, Noun: "cli_action", Verb: "run",
 			Title: "Run CLI action", ShortLabel: "run cli action",
 			Description: "Run a user-defined or extension-synced cli_action record with $arg command expansion and capture, interactive, or snippet output.",
 			Tier:        "mid", Mode: "normal",

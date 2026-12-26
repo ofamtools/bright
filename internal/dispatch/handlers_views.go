@@ -47,7 +47,7 @@ func (d *Dispatcher) useView(ctx context.Context, actionID string, args map[stri
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s pages now use %s", kind, shape, view.Title()), Data: rec}, nil
+	return Result{ActionID: actionID, Message: fmt.Sprintf("%s %s pages now use %s", kind, shape, view.Title()), Done: rec}, nil
 }
 
 // ViewFor is the ID of the view that view.open means: the given one, or the one that draws
@@ -163,7 +163,7 @@ func (d *Dispatcher) changeLayout(ctx context.Context, actionID string, rec doma
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{ActionID: actionID, Message: rec.ID + ": " + did, Data: after.Ref()}
+	res := Result{ActionID: actionID, Message: rec.ID + ": " + did, Done: after.Ref()}
 	lib, err := d.viewLibrary(ctx)
 	if err != nil || address == "" {
 		return res, err
@@ -171,7 +171,7 @@ func (d *Dispatcher) changeLayout(ctx context.Context, actionID string, rec doma
 	slots, _ := view.Slots(after, lib.View)
 	for _, s := range slots {
 		if !s.Used && s.Address == address {
-			res.Data = s
+			res.Done = s
 		}
 	}
 	res.Warnings = view.Check(after, lib).NotesOn(address)
@@ -391,5 +391,5 @@ func (d *Dispatcher) resetView(ctx context.Context, actionID string, rec domain.
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: actionID, Message: rec.ID + " is as it came", Data: after.Ref()}, nil
+	return Result{ActionID: actionID, Message: rec.ID + " is as it came", Done: after.Ref()}, nil
 }

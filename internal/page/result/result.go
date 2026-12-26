@@ -315,7 +315,7 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if p.answer.Stay {
 			return p.again()
 		}
-		if p.ran {
+		if p.ran && p.answer.Action != "" {
 			return []page.Effect{page.Run{Action: p.answer.Action, Args: p.answer.Args}}
 		}
 	case "home":

@@ -312,6 +312,9 @@ func (a *App) openPageJumpPicker() {
 			target := pageID(strings.TrimPrefix(it.ID, "page:"))
 			a.switchPage(target)
 			a.setStatus("Page -> "+pageName(target), false)
+			if target == pageResult {
+				a.openKept()
+			}
 		case strings.HasPrefix(it.ID, "cfg:"):
 			var idx int
 			_, _ = fmt.Sscanf(it.ID, "cfg:%d", &idx)

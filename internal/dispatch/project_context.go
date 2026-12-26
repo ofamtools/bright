@@ -358,7 +358,7 @@ func (d *Dispatcher) dispatchProjectAddDir(ctx context.Context, actionID string,
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Assigned dir %s -> %s", dirRec.StringProp("path"), proj.Title()),
-		Data:     dirRec,
+		Done:     dirRec,
 	}, nil
 }
 
@@ -388,7 +388,7 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Saved %s as context on %s", target.Title(), proj.Title()),
-			Data:     target,
+			Done:     target,
 		}, nil
 	}
 
@@ -441,7 +441,7 @@ func (d *Dispatcher) dispatchProjectAddContext(ctx context.Context, actionID str
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Saved context %q on %s", rec.Title(), proj.Title()),
-		Data:     rec,
+		Done:     rec,
 	}, nil
 }
 
@@ -749,6 +749,6 @@ func (d *Dispatcher) dispatchProjectCapture(ctx context.Context, actionID string
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Added %d item(s) to %s", len(added), proj.Title()),
-		Data:     map[string]any{"project": proj, "added": added},
+		Done:     map[string]any{"project": proj, "added": added},
 	}, nil
 }

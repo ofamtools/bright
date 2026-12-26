@@ -54,7 +54,7 @@ func (a *App) execAppSend(args map[string]any) (dispatch.Result, error) {
 	}
 	return dispatch.Result{
 		Message: fmt.Sprintf("Sent %d key(s): %s", len(names), strings.Join(names, " ")),
-		Data: map[string]any{
+		Done: map[string]any{
 			"delivered": 1,
 			"count":     len(names),
 			"keys":      names,

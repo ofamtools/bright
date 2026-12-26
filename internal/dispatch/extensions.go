@@ -633,7 +633,7 @@ func (d *Dispatcher) handleExtensionRun(ctx context.Context, args map[string]any
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Ran %s.%s (exit %d) -> %s", extSpec.Name, execAction, execRes.ExitCode, snippetRec.Ref()),
-			Data:     data,
+			Done:     data,
 			Meta: map[string]any{
 				"extensionId": extSpec.ID,
 				"action":      execAction,
@@ -649,10 +649,9 @@ func (d *Dispatcher) handleExtensionRun(ctx context.Context, args map[string]any
 		return Result{ActionID: actionID, Data: data}, fmt.Errorf("extension %s action %q exited with status %d: %s", extSpec.Binary, execAction, execRes.ExitCode, detail)
 	}
 
-	return Result{
+	return printed(Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Ran %s %s (exit 0, %dms)", extSpec.Binary, execAction, execRes.Duration.Milliseconds()),
-		Data:     data,
 		Meta: map[string]any{
 			"extensionId": extSpec.ID,
 			"action":      execAction,
@@ -660,7 +659,7 @@ func (d *Dispatcher) handleExtensionRun(ctx context.Context, args map[string]any
 			"exitCode":    execRes.ExitCode,
 			"hasJson":     hasJSON,
 		},
-	}, nil
+	}, data), nil
 }
 
 func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any) (Result, error) {
@@ -775,7 +774,7 @@ func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Ran %s (exit %d) -> %s", spec.Title, execRes.ExitCode, snippetRec.Ref()),
-			Data:     data,
+			Done:     data,
 			Meta: map[string]any{
 				"cliActionId":     rec.ID,
 				"actionId":        spec.ActionID,
@@ -792,10 +791,9 @@ func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any
 		return Result{ActionID: actionID, Data: data}, fmt.Errorf("cli_action %q exited with status %d: %s", spec.ActionID, execRes.ExitCode, detail)
 	}
 
-	return Result{
+	return printed(Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Ran %s (exit 0, %dms)", spec.Title, execRes.Duration.Milliseconds()),
-		Data:     data,
 		Meta: map[string]any{
 			"cliActionId":     rec.ID,
 			"actionId":        spec.ActionID,
@@ -804,7 +802,7 @@ func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any
 			"expandedCommand": expandedCmd,
 			"hasJson":         hasJSON,
 		},
-	}, nil
+	}, data), nil
 }
 
 func (d *Dispatcher) saveActionSnippet(

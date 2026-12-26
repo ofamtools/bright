@@ -21,7 +21,7 @@ func queueActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "queue.take", Noun: "queue", Verb: "take", Tier: "atomic", Mode: "normal", Answers: true,
+			ID: "queue.take", Noun: "queue", Verb: "take", Tier: "atomic", Mode: "normal",
 			Title: "Take what is ready", ShortLabel: "take",
 			Description: "Take the entries that are ready, the oldest first, for a run.",
 			Params: []ParamSpec{

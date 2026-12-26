@@ -59,9 +59,9 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 				}
 			}
 			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pipeline", ID: pipeID}, "has_step", rec.Ref(), map[string]any{"order": order})
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Added step %s to %s", rec.Title(), pipeID), Data: rec}, true, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Added step %s to %s", rec.Title(), pipeID), Done: rec}, true, nil
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Created reusable step %s", rec.Title()), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created reusable step %s", rec.Title()), Done: rec}, true, nil
 
 	case "pipeline.attach_step":
 		pipeID := strArg(args, "pipelineId")
@@ -86,7 +86,7 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached step %s to %s (order=%d)", stepRec.Title(), pipeRec.Title(), order), Data: rel}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached step %s to %s (order=%d)", stepRec.Title(), pipeRec.Title(), order), Done: rel}, true, nil
 
 	case "pipeline.detach_step", "pipeline.remove_step":
 		pipeID := strArg(args, "pipelineId")

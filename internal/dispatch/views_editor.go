@@ -49,7 +49,7 @@ func (d *Dispatcher) applyView(ctx context.Context, actionID string, args map[st
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{ActionID: actionID, Message: "Saved " + rec.Ref().String(), Data: rec}
+	res := Result{ActionID: actionID, Message: "Saved " + rec.Ref().String(), Done: rec}
 	if lib, err := d.viewLibrary(ctx); err == nil {
 		res.Warnings = view.Check(rec, lib).NotesOn(view.Whole)
 	}
@@ -142,11 +142,11 @@ func (d *Dispatcher) editView(ctx context.Context, actionID string, rec domain.R
 			return Result{}, err
 		}
 		if string(raw) == before {
-			return Result{ActionID: actionID, Message: "Nothing changed in " + rec.ID, Data: rec}, os.Remove(path)
+			return Result{ActionID: actionID, Message: "Nothing changed in " + rec.ID, Done: rec}, os.Remove(path)
 		}
 		saved, err := d.applyJSON(ctx, string(raw), rec.ID)
 		if err == nil {
-			return Result{ActionID: actionID, Message: "Saved " + rec.ID, Data: saved}, os.Remove(path)
+			return Result{ActionID: actionID, Message: "Saved " + rec.ID, Done: saved}, os.Remove(path)
 		}
 		if errors.Is(err, errViewChanged) {
 			return Result{}, kept(err)

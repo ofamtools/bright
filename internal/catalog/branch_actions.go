@@ -4,7 +4,7 @@ package catalog
 func branchActions() []ActionSpec {
 	return notBuilt([]ActionSpec{
 		{
-			ID: "branch.check_clash", Noun: "branch", Verb: "check_clash", Tier: "atomic", Mode: "normal", Answers: true,
+			ID: "branch.check_clash", Noun: "branch", Verb: "check_clash", Tier: "atomic", Mode: "normal",
 			Title: "Check branches for clashes", ShortLabel: "check clashes",
 			Description: "Say which branches clash with the base or with each other. In memory only.",
 			Params: []ParamSpec{
@@ -35,7 +35,7 @@ func branchActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "branch.touches", Noun: "branch", Verb: "touches", Tier: "atomic", Mode: "normal", Answers: true,
+			ID: "branch.touches", Noun: "branch", Verb: "touches", Tier: "atomic", Mode: "normal",
 			Title: "Which of these files a branch changes", ShortLabel: "touches",
 			Description: "Say which files of a list a branch changes.",
 			Params: []ParamSpec{
@@ -46,7 +46,7 @@ func branchActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "branch.next_tag", Noun: "branch", Verb: "next_tag", Tier: "atomic", Mode: "normal", Answers: true,
+			ID: "branch.next_tag", Noun: "branch", Verb: "next_tag", Tier: "atomic", Mode: "normal",
 			Title: "The next number", ShortLabel: "next number",
 			Description: "Say the version after the newest tag.",
 			Params: []ParamSpec{
@@ -67,7 +67,7 @@ func branchActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "branch.find_breaking", Noun: "branch", Verb: "find_breaking", Tier: "atomic", Mode: "normal", Answers: true,
+			ID: "branch.find_breaking", Noun: "branch", Verb: "find_breaking", Tier: "atomic", Mode: "normal",
 			Title: "Which branch breaks it", ShortLabel: "find breaking",
 			Description: "Run a command with each branch alone, and say with which one it fails.",
 			Params: []ParamSpec{

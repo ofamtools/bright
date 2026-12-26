@@ -24,12 +24,28 @@ import (
 
 // Result is the immutable structured response returned by every catalog action.
 type Result struct {
-	ActionID string         `json:"actionId"`
-	Message  string         `json:"message"`
-	Data     any            `json:"data,omitempty"`
+	ActionID string `json:"actionId"`
+	Message  string `json:"message"`
+	// Data is what people run the action for: a list, a text, a record to read. They see it.
+	Data any `json:"data,omitempty"`
+	// Done is what the action made, changed or opened. The message says that to people. Programs
+	// get it as data, so Execute copies it there.
+	Done     any            `json:"-"`
 	UIEffect string         `json:"uiEffect,omitempty"`
 	Meta     map[string]any `json:"meta,omitempty"`
 	Warnings []string       `json:"warnings,omitempty"`
+}
+
+// Answer is what people see of the result. An action that sets Done has no answer, whatever it
+// did: its message says it.
+func (r Result) Answer() (any, bool) { return r.Data, r.Done == nil && r.Data != nil }
+
+// told gives programs what was done as data.
+func (r Result) told() Result {
+	if r.Done != nil {
+		r.Data = r.Done
+	}
+	return r
 }
 
 // UIEffectHandler optionally handles UI-layer actions when running inside the TUI.
@@ -150,6 +166,11 @@ func (d *Dispatcher) Catalog() *catalog.Catalog {
 
 // Execute validates and executes any registered catalog action or live dynamic verb record by ID.
 func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	res, err := d.execute(ctx, actionID, args)
+	return res.told(), err
+}
+
+func (d *Dispatcher) execute(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	spec, ok := d.catalog.Get(actionID)
 	var dynSteps []pipeline.StepSpec
 	isDynamic := false

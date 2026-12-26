@@ -8,7 +8,7 @@ func coordinationActions() []ActionSpec {
 	files := ParamSpec{Name: "files", Type: "string", Description: "Files and folders you are going to change, separated by commas; none clears it"}
 	return []ActionSpec{
 		{
-			ID: "coordination.check", Answers: true, Noun: "coordination", Verb: "check", Tier: "atomic", Mode: "normal",
+			ID: "coordination.check", Noun: "coordination", Verb: "check", Tier: "atomic", Mode: "normal",
 			Title: "Check Coordination", ShortLabel: "check",
 			Description: "Show who works on what in this repo, which files overlap and who has the release turn. Run it before your first code change and before a release. It changes nothing.",
 			Params: []ParamSpec{
@@ -17,7 +17,7 @@ func coordinationActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "coordination.report", Answers: true, Noun: "coordination", Verb: "report", Tier: "atomic", Mode: "normal",
+			ID: "coordination.report", Noun: "coordination", Verb: "report", Tier: "atomic", Mode: "normal",
 			Title: "Report your work", ShortLabel: "report",
 			Description: "Tell the other agents what you work on: creates or updates your lane and answers with the overlaps. Run it again when the status or the files change. Never put secrets in it.",
 			Params: []ParamSpec{

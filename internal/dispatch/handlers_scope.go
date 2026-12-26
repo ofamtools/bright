@@ -141,7 +141,7 @@ func (d *Dispatcher) dispatchScopeCreate(ctx context.Context, actionID string, a
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Created & activated scope %s %s", spec.Icon, spec.Title),
-			Data:     used,
+			Done:     used,
 			Meta:     map[string]any{"activeId": used.ID},
 		}, nil
 	}
@@ -150,7 +150,7 @@ func (d *Dispatcher) dispatchScopeCreate(ctx context.Context, actionID string, a
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Created scope %s %s", spec.Icon, spec.Title),
-		Data:     rec,
+		Done:     rec,
 	}, nil
 }
 
@@ -175,7 +175,7 @@ func (d *Dispatcher) dispatchScopeUse(ctx context.Context, actionID string, args
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Active scope -> %s %s", spec.Icon, spec.Title),
-		Data:     updated,
+		Done:     updated,
 		Meta:     map[string]any{"activeId": updated.ID, "previousId": prevID},
 	}, nil
 }
@@ -191,7 +191,7 @@ func (d *Dispatcher) dispatchScopeClear(ctx context.Context, actionID string, ar
 	return Result{
 		ActionID: actionID,
 		Message:  "Cleared active scope (global view)",
-		Data:     map[string]any{"activeId": "", "previousId": prevID},
+		Done:     map[string]any{"activeId": "", "previousId": prevID},
 		Meta:     map[string]any{"activeId": "", "previousId": prevID},
 	}, nil
 }
@@ -249,7 +249,7 @@ func (d *Dispatcher) dispatchScopeBind(ctx context.Context, actionID string, arg
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("%s #%s %s scope %s", verb, tagName, prep, updated.Title()),
-			Data:     updated,
+			Done:     updated,
 		}, nil
 	}
 
@@ -303,7 +303,7 @@ func (d *Dispatcher) dispatchScopeBind(ctx context.Context, actionID string, arg
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Bound %s to scope %s", relRef, updated.Title()),
-			Data:     updated,
+			Done:     updated,
 		}, nil
 	}
 
@@ -315,7 +315,7 @@ func (d *Dispatcher) dispatchScopeBind(ctx context.Context, actionID string, arg
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Unbound %s from scope %s", relRef, updated.Title()),
-		Data:     updated,
+		Done:     updated,
 	}, nil
 }
 

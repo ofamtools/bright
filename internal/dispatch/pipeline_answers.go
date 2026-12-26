@@ -109,7 +109,7 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Recorded %s completion for run %s step %s (%d artifact(s))", status, runID, stepID, len(registeredArtifacts)),
-			Data:     sigRec,
+			Done:     sigRec,
 		}, true, nil
 	}
 	return Result{}, false, nil

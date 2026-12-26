@@ -61,7 +61,7 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Created project %s %s", rec.StringProp("icon"), rec.Title()), Data: rec}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created project %s %s", rec.StringProp("icon"), rec.Title()), Done: rec}, nil
 
 	case "project.assign":
 		ref := domain.Ref{Kind: strArg(args, "kind"), ID: strArg(args, "id")}
@@ -86,7 +86,7 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 			} else if rec.Kind == "dir" && rec.StringProp("path") != "" {
 				_, _ = d.assignDirToProject(ctx, proj.Ref(), rec.StringProp("path"), rec.Title(), rec.StringProp("description"), false)
 			}
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), proj.Title()), Data: rel}, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), proj.Title()), Done: rel}, nil
 		}
 		if remID := strArg(args, "remove"); remID != "" {
 			projRef := domain.Ref{Kind: "project", ID: remID}
@@ -102,7 +102,7 @@ func (d *Dispatcher) dispatchProjectAction(ctx context.Context, actionID string,
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Assigned %s to %d project(s)", rec.Title(), len(projects)),
-			Data:     projects,
+			Done:     projects,
 		}, nil
 
 	case "project.items":
@@ -200,7 +200,7 @@ func (d *Dispatcher) dispatchContextAttach(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached %s <-> %s", itemRef, targetRec.Title()), Data: rel}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached %s <-> %s", itemRef, targetRec.Title()), Done: rel}, nil
 	}
 	if remKind, remID := strArg(args, "removeKind"), strArg(args, "removeId"); remKind != "" && remID != "" {
 		itemRef := domain.Ref{Kind: remKind, ID: remID}
@@ -228,7 +228,7 @@ func (d *Dispatcher) dispatchContextAttach(ctx context.Context, actionID string,
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Synced %d linked item(s) on %s", len(want), targetRec.Title()),
-		Data:     want,
+		Done:     want,
 	}, nil
 }
 
@@ -319,7 +319,7 @@ func (d *Dispatcher) dispatchTaskAssign(ctx context.Context, actionID string, ar
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Assigned %d item(s) to %s", len(want), rec.Title()),
-			Data:     want,
+			Done:     want,
 		}, nil
 	}
 
@@ -335,7 +335,7 @@ func (d *Dispatcher) dispatchTaskAssign(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), taskRec.Title()), Data: rel}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> %s", rec.Title(), taskRec.Title()), Done: rel}, nil
 	}
 
 	if remID := strArg(args, "remove"); remID != "" {
@@ -352,7 +352,7 @@ func (d *Dispatcher) dispatchTaskAssign(ctx context.Context, actionID string, ar
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Assigned %s to %d task(s)", rec.Title(), len(tasks)),
-		Data:     tasks,
+		Done:     tasks,
 	}, nil
 }
 

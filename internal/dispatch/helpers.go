@@ -116,7 +116,7 @@ func (d *Dispatcher) dispatchHelper(ctx context.Context, actionID string, args m
 		return Result{ActionID: actionID, Message: helperLine(call), Data: call}, nil
 	}
 	if call.State != domain.AIRunning {
-		return Result{ActionID: actionID, Message: call.Title() + " does not run any more", Data: call}, nil
+		return Result{ActionID: actionID, Message: call.Title() + " does not run any more", Done: call}, nil
 	}
 	if call.Kind == domain.AIMessageCheck && !d.ownersHand(ctx) {
 		// Without the check the message is sent, so its sender must not end it.
