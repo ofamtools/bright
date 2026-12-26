@@ -1,6 +1,7 @@
 package result
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -51,6 +52,18 @@ func newBody(a page.Answer, s page.Snapshot) body {
 	b.parts = lists > 1
 	if b.kind() != "" && b.bare() && !b.parts {
 		b.rows, b.tree = outline(b.rows, schemaOf(b.kind(), s))
+	}
+	return b
+}
+
+// kept is the answer of an action that was run for what it does: its record as a row, or its
+// message.
+func (b body) kept(a page.Answer, s page.Snapshot) body {
+	if rec, ok := s.Record(b.one); ok {
+		return body{rows: []row{{rec: rec, title: rec.Title()}}}
+	}
+	if len(b.rows) == 0 && b.text == "" || !b.one.IsZero() {
+		return body{text: cmp.Or(a.Message, a.Title+": done"), plain: true}
 	}
 	return b
 }

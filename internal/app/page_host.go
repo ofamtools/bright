@@ -560,7 +560,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 	if kind == overlayTasks {
 		box = tasks.ModalBox(r, newPageSnapshot(a))
 	} else if a.dialogOpen() {
-		box = a.modalBox(r)
+		box = a.formBox(r, a.modalBox(r))
 	}
 	a.do(p, page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})
 	if a.ui.overlay != kind {

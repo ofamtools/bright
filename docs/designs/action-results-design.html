@@ -48,26 +48,24 @@ ul{margin:.3rem 0}
 <pre>
   List panes                                                                                                   6 panes · 22:31
   List all live terminal multiplexer panes and their status.
-  pane.list · nothing filled in
 
     TITLE                                          STATUS        HARNESS     TASK                               UPDATED
   ▌ ▸ Fix the login form                           working       claude      Login does not work                2m
     ▸ Release notes                                idle          codex       Release 0.4                        1h
     ▸ zsh                                          idle          shell       -                                  3h
 
-  enter open · / find · N run again · O open Feed · Y copy all · esc back
+  enter open · / find · N run again · J as text · O all on Feed · esc back
 </pre>
 <h3>80 columns</h3>
 <pre>
   List panes                                                     6 panes · 22:31
   List all live terminal multiplexer panes and their status.
-  pane.list · nothing filled in
 
     TITLE                                STATUS     HARNESS     TASK
   ▌ ▸ Fix the login form                 working    claude      Login does not…
     ▸ Release notes                      idle       codex       Release 0.4
 
-  enter open · / find · N run again · O open Feed · Y copy all · esc back
+  enter open · / find · N run again · J as text · O all on Feed · esc back
 </pre>
 <ul><li>The page's own keys are ones that no record uses, so <code>e</code>, <code>*</code>, <code>d</code>, <code>y y</code>, <code>a</code>, <code>;</code> and the rest work on the row as everywhere.</li>
 <li>Rows are read again when the store changes. <code>N</code> runs the action again. It never runs again by itself.</li></ul>
@@ -77,12 +75,11 @@ ul{margin:.3rem 0}
 <pre>
   List panes                                                                                      2 of 6 selected · 6 panes · 22:31
   List all live terminal multiplexer panes and their status.
-  pane.list · nothing filled in
 
         TITLE                                      STATUS        HARNESS     TASK                               UPDATED
-    [x] ▸ Fix the login form                       working       claude      Login does not work                2m
-  ▌ [x] ▸ Release notes                            idle          codex       Release 0.4                        1h
-    [ ] ▸ zsh                                      idle          shell       -                                  3h
+     ●  ▸ Fix the login form                       working       claude      Login does not work                2m
+  ▌  ●  ▸ Release notes                            idle          codex       Release 0.4                        1h
+     ○  ▸ zsh                                      idle          shell       -                                  3h
 
   ─ DO WITH 2 PANES ───────────────────────────────────────────────────────────────────────────────────────────────────────────
    Send prompt   Stop pane   Assign task   Star   Pin   Edit tags   Archive   All actions…
@@ -93,12 +90,11 @@ ul{margin:.3rem 0}
 <pre>
   List panes                                                     6 panes · 22:31
   Archive: 1 of 2 worked, 1 did not
-  pane.list · nothing filled in
 
         TITLE                          STATUS     HARNESS     RESULT
-    [ ] ▸ Fix the login form           working    claude      ✗ pane is attached
-  ▌ [ ] ▸ Release notes                archived   codex       ✓ Archive
-    [ ] ▸ zsh                          idle       shell
+     ○  ▸ Fix the login form           working    claude      ✗ pane is attached
+  ▌  ○  ▸ Release notes                archived   codex       ✓ Archive
+     ○  ▸ zsh                          idle       shell
 
   ─ DO WITH “Release notes” ──────────────────────────────────────────────────
    Send prompt   Stop pane   Assign task   Star   All actions…
@@ -111,16 +107,17 @@ ul{margin:.3rem 0}
 <li>With several selected, an action runs once for each row. Actions that only make sense for one (they answer, or go to another page) stay in the list, last, and say "one at a time".</li>
 <li>An action that destroys asks once for the whole selection, with the dialog that exists. One that sends a text to somebody asks once when several are selected.</li>
 <li>A row keeps its result until the next action. "Worked" is said only when all rows worked; else the failed ones stay selected, so the same action can be run again on them.</li>
-<li><code>bulk.apply</code> and marks stay as they are. Marked rows of the list start selected.</li></ul>
+<li>The first two are marks in the catalog, as data: <code>single</code> (one record at a time) and <code>sends</code> (asks first for several). Extensions and own verbs can set them too.</li>
+<li><code>bulk.apply</code> and marks stay as they are.</li></ul>
 
 <h2 id="c">Step c: the form on the page</h2>
 <h3>132 columns</h3>
 <pre>
   List tasks                                                                                       3 of 41 selected · 41 tasks · 22:31
         TITLE                                      STATUS        PRIORITY    PROJECT
-    [x] ☑ Write the notes                          todo          p2          Bright
-    [x] ☑ Check the pictures                       todo          p2          Bright
-  ▌ [x] ☑ Ask for a review                         todo          p1          Bright
+     ●  ☑ Write the notes                          todo          p2          Bright
+     ●  ☑ Check the pictures                       todo          p2          Bright
+  ▌  ●  ☑ Ask for a review                         todo          p1          Bright
 
   ┌──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
   │ Pick task status · for 3 tasks                                                                                             │
@@ -144,19 +141,24 @@ ul{margin:.3rem 0}
   └──────────────────────────────────────────────────────────────────────────┘
 </pre>
 <ul><li>It is the action form that exists, with its pickers and choices. It only stands in the lower part of this page instead of over the middle of the screen.</li>
-<li>After it ran, the page shows the answer, or the result in each row, or that it worked. The values stay for the next time (<code>N</code>).</li></ul>
+<li>After it ran, the page shows the answer, or the result in each row, or the record it made. <code>V</code> opens the form again with the same values. <code>N</code> runs a list again at once; for an action that makes or changes something it opens the form, so nothing is made twice by accident.</li>
+<li>Closing the form without running goes back to the page it was started from.</li>
+<li>One choice alone (a status, a record) stays the plain list that it is today.</li>
+<li>An action that fails because of a value nobody was asked for opens its form with the reason.</li></ul>
 
 <h2 id="full">Which page shows it better</h2>
 <p>The result opens first, because it shows just what was asked. <code>O</code> goes to the page where the noun lives. That is the noun's own property <code>opensOn</code>, so there is no list of actions in the code: tasks to Tasks, topics to Topics, panes to Feed. A noun without a page has no <code>O</code>.</p>
 
 <h2 id="code">Code</h2>
 <div class="card"><b>internal/page/result</b><span class="b">PAGE</span>
-<ul><li><code>Read(data, Asked) Answer</code><span class="b">PURE</span> turns any answer into rows, one record, or text. INTERNAL only.</li>
-<li><code>Page</code><span class="b">ZERO EXPORTED FIELDS</span> keeps the answer, the cursor, the search and the selection. CROSS-TYPE <code>list.List</code>, <code>searchbox.Box</code>; CROSS-SUBSYSTEM <code>view.Markdown</code>.</li></ul></div>
-<div class="card"><b>internal/app/result_host.go</b><span class="b x">CROSS-SUBSYSTEM</span>
-<ul><li><code>showAnswer(spec, args, result)</code>: called by <code>runAction</code>. Reads the answer, then record page, status line or Result page.</li>
-<li>Calls <code>result.Read</code>, <code>a.openHome</code>, <code>a.homeOf</code>.</li></ul></div>
-<div class="card"><b>catalog.ActionSpec.Answers</b><span class="b">DATA</span><ul><li>Read by the shell, <code>mcp.Server</code>, <code>catalog.list</code>, the Nouns page. Set by <code>VerbRecordToSpec</code> and extension actions too.</li></ul></div>
+<ul><li><code>newBody(answer, snapshot) body</code><span class="b">PURE</span> sorts any answer into rows, one record, or text. INTERNAL; CROSS-TYPE <code>data.Outline</code> for trees.</li>
+<li><code>Page</code><span class="b">ZERO EXPORTED FIELDS</span> has a <code>body</code>, a <code>choice</code> (selected rows, last results), a <code>strip</code> (actions) and an <code>ask</code> (open form). CROSS-TYPE <code>list.List</code>, <code>searchbox.Box</code>; CROSS-SUBSYSTEM <code>view.Markdown</code>.</li></ul></div>
+<div class="card"><b>internal/app/result_host.go, result_actions.go</b><span class="b x">CROSS-SUBSYSTEM</span>
+<ul><li><code>showAnswer</code>: called by <code>runAction</code>; sends <code>page.Answered</code>.</li>
+<li><code>fitsFor(records)</code>: the actions of the catalog that take these records, in order.</li>
+<li><code>runEach</code>: one record goes the way of the palette; several get one form, one question, then the dispatcher for each. The page gets <code>page.Outcome</code>.</li>
+<li><code>askOnResult</code>, <code>formBox</code>: make room on the page for the form dialog that exists.</li></ul></div>
+<div class="card"><b>catalog.ActionSpec: Answers, Single, Sends</b><span class="b">DATA</span><ul><li>Read by the shell, <code>mcp.Server</code>, <code>catalog.list</code>, the Nouns page. Set by <code>VerbRecordToSpec</code> and extension actions too.</li></ul></div>
 
 <h2 id="agents">Pages made by agents</h2>
 <p>A <code>page</code> record already has blocks: <code>heading</code>, <code>markdown</code>, <code>kv</code>, <code>records</code>. The parts of the Result page fit as blocks. This is the next step, not part of this work:</p>
@@ -168,5 +170,5 @@ ul{margin:.3rem 0}
 <p>The Custom page draws lines only. To take these blocks it needs a focus that moves between blocks. That is why it is a step of its own.</p>
 
 <h2 id="limits">Not done</h2>
-<ul><li>Going back to the Result page shows the last answer, not an older one.</li><li>An action that asks for values it can also do without shows them only with several rows selected.</li></ul>
+<ul><li>Esc goes back through the answers of this visit. They are not kept after Bright closes.</li><li>An action that asks for values it can also do without shows them only with several rows selected.</li></ul>
 </body></html>

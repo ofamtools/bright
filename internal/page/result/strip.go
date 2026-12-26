@@ -24,6 +24,7 @@ type strip struct {
 }
 
 func (t *strip) resize(w int) { t.w = w }
+func (t *strip) reset()       { *t = strip{w: t.w} }
 
 // offer reads the actions when they are for something else than before, and stays on the
 // same action if it is still there.

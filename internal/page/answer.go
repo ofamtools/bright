@@ -17,6 +17,8 @@ type Answer struct {
 	Data                 any
 	At                   time.Time
 	Shown                bool // the Result page is in front already
+	Asks                 bool // it takes values
+	Stay                 bool // it was run for what it does: only the form that asked for it shows this
 }
 
 // Value is one filled-in argument of an action.
@@ -73,3 +75,16 @@ type Did struct {
 	Ref domain.Ref
 	Err error
 }
+
+// Asking tells the Result page that the form of an action opens on it.
+type Asking struct {
+	Answer Answer // the action, without an answer yet
+	Fields int
+	Over   bool // it is for rows of the list, which stays
+}
+
+func (Asking) intent() {}
+
+// Dialogs is an optional Snapshot capability: whether a form, list or question is open over
+// the page.
+type Dialogs interface{ DialogOpen() bool }

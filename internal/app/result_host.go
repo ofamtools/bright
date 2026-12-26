@@ -9,24 +9,81 @@ import (
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/form"
 	"bright/internal/page/picker"
+	"bright/internal/page/result"
+	"bright/internal/render"
 )
 
 const pageResult pageID = domain.ResultPage
 
-// showAnswer opens what an action returned, when people run the action for that.
+// showAnswer opens what an action returned, when people run the action for that. An action
+// that is run for what it does shows it only on the page that asked for its values.
 func (a *App) showAnswer(actionID string, args map[string]any, res dispatch.Result) {
 	sp, ok := a.actionSpec(actionID)
-	if !ok || !sp.Answers || !a.settingBool(domain.ActionResultsSetting, true) {
+	if !ok || !a.settingBool(domain.ActionResultsSetting, true) || !sp.Answers && !a.ui.onPage(pageResult) {
 		return
 	}
 	a.refreshCacheIfNeeded()
-	a.tell(pageResult, page.Answered{Answer: page.Answer{
-		Action: actionID, Title: sp.Title, About: sp.Description, Noun: sp.Noun,
-		Args: args, Values: a.readableArgs(sp, args),
-		Message: res.Message, Warnings: res.Warnings, Data: res.Data,
+	answer := a.unanswered(sp, args)
+	answer.Message, answer.Warnings, answer.Data, answer.Stay = res.Message, res.Warnings, res.Data, !sp.Answers
+	a.tell(pageResult, page.Answered{Answer: answer})
+}
+
+// unanswered is what the Result page says about an action before it has run.
+func (a *App) unanswered(sp catalog.ActionSpec, args map[string]any) page.Answer {
+	return page.Answer{
+		Action: sp.ID, Title: sp.Title, About: sp.Description, Noun: sp.Noun,
+		Args: args, Values: a.readableArgs(sp, args), Asks: len(sp.Params) > 0,
 		At: time.Now(), Shown: a.ui.onPage(pageResult),
-	}})
+	}
+}
+
+// askOnResult makes room on the Result page for the form of an action.
+func (a *App) askOnResult(sp catalog.ActionSpec, args map[string]any, fields int, over bool) {
+	if a.ui.hasOverlay() || !a.settingBool(domain.ActionResultsSetting, true) {
+		return
+	}
+	answer := a.unanswered(sp, args)
+	a.tell(pageResult, page.Asking{Answer: answer, Fields: fields, Over: over && answer.Shown})
+}
+
+// askAfter opens the form of an action that did not work and that has values which nobody
+// was asked for. The form says what was wrong.
+func (a *App) askAfter(sp catalog.ActionSpec, args map[string]any) {
+	why := a.ui.problem()
+	if why == "" || a.ui.hasOverlay() || !a.settingBool(domain.ActionResultsSetting, true) {
+		return
+	}
+	if !slices.ContainsFunc(openValues(sp), func(p catalog.ParamSpec) bool { return domain.FormatValue(args[p.Name]) == "" }) {
+		return
+	}
+	a.actionFormFrom(sp.ID, args)
+	if a.ui.currentOverlay() == overlayForm {
+		a.tellOpenModal(form.SetError(why))
+	}
+	a.setStatus(why, true)
+}
+
+// formBox is where a form goes: on the Result page when that made room, or in the middle.
+func (a *App) formBox(area, middle render.Rect) render.Rect {
+	if a.ui.currentOverlay() == overlayForm && a.ui.onPage(pageResult) {
+		if p, ok := a.hosted.page(pageResult); ok {
+			if box, ok := p.(*result.Page).FormBox(area); ok {
+				return box
+			}
+		}
+	}
+	return middle
+}
+
+func (d pageSnapshot) DialogOpen() bool { return d.app.dialogOpen() }
+
+func (u *uiState) problem() string {
+	if u.statusIsErr {
+		return u.statusMsg
+	}
+	return ""
 }
 
 // readableArgs are the arguments that the action knows and that say something.

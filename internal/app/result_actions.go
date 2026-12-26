@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -126,12 +127,12 @@ func (a *App) runEach(p page.Page, e page.Each) {
 	}
 	asks := withoutRecord(sp)
 	asks.Title += " · " + a.countOf(e.Records)
-	a.actionFormFor(asks, nil, run)
+	a.actionFormFor(asks, nil, func(fields int) { a.askOnResult(asks, nil, fields, true) }, run)
 }
 
 func (a *App) runOnAll(p page.Page, sp catalog.ActionSpec, recs []domain.Record, values map[string]any) {
 	out := page.Outcome{Action: sp.ID, Title: sp.Title}
-	failed, why := 0, ""
+	failed, why, now := 0, "", newPageSnapshot(a)
 	for _, rec := range recs {
 		args := commandArgs(sp, rec, true)
 		for name, v := range values {
@@ -139,7 +140,13 @@ func (a *App) runOnAll(p page.Page, sp catalog.ActionSpec, recs []domain.Record,
 				args[name] = v
 			}
 		}
-		_, err := a.dispatcher.Execute(a.ctxBG(), sp.ID, args)
+		// Some actions say nothing when their record is gone.
+		var err error
+		if _, there := now.Current(rec.Ref()); !there {
+			err = errors.New("it is gone")
+		} else {
+			_, err = a.dispatcher.Execute(a.ctxBG(), sp.ID, args)
+		}
 		if err != nil {
 			failed++
 			why = err.Error()

@@ -94,7 +94,7 @@ func (p *Page) offer(s page.Snapshot) {
 }
 
 func (p *Page) stripShown() bool {
-	return !p.reading() && !p.strip.isEmpty() && p.lastH >= stripFrom
+	return !p.ask.isOpen() && !p.reading() && !p.strip.isEmpty() && p.lastH >= stripFrom
 }
 
 // acting is true when the keys go to the actions and not to the rows.

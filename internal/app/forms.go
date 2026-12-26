@@ -376,10 +376,12 @@ func (a *App) paletteActionForTarget(sp catalog.ActionSpec, rec domain.Record, o
 		return
 	}
 	if needsInput(sp, args) {
-		a.actionForm(sp.ID, args)
+		a.actionFormFrom(sp.ID, args)
 		return
 	}
+	a.setStatus("", false)
 	a.executeActionForTarget(sp.ID, args, rec, ok)
+	a.askAfter(sp, args)
 }
 
 func (a *App) pickRecord() {
@@ -495,12 +497,24 @@ func (a *App) createForm(kind string) {
 }
 
 func (a *App) actionForm(id string, args map[string]any) {
+	if a.ui.onPage(pageResult) {
+		a.actionFormFrom(id, args)
+		return
+	}
 	sp, _ := a.catalog.Get(id)
-	a.actionFormFor(sp, args, func(values map[string]any) { a.confirmOrRunAction(id, values) })
+	a.actionFormFor(sp, args, nil, func(values map[string]any) { a.confirmOrRunAction(id, values) })
+}
+
+// actionFormFrom opens the form on the Result page.
+func (a *App) actionFormFrom(id string, args map[string]any) {
+	sp, _ := a.actionSpec(id)
+	place := func(fields int) { a.askOnResult(sp, args, fields, domain.FormatValue(args["id"]) != "") }
+	a.actionFormFor(sp, args, place, func(values map[string]any) { a.confirmOrRunAction(id, values) })
 }
 
 // actionFormFor asks for the arguments of an action. One choice alone is a plain list.
-func (a *App) actionFormFor(sp catalog.ActionSpec, args map[string]any, submit func(map[string]any)) {
+// place, if any, makes room for the form.
+func (a *App) actionFormFor(sp catalog.ActionSpec, args map[string]any, place func(fields int), submit func(map[string]any)) {
 	required := map[string]bool{}
 	depends := map[string]string{}
 	var fields []form.Field
@@ -527,7 +541,11 @@ func (a *App) actionFormFor(sp catalog.ActionSpec, args map[string]any, submit f
 		if typ == domain.PropJSON && v == nil && p.Multiple {
 			v = []any{}
 		}
-		fields = append(fields, form.Field{Name: p.Name, Label: p.Name, Type: typ, Options: p.Enum, TargetKind: target, Value: v})
+		label := p.Name
+		if place != nil {
+			label = domain.HumanName(p.Name)
+		}
+		fields = append(fields, form.Field{Name: p.Name, Label: label, Type: typ, Options: p.Enum, TargetKind: target, Value: v})
 	}
 	if len(fields) == 1 {
 		f := fields[0]
@@ -545,6 +563,9 @@ func (a *App) actionFormFor(sp catalog.ActionSpec, args map[string]any, submit f
 			}
 			return
 		}
+	}
+	if place != nil {
+		place(len(fields) + 1)
 	}
 	a.beginDraft(sp.Title, fields, required, depends, submit)
 }

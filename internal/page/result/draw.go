@@ -38,6 +38,7 @@ type layout struct {
 	head         []string // the lines under the title
 	top          int      // the first row or line of text
 	rows, footer int
+	formY, formH int
 }
 
 func (p *Page) layout() layout {
@@ -48,11 +49,20 @@ func (p *Page) layout() layout {
 	lay := layout{ok: true, x: margin, w: w - 2*margin, footer: h - 1}
 	lay.head = p.header(lay.w)
 	lay.top = 2 + len(lay.head) + 1
+	if p.ask.alone() {
+		lay.formY, lay.formH = lay.top, p.ask.height(lay.footer-lay.top)
+		return lay
+	}
 	if !p.reading() {
 		lay.top++ // the names of the columns
 	}
 	lay.rows = lay.footer - 1 - lay.top
-	if p.stripShown() {
+	switch {
+	case p.ask.isOpen():
+		lay.formH = min(p.ask.height(lay.footer*2/3), lay.footer-2)
+		lay.formY = lay.footer - lay.formH
+		lay.rows = lay.formY - lay.top
+	case p.stripShown():
 		lay.rows -= stripLines
 	}
 	lay.rows = max(1, lay.rows)
@@ -62,8 +72,17 @@ func (p *Page) layout() layout {
 // header explains the answer: what the action does, what was filled in, and short values
 // that came with it.
 func (p *Page) header(w int) []string {
-	out := render.Wrap(view.Unmarked(p.answer.About), w)
-	out = out[:min(2, len(out))]
+	about := p.answer
+	if p.ask.alone() {
+		about = p.ask.about()
+	}
+	out := render.Wrap(view.Unmarked(about.About), w)
+	if len(out) > 2 {
+		out = []string{out[0], runewidth.Truncate(out[1], w-1, "") + "…"}
+	}
+	if p.ask.alone() {
+		return out
+	}
 	line := func(values []page.Value) string {
 		var parts []string
 		for _, v := range values {
@@ -157,6 +176,13 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	x := r.X + lay.x
+	if p.ask.alone() {
+		c.Screen.DrawTruncated(x, r.Y+1, lay.w, p.ask.about().Title, pal.Text, pal.Bg, vt.AttrBold)
+		for i, line := range lay.head {
+			c.Screen.DrawTruncated(x, r.Y+2+i, lay.w, line, pal.TextDim, pal.Bg, 0)
+		}
+		return
+	}
 	if !p.ran {
 		c.Screen.DrawTruncated(x, r.Y+1, lay.w, "Nothing was run yet. Actions such as List panes show their answer here.", pal.Muted, pal.Bg, 0)
 		return
@@ -210,20 +236,29 @@ func (p *Page) hint(s page.Snapshot) string {
 	if _, name := p.home(s); name != "" {
 		home = " · O all on " + name
 	}
+	run := "N run again"
+	if p.answer.Asks {
+		run += " · V other values"
+	}
 	switch {
+	case p.ask.isOpen():
+		return "The form is for " + p.target + " · esc keeps the list"
 	case p.view == viewRow || p.reading() && p.body.size() > 0:
 		return "j/k scroll · y copy · esc back to the list"
 	case p.reading():
-		return "j/k scroll · / find · y copy · N run again · esc back"
+		return "j/k scroll · / find · y copy · " + run + " · esc back"
 	}
 	esc := " · esc back"
+	if len(p.past) > 0 {
+		esc = " · esc to " + p.past[len(p.past)-1].answer.Title
+	}
 	switch {
 	case p.acting():
 		return "h/l choose · enter run · tab back to the rows"
 	case p.choice.size() > 0:
 		esc = fmt.Sprintf(" · esc clears the %d selected", p.choice.size())
 	}
-	return "enter open · space select · tab actions · / find · N run again · J as text" + home + esc
+	return "enter open · space select · tab actions · / find · " + run + " · J as text" + home + esc
 }
 
 // drawVerdict says how the last action went, and why it did not work on the current row.

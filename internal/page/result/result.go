@@ -33,6 +33,8 @@ type Page struct {
 	columns []column
 	choice  choice
 	strip   strip
+	ask     ask
+	past    []visit
 	target  string // what an action would run on, in words
 	search  *searchbox.Box
 	scroll  int
@@ -55,6 +57,7 @@ func Spec() page.Spec {
 		key("esc", "!counting", "back", 0),
 		key("N", "", "again", 0),
 		key("O", "", "home", 0),
+		key("V", "", "values", 0),
 		key("J", "", "text", 0),
 		key("y", "reading == true", "copy", 0),
 		key("G", "reading == true", "end", 0),
@@ -103,7 +106,14 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	var out []page.Effect
 	switch in := in.(type) {
 	case page.Answered:
-		out = p.take(in.Answer, s)
+		if a := in.Answer; !a.Stay || p.ask.waitsFor(a.Action) {
+			out = p.take(a, s)
+		}
+	case page.Asking:
+		p.ask.start(in)
+		if !in.Answer.Shown {
+			out = []page.Effect{page.GoTo{Page: domain.ResultPage}}
+		}
 	case page.Outcome:
 		p.choice.took(in)
 		p.columns = p.fitColumns(s)
@@ -115,6 +125,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if wider {
 			p.columns = p.fitColumns(s)
 		}
+		out = p.endAsk(s)
 	case page.Search:
 		if p.search.DoForKind(in, s, p.body.kind()) {
 			p.rows.Reset()
@@ -154,14 +165,25 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 // take shows an answer: one record on its own page, nothing as a message, and the rest here.
 func (p *Page) take(a page.Answer, s page.Snapshot) []page.Effect {
 	b := newBody(a, s)
+	if a.Stay {
+		b = b.kept(a, s)
+	}
 	switch {
 	case !b.single().IsZero():
+		p.ask.end()
 		return []page.Effect{page.Open{Ref: b.single()}}
 	case b.isEmpty():
 		return []page.Effect{page.Status{Text: nothing(a)}}
 	}
 	same := p.ran && p.answer.Action == a.Action && fmt.Sprint(p.answer.Values) == fmt.Sprint(a.Values)
 	was, _ := p.current()
+	switch {
+	case !a.Shown || p.ask.visits():
+		p.past = nil
+	case p.ran && !same:
+		p.past = append(p.past, visit{answer: p.answer, at: was.ref()})
+	}
+	p.ask.end()
 	p.answer, p.body, p.ran = a, b, true
 	p.view, p.scroll = viewList, 0
 	if b.size() == 0 {
@@ -170,7 +192,8 @@ func (p *Page) take(a page.Answer, s page.Snapshot) []page.Effect {
 	if !same {
 		p.rows.Reset()
 		p.search.Do(page.Search{Op: "clear"})
-		p.choice, p.strip = newChoice(), strip{w: p.strip.w}
+		p.choice = newChoice()
+		p.strip.reset()
 	}
 	p.search.SetTargetKind(b.kind())
 	p.sift(s)
@@ -273,10 +296,15 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		case p.search.Text() != "":
 			p.search.Do(page.Search{Op: "clear"})
 			p.sift(s)
+		case len(p.past) > 0:
+			p.earlier(s)
 		default:
 			return []page.Effect{page.Back{}}
 		}
 	case "again":
+		if p.answer.Stay {
+			return p.again()
+		}
 		if p.ran {
 			return []page.Effect{page.Run{Action: p.answer.Action, Args: p.answer.Args}}
 		}
@@ -285,6 +313,8 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 			return []page.Effect{page.GoTo{Page: id}}
 		}
 		return []page.Effect{page.Status{Text: "No page of Bright lists these"}}
+	case "values":
+		return p.again()
 	case "text":
 		if p.body.size() > 0 {
 			if p.scroll = 0; p.view == viewText {
@@ -345,4 +375,20 @@ func (p *Page) refresh(s page.Snapshot, visible int) {
 	for i := p.rows.Top(); i < min(p.rows.Top()+visible, len(p.shown)); i++ {
 		p.body.refresh(p.shown[i], s)
 	}
+}
+
+// visit is an answer that another one replaced, and the row that was open.
+type visit struct {
+	answer page.Answer
+	at     domain.Ref
+}
+
+// earlier goes back to the answer before this one.
+func (p *Page) earlier(s page.Snapshot) {
+	last := p.past[len(p.past)-1]
+	rest := p.past[:len(p.past)-1]
+	p.past = nil
+	p.take(last.answer, s)
+	p.past = rest
+	p.goTo(last.at)
 }
