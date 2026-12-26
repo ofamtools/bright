@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -116,6 +118,7 @@ func TestActionOnSelectedRows(t *testing.T) {
 	}
 	h.line("all 2 of them")
 	h.press("y")
+	h.runEnds()
 	h.line(": all 2 worked")
 
 	p, _ := h.a.hosted.page(pageResult)
@@ -123,7 +126,70 @@ func TestActionOnSelectedRows(t *testing.T) {
 	sp, _ := h.a.catalog.Get("record.toggle_star")
 	gone := domain.Record{Kind: "task", ID: "no-such-task"}
 	h.a.runOnAll(p, sp, append(recs, gone), nil)
+	h.runEnds()
 	h.line("1 of 2 worked, 1 did not")
+}
+
+// runEnds draws frames until the run in the background is over.
+func (h *uiHarness) runEnds() {
+	h.t.Helper()
+	h.waitFor(func() bool { return !h.a.run.isOn() })
+}
+
+func (h *uiHarness) waitFor(ok func() bool) {
+	h.t.Helper()
+	for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(time.Millisecond) {
+		if h.screen(); time.Now().After(end) {
+			h.t.Fatalf("it did not happen:\n%s", h.screen())
+		}
+	}
+}
+
+// slowRun selects three tasks and runs on them an action that waits for the test each time.
+func slowRun(t *testing.T) (h *uiHarness, step chan struct{}, ran *atomic.Int32) {
+	h, step, ran = newUI(t), make(chan struct{}), &atomic.Int32{}
+	h.palette("task.list")
+	var recs []domain.Record
+	for range 3 {
+		rec, _ := h.a.focusedRecord()
+		recs = append(recs, rec)
+		h.press("space")
+	}
+	p, _ := h.a.hosted.page(pageResult)
+	h.a.startRun(p, "task.slow", "Slow", recs, func(domain.Record) error {
+		<-step
+		ran.Add(1)
+		return nil
+	})
+	step <- struct{}{}
+	h.waitFor(func() bool { return strings.Contains(h.screen(), "Slow: 1 of 3 done") })
+	return h, step, ran
+}
+
+func TestEscStopsTheRest(t *testing.T) {
+	h, step, ran := slowRun(t)
+	h.a.tell(pageResult, page.Command{Name: "act", Arg: "record.toggle_star"})
+	h.wantStatus("still runs", true)
+	h.press("esc")
+	h.line("stops after this one")
+	step <- struct{}{}
+	h.runEnds()
+	h.line("Slow: stopped, 2 of 3 done, 1 not run")
+	if scr := h.screen(); ran.Load() != 2 || strings.Count(scr, "✓ done") != 2 || !strings.Contains(scr, "DO WITH “") {
+		t.Fatalf("ran %d times; the rows must say it, and the one left stays selected:\n%s", ran.Load(), scr)
+	}
+}
+
+func TestRunGoesOnWithoutThePage(t *testing.T) {
+	h, step, ran := slowRun(t)
+	h.press("g", "4")
+	step <- struct{}{}
+	step <- struct{}{}
+	h.runEnds()
+	if h.a.ui.page != pageTasks || ran.Load() != 3 {
+		t.Fatalf("page %q, ran %d times", h.a.ui.page, ran.Load())
+	}
+	h.wantStatus("Slow: all 3 worked", false)
 }
 
 // An action that takes a selection must run without the page of its noun.

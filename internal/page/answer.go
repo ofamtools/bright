@@ -1,6 +1,7 @@
 package page
 
 import (
+	"fmt"
 	"time"
 
 	"bright/internal/domain"
@@ -54,8 +55,8 @@ type Doing interface {
 	FitsFor(recs []domain.Record) []Fit
 }
 
-// Each runs an action on every record: it asks for values and for a yes once, for all. The
-// page then receives an Outcome.
+// Each runs an action on every record in the background: it asks for values and for a yes
+// once, for all. The page receives an Outcome each time one is done.
 type Each struct {
 	Action  string
 	Records []domain.Record
@@ -63,17 +64,93 @@ type Each struct {
 
 func (Each) effect() {}
 
-// Outcome is what an action did to each record.
+// StopEach stops the run of an Each after the record that it is at.
+type StopEach struct{}
+
+func (StopEach) effect() {}
+
+// Outcome is what an action did to each record, so far when it is still running.
 type Outcome struct {
-	Action, Title string
-	Did           []Did
+	Action, Title     string
+	Did               []Did
+	Running, Stopping bool
 }
 
 func (Outcome) intent() {}
 
 type Did struct {
-	Ref domain.Ref
-	Err error
+	Ref   domain.Ref
+	Err   error
+	State DidState
+}
+
+// DidState is how far an action is with one record.
+type DidState int
+
+const (
+	DidRun   DidState = iota // it ran, and Err says how that went
+	DidWait                  // its turn comes
+	DidStart                 // it is running now
+	DidSkip                  // the run was stopped before its turn
+)
+
+func (d Did) Words() string {
+	switch {
+	case d.State == DidWait:
+		return "waiting"
+	case d.State == DidStart:
+		return "running"
+	case d.State == DidSkip:
+		return "not run"
+	case d.Err != nil:
+		return "✗ " + d.Err.Error()
+	}
+	return "✓ done"
+}
+
+func (d Did) Failed() bool { return d.Err != nil }
+func (d Did) Worked() bool { return d.State == DidRun && d.Err == nil }
+
+func (o Outcome) count(is func(Did) bool) int {
+	n := 0
+	for _, d := range o.Did {
+		if is(d) {
+			n++
+		}
+	}
+	return n
+}
+
+func (o Outcome) Failed() int { return o.count(Did.Failed) }
+func (o Outcome) Worked() int { return o.count(Did.Worked) }
+
+// Verdict says how it went, or how far it is.
+func (o Outcome) Verdict() string {
+	total, good, bad := len(o.Did), o.Worked(), o.Failed()
+	switch left := total - good - bad; {
+	case o.Running:
+		text := fmt.Sprintf("%s: %d of %d done", o.Title, good+bad, total)
+		if bad > 0 {
+			text += fmt.Sprintf(", %d did not work", bad)
+		}
+		if o.Stopping {
+			text += " · stops after this one"
+		}
+		return text
+	case left > 0 && bad > 0:
+		return fmt.Sprintf("%s: stopped, %d of %d done, %d did not work, %d not run", o.Title, good+bad, total, bad, left)
+	case left > 0:
+		return fmt.Sprintf("%s: stopped, %d of %d done, %d not run", o.Title, good, total, left)
+	case bad == 0 && total == 1:
+		return o.Title + ": done"
+	case bad == 0:
+		return fmt.Sprintf("%s: all %d worked", o.Title, total)
+	case total == 1:
+		return o.Title + ": did not work"
+	case good == 0:
+		return fmt.Sprintf("%s: none of the %d worked", o.Title, total)
+	}
+	return fmt.Sprintf("%s: %d of %d worked, %d did not", o.Title, good, total, bad)
 }
 
 // Asking tells the Result page that the form of an action opens on it.

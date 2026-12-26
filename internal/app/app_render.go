@@ -16,6 +16,7 @@ import (
 
 func (a *App) renderAndFlush(w io.Writer) {
 	start := time.Now()
+	a.followRun()
 	a.refreshCacheIfNeeded()
 	a.reads.forget()
 	a.pollReplayPane()

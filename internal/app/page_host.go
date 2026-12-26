@@ -342,6 +342,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			}
 		case page.Each:
 			a.runEach(p, e)
+		case page.StopEach:
+			a.run.stop()
 		case page.Copy:
 			a.copyText(e)
 		case page.Status:

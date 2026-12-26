@@ -383,7 +383,7 @@ func (d *Dispatcher) buildStepScope(ctx context.Context, spec catalog.ActionSpec
 		if scope.Focus == nil {
 			scope.Focus = map[string]any{"kind": fKind, "id": fID}
 		}
-	} else if focus := d.focusSnapshot(); focus != nil {
+	} else if focus := d.focusSnapshot(ctx); focus != nil {
 		scope.Focus = focus
 	}
 

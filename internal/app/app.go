@@ -66,6 +66,8 @@ type App struct {
 	checkouts   *backgroundRead[page.ShowRepos]
 	steps       *stepsStrip
 	pageTabs    *pageTabs
+	run         *actionRun
+	calls       *windowCalls
 	localWebSrv *web.Server
 	demo        bool
 
@@ -124,6 +126,8 @@ func New(opts Options) *App {
 		checkouts:   &backgroundRead[page.ShowRepos]{},
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
+		run:         &actionRun{},
+		calls:       &windowCalls{},
 		demo:        opts.Demo,
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),

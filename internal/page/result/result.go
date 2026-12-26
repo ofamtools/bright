@@ -287,6 +287,8 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		return p.act(p.strip.current())
 	case "back":
 		switch {
+		case p.choice.running() && !p.choice.stopping():
+			return []page.Effect{page.StopEach{}}
 		case p.acting():
 			p.strip.setFocus(false)
 		case p.reading() && p.body.size() > 0:

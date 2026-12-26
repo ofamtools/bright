@@ -1,7 +1,6 @@
 package result
 
 import (
-	"fmt"
 	"slices"
 
 	"bright/internal/domain"
@@ -29,56 +28,35 @@ func (c choice) toggle(ref domain.Ref) {
 	}
 }
 
-// took keeps what an action did. Only the rows that failed stay selected, so that it can run
-// on them again; when all worked, the selection stays for the next action.
+// took keeps what an action did, or how far it is. At the end only the rows that it did not
+// work on stay selected, so that it can run on them again; when all worked, the selection
+// stays for the next action.
 func (c *choice) took(out page.Outcome) {
+	if c.last.Running && len(out.Did) == 1 {
+		return // an action on one row meanwhile, which has its message in the status line
+	}
 	c.last = out
-	if bad := c.failed(); bad == 0 || bad == len(out.Did) {
+	if good := out.Worked(); out.Running || good == 0 || good == len(out.Did) {
 		return
 	}
 	for _, did := range out.Did {
-		if did.Err == nil {
+		if did.Worked() {
 			delete(c.picked, did.Ref)
 		}
 	}
 }
 
-func (c choice) failed() int {
-	n := 0
-	for _, did := range c.last.Did {
-		if did.Err != nil {
-			n++
-		}
-	}
-	return n
-}
+func (c choice) failed() int     { return c.last.Failed() }
+func (c choice) ran() bool       { return len(c.last.Did) > 0 }
+func (c choice) running() bool   { return c.last.Running }
+func (c choice) stopping() bool  { return c.last.Stopping }
+func (c choice) verdict() string { return c.last.Verdict() }
 
-func (c choice) ran() bool { return len(c.last.Did) > 0 }
-
-// verdict says how the last action went.
-func (c choice) verdict() string {
-	total, bad := len(c.last.Did), c.failed()
-	switch {
-	case bad == 0 && total == 1:
-		return c.last.Title + ": done"
-	case bad == 0:
-		return fmt.Sprintf("%s: all %d worked", c.last.Title, total)
-	case total == 1:
-		return c.last.Title + ": did not work"
-	case bad == total:
-		return fmt.Sprintf("%s: none of the %d worked", c.last.Title, total)
-	}
-	return fmt.Sprintf("%s: %d of %d worked, %d did not", c.last.Title, total-bad, total, bad)
-}
-
-// resultOf is what the last action did to one row, in a few words.
-func (c choice) resultOf(ref domain.Ref) (text string, ok bool) {
+// resultOf is what the last action did to one row.
+func (c choice) resultOf(ref domain.Ref) (page.Did, bool) {
 	i := slices.IndexFunc(c.last.Did, func(d page.Did) bool { return d.Ref == ref })
-	switch {
-	case i < 0:
-		return "", true
-	case c.last.Did[i].Err != nil:
-		return "✗ " + c.last.Did[i].Err.Error(), false
+	if i < 0 {
+		return page.Did{}, false
 	}
-	return "✓ done", true
+	return c.last.Did[i], true
 }

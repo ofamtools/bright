@@ -164,7 +164,7 @@ func (p *Page) fitColumns(s page.Snapshot) []column {
 // resultWidth is the room for what the last action did to a row.
 func (p *Page) resultWidth() int {
 	if p.choice.failed() == 0 {
-		return len("RESULT")
+		return len("waiting")
 	}
 	return min(resultMax, p.lastW/4)
 }
@@ -243,6 +243,8 @@ func (p *Page) hint(s page.Snapshot) string {
 	switch {
 	case p.ask.isOpen():
 		return "The form is for " + p.target + " · esc keeps the list"
+	case p.choice.running() && !p.choice.stopping():
+		return "esc stops the rest · it goes on when you leave this page"
 	case p.view == viewRow || p.reading() && p.body.size() > 0:
 		return "j/k scroll · y copy · esc back to the list"
 	case p.reading():
@@ -267,11 +269,14 @@ func (p *Page) drawVerdict(c page.Canvas, x, y, w int) {
 		return
 	}
 	text, fg := p.choice.verdict(), c.Palette.Emerald
+	if p.choice.running() {
+		fg = c.Palette.Cyan
+	}
 	if p.choice.failed() > 0 {
 		fg = c.Palette.Crimson
 		if r, ok := p.current(); ok {
-			if why, ok := p.choice.resultOf(r.ref()); !ok {
-				text += " · this one: " + strings.TrimPrefix(why, "✗ ")
+			if did, _ := p.choice.resultOf(r.ref()); did.Failed() {
+				text += " · this one: " + did.Err.Error()
 			}
 		}
 	}
@@ -362,10 +367,14 @@ func (p *Page) drawRows(c page.Canvas, s page.Snapshot, lay layout) {
 		searchbox.DrawHighlighted(c.Screen, tx, y, titleX+titleW-tx, title, fg, bg, attr, match.Spans(title), pal, highlight)
 		cx := titleX + titleW + columnGap
 		if resultW > 0 {
-			text, ok := p.choice.resultOf(row.ref())
-			resultFG := pal.Emerald
-			if !ok {
-				resultFG = pal.Crimson
+			text, resultFG := "", pal.Muted
+			if did, ok := p.choice.resultOf(row.ref()); ok {
+				text = did.Words()
+				if did.Failed() {
+					resultFG = pal.Crimson
+				} else if did.Worked() {
+					resultFG = pal.Emerald
+				}
 			}
 			c.Screen.DrawTruncated(cx, y, resultW, text, resultFG, bg, 0)
 			cx += resultW + columnGap

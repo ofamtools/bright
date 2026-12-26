@@ -107,6 +107,7 @@ ul{margin:.3rem 0}
 <li>With several selected, an action runs once for each row. Actions that only make sense for one (they answer, or go to another page) stay in the list, last, and say "one at a time".</li>
 <li>An action that destroys asks once for the whole selection, with the dialog that exists. One that sends a text to somebody asks once when several are selected.</li>
 <li>A row keeps its result until the next action. "Worked" is said only when all rows worked; else the failed ones stay selected, so the same action can be run again on them.</li>
+<li>An action on several rows runs in the background. The page says "3 of 50 done" and marks each row as it finishes. <b>esc</b> stops it after the row it is at: what is done stays done, the others say "not run" and stay selected. It goes on when the owner leaves the page, and its end is in the status line. The next one can start when it is over.</li>
 <li>The first two are marks in the catalog, as data: <code>single</code> (one record at a time) and <code>sends</code> (asks first for several). Extensions and own verbs can set them too.</li>
 <li><code>bulk.apply</code> and marks stay as they are.</li></ul>
 
@@ -157,6 +158,7 @@ ul{margin:.3rem 0}
 <ul><li><code>showAnswer</code>: called by <code>runAction</code>; sends <code>page.Answered</code>.</li>
 <li><code>fitsFor(records)</code>: the actions of the catalog that take these records, in order.</li>
 <li><code>runEach</code>: one record goes the way of the palette; several get one form, one question, then the dispatcher for each. The page gets <code>page.Outcome</code>.</li>
+<li><code>startRun</code> (action_run.go): the background run. Before each frame <code>followRun</code> hands over how far it is. What an action does to the window goes to the window's thread through <code>dispatch.OffWindow</code>.</li>
 <li><code>askOnResult</code>, <code>formBox</code>: make room on the page for the form dialog that exists.</li></ul></div>
 <div class="card"><b>catalog.ActionSpec: Answers, Single, Sends</b><span class="b">DATA</span><ul><li>Read by the shell, <code>mcp.Server</code>, <code>catalog.list</code>, the Nouns page. Set by <code>VerbRecordToSpec</code> and extension actions too.</li></ul></div>
 

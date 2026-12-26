@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"bright/internal/catalog"
+	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/confirm"
@@ -40,7 +42,8 @@ func (a *App) fitsFor(recs []domain.Record) []page.Fit {
 			Action: sp.ID, Title: sp.Title, Label: cmp.Or(sp.ShortLabel, sp.Title, sp.ID), About: sp.Description, Key: cmp.Or(a.normalKeyOf(sp.ID), sp.DefaultKey),
 			Single: sp.Single || sp.Answers, Confirms: a.asksFirst(sp, len(recs)),
 		}}
-		f.Label = strings.ToUpper(f.Label[:1]) + f.Label[1:]
+		_, first := utf8.DecodeRuneInString(f.Label)
+		f.Label = strings.ToUpper(f.Label[:first]) + f.Label[first:]
 		if needsInput(sp, commandArgs(sp, recs[0], true)) || len(recs) > 1 && !f.Single && len(openValues(sp)) > 0 {
 			for _, p := range withoutRecord(sp).Params {
 				if p.Required || !needsInput(sp, commandArgs(sp, recs[0], true)) {
@@ -104,6 +107,10 @@ func (a *App) runEach(p page.Page, e page.Each) {
 		a.paletteActionForTarget(sp, e.Records[0], true)
 		return
 	}
+	if a.run.isOn() {
+		a.stillRunning()
+		return
+	}
 	run := func(values map[string]any) {
 		if !a.asksFirst(sp, len(e.Records)) {
 			a.runOnAll(p, sp, e.Records, values)
@@ -131,9 +138,8 @@ func (a *App) runEach(p page.Page, e page.Each) {
 }
 
 func (a *App) runOnAll(p page.Page, sp catalog.ActionSpec, recs []domain.Record, values map[string]any) {
-	out := page.Outcome{Action: sp.ID, Title: sp.Title}
-	failed, why, now := 0, "", newPageSnapshot(a)
-	for _, rec := range recs {
+	hand := func(run func()) { a.calls.hand(run, a.markDirty) }
+	a.startRun(p, sp.ID, sp.Title, recs, func(rec domain.Record) error {
 		args := commandArgs(sp, rec, true)
 		for name, v := range values {
 			if domain.FormatValue(v) != "" {
@@ -141,28 +147,17 @@ func (a *App) runOnAll(p page.Page, sp catalog.ActionSpec, recs []domain.Record,
 			}
 		}
 		// Some actions say nothing when their record is gone.
-		var err error
-		if _, there := now.Current(rec.Ref()); !there {
-			err = errors.New("it is gone")
-		} else {
-			_, err = a.dispatcher.Execute(a.ctxBG(), sp.ID, args)
+		_, err := a.store.Get(a.ctxBG(), rec.Ref())
+		there := err == nil
+		if !there {
+			hand(func() { _, there = a.recordFor(rec.Ref()) })
 		}
-		if err != nil {
-			failed++
-			why = err.Error()
+		if !there {
+			return errors.New("it is gone")
 		}
-		out.Did = append(out.Did, page.Did{Ref: rec.Ref(), Err: err})
-	}
-	switch {
-	case failed == 0:
-		a.setStatus(fmt.Sprintf("%s: all %d worked", sp.Title, len(recs)), false)
-	case failed == len(recs):
-		a.setStatus(fmt.Sprintf("%s: none of the %d worked: %s", sp.Title, len(recs), why), true)
-	default:
-		a.setStatus(fmt.Sprintf("%s: %d of %d worked, %d did not. The rows say why.", sp.Title, len(recs)-failed, len(recs), failed), false)
-	}
-	a.refreshCacheIfNeeded()
-	a.do(p, out)
+		_, err = a.dispatcher.Execute(dispatch.OffWindow(a.ctxBG(), rec, hand), sp.ID, args)
+		return err
+	})
 }
 
 // noteOutcome marks the row of the Result page that an action was for, however it was started.
