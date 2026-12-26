@@ -228,7 +228,7 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 		s.mu.Unlock()
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -273,7 +273,7 @@ func (s *Store) applyUndoDeleteRecord(ctx context.Context, undoneSeq int64, ref 
 		s.mu.Unlock()
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return err
 	}

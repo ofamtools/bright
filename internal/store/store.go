@@ -292,7 +292,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
@@ -399,7 +399,7 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 		s.mu.Unlock()
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -644,7 +644,7 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 		s.mu.Unlock()
 		return domain.Relation{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return domain.Relation{}, err
 	}
@@ -687,7 +687,7 @@ func (s *Store) Unrelate(ctx context.Context, from domain.Ref, edge string, to d
 		s.mu.Unlock()
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -1075,7 +1075,7 @@ func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref 
 		return domain.Event{}, err
 	}
 	seq, _ := res.LastInsertId()
-	s.outside.wroteEvent(seq)
+	s.outside.stageEvent(tx, seq)
 	return domain.Event{
 		Seq:       seq,
 		Timestamp: now,

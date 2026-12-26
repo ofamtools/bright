@@ -147,7 +147,7 @@ func (s *Store) signalTx(ctx context.Context, tx *sql.Tx, ref domain.Ref) error 
 	}
 	seq, err := res.LastInsertId()
 	if err == nil {
-		s.outside.wroteSignal(seq)
+		s.outside.stageSignal(tx, seq)
 	}
 	return err
 }

@@ -195,3 +195,86 @@ func TestMirrorLosesNoWriteThatLandsWhileItReads(t *testing.T) {
 	}
 	sameAsStore(t, mine, m)
 }
+
+// SQLite gives the number of a row that was rolled back to the next writer. When that is another
+// process, its write must not pass for ours.
+func TestMirrorSeesOutsideWritesThatGotTheNumbersOfARollback(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		table string
+		props map[string]any
+	}{
+		{"history", "events", map[string]any{"title": "new"}},
+		{"signals", "record_signals", map[string]any{"lastOutput": "new"}},
+	} {
+		for _, end := range []string{"rollback", "failed commit"} {
+			t.Run(tc.name+" after a "+end, func(t *testing.T) {
+				mine, file := ledgerStore(t)
+				other := openStore(t, file)
+				a, b, c := domain.Ref{Kind: "pane", ID: "a"}, domain.Ref{Kind: "pane", ID: "b"}, domain.Ref{Kind: "pane", ID: "c"}
+				for _, ref := range []domain.Ref{a, b, c} {
+					save(t, mine, ref, map[string]any{"title": "old", "lastOutput": "old"})
+				}
+				if _, err := mine.CheckOutside(t.Context()); err != nil { // starts the watch
+					t.Fatal(err)
+				}
+				m := mine.NewMirror()
+				if _, err := m.Refresh(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+
+				lost := loseWrite(t, mine, a, tc.table, end == "failed commit")
+				save(t, other, b, tc.props)
+				if n := number(t, other, `SELECT MAX(seq) FROM `+tc.table); int64(n) != lost {
+					t.Fatalf("the outside write got number %d, want %d as the lost one", n, lost)
+				}
+				save(t, other, c, tc.props)
+				if fresh, err := mine.CheckOutside(t.Context()); err != nil || !fresh {
+					t.Fatalf("the outside writes were not seen (%v)", err)
+				}
+				got, err := m.Refresh(t.Context())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := []domain.Ref{b, c}; got.Whole() || !reflect.DeepEqual(got.Records(), want) {
+					t.Errorf("read %v (everything: %v), want %v", got.Records(), got.Whole(), want)
+				}
+				sameAsStore(t, mine, m)
+			})
+		}
+	}
+}
+
+// loseWrite writes a history row and a signal that are not saved, and gives the number that the
+// row in this table had.
+func loseWrite(t *testing.T, s *Store, ref domain.Ref, table string, atCommit bool) (seq int64) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.appendEventTx(ctx, tx, "record.updated", ref, map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.signalTx(ctx, tx, ref); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT MAX(seq) FROM `+table).Scan(&seq); err != nil {
+		t.Fatal(err)
+	}
+	if !atCommit {
+		if err := tx.Rollback(); err != nil {
+			t.Fatal(err)
+		}
+		return seq
+	}
+	cancel()
+	if err := s.commitLocked(tx); err == nil {
+		t.Fatal("the commit went through")
+	}
+	return seq
+}

@@ -12,22 +12,55 @@ import (
 
 // outsideWatch tells writes of other processes from our own. Its fields are guarded by Store.mu.
 type outsideWatch struct {
-	version int64    // PRAGMA data_version at the last look; it moves only when another connection commits
-	events  seqWatch // the history
-	signals seqWatch // changes without a history row
+	version int64      // PRAGMA data_version at the last look; it moves only when another connection commits
+	events  seqWatch   // the history
+	signals seqWatch   // changes without a history row
+	staged  stagedRows // ours, but not saved yet
 	primed  bool
 }
 
-func (w *outsideWatch) wroteEvent(seq int64) {
-	if w.primed {
-		w.events.wrote(seq)
+// stageEvent and stageSignal keep the number of a new row until its transaction is over.
+func (w *outsideWatch) stageEvent(tx *sql.Tx, seq int64) { w.stagedFor(tx).addEvent(seq) }
+
+func (w *outsideWatch) stageSignal(tx *sql.Tx, seq int64) { w.stagedFor(tx).addSignal(seq) }
+
+// stagedFor is what this transaction wrote. Writes come one after the other, so anything of
+// another transaction was rolled back.
+func (w *outsideWatch) stagedFor(tx *sql.Tx) *stagedRows {
+	if !w.staged.of(tx) {
+		w.staged = stagedRows{tx: tx}
 	}
+	return &w.staged
 }
 
-func (w *outsideWatch) wroteSignal(seq int64) {
-	if w.primed {
-		w.signals.wrote(seq)
+// finish ends a transaction. Only rows that were saved are ours: SQLite gives the numbers of
+// rows that were rolled back to whoever writes next, and that can be another process.
+func (w *outsideWatch) finish(tx *sql.Tx, saved bool) {
+	if saved && w.primed && w.staged.of(tx) {
+		w.events.wrote(w.staged.eventRows()...)
+		w.signals.wrote(w.staged.signalRows()...)
 	}
+	w.staged = stagedRows{}
+}
+
+// stagedRows are the new rows of a transaction that is not over.
+type stagedRows struct {
+	tx              *sql.Tx
+	events, signals []int64
+}
+
+func (r *stagedRows) of(tx *sql.Tx) bool  { return r.tx == tx }
+func (r *stagedRows) addEvent(seq int64)  { r.events = append(r.events, seq) }
+func (r *stagedRows) addSignal(seq int64) { r.signals = append(r.signals, seq) }
+func (r *stagedRows) eventRows() []int64  { return r.events }
+func (r *stagedRows) signalRows() []int64 { return r.signals }
+
+// commitLocked commits a write that has rows in the history or among the signals. Call it while
+// mu is held for writing.
+func (s *Store) commitLocked(tx *sql.Tx) error {
+	err := tx.Commit()
+	s.outside.finish(tx, err == nil)
+	return err
 }
 
 // moved records the data version and reports whether it changed. While it stays the same
@@ -68,7 +101,11 @@ type seqWatch struct {
 
 func (w *seqWatch) start(seq int64) { w.last, w.own = seq, map[int64]bool{} }
 
-func (w *seqWatch) wrote(seq int64) { w.own[seq] = true }
+func (w *seqWatch) wrote(seqs ...int64) {
+	for _, seq := range seqs {
+		w.own[seq] = true
+	}
+}
 
 func (w *seqWatch) passOwn() {
 	for seq := range w.own {

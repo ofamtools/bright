@@ -126,7 +126,7 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 		s.mu.Unlock()
 		return err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return err
 	}

@@ -199,7 +199,7 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}

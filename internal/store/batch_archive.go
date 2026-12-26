@@ -100,7 +100,7 @@ func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.R
 		events = append(events, ev)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return nil, err
 	}
@@ -203,7 +203,7 @@ func (s *Store) undoBatchRecordUpdates(ctx context.Context, batchID string, even
 		emitted = append(emitted, ev)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return "", err
 	}

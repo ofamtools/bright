@@ -225,7 +225,7 @@ func (s *Store) Relink(ctx context.Context, oldRef, newRef domain.Ref) (RelinkRe
 		return RelinkResult{}, fmt.Errorf("append relink audit event: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return RelinkResult{}, err
 	}
