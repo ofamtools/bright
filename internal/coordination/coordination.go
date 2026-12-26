@@ -325,6 +325,13 @@ func (r *Records) LinkedWorktree(lane domain.Record) (domain.Record, bool) {
 // paneIn is an open pane that works in a worktree. Many panes pass through the main checkout, so
 // there only a pane that has no other worktree counts.
 func (r *Records) paneIn(wt domain.Record) string {
+	if all := r.panesIn(wt); len(all) > 0 {
+		return all[0]
+	}
+	return ""
+}
+
+func (r *Records) panesIn(wt domain.Record) []string {
 	var in, passed []string
 	for id, pane := range r.panes {
 		if pane.StringProp("worktreeId") == wt.ID && r.IsOpen(id) {
@@ -333,18 +340,14 @@ func (r *Records) paneIn(wt domain.Record) string {
 	}
 	if !wt.BoolProp("mainCheckout") {
 		for _, id := range r.links[wt.ID].panes {
-			if r.IsOpen(id) {
+			if r.IsOpen(id) && !slices.Contains(in, id) {
 				passed = append(passed, id)
 			}
 		}
 	}
 	slices.Sort(in)
 	slices.Sort(passed)
-	all := append(in, passed...)
-	if len(all) == 0 {
-		return ""
-	}
-	return all[0]
+	return append(in, passed...)
 }
 
 // changedFiles asks git about every worktree on the board, several at a time. A worktree that
@@ -357,20 +360,27 @@ func (r *Records) changedFiles(ctx context.Context, repo domain.Record, items []
 		}
 	}
 	files := make([][]string, len(ids))
-	var wg sync.WaitGroup
-	slots := make(chan struct{}, gitAtOnce)
-	for i, id := range ids {
-		wt := r.worktrees[id]
-		slots <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			files[i], _ = gittrack.ChangedFiles(ctx, wt.StringProp("path"), repo.StringProp("defaultBranch"), wt.BoolProp("merged"))
-		})
-	}
-	wg.Wait()
+	atOnce(len(ids), func(i int) {
+		wt := r.worktrees[ids[i]]
+		files[i], _ = gittrack.ChangedFiles(ctx, wt.StringProp("path"), repo.StringProp("defaultBranch"), wt.BoolProp("merged"))
+	})
 	out := map[string][]string{}
 	for i, id := range ids {
 		out[id] = files[i]
 	}
 	return out
+}
+
+// atOnce does something n times, several at a time, and waits for all of it.
+func atOnce(n int, do func(i int)) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, gitAtOnce)
+	for i := range n {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			do(i)
+		})
+	}
+	wg.Wait()
 }

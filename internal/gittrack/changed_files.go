@@ -48,5 +48,14 @@ func ChangedFiles(ctx context.Context, worktree, defaultBranch string, merged bo
 	return slices.Compact(files), nil
 }
 
+// CountUncommitted is how many files of a worktree are changed or new and not committed.
+func CountUncommitted(ctx context.Context, worktree string) (int, error) {
+	out, err := newGitDir(worktree).run(ctx, "status", "--porcelain", "--no-renames", "--ignore-submodules", "--untracked-files=all")
+	if err != nil || out == "" {
+		return 0, err
+	}
+	return strings.Count(out, "\n") + 1, nil
+}
+
 // Canonical is a path without symlinks, as repo and worktree records keep it.
 func Canonical(path string) string { return canonical(path) }

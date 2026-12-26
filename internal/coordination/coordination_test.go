@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -124,6 +125,23 @@ func TestBoardReadsOverlapsFromRealWorktrees(t *testing.T) {
 	}
 	if !b.Release.Held() || b.Release.PaneOpen {
 		t.Errorf("the turn of a closed pane: %+v", b.Release)
+	}
+	// The Worktrees and Repos tabs: the same worktrees, with their files counted by git.
+	repos := recs.Checkouts(t.Context())
+	if len(repos) != 1 || len(repos[0].Lanes) != 4 || len(repos[0].Panes()) != 4 || !repos[0].Release.Held() {
+		t.Fatalf("repos = %+v", repos)
+	}
+	trees := map[string]string{}
+	for _, wt := range repos[0].Trees {
+		trees[wt.ID] = fmt.Sprintf("%d edits, %d lanes, %d panes", wt.Edits, len(wt.Lanes), len(wt.Panes))
+	}
+	for id, line := range map[string]string{
+		"w-a": "1 edits, 3 lanes, 1 panes", "w-b": "1 edits, 1 lanes, 1 panes",
+		"w-c": "1 edits, 0 lanes, 1 panes", "w-d": "0 edits, 1 lanes, 1 panes",
+	} {
+		if trees[id] != line {
+			t.Errorf("worktree %s has %s, want %s", id, trees[id], line)
+		}
 	}
 	if got := domain.SharedPaths([]string{"internal"}, nil, []string{"internal/app"}, nil); !slices.Equal(got, []string{"internal/app"}) {
 		t.Errorf("a folder inside a declared folder: %v", got)
