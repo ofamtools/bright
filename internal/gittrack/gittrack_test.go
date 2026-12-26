@@ -196,10 +196,12 @@ func TestGitCommandsOfAPaneBecomeLinkedRecords(t *testing.T) {
 	repo := domain.Ref{Kind: "repo", ID: RepoID(l.repo)}
 	project := domain.Ref{Kind: "project", ID: "proj-shop"}
 	deadline := time.Now().Add(10 * time.Second)
-	for !l.linked(lane, wt) && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
+	links := [][2]domain.Ref{{pane, wt}, {task, wt}, {lane, wt}, {task, repo}, {lane, repo}, {repo, project}, {wt, project}}
+	missing := func(link [2]domain.Ref) bool { return !l.linked(link[0], link[1]) }
+	for (slices.ContainsFunc(links, missing) || l.get("lane", "lane-1").StringProp("branch") == "") && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond) // they are written one after the other
 	}
-	for _, link := range [][2]domain.Ref{{pane, wt}, {task, wt}, {lane, wt}, {task, repo}, {lane, repo}, {repo, project}, {wt, project}} {
+	for _, link := range links {
 		if !l.linked(link[0], link[1]) {
 			t.Errorf("no link %s to %s", link[0], link[1])
 		}
