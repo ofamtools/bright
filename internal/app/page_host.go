@@ -30,6 +30,7 @@ import (
 	"bright/internal/page/focus"
 	"bright/internal/page/form"
 	"bright/internal/page/helpers"
+	"bright/internal/page/noise"
 	"bright/internal/page/nouns"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
@@ -103,6 +104,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageRepos:        reposPage,
 		pageByPane:       bypane.Spec(),
 		pagePulls:        prs.Spec(),
+		pageNoise:        noise.Spec(),
 		pageNouns:        nouns.Spec(),
 		pageTopics:       topics.Spec(),
 		pageHelpers:      helpers.Spec(),

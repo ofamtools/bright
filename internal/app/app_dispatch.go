@@ -120,6 +120,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pagePulls) {
 			return a.openPulls(), true, nil
 		}
+		if target == string(pageNoise) {
+			return a.openNoise(), true, nil
+		}
 		if target == string(pageNouns) {
 			return a.openNouns(), true, nil
 		}
@@ -175,6 +178,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.openByPane(), true, nil
 	case "ui.page.prs":
 		return a.openPulls(), true, nil
+	case "ui.page.noise":
+		return a.openNoise(), true, nil
 	case "ui.page.nouns":
 		return a.openNouns(), true, nil
 	case "ui.page.schedules":

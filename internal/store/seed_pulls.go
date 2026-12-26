@@ -6,7 +6,15 @@ func pullSettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		domain.PullsPageSetting: {
 			"title": "Pull Requests Page", "value": true, "valueType": "bool", "category": "display",
-			"description": "Show the Pull requests page (yours, and those that wait for your review) and read them from GitHub with gh. Off: no page, no entry in the list of pages, and nothing is read. The pull request records and their actions stay.",
+			"description": "Show the Pull requests page (your own) and read them from GitHub with gh. Off: no page, no entry in the list of pages, and nothing is read. The pull request records and their actions stay.",
+		},
+		domain.NoisePageSetting: {
+			"title": "Noise Page", "value": true, "valueType": "bool", "category": "display",
+			"description": "Show the page for what other people want from you (reviews of pull requests first). Off: no such page and no entry in the list of pages; the reviews are then on no page.",
+		},
+		domain.NoiseTitleSetting: {
+			"title": "Title of the Noise Page", "value": domain.NoiseTitle, "valueType": "string", "category": "display",
+			"description": "The name of the page for what other people want from you, in the list of pages and on the page. Its command, action and settings keep the word noise.",
 		},
 		domain.PullsReadEverySetting: {
 			"title": "Read Pull Requests Every (Minutes)", "value": 5, "valueType": "int", "category": "behavior",

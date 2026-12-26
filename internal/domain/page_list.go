@@ -73,7 +73,8 @@ func MorePages() []BuiltinPage {
 		{Token: "system", ID: "system", Title: "System", Icon: "▤", Color: "sky", Hint: "What uses the processor, the memory and the disk, and what is safe to stop or free", Setting: SystemPageSetting},
 		{Token: "helpers", ID: "helpers", Title: "Helpers", Icon: "●", Color: "violet", Hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, how many tokens it used", Setting: HelpersPageSetting},
 		{Token: "topics", ID: "topics", Title: "Topics", Icon: "◈", Color: "teal", Hint: "What you said about each thing, across all panes", Setting: TopicsPageSetting},
-		{Token: "prs", ID: "prs", Title: "Pull requests", Icon: "⑂", Color: "pink", Hint: "Your pull requests and those that wait for your review, what needs you first (g h)", Setting: PullsPageSetting},
+		{Token: "prs", ID: "prs", Title: "Pull requests", Icon: "⑂", Color: "pink", Hint: "Your pull requests, what needs you first (g h)", Setting: PullsPageSetting},
+		{Token: "noise", ID: NoisePage, Title: NoiseTitle, Icon: "◉", Color: "orange", Hint: "Noise: what other people want from you, what needs you first (g J)", Setting: NoisePageSetting},
 		{Token: "my_questions", ID: "my_questions", Title: "My questions", Icon: "?", Color: "cyan", Hint: "What you asked, in your own words, with the answers (g Q)", Setting: DecisionsPageSetting},
 	}
 }
@@ -120,7 +121,7 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 		}
 		switch {
 		case !shown:
-		case p.Token == "today" || p.Token == "coordination" || p.Token == "prs":
+		case p.Token == "today" || p.Token == "coordination" || p.Token == "prs" || p.Token == "noise" && on(PullsPageSetting):
 			main = append(main, p)
 		case slices.Contains(pins, p.Token):
 			pinned = append(pinned, p)
@@ -157,7 +158,8 @@ type PageListInput struct {
 	Panes           []PaneWork
 	TaskTitle       func(id string) string // nil: without the tasks
 	Asks, NewAsks   int
-	Pulls, NewPulls int // pull requests that need you, and how many of those are new
+	Pulls, NewPulls int // your pull requests that need you, and how many of those are new
+	Wants, NewWants int // what others want that needs you
 	Runs            int // of pipelines, that need you
 	Now             time.Time
 	Keep            time.Duration
@@ -179,6 +181,8 @@ func PageList(in PageListInput) []PageRow {
 			row.Waiting = in.Runs
 		case "prs":
 			row.Waiting, row.New = in.Pulls, in.NewPulls
+		case NoisePage:
+			row.Waiting, row.New = in.Wants, in.NewWants
 		}
 		rows = append(rows, row)
 		if p.ID == "agents" && in.TaskTitle != nil {

@@ -19,13 +19,15 @@ const (
 // the daemon, once for all windows.
 type pullsHost struct {
 	looked, asked time.Time
+	fed           pageID // the page that got the list last
 }
 
-func (h *pullsHost) due(now time.Time) bool {
-	if now.Sub(h.looked) < pullReadsEvery {
+// due is true when the page on has not got the list for a while, or not at all.
+func (h *pullsHost) due(on pageID, now time.Time) bool {
+	if on == h.fed && now.Sub(h.looked) < pullReadsEvery {
 		return false
 	}
-	h.looked = now
+	h.looked, h.fed = now, on
 	return true
 }
 
@@ -56,21 +58,25 @@ func (a *App) pullsInNavigation() bool {
 	return a.settingBool(domain.PullsPageSetting, true)
 }
 
-// feedPulls goes before each frame of the page: it hands over what Bright read by itself, and
-// asks for a read when the last one is old.
+// feedPulls goes before each frame of the page, or of the page for what others want: it hands
+// over what Bright read by itself, and asks for a read when the last one is old.
 func (a *App) feedPulls() {
 	now := time.Now()
-	if !a.ui.onPage(pagePulls) || a.store == nil || !a.pulls.due(now) {
+	on := pagePulls
+	if a.ui.onPage(pageNoise) {
+		on = pageNoise
+	}
+	if !a.ui.onPage(on) || a.store == nil || !a.pulls.due(on, now) {
 		return
 	}
 	reads, err := a.store.SourceReads(a.ctxBG(), domain.PullsSource, 200)
-	a.tell(pagePulls, page.ShowReads{Reads: reads, Err: err})
+	a.tell(on, page.ShowReads{Reads: reads, Err: err})
 	if err == nil && a.settingInt(domain.PullsReadEverySetting, 5) > 0 && a.pulls.stale(reads, now) {
 		_ = a.store.AskSourceRead(a.ctxBG(), domain.PullsSource, now)
 	}
 }
 
-// pullCounts are the pull requests that need the owner, and how many of them are new.
+// pullCounts are the owner's own pull requests that need them, and how many of them are new.
 func (a *App) pullCounts() (waiting, fresh int) {
 	if !a.pullsInNavigation() {
 		return 0, 0
@@ -78,7 +84,7 @@ func (a *App) pullCounts() (waiting, fresh int) {
 	sizes := domain.PullSizes(a.ui.settingValue(domain.PullsSizesSetting, ""))
 	for _, rec := range a.ui.cachedPulls() {
 		switch need := domain.PullNeedOf(rec, sizes); need.Group {
-		case domain.PullNeedsYou, domain.PullReady, domain.PullAskedOfYou, domain.PullNewCommits:
+		case domain.PullNeedsYou, domain.PullReady:
 			waiting++
 			if need.New {
 				fresh++

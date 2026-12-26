@@ -7,7 +7,12 @@ func pullActions() []ActionSpec {
 		{
 			ID: "ui.page.prs", Noun: "ui", Verb: "page_prs", Tier: "atomic", Mode: "normal", DefaultKey: "g h",
 			Title: "Open Pull requests", ShortLabel: "pull requests",
-			Description: "Open the Pull requests page: yours and those that wait for your review, what needs you first, and what Bright read from GitHub by itself.",
+			Description: "Open the Pull requests page: your own pull requests, what needs you first. Reviews that others ask of you are on the Noise page.",
+		},
+		{
+			ID: "ui.page.noise", Noun: "ui", Verb: "page_noise", Tier: "atomic", Mode: "normal", DefaultKey: "g J",
+			Title: "Open Noise (urusai, うるさい)", ShortLabel: "noise",
+			Description: "Open the page for what other people want from you (noise, urusai, うるさい): reviews of pull requests that are asked of you, what needs you first, and every read that Bright made by itself.",
 		},
 		{
 			ID: "prs.read_now", Noun: "prs", Verb: "read_now", Tier: "atomic", Mode: "normal",
