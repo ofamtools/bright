@@ -2,7 +2,7 @@ package app
 
 import (
 	"bytes"
-	"context"
+	"os"
 	"testing"
 
 	"bright/internal/catalog"
@@ -21,13 +21,15 @@ type appMachine struct {
 }
 
 func (m *appMachine) init(t *rapid.T) {
-	ctx := context.Background()
-	st, err := store.Open(":memory:")
+	dir, err := os.MkdirTemp("", "bright-rapid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	st, err := openFilled(dir)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
-	_ = store.SeedDefaults(ctx, st)
-	_ = store.SeedDemo(ctx, st)
 
 	cat := catalog.NewDefault()
 	mx := mux.New(nil)
