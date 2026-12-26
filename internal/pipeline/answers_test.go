@@ -175,7 +175,7 @@ func TestACommandIsNotRunTwiceForTheSameFiles(t *testing.T) {
 	git("commit", "-qm", "one")
 	for _, by := range []string{"commit", "files"} {
 		step := shellStep("s-"+by, "Look", "echo x >> "+count+"; grep -q clean shirt")
-		step["remember"] = by
+		step["remember"], step["askStuckAfter"] = by, 5
 		r.add("pipeline", by, map[string]any{"title": "Look", "cwd": repo, "useWorktree": false, "steps": []map[string]any{step}})
 		runs(by, 1, "passed")
 	}
