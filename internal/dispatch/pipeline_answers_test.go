@@ -111,6 +111,8 @@ func newLaundryRig(t *testing.T) *laundryRig {
 	r := &laundryRig{t: t, st: st, desk: desk, eng: pipeline.NewEngine(st, desk, nil), repo: t.TempDir()}
 	r.d = New(st, catalog.NewDefault(), desk, r.eng)
 	r.git("init", "-q", "-b", "topic")
+	r.git("config", "user.name", "T") // for the commits that Bright makes, where the computer has no name set
+	r.git("config", "user.email", "t@example.com")
 	r.commit()
 	if _, err := st.Create(t.Context(), "pane", "writer", map[string]any{"title": "Writer", "harness": "claude"}); err != nil {
 		t.Fatal(err)
