@@ -275,6 +275,9 @@ func (r run) sentence() string {
 	case asking:
 		return "You check it: " + step
 	case stuck:
+		if why := r.offLimits(); why != "" {
+			return step + ": " + why
+		}
 		if strings.Contains(r.rec.StringProp("summary"), "is idle") {
 			return fmt.Sprintf("%s: %s went silent and did not say it is done", step, doer)
 		}
@@ -354,6 +357,10 @@ func (r run) choices() []choice {
 		if r.open {
 			agent = choice{"agent", "Answer the agent", "Opens its terminal."}
 			add(agent)
+		}
+		if r.mayNotStart() {
+			add(choice{"yes", "Go on without this step", "Nothing of it starts. " + next}, stop)
+			break
 		}
 		add(choice{"yes", "Call this step done, go on", next}, stop)
 	case paused:

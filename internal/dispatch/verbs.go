@@ -341,6 +341,7 @@ func (d *Dispatcher) executeSteps(ctx context.Context, callerID, title string, s
 	}
 
 	seqRes, err := pipeline.RunSequence(ctx, runSteps, pipeline.SequenceOptions{
+		MayStart: mayStart,
 		CallerID: callerID,
 		Scope:    scope,
 		Cwd:      cwd,

@@ -37,9 +37,14 @@ type aiCall struct {
 
 // askAI is the only way in which Bright asks a model by itself. Each call is written down before
 // it starts and after it ends, and can be stopped in between. One that cannot be written down is
-// not made. The error is about the call; what read says about the answer is only written down.
+// not made, and neither is one that is off limits here. The error is about the call; what read says about the answer is only written down.
 func askAI(ctx context.Context, st *store.Store, run AgentRunner, req AgentSummaryRequest, call aiCall) (AgentSummaryResponse, error) {
+	ctx = withStartGate(ctx, st)
 	keep := context.WithoutCancel(ctx)
+	req, err := req.allowed(keep, st)
+	if err != nil {
+		return AgentSummaryResponse{}, err
+	}
 	by := askedBy(ctx)
 	rec := domain.AICall{
 		Kind: call.kind, About: domain.HideLikelySecrets(call.about), Refs: call.refs, StartedBy: by.name, ByPane: by.pane,

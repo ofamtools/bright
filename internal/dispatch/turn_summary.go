@@ -127,6 +127,10 @@ func (t *turnSummarizer) summarize(ctx context.Context, cfg SummaryConfig, turn 
 		if ctx.Err() != nil {
 			return ctx.Err() // Bright stops; the turn goes on waiting
 		}
+		if domain.IsOffLimits(err) {
+			t.rests = now.Add(blockedRest)
+			return err // the turn goes on waiting
+		}
 		if err != nil {
 			if result == store.SummaryRefused {
 				t.rests = now.Add(summaryRest)
@@ -173,7 +177,7 @@ func (t *turnSummarizer) ask(ctx context.Context, cfg SummaryConfig, turn domain
 		Cost    float64 `json:"total_cost_usd"`
 	}
 	var unusable error
-	_, err = askAI(ctx, t.store, nil, req.withoutTools(), aiCall{
+	_, err = askAI(ctx, t.store, nil, req, aiCall{
 		kind: domain.AITurnSummary, about: inPane(ctx, t.store, "a turn", sd.paneID), refs: []domain.Ref{turn},
 		read: func(resp AgentSummaryResponse) (string, error) {
 			_ = json.Unmarshal([]byte(resp.Stdout), &envelope) // other harnesses answer without it

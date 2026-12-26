@@ -95,7 +95,7 @@ func run(args []string) error {
 
 	// Agent skill & setup commands (`bright setup [sync|status|purge]`, `bright skill`)
 	if len(rest) > 0 && rest[0] == "skill" {
-		fmt.Print(setup.SkillMarkdown)
+		fmt.Print(setup.SkillFor(ctx, dbPath))
 		return nil
 	}
 	if len(rest) > 0 && rest[0] == "setup" {

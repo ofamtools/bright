@@ -94,6 +94,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 	if st != nil {
 		st.GuardWrites("view", d.checkView)
 	}
+	d.guardStarts()
 	d.UseMachine(sysmon.Host{})
 	if eng, ok := pipe.(*pipeline.Engine); ok && eng != nil {
 		eng.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
@@ -168,6 +169,7 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 	if !d.ownersHand(ctx) {
 		ctx = store.ByAgent(ctx)
 	}
+	ctx = withStartGate(ctx, d.store)
 	// Apply defaults from ParamSpecs.
 	merged := make(map[string]any, len(args)+len(spec.Params))
 	for _, p := range spec.Params {

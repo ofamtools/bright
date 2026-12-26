@@ -73,8 +73,8 @@ func SaidText(turn Record) string {
 	text := strings.TrimSpace(TurnText(turn, "prompt"))
 	if strings.HasPrefix(text, "[From ") {
 		if _, rest, ok := strings.Cut(text, "]"); ok {
-			return strings.TrimSpace(rest)
+			text = strings.TrimSpace(rest)
 		}
 	}
-	return text
+	return WithoutOffLimitsNote(text)
 }

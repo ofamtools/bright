@@ -165,7 +165,7 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	}
 	harness, binary := strings.ToLower(strings.TrimSpace(req.Harness)), strings.TrimSpace(req.Binary)
 	if harness == "" || harness == "auto" {
-		for _, cand := range []string{"claude", "codex", "gemini"} {
+		for _, cand := range autoHarnesses() {
 			if _, err := exec.LookPath(cand); err == nil {
 				harness = cand
 				binary = cmp.Or(binary, cand)
@@ -187,10 +187,10 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	if err != nil {
 		return AgentSummaryResponse{Harness: harness, Model: req.Model}, fmt.Errorf("summary harness binary %q not found: %w", bin, err)
 	}
-	timeout := req.Timeout
-	if timeout <= 0 {
-		timeout = defaultSummaryTimeout
+	if err := mayStart(ctx, domain.ProgramStart{Harness: harness, Binary: resolvedBin, Args: args, Model: req.Model}); err != nil {
+		return AgentSummaryResponse{Harness: harness, Model: req.Model}, err
 	}
+	timeout := cmp.Or(max(0, req.Timeout), defaultSummaryTimeout)
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -518,9 +518,6 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 			Scope: scope, TargetRef: sd.targetRef, ReportID: saved.ID,
 			Harness: cfg.Harness, Binary: binary, Model: cfg.Model,
 			WriteMode: cfg.WriteMode, Prompt: prompt, Cwd: sd.cwd, Timeout: cfg.Timeout,
-		}
-		if scope == domain.SummaryScopeTurn {
-			ask = ask.withoutTools()
 		}
 		resp, runErr := askAI(ctx, st, req.Runner, ask, aiCall{
 			kind: domain.AISummary, about: summaryAbout(ctx, st, scope, sd), refs: []domain.Ref{sd.targetRef, saved.Ref()},

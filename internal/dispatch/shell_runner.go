@@ -81,6 +81,9 @@ func defaultShellExecRunner(ctx context.Context, cwd, command string) (ShellExec
 			return ShellExecResult{ExitCode: -1}, err
 		}
 	}
+	if err := mayStart(ctx, domain.ProgramStart{Text: command}); err != nil {
+		return ShellExecResult{ExitCode: -1}, err
+	}
 	start := time.Now()
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
 	if cwd != "" {

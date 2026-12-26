@@ -42,6 +42,7 @@ type HandoffPane struct {
 	Box        BoxState  `json:"box,omitempty"`
 	Unsent     string    `json:"unsent,omitempty"`
 	Exact      bool      `json:"exact,omitempty"`   // Unsent is the whole text, to the last letter
+	Told       string    `json:"told,omitempty"`    // the list of what is off limits that its agent knows
 	KeysFor    int       `json:"keysFor,omitempty"` // the process group that chose the keyboard mode
 	TermState  vt.State  `json:"termState"`
 }
@@ -145,6 +146,7 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 		NeedsInput: s.needsInput,
 		LastStatus: s.lastStatus,
 		LastScanEp: s.lastScanEp,
+		Told:       s.told,
 	}
 	ptmx := s.ptmx
 	alive := s.alive
@@ -277,6 +279,7 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 		needsInput: hp.NeedsInput,
 		lastStatus: hp.LastStatus,
 		lastScanEp: hp.LastScanEp,
+		told:       hp.Told,
 		reading:    newReading(),
 		input:      newInputBox(hp.Box, hp.Unsent, hp.Exact),
 	}

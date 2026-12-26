@@ -132,6 +132,10 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			if key == "laneId" || key == "parentId" {
 				rec = d.syncPaneLaneGraph(ctx, rec, rec.StringProp("laneId"), "")
 			}
+		case "setting":
+			if warnings = d.blockedChoice(ctx, rec); len(warnings) > 0 { // a window shows only the message
+				return Result{ActionID: actionID, Message: warnings[0], Data: rec, Warnings: warnings}, true, nil
+			}
 		}
 		if ref.Kind == "task" && key == "status" && strings.EqualFold(domain.FormatValue(props[key]), "done") && d.taskCascadeDoneEnabled(ctx) {
 			if n := d.cascadeTaskDone(ctx, ref.ID); n > 0 {

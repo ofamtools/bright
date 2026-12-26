@@ -92,6 +92,7 @@ func (d *Dispatcher) describeKind(ctx context.Context, k *domain.AIKindState) {
 		k.On, k.Note = d.settingText(ctx, domain.CheckerSetting) == domain.CheckerOn, "when a message looks dangerous"
 		settings = []string{domain.CheckerSetting}
 	}
+	k.Blocked = d.helperBlocked(ctx, k, cfg)
 	for _, id := range settings {
 		if rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id}); err == nil {
 			k.Settings = append(k.Settings, rec.Title())

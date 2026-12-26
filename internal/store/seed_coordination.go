@@ -45,7 +45,7 @@ func coordinationNounProps() map[string][]map[string]any {
 // lateNounProps are all properties that newer versions add to nouns of an older database.
 func lateNounProps() map[string][]map[string]any {
 	all := gitNounProps()
-	for _, more := range []map[string][]map[string]any{coordinationNounProps(), homeNounProps(), pageNewsProps()} {
+	for _, more := range []map[string][]map[string]any{coordinationNounProps(), homeNounProps(), pageNewsProps(), offLimitsNounProps()} {
 		for noun, specs := range more {
 			all[noun] = append(all[noun], specs...)
 		}

@@ -194,6 +194,7 @@ func TestRunSequenceUnifiedSteps(t *testing.T) {
 	}
 
 	res, err := RunSequence(ctx, steps, SequenceOptions{
+		MayStart: func(context.Context, domain.ProgramStart) error { return nil },
 		CallerID: "verb.demo_flow",
 		Scope: Scope{
 			Args: map[string]any{

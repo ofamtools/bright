@@ -303,7 +303,7 @@ func (a *App) openProfilePickerForFeed() {
 			Color:  "violet",
 		})
 	}
-	a.openPicker("Pick Model Profile", "Fuzzy search profiles", items, func(it picker.Item) {
+	a.openPicker("Pick Model Profile", "Fuzzy search profiles", a.markOffLimits("profile", items), func(it picker.Item) {
 		a.composer.SetProfile(it.ID)
 		a.setStatus("Profile -> "+it.Label, false)
 	})
@@ -462,6 +462,11 @@ func (a *App) submitFeedPrompt() {
 		return
 	}
 	prof := a.activeProfile()
+	if err := a.offLimits().CheckRecord(prof); err != nil {
+		a.saveComposerDraft()
+		a.setStatus(err.Error()+" The prompt is kept", true)
+		return
+	}
 	harness := prof.StringProp("harness")
 	if harness == "" {
 		harness = a.defaultHarness()
