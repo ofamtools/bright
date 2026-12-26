@@ -23,20 +23,9 @@ type Graphs struct {
 	ctx     context.Context
 	stop    context.CancelFunc
 
-	mu    sync.Mutex // guards all below, and what is in the entries
+	mu    sync.Mutex
 	known map[string]*graphEntry
 	unsub func()
-	reads int
-}
-
-// graphEntry is what is known of one repo.
-type graphEntry struct {
-	reading sync.Mutex // one read at a time
-	state   string
-	graph   *domain.CommitGraph
-	err     error
-	used    time.Time
-	queued  bool // a look is going to happen
 }
 
 // NewGraphs makes an empty cache. changed is called from another goroutine when there is something
@@ -74,28 +63,18 @@ func (c *Graphs) Have(repoID string) (graph *domain.CommitGraph, problem error) 
 	if isNew {
 		c.look(repoID, 0)
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return e.graph, e.err
+	return e.answer()
 }
 
 // Read is the graph as the repo is now. It waits for git, but reads the commits only when a branch
 // or a worktree is not where it was.
 func (c *Graphs) Read(ctx context.Context, repoID string) (*domain.CommitGraph, error) {
 	e, _ := c.entry(repoID)
-	if _, err := c.refresh(ctx, repoID, e); err != nil {
+	if _, err := e.refresh(ctx, c, repoID); err != nil {
 		return nil, err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return e.graph, nil
-}
-
-// Reads is how many times commits were read from git.
-func (c *Graphs) Reads() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.reads
+	graph, _ := e.answer()
+	return graph, nil
 }
 
 func (c *Graphs) entry(repoID string) (e *graphEntry, isNew bool) {
@@ -106,7 +85,7 @@ func (c *Graphs) entry(repoID string) (e *graphEntry, isNew bool) {
 		if len(c.known) >= graphsKept {
 			oldest := ""
 			for id, o := range c.known {
-				if oldest == "" || o.used.Before(c.known[oldest].used) {
+				if oldest == "" || o.lastUse().Before(c.known[oldest].lastUse()) {
 					oldest = id
 				}
 			}
@@ -114,7 +93,7 @@ func (c *Graphs) entry(repoID string) (e *graphEntry, isNew bool) {
 		}
 		c.known[repoID] = e
 	}
-	e.used = time.Now()
+	e.touch()
 	return e, isNew
 }
 
@@ -138,47 +117,25 @@ func (c *Graphs) onEvent(ev domain.Event) {
 func (c *Graphs) look(repoID string, after time.Duration) {
 	c.mu.Lock()
 	e := c.known[repoID]
-	if e == nil || e.queued || c.ctx.Err() != nil {
-		c.mu.Unlock()
+	c.mu.Unlock()
+	if e == nil || c.ctx.Err() != nil || !e.queue(true) {
 		return
 	}
-	e.queued = true
-	c.mu.Unlock()
 	go func() {
 		select {
 		case <-c.ctx.Done():
 			return
 		case <-time.After(after):
 		}
-		c.mu.Lock()
-		e.queued = false // what moves from here on needs another look
-		c.mu.Unlock()
-		if news, err := c.refresh(c.ctx, repoID, e); (news || err != nil) && c.changed != nil && c.ctx.Err() == nil {
+		e.queue(false) // what moves from here on needs another look
+		if news, err := e.refresh(c.ctx, c, repoID); (news || err != nil) && c.changed != nil && c.ctx.Err() == nil {
 			c.changed(repoID)
 		}
 	}()
 }
 
-// refresh reads the repo if something moved. When git fails, the older graph stays for pages.
-func (c *Graphs) refresh(ctx context.Context, repoID string, e *graphEntry) (news bool, err error) {
-	e.reading.Lock()
-	defer e.reading.Unlock()
-	graph, state, err := c.readIfMoved(ctx, repoID, e)
-	if ctx.Err() != nil {
-		return false, ctx.Err()
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if e.err = err; err != nil || graph == nil {
-		return false, err
-	}
-	e.graph, e.state = graph, state
-	c.reads++
-	return true, nil
-}
-
-// readIfMoved answers without a graph when nothing moved.
-func (c *Graphs) readIfMoved(ctx context.Context, repoID string, e *graphEntry) (*domain.CommitGraph, string, error) {
+// read asks git for the graph of a repo. When the repo is still in the state was, there is none.
+func (c *Graphs) read(ctx context.Context, repoID, was string) (graph *domain.CommitGraph, state string, err error) {
 	repo, err := c.store.Get(ctx, domain.Ref{Kind: "repo", ID: repoID})
 	if err != nil {
 		return nil, "", err
@@ -192,17 +149,10 @@ func (c *Graphs) readIfMoved(ctx context.Context, repoID string, e *graphEntry) 
 		return nil, "", err
 	}
 	main := repo.StringProp("defaultBranch")
-	state, err := graphState(ctx, common, main, unsaved)
-	if err != nil {
-		return nil, "", err
+	if state, err = graphState(ctx, common, main, unsaved); err != nil || state == was {
+		return nil, state, err
 	}
-	c.mu.Lock()
-	same := e.graph != nil && e.state == state
-	c.mu.Unlock()
-	if same {
-		return nil, state, nil
-	}
-	graph, err := readGraph(ctx, common, main, unsaved)
+	graph, err = readGraph(ctx, common, main, unsaved)
 	return graph, state, err
 }
 
@@ -221,4 +171,63 @@ func (c *Graphs) unsaved(ctx context.Context, repoID string) ([]string, error) {
 	}
 	slices.Sort(out)
 	return out, nil
+}
+
+// graphEntry is what is known of one repo.
+type graphEntry struct {
+	reading sync.Mutex // one read at a time
+
+	mu     sync.Mutex
+	state  string
+	graph  *domain.CommitGraph
+	err    error
+	used   time.Time
+	queued bool // a look is going to happen
+}
+
+func (e *graphEntry) answer() (*domain.CommitGraph, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.graph, e.err
+}
+
+func (e *graphEntry) touch() {
+	e.mu.Lock()
+	e.used = time.Now()
+	e.mu.Unlock()
+}
+
+func (e *graphEntry) lastUse() time.Time {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.used
+}
+
+// queue sets whether a look is going to happen. It answers whether that is a change.
+func (e *graphEntry) queue(on bool) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	was := e.queued
+	e.queued = on
+	return was != on
+}
+
+// refresh reads the repo if something moved. When git fails, the older graph stays for pages.
+func (e *graphEntry) refresh(ctx context.Context, from *Graphs, repoID string) (news bool, err error) {
+	e.reading.Lock()
+	defer e.reading.Unlock()
+	e.mu.Lock()
+	was := e.state
+	e.mu.Unlock()
+	graph, state, err := from.read(ctx, repoID, was)
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.err = err; err != nil || graph == nil {
+		return false, err
+	}
+	e.graph, e.state = graph, state
+	return true, nil
 }

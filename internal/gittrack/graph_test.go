@@ -90,13 +90,9 @@ func TestGraphsFollowTheRepo(t *testing.T) {
 		t.Fatal("the first look waited for git")
 	}
 	wait("first read", func(*domain.CommitGraph) bool { return true })
-	for range 3 {
-		if _, err := graphs.Read(t.Context(), id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if n := graphs.Reads(); n != 1 {
-		t.Errorf("nothing moved, but the commits were read %d times", n)
+	first, _ := graphs.Have(id)
+	if again, err := graphs.Read(t.Context(), id); err != nil || again != first {
+		t.Errorf("nothing moved, but the commits were read again: %v", err)
 	}
 
 	tracker := NewTracker(l.st, func(string) string { return "" }, func(err error) { t.Error(err) })

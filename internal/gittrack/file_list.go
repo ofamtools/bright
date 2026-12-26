@@ -38,6 +38,8 @@ var fileReaders = map[string]fileReader{
 		},
 		diff: diffUnsaved,
 	},
+	domain.FilesCommit:  {list: listRange, diff: diffRange},
+	domain.FilesCompare: {list: listRange, diff: diffRange},
 }
 
 func readerFor(from domain.FileSource) (fileReader, error) {

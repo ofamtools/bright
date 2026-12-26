@@ -29,9 +29,12 @@ func (d *Dispatcher) dispatchChangedFile(ctx context.Context, actionID string, a
 		return Result{}, err
 	}
 	if name := strArg(args, "source"); name != "" {
-		from, err := listSource(name, recs)
+		from, err := d.listSource(ctx, name, args, recs)
 		if err != nil {
 			return Result{}, err
+		}
+		if from.Kind != domain.FilesUnsaved {
+			return rangeFilesOf(ctx, actionID, from)
 		}
 		of = domain.Ref{Kind: "worktree", ID: from.ID}
 	}
@@ -121,14 +124,16 @@ func (d *Dispatcher) worktreeAt(ctx context.Context, path string, recs *coordina
 	return wt, nil
 }
 
-// listSource finds the folder of a list that is given by name.
-func listSource(name string, recs *coordination.Records) (domain.FileSource, error) {
+// listSource finds the folder of a list that is given by name. Commits belong to the repo that the
+// caller is in, or names with path.
+func (d *Dispatcher) listSource(ctx context.Context, name string, args map[string]any, recs *coordination.Records) (domain.FileSource, error) {
 	from, err := domain.ParseFileSource(name)
 	if err != nil {
 		return from, err
 	}
 	if from.Kind != domain.FilesUnsaved {
-		return from, fmt.Errorf("Bright cannot list the files of %s yet", name)
+		from.Dir, err = d.callerFolder(ctx, strArg(args, "path"), d.currentStorePaneID(ctx))
+		return from, err
 	}
 	wt, ok := recs.Worktree(from.ID)
 	if !ok {
@@ -137,11 +142,40 @@ func listSource(name string, recs *coordination.Records) (domain.FileSource, err
 	return coordination.SourceOf(wt), nil
 }
 
+// rangeFilesOf answers with the files of a commit, or between two points.
+func rangeFilesOf(ctx context.Context, actionID string, from domain.FileSource) (Result, error) {
+	list, err := gittrack.ListFiles(ctx, from)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{ActionID: actionID, Message: strings.TrimSpace(fmt.Sprintf("%d files %s", list.Count, list.LinesText())), Data: rangeFiles{list}}, nil
+}
+
+// rangeFiles is a list of files that belongs to commits, not to a worktree.
+type rangeFiles struct{ domain.FileList }
+
+// Table is the answer for reading.
+func (l rangeFiles) Table() string {
+	rows := make([][]string, len(l.Files))
+	for i, f := range l.Files {
+		was := ""
+		if f.OldPath != "" {
+			was = "was " + f.OldPath
+		}
+		rows[i] = []string{f.Letter, f.Path, cmp.Or(f.Uncounted, domain.LinesText(f.Added, f.Removed)), was}
+	}
+	out := columns(rows)
+	for _, left := range l.LeftOut {
+		out += "Not complete: " + left + "\n"
+	}
+	return out
+}
+
 func (d *Dispatcher) changedFileDiff(ctx context.Context, actionID string, args map[string]any, recs *coordination.Records) (Result, error) {
 	var from domain.FileSource
 	var err error
 	if name := strArg(args, "source"); name != "" {
-		from, err = listSource(name, recs)
+		from, err = d.listSource(ctx, name, args, recs)
 	} else {
 		var wt domain.Record
 		wt, err = d.worktreeAt(ctx, strArg(args, "path"), recs)

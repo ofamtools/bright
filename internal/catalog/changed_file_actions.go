@@ -1,7 +1,7 @@
 package catalog
 
-// changedFileActions list files that changed, for agents and for the lists on the screen. Today
-// only what is not committed in a worktree can be read; a source names which list it is.
+// changedFileActions list files that changed, for agents and for the lists on the screen. A source
+// names which list it is.
 func changedFileActions() []ActionSpec {
 	return []ActionSpec{
 		{
@@ -9,8 +9,8 @@ func changedFileActions() []ActionSpec {
 			Title: "List unsaved files", ShortLabel: "list unsaved files",
 			Description: "List the files that are in no commit, and the commits that are only on this Mac: the same facts as the Unsaved page. Without parameters: all worktrees. Who changed a file is a guess from times, and says how sure it is. It changes nothing.",
 			Params: []ParamSpec{
-				{Name: "source", Type: "string", Description: "One list by its name, such as unsaved:<worktree ID>"},
-				{Name: "path", Type: "string", Description: "A folder in the worktree to list"},
+				{Name: "source", Type: "string", Description: "One list by its name: unsaved:<worktree ID>, commit:<commit>, or compare:<from>..<to> for what the second one changed since they parted"},
+				{Name: "path", Type: "string", Description: "A folder in the worktree to list, or in the repo that the commits of the source are in"},
 				{Name: "worktreeId", Type: "ref", TargetKind: "worktree", Description: "Only this worktree"},
 				{Name: "repoId", Type: "ref", TargetKind: "repo", Description: "Only the worktrees of this repo"},
 				{Name: "laneId", Type: "ref", TargetKind: "lane", Description: "Only the worktrees of this lane"},

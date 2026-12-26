@@ -41,6 +41,8 @@ func newGitDir(path string, extraEnv ...string) gitDir {
 	return gitDir{path: path, env: append(env, extraEnv...)}
 }
 
+func (g gitDir) folder() string { return g.path }
+
 func (g gitDir) run(ctx context.Context, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()

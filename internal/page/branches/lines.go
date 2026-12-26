@@ -44,34 +44,8 @@ type lineMaker struct {
 // the newest first. keep is how many lines are shown; 0 shows all. The branch head is always shown.
 func MakeLines(graph *domain.CommitGraph, keep int, head string) Lines {
 	m := &lineMaker{graph: graph, owner: map[int]int{}}
-	mainName, mainAt := graph.Main(), graph.MainAt()
-	mainBranch, _ := graph.Branch(mainName)
-	m.add("origin/"+mainName, mainBranch, mainAt)
-	if !hasRemote(graph, mainName) {
-		m.lines[0].Name = mainName
-	}
-	var open, closed []domain.GraphBranch
-	for _, b := range graph.Branches() {
-		at := graph.Find(b.Hash)
-		if at < 0 || b.Remote && at == mainAt {
-			continue
-		}
-		line, taken := m.owner[at]
-		switch {
-		case b.Name == mainName && taken && line == 0: // main stands on the main line, and so does its work
-			if n := graph.UnsavedOf(mainName); n >= 0 {
-				m.lines[0].Beside = map[int]int{at: n}
-			}
-		case b.Remote:
-			if _, here := graph.Branch(localName(b.Name)); !here {
-				closed = append(closed, b)
-			}
-		case graph.Has(mainAt, m.end(b)):
-			closed = append(closed, b)
-		default:
-			open = append(open, b)
-		}
-	}
+	m.addMain()
+	open, closed := m.sorted()
 	out := Lines{}
 	for i, b := range baseFirst(graph, open) {
 		if keep > 0 && i >= keep && b.Name != head {
@@ -82,7 +56,7 @@ func MakeLines(graph *domain.CommitGraph, keep int, head string) Lines {
 	}
 	for _, b := range closed {
 		// While there is room, the newest that came back to main are shown too.
-		if keep > 0 && (len(m.lines) >= keep || b.Remote) || !m.add(b.Name, b, m.end(b)) {
+		if keep > 0 && (m.count() >= keep || b.Remote) || !m.add(b.Name, b, m.end(b)) {
 			out.Folded++
 		}
 	}
@@ -91,9 +65,42 @@ func MakeLines(graph *domain.CommitGraph, keep int, head string) Lines {
 	return out
 }
 
-func hasRemote(graph *domain.CommitGraph, branch string) bool {
-	_, ok := graph.Branch("origin/" + branch)
-	return ok
+func (m *lineMaker) count() int { return len(m.lines) }
+
+// addMain makes the first line: main as it is on origin. Local main stands on it too, and so does
+// its unsaved work.
+func (m *lineMaker) addMain() {
+	main := m.graph.Main()
+	b, _ := m.graph.Branch(main)
+	name := "origin/" + main
+	if _, ok := m.graph.Branch(name); !ok {
+		name = main
+	}
+	m.add(name, b, m.graph.MainAt())
+	at, n := m.graph.Tip(main), m.graph.UnsavedOf(main)
+	if _, onLine := m.owner[at]; onLine && n >= 0 {
+		m.lines[0].Beside = map[int]int{at: n}
+	}
+}
+
+// sorted are the branches with work that main lacks, and those that are in main or only on a remote.
+func (m *lineMaker) sorted() (open, closed []domain.GraphBranch) {
+	for _, b := range m.graph.Branches() {
+		at := m.graph.Find(b.Hash)
+		_, onMain := m.owner[at]
+		if at < 0 || b.Remote && at == m.graph.MainAt() || b.Name == m.graph.Main() && onMain {
+			continue
+		}
+		_, here := m.graph.Branch(localName(b.Name))
+		switch {
+		case b.Remote && here:
+		case b.Remote || m.graph.Has(m.graph.MainAt(), m.end(b)):
+			closed = append(closed, b)
+		default:
+			open = append(open, b)
+		}
+	}
+	return open, closed
 }
 
 // localName is the name of a remote's branch without the remote.
