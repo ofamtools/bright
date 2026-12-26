@@ -23,7 +23,8 @@ const (
 )
 
 // TurnIsWhole reports whether a turn is finished and its whole texts can be had. They are not
-// always stored: turntext.Whole gives them. The property wholeAt has the time; an agent that goes on later makes the turn whole again.
+// always stored: turntext.Whole gives them. The property wholeAt has the time; an agent that
+// goes on later makes the turn whole again.
 func TurnIsWhole(turn Record) bool { return turn.StringProp(TextStateProp) == TextWhole }
 
 // AnswerFromAgent reports whether the agent itself gave the answer, whole and in Markdown.

@@ -160,6 +160,16 @@
         "feature": "Whole conversations"
       },
       {
+        "text": "Older conversations can be completed from what the agents saved. Stars, tags and links stay",
+        "where": "in a terminal",
+        "steps": [
+          {"key": "bright turns fill", "does": "only counts what would change"},
+          {"key": "bright turns fill --write", "does": "fills in cut texts and adds missing ones"}
+        ],
+        "expect": "A list with how many texts get better and how many are added.",
+        "feature": "Whole conversations"
+      },
+      {
         "text": "All that an agent wrote on the way to an answer can be read too",
         "where": "in a terminal",
         "steps": [{"key": "bright turns texts ID", "does": "prints the texts before the final answer, and the answer"}],

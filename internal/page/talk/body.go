@@ -59,9 +59,9 @@ func Body(ex Exchange, look Look, w int, pal render.Palette) []Line {
 	}
 	parts, about := look.Topics.About(ex.Turn().ID, look.Chosen)
 	about = about && look.Chosen != ""
-	out = append(out, said(domain.SaidText(ex.Turn()), about, parts, w, pal)...)
+	text, answer := domain.SaidText(ex.Turn()), strings.TrimSpace(domain.TurnText(ex.Turn(), "response"))
+	out = append(out, said(text, about && !lost(text, answer, parts), parts, w, pal)...)
 	out = append(out, Line{})
-	answer := strings.TrimSpace(domain.TurnText(ex.Turn(), "response"))
 	status := ex.Turn().StringProp("status")
 	head := "Agent"
 	switch {
@@ -116,6 +116,15 @@ func spansOf(text, in string, parts []domain.TopicPart) []span {
 	}
 	slices.SortFunc(out, func(a, b span) int { return a.from - b.from })
 	return out
+}
+
+// lost reports whether the parts say nothing about the owner's text: those in it are not
+// found any more, or there are only parts of the answer and none of them is found.
+func lost(text, answer string, parts []domain.TopicPart) bool {
+	if slices.ContainsFunc(parts, func(p domain.TopicPart) bool { return p.In == "prompt" }) {
+		return len(spansOf(text, "prompt", parts)) == 0
+	}
+	return len(parts) > 0 && len(spansOf(answer, "response", parts)) == 0
 }
 
 // said is the text of the owner. With a chosen topic, only the words about it are bright.

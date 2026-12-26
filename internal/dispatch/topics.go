@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/store"
+	"bright/internal/turntext"
 )
 
 func (d *Dispatcher) dispatchTopic(ctx context.Context, actionID string, args map[string]any) (Result, error) {
@@ -151,12 +152,17 @@ func (b topicBook) turns(ctx context.Context, ref domain.Ref, paneID string, bel
 	if err != nil {
 		return Result{}, err
 	}
+	links = slices.DeleteFunc(links, func(link domain.TopicLink) bool {
+		return wanted[link.TopicID] == "" || paneID != "" && turns[link.TurnID].StringProp("paneId") != paneID
+	})
+	said := make([]domain.Record, len(links))
+	for i, link := range links {
+		said[i] = turns[link.TurnID]
+	}
+	said = turntext.All(ctx, b.store, said)
 	rows := saidRows{}
-	for _, link := range links {
-		turn := turns[link.TurnID]
-		if wanted[link.TopicID] == "" || paneID != "" && turn.StringProp("paneId") != paneID {
-			continue
-		}
+	for i, link := range links {
+		turn := said[i]
 		row := saidRow{TurnID: turn.ID, PaneID: turn.StringProp("paneId"), At: turn.CreatedAt, Topic: wanted[link.TopicID], By: link.By}
 		for _, part := range link.Parts {
 			text := domain.TurnText(turn, part.In)
@@ -381,7 +387,7 @@ func (b topicBook) link(ctx context.Context, turnID, name, words string) (Result
 	}
 	var parts []domain.TopicPart
 	if words != "" {
-		text := domain.TurnText(turn, "prompt")
+		text := domain.TurnText(turntext.Whole(ctx, b.store, turn), "prompt")
 		from, to, ok := domain.FindWords(text, words, 0)
 		if !ok {
 			return Result{}, errors.New("these words are not in the text")
@@ -415,6 +421,9 @@ func (b topicBook) takeOff(ctx context.Context, turn domain.Record, topic domain
 	link, has := topicLink(ctx, b.store, turn.ID, topic.ID)
 	if !has {
 		return nil, fmt.Errorf("this exchange is not linked to %s", topic.Title())
+	}
+	if words != "" {
+		turn = turntext.Whole(ctx, b.store, turn)
 	}
 	var off, keep []domain.TopicPart
 	for _, part := range link.Parts {

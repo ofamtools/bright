@@ -76,3 +76,42 @@ func TestTurnTextsHaveALimit(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// Two parts were saved from the text in the record: one is elsewhere in the text of the file,
+// and one is not in it.
+func TestTopicPagesMarkPartsInTheTextOfTheFile(t *testing.T) {
+	u := topicsHub(t)
+	stored := "The footer is shorter. ctx 60%"
+	parts := func(words string) domain.TopicLink {
+		at := strings.Index(stored, words)
+		return domain.TopicLink{By: domain.TopicByOwner, Parts: []domain.TopicPart{domain.NewTopicPart("response", stored, at, at+len(words))}}
+	}
+	u.add("turn", "turn-3", map[string]any{"paneId": "pane-b", "harness": "claude", "status": "done", "prompt": "And the footer?", "response": stored})
+	for topic, link := range map[string]domain.TopicLink{"topi-footer": parts("The footer is shorter."), "topi-export": parts("ctx 60%")} {
+		if _, err := u.st.Relate(t.Context(), domain.Ref{Kind: "turn", ID: "turn-3"}, domain.TopicEdge, domain.Ref{Kind: "topic", ID: topic}, link.Meta()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn, _ := u.a.storedRecord(domain.Ref{Kind: "turn", ID: "turn-3"})
+	read := turn.Clone()
+	read.Props["response"] = "FIRST words that only the file has.\n\nThe footer is shorter."
+	u.a.turnTexts.keep(read, turn.UpdatedAt)
+	for _, tc := range []struct{ topic, mark string }{{"topi-footer", "▎The footer is shorter."}, {"topi-export", ""}} {
+		rec, _ := u.a.storedRecord(domain.Ref{Kind: "topic", ID: tc.topic})
+		u.a.openHome(rec)
+		got := u.screen()
+		if !strings.Contains(got, "FIRST words") || strings.Contains(got, "ctx 60%") || !strings.Contains(got, tc.mark) || tc.mark == "" && strings.Contains(got, "▎") {
+			t.Errorf("%s on Topics:\n%s", tc.topic, got)
+		}
+	}
+	if err := u.a.runAction("ui.page.by_pane", nil); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if strings.Contains(u.screen(), "FIRST words") {
+			return
+		}
+		u.press("j")
+	}
+	t.Errorf("By pane:\n%s", u.screen())
+}

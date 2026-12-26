@@ -14,6 +14,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/store"
 	"bright/internal/topics"
+	"bright/internal/turntext"
 )
 
 const (
@@ -41,6 +42,13 @@ type topicSorter struct {
 	end   context.CancelFunc
 	done  chan struct{}
 	rests time.Time // until then the model is not asked again, because it had a problem
+	texts map[string]readTurn
+}
+
+// readTurn is a turn that waits, with its whole texts, and when the record was changed last.
+type readTurn struct {
+	turn domain.Record
+	of   time.Time
 }
 
 func newTopicSorter(d *Dispatcher, st *store.Store) *topicSorter {
@@ -84,7 +92,7 @@ func (t *topicSorter) round(ctx context.Context, now time.Time) (int, error) {
 	if err != nil || len(waiting) == 0 {
 		return 0, err
 	}
-	bundle := t.bundle(ctx, waiting, now)
+	bundle := t.bundle(ctx, t.whole(ctx, waiting, now), now)
 	if len(bundle) == 0 {
 		return 0, nil
 	}
@@ -121,6 +129,29 @@ func topicTexts(turn domain.Record) (prompt, answer string) {
 		answer = ""
 	}
 	return prompt, answer
+}
+
+// whole gives the turns that may be sorted the texts that the pages show. A turn can wait for
+// an hour, so its texts are kept until it is sorted, and no file is read again each round.
+func (t *topicSorter) whole(ctx context.Context, waiting []domain.Record, now time.Time) []domain.Record {
+	out, kept := slices.Clone(waiting), map[string]readTurn{}
+	var ask []domain.Record
+	var at []int
+	for i, turn := range waiting {
+		have, ok := t.texts[turn.ID]
+		switch {
+		case !mayBeSorted(turn, now) || turn.BoolProp("archived") || !turntext.Missing(turn):
+		case ok && have.of.Equal(turn.UpdatedAt):
+			out[i], kept[turn.ID] = have.turn, have
+		default:
+			ask, at = append(ask, turn), append(at, i)
+		}
+	}
+	for n, turn := range turntext.All(ctx, t.store, ask) {
+		out[at[n]], kept[turn.ID] = turn, readTurn{turn: turn, of: ask[n].UpdatedAt}
+	}
+	t.texts = kept
+	return out
 }
 
 // bundle takes the turns for one call. Turns that need no model are done here. A pane whose
@@ -240,7 +271,7 @@ func (t *topicSorter) exchange(ctx context.Context, turns []domain.Record, i int
 		ex.BeforeAt = at + 1
 		return ex
 	}
-	ex.BeforeText = domain.SaidText(before[0])
+	ex.BeforeText = domain.SaidText(turntext.Whole(ctx, t.store, before[0]))
 	for _, link := range topicLinksOf(ctx, t.store, before[0].ID) {
 		ex.Before = append(ex.Before, link.TopicID)
 	}

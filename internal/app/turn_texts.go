@@ -47,10 +47,14 @@ func (a *App) shownTurns(ctx context.Context, q domain.Query) []domain.Record {
 // shownRecord is a record for the pages. Forms and actions use storedRecord.
 func (a *App) shownRecord(ref domain.Ref) (domain.Record, bool) {
 	rec, ok := a.storedRecord(ref)
-	if ok && ref.Kind == "turn" {
-		rec = a.turnTexts.shown([]domain.Record{rec})[0]
+	return a.shownCopy(rec), ok
+}
+
+func (a *App) shownCopy(rec domain.Record) domain.Record {
+	if rec.Kind == "turn" {
+		return a.turnTexts.shown([]domain.Record{rec})[0]
 	}
-	return rec, ok
+	return rec
 }
 
 // news reports once that texts came in since the last call.

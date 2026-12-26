@@ -53,7 +53,8 @@ func NewestTurns(turns []Record) map[string]Record {
 }
 
 // TurnTexts is a turn's prompt and answer. All that sorts or shows turns by topic reads them
-// here, so that they can come from the saved conversation instead of the record.
+// here. The copies of a turn that pages get, and those of turntext.Whole, have the text of the
+// agent's file; the stored record may have less.
 func TurnTexts(turn Record) (prompt, response string) {
 	return turn.StringProp("prompt"), turn.StringProp("response")
 }

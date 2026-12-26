@@ -216,7 +216,7 @@ func (a *App) revealedOf(kind string) (domain.Record, bool) {
 	if gone {
 		a.revealed = nil
 	}
-	return rec, ok
+	return a.shownCopy(rec), ok
 }
 
 // withRevealed adds the revealed record to a list of its noun that does not have it.
