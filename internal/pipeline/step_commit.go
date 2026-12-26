@@ -63,8 +63,8 @@ func readUncommitted(ctx context.Context, top string, runner GitRunner) (uncommi
 	return u, nil
 }
 
-// settled refuses a commit while there is a conflict. A step that does not commit goes on.
-func (u uncommitted) settled(top string) error {
+// noConflict refuses a commit while there is a conflict. A step that does not commit goes on.
+func noConflict(u uncommitted, top string) error {
 	if len(u.open) == 0 {
 		return nil
 	}
@@ -72,7 +72,7 @@ func (u uncommitted) settled(top string) error {
 }
 
 // notTaken names what is in repos inside this one: a commit here cannot take that.
-func (u uncommitted) notTaken(ctx context.Context, top string, runner GitRunner) (notes []string, err error) {
+func notTaken(ctx context.Context, u uncommitted, top string, runner GitRunner) (notes []string, err error) {
 	if len(u.repos) > 0 {
 		notes = append(notes, "Not in the commit of this step: "+someFiles(u.repos)+". That is a git repo of its own.")
 	}
@@ -316,7 +316,7 @@ func (r *runFiles) begin(ctx context.Context, cwd string, commits bool) error {
 	r.top = top
 	now, err := r.look(ctx, top, false)
 	if err == nil && commits {
-		err = now.settled(top)
+		err = noConflict(now, top)
 	}
 	return err
 }
@@ -449,7 +449,7 @@ func (r *runFiles) commit(ctx context.Context, began, cwd, msg string) (committe
 		if err != nil {
 			return false, append(notes, p.notes...), err
 		}
-		notes = append(notes, p.said(in, own)...)
+		notes = append(notes, said(p, in, own)...)
 		notes = append(notes, more...)
 		if !own {
 			_, err = r.look(context.WithoutCancel(ctx), top, false)
@@ -466,7 +466,7 @@ type picked struct {
 }
 
 // said names the files that the commit took of those that were picked, and then the others.
-func (p picked) said(in []string, own bool) (notes []string) {
+func said(p picked, in []string, own bool) (notes []string) {
 	taken := func(files []string) []string {
 		return slices.DeleteFunc(slices.Clone(files), func(path string) bool { return !slices.Contains(in, path) })
 	}
@@ -492,12 +492,12 @@ func (r *runFiles) pick(ctx context.Context, top string, own bool) (p picked, er
 		return picked{}, err
 	}
 	p.states = now.files
-	inside, err := now.notTaken(ctx, top, r.runner)
+	inside, err := notTaken(ctx, now, top, r.runner)
 	p.notes = append(p.notes, inside...)
 	if err != nil || len(p.files) == 0 {
 		return p, err
 	}
-	if err := now.settled(top); err != nil {
+	if err := noConflict(now, top); err != nil {
 		return p, err
 	}
 	if came, is := r.known.Branches[top], r.branch(ctx, top); came != is {
