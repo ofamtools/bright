@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Work page</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>Work page</h1>
+<p class="lead">One page for the state of your code work: who works on what, which worktrees are left, and what each repo has. <kbd>g u</kbd> opens it.</p>
+<nav><a href="#tabs">Tabs</a><a href="#trees">Worktrees</a><a href="#repos">Repos</a><a href="#record">Record pages</a><a href="#keys">Keys</a><a href="#settings">Settings</a><a href="#code">Code</a><a href="#later">Later</a></nav>
+
+<h2 id="tabs">Tabs</h2>
+<div class="scroll"><table><tr><th>Tab</th><th>Answers</th><th>Now</th></tr>
+<tr><td>Coordination</td><td>Who works on what, and what overlaps</td><td class="g">as it was</td></tr>
+<tr><td>Worktrees</td><td>What is unfinished, unmerged or left on disk</td><td class="g">new</td></tr>
+<tr><td>Repos</td><td>What each repo has, and who may release</td><td class="g">new</td></tr>
+<tr><td>What's new</td><td>What a release changed</td><td class="d">joins when it is released</td></tr>
+<tr><td>History</td><td>What agents did</td><td class="d">needs recorded actions first</td></tr></table></div>
+<p>A tab that does not exist yet is not shown. The first line of the page is the same on every tab, and each tab starts its list on the same line, so nothing jumps when you change tabs.</p>
+
+<h2 id="trees">Worktrees</h2>
+<pre>
+ <span class="c">[Coordination]</span>  <b>[Worktrees]</b>  Repos
+
+    <b>[All 9]</b>  Needs merging 2  Merged, still on disk 3  No task 1  Uncommitted 4  Working now 3
+    9 worktrees · 2 done and waiting for a merge · 3 merged and still on disk · o shows 11 removed
+
+      <span class="d">WORKTREE            REPO     TASK              LANES     AGENT         AHEAD EDITS DONE MERGED     AGE</span>
+ <span class="p">▌</span>  <span class="p">▎</span> feat/work-page      bright   Work page         <span class="c">━━━ ━━━</span>   <span class="c">●</span> claude             <span class="o">~4</span>   ○   ◇           2h
+     <span class="p">▎</span> feat/tables         bright   Table scopes      <span class="g">━━━</span>       <span class="d">nobody</span>        <span class="c">↑3</span>        <span class="g">✔</span>   <span class="m">◇ waiting</span>   1d
+     <span class="p">▎</span> feat/colors         bright   <span class="o">NO TASK</span>                               <span class="c">↑0</span>        <span class="g">✔</span>   <span class="c">◆ main</span>      3d
+</pre>
+<ul>
+<li><b>Done</b> and <b>merged</b> are two facts in two columns. Work can be done and not merged, or merged and still going on.</li>
+<li><b>AHEAD</b> is commits that the default branch does not have. <b>EDITS</b> is files that are not committed, asked from git while the page is open.</li>
+<li><b>AGE</b> is how long Bright knows the worktree. The lines below the list say when it last changed.</li>
+<li>Worktrees that were removed in the last day stay in the list, in grey. <kbd>o</kbd> shows all of them.</li>
+</ul>
+
+<h2 id="repos">Repos</h2>
+<pre>
+      <span class="d">REPO · WORKTREE                     PROJECT   DEFAULT   RELEASE TURN    WORKTREES        AGENTS LANES TASKS</span>
+     <span class="p">▎</span> ▾ <b>bright</b>  ~/proj/bright          Bright    ⑂ main    <span class="g">claude 4m</span>       <span class="c">━━━</span> <span class="m">━━━</span> <span class="g">━━━</span>           3     7     4
+     <span class="p">▎</span>  ├ <span class="c">●</span> feat/work-page                          <span class="c">↑0</span>                        <span class="c">● claude</span>                1
+     <span class="p">▎</span>  └ <span class="m">◆</span> feat/tables                             <span class="c">↑3</span>                        <span class="g">✔ done</span>  <span class="m">◇ not merged</span>    1
+</pre>
+
+<h2 id="record">Record pages</h2>
+<p>The page of one record is drawn from a view, and a view is data. So worktrees and repos get a view of their own, <code>worktree.show</code> and <code>repo.show</code>, like tasks have. DONE and MERGED are two badges at the top. Below them every link is a row that you can follow: task, agents, lanes, repo or worktrees.</p>
+<p>Three things of the prototype need new parts in the view system, and are not in this version:</p>
+<ul>
+<li>the section name in the left margin instead of above its rows</li>
+<li>two columns on a wide screen</li>
+<li>the list of uncommitted files: a view shows records, and the files are not records</li>
+</ul>
+
+<h2 id="keys">Keys</h2>
+<div class="scroll"><table><tr><th>Key</th><th>Does</th><th>On</th></tr>
+<tr><td><kbd>g u</kbd></td><td>opens Work on its first tab</td><td>everywhere</td></tr>
+<tr><td><kbd>(</kbd> <kbd>)</kbd></td><td>previous, next tab</td><td>every tab</td></tr>
+<tr><td><kbd>enter</kbd></td><td>opens the record</td><td>every tab</td></tr>
+<tr><td><kbd>a</kbd> <kbd>t</kbd></td><td>agent, task</td><td>every tab</td></tr>
+<tr><td><kbd>v</kbd></td><td>lane (on Coordination, <kbd>enter</kbd> does that)</td><td>Worktrees, Repos</td></tr>
+<tr><td><kbd>tab</kbd></td><td>next repo on Coordination and Repos, next view on Worktrees</td><td>every tab</td></tr>
+<tr><td><kbd>o</kbd></td><td>shows all finished work, or all removed worktrees</td><td>every tab</td></tr>
+<tr><td><kbd>space</kbd> <kbd>h</kbd> <kbd>l</kbd></td><td>fold and unfold</td><td>Repos</td></tr>
+<tr><td><kbd>/</kbd></td><td>search by branch, repo, task or agent</td><td>Worktrees, Repos</td></tr></table></div>
+<p><kbd>(</kbd> and <kbd>)</kbd> were free. They fit the pairs that exist: <kbd>[</kbd> <kbd>]</kbd> for pages and <kbd>{</kbd> <kbd>}</kbd> for groups in a list.</p>
+<p><b>These tabs only read.</b> <kbd>x</kbd> removes a worktree elsewhere in Bright, and <kbd>d</kbd> archives a record. On Worktrees and Repos both only say that the page does not do that.</p>
+
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table><tr><th>Setting</th><th>Default</th><th>Off</th></tr>
+<tr><td><code>ui.work_page</code></td><td>on</td><td><kbd>g u</kbd> opens plain Coordination, without tabs, as in v0.3.89</td></tr>
+<tr><td><code>ui.coordination_page</code></td><td>on</td><td>Coordination is not in the menus, and not a tab. With Work off too, <kbd>g u</kbd> still opens it</td></tr></table></div>
+
+<h2 id="code">Code</h2>
+<ul>
+<li><b>Tabs belong to the shell</b> (<code>internal/app/work_tabs.go</code>). Each tab stays a page of its own that does not know the others. The shell draws the tab line and gives the page the rest of the screen. A new tab is one line in <code>workTabs</code>: page, name, and the setting that shows it.</li>
+<li><b>One reader for both lists</b> (<code>internal/coordination/checkouts.go</code>). It uses the same records and rules as the board, so an agent or lane is on the same worktree in all tabs. It runs in the background while a tab is open, every 10 seconds.</li>
+<li><b>Two pages in one package</b> (<code>internal/page/checkouts</code>), because they share their rows and the lines below the list.</li>
+</ul>
+
+<h2 id="later">Later</h2>
+<ul>
+<li>Reset, stage, commit and remove: lane-12add634, with a confirmation and a copy that can be restored.</li>
+<li>Focus on every item inside a line or box, unfold in place, open links and files: task-f8236ac9. The lines below the list are already separate items (task, agents, lanes, folder), so they can take a cursor.</li>
+</ul>
+</body></html>
