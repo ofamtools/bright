@@ -201,6 +201,7 @@ func (a *App) openPageJumpPicker() {
 			Color:  "cyan",
 		})
 	}
+	items = append(items, a.branchesPickerItems()...)
 	items = append(items, a.topicsPickerItems()...)
 	items = append(items, a.helpersPickerItems()...)
 	items = append(items, a.resultPickerItems()...)

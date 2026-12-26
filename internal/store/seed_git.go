@@ -30,7 +30,7 @@ func gitSettings() map[string]map[string]any {
 		},
 		domain.BranchesPageSetting: {
 			"title": "Branches Page", "value": true, "valueType": "bool", "category": "display",
-			"description": "Show Branches (the commits of a repo as lines of dots) as a tab of the Work page.",
+			"description": "Show the Branches page (the commits of a repo as lines of dots) in the list of pages, the page picker and the page pins. g G opens it. Off: the page is gone.",
 		},
 		domain.BranchesLinesSetting: {
 			"title": "Branches: Lines", "value": domain.DefaultBranchLines, "valueType": "int", "category": "display",

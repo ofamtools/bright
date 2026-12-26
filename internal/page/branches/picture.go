@@ -198,6 +198,25 @@ func (w *Walker) SetGraph(graph *domain.CommitGraph) {
 	}
 }
 
+// SetOptions takes other settings. The picture turns only when the setting itself was changed:
+// Flip can be ahead of it.
+func (w *Walker) SetOptions(options Options) {
+	was := w.options
+	w.options = options
+	if !slices.Equal(was.Comparisons, options.Comparisons) {
+		w.chosen = none
+	}
+	if was.Lines != options.Lines || was.Folder != options.Folder {
+		w.renew(w.graph)
+	}
+	if was.Folder != options.Folder && len(w.pins) == 0 && w.shown(w.head()) {
+		w.GoTo(w.head())
+	}
+	if was.NewestLeft != options.NewestLeft && options.NewestLeft != w.mirrored {
+		w.Flip()
+	}
+}
+
 func (w *Walker) renew(graph *domain.CommitGraph) {
 	old, col := w.graph, w.onScreen()
 	name := func(line int) string { return w.lines.Shown[max(0, line)].Name }
@@ -233,6 +252,7 @@ func (w *Walker) renew(graph *domain.CommitGraph) {
 	if w.mine > 0 && w.chosenAt[1] != w.tip(w.mine) {
 		w.chosen = none // the branch has a newer head: the name is no longer true
 	}
+	w.from, w.foundIn = same(w.from), none
 	opened := map[int]bool{}
 	for n := range w.opened {
 		opened[same(n)] = true

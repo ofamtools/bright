@@ -146,6 +146,8 @@ func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 		return aux, a.helpersInNavigation()
 	case pageTopics:
 		return aux, a.topicsInNavigation()
+	case pageBranches:
+		return aux, a.branchesInNavigation()
 	default:
 		return aux, true
 	}

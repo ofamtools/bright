@@ -228,3 +228,76 @@ func (t twoTrees) diff(ctx context.Context, d domain.FileDiff) (domain.FileDiff,
 	}
 	return d, nil
 }
+
+// DiffAll reads all that is different in a list as one text, such as the whole of a commit. The
+// name of a file stands before each of its places.
+func DiffAll(ctx context.Context, from domain.FileSource) (domain.FileDiff, error) {
+	all := domain.FileDiff{Source: from}
+	if from.Kind != domain.FilesCommit && from.Kind != domain.FilesCompare {
+		return all, fmt.Errorf("Bright cannot show all of %s at once", from.Name())
+	}
+	ctx, cancel := context.WithTimeout(ctx, dirtyTimeout)
+	defer cancel()
+	t, err := treesOf(ctx, from)
+	if err != nil {
+		return all, err
+	}
+	out, cut, err := t.g.read(ctx, diffBytesRead, append([]string{"-c", "core.quotePath=false"}, t.diffArgs("-U3")...)...)
+	if err != nil {
+		return all, err
+	}
+	for part := range strings.SplitSeq("\n"+string(out), "\ndiff --git ") {
+		if part == "" {
+			continue
+		}
+		one := domain.FileDiff{}
+		parseDiff(&one, "diff --git "+part, false)
+		name := diffName(part)
+		if len(one.Parts) == 0 {
+			one.Parts = []domain.DiffPart{{Title: one.Note}}
+		}
+		for i := range one.Parts {
+			one.Parts[i].Title = strings.TrimSuffix(name+" · "+one.Parts[i].Title, " · ")
+		}
+		all.Parts, all.Added, all.Removed = append(all.Parts, one.Parts...), all.Added+one.Added, all.Removed+one.Removed
+		if cut = cut || all.Added+all.Removed > diffLinesRead; cut {
+			break
+		}
+	}
+	switch {
+	case cut:
+		all.Note = "The diff is long: only its first part is shown"
+	case len(all.Parts) == 0:
+		all.Note = "No line is different"
+	}
+	if t.disk {
+		all.Note = strings.TrimPrefix(all.Note+". New files are only in the list of files", ". ")
+	}
+	return all, nil
+}
+
+// diffName is the file that a part of git's answer is about.
+func diffName(part string) string {
+	old := ""
+	for line := range strings.SplitSeq(part, "\n") {
+		if name, ok := strings.CutPrefix(line, "+++ b/"); ok {
+			return name
+		}
+		if name, ok := strings.CutPrefix(line, "rename to "); ok {
+			return name
+		}
+		if name, ok := strings.CutPrefix(line, "--- a/"); ok {
+			old = name // of a deleted file there is no other name
+		}
+		if strings.HasPrefix(line, "@@ ") {
+			break
+		}
+	}
+	if old == "" { // a file without lines, such as a picture
+		names, _, _ := strings.Cut(part, "\n")
+		if _, name, ok := strings.Cut(names, " b/"); ok {
+			return name
+		}
+	}
+	return old
+}

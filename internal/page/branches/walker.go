@@ -52,11 +52,14 @@ type Walker struct {
 	chosenAt   [2]int
 	last       []int // the range before this one
 	lastTurned bool
+
+	from    int // where the search began, or none
+	foundIn int // the commit whose fold the search opened, or none
 }
 
 // NewWalker starts at HEAD.
 func NewWalker(graph *domain.CommitGraph, options Options) *Walker {
-	w := &Walker{graph: graph, options: options, mirrored: options.NewestLeft, column: none, chosen: none, opened: map[int]bool{}, room: 120, height: 20, fresh: true}
+	w := &Walker{graph: graph, options: options, mirrored: options.NewestLeft, column: none, chosen: none, from: none, foundIn: none, opened: map[int]bool{}, room: 120, height: 20, fresh: true}
 	w.makeLines()
 	w.mine = w.newest()
 	w.cursor = graph.MainAt()
@@ -95,6 +98,20 @@ func (w *Walker) newest() int {
 
 // Cursor is the commit that you are on.
 func (w *Walker) Cursor() int { return w.cursor }
+
+// Line is the line that you are on, 0 for main.
+func (w *Walker) Line() int { return max(0, w.lineOf(w.cursor)) }
+
+// Commit is what stands at a place.
+func (w *Walker) Commit(node int) domain.Commit { return w.graph.Commit(node) }
+
+// Unsaved is the worktree whose unsaved work stands at a place.
+func (w *Walker) Unsaved(node int) (domain.GraphFolder, bool) { return w.graph.Unsaved(node) }
+
+// Counts are the commits and the branches of the repo.
+func (w *Walker) Counts() (commits, branches int) {
+	return w.graph.Len(), len(w.graph.Branches())
+}
 
 // Note is what the last key could not do, or what it did when that is not on the screen.
 func (w *Walker) Note() string { return w.note }
@@ -369,28 +386,52 @@ func (w *Walker) Letter(letter string) {
 	}
 }
 
-// Find goes to the first branch, tag or commit that has this text in it.
+// StartFind notes where a search begins.
+func (w *Walker) StartFind() { w.from, w.foundIn = w.cursor, none }
+
+// Find goes to the first branch, tag or commit that has this text in it. It is for each letter
+// that is typed: a fold that an earlier letter opened is closed again, and without a text you are
+// back where the search began.
 func (w *Walker) Find(text string) bool {
-	text = strings.ToLower(strings.TrimSpace(text))
-	if text == "" {
+	w.note = ""
+	if w.foundIn >= 0 {
+		delete(w.opened, w.foundIn)
+		w.foundIn = none
+		w.refold()
+	}
+	if text = strings.ToLower(strings.TrimSpace(text)); text == "" {
+		return w.from >= 0 && w.GoTo(w.from)
+	}
+	at := w.match(text)
+	if at < 0 {
+		w.note = "Nothing here is called " + text
+		if w.lines.Older+w.lines.Folded > 0 {
+			w.note += ". Z shows the folded branches"
+		}
 		return false
 	}
+	if stop, ok := w.layout.Of(at); ok && stop.Fold() {
+		w.foundIn = at
+	}
+	return w.GoTo(at)
+}
+
+func (w *Walker) match(text string) int {
 	for i, l := range w.lines.Shown {
 		if strings.Contains(strings.ToLower(l.Name), text) {
-			return w.GoTo(w.tip(i))
+			return w.tip(i)
 		}
 	}
 	for _, b := range w.graph.Branches() {
 		if at := w.graph.Find(b.Hash); strings.Contains(strings.ToLower(b.Name), text) && w.shown(at) {
-			return w.GoTo(at)
+			return at
 		}
 	}
 	for at := w.graph.Len() - 1; at >= 0; at-- {
 		c := w.graph.Commit(at)
 		if (strings.HasPrefix(c.Hash, text) || strings.Contains(strings.ToLower(c.Subject), text) || slices.Contains(c.Names, text)) && w.shown(at) {
-			return w.GoTo(at)
+			return at
 		}
 	}
-	w.note = "Nothing here is called " + text
-	return false
+	return none
 }

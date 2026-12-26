@@ -76,6 +76,7 @@ type App struct {
 	sideTabs    *sideTabs
 	runs        *runsHost
 	helpers     *helpersHost
+	branches    *branchesHost
 	run         *actionRun
 	calls       *windowCalls
 	localWebSrv *web.Server
@@ -143,6 +144,7 @@ func New(opts Options) *App {
 		sideTabs:    &sideTabs{},
 		runs:        &runsHost{},
 		helpers:     &helpersHost{},
+		branches:    &branchesHost{},
 		run:         &actionRun{},
 		calls:       &windowCalls{},
 		demo:        opts.Demo,
@@ -275,6 +277,7 @@ func (a *App) Run(ctx context.Context) error {
 		_, _ = os.Stdout.WriteString(mouseDisableSeq + kbOff + "\x1b[?2004l\x1b[?25h\x1b[?1049l\x1b[0m")
 		_ = term.Restore(fd, oldState)
 		a.StopPaneArchiver()
+		a.branches.stop()
 		a.stopSysStats()
 		if a.scheduler != nil {
 			a.scheduler.StopWithin(time.Second) // the caller closes the store next
