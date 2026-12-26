@@ -16,7 +16,7 @@ import (
 // While the old daemon waits for a slow request, panes go on printing and the owner goes on
 // typing. All of it has to arrive, once and in order.
 func TestUpgradeLosesNoOutputAndNoKeys(t *testing.T) {
-	const lines = 1900 // the history keeps 2000
+	const lines = 1900                               // the history keeps 2000
 	dir, err := os.MkdirTemp("/tmp", "bright-out-*") // a socket path has to be short
 	if err != nil {
 		t.Fatal(err)
