@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"slices"
+	"time"
 
 	"bright/internal/dispatch"
 	"bright/internal/domain"
@@ -19,6 +20,7 @@ type workTab struct {
 	id             pageID
 	label, setting string
 	key            string // its own key; g u goes to the first tab without one
+	aside          bool   // g u does not go to it
 }
 
 // workTabs are the tabs of the Work page in their order. Each is a page of its own that knows
@@ -26,6 +28,7 @@ type workTab struct {
 // setting says so.
 var workTabs = []workTab{
 	{id: pageCoordination, label: "Coordination", setting: domain.CoordinationPageSetting},
+	{id: pageQueues, label: "Queues", setting: "ui.queues_page", aside: true},
 	{id: pageDirty, label: "Dirty", setting: domain.DirtyPageSetting, key: "g ~"},
 	{id: pageWorktrees, label: "Worktrees"},
 	{id: pageRepos, label: "Repos"},
@@ -58,12 +61,22 @@ func (a *App) shownTabs(all []workTab, order string) []workTab {
 
 // homeTab is where g u goes.
 func homeTab(tabs []workTab) int {
-	return max(0, slices.IndexFunc(tabs, func(t workTab) bool { return t.key == "" }))
+	return max(0, slices.IndexFunc(tabs, func(t workTab) bool { return t.key == "" && !t.aside }))
 }
 
 // onWorkTab is the tab that is on the screen, or -1.
 func (a *App) onWorkTab() int {
 	return slices.IndexFunc(a.shownWorkTabs(), func(t workTab) bool { return a.ui.onPage(t.id) })
+}
+
+// feedWork runs before each frame, and reads for the tab of Work or the Branches page when
+// that is on the screen.
+func (a *App) feedWork(now time.Time) {
+	a.feedCoordination()
+	a.feedCheckouts()
+	a.feedDirty(now)
+	a.feedQueues(now)
+	a.feedBranches(now)
 }
 
 // openWork opens Work on its first tab, or Coordination alone while Work is off.
@@ -165,6 +178,7 @@ func (a *App) workPickerItems() []picker.Item {
 	news := cmp.Or(a.whatsNewBadge(), "page")
 	details := map[pageID]string{
 		pageCoordination: "Agents and lanes of each repo, overlapping files and the release turn",
+		pageQueues:       "What is in each queue, what its pipeline does with it now, and the runs before",
 		pageDirty:        "Unsaved work: files that are not saved in a commit, whose they are, and what is lost if the folder goes",
 		pageWorktrees:    "Every branch and folder: who works in it, what is not committed, merged or finished",
 		pageRepos:        "Every repo with its worktrees, agents, open lanes and release turn",

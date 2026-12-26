@@ -305,6 +305,17 @@ func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string,
 <li><b>A pipeline that runs one at a time.</b> Of its runs that wait for their turn only the newest is kept, so a queue starts none while one is at work. When a run by hand takes the place of one that waited, that one counts as not started: its entries stay as they were and get a new run. The pipeline that makes entries ready should have <code>runs: any</code>, or they are made ready one after the other.</li>
 <li><b>A run that fails.</b> What it had, and what was ready when it began, waits for the owner with the reason. <code>queue.start</code> tries again with it.</li>
 <li><b>When does it start next?</b> <code>domain.QueueStartsAt(queue, entries)</code> says it, for the page and for the keeper.</li></ul>
+<h3>E and G: what the page calls things</h3>
+<p>The field <code>page</code> of a queue is JSON. Every part can be left out: then the page has plain words such as "Next" and "Given back".</p>
+<pre>{ "run": "{{number.tag}}",                          // the name of a run; without it: that of the pipeline
+  "entry": "Branch",                               // the head of the first column
+  "groups": { "taken": "In this release", "next": "Goes out next", "waits_for_you": "…", "given_back": "…", "stopped": "…" },
+  "notes": { "waits_for_you": "the others go on without it" },   // beside a group, same keys
+  "results": { "take": "{{take.entryIds}} branches" },           // beside a step, by its ID
+  "makes": "release" }                             // a noun whose records the runs make, with runId</pre>
+<p>In <code>run</code> and <code>results</code>, <code>{{step.field}}</code> is what that step gave; of a list it is how many. Without <code>results</code> a command shows its last line, and an action its fields under the label that a noun declares for them, or else under their own names.</p>
+<p>The field <code>tries</code> of an entry is a JSON list, and the page draws the table from it: <code>[{ "what": "with feat/x", "ok": false, "result": "2 tests failed", "seconds": 6 }]</code>. <code>reason</code> is text and is shown as it is.</p>
+<p>A page made of data has two more parts: <code>{ "type": "run", "pipelineId": "…" }</code> shows the steps of the last run (or of the run <code>id</code>), and <code>{ "type": "pipeline", "id": "…" }</code> the key that starts a pipeline, and its steps.</p>
 <h3>F and G: the file with pipelines</h3>
 <pre>{ "pipelines": [ { "id": "laundry", "title": "Laundry", "runs": "one",
                    "steps": [ { "id": "wash", "name": "Wash", "stepKind": "shell", "command": "…" } ] } ],

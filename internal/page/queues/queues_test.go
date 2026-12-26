@@ -1,0 +1,341 @@
+package queues
+
+import (
+	"fmt"
+	"iter"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+)
+
+var now = time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+
+// data is a laundry: no name in it is one that the program could know.
+type data struct {
+	page.Snapshot
+	found Found
+	steps map[string][]page.StepResult // by run
+	recs  []domain.Record
+	reads int
+}
+
+func (d *data) QueueRecords() (Found, bool)                { return d.found, true }
+func (d *data) Now() time.Time                             { return now }
+func (d *data) Search() string                             { return "" }
+func (d *data) FilterMode(string) domain.FilterModeSpec    { return domain.FilterModeSpec{} }
+func (d *data) Starred(domain.Record) bool                 { return false }
+func (d *data) PaneTitle(id string) string                 { return "title of " + id }
+func (d *data) PaneAlive(id string) bool                   { return id == "p1" }
+func (d *data) Steps(domain.Record) []page.Step            { return nil }
+func (d *data) Text(r domain.Record, prop string) string   { return r.StringProp(prop) }
+func (d *data) Current(r domain.Ref) (domain.Record, bool) { return d.Record(r) }
+
+func (d *data) Run(r domain.Record) page.RunInfo {
+	d.reads++
+	return page.RunInfo{Results: d.steps[r.ID]}
+}
+
+func (d *data) Record(ref domain.Ref) (domain.Record, bool) {
+	i := slices.IndexFunc(d.recs, func(r domain.Record) bool { return r.Ref() == ref })
+	if i < 0 {
+		return domain.Record{}, false
+	}
+	return d.recs[i], true
+}
+
+func (d *data) Records(kind string) iter.Seq[domain.Record] {
+	return func(yield func(domain.Record) bool) {
+		for _, r := range d.recs {
+			if r.Kind == kind && !yield(r) {
+				return
+			}
+		}
+	}
+}
+
+func (d *data) Schemas() []domain.NounSchema {
+	return []domain.NounSchema{{Kind: "parcel", Plural: "Parcels", LabelProp: "title", Columns: []string{"title", "shelf"},
+		Properties: []domain.PropertySpec{{Name: "title"}, {Name: "shelf", Label: "On the Shelf"}, {Name: "heat", Label: "Degrees"}}}}
+}
+
+func rec(kind, id string, age time.Duration, props map[string]any) domain.Record {
+	return domain.Record{Kind: kind, ID: id, Props: props, CreatedAt: now.Add(-age), UpdatedAt: now.Add(-age)}
+}
+
+func sock(id, state string, age time.Duration, props map[string]any) domain.Record {
+	all := map[string]any{"title": "Sock " + id, "queueId": "basket", "state": state, "branch": "drawer/" + id, "paneId": "p1"}
+	for k, v := range props {
+		all[k] = v
+	}
+	return rec("queue_entry", id, age, all)
+}
+
+func laundry() *data {
+	step := func(id, name, status, out string) page.StepResult {
+		return page.StepResult{ID: id, Name: name, Status: status, Output: out, DurationMs: 3000}
+	}
+	d := &data{steps: map[string][]page.StepResult{
+		"r1": {step("wash", "Wash", "passed", `{"heat":40,"sockIds":["a","b"]}`), step("dry", "Dry", "running", "half dry\n")},
+		"r0": {step("wash", "Wash", "passed", "clean"), step("dry", "Dry", "passed", ""), step("fold", "Fold", "passed", "")},
+		"s1": {step("carry", "Carry", "passed", ""), step("shelve", "Shelve", "passed", "")},
+		"s2": {step("ring", "Ring the bell", "pending", "")},
+	}}
+	d.found = Found{
+		Stamp:  1,
+		Queues: []domain.Record{rec("queue", "basket", time.Hour, map[string]any{"title": "Basket", "starts": "by_key", "runPipelineId": "laundry"})},
+		Entries: []domain.Record{
+			sock("a", "taken", 9*time.Minute, map[string]any{"runId": "r1"}),
+			sock("b", "ready", 3*time.Minute, map[string]any{"title": "A very long name of a sock that has a long story"}),
+			sock("c", "waits_for_you", 2*time.Hour, map[string]any{"reason": "is it blue?"}),
+			sock("d", "given_back", 3*24*time.Hour, map[string]any{"reason": "a hole\n✗ in the  heel", "runId": "r0", "paneId": "p2"}),
+			sock("e", "done", 4*24*time.Hour, map[string]any{"runId": "r0", "text": "It is grey now"}),
+		},
+		Runs: []domain.Record{
+			rec("run", "r1", time.Minute, map[string]any{"title": "Laundry", "pipelineId": "laundry", "status": "running"}),
+			rec("run", "r0", time.Hour, map[string]any{"title": "Laundry", "pipelineId": "laundry", "status": "passed", "values": map[string]any{"queueId": "basket"}}),
+			rec("run", "s1", 50*time.Minute, map[string]any{"title": "Cupboard", "status": "passed", "startedByRunId": "r0"}),
+			rec("run", "s2", 40*time.Minute, map[string]any{"title": "Bell", "pipelineId": "bell", "status": "queued", "startedByRunId": "s1"}),
+		},
+	}
+	d.recs = []domain.Record{
+		rec("pipeline", "laundry", 0, map[string]any{"title": "Laundry"}),
+		rec("pipeline", "bell", 0, map[string]any{"title": "Bell"}),
+		rec("binding", "k", 0, map[string]any{"key": "B", "mode": "normal", "action": "pipeline.run", "label": "ring now", "args": map[string]any{"id": "bell"}}),
+	}
+	return d
+}
+
+type driver struct {
+	*testing.T
+	p    *Page
+	s    *data
+	w, h int
+}
+
+func open(t *testing.T, s *data, w, h int) *driver {
+	d := &driver{t, Spec().New().(*Page), s, w, h}
+	d.do(page.Settle{W: w, H: h})
+	return d
+}
+
+func (d *driver) do(in page.Intent) []page.Effect { return d.p.Do(in, d.s) }
+
+func (d *driver) screen() []string {
+	scr := render.NewScreen(d.w, d.h)
+	d.p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: d.w, H: d.h}, Live: true}, d.s)
+	out := make([]string, d.h)
+	for y := range out {
+		var b strings.Builder
+		for x := range d.w {
+			if r := scr.CellAt(x, y).Rune; r != 0 {
+				b.WriteRune(r)
+			} else {
+				b.WriteByte(' ')
+			}
+		}
+		out[y] = strings.TrimRight(b.String(), " ")
+	}
+	return out
+}
+
+// at is the cell where a text starts in the first line that has it.
+func (d *driver) at(text, in string) int {
+	d.Helper()
+	for _, l := range d.screen() {
+		if strings.Contains(l, in) {
+			if i := strings.Index(l, text); i >= 0 {
+				return len([]rune(l[:i]))
+			}
+		}
+	}
+	d.Fatalf("no %q in a line with %q:\n%s", text, in, strings.Join(d.screen(), "\n"))
+	return 0
+}
+
+func (d *driver) wants(texts ...string) {
+	d.Helper()
+	all := strings.Join(d.screen(), "\n")
+	for _, t := range texts {
+		if !strings.Contains(all, t) {
+			d.Errorf("no %q on the page:\n%s", t, all)
+		}
+	}
+}
+
+func (d *driver) on(kind, id string) {
+	d.Helper()
+	d.p.reveal(domain.Ref{Kind: kind, ID: id})
+	d.do(page.Settle{W: d.w, H: d.h})
+}
+
+func TestOneRowOfHeadsServesAllGroupsAndTheQueueNamesThem(t *testing.T) {
+	d := open(t, laundry(), 140, 50)
+	d.wants("IN THIS RUN  1", "NEXT  1", "WAITS FOR YOU  1", "GIVEN BACK  1", "EARLIER RUNS  1", "WHAT ")
+	how, age := d.at("HOW IT IS", "HOW IT IS"), 0
+	for _, l := range d.screen() {
+		if strings.Contains(l, "HOW IT IS") {
+			age = len([]rune(l))
+		}
+	}
+	for text, in := range map[string]string{"at Dry": "drawer/a", "ready": "drawer/b", "is it blue?": "drawer/c", "a hole": "drawer/d", "done": "1h"} {
+		if got := d.at(text, in); got != how {
+			t.Errorf("%q starts at %d, its head at %d", text, got, how)
+		}
+	}
+	for _, name := range []string{"drawer/a", "drawer/b", "drawer/c", "drawer/d"} {
+		for _, l := range d.screen() {
+			if strings.Contains(l, name) && len([]rune(l)) != age {
+				t.Errorf("the age ends at %d and its head at %d: %s", len([]rune(l)), age, l)
+			}
+		}
+	}
+
+	d.s.found.Queues[0].Props["page"] = `{"run":"Load at {{wash.heat}}","entry":"Sock","groups":{"taken":"In the drum"},"notes":{"next":"when it is full"},"results":{"wash":"{{wash.sockIds}} socks"}}`
+	d.s.found.Stamp++
+	d.do(page.Settle{W: 140, H: 50})
+	d.wants("Load at 40 at work: Dry", "SOCK ", "IN THE DRUM  1", "NEXT  1  when it is full", "2 socks")
+}
+
+func TestAStepShowsWhatItGaveUnderDeclaredNames(t *testing.T) {
+	s := laundry()
+	d := open(t, s, 140, 50)
+	d.wants("heat 40 · sockIds 2", "half dry")
+	s.found.Queues[0].Props["page"] = `{"makes":"parcel"}`
+	s.found.Stamp++
+	d.do(page.Settle{W: 140, H: 50})
+	d.wants("Degrees 40 · sockIds 2")
+}
+
+func TestTheTriesAreATableAndTheReasonStaysText(t *testing.T) {
+	d := open(t, laundry(), 100, 50)
+	d.on("queue_entry", "d")
+	d.do(page.Command{Name: "open"})
+	d.wants("given back 3 days ago", "✗ in the  heel")
+	if all := strings.Join(d.screen(), "\n"); strings.Contains(all, "HOW BRIGHT FOUND IT") {
+		t.Errorf("a table without tries:\n%s", all)
+	}
+	d.s.found.Entries[3].Props["tries"] = []any{map[string]any{"what": "with the red one", "ok": true, "result": "stays white", "seconds": 61}}
+	d.s.found.Stamp++
+	d.do(page.Settle{W: 100, H: 50})
+	d.wants("HOW BRIGHT FOUND IT", "✓ with the red one", "stays white", "1m 01s")
+}
+
+func TestTheCursorFollowsTheScreenInTwoColumns(t *testing.T) {
+	d := open(t, laundry(), 140, 50)
+	d.on("run", "r0")
+	is := func(kind, id string) {
+		t.Helper()
+		if want := (target{kind, id}); d.p.now.on() != want {
+			t.Fatalf("the cursor is on %v, want %v\n%s", d.p.now.on(), want, strings.Join(d.screen(), "\n"))
+		}
+	}
+	down := func(n int) { d.do(page.Select{Index: d.p.now.cursor().At + n}) }
+	is(onKey, "k") // what is still to come is first in line
+	d.do(page.JumpRoot{Delta: -9})
+	is(onStep, "s1/0")
+	down(1)
+	is(onStep, "s1/1")
+	d.do(page.Column{Step: -1})
+	is(onStep, "r0/1")
+	down(1)
+	is(onStep, "r0/2")
+	down(1) // below the columns there is one side only
+	is(onEntry, "e")
+	down(-1)
+	is(onStep, "r0/2")
+	d.do(page.Column{Step: 1})
+	is(onStep, "s1/1")
+
+	narrow := open(t, laundry(), 80, 50)
+	narrow.on("run", "r0")
+	if a, b := narrow.at("Fold", "Fold"), narrow.at("Carry", "Carry"); a != b {
+		t.Errorf("the runs do not stand below each other: %d and %d", a, b)
+	}
+}
+
+func TestAKeyReadsNothingAgain(t *testing.T) {
+	d := open(t, laundry(), 140, 50)
+	before := d.s.reads
+	d.do(page.Select{Index: 3})
+	d.do(page.Command{Name: "open"})
+	d.do(page.Command{Name: "back"})
+	d.do(page.Settle{W: 140, H: 50})
+	if before == 0 || d.s.reads != before {
+		t.Errorf("the keys read %d runs again after %d", d.s.reads-before, before)
+	}
+	d.s.found.Stamp++
+	d.do(page.Settle{W: 140, H: 50})
+	if d.s.reads == before {
+		t.Error("a change was not read")
+	}
+}
+
+func TestKeysAskForActions(t *testing.T) {
+	d := open(t, laundry(), 140, 50)
+	run := func(action string, args map[string]any) page.Effect { return page.Run{Action: action, Args: args} }
+	for _, c := range []struct {
+		entry, command string
+		want           page.Effect
+	}{
+		{"b", "start_now", run("queue.start", map[string]any{"id": "basket"})},
+		{"b", "hold", run("queue.hold", map[string]any{"id": "basket", "on": true})},
+		{"c", "close_entry", run("queue.close", map[string]any{"id": "c"})},
+		{"d", "hand_in_again", run("queue.add", map[string]any{"queueId": "basket", "title": "Sock d", "branch": "drawer/d", "paneId": "p2"})},
+		{"a", "output", page.Open{Ref: domain.Ref{Kind: "run", ID: "r1"}}},
+		{"a", "steps", page.Open{Ref: domain.Ref{Kind: "pipeline", ID: "laundry"}}},
+		{"a", "its_agent", page.Attach{Pane: "p1", OnAgents: true}},
+		{"d", "its_agent", page.Status{Text: "The pane that handed it in is closed", IsErr: true}},
+	} {
+		d.on("queue_entry", c.entry)
+		if got := d.do(page.Command{Name: c.command}); !reflect.DeepEqual(got, []page.Effect{c.want}) {
+			t.Errorf("%s on %s: %+v, want %+v", c.command, c.entry, got, c.want)
+		}
+	}
+	d.on("queue_entry", "b")
+	ask, _ := d.do(page.Command{Name: "give_back"})[0].(page.Prompt)
+	if ask.Action != "queue.give_back" || ask.Arg != "reason" || fmt.Sprint(ask.Args) != "map[id:b]" {
+		t.Errorf("giving back asks %+v", ask)
+	}
+	d.on("run", "r0")
+	d.s.recs[2].Props["args"] = map[string]any{"id": "bell", "loud": true}
+	if got := d.do(page.Command{Name: "open"}); !reflect.DeepEqual(got, []page.Effect{page.Bound{Action: "pipeline.run", Args: map[string]any{"id": "bell", "loud": true}}}) {
+		t.Errorf("the key of the bell does %+v", got)
+	}
+}
+
+func TestAnEmptyQueueSaysHowSomethingGetsIn(t *testing.T) {
+	s := laundry()
+	s.found.Entries, s.found.Runs = nil, nil
+	open(t, s, 80, 24).wants("Empty. In the folder of the work: bright queue add")
+}
+
+func TestJReachesTheEndOfALongEntry(t *testing.T) {
+	d := open(t, laundry(), 80, 14)
+	d.on("queue_entry", "d")
+	d.do(page.Command{Name: "open"})
+	d.do(page.Select{Index: 999})
+	d.wants("handed in by title of p2")
+	d.do(page.Select{Index: 0})
+	d.wants("given back 3 days ago")
+}
+
+func TestOldAndForeignRunsAreLeftOut(t *testing.T) {
+	s := laundry()
+	runs := append(s.found.Runs, rec("run", "other", 0, map[string]any{"pipelineId": "garden"}))
+	for i := range 60 {
+		runs = append(runs, rec("run", fmt.Sprint("old", i), 1000*time.Hour, map[string]any{"pipelineId": "laundry"}))
+	}
+	got := map[string]bool{}
+	for _, r := range Near(s.found.Queues, s.found.Entries, runs) {
+		got[r.ID] = true
+	}
+	if !got["r0"] || !got["s1"] || !got["s2"] || got["other"] || len(got) != 42 {
+		t.Errorf("kept %d runs: %v", len(got), got)
+	}
+}

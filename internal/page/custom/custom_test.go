@@ -1,9 +1,11 @@
 package custom
 
 import (
+	"iter"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -14,16 +16,27 @@ type data struct {
 	page.Snapshot
 	pages map[string]domain.Record
 	tasks []domain.Record
+	runs  []domain.Record
 }
 
 func (d data) Record(ref domain.Ref) (domain.Record, bool) {
 	rec, ok := d.pages[ref.ID]
-	return rec, ok && ref.Kind == "page"
+	return rec, ok && ref.Kind == rec.Kind
 }
 func (d data) Latest(kind string, limit int) []domain.Record {
 	return d.tasks[:min(limit, len(d.tasks))]
 }
 func (d data) TaskTitle(id string) string { return id }
+
+func (d data) Records(string) iter.Seq[domain.Record] { return slices.Values(d.runs) }
+func (d data) Schemas() []domain.NounSchema           { return nil }
+func (d data) Now() time.Time                         { return time.Time{} }
+func (d data) Steps(domain.Record) []page.Step {
+	return []page.Step{{Name: "Wash"}, {Name: "Dry"}}
+}
+func (d data) Run(r domain.Record) page.RunInfo {
+	return page.RunInfo{Results: []page.StepResult{{ID: "w", Name: "Wash", Status: "passed", Output: r.ID + " is clean", DurationMs: 61000}}}
+}
 
 func doc(id string, props map[string]any) domain.Record {
 	props["title"] = "Page " + id
@@ -79,5 +92,27 @@ func TestBlocksPageListsLatestRecords(t *testing.T) {
 	}
 	if want := []string{"✓ Signed", "", "Live task records", "open         First", ""}; !slices.Equal(text, want) {
 		t.Fatalf("lines = %q, want %q", text, want)
+	}
+}
+
+func TestAPageShowsTheLastRunAndThePipelineOfIt(t *testing.T) {
+	run := func(id, pipe string, at int64) domain.Record {
+		return domain.Record{Kind: "run", ID: id, CreatedAt: time.Unix(at, 0), Props: map[string]any{"title": "Run " + id, "pipelineId": pipe}}
+	}
+	key := domain.Record{Kind: "binding", ID: "k", Props: map[string]any{"key": "L", "mode": "normal", "action": "pipeline.run", "label": "wash it", "args": map[string]any{"id": "laundry"}}}
+	s := data{runs: []domain.Record{run("old", "laundry", 1), run("new", "laundry", 2), run("other", "garden", 3), key},
+		pages: map[string]domain.Record{"laundry": {Kind: "pipeline", ID: "laundry", Props: map[string]any{"title": "Laundry"}}}}
+	rec := doc("wash", map[string]any{"pageKind": "blocks", "blocks": []any{
+		map[string]any{"type": "run", "pipelineId": "laundry"}, map[string]any{"type": "run", "pipelineId": "never"}, map[string]any{"type": "pipeline", "id": "laundry"},
+	}})
+	var got []string
+	for _, l := range pageLines(rec, 60, render.Palette{}, s) {
+		if l.text != "" {
+			got = append(got, strings.Join(strings.Fields(l.text), " "))
+		}
+	}
+	want := []string{"Run new", "1 ✓ Wash new is clean 1m 01s", "Run", "(it has not run yet)", "Laundry", "L wash it", "1 Wash", "2 Dry"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the page has %q, want %q", got, want)
 	}
 }

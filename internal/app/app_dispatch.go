@@ -116,7 +116,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageCoordination) {
 			return a.openWorkTab(pageCoordination), true, nil
 		}
-		if target == string(pageDirty) || target == string(pageWorktrees) || target == string(pageRepos) {
+		if target == string(pageQueues) || target == string(pageDirty) || target == string(pageWorktrees) || target == string(pageRepos) {
 			return a.openWorkTab(pageID(target)), true, nil
 		}
 		if target == string(pageWhatsNew) {
