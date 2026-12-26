@@ -18,7 +18,7 @@ func (e *Engine) recordStep(ctx context.Context, step StepSpec, m RunManifest) (
 	}
 	expandedArgs := cloneScopeArgs(step.Args)
 	// Automatically supply runId (and cwd when in a registered worktree) to actions that accept them.
-	if _, hasRun := expandedArgs["runId"]; !hasRun && (strings.HasPrefix(step.Action, "pr.") || strings.HasPrefix(step.Action, "worktree.") || strings.HasPrefix(step.Action, "pipeline.")) {
+	if _, hasRun := expandedArgs["runId"]; !hasRun && (strings.HasPrefix(step.Action, "pr.") || strings.HasPrefix(step.Action, "worktree.") || strings.HasPrefix(step.Action, "branch.") || strings.HasPrefix(step.Action, "pipeline.")) {
 		expandedArgs["runId"] = m.RunID
 	}
 	if _, hasCwd := expandedArgs["cwd"]; !hasCwd && m.WorktreePath != "" && step.Action == "pr.create" {

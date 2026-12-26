@@ -91,7 +91,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "shell.run":
 		return d.DispatchShellRun(ctx, args)
 
-	case "pipeline.report_artifact", "worktree.register", "worktree.cleanup", "worktree.link", "worktree.unlink", "repo.sync", "pr.create", "pr.babysit":
+	case "pipeline.report_artifact", "worktree.register", "worktree.cleanup", "worktree.cleanup_merged", "worktree.link", "worktree.unlink", "repo.sync", "pr.create", "pr.babysit":
 		return d.dispatchWorktreeAction(ctx, actionID, args)
 
 	case "verb.list", "verb.create", "verb.run", "verb.validate":

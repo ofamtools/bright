@@ -2,7 +2,7 @@ package catalog
 
 // branchActions are what git does the same way every time.
 func branchActions() []ActionSpec {
-	return notBuilt([]ActionSpec{
+	return []ActionSpec{
 		{
 			ID: "branch.check_clash", Noun: "branch", Verb: "check_clash", Tier: "atomic", Mode: "normal",
 			Title: "Check branches for clashes", ShortLabel: "check clashes",
@@ -11,6 +11,7 @@ func branchActions() []ActionSpec {
 				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "base", Type: "string", Description: "The branch they go on (default: the main branch of the repo)"},
 				{Name: "branches", Type: "string", Required: true, Description: "Branches, separated by commas"},
+				{Name: "commits", Type: "string", KeepEmpty: true, Description: "The exact commit of each branch, in the same order. Without it the newest ones; given and empty is refused"},
 			},
 		},
 		{
@@ -21,7 +22,9 @@ func branchActions() []ActionSpec {
 				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "base", Type: "string", Description: "The branch they go on (default: the main branch of the repo)"},
 				{Name: "branches", Type: "string", Required: true, Description: "Branches, separated by commas"},
-				{Name: "into", Type: "string", Description: "The folder (default: one of its own)"},
+				{Name: "commits", Type: "string", KeepEmpty: true, Description: "The exact commit of each branch, in the same order. Without it the newest ones; given and empty is refused"},
+				{Name: "into", Type: "string", Description: "The folder (default: a new one). One that this action made earlier is made again, but not while the run that has it goes on"},
+				{Name: "runId", Type: "ref", TargetKind: "run", Description: "The run that the folder is for (default: the one that calls)"},
 			},
 		},
 		{
@@ -41,8 +44,8 @@ func branchActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "base", Type: "string", Description: "The branch they go on (default: the main branch of the repo)"},
-				{Name: "branch", Type: "string"},
-				{Name: "files", Type: "string", Required: true, Description: "Files and folders, separated by commas"},
+				{Name: "branch", Type: "string", Description: "The branch, or branch:commit for an exact commit (default: what the folder is at)"},
+				{Name: "files", Type: "string", Required: true, Description: "Files, folders and patterns such as docs/*.json, separated by commas"},
 			},
 		},
 		{
@@ -62,7 +65,8 @@ func branchActions() []ActionSpec {
 			Params: []ParamSpec{
 				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "branches", Type: "string", Description: "Branches, separated by commas; from:to pushes to another name"},
-				{Name: "tag", Type: "string", Description: "A new tag at the commit of the folder"},
+				{Name: "commit", Type: "string", Required: true, Description: "The commit that is to go out, as branch.merge_set gave it. Nothing goes when the folder or a branch stands at another one"},
+				{Name: "tag", Type: "string", Description: "A new tag at that commit. One that is there already at this commit is fine"},
 				{Name: "message", Type: "string", Description: "The text of the tag"},
 			},
 		},
@@ -74,8 +78,22 @@ func branchActions() []ActionSpec {
 				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "base", Type: "string", Description: "The branch they go on (default: the main branch of the repo)"},
 				{Name: "branches", Type: "string", Required: true, Description: "Branches, separated by commas"},
-				{Name: "command", Type: "string", Required: true},
+				{Name: "commits", Type: "string", KeepEmpty: true, Description: "The exact commit of each branch, in the same order. Without it the newest ones; given and empty is refused"},
+				{Name: "command", Type: "string", Required: true, Description: "It runs in a folder with the branches, also named in MERGED_FOLDER. BASE_FOLDER has the base alone: take a script that judges the branches from there"},
+				{Name: "minutes", Type: "int", Default: 30, Description: "How long one try may take. One that takes longer is stopped, and no branch is blamed for it"},
 			},
 		},
-	})
+		{
+			ID: "worktree.cleanup_merged", Noun: "worktree", Verb: "cleanup_merged", Tier: "high", Mode: "normal", Sends: true, Destructive: true,
+			Title: "Clean up after branches that went out", ShortLabel: "clean up merged",
+			Description: "Remove branches that are in the main branch: the folder, the branch here and the one on the remote. Only the named ones. One stays, and the answer says why, when something in its folder is not committed, somebody works there, a pane is open in it, or it has a commit that did not go out. Files that git ignores are copied first, for 7 days, and the notes say where; what a program can make again is not. Calling it again does the rest.",
+			Params: []ParamSpec{
+				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
+				{Name: "branches", Type: "string", Required: true, Description: "The branches that went out, separated by commas"},
+				{Name: "commits", Type: "string", KeepEmpty: true, Description: "The commit of each that went out, in the same order: a branch that stands anywhere else stays. Without them a branch with no commit of its own stays too"},
+				{Name: "folder", Type: "string", Description: "The folder that branch.merge_set made for them, when it is to go too"},
+				{Name: "runId", Type: "ref", TargetKind: "run", Description: "The run that has that folder (default: the one that calls)"},
+			},
+		},
+	}
 }

@@ -18,6 +18,7 @@ import (
 	"bright/internal/coordination"
 	"bright/internal/domain"
 	"bright/internal/gittrack"
+	"bright/internal/gitwork"
 	"bright/internal/store"
 )
 
@@ -32,6 +33,26 @@ const removingProp = "removing"
 // One cleanup of a worktree runs at a time, whoever asks. What it needs to go on is on the
 // record before it changes anything, so the next one finishes or undoes one that was cut off.
 func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string, force bool) (string, error) {
+	return cleanUp(ctx, st, worktreeID, force, "")
+}
+
+// CleanupMergedWorktree is the same without force, for when nobody looks at it: what git ignores
+// and nothing can make again is copied first, and when that cannot be done the worktree stays.
+func CleanupMergedWorktree(ctx context.Context, st *store.Store, worktreeID string) (string, error) {
+	return cleanUp(ctx, st, worktreeID, false, KeptFolder(st))
+}
+
+// KeptFolder is where copies go that may not be in a git store.
+func KeptFolder(st *store.Store) string { return filepath.Join(besideStore(st), "kept") }
+
+func besideStore(st *store.Store) string {
+	if p := st.Path(); p != "" && p != ":memory:" {
+		return filepath.Dir(p)
+	}
+	return os.TempDir()
+}
+
+func cleanUp(ctx context.Context, st *store.Store, worktreeID string, force bool, ignoredTo string) (string, error) {
 	if st == nil || strings.TrimSpace(worktreeID) == "" {
 		return "", fmt.Errorf("worktree id is required")
 	}
@@ -44,18 +65,14 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 	if err != nil {
 		return "", err
 	}
-	c := cleanup{store: st, wt: wt, force: force}
+	c := cleanup{store: st, wt: wt, force: force, ignoredTo: ignoredTo}
 	return c.run(ctx)
 }
 
 // lockCleanup waits for another cleanup of the same worktree, also of another program. The lock
 // goes with the program that has it.
 func lockCleanup(ctx context.Context, st *store.Store, worktreeID string) (unlock func(), err error) {
-	dir := os.TempDir()
-	if p := st.Path(); p != "" && p != ":memory:" {
-		dir = filepath.Dir(p)
-	}
-	dir = filepath.Join(dir, "locks")
+	dir := filepath.Join(besideStore(st), "locks")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -86,8 +103,10 @@ type cleanup struct {
 	store *store.Store
 	wt    domain.Record
 	force bool
-	path  string
-	first string // what is to be said before the outcome
+	// ignoredTo is where a copy goes of what git ignores; without it there is none.
+	ignoredTo string
+	path      string
+	first     string // what is to be said before the outcome
 }
 
 func (c *cleanup) run(ctx context.Context) (string, error) {
@@ -156,7 +175,8 @@ func (c *cleanup) resume(ctx context.Context) (done bool, msg string, err error)
 }
 
 func (c *cleanup) remove(ctx context.Context) (string, error) {
-	branch, base := strings.TrimSpace(c.wt.StringProp("branch")), cmp.Or(strings.TrimSpace(c.wt.StringProp("baseBranch")), "main")
+	branch := strings.TrimSpace(c.wt.StringProp("branch"))
+	base := c.base(ctx, branch)
 	if _, err := os.Stat(c.path); errors.Is(err, fs.ErrNotExist) {
 		if aside := c.leftAside(); aside != "" {
 			return "", fmt.Errorf("nothing is removed: %s is not there, but %s is. Look at what is in it, and move it back or away", c.path, aside)
@@ -176,7 +196,7 @@ func (c *cleanup) remove(ctx context.Context) (string, error) {
 	}
 	var plan *gittrack.Unfinished
 	kept, err := gittrack.Remove(ctx, gittrack.Removal{
-		Worktree: c.path, Branch: branch, Base: base, Name: c.wt.ID, Force: c.force,
+		Worktree: c.path, Branch: branch, Base: base, Name: c.wt.ID, Force: c.force, IgnoredTo: c.ignoredTo,
 		Save: func(u gittrack.Unfinished) error {
 			props := map[string]any{removingProp: u}
 			if text := keptCopy(u.Kept); text != "" {
@@ -198,6 +218,18 @@ func (c *cleanup) remove(ctx context.Context) (string, error) {
 		return "", errors.Join(err, perr)
 	}
 	return "", fmt.Errorf("the removal stopped half way: %w%s. Clean it up again to go on", err, keptText(plan.Kept))
+}
+
+// base is the branch that must have the work: the base branch here, or as the remote has it when
+// that one holds the branch and the one here does not, because nobody moved it on yet. Nothing is
+// fetched, and the removal looks once more at the commit that the branch has then.
+func (c *cleanup) base(ctx context.Context, branch string) string {
+	base := cmp.Or(strings.TrimSpace(c.wt.StringProp("baseBranch")), "main")
+	repo := gitwork.In(cmp.Or(c.repo(ctx), c.path), "")
+	if there := "refs/remotes/origin/" + base; branch != "" && !repo.Holds(ctx, "refs/heads/"+base, branch) && repo.Holds(ctx, there, branch) {
+		return there
+	}
+	return base
 }
 
 // errAtWork is the refusal of a worktree in which somebody works. It ends by itself.

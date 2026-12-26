@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -24,6 +25,9 @@ type ParamSpec struct {
 	// from standard input there.
 	Exact bool `json:"exact,omitempty"`
 	Stdin bool `json:"stdin,omitempty"`
+	// KeepEmpty means that an empty text is an answer too, and goes to the action. For all others
+	// it is the same as not given.
+	KeepEmpty bool `json:"keepEmpty,omitempty"`
 }
 
 // CompositionStep lets mid/high-level actions be defined purely as data compositions
@@ -247,4 +251,9 @@ func fuzzyMatch(haystack, needle string) bool {
 		}
 	}
 	return true
+}
+
+// KeepsEmpty reports whether an empty text for this parameter goes to the action.
+func (a ActionSpec) KeepsEmpty(param string) bool {
+	return slices.ContainsFunc(a.Params, func(p ParamSpec) bool { return p.KeepEmpty && p.Name == param })
 }
