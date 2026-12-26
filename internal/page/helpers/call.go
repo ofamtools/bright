@@ -130,17 +130,27 @@ func (p *Page) answered(w, most int) []textLine {
 }
 
 func (p *Page) limits() []textLine {
-	c := p.call
-	cost := "not told by the program"
-	if c.Cost != nil {
-		cost = dollars(*c.Cost)
-	} else if c.State == domain.AIRunning {
-		cost = "known when it is done"
+	lines := []textLine{{label: "Time", text: short(p.call.Deadline.Sub(p.call.StartedAt)) + ", then Bright stops it"}}
+	for _, use := range uses(p.call) {
+		lines = append(lines, textLine{label: use[0], text: use[1]})
 	}
-	return section("LIMITS AND COST", "",
-		textLine{label: "Time", text: short(c.Deadline.Sub(c.StartedAt)) + ", then Bright stops it"},
-		textLine{label: "Cost", text: cost},
-	)
+	return section("LIMITS AND USE", "", lines...)
+}
+
+// uses is what a call used, as far as the program told.
+func uses(c domain.AICall) (out [][2]string) {
+	switch {
+	case c.Tokens() > 0:
+		out = append(out, [2]string{"Tokens", fmt.Sprintf("%s read, %s written", domain.TokenCount(c.TokensIn), domain.TokenCount(c.TokensOut))})
+	case c.State == domain.AIRunning:
+		out = append(out, [2]string{"Tokens", "known when it is done"})
+	default:
+		out = append(out, [2]string{"Tokens", "not told by the program"})
+	}
+	if price := c.PriceText(); price != "" {
+		out = append(out, [2]string{"Price", strings.TrimPrefix(price, "price: ")})
+	}
+	return out
 }
 
 // all is every text of the call in one column.

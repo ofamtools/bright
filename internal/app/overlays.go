@@ -42,6 +42,10 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		y += 2
 	}
 
+	if about := a.focusedAbout(); !ok && !pinned && about != nil {
+		a.drawAbout(render.Rect{X: x, Y: y, W: w, H: r.Y + r.H - y}, pal, about)
+		return
+	}
 	if !ok {
 		msg := "No focused item"
 		if pinned {

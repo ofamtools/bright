@@ -231,7 +231,7 @@ func TestOlderTurnsAreSortedOnlyWhenAsked(t *testing.T) {
 	if plan := r.must(true, "topic.sort_older", nil); !strings.HasPrefix(plan.Message, "0 older") {
 		t.Error(plan.Message)
 	}
-	if status := r.must(true, "topic.status", nil); !strings.Contains(status.Message, "1 exchange(s) in 1 calls today, $0.01") {
+	if status := r.must(true, "topic.status", nil); !strings.Contains(status.Message, "1 exchange(s) in 1 calls today, $0.01 at API prices") {
 		t.Error(status.Message)
 	}
 }

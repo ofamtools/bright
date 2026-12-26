@@ -1,5 +1,5 @@
 // Package helpers is the Helpers page: every AI call that Bright makes by itself, what it was
-// asked, what it answered and what it cost. It only shows what the shell hands it.
+// asked, what it answered and what it used. It only shows what the shell hands it.
 package helpers
 
 import (
@@ -82,7 +82,7 @@ func Spec() page.Spec {
 	}
 }
 
-func (p *Page) Facts(page.Snapshot) page.Facts {
+func (p *Page) Facts(s page.Snapshot) page.Facts {
 	extra := map[string]string{"side": "list"}
 	if p.open > 0 {
 		extra["side"], extra["open"] = "call", strconv.FormatInt(p.open, 10)
@@ -90,7 +90,7 @@ func (p *Page) Facts(page.Snapshot) page.Facts {
 			extra["waits"] = "true"
 		}
 	}
-	f := page.Facts{Extra: extra, Badge: page.Badge{Text: "Helpers", Color: "violet"}}
+	f := page.Facts{Extra: extra, Badge: page.Badge{Text: "Helpers", Color: "violet"}, About: p.about(s.Now())}
 	if p.open > 0 {
 		f.Cursor = page.Cursor{At: p.scroll, Size: p.lastScroll() + 1, RowHeight: 1, Chrome: headLines + 2}
 		return f

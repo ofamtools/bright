@@ -55,7 +55,7 @@ var pinnableAuxPages = []auxPageMeta{
 	{token: "by_pane", id: pageByPane, label: "By pane", icon: "◫", color: "cyan", hint: "What each pane works on, the conversation with it, and what waits there"},
 	{token: "nouns", id: pageNouns, label: "Nouns", icon: "◈", color: "cyan", hint: "Every noun on the left; icon, color, opens-on, pages, actions, bindings, mode and missing actions on the right"},
 	{token: "system", id: pageSystem, label: "System", icon: "▤", color: "sky", hint: "What uses the processor, the memory and the disk, and what is safe to stop or free"},
-	{token: "helpers", id: pageHelpers, label: "Helpers", icon: "●", color: "violet", hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, what it cost"},
+	{token: "helpers", id: pageHelpers, label: "Helpers", icon: "●", color: "violet", hint: "Every AI call that Bright makes by itself: what it was asked, what it answered, how many tokens it used"},
 	{token: "topics", id: pageTopics, label: "Topics", icon: "◈", color: "teal", hint: "What you said about each thing, across all panes"},
 	{token: "my_questions", id: pageMyQuestions, label: "My questions", icon: "?", color: "cyan", hint: "What you asked, in your own words, with the answers (g Q)"},
 }

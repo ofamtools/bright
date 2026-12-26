@@ -84,7 +84,10 @@ func (p *Page) drawHead(c page.Canvas) {
 		col = pal.Amber
 	}
 	end := c.Screen.DrawText(x, y, w, fmt.Sprintf("%d at work", p.view.Running), col, pal.Bg, vt.AttrBold)
-	more := fmt.Sprintf(" · %s today · %s", plural(p.view.Today, "call"), dollars(p.view.Cost))
+	more := fmt.Sprintf(" · %s today", plural(p.view.Today, "call"))
+	if p.view.Tokens > 0 {
+		more += " · " + domain.TokenCount(p.view.Tokens) + " tokens"
+	}
 	if p.search != "" {
 		more += " · only “" + p.search + "”"
 	}
@@ -96,13 +99,6 @@ func plural(n int, word string) string {
 		return "1 " + word
 	}
 	return fmt.Sprintf("%d %ss", n, word)
-}
-
-func dollars(cost float64) string {
-	if cost > 0 && cost < 0.1 {
-		return fmt.Sprintf("$%.3f", cost)
-	}
-	return fmt.Sprintf("$%.2f", cost)
 }
 
 func (p *Page) drawList(c page.Canvas, now time.Time) {
@@ -156,10 +152,10 @@ func (p *Page) drawRow(c page.Canvas, line row, i, y int, top bool, now time.Tim
 	}
 	end -= tookW + 2
 	if w >= 110 {
-		if line.kind == "" && call.Cost != nil {
-			drawRight(c, end, y, dollars(*call.Cost), pal.Muted, bg)
+		if line.kind == "" && call.Tokens() > 0 {
+			drawRight(c, end, y, domain.TokenCount(call.Tokens())+" tok", pal.Muted, bg)
 		}
-		end -= 8
+		end -= 10
 		if line.kind == "" {
 			drawRight(c, end, y, call.StartedAt.Local().Format("15:04"), pal.Muted, bg)
 		}

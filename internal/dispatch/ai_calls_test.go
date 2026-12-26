@@ -3,6 +3,8 @@ package dispatch
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +33,7 @@ func TestAskAIWritesDownEachCall(t *testing.T) {
 	answers := func(resp AgentSummaryResponse, err error) AgentRunner {
 		return func(context.Context, AgentSummaryRequest) (AgentSummaryResponse, error) { return resp, err }
 	}
-	good := AgentSummaryResponse{Stdout: `{"result":"yes","total_cost_usd":0.02}`, Harness: "claude"}
+	good := AgentSummaryResponse{Stdout: `{"result":"yes","total_cost_usd":0.02,"usage":{"input_tokens":10,"cache_creation_input_tokens":200,"cache_read_input_tokens":3000,"output_tokens":50}}`, Harness: "claude", OnPlan: true}
 	bad := errors.New("not usable")
 	for name, tc := range map[string]struct {
 		run    AgentRunner
@@ -53,7 +55,7 @@ func TestAskAIWritesDownEachCall(t *testing.T) {
 			if call.State != tc.state || !strings.Contains(call.Error, tc.err) || call.StartedBy != "Bright" || call.EndedAt.IsZero() || (call.Result != "") != (tc.state == domain.AIDone) {
 				t.Errorf("%+v", call)
 			}
-			if tc.state == domain.AIDone && (call.AnswerText() != "yes" || *call.Cost != 0.02 || call.Result != "one thing") {
+			if tc.state == domain.AIDone && (call.AnswerText() != "yes" || call.TokensIn != 3210 || call.TokensOut != 50 || call.PriceText() != "would cost $0.020 at API prices · runs on your plan" || call.Result != "one thing") {
 				t.Errorf("%+v", call)
 			}
 			texts := call.Rules + call.Question + call.Answer + call.Error
@@ -191,5 +193,49 @@ func TestStoppedTopicsAreNotTriedAgain(t *testing.T) {
 	left, err := r.st.TurnsToSort(t.Context(), time.Now().Add(-time.Hour), time.Now().Add(time.Hour), 10)
 	if err != nil || len(left) != 0 || asked != 1 {
 		t.Errorf("%d turns wait again, asked %d times, %v", len(left), asked, err)
+	}
+}
+
+func TestOnlyAPlanIsCalledAPlan(t *testing.T) {
+	for status, want := range map[string]bool{
+		`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}`:                                  true,
+		`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":null}`:                                   false,
+		`{"loggedIn":true,"authMethod":"api_key","apiProvider":"firstParty","apiKeySource":"ANTHROPIC_API_KEY","subscriptionType":"max"}`: false,
+		`{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"bedrock","subscriptionType":"max"}`:                                     false,
+		`not JSON`: false,
+	} {
+		if got := planPays([]byte(status)); got != want {
+			t.Errorf("%s: %v", status, got)
+		}
+	}
+	price := 0.004
+	if got := (domain.AICall{Price: &price}).PriceText(); got != "price: $0.004" {
+		t.Error(got)
+	}
+}
+
+// The program is asked once for a while, with the same environment as the call.
+func TestWhoPaysIsAskedOnce(t *testing.T) {
+	dir := t.TempDir()
+	program := filepath.Join(dir, "claude")
+	script := `#!/bin/sh
+echo x >> asked
+[ -n "$ANTHROPIC_API_KEY" ] && echo '{"loggedIn":true,"authMethod":"api_key"}' && exit
+echo '{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"max"}'
+`
+	if err := os.WriteFile(program, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if !paidByPlan("claude", program, dir, []string{"PATH=/bin:/usr/bin"})() {
+			t.Error("a plan pays")
+		}
+	}
+	if asked, _ := os.ReadFile(filepath.Join(dir, "asked")); string(asked) != "x\n" {
+		t.Errorf("asked %q", asked)
+	}
+	fresh := &planAnswers{known: map[string]planAnswer{}}
+	if fresh.ask(program, dir, []string{"PATH=/bin:/usr/bin", "ANTHROPIC_API_KEY=k"}) || paidByPlan("codex", program, dir, nil)() {
+		t.Error("no plan is known to pay")
 	}
 }

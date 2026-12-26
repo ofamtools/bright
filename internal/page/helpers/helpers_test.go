@@ -47,16 +47,16 @@ func press(p *Page, names ...string) (out []page.Effect) {
 }
 
 func calls() domain.AIOverview {
-	cost := 0.012
+	price := 0.012
 	at := func(ago time.Duration) time.Time { return now.Add(-ago) }
-	return domain.AIOverview{Running: 1, Today: 4, Cost: 0.31, TextDays: 30,
+	return domain.AIOverview{Running: 1, Today: 4, Tokens: 14200, TextDays: 30,
 		Calls: []domain.AICall{
 			{ID: 9, Kind: domain.AITurnSummary, About: "a turn in “Alpha”", Refs: []domain.Ref{{Kind: "turn", ID: "t9"}}, StartedBy: "Bright", Model: "haiku", StartedAt: at(8 * time.Second), State: domain.AIRunning, Deadline: at(-time.Minute), TextState: domain.AITextKept, Question: "Sum this up"},
-			{ID: 8, Kind: domain.AITopics, About: "3 turns in 2 panes", StartedBy: "Bright", Model: "haiku", StartedAt: at(time.Hour), EndedAt: at(time.Hour - 5*time.Second), State: domain.AIDone, Cost: &cost, Result: "sorted 3 turns", TextState: domain.AITextRemoved},
+			{ID: 8, Kind: domain.AITopics, About: "3 turns in 2 panes", StartedBy: "Bright", Model: "haiku", StartedAt: at(time.Hour), EndedAt: at(time.Hour - 5*time.Second), State: domain.AIDone, TokensIn: 3200, TokensOut: 80, Price: &price, OnPlan: true, Result: "sorted 3 turns", TextState: domain.AITextRemoved},
 			{ID: 7, Kind: domain.AIMessageCheck, About: "a message from “A” to “B”", StartedBy: "Bright", Model: "haiku", StartedAt: at(2 * time.Hour), State: domain.AIUnfinished, Error: "Bright was closed before the answer came", TextState: domain.AITextNever},
 			{ID: 6, Kind: domain.AISummary, About: "the pane “Alpha”", StartedBy: "You", Model: "sonnet", StartedAt: at(26 * time.Hour), EndedAt: at(26*time.Hour - 90*time.Second), State: domain.AIFailed, Error: "exit 1", TextState: domain.AITextKept, Question: "Q " + strings.Repeat("word ", 900)},
 		},
-		Kinds: []domain.AIKindState{{Kind: domain.AITurnSummary, On: true, Note: "one for each finished turn", Today: 2}, {Kind: domain.AISummary, On: true, Note: "when asked"}, {Kind: domain.AITopics, Note: "x", Today: 1}, {Kind: domain.AIMessageCheck, On: true, Note: "reads", Today: 1}},
+		Kinds: []domain.AIKindState{{Kind: domain.AITurnSummary, On: true, Note: "one for each finished turn", Today: 2}, {Kind: domain.AISummary, On: true, Note: "when asked"}, {Kind: domain.AITopics, Note: "x", Settings: []string{"Sort Topics"}, Today: 1}, {Kind: domain.AIMessageCheck, On: true, Note: "reads", Today: 1}},
 	}
 }
 
@@ -79,7 +79,10 @@ func TestListOfCalls(t *testing.T) {
 	for _, w := range []int{80, 132, 180} {
 		p := newPage(calls())
 		got := frame(p, data{}, w, 30)
-		wants(t, got, "1 at work · 4 calls today · $0.31", "BRIGHT ITSELF", "4 today", "● Turn summaries", "8s", "is off", "EARLIER TODAY", "YESTERDAY", "✗ Summaries", "! Message check", "x stop")
+		wants(t, got, "1 at work · 4 calls today · 14k tokens", "BRIGHT ITSELF", "4 today", "● Turn summaries", "8s", "is off", "EARLIER TODAY", "YESTERDAY", "✗ Summaries", "! Message check", "x stop")
+		if strings.Contains(got, "$") {
+			t.Errorf("a price in the list looks like a bill:\n%s", got)
+		}
 		if strings.Contains(got, "A pipeline") {
 			t.Errorf("no pipeline has helpers:\n%s", got)
 		}
@@ -130,7 +133,7 @@ func TestOneCall(t *testing.T) {
 	}
 	for i, words := range [][]string{
 		{"at work, 8s", "For a turn in “Alpha”. Started by Bright", "Sum this up", "Nothing yet", "x stop"},
-		{"done in 5s", "Removed. Texts are kept for 30 days", "Sorted 3 turns", "$0.012"},
+		{"done in 5s", "Removed. Texts are kept for 30 days", "Sorted 3 turns", "3.2k read, 80 written", "would cost $0.012 at API prices · runs on your plan"},
 		{"never finished", "does not keep the text of a message", "Bright was closed"},
 		{"failed after 1m 30s", "Started by You", "more lines: o shows all", "exit 1", "not told"},
 	} {
@@ -188,5 +191,26 @@ func TestAnswerIsReadable(t *testing.T) {
 	}
 	if got := plainJSON("{ not JSON"); got != "{ not JSON" {
 		t.Error(got)
+	}
+}
+
+func TestInspectorShowsWhatHasTheFocus(t *testing.T) {
+	p := newPage(calls())
+	frame(p, data{}, 132, 30)
+	for i, words := range [][]string{
+		0: {"Turn summaries", "at work, 8s", "a turn in “Alpha”", "Started by", "haiku", "x stop it", "enter open it", "a what it is about"},
+		2: {"Topics", "off", "the setting “Sort Topics”", "1 call", "enter open the last one"},
+		5: {"Message check", "never finished", "Bright was closed", "Texts not kept"},
+	} {
+		if words == nil {
+			continue
+		}
+		p.Do(page.Select{Index: i}, data{})
+		about := p.Facts(data{}).About
+		wants(t, strings.NewReplacer("[", "", "]", "").Replace(fmt.Sprint(about.Title, about.Line, about.Facts, about.Keys)), words...)
+	}
+	press(p, "fold")
+	if about := p.Facts(data{}).About; about == nil || about.Line != "hidden" {
+		t.Errorf("%+v", about)
 	}
 }

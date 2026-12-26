@@ -2,6 +2,8 @@ package domain
 
 import (
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -71,14 +73,19 @@ type AICall struct {
 	Deadline  time.Time `json:"deadline"` // then Bright stops waiting
 	State     string    `json:"state"`
 	StopAsked bool      `json:"stopAsked,omitempty"`
-	Cost      *float64  `json:"dollars,omitempty"` // nil when the program did not tell
-	Result    string    `json:"result,omitempty"`  // what came out, in a few words
-	Error     string    `json:"error,omitempty"`
-	TextState string    `json:"textState"`
-	Rules     string    `json:"rules,omitempty"`
-	Question  string    `json:"question,omitempty"`
-	Answer    string    `json:"answer,omitempty"`
-	PID       int       `json:"-"` // the Bright that waits for the answer
+	// The Claude program tells the next three. Price is what the call would cost at API prices;
+	// OnPlan means that a subscription pays, so that price is not billed.
+	TokensIn  int      `json:"tokensIn,omitempty"` // with those from its cache
+	TokensOut int      `json:"tokensOut,omitempty"`
+	Price     *float64 `json:"apiPriceDollars,omitempty"`
+	OnPlan    bool     `json:"onPlan,omitempty"`
+	Result    string   `json:"result,omitempty"` // what came out, in a few words
+	Error     string   `json:"error,omitempty"`
+	TextState string   `json:"textState"`
+	Rules     string   `json:"rules,omitempty"`
+	Question  string   `json:"question,omitempty"`
+	Answer    string   `json:"answer,omitempty"`
+	PID       int      `json:"-"` // the Bright that waits for the answer
 
 	// Only for a helper of a pipeline.
 	Name  string `json:"name,omitempty"`
@@ -95,6 +102,34 @@ func (c AICall) Title() string {
 		return c.Name
 	}
 	return AIKindName(c.Kind)
+}
+
+// Tokens is all that the model read and wrote.
+func (c AICall) Tokens() int { return c.TokensIn + c.TokensOut }
+
+// PriceText is what the call costs, in words, or "" when nobody told. Only a call that is known
+// to run on a subscription says so.
+func (c AICall) PriceText() string {
+	switch {
+	case c.Price == nil:
+		return ""
+	case c.OnPlan:
+		return fmt.Sprintf("would cost $%.3f at API prices · runs on your plan", *c.Price)
+	}
+	return fmt.Sprintf("price: $%.3f", *c.Price)
+}
+
+// TokenCount is a number of tokens in a few characters, such as 14k.
+func TokenCount(n int) string {
+	switch {
+	case n < 1000:
+		return strconv.Itoa(n)
+	case n < 9950:
+		return strings.Replace(fmt.Sprintf("%.1fk", float64(n)/1000), ".0k", "k", 1)
+	case n < 999_500:
+		return fmt.Sprintf("%.0fk", float64(n)/1000)
+	}
+	return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
 }
 
 // Took is how long a call ran, or runs until now. It is 0 when nobody knows.
@@ -121,11 +156,12 @@ func (c AICall) AnswerText() string {
 
 // AIKindState is one kind of call that Bright makes: whether it is on, and what it did today.
 type AIKindState struct {
-	Kind  string  `json:"kind"`
-	On    bool    `json:"on"`
-	Note  string  `json:"note"` // what it does, or why it is off
-	Today int     `json:"today"`
-	Cost  float64 `json:"dollarsToday"`
+	Kind     string   `json:"kind"`
+	On       bool     `json:"on"`
+	Note     string   `json:"note"`     // when it runs
+	Settings []string `json:"settings"` // the titles of the settings that turn it on or off
+	Today    int      `json:"today"`
+	Tokens   int      `json:"tokensToday"`
 }
 
 // AIOverview is what the Helpers page shows.
@@ -134,7 +170,7 @@ type AIOverview struct {
 	Kinds    []AIKindState `json:"kinds"`
 	Running  int           `json:"running"`
 	Today    int           `json:"today"`
-	Cost     float64       `json:"dollarsToday"`
+	Tokens   int           `json:"tokensToday"`
 	TextDays int           `json:"textDays"`
 }
 

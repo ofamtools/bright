@@ -26,24 +26,28 @@ CREATE INDEX IF NOT EXISTS idx_messages_open ON records(created_at)
 	WHERE kind='message' AND json_extract(props_json,'$.state') IN ('waiting','approved');
 `
 
-// addOkayPane adds the pane to the okays of an older database. Those have none, and hold for
-// the pane of their message.
-func addOkayPane(db *sql.DB) error {
+// addColumn adds a column to the table of an older database.
+func addColumn(db *sql.DB, table, column, kind string) error {
 	has := func() (n int, err error) {
-		err = db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('message_okays') WHERE name='pane_id'`).Scan(&n)
+		err = db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info(?) WHERE name=?`, table, column).Scan(&n)
 		return n, err
 	}
 	if n, err := has(); err != nil || n > 0 {
 		return err
 	}
-	_, err := db.Exec(`ALTER TABLE message_okays ADD COLUMN pane_id TEXT NOT NULL DEFAULT ''`)
-	if err != nil {
+	if _, err := db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + kind); err != nil {
 		if n, _ := has(); n > 0 {
 			return nil // another process was faster
 		}
-		return fmt.Errorf("add the pane to message okays: %w", err)
+		return fmt.Errorf("add %s to %s: %w", column, table, err)
 	}
 	return nil
+}
+
+// addOkayPane adds the pane to the okays of an older database. Those have none, and hold for
+// the pane of their message.
+func addOkayPane(db *sql.DB) error {
+	return addColumn(db, "message_okays", "pane_id", `TEXT NOT NULL DEFAULT ''`)
 }
 
 // ErrMessageSent is returned for a message that already went to its pane.

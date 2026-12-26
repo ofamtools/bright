@@ -7,12 +7,12 @@ func helperActions() []ActionSpec {
 		{
 			ID: "ui.page.helpers", Noun: "ui", Verb: "page_helpers", Tier: "atomic", Mode: "normal",
 			Title: "Open Helpers", ShortLabel: "helpers",
-			Description: "Open the Helpers page: every AI call that Bright makes by itself, what it was asked, what it answered and what it cost.",
+			Description: "Open the Helpers page: every AI call that Bright makes by itself, what it was asked, what it answered and how many tokens it used.",
 		},
 		{
 			ID: "helper.list", Answers: true, Noun: "helper", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List Bright's own AI calls", ShortLabel: "AI calls",
-			Description: "List the AI calls that Bright makes by itself (summaries, topics, message check): those that run now first, then the last ones, with model, time, cost and result.",
+			Description: "List the AI calls that Bright makes by itself (summaries, topics, message check): those that run now first, then the last ones, with model, time, tokens and result.",
 			Params: []ParamSpec{
 				{Name: "kind", Type: "string", Enum: []string{"turn_summary", "summary", "topics", "message_check", "helper"}, Description: "Only this kind"},
 				{Name: "state", Type: "string", Enum: []string{"running", "done", "failed", "stopped", "unfinished"}, Description: "Only calls that went this way. Unfinished: Bright was closed before the answer came"},

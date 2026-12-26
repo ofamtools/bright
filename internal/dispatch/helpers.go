@@ -44,12 +44,12 @@ func (d *Dispatcher) AIOverview(ctx context.Context, limit int) (domain.AIOvervi
 		return int(b.ID - a.ID)
 	})
 	for _, k := range totals {
-		out.Today, out.Cost = out.Today+k.Today, out.Cost+k.Cost
+		out.Today, out.Tokens = out.Today+k.Today, out.Tokens+k.Tokens
 	}
 	for _, kind := range domain.AIKinds() {
 		state := totals[kind]
 		state.Kind = kind
-		state.On, state.Note = d.aiKind(ctx, kind)
+		d.describeKind(ctx, &state)
 		out.Kinds = append(out.Kinds, state)
 	}
 	return out, nil
@@ -73,21 +73,30 @@ func settled(c domain.AICall, now time.Time) domain.AICall {
 	return c
 }
 
-// aiKind says whether Bright makes such calls now, and what for.
-func (d *Dispatcher) aiKind(ctx context.Context, kind string) (on bool, note string) {
+// describeKind says whether Bright makes such calls now, when, and which settings change that.
+func (d *Dispatcher) describeKind(ctx context.Context, k *domain.AIKindState) {
 	cfg := LoadSummaryConfig(ctx, d.store)
-	model := cfg.Mode == domain.SummaryModeAgent
-	switch kind {
+	byModel := cfg.Mode == domain.SummaryModeAgent
+	var settings []string
+	switch k.Kind {
 	case domain.AITurnSummary:
-		return model && cfg.AutoSummarize, "one for each finished turn"
+		k.On, k.Note = byModel && cfg.AutoSummarize, "after each finished turn"
+		settings = []string{"summary.mode", "summary.auto_summarize"}
 	case domain.AISummary:
-		return model, "when somebody asks for one"
+		k.On, k.Note = byModel, "when somebody asks for one"
+		settings = []string{"summary.mode"}
 	case domain.AITopics:
-		return d.settingText(ctx, domain.TopicsSetting) == "true", "finds what each turn is about"
+		k.On, k.Note = d.settingText(ctx, domain.TopicsSetting) == "true", "when a turn has no topic yet"
+		settings = []string{domain.TopicsSetting}
 	case domain.AIMessageCheck:
-		return d.settingText(ctx, domain.CheckerSetting) == domain.CheckerOn, "reads a message that looks dangerous"
+		k.On, k.Note = d.settingText(ctx, domain.CheckerSetting) == domain.CheckerOn, "when a message looks dangerous"
+		settings = []string{domain.CheckerSetting}
 	}
-	return false, ""
+	for _, id := range settings {
+		if rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id}); err == nil {
+			k.Settings = append(k.Settings, rec.Title())
+		}
+	}
 }
 
 func (d *Dispatcher) dispatchHelper(ctx context.Context, actionID string, args map[string]any) (Result, error) {
@@ -130,7 +139,7 @@ func (d *Dispatcher) listHelpers(ctx context.Context, args map[string]any) (Resu
 		return kind != "" && c.Kind != kind || state != "" && c.State != state
 	})
 	view.Calls = view.Calls[:min(limit, len(view.Calls))]
-	lines := []string{fmt.Sprintf("%d at work, %d today, $%.2f", view.Running, view.Today, view.Cost)}
+	lines := []string{fmt.Sprintf("%d at work, %d today, %s tokens", view.Running, view.Today, domain.TokenCount(view.Tokens))}
 	for i, c := range view.Calls {
 		view.Calls[i] = d.forReader(ctx, c)
 		lines = append(lines, helperLine(view.Calls[i]))

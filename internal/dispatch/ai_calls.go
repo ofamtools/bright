@@ -65,7 +65,8 @@ func askAI(ctx context.Context, st *store.Store, run AgentRunner, req AgentSumma
 
 	rec.EndedAt, rec.State = time.Now(), domain.AIDone
 	rec.Harness, rec.Model = cmp.Or(resp.Harness, rec.Harness), cmp.Or(resp.Model, rec.Model)
-	rec.Cost = aiCost(resp.Stdout)
+	rec.TokensIn, rec.TokensOut, rec.Price = aiUse(resp.Stdout)
+	rec.OnPlan = resp.OnPlan
 	if rec.TextState == domain.AITextKept {
 		rec.Answer = aiText(resp.Stdout)
 	}
@@ -133,13 +134,21 @@ func aiText(text string) string {
 	return fmt.Sprintf("%s\n\n[%d more bytes were not kept]", strings.ToValidUTF8(text[:aiLongest], ""), len(text)-aiLongest)
 }
 
-// aiCost is the price that the Claude program tells. Others do not.
-func aiCost(output string) *float64 {
+// aiUse is what the Claude program tells of the use: tokens, and their price for somebody
+// without a subscription. Others do not tell.
+func aiUse(output string) (in, out int, price *float64) {
 	var envelope struct {
-		Cost *float64 `json:"total_cost_usd"`
+		Price *float64 `json:"total_cost_usd"`
+		Usage struct {
+			In      int `json:"input_tokens"`
+			ToCache int `json:"cache_creation_input_tokens"`
+			Cached  int `json:"cache_read_input_tokens"`
+			Out     int `json:"output_tokens"`
+		} `json:"usage"`
 	}
 	_ = json.Unmarshal([]byte(output), &envelope)
-	return envelope.Cost
+	u := envelope.Usage
+	return u.In + u.ToCache + u.Cached, u.Out, envelope.Price
 }
 
 func aiTextDays(ctx context.Context, st *store.Store) int {

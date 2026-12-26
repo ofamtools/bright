@@ -27,7 +27,10 @@ CREATE TABLE IF NOT EXISTS ai_calls (
 	deadline    TEXT NOT NULL,
 	state       TEXT NOT NULL,
 	stop_asked  INTEGER NOT NULL DEFAULT 0,
-	cost        REAL,
+	price       REAL,
+	tokens_in   INTEGER NOT NULL DEFAULT 0,
+	tokens_out  INTEGER NOT NULL DEFAULT 0,
+	on_plan     INTEGER NOT NULL DEFAULT 0,
 	result      TEXT NOT NULL DEFAULT '',
 	error       TEXT NOT NULL DEFAULT '',
 	text_state  TEXT NOT NULL,
@@ -47,8 +50,18 @@ CREATE INDEX IF NOT EXISTS idx_ai_calls_running ON ai_calls(id) WHERE state='run
 CREATE INDEX IF NOT EXISTS idx_ai_calls_texts ON ai_calls(started_at) WHERE text_state='kept';
 `
 
+// addAIUse adds what a call used to a database that had the first form of the table.
+func addAIUse(db *sql.DB) error {
+	return errors.Join(
+		addColumn(db, "ai_calls", "price", "REAL"),
+		addColumn(db, "ai_calls", "tokens_in", "INTEGER NOT NULL DEFAULT 0"),
+		addColumn(db, "ai_calls", "tokens_out", "INTEGER NOT NULL DEFAULT 0"),
+		addColumn(db, "ai_calls", "on_plan", "INTEGER NOT NULL DEFAULT 0"),
+	)
+}
+
 const (
-	aiCallHead = `id, kind, about, refs, started_by, by_pane, harness, model, started_at, ended_at, deadline, state, stop_asked, cost, result, error, text_state, pid, name, run_id, run, size, nth, most`
+	aiCallHead = `id, kind, about, refs, started_by, by_pane, harness, model, started_at, ended_at, deadline, state, stop_asked, price, tokens_in, tokens_out, on_plan, result, error, text_state, pid, name, run_id, run, size, nth, most`
 	aiCallText = `, rules, question, answer`
 	aiNoText   = `, '', '', ''`
 )
@@ -77,8 +90,8 @@ func (s *Store) BeginAICall(ctx context.Context, c domain.AICall) (int64, error)
 
 // EndAICall writes down how a call went.
 func (s *Store) EndAICall(ctx context.Context, c domain.AICall) error {
-	_, err := s.execMessage(ctx, `UPDATE ai_calls SET ended_at=?, state=?, harness=?, model=?, cost=?, result=?, error=?, answer=? WHERE id=? AND state='running'`,
-		c.EndedAt.UTC().Format(checkTime), c.State, c.Harness, c.Model, c.Cost, c.Result, c.Error, c.Answer, c.ID)
+	_, err := s.execMessage(ctx, `UPDATE ai_calls SET ended_at=?, state=?, harness=?, model=?, price=?, tokens_in=?, tokens_out=?, on_plan=?, result=?, error=?, answer=? WHERE id=? AND state='running'`,
+		c.EndedAt.UTC().Format(checkTime), c.State, c.Harness, c.Model, c.Price, c.TokensIn, c.TokensOut, c.OnPlan, c.Result, c.Error, c.Answer, c.ID)
 	return err
 }
 
@@ -113,12 +126,12 @@ func (s *Store) AICall(ctx context.Context, id int64) (domain.AICall, error) {
 	return out[0], nil
 }
 
-// AICallTotals counts the calls since then by kind, with what they cost.
+// AICallTotals counts the calls since then by kind, with their tokens.
 func (s *Store) AICallTotals(ctx context.Context, since time.Time) (map[string]domain.AIKindState, error) {
 	out := map[string]domain.AIKindState{}
-	err := s.eachRow(ctx, `SELECT kind, COUNT(*), COALESCE(SUM(cost),0) FROM ai_calls WHERE started_at>=? GROUP BY kind`, func(rows *sql.Rows) error {
+	err := s.eachRow(ctx, `SELECT kind, COUNT(*), SUM(tokens_in+tokens_out) FROM ai_calls WHERE started_at>=? GROUP BY kind`, func(rows *sql.Rows) error {
 		var k domain.AIKindState
-		err := rows.Scan(&k.Kind, &k.Today, &k.Cost)
+		err := rows.Scan(&k.Kind, &k.Today, &k.Tokens)
 		out[k.Kind] = k
 		return err
 	}, since.UTC().Format(checkTime))
@@ -142,16 +155,16 @@ func (s *Store) aiCalls(ctx context.Context, query string, args ...any) ([]domai
 	err := s.eachRow(ctx, query, func(rows *sql.Rows) error {
 		var c domain.AICall
 		var refs, started, ended, deadline string
-		var cost sql.NullFloat64
-		if err := rows.Scan(&c.ID, &c.Kind, &c.About, &refs, &c.StartedBy, &c.ByPane, &c.Harness, &c.Model, &started, &ended, &deadline, &c.State, &c.StopAsked, &cost,
+		var price sql.NullFloat64
+		if err := rows.Scan(&c.ID, &c.Kind, &c.About, &refs, &c.StartedBy, &c.ByPane, &c.Harness, &c.Model, &started, &ended, &deadline, &c.State, &c.StopAsked, &price, &c.TokensIn, &c.TokensOut, &c.OnPlan,
 			&c.Result, &c.Error, &c.TextState, &c.PID, &c.Name, &c.RunID, &c.Run, &c.Size, &c.Nth, &c.Most, &c.Rules, &c.Question, &c.Answer); err != nil {
 			return err
 		}
 		c.StartedAt, _ = time.Parse(checkTime, started)
 		c.EndedAt, _ = time.Parse(checkTime, ended)
 		c.Deadline, _ = time.Parse(checkTime, deadline)
-		if cost.Valid {
-			c.Cost = &cost.Float64
+		if price.Valid {
+			c.Price = &price.Float64
 		}
 		err := json.Unmarshal([]byte(refs), &c.Refs)
 		out = append(out, c)

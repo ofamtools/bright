@@ -10,7 +10,7 @@ func helperSettings() map[string]map[string]any {
 		},
 		domain.AITextDaysSetting: {
 			"title": "Helpers: Keep Texts for Days", "value": 30, "valueType": "int", "category": "agents",
-			"description": "How long Bright keeps the full question and answer of its own AI calls. After that only who, when, model, cost and result stay. 0 keeps no texts. The text of a message that was checked is never kept.",
+			"description": "How long Bright keeps the full question and answer of its own AI calls. After that only who, when, model, tokens and result stay. 0 keeps no texts. The text of a message that was checked is never kept.",
 		},
 	}
 }
