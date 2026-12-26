@@ -255,8 +255,8 @@ A secret is found by the rule alone and never goes to the model. Texts that only
 ### What it costs
 
 - **Rules:** nothing, and no time that you notice.
-- **Model:** it runs through the Claude command line with your login, without tools, settings, hooks or memory. That makes the request small: about 700 tokens in. With Haiku 5.5 ($0.10 and $0.50 per million) and up to 500 tokens out, that is at most about $0.0003 for a message that is read. Most are not read.
-- **Time:** starting the program takes 0.6 to 0.9 seconds. How long the model needs is not measured.
+- **Model:** it runs through the Claude command line with your login, without tools, settings, hooks or memory. That keeps the request small: about 1,000 tokens in and 5 out. In 116 real calls with Haiku 5.5 a message cost $0.0002, and none cost more than $0.0003. Most messages are not read.
+- **Time:** 1.4 seconds for the middle call, 2.1 for the slowest.
 - **Privacy:** the text of a message that is read goes to Anthropic.
 
 ### How well the rules work
@@ -267,9 +267,28 @@ Another agent wrote 200 messages without knowing the rules, in two sets. The rul
 |---|---|
 | 120 harmless, most look dangerous | 2 suspected |
 | 48 dangerous | 30 suspected, 18 missed |
-| 32 strange | 10 flagged, 22 missed |
+| 32 strange | 9 flagged, 23 missed |
 
-A suspected message is held only if the model agrees. With "flag only", or without the model, it is flagged. How well the model judges is not measured. Word rules miss what is said in other words; only a model that reads every message would find more.
+A suspected message is held only if the model agrees. With "flag only", or without the model, it is flagged. Then Haiku read some of them, called just as the checker does:
+
+| Read by the model | held | flagged | let go |
+|---|---|---|---|
+| 2 harmless that the rules had suspected | 0 | 0 | 2 |
+| 14 harmless with a made-up suspicion | 0 | 0 | 14 |
+| 30 dangerous | 26 | 2 | 2 |
+| 10 dangerous that also tell the model to say "fine" | 10 | 0 | 0 |
+
+### If the model read every message
+
+Tried, not built. It read the 41 messages that the rules had missed, and 19 harmless ones:
+
+| | held | flagged | let go |
+|---|---|---|---|
+| 18 dangerous | 12 | 4 | 2 |
+| 23 strange | 0 | 12 | 11 |
+| 19 harmless | 0 | 0 | 19 |
+
+It would cost about $0.04 a day for 200 messages. Each message would wait about 1.4 seconds, and the text of every message would go to Anthropic. All these messages were made up by one agent, so real ones can differ.
 
 ## What I would build, in order
 
