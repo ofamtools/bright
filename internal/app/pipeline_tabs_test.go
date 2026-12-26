@@ -35,8 +35,8 @@ func TestPipelineTabs(t *testing.T) {
 	if err := u.a.runAction("ui.page.goto", map[string]any{"page": "pipelines"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []pageID{pageHelpers, pageLanes, pagePipelines} {
-		if got := row(); !strings.Contains(got, "Pipelines   Helpers   Lanes") {
+	for _, want := range []pageID{pageLanes, pageHelpers, pagePipelines} {
+		if got := row(); !strings.Contains(got, "Lanes   Helpers   Pipelines") {
 			t.Fatalf("the tabs: %q", got)
 		}
 		u.press(")")
@@ -59,5 +59,56 @@ func TestPipelineTabs(t *testing.T) {
 	}
 	if u.a.shownPage(pageLanes) != pagePipelines {
 		t.Error("the lanes are on Pipelines again")
+	}
+}
+
+func TestTheOrderOfThePipelineTabs(t *testing.T) {
+	u := newHub(t, 132, 40)
+	u.add("run", "run-link", map[string]any{"title": "Linked", "pipelineId": "pipe-tdd-7step", "taskId": "full", "status": "failed"})
+	on := func(what string, want pageID) {
+		t.Helper()
+		if !u.a.ui.onPage(want) {
+			t.Errorf("%s: on %s, want %s", what, u.a.ui.page, want)
+		}
+	}
+	click := func(tab pageID) {
+		t.Helper()
+		u.screen()
+		for x := range 132 {
+			if z, ok := u.a.screen.HitAt(x, 1); ok && z.Sub == tabOfPage && z.ID == string(tab) {
+				clickHitCenter(u.a, z)
+				on("a click on the tab", tab)
+				return
+			}
+		}
+		t.Errorf("no tab %s to click", tab)
+	}
+	u.press("g", "5")
+	on("g 5", pageLanes)
+	u.press("g", "1")
+	u.a.openSideTab(string(pagePipelines))
+	on("the row in the list of pages", pageLanes)
+	click(pagePipelines)
+	click(pageHelpers)
+	run, _ := u.a.storedRecord(domain.Ref{Kind: "run", ID: "run-link"})
+	u.a.openHome(run)
+	on("a link to a run", pagePipelines)
+
+	for value, want := range map[string]string{
+		"pipelines, helpers, lanes":        "pipelines helpers lanes",
+		"Helpers, nothing, helpers, lanes": "helpers lanes pipelines",
+		"pipelines":                        "pipelines helpers lanes",
+	} {
+		u.set("setting", domain.PipelinesTabsSetting, "value", value)
+		u.a.refreshCacheIfNeeded()
+		var got []string
+		for _, tab := range u.a.shownPipelineTabs() {
+			got = append(got, string(tab.id))
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("order %q: %v, want %s", value, got, want)
+		}
+		u.press("g", "1", "g", "5")
+		on("g 5 with "+value, pageID(got[0]))
 	}
 }

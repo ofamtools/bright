@@ -11,6 +11,9 @@ import (
 	"bright/internal/vt"
 )
 
+// tabOfPage is the Sub of a click on the line of tabs, which means that very tab.
+const tabOfPage = 1
+
 // workTab is a page that is a tab of Work. It is left out while its setting is off.
 type workTab struct {
 	id             pageID
@@ -31,9 +34,23 @@ func (a *App) shownWorkTabs() []workTab {
 	if !a.settingBool(domain.WorkPageSetting, true) {
 		return nil
 	}
-	return slices.DeleteFunc(slices.Clone(workTabs), func(t workTab) bool {
-		return t.setting != "" && !a.settingBool(t.setting, true)
-	})
+	return a.shownTabs(workTabs, "")
+}
+
+// shownTabs are the tabs of a row that are not off, in the order of a setting.
+func (a *App) shownTabs(all []workTab, order string) []workTab {
+	names := make([]string, len(all))
+	for i, t := range all {
+		names[i] = string(t.id)
+	}
+	var out []workTab
+	for _, name := range domain.InOrder(order, names) {
+		t := all[slices.Index(names, name)]
+		if t.setting == "" || a.settingBool(t.setting, true) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // onWorkTab is the tab that is on the screen, or -1.
@@ -90,7 +107,7 @@ func (a *App) drawWorkTabs(r render.Rect, pal render.Palette) (render.Rect, bool
 		} else {
 			x = a.screen.DrawBadge(x, r.Y, end, label, pal.TextDim, pal.Surface, false) + 1
 		}
-		a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: r.Y, W: x - start - 1, H: 1}, Scope: "shell", Kind: "tab", ID: string(t.id), Index: -1})
+		a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: r.Y, W: x - start - 1, H: 1}, Scope: "shell", Kind: "tab", ID: string(t.id), Sub: tabOfPage, Index: -1})
 	}
 	if hint := "( ) tab"; x+len(hint)+4 < end {
 		a.screen.DrawText(end-len(hint)-3, r.Y, len(hint), hint, pal.Muted, pal.Surface, vt.Attr(0))

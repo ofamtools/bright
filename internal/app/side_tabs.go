@@ -497,7 +497,7 @@ func (a *App) openSideTab(target string) {
 		a.switchPage(pageAgents)
 		a.tell(pageAgents, agents.Workspace(id))
 	} else if target != "" {
-		a.switchPage(pageID(target))
+		a.switchPage(a.frontTab(pageID(target)))
 	}
 }
 
