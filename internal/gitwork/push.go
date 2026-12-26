@@ -116,6 +116,11 @@ func (r *Repo) Push(ctx context.Context, branches []string, tag, message, expect
 	} else if head != commit {
 		return "", fmt.Errorf("nothing is pushed: %s stands at %s, and %s is to go out. Somebody put something else there", r.dir, short(head), short(commit))
 	}
+	if files, err := r.changed(ctx); err != nil {
+		return "", err
+	} else if len(files) > 0 {
+		return "", fmt.Errorf("nothing is pushed from %s, because what was tested there is not what would go out. This was changed there and is in no commit: %s", r.dir, some(files))
+	}
 	heads := map[string]string{}
 	for _, name := range branches {
 		ref, at, err := r.target(ctx, name)
@@ -171,10 +176,19 @@ func (r *Repo) Push(ctx context.Context, branches []string, tag, message, expect
 		err = r.fetch(ctx, full+":"+full)
 	}
 	if err != nil {
-		return "", fmt.Errorf("all is pushed, but the tag has no name here yet. The same push again gives it one: %w", err)
+		return "", &NamelessTagError{err}
 	}
 	return commit, nil
 }
+
+// NamelessTagError means that all is pushed, and only the tag has no name here yet.
+type NamelessTagError struct{ err error }
+
+func (e *NamelessTagError) Error() string {
+	return "all is pushed, but the tag has no name here yet. The same push again gives it one: " + e.err.Error()
+}
+
+func (e *NamelessTagError) Unwrap() error { return e.err }
 
 // send is the only place that pushes.
 func (r *Repo) send(ctx context.Context, options []string, specs ...string) error {

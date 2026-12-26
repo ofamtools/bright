@@ -37,7 +37,9 @@ type Repo struct {
 	// main is the main branch as the user set it, without the remote. Without it git says which.
 	main string
 	kept string // where copies go of what git ignores
-	gate Gate
+	// limit is for one git command.
+	limit time.Duration
+	gate  Gate
 }
 
 // Gate says whether a command may start on this machine.
@@ -54,7 +56,9 @@ func (g Gate) mayStart(ctx context.Context, command string) error {
 func (r *Repo) AskFirst(gate Gate) { r.gate = gate }
 
 // In is the repo that a folder is in. pushKey may be empty.
-func In(dir, pushKey string) *Repo { return &Repo{dir: dir, key: pushKey, out: io.Discard} }
+func In(dir, pushKey string) *Repo {
+	return &Repo{dir: dir, key: pushKey, out: io.Discard, limit: gitLimit}
+}
 
 // MainIs says which branch is the main one of this repo.
 func (r *Repo) MainIs(name string) { r.main = name }
@@ -66,7 +70,7 @@ func (r *Repo) keeps() string { return r.kept }
 
 // at is the same repo from another folder.
 func (r *Repo) at(dir string) *Repo {
-	return &Repo{dir: dir, key: r.key, out: r.out, main: r.main, kept: r.kept, gate: r.gate}
+	return &Repo{dir: dir, key: r.key, out: r.out, main: r.main, kept: r.kept, gate: r.gate, limit: r.limit}
 }
 
 // gitError is a git command that failed, with the reason that git gave.
@@ -114,7 +118,8 @@ func (r *Repo) ok(ctx context.Context, args ...string) bool {
 }
 
 func (r *Repo) run(ctx context.Context, c call, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, gitLimit)
+	whole := ctx
+	ctx, cancel := context.WithTimeout(ctx, r.limit)
 	defer cancel()
 	global := []string{"-C", r.dir, "-c", "core.fsmonitor=false"}
 	if c.attributes != "" {
@@ -138,6 +143,9 @@ func (r *Repo) run(ctx context.Context, c call, args ...string) (string, error) 
 	text := strings.TrimSpace(problem.String())
 	if text == "" {
 		text = strings.TrimSpace(out.String()) // of a merge or a hook
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) && whole.Err() == nil {
+		text = strings.TrimSpace(fmt.Sprintf("it took longer than %v and was stopped. %s", r.limit, text))
 	}
 	code := -1
 	if cmd.ProcessState != nil {
@@ -196,13 +204,32 @@ func (r *Repo) Head(ctx context.Context) (string, error) {
 	return r.git(ctx, "rev-parse", "--verify", "HEAD^{commit}")
 }
 
+// GoesOutWith reports whether a commit is in the one that is to go out, and not yet in the main branch as
+// it was last seen.
+func (r *Repo) GoesOutWith(ctx context.Context, commit, out string) bool {
+	if commit == "" || !r.contains(ctx, commit, out) {
+		return false
+	}
+	name, err := r.mainBranch(ctx)
+	if err != nil {
+		return true
+	}
+	main, err := r.find(ctx, name)
+	return err != nil || !r.contains(ctx, commit, main.commit)
+}
+
 func (r *Repo) contains(ctx context.Context, commit, in string) bool {
 	return r.ok(ctx, "merge-base", "--is-ancestor", commit, in)
 }
 
 // open is what is not committed in the folder, new files too.
-func (r *Repo) open(ctx context.Context) ([]string, error) {
-	out, err := r.git(ctx, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all")
+func (r *Repo) open(ctx context.Context) ([]string, error) { return r.status(ctx, "all") }
+
+// changed is the same without new files.
+func (r *Repo) changed(ctx context.Context) ([]string, error) { return r.status(ctx, "no") }
+
+func (r *Repo) status(ctx context.Context, untracked string) ([]string, error) {
+	out, err := r.git(ctx, "status", "--porcelain", "-z", "--no-renames", "--untracked-files="+untracked)
 	if err != nil {
 		return nil, err
 	}

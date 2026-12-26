@@ -33,6 +33,14 @@ func checkName(name string) error {
 	return nil
 }
 
+// leftError means that a branch does not have the commit any more that it is asked for with.
+type leftError struct {
+	why    string
+	commit string // when it is here at all
+}
+
+func (e *leftError) Error() string { return e.why }
+
 // find is the commit of a branch, a tag or a commit ID. name:commit is that branch at exactly
 // that commit, whatever was added to it since; the commit has to be in the
 // branch. An empty name is the commit of the folder.
@@ -50,21 +58,25 @@ func (r *Repo) find(ctx context.Context, name string) (point, error) {
 		}
 		full := r.commitOf(ctx, commit)
 		if full == "" {
-			return point{}, fmt.Errorf("the commit %s of %s is not here", short(commit), branch)
+			return point{}, &leftError{why: fmt.Sprintf("the commit %s of %s is not here", short(commit), branch)}
 		}
 		known := false
 		for _, ref := range refsFor(branch) {
 			if r.commitOf(ctx, ref) == "" {
 				continue
 			}
-			if known = true; r.contains(ctx, full, ref) {
+			known = true
+			switch _, err := r.git(ctx, "merge-base", "--is-ancestor", full, ref); {
+			case err == nil:
 				return point{name: branch, commit: full}, nil
+			case exitCode(err) != 1: // git could not look
+				return point{}, err
 			}
 		}
 		if !known {
-			return point{}, fmt.Errorf("there is no branch %q here, so nobody can tell whether %s is of it", branch, short(full))
+			return point{}, &leftError{commit: full, why: fmt.Sprintf("there is no branch %q here, so nobody can tell whether %s is of it", branch, short(full))}
 		}
-		return point{}, fmt.Errorf("the commit %s is not in %s: the commits are in another order than the branches, or the branch was made anew", short(full), branch)
+		return point{}, &leftError{commit: full, why: fmt.Sprintf("the commit %s is not in %s: the commits are in another order than the branches, or the branch was made anew", short(full), branch)}
 	}
 	if err := checkName(name); err != nil {
 		return point{}, err
