@@ -1,0 +1,56 @@
+{
+  "pipelines": [
+    {
+      "id": "pipe-verify",
+      "title": "Deterministic Build, Test & Record Gate",
+      "description": "Runnable local deterministic pipeline: executes shell checks, gates output, and updates task/turn records with zero LLM cost.",
+      "status": "ready",
+      "taskId": "task-01",
+      "steps": [
+        {
+          "id": "step-ver-step-1",
+          "name": "Check workspace status",
+          "stepKind": "shell",
+          "command": "pwd && ls -la | head -n 8"
+        },
+        {
+          "id": "step-ver-step-2",
+          "name": "Verify Go toolchain",
+          "stepKind": "shell",
+          "command": "go version"
+        },
+        {
+          "id": "step-ver-step-3",
+          "name": "Gate: output contains go1",
+          "stepKind": "gate",
+          "expect": "go1"
+        },
+        {
+          "id": "step-ver-step-4",
+          "name": "Mark task in_progress",
+          "stepKind": "record",
+          "action": "record.set",
+          "args": {
+            "id": "task-01",
+            "key": "status",
+            "kind": "task",
+            "value": "in_progress"
+          }
+        },
+        {
+          "id": "step-ver-step-5",
+          "name": "Log pipeline turn",
+          "stepKind": "record",
+          "action": "turn.create",
+          "args": {
+            "harness": "pipeline",
+            "prompt": "Deterministic pipeline verification completed.",
+            "role": "system",
+            "status": "done",
+            "taskId": "task-01"
+          }
+        }
+      ]
+    }
+  ]
+}

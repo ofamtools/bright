@@ -270,6 +270,12 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
+	links, err := s.linkStepTx(ctx, tx, domain.Record{}, rec)
+	if err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return domain.Record{}, err
+	}
 	ev, err := s.appendEventTx(ctx, tx, "record.created", rec.Ref(), map[string]any{
 		"after": rec,
 	})
@@ -285,6 +291,9 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	s.mu.Unlock()
 
 	s.notify(ev)
+	for _, link := range links {
+		s.notify(link)
+	}
 	if paneID := rec.StringProp("paneId"); kind == "turn" && paneID != "" {
 		// The turn is saved; a failure here is corrected by the next pane update.
 		_, _ = s.SettleTurns(ctx, paneID)

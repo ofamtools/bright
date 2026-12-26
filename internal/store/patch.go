@@ -180,6 +180,10 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 	if err == nil {
 		err = syncRefRelationsTx(ctx, tx, after, rule.noun(), now)
 	}
+	var links []domain.Event
+	if err == nil {
+		links, err = s.linkStepTx(ctx, tx, before, after)
+	}
 	if err != nil {
 		_ = tx.Rollback()
 		s.mu.Unlock()
@@ -198,5 +202,8 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 	s.mu.Unlock()
 
 	s.notify(ev)
+	for _, link := range links {
+		s.notify(link)
+	}
 	return after.Clone(), nil
 }

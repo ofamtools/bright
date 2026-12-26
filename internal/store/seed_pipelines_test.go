@@ -1,0 +1,207 @@
+package store
+
+import (
+	"cmp"
+	"compress/gzip"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"bright/internal/domain"
+)
+
+// What the owner takes out of a pipeline that came with Bright, or deletes, is not there again
+// after the next start.
+func TestWhatTheOwnerTookOutStaysOut(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "bright.db")
+	s := startBright(t, path)
+	seven, quick := domain.Ref{Kind: "pipeline", ID: "pipe-tdd-7step"}, domain.Ref{Kind: "pipeline", ID: "pipe-delegate"}
+	last, gone, loose := domain.Ref{Kind: "step", ID: "step-tdd-s7-land"}, domain.Ref{Kind: "step", ID: "step-tdd-s6-review"}, domain.Ref{Kind: "step", ID: "step-pr-create"}
+	if n := len(linkedSteps(t, s, seven)); n != 7 {
+		t.Fatalf("it comes with %d steps", n)
+	}
+	for _, err := range []error{
+		s.Unrelate(ctx, seven, "has_step", last), s.Delete(ctx, gone), s.Delete(ctx, quick), s.Delete(ctx, loose),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Close()
+	s = startBright(t, path)
+	if steps := linkedSteps(t, s, seven); len(steps) != 5 {
+		t.Errorf("two of seven steps were taken out, and after a start it has %v", steps)
+	}
+	for _, ref := range []domain.Ref{gone, quick, loose} {
+		if _, err := s.Get(ctx, ref); err == nil {
+			t.Errorf("%s was deleted, and is back", ref)
+		}
+	}
+	if _, err := s.Get(ctx, last); err != nil {
+		t.Errorf("a step that was only taken out is still there: %v", err)
+	}
+}
+
+// A database of v0.3.122, made with that program. Its owner changed a prompt, moved a step up, took
+// one out, deleted a pipeline and a loose step for good, and did not start Bright again. Of the
+// own pipeline "mine" the step "two" was linked and taken out, and "three" only names it in pipelineId.
+func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bright.db")
+	packed, err := os.Open("testdata/bright-v0.3.122.db.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer packed.Close()
+	unpacked, err := gzip.NewReader(packed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(unpacked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seven, mine := domain.Ref{Kind: "pipeline", ID: "pipe-tdd-7step"}, domain.Ref{Kind: "pipeline", ID: "mine"}
+	before, sevenBefore := allRecords(t, s), linkedSteps(t, s, seven)
+	s.Close()
+	for start := 1; start <= 2; start++ {
+		s = startBright(t, path)
+		after := allRecords(t, s)
+		for ref, old := range before {
+			now, there := after[ref]
+			if ref.Kind == "noun" { // a new version adds fields to nouns
+				continue
+			}
+			if !there || !reflect.DeepEqual(old.Props, now.Props) || !old.UpdatedAt.Equal(now.UpdatedAt) {
+				t.Errorf("start %d: %s was changed or is gone", start, ref)
+			}
+		}
+		for ref := range after {
+			if _, was := before[ref]; !was && slices.Contains([]string{"pipeline", "step", "tag", "queue"}, ref.Kind) {
+				t.Errorf("start %d: %s is new, or back", start, ref)
+			}
+		}
+		if steps := linkedSteps(t, s, seven); len(steps) != 6 || !slices.Equal(steps, sevenBefore) {
+			t.Errorf("start %d: the pipeline has %v, before %v", start, steps, sevenBefore)
+		}
+		if steps := linkedSteps(t, s, mine); !slices.Equal(steps, []string{"one", "three"}) {
+			t.Errorf("start %d: mine has %v", start, steps)
+		}
+		s.Close()
+	}
+}
+
+// A step that names its pipeline is in it at once, and one that was taken out does not come back
+// when something else about it changes, or with the next start.
+func TestAStepIsLinkedByTheWriteThatNamesItsPipeline(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "bright.db")
+	s := startBright(t, path)
+	laundry, dry := domain.Ref{Kind: "pipeline", ID: "laundry"}, domain.Ref{Kind: "step", ID: "dry"}
+	if _, err := s.Create(ctx, "step", "wash", map[string]any{"name": "Wash", "pipelineId": laundry.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, "step", dry.ID, map[string]any{"name": "Dry"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Patch(ctx, dry, map[string]any{"pipelineId": laundry.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if steps := linkedSteps(t, s, laundry); !slices.Equal(steps, []string{"wash", "dry"}) {
+		t.Fatalf("after the writes: %v", steps)
+	}
+	if err := s.Unrelate(ctx, laundry, "has_step", dry); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Patch(ctx, dry, map[string]any{"name": "Dry it"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = startBright(t, path)
+	if steps := linkedSteps(t, s, laundry); !slices.Equal(steps, []string{"wash"}) {
+		t.Errorf("dry was taken out, and there is %v", steps)
+	}
+}
+
+func TestAPipelineFileSaysWhatIsWrong(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"pipelines": [{"title": "Laundry"}]}`: `pipeline "Laundry" has no id`,
+		`{"steps": [{"id": "wash", "name": "Wash"}], "pipelines": [{"id": "p", "steps": [{"id": "wash", "name": "Rinse"}]}]}`: `"wash" is described twice`,
+		`{"pipelines": [{"id": "p", "steps": [{"id": "wash", "name": "Wash"}, {"id": "wash"}]}]}`:                             `"wash" is in "p" twice`,
+		`{"pipelines": [{"id": "p"}, {"id": "p"}]}`:                                                                           `pipeline "p" is there twice`,
+		`{"pipeline": []}`: `unknown field "pipeline"`,
+		`{"nouns": [{"id": "sock"}], "pipelines": [{"id": "p", "steps": [{"id": "wash"}]}]}`: `"wash" is not described in the file`,
+	} {
+		s, err := Open(":memory:")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := ParsePipelineFile([]byte(raw))
+		if err == nil {
+			_, _, err = s.AddPipelineFile(context.Background(), f)
+		}
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", raw, err, want)
+		}
+		if n := len(allRecords(t, s)); n != 0 {
+			t.Errorf("%s: %d records were made all the same", raw, n)
+		}
+		s.Close()
+	}
+}
+
+func startBright(t *testing.T, path string) *Store {
+	t.Helper()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if err := SeedDefaults(context.Background(), s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func allRecords(t *testing.T, s *Store) map[domain.Ref]domain.Record {
+	t.Helper()
+	recs, err := s.List(context.Background(), domain.Query{IncludeArchived: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[domain.Ref]domain.Record{}
+	for _, rec := range recs {
+		out[rec.Ref()] = rec
+	}
+	return out
+}
+
+// linkedSteps is the IDs of the steps of a pipeline, in their order.
+func linkedSteps(t *testing.T, s *Store, pipe domain.Ref) []string {
+	t.Helper()
+	rels, err := s.Related(context.Background(), pipe, "has_step")
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := func(r domain.Relation) float64 { n, _ := r.Meta["order"].(float64); return n }
+	slices.SortFunc(rels, func(a, b domain.Relation) int { return cmp.Compare(order(a), order(b)) })
+	var out []string
+	for _, r := range rels {
+		if r.From == pipe {
+			out = append(out, r.To.ID)
+		}
+	}
+	return out
+}
