@@ -4,9 +4,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/store"
 )
 
@@ -26,7 +28,7 @@ func TestTheStartLooksForCommitsToFinish(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The commit itself was finished, so only the note of the run is left.
-	if err := os.WriteFile(noted, []byte(`{"top":"`+dir+`","gitDir":"`+dir+`"}`), 0o600); err != nil {
+	if err := os.WriteFile(noted, []byte(`{"top":"`+dir+`","gitDir":"`+dir+`","run":"run-1"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	srv := NewServer(st, filepath.Join(dir, "b.sock"))
@@ -34,6 +36,11 @@ func TestTheStartLooksForCommitsToFinish(t *testing.T) {
 	go func() { _ = srv.Start(t.Context()) }()
 	for range 500 {
 		if _, err := os.Stat(noted); errors.Is(err, os.ErrNotExist) {
+			// The run is gone, so the feed says it.
+			turn, err := st.Get(t.Context(), domain.Ref{Kind: "turn", ID: "commit-of-run-1"})
+			if err != nil || !strings.Contains(turn.StringProp("response"), "Nothing is left to finish") {
+				t.Errorf("the feed has %v, %v", turn.Props, err)
+			}
 			return
 		}
 		time.Sleep(10 * time.Millisecond)

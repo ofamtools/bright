@@ -224,6 +224,7 @@ type knownFolders struct {
 type runFiles struct {
 	store  *store.Store
 	run    domain.Ref
+	step   string    // the ID of the step that commits
 	runner GitRunner // nil when nothing is to be noted
 	saved  string    // a file with known; only the latest is kept
 	known  knownFolders
@@ -330,6 +331,9 @@ func (r *runFiles) arrive(ctx context.Context, top string) error {
 	return r.save()
 }
 
+// commitsFor says which step the next commit is of.
+func (r *runFiles) commitsFor(step string) { r.step = step }
+
 // waits is told whenever a step begins or stops waiting for a person.
 func (r *runFiles) waits(ctx context.Context, waiting bool) {
 	if r.top == "" || r.failed != nil || waiting == r.waiting {
@@ -419,7 +423,9 @@ func (r *runFiles) commit(ctx context.Context, began, cwd, msg string) (committe
 	}
 	defer unlock()
 	earlier, err := (stepCommit{runner: r.runner, top: top, gitDir: gitDir}).finishEarlier(ctx)
-	notes = append(append(notes, r.earlier...), earlier...)
+	for _, note := range append(r.earlier, earlier...) {
+		notes = append(notes, "Bright was stopped during an earlier commit. "+note)
+	}
 	r.earlier = nil
 	if err != nil {
 		return false, notes, err

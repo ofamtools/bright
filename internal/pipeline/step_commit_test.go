@@ -212,7 +212,13 @@ func TestCommitChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := filesOf(t, st, addRun(t, st))
+	run := addRun(t, st)
+	logs := []StepResult{{ID: "write", Name: "Write"}, {ID: "check", Name: "Check", Status: "running", Output: "looked"}}
+	if _, err := st.Patch(t.Context(), run, map[string]any{"stepLogs": logs}); err != nil {
+		t.Fatal(err)
+	}
+	r := filesOf(t, st, run)
+	r.commitsFor("check")
 	step(t, r, repo, func() {
 		write(t, repo, "mine", "two\n")
 		gitIn(t, repo, "add", "mine")
@@ -277,10 +283,29 @@ func TestTheNextStartFinishesACommit(t *testing.T) {
 	defer st.Close()
 	e := NewEngine(st, nil, nil)
 	began := time.Now()
-	e.FinishCommits(func(text string) { t.Errorf("it says %q", text) })
+	run, err := st.List(t.Context(), domain.Query{Kind: "run"})
+	if err != nil || len(run) != 1 {
+		t.Fatalf("%v, %v", run, err)
+	}
+	says := func(want string) {
+		t.Helper()
+		rec, err := st.Get(t.Context(), run[0].Ref())
+		if err != nil {
+			t.Fatal(err)
+		}
+		log := ParseStepLogs(rec)[1]
+		for _, text := range []string{log.Output, strings.Join(log.AttemptLog, "\n")} {
+			if strings.Count(text, "Bright was stopped during the commit of this step in ") != 1 || !strings.Contains(text, want) {
+				t.Errorf("the step says %q, not %q", text, want)
+			}
+		}
+	}
+	e.FinishCommits()
 	if took := time.Since(began); took > 500*time.Millisecond {
 		t.Errorf("it held up the start for %s", took)
 	}
+	time.Sleep(200 * time.Millisecond)
+	says("It finishes that when git is done there.")
 	for range 500 {
 		if len(openCommits(st)) == 0 {
 			break
@@ -291,6 +316,7 @@ func TestTheNextStartFinishesACommit(t *testing.T) {
 		t.Error("it goes on after the stop")
 	}
 	finished(t, repo)
+	says(", with mine.")
 }
 
 func TestAStopEndsTheWaitForGit(t *testing.T) {
@@ -302,7 +328,7 @@ func TestAStopEndsTheWaitForGit(t *testing.T) {
 	}
 	defer st.Close()
 	e := NewEngine(st, nil, nil)
-	e.FinishCommits(func(string) {})
+	e.FinishCommits()
 	if !e.StopCleanups(700 * time.Millisecond) {
 		t.Error("the stop waits for git")
 	}

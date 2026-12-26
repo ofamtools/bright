@@ -375,6 +375,7 @@ func (cg contractGuard) postStep(ctx context.Context, stepCwd, nowCwd, runID str
 	}
 	if step.CommitAfterStep {
 		msg := CheckpointCommitMessage(runID, step.ID, step.Name)
+		cg.files.commitsFor(step.ID)
 		committed, notes, err := cg.files.commit(ctx, stepCwd, nowCwd, msg)
 		if err != nil {
 			return "", err

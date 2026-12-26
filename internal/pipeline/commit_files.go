@@ -242,15 +242,19 @@ func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err erro
 	if made == "" && open.Process == 0 && time.Since(open.Began) < commitLockWait {
 		return nil, nil // Bright stopped before it knew the process, so git can be at work unseen
 	}
-	if made != "" {
+	if made == "" {
+		notes = []string{"Git did not make that commit in " + c.top + ", so its changes are still on disk, not committed: " + someFiles(open.Files) + "."}
+	} else {
 		tmp, err := os.MkdirTemp("", "bright-step-")
 		if err != nil {
 			return nil, err
 		}
 		defer os.RemoveAll(tmp)
-		if _, notes, err = c.tidy(ctx, tmp, open, made); err != nil {
+		in, stays, err := c.tidy(ctx, tmp, open, made)
+		if err != nil {
 			return nil, err
 		}
+		notes = append([]string{fmt.Sprintf("Git made that commit in %s without Bright: %s, with %s.", c.top, made[:min(len(made), 10)], someFiles(in))}, stays...)
 	}
 	if strings.HasPrefix(filepath.Base(open.Temp), "bright-step-") {
 		_ = os.RemoveAll(open.Temp)

@@ -203,7 +203,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.git, s.tidy = watch, tidy
 	s.mu.Unlock()
 
-	s.pipeline.FinishCommits(func(text string) { fmt.Fprintf(os.Stderr, "bright daemon: a commit of an earlier run: %s\n", text) })
+	s.pipeline.FinishCommits()
 	s.scheduler.Start()
 	s.startCourier()
 	if os.Getenv("BRIGHT_NO_WEB") != "1" {
