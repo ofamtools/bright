@@ -133,6 +133,7 @@ func (p *Page) runSide(c page.Canvas, s page.Snapshot, r run, i int, area render
 			out = append(out, blank())
 		}
 	}
+	out = append(out, r.howItGoes(c, s, i, x, w)...)
 	if i != r.at() || r.state() != failed {
 		out = append(out, r.about(c, s, i, x, w)...)
 	}

@@ -40,6 +40,7 @@ type StepFields struct {
 	OnlyWhenSent bool                  `json:"onlyWhenSent,omitempty"` // passed over on the normal way
 	PaneID       string                `json:"paneId,omitempty"`       // an agent step goes to this pane while it is open
 	CleanEnv     bool                  `json:"cleanEnv,omitempty"`     // a command gets no BRIGHT_ values
+	CheckInFields
 }
 
 // PipelineFields are the fields of a pipeline that say how it runs.
@@ -58,6 +59,7 @@ func ReadStepFields(rec Record) StepFields {
 	f.OnlyWhenSent = rec.BoolProp("onlyWhenSent")
 	f.PaneID = rec.StringProp("paneId")
 	f.CleanEnv = rec.BoolProp("cleanEnv")
+	f.CheckInFields = readCheckIns(rec)
 	return f
 }
 

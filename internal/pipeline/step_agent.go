@@ -280,6 +280,8 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 	sawWorking, gone := false, false
 	signalRef := domain.Ref{Kind: "step_signal", ID: StepSignalID(runID, stepID)}
 
+	e.planCheckIns(ctx, runID, stepID, paneID, stepToken)
+
 	// Fast wakeup channel triggered by in-process store events for step_signal.
 	sigWake := make(chan struct{}, 1)
 	var unsub func()

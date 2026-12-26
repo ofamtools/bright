@@ -88,7 +88,9 @@ func newPage(t *testing.T, d *store) (*Page, func(page.Intent) []page.Effect) {
 	return p, do
 }
 
-func screen(p *Page, d *store) string {
+func screen(p *Page, d *store) string { return screenOf(p, d) }
+
+func screenOf(p *Page, d page.Snapshot) string {
 	scr := render.NewScreen(140, 40)
 	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: 40}, Palette: render.DefaultPalette(), Live: true}, d)
 	var out strings.Builder
