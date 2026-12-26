@@ -114,11 +114,11 @@ func (d *Dispatcher) dispatchBranch(ctx context.Context, actionID string, args m
 		return Result{ActionID: actionID, Message: "Pushed " + strings.Join(names, ", "), Done: map[string]any{"commit": commit, "tag": tag}}, nil
 	case "branch.find_breaking":
 		got, err := w.repo().FindBreaking(ctx, base, branches, strArg(args, "command"), time.Duration(intArg(args, "minutes"))*time.Minute)
-		message := "It passes with all of them now, so no branch is to blame"
+		word, message := "none", "It passes with all of them now, so no branch is to blame"
 		if len(got.Breaking) > 0 {
-			message = "It fails with " + strings.Join(got.Breaking, ", ")
+			word, message = "found", "It fails with "+strings.Join(got.Breaking, ", ")
 		}
-		return Result{ActionID: actionID, Message: message, Data: map[string]any{"breaking": got.Breaking, "output": got.Output, "tries": got.Tries}}, err
+		return Result{ActionID: actionID, Message: message, Data: map[string]any{"breaking": got.Breaking, "output": got.Output, "tries": got.Tries, "answer": word}}, err
 	}
 	return Result{}, fmt.Errorf("unknown branch action %q", actionID)
 }
