@@ -3,7 +3,12 @@
     {
       "id": "ready-for-release",
       "title": "Make a branch ready",
-      "description": "For each branch that is handed in: does it clash, a review, and a repair by a new agent when something is wrong. Values, from the queue: entryId, branch, commit, text, handoff, earlierCommit, earlierReason, earlierHandoff.",
+      "description": "For each branch that is handed in: does it clash, a review, and a repair by a new agent when something is wrong. Values, from the queue: entryId, branch and commit, which it needs, and text, handoff, earlierCommit, earlierReason, earlierHandoff.",
+      "needs": [
+        "entryId",
+        "branch",
+        "commit"
+      ],
       "runs": "any",
       "afterRestart": "again",
       "useWorktree": false,
@@ -208,7 +213,10 @@
     {
       "id": "release-what-is-ready",
       "title": "Release Bright",
-      "description": "All branches that are ready go out together, as one version: merge, news, one full test, build, sign, push. A branch with which the test fails goes back, and the others go out. Value, from the queue: queueId.",
+      "description": "All branches that are ready go out together, as one version: merge, news, one full test, build, sign, push. A branch with which the test fails goes back, and the others go out. One that a person gives back before the push stays out: the push refuses, and it begins again without it. Value, from the queue: queueId.",
+      "needs": [
+        "queueId"
+      ],
       "runs": "one",
       "afterRestart": "again",
       "restartTimes": 3,
@@ -219,6 +227,12 @@
           "name": "The folder of the repo",
           "stepKind": "shell",
           "command": "mkdir -p \"$HOME/.cache/bright-release\" && printf '{\"folder\": \"%s\"}' \"$PWD\""
+        },
+        {
+          "id": "out-scripts",
+          "name": "Scripts of the last release",
+          "stepKind": "shell",
+          "command": "perl -e 'alarm 120; exec @ARGV' git fetch --quiet origin && mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && git archive origin/main scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && printf '{\"folder\": \"%s\"}' \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release\""
         },
         {
           "id": "out-take",
@@ -235,7 +249,7 @@
             },
             "nothing": {
               "go": "on",
-              "to": "out-tidy"
+              "to": "out-left-over"
             }
           }
         },
@@ -250,46 +264,71 @@
             "commits": "{{out-take.commits}}",
             "into": "~/.cache/bright-release/merged",
             "runId": "$args.runId"
+          },
+          "answers": {
+            "merged": {
+              "go": "on"
+            },
+            "nothing_new": {
+              "go": "on",
+              "to": "out-put-back-late"
+            },
+            "none": {
+              "go": "on",
+              "to": "out-put-back-all"
+            }
           }
         },
         {
           "id": "out-put-back",
-          "name": "What clashes waits for the next one",
+          "name": "What is left out waits for the next one",
           "stepKind": "record",
           "action": "queue.put_back",
           "args": {
             "branches": "{{out-merge.clashed}}",
             "runId": "$args.runId",
-            "reason": "It clashes with another branch of this release: {{out-merge.clashes}}"
-          }
-        },
-        {
-          "id": "out-scripts",
-          "name": "Scripts of the last release",
-          "stepKind": "shell",
-          "command": "mkdir -p \"$BRIGHT_ARTIFACTS_DIR/from-main\" && git archive {{out-merge.base}} scripts | tar -x -C \"$BRIGHT_ARTIFACTS_DIR/from-main\" && printf '{\"folder\": \"%s\"}' \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release\""
-        },
-        {
-          "id": "out-any",
-          "name": "Is there anything left?",
-          "stepKind": "shell",
-          "command": "\"{{out-scripts.folder}}\"/any-left.sh {{out-merge.merged}}",
+            "reason": "It was left out of this release: {{out-merge.clashes}}"
+          },
           "answers": {
-            "failed": {
+            "passed": {
               "go": "on",
-              "to": "out-tidy"
+              "to": "out-number"
             }
           }
         },
         {
-          "id": "out-new",
-          "name": "Is it out already?",
-          "stepKind": "shell",
-          "command": "\"{{out-scripts.folder}}\"/is-new.sh {{out-merge.commit}} {{out-merge.base}}",
+          "id": "out-put-back-late",
+          "name": "Nothing new, and what is left out waits",
+          "stepKind": "record",
+          "action": "queue.put_back",
+          "args": {
+            "branches": "{{out-merge.clashed}}",
+            "runId": "$args.runId",
+            "reason": "It was left out of this release: {{out-merge.clashes}}"
+          },
+          "onlyWhenSent": true,
           "answers": {
-            "failed": {
+            "passed": {
               "go": "on",
               "to": "out-done"
+            }
+          }
+        },
+        {
+          "id": "out-put-back-all",
+          "name": "All are left out and wait",
+          "stepKind": "record",
+          "action": "queue.put_back",
+          "args": {
+            "branches": "{{out-merge.clashed}}",
+            "runId": "$args.runId",
+            "reason": "It was left out of this release: {{out-merge.clashes}}"
+          },
+          "onlyWhenSent": true,
+          "answers": {
+            "passed": {
+              "go": "on",
+              "to": "out-tidy"
             }
           }
         },
@@ -403,6 +442,22 @@
           }
         },
         {
+          "id": "out-left-over",
+          "name": "Did an earlier release stop before its install?",
+          "stepKind": "shell",
+          "command": "\"{{out-scripts.folder}}\"/newest.sh left",
+          "onlyWhenSent": true,
+          "answers": {
+            "passed": {
+              "go": "on"
+            },
+            "failed": {
+              "go": "on",
+              "to": "out-tidy"
+            }
+          }
+        },
+        {
           "id": "out-newest",
           "name": "The newest program",
           "stepKind": "shell",
@@ -465,7 +520,7 @@
           "id": "out-tidy",
           "name": "Tidy up",
           "stepKind": "shell",
-          "command": "if [ -x \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/tidy-up.sh\" ]; then \"$BRIGHT_ARTIFACTS_DIR/from-main/scripts/release/tidy-up.sh\" {{queueId}}; fi"
+          "command": "\"{{out-scripts.folder}}\"/tidy-up.sh {{queueId}}"
         }
       ]
     },
@@ -473,6 +528,9 @@
       "id": "install-a-version",
       "title": "Install Bright",
       "description": "Puts the program of one version, named by its tag, in place. What runs goes on as it is until the next pipeline. Value: tag, such as v0.3.123.",
+      "needs": [
+        "tag"
+      ],
       "runs": "one",
       "afterRestart": "again",
       "restartTimes": 3,
@@ -556,7 +614,7 @@
     {
       "id": "try-the-signature",
       "title": "Try to sign",
-      "description": "Signs a copy of the installed program the way a release does, and throws the copy away. For the first time, with the owner at the Mac.",
+      "description": "Signs a copy of the installed program the way a release does, and throws the copy away. For the first time, with the owner at the Mac. It needs no value.",
       "runs": "one",
       "useWorktree": false,
       "steps": [

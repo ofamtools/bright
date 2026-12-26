@@ -20,7 +20,7 @@ bright queue add --title "What is new, in one short line" --text "What the owner
   1. Does it clash with main? Then main is brought in, and a new agent resolves the marked places.
   2. Another agent reviews it. The first "revise" goes to a new agent, which repairs it. After the second one a third agent decides. What was accepted is not reviewed again: later commits get a short look at only what is new.
   3. 2 minutes after the last hand-in, and at most 10, all that is ready goes out as one version: merged together, news for the changelog, the full test once, build, signature, one push of main and the tag, install. The daemon follows when no pipeline is at work. The owner loads a window with `g U`.
-  4. If the test fails, Bright finds out with which branch. That one goes back and a new agent repairs it. The others go out.
+  4. If the test fails, Bright finds out with which branch. That one goes back and a new agent repairs it. The others go out. Until the push begins, `b` on the Queues tab gives a branch back, and the release begins again without it.
   5. Once it is out, the branch and its folder are removed.
 - The branch belongs to the work and not to an agent. So whoever is sent to it reads the handoffs first and leaves one.
 
