@@ -25,14 +25,14 @@ layout              stack    6 parts
 
 <span class="c"># A property, the first of several that has a value, a text, several parts, another view</span>
 bright view set repo.show heading.branch=defaultBranch
-bright view set repo.show --slot title --value "nickname|@label"
+bright view set repo.show --slot title --value "title|path"
 bright view set repo.show --slot path  --text  "{path}  on {defaultBranch}"
 bright view set repo.show --slot path  --parts '[{"value":"path"},{"value":"remote"}]'
 bright view set repo.show --slot dots  --use   record.dots
 
 <span class="c"># Nothing wrong is saved</span>
 bright view set repo.show title=defaultBranc
-<span class="r">repo.show is not changed. title: unknown property "defaultBranc". Possible: defaultBranch, …</span>
+<span class="r">view repo.show is not saved. title: unknown property "defaultBranc" of repo. Possible: defaultBranch, …</span>
 
 <span class="c"># Back to how it came</span>
 bright view reset repo.show --slot title
@@ -69,6 +69,6 @@ bright view reset repo.show</pre>
 <li><code>internal/view/slots.go</code>: <code>Slots</code>, the list. <code>slot_source.go</code>: <code>each: {"of": "slots"}</code> and <code>"samples"</code> for the record page.</li>
 <li><code>internal/view/check.go</code>: <code>Check</code>, <code>Options</code>. Reads a <code>Library</code>, which the dispatcher fills from the store. <span class="b x">CROSS-SUBSYSTEM</span></li>
 <li><code>internal/store/guards.go</code>: <code>GuardWrites(kind, guard)</code>, asked by <code>Create</code> and <code>Patch</code>.</li>
-<li><code>internal/dispatch/handlers_views.go</code>, <code>views_editor.go</code>, <code>views_library.go</code>: the actions.</li>
+<li><code>internal/dispatch/handlers_views.go</code>, <code>views_editor.go</code>, <code>views_library.go</code>, <code>views_tables.go</code>: the actions.</li>
 <li><code>internal/app/view_slots_host.go</code>: the lists and text fields.</li></ul></nav>
 </main></body></html>

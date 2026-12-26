@@ -178,7 +178,16 @@ Agents that work in the same repo see each other here, so they do not have to as
 - MCP has the same actions (` + "`" + `coordination.check` + "`" + `, ` + "`" + `coordination.report` + "`" + `, ...). When your folder is not the server's folder, pass ` + "`" + `path` + "`" + `.
 
 ## Views (` + "`view`" + ` noun)
-Record pages (` + "`shape: show`" + `), dot strips (` + "`shape: dots`" + `, ` + "`record.dots`" + `/` + "`task.dots`" + ` over ` + "`links`" + `), and Tasks lane strips (` + "`shape: lanes`" + `, ` + "`task.lanes`" + ` over ` + "`lanes`" + `) are drawn from ` + "`view`" + ` records (JSON layouts of nodes): edit one with ` + "`bright record set --kind view --id task.show --key layout --value '<json>'`" + `, choose a noun's view with ` + "`bright view use --kind task --view record.show`" + ` (add ` + "`--shape dots|lanes`" + `, or ` + "`g V`" + ` on a record page); node keys and sources are in ` + "`docs/spec-view-record.md`" + `.
+Record pages (` + "`shape: show`" + `), dot strips (` + "`shape: dots`" + `, ` + "`record.dots`" + `/` + "`task.dots`" + ` over ` + "`links`" + `), and Tasks lane strips (` + "`shape: lanes`" + `, ` + "`task.lanes`" + ` over ` + "`lanes`" + `) are drawn from ` + "`view`" + ` records (JSON layouts of nodes). Choose a noun's view with ` + "`bright view use --kind task --view record.show`" + ` (add ` + "`--shape dots|lanes`" + `, or ` + "`g V`" + ` on a record page); node keys and sources are in ` + "`docs/spec-view-record.md`" + `.
+
+### Change what a card or page shows
+Do not write the whole layout. ` + "`bright view list`" + ` names the views and where each is used, ` + "`bright view slots <view>`" + ` the spots in one (with ` + "`--slot <slot>`" + `: all that this spot can show). Then change one spot. It is checked first, shows at once in open windows, and ` + "`bright record undo`" + ` or ` + "`bright view reset <view> [--slot <slot>]`" + ` takes it back.
+
+- **Another value:** ` + "`bright view set repo.show title=path`" + `, or the first of several that has one: ` + "`bright view set repo.show --slot title --value \"title|path\"`" + `
+- **A text with values in it, only sometimes:** ` + "`bright view set repo.show --slot heading.branch --text '⑂ {defaultBranch}' --when defaultBranch --style 'color=amber bold'`" + `
+- **Several values, or a new spot:** ` + "`bright view add_slot repo.show --after place --name owner --parts '[{\"value\":\"remote\"},{\"text\":\"turn: {releasePaneId.title}\"}]'`" + ` (` + "`--use <view>`" + ` draws another view there)
+
+Also ` + "`view move_slot`" + `, ` + "`view remove_slot`" + `, ` + "`view export`" + ` and ` + "`view apply --file`" + ` for a whole view as JSON. In MCP: ` + "`view.set`" + ` with ` + "`{\"view\":\"repo.show\",\"slot\":\"title\",\"value\":\"path\"}`" + `.
 
 ## Core CLI & MCP Surface (100% Catalog Parity)
 Every catalog action works identically via ` + "`bright <noun> <verb> [--flag val]`" + ` and MCP (` + "`bright mcp serve`" + ` / ` + "`bright mcp call <action> '<json>'`" + `):
