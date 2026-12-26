@@ -48,6 +48,8 @@ func TestWhatNoRunCanObeyIsRefused(t *testing.T) {
 		`go is ""`:            way(saidPassed, map[string]any{}),
 		"can only say passed": way("clean", map[string]any{"go": "on"}),
 		`remembers "branch"`:  {"remember": "branch"},
+		`whenDone "leave"`:    {"whenDone": "leave"},
+		"only an agent can":   {"handoff": true},
 	} {
 		dry := shellStep("dry", "Dry", "true")
 		maps.Copy(dry, fields)

@@ -22,6 +22,12 @@ const (
 	RememberFiles  = "files"  // while the files are the same
 )
 
+// What happens with the agent that Bright started for a step, once it has said how the step ended.
+const (
+	WhenDoneKeep = "keep"
+	WhenDoneStop = "stop" // unless somebody typed into its pane
+)
+
 // StepAnswer is where one answer of a step leads.
 type StepAnswer struct {
 	Go          string   `json:"go"`                    // on, back or end
@@ -40,6 +46,9 @@ type StepFields struct {
 	OnlyWhenSent bool                  `json:"onlyWhenSent,omitempty"` // passed over on the normal way
 	PaneID       string                `json:"paneId,omitempty"`       // an agent step goes to this pane while it is open
 	CleanEnv     bool                  `json:"cleanEnv,omitempty"`     // a command gets no BRIGHT_ values
+	Handoff      bool                  `json:"handoff,omitempty"`      // refused without a text for the next agent
+	Model        string                `json:"model,omitempty"`        // that the program of the agent is started with
+	WhenDone     string                `json:"whenDone,omitempty"`     // keep or stop
 }
 
 // PipelineFields are the fields of a pipeline that say how it runs.
@@ -58,6 +67,9 @@ func ReadStepFields(rec Record) StepFields {
 	f.OnlyWhenSent = rec.BoolProp("onlyWhenSent")
 	f.PaneID = rec.StringProp("paneId")
 	f.CleanEnv = rec.BoolProp("cleanEnv")
+	f.Handoff = rec.BoolProp("handoff")
+	f.Model = rec.StringProp("model")
+	f.WhenDone = rec.StringProp("whenDone")
 	return f
 }
 

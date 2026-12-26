@@ -1,6 +1,7 @@
 package mux
 
 import (
+	"fmt"
 	"os/exec"
 	"strings"
 
@@ -97,6 +98,19 @@ func SupportedHarnesses() []HarnessSpec {
 		out[i] = BuiltinHarness(id)
 	}
 	return out
+}
+
+// ModelArgs are the arguments that start this program with a model. "default" is its own choice.
+func (h HarnessSpec) ModelArgs(model string) ([]string, error) {
+	model = strings.TrimSpace(model)
+	if model == "" || strings.EqualFold(model, "default") {
+		return nil, nil
+	}
+	switch h.ID {
+	case "claude", "codex", "antigravity", "omp":
+		return []string{"--model", model}, nil
+	}
+	return nil, fmt.Errorf("Bright does not know how %s takes a model, so it cannot be started with %s", h.Title, model)
 }
 
 // BuildCommand constructs the argv slice for launching a harness interactively in a PTY.
