@@ -137,3 +137,68 @@ func TestDefaultHarnessSettingAppliesEverywhere(t *testing.T) {
 		t.Fatalf("expected turn.create harness=omp, got %q", got)
 	}
 }
+
+func TestRecordDeleteLaneArchivesSubtreeBottomUpAndUndoesAsOne(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(ctx, st); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	cat := catalog.NewDefault()
+	disp := New(st, cat, nil, nil)
+
+	root, _ := st.Create(ctx, "lane", "lane-root", map[string]any{"title": "Root Lane", "laneStatus": "done"})
+	mid, _ := st.Create(ctx, "lane", "lane-mid", map[string]any{"title": "Mid Lane", "parentId": root.ID, "laneStatus": "done"})
+	leaf1, _ := st.Create(ctx, "lane", "lane-leaf1", map[string]any{"title": "Leaf 1", "parentId": mid.ID, "laneStatus": "done"})
+	leaf2, _ := st.Create(ctx, "lane", "lane-leaf2", map[string]any{"title": "Leaf 2", "parentId": mid.ID, "laneStatus": "done"})
+	other, _ := st.Create(ctx, "lane", "lane-other", map[string]any{"title": "Other Root", "laneStatus": "running"})
+
+	res, err := disp.Execute(ctx, "record.delete", map[string]any{"kind": "lane", "id": root.ID})
+	if err != nil {
+		t.Fatalf("record.delete root lane: %v", err)
+	}
+	if !strings.Contains(res.Message, "3 sublane") {
+		t.Fatalf("expected subtree archive summary, got %q", res.Message)
+	}
+
+	// All 4 lanes in the tree must be archived; unrelated lane stays active (zero orphans!).
+	for _, id := range []string{root.ID, mid.ID, leaf1.ID, leaf2.ID} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
+		if err != nil || !rec.BoolProp("archived") {
+			t.Fatalf("expected %s archived, got archived=%v err=%v", id, rec.BoolProp("archived"), err)
+		}
+	}
+	if rec, err := st.Get(ctx, other.Ref()); err != nil || rec.BoolProp("archived") {
+		t.Fatalf("unrelated lane must stay active, got archived=%v err=%v", rec.BoolProp("archived"), err)
+	}
+
+	// Verify event order was bottom-up: leaf1, leaf2 -> mid -> root (newest event is root).
+	events, err := st.Events(ctx, 20)
+	if err != nil {
+		t.Fatalf("events: %v", err)
+	}
+	var updatedIDs []string
+	for _, ev := range events {
+		if ev.Kind == "record.updated" {
+			updatedIDs = append(updatedIDs, ev.Ref.ID)
+		}
+	}
+	if len(updatedIDs) < 4 || updatedIDs[0] != root.ID || updatedIDs[1] != mid.ID {
+		t.Fatalf("expected newest archive events [root mid leaf...], got %v", updatedIDs)
+	}
+
+	// One single record.undo restores the entire 4-lane tree!
+	if _, err := disp.Execute(ctx, "record.undo", nil); err != nil {
+		t.Fatalf("record.undo: %v", err)
+	}
+	for _, id := range []string{root.ID, mid.ID, leaf1.ID, leaf2.ID} {
+		rec, err := st.Get(ctx, domain.Ref{Kind: "lane", ID: id})
+		if err != nil || rec.BoolProp("archived") {
+			t.Fatalf("expected %s restored after single undo, got archived=%v err=%v", id, rec.BoolProp("archived"), err)
+		}
+	}
+}

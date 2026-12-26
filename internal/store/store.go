@@ -783,6 +783,9 @@ func (s *Store) Undo(ctx context.Context) (string, error) {
 		}
 		switch ev.Kind {
 		case "record.updated":
+			if batchID, _ := ev.Payload["batchId"].(string); batchID != "" {
+				return s.undoBatchRecordUpdates(ctx, batchID, events, undoneSeqs)
+			}
 			before, ok := decodeEventRecord(ev.Payload["before"])
 			if !ok {
 				continue

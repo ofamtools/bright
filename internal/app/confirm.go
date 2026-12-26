@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"bright/internal/catalog"
@@ -57,6 +58,18 @@ func (a *App) openConfirmForAction(sp catalog.ActionSpec, args map[string]any) {
 			confirmLabel = "Archive"
 			if targetKind == "pane" {
 				body = "Archive this pane and close its live PTY? The pane record, turns, and relations stay preserved in the archive (press u to undo)."
+			} else if targetKind == "lane" && targetID != "" {
+				var active []domain.Record
+				for _, l := range a.ui.cachedLanes() {
+					if !l.BoolProp("archived") {
+						active = append(active, l)
+					}
+				}
+				if subCount := len(domain.BuildLaneForest(active).PostOrder(targetID)) - 1; subCount > 0 {
+					body = fmt.Sprintf("Archive this lane and its %d sublane(s) bottom-up (leaves first)? All %d lanes stay preserved in the archive — press u to undo the whole tree.", subCount, subCount+1)
+				} else {
+					body = "Archive this record? It will be hidden from active views while preserving all properties and relations. Press u to undo or restore it anytime."
+				}
 			} else {
 				body = "Archive this record? It will be hidden from active views while preserving all properties and relations. Press u to undo or restore it anytime."
 			}

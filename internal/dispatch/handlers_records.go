@@ -197,6 +197,32 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 			}
 			return Result{ActionID: actionID, Message: fmt.Sprintf("Archived %s (u to undo)", ref), Data: rec}, true, nil
 		}
+		if ref.Kind == "lane" {
+			allLanes, _ := d.store.List(ctx, domain.Query{Kind: "lane", Limit: 5000})
+			activeLanes := make([]domain.Record, 0, len(allLanes))
+			for _, l := range allLanes {
+				if !l.BoolProp("archived") {
+					activeLanes = append(activeLanes, l)
+				}
+			}
+			postOrder := domain.BuildLaneForest(activeLanes).PostOrder(ref.ID)
+			if len(postOrder) > 1 {
+				refs := make([]domain.Ref, len(postOrder))
+				for i, l := range postOrder {
+					refs[i] = l.Ref()
+				}
+				archived, err := d.store.ArchiveBatch(ctx, refs)
+				if err != nil {
+					return Result{}, true, err
+				}
+				rootRec := archived[len(archived)-1]
+				return Result{
+					ActionID: actionID,
+					Message:  fmt.Sprintf("Archived %s + %d sublane(s) bottom-up (u to undo all %d)", ref, len(archived)-1, len(archived)),
+					Data:     rootRec,
+				}, true, nil
+			}
+		}
 		rec, err := d.store.Archive(ctx, ref)
 		if err != nil {
 			return Result{}, true, err

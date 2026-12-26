@@ -1,5 +1,24 @@
 [
   {
+    "version": "v0.3.94",
+    "date": "2026-12-25",
+    "summary": "Archiving a [[Lane]] archives its whole tree bottom-up, with single-`u` [[Undo]]",
+    "changes": [
+      {
+        "text": "Pressing `d` on a parent [[Lane]] archives its deepest sublanes first up to the parent in one batch, so sublanes never pop out as orphans",
+        "where": "Pipelines (`g 5`) on any parent lane",
+        "open": "pipelines",
+        "steps": [
+          {"key": "d", "does": "opens confirm showing the lane and its sublane count"},
+          {"key": "enter", "does": "archives leaves first up to the parent in one batch"},
+          {"key": "u", "does": "restores the entire archived lane tree in one press"}
+        ],
+        "expect": "The parent and all of its sublanes disappear together with zero orphaned children, and one `u` brings the whole tree back.",
+        "feature": "Lane Tree Archive"
+      }
+    ]
+  },
+  {
     "version": "v0.3.93",
     "date": "2026-12-25",
     "summary": "[[By pane]]: what each pane works on, says and asks",

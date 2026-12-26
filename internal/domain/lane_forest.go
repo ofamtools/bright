@@ -38,6 +38,7 @@ func LaneStatus(r Record) string {
 // roots and any parent cycle broken at its earliest lane.
 type LaneForest struct {
 	roots    []Record
+	byID     map[string]Record
 	children map[string][]Record
 	tree     map[string][]Record // root ID -> root and all descendants in pre-order
 	rootOf   map[string]string   // lane ID -> root ID
@@ -49,6 +50,7 @@ type LaneForest struct {
 // BuildLaneForest builds the fixed lane tree ordering shared by the Tasks page and views.
 func BuildLaneForest(lanes []Record) LaneForest {
 	f := LaneForest{
+		byID:     map[string]Record{},
 		children: map[string][]Record{},
 		tree:     map[string][]Record{},
 		rootOf:   map[string]string{},
@@ -65,6 +67,7 @@ func BuildLaneForest(lanes []Record) LaneForest {
 	orderIdx := make(map[string]int, len(sorted))
 	for i, l := range sorted {
 		orderIdx[l.ID] = i
+		f.byID[l.ID] = l
 	}
 	parent := make(map[string]string, len(sorted))
 	for _, l := range sorted {
@@ -138,6 +141,25 @@ func (f LaneForest) RootOf(id string) string     { return f.rootOf[id] }
 func (f LaneForest) TopSub(id string) string     { return f.topSub[id] }
 func (f LaneForest) DepthOf(id string) int       { return f.depthOf[id] }
 func (f LaneForest) Ordered() []Record           { return f.ordered }
+
+// PostOrder returns the subtree rooted at id in bottom-up post-order (deepest leaves
+// first, working up to id last). Works for both root lanes and intermediate parents.
+func (f LaneForest) PostOrder(id string) []Record {
+	root, ok := f.byID[id]
+	if !ok {
+		return nil
+	}
+	var out []Record
+	var walk func(Record)
+	walk = func(n Record) {
+		for _, ch := range f.children[n.ID] {
+			walk(ch)
+		}
+		out = append(out, n)
+	}
+	walk(root)
+	return out
+}
 
 // LaneItem is one lane (or run/step) in fixed LaneForest order, annotated for one owner record.
 type LaneItem struct {
