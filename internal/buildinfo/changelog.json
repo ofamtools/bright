@@ -1,5 +1,28 @@
 [
   {
+    "version": "v0.3.97",
+    "date": "2026-12-25",
+    "summary": "Only decisions need you",
+    "changes": [
+      {
+        "text": "Only what agents ask you to decide counts as \"needs you\". Your own questions and lines read off a terminal don't",
+        "where": "the ? count at the top right, Tasks, By pane, Focus, Feed and the web page",
+        "open": "questions",
+        "steps": [{"key": "g q", "does": "opens Questions with the open decisions"}],
+        "expect": "The ? count is as high as the number of open decisions.",
+        "feature": "Questions and decisions"
+      },
+      {
+        "text": "Lines that Bright read off a terminal have their own view",
+        "where": "Questions",
+        "open": "questions",
+        "steps": [{"key": "f", "does": "goes on to the next view: open, all, answered, off screen"}],
+        "expect": "Off screen lists every line that only looked like a question.",
+        "feature": "Questions and decisions"
+      }
+    ]
+  },
+  {
     "version": "v0.3.96",
     "date": "2026-12-25",
     "summary": "Enter goes to the page where you work on it",
