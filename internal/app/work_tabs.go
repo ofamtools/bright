@@ -15,15 +15,17 @@ import (
 type workTab struct {
 	id             pageID
 	label, setting string
+	key            string // its own key; g u goes to the first tab without one
 }
 
 // workTabs are the tabs of the Work page in their order. Each is a page of its own that knows
 // nothing of the others, so a new tab is one line here.
 var workTabs = []workTab{
-	{pageCoordination, "Coordination", domain.CoordinationPageSetting},
-	{pageWorktrees, "Worktrees", ""},
-	{pageRepos, "Repos", ""},
-	{pageWhatsNew, "What's new", domain.WhatsNewPageSetting},
+	{id: pageCoordination, label: "Coordination", setting: domain.CoordinationPageSetting},
+	{id: pageUnsaved, label: "Unsaved", setting: domain.UnsavedPageSetting, key: "g ~"},
+	{id: pageWorktrees, label: "Worktrees"},
+	{id: pageRepos, label: "Repos"},
+	{id: pageWhatsNew, label: "What's new", setting: domain.WhatsNewPageSetting},
 }
 
 // shownWorkTabs are the tabs to show, or none while the Work page is off.
@@ -36,6 +38,11 @@ func (a *App) shownWorkTabs() []workTab {
 	})
 }
 
+// homeTab is where g u goes.
+func homeTab(tabs []workTab) int {
+	return max(0, slices.IndexFunc(tabs, func(t workTab) bool { return t.key == "" }))
+}
+
 // onWorkTab is the tab that is on the screen, or -1.
 func (a *App) onWorkTab() int {
 	return slices.IndexFunc(a.shownWorkTabs(), func(t workTab) bool { return a.ui.onPage(t.id) })
@@ -45,7 +52,7 @@ func (a *App) onWorkTab() int {
 func (a *App) openWork() dispatch.Result {
 	id := pageCoordination
 	if tabs := a.shownWorkTabs(); len(tabs) > 0 {
-		id = tabs[0].id
+		id = tabs[homeTab(tabs)].id
 	}
 	return a.openWorkTab(id)
 }
@@ -124,7 +131,7 @@ func (a *App) workEntry(aux auxPageMeta) (auxPageMeta, bool) {
 	if len(tabs) == 0 {
 		return aux, a.coordinationInNavigation()
 	}
-	aux.id, aux.label, aux.hint = tabs[0].id, "Work", "Who works on what, worktrees and repos (g u)"
+	aux.id, aux.label, aux.hint = tabs[homeTab(tabs)].id, "Work", "Who works on what, worktrees and repos (g u)"
 	return aux, true
 }
 
@@ -133,6 +140,7 @@ func (a *App) workPickerItems() []picker.Item {
 	news := cmp.Or(a.whatsNewBadge(), "page")
 	details := map[pageID]string{
 		pageCoordination: "Agents and lanes of each repo, overlapping files and the release turn",
+		pageUnsaved:      "Files that are in no commit: whose they are, and what is lost if the folder goes",
 		pageWorktrees:    "Every branch and folder: who works in it, what is not committed, merged or finished",
 		pageRepos:        "Every repo with its worktrees, agents, open lanes and release turn",
 		pageWhatsNew:     "What each release changed, how to get there and which keys to try",
@@ -152,8 +160,10 @@ func (a *App) workPickerItems() []picker.Item {
 	for i, t := range tabs {
 		badge := "tab"
 		switch {
-		case i == 0:
+		case i == homeTab(tabs):
 			badge = "g u"
+		case t.key != "":
+			badge = t.key
 		case t.id == pageWhatsNew:
 			badge = news
 		}

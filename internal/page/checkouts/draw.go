@@ -7,6 +7,8 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/filelist"
+	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -16,7 +18,6 @@ import (
 const (
 	headLines   = 5 // as on Coordination, so that the list starts on the same line in every tab
 	detailLines = 8
-	colGap      = 2
 	stripWidth  = 2 // the colour of the project, before the first column
 )
 
@@ -34,53 +35,18 @@ func layoutFor(w, h int) (layout, bool) {
 	return layout{rows: h - headLines - detail, detail: detail}, true
 }
 
-// column is one column of a list. One without a width takes what is left, and need is the width
-// of the list from which it is shown.
-type column struct {
-	id, head string
-	w, need  int
-	right    bool
-	x        int
-}
+type (
+	column  = list.Column
+	columns = list.Columns
+)
 
-type columns []column
-
-func fitColumns(x, width int, cols []column) columns {
-	var out columns
-	rest := width
-	for _, c := range cols {
-		if c.need <= width {
-			out = append(out, c)
-			rest -= c.w + colGap
+func drawHeads(c page.Canvas, cols columns, y int) {
+	for _, col := range cols {
+		x := col.X
+		if col.Right {
+			x += max(0, col.W-len(col.Head))
 		}
-	}
-	for i := range out {
-		if out[i].w == 0 {
-			out[i].w = max(8, rest+colGap)
-		}
-		out[i].x = x
-		x += out[i].w + colGap
-	}
-	return out
-}
-
-// of finds a column. One that is not shown has width 0.
-func (cs columns) of(id string) column {
-	for _, c := range cs {
-		if c.id == id {
-			return c
-		}
-	}
-	return column{}
-}
-
-func (cs columns) heads(c page.Canvas, y int) {
-	for _, col := range cs {
-		x := col.x
-		if col.right {
-			x += max(0, col.w-len(col.head))
-		}
-		c.Screen.DrawTruncated(x, y, col.w, col.head, c.Palette.Muted, c.Palette.Bg, 0)
+		c.Screen.DrawTruncated(x, y, col.W, col.Head, c.Palette.Muted, c.Palette.Bg, 0)
 	}
 }
 
@@ -109,6 +75,50 @@ func (f frame) title(c page.Canvas, name string) int {
 	return c.Screen.DrawText(f.x, f.y, f.w, name, c.Palette.Text, c.Palette.Bg, vt.AttrBold) + 3
 }
 
+// text draws on the first line, as far as there is room, and returns where it ends.
+func (f frame) text(c page.Canvas, x int, text string, fg vt.Color, attr vt.Attr) int {
+	return f.textAt(c, x, f.y, text, fg, attr)
+}
+
+func (f frame) textAt(c page.Canvas, x, y int, text string, fg vt.Color, attr vt.Attr) int {
+	return c.Screen.DrawTruncated(x, y, max(0, f.x+f.w-x), text, fg, c.Palette.Bg, attr)
+}
+
+// left is where the text of the head starts.
+func (f frame) left() int { return f.x }
+
+// below is the frame with its head one line lower.
+func (f frame) below() frame {
+	f.y++
+	return f
+}
+
+// names is from where to where a row has its columns.
+func (f frame) names() (x, end int) { return f.inner, f.inner + f.innerW }
+
+// place is where a list of files with lines rows goes.
+func (f frame) place(lines int) filelist.Place {
+	return filelist.Place{X: f.inner, Y: f.top, W: f.innerW, H: lines, Gutter: f.inner - f.x + 1}
+}
+
+// fileHeads draws the column names of a list of files and returns the columns.
+func (f frame) fileHeads(c page.Canvas) list.Columns {
+	cols := filelist.Columns(f.inner, f.innerW, false)
+	filelist.Heads(filelist.Pen{Screen: c.Screen, Palette: c.Palette, BG: c.Palette.Bg, Y: f.top - 1}, cols)
+	return cols
+}
+
+// gutter draws the star and the colour of the project before a row.
+func (f frame) gutter(pen filelist.Pen, starred bool, strip vt.Color) {
+	pen.Screen.DrawStarGutter(f.x, pen.Y, starred, pen.BG, pen.Palette)
+	pen.Screen.SetCell(f.x+render.StarGutterWidth, pen.Y, vt.Cell{Rune: '▎', FG: strip, BG: pen.BG, Width: 1})
+}
+
+// rule is the line above the detail.
+func (f frame) rule(c page.Canvas) {
+	c.Screen.DrawHLine(f.x, f.detailY, f.w, c.Palette.Border, c.Palette.Bg)
+}
+
 // chip draws one view on the first line, as far as there is room.
 func (f frame) chip(c page.Canvas, x int, label string, i int, on bool) int {
 	if x >= f.x+f.w-6 {
@@ -126,7 +136,7 @@ func (f frame) note(c page.Canvas, text string) {
 // heads draws the column names and returns the columns that fit.
 func (f frame) heads(c page.Canvas, fit func(x, w int) columns) columns {
 	cols := fit(f.inner, f.innerW)
-	cols.heads(c, f.top-1)
+	drawHeads(c, cols, f.top-1)
 	return cols
 }
 
@@ -198,19 +208,19 @@ func (r row) text(x, w int, text string, fg vt.Color, attr vt.Attr) int {
 }
 
 func (r row) cell(col column, text string, fg vt.Color) {
-	if col.w <= 0 {
+	if col.W <= 0 {
 		return
 	}
-	x := col.x
-	if col.right {
-		x += max(0, col.w-runewidth.StringWidth(text))
+	x := col.X
+	if col.Right {
+		x += max(0, col.W-runewidth.StringWidth(text))
 	}
-	r.text(x, col.x+col.w-x, text, fg, 0)
+	r.text(x, col.X+col.W-x, text, fg, 0)
 }
 
 func (r row) badge(col column, text string, fg, bg vt.Color) {
-	if col.w > len(text)+1 {
-		r.screen.DrawBadge(col.x, r.y, col.x+col.w, text, fg, bg, true)
+	if col.W > len(text)+1 {
+		r.screen.DrawBadge(col.X, r.y, col.X+col.W, text, fg, bg, true)
 	} else {
 		r.cell(col, strings.ToLower(text), bg)
 	}
@@ -227,22 +237,22 @@ func (r row) mark(x int, state string) int {
 
 // agents names the first agent and counts the others.
 func (r row) agents(col column, panes []domain.WorkPane) {
-	if col.w == 0 || len(panes) == 0 {
+	if col.W == 0 || len(panes) == 0 {
 		return
 	}
-	w, more := col.w, ""
+	w, more := col.W, ""
 	if len(panes) > 1 {
 		more = fmt.Sprintf("+%d", len(panes)-1)
 		w -= len(more) + 1
 	}
-	x := r.mark(col.x, panes[0].Status)
-	x = r.text(x, col.x+w-x, panes[0].Name, r.pal.TextDim, 0)
+	x := r.mark(col.X, panes[0].Status)
+	x = r.text(x, col.X+w-x, panes[0].Name, r.pal.TextDim, 0)
 	r.text(x+1, len(more), more, r.pal.Muted, 0)
 }
 
 // bar draws one piece for each state, as the lanes on Tasks have it.
 func (r row) bar(col column, states []string) {
-	if col.w == 0 || len(states) == 0 {
+	if col.W == 0 || len(states) == 0 {
 		return
 	}
 	segs := make([]render.Segment, len(states))
@@ -252,14 +262,14 @@ func (r row) bar(col column, states []string) {
 			segs[i] = render.Segment{Rune: '─', FG: r.pal.Muted}
 		}
 	}
-	w := col.w
+	w := col.W
 	if fit := render.SegmentsThatFit(w, 3, true); len(segs) > fit {
 		w -= 4
 		fit = max(0, render.SegmentsThatFit(w, 3, true))
-		r.text(col.x+w+1, 3, fmt.Sprintf("+%d", len(segs)-fit), r.pal.Muted, 0)
+		r.text(col.X+w+1, 3, fmt.Sprintf("+%d", len(segs)-fit), r.pal.Muted, 0)
 		segs = segs[:fit]
 	}
-	r.screen.DrawSegmentBar(col.x, r.y, w, 3, true, segs, r.bg)
+	r.screen.DrawSegmentBar(col.X, r.y, w, 3, true, segs, r.bg)
 }
 
 func mergedInto(t domain.WorkTree) string {

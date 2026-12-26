@@ -12,10 +12,18 @@ const WorkPageSetting = "ui.work_page"
 const SomeEdits = -1
 
 // WorkPane is an open pane that works in a worktree.
-type WorkPane struct{ ID, Name, Status string }
+type WorkPane struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status,omitempty"`
+}
 
 // WorkLane is a lane that is worked on in a worktree.
-type WorkLane struct{ ID, Title, Status string }
+type WorkLane struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Status string `json:"status,omitempty"`
+}
 
 // WorkTree is one worktree with everything that belongs to it.
 type WorkTree struct {

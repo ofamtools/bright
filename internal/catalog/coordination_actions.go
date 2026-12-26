@@ -68,6 +68,15 @@ func coordinationActions() []ActionSpec {
 			Description: "Open the Work page on its first tab, Coordination: who works on what in each repo, overlapping files and the release turn. Further tabs: Worktrees and Repos.",
 		},
 		{
+			ID: "ui.page.unsaved", Noun: "ui", Verb: "page_unsaved", Tier: "atomic", Mode: "normal", DefaultKey: "g ~",
+			Title: "Open Unsaved", ShortLabel: "unsaved files",
+			Description: "Open the Unsaved page: files of all worktrees that are in no commit, who changed them as far as that is known, and what is lost if the folder goes. It only reads.",
+			Params: []ParamSpec{
+				{Name: "worktreeId", Type: "ref", TargetKind: "worktree", Description: "Show this worktree alone, with the diff"},
+				{Name: "file", Type: "string", Description: "File in it to start on, from the top folder of the repo"},
+			},
+		},
+		{
 			ID: "ui.page.worktrees", Noun: "ui", Verb: "page_worktrees", Tier: "atomic", Mode: "normal",
 			Title: "Open Worktrees", ShortLabel: "worktrees",
 			Description: "Open the Worktrees page: every branch and folder, who works in it, and what is not committed, not merged or not finished.",

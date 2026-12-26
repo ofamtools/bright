@@ -49,6 +49,27 @@ type PageTarget struct {
 	Kinds                  []string
 }
 
+// Unsaved is what is not saved in the worktrees of a record. Stamp changes with every read.
+type Unsaved struct {
+	Trees []domain.UnsavedTree
+	Stamp int64
+}
+
+// Count is how many files that are.
+func (u Unsaved) Count() int {
+	n := 0
+	for _, t := range u.Trees {
+		n += t.List.Count
+	}
+	return n
+}
+
+// UnsavedFiles is an optional Snapshot capability: what git said last about the worktrees of a
+// record. It never asks git itself.
+type UnsavedFiles interface {
+	Unsaved(ref domain.Ref) Unsaved
+}
+
 // PageDirectory is an optional Snapshot capability exposing all built-in and custom pages.
 type PageDirectory interface {
 	PageTargets() []PageTarget

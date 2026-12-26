@@ -11,6 +11,7 @@ func groupedActions() []ActionSpec {
 		checklistActions(),
 		coordinationActions(),
 		commitActions(),
+		changedFileActions(),
 		changeActions(),
 		decisionActions(),
 		byPaneActions(),

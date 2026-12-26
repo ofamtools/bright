@@ -20,7 +20,10 @@ type build struct {
 }
 
 // header is the title line of a section. One without text has no title and no rule.
-type header struct{ text, color string }
+type header struct {
+	text, color string
+	files       bool // it lists changed files, so the names of the columns are below it
+}
 
 // place is the section that the next row goes in, or -1 for the head.
 func place(out *build) int {
@@ -133,7 +136,7 @@ func (n node) section(b *binder, it item, out *build) {
 			titled.vars[name] = v
 		}
 		text := n.label(b, titled)
-		out.sections[idx] = header{text: text, color: b.colour(n.color, "blue", text, titled)}
+		out.sections[idx] = header{text: text, color: b.colour(n.color, "blue", text, titled), files: out.rows[at].isFile()}
 	}
 }
 
@@ -199,13 +202,15 @@ func (n node) row(b *binder, it item, sec int) row {
 		color = b.colour(n.color, "", text, it)
 	case "rule", "dots":
 		kind = n.show
+	case showsFile:
+		kind, text = n.show, b.path("@path", it)
 	default:
 		cells = n.cells(b, it, 0, 1)
 	}
 	return row{
 		name: n.name, tight: n.tight,
 		kind: kind, cells: cells, text: text, color: color, lines: n.lines, attrs: n.attrs(), section: sec,
-		rec: it.rec, prop: cmp.Or(it.prop, n.prop()), open: it.open, change: it.change, enter: n.enter(b, it),
+		rec: it.rec, prop: cmp.Or(it.prop, n.prop()), open: it.open, change: it.change, file: it.file, source: it.source, enter: n.enter(b, it),
 	}
 }
 
