@@ -8,13 +8,23 @@ const (
 	DecisionMovementSetting = "ui.decision_border_movement"
 	DecisionTopRowSetting   = "ui.decision_top_row"
 
-	BorderGradient = "gradient"
-	BorderPlain    = "plain"
-	BorderOff      = "off"
+	BorderGradient      = "gradient"
+	BorderGradientAmber = "gradient_amber"
+	BorderPlain         = "plain"
+	BorderOff           = "off"
 
 	TopRowWords = "words"
 	TopRowBadge = "badge"
 )
+
+// gradientStarts are the theme colours where the gradients start. All of them end in pink.
+var gradientStarts = map[string]string{BorderGradient: "violet", BorderGradientAmber: "amber"}
+
+// GradientStart is false for a border that has one colour.
+func GradientStart(border string) (string, bool) {
+	color, ok := gradientStarts[border]
+	return color, ok
+}
 
 // SeenAtProp is when the owner first had a decision on the screen. Without it, it is new.
 const SeenAtProp = "seenAt"

@@ -12,8 +12,8 @@ func decisionNewsSettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		domain.DecisionBorderSetting: {
 			"title": "New Decisions: Border of the Pane", "value": domain.BorderGradient, "valueType": "enum", "category": "ui",
-			"options":     []string{domain.BorderGradient, domain.BorderPlain, domain.BorderOff},
-			"description": "The border of a pane whose agent asked something that you have not seen. gradient: from amber to pink. plain: all pink. off: the border stays as it is. It goes before the border colour of waiting messages, which keep their background and their count.",
+			"options":     []string{domain.BorderGradient, domain.BorderGradientAmber, domain.BorderPlain, domain.BorderOff},
+			"description": "The border of a pane whose agent asked something that you have not seen. gradient: from violet to pink. gradient_amber: from amber to pink. plain: all pink. off: the border stays as it is. It goes before the border colour of waiting messages, which keep their background and their count.",
 		},
 		domain.DecisionMovementSetting: {
 			"title": "New Decisions: Border Moves", "value": true, "valueType": "bool", "category": "ui",

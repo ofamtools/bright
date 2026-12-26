@@ -94,25 +94,27 @@ func (a *App) newDecisions() *decisionNews {
 	return a.decisions
 }
 
-// newDecisionColors are the two ends of the gradient.
-func newDecisionColors(pal render.Palette) (from, to vt.Color) {
-	return pal.SemanticColor("amber"), pal.SemanticColor("magenta")
+// newDecisionColor is the colour of the signs, and the end of the gradients.
+func newDecisionColor(pal render.Palette) vt.Color { return pal.SemanticColor("magenta") }
+
+func (a *App) decisionBorder() string {
+	return a.ui.settingValue(domain.DecisionBorderSetting, domain.BorderGradient)
 }
 
 // decisionEdge is the border of a pane while its agent has a decision that is new.
 func (a *App) decisionEdge(paneID string, now time.Time) render.Edge {
 	at, asked := a.newDecisions().askedAt(paneID)
-	style := a.ui.settingValue(domain.DecisionBorderSetting, domain.BorderGradient)
-	if !asked || style == domain.BorderOff {
+	if !asked || a.decisionBorder() == domain.BorderOff {
 		return render.Edge{}
 	}
 	pal := a.ui.currentPalette()
-	from, to := newDecisionColors(pal)
-	turn := 0.0
-	if style == domain.BorderPlain {
-		from = to
-	} else if a.settingBool(domain.DecisionMovementSetting, true) {
-		turn = runAt(now.Sub(at))
+	to, turn := newDecisionColor(pal), 0.0
+	from := to
+	if start, ok := domain.GradientStart(a.decisionBorder()); ok {
+		from = pal.SemanticColor(start)
+		if a.settingBool(domain.DecisionMovementSetting, true) {
+			turn = runAt(now.Sub(at))
+		}
 	}
 	return render.NewEdge(from, to, a.queueBg(paneID, pal), turn)
 }
@@ -129,8 +131,8 @@ func runAt(age time.Duration) float64 {
 // borderRuns is until when the border of a pane moves, or zero when it stands still.
 func (a *App) borderRuns(paneID string, now time.Time) time.Time {
 	at, asked := a.newDecisions().askedAt(paneID)
-	if !asked || runAt(now.Sub(at)) == 0 || !a.settingBool(domain.DecisionMovementSetting, true) ||
-		a.ui.settingValue(domain.DecisionBorderSetting, domain.BorderGradient) != domain.BorderGradient {
+	_, gradient := domain.GradientStart(a.decisionBorder())
+	if !asked || !gradient || runAt(now.Sub(at)) == 0 || !a.settingBool(domain.DecisionMovementSetting, true) {
 		return time.Time{}
 	}
 	return at.Add(runTime)
@@ -181,7 +183,7 @@ func (a *App) decisionBadge(pal render.Palette) (topBadge, bool) {
 	open := a.openAgentQuestionCount()
 	b := topBadge{label: fmt.Sprintf("? %dQ", open), id: "questions", fg: pal.Bg, bg: pal.Amber}
 	if n := a.newDecisions().many(); n > 0 {
-		_, b.bg = newDecisionColors(pal)
+		b.bg = newDecisionColor(pal)
 		b.label, b.short = fmt.Sprintf("◆ %d new decisions", n), fmt.Sprintf("◆ %d", n)
 		if n == 1 {
 			b.label = "◆ 1 new decision"

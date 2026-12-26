@@ -146,7 +146,7 @@ func (a *App) drawSideRow(r render.Rect, row sideRow, folded, open, on bool, pal
 		count, countFG = strconv.Itoa(p.Waiting), pal.Amber
 	}
 	if p.New > 0 {
-		_, countFG = newDecisionColors(pal)
+		countFG = newDecisionColor(pal)
 		count, name, attr = "◆"+strconv.Itoa(p.New), countFG, vt.AttrBold
 		if folded && p.New > 9 {
 			count = "◆+"

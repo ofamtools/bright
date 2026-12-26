@@ -101,8 +101,12 @@ func TestThePaneThatAsksHasAGradientBorder(t *testing.T) {
 	u, quiet, asks := twoPanes(t)
 	pal := u.a.ui.cache.palette
 	u.set("setting", domain.DecisionMovementSetting, "value", false)
-	if first, last := u.corners(asks); first != pal.Amber || last != pal.Magenta {
+	if first, last := u.corners(asks); first != pal.Violet || last != pal.Magenta {
 		t.Errorf("the corners are %v and %v", first, last)
+	}
+	u.set("setting", domain.DecisionBorderSetting, "value", domain.BorderGradientAmber)
+	if first, last := u.corners(asks); first != pal.Amber || last != pal.Magenta {
+		t.Errorf("amber: the corners are %v and %v", first, last)
 	}
 	if first, last := u.corners(quiet); first != last {
 		t.Errorf("the other pane has a gradient too: %v and %v", first, last)
