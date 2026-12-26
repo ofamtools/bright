@@ -50,6 +50,15 @@ type ReleaseTurn struct {
 // Held reports whether somebody has the turn.
 func (r ReleaseTurn) Held() bool { return r.PaneID != "" }
 
+// ReleaseTurnTime is how long an open pane can keep the turn to itself.
+const ReleaseTurnTime = 45 * time.Minute
+
+// Freeable reports whether anyone may free the turn: its pane is closed, or has had it for so
+// long that it is probably stuck. A stuck agent must not stop the releases of a whole night.
+func (r ReleaseTurn) Freeable(now time.Time) bool {
+	return r.Held() && (!r.PaneOpen || now.Sub(r.Since) > ReleaseTurnTime)
+}
+
 // WorkItem is one line of the board: a lane, or without a LaneID a worktree with changes and an
 // open pane that no open lane belongs to.
 type WorkItem struct {

@@ -59,7 +59,7 @@ func coordinationActions() []ActionSpec {
 		{
 			ID: "coordination.free_release", Noun: "coordination", Verb: "free_release", Tier: "atomic", Mode: "normal",
 			Title: "Free a left release turn", ShortLabel: "free release turn",
-			Description: "Free the release turn of a pane that is closed. It refuses while that pane is open.",
+			Description: "Free the release turn of a pane that is closed, or that has had it for over 45 minutes.",
 			Params:      []ParamSpec{path},
 		},
 		{

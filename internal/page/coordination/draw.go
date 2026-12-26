@@ -147,7 +147,7 @@ func (p *Page) drawHead(c page.Canvas, now time.Time, x, y, w int) {
 	turn, col := board.Release, pal.Muted
 	text := turn.Text(now)
 	switch {
-	case turn.Held() && !turn.PaneOpen:
+	case turn.Freeable(now):
 		col = pal.Orange
 		text += "  ·  bright coordination free_release frees it"
 	case turn.Held():

@@ -81,7 +81,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <ul>
 <li>One per repo: <code>releasePaneId</code>, <code>releaseSince</code> and <code>releaseVersion</code> on the repo record.</li>
 <li><b>Taking it is one step in the database.</b> Two agents that ask at the same moment, from two processes, get one yes and one no. The no says who has it.</li>
-<li><b>A closed pane</b> keeps the turn, and the page shows that in orange. <code>bright coordination free_release</code> frees it. That refuses while the pane is open.</li>
+<li><b>A closed pane</b> keeps the turn, and the page shows that in orange. <code>bright coordination free_release</code> frees it. The same works for an open pane that has had the turn for over 45 minutes, so a stuck agent cannot stop the others all night.</li>
 <li>You can always clear the properties on the repo yourself.</li>
 <li>Undo steps over taking and giving back the turn.</li>
 </ul>

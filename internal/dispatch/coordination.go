@@ -369,18 +369,16 @@ func (d *Dispatcher) claimRelease(ctx context.Context, actionID string, args map
 	if w.paneID() == "" {
 		return Result{}, errors.New("run this in a Bright pane, or name the pane with --pane-id")
 	}
-	patch := map[string]any{domain.ReleasePaneProp: w.paneID()}
+	// Claiming again starts the time again, so a long release keeps its turn.
+	patch := map[string]any{domain.ReleasePaneProp: w.paneID(), domain.ReleaseSinceProp: time.Now().UTC().Format(time.RFC3339)}
 	if v := strArg(args, "version"); v != "" {
 		patch[domain.ReleaseVersionProp] = v
-	}
-	if w.repoRecord().StringProp(domain.ReleasePaneProp) != w.paneID() {
-		patch[domain.ReleaseSinceProp] = time.Now().UTC().Format(time.RFC3339)
 	}
 	repo, err := d.store.PatchIf(store.Automatic(ctx), w.repoRecord().Ref(), patch, func(rec domain.Record) error {
 		if holder := rec.StringProp(domain.ReleasePaneProp); holder != "" && holder != w.paneID() {
 			turn := w.records().Release(rec)
 			text := fmt.Sprintf("the release turn of %s is taken: %s [%s]", rec.Title(), turn.Text(time.Now()), holder)
-			if !turn.PaneOpen {
+			if turn.Freeable(time.Now()) {
 				text += ". Free it with: bright coordination free_release"
 			}
 			return errors.New(text)
@@ -423,8 +421,8 @@ func (d *Dispatcher) freeRelease(ctx context.Context, actionID string, args map[
 		switch turn := w.records().Release(rec); {
 		case !turn.Held():
 			return fmt.Errorf("the release turn of %s is already free", rec.Title())
-		case turn.PaneOpen:
-			return fmt.Errorf("%s: its pane is open, so only that agent can give the turn back", turn.Text(time.Now()))
+		case !turn.Freeable(time.Now()):
+			return fmt.Errorf("%s: its pane is open, so for now only that agent can give the turn back. After %d minutes anyone can free it", turn.Text(time.Now()), int(domain.ReleaseTurnTime.Minutes()))
 		}
 		return nil
 	}); err != nil {
