@@ -277,6 +277,14 @@ func TestTrustKeepsEveryEntryOfStartsAtTheSameTime(t *testing.T) {
 	}
 }
 
+// argv is a text of one plain command as a program with its arguments, or else as sh -c.
+func argv(text string) domain.ProgramStart {
+	if words, sure := domain.ProgramsIn("program " + text); sure && len(words) == 1 && !strings.Contains(words[0].Args[0], "=") {
+		return domain.ProgramStart{Binary: words[0].Args[0], Args: words[0].Args[1:]}
+	}
+	return domain.ProgramStart{Binary: "sh", Args: []string{"-c", text}}
+}
+
 func TestTrustOnlyForAProgramThatReallyStarts(t *testing.T) {
 	for text, want := range map[string]bool{
 		"echo 'codex'":               false,
@@ -289,10 +297,48 @@ func TestTrustOnlyForAProgramThatReallyStarts(t *testing.T) {
 		"echo 'codex' && codex -m x": true,
 		"X=1 nohup /opt/bin/codex":   true,
 		"sh -c 'codex resume'":       true,
+
+		"command -V codex":       false,
+		"command -p -v codex":    false,
+		"command -pv codex":      false,
+		"command -vp codex":      false,
+		"command -p -V codex":    false,
+		"command -pV codex":      false,
+		"command -Vp codex":      false,
+		"command codex":          true,
+		"command -p codex":       true,
+		"command -- codex":       true,
+		"command -p -- codex -v": true,
+		"command codex -v":       true,
+
+		"sh -n -c 'codex'":                   false,
+		"bash -n -c 'codex'":                 false,
+		"sh -nc 'codex'":                     false,
+		"sh -cn 'codex'":                     false,
+		"sh -c -n 'codex'":                   false,
+		"sh -o noexec -c 'codex'":            false,
+		"sh -c -o noexec 'codex'":            false,
+		"sh -co noexec 'codex'":              false,
+		"zsh -onoexec -c 'codex'":            false,
+		"zsh +o exec -c 'codex'":             false,
+		"fish --no-execute -c 'codex'":       false,
+		"sh -- -c 'codex'":                   false,
+		"sh - -c 'codex'":                    false,
+		"sh script -c 'codex'":               false,
+		"sh -n +n -c 'codex'":                true,
+		"sh -o noexec +o noexec -c 'codex'":  true,
+		"sh -c -- 'codex'":                   true,
+		"sh -c - 'codex'":                    true,
+		"bash -lc 'codex'":                   true,
+		"bash --norc -c 'codex -n'":          true,
+		"bash -eo pipefail -c 'codex'":       true,
+		"zsh -oextendedglob -c 'codex'":      true,
+		"nohup sh -c 'command -p codex' x y": true,
 	} {
 		for how, start := range map[string]domain.ProgramStart{
 			"typed in a shell": {Binary: "zsh", Text: text},
 			"as the command":   {Binary: "sh", Args: []string{"-c", text}, Text: text},
+			"without a shell":  argv(text),
 		} {
 			if got := startsProgram(start, codexTrust{}); got != want {
 				t.Errorf("%s, %s: %v", text, how, got)
@@ -389,5 +435,47 @@ func TestAFailureLaterLeavesTheEntryBrights(t *testing.T) {
 	TakeOffTrust(t.Context(), p.store, wt)
 	if got := p.read(t, l); got != was {
 		t.Fatalf("after the removal: %s", got)
+	}
+}
+
+func TestTrustThatWasResetAndGivenByHandStays(t *testing.T) {
+	const none = `{"trustedWorkspaces":[]}`
+	for name, reset := range map[string]string{
+		"the main folder is not trusted either": none,
+		"Bright cannot add to it":               `{}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newTrustPlace(t)
+			wt := p.worktree(t, "wt")
+			agy := agyTrust{}
+			state := func(want string) {
+				t.Helper()
+				if rec := p.records(t)["antigravity wt"]; rec.StringProp("state") != want {
+					t.Fatalf("want %s, the record: %v", want, rec.Props)
+				}
+			}
+			p.write(t, agy, `{"trustedWorkspaces":["`+p.main+`"]}`)
+			p.start(agy, wt)
+			state(domain.TrustAdded)
+
+			p.write(t, agy, none[:len(none)-1]) // not readable, so it says nothing of the entry
+			p.start(agy, wt)
+			state(domain.TrustAdded)
+
+			p.write(t, agy, reset)
+			p.start(agy, wt)
+			state(domain.TrustNotAdded)
+			if rec := p.records(t)["antigravity wt"]; rec.StringProp("before") != "" || rec.StringProp("note") == "" {
+				t.Fatalf("the record: %v", rec.Props)
+			}
+
+			byHand := `{"trustedWorkspaces":["` + wt + `"]}`
+			p.write(t, agy, byHand)
+			p.start(agy, wt)
+			p.git(t, p.main, "worktree", "remove", "--force", wt)
+			if said := TakeOffTrust(t.Context(), p.store, wt); said != "" || p.read(t, agy) != byHand {
+				t.Fatalf("the removal said %q and left %s", said, p.read(t, agy))
+			}
+		})
 	}
 }

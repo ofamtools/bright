@@ -126,6 +126,9 @@ func (t *Trust) add(ctx context.Context, l trustList, at gittrack.LinkedFolder, 
 			notNow = errTrustedByOther
 			return src, err
 		}
+		if err := t.retire(ctx, trustRef(l, at.Folder, file)); err != nil {
+			return nil, err
+		}
 		if yes, err := l.covers(src, at.Main, gittrack.Canonical(home)); !yes || err != nil {
 			notNow = errMainNotTrusted
 			return src, err
@@ -191,6 +194,22 @@ var errOtherState = errors.New("the record is in another state")
 // brightAdded reports whether the entry is one that Bright wrote and did not take off yet.
 func brightAdded(rec domain.Record) bool {
 	return slices.Contains([]string{domain.TrustAdded, domain.TrustStuck}, rec.StringProp("state"))
+}
+
+// retire ends what Bright owned, now that the file was read well and does not have the entry. One
+// that comes later is somebody else's, until Bright writes it again.
+func (t *Trust) retire(ctx context.Context, ref domain.Ref) error {
+	props := map[string]any{"state": domain.TrustNotAdded, "before": "", "note": "something else took the entry off, so one that comes later is not Bright's to take off"}
+	_, err := t.store.PatchIf(ctx, ref, props, func(rec domain.Record) error {
+		if !brightAdded(rec) {
+			return errOtherState
+		}
+		return nil
+	})
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errOtherState) {
+		return nil
+	}
+	return err
 }
 
 // failed notes why nothing was written. An entry that Bright added earlier stays Bright's, with
