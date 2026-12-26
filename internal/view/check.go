@@ -101,12 +101,12 @@ var offers = map[string]offer{
 
 var (
 	// always are the @names of any record.
-	always = []string{"label", "icon", "color", "linked", "nearby"}
+	always = []string{"label", "icon", "color", "linked", "nearby", "answer", "tail"}
 	// common are the properties that any record can have without its noun declaring them.
 	common = []string{"id", "kind", "createdAt", "updatedAt", "epoch", "title", "icon", "color", "tags", "starred", "pinned", "archived"}
 	// known to `when` besides properties. See keymap.EvalWhen.
 	whenFacts = []string{"focused", "page", "majorMode", "dotKind", "dotId", "focusedKind", "focusedId", "overlayKind", "dotFocused", "hasDots", "hasFocus", "atTop", "atBottom", "empty", "filtering", "overlayOpen", "liveAttach"}
-	styleKeys = []string{"color", "width", "max", "align", "lines", "gap", "bold", "dim", "italic", "upper"}
+	styleKeys = []string{"color", "width", "max", "align", "lines", "gap", "bold", "dim", "italic", "upper", "tight"}
 	wholes    = []string{"width", "max", "lines", "gap"}
 	colours   = []string{"noun", "status", "spot", "text", "muted", "dim", "border", "amber", "yellow", "orange", "gold", "emerald", "green", "jade", "teal", "lime", "cyan", "sky", "rose", "crimson", "red", "magenta", "orchid", "pink", "blue", "indigo", "violet", "purple", "accent", "plum", "slate", "zinc"}
 	braces    = regexp.MustCompile(`\{[^{}]*\}`)

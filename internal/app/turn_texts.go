@@ -102,10 +102,10 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 	return out
 }
 
-// plainAnswer is a screen answer as it was cleaned, for the turn as it was then.
+// plainAnswer is a screen answer as it was cleaned.
 type plainAnswer struct {
 	text string
-	of   time.Time
+	from string // the answer that was cleaned
 }
 
 // screenAnswer is the answer of a turn that was read from the screen, without the rules and
@@ -116,11 +116,11 @@ func (t *turnTexts) screenAnswer(turn domain.Record) (string, bool) {
 		return answer, false
 	}
 	have, ok := t.plain[turn.ID]
-	if !ok || !have.of.Equal(turn.UpdatedAt) {
+	if !ok || have.from != answer {
 		if t.plain == nil || len(t.plain) > 4000 {
 			t.plain = map[string]plainAnswer{}
 		}
-		have = plainAnswer{text: signals.CleanTerminalCapture(answer, 0), of: turn.UpdatedAt}
+		have = plainAnswer{text: signals.WithoutChrome(answer), from: answer}
 		t.plain[turn.ID] = have
 	}
 	return have.text, have.text != answer

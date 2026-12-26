@@ -10,7 +10,7 @@
     "parts": [
       { "name": "prompt", "show": "markdown", "when": "{prompt}", "text": "**[You]** {prompt}", "style": { "lines": 2, "tight": true, "bold": true } },
       { "name": "answer", "show": "markdown", "when": "{@answer|@tail}", "text": "`[Agent · {harness|'agent'}]`\n{@answer|@tail}", "style": { "lines": 7, "tight": true, "color": "dim" } },
-      { "name": "answer", "show": "markdown", "when": "!{@answer|@tail} && {status}!=done && {status}!=failed", "text": "`[Agent · {harness|'agent'}]` *no answer yet*", "style": { "color": "muted" } }
+      { "name": "waiting", "show": "markdown", "when": "!{@answer|@tail} && {status}!=done && {status}!=failed", "text": "`[Agent · {harness|'agent'}]` *no answer yet*", "style": { "color": "muted" } }
     ]
   }
 }

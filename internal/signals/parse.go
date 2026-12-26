@@ -128,8 +128,10 @@ var absFSRoots = []string{
 	"/Users/", "/home/", "/tmp/", "/var/", "/etc/", "/opt/", "/usr/", "/private/", "/Volumes/",
 }
 
-// reStatusBar matches the status bars of agent tools: the context meter and the editor mode.
-var reStatusBar = regexp.MustCompile(`(?i)\bctx:?\s*\d+\s*%|^--\s*(insert|normal|visual|replace)\s*--`)
+// reStatusBar matches a line that is nothing but a status bar of an agent tool: the context
+// meter between rules ("──── ctx 47% ──"), or the editor mode ("-- INSERT --"). A line with
+// other words stays, even when it names the meter.
+var reStatusBar = regexp.MustCompile(`(?i)^[\s\x{2500}-\x{257F}\-=_|·•]*ctx:?\s*\d+\s*%[\s\x{2500}-\x{257F}\-=_|·•]*$|^--\s*(insert|normal|visual|replace)\s*--$`)
 
 // chromeFragments identify interactive TUI footer/status chrome lines that carry no
 // conversational or artifact value.
@@ -204,6 +206,19 @@ func CleanTerminalCapture(raw string, maxLines int) string {
 		kept = kept[len(kept)-maxLines:]
 	}
 	return strings.Join(kept, "\n")
+}
+
+// WithoutChrome is a text that was read from a screen without the lines of the agent tool
+// itself (rules, status bars, key hints, prompts). Every other line stays as it is, with
+// its indent, and the blank lines between them stay too.
+func WithoutChrome(raw string) string {
+	var kept []string
+	for _, line := range strings.Split(StripANSI(raw), "\n") {
+		if t := strings.TrimSpace(line); t == "" || !isTerminalChromeLine(t) {
+			kept = append(kept, strings.TrimRight(line, " \t\r"))
+		}
+	}
+	return strings.Trim(strings.Join(kept, "\n"), "\n")
 }
 
 func isTerminalChromeLine(t string) bool {
