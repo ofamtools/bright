@@ -162,6 +162,7 @@ func VerbRecordToSpec(rec domain.Record) catalog.ActionSpec {
 		When:        strings.TrimSpace(rec.StringProp("when")),
 		Params:      ParseVerbParams(rec.Props["params"]),
 		Destructive: rec.BoolProp("destructive"),
+		Answers:     rec.BoolProp("answers"),
 	}
 	steps := parseStepsProp(rec.Props["steps"])
 	for _, st := range steps {

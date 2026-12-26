@@ -13,7 +13,7 @@ func topicActions() []ActionSpec {
 			Description: "Open the Topics page: every topic, all that was said about it in any pane one exchange at a time, and what is linked to it.",
 		},
 		{
-			ID: "topic.list", Noun: "topic", Verb: "list", Tier: "atomic", Mode: "normal",
+			ID: "topic.list", Answers: true, Noun: "topic", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List topics", ShortLabel: "topics",
 			Description: "List the topics, with how many exchanges are about each and when the last one was.",
 			Params: []ParamSpec{
@@ -22,7 +22,7 @@ func topicActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "topic.turns", Noun: "topic", Verb: "turns", Tier: "atomic", Mode: "normal",
+			ID: "topic.turns", Answers: true, Noun: "topic", Verb: "turns", Tier: "atomic", Mode: "normal",
 			Title: "List what was said about a topic", ShortLabel: "said about it",
 			Description: "List the exchanges about a topic in every pane, with the words that are about it, the oldest first.",
 			Params: []ParamSpec{
@@ -99,7 +99,7 @@ func topicActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "topic.status", Noun: "topic", Verb: "status", Tier: "atomic", Mode: "normal",
+			ID: "topic.status", Answers: true, Noun: "topic", Verb: "status", Tier: "atomic", Mode: "normal",
 			Title: "How the sorting by topic goes", ShortLabel: "topic sorting",
 			Description: "Show how many exchanges wait for their topics, the model calls of the last hour and day with their price, and the last problem.",
 		},

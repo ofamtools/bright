@@ -73,6 +73,7 @@ type actionEntry struct {
 	when        string
 	enabled     bool
 	bucket      string // normal, insert, filter, own, other
+	answers     bool   // people run it for what it returns
 	shared      bool   // true for global insert/filter bindings shown when noun has none of its own
 }
 
@@ -291,6 +292,7 @@ func (d snapshotData) bindingToEntry(b domain.Record, bucket string, shared bool
 		title:       title,
 		description: spec.Description,
 		tier:        cmp.Or(spec.Tier, "atomic"),
+		answers:     spec.Answers,
 		binding:     b,
 		hasBinding:  true,
 		key:         strings.TrimSpace(b.StringProp("key")),
@@ -450,6 +452,7 @@ func (d snapshotData) entriesFor(row nounRow) []actionEntry {
 			title:       cmp.Or(a.Title, a.ID),
 			description: a.Description,
 			tier:        cmp.Or(a.Tier, "atomic"),
+			answers:     a.Answers,
 			mode:        a.Mode,
 			when:        a.When,
 			bucket:      bucket,

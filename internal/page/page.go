@@ -33,6 +33,7 @@ type Action struct {
 	Tier, Mode, DefaultKey, ShortLabel string
 	When                               string
 	TargetKinds                        []string
+	Answers                            bool // people run it for what it returns
 }
 
 // ActionCatalog is an optional Snapshot capability exposing all registered catalog actions.

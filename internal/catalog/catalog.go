@@ -49,6 +49,8 @@ type ActionSpec struct {
 	Params      []ParamSpec       `json:"params,omitempty"`
 	Composes    []CompositionStep `json:"composes,omitempty"`
 	Destructive bool              `json:"destructive,omitempty"`
+	// Answers means that people run it for what it returns, so Bright shows that on a page.
+	Answers bool `json:"answers,omitempty"`
 }
 
 // Catalog holds the live registry of all ActionSpecs. Strictly encapsulated.

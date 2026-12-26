@@ -20,6 +20,7 @@ type ToolDefinition struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"inputSchema"`
+	Meta        map[string]any `json:"_meta,omitempty"`
 }
 
 type rpcRequest struct {
@@ -136,11 +137,15 @@ func actionSpecToTool(spec catalog.ActionSpec) ToolDefinition {
 	if len(req) > 0 {
 		schema["required"] = req
 	}
-	return ToolDefinition{
+	tool := ToolDefinition{
 		Name:        spec.ID,
 		Description: fmt.Sprintf("[%s/%s] %s — %s", spec.Tier, spec.Mode, spec.Title, spec.Description),
 		InputSchema: schema,
 	}
+	if spec.Answers {
+		tool.Meta = map[string]any{"answers": true}
+	}
+	return tool
 }
 
 // CallTool invokes a catalog action or live dynamic composed verb directly by MCP tool name.
