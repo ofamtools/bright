@@ -86,3 +86,20 @@ func TestOthersTextIsMadeSafeToDraw(t *testing.T) {
 		t.Error("no time has no age")
 	}
 }
+
+// A snoozed pull request comes back at its time by itself: whether it is away depends on the
+// clock alone, so it also holds when Bright was closed at that time.
+func TestASnoozedPullRequestComesBackAtItsTime(t *testing.T) {
+	at := time.Date(2026, 3, 1, 22, 0, 0, 0, time.Local)
+	until := SnoozeUntil(at, 1)
+	if until.Hour() != 8 || until.Day() != 2 || !SnoozeUntil(at, 3).Equal(until.AddDate(0, 0, 2)) {
+		t.Fatalf("snoozed until %v", until)
+	}
+	rec := pullRec("later", map[string]any{"mine": true, "snoozedUntil": until.UTC().Format(time.RFC3339)})
+	if how, back := PullAway(rec, until.Add(-time.Minute)); how != PullSnoozed || !back.Equal(until) {
+		t.Fatalf("before its time it is away: %q %v", how, back)
+	}
+	if how, _ := PullAway(rec, until.Add(time.Minute)); how != "" {
+		t.Fatalf("after its time it is back, got %q", how)
+	}
+}

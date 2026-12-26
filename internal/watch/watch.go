@@ -29,6 +29,12 @@ type Source interface {
 	Read(ctx context.Context, account string, open []string) (Result, error)
 }
 
+// Detailer is a Source that can also read one thing in full when a page asks for it.
+type Detailer interface {
+	// Detail reads the thing with this key as one account, and gives it as JSON.
+	Detail(ctx context.Context, account, key string) ([]byte, Result, error)
+}
+
 // Result is what one read found, and what it cost.
 type Result struct {
 	Items           []Item
@@ -118,6 +124,11 @@ func (w *Watcher) Step(ctx context.Context) error {
 	if !opts.On {
 		return nil
 	}
+	if d, ok := w.source.(Detailer); ok {
+		if err := w.details(ctx, d); err != nil {
+			return err
+		}
+	}
 	asked, err := w.store.TakeSourceAsk(ctx, w.source.Name())
 	if err != nil {
 		return err
@@ -132,6 +143,47 @@ func (w *Watcher) Step(ctx context.Context) error {
 		return nil
 	}
 	return w.ReadAll(ctx, opts)
+}
+
+// details reads the single things that a page asked for, each as the account that its record
+// names, and stores them beside the last good copy.
+func (w *Watcher) details(ctx context.Context, d Detailer) error {
+	name := w.source.Name()
+	keys, err := w.store.SourceDetailAsks(ctx, name)
+	if err != nil || len(keys) == 0 {
+		return err
+	}
+	recs, _ := w.store.List(ctx, domain.Query{Kind: "pr", IncludeArchived: true})
+	for _, key := range keys {
+		account := ""
+		of, _, _ := strings.Cut(key, "#") // a part of the thing, such as one commit, is read as the thing is
+		for _, rec := range recs {
+			if rec.StringProp("url") == of {
+				account = rec.StringProp("account")
+			}
+		}
+		read := domain.SourceRead{Source: name, Account: account, At: w.now(), Items: 1, Note: domain.PullOneNote}
+		got := domain.SourceDetail{Key: key, At: read.At}
+		if account == "" {
+			got.Error = "no login is known for this pull request"
+		} else {
+			callCtx, cancel := context.WithTimeout(ctx, readLimit)
+			body, res, err := d.Detail(callCtx, account, key)
+			cancel()
+			read.Took, read.Used, read.Left, read.Max = w.now().Sub(read.At), res.Used, res.Left, res.Max
+			if got.Body = body; err != nil {
+				got.Error = err.Error()
+			}
+		}
+		read.Error = got.Error
+		if err := w.store.PutSourceDetail(ctx, name, got); err != nil {
+			return err
+		}
+		if err := w.store.AddSourceRead(ctx, read); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ReadAll reads every account once and writes down how it went.

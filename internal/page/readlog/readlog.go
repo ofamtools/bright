@@ -216,6 +216,9 @@ func stateOf(reads []domain.SourceRead) State {
 			st.Asked = true
 			continue
 		}
+		if r.Note == domain.PullOneNote {
+			continue // a read of one pull request says nothing about the lists
+		}
 		if _, known := st.Last[r.Account]; !known {
 			st.Last[r.Account] = r
 		}

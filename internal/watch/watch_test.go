@@ -106,3 +106,48 @@ func TestAReadWritesOnlyWhatChanged(t *testing.T) {
 		t.Fatalf("read while the setting is off")
 	}
 }
+
+func (f *fakeSource) Detail(_ context.Context, account, key string) ([]byte, Result, error) {
+	return []byte(`{"url":"` + key + `","as":"` + account + `"}`), Result{Used: 2}, f.err
+}
+
+// A page asks for one pull request; the reader reads it as the account of its record, and an
+// error leaves the last good copy.
+func TestOneThingIsReadWhenAskedFor(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	const key = "https://example.test/acme/shop/pull/7"
+	if _, err := st.Create(t.Context(), "pr", "p7", map[string]any{"url": key, "account": "jo-home", "status": "open"}); err != nil {
+		t.Fatal(err)
+	}
+	src := &fakeSource{}
+	w := New(st, src, func(context.Context) Options { return Options{On: true} })
+	steps := history(t, st)
+	if err := st.AskSourceDetail(t.Context(), domain.PullsSource, key); err != nil {
+		t.Fatal(err)
+	}
+	if d, ok, _ := st.SourceDetail(t.Context(), domain.PullsSource, key); !ok || !d.Asked {
+		t.Fatalf("the page sees that it was asked for: %+v", d)
+	}
+	if err := w.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	d, ok, _ := st.SourceDetail(t.Context(), domain.PullsSource, key)
+	if !ok || d.Asked || string(d.Body) != `{"url":"`+key+`","as":"jo-home"}` || d.Error != "" || src.reads != 0 {
+		t.Fatalf("read as the account of the record, and no read of the lists: %+v, %d", d, src.reads)
+	}
+	src.err = errors.New("GitHub could not be reached")
+	_ = st.AskSourceDetail(t.Context(), domain.PullsSource, key)
+	_ = w.Step(t.Context())
+	d, _, _ = st.SourceDetail(t.Context(), domain.PullsSource, key)
+	reads, _ := st.SourceReads(t.Context(), domain.PullsSource, 10)
+	if d.Error == "" || len(d.Body) == 0 || len(reads) != 2 || reads[0].Error == "" || reads[1].Note != domain.PullOneNote {
+		t.Fatalf("after an error the last good copy stays, and both reads are written down: %+v %+v", d, reads)
+	}
+	if history(t, st) != steps {
+		t.Fatal("reading one pull request writes no record")
+	}
+}
