@@ -1,5 +1,34 @@
 [
   {
+    "version": "v0.3.99",
+    "date": "2026-12-25",
+    "summary": "A page for your nouns",
+    "changes": [
+      {
+        "text": "The Nouns page shows every noun, and what you can change about it, laid out like By pane",
+        "where": "g j, then Nouns",
+        "open": "nouns",
+        "steps": [
+          {"key": "enter", "does": "goes to the right side, and changes the row you are on"},
+          {"key": "i, c, o", "does": "changes the icon, the color, and where enter goes"},
+          {"key": "s, m", "does": "sorts by keys, and shows one mode at a time"},
+          {"key": "w", "does": "writes down an action you miss. It becomes a task"}
+        ],
+        "expect": "Every change shows at once. esc goes back to the list.",
+        "setting": "ui.nouns_page",
+        "feature": "Noun page"
+      },
+      {
+        "text": "A new noun gets its own task and lane under Tailor every noun",
+        "where": "Tasks",
+        "open": "tasks",
+        "steps": [{"key": "/", "does": "search for Tailor"}],
+        "expect": "One task for each noun. Those you archive stay archived.",
+        "feature": "Noun page"
+      }
+    ]
+  },
+  {
     "version": "v0.3.98",
     "date": "2026-12-25",
     "summary": "Messages arrive, or say why not",
