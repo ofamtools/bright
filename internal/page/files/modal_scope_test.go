@@ -102,6 +102,7 @@ func (f *fakeSnap) PaneAlive(string) bool                     { return false }
 func (f *fakeSnap) PaneLatestTurn(string) time.Time           { return time.Time{} }
 func (f *fakeSnap) LinkedTasks(domain.Ref) []string           { return nil }
 func (f *fakeSnap) TrackedTasks(domain.Ref) []string          { return nil }
+func (f *fakeSnap) Relations(string) []domain.Relation        { return nil }
 func (f *fakeSnap) Replying() (domain.Ref, bool)              { return domain.Ref{}, false }
 func (f *fakeSnap) Version() int64                            { return 1 }
 func (f *fakeSnap) Epoch() int64                              { return 1 }

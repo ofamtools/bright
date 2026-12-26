@@ -8,6 +8,11 @@ func topicActions() []ActionSpec {
 	words := ParamSpec{Name: "words", Type: "string", Description: "Only the part of the text with these words; without them, all of it"}
 	return []ActionSpec{
 		{
+			ID: "ui.page.topics", Noun: "ui", Verb: "page_topics", Tier: "atomic", Mode: "normal",
+			Title: "Open Topics", ShortLabel: "topics",
+			Description: "Open the Topics page: every topic, all that was said about it in any pane one exchange at a time, and what is linked to it.",
+		},
+		{
 			ID: "topic.list", Noun: "topic", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List topics", ShortLabel: "topics",
 			Description: "List the topics, with how many exchanges are about each and when the last one was.",

@@ -1479,7 +1479,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "worktrees", "repos", "whatsnew", "by_pane"}}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "worktrees", "repos", "whatsnew", "by_pane", "topics"}}},
 		},
 		{
 			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",

@@ -1,0 +1,105 @@
+package bypane
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/page"
+	"bright/internal/page/talk"
+	"bright/internal/render"
+)
+
+// talkShop is the shop with topics: the checkout form in turns 1 and 3, guests (a part of it)
+// in turn 3, git in turn 2.
+func talkShop() *data {
+	d := shop()
+	d.add("topic", "topi-form", 0, map[string]any{"title": "Checkout form", "color": "violet"})
+	d.add("topic", "topi-guest", 0, map[string]any{"title": "Guest checkout", "parentId": "topi-form"})
+	d.add("topic", "topi-git", 0, map[string]any{"title": "Main branch"})
+	d.add("turn", "turn-5", 4*time.Minute, map[string]any{"paneId": "pane-ask", "prompt": "The button is too small and push main please", "response": "The button is bigger.\n\nMain is pushed."})
+	d.about("turn-1", "topi-form")
+	d.about("turn-2", "topi-git")
+	d.about("turn-3", "topi-guest")
+	d.about("turn-5", "topi-form", "The button is too small", "The button is bigger.")
+	d.about("turn-5", "topi-git", "push main please", "Main is pushed.")
+	return d
+}
+
+func TestOneTopicOfAPane(t *testing.T) {
+	d := talkShop()
+	p := open(d, 132, 40)
+	show := func() string { return strings.Join(frame(p, d, 132, 40), "\n") }
+	if got := show(); !strings.Contains(got, "TOPICS    All 4    ◈ Checkout form 3    ◈ Main branch 2    ◈ Guest checkout 1") || !strings.Contains(got, "4 of 4") {
+		t.Fatalf("the row counts the topics of the pane, a topic with its parts:\n%s", got)
+	}
+	press(p, d, "open", "k", "l", "open") // up to the topics, to the first one, only that
+	got := show()
+	if !strings.Contains(got, "CONVERSATION   ◈ Checkout form   3 of 3   newest · h older · esc every topic") {
+		t.Fatalf("enter shows only the exchanges about the topic:\n%s", got)
+	}
+	if !strings.Contains(got, "▎The button is too small and push main please") || !strings.Contains(got, "▎The button is bigger.") || strings.Contains(got, "▎Main is pushed.") {
+		t.Fatalf("only the parts about it have a mark:\n%s", got)
+	}
+	press(p, d, "h", "h")
+	if got := show(); !strings.Contains(got, "1 of 3") || !strings.Contains(got, "Make the checkout one step.") {
+		t.Fatalf("h skips the exchange about something else:\n%s", got)
+	}
+	if f := p.Facts(d); f.Extra["topic"] != "topi-form" {
+		t.Fatalf("esc must know that a topic is chosen: %v", f.Extra)
+	}
+	press(p, d, "topic") // what esc sends
+	if got := show(); !strings.Contains(got, "1 of 4") {
+		t.Fatalf("esc shows every topic again, on the same exchange:\n%s", got)
+	}
+	if pick, ok := press(p, d, "topics")[0].(page.Pick); !ok || len(pick.Choices) != 4 || pick.Choices[1].Label != "Checkout form" || pick.Choices[1].Badge != "3 exchanges" {
+		t.Fatalf("o lists the topics of the pane, got %#v", pick)
+	}
+}
+
+// The words about something else are dim in the same line.
+func TestTheRestIsDim(t *testing.T) {
+	d := talkShop()
+	p := open(d, 132, 40)
+	p.Do(page.Command{Name: "topic", Arg: "topi-form"}, d)
+	p.Do(page.Settle{W: 132, H: 40}, d)
+	pal, screen := render.DefaultPalette(), render.NewScreen(132, 40)
+	p.Draw(page.Canvas{Screen: screen, Area: render.Rect{W: 132, H: 40}, Palette: pal, Live: true}, d)
+	lay := p.layout()
+	y := lay.talkY + 3 // below who said it and its topics
+	if a, b := screen.CellAt(lay.x, y), screen.CellAt(lay.x+len("The button is too small and "), y); a.FG != pal.Text || b.FG != pal.Muted || b.Rune != 'p' {
+		t.Fatalf("got %+v and %+v", a, b)
+	}
+}
+
+func TestAWrongTopicIsFixedOnTheSpot(t *testing.T) {
+	d := talkShop()
+	p := open(d, 132, 40)
+	which := press(p, d, "fix")[0].(page.Pick) // two topics: it asks which one is wrong
+	if which.Arg != talk.FixWhich || len(which.Choices) != 3 {
+		t.Fatalf("got %#v", which)
+	}
+	to := p.Do(page.Command{Name: which.Arg, Arg: "topi-git"}, d)[0].(page.Pick)
+	if to.Create != "topic" || to.Choices[0].Label != "No topic" {
+		t.Fatalf("got %#v", to)
+	}
+	run := p.Do(page.Command{Name: to.Arg, Arg: "topi-guest"}, d)[0].(page.Run)
+	if run.Action != "topic.change" || run.Args["turnId"] != "turn-5" || run.Args["id"] != "topi-git" || run.Args["topic"] != "Guest checkout" {
+		t.Fatalf("got %#v", run)
+	}
+	// With a topic chosen, that is the wrong one.
+	p.Do(page.Command{Name: "topic", Arg: "topi-form"}, d)
+	to = press(p, d, "fix")[0].(page.Pick)
+	run = p.Do(page.Command{Name: to.Arg, Arg: to.Choices[0].ID}, d)[0].(page.Run)
+	if run.Action != "topic.unlink" || run.Args["id"] != "topi-form" {
+		t.Fatalf("got %#v", run)
+	}
+}
+
+func TestTopicsAreOffWithTheSetting(t *testing.T) {
+	d := talkShop()
+	d.off = true
+	if got := strings.Join(frame(open(d, 132, 40), d, 132, 40), "\n"); strings.Contains(got, "TOPICS") || strings.Contains(got, "topic") || strings.Contains(got, "◈") {
+		t.Fatalf("nothing about topics is shown:\n%s", got)
+	}
+}

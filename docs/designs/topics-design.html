@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Topics</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>Topics</h1>
+<p class="lead">You talk to one agent about many things. Bright links each part of what you say to the thing it is about, so you can read only that thread: in one pane, or across all of them.</p>
+<nav><a href="#bypane">In By pane</a><a href="#page">Topics page</a><a href="#keys">Keys</a><a href="#sort">How it sorts</a><a href="#wins">Your changes win</a><a href="#data">Data</a><a href="#settings">Settings</a><a href="#code">Code</a><a href="#ask">Your choices</a></nav>
+
+<h2 id="bypane">In By pane</h2>
+<pre>
+ <b>bright builder</b>   <span class="c">◆ bright</span>                                              <span class="g">working</span>
+
+ <span class="c">WORKING ON</span>  …
+ [ 2 questions ]  [ 14 documents ]
+
+ <span class="c">TOPICS</span>   [ All 68 ]  <b class="m">[ ◈ By pane page 12 ]</b>  [ ◈ Message police 4 ]  [ ◈ Voice notes 3 ]  [ 5 more ]
+
+ <span class="c">CONVERSATION</span>   <b class="m">◈ By pane page</b>   3 of 12   <span class="d">h older · l newer · esc all</span>
+ <span class="c">You</span>  <span class="d">·  3m ago</span>
+ <b class="m">◈ By pane page</b>   <span class="d">◈ Message police</span>
+<span class="m">▎</span>on the by pane page can you make the list wider <span class="d">and also i want the message</span>
+ <span class="d">police to tell me why it held something</span>
+
+ <span class="g">Agent</span>
+<span class="m">▎</span>The list is 6 columns wider now.
+
+ <span class="d">The reason is on the line below each held message.</span>
+</pre>
+<p>Pick a topic, and <kbd>h</kbd> and <kbd>l</kbd> go only through the exchanges about it. The words about it are bright with a bar on the left; the rest is dim. A topic takes the topics below it along. Without a chosen topic nothing is dim, and each exchange shows its topics under its first line.</p>
+
+<h2 id="page">Topics page</h2>
+<pre>
+ <b>Topics</b>   <span class="d">24</span>                                   <b class="m">By pane page</b>                         <span class="d">19 exchanges</span>
+
+ <span class="p">▌</span><span class="m">◈ By pane page</span>             19   3m        <span class="c">ABOUT</span>
+    <span class="g">◈ Badges</span>                  7   2h        The page that shows what each pane works on.
+    <span class="l">◈ Keys of By pane</span>         4   1d        <span class="d">Also</span>     buy pain page, by-pane
+  <span class="p">◈ Message police</span>            9   1h        <span class="d">Parts</span>    Badges, Keys of By pane
+  <span class="c">◈ Voice notes</span>               3   2d
+                                              [ 3 panes ]  [ 2 tasks ]  [ 1 lane ]
+
+                                              <span class="c">CONVERSATION</span>   18 of 19   <span class="d">h older · l newer</span>
+                                              <span class="c">You</span>  <span class="d">·  1h ago  ·  in bright builder</span>
+                                              …
+</pre>
+<p>Left: every topic as a tree, the last talked about first. Right: everything said about it in every pane, one exchange at a time, and what else is linked: the panes, tasks and lanes of these exchanges, and records that you linked to the topic yourself.</p>
+
+<h2 id="keys">Keys</h2>
+<div class="scroll"><table>
+<tr><th>Key</th><th>By pane</th><th>Topics page</th></tr>
+<tr><td><kbd>o</kbd></td><td>list of this pane's topics, type to find one</td><td>–</td></tr>
+<tr><td><kbd>c</kbd></td><td colspan="2">change the topic of the exchange: another one, a new one, or none</td></tr>
+<tr><td><kbd>k</kbd> to the topics, <kbd>h</kbd> <kbd>l</kbd>, <kbd>enter</kbd></td><td>pick a topic from the row</td><td>–</td></tr>
+<tr><td><kbd>esc</kbd></td><td>all topics again; pressed once more, back to the panes</td><td>back to the topics</td></tr>
+<tr><td><kbd>/</kbd></td><td>as before</td><td>find a topic by its names or description</td></tr>
+<tr><td><kbd>R</kbd> <kbd>m</kbd> <kbd>&gt;</kbd></td><td>–</td><td>on a topic: rename, merge into another, put below another</td></tr>
+<tr><td><kbd>a</kbd> <kbd>f</kbd></td><td colspan="2">go to the pane; only my texts</td></tr>
+</table></div>
+<p>All are the pages' own keys. No binding of the app changes.</p>
+
+<h2 id="sort">How it sorts</h2>
+<ol class="flow">
+<li><b>Finished</b><span>A turn says that its texts are whole. Texts off the screen count after 20 quiet seconds.</span></li>
+<li><b>Okays</b><span>"yep do it" takes the topics of the exchange before. No model is asked.</span></li>
+<li><b>Bundle</b><span>What waits goes together, up to 6 exchanges in one call, up to 60 calls an hour. Likely secrets are hidden first.</span></li>
+<li><b>Model</b><span>It gets up to 120 topics (the project's first) and answers with a topic and the first and last words of each part. Existing topics go first.</span></li>
+<li><b>Check</b><span>The words must be in the text. Close ones are found by their place; others are dropped. A new name that means the same as an old one becomes the old one.</span></li>
+</ol>
+<p>Conversations from before are not sorted by themselves. <code>bright topic sort_older</code> says how many calls it would take. It opens the database for reading only. With <code>--run</code> the daemon sorts them in the background; <code>--stop</code> ends it.</p>
+
+<h2 id="wins">Your changes win</h2>
+<div class="scroll"><table>
+<tr><th>You</th><th>Then the model</th></tr>
+<tr><td>link a topic or change one</td><td>never touches that link</td></tr>
+<tr><td>take a topic off an exchange</td><td>does not link it there again</td></tr>
+<tr><td>rename</td><td>uses the new name; the old one stays as another name</td></tr>
+<tr><td>merge</td><td>uses the topic that stays, also under the old names</td></tr>
+<tr><td>delete a topic</td><td>does not make one with that name again</td></tr>
+</table></div>
+
+<h2 id="data">Data</h2>
+<p>A <code>topic</code> is a noun: title, description, other names, part of, project, colour. A turn is linked to it by the relation <code>about</code>. The relation keeps who made it and where each part is: its start, its length, and its first and last few words, so it is found again after a text was corrected. The texts themselves are never copied, and an unchanged link is not written again.</p>
+
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table>
+<tr><th>Setting</th><th>Default</th><th>What it does</th></tr>
+<tr><td><code>topics.sort</code></td><td>on</td><td>the model sorts new exchanges</td></tr>
+<tr><td><code>topics.model</code></td><td>haiku</td><td>which model</td></tr>
+<tr><td><code>topics.calls_per_hour</code></td><td>60</td><td>limit; more wait and go together</td></tr>
+<tr><td><code>ui.topics_page</code></td><td>on</td><td>the Topics page in the page picker and the pins</td></tr>
+<tr><td><code>ui.by_pane_topics</code></td><td>on</td><td>topics in By pane</td></tr>
+</table></div>
+
+<h2 id="code">Code</h2>
+<div class="scroll"><table>
+<tr><th>File</th><th>Holds</th></tr>
+<tr><td><code>internal/domain/topic.go</code>, <code>topic_part.go</code></td><td>links, names, finding a part again</td></tr>
+<tr><td><code>internal/topics</code></td><td>what the model gets, the check of its answer, the test conversations</td></tr>
+<tr><td><code>internal/dispatch/topic_sorter.go</code></td><td>the background work</td></tr>
+<tr><td><code>internal/dispatch/topics.go</code></td><td>the actions, for keys, command line and MCP</td></tr>
+<tr><td><code>internal/page/talk</code></td><td>one exchange with its topics and marks, for both pages</td></tr>
+<tr><td><code>internal/page/bypane/topics.go</code></td><td>the topics of By pane</td></tr>
+<tr><td><code>internal/page/topics</code></td><td>the Topics page</td></tr>
+</table></div>
+
+<h2 id="ask">Your choices</h2>
+<ul><li><b>A key for the page.</b> None is taken. Free: <kbd>g I</kbd>, <kbd>g E</kbd>, <kbd>g F</kbd>. My pick is <kbd>g I</kbd> ("about It").</li>
+<li><b>Older conversations.</b> Run the dry run, then decide.</li></ul>
+</body></html>

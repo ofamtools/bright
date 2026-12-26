@@ -38,6 +38,7 @@ import (
 	"bright/internal/page/show"
 	"bright/internal/page/tasks"
 	"bright/internal/page/today"
+	"bright/internal/page/topics"
 	"bright/internal/page/whatsnew"
 	"bright/internal/render"
 	"bright/internal/view"
@@ -92,6 +93,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageRepos:        reposPage,
 		pageByPane:       bypane.Spec(),
 		pageNouns:        nouns.Spec(),
+		pageTopics:       topics.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
@@ -241,6 +243,7 @@ func (d pageSnapshot) PaneAlive(paneID string) bool                   { return d
 func (d pageSnapshot) PaneLatestTurn(paneID string) time.Time         { return d.app.paneLatestTurn(paneID) }
 func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string            { return d.app.linkedTaskIDs(ref) }
 func (d pageSnapshot) TrackedTasks(ref domain.Ref) []string           { return d.app.trackedTasks(ref) }
+func (d pageSnapshot) Relations(edge string) []domain.Relation        { return d.app.relations(edge) }
 func (d pageSnapshot) Replying() (domain.Ref, bool)                   { return d.app.replyingThread() }
 func (d pageSnapshot) Version() int64                                 { return d.app.dataVersion() }
 func (d pageSnapshot) Epoch() int64                                   { return d.app.dataVersion() }

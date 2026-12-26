@@ -5,6 +5,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/talk"
 )
 
 // reveal chooses a pane, or the pane of a turn or a message with that exchange in front.
@@ -26,10 +27,9 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	if rec.Kind == "message" {
 		p.message = rec.ID
 	}
-	list := p.shown()
-	if at := slices.IndexFunc(list, func(ex exchange) bool { return ex.rec.ID == turn }); at >= 0 {
+	p.topic = ""
+	if slices.ContainsFunc(p.shown(), func(ex talk.Exchange) bool { return ex.Turn().ID == turn }) {
 		p.toSide(true)
-		p.show(at)
-		p.turnID = turn // stay on it, also when it is the newest
+		p.read.Stay(turn)
 	}
 }

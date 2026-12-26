@@ -20,6 +20,8 @@ type data struct {
 	page.Snapshot
 	live  []domain.Record
 	recs  map[string][]domain.Record
+	rels  []domain.Relation
+	off   bool // the settings are off
 	epoch int64
 	reads *int
 }
@@ -46,7 +48,26 @@ func (d *data) Workspace(string) []page.Pane {
 	}
 	return out
 }
-func (d *data) Latest(string, int) []domain.Record { return nil }
+func (d *data) Latest(string, int) []domain.Record  { return nil }
+func (d *data) Find(kind, _ string) []domain.Record { return d.recs[kind] }
+func (d *data) Relations(string) []domain.Relation  { return d.rels }
+func (d *data) Flag(_ string, fallback bool) bool   { return fallback && !d.off }
+
+// about links a turn to a topic, for the parts of its prompt with these words or for all of it.
+func (d *data) about(turn, topic string, words ...string) {
+	rec, _ := d.Record(domain.Ref{Kind: "turn", ID: turn})
+	link := domain.TopicLink{By: domain.TopicByModel}
+	for _, w := range words {
+		in := "prompt"
+		if !strings.Contains(rec.StringProp(in), w) {
+			in = "response"
+		}
+		at := strings.Index(rec.StringProp(in), w)
+		link.Parts = append(link.Parts, domain.NewTopicPart(in, rec.StringProp(in), at, at+len(w)))
+	}
+	d.rels = append(d.rels, domain.Relation{From: rec.Ref(), Edge: domain.TopicEdge, To: domain.Ref{Kind: "topic", ID: topic}, Meta: link.Meta()})
+	d.epoch++
+}
 func (d *data) Record(ref domain.Ref) (domain.Record, bool) {
 	i := slices.IndexFunc(d.recs[ref.Kind], func(r domain.Record) bool { return r.ID == ref.ID })
 	if i < 0 {
@@ -215,17 +236,17 @@ func TestFocusMovesThroughTheRightSide(t *testing.T) {
 		t.Fatalf("enter goes to the conversation, got %q", stop())
 	}
 	press(p, d, "k", "k", "j", "j")
-	if stop() != "content talk" || p.scroll != 0 {
-		t.Fatalf("k k j j goes over the badges to the work and back, got %q scroll %d", stop(), p.scroll)
+	if stop() != "content talk" || p.read.Scroll() != 0 {
+		t.Fatalf("k k j j goes over the badges to the work and back, got %q scroll %d", stop(), p.read.Scroll())
 	}
 	press(p, d, "h", "h") // the long answer
 	press(p, d, "j")
-	if p.scroll == 0 || stop() != "content talk" {
-		t.Fatalf("j scrolls a long answer, got scroll %d at %q", p.scroll, stop())
+	if p.read.Scroll() == 0 || stop() != "content talk" {
+		t.Fatalf("j scrolls a long answer, got scroll %d at %q", p.read.Scroll(), stop())
 	}
 	press(p, d, "k")
-	if p.scroll != 0 || stop() != "content talk" {
-		t.Fatalf("k scrolls back first, got scroll %d at %q", p.scroll, stop())
+	if p.read.Scroll() != 0 || stop() != "content talk" {
+		t.Fatalf("k scrolls back first, got scroll %d at %q", p.read.Scroll(), stop())
 	}
 	press(p, d, "k")
 	if stop() != "content badges" {

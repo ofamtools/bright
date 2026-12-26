@@ -127,6 +127,8 @@ type Snapshot interface {
 	PaneLatestTurn(paneID string) time.Time
 	// LinkedTasks are the task IDs linked to ref by a relation edge.
 	LinkedTasks(ref domain.Ref) []string
+	// Relations are the links of one kind between any records, or all of them for "".
+	Relations(edge string) []domain.Relation
 	// TrackedTasks are the task IDs linked to ref by a "tracks" relation edge.
 	TrackedTasks(ref domain.Ref) []string
 	// Replying is the thread that the reply box is open under, if any.

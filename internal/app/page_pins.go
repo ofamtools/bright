@@ -45,6 +45,7 @@ var pinnableAuxPages = []auxPageMeta{
 	{token: "whatsnew", id: pageWhatsNew, label: "What's new", icon: "✦", color: "sky", hint: "What each release changed, how to get there and which keys to try"},
 	{token: "by_pane", id: pageByPane, label: "By pane", icon: "◫", color: "cyan", hint: "What each pane works on, the conversation with it, and what waits there"},
 	{token: "nouns", id: pageNouns, label: "Nouns", icon: "◈", color: "cyan", hint: "Every noun on the left; icon, color, opens-on, pages, actions, bindings, mode and missing actions on the right"},
+	{token: "topics", id: pageTopics, label: "Topics", icon: "◈", color: "teal", hint: "What you said about each thing, across all panes"},
 }
 
 func (a *App) activeCustomPageID() string {

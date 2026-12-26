@@ -183,6 +183,7 @@ func (a *App) openPageJumpPicker() {
 			Color:  "cyan",
 		})
 	}
+	items = append(items, a.topicsPickerItems()...)
 	items = append(items,
 		picker.Item{
 			ID:     "page:" + string(pageReplay),

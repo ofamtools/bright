@@ -111,6 +111,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageNouns) {
 			return a.openNouns(), true, nil
 		}
+		if target == string(pageTopics) {
+			return a.openTopics(), true, nil
+		}
 		if target == string(pageSchedules) {
 			a.switchPage(pageSchedules)
 			return dispatch.Result{Message: "Page -> Schedules"}, true, nil
@@ -138,6 +141,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.stepWorkTab(-1), true, nil
 	case "ui.page.whatsnew", "ui.change.try", "ui.change.steps_close":
 		return a.whatsNewAction(actionID, args)
+	case "ui.page.topics":
+		return a.openTopics(), true, nil
 	case "ui.page.by_pane":
 		return a.openByPane(), true, nil
 	case "ui.page.nouns":

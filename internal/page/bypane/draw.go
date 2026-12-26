@@ -3,12 +3,11 @@ package bypane
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/talk"
 	"bright/internal/render"
-	"bright/internal/view"
 	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -30,16 +29,14 @@ type layout struct {
 	workY           int // its heading; the lines follow
 	badgeY          int // first line of badges
 	badgeLines      int
+	topicY          int // the row of topics
 	talkY, talkRows int // heading of the conversation, and the lines for one exchange
 	footY           int
 }
 
-func (p *Page) layout() layout {
-	w, h := p.lastW, p.lastH
-	if w < 30 || h < 10 {
-		return layout{}
-	}
-	lay := layout{ok: true, listX: 2, listTop: 3, listRows: h - 5, footY: h - 1}
+// columns are the places of the two sides on a page of this width.
+func columns(w int) layout {
+	lay := layout{listX: 2}
 	switch {
 	case w >= 150:
 		lay.listW = 48
@@ -56,11 +53,25 @@ func (p *Page) layout() layout {
 	if lay.single {
 		lay.x, lay.w = 2, w-4
 	}
+	return lay
+}
+
+func (p *Page) layout() layout {
+	w, h := p.lastW, p.lastH
+	if w < 30 || h < 10 {
+		return layout{}
+	}
+	lay := columns(w)
+	lay.ok, lay.listTop, lay.listRows, lay.footY = true, 3, h-5, h-1
 	lay.workY = 3
 	y := lay.workY + 1 + len(p.det.workLines()) + 1
 	if places := placeBadges(p.det.chips(), lay.w); len(places) > 0 {
 		lay.badgeY, lay.badgeLines = y, places[len(places)-1].line+1
 		y += lay.badgeLines + 1
+	}
+	if len(p.chips()) > 0 {
+		lay.topicY = y
+		y += 2
 	}
 	lay.talkY = y
 	lay.talkRows = max(1, lay.footY-1-(y+1))
@@ -105,51 +116,6 @@ func placeBadges(badges []badge, w int) []badgePlace {
 	return out
 }
 
-// bodyLine is one line of an exchange.
-type bodyLine struct {
-	text string
-	fg   vt.Color
-	attr vt.Attr
-	md   *view.MarkdownLine // a line of the answer
-}
-
-// body lays out one exchange: who said it, the text, and the answer as Markdown.
-func body(ex exchange, w int, pal render.Palette, now time.Time) []bodyLine {
-	who, col := "You", pal.Cyan
-	if ex.from != "" {
-		who, col = "Not you: "+ex.from, pal.Violet
-	}
-	if age := domain.AgeSince(ex.rec.CreatedAt, now); age != "" && age != "now" {
-		who += "  ·  " + age + " ago"
-	}
-	out := []bodyLine{{text: who, fg: col, attr: vt.AttrBold}}
-	for _, line := range render.Wrap(domain.SaidText(ex.rec), w) {
-		out = append(out, bodyLine{text: line, fg: pal.Text})
-	}
-	out = append(out, bodyLine{})
-	answer := strings.TrimSpace(ex.rec.StringProp("response"))
-	status := ex.rec.StringProp("status")
-	head := "Agent"
-	switch {
-	case status == "working" || status == "running":
-		head += "  ·  still working"
-	case answer == "":
-		head += "  ·  no answer recorded"
-	}
-	out = append(out, bodyLine{text: head, fg: pal.Emerald, attr: vt.AttrBold})
-	if answer == "" {
-		return out
-	}
-	for _, line := range view.Markdown(answer, w, pal, pal.Text) {
-		out = append(out, bodyLine{text: line.Text, md: &line})
-	}
-	return out
-}
-
-func bodyHeight(ex exchange, w int) int {
-	return len(body(ex, w, render.DefaultPalette(), time.Time{}))
-}
-
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
 	lay := p.layout()
@@ -179,16 +145,29 @@ func (p *Page) hint() string {
 	if p.mine {
 		rest = " · a go to pane · t task · L lane · f every text"
 	}
+	if len(p.chips()) > 0 {
+		rest = " · o topics" + rest
+	}
 	if p.side == sidePanes {
 		return "j/k pane · enter look inside" + rest
 	}
+	esc := " · esc panes"
+	if p.topic != "" {
+		esc = " · esc every topic"
+	}
 	switch p.stop {
 	case stopTalk:
-		return "h/l older, newer · j/k scroll, then up to the badges · enter Feed · esc panes" + rest
+		fix := ""
+		if p.topicsOn() {
+			fix = " · c change topic"
+		}
+		return "h/l older, newer · j/k scroll" + fix + " · enter Feed" + esc + rest
 	case stopBadges:
-		return "h/l badge · enter open it · j/k up, down · esc panes" + rest
+		return "h/l badge · enter open it · j/k up, down" + esc + rest
+	case stopTopics:
+		return "h/l topic · enter show only that · j/k up, down" + esc + rest
 	}
-	return "enter open the task · j down · esc panes" + rest
+	return "enter open the task · j down" + esc + rest
 }
 
 func groupName(group int) string {
@@ -354,6 +333,7 @@ func (p *Page) drawContent(c page.Canvas, s page.Snapshot, lay layout) {
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x + at.x, Y: by, W: at.w, H: 1}, Scope: "page", Kind: "badge", ID: b.kind, Index: i})
 	}
 
+	p.drawTopics(c, lay)
 	p.drawTalk(c, s, lay)
 }
 
@@ -362,7 +342,7 @@ func (p *Page) drawTalk(c page.Canvas, s page.Snapshot, lay layout) {
 	r, pal := c.Area, c.Palette
 	x, w, y := r.X+lay.x, lay.w, r.Y+lay.talkY
 	list := p.shown()
-	others := len(p.det.talk()) - len(list)
+	others := len(p.det.said()) - len(p.mineOnly())
 	end := c.Screen.DrawText(x, y, w, "CONVERSATION", pal.Cyan, pal.Bg, vt.AttrBold)
 	if len(list) == 0 {
 		text := "Nothing was said in this pane yet."
@@ -372,34 +352,30 @@ func (p *Page) drawTalk(c page.Canvas, s page.Snapshot, lay layout) {
 		c.Screen.DrawTruncated(x, y+1, w, text, pal.Muted, pal.Bg, 0)
 		return
 	}
-	at := p.at(list)
-	end = c.Screen.DrawText(end+3, y, w, fmt.Sprintf("%d of %d", at+1, len(list)), pal.Text, pal.Bg, 0)
-	note := ""
-	switch {
-	case at == len(list)-1 && len(list) > 1:
-		note = "newest · h older"
-	case at == 0 && len(list) > 1:
-		note = "oldest · l newer"
-	case len(list) > 1:
-		note = "h older · l newer"
+	at := p.read.At(list)
+	if p.topic != "" {
+		about := p.det.about()
+		end = c.Screen.DrawTruncated(end+3, y, max(12, w/3), about.Mark(p.topic)+" "+about.Title(p.topic), about.Color(p.topic, pal), pal.Bg, vt.AttrBold)
+	}
+	end = c.Screen.DrawText(end+3, y, x+w-end-3, fmt.Sprintf("%d of %d", at+1, len(list)), pal.Text, pal.Bg, 0)
+	note := talk.StepNote(at, len(list))
+	if p.topic != "" {
+		note = strings.TrimPrefix(note+" · esc every topic", " · ")
 	}
 	if others > 0 {
 		note = strings.TrimPrefix(note+" · ", " · ") + fmt.Sprintf("%d not from you hidden", others)
 	}
-	lines := body(list[at], w, pal, s.Now())
-	p.focusOn(c, lay, stopTalk, y, min(lay.talkRows, len(lines)-p.scroll)+1)
+	lines := talk.Body(list[at], p.look(s.Now()), w, pal)
+	shown := min(lay.talkRows, len(lines)-p.read.Scroll())
+	p.focusOn(c, lay, stopTalk, y, shown+1)
 	scrollW := 0
 	if len(lines) > lay.talkRows {
 		scrollW = 16
 	}
 	c.Screen.DrawTruncated(end+3, y, x+w-end-3-scrollW, note, pal.Muted, pal.Bg, 0)
-	c.Screen.DrawScrollBadge(x+w, y, p.scroll, min(lay.talkRows, len(lines)-p.scroll), len(lines), pal, pal.Bg)
-	for i := 0; i < lay.talkRows && p.scroll+i < len(lines); i++ {
-		line := lines[p.scroll+i]
-		if line.md != nil {
-			line.md.Draw(c.Screen, x, y+1+i, w, pal.Bg, pal)
-			continue
-		}
-		c.Screen.DrawText(x, y+1+i, w, line.text, line.fg, pal.Bg, line.attr)
+	c.Screen.DrawScrollBadge(x+w, y, p.read.Scroll(), shown, len(lines), pal, pal.Bg)
+	mark := p.det.about().Color(p.topic, pal)
+	for i := range shown {
+		lines[p.read.Scroll()+i].Draw(c.Screen, x, y+1+i, w, mark, pal)
 	}
 }

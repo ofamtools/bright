@@ -12,6 +12,8 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/talk"
+	"bright/internal/render"
 )
 
 const (
@@ -20,6 +22,7 @@ const (
 
 	stopWork   = "work"
 	stopBadges = "badges"
+	stopTopics = "topics"
 	stopTalk   = "talk"
 
 	scrollStep = 3
@@ -41,12 +44,13 @@ type Page struct {
 	side    string
 	stop    string
 	badge   string // kind of the badge in focus
-	turnID  string // the exchange shown; empty follows the newest
 	message string // the message that enter went to, while its pane is in front
-	scroll  int
+	read    talk.Reader
+	topic   string // only the exchanges about this one
+	chip    string // the topic in focus in the row of topics
+	fix     talk.Fix
 	mine    bool // leave out the texts that the owner did not send
 
-	bodyLines    int
 	lastW, lastH int
 }
 
@@ -58,7 +62,10 @@ func Spec() page.Spec {
 	inside := "side==content && !counting"
 	keys := []page.Key{
 		key("enter", "", page.Command{Name: "open"}),
+		key("esc", "side==content && chosen==topic", page.Command{Name: "topic"}),
 		key("esc", "side==content", page.Command{Name: "panes"}),
+		key("o", "", page.Command{Name: "topics"}),
+		key("c", "", page.Command{Name: "fix"}),
 		key("l", "side==panes", page.Command{Name: "inside"}),
 		key("right", "side==panes", page.Command{Name: "inside"}),
 		key("a", "", page.Command{Name: "pane"}),
@@ -82,35 +89,15 @@ func Spec() page.Spec {
 // WakeAt asks for a redraw when records changed that were not sorted yet.
 func (p *Page) WakeAt() time.Time { return p.wake }
 
-// shown is the exchanges that are not hidden, oldest first.
-func (p *Page) shown() []exchange {
-	if !p.mine {
-		return p.det.talk()
+// mineOnly is the exchanges that f leaves, and shown the ones about the chosen topic.
+func (p *Page) mineOnly() []talk.Exchange {
+	if p.mine {
+		return talk.Mine(p.det.said())
 	}
-	var out []exchange
-	for _, ex := range p.det.talk() {
-		if ex.from == "" {
-			out = append(out, ex)
-		}
-	}
-	return out
+	return p.det.said()
 }
 
-// at is the place of the exchange on screen in list.
-func (p *Page) at(list []exchange) int {
-	if i := slices.IndexFunc(list, func(ex exchange) bool { return ex.rec.ID == p.turnID }); i >= 0 {
-		return i
-	}
-	return len(list) - 1
-}
-
-func (p *Page) current() (exchange, bool) {
-	list := p.shown()
-	if len(list) == 0 {
-		return exchange{}, false
-	}
-	return list[p.at(list)], true
-}
+func (p *Page) shown() []talk.Exchange { return p.det.about().Only(p.mineOnly(), p.topic) }
 
 func (p *Page) focusedBadge() (badge, int) {
 	i := max(0, slices.IndexFunc(p.det.chips(), func(b badge) bool { return b.kind == p.badge }))
@@ -124,7 +111,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	n := len(p.data.panes())
 	f := page.Facts{
 		Badge: page.Badge{Text: "◫ By pane", Color: "cyan"},
-		Extra: map[string]string{"side": p.side, "stop": p.stop},
+		Extra: map[string]string{"side": p.side, "stop": p.stop, "topic": p.topic},
+	}
+	if p.topic != "" {
+		f.Extra["chosen"] = "topic"
 	}
 	if p.message != "" {
 		f.Extra["message"] = p.message
@@ -137,10 +127,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Cursor = page.Cursor{At: p.panes.At(n), Size: n, Chrome: 5, RowHeight: 1, ViewTop: top, ViewBottom: bottom, HasViewport: true, InHistory: true}
 		return f
 	}
-	if ex, ok := p.current(); ok && p.stop == stopTalk {
-		list := p.shown()
-		f.Focused = ex.rec
-		f.Cursor = page.Cursor{At: p.at(list), Size: len(list), Chrome: 1, RowHeight: 1}
+	list := p.shown()
+	if ex, ok := p.read.Current(list); ok && p.stop == stopTalk {
+		f.Focused = ex.Turn()
+		f.Cursor = page.Cursor{At: p.read.At(list), Size: len(list), Chrome: 1, RowHeight: 1}
 	}
 	return f
 }
@@ -159,7 +149,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if p.side == sidePanes {
 			p.choose(in.Index, s)
 		} else if p.stop == stopTalk {
-			p.show(in.Index)
+			p.read.Show(p.shown(), in.Index)
 		}
 	case page.Column:
 		p.column(in.Step)
@@ -177,7 +167,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Kind == "pane" {
 			p.choose(p.panes.At(len(p.data.panes()))+in.Delta, s)
 		} else {
-			p.scrollBy(in.Delta * scrollStep)
+			p.read.ScrollBy(in.Delta * scrollStep)
 		}
 	case page.Command:
 		out = p.command(in, s)
@@ -211,7 +201,7 @@ func (p *Page) refresh(s page.Snapshot) {
 	if n > 0 {
 		row := p.data.panes()[p.panes.At(n)]
 		if row.rec.ID != p.paneID {
-			p.paneID, p.turnID, p.scroll, p.badge = row.rec.ID, "", 0, ""
+			p.moveTo(row.rec.ID)
 		}
 		p.det = p.data.detail(s, row)
 	}
@@ -227,21 +217,14 @@ func (p *Page) choose(i int, s page.Snapshot) {
 	if row.rec.ID == p.paneID && p.det.known() {
 		return
 	}
-	p.paneID, p.turnID, p.scroll, p.badge = row.rec.ID, "", 0, ""
+	p.moveTo(row.rec.ID)
 	p.det = p.data.detail(s, row)
 }
 
-// show goes to exchange i of the ones shown. The newest one is followed when new ones come.
-func (p *Page) show(i int) {
-	list := p.shown()
-	if len(list) == 0 {
-		return
-	}
-	i = max(0, min(i, len(list)-1))
-	p.turnID, p.scroll = list[i].rec.ID, 0
-	if i == len(list)-1 {
-		p.turnID = ""
-	}
+// moveTo starts on another pane: at its newest exchange, about any topic.
+func (p *Page) moveTo(paneID string) {
+	p.paneID, p.badge, p.topic, p.chip = paneID, "", "", ""
+	p.read.Stay("")
 }
 
 // toSide moves the focus to the right side, where it starts on the conversation, or back.
@@ -259,7 +242,9 @@ func (p *Page) column(step int) {
 	case p.side == sidePanes:
 		p.toSide(step > 0)
 	case p.stop == stopTalk:
-		p.show(p.at(p.shown()) + step)
+		p.read.Show(p.shown(), p.read.At(p.shown())+step)
+	case p.stop == stopTopics:
+		p.stepTopic(step)
 	case p.stop == stopBadges:
 		_, i := p.focusedBadge()
 		if next := i + step; next >= 0 && next < len(p.det.chips()) {
@@ -278,6 +263,9 @@ func (p *Page) stops() []string {
 	if len(p.det.chips()) > 0 {
 		out = append(out, stopBadges)
 	}
+	if len(p.chips()) > 0 {
+		out = append(out, stopTopics)
+	}
 	if len(p.shown()) > 0 {
 		out = append(out, stopTalk)
 	}
@@ -286,26 +274,13 @@ func (p *Page) stops() []string {
 
 // move goes to the next thing above or below. Inside a long exchange it scrolls first.
 func (p *Page) move(step int) {
-	if p.stop == stopTalk {
-		if hidden := p.hidden(); step > 0 && p.scroll < hidden || step < 0 && p.scroll > 0 {
-			p.scrollBy(step * scrollStep)
-			return
-		}
+	if p.stop == stopTalk && p.read.Step(step*scrollStep) {
+		return
 	}
 	stops := p.stops()
 	if next := slices.Index(stops, p.stop) + step; next >= 0 && next < len(stops) {
 		p.stop = stops[next]
 	}
-}
-
-// hidden is how many lines of the exchange do not fit.
-func (p *Page) hidden() int {
-	lay := p.layout()
-	return max(0, p.bodyLines-lay.talkRows)
-}
-
-func (p *Page) scrollBy(lines int) {
-	p.scroll = max(0, min(p.scroll+lines, p.hidden()))
 }
 
 func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
@@ -321,6 +296,9 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 		if in.Double {
 			return p.open(s)
 		}
+	case "topic":
+		p.side, p.stop, p.chip = sideContent, stopTopics, in.ID
+		return p.openTopic()
 	case "stop":
 		p.side, p.stop = sideContent, in.ID
 	}
@@ -328,6 +306,9 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 }
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
+	if out, ok := p.topicCommand(in, s); ok {
+		return out
+	}
 	switch in.Name {
 	case "open":
 		return p.open(s)
@@ -338,11 +319,11 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	case "move":
 		p.move(in.N)
 	case "scroll":
-		p.scrollBy(in.N * max(scrollStep, p.layout().talkRows/2))
+		p.read.ScrollBy(in.N * max(scrollStep, p.layout().talkRows/2))
 	case "mine":
 		p.mine = !p.mine
-		p.scroll = 0
-		others := len(p.det.talk()) - len(p.shown())
+		p.read.ScrollBy(-p.read.Scroll())
+		others := len(p.det.said()) - len(p.mineOnly())
 		if !p.mine {
 			return []page.Effect{page.Status{Text: "Showing every text again"}}
 		}
@@ -395,9 +376,11 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 		}
 		return p.command(page.Command{Name: "lane"}, s)
 	case stopTalk:
-		if ex, ok := p.current(); ok {
-			return []page.Effect{page.Follow{Record: ex.rec}}
+		if ex, ok := p.read.Current(p.shown()); ok {
+			return []page.Effect{page.Follow{Record: ex.Turn()}}
 		}
+	case stopTopics:
+		return p.openTopic()
 	case stopBadges:
 		b, i := p.focusedBadge()
 		if i < 0 {
@@ -435,6 +418,7 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 
 // settle brings the focus and the scroll positions back into range.
 func (p *Page) settle() {
+	p.settleTopics()
 	if stops := p.stops(); !slices.Contains(stops, p.stop) {
 		p.stop = stops[len(stops)-1]
 	}
@@ -452,11 +436,11 @@ func (p *Page) settle() {
 	p.panes.SettleHeightsWithScrolloff(len(rows), lay.listRows, p.panes.Scrolloff(), func(row int, first bool) int {
 		return rowHeight(rows, row, first)
 	})
-	p.bodyLines = 0
-	if ex, ok := p.current(); ok {
-		p.bodyLines = bodyHeight(ex, lay.w)
+	var lines []talk.Line
+	if ex, ok := p.read.Current(p.shown()); ok {
+		lines = talk.Body(ex, p.look(time.Time{}), lay.w, render.DefaultPalette())
 	}
-	p.scroll = max(0, min(p.scroll, p.hidden()))
+	p.read.Settle(lines, lay.talkRows)
 }
 
 // rowHeight is one line, and more for the heading of a group above it.

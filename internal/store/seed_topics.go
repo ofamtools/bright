@@ -33,6 +33,14 @@ func topicSettings() map[string]map[string]any {
 			"title": "Sort Conversations by Topic", "value": true, "valueType": "bool", "category": "agents",
 			"description": "After an exchange with an agent, a small model links each part of your text to its topic, with your Claude login. It gets the text of the exchange without anything that looks like a secret. Your own changes always win. Off: only you link topics. Exchanges from while it is off are not sorted later by themselves.",
 		},
+		domain.TopicsPageSetting: {
+			"title": "Topics Page", "value": true, "valueType": "bool", "category": "display",
+			"description": "Show the Topics page (what was said about each thing, in every pane) in the page picker and the page pins. Off: only the palette opens it.",
+		},
+		domain.ByPaneTopicsSetting: {
+			"title": "Topics in By Pane", "value": true, "valueType": "bool", "category": "display",
+			"description": "Show on the By pane page what each exchange is about, and a row of topics to read only one of them. Off: By pane shows the conversation without topics.",
+		},
 		domain.TopicsModelSetting: {
 			"title": "Model That Sorts by Topic", "value": "haiku", "valueType": "string", "category": "agents",
 			"description": "The Claude model that finds the topics of an exchange. It runs without any tools.",

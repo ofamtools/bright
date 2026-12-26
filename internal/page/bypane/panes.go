@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/talk"
 	"bright/internal/vt"
 )
 
@@ -21,9 +22,7 @@ const (
 )
 
 const (
-	closedShown   = 12 // closed panes below the open ones
-	messagesRead  = 300
-	taskStartText = "Work through the current task"
+	closedShown = 12 // closed panes below the open ones
 )
 
 // paneRow is one line of the pane list.
@@ -39,13 +38,6 @@ type paneRow struct {
 	at       time.Time // the last thing that happened in it
 	taskID   string
 	waiting  int
-}
-
-// exchange is one turn: a text that went to the agent, and its answer. from names who sent
-// the text when it was not the owner.
-type exchange struct {
-	rec  domain.Record
-	from string
 }
 
 // badge is a count that opens the page for the things it counts.
@@ -64,9 +56,10 @@ type detail struct {
 	task, lane     string
 	laneStatus     string
 	branch         string
-	note, now      string     // what the lane says it does, and the last line on its screen
-	all            []exchange // oldest first
+	note, now      string          // what the lane says it does, and the last line on its screen
+	all            []talk.Exchange // oldest first
 	badges         []badge
+	topics         talk.Topics
 }
 
 // records is every list sorted by pane. It is built once after the data changed.
@@ -78,7 +71,8 @@ type records struct {
 	prs       map[string][]domain.Record
 	services  map[string][]domain.Record
 	lanes     map[string]domain.Record
-	sentBy    map[string]string // turn ID -> who sent it as a message
+	senders   talk.Senders
+	topics    talk.Topics
 }
 
 func byPane(recs func(yield func(domain.Record) bool), keep func(domain.Record) bool) map[string][]domain.Record {
@@ -99,16 +93,14 @@ func load(s page.Snapshot) records {
 		services: byPane(s.Records("service"), func(rec domain.Record) bool {
 			return cmp.Or(rec.StringProp("status"), "running") == "running"
 		}),
-		lanes:  map[string]domain.Record{},
-		sentBy: map[string]string{},
+		lanes:   map[string]domain.Record{},
+		senders: talk.LoadSenders(s),
+	}
+	if s.Flag(domain.ByPaneTopicsSetting, true) {
+		r.topics = talk.LoadTopics(s)
 	}
 	for _, turns := range r.turns {
 		slices.SortStableFunc(turns, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
-	}
-	for _, m := range s.Latest("message", messagesRead) {
-		if id := m.StringProp("turnId"); id != "" {
-			r.sentBy[id] = cmp.Or(s.PaneTitle(m.StringProp("fromPaneId")), m.StringProp("from"), "another pane")
-		}
 	}
 	r.questions = byPane(s.Records("question"), domain.NeedsAnswer)
 	for _, qs := range r.questions {
@@ -212,7 +204,7 @@ func (r records) row(s page.Snapshot, rec domain.Record, taskID string) paneRow 
 func (r records) detail(s page.Snapshot, row paneRow) detail {
 	id := row.rec.ID
 	var laneID, laneTitle, laneStatus, branch, note, now string
-	var all []exchange
+	var all []talk.Exchange
 	var badges []badge
 	lane, hasLane := r.lanes[id]
 	if own := row.rec.StringProp("laneId"); own != "" {
@@ -233,7 +225,7 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 		branch = cmp.Or(branch, worktree.StringProp("branch"))
 	}
 	for _, turn := range r.turns[id] {
-		all = append(all, exchange{rec: turn, from: r.sender(s, turn)})
+		all = append(all, r.senders.Exchange(s, turn))
 	}
 	if hasLane {
 		note, _, _ = strings.Cut(strings.TrimSpace(lane.StringProp("summary")), "\n")
@@ -265,41 +257,18 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 	return detail{
 		row: row, found: true, taskID: row.taskID, task: s.TaskTitle(row.taskID),
 		laneID: laneID, lane: laneTitle, laneStatus: laneStatus, branch: branch,
-		note: note, now: now, all: all, badges: badges,
+		note: note, now: now, all: all, badges: badges, topics: r.topics,
 	}
 }
 
 // The right side reads a detail through these.
-func (d detail) known() bool      { return d.found }
-func (d detail) pane() paneRow    { return d.row }
-func (d detail) talk() []exchange { return d.all }
-func (d detail) chips() []badge   { return d.badges }
-func (d detail) taskKey() string  { return d.taskID }
-func (d detail) laneKey() string  { return d.laneID }
-
-// sender names who sent a turn's text when it was not the owner.
-func (r records) sender(s page.Snapshot, turn domain.Record) string {
-	text := strings.TrimSpace(turn.StringProp("prompt"))
-	if rest, ok := strings.CutPrefix(text, "[From "); ok {
-		if name, _, closed := strings.Cut(rest, "]"); closed && len(name) < 80 {
-			id, role, _ := strings.Cut(name, ",")
-			if title := s.PaneTitle(strings.TrimSpace(id)); title != "" && title != strings.TrimSpace(id) {
-				if strings.Contains(strings.ToLower(title), strings.ToLower(strings.TrimSpace(role))) {
-					return title
-				}
-				return title + "," + role
-			}
-			return name
-		}
-	}
-	if who := r.sentBy[turn.ID]; who != "" {
-		return who
-	}
-	if strings.HasPrefix(text, taskStartText) {
-		return "Bright, to start the task"
-	}
-	return ""
-}
+func (d detail) known() bool           { return d.found }
+func (d detail) pane() paneRow         { return d.row }
+func (d detail) said() []talk.Exchange { return d.all }
+func (d detail) about() talk.Topics    { return d.topics }
+func (d detail) chips() []badge        { return d.badges }
+func (d detail) taskKey() string       { return d.taskID }
+func (d detail) laneKey() string       { return d.laneID }
 
 func plural(n int, word string) string {
 	if n == 1 {
