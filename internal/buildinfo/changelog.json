@@ -1,5 +1,21 @@
 [
   {
+    "version": "v0.3.101",
+    "date": "2026-12-25",
+    "summary": "Older conversations come straight from the agents' files",
+    "changes": [
+      {
+        "text": "A cut or missing answer is read from the agent's own file when you look at it. Nothing is copied into the database",
+        "where": "Feed, By pane, Topics, Tasks",
+        "open": "feed",
+        "steps": [{"key": "g 2", "does": "opens Feed"}],
+        "expect": "The answer starts at its first line. If the file is gone, a line at the top says so.",
+        "setting": "signals.turn_text",
+        "feature": "Whole conversations"
+      }
+    ]
+  },
+  {
     "version": "v0.3.100",
     "date": "2026-12-25",
     "summary": "Topics: what you talk about, sorted",
