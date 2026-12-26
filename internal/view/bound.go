@@ -303,7 +303,7 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 			if l.bold {
 				attrs |= vt.AttrBold
 			}
-			scr.DrawText(x, y+i, right-x, l.text, fg, bg, attrs)
+			drawLine(l, scr, x, y+i, right-x, fg, bg, attrs, pal)
 		}
 		return max(1, len(lines))
 	default:
@@ -419,10 +419,12 @@ func paint(pal render.Palette, name string) vt.Color {
 type textLine struct {
 	text, tone string
 	bold       bool
+	spans      []inlineSpan // of text, when part of it is bold or code
 }
 
 // markdown wraps a text to w columns. It is plain reading text: headings are bold, code
-// and quotes are toned down, and nothing else is restyled. Code and tables keep their spaces.
+// and quotes are toned down, and **bold** and `code` inside a line lose their marks and keep
+// their look on every line they wrap to. Code blocks and tables keep their spaces.
 func markdown(text string, w int) []textLine {
 	var out []textLine
 	code := false
@@ -441,21 +443,31 @@ func markdown(text string, w int) []textLine {
 			l.tone = "muted"
 		}
 		var wrapped []string
+		var spans [][]inlineSpan
 		indent := min(len(raw)-len(strings.TrimLeft(raw, " ")), w/3)
 		if code || strings.HasPrefix(trim, "|") {
 			wrapped, _, _ = render.WrapCells(strings.ReplaceAll(strings.TrimRight(raw, " \t"), "\t", "    "), 0, w)
 			indent = 0
 		} else {
-			wrapped = render.Wrap(raw, w-indent)
+			marked := inlineSpans(raw)
+			wrapped = render.Wrap(plainText(marked), w-indent)
+			if len(marked) > 1 || (len(marked) == 1 && marked[0].look != "") {
+				spans = spreadSpans(marked, wrapped)
+			}
 		}
 		if len(wrapped) == 0 {
 			wrapped = []string{""}
 		}
-		for _, line := range wrapped {
+		pad := strings.Repeat(" ", indent)
+		for i, line := range wrapped {
+			tl := textLine{text: line, tone: l.tone, bold: l.bold}
 			if line != "" {
-				line = strings.Repeat(" ", indent) + line
+				tl.text = pad + line
+				if i < len(spans) && l.tone == "" {
+					tl.spans = append([]inlineSpan{{text: pad}}, spans[i]...)
+				}
 			}
-			out = append(out, textLine{text: line, tone: l.tone, bold: l.bold})
+			out = append(out, tl)
 		}
 	}
 	return out

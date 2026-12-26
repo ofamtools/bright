@@ -89,7 +89,7 @@ func (a *App) navBack() bool {
 	}
 	a.ui.navHistPos--
 	a.applyNavEntry(a.ui.navHistory[a.ui.navHistPos])
-	a.setStatus(fmt.Sprintf("History back -> %s", a.ui.page), false)
+	a.setStatus(fmt.Sprintf("History back -> %s", pageName(a.ui.page)), false)
 	return true
 }
 
@@ -100,7 +100,7 @@ func (a *App) navForward() bool {
 	}
 	a.ui.navHistPos++
 	a.applyNavEntry(a.ui.navHistory[a.ui.navHistPos])
-	a.setStatus(fmt.Sprintf("History forward -> %s", a.ui.page), false)
+	a.setStatus(fmt.Sprintf("History forward -> %s", pageName(a.ui.page)), false)
 	return true
 }
 

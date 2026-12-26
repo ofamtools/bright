@@ -308,3 +308,25 @@ func TestLinkedSortsPinnedThenStarredPreservingRecency(t *testing.T) {
 		t.Fatalf("linked links = %v, want %v", linkIDs, wantLinks)
 	}
 }
+
+// Bold and code that wrap to the next line lose their marks and keep their look on both lines.
+func TestMarkdownKeepsBoldAndCodeAcrossWrappedLines(t *testing.T) {
+	pal := render.DefaultPalette()
+	lines := Markdown("Then **delete the old flow** with `make clean now` please", 16, pal, pal.Text)
+	scr := render.NewScreen(16, len(lines))
+	var text []string
+	for y, l := range lines {
+		text = append(text, l.Text)
+		l.Draw(scr, 0, y, 16, pal.Bg, pal)
+	}
+	if got := strings.Join(text, "|"); got != "Then delete the|old flow with|make clean now|please" {
+		t.Fatalf("lines: %s", got)
+	}
+	bold := func(x, y int) bool { return scr.CellAt(x, y).Attrs&vt.AttrBold != 0 }
+	if bold(0, 0) || !bold(5, 0) || !bold(0, 1) || !bold(7, 1) || bold(9, 1) {
+		t.Error("only \"delete the old flow\" is bold, on both of its lines")
+	}
+	if code := pal.SemanticColor("emerald"); scr.CellAt(0, 2).FG != code || scr.CellAt(13, 2).FG != code || scr.CellAt(0, 3).FG == code {
+		t.Error("only \"make clean now\" has the colour of code")
+	}
+}

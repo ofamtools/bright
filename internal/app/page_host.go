@@ -582,6 +582,22 @@ func (a *App) pageKey(name, mode string) bool {
 	return a.tellShown(in)
 }
 
+// hintBindings are the active bindings that the bottom bar and the inspector name. A key
+// that the page shown takes itself is left out: its hint would name what the key does elsewhere.
+func (a *App) hintBindings(facts domain.Facts) []keymap.Binding {
+	all := a.keymap.ActiveBindings(facts)
+	f, ok := a.hostedFacts()
+	if !ok || facts.OverlayOpen || a.inputMode() != "normal" {
+		return all
+	}
+	guards := a.keyGuards()
+	maps.Copy(guards, f.Extra)
+	return slices.DeleteFunc(all, func(b keymap.Binding) bool {
+		_, taken := a.hosted.key(pageID(facts.Page), b.Key, "normal", guards)
+		return taken
+	})
+}
+
 // pageSearchBox is the current page's own search box. It is false for a page that uses a
 // buffer of the shell.
 func (a *App) pageSearchBox() (page.SearchBox, bool) {

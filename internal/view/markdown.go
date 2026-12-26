@@ -1,15 +1,21 @@
 package view
 
 import (
+	"regexp"
+	"strings"
+	"unicode"
+
 	"bright/internal/render"
 	"bright/internal/vt"
 )
 
-// MarkdownLine is one line of a Markdown text laid out for the screen.
+// MarkdownLine is one line of a Markdown text laid out for the screen. Text is without the
+// marks of bold and code; Draw gives those parts their look.
 type MarkdownLine struct {
 	Text string
 	FG   vt.Color
 	Bold bool
+	line textLine
 }
 
 // Markdown lays out a text in w columns as the record pages do. Plain text is in fg.
@@ -17,10 +23,118 @@ func Markdown(text string, w int, pal render.Palette, fg vt.Color) []MarkdownLin
 	lines := markdown(text, w)
 	out := make([]MarkdownLine, len(lines))
 	for i, l := range lines {
-		out[i] = MarkdownLine{Text: l.text, FG: fg, Bold: l.bold}
+		out[i] = MarkdownLine{Text: l.text, FG: fg, Bold: l.bold, line: l}
 		if l.tone != "" {
 			out[i].FG = paint(pal, l.tone)
 		}
 	}
 	return out
+}
+
+// Draw paints the line in w columns, with its bold and code parts.
+func (m MarkdownLine) Draw(scr *render.Screen, x, y, w int, bg vt.Color, pal render.Palette) {
+	var attrs vt.Attr
+	if m.Bold {
+		attrs = vt.AttrBold
+	}
+	drawLine(m.line, scr, x, y, w, m.FG, bg, attrs, pal)
+}
+
+// inlineSpan is a part of one line: plain, "bold" or "code".
+type inlineSpan struct {
+	text, look string
+}
+
+var inlineMark = regexp.MustCompile("\\*\\*([^*\n]+)\\*\\*|`([^`\n]+)`")
+
+// inlineSpans splits a line at its **bold** and `code` parts and drops the marks.
+func inlineSpans(s string) []inlineSpan {
+	var out []inlineSpan
+	pos := 0
+	for _, m := range inlineMark.FindAllStringSubmatchIndex(s, -1) {
+		if m[0] > pos {
+			out = append(out, inlineSpan{text: s[pos:m[0]]})
+		}
+		if m[2] >= 0 {
+			out = append(out, inlineSpan{text: s[m[2]:m[3]], look: "bold"})
+		} else {
+			out = append(out, inlineSpan{text: s[m[4]:m[5]], look: "code"})
+		}
+		pos = m[1]
+	}
+	if pos < len(s) {
+		out = append(out, inlineSpan{text: s[pos:]})
+	}
+	return out
+}
+
+func plainText(spans []inlineSpan) string {
+	var b strings.Builder
+	for _, sp := range spans {
+		b.WriteString(sp.text)
+	}
+	return b.String()
+}
+
+// spreadSpans gives each wrapped line the spans of its own letters. Wrapping only drops or
+// adds spaces, so the letters of the lines follow those of the spans in order.
+func spreadSpans(spans []inlineSpan, lines []string) [][]inlineSpan {
+	var src []rune
+	var looks []string
+	for _, sp := range spans {
+		for _, r := range sp.text {
+			src, looks = append(src, r), append(looks, sp.look)
+		}
+	}
+	out := make([][]inlineSpan, len(lines))
+	at := 0
+	for i, line := range lines {
+		for _, r := range line {
+			look := ""
+			if unicode.IsSpace(r) {
+				if at < len(src) && unicode.IsSpace(src[at]) {
+					look = looks[at] // a space inside a part keeps its look
+				}
+				for at < len(src) && unicode.IsSpace(src[at]) {
+					at++
+				}
+			} else {
+				for at < len(src) && src[at] != r {
+					at++
+				}
+				if at < len(src) {
+					look = looks[at]
+					at++
+				}
+			}
+			if n := len(out[i]); n > 0 && out[i][n-1].look == look {
+				out[i][n-1].text += string(r)
+			} else {
+				out[i] = append(out[i], inlineSpan{text: string(r), look: look})
+			}
+		}
+	}
+	return out
+}
+
+// drawLine paints the line: bold parts bold, code parts in the colour of code blocks.
+func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attrs vt.Attr, pal render.Palette) {
+	if len(l.spans) == 0 {
+		scr.DrawText(x, y, w, l.text, fg, bg, attrs)
+		return
+	}
+	right := x + w
+	for _, sp := range l.spans {
+		if x >= right {
+			return
+		}
+		spFG, spAttrs := fg, attrs
+		switch sp.look {
+		case "bold":
+			spAttrs |= vt.AttrBold
+		case "code":
+			spFG = paint(pal, "emerald")
+		}
+		x = scr.DrawText(x, y, right-x, sp.text, spFG, bg, spAttrs)
+	}
 }

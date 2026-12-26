@@ -16,3 +16,13 @@ func (a *App) openByPane() dispatch.Result {
 func (a *App) byPaneInNavigation() bool {
 	return a.settingBool(domain.ByPanePageSetting, true)
 }
+
+// pageName is how the status line names a page: the label of its pin, or else its id.
+func pageName(id pageID) string {
+	for _, aux := range pinnableAuxPages {
+		if aux.id == id {
+			return aux.label
+		}
+	}
+	return string(id)
+}

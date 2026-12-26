@@ -249,7 +249,11 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 			badges = append(badges, badge{kind: kind, label: label, urgent: urgent, recs: recs})
 		}
 	}
-	add("questions", plural(len(r.questions[id]), "question"), true, r.questions[id])
+	questions := plural(len(r.questions[id]), "question")
+	if n := len(questionGroups(r.questions[id])); n > 1 {
+		questions += fmt.Sprintf(" in %d groups", n)
+	}
+	add("questions", questions, true, r.questions[id])
 	if row.waiting > 0 {
 		add("messages", plural(row.waiting, "message")+" waiting", true, []domain.Record{row.rec})
 	}
@@ -386,3 +390,23 @@ func plural(n int, word string) string {
 }
 
 func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
+
+// questionGroups splits questions the way the Questions page groups them, in their order.
+func questionGroups(qs []domain.Record) [][]domain.Record {
+	at := map[string]int{}
+	var out [][]domain.Record
+	for _, q := range qs {
+		key := cmp.Or(strings.TrimSpace(q.StringProp("batchId")), strings.TrimSpace(q.StringProp("groupId")), "task:"+q.StringProp("taskId"))
+		i, ok := at[key]
+		if !ok {
+			i, at[key] = len(out), len(out)
+			out = append(out, nil)
+		}
+		out[i] = append(out[i], q)
+	}
+	return out
+}
+
+func questionGroupTitle(q domain.Record) string {
+	return cmp.Or(strings.TrimSpace(q.StringProp("batchTitle")), strings.TrimSpace(q.StringProp("groupTitle")), "Other questions")
+}

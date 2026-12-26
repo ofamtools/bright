@@ -96,7 +96,7 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 	// TOP ACTIONS from active minor modes + keymap
 	a.screen.DrawText(x, y, w, "TOP ACTIONS   ; all", pal.Blue, pal.Surface, vt.AttrBold)
 	y++
-	bindings := a.keymap.ActiveBindings(inspFacts)
+	bindings := a.hintBindings(inspFacts)
 	shown := 0
 	for _, b := range bindings {
 		if shown >= 6 || y >= r.Y+r.H-8 {

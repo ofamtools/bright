@@ -10,7 +10,8 @@ import (
 )
 
 // The setting takes the By pane page out of the page picker and the pins. Its command opens
-// it either way, and enter on the questions badge lands on the Questions page, on that question.
+// it either way, the hints name no key that the page takes, and enter on the questions badge
+// lands on the Questions page, on that question.
 func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
 	u := newHub(t, 132, 40)
 	u.mux.add("pane-a", "Alpha", "", "idle")
@@ -38,6 +39,14 @@ func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
 		t.Fatalf("the page shows the pane, its badge and the last exchange:\n%s", got)
 	}
 	u.wantFocused("pane", "pane-a")
+	// The page takes enter, a and f itself, so no hint names what they do on other pages.
+	if got := u.screen(); strings.Contains(got, "enter attach") || strings.Contains(got, "a attach") || strings.Contains(got, "cycle view") {
+		t.Errorf("a hint names a key that does something else on this page:\n%s", got)
+	}
+	u.press("g", "j", "b", "y", " ", "p", "a", "n", "e", "enter")
+	if got := u.screen(); u.a.ui.page != pageByPane || !strings.Contains(got, "Page -> By pane") {
+		t.Errorf("the page picker opens the page and names it in the status line:\n%s", got)
+	}
 	u.press("enter", "k", "enter")
 	if u.a.ui.page != pageQuestions {
 		t.Fatalf("enter on the questions badge opened %q:\n%s", u.a.ui.page, u.screen())

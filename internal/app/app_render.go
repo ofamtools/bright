@@ -304,7 +304,7 @@ func (a *App) drawBottomBar(sw, y int, pal render.Palette, facts domain.Facts) {
 		x = a.screen.DrawTruncated(x, y, sw/2, a.ui.statusMsg+"  │  ", fg, pal.Surface, vt.AttrBold)
 	}
 
-	bindings := a.keymap.ActiveBindings(facts)
+	bindings := a.hintBindings(facts)
 	for _, b := range bindings {
 		if x >= sw-4 {
 			break

@@ -110,7 +110,7 @@ type bodyLine struct {
 	text string
 	fg   vt.Color
 	attr vt.Attr
-	rich bool
+	md   *view.MarkdownLine // a line of the answer
 }
 
 // body lays out one exchange: who said it, the text, and the answer as Markdown.
@@ -141,11 +141,7 @@ func body(ex exchange, w int, pal render.Palette, now time.Time) []bodyLine {
 		return out
 	}
 	for _, line := range view.Markdown(answer, w, pal, pal.Text) {
-		l := bodyLine{text: line.Text, fg: line.FG, rich: true}
-		if line.Bold {
-			l.attr = vt.AttrBold
-		}
-		out = append(out, l)
+		out = append(out, bodyLine{text: line.Text, md: &line})
 	}
 	return out
 }
@@ -400,8 +396,8 @@ func (p *Page) drawTalk(c page.Canvas, s page.Snapshot, lay layout) {
 	c.Screen.DrawScrollBadge(x+w, y, p.scroll, min(lay.talkRows, len(lines)-p.scroll), len(lines), pal, pal.Bg)
 	for i := 0; i < lay.talkRows && p.scroll+i < len(lines); i++ {
 		line := lines[p.scroll+i]
-		if line.rich && line.attr == 0 {
-			c.Screen.DrawRichText(x, y+1+i, w, line.text, line.fg, pal.Bg, pal)
+		if line.md != nil {
+			line.md.Draw(c.Screen, x, y+1+i, w, pal.Bg, pal)
 			continue
 		}
 		c.Screen.DrawText(x, y+1+i, w, line.text, line.fg, pal.Bg, line.attr)
