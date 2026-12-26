@@ -32,12 +32,14 @@ func TestShellThatShowsAQuestionTakesTextAndSeesRecalledLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	until("ready with the question on screen", func() bool { return sess.questionShown() && m.Ready(info.ID) })
+	empty, _ := m.SnapshotText(info.ID)
 	if err := m.Write(info.ID, []byte("\x1b[A")); err != nil {
 		t.Fatal(err)
 	}
 	if m.BoxEmpty(info.ID) {
 		t.Fatal("a recalled line counts as empty")
 	}
+	until("showing the recalled line", func() bool { text, _ := m.SnapshotText(info.ID); return text != empty })
 	before, _ := m.SnapshotText(info.ID)
 	_ = m.Write(info.ID, []byte{0x03})
 	// The terminal throws away what is typed until the shell has handled the ctrl+c.
