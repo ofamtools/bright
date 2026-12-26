@@ -1,4 +1,4 @@
-{"version":"v0.3.105",
+{"version":"v0.3.106",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -82,6 +82,7 @@
 ,{"id":"bind.page.gQ","title":"my questions","action":"ui.page.goto","key":"g Q","mode":"normal"}
 ,{"id":"bind.page.gm","title":"prototypes","action":"ui.page.goto","key":"g m","mode":"normal"}
 ,{"id":"bind.page.gq","title":"decisions","action":"ui.page.goto","key":"g q","mode":"normal"}
+,{"id":"bind.page.topics","title":"topics","action":"ui.page.topics","key":"g I","mode":"normal"}
 ,{"id":"bind.pane.attach_a","title":"attach","action":"pane.attach","key":"a","mode":"minor.pane","when":"focusedKind==pane && !dotFocused"}
 ,{"id":"bind.pane.attach_i","title":"attach","action":"pane.attach","key":"i","mode":"minor.pane","when":"focusedKind==pane && !dotFocused"}
 ,{"id":"bind.pane.live.copy_mode","title":"copy mode","action":"pane.copy_mode","key":"ctrl+a [","mode":"minor.pane.live","when":"liveAttach"}
@@ -400,6 +401,9 @@
 ,{"id":"ui.multiline_compact_fields","title":"Compact Multi-Line Text Fields","value":true}
 ,{"id":"ui.noun_default_show_view","title":"Use Per-Noun Default Show View","value":true}
 ,{"id":"ui.nouns_page","title":"Nouns Page","value":true}
+,{"id":"ui.page_tabs_keep_minutes","title":"Tabs for the Pages of Agents: Keep (minutes)","value":60}
+,{"id":"ui.page_tabs_max","title":"Tabs for the Pages of Agents: How Many","value":3}
+,{"id":"ui.page_tabs_new","title":"Tabs for the Pages of Agents","value":true}
 ,{"id":"ui.pane_noise_free_artifacts","title":"Noise-Free: Show Artifacts","value":false}
 ,{"id":"ui.pane_noise_free_default","title":"Noise-Free Pane View Default","value":false}
 ,{"id":"ui.pane_noise_free_prompts","title":"Noise-Free: Show Prompts","value":true}
@@ -459,6 +463,7 @@
 ,{"id":"ui.whatsnew_count","title":"What's New Count","value":true}
 ,{"id":"ui.whatsnew_here","title":"What's New: Where You Are","value":true}
 ,{"id":"ui.whatsnew_page","title":"What's New Page","value":true}
+,{"id":"ui.whatsnew_release","title":"What's New: A Page for Each Release","value":true}
 ,{"id":"ui.whatsnew_strip","title":"What's New Steps Strip","value":true}
 ,{"id":"ui.work_page","title":"Work Page","value":true}
 ,{"id":"usage.providers_enabled","title":"Tracked Usage Providers","value":"google,anthropic,openai"}
@@ -535,6 +540,7 @@
 ,{"id":"noun.list","title":"List noun schemas"}
 ,{"id":"noun.missing_action","title":"Add missing action for noun"}
 ,{"id":"noun.sync_tailors","title":"Sync tailor tasks and lanes for every noun"}
+,{"id":"page.close_tab","title":"Close page tab"}
 ,{"id":"page.create","title":"Create custom page"}
 ,{"id":"page.list","title":"List custom pages"}
 ,{"id":"page.open","title":"Open custom page","key":"g v"}
@@ -740,6 +746,7 @@
 ,{"id":"ui.page.pins","title":"Open Page Pin & Tailored Editors","key":"g e"}
 ,{"id":"ui.page.prev","title":"Previous page","key":"["}
 ,{"id":"ui.page.prompts","title":"Open Saved Prompts page","key":"g S"}
+,{"id":"ui.page.release","title":"Open a release"}
 ,{"id":"ui.page.replay","title":"Open Replay Player & Editor","key":"g R"}
 ,{"id":"ui.page.repos","title":"Open Repos"}
 ,{"id":"ui.page.schedules","title":"Open Schedules & Monitor","key":"g s"}
@@ -758,6 +765,8 @@
 ,{"id":"ui.tasks_drawer.toggle","title":"Toggle tasks modal","key":"T"}
 ,{"id":"ui.theme.cycle","title":"Cycle theme","key":"g t"}
 ,{"id":"ui.theme.pick","title":"Pick theme","key":"g T"}
+,{"id":"ui.view.change_slot","title":"Change a slot"}
+,{"id":"ui.view.try_on","title":"Show a record with a view"}
 ,{"id":"ui.work.next_tab","title":"Next Work tab","key":")"}
 ,{"id":"ui.work.prev_tab","title":"Previous Work tab","key":"("}
 ,{"id":"usage.refresh","title":"Refresh provider usage"}
@@ -769,6 +778,16 @@
 ,{"id":"video.extract_frames","title":"Extract video keyframes","key":"f"}
 ,{"id":"video.play","title":"Play video","key":"o"}
 ,{"id":"video.transcribe","title":"Transcribe video","key":"x"}
+,{"id":"view.add_slot","title":"Add a slot to a view"}
+,{"id":"view.apply","title":"Apply a view from JSON"}
+,{"id":"view.edit","title":"Edit a view in your editor"}
+,{"id":"view.export","title":"Print a view"}
+,{"id":"view.list","title":"List views"}
+,{"id":"view.move_slot","title":"Move a slot of a view"}
+,{"id":"view.remove_slot","title":"Remove a slot from a view"}
+,{"id":"view.reset","title":"Reset a view"}
+,{"id":"view.set","title":"Change a slot of a view"}
+,{"id":"view.slots","title":"List the slots of a view"}
 ,{"id":"view.use","title":"Use view","key":"g V"}
 ,{"id":"web.open","title":"Open Web UI in browser","key":"g W"}
 ,{"id":"worktree.cleanup","title":"Clean up git worktree","key":"x"}

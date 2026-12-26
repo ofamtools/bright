@@ -1,5 +1,112 @@
 [
   {
+    "version": "v0.3.106",
+    "date": "2026-12-25",
+    "summary": "Real answers on cards, a page per release, tabs for new pages",
+    "changes": [
+      {
+        "text": "Cards in Tasks show your prompt and the agent's real answer",
+        "where": "Tasks > Thread",
+        "open": "tasks",
+        "steps": [
+          {
+            "key": "enter",
+            "does": "on a card, opens the whole prompt and answer"
+          }
+        ],
+        "expect": "[You] with your prompt, then [Agent] with the answer. Tables are drawn as columns. No summary.",
+        "feature": "Cards"
+      },
+      {
+        "text": "Each release has its own page: new keys, settings and actions",
+        "where": "What's new",
+        "open": "whatsnew",
+        "steps": [
+          {
+            "key": "l",
+            "does": "opens the release of the selected entry"
+          },
+          {
+            "key": "J",
+            "does": "goes to the release before"
+          },
+          {
+            "key": "space",
+            "does": "sets the marked choice, or turns a key on or off"
+          },
+          {
+            "key": "esc",
+            "does": "goes back to all releases"
+          }
+        ],
+        "expect": "Sections with counts. A sign marks what is not the default.",
+        "setting": "ui.whatsnew_release",
+        "feature": "What's new"
+      },
+      {
+        "text": "Pages that agents make get a tab, with a dot until you look",
+        "where": "Top bar",
+        "open": "focus",
+        "steps": [
+          {
+            "key": "g v",
+            "does": "lists all pages, those you have not opened first"
+          },
+          {
+            "key": "enter",
+            "does": "opens the page, and the dot goes"
+          },
+          {
+            "key": "g b",
+            "does": "keeps its tab for good; once more takes the tab off"
+          }
+        ],
+        "expect": "At most 3 such tabs, the rest is counted as +N new. An hour after you left a page its tab goes; the page stays in g v.",
+        "setting": "ui.page_tabs_new",
+        "feature": "Pages"
+      },
+      {
+        "text": "Change what a card or page shows, spot by spot. Agents can too",
+        "where": "Data, Views",
+        "open": "data",
+        "steps": [
+          {
+            "key": "g j",
+            "does": "type view, then enter: the list of views"
+          },
+          {
+            "key": "enter",
+            "does": "opens a view with its slots"
+          },
+          {
+            "key": "enter",
+            "does": "on a slot, opens what you can do with it"
+          },
+          {
+            "key": "u",
+            "does": "takes the last change back"
+          }
+        ],
+        "expect": "The page changes right away. On the command line: bright view slots repo.show, then bright view set repo.show title=path. bright view reset repo.show brings it back.",
+        "feature": "Views"
+      },
+      {
+        "text": "Config shows every choice of a setting; g I opens Topics",
+        "where": "Config",
+        "open": "config",
+        "look": "Search for pane.message_queue",
+        "expect": "In Config all choices stand on the row, with the present one filled in and the default marked. g I opens the Topics page.",
+        "feature": "Config",
+        "steps": [
+          {
+            "key": "g I",
+            "does": "opens Topics, from any page"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "version": "v0.3.105",
     "date": "2026-12-25",
     "summary": "The history keeps only real changes",

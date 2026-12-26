@@ -1,4 +1,30 @@
 [
+{"version":"v0.3.106","since":"v0.3.105",
+"keys":[
+{"what":"new","now":{"id":"bind.page.topics","title":"topics","action":"ui.page.topics","key":"g I","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.page_tabs_keep_minutes","title":"Tabs for the Pages of Agents: Keep (minutes)","value":60}}
+,{"what":"new","now":{"id":"ui.page_tabs_max","title":"Tabs for the Pages of Agents: How Many","value":3}}
+,{"what":"new","now":{"id":"ui.page_tabs_new","title":"Tabs for the Pages of Agents","value":true}}
+,{"what":"new","now":{"id":"ui.whatsnew_release","title":"What's New: A Page for Each Release","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"page.close_tab","title":"Close page tab"}}
+,{"what":"new","now":{"id":"ui.page.release","title":"Open a release"}}
+,{"what":"new","now":{"id":"ui.view.change_slot","title":"Change a slot"}}
+,{"what":"new","now":{"id":"ui.view.try_on","title":"Show a record with a view"}}
+,{"what":"new","now":{"id":"view.add_slot","title":"Add a slot to a view"}}
+,{"what":"new","now":{"id":"view.apply","title":"Apply a view from JSON"}}
+,{"what":"new","now":{"id":"view.edit","title":"Edit a view in your editor"}}
+,{"what":"new","now":{"id":"view.export","title":"Print a view"}}
+,{"what":"new","now":{"id":"view.list","title":"List views"}}
+,{"what":"new","now":{"id":"view.move_slot","title":"Move a slot of a view"}}
+,{"what":"new","now":{"id":"view.remove_slot","title":"Remove a slot from a view"}}
+,{"what":"new","now":{"id":"view.reset","title":"Reset a view"}}
+,{"what":"new","now":{"id":"view.set","title":"Change a slot of a view"}}
+,{"what":"new","now":{"id":"view.slots","title":"List the slots of a view"}}
+]},
 {"version":"v0.3.105","since":"v0.3.104",
 "settings":[
 {"what":"new","now":{"id":"history.keep_all","title":"Keep Every Change in the History","value":false}}
