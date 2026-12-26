@@ -10,6 +10,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/render"
+	"bright/internal/store"
 	"bright/internal/textedit"
 )
 
@@ -82,6 +83,10 @@ type navEntry struct {
 }
 
 type dataCache struct {
+	stored         *store.Mirror
+	from           listInputs       // what the lists were made with, besides the records
+	listed         map[string]int64 // the load that last made the list of a noun, "" for all
+	keys           []domain.Record  // what the keymap has
 	dotRecords     map[domain.Ref]domain.Record
 	dotRels        []domain.Relation
 	dotLoadErr     string
@@ -225,21 +230,6 @@ func (c *dataCache) checklistList() []domain.Record     { return c.checklists }
 func (c *dataCache) checklistItemList() []domain.Record { return c.checklistItems }
 func (c *dataCache) schemaList() []domain.NounSchema    { return c.schemas }
 func (c *dataCache) currentPalette() render.Palette     { return c.palette }
-func (c *dataCache) loadProjectIndex(idx *projectIndex, version int64, tasks *taskIndex) {
-	idx.load(version, c.projects, c.dotRecords, c.dotRels, tasks)
-}
-func (c *dataCache) setViews(v []domain.Record)   { c.views = v }
-func (c *dataCache) setPrompts(p []domain.Record) { c.prompts = p }
-func (c *dataCache) setScopes(s []domain.Record)  { c.scopes = s }
-func (c *dataCache) setChecklists(lists, items []domain.Record) {
-	c.checklists = lists
-	c.checklistItems = items
-}
-func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
-	c.contexts = contexts
-	c.dirs = dirs
-}
-func (c *dataCache) setFiles(files []domain.Record) { c.files = files }
 func (c *dataCache) projectMembers(id string) map[domain.Ref]bool {
 	return c.projectSet[id]
 }
@@ -292,56 +282,6 @@ func (c *dataCache) settingString(id, fallback string) string {
 	}
 	return fallback
 }
-func (c *dataCache) filterByProject(projFilter string, match func(domain.Record) bool) {
-	if projFilter == "" {
-		return
-	}
-	members := c.projectSet[projFilter]
-	keep := func(list []domain.Record) []domain.Record {
-		if len(members) == 0 && match == nil {
-			return nil
-		}
-		out := make([]domain.Record, 0, len(list))
-		for _, r := range list {
-			if members[r.Ref()] || (match != nil && match(r)) {
-				out = append(out, r)
-			}
-		}
-		return out
-	}
-	c.tasks = keep(c.tasks)
-	c.turns, c.storedTurns = keep(c.turns), keep(c.storedTurns)
-	c.prs = keep(c.prs)
-	c.slackMsgs = keep(c.slackMsgs)
-	c.videos = keep(c.videos)
-	c.links = keep(c.links)
-	c.documents = keep(c.documents)
-	c.contexts = keep(c.contexts)
-	c.dirs = keep(c.dirs)
-	c.files = keep(c.files)
-	c.snippets = keep(c.snippets)
-	c.questions = keep(c.questions)
-	c.decisions = keep(c.decisions)
-	c.lanes = keep(c.lanes)
-	c.services = keep(c.services)
-	c.summaryReports = keep(c.summaryReports)
-	c.savedPanes = keep(c.savedPanes)
-	c.runs = keep(c.runs)
-	c.worktrees = keep(c.worktrees)
-	c.checklists = keep(c.checklists)
-	keptLists := make(map[string]bool, len(c.checklists))
-	for _, cl := range c.checklists {
-		keptLists[cl.ID] = true
-	}
-	filteredItems := make([]domain.Record, 0, len(c.checklistItems))
-	for _, it := range c.checklistItems {
-		if keptLists[it.StringProp("checklistId")] || members[it.Ref()] || (match != nil && match(it)) {
-			filteredItems = append(filteredItems, it)
-		}
-	}
-	c.checklistItems = filteredItems
-}
-
 func (u *uiState) activeProject() string              { return u.activeProjectFilter }
 func (u *uiState) onPage(id pageID) bool              { return u.page == id }
 func (u *uiState) currentPage() pageID                { return u.page }
@@ -351,9 +291,6 @@ func (u *uiState) cachedContexts() []domain.Record    { return u.cache.contextLi
 func (u *uiState) cachedDirs() []domain.Record        { return u.cache.dirList() }
 func (u *uiState) cachedSchemas() []domain.NounSchema { return u.cache.schemaList() }
 func (u *uiState) currentPalette() render.Palette     { return u.cache.currentPalette() }
-func (u *uiState) loadProjectIndex(idx *projectIndex, version int64, tasks *taskIndex) {
-	u.cache.loadProjectIndex(idx, version, tasks)
-}
 func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
 	return u.cache.projectMembers(id)
 }

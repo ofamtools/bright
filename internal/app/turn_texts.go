@@ -43,14 +43,6 @@ func newTurnTexts(st *store.Store, limit int, redraw func()) *turnTexts {
 	return &turnTexts{store: st, limit: limit, texts: map[string]turnCopy{}, redraw: redraw}
 }
 
-// shownTurns are turns as they are stored, and the copies of them for the pages that show
-// a conversation: with their whole texts as far as they were read, and the last reply as the
-// answer.
-func (a *App) shownTurns(ctx context.Context, q domain.Query) (stored, shown []domain.Record) {
-	stored, _ = a.store.List(ctx, q)
-	return stored, a.turnTexts.shown(stored)
-}
-
 // storedOf is the record as it is stored. A page that shows a conversation has a copy of a
 // turn, whose texts are made for reading. What leaves a page, to the inspector, a form or
 // an action, is the stored record again, so that a copy is never shown as the record's
@@ -72,7 +64,9 @@ func (a *App) storedFacts(f page.Facts) page.Facts {
 	return f
 }
 
-// setTurns takes the turns as they are stored and the copies of them for reading.
+// setTurns takes the turns as they are stored and the copies of them for the pages that show a
+// conversation: with their whole texts as far as they were read, and the last reply as the
+// answer.
 func (c *dataCache) setTurns(stored, shown []domain.Record) { c.storedTurns, c.turns = stored, shown }
 
 // turnList is the turns as they are stored, or the copies for reading.

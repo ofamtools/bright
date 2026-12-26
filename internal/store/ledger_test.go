@@ -112,7 +112,7 @@ func TestStateLeavesNoHistoryAndOtherProcessesSeeIt(t *testing.T) {
 	if n := number(t, st, `SELECT COUNT(*) FROM events`); n != rows {
 		t.Errorf("%d history rows", n-rows)
 	}
-	if n := number(t, st, `SELECT COUNT(*) FROM record_signals`); n != 1 {
+	if n := number(t, st, `SELECT COUNT(*) FROM record_signals WHERE ref_kind <> '*'`); n != 1 {
 		t.Errorf("%d signal rows for one record", n)
 	}
 	save(t, other, pane, map[string]any{"lastOutput": "mine"})

@@ -163,8 +163,6 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 		rec.CreatedAt = now
 	}
 	rec.UpdatedAt = now
-	ep := s.epoch.Add(1)
-	rec.Epoch = ep
 	raw, err := json.Marshal(rec.Props)
 	if err != nil {
 		return err
@@ -177,6 +175,11 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 		return err
 	}
 	rec.Kind = s.movedLocked(ctx, rec.Ref()).Kind
+	touches := []touch{replaced(rec.Ref())}
+	for _, rel := range rels {
+		touches = append(touches, linked(rel.From))
+	}
+	rec.Epoch = s.moveEpochLocked(touches...)
 	var schema domain.NounSchema
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: rec.Kind}); err == nil {
 		schema = nRec.NounSchema()
@@ -188,7 +191,7 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT OR REPLACE INTO records(kind, id, props_json, created_at, updated_at, epoch) VALUES(?, ?, ?, ?, ?, ?)`,
-		rec.Kind, rec.ID, string(raw), rec.CreatedAt.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), ep,
+		rec.Kind, rec.ID, string(raw), rec.CreatedAt.Format(time.RFC3339Nano), now.Format(time.RFC3339Nano), rec.Epoch,
 	)
 	if err == nil {
 		err = syncRefRelationsTx(ctx, tx, rec, schema, now)
@@ -260,7 +263,7 @@ func (s *Store) applyUndoDeleteRecord(ctx context.Context, undoneSeq int64, ref 
 		s.mu.Unlock()
 		return err
 	}
-	s.epoch.Add(1)
+	s.moveEpochLocked(replaced(ref))
 	ev, err := s.appendEventTx(ctx, tx, "record.undone", ref, map[string]any{
 		"undoneSeq": undoneSeq,
 		"removed":   ref.String(),

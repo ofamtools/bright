@@ -131,18 +131,25 @@ func (s *Store) logUpdateTx(ctx context.Context, tx *sql.Tx, before, after domai
 	if entry != nil {
 		return s.appendEventTx(ctx, tx, "record.updated", after.Ref(), entry)
 	}
-	res, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO record_signals(ref_kind, ref_id) VALUES(?, ?)`, after.Kind, after.ID)
-	if err != nil {
+	if err := s.signalTx(ctx, tx, after.Ref()); err != nil {
 		return domain.Event{}, err
 	}
-	seq, err := res.LastInsertId()
-	if err != nil {
-		return domain.Event{}, err
-	}
-	s.outside.wroteSignal(seq)
 	payload := map[string]any{"before": before, "after": after}
 	markAutomatic(ctx, payload)
 	return domain.Event{Timestamp: time.Now().UTC(), Kind: "record.updated", Ref: after.Ref(), Payload: payload}, nil
+}
+
+// signalTx tells other processes that a record changed, or all of them for anyRecord.
+func (s *Store) signalTx(ctx context.Context, tx *sql.Tx, ref domain.Ref) error {
+	res, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO record_signals(ref_kind, ref_id) VALUES(?, ?)`, ref.Kind, ref.ID)
+	if err != nil {
+		return err
+	}
+	seq, err := res.LastInsertId()
+	if err == nil {
+		s.outside.wroteSignal(seq)
+	}
+	return err
 }
 
 // sameRelation reports whether the relation is there already with the same data, and since when.

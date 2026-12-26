@@ -23,7 +23,7 @@ type kindVersion struct {
 
 // kindSource says where the records came from. While it is the same, so are they.
 type kindSource struct {
-	load     int64
+	load     int64      // the one that last made the list of this noun
 	stored   bool       // turns as they are stored, not the copies for reading
 	revealed domain.Ref // the record that is listed because enter went to it
 	epoch    int64      // of the store, when there is such a record: it is read anew each time
@@ -52,7 +52,7 @@ func sameRecord(x, y domain.Record) bool {
 }
 
 func (a *App) recordsVersion(kind string) int64 {
-	from := kindSource{load: a.dataVersion(), stored: a.showsProperties()}
+	from := kindSource{load: a.ui.listedAt(kind), stored: a.showsProperties()}
 	if rec, ok := a.revealedOf(kind); ok {
 		from.revealed, from.epoch = rec.Ref(), a.store.Epoch()
 	}

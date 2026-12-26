@@ -38,6 +38,7 @@ type Store struct {
 	subscribers map[int]func(domain.Event)
 	nextSubID   int
 	outside     outsideWatch
+	changes     changeLog
 	guards      writeGuards
 }
 
@@ -98,9 +99,12 @@ func (s *Store) Epoch() int64 {
 }
 
 // BumpEpoch advances the local store epoch when an out-of-process writer (e.g. bright daemon)
-// notifies this client that SQLite WAL state has changed.
+// notifies this client that SQLite WAL state has changed. Nobody knows then what is another, so
+// who shows the data reads all of them again.
 func (s *Store) BumpEpoch() int64 {
-	return s.epoch.Add(1)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.moveEpochBlindLocked()
 }
 
 // Subscribe registers a callback invoked after every committed mutation event.
@@ -182,6 +186,7 @@ CREATE INDEX IF NOT EXISTS idx_events_undone ON events(seq) WHERE kind = 'record
 	if err := s.db.QueryRow(`SELECT MAX(epoch) FROM records`).Scan(&maxEpoch); err == nil && maxEpoch.Valid {
 		s.epoch.Store(maxEpoch.Int64)
 	}
+	s.changes.begin(s.epoch.Load())
 	return nil
 }
 
@@ -230,7 +235,6 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	}
 	stampSetBy(kind, nil, cleanProps, cleanProps)
 	stampPageNews(ctx, kind, nil, cleanProps, cleanProps, now)
-	ep := s.epoch.Add(1)
 	s.mu.Lock()
 	db, err := s.openDBLocked()
 	if err != nil {
@@ -246,6 +250,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
 		schema = nRec.NounSchema()
 	}
+	ep := s.moveEpochLocked(wrote(domain.Ref{Kind: kind, ID: id}))
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -384,7 +389,7 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 		s.mu.Unlock()
 		return err
 	}
-	s.epoch.Add(1)
+	s.moveEpochLocked(replaced(ref))
 	ev, err := s.appendEventTx(ctx, tx, "record.deleted", ref, map[string]any{
 		"before":    before,
 		"relations": incidentRels,
@@ -429,7 +434,6 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 	}
 	defer rows.Close()
 
-	search := domain.CompileFilterMode(q.Mode, q.Search)
 	var out []domain.Record
 	for rows.Next() {
 		var kind, id, raw, createdStr, updatedStr string
@@ -450,39 +454,47 @@ func (s *Store) List(ctx context.Context, q domain.Query) ([]domain.Record, erro
 		return nil, err
 	}
 
-	if !search.IsEmpty() {
+	return arrange(q, out, func(kind string) string {
+		noun, _ := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind})
+		return noun.NounSchema().EffectiveLabelProp()
+	}), nil
+}
+
+// arrange searches, sorts and cuts records that passed the filters of q and are in the order of
+// the table. It uses recs itself. labelOf is the property that names a record of a kind.
+func arrange(q domain.Query, recs []domain.Record, labelOf func(kind string) string) []domain.Record {
+	if search := domain.CompileFilterMode(q.Mode, q.Search); !search.IsEmpty() {
 		labels := map[string]string{}
 		scores := map[domain.Ref]int{}
-		filtered := out[:0]
-		for _, rec := range out {
+		found := recs[:0]
+		for _, rec := range recs {
 			if labels[rec.Kind] == "" {
-				schema, _ := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: rec.Kind})
-				labels[rec.Kind] = schema.NounSchema().EffectiveLabelProp()
+				labels[rec.Kind] = labelOf(rec.Kind)
 			}
 			if score, ok := search.MatchRecord(rec, labels[rec.Kind]); ok {
-				filtered = append(filtered, rec)
+				found = append(found, rec)
 				scores[rec.Ref()] = score
 			}
 		}
-		out = filtered
+		recs = found
 		if q.SortBy == "" {
-			sort.SliceStable(out, func(i, j int) bool { return scores[out[i].Ref()] > scores[out[j].Ref()] })
+			sort.SliceStable(recs, func(i, j int) bool { return scores[recs[i].Ref()] > scores[recs[j].Ref()] })
 		}
 	}
 	if q.SortBy != "" {
-		sort.SliceStable(out, func(i, j int) bool {
-			a := strings.ToLower(out[i].StringProp(q.SortBy))
-			b := strings.ToLower(out[j].StringProp(q.SortBy))
+		sort.SliceStable(recs, func(i, j int) bool {
+			a := strings.ToLower(recs[i].StringProp(q.SortBy))
+			b := strings.ToLower(recs[j].StringProp(q.SortBy))
 			if q.Desc {
 				return a > b
 			}
 			return a < b
 		})
 	}
-	if q.Limit > 0 && len(out) > q.Limit {
-		out = out[:q.Limit]
+	if q.Limit > 0 && len(recs) > q.Limit {
+		recs = recs[:q.Limit]
 	}
-	return out, nil
+	return recs
 }
 
 // Kinds returns every distinct noun kind currently present across schemas and records.
@@ -622,7 +634,7 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 		s.mu.Unlock()
 		return domain.Relation{}, err
 	}
-	s.epoch.Add(1)
+	s.moveEpochLocked(linked(from))
 	rel := domain.Relation{From: from, Edge: edge, To: to, Meta: meta, CreatedAt: now}
 	ev, err := s.appendEventTx(ctx, tx, "relation.created", from, map[string]any{
 		"relation": rel,
@@ -665,7 +677,7 @@ func (s *Store) Unrelate(ctx context.Context, from domain.Ref, edge string, to d
 		s.mu.Unlock()
 		return err
 	}
-	s.epoch.Add(1)
+	s.moveEpochLocked(linked(from))
 	ev, err := s.appendEventTx(ctx, tx, "relation.deleted", from, map[string]any{
 		"edge": edge,
 		"to":   to,

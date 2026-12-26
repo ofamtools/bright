@@ -49,6 +49,9 @@ func (w *outsideWatch) start(event, signal int64) {
 	w.signals.start(signal)
 }
 
+// again makes the next look read what is new also when nobody writes in between.
+func (w *outsideWatch) again() { w.version = -1 }
+
 func (w *outsideWatch) started() bool { return w.primed }
 
 func (w *outsideWatch) since() (event, signal int64) { return w.events.since(), w.signals.since() }
@@ -83,74 +86,123 @@ const maxOutsideEvents = 500
 
 // CheckOutside looks for writes by other processes since the last call. When there are any it
 // moves the epoch once and tells subscribers which records changed (events without a payload).
-// With nothing new it costs one PRAGMA. The first call only starts the watch.
+// With nothing new it costs one PRAGMA. The first call starts the watch: it reports nothing, but
+// moves the epoch, for who read the store before.
 func (s *Store) CheckOutside(ctx context.Context) (bool, error) {
-	events, err := s.outsideEvents(ctx)
-	if err != nil || len(events) == 0 {
+	events, fresh, err := s.outsideEvents(ctx)
+	if err != nil || !fresh {
 		return false, err
 	}
-	s.epoch.Add(1)
 	for _, ev := range events {
 		s.notify(ev)
 	}
 	return true, nil
 }
 
-func (s *Store) outsideEvents(ctx context.Context) ([]domain.Event, error) {
+// outsideEvents are the writes of others since the last look. When there are any, fresh is true
+// and the epoch has moved, with the names of what they touched as far as those are known.
+func (s *Store) outsideEvents(ctx context.Context) (events []domain.Event, fresh bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	db, err := s.openDBLocked()
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var version, lastEvent, lastSignal int64
 	if err := db.QueryRowContext(ctx, `PRAGMA data_version`).Scan(&version); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !s.outside.moved(version) {
-		return nil, nil
+		return nil, false, nil
 	}
+	defer func() {
+		if err != nil {
+			s.outside.again()
+		}
+	}()
 	if err := db.QueryRowContext(ctx, `SELECT (SELECT COALESCE(MAX(seq), 0) FROM events), (SELECT COALESCE(MAX(seq), 0) FROM record_signals)`).Scan(&lastEvent, &lastSignal); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !s.outside.started() {
 		s.outside.start(lastEvent, lastSignal)
-		return nil, nil
+		s.moveEpochBlindLocked() // nobody watched until now
+		return nil, false, nil
 	}
 	sinceEvent, sinceSignal := s.outside.since()
-	out, err := newRows(ctx, db, `SELECT seq, kind, ref_kind, ref_id FROM events WHERE seq > ? AND seq <= ? ORDER BY seq DESC`, sinceEvent, lastEvent, s.outside.ownEvent)
+	history, err := newRows(ctx, db, `SELECT seq, kind, ref_kind, ref_id,
+			kind='record.updated' AND (json_extract(payload_json,'$.before.id') IS NOT ref_id OR json_extract(payload_json,'$.before.kind') IS NOT ref_kind)
+		FROM events WHERE seq > ? AND seq <= ? ORDER BY seq DESC`, sinceEvent, lastEvent, s.outside.ownEvent)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	quiet, err := newRows(ctx, db, `SELECT seq, 'record.updated', ref_kind, ref_id FROM record_signals WHERE seq > ? AND seq <= ? ORDER BY seq DESC`, sinceSignal, lastSignal, s.outside.ownSignal)
+	quiet, err := newRows(ctx, db, `SELECT seq, 'record.updated', ref_kind, ref_id, 0 FROM record_signals WHERE seq > ? AND seq <= ? ORDER BY seq DESC`, sinceSignal, lastSignal, s.outside.ownSignal)
 	if err != nil {
-		return nil, err
-	}
-	for i := range quiet {
-		quiet[i].Seq = 0 // the number of a signal is not one of the history
+		return nil, false, err
 	}
 	s.outside.start(lastEvent, lastSignal)
-	return append(out, quiet...), nil
+	if history.none() && quiet.none() {
+		return nil, false, nil
+	}
+	if touches, known := history.and(quiet); known {
+		s.moveEpochLocked(touches...)
+	} else {
+		s.moveEpochBlindLocked()
+	}
+	signals := quiet.list()
+	for i := range signals {
+		signals[i].Seq = 0 // the number of a signal is not one of the history
+	}
+	return append(history.list(), signals...), true, nil
 }
 
-// newRows are the rows of others, oldest first.
-func newRows(ctx context.Context, db *sql.DB, query string, since, last int64, own func(int64) bool) ([]domain.Event, error) {
+// outsideRows are writes of others, oldest first, and what they touched.
+type outsideRows struct {
+	events  []domain.Event
+	touches []touch
+	blind   bool // there is more than the touches say
+}
+
+// take is false when there is no room for one more.
+func (r *outsideRows) take(ev domain.Event, renamed bool) bool {
+	if len(r.touches) >= maxOutsideEvents {
+		r.blind = true
+		return false
+	}
+	t, known := outsideTouch(ev, renamed)
+	r.touches = append(r.touches, t)
+	r.blind = r.blind || !known
+	if ev.Ref != anyRecord {
+		r.events = append(r.events, ev)
+	}
+	return true
+}
+
+func (r *outsideRows) none() bool           { return len(r.touches) == 0 }
+func (r *outsideRows) list() []domain.Event { return r.events }
+
+func (r *outsideRows) and(other *outsideRows) (touches []touch, known bool) {
+	return append(slices.Clone(r.touches), other.touches...), !r.blind && !other.blind
+}
+
+// newRows are the rows of others.
+func newRows(ctx context.Context, db *sql.DB, query string, since, last int64, own func(int64) bool) (*outsideRows, error) {
 	rows, err := db.QueryContext(ctx, query, since, last)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []domain.Event
+	out := &outsideRows{}
 	for rows.Next() {
 		var ev domain.Event
-		if err := rows.Scan(&ev.Seq, &ev.Kind, &ev.Ref.Kind, &ev.Ref.ID); err != nil {
+		var renamed bool
+		if err := rows.Scan(&ev.Seq, &ev.Kind, &ev.Ref.Kind, &ev.Ref.ID, &renamed); err != nil {
 			return nil, err
 		}
-		if !own(ev.Seq) && len(out) < maxOutsideEvents {
-			out = append(out, ev)
+		if !own(ev.Seq) && !out.take(ev, renamed) {
+			break
 		}
 	}
-	slices.Reverse(out)
+	slices.Reverse(out.events)
 	return out, rows.Err()
 }
 
