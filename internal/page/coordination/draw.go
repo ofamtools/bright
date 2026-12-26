@@ -213,7 +213,7 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 	cell(cols.branch, cols.branchW, it.Branch, dim, 0)
 	cell(cols.files, cols.filesW, it.FilesText(), dim, 0)
 	cell(cols.overlap, cols.overW, it.OverlapText(), pal.Orange, 0)
-	cell(cols.age, cols.ageW, domain.ShortAge(it.UpdatedAt, s.Now()), dim, 0)
+	cell(cols.age, cols.ageW, domain.AgeSince(it.UpdatedAt, s.Now()), dim, 0)
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X - 1, Y: y, W: r.W + 2, H: 1}, Scope: "page", Kind: "row", ID: it.Ref().ID, Index: i})
 }
 

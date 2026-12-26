@@ -27,7 +27,7 @@ func (r ReleaseTurn) Text(now time.Time) string {
 		return "free"
 	}
 	s := cmp.Or(r.Pane, r.PaneID) + " has it"
-	if age := ShortAge(r.Since, now); age != "" {
+	if age := AgeSince(r.Since, now); age != "" {
 		s += " since " + age
 	}
 	if r.Version != "" {
@@ -119,7 +119,7 @@ func (b WorkBoard) Lines(limit int) string {
 			hidden++
 			continue
 		}
-		rows = append(rows, []string{it.Who(), it.Name(), it.State(), cmp.Or(it.Branch, "-"), it.FilesText(), it.OverlapText(), ShortAge(it.UpdatedAt, b.ReadAt), it.Ref().String()})
+		rows = append(rows, []string{it.Who(), it.Name(), it.State(), cmp.Or(it.Branch, "-"), it.FilesText(), it.OverlapText(), AgeSince(it.UpdatedAt, b.ReadAt), it.Ref().String()})
 		groups = append(groups, it.Group)
 	}
 	width := make([]int, len(header))

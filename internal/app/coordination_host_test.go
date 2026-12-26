@@ -22,7 +22,7 @@ func TestCoordinationPageAndItsSetting(t *testing.T) {
 		pins = slices.ContainsFunc(u.a.pagePinItems(), func(it picker.Item) bool { return it.ID == "coordination" })
 		u.press("g", "j")
 		picks = slices.ContainsFunc(u.choices(), func(it picker.Item) bool { return it.ID == "page:coordination" })
-		u.press("esc")
+		u.press("esc", "esc") // leaves the filter, then the picker
 		return pins, picks
 	}
 	for _, on := range []bool{true, false} {

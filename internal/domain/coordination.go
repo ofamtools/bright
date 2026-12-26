@@ -2,7 +2,6 @@ package domain
 
 import (
 	"cmp"
-	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -267,19 +266,10 @@ func (b WorkBoard) Group(g WorkGroup) []WorkItem {
 	return out
 }
 
-// ShortAge is a time ago such as 4m, 3h or 2d.
-func ShortAge(since, now time.Time) string {
+// AgeSince is how long ago a time was, and nothing for a time that is not known.
+func AgeSince(since, now time.Time) string {
 	if since.IsZero() {
 		return ""
 	}
-	d := max(0, now.Sub(since))
-	switch {
-	case d < time.Minute:
-		return "now"
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", int(d.Minutes()))
-	case d < 48*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
-	}
-	return fmt.Sprintf("%dd", int(d.Hours()/24))
+	return ShortAge(now.Sub(since))
 }
