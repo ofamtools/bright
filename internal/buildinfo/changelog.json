@@ -1,5 +1,34 @@
 [
 {
+  "version": "v0.3.121",
+  "date": "2026-12-26",
+  "summary": "About shows what an update brings",
+  "changes": [
+    {
+      "text": "About shows What's new, also versions you do not have yet",
+      "where": "About",
+      "steps": [
+        {
+          "key": "g A",
+          "does": "opens About, with what an update brings on top"
+        },
+        {
+          "key": "enter",
+          "does": "opens an entry; esc closes it, and once more closes About"
+        },
+        {
+          "key": "u",
+          "does": "updates this window"
+        }
+      ],
+      "expect": "The top line says which versions and how many changes you get. Without an update it says that nothing newer is installed.",
+      "setting": "ui.about_changelog",
+      "feature": "About",
+      "open": "focus"
+    }
+  ]
+},
+{
   "version": "v0.3.120",
   "date": "2026-12-26",
   "summary": "Bright Web opens local Markdown, files, and directories; catalog list prints the full list",
