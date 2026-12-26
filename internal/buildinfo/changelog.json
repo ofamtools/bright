@@ -1,5 +1,70 @@
 [
   {
+    "version": "v0.3.110",
+    "date": "2026-12-26",
+    "summary": "Pages at the side, the last reply as the answer, and a Helpers page",
+    "changes": [
+      {
+        "text": "Your pages are a list at the side, with what each waits for",
+        "where": "Everywhere",
+        "open": "feed",
+        "steps": [
+          { "key": "g \\", "does": "goes to the list; enter opens a page" },
+          { "key": "g |", "does": "makes the list narrow or wide" },
+          { "key": "ctrl+w h", "does": "also goes to the list" }
+        ],
+        "expect": "d, e, * and # act only on the row you are on. For tabs at the top as before, set ui.tabs_place to top.",
+        "setting": "ui.tabs_place",
+        "feature": "Pages at the side"
+      },
+      {
+        "text": "The last reply of a turn is its answer",
+        "where": "Threads, Topics, Feed, Tasks",
+        "open": "topics",
+        "steps": [
+          { "key": "Z", "does": "opens the earlier replies, each with its time" }
+        ],
+        "expect": "No more Continued parts. A very short answer ends with +2 earlier. The whole text stays stored.",
+        "setting": "turns.all_replies",
+        "feature": "Answers"
+      },
+      {
+        "text": "Helpers: every AI call that Bright makes by itself",
+        "where": "Helpers",
+        "open": "helpers",
+        "steps": [
+          { "key": "enter", "does": "shows what it was asked and what it answered" },
+          { "key": "x", "does": "stops one that is at work" }
+        ],
+        "expect": "Turn summaries, topics, reports and the message check, with what they are doing now and how many tokens they used.",
+        "setting": "ui.helpers_page",
+        "feature": "Helpers"
+      },
+      {
+        "text": "ctrl+r switches the filter on every page",
+        "where": "Config, Tasks, Feed, Focus, Data",
+        "open": "config",
+        "steps": [
+          { "key": "/", "does": "starts the filter; its line names the mode" },
+          { "key": "ctrl+r", "does": "goes to the next mode, for all pages" }
+        ],
+        "expect": "The rows change at once, and the mode is the same everywhere.",
+        "feature": "Filter"
+      },
+      {
+        "text": "Closing a pane also ends the program in it",
+        "where": "Agents",
+        "open": "agents",
+        "steps": [
+          { "key": ":", "does": "type system and press enter to see what still runs" }
+        ],
+        "expect": "Counts for panes opened from now on. Also new: turn signals.screen_questions off and lines on the screen that look like questions are not saved.",
+        "setting": "signals.screen_questions",
+        "feature": "Panes"
+      }
+    ]
+  },
+  {
     "version": "v0.3.109",
     "date": "2026-12-26",
     "summary": "Unified ContextChain bindings and live configured key overrides across ;, :, ?, Inspector, and keymap",
