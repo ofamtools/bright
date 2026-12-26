@@ -1,0 +1,365 @@
+package runs
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+)
+
+type state string
+
+const (
+	failed  state = "failed"
+	lost    state = "lost"   // it says that it runs, but nothing has come from it for long
+	asking  state = "asking" // it waits for the owner's word
+	stuck   state = "stuck"  // its agent asks something, or went silent
+	paused  state = "paused" // the owner paused it
+	working state = "working"
+	queued  state = "queued"
+	done    state = "done"
+	stopped state = "stopped" // the owner stopped it
+)
+
+const (
+	// The engine writes to a run every few seconds while an agent works. A command is only
+	// heard of when it ends, so it may be silent for longer.
+	agentSilence   = 3 * time.Minute
+	commandSilence = time.Hour
+)
+
+// run is one run, read for the page: what it does now, and what it needs.
+type run struct {
+	rec    domain.Record
+	title  string // the task, or else the pipeline
+	pipe   string // name of the pipeline, unless title is that already
+	steps  []page.StepResult
+	plan   []page.Step // the steps as the pipeline has them now
+	on     int         // the step that it is at, or stopped at
+	st     state
+	reason why
+	quiet  time.Duration
+	open   bool // the terminal of the step's agent is still open
+	hidden bool // a newer run took its place
+}
+
+func (r run) record() domain.Record      { return r.rec }
+func (r run) id() string                 { return r.rec.ID }
+func (r run) name() string               { return r.title }
+func (r run) pipeline() string           { return r.pipe }
+func (r run) pipelineID() string         { return r.rec.StringProp("pipelineId") }
+func (r run) taskID() string             { return r.rec.StringProp("taskId") }
+func (r run) parts() []page.StepResult   { return r.steps }
+func (r run) part(i int) page.StepResult { return r.steps[i] }
+func (r run) at() int                    { return r.on }
+func (r run) state() state               { return r.st }
+func (r run) why() why                   { return r.reason }
+func (r run) agentOpen() bool            { return r.open }
+func (r run) silence() time.Duration     { return r.quiet }
+
+// live is a run that the engine should be busy with, or waiting in.
+func (r run) live() bool {
+	return slices.Contains([]state{working, queued, asking, stuck, paused}, r.st)
+}
+
+func (r run) step() page.StepResult {
+	if r.on < 0 || r.on >= len(r.steps) {
+		return page.StepResult{}
+	}
+	return r.steps[r.on]
+}
+
+// planned is step i as the pipeline has it now. It is empty when it is no longer there.
+func (r run) planned(i int) page.Step {
+	if i < 0 || i >= len(r.steps) {
+		return page.Step{}
+	}
+	if at := slices.IndexFunc(r.plan, func(s page.Step) bool { return s.ID != "" && s.ID == r.steps[i].ID }); at >= 0 {
+		return r.plan[at]
+	}
+	return page.Step{}
+}
+
+func (r run) whoDoes(i int) string {
+	plan, kind := r.planned(i), r.steps[i].Kind
+	if kindOf(kind) == kindGate && r.steps[i].Status == "failed" {
+		return "a check" // the owner can only stop a run, not fail it
+	}
+	return who(kind, plan.Harness, plan.Expect)
+}
+
+func (r run) ranFor(i int) time.Duration {
+	if r.steps[i].Status == "pending" {
+		return 0 // what it took before the run went back
+	}
+	return time.Duration(r.steps[i].DurationMs) * time.Millisecond
+}
+
+// last is when the last thing happened. Editing an old run later does not count.
+func (r run) last() time.Time {
+	var end time.Time
+	for i, p := range r.steps {
+		if !p.Started.IsZero() {
+			end = p.Started.Add(r.ranFor(i))
+		}
+	}
+	if end.IsZero() || r.live() || r.st == lost {
+		return r.rec.UpdatedAt
+	}
+	return end
+}
+
+func (r run) passed() int {
+	n := 0
+	for _, p := range r.steps {
+		if p.Status == "passed" {
+			n++
+		}
+	}
+	return n
+}
+
+func (r run) took() time.Duration {
+	var all time.Duration
+	for i := range r.steps {
+		all += r.ranFor(i)
+	}
+	return all
+}
+
+// storedOutput is how much of the output of a step stands in the run itself.
+const storedOutput = 2000
+
+// outputOf is what step i printed: all of it when the run has kept it in a file.
+func outputOf(rec domain.Record, steps []page.StepResult, i int, s page.Snapshot) string {
+	if i < 0 || i >= len(steps) {
+		return ""
+	}
+	if saved, ok := s.(page.StepOutputs); ok && steps[i].Status != "running" {
+		if text := saved.StepOutput(rec, i); text != "" {
+			return clean(text)
+		}
+	}
+	return clean(steps[i].Output)
+}
+
+// reasons remembers why runs failed, so that long outputs are read once.
+type reasons map[string]why
+
+func (r run) findReason(known reasons, s page.Snapshot) why {
+	key := fmt.Sprintf("%s %d", r.id(), r.rec.UpdatedAt.UnixNano())
+	if w, ok := known[key]; ok {
+		return w
+	}
+	text := clean(r.step().Output)
+	if len(text) >= storedOutput {
+		text = outputOf(r.rec, r.steps, r.on, s)
+	}
+	w := whyFailed(r.step(), r.rec.StringProp("summary"), text)
+	known[key] = w
+	return w
+}
+
+// readRun reads a stored run of pipe, whose steps are plan.
+func readRun(rec, pipe domain.Record, plan []page.Step, known reasons, busy followed, s page.Snapshot) run {
+	info := s.Run(rec)
+	r := run{rec: rec, title: info.Task, pipe: pipe.StringProp("title"), steps: info.Results, plan: plan}
+	if r.pipe == "" {
+		r.pipe, _, _ = strings.Cut(rec.StringProp("title"), " · ")
+	}
+	if r.title == rec.StringProp("taskId") { // no task, or one that is gone
+		r.title = rec.StringProp("taskTitle")
+	}
+	if r.title == "" {
+		r.title, r.pipe = cmp.Or(r.pipe, "A run"), ""
+	}
+	r.on = r.whereIs(rec.StringProp("currentStep"))
+	r.quiet = s.Now().Sub(rec.UpdatedAt)
+	if pane := r.step().Pane; pane != "" {
+		r.open = s.PaneAlive(pane)
+	}
+	r.st = r.readState(busy)
+	if r.st == failed {
+		r.reason = r.findReason(known, s)
+	}
+	return r
+}
+
+// followed answers whether the engine is busy with a run. It asks once for a whole list, and
+// only when there is a run that should be alive.
+type followed func(runID string) (yes, known bool)
+
+func askFollowed(s page.Snapshot) followed {
+	ids := sync.OnceValues(func() ([]string, bool) {
+		if f, ok := s.(page.RunFollower); ok {
+			return f.FollowedRuns()
+		}
+		return nil, false
+	})
+	return func(runID string) (bool, bool) {
+		all, known := ids()
+		return slices.Contains(all, runID), known
+	}
+}
+
+// readState says how a run is. A run that the engine does not follow any more says that it
+// runs for ever, so a run that should be alive is only believed with a sign of it.
+func (r run) readState(busy followed) state {
+	switch r.rec.StringProp("status") {
+	case "failed":
+		return failed
+	case "passed":
+		return done
+	case "cancelled":
+		return stopped
+	}
+	yes, known := busy(r.id())
+	if known && !yes && r.quiet > agentSilence {
+		return lost
+	}
+	st, limit := working, commandSilence
+	if r.rec.StringProp("status") == "paused" {
+		return paused
+	}
+	if r.rec.StringProp("status") == "queued" {
+		st = queued
+	}
+	if r.step().Status == "needs_input" {
+		if kindOf(r.step().Kind) == kindGate {
+			return asking // nothing is written while it waits for the owner: silence says nothing
+		}
+		st = stuck
+	}
+	if kindOf(r.step().Kind) == kindAgent && r.step().Pane != "" {
+		limit = agentSilence
+	}
+	if !known && r.quiet > limit {
+		return lost
+	}
+	return st
+}
+
+// whereIs finds the step that the run is at.
+func (r run) whereIs(current string) int {
+	for _, want := range []string{"failed", "needs_input", "running", "cancelled"} {
+		if i := slices.IndexFunc(r.steps, func(p page.StepResult) bool { return p.Status == want }); i >= 0 {
+			return i
+		}
+	}
+	waits := func(p page.StepResult) bool { return p.Status == "pending" }
+	if i := slices.IndexFunc(r.steps, func(p page.StepResult) bool { return waits(p) && p.Name == current }); i >= 0 {
+		return i
+	}
+	if i := slices.IndexFunc(r.steps, waits); i >= 0 {
+		return i
+	}
+	return max(0, len(r.steps)-1)
+}
+
+// sentence says in one line how the run is doing.
+func (r run) sentence() string {
+	if len(r.steps) == 0 {
+		return "It has no steps"
+	}
+	step, doer := stepName(r.step().Name), r.whoDoes(r.on)
+	switch r.st {
+	case failed:
+		return step + ": " + r.reason.brief()
+	case lost:
+		return fmt.Sprintf("%s: no sign of life for %s", step, long(r.quiet))
+	case asking:
+		return "You check it: " + step
+	case stuck:
+		if strings.Contains(r.rec.StringProp("summary"), "is idle") {
+			return fmt.Sprintf("%s: %s went silent and did not say it is done", step, doer)
+		}
+		return fmt.Sprintf("%s: %s asks you something", step, doer)
+	case paused:
+		if s := r.step().Status; s == "running" || s == "needs_input" {
+			return "You paused it. It stops after " + step
+		}
+		return "You paused it before " + step
+	case queued:
+		return "It starts soon"
+	case done:
+		return "All steps are done" + with(", in ", took(r.took()))
+	case stopped:
+		return "You stopped it at " + step
+	}
+	if n := r.step().Attempts; n > 1 {
+		return fmt.Sprintf("%s: %s, try %d", step, r.doing(), n)
+	}
+	return step + ": " + r.doing()
+}
+
+func (r run) doing() string {
+	switch doer := r.whoDoes(r.on); doer {
+	case "a command":
+		return "the command runs"
+	default:
+		return doer + " is at work"
+	}
+}
+
+// choice is something that can be done about a run now.
+type choice struct{ key, name, what string }
+
+func (c choice) id() string    { return c.key }
+func (c choice) label() string { return c.name }
+func (c choice) text() string  { return c.what }
+
+func (c choice) saying(what string) choice { return choice{c.key, c.name, what} }
+
+// choices are what the engine can really do for the run as it is, the likely one first.
+func (r run) choices() []choice {
+	next := "Then the run is done."
+	if r.on+1 < len(r.steps) {
+		next = "Next is " + stepName(r.steps[r.on+1].Name) + "."
+	}
+	again := choice{"again", "Run it again", "From the first step, on the same task."}
+	if r.taskID() == "" {
+		again = again.saying("From the first step.")
+	}
+	agent := choice{"agent", "Open the agent", "Its terminal is still open."}
+	output := choice{"output", "Read all it said", "Everything that came out of this step."}
+	away := choice{"away", "Put it away", "It leaves this page. u brings it back."}
+	stop := choice{"stop", "Stop the run", "The steps after this one are not done."}
+	var out []choice
+	add := func(c ...choice) { out = append(out, c...) }
+	switch r.st {
+	case failed:
+		add(again)
+		if r.open {
+			add(agent)
+		}
+		add(output, choice{"change", "Change the pipeline", "It counts from the next run on."}, away)
+	case lost:
+		if r.open {
+			agent = agent.saying("It is still open, but Bright no longer follows it.")
+			add(agent)
+		}
+		add(again, away)
+	case asking:
+		add(choice{"yes", "It is good, go on", next}, choice{"note", "Go on, with a note", "The next step can read it."})
+		if r.on > 0 {
+			add(choice{"before", "See what came out before", "All that " + stepName(r.steps[r.on-1].Name) + " gave."})
+		}
+		add(stop)
+	case stuck:
+		if r.open {
+			agent = choice{"agent", "Answer the agent", "Opens its terminal."}
+			add(agent)
+		}
+		add(choice{"yes", "Call this step done, go on", next}, stop)
+	case paused:
+		add(choice{"resume", "Go on", "From where you paused it."}, stop)
+	case stopped:
+		add(again, output, away)
+	}
+	return out
+}

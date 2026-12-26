@@ -94,7 +94,7 @@ func (a *App) helpersPickerItems() []picker.Item {
 // readHelpers reads the calls again while a page shows them or their number. It asks for a new
 // frame only when there is something new to see.
 func (a *App) readHelpers(now time.Time) {
-	if a.store == nil || !a.ui.onPage(pageHelpers) && !a.ui.onPage(pagePipelines) {
+	if a.store == nil || !a.ui.onPage(pageHelpers) && a.onPipelineTab() < 0 {
 		return
 	}
 	var open int64

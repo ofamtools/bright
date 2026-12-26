@@ -242,6 +242,9 @@ func (a *App) tabShows(tab topTab, open string) bool {
 	if tabs := a.shownWorkTabs(); len(tabs) > 0 && tab.id == tabs[0].id {
 		return a.onWorkTab() >= 0
 	}
+	if tab.id == pagePipelines && a.onPipelineTab() >= 0 {
+		return true
+	}
 	if !a.ui.onPage(tab.id) {
 		return false
 	}

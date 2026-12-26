@@ -47,7 +47,7 @@ func (a *App) openHomeRef(ref domain.Ref) {
 func (a *App) openHome(rec domain.Record) {
 	places := strings.Fields(a.homeOf(rec.Kind))
 	for _, place := range places {
-		id := a.shownPage(pageID(place))
+		id := a.homeTab(place, rec)
 		if place == domain.HomeSelf && rec.Kind == "page" {
 			id = pageCustom
 		}
@@ -90,7 +90,7 @@ func (a *App) openAt(place string, rec domain.Record) (string, bool) {
 	case isCustom:
 		return a.openOnCustomPage(custom, rec)
 	}
-	return a.openOnPage(a.shownPage(pageID(place)), rec)
+	return a.openOnPage(a.homeTab(place, rec), rec)
 }
 
 // openSourceOf follows a record that is about another one, such as a summary of a pane.

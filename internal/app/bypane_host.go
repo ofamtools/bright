@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 )
@@ -29,7 +31,7 @@ func pageName(id pageID) string {
 			return main.label
 		}
 	}
-	for _, tab := range workTabs {
+	for _, tab := range append(slices.Clone(workTabs), pipelineTabs...) {
 		if tab.id == id {
 			return tab.label
 		}

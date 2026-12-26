@@ -1363,7 +1363,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "prompt", Type: "string"},
 				{Name: "command", Type: "string"},
 				{Name: "expect", Type: "string"},
-				{Name: "action", Type: "string"},
+				{Name: "action", Type: "string"}, {Name: "args", Type: "json", Description: "What the action of a record step needs"},
 				{Name: "order", Type: "int", Description: "Optional position order in this pipeline"},
 			},
 		},
@@ -1479,7 +1479,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "worktrees", "repos", "whatsnew", "by_pane", "topics", "system", "helpers"}}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "worktrees", "repos", "whatsnew", "by_pane", "topics", "system", "helpers", "lanes"}}},
 		},
 		{
 			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",

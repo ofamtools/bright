@@ -37,6 +37,7 @@ import (
 	"bright/internal/page/questions"
 	"bright/internal/page/replay"
 	"bright/internal/page/result"
+	"bright/internal/page/runs"
 	"bright/internal/page/sandbox"
 	"bright/internal/page/schedules"
 	"bright/internal/page/show"
@@ -92,7 +93,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageActivity:   activity.Spec(),
 		pagePrompts:    prompts.Spec(),
 		pageChecklists: checklists.Spec(),
-		pagePipelines:  pipelines.Spec(),
+		pagePipelines:  runs.Spec(),
 		pageShow:       show.Spec(),
 
 		pageCoordination: coordination.Spec(),
@@ -107,6 +108,9 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageMyQuestions:  minePage,
 		pageAsksBefore:   questions.Spec(),
 		pageSystem:       system.Spec(),
+		pageLanes:        pipelines.LanesSpec(),
+
+		pagePipelinesBefore: pipelines.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}

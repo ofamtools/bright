@@ -686,12 +686,23 @@ func (c *Client) Advance(runID, note string) bool {
 	return res.OK
 }
 
-func (c *Client) Cancel(runID string) bool {
+func (c *Client) Cancel(runID string) bool { return c.steerRun("pipeline.cancel", runID) }
+
+// Pause and Resume are false when no run with this ID is active in the daemon.
+func (c *Client) Pause(runID string) bool  { return c.steerRun("pipeline.pause", runID) }
+func (c *Client) Resume(runID string) bool { return c.steerRun("pipeline.resume", runID) }
+
+// Active is the IDs of the runs that the daemon is busy with. A daemon from before this method
+// answers an error.
+func (c *Client) Active() ([]string, error) {
+	var ids []string
+	err := c.call("pipeline.active", nil, &ids)
+	return ids, err
+}
+
+func (c *Client) steerRun(method, runID string) bool {
 	var res struct {
 		OK bool `json:"ok"`
 	}
-	if err := c.call("pipeline.cancel", map[string]string{"runId": runID}, &res); err != nil {
-		return false
-	}
-	return res.OK
+	return c.call(method, map[string]string{"runId": runID}, &res) == nil && res.OK
 }

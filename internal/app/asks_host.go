@@ -23,6 +23,9 @@ func (a *App) shownPage(id pageID) pageID {
 	if id == "decisions" || id == pageMyQuestions && !a.decisionsPageOn() {
 		return pageQuestions
 	}
+	if id == pageLanes && !a.pipelinesPageOn() {
+		return pagePipelines
+	}
 	return id
 }
 
@@ -30,6 +33,9 @@ func (a *App) shownPage(id pageID) pageID {
 func (a *App) standIn(id pageID) pageID {
 	if id == pageQuestions && !a.decisionsPageOn() {
 		return pageAsksBefore
+	}
+	if (id == pagePipelines || id == pageLanes) && !a.pipelinesPageOn() {
+		return pagePipelinesBefore
 	}
 	return id
 }

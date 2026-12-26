@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pipelines</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>Pipelines</h1>
+<p class="lead">Page 5 answers three questions: what needs you, what is at work, and what you can start. It shows only what is stored, and offers only what the engine can really do.</p>
+<nav><a href="#tabs">Tabs</a><a href="#list">The list</a><a href="#life">Sign of life</a><a href="#run">One run</a><a href="#change">Changing a pipeline</a><a href="#keys">Keys</a><a href="#code">Code</a><a href="#later">What the engine needs</a></nav>
+
+<h2 id="tabs">Tabs</h2>
+<p><b>Pipelines</b>, <b>Helpers</b> and <b>Lanes</b> are pages of their own in one row; <kbd>(</kbd> and <kbd>)</kbd> go along it. Helpers is left out while <code>ui.helpers_page</code> is off. Enter on a lane anywhere else goes to the Lanes tab when Tasks does not have it. <code>ui.pipelines_page</code> off brings the page back as it was, without the tabs.</p>
+
+<h2 id="list">The list</h2>
+<pre>
+ <span class="o">2 need you</span> <span class="d">· 1 at work · 1 done today</span>
+
+ <span class="c">NEEDS YOU</span>  <span class="d">2</span>
+ <span class="p">▌</span> <span class="o">✗</span> <b>Show the age of a lane</b>   <span class="d">Build and check</span>  <span class="g">━</span> <span class="o">━</span> <span class="d">─ ─ ─</span>  1/5  <span class="o">Run the tests: 2 tests fail</span>        12m
+      <span class="d">├─</span> <span class="g">✓</span> Build it          <span class="p">Claude</span>      <span class="d">Added the age beside the name</span>       7m 24s
+      <span class="d">├─</span> <span class="o">✗</span> Run the tests     <span class="c">a command</span>   <span class="d">2 tests fail</span>                        1m 12s
+      <span class="d">└─ ○ Review            Codex</span>
+   <span class="o">?</span> <b>Move the store tests</b>     <span class="d">Build and check</span>  <span class="g">━ ━ ━</span> <span class="o">━</span> <span class="d">─</span>  3/5  <span class="o">You check it: Look at the result</span>   33m
+ <span class="c">YOU CAN START</span>  <span class="d">1</span>
+   <span class="d">▸</span> <b>Build and check</b>          <span class="c">works on a task</span>  <span class="d">Builds a task, tests it, lets you look</span>
+   <span class="d">▸</span> <span class="c">EARLIER</span>  <span class="d">7 runs</span>
+</pre>
+<div class="scroll"><table>
+<tr><th>Section</th><th>What is in it</th></tr>
+<tr><td>Needs you</td><td>waits for your yes, its agent asks something, you paused it, it failed, or it shows no sign of life</td></tr>
+<tr><td>At work</td><td>a step runs, or it starts soon</td></tr>
+<tr><td>Done today</td><td>passed, or stopped by you, today</td></tr>
+<tr><td>You can start</td><td>every pipeline</td></tr>
+<tr><td>Earlier</td><td>the rest, folded. Also a failure that a newer run of the same pipeline and task has settled</td></tr>
+</table></div>
+
+<h2 id="life">Sign of life</h2>
+<p>A run is written as “running” until the engine ends it. When Bright was closed or started again in between, nobody ends it. So the page asks the engine which runs it follows. A run that it does not follow, and that was silent for 3 minutes, goes to Needs you with that reason. That holds for a step that waits for you too: a yes would reach nobody.</p>
+<p>When the engine can't be asked (a daemon from before this version), only silence counts: 3 minutes for an agent, an hour for a command, and never for a step that waits for you.</p>
+
+<h2 id="run">One run</h2>
+<p>Left the steps, right why it stopped, what you can do now, and the last lines. The reason is read out of what the step printed: failed Go tests by name, mistakes in the code by file and line, else the last thing it said. Nothing is guessed. <kbd>o</kbd> shows all output, from the file that the run keeps (the record has only the first 2000 characters).</p>
+<div class="scroll"><table>
+<tr><th>The run</th><th>What now</th></tr>
+<tr><td>failed</td><td>run it again, open the agent (while its terminal is open), read all it said, change the pipeline, put it away</td></tr>
+<tr><td>no sign of life</td><td>open the agent, run it again, put it away</td></tr>
+<tr><td>waits for you</td><td>go on, go on with a note, see what came out before, stop</td></tr>
+<tr><td>its agent waits</td><td>answer the agent, call the step done, stop</td></tr>
+<tr><td>paused</td><td>go on, stop</td></tr>
+</table></div>
+
+<h2 id="change">Changing a pipeline</h2>
+<p>Sentences on top say what the pipeline does. They are made from the settings below them. Every change is saved at once, and <kbd>u</kbd> takes back what was changed here, also a step that was moved or taken out.</p>
+<div class="scroll"><table>
+<tr><th>Setting</th><th>Stored as</th></tr>
+<tr><td>Works on, Works in</td><td><code>taskId</code>, <code>useWorktree</code> of the pipeline</td></tr>
+<tr><td>Done by</td><td><code>stepKind</code>: an agent, a command, Bright, you (<code>expect</code> APPROVE), a check (<code>expect</code> a text)</td></tr>
+<tr><td>If it fails, At most</td><td><code>loopBackTo</code> a step before it or itself, <code>maxRetries</code> 1 to 5 (2 when nothing is set). After the last try the run stops as failed</td></tr>
+<tr><td>Before it, After it</td><td><code>requireCleanTree</code>, <code>commitAfterStep</code></td></tr>
+<tr><td>Must not touch</td><td><code>lockedFiles</code></td></tr>
+</table></div>
+<p>A pipeline with its steps written inside its own record is shown and runs, but its steps can't be chosen here.</p>
+
+<h2 id="keys">Keys</h2>
+<div class="scroll"><table>
+<tr><th>Where</th><th>Keys</th></tr>
+<tr><td>List</td><td><kbd>enter</kbd> open · <kbd>space</kbd> <kbd>h</kbd> <kbd>l</kbd> its steps · <kbd>r</kbd> run again, or start a pipeline on a task · <kbd>a</kbd> it is good · <kbd>v</kbd> its agent · <kbd>P</kbd> pause or go on · <kbd>x</kbd> stop · <kbd>e</kbd> or <kbd>tab</kbd> change · <kbd>n</kbd> new · <kbd>d</kbd> put away</td></tr>
+<tr><td>One run</td><td><kbd>tab</kbd> steps or what now · <kbd>enter</kbd> · <kbd>o</kbd> all output · <kbd>esc</kbd> back, and the keys of the list</td></tr>
+<tr><td>Change</td><td><kbd>h</kbd> <kbd>l</kbd> choices · <kbd>space</kbd> sets · <kbd>tab</kbd> steps or settings · <kbd>a</kbd> add, asked step by step · <kbd>o</kbd> add with every field · <kbd>J</kbd> <kbd>K</kbd> move · <kbd>d</kbd> or <kbd>x</kbd> take out · <kbd>u</kbd> take back · <kbd>e</kbd> every field</td></tr>
+</table></div>
+<p><b>d</b> on a step takes it out of this pipeline and keeps it. Archiving it would take it out of every pipeline that shares it.</p>
+
+<h2 id="code">Code</h2>
+<div class="scroll"><table>
+<tr><th>File</th><th>What it does</th></tr>
+<tr><td><code>page/runs/run.go</code></td><td>reads one run: state, sentence, choices</td></tr>
+<tr><td><code>page/runs/why.go</code></td><td>the reason that a step stopped</td></tr>
+<tr><td><code>page/runs/board.go</code></td><td>all runs and pipelines in their sections</td></tr>
+<tr><td><code>page/runs/change.go</code></td><td>a pipeline as settings, and the sentences</td></tr>
+<tr><td><code>page/runs/runs.go</code>, <code>commands.go</code>, <code>change_do.go</code></td><td>the page and what its keys do</td></tr>
+<tr><td><code>page/runs/draw*.go</code>, <code>stack.go</code></td><td>drawing</td></tr>
+<tr><td><code>app/pipeline_tabs.go</code></td><td>the row of tabs</td></tr>
+<tr><td><code>page/pipelines/lanes_tab.go</code></td><td>the lanes as a page of their own</td></tr>
+</table></div>
+<p>The page changes state only in <code>Do</code>, asks for everything with effects, and does not import the engine. What the engine follows and the saved output come through two optional parts of the snapshot, <code>RunFollower</code> and <code>StepOutputs</code>.</p>
+
+<h2 id="later">What the engine needs</h2>
+<p>Not drawn, because it does not work yet, in build order:</p>
+<ol>
+<li>Settle runs that were left behind when the daemon starts, so that they end as stopped and not as running.</li>
+<li>Say what a step needs and gives, and let a step be another pipeline.</li>
+<li>Go on from a step of an old run; after a failure, ask me or go on; a step that is only done when something holds.</li>
+<li>Other starts: a schedule must start a run without waiting for its end. Today it holds up every other schedule.</li>
+<li>Sizes (small, normal, thorough), a lead step, helpers, and steps side by side.</li>
+</ol>
+</body></html>

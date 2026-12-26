@@ -59,7 +59,7 @@ func TestEnterOpensARecordWhereItIsWorkedOn(t *testing.T) {
 		{domain.Ref{Kind: "decision", ID: "dec-1"}, pageQuestions},
 		{domain.Ref{Kind: "question", ID: "ques-2"}, pageMyQuestions},
 		{domain.Ref{Kind: "lane", ID: "lane-1"}, pageTasks},
-		{domain.Ref{Kind: "lane", ID: "lane-2"}, pagePipelines},
+		{domain.Ref{Kind: "lane", ID: "lane-2"}, pageLanes},
 		{domain.Ref{Kind: "message", ID: "msg-1"}, pageByPane},
 		{domain.Ref{Kind: "page", ID: "pg-1"}, pageCustom},
 		{domain.Ref{Kind: "worktree", ID: "wt-1"}, pageWorktrees},

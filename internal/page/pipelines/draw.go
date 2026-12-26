@@ -104,6 +104,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if !fits(r.W, r.H) {
 		return
 	}
+	if p.lanesOnly {
+		p.drawLanesOnly(c, s)
+		return
+	}
 	padX := r.X + 3
 	contentW := r.W - 6
 	y := r.Y + 1

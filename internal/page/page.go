@@ -188,8 +188,10 @@ type Neighbor struct {
 
 // Step is one step of a pipeline. Detail is its prompt, command or other instruction.
 type Step struct {
-	Name, Kind, Harness, Detail string
-	Starred                     bool
+	ID, Name, Kind, Harness, Detail string
+	Prompt, Command, Expect, Action string
+	Args                            map[string]any
+	Starred                         bool
 }
 
 // RunInfo is the task a run is for, the run in one line, and the result of each step so far.
@@ -199,9 +201,26 @@ type RunInfo struct {
 	Ticking      bool // a step is running, so its duration changes with time
 }
 
+// StepResult is one step of a run as the run has it. Pane is the terminal of its agent, and
+// Output the first part of what it printed.
 type StepResult struct {
-	Status, Output string
-	DurationMs     int64
+	ID, Name, Kind, Pane string
+	Status, Output       string
+	DurationMs           int64
+	Started              time.Time // zero in runs from before it was stored
+	Attempts             int
+}
+
+// RunFollower is an optional Snapshot capability: the runs that the engine is busy with, or
+// false when it can't be asked.
+type RunFollower interface {
+	FollowedRuns() ([]string, bool)
+}
+
+// StepOutputs is an optional Snapshot capability: everything that step number i of a run
+// printed, from the file that the run keeps, or "" when there is none.
+type StepOutputs interface {
+	StepOutput(run domain.Record, i int) string
 }
 
 // Facts is what the shell needs to know to route keys and run motions.

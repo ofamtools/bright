@@ -294,7 +294,7 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 		if stepKind == "" {
 			stepKind = "agent"
 		}
-		rec, err := d.store.Create(ctx, "step", "", map[string]any{
+		props := map[string]any{
 			"name":     name,
 			"title":    name,
 			"expect":   strArg(args, "expect"),
@@ -303,7 +303,11 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 			"harness":  strArg(args, "harness"),
 			"prompt":   strArg(args, "prompt"),
 			"command":  strArg(args, "command"),
-		})
+		}
+		if set := jsonMapArg(args, "args"); len(set) > 0 { // what the action of the step needs
+			props["args"] = set
+		}
+		rec, err := d.store.Create(ctx, "step", "", props)
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -355,6 +359,12 @@ func (d *Dispatcher) dispatchPipelineAction(ctx context.Context, actionID string
 		}
 		if err := d.store.Unrelate(ctx, domain.Ref{Kind: "pipeline", ID: pipeID}, "has_step", domain.Ref{Kind: "step", ID: stepID}); err != nil {
 			return Result{}, true, err
+		}
+		// A pipeline without links takes the steps that name it, so the name goes too.
+		if step, err := d.store.Get(ctx, domain.Ref{Kind: "step", ID: stepID}); err == nil && step.StringProp("pipelineId") == pipeID {
+			if _, err := d.store.Patch(store.Automatic(ctx), step.Ref(), map[string]any{"pipelineId": nil}); err != nil {
+				return Result{}, true, err
+			}
 		}
 		if actionID == "pipeline.remove_step" && boolArg(args, "delete", false) {
 			if _, err := d.store.Archive(ctx, domain.Ref{Kind: "step", ID: stepID}); err != nil && !errors.Is(err, store.ErrNotFound) {

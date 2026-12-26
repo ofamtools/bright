@@ -83,8 +83,9 @@ func (a *App) pipelineSteps(pipe domain.Record) []page.Step {
 	for i, spec := range specs {
 		rec := c.dotRecords[domain.Ref{Kind: "step", ID: spec.ID}]
 		out[i] = page.Step{
-			Name: spec.Name, Kind: spec.Kind, Harness: spec.Harness, Starred: rec.BoolProp("starred"),
+			ID: spec.ID, Name: spec.Name, Kind: spec.Kind, Harness: spec.Harness, Starred: rec.BoolProp("starred"),
 			Detail: cmp.Or(spec.Prompt, spec.Command, spec.Expect, spec.Action),
+			Prompt: spec.Prompt, Command: spec.Command, Expect: spec.Expect, Action: spec.Action, Args: spec.Args,
 		}
 	}
 	return out
@@ -97,7 +98,10 @@ func (a *App) runInfo(run domain.Record) page.RunInfo {
 	now := time.Now()
 	for _, l := range pipeline.ParseStepLogs(run) {
 		info.Ticking = info.Ticking || !l.StartedAt.IsZero() && l.EndedAt.IsZero()
-		info.Results = append(info.Results, page.StepResult{Status: l.Status, Output: l.Output, DurationMs: l.Took(now).Milliseconds()})
+		info.Results = append(info.Results, page.StepResult{
+			ID: l.ID, Name: l.Name, Kind: l.Kind, Pane: l.PaneID, Status: l.Status, Output: l.Output,
+			DurationMs: l.Took(now).Milliseconds(), Started: l.StartedAt, Attempts: l.Attempts,
+		})
 	}
 	return info
 }

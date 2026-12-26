@@ -600,7 +600,11 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		if id, ok := args["id"].(string); ok && id != "" {
 			taskID, _ := args["taskId"].(string)
 			a.pipeline.RunAsyncForTask(id, taskID)
-			a.setStatus("Started pipeline "+id+" asynchronously", false)
+			name := id
+			if pl, ok := a.storedRecord(domain.Ref{Kind: "pipeline", ID: id}); ok {
+				name = pl.Title()
+			}
+			a.setStatus("Started "+name, false)
 			return
 		}
 

@@ -18,9 +18,9 @@ import (
 
 const (
 	// DefaultLoopBackMaxRetries is the default retry bound for a step's loopBackTo loop.
-	DefaultLoopBackMaxRetries = 2
+	DefaultLoopBackMaxRetries = domain.UsualGoBacks
 	// HardCapLoopBackMaxRetries is the absolute ceiling for loopBackTo retries to guarantee termination.
-	HardCapLoopBackMaxRetries = 5
+	HardCapLoopBackMaxRetries = domain.MostGoBacks
 )
 
 // GitRunner executes a git command inside cwd and returns its combined output.

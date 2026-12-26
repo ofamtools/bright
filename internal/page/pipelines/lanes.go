@@ -24,7 +24,7 @@ type laneRow struct {
 }
 
 func (p *Page) lanesFirstEnabled(s page.Snapshot) bool {
-	return s.Flag("ui.pipelines_lanes_first", true)
+	return p.lanesOnly || s.Flag("ui.pipelines_lanes_first", true)
 }
 
 // buildLaneRows flattens active lanes into an expandable accordion tree.
@@ -273,7 +273,7 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 	}
 	if focused {
 		hx := c.Screen.DrawBadge(padX, y, padX+contentW, "LANES · FOCUSED", pal.Bg, pal.Focus, true) + 1
-		c.Screen.DrawTruncated(hx, y, contentW-(hx-padX), fmt.Sprintf("WORKSTREAMS (%d) — space/enter expand · j/k navigate · {/} roots · tab steps", rootCount), pal.Text, pal.Bg, vt.AttrBold)
+		c.Screen.DrawTruncated(hx, y, contentW-(hx-padX), fmt.Sprintf("WORKSTREAMS (%d) — space/enter expand · j/k navigate · {/} roots%s", rootCount, p.tabHint()), pal.Text, pal.Bg, vt.AttrBold)
 	} else {
 		c.Screen.DrawTruncated(padX, y, contentW, fmt.Sprintf("∥ LANES & WORKSTREAMS (%d) — click or tab to focus", rootCount), pal.Cyan, pal.Bg, vt.AttrBold)
 	}

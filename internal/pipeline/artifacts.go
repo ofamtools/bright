@@ -73,12 +73,7 @@ func WriteStepOutput(dir string, stepIdx int, stepID, stepName, output string) s
 		return ""
 	}
 	_ = os.MkdirAll(dir, 0o755)
-	slug := slugify(stepName)
-	if slug == "" {
-		slug = slugify(stepID)
-	}
-	filename := fmt.Sprintf("%02d-%s.md", stepIdx+1, slug)
-	fullPath := filepath.Join(dir, filename)
+	fullPath := stepOutputPath(dir, stepIdx, stepID, stepName)
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("# %d. %s\n\n", stepIdx+1, stepName))
 	sb.WriteString(fmt.Sprintf("- **Step ID:** `%s`\n", stepID))
@@ -89,6 +84,37 @@ func WriteStepOutput(dir string, stepIdx int, stepID, stepName, output string) s
 		return ""
 	}
 	return fullPath
+}
+
+func stepOutputPath(dir string, stepIdx int, stepID, stepName string) string {
+	slug := slugify(stepName)
+	if slug == "" {
+		slug = slugify(stepID)
+	}
+	return filepath.Join(dir, fmt.Sprintf("%02d-%s.md", stepIdx+1, slug))
+}
+
+// maxOutputRead is the most of a step's output that is read back, counted from its end.
+const maxOutputRead = 1 << 20
+
+// ReadStepOutput is what WriteStepOutput saved, without the heading it wrote above it, or ""
+// when there is no such file.
+func ReadStepOutput(dir string, stepIdx int, stepID, stepName string) string {
+	if dir == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(stepOutputPath(dir, stepIdx, stepID, stepName))
+	if err != nil {
+		return ""
+	}
+	text := string(raw)
+	if head, rest, ok := strings.Cut(text, "- **Recorded:** "); ok && strings.HasPrefix(head, "# ") {
+		_, text, _ = strings.Cut(rest, "\n")
+	}
+	if len(text) > maxOutputRead {
+		_, text, _ = strings.Cut(text[len(text)-maxOutputRead:], "\n")
+	}
+	return strings.TrimSpace(text)
 }
 
 // WriteManifest persists the structured JSON manifest for downstream stages.

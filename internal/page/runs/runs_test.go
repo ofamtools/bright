@@ -1,0 +1,221 @@
+package runs
+
+import (
+	"fmt"
+	"iter"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
+)
+
+var now = time.Date(2026, 12, 26, 15, 0, 0, 0, time.Local)
+
+// store is the little of a snapshot that the page reads.
+type store struct {
+	page.Snapshot
+	recs    map[string][]domain.Record
+	results map[string][]page.StepResult
+	busy    []string
+}
+
+func (d *store) Now() time.Time                     { return now }
+func (d *store) Epoch() int64                       { return 1 }
+func (d *store) Version() int64                     { return 1 }
+func (d *store) Search() string                     { return "" }
+func (d *store) PaneAlive(string) bool              { return false }
+func (d *store) TaskTitle(id string) string         { return "Task " + id }
+func (d *store) Flag(_ string, usual bool) bool     { return usual }
+func (d *store) Relations(string) []domain.Relation { return nil }
+func (d *store) FollowedRuns() ([]string, bool)     { return d.busy, true }
+func (d *store) Records(kind string) iter.Seq[domain.Record] {
+	return slices.Values(d.recs[kind])
+}
+func (d *store) StepRecords(domain.Record) []domain.Record { return d.recs["step"] }
+func (d *store) Steps(domain.Record) []page.Step {
+	var out []page.Step
+	for _, r := range d.recs["step"] {
+		out = append(out, page.Step{ID: r.ID, Name: r.Title(), Kind: r.StringProp("stepKind"), Harness: r.StringProp("harness"), Expect: r.StringProp("expect")})
+	}
+	return out
+}
+func (d *store) Run(r domain.Record) page.RunInfo {
+	return page.RunInfo{Task: r.StringProp("taskTitle"), Results: d.results[r.ID]}
+}
+
+func (d *store) add(kind, id string, old time.Duration, props map[string]any) {
+	d.recs[kind] = append(d.recs[kind], domain.Record{Kind: kind, ID: id, Props: props, CreatedAt: now.Add(-old - time.Minute), UpdatedAt: now.Add(-old)})
+}
+
+func (d *store) run(id, status string, old time.Duration, summary string, steps ...page.StepResult) {
+	d.add("run", id, old, map[string]any{"pipelineId": "p", "taskId": id, "taskTitle": "Work " + id, "status": status, "summary": summary})
+	d.results[id] = steps
+}
+
+func newStore() *store {
+	d := &store{recs: map[string][]domain.Record{}, results: map[string][]page.StepResult{}}
+	d.add("pipeline", "p", time.Hour, map[string]any{"title": "Build and check"})
+	d.add("step", "build", time.Hour, map[string]any{"title": "1. Build it", "name": "1. Build it", "stepKind": "agent", "harness": "claude", "prompt": "Do {{taskTitle}}"})
+	d.add("step", "test", time.Hour, map[string]any{"title": "Test", "name": "Test", "stepKind": "shell", "command": "go test", "loopBackTo": "build", "maxRetries": 9})
+	d.add("step", "look", time.Hour, map[string]any{"title": "Look", "name": "Look", "stepKind": "gate", "expect": "APPROVE"})
+	return d
+}
+
+func newPage(t *testing.T, d *store) (*Page, func(page.Intent) []page.Effect) {
+	t.Helper()
+	p := Spec().New().(*Page)
+	do := func(in page.Intent) []page.Effect { return p.Do(in, d) }
+	do(page.Settle{W: 140, H: 40})
+	return p, do
+}
+
+func screen(p *Page, d *store) string {
+	scr := render.NewScreen(140, 40)
+	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: 40}, Palette: render.DefaultPalette(), Live: true}, d)
+	var out strings.Builder
+	for y := range 40 {
+		for x := range 140 {
+			if cell := scr.CellAt(x, y); cell.Rune != 0 {
+				out.WriteRune(cell.Rune)
+			} else {
+				out.WriteByte(' ')
+			}
+		}
+		out.WriteString("\n")
+	}
+	return out.String()
+}
+
+const goTests = "ok\n--- FAIL: TestAge (0.02s)\n    lanes_test.go:41: age is 0\n--- FAIL: TestNight (0.01s)\nFAIL\n"
+
+func TestRunsAreSortedByWhatTheyNeed(t *testing.T) {
+	d := newStore()
+	step := func(name, kind, status, out string) page.StepResult {
+		return page.StepResult{ID: strings.ToLower(name), Name: name, Kind: kind, Status: status, Output: out}
+	}
+	d.busy = []string{"waits", "slow"}
+	d.run("broken", "failed", time.Minute, "Failed at Test: exit status 1", step("Build", "agent", "passed", "ok"), step("Test", "shell", "failed", goTests))
+	d.run("left", "running", time.Hour, "", step("Build", "agent", "running", ""))
+	d.run("waits", "needs_input", 50*time.Hour, "Waiting", step("Look", "gate", "needs_input", ""))
+	d.run("forgotten", "needs_input", 50*time.Hour, "Waiting", step("Look", "gate", "needs_input", ""))
+	d.run("slow", "running", 3*time.Hour, "", step("Test", "shell", "running", ""))
+	d.run("good", "passed", time.Hour, "", step("Test", "shell", "passed", "ok"))
+	d.run("old", "passed", 40*time.Hour, "", step("Test", "shell", "passed", "ok"))
+	d.run("again", "failed", 3*time.Hour, "Failed at Test: exit status 1", step("Test", "shell", "failed", ""))
+	d.run("again", "passed", 2*time.Hour, "", step("Test", "shell", "passed", ""))
+	d.results["again"] = nil
+
+	p, _ := newPage(t, d)
+	got := map[string]string{}
+	for _, l := range p.data.rows() {
+		if r, ok := l.ofRun(); ok {
+			got[r.id()] = string(l.section()) + " | " + r.sentence()
+		}
+	}
+	for id, want := range map[string]string{
+		"broken":    "NEEDS YOU | Test: 2 tests fail",
+		"left":      "NEEDS YOU | Build: no sign of life for 60 minutes",
+		"waits":     "NEEDS YOU | You check it: Look",
+		"forgotten": "NEEDS YOU | Look: no sign of life for 2 days",
+		"slow":      "AT WORK | Test: the command runs",
+		"good":      "DONE TODAY | All steps are done",
+	} {
+		if got[id] != want {
+			t.Errorf("%s: %q, want %q", id, got[id], want)
+		}
+	}
+	if n := p.data.count(earlier); n != 2 { // the old one, and the failure that a newer run settled
+		t.Errorf("%d earlier runs, want 2", n)
+	}
+	if out := screen(p, d); !strings.Contains(out, "4 need you · 1 at work · 2 done today") {
+		t.Error(out)
+	}
+}
+
+func TestWhyARunStopped(t *testing.T) {
+	step := page.StepResult{Name: "Test", Kind: "shell", Status: "failed"}
+	for _, c := range []struct{ summary, output, brief string }{
+		{"Failed at Test: exit status 1", goTests, "2 tests fail"},
+		{"Failed at Test: exit status 1", "a/b.go:3:4: undefined: x\n", "1 mistake in the code"},
+		{"Failed at Test: exit status 3", "begin\nno such branch\n", "no such branch"},
+		{"Failed at Test: exit status 2", "", "the command ended with error 2"},
+		{`Failed at Test: gate failed: expected "PASS" in prior output`, "", "“PASS” is not in what came out before"},
+		{"Failed at Test: requireCleanTree: working tree is not clean", "", "some changes are not committed"},
+	} {
+		if got := whyFailed(step, c.summary, c.output); got.brief() != c.brief || len(got.full()) == 0 {
+			t.Errorf("%s: %q %q", c.summary, got.brief(), got.full())
+		}
+	}
+	text := strings.Join(whyFailed(step, "Failed at Test: exit status 1", goTests).full(), "\n")
+	if text != "2 tests fail:\n✗ TestAge\n  age is 0\n✗ TestNight" {
+		t.Error(text)
+	}
+}
+
+func TestARunOffersOnlyWhatCanBeDone(t *testing.T) {
+	d := newStore()
+	d.busy = []string{"waits"}
+	d.run("waits", "needs_input", time.Hour, "Waiting", page.StepResult{ID: "look", Name: "Look", Kind: "gate", Status: "needs_input"})
+	p, do := newPage(t, d)
+	do(page.Command{Name: "enter"})
+	if got := do(page.Command{Name: "enter"}); fmt.Sprint(got) != fmt.Sprint([]page.Effect{page.Run{Action: "pipeline.advance", Args: map[string]any{"runId": "waits"}}}) {
+		t.Errorf("enter on the first choice: %v", got)
+	}
+	d.busy, p.stamp = nil, ""
+	do(page.Settle{W: 140, H: 40})
+	r, _ := p.onRun()
+	var names []string
+	for _, c := range r.choices() {
+		names = append(names, c.label())
+	}
+	if want := []string{"Run it again", "Put it away"}; !slices.Equal(names, want) {
+		t.Errorf("a run that nobody follows: %v, want %v", names, want)
+	}
+	if got := do(page.Command{Name: "stop"}); len(got) != 1 || !strings.Contains(fmt.Sprint(got[0]), "Nothing runs here") {
+		t.Errorf("x on it: %v", got)
+	}
+}
+
+func TestChangeAPipeline(t *testing.T) {
+	d := newStore()
+	p, do := newPage(t, d)
+	do(page.Command{Name: "enter"})
+	out := screen(p, d)
+	for _, want := range []string{
+		"Claude does “Build it”.", "(back to “Build it” if it fails, at most 5 times).", "Then you check “Look”.",
+	} {
+		if !strings.Contains(strings.Join(strings.Fields(out), " "), want) {
+			t.Errorf("%q is not in\n%s", want, out)
+		}
+	}
+	for _, word := range []string{"gate", "harness", "{{", "stepKind"} {
+		if strings.Contains(out, word) {
+			t.Errorf("%q is on the screen", word)
+		}
+	}
+	do(page.Command{Name: "focus"}) // nothing on the right of the pipeline's own rows
+	do(page.Select{Index: 3})       // the test step
+	do(page.Command{Name: "enter"})
+	at := slices.IndexFunc(p.edit.settings(), func(s setting) bool { return s.id() == "fails" })
+	do(page.Select{Index: at})
+	do(page.Column{Step: -1})
+	saved := do(page.Command{Name: "space"})
+	want := page.Patch{Ref: domain.Ref{Kind: "step", ID: "test"}, Props: map[string]any{"loopBackTo": "test"}, Status: true, Action: "patch"}
+	if len(saved) != 1 || fmt.Sprint(saved[0]) != fmt.Sprint(want) {
+		t.Errorf("do it again: %v", saved)
+	}
+	if clicked := do(page.Click{Kind: "setting", Index: at, Sub: 2}); fmt.Sprint(clicked) != fmt.Sprint(saved) {
+		t.Errorf("a click on it: %v", clicked)
+	}
+	undone := do(page.Command{Name: "undo"})
+	if back := (page.Patch{Ref: want.Ref, Props: map[string]any{"loopBackTo": "build"}}); fmt.Sprint(undone[0]) != fmt.Sprint(back) {
+		t.Errorf("u: %v", undone)
+	}
+	if text := "Do {{taskTitle}} in {{own}}"; stored(shown(text)) != text || strings.Contains(shown(text), "{") {
+		t.Errorf("the blanks do not come back: %q", shown(text))
+	}
+}

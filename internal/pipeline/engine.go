@@ -6,9 +6,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -184,7 +186,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	if err != nil {
 		return domain.Record{}, err
 	}
-	_, _ = e.store.Patch(ctx, pipeRec.Ref(), map[string]any{
+	_, _ = e.store.Patch(store.Automatic(ctx), pipeRec.Ref(), map[string]any{
 		"status":    "running",
 		"lastRunId": runRec.ID,
 	})
@@ -260,7 +262,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		}
 	}
 	manifestPath := WriteManifest(artifactsDir, manifest)
-	_, _ = e.store.Patch(ctx, runRec.Ref(), map[string]any{
+	_, _ = e.store.Patch(store.Automatic(ctx), runRec.Ref(), map[string]any{
 		"artifactsDir": artifactsDir,
 		"manifestPath": manifestPath,
 	})
@@ -335,6 +337,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						runSt := "running"
 						if stepStatus == "needs_input" {
 							runSt = "needs_input"
+						}
+						if e.IsPaused(runRec.ID) { // it holds before the next step, and says so until then
+							runSt = "paused"
 						}
 						e.persistRun(ctx, runRec.Ref(), runSt, expanded.Name, summary, logs)
 					}
@@ -441,13 +446,13 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		}
 	}
 
-	updatedRun, err := e.store.Patch(ctx, runRec.Ref(), map[string]any{
+	updatedRun, err := e.store.Patch(store.Automatic(ctx), runRec.Ref(), map[string]any{
 		"status":      finalStatus,
 		"currentStep": "",
 		"summary":     finalSummary,
 		"stepLogs":    logs,
 	})
-	_, _ = e.store.Patch(ctx, pipeRec.Ref(), map[string]any{
+	_, _ = e.store.Patch(store.Automatic(ctx), pipeRec.Ref(), map[string]any{
 		"status":    finalStatus,
 		"lastRunId": runRec.ID,
 	})
@@ -499,6 +504,13 @@ func (e *Engine) RunAsyncForTask(pipelineID, taskID string) {
 	go func() {
 		_, _ = e.RunForTask(context.Background(), pipelineID, taskID)
 	}()
+}
+
+// Active is the IDs of the runs that this engine is busy with or waits in.
+func (e *Engine) Active() ([]string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return slices.Sorted(maps.Keys(e.cancels)), nil
 }
 
 // Cancel aborts an in-flight pipeline run by run ID.
@@ -888,8 +900,9 @@ func lastNonEmptyLines(text string, maxLines int) string {
 	return strings.Join(kept, "\n")
 }
 
+// persistRun writes how a run is doing. Bright writes that by itself, so u steps over it.
 func (e *Engine) persistRun(ctx context.Context, ref domain.Ref, status, curStep, summary string, logs []StepResult) {
-	_, _ = e.store.Patch(ctx, ref, map[string]any{
+	_, _ = e.store.Patch(store.Automatic(ctx), ref, map[string]any{
 		"status":      status,
 		"currentStep": curStep,
 		"summary":     summary,

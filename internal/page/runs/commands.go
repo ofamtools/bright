@@ -1,0 +1,236 @@
+package runs
+
+import (
+	"strings"
+
+	"bright/internal/page"
+)
+
+func say(text string) []page.Effect { return []page.Effect{page.Status{Text: text}} }
+func sorry(text string) []page.Effect {
+	return []page.Effect{page.Status{Text: text, IsErr: true}}
+}
+
+func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
+	if p.view == viewChange {
+		if out, ok := p.changeCommand(c, s); ok {
+			return out
+		}
+	}
+	switch c.Name {
+	case "enter":
+		return p.enter(s)
+	case "space":
+		if p.view == viewList {
+			p.fold()
+			return nil
+		}
+		return p.enter(s)
+	case "back":
+		p.back()
+	case "focus":
+		if p.view == viewList {
+			if target, ok := p.onPipe(); ok {
+				p.openChange(target.id(), s)
+				p.edit.toSteps()
+			}
+			return nil
+		}
+		p.toSide(p.side == sideSteps)
+	case "change":
+		if target, ok := p.onPipe(); ok {
+			p.openChange(target.id(), s)
+			return nil
+		}
+		return sorry("The pipeline of this run is gone")
+	case "again":
+		return p.again(s)
+	case "start-on":
+		id := c.Arg
+		if id == withoutTask {
+			id = ""
+		}
+		return start(p.asked, id)
+	case "output":
+		if r, ok := p.onRun(); ok {
+			p.showOutput(p.parts.At(len(r.parts())))
+		}
+	case "pipeline": // the shell picked one by its place in the list
+		if target, ok := p.data.pipeAt(c.N); ok {
+			p.reveal(target.record())
+		}
+	case "yes", "stop", "agent", "pause", "resume", "note", "before", "away":
+		if r, ok := p.steered(); ok {
+			return p.steer(c.Name, r)
+		}
+		return sorry("Nothing of this pipeline is running")
+	}
+	return nil
+}
+
+func (p *Page) enter(s page.Snapshot) []page.Effect {
+	switch p.view {
+	case viewList:
+		l, _ := p.current()
+		if r, ok := l.ofRun(); ok {
+			p.openRun(r.id())
+		} else if target, ok := l.ofPipe(); ok {
+			p.openChange(target.id(), s)
+		} else {
+			p.fold()
+		}
+	case viewRun:
+		r, _ := p.onRun()
+		if choices := r.choices(); p.side == sideRight && p.marked < len(choices) {
+			return p.command(page.Command{Name: choices[p.marked].id()}, s)
+		}
+		p.showOutput(p.parts.At(len(r.parts())))
+	}
+	return nil
+}
+
+func (p *Page) fold() {
+	if l, ok := p.current(); ok {
+		p.open[l.id()] = !p.open[l.id()]
+	}
+}
+
+func (p *Page) showOutput(step int) {
+	p.out.show(step)
+	p.enterView(viewOutput)
+}
+
+// steered is the run that a key works on: the one in focus, or the one of the pipeline in
+// focus that is busy.
+func (p *Page) steered() (run, bool) {
+	if r, ok := p.onRun(); ok {
+		return r, true
+	}
+	target, _ := p.onPipe()
+	for _, r := range p.data.all() {
+		if r.live() && r.pipelineID() == target.id() {
+			return r, true
+		}
+	}
+	return run{}, false
+}
+
+// steer asks the engine for something about a run, or says why that makes no sense now.
+func (p *Page) steer(what string, r run) []page.Effect {
+	args := map[string]any{"runId": r.id()}
+	switch what {
+	case "yes":
+		agentWorks := r.state() == working && kindOf(r.step().Kind) == kindAgent
+		if r.state() == asking || r.state() == stuck || agentWorks {
+			return []page.Effect{page.Run{Action: "pipeline.advance", Args: args}}
+		}
+		return say("Nothing waits for your word here")
+	case "note":
+		return []page.Effect{page.Prompt{Title: "Go on, with a note", Body: r.name(), Hint: "enter goes on · esc leaves it waiting", Action: "pipeline.advance", Arg: "note", Args: args}}
+	case "stop":
+		if r.live() {
+			return []page.Effect{page.Bound{Action: "pipeline.cancel", Args: args}}
+		}
+		return say("Nothing runs here any more. d puts it away")
+	case "agent":
+		if r.agentOpen() {
+			return []page.Effect{page.Bound{Action: "pipeline.open_pane", Args: args}}
+		}
+		return say("No agent of this run is open")
+	case "pause":
+		if r.state() == paused {
+			return []page.Effect{page.Run{Action: "pipeline.resume", Args: args}}
+		}
+		if r.live() {
+			return []page.Effect{page.Run{Action: "pipeline.pause", Args: args}}
+		}
+		return say("Only a run at work can be paused")
+	case "resume":
+		if r.state() == paused {
+			return []page.Effect{page.Run{Action: "pipeline.resume", Args: args}}
+		}
+		return say("This run is not paused")
+	case "before":
+		p.showOutput(max(0, r.at()-1))
+	case "away":
+		return []page.Effect{page.Bound{Action: "record.delete", Args: map[string]any{"kind": "run", "id": r.id()}}}
+	}
+	return nil
+}
+
+const withoutTask = "none"
+
+func start(pipelineID, taskID string) []page.Effect {
+	args := map[string]any{"id": pipelineID}
+	if taskID != "" {
+		args["taskId"] = taskID
+	}
+	return []page.Effect{page.Bound{Action: "pipeline.run", Args: args}}
+}
+
+// again starts the pipeline of the run in focus on the same task, or the pipeline in focus on
+// a task to pick, unless it always works on the same one.
+func (p *Page) again(s page.Snapshot) []page.Effect {
+	if r, ok := p.onRun(); ok {
+		if r.live() {
+			return say("It is not done yet. x stops it")
+		}
+		if _, ok := p.onPipe(); !ok {
+			return sorry("The pipeline of this run is gone")
+		}
+		return start(r.pipelineID(), r.taskID())
+	}
+	target, ok := p.onPipe()
+	if !ok {
+		return nil
+	}
+	if target.worksOn() != "" {
+		return start(target.id(), "")
+	}
+	p.asked = target.id()
+	first := page.Choice{ID: withoutTask, Label: "Without a task", Detail: "Its steps are not told about any task", Color: "muted"}
+	return []page.Effect{page.Pick{
+		Title: "Start " + target.name(), Hint: "Which task should it work on?", Arg: "start-on",
+		Choices: append([]page.Choice{first}, taskChoices(s)...),
+	}}
+}
+
+func taskChoices(s page.Snapshot) []page.Choice {
+	var out []page.Choice
+	for _, task := range s.TaskTree() {
+		if status := task.StringProp("status"); status != "done" && status != "cancelled" {
+			out = append(out, page.Choice{ID: task.ID, Label: task.Title(), Badge: strings.ReplaceAll(status, "_", " "), Color: "cyan"})
+		}
+	}
+	return out
+}
+
+// finished puts what came of a request in plain words.
+func (p *Page) finished(in page.Finished) []page.Effect {
+	gone := "Bright no longer follows this run. r runs it again"
+	switch in.Action {
+	case "pipeline.advance":
+		if in.Err != nil {
+			return sorry(gone)
+		}
+		return say("It goes on")
+	case "patch":
+		if in.Err == nil {
+			return say("Saved “" + p.saved + "” · u takes it back")
+		}
+	case "pipeline.pause":
+		if in.Err == nil {
+			return say("It holds before the next step. P goes on")
+		}
+	case "pipeline.resume":
+		if in.Err == nil {
+			return say("It goes on")
+		}
+	case "pipeline.add_step":
+		if in.Err == nil {
+			p.stamp = ""
+			p.edit.toAdded()
+		}
+	}
+	return nil
+}

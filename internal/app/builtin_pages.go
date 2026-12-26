@@ -1,9 +1,13 @@
 package app
 
-import "bright/internal/domain"
+import (
+	"slices"
+
+	"bright/internal/domain"
+)
 
 // BuiltinPages are the pages that come with this build: the numbered ones, those of the page
-// menu and the tabs of Work.
+// menu and the tabs of Work and Pipelines.
 func BuiltinPages() []domain.Builtin {
 	var out []domain.Builtin
 	seen := map[pageID]bool{}
@@ -19,7 +23,7 @@ func BuiltinPages() []domain.Builtin {
 	for _, p := range pinnableAuxPages {
 		add(p.id, p.label)
 	}
-	for _, t := range workTabs {
+	for _, t := range append(slices.Clone(workTabs), workTab{id: pageLanes, label: "Lanes"}) {
 		add(t.id, t.label)
 	}
 	return out

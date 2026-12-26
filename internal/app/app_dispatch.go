@@ -98,6 +98,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageToday)
 			return dispatch.Result{Message: "Page -> Today"}, true, nil
 		}
+		if target == string(pageLanes) {
+			return a.openPipelineTab(pageLanes), true, nil
+		}
 		if target == string(pageCoordination) {
 			return a.openWorkTab(pageCoordination), true, nil
 		}

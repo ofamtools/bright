@@ -20,5 +20,10 @@ type Runner interface {
 type Pauser interface {
 	Pause(runID string) bool
 	Resume(runID string) bool
-	IsPaused(runID string) bool
+}
+
+// Follower is optionally implemented by pipeline runners that can say which runs they are
+// busy with. A run that is stored as running and is not one of these was left behind.
+type Follower interface {
+	Active() ([]string, error)
 }

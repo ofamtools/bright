@@ -22,6 +22,7 @@ type Page struct {
 	laneRows, runRows, stepRows list.List
 	lastW, lastH                int
 	wake                        time.Time
+	lanesOnly                   bool // the Lanes tab: no pipelines, runs or steps
 }
 
 // WakeAt asks for a redraw while the duration of a running step is on the screen.
@@ -41,6 +42,17 @@ func Spec() page.Spec {
 			{Name: "J", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: page.Command{Name: "move", N: 1}},
 			{Name: "K", Mode: "normal", When: "focus==steps", EndsCount: true, Intent: page.Command{Name: "move", N: -1}},
 			{Name: "P", Mode: "normal", When: "focus==runs", EndsCount: true, Intent: TogglePause()},
+		},
+	}
+}
+
+// LanesSpec registers the lanes as a page of their own.
+func LanesSpec() page.Spec {
+	return page.Spec{
+		New: func() page.Page { return &Page{expanded: map[string]bool{}, lanesOnly: true} },
+		Keys: []page.Key{
+			{Name: "space", Mode: "normal", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
+			{Name: "enter", Mode: "normal", When: "laneHasChildren==true", EndsCount: true, Intent: page.Command{Name: "toggle_lane"}},
 		},
 	}
 }
@@ -71,6 +83,9 @@ func Switch(index int) page.Command { return page.Command{Name: "pipeline", N: i
 
 // Facts names the selected pipeline and run in Extra, for the shell's own actions.
 func (p *Page) Facts(s page.Snapshot) page.Facts {
+	if p.lanesOnly {
+		return p.laneFacts(s)
+	}
 	pipes := pipelines(s)
 	runs := p.runs(s)
 	f := page.Facts{Extra: map[string]string{}}
@@ -153,6 +168,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 		}
 	case page.Column:
+		if p.lanesOnly {
+			p.foldLane(in.Step > 0, s)
+			return nil
+		}
 		if n := len(pipelines(s)); n > 0 {
 			p.selectPipeline(((p.pipe+in.Step)%n + n) % n)
 		}
@@ -380,6 +399,13 @@ func (p *Page) selectPipeline(index int) { p.pipe, p.run, p.step = index, 0, 0 }
 
 func (p *Page) settle(in page.Settle, s page.Snapshot) {
 	p.lastW, p.lastH = in.W, in.H
+	if p.lanesOnly {
+		rows := p.buildLaneRows(s)
+		p.lane = at(p.lane, len(rows))
+		p.laneRows.Select(p.lane, len(rows))
+		p.laneRows.SettleWithScrolloff(len(rows), max(1, in.H-lanesAround), in.Scrolloff)
+		return
+	}
 	pipe, ok := p.selected(s)
 	if !ok || !fits(in.W, in.H) {
 		return

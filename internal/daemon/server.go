@@ -652,6 +652,24 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		_ = json.Unmarshal(req.Params, &p)
 		return okResp(map[string]bool{"ok": s.pipeline.Cancel(p.RunID)})
 
+	case "pipeline.active":
+		ids, err := s.pipeline.Active()
+		if err != nil {
+			return errResp(err)
+		}
+		return okResp(ids)
+
+	case "pipeline.pause", "pipeline.resume":
+		var p struct {
+			RunID string `json:"runId"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		set := s.pipeline.Pause
+		if req.Method == "pipeline.resume" {
+			set = s.pipeline.Resume
+		}
+		return okResp(map[string]bool{"ok": set(p.RunID)})
+
 	case "app.send":
 		var p struct {
 			Keys []keymap.Key `json:"keys"`

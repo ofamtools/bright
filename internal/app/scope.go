@@ -423,6 +423,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageTasks, true
 	case pagePipelines:
 		return pagePipelines, true
+	case pageLanes:
+		return pageLanes, true
 	case pageData:
 		return pageData, true
 	case pageConfig:

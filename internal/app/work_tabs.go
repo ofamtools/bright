@@ -62,30 +62,33 @@ func (a *App) openWorkTab(id pageID) dispatch.Result {
 	return dispatch.Result{Message: "Page -> " + label}
 }
 
-// stepWorkTab goes to the next or previous tab.
+// stepWorkTab goes to the next or previous tab of the row on the screen.
 func (a *App) stepWorkTab(step int) dispatch.Result {
-	at := a.onWorkTab()
+	name, tabs, at := a.tabRow()
 	if at < 0 {
-		return dispatch.Result{Message: "This is not a tab of the Work page (g u)"}
+		return dispatch.Result{Message: "This page has no tabs"}
 	}
-	tabs := a.shownWorkTabs()
-	return a.openWorkTab(tabs[((at+step)%len(tabs)+len(tabs))%len(tabs)].id)
+	next := tabs[((at+step)%len(tabs)+len(tabs))%len(tabs)].id
+	if name == "Work" {
+		return a.openWorkTab(next)
+	}
+	return a.openPipelineTab(next)
 }
 
-// drawWorkTabs draws the tab line above a tab of Work and returns the room below it.
+// drawWorkTabs draws the line of tabs above a page that is one of them, and returns the room below it.
 func (a *App) drawWorkTabs(r render.Rect, pal render.Palette) (render.Rect, bool) {
-	at := a.onWorkTab()
+	_, tabs, at := a.tabRow()
 	if at < 0 || r.H < 2 {
 		return r, false
 	}
 	a.screen.FillRect(render.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, ' ', pal.Text, pal.Surface, 0)
 	x, end := r.X+3, r.X+r.W
-	for i, t := range a.shownWorkTabs() {
-		start := x
+	for i, t := range tabs {
+		start, label := x, a.tabLabel(t)
 		if i == at {
-			x = a.screen.DrawBadge(x, r.Y, end, t.label, pal.Bg, pal.Cyan, true) + 1
+			x = a.screen.DrawBadge(x, r.Y, end, label, pal.Bg, pal.Cyan, true) + 1
 		} else {
-			x = a.screen.DrawBadge(x, r.Y, end, t.label, pal.TextDim, pal.Surface, false) + 1
+			x = a.screen.DrawBadge(x, r.Y, end, label, pal.TextDim, pal.Surface, false) + 1
 		}
 		a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: r.Y, W: x - start - 1, H: 1}, Scope: "shell", Kind: "tab", ID: string(t.id), Index: -1})
 	}
