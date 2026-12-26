@@ -20,6 +20,14 @@ type RunRequest struct {
 	PipelineID string         `json:"pipelineId"`
 	TaskID     string         `json:"taskId,omitempty"`
 	Values     map[string]any `json:"values,omitempty"`
+
+	// NoWait answers as soon as the run has its record, instead of when it has ended.
+	NoWait bool `json:"noWait,omitempty"`
+	// RunID is the ID that the run gets. Asking again with the same one starts nothing: the answer
+	// is that run, or the one that it goes on in after a restart.
+	RunID string `json:"runId,omitempty"`
+	// StartedByRunID is the run that has a step which starts this one. Inside the engine it is known.
+	StartedByRunID string `json:"startedByRunId,omitempty"`
 }
 
 // Starter is optionally implemented by pipeline runners that start a pipeline with values. It

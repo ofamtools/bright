@@ -44,7 +44,7 @@ func TestFieldsThatAreNotBuiltAreRefused(t *testing.T) {
 	e := NewEngine(st, nil, nil)
 	for field, value := range map[string]any{
 		"answers": map[string]any{"clean": map[string]any{"go": "on"}}, "notBy": []string{"wash"}, "remember": "commit",
-		"onlyWhenSent": true, "paneId": "pane-1", "cleanEnv": true,
+		"onlyWhenSent": true, "paneId": "pane-1",
 	} {
 		if _, err := st.Upsert(ctx, "pipeline", "p-"+field, map[string]any{"title": "Laundry"}); err != nil {
 			t.Fatal(err)

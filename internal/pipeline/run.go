@@ -18,17 +18,18 @@ func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, err
 	return e.RunForTask(ctx, pipelineID, "")
 }
 
-// Start runs a pipeline with values that its steps can read.
-func (e *Engine) Start(ctx context.Context, req RunRequest) (domain.Record, error) {
-	if len(req.Values) > 0 {
-		return domain.Record{}, domain.NotBuilt("a run with values")
-	}
-	return e.RunForTask(ctx, req.PipelineID, req.TaskID)
-}
-
 // RunForTask executes a reusable pipeline template against a specific task (optional).
 // When taskID is supplied, the task's title, cwd, notes, and subtask tree are bound to the run.
 func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (domain.Record, error) {
+	return e.Start(ctx, RunRequest{PipelineID: pipelineID, TaskID: taskID})
+}
+
+// Start runs a pipeline with values that its steps can read as {{name}}.
+func (e *Engine) Start(ctx context.Context, req RunRequest) (domain.Record, error) {
+	if req.NoWait || req.RunID != "" {
+		return domain.Record{}, domain.NotBuilt("a start that does not wait, or with an ID of its own")
+	}
+	pipelineID, taskID := req.PipelineID, req.TaskID
 	if !e.begin() {
 		return domain.Record{}, errStopped
 	}
@@ -42,7 +43,14 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		return domain.Record{}, fmt.Errorf("load pipeline %s: %w", pipelineID, err)
 	}
 	steps := enrichStepsFromStore(ctx, e.store, LoadSteps(ctx, e.store, pipeRec))
-	if err := cmp.Or(answersNotBuilt(steps), runsNotBuilt(pipeRec, steps)); err != nil {
+	if err := cmp.Or(answersNotBuilt(steps), runsNotBuilt(pipeRec)); err != nil {
+		return domain.Record{}, err
+	}
+	values, err := plainValues(req.Values)
+	if err != nil {
+		return domain.Record{}, err
+	}
+	if err := missingValue(steps, values); err != nil {
 		return domain.Record{}, err
 	}
 	if taskID == "" {
@@ -71,6 +79,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		"currentStep": firstStepName(steps),
 		"summary":     "Running deterministic & AI steps...",
 		"stepLogs":    logs,
+	}
+	if len(values) > 0 {
+		runProps["values"] = values
 	}
 	if taskTitle != "" {
 		runProps["taskTitle"] = taskTitle
@@ -170,8 +181,10 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 			"runId":      runRec.ID,
 			"cwd":        cwd,
 		},
-		Task:   taskSnap,
-		Record: pipeRec,
+		Task:    taskSnap,
+		Record:  pipeRec,
+		Values:  values,
+		Results: gaveNothing(steps),
 	}
 	memory := &stepMemory{}
 	first := e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: -1, memory: memory, logs: logs, manifest: &manifest})
@@ -266,6 +279,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						return
 					}
 					i := startIdx + localIdx
+					seqScope.Results[step.ID] = &StepGave{Data: outcome.Data, Output: outcome.Output}
 					logs[i].EndedAt = time.Now().UTC()
 					logs[i].Output = truncate(outcome.Output, 2000)
 
@@ -464,7 +478,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 
 	switch strings.ToLower(step.Kind) {
 	case "shell":
-		return e.shellStep(ctx, step, cwd, baseEnv)
+		return e.shellStep(ctx, step, cwd, baseEnv, onProgress)
 
 	case "gate":
 		return e.gateStep(ctx, step, lastOutput, advanceCh, onProgress)
