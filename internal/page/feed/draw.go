@@ -867,7 +867,7 @@ func drawExtraSidePaneDots(scr *render.Screen, box render.Rect, extras []domain.
 	}
 	opts := render.DotRenderOptions{
 		Style:    domain.DotStyleBlocks,
-		MaxDots:  max(1, innerW/4),
+		MaxDots:  max(1, innerW),
 		FocusIdx: focusIdx,
 		RowBG:    bg,
 	}

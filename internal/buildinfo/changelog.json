@@ -1,5 +1,24 @@
 [
   {
+    "version": "v0.3.112",
+    "date": "2026-12-26",
+    "summary": "Compact foreground-colored [[Dots]] icons with zero padding or gaps",
+    "changes": [
+      {
+        "text": "[[Dots]] now draw as tight 1-cell foreground-colored noun icons with no 3-space pills, no background fill on routine states, and no spaces between adjacent dots",
+        "where": "Tasks, Feed, Show, and Inspector DOTS strip",
+        "open": "tasks",
+        "steps": [
+          {"key": ".", "does": "steps into dots — focused dot highlights with exclusive focus fill"},
+          {"key": "g D", "does": "cycles compact icons, labels, or off"}
+        ],
+        "expect": "Normal dots show crisp colored icons directly on the row background with no gaps; only focused dots and alert statuses (`needs_input`, `blocked`, `failed`) use a background fill.",
+        "setting": "ui.dot_pill_blocks",
+        "feature": "Compact Dots"
+      }
+    ]
+  },
+  {
     "version": "v0.3.111",
     "date": "2026-12-26",
     "summary": "Prefix-grouped sections and in-place filtering for ;, :, ?, and Inspector",

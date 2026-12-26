@@ -31,6 +31,13 @@ func allSettings() map[string]map[string]any {
 			"category":    "agents",
 			"description": "Let setup add hooks to Claude Code, Codex and Gemini CLI, so that a turn holds the exact prompt and the whole answer. Off: setup adds none; `bright setup purge` removes them.",
 		},
+		"ui.dot_pill_blocks": {
+			"title":       "Legacy Pill Blocks for Dots",
+			"value":       false,
+			"valueType":   "bool",
+			"category":    "appearance",
+			"description": "Draw linked Dots as legacy 3-cell filled pill blocks separated by spaces. Off (default): compact 1-cell foreground-colored noun icons with no gaps, reserving background fill for focused or alert statuses.",
+		},
 	})
 	maps.Copy(all, gitSettings())
 	maps.Copy(all, noiseFreeSettings())

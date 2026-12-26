@@ -241,13 +241,30 @@ func (r region) line(want string) string {
 }
 
 type dotBlock struct {
-	glyph rune
-	bg    vt.Color
+	glyph  rune
+	color  vt.Color
+	filled bool
 }
 
-// blockAt reports a Dot at x: exactly three cells of one background, a bold glyph in
-// the page background colour, and a different background on each side.
+// blockAt reports a compact 1-cell Dot at x: either a bold foreground-colored icon on
+// ambient background (normal/plain dots) or a bold pal.Bg-on-color chip (focused or
+// emphasized alert status).
 func blockAt(row []vt.Cell, x int, pal render.Palette) (dotBlock, bool) {
+	if x < 0 || x >= len(row) {
+		return dotBlock{}, false
+	}
+	c := row[x]
+	if c.Rune == ' ' || c.Rune == 0 || c.Width != 1 || c.Attrs&vt.AttrBold == 0 {
+		return dotBlock{}, false
+	}
+	if c.FG == pal.Bg && c.BG != pal.Bg && c.BG != pal.Surface && c.BG != pal.SurfaceHi {
+		return dotBlock{glyph: c.Rune, color: c.BG, filled: true}, true
+	}
+	return dotBlock{glyph: c.Rune, color: c.FG, filled: false}, true
+}
+
+// pillBlockAt reports a legacy 3-cell pill Dot at x (used when ui.dot_pill_blocks=true).
+func pillBlockAt(row []vt.Cell, x int, pal render.Palette) (dotBlock, bool) {
 	if x < 1 || x+3 >= len(row) {
 		return dotBlock{}, false
 	}
@@ -255,22 +272,39 @@ func blockAt(row []vt.Cell, x int, pal render.Palette) (dotBlock, bool) {
 	ok := l.BG == m.BG && m.BG == r.BG && row[x-1].BG != m.BG && row[x+3].BG != m.BG &&
 		l.Rune == ' ' && r.Rune == ' ' && m.Rune != ' ' && m.Rune != 0 && m.Width == 1 &&
 		m.FG == pal.Bg && m.Attrs&vt.AttrBold != 0
-	return dotBlock{m.Rune, m.BG}, ok
+	return dotBlock{glyph: m.Rune, color: m.BG, filled: true}, ok
 }
 
-// strip finds the row that holds exactly the wanted blocks, one blank cell apart.
+// strip finds the row that holds exactly the wanted compact 1-cell Dots with no gaps between them.
 func (r region) strip(want []dotBlock, pal render.Palette) (y int, ok bool) {
+	if len(want) == 0 {
+		return 0, false
+	}
 	for y, row := range r.rows {
-		for x := range row {
-			n := 0
-			for ; ; n++ {
-				if b, isBlock := blockAt(row, x+4*n, pal); !isBlock || n < len(want) && b != want[n] || n == len(want) {
-					if n == len(want) && !isBlock {
-						return y, true
-					}
+		for x := 0; x+len(want) <= len(row); x++ {
+			match := true
+			for i, w := range want {
+				b, isDot := blockAt(row, x+i, pal)
+				if !isDot || b != w {
+					match = false
 					break
 				}
 			}
+			if !match {
+				continue
+			}
+			// Ensure no extra compact dot is immediately glued onto either side (ignoring '‹').
+			if x > 0 {
+				if prev := row[x-1]; prev.Rune != ' ' && prev.Rune != 0 && prev.Rune != '‹' {
+					continue
+				}
+			}
+			if end := x + len(want); end < len(row) {
+				if next := row[end]; next.Rune != ' ' && next.Rune != 0 {
+					continue
+				}
+			}
+			return y, true
 		}
 	}
 	return 0, false
@@ -294,7 +328,7 @@ func (h *uiHarness) noun(kind string) domain.NounSchema {
 	return store.RecordToNounSchema(h.get("noun", kind))
 }
 
-// blocks projects refs to the blocks they must render as; focus is -1 for none.
+// blocks projects refs to the compact 1-cell icons they must render as; focus is -1 for none.
 func (h *uiHarness) blocks(focus int, refs ...domain.Ref) []dotBlock {
 	h.t.Helper()
 	pal := h.a.ui.cache.palette
@@ -305,15 +339,18 @@ func (h *uiHarness) blocks(focus int, refs ...domain.Ref) []dotBlock {
 		if runewidth.RuneWidth(glyph) != 1 {
 			glyph = '•'
 		}
+		status := h.get(ref.Kind, ref.ID).StringProp("status")
 		token := schema.Color
-		if s := h.get(ref.Kind, ref.ID).StringProp("status"); s != "" {
-			token = s
+		if status != "" {
+			token = status
 		}
-		bg := pal.SemanticColor(token)
+		col := pal.SemanticColor(token)
+		filled := render.DotStatusEmphasized(status)
 		if i == focus {
-			bg = pal.Focus
+			col = pal.Focus
+			filled = true
 		}
-		out = append(out, dotBlock{glyph, bg})
+		out = append(out, dotBlock{glyph: glyph, color: col, filled: filled})
 	}
 	return out
 }
@@ -381,7 +418,7 @@ func TestDotsFollowTheLiveNounSchema(t *testing.T) {
 	}
 	h.screen()
 	want := h.blocks(-1, dotsLinked...)
-	if want[1].bg != h.a.ui.cache.palette.Rose {
+	if want[1].color != h.a.ui.cache.palette.Rose {
 		t.Fatal("the fixture document must have no status")
 	}
 	_, insp := h.regions()
@@ -663,6 +700,38 @@ func TestUnknownDotStyleFallsBackToBlocks(t *testing.T) {
 	h.wantStrip(insp, h.blocks(-1, dotsLinked...))
 }
 
+func TestDotPillBlocksOptOutRestoresLegacyPills(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageTasks, dotsOwner)
+	h.setSetting("ui.dot_pill_blocks", true)
+	main, _ := h.regions()
+	pal := h.a.ui.cache.palette
+	want := h.blocks(-1, dotsLinked...)
+	found := false
+	for _, row := range main.rows {
+		for x := range row {
+			ok := true
+			for i, w := range want {
+				b, isPill := pillBlockAt(row, x+4*i, pal)
+				if !isPill || b.glyph != w.glyph || b.color != w.color {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				found = true
+				break
+			}
+		}
+		if found {
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected legacy 3-cell pill blocks when ui.dot_pill_blocks=true:\n%s", main.text())
+	}
+}
+
 func TestDotMaxWindowFollowsTheFocus(t *testing.T) {
 	h := newDotsUI(t)
 	h.on(pageTasks, dotsOwner)
@@ -923,11 +992,12 @@ func (h *uiHarness) cachedBlocks(focus int, refs []domain.Ref) []dotBlock {
 	var out []dotBlock
 	for i, ref := range refs {
 		icon, _, _ := h.a.nounStyle(ref.Kind, pal)
-		bg := pal.SemanticColor(tokens[ref])
-		if i == focus {
-			bg = pal.Focus
+		col := pal.SemanticColor(tokens[ref])
+		filled := i == focus
+		if filled {
+			col = pal.Focus
 		}
-		out = append(out, dotBlock{[]rune(icon)[0], bg})
+		out = append(out, dotBlock{glyph: []rune(icon)[0], color: col, filled: filled})
 	}
 	return out
 }

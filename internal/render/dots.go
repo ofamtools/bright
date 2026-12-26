@@ -12,16 +12,28 @@ import (
 )
 
 type DotRenderOptions struct {
-	Style     domain.DotStyle
-	MaxDots   int
-	FocusIdx  int // -1 when focus is on the owner
-	RowBG     vt.Color
-	Loading   bool
-	ErrMsg    string
-	EmptyHint string
+	Style      domain.DotStyle
+	PillBlocks bool // opt-out: restore legacy 3-cell filled pill blocks with space gaps
+	MaxDots    int
+	FocusIdx   int // -1 when focus is on the owner
+	RowBG      vt.Color
+	Loading    bool
+	ErrMsg     string
+	EmptyHint  string
 }
 
-// DotGlyphRune keeps the centre of each block exactly one cell wide.
+// DotStatusEmphasized reports whether a dot's status warrants a filled background
+// chip (alert/attention states) rather than a plain foreground-colored noun icon.
+func DotStatusEmphasized(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "needs_input", "blocked", "failed", "failing", "error":
+		return true
+	default:
+		return false
+	}
+}
+
+// DotGlyphRune keeps each dot icon exactly one cell wide.
 func DotGlyphRune(raw string) rune {
 	r, size := utf8.DecodeRuneInString(strings.TrimSpace(raw))
 	if size == 0 {
@@ -33,7 +45,7 @@ func DotGlyphRune(raw string) rune {
 	return r
 }
 
-// dotWindow reduces the number of visible items until the labels, gaps
+// dotWindow reduces the number of visible items until the icons/labels, gaps
 // and overflow indicators fit, keeping the focused item in view.
 func dotWindow(dots []domain.DotSpec, width int, opts DotRenderOptions) (int, int, string) {
 	limit := opts.MaxDots
@@ -44,11 +56,16 @@ func dotWindow(dots []domain.DotSpec, width int, opts DotRenderOptions) (int, in
 	if focus >= len(dots) {
 		focus = -1
 	}
-	for n := min(limit, 24, len(dots), (width+1)/4); n > 0; n-- {
+	maxFit := min(limit, 24, len(dots), width)
+	if opts.Style == domain.DotStyleLabels || opts.PillBlocks {
+		maxFit = min(limit, 24, len(dots), (width+1)/4)
+	}
+	for n := maxFit; n > 0; n-- {
 		start := max(0, focus-n+1)
 		end := start + n
-		need := 4*n - 1
-		if opts.Style == domain.DotStyleLabels {
+		var need int
+		switch {
+		case opts.Style == domain.DotStyleLabels:
 			need = -2
 			for i := start; i < end; i++ {
 				need += 4 + min(20, runewidth.StringWidth(dots[i].Label))
@@ -56,9 +73,17 @@ func dotWindow(dots []domain.DotSpec, width int, opts DotRenderOptions) (int, in
 					need++
 				}
 			}
+		case opts.PillBlocks:
+			need = 4*n - 1
+		default:
+			need = n
 		}
 		if start > 0 {
-			need += 2
+			if opts.Style == domain.DotStyleLabels || opts.PillBlocks {
+				need += 2
+			} else {
+				need++
+			}
 		}
 		suffix := ""
 		if end < len(dots) {
@@ -73,7 +98,11 @@ func dotWindow(dots []domain.DotSpec, width int, opts DotRenderOptions) (int, in
 }
 
 func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette, opts DotRenderOptions) int {
-	if opts.Style == domain.DotStyleOff || maxW < 3 {
+	minW := 1
+	if opts.Style == domain.DotStyleLabels || opts.PillBlocks {
+		minW = 3
+	}
+	if opts.Style == domain.DotStyleOff || maxW < minW {
 		return x
 	}
 	switch {
@@ -87,32 +116,49 @@ func DrawDotStrip(s *Screen, x, y, maxW int, dots []domain.DotSpec, pal Palette,
 	start, end, suffix := dotWindow(dots, maxW, opts)
 	right := x + maxW
 	draw := func(text string, fg, bg vt.Color, attrs vt.Attr) { x = s.DrawText(x, y, right-x, text, fg, bg, attrs) }
-	if start > 0 && maxW >= 5 {
-		draw("‹ ", pal.Muted, opts.RowBG, 0)
+	if start > 0 {
+		if opts.Style == domain.DotStyleLabels || opts.PillBlocks {
+			if maxW >= 5 {
+				draw("‹ ", pal.Muted, opts.RowBG, 0)
+			}
+		} else if maxW >= 2 {
+			draw("‹", pal.Muted, opts.RowBG, 0)
+		}
 	}
 	for i := start; i < end; i++ {
 		dot := dots[i]
 		dotX := x
-		bg := pal.DotBlockBg(dot.Status, dot.Color)
-		if i == opts.FocusIdx {
-			bg = pal.Focus
+		color := pal.DotBlockBg(dot.Status, dot.Color)
+		focused := i == opts.FocusIdx
+		if focused {
+			color = pal.Focus
 		}
-		gap := " "
+		gap := ""
 		s.beginComposite()
-		if opts.Style == domain.DotStyleLabels {
+		switch {
+		case opts.Style == domain.DotStyleLabels:
 			label := runewidth.Truncate(dot.Label, 20, "…")
-			if i == opts.FocusIdx {
-				draw(" ● "+label+" ", pal.Bg, bg, vt.AttrBold)
+			if focused {
+				draw(" ● "+label+" ", pal.Bg, color, vt.AttrBold)
+				gap = " "
 			} else {
-				draw("● ", bg, opts.RowBG, 0)
+				draw("● ", color, opts.RowBG, 0)
 				draw(label, pal.TextDim, opts.RowBG, 0)
 				gap = "  "
 			}
-		} else {
-			draw(" "+string(DotGlyphRune(dot.Glyph))+" ", pal.Bg, bg, vt.AttrBold)
+		case opts.PillBlocks:
+			draw(" "+string(DotGlyphRune(dot.Glyph))+" ", pal.Bg, color, vt.AttrBold)
+			gap = " "
+		default:
+			glyph := string(DotGlyphRune(dot.Glyph))
+			if focused || DotStatusEmphasized(dot.Status) {
+				draw(glyph, pal.Bg, color, vt.AttrBold)
+			} else {
+				draw(glyph, color, opts.RowBG, vt.AttrBold)
+			}
 		}
 		dotW := x - dotX
-		if i+1 < end {
+		if i+1 < end && gap != "" {
 			draw(gap, pal.Muted, opts.RowBG, 0)
 		}
 		s.endComposite()
