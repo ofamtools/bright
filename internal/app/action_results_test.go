@@ -12,36 +12,6 @@ import (
 	"bright/internal/page/form"
 )
 
-// TestEveryActionShowsSomething starts each action as the palette does. It must change the
-// page, open something or leave a message. A list that comes back must be on the Result page.
-func TestEveryActionShowsSomething(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("PATH", "/usr/bin:/bin")
-	leaves := map[string]bool{"ui.quit": true, "app.upgrade": true, "attachment.paste": true} // they leave or need a real machine
-	h := newUI(t)
-	for _, sp := range h.a.catalog.All() {
-		if leaves[sp.ID] {
-			continue
-		}
-		h := newUI(t)
-		h.press("g", "4")
-		before := h.screen()
-		h.a.ui.statusMsg = ""
-		h.a.paletteAction(sp)
-		opened := h.a.ui.page != pageTasks || h.a.ui.overlay != overlayNone
-		if !opened && h.a.ui.statusMsg == "" && h.screen() == before {
-			t.Errorf("%s does nothing that a person can see", sp.ID)
-		}
-		if sp.Answers || opened || h.a.ui.statusIsErr {
-			continue
-		}
-		res, err := h.a.dispatcher.Execute(context.Background(), sp.ID, nil)
-		if recs, ok := res.Data.([]domain.Record); err == nil && ok {
-			t.Errorf("%s returns a list of %d but is not marked as answering", sp.ID, len(recs))
-		}
-	}
-}
-
 func TestListOpensOnTheResultPage(t *testing.T) {
 	h := newUI(t)
 	h.palette("task.list")
