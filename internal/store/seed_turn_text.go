@@ -1,18 +1,13 @@
 package store
 
-import (
-	"context"
-	"time"
-
-	"bright/internal/domain"
-)
+import "bright/internal/domain"
 
 func turnTextSettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		domain.TurnTextSetting: {
 			"title": "Text of Agent Turns", "value": domain.TurnTextAgent, "valueType": "enum", "category": "signals",
 			"options":     []string{domain.TurnTextAgent, domain.TurnTextScreen},
-			"description": "agent: whole prompts and answers, from what the agent reports (hooks) or saves (its conversation files); the screen only when there is nothing else. screen: only what can be read off the screen, which cuts long answers.",
+			"description": "agent: whole prompts and answers. What a hook reports is stored; the rest is read from the file of the agent when you look at it. The screen counts only when there is nothing else. screen: only what can be read off the screen, which cuts long answers.",
 		},
 	}
 }
@@ -28,19 +23,4 @@ func turnTextProps() []map[string]any {
 		{"name": "sessionId", "type": string(domain.PropString)},
 		{"name": "transcriptPath", "type": string(domain.PropPath)},
 	}
-}
-
-type createdKey struct{}
-
-// CreatedAt gives a record made with the returned context the time that it is about, for
-// something that happened before Bright saw it.
-func CreatedAt(ctx context.Context, at time.Time) context.Context {
-	return context.WithValue(ctx, createdKey{}, at)
-}
-
-func createdNow(ctx context.Context) time.Time {
-	if at, ok := ctx.Value(createdKey{}).(time.Time); ok && !at.IsZero() {
-		return at.UTC()
-	}
-	return time.Now().UTC()
 }

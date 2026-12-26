@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/transcript"
+	"bright/internal/turntext"
 )
 
 const (
@@ -64,7 +65,7 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 	if has, tool := hookTool(pane.StringProp("harness")), hookTool(ev.Harness); has != "" && tool != "" && has != tool {
 		return "", false
 	}
-	if e.screenOnly(ctx) {
+	if turntext.ScreenOnly(ctx, e.store) {
 		return "", true
 	}
 	defer e.hookPanes.lock(pane.ID)()
@@ -295,7 +296,7 @@ func typedTurn(turns []domain.Record, text string, now time.Time) (domain.Record
 		if got == want {
 			return tr, true
 		}
-		if score := likeness(got, want); score > bestScore {
+		if score := turntext.Likeness(got, want); score > bestScore {
 			best, bestScore = tr, score
 		}
 	}
@@ -308,31 +309,6 @@ func typedTurn(turns []domain.Record, text string, now time.Time) (domain.Record
 	return domain.Record{}, false
 }
 
-// likeness compares two texts by their pairs of letters: 1 is the same, 0 has none in common.
-func likeness(a, b string) float64 {
-	pairs := func(s string) (map[[2]rune]int, int) {
-		r := []rune(strings.ToLower(s))
-		if len(r) > 2000 {
-			r = r[:2000]
-		}
-		out := map[[2]rune]int{}
-		for i := 1; i < len(r); i++ {
-			out[[2]rune{r[i-1], r[i]}]++
-		}
-		return out, max(0, len(r)-1)
-	}
-	pa, na := pairs(a)
-	pb, nb := pairs(b)
-	if na+nb == 0 {
-		return 0
-	}
-	common := 0
-	for p, n := range pa {
-		common += min(n, pb[p])
-	}
-	return 2 * float64(common) / float64(na+nb)
-}
-
 func promptTitle(text string) string {
 	line, _, _ := strings.Cut(text, "\n")
 	if r := []rune(strings.TrimSpace(line)); len(r) > 64 {
@@ -342,10 +318,4 @@ func promptTitle(text string) string {
 	}
 }
 
-func clipHookText(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) <= maxHookText {
-		return s
-	}
-	return strings.ToValidUTF8(s[:maxHookText], "") + "\n\n… (cut: the text was longer)"
-}
+func clipHookText(s string) string { return turntext.Clip(s, maxHookText) }

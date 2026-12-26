@@ -20,29 +20,29 @@
 </head>
 <body>
 <h1>Whole turns</h1>
-<p>A turn holds the whole prompt and the whole final answer, from what the agent reports or saves. The screen is the last resort, and says so.</p>
-<p class="idx"><a href="#signal">Signal</a><a href="#props">Properties</a><a href="#sources">Sources</a><a href="#wins">Which wins</a><a href="#pane">Which pane</a><a href="#prompt">What is a prompt</a><a href="#cost">Cost</a><a href="#old">Older turns</a><a href="#code">Code</a></p>
+<p>A turn holds the whole prompt and the whole final answer, from what the agent reports or saves. A hook's text is stored. Text that only the agent's file has is read when somebody looks at it, and never stored. The screen is the last resort, and says so.</p>
+<p class="idx"><a href="#signal">Signal</a><a href="#props">Properties</a><a href="#sources">Sources</a><a href="#wins">Which wins</a><a href="#pane">Which pane</a><a href="#prompt">What is a prompt</a><a href="#cost">Cost</a><a href="#old">Older turns</a><a href="#why">Why text is stored</a><a href="#code">Code</a></p>
 
 <h2 id="signal">Signal: when a turn is finished and whole</h2>
-<p>Read the turn property <code>textState</code>. It changes in the same write as the text, so a <code>record.updated</code> event of the turn with <code>textState = whole</code> has everything.</p>
+<p>Read the turn property <code>textState</code>. When it is <code>whole</code>, take the texts from <code>turntext.Whole(ctx, store, turn)</code>, not from the record: the record may only say where they are.</p>
 <table>
 <tr><th>textState</th><th>Means</th><th>A reader of texts</th></tr>
 <tr><td><code>open</code></td><td>the agent is at work, or Bright is still looking for its texts</td><td>wait</td></tr>
-<tr><td><code>whole</code></td><td>finished; prompt and answer are complete, from the agent itself</td><td>use it</td></tr>
+<tr><td><code>whole</code></td><td>finished; the agent has all of prompt and answer</td><td><code>turntext.Whole</code></td></tr>
 <tr><td><code>screen</code></td><td>finished, but only the screen had it: the text may be cut or have junk in it</td><td>use it with care</td></tr>
 <tr><td>empty</td><td>a turn from before this feature</td><td>as <code>screen</code></td></tr>
 </table>
 <ul>
   <li><b><code>wholeAt</code>:</b> when the text last became whole (RFC 3339). An agent that goes on after background work sets the turn to <code>open</code> and later to <code>whole</code> again, with a later <code>wholeAt</code>. Work is due when <code>wholeAt</code> is later than the time of your last look.</li>
   <li><b><code>answeredWith</code>:</b> a message sent while the agent was at work has a turn of its own with the same answer. This names the turn that started the work. Skip its answer to avoid doubles; its prompt is new.</li>
-  <li><b>In Go:</b> <code>domain.TurnIsWhole(turn)</code>.</li>
+  <li><b>In Go:</b> <code>domain.TurnIsWhole(turn)</code> says when, <code>turntext.Whole</code> gives the text, and <code>turntext.All</code> does it for many turns. They read files, so not in the goroutine that draws. The copy is not to be written back.</li>
 </ul>
 
 <h2 id="props">Properties of a turn</h2>
 <table>
 <tr><th>Property</th><th>Holds</th></tr>
-<tr><td><code>promptSource</code></td><td><code>hook</code>, <code>transcript</code>, or empty: typed keys as Bright saw them</td></tr>
-<tr><td><code>captureSource</code></td><td>where the answer is from: <code>hook</code>, <code>transcript</code>, <code>vt</code> (the screen)</td></tr>
+<tr><td><code>promptSource</code></td><td><code>hook</code>, or empty: typed keys as Bright saw them. <code>transcript</code> is on turns that v0.3.95 filled in, and on copies that were read from a file</td></tr>
+<tr><td><code>captureSource</code></td><td>where the answer is from: <code>hook</code> or <code>vt</code> (the screen); <code>transcript</code> as above</td></tr>
 <tr><td><code>sessionId</code>, <code>promptId</code></td><td>the conversation, and the place of the prompt in it</td></tr>
 <tr><td><code>transcriptPath</code></td><td>the file of the conversation. <code>bright turns texts ID</code> reads the texts before the final answer from it, so they are not stored twice</td></tr>
 </table>
@@ -60,12 +60,12 @@
 
 <h2 id="wins">Which source wins</h2>
 <ol>
-  <li><b>Hook:</b> writes first, at the start and at the end of the work. It is the fastest.</li>
-  <li><b>Saved conversation:</b> read about 0.7 s after a hook, or when a pane falls silent. It corrects what differs, and adds prompts that no hook reported.</li>
-  <li><b>Screen:</b> written when the agent stands still and nothing better is there. After looks at about 1, 3, 11 and 31 s without a match, the turn becomes <code>screen</code>.</li>
+  <li><b>Hook:</b> stored, at the start and at the end of the work.</li>
+  <li><b>The agent's file:</b> read when a turn is shown and its text is missing, cut, or not from the agent. When a pane falls silent, Bright looks once for turns that no hook finished, and stores only where they are: file, session, prompt.</li>
+  <li><b>What is stored:</b> shown at once, before the file is read. It stays when the file is gone, or no or two conversations fit, with a line that says which.</li>
 </ol>
 <p>The setting <code>signals.turn_text</code> = <code>screen</code> leaves out the first two. Hooks still tell how the pane is.</p>
-<p>One exchange has one turn. They are put together by session and prompt id, else by equal text, else by like text at about the same time. Two conversations that fit equally well are no match. Lines that a tool copies into a new file on resume do not make new turns.</p>
+<p>A turn is found by its file and prompt id. Without those: the same prompt at about the same time, else a like one, in a conversation that no other pane has. Two that fit equally well are no match.</p>
 
 <h2 id="pane">Which pane</h2>
 <p>A hook names its pane by <code>BRIGHT_PANE_ID</code>. Claude Code also runs sessions in a daemon of its own, with the environment of the pane that started that daemon. The hook command (<code>internal/agenthook</code>) marks those (<code>detached</code>). Their pane is the one where the prompt was just typed, and after that the one with the last turn of the session. If neither is known, nothing is written.</p>
@@ -80,23 +80,38 @@
 
 <h2 id="cost">Cost</h2>
 <ul>
-  <li><b>Files:</b> one goroutine reads them, never a pane or the TUI. Only the new part; the first time at most the last 8 MB; no line over 16 MB.</li>
-  <li><b>Writes:</b> the screen used to write the newest turn every time it changed, up to twice a second. Now a turn is written when its state changes and when its texts are there. A write that changes nothing is left out.</li>
-  <li><b>Turn text:</b> at most 200,000 characters, as before. Secrets are handled as before: turn text is stored as it is. <code>domain.HideSecrets</code> covers messages between panes, not turns, for any source.</li>
+  <li><b>Files:</b> read in the background; a page draws what is stored and draws again. The biggest real file (80 MB) took 0.2 s.</li>
+  <li><b>Memory:</b> only the texts of turns that need it, at most 16 MB, newest first. After that a turn shows what is stored and says so.</li>
+  <li><b>Records:</b> an agent turn has about 2.2 KB of text. At 80 a day that is about 5 MB a month.</li>
+  <li><b>History:</b> each write of a turn keeps the whole turn twice, before and after. That is most of the cost: about 70 KB of text for each turn, or 170 MB a month (measured on 8 turns only).</li>
+  <li><b>Secrets:</b> as before, turn text is stored as it is. <code>domain.HideSecrets</code> covers messages between panes.</li>
 </ul>
 
-<h2 id="old">Older turns</h2>
-<p><code>bright turns fill</code> counts, with the database opened read only. <code>bright turns fill --write</code> writes. IDs, stars, tags, links and times stay. Running it again changes nothing. An exchange without a turn goes to the pane of the turn before it in the same conversation. If there is none, it is left out.</p>
+<h2 id="old">Older turns, and prompts Bright never saw</h2>
+<ul>
+  <li><b>Older turns:</b> nothing is filled in. They are read like any other turn when they are shown.</li>
+  <li><b>Prompts without a turn:</b> not shown yet. Pages act on records (star, reply, topic), so rows without one need their own look and their own limits.</li>
+</ul>
+
+<h2 id="why">What needs the stored text</h2>
+<table>
+<tr><th>Use</th><th>Without it</th></tr>
+<tr><td>Old conversations</td><td>gone when the tool clears its files. Claude Code does so after 30 days unless <code>cleanupPeriodDays</code> says otherwise</td></tr>
+<tr><td>Search</td><td>finds nothing in answers; it looks in the database</td></tr>
+<tr><td>Topics</td><td>work with <code>turntext.Whole</code>, until the file is gone. A part that was sorted is kept by its place in the text</td></tr>
+<tr><td>Summaries</td><td>work while the file is there</td></tr>
+<tr><td>Web page</td><td>shows only what is stored</td></tr>
+</table>
+<p><b>Suggestion:</b> keep the text, and make the history of a turn store only what changed. That takes away most of the size and breaks none of these.</p>
 
 <h2 id="code">Code</h2>
 <table>
 <tr><th>File</th><th>Does</th></tr>
 <tr><td><code>internal/transcript</code></td><td>reads the files: <code>Reader</code>, <code>Exchange</code>, <code>Find</code>. A new tool is one row in <code>formats</code> and one line reader</td></tr>
-<tr><td><code>internal/signals/turn_follower.go</code></td><td>when to read, and which conversation is that of a pane</td></tr>
-<tr><td><code>internal/signals/turn_match.go</code></td><td>which exchange is which turn, and what the turn needs</td></tr>
-<tr><td><code>internal/signals/turn_text.go</code></td><td>writes it, under the lock of the pane</td></tr>
+<tr><td><code>internal/turntext</code></td><td>which exchange is which turn, and the whole text of a turn</td></tr>
+<tr><td><code>internal/app/turn_texts.go</code></td><td>keeps the texts for the pages and reads in the background</td></tr>
+<tr><td><code>internal/signals/turn_text.go</code>, <code>turn_settler.go</code></td><td>say when a turn without hooks is finished, and where its text is</td></tr>
 <tr><td><code>internal/signals/hook_pane.go</code></td><td>which pane a hook is about</td></tr>
-<tr><td><code>internal/signals/turn_fill.go</code></td><td>older turns</td></tr>
 <tr><td><code>internal/daemon/turn_text.go</code></td><td>what a change of the screen writes</td></tr>
 </table>
 </body>

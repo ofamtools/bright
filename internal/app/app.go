@@ -54,6 +54,7 @@ type App struct {
 	composer    *composer.Box
 	reply       *reply.Box
 	reads       *pageReads
+	turnTexts   *turnTexts
 	revealed    *revealState
 	about       *aboutState
 	mouse       *mouseState
@@ -126,6 +127,7 @@ func New(opts Options) *App {
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),
 	}
+	a.turnTexts = newTurnTexts(opts.Store, keepTurnTexts, a.markDirty)
 	a.summarizer = newSummaryDebouncer(a.writeAutoTurnSummary)
 	if a.dispatcher != nil {
 		if a.signals != nil {

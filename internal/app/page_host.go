@@ -207,7 +207,7 @@ func (d pageSnapshot) Artifacts(paneID, taskID string) []domain.Record {
 }
 
 func (d pageSnapshot) Record(ref domain.Ref) (domain.Record, bool) {
-	return d.app.storedRecord(ref)
+	return d.app.shownRecord(ref)
 }
 
 func (d pageSnapshot) Latest(kind string, limit int) []domain.Record {

@@ -458,7 +458,7 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	s.scheduler.Stop()
 	s.stopGitWatch()
 	s.stopCourier()
-	s.follower.Stop()
+	s.settler.Stop()
 	s.mux.StopMonitorOnly()
 
 	s.mu.Lock()

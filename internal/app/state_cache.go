@@ -36,7 +36,7 @@ func (a *App) refreshCacheIfNeeded() {
 			themeProjID = ref.ID
 		}
 	}
-	if a.ui.cache.epoch == ep && a.ui.cache.mainSearch == searchQ &&
+	if !a.turnTexts.news() && a.ui.cache.epoch == ep && a.ui.cache.mainSearch == searchQ &&
 		a.ui.cache.projectFilter == projFilter && a.ui.cache.themeProjectID == themeProjID {
 		return
 	}
@@ -112,7 +112,7 @@ func (a *App) refreshCacheIfNeeded() {
 	a.ui.loadProjectIndex(&a.projectIdx, a.taskIndex.version(), &a.taskIndex)
 
 	c.tasks, _ = a.store.List(ctx, domain.Query{Kind: "task", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
-	c.turns, _ = a.store.List(ctx, domain.Query{Kind: "turn", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
+	c.turns = a.shownTurns(ctx, domain.Query{Kind: "turn", Search: searchQ, Tag: tagFilter, IncludeArchived: showArchived})
 	c.pipelines, _ = a.store.List(ctx, domain.Query{Kind: "pipeline", Search: searchQ, IncludeArchived: showArchived})
 	c.steps, _ = a.store.List(ctx, domain.Query{Kind: "step", IncludeArchived: showArchived})
 	c.runs, _ = a.store.List(ctx, domain.Query{Kind: "run", IncludeArchived: showArchived})

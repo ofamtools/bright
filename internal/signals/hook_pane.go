@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/turntext"
 )
 
 // typedLately is how long ago a prompt can have been typed that a tool takes in only now,
@@ -62,7 +63,7 @@ func (e *Extractor) typedPane(ctx context.Context, tool, prompt string) string {
 		if err != nil || hookTool(pane.StringProp("harness")) != tool || pane.StringProp("runStatus") == "exited" {
 			continue
 		}
-		if score := alike(tr.StringProp("prompt"), prompt); score > bestScore {
+		if score := turntext.Alike(tr.StringProp("prompt"), prompt); score > bestScore {
 			best, bestScore = pane.ID, score
 		}
 	}

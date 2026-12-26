@@ -2,125 +2,54 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"os"
-	"slices"
 
 	"bright/internal/domain"
-	"bright/internal/signals"
 	"bright/internal/store"
-	"bright/internal/transcript"
+	"bright/internal/turntext"
 )
 
 const turnsUsage = `Usage:
-  bright turns fill [--write] [--json]   whole prompts and answers for older turns, from the
-                                         conversations that agents saved on this machine;
-                                         without --write it only counts
-  bright turns texts ID                  all that the agent wrote for a turn, also before its
-                                         final answer`
+  bright turns texts ID   the prompt and all that the agent wrote for a turn, read from the
+                          file of the agent; nothing is stored`
 
 func runTurnsCommand(ctx context.Context, dbPath string, args []string) error {
-	sub, id, write, jsonOut := "", "", false, false
-	for _, a := range args {
-		switch {
-		case a == "--write":
-			write = true
-		case a == "--json":
-			jsonOut = true
-		case a == "--help" || a == "-h" || a == "help":
-			fmt.Println(turnsUsage)
-			return nil
-		case sub == "":
-			sub = a
-		case sub == "texts" && id == "":
-			id = a
-		default:
-			return fmt.Errorf("unknown argument %q\n%s", a, turnsUsage)
-		}
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help") {
+		fmt.Println(turnsUsage)
+		return nil
 	}
-	open := store.OpenReadOnly
-	if write && sub == "fill" {
-		open = store.Open
-	}
-	switch {
-	case sub == "fill", sub == "texts" && id != "":
-	default:
+	if len(args) != 2 || args[0] != "texts" {
 		return errors.New(turnsUsage)
 	}
-	st, err := open(dbPath)
+	st, err := store.OpenReadOnly(dbPath)
 	if err != nil {
 		return err
 	}
 	defer st.Close()
-	if sub == "texts" {
-		return printTurnTexts(ctx, st, id)
-	}
-	home, err := os.UserHomeDir()
+	turn, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: args[1]})
 	if err != nil {
 		return err
 	}
-	rep, err := signals.FillTurns(ctx, st, home, write)
-	if err != nil {
-		return err
-	}
-	if jsonOut {
-		b, _ := json.MarshalIndent(rep, "", "  ")
-		fmt.Println(string(b))
+	if turntext.ScreenOnly(ctx, st) {
+		printTexts(turn.StringProp("prompt"), turn.StringProp("response"))
 		return nil
 	}
-	printFill(rep)
+	found, err := turntext.NewFinder(ctx, st, 0).Find(turn)
+	if err != nil {
+		printTexts(turn.StringProp("prompt"), turn.StringProp("response"))
+		return fmt.Errorf("%w This is what Bright stored.", err)
+	}
+	x := found.Exchange()
+	printTexts(append(append([]string{x.Prompt()}, x.Said()...), x.Answer())...)
 	return nil
 }
 
-func printFill(rep signals.FillReport) {
-	fmt.Printf("%d turns, %d saved conversations\n", rep.Turns, rep.Conversations)
-	row := func(n int, what string) { fmt.Printf("  %5d  %s\n", n, what) }
-	row(rep.Found, "turns found in a conversation"+perTool(rep.ByTool))
-	row(rep.Improved, fmt.Sprintf("get a better text: %d prompts, %d answers (%d longer)", rep.Prompts, rep.Answers, rep.Longer))
-	row(rep.Added, "missing turns"+perTool(rep.AddedByTool))
-	row(rep.NotFound, "agent turns in no conversation; they stay as they are")
-	row(rep.Unclear, "fit two conversations equally well; they stay as they are")
-	row(rep.Shell, "shell commands; nobody saves those")
-	if rep.Failed > 0 {
-		row(rep.Failed, "could not be written; run it again")
-	}
-	if !rep.Written {
-		fmt.Println("Nothing was written. Write with: bright turns fill --write")
-	}
-}
-
-func perTool(counts map[string]int) string {
-	out := ""
-	for _, tool := range slices.Sorted(maps.Keys(counts)) {
-		out += fmt.Sprintf("  %s %d", tool, counts[tool])
-	}
-	return out
-}
-
-func printTurnTexts(ctx context.Context, st *store.Store, id string) error {
-	tr, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: id})
-	if err != nil {
-		return err
-	}
-	talk, err := transcript.Open(tr.StringProp("harness"), tr.StringProp("transcriptPath"))
-	if err != nil {
-		return fmt.Errorf("%s has no saved conversation: %w", id, err)
-	}
-	if err := talk.Read(0); err != nil {
-		return err
-	}
-	for _, x := range talk.Exchanges() {
-		if x.ID() != tr.StringProp("promptId") && x.Prompt() != tr.StringProp("prompt") {
-			continue
+func printTexts(texts ...string) {
+	for i, text := range texts {
+		if i > 0 {
+			fmt.Print("\n---\n\n")
 		}
-		for _, text := range x.Said() {
-			fmt.Print(text, "\n\n---\n\n")
-		}
-		fmt.Println(x.Answer())
-		return nil
+		fmt.Println(text)
 	}
-	return fmt.Errorf("%s is not in its conversation any more", id)
 }

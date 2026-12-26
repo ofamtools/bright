@@ -43,7 +43,7 @@ type Server struct {
 	pipeline    *pipeline.Engine
 	scheduler   *scheduler.Engine
 	signals     *signals.Extractor
-	follower    *signals.Follower
+	settler     *signals.Settler
 	dispatcher  *dispatch.Dispatcher
 	webSrv      *web.Server
 	git         *gitWatch
@@ -86,7 +86,7 @@ func NewServer(st *store.Store, sockPath string) *Server {
 		pipeline:    pipe,
 		scheduler:   sched,
 		signals:     sigs,
-		follower:    newFollower(sigs, st.Path()),
+		settler:     signals.NewSettler(sigs),
 		dispatcher:  disp,
 		subs:        make(map[chan pushEvent]struct{}),
 		appSubs:     make(map[chan []keymap.Key]struct{}),
@@ -192,7 +192,6 @@ func (s *Server) Start(ctx context.Context) error {
 
 	s.scheduler.Start()
 	s.startCourier()
-	s.follower.Start()
 	if os.Getenv("BRIGHT_NO_WEB") != "1" {
 		ws := web.NewServer(s.store, s.catalog, s.mux, s.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))
 		if _, werr := ws.Start(); werr == nil {
@@ -242,7 +241,7 @@ func (s *Server) Stop() {
 		s.scheduler.Stop()
 		s.stopGitWatch()
 		s.stopCourier()
-		s.follower.Stop()
+		s.settler.Stop()
 
 		s.mu.Lock()
 		ln := s.listener
@@ -675,7 +674,6 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 			return errResp(err)
 		}
 		res := s.signals.IngestHook(context.Background(), ev)
-		s.follower.Follow(res.PaneID, res.Tool, res.Transcript)
 		if res.TookPrompt {
 			s.mux.PromptTaken(res.PaneID)
 		} else if res.EndedTurn {

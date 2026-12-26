@@ -62,7 +62,6 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		if !ev.subagent {
 			res.TookPrompt = ev.step == stepPrompt
 			res.EndedTurn = slices.Contains([]string{stepAnswer, stepInterrupt, stepFailure, stepEnd}, ev.step)
-			res.Tool, res.Transcript = ev.Harness, ev.TranscriptPath
 		}
 	}
 

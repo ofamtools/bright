@@ -17,6 +17,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/store"
+	"bright/internal/turntext"
 )
 
 const defaultSummaryTimeout = 45 * time.Second
@@ -317,6 +318,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		if err != nil {
 			return scopeData{}, err
 		}
+		tr = turntext.Whole(ctx, st, tr)
 		paneID, taskID, laneID := tr.StringProp("paneId"), tr.StringProp("taskId"), tr.StringProp("laneId")
 		paneTitle, taskTitle, cwd := "", "", ""
 		if paneID != "" {

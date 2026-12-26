@@ -11,7 +11,7 @@ const (
 const (
 	TextStateProp = "textState"
 	TextOpen      = "open"   // the agent is at work, or Bright still looks for its texts
-	TextWhole     = "whole"  // finished; prompt and answer are complete, from the agent
+	TextWhole     = "whole"  // finished; the agent has all of prompt and answer: stored, or in its file
 	TextScreen    = "screen" // finished, but read off the screen: maybe cut
 )
 
@@ -22,8 +22,8 @@ const (
 	FromScreen     = "vt"
 )
 
-// TurnIsWhole reports whether a turn is finished and its texts are complete. The property
-// wholeAt has the time; an agent that goes on later makes the turn whole again.
+// TurnIsWhole reports whether a turn is finished and its whole texts can be had. They are not
+// always stored: turntext.Whole gives them. The property wholeAt has the time; an agent that goes on later makes the turn whole again.
 func TurnIsWhole(turn Record) bool { return turn.StringProp(TextStateProp) == TextWhole }
 
 // AnswerFromAgent reports whether the agent itself gave the answer, whole and in Markdown.

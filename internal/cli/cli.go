@@ -236,7 +236,7 @@ func (r *Runner) printHelp(w io.Writer, nounFilter string) {
 	fmt.Fprintln(w, "  bright mcp serve|list|call           JSON-RPC 2.0 MCP gateway (100% catalog parity)")
 	fmt.Fprintln(w, "  bright web open|url|serve            Open or serve the live local Web UI dashboard")
 	fmt.Fprintln(w, "  bright setup [sync|status|purge]     Install/sync the bright agent skill & guidance")
-	fmt.Fprintln(w, "  bright turns fill|texts ID           Whole texts of agent turns, from the agents' own files")
+	fmt.Fprintln(w, "  bright turns texts ID                All that the agent wrote for a turn, from its own file")
 	fmt.Fprintln(w, "  bright skill | bright prime          Print agent playbook or live pane/task context")
 	fmt.Fprintln(w, "")
 	fmt.Fprintln(w, "Catalog Actions:")

@@ -213,7 +213,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if _, explicit := cleanProps[label]; !explicit {
 		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
 	}
-	now := createdNow(ctx)
+	now := time.Now().UTC()
 	if kind == "task" {
 		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
 	}
