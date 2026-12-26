@@ -40,7 +40,7 @@ func (a *App) fitsFor(recs []domain.Record) []page.Fit {
 		}
 		f := ranked{Fit: page.Fit{
 			Action: sp.ID, Title: sp.Title, Label: cmp.Or(sp.ShortLabel, sp.Title, sp.ID), About: sp.Description, Key: cmp.Or(a.normalKeyOf(sp.ID), sp.DefaultKey),
-			Single: sp.Single || sp.Answers, Confirms: a.asksFirst(sp, len(recs)),
+			Single: sp.Single, Confirms: a.asksFirst(sp, len(recs)),
 		}}
 		_, first := utf8.DecodeRuneInString(f.Label)
 		f.Label = strings.ToUpper(f.Label[:first]) + f.Label[first:]
@@ -142,7 +142,7 @@ func (a *App) runEach(p page.Page, e page.Each) {
 }
 
 func (a *App) runOnAll(p page.Page, sp catalog.ActionSpec, recs []domain.Record, values map[string]any) {
-	hand := func(run func()) { a.calls.hand(run, a.markDirty) }
+	hand, owners := func(run func()) { a.calls.hand(run, a.markDirty) }, a.queue.byUser()
 	a.startRun(p, sp.ID, sp.Title, recs, func(rec domain.Record) error {
 		args := commandArgs(sp, rec, true)
 		for name, v := range values {
@@ -159,7 +159,13 @@ func (a *App) runOnAll(p page.Page, sp catalog.ActionSpec, recs []domain.Record,
 		if !there {
 			return errors.New("it is gone")
 		}
-		_, err = a.dispatcher.Execute(dispatch.OffWindow(a.ctxBG(), rec, hand), sp.ID, args)
+		res, err := a.dispatcher.Execute(dispatch.OffWindow(a.ctxBG(), rec, hand), sp.ID, args)
+		if answer, ok := res.Answer(); ok && err == nil {
+			a.run.gave(rec, answer)
+		}
+		if owners && err == nil {
+			a.run.warn(rec, res.Warnings)
+		}
 		return err
 	})
 }
@@ -171,7 +177,7 @@ func (a *App) noteOutcome(actionID string, args map[string]any, err error) {
 	}
 	sp, ok := a.actionSpec(actionID)
 	id := domain.FormatValue(args["id"])
-	if !ok || id == "" || sp.Answers || sp.Single {
+	if !ok || id == "" || sp.Single {
 		return
 	}
 	kind := cmp.Or(domain.FormatValue(args["kind"]), sp.Noun)

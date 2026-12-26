@@ -5,7 +5,7 @@ package catalog
 func changedFileActions() []ActionSpec {
 	return []ActionSpec{
 		{
-			ID: "changed_file.list", Answers: true, Noun: "changed_file", Verb: "list", Tier: "atomic", Mode: "normal",
+			ID: "changed_file.list", Noun: "changed_file", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List dirty files", ShortLabel: "list dirty files",
 			Description: "List the dirty files (unsaved: not saved in a commit), and the commits that are not pushed: the same facts as the Dirty page. Without parameters: all worktrees. Who changed a file is a guess from times, and says how sure it is. It changes nothing.",
 			Params: []ParamSpec{
@@ -20,7 +20,7 @@ func changedFileActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "changed_file.diff", Answers: true, Noun: "changed_file", Verb: "diff", Tier: "atomic", Mode: "normal",
+			ID: "changed_file.diff", Noun: "changed_file", Verb: "diff", Tier: "atomic", Mode: "normal",
 			Title: "Show what changed in a file", ShortLabel: "show diff",
 			Description: "Show what is different in one file of such a list. It changes nothing.",
 			Params: []ParamSpec{

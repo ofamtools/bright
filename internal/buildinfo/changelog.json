@@ -1,5 +1,88 @@
 [
 {
+  "version": "v0.3.124",
+  "date": "2026-12-26",
+  "summary": "You say which programs and models Bright may use",
+  "changes": [
+    {
+      "text": "Put a program or a model off limits on this machine",
+      "where": "Config, Programs",
+      "open": "config",
+      "steps": [
+        {"key": "tab", "does": "goes from tab to tab; Programs is the last"},
+        {"key": "x", "does": "puts the marked program off limits, or allows it again"}
+      ],
+      "expect": "Bright does not start it any more: not in a pane, not in a pipeline, not for its helpers. What runs already goes on.",
+      "setting": "agent.off_limits",
+      "feature": "Off limits"
+    },
+    {
+      "text": "A pipeline waits when the program of a step is off limits",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "look": "The run says what is off limits and what you can do. When you allow the program, the step starts by itself.",
+      "feature": "Off limits"
+    },
+    {
+      "text": "Every helper can use another program than Claude",
+      "where": "Config, Settings",
+      "open": "config",
+      "steps": [
+        {"key": "/", "does": "searches; type: helpers"},
+        {"key": "e", "does": "changes the order in which Bright takes the programs"}
+      ],
+      "expect": "Topics, message checks and summaries take the first one that is installed and allowed.",
+      "setting": "helpers.programs",
+      "feature": "Helpers"
+    },
+    {
+      "text": "A new agent gets the model that you picked",
+      "where": "Feed",
+      "open": "feed",
+      "look": "Before, the model of a profile was only shown, and the program started with its own.",
+      "feature": "Composer"
+    }
+  ]
+},
+{
+  "version": "v0.3.123",
+  "date": "2026-12-26",
+  "summary": "What an action answers or warns about always reaches you",
+  "changes": [
+    {
+      "text": "A list that you ask for always opens",
+      "where": "Any page",
+      "open": "system",
+      "steps": [
+        {"key": ":", "does": "opens the list of actions; type: what uses the computer"},
+        {"key": "enter", "does": "measures, then opens the list on the Result page"}
+      ],
+      "expect": "Before, some lists that take a moment only said that they were done, and you never saw the rows.",
+      "setting": "ui.action_results",
+      "feature": "Result page"
+    },
+    {
+      "text": "An answer that comes late does not take you away",
+      "where": "Any page",
+      "open": "tasks",
+      "steps": [
+        {"key": ":", "does": "run List what uses the computer, and go to another page at once"},
+        {"key": "{page:result}", "does": "opens the answer when the line below says it is there"}
+      ],
+      "expect": "You stay where you are, also while you type. If you just wait, the answer opens by itself.",
+      "feature": "Result page"
+    },
+    {
+      "text": "Warnings of an action are shown",
+      "where": "The line below, on any page",
+      "open": "pipelines",
+      "look": "The line below after you set a lane without an agent to running.",
+      "expect": "One short warning stands behind the message. For more, the line says how many there are and which key opens them.",
+      "feature": "Result page"
+    }
+  ]
+},
+{
   "version": "v0.3.122",
   "date": "2026-12-26",
   "summary": "Archive merged [[Lane]] trees (`A` on Pipelines) & distinct `done` vs `merged` lifecycle",

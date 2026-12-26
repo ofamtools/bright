@@ -32,6 +32,9 @@ const settingValues = `{
   "git.ignore_paths":              {"listOf": "folder"},
   "summary.ignored_sources":       {"listOf": "record"},
 
+  "topics.harness":                {"valueOf": "program", "suggestions": ["auto", "claude", "codex", "antigravity", "omp"]},
+  "agent.message_checker_harness": {"valueOf": "program", "suggestions": ["auto", "claude", "codex", "antigravity", "omp"]},
+  "helpers.programs":              {"listOf": "program", "suggestions": ["claude", "codex", "gemini", "antigravity", "omp"]},
   "topics.model":                  {"valueOf": "model", "suggestions": ["haiku", "sonnet", "opus"]},
   "agent.message_checker_model":   {"valueOf": "model", "suggestions": ["haiku", "sonnet", "opus"]},
   "summary.model":                 {"valueOf": "model", "suggestions": ["haiku", "sonnet", "opus", "flash"]},

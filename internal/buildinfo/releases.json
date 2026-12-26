@@ -1,4 +1,27 @@
 [
+{"version":"v0.3.124","since":"v0.3.123",
+"keys":[
+{"what":"new","now":{"id":"spec.record.toggle_off_limits","title":"off limits","action":"record.toggle_off_limits","key":"x","mode":"normal","when":"page==config && focusedKind==harness || page==config && focusedKind==profile"}}
+],
+"settings":[
+{"what":"new","now":{"id":"agent.message_checker_harness","title":"Program That Checks Messages","value":"auto"}}
+,{"what":"new","now":{"id":"agent.off_limits","title":"Off Limits","value":""}}
+,{"what":"new","now":{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,codex,gemini,antigravity,omp"}}
+,{"what":"new","now":{"id":"topics.harness","title":"Program That Sorts by Topic","value":"auto"}}
+],
+"actions":[
+{"what":"new","now":{"id":"offlimits.add","title":"Put something off limits"}}
+,{"what":"new","now":{"id":"offlimits.list","title":"List what is off limits"}}
+,{"what":"new","now":{"id":"offlimits.remove","title":"Allow something again"}}
+,{"what":"new","now":{"id":"record.toggle_off_limits","title":"Switch off limits","key":"x"}}
+]},
+{"version":"v0.3.123","since":"v0.3.121",
+"keys":[
+{"what":"new","now":{"id":"spec.lane.archive_finished","title":"archive merged","action":"lane.archive_finished","key":"A","mode":"minor.lane","when":"page==pipelines"}}
+],
+"actions":[
+{"what":"new","now":{"id":"lane.archive_finished","title":"Archive merged lane trees","key":"A"}}
+]},
 {"version":"v0.3.121","since":"v0.3.120"},
 {"version":"v0.3.120","since":"v0.3.119"},
 {"version":"v0.3.119","since":"v0.3.117",

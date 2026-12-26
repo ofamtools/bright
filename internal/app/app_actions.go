@@ -690,6 +690,19 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		return nil
 	}
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+	return a.finished(actionID, args, res, err)
+}
+
+// finished shows the owner what came of an action that he started. The actions that he waits for
+// and those in the background all come here, so nothing that an action answers gets lost.
+func (a *App) finished(actionID string, args map[string]any, res dispatch.Result, err error) error {
+	if err = a.showOutcome(actionID, args, res, err); err == nil {
+		a.warn(actionID, res)
+	}
+	return err
+}
+
+func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Result, err error) error {
 	a.noteOutcome(actionID, args, err)
 	if err != nil {
 		a.setStatus(err.Error(), true)

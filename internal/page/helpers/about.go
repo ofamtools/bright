@@ -71,6 +71,13 @@ func aboutKind(k domain.AIKindState, last domain.AICall, now time.Time) *page.Ab
 	if k.On {
 		a.Line, a.Color = "on", "emerald"
 	}
+	if k.Blocked != "" {
+		a.Line, a.Color = "on, but off limits", "rose"
+		a.Facts = append(a.Facts, [2]string{"Does nothing", k.Blocked})
+	}
+	if k.Asks != "" {
+		a.Facts = append(a.Facts, [2]string{"Asks", k.Asks})
+	}
 	a.Facts = append(a.Facts, [2]string{"Changed by", settingsText(k.Settings)})
 	today := plural(k.Today, "call")
 	if k.Tokens > 0 {

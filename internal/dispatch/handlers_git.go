@@ -91,7 +91,7 @@ func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Registered worktree %s (%s at %s)%s", wtRec.ID, branch, wtRec.StringProp("path"), there),
-		Data:     map[string]any{"worktree": wtRec, "repo": repoRec},
+		Done:     map[string]any{"worktree": wtRec, "repo": repoRec},
 	}, nil
 }
 
@@ -206,7 +206,7 @@ func (d *Dispatcher) syncRepos(ctx context.Context, actionID string, args map[st
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Synced %d repo(s) with %d worktree(s), %d change(s)", synced, len(rows), changed),
-		Data:     rows,
+		Done:     rows,
 		Warnings: skipped,
 	}, nil
 }
@@ -244,7 +244,7 @@ func (d *Dispatcher) linkWorktree(ctx context.Context, actionID string, args map
 		word = "Unlinked %s from %s"
 	}
 	wt, err = d.store.Get(ctx, wt.Ref())
-	return Result{ActionID: actionID, Message: fmt.Sprintf(word, wt.Title(), strings.Join(done, ", ")), Data: wt}, err
+	return Result{ActionID: actionID, Message: fmt.Sprintf(word, wt.Title(), strings.Join(done, ", ")), Done: wt}, err
 }
 
 func (d *Dispatcher) addWorktreeLink(ctx context.Context, wt, rec domain.Record) error {

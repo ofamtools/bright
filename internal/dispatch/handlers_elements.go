@@ -62,7 +62,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			if pRec, ok := spRes.Data.(domain.Record); ok {
 				_, _ = d.store.Relate(ctx, pRec.Ref(), "reviews", rec.Ref(), nil)
 			}
-			return Result{ActionID: actionID, Message: fmt.Sprintf("Launched %s review pane for %s", harness, rec.ID), Data: spRes.Data, UIEffect: "focus_agents"}, true, nil
+			return Result{ActionID: actionID, Message: fmt.Sprintf("Launched %s review pane for %s", harness, rec.ID), Done: spRes.Data, UIEffect: "focus_agents"}, true, nil
 		}
 		turnRec, err := d.store.Create(ctx, "turn", "", map[string]any{
 			"role":    "user",
@@ -76,7 +76,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{}, true, err
 		}
 		_, _ = d.store.Relate(ctx, turnRec.Ref(), "reviews", rec.Ref(), nil)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Queued %s review for %s", harness, rec.ID), Data: turnRec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Queued %s review for %s", harness, rec.ID), Done: turnRec}, true, nil
 
 	case "pr.approve":
 		res, err := d.askPullApproval(ctx, actionID, args)
@@ -94,7 +94,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{}, true, errors.New("that is no web address, so nothing is opened")
 		}
 		openExternalAsync(u.String()) // handed to the opener as one argument, never through a shell
-		return Result{ActionID: actionID, Message: "Opened " + domain.OthersText(u.String()), Data: u.String()}, true, nil
+		return Result{ActionID: actionID, Message: "Opened " + domain.OthersText(u.String()), Done: u.String()}, true, nil
 
 	case "pr.open":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})
@@ -103,7 +103,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		}
 		u := rec.StringProp("url")
 		openExternalAsync(u)
-		return Result{ActionID: actionID, Message: "Opened PR: " + u, Data: u}, true, nil
+		return Result{ActionID: actionID, Message: "Opened PR: " + u, Done: u}, true, nil
 
 	case "slack.reply":
 		ref := domain.Ref{Kind: "slack_message", ID: strArg(args, "id")}
@@ -115,7 +115,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s (%s)", rec.ID, rec.StringProp("channel")), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s (%s)", rec.ID, rec.StringProp("channel")), Done: rec}, true, nil
 
 	case "slack.promote_task":
 		ref := domain.Ref{Kind: "slack_message", ID: strArg(args, "id")}
@@ -135,7 +135,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		_, _ = d.store.Relate(ctx, taskRec.Ref(), "promoted_from", msgRec.Ref(), nil)
 		d.applyInheritedProjects(ctx, taskRec, nil, msgRec.Ref())
 		_, _ = d.store.SetProperty(ctx, ref, "unread", false)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Promoted %s -> %s", msgRec.ID, taskRec.Ref()), Data: taskRec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Promoted %s -> %s", msgRec.ID, taskRec.Ref()), Done: taskRec}, true, nil
 
 	case "slack.resolve":
 		rec, err := d.patchWithRules(ctx, domain.Ref{Kind: "slack_message", ID: strArg(args, "id")}, map[string]any{
@@ -145,7 +145,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Resolved %s", rec.ID), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Resolved %s", rec.ID), Done: rec}, true, nil
 
 	case "video.play":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "video", ID: strArg(args, "id")})
@@ -153,7 +153,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{}, true, err
 		}
 		openExternalAsync(rec.StringProp("path"))
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Playing %s (%s)", rec.StringProp("path"), rec.StringProp("duration")), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Playing %s (%s)", rec.StringProp("path"), rec.StringProp("duration")), Done: rec}, true, nil
 
 	case "video.transcribe":
 		ref := domain.Ref{Kind: "video", ID: strArg(args, "id")}
@@ -164,7 +164,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Transcribed %s", rec.ID), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Transcribed %s", rec.ID), Done: rec}, true, nil
 
 	case "video.extract_frames":
 		ref := domain.Ref{Kind: "video", ID: strArg(args, "id")}
@@ -175,7 +175,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Extracted keyframes for %s", rec.ID), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Extracted keyframes for %s", rec.ID), Done: rec}, true, nil
 
 	case "link.open":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "link", ID: strArg(args, "id")})
@@ -184,7 +184,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		}
 		u := rec.StringProp("url")
 		openExternalAsync(u)
-		return Result{ActionID: actionID, Message: "Opened URL: " + u, Data: u}, true, nil
+		return Result{ActionID: actionID, Message: "Opened URL: " + u, Done: u}, true, nil
 
 	case "link.summarize":
 		ref := domain.Ref{Kind: "link", ID: strArg(args, "id")}
@@ -212,7 +212,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Summarized %s via %s", rec.ID, harness), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Summarized %s via %s", rec.ID, harness), Done: updated}, true, nil
 
 	case "link.attach_task":
 		ref := domain.Ref{Kind: "link", ID: strArg(args, "id")}
@@ -231,7 +231,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached %s -> task:%s", ref.ID, taskID), Data: rel}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Attached %s -> task:%s", ref.ID, taskID), Done: rel}, true, nil
 
 	case "document.open":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "document", ID: strArg(args, "id")})
@@ -242,7 +242,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if p != "" {
 			openExternalAsync(p)
 		}
-		return Result{ActionID: actionID, Message: "Opened doc: " + p, Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: "Opened doc: " + p, Done: rec}, true, nil
 
 	case "snippet.copy":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "snippet", ID: strArg(args, "id")})
@@ -250,7 +250,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{}, true, err
 		}
 		copyClipboardAsync(rec.StringProp("code"))
-		return Result{ActionID: actionID, Message: "Copied snippet " + rec.Title(), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: "Copied snippet " + rec.Title(), Done: rec}, true, nil
 
 	case "question.ask":
 		qKind, dir := askMarks(args)
@@ -321,7 +321,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{
 				ActionID: actionID,
 				Message:  fmt.Sprintf("Recorded %d grouped questions (%s)", len(created), groupID),
-				Data:     map[string]any{"groupId": groupID, "questions": created},
+				Done:     map[string]any{"groupId": groupID, "questions": created},
 			}, true, nil
 		}
 
@@ -361,7 +361,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", rec.Ref(), nil)
 		}
 		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pane", ID: paneID})
-		return Result{ActionID: actionID, Message: "Recorded " + rec.Kind + " " + rec.ID, Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: "Recorded " + rec.Kind + " " + rec.ID, Done: rec}, true, nil
 
 	case "question.answer":
 		ref := domain.Ref{Kind: "question", ID: strArg(args, "id")}
@@ -374,16 +374,16 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{}, true, err
 		}
 		if d.answersSystemAsk(ctx, rec) {
-			return Result{ActionID: actionID, Message: "Look at it once more", Data: rec}, true, nil
+			return Result{ActionID: actionID, Message: "Look at it once more", Done: rec}, true, nil
 		}
 		ans = replyText(rec)
 		d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), ans)
 		if rec.StringProp("paneId") != "" && d.mux != nil {
 			if sending, err := d.answerQuestion(ctx, rec, PaneText{Text: ans, TaskID: rec.StringProp("taskId")}); err == nil && sending.Note() != "" {
-				return Result{ActionID: actionID, Message: "Answer saved, " + sending.Note(), Data: rec, Warnings: []string{sending.Note()}, Meta: noPane(sending)}, true, nil
+				return Result{ActionID: actionID, Message: "Answer saved, " + sending.Note(), Done: rec, Warnings: []string{sending.Note()}, Meta: noPane(sending)}, true, nil
 			}
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Answered %s", rec.ID), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Answered %s", rec.ID), Done: rec}, true, nil
 
 	case "question.answer_batch":
 		type answerPair struct {
@@ -494,14 +494,14 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if len(held) > 0 {
 			msg += " · " + strings.Join(held, " · ")
 		}
-		return Result{ActionID: actionID, Message: msg, Data: updated, Warnings: held, Meta: noPane(waiting...)}, true, nil
+		return Result{ActionID: actionID, Message: msg, Done: updated, Warnings: held, Meta: noPane(waiting...)}, true, nil
 
 	case "question.dismiss":
 		rec, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "question", ID: strArg(args, "id")}, "status", "dismissed")
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: "Dismissed " + rec.ID, Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: "Dismissed " + rec.ID, Done: rec}, true, nil
 	}
 	return Result{}, false, nil
 }

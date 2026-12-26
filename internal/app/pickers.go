@@ -282,7 +282,7 @@ func (a *App) openPageJumpPicker() {
 			Color:  "violet",
 		})
 	}
-	cfgTabs := []string{"Modes", "Bindings", "Themes", "Settings", "Profiles", "Schedules", "Pomodoros", "Filter Modes"}
+	cfgTabs := []string{"Modes", "Bindings", "Themes", "Settings", "Profiles", "Schedules", "Pomodoros", "Filter Modes", "Programs"}
 	for i, name := range cfgTabs {
 		items = append(items, picker.Item{
 			ID:     fmt.Sprintf("cfg:%d", i),
@@ -312,6 +312,9 @@ func (a *App) openPageJumpPicker() {
 			target := pageID(strings.TrimPrefix(it.ID, "page:"))
 			a.switchPage(target)
 			a.setStatus("Page -> "+pageName(target), false)
+			if target == pageResult {
+				a.openKept()
+			}
 		case strings.HasPrefix(it.ID, "cfg:"):
 			var idx int
 			_, _ = fmt.Sscanf(it.ID, "cfg:%d", &idx)

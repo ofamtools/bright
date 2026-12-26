@@ -46,7 +46,7 @@ func (m *Multiplexer) Deliver(paneID, text string, submit, force bool) (bool, er
 	if err != nil {
 		return false, err
 	}
-	return sess.deliver(text, submit, force)
+	return m.withNews(paneID, text, submit, func(text string) (bool, error) { return sess.deliver(text, submit, force) })
 }
 
 func (s *paneSession) deliver(text string, submit, force bool) (bool, error) {

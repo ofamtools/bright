@@ -77,5 +77,5 @@ func (d *Dispatcher) markChange(ctx context.Context, actionID string, args map[s
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: actionID, Message: message, Data: out}, nil
+	return Result{ActionID: actionID, Message: message, Done: out}, nil
 }

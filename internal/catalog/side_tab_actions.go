@@ -5,7 +5,7 @@ func sideTabActions() []ActionSpec {
 	row := []ParamSpec{{Name: "tab", Type: "string", Description: "A row of the list, as page.tabs names it: a page such as tasks, page:<id>, task:<id> or group:<name>. Without it: the row that has the keys."}}
 	return []ActionSpec{
 		{
-			ID: "page.tabs", Answers: true, Noun: "page", Verb: "tabs", Tier: "atomic", Mode: "normal",
+			ID: "page.tabs", Noun: "page", Verb: "tabs", Tier: "atomic", Mode: "normal",
 			Title: "List page tabs", ShortLabel: "list tabs",
 			Description: "The list of pages as the owner sees it: the main pages, the tasks of the Agents page, the new pages of agents and the pinned pages, with what is new and how many panes work or wait. Also says where the tabs are and how the list is in a wide, middle and small window.",
 		},

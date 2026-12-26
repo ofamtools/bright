@@ -39,7 +39,7 @@ func (d *Dispatcher) showInFinder(ctx context.Context, actionID string, args map
 		who, _ := d.sender(ctx)
 		d.tellOwner(who + ": " + did)
 	}
-	return Result{ActionID: actionID, Message: did, Data: map[string]any{"path": path}}, nil
+	return Result{ActionID: actionID, Message: did, Done: map[string]any{"path": path}}, nil
 }
 
 // tellOwner shows a line in the open windows, if the daemon knows of one.

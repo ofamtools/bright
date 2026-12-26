@@ -1,4 +1,4 @@
-{"version":"v0.3.121",
+{"version":"v0.3.124",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -167,6 +167,7 @@
 ,{"id":"spec.feed.pick_target","title":"pick target","action":"feed.pick_target","key":"t","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"normal","when":"page==feed && focusedKind==turn"}
 ,{"id":"spec.feed.toggle_signals","title":"signals/Q&A","action":"feed.toggle_signals","key":"Q","mode":"normal","when":"page==feed"}
+,{"id":"spec.lane.archive_finished","title":"archive merged","action":"lane.archive_finished","key":"A","mode":"minor.lane","when":"page==pipelines"}
 ,{"id":"spec.link.attach_task","title":"attach task","action":"link.attach_task","key":"t","mode":"minor.link","when":"focusedKind==link"}
 ,{"id":"spec.link.open","title":"open link","action":"link.open","key":"o","mode":"minor.link","when":"focusedKind==link"}
 ,{"id":"spec.link.summarize","title":"summarize link","action":"link.summarize","key":"s","mode":"minor.link","when":"focusedKind==link"}
@@ -225,6 +226,7 @@
 ,{"id":"spec.record.show","title":"show page","action":"record.show","key":"g o","mode":"normal"}
 ,{"id":"spec.record.show_in_finder","title":"show in Finder","action":"record.show_in_finder","key":"g F","mode":"normal","when":"hasPlace"}
 ,{"id":"spec.record.toggle_mark","title":"mark","action":"record.toggle_mark","key":"g M","mode":"normal","when":"hasFocus"}
+,{"id":"spec.record.toggle_off_limits","title":"off limits","action":"record.toggle_off_limits","key":"x","mode":"normal","when":"page==config && focusedKind==harness || page==config && focusedKind==profile"}
 ,{"id":"spec.record.toggle_pin","title":"pin","action":"record.toggle_pin","key":"g *","mode":"normal","when":"hasFocus"}
 ,{"id":"spec.record.toggle_star","title":"star","action":"record.toggle_star","key":"*","mode":"normal","when":"hasFocus"}
 ,{"id":"spec.record.undo","title":"undo","action":"record.undo","key":"u","mode":"normal"}
@@ -340,7 +342,9 @@
 ,{"id":"agent.hooks","title":"Agent Hooks","value":true}
 ,{"id":"agent.lane_soft_warnings","title":"Lane Tracking Soft Warnings","value":true}
 ,{"id":"agent.message_checker","title":"Check Messages Between Agents","value":"off"}
+,{"id":"agent.message_checker_harness","title":"Program That Checks Messages","value":"auto"}
 ,{"id":"agent.message_checker_model","title":"Model That Checks Messages","value":"haiku"}
+,{"id":"agent.off_limits","title":"Off Limits","value":""}
 ,{"id":"branches.comparisons","title":"Branches: Comparisons","value":"fork point, main, main has more, origin/main, origin/main has more"}
 ,{"id":"branches.direction","title":"Branches: Direction","value":"oldest left"}
 ,{"id":"branches.lines","title":"Branches: Lines","value":8}
@@ -351,6 +355,7 @@
 ,{"id":"git.ignore_paths","title":"Ignored Git Folders","value":""}
 ,{"id":"git.track_repos","title":"Track Git Repos","value":true}
 ,{"id":"helpers.keep_text_days","title":"Helpers: Keep Texts for Days","value":30}
+,{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,codex,gemini,antigravity,omp"}
 ,{"id":"history.keep_all","title":"Keep Every Change in the History","value":false}
 ,{"id":"history.remove_steps","title":"Remove Old Steps from the History","value":true}
 ,{"id":"history.step_days","title":"Remove Steps Older Than Days","value":4}
@@ -399,6 +404,7 @@
 ,{"id":"system.waiting_programs","title":"System: Programs That Wait on Purpose","value":"sh,bash,zsh,dash,ksh,fish,csh,tcsh,sleep,tail,caffeinate,watch,node,bun,deno,python,ruby,perl,osascript,screen,tmux,ssh,nc"}
 ,{"id":"task.cascade_done","title":"Cascade Done to Subtasks","value":true}
 ,{"id":"topics.calls_per_hour","title":"Topic Calls per Hour","value":60}
+,{"id":"topics.harness","title":"Program That Sorts by Topic","value":"auto"}
 ,{"id":"topics.model","title":"Model That Sorts by Topic","value":"haiku"}
 ,{"id":"topics.sort","title":"Sort Conversations by Topic","value":true}
 ,{"id":"turns.all_replies","title":"Show All Replies of a Turn","value":false}
@@ -611,6 +617,7 @@
 ,{"id":"helper.show","title":"Show one of Bright's own AI calls"}
 ,{"id":"helper.stop","title":"Stop an AI call"}
 ,{"id":"integration.check","title":"Check integrations"}
+,{"id":"lane.archive_finished","title":"Archive merged lane trees","key":"A"}
 ,{"id":"lane.attach","title":"Attach artifact to lane"}
 ,{"id":"lane.claim","title":"Claim lane on pane"}
 ,{"id":"lane.create","title":"Create lane"}
@@ -631,6 +638,9 @@
 ,{"id":"noun.list","title":"List noun schemas"}
 ,{"id":"noun.missing_action","title":"Add missing action for noun"}
 ,{"id":"noun.sync_tailors","title":"Sync tailor tasks and lanes for every noun"}
+,{"id":"offlimits.add","title":"Put something off limits"}
+,{"id":"offlimits.list","title":"List what is off limits"}
+,{"id":"offlimits.remove","title":"Allow something again"}
 ,{"id":"page.close_tab","title":"Close page tab"}
 ,{"id":"page.create","title":"Create custom page"}
 ,{"id":"page.group","title":"Make or name a group of pages"}
@@ -721,6 +731,7 @@
 ,{"id":"record.show","title":"Open record Show page","key":"g o"}
 ,{"id":"record.show_in_finder","title":"Show in Finder","key":"g F"}
 ,{"id":"record.toggle_mark","title":"Toggle mark","key":"g M"}
+,{"id":"record.toggle_off_limits","title":"Switch off limits","key":"x"}
 ,{"id":"record.toggle_pin","title":"Toggle pin","key":"g *"}
 ,{"id":"record.toggle_star","title":"Toggle star","key":"*"}
 ,{"id":"record.undo","title":"Undo last change","key":"u"}

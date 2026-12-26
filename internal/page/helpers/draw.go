@@ -194,6 +194,8 @@ func (p *Page) kindLine(line row, now time.Time, pal render.Palette) (sign strin
 	switch {
 	case !kind.On:
 		return "○", pal.Muted, "is off"
+	case kind.Blocked != "":
+		return "⊘", pal.Rose, "does nothing · " + kind.Blocked
 	case last.ID == 0:
 		return "○", pal.Muted, kind.Note + " · none yet"
 	}

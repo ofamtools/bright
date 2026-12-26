@@ -14,6 +14,7 @@ const TopicEdge = "about"
 const (
 	TopicsSetting        = "topics.sort"
 	TopicsModelSetting   = "topics.model"
+	TopicsHarnessSetting = "topics.harness"
 	TopicsPerHourSetting = "topics.calls_per_hour"
 )
 

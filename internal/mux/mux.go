@@ -69,6 +69,7 @@ type PaneInfo struct {
 	Box        BoxState   `json:"box,omitempty"`
 	Unsent     string     `json:"unsent,omitempty"` // the start of the user's unsent text
 	Shell      ShellState `json:"shell,omitempty"`
+	Prompt     string     `json:"prompt,omitempty"` // what a new agent got as its first prompt; only Spawn says it
 }
 
 type paneSession struct {
@@ -100,6 +101,7 @@ type paneSession struct {
 	repaintUntil time.Time
 	reading      *reading
 	cleanupDir   string
+	told         string // the list of what is off limits, as its agent knows it
 	input        *inputBox
 	keys         paneKeys
 }
@@ -120,6 +122,7 @@ type Multiplexer struct {
 	onDirty       func(paneID string)
 	onStateChange StateChangeFunc
 	paneEnv       func(env []string) []string
+	rules         StartRules
 	stopCh        chan struct{}
 	stopOnce      sync.Once
 	attended      attendance
@@ -154,24 +157,6 @@ func (m *Multiplexer) SetStateChangeCallback(fn StateChangeFunc) {
 	m.mu.Unlock()
 }
 
-// SetPaneEnv registers a function that adds variables to the environment of each new pane.
-// It gets the environment the pane would have without it.
-func (m *Multiplexer) SetPaneEnv(fn func(env []string) []string) {
-	m.mu.Lock()
-	m.paneEnv = fn
-	m.mu.Unlock()
-}
-
-func (m *Multiplexer) moreEnv(env []string) []string {
-	m.mu.RLock()
-	fn := m.paneEnv
-	m.mu.RUnlock()
-	if fn == nil {
-		return nil
-	}
-	return fn(env)
-}
-
 // Spawn launches a new live PTY process managed by the multiplexer.
 func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if opts.Cols < 20 {
@@ -187,9 +172,6 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if opts.HarnessSpec != nil {
 		h = *opts.HarnessSpec
 	}
-	if opts.Model == "" {
-		opts.Model = h.Model
-	}
 	if opts.Title == "" {
 		opts.Title = h.Title
 	}
@@ -202,17 +184,17 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if err := domain.CheckCwd(opts.Cwd); err != nil {
 		return PaneInfo{}, err
 	}
+	bin, args, told, err := m.mayStart(&opts, h)
+	if err != nil {
+		return PaneInfo{}, err
+	}
 	id, err := m.claimPaneID(opts.ID)
 	if err != nil {
 		return PaneInfo{}, err
 	}
 	opts.ID = id
 
-	bin, args := h.BuildCommand(opts.Command, opts.InitialPrompt)
-	cmdStr := bin
-	if len(args) > 0 {
-		cmdStr += " " + strings.Join(args, " ")
-	}
+	cmdStr := strings.Join(append([]string{bin}, args...), " ")
 
 	env := append(os.Environ(),
 		"TERM=xterm-256color",
@@ -256,6 +238,7 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	}
 
 	sess := newPaneSession(opts, cmdStr, cmd, ptmx, cleanupDir)
+	sess.wasTold(told)
 	m.mu.Lock()
 	if _, exists := m.panes[opts.ID]; !exists {
 		m.order = append(m.order, opts.ID)
@@ -272,7 +255,9 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	}
 
 	m.fireDirty(opts.ID)
-	return sess.info(), nil
+	info := sess.info()
+	info.Prompt = opts.InitialPrompt
+	return info, nil
 }
 
 func (s *paneSession) submitInitialShellCommand(cmdText string) {
@@ -411,7 +396,8 @@ func (s *paneSession) write(data []byte) error {
 // pause so interactive agent TUIs (claude, codex, agy, omp) submit cleanly instead of
 // treating CR as part of a pasted burst.
 func (m *Multiplexer) SendLine(paneID, text string, submit bool) error {
-	if err := m.Write(paneID, []byte(text)); err != nil {
+	write := func(text string) (bool, error) { return true, m.Write(paneID, []byte(text)) }
+	if _, err := m.withNews(paneID, text, submit, write); err != nil {
 		return err
 	}
 	if submit {

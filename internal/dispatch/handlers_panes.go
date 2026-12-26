@@ -84,6 +84,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				Title:         title,
 				Harness:       harness,
 				HarnessSpec:   hSpec,
+				Model:         strArg(args, "model"),
 				Command:       cmdOverride,
 				Cwd:           cwd,
 				TaskID:        taskID,
@@ -94,6 +95,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			if err != nil {
 				return Result{}, true, err
 			}
+			prompt = cmp.Or(info.Prompt, prompt)
 			paneProps := map[string]any{
 				"title":     info.Title,
 				"harness":   info.Harness,
@@ -128,7 +130,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			paneProps := map[string]any{
 				"title":     title,
 				"harness":   harness,
-				"model":     h.Model,
+				"model":     cmp.Or(strArg(args, "model"), h.Model),
 				"runStatus": "idle",
 				"command":   h.Binary,
 				"cwd":       cwd,
@@ -173,8 +175,8 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			d.applyInheritedProjects(ctx, turnRec, projIDs, paneRec.Ref())
 			d.scanUserPrompt(ctx, paneRec.ID, taskID, prompt)
 		}
-		warnings := d.paneSoftWarnings(ctx, paneRec, skipLaneWarn)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Data: paneRec, Warnings: warnings}, true, nil
+		warnings := append(d.paneSoftWarnings(ctx, paneRec, skipLaneWarn), d.modelNotKnown(ctx, harness, strArg(args, "model"), cmdOverride)...)
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Done: paneRec, Warnings: warnings}, true, nil
 
 	case "pane.run_shell":
 		cmdText := strings.TrimSpace(strArg(args, "command"))
@@ -274,7 +276,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		)
 		d.scanUserPrompt(ctx, id, paneRec.StringProp("taskId"), text)
 		AutoTagAndSummarizeOutgoing(ctx, d.store, turnRec.ID, paneRec.StringProp("taskId"), id)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Sent prompt to %s", id), Data: turnRec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Sent prompt to %s", id), Done: turnRec}, true, nil
 
 	case "pane.snapshot":
 		id := strArg(args, "id")
@@ -295,7 +297,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				txt = t
 			}
 		}
-		return Result{ActionID: actionID, Message: "Copy mode " + cmp.Or(id, "active pane"), Data: txt, UIEffect: "copy_mode"}, true, nil
+		return Result{ActionID: actionID, Message: "Copy mode " + cmp.Or(id, "active pane"), Done: txt, UIEffect: "copy_mode"}, true, nil
 
 	case "pane.stop":
 		id := strArg(args, "id")
@@ -306,7 +308,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Killed & closed pane %s", id), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Killed & closed pane %s", id), Done: rec}, true, nil
 
 	case "pane.assign_task":
 		id := strArg(args, "id")
@@ -320,7 +322,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			_, _ = d.store.Relate(ctx, rec.Ref(), EdgeInProject, domain.Ref{Kind: "project", ID: pid}, nil)
 			d.inheritPaneCwdToProject(ctx, rec, domain.Ref{Kind: "project", ID: pid})
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> task:%s", id, taskID), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Assigned %s -> task:%s", id, taskID), Done: rec}, true, nil
 
 	case "pane.pick_layout":
 		layout := strArg(args, "layout")
@@ -355,7 +357,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			domain.Ref{Kind: "pane", ID: strArg(args, "paneId")},
 			domain.Ref{Kind: "task", ID: strArg(args, "taskId")},
 		)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Created turn %s", rec.ID), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created turn %s", rec.ID), Done: rec}, true, nil
 
 	case "turn.reply":
 		id := strArg(args, "id")
@@ -428,7 +430,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			d.scanUserPrompt(ctx, paneID, orig.StringProp("taskId"), text)
 		}
 		AutoTagAndSummarizeOutgoing(ctx, d.store, replyRec.ID, orig.StringProp("taskId"), paneID)
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s -> %s", id, replyRec.ID), Data: replyRec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Replied to %s -> %s", id, replyRec.ID), Done: replyRec}, true, nil
 
 	case "turn.answer":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "turn", ID: strArg(args, "id")})
@@ -453,7 +455,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Turn %s unread=%v", id, next), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Turn %s unread=%v", id, next), Done: updated}, true, nil
 
 	case "turn.toggle_star":
 		id := strArg(args, "id")
@@ -466,7 +468,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Turn %s starred=%v", id, next), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Turn %s starred=%v", id, next), Done: updated}, true, nil
 
 	case "turn.summarize":
 		id := strArg(args, "id")
@@ -476,7 +478,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		}
 		summary := domain.BuildTurnSummary(turntext.Read(ctx, d.store, rec))
 		if summary == "" {
-			return Result{ActionID: actionID, Message: nothingToSummarize, Data: rec}, true, nil
+			return Result{ActionID: actionID, Message: nothingToSummarize, Done: rec}, true, nil
 		}
 		updated, err := d.store.SetProperty(ctx, rec.Ref(), "summary", summary)
 		if err != nil {
@@ -486,7 +488,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if pid := rec.StringProp("paneId"); pid != "" {
 			_, _, _ = UpsertPaneSummaryReport(d.forSender(ctx), d.store, pid)
 		}
-		return Result{ActionID: actionID, Message: "Summarized " + id, Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: "Summarized " + id, Done: updated}, true, nil
 	}
 	return Result{}, false, nil
 }

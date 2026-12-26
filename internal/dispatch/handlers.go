@@ -67,6 +67,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "helper.list", "helper.show", "helper.stop":
 		return d.dispatchHelper(ctx, actionID, args)
 
+	case "offlimits.list", "offlimits.add", "offlimits.remove", "record.toggle_off_limits":
+		return d.dispatchOffLimits(ctx, actionID, args)
+
 	case "change.check", "change.mark":
 		return d.dispatchChange(ctx, actionID, args)
 
@@ -158,7 +161,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Sent %d key(s) to %d TUI client(s): %s", len(keys), delivered, strings.Join(names, " ")),
-			Data: map[string]any{
+			Done: map[string]any{
 				"delivered": delivered,
 				"count":     len(keys),
 				"keys":      names,
@@ -348,7 +351,7 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 		if err := d.ValidateUIInput(actionID, args); err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: actionID + " validated (no active UI)", Data: args}, nil
+		return Result{ActionID: actionID, Message: actionID + " validated (no active UI)", Done: args}, nil
 	case "ui.theme.pick":
 		theme := strArg(args, "theme")
 		if theme == "" {
@@ -358,7 +361,7 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: "Theme -> " + theme, Data: theme}, nil
+		return Result{ActionID: actionID, Message: "Theme -> " + theme, Done: theme}, nil
 
 	case "ui.theme.cycle":
 		themes, _ := d.store.List(ctx, domain.Query{Kind: "theme", SortBy: "id"})
@@ -375,7 +378,7 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 			}
 		}
 		_, _ = d.store.SetProperty(ctx, domain.Ref{Kind: "setting", ID: "ui.theme"}, "value", next)
-		return Result{ActionID: actionID, Message: "Theme -> " + next, Data: next}, nil
+		return Result{ActionID: actionID, Message: "Theme -> " + next, Done: next}, nil
 
 	case "ui.minor_mode.toggle":
 		modeID := strArg(args, "mode")
@@ -388,7 +391,7 @@ func (d *Dispatcher) handleUIHeadless(ctx context.Context, actionID string, args
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Minor mode %s enabled=%v", modeID, next), Data: updated}, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Minor mode %s enabled=%v", modeID, next), Done: updated}, nil
 
 	case "ui.sandbox.open":
 		return Result{

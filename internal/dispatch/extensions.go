@@ -1,14 +1,12 @@
 package dispatch
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -91,84 +89,6 @@ func runExtensionExec(ctx context.Context, req ExtensionExecRequest) (ExtensionE
 		return override(ctx, req)
 	}
 	return defaultExtensionExecRunner(ctx, req)
-}
-
-func defaultExtensionExecRunner(ctx context.Context, req ExtensionExecRequest) (ExtensionExecResult, error) {
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
-		target := cmp.Or(req.Command, strings.TrimSpace(req.Binary+" "+strings.Join(req.Args, " ")))
-		return ExtensionExecResult{
-			Stdout:   "[BRIGHT_NO_EXEC=1] skipped execution of: " + target,
-			ExitCode: 0,
-		}, nil
-	}
-	if req.Cwd != "" {
-		if err := domain.CheckCwd(req.Cwd); err != nil {
-			return ExtensionExecResult{ExitCode: -1}, err
-		}
-	}
-
-	var cmd *exec.Cmd
-	switch {
-	case strings.TrimSpace(req.Binary) != "":
-		cmd = exec.CommandContext(ctx, req.Binary, req.Args...)
-	case strings.TrimSpace(req.Command) != "":
-		cmd = exec.CommandContext(ctx, "sh", "-c", req.Command)
-	default:
-		return ExtensionExecResult{ExitCode: -1}, errors.New("extension exec request requires binary or command")
-	}
-
-	if req.Cwd != "" {
-		cmd.Dir = req.Cwd
-	}
-	if req.Stdin != "" {
-		cmd.Stdin = strings.NewReader(req.Stdin)
-	}
-	if len(req.Env) > 0 {
-		env := append([]string(nil), os.Environ()...)
-		for k, v := range req.Env {
-			env = append(env, k+"="+v)
-		}
-		cmd.Env = env
-	}
-
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-
-	start := time.Now()
-	err := cmd.Run()
-	dur := time.Since(start)
-	if err == nil {
-		return ExtensionExecResult{
-			Stdout:   stdout.String(),
-			Stderr:   stderr.String(),
-			ExitCode: 0,
-			Duration: dur,
-		}, nil
-	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return ExtensionExecResult{
-			Stdout:   stdout.String(),
-			Stderr:   stderr.String(),
-			ExitCode: 124,
-			Duration: dur,
-		}, fmt.Errorf("extension command timed out: %w", ctx.Err())
-	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		return ExtensionExecResult{
-			Stdout:   stdout.String(),
-			Stderr:   stderr.String(),
-			ExitCode: exitErr.ExitCode(),
-			Duration: dur,
-		}, nil
-	}
-	return ExtensionExecResult{
-		Stdout:   stdout.String(),
-		Stderr:   stderr.String(),
-		ExitCode: -1,
-		Duration: dur,
-	}, err
 }
 
 // DiscoverPATHExtensions scans pathDirs (defaults to filepath.SplitList(os.Getenv("PATH")))
@@ -633,7 +553,7 @@ func (d *Dispatcher) handleExtensionRun(ctx context.Context, args map[string]any
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Ran %s.%s (exit %d) -> %s", extSpec.Name, execAction, execRes.ExitCode, snippetRec.Ref()),
-			Data:     data,
+			Done:     data,
 			Meta: map[string]any{
 				"extensionId": extSpec.ID,
 				"action":      execAction,
@@ -649,10 +569,9 @@ func (d *Dispatcher) handleExtensionRun(ctx context.Context, args map[string]any
 		return Result{ActionID: actionID, Data: data}, fmt.Errorf("extension %s action %q exited with status %d: %s", extSpec.Binary, execAction, execRes.ExitCode, detail)
 	}
 
-	return Result{
+	return printed(Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Ran %s %s (exit 0, %dms)", extSpec.Binary, execAction, execRes.Duration.Milliseconds()),
-		Data:     data,
 		Meta: map[string]any{
 			"extensionId": extSpec.ID,
 			"action":      execAction,
@@ -660,7 +579,7 @@ func (d *Dispatcher) handleExtensionRun(ctx context.Context, args map[string]any
 			"exitCode":    execRes.ExitCode,
 			"hasJson":     hasJSON,
 		},
-	}, nil
+	}, data), nil
 }
 
 func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any) (Result, error) {
@@ -775,7 +694,7 @@ func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Ran %s (exit %d) -> %s", spec.Title, execRes.ExitCode, snippetRec.Ref()),
-			Data:     data,
+			Done:     data,
 			Meta: map[string]any{
 				"cliActionId":     rec.ID,
 				"actionId":        spec.ActionID,
@@ -792,10 +711,9 @@ func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any
 		return Result{ActionID: actionID, Data: data}, fmt.Errorf("cli_action %q exited with status %d: %s", spec.ActionID, execRes.ExitCode, detail)
 	}
 
-	return Result{
+	return printed(Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Ran %s (exit 0, %dms)", spec.Title, execRes.Duration.Milliseconds()),
-		Data:     data,
 		Meta: map[string]any{
 			"cliActionId":     rec.ID,
 			"actionId":        spec.ActionID,
@@ -804,7 +722,7 @@ func (d *Dispatcher) handleCLIActionRun(ctx context.Context, args map[string]any
 			"expandedCommand": expandedCmd,
 			"hasJson":         hasJSON,
 		},
-	}, nil
+	}, data), nil
 }
 
 func (d *Dispatcher) saveActionSnippet(

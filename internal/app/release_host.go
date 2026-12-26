@@ -29,6 +29,8 @@ func (d pageSnapshot) Members(word string) []page.Choice {
 		return d.app.pinnablePages()
 	case "reference":
 		return referenceProps(d.Schemas())
+	case domain.OffLimitsWord:
+		return d.app.offLimitsChoices()
 	case "noun":
 		var out []page.Choice
 		for _, sc := range d.Schemas() {

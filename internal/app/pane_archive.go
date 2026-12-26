@@ -807,5 +807,5 @@ func (a *App) SpawnCompanionPane(editor bool) (dispatch.Result, error) {
 	if editor {
 		msg = fmt.Sprintf("Opened companion %s (%s)", companionEditorLabel(resolveEditorCommand()), rec.ID)
 	}
-	return dispatch.Result{ActionID: actionID, Message: msg, Data: rec}, nil
+	return dispatch.Result{ActionID: actionID, Message: msg, Done: rec}, nil
 }

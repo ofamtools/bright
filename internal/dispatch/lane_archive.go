@@ -82,7 +82,7 @@ func (d *Dispatcher) archiveSingleMergedLaneTree(ctx context.Context, actionID s
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Archived merged lane tree %q (%d %s) — u to undo", rootTitle, len(archived), pluralNoun(len(archived), "lane", "lanes")),
-		Data:     outcome,
+		Done:     outcome,
 	}, nil
 }
 
@@ -97,7 +97,7 @@ func (d *Dispatcher) archiveAllMergedLaneTrees(ctx context.Context, actionID str
 		return Result{
 			ActionID: actionID,
 			Message:  msg,
-			Data: LaneArchiveOutcome{
+			Done: LaneArchiveOutcome{
 				UnmergedDone:     doneUnmerged,
 				IncludeCancelled: policy.AllowCancelled,
 			},
@@ -131,7 +131,7 @@ func (d *Dispatcher) archiveAllMergedLaneTrees(ctx context.Context, actionID str
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Archived %d merged lane %s (%d %s) — u to undo", len(ready), pluralNoun(len(ready), "tree", "trees"), len(archived), pluralNoun(len(archived), "lane", "lanes")),
-		Data:     outcome,
+		Done:     outcome,
 	}, nil
 }
 

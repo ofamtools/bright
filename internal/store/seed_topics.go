@@ -43,7 +43,11 @@ func topicSettings() map[string]map[string]any {
 		},
 		domain.TopicsModelSetting: {
 			"title": "Model That Sorts by Topic", "value": "haiku", "valueType": "string", "category": "agents",
-			"description": "The Claude model that finds the topics of an exchange. It runs without any tools.",
+			"description": topicsModelHelp,
+		},
+		domain.TopicsHarnessSetting: {
+			"title": "Program That Sorts by Topic", "value": domain.AnyProgram, "valueType": "string", "category": "agents",
+			"description": topicsHarnessHelp,
 		},
 		domain.TopicsPerHourSetting: {
 			"title": "Topic Calls per Hour", "value": 60, "valueType": "int", "category": "agents",

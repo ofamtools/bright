@@ -142,7 +142,7 @@ func actionSpecToTool(spec catalog.ActionSpec) ToolDefinition {
 		Description: fmt.Sprintf("[%s/%s] %s — %s", spec.Tier, spec.Mode, spec.Title, spec.Description),
 		InputSchema: schema,
 	}
-	for name, on := range map[string]bool{"answers": spec.Answers, "single": spec.Single, "sends": spec.Sends} {
+	for name, on := range map[string]bool{"single": spec.Single, "sends": spec.Sends} {
 		if on && tool.Meta == nil {
 			tool.Meta = map[string]any{}
 		}

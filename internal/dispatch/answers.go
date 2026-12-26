@@ -195,7 +195,7 @@ func (d *Dispatcher) moveMessage(ctx context.Context, rec domain.Record, args ma
 	if err := d.store.OkayMessage(ctx, rec.ID, store.MessageOkay{Text: text, PaneID: paneID}); err != nil {
 		okay, _, _ := d.store.MessageOkayFor(ctx, rec.ID)
 		if errors.Is(err, store.ErrMessageSent) && okay.PaneID == paneID { // when away, it can go at once
-			return Result{ActionID: "message.move", Message: "Sent to " + name, Data: rec}, nil
+			return Result{ActionID: "message.move", Message: "Sent to " + name, Done: rec}, nil
 		}
 		if errors.Is(err, store.ErrMessageSent) { // it went out just before the move
 			_, _ = d.store.Patch(ctx, rec.Ref(), map[string]any{"paneId": from, "state": domain.MessageSent, "note": ""})
@@ -205,7 +205,7 @@ func (d *Dispatcher) moveMessage(ctx context.Context, rec domain.Record, args ma
 	rec, err = d.store.Patch(ctx, rec.Ref(), map[string]any{
 		"state": domain.MessageApproved, "approvedAt": time.Now().UTC().Format(time.RFC3339),
 	})
-	return Result{ActionID: "message.move", Message: "Goes to " + name + " as soon as it is free", Data: rec}, err
+	return Result{ActionID: "message.move", Message: "Goes to " + name + " as soon as it is free", Done: rec}, err
 }
 
 // canTake refuses a pane that can never get a message, so that an okay is not lost.

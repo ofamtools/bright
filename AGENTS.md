@@ -31,13 +31,13 @@ Owner's rule (2026-12-25): **no test suites until the feature is done. Finished 
 **If you orchestrate:**
 1. Read each finished diff. For changes to saving, deleting or locking, let a second agent read it too. Reading finds bad design and missed cases; only tests find that something far away broke. One does not replace the other.
 2. `scripts/branch-clashes.sh BRANCH...` shows which branches clash. It merges in memory only.
-3. Merge the finished branches into one test branch on the newest `origin/main` and run the full gate once: `scripts/gate.sh WORKTREE LOGDIR` (about 1 minute; it takes the heavy lock itself). It runs every test and lists only new failures.
+3. Merge the finished branches into one test branch on the newest `origin/main` and run the full gate once: `scripts/gate.sh WORKTREE LOGDIR` (about 1 minute; it takes the heavy lock itself). It runs every test and lists only new failures, single tests over 10 seconds, and actions without a test.
 4. If it fails, take one feature out and run it again until you know which one it was. Release the others together, as one version.
 5. Keep `scripts/known-failures.txt` true: take out what is fixed. Never add a test to get a change through.
 6. Put these rules into every brief that you write for an agent.
 
 - A failure of the frame budget test (`TestTasksPageWithManyLanesStaysInsideTheFrameBudget`) on a busy machine says little: run it alone, next to the same test of the last release.
-- GitHub Actions runs the full suite after each push, on Linux. It names the failures that are in the list and is red only for others.
+- GitHub Actions runs the full suite after each push, on Linux. The tests of `internal/app` run in 4 jobs beside the others, with the script of the gate (`scripts/app-tests.sh`), and one more job checks that every test ran once. It names the failures that are in the list and is red only for others.
 
 ### Release steps
 

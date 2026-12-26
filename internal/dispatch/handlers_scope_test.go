@@ -51,7 +51,7 @@ func TestScopeCreateListUseClearAndActive(t *testing.T) {
 	if !handled || err != nil {
 		t.Fatalf("scope.create Alpha: handled=%v err=%v", handled, err)
 	}
-	alpha := resA.Data.(domain.Record)
+	alpha := resA.Done.(domain.Record)
 	if !alpha.BoolProp("active") {
 		t.Fatalf("expected Alpha to be active after activate=true")
 	}
@@ -74,7 +74,7 @@ func TestScopeCreateListUseClearAndActive(t *testing.T) {
 	if !handled || err != nil {
 		t.Fatalf("scope.create Beta: handled=%v err=%v", handled, err)
 	}
-	beta := resB.Data.(domain.Record)
+	beta := resB.Done.(domain.Record)
 	if beta.BoolProp("active") {
 		t.Fatalf("expected Beta to start inactive")
 	}
@@ -116,7 +116,7 @@ func TestScopeCreateListUseClearAndActive(t *testing.T) {
 	if !handled || err != nil {
 		t.Fatalf("scope.use Beta: handled=%v err=%v", handled, err)
 	}
-	usedBeta := useRes.Data.(domain.Record)
+	usedBeta := useRes.Done.(domain.Record)
 	if usedBeta.ID != beta.ID || !usedBeta.BoolProp("active") {
 		t.Fatalf("expected Beta active, got %+v", usedBeta)
 	}
@@ -185,7 +185,7 @@ func TestScopeBindUnbindAndRelations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scope.create: %v", err)
 	}
-	sc := res.Data.(domain.Record)
+	sc := res.Done.(domain.Record)
 
 	// Bind project, task, pane, sidePane, and tag to the active scope (omitting scopeId).
 	for _, bindArgs := range []map[string]any{

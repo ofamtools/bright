@@ -92,7 +92,7 @@ func (d *Dispatcher) describeKind(ctx context.Context, k *domain.AIKindState) {
 		k.On, k.Note = d.settingText(ctx, domain.CheckerSetting) == domain.CheckerOn, "when a message looks dangerous"
 		settings = []string{domain.CheckerSetting}
 	}
-	for _, id := range settings {
+	for _, id := range append(settings, d.describeProgram(ctx, k, cfg)...) {
 		if rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: id}); err == nil {
 			k.Settings = append(k.Settings, rec.Title())
 		}
@@ -116,7 +116,7 @@ func (d *Dispatcher) dispatchHelper(ctx context.Context, actionID string, args m
 		return Result{ActionID: actionID, Message: helperLine(call), Data: call}, nil
 	}
 	if call.State != domain.AIRunning {
-		return Result{ActionID: actionID, Message: call.Title() + " does not run any more", Data: call}, nil
+		return Result{ActionID: actionID, Message: call.Title() + " does not run any more", Done: call}, nil
 	}
 	if call.Kind == domain.AIMessageCheck && !d.ownersHand(ctx) {
 		// Without the check the message is sent, so its sender must not end it.
@@ -158,7 +158,7 @@ func (d *Dispatcher) forReader(ctx context.Context, c domain.AICall) domain.AICa
 
 func helperLine(c domain.AICall) string {
 	line := fmt.Sprintf("%d  %s  %s  %s", c.ID, c.StartedAt.Local().Format("Jan 2 15:04"), c.State, c.Title())
-	for _, more := range []string{c.About, c.Model, c.Result, domain.FirstLine(c.Error)} {
+	for _, more := range []string{c.About, c.Harness, c.Model, c.Result, domain.FirstLine(c.Error)} {
 		if more != "" {
 			line += " · " + more
 		}

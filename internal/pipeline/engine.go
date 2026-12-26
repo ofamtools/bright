@@ -354,7 +354,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						manifestPath:   manifestPath,
 						prevOutputPath: prevOutputPath,
 					}
-					data, out, err := e.executeStep(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
+					data, out, err := e.executeWhenAllowed(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
 					if derr := guard.stepDone(stepCtx); err == nil {
 						err = derr
 					}
@@ -598,6 +598,9 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 
 	switch strings.ToLower(step.Kind) {
 	case "shell":
+		if err := e.store.MayStart(ctx, domain.ProgramStart{Text: step.Command}); err != nil {
+			return "", "", err
+		}
 		cmd := exec.CommandContext(ctx, "sh", "-c", step.Command)
 		if err := domain.CheckCwd(cwd); err != nil {
 			return "", "", err

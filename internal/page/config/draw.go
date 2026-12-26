@@ -59,13 +59,20 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if filter != "" {
 		tx = c.Screen.DrawBadge(tx, y, padX+contentW, fmt.Sprintf("FILTER: %s · ctrl+r mode · esc clear", filter), pal.Bg, pal.Amber, true) + 1
 	}
-	const hint = "h/l tabs · / filter · enter edit"
-	if hintX := padX + contentW - len(hint); hintX > tx+1 {
+	hint := "h/l tabs · / filter · enter edit"
+	if marksOffLimits(t.kind) {
+		hint = "x off limits · " + hint
+	}
+	if hintX := padX + contentW - utf8.RuneCountInString(hint); hintX > tx+1 {
 		c.Screen.DrawText(hintX, y, len(hint), hint, pal.Muted, pal.Bg, 0)
 	}
 	y = r.Y + rowsTop
 
 	rows := p.records(s)
+	var list domain.OffLimits
+	if marksOffLimits(t.kind) {
+		list = page.OffLimits(s)
+	}
 	cur, start, rendered := p.rows.At(len(rows)), p.rows.Top(), 0
 	for i := start; i < len(rows); i++ {
 		if y >= r.Y+r.H-1 {
@@ -94,6 +101,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		searchbox.DrawHighlighted(c.Screen, gx+2, y, 20, titleText, titleFG, bg, titleAttr, titleSpans, pal, highlight)
 		searchbox.DrawHighlighted(c.Screen, gx+23, y, 26, rec.ID, pal.Muted, bg, 0, idSpans, pal, highlight)
 		sumX, right := gx+50, padX+contentW
+		mark := render.Rect{X: sumX, Y: y, W: markWidth, H: 1}
+		if marksOffLimits(rec.Kind) {
+			sumX = drawOffLimitsMark(c, list, rec, mark, bg)
+			sumText, sumSpans = offLimitsSummary(list, rec, sumText, sumSpans)
+		}
 		if rec.Kind == "setting" {
 			st := value.Style{BG: bg, Palette: pal, Marked: -1}
 			if highlight && !matcher.IsEmpty() {
@@ -111,6 +123,9 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 			Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
 			Scope: "page", Kind: "row", ID: rec.ID, Index: i,
 		})
+		if marksOffLimits(rec.Kind) {
+			c.Screen.AddHit(render.HitZone{Rect: mark, Scope: "page", Kind: offLimitsMark, ID: rec.ID, Index: i})
+		}
 		y++
 	}
 	c.Screen.DrawScrollBadge(padX+contentW, r.Y+2, start, rendered, len(rows), pal, pal.Bg)
@@ -230,6 +245,8 @@ func summary(rec domain.Record) string {
 		return fmt.Sprintf("[%s] %s · %s · %s%s", en, rec.StringProp("key"), rec.StringProp("mode"), rec.StringProp("action"), when)
 	case "profile":
 		return fmt.Sprintf("harness=%s model=%s effort=%s perm=%s", rec.StringProp("harness"), rec.StringProp("model"), rec.StringProp("effort"), rec.StringProp("permissionMode"))
+	case "harness":
+		return programFacts(rec)
 	case "schedule":
 		en := "OFF"
 		if rec.BoolProp("enabled") {
