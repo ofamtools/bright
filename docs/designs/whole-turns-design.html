@@ -37,5 +37,67 @@
   <li><b><code>answeredWith</code>:</b> a message sent while the agent was at work has a turn of its own with the same answer. This names the turn that started the work. Skip its answer to avoid doubles; its prompt is new.</li>
   <li><b>In Go:</b> <code>domain.TurnIsWhole(turn)</code>.</li>
 </ul>
+
+<h2 id="props">Properties of a turn</h2>
+<table>
+<tr><th>Property</th><th>Holds</th></tr>
+<tr><td><code>promptSource</code></td><td><code>hook</code>, <code>transcript</code>, or empty: typed keys as Bright saw them</td></tr>
+<tr><td><code>captureSource</code></td><td>where the answer is from: <code>hook</code>, <code>transcript</code>, <code>vt</code> (the screen)</td></tr>
+<tr><td><code>sessionId</code>, <code>promptId</code></td><td>the conversation, and the place of the prompt in it</td></tr>
+<tr><td><code>transcriptPath</code></td><td>the file of the conversation. <code>bright turns texts ID</code> reads the texts before the final answer from it, so they are not stored twice</td></tr>
+</table>
+
+<h2 id="sources">Sources: what each tool gives</h2>
+<table>
+<tr><th>Tool</th><th>Saved conversation</th><th>Prompt</th><th>Final answer</th></tr>
+<tr><td>Claude Code</td><td><code>~/.claude/projects/DIR/SESSION.jsonl</code></td><td><code>user</code> lines, and <code>queued_command</code> attachments for those sent during work</td><td>texts of the message with <code>stop_reason: end_turn</code></td></tr>
+<tr><td>Codex</td><td><code>~/.codex/sessions/Y/M/D/rollout-*.jsonl</code></td><td><code>response_item</code> of role user</td><td>phase <code>final_answer</code>, or the last text at <code>task_complete</code></td></tr>
+<tr><td>Antigravity</td><td><code>~/.gemini/antigravity-cli/brain/ID/.system_generated/logs/transcript_full.jsonl</code></td><td><code>USER_INPUT</code></td><td><code>PLANNER_RESPONSE</code> without tool calls</td></tr>
+<tr><td>omp</td><td><code>~/.omp/agent/sessions/DIR/*.jsonl</code></td><td>role user, attribution user</td><td><code>stopReason: stop</code></td></tr>
+<tr><td>Gemini CLI</td><td>not read</td><td>hook only</td><td>hook only</td></tr>
+<tr><td>shell</td><td>none</td><td>typed keys</td><td>screen</td></tr>
+</table>
+
+<h2 id="wins">Which source wins</h2>
+<ol>
+  <li><b>Hook:</b> writes first, at the start and at the end of the work. It is the fastest.</li>
+  <li><b>Saved conversation:</b> read about 0.7 s after a hook, or when a pane falls silent. It corrects what differs, and adds prompts that no hook reported.</li>
+  <li><b>Screen:</b> written when the agent stands still and nothing better is there. After looks at about 1, 3, 11 and 31 s without a match, the turn becomes <code>screen</code>.</li>
+</ol>
+<p>The setting <code>signals.turn_text</code> = <code>screen</code> leaves out the first two. Hooks still tell how the pane is.</p>
+<p>One exchange has one turn. They are put together by session and prompt id, else by equal text, else by like text at about the same time. Two conversations that fit equally well are no match. Lines that a tool copies into a new file on resume do not make new turns.</p>
+
+<h2 id="pane">Which pane</h2>
+<p>A hook names its pane by <code>BRIGHT_PANE_ID</code>. Claude Code also runs sessions in a daemon of its own, with the environment of the pane that started that daemon. The hook command (<code>internal/agenthook</code>) marks those (<code>detached</code>). Their pane is the one where the prompt was just typed, and after that the one with the last turn of the session. If neither is known, nothing is written.</p>
+
+<h2 id="prompt">What is a prompt</h2>
+<table>
+<tr><th>Yes</th><th>No</th></tr>
+<tr><td>what the owner typed or pasted, without the wrapper tags</td><td>task notifications, system reminders, tool results</td></tr>
+<tr><td>messages from other panes, which Bright types in</td><td>compaction summaries, texts of subagents</td></tr>
+<tr><td>messages sent while the agent was at work</td><td>commands of the tool that start no work, such as <code>/copy</code></td></tr>
+</table>
+
+<h2 id="cost">Cost</h2>
+<ul>
+  <li><b>Files:</b> one goroutine reads them, never a pane or the TUI. Only the new part; the first time at most the last 8 MB; no line over 16 MB.</li>
+  <li><b>Writes:</b> the screen used to write the newest turn every time it changed, up to twice a second. Now a turn is written when its state changes and when its texts are there. A write that changes nothing is left out.</li>
+  <li><b>Turn text:</b> at most 200,000 characters, as before. Secrets are handled as before: turn text is stored as it is. <code>domain.HideSecrets</code> covers messages between panes, not turns, for any source.</li>
+</ul>
+
+<h2 id="old">Older turns</h2>
+<p><code>bright turns fill</code> counts, with the database opened read only. <code>bright turns fill --write</code> writes. IDs, stars, tags, links and times stay. Running it again changes nothing. An exchange without a turn goes to the pane of the turn before it in the same conversation. If there is none, it is left out.</p>
+
+<h2 id="code">Code</h2>
+<table>
+<tr><th>File</th><th>Does</th></tr>
+<tr><td><code>internal/transcript</code></td><td>reads the files: <code>Reader</code>, <code>Exchange</code>, <code>Find</code>. A new tool is one row in <code>formats</code> and one line reader</td></tr>
+<tr><td><code>internal/signals/turn_follower.go</code></td><td>when to read, and which conversation is that of a pane</td></tr>
+<tr><td><code>internal/signals/turn_match.go</code></td><td>which exchange is which turn, and what the turn needs</td></tr>
+<tr><td><code>internal/signals/turn_text.go</code></td><td>writes it, under the lock of the pane</td></tr>
+<tr><td><code>internal/signals/hook_pane.go</code></td><td>which pane a hook is about</td></tr>
+<tr><td><code>internal/signals/turn_fill.go</code></td><td>older turns</td></tr>
+<tr><td><code>internal/daemon/turn_text.go</code></td><td>what a change of the screen writes</td></tr>
+</table>
 </body>
 </html>

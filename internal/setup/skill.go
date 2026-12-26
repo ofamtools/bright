@@ -190,6 +190,7 @@ Every catalog action works identically via ` + "`bright <noun> <verb> [--flag va
 - **Documents, links & snippets:** ` + "`bright record create --kind document --props '{\"title\":\"...\",\"body\":\"...\"}'`" + ` · ` + "`bright link attach_task --id <link> --task-id <task>`" + `
 - **Relations (graph):** ` + "`bright relation add --from-kind page --from-id <id> --edge attached_to --to-kind task --to-id \"$BRIGHT_TASK_ID\"`" + `
 - **Custom nouns:** ` + "`bright noun define --kind <name> --plural \"...\" --properties '[...]'`" + `
+- **Whole texts of a turn:** ` + "`textState`" + ` is ` + "`whole`" + ` when prompt and answer are complete, ` + "`open`" + ` while the agent is at work, ` + "`screen`" + ` when only the screen had them. ` + "`bright turns texts <turn>`" + ` also prints what the agent wrote before its answer.
 - **Services:** ` + "`bright service create --title \"Dev Server\" --url http://localhost:3000 --port 3000 --pid 12345`" + `
 - **Web UI:** ` + "`bright web open`" + ` · ` + "`bright web url`" + ` · ` + "`bright web serve`" + `
 - **Panes:** ` + "`bright pane list`" + ` · ` + "`bright pane spawn --harness claude --lane-id <lane> --parent-id \"$BRIGHT_PANE_ID\"`" + ` · ` + "`bright pane run_shell --command \"go test ./...\"`" + ` · ` + "`bright pane snapshot --id <pane>`" + `
