@@ -284,10 +284,10 @@ func (p *Page) sendJump(s page.Snapshot) []page.Effect {
 func (p *Page) turnToRow(t, rec domain.Record, s page.Snapshot) {
 	groups := p.index.of(s)[t.ID]
 	if p.hubTab == artifactTab && artifactsByKind(s) {
-		key := p.kindPageKey(t.ID, artifactTab, rec.Kind)
+		key := p.kindPageKey(t.ID, artifactTab, artifactKind(rec))
 		var ofKind []domain.Record
 		for _, r := range groups[artifactTab-1] {
-			if r.Kind == rec.Kind {
+			if artifactKind(r) == artifactKind(rec) {
 				ofKind = append(ofKind, r)
 			}
 		}
@@ -326,10 +326,10 @@ type nounCount struct {
 func artifactNouns(artifacts []domain.Record, s page.Snapshot) []nounCount {
 	out := []nounCount{{label: "All", n: len(artifacts)}}
 	for _, rec := range artifacts {
-		i := slices.IndexFunc(out, func(c nounCount) bool { return c.kind == rec.Kind })
+		i := slices.IndexFunc(out, func(c nounCount) bool { return c.kind == artifactKind(rec) })
 		if i < 0 {
 			i = len(out)
-			out = append(out, nounCount{kind: rec.Kind, label: nounPlural(rec.Kind, s)})
+			out = append(out, nounCount{kind: artifactKind(rec), label: nounPlural(artifactKind(rec), s)})
 		}
 		out[i].n++
 	}
@@ -337,6 +337,9 @@ func artifactNouns(artifacts []domain.Record, s page.Snapshot) []nounCount {
 }
 
 func nounPlural(kind string, s page.Snapshot) string {
+	if kind == domain.AskOffScreen {
+		return "Read off the screen"
+	}
 	for _, sc := range s.Schemas() {
 		if sc.Kind == kind {
 			return cmp.Or(sc.Plural, kind)

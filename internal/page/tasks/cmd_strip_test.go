@@ -29,7 +29,7 @@ func newCmdStripSnap() *cmdStripSnap {
 			"document": {"▤", "emerald"},
 			"link":     {"↗", "cyan"},
 			"pr":       {"⎇", "magenta"},
-			"question": {"?", "amber"},
+			"decision": {"?", "amber"},
 			"snippet":  {"⌘", "violet"},
 			"service":  {"⚡", "emerald"},
 		},
@@ -238,8 +238,8 @@ func TestCmdStripModesFocusedAlwaysAndOff(t *testing.T) {
 		s.records["pr"] = []domain.Record{
 			rec("pr", "pr1", map[string]any{"title": "PR 1", "taskId": "t1"}),
 		}
-		s.records["question"] = []domain.Record{
-			rec("question", "q1", map[string]any{"title": "Open?", "status": "open", "taskId": "t1"}),
+		s.records["decision"] = []domain.Record{
+			rec("decision", "q1", map[string]any{"title": "Open?", "status": "open", "taskId": "t1"}),
 		}
 		p1 := rec("pane", "p1", map[string]any{"title": "Agent 1", "alive": true, "runStatus": "running", "taskId": "t1"})
 		p2 := rec("pane", "p2", map[string]any{"title": "Agent 2", "alive": true, "runStatus": "running", "taskId": "t2"})

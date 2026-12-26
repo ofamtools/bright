@@ -121,7 +121,7 @@ func resolvePaneProject(s page.Snapshot, pane domain.Record, taskProj domain.Rec
 
 func cmdKindPriority(kind string) int {
 	switch kind {
-	case "question":
+	case "decision", "question":
 		return 0
 	case "document":
 		return 1
@@ -153,6 +153,8 @@ func cmdKindLabel(kind string, schemaPlurals map[string]string) string {
 		return "Notes"
 	case "turn":
 		return "Turns"
+	case "decision":
+		return "Decisions"
 	case "question":
 		return "Questions"
 	case "document":
@@ -282,7 +284,7 @@ func buildCmdStripIndex(s page.Snapshot, groups map[string]hubGroups) map[string
 					continue
 				}
 				kindCounts[rec.Kind]++
-				if rec.Kind == "question" && domain.NeedsAnswer(rec) {
+				if domain.NeedsAnswer(rec) {
 					openQuestions++
 				}
 			}
@@ -341,7 +343,7 @@ func buildCmdStripIndex(s page.Snapshot, groups map[string]hubGroups) map[string
 				st := styleOf(k)
 				col := st.color
 				bold := false
-				if k == "question" && openQuestions > 0 {
+				if k == "decision" && openQuestions > 0 {
 					col = "amber"
 					bold = true
 				}

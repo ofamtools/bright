@@ -225,11 +225,11 @@ func TestHubTabsActivateInsetAndComposer(t *testing.T) {
 	tk := rec("task", "t1", map[string]any{"title": "Ship hub", "status": "in_progress", "priority": "p1", "level": 1})
 	live := rec("pane", "p1", map[string]any{"title": "Builder", "harness": "claude", "runStatus": "running", "alive": true, "taskId": "t1"})
 	doc := rec("document", "d1", map[string]any{"title": "Spec", "path": "docs/spec.md", "taskId": "t1"})
-	q := rec("question", "q1", map[string]any{"title": "Ship it?", "status": "open", "taskId": "t1"})
+	q := rec("decision", "q1", map[string]any{"title": "Ship it?", "status": "open", "taskId": "t1"})
 	tr := rec("turn", "tr1", map[string]any{"title": "Turn 1", "prompt": "Line one\nLine two", "response": "Done", "status": "done", "paneId": "p1", "taskId": "t1"})
 	s.records["task"] = []domain.Record{tk}
 	s.records["document"] = []domain.Record{doc}
-	s.records["question"] = []domain.Record{q}
+	s.records["decision"] = []domain.Record{q}
 	s.records["turn"] = []domain.Record{tr}
 	s.live = []domain.Record{live}
 	s.panes = []page.Pane{{Record: live, Task: "t1"}}

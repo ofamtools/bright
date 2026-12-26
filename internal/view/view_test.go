@@ -309,6 +309,13 @@ func TestLinkedSortsPinnedThenStarredPreservingRecency(t *testing.T) {
 	}
 }
 
+func TestItalicMarksAreDrawnAndSumsKept(t *testing.T) {
+	spans := inlineSpans("a *new day* and 2*3*4, *.go or *.ts")
+	if len(spans) != 3 || spans[1] != (inlineSpan{text: "new day", look: "italic"}) || spans[2].text != " and 2*3*4, *.go or *.ts" {
+		t.Fatalf("got %+v", spans)
+	}
+}
+
 // Bold and code that wrap to the next line lose their marks and keep their look on both lines.
 func TestMarkdownKeepsBoldAndCodeAcrossWrappedLines(t *testing.T) {
 	pal := render.DefaultPalette()

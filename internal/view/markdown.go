@@ -45,18 +45,27 @@ type inlineSpan struct {
 	text, look string
 }
 
-var inlineMark = regexp.MustCompile("\\*\\*([^*\n]+)\\*\\*|`([^`\n]+)`")
+var inlineMark = regexp.MustCompile("\\*\\*([^*\n]+)\\*\\*|`([^`\n]+)`|\\*([^\\s*](?:[^*\n]*[^\\s*])?)\\*")
 
-// inlineSpans splits a line at its **bold** and `code` parts and drops the marks.
+func letterAt(s string, i int) bool {
+	return i >= 0 && i < len(s) && (s[i] == '_' || unicode.IsLetter(rune(s[i])) || unicode.IsDigit(rune(s[i])))
+}
+
+// inlineSpans splits a line at its **bold**, *italic* and `code` parts and drops the marks.
 func inlineSpans(s string) []inlineSpan {
 	var out []inlineSpan
 	pos := 0
 	for _, m := range inlineMark.FindAllStringSubmatchIndex(s, -1) {
+		if m[6] >= 0 && (letterAt(s, m[0]-1) || letterAt(s, m[1])) {
+			continue // a sum like 2*3*4, not a mark
+		}
 		if m[0] > pos {
 			out = append(out, inlineSpan{text: s[pos:m[0]]})
 		}
 		if m[2] >= 0 {
 			out = append(out, inlineSpan{text: s[m[2]:m[3]], look: "bold"})
+		} else if m[6] >= 0 {
+			out = append(out, inlineSpan{text: s[m[6]:m[7]], look: "italic"})
 		} else {
 			out = append(out, inlineSpan{text: s[m[4]:m[5]], look: "code"})
 		}
@@ -67,6 +76,9 @@ func inlineSpans(s string) []inlineSpan {
 	}
 	return out
 }
+
+// Unmarked is a Markdown text without the marks of bold, italic and code, for a preview.
+func Unmarked(text string) string { return plainText(inlineSpans(text)) }
 
 func plainText(spans []inlineSpan) string {
 	var b strings.Builder
@@ -132,6 +144,8 @@ func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attr
 		switch sp.look {
 		case "bold":
 			spAttrs |= vt.AttrBold
+		case "italic":
+			spAttrs |= vt.AttrItalic
 		case "code":
 			spFG = paint(pal, "emerald")
 		}

@@ -38,20 +38,29 @@ func artifactsByKind(s page.Snapshot) bool { return s.Flag("ui.artifacts_by_kind
 func splitArtifactsByKind(rows []domain.Record) []kindGroup {
 	var out []kindGroup
 	for _, rec := range rows {
-		i := slices.IndexFunc(out, func(g kindGroup) bool { return g.kind == rec.Kind })
+		i := slices.IndexFunc(out, func(g kindGroup) bool { return g.kind == artifactKind(rec) })
 		if i < 0 {
 			i = len(out)
-			out = append(out, kindGroup{kind: rec.Kind})
+			out = append(out, kindGroup{kind: artifactKind(rec)})
 		}
 		out[i].rows = append(out[i].rows, rec)
 	}
 	return out
 }
 
+// artifactKind is the heading that an artifact is under: its noun, but a line that was read
+// off a terminal is no question of the owner.
+func artifactKind(rec domain.Record) string {
+	if page.IsAsk(rec.Kind) {
+		return domain.AskKind(rec)
+	}
+	return rec.Kind
+}
+
 // needsOwner reports whether a record waits for the owner to answer, look or decide.
 func needsOwner(r domain.Record) bool {
 	switch r.Kind {
-	case "question":
+	case "question", "decision":
 		return domain.NeedsAnswer(r)
 	case "lane", "run":
 		return slices.Contains([]string{"blocked", "failed", "review"}, domain.LaneStatus(r))
@@ -165,7 +174,7 @@ func (p *Page) sections(taskID string, groups hubGroups, s page.Snapshot) []hubS
 // tab, each with its own independent pager, hiding any kind with 0 items.
 func (p *Page) artifactSections(taskID string, rows []domain.Record, s page.Snapshot) []hubSection {
 	if noun := p.artifactNoun[taskID]; noun != "" {
-		kept := slices.DeleteFunc(slices.Clone(rows), func(rec domain.Record) bool { return rec.Kind != noun })
+		kept := slices.DeleteFunc(slices.Clone(rows), func(rec domain.Record) bool { return artifactKind(rec) != noun })
 		pg := newHubPage(kept, p.pages[p.kindPageKey(taskID, artifactTab, noun)], pageSize(s), false)
 		return []hubSection{{group: artifactTab - 1, kind: noun, rows: pg.rows(), total: len(kept), paged: pg, hasPager: pg.count() > 1}}
 	}

@@ -28,9 +28,10 @@ type hubLine struct {
 	tag       string
 	tagCol    vt.Color
 	meta      string
-	columns   bool      // the tag and meta stand in the columns of the list
-	dimmed    bool      // belongs to another task, drawn muted without bold
-	spans     []hubSpan // instead of the text
+	columns   bool               // the tag and meta stand in the columns of the list
+	dimmed    bool               // belongs to another task, drawn muted without bold
+	spans     []hubSpan          // instead of the text
+	md        *view.MarkdownLine // draws the text, with its bold and code parts
 }
 
 // rowView is what the lines of a record depend on besides the record itself.
@@ -146,6 +147,7 @@ func (v rowView) chatLines(r domain.Record) []hubLine {
 		for li, wl := range wrapped {
 			ln := hubLine{prefix: indent, prefixCol: pal.Muted, text: wl, textCol: sp.textCol, textAttr: attr}
 			if styled != nil {
+				ln.md = &styled[li]
 				if ln.textCol = styled[li].FG; styled[li].Bold {
 					ln.textAttr = vt.AttrBold
 				}
@@ -372,22 +374,24 @@ func (v rowView) artifactLines(r domain.Record) []hubLine {
 	room := max(8, v.w-prefixW)
 	lines := []hubLine{head}
 	for _, wl := range v.artifactDetail(r, room) {
-		lines = append(lines, hubLine{prefix: strings.Repeat(" ", prefixW), prefixCol: pal.Muted, text: wl, textCol: pal.Muted})
+		lines = append(lines, hubLine{prefix: strings.Repeat(" ", prefixW), prefixCol: pal.Muted, text: wl.text, textCol: pal.Muted, md: wl.md})
 	}
 	return lines
 }
 
 // artifactDetail is what an artifact says besides its title: all of it when it is expanded,
 // or else the start of the first part.
-func (v rowView) artifactDetail(r domain.Record, room int) []string {
+func (v rowView) artifactDetail(r domain.Record, room int) []detailLine {
 	prop := r.StringProp
 	var parts []string
-	for _, name := range []string{"path", "details", "summary", "url", "body", "answer", "code"} {
+	raw := map[string]bool{} // the parts that are not Markdown
+	for _, name := range []string{"path", "details", "summary", "url", "body", "answer", "notes", "code"} {
 		text := strings.TrimSpace(prop(name))
 		if text == "" || text == strings.TrimSpace(r.Title()) || slices.Contains(parts, text) {
 			continue
 		}
 		parts = append(parts, text)
+		raw[text] = name == "path" || name == "url" || name == "code"
 	}
 	if len(parts) == 0 {
 		// A title that is a cut-off path or link still has to be readable.
@@ -399,14 +403,26 @@ func (v rowView) artifactDetail(r domain.Record, room int) []string {
 		if runewidth.StringWidth(whole) <= titleW {
 			return nil
 		}
-		parts = []string{whole}
+		parts, raw[whole] = []string{whole}, true
 	}
 	if v.expanded {
-		var lines []string
-		for _, part := range parts {
-			lines = append(lines, wrapText(part, room)...)
+		var lines []detailLine
+		for i, part := range parts {
+			if i > 0 {
+				lines = append(lines, detailLine{})
+			}
+			if raw[part] {
+				lines = append(lines, plainLines(wrapText(part, room))...)
+				continue
+			}
+			for _, ml := range view.Markdown(part, room, v.pal, v.pal.TextDim) {
+				lines = append(lines, detailLine{text: ml.Text, md: &ml})
+			}
 		}
 		return lines
+	}
+	if !raw[parts[0]] {
+		parts[0] = view.Unmarked(parts[0])
 	}
 	limit := 1
 	if v.classic && v.detailed {
@@ -420,5 +436,19 @@ func (v rowView) artifactDetail(r domain.Record, room int) []string {
 	if !v.classic && len(parts) > 1 && len(lines) == 1 && !strings.HasSuffix(lines[0], "…") {
 		lines[0] = runewidth.Truncate(lines[0], max(1, room-2), "") + " …"
 	}
-	return lines
+	return plainLines(lines)
+}
+
+// detailLine is a line below the title of an artifact, plain or of a Markdown text.
+type detailLine struct {
+	text string
+	md   *view.MarkdownLine
+}
+
+func plainLines(texts []string) []detailLine {
+	out := make([]detailLine, len(texts))
+	for i, text := range texts {
+		out[i].text = text
+	}
+	return out
 }

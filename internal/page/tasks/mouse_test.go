@@ -53,13 +53,13 @@ func TestClickTasksRegionsTabsRowsDockAndTerm(t *testing.T) {
 	p1 := rec("pane", "p1", map[string]any{"title": "Builder", "harness": "claude", "runStatus": "running", "alive": true, "taskId": "t1"})
 	p2 := rec("pane", "p2", map[string]any{"title": "Reviewer", "harness": "codex", "runStatus": "idle", "alive": true, "taskId": "t2"})
 	d1 := rec("document", "d1", map[string]any{"title": "Spec", "taskId": "t1"})
-	q1 := rec("question", "q1", map[string]any{"title": "Approve?", "status": "open", "taskId": "t1"})
+	q1 := rec("decision", "q1", map[string]any{"title": "Approve?", "status": "open", "taskId": "t1"})
 	tr1 := rec("turn", "tr1", map[string]any{"title": "Turn 1", "prompt": "Build it", "response": "Done", "status": "done", "paneId": "p1", "taskId": "t1"})
 	tr2 := rec("turn", "tr2", map[string]any{"title": "Turn 2", "prompt": "Test it", "response": "Green", "status": "done", "paneId": "p2", "taskId": "t1"})
 
 	s.records["task"] = []domain.Record{t1, t2, t3}
 	s.records["document"] = []domain.Record{d1}
-	s.records["question"] = []domain.Record{q1}
+	s.records["decision"] = []domain.Record{q1}
 	s.records["turn"] = []domain.Record{tr1, tr2}
 	s.live = []domain.Record{p1, p2}
 	s.panes = []page.Pane{{Record: p1, Task: "t1"}, {Record: p2, Task: "t2"}}

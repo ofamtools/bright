@@ -252,6 +252,10 @@ func drawHubLine(c page.Canvas, ln hubLine, cols hubColumns, x, y, maxX int, bg 
 		}
 		return c.Screen.DrawTruncated(from, y, width, text, col, bg, attr)
 	}
+	if ln.md != nil && ln.tag == "" && (matcher.IsEmpty() || len(matcher.Spans(ln.text)) == 0) {
+		ln.md.Draw(c.Screen, x, y, maxX-x, bg, pal)
+		return
+	}
 	const gap = 2
 	if ln.columns {
 		cell := func(from, to int, text string, col vt.Color, attr vt.Attr) {

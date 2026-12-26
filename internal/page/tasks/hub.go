@@ -466,7 +466,7 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 		}
 		add(1, panes[id], paneTasks[id]...)
 	}
-	for _, kind := range []string{"question", "document", "pr", "snippet", "link", "video", "turn"} {
+	for _, kind := range []string{"decision", "question", "document", "pr", "snippet", "link", "video", "turn"} {
 		records := slices.Collect(s.Records(kind))
 		if kind == "turn" { // the order of the conversation
 			slices.SortFunc(records, func(a, b domain.Record) int {
@@ -499,7 +499,7 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 	// assigned to a task so literally anything assigned to a task surfaces in the Task Hub!
 	skipKind := map[string]bool{
 		"task": true, "lane": true, "run": true, "pane": true, "turn": true,
-		"question": true, "document": true, "pr": true, "snippet": true, "link": true, "video": true,
+		"decision": true, "question": true, "document": true, "pr": true, "snippet": true, "link": true, "video": true,
 		"project": true, "tag": true, "noun": true, "setting": true, "theme": true, "binding": true,
 		"mode": true, "harness": true, "profile": true, "step": true, "step_signal": true, "summary_report": true,
 	}
@@ -563,7 +563,7 @@ func (p *Page) activateHubRow(s page.Snapshot) []page.Effect {
 	switch r.Kind {
 	case "turn":
 		return p.toggleHubRow(r)
-	case "question":
+	case "question", "decision":
 		return []page.Effect{page.Follow{Record: r, NoHistory: true}}
 	default:
 		if r.Kind == "lane" || r.Kind == "run" || r.Kind == "pane" {
