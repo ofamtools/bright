@@ -36,6 +36,8 @@ type State struct {
 	CSI   []byte `json:"csi,omitempty"`
 	OSC   []byte `json:"osc,omitempty"`
 	UTF8  []byte `json:"utf8,omitempty"`
+	// Keyboard is missing in a state that an older Bright saved.
+	Keyboard *KeyboardState `json:"keyboard,omitempty"`
 }
 
 // EncodeCells packs a slice of Cell into a compact binary base64 string (14 bytes/cell).
@@ -93,7 +95,9 @@ func (t *Terminal) ExportState() State {
 		scrollB64[i] = EncodeCells(trimTrailingBlankCells(row))
 	}
 
+	keys := t.keys.state()
 	return State{
+		Keyboard:      &keys,
 		Cols:          t.cols,
 		Rows:          t.rows,
 		CellsB64:      EncodeCells(t.cells),
@@ -171,6 +175,10 @@ func (t *Terminal) ApplyState(st State) {
 	t.title = st.Title
 	t.syncMode = false
 	t.syncCells = nil
+	t.keys.clear()
+	if st.Keyboard != nil {
+		t.keys = newKeyboard(*st.Keyboard)
+	}
 
 	if len(st.ScrollbackB64) > 0 {
 		limit := len(st.ScrollbackB64)

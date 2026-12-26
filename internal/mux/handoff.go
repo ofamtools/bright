@@ -38,7 +38,8 @@ type HandoffPane struct {
 	LastScanEp uint64    `json:"lastScanEp,omitempty"`
 	Box        BoxState  `json:"box,omitempty"`
 	Unsent     string    `json:"unsent,omitempty"`
-	Exact      bool      `json:"exact,omitempty"` // Unsent is the whole text, to the last letter
+	Exact      bool      `json:"exact,omitempty"`   // Unsent is the whole text, to the last letter
+	KeysFor    int       `json:"keysFor,omitempty"` // the process group that chose the keyboard mode
 	TermState  vt.State  `json:"termState"`
 }
 
@@ -131,6 +132,7 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 	s.mu.RUnlock()
 
 	hp.TermState = s.term.ExportState()
+	hp.KeysFor = s.keys.askedBy()
 	hp.Box, hp.Unsent = s.input.export()
 	if text, exact := s.input.exact(); exact {
 		hp.Unsent, hp.Exact = text, true
@@ -209,7 +211,12 @@ func (m *Multiplexer) AdoptFromUpgrade(items []HandoffPane) error {
 
 		if ptmx != nil {
 			sess.expectRepaint()
-			go sess.readLoop(ptmx, m.fireDirty)
+			go func() {
+				if hp.TermState.Keyboard == nil {
+					sess.recallKeyboard()
+				}
+				sess.readLoop(ptmx, m.fireDirty)
+			}()
 			go sess.reapInherited(m.onSessionExit)
 			if hp.PID > 0 {
 				// Ask full-screen TUIs (Claude Code, Codex, agy, vim) to repaint cleanly.
@@ -258,6 +265,7 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 		reading:    newReading(),
 		input:      newInputBox(hp.Box, hp.Unsent, hp.Exact),
 	}
+	sess.keys.adopt(hp.KeysFor)
 	sess.term.SetReplyHandler(sess.replyToPTY)
 	return sess
 }

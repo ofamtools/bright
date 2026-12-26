@@ -29,6 +29,7 @@ func TestInputBoxFollowsTheKeys(t *testing.T) {
 		{name: "completion", keys: "a|\t", want: BoxUnsure},
 		{name: "pasted lines", keys: esc + "[200~one\rtwo" + esc + "[201~", want: BoxTyped},
 		{name: "a paste in two parts", keys: esc + "[20|0~one\r" + esc + "[201~", want: BoxTyped},
+		{name: "a paste with an open sequence", keys: esc + "[200~one" + esc + "[" + esc + "O" + esc + "[201~|\r", want: BoxEmpty},
 		{name: "new line", keys: "one|" + esc + "\r", want: BoxTyped},
 		{name: "backslash and enter", keys: `one\` + "|\r", want: BoxTyped},
 		{name: "a file from the list", keys: "see @ma|\r", want: BoxUnsure},

@@ -81,6 +81,8 @@ type Terminal struct {
 	utf8Buf [4]byte
 	utf8Len int
 	onReply func([]byte)
+	answers answers
+	keys    keyboard
 
 	epoch atomic.Uint64
 }
@@ -549,8 +551,7 @@ func (t *Terminal) feedOSC(b byte) {
 
 func (t *Terminal) reply(data []byte) {
 	if t.onReply != nil && len(data) > 0 {
-		cp := append([]byte(nil), data...)
-		go t.onReply(cp)
+		t.answers.add(data, t.onReply)
 	}
 }
 
@@ -722,14 +723,16 @@ func (t *Terminal) applyCSI(final byte, raw string) {
 		return params[0]
 	}
 
+	if prefix != 0 && inter == "" {
+		t.reply([]byte(t.keys.request(prefix, final, params, t.inAlt)))
+	}
 	if prefix == '>' {
 		if final == 'c' && inter == "" {
 			t.reply([]byte("\x1b[>1;10;0c"))
 		}
 		return
 	}
-	// Ignore Kitty keyboard push/pop/set (`<`, `=`) and unknown private prefixes —
-	// crucially prevents `CSI < u` from colliding with `CSI u` (Restore Cursor)!
+	// Every other private prefix ends here too: `CSI < u` must never act as `CSI u` (Restore Cursor)!
 	if prefix == '<' || prefix == '=' {
 		return
 	}
@@ -771,9 +774,6 @@ func (t *Terminal) applyCSI(final byte, raw string) {
 			return
 		}
 		switch final {
-		case 'u':
-			// Kitty keyboard protocol query -> report legacy mode 0 so CLIs use standard CSI keys.
-			t.reply([]byte("\x1b[?0u"))
 		case 'n':
 			if len(params) > 0 && params[0] == 6 {
 				t.reply([]byte("\x1b[?" + strconv.Itoa(t.curY+1) + ";" + strconv.Itoa(t.curX+1) + "R"))
@@ -836,6 +836,7 @@ func (t *Terminal) applyCSI(final byte, raw string) {
 			t.scrollTop, t.scrollBot = 0, t.rows-1
 			t.cursorVisible = true
 			t.wrapPending = false
+			t.keys.clear()
 		}
 		return
 	}
@@ -1088,6 +1089,7 @@ func (t *Terminal) reset() {
 	t.fg, t.bg, t.attrs = ColorDefault, ColorDefault, 0
 	t.cursorVisible = true
 	t.wrapPending = false
+	t.keys.clear()
 }
 
 func makeBlankGrid(cols, rows int) []Cell {

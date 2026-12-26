@@ -494,7 +494,7 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		s.broadcast(pushEvent{Event: "panes", Panes: s.mux.List()})
 		return okResp(info)
 
-	case "mux.write":
+	case "mux.write", "mux.keys":
 		var p struct {
 			ID      string `json:"id"`
 			DataB64 string `json:"dataB64"`
@@ -506,7 +506,11 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		if err != nil {
 			return errResp(err)
 		}
-		if err := s.mux.Write(p.ID, raw); err != nil {
+		write := s.mux.Write
+		if req.Method == "mux.keys" {
+			write = s.mux.WriteKeys
+		}
+		if err := write(p.ID, raw); err != nil {
 			return errResp(err)
 		}
 		return okResp(map[string]bool{"ok": true})
