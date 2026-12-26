@@ -50,3 +50,9 @@ type Pauser interface {
 type Follower interface {
 	Active() ([]string, error)
 }
+
+// Renewer is optionally implemented by pipeline runners that can take a step from its agent and give
+// it to a fresh one.
+type Renewer interface {
+	FreshAgent(runID, stepID, note string) error
+}

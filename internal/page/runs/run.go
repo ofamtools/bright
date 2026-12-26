@@ -270,6 +270,14 @@ func (r run) whereIs(current string) int {
 	return max(0, len(r.steps)-1)
 }
 
+// waitsFor says for whom a run waits that has not begun.
+func (r run) waitsFor() string {
+	if why := oneLine(r.rec.StringProp("summary")); why != "" {
+		return why
+	}
+	return "starts soon"
+}
+
 // sentence says in one line how the run is doing.
 func (r run) sentence() string {
 	if len(r.steps) == 0 {
@@ -300,7 +308,7 @@ func (r run) sentence() string {
 		}
 		return "You paused it before " + step
 	case queued:
-		return "It starts soon"
+		return upper(r.waitsFor())
 	case done:
 		return "All steps are done" + with(", in ", took(r.took()))
 	case stopped:

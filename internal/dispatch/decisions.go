@@ -69,6 +69,15 @@ func choicesOf(args map[string]any) any {
 	return list
 }
 
+// waitsForIt notes the run and the thing in a queue that wait for a decision.
+func waitsForIt(props, args map[string]any) {
+	for _, name := range []string{"runId", "queueEntryId"} {
+		if id := strArg(args, name); id != "" {
+			props[name] = id
+		}
+	}
+}
+
 func laneOf(args map[string]any) string { return strArg(args, "laneId") }
 
 // readAnswer reads an answer: text, picked options, notes, or a mix. The first result is the

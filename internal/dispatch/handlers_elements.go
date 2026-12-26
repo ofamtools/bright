@@ -305,6 +305,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 					"taskId":       taskID,
 					"paneId":       paneID,
 				}
+				waitsForIt(props, args)
 				rec, err := d.store.Create(ctx, domain.FiledAs("question", "", props), "", props)
 				if err != nil {
 					return Result{}, true, err
@@ -350,6 +351,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			"taskId":       taskID,
 			"paneId":       paneID,
 		}
+		waitsForIt(props, args)
 		rec, err := d.store.Create(ctx, domain.FiledAs("question", "", props), "", props)
 		if err != nil {
 			return Result{}, true, err

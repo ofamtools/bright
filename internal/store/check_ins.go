@@ -57,6 +57,8 @@ func checkInNoun() domain.NounSchema {
 			{Name: "wantsAnswer", Label: "Wants an Answer", Type: domain.PropBool},
 			{Name: "asksIfStuck", Label: "Asks If It Is Stuck", Type: domain.PropBool},
 			{Name: "askedAtWork", Label: "Asked While It Worked", Type: domain.PropBool, Description: "Typed in while the agent worked. It reads that at its next pause"},
+			{Name: "freeAt", Label: "Could Read It At", Type: domain.PropDateTime, Description: "The first break of the agent after a question that was typed in while it worked"},
+			{Name: "toldBusy", Label: "You Heard That It Is Busy", Type: domain.PropBool, Description: "You were told that the agent has not read this yet"},
 			{Name: "notAsked", Label: "Could Not Be Asked", Type: domain.PropBool, Description: "The agent worked without a break and could not be asked. You were told"},
 			{Name: "restUntil", Label: "Let It Go On Until", Type: domain.PropDateTime, Description: "You let the agent go on, so Bright asks nothing before this"},
 			{Name: "messageId", Type: domain.PropRef, TargetKind: "message"},

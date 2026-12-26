@@ -16,7 +16,6 @@ import (
 // started with, so that a start is known also when the daemon ended right after it.
 type runBook struct {
 	byID     map[string]domain.Record
-	next     map[string]string          // the run that goes on for this one
 	forEntry map[string][]domain.Record // that make an entry ready, the newest last
 	forQueue map[string][]domain.Record // that a queue started, the newest last
 	followed []string                   // that the engine is busy with
@@ -39,7 +38,7 @@ func readRuns(ctx context.Context, st *store.Store, followed []string, knows boo
 	for _, p := range pipes {
 		one[p.ID] = domain.ReadPipelineFields(p).Runs != domain.RunsAny
 	}
-	b := &runBook{one: one, byID: map[string]domain.Record{}, next: map[string]string{}, forEntry: map[string][]domain.Record{}, forQueue: map[string][]domain.Record{}, followed: followed, knows: knows, left: left, now: now}
+	b := &runBook{one: one, byID: map[string]domain.Record{}, forEntry: map[string][]domain.Record{}, forQueue: map[string][]domain.Record{}, followed: followed, knows: knows, left: left, now: now}
 	slices.SortFunc(all, func(a, c domain.Record) int {
 		return cmp.Or(a.CreatedAt.Compare(c.CreatedAt), cmp.Compare(a.ID, c.ID))
 	})
@@ -48,11 +47,8 @@ func readRuns(ctx context.Context, st *store.Store, followed []string, knows boo
 		b.byID[r.ID], newest[r.StringProp("pipelineId")] = r, r.ID
 	}
 	for _, r := range all {
-		if from := r.StringProp("goesOnFrom"); from != "" {
-			b.next[from] = r.ID
-			if _, there := b.byID[from]; there {
-				continue // counts as the one it goes on for
-			}
+		if from, there := b.byID[r.StringProp("goesOnFrom")]; there && b.latest(from).ID == b.latest(r).ID {
+			continue // counts as the one it goes on for
 		}
 		if newest[r.StringProp("pipelineId")] != r.ID && b.neverBegan(r) {
 			continue // a newer one took its place while it waited: as if it had not been started
@@ -100,14 +96,10 @@ func (b *runBook) heldBy(queueID string) (runs []domain.Record) {
 
 // latest is the run that goes on for this one now, or the run itself.
 func (b *runBook) latest(run domain.Record) domain.Record {
-	for range len(b.byID) {
-		next, ok := b.byID[b.next[run.ID]]
-		if !ok {
-			break
-		}
-		run = next
-	}
-	return run
+	return domain.RunNow(run, func(id string) (domain.Record, bool) {
+		next, ok := b.byID[id]
+		return next, ok
+	})
 }
 
 // byName is the run with an ID as it is now, or the one that goes on for it.

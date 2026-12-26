@@ -694,6 +694,14 @@ func (s *Server) dispatchRPC(req rpcReq) rpcResp {
 		}
 		return okResp(ids)
 
+	case "pipeline.fresh_agent":
+		var p struct{ RunID, StepID, Note string }
+		_ = json.Unmarshal(req.Params, &p)
+		if err := s.pipeline.FreshAgent(p.RunID, p.StepID, p.Note); err != nil {
+			return errResp(err)
+		}
+		return okResp(nil)
+
 	case "pipeline.pause", "pipeline.resume":
 		var p struct {
 			RunID string `json:"runId"`

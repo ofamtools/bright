@@ -86,6 +86,8 @@ func TestARestartBeforeEachLook(t *testing.T) {
 	l.head["sock"] = "s2"
 	_, err := l.st.Create(ctx, "run", "dry-again", map[string]any{"title": "Dry", "pipelineId": "Dry", "status": "running", "goesOnFrom": dry})
 	l.ok(err)
+	_, err = l.st.Patch(ctx, domain.Ref{Kind: "run", ID: dry}, map[string]any{"goesOnAs": "dry-again"})
+	l.ok(err)
 	l.restart("dry-again")
 	late := l.add("late", "l1")
 	l.patch(kind, late, map[string]any{"state": domain.EntryReady, "readyAt": stamp(l.now), "readyCommit": "l1"})
@@ -228,6 +230,10 @@ func TestGivenBackIsToldOnceAndComesInAsNewWork(t *testing.T) {
 	if again == sock || e.StringProp("replacesId") != sock || e.Props["tries"] != nil {
 		t.Fatalf("%v", e.Props)
 	}
+	before, _ := l.st.Get(ctx, domain.Ref{Kind: kind, ID: sock})
+	if v := valuesOf(e, before); v["earlierCommit"] != "s1" || !strings.Contains(fmt.Sprint(v["earlierReason"]), "hole") {
+		t.Fatalf("the run does not hear why it came back: %v", v)
+	}
 	if list, _ := l.is(sock, domain.EntryGivenBack, "hole").Props["tries"].([]any); len(list) != 1 {
 		t.Fatal("how it was found out is gone")
 	}
@@ -266,8 +272,8 @@ func TestTheSameBranchAtTheSameMomentIsOneEntry(t *testing.T) {
 	}
 	_, err := Add(context.Background(), l.st, Entry{QueueID: "basket", Branch: "sock", Commit: "s1", Handoff: "The heel is new"})
 	l.ok(err)
-	if e := l.is(ids[0], domain.EntryGettingReady, ""); valuesOf(e)["handoff"] != "The heel is new" {
-		t.Fatalf("the run gets %v", valuesOf(e))
+	if e := l.is(ids[0], domain.EntryGettingReady, ""); valuesOf(e, domain.Record{})["handoff"] != "The heel is new" {
+		t.Fatalf("the run gets %v", valuesOf(e, domain.Record{}))
 	}
 	l.patch(kind, ids[0], map[string]any{"state": domain.EntryTaken, "readyCommit": "s1"})
 	if l.add("sock", "s1") != ids[0] || l.add("sock", "s2") == ids[0] {

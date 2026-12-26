@@ -371,17 +371,8 @@ func StepsOfRun(ctx context.Context, st *store.Store, run domain.Record) []StepS
 }
 
 // withEarlier is a run and those before it that a restart cut off.
-func withEarlier(ctx context.Context, st *store.Store, runID string) (runs []domain.Record) {
-	seen := map[string]bool{}
-	for runID != "" && !seen[runID] {
-		seen[runID] = true
-		run, err := st.Get(ctx, domain.Ref{Kind: "run", ID: runID})
-		if err != nil {
-			break
-		}
-		runs = append(runs, run)
-		runID = run.StringProp("goesOnFrom")
-	}
+func withEarlier(ctx context.Context, st *store.Store, runID string) []domain.Record {
+	runs, _ := st.RunAndBefore(ctx, runID)
 	return runs
 }
 

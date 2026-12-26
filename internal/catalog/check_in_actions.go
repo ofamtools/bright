@@ -36,5 +36,15 @@ func checkInActions() []ActionSpec {
 				{Name: "stepId", Type: "string", Required: true, Description: "Pipeline step ID"},
 			},
 		},
+		{
+			ID: "check_in.fresh_agent", Noun: "check_in", Verb: "fresh_agent", Tier: "atomic", Mode: "normal",
+			Title: "Give a step to a fresh agent", ShortLabel: "fresh agent",
+			Description: "Stops the agent that has a step and starts the step again with a new one. The new one gets the prompt of the step, what the old one said last when Bright asked, and your note. A pane that was open before the run stays open, and its agent is told to leave the step alone.",
+			Params: []ParamSpec{
+				{Name: "runId", Type: "ref", TargetKind: "run", Required: true},
+				{Name: "stepId", Type: "string", Required: true, Description: "Pipeline step ID"},
+				{Name: "note", Type: "string", Description: "What the new agent has to know besides"},
+			},
+		},
 	}
 }

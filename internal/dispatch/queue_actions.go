@@ -274,8 +274,18 @@ func (d *Dispatcher) folderOfEntry(ctx context.Context, e domain.Record) (string
 	return "", errors.Join(fmt.Errorf("it is not known in which folder the branch %s is", e.StringProp("branch")), err)
 }
 
-// TellPane has a text brought to the agent in a pane, by the same way as every message.
+// TellPane has a text brought to the agent in a pane, by the same way as every message. Nothing is
+// typed where no agent reads it: one that was shut down, or a shell, which would run it.
 func (d *Dispatcher) TellPane(ctx context.Context, paneID, text string) (string, error) {
+	if d.mux != nil {
+		info, there := d.mux.Get(paneID)
+		if !there || !info.Alive {
+			return "Nobody: its agent is not there any more", nil
+		}
+		if info.Harness == "" || strings.EqualFold(info.Harness, "shell") {
+			return "Nobody: it was handed in from a shell, and no agent is there", nil
+		}
+	}
 	sent, err := d.SendToPane(domain.WithOrigin(ctx, "Queue"), PaneText{PaneID: paneID, Text: text})
 	return sent.Note(), err
 }

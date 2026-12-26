@@ -39,13 +39,16 @@ func Take(ctx context.Context, st *store.Store, queueID, runID string, head Head
 	if err != nil {
 		return Taken{}, err
 	}
-	before, err := runAndBefore(ctx, st, run)
+	before, err := st.RunAndBefore(ctx, runID)
 	if err != nil {
 		return Taken{}, err
 	}
+	had := func(id string) bool {
+		return slices.ContainsFunc(before, func(r domain.Record) bool { return r.ID == id })
+	}
 	var got []domain.Record
 	for _, e := range entries {
-		if e.StringProp("state") != domain.EntryTaken || !slices.Contains(before, e.StringProp("runId")) {
+		if e.StringProp("state") != domain.EntryTaken || !had(e.StringProp("runId")) {
 			continue
 		}
 		rec, err := change(ctx, st, e.ID, map[string]any{"runId": runID}, domain.EntryTaken)
@@ -106,21 +109,6 @@ func unreadable(err error, now time.Time) map[string]any {
 	props["readyAt"], props["readyRunId"], props["readyCommit"] = nil, nil, nil // so that a start by hand has it made ready again
 	props["askedAt"] = stamp(now)
 	return props
-}
-
-// runAndBefore is a run with those that it goes on for.
-func runAndBefore(ctx context.Context, st *store.Store, run domain.Record) ([]string, error) {
-	ids := []string{run.ID}
-	for from := run.StringProp("goesOnFrom"); from != "" && !slices.Contains(ids, from); from = run.StringProp("goesOnFrom") {
-		ids = append(ids, from)
-		var err error
-		if run, err = st.Get(ctx, domain.Ref{Kind: "run", ID: from}); errors.Is(err, store.ErrNotFound) {
-			break
-		} else if err != nil {
-			return nil, err
-		}
-	}
-	return ids, nil
 }
 
 func listed(entries []domain.Record) Taken {

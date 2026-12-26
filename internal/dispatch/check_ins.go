@@ -118,6 +118,9 @@ func (k *checkInKeeper) look(ctx context.Context, plan, waits domain.Record, now
 	if err != nil {
 		return
 	}
+	if ready {
+		past = k.sawBreak(ctx, past, now)
+	}
 	heard := hear(past)
 	k.tellOfSilence(ctx, run, step, heard.silent, rest, now)
 	if waits.ID != "" && !ready {
@@ -270,7 +273,7 @@ func hear(past []domain.Record) (h heardFrom) {
 		}
 		h.at, h.unread = moment, domain.Record{}
 		switch {
-		case state == domain.CheckInAnswered || rec.StringProp("decisionId") != "":
+		case state == domain.CheckInAnswered || rec.StringProp("decisionId") != "" && (!rec.BoolProp("toldBusy") || notReadYet(rec)):
 			h.silent = domain.Record{}
 		case rec.BoolProp("wantsAnswer") && h.silent.ID == "":
 			h.silent = rec
@@ -280,6 +283,24 @@ func hear(past []domain.Record) (h heardFrom) {
 		}
 	}
 	return h
+}
+
+// notReadYet is true for a question that was typed in while the agent worked, until its first break.
+func notReadYet(rec domain.Record) bool {
+	return rec.StringProp("state") == domain.CheckInAsked && rec.BoolProp("askedAtWork") && rec.StringProp("freeAt") == ""
+}
+
+// sawBreak notes that the agent could read by now what it was asked while it worked.
+func (k *checkInKeeper) sawBreak(ctx context.Context, past []domain.Record, now time.Time) []domain.Record {
+	for i, rec := range past {
+		if !notReadYet(rec) {
+			continue
+		}
+		if rec, err := k.patch(ctx, rec, map[string]any{"freeAt": now.UTC().Format(time.RFC3339)}); err == nil {
+			past[i] = rec
+		}
+	}
+	return past
 }
 
 // takeBackMessage drops a message that did not go out yet.
@@ -297,6 +318,8 @@ func (d *Dispatcher) dispatchCheckIn(ctx context.Context, actionID string, args 
 		return d.answerCheckIn(ctx, args)
 	case "check_in.go_on":
 		return d.letStepGoOn(ctx, strArg(args, "runId"), strArg(args, "stepId"))
+	case "check_in.fresh_agent":
+		return d.giveToFreshAgent(ctx, strArg(args, "runId"), strArg(args, "stepId"), strArg(args, "note"))
 	}
 	filters := map[string]string{}
 	if runID := strArg(args, "runId"); runID != "" {

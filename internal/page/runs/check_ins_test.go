@@ -37,7 +37,7 @@ func TestAStepShowsHowItGoes(t *testing.T) {
 	p.Do(page.Command{Name: "enter"}, s)
 	out := screenOf(p, s)
 	last := -1
-	for _, want := range []string{"HOW IT GOES  running for 34 minutes", "Bright asks at 15:06: So long?", "31 minutes", "folding", "30 minutes", "26 minutes", "Bright asked while it worked: Stuck?", "Not asked", "It worked without a break", "10 minutes", "Bright asked: Done?"} {
+	for _, want := range []string{"HOW IT GOES  running for 34 minutes", "Bright asks at 15:06: So long?", "31 minutes", "folding", "30 minutes", "26 minutes", "Bright asked. It is busy, has not read it yet: Stuck?", "Not asked", "It worked without a break", "10 minutes", "Bright asked: Done?"} {
 		at := strings.Index(out, want)
 		if at <= last {
 			t.Errorf("%q is not there, or not in its place:\n%s", want, out)

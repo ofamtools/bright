@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -34,9 +35,13 @@ var errAgain = errors.New("again")
 func (e *Engine) agentStep(ctx context.Context, step StepSpec, pipeTitle string, handoff stepHandoff, baseEnv []string, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
 	for {
 		data, out, err := e.askAgent(ctx, step, pipeTitle, handoff, baseEnv, advanceCh, onProgress)
-		if !errors.Is(err, errAgain) {
-			return data, out, err
+		if errors.Is(err, errAgain) || errors.As(err, new(*freshAsked)) {
+			continue
 		}
+		if !domain.IsOffLimits(err) && !left(ctx) { // else the step begins again, and still needs it
+			e.forgetFresh(ctx, handoff.manifest.RunID, step.ID)
+		}
+		return data, out, err
 	}
 }
 
@@ -46,6 +51,10 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
 	harness, model := e.whoDoes(ctx, step)
 	stepToken := newStepToken()
+	fresh := e.forFresh(ctx, runID, step.ID)
+	if fresh != "" {
+		step.PaneID = "" // the agent in that pane is the one that it was taken from
+	}
 	wait := agentWait{step: step, runID: runID, token: stepToken, harness: harness, strict: usesAnswers([]StepSpec{step})}
 	openPane := ""
 	if e.store != nil {
@@ -70,6 +79,9 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	}
 	if handoff.reason == "" { // else they are in it
 		prompt += e.handoffs(ctx, runID)
+	}
+	if fresh != "" {
+		prompt += "\n\n" + fresh
 	}
 	if look := e.lastLook(ctx, step, cwd, wait.commit); look != "" {
 		prompt += "\n\n" + look
@@ -182,6 +194,9 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 // untilItEnds waits for the agent that has a step, and shuts it down after that if the step wants it.
 func (e *Engine) untilItEnds(ctx context.Context, w agentWait, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
 	data, out, err := e.waitForAgentStep(ctx, w, advanceCh, onProgress)
+	if asked := (*freshAsked)(nil); errors.As(err, &asked) {
+		return data, out, cmp.Or(e.makeRoom(ctx, w, asked, onProgress), err)
+	}
 	if w.step.WhenDone == domain.WhenDoneStop && !w.guest && ctx.Err() == nil {
 		if kept := e.shutDown(ctx, w, onProgress); kept != "" {
 			out += "\n\n" + kept
@@ -363,6 +378,8 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 	sawWorking, gone := w.before, false
 	signalRef := domain.Ref{Kind: "step_signal", ID: StepSignalID(runID, stepID)}
 
+	freshWord, done := e.hearsOfFresh(runID, stepID)
+	defer done()
 	e.planCheckIns(ctx, runID, stepID, paneID, stepToken)
 
 	// Fast wakeup channel triggered by in-process store events for step_signal.
@@ -457,6 +474,12 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 				tail = fmt.Sprintf("Completed %s (%s) — advanced", harness, paneID)
 			}
 			return tail, tail, nil
+
+		case note := <-freshWord:
+			if done, data, out, err := checkSignal(); done { // it was faster
+				return data, out, err
+			}
+			return nil, "", &freshAsked{note}
 
 		case <-sigWake:
 			if done, data, out, err := checkSignal(); done {

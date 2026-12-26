@@ -729,6 +729,11 @@ func (c *Client) Active() ([]string, error) {
 	return ids, err
 }
 
+// FreshAgent has a step that waits for its agent done by a new one.
+func (c *Client) FreshAgent(runID, stepID, note string) error {
+	return c.call("pipeline.fresh_agent", map[string]string{"runId": runID, "stepId": stepID, "note": note}, nil)
+}
+
 func (c *Client) steerRun(method, runID string) bool {
 	var res struct {
 		OK bool `json:"ok"`

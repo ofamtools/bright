@@ -194,9 +194,10 @@ func (f CheckInFields) Rest() time.Duration { return minutes(*f.filled().AskStuc
 
 // What the owner can choose for a step that takes too long.
 const (
-	StepGoesOn    = "Let it go on"
-	StepGetsText  = "Write to it"
-	StepPaneOpens = "Open its pane"
+	StepGoesOn     = "Let it go on"
+	StepGetsText   = "Write to it"
+	StepFreshAgent = "Give it to a fresh agent"
+	StepPaneOpens  = "Open its pane"
 )
 
 // StillStuck reports whether a check-in says that its agent is stuck, and the owner did not

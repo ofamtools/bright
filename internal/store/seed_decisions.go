@@ -47,6 +47,7 @@ func decisionNoun() domain.NounSchema {
 			{Name: "laneId", Type: domain.PropRef, TargetKind: "lane"},
 			{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
 			{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
+			queueEntryOfDecision(),
 			{Name: "worktreeId", Type: domain.PropRef, TargetKind: "worktree"},
 			{Name: "groupId", Type: domain.PropString},
 			{Name: "groupTitle", Type: domain.PropString},
@@ -73,6 +74,10 @@ func decisionNoun() domain.NounSchema {
 	}
 }
 
+func queueEntryOfDecision() domain.PropertySpec {
+	return domain.PropertySpec{Name: "queueEntryId", Label: "Waits in the Queue", Type: domain.PropRef, TargetKind: "queue_entry", Description: "What waits in a queue until this is decided"}
+}
+
 // seedDecisions adds the noun, and files the records that belong to it there.
 func seedDecisions(ctx context.Context, s *Store) error {
 	n := decisionNoun()
@@ -81,6 +86,12 @@ func seedDecisions(ctx context.Context, s *Store) error {
 		"description": n.Description, "minorMode": n.MinorMode, "columns": n.Columns, "properties": n.Properties,
 	})
 	if err != nil {
+		return err
+	}
+	entry := queueEntryOfDecision()
+	if err := addProperties(ctx, s, n.Kind, []map[string]any{{
+		"name": entry.Name, "label": entry.Label, "type": entry.Type, "targetKind": entry.TargetKind, "description": entry.Description,
+	}}); err != nil {
 		return err
 	}
 	if err := ensure(ctx, s, "mode", n.MinorMode, map[string]any{

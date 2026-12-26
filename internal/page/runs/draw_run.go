@@ -32,7 +32,7 @@ func (r run) standing() string {
 	case working:
 		return fmt.Sprintf("at work on step %d of %d", r.on+1, n)
 	case queued:
-		return "starts soon"
+		return r.waitsFor()
 	case done:
 		return "done"
 	}

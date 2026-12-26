@@ -114,7 +114,8 @@ func TestRunsAreSortedByWhatTheyNeed(t *testing.T) {
 	step := func(name, kind, status, out string) page.StepResult {
 		return page.StepResult{ID: strings.ToLower(name), Name: name, Kind: kind, Status: status, Output: out}
 	}
-	d.busy = []string{"waits", "slow"}
+	d.busy = []string{"waits", "slow", "next"}
+	d.run("next", "queued", 5*time.Hour, `Waits until "Bring in" is done`, step("Build", "agent", "pending", ""))
 	d.run("broken", "failed", time.Minute, "Failed at Test: exit status 1", step("Build", "agent", "passed", "ok"), step("Test", "shell", "failed", goTests))
 	d.run("left", "running", time.Hour, "", step("Build", "agent", "running", ""))
 	d.run("waits", "needs_input", 50*time.Hour, "Waiting", step("Look", "gate", "needs_input", ""))
@@ -137,6 +138,7 @@ func TestRunsAreSortedByWhatTheyNeed(t *testing.T) {
 		"broken":    "NEEDS YOU | Test: 2 tests fail",
 		"left":      "NEEDS YOU | Build: no sign of life for 60 minutes",
 		"waits":     "NEEDS YOU | You check it: Look",
+		"next":      `AT WORK | Waits until "Bring in" is done`,
 		"forgotten": "NEEDS YOU | Look: no sign of life for 2 days",
 		"slow":      "AT WORK | Test: the command runs",
 		"good":      "DONE TODAY | All steps are done",
@@ -148,7 +150,7 @@ func TestRunsAreSortedByWhatTheyNeed(t *testing.T) {
 	if n := p.data.count(earlier); n != 2 { // the old one, and the failure that a newer run settled
 		t.Errorf("%d earlier runs, want 2", n)
 	}
-	if out := screen(p, d); !strings.Contains(out, "4 need you · 1 at work · 2 done today") {
+	if out := screen(p, d); !strings.Contains(out, "4 need you · 2 at work · 2 done today") {
 		t.Error(out)
 	}
 	if n := NeedYou(d); n != p.data.count(needsYou) || n != 4 {

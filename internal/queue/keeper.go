@@ -233,7 +233,11 @@ func (k *Keeper) makeReady(ctx context.Context, q domain.Record, entries []domai
 			}
 			continue
 		}
-		k.begin(e.ID, pipeline.RunRequest{PipelineID: pipe, Values: valuesOf(e)}, runs, func(err error) {
+		earlier, err := k.store.Get(ctx, domain.Ref{Kind: kind, ID: e.StringProp("replacesId")})
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		k.begin(e.ID, pipeline.RunRequest{PipelineID: pipe, Values: valuesOf(e, earlier)}, runs, func(err error) {
 			_, _ = k.write(context.Background(), e, to(domain.EntryWaitsForYou, "It could not be started\n"+err.Error(), now))
 		})
 	}

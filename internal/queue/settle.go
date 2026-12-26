@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 	"time"
 
 	"bright/internal/domain"
@@ -127,8 +128,10 @@ func (k *Keeper) write(ctx context.Context, e domain.Record, props map[string]an
 	return rec, err
 }
 
-// valuesOf is what the pipeline that makes an entry ready can read.
-func valuesOf(e domain.Record) map[string]any {
+// valuesOf is what the pipeline that makes an entry ready can read. earlier is the hand-in of the
+// same branch before this one: why it came back, at which commit, and what its agent left. With the
+// same commit nobody has repaired it yet. These are empty when it is the first one.
+func valuesOf(e, earlier domain.Record) map[string]any {
 	values := map[string]any{}
 	if own, ok := e.Props["values"].(map[string]any); ok {
 		maps.Copy(values, own)
@@ -137,6 +140,9 @@ func valuesOf(e domain.Record) map[string]any {
 		values[name] = e.StringProp(name)
 	}
 	values["entryId"] = e.ID
+	for _, name := range []string{"reason", "handoff", "commit"} {
+		values["earlier"+strings.ToUpper(name[:1])+name[1:]] = earlier.StringProp(name)
+	}
 	return values
 }
 

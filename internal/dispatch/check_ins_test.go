@@ -278,12 +278,15 @@ func TestAnAgentAtWorkIsAskedWhatTakesSoLong(t *testing.T) {
 		t.Error("it did not go out as a text for an agent at work")
 	}
 	r.expect("one waits unread, so there is no second", r.at(40), "")
-	r.expect("the owner hears of it", r.decisions(), "Wash: its agent does not answer")
-	if text := r.details(); !strings.Contains(text, "maybe it had none yet") {
+	r.expect("the owner hears of it", r.decisions(), "Wash: its agent is busy, has not read it yet")
+	if text := r.details(); !strings.Contains(text, "had none yet") {
 		t.Error(text)
 	}
 	r.desk.busy = false
 	r.expect("free again", r.at(50), "from another agent|"+isStuck)
+	r.at(54)
+	r.at(64)
+	r.expect("it could read it, and says nothing", r.decisions(), "Wash: its agent does not answer")
 }
 
 func TestAnAgentAtWorkIsNeverAskedInTheWrongMoment(t *testing.T) {
@@ -374,6 +377,36 @@ func TestWhatTheOwnerWritesGoesToTheStuckAgent(t *testing.T) {
 	recs, _ := r.st.List(t.Context(), domain.Query{Kind: "decision", Filters: map[string]string{"status": "open"}})
 	r.must(true, "question.answer_batch", map[string]any{"answers": []any{map[string]any{"id": recs[0].ID, "picked": []any{domain.StepGetsText}, "notes": "take the blue one"}}})
 	r.expect("the words, not the option", strings.Join(r.desk.sent, "|"), "take the blue one")
+}
+
+// renewed is a runner that gives steps to fresh agents.
+type renewed struct {
+	pipeline.Runner
+	got []string
+}
+
+func (n *renewed) FreshAgent(run, step, note string) error {
+	n.got = append(n.got, run+" "+step+" "+note)
+	return nil
+}
+
+func TestTheOwnerGivesAStuckStepToAFreshAgent(t *testing.T) {
+	r := newStepRig(t, nil)
+	engine := &renewed{}
+	r.d.pipeline = engine
+	r.create("queue_entry", "e1", map[string]any{"title": "sock"})
+	r.set("run", "r1", "values", map[string]any{"entryId": "e1"})
+	if _, err := r.say(map[string]any{"doing": "washing", "holdup": "no soap", "stuck": true}); err != nil {
+		t.Fatal(err)
+	}
+	recs, _ := r.st.List(t.Context(), domain.Query{Kind: "decision", Filters: map[string]string{"status": "open"}})
+	if d := recs[0]; d.StringProp("runId") != "r1" || d.StringProp("queueEntryId") != "e1" {
+		t.Errorf("the decision does not say what waits for it: %v", d.Props)
+	}
+	r.desk.sent = nil
+	r.must(true, "decision.answer", map[string]any{"id": recs[0].ID, "picked": []any{domain.StepFreshAgent}, "notes": "take the blue one"})
+	r.expect("the engine is asked", strings.Join(engine.got, "|"), "r1 wash take the blue one")
+	r.expect("the old agent gets nothing, and nobody waits any more", strings.Join(r.desk.sent, "|")+r.decisions(), "")
 }
 
 type following struct {

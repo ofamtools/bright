@@ -28,17 +28,27 @@ type stepNews struct {
 // tellOfSilence tells the owner once about a question that got no answer in time.
 func (k *checkInKeeper) tellOfSilence(ctx context.Context, run domain.Record, step pipeline.StepSpec, silent domain.Record, rest, now time.Time) {
 	asked := domain.CheckInTime(silent, "askedAt")
-	if silent.ID == "" || asked.Before(rest) || now.Sub(asked) < step.AnswerWithin(silent.BoolProp("asksIfStuck")) {
+	busy, could := notReadYet(silent), asked
+	if at := domain.CheckInTime(silent, "freeAt"); at.After(could) {
+		could = at
+	}
+	if silent.ID == "" || asked.Before(rest) || now.Sub(could) < step.AnswerWithin(silent.BoolProp("asksIfStuck")) {
 		return
 	}
-	if _, open, err := k.d.stepDecision(ctx, silent.StringProp("token")); err != nil || open {
+	if open, is, err := k.d.stepDecision(ctx, silent.StringProp("token")); err != nil || is && (busy || !silent.BoolProp("toldBusy") || open.ID != silent.StringProp("decisionId")) {
 		return // what the agent said itself counts more
 	}
-	text := fmt.Sprintf("Bright asked at %s: %s\n\nThe agent got it and said nothing.", asked.Local().Format("15:04"), silent.StringProp("text"))
-	if silent.BoolProp("askedAtWork") {
-		text = fmt.Sprintf("Bright asked at %s, while the agent worked: %s\n\nIt said nothing. It reads that at its next pause, so maybe it had none yet.", asked.Local().Format("15:04"), silent.StringProp("text"))
+	news := stepNews{about: silent, run: run, step: step, now: now, mark: map[string]any{"toldBusy": busy},
+		title: step.Name + ": its agent does not answer",
+		text:  fmt.Sprintf("Bright asked at %s: %s\n\nThe agent got it and said nothing.", asked.Local().Format("15:04"), silent.StringProp("text"))}
+	switch {
+	case busy:
+		news.title = step.Name + ": its agent is busy, has not read it yet"
+		news.text = fmt.Sprintf("Bright asked at %s, while the agent worked: %s\n\nIt reads that at its next pause, and it had none yet.", asked.Local().Format("15:04"), silent.StringProp("text"))
+	case could != asked:
+		news.text = fmt.Sprintf("Bright asked at %s, while the agent worked: %s\n\nIt had a break at %s and said nothing.", asked.Local().Format("15:04"), silent.StringProp("text"), could.Local().Format("15:04"))
 	}
-	_ = k.d.tellOwnerAboutStep(ctx, stepNews{about: silent, run: run, step: step, now: now, title: step.Name + ": its agent does not answer", text: text})
+	_ = k.d.tellOwnerAboutStep(ctx, news)
 }
 
 // tellNotAsked tells the owner about an agent that works without a break and cannot be asked. That
@@ -111,9 +121,10 @@ func (d *Dispatcher) stepDecision(ctx context.Context, token string) (domain.Rec
 func (d *Dispatcher) tellOwnerAboutStep(ctx context.Context, news stepNews) error {
 	started := domain.CheckInTime(news.about, "startedAt")
 	details := fmt.Sprintf("%s\n\nThe step has been running for %s, since %s, in the run “%s”.\n\n"+
-		"- **%s**: Bright asks nothing for %s.\n- **%s**: put your words in your notes. Or answer in your own words, they go to the agent as well.\n- **%s**: you see what it does.",
+		"- **%s**: Bright asks nothing for %s.\n- **%s**: put your words in your notes. Or answer in your own words, they go to the agent as well.\n"+
+		"- **%s**: this one is stopped, and a new one starts the step again. It gets what this one said last, and your notes.\n- **%s**: you see what it does.",
 		news.text, minutesLong(news.now.Sub(started)), started.Local().Format("15:04"), news.run.Title(),
-		domain.StepGoesOn, minutesLong(news.step.Rest()), domain.StepGetsText, domain.StepPaneOpens)
+		domain.StepGoesOn, minutesLong(news.step.Rest()), domain.StepGetsText, domain.StepFreshAgent, domain.StepPaneOpens)
 	asked, open, err := d.stepDecision(ctx, news.about.StringProp("token"))
 	if err != nil {
 		return err
@@ -124,7 +135,8 @@ func (d *Dispatcher) tellOwnerAboutStep(ctx context.Context, news stepNews) erro
 		var res Result
 		res, err = d.Execute(domain.WithOrigin(ctx, "Bright"), "decision.ask", map[string]any{
 			"title": news.title, "details": details, "paneId": news.about.StringProp("paneId"), "taskId": news.about.StringProp("taskId"),
-			"choices": []any{domain.StepGoesOn, domain.StepGetsText, domain.StepPaneOpens},
+			"choices": []any{domain.StepGoesOn, domain.StepGetsText, domain.StepFreshAgent, domain.StepPaneOpens},
+			"runId":   news.run.ID, "queueEntryId": d.entryOfRun(ctx, news.run),
 		})
 		asked, _ = res.Data.(domain.Record)
 	}
@@ -200,13 +212,47 @@ func (d *Dispatcher) letStepGoOn(ctx context.Context, runID, stepID string) (Res
 		d.settleStepDecision(ctx, plan.StringProp("token"))
 }
 
+// giveToFreshAgent has the step done by a new agent, and closes what the owner was asked about the
+// old one.
+func (d *Dispatcher) giveToFreshAgent(ctx context.Context, runID, stepID, note string) (Result, error) {
+	engine, can := d.pipeline.(pipeline.Renewer)
+	if !can {
+		return Result{}, errors.New("a step gets a fresh agent only where Bright runs it: start the daemon")
+	}
+	run, err := d.store.RunNow(ctx, runID)
+	if err != nil {
+		return Result{}, err
+	}
+	old := ""
+	for _, log := range pipeline.ParseStepLogs(run) {
+		if log.ID == stepID {
+			old = log.Token
+		}
+	}
+	if err := engine.FreshAgent(run.ID, stepID, note); err != nil {
+		return Result{}, err
+	}
+	return Result{ActionID: "check_in.fresh_agent", Message: "Its agent is stopped, and a fresh one starts the step again", Done: map[string]any{"runId": run.ID, "stepId": stepID}},
+		d.settleStepDecision(ctx, old)
+}
+
+// entryOfRun is what waits in a queue for this run, or "", also when that was deleted.
+func (d *Dispatcher) entryOfRun(ctx context.Context, run domain.Record) string {
+	values, _ := run.Props["values"].(map[string]any)
+	id, _ := values["entryId"].(string)
+	if _, err := d.store.Get(ctx, domain.Ref{Kind: "queue_entry", ID: id}); id == "" || err != nil {
+		return ""
+	}
+	return id
+}
+
 var errWordsMissing = errors.New("put what the agent shall read in your notes, or answer in your own words")
 
 // answersStep does what the owner chose for a step that takes too long. Any other answer goes to the
 // agent, as with every decision.
 func (d *Dispatcher) answersStep(ctx context.Context, asked domain.Record) (handled bool, message string, err error) {
 	chosen := asked.StringProp("answer")
-	if !slices.Contains([]string{domain.StepGoesOn, domain.StepGetsText, domain.StepPaneOpens}, chosen) {
+	if !slices.Contains([]string{domain.StepGoesOn, domain.StepGetsText, domain.StepFreshAgent, domain.StepPaneOpens}, chosen) {
 		return false, "", nil
 	}
 	of, err := d.store.List(ctx, domain.Query{Kind: "check_in", Filters: map[string]string{"decisionId": asked.ID}})
@@ -229,6 +275,8 @@ func (d *Dispatcher) answersStep(ctx context.Context, asked domain.Record) (hand
 		if err = errWordsMissing; notes != "" {
 			res, err = d.Execute(ctx, "pane.send", map[string]any{"id": about.StringProp("paneId"), "text": notes})
 		}
+	case domain.StepFreshAgent:
+		res, err = d.Execute(ctx, "check_in.fresh_agent", map[string]any{"runId": run.ID, "stepId": about.StringProp("stepId"), "note": notes})
 	case domain.StepPaneOpens:
 		res, err = d.Execute(ctx, "pane.attach", map[string]any{"id": about.StringProp("paneId")})
 	}

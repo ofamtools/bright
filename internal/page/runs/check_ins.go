@@ -134,6 +134,9 @@ func (g goings) lines(now time.Time) (out [][2]string) {
 // howAsked says how a question reached the agent.
 func howAsked(rec domain.Record) string {
 	if rec.BoolProp("askedAtWork") {
+		if rec.StringProp("state") == domain.CheckInAsked && rec.StringProp("freeAt") == "" {
+			return "Bright asked. It is busy, has not read it yet: "
+		}
 		return "Bright asked while it worked: "
 	}
 	return "Bright asked: "

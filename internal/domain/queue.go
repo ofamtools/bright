@@ -65,7 +65,7 @@ func QueueStartsAt(queue Record, entries []Record) (time.Time, bool) {
 	case QueueAtOnce:
 		return first, starts
 	case QueueAfterPause:
-		at := last.Add(secondsOf(queue, "pauseSec", QueuePauseSec))
+		at := last.Add(QueuePause(queue))
 		if longest := secondsOf(queue, "longestSec", QueueLongestSec); longest > 0 && first.Add(longest).Before(at) {
 			at = first.Add(longest)
 		}
@@ -76,6 +76,9 @@ func QueueStartsAt(queue Record, entries []Record) (time.Time, bool) {
 	}
 	return time.Time{}, false
 }
+
+// QueuePause is how long nothing more may come in before a queue starts.
+func QueuePause(queue Record) time.Duration { return secondsOf(queue, "pauseSec", QueuePauseSec) }
 
 // secondsOf reads a number of seconds. 0 is a value too.
 func secondsOf(rec Record, prop string, unset int) time.Duration {

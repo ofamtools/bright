@@ -19,6 +19,8 @@ func decisionActions() []ActionSpec {
 				{Name: "paneId", Type: "ref", TargetKind: "pane"},
 				{Name: "laneId", Type: "ref", TargetKind: "lane"},
 				{Name: "projectId", Type: "ref", TargetKind: "project"},
+				{Name: "runId", Type: "ref", TargetKind: "run", Description: "The run that waits for it"},
+				{Name: "queueEntryId", Type: "ref", TargetKind: "queue_entry", Description: "What waits in a queue until it is decided"},
 				{Name: "groupId", Type: "string", Description: "Same for decisions that belong together"},
 				{Name: "groupTitle", Type: "string", Description: "Heading of the group"},
 				{Name: "questions", Type: "json", Description: "Several decisions as one group: objects with title, details, choices, recommended, several"},
