@@ -1,5 +1,27 @@
 [
 {
+  "version": "v0.3.130",
+  "date": "2026-12-26",
+  "summary": "[[Check-ins]] ignore Mac sleep, and [[Claude]] runs branch repairs",
+  "changes": [
+    {
+      "text": "Time when the Mac slept no longer counts toward [[Check-ins]]",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "look": "Before, waking from sleep could mark a running agent as silent or ask early. Now Bright notes the sleep on its check-in, counts only awake time, and pauses any rest you gave the agent.",
+      "feature": "Check-ins"
+    },
+    {
+      "text": "[[Claude]] now runs the Repair step when a review sends a branch back",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "look": "In the Make a branch ready pipeline, Repair now starts in Claude instead of stopping on a folder-trust prompt for each branch.",
+      "feature": "Pipelines"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.129",
   "date": "2026-12-26",
   "summary": "Two pipeline tests also pass on GitHub's Linux machines",
