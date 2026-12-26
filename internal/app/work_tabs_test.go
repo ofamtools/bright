@@ -47,7 +47,7 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 		key  string
 		page pageID
 		text string
-	}{{")", pageDirty, "could not be read"}, {")", pageWorktrees, "◇ waiting"}, {")", pageRepos, "└ "}, {")", pageWhatsNew, "New and broken"}, {")", pageCoordination, "New cart"}, {"(", pageWhatsNew, "New and broken"}, {"(", pageRepos, "└ "}, {"(", pageWorktrees, "NOT MERGED"}} {
+	}{{")", pageQueues, "There is no queue yet"}, {")", pageDirty, "could not be read"}, {")", pageWorktrees, "◇ waiting"}, {")", pageRepos, "└ "}, {")", pageWhatsNew, "New and broken"}, {")", pageCoordination, "New cart"}, {"(", pageWhatsNew, "New and broken"}, {"(", pageRepos, "└ "}, {"(", pageWorktrees, "NOT MERGED"}} {
 		u.press(step.key)
 		on(step.page, step.text)
 		if !strings.Contains(u.screen(), "Coordination") || !strings.Contains(u.screen(), "Repos") {
@@ -81,6 +81,14 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 	u.press("g", "u")
 	on(pageWorktrees, "◇ waiting")
 	u.set("setting", domain.CoordinationPageSetting, "value", true)
+
+	// So does Queues with its own.
+	u.set("setting", "ui.queues_page", "value", false)
+	u.a.refreshCacheIfNeeded()
+	if got := menu(); slices.Contains(got, "page:queues") || strings.Contains(u.screen(), "Queues") {
+		t.Errorf("Queues is off and still shown: %v\n%s", got, u.screen())
+	}
+	u.set("setting", "ui.queues_page", "value", true)
 
 	// What's new leaves the tabs with its own setting.
 	u.set("setting", domain.WhatsNewPageSetting, "value", false)

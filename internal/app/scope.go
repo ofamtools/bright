@@ -441,6 +441,8 @@ func resolveScopePageID(name string) (pageID, bool) {
 		return pageCoordination, true
 	case pageWhatsNew:
 		return pageWhatsNew, true
+	case pageQueues:
+		return pageQueues, true
 	case pageDirty:
 		return pageDirty, true
 	case pageWorktrees:

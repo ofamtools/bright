@@ -41,7 +41,7 @@ func (v view) inner() int { return v.w - 2*margin }
 // queueLines is the page of one queue.
 func (v view) queueLines(q domain.Record) []line {
 	b, now, w := v.b, v.s.Now(), v.inner()
-	if len(b.queues) == 0 {
+	if len(b.allQueues()) == 0 {
 		return append(v.problem(), text(margin, w, "There is no queue yet. bright pipeline read_file FILE brings the ones of a repo.", "muted"))
 	}
 	out := append(v.problem(), v.queueNames(q)...)
@@ -52,11 +52,11 @@ func (v view) queueLines(q domain.Record) []line {
 		current, busy = runs[i], true
 	}
 	state, ink := v.stateOf(q, current, busy)
-	head := line{cells: []cell{{x: margin, w: w, text: state, ink: ink, bold: true}}}
+	head := line{Cells: []cell{{x: margin, w: w, text: state, ink: ink, bold: true}}}
 	if after := v.afterwards(runs); after != "" {
 		width := render.StringWidth(after)
 		if render.StringWidth(state)+4+width <= w {
-			head.cells = append(head.cells, cell{x: margin, w: w, text: after, ink: "dim", right: true})
+			head.Cells = append(head.Cells, cell{x: margin, w: w, text: after, ink: "dim", right: true})
 			out = append(out, head)
 		} else {
 			out = append(out, head, text(margin, w, after, "dim"))
@@ -76,26 +76,26 @@ func (v view) queueLines(q domain.Record) []line {
 			more = append(more, "its steps changed since: the next run has the new ones")
 		}
 		out = append(out, heading(margin, w, strings.ToUpper(current.pipeline()), "cyan", more...))
-		out = append(append(out, b.stepLines(current, margin+indent, w-indent)...), line{})
+		out = append(append(out, b.stepLines(current, margin+indent, w-indent, now)...), line{})
 	}
 	return append(out, v.table(q, runs, now)...)
 }
 
 func (v view) problem() []line {
-	if v.b.problem == "" {
+	if v.b.trouble() == "" {
 		return nil
 	}
-	return []line{text(margin, v.inner(), "The queues could not be read: "+v.b.problem, "rose"), {}}
+	return []line{text(margin, v.inner(), "The queues could not be read: "+v.b.trouble(), "rose"), {}}
 }
 
 // queueNames is the row of queues, when there are several.
 func (v view) queueNames(chosen domain.Record) []line {
-	if len(v.b.queues) < manyQueues {
+	if len(v.b.allQueues()) < manyQueues {
 		return nil
 	}
 	var l line
 	x := margin
-	for _, q := range v.b.queues {
+	for _, q := range v.b.allQueues() {
 		name := q.Title()
 		if n := v.waiting(q); n > 0 {
 			name += " " + domain.FormatValue(n)
@@ -105,8 +105,8 @@ func (v view) queueNames(chosen domain.Record) []line {
 		if q.ID == chosen.ID {
 			c.ink, c.bold = "cyan", true
 		}
-		l.cells = append(l.cells, c)
-		l.spots = append(l.spots, spot{x: x, w: width, to: target{onQueue, q.ID}, only: true})
+		l.Cells = append(l.Cells, c)
+		l.Spots = append(l.Spots, spot{x: x, w: width, to: target{onQueue, q.ID}, only: true})
 		x += width + 3
 	}
 	return []line{l, {}}
@@ -114,7 +114,7 @@ func (v view) queueNames(chosen domain.Record) []line {
 
 func (v view) waiting(q domain.Record) int {
 	n := 0
-	for _, e := range v.b.entries {
+	for _, e := range v.b.allEntries() {
 		if e.StringProp("queueId") == q.ID && groupOf(e) != "" {
 			n++
 		}
@@ -141,7 +141,7 @@ func (v view) stateOf(q domain.Record, r run, busy bool) (string, string) {
 		}
 		return "Starts in a moment", "cyan"
 	}
-	for _, e := range v.b.entries {
+	for _, e := range v.b.allEntries() {
 		if e.StringProp("queueId") == q.ID && e.StringProp("state") == domain.EntryReady {
 			return "Ready: r starts it", "cyan"
 		}
@@ -152,7 +152,7 @@ func (v view) stateOf(q domain.Record, r run, busy bool) (string, string) {
 // due is when the queue starts by itself with what is ready now.
 func (v view) due(q domain.Record) (time.Time, bool) {
 	var last, first time.Time
-	for _, e := range v.b.entries {
+	for _, e := range v.b.allEntries() {
 		if e.StringProp("queueId") != q.ID || groupOf(e) != groupNext {
 			continue
 		}
@@ -223,7 +223,7 @@ func (v view) table(q domain.Record, runs []run, now time.Time) []line {
 	search := domain.CompileFilterMode(v.s.FilterMode("*"), v.s.Search())
 	in := map[string][]domain.Record{}
 	var all []domain.Record
-	for _, e := range v.b.entries {
+	for _, e := range v.b.allEntries() {
 		g := groupOf(e)
 		if e.StringProp("queueId") != q.ID || g == "" {
 			continue
@@ -294,14 +294,14 @@ func (v view) table(q domain.Record, runs []run, now time.Time) []line {
 				"age":    {text: domain.AgeSince(e.CreatedAt, now), ink: "muted"},
 			})
 			if v.s.Starred(e) {
-				l.cells = append(l.cells, cell{x: margin, w: 1, text: render.StarGlyph, ink: "amber", bold: true})
+				l.Cells = append(l.Cells, cell{x: margin, w: 1, text: render.StarGlyph, ink: "amber", bold: true})
 			}
 			out = append(out, l.on(margin-1, w+2, target{onEntry, e.ID}))
 		}
 		out = append(out, line{})
 	}
 	if len(all) == 0 {
-		say := "Nothing is in it. In the folder of the work, “bright queue add” hands something in."
+		say := "Empty. In the folder of the work: bright queue add"
 		if !search.IsEmpty() {
 			say = "Nothing in it fits the search."
 		}
@@ -411,13 +411,13 @@ func (v view) detail(at target) []line {
 	x, w := margin+indent, v.inner()-indent
 	fact := func(label, say string) {
 		if say = clean(say); say != "" {
-			out = append(out, line{cells: []cell{{x: x, w: 13, text: label, ink: "muted"}, {x: x + 15, w: w - 15, text: say, ink: "dim"}}})
+			out = append(out, line{Cells: []cell{{x: x, w: 13, text: label, ink: "muted"}, {x: x + 15, w: w - 15, text: say, ink: "dim"}}})
 		}
 	}
-	name := func(s string) { out = append(out, line{cells: []cell{{x: x, w: w, text: s, bold: true}}}) }
-	switch at.kind {
+	name := func(s string) { out = append(out, line{Cells: []cell{{x: x, w: w, text: s, bold: true}}}) }
+	switch at.Kind {
 	case onEntry:
-		e := v.b.entry(at.id)
+		e := v.b.entry(at.ID)
 		name(e.Title())
 		if all := v.b.answersOn(e); len(all) > 0 {
 			last := all[len(all)-1]
@@ -432,19 +432,19 @@ func (v view) detail(at target) []line {
 		}
 		fact("What is new", e.StringProp("text"))
 	case onStep:
-		runID, i := cutStep(at.id)
+		runID, i := cutStep(at.ID)
 		r, ok := v.b.run(runID)
 		if !ok || i >= len(r.parts()) {
 			return nil
 		}
 		p := r.parts()[i]
 		name(stepName(p.Name))
-		fact("Says", cameOut(p.Output))
+		fact("Result", r.result(i))
 		if p.Attempts > 1 {
 			fact("Tries", "this is try "+domain.FormatValue(p.Attempts))
 		}
 	case onRun:
-		r, ok := v.b.run(at.id)
+		r, ok := v.b.run(at.ID)
 		if !ok {
 			return nil
 		}

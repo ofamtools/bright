@@ -3,6 +3,7 @@ package queues
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,8 +26,12 @@ func (v view) choicesFor(e domain.Record) []choice {
 			answer.what = "opens the decision"
 		}
 		return []choice{answer, back, {"back", "Leave it for later", "it stays here, and everything else goes on"}}
-	case groupBack, groupStopped:
-		return []choice{again, shut}
+	case groupBack, groupStopped: // the first one is under the cursor, so it changes nothing
+		look := choice{"output", "See the output", "opens the run that it was in"}
+		if id := e.StringProp("paneId"); id != "" && v.s.PaneAlive(id) {
+			look = choice{"its_agent", "Open its agent", "the pane that handed it in"}
+		}
+		return []choice{look, again, shut}
 	}
 	return nil
 }
@@ -50,7 +55,7 @@ func (v view) decision(e domain.Record) (domain.Record, bool) {
 func (v view) entryLines(e domain.Record) []line {
 	w, now := v.inner(), v.s.Now()
 	x, iw := margin+indent, w-indent
-	out := append(v.problem(), line{cells: []cell{{x: margin, w: w, text: e.Title(), bold: true}}})
+	out := append(v.problem(), line{Cells: []cell{{x: margin, w: w, text: e.Title(), bold: true}}})
 	how, ink := v.standing(e, now)
 	out = append(out, heading(margin, w, how, ink, joined(" · ", e.StringProp("branch"), shortCommit(e), agentOf(e, v.s))))
 	if r, ok := v.b.run(e.StringProp("runId")); ok && !r.live() && groupOf(e) == groupBack {
@@ -68,7 +73,7 @@ func (v view) entryLines(e domain.Record) []line {
 		}
 		nameW := widest(30, names...)
 		for _, c := range choices {
-			out = append(out, line{cells: []cell{
+			out = append(out, line{Cells: []cell{
 				{x: x, w: nameW, text: c.name, bold: true},
 				{x: x + nameW + 3, w: iw - nameW - 3, text: c.what, ink: "dim"},
 			}}.on(margin-1, w+2, target{onDo, c.command}))
@@ -86,7 +91,7 @@ func (v view) entryLines(e domain.Record) []line {
 		section("WHAT IS NEW IN IT", "cyan")
 		out = append(out, wrapped(said, x, iw, "dim")...)
 	}
-	for _, m := range v.b.told {
+	for _, m := range v.b.messages() {
 		at := m.CreatedAt
 		if t, err := time.Parse(time.RFC3339Nano, m.StringProp("sentAt")); err == nil {
 			at = t
@@ -97,17 +102,28 @@ func (v view) entryLines(e domain.Record) []line {
 		section("ITS AGENT WAS TOLD", "cyan", "in the pane “"+v.s.PaneTitle(m.StringProp("paneId"))+"”, "+ago(at, now))
 		out = append(out, wrapped(m.StringProp("text"), x, iw, "dim")...)
 		if v.atWork(m.StringProp("paneId")) {
-			out = append(out, line{cells: []cell{{x: x, w: 1, text: "●", ink: "emerald"}, {x: x + 2, w: iw - 2, text: "the agent is at work", ink: "emerald"}}})
+			out = append(out, line{Cells: []cell{{x: x, w: 1, text: "●", ink: "emerald"}, {x: x + 2, w: iw - 2, text: "the agent is at work", ink: "emerald"}}})
 		}
 		break
 	}
 	if r, ok := v.b.run(e.StringProp("readyRunId")); ok {
 		words, _ := runWords(r, now)
 		section(strings.ToUpper(r.pipeline()), "cyan", words)
-		out = append(out, v.b.stepLines(r, x, iw)...)
+		out = append(out, v.b.stepLines(r, x, iw, now)...)
 	}
 	section("EARLIER", "cyan")
-	return append(out, v.history(e, x, iw, now)...)
+	return readable(append(out, v.history(e, x, iw, now)...), w)
+}
+
+// readable lets the cursor stand on every line under a heading, so that j reaches the end of a
+// page that is longer than the screen.
+func readable(lines []line, w int) []line {
+	for i, l := range lines {
+		if len(l.Spots) == 0 && len(l.Cells) > 0 && l.Cells[0].x > margin {
+			lines[i] = l.on(margin-1, w+2, target{onText, strconv.Itoa(i)})
+		}
+	}
+	return lines
 }
 
 func shortCommit(e domain.Record) string {
@@ -142,7 +158,7 @@ func tryLines(tries []try, x, w int) []line {
 		if t.OK {
 			mark, ink = "✓", "emerald"
 		}
-		out = append(out, line{cells: []cell{
+		out = append(out, line{Cells: []cell{
 			{x: x, w: 1, text: mark, ink: ink, bold: true},
 			{x: x + 2, w: nameW, text: names[i]},
 			{x: x + nameW + 5, w: w - nameW - timeW - 7, text: clean(t.Result), ink: "dim"},
@@ -160,7 +176,11 @@ func wrapped(body string, x, w int, ink string) []line {
 	for _, part := range strings.Split(strings.ReplaceAll(escapes.ReplaceAllString(body, ""), "\t", "    "), "\n") {
 		start := len(part) - len(strings.TrimLeft(part, " "))
 		start = min(start, w/2)
-		for _, l := range render.Wrap(strings.TrimSpace(part), w-start) {
+		folded := []string{strings.TrimSpace(part)} // as it is, unless it is too long
+		if render.StringWidth(folded[0]) > w-start {
+			folded = render.Wrap(folded[0], w-start)
+		}
+		for _, l := range folded {
 			if len(out) == mostLines {
 				return append(out, text(x, w, "… o opens the run with all of it", "muted"))
 			}
@@ -190,7 +210,7 @@ func (v view) history(e domain.Record, x, w int, now time.Time) []line {
 	slices.SortStableFunc(all, func(a, b event) int { return a.at.Compare(b.at) })
 	out := make([]line, 0, len(all))
 	for _, ev := range all {
-		out = append(out, line{cells: []cell{
+		out = append(out, line{Cells: []cell{
 			{x: x, w: w - 6, text: ev.said, ink: "dim"},
 			{x: x + w - 4, w: 4, text: domain.AgeSince(ev.at, now), ink: "muted", right: true},
 		}})

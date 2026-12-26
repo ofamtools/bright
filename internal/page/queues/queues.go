@@ -22,7 +22,7 @@ const (
 )
 
 // place is what the page shows: a queue, an entry or a run.
-type place struct{ kind, id string }
+type place struct{ Kind, ID string }
 
 // Page keeps what was found, where the owner is in it, and the way back.
 type Page struct {
@@ -82,31 +82,32 @@ func Spec() page.Spec {
 func (p *Page) WakeAt() time.Time { return p.wake }
 
 func (p *Page) queue() domain.Record {
-	if q := p.data.queueByID(p.queueID); q.ID != "" || len(p.data.queues) == 0 {
+	all := p.data.allQueues()
+	if q := p.data.queueByID(p.queueID); q.ID != "" || len(all) == 0 {
 		return q
 	}
-	return p.data.queues[0]
+	return all[0]
 }
 
 // entry is the one that the keys work on: the one that is open, or the one under the cursor.
 func (p *Page) entry() domain.Record {
-	if p.now.at.kind == onEntry {
-		return p.data.entry(p.now.at.id)
+	if p.now.on().Kind == onEntry {
+		return p.data.entry(p.now.on().ID)
 	}
-	if p.open.kind == onEntry {
-		return p.data.entry(p.open.id)
+	if p.open.Kind == onEntry {
+		return p.data.entry(p.open.ID)
 	}
 	return domain.Record{}
 }
 
 // run is the one that the keys work on.
 func (p *Page) run() (run, bool) {
-	switch p.now.at.kind {
+	switch p.now.on().Kind {
 	case onStep:
-		id, _ := cutStep(p.now.at.id)
+		id, _ := cutStep(p.now.on().ID)
 		return p.data.run(id)
 	case onRun:
-		return p.data.run(p.now.at.id)
+		return p.data.run(p.now.on().ID)
 	}
 	if e := p.entry(); e.ID != "" {
 		for _, name := range []string{"readyRunId", "runId"} {
@@ -119,15 +120,15 @@ func (p *Page) run() (run, bool) {
 		}
 		return run{}, false
 	}
-	return p.data.run(p.open.id)
+	return p.data.run(p.open.ID)
 }
 
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{Cursor: p.now.cursor(), ModeFor: "*", NewKind: "queue", Extra: map[string]string{"view": "queue"}}
 	f.Cursor.InHistory = p.open == (place{})
-	if p.open.kind != "" {
-		f.Extra["view"], f.ModeFor = p.open.kind, ""
-		f.Extra[p.open.kind] = p.open.id
+	if p.open.Kind != "" {
+		f.Extra["view"], f.ModeFor = p.open.Kind, ""
+		f.Extra[p.open.Kind] = p.open.ID
 	}
 	q := p.queue()
 	f.Extra["queue"] = q.ID
@@ -136,17 +137,17 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	}
 	e, r := p.entry(), run{}
 	switch {
-	case p.now.at.kind == onMade:
-		kind, id, _ := strings.Cut(p.now.at.id, "/")
+	case p.now.on().Kind == onMade:
+		kind, id, _ := strings.Cut(p.now.on().ID, "/")
 		f.Focused, f.HasFocused = s.Record(domain.Ref{Kind: kind, ID: id})
-	case p.now.at.kind == onStep || p.now.at.kind == onRun:
+	case p.now.on().Kind == onStep || p.now.on().Kind == onRun:
 		r, f.HasFocused = p.run()
 		f.Focused = r.record()
 	case e.ID != "":
 		f.Focused, f.HasFocused = e, true
 		f.Extra["on"] = onEntry
-	case p.open.kind == onRun:
-		r, f.HasFocused = p.data.run(p.open.id)
+	case p.open.Kind == onRun:
+		r, f.HasFocused = p.data.run(p.open.ID)
 		f.Focused = r.record()
 	default:
 		f.Focused, f.HasFocused = q, q.ID != ""
@@ -164,7 +165,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		p.now.pick(in.Index)
 	case page.Column:
-		p.now.aside(p.now.side + in.Step)
+		p.now.aside(p.now.column() + in.Step)
 	case page.JumpRoot:
 		p.jump(in.Delta)
 	case page.Show:
@@ -198,9 +199,9 @@ func (p *Page) refresh(s page.Snapshot) {
 	if p.queueID == "" {
 		p.queueID = p.queue().ID
 	}
-	if p.open.kind == onEntry && p.data.entry(p.open.id).ID == "" {
+	if p.open.Kind == onEntry && p.data.entry(p.open.ID).ID == "" {
 		p.home()
-	} else if _, ok := p.data.run(p.open.id); p.open.kind == onRun && !ok {
+	} else if _, ok := p.data.run(p.open.ID); p.open.Kind == onRun && !ok {
 		p.home()
 	}
 	want := p.want
@@ -223,12 +224,18 @@ func (p *Page) reveal(ref domain.Ref) {
 		return
 	}
 	p.drawn = ""
+	p.want = ref // what is not here yet comes with the next read
+	defer func() {
+		if p.has(ref) {
+			p.want = domain.Ref{}
+		}
+	}()
 	switch ref.Kind {
 	case "queue":
 		if p.data.queueByID(ref.ID).ID != "" {
 			p.home()
 			p.queueID = ref.ID
-			p.now.at = target{}
+			p.now.move(target{}, 0)
 		}
 	case onEntry:
 		e := p.data.entry(ref.ID)
@@ -241,7 +248,7 @@ func (p *Page) reveal(ref domain.Ref) {
 			p.enter(place{onEntry, e.ID})
 			return
 		}
-		p.now.at = target{onEntry, e.ID}
+		p.now.move(target{onEntry, e.ID}, 0)
 	case onRun:
 		if _, ok := p.data.run(ref.ID); ok {
 			p.home()
@@ -250,19 +257,26 @@ func (p *Page) reveal(ref domain.Ref) {
 	}
 }
 
+func (p *Page) has(ref domain.Ref) bool {
+	_, isRun := p.data.run(ref.ID)
+	return p.data.queueByID(ref.ID).ID != "" || p.data.entry(ref.ID).ID != "" || isRun
+}
+
 func (p *Page) enter(to place) {
 	if to == p.open {
 		return
 	}
-	p.came = append(p.came, left{p.open, p.now.at, p.now.side})
-	p.open, p.now.at, p.now.side, p.drawn = to, target{}, 0, ""
+	p.came = append(p.came, left{p.open, p.now.on(), p.now.column()})
+	p.open, p.drawn = to, ""
+	p.now.move(target{}, 0)
 }
 
 func (p *Page) back() {
 	if n := len(p.came); n > 0 {
 		to := p.came[n-1]
 		p.came = p.came[:n-1]
-		p.open, p.now.at, p.now.side, p.drawn = to.open, to.at, to.side, ""
+		p.open, p.drawn = to.open, ""
+		p.now.move(to.at, to.side)
 		return
 	}
 	p.home()
@@ -304,15 +318,15 @@ func (p *Page) lay(s page.Snapshot) {
 	if made != p.drawn {
 		p.drawn, p.belowOf = made, target{}
 		var lines []line
-		first := func(t target) bool { return t.kind == onEntry }
-		switch p.open.kind {
+		first := func(t target) bool { return t.Kind == onEntry }
+		switch p.open.Kind {
 		case onEntry:
-			lines = v.entryLines(p.data.entry(p.open.id))
+			lines = v.entryLines(p.data.entry(p.open.ID))
 			first = nil
 		case onRun:
-			r, _ := p.data.run(p.open.id)
+			r, _ := p.data.run(p.open.ID)
 			lines = v.runLines(r)
-			first = func(t target) bool { return t.kind == onKey }
+			first = v.nextKey(r)
 		default:
 			lines = v.queueLines(p.queue())
 		}
@@ -322,14 +336,14 @@ func (p *Page) lay(s page.Snapshot) {
 		p.now.set(lines, first)
 		p.keys = p.keysHere(s)
 	}
-	if p.now.at != p.belowOf || p.below == nil {
-		p.belowOf, p.below = p.now.at, nil
+	if p.now.on() != p.belowOf || p.below == nil {
+		p.belowOf, p.below = p.now.on(), nil
 		if p.open == (place{}) {
-			p.below = v.detail(p.now.at)
+			p.below = v.detail(p.now.on())
 		}
 	}
 	p.now.settle(p.rows())
-	p.wake = now.Add(5 * time.Second)
+	p.wake = now.Add(2 * time.Second)
 	if p.data.ticking() || !p.loaded {
 		p.wake = now.Truncate(time.Second).Add(time.Second)
 	} else if _, due := v.due(p.queue()); due && p.open == (place{}) {
@@ -352,7 +366,7 @@ func (p *Page) keysHere(s page.Snapshot) []startKey {
 }
 
 func (p *Page) hasDetail() bool {
-	return p.h >= detailFrom && p.open == (place{}) && len(p.data.queues) > 0
+	return p.h >= detailFrom && p.open == (place{}) && len(p.data.allQueues()) > 0
 }
 
 func (p *Page) rows() int {
@@ -375,7 +389,7 @@ func (p *Page) Draw(c page.Canvas, _ page.Snapshot) {
 	p.now.draw(c, render.Rect{X: a.X, Y: a.Y + 1, W: a.W, H: rows})
 	if p.hasDetail() {
 		y := a.Y + 1 + rows
-		drawLine(c, a.X, y, a.W, line{rule: true}, false, spot{})
+		drawLine(c, a.X, y, a.W, line{Rule: true}, false, spot{})
 		for i, l := range p.below[:min(len(p.below), detailLines-1)] {
 			drawLine(c, a.X, y+1+i, a.W, l, false, spot{})
 		}
@@ -386,7 +400,7 @@ func (p *Page) Draw(c page.Canvas, _ page.Snapshot) {
 // hint names the keys that do something here now.
 func (p *Page) hint() string {
 	var out []string
-	switch p.now.at.kind {
+	switch p.now.on().Kind {
 	case onEntry, onRun, onMade:
 		out = append(out, "enter open it")
 	case onStep:
@@ -394,10 +408,13 @@ func (p *Page) hint() string {
 	case onDo, onKey:
 		out = append(out, "enter do it")
 	}
+	if p.open.Kind != "" {
+		out = append(out, "esc back")
+	}
 	if _, ok := p.run(); ok {
 		out = append(out, "o output")
 	}
-	if p.open.kind == "" && p.queue().ID != "" {
+	if p.open.Kind == "" && p.queue().ID != "" {
 		hold := "H hold"
 		if p.queue().BoolProp("held") {
 			hold = "H go on"
@@ -412,19 +429,16 @@ func (p *Page) hint() string {
 		default:
 			out = append(out, "b give back", "x close")
 		}
-		if p.open.kind == onEntry {
+		if p.open.Kind == onEntry {
 			out = append(out, "d diff", "a its agent")
 		}
 	}
-	if p.open.kind == "" && len(p.data.queues) >= manyQueues {
+	if p.open.Kind == "" && len(p.data.allQueues()) >= manyQueues {
 		out = append(out, "tab queue")
 	}
 	for _, k := range p.keys {
 		out = append(out, k.key+" "+k.label)
 	}
 	out = append(out, "e steps")
-	if p.open.kind != "" {
-		out = append(out, "esc back")
-	}
 	return strings.Join(out, " · ")
 }

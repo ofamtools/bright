@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/queues"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -287,11 +288,51 @@ func blockLines(raw any, width int, pal render.Palette, s page.Snapshot) []line 
 			}
 			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
 
+		case "run":
+			rec, ok := blockRun(blk, s)
+			title := cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), rec.Title(), "Run")
+			out = append(out, line{text: title, fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold})
+			if !ok {
+				out = append(out, line{text: "  (it has not run yet)", fg: pal.Muted, bg: pal.Bg, attrs: vt.AttrItalic})
+			} else {
+				for _, step := range queues.StepTexts(rec, s, width) {
+					out = append(out, line{text: step, fg: pal.Text, bg: pal.Bg})
+				}
+			}
+			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
+
+		case "pipeline":
+			id := domain.FormatValue(blk["id"])
+			pipe, ok := s.Record(domain.Ref{Kind: "pipeline", ID: id})
+			out = append(out, line{text: cmp.Or(strings.TrimSpace(domain.FormatValue(blk["title"])), pipe.Title(), id), fg: pal.Blue, bg: pal.Bg, attrs: vt.AttrBold})
+			if !ok {
+				out = append(out, line{text: "  (there is no such pipeline)", fg: pal.Muted, bg: pal.Bg, attrs: vt.AttrItalic})
+			} else {
+				for _, text := range queues.StartTexts(pipe, s) {
+					out = append(out, line{text: "  " + text, fg: pal.Text, bg: pal.Bg})
+				}
+			}
+			out = append(out, line{text: "", fg: pal.Text, bg: pal.Bg})
+
 		case "divider":
 			out = append(out, line{rule: true, fg: pal.Border, bg: pal.Bg})
 		}
 	}
 	return out
+}
+
+// blockRun is the run with that id, or the last one of a pipeline.
+func blockRun(blk map[string]any, s page.Snapshot) (domain.Record, bool) {
+	if id := domain.FormatValue(blk["id"]); id != "" {
+		return s.Record(domain.Ref{Kind: "run", ID: id})
+	}
+	var last domain.Record
+	for rec := range s.Records("run") {
+		if rec.StringProp("pipelineId") == domain.FormatValue(blk["pipelineId"]) && (last.ID == "" || rec.CreatedAt.After(last.CreatedAt)) {
+			last = rec
+		}
+	}
+	return last, last.ID != ""
 }
 
 func decodeBlocks(raw any) []map[string]any {

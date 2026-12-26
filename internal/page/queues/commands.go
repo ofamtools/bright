@@ -24,24 +24,26 @@ func (p *Page) click(in page.Click, s page.Snapshot) []page.Effect {
 
 func (p *Page) toQueue(id string) {
 	if id != p.queueID {
-		p.queueID, p.now.at, p.now.side, p.drawn = id, target{}, 0, ""
+		p.queueID, p.drawn = id, ""
+		p.now.move(target{}, 0)
 	}
 }
 
 func (p *Page) stepQueue(step int) []page.Effect {
-	n := len(p.data.queues)
+	all := p.data.allQueues()
+	n := len(all)
 	if n < manyQueues {
 		return say("There is only one queue")
 	}
-	at := slices.IndexFunc(p.data.queues, func(q domain.Record) bool { return q.ID == p.queue().ID })
-	p.toQueue(p.data.queues[(at+step+n)%n].ID)
+	at := slices.IndexFunc(all, func(q domain.Record) bool { return q.ID == p.queue().ID })
+	p.toQueue(all[(at+step+n)%n].ID)
 	return nil
 }
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
 	case "open":
-		return p.enterOn(p.now.at, s)
+		return p.enterOn(p.now.on(), s)
 	case "back":
 		p.back()
 		return nil
@@ -87,7 +89,7 @@ func (p *Page) steps() []page.Effect {
 	if e := p.entry(); e.ID != "" && groupOf(e) != groupTaken {
 		id = orElse(p.queue().StringProp("readyPipelineId"), id)
 	}
-	if k := p.now.at.kind; k == onStep || k == onRun || p.open.kind == onRun {
+	if k := p.now.on().Kind; k == onStep || k == onRun || p.open.Kind == onRun {
 		if r, ok := p.run(); ok {
 			id = r.record().StringProp("pipelineId")
 		}
@@ -176,22 +178,22 @@ func (p *Page) again(e domain.Record, s page.Snapshot) map[string]any {
 
 // enterOn opens what the cursor is on, or does it.
 func (p *Page) enterOn(to target, s page.Snapshot) []page.Effect {
-	switch to.kind {
+	switch to.Kind {
 	case onEntry:
-		p.enter(place{onEntry, to.id})
+		p.enter(place{onEntry, to.ID})
 	case onRun:
-		p.enter(place{onRun, to.id})
+		p.enter(place{onRun, to.ID})
 	case onStep:
-		id, _ := cutStep(to.id)
+		id, _ := cutStep(to.ID)
 		return []page.Effect{page.Open{Ref: domain.Ref{Kind: onRun, ID: id}}}
 	case onMade:
-		kind, id, _ := strings.Cut(to.id, "/")
+		kind, id, _ := strings.Cut(to.ID, "/")
 		return []page.Effect{page.Open{Ref: domain.Ref{Kind: kind, ID: id}}}
 	case onDo:
-		return p.command(page.Command{Name: to.id}, s)
+		return p.command(page.Command{Name: to.ID}, s)
 	case onKey:
-		if i := slices.IndexFunc(p.keys, func(k startKey) bool { return k.id == to.id }); i >= 0 {
-			b, _ := s.Record(domain.Ref{Kind: "binding", ID: to.id})
+		if i := slices.IndexFunc(p.keys, func(k startKey) bool { return k.id == to.ID }); i >= 0 {
+			b, _ := s.Record(domain.Ref{Kind: "binding", ID: to.ID})
 			args := map[string]any{}
 			readJSON(b, "args", &args)
 			return []page.Effect{page.Bound{Action: b.StringProp("action"), Args: args}}

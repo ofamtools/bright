@@ -288,6 +288,17 @@ func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string,
 <h3>What the actions give back</h3>
 <p>G writes its steps against these names.</p>
 <div class="scroll"><table><tr><th>Action</th><th>Fields</th></tr><tr><td><code>queue.add</code></td><td><code>entryId</code></td></tr><tr><td><code>queue.take</code></td><td><code>entryIds, branches, commits, texts</code></td></tr><tr><td><code>branch.check_clash</code></td><td><code>clashes</code> (each with <code>branch, with, files</code>), <code>answer</code>: clean or clash</td></tr><tr><td><code>branch.merge_set</code></td><td><code>folder, commit, merged, clashed</code></td></tr><tr><td><code>branch.bring_in</code></td><td><code>marked, commit, answer</code>: clean or marked</td></tr><tr><td><code>branch.touches</code></td><td><code>files, answer</code>: yes or no</td></tr><tr><td><code>branch.next_tag</code></td><td><code>tag, version</code></td></tr><tr><td><code>branch.push</code></td><td><code>commit, tag</code></td></tr><tr><td><code>branch.find_breaking</code></td><td><code>breaking, output</code></td></tr><tr><td><code>file.replace</code></td><td><code>path, kept</code></td></tr><tr><td><code>coordination.take_turn</code></td><td><code>name, since, answer</code>: taken or busy, with <code>words</code> of who has it</td></tr><tr><td><code>pipeline.read_file</code></td><td><code>added, kept</code></td></tr></table></div>
+<h3>E and G: what the page calls things</h3>
+<p>The field <code>page</code> of a queue is JSON. Every part can be left out: then the page has plain words such as "Next" and "Given back".</p>
+<pre>{ "run": "{{number.tag}}",                          // the name of a run; without it: that of the pipeline
+  "entry": "Branch",                               // the head of the first column
+  "groups": { "taken": "In this release", "next": "Goes out next", "waits_for_you": "…", "given_back": "…", "stopped": "…" },
+  "notes": { "waits_for_you": "the others go on without it" },   // beside a group, same keys
+  "results": { "take": "{{take.entryIds}} branches" },           // beside a step, by its ID
+  "makes": "release" }                             // a noun whose records the runs make, with runId</pre>
+<p>In <code>run</code> and <code>results</code>, <code>{{step.field}}</code> is what that step gave; of a list it is how many. Without <code>results</code> a command shows its last line, and an action its fields under the label that a noun declares for them, or else under their own names.</p>
+<p>The field <code>tries</code> of an entry is a JSON list, and the page draws the table from it: <code>[{ "what": "with feat/x", "ok": false, "result": "2 tests failed", "seconds": 6 }]</code>. <code>reason</code> is text and is shown as it is.</p>
+<p>A page made of data has two more parts: <code>{ "type": "run", "pipelineId": "…" }</code> shows the steps of the last run (or of the run <code>id</code>), and <code>{ "type": "pipeline", "id": "…" }</code> the key that starts a pipeline, and its steps.</p>
 <h3>F and G: the file with pipelines</h3>
 <pre>{ "pipelines": [ { "id": "laundry", "title": "Laundry", "runs": "one",
                    "steps": [ { "id": "wash", "name": "Wash", "stepKind": "shell", "command": "…" } ] } ],

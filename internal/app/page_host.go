@@ -40,6 +40,7 @@ import (
 	"bright/internal/page/prs"
 	"bright/internal/page/pull"
 	"bright/internal/page/questions"
+	"bright/internal/page/queues"
 	"bright/internal/page/replay"
 	"bright/internal/page/result"
 	"bright/internal/page/runs"
@@ -65,6 +66,7 @@ type pageHost struct {
 	modalKeys map[overlayKind][]page.Key
 	first     map[pageID]bool     // pages whose keys win over the shell's
 	standIn   func(pageID) pageID // the page that is drawn under this ID
+	queues    queuesHost
 }
 
 func newPageHost(comp *composer.Box) *pageHost {
@@ -106,6 +108,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageWorktrees:    worktreesPage,
 		pageRepos:        reposPage,
 		pageDirty:        checkouts.DirtySpec(),
+		pageQueues:       queues.Spec(),
 		pageByPane:       bypane.Spec(),
 		pagePulls:        prs.Spec(),
 		pageNoise:        noise.Spec(),
@@ -810,13 +813,10 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 }
 
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
-	a.feedCoordination()
-	a.feedCheckouts()
-	a.feedDirty(time.Now())
+	a.feedWork(time.Now())
 	a.feedSystem(time.Now())
 	a.feedPulls()
 	a.feedPull()
-	a.feedBranches(time.Now())
 	a.feedHelpers(time.Now())
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.page); ok {

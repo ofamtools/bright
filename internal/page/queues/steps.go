@@ -42,31 +42,31 @@ func stepName(name string) string {
 
 // stepLines are the steps of a run in w cells from x on: number, sign, name, what came out and
 // how long it took. The widths come from the whole run, so everything lines up.
-func (b *board) stepLines(r run, x, w int) []line {
+func (b *board) stepLines(r run, x, w int, now time.Time) []line {
 	parts := r.parts()
 	names, times := make([]string, len(parts)), make([]string, len(parts))
 	for i, p := range parts {
-		names[i], times[i] = stepName(p.Name), b.stepTime(r, i)
+		names[i], times[i] = stepName(p.Name), b.stepTime(r, i, now)
 	}
 	nameW, timeW := widest(max(12, w*2/5), names...), widest(max(8, w/3), times...)
 	const numW = 3
 	out := make([]line, 0, len(parts))
 	for i, p := range parts {
 		sign, ink := signOf(p.Status)
-		nameInk, said := "text", cameOut(p.Output)
+		nameInk, said := "text", r.result(i)
 		if p.Status == "pending" {
 			nameInk, said = "muted", ""
 		}
 		nameX := x + numW + 2
 		saidX := nameX + nameW + 3
-		l := line{cells: []cell{
+		l := line{Cells: []cell{
 			{x: x, w: numW - 1, text: strconv.Itoa(i + 1), ink: "muted", right: true},
 			{x: x + numW, w: 1, text: sign, ink: ink, bold: true},
 			{x: nameX, w: nameW, text: names[i], ink: nameInk, bold: p.Status == "running" || p.Status == "needs_input"},
 			{x: x + w - timeW, w: timeW, text: times[i], ink: "muted", right: true},
 		}}
 		if room := x + w - timeW - 2 - saidX; room > 4 {
-			l.cells = append(l.cells, cell{x: saidX, w: room, text: said, ink: "dim"})
+			l.Cells = append(l.Cells, cell{x: saidX, w: room, text: said, ink: "dim"})
 		}
 		out = append(out, l.on(x-1, w+2, target{onStep, stepID(r.id(), i)}))
 	}
@@ -74,7 +74,7 @@ func (b *board) stepLines(r run, x, w int) []line {
 }
 
 // stepTime is how long a step took, and beside a step at work how long it takes most times.
-func (b *board) stepTime(r run, i int) string {
+func (b *board) stepTime(r run, i int, now time.Time) string {
 	p := r.parts()[i]
 	if p.Status == "pending" {
 		if r.live() {
@@ -83,6 +83,9 @@ func (b *board) stepTime(r run, i int) string {
 		return ""
 	}
 	d := time.Duration(p.DurationMs) * time.Millisecond
+	if !p.Started.IsZero() && (p.Status == "running" || p.Status == "needs_input") {
+		d = now.Sub(p.Started) // it goes on, also when nothing was read since
+	}
 	if p.Status == "running" {
 		if last := b.before(r, p.ID); last > time.Second {
 			return took(d) + " of about " + took(last)
@@ -200,9 +203,9 @@ func startKeys(s page.Snapshot, pipelines ...string) []startKey {
 // StepTexts are the steps of a run as plain texts of w cells, for a page that is made of data.
 func StepTexts(rec domain.Record, s page.Snapshot, w int) []string {
 	b := &board{}
-	r := run{rec: rec, steps: s.Run(rec).Results}
+	r := newRun(rec, wording{}, nil, s)
 	var out []string
-	for _, l := range b.stepLines(r, 1, w-2) {
+	for _, l := range b.stepLines(r, 1, w-2, s.Now()) {
 		out = append(out, l.plain(w))
 	}
 	return out
@@ -227,7 +230,7 @@ func StartTexts(pipe domain.Record, s page.Snapshot) []string {
 // plain is a line without colours.
 func (l line) plain(w int) string {
 	out := []rune(strings.Repeat(" ", w))
-	for _, c := range l.cells {
+	for _, c := range l.Cells {
 		x, s := c.x, []rune(c.text)
 		if c.right {
 			x += max(0, c.w-render.StringWidth(c.text))

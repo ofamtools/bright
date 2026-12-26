@@ -45,46 +45,30 @@ func fields(output string) []field {
 	return out
 }
 
-// cameOut is what a step gave, in a few words: the fields of an action, or the last line that a
+// gave is what a step gave: each field of an action under its name, or the last line that a
 // command printed.
-func cameOut(output string) string {
-	all := fields(output)
-	if all == nil {
-		if strings.HasPrefix(strings.TrimSpace(output), "{") {
-			return ""
-		}
+func gave(output string, name func(field string) string) string {
+	if !strings.HasPrefix(strings.TrimSpace(output), "{") {
 		return lastLine(output)
 	}
-	var parts []string
-	counts := map[int]bool{}
-	for _, f := range all {
-		if strings.HasSuffix(f.name, "Id") || strings.HasSuffix(f.name, "Ids") {
-			continue
-		}
-		text := ""
-		switch v := f.value.(type) {
-		case string:
-			if text = clean(v); strings.HasPrefix(text, "/") || strings.HasPrefix(text, "~") {
-				text = "" // a place on the disk says little here
-			}
-			text = short(text)
-		case []any:
-			if len(v) > 0 && !counts[len(v)] {
-				counts[len(v)] = true
-				text = plural(len(v), one(words(f.name)), words(f.name))
-			}
-		case float64:
-			text = domain.FormatValue(v) + " " + words(f.name)
-		case bool:
-			if v {
-				text = words(f.name)
-			}
-		}
-		if text != "" && len(parts) < 2 && (len(parts) == 0 || parts[0] != text && "v"+text != parts[0]) {
-			parts = append(parts, text)
+	var out []string
+	for _, f := range fields(output) {
+		if text := valueText(f.value); text != "" {
+			out = append(out, name(f.name)+" "+text)
 		}
 	}
-	return strings.Join(parts, ", ")
+	return strings.Join(out, " · ")
+}
+
+// valueText is a value as people read it. Of a list it is how many there are.
+func valueText(value any) string {
+	switch v := value.(type) {
+	case nil, map[string]any:
+		return ""
+	case []any:
+		return strconv.Itoa(len(v))
+	}
+	return short(clean(domain.FormatValue(value)))
 }
 
 func lastLine(text string) string {
@@ -106,31 +90,6 @@ func short(text string) string {
 	return text
 }
 
-// words writes the name of a field as people read it.
-func words(name string) string {
-	var out []rune
-	for i, r := range name {
-		if i > 0 && r >= 'A' && r <= 'Z' {
-			out = append(out, ' ')
-		}
-		out = append(out, r)
-	}
-	return strings.ReplaceAll(strings.ToLower(string(out)), "_", " ")
-}
-
-// one is the name of a single thing out of the name of many.
-func one(many string) string {
-	for _, end := range []string{"ches", "shes", "sses", "xes"} {
-		if strings.HasSuffix(many, end) {
-			return strings.TrimSuffix(many, "es")
-		}
-	}
-	if root, ok := strings.CutSuffix(many, "ies"); ok {
-		return root + "y"
-	}
-	return strings.TrimSuffix(many, "s")
-}
-
 // fill puts what the steps gave into a text with places such as {{number.tag}}. It is false
 // while one of them has not come yet.
 func fill(text string, output func(step string) string) (string, bool) {
@@ -139,7 +98,7 @@ func fill(text string, output func(step string) string) (string, bool) {
 		m := blank.FindStringSubmatch(place)
 		for _, f := range fields(output(m[1])) {
 			if f.name == m[2] {
-				if value := clean(domain.FormatValue(f.value)); value != "" {
+				if value := valueText(f.value); value != "" {
 					return value
 				}
 			}
