@@ -25,12 +25,12 @@ type runBook struct {
 	now      time.Time
 }
 
-func readRuns(ctx context.Context, st *store.Store, followed []string, knows bool, left map[string]bool, now time.Time) (*runBook, error) {
-	all, err := st.List(ctx, domain.Query{Kind: "run", IncludeArchived: true})
+func readRuns(ctx context.Context, runs, pipelines *store.Kept, followed []string, knows bool, left map[string]bool, now time.Time) (*runBook, error) {
+	all, err := runs.All(ctx)
 	if err != nil {
 		return nil, err
 	}
-	pipes, err := st.List(ctx, domain.Query{Kind: "pipeline", IncludeArchived: true})
+	pipes, err := pipelines.All(ctx)
 	if err != nil {
 		return nil, err
 	}

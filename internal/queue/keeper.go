@@ -29,6 +29,8 @@ type Tell func(ctx context.Context, paneID, text string) (string, error)
 type Keeper struct {
 	store *store.Store
 	start pipeline.Starter
+	runs  *store.Kept
+	pipes *store.Kept
 
 	mu       sync.Mutex
 	tell     Tell
@@ -44,7 +46,7 @@ type Keeper struct {
 
 // NewKeeper makes one that does nothing before Start.
 func NewKeeper(st *store.Store, start pipeline.Starter) *Keeper {
-	return &Keeper{store: st, start: start, starting: map[string]string{}, left: map[string]bool{}, wake: make(chan struct{}, 1)}
+	return &Keeper{store: st, start: start, runs: st.Keep("run"), pipes: st.Keep("pipeline"), starting: map[string]string{}, left: map[string]bool{}, wake: make(chan struct{}, 1)}
 }
 
 // Use says how an agent hears that its entry came back, and how the commit of a branch is read.
@@ -154,7 +156,7 @@ func (k *Keeper) look(ctx context.Context, now time.Time) (next time.Time, err e
 		followed, err = follower.Active()
 		knows = err == nil
 	}
-	runs, err := readRuns(ctx, k.store, followed, knows, left, now)
+	runs, err := readRuns(ctx, k.runs, k.pipes, followed, knows, left, now)
 	if err != nil {
 		return next, err
 	}
@@ -283,7 +285,11 @@ func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domai
 	offered := stamp(now)
 	for i, e := range with {
 		if e.StringProp("state") == domain.EntryReady {
-			rec, err := k.write(ctx, e, map[string]any{offerValue: offered})
+			props := map[string]any{offerValue: offered}
+			if !e.BoolProp("goesAlong") {
+				props["reason"] = nil // git could be asked again
+			}
+			rec, err := k.write(ctx, e, props)
 			if err != nil {
 				return err
 			}
