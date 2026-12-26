@@ -36,7 +36,7 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 			return Result{}, true, errors.New("no active pipeline run waiting to advance")
 		}
 		if run, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID}); err == nil && !d.ownersHand(ctx) && pipeline.WaitsForAnswer(ctx, d.store, run) {
-			return Result{}, true, errors.New("this step ends only with one of its answers. Its agent gives it with pipeline.complete_step, and the owner in Bright itself")
+			return Result{}, true, errors.New("this step ends only when its agent says so with pipeline.complete_step, or the owner in Bright itself")
 		}
 		if !d.pipeline.Advance(runID, strArg(args, "note")) {
 			return Result{}, true, fmt.Errorf("run %s is not currently waiting in this session", runID)
@@ -91,11 +91,15 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		if matched.PaneID != "" && paneID != "" && paneID != matched.PaneID {
 			return Result{}, true, fmt.Errorf("paneId %q does not match active step pane %q", paneID, matched.PaneID)
 		}
-		reason, err := reasonText(strArg(args, "reason"))
+		reason, err := fileOrText("reason", strArg(args, "reason"))
 		if err != nil {
 			return Result{}, true, err
 		}
-		answer, err := pipeline.CheckAnswer(ctx, d.store, runRec, *matched, paneID, strArg(args, "answer"), reason)
+		handoff, err := fileOrText("handoff", strArg(args, "handoff"))
+		if err != nil {
+			return Result{}, true, err
+		}
+		answer, err := pipeline.CheckAnswer(ctx, d.store, runRec, *matched, paneID, strArg(args, "answer"), reason, handoff)
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -114,6 +118,7 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 			"summary":     summary,
 			"answer":      answer,
 			"reason":      reason,
+			"handoff":     handoff,
 			"artifacts":   registeredArtifacts,
 			"completedAt": time.Now().UTC().Format(time.RFC3339),
 		}
@@ -132,17 +137,21 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		if answer != "" {
 			status = answer
 		}
+		kept := ""
+		if matched.Status != "running" && matched.Status != "needs_input" {
+			kept = ". The step does not wait now, so this is kept until it does"
+		}
 		return Result{
 			ActionID: actionID,
-			Message:  fmt.Sprintf("Recorded %s completion for run %s step %s (%d artifact(s))", status, runID, stepID, len(registeredArtifacts)),
+			Message:  fmt.Sprintf("Recorded %s completion for run %s step %s (%d artifact(s))%s", status, runID, stepID, len(registeredArtifacts), kept),
 			Data:     sigRec,
 		}, true, nil
 	}
 	return Result{}, false, nil
 }
 
-// reasonText is a reason, or the text of the file that it names.
-func reasonText(given string) (string, error) {
+// fileOrText is the given text, or that of the file that it names.
+func fileOrText(what, given string) (string, error) {
 	given = strings.TrimSpace(given)
 	if given == "" || strings.Contains(given, "\n") {
 		return given, nil
@@ -150,16 +159,16 @@ func reasonText(given string) (string, error) {
 	info, err := os.Stat(given)
 	if err != nil || !info.Mode().IsRegular() {
 		if filepath.IsAbs(given) && !strings.Contains(given, " ") {
-			return "", fmt.Errorf("the reason names the file %s, and there is no such file", given)
+			return "", fmt.Errorf("the %s names the file %s, and there is no such file", what, given)
 		}
 		return given, nil
 	}
 	raw, err := os.ReadFile(given)
 	if err != nil {
-		return "", fmt.Errorf("read the reason: %w", err)
+		return "", fmt.Errorf("read the %s: %w", what, err)
 	}
 	if strings.TrimSpace(string(raw)) == "" {
-		return "", fmt.Errorf("the file %s with the reason is empty", given)
+		return "", fmt.Errorf("the file %s with the %s is empty", given, what)
 	}
 	return strings.TrimSpace(string(raw)), nil
 }

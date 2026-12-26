@@ -69,6 +69,7 @@ type PaneInfo struct {
 	Box        BoxState   `json:"box,omitempty"`
 	Unsent     string     `json:"unsent,omitempty"` // the start of the user's unsent text
 	Shell      ShellState `json:"shell,omitempty"`
+	Typed      bool       `json:"typed,omitempty"` // somebody typed into it since it started
 }
 
 type paneSession struct {
@@ -187,6 +188,10 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if opts.HarnessSpec != nil {
 		h = *opts.HarnessSpec
 	}
+	modelArgs, err := h.ModelArgs(opts.Model)
+	if err != nil {
+		return PaneInfo{}, err
+	}
 	if opts.Model == "" {
 		opts.Model = h.Model
 	}
@@ -209,6 +214,9 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	opts.ID = id
 
 	bin, args := h.BuildCommand(opts.Command, opts.InitialPrompt)
+	if strings.TrimSpace(opts.Command) == "" {
+		args = append(modelArgs, args...)
+	}
 	cmdStr := bin
 	if len(args) > 0 {
 		cmdStr += " " + strings.Join(args, " ")
@@ -849,6 +857,7 @@ func (s *paneSession) info() PaneInfo {
 	return PaneInfo{
 		Box:        box,
 		Unsent:     unsent,
+		Typed:      s.input.everTyped(),
 		Shell:      s.shellState(),
 		ID:         id,
 		Title:      title,

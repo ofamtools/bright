@@ -93,7 +93,7 @@ func (e *Engine) nextStep(ctx context.Context, end stepEnd) stepNext {
 		return stepNext{to: onward(end, end.at+1)}
 	}
 	next := stepNext{to: findStep(end.steps, sentTo), back: way.Go == domain.AnswerBack}
-	next.reason = fmt.Sprintf("%q said %s%s%s:\n\n%s", step.Name, said.Answer, aboutCommit(said.Commit), count, cmp.Or(said.Reason, outputEnd(end))) +
+	next.reason = fmt.Sprintf("%q said %s%s%s:\n\n%s", step.Name, said.Answer, aboutCommit(said.Commit), count, joined(cmp.Or(said.Reason, outputEnd(end)), said.Handoff)) +
 		e.saidBefore(ctx, end.runID, record)
 	if next.back {
 		target := end.steps[next.to]
@@ -191,15 +191,16 @@ func findStep(steps []StepSpec, ref string) int {
 	return i
 }
 
-// stepSaid is how a step ended. What it gives back to later steps has the first three.
+// stepSaid is how a step ended. What it gives back to later steps has the first three and the handoff, also when they are empty.
 type stepSaid struct {
 	Answer, Reason, Commit string
 	Person                 bool
 	Earlier                string // the ID of the answer that it was remembered from
+	Handoff                string // for the agent that goes on
 }
 
 func (s stepSaid) fields() map[string]any {
-	out := map[string]any{"answer": s.Answer, "reason": s.Reason, "commit": s.Commit}
+	out := map[string]any{"answer": s.Answer, "reason": s.Reason, "commit": s.Commit, "handoff": s.Handoff}
 	if s.Person {
 		out["byPerson"] = true
 	}
@@ -224,6 +225,7 @@ func saidIn(data any) (s stepSaid) {
 	s.Answer, _ = fields["answer"].(string)
 	s.Reason, _ = fields["reason"].(string)
 	s.Commit, _ = fields["commit"].(string)
+	s.Handoff, _ = fields["handoff"].(string)
 	s.Person, _ = fields["byPerson"].(bool)
 	s.Earlier, _ = fields["earlierAnswerId"].(string)
 	return s
@@ -307,15 +309,23 @@ func howPersonAnswers(step StepSpec) string {
 
 // text is the answer for people to read.
 func (s stepSaid) text(summary string) string {
-	parts := []string{"Answer: " + s.Answer, s.Reason, strings.TrimSpace(summary)}
+	parts := []string{"Answer: " + s.Answer, s.Reason, strings.TrimSpace(summary), s.Handoff}
+	return joined(parts...)
+}
+
+// joined puts an empty line between texts, and leaves out those that are empty.
+func joined(parts ...string) string {
 	return strings.Join(slices.DeleteFunc(parts, func(part string) bool { return part == "" }), "\n\n")
 }
 
-// CheckAnswer is the answer with which an agent ends a step, or why it does not count. A step
-// without answers takes none.
-func CheckAnswer(ctx context.Context, st *store.Store, run domain.Record, log StepResult, paneID, answer, reason string) (string, error) {
+// CheckAnswer is the answer with which an agent ends a step, or why the step goes on waiting. A step
+// without answers takes none. One that asks for a handoff does not end without it.
+func CheckAnswer(ctx context.Context, st *store.Store, run domain.Record, log StepResult, paneID, answer, reason, handoff string) (string, error) {
 	steps := StepsOfRun(ctx, st, run)
 	i := findStep(steps, log.ID)
+	if i >= 0 && steps[i].Handoff && handoff == "" {
+		return "", fmt.Errorf("the step %q goes on waiting: the next agent needs a handoff. Add --handoff with a file or a text that says what was done, what is open and what to look at", steps[i].Name)
+	}
 	if i < 0 || len(steps[i].Answers) == 0 {
 		if answer != "" || reason != "" {
 			return "", fmt.Errorf("the step %q has no answers: leave out answer and reason, and use status and summary", log.Name)
@@ -330,21 +340,21 @@ func CheckAnswer(ctx context.Context, st *store.Store, run domain.Record, log St
 	if step.Answers[name].NeedsReason && reason == "" {
 		return "", fmt.Errorf("the step %q goes on waiting: %s needs a reason. Add --reason with a file or a text", step.Name, name)
 	}
-	if log.Status != "running" && log.Status != "needs_input" {
-		return "", fmt.Errorf("the step %q does not wait for an answer now: it is %s", step.Name, log.Status)
-	}
 	if panesOf(ctx, st, run.ID, steps, step.NotBy)[paneID] {
 		return "", fmt.Errorf("the step %q goes on waiting: its answer must not come from %s, which did one of the steps %s", step.Name, paneID, strings.Join(step.NotBy, ", "))
 	}
 	return name, nil
 }
 
-// WaitsForAnswer reports whether a run is in a step that ends only with an answer.
+// asksToSay reports whether a step ends only with what its agent has to say.
+func asksToSay(step StepSpec) bool { return len(step.Answers) > 0 || step.Handoff }
+
+// WaitsForAnswer reports whether a run is in a step that ends only with what its agent has to say.
 func WaitsForAnswer(ctx context.Context, st *store.Store, run domain.Record) bool {
 	steps := StepsOfRun(ctx, st, run)
 	return slices.ContainsFunc(ParseStepLogs(run), func(log StepResult) bool {
 		i := findStep(steps, log.ID)
-		return i >= 0 && len(steps[i].Answers) > 0 && (log.Status == "running" || log.Status == "needs_input")
+		return i >= 0 && asksToSay(steps[i]) && (log.Status == "running" || log.Status == "needs_input")
 	})
 }
 
@@ -408,14 +418,14 @@ func panesOf(ctx context.Context, st *store.Store, runID string, steps []StepSpe
 // uses none runs as it always did.
 func usesAnswers(steps []StepSpec) bool {
 	return slices.ContainsFunc(steps, func(s StepSpec) bool {
-		return len(s.Answers) > 0 || len(s.NotBy) > 0 || s.Remember != "" || s.OnlyWhenSent || s.PaneID != ""
+		return len(s.Answers) > 0 || len(s.NotBy) > 0 || s.Remember != "" || s.OnlyWhenSent || s.PaneID != "" || s.Handoff
 	})
 }
 
 // keepsAnswer reports whether a step leaves a record: one with answers, one that remembers, and
 // one that gets work back, because the others have to know what it did about it.
 func keepsAnswer(steps []StepSpec, step StepSpec) bool {
-	if len(step.Answers) > 0 || step.Remember != "" || step.OnlyWhenSent {
+	if asksToSay(step) || step.Remember != "" || step.OnlyWhenSent {
 		return true
 	}
 	return slices.ContainsFunc(steps, func(s StepSpec) bool {
@@ -441,13 +451,14 @@ func (e *Engine) keep(ctx context.Context, step StepSpec, end stepEnd, said step
 	case strings.EqualFold(step.Kind, "agent"):
 		paneID = end.logs[end.at].PaneID
 		pane, _ := e.store.Get(ctx, domain.Ref{Kind: "pane", ID: paneID})
-		harness = cmp.Or(pane.StringProp("harness"), step.Harness, e.store.DefaultHarness(ctx))
+		chosen, _ := e.whoDoes(ctx, step)
+		harness = cmp.Or(pane.StringProp("harness"), chosen)
 	}
 	repo, branch := e.repoAndBranch(ctx, cwd)
 	props := map[string]any{
 		"answer": said.Answer, "reason": said.Reason, "stepId": step.ID, "runId": end.runID,
 		"commit": cmp.Or(said.Commit, e.head(ctx, cwd)), "repo": repo, "branch": branch,
-		"paneId": paneID, "harness": harness, "output": end.output,
+		"paneId": paneID, "harness": harness, "output": end.output, "handoff": said.Handoff,
 	}
 	if said.Earlier != "" {
 		who = " (as before)"
@@ -471,27 +482,54 @@ func (e *Engine) keep(ctx context.Context, step StepSpec, end stepEnd, said step
 
 // saidBefore lists what the steps of a run said so far, the newest last, without one of them.
 func (e *Engine) saidBefore(ctx context.Context, runID, without string) string {
-	if e.store == nil {
-		return ""
-	}
-	var all []domain.Record
-	for _, run := range withEarlier(ctx, e.store, runID) {
-		recs, _ := e.store.List(ctx, domain.Query{Kind: "answer", Filters: map[string]string{"runId": run.ID}})
-		all = append(all, recs...)
-	}
-	slices.SortFunc(all, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	var b strings.Builder
-	for _, rec := range all {
+	for _, rec := range e.answersOf(ctx, runID) {
 		if rec.ID == without {
 			continue
 		}
-		why := cmp.Or(rec.StringProp("reason"), lastNonEmptyLines(rec.StringProp("output"), 20))
+		why := joined(rec.StringProp("reason"), rec.StringProp("handoff"))
+		if why == "" {
+			why = lastNonEmptyLines(rec.StringProp("output"), 20)
+		}
 		fmt.Fprintf(&b, "\n\n- %s%s\n  %s", rec.Title(), aboutCommit(rec.StringProp("commit")), strings.ReplaceAll(why, "\n", "\n  "))
 	}
 	if b.Len() == 0 {
 		return ""
 	}
 	return "\n\nWhat was said before that in this run, the newest last:" + b.String()
+}
+
+// handoffs is what the agents of a run left for those after them, only the newest of each step.
+func (e *Engine) handoffs(ctx context.Context, runID string) string {
+	newest := map[string]domain.Record{}
+	for _, rec := range e.answersOf(ctx, runID) {
+		if rec.StringProp("handoff") != "" {
+			newest[rec.StringProp("stepId")] = rec
+		}
+	}
+	text := ""
+	for _, rec := range slices.SortedFunc(maps.Values(newest), byAge) {
+		text += "\n\n- " + rec.Title() + aboutCommit(rec.StringProp("commit")) + "\n  " + strings.ReplaceAll(rec.StringProp("handoff"), "\n", "\n  ")
+	}
+	if text == "" {
+		return ""
+	}
+	return "\n\nHandoff from the agents before you, the newest last:" + text
+}
+
+func byAge(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) }
+
+// answersOf is what the steps of a run said so far, the newest last.
+func (e *Engine) answersOf(ctx context.Context, runID string) (all []domain.Record) {
+	if e.store == nil {
+		return nil
+	}
+	for _, run := range withEarlier(ctx, e.store, runID) {
+		recs, _ := e.store.List(ctx, domain.Query{Kind: "answer", Filters: map[string]string{"runId": run.ID}})
+		all = append(all, recs...)
+	}
+	slices.SortFunc(all, byAge)
+	return all
 }
 
 // lastLook tells a step that is asked again what it said about an earlier commit of this branch, so
@@ -508,7 +546,7 @@ func (e *Engine) lastLook(ctx context.Context, step StepSpec, cwd, head string) 
 	if len(recs) == 0 {
 		return ""
 	}
-	last := slices.MaxFunc(recs, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	last := slices.MaxFunc(recs, byAge)
 	commit := last.StringProp("commit")
 	if commit == "" {
 		return ""
@@ -555,7 +593,10 @@ func (e *Engine) remembered(ctx context.Context, step StepSpec, m RunManifest) (
 	if run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: m.RunID}); err != nil || panesOf(ctx, e.store, m.RunID, StepsOfRun(ctx, e.store, run), step.NotBy)[old.StringProp("paneId")] {
 		return nil, "", false
 	}
-	said := stepSaid{Answer: old.StringProp("answer"), Reason: old.StringProp("reason"), Commit: old.StringProp("commit"), Earlier: old.ID}
+	said := stepSaid{Answer: old.StringProp("answer"), Reason: old.StringProp("reason"), Commit: old.StringProp("commit"), Handoff: old.StringProp("handoff"), Earlier: old.ID}
+	if step.Handoff && said.Handoff == "" {
+		return nil, "", false
+	}
 	if _, still := answerNamed(step, said.Answer); !still && said.Answer != saidPassed {
 		return nil, "", false
 	}
@@ -596,7 +637,7 @@ func (e *Engine) keyFor(ctx context.Context, step StepSpec, end stepEnd, said st
 // A field that a step gets later counts by itself.
 func (e *Engine) aboutStep(ctx context.Context, step StepSpec, m RunManifest, cwd string) string {
 	step.Name, step.PaneID, step.Answers, step.NotBy, step.OnlyWhenSent = "", "", nil, nil, false
-	step.LoopBackTo, step.MaxRetries = "", 0
+	step.LoopBackTo, step.MaxRetries, step.WhenDone = "", 0, ""
 	text := fmt.Sprintf("%+v in %s", step, e.git(ctx, cwd, "rev-parse", "--show-prefix"))
 	for _, own := range []string{m.ArtifactsDir, m.RunID} {
 		if own != "" {
@@ -680,6 +721,12 @@ func answersNotBuilt(steps []StepSpec) error {
 		}
 		if s.Remember != "" && s.Remember != domain.RememberCommit && s.Remember != domain.RememberFiles {
 			return fmt.Errorf("the step %q remembers %q: it can be %s or %s", s.Name, s.Remember, domain.RememberCommit, domain.RememberFiles)
+		}
+		if s.WhenDone != "" && s.WhenDone != domain.WhenDoneKeep && s.WhenDone != domain.WhenDoneStop {
+			return fmt.Errorf("the step %q has whenDone %q: it can be %s or %s", s.Name, s.WhenDone, domain.WhenDoneKeep, domain.WhenDoneStop)
+		}
+		if s.Handoff && !strings.EqualFold(s.Kind, "agent") {
+			return fmt.Errorf("the step %q asks for a handoff, and only an agent can write one", s.Name)
 		}
 		for _, name := range slices.Sorted(maps.Keys(s.Answers)) {
 			if err := checkWay(steps, i, s, name); err != nil {
