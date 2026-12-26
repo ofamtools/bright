@@ -91,11 +91,13 @@ type Engine struct {
 	invoker         ActionInvoker
 	worktreeCreator WorktreeCreator
 	gitRunner       GitRunner
-	cancels         map[string]context.CancelFunc
+	cancels         map[string]context.CancelCauseFunc
 	advancers       map[string]chan string
 	paused          map[string]bool
 	resumeCh        map[string]chan struct{}
 	cleanups        timedCleanups
+	stopping        bool
+	runs            sync.WaitGroup
 }
 
 // NewEngine creates a strictly encapsulated Pipeline Engine.
@@ -107,7 +109,7 @@ func NewEngine(st *store.Store, m mux.Backend, invoker ActionInvoker) *Engine {
 		store:     st,
 		mux:       m,
 		invoker:   invoker,
-		cancels:   make(map[string]context.CancelFunc),
+		cancels:   make(map[string]context.CancelCauseFunc),
 		advancers: make(map[string]chan string),
 		paused:    make(map[string]bool),
 		resumeCh:  make(map[string]chan struct{}),
@@ -143,6 +145,10 @@ func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, err
 // RunForTask executes a reusable pipeline template against a specific task (optional).
 // When taskID is supplied, the task's title, cwd, notes, and subtask tree are bound to the run.
 func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (domain.Record, error) {
+	if !e.begin() {
+		return domain.Record{}, errStopped
+	}
+	defer e.end()
 	// Guard against recursive pipeline self-invocation before creating a new run record.
 	if _, err := EnterCall(ctx, "pipeline:"+pipelineID, DefaultMaxCallDepth); err != nil {
 		return domain.Record{}, err
@@ -205,12 +211,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		}
 	}
 
-	runCtx, cancel := context.WithCancel(ctx)
 	advanceCh := make(chan string, 1)
+	runCtx, cancel := e.track(ctx, runRec.ID, advanceCh)
 	e.mu.Lock()
-	e.cancels[runRec.ID] = cancel
-	e.advancers[runRec.ID] = advanceCh
-	e.paused[runRec.ID] = false
 	wtCreator := e.worktreeCreator
 	gitRunner := e.gitRunner
 	e.mu.Unlock()
@@ -361,6 +364,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 					return data, out, nil
 				},
 				AfterStep: func(_ context.Context, localIdx int, step StepSpec, outcome StepOutcome, stepErr error) {
+					if left(runCtx) {
+						return
+					}
 					i := startIdx + localIdx
 					logs[i].EndedAt = time.Now().UTC()
 					logs[i].Output = truncate(outcome.Output, 2000)
@@ -436,6 +442,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 			}
 			break
 		}
+	}
+	if left(runCtx) {
+		return runRec, errStopped
 	}
 	if seqErr != nil && finalStatus == "passed" {
 		if runCtx.Err() != nil {
@@ -520,7 +529,7 @@ func (e *Engine) Cancel(runID string) bool {
 	cancel, ok := e.cancels[runID]
 	e.mu.Unlock()
 	if ok {
-		cancel()
+		cancel(nil)
 	}
 	return ok
 }
@@ -797,7 +806,9 @@ func (e *Engine) waitForAgentStep(ctx context.Context, runID, stepID, paneID, st
 	for {
 		select {
 		case <-ctx.Done():
-			_ = e.mux.Stop(paneID)
+			if !left(ctx) {
+				_ = e.mux.Stop(paneID)
+			}
 			return fmt.Sprintf("Cancelled %s pane %s", harness, paneID), ctx.Err()
 
 		case note := <-advanceCh:

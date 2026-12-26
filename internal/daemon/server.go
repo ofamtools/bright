@@ -55,9 +55,12 @@ type Server struct {
 	stopCh      chan struct{}
 	stopOnce    sync.Once
 	stopping    atomic.Bool
+	stopped     chan struct{} // closed when Stop or an upgrade is through
+	work        work
 	upgrading   atomic.Bool
 	upgradeDone chan error
 	handoffPath string
+	handedOver  []*os.File // kept, because the garbage collector would close them
 	execFn      func(argv0 string, argv []string, envv []string) error
 }
 
@@ -92,6 +95,7 @@ func NewServer(st *store.Store, sockPath string) *Server {
 		subs:        make(map[chan pushEvent]struct{}),
 		appSubs:     make(map[chan []keymap.Key]struct{}),
 		stopCh:      make(chan struct{}),
+		stopped:     make(chan struct{}),
 		upgradeDone: make(chan error, 1),
 	}
 
@@ -220,7 +224,11 @@ func (s *Server) Start(ctx context.Context) error {
 				// without closing inherited PTYs or unlinking the socket.
 				return <-s.upgradeDone
 			}
-			if s.stopping.Load() || errors.Is(err, net.ErrClosed) {
+			if s.stopping.Load() {
+				<-s.stopped // the caller closes the store and ends the process
+				return nil
+			}
+			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
 			continue
@@ -229,10 +237,6 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 }
 
-// cleanupsWithin is how long a stop waits for the removal of a worktree. The upgrade has to
-// answer again within 5 seconds.
-const cleanupsWithin = 2 * time.Second
-
 // Stop gracefully shuts down the daemon listener, scheduler, subscribers, and live PTYs.
 // It is a no-op once an in-place exec upgrade has begun so inherited PTYs are never killed.
 func (s *Server) Stop() {
@@ -240,21 +244,15 @@ func (s *Server) Stop() {
 		return
 	}
 	s.stopOnce.Do(func() {
+		defer close(s.stopped)
 		s.flushPanesToStore()
 		s.stopping.Store(true)
 		close(s.stopCh)
-		s.scheduler.Stop()
-		s.pipeline.StopCleanups(cleanupsWithin)
-		s.stopGitWatch()
-		s.stopHistoryTidy()
-		s.stopCourier()
-		s.settler.Stop()
+		s.stopWork()
 
 		s.mu.Lock()
 		ln := s.listener
 		s.listener = nil
-		ws := s.webSrv
-		s.webSrv = nil
 		for ch := range s.subs {
 			close(ch)
 			delete(s.subs, ch)
@@ -265,11 +263,6 @@ func (s *Server) Stop() {
 		}
 		s.mu.Unlock()
 
-		if ws != nil {
-			shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			_ = ws.Stop(shutCtx)
-			cancel()
-		}
 		if ln != nil {
 			_ = ln.Close()
 		}
@@ -328,11 +321,16 @@ func (s *Server) handleConn(conn net.Conn) {
 			s.handleUpgradeConn(conn, enc, req)
 			return
 		}
-		resp := s.dispatchRPC(req)
-		if err := enc.Encode(resp); err != nil {
+		if !s.work.begin() {
+			// The client asks again when the connection ends, but only once. So it ends when
+			// this daemon does: the next one has the same socket.
+			<-s.stopped
 			return
 		}
-		if req.Method == "daemon.stop" && resp.Error == "" {
+		if err := s.reply(enc, req); err != nil {
+			return
+		}
+		if req.Method == "daemon.stop" {
 			go func() {
 				time.Sleep(40 * time.Millisecond)
 				s.Stop()
@@ -418,6 +416,13 @@ func (s *Server) countRuns(now time.Time) (active, leftBehind int) {
 	followed, _ := s.pipeline.Active()
 	runs, _ := s.store.List(context.Background(), domain.Query{Kind: "run"})
 	return len(followed), domain.RunsLeftBehind(runs, followed, now)
+}
+
+// reply needs a begin of the work before. The answer is part of the work: a client that does
+// not get it asks the next daemon to do the same again.
+func (s *Server) reply(enc *json.Encoder, req rpcReq) error {
+	defer s.work.end()
+	return enc.Encode(s.dispatchRPC(req))
 }
 
 func (s *Server) dispatchRPC(req rpcReq) rpcResp {
@@ -787,9 +792,10 @@ func (s *Server) flushPanesToStore() {
 const activeEvery = 5 * time.Second
 
 func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
-	if s.stopping.Load() {
+	if s.stopping.Load() || !s.work.begin() {
 		return
 	}
+	defer s.work.end()
 	ctx := context.Background()
 	paneRec, _ := s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
 	if time.Since(paneRec.UpdatedAt) >= activeEvery {

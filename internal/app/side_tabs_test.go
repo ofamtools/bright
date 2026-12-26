@@ -230,16 +230,17 @@ func TestWindowLeftEntersTheListOnlyFromTheEdge(t *testing.T) {
 	u.add("task", "t-1", map[string]any{"title": "Ship it", "status": "todo"})
 	u.mux.add("p-1", "One", "t-1", "running")
 	u.mux.add("p-2", "Two", "t-1", "running")
-	page := func() string {
+	// Only where the focus is: the numbers of the system page change by themselves.
+	focus := func() string {
 		var out strings.Builder
 		u.screen()
 		pal := render.DefaultPalette()
 		for y := 1; y < 38; y++ {
 			for x := 22; x < 144; x++ {
-				c := u.a.screen.CellAt(x, y)
-				out.WriteRune(c.Rune)
-				if c.FG == pal.Focus || c.BG == pal.FocusBg {
-					out.WriteRune('*')
+				if c := u.a.screen.CellAt(x, y); c.FG == pal.Focus || c.BG == pal.FocusBg {
+					out.WriteByte('*')
+				} else {
+					out.WriteByte(' ')
 				}
 			}
 			out.WriteByte('\n')
@@ -252,19 +253,22 @@ func TestWindowLeftEntersTheListOnlyFromTheEdge(t *testing.T) {
 	}
 	for _, p := range pages {
 		u.a.switchPage(p.id)
-		u.uiHarness.waitFor(func() bool { return !strings.Contains(u.screen(), "Reading the") })
+		u.uiHarness.waitFor(func() bool {
+			screen := u.screen()
+			return !strings.Contains(screen, "Reading the") && !strings.Contains(screen, "Measuring…")
+		})
 		for range 4 {
 			u.press("ctrl+w", "l")
 		}
 		for range 6 {
-			before := page()
+			before := focus()
 			u.press("ctrl+w", "h")
 			if !u.a.sideTabs.hasKeys() {
 				continue
 			}
 			u.press("ctrl+w", "l")
-			if after := page(); after != before {
-				t.Errorf("%s: ctrl+w h moved in the page and into the list:\n%s\n%s", p.id, before, after)
+			if after := focus(); after != before {
+				t.Errorf("%s: ctrl+w h moved in the page and into the list:\n%s\n%s\n%s", p.id, before, after, u.screen())
 			}
 			u.press("ctrl+w", "h")
 			break

@@ -1,7 +1,7 @@
 package daemon
 
 import (
-	"context"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -364,7 +363,8 @@ func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, pane
 	if err != nil {
 		return "", nil, 0, fmt.Errorf("dup unix listener: %w", err)
 	}
-	if err := mux.ClearCloseOnExec(unixFile.Fd()); err != nil {
+	unixFD, err := inheritedFD(unixFile)
+	if err != nil {
 		_ = unixFile.Close()
 		return "", nil, 0, fmt.Errorf("clear cloexec on unix listener: %w", err)
 	}
@@ -380,7 +380,7 @@ func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, pane
 	keepFiles = append(keepFiles, paneFiles...)
 
 	payload := daemonHandoff{
-		UnixFD:     int(unixFile.Fd()),
+		UnixFD:     unixFD,
 		Generation: gen,
 		StartedAt:  startedAt,
 		Panes:      panes,
@@ -401,6 +401,19 @@ func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, pane
 		return "", nil, 0, fmt.Errorf("write daemon handoff: %w", err)
 	}
 	return handoffPath, keepFiles, len(panes), nil
+}
+
+// inheritedFD leaves a socket open across the exec. File.Fd would make the socket blocking for
+// all who share it: then the listener is closed only after one more client has connected.
+func inheritedFD(f *os.File) (fd int, err error) {
+	conn, err := f.SyscallConn()
+	if err != nil {
+		return -1, err
+	}
+	cerr := conn.Control(func(sysfd uintptr) {
+		fd, err = int(sysfd), mux.ClearCloseOnExec(sysfd)
+	})
+	return fd, cmp.Or(cerr, err)
 }
 
 func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq) {
@@ -453,20 +466,37 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 	go s.execUpgrade(bin, handoffPath, keepFiles)
 }
 
+// holdWithin is how long an upgrade waits until no pane is read any more.
+const holdWithin = time.Second
+
+// lastHandoff replaces the handoff that showed that the upgrade can be done. The panes went on
+// since then. If it fails now, there is still the first one.
+func (s *Server) lastHandoff(firstPath string, firstFiles []*os.File) (string, []*os.File) {
+	path, files, _, err := s.ExportHandoff()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bright daemon: the upgrade uses an older picture of the panes: %v\n", err)
+		return firstPath, firstFiles
+	}
+	for _, f := range firstFiles {
+		_ = f.Close()
+	}
+	_ = os.Remove(firstPath)
+	return path, files
+}
+
 func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	// Stop background monitors/scheduler/web server without killing ANY live PTY sessions.
-	s.scheduler.Stop()
-	s.pipeline.StopCleanups(cleanupsWithin)
-	s.stopGitWatch()
-	s.stopCourier()
-	s.settler.Stop()
+	defer close(s.stopped)
+	s.stopWork()
 	s.mux.StopMonitorOnly()
+	if late := s.mux.HoldOutput(holdWithin); late > 0 {
+		fmt.Fprintf(os.Stderr, "bright daemon: %d panes are still read, some of their output can be lost\n", late)
+	}
+	handoffPath, keepFiles = s.lastHandoff(handoffPath, keepFiles)
 
 	s.mu.Lock()
 	ln := s.listener
 	s.listener = nil
-	ws := s.webSrv
-	s.webSrv = nil
 	for ch := range s.subs {
 		close(ch)
 		delete(s.subs, ch)
@@ -475,12 +505,6 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	dbPath := s.dbPath
 	sockPath := s.sockPath
 	s.mu.Unlock()
-
-	if ws != nil {
-		shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = ws.Stop(shutCtx)
-		cancel()
-	}
 
 	if ln != nil {
 		if ul, ok := ln.(*net.UnixListener); ok {
@@ -508,7 +532,7 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 		execFn = syscall.Exec
 	}
 	err := execFn(binary, argv, env)
-	runtime.KeepAlive(keepFiles)
+	s.handedOver = keepFiles
 
 	// Reached only in tests (mock execFn) or if syscall.Exec failed.
 	// On nil error in an in-process test, the adopting server now owns the inherited FDs.

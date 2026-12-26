@@ -3,7 +3,9 @@ package mux
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"syscall"
 	"time"
 
@@ -48,6 +50,24 @@ func ClearCloseOnExec(fd uintptr) error {
 	}
 	return nil
 }
+
+// HoldOutput stops the reading of all panes for good. What their programs write from now on
+// waits in the terminals for the next daemon, so nothing falls between the picture that
+// ExportForUpgrade takes and the exec. It returns how many panes are still read after limit.
+func (m *Multiplexer) HoldOutput(limit time.Duration) (late int) {
+	m.mu.RLock()
+	sessions := slices.Collect(maps.Values(m.panes))
+	m.mu.RUnlock()
+	end := time.Now().Add(limit)
+	for _, s := range sessions {
+		if !s.holdOutput(time.Until(end)) {
+			late++
+		}
+	}
+	return late
+}
+
+func (s *paneSession) holdOutput(limit time.Duration) bool { return s.reading.hold(limit) }
 
 // ExportForUpgrade snapshots all panes in creation order and duplicates every
 // live PTY master FD with FD_CLOEXEC cleared so the replacement daemon binary
