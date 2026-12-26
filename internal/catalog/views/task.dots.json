@@ -6,6 +6,7 @@
   "nounDefault": true,
   "description": "A task's dots: leaves out harnesses, turns, ended panes and its own subtasks.",
   "layout": {
+    "name": "dots",
     "show": "dots",
     "each": { "of": "links" },
     "when": "kind!=harness && kind!=turn && {@live|kind}!=pane && parentId!={@owner}"

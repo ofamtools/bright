@@ -4,18 +4,18 @@
   "shape": "part",
   "description": "The top of a record page: noun badge, title, status, link counts, projects, tags and the dot strip.",
   "layout": { "show": "stack", "parts": [
-    { "show": "line", "style": { "gap": 2 }, "parts": [
+    { "name": "heading", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
       { "name": "title", "show": "text", "value": "@label", "style": { "bold": true, "max": -18 } },
       { "name": "status", "show": "badge", "value": ["status", "runStatus"], "style": { "color": "status", "bold": true } }
     ]},
-    { "show": "line", "style": { "gap": 2 }, "parts": [
+    { "name": "links", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "counts", "show": "text", "text": "{@linked} direct · {@nearby} 2-hop  │  e edit · @ projects · g c context · # tags · g r relate", "style": { "color": "muted" } },
-      { "show": "line", "parts": [
+      { "name": "badges", "show": "line", "parts": [
         { "name": "project", "show": "badge", "each": { "of": "projects" }, "text": "{icon|@icon} {@label}", "style": { "color": "{color|@color}", "bold": true, "max": 19 } },
         { "name": "tag", "show": "badge", "each": { "of": "tags" }, "text": "#{@name}", "style": { "color": "{@color}" } }
       ]}
     ]},
-    { "show": "dots" }
+    { "name": "dots", "show": "dots" }
   ]}
 }

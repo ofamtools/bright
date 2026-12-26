@@ -81,6 +81,9 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		if err != nil {
 			return err
 		}
+		if err := readStdin(spec, parsed, stdin); err != nil {
+			return err
+		}
 		res, err := executeWithExtraProps(ctx, r.dispatcher.Execute, actionID, parsed, extraProps)
 		if err != nil {
 			return err
@@ -95,6 +98,10 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 		return nil
 	}
 	verb := args[1]
+	if len(args) == 3 && (args[2] == "--help" || args[2] == "-h") {
+		r.printHelp(stdout, noun)
+		return nil
+	}
 	spec, ok := r.dispatcher.FindActionByNounVerb(ctx, noun, verb)
 	if !ok {
 		return fmt.Errorf("unknown command %q %q (run `bright help` to inspect catalog)", noun, verb)
@@ -104,11 +111,28 @@ func (r *Runner) Execute(ctx context.Context, args []string, stdin io.Reader, st
 	if err != nil {
 		return err
 	}
+	if err := readStdin(spec, parsed, stdin); err != nil {
+		return err
+	}
 	res, err := executeWithExtraProps(ctx, r.dispatcher.Execute, spec.ID, parsed, extraProps)
 	if err != nil {
 		return err
 	}
 	return writeResult(stdout, res, asJSON)
+}
+
+// readStdin fills in a parameter that was given as -.
+func readStdin(spec catalog.ActionSpec, args map[string]any, stdin io.Reader) error {
+	for _, p := range spec.Params {
+		if p.Stdin && args[p.Name] == "-" {
+			raw, err := io.ReadAll(stdin)
+			if err != nil {
+				return err
+			}
+			args[p.Name] = string(raw)
+		}
+	}
+	return nil
 }
 
 func executeWithExtraProps(
@@ -257,6 +281,8 @@ func (r *Runner) printHelp(w io.Writer, nounFilter string) {
 					hint = " (repeat for each item)"
 				case p.Type == "ref":
 					hint = " (ID or label)"
+				case p.Stdin:
+					hint = " (- reads standard input)"
 				case p.Name == "props":
 					hint = " (repeat --prop key=val, --field key=val, or pass key=val / key:=json)"
 				}
@@ -496,6 +522,7 @@ func buildParamAliases(params []catalog.ParamSpec, declared map[string]bool) map
 	for _, p := range params {
 		var names []string
 		switch {
+		case p.Exact:
 		case strings.HasSuffix(p.Name, "Id"):
 			names = []string{strings.TrimSuffix(p.Name, "Id")}
 		case p.Name == "title":
@@ -518,7 +545,7 @@ func normalizeParams(params []catalog.ParamSpec, out map[string]any, positional 
 		declared[p.Name] = true
 	}
 	var primary string
-	var required []string
+	var required, refs []string
 	var multiParam string
 	multiCount := 0
 	for _, p := range params {
@@ -528,6 +555,7 @@ func normalizeParams(params []catalog.ParamSpec, out map[string]any, positional 
 		}
 		var aliases []string
 		switch {
+		case p.Exact:
 		case strings.HasSuffix(p.Name, "Id"):
 			aliases = []string{strings.TrimSuffix(p.Name, "Id")}
 		case p.Name == "title":
@@ -550,6 +578,7 @@ func normalizeParams(params []catalog.ParamSpec, out map[string]any, positional 
 			continue
 		}
 		if p.Type == "ref" {
+			refs = append(refs, p.Name)
 			if p.Name == "id" || p.Name == "runId" || p.Name == "mode" {
 				primary = p.Name
 			}
@@ -559,6 +588,9 @@ func normalizeParams(params []catalog.ParamSpec, out map[string]any, positional 
 	}
 	if primary == "" && len(required) == 1 {
 		primary = required[0]
+	}
+	if primary == "" && len(required) == 0 && len(refs) == 1 && multiCount == 0 {
+		primary = refs[0]
 	}
 	if primary == "" && multiCount == 1 && len(positional) > 0 {
 		if _, set := out[multiParam]; !set {

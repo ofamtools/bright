@@ -20,6 +20,10 @@ type ParamSpec struct {
 	Description    string   `json:"description,omitempty"`
 	Enum           []string `json:"enum,omitempty"`
 	Default        any      `json:"default,omitempty"`
+	// Exact means that the CLI knows no other names for it, and Stdin that - reads its value
+	// from standard input there.
+	Exact bool `json:"exact,omitempty"`
+	Stdin bool `json:"stdin,omitempty"`
 }
 
 // CompositionStep lets mid/high-level actions be defined purely as data compositions
