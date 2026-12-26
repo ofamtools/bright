@@ -17,7 +17,7 @@ func branchActions() []ActionSpec {
 		{
 			ID: "branch.merge_set", Noun: "branch", Verb: "merge_set", Tier: "atomic", Mode: "normal",
 			Title: "Merge branches together", ShortLabel: "merge together",
-			Description: "Merge branches one after the other in a folder of its own, and say which one clashed.",
+			Description: "Merge branches one after the other in a folder of its own, and say which one clashed. One that is given with its commit, and is gone or was made anew since, is left out the same way, with the reason. The answer is merged, nothing_new when the base has all of it already, or none.",
 			Params: []ParamSpec{
 				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "base", Type: "string", Description: "The branch they go on (default: the main branch of the repo)"},
@@ -61,13 +61,14 @@ func branchActions() []ActionSpec {
 		{
 			ID: "branch.push", Noun: "branch", Verb: "push", Tier: "atomic", Mode: "normal", Sends: true,
 			Title: "Push branches and tags", ShortLabel: "push",
-			Description: "Push branches and tags, all of them or none.",
+			Description: "Push branches and tags, all of them or none. Refused when a file in the folder was changed since the commit, or when an entry that the run took from a queue and that would go along was given back. From then on none of them can be given back. A git command that takes longer than 5 minutes is stopped.",
 			Params: []ParamSpec{
 				{Name: "path", Type: "string", Description: "A folder in the repo (default: the folder you are in)"},
 				{Name: "branches", Type: "string", Description: "Branches, separated by commas; from:to pushes to another name"},
 				{Name: "commit", Type: "string", Required: true, Description: "The commit that is to go out, as branch.merge_set gave it. Nothing goes when the folder or a branch stands at another one"},
 				{Name: "tag", Type: "string", Description: "A new tag at that commit. One that is there already at this commit is fine"},
 				{Name: "message", Type: "string", Description: "The text of the tag"},
+				{Name: "runId", Type: "ref", TargetKind: "run", Description: "The run that took what goes out from a queue (default: the one that calls)"},
 			},
 		},
 		{

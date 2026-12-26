@@ -2,7 +2,6 @@ package queue
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -24,6 +23,9 @@ type laundry struct {
 	eng  *engine
 	head map[string]string // the commit that a branch has
 	told []string
+
+	gitSays error // instead of a commit
+	deaf    error // whoever is told something
 }
 
 type engine struct {
@@ -34,6 +36,8 @@ type engine struct {
 	all     *[]string // what was started, also by the engines before this one
 	paused  map[string]bool
 	refuses error
+
+	cutAfterPause, busy bool
 }
 
 func (e *engine) Start(ctx context.Context, req pipeline.RunRequest) (domain.Record, error) {
@@ -72,8 +76,22 @@ func (e *engine) Active() ([]string, error) {
 	}
 	return ids, nil
 }
-func (e *engine) Pause(id string) bool  { e.paused[id] = true; return true }
-func (e *engine) Resume(id string) bool { delete(e.paused, id); return true }
+
+// Pause can be the last thing that this daemon does.
+func (e *engine) Pause(id string) bool {
+	e.paused[id] = true
+	if e.cutAfterPause {
+		panic("the daemon is gone")
+	}
+	return true
+}
+
+func (e *engine) Resume(id string) bool {
+	if !e.busy {
+		delete(e.paused, id)
+	}
+	return !e.busy
+}
 func (e *engine) Cancel(id string) bool { e.l.end(id, "cancelled", ""); return true }
 
 func newLaundry(t *testing.T, queue map[string]any) *laundry {
@@ -107,16 +125,22 @@ func (l *laundry) restart(goesOn ...string) {
 	}
 	l.k = NewKeeper(l.st, l.eng)
 	l.k.Use(func(_ context.Context, pane, text string) (string, error) {
+		if l.deaf != nil {
+			return "", l.deaf
+		}
 		l.told = append(l.told, pane+": "+text)
 		return "", nil
 	}, l.headOf)
 }
 
 func (l *laundry) headOf(_ context.Context, e domain.Record) (string, error) {
+	if l.gitSays != nil {
+		return "", l.gitSays
+	}
 	if c := l.head[e.StringProp("branch")]; c != "" {
 		return c, nil
 	}
-	return "", errors.New("no such branch")
+	return "", fmt.Errorf("no such branch: %w", ErrNoBranch)
 }
 
 // look is a look after some time.

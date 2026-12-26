@@ -176,7 +176,7 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 	if err != nil {
 		return time.Time{}, err
 	}
-	run, since, started := runs.started(q.ID)
+	run, begin, started := runs.started(q.ID)
 	busy := starting[q.ID] != "" || started && runs.live(run)
 	if started && starting[q.ID] == "" && runs.unsure(run) {
 		k.askFor(run)
@@ -188,13 +188,16 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 		if entries[i], err = k.settle(ctx, entries[i], runs, now); err != nil {
 			return time.Time{}, err
 		}
+		if entries[i], err = k.notFromTomorrow(ctx, entries[i], now); err != nil {
+			return time.Time{}, err
+		}
 		if started && !busy {
-			if entries[i], err = k.passedOver(ctx, entries[i], runs, run, since, now); err != nil {
+			if entries[i], err = k.passedOver(ctx, entries[i], runs, run, begin, now); err != nil {
 				return time.Time{}, err
 			}
 		}
 		k.dropRun(entries[i], runs)
-		if err := k.tellOf(ctx, entries[i]); err != nil {
+		if err := k.tellOf(ctx, entries[i], now); err != nil {
 			return time.Time{}, err
 		}
 	}
@@ -207,15 +210,18 @@ func (k *Keeper) lookAt(ctx context.Context, q domain.Record, runs *runBook, sta
 	if err := k.makeReady(ctx, q, entries, runs, starting, now); err != nil {
 		return time.Time{}, err
 	}
-	if q, err = k.asked(ctx, q, entries, started && !since.Before(domain.EntryTime(q, "startNowAt")), now); err != nil {
+	if q, err = k.asked(ctx, q, entries, started && begin.wasAskedFor(q), now); err != nil {
 		return time.Time{}, err
 	}
 	if busy || slices.ContainsFunc(entries, func(e domain.Record) bool { return e.StringProp("state") == domain.EntryTaken }) {
 		return time.Time{}, nil
 	}
 	at, due := domain.QueueStartsAt(q, entries)
-	if !due || at.After(now) {
+	if !due || at.After(now) && !q.BoolProp("startNow") {
 		return at, nil
+	}
+	if runs.hasNoTurn(q.StringProp("runPipelineId"), starting) {
+		return time.Time{}, nil
 	}
 	return time.Time{}, k.startWith(ctx, q, entries, runs, now)
 }
@@ -245,29 +251,48 @@ func (k *Keeper) makeReady(ctx context.Context, q domain.Record, entries []domai
 }
 
 // startWith starts the queue with what is ready, after a last look at the branches: what has a
-// newer commit is made ready again, and does not hold up the others.
+// newer commit is made ready again, and does not hold up the others. Neither does what nobody can read
+// just now.
 func (k *Keeper) startWith(ctx context.Context, q domain.Record, entries []domain.Record, runs *runBook, now time.Time) error {
 	_, head := k.uses()
-	for i, e := range entries {
-		if e.StringProp("state") != domain.EntryReady {
-			continue
-		}
-		props, err := newer(ctx, e, head, now)
-		if err != nil {
-			return err
-		}
-		if props != nil {
-			if entries[i], err = k.write(ctx, e, props); err != nil {
+	var with []domain.Record
+	for _, e := range entries {
+		if e.StringProp("state") == domain.EntryReady {
+			props, unsure, err := newer(ctx, e, head, now)
+			if err != nil {
 				return err
 			}
+			if unsure {
+				if _, err = k.say(ctx, e, props); err != nil {
+					return err
+				}
+				continue
+			}
+			if props != nil {
+				if e, err = k.write(ctx, e, props); err != nil {
+					return err
+				}
+				k.lookSoon()
+			}
 		}
+		with = append(with, e)
 	}
-	if at, due := domain.QueueStartsAt(q, entries); !due || at.After(now) {
-		k.lookSoon()
+	if at, due := domain.QueueStartsAt(q, with); !due || at.After(now) && !q.BoolProp("startNow") {
 		return nil
 	}
-	k.begin(q.ID, pipeline.RunRequest{PipelineID: q.StringProp("runPipelineId"), Values: map[string]any{"queueId": q.ID}}, runs, func(err error) {
-		for _, e := range entries {
+	offered := stamp(now)
+	for i, e := range with {
+		if e.StringProp("state") == domain.EntryReady {
+			rec, err := k.write(ctx, e, map[string]any{offerValue: offered})
+			if err != nil {
+				return err
+			}
+			with[i] = rec
+		}
+	}
+	values := map[string]any{"queueId": q.ID, offerValue: offered, startValue: q.StringProp(startValue)}
+	k.begin(q.ID, pipeline.RunRequest{PipelineID: q.StringProp("runPipelineId"), Values: values}, runs, func(err error) {
+		for _, e := range with {
 			if e.StringProp("state") == domain.EntryReady {
 				_, _ = k.write(context.Background(), e, to(domain.EntryWaitsForYou, "The queue could not start\n"+err.Error(), now))
 			}

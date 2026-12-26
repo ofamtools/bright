@@ -33,7 +33,7 @@ func queueActions() []ActionSpec {
 		{
 			ID: "queue.take", Noun: "queue", Verb: "take", Tier: "atomic", Mode: "normal",
 			Title: "Take what is ready", ShortLabel: "take",
-			Description: "Take the entries that are ready, the oldest first, for a run. One whose branch has a newer commit is made ready again instead. The run says with queue.done what is in, and with queue.put_back what it did not use.",
+			Description: "Take the entries that are ready, the oldest first, for a run. One whose branch has a newer commit is made ready again instead, and one that git cannot look at just now stays for the next run. The run says with queue.done what is in, and with queue.put_back what it did not use.",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "queue", Required: true},
 				{Name: "runId", Type: "ref", TargetKind: "run", Description: "Default: $BRIGHT_RUN_ID"},
@@ -42,7 +42,7 @@ func queueActions() []ActionSpec {
 		{
 			ID: "queue.give_back", Noun: "queue", Verb: "give_back", Tier: "atomic", Mode: "normal", Sends: true,
 			Title: "Give an entry back", ShortLabel: "give back",
-			Description: "Give an entry back to the one who handed it in, with the reason.",
+			Description: "Give an entry back to the one who handed it in, with the reason. Also while a run has it: branch.push of that run then refuses, so that it begins again without it. Refused from the moment the push begins.",
 			Params: append(entryParams(),
 				ParamSpec{Name: "reason", Type: "string", Required: true, Description: "Its first line is the short reason"},
 				ParamSpec{Name: "tries", Type: "json", Description: `How it was found out: [{"what": text, "ok": true or false, "result": text, "seconds": number}]`},
@@ -51,19 +51,19 @@ func queueActions() []ActionSpec {
 		{
 			ID: "queue.done", Noun: "queue", Verb: "done", Tier: "atomic", Mode: "normal",
 			Title: "Say that an entry is in", ShortLabel: "is in",
-			Description: "Say that the work with an entry is over and it is in. A run says it of each entry that it used. What it says nothing about stays in the queue.",
+			Description: "Say that the work with an entry is over and it is in. A run says it of each entry that it used. What it says nothing about stays in the queue. One that was given back too late, and is in all the same, says so.",
 			Params:      entryParams(),
 		},
 		{
 			ID: "queue.put_back", Noun: "queue", Verb: "put_back", Tier: "atomic", Mode: "normal",
 			Title: "Put an entry back for the next run", ShortLabel: "put back",
-			Description: "Say that this run does not use an entry that it took. It is made ready again and goes into the next one. After 3 times it waits for you.",
+			Description: "Say that this run does not use an entry that it took. It is made ready again and goes into the next one. After 3 times it waits for you. One that was given back meanwhile stays so.",
 			Params:      append(entryParams(), ParamSpec{Name: "reason", Type: "string"}),
 		},
 		{
 			ID: "queue.use_commit", Noun: "queue", Verb: "use_commit", Tier: "atomic", Mode: "normal",
 			Title: "Say for which commit an entry is ready", ShortLabel: "use commit",
-			Description: "Say for which commit an entry becomes ready, such as the one that was accepted. The pipeline that makes it ready says it. Without it that is the one which the branch has when that pipeline ends.",
+			Description: "Say for which commit an entry becomes ready, such as the one that was accepted. The pipeline that makes it ready says it. Without it that is the one which was handed in. When the branch has another one by the end, it is made ready again.",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "queue_entry", Required: true},
 				{Name: "commit", Type: "string", Required: true, Description: "On the branch of the entry, and the one that was handed in or a later one"},

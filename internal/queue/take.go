@@ -51,7 +51,7 @@ func Take(ctx context.Context, st *store.Store, queueID, runID string, head Head
 		if e.StringProp("state") != domain.EntryTaken || !had(e.StringProp("runId")) {
 			continue
 		}
-		rec, err := change(ctx, st, e.ID, map[string]any{"runId": runID}, domain.EntryTaken)
+		rec, err := change(ctx, st, e.ID, map[string]any{"runId": runID, "sendingAt": nil}, domain.EntryTaken)
 		if err != nil {
 			return Taken{}, err
 		}
@@ -64,9 +64,12 @@ func Take(ctx context.Context, st *store.Store, queueID, runID string, head Head
 		if e.StringProp("state") != domain.EntryReady {
 			continue
 		}
-		props, err := newer(ctx, e, head, time.Now())
+		props, unsure, err := newer(ctx, e, head, time.Now())
 		if err != nil {
 			return Taken{}, err
+		}
+		if unsure {
+			props["offeredAt"] = nil // it was not passed over, so it can start the next run
 		}
 		if props == nil {
 			props = to(domain.EntryTaken, "", time.Now())
@@ -87,21 +90,29 @@ func Take(ctx context.Context, st *store.Store, queueID, runID string, head Head
 }
 
 // newer is what becomes of an entry that is ready for another commit than its branch has now,
-// or nil when it is still right. A branch that cannot be read waits for a person.
-func newer(ctx context.Context, e domain.Record, head Head, now time.Time) (map[string]any, error) {
+// or nil when it is still right. unsure is true when nobody can say it at this moment: then the entry
+// stays as it is and says why.
+func newer(ctx context.Context, e domain.Record, head Head, now time.Time) (props map[string]any, unsure bool, err error) {
 	if head == nil || e.StringProp("branch") == "" {
-		return nil, nil
+		return nil, false, nil
 	}
 	commit, err := head(ctx, e)
 	switch {
 	case ctx.Err() != nil:
-		return nil, ctx.Err()
+		return nil, false, ctx.Err()
+	case errors.Is(err, ErrNoBranch):
+		return unreadable(err, now), false, nil
 	case err != nil:
-		return unreadable(err, now), nil
+		return lookLater(err), true, nil
 	case commit != e.StringProp("readyCommit"):
-		return again(e, commit, newerCommit, now), nil
+		return again(e, commit, newerCommit, now), false, nil
 	}
-	return nil, nil
+	return nil, false, nil
+}
+
+// lookLater keeps an entry where it is until git can say something about its branch.
+func lookLater(err error) map[string]any {
+	return map[string]any{"reason": "Its branch cannot be read just now, Bright looks again\n" + err.Error()}
 }
 
 func unreadable(err error, now time.Time) map[string]any {
@@ -126,10 +137,41 @@ func listed(entries []domain.Record) Taken {
 	return t
 }
 
+// takenBy are all entries that a run took, also under the ID that it had before a restart, and also
+// those that left it since. What it still has comes first.
+func takenBy(ctx context.Context, st *store.Store, runID string) ([]domain.Record, error) {
+	runs, err := st.RunAndBefore(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{runID} // the record of the run can be gone
+	for _, run := range runs {
+		if run.ID != runID {
+			ids = append(ids, run.ID)
+		}
+	}
+	var all []domain.Record
+	for _, id := range ids {
+		some, err := st.List(ctx, domain.Query{Kind: kind, Filters: map[string]string{"runId": id}})
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, some...)
+	}
+	left := func(e domain.Record) int {
+		if e.StringProp("state") == domain.EntryTaken {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(all, func(a, b domain.Record) int { return left(a) - left(b) })
+	return all, nil
+}
+
 // OfRun are the entries with these branches, or commits, that a run took. One that it did not
 // take is refused, so that a mistake in a step is seen.
 func OfRun(ctx context.Context, st *store.Store, runID string, branches []string) ([]string, error) {
-	all, err := st.List(ctx, domain.Query{Kind: kind, Filters: map[string]string{"runId": runID}})
+	all, err := takenBy(ctx, st, runID)
 	if err != nil {
 		return nil, err
 	}
@@ -144,8 +186,9 @@ func OfRun(ctx context.Context, st *store.Store, runID string, branches []string
 	return ids, nil
 }
 
-// UseCommit says for which commit an entry becomes ready. Without it that is the one which the
-// branch has when the run ends that makes it ready.
+// UseCommit says for which commit an entry becomes ready. Without it that is the one which was handed
+// in. When the branch has another one by the time the run ends, the entry is made ready again: nobody
+// said yes to that one.
 func UseCommit(ctx context.Context, st *store.Store, entryID, commit string) error {
 	return move(ctx, st, entryID, map[string]any{"readyCommit": commit}, domain.EntryGettingReady, domain.EntryWaitsForYou)
 }
@@ -156,19 +199,21 @@ func Done(ctx context.Context, st *store.Store, entryID string) error {
 	return move(ctx, st, entryID, to(domain.EntryDone, "", time.Now()), domain.EntryTaken, domain.EntryReady, domain.EntryWaitsForYou)
 }
 
-// PutBack says that this run does not use the entry. It is made ready again, for the next one.
+// PutBack says that this run does not use the entry. It is made ready again, for the next one. One
+// that was given back meanwhile stays so.
 func PutBack(ctx context.Context, st *store.Store, entryID, reason string) error {
 	rec, err := st.Get(ctx, domain.Ref{Kind: kind, ID: entryID})
 	if err != nil {
 		return err
 	}
-	if state := rec.StringProp("state"); state == domain.EntryGettingReady || state == domain.EntryReady {
+	if isOneOf(rec, domain.EntryGettingReady, domain.EntryReady, domain.EntryGivenBack) == nil {
 		return nil
 	}
 	return move(ctx, st, entryID, again(rec, rec.StringProp("readyCommit"), reason, time.Now()), domain.EntryTaken)
 }
 
-// GiveBack gives an entry back to the one who handed it in. tries say how it was found out.
+// GiveBack gives an entry back to the one who handed it in. tries say how it was found out. It is
+// refused while the entry goes out: then it is too late.
 func GiveBack(ctx context.Context, st *store.Store, entryID, reason string, tries ...Try) error {
 	if reason = strings.TrimSpace(reason); reason == "" {
 		return errors.New("say why it is given back")
@@ -177,7 +222,13 @@ func GiveBack(ctx context.Context, st *store.Store, entryID, reason string, trie
 	if len(tries) > 0 {
 		props["tries"] = tries
 	}
-	return move(ctx, st, entryID, props, domain.EntryGettingReady, domain.EntryReady, domain.EntryTaken, domain.EntryWaitsForYou)
+	_, err := st.PatchIf(ctx, domain.Ref{Kind: kind, ID: entryID}, props, func(now domain.Record) error {
+		if now.StringProp("state") == domain.EntryTaken && now.StringProp("sendingAt") != "" {
+			return fmt.Errorf("%q is going out right now, so it cannot be given back any more", now.Title())
+		}
+		return isOneOf(now, domain.EntryGettingReady, domain.EntryReady, domain.EntryTaken, domain.EntryWaitsForYou)
+	})
+	return unlessThere(err, props)
 }
 
 // Close takes an entry out of the queue. What a run has taken can only be given back.
@@ -191,6 +242,10 @@ func Close(ctx context.Context, st *store.Store, entryID string) error {
 // step that is run again after a restart does no harm.
 func move(ctx context.Context, st *store.Store, id string, props map[string]any, from ...string) error {
 	_, err := change(ctx, st, id, props, from...)
+	return unlessThere(err, props)
+}
+
+func unlessThere(err error, props map[string]any) error {
 	var other *StateError
 	if errors.As(err, &other) && other.is(props["state"]) {
 		return nil
@@ -227,7 +282,7 @@ func StartNow(ctx context.Context, st *store.Store, queueID string) error {
 			props = to(domain.EntryGettingReady, "", now)
 			props["askedAt"], props["readyCommit"] = stamp(now), nil
 		}
-		props["goesAlong"], props["timesAgain"] = nil, nil
+		props["goesAlong"], props["timesAgain"], props["offeredAt"] = nil, nil, nil
 		if err := move(ctx, st, e.ID, props, domain.EntryWaitsForYou); err != nil && !errors.As(err, new(*StateError)) {
 			return err
 		}

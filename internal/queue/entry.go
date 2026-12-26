@@ -39,6 +39,10 @@ type Try struct {
 	Seconds float64 `json:"seconds"`
 }
 
+// ErrNoBranch is what a Head answers when git says that the branch is not there. Any other error can
+// pass, so the branch is looked at again.
+var ErrNoBranch = errors.New("there is no such branch any more")
+
 // Head says which commit the branch of an entry has now.
 type Head func(ctx context.Context, entry domain.Record) (string, error)
 
@@ -172,7 +176,7 @@ func again(e domain.Record, commit, reason string, at time.Time) map[string]any 
 		props["commit"] = commit
 	}
 	props["timesAgain"], props["askedAt"] = times, stamp(at)
-	for _, key := range []string{"readyAt", "readyRunId", "readyCommit", "goesAlong"} {
+	for _, key := range []string{"readyAt", "readyRunId", "readyCommit", "goesAlong", "offeredAt"} {
 		props[key] = nil
 	}
 	return props
@@ -199,19 +203,21 @@ func (e *StateError) Error() string {
 // change writes to an entry only while it is in one of the states from. Two that want the same
 // entry at the same time get it one after the other, and the second one finds it changed.
 func change(ctx context.Context, st *store.Store, id string, props map[string]any, from ...string) (domain.Record, error) {
-	return st.PatchIf(ctx, domain.Ref{Kind: kind, ID: id}, props, func(now domain.Record) error {
-		if state := now.StringProp("state"); !slices.Contains(from, state) {
-			return &StateError{title: now.Title(), state: state}
-		}
-		return nil
-	})
+	return st.PatchIf(ctx, domain.Ref{Kind: kind, ID: id}, props, func(now domain.Record) error { return isOneOf(now, from...) })
+}
+
+func isOneOf(e domain.Record, states ...string) error {
+	if state := e.StringProp("state"); !slices.Contains(states, state) {
+		return &StateError{title: e.Title(), state: state}
+	}
+	return nil
 }
 
 func stamp(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
 
 // to is a patch that brings an entry into a state.
 func to(state, reason string, at time.Time) map[string]any {
-	props := map[string]any{"state": state, "stateSince": stamp(at), "reason": nil}
+	props := map[string]any{"state": state, "stateSince": stamp(at), "reason": nil, "sendingAt": nil}
 	if reason != "" {
 		props["reason"] = reason
 	}

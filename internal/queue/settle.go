@@ -49,11 +49,12 @@ func (k *Keeper) settle(ctx context.Context, e domain.Record, runs *runBook, now
 }
 
 // isReady is for an entry with which nothing more has to be done. It is ready for the commit that
-// the pipeline named, or else for the one that the branch has now.
+// the pipeline named, or else for the one that was handed in. When the branch has another one now,
+// nobody said yes to that, so the entry is made ready again.
 func (k *Keeper) isReady(ctx context.Context, e domain.Record, runID string, now time.Time) (domain.Record, error) {
 	_, head := k.uses()
 	props := to(domain.EntryReady, "", now)
-	props["readyAt"] = stamp(now)
+	props["readyAt"], props["offeredAt"] = stamp(now), nil
 	if runID != "" {
 		props["readyRunId"] = runID
 	}
@@ -63,12 +64,14 @@ func (k *Keeper) isReady(ctx context.Context, e domain.Record, runID string, now
 			var err error
 			if has, err = head(ctx, e); ctx.Err() != nil {
 				return e, ctx.Err()
-			} else if err != nil {
+			} else if errors.Is(err, ErrNoBranch) {
 				return k.write(ctx, e, unreadable(err, now))
+			} else if err != nil {
+				return k.say(ctx, e, lookLater(err))
 			}
 		}
-		named := e.StringProp("readyCommit")
-		if props["readyCommit"] = cmp.Or(named, has); named != "" && head != nil && named != has {
+		named := cmp.Or(e.StringProp("readyCommit"), e.StringProp("commit"), has)
+		if props["readyCommit"] = named; has != "" && head != nil && named != has {
 			props = again(e, has, newerCommit, now)
 		}
 	}
@@ -97,8 +100,8 @@ func (k *Keeper) settleTaken(ctx context.Context, e domain.Record, runs *runBook
 
 // passedOver is for what was ready when a run began that is over now, and is still ready. It
 // must not start the same again and again: it goes along with the next, or waits for a person.
-func (k *Keeper) passedOver(ctx context.Context, e domain.Record, runs *runBook, run domain.Record, since, now time.Time) (domain.Record, error) {
-	if e.StringProp("state") != domain.EntryReady || domain.EntryTime(e, "readyAt").After(since) {
+func (k *Keeper) passedOver(ctx context.Context, e domain.Record, runs *runBook, run domain.Record, begin startOf, now time.Time) (domain.Record, error) {
+	if e.StringProp("state") != domain.EntryReady || !begin.had(e) {
 		return e, nil
 	}
 	if domain.RunEnded(run) && run.StringProp("status") != "passed" {
@@ -128,6 +131,32 @@ func (k *Keeper) write(ctx context.Context, e domain.Record, props map[string]an
 	return rec, err
 }
 
+// say changes what an entry says about itself, and nothing when it says that already.
+func (k *Keeper) say(ctx context.Context, e domain.Record, props map[string]any) (domain.Record, error) {
+	for name, value := range props {
+		if e.StringProp(name) != value {
+			return k.write(ctx, e, props)
+		}
+	}
+	return e, nil
+}
+
+// notFromTomorrow brings the times of an entry back to now after the clock went back. A queue would
+// wait until the clock is there again.
+func (k *Keeper) notFromTomorrow(ctx context.Context, e domain.Record, now time.Time) (domain.Record, error) {
+	const littleWhile = 5 * time.Second // it can have come in during this look
+	props := map[string]any{}
+	for _, name := range []string{"handedInAt", "readyAt"} {
+		if domain.EntryTime(e, name).After(now.Add(littleWhile)) {
+			props[name] = stamp(now)
+		}
+	}
+	if len(props) == 0 || !domain.EntryWaits(e.StringProp("state")) {
+		return e, nil
+	}
+	return k.write(ctx, e, props)
+}
+
 // valuesOf is what the pipeline that makes an entry ready can read. earlier is the hand-in of the
 // same branch before this one: why it came back, at which commit, and what its agent left. With the
 // same commit nobody has repaired it yet. These are empty when it is the first one.
@@ -136,7 +165,7 @@ func valuesOf(e, earlier domain.Record) map[string]any {
 	if own, ok := e.Props["values"].(map[string]any); ok {
 		maps.Copy(values, own)
 	}
-	for _, name := range []string{"title", "branch", "commit", "text", "handoff", "path", "paneId", "laneId", "taskId", "repoId", "queueId"} {
+	for _, name := range []string{"title", "branch", "commit", "text", "handoff", "path", "paneId", "laneId", "taskId", "repoId", "queueId", askValue} {
 		values[name] = e.StringProp(name)
 	}
 	values["entryId"] = e.ID
@@ -168,7 +197,9 @@ func (k *Keeper) hold(ctx context.Context, q domain.Record, entries []domain.Rec
 	}
 	if !q.BoolProp("held") {
 		for _, run := range runs.heldBy(q.ID) {
-			pauser.Resume(runs.latest(run).ID)
+			if last := runs.latest(run); !pauser.Resume(last.ID) && !domain.RunEnded(last) && last.StringProp("status") == "paused" {
+				continue // it cannot go on yet, and the next look tries again
+			}
 			if _, err := k.store.Patch(ctx, run.Ref(), map[string]any{"heldByQueueId": nil}); err != nil {
 				return err
 			}
@@ -185,11 +216,17 @@ func (k *Keeper) hold(ctx context.Context, q domain.Record, entries []domain.Rec
 		}
 	}
 	for _, run := range at {
-		if run.StringProp("heldByQueueId") != "" || domain.RunEnded(run) || run.StringProp("status") == "paused" || !runs.follows(run) {
+		if domain.RunEnded(run) || run.StringProp("status") == "paused" || !runs.follows(run) {
 			continue
 		}
-		if pauser.Pause(run.ID) {
+		// First the note, so that whoever comes after this daemon knows that no person paused it.
+		if run.StringProp("heldByQueueId") == "" {
 			if _, err := k.store.Patch(ctx, run.Ref(), map[string]any{"heldByQueueId": q.ID}); err != nil {
+				return err
+			}
+		}
+		if !pauser.Pause(run.ID) {
+			if _, err := k.store.Patch(ctx, run.Ref(), map[string]any{"heldByQueueId": nil}); err != nil {
 				return err
 			}
 		}
@@ -197,25 +234,28 @@ func (k *Keeper) hold(ctx context.Context, q domain.Record, entries []domain.Rec
 	return nil
 }
 
-// tellOf lets the one who handed in know that it came back, once.
-func (k *Keeper) tellOf(ctx context.Context, e domain.Record) error {
-	state := e.StringProp("state")
+// tellAgain is how long Bright waits before it tells somebody again whom it could not tell.
+const tellAgain = 5 * time.Minute
+
+// tellOf lets the one who handed in know that it came back, once. When that fails it tries again.
+func (k *Keeper) tellOf(ctx context.Context, e domain.Record, now time.Time) error {
+	state, later := e.StringProp("state"), domain.EntryTime(e, "tellAgainAt")
 	tell, _ := k.uses()
-	if tell == nil || e.StringProp("told") != "" || state != domain.EntryGivenBack && state != domain.EntryStopped {
+	if tell == nil || e.StringProp("told") != "" && (later.IsZero() || later.After(now)) || state != domain.EntryGivenBack && state != domain.EntryStopped {
 		return nil
 	}
-	told := "Nobody: it is not known who handed it in"
+	props := map[string]any{"told": "Nobody: it is not known who handed it in", "tellAgainAt": nil}
 	if pane := e.StringProp("paneId"); pane != "" {
 		text := fmt.Sprintf("%q came back from the queue. Why:\n%s\n\nWhen it is repaired, hand it in again (queue.add).", e.Title(), e.StringProp("reason"))
 		note, err := tell(ctx, pane, text)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if told = cmp.Or(note, "Told"); err != nil {
-			told = "Not told: " + err.Error()
+		if props["told"] = cmp.Or(note, "Told"); err != nil {
+			props["told"], props["tellAgainAt"] = "Not told yet: "+err.Error(), stamp(now.Add(tellAgain))
 		}
 	}
-	_, err := change(ctx, k.store, e.ID, map[string]any{"told": told}, state)
+	_, err := change(ctx, k.store, e.ID, props, state)
 	if errors.As(err, new(*StateError)) {
 		return nil
 	}

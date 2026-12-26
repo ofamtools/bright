@@ -108,23 +108,59 @@ func (b *runBook) byName(id string) (domain.Record, bool) {
 	return b.latest(run), ok
 }
 
-// makes is the run that makes an entry ready since the last time that was asked for.
-func (b *runBook) makes(entry domain.Record) (domain.Record, bool) {
-	runs := b.forEntry[entry.ID]
-	if len(runs) == 0 || runs[len(runs)-1].CreatedAt.Before(domain.EntryTime(entry, "askedAt")) {
-		return domain.Record{}, false
-	}
-	return b.latest(runs[len(runs)-1]), true
+// Values with which the keeper starts a run. Each is the time of a wish, and says to which one the run
+// belongs. Only whether it is the same counts, so it does not matter when the clock goes back. A run
+// that somebody started by hand has none of them, and there the times have to do.
+const (
+	askValue   = "askedAt"    // on the entry: it is to be made ready
+	offerValue = "offeredAt"  // on the entries that were ready when the queue started
+	startValue = "startNowAt" // on the queue: somebody asked for a start
+)
+
+func startedFor(run domain.Record, value string) string {
+	values, _ := run.Props["values"].(map[string]any)
+	at, _ := values[value].(string)
+	return at
 }
 
-// started is the last start of a queue: the run as it is now, and when the first one began.
-func (b *runBook) started(queueID string) (run domain.Record, since time.Time, ok bool) {
+// makes is the run that makes an entry ready since the last time that was asked for.
+func (b *runBook) makes(entry domain.Record) (domain.Record, bool) {
+	for _, run := range slices.Backward(b.forEntry[entry.ID]) {
+		asked := startedFor(run, askValue)
+		if asked != "" && asked == entry.StringProp(askValue) || asked == "" && !run.CreatedAt.Before(domain.EntryTime(entry, askValue)) {
+			return b.latest(run), true
+		}
+	}
+	return domain.Record{}, false
+}
+
+// startOf is a start of a queue.
+type startOf struct{ first domain.Record }
+
+// had is true for an entry that was ready when the queue started.
+func (s startOf) had(entry domain.Record) bool {
+	if offered := startedFor(s.first, offerValue); offered != "" {
+		return offered == entry.StringProp(offerValue)
+	}
+	return !domain.EntryTime(entry, "readyAt").After(s.first.CreatedAt)
+}
+
+// wasAskedFor is true when somebody asked for this start on the queue.
+func (s startOf) wasAskedFor(queue domain.Record) bool {
+	if startedFor(s.first, offerValue) != "" {
+		return startedFor(s.first, startValue) == queue.StringProp(startValue)
+	}
+	return !s.first.CreatedAt.Before(domain.EntryTime(queue, startValue))
+}
+
+// started is the last start of a queue, and its run as it is now.
+func (b *runBook) started(queueID string) (run domain.Record, begin startOf, ok bool) {
 	runs := b.forQueue[queueID]
 	if len(runs) == 0 {
-		return run, since, false
+		return run, begin, false
 	}
-	first := runs[len(runs)-1]
-	return b.latest(first), first.CreatedAt, true
+	begin = startOf{first: runs[len(runs)-1]}
+	return b.latest(begin.first), begin, true
 }
 
 func (b *runBook) follows(run domain.Record) bool { return slices.Contains(b.followed, run.ID) }

@@ -17,6 +17,7 @@ import (
 	"bright/internal/gittrack"
 	"bright/internal/gitwork"
 	"bright/internal/pipeline"
+	"bright/internal/queue"
 	"bright/internal/store"
 )
 
@@ -103,7 +104,7 @@ func (d *Dispatcher) dispatchBranch(ctx context.Context, actionID string, args m
 		return answer("The next one is "+tag, map[string]any{"tag": tag, "version": strings.TrimPrefix(tag, strArg(args, "prefix"))})
 	case "branch.push":
 		tag, names := strArg(args, "tag"), listArg(args, "branches")
-		commit, err := w.repo().Push(ctx, names, tag, strArg(args, "message"), strArg(args, "commit"))
+		commit, err := d.pushOf(ctx, w.repo(), runArg(args), names, tag, strArg(args, "message"), strArg(args, "commit"))
 		if err != nil {
 			return Result{}, err
 		}
@@ -121,6 +122,21 @@ func (d *Dispatcher) dispatchBranch(ctx context.Context, actionID string, args m
 		return Result{ActionID: actionID, Message: message, Data: map[string]any{"breaking": got.Breaking, "output": got.Output, "tries": got.Tries, "answer": word}}, err
 	}
 	return Result{}, fmt.Errorf("unknown branch action %q", actionID)
+}
+
+// pushOf pushes for a run. What the run took from a queue goes along or was given back, and this is where
+// it is decided: afterwards it is too late.
+func (d *Dispatcher) pushOf(ctx context.Context, repo *gitwork.Repo, runID string, names []string, tag, message, commit string) (string, error) {
+	notSent, err := queue.Sending(ctx, d.store, runID, func(one string) bool { return repo.GoesOutWith(ctx, one, commit) })
+	if err != nil {
+		return "", fmt.Errorf("nothing is pushed: %w", err)
+	}
+	pushed, err := repo.Push(ctx, names, tag, message, commit)
+	var nameless *gitwork.NamelessTagError
+	if err != nil && !errors.As(err, &nameless) {
+		notSent()
+	}
+	return pushed, err
 }
 
 func (d *Dispatcher) mergeSet(ctx context.Context, actionID string, args map[string]any, w branchWork, branches []string) (Result, error) {
@@ -151,6 +167,8 @@ func (d *Dispatcher) mergeSet(ctx context.Context, actionID string, args map[str
 	message := fmt.Sprintf("Together in %s: %s", set.Folder, strings.Join(set.Merged, ", "))
 	if len(set.Merged) == 0 {
 		message = "None could be merged. " + set.Folder + " has the base alone"
+	} else if set.Commit == set.Base {
+		message = "Nothing new: the base has all of it already, " + strings.Join(set.Merged, ", ")
 	}
 	if len(set.Clashes) > 0 {
 		message += ". Left out: " + clashText(set.Clashes)
@@ -159,7 +177,7 @@ func (d *Dispatcher) mergeSet(ctx context.Context, actionID string, args map[str
 		message += ". What was in the folder before is under " + set.Kept
 	}
 	return Result{ActionID: actionID, Message: message, Warnings: set.Notes, Done: map[string]any{
-		"folder": set.Folder, "commit": set.Commit, "base": set.Base, "merged": set.Merged, "commits": set.Commits,
+		"answer": set.Answer, "folder": set.Folder, "commit": set.Commit, "base": set.Base, "merged": set.Merged, "commits": set.Commits,
 		"clashed": set.Clashed, "clashes": set.Clashes, "kept": set.Kept, "notes": set.Notes,
 	}}, nil
 }
@@ -304,6 +322,10 @@ func (d *Dispatcher) lookAgain(ctx context.Context, dir string) {
 func clashText(clashes []gitwork.Clash) string {
 	var out []string
 	for _, c := range clashes {
+		if c.With == "" {
+			out = append(out, c.Branch+": "+c.Why)
+			continue
+		}
 		if len(c.Files) == 0 {
 			out = append(out, fmt.Sprintf("%s clashes with %s: %s", c.Branch, c.With, c.Why))
 			continue

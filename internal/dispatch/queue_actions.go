@@ -73,19 +73,21 @@ func (d *Dispatcher) queueLeave(ctx context.Context, actionID string, args map[s
 			return Result{}, err
 		}
 	}
+	var failed []error
 	word := map[string]string{"queue.give_back": "Given back", "queue.done": "In", "queue.put_back": "Put back for the next run"}[actionID]
 	for _, id := range ids {
 		switch actionID {
 		case "queue.give_back":
 			err = queue.GiveBack(ctx, d.store, id, reason, tries...)
 		case "queue.done":
-			err = queue.Done(ctx, d.store, id)
+			err = queue.WentOut(ctx, d.store, runID, id)
 		default:
 			err = queue.PutBack(ctx, d.store, id, reason)
 		}
-		if err != nil {
-			return Result{}, err
-		}
+		failed = append(failed, err) // one must not keep the others from it
+	}
+	if err := errors.Join(failed...); err != nil {
+		return Result{}, err
 	}
 	if len(ids) == 0 {
 		word = "Nothing named, so nothing changed"
@@ -255,13 +257,19 @@ func (d *Dispatcher) queueUseCommit(ctx context.Context, actionID, id, commit st
 	return Result{ActionID: actionID, Message: fmt.Sprintf("%s becomes ready for the commit %.8s", e.Title(), full), Done: map[string]any{"commit": full}}, nil
 }
 
-// BranchHead is the last commit of the branch of a queue entry.
+// BranchHead is the last commit of the branch of a queue entry. That it is gone is said only when git
+// could look and did not find it.
 func (d *Dispatcher) BranchHead(ctx context.Context, e domain.Record) (string, error) {
 	dir, err := d.folderOfEntry(ctx, e)
 	if err != nil {
 		return "", err
 	}
-	return gitSays(ctx, dir, "rev-parse", "--verify", "refs/heads/"+e.StringProp("branch")+"^{commit}")
+	head, err := gitSays(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+e.StringProp("branch")+"^{commit}")
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 && ctx.Err() == nil {
+		return "", fmt.Errorf("%w: %s in %s", queue.ErrNoBranch, e.StringProp("branch"), dir)
+	}
+	return head, err
 }
 
 // folderOfEntry is where git can be asked about an entry: its repo, which stays when the
