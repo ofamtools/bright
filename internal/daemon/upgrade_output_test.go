@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,4 +146,33 @@ func TestUpgradeLosesNoOutputAndNoKeys(t *testing.T) {
 		t.Errorf("typed %d keys, read:\n%s", keys, read)
 	}
 	t.Logf("%d lines, %d keys", len(got), keys)
+}
+
+// The client that asked for the upgrade may be gone.
+func TestUpgradeNeedsNoOtherClient(t *testing.T) {
+	srv, cli, _ := startTestDaemon(t)
+	reached := make(chan struct{})
+	srv.SetExecFunc(func(string, []string, []string) error {
+		close(reached)
+		return nil
+	})
+	if !srv.work.begin() {
+		t.Fatal("no work can begin")
+	}
+	if _, err := cli.UpgradeDaemon("/bin/ls"); err != nil {
+		t.Fatal(err)
+	}
+	_ = cli.Detach()
+	last, err := net.Dial("unix", srv.sockPath) // the listener waits for the next one after it
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	_ = last.Close()
+	srv.work.end()
+	select {
+	case <-reached:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the upgrade waits for somebody to connect")
+	}
 }
