@@ -82,7 +82,7 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 	}
 	cursor := -1
 	if a.sideTabs.dragging() && a.moves.moving() != "" {
-		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.name() == a.moves.moving() })
+		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && orderedName(row) == a.moves.moving() })
 	} else if on >= 0 {
 		cursor = slices.IndexFunc(lines, func(row sideRow) bool { return row.target != "" && row.target == a.sideTabs.row() })
 	}

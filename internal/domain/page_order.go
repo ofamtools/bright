@@ -20,10 +20,10 @@ const (
 	NumberOfPage  = "page"
 )
 
-// ordered are the pages of Bright that existed before you could order them. Any other one came
+// ordered are the pages of Bright that existed before you could order them, up to v0.3.117. Any other one came
 // with a later release: it takes no number by itself.
 var ordered = strings.Fields("focus feed agents tasks pipelines data config questions prototypes " +
-	"replay activity prompts files today checklists schedules coordination whatsnew by_pane nouns system helpers topics prs noise my_questions")
+	"replay activity prompts files today checklists schedules coordination whatsnew by_pane nouns system helpers topics prs noise my_questions branches")
 
 // PageGroup is a head with the rows below it. The first one, of the main pages, has no head.
 type PageGroup struct {
@@ -70,13 +70,13 @@ type orderLine struct {
 
 const groupName = "group:"
 
-func (l orderLine) key() string { return strings.TrimPrefix(l.name, groupName) }
+func lineKey(l orderLine) string { return strings.TrimPrefix(l.name, groupName) }
 
-func (l orderLine) text() string {
+func lineText(l orderLine) string {
 	out := l.name
 	if l.head {
 		out = strings.TrimSpace("= " + l.title)
-		if key := l.key(); !strings.HasPrefix(key, ownGroup) {
+		if key := lineKey(l); !strings.HasPrefix(key, ownGroup) {
 			out = strings.TrimSpace("= " + key + " " + l.title)
 		}
 	}
@@ -134,7 +134,7 @@ func (o *PageOrder) freeKey(title string) string {
 func (o *PageOrder) Text() string {
 	lines := make([]string, len(o.lines))
 	for i, l := range o.lines {
-		lines[i] = l.text()
+		lines[i] = lineText(l)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -188,10 +188,10 @@ func (o *PageOrder) lay(rows []PageRow) PageLayout {
 	for _, l := range o.lines {
 		if l.head {
 			title := l.title
-			if !strings.HasPrefix(l.key(), ownGroup) {
-				title = cmp.Or(title, GroupTitle(l.key()))
+			if !strings.HasPrefix(lineKey(l), ownGroup) {
+				title = cmp.Or(title, GroupTitle(lineKey(l)))
 			}
-			out.Groups = append(out.Groups, PageGroup{Key: l.key(), Title: title, Hidden: l.hidden})
+			out.Groups = append(out.Groups, PageGroup{Key: lineKey(l), Title: title, Hidden: l.hidden})
 			continue
 		}
 		at := slices.IndexFunc(rows, func(p PageRow) bool { return RowName(p) == l.name })
@@ -319,7 +319,7 @@ func (o *PageOrder) Fill(l PageLayout) {
 	section := ""
 	o.lines = slices.DeleteFunc(o.lines, func(l2 orderLine) bool {
 		if l2.head {
-			section = l2.key()
+			section = lineKey(l2)
 			return false
 		}
 		return section == PagesNew && strings.HasPrefix(l2.name, "page:") && !l.has(l2.name)
@@ -373,7 +373,7 @@ func (o *PageOrder) Hide(name string, hidden bool) bool {
 	if at < 0 || o.lines[at].hidden == hidden {
 		return false
 	}
-	if hidden && o.lines[at].head && strings.HasPrefix(o.lines[at].key(), ownGroup) {
+	if hidden && o.lines[at].head && strings.HasPrefix(lineKey(o.lines[at]), ownGroup) {
 		o.lines = slices.Delete(o.lines, at, at+1)
 		return true
 	}
@@ -448,7 +448,7 @@ func (o *PageOrder) Rename(name, title string) (string, error) {
 		return name, nil
 	}
 	l.title = title
-	if strings.HasPrefix(l.key(), ownGroup) {
+	if strings.HasPrefix(lineKey(*l), ownGroup) {
 		l.name = ""
 		o.lines[at].name = groupName + o.freeKey(title)
 	}
@@ -465,7 +465,7 @@ func (o *PageOrder) GroupHolding(name string) string {
 	section := PagesMain
 	for _, l := range o.lines {
 		if l.head {
-			section = l.key()
+			section = lineKey(l)
 		} else if l.name == name {
 			return section
 		}

@@ -159,14 +159,14 @@ func (a *App) sideRowOf(target string) (sideRow, bool) {
 // goToPage puts the keys on the line of a page or a group, by its name in the order.
 func (a *App) goToPage(name string) {
 	for _, row := range a.sideRows() {
-		if row.name() == name {
+		if orderedName(row) == name {
 			a.sideTabs.goTo(row.target)
 		}
 	}
 }
 
-// name is what the order calls the line. A task has none.
-func (r sideRow) name() string {
+// orderedName is what the order calls the line. A task has none.
+func orderedName(r sideRow) string {
 	switch {
 	case r.head:
 		return domain.HeadName(r.page.Group)
@@ -180,7 +180,7 @@ const fixedOrder = "The pages have their fixed order. The setting “Your Own Or
 
 // moveSideTab moves a row by some lines. It is saved when you stop.
 func (a *App) moveSideTab(row sideRow, delta int) string {
-	name := row.name()
+	name := orderedName(row)
 	if name == "" {
 		return "A task stands under Agents and moves with it"
 	}
@@ -257,14 +257,14 @@ func (a *App) askGroupName(title, was string, then func(name string) (string, er
 
 // newPageGroup starts a group above a row.
 func (a *App) newPageGroup(row sideRow) string {
-	name := row.name()
+	name := orderedName(row)
 	if name == "" {
 		return "A task stands under Agents: a group starts above a page"
 	}
 	a.askGroupName("Name of the Group", "", func(title string) (string, error) {
 		res, err := a.changePages("page.group", map[string]any{"name": cmp.Or(title, "-"), "above": name})
 		rows := a.sideRows()
-		if i := slices.IndexFunc(rows, func(row sideRow) bool { return row.name() == name }); err == nil && i > 0 {
+		if i := slices.IndexFunc(rows, func(row sideRow) bool { return orderedName(row) == name }); err == nil && i > 0 {
 			a.sideTabs.goTo(rows[i-1].target)
 		}
 		return res.Message, err
@@ -277,17 +277,17 @@ func (a *App) renamePageGroup(row sideRow) string {
 		return "Only a group has a name to change here"
 	}
 	a.askGroupName("New Name of the Group", row.page.Title, func(title string) (string, error) {
-		res, err := a.changePages("page.group", map[string]any{"name": cmp.Or(title, "-"), "rename": row.name()})
+		res, err := a.changePages("page.group", map[string]any{"name": cmp.Or(title, "-"), "rename": orderedName(row)})
 		return res.Message, err // the keys stay at their place, on the group
 	})
 	return ""
 }
 
 func (a *App) hideSideTab(row sideRow) string {
-	if row.name() == "" {
+	if orderedName(row) == "" {
 		return "A task is in the list as long as it has a pane"
 	}
-	res, err := a.changePages("page.hide", map[string]any{"page": row.name()})
+	res, err := a.changePages("page.hide", map[string]any{"page": orderedName(row)})
 	if err != nil {
 		a.setStatus(err.Error(), true)
 	}
@@ -300,10 +300,10 @@ func (a *App) pinOwnTab(row sideRow) string {
 	var err error
 	switch row.page.From {
 	case domain.PagesNew:
-		res, err = a.changePages("page.unhide", map[string]any{"page": row.name()})
-		a.goToPage(row.name())
+		res, err = a.changePages("page.unhide", map[string]any{"page": orderedName(row)})
+		a.goToPage(orderedName(row))
 	case domain.PagesPinned:
-		res, err = a.changePages("page.hide", map[string]any{"page": row.name()})
+		res, err = a.changePages("page.hide", map[string]any{"page": orderedName(row)})
 	default:
 		return "Only new and pinned pages can be pinned here. - hides any page"
 	}
@@ -411,7 +411,7 @@ func (a *App) pageOrderAction(actionID string, row sideRow, args map[string]any)
 	case "ui.tabs.hide":
 		msg = a.hideSideTab(row)
 	case "ui.tabs.hidden":
-		a.openHiddenPages(row.name())
+		a.openHiddenPages(orderedName(row))
 	case "ui.tabs.take_back":
 		msg = a.takeBackPages()
 	}

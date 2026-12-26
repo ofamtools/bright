@@ -61,7 +61,7 @@ func (a *App) pullSideRow(x, y int) {
 	}
 	row, found := a.sideRowOf(target)
 	over, there := a.sideRowOf(rowOfZone(hits[0]))
-	name, to := row.name(), over.name()
+	name, to := orderedName(row), orderedName(over)
 	if !found || !there || name == "" || to == "" || name == to {
 		return
 	}

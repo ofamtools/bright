@@ -7,7 +7,7 @@ import (
 
 // FixedNumbersUntil is the last release whose notes name a page by its fixed number: g 4 in
 // them is Tasks. Later notes say {page:tasks} instead.
-const FixedNumbersUntil = "v0.3.116"
+const FixedNumbersUntil = "v0.3.117"
 
 var (
 	pageWord   = regexp.MustCompile(`\{page:([a-z_]+)\}`)

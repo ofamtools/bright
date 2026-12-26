@@ -26,8 +26,8 @@ type ownTab struct {
 	open, keys bool
 }
 
-// label is the text of a tab. names is the room for a name, short leaves only the number.
-func (t ownTab) label(names int, short, keys bool) string {
+// ownLabel is the text of a tab. names is the room for a name, short leaves only the number.
+func ownLabel(t ownTab, names int, short, keys bool) string {
 	p := t.row.page
 	if t.row.head {
 		switch {
@@ -58,8 +58,8 @@ type ownBar struct {
 	more, unread int
 }
 
-func (b ownBar) width() int {
-	w := textWidth(b.moreSign()) + textWidth(newSign(b.unread))
+func ownWidth(b ownBar) int {
+	w := textWidth(moreSign(b)) + textWidth(newSign(b.unread))
 	for i, text := range b.texts {
 		w += textWidth(text)
 		if b.tabs[i].open || b.tabs[i].keys {
@@ -69,7 +69,7 @@ func (b ownBar) width() int {
 	return w
 }
 
-func (b ownBar) moreSign() string {
+func moreSign(b ownBar) string {
 	if b.more == 0 {
 		return ""
 	}
@@ -82,15 +82,15 @@ func fitOwnBar(tabs []ownTab, keys bool, room int) ownBar {
 	lay := func(tabs []ownTab, names int, short bool) ownBar {
 		b := ownBar{tabs: tabs}
 		for _, t := range tabs {
-			b.texts = append(b.texts, t.label(names, short, keys))
+			b.texts = append(b.texts, ownLabel(t, names, short, keys))
 		}
 		return b
 	}
-	if b := lay(tabs, ownTabName, false); b.width() <= room {
+	if b := lay(tabs, ownTabName, false); ownWidth(b) <= room {
 		return b
 	}
 	for names := ownTabName; names > 6; names-- {
-		if b := lay(tabs, names, true); b.width() <= room {
+		if b := lay(tabs, names, true); ownWidth(b) <= room {
 			return b
 		}
 	}
@@ -102,7 +102,7 @@ func fitOwnBar(tabs []ownTab, keys bool, room int) ownBar {
 		for at >= 0 && (left[at].open || left[at].keys) {
 			at--
 		}
-		if at < 0 || b.width() <= room {
+		if at < 0 || ownWidth(b) <= room {
 			return b
 		}
 		if row := left[at].row; !row.head || row.closed {
@@ -138,7 +138,7 @@ func (a *App) drawOwnTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	least := 1 + badgesWidth(topBadge{label: brandLabel})
 	for _, t := range tabs {
 		if t.open || t.keys {
-			least += textWidth(t.label(ownTabName, true, keys)) + 1
+			least += textWidth(ownLabel(t, ownTabName, true, keys)) + 1
 		} else if t.row.page.Key != "" {
 			least += textWidth(t.row.page.Key)
 		}
@@ -154,7 +154,7 @@ func (a *App) drawOwnTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	for i, t := range fit.tabs {
 		x = a.drawOwnTab(x, end, t, fit.texts[i], pal)
 	}
-	x = a.drawBarSign(x, end, fit.moreSign(), "pins", pal.TextDim, 0, pal)
+	x = a.drawBarSign(x, end, moreSign(fit), "pins", pal.TextDim, 0, pal)
 	if b := bar.loose; b.label != "" {
 		x = a.screen.DrawBadge(x, 0, end, b.label, b.fg, b.bg, true) + 1
 	}
