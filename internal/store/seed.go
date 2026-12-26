@@ -278,8 +278,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		return err
 	}
 
-	// Default reusable pipelines (available in normal mode — run on any task via `p`)
-	if err := seedDefaultPipelines(ctx, s); err != nil {
+	if err := seedPipelines(ctx, s); err != nil {
 		return err
 	}
 
@@ -321,24 +320,6 @@ func seedDefaultTags(ctx context.Context, s *Store) (int, error) {
 		props map[string]any
 	}{
 		{
-			id: "tag-queue-tdd",
-			props: map[string]any{
-				"name":              "queue:tdd",
-				"color":             "violet",
-				"description":       "Queue for the 7-Step TDD & Hill-Climbing pipeline",
-				"defaultPipelineId": "pipe-tdd-7step",
-			},
-		},
-		{
-			id: "tag-queue-quick",
-			props: map[string]any{
-				"name":              "queue:quick",
-				"color":             "cyan",
-				"description":       "Queue for quick single-agent delegation",
-				"defaultPipelineId": "pipe-delegate",
-			},
-		},
-		{
 			id: "tag-ai",
 			props: map[string]any{
 				"name":        "ai",
@@ -379,7 +360,10 @@ func seedDefaultTags(ctx context.Context, s *Store) (int, error) {
 			},
 		},
 	}
-	created := 0
+	created, err := seedPipelineTags(ctx, s)
+	if err != nil {
+		return created, err
+	}
 	for _, tg := range tags {
 		added, err := ensureCounted(ctx, s, "tag", tg.id, tg.props)
 		if err != nil {
@@ -390,149 +374,6 @@ func seedDefaultTags(ctx context.Context, s *Store) (int, error) {
 		}
 	}
 	return created, nil
-}
-
-func seedDefaultPipelines(ctx context.Context, s *Store) error {
-	tddSteps := []map[string]any{
-		{
-			"id": "s1-spec", "name": "Spec & Design", "kind": "agent", "harness": "antigravity",
-			"prompt": "Write zero-ambiguity spec with disjoint ownedGlobs, all UI states (empty/loading/populated/error/esc), wiring map, and observable acceptance criteria for {{taskTitle}} ({{taskId}}).",
-		},
-		{
-			"id": "s2-tdd", "name": "Red TDD Contract", "kind": "agent", "harness": "claude",
-			"prompt": "Translate acceptance criteria for {{taskTitle}} ({{taskId}}) into deterministic failing behavioral + keystroke tests before production code. Emit lockedFiles[] manifest.",
-		},
-		{
-			"id": "s3-impl", "name": "Hill-Climb Impl", "kind": "agent", "harness": "codex",
-			"prompt": "Implement the current task and all of its subtasks for {{taskTitle}} ({{taskId}}) strictly inside ownedGlobs until all locked contract tests turn green. Mark each subtask done via bright/MCP as you finish it. Never modify lockedFiles[].",
-		},
-		{
-			"id": "s4-gate", "name": "Affected Tests & UX Gate", "kind": "shell",
-			"command": "go vet ./... && go test -count=1 ./internal/archtest ./internal/keymap ./internal/render",
-		},
-		{
-			"id": "s5-qa", "name": "1-by-1 QA Checklist", "kind": "gate",
-			"expect": "APPROVE",
-			"prompt": "Verify trial binary 1-by-1 QA checklist (How-to-Get-There, What-to-Test, Expected Result, 8 UX checks). Press a to approve & continue to Arch Review.",
-		},
-		{
-			"id": "s6-review", "name": "Arch Review", "kind": "agent", "harness": "antigravity",
-			"prompt": "Strictly read-only 8-point architecture & encapsulation review of {{taskTitle}} ({{taskId}}) diff. Emit ACCEPT or REVISE with Before/After fixes.",
-		},
-		{
-			"id": "s7-land", "name": "Conflict-Safe Merge", "kind": "record",
-			"action": "task.complete",
-			"args":   map[string]any{"id": "{{taskId}}", "cascadeSubtasks": true},
-		},
-	}
-	if err := ensure(ctx, s, "pipeline", "pipe-tdd-7step", map[string]any{
-		"title":       "OFAM 7-Step TDD & Hill-Climbing Pipeline",
-		"description": "Reusable template: Spec -> Red TDD -> Hill-Climb -> Affected Tests/UX Gate -> 1-by-1 QA -> Arch Review -> Merge.",
-		"status":      "ready",
-		"steps":       tddSteps,
-	}); err != nil {
-		return err
-	}
-	for i, stp := range tddSteps {
-		stepID, _ := stp["id"].(string)
-		fullStepID := "step-tdd-" + stepID
-		if err := ensure(ctx, s, "step", fullStepID, map[string]any{
-			"name":     stp["name"],
-			"title":    stp["name"],
-			"stepKind": stp["kind"],
-			"harness":  stp["harness"],
-			"prompt":   stp["prompt"],
-			"command":  stp["command"],
-			"expect":   stp["expect"],
-			"action":   stp["action"],
-			"args":     stp["args"],
-		}); err != nil {
-			return err
-		}
-		if err := ensureHasStep(ctx, s, "pipe-tdd-7step", fullStepID, (i+1)*10); err != nil {
-			return err
-		}
-	}
-
-	delegateSteps := []map[string]any{
-		{
-			"id": "d1-start", "name": "Mark Task In Progress", "kind": "record",
-			"action": "record.set",
-			"args":   map[string]any{"kind": "task", "id": "{{taskId}}", "key": "status", "value": "in_progress"},
-		},
-		{
-			"id": "d2-agent", "name": "Dispatch Agent", "kind": "agent",
-			"prompt": "Work on task: {{taskTitle}} ({{taskId}}). Review notes and subtasks below, implement cleanly, verify with tests, and summarize results.",
-		},
-	}
-	if err := ensure(ctx, s, "pipeline", "pipe-delegate", map[string]any{
-		"title":       "Delegate to Agent (Quick)",
-		"description": "Reusable 2-step template: mark the chosen task in_progress and launch an agent pane with its full subtask tree.",
-		"status":      "ready",
-		"steps":       delegateSteps,
-	}); err != nil {
-		return err
-	}
-	for i, stp := range delegateSteps {
-		stepID, _ := stp["id"].(string)
-		fullStepID := "step-del-" + stepID
-		if err := ensure(ctx, s, "step", fullStepID, map[string]any{
-			"name":     stp["name"],
-			"title":    stp["name"],
-			"stepKind": stp["kind"],
-			"harness":  stp["harness"],
-			"prompt":   stp["prompt"],
-			"action":   stp["action"],
-			"args":     stp["args"],
-		}); err != nil {
-			return err
-		}
-		if err := ensureHasStep(ctx, s, "pipe-delegate", fullStepID, (i+1)*10); err != nil {
-			return err
-		}
-	}
-
-	// Standalone reusable PR steps (attachable to any pipeline via `A` / pipeline.attach_step):
-	// 1) Create Draft PR (invokes bright `pr.create` action directly!)
-	if err := ensure(ctx, s, "step", "step-pr-create", map[string]any{
-		"name":     "Create Draft PR",
-		"title":    "Create Draft PR",
-		"stepKind": "record",
-		"action":   "pr.create",
-		"args": map[string]any{
-			"title":  "{{taskTitle}}",
-			"draft":  true,
-			"taskId": "{{taskId}}",
-		},
-	}); err != nil {
-		return err
-	}
-	// 2) Babysit PR CI -> Mark Ready & Request Reviewers (deterministic `pr.babysit` action!)
-	if err := ensure(ctx, s, "step", "step-pr-babysit", map[string]any{
-		"name":     "Babysit PR CI",
-		"title":    "Babysit PR CI",
-		"stepKind": "record",
-		"action":   "pr.babysit",
-		"args": map[string]any{
-			"readyOnGreen": true,
-		},
-	}); err != nil {
-		return err
-	}
-	return nil
-}
-
-func ensureHasStep(ctx context.Context, s *Store, pipeID, stepID string, order int) error {
-	pipeRef := domain.Ref{Kind: "pipeline", ID: pipeID}
-	stepRef := domain.Ref{Kind: "step", ID: stepID}
-	rels, _ := s.Related(ctx, pipeRef, "has_step")
-	for _, r := range rels {
-		if r.From == pipeRef && r.To == stepRef {
-			return nil
-		}
-	}
-	_, err := s.Relate(ctx, pipeRef, "has_step", stepRef, map[string]any{"order": order})
-	return err
 }
 
 // Upgrade only legacy schemas. Write the labelProp marker last so an

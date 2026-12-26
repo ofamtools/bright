@@ -8,8 +8,8 @@ import (
 )
 
 // SeedDemo populates a rich, realistic workspace showcasing multi-agent sessions,
-// hierarchical tasks (with stable outliner ordering), the 7-step deterministic+AI
-// TDD pipeline with 5 tasks at different stages, and custom minor-mode nouns
+// hierarchical tasks (with stable outliner ordering), pipelines with 5 tasks
+// at different stages, and custom minor-mode nouns
 // (PRs, Slack messages, videos, links).
 func SeedDemo(ctx context.Context, s *Store) error {
 	cwd, _ := os.Getwd()
@@ -79,219 +79,8 @@ func SeedDemo(ctx context.Context, s *Store) error {
 		}
 	}
 
-	// 1. Flagship 7-Step Deterministic TDD + Hill-Climbing Pipeline (adapted from mtm-next)
-	tddSteps := []map[string]any{
-		{
-			"id": "s1-spec", "name": "Spec & Design", "kind": "agent", "harness": "antigravity",
-			"prompt": "Write zero-ambiguity spec with disjoint ownedGlobs, all UI states (empty/loading/populated/error/esc), wiring map, and observable acceptance criteria for {{taskId}}.",
-		},
-		{
-			"id": "s2-tdd", "name": "Red TDD Contract", "kind": "agent", "harness": "claude",
-			"prompt": "Translate acceptance criteria for {{taskId}} into deterministic failing behavioral + keystroke tests before production code. Emit lockedFiles[] manifest.",
-		},
-		{
-			"id": "s3-impl", "name": "Hill-Climb Impl", "kind": "agent", "harness": "codex",
-			"prompt": "Implement {{taskId}} strictly inside ownedGlobs until all locked contract tests turn green. Never modify lockedFiles[].",
-		},
-		{
-			"id": "s4-gate", "name": "Affected Tests & UX Gate", "kind": "shell",
-			"command": "go vet ./... && go test -count=1 ./internal/archtest ./internal/keymap ./internal/render",
-		},
-		{
-			"id": "s5-qa", "name": "1-by-1 QA Checklist", "kind": "gate",
-			"expect": "PASS",
-			"prompt": "Build isolated trial binary and verify How-to-Get-There, What-to-Test, Expected Result, and 8 standing UX checks.",
-		},
-		{
-			"id": "s6-review", "name": "Arch Review", "kind": "agent", "harness": "antigravity",
-			"prompt": "Strictly read-only 8-point architecture & encapsulation review of {{taskId}} diff. Emit ACCEPT or REVISE with Before/After fixes.",
-		},
-		{
-			"id": "s7-land", "name": "Conflict-Safe Merge", "kind": "record",
-			"action": "record.set",
-			"args":   map[string]any{"kind": "task", "id": "task-05", "key": "status", "value": "done"},
-		},
-	}
-
-	if err := ensure(ctx, s, "pipeline", "pipe-tdd-7step", map[string]any{
-		"title":       "OFAM 7-Step TDD & Hill-Climbing Pipeline",
-		"description": "Deterministic orchestration + narrow LLM stages: Spec -> Red TDD -> Hill-Climb -> Affected Tests/UX Gate -> 1-by-1 QA -> Arch Review -> Conflict-Safe Merge.",
-		"status":      "running",
-		"taskId":      "task-05",
-		"cwd":         cwd,
-		"steps":       tddSteps,
-		"lastRunId":   "run-tdd-3",
-	}); err != nil {
+	if err := seedDemoPipelines(ctx, s, cwd); err != nil {
 		return err
-	}
-	// Seed first-class editable `step` records for pipe-tdd-7step
-	for i, stp := range tddSteps {
-		stepID, _ := stp["id"].(string)
-		props := map[string]any{
-			"pipelineId": "pipe-tdd-7step",
-			"order":      (i + 1) * 10,
-			"name":       stp["name"],
-			"title":      stp["name"],
-			"stepKind":   stp["kind"],
-			"harness":    stp["harness"],
-			"prompt":     stp["prompt"],
-			"command":    stp["command"],
-			"expect":     stp["expect"],
-			"action":     stp["action"],
-		}
-		if err := ensure(ctx, s, "step", "step-tdd-"+stepID, props); err != nil {
-			return err
-		}
-	}
-
-	// 5 Realistic Tasks in Various Stages of the 7-Step Pipeline!
-	demoRuns := []struct {
-		id    string
-		props map[string]any
-	}{
-		{
-			id: "run-tdd-1",
-			props: map[string]any{
-				"pipelineId":  "pipe-tdd-7step",
-				"taskId":      "task-06",
-				"taskTitle":   "Add JSON & Markdown live file watcher",
-				"status":      "queued",
-				"currentStep": "1. Spec & Design",
-				"summary":     "Prepped & queued — waiting for Spec Architect slot (antigravity)",
-				"stepLogs": []map[string]any{
-					{"id": "s1-spec", "name": "1. Spec & Design", "kind": "agent", "status": "queued", "output": "Context bundle staged (repo-conventions + store.go); ready to dispatch antigravity."},
-					{"id": "s2-tdd", "name": "2. Red TDD Contract", "kind": "agent", "status": "pending", "output": ""},
-					{"id": "s3-impl", "name": "3. Hill-Climb Impl", "kind": "agent", "status": "pending", "output": ""},
-					{"id": "s4-gate", "name": "4. Affected Tests & UX Gate", "kind": "shell", "status": "pending", "output": ""},
-					{"id": "s5-qa", "name": "5. 1-by-1 QA Checklist", "kind": "gate", "status": "pending", "output": ""},
-					{"id": "s6-review", "name": "6. Arch Review", "kind": "agent", "status": "pending", "output": ""},
-					{"id": "s7-land", "name": "7. Conflict-Safe Merge", "kind": "record", "status": "pending", "output": ""},
-				},
-			},
-		},
-		{
-			id: "run-tdd-2",
-			props: map[string]any{
-				"pipelineId":  "pipe-tdd-7step",
-				"taskId":      "task-07",
-				"taskTitle":   "Unify Vim motions into Catalog actions",
-				"status":      "running",
-				"currentStep": "2. Red TDD Contract",
-				"summary":     "claude writing failing keystroke contract tests & lockedFiles manifest",
-				"stepLogs": []map[string]any{
-					{"id": "s1-spec", "name": "1. Spec & Design", "kind": "agent", "status": "passed", "durationMs": 41200, "output": "ownedGlobs: [internal/catalog/builtins.go, internal/app/app.go] · 6 acceptance criteria locked."},
-					{"id": "s2-tdd", "name": "2. Red TDD Contract", "kind": "agent", "status": "running", "durationMs": 18400, "output": "Authoring TestVimMotionsViaCatalog in internal/app/app_test.go (proving red failure)..."},
-					{"id": "s3-impl", "name": "3. Hill-Climb Impl", "kind": "agent", "status": "pending", "output": ""},
-					{"id": "s4-gate", "name": "4. Affected Tests & UX Gate", "kind": "shell", "status": "pending", "output": ""},
-					{"id": "s5-qa", "name": "5. 1-by-1 QA Checklist", "kind": "gate", "status": "pending", "output": ""},
-					{"id": "s6-review", "name": "6. Arch Review", "kind": "agent", "status": "pending", "output": ""},
-					{"id": "s7-land", "name": "7. Conflict-Safe Merge", "kind": "record", "status": "pending", "output": ""},
-				},
-			},
-		},
-		{
-			id: "run-tdd-3",
-			props: map[string]any{
-				"pipelineId":  "pipe-tdd-7step",
-				"taskId":      "task-08",
-				"taskTitle":   "Tasks drawer outliner editing (o/O/Enter/Backspace)",
-				"status":      "running",
-				"currentStep": "3. Hill-Climb Impl",
-				"summary":     "codex hill-climbing in worktree — 4/5 locked contract tests green",
-				"stepLogs": []map[string]any{
-					{"id": "s1-spec", "name": "1. Spec & Design", "kind": "agent", "status": "passed", "durationMs": 36800, "output": "Spec signed off: T focuses drawer, ctrl+w w switches panes, Esc never deletes blank tasks."},
-					{"id": "s2-tdd", "name": "2. Red TDD Contract", "kind": "agent", "status": "passed", "durationMs": 29100, "output": "Locked 5 failing tests in internal/app/outliner_test.go (contractSHA=8f3c91a)."},
-					{"id": "s3-impl", "name": "3. Hill-Climb Impl", "kind": "agent", "status": "running", "durationMs": 54300, "output": "Passing: o below, O push-down, Enter insert, Esc keep-blank. Fixing Backspace merge cursor..."},
-					{"id": "s4-gate", "name": "4. Affected Tests & UX Gate", "kind": "shell", "status": "pending", "output": ""},
-					{"id": "s5-qa", "name": "5. 1-by-1 QA Checklist", "kind": "gate", "status": "pending", "output": ""},
-					{"id": "s6-review", "name": "6. Arch Review", "kind": "agent", "status": "pending", "output": ""},
-					{"id": "s7-land", "name": "7. Conflict-Safe Merge", "kind": "record", "status": "pending", "output": ""},
-				},
-			},
-		},
-		{
-			id: "run-tdd-4",
-			props: map[string]any{
-				"pipelineId":  "pipe-tdd-7step",
-				"taskId":      "task-09",
-				"taskTitle":   "Agent-authored custom UI pages (ui.page JSON)",
-				"status":      "review",
-				"currentStep": "5. 1-by-1 QA Checklist",
-				"summary":     "Deterministic gates green in 4.1s — walking 1-by-1 QA checklist (3/5 passed)",
-				"stepLogs": []map[string]any{
-					{"id": "s1-spec", "name": "1. Spec & Design", "kind": "agent", "status": "passed", "durationMs": 44000, "output": "Declarative ViewNode JSON schema: stack, split, table, card, badge, markdown."},
-					{"id": "s2-tdd", "name": "2. Red TDD Contract", "kind": "agent", "status": "passed", "durationMs": 31500, "output": "Locked 4 MCP ui.create_page -> render round-trip tests."},
-					{"id": "s3-impl", "name": "3. Hill-Climb Impl", "kind": "agent", "status": "passed", "durationMs": 92000, "output": "All locked tests green; zero changes to lockedFiles[]."},
-					{"id": "s4-gate", "name": "4. Affected Tests & UX Gate", "kind": "shell", "status": "passed", "durationMs": 4120, "output": "contractSHA verified · go vet ok · 13/13 packages PASS · encapsulation 0 violations."},
-					{"id": "s5-qa", "name": "5. 1-by-1 QA Checklist", "kind": "gate", "status": "running", "durationMs": 12000, "output": "Trial build /tmp/bright-qa-09 · [3/5] checked: MCP page live mount, resize reflow, Esc focus return."},
-					{"id": "s6-review", "name": "6. Arch Review", "kind": "agent", "status": "pending", "output": ""},
-					{"id": "s7-land", "name": "7. Conflict-Safe Merge", "kind": "record", "status": "pending", "output": ""},
-				},
-			},
-		},
-		{
-			id: "run-tdd-5",
-			props: map[string]any{
-				"pipelineId":  "pipe-tdd-7step",
-				"taskId":      "task-10",
-				"taskTitle":   "Mode-2026 zero-alloc framebuffer & PTY replies",
-				"status":      "passed",
-				"currentStep": "",
-				"summary":     "All 7 steps passed — 29.6us/frame (0 allocs), conflict-free merge landed",
-				"stepLogs": []map[string]any{
-					{"id": "s1-spec", "name": "1. Spec & Design", "kind": "agent", "status": "passed", "durationMs": 32000, "output": "Flat []vt.Cell double buffer + DEC Mode 2026 + DSR/DA/OSC replies."},
-					{"id": "s2-tdd", "name": "2. Red TDD Contract", "kind": "agent", "status": "passed", "durationMs": 22400, "output": "Locked TestScreenZeroLag220x60Budget & TestTerminalCapabilityReplies."},
-					{"id": "s3-impl", "name": "3. Hill-Climb Impl", "kind": "agent", "status": "passed", "durationMs": 71800, "output": "Implemented zero-alloc diff flush and PTY reply hook."},
-					{"id": "s4-gate", "name": "4. Affected Tests & UX Gate", "kind": "shell", "status": "passed", "durationMs": 3400, "output": "BenchmarkScreenDiff220x60: 29,637 ns/op, 0 B/op, 0 allocs/op · -race clean."},
-					{"id": "s5-qa", "name": "5. 1-by-1 QA Checklist", "kind": "gate", "status": "passed", "durationMs": 19500, "output": "5/5 QA items passed across claude, codex, agy, and omp live PTYs."},
-					{"id": "s6-review", "name": "6. Arch Review", "kind": "agent", "status": "passed", "durationMs": 24100, "output": "APPROVE — zero exported fields, clean unidirectional DAG."},
-					{"id": "s7-land", "name": "7. Conflict-Safe Merge", "kind": "record", "status": "passed", "durationMs": 1420, "output": "Conflict matrix clear -> merged cleanly -> worktree removed."},
-				},
-			},
-		},
-	}
-	for _, r := range demoRuns {
-		r.props["title"] = "7-Step TDD · " + domain.FormatValue(r.props["taskTitle"])
-		if err := ensure(ctx, s, "run", r.id, r.props); err != nil {
-			return err
-		}
-		_, _ = s.Relate(ctx, domain.Ref{Kind: "run", ID: r.id}, "executes", domain.Ref{Kind: "pipeline", ID: "pipe-tdd-7step"}, nil)
-		if tid, ok := r.props["taskId"].(string); ok && tid != "" {
-			_, _ = s.Relate(ctx, domain.Ref{Kind: "run", ID: r.id}, "tracks", domain.Ref{Kind: "task", ID: tid}, nil)
-		}
-	}
-
-	// 2. Fast runnable deterministic smoke pipeline (press `r` to watch live execution!)
-	verifySteps := []map[string]any{
-		{"id": "step-1", "name": "Check workspace status", "kind": "shell", "command": "pwd && ls -la | head -n 8"},
-		{"id": "step-2", "name": "Verify Go toolchain", "kind": "shell", "command": "go version"},
-		{"id": "step-3", "name": "Gate: output contains go1", "kind": "gate", "expect": "go1"},
-		{"id": "step-4", "name": "Mark task in_progress", "kind": "record", "action": "record.set", "args": map[string]any{"kind": "task", "id": "task-01", "key": "status", "value": "in_progress"}},
-		{"id": "step-5", "name": "Log pipeline turn", "kind": "record", "action": "turn.create", "args": map[string]any{"role": "system", "status": "done", "harness": "pipeline", "taskId": "task-01", "prompt": "Deterministic pipeline verification completed."}},
-	}
-	if err := ensure(ctx, s, "pipeline", "pipe-verify", map[string]any{
-		"title":       "Deterministic Build, Test & Record Gate",
-		"description": "Runnable local deterministic pipeline: executes shell checks, gates output, and updates task/turn records with zero LLM cost.",
-		"status":      "ready",
-		"taskId":      "task-01",
-		"cwd":         cwd,
-		"steps":       verifySteps,
-	}); err != nil {
-		return err
-	}
-	for i, stp := range verifySteps {
-		stepID, _ := stp["id"].(string)
-		_ = ensure(ctx, s, "step", "step-ver-"+stepID, map[string]any{
-			"pipelineId": "pipe-verify",
-			"order":      (i + 1) * 10,
-			"name":       stp["name"],
-			"title":      stp["name"],
-			"stepKind":   stp["kind"],
-			"command":    stp["command"],
-			"expect":     stp["expect"],
-			"action":     stp["action"],
-			"args":       stp["args"],
-		})
 	}
 
 	// Custom minor-mode domain elements: PR, Slack message, Video, Link
@@ -496,8 +285,6 @@ func SeedDemo(ctx context.Context, s *Store) error {
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "has_artifact", domain.Ref{Kind: "document", ID: "doc-arch"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "has_artifact", domain.Ref{Kind: "snippet", ID: "snp-diff"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "asks", domain.Ref{Kind: "question", ID: "qst-agent-01"}, nil)
-	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-05"}, "automates", domain.Ref{Kind: "pipeline", ID: "pipe-tdd-7step"}, nil)
-	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "automates", domain.Ref{Kind: "pipeline", ID: "pipe-verify"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-04"}, "tracks", domain.Ref{Kind: "pr", ID: "pr-145"}, nil)
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: "task-01"}, "references", domain.Ref{Kind: "link", ID: "lnk-01"}, nil)
 

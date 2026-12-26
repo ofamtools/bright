@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -127,38 +128,92 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 	return nil
 }
 
-// BackfillPipelineStepRelations migrates any legacy 1:N `step.pipelineId` references
-// into ordered many-to-many `pipeline -[has_step {order}]-> step` relations so every
-// step can be freely reused across multiple pipelines in independent positions.
+// BackfillPipelineStepRelations repairs databases from when a step named its pipeline in
+// pipelineId: it makes the has_step links that are missing. It runs once for a database, because
+// later a missing link means that somebody took the step out. In that one run the history says
+// which were taken out before, as far as it goes back. After it, linkStepTx makes the link.
 func (s *Store) BackfillPipelineStepRelations(ctx context.Context) error {
-	steps, err := s.List(ctx, domain.Query{Kind: "step"})
-	if err != nil {
-		return err
-	}
-	for _, stp := range steps {
-		pid := strings.TrimSpace(stp.StringProp("pipelineId"))
-		if pid == "" {
-			continue
+	_, err := ApplySeedBatchOnce(Automatic(ctx), s, "step-links-v1", "Steps Are Linked to Their Pipelines", "1", func() (int, error) {
+		steps, err := s.List(ctx, domain.Query{Kind: "step", IncludeArchived: true})
+		if err != nil {
+			return 0, err
 		}
-		pipeRef := domain.Ref{Kind: "pipeline", ID: pid}
-		existing, _ := s.Related(ctx, pipeRef, "has_step")
-		already := false
-		for _, rel := range existing {
-			if rel.From == pipeRef && rel.To == stp.Ref() {
-				already = true
-				break
+		linked := 0
+		for _, stp := range steps {
+			pid := strings.TrimSpace(stp.StringProp("pipelineId"))
+			if pid == "" {
+				continue
 			}
+			pipeRef := domain.Ref{Kind: "pipeline", ID: pid}
+			existing, err := s.Related(ctx, pipeRef, "has_step")
+			if err != nil {
+				return linked, err
+			}
+			known, err := s.everLinked(ctx, pipeRef, "has_step", stp.Ref())
+			if err != nil {
+				return linked, err
+			}
+			if known || slices.ContainsFunc(existing, func(r domain.Relation) bool { return r.From == pipeRef && r.To == stp.Ref() }) {
+				continue
+			}
+			order := stp.IntProp("order")
+			if order <= 0 {
+				order = (len(existing) + 1) * 10
+			}
+			if _, err := s.Relate(Automatic(ctx), pipeRef, "has_step", stp.Ref(), map[string]any{"order": order}); err != nil {
+				return linked, err
+			}
+			linked++
 		}
-		if already {
-			continue
-		}
-		order := stp.IntProp("order")
-		if order <= 0 {
-			order = (len(existing) + 1) * 10
-		}
-		_, _ = s.Relate(ctx, pipeRef, "has_step", stp.Ref(), map[string]any{"order": order})
+		return linked, nil
+	})
+	return err
+}
+
+// everLinked reports whether the history knows this link: made once, or taken away.
+func (s *Store) everLinked(ctx context.Context, from domain.Ref, edge string, to domain.Ref) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	db, err := s.openDBLocked()
+	if err != nil {
+		return false, err
 	}
-	return nil
+	var known bool
+	err = db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM events WHERE ref_kind=? AND ref_id=? AND (
+		(kind='relation.created' AND json_extract(payload_json,'$.relation.edge')=? AND json_extract(payload_json,'$.relation.to.kind')=? AND json_extract(payload_json,'$.relation.to.id')=?) OR
+		(kind='relation.deleted' AND json_extract(payload_json,'$.edge')=? AND json_extract(payload_json,'$.to.kind')=? AND json_extract(payload_json,'$.to.id')=?)))`,
+		from.Kind, from.ID, edge, to.Kind, to.ID, edge, to.Kind, to.ID).Scan(&known)
+	return known, err
+}
+
+// linkStepTx puts a step into the pipeline that a write names in its pipelineId. A write that
+// leaves pipelineId as it was links nothing, so a step that was taken out stays out.
+func (s *Store) linkStepTx(ctx context.Context, tx *sql.Tx, before, after domain.Record) ([]domain.Event, error) {
+	pid := strings.TrimSpace(after.StringProp("pipelineId"))
+	if after.Kind != "step" || pid == "" || pid == strings.TrimSpace(before.StringProp("pipelineId")) {
+		return nil, nil
+	}
+	var others, there int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(to_kind=? AND to_id=?), 0) FROM relations WHERE from_kind='pipeline' AND from_id=? AND edge='has_step'`,
+		after.Kind, after.ID, pid).Scan(&others, &there); err != nil || there > 0 {
+		return nil, err
+	}
+	order := after.IntProp("order")
+	if order <= 0 {
+		order = (others + 1) * 10
+	}
+	rel := domain.Relation{From: domain.Ref{Kind: "pipeline", ID: pid}, Edge: "has_step", To: after.Ref(), Meta: map[string]any{"order": order}, CreatedAt: time.Now().UTC()}
+	meta, err := json.Marshal(rel.Meta)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO relations(from_kind, from_id, edge, to_kind, to_id, meta_json, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+		rel.From.Kind, rel.From.ID, rel.Edge, rel.To.Kind, rel.To.ID, string(meta), rel.CreatedAt.Format(time.RFC3339Nano)); err != nil {
+		return nil, err
+	}
+	ev, err := s.appendEventTx(Automatic(ctx), tx, "relation.created", rel.From, map[string]any{"relation": rel}) // it goes with the step, also when that is undone
+	return []domain.Event{ev}, err
 }
 
 // ConnectedGraph returns the hydrated 1-hop direct and optional 2-hop indirect

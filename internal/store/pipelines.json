@@ -1,0 +1,127 @@
+{
+  "pipelines": [
+    {
+      "id": "pipe-tdd-7step",
+      "title": "OFAM 7-Step TDD & Hill-Climbing Pipeline",
+      "description": "Reusable template: Spec -> Red TDD -> Hill-Climb -> Affected Tests/UX Gate -> 1-by-1 QA -> Arch Review -> Merge.",
+      "status": "ready",
+      "steps": [
+        {
+          "id": "step-tdd-s1-spec",
+          "name": "Spec & Design",
+          "stepKind": "agent",
+          "harness": "antigravity",
+          "prompt": "Write zero-ambiguity spec with disjoint ownedGlobs, all UI states (empty/loading/populated/error/esc), wiring map, and observable acceptance criteria for {{taskTitle}} ({{taskId}})."
+        },
+        {
+          "id": "step-tdd-s2-tdd",
+          "name": "Red TDD Contract",
+          "stepKind": "agent",
+          "harness": "claude",
+          "prompt": "Translate acceptance criteria for {{taskTitle}} ({{taskId}}) into deterministic failing behavioral + keystroke tests before production code. Emit lockedFiles[] manifest."
+        },
+        {
+          "id": "step-tdd-s3-impl",
+          "name": "Hill-Climb Impl",
+          "stepKind": "agent",
+          "harness": "codex",
+          "prompt": "Implement the current task and all of its subtasks for {{taskTitle}} ({{taskId}}) strictly inside ownedGlobs until all locked contract tests turn green. Mark each subtask done via bright/MCP as you finish it. Never modify lockedFiles[]."
+        },
+        {
+          "id": "step-tdd-s4-gate",
+          "name": "Affected Tests & UX Gate",
+          "stepKind": "shell",
+          "command": "go vet ./... && go test -count=1 ./internal/archtest ./internal/keymap ./internal/render"
+        },
+        {
+          "id": "step-tdd-s5-qa",
+          "name": "1-by-1 QA Checklist",
+          "stepKind": "gate",
+          "prompt": "Verify trial binary 1-by-1 QA checklist (How-to-Get-There, What-to-Test, Expected Result, 8 UX checks). Press a to approve & continue to Arch Review.",
+          "expect": "APPROVE"
+        },
+        {
+          "id": "step-tdd-s6-review",
+          "name": "Arch Review",
+          "stepKind": "agent",
+          "harness": "antigravity",
+          "prompt": "Strictly read-only 8-point architecture & encapsulation review of {{taskTitle}} ({{taskId}}) diff. Emit ACCEPT or REVISE with Before/After fixes."
+        },
+        {
+          "id": "step-tdd-s7-land",
+          "name": "Conflict-Safe Merge",
+          "stepKind": "record",
+          "action": "task.complete",
+          "args": {
+            "cascadeSubtasks": true,
+            "id": "{{taskId}}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pipe-delegate",
+      "title": "Delegate to Agent (Quick)",
+      "description": "Reusable 2-step template: mark the chosen task in_progress and launch an agent pane with its full subtask tree.",
+      "status": "ready",
+      "steps": [
+        {
+          "id": "step-del-d1-start",
+          "name": "Mark Task In Progress",
+          "stepKind": "record",
+          "action": "record.set",
+          "args": {
+            "id": "{{taskId}}",
+            "key": "status",
+            "kind": "task",
+            "value": "in_progress"
+          }
+        },
+        {
+          "id": "step-del-d2-agent",
+          "name": "Dispatch Agent",
+          "stepKind": "agent",
+          "prompt": "Work on task: {{taskTitle}} ({{taskId}}). Review notes and subtasks below, implement cleanly, verify with tests, and summarize results."
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "step-pr-create",
+      "name": "Create Draft PR",
+      "stepKind": "record",
+      "action": "pr.create",
+      "args": {
+        "draft": true,
+        "taskId": "{{taskId}}",
+        "title": "{{taskTitle}}"
+      }
+    },
+    {
+      "id": "step-pr-babysit",
+      "name": "Babysit PR CI",
+      "stepKind": "record",
+      "action": "pr.babysit",
+      "args": {
+        "readyOnGreen": true
+      }
+    }
+  ],
+  "tags": [
+    {
+      "id": "tag-queue-tdd",
+      "color": "violet",
+      "defaultPipelineId": "pipe-tdd-7step",
+      "description": "Queue for the 7-Step TDD & Hill-Climbing pipeline",
+      "name": "queue:tdd"
+    },
+    {
+      "id": "tag-queue-quick",
+      "color": "cyan",
+      "defaultPipelineId": "pipe-delegate",
+      "description": "Queue for quick single-agent delegation",
+      "name": "queue:quick"
+    }
+  ]
+}
