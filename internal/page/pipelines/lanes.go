@@ -186,11 +186,18 @@ func (p *Page) drawLanesAccordion(c page.Canvas, startY, maxRows int, rows []lan
 			}
 		}
 	}
+	readyCount := len(domain.BuildLaneForest(activeScopedLanes(s)).ArchivableTrees(domain.StrictMergedPolicy()))
 	if focused {
 		hx := c.Screen.DrawBadge(padX, y, padX+contentW, "LANES · FOCUSED", pal.Bg, pal.Focus, true) + 1
+		if readyCount > 0 {
+			hx = c.Screen.DrawBadge(hx, y, padX+contentW, fmt.Sprintf("%d merged ready (A)", readyCount), pal.Bg, pal.StatusColor("merged"), true) + 1
+		}
 		c.Screen.DrawTruncated(hx, y, contentW-(hx-padX), fmt.Sprintf("WORKSTREAMS (%d) — space/enter expand · j/k navigate · {/} roots%s", rootCount, p.tabHint()), pal.Text, pal.Bg, vt.AttrBold)
 	} else {
-		c.Screen.DrawTruncated(padX, y, contentW, fmt.Sprintf("∥ LANES & WORKSTREAMS (%d) — click or tab to focus", rootCount), pal.Cyan, pal.Bg, vt.AttrBold)
+		hx := c.Screen.DrawTruncated(padX, y, contentW, fmt.Sprintf("∥ LANES & WORKSTREAMS (%d) — click or tab to focus", rootCount), pal.Cyan, pal.Bg, vt.AttrBold)
+		if readyCount > 0 && hx+2 < padX+contentW {
+			c.Screen.DrawBadge(hx+2, y, padX+contentW, fmt.Sprintf("%d merged ready (A)", readyCount), pal.Bg, pal.StatusColor("merged"), true)
+		}
 	}
 	y++
 

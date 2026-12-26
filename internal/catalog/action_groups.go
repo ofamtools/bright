@@ -26,5 +26,6 @@ func groupedActions() []ActionSpec {
 		systemActions(),
 		helperActions(),
 		finderActions(),
+		laneArchiveActions(),
 	)
 }

@@ -350,3 +350,52 @@ func TestPipelinesLanesEffectiveRankAndDistinctDoneVsMergedSegments(t *testing.T
 		t.Fatalf("expected distinct done=%v merged=%v running=%v segment colors", seenDone, seenMerged, seenRun)
 	}
 }
+
+func TestPipelinesLanesHeaderShowsMergedReadyBadgeOnlyForFullyMergedTrees(t *testing.T) {
+	renderHeader := func(lanes []domain.Record) string {
+		p := Spec().New().(*Page)
+		s := &fakePipeSnap{
+			pipes: []domain.Record{{Kind: "pipeline", ID: "pipe-1", Props: map[string]any{"title": "TDD Flow"}}},
+			lanes: lanes,
+			flags: map[string]bool{"ui.pipelines_lanes_first": true},
+		}
+		scr := render.NewScreen(140, 24)
+		pal := render.DefaultPalette()
+		scr.BeginFrame(pal.Bg)
+		p.Do(page.Settle{W: 140, H: 24}, s)
+		p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 140, H: 24}, Palette: pal, Live: true}, s)
+		var out strings.Builder
+		for y := 0; y < 10; y++ {
+			for x := 0; x < 140; x++ {
+				r := scr.CellAt(x, y).Rune
+				if r == 0 {
+					r = ' '
+				}
+				out.WriteRune(r)
+			}
+			out.WriteByte('\n')
+		}
+		return out.String()
+	}
+
+	// Done-only & partial merge trees must NOT show merged ready badge.
+	noReady := renderHeader([]domain.Record{
+		{Kind: "lane", ID: "d-root", Props: map[string]any{"title": "Done Root", "laneStatus": "done"}},
+		{Kind: "lane", ID: "p-root", Props: map[string]any{"title": "Partial Root", "laneStatus": "running"}},
+		{Kind: "lane", ID: "p-kid", Props: map[string]any{"title": "Merged Kid", "laneStatus": "merged", "parentId": "p-root"}},
+	})
+	if strings.Contains(noReady, "merged ready (A)") {
+		t.Fatalf("done-only and partial trees must not show merged ready badge:\n%s", noReady)
+	}
+
+	// Two fully merged trees show `2 merged ready (A)` badge.
+	twoReady := renderHeader([]domain.Record{
+		{Kind: "lane", ID: "m1-root", Props: map[string]any{"title": "Merged Tree One", "laneStatus": "merged"}},
+		{Kind: "lane", ID: "m1-kid", Props: map[string]any{"title": "Merged Kid One", "laneStatus": "merged", "parentId": "m1-root"}},
+		{Kind: "lane", ID: "m2-root", Props: map[string]any{"title": "Merged Tree Two", "laneStatus": "merged"}},
+		{Kind: "lane", ID: "d-root", Props: map[string]any{"title": "Still Done Only", "laneStatus": "done"}},
+	})
+	if !strings.Contains(twoReady, "2 merged ready (A)") {
+		t.Fatalf("expected `2 merged ready (A)` badge in Pipelines Lanes header:\n%s", twoReady)
+	}
+}
