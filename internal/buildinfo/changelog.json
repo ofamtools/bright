@@ -1,5 +1,18 @@
 [
 {
+  "version": "v0.3.133",
+  "date": "2026-12-26",
+  "summary": "The git-links test waits for every link and the branch",
+  "changes": [
+    {
+      "text": "The git-links test now waits for all record links and the [[Lane]] branch before checking them",
+      "look": "Nothing changes on the screen; only a test file changed so automated checks wait for every git link write instead of stopping after the first one.",
+      "feature": "Tests"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.132",
   "date": "2026-12-26",
   "summary": "Bright no longer hitches when something is saved",
