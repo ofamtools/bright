@@ -113,6 +113,23 @@ func (h HarnessSpec) ModelArgs(model string) ([]string, error) {
 	return nil, fmt.Errorf("Bright does not know how %s takes a model, so it cannot be started with %s", h.Title, model)
 }
 
+// start is the command of a new pane, with the model that it asks for. A pane that asks for none
+// shows the one of the harness.
+func (h HarnessSpec) start(opts *SpawnOptions) (bin string, args []string, err error) {
+	model, err := h.ModelArgs(opts.Model)
+	if err != nil {
+		return "", nil, err
+	}
+	if opts.Model == "" {
+		opts.Model = h.Model
+	}
+	bin, args = h.BuildCommand(opts.Command, opts.InitialPrompt)
+	if strings.TrimSpace(opts.Command) == "" {
+		args = append(model, args...)
+	}
+	return bin, args, nil
+}
+
 // BuildCommand constructs the argv slice for launching a harness interactively in a PTY.
 func (h HarnessSpec) BuildCommand(overrideCmd string, initialPrompt string) (string, []string) {
 	if strings.TrimSpace(overrideCmd) != "" {
