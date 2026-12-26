@@ -41,6 +41,10 @@ func (b *binder) each(of string, query map[string]any, from string, it item) []g
 		groups = []group{{items: b.links(it.rec)}}
 	case "lanes":
 		groups = b.lanes(it.rec)
+	case "slots":
+		groups = []group{{items: b.slots(it.rec)}}
+	case "samples":
+		groups = []group{{items: b.samples(it.rec)}}
 	}
 	for i := range groups {
 		if groups[i].vars == nil {

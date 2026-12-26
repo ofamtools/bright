@@ -1,0 +1,32 @@
+{
+  "id": "view.show",
+  "title": "View page",
+  "noun": "view",
+  "shape": "show",
+  "nounDefault": true,
+  "description": "A view: its slots with what each says for a real record, and records to try it on, then everything else it has. Enter on a slot changes it.",
+  "layout": { "show": "stack", "parts": [
+    { "name": "heading", "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
+      { "name": "title", "show": "text", "value": "title", "style": { "bold": true, "max": -40 } },
+      { "name": "for", "show": "badge", "text": "{noun|'any noun'} · {shape}", "style": { "color": "muted" } }
+    ]},
+    { "name": "about", "show": "text", "value": "description", "style": { "color": "dim" } },
+    { "name": "dots", "show": "dots" },
+    { "name": "slots", "show": "section", "text": "SLOTS ({@count})  ·  enter changes one", "style": { "color": "blue" }, "each": { "of": "slots" }, "parts": [
+      { "name": "row", "show": "line", "on": { "enter": { "action": "ui.view.change_slot", "args": { "view": "$@view", "slot": "$@slot" } } }, "parts": [
+        { "name": "slot", "show": "text", "value": "@row", "style": { "bold": true, "width": 26 } },
+        { "name": "drawnAs", "show": "text", "value": "@show", "style": { "color": "muted", "width": 8 } },
+        { "name": "now", "show": "text", "value": "@now", "style": { "color": "cyan", "width": 34 } },
+        { "name": "says", "show": "text", "value": ["@says", "@used"], "style": { "color": "dim", "width": -1 } }
+      ]}
+    ]},
+    { "name": "tryIt", "show": "section", "text": "TRY IT ON  ·  enter shows the record with this view", "style": { "color": "emerald" }, "each": { "of": "samples" }, "parts": [
+      { "name": "record", "show": "line", "on": { "enter": { "action": "ui.view.try_on", "args": { "view": "$@view", "kind": "$kind", "id": "$id" } } }, "parts": [
+        { "name": "icon", "show": "glyph" },
+        { "name": "label", "show": "text", "value": "@label", "style": { "width": -1 } }
+      ]}
+    ]},
+    { "name": "details", "use": "record.details" }
+  ]}
+}

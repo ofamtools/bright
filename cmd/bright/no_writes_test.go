@@ -14,7 +14,7 @@ func TestHelpAndAPlanWriteNothing(t *testing.T) {
 	t.Setenv("HOME", dir)
 	t.Setenv("BRIGHT_DB", path)
 	t.Setenv("BRIGHT_SOCKET", filepath.Join(dir, "no.sock"))
-	for _, args := range [][]string{{"--help"}, {"help", "topic"}, {"topic", "--help"}} {
+	for _, args := range [][]string{{"--help"}, {"help", "topic"}, {"topic", "--help"}, {"view", "set", "--help"}} {
 		if err := run(args); err != nil {
 			t.Errorf("%v: %v", args, err)
 		}

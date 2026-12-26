@@ -177,6 +177,7 @@ func TestDotsViewFiltersAndFallback(t *testing.T) {
 	}
 
 	// A broken task.dots view falls back to built-in record.dots and never hides the strip.
+	u.st.GuardWrites("view", nil) // as if it was saved before layouts were checked
 	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.dots"}, map[string]any{
 		"layout": `{"show": "dots", `,
 	}); err != nil {
@@ -353,6 +354,7 @@ func TestEditedAndBrokenTaskLanesView(t *testing.T) {
 	}
 
 	// Break task.lanes -> falls back to built-in task.lanes (Border, Emerald).
+	u.st.GuardWrites("view", nil) // as if it was saved before layouts were checked
 	if _, err := u.st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.lanes"}, map[string]any{
 		"layout": `{"show": "bogus"}`,
 	}); err != nil {

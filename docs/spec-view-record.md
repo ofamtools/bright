@@ -25,7 +25,47 @@ or `--shape lanes` for other shapes; MCP `view.use`), or `g V` on a record page.
 `record.show` is the way back to the plain page.
 
 Built-ins: `record.show` (= `record.hero` + `record.details`), `task.show`, `record.dots`,
-`task.dots`, and `task.lanes`.
+`task.dots`, `task.lanes`, `repo.show`, `worktree.show`, and `view.show` (the page of a view).
+
+## Change one slot
+
+A node is a slot. You change one without writing the layout again:
+
+```bash
+bright view list                                   # every view, where it is used, changed or not
+bright view slots repo.show                        # its slots, and what they show
+bright view slots repo.show --slot title           # one slot, and all it could show
+bright view set repo.show title=path               # a property
+bright view set repo.show --slot title --value "title|path"
+bright view set repo.show --slot path --text "{path} on {defaultBranch}" --when defaultBranch
+bright view set repo.show --slot path --parts '[{"value":"path"},{"value":"remote"}]'
+bright view add_slot repo.show --after path --value remote --style "color=muted"
+bright view move_slot repo.show --slot turn --before title
+bright view remove_slot repo.show --slot release
+bright view reset repo.show --slot title           # or the whole view
+bright view edit repo.show                         # in $VISUAL or $EDITOR
+bright view export repo.show > v.json; bright view apply --file v.json
+```
+
+MCP has the same actions (`view.set` and so on). On screen, enter on a slot of a view's record
+page opens the same choices, and TRY IT ON shows a real record with the view.
+
+**Address.** The name of the slot, when only one has it. Else with the name of a slot around it:
+`worktrees.branch`. Without a name it is its place: `worktrees.1`, or `2.3` for the third part of
+the second part. The outermost node is `layout`. Slots of a view that is drawn with `use` are
+listed with that view's ID and are changed there.
+
+**What goes.** A slot that gets a value, a text, parts or a view loses what it said before. Its
+name, `when` and style stay (a used view has no style). A section keeps its rows when its title changes.
+
+**The check.** Every write of a view is checked, also `record.set` and the form. Unknown keys,
+components, properties, views, sources, colours and actions are refused with what is possible,
+and so are a text with an open `{`, a `when` that cannot be read, and views that use each other
+in a circle. A property that no noun declares, but records have, is allowed with a note. A view
+that is already wrong stays, and can be changed as long as it gets no new problem. Undo is not checked.
+
+**At the same time.** An export has a `mark`. When the view changed since, `view.apply` and
+`view.edit` overwrite nothing and say so.
 
 ## A node
 
@@ -36,7 +76,7 @@ Every key is optional.
 | `show` | Holders: `line`, `stack`, `section` (rows under a title and a rule). Values: `text`, `badge`, `glyph`, `count`, `spots`, `markdown`, `rule`, `dots`. |
 | `value` | A property: `"status"`. Dots follow references: `"projectId.title"`. A list is the first that is not empty. `id` and `kind` work too. |
 | `text` | A literal text. `{path}` is filled in, and `{a\|b}` is the first that is not empty: `"{icon\|@icon} {kind}"`. A `'quoted'` path is itself. |
-| `each` | Repeat the node. A query in the store's own form, with `$id` and `$prop` of the record being drawn: `{"kind":"question","filters":{"taskId":"$id","status":"open"}}`. `sortBy` compares numbers as numbers and `createdAt`/`updatedAt` as times; records without the value (empty or 0) come last, and ties go by creation time, then ID. Or what the record already has: `{"of":"properties"}`, `linked` (grouped by noun), `nearby` (two hops), `history`, `tags`, `projects`, `links` (dot-ordered links), `lanes` (lane trees and runs in fixed `LaneForest` order, grouped by root). |
+| `each` | Repeat the node. A query in the store's own form, with `$id` and `$prop` of the record being drawn: `{"kind":"question","filters":{"taskId":"$id","status":"open"}}`. `sortBy` compares numbers as numbers and `createdAt`/`updatedAt` as times; records without the value (empty or 0) come last, and ties go by creation time, then ID. Or what the record already has: `{"of":"properties"}`, `linked` (grouped by noun), `nearby` (two hops), `history`, `tags`, `projects`, `links` (dot-ordered links), `lanes` (lane trees and runs in fixed `LaneForest` order, grouped by root), `slots` (of a view record), `samples` (the newest records of a view's noun). |
 | `parts` | The nodes inside, in order. On `spots`, `parts` select each square's glyph and colour per item with `when`. |
 | `use` | Draw another view here: `{"use":"record.details"}`. A view that uses itself is an error. |
 | `when` | Show it only if this holds. The key bindings' grammar (`a && !b && c==x && d!=y`); names are the record's properties, `@names`, `focused`, and the app's facts. `{path}` is filled in first (including on the left of `==`/`!=`, e.g. `{@live\|kind}!=pane`). With `each`, it is asked of every item. |
@@ -52,6 +92,8 @@ Every key is optional.
 - `links`: `@edge`, `@live` (`"true"` for a pane alive in the mux), `@owner` (the owning record's ID)
 - `lanes`: `@own` (`"true"` when the lane belongs to the record), `@root` (root lane or run ID), `@depth` (`"0"`, `"1"`, …)
 - `nearby`: `@via` · `history`: `@seq`, `@time`, `@event`, `@fields`, `@undone` · `tags`: `@name`, `@color`
+- `slots`: `@slot` (its address), `@row` (indented), `@show`, `@now`, `@when`, `@style`, `@says` (for a real record), `@view`, `@used`
+- `samples`: `@view`
 - a section title or a `count`: `@count`
 
 ## How a page is laid out
@@ -100,6 +142,9 @@ bright view use --kind question --view question.show
 | `view.Parse(rec)` | Record to View. An error names the bad node. |
 | `View.Bind(rec, src, facts)` | Fills in values, queries and `when` from a `view.Source` (a `page.Snapshot` is one). |
 | `view.For(src, rec, shape, use, facts)` | Chooses, binds, and falls back to `record.<shape>` (or `record.show`) with `Bound.Problem()`. |
+| `view.ReadLayout(raw)` | A layout to change slot by slot: `Set`, `Add`, `Move`, `Remove`, `Restore`. |
+| `view.Slots`, `view.Options` | The slots of a view, and what one could show. |
+| `view.Check(rec, lib)` | What is wrong or odd in a layout. `store.GuardWrites` asks it before each write. |
 | `view.Cache` | Parses each view at most once per store epoch so lists bind without re-parsing. |
 | `Bound.Spots()` | The focusable spots in order, each with its record and property. |
 | `Bound.Dots()` | The linked records kept by a `dots` view, in order. |

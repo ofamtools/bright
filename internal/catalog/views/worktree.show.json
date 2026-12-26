@@ -6,7 +6,7 @@
   "nounDefault": true,
   "description": "A worktree: whether its work is done and whether it is merged, then its task, lanes, agents and repo, then everything else it has.",
   "layout": { "show": "stack", "parts": [
-    { "show": "line", "style": { "gap": 2 }, "parts": [
+    { "name": "heading", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
       { "name": "title", "show": "text", "value": ["branch", "@label"], "style": { "bold": true, "max": -40 } },
       { "name": "main", "show": "badge", "when": "mainCheckout==true", "text": "MAIN CHECKOUT", "style": { "color": "muted" } },
@@ -16,41 +16,41 @@
       { "name": "notMerged", "show": "badge", "when": "merged!=true && mainCheckout!=true", "text": "NOT MERGED", "style": { "color": "muted" } },
       { "name": "removed", "show": "badge", "when": "status==removed", "text": "REMOVED FROM DISK", "style": { "color": "muted" } }
     ]},
-    { "show": "line", "style": { "gap": 2 }, "parts": [
+    { "name": "place", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "path", "show": "text", "text": "{repoId.title}  {path}", "style": { "color": "dim" } },
       { "name": "ahead", "show": "text", "when": "commitsAhead && commitsAhead!=0", "text": "{commitsAhead} ahead", "style": { "color": "cyan" } },
       { "name": "dirty", "show": "text", "when": "dirty==true", "text": "uncommitted files", "style": { "color": "amber" } },
       { "name": "into", "show": "text", "when": "merged==true && mergedInto", "text": "merged into {mergedInto}", "style": { "color": "teal" } }
     ]},
-    { "show": "dots" },
+    { "name": "dots", "show": "dots" },
     { "name": "task", "show": "section", "text": "TASK ({@count})", "style": { "color": "blue" }, "each": { "of": "linked" }, "when": "kind==task", "parts": [
-      { "show": "line", "parts": [
-        { "show": "glyph" },
+      { "name": "row", "show": "line", "parts": [
+        { "name": "icon", "show": "glyph" },
         { "name": "status", "show": "text", "value": "status", "style": { "color": "status", "width": 12 } },
-        { "name": "title", "show": "text", "value": "title", "style": { "width": -1 } }
+        { "name": "taskTitle", "show": "text", "value": "title", "style": { "width": -1 } }
       ]}
     ]},
     { "name": "lanes", "show": "section", "text": "LANES ({@count})", "style": { "color": "cyan" }, "each": { "of": "linked" }, "when": "kind==lane", "parts": [
-      { "show": "line", "parts": [
+      { "name": "row", "show": "line", "parts": [
         { "name": "spot", "show": "spots", "value": "laneStatus" },
         { "name": "status", "show": "text", "value": "laneStatus", "style": { "color": "spot", "width": 12 } },
-        { "name": "title", "show": "text", "value": "title", "style": { "width": -1 } }
+        { "name": "lane", "show": "text", "value": "title", "style": { "width": -1 } }
       ]}
     ]},
     { "name": "agents", "show": "section", "text": "AGENTS ({@count})", "style": { "color": "emerald" }, "each": { "of": "linked" }, "when": "kind==pane && archived!=true && runStatus!=exited", "parts": [
-      { "show": "line", "parts": [
-        { "show": "glyph" },
+      { "name": "row", "show": "line", "parts": [
+        { "name": "icon", "show": "glyph" },
         { "name": "status", "show": "text", "value": "runStatus", "style": { "color": "status", "width": 12 } },
-        { "name": "title", "show": "text", "value": "@label", "style": { "width": -1 } }
+        { "name": "agent", "show": "text", "value": "@label", "style": { "width": -1 } }
       ]}
     ]},
     { "name": "repo", "show": "section", "text": "REPO", "style": { "color": "violet" }, "each": { "of": "linked" }, "when": "kind==repo", "parts": [
-      { "show": "line", "parts": [
-        { "show": "glyph" },
-        { "name": "title", "show": "text", "value": "@label", "style": { "width": 24 } },
+      { "name": "row", "show": "line", "parts": [
+        { "name": "icon", "show": "glyph" },
+        { "name": "repoName", "show": "text", "value": "@label", "style": { "width": 24 } },
         { "name": "path", "show": "text", "value": "path", "style": { "color": "muted", "width": -1 } }
       ]}
     ]},
-    { "use": "record.details" }
+    { "name": "details", "use": "record.details" }
   ]}
 }

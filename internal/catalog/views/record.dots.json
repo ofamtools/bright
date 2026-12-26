@@ -4,6 +4,7 @@
   "shape": "dots",
   "description": "The linked records shown as dots: leaves out harnesses, turns and ended panes.",
   "layout": {
+    "name": "dots",
     "show": "dots",
     "each": { "of": "links" },
     "when": "kind!=harness && kind!=turn && {@live|kind}!=pane"

@@ -38,6 +38,7 @@ type Store struct {
 	subscribers map[int]func(domain.Event)
 	nextSubID   int
 	outside     outsideWatch
+	guards      writeGuards
 }
 
 // Open initializes (or creates) a zero-migration SQLite store at path.
@@ -214,6 +215,9 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 	if _, explicit := cleanProps[label]; !explicit {
 		cleanProps[label] = domain.Record{Kind: kind, ID: id, Props: cleanProps}.DerivedLabel()
 	}
+	if err := s.guardNew(ctx, kind, id, cleanProps); err != nil {
+		return domain.Record{}, err
+	}
 	now := time.Now().UTC()
 	if kind == "task" {
 		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
@@ -312,11 +316,6 @@ func (s *Store) Get(ctx context.Context, ref domain.Ref) (domain.Record, error) 
 func (s *Store) getLocked(ctx context.Context, ref domain.Ref) (domain.Record, error) {
 	rec, _, err := s.readLocked(ctx, ref)
 	return rec, err
-}
-
-// SetProperty updates a single property on a record.
-func (s *Store) SetProperty(ctx context.Context, ref domain.Ref, key string, value any) (domain.Record, error) {
-	return s.Patch(ctx, ref, map[string]any{key: value})
 }
 
 // Archive soft-archives a record by setting ordinary inspectable properties (`archived`

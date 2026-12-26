@@ -120,6 +120,7 @@ func TestEditedAndBrokenViews(t *testing.T) {
 	}
 	wants(t, frame(a), []string{"MY OWN Ship the view record / Alpha", "PROPERTIES"}, "SUBTASKS (")
 
+	st.GuardWrites("view", nil) // as if it was saved before layouts were checked
 	broken := layout("x")
 	broken["layout"].(map[string]any)["parts"].([]any)[0].(map[string]any)["show"] = "tabel"
 	if _, err := st.Patch(ctx, domain.Ref{Kind: "view", ID: "task.show"}, broken); err != nil {

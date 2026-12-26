@@ -432,7 +432,7 @@ func (d *Dispatcher) dispatchCompanionPaneSpawn(ctx context.Context, actionID st
 		if target == "" {
 			target = "."
 		}
-		prompt = editorBin + " " + shellSingleQuote(target)
+		prompt = editorBin + " " + ShellQuote(target)
 		if title == "" {
 			base := filepath.Base(target)
 			if base == "" || base == "." || base == "/" {
@@ -494,6 +494,7 @@ func (d *Dispatcher) dispatchCompanionPaneSpawn(ctx context.Context, actionID st
 	return res, nil
 }
 
-func shellSingleQuote(s string) string {
+// ShellQuote makes a text one word for sh.
+func ShellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

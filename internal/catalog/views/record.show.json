@@ -4,7 +4,7 @@
   "shape": "show",
   "description": "The generic page for any record of any noun: heading, then every property, link and change.",
   "layout": { "show": "stack", "parts": [
-    { "use": "record.hero" },
-    { "use": "record.details" }
+    { "name": "hero", "use": "record.hero" },
+    { "name": "details", "use": "record.details" }
   ]}
 }

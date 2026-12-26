@@ -6,20 +6,20 @@
   "nounDefault": true,
   "description": "A repo: its default branch and who has the release turn, then its worktrees and lanes, then everything else it has.",
   "layout": { "show": "stack", "parts": [
-    { "show": "line", "style": { "gap": 2 }, "parts": [
+    { "name": "heading", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
       { "name": "title", "show": "text", "value": "@label", "style": { "bold": true, "max": -40 } },
       { "name": "branch", "show": "badge", "when": "defaultBranch", "text": "⑂ {defaultBranch}", "style": { "color": "muted" } },
       { "name": "turn", "show": "badge", "when": "releasePaneId", "text": "RELEASE TURN TAKEN", "style": { "color": "amber", "bold": true } }
     ]},
-    { "show": "line", "style": { "gap": 2 }, "parts": [
+    { "name": "place", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "path", "show": "text", "text": "{path}  {remote}", "style": { "color": "dim" } },
       { "name": "release", "show": "text", "when": "releasePaneId", "text": "{releasePaneId.title|releasePaneId} releases {releaseVersion}", "style": { "color": "amber" } }
     ]},
-    { "show": "dots" },
+    { "name": "dots", "show": "dots" },
     { "name": "worktrees", "show": "section", "text": "WORKTREES ({@count})", "style": { "color": "teal" }, "each": { "kind": "worktree", "filters": { "repoId": "$id" }, "sortBy": "createdAt", "desc": true }, "when": "status!=removed", "parts": [
-      { "show": "line", "parts": [
-        { "show": "glyph" },
+      { "name": "row", "show": "line", "parts": [
+        { "name": "icon", "show": "glyph" },
         { "name": "branch", "show": "text", "value": "branch", "style": { "width": 28 } },
         { "name": "task", "show": "text", "value": "taskId.title", "style": { "color": "muted", "width": -34 } },
         { "name": "done", "show": "text", "when": "workDone==true", "text": "✔ done", "style": { "color": "emerald", "width": 9 } },
@@ -29,12 +29,12 @@
       ]}
     ]},
     { "name": "lanes", "show": "section", "text": "LANES ({@count})", "style": { "color": "cyan" }, "each": { "of": "linked" }, "when": "kind==lane", "parts": [
-      { "show": "line", "parts": [
+      { "name": "row", "show": "line", "parts": [
         { "name": "spot", "show": "spots", "value": "laneStatus" },
         { "name": "status", "show": "text", "value": "laneStatus", "style": { "color": "spot", "width": 12 } },
-        { "name": "title", "show": "text", "value": "title", "style": { "width": -1 } }
+        { "name": "lane", "show": "text", "value": "title", "style": { "width": -1 } }
       ]}
     ]},
-    { "use": "record.details" }
+    { "name": "details", "use": "record.details" }
   ]}
 }

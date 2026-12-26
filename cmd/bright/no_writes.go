@@ -21,7 +21,8 @@ func opener(args []string) (open func(string) (*store.Store, error), seed bool) 
 
 // asksForHelp looks only where the CLI does: further on, "--help" can be the text of a record.
 func asksForHelp(args []string) bool {
-	return slices.ContainsFunc(args[:min(len(args), 2)], func(arg string) bool { return arg == "--help" || arg == "-h" }) ||
+	help := func(arg string) bool { return arg == "--help" || arg == "-h" }
+	return slices.ContainsFunc(args[:min(len(args), 2)], help) || len(args) == 3 && help(args[2]) ||
 		len(args) > 0 && args[0] == "help"
 }
 
