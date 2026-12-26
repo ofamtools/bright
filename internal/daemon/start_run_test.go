@@ -18,8 +18,9 @@ func TestAStartThroughTheDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	gate := []map[string]any{{"id": "g", "name": "Look", "kind": "gate", "expect": "APPROVE {{what}}"}}
-	if _, err := st.Create(t.Context(), "pipeline", "p", map[string]any{"title": "Look", "useWorktree": false, "steps": gate}); err != nil {
+	// It lasts longer than the test, so that the cancel and the restart always come while it is at work.
+	steps := []map[string]any{{"id": "g", "name": "Look", "kind": "shell", "command": "sleep 20; echo {{what}}"}}
+	if _, err := st.Create(t.Context(), "pipeline", "p", map[string]any{"title": "Look", "useWorktree": false, "steps": steps}); err != nil {
 		t.Fatal(err)
 	}
 	sock := filepath.Join(dir, "b.sock")
