@@ -1,5 +1,44 @@
 [
 {
+  "version": "v0.3.117",
+  "date": "2026-12-26",
+  "summary": "Branches: walk along the commits of a repo and compare them",
+  "changes": [
+    {
+      "text": "Branches: the commits of a repo as lines of dots",
+      "where": "Branches",
+      "open": "branches",
+      "steps": [
+        {"key": "g G", "does": "opens it on the repo you are in"},
+        {"key": "h", "does": "one commit to the left; l goes to the right, j and k to another branch"},
+        {"key": "space", "does": "puts a pin: walk on, and see the commits and files between"},
+        {"key": "c", "does": "compares the branch, for example with main"}
+      ],
+      "expect": "It only reads. ~ flips the direction, and the keys still go the way you see.",
+      "setting": "ui.branches_page",
+      "feature": "Branches"
+    },
+    {
+      "text": "Copy a range as a git command, or its file names",
+      "where": "Branches",
+      "open": "branches",
+      "steps": [
+        {"key": "y g", "does": "copies the git command shown at the bottom"},
+        {"key": "y f", "does": "copies the names of the files, one on each line"}
+      ],
+      "feature": "Branches"
+    },
+    {
+      "text": "A step can turn a file into a folder of the same name",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "look": "A step that commits, after it replaced a file with a folder: the commit holds both.",
+      "expect": "In v0.3.116 such a step failed, and its files stayed uncommitted.",
+      "feature": "Pipelines"
+    }
+  ]
+},
+{
   "version": "v0.3.116",
   "date": "2026-12-26",
   "summary": "Dirty files, your pull requests, and What's new on its own page",
