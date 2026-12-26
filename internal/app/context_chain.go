@@ -252,7 +252,7 @@ func (a *App) overlayActionItems(facts domain.Facts) []overlayActionItem {
 	for i, c := range candidates {
 		ordered[i] = c.item
 	}
-	return filterActionEntriesWithMode(ordered, a.filterModeFor("*"), query)
+	return filterActionEntriesInPlace(ordered, a.filterModeFor("*"), query)
 }
 
 func (a *App) overlayActionsList(facts domain.Facts) []catalog.ActionSpec {

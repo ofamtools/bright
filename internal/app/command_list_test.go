@@ -314,3 +314,53 @@ func TestSectionEntriesGroupedByActionPrefix(t *testing.T) {
 	}
 	assertContiguousPrefixes("`?` GLOBAL", helpGlobalIDs)
 }
+
+func TestFilteringPreservesScopeAndPrefixOrderInPlace(t *testing.T) {
+	h := newDotsUI(t)
+	h.on(pageTasks, dotsOwner)
+
+	// Filtering `;` with a broad query must keep THIS NOUN -> THIS PAGE -> GLOBAL intact
+	// (no score-based interleaving of GLOBAL and THIS NOUN) and keep prefixes contiguous.
+	h.press(";")
+	h.text("t")
+	entries := h.a.overlayActionItems(h.a.currentFacts())
+	if len(entries) < 5 {
+		t.Fatalf("expected multiple matches for query 't', got %d", len(entries))
+	}
+	lastScope := keymap.ScopeNoun
+	seenPrefixByScope := map[keymap.Scope]map[string]bool{}
+	prevPrefixByScope := map[keymap.Scope]string{}
+	for _, e := range entries {
+		if e.scope < lastScope {
+			t.Fatalf("filtered `;` broke ContextChain order at %s: scope %d after %d", e.spec.ID, e.scope, lastScope)
+		}
+		lastScope = e.scope
+		p := actionPrefix(e.spec.ID)
+		if seenPrefixByScope[e.scope] == nil {
+			seenPrefixByScope[e.scope] = map[string]bool{}
+		}
+		if p != prevPrefixByScope[e.scope] {
+			if seenPrefixByScope[e.scope][p] {
+				t.Fatalf("filtered `;` split prefix %q inside scope %d at %s", p, e.scope, e.spec.ID)
+			}
+			seenPrefixByScope[e.scope][p] = true
+			prevPrefixByScope[e.scope] = p
+		}
+	}
+	h.press("esc", "esc")
+
+	// Filtering `:` with a broad query must also preserve THIS NOUN -> THIS PAGE -> GLOBAL -> OTHER.
+	h.press(":")
+	h.text("a")
+	palEntries := h.a.overlayActionItems(h.a.currentFacts())
+	if len(palEntries) < 10 {
+		t.Fatalf("expected multiple palette matches for 'a', got %d", len(palEntries))
+	}
+	lastScope = keymap.ScopeNoun
+	for _, e := range palEntries {
+		if e.scope < lastScope {
+			t.Fatalf("filtered `:` broke ContextChain order at %s: scope %d after %d", e.spec.ID, e.scope, lastScope)
+		}
+		lastScope = e.scope
+	}
+}
