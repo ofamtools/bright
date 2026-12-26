@@ -36,6 +36,7 @@ type AgentSummaryRequest struct {
 	TargetRef                                                       domain.Ref
 	Timeout                                                         time.Duration
 	System                                                          string // if set, the harness only answers, without tools
+	answerArgs, modelArgs                                           string // how it does that and takes a model, from its record
 }
 
 // AgentSummaryResponse captures raw output from a headless summarization CLI invocation.
@@ -163,25 +164,14 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	if testing.Testing() && os.Getenv("BRIGHT_TEST_EXEC_SUMMARY") != "1" {
 		return AgentSummaryResponse{Harness: req.Harness, Model: req.Model}, errors.New("headless summary agent disabled during go test (set BRIGHT_TEST_EXEC_SUMMARY=1 to enable)")
 	}
-	harness, binary := strings.ToLower(strings.TrimSpace(req.Harness)), strings.TrimSpace(req.Binary)
-	if harness == "" || harness == "auto" {
-		for _, cand := range autoHarnesses() {
-			if _, err := exec.LookPath(cand); err == nil {
-				harness = cand
-				binary = cmp.Or(binary, cand)
-				break
-			}
-		}
-		if harness == "" || harness == "auto" {
-			return AgentSummaryResponse{Harness: "auto", Model: req.Model}, errors.New("no supported summary harness binary found (tried claude, codex, gemini)")
-		}
+	req.Harness = strings.ToLower(strings.TrimSpace(req.Harness))
+	harness := req.Harness
+	if anyProgram(harness) {
+		return AgentSummaryResponse{Harness: domain.AnyProgram, Model: req.Model}, errors.New("no program of the setting “Helpers: Order of Programs” can do this")
 	}
-	bin, args := domain.BuildHeadlessSummaryCommand(harness, binary, req.Model, req.WriteMode, req.Prompt)
-	if req.System != "" {
-		var err error
-		if bin, args, err = domain.BuildHeadlessJudgeCommand(harness, binary, req.Model, req.System, req.Prompt); err != nil {
-			return AgentSummaryResponse{Harness: harness, Model: req.Model}, err
-		}
+	bin, args, err := req.command()
+	if err != nil {
+		return AgentSummaryResponse{Harness: harness, Model: req.Model}, err
 	}
 	resolvedBin, err := exec.LookPath(bin)
 	if err != nil {
@@ -212,7 +202,7 @@ func ExecSummaryAgent(ctx context.Context, req AgentSummaryRequest) (AgentSummar
 	start := time.Now()
 	runErr := cmd.Run()
 	resp := AgentSummaryResponse{
-		Stdout: stdout.String(), Stderr: stderr.String(),
+		Stdout: req.output(stdout.String()), Stderr: stderr.String(),
 		Harness: harness, Model: req.Model, Duration: time.Since(start), OnPlan: onPlan(),
 	}
 	if runErr != nil {

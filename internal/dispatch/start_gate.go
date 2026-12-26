@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -52,49 +51,9 @@ func (d *Dispatcher) guardStarts() {
 	}
 }
 
-func autoHarnesses() []string { return []string{"claude", "codex", "gemini"} }
-
-// allowed is the request as it may be made. For auto it takes the first installed program that
-// is not off limits; another one than asked for it never takes.
-func (r AgentSummaryRequest) allowed(ctx context.Context, st *store.Store) (AgentSummaryRequest, error) {
-	list, err := st.OffLimits(ctx)
-	if err != nil {
-		return r, err
-	}
-	prepare := func(r AgentSummaryRequest) AgentSummaryRequest {
-		if r.Scope == domain.SummaryScopeTurn {
-			return r.withoutTools()
-		}
-		return r
-	}
-	if name := strings.ToLower(strings.TrimSpace(r.Harness)); list.Empty() || name != "" && name != "auto" {
-		r = prepare(r)
-		return r, list.Check(r.start())
-	}
-	var blocked error
-	for _, name := range autoHarnesses() {
-		if _, err := exec.LookPath(name); err != nil {
-			continue
-		}
-		try := r
-		try.Harness, try.Binary = name, cmp.Or(r.Binary, name)
-		try = prepare(try)
-		if err := list.Check(try.start()); err != nil {
-			blocked = cmp.Or(blocked, err)
-			continue
-		}
-		return try, nil
-	}
-	return r, blocked
-}
-
-func (r AgentSummaryRequest) start() domain.ProgramStart {
-	return domain.ProgramStart{Harness: r.Harness, Binary: r.Binary, Model: r.Model}
-}
-
 // modelNotKnown is a warning for a pane when the list is about models and nobody can tell which
 // one the program takes.
-func (d *Dispatcher) modelNotKnown(ctx context.Context, harness, command string) []string {
+func (d *Dispatcher) modelNotKnown(ctx context.Context, harness, model, command string) []string {
 	list, err := d.store.OffLimits(ctx)
 	if err != nil || list.Empty() {
 		return nil
@@ -106,7 +65,10 @@ func (d *Dispatcher) modelNotKnown(ctx context.Context, harness, command string)
 			h = mux.HarnessFromRecord(rec)
 		}
 		bin, args := h.BuildCommand("", "")
-		start = domain.ProgramStart{Harness: harness, Binary: bin, Args: args, Model: h.Model}
+		if domain.NamesModel(model) {
+			args = nil // it takes the place of the one in the arguments
+		}
+		start = domain.ProgramStart{Harness: harness, Binary: bin, Args: args, Model: cmp.Or(model, h.Model)}
 	}
 	if note := list.NotKnown(start); note != "" {
 		return []string{note}
@@ -124,10 +86,31 @@ func (d *Dispatcher) blockedChoice(ctx context.Context, setting domain.Record) [
 	if err != nil || list.Empty() {
 		return nil
 	}
+	var out []string
 	if why := d.defaultBlocked(ctx, list); why != "" {
-		return []string{why}
+		out = append(out, why)
 	}
-	return nil
+	if setting.ID == domain.OffLimitsSetting {
+		if unknown := unknownEntries(list); unknown != "" {
+			out = append(out, unknown)
+		}
+	}
+	return out
+}
+
+// unknownEntries says which entries block nothing that Bright has a record of: a name that is
+// misspelled, or a program that is gone.
+func unknownEntries(list domain.OffLimits) string {
+	var out []string
+	for _, e := range list.Entries() {
+		if !list.Knows(e) {
+			out = append(out, "“"+e+"”")
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return "Nothing here has the name " + strings.Join(out, " or ") + " yet. What Bright knows: " + strings.Join(list.Known(), ", ") + "."
 }
 
 // defaultBlocked says that the default program is off limits, or "".
@@ -141,24 +124,4 @@ func (d *Dispatcher) defaultBlocked(ctx context.Context, list domain.OffLimits) 
 		return ""
 	}
 	return rec.Title() + " is the default program, but it is off limits by “" + entry + "”. What uses the default does not start until you change one of the two."
-}
-
-// helperBlocked is why a kind of call is not made although it is on.
-func (d *Dispatcher) helperBlocked(ctx context.Context, k *domain.AIKindState, cfg SummaryConfig) string {
-	if !k.On {
-		return ""
-	}
-	req := AgentSummaryRequest{Harness: cfg.Harness, Model: cfg.Model, WriteMode: domain.SummaryWriteJSON}
-	switch k.Kind {
-	case domain.AITurnSummary:
-		req.Scope = domain.SummaryScopeTurn
-	case domain.AITopics:
-		req = d.topicRequest(ctx, "")
-	case domain.AIMessageCheck:
-		req = d.judgeRequest(ctx, "")
-	}
-	if _, err := req.allowed(ctx, d.store); err != nil {
-		return err.Error()
-	}
-	return ""
 }

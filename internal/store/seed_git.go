@@ -144,5 +144,8 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedOffLimits(ctx, s); err != nil {
 		return err
 	}
+	if err := seedHelperHelp(ctx, s); err != nil {
+		return err
+	}
 	return seedChanges(ctx, s)
 }

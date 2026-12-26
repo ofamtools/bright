@@ -63,6 +63,8 @@ func TestOffLimitsBlocksAStart(t *testing.T) {
 		{"program:claude", run("cat <<EOF\nclaude\nEOF\nls"), ""},
 		{"program:claude", run("sudo -u claude ls # claude"), ""},
 		{"program:claude", run("case $x in claude) ls;; esac"), ""},
+		{"program:claude", run("case $x in a) claude -p hi;; esac"), "program:claude"},
+		{"program:claude", run(`eval "$(brew shellenv)"; claude -p hi`), "program:claude"},
 	} {
 		err := offLimitsHere(tc.list).Check(tc.start)
 		by := ""

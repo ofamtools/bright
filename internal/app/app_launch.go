@@ -492,6 +492,9 @@ func (a *App) submitFeedPrompt() {
 		"taskId":  taskID,
 		"prompt":  fullPrompt,
 	}
+	if model := prof.StringProp("model"); domain.NamesModel(model) && !strings.EqualFold(harness, "shell") {
+		spawnArgs["model"] = model
+	}
 	if activeProj := a.activeProjectID(); activeProj != "" && taskID == "" {
 		spawnArgs["projectId"] = activeProj
 	}

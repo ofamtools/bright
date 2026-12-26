@@ -25,7 +25,7 @@ func TestHelpersTakeOnlyAnAllowedProgram(t *testing.T) {
 		return AgentSummaryResponse{}, nil
 	}
 	for _, tc := range []struct{ list, harness, asked string }{
-		{"", "auto", "auto"},
+		{"", "auto", "claude"},
 		{"brand:Anthropic", "auto", "codex"},
 		{"brand:Anthropic", "claude", ""},
 		{"online", "auto", ""},

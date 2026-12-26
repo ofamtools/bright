@@ -81,3 +81,27 @@ func TestPanesFollowTheListOfWhatIsOffLimits(t *testing.T) {
 	send("now the docs")
 	reads("the model sonnet", 1)
 }
+
+func TestTheModelOfAPaneReachesTheProgramAndTheRules(t *testing.T) {
+	spec := HarnessSpec{ID: "mine", Title: "Mine", Model: "opus", InteractiveArgs: "--model opus --fast", TakesModel: "--model {model}"}
+	m, rules := New(nil), &testRules{}
+	defer m.StopAll()
+	m.SetStartRules(rules)
+	for _, tc := range []struct{ list, model, args string }{
+		{"", "", "--model opus --fast Go"},
+		{"", "default", "--model opus --fast Go"},
+		{"", "sonnet", "--fast --model sonnet Go"},
+		{"mine", "sonnet", ""},
+	} {
+		rules.set(tc.list)
+		opts := SpawnOptions{Harness: "mine", Model: tc.model, InitialPrompt: "Go"}
+		_, args, _, err := m.mayStart(&opts, spec)
+		if (err != nil) != (tc.args == "") || tc.args != "" && strings.Join(args, " ") != tc.args {
+			t.Errorf("%+v: %q %v", tc, args, err)
+		}
+	}
+	rules.set("")
+	if _, _, _, err := m.mayStart(&SpawnOptions{Harness: "shell", Model: "small"}, BuiltinHarness("shell")); err == nil {
+		t.Error("a program that takes no model starts without a word")
+	}
+}

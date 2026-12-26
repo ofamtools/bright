@@ -172,9 +172,6 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if opts.HarnessSpec != nil {
 		h = *opts.HarnessSpec
 	}
-	if opts.Model == "" {
-		opts.Model = h.Model
-	}
 	if opts.Title == "" {
 		opts.Title = h.Title
 	}
@@ -187,7 +184,7 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	if err := domain.CheckCwd(opts.Cwd); err != nil {
 		return PaneInfo{}, err
 	}
-	told, err := m.mayStart(&opts, h)
+	bin, args, told, err := m.mayStart(&opts, h)
 	if err != nil {
 		return PaneInfo{}, err
 	}
@@ -197,11 +194,7 @@ func (m *Multiplexer) Spawn(opts SpawnOptions) (PaneInfo, error) {
 	}
 	opts.ID = id
 
-	bin, args := h.BuildCommand(opts.Command, opts.InitialPrompt)
-	cmdStr := bin
-	if len(args) > 0 {
-		cmdStr += " " + strings.Join(args, " ")
-	}
+	cmdStr := strings.Join(append([]string{bin}, args...), " ")
 
 	env := append(os.Environ(),
 		"TERM=xterm-256color",

@@ -26,33 +26,30 @@ func (m *Multiplexer) startRules() StartRules {
 	return m.rules
 }
 
-// mayStart asks the rules about the program and the arguments that would really run, and adds
-// to the first prompt of an agent what is off limits. told is the list that it then knows.
-func (m *Multiplexer) mayStart(opts *SpawnOptions, h HarnessSpec) (told string, err error) {
+// mayStart makes the command of a new pane and asks the rules about it: exactly what it returns
+// is what runs. The first prompt of an agent gets a note of what is off limits first, and told
+// is the list that the agent then knows.
+func (m *Multiplexer) mayStart(opts *SpawnOptions, h HarnessSpec) (bin string, args []string, told string, err error) {
 	rules := m.startRules()
-	if rules == nil {
-		return "", nil
-	}
-	bin, args := h.BuildCommand(opts.Command, opts.InitialPrompt)
-	start := domain.ProgramStart{Harness: opts.Harness, Binary: bin, Args: args, Model: opts.Model}
+	command := strings.TrimSpace(opts.Command) != ""
 	shell := h.ID == "shell" || strings.EqualFold(strings.TrimSpace(opts.Harness), "shell")
+	if rules != nil && !shell && !command && strings.TrimSpace(opts.InitialPrompt) != "" {
+		note, now := rules.NoteFor("")
+		if told = now; note != "" {
+			opts.InitialPrompt = strings.TrimRight(opts.InitialPrompt, "\n") + "\n\n" + note
+		}
+	}
+	if bin, args, err = h.start(opts); err != nil || rules == nil {
+		return bin, args, told, err
+	}
+	start := domain.ProgramStart{Harness: opts.Harness, Binary: bin, Args: args, Model: opts.Model}
 	switch {
-	case strings.TrimSpace(opts.Command) != "":
+	case command:
 		start.Harness, start.Model = "", "" // the command runs instead of the program
 	case shell:
-		start.Text = opts.InitialPrompt
+		start.Text = opts.InitialPrompt // it is run by the arguments and files that a shell gets later
 	}
-	if err := rules.MayStart(start); err != nil {
-		return "", err
-	}
-	if shell || strings.TrimSpace(opts.Command) != "" || strings.TrimSpace(opts.InitialPrompt) == "" {
-		return "", nil
-	}
-	note, now := rules.NoteFor("")
-	if note != "" {
-		opts.InitialPrompt = strings.TrimRight(opts.InitialPrompt, "\n") + "\n\n" + note
-	}
-	return now, nil
+	return bin, args, told, rules.MayStart(start)
 }
 
 // withNews gives send a prompt with what changed in the list since the agent of the pane last

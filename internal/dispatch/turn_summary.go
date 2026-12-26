@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -18,7 +17,7 @@ import (
 const (
 	summarizeEvery  = 3 * time.Second
 	summaryRest     = 10 * time.Minute
-	summariesAtHand = 10
+	summariesAtHand = 50 // more than one: some can wait for a program that is off limits
 
 	nothingToSummarize = "Nothing to summarize: there is no finished answer from the agent"
 
@@ -80,6 +79,7 @@ func (t *turnSummarizer) round(ctx context.Context, now time.Time) (bool, error)
 			return false, err
 		}
 	}
+	var blocked error
 	for _, turn := range waiting {
 		sd := turnScope(ctx, t.store, turntext.Read(ctx, t.store, turn))
 		if sd.empty || IsSummaryIgnored(ctx, t.store, "turn", turn.ID) {
@@ -88,9 +88,16 @@ func (t *turnSummarizer) round(ctx context.Context, now time.Time) (bool, error)
 			}
 			continue
 		}
-		return true, t.summarize(ctx, cfg, turn.Ref(), sd, now)
+		err := t.summarize(ctx, cfg, turn.Ref(), sd, now)
+		if !domain.IsOffLimits(err) {
+			return true, err
+		}
+		blocked = err // it goes on waiting; the prompt of the next one can name another program
 	}
-	return false, nil
+	if blocked != nil {
+		t.rests = now.Add(blockedRest)
+	}
+	return false, blocked
 }
 
 // since is when the summaries were turned on, or when Bright learned to make them this way.
@@ -128,7 +135,6 @@ func (t *turnSummarizer) summarize(ctx context.Context, cfg SummaryConfig, turn 
 			return ctx.Err() // Bright stops; the turn goes on waiting
 		}
 		if domain.IsOffLimits(err) {
-			t.rests = now.Add(blockedRest)
 			return err // the turn goes on waiting
 		}
 		if err != nil {
@@ -198,25 +204,6 @@ func (t *turnSummarizer) ask(ctx context.Context, cfg SummaryConfig, turn domain
 		return out, envelope.Cost, store.SummaryRefused, unusable
 	}
 	return out, envelope.Cost, store.SummaryFailed, unusable
-}
-
-// withoutTools asks Claude as a plain model, without tools, settings, hooks or memory: what it
-// reads comes from an agent, and it needs nothing else. Other harnesses cannot do that.
-func (r AgentSummaryRequest) withoutTools() AgentSummaryRequest {
-	if r.WriteMode != domain.SummaryWriteJSON {
-		return r
-	}
-	switch strings.ToLower(strings.TrimSpace(r.Harness)) {
-	case "", "auto":
-		if _, err := exec.LookPath("claude"); err != nil {
-			return r
-		}
-	case "claude":
-	default:
-		return r
-	}
-	r.Harness, r.System, r.Cwd, r.Model = "claude", turnSummarySystem, os.TempDir(), cmp.Or(r.Model, "haiku")
-	return r
 }
 
 // turnScope is what a summary of a turn is made from. Give it a turn with its whole texts.

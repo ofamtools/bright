@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"bright/internal/checker"
@@ -144,9 +143,9 @@ func (m *messageChecker) look(ctx context.Context, rec domain.Record, now time.T
 const (
 	tooMany  = ". Not held, because five others were held within the hour"
 	noAnswer = ". The model did not answer, so it was not held"
-	// judgeOffLimits stands for an answer when the model may not be asked on this machine.
+	// judgeOffLimits stands for an answer when no program may be asked on this machine.
 	judgeOffLimits = "off limits"
-	isOffLimits    = ". Not held, because the model that checks messages is off limits on this machine"
+	isOffLimits    = ". Not held, because every program that could check it is off limits on this machine"
 )
 
 func (m *messageChecker) read(message domain.Record, input string, answer chan<- string) {
@@ -326,7 +325,7 @@ func (s Sending) held() bool { return s.Message.StringProp("note") == domain.Hel
 
 func (d *Dispatcher) judgeRequest(ctx context.Context, input string) AgentSummaryRequest {
 	return AgentSummaryRequest{
-		Scope: "message", Harness: "claude", Model: cmp.Or(strings.TrimSpace(d.settingText(ctx, domain.CheckerModelSetting)), "haiku"),
+		Scope: "message", Harness: d.settingText(ctx, domain.CheckerHarnessSetting), Model: d.settingText(ctx, domain.CheckerModelSetting),
 		System: checker.JudgeSystem, Prompt: input, Cwd: os.TempDir(), Timeout: judgeTime,
 	}
 }

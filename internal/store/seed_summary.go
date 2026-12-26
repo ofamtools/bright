@@ -38,14 +38,14 @@ func summarySettings() map[string]map[string]any {
 			"valueType":   "enum",
 			"options":     []string{"auto", "claude", "codex", "gemini", "antigravity", "omp"},
 			"category":    "summary",
-			"description": "Headless CLI harness used for agent summarization (auto probes claude, codex, gemini).",
+			"description": summaryAgentHelp,
 		},
 		"summary.model": {
 			"title":       "Summarization Model Override",
 			"value":       "",
 			"valueType":   "string",
 			"category":    "summary",
-			"description": "Model that writes summaries (e.g. haiku, sonnet, flash). Empty: haiku for a turn with Claude, else the default of the harness.",
+			"description": summaryModelHelp,
 		},
 		"summary.write_mode": {
 			"title":       "Summarization Write Mode",

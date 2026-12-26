@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"bright/internal/domain"
 )
@@ -46,9 +47,12 @@ func harnessFacts() map[string]map[string]any {
 	}
 }
 
-// seedOffLimits adds the facts to the program records. What a record says already stays.
+// seedOffLimits adds the facts to the program records, and how they are asked. What a record
+// says already stays.
 func seedOffLimits(ctx context.Context, s *Store) error {
+	asked := helperProgramFacts()
 	for id, facts := range harnessFacts() {
+		maps.Copy(facts, asked[id])
 		rec, err := s.Get(ctx, domain.Ref{Kind: "harness", ID: id})
 		if errors.Is(err, ErrNotFound) {
 			continue

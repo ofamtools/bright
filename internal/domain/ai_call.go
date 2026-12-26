@@ -160,7 +160,8 @@ type AIKindState struct {
 	On       bool     `json:"on"`
 	Note     string   `json:"note"`              // when it runs
 	Blocked  string   `json:"blocked,omitempty"` // why it does nothing although it is on: what is off limits
-	Settings []string `json:"settings"`          // the titles of the settings that turn it on or off
+	Asks     string   `json:"asks,omitempty"`    // the program and the model that it would ask now
+	Settings []string `json:"settings"`          // the titles of the settings that turn it on or off or choose the program
 	Today    int      `json:"today"`
 	Tokens   int      `json:"tokensToday"`
 }

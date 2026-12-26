@@ -299,7 +299,10 @@ func startedBy(words, sets []string, depth int) ([]CommandWords, bool) {
 		return nil, true
 	}
 	name := strings.ToLower(filepath.Base(words[0]))
-	if name == "case" || name == "eval" || name == "function" {
+	if name == "case" || name == "eval" {
+		return nil, true // the word itself starts nothing that can be read here; the rest of the text still counts
+	}
+	if name == "function" {
 		return nil, false
 	}
 	if withValue, ok := starters[name]; ok {

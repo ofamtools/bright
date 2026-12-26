@@ -68,9 +68,6 @@ func (d *Dispatcher) addOffLimits(ctx context.Context, actionID string, list dom
 	if res.Message != "" {
 		said = append(said, res.Message)
 	}
-	if !list.Knows(entry) {
-		said = append(said, "Nothing here has the name “"+entry+"” yet. What Bright knows: "+strings.Join(list.Known(), ", ")+".")
-	}
 	res.Message = strings.Join(append(said, "Agents that run already finish."), " ")
 	return res, nil
 }
@@ -87,15 +84,14 @@ func (d *Dispatcher) removeOffLimits(ctx context.Context, actionID string, list 
 
 // saveOffLimits says in its message when the default program is blocked from now on.
 func (d *Dispatcher) saveOffLimits(ctx context.Context, actionID string, before domain.OffLimits, entries []string) (Result, error) {
-	known := d.defaultBlocked(ctx, before)
+	known := d.defaultBlocked(ctx, before) // then the person knows it already
 	rec, err := d.setPropertyWithRules(ctx, domain.Ref{Kind: "setting", ID: domain.OffLimitsSetting}, "value", strings.Join(entries, ","))
 	if err != nil {
 		return Result{}, err
 	}
 	res := Result{ActionID: actionID, Data: map[string]any{"entries": entries}}
-	if known == "" { // otherwise the person knows that already
-		res.Message = strings.Join(d.blockedChoice(ctx, rec), " ")
-	}
+	said := slices.DeleteFunc(d.blockedChoice(ctx, rec), func(why string) bool { return why == known })
+	res.Message = strings.Join(said, " ")
 	return res, nil
 }
 
@@ -108,6 +104,9 @@ func (d *Dispatcher) listOffLimits(ctx context.Context, list domain.OffLimits) (
 	for _, e := range list.Entries() {
 		view.Entries = append(view.Entries, offLimitsEntry{Entry: e, Means: list.Means(e)})
 		lines = append(lines, "  "+e+"  "+list.Means(e))
+	}
+	if unknown := unknownEntries(list); unknown != "" {
+		lines = append(lines, unknown)
 	}
 	for _, kind := range []string{"harness", "profile"} {
 		recs, err := d.store.List(ctx, domain.Query{Kind: kind})

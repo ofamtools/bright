@@ -270,8 +270,13 @@ func (l OffLimits) named(program string) bool {
 // the names that another program has for its models; then it has the same brand.
 func (l OffLimits) program(name string) (facts programFacts, known bool) {
 	base := baseName(name)
+	for _, p := range l.programs { // first the program itself, then one that only runs its file
+		if strings.EqualFold(p.id, base) {
+			return p, true
+		}
+	}
 	for _, p := range l.programs {
-		if strings.EqualFold(p.id, base) || p.binary == base {
+		if p.binary == base {
 			return p, true
 		}
 	}
@@ -588,17 +593,8 @@ func modelsIn(args, sets []string) []string {
 		if arg == "--" {
 			break
 		}
-		flag, value, joined := strings.Cut(arg, "=")
-		if !joined && i+1 < len(args) {
-			value = args[i+1]
-		}
-		switch {
-		case flag == "-m" || strings.HasPrefix(flag, "--") && strings.HasSuffix(flag, "model") && !strings.ContainsAny(flag, " \n"):
-			add(value)
-		case !joined && (flag == "-c" || flag == "--config"):
-			if model, ok := strings.CutPrefix(strings.ReplaceAll(value, " ", ""), "model="); ok {
-				add(model)
-			}
+		if model, words := modelAt(args[i:]); words > 0 {
+			add(model)
 		}
 	}
 	return out
