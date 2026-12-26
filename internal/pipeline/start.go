@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -35,9 +36,14 @@ type preparedRun struct {
 	projID     string
 	projTitle  string
 	cwd        string
+	turn       *turn
+	unlock     func()
+	called     func() // the step that started it waits for it no more
 	advance    chan string
 	cancelRun  context.CancelFunc
 	runContext context.Context // of the steps; it ends when the run is cancelled or left
+
+	savedMemory string
 }
 
 // Run executes a pipeline synchronously (for CLI/MCP/tests) and persists live `run` state.
@@ -73,9 +79,15 @@ func (e *Engine) Start(ctx context.Context, req RunRequest) (domain.Record, erro
 		ctx = context.WithoutCancel(ctx) // the run outlives the one who asked
 	}
 	p, there, err := e.prepareOnce(ctx, req)
-	switch {
-	case err != nil:
+	if err != nil {
 		return domain.Record{}, err
+	}
+	if p != nil {
+		defer p.called()
+	} else if from := e.waiter(ctx, req); from != "" {
+		defer e.turns.call(from, there.ID)()
+	}
+	switch {
 	case p == nil && req.NoWait:
 		return e.goesOnAs(ctx, there)
 	case p == nil:
@@ -95,8 +107,9 @@ func (e *Engine) Start(ctx context.Context, req RunRequest) (domain.Record, erro
 	return e.execute(ctx, p)
 }
 
-// prepareOnce makes the record of a run. When there is one with the ID that was asked for, that is
-// the answer, and nothing starts. Only one start at a time looks and makes.
+// prepareOnce makes the record of a run. When there is one with the ID that was asked for, or one
+// that waits for its turn and would do the same, that is the answer, and nothing starts. Only one
+// start at a time looks and makes.
 func (e *Engine) prepareOnce(ctx context.Context, req RunRequest) (*preparedRun, domain.Record, error) {
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
@@ -116,11 +129,22 @@ func (e *Engine) prepareOnce(ctx context.Context, req RunRequest) (*preparedRun,
 			return nil, there, err
 		}
 	}
-	p, err := e.prepare(ctx, req)
+	p, err := e.prepare(ctx, req, nil)
+	if same, ok := errors.AsType[sameWaits](err); ok {
+		there, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: same.runID})
+		return nil, there, err
+	}
 	return p, domain.Record{}, err
 }
 
-func (e *Engine) prepare(ctx context.Context, req RunRequest) (*preparedRun, error) {
+// sameWaits is why no new run was made.
+type sameWaits struct{ runID string }
+
+func (s sameWaits) Error() string { return "the run " + s.runID + " waits already" }
+
+// prepare makes the record of a run and lets it follow the others. With old it goes on from that
+// one: with its steps, its counts and its worktree.
+func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record) (*preparedRun, error) {
 	pipelineID, taskID := req.PipelineID, req.TaskID
 	// Guard against recursive pipeline self-invocation before creating a new run record.
 	if _, err := EnterCall(ctx, "pipeline:"+pipelineID, DefaultMaxCallDepth); err != nil {
@@ -130,8 +154,14 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest) (*preparedRun, err
 	if err != nil {
 		return nil, fmt.Errorf("load pipeline %s: %w", pipelineID, err)
 	}
-	steps := enrichStepsFromStore(ctx, e.store, LoadSteps(ctx, e.store, pipeRec))
-	if err := cmp.Or(answersNotBuilt(steps), runsNotBuilt(pipeRec)); err != nil {
+	var steps []StepSpec
+	if old != nil {
+		steps = ParseSteps(*old)
+	}
+	if len(steps) == 0 { // also after a run from before they were saved
+		steps = enrichStepsFromStore(ctx, e.store, LoadSteps(ctx, e.store, pipeRec))
+	}
+	if err := answersNotBuilt(steps); err != nil {
 		return nil, err
 	}
 	values, err := plainValues(req.Values)
@@ -144,8 +174,12 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest) (*preparedRun, err
 	if taskID == "" {
 		taskID = pipeRec.StringProp("taskId")
 	}
+	if same, ok := e.turns.sameWaits(pipelineID, domain.ReadPipelineFields(pipeRec).Runs, whatIsAsked(taskID, values)); ok && old == nil {
+		return nil, sameWaits{same}
+	}
 	p := &preparedRun{
-		pipe: pipeRec, steps: steps, values: values, taskID: taskID,
+		called: func() {},
+		pipe:   pipeRec, steps: steps, values: values, taskID: taskID,
 		cwd:     pipeRec.StringProp("cwd"),
 		task:    BuildTaskManifest(ctx, e.store, taskID),
 		advance: make(chan string, 1),
@@ -167,6 +201,7 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest) (*preparedRun, err
 		"currentStep": firstStepName(steps),
 		"summary":     "Running deterministic & AI steps...",
 		"stepLogs":    slices.Clone(p.logs),
+		"steps":       steps,
 	}
 	if len(values) > 0 {
 		runProps["values"] = values
@@ -178,7 +213,15 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest) (*preparedRun, err
 		runProps["taskTitle"] = p.taskTitle
 		runProps["title"] = pipeRec.Title() + " · " + p.taskTitle
 	}
+	if old != nil {
+		maps.Copy(runProps, fromBefore(*old))
+	}
+	req.RunID = cmp.Or(req.RunID, domain.NewID("run"))
+	if p.unlock, err = e.lockRun(req.RunID); err != nil {
+		return nil, err
+	}
 	if p.run, err = e.store.Create(ctx, "run", req.RunID, runProps); err != nil {
+		p.unlock()
 		return nil, err
 	}
 	_, _ = e.store.Patch(store.Automatic(ctx), pipeRec.Ref(), map[string]any{
@@ -198,8 +241,31 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest) (*preparedRun, err
 			}
 		}
 	}
+	if old != nil {
+		e.takeWorktree(ctx, *old, p)
+	}
 	p.runContext, p.cancelRun = e.track(ctx, p.run.ID, p.advance)
+	if from := e.waiter(ctx, req); from != "" {
+		p.called = e.turns.call(from, p.run.ID)
+	}
+	p.turn = newTurn(p)
+	if older := e.turns.enter(p.turn); older != "" {
+		e.cancelFor(older, tookItsPlace{p.run.ID})
+	}
+	if why := e.turns.reasonOf(p.turn); why != "" {
+		if run, err := e.store.Patch(store.Automatic(ctx), p.run.Ref(), map[string]any{"status": "queued", "summary": why}); err == nil {
+			p.run = run
+		}
+	}
 	return p, nil
+}
+
+// waiter is the run that has a step which waits for the end of the one that it starts.
+func (e *Engine) waiter(ctx context.Context, req RunRequest) string {
+	if req.NoWait {
+		return ""
+	}
+	return e.startedBy(ctx, req)
 }
 
 // startedBy is the run that has a step which starts this one. One that is told from outside counts

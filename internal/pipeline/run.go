@@ -15,6 +15,9 @@ import (
 // execute runs the steps and answers when the run has ended.
 func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, error) {
 	defer e.leave(p)
+	if err := e.waitForTurn(ctx, p); err != nil {
+		return e.neverBegan(ctx, p, err)
+	}
 	pipeRec, runRec, steps, logs := p.pipe, p.run, p.steps, p.logs
 	pipelineID, taskID, taskTitle, cwd := pipeRec.ID, p.taskID, p.taskTitle, p.cwd
 	runCtx, advanceCh := p.runContext, p.advance
@@ -81,8 +84,9 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 		Values:  p.values,
 		Results: gaveNothing(steps),
 	}
-	memory := &stepMemory{}
+	memory := readMemory(runRec)
 	first := e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: -1, memory: memory, logs: logs, manifest: &manifest})
+	e.saveMemory(ctx, p, memory)
 	reasonFor, reason := first.to, first.reason
 	var seqErr error
 	if preflightErr != nil {
@@ -202,6 +206,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						return
 					}
 					next := e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: i, data: outcome.Data, output: outcome.Output, err: stepErr, memory: memory, logs: logs, manifest: &manifest})
+					e.saveMemory(ctx, p, memory)
 					reasonFor, reason = next.to, next.reason
 					if next.back {
 						WriteManifest(artifactsDir, manifest)

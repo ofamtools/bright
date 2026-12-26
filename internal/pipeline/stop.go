@@ -40,6 +40,8 @@ func (e *Engine) track(ctx context.Context, runID string, advance chan string) (
 // leave ends the following of a run and wakes who waits for it.
 func (e *Engine) leave(p *preparedRun) {
 	p.cancelRun()
+	e.turns.leave(p.run.ID)
+	p.unlock()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	id := p.run.ID

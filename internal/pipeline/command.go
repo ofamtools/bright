@@ -29,6 +29,11 @@ const tailBytes = 1900
 // runCommand runs the command of a step with sh and gives back what it wrote. When ctx ends, all
 // programs that it started end too. tell gets the last lines while it runs, and can be nil.
 func runCommand(ctx context.Context, step StepSpec, cwd string, env []string, tell func(tail string)) (string, error) {
+	return runCommandInto(ctx, step, cwd, env, newLiveOutput(tell))
+}
+
+func runCommandInto(ctx context.Context, step StepSpec, cwd string, env []string, out *liveOutput) (text string, err error) {
+	defer func() { text = strings.TrimSpace(out.finish()) }()
 	if err := domain.CheckCwd(cwd); err != nil {
 		return "", err
 	}
@@ -54,7 +59,6 @@ func runCommand(ctx context.Context, step StepSpec, cwd string, env []string, te
 		return "", err
 	}
 
-	out := newLiveOutput(tell)
 	ended := make(chan error, 1)
 	go func() {
 		// As ever, the step goes on until nobody can write to its output any more.
@@ -69,7 +73,7 @@ func runCommand(ctx context.Context, step StepSpec, cwd string, env []string, te
 		<-ended
 		err = ctx.Err()
 	}
-	return strings.TrimSpace(out.finish()), err
+	return "", err
 }
 
 // commandEnv is the environment of a command. The values of the run are in it, and with cleanEnv

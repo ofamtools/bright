@@ -48,6 +48,7 @@ func (e *Engine) Resume(runID string) bool {
 			"summary": "Resumed pipeline run...",
 		})
 	}
+	e.turns.tell(runID)
 	return true
 }
 
