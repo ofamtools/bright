@@ -59,7 +59,7 @@ func (d *Dispatcher) stepsRow(ctx context.Context) (domain.SystemRow, error) {
 		row.Belongs = "allowed " + yes.Since.Local().Format("2006-01-02")
 		row.Reason = "You said yes on " + stepsTime(yes.Since) + ". It starts in a few minutes"
 		if len(runs) > 0 && runs[0].Started.After(yes.Since) {
-			row.Reason = "It last ran " + stepsRan(runs[0])
+			row.Reason, row.Measured = "It last ran "+stepsRan(runs[0]), runs[0].Started
 		}
 	default:
 		row.Belongs, row.Verbs = "not allowed yet", []string{domain.SystemAllow}

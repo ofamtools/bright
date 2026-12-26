@@ -49,38 +49,47 @@ func (s *Store) StepRule(ctx context.Context) (StepRule, error) {
 		rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id})
 		return rec, err == nil
 	}
-	r := StepRule{props: map[string][]string{}}
-	days, known := setting(domain.HistoryStepDaysSetting)
-	r.days = days.IntProp("value")
+	marked := map[string][]string{}
 	nouns, err := s.List(ctx, domain.Query{Kind: "noun", IncludeArchived: true})
 	if err != nil {
-		return r, err
+		return StepRule{}, err
 	}
 	for _, rec := range nouns {
 		if props := rec.NounSchema().Finished(); len(props) > 0 {
 			slices.Sort(props)
-			r.props[rec.ID] = props
+			marked[rec.ID] = props
 		}
 	}
-	on, there := setting(domain.HistoryStepsSetting)
+	number, _ := setting(domain.HistoryStepDaysSetting)
+	days, off := number.IntProp("value"), ""
+	on, _ := setting(domain.HistoryStepsSetting)
 	all, _ := setting(KeepAllHistorySetting)
 	switch {
-	case !there || !on.BoolProp("value"):
-		r.off = "The setting " + domain.HistoryStepsSetting + " is off, so nothing is removed"
+	case !on.BoolProp("value"):
+		off = "The setting " + domain.HistoryStepsSetting + " is off, so nothing is removed"
 	case all.BoolProp("value"):
-		r.off = "The setting " + KeepAllHistorySetting + " is on, so nothing is removed"
-	case !known || r.days <= 0:
-		r.off = "The setting " + domain.HistoryStepDaysSetting + " has no number of days, so nothing is removed"
-	case len(r.props) == 0:
-		r.off = "No property of a noun is marked with history: " + domain.HistoryFinished + ", so nothing is removed"
+		off = "The setting " + KeepAllHistorySetting + " is on, so nothing is removed"
+	case days <= 0:
+		off = "The setting " + domain.HistoryStepDaysSetting + " has no number of days, so nothing is removed"
+	case len(marked) == 0:
+		off = "No property of a noun is marked with history: " + domain.HistoryFinished + ", so nothing is removed"
 	}
-	return r, nil
+	return StepRule{days: days, props: marked, off: off}, nil
 }
 
 // Off says why the rule takes nothing. It is empty when it does.
 func (r StepRule) Off() string { return r.off }
 
 func (r StepRule) Days() int { return r.days }
+
+func (r StepRule) nouns() []string { return slices.Sorted(maps.Keys(r.props)) }
+
+// finder looks for the steps of one record of a noun.
+func (r StepRule) finder(noun string, now time.Time, upTo int64) *stepFinder {
+	return &stepFinder{props: r.props[noun], before: r.before(now), upTo: upTo}
+}
+
+func (r StepRule) before(now time.Time) time.Time { return now.AddDate(0, 0, -r.days) }
 
 // Of names what loses its steps, such as turn.response.
 func (r StepRule) Of() string {
@@ -133,9 +142,9 @@ type stepFinder struct {
 }
 
 // next looks at one more entry.
-func (f *stepFinder) next(e historyEntry) error {
+func (f *stepFinder) next(e historyEntry) {
 	if !strings.HasPrefix(e.kind, "record.") {
-		return nil
+		return
 	}
 	f.seen++
 	old := e.seq <= f.upTo && e.at.Before(f.before)
@@ -149,29 +158,26 @@ func (f *stepFinder) next(e historyEntry) error {
 		After   *entryRecord `json:"after"`
 		BatchID string       `json:"batchId"`
 	}
-	if err := json.Unmarshal([]byte(e.payload), &p); err != nil {
-		return fmt.Errorf("history entry %d: %w", e.seq, err)
-	}
-	if e.kind != "record.updated" || p.Before == nil || p.After == nil {
+	broken := json.Unmarshal([]byte(e.payload), &p)
+	if broken != nil || e.kind != "record.updated" || p.Before == nil || p.After == nil {
 		f.open = nil // what was open was the last text before something else
-		return nil
+		return
 	}
 	changed := changedValues(p.Before.Props, p.After.Props)
 	f.settle(e.at, changed, p.Before.Props, p.After.Props)
 	same := p.Before.Kind == p.After.Kind && p.Before.ID == p.After.ID && p.Before.CreatedAt == p.After.CreatedAt
 	if !old || f.seen == 1 || !same || p.BatchID != "" {
-		return nil
+		return
 	}
 	step := openStep{seq: e.seq, at: e.at, bytes: len(e.payload), waits: map[string]string{}}
 	for _, name := range changed {
 		text, ok := plainText(p.After.Props[name])
 		if !ok || !slices.Contains(f.props, name) {
-			return nil
+			return
 		}
 		step.waits[name] = text
 	}
 	f.open = append(f.open, step)
-	return nil
 }
 
 // settle decides about the open entries, now that a later one is there.
@@ -199,6 +205,9 @@ func (f *stepFinder) settle(at time.Time, changed []string, before, after map[st
 
 // done reports whether later entries cannot change the answer any more.
 func (f *stepFinder) done() bool { return f.hasLate && len(f.open) == 0 }
+
+// found is every step, and how many entries of the same age stay.
+func (f *stepFinder) found() ([]openStep, int) { return f.steps, f.old - len(f.steps) }
 
 func plainText(raw json.RawMessage) (string, bool) {
 	var text string
@@ -255,8 +264,8 @@ func (s *Store) RememberSteps(ctx context.Context, found domain.HistorySteps, no
 // RemoveSteps removes what the rule takes, a few entries at a time. Before each piece it asks may,
 // which returns an error when it has to end.
 func (s *Store) RemoveSteps(ctx context.Context, rule StepRule, now time.Time, may func(context.Context) error) (domain.HistorySteps, error) {
-	if rule.off != "" {
-		return domain.HistorySteps{}, errors.New(rule.off)
+	if off := rule.Off(); off != "" {
+		return domain.HistorySteps{}, errors.New(off)
 	}
 	var from int64
 	s.mu.Lock()
@@ -328,28 +337,27 @@ func (s *Store) removeEntries(ctx context.Context, run int64, ref domain.Ref, st
 
 // walkSteps goes through every record with old entries after from, and hands over its steps.
 func (s *Store) walkSteps(ctx context.Context, rule StepRule, now time.Time, from int64, take func(domain.Ref, []openStep) error) (domain.HistorySteps, int64, error) {
-	found := domain.HistorySteps{Rule: rule.Name(), Days: rule.days, Off: rule.off}
-	if rule.off != "" {
+	found := domain.HistorySteps{Rule: rule.Name(), Days: rule.Days(), Off: rule.Off()}
+	if found.Off != "" {
 		return found, 0, nil
 	}
-	before := now.AddDate(0, 0, -rule.days)
-	upTo, err := s.lastEntryBefore(ctx, before)
+	upTo, err := s.lastEntryBefore(ctx, rule.before(now))
 	if err != nil {
 		return found, 0, err
 	}
-	for _, noun := range slices.Sorted(maps.Keys(rule.props)) {
+	for _, noun := range rule.nouns() {
 		ids, err := s.recordIDs(ctx, `SELECT DISTINCT ref_id FROM events WHERE ref_kind=? AND seq>? AND seq<=?`, noun, from, upTo)
 		if err != nil {
 			return found, 0, err
 		}
 		for _, id := range ids {
 			ref := domain.Ref{Kind: noun, ID: id}
-			f := stepFinder{props: rule.props[noun], before: before, upTo: upTo}
-			if err := s.findSteps(ctx, ref, &f); err != nil {
+			f := rule.finder(noun, now, upTo)
+			if err := s.findSteps(ctx, ref, f); err != nil {
 				return found, 0, err
 			}
-			steps := f.steps
-			one := domain.HistoryStepsExample{Ref: ref, Entries: len(steps), Kept: f.old - len(steps)}
+			steps, kept := f.found()
+			one := domain.HistoryStepsExample{Ref: ref, Entries: len(steps), Kept: kept}
 			for i, step := range steps {
 				one.Bytes += uint64(step.bytes)
 				if i == 0 || step.at.Before(one.First) {
@@ -383,9 +391,7 @@ func (s *Store) findSteps(ctx context.Context, ref domain.Ref, f *stepFinder) er
 			return err
 		}
 		for _, e := range entries {
-			if err := f.next(e); err != nil {
-				return err
-			}
+			f.next(e)
 			after = e.seq
 		}
 		if len(entries) < stepRead || f.done() {

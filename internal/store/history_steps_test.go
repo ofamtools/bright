@@ -59,7 +59,7 @@ func TestOnlyOldStepsLeaveTheHistory(t *testing.T) {
 	write(true, map[string]any{"response": screen(2), "tags": []string{"mine"}}) // something else changed too
 	write(false, map[string]any{"response": screen(3)})
 	lasted := write(true, map[string]any{"response": screen(4)}) // nothing new for ten minutes
-	write(true, map[string]any{"response": screen(5)}) // the next one is another text
+	write(true, map[string]any{"response": screen(5)})           // the next one is another text
 	write(true, map[string]any{"response": "My own words"})
 	write(false, map[string]any{"response": screen(6)})
 	write(true, map[string]any{"title": "Two"})

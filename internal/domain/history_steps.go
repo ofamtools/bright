@@ -88,8 +88,12 @@ func (h HistorySteps) Table() string {
 		return fmt.Sprintf("Nothing to remove: no steps are older than %d days", h.Days)
 	}
 	at := func(t time.Time) string { return t.Local().Format("2 Jan 15:04") }
+	records := "one record"
+	if h.Records != 1 {
+		records = fmt.Sprintf("%d records", h.Records)
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d entries, %s, of %d records, from %s to %s\n", h.Entries, SystemSize(h.Bytes), h.Records, at(h.First), at(h.Last))
+	fmt.Fprintf(&b, "%d entries, %s, in the history of %s, from %s to %s\n", h.Entries, SystemSize(h.Bytes), records, at(h.First), at(h.Last))
 	for _, n := range h.Nouns {
 		fmt.Fprintf(&b, "%s: %d entries go, %d of the same age stay\n", n.Noun, n.Entries, n.Kept)
 	}
