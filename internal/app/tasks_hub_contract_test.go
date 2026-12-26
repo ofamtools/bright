@@ -126,6 +126,7 @@ func newHub(t *testing.T, w, h int) *hubUI {
 	a := New(Options{Store: st, Catalog: cat, Mux: m, Pipeline: pipe, Dispatcher: dispatch.New(st, cat, m, pipe)})
 	u := &hubUI{uiHarness: &uiHarness{t: t, st: st, a: a}, mux: m}
 	u.set("setting", "ui.tasks_layout", "value", "split")
+	u.set("setting", domain.TabsPlaceSetting, "value", domain.TabsAtTop)
 	u.resize(w, h)
 	u.press("g", "4")
 	if a.ui.page != pageTasks {
