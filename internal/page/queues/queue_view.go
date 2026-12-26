@@ -139,6 +139,9 @@ func (v view) stateOf(q domain.Record, r run, busy bool) (string, string) {
 		if left := due.Sub(v.s.Now()); left > 0 {
 			return "Starts in " + took(left), "cyan"
 		}
+		if r, taken := v.b.turnOf(q.StringProp("runPipelineId")); taken {
+			return "Starts when " + r.name() + " is through: only one at a time", "cyan"
+		}
 		return "Starts in a moment", "cyan"
 	}
 	for _, e := range v.b.allEntries() {
@@ -344,10 +347,16 @@ func (v view) howOf(e domain.Record) (string, string) {
 		}
 		return "taken", "amber"
 	case domain.EntryReady:
+		how := "ready"
 		if all := v.b.answersOn(e); len(all) > 0 {
-			return all[len(all)-1].StringProp("answer") + ", ready", "emerald"
+			how = all[len(all)-1].StringProp("answer") + ", ready"
 		}
-		return "ready", "emerald"
+		if e.BoolProp("goesAlong") {
+			how += ", goes along with the next"
+		} else if why != "" {
+			how += ": " + why
+		}
+		return how, "emerald"
 	case domain.EntryWaitsForYou:
 		return orElse(why, "waits for your word"), "orange"
 	case domain.EntryGivenBack:
@@ -355,7 +364,7 @@ func (v view) howOf(e domain.Record) (string, string) {
 	case domain.EntryStopped:
 		return orElse(why, "stopped"), "slate"
 	case domain.EntryDone:
-		return "done", "emerald"
+		return joined(": ", "done", why), "emerald"
 	case domain.EntryClosed:
 		return "closed", "muted"
 	}
@@ -364,7 +373,13 @@ func (v view) howOf(e domain.Record) (string, string) {
 	}
 	r, ok := v.b.run(e.StringProp("readyRunId"))
 	if !ok || r.at() < 0 {
-		return "just came in", "cyan"
+		q := v.b.queueByID(e.StringProp("queueId"))
+		if other, taken := v.b.turnOf(q.StringProp("readyPipelineId")); taken && !q.BoolProp("held") {
+			return "waits for its turn: " + other.pipeline() + " does one at a time", "cyan"
+		} else if q.BoolProp("held") {
+			return "waits: the queue is held", "orange"
+		}
+		return orElse(why, "just came in"), "cyan"
 	}
 	step := r.parts()[r.at()]
 	how := "at " + stepName(step.Name)
@@ -411,9 +426,8 @@ func (v view) detail(at target) []line {
 			}
 			fact(stepOf(last, v.s), say)
 		}
-		if groupOf(e) != groupNext && groupOf(e) != groupTaken {
-			fact("Why", strings.Join(strings.Fields(e.StringProp("reason")), " "))
-		}
+		fact("Why", strings.Join(strings.Fields(e.StringProp("reason")), " "))
+		fact("Its agent", v.notTold(e))
 		fact("What is new", e.StringProp("text"))
 	case onStep:
 		runID, i := cutStep(at.ID)

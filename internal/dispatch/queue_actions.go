@@ -78,6 +78,9 @@ func (d *Dispatcher) queueLeave(ctx context.Context, actionID string, args map[s
 	for _, id := range ids {
 		switch actionID {
 		case "queue.give_back":
+			if e, gerr := d.store.Get(ctx, domain.Ref{Kind: "queue_entry", ID: id}); gerr == nil && e.StringProp("state") == domain.EntryTaken && e.StringProp("runId") != runID {
+				word = "Given back. The run that has it begins again without it before anything goes out"
+			}
 			err = queue.GiveBack(ctx, d.store, id, reason, tries...)
 		case "queue.done":
 			err = queue.WentOut(ctx, d.store, runID, id)

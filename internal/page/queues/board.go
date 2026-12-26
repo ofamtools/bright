@@ -319,6 +319,17 @@ func (b *board) run(id string) (run, bool) {
 	return b.runs[at(now.ID)], true
 }
 
+// turnOf is the run that a pipeline has to wait for, when it does one at a time.
+func (b *board) turnOf(pipelineID string) (run, bool) {
+	i := slices.IndexFunc(b.runs, func(r run) bool {
+		return pipelineID != "" && r.of() == pipelineID && r.live() && r.pipe.StringProp("runs") == domain.RunsOne
+	})
+	if i < 0 {
+		return run{}, false
+	}
+	return b.runs[i], true
+}
+
 // goesOn is true for a run that a restart cut off and that goes on as another one here.
 func (b *board) goesOn(r run) bool {
 	now, _ := b.run(r.id())

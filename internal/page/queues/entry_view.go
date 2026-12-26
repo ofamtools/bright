@@ -95,8 +95,16 @@ func (v view) entryLines(e domain.Record) []line {
 	out := append(v.problem(), line{Cells: []cell{{x: margin, w: w, text: e.Title(), bold: true}}})
 	how, ink := v.standing(e, now)
 	out = append(out, heading(margin, w, how, ink, joined(" · ", e.StringProp("branch"), shortCommit(e), agentOf(e, v.s))))
-	if r, ok := v.b.run(e.StringProp("runId")); ok && !r.live() && groupOf(e) == groupBack {
-		out = append(out, text(margin, w, r.name()+" went on without it, "+ago(r.ended(), now)+".", "dim"))
+	if r, ok := v.b.run(e.StringProp("runId")); ok && groupOf(e) == groupBack {
+		switch {
+		case r.live() && slices.ContainsFunc(v.b.entriesOf(r.id()), func(o domain.Record) bool { return o.StringProp("state") == domain.EntryTaken }):
+			out = append(out, text(margin, w, r.name()+" goes on without it.", "dim"))
+		case r.state() == "passed":
+			out = append(out, text(margin, w, r.name()+" went on without it, "+ago(r.ended(), now)+".", "dim"))
+		}
+	}
+	if say := v.notTold(e); say != "" {
+		out = append(out, text(margin, w, say, "amber"))
 	}
 	section := func(title, ink string, more ...string) {
 		out = append(out, line{}, heading(margin, w, title, ink, more...))
@@ -156,6 +164,18 @@ func (v view) entryLines(e domain.Record) []line {
 	}
 	section("EARLIER", "cyan")
 	return readable(append(out, v.history(e, x, iw, now)...), w)
+}
+
+// notTold says that the one who handed an entry in does not know what became of it.
+func (v view) notTold(e domain.Record) string {
+	say := e.StringProp("told")
+	if say == "" || say == "Told" || !slices.Contains([]string{groupWaits, groupBack, groupStopped}, groupOf(e)) {
+		return ""
+	}
+	if again := domain.EntryTime(e, "tellAgainAt"); !again.IsZero() {
+		say += ". Bright tries it again at " + again.Local().Format("15:04")
+	}
+	return say
 }
 
 // readable lets the cursor stand on every line under a heading, so that j reaches the end of a

@@ -377,3 +377,52 @@ func TestOldAndForeignRunsAreLeftOut(t *testing.T) {
 		t.Errorf("kept %d runs: %v", len(got), got)
 	}
 }
+
+// Nothing stands there without the word what it waits for, and nothing is said that is not so.
+func TestEveryEntrySaysWhatItWaitsFor(t *testing.T) {
+	alone := func(props map[string]any) *data {
+		s := laundry()
+		s.recs[0].Props["runs"] = domain.RunsOne
+		s.found.Entries = []domain.Record{sock("b", "getting_ready", 5*time.Hour, props)}
+		return s
+	}
+	for what, c := range map[string]struct {
+		s     *data
+		queue map[string]any
+		want  string
+	}{
+		"held":         {alone(nil), map[string]any{"held": true}, "waits: the queue is held"},
+		"no turn":      {alone(nil), map[string]any{"readyPipelineId": "laundry"}, "waits for its turn: Laundry does one at a time"},
+		"newer":        {alone(map[string]any{"reason": "It has a newer commit"}), nil, "It has a newer commit"},
+		"left over":    {alone(map[string]any{"state": "ready", "goesAlong": true, "reason": "Laundry left it"}), nil, "ready, goes along with the next"},
+		"cannot look":  {alone(map[string]any{"state": "ready", "reason": "Its branch cannot be read"}), nil, "ready: Its branch cannot be read"},
+		"not told":     {alone(map[string]any{"state": "given_back", "told": "Not told yet: no door", "tellAgainAt": now.Format(time.RFC3339Nano)}), nil, "Not told yet: no door. Bright tries it again at"},
+		"why it is so": {alone(map[string]any{"state": "ready", "goesAlong": true, "reason": "Laundry left it"}), nil, "Why            Laundry left it"},
+	} {
+		for k, v := range c.queue {
+			c.s.found.Queues[0].Props[k] = v
+		}
+		d := open(t, c.s, 140, 50)
+		d.on("queue_entry", "b")
+		t.Log(what)
+		d.wants(c.want)
+	}
+
+	// Another queue has the only turn.
+	s := alone(map[string]any{"state": "ready", "readyAt": now.Add(-time.Minute).Format(time.RFC3339Nano)})
+	s.found.Queues[0].Props["starts"] = domain.QueueAtOnce
+	s.found.Runs = s.found.Runs[:1]
+	s.found.Runs[0].Props["values"] = map[string]any{"queueId": "other"}
+	open(t, s, 140, 50).wants("Starts when Laundry is through: only one at a time")
+
+	// Given back: the run that has it still did not go on without it.
+	s = laundry()
+	s.found.Entries[3].Props["runId"] = "r1"
+	s.found.Entries = s.found.Entries[3:4]
+	d := open(t, s, 140, 50)
+	d.on("queue_entry", "d")
+	d.do(page.Command{Name: "open"})
+	if all := strings.Join(d.screen(), "\n"); strings.Contains(all, "without it") {
+		t.Errorf("nothing went on yet:\n%s", all)
+	}
+}
