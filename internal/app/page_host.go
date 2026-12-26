@@ -34,6 +34,7 @@ import (
 	"bright/internal/page/prompts"
 	"bright/internal/page/questions"
 	"bright/internal/page/replay"
+	"bright/internal/page/result"
 	"bright/internal/page/sandbox"
 	"bright/internal/page/schedules"
 	"bright/internal/page/show"
@@ -98,6 +99,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageByPane:       bypane.Spec(),
 		pageNouns:        nouns.Spec(),
 		pageTopics:       topics.Spec(),
+		pageResult:       result.Spec(),
 		pageMyQuestions:  minePage,
 		pageAsksBefore:   questions.Spec(),
 	} {
@@ -338,6 +340,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			if a.tasksModalOpen() {
 				a.ui.overlayInsert = e.Insert
 			}
+		case page.Copy:
+			a.copyText(e)
 		case page.Status:
 			a.setStatus(e.Text, e.IsErr)
 		case page.Open:

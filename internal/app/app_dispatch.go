@@ -117,6 +117,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageNouns) {
 			return a.openNouns(), true, nil
 		}
+		if target == string(pageResult) {
+			a.switchPage(pageResult)
+			return dispatch.Result{Message: "Page -> Result"}, true, nil
+		}
 		if target == string(pageTopics) {
 			return a.openTopics(), true, nil
 		}

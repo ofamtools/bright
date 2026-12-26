@@ -34,5 +34,8 @@ func pageName(id pageID) string {
 			return tab.label
 		}
 	}
+	if id == pageResult {
+		return "Result"
+	}
 	return string(id)
 }

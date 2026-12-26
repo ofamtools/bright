@@ -686,6 +686,7 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 	if res.Message != "" {
 		a.setStatus(res.Message, false)
 	}
+	a.showAnswer(actionID, args, res)
 	a.chooseAsker(res)
 	if res.UIEffect == "focus_agents" {
 		if rec, ok := res.Data.(domain.Record); ok && rec.Kind == "pane" && rec.ID != "" {

@@ -190,6 +190,7 @@ func (a *App) openPageJumpPicker() {
 		})
 	}
 	items = append(items, a.topicsPickerItems()...)
+	items = append(items, a.resultPickerItems()...)
 	items = append(items,
 		picker.Item{
 			ID:     "page:" + string(pageReplay),
