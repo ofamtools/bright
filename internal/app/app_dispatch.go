@@ -9,6 +9,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/feed"
+	"bright/internal/page/filelist"
 	"bright/internal/page/sandbox"
 	"bright/internal/page/tasks"
 )
@@ -111,7 +112,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageCoordination) {
 			return a.openWorkTab(pageCoordination), true, nil
 		}
-		if target == string(pageWorktrees) || target == string(pageRepos) {
+		if target == string(pageDirty) || target == string(pageWorktrees) || target == string(pageRepos) {
 			return a.openWorkTab(pageID(target)), true, nil
 		}
 		if target == string(pageWhatsNew) {
@@ -157,6 +158,13 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Opened Today modal"}, true, nil
 	case "ui.page.coordination":
 		return a.openWork(), true, nil
+	case "ui.page.dirty", filelist.OpenDiff:
+		res, err := a.dirtyAction(actionID, args)
+		return res, true, err
+	case "ui.files.copy_path":
+		return a.fileAction(filelist.CopyPath), true, nil
+	case "ui.files.copy_paths":
+		return a.fileAction(filelist.CopyPaths), true, nil
 	case "ui.page.worktrees":
 		return a.openWorkTab(pageWorktrees), true, nil
 	case "ui.page.repos":

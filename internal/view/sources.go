@@ -43,6 +43,8 @@ func (b *binder) each(of string, query map[string]any, from string, it item) []g
 		groups = b.lanes(it.rec)
 	case "slots":
 		groups = []group{{items: b.slots(it.rec)}}
+	case "dirty":
+		groups = b.dirty(it.rec)
 	case "samples":
 		groups = []group{{items: b.samples(it.rec)}}
 	}

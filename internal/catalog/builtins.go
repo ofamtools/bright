@@ -1026,9 +1026,9 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "worktree.cleanup", Noun: "worktree", Verb: "cleanup",
-			Title: "Clean up git worktree", Description: "Safely remove a clean, merged git worktree and its branch (refuses dirty/unmerged unless force=true).",
+			Title: "Clean up git worktree", Description: "Safely remove a clean, merged git worktree and its branch (refuses dirty/unmerged unless force=true). It always refuses while somebody works in it, and says who.",
 			Tier: "atomic", Mode: "minor.worktree", DefaultKey: "x", ShortLabel: "cleanup worktree", Destructive: true, Single: true,
-			When: "focusedKind==worktree && page!=worktrees && page!=repos",
+			When: "focusedKind==worktree && page!=worktrees && page!=repos && page!=dirty",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "worktree", Required: true},
 				{Name: "force", Type: "bool", Default: false, Description: "Remove it with unsaved files or an unmerged branch. A copy of them is made first, under refs/bright/kept in the repo; without a copy nothing is removed. Ignored files are not kept"},
@@ -1479,7 +1479,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "worktrees", "repos", "whatsnew", "by_pane", "topics", "system", "helpers", "lanes"}}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "dirty", "worktrees", "repos", "whatsnew", "by_pane", "topics", "system", "helpers", "lanes"}}},
 		},
 		{
 			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",

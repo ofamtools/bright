@@ -25,6 +25,7 @@ type Reader struct {
 	skipping   bool // in a line that began before the part we read, or that is too long
 	begun      bool
 	talk       *conversation
+	work       *workLog // set when only the steps are read, not the texts
 }
 
 // Open names a conversation; nothing is read yet.
@@ -66,7 +67,7 @@ func (r *Reader) Read(tail int64) error {
 		return errors.New("not a file: " + r.path)
 	}
 	if st.Size() < r.from { // written anew
-		*r = Reader{tool: r.tool, path: r.path, talk: &conversation{}}
+		*r = Reader{tool: r.tool, path: r.path, talk: &conversation{}, work: r.work.anew()}
 	}
 	if !r.begun {
 		r.begun = true
@@ -89,6 +90,14 @@ func (r *Reader) Read(tail int64) error {
 	}
 }
 
+func (r *Reader) line(text []byte) {
+	if r.work != nil {
+		formats[r.tool].steps(r.work, text)
+		return
+	}
+	formats[r.tool].read(r.talk, text)
+}
+
 // take splits what was read into lines and keeps an unfinished one for later.
 func (r *Reader) take(part []byte) {
 	for len(part) > 0 {
@@ -104,7 +113,7 @@ func (r *Reader) take(part []byte) {
 			return
 		}
 		if !r.skipping {
-			formats[r.tool].read(r.talk, r.rest)
+			r.line(r.rest)
 		}
 		r.rest, r.skipping = r.rest[:0], false
 	}

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"bright/internal/coordination"
 	"bright/internal/domain"
 	"bright/internal/gittrack"
 	"bright/internal/store"
@@ -25,7 +26,8 @@ const removingProp = "removing"
 
 // CleanupWorktreeNow removes a worktree and its local branch, and marks the record removed.
 // Without force it refuses when something in it is not committed, or not in the base branch. With
-// force that is copied first; without a copy nothing goes. See gittrack.Remove.
+// force that is copied first; without a copy nothing goes. See gittrack.Remove. While somebody
+// works in it, it stays, also with force.
 //
 // One cleanup of a worktree runs at a time, whoever asks. What it needs to go on is on the
 // record before it changes anything, so the next one finishes or undoes one that was cut off.
@@ -169,6 +171,9 @@ func (c *cleanup) remove(ctx context.Context) (string, error) {
 	} else if err != nil {
 		return "", fmt.Errorf("nothing is removed: %w", err)
 	}
+	if err := c.inUse(ctx); err != nil {
+		return "", err
+	}
 	var plan *gittrack.Unfinished
 	kept, err := gittrack.Remove(ctx, gittrack.Removal{
 		Worktree: c.path, Branch: branch, Base: base, Name: c.wt.ID, Force: c.force,
@@ -193,6 +198,27 @@ func (c *cleanup) remove(ctx context.Context) (string, error) {
 		return "", errors.Join(err, perr)
 	}
 	return "", fmt.Errorf("the removal stopped half way: %w%s. Clean it up again to go on", err, keptText(plan.Kept))
+}
+
+// errAtWork is the refusal of a worktree in which somebody works. It ends by itself.
+type errAtWork struct{ who string }
+
+func (e errAtWork) Error() string {
+	return "nothing is removed, this worktree is in use: " + e.who + ". Try again when it was quiet for 10 minutes"
+}
+
+// inUse refuses while somebody works in the worktree. What Bright cannot read stops nothing: then
+// only the checks of git decide.
+func (c *cleanup) inUse(ctx context.Context) error {
+	recs, err := coordination.Load(ctx, c.store, nil)
+	if err != nil {
+		return nil
+	}
+	busy, _ := recs.AtWork(ctx, coordination.NewWhereabouts(), c.wt.ID)
+	if who := busy[c.wt.ID]; who != "" {
+		return errAtWork{who}
+	}
+	return nil
 }
 
 // repo is the path of the repo, as far as the record knows it.
@@ -333,7 +359,8 @@ func (t *timedCleanups) stop(limit time.Duration) bool {
 }
 
 // schedule marks a worktree `cleanup_scheduled` with a grace delay, so that the owner can look
-// at it or set `autoDelete=false` before it is removed, if it is clean and merged.
+// at it or set `autoDelete=false` before it is removed, if it is clean and merged. While somebody
+// works in it, it gets a new time.
 func (t *timedCleanups) schedule(st *store.Store, worktreeID string, delay time.Duration) {
 	if st == nil || worktreeID == "" || delay <= 0 {
 		return
@@ -356,7 +383,10 @@ func (t *timedCleanups) schedule(st *store.Store, worktreeID string, delay time.
 		if err != nil || !fresh.BoolProp("autoDelete") || fresh.StringProp("status") == "removed" {
 			return
 		}
-		_, _ = CleanupWorktreeNow(ctx, st, worktreeID, false)
+		var busy errAtWork
+		if _, err := CleanupWorktreeNow(ctx, st, worktreeID, false); errors.As(err, &busy) {
+			t.schedule(st, worktreeID, max(delay, coordination.StillThere))
+		}
 	})
 }
 

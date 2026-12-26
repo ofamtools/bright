@@ -198,7 +198,7 @@ func (a *App) sideTabsOverWidth(sw int) int {
 // only looked up while that group is open.
 func (a *App) pageRows() []domain.PageRow {
 	in := domain.PageListInput{
-		Pages: a.findRecords("page", ""), Asks: a.openAgentQuestionCount(), NewAsks: a.newDecisions().many(), Runs: a.runsThatNeedYou(),
+		Pages: a.findRecords("page", ""), Asks: a.openAgentQuestionCount(), NewAsks: a.newDecisions().many(), Runs: a.runsThatNeedYou(), Dirty: a.dirtyCount(),
 		Now: time.Now(), Keep: a.pageTabsKeep(), NewTabs: a.pageTabsOn(),
 		Here: a.openPageID(), Reading: a.pageTabs.reading(),
 	}

@@ -21,6 +21,8 @@ type item struct {
 	open   domain.Ref
 	change *domain.ChangeSet
 	dot    *domain.DotSpec
+	file   *domain.ChangedFile
+	source domain.FileSource // of file
 }
 
 // group is one batch of items from an `each`. A section makes one section of each.
@@ -170,6 +172,8 @@ func (b *binder) path(p string, it item) string {
 			return color
 		case "linked":
 			return strconv.Itoa(len(b.graphOf(it.rec).Direct))
+		case "dirty":
+			return b.dirtyCount(it.rec)
 		case "nearby":
 			return strconv.Itoa(len(b.graphOf(it.rec).Indirect))
 		}

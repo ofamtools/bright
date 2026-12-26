@@ -17,9 +17,9 @@ const (
 
 // pipelineTabs are the tabs behind the number key of Pipelines. A setting says in which order they stand.
 var pipelineTabs = []workTab{
-	{pagePipelines, "Pipelines", ""},
-	{pageHelpers, "Helpers", domain.HelpersPageSetting},
-	{pageLanes, "Lanes", ""},
+	{id: pagePipelines, label: "Pipelines"},
+	{id: pageHelpers, label: "Helpers", setting: domain.HelpersPageSetting},
+	{id: pageLanes, label: "Lanes"},
 }
 
 func (a *App) pipelinesPageOn() bool {

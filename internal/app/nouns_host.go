@@ -77,6 +77,7 @@ func (d pageSnapshot) PageTargets() []page.PageTarget {
 		{ID: string(pageSchedules), Label: "Schedules", Icon: "⏱", Color: "cyan", Kinds: []string{"schedule"}},
 		{ID: string(pagePrompts), Label: "Prompts", Icon: "✦", Color: "violet", Kinds: []string{"prompt"}},
 		{ID: string(pageCoordination), Label: "Coordination", Icon: "⇄", Color: "cyan", Kinds: []string{"lane", "pane", "worktree", "repo"}},
+		{ID: string(pageDirty), Label: "Dirty", Icon: "~", Color: "orange", Kinds: []string{"worktree", "lane", "pane"}},
 		{ID: string(pageWorktrees), Label: "Worktrees", Icon: "⌥", Color: "emerald", Kinds: []string{"worktree", "lane", "pane"}},
 		{ID: string(pageRepos), Label: "Repos", Icon: "⎇", Color: "cyan", Kinds: []string{"repo", "worktree", "lane"}},
 		{ID: string(pageWhatsNew), Label: "What's new", Icon: "✦", Color: "sky", Kinds: []string{"change"}},

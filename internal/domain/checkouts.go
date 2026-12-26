@@ -11,11 +11,28 @@ const WorkPageSetting = "ui.work_page"
 // SomeEdits is the number of edits when only the fact is known that there are some.
 const SomeEdits = -1
 
-// WorkPane is an open pane that works in a worktree.
-type WorkPane struct{ ID, Name, Status string }
+// WorkPane is a pane that works in a worktree, or one of its subagents.
+type WorkPane struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Helper string `json:"subagent,omitempty"`
+	Status string `json:"status,omitempty"`
+}
+
+// Label is the name of the pane, and of its subagent.
+func (p WorkPane) Label() string {
+	if p.Helper == "" {
+		return p.Name
+	}
+	return p.Name + " › " + p.Helper
+}
 
 // WorkLane is a lane that is worked on in a worktree.
-type WorkLane struct{ ID, Title, Status string }
+type WorkLane struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Status string `json:"status,omitempty"`
+}
 
 // WorkTree is one worktree with everything that belongs to it.
 type WorkTree struct {
