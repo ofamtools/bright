@@ -122,7 +122,7 @@ func (d *Dispatcher) tellOwnerAboutStep(ctx context.Context, news stepNews) erro
 	started := domain.CheckInTime(news.about, "startedAt")
 	details := fmt.Sprintf("%s\n\nThe step has been running for %s, since %s, in the run “%s”.\n\n"+
 		"- **%s**: Bright asks nothing for %s.\n- **%s**: put your words in your notes. Or answer in your own words, they go to the agent as well.\n"+
-		"- **%s**: this one is stopped, and a new one starts the step again. It gets what this one said last, and your notes.\n- **%s**: you see what it does.",
+		"- **%s**: this one is stopped, and a new one starts the step again. In a pane that you opened it is told to leave the step, and may end its turn first. The new one gets what this one said last, and your notes.\n- **%s**: you see what it does.",
 		news.text, minutesLong(news.now.Sub(started)), started.Local().Format("15:04"), news.run.Title(),
 		domain.StepGoesOn, minutesLong(news.step.Rest()), domain.StepGetsText, domain.StepFreshAgent, domain.StepPaneOpens)
 	asked, open, err := d.stepDecision(ctx, news.about.StringProp("token"))
@@ -232,7 +232,7 @@ func (d *Dispatcher) giveToFreshAgent(ctx context.Context, runID, stepID, note s
 	if err := engine.FreshAgent(run.ID, stepID, note); err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: "check_in.fresh_agent", Message: "Its agent is stopped, and a fresh one starts the step again", Done: map[string]any{"runId": run.ID, "stepId": stepID}},
+	return Result{ActionID: "check_in.fresh_agent", Message: "A fresh agent starts the step again, as soon as the old one is out of the way", Done: map[string]any{"runId": run.ID, "stepId": stepID}},
 		d.settleStepDecision(ctx, old)
 }
 

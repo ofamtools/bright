@@ -105,6 +105,7 @@ type paneSession struct {
 	told         string // the list of what is off limits, as its agent knows it
 	input        *inputBox
 	keys         paneKeys
+	leaving      leaving
 }
 
 // StateChangeFunc is notified off-thread whenever a live pane changes lifecycle state
@@ -715,6 +716,7 @@ func (s *paneSession) detachLocked() *os.File {
 	ptmx := s.ptmx
 	s.alive = false
 	s.ptmx = nil
+	s.leaving.follow(s.pid)
 	return ptmx
 }
 

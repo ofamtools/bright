@@ -31,6 +31,7 @@ type HandoffPane struct {
 	FD         int       `json:"fd"`
 	PID        int       `json:"pid"`
 	Alive      bool      `json:"alive"`
+	Leaving    bool      `json:"leaving,omitempty"` // it was stopped, and a program of it is not gone yet
 	ExitCode   int       `json:"exitCode"`
 	Cols       int       `json:"cols"`
 	Rows       int       `json:"rows"`
@@ -139,6 +140,7 @@ func (s *paneSession) exportForUpgrade() (HandoffPane, *os.File, error) {
 		FD:         -1,
 		PID:        s.pid,
 		Alive:      s.alive,
+		Leaving:    !s.alive && !s.leaving.done(),
 		ExitCode:   s.exitCode,
 		Cols:       s.cols,
 		Rows:       s.rows,
@@ -228,7 +230,9 @@ func (m *Multiplexer) AdoptFromUpgrade(items []HandoffPane) error {
 		m.order = append(m.order, hp.ID)
 		m.mu.Unlock()
 
-		if ptmx != nil {
+		if ptmx == nil {
+			sess.leftBefore(hp.Leaving)
+		} else {
 			sess.expectRepaint()
 			go func() {
 				if hp.TermState.Keyboard == nil {

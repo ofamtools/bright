@@ -97,8 +97,13 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 			return nil, "", err
 		}
 	}
-	if w, ok := e.takeOver(ctx, wait); ok {
+	if w, ok := e.takeOver(ctx, wait); ok && !goesOn(ctx).leaves() {
 		return e.untilItEnds(ctx, w, advanceCh, onProgress)
+	} else if ok { // a fresh one was asked for before the restart
+		if err := e.letGo(ctx, w, onProgress); err != nil {
+			return nil, "", err
+		}
+		fresh = e.forFresh(ctx, runID, step.ID)
 	}
 	var now workNow
 	if e.store != nil && (asksToSay(step) || step.Remember != "") {
@@ -236,11 +241,21 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 
 // untilItEnds waits for the agent that has a step, and shuts it down after that if the step wants it.
 func (e *Engine) untilItEnds(ctx context.Context, w agentWait, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
-	e.hears(advanceCh)
-	data, out, err := e.waitForAgentStep(ctx, w, advanceCh, onProgress)
-	e.deaf(advanceCh)
-	if asked := (*freshAsked)(nil); errors.As(err, &asked) {
-		return data, out, cmp.Or(e.makeRoom(ctx, w, asked, onProgress), err)
+	var data any
+	var out string
+	var err error
+	for asked := (*freshAsked)(nil); ; {
+		e.hears(advanceCh)
+		data, out, err = e.waitForAgentStep(ctx, w, advanceCh, onProgress)
+		e.deaf(advanceCh)
+		if !errors.As(err, &asked) {
+			break
+		}
+		kept, werr := e.makeRoom(ctx, w, asked, onProgress)
+		if kept == "" {
+			return data, out, cmp.Or(werr, err)
+		}
+		w.kept, w.before = " · "+kept, true
 	}
 	if w.step.WhenDone == domain.WhenDoneStop && !w.guest && ctx.Err() == nil {
 		if kept := e.shutDown(ctx, w, onProgress); kept != "" {
@@ -385,7 +400,8 @@ type agentWait struct {
 	commit                        string // that the answer is about
 	strict                        bool   // it ends only when somebody says so, not when the pane closes
 	guest                         bool   // the pane was open before, and stays open
-	before                        bool   // the agent was at work already before a restart
+	before                        bool   // the agent was at work already before this wait
+	kept                          string // why it still has the step, when somebody wanted it to go
 }
 
 // signalled is what the agent said with complete_step, if that ends the step.
@@ -413,7 +429,7 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 	runID, stepID, paneID, stepToken, harness := w.runID, w.step.ID, w.paneID, w.token, w.harness
 	ticker := time.NewTicker(300 * time.Millisecond)
 	defer ticker.Stop()
-	lastReport, lastSummary, kept := time.Time{}, "", "" // kept is why "again" was not done
+	lastReport, lastSummary, kept := time.Time{}, "", w.kept // kept is why "again" was not done
 	var idleSince time.Time
 	sawWorking, gone := w.before, false
 	signalRef := domain.Ref{Kind: "step_signal", ID: StepSignalID(runID, stepID)}

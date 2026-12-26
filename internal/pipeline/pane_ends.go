@@ -20,10 +20,12 @@ func (e *Engine) endsForNext(ctx context.Context, w agentWait, onProgress progre
 	if e.typedInto(w.paneID) {
 		return "Not asked again: somebody typed into " + w.paneID + ", so its agent stays. Close that pane first, and say \"again\" then"
 	}
-	if onProgress != nil {
-		onProgress("running", "", "", "Another agent gets "+w.step.Name+", as soon as the one in "+w.paneID+" is gone", "")
-	}
-	if err := e.stopAndWait(ctx, w.paneID); err != nil {
+	_, err := e.stopAndWait(ctx, w.paneID, func(status, why string) {
+		if onProgress != nil {
+			onProgress(status, "", "", "Another agent gets "+w.step.Name+" as soon as the one in "+w.paneID+" is gone"+why, "")
+		}
+	})
+	if err != nil {
 		return "Not asked again: " + err.Error()
 	}
 	return ""

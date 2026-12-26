@@ -81,6 +81,7 @@ type atWork struct {
 	agent   bool
 	guest   bool   // Bright did not open its pane for this step
 	harness string // of the agent
+	leaving bool   // a fresh agent was asked for, and this one is still to go
 	taken   atomic.Bool
 }
 
@@ -104,7 +105,9 @@ func stillAtWork(ctx context.Context, st *store.Store, lives func(paneID string)
 		if err != nil {
 			return nil, err
 		}
-		if !said && !lives(w.log.PaneID) {
+		asked, wish := freshOf(ctx, st, run.ID, w.log.ID)
+		w.leaving = wish && asked.StringProp("token") == w.log.Token
+		if !said && !w.leaving && !lives(w.log.PaneID) {
 			return nil, nil
 		}
 		pane, _ := st.Get(ctx, domain.Ref{Kind: "pane", ID: w.log.PaneID})
@@ -179,6 +182,9 @@ func (w *atWork) bringAlong(ctx context.Context, st *store.Store, runID string) 
 	return began
 }
 
+// leaves is true for an agent that does not get its step back.
+func (w *atWork) leaves() bool { return w.leaving }
+
 // giveTo gives the agent to the step that waits, once.
 func (w *atWork) giveTo(ctx context.Context, st *store.Store, wait agentWait) (agentWait, bool) {
 	if !w.agent || w.taken.Swap(true) {
@@ -207,6 +213,9 @@ func (w *atWork) restore(p *preparedRun, old domain.Record) {
 	who := "the run that it started"
 	if w.agent {
 		who = "its agent in " + log.PaneID
+		if w.leaving {
+			who = "a fresh agent, as soon as the one in " + log.PaneID + " is gone"
+		}
 	}
 	log.AttemptLog = append(log.AttemptLog, fmt.Sprintf("attempt %d: Bright began anew at %s, and it goes on with %s", log.Attempts, time.Now().Format("15:04"), who))
 }
