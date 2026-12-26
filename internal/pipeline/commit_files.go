@@ -56,7 +56,8 @@ type stepCommit struct {
 	files       []string
 }
 
-// make returns the files that are in the commit: none when there was nothing to commit.
+// make returns the files that are in the commit: none when there was nothing to commit. notes are
+// of files that were not to be in it, or that it left in a state that somebody has to know.
 func (c stepCommit) make(ctx context.Context, states map[string]string, msg string) (in, notes []string, err error) {
 	if err := c.settled(); err != nil {
 		return nil, nil, err
@@ -84,9 +85,41 @@ func (c stepCommit) make(ctx context.Context, states map[string]string, msg stri
 	if err := c.stage(index, tmp, gone, there, old, hidden); err != nil {
 		return nil, nil, err
 	}
-	open := openCommit{Old: old, Message: msg, Files: c.files, Temp: tmp}
-	if open.Index, err = c.staged(ctx, c.files); err != nil {
+	last, err := c.tree(ctx, old)
+	if err != nil {
 		return nil, nil, err
+	}
+	staged, err := c.staged(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	prepared, err := c.staged(index)
+	if err != nil {
+		return nil, nil, err
+	}
+	disk := map[string]string{}
+	for _, path := range there {
+		disk[path] = prepared[path]
+	}
+	var only []string
+	if c.files, only = onlyStaged(c.files, disk, staged, last); len(only) > 0 {
+		notes = append(notes, "Not in the commit of this step, because their changes are staged and not on disk: "+someFiles(only)+". They stay staged.")
+		isOnly := func(path string) bool { return slices.Contains(only, path) }
+		there, gone = slices.DeleteFunc(there, isOnly), slices.DeleteFunc(gone, isOnly)
+	}
+	if len(c.files) == 0 {
+		return nil, notes, nil
+	}
+	open := openCommit{Old: old, Message: msg, Files: c.files, Index: map[string]string{}, Temp: tmp, Began: time.Now()}
+	for path, entry := range staged {
+		if entry != last[path] {
+			open.Index[path] = entry
+		}
+	}
+	for path := range last {
+		if _, still := staged[path]; !still {
+			open.Index[path] = ""
+		}
 	}
 	if err := c.save(open); err != nil {
 		return nil, nil, err
@@ -119,7 +152,8 @@ func (c stepCommit) make(ctx context.Context, states map[string]string, msg stri
 	} else {
 		made = c.head(ctx)
 	}
-	in, err = c.tidy(ctx, tmp, open, made, true)
+	in, stays, err := c.tidy(ctx, tmp, open, made)
+	notes = append(notes, stays...)
 	if err != nil {
 		// It stays noted, so the next step here tries it again.
 		notes = append(notes, "Git still has older text of files of this step staged in "+c.top+", so a commit there would undo them. To put that right: git reset. "+err.Error())
@@ -144,10 +178,13 @@ type openCommit struct {
 	Old     string            `json:"old"` // the commit before it, empty when there is none
 	Message string            `json:"message"`
 	Files   []string          `json:"files"`
-	Index   map[string]string `json:"index"` // what was staged of them
+	Index   map[string]string `json:"index"` // all that was staged, "" for a file that was to go
 	Temp    string            `json:"temp"`
-	Process int               `json:"process"`
+	Began   time.Time         `json:"began"`
+	Process int               `json:"process"` // 0 until git runs
 }
+
+func (c stepCommit) place() commitPlace { return commitPlace{Top: c.top, GitDir: c.gitDir} }
 
 func (c stepCommit) note() string { return filepath.Join(c.gitDir, "bright-commit.json") }
 
@@ -175,59 +212,71 @@ func (c stepCommit) close() error {
 }
 
 // finishEarlier does what was left undone when Bright stopped during a commit here. It needs the
-// lock.
-func (c stepCommit) finishEarlier(ctx context.Context) error {
+// lock. notes say what somebody has to know of it.
+func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err error) {
 	raw, err := os.ReadFile(c.note())
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	var open openCommit
 	if err == nil {
 		err = json.Unmarshal(raw, &open)
 	}
 	if err != nil {
-		return fmt.Errorf("commitAfterStep: %s cannot be read: %w", c.note(), err)
+		return nil, fmt.Errorf("commitAfterStep: %s cannot be read: %w", c.note(), err)
 	}
 	limit := time.Now().Add(commitLockWait)
-	for isRunning(open.Process) {
+	for isRunning(open) {
 		if ctx.Err() != nil || time.Now().After(limit) {
-			return fmt.Errorf("commitAfterStep: git is still committing for an earlier run in %s (process %d)", c.top, open.Process)
+			return nil, fmt.Errorf("commitAfterStep: git is still committing for an earlier run in %s", c.top)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if strings.HasPrefix(filepath.Base(open.Temp), "bright-step-") {
-		_ = os.RemoveAll(open.Temp)
-	}
 	made := c.made(ctx, open, true)
-	sure := made != ""
 	if made == "" {
 		made = c.made(ctx, open, false)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err // git was stopped, so that it found nothing says nothing
+	}
+	if made == "" && open.Process == 0 && time.Since(open.Began) < commitLockWait {
+		return nil, nil // Bright stopped before it knew the process, so git can be at work unseen
 	}
 	if made != "" {
 		tmp, err := os.MkdirTemp("", "bright-step-")
 		if err != nil {
-			return err
+			return nil, err
 		}
 		defer os.RemoveAll(tmp)
-		if _, err := c.tidy(ctx, tmp, open, made, sure); err != nil {
-			return err
+		if _, notes, err = c.tidy(ctx, tmp, open, made); err != nil {
+			return nil, err
 		}
 	}
-	return c.close()
+	if strings.HasPrefix(filepath.Base(open.Temp), "bright-step-") {
+		_ = os.RemoveAll(open.Temp)
+	}
+	return notes, c.close()
 }
 
-func isRunning(pid int) bool {
-	if pid <= 0 {
-		return false
+// isRunning reports whether git is still at work on a commit.
+func isRunning(open openCommit) bool {
+	which := []string{"-A"}
+	if pid := open.Process; pid > 0 {
+		// After an upgrade it is still a child of this process, and nobody else asks how it ended.
+		var status syscall.WaitStatus
+		if got, err := syscall.Wait4(pid, &status, syscall.WNOHANG, nil); err == nil && got == pid {
+			return false
+		}
+		which = []string{"-p", strconv.Itoa(pid)}
 	}
-	// After an upgrade it is still a child of this process, and nobody else asks how it ended.
-	var status syscall.WaitStatus
-	if got, err := syscall.Wait4(pid, &status, syscall.WNOHANG, nil); err == nil && got == pid {
-		return false
+	out, _ := exec.Command("ps", append(which, "-ww", "-o", "args=")...).Output()
+	for args := range strings.Lines(string(out)) {
+		// Another program can have got the number since.
+		if strings.Contains(args, " commit ") && (strings.Contains(args, open.Temp) || strings.Contains(args, open.Message)) {
+			return true
+		}
 	}
-	// Another program can have got the number since.
-	args, err := exec.Command("ps", "-o", "args=", "-p", strconv.Itoa(pid)).Output()
-	return err == nil && strings.Contains(string(args), " commit ")
+	return false
 }
 
 // made finds the commit that was begun, if it was made: git can say that it failed after that.
@@ -251,64 +300,96 @@ func (c stepCommit) made(ctx context.Context, open openCommit, named bool) strin
 	return ""
 }
 
-// tidy brings the index to the last commit for the files of a commit, and returns those. Without
-// a commit the files are as in the last one already. What somebody staged since stays. When it is
-// not sure that the commit is the one of the step, only files that are in it are looked at.
-func (c stepCommit) tidy(ctx context.Context, tmp string, open openCommit, made string, sure bool) (in []string, err error) {
-	if made != "" {
-		list, err := c.runner(ctx, c.top, "diff-tree", "--root", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", made)
-		if err != nil {
-			return nil, gitTrouble("diff-tree", list, err)
-		}
-		in = slices.DeleteFunc(strings.Split(list, "\x00"), func(path string) bool { return path == "" })
-	}
-	was := maps.Clone(open.Index)
-	var extra []string
-	for _, path := range in {
-		if !slices.Contains(open.Files, path) {
-			extra = append(extra, path)
-		}
-	}
-	if len(extra) > 0 && open.Old != "" {
-		out, err := c.runner(ctx, c.top, "ls-tree", "-r", "-z", open.Old)
-		if err != nil {
-			return in, gitTrouble("ls-tree", out, err)
-		}
-		maps.Copy(was, entries(out, extra))
-	}
-	all := append(slices.Clone(open.Files), extra...)
-	now, err := c.staged(ctx, all)
+// tidy brings the index to the commit for the files that are in it, and returns those. Without a
+// commit nothing is unstaged. What others staged stays, and the notes name what the next commit
+// would put back.
+func (c stepCommit) tidy(ctx context.Context, tmp string, open openCommit, made string) (in, notes []string, err error) {
+	before, err := c.tree(ctx, open.Old)
 	if err != nil {
-		return in, err
+		return nil, nil, err
 	}
-	all = slices.DeleteFunc(all, func(path string) bool {
-		return now[path] != was[path] || !sure && !slices.Contains(in, path)
-	})
-	if len(all) == 0 {
-		return in, nil
+	files, committed := open.Files, before
+	if made != "" {
+		if committed, err = c.changes(ctx, made); err != nil {
+			return nil, nil, err
+		}
+		in = slices.Sorted(maps.Keys(committed))
+		files = in
 	}
-	return in, c.unstage(ctx, tmp, all)
+	now, err := c.staged(ctx)
+	if err != nil {
+		return in, nil, err
+	}
+	var undo, stays []string
+	for _, path := range files {
+		was, staged := open.Index[path]
+		if !staged {
+			was = before[path]
+		}
+		switch {
+		case made != "" && now[path] == was && (!staged || slices.Contains(open.Files, path)):
+			undo = append(undo, path)
+		case now[path] != committed[path]:
+			stays = append(stays, path)
+		}
+	}
+	if len(undo) > 0 {
+		if err := c.unstage(ctx, tmp, undo); err != nil {
+			return in, nil, err
+		}
+	}
+	if len(stays) > 0 {
+		notes = append(notes, "Other text than in the last commit stays staged in "+c.top+", and the next commit there puts it back: "+someFiles(stays)+". To see it: git diff --cached. To take it out: git reset.")
+	}
+	return in, notes, nil
 }
 
-// staged is what the index has of these files.
-func (c stepCommit) staged(ctx context.Context, files []string) (map[string]string, error) {
+// changes is what a commit made of each file that is in it, as mode and hash.
+func (c stepCommit) changes(ctx context.Context, commit string) (map[string]string, error) {
+	list, err := c.runner(ctx, c.top, "diff-tree", "--root", "--no-commit-id", "--raw", "--no-abbrev", "--no-renames", "-r", "-z", commit)
+	if err != nil {
+		return nil, gitTrouble("diff-tree", list, err)
+	}
+	out := map[string]string{}
+	fields := strings.Split(list, "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		if f := strings.Fields(fields[i]); len(f) == 5 {
+			out[fields[i+1]] = ""
+			if f[4] != "D" {
+				out[fields[i+1]] = f[1] + " " + f[3]
+			}
+		}
+	}
+	return out, nil
+}
+
+// staged is what the index has of all files.
+func (c stepCommit) staged(ctx context.Context) (map[string]string, error) {
 	out, err := c.runner(ctx, c.top, "ls-files", "-s", "-z", "--full-name", ":/")
 	if err != nil {
 		return nil, gitTrouble("ls-files", out, err)
 	}
-	return entries(out, files), nil
+	return entries(out), nil
 }
 
-// entries reads mode and hash of these files from a list of git, by path.
-func entries(list string, files []string) map[string]string {
-	wanted := map[string]bool{}
-	for _, path := range files {
-		wanted[path] = true
+// tree is what a commit has of all files. Without a commit that is nothing.
+func (c stepCommit) tree(ctx context.Context, commit string) (map[string]string, error) {
+	if commit == "" {
+		return nil, nil
 	}
+	out, err := c.runner(ctx, c.top, "ls-tree", "-r", "-z", "--full-tree", commit)
+	if err != nil {
+		return nil, gitTrouble("ls-tree", out, err)
+	}
+	return entries(out), nil
+}
+
+// entries reads mode and hash of files from a list of git, by path.
+func entries(list string) map[string]string {
 	out := map[string]string{}
 	for line := range strings.SplitSeq(list, "\x00") {
 		meta, path, ok := strings.Cut(line, "\t")
-		if f := strings.Fields(meta); ok && len(f) == 3 && wanted[path] {
+		if f := strings.Fields(meta); ok && len(f) == 3 {
 			if f[1] == "blob" || f[1] == "commit" { // from ls-tree
 				f[1] = f[2]
 			}
@@ -316,6 +397,20 @@ func entries(list string, files []string) map[string]string {
 		}
 	}
 	return out
+}
+
+// onlyStaged takes out the files that are on disk as in the last commit. Their change is in the
+// index alone, so there is nothing of them to commit, and to unstage them would throw it away.
+func onlyStaged(files []string, disk, index, last map[string]string) (rest, only []string) {
+	for _, path := range files {
+		text, there := disk[path]
+		if there && text != "" && text == last[path] || !there && index[path] != "" && last[path] == "" {
+			only = append(only, path)
+		} else {
+			rest = append(rest, path)
+		}
+	}
+	return rest, only
 }
 
 // lostOne reports whether a file that was there is gone.

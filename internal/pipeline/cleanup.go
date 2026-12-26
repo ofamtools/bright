@@ -304,6 +304,26 @@ type timedCleanups struct {
 	mu      sync.Mutex
 	stopped bool
 	busy    sync.WaitGroup
+	cancels []context.CancelFunc
+}
+
+// inBackground runs work that ends early when the removals are stopped.
+func (t *timedCleanups) inBackground(work func(ctx context.Context)) {
+	if !t.begin() {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.mu.Lock()
+	t.cancels = append(t.cancels, cancel)
+	if t.stopped {
+		cancel()
+	}
+	t.mu.Unlock()
+	go func() {
+		defer t.busy.Done()
+		defer cancel()
+		work(ctx)
+	}()
 }
 
 func (t *timedCleanups) begin() bool {
@@ -318,6 +338,9 @@ func (t *timedCleanups) begin() bool {
 func (t *timedCleanups) stop(limit time.Duration) bool {
 	t.mu.Lock()
 	t.stopped = true
+	for _, cancel := range t.cancels {
+		cancel()
+	}
 	t.mu.Unlock()
 	ended := make(chan struct{})
 	go func() {
@@ -361,5 +384,6 @@ func (t *timedCleanups) schedule(st *store.Store, worktreeID string, delay time.
 }
 
 // StopCleanups begins no more removals of worktrees by itself, and waits for one that is under
-// way, but only so long. One that takes longer is finished by the next cleanup.
+// way, but only so long. One that takes longer is finished by the next cleanup. It ends
+// FinishCommits too, and the next start of the daemon goes on with that.
 func (e *Engine) StopCleanups(limit time.Duration) bool { return e.cleanups.stop(limit) }

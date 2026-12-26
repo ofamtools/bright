@@ -659,7 +659,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 				m.ProjectTitle, m.ProjectID, m.ProjectID, prompt)
 		}
 		if handoff.stepIndex == 0 && m.WorktreePath == "" {
-			prompt += "\n\nGit Worktree Policy: If this pipeline changes code in a git repo, create an isolated git worktree first and register it with bright:\n" +
+			prompt += "\n\nGit Worktree Policy: If this pipeline changes code in a git repo, create an isolated git worktree first and register it with bright before you change anything in it:\n" +
 				"  bright worktree register --path <worktree-path> --branch <branch>\n" +
 				"(auto-reads $BRIGHT_RUN_ID and $BRIGHT_TASK_ID; all downstream stages will run inside that worktree and attach their artifacts to it)."
 		}
