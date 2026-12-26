@@ -128,6 +128,8 @@ func StatefulStructs() map[string][]string {
 		"internal/page/nouns/nouns.go":               {"Page"},
 		"internal/page/result/result.go":             {"Page"},
 		"internal/page/result/body.go":               {"body"},
+		"internal/page/result/choice.go":             {"choice"},
+		"internal/page/result/strip.go":              {"strip"},
 	}
 }
 

@@ -673,6 +673,7 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		}
 	}
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
+	a.noteOutcome(actionID, args, err)
 	if err != nil {
 		a.setStatus(err.Error(), true)
 		return err

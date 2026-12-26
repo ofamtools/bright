@@ -101,3 +101,40 @@ func TestShapesOfAnswers(t *testing.T) {
 		h.line(c.want)
 	}
 }
+
+// Several selected rows go through one action. Each row says how it went, and one that did
+// not work is not reported as a success.
+func TestActionOnSelectedRows(t *testing.T) {
+	h := newUI(t)
+	h.palette("task.list")
+	h.press("space", "space", "tab")
+	h.line("DO WITH 2 tasks")
+	h.a.tell(pageResult, page.Command{Name: "act", Arg: "record.delete"})
+	if h.a.ui.overlay != overlayConfirm {
+		t.Fatalf("overlay %q: archiving several must ask first", h.a.ui.overlay)
+	}
+	h.line("all 2 of them")
+	h.press("y")
+	h.line("Archive record: all 2 worked")
+
+	p, _ := h.a.hosted.page(pageResult)
+	recs := h.list("task")[:1]
+	sp, _ := h.a.catalog.Get("task.complete")
+	gone := domain.Record{Kind: "task", ID: "no-such-task"}
+	h.a.runOnAll(p, sp, append(recs, gone), nil)
+	h.line("1 of 2 worked, 1 did not")
+}
+
+// An action that takes a selection must run without the page of its noun.
+func TestActionsForSeveralHaveAHandler(t *testing.T) {
+	h := newUI(t)
+	for _, sp := range h.a.catalog.All() {
+		args := commandArgs(sp, domain.Record{Kind: sp.Noun, ID: "no-such-record"}, true)
+		if args["id"] == nil || sp.Single || sp.Answers {
+			continue
+		}
+		if _, err := h.a.dispatcher.Execute(context.Background(), sp.ID, args); err != nil && strings.Contains(err.Error(), "no handler") {
+			t.Errorf("%s: %v (mark it Single)", sp.ID, err)
+		}
+	}
+}

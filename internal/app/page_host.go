@@ -340,6 +340,8 @@ func (a *App) do(p page.Page, in page.Intent) {
 			if a.tasksModalOpen() {
 				a.ui.overlayInsert = e.Insert
 			}
+		case page.Each:
+			a.runEach(p, e)
 		case page.Copy:
 			a.copyText(e)
 		case page.Status:

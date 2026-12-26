@@ -31,6 +31,9 @@ type Page struct {
 	shown   []int // the rows that the search lets through
 	rows    list.List
 	columns []column
+	choice  choice
+	strip   strip
+	target  string // what an action would run on, in words
 	search  *searchbox.Box
 	scroll  int
 
@@ -43,6 +46,11 @@ func Spec() page.Spec {
 		return page.Key{Name: name, Mode: "normal", When: when, EndsCount: n == 0, Intent: page.Command{Name: command, N: n}}
 	}
 	keys := []page.Key{
+		key("enter", "acting == true", "act", 0),
+		key("tab", "reading == false", "strip", 0),
+		key("space", "reading == false", "select", 0),
+		key("+", "reading == false", "select-all", 0),
+		key("-", "reading == false", "select-none", 0),
 		key("enter", "", "open", 0),
 		key("esc", "!counting", "back", 0),
 		key("N", "", "again", 0),
@@ -57,7 +65,10 @@ func Spec() page.Spec {
 	for name, step := range map[string]int{"ctrl+d": 1, "pgdn": 1, "ctrl+u": -1, "pgup": -1} {
 		keys = append(keys, key(name, "reading == true", "page", step))
 	}
-	return page.Spec{New: func() page.Page { return &Page{view: viewList, search: searchbox.New()} }, Keys: keys, KeysFirst: true}
+	for name, step := range map[string]int{"l": 1, "right": 1, "h": -1, "left": -1} {
+		keys = append(keys, key(name, "acting == true", "strip-step", step))
+	}
+	return page.Spec{New: func() page.Page { return &Page{view: viewList, search: searchbox.New(), choice: newChoice()} }, Keys: keys, KeysFirst: true}
 }
 
 func (p *Page) reading() bool { return p.view != viewList }
@@ -72,7 +83,7 @@ func (p *Page) current() (row, bool) {
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{
 		Badge: page.Badge{Text: "≡ Result", Color: "cyan"},
-		Extra: map[string]string{"reading": fmt.Sprint(p.reading())},
+		Extra: map[string]string{"reading": fmt.Sprint(p.reading()), "acting": fmt.Sprint(p.acting())},
 	}
 	f.Search = p.search.Facts()
 	if p.reading() {
@@ -93,9 +104,13 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	switch in := in.(type) {
 	case page.Answered:
 		out = p.take(in.Answer, s)
+	case page.Outcome:
+		p.choice.took(in)
+		p.columns = p.fitColumns(s)
 	case page.Settle:
 		wider := p.lastW != in.W
 		p.lastW, p.lastH = in.W, in.H
+		p.strip.resize(in.W - 2*margin)
 		p.rows.SetScrolloff(in.Scrolloff)
 		if wider {
 			p.columns = p.fitColumns(s)
@@ -118,6 +133,10 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			if in.Double {
 				out = p.open()
 			}
+			p.strip.setFocus(false)
+		} else if in.Kind == "act" {
+			p.strip.goTo(in.Index)
+			out = p.act(p.strip.current())
 		}
 	case page.Wheel:
 		if p.reading() {
@@ -151,6 +170,7 @@ func (p *Page) take(a page.Answer, s page.Snapshot) []page.Effect {
 	if !same {
 		p.rows.Reset()
 		p.search.Do(page.Search{Op: "clear"})
+		p.choice, p.strip = newChoice(), strip{w: p.strip.w}
 	}
 	p.search.SetTargetKind(b.kind())
 	p.sift(s)
@@ -231,10 +251,25 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
 	case "open":
 		return p.open()
+	case "select", "select-all", "select-none":
+		return p.pick(in.Name)
+	case "strip":
+		p.strip.setFocus(!p.strip.hasFocus() && p.stripShown())
+	case "strip-step":
+		p.strip.step(in.N)
+	case "act":
+		if in.Arg != "" {
+			return p.act(in.Arg)
+		}
+		return p.act(p.strip.current())
 	case "back":
 		switch {
+		case p.acting():
+			p.strip.setFocus(false)
 		case p.reading() && p.body.size() > 0:
 			p.view = viewList
+		case p.choice.size() > 0:
+			p.choice.clear()
 		case p.search.Text() != "":
 			p.search.Do(page.Search{Op: "clear"})
 			p.sift(s)
@@ -292,6 +327,7 @@ func (p *Page) words() string {
 // settle brings the cursor and the scroll position back into range, and reads the rows on
 // the screen again when records have changed.
 func (p *Page) settle(s page.Snapshot) {
+	p.offer(s)
 	lay := p.layout()
 	if !lay.ok {
 		return

@@ -496,6 +496,11 @@ func (a *App) createForm(kind string) {
 
 func (a *App) actionForm(id string, args map[string]any) {
 	sp, _ := a.catalog.Get(id)
+	a.actionFormFor(sp, args, func(values map[string]any) { a.confirmOrRunAction(id, values) })
+}
+
+// actionFormFor asks for the arguments of an action. One choice alone is a plain list.
+func (a *App) actionFormFor(sp catalog.ActionSpec, args map[string]any, submit func(map[string]any)) {
 	required := map[string]bool{}
 	depends := map[string]string{}
 	var fields []form.Field
@@ -524,7 +529,6 @@ func (a *App) actionForm(id string, args map[string]any) {
 		}
 		fields = append(fields, form.Field{Name: p.Name, Label: p.Name, Type: typ, Options: p.Enum, TargetKind: target, Value: v})
 	}
-	submit := func(values map[string]any) { a.confirmOrRunAction(id, values) }
 	if len(fields) == 1 {
 		f := fields[0]
 		switch f.Type {

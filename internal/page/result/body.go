@@ -129,7 +129,11 @@ func (b body) columns(s page.Snapshot) []column {
 		}
 	case kind != "":
 		sc := schemaOf(kind, s)
-		for _, name := range sc.Columns {
+		names := sc.Columns
+		if _, ok := sc.PropertySpec("status"); ok && !slices.Contains(names, "status") {
+			names = append([]string{"status"}, names...)
+		}
+		for _, name := range names {
 			if name == sc.EffectiveLabelProp() || name == "id" {
 				continue
 			}

@@ -1,6 +1,10 @@
 package page
 
-import "time"
+import (
+	"time"
+
+	"bright/internal/domain"
+)
 
 // Answer is what an action returned, as the shell hands it to the Result page.
 type Answer struct {
@@ -32,4 +36,40 @@ func (Copy) effect() {}
 // name. Both are empty for a noun that has only its record page.
 type NounHomes interface {
 	HomePage(kind string) (id, name string)
+}
+
+// Fit is an action that can run on the chosen records.
+type Fit struct {
+	Action, Title, Label, About, Key string
+	Asks                             []string // the values that it asks for first
+	Single                           bool     // it runs on one record at a time
+	Confirms                         bool     // it asks before it runs
+}
+
+// Doing is an optional Snapshot capability: the actions for these records, the most useful
+// first.
+type Doing interface {
+	FitsFor(recs []domain.Record) []Fit
+}
+
+// Each runs an action on every record: it asks for values and for a yes once, for all. The
+// page then receives an Outcome.
+type Each struct {
+	Action  string
+	Records []domain.Record
+}
+
+func (Each) effect() {}
+
+// Outcome is what an action did to each record.
+type Outcome struct {
+	Action, Title string
+	Did           []Did
+}
+
+func (Outcome) intent() {}
+
+type Did struct {
+	Ref domain.Ref
+	Err error
 }

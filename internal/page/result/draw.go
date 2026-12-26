@@ -18,6 +18,8 @@ const (
 	columnGap = 2
 	columnMax = 24
 	titleMin  = 24
+	markWidth = 2
+	resultMax = 28
 	sampled   = 200 // rows that decide how wide a column is
 	ageColumn = "\x00age"
 	partCol   = "\x00part"
@@ -49,7 +51,11 @@ func (p *Page) layout() layout {
 	if !p.reading() {
 		lay.top++ // the names of the columns
 	}
-	lay.rows = max(1, lay.footer-1-lay.top)
+	lay.rows = lay.footer - 1 - lay.top
+	if p.stripShown() {
+		lay.rows -= stripLines
+	}
+	lay.rows = max(1, lay.rows)
 	return lay
 }
 
@@ -111,9 +117,12 @@ func rank(c column) int {
 // fitColumns gives each column the width of what is in it. Those that are empty or do not
 // fit are left out.
 func (p *Page) fitColumns(s page.Snapshot) []column {
-	room := p.lastW - 2*margin - titleMin - 6
+	room := p.lastW - 2*margin - titleMin - 6 - markWidth
 	if p.lastW == 0 {
 		room = 100
+	}
+	if p.choice.ran() {
+		room -= p.resultWidth() + columnGap
 	}
 	var out []column
 	for _, c := range p.body.columns(s) {
@@ -131,6 +140,14 @@ func (p *Page) fitColumns(s page.Snapshot) []column {
 		out = append(out, c)
 	}
 	return out
+}
+
+// resultWidth is the room for what the last action did to a row.
+func (p *Page) resultWidth() int {
+	if p.choice.failed() == 0 {
+		return len("RESULT")
+	}
+	return min(resultMax, p.lastW/4)
 }
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
@@ -155,6 +172,11 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		p.drawText(c, s, lay)
 	} else {
 		p.drawRows(c, s, lay)
+	}
+	if p.stripShown() {
+		y := r.Y + lay.footer - stripLines
+		p.strip.draw(c, x, y, p.target)
+		p.drawVerdict(c, x, y+3, lay.w)
 	}
 	c.Screen.DrawTruncated(x, r.Y+lay.footer, lay.w, p.hint(s), pal.Muted, pal.Bg, 0)
 }
@@ -194,7 +216,31 @@ func (p *Page) hint(s page.Snapshot) string {
 	case p.reading():
 		return "j/k scroll · / find · y copy · N run again · esc back"
 	}
-	return "enter open · / find · N run again · J as text" + home + " · esc back"
+	esc := " · esc back"
+	switch {
+	case p.acting():
+		return "h/l choose · enter run · tab back to the rows"
+	case p.choice.size() > 0:
+		esc = fmt.Sprintf(" · esc clears the %d selected", p.choice.size())
+	}
+	return "enter open · space select · tab actions · / find · N run again · J as text" + home + esc
+}
+
+// drawVerdict says how the last action went, and why it did not work on the current row.
+func (p *Page) drawVerdict(c page.Canvas, x, y, w int) {
+	if !p.choice.ran() {
+		return
+	}
+	text, fg := p.choice.verdict(), c.Palette.Emerald
+	if p.choice.failed() > 0 {
+		fg = c.Palette.Crimson
+		if r, ok := p.current(); ok {
+			if why, ok := p.choice.resultOf(r.ref()); !ok {
+				text += " · this one: " + strings.TrimPrefix(why, "✗ ")
+			}
+		}
+	}
+	c.Screen.DrawTruncated(x, y, w, text, fg, c.Palette.Bg, vt.AttrBold)
 }
 
 func (p *Page) drawText(c page.Canvas, s page.Snapshot, lay layout) {
@@ -221,11 +267,20 @@ func (p *Page) drawRows(c page.Canvas, s page.Snapshot, lay layout) {
 	for _, col := range p.columns {
 		used += col.w + columnGap
 	}
-	titleX := x + 1 + render.StarGutterWidth
+	resultW := 0
+	if p.choice.ran() {
+		resultW = p.resultWidth()
+		used += resultW + columnGap
+	}
+	titleX := x + 1 + render.StarGutterWidth + markWidth
 	titleW := right - titleX - used
 	headY := r.Y + lay.top - 1
 	c.Screen.DrawText(titleX, headY, titleW, "TITLE", pal.Muted, pal.Bg, vt.AttrBold)
 	cx := titleX + titleW + columnGap
+	if resultW > 0 {
+		c.Screen.DrawText(cx, headY, resultW, "RESULT", pal.Muted, pal.Bg, vt.AttrBold)
+		cx += resultW + columnGap
+	}
 	for _, col := range p.columns {
 		c.Screen.DrawTruncated(cx, headY, col.w, strings.ToUpper(col.label), pal.Muted, pal.Bg, vt.AttrBold)
 		cx += col.w + columnGap
@@ -251,6 +306,11 @@ func (p *Page) drawRows(c page.Canvas, s page.Snapshot, lay layout) {
 			}
 		}
 		c.Screen.DrawStarGutter(x+1, y, row.isRecord() && s.Starred(row.record()), bg, pal)
+		if row.isRecord() && p.choice.has(row.ref()) {
+			c.Screen.DrawText(titleX-markWidth, y, markWidth, "●", pal.Cyan, bg, vt.AttrBold)
+		} else if row.isRecord() && p.choice.size() > 0 {
+			c.Screen.DrawText(titleX-markWidth, y, markWidth, "○", pal.Muted, bg, 0)
+		}
 		tx, fg := titleX, pal.Text
 		if p.body.isTree() && p.search.Text() == "" && row.branch() != "" {
 			tx = c.Screen.DrawText(tx, y, titleW/2, row.branch(), pal.Muted, bg, 0)
@@ -266,6 +326,15 @@ func (p *Page) drawRows(c page.Canvas, s page.Snapshot, lay layout) {
 		}
 		searchbox.DrawHighlighted(c.Screen, tx, y, titleX+titleW-tx, title, fg, bg, attr, match.Spans(title), pal, highlight)
 		cx := titleX + titleW + columnGap
+		if resultW > 0 {
+			text, ok := p.choice.resultOf(row.ref())
+			resultFG := pal.Emerald
+			if !ok {
+				resultFG = pal.Crimson
+			}
+			c.Screen.DrawTruncated(cx, y, resultW, text, resultFG, bg, 0)
+			cx += resultW + columnGap
+		}
 		for _, col := range p.columns {
 			text := row.cell(col.name, s)
 			cellFG := pal.TextDim
