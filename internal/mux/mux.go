@@ -104,6 +104,7 @@ type paneSession struct {
 	cleanupDir   string
 	told         string // the list of what is off limits, as its agent knows it
 	input        *inputBox
+	question     questionSeen
 	keys         paneKeys
 	leaving      leaving
 }
@@ -832,6 +833,8 @@ func (s *paneSession) info() PaneInfo {
 			status = "running"
 		} else if since < 2500*time.Millisecond && !repainting && !detectIdlePrompt(s.term.RecentLines(3)) {
 			status = "running"
+		} else if s.waitsAtQuestion() {
+			status = "needs_input"
 		}
 	}
 	box, unsent := s.input.export()

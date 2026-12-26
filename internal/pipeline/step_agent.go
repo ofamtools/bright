@@ -594,7 +594,8 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 				return tail, tail, nil
 			}
 
-			if info.Status == "running" {
+			asks := e.asksPerson(info)
+			if info.Status == "running" || asks {
 				sawWorking = true
 				idleSince = time.Time{}
 			} else if info.Status == "idle" && sawWorking && idleSince.IsZero() {
@@ -611,7 +612,9 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 					stepSt = "needs_input"
 					summary = fmt.Sprintf("%s (%s) is idle — press a to advance or v to inspect", harness, paneID)
 				}
-				if len(w.step.Answers) > 0 {
+				if asks {
+					summary = fmt.Sprintf("%s (%s) asks you something in its pane: v opens it", harness, paneID)
+				} else if len(w.step.Answers) > 0 {
 					summary = waitSummary(w, stepSt)
 				}
 				summary += kept
@@ -628,6 +631,16 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 			}
 		}
 	}
+}
+
+// asksPerson reports whether the program of an agent shows a question that takes the keys. An agent
+// whose last sentence is a question has stopped, and is not meant.
+func (e *Engine) asksPerson(info mux.PaneInfo) bool {
+	if info.Status != "needs_input" {
+		return false
+	}
+	knows, ok := e.mux.(interface{ Asking(paneID string) bool })
+	return !ok || knows.Asking(info.ID)
 }
 
 // goneSummary says that the pane closed and nothing was said.

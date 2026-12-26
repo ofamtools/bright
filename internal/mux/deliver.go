@@ -2,7 +2,6 @@ package mux
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -17,8 +16,6 @@ const (
 	submitTries = 4
 	// lookPause is how long the user's keys have to be still before the screen shows their result.
 	lookPause = 1500 * time.Millisecond
-	// lookLines is how much of the screen can hold a question.
-	lookLines = 14
 )
 
 // typeKeys sends the user's keys and follows what they do to the input box.
@@ -155,45 +152,6 @@ func (m *Multiplexer) TurnEnded(paneID string) {
 	if sess, err := m.session(paneID); err == nil {
 		sess.turnEnded()
 	}
-}
-
-var pickRow = regexp.MustCompile(`^[\s│|]*[❯›>●]\s*\d+[.)]\s`)
-
-// asking reports whether a question of the program is on screen, such as a permission. While
-// the input box is there, nothing is asked: "Do you want to go on?" is only the end of an
-// answer then, and must not stop messages for a whole night.
-func (s *paneSession) asking() bool {
-	if s.dialogShown() {
-		return true
-	}
-	if s.info().Status != "needs_input" || s.atPrompt() {
-		return false
-	}
-	_, found := s.shownBox()
-	return !found
-}
-
-// dialogShown is a question of a program that takes the user's keys.
-func (s *paneSession) dialogShown() bool { return s.questionShown() && !s.atPrompt() }
-
-func (s *paneSession) questionShown() bool {
-	if _, found := s.shownBox(); found {
-		return false
-	}
-	for _, line := range s.recentLines(lookLines) {
-		low := strings.ToLower(line)
-		if pickRow.MatchString(line) || strings.Contains(low, "[y/n]") || strings.Contains(low, "(y/n)") ||
-			strings.Contains(low, "esc to cancel") || strings.Contains(low, "enter to select") {
-			return true
-		}
-	}
-	return false
-}
-
-// Asking reports whether a pane's program waits for an answer of the user.
-func (m *Multiplexer) Asking(paneID string) bool {
-	sess, err := m.session(paneID)
-	return err == nil && sess.asking()
 }
 
 // attendance is which panes the user looks at now. Each look runs out by itself, so a closed
