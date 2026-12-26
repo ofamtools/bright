@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -152,8 +153,9 @@ func TestOnePullRequestIsOneColumnAndEscGoesBack(t *testing.T) {
 			{Hash: "bbbbbbb2222", Subject: "Fix the test", Author: "tomas", At: at("09:00:00")},
 			{Hash: "aaaaaaa1111", Subject: "Retry once", Author: "jo-work", At: at("08:00:00")},
 		}, 2, nil),
-		Checks:   []domain.PullCheck{{Name: "unit", State: domain.CheckPassed}, {Name: "lint", State: domain.CheckFailed, Note: "timed out"}},
-		Comments: []domain.PullComment{{Who: "mira", Kind: "line", Path: "tax/lookup.go", Line: 12, Text: "Why twice?", At: at("09:32:00")}},
+		Checks: []domain.PullCheck{{Name: "unit", State: domain.CheckPassed, URL: "javascript:alert(1)"},
+			{Name: "lint", State: domain.CheckFailed, Note: "timed out", URL: "https://example.test/checks/7"}},
+		Comments: []domain.PullComment{{Who: "mira", Kind: "line", Path: "tax/lookup.go", Line: 12, Text: "Why twice?\n\nOnce is enough.", At: at("09:32:00")}},
 	})
 	if err := h.st.AskSourceDetail(ctx, domain.PullsSource, from.ID); err != nil {
 		t.Fatal(err)
@@ -184,8 +186,49 @@ func TestOnePullRequestIsOneColumnAndEscGoesBack(t *testing.T) {
 	if f, _ := h.a.factsOf(pagePull); f.Cursor.At != 0 || f.Extra["file"] != "tax/lookup.go" || !h.a.ui.onPage(pagePull) {
 		t.Fatalf("esc goes back to the row of the file, got %q", f.Extra["file"])
 	}
+	// enter on a check opens its page when it has a web address, and nothing else.
+	h.a.tell(pagePull, page.Select{Index: 4})
+	h.press("enter")
+	if scr = h.screen(); !strings.Contains(scr, "Opened https://example.test/checks/7") {
+		t.Fatalf("enter on a check opens its page:\n%s", scr)
+	}
+	h.a.tell(pagePull, page.Select{Index: 5})
+	h.press("enter")
+	if scr = h.screen(); !strings.Contains(scr, "GitHub gives no page for this check") {
+		t.Fatalf("an address that is no web address is not opened:\n%s", scr)
+	}
+	// enter on a comment shows its whole text, with its own lines.
+	if strings.Contains(scr, "Why twice? Once is enough.") == false {
+		t.Fatalf("a comment is one line until it is opened:\n%s", scr)
+	}
+	h.a.tell(pagePull, page.Select{Index: 6})
+	h.press("enter")
+	if scr = h.screen(); strings.Contains(scr, "Why twice? Once") || !strings.Contains(scr, "Once is enough.") {
+		t.Fatalf("enter on a comment shows its whole text:\n%s", scr)
+	}
+	// Meanwhile the pull request moved in the list: the cursor is on it, not on its old row.
+	if _, err := h.st.Patch(ctx, domain.Ref{Kind: "pr", ID: "p-fail"}, map[string]any{"checks": "passing", "checksFailed": 0, "draft": true, "status": "draft"}); err != nil {
+		t.Fatal(err)
+	}
 	h.press("esc")
-	if !h.a.ui.onPage(pagePulls) {
-		t.Fatalf("esc on a row goes back to where the owner came from, got %q:\n%s", h.a.ui.page, h.screen())
+	h.screen()
+	if f, _ := h.a.factsOf(pagePulls); !h.a.ui.onPage(pagePulls) || f.Focused.ID != "p-fail" || f.Cursor.At == 0 {
+		t.Fatalf("esc on a row goes back to the list, on that pull request: page %q, on %q at %d:\n%s", h.a.ui.page, f.Focused.ID, f.Cursor.At, h.screen())
+	}
+}
+
+func TestSearchFindsTheNoisePageByItsThreeNames(t *testing.T) {
+	h := newUI(t)
+	seedPulls(t, h)
+	for _, word := range []string{"noise", "urusai", "うるさい"} {
+		h.press("g", "h")
+		h.press("g", "j")
+		for _, r := range word {
+			h.press(string(r))
+		}
+		h.press("enter")
+		if !h.a.ui.onPage(pageNoise) {
+			t.Fatalf("searching the pages for %q must find the page, got %q:\n%s", word, h.a.ui.page, h.screen())
+		}
 	}
 }

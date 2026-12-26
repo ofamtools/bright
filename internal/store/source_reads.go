@@ -42,16 +42,32 @@ func (s *Store) AddSourceRead(ctx context.Context, r domain.SourceRead) error {
 	return err
 }
 
-// AskSourceRead leaves word for the reader to read now. One word is enough.
-func (s *Store) AskSourceRead(ctx context.Context, source string, at time.Time) error {
-	_, err := s.execMessage(ctx, `INSERT INTO source_reads(source, at, asked) SELECT ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM source_reads WHERE source=? AND asked=1)`, source, at.UTC().Format(checkTime), source)
+// askedByHand marks the word of an owner who asked for a read, not of a page that opened.
+const askedByHand = "by hand"
+
+// AskSourceRead leaves word for the reader to read now. One word is enough. byHand says that
+// the owner asked for it: then it also reads what it would leave alone for a while.
+func (s *Store) AskSourceRead(ctx context.Context, source string, at time.Time, byHand bool) error {
+	note := ""
+	if byHand {
+		note = askedByHand
+		if _, err := s.execMessage(ctx, `UPDATE source_reads SET note=? WHERE source=? AND asked=1`, note, source); err != nil {
+			return err
+		}
+	}
+	_, err := s.execMessage(ctx, `INSERT INTO source_reads(source, at, asked, note) SELECT ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM source_reads WHERE source=? AND asked=1)`, source, at.UTC().Format(checkTime), note, source)
 	return err
 }
 
-// TakeSourceAsk reports whether somebody asked for a read, and takes the word away.
-func (s *Store) TakeSourceAsk(ctx context.Context, source string) (bool, error) {
-	n, err := s.execMessage(ctx, `DELETE FROM source_reads WHERE source=? AND asked=1`, source)
-	return n > 0, err
+// TakeSourceAsk reports whether somebody asked for a read, and whether it was the owner, and
+// takes the word away.
+func (s *Store) TakeSourceAsk(ctx context.Context, source string) (asked, byHand bool, err error) {
+	n, err := s.execMessage(ctx, `DELETE FROM source_reads WHERE source=? AND asked=1 AND note=?`, source, askedByHand)
+	if err != nil {
+		return false, false, err
+	}
+	m, err := s.execMessage(ctx, `DELETE FROM source_reads WHERE source=? AND asked=1`, source)
+	return n+m > 0, n > 0, err
 }
 
 // SourceReads are the last reads of a source, the newest first. A read that somebody asked for

@@ -48,7 +48,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if len(at) > 0 {
 		cursor = at[min(p.at, len(at)-1)]
 	}
-	p.height = a.H
+	p.height, p.width = a.H, a.W
 	p.settle(rows, cursor)
 	now := s.Now()
 	files := filelist.Columns(a.X+nameX, a.W-nameX-2, true)

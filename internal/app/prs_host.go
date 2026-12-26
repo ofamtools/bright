@@ -13,7 +13,7 @@ const pagePulls pageID = "prs"
 
 const (
 	pullReadsEvery = 2 * time.Second // how often the open page looks at the list of reads
-	pullOpenFresh  = time.Minute     // while the page is open, a read is not older than this
+	pullOpenFresh  = time.Minute     // when the page opens, a read that is older is made again
 )
 
 // pullsHost times what the Pull requests page asks of the store. The reading itself is done by
@@ -32,6 +32,12 @@ func (h *pullsHost) due(on pageID, epoch int64, now time.Time) bool {
 	h.looked, h.fed, h.epoch = now, on, epoch
 	return true
 }
+
+// left notes that neither page is on the screen, so that the next look is an opening.
+func (h *pullsHost) left() { h.fed = "" }
+
+// opening is true until the page that opens got its list.
+func (h *pullsHost) opening(on pageID) bool { return h.fed != on }
 
 // stale reports whether to ask for a read, and notes that it was asked.
 func (h *pullsHost) stale(reads []domain.SourceRead, now time.Time) bool {
@@ -61,22 +67,28 @@ func (a *App) pullsInNavigation() bool {
 }
 
 // feedPulls goes before each frame of the page, or of the page for what others want: it hands
-// over what Bright read by itself, and asks for a read when the last one is old.
+// over what Bright read by itself. When the page opens and the last read is older than a
+// minute, it asks for one; after that the reader keeps its own time.
 func (a *App) feedPulls() {
 	now := time.Now()
 	on := pagePulls
 	if a.ui.onPage(pageNoise) {
 		on = pageNoise
 	}
-	if !a.ui.onPage(on) || a.store == nil || !a.pulls.due(on, a.store.Epoch(), now) {
+	if !a.ui.onPage(on) || a.store == nil {
+		a.pulls.left()
+		return
+	}
+	opening := a.pulls.opening(on)
+	if !a.pulls.due(on, a.store.Epoch(), now) {
 		return
 	}
 	reads, err := a.store.SourceReads(a.ctxBG(), domain.PullsSource, 200)
 	all, _ := a.store.List(a.ctxBG(), domain.Query{Kind: "pr", IncludeArchived: true})
 	archived := slices.DeleteFunc(all, func(rec domain.Record) bool { return !rec.BoolProp("archived") })
 	a.tell(on, page.ShowReads{Reads: reads, Err: err, Archived: archived})
-	if err == nil && a.settingInt(domain.PullsReadEverySetting, 5) > 0 && a.pulls.stale(reads, now) {
-		_ = a.store.AskSourceRead(a.ctxBG(), domain.PullsSource, now)
+	if err == nil && opening && a.settingInt(domain.PullsReadEverySetting, 5) > 0 && a.pulls.stale(reads, now) {
+		_ = a.store.AskSourceRead(a.ctxBG(), domain.PullsSource, now, false)
 	}
 }
 

@@ -79,7 +79,7 @@ func TestAReadWritesOnlyWhatChanged(t *testing.T) {
 
 	// Asked for: read at once. An error is written down, and the record stays.
 	src.err = errors.New("GitHub could not be reached: no network, or it is down")
-	if err := st.AskSourceRead(t.Context(), domain.PullsSource, now); err != nil {
+	if err := st.AskSourceRead(t.Context(), domain.PullsSource, now, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.Step(t.Context()); err != nil {
@@ -104,6 +104,41 @@ func TestAReadWritesOnlyWhatChanged(t *testing.T) {
 	_ = w.Step(t.Context())
 	if src.reads != 4 {
 		t.Fatalf("read while the setting is off")
+	}
+}
+
+func TestARefusedLoginIsLeftAloneForAnHour(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	src := &fakeSource{err: Refusal("GitHub does not take this login any more (gh auth login)")}
+	now := time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)
+	w := New(st, src, func(context.Context) Options { return Options{On: true, Every: 5 * time.Minute} })
+	w.now = func() time.Time { return now }
+	step := func(after time.Duration, byHand, ask bool) int {
+		now = now.Add(after)
+		if ask {
+			_ = st.AskSourceRead(t.Context(), domain.PullsSource, now, byHand)
+		}
+		if err := w.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		return src.reads
+	}
+	if step(0, false, false) != 1 || step(10*time.Minute, false, false) != 1 || step(time.Minute, false, true) != 1 {
+		t.Fatalf("a refused login was asked again by itself: %d reads", src.reads)
+	}
+	if step(time.Minute, true, true) != 2 { // R
+		t.Fatalf("R must ask a refused login again: %d reads", src.reads)
+	}
+	if step(30*time.Minute, false, false) != 2 || step(31*time.Minute, false, false) != 3 {
+		t.Fatalf("after an hour it is asked again, not before: %d reads", src.reads)
+	}
+	reads, _ := st.SourceReads(t.Context(), domain.PullsSource, 10)
+	if len(reads) != 3 || reads[0].Note == "" {
+		t.Fatalf("the list of reads says when it is asked again: %+v", reads)
 	}
 }
 

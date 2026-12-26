@@ -304,7 +304,7 @@ func (s *Source) get(ctx context.Context, token, path string, into any) error {
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized:
-		return errors.New("GitHub does not take this login any more (gh auth login)")
+		return watch.Refusal("GitHub does not take this login any more (gh auth login)")
 	case resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests:
 		return errors.New("over GitHub's limit of calls: it reads again when the limit is back")
 	case resp.StatusCode == http.StatusNotFound:

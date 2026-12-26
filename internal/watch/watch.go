@@ -35,6 +35,12 @@ type Detailer interface {
 	Detail(ctx context.Context, account, key string) ([]byte, Result, error)
 }
 
+// Refusal is the error of a Source that the login is not taken any more. Asking again does not
+// help until the owner logs in, so the Watcher leaves such a login alone for a while.
+type Refusal string
+
+func (r Refusal) Error() string { return string(r) }
+
 // Result is what one read found, and what it cost.
 type Result struct {
 	Items           []Item
@@ -62,6 +68,7 @@ const (
 	readLimit  = time.Minute
 	lowOnCalls = 10 // below a tenth of the calls it reads half as often
 	origin     = "Pull request reader"
+	refusedFor = time.Hour // a login that was refused is asked again after this, or by hand
 )
 
 // Watcher reads one Source for as long as it runs.
@@ -71,11 +78,12 @@ type Watcher struct {
 	options func(context.Context) Options
 	now     func() time.Time
 
-	mu     sync.Mutex
-	last   time.Time
-	slow   bool
-	cancel context.CancelFunc
-	ended  chan struct{}
+	mu      sync.Mutex
+	last    time.Time
+	slow    bool
+	refused map[string]time.Time // by login: when it was refused
+	cancel  context.CancelFunc
+	ended   chan struct{}
 }
 
 func New(st *store.Store, source Source, options func(context.Context) Options) *Watcher {
@@ -129,7 +137,7 @@ func (w *Watcher) Step(ctx context.Context) error {
 			return err
 		}
 	}
-	asked, err := w.store.TakeSourceAsk(ctx, w.source.Name())
+	asked, byHand, err := w.store.TakeSourceAsk(ctx, w.source.Name())
 	if err != nil {
 		return err
 	}
@@ -142,7 +150,7 @@ func (w *Watcher) Step(ctx context.Context) error {
 	if !asked && (every <= 0 || w.now().Sub(last) < every) {
 		return nil
 	}
-	return w.ReadAll(ctx, opts)
+	return w.ReadAll(ctx, opts, byHand)
 }
 
 // details reads the single things that a page asked for, each as the account that its record
@@ -186,8 +194,28 @@ func (w *Watcher) details(ctx context.Context, d Detailer) error {
 	return nil
 }
 
-// ReadAll reads every account once and writes down how it went.
-func (w *Watcher) ReadAll(ctx context.Context, opts Options) error {
+// leftAlone reports whether a login was refused not long ago.
+func (w *Watcher) leftAlone(account string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	at, ok := w.refused[account]
+	return ok && w.now().Sub(at) < refusedFor
+}
+
+func (w *Watcher) noteRefusal(account string, refused bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.refused == nil {
+		w.refused = map[string]time.Time{}
+	}
+	if delete(w.refused, account); refused {
+		w.refused[account] = w.now()
+	}
+}
+
+// ReadAll reads every account once and writes down how it went. A login that was refused is
+// read again only after an hour, or when the owner asked by hand.
+func (w *Watcher) ReadAll(ctx context.Context, opts Options, byHand bool) error {
 	w.mu.Lock()
 	w.last = w.now()
 	w.mu.Unlock()
@@ -204,13 +232,21 @@ func (w *Watcher) ReadAll(ctx context.Context, opts Options) error {
 		if len(opts.Accounts) > 0 && !containsFold(opts.Accounts, account) {
 			continue
 		}
+		if !byHand && w.leftAlone(account) {
+			continue
+		}
 		read := domain.SourceRead{Source: name, Account: account, At: w.now()}
 		callCtx, cancel := context.WithTimeout(ctx, readLimit)
 		res, err := w.source.Read(callCtx, account, w.openKeys(ctx, account))
 		cancel()
 		read.Took, read.Used, read.Left, read.Max = w.now().Sub(read.At), res.Used, res.Left, res.Max
+		var refusal Refusal
+		w.noteRefusal(account, errors.As(err, &refusal))
 		if err != nil {
 			read.Error = err.Error()
+			if refusal != "" {
+				read.Note = "asked again in an hour, or with R"
+			}
 		} else {
 			read.Items, read.Changed, err = w.apply(ctx, account, res.Items, opts.Keep)
 			if err != nil {

@@ -51,6 +51,7 @@ func AwayKeys() []page.Key {
 // Page keeps where the owner is: the row, and which of the folded groups are open.
 type Page struct {
 	at       int
+	opened   string // the pull request that enter opened: the cursor stays on it
 	open     Folds
 	archived []domain.Record
 	log      readlog.Log
@@ -218,9 +219,13 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.archived = in.Archived
 	case page.Settle:
 		p.at = max(0, min(p.at, size-1))
+		p.toOpened(s)
 	case page.Select:
-		p.at = max(0, min(in.Index, size-1))
+		p.at, p.opened = max(0, min(in.Index, size-1)), ""
 	case page.Command:
+		if in.Name != "open" {
+			p.opened = ""
+		}
 		return p.command(in, s)
 	}
 	return nil
@@ -270,11 +275,27 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	}
 	switch in.Name {
 	case "open":
+		p.opened = r.rec.ID
 		return []page.Effect{page.Run{Action: OpenOne, Args: map[string]any{"id": r.rec.ID}}}
 	case "mark", "archive", "snooze":
 		return AwayEffects(in, r.rec, marked, s.Now())
 	}
 	return nil
+}
+
+// toOpened puts the cursor on the pull request that the owner opened last, wherever it stands
+// in the list now, until they move.
+func (p *Page) toOpened(s page.Snapshot) {
+	if p.opened == "" {
+		return
+	}
+	rows := p.rows(s)
+	for n, i := range picks(rows) {
+		if rows[i].fold == "" && rows[i].rec.ID == p.opened {
+			p.at = n
+			return
+		}
+	}
 }
 
 func matches(search string, rec domain.Record) bool {

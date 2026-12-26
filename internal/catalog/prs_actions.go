@@ -25,5 +25,11 @@ func pullActions() []ActionSpec {
 			Title: "Read pull requests now", ShortLabel: "read PRs",
 			Description: "Ask the reader in the Bright daemon to read your pull requests from GitHub now. It only reads.",
 		},
+		{
+			ID: "prs.open_link", Noun: "prs", Verb: "open_link", Tier: "atomic", Mode: "normal",
+			Title: "Open a link of a pull request", ShortLabel: "open link",
+			Description: "Open a web address in the browser, such as the page of a check. Only http and https addresses are opened.",
+			Params:      []ParamSpec{{Name: "url", Type: "string", Required: true, Description: "The web address"}},
+		},
 	}
 }

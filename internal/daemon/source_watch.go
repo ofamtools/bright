@@ -28,6 +28,10 @@ func (s *Server) stopSourceWatch() {
 	}
 }
 
+// unseenSlower is how much less often it reads while no window of Bright is open: every 20
+// minutes with the setting as it is made.
+const unseenSlower = 4
+
 // pullOptions reads the settings before each read, so that a changed setting needs no restart.
 func (s *Server) pullOptions(ctx context.Context) watch.Options {
 	value := func(id, fallback string) string {
@@ -42,6 +46,12 @@ func (s *Server) pullOptions(ctx context.Context) watch.Options {
 		minutes = 5
 	}
 	opts := watch.Options{On: value(domain.PullsPageSetting, "true") == "true", Every: time.Duration(minutes) * time.Minute}
+	s.mu.RLock()
+	windows := len(s.subs)
+	s.mu.RUnlock()
+	if windows == 0 {
+		opts.Every *= unseenSlower
+	}
 	for _, name := range strings.Split(value(domain.PullsAccountsSetting, ""), ",") {
 		if name = strings.TrimSpace(name); name != "" {
 			opts.Accounts = append(opts.Accounts, name)

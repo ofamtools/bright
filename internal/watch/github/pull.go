@@ -17,7 +17,7 @@ const pullFields = `
 		__typename ... on CheckRun { status conclusion } ... on StatusContext { state } } } } } } }
 	reviewRequests(first: 20) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { name } } } }
 	latestReviews(first: 30) { nodes { state submittedAt author { login } } }
-	reviewThreads(first: 60) { nodes { isResolved comments(last: 1) { nodes { author { login } } } } }
+	reviewThreads(last: 30) { nodes { isResolved comments(last: 1) { nodes { author { login } } } } }
 	timelineItems(itemTypes: REVIEW_REQUESTED_EVENT, last: 10) { nodes { ... on ReviewRequestedEvent { createdAt
 		requestedReviewer { __typename ... on User { login } ... on Team { name } } } } }`
 
