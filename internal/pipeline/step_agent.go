@@ -293,6 +293,14 @@ func forget(advanceCh <-chan string) {
 	}
 }
 
+// handoffPart is what the command of a step needs besides, when the step asks for a handoff.
+func handoffPart(step StepSpec) string {
+	if !step.Handoff {
+		return ""
+	}
+	return " --handoff \"<file or text for the next agent: what was done, what is open, what to look at>\""
+}
+
 // howToEnd tells an agent how to end a step. A pane that was open before has other values in its
 // environment, or none, so there every value is in the command.
 func howToEnd(step StepSpec, m RunManifest, token, openPane string) string {
@@ -300,10 +308,7 @@ func howToEnd(step StepSpec, m RunManifest, token, openPane string) string {
 	if openPane != "" {
 		command += fmt.Sprintf(" --runId %q --stepId %q --paneId %q --token %s", m.RunID, step.ID, openPane, token)
 	}
-	handoff := ""
-	if step.Handoff {
-		handoff = " --handoff \"<file or text for the next agent: what was done, what is open, what to look at>\""
-	}
+	handoff := handoffPart(step)
 	if len(step.Answers) == 0 {
 		return "\n\nWhen this is done, say so with this command. Nothing else ends the step:\n  " + command + handoff + " --summary \"<summary>\" --artifacts \"<path1>,<path2>\""
 	}

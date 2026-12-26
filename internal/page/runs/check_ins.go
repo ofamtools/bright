@@ -64,6 +64,18 @@ func said(rec domain.Record) string {
 	return text
 }
 
+// stuck is what an agent needs who said that it is stuck, while the owner has not decided, or "".
+func (g goings) stuck(s page.Snapshot) string {
+	for _, rec := range g.recs {
+		if rec.BoolProp("stuck") {
+			if asked, ok := s.Record(domain.Ref{Kind: "decision", ID: rec.StringProp("decisionId")}); ok && domain.StillStuck(rec, asked) {
+				return oneLine(rec.StringProp("holdup"))
+			}
+		}
+	}
+	return ""
+}
+
 // newest is the last thing that the agent who has a step now said, in one line, or "".
 func (g goings) newest(started time.Time) string {
 	for _, rec := range g.recs {
@@ -84,29 +96,47 @@ func (g goings) lines(now time.Time) (out [][2]string) {
 			due := domain.CheckInTime(rec, "dueAt")
 			switch {
 			case due.IsZero():
-				out = append(out, [2]string{"Next", "Bright does not ask: check-ins are off for this step"})
+				out = append(out, [2]string{"Next", "Bright does not ask any more"})
+			case due.After(now) && domain.CheckInTime(rec, "restUntil").Equal(due):
+				out = append(out, [2]string{"Next", fmt.Sprintf("You let it go on. Bright asks at %s: %s", due.Local().Format("15:04"), question)})
 			case due.After(now):
 				out = append(out, [2]string{"Next", fmt.Sprintf("Bright asks at %s: %s", due.Local().Format("15:04"), question)})
 			default:
 				out = append(out, [2]string{"Next", "Bright asks now: " + question})
 			}
 		case domain.CheckInWaiting:
-			past = append(past, [2]string{"Waits", "until the agent is free: " + question})
+			why := "until the agent is free: "
+			if rec.BoolProp("notAsked") {
+				why = "it works without a break and could not be asked: "
+			}
+			past = append(past, [2]string{"Waits", why + question})
 		case domain.CheckInAsked:
-			past = append(past, [2]string{into(rec, "askedAt"), "Bright asked: " + question})
+			past = append(past, [2]string{into(rec, "askedAt"), howAsked(rec) + question})
 		case domain.CheckInAnswered:
 			past = append(past, [2]string{into(rec, "answeredAt"), said(rec)})
 			if rec.StringProp("askedAt") != "" {
-				past = append(past, [2]string{into(rec, "askedAt"), "Bright asked: " + question})
+				past = append(past, [2]string{into(rec, "askedAt"), howAsked(rec) + question})
 			}
 		case domain.CheckInDropped:
-			past = append(past, [2]string{"Not asked", oneLine(rec.StringProp("note"))})
+			why := oneLine(rec.StringProp("note"))
+			if rec.BoolProp("notAsked") {
+				why = "It worked without a break and could not be asked. " + why
+			}
+			past = append(past, [2]string{"Not asked", why})
 		}
 	}
 	if more := len(past) - mostCheckIns; more > 0 {
 		past = append(past[:mostCheckIns], [2]string{"Before that", plural(more, "more line", "more lines") + ": bright check_in list"})
 	}
 	return append(out, past...)
+}
+
+// howAsked says how a question reached the agent.
+func howAsked(rec domain.Record) string {
+	if rec.BoolProp("askedAtWork") {
+		return "Bright asked while it worked: "
+	}
+	return "Bright asked: "
 }
 
 // howItGoes stands beside step i.

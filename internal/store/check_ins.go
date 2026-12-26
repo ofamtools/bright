@@ -9,6 +9,7 @@ import (
 const checkInSchema = `
 CREATE INDEX IF NOT EXISTS idx_check_ins_open ON records(created_at)
 	WHERE kind='check_in' AND json_extract(props_json,'$.state') IN ('planned','waiting');
+CREATE INDEX IF NOT EXISTS idx_check_ins_token ON records(json_extract(props_json,'$.token')) WHERE kind='check_in';
 `
 
 // OpenCheckIns lists the check-ins that are still to come, the oldest first.
@@ -54,6 +55,10 @@ func checkInNoun() domain.NounSchema {
 			{Name: "dueAt", Label: "Asks At", Type: domain.PropDateTime, Description: "Empty: Bright does not ask"},
 			{Name: "text", Label: "Question", Type: domain.PropText},
 			{Name: "wantsAnswer", Label: "Wants an Answer", Type: domain.PropBool},
+			{Name: "asksIfStuck", Label: "Asks If It Is Stuck", Type: domain.PropBool},
+			{Name: "askedAtWork", Label: "Asked While It Worked", Type: domain.PropBool, Description: "Typed in while the agent worked. It reads that at its next pause"},
+			{Name: "notAsked", Label: "Could Not Be Asked", Type: domain.PropBool, Description: "The agent worked without a break and could not be asked. You were told"},
+			{Name: "restUntil", Label: "Let It Go On Until", Type: domain.PropDateTime, Description: "You let the agent go on, so Bright asks nothing before this"},
 			{Name: "messageId", Type: domain.PropRef, TargetKind: "message"},
 			{Name: "askedAt", Type: domain.PropDateTime},
 			{Name: "answeredAt", Type: domain.PropDateTime},
@@ -77,6 +82,10 @@ func seedStepCheckIns(ctx context.Context, s *Store) error {
 		{"name": "askDoneText", "label": "Question If Done", "type": string(domain.PropText), "default": usual.AskDoneText, "description": "Bright adds the command to hand in with"},
 		{"name": "askLongAfter", "label": "Asks What Takes So Long After", "type": string(domain.PropInt), "default": usual.AskLongAfter, "unit": "minutes"},
 		{"name": "askLongEvery", "label": "And Then Every", "type": string(domain.PropInt), "default": usual.AskLongEvery, "unit": "minutes"},
-		{"name": "askLongText", "label": "Question What Takes So Long", "type": string(domain.PropText), "default": usual.AskLongText, "description": "Bright adds the command to answer with. Without an answer you hear of it"},
+		{"name": "askLongText", "label": "Question What Takes So Long", "type": string(domain.PropText), "default": usual.AskLongText, "description": "Bright adds the command to answer with. Without an answer you hear of it. It goes to an agent at work as well, if its program keeps what is typed then"},
+		{"name": "askStuckAfter", "label": "Asks If It Is Stuck After", "type": string(domain.PropInt), "default": *usual.AskStuckAfter, "unit": "minutes", "description": "From then on this takes the place of the question what takes so long. 0: never"},
+		{"name": "askStuckEvery", "label": "And Then Again Every", "type": string(domain.PropInt), "default": *usual.AskStuckEvery, "unit": "minutes", "description": "0: only once"},
+		{"name": "askStuckText", "label": "Question If It Is Stuck", "type": string(domain.PropText), "default": usual.AskStuckText, "description": "Bright adds how to send a stuck status, and how to answer if it is not stuck"},
+		{"name": "askStuckAgain", "label": "After You Let It Go On, Rests For", "type": string(domain.PropInt), "default": *usual.AskStuckAgain, "unit": "minutes", "description": "So long Bright asks nothing. 0: it asks at the next usual time"},
 	})
 }

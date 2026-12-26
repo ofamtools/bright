@@ -24,6 +24,16 @@ func checkInActions() []ActionSpec {
 			Description: "When Bright asked the agents of a run how it goes, what they said, and when it asks next. The newest is last.",
 			Params: []ParamSpec{
 				{Name: "runId", Type: "ref", TargetKind: "run", Description: "Without it: of all runs"},
+				{Name: "stuck", Type: "bool", Description: "Only those whose agent is stuck, while the owner has not decided"},
+			},
+		},
+		{
+			ID: "check_in.go_on", Noun: "check_in", Verb: "go_on", Tier: "atomic", Mode: "normal",
+			Title: "Let a step go on", ShortLabel: "let it go on",
+			Description: "The agent of a step goes on, and Bright asks it nothing for as long as the step says, 40 minutes if it says nothing. It closes the decision about that agent.",
+			Params: []ParamSpec{
+				{Name: "runId", Type: "ref", TargetKind: "run", Required: true},
+				{Name: "stepId", Type: "string", Required: true, Description: "Pipeline step ID"},
 			},
 		},
 	}

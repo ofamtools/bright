@@ -68,9 +68,9 @@ func TestAnAgentStepPlansItsFirstCheckIn(t *testing.T) {
 }
 
 func TestTheQuestionNamesTheAnswersOfTheStep(t *testing.T) {
-	step := StepSpec{ID: "look", StepFields: domain.StepFields{Answers: map[string]domain.StepAnswer{"clean": {}, "again": {}}}}
+	step := StepSpec{ID: "look", StepFields: domain.StepFields{Handoff: true, Answers: map[string]domain.StepAnswer{"clean": {}, "again": {}}}}
 	plan := domain.Record{Props: map[string]any{"text": "Ready?", "runId": "r", "paneId": "p", "token": "t"}}
-	if text := CheckInMessage(step, plan); !strings.HasPrefix(text, "Ready?") || !strings.Contains(text, `--answer "<one of: again, clean>"`) {
+	if text := CheckInMessage(step, plan); !strings.HasPrefix(text, "Ready?") || !strings.Contains(text, `--answer "<one of: again, clean>"`) || !strings.Contains(text, "--handoff") {
 		t.Error(text)
 	}
 }
