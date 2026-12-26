@@ -495,7 +495,7 @@ func LookupIndicatorLabel(label string) (IndicatorSpec, bool) {
 	lower := strings.ToLower(clean)
 
 	// Dynamic top-bar / status badges with live numbers or prefixes.
-	if strings.HasPrefix(lower, "? ") && strings.HasSuffix(lower, "q") {
+	if strings.HasPrefix(lower, "? ") && strings.HasSuffix(lower, "q") || strings.HasPrefix(lower, "◆ ") && strings.Contains(lower, " new decision") {
 		return LookupIndicatorByKey("badge:open_questions")
 	}
 	if strings.HasPrefix(lower, "◉ focus ") || strings.HasPrefix(lower, "◉ break ") || strings.HasPrefix(lower, "◉ paused ") {

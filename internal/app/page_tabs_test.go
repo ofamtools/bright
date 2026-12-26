@@ -277,7 +277,7 @@ func TestWhatWaitsIsAlwaysInTheTopBar(t *testing.T) {
 					u.add("page", fmt.Sprintf("pin%d", i+1), map[string]any{"title": fmt.Sprintf("Pinned%d with a name", i+1), "pinned": true})
 				}
 				for i := range 2 {
-					u.add("decision", fmt.Sprintf("ask%d", i), map[string]any{"title": "Which one?", "status": "open", "direction": "from_agent"})
+					u.add("decision", fmt.Sprintf("ask%d", i), map[string]any{"title": "Which one?", "status": "open", "direction": "from_agent", "seenAt": "2026-01-01T00:00:00Z"})
 				}
 				u.make("Report1", "Report2", "Report3")
 				check := func(where, name string, signs ...string) {

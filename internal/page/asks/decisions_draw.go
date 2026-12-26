@@ -159,6 +159,7 @@ func (p *Decisions) Draw(c page.Canvas, s page.Snapshot) {
 		x = c.Screen.DrawFilterChip(x, r.Y+lay.HeadY, r.X+r.W, label, v.id == p.view, pal)
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: r.Y + lay.HeadY, W: x - start - 1, H: 1}, Scope: "page", Kind: "view", ID: v.id})
 	}
+	p.drawNewSign(c, x+1, s)
 	e, ok := p.side.current(rows)
 	if !ok {
 		c.Screen.DrawTruncated(r.X+3, r.Y+lay.Top, r.W-5, strings.TrimSpace(p.nothing(s)+" "+p.collecting(s)), pal.Muted, pal.Bg, 0)
@@ -166,7 +167,7 @@ func (p *Decisions) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	if !lay.Single || !p.side.reading() {
-		p.side.drawList(c, rows, s.Now(), func(e entry) look { return p.lookOf(e, pal) })
+		p.side.drawList(c, rows, s.Now(), func(e entry) look { return p.lookOf(e, s, pal) })
 	}
 	if !lay.Single || p.side.reading() {
 		p.side.drawText(c, p.text(e.rec, s, lay.W, pal, p.draftsIn(e.group, rows)), p.stop)
@@ -189,7 +190,7 @@ func (p *Decisions) collecting(s page.Snapshot) string {
 	return "Collecting is off (setting: Collect Questions From the Screen)."
 }
 
-func (p *Decisions) lookOf(e entry, pal render.Palette) look {
+func (p *Decisions) lookOf(e entry, s page.Snapshot, pal render.Palette) look {
 	if _, drafted := p.drafts[e.rec.ID]; drafted {
 		return look{mark: "●", color: pal.Focus}
 	}
@@ -198,6 +199,9 @@ func (p *Decisions) lookOf(e entry, pal render.Palette) look {
 		return look{mark: "✓", color: pal.Emerald, dim: true}
 	case "dismissed":
 		return look{mark: "×", color: pal.Muted, dim: true}
+	}
+	if page.NewHere(e.rec, s) {
+		return look{mark: "◆", color: newColor(pal), strong: true}
 	}
 	return look{mark: "?", color: pal.Orange}
 }

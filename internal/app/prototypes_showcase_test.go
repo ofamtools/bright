@@ -144,7 +144,7 @@ func TestPrototypeShowcaseRichThemeOptOut(t *testing.T) {
 	if h.a.settingBool("ui.prototypes_rich_theme", true) {
 		t.Fatal("expected ui.prototypes_rich_theme=false after upsert")
 	}
-	scr := h.screen()
+	_, scr, _ := strings.Cut(h.screen(), "\n") // the top row has a ◆ for new decisions
 	if strings.Contains(scr, "◆ ") || strings.Contains(scr, "TEMPLATES") {
 		t.Fatalf("rich chrome still visible with ui.prototypes_rich_theme=false:\n%s", scr)
 	}

@@ -141,6 +141,7 @@ type PageRow struct {
 	Sign    string `json:"sign,omitempty"`
 	Working int    `json:"working,omitempty"`
 	Waiting int    `json:"waiting,omitempty"`
+	New     int    `json:"new,omitempty"` // how many of Waiting you have not seen
 }
 
 // PaneWork is what the list needs to know of a pane.
@@ -153,7 +154,7 @@ type PageListInput struct {
 	Pages         []Record
 	Panes         []PaneWork
 	TaskTitle     func(id string) string // nil: without the tasks
-	Asks          int
+	Asks, NewAsks int
 	Now           time.Time
 	Keep          time.Duration
 	NewTabs       bool
@@ -169,7 +170,7 @@ func PageList(in PageListInput) []PageRow {
 		case "agents":
 			row.Working, row.Waiting = countPanes(in.Panes, func(PaneWork) bool { return true })
 		case "questions":
-			row.Waiting = in.Asks
+			row.Waiting, row.New = in.Asks, in.NewAsks
 		}
 		rows = append(rows, row)
 		if p.ID == "agents" && in.TaskTitle != nil {

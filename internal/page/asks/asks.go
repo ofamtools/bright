@@ -259,6 +259,7 @@ type look struct {
 	mark, note string
 	color      vt.Color // of the mark
 	dim        bool
+	strong     bool
 }
 
 func (d *side) drawList(c page.Canvas, rows []entry, now time.Time, lookOf func(entry) look) {
@@ -280,6 +281,9 @@ func (d *side) drawList(c page.Canvas, rows []entry, now time.Time, lookOf func(
 		l := lookOf(e)
 		if l.dim {
 			fg = pal.TextDim
+		}
+		if l.strong {
+			attr = vt.AttrBold
 		}
 		if i == cur {
 			bg, attr, fg = pal.SurfaceHi, vt.AttrBold, pal.Text

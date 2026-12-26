@@ -97,7 +97,10 @@ func seedDecisions(ctx context.Context, s *Store) error {
 	if err := repairOwnerQuestions(ctx, s); err != nil {
 		return err
 	}
-	return fileDecisions(ctx, s)
+	if err := fileDecisions(ctx, s); err != nil {
+		return err
+	}
+	return seedDecisionNews(ctx, s)
 }
 
 // questionsAreTheOwners updates the question noun of an older database, once. What the user

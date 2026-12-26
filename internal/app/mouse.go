@@ -240,7 +240,7 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 		a.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
-		a.switchPage(pageQuestions)
+		a.openNewDecisions()
 	case "mode":
 		if _, attached := a.ui.attachedTerminal(); attached {
 			a.ui.detachTerminal()

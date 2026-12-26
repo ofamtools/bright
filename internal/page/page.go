@@ -307,6 +307,7 @@ type Pane struct {
 	Task              string
 	Scrolled, History int
 	Waiting           Waiting
+	Edge              render.Edge // of its border, while its agent has a new decision
 }
 
 // Waiting is the messages that wait for a pane, and how to mark it. Bg is the background of

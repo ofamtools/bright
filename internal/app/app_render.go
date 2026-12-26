@@ -30,6 +30,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 	a.terms.reset()
 	a.ui.overlayRect = render.Rect{}
 
+	a.decisions.visit(a.ui.currentPage(), start)
 	facts := a.currentFacts()
 
 	// 1. Top Navigation Bar (row 0)
@@ -92,6 +93,7 @@ func (a *App) renderAndFlush(w io.Writer) {
 
 	// 4. Bottom Contextual Key-Hint & Status Bar (row sh-1)
 	a.drawBottomBar(sw, sh-1, pal, facts)
+	a.settleDecisionNews(start)
 
 	if w == os.Stdout {
 		a.syncTerminalMouseMode(w)
