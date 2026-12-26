@@ -40,6 +40,10 @@ func changedProps(before, after string) ([]string, error) {
 	if err := json.Unmarshal([]byte(after), &now); err != nil {
 		return nil, fmt.Errorf("compare properties: %w", err)
 	}
+	return changedValues(old, now), nil
+}
+
+func changedValues(old, now map[string]json.RawMessage) []string {
 	var changed []string
 	for name, value := range now {
 		if !sameJSON(old[name], value) {
@@ -52,7 +56,7 @@ func changedProps(before, after string) ([]string, error) {
 		}
 	}
 	slices.Sort(changed)
-	return changed, nil
+	return changed
 }
 
 // sameJSON compares two JSON values, whatever the order of their keys. Numbers are compared as
@@ -159,7 +163,15 @@ func historySettings() map[string]map[string]any {
 	return map[string]map[string]any{
 		KeepAllHistorySetting: {
 			"title": "Keep Every Change in the History", "value": false, "valueType": "bool", "category": "performance",
-			"description": "For debugging. On: the history also keeps what only matters now, such as a pane that goes running and idle, and the output of a pipeline step. The database then grows fast.",
+			"description": "For debugging. On: the history also keeps what only matters now, such as a pane that goes running and idle, and the output of a pipeline step. The database then grows fast. Old steps are not removed either.",
+		},
+		domain.HistoryStepsSetting: {
+			"title": "Remove Old Steps from the History", "value": true, "valueType": "bool", "category": "performance",
+			"description": "While an agent writes an answer, the history keeps many unfinished forms of it. Bright removes the old ones in small pieces, after you saw on the System page what would go and said yes once. The first entry, the last one and every finished answer stay. Off: nothing is removed.",
+		},
+		domain.HistoryStepDaysSetting: {
+			"title": "Remove Steps Older Than Days", "value": 4, "valueType": "int", "category": "performance",
+			"description": "Steps in between stay in the history for this many days. After a change Bright asks for your yes again. 0: nothing is removed.",
 		},
 	}
 }
@@ -198,12 +210,23 @@ func seedLatestOnly(ctx context.Context, s *Store) error {
 	}); err != nil {
 		return err
 	}
-	return markLatestOnly(ctx, s, "history-setting-chosen-v1", "The History Leaves Out What a Key Chose", map[string][]map[string]any{
+	if err := markLatestOnly(ctx, s, "history-setting-chosen-v1", "The History Leaves Out What a Key Chose", map[string][]map[string]any{
 		"setting": {{"name": "chosen", "type": string(domain.PropString), "description": "What you last chose with a key instead of the value, such as open>folded."}},
+	}); err != nil {
+		return err
+	}
+	return markHistory(ctx, s, domain.HistoryFinished, "history-finished-only-v1", "Old Steps of an Answer Can Go from the History", map[string][]map[string]any{
+		"turn": {{"name": "response", "type": string(domain.PropText)}},
 	})
 }
 
 func markLatestOnly(ctx context.Context, s *Store, id, title string, nouns map[string][]map[string]any) error {
+	return markHistory(ctx, s, domain.HistoryLatest, id, title, nouns)
+}
+
+// markHistory says once in the nouns what the history keeps of these properties. What a noun says
+// already stays.
+func markHistory(ctx context.Context, s *Store, keep, id, title string, nouns map[string][]map[string]any) error {
 	_, err := ApplySeedBatchOnce(ctx, s, id, title, "1", func() (int, error) {
 		marked := 0
 		for noun, specs := range nouns {
@@ -224,7 +247,7 @@ func markLatestOnly(ctx context.Context, s *Store, id, title string, nouns map[s
 					at, props = len(props), append(props, spec)
 				}
 				if have, ok := props[at].(map[string]any); ok && strings.TrimSpace(domain.FormatValue(have["history"])) == "" {
-					have["history"] = domain.HistoryLatest
+					have["history"] = keep
 					marked++
 				}
 			}

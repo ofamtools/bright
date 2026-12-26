@@ -75,7 +75,14 @@ func (d *Dispatcher) SystemView(ctx context.Context) (domain.SystemView, error) 
 	if err != nil {
 		return domain.SystemView{}, err
 	}
-	return d.system.watching().View(ctx, look, disk), nil
+	view := d.system.watching().View(ctx, look, disk)
+	steps, err := d.stepsRow(ctx)
+	if err != nil {
+		view.Problems = append(view.Problems, "The old steps in the history cannot be read: "+err.Error())
+	} else {
+		view.Rows = append(view.Rows, steps)
+	}
+	return view, nil
 }
 
 // SystemSizesDue reports whether MeasureSystem has something to do.
@@ -102,6 +109,9 @@ func (d *Dispatcher) MeasureSystem(ctx context.Context, force bool) error {
 
 // PlanSystem says exactly what an action would do. It changes nothing.
 func (d *Dispatcher) PlanSystem(ctx context.Context, ask domain.SystemAsk) (domain.SystemPlan, error) {
+	if ask.Row == domain.HistoryStepsRow {
+		return d.planSteps(ctx, ask)
+	}
 	if ask.Verb == domain.SystemAllow || ask.Verb == domain.SystemRevoke {
 		plan, _, err := d.planConsent(ctx, ask)
 		return plan, err
@@ -116,6 +126,9 @@ func (d *Dispatcher) PlanSystem(ctx context.Context, ask domain.SystemAsk) (doma
 // DoSystem carries out a plan that the owner said yes to. No action of the catalog leads here:
 // only the question on the screen does.
 func (d *Dispatcher) DoSystem(ctx context.Context, plan domain.SystemPlan) (domain.SystemDone, error) {
+	if plan.Ask.Row == domain.HistoryStepsRow {
+		return d.doSteps(ctx, plan)
+	}
 	if plan.Ask.Verb == domain.SystemAllow || plan.Ask.Verb == domain.SystemRevoke {
 		return d.doConsent(ctx, plan)
 	}
@@ -341,6 +354,8 @@ func (d *Dispatcher) dispatchSystem(ctx context.Context, actionID string, args m
 		return Result{ActionID: actionID, Message: "Measured now", Data: view}, nil
 	case "system.list":
 		return d.listSystem(ctx, args)
+	case "system.history_steps":
+		return d.showSteps(ctx, actionID)
 	}
 	ask := domain.SystemAsk{Verb: strings.TrimPrefix(actionID, "system."), Row: strArg(args, "row"), PID: intArg(args, "pid")}
 	if at := strArg(args, "started"); at != "" {
@@ -390,7 +405,7 @@ func (d *Dispatcher) askOwnerSystem(ctx context.Context, actionID string, ask do
 		domain.SystemStop: "Stop %s?", domain.SystemKill: "End %s by force?", domain.SystemFree: "Free %s?", domain.SystemTrim: "Trim %s?",
 	}[ask.Verb]
 	res, err := d.Execute(ctx, "decision.ask", map[string]any{
-		"title": fmt.Sprintf(title, plan.Row.Name), "details": plan.Head + "\n\n" + plan.Text,
+		"title": cmp.Or(plan.Title, fmt.Sprintf(title, plan.Row.Name)), "details": plan.Head + "\n\n" + plan.Text,
 		"choices": []any{systemYes, systemNo}, "paneId": d.currentStorePaneID(ctx),
 	})
 	if err != nil {

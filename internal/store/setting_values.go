@@ -43,6 +43,7 @@ const settingValues = `{
   "summary.timeout_sec":           {"unit": "seconds"},
   "helpers.keep_text_days":       {"min": 0, "unit": "days"},
   "topics.calls_per_hour":         {"unit": "per hour"},
+  "history.step_days":             {"min": 0, "unit": "days"},
   "summary.calls_per_hour":        {"unit": "per hour"},
   "ui.dot_max":                    {"min": 1, "max": 24},
   "ui.expand_modal_height_pct":    {"min": 40, "max": 95, "unit": "%"},

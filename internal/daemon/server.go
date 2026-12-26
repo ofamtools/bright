@@ -48,6 +48,7 @@ type Server struct {
 	webSrv      *web.Server
 	git         *gitWatch
 	courier     *dispatch.Courier
+	tidy        *historyTidy
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}
 	appSubs     map[chan []keymap.Key]struct{}
@@ -184,10 +185,10 @@ func (s *Server) Start(ctx context.Context) error {
 		fmt.Fprintf(os.Stderr, "bright daemon: repair saved statuses: %v\n", err)
 	}
 
-	watch := s.startGitWatch()
+	watch, tidy := s.startGitWatch(), s.startHistoryTidy()
 	s.mu.Lock()
 	s.listener = ln
-	s.git = watch
+	s.git, s.tidy = watch, tidy
 	s.mu.Unlock()
 
 	s.scheduler.Start()
@@ -240,6 +241,7 @@ func (s *Server) Stop() {
 		close(s.stopCh)
 		s.scheduler.Stop()
 		s.stopGitWatch()
+		s.stopHistoryTidy()
 		s.stopCourier()
 		s.settler.Stop()
 
