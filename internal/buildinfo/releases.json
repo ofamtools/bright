@@ -1,4 +1,10 @@
 [
+{"version":"v0.3.115","since":"v0.3.114",
+"settings":[
+{"what":"new","now":{"id":"pane.program_keys","title":"Keys as the Program in a Pane Asks","value":true}}
+,{"what":"new","now":{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"lanes, helpers, pipelines"}}
+,{"what":"new","now":{"id":"ui.zoom_covers","title":"Zoom Covers","value":"page"}}
+]},
 {"version":"v0.3.114","since":"v0.3.113",
 "keys":[
 {"what":"new","now":{"id":"spec.record.show_in_finder","title":"show in Finder","action":"record.show_in_finder","key":"g F","mode":"normal","when":"hasPlace"}}
