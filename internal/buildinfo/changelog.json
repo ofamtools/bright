@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.86",
+    "date": "2026-12-25",
+    "summary": "[[Coordination]]: one page with who works on what in each repo, read live from the lanes",
+    "changes": [
+      "Warns when two agents change the same files, and shows agents that have no lane yet",
+      "[[Release Turn]]: one agent releases at a time; a stuck one can be freed after 45 minutes",
+      "Every agent is told to check it before changing code or releasing; `ui.coordination_page` hides it from the menus"
+    ]
+  },
+  {
     "version": "v0.3.85",
     "date": "2026-12-25",
     "summary": "Auto-install [[Antigravity]] (`agy`) [[Agent Hooks]] during normal setup",
