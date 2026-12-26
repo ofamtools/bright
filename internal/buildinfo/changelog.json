@@ -1,5 +1,33 @@
 [
   {
+    "version": "v0.3.104",
+    "date": "2026-12-25",
+    "summary": "Summaries come only from what the agent answered",
+    "changes": [
+      {
+        "text": "Finished conversations get a summary again, also when no window is open. It is made from your prompt and the agent's response, never from the screen",
+        "where": "Feed",
+        "open": "feed",
+        "steps": [
+          {"key": "g 2", "does": "opens Feed"},
+          {"key": "S", "does": "makes a summary of the selected one right away, without a model"}
+        ],
+        "expect": "About half a minute after an agent finishes, its conversation has a summary. Shells get none.",
+        "setting": "summary.auto_summarize",
+        "feature": "Summaries"
+      },
+      {
+        "text": "You can limit how many summaries the model writes in an hour",
+        "where": "Config",
+        "open": "config",
+        "look": "Search for summary.calls_per_hour",
+        "expect": "At most 60 an hour. More than that wait. 0 stops them.",
+        "setting": "summary.calls_per_hour",
+        "feature": "Summaries"
+      }
+    ]
+  },
+  {
     "version": "v0.3.103",
     "date": "2026-12-25",
     "summary": "Decisions and your own questions have a page each",
