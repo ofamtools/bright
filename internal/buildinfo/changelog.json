@@ -1,5 +1,39 @@
 [
   {
+    "version": "v0.3.100",
+    "date": "2026-12-25",
+    "summary": "Topics: what you talk about, sorted",
+    "changes": [
+      {
+        "text": "Read only what you and an agent said about one topic",
+        "where": "By pane",
+        "open": "by_pane",
+        "steps": [
+          {"key": "enter", "does": "goes to the conversation"},
+          {"key": "o", "does": "lists the topics of this pane"},
+          {"key": "h", "does": "goes to the older exchange about it"},
+          {"key": "c", "does": "corrects a wrong topic. Your change stays"},
+          {"key": "esc", "does": "shows every topic again"}
+        ],
+        "expect": "The words about the topic are bright. The rest is dim.",
+        "setting": "ui.by_pane_topics",
+        "feature": "Topics"
+      },
+      {
+        "text": "Topics page: all that was said about one thing, in every pane",
+        "where": "g j, then Topics",
+        "open": "topics",
+        "steps": [
+          {"key": "/", "does": "finds a topic by any of its names"},
+          {"key": "m", "does": "merges two topics into one"}
+        ],
+        "expect": "New exchanges are sorted by a small model in the background. Turn that off with topics.sort.",
+        "setting": "ui.topics_page",
+        "feature": "Topics"
+      }
+    ]
+  },
+  {
     "version": "v0.3.99",
     "date": "2026-12-25",
     "summary": "A page for your nouns",
