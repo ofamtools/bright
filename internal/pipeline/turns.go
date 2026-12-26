@@ -25,6 +25,7 @@ type turnKeeper struct {
 type turn struct {
 	runID, pipelineID string
 	title             string
+	about             string        // its values, for people
 	runs              string        // the field of the pipeline
 	asks              string        // its task and values
 	begin             chan struct{} // closed when it may begin
@@ -39,7 +40,7 @@ func newTurnKeeper() *turnKeeper {
 func newTurn(p *preparedRun) *turn {
 	return &turn{
 		runID: p.run.ID, pipelineID: p.pipe.ID, title: p.run.Title(),
-		runs: domain.ReadPipelineFields(p.pipe).Runs, asks: whatIsAsked(p.taskID, p.values),
+		about: shortValues(p.values), runs: domain.ReadPipelineFields(p.pipe).Runs, asks: whatIsAsked(p.taskID, p.values),
 		begin: make(chan struct{}), news: make(chan struct{}, 1),
 	}
 }
@@ -61,6 +62,16 @@ func (t *turn) oneWaits() bool { return t.runs != domain.RunsAny }
 func (t *turn) wants(asks string) bool { return t.asks == asks }
 
 func (t *turn) name() string { return fmt.Sprintf("%q", t.title) }
+
+// longName tells it from others of the same name.
+func (t *turn) longName() string {
+	if t.about == "" {
+		return t.name()
+	}
+	return t.name() + " (" + t.about + ")"
+}
+
+func (t *turn) alone() bool { return t.runs == domain.RunsAlone }
 
 // goesWith reports whether both runs can be at work at the same time.
 func (t *turn) goesWith(other *turn) bool {
@@ -103,9 +114,10 @@ func (k *turnKeeper) enter(t *turn) (older string) {
 	defer k.mu.Unlock()
 	if i := k.waitingLike(t); t.oneWaits() && i >= 0 {
 		older = k.waiting[i].run()
-		k.waiting = slices.Delete(k.waiting, i, i+1)
+		k.waiting[i] = t // else one that is started often would never have its turn
+	} else {
+		k.waiting = append(k.waiting, t)
 	}
-	k.waiting = append(k.waiting, t)
 	k.grant()
 	return older
 }
@@ -184,30 +196,9 @@ func (k *turnKeeper) grant() {
 			i = 0 // it changes who is in the way of the others
 			continue
 		}
-		t.waits("Waits until " + strings.Join(others, " and ") + " is done")
+		t.waits("Waits until " + strings.Join(namesOf(others), " and ") + " is done")
 		i++
 	}
-}
-
-// inTheWay are the runs that have to end before this one begins.
-func (k *turnKeeper) inTheWay(t *turn) (titles []string) {
-	for _, w := range k.working {
-		if !t.goesWith(w) && !k.standsStill(w.run(), map[string]bool{}) {
-			titles = append(titles, w.name())
-		}
-	}
-	slices.Sort(titles)
-	return titles
-}
-
-// standsStill is true for a run whose step waits for a run that waits for its turn. It is not at
-// work, and to wait for it would be to wait for ever.
-func (k *turnKeeper) standsStill(runID string, seen map[string]bool) bool {
-	seen[runID] = true
-	return slices.ContainsFunc(k.calls[runID], func(to string) bool {
-		waits := slices.ContainsFunc(k.waiting, func(t *turn) bool { return t.run() == to })
-		return waits || !seen[to] && k.standsStill(to, seen)
-	})
 }
 
 func (t *turn) isNews() {
