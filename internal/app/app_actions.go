@@ -18,7 +18,7 @@ import (
 )
 
 func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
-	if a.hubAction(actionID, staticArgs) {
+	if a.sideTabTakes(actionID, staticArgs) || a.hubAction(actionID, staticArgs) {
 		return
 	}
 	rec, ok := a.focusedRecord()
@@ -26,6 +26,9 @@ func (a *App) executeBoundAction(actionID string, staticArgs map[string]any) {
 }
 
 func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any, rec domain.Record, ok bool) {
+	if a.sideTabTakes(actionID, staticArgs) {
+		return
+	}
 	args := map[string]any{}
 	for k, v := range staticArgs {
 		args[k] = v

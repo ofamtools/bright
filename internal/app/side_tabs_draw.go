@@ -16,7 +16,7 @@ const sideZone = "side" // the kind of the click zones of the list
 
 // drawSideTabs draws the list over the left edge of the window, w columns wide.
 func (a *App) drawSideTabs(w, sh int, pal render.Palette) {
-	h, folded, keys := sh-1, w <= foldedTabs, a.sideTabs.hasKeys()
+	h, folded, keys := sh-1, w <= foldedTabs, a.sideTabsFocused()
 	a.screen.FillRect(render.Rect{W: w, H: h}, ' ', pal.Text, pal.Surface, 0)
 	a.sideHit(render.Rect{W: w, H: h}, "")
 	edge, edgeFG := '│', pal.Border
@@ -52,7 +52,7 @@ func (a *App) drawSideRows(r render.Rect, folded bool, pal render.Palette) {
 	rows := a.sideRows()
 	lines := make([]sideRow, 0, len(rows)+2)
 	fixed, on := 0, -1
-	if a.sideTabs.hasKeys() {
+	if a.sideTabsFocused() {
 		targets := a.sideTargets(rows)
 		on = a.sideTabs.place(targets)
 	}

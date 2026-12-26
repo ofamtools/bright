@@ -422,10 +422,23 @@ func (a *App) activeSearchBuf() *textedit.Buffer {
 	}
 }
 
+// leaveDots takes the focus off the linked dots, and is false when it was not there.
+func (u *uiState) leaveDots() bool {
+	had := u.dots.HasFocus()
+	u.dots.ClearFocus()
+	return had
+}
+
 func (a *App) focusedRecord() (domain.Record, bool) {
-	if a.sideTabs.isActing() {
-		return domain.Record{}, false
+	if a.sideTabs.hasKeys() && !a.tasksModalOpen() {
+		return a.sideTabRecord()
 	}
+	return a.pageRecord()
+}
+
+// pageRecord is the record that has the focus in the page, also while the keys are in the list
+// of pages beside it.
+func (a *App) pageRecord() (domain.Record, bool) {
 	if a.tasksModalOpen() {
 		f, _ := a.modalFacts(overlayTasks)
 		return f.Focused, f.HasFocused
@@ -470,9 +483,13 @@ func (a *App) baseFacts() domain.Facts {
 	if a.onWorkTab() >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
 	}
-	if a.sideTabs.hasKeys() {
-		f.Page, f.FocusedKind, f.FocusedID, f.HasFocus = sideTabsPage, "", "", false
-		f.Extra = map[string]string{"sideTabs": "keys"}
+	if a.sideTabsFocused() {
+		// The list has only its own mode. The modes of the record of a row are in its actions (;).
+		f.Page, f.Extra = sideTabsPage, map[string]string{"sideTabs": "keys"}
+		list := f
+		list.HasFocus, list.FocusedKind, list.FocusedID = false, "", ""
+		f.MinorModes = a.minorModesForFacts(list)
+		return f
 	}
 	f.MinorModes = a.minorModesForFacts(f)
 	return f

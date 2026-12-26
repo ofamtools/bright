@@ -296,7 +296,7 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 }
 
 func (a *App) handleNormalKey(k keymap.Key) {
-	if a.sideTabs.hasKeys() {
+	if a.sideTabsFocused() {
 		a.sideTabsKey(k)
 		return
 	}

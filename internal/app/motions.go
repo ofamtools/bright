@@ -162,7 +162,7 @@ func motionTargetPos(t motionTarget) int {
 }
 
 func (a *App) motionTarget(facts domain.Facts) motionTarget {
-	if a.sideTabs.hasKeys() && !a.ui.hasOverlay() {
+	if a.sideTabsFocused() {
 		return a.sideTabsMotion()
 	}
 	sw, h := a.screen.Size()
@@ -278,7 +278,7 @@ func (a *App) applyMotion(args domain.Record) {
 			return
 		}
 	}
-	if a.sideTabs.hasKeys() && (unit == "group" || unit == "root" || unit == "column") {
+	if a.sideTabsFocused() && (unit == "group" || unit == "root" || unit == "column") {
 		return // the list has none of these
 	}
 	if unit == "group" {

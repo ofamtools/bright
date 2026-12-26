@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/keymap"
@@ -36,7 +37,6 @@ type sideTabs struct {
 	kept   [4]string
 	opened map[string]bool // groups that are not as they are at first
 	keys   bool            // the keys are in the list
-	acting bool            // one of these keys is at work
 	at     int
 	on     string // the row with the keys
 	top    int
@@ -47,7 +47,6 @@ func (t *sideTabs) isLoaded() bool  { return t.loaded }
 func (t *sideTabs) row() string     { return t.on }
 func (t *sideTabs) goTo(row string) { t.on = row }
 func (t *sideTabs) hasKeys() bool   { return t.keys }
-func (t *sideTabs) isActing() bool  { return t.acting }
 
 // adopt takes what changed from one moment to the other, or everything at first.
 func (t *sideTabs) adopt(before, after [4]string) {
@@ -78,12 +77,6 @@ func (t *sideTabs) toggle(group string) {
 		t.opened = map[string]bool{}
 	}
 	t.opened[group] = !t.opened[group]
-}
-
-func (t *sideTabs) act(run func()) {
-	t.acting = true
-	defer func() { t.acting = false }()
-	run()
 }
 
 // place finds the row with the keys. When that row is gone, the one at its place gets them.
@@ -190,7 +183,7 @@ func (a *App) sideTabsWidth(sw int) int {
 // sideTabsOverWidth is the width of the list while it lies over the page: it is not open, but
 // has the keys. Otherwise it is 0.
 func (a *App) sideTabsOverWidth(sw int) int {
-	if a.sideTabsOn() && a.sideTabs.hasKeys() && a.sideTabsState(sw) != domain.SideTabsOpen {
+	if a.sideTabsOn() && a.sideTabsFocused() && a.sideTabsState(sw) != domain.SideTabsOpen {
 		return min(a.sideTabs.width(), sw-1)
 	}
 	return 0
@@ -308,6 +301,46 @@ func (a *App) sideTabsMotion() motionTarget {
 	}
 }
 
+// sideTabsFocused is whether the next key goes to the list. A picker or a question that was
+// opened from a row stands before it, and is still about that row.
+func (a *App) sideTabsFocused() bool { return a.sideTabs.hasKeys() && !a.ui.hasOverlay() }
+
+// sideTabRecord is the record that the row with the keys stands for: a page that was made in
+// Bright, or a task. The pages of Bright itself have none.
+func (a *App) sideTabRecord() (domain.Record, bool) {
+	target := a.sideTabs.row()
+	if id, ok := strings.CutPrefix(target, "page:"); ok {
+		return a.pageByID(id)
+	}
+	if id, ok := strings.CutPrefix(target, taskTarget); ok && target != allPanes {
+		return a.recordByRef(domain.Ref{Kind: "task", ID: id})
+	}
+	return domain.Record{}, false
+}
+
+// sideTabTakes handles an action that would reach past the list, into the page beside it, and
+// one that needs a record when the row has none.
+func (a *App) sideTabTakes(actionID string, args map[string]any) bool {
+	if !a.sideTabs.hasKeys() || a.tasksModalOpen() {
+		return false
+	}
+	spec, _ := a.catalog.Get(actionID)
+	_, hasRecord := a.sideTabRecord()
+	needs := spec.Noun == "record" && domain.FormatValue(args["id"]) == "" &&
+		slices.ContainsFunc(spec.Params, func(p catalog.ParamSpec) bool { return p.Name == "id" && p.Required })
+	switch {
+	case actionID == "ui.page.pin":
+		a.setStatus(a.pinSideTab(a.sideTabs.row()).Message, false)
+	case strings.HasPrefix(actionID, "task.hub_"), slices.Contains([]string{"record.create", "record.paste", "view.open", "view.use", "pane.copy_mode"}, actionID):
+		a.setStatus(cmp.Or(spec.Title, actionID)+" is about the page, not the list: esc goes back to it", false)
+	case needs && !hasRecord:
+		a.setStatus("Nothing to do here: this row has no record", false)
+	default:
+		return false
+	}
+	return true
+}
+
 // focusSideTabs puts the keys on the row of the page that is open.
 func (a *App) focusSideTabs() {
 	open, row := a.openPageID(), ""
@@ -320,7 +353,7 @@ func (a *App) focusSideTabs() {
 }
 
 // sideTabsKey handles a key while the list has the keys. Everything but the ways out goes
-// through the bindings. The record that has the focus in the page is not theirs.
+// through the bindings, and acts on the record of the row.
 func (a *App) sideTabsKey(k keymap.Key) {
 	switch {
 	case a.ui.isWinPrefixPending():
@@ -329,7 +362,7 @@ func (a *App) sideTabsKey(k keymap.Key) {
 			a.sideTabs.leave()
 		}
 	case k.Name == "esc":
-		if a.keymap.Pending() == "" {
+		if !a.ui.leaveDots() && a.keymap.Pending() == "" {
 			a.sideTabs.leave()
 		}
 		a.resetPrefixes()
@@ -339,7 +372,9 @@ func (a *App) sideTabsKey(k keymap.Key) {
 	case k.Name == "backspace" || k.Name == "ctrl+o":
 		a.navBack()
 	default:
-		a.sideTabs.act(func() { a.resolveKey(k) })
+		if !a.resolveKey(k) {
+			a.setStatus(k.Name+" does nothing on this row of the list", false)
+		}
 	}
 }
 
@@ -372,8 +407,17 @@ func (a *App) settleSideTabs(saved [4]string, shown string) {
 	if a.sideTabs.isLoaded() {
 		a.sideTabs.adopt(saved, a.savedSideTabs())
 	}
-	if a.sideTabs.hasKeys() && (!a.sideTabsOn() || a.shownPageKey() != shown || a.ui.hasOverlay() || a.ui.isSearchEditing() || a.inputMode() != "normal") {
+	if !a.sideTabs.hasKeys() {
+		return
+	}
+	switch {
+	case !a.sideTabsOn() || a.shownPageKey() != shown:
 		a.sideTabs.leave()
+	case a.ui.hasOverlay(): // it is about the row, which must stay the same
+	case a.inputMode() != "normal":
+		a.sideTabs.leave()
+	default:
+		a.sideTabs.place(a.sideTargets(a.sideRows()))
 	}
 }
 

@@ -106,7 +106,9 @@ func (a *App) handleLeftClick(x, y int) {
 		a.clickSideTab(hits[0])
 		return
 	}
-	a.sideTabs.leave()
+	if !a.ui.hasOverlay() {
+		a.sideTabs.leave()
+	}
 	for _, z := range hits {
 		if z.Scope == "shell" && z.Kind == "tab" {
 			a.clickTopBarTab(z)

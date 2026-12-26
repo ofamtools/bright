@@ -14,7 +14,7 @@ import (
 // --- Deep-Link Navigation & Dedicated History Stack ---
 
 func (a *App) currentNavEntry() navEntry {
-	rec, _ := a.focusedRecord()
+	rec, _ := a.pageRecord()
 	idx := 0
 	switch a.ui.page {
 	case pageTasks:

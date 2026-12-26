@@ -2234,7 +2234,7 @@ func defaultMinorModes() map[string]map[string]any {
 		},
 		"minor.side_tabs": {
 			"title":       "Side Tabs Mode",
-			"when":        "sideTabs==keys",
+			"when":        "sideTabs==keys && !dotFocused",
 			"enabled":     true,
 			"priority":    90,
 			"description": "The keys are in the list of pages at the side: enter opens, p pins, x closes the tab, space opens or closes a group, esc goes back.",

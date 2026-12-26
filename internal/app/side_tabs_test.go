@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -156,6 +157,69 @@ func TestSideTabsKeys(t *testing.T) {
 	u.press("g", "4", "g", "\\", "i")
 	if u.a.ui.majorMode == "insert" && u.a.sideTabs.hasKeys() {
 		t.Fatal("the list has the keys while you write")
+	}
+}
+
+// A key in the list is about the row, never about what has the focus in the page behind it.
+func TestSideTabsKeysActOnTheirRow(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.add("task", "t-1", map[string]any{"title": "Behind", "status": "todo"})
+	u.add("task", "t-2", map[string]any{"title": "Of the row", "status": "todo"})
+	u.mux.add("p-1", "One", "t-2", "running")
+	u.make("Audit")
+	u.screen()
+	if rec, _ := u.a.focusedRecord(); rec.ID != "t-1" {
+		t.Fatalf("the page has the focus on %q", rec.ID)
+	}
+	behind := func() string { return fmt.Sprint(u.get("task", "t-1")) }
+	before := behind()
+	on := func(row string, keys ...string) string {
+		t.Helper()
+		if !u.a.sideTabs.hasKeys() {
+			u.press("g", "\\")
+		}
+		u.a.sideTabs.goTo(row)
+		u.press(keys...)
+		return u.screen()
+	}
+	u.press("g", "\\")
+	u.a.sideTabs.toggle(domain.PagesTask)
+	for _, row := range []string{"focus", "tasks", allPanes} {
+		for _, keys := range []string{"d", "e", "*", "g *", "#", "@", "x", "p", "n", "y y", "g M", "g K", "g r", "g b", "s", "a"} {
+			got := on(row, strings.Fields(keys)...)
+			if u.a.ui.hasOverlay() || !u.a.sideTabs.hasKeys() || behind() != before {
+				t.Fatalf("%s on %q did something:\n%s", keys, row, got)
+			}
+		}
+	}
+	if got := on("focus", "d"); !strings.Contains(got, "this row has no record") || !strings.Contains(got, "This row has no record") {
+		t.Errorf("d on a main page says nothing:\n%s", got)
+	}
+
+	if got := on("task:t-2", "*"); !strings.Contains(got, "list of pages › task") || !u.get("task", "t-2").BoolProp("starred") {
+		t.Errorf("* and the inspector are not about the task of the row:\n%s", got)
+	}
+	on("page:audit", "d")
+	u.press("y")
+	if !u.get("page", "audit").BoolProp("archived") || behind() != before {
+		t.Errorf("d is not about the page of the row:\n%s", u.screen())
+	}
+}
+
+// With the tabs at the top, [ and ] go through them as they stand there: pinned before new.
+func TestStepPageFollowsThePlaceOfTheTabs(t *testing.T) {
+	u := newSideTabsUI(t, 180, 40)
+	u.make("Audit", "Roadmap")
+	u.set("page", "roadmap", "pinned", true)
+	for place, want := range map[string]string{domain.TabsAtSide: "audit roadmap", domain.TabsAtTop: "roadmap audit"} {
+		u.set("setting", domain.TabsPlaceSetting, "value", place)
+		u.screen()
+		u.press("g", "9", "]")
+		first := u.a.openPageID()
+		u.press("]")
+		if got := first + " " + u.a.openPageID(); got != want {
+			t.Errorf("%s: ] opened %q, want %q", place, got, want)
+		}
 	}
 }
 

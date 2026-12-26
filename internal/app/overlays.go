@@ -35,6 +35,9 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 		y++
 	} else {
 		hdr := "INSPECTOR  " + string(a.ui.page)
+		if a.sideTabs.hasKeys() {
+			hdr = "INSPECTOR  list of pages"
+		}
 		if ok {
 			hdr += " › " + rec.Kind
 		}
@@ -44,6 +47,9 @@ func (a *App) drawInspector(r render.Rect, pal render.Palette, facts domain.Fact
 
 	if !ok {
 		msg := "No focused item"
+		if a.sideTabs.hasKeys() {
+			msg = "This row has no record"
+		}
 		if pinned {
 			msg = "Pinned record no longer exists (g i unpin)"
 		}
