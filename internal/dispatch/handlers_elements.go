@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -24,7 +23,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		}
 		repo := rec.StringProp("repo")
 		num := rec.StringProp("number")
-		if os.Getenv("BRIGHT_NO_EXEC") != "1" && repo != "" && num != "" {
+		if !noExec() && repo != "" && num != "" {
 			if ghBin, err := exec.LookPath("gh"); err == nil {
 				cmdCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 				defer cancel()
@@ -85,7 +84,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			return Result{}, true, err
 		}
 		ghNote := ""
-		if os.Getenv("BRIGHT_NO_EXEC") != "1" && rec.StringProp("repo") != "" && rec.StringProp("number") != "" {
+		if !noExec() && rec.StringProp("repo") != "" && rec.StringProp("number") != "" {
 			if ghBin, err := exec.LookPath("gh"); err == nil {
 				cmdCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 				defer cancel()

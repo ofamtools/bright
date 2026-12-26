@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 
 	"bright/internal/buildinfo"
@@ -208,8 +209,22 @@ func ParseAppSendArgs(args map[string]any) ([]keymap.Key, error) {
 	return keymap.ParseKeySequence(tokens, text)
 }
 
+// noExec reports whether external OS commands (open/xdg-open/gh) must be suppressed.
+// Inside `go test`, external execution is suppressed by default even when BRIGHT_NO_EXEC
+// is unset so tests never launch the user's real browser or external tools; tests that
+// exercise the opener against a fake PATH script can opt in with BRIGHT_NO_EXEC=0.
+func noExec() bool {
+	switch strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")) {
+	case "1":
+		return true
+	case "0":
+		return false
+	}
+	return testing.Testing()
+}
+
 func openExternalAsync(target string) {
-	if target == "" || os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if target == "" || noExec() {
 		return
 	}
 	go func() {

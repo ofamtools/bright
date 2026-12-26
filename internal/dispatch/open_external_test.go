@@ -44,7 +44,18 @@ func TestNoExecNeverOpensLinks(t *testing.T) {
 		t.Fatalf("opened with BRIGHT_NO_EXEC=1: %s", got)
 	}
 
+	// Even when BRIGHT_NO_EXEC is unset, running under `go test` must never open real links.
 	t.Setenv("BRIGHT_NO_EXEC", "")
+	if _, err := d.Execute(ctx, "pr.open", map[string]any{"id": "noexec-pr"}); err != nil {
+		t.Fatalf("pr.open with unset BRIGHT_NO_EXEC: %v", err)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if got, err := os.ReadFile(opened); err == nil {
+		t.Fatalf("opened inside go test with BRIGHT_NO_EXEC unset: %s", got)
+	}
+
+	// Explicit BRIGHT_NO_EXEC=0 lets tests verify the real opener against the fake PATH script.
+	t.Setenv("BRIGHT_NO_EXEC", "0")
 	if _, err := d.Execute(ctx, "service.open", map[string]any{"id": "noexec-service"}); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +64,7 @@ func TestNoExecNeverOpensLinks(t *testing.T) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("service.open must open its link when BRIGHT_NO_EXEC is unset")
+			t.Fatal("service.open must open its link when BRIGHT_NO_EXEC=0")
 		}
 	}
 }

@@ -44,8 +44,17 @@ func BuiltinHarness(id string) HarnessSpec {
 			InteractiveArgs: "", BatchArgs: "-p",
 		}
 	default:
+		bin := "zsh"
+		if _, err := exec.LookPath(bin); err != nil {
+			for _, fallback := range []string{"bash", "sh"} {
+				if _, ferr := exec.LookPath(fallback); ferr == nil {
+					bin = fallback
+					break
+				}
+			}
+		}
 		spec = HarnessSpec{
-			ID: "shell", Title: "Interactive Shell", Binary: "zsh", Model: "local", Effort: "none",
+			ID: "shell", Title: "Interactive Shell", Binary: bin, Model: "local", Effort: "none",
 			InteractiveArgs: "-l", BatchArgs: "-lc",
 		}
 	}

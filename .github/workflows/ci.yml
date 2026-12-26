@@ -27,6 +27,9 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Install zsh for PTY shell tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+
       - name: Check gofmt
         run: |
           BAD="$(git ls-files '*.go' | xargs -r gofmt -l)"

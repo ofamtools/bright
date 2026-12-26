@@ -114,6 +114,10 @@ func dump(scr *render.Screen, w, h int) string {
 }
 
 func TestRecordShowKeepsTheOldLook(t *testing.T) {
+	origLocal := time.Local
+	time.Local = time.FixedZone("EST", -5*3600)
+	t.Cleanup(func() { time.Local = origLocal })
+
 	w, task := lookFixture()
 	var got strings.Builder
 	for _, tc := range []struct {

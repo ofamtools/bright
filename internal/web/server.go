@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"bright/internal/buildinfo"
@@ -143,14 +144,21 @@ func (s *Server) URL() string {
 	return u
 }
 
-// OpenBrowser launches targetURL in the OS default browser (no-op when BRIGHT_NO_EXEC=1).
+// OpenBrowser launches targetURL in the OS default browser (no-op when BRIGHT_NO_EXEC=1
+// or inside `go test` unless BRIGHT_NO_EXEC=0).
 func OpenBrowser(targetURL string) error {
 	targetURL = strings.TrimSpace(targetURL)
 	if targetURL == "" {
 		return errors.New("web URL is empty")
 	}
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	switch strings.TrimSpace(os.Getenv("BRIGHT_NO_EXEC")) {
+	case "1":
 		return nil
+	case "0":
+	default:
+		if testing.Testing() {
+			return nil
+		}
 	}
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
