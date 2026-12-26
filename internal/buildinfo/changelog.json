@@ -1,5 +1,21 @@
 [
   {
+    "version": "v0.3.102",
+    "date": "2026-12-25",
+    "summary": "What's New shows which version you are on",
+    "changes": [
+      {
+        "text": "A line separates what your window has from the releases that come only with your next update",
+        "where": "What's new",
+        "open": "whatsnew",
+        "steps": [{"key": "t", "does": "on a release above the line: offers to update this window"}],
+        "expect": "Your version says 'you are here'. Releases above the line are quieter and say 'after update'. The line shows only while there are newer releases.",
+        "setting": "ui.whatsnew_here",
+        "feature": "What's new"
+      }
+    ]
+  },
+  {
     "version": "v0.3.101",
     "date": "2026-12-25",
     "summary": "Older conversations come straight from the agents' files",
