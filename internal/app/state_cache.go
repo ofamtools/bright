@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -483,35 +484,41 @@ func (a *App) paneTitleByID(id string) string {
 	return id
 }
 
-// isPaneAliveForFeed reports whether paneID currently has a living (non-exited)
-// process so the `F l` Live-only Feed filter can hide panes whose process died.
+// isPaneAliveForFeed reports whether paneID currently has a living (non-exited) process.
 func (a *App) isPaneAliveForFeed(paneID string) bool {
-	if paneID == "" {
-		return true
+	return paneID == "" || slices.Contains(a.alivePanes(), paneID)
+}
+
+// alivePanes are the panes with a living process, sorted. The list of the multiplexer has
+// every pane that runs, and the daemon's client keeps it in memory, so this never asks the
+// daemon. Mux.Get would, for each pane that is not in the list.
+func (a *App) alivePanes() []string {
+	if a.mux == nil {
+		return a.ui.savedAlivePanes()
 	}
-	if a.mux != nil {
-		if p, ok := a.mux.Get(paneID); ok {
-			return p.Alive && p.Status != "exited"
+	var out []string
+	for _, p := range a.mux.List() {
+		if p.Alive && p.Status != "exited" {
+			out = append(out, p.ID)
 		}
-		return false
 	}
-	for _, p := range a.ui.cache.savedPanes {
-		if p.ID == paneID {
-			if alive, ok := p.Props["alive"].(bool); ok && !alive {
-				return false
-			}
+	slices.Sort(out)
+	return out
+}
+
+// savedAlivePanes are the panes that ran when they were saved, for an app without panes of
+// its own. A page's list of panes says more than the other loaded records.
+func (u *uiState) savedAlivePanes() []string {
+	alive := map[string]bool{}
+	for _, list := range [][]domain.Record{u.recordsOf("pane"), u.cache.savedPanes} {
+		for _, p := range list {
+			on, known := p.Props["alive"].(bool)
 			st := p.StringProp("runStatus")
-			return st != "" && st != "exited"
+			alive[p.ID] = (on || !known) && st != "" && st != "exited"
 		}
 	}
-	if rec, ok := a.ui.cache.dotRecords[domain.Ref{Kind: "pane", ID: paneID}]; ok {
-		if alive, ok := rec.Props["alive"].(bool); ok && !alive {
-			return false
-		}
-		st := rec.StringProp("runStatus")
-		return st != "" && st != "exited"
-	}
-	return false
+	maps.DeleteFunc(alive, func(_ string, on bool) bool { return !on })
+	return slices.Sorted(maps.Keys(alive))
 }
 
 func (a *App) linkedTaskIDs(ref domain.Ref) []string { return a.taskIndex.of(ref) }
