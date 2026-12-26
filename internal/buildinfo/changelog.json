@@ -1,5 +1,20 @@
 [
 {
+  "version": "v0.3.134",
+  "date": "2026-12-26",
+  "summary": "[[Pipelines]] wait while an agent's background work still runs",
+  "changes": [
+    {
+      "text": "An agent waiting on background work stays running in [[Pipelines]] instead of calling you",
+      "where": "Pipelines",
+      "open": "pipelines",
+      "look": "When Claude or Antigravity pauses while a background task still runs, the step stays running and says it waits for its background work. Once the work ends and the agent stays silent for 10 seconds, or after an hour, Bright calls you.",
+      "feature": "Pipelines"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.133",
   "date": "2026-12-26",
   "summary": "The git-links test waits for every link and the branch",
