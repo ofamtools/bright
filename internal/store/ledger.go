@@ -190,9 +190,18 @@ func latestOnlyProps() map[string][]map[string]any {
 // seedLatestOnly marks those properties in the nouns, once. After that the nouns are the user's:
 // a mark that is taken out stays out.
 func seedLatestOnly(ctx context.Context, s *Store) error {
-	_, err := ApplySeedBatchOnce(ctx, s, "history-latest-only-v1", "What the History Leaves Out", "1", func() (int, error) {
+	if err := markLatestOnly(ctx, s, "history-latest-only-v1", "What the History Leaves Out", latestOnlyProps()); err != nil {
+		return err
+	}
+	return markLatestOnly(ctx, s, "history-page-unread-v1", "The History Leaves Out Whether a Page Was Read", map[string][]map[string]any{
+		"page": {{"name": "unread", "type": string(domain.PropBool)}},
+	})
+}
+
+func markLatestOnly(ctx context.Context, s *Store, id, title string, nouns map[string][]map[string]any) error {
+	_, err := ApplySeedBatchOnce(ctx, s, id, title, "1", func() (int, error) {
 		marked := 0
-		for noun, specs := range latestOnlyProps() {
+		for noun, specs := range nouns {
 			rec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: noun})
 			if err != nil {
 				continue // the user removed this noun

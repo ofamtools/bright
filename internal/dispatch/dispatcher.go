@@ -162,6 +162,9 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 	if args == nil {
 		args = map[string]any{}
 	}
+	if !d.ownersHand(ctx) {
+		ctx = store.ByAgent(ctx)
+	}
 	// Apply defaults from ParamSpecs.
 	merged := make(map[string]any, len(args)+len(spec.Params))
 	for _, p := range spec.Params {

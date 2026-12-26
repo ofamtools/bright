@@ -131,10 +131,14 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		props := map[string]any{
 			"title":    title,
 			"pageKind": pageKind,
-			"summary":  strings.TrimSpace(strArg(args, "summary")),
 			"body":     strArg(args, "body"),
-			"pinned":   boolArg(args, "pinned", false),
-			"unread":   true,
+		}
+		// A page that is written again under its slug keeps its summary and its pin.
+		if summary := strings.TrimSpace(strArg(args, "summary")); summary != "" {
+			props["summary"] = summary
+		}
+		if _, has := args["pinned"]; has {
+			props["pinned"] = boolArg(args, "pinned", false)
 		}
 		if rawBlocks, has := args["blocks"]; has && rawBlocks != nil {
 			props["blocks"] = parseBlocksArg(rawBlocks)
@@ -244,7 +248,26 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if err != nil {
 			return Result{}, true, err
 		}
+		if d.ownersHand(ctx) {
+			if err := d.store.NoteOnPage(ctx, rec.ID, domain.PageSeen(time.Now())); err != nil {
+				return Result{}, true, err
+			}
+		}
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Opened page %s", rec.Title()), Data: rec, UIEffect: "page.open"}, true, nil
+
+	case "page.close_tab":
+		rec, err := d.store.Get(ctx, domain.Ref{Kind: "page", ID: strings.TrimSpace(strArg(args, "id"))})
+		if err != nil {
+			return Result{}, true, err
+		}
+		if err := d.store.NoteOnPage(ctx, rec.ID, domain.PageTabClosed(time.Now())); err != nil {
+			return Result{}, true, err
+		}
+		message := "Closed the tab of " + rec.Title() + ". The page is still in g v"
+		if rec.BoolProp("pinned") {
+			message = rec.Title() + " is pinned: g b on the page takes its tab off"
+		}
+		return Result{ActionID: actionID, Message: message, Data: rec}, true, nil
 
 	case "web.open":
 		url := strings.TrimSpace(strArg(args, "url"))
