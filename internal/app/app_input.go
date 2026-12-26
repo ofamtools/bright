@@ -18,6 +18,7 @@ func (a *App) handleKey(k keymap.Key) {
 	a.refreshCacheIfNeeded()
 	a.noteUserKey(time.Now())
 	defer a.settlePaneQueue()
+	defer a.notePageLook()
 	a.settleReply()
 	if a.handleSandboxKey(k) {
 		return

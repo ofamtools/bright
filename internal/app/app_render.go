@@ -92,10 +92,12 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 	x := 1
 	x = a.screen.DrawBadge(x, 0, sw, "bright", pal.Bg, pal.Accent, true) + 1
 
-	tabs := a.topBarTabs()
+	badges := a.topBadges(pal, facts)
+	open := a.openPageID()
+	a.layTopBar(sw, x, open, badges, pal)
 	activeShown := false
-	for i, tab := range tabs {
-		active := a.isTabActive(tab)
+	for i, tab := range a.topBarTabs() {
+		active := a.tabShows(tab, open)
 		if active {
 			activeShown = true
 		}
@@ -107,151 +109,51 @@ func (a *App) drawTopBar(sw int, pal render.Palette, facts domain.Facts) {
 		if tab.pinned && tab.color != "" && tab.color != "accent" {
 			bg = pal.SemanticColor(tab.color)
 		}
+		end := sw - 28
+		if a.pageTabs.has(tab.customID) {
+			end = sw // there is room for it
+		}
 		startX := x
 		if active {
-			x = a.screen.DrawBadge(x, 0, sw-28, label, pal.Bg, bg, true) + 1
+			x = a.screen.DrawBadge(x, 0, end, label, pal.Bg, bg, true) + 1
 		} else {
-			fg := pal.Muted
+			fg, attr := pal.Muted, vt.Attr(0)
 			if tab.pinned {
 				fg = pal.TextDim
 			}
-			x = a.screen.DrawText(x, 0, sw-28-x, label+" ", fg, pal.Surface, 0) + 1
+			if tab.sign != "" {
+				fg, attr = pal.Gold, vt.AttrBold
+			}
+			x = a.screen.DrawText(x, 0, end-x, label+" ", fg, pal.Surface, attr) + 1
 		}
 		if tabW := x - startX - 1; tabW > 0 {
-			hitID := string(tab.id)
-			if tab.id == pageCustom && tab.customID != "" {
-				hitID = "custom:" + tab.customID
-			}
 			a.screen.AddHit(render.HitZone{
 				Rect:  render.Rect{X: startX, Y: 0, W: tabW, H: 1},
 				Scope: "shell",
 				Kind:  "tab",
-				ID:    hitID,
+				ID:    tabTarget(tab),
 				Index: i,
 			})
 		}
 	}
 	if !activeShown {
-		cur := a.ui.currentPage()
-		if cur == pageToday {
-			x = a.screen.DrawBadge(x, 0, sw-28, "☀ Today", pal.Bg, pal.Amber, true) + 1
-		} else if cur == pageSchedules {
-			x = a.screen.DrawBadge(x, 0, sw-28, "⏱ Schedules", pal.Bg, pal.Cyan, true) + 1
-		} else if cur == pageCustom {
-			title := "Custom Page"
-			if cid := a.activeCustomPageID(); cid != "" {
-				if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: cid}); ok && rec.Title() != "" {
-					title = truncateTitle(rec.Title(), 20)
-				} else {
-					title = truncateTitle(cid, 20)
-				}
-			}
-			x = a.screen.DrawBadge(x, 0, sw-28, "▤ "+title, pal.Bg, pal.Violet, true) + 1
-		} else if a.onWorkTab() >= 0 {
-			x = a.screen.DrawBadge(x, 0, sw-28, "⇄ Work", pal.Bg, pal.Cyan, true) + 1
-		} else if f, _ := a.hostedFacts(); f.Badge.Text != "" {
-			x = a.screen.DrawBadge(x, 0, sw-28, f.Badge.Text, pal.Bg, pal.SemanticColor(f.Badge.Color), true) + 1
+		if b := a.untabbedPage(pal); b.label != "" {
+			x = a.screen.DrawBadge(x, 0, sw-28, b.label, b.fg, b.bg, true) + 1
 		}
 	}
+	x = a.drawPageSign(x, sw, pal)
 
 	// Right-aligned live status (laid out right-to-left so fluctuating ms width on the
 	// leftmost side of the right cluster never shifts the stationary mode/status badges).
-	modeLabel := strings.ToUpper(a.ui.majorMode)
-	modeBG := pal.SurfaceHi
-	modeFG := pal.Cyan
-	if a.ui.majorMode == "insert" {
-		modeBG = pal.Emerald
-		modeFG = pal.Bg
-	} else if a.ui.majorMode == "terminal" {
-		modeLabel = "LIVE PTY (ctrl+a d)"
-		modeBG = pal.Amber
-		modeFG = pal.Bg
-	} else if facts.MajorMode == "live" {
-		modeLabel = "LIVE (ctrl+g)"
-		modeBG = pal.Focus
-		modeFG = pal.Bg
-	}
-	rx := sw - 1
-	modeW := runewidth.StringWidth(modeLabel) + 2
-	rx -= modeW
-	if rx > x {
-		a.screen.DrawBadge(rx, 0, rx+modeW, modeLabel, modeFG, modeBG, true)
-		a.screen.AddHit(render.HitZone{
-			Rect:  render.Rect{X: rx, Y: 0, W: modeW, H: 1},
-			Scope: "shell",
-			Kind:  "badge",
-			ID:    "mode",
-		})
-	}
-	if pomo, ok := a.activePomodoro(); ok {
-		pst := pomo.StringProp("state")
-		if pst == "focus" || pst == "break" || pst == "paused" {
-			rem := pomo.IntProp("remainingSec")
-			pLabel := fmt.Sprintf("◉ %s %02d:%02d", strings.ToUpper(pst), rem/60, rem%60)
-			pBG := pal.Emerald
-			if pst == "break" {
-				pBG = pal.Amber
-			} else if pst == "paused" {
-				pBG = pal.Muted
-			}
-			pw := runewidth.StringWidth(pLabel) + 2
-			rx -= pw + 1
-			if rx > x {
-				a.screen.DrawBadge(rx, 0, rx+pw, pLabel, pal.Bg, pBG, true)
-			}
+	rx := sw
+	for _, b := range badges {
+		rx -= badgeWidth(b) + 1
+		if rx <= x {
+			continue
 		}
-	}
-	if label := a.messageBadge(); label != "" {
-		w := runewidth.StringWidth(label) + 2
-		rx -= w + 1
-		if rx > x {
-			a.screen.DrawBadge(rx, 0, rx+w, label, pal.Bg, a.paneQueueAccent(pal), true)
-			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: w, H: 1}, Scope: "shell", Kind: "badge", ID: "messages"})
-		}
-	}
-	if label := a.whatsNewBadge(); label != "" {
-		w := runewidth.StringWidth(label) + 2
-		rx -= w + 1
-		if rx > x {
-			a.screen.DrawBadge(rx, 0, rx+w, label, pal.Bg, pal.Sky, true)
-			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: w, H: 1}, Scope: "shell", Kind: "badge", ID: "whatsnew"})
-		}
-	}
-	if openQ := a.openAgentQuestionCount(); openQ > 0 {
-		qLabel := fmt.Sprintf("? %dQ", openQ)
-		qw := runewidth.StringWidth(qLabel) + 2
-		rx -= qw + 1
-		if rx > x {
-			a.screen.DrawBadge(rx, 0, rx+qw, qLabel, pal.Bg, pal.Amber, true)
-			a.screen.AddHit(render.HitZone{
-				Rect:  render.Rect{X: rx, Y: 0, W: qw, H: 1},
-				Scope: "shell",
-				Kind:  "badge",
-				ID:    "questions",
-			})
-		}
-	}
-	if a.ui.activeProjectFilter != "" {
-		pLabel := "@ " + a.ui.activeProjectFilter
-		pCol := pal.Cyan
-		if proj, ok := a.projectByID(a.ui.activeProjectFilter); ok {
-			icon, col, _ := a.projectVisual(proj, pal)
-			pLabel = icon + " " + truncateTitle(proj.Title(), 18)
-			pCol = col
-		}
-		pw := runewidth.StringWidth(pLabel) + 2
-		rx -= pw + 1
-		if rx > x {
-			a.screen.DrawBadge(rx, 0, rx+pw, pLabel, pal.Bg, pCol, true)
-		}
-	}
-	if a.ui.activeTagFilter != "" {
-		tLabel := "#" + a.ui.activeTagFilter
-		tCol, _ := a.tagColor(a.ui.activeTagFilter, pal)
-		tw := runewidth.StringWidth(tLabel) + 2
-		rx -= tw + 1
-		if rx > x {
-			a.screen.DrawBadge(rx, 0, rx+tw, tLabel, pal.Bg, tCol, true)
+		a.screen.DrawBadge(rx, 0, rx+badgeWidth(b), b.label, b.fg, b.bg, true)
+		if b.id != "" {
+			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: rx, Y: 0, W: badgeWidth(b), H: 1}, Scope: "shell", Kind: "badge", ID: b.id})
 		}
 	}
 	if len(facts.MinorModes) > 0 {
