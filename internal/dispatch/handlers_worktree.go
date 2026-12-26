@@ -48,10 +48,7 @@ func (d *Dispatcher) handleReportArtifact(ctx context.Context, actionID string, 
 	if path == "" {
 		return Result{}, errors.New("path is required")
 	}
-	runID := strArg(args, "runId")
-	if runID == "" {
-		runID = strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID"))
-	}
+	runID := d.runOfCaller(ctx, args)
 	stepID := strArg(args, "stepId")
 	if stepID == "" {
 		stepID = strings.TrimSpace(os.Getenv("BRIGHT_STEP_ID"))
@@ -87,10 +84,7 @@ func (d *Dispatcher) handleReportArtifact(ctx context.Context, actionID string, 
 }
 
 func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args map[string]any) (Result, error) {
-	runID := strArg(args, "runId")
-	if runID == "" {
-		runID = strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID"))
-	}
+	runID := d.runOfCaller(ctx, args)
 	taskID := strArg(args, "taskId")
 	if taskID == "" {
 		taskID = strings.TrimSpace(os.Getenv("BRIGHT_TASK_ID"))
@@ -210,10 +204,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 
 func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args map[string]any) (Result, error) {
 	prID := strArg(args, "id")
-	runID := strArg(args, "runId")
-	if runID == "" {
-		runID = strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID"))
-	}
+	runID := d.runOfCaller(ctx, args)
 	if prID == "" && runID != "" {
 		if runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID}); err == nil {
 			prID = runRec.StringProp("prId")

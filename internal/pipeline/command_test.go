@@ -86,7 +86,7 @@ wait`
 
 func TestACleanEnvironment(t *testing.T) {
 	t.Setenv("BRIGHT_PANE_ID", "of-the-daemon")
-	step := StepSpec{Command: `echo "$BRIGHT_PANE_ID$BRIGHT_RUN_ID" "${RUN_VALUE_1}" "${HOME:+home}"`, valueEnv: []string{"RUN_VALUE_1=v"}}
+	step := StepSpec{Command: `echo "$BRIGHT_PANE_ID$BRIGHT_RUN_ID" "${RUN_VALUE_1}" "${HOME:+home}"`, ValueEnv: []string{"RUN_VALUE_1=v"}}
 	for clean, want := range map[bool]string{true: "v home", false: "of-the-daemonr v home"} {
 		step.CleanEnv = clean
 		if out, err := runCommand(t.Context(), step, t.TempDir(), []string{"BRIGHT_RUN_ID=r"}, nil); err != nil || out != want {

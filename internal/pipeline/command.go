@@ -83,7 +83,7 @@ func commandEnv(step StepSpec, env []string) []string {
 	if step.CleanEnv {
 		all = slices.DeleteFunc(all, func(kv string) bool { return strings.HasPrefix(kv, "BRIGHT_") })
 	}
-	return append(all, step.valueEnv...)
+	return append(all, step.ValueEnv...)
 }
 
 // endPrograms ends the program with this ID, which has a process group of its own, and all that it

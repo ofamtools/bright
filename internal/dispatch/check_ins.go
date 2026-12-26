@@ -81,7 +81,7 @@ func (k *checkInKeeper) look(ctx context.Context, plan, waits domain.Record, now
 		k.end(ctx, plan, waits)
 		return
 	}
-	if !here { // another Bright runs that pane, and asks there
+	if !here || !k.d.follows(run.ID) { // another Bright runs that pane, and asks there; or a restart left the run behind
 		return
 	}
 	if waits.ID != "" && !k.stillWaits(ctx, waits) {
@@ -213,6 +213,16 @@ func (k *checkInKeeper) patchWaiting(ctx context.Context, rec domain.Record, pro
 		}
 		return nil
 	})
+}
+
+// follows reports whether somebody waits for the steps of a run.
+func (d *Dispatcher) follows(runID string) bool {
+	busy, ok := d.pipeline.(interface{ Active() ([]string, error) })
+	if !ok {
+		return true
+	}
+	active, err := busy.Active()
+	return err != nil || slices.Contains(active, runID)
 }
 
 func differs(rec domain.Record, props map[string]any) bool {

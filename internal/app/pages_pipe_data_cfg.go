@@ -10,6 +10,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/pipeline"
+	"bright/internal/store"
 )
 
 func runTaskLabel(run domain.Record, tasks []domain.Record) (string, string) {
@@ -48,22 +49,32 @@ type pipeStepCache struct {
 	of    map[string][]pipeline.StepSpec // by the ID of the pipeline
 }
 
-// cachedPipelineSteps asks what a run asks too, with what the page has read already.
-func (a *App) cachedPipelineSteps(pipe domain.Record) []pipeline.StepSpec {
-	c := &a.ui.cache
-	if known := &c.pipeSteps; known.of == nil || known.epoch != c.epoch {
-		*known = pipeStepCache{epoch: c.epoch, of: map[string][]pipeline.StepSpec{}}
+// steps gives the steps of a pipeline, and reads them only when something was saved since.
+func (k *pipeStepCache) steps(epoch int64, pipeID string, read func() []pipeline.StepSpec) []pipeline.StepSpec {
+	if k.of == nil || k.epoch != epoch {
+		k.epoch, k.of = epoch, map[string][]pipeline.StepSpec{}
 	}
-	if specs, ok := c.pipeSteps.of[pipe.ID]; ok {
-		return specs
+	specs, ok := k.of[pipeID]
+	if !ok {
+		specs = read()
+		k.of[pipeID] = specs
 	}
-	specs := pipeline.StepsOf(pipe, pipeline.StepSource{
+	return specs
+}
+
+// stepsOf asks what a run asks too, with what the page has read already.
+func (c *dataCache) stepsOf(st *store.Store, pipe domain.Record) []pipeline.StepSpec {
+	return c.pipeSteps.steps(c.epoch, pipe.ID, func() []pipeline.StepSpec { return c.readSteps(st, pipe) })
+}
+
+func (c *dataCache) readSteps(st *store.Store, pipe domain.Record) []pipeline.StepSpec {
+	return pipeline.StepsOf(pipe, pipeline.StepSource{
 		Links: c.dotRels,
 		Step: func(ref domain.Ref) (domain.Record, bool) {
 			if rec, ok := c.dotRecords[ref]; ok {
 				return rec, true
 			}
-			rec, err := a.store.Get(context.Background(), ref) // an archived one, which runs too
+			rec, err := st.Get(context.Background(), ref) // an archived one, which runs too
 			return rec, err == nil
 		},
 		Named: func() (named []domain.Record) {
@@ -75,18 +86,16 @@ func (a *App) cachedPipelineSteps(pipe domain.Record) []pipeline.StepSpec {
 			return named
 		},
 		EverLinked: func() bool {
-			ever, _ := a.store.EverLinked(context.Background(), pipe.Ref(), "has_step")
+			ever, _ := st.EverLinked(context.Background(), pipe.Ref(), "has_step")
 			return ever
 		},
 	})
-	c.pipeSteps.of[pipe.ID] = specs
-	return specs
 }
 
 // pipelineSteps is what a pipeline runs, as the page shows it.
 func (a *App) pipelineSteps(pipe domain.Record) []page.Step {
 	c := &a.ui.cache
-	specs := a.cachedPipelineSteps(pipe)
+	specs := c.stepsOf(a.store, pipe)
 	out := make([]page.Step, len(specs))
 	for i, spec := range specs {
 		rec := c.dotRecords[domain.Ref{Kind: "step", ID: spec.ID}]

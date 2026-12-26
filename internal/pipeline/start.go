@@ -44,6 +44,7 @@ type preparedRun struct {
 	runContext context.Context // of the steps; it ends when the run is cancelled or left
 
 	savedMemory string
+	goesOn      *atWork // the step at which it begins, after a restart
 }
 
 // Run executes a pipeline synchronously (for CLI/MCP/tests) and persists live `run` state.
@@ -89,7 +90,7 @@ func (e *Engine) Start(ctx context.Context, req RunRequest) (domain.Record, erro
 	}
 	switch {
 	case p == nil && req.NoWait:
-		return e.goesOnAs(ctx, there)
+		return e.store.RunNow(ctx, there.ID)
 	case p == nil:
 		return e.waitFor(ctx, there)
 	case req.NoWait:
@@ -129,7 +130,10 @@ func (e *Engine) prepareOnce(ctx context.Context, req RunRequest) (*preparedRun,
 			return nil, there, err
 		}
 	}
-	p, err := e.prepare(ctx, req, nil)
+	if there, ok := e.goesOnFor(ctx, req); ok {
+		return nil, there, nil
+	}
+	p, err := e.prepare(ctx, req, nil, nil)
 	if same, ok := errors.AsType[sameWaits](err); ok {
 		there, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: same.runID})
 		return nil, there, err
@@ -143,8 +147,8 @@ type sameWaits struct{ runID string }
 func (s sameWaits) Error() string { return "the run " + s.runID + " waits already" }
 
 // prepare makes the record of a run and lets it follow the others. With old it goes on from that
-// one: with its steps, its counts and its worktree.
-func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record) (*preparedRun, error) {
+// one: with its steps, its counts and its worktree, and with work at the step that is still at work.
+func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record, work *atWork) (*preparedRun, error) {
 	pipelineID, taskID := req.PipelineID, req.TaskID
 	// Guard against recursive pipeline self-invocation before creating a new run record.
 	if _, err := EnterCall(ctx, "pipeline:"+pipelineID, DefaultMaxCallDepth); err != nil {
@@ -192,6 +196,9 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	for i, st := range steps {
 		p.logs[i] = StepResult{ID: st.ID, Name: st.Name, Kind: st.Kind, Status: "pending"}
 	}
+	if work != nil {
+		work.restore(p, *old)
+	}
 
 	runProps := map[string]any{
 		"title":       pipeRec.Title(),
@@ -202,6 +209,10 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 		"summary":     "Running deterministic & AI steps...",
 		"stepLogs":    slices.Clone(p.logs),
 		"steps":       steps,
+	}
+	if work != nil {
+		runProps["currentStep"] = work.name()
+		runProps["summary"] = "Goes on with " + work.name() + " after a restart of Bright"
 	}
 	if len(values) > 0 {
 		runProps["values"] = values
@@ -214,13 +225,24 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 		runProps["title"] = pipeRec.Title() + " · " + p.taskTitle
 	}
 	if old != nil {
-		maps.Copy(runProps, fromBefore(*old))
+		maps.Copy(runProps, fromBefore(*old, work))
+	}
+	if by := runProps["startedByRunId"]; by != nil && old != nil {
+		if now, err := e.store.RunNow(ctx, domain.FormatValue(by)); err == nil { // it goes on under another ID too
+			runProps["startedByRunId"] = now.ID
+		}
 	}
 	req.RunID = cmp.Or(req.RunID, domain.NewID("run"))
 	if p.unlock, err = e.lockRun(req.RunID); err != nil {
 		return nil, err
 	}
-	if p.run, err = e.store.Create(ctx, "run", req.RunID, runProps); err != nil {
+	if old != nil {
+		err = takesFilesOf(RunArtifactsDir(e.store, old.ID), RunArtifactsDir(e.store, req.RunID))
+	}
+	if err == nil {
+		p.run, err = e.store.Create(ctx, "run", req.RunID, runProps)
+	}
+	if err != nil {
 		p.unlock()
 		return nil, err
 	}
@@ -277,26 +299,11 @@ func (e *Engine) startedBy(ctx context.Context, req RunRequest) string {
 	if req.StartedByRunID == "" {
 		return ""
 	}
-	run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: req.StartedByRunID})
+	run, err := e.store.RunNow(ctx, req.StartedByRunID)
 	if err != nil || domain.RunEnded(run) {
 		return ""
 	}
 	return run.ID
-}
-
-// goesOnAs is the run itself, or the one that a restart made of it.
-func (e *Engine) goesOnAs(ctx context.Context, run domain.Record) (domain.Record, error) {
-	for seen := map[string]bool{}; !seen[run.ID]; {
-		seen[run.ID] = true
-		next, err := e.store.List(ctx, domain.Query{Kind: "run", Filters: map[string]string{"goesOnFrom": run.ID}, IncludeArchived: true})
-		if err != nil {
-			return run, err
-		}
-		if len(next) > 0 {
-			run = next[0]
-		}
-	}
-	return e.store.Get(ctx, run.Ref())
 }
 
 // waitFor answers when a run that somebody else started has ended.
@@ -314,7 +321,7 @@ func (e *Engine) waitFor(ctx context.Context, run domain.Record) (domain.Record,
 				return run, ctx.Err()
 			}
 		}
-		now, err := e.goesOnAs(ctx, run)
+		now, err := e.store.RunNow(ctx, run.ID)
 		switch {
 		case err != nil:
 			return run, err

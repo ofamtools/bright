@@ -60,6 +60,9 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	if len(step.Answers) > 0 {
 		wait.commit = e.head(ctx, cwd)
 	}
+	if w, ok := e.takeOver(ctx, wait); ok {
+		return e.waitForAgentStep(ctx, w, advanceCh, onProgress)
+	}
 	prompt := step.Prompt
 	if handoff.reason != "" {
 		prompt += "\n\nWhy the work comes to this step now:\n" + handoff.reason
@@ -252,6 +255,7 @@ type agentWait struct {
 	commit                        string // that the answer is about
 	strict                        bool   // it ends only when somebody says so, not when the pane closes
 	guest                         bool   // the pane was open before, and stays open
+	before                        bool   // the agent was at work already before a restart
 }
 
 // signalled is what the agent said with complete_step, if that ends the step.
@@ -277,7 +281,7 @@ func (e *Engine) waitForAgentStep(ctx context.Context, w agentWait, advanceCh <-
 	defer ticker.Stop()
 	lastReport, lastSummary := time.Time{}, ""
 	var idleSince time.Time
-	sawWorking, gone := false, false
+	sawWorking, gone := w.before, false
 	signalRef := domain.Ref{Kind: "step_signal", ID: StepSignalID(runID, stepID)}
 
 	e.planCheckIns(ctx, runID, stepID, paneID, stepToken)

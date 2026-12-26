@@ -68,10 +68,11 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		if runID == "" || stepID == "" {
 			return Result{}, true, errors.New("runId and stepId are required (pass args or inherit BRIGHT_RUN_ID / BRIGHT_STEP_ID)")
 		}
-		runRec, err := d.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+		runRec, err := d.store.RunNow(ctx, runID)
 		if err != nil {
 			return Result{}, true, fmt.Errorf("unknown pipeline run %q: %w", runID, err)
 		}
+		runID = runRec.ID
 		// Verify step identity, pane ID, and per-step token against the run's stepLogs.
 		logs := pipeline.ParseStepLogs(runRec)
 		var matched *pipeline.StepResult
@@ -101,10 +102,9 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		if answer != "" && status != "passed" {
 			return Result{}, true, fmt.Errorf("status %s and an answer do not go together: leave out the status", status)
 		}
-		sigID := pipeline.StepSignalID(runID, stepID)
 		reportedArtifacts := pipeline.ParseArtifactPaths(args["artifacts"])
 		registeredArtifacts := pipeline.RegisterArtifacts(ctx, d.store, runID, runRec.StringProp("taskId"), paneID, stepID, reportedArtifacts)
-		sigRec, err := d.store.Upsert(ctx, "step_signal", sigID, map[string]any{
+		signal := map[string]any{
 			"title":       fmt.Sprintf("Step %s (%s)", stepID, status),
 			"runId":       runID,
 			"stepId":      stepID,
@@ -116,9 +116,18 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 			"reason":      reason,
 			"artifacts":   registeredArtifacts,
 			"completedAt": time.Now().UTC().Format(time.RFC3339),
-		})
-		if err != nil {
-			return Result{}, true, err
+		}
+		var sigRec domain.Record
+		for {
+			if sigRec, err = d.store.Upsert(ctx, "step_signal", pipeline.StepSignalID(runID, stepID), signal); err != nil {
+				return Result{}, true, err
+			}
+			// A restart can have made another run of it just now.
+			now, err := d.store.RunNow(ctx, runID)
+			if err != nil || now.ID == runID {
+				break
+			}
+			runID, signal["runId"] = now.ID, now.ID
 		}
 		if answer != "" {
 			status = answer

@@ -61,6 +61,9 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 			Status: "pending",
 		}
 	}
+	if p.goesOn != nil {
+		stepsOfManifest(ctx, e.store, runRec.StringProp("goesOnFrom"), &manifest)
+	}
 	manifestPath := WriteManifest(artifactsDir, manifest)
 	_, _ = e.store.Patch(store.Automatic(ctx), runRec.Ref(), map[string]any{
 		"artifactsDir": artifactsDir,
@@ -71,7 +74,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 	finalStatus := "passed"
 	finalSummary := fmt.Sprintf("Completed all %d steps.", len(steps))
 
-	guard, preflightErr := newContractGuard(ctx, e.store, pipeRec, runRec, cwd, steps, gitRunner)
+	guard, preflightErr := newContractGuard(ctx, e.store, asLocked(pipeRec, runRec), runRec, cwd, steps, gitRunner)
 	seqScope := Scope{
 		Args: map[string]any{
 			"pipelineId": pipelineID,
@@ -85,7 +88,13 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 		Results: gaveNothing(steps),
 	}
 	memory := readMemory(runRec)
-	first := e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: -1, memory: memory, logs: logs, manifest: &manifest})
+	var first stepNext
+	if p.goesOn != nil {
+		first, prevOutputPath = p.goesOn.begins(), p.goesOn.scope(&seqScope)
+	} else {
+		first = e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: -1, memory: memory, logs: logs, manifest: &manifest})
+	}
+	savesSoFar := domain.ReadPipelineFields(pipeRec).AfterRestart == domain.RestartAgain
 	e.saveMemory(ctx, p, memory)
 	reasonFor, reason := first.to, first.reason
 	var seqErr error
@@ -102,16 +111,20 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 				Scope:    seqScope,
 				BeforeStep: func(stepCtx context.Context, localIdx int, step StepSpec, sc *Scope) {
 					i := startIdx + localIdx
-					if err := e.waitIfPaused(stepCtx, runRec.Ref(), step.Name, logs); err != nil {
-						return
+					if p.goesOn == nil { // a step that is still at work does not wait
+						if err := e.waitIfPaused(stepCtx, runRec.Ref(), step.Name, logs); err != nil {
+							return
+						}
 					}
 					manifest = refreshManifest(ctx, e.store, manifest, cwd)
 					manifest.Steps[i].Status = "running"
 					manifestPath = WriteManifest(artifactsDir, manifest)
 
-					logs[i].StartedAt, logs[i].EndedAt = time.Now().UTC(), time.Time{}
+					if p.goesOn == nil {
+						logs[i].StartedAt, logs[i].EndedAt = time.Now().UTC(), time.Time{}
+						logs[i].Attempts++
+					}
 					logs[i].Status = "running"
-					logs[i].Attempts++
 					e.persistRun(ctx, runRec.Ref(), "running", step.Name, "Executing "+step.Name, logs)
 
 					if manifest.Task != nil {
@@ -122,7 +135,21 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 				ExecStep: func(stepCtx context.Context, localIdx int, expanded StepSpec, sc Scope) (any, string, error) {
 					i := startIdx + localIdx
 					stepCwd := domain.ResolveCwd(manifest.Cwd)
-					stepLocked, stepSHA, err := guard.preStep(stepCtx, stepCwd, expanded)
+					var stepLocked []string
+					var stepSHA string
+					var err error
+					if work := p.goesOn; work != nil {
+						p.goesOn = nil
+						stepCtx = context.WithValue(stepCtx, goesOnKey{}, work)
+						work.bringAlong(stepCtx, e.store, runRec.ID)
+						stepLocked, stepSHA, err = guard.goesOn(stepCtx, stepCwd, expanded, work)
+					} else if stepLocked, stepSHA, err = guard.preStep(stepCtx, stepCwd, expanded); err == nil && savesSoFar {
+						now := soFar{Step: expanded.ID, Token: logs[i].Token, Locked: stepSHA, Gave: sc.Results, Last: sc.Last, LastOutput: sc.LastOutput, OutputPath: prevOutputPath}
+						if i == reasonFor {
+							now.Reason = reason
+						}
+						err = now.save(artifactsDir)
+					}
 					if err != nil {
 						return nil, "", err
 					}
@@ -178,6 +205,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 						return
 					}
 					i := startIdx + localIdx
+					p.goesOn = nil // also when the step could not even begin
 					seqScope.Results[step.ID] = &StepGave{Data: outcome.Data, Output: outcome.Output}
 					logs[i].EndedAt = time.Now().UTC()
 					logs[i].Output = truncate(outcome.Output, 2000)
@@ -331,8 +359,10 @@ type stepHandoff struct {
 
 func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
 	m := handoff.manifest
-	if data, out, ok := e.remembered(ctx, step, m); ok {
-		return data, out, nil
+	if goesOn(ctx) == nil {
+		if data, out, ok := e.remembered(ctx, step, m); ok {
+			return data, out, nil
+		}
 	}
 	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
 	stepOutTarget := filepath.Join(m.ArtifactsDir, fmt.Sprintf("%02d-%s.md", handoff.stepIndex+1, slugify(step.Name)))

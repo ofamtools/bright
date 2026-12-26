@@ -87,6 +87,29 @@ func (p *shellPlace) endWord() {
 	p.test = word != "]]" && (p.test || p.firstWord() == "[[")
 }
 
+// takeWord takes the word away that is being written.
+func (p *shellPlace) takeWord() (word string, ok bool) {
+	word, ok = string(p.word), p.begun
+	p.word, p.begun = nil, false
+	return word, ok
+}
+
+func (p *shellPlace) hasBegun() bool { return p.begun }
+
+func (p *shellPlace) begin() { p.begun = true }
+
+func (p *shellPlace) what() byte { return p.kind }
+
+// becomesNumbers turns a ( that opened a list of commands into the first one of ((, if nothing
+// stands after it yet.
+func (p *shellPlace) becomesNumbers() bool {
+	if p.begun || len(p.words) > 0 {
+		return false
+	}
+	p.kind = placeNumbers
+	return true
+}
+
 func (p *shellPlace) endCommand() {
 	p.endWord()
 	if !p.test {
@@ -131,28 +154,50 @@ func (h *hereText) read(c byte) {
 	}
 }
 
+// arrow says that << was read.
+func (h *hereText) arrow() { h.named = true }
+
+// lineEnds begins the text, when the line has a <<.
+func (h *hereText) lineEnds() { h.in = len(h.ends) > 0 }
+
+// open reports whether this is in the text or in the word that will end it.
+func (h *hereText) open() bool { return h.named || h.in }
+
+// takes reads c, if it belongs to the text.
+func (h *hereText) takes(c byte) bool {
+	if !h.in {
+		return false
+	}
+	h.read(c)
+	return true
+}
+
 // ending takes the word that ends the text after <<. It is not a word of the command.
 func (h *hereText) ending(p *shellPlace) {
-	if !h.named || !p.begun {
+	if !h.named {
 		return
 	}
-	word, tabs := strings.CutPrefix(string(p.word), "-")
+	word, ok := p.takeWord()
+	if !ok {
+		return
+	}
+	word, tabs := strings.CutPrefix(word, "-")
 	h.tabs = h.tabs || tabs
-	p.word, p.begun = nil, false
 	if word != "" { // <<- END has it after a space
 		h.ends, h.named = append(h.ends, word), false
 	}
 }
 
 func (s *shellText) read(c byte) {
-	if s.here.in {
-		s.here.read(c)
+	if s.here.takes(c) {
 		return
 	}
 	if c == '<' && s.top().hasWords() && !s.escaped && !s.comment {
 		s.lesses++
 	} else {
-		s.here.named = s.here.named || s.lesses == 2
+		if s.lesses == 2 {
+			s.here.arrow()
+		}
 		s.lesses = 0
 	}
 	if s.comment {
@@ -168,7 +213,7 @@ func (s *shellText) read(c byte) {
 		}
 		return
 	}
-	switch s.top().kind {
+	switch s.top().what() {
 	case placeSingle:
 		if c == '\'' {
 			s.close()
@@ -201,7 +246,7 @@ func (s *shellText) readNumbers(c byte) {
 	switch {
 	case s.last == '$' && c == '(':
 		s.open(placeCommands)
-	case s.top().kind == placeOldNumbers && c == ']', c == ')':
+	case s.top().what() == placeOldNumbers && c == ']', c == ')':
 		s.close()
 	case c == '(':
 		s.open(placeNumbers)
@@ -210,7 +255,7 @@ func (s *shellText) readNumbers(c byte) {
 
 // readQuoted is for "…" and ${…}. It is true when c is not part of the word.
 func (s *shellText) readQuoted(c byte) bool {
-	braces := s.top().kind == placeBraces
+	braces := s.top().what() == placeBraces
 	switch {
 	case c == '\\':
 		s.escaped = true
@@ -227,7 +272,7 @@ func (s *shellText) readQuoted(c byte) bool {
 }
 
 func (s *shellText) within(kind byte) bool {
-	return slices.ContainsFunc(s.places, func(p shellPlace) bool { return p.kind == kind })
+	return slices.ContainsFunc(s.places, func(p shellPlace) bool { return p.what() == kind })
 }
 
 // substitutes opens what a shell fills in, in quotes and outside them.
@@ -235,23 +280,23 @@ func (s *shellText) substitutes(c byte) bool {
 	in := s.commands()
 	switch {
 	case c == '`' && s.within(placeBackquotes):
-		for s.top().kind != placeBackquotes {
+		for s.top().what() != placeBackquotes {
 			s.close()
 		}
 		s.close()
 	case c == '`':
-		in.begun = true
+		in.begin()
 		s.open(placeBackquotes)
 	case s.last != '$':
 		return false
 	case c == '(':
-		in.begun = true
+		in.begin()
 		s.open(placeCommands)
 	case c == '{':
-		in.begun = true
+		in.begin()
 		s.open(placeBraces)
 	case c == '[':
-		in.begun = true
+		in.begin()
 		s.open(placeOldNumbers)
 	default:
 		return false
@@ -262,29 +307,29 @@ func (s *shellText) substitutes(c byte) bool {
 func (s *shellText) readCommands(c byte) {
 	p := s.top()
 	switch {
-	case c == '(' && s.last == '(' && len(s.places) > 1 && !p.begun && len(p.words) == 0:
-		p.kind = placeNumbers // it was opened by the first of the two
+	case c == '(' && s.last == '(' && len(s.places) > 1 && p.becomesNumbers():
 		s.open(placeNumbers)
 	case s.substitutes(c):
 	case c == '(':
 		p.endCommand()
 		s.open(placeCommands)
 	case c == ')':
-		if len(s.places) > 1 && p.kind == placeCommands {
+		if len(s.places) > 1 && p.what() == placeCommands {
 			s.close()
-			s.commands().begun = true
+			s.commands().begin()
 			return
 		}
 		p.endCommand()
 	case c == '\\':
-		s.escaped, p.begun = true, true
+		s.escaped = true
+		p.begin()
 	case c == '\'' && s.last == '$':
-		p.begun = true
+		p.begin()
 		s.open(placeCStyle)
 	case c == '\'', c == '"':
-		p.begun = true
+		p.begin()
 		s.open(c)
-	case c == '#' && !p.begun:
+	case c == '#' && !p.hasBegun():
 		s.comment = true
 	case c == ' ', c == '\t', c == '<', c == '>':
 		s.here.ending(p)
@@ -292,7 +337,9 @@ func (s *shellText) readCommands(c byte) {
 	case c == '\n', c == ';', c == '&', c == '|':
 		s.here.ending(p)
 		p.endCommand()
-		s.here.in = c == '\n' && len(s.here.ends) > 0
+		if c == '\n' {
+			s.here.lineEnds()
+		}
 	default:
 		p.add(c)
 	}
@@ -304,7 +351,7 @@ func (s *shellText) place(name string) error {
 		return errors.New("a value cannot stand " + why + ": a shell would read it as a command there. Put it into a variable or give it as a word of its own")
 	}
 	ref := "${" + name + "}"
-	switch s.top().kind {
+	switch s.top().what() {
 	case placeSingle:
 		ref = `'"` + ref + `"'`
 	case placeDouble:
@@ -344,17 +391,17 @@ func (p *shellPlace) firstWord() string {
 // codeHere says where the text stands, when a shell would read a variable there as code.
 func (s *shellText) codeHere() string {
 	switch {
-	case s.here.named, s.here.in, s.lesses == 2:
+	case s.here.open(), s.lesses == 2:
 		return "in the text after <<"
 	case s.escaped:
 		return "after a backslash"
-	case s.last == '$' && s.top().kind != placeSingle:
+	case s.last == '$' && s.top().what() != placeSingle:
 		return "directly after $"
 	case s.within(placeNumbers), s.within(placeOldNumbers):
 		return "in a calculation"
 	case s.within(placeBraces):
 		return "in ${ }"
-	case s.top().kind == placeCStyle:
+	case s.top().what() == placeCStyle:
 		return "in $' '"
 	}
 	for i := range s.places {

@@ -31,7 +31,7 @@ type StepSpec struct {
 	ContractSHA      string         `json:"contractSHA,omitempty"`
 	domain.StepFields
 
-	valueEnv []string // the values of the run that the command names
+	ValueEnv []string `json:"-"` // the values of the run that the command names
 }
 
 // StepResult captures the outcome of a single executed step.
@@ -81,6 +81,7 @@ type Engine struct {
 	ended           map[string]chan struct{} // closed when the run is followed no more
 	startMu         sync.Mutex               // held from the look for a run to its record
 	turns           *turnKeeper
+	goOn            []childRun // until the step that started them asks for them again
 	cleanups        timedCleanups
 	stopping        bool
 	runs            sync.WaitGroup

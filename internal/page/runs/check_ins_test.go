@@ -43,6 +43,14 @@ func TestAStepShowsHowItGoes(t *testing.T) {
 		last = at
 	}
 
+	// Nobody asks for a run that was left behind.
+	d.busy = []string{}
+	d.recs["run"][0].UpdatedAt = now.Add(-time.Hour)
+	p.Do(page.Settle{W: 140, H: 40}, s)
+	if out := screenOf(p, s); !strings.Contains(out, "no sign of life") || strings.Contains(out, "Bright asks at") || !strings.Contains(out, "folding") {
+		t.Errorf("a run left behind:\n%s", out)
+	}
+
 	// What was said stays when the step fails.
 	d.recs["run"][0].Props["status"] = "failed"
 	d.results["wash"][0].Status = "failed"

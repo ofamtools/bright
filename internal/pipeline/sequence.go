@@ -144,10 +144,7 @@ func RunSequence(ctx context.Context, steps []StepSpec, opts SequenceOptions) (S
 
 	scope := opts.Scope
 	scope.Args = cloneScopeArgs(opts.Scope.Args)
-	scope.careful = scope.careful || isCareful(ctx)
-	if scope.guarded() {
-		ctx = careful(ctx)
-	}
+	ctx = scope.takeCare(ctx)
 
 	for i, raw := range steps {
 		if ctx.Err() != nil {

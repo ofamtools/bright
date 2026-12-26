@@ -246,8 +246,8 @@ func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, pane
 	var runRec domain.Record
 	hasRun := false
 	if runID != "" {
-		if r, err := st.Get(ctx, domain.Ref{Kind: "run", ID: runID}); err == nil {
-			runRec = r
+		if r, err := st.RunNow(ctx, runID); err == nil { // an agent can have the ID from before a restart
+			runRec, runID = r, r.ID
 			hasRun = true
 			worktreeID = r.StringProp("worktreeId")
 			repoID = r.StringProp("repoId")

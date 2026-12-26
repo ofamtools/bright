@@ -192,7 +192,7 @@ func ExpandStep(step StepSpec, scope Scope) (StepSpec, error) {
 	}
 	out := step
 	var err error
-	if out.Command, out.valueEnv, err = scope.fillCommand(step.Command); err != nil {
+	if out.Command, out.ValueEnv, err = scope.fillCommand(step.Command); err != nil {
 		return step, err
 	}
 	out.Prompt = scope.fillText(step.Prompt)

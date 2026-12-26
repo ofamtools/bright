@@ -306,6 +306,15 @@ func (s Scope) check(step StepSpec) error {
 }
 
 // guarded is true when also what earlier steps wrote can have a value of the run in it.
+// takeCare takes the care over from what called this, and hands it on to what is called.
+func (s *Scope) takeCare(ctx context.Context) context.Context {
+	s.careful = s.careful || isCareful(ctx)
+	if s.guarded() {
+		return careful(ctx)
+	}
+	return ctx
+}
+
 func (s Scope) guarded() bool { return s.careful || len(s.Values) > 0 }
 
 // fillsInto says whether a placeholder stands in a text that has more in it.

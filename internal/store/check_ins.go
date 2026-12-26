@@ -9,24 +9,7 @@ import (
 const checkInSchema = `
 CREATE INDEX IF NOT EXISTS idx_check_ins_open ON records(created_at)
 	WHERE kind='check_in' AND json_extract(props_json,'$.state') IN ('planned','waiting');
-CREATE INDEX IF NOT EXISTS idx_runs_go_on ON records(json_extract(props_json,'$.goesOnFrom'))
-	WHERE kind='run';
 `
-
-// RunNow is a run, or the one that goes on from it after a restart.
-func (s *Store) RunNow(ctx context.Context, id string) (domain.Record, error) {
-	for seen := map[string]bool{}; !seen[id]; {
-		seen[id] = true
-		next, err := s.recordIDs(ctx, `SELECT id FROM records WHERE kind='run' AND json_extract(props_json,'$.goesOnFrom')=? ORDER BY rowid DESC LIMIT 1`, id)
-		if err != nil {
-			return domain.Record{}, err
-		}
-		if len(next) > 0 {
-			id = next[0]
-		}
-	}
-	return s.Get(ctx, domain.Ref{Kind: "run", ID: id})
-}
 
 // OpenCheckIns lists the check-ins that are still to come, the oldest first.
 func (s *Store) OpenCheckIns(ctx context.Context) ([]domain.Record, error) {

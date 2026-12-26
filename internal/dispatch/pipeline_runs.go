@@ -1,9 +1,12 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/pipeline"
@@ -210,4 +213,17 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		return Result{ActionID: actionID, Message: "Open picker: " + actionID, UIEffect: actionID, Meta: args}, true, nil
 	}
 	return Result{}, false, nil
+}
+
+// runOfCaller is the run that a call is about, or that it comes from. An agent that outlived a restart
+// has the ID of the run from before.
+func (d *Dispatcher) runOfCaller(ctx context.Context, args map[string]any) string {
+	id := cmp.Or(strArg(args, "runId"), strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID")))
+	if id == "" {
+		return ""
+	}
+	if run, err := d.store.RunNow(ctx, id); err == nil {
+		return run.ID
+	}
+	return id
 }

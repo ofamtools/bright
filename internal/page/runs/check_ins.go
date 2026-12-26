@@ -39,6 +39,11 @@ func (g goings) of(step string) goings {
 	return goings{out}
 }
 
+// past leaves out what was to come.
+func (g goings) past() goings {
+	return goings{slices.DeleteFunc(slices.Clone(g.recs), func(rec domain.Record) bool { return rec.StringProp("state") == domain.CheckInPlanned })}
+}
+
 // into is how far into its step something happened.
 func into(rec domain.Record, prop string) string {
 	return long(domain.CheckInTime(rec, prop).Sub(domain.CheckInTime(rec, "startedAt")))
@@ -106,7 +111,11 @@ func (g goings) lines(now time.Time) (out [][2]string) {
 
 // howItGoes stands beside step i.
 func (r run) howItGoes(c page.Canvas, s page.Snapshot, i, x, w int) []block {
-	lines := readGoings(r.rec, s).of(r.part(i).ID).lines(s.Now())
+	asked := readGoings(r.rec, s).of(r.part(i).ID)
+	if r.state() == lost { // nobody asks then
+		asked = asked.past()
+	}
+	lines := asked.lines(s.Now())
 	if len(lines) == 0 {
 		return nil
 	}
