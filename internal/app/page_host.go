@@ -299,12 +299,14 @@ func (d pageSnapshot) FilterMode(kind string) domain.FilterModeSpec   { return d
 func (d pageSnapshot) RecentLines(paneID string, n int) []string      { return d.app.recentLines(paneID, n) }
 func (d pageSnapshot) ChildPanes(paneID string) []domain.Record       { return d.app.childPanesFor(paneID) }
 func (d pageSnapshot) PaneAlive(paneID string) bool                   { return d.app.isPaneAliveForFeed(paneID) }
+func (d pageSnapshot) AlivePanes() []string                           { return d.app.alivePanes() }
 func (d pageSnapshot) PaneLatestTurn(paneID string) time.Time         { return d.app.paneLatestTurn(paneID) }
 func (d pageSnapshot) LinkedTasks(ref domain.Ref) []string            { return d.app.linkedTaskIDs(ref) }
 func (d pageSnapshot) TrackedTasks(ref domain.Ref) []string           { return d.app.trackedTasks(ref) }
 func (d pageSnapshot) Relations(edge string) []domain.Relation        { return d.app.relations(edge) }
 func (d pageSnapshot) Replying() (domain.Ref, bool)                   { return d.app.replyingThread() }
 func (d pageSnapshot) Version() int64                                 { return d.app.dataVersion() }
+func (d pageSnapshot) RecordsVersion(kind string) int64               { return d.app.recordsVersion(kind) }
 func (d pageSnapshot) Epoch() int64                                   { return d.app.dataVersion() }
 func (d pageSnapshot) Graph(ref domain.Ref, depth int) page.Graph {
 	return d.app.showGraphFor(ref, depth)

@@ -39,6 +39,7 @@ type Page struct {
 	cardViews              map[string]int // 0=answer, 1=turns
 	cardScroll             map[string]int
 	paneTurnIdx            map[string]int // per-pane turn page offset (0 = newest)
+	groups                 *turnGroups    // the listed turns by pane, kept while nothing changes
 	unreadOnly             bool
 	starredOnly            bool
 	activeOnly             bool
@@ -66,6 +67,7 @@ func Specs(comp *composer.Box) (full, modal page.Spec) {
 		cardViews:     map[string]int{},
 		cardScroll:    map[string]int{},
 		paneTurnIdx:   map[string]int{},
+		groups:        &turnGroups{},
 		promotedChild: map[string]string{},
 	}
 	full = page.Spec{

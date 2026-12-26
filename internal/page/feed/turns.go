@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"bright/internal/domain"
 	"bright/internal/page"
@@ -72,7 +71,7 @@ func (p *Page) activeProfile(s page.Snapshot) domain.Record {
 	}
 }
 
-func savedPane(id string, s page.Snapshot) (domain.Record, bool) {
+func savedPane(id string, s paneSource) (domain.Record, bool) {
 	if id == "" {
 		return domain.Record{}, false
 	}
@@ -84,7 +83,7 @@ func savedPane(id string, s page.Snapshot) (domain.Record, bool) {
 	return s.Record(domain.Ref{Kind: "pane", ID: id})
 }
 
-func paneLiveStatus(paneID string, s page.Snapshot) (string, bool) {
+func paneLiveStatus(paneID string, s paneSource) (string, bool) {
 	if paneID == "" {
 		return "", false
 	}
@@ -103,7 +102,7 @@ func paneLiveStatus(paneID string, s page.Snapshot) (string, bool) {
 	return "", false
 }
 
-func effectiveCardStatus(tr domain.Record, s page.Snapshot) string {
+func effectiveCardStatus(tr domain.Record, s paneSource) string {
 	if tr.Kind == "pane" {
 		if st, ok := paneLiveStatus(tr.ID, s); ok {
 			return st
@@ -118,7 +117,7 @@ func effectiveCardStatus(tr domain.Record, s page.Snapshot) string {
 	return cmp.Or(tr.StringProp("status"), "idle")
 }
 
-func effectiveTurnTaskID(tr domain.Record, s page.Snapshot) string {
+func effectiveTurnTaskID(tr domain.Record, s paneSource) string {
 	if pid := tr.StringProp("paneId"); pid != "" {
 		if saved, ok := savedPane(pid, s); ok {
 			if _, hasTask := saved.Props["taskId"]; hasTask {
@@ -139,7 +138,7 @@ func effectiveTurnTaskID(tr domain.Record, s page.Snapshot) string {
 	return tr.StringProp("taskId")
 }
 
-func isTurnOrPaneStarred(tr domain.Record, s page.Snapshot) bool {
+func isTurnOrPaneStarred(tr domain.Record, s paneSource) bool {
 	if tr.BoolProp("starred") {
 		return true
 	}
@@ -151,7 +150,7 @@ func isTurnOrPaneStarred(tr domain.Record, s page.Snapshot) bool {
 	return false
 }
 
-func turnRecordForScope(tr domain.Record, s page.Snapshot) domain.Record {
+func turnRecordForScope(tr domain.Record, s paneSource) domain.Record {
 	effTask := strings.TrimSpace(effectiveTurnTaskID(tr, s))
 	if effTask == "" || effTask == strings.TrimSpace(tr.StringProp("taskId")) {
 		return tr
@@ -165,41 +164,17 @@ func turnRecordForScope(tr domain.Record, s page.Snapshot) domain.Record {
 	return tr
 }
 
-func (p *Page) matchingTurns(s page.Snapshot) []domain.Record {
-	liveOnly := p.isLiveOnly(s)
-	taskID := p.composer.Task()
-	var out []domain.Record
-	for tr := range s.Records("turn") {
-		if p.isShown(tr) {
-			out = append(out, tr)
-			continue
-		}
-		if !page.ScopeMatches(s, turnRecordForScope(tr, s)) {
-			continue
-		}
-		if p.unreadOnly && !tr.BoolProp("unread") {
-			continue
-		}
-		if p.starredOnly && !isTurnOrPaneStarred(tr, s) {
-			continue
-		}
-		if p.activeOnly {
-			st := effectiveCardStatus(tr, s)
-			if st != "running" && st != "working" && st != "needs_input" && st != "queued" {
-				continue
-			}
-		}
-		if liveOnly {
-			if pid := tr.StringProp("paneId"); pid != "" && !s.PaneAlive(pid) {
-				continue
-			}
-		}
-		if p.taskOnly && taskID != "" && effectiveTurnTaskID(tr, s) != taskID {
-			continue
-		}
-		out = append(out, tr)
+// turnGroups is the turns of s that Feed lists, by pane.
+func (p *Page) turnGroups(s page.Snapshot) *turnGroups {
+	task := ""
+	if p.taskOnly {
+		task = p.composer.Task()
 	}
-	return out
+	p.groups.update(turnFilter{
+		unread: p.unreadOnly, starred: p.starredOnly, active: p.activeOnly, live: p.isLiveOnly(s),
+		task: task, shown: p.shown,
+	}, s)
+	return p.groups
 }
 
 func (p *Page) turnIdx(pid string, group []domain.Record, s page.Snapshot) int {
@@ -211,83 +186,23 @@ func (p *Page) turnIdx(pid string, group []domain.Record, s page.Snapshot) int {
 	return clamp(p.paneTurnIdx[pid], len(group))
 }
 
+// paneTurns is the listed turns of the pane of tr, and which of them its card shows. The
+// turns are shared: do not change the slice.
 func (p *Page) paneTurns(tr domain.Record, s page.Snapshot) ([]domain.Record, int) {
 	pid := tr.StringProp("paneId")
 	if pid == "" {
 		return []domain.Record{tr}, 0
 	}
-	var group []domain.Record
-	for _, cand := range p.matchingTurns(s) {
-		if cand.StringProp("paneId") == pid {
-			group = append(group, cand)
-		}
-	}
+	group := p.turnGroups(s).of(pid)
 	if len(group) == 0 {
 		return []domain.Record{tr}, 0
 	}
-	slices.SortStableFunc(group, func(x, y domain.Record) int {
-		return cmp.Or(
-			y.CreatedAt.Compare(x.CreatedAt),
-			cmp.Compare(x.ID, y.ID),
-		)
-	})
 	return group, p.turnIdx(pid, group, s)
 }
 
+// filteredTurns is the turn of each card, in order.
 func (p *Page) filteredTurns(s page.Snapshot) []domain.Record {
-	byPane := make(map[string][]domain.Record)
-	var paneOrder []string
-	var out []domain.Record
-	for _, tr := range p.matchingTurns(s) {
-		pid := tr.StringProp("paneId")
-		if pid == "" {
-			out = append(out, tr)
-			continue
-		}
-		if _, seen := byPane[pid]; !seen {
-			paneOrder = append(paneOrder, pid)
-		}
-		byPane[pid] = append(byPane[pid], tr)
-	}
-	for _, pid := range paneOrder {
-		group := byPane[pid]
-		slices.SortStableFunc(group, func(x, y domain.Record) int {
-			return cmp.Or(
-				y.CreatedAt.Compare(x.CreatedAt),
-				cmp.Compare(x.ID, y.ID),
-			)
-		})
-		idx := p.turnIdx(pid, group, s)
-		out = append(out, group[idx])
-	}
-
-	paneLatest := make(map[string]time.Time, len(paneOrder))
-	for _, pid := range paneOrder {
-		ts := s.PaneLatestTurn(pid)
-		for _, tr := range byPane[pid] {
-			if tr.CreatedAt.After(ts) {
-				ts = tr.CreatedAt
-			}
-		}
-		paneLatest[pid] = ts
-	}
-	paneCreated := func(tr domain.Record) time.Time {
-		if pid := tr.StringProp("paneId"); pid != "" {
-			if ts, ok := paneLatest[pid]; ok && !ts.IsZero() {
-				return ts
-			}
-		}
-		return tr.CreatedAt
-	}
-	slices.SortStableFunc(out, func(x, y domain.Record) int {
-		return cmp.Or(
-			paneCreated(y).Compare(paneCreated(x)),
-			y.CreatedAt.Compare(x.CreatedAt),
-			cmp.Compare(x.StringProp("paneId"), y.StringProp("paneId")),
-			cmp.Compare(x.ID, y.ID),
-		)
-	})
-	return out
+	return p.turnGroups(s).cards(func(pid string, group []domain.Record) int { return p.turnIdx(pid, group, s) })
 }
 
 func (p *Page) signalRecords(s page.Snapshot) []domain.Record {
@@ -323,12 +238,7 @@ func turnsForCard(tr domain.Record, s page.Snapshot) []domain.Record {
 	if len(out) == 0 {
 		return []domain.Record{tr}
 	}
-	slices.SortStableFunc(out, func(x, y domain.Record) int {
-		return cmp.Or(
-			y.CreatedAt.Compare(x.CreatedAt),
-			cmp.Compare(x.ID, y.ID),
-		)
-	})
+	slices.SortStableFunc(out, newestFirst)
 	return out
 }
 

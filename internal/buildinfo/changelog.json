@@ -1,5 +1,30 @@
 [
 {
+  "version": "v0.3.118",
+  "date": "2026-12-26",
+  "summary": "Feed draws much faster while nothing changes",
+  "changes": [
+    {
+      "text": "Feed keeps its turns grouped until a turn, a pane or a filter changes",
+      "where": "Feed",
+      "open": "feed",
+      "look": "The frame time in the top bar while Feed is open and idle.",
+      "expect": "It is far lower than before. It still jumps for a moment after something is saved.",
+      "feature": "Feed"
+    },
+    {
+      "text": "The Live filter no longer waits for the daemon",
+      "where": "Feed",
+      "open": "feed",
+      "steps": [
+        {"key": "F l", "does": "lists only the turns of panes that run"}
+      ],
+      "expect": "It is as fast as Feed without the filter.",
+      "feature": "Feed"
+    }
+  ]
+},
+{
   "version": "v0.3.117",
   "date": "2026-12-26",
   "summary": "Branches: walk along the commits of a repo and compare them",

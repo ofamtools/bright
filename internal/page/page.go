@@ -170,6 +170,8 @@ type Snapshot interface {
 	ChildPanes(paneID string) []domain.Record
 	// PaneAlive reports whether paneID is running (or not exited in stored state without a mux).
 	PaneAlive(paneID string) bool
+	// AlivePanes are the IDs of all panes for which PaneAlive is true, sorted.
+	AlivePanes() []string
 	// PaneLatestTurn is the newest non-archived turn creation time for paneID across all turns.
 	PaneLatestTurn(paneID string) time.Time
 	// LinkedTasks are the task IDs linked to ref by a relation edge.
@@ -183,6 +185,9 @@ type Snapshot interface {
 	// Version changes whenever Records, TaskTree, TrackedTasks or LinkedTasks may answer
 	// differently. Live panes change without it.
 	Version() int64
+	// RecordsVersion changes only when the records of one noun have: those of Records, and
+	// for "turn" also those behind PaneLatestTurn. Writes to other nouns do not move it.
+	RecordsVersion(kind string) int64
 	// Epoch is the change counter of the loaded snapshot, which advances whenever the cache
 	// reloads after a write. It is never newer than the data returned by this Snapshot.
 	Epoch() int64

@@ -54,6 +54,7 @@ type App struct {
 	composer    *composer.Box
 	reply       *reply.Box
 	reads       *pageReads
+	versions    recordVersions
 	turnTexts   *turnTexts
 	revealed    *revealState
 	chosenMode  filterChoice

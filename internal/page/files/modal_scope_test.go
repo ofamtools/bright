@@ -99,6 +99,8 @@ func (f *fakeSnap) FilterMode(string) domain.FilterModeSpec   { return domain.De
 func (f *fakeSnap) RecentLines(string, int) []string          { return nil }
 func (f *fakeSnap) ChildPanes(string) []domain.Record         { return nil }
 func (f *fakeSnap) PaneAlive(string) bool                     { return false }
+func (f *fakeSnap) AlivePanes() []string                      { return nil }
+func (f *fakeSnap) RecordsVersion(string) int64               { return 0 }
 func (f *fakeSnap) PaneLatestTurn(string) time.Time           { return time.Time{} }
 func (f *fakeSnap) LinkedTasks(domain.Ref) []string           { return nil }
 func (f *fakeSnap) TrackedTasks(domain.Ref) []string          { return nil }

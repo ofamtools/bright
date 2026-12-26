@@ -19,7 +19,7 @@ import (
 	"bright/internal/store"
 )
 
-func newFeedTestRig(t *testing.T) (*App, *store.Store, *hubMux) {
+func newFeedTestRig(t testing.TB) (*App, *store.Store, *hubMux) {
 	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(":memory:")

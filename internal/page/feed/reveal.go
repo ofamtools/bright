@@ -27,14 +27,3 @@ func (p *Page) reveal(rec domain.Record, s page.Snapshot) {
 	}
 	p.show(rec, s)
 }
-
-// isShown is true for the turn that enter went to, and for the turns of such a pane.
-func (p *Page) isShown(tr domain.Record) bool {
-	switch p.shown.Kind {
-	case "turn":
-		return tr.ID == p.shown.ID
-	case "pane":
-		return tr.StringProp("paneId") == p.shown.ID
-	}
-	return false
-}
