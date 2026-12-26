@@ -6,6 +6,13 @@ import (
 	"bright/internal/domain"
 )
 
+// pageOfQueueHelp says how to fill the field by hand.
+const pageOfQueueHelp = `How the page names things. One JSON object; leave out what you do not need. ` +
+	`run: the name of a run, with values of its steps, as {{number.tag}}. entry: the word for one entry. ` +
+	`groups: the titles of the groups, by taken, next, waits_for_you, given_back and stopped. ` +
+	`notes: a line under a group, by the same names. results: words beside a step, by its ID, as {"take": "{{take.entryIds}} pictures"} (a list gives its count). makes: the noun that lists what the runs made. ` +
+	`Example: {"entry": "Picture", "groups": {"next": "Goes next"}, "notes": {"waits_for_you": "the others go on without it"}}`
+
 // queueNouns are a queue, what is in it, and the answers that steps keep.
 func queueNouns() []domain.NounSchema {
 	return []domain.NounSchema{
@@ -17,35 +24,49 @@ func queueNouns() []domain.NounSchema {
 				{Name: "title", Type: domain.PropString},
 				{Name: "description", Type: domain.PropText},
 				{Name: "starts", Type: domain.PropEnum, Options: []string{domain.QueueAtOnce, domain.QueueAfterPause, domain.QueueByKey}, Default: domain.QueueByKey},
-				{Name: "pauseSec", Type: domain.PropInt, Label: "Pause", Unit: "seconds", Description: "So long without a new entry"},
-				{Name: "longestSec", Type: domain.PropInt, Label: "Longest Wait", Unit: "seconds", Description: "After the first entry is ready it starts at the latest then"},
+				{Name: "pauseSec", Type: domain.PropInt, Label: "Pause", Unit: "seconds", Default: domain.QueuePauseSec, Description: "So long without a new entry"},
+				{Name: "longestSec", Type: domain.PropInt, Label: "Longest Wait", Unit: "seconds", Default: domain.QueueLongestSec, Description: "After the first entry is ready it starts at the latest then. 0: no limit"},
 				{Name: "readyPipelineId", Type: domain.PropRef, Label: "Makes an Entry Ready", TargetKind: "pipeline"},
 				{Name: "runPipelineId", Type: domain.PropRef, Label: "Runs With the Entries", TargetKind: "pipeline"},
-				{Name: "held", Type: domain.PropBool, Description: "Nothing starts until this is off"},
+				{Name: "held", Type: domain.PropBool, Description: "Nothing starts until this is off, and what is at work stops before its next step"},
+				{Name: "startNow", Type: domain.PropBool, Label: "Start Now", Description: "Starts with what is ready, without the pause. Off again when it has started"},
+				{Name: "startNowAt", Type: domain.PropString, Label: "Start Asked For At"},
 				{Name: "words", Type: domain.PropText, Description: "What an agent is told that wants to do this by itself"},
 				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
+				{Name: "page", Type: domain.PropJSON, Label: "Words on the Page", Description: pageOfQueueHelp},
 			},
 		},
 		{
 			Kind: "queue_entry", LabelProp: "title", Plural: "Queue Entries", Icon: "▪", Color: "cyan",
-			Description: "One thing in a queue, such as a branch with its exact commit.",
+			Description: "One thing in a queue, such as a branch.",
 			Columns:     []string{"title", "state", "queueId", "branch"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "queueId", Type: domain.PropRef, TargetKind: "queue"},
 				{Name: "state", Type: domain.PropEnum, Options: domain.QueueEntryStates(), Default: domain.EntryGettingReady},
-				{Name: "reason", Type: domain.PropText, Description: "Why it was given back, or why it waits"},
+				{Name: "stateSince", Type: domain.PropString, Label: "State Since"},
+				{Name: "reason", Type: domain.PropText, Description: "Why it was given back, or why it waits. The first line is the short reason"},
+				{Name: "tries", Type: domain.PropJSON, Label: "How It Was Found Out", Description: `A list of {"what": text, "ok": true or false, "result": text, "seconds": number}`},
+				{Name: "told", Type: domain.PropText, Description: "What became of the message to the one who handed it in"},
 				{Name: "branch", Type: domain.PropString},
-				{Name: "commit", Type: domain.PropString},
+				{Name: "commit", Type: domain.PropString, Description: "The commit with which it was last asked to be made ready"},
+				{Name: "readyCommit", Type: domain.PropString, Label: "Ready For", Description: "The commit that is ready, and that a run takes. When the branch has a newer one by then, it is made ready again"},
+				{Name: "path", Type: domain.PropPath, Label: "Folder", Description: "Where it was handed in"},
 				{Name: "values", Type: domain.PropJSON},
 				{Name: "text", Type: domain.PropText},
+				{Name: "handoff", Type: domain.PropText, Description: "What was done, what is open or not tested, and what to look at"},
 				{Name: "laneId", Type: domain.PropRef, TargetKind: "lane"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},
 				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
 				{Name: "readyRunId", Type: domain.PropRef, Label: "Made Ready By", TargetKind: "run"},
 				{Name: "runId", Type: domain.PropRef, Label: "Taken By", TargetKind: "run"},
+				{Name: "handedInAt", Type: domain.PropString, Label: "Handed In At"},
+				{Name: "askedAt", Type: domain.PropString, Label: "Getting Ready Since", Description: "Runs from before this do not count"},
 				{Name: "readyAt", Type: domain.PropString, Label: "Ready At"},
+				{Name: "goesAlong", Type: domain.PropBool, Label: "Goes Along", Description: "It goes with the next ones, and starts nothing by itself"},
+				{Name: "timesAgain", Type: domain.PropInt, Label: "Times Made Ready Again"},
+				{Name: "replacesId", Type: domain.PropRef, Label: "Earlier Hand-in", TargetKind: "queue_entry", Description: "The hand-in of the same branch before this one, with its reason and how it was found out"},
 			},
 		},
 		{
@@ -59,10 +80,13 @@ func queueNouns() []domain.NounSchema {
 				{Name: "stepId", Type: domain.PropRef, TargetKind: "step"},
 				{Name: "runId", Type: domain.PropRef, TargetKind: "run"},
 				{Name: "commit", Type: domain.PropString},
+				{Name: "branch", Type: domain.PropString},
+				{Name: "repoId", Type: domain.PropRef, TargetKind: "repo"},
 				{Name: "files", Type: domain.PropString, Description: "A checksum of the files it is about"},
 				{Name: "paneId", Type: domain.PropRef, TargetKind: "pane"},
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
 				{Name: "output", Type: domain.PropText},
+				{Name: "handoff", Type: domain.PropText, Description: "What the next one has to know"},
 			},
 		},
 	}
@@ -95,6 +119,9 @@ func runProperties() map[string][]domain.PropertySpec {
 			{Name: "values", Type: domain.PropJSON, Description: "What it was started with"},
 			{Name: "memory", Type: domain.PropJSON, Description: "How often each step sent the work back"},
 			{Name: "goesOnFrom", Type: domain.PropRef, Label: "Goes On From", TargetKind: "run", Description: "The run that a restart cut off"},
+			{Name: "goesOnAs", Type: domain.PropRef, Label: "Goes On As", TargetKind: "run", Description: "The run that goes on from it after a restart"},
+			{Name: "heldByQueueId", Type: domain.PropRef, Label: "Held By", TargetKind: "queue", Description: "The queue that paused it. It goes on when the queue does"},
+			{Name: "startedByRunId", Type: domain.PropRef, Label: "Started By", TargetKind: "run", Description: "The run that started this one"},
 		},
 	}
 }

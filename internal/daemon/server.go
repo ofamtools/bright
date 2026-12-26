@@ -23,6 +23,7 @@ import (
 	"bright/internal/keymap"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
+	"bright/internal/queue"
 	"bright/internal/scheduler"
 	"bright/internal/signals"
 	"bright/internal/store"
@@ -50,6 +51,7 @@ type Server struct {
 	courier     *dispatch.Courier
 	tidy        *historyTidy
 	sources     *watch.Watcher // reads the pull requests
+	queues      *queue.Keeper
 	listener    net.Listener
 	subs        map[chan pushEvent]struct{}
 	appSubs     map[chan []keymap.Key]struct{}
