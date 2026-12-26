@@ -16,6 +16,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/pipeline"
+	"bright/internal/store"
 	"bright/internal/sysmon"
 	"bright/internal/sysstats"
 )
@@ -37,9 +38,12 @@ type systemDesk struct {
 	mu      sync.Mutex
 	trees   []sysmon.Place
 	looked  bool
+
+	allowFile string
+	allowed   map[string]string // by source, only for a database in memory
 }
 
-func (s *systemDesk) use(m *sysmon.Monitor) { s.monitor = m }
+func (s *systemDesk) use(m *sysmon.Monitor, allowFile string) { s.monitor, s.allowFile = m, allowFile }
 
 func (s *systemDesk) watching() *sysmon.Monitor { return s.monitor }
 
@@ -57,16 +61,7 @@ func (s *systemDesk) keep(trees []sysmon.Place) {
 
 // UseMachine says which computer the system actions look at. Tests give one that is made up.
 func (d *Dispatcher) UseMachine(m sysmon.Machine) {
-	file := ""
-	if d.store != nil {
-		file = d.store.Path()
-	}
-	if file != "" && !strings.HasPrefix(file, ":") && !strings.HasPrefix(file, "file:") {
-		file = filepath.Join(filepath.Dir(file), systemSizes)
-	} else {
-		file = ""
-	}
-	d.system.use(sysmon.New(m, file))
+	d.system.use(sysmon.New(m, d.systemFile(systemSizes)), d.systemFile(systemAllowed))
 }
 
 // SystemView is what uses the computer now, with the last known sizes on the disk.
@@ -107,6 +102,9 @@ func (d *Dispatcher) MeasureSystem(ctx context.Context, force bool) error {
 
 // PlanSystem says exactly what an action would do. It changes nothing.
 func (d *Dispatcher) PlanSystem(ctx context.Context, ask domain.SystemAsk) (domain.SystemPlan, error) {
+	if ask.Verb == domain.SystemAllow {
+		return d.planAllow(ctx, ask)
+	}
 	look, disk, err := d.systemNow(ctx, ask)
 	if err != nil {
 		return domain.SystemPlan{}, err
@@ -117,6 +115,9 @@ func (d *Dispatcher) PlanSystem(ctx context.Context, ask domain.SystemAsk) (doma
 // DoSystem carries out a plan that the owner said yes to. No action of the catalog leads here:
 // only the question on the screen does.
 func (d *Dispatcher) DoSystem(ctx context.Context, plan domain.SystemPlan) (domain.SystemDone, error) {
+	if plan.Ask.Verb == domain.SystemAllow {
+		return d.doAllow(ctx, plan)
+	}
 	look, disk, err := d.systemNow(ctx, plan.Ask)
 	if err != nil {
 		return domain.SystemDone{}, err
@@ -150,16 +151,19 @@ func (d *Dispatcher) systemLook(ctx context.Context) (sysmon.Look, error) {
 	}
 	look := sysmon.Look{
 		Now: time.Now(), Self: os.Getpid(), UID: os.Getuid(),
-		KeepPaths:   sysmon.Folders(d.settingText(ctx, domain.SystemKeepSetting)),
 		SystemPaths: sysmon.Folders(d.settingText(ctx, domain.SystemOwnSetting)),
 		TempPaths:   sysmon.Folders(d.settingText(ctx, domain.SystemTempSetting)),
 		Quiet:       set(domain.SystemQuietSetting, 10) * time.Minute,
 		LeftoverAge: set(domain.SystemLeftoverSetting, 60) * time.Minute,
 		StopWait:    max(1, set(domain.SystemWaitSetting, 8)) * time.Second,
 	}
-	for _, h := range mux.SupportedHarnesses() {
-		look.Agents = append(look.Agents, h.Binary)
+	for name := range strings.SplitSeq(strings.ToLower(d.settingText(ctx, domain.SystemWaitsSetting)), ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			look.Waits = append(look.Waits, name)
+		}
 	}
+	look.KeepPaths, look.KeepProblem = d.systemKept(ctx)
+	look.Agents = d.agentPrograms(ctx)
 	if d.mux != nil {
 		if daemon, ok := d.mux.(interface{ DaemonPID() int }); ok {
 			look.Daemon = daemon.DaemonPID()
@@ -188,6 +192,33 @@ func (d *Dispatcher) systemLook(ctx context.Context) (sysmon.Look, error) {
 	return look, nil
 }
 
+// systemKept reads which folders are kept. When that is not known for sure, nothing may be freed.
+func (d *Dispatcher) systemKept(ctx context.Context) ([]string, string) {
+	rec, err := d.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.SystemKeepSetting})
+	kept, badly := sysmon.KeptFolders(rec.StringProp("value"))
+	if err = cmp.Or(err, badly); err != nil {
+		return kept, "Nothing is freed: the setting " + domain.SystemKeepSetting + " cannot be used (" + err.Error() + ")"
+	}
+	return kept, ""
+}
+
+// agentPrograms are the names of the programs of every agent that Bright can start, not of shells.
+func (d *Dispatcher) agentPrograms(ctx context.Context) []string {
+	var out []string
+	for _, h := range mux.SupportedHarnesses() {
+		if h.ID != "shell" {
+			out = append(out, h.Binary)
+		}
+	}
+	recs, _ := d.store.List(ctx, domain.Query{Kind: "harness"}) // the built-in ones are known anyway
+	for _, rec := range recs {
+		if name := filepath.Base(rec.StringProp("binary")); rec.ID != "shell" && name != "." {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // systemDisk is every tool that knows about sizes, and the places that Bright knows by itself.
 func (d *Dispatcher) systemDisk(ctx context.Context, trees []sysmon.Place) (sysmon.Disk, error) {
 	recs, err := d.store.List(ctx, domain.Query{Kind: domain.SystemSourceKind})
@@ -196,7 +227,11 @@ func (d *Dispatcher) systemDisk(ctx context.Context, trees []sysmon.Place) (sysm
 	}
 	var disk sysmon.Disk
 	for _, rec := range recs {
-		disk.Sources = append(disk.Sources, domain.ParseSystemSource(rec))
+		if src := domain.ParseSystemSource(rec); d.system.isAllowed(src) {
+			disk.Sources = append(disk.Sources, src)
+		} else {
+			disk.Waiting = append(disk.Waiting, src)
+		}
 	}
 	if db := d.store.Path(); filepath.IsAbs(db) {
 		dir := filepath.Dir(db)
@@ -226,6 +261,9 @@ func (d *Dispatcher) systemTrees(ctx context.Context) ([]sysmon.Place, error) {
 	var out []sysmon.Place
 	for _, repo := range recs.Checkouts(ctx) {
 		for _, t := range repo.Trees {
+			if t.Branch == "" || t.Branch == "no branch" || repo.Path == "" || t.Path == "" { // git cannot say if its work is safe
+				continue
+			}
 			if t.Main || t.Removed || !t.Merged || t.Edits != 0 || len(t.Panes) > 0 || d.paneInside(t.Path) {
 				continue
 			}
@@ -236,6 +274,9 @@ func (d *Dispatcher) systemTrees(ctx context.Context) ([]sysmon.Place, error) {
 				ID: "worktree-" + t.ID, Name: t.Branch, Purpose: "Worktree of " + t.Repo + ", its work is merged", Paths: []string{t.Path},
 				Rebuild: "Its work is merged, and nobody works in it", Loses: "The folder and the branch go. The commits stay in " + cmp.Or(t.MergedInto, repo.Branch, "the main branch") + ".",
 				Clear: func(ctx context.Context) error {
+					if err := headLanded(ctx, d.store, t.ID, repo.Path, t); err != nil {
+						return err
+					}
 					_, err := pipeline.CleanupWorktreeNow(ctx, d.store, t.ID, false)
 					return err
 				},
@@ -248,6 +289,32 @@ func (d *Dispatcher) systemTrees(ctx context.Context) ([]sysmon.Place, error) {
 		}
 	}
 	return out, nil
+}
+
+// headLanded asks git, right before a worktree goes, if what is really checked out there is on the
+// branch, and if that is in the base branch. A record can be older than the last commit.
+func headLanded(ctx context.Context, st *store.Store, id, repo string, t domain.WorkTree) error {
+	rec, err := st.Get(ctx, domain.Ref{Kind: "worktree", ID: id})
+	if err != nil {
+		return err
+	}
+	base := cmp.Or(strings.TrimSpace(rec.StringProp("baseBranch")), "main")
+	git := func(args ...string) (string, error) {
+		out, err := sysmon.Host{}.Run(ctx, append([]string{"git", "-C"}, args...))
+		return strings.TrimSpace(string(out)), err
+	}
+	on, err := git(t.Path, "symbolic-ref", "--short", "HEAD")
+	if err != nil || on != t.Branch {
+		return fmt.Errorf("%s has %s checked out, not %s, so it stays", domain.ShortCwd(t.Path), cmp.Or(on, "no branch"), t.Branch)
+	}
+	head, err := git(t.Path, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	if _, err := git(repo, "merge-base", "--is-ancestor", head, "refs/heads/"+base); err != nil {
+		return fmt.Errorf("its last commit is not in %s, so it stays", base)
+	}
+	return nil
 }
 
 func (d *Dispatcher) paneInside(dir string) bool {
@@ -325,7 +392,8 @@ func (d *Dispatcher) askOwnerSystem(ctx context.Context, actionID string, ask do
 		return Result{}, err
 	}
 	title := map[string]string{
-		domain.SystemStop: "Stop %s?", domain.SystemKill: "End %s by force?", domain.SystemFree: "Free %s?", domain.SystemTrim: "Trim %s?",
+		domain.SystemAllow: "Let %s run its commands?",
+		domain.SystemStop:  "Stop %s?", domain.SystemKill: "End %s by force?", domain.SystemFree: "Free %s?", domain.SystemTrim: "Trim %s?",
 	}[ask.Verb]
 	res, err := d.Execute(ctx, "decision.ask", map[string]any{
 		"title": fmt.Sprintf(title, plan.Row.Name), "details": plan.Head + "\n\n" + plan.Text,

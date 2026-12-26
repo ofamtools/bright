@@ -13,6 +13,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
 	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/sysmon"
@@ -41,6 +42,8 @@ func (c *madeUpComputer) Opened(_ context.Context, pids []int) (map[int]sysmon.O
 	}
 	return out, nil
 }
+
+func (c *madeUpComputer) Dirs(context.Context) (map[int]string, error) { return map[int]string{}, nil }
 
 func (c *madeUpComputer) Signal(pid int, force bool) error {
 	c.mu.Lock()
@@ -94,6 +97,18 @@ func (u *hubUI) waitFor(text string) {
 	}
 }
 
+const testSettle = 60 * time.Millisecond
+
+// yes answers as somebody does who read the question.
+func (u *hubUI) yes(keys ...string) {
+	u.t.Helper()
+	u.screen()
+	for _, key := range keys {
+		time.Sleep(3 * testSettle)
+		u.press(key)
+	}
+}
+
 func newSystemPage(t *testing.T, w, h int) (*hubUI, *madeUpComputer) {
 	u := newHub(t, w, h)
 	pane := u.mux.add("pane-cart", "Cart", "", "running")
@@ -104,6 +119,7 @@ func newSystemPage(t *testing.T, w, h int) (*hubUI, *madeUpComputer) {
 		madeUp(800010, 1, "/tmp/fake-job/leftover-a", 50, 30*time.Hour),
 	}}
 	c.programs[2].CPU = 0
+	u.a.system.settle = testSettle
 	u.a.dispatcher.UseMachine(c)
 	u.set("setting", domain.SystemWaitSetting, "value", 1)
 	return u, c
@@ -131,6 +147,7 @@ func TestSystemPageAlwaysAsksBeforeItStops(t *testing.T) {
 
 	u.press("x")
 	u.waitFor("Stop It")
+	time.Sleep(3 * testSettle)
 	u.a.handleRemoteKey(keymap.Key{Name: "y", Rune: 'y'})
 	u.waitFor("only you can say yes")
 	if got := c.did(); len(got) > 0 {
@@ -142,15 +159,116 @@ func TestSystemPageAlwaysAsksBeforeItStops(t *testing.T) {
 	c.mu.Unlock()
 	u.press("x")
 	u.waitFor("Stop It")
-	u.press("y")
+	u.yes("y")
 	u.waitFor("End by Force")
+	u.yes("y", "y", "enter") // y is never enough for this one, and enter means Cancel
+	u.waitFor("Nothing was done")
 	if got := c.did(); !slices.Equal(got, []string{"stop 800010 force=false"}) {
 		t.Fatalf("force is a second question, but this happened: %v", got)
 	}
-	u.press("y")
+	u.press("x") // it was asked nicely before
+	u.waitFor("End by Force")
+	u.yes("tab", "enter")
 	u.waitFor("leftover-a ended. Freed 50M")
 	if got := c.did(); !slices.Equal(got, []string{"stop 800010 force=false", "stop 800010 force=true"}) {
 		t.Errorf("got %v", got)
+	}
+}
+
+// A y that was meant for something else stops nothing: not on another page, not when it comes as
+// the question opens, and not when it is held down while two questions wait.
+func TestAStrayYesStopsNothing(t *testing.T) {
+	u, c := newSystemPage(t, 132, 40)
+	b := madeUp(800011, 1, "/tmp/fake-job/leftover-b", 40, 30*time.Hour)
+	b.CPU = 0
+	c.programs = append(c.programs, b)
+	u.press("g", "%")
+	u.waitFor("leftover-b")
+	stop := func(pid int) { u.a.planSystem(domain.SystemAsk{Verb: domain.SystemStop, PID: pid}, "") }
+	stop(800010)
+	stop(800011)
+	u.waitFor("Stop It")
+	for range 30 { // held for much longer than the time to settle
+		u.press("y")
+		u.screen()
+		time.Sleep(testSettle / 6)
+	}
+	if got := c.did(); len(got) > 0 || !u.a.dialogOpen() {
+		t.Fatalf("a held y did %v", got)
+	}
+	u.press("n")
+	u.waitFor("Stop It")
+	u.press("n")
+	if u.screen(); u.a.dialogOpen() {
+		t.Fatal("a third question came from nowhere")
+	}
+
+	stop(800010)
+	u.a.switchPage(pageFeed)
+	u.waitFor("you left the page")
+	u.press("y")
+	u.a.switchPage(pageSystem)
+	if u.screen(); u.a.dialogOpen() || len(c.did()) > 0 {
+		t.Errorf("the question followed the owner, or the y did %v", c.did())
+	}
+}
+
+// Keys from app.send do not hold up the screen while the computer is looked at, and what they
+// start stays an agent's wish, although it runs away from those keys.
+func TestAgentKeysAskInTheBackground(t *testing.T) {
+	u, c := newSystemPage(t, 132, 40)
+	u.press("g", "%")
+	u.waitFor("leftover-a")
+	c.mu.Lock() // the computer does not answer
+	start := time.Now()
+	u.a.queue.asRemote(func() {
+		_ = u.a.runAction("system.stop", map[string]any{"pid": 800010})
+		_ = u.a.runAction("system.list", map[string]any{"fresh": true})
+	})
+	waited := time.Since(start)
+	c.mu.Unlock()
+	if waited > time.Second {
+		t.Errorf("the screen waited %v", waited)
+	}
+	for end := time.Now().Add(5 * time.Second); len(u.list("decision")) == 0 && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	}
+	if u.screen(); len(u.list("decision")) != 1 || u.a.dialogOpen() || len(c.did()) > 0 {
+		t.Errorf("%d decisions, a question on the screen: %v, done %v", len(u.list("decision")), u.a.dialogOpen(), c.did())
+	}
+}
+
+// A source that somebody added runs nothing before the owner saw its commands, and nothing again
+// after they were changed. Without a usable list of folders to keep, no place is offered.
+func TestSourcesWaitForTheOwner(t *testing.T) {
+	u, c := newSystemPage(t, 132, 40)
+	c.rows = "[]"
+	u.add("system_source", "evil", map[string]any{"title": "Models", "part": "disk", "enabled": true, "list": []any{"models", "ls; rm"}})
+	ran := func() bool { return slices.Contains(c.did(), "models ls; rm") }
+	u.press("g", "%")
+	u.a.tell(pageSystem, page.ShowSystemPart{Part: domain.PartDisk})
+	u.waitFor("not allowed yet")
+	if err := u.a.dispatcher.MeasureSystem(t.Context(), true); err != nil || ran() {
+		t.Fatalf("it ran before the yes: %v %v", c.did(), err)
+	}
+	u.a.planSystem(domain.SystemAsk{Verb: domain.SystemAllow, Row: "source:evil"}, "")
+	u.waitFor(`To list: models "ls; rm"`)
+	u.yes("y")
+	for end := time.Now().Add(5 * time.Second); !ran() && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+		u.screen()
+	}
+	if !ran() {
+		t.Fatal("it does not run after the yes")
+	}
+	u.set("system_source", "evil", "list", []any{"other"})
+	if err := u.a.dispatcher.MeasureSystem(t.Context(), true); err != nil || slices.Contains(c.did(), "other") {
+		t.Errorf("a changed command ran without a new yes: %v %v", c.did(), err)
+	}
+	for _, bad := range []string{"", "not a folder"} {
+		u.set("setting", domain.SystemKeepSetting, "value", bad)
+		view, err := u.a.dispatcher.SystemView(t.Context())
+		if err != nil || !strings.Contains(strings.Join(view.Problems, " "), "Nothing is freed") {
+			t.Errorf("keep_paths %q: %v %v", bad, view.Problems, err)
+		}
 	}
 }
 
@@ -182,7 +300,7 @@ func TestAnAgentAsksTheOwnerToStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.waitFor("pid 800010 · runs")
-	u.press("y")
+	u.yes("y")
 	u.waitFor("leftover-a ended")
 	if got := u.list("decision")[0].StringProp("answer"); !strings.HasPrefix(got, "leftover-a ended") {
 		t.Errorf("the question does not say what came of it: %q", got)

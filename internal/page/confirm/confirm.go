@@ -4,6 +4,7 @@ package confirm
 
 import (
 	"fmt"
+	"time"
 
 	"bright/internal/page"
 	"bright/internal/render"
@@ -22,6 +23,11 @@ type Options struct {
 	ConfirmLabel string
 	CancelLabel  string
 	HardDanger   bool
+	// Settle is how long a yes is ignored after the dialog was first drawn and after each key,
+	// so that a key meant for something else, or a held one, never says yes. 0 takes it at once.
+	Settle time.Duration
+	// ByChoice has no key for yes: the button has to be chosen first.
+	ByChoice bool
 }
 
 // Accepted is the Result emitted when the user confirms the destructive action.
@@ -43,6 +49,11 @@ type Dialog struct {
 	cancelLabel  string
 	hardDanger   bool
 	selected     int // 0 = Cancel (safe default), 1 = Confirm
+	settle       time.Duration
+	byChoice     bool
+	quietSince   time.Time // the first drawing or the last key
+	lastKey      string
+	early        bool // the key at hand came too soon to be a yes
 }
 
 // New creates a confirmation Dialog with Cancel selected by default.
@@ -59,6 +70,8 @@ func New(o Options) *Dialog {
 		cancelLabel:  o.CancelLabel,
 		hardDanger:   o.HardDanger,
 		selected:     0,
+		settle:       o.Settle,
+		byChoice:     o.ByChoice,
 	}
 }
 
@@ -79,6 +92,31 @@ func Spec(o Options) page.Spec {
 			{Name: "backtab", Mode: "normal", Intent: page.Command{Name: "toggle"}},
 		},
 	}
+}
+
+// Pressed is told about every key before the dialog gets it. The same key again needs twice the
+// time: with a slow keyboard setting, a held key repeats only after more than a second.
+func (d *Dialog) Pressed(key string, now time.Time) {
+	wait := d.settle
+	if key == d.lastKey {
+		wait *= 2
+	}
+	d.early = d.settle > 0 && (d.quietSince.IsZero() || now.Sub(d.quietSince) < wait)
+	d.quietSince, d.lastKey = now, key
+}
+
+// Shown is told when the dialog is on the screen. Only the first time counts.
+func (d *Dialog) Shown(now time.Time) {
+	if d.quietSince.IsZero() {
+		d.quietSince = now
+	}
+}
+
+func (d *Dialog) accept() []page.Effect {
+	if d.early {
+		return []page.Effect{page.Status{Text: "Too soon to count: read it, wait a moment, answer again"}}
+	}
+	return []page.Effect{page.Close{}, page.Result{Value: Accepted{}}}
 }
 
 // Accent is the colour of the dialog's border, badge and focused confirm button.
@@ -113,12 +151,15 @@ func (d *Dialog) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 	case page.Command:
 		switch in.Name {
 		case "confirm":
-			return []page.Effect{page.Close{}, page.Result{Value: Accepted{}}}
+			if d.byChoice {
+				return []page.Effect{page.Status{Text: "This needs more than y: tab chooses " + d.confirmLabel + ", enter does it"}}
+			}
+			return d.accept()
 		case "cancel":
 			return []page.Effect{page.Close{}, page.Result{Value: Cancelled{}}}
 		case "submit":
 			if d.Confirming() {
-				return []page.Effect{page.Close{}, page.Result{Value: Accepted{}}}
+				return d.accept()
 			}
 			return []page.Effect{page.Close{}, page.Result{Value: Cancelled{}}}
 		case "toggle":
@@ -178,7 +219,10 @@ func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 	}
 	btnY := min(y, footerY-2)
 	cancelLabel := fmt.Sprintf("  %s (n)  ", d.cancelLabel)
-	confirmLabel := fmt.Sprintf("  %s (y)  ", d.confirmLabel)
+	confirmLabel, help := fmt.Sprintf("  %s (y)  ", d.confirmLabel), "y confirm · n/esc cancel · h/l, j/k or tab switch · enter select"
+	if d.byChoice {
+		confirmLabel, help = "  "+d.confirmLabel+"  ", "tab chooses, enter does it · n/esc cancel"
+	}
 	cancelX := x
 	var cancelEnd, confirmX, confirmEnd int
 	if d.selected == 0 {
@@ -209,5 +253,5 @@ func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 		})
 	}
 
-	screen.DrawTruncated(x, footerY, iw, "y confirm · n/esc cancel · h/l, j/k or tab switch · enter select", pal.Muted, pal.Surface, 0)
+	screen.DrawTruncated(x, footerY, iw, help, pal.Muted, pal.Surface, 0)
 }

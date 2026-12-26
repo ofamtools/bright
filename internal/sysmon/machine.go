@@ -33,7 +33,7 @@ type Program struct {
 // Opened is what a program has open that says if somebody needs it.
 type Opened struct {
 	Dir   string   // the folder it works in
-	Ports []string // and sockets: where others can reach it, in words
+	Ports []string // sockets of any kind, in words
 }
 
 // Usage is the room that a folder takes, and when something in it last changed.
@@ -47,6 +47,8 @@ type Machine interface {
 	Programs(ctx context.Context) ([]Program, error)
 	// Opened looks at a few programs. One that it could not look at is missing in the answer.
 	Opened(ctx context.Context, pids []int) (map[int]Opened, error)
+	// Dirs is the folder that each program works in.
+	Dirs(ctx context.Context) (map[int]string, error)
 	Signal(pid int, force bool) error
 	// Run runs a command without a shell and without input, and returns what it printed.
 	Run(ctx context.Context, command []string) ([]byte, error)
@@ -135,20 +137,51 @@ func (Host) Opened(ctx context.Context, pids []int) (map[int]Opened, error) {
 	}
 	out := map[int]Opened{}
 	parseOpened(dirs, func(pid int, name string) { out[pid] = Opened{Dir: name} })
-	ports, _ := run(ctx, nil, "lsof", "-nP", "-a", "-p", strings.Join(list, ","), "-iTCP", "-sTCP:LISTEN", "-Fpn")
-	parseOpened(ports, func(pid int, name string) {
-		if o, ok := out[pid]; ok {
-			o.Ports = append(o.Ports, "port "+name[strings.LastIndex(name, ":")+1:])
-			out[pid] = o
+	for _, kind := range []string{"-i", "-U"} {
+		sockets, err := run(ctx, nil, "lsof", "-nP", "-a", "-p", strings.Join(list, ","), kind, "-Fpn")
+		if err != nil && !foundNone(err) {
+			return nil, fmt.Errorf("lsof: %w", err) // no answer is not the same as no sockets
 		}
-	})
-	sockets, _ := run(ctx, nil, "lsof", "-nP", "-a", "-p", strings.Join(list, ","), "-U", "-Fpn")
-	parseOpened(sockets, func(pid int, name string) {
-		if o, ok := out[pid]; ok && strings.HasPrefix(name, "/") {
-			o.Ports = append(o.Ports, "a socket")
-			out[pid] = o
-		}
-	})
+		parseOpened(sockets, func(pid int, name string) {
+			o, ok := out[pid]
+			if text := socketText(name); ok && text != "" {
+				o.Ports = append(o.Ports, text)
+				out[pid] = o
+			}
+		})
+	}
+	return out, nil
+}
+
+// foundNone tells "there is nothing" from a failure: lsof ends with 1 for both, but it only
+// explains a failure, and run keeps the plain exit code when there is no explanation.
+func foundNone(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == 1
+}
+
+func socketText(name string) string {
+	switch {
+	case strings.HasPrefix(name, "/"):
+		return "a socket"
+	case strings.Contains(name, "->0x") || !strings.Contains(name, ":"):
+		return "" // a pair of pipes inside the program or with its parent
+	case strings.Contains(name, "->"):
+		return "a network connection"
+	}
+	return "port " + name[strings.LastIndex(name, ":")+1:]
+}
+
+func (Host) Dirs(ctx context.Context) (map[int]string, error) {
+	text, err := run(ctx, nil, "lsof", "-nP", "-a", "-u", strconv.Itoa(os.Getuid()), "-d", "cwd", "-Fpn")
+	if err != nil && !foundNone(err) {
+		return nil, fmt.Errorf("lsof: %w", err)
+	}
+	out := map[int]string{}
+	parseOpened(text, func(pid int, name string) { out[pid] = name })
+	if len(out) == 0 {
+		return nil, errors.New("lsof: no answer")
+	}
 	return out, nil
 }
 

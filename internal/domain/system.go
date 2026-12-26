@@ -2,6 +2,7 @@ package domain
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -19,6 +20,7 @@ const (
 	SystemKeepSetting     = "system.keep_paths"
 	SystemOwnSetting      = "system.system_paths"
 	SystemTempSetting     = "system.leftover_paths"
+	SystemWaitsSetting    = "system.waiting_programs"
 )
 
 // The three parts of the computer that the System page shows.
@@ -41,6 +43,8 @@ const (
 	SystemKill = "kill"
 	SystemFree = "free"
 	SystemTrim = "trim"
+	// SystemAllow lets the commands of a source run.
+	SystemAllow = "allow"
 )
 
 // SystemBright is the source of the rows that Bright knows by itself.
@@ -169,6 +173,7 @@ type SystemPlan struct {
 	Paths   []string  `json:"paths,omitempty"` // what goes away
 	Real    []string  `json:"-"`               // where those paths lead to
 	Bytes   uint64    `json:"bytes"`
+	Exe     string    `json:"-"`                 // the file that runs
 	Command string    `json:"command,omitempty"` // the tool's own command that does it
 	Head    string    `json:"head"`              // which one, in one line
 	Text    string    `json:"text"`
@@ -208,7 +213,7 @@ func ParseSystemSource(rec Record) SystemSource {
 	minutes, seconds := rec.IntProp("everyMinutes"), rec.IntProp("timeoutSeconds")
 	src := SystemSource{
 		ID: rec.ID, Title: rec.Title(), Part: cmp.Or(rec.StringProp("part"), PartDisk), Enabled: rec.BoolProp("enabled") && !rec.BoolProp("archived"),
-		Every: time.Duration(cmp.Or(minutes, 10)) * time.Minute, Timeout: time.Duration(cmp.Or(seconds, 120)) * time.Second,
+		Every: time.Duration(max(1, cmp.Or(minutes, 10))) * time.Minute, Timeout: time.Duration(max(1, cmp.Or(seconds, 120))) * time.Second,
 		Rows: rec.StringProp("rowsAt"), CareIf: rec.StringProp("careIf"),
 	}
 	for name, into := range map[string]*[]string{"list": &src.List, "one": &src.One, "free": &src.Free, "plan": &src.Plan, "trim": &src.Trim} {
@@ -220,6 +225,12 @@ func ParseSystemSource(rec Record) SystemSource {
 		src.Busy[id] = splitNames(names)
 	}
 	return src
+}
+
+// Fingerprint changes with everything that decides what runs and how its answer is read.
+func (s SystemSource) Fingerprint() string {
+	raw, _ := json.Marshal([]any{s.List, s.One, s.Rows, s.Fields, s.Free, s.Plan, s.PlanFields, s.Trim, s.Busy, s.CareIf, s.Part})
+	return fmt.Sprintf("%x", sha256.Sum256(raw))
 }
 
 func splitNames(s string) []string {

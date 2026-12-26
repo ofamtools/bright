@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"sync"
 	"time"
@@ -18,6 +19,10 @@ const (
 
 	systemReadLimit = 20 * time.Second
 	systemSizeLimit = 10 * time.Minute
+	// systemAfterError is how long measuring rests when it did not work.
+	systemAfterError = time.Minute
+	// systemSettle is the time to look at a question before a key can say yes to it.
+	systemSettle = time.Second
 )
 
 // systemHost runs what the System page needs away from the keys: measuring, making a plan and
@@ -29,8 +34,18 @@ type systemHost struct {
 	every  time.Duration
 	next   time.Time
 	sizing bool
-	ready  []func(*App) // for the next frame
-	asks   []func(*App) // questions, for a moment without another one
+	ready  []func(*App)   // for the next frame
+	asks   []systemAsking // questions, for a moment without another one
+	settle time.Duration  // before a yes counts
+	sizeAt time.Time      // no measuring of sizes before this
+}
+
+// systemAsking is a question that waits. It belongs to the page where somebody asked for it.
+type systemAsking struct {
+	page pageID
+	left bool // the owner went somewhere else since
+	open func(*App)
+	drop func(*App)
 }
 
 func (h *systemHost) later(run func(*App)) {
@@ -39,21 +54,41 @@ func (h *systemHost) later(run func(*App)) {
 	h.ready = append(h.ready, run)
 }
 
-func (h *systemHost) askLater(ask func(*App)) {
+func (h *systemHost) askLater(ask systemAsking) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.asks = append(h.asks, ask)
 }
 
-func (h *systemHost) take(free bool) []func(*App) {
+// take gives what has to run in this frame: every result, and one question when none is open.
+// A question for a page that the owner left is dropped, and does not open under other keys.
+func (h *systemHost) take(free bool, here pageID) []func(*App) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	out := h.ready
 	h.ready = nil
-	if free && len(h.asks) > 0 {
-		out, h.asks = append(out, h.asks[0]), h.asks[1:]
+	var wait []systemAsking
+	for _, ask := range h.asks {
+		switch {
+		case ask.left || ask.page != here:
+			out = append(out, ask.drop)
+		case free:
+			out, free = append(out, ask.open), false
+		default:
+			wait = append(wait, ask)
+		}
 	}
+	h.asks = wait
 	return out
+}
+
+// nowOn notes which questions lost their page. Not every page draws through feedSystem.
+func (h *systemHost) nowOn(here pageID) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := range h.asks {
+		h.asks[i].left = h.asks[i].left || h.asks[i].page != here
+	}
 }
 
 // interval keeps how often to measure, and reports whether that is new.
@@ -86,20 +121,25 @@ func (h *systemHost) readAt(at time.Time) {
 	h.next = at
 }
 
+func (h *systemHost) settleTime() time.Duration { return cmp.Or(h.settle, systemSettle) }
+
 func (h *systemHost) startSizing() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.sizing {
+	if h.sizing || time.Now().Before(h.sizeAt) {
 		return false
 	}
 	h.sizing = true
 	return true
 }
 
-func (h *systemHost) sized() {
+func (h *systemHost) sized(err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.sizing, h.next = false, time.Time{}
+	if err != nil {
+		h.sizeAt = time.Now().Add(systemAfterError)
+	}
 }
 
 func (a *App) systemInterval() time.Duration {
@@ -149,13 +189,14 @@ func (a *App) systemAction(actionID string, args map[string]any) (dispatch.Resul
 
 // systemDue reports whether the page has to be drawn to measure again.
 func (a *App) systemDue(now time.Time) bool {
+	a.system.nowOn(a.ui.currentPage())
 	return a.ui.onPage(pageSystem) && a.system.due(now)
 }
 
 // feedSystem runs before each frame. It shows what the background work found, and measures again
 // while the page is open.
 func (a *App) feedSystem(now time.Time) {
-	for _, run := range a.system.take(!a.ui.hasOverlay() && a.inputMode() == "normal") {
+	for _, run := range a.system.take(!a.ui.hasOverlay() && a.inputMode() == "normal", a.ui.currentPage()) {
 		run(a)
 	}
 	open := a.ui.onPage(pageSystem)
@@ -182,6 +223,9 @@ func (a *App) feedSystem(now time.Time) {
 		ctx, cancel := context.WithTimeout(context.Background(), systemReadLimit)
 		defer cancel()
 		view, err := a.dispatcher.SystemView(ctx)
+		if err != nil {
+			a.system.readAt(time.Now().Add(max(every, systemAfterError)))
+		}
 		a.system.read(page.ShowSystem{View: view, Err: err})
 		a.markDirty()
 		if a.dispatcher.SystemSizesDue(ctx) {
@@ -199,7 +243,7 @@ func (a *App) measureSystemSizes(force bool) {
 		ctx, cancel := context.WithTimeout(context.Background(), systemSizeLimit)
 		defer cancel()
 		err := a.dispatcher.MeasureSystem(ctx, force)
-		a.system.sized()
+		a.system.sized(err)
 		if err != nil {
 			a.system.later(func(a *App) { a.setStatus("The disk could not be measured: "+err.Error(), true) })
 		}
@@ -211,6 +255,7 @@ func (a *App) measureSystemSizes(force bool) {
 // every time: no setting takes it away.
 func (a *App) planSystem(ask domain.SystemAsk, question string) {
 	a.setStatus("Looking at it…", false)
+	from := a.ui.currentPage()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), systemSizeLimit)
 		defer cancel()
@@ -218,21 +263,68 @@ func (a *App) planSystem(ask domain.SystemAsk, question string) {
 		if err != nil {
 			a.system.later(func(a *App) { a.systemResult(err.Error(), true, question) })
 		} else {
-			a.system.askLater(func(a *App) { a.askSystem(plan, question) })
+			a.system.askLater(systemAsking{page: from, open: func(a *App) { a.askSystem(plan, question) }, drop: func(a *App) {
+				a.systemResult("Nothing was done with "+plan.Row.Name+": you left the page before the question came", false, question)
+			}})
 		}
 		a.markDirty()
 	}()
+}
+
+// tellConfirm has the open question notice each key, also those that mean nothing to it.
+func (a *App) tellConfirm(key string) {
+	if p, ok := a.hosted.modal(a.ui.currentOverlay()); ok {
+		if d, ok := p.(*confirm.Dialog); ok {
+			d.Pressed(key, time.Now())
+		}
+	}
+}
+
+// systemAway runs an action that has to look at the computer first, away from the keys. What an
+// agent started with app.send stays the agent's: it is not the owner's key any more out there.
+func (a *App) systemAway(actionID string, args map[string]any) bool {
+	agents := !a.queue.byUser()
+	switch actionID {
+	case "system.list", "system.status":
+	case "system.stop", "system.free", "system.trim", "system.allow":
+		if !agents { // it only opens the question, and that looks in the background
+			return false
+		}
+	default:
+		return false
+	}
+	ctx := context.Background()
+	if agents {
+		ctx = domain.WithOrigin(ctx, "app.send")
+	}
+	a.setStatus("Looking at it…", false)
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, systemSizeLimit)
+		defer cancel()
+		res, err := a.dispatcher.Execute(ctx, actionID, args)
+		a.system.later(func(a *App) {
+			if err != nil {
+				a.setStatus(err.Error(), true)
+				return
+			}
+			a.setStatus(res.Message, false)
+		})
+		a.markDirty()
+	}()
+	return true
 }
 
 func (a *App) askSystem(plan domain.SystemPlan, question string) {
 	size := domain.SystemSize(plan.Bytes)
 	words := map[string][2]string{
 		domain.SystemStop: {"Stop ", "Stop It"}, domain.SystemKill: {"End by force: ", "End by Force"},
-		domain.SystemFree: {"Free ", "Free " + size}, domain.SystemTrim: {"Trim ", "Trim " + size},
+		domain.SystemAllow: {"Let it run these commands: ", "Allow"},
+		domain.SystemFree:  {"Free ", "Free " + size}, domain.SystemTrim: {"Trim ", "Trim " + size},
 	}[plan.Ask.Verb]
 	a.setStatus("", false)
 	a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{
 		Title: words[0] + plan.Row.Name + "?", Badge: plan.Row.Safety, Body: plan.Text, TargetIcon: "▤", TargetLabel: plan.Row.Name, TargetMeta: plan.Head, ConfirmLabel: words[1], CancelLabel: "Cancel",
+		Settle: a.system.settleTime(), ByChoice: plan.Ask.Verb == domain.SystemKill,
 		HardDanger: plan.Ask.Verb == domain.SystemKill || plan.Row.Safety != domain.SystemSafe,
 	}), func(answer any) {
 		if _, yes := answer.(confirm.Accepted); !yes {
@@ -249,7 +341,7 @@ func (a *App) askSystem(plan domain.SystemPlan, question string) {
 
 func (a *App) doSystem(plan domain.SystemPlan, question string) {
 	a.setStatus(map[string]string{
-		domain.SystemStop: "Asked it to end…", domain.SystemKill: "Ending it…", domain.SystemFree: "Freeing it…", domain.SystemTrim: "Trimming it…",
+		domain.SystemStop: "Asked it to end…", domain.SystemKill: "Ending it…", domain.SystemFree: "Freeing it…", domain.SystemTrim: "Trimming it…", domain.SystemAllow: "",
 	}[plan.Ask.Verb], false)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), systemSizeLimit)

@@ -61,8 +61,8 @@ func TestReleasePageIsUsableInPlace(t *testing.T) {
 	}
 	onto("+ Mark a change")
 	u.press("b")
-	u.press("g", "space", "%", "enter")
-	if row := u.line("▌"); !strings.Contains(row, "g %") {
+	u.press("g", "space", "^", "enter")
+	if row := u.line("▌"); !strings.Contains(row, "g ^") {
 		t.Fatalf("b gives an action a key: %s", row)
 	}
 	u.press("J")

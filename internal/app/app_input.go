@@ -31,6 +31,7 @@ func (a *App) handleKey(k keymap.Key) {
 		return
 	}
 	a.steps.saw(k.Name, a.ui.typing())
+	a.tellConfirm(k.Name)
 	a.syncFocusedDots()
 
 	// Global clipboard paste/attachment capture across live panes, insert textboxes, and normal mode.

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -66,6 +67,9 @@ func newTree(look Look, programs []Program, cores int, asked map[int]time.Time) 
 		} else {
 			t.oldPanes = true
 		}
+	}
+	if look.Daemon > 0 && len(look.Panes) == 0 { // or the daemon did not answer
+		t.oldPanes = true
 	}
 	for _, s := range look.Services {
 		if s.PID > 0 {
@@ -142,6 +146,31 @@ func (t *tree) names() map[string]bool {
 	return out
 }
 
+// workplace is every folder and file that a program is known to use, in small letters.
+type workplace struct {
+	name  string
+	paths []string
+}
+
+// workplaces is nil when the programs or their folders are not known.
+func (t *tree) workplaces(cwd map[int]string) []workplace {
+	if t == nil || cwd == nil {
+		return nil
+	}
+	out := make([]workplace, 0, len(t.programs))
+	for _, pid := range slices.Sorted(maps.Keys(t.programs)) {
+		p := t.programs[pid]
+		w := workplace{name: programName(p), paths: []string{strings.ToLower(executable(p)), strings.ToLower(cwd[pid])}}
+		for _, word := range strings.Fields(p.Args) { // node /the/folder/server.js, or --dir=/the/folder
+			if at := strings.Index(word, "/"); at >= 0 {
+				w.paths = append(w.paths, strings.ToLower(word[at:]))
+			}
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
 // maybeLeft are the programs that may be leftovers, with everything below them.
 func (t *tree) maybeLeft() []int {
 	var out []int
@@ -179,7 +208,6 @@ type belongs struct {
 	pane        Pane
 	quiet       bool // a leftover that does nothing, is old enough, and that nobody can reach
 	doubt       string
-	kept        bool // the row above is one that a pane at work needs
 }
 
 func (t *tree) row(p Program, of belongs) domain.SystemRow {
@@ -203,7 +231,6 @@ func (t *tree) row(p Program, of belongs) domain.SystemRow {
 			r.Reason = "It was asked to stop and still runs. " + r.Reason
 		}
 	}
-	of.kept = r.Safety == domain.SystemKeep
 	for _, pid := range t.children[p.PID] {
 		child := t.programs[pid]
 		if t.top(child) {
@@ -249,6 +276,28 @@ func (t *tree) owner(p Program, exe string) belongs {
 	return of
 }
 
+// isAgent also knows an agent that runs in an interpreter: node /opt/bin/codex.
+func (t *tree) isAgent(p Program) bool {
+	names := []string{programName(p)}
+	if words := strings.Fields(p.Args); len(words) > 1 {
+		names = append(names, filepath.Base(words[1]))
+	}
+	return slices.ContainsFunc(names, func(name string) bool { return slices.Contains(t.look.Agents, name) })
+}
+
+func (t *tree) agentBelow(pid int) bool {
+	return slices.ContainsFunc(t.children[pid], func(c int) bool { return t.isAgent(t.programs[c]) || t.agentBelow(c) })
+}
+
+// waits is true for shells, scripts and the like. python3.12 counts as python.
+func (t *tree) waits(p Program) bool {
+	name := strings.ToLower(programName(p))
+	return slices.Contains(t.look.Waits, name) || slices.Contains(t.look.Waits, strings.TrimRight(name, "0123456789."))
+}
+
+// atWork: a pane that prints nothing can still wait for a build, so anything that it runs counts.
+func (t *tree) atWork(p Pane) bool { return p.Working || len(t.children[p.PID]) > 0 }
+
 // doubt is why somebody may still need a leftover, or "".
 func (t *tree) doubt(p Program) string {
 	if programName(p) == brightName {
@@ -266,13 +315,19 @@ func (t *tree) doubt(p Program) string {
 			return "Bright cannot see what it has open"
 		}
 		if len(o.Ports) > 0 {
-			return "It answers on " + o.Ports[0] + ", so something may use it"
+			return "It has " + o.Ports[0] + " open, so something may use it"
 		}
 		if t.programs[pid].Terminal {
 			return "A terminal is open in it"
 		}
-		if slices.Contains(t.look.Agents, programName(t.programs[pid])) {
+		if t.isAgent(t.programs[pid]) {
 			return "An agent runs in it, and it may wait for you"
+		}
+		if len(t.look.Waits) == 0 {
+			return "Bright does not know which programs wait on purpose"
+		}
+		if t.waits(t.programs[pid]) {
+			return programName(t.programs[pid]) + " runs in it, which can wait on purpose"
 		}
 		if s, ok := t.services[pid]; ok {
 			return "It is the service " + s.Title
@@ -313,10 +368,10 @@ func (t *tree) judge(p Program, exe string, of belongs) (safety, reason, loses s
 	}
 	switch of.group {
 	case "pane":
-		return t.judgePane(p, exe, of)
+		return t.judgePane(p, of)
 	case "bright":
 		if t.oldPanes {
-			return keep("It may be a pane at work: this daemon is too old to tell which program is which pane")
+			return keep("It may be a pane at work: the daemon does not say which program is which pane")
 		}
 		return careful("Bright's daemon started it", "A job or a check of Bright stops halfway.")
 	case "app":
@@ -326,28 +381,23 @@ func (t *tree) judge(p Program, exe string, of belongs) (safety, reason, loses s
 		return careful("A part of "+of.text+", which may start it again", "A window or a tab of "+of.text+" can go away.")
 	case "leftover":
 		if of.quiet {
-			return domain.SystemSafe, "Its parent is gone, it does nothing, and it came from a folder for temporary work", ""
+			return domain.SystemSafe, "Its parent is gone, it seems to do nothing, and it came from a folder for temporary work", ""
 		}
 		return careful(of.doubt, "What it works on stops halfway.")
 	}
 	return careful("Bright does not know who needs it", "What it works on stops halfway.")
 }
 
-// judgePane keeps the pane and its agent while it is at work. What they started is careful.
-func (t *tree) judgePane(p Program, exe string, of belongs) (safety, reason, loses string) {
+// judgePane keeps the pane and its agents while it is at work. What they started is careful.
+func (t *tree) judgePane(p Program, of belongs) (safety, reason, loses string) {
 	_, root := t.panes[p.PID]
-	if of.pane.Working {
-		agent := strings.ToLower(of.pane.Agent)
-		isAgent := agent == "" || strings.Contains(strings.ToLower(exe), agent)
-		if root || of.kept && isAgent {
-			return domain.SystemKeep, "The pane is at work", ""
-		}
+	switch {
+	case t.atWork(of.pane) && (root || t.isAgent(p) || t.agentBelow(p.PID)):
+		return domain.SystemKeep, "The pane is at work", ""
+	case t.atWork(of.pane):
 		return domain.SystemCareful, "The pane is at work, and may wait for it", "The agent in the pane gets an error, or waits for nothing."
 	}
-	if root {
-		return domain.SystemCareful, "The pane is open, and nothing runs in it now", "The pane ends. Its record and its turns stay."
-	}
-	return domain.SystemCareful, "It runs in an open pane", "What it does for the pane stops."
+	return domain.SystemCareful, "The pane is open, and nothing runs in it now", "The pane ends. Its record and its turns stay."
 }
 
 var versionName = regexp.MustCompile(`^v?\d+(\.\d+)+$`)

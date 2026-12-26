@@ -262,6 +262,8 @@ func act(row domain.SystemRow, trim bool) []page.Effect {
 		return []page.Effect{page.Status{Text: "Nothing to trim here: " + row.Name + " has no rule for what is too old"}}
 	case row.Offers(domain.SystemKill), row.Offers(domain.SystemStop):
 		return run("system.stop", map[string]any{"pid": row.PID, "started": row.Started.Format("2006-01-02T15:04:05Z07:00"), "force": row.Offers(domain.SystemKill)})
+	case row.Offers(domain.SystemAllow):
+		return run("system.allow", place)
 	case row.Offers(domain.SystemFree):
 		return run("system.free", place)
 	case row.Offers(domain.SystemTrim):

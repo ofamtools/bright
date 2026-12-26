@@ -89,6 +89,8 @@ func (p *Page) hints() string {
 		out = append(out, "x end by force")
 	case row.Offers(domain.SystemStop):
 		out = append(out, "x stop")
+	case row.Offers(domain.SystemAllow):
+		out = append(out, "x look at its commands")
 	case row.Offers(domain.SystemFree):
 		out = append(out, "x free")
 	}

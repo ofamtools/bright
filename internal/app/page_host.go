@@ -569,6 +569,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		if d, ok := p.(*confirm.Dialog); ok { // what somebody says yes to has to be readable
 			h := max(box.H, min(r.H-2, d.Height(box.W)))
 			box.Y, box.H = r.Y+(r.H-h)/2, h
+			d.Shown(time.Now())
 		}
 	}
 	a.do(p, page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})

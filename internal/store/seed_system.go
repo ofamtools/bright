@@ -36,7 +36,22 @@ func systemSourceNoun() domain.NounSchema {
 }
 
 func seedSystemSources(ctx context.Context, s *Store) error {
-	return ensure(ctx, s, domain.SystemSourceKind, "o-df", map[string]any{
+	for id, props := range systemSources() {
+		if err := ensure(ctx, s, domain.SystemSourceKind, id, props); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// BuiltinSystemSource is a source as Bright brings it, whatever the record says now.
+func BuiltinSystemSource(id string) (domain.SystemSource, bool) {
+	props, ok := systemSources()[id]
+	return domain.ParseSystemSource(domain.Record{Kind: domain.SystemSourceKind, ID: id, Props: props}), ok
+}
+
+func systemSources() map[string]map[string]any {
+	return map[string]map[string]any{"o-df": {
 		"title": "o df", "part": domain.PartDisk, "enabled": true,
 		"list":   []any{"o-df", "list", "--json"},
 		"one":    []any{"o-df", "show", "{id}", "--json"},
@@ -55,7 +70,7 @@ func seedSystemSources(ctx context.Context, s *Store) error {
 			"swiftpm-cache": "swift-build, swift, xcodebuild", "xcode-derived-data": "Xcode, xcodebuild", "homebrew-cache": "brew", "pip-cache": "pip, pip3",
 		},
 		"careIf": "first", "everyMinutes": 10, "timeoutSeconds": 120,
-	})
+	}}
 }
 
 func systemSettings() map[string]map[string]any {
@@ -74,7 +89,7 @@ func systemSettings() map[string]map[string]any {
 		},
 		domain.SystemLeftoverSetting: {
 			"title": "System: Leftover After Minutes", "value": 60, "valueType": "int", "category": "display",
-			"description": "A program whose parent is gone is a safe leftover only when it is older than this, does nothing and answers on no port.",
+			"description": "A program whose parent is gone is a safe leftover only when it is older than this, seems to do nothing and has nothing open to others.",
 		},
 		domain.SystemWaitSetting: {
 			"title": "System: Wait Seconds for a Stop", "value": 8, "valueType": "int", "category": "display",
@@ -82,7 +97,11 @@ func systemSettings() map[string]map[string]any {
 		},
 		domain.SystemKeepSetting: {
 			"title": "System: Folders to Keep", "value": "/Volumes/yaba", "valueType": "string", "category": "display",
-			"description": "Nothing in these folders is ever offered to be freed, also not through a link. Separated by commas.",
+			"description": "Nothing in these folders is ever offered to be freed, also not through a link. Separated by commas. When it is empty or has something that is no folder, Bright frees nothing at all. /Volumes/yaba is always kept.",
+		},
+		domain.SystemWaitsSetting: {
+			"title": "System: Programs That Wait on Purpose", "value": "sh,bash,zsh,dash,ksh,fish,csh,tcsh,sleep,tail,caffeinate,watch,node,bun,deno,python,ruby,perl,osascript,screen,tmux,ssh,nc", "valueType": "string", "category": "display",
+			"description": "A leftover with one of these is careful, never safe: a shell or a script can do nothing and still wait for something. Separated by commas.",
 		},
 		domain.SystemOwnSetting: {
 			"title": "System: Folders of the System", "value": "/System/Library,/usr/libexec,/usr/sbin,/sbin,/Library/Apple,/usr/lib/systemd,/lib/systemd", "valueType": "string", "category": "display",

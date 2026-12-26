@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -58,6 +59,7 @@ func (m *Monitor) planProgram(ctx context.Context, look Look, ask domain.SystemA
 		return plan, fmt.Errorf("%s was not asked to stop yet: that comes first", row.Name)
 	}
 	plan.Ask.Started, plan.Row, plan.Bytes = p.Started, row, row.OwnBytes
+	plan.Exe = executable(p)
 	plan.Head, plan.Text = programText(plan, look.Now)
 	return plan, nil
 }
@@ -95,7 +97,10 @@ func (m *Monitor) planPlace(ctx context.Context, look Look, disk Disk, ask domai
 	if err != nil {
 		return plan, how, fmt.Errorf("Bright cannot see what is in use: %w", err)
 	}
-	g := m.guard(look, disk, t)
+	m.mu.Lock()
+	m.dirsAt = time.Time{} // an old answer is not good enough to act on
+	m.mu.Unlock()
+	g := m.guard(look, disk, t, m.workDirs(ctx, look.Now))
 	source, id, _ := strings.Cut(ask.Row, ":")
 	var tool domain.SystemSource
 	if source == domain.SystemBright {
@@ -216,6 +221,48 @@ func placeText(plan domain.SystemPlan) (head, text string) {
 	return head, b.String()
 }
 
+var howLong = regexp.MustCompile(`\d+ (minute|hour|day)s?|a moment`)
+
+// sameAsShown refuses when anything that the question said is different now. Times and sizes may
+// move on; what it is, how safe it is, why, and what is lost may not.
+func sameAsShown(shown, now domain.SystemPlan) error {
+	below := func(r domain.SystemRow) []string {
+		var out []string
+		var walk func([]domain.SystemRow)
+		walk = func(rows []domain.SystemRow) {
+			for _, c := range rows {
+				out = append(out, fmt.Sprint(c.PID, c.Name, c.Started.Unix()))
+				walk(c.Children)
+			}
+		}
+		walk(r.Children)
+		slices.Sort(out)
+		return out
+	}
+	kind := func(reason string) string { return howLong.ReplaceAllString(reason, "") }
+	a, b := shown.Row, now.Row
+	what := ""
+	switch {
+	case a.Name != b.Name || shown.Exe != now.Exe:
+		what = "it is another program"
+	case a.Belongs != b.Belongs:
+		what = "it belongs to " + b.Belongs
+	case a.Safety != b.Safety || kind(a.Reason) != kind(b.Reason):
+		what = "it is " + b.Safety + ": " + lowerFirst(b.Reason)
+	case a.Loses != b.Loses:
+		what = "something else is lost: " + lowerFirst(b.Loses)
+	case !slices.Equal(below(a), below(b)):
+		what = "other programs run below it"
+	case !slices.Equal(shown.Paths, now.Paths) || !slices.Equal(shown.Real, now.Real):
+		what = "other paths would go"
+	case shown.Command != now.Command:
+		what = "another command would run"
+	default:
+		return nil
+	}
+	return fmt.Errorf("%w. Now %s", errChanged, what)
+}
+
 // Do carries out a plan that the person agreed to. It makes the plan again first, and does
 // nothing when that is not the same.
 func (m *Monitor) Do(ctx context.Context, look Look, disk Disk, agreed domain.SystemPlan) (domain.SystemDone, error) {
@@ -226,8 +273,11 @@ func (m *Monitor) Do(ctx context.Context, look Look, disk Disk, agreed domain.Sy
 	if err != nil {
 		return domain.SystemDone{}, err
 	}
-	if len(agreed.Paths) == 0 || !slices.Equal(plan.Paths, agreed.Paths) || !slices.Equal(plan.Real, agreed.Real) || plan.Command != agreed.Command {
+	if len(agreed.Paths) == 0 {
 		return domain.SystemDone{}, errChanged
+	}
+	if err := sameAsShown(agreed, plan); err != nil {
+		return domain.SystemDone{}, err
 	}
 	before, err := how.again(ctx)
 	if err != nil {
@@ -280,6 +330,9 @@ func (m *Monitor) remember(row domain.SystemRow, bytes uint64, err error) {
 func (m *Monitor) stop(ctx context.Context, look Look, agreed domain.SystemPlan) (domain.SystemDone, error) {
 	plan, err := m.planProgram(ctx, look, agreed.Ask)
 	if err != nil {
+		return domain.SystemDone{}, err
+	}
+	if err := sameAsShown(agreed, plan); err != nil {
 		return domain.SystemDone{}, err
 	}
 	before, err := m.machine.Programs(ctx)

@@ -25,6 +25,8 @@ const me = 501
 type fakeMachine struct {
 	programs []Program
 	opened   map[int]Opened
+	dirs     map[int]string
+	dirsErr  error
 	stubborn bool // programs do not end when they are asked
 	signals  []string
 	runs     []string
@@ -37,6 +39,7 @@ func (f *fakeMachine) Programs(context.Context) ([]Program, error) {
 	return slices.Clone(f.programs), nil
 }
 func (f *fakeMachine) Opened(context.Context, []int) (map[int]Opened, error) { return f.opened, nil }
+func (f *fakeMachine) Dirs(context.Context) (map[int]string, error)          { return f.dirs, f.dirsErr }
 func (f *fakeMachine) Signal(pid int, force bool) error {
 	f.signals = append(f.signals, fmt.Sprintf("%d force=%v", pid, force))
 	if force || !f.stubborn {
@@ -78,10 +81,11 @@ func testLook() Look {
 		Panes: []Pane{
 			{ID: "p1", Title: "Cart", Agent: "claude", Task: "Make the cart", PID: 30, Working: true},
 			{ID: "p2", Title: "Notes", Agent: "claude", PID: 40},
+			{ID: "p3", Title: "Silent", Agent: "shell", PID: 41},
 		},
 		Services: []Service{{Title: "Shop preview", PID: 52}},
-		Agents:   []string{"agent"},
-		Quiet:    10 * time.Minute, LeftoverAge: time.Hour, StopWait: 20 * time.Millisecond,
+		Agents:   []string{"agent", "claude", "agy"}, Waits: []string{"sh", "zsh", "python", "sleep"},
+		Quiet: 10 * time.Minute, LeftoverAge: time.Hour, StopWait: 20 * time.Millisecond,
 	}
 }
 
@@ -99,7 +103,8 @@ func testPrograms() []Program {
 		program(12, 10, "/Applications/Term.app/Contents/MacOS/Helper", day),
 		program(20, 1, "/Users/x/bin/bright", day), program(21, 20, "/usr/bin/git", time.Second),
 		program(30, 20, "/bin/zsh", day), program(31, 30, "/opt/claude/versions/2.1.3", day), program(32, 31, "/usr/local/bin/node", time.Minute),
-		program(40, 20, "/bin/zsh", day),
+		program(40, 20, "/bin/zsh", day), program(41, 20, "/bin/zsh", day), program(42, 41, "/opt/bin/agy", day), program(43, 41, "/usr/bin/make", day),
+		program(61, 1, "/tmp/a/script", day), program(62, 61, "/bin/sleep", day),
 		program(50, 1, "/tmp/a/idle", day), program(51, 50, "/tmp/a/idle-child", day),
 		program(52, 1, "/tmp/a/service", day), program(53, 1, "/tmp/a/young", time.Minute), program(54, 1, "/tmp/a/listens", day),
 		program(55, 1, "/tmp/a/unknown", day), hot, program(57, 1, "/tmp/a/bright", day), program(58, 1, "/Users/x/bin/other", day),
@@ -109,7 +114,7 @@ func testPrograms() []Program {
 
 func testOpened() map[int]Opened {
 	out := map[int]Opened{}
-	for _, pid := range []int{50, 51, 52, 53, 54, 56, 57, 58, 59, 60} {
+	for _, pid := range []int{50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62} {
 		out[pid] = Opened{Dir: "/Users/x"}
 	}
 	out[54] = Opened{Dir: "/", Ports: []string{"port 3000"}}
@@ -133,6 +138,10 @@ func TestHowSafeAProgramIs(t *testing.T) {
 		31: {"keep", "pane", "claude", "at work"},
 		32: {"careful", "pane", "node", "at work"},
 		40: {"careful", "pane", "zsh", "nothing runs in it"},
+		41: {"keep", "pane", "zsh", "at work"},
+		42: {"keep", "pane", "agy", "at work"},
+		43: {"careful", "pane", "make", "at work"},
+		61: {"careful", "leftover", "script", "sleep runs in it"},
 		50: {"safe", "leftover", "idle", "Its parent is gone"},
 		51: {"safe", "leftover", "idle-child", "Its parent is gone"},
 		52: {"careful", "leftover", "service", "Shop preview"},
@@ -178,7 +187,7 @@ func TestStopAProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"pid 50 · runs 24 hours · nobody, left over from /tmp", "safe: its parent is gone", "1 program below it"} {
+	for _, want := range []string{"pid 50 · runs 24 hours · nobody, left over from /tmp", "safe: its parent is gone, it seems to do nothing", "1 program below it"} {
 		if !strings.Contains(plan.Head+plan.Text, want) {
 			t.Errorf("the question does not say %q:\n%s\n%s", want, plan.Head, plan.Text)
 		}
@@ -255,7 +264,7 @@ func TestHowSafeAPlaceIs(t *testing.T) {
 		strings.Replace(fakeRow("used", "/c/used", goes), "2026-05-01T00:00:00Z", now.Add(-time.Minute).Format(time.RFC3339), 1),
 		fakeRow("-rf", "/c/option", goes),
 	}, ",")
-	f := &fakeMachine{programs: []Program{program(9, 1, "/usr/local/go/compile", time.Second)}, links: map[string]string{"/c/link": "/Volumes/yaba/l"}, answers: map[string]string{"fakedf list": `{"rows":[` + rows + `]}`}}
+	f := &fakeMachine{dirs: map[int]string{}, programs: []Program{program(9, 1, "/usr/local/go/compile", time.Second)}, links: map[string]string{"/c/link": "/Volumes/yaba/l"}, answers: map[string]string{"fakedf list": `{"rows":[` + rows + `]}`}}
 	src := fakeSource()
 	disk := Disk{Sources: []domain.SystemSource{src}, Data: []string{"/data/bright.db"}}
 	file := filepath.Join(t.TempDir(), "sizes.json")
@@ -306,7 +315,7 @@ func TestHowSafeAPlaceIs(t *testing.T) {
 func TestFreeAndTrimAPlace(t *testing.T) {
 	ctx, look := t.Context(), testLook()
 	big, small := fakeRow("free", "/c/free", goes), strings.Replace(fakeRow("free", "/c/free", goes), "1000000", "200000", 1)
-	f := &fakeMachine{links: map[string]string{}, answers: map[string]string{
+	f := &fakeMachine{dirs: map[int]string{}, links: map[string]string{}, answers: map[string]string{
 		"fakedf show free": big, "fakedf clean free": "", "fakedf show lost": fakeRow("lost", "/c/lost", `,"rebuildable":false`),
 		"fakedf show trims": fakeRow("trims", "/c/trims", `,"rebuildable":false,"days":14`), "fakedf plan trims": `{"remove":[{"path":"/c/trims/old"}],"bytes":5000}`, "fakedf trim trims": "",
 	}}
@@ -367,6 +376,81 @@ func TestFreeAndTrimAPlace(t *testing.T) {
 	done, err := m.Do(ctx, look, disk, plan)
 	if err != nil || done.Freed != 800000 || changes() != 1 {
 		t.Errorf("got %+v, %v after %v", done, err, f.runs)
+	}
+}
+
+// The yes was for what the question said. Anything else there now, and nothing happens.
+func TestAYesIsForWhatWasShown(t *testing.T) {
+	for what, change := range map[string]func(*fakeMachine, *Program){
+		"another program": func(_ *fakeMachine, p *Program) { p.Command, p.Args = "/tmp/b/idle", "/tmp/b/idle" },
+		"still works":     func(_ *fakeMachine, p *Program) { p.CPU = 95 },
+		"port 3000":       func(f *fakeMachine, _ *Program) { f.opened[50] = Opened{Ports: []string{"port 3000"}} },
+		"other programs run": func(f *fakeMachine, _ *Program) {
+			f.programs = append(f.programs, program(70, 50, "/tmp/a/new", time.Hour))
+			f.opened[70] = Opened{}
+		},
+		"cannot see what it has": func(f *fakeMachine, _ *Program) { f.opened = nil },
+	} {
+		f := &fakeMachine{programs: testPrograms(), opened: testOpened()}
+		m := New(f, "")
+		plan, err := m.Plan(t.Context(), testLook(), Disk{}, domain.SystemAsk{Verb: domain.SystemStop, PID: 50})
+		if err != nil {
+			t.Fatal(err)
+		}
+		change(f, &f.programs[slices.IndexFunc(f.programs, func(p Program) bool { return p.PID == 50 })])
+		if _, err = m.Do(t.Context(), testLook(), Disk{}, plan); !errors.Is(err, errChanged) || !strings.Contains(strings.ToLower(err.Error()), what) || len(f.signals) > 0 {
+			t.Errorf("%s: got %v and %v", what, err, f.signals)
+		}
+	}
+}
+
+// A place is in use while something runs from it or works in it, and nobody knows without an answer.
+func TestAPlaceInUseIsNotSafe(t *testing.T) {
+	ask := domain.SystemAsk{Verb: domain.SystemFree, Row: "fakedf:free"}
+	disk := Disk{Sources: []domain.SystemSource{fakeSource()}}
+	for want, f := range map[string]*fakeMachine{
+		"safe":          {dirs: map[int]string{}},
+		"chrome runs":   {dirs: map[int]string{}, programs: []Program{program(90, 31, "/C/free/v1/chrome", time.Hour)}},
+		"tool runs":     {dirs: map[int]string{91: "/c/free/x"}, programs: []Program{program(91, 1, "/bin/tool", time.Hour)}},
+		"cannot see if": {dirsErr: errors.New("lsof failed")},
+	} {
+		f.answers = map[string]string{"fakedf show free": fakeRow("free", "/c/free", goes)}
+		plan, err := New(f, "").Plan(t.Context(), testLook(), disk, ask)
+		if err != nil || !strings.Contains(plan.Row.Safety+" "+plan.Row.Reason, want) || (want == "safe") != (plan.Row.Safety == "safe") {
+			t.Errorf("%s: got %s %q %v", want, plan.Row.Safety, plan.Row.Reason, err)
+		}
+	}
+	look := testLook()
+	look.KeepProblem = "Nobody knows what to keep"
+	f := &fakeMachine{dirs: map[int]string{}, answers: map[string]string{"fakedf show free": fakeRow("free", "/c/free", goes)}}
+	if _, err := New(f, "").Plan(t.Context(), look, disk, ask); err == nil || !strings.Contains(err.Error(), "obody knows what to keep") {
+		t.Errorf("a place is offered without knowing what to keep: %v", err)
+	}
+	if kept, err := KeptFolders("/x, ,/y"); err == nil || !slices.Contains(kept, AlwaysKept) {
+		t.Errorf("a gap in the setting gives %v %v", kept, err)
+	}
+}
+
+// lsof ends with 1 for "nothing found" and for a failure. Only the first means no sockets.
+func TestLsofThatFailsIsNotNoSockets(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "0")
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	for script, want := range map[string]string{
+		"exit 1": "[]", "echo broken >&2; exit 1": "unknown", "exit 2": "unknown",
+		"printf 'p50\\nn*:3000\\nn127.0.0.1:5->1.2.3.4:443\\n'": "[port 3000 a network connection port 3000 a network connection]",
+	} {
+		text := "#!/bin/sh\ncase \"$*\" in *'-d cwd'*) printf 'p50\\nn/tmp/a\\n';; *) " + script + ";; esac\n"
+		if err := os.WriteFile(filepath.Join(dir, "lsof"), []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		got := "unknown"
+		if o, err := (Host{}).Opened(t.Context(), []int{50}); err == nil {
+			got = fmt.Sprint(o[50].Ports)
+		}
+		if got != want {
+			t.Errorf("%s: got %s, want %s", script, got, want)
+		}
 	}
 }
 

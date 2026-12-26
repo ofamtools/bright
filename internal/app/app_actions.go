@@ -675,6 +675,9 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 			}
 		}
 	}
+	if a.systemAway(actionID, args) {
+		return nil
+	}
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
 	a.noteOutcome(actionID, args, err)
 	if err != nil {

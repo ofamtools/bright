@@ -1,8 +1,10 @@
 package sysmon
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -18,6 +20,8 @@ type Look struct {
 	Agents   []string // the names of agent programs
 
 	KeepPaths   []string // nothing below these is ever offered
+	KeepProblem string   // why nobody knows what to keep: then no place is offered
+	Waits       []string // names of programs that do nothing on purpose, such as a shell
 	SystemPaths []string // programs from here are part of the system
 	TempPaths   []string // programs from here are leftovers once their parent is gone
 	Quiet       time.Duration
@@ -62,6 +66,30 @@ func Folders(text string) []string {
 		}
 	}
 	return out
+}
+
+// AlwaysKept is never freed, whatever the setting says.
+const AlwaysKept = "/Volumes/yaba"
+
+// KeptFolders reads the setting with the folders to keep. One that cannot be understood is an
+// error: it may be the one that matters.
+func KeptFolders(text string) ([]string, error) {
+	kept := Folders(AlwaysKept)
+	for _, dir := range strings.Split(text, ",") {
+		got := Folders(dir)
+		if len(got) == 0 {
+			return kept, fmt.Errorf("it has no folder in %q", strings.TrimSpace(dir))
+		}
+		kept = append(kept, got...)
+	}
+	return kept, nil
+}
+
+// insideFold is inside for a disk that takes /volumes and /Volumes for the same.
+func insideFold(path string, dirs []string) bool {
+	return slices.ContainsFunc(dirs, func(dir string) bool {
+		return inside(strings.ToLower(path), []string{strings.ToLower(dir)}) != ""
+	})
 }
 
 // inside is the folder of dirs that holds path, or "".

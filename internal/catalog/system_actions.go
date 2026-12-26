@@ -52,5 +52,11 @@ func systemActions() []ActionSpec {
 			Description: "Remove only what is too old by the rule of the tool that knows the place. The owner always gets a question first with the paths and the size.",
 			Params:      []ParamSpec{row},
 		},
+		{
+			ID: "system.allow", Noun: "system", Verb: "allow", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true,
+			Title: "Allow the commands of a system source", ShortLabel: "allow",
+			Description: "Let a tool from a system_source record run its commands. The owner always gets a question first that shows them. Until then nothing of it runs.",
+			Params:      []ParamSpec{row},
+		},
 	}
 }

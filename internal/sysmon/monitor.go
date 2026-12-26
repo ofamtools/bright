@@ -29,6 +29,13 @@ type measured struct {
 	Tried   time.Time        `json:"tried"`
 }
 
+// old reports whether it is time to measure again. A time in the future comes from a clock that
+// was set back, and must not stop the measuring.
+func (g measured) old(now time.Time, every time.Duration) bool {
+	since := now.Sub(g.Tried)
+	return since < 0 || since >= max(every, sizeAtLeast)
+}
+
 // Monitor measures the computer. The sizes on the disk are kept in one small file, because
 // measuring them takes long; everything else is measured again each time.
 type Monitor struct {
@@ -42,6 +49,8 @@ type Monitor struct {
 	opened   map[int]Opened
 	openedAt time.Time
 	openedOf []int
+	dirs     map[int]string
+	dirsAt   time.Time
 	asked    map[int]time.Time // programs that were asked nicely, with their start
 }
 
@@ -53,6 +62,7 @@ func New(machine Machine, file string) *Monitor {
 // Disk is what adds rows about places: the tools, and what Bright knows by itself.
 type Disk struct {
 	Sources []domain.SystemSource
+	Waiting []domain.SystemSource // the owner did not allow their commands yet: they never run
 	Places  []Place
 	Data    []string // the files and folders with Bright's own data
 }
@@ -67,7 +77,10 @@ func (m *Monitor) View(ctx context.Context, look Look, disk Disk) domain.SystemV
 		v.Rows = t.rows()
 	}
 	m.load()
-	g := m.guard(look, disk, t)
+	g := m.guard(look, disk, t, m.workDirs(ctx, look.Now))
+	if look.KeepProblem != "" {
+		v.Problems = append(v.Problems, look.KeepProblem)
+	}
 	for _, src := range disk.Sources {
 		if !src.Enabled {
 			continue
@@ -86,6 +99,11 @@ func (m *Monitor) View(ctx context.Context, look Look, disk Disk) domain.SystemV
 			row := g.judge(src, f)
 			row.Measured = got.At
 			v.Rows = append(v.Rows, row)
+		}
+	}
+	for _, src := range disk.Waiting {
+		if src.Enabled {
+			v.Rows = append(v.Rows, waitingRow(src))
 		}
 	}
 	own, sizing := m.last(domain.SystemBright)
@@ -131,8 +149,23 @@ func (m *Monitor) look(ctx context.Context, pids []int, now time.Time) map[int]O
 	return opened
 }
 
-func (m *Monitor) guard(look Look, disk Disk, t *tree) guard {
-	return guard{look: look, machine: m.machine, running: t.names(), data: disk.Data}
+// workDirs is where every program works. It is asked again only now and then.
+func (m *Monitor) workDirs(ctx context.Context, now time.Time) map[int]string {
+	m.mu.Lock()
+	dirs, fresh := m.dirs, now.Sub(m.dirsAt) < openedFor
+	m.mu.Unlock()
+	if fresh {
+		return dirs
+	}
+	dirs, _ = m.machine.Dirs(ctx)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dirs, m.dirsAt = dirs, now
+	return dirs
+}
+
+func (m *Monitor) guard(look Look, disk Disk, t *tree, dirs map[int]string) guard {
+	return guard{look: look, machine: m.machine, running: t.names(), uses: t.workplaces(dirs), data: disk.Data}
 }
 
 // Due reports whether some sizes are old enough to measure them again.
@@ -140,15 +173,19 @@ func (m *Monitor) Due(disk Disk, now time.Time) bool {
 	m.load()
 	for _, src := range disk.Sources {
 		got, sizing := m.last(src.ID)
-		if src.Enabled && !sizing && now.Sub(got.Tried) >= src.Every {
+		if src.Enabled && !sizing && got.old(now, src.Every) {
 			return true
 		}
 	}
 	got, sizing := m.last(domain.SystemBright)
-	return !sizing && len(disk.Places) > 0 && now.Sub(got.Tried) >= ownEvery
+	return !sizing && len(disk.Places) > 0 && got.old(now, ownEvery)
 }
 
-const ownEvery = 10 * time.Minute
+const (
+	ownEvery = 10 * time.Minute
+	// sizeAtLeast is the time between two measurements of a source, also when somebody asks for one.
+	sizeAtLeast = time.Minute
+)
 
 // Measure asks every tool for its rows and sizes. It takes as long as the tools do, so it belongs
 // in the background. Without force it asks only for what is old.
@@ -220,7 +257,10 @@ func fill(command []string, id string) []string {
 func (m *Monitor) start(id string, every time.Duration, now time.Time, force bool) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.sizing[id] || !force && now.Sub(m.sizes[id].Tried) < every {
+	if force {
+		every = 0
+	}
+	if m.sizing[id] || !m.sizes[id].old(now, every) {
 		return false
 	}
 	m.sizing[id] = true
