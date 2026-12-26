@@ -319,6 +319,135 @@ func TestTheNextStartFinishesACommit(t *testing.T) {
 	says(", with mine.")
 }
 
+// unseenCommit makes the commit of a step whose end Bright did not see: the index has the old text.
+func unseenCommit(t *testing.T, top string) stepCommit {
+	t.Helper()
+	c := stepCommit{runner: defaultGitRunner, top: top, gitDir: gitIn(t, top, "rev-parse", "--absolute-git-dir")}
+	old := c.head(t.Context())
+	write(t, top, "mine", "two\n")
+	gitIn(t, top, "commit", "-qam", "checkpoint")
+	gitIn(t, top, "read-tree", old)
+	if err := c.save(openCommit{Top: top, Old: old, Message: "checkpoint", Files: []string{"mine"}, Began: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestAConflictOfTheOwnerIsLeftAlone(t *testing.T) {
+	repo := newRepo(t)
+	c := unseenCommit(t, repo)
+	gitIn(t, repo, "reset", "-q", "--hard")
+	write(t, repo, "mine", "three\n")
+	gitIn(t, repo, "commit", "-qam", "later")
+	_ = exec.Command("git", "-C", repo, "revert", "HEAD~1").Run()
+
+	st, err := store.Open(filepath.Join(t.TempDir(), "bright.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	run := addRun(t, st)
+	if _, err := st.Patch(t.Context(), run, map[string]any{"stepLogs": []StepResult{{ID: "check", Name: "Check"}}}); err != nil {
+		t.Fatal(err)
+	}
+	r := filesOf(t, st, run)
+	r.commitsFor("check")
+	if _, err := r.remember(c); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // each start tries it once
+		e := NewEngine(st, nil, nil)
+		e.FinishCommits()
+		e.cleanups.busy.Wait()
+	}
+	if got := gitIn(t, repo, "status", "--porcelain"); got != "UU mine" || !c.isOpen() || len(openCommits(st)) != 1 {
+		t.Errorf("the status is %q, noted %v and %v", got, c.isOpen(), openCommits(st))
+	}
+	rec, err := st.Get(t.Context(), run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := ParseStepLogs(rec)[0].Output; strings.Count(out, "Bright was stopped") != 1 || !strings.Contains(out, "a revert is not finished there.") {
+		t.Errorf("the step says %q", out)
+	}
+	if err := r.begin(t.Context(), repo, false); err != nil {
+		t.Errorf("a step that does not commit: %v", err)
+	}
+}
+
+func TestOldTextThatTheOwnerBroughtBackStays(t *testing.T) {
+	repo := newRepo(t)
+	c := unseenCommit(t, repo)
+	gitIn(t, repo, "checkout", "HEAD~1", "--", "mine")
+	notes, err := c.finishEarlier(t.Context())
+	if got := gitIn(t, repo, "status", "--porcelain"); err != nil || got != "M  mine" || !strings.Contains(strings.Join(notes, " "), "puts it back: mine.") {
+		t.Errorf("the status is %q, %q, %v", got, notes, err)
+	}
+}
+
+func TestACommitIsFinishedOnlyInItsOwnWorktree(t *testing.T) {
+	for _, moved := range []bool{true, false} {
+		repo := newRepo(t)
+		wt, other := repo+"-made", repo+"-moved"
+		gitIn(t, repo, "worktree", "add", "-q", "-b", "made", wt)
+		c := unseenCommit(t, wt)
+		if moved {
+			gitIn(t, repo, "worktree", "move", wt, other)
+		} else if err := os.Rename(wt, other); err != nil {
+			t.Fatal(err)
+		}
+		// Another repo is at the old place, in the same state.
+		gitIn(t, repo, "clone", "-q", "-b", "made", repo, wt)
+		gitIn(t, wt, "read-tree", "HEAD~1")
+		var says string
+		if err := finishCommit(t.Context(), defaultGitRunner, c.place(), func(notes []string) { says = strings.Join(notes, " ") }); err != nil {
+			t.Fatal(err)
+		}
+		if got := gitIn(t, wt, "status", "--porcelain"); got != "MM mine" {
+			t.Errorf("moved %v: the other repo is now %q", moved, got)
+		}
+		want := "The worktree is not there any more"
+		if moved {
+			want = "Git made that commit in "
+			if got := gitIn(t, other, "status", "--porcelain"); got != "" {
+				t.Errorf("the worktree is %q", got)
+			}
+		}
+		if !strings.Contains(says, want) {
+			t.Errorf("moved %v: it says %q", moved, says)
+		}
+	}
+}
+
+func TestOnlyGitItselfCountsAsAtWork(t *testing.T) {
+	top := filepath.Join(t.TempDir(), "caf\u00e9")
+	if err := os.Mkdir(top, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	open := openCommit{Top: top, Message: "checkpoint"}
+	shell := exec.Command("/bin/sh", "-c", "sleep 5; : /usr/bin/git -C "+top+" commit -m checkpoint")
+	if err := shell.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = shell.Process.Kill(); _ = shell.Wait() }()
+	if isRunning(open) {
+		t.Error("a shell counts as git")
+	}
+	gitIn(t, top, "init", "-q")
+	gitIn(t, top, "config", "user.name", "t")
+	gitIn(t, top, "config", "user.email", "t@localhost")
+	hook(t, top, "sleep 1")
+	commit := exec.Command("git", "-C", top, "commit", "--allow-empty", "-m", "checkpoint")
+	if err := commit.Start(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(400 * time.Millisecond)
+	if !isRunning(open) {
+		t.Error("git does not count")
+	}
+	_ = commit.Wait()
+}
+
 func TestAStopEndsTheWaitForGit(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "bright.db")
 	killedDuringAHook(t, db)

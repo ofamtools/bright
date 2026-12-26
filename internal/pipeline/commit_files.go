@@ -110,7 +110,7 @@ func (c stepCommit) make(ctx context.Context, states map[string]string, msg stri
 	if len(c.files) == 0 {
 		return nil, notes, nil
 	}
-	open := openCommit{Old: old, Message: msg, Files: c.files, Index: map[string]string{}, Temp: tmp, Began: time.Now()}
+	open := openCommit{Top: c.top, Old: old, Message: msg, Files: c.files, Index: map[string]string{}, Temp: tmp, Began: time.Now()}
 	for path, entry := range staged {
 		if entry != last[path] {
 			open.Index[path] = entry
@@ -175,6 +175,7 @@ func (c stepCommit) make(ctx context.Context, states map[string]string, msg stri
 // openCommit is what is needed to finish a commit that Bright did not see the end of. Git goes
 // on without it, and would leave the older text of the files staged.
 type openCommit struct {
+	Top     string            `json:"top"`
 	Old     string            `json:"old"` // the commit before it, empty when there is none
 	Message string            `json:"message"`
 	Files   []string          `json:"files"`
@@ -212,7 +213,8 @@ func (c stepCommit) close() error {
 }
 
 // finishEarlier does what was left undone when Bright stopped during a commit here. It needs the
-// lock. notes say what somebody has to know of it.
+// lock. notes say what somebody has to know of it. While the index is not free it leaves all as
+// it is, and the commit stays noted.
 func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err error) {
 	raw, err := os.ReadFile(c.note())
 	if errors.Is(err, os.ErrNotExist) {
@@ -242,6 +244,9 @@ func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err erro
 	if made == "" && open.Process == 0 && time.Since(open.Began) < commitLockWait {
 		return nil, nil // Bright stopped before it knew the process, so git can be at work unseen
 	}
+	if c.free(ctx) != nil {
+		return nil, nil
+	}
 	if made == "" {
 		notes = []string{"Git did not make that commit in " + c.top + ", so its changes are still on disk, not committed: " + someFiles(open.Files) + "."}
 	} else {
@@ -264,19 +269,22 @@ func (c stepCommit) finishEarlier(ctx context.Context) (notes []string, err erro
 
 // isRunning reports whether git is still at work on a commit.
 func isRunning(open openCommit) bool {
-	which := []string{"-A"}
+	which, what := []string{"-A"}, " -C "+open.Top+" commit "
 	if pid := open.Process; pid > 0 {
 		// After an upgrade it is still a child of this process, and nobody else asks how it ended.
 		var status syscall.WaitStatus
 		if got, err := syscall.Wait4(pid, &status, syscall.WNOHANG, nil); err == nil && got == pid {
 			return false
 		}
-		which = []string{"-p", strconv.Itoa(pid)}
+		which, what = []string{"-p", strconv.Itoa(pid)}, " commit "
 	}
-	out, _ := exec.Command("ps", append(which, "-ww", "-o", "args=")...).Output()
-	for args := range strings.Lines(string(out)) {
-		// Another program can have got the number since.
-		if strings.Contains(args, " commit ") && (strings.Contains(args, open.Temp) || strings.Contains(args, open.Message)) {
+	ps := exec.Command("ps", append(which, "-ww", "-o", "ucomm=", "-o", "args=")...)
+	ps.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
+	out, _ := ps.Output()
+	for line := range strings.Lines(string(out)) {
+		// The program counts, not its words: a shell can have the same words, and another program
+		// the same number.
+		if program, args, _ := strings.Cut(strings.TrimSpace(line), " "); program == "git" && strings.Contains(args, what) {
 			return true
 		}
 	}
@@ -306,7 +314,7 @@ func (c stepCommit) made(ctx context.Context, open openCommit, named bool) strin
 
 // tidy brings the index to the commit for the files that are in it, and returns those. Without a
 // commit nothing is unstaged. What others staged stays, and the notes name what the next commit
-// would put back.
+// would put back. So does old text that is on disk too: somebody brought it back.
 func (c stepCommit) tidy(ctx context.Context, tmp string, open openCommit, made string) (in, notes []string, err error) {
 	before, err := c.tree(ctx, open.Old)
 	if err != nil {
@@ -324,14 +332,26 @@ func (c stepCommit) tidy(ctx context.Context, tmp string, open openCommit, made 
 	if err != nil {
 		return in, nil, err
 	}
+	out, err := c.runner(ctx, c.top, "diff", "--name-only", "--no-renames", "--no-ext-diff", "--ignore-submodules=dirty", "-z")
+	if err != nil {
+		return in, nil, gitTrouble("diff", out, err)
+	}
+	differs := map[string]bool{} // on disk from the index
+	for path := range strings.SplitSeq(out, "\x00") {
+		differs[path] = true
+	}
 	var undo, stays []string
 	for _, path := range files {
 		was, staged := open.Index[path]
 		if !staged {
 			was = before[path]
 		}
+		if now[path] == "" { // git diff does not know a file that is not in the index
+			_, err := os.Lstat(filepath.Join(c.top, path))
+			differs[path] = err == nil
+		}
 		switch {
-		case made != "" && now[path] == was && (!staged || slices.Contains(open.Files, path)):
+		case made != "" && now[path] == was && differs[path] && (!staged || slices.Contains(open.Files, path)):
 			undo = append(undo, path)
 		case now[path] != committed[path]:
 			stays = append(stays, path)
@@ -427,13 +447,40 @@ func (c stepCommit) lostOne(states map[string]string) bool {
 
 // settled refuses while git is in the middle of something: a commit would become part of it.
 func (c stepCommit) settled() error {
+	if what, stop := c.underWay(); what != "" {
+		return fmt.Errorf("commitAfterStep: %s is not finished in %s. Finish it, or stop it with %s, and start the run again", what, c.top, stop)
+	}
+	return nil
+}
+
+// underWay is what git is in the middle of, and the command that stops it.
+func (c stepCommit) underWay() (what, stop string) {
 	for _, open := range [][3]string{
 		{"MERGE_HEAD", "a merge", "git merge --abort"}, {"CHERRY_PICK_HEAD", "a cherry-pick", "git cherry-pick --abort"},
 		{"REVERT_HEAD", "a revert", "git revert --abort"}, {"rebase-merge", "a rebase", "git rebase --abort"}, {"rebase-apply", "a rebase", "git rebase --abort"},
 	} {
 		if _, err := os.Lstat(filepath.Join(c.gitDir, open[0])); err == nil {
-			return fmt.Errorf("commitAfterStep: %s is not finished in %s. Finish it, or stop it with %s, and start the run again", open[1], c.top, open[2])
+			return open[1], open[2]
 		}
+	}
+	return "", ""
+}
+
+// free refuses while the index is of use to somebody else: git is in the middle of something, or
+// there is a conflict, as after git stash pop.
+func (c stepCommit) free(ctx context.Context) error {
+	what, _ := c.underWay()
+	if what == "" {
+		out, err := c.runner(ctx, c.top, "ls-files", "--unmerged", "-z", ":/")
+		if err != nil {
+			return gitTrouble("ls-files", out, err)
+		}
+		if out != "" {
+			what = "a merge conflict"
+		}
+	}
+	if what != "" {
+		return fmt.Errorf("%s is not finished there", what)
 	}
 	return nil
 }

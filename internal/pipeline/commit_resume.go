@@ -61,22 +61,14 @@ func (e *Engine) FinishCommits() {
 	}
 	for name, place := range places {
 		e.cleanups.inBackground(func(ctx context.Context) {
-			begun := "Bright was stopped during the commit of this step in " + place.Top + ". "
-			waits := begun + "It finishes that when git is done there."
-			told := e.tellStep(ctx, place, "", waits)
-			notes, err := finishCommit(ctx, runner, place)
-			if ctx.Err() != nil {
-				return // the next start goes on
-			}
-			if err != nil {
-				_ = e.tellStep(ctx, place, waits, begun+"That could not be finished: "+err.Error()+". The next start of Bright tries it again.")
-				return
-			}
-			if told == nil {
-				told = e.tellStep(ctx, place, waits, begun+strings.Join(notes, " "))
-			}
-			if told == nil {
-				_ = os.Remove(name)
+			_ = e.tellStep(ctx, place, "It finishes that when git is done there.")
+			err := finishCommit(ctx, runner, place, func(notes []string) {
+				if e.tellStep(ctx, place, strings.Join(notes, " ")) == nil {
+					_ = os.Remove(name)
+				}
+			})
+			if err != nil && ctx.Err() == nil { // after a stop the next start goes on
+				_ = e.tellStep(ctx, place, "That could not be finished: "+err.Error()+". The next start of Bright tries it again, or the next step there.")
 			}
 		})
 	}
@@ -84,8 +76,10 @@ func (e *Engine) FinishCommits() {
 
 // tellStep puts a note where that on a commit stands: with the output of the step. It takes the
 // place of an earlier one. When the run is gone, the feed gets it.
-func (e *Engine) tellStep(ctx context.Context, place commitPlace, earlier, note string) error {
+func (e *Engine) tellStep(ctx context.Context, place commitPlace, news string) error {
 	ctx = store.Automatic(ctx)
+	begun := "Bright was stopped during the commit of this step in " + place.Top + ". "
+	note := begun + strings.ReplaceAll(news, "\n", " ")
 	run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: place.Run})
 	logs := ParseStepLogs(run)
 	i := slices.IndexFunc(logs, func(log StepResult) bool { return log.ID == place.Step })
@@ -96,17 +90,13 @@ func (e *Engine) tellStep(ctx context.Context, place commitPlace, earlier, note 
 		})
 		return err
 	}
-	add := func(text string) string {
-		if note == "" || strings.Contains(text, note) {
-			return text
-		}
-		if earlier != "" && strings.Contains(text, earlier) {
-			return strings.Replace(text, earlier, note, 1)
-		}
-		return strings.TrimSpace(text + "\n\n" + note)
+	renew := func(parts []string) []string {
+		return append(slices.DeleteFunc(parts, func(part string) bool { return strings.HasPrefix(part, begun) }), note)
 	}
-	logs[i].AttemptLog = slices.DeleteFunc(logs[i].AttemptLog, func(line string) bool { return line == earlier || line == note })
-	logs[i].AttemptLog = append(logs[i].AttemptLog, note)
+	add := func(text string) string {
+		return strings.TrimSpace(strings.Join(renew(strings.Split(text, "\n\n")), "\n\n"))
+	}
+	logs[i].AttemptLog = renew(logs[i].AttemptLog)
 	logs[i].Output = add(logs[i].Output)
 	// The page reads the whole output from its file, if the step has one.
 	dir := run.StringProp("artifactsDir")
@@ -133,34 +123,71 @@ func openCommits(st *store.Store) map[string]commitPlace {
 	return out
 }
 
-// finishCommit returns when there is nothing left to finish.
-func finishCommit(ctx context.Context, runner GitRunner, place commitPlace) (notes []string, err error) {
-	if _, err := os.Stat(place.Top); errors.Is(err, os.ErrNotExist) {
-		return []string{"That folder is gone."}, nil
+// finishCommit returns when there is nothing left to finish, or when that is not to be done now.
+// over gets what became of the commit, while the worktree is still locked.
+func finishCommit(ctx context.Context, runner GitRunner, place commitPlace, over func(notes []string)) error {
+	if _, err := os.Stat(place.GitDir); errors.Is(err, os.ErrNotExist) {
+		over([]string{"That folder is gone."})
+		return nil
 	}
-	c := stepCommit{runner: runner, top: place.Top, gitDir: place.GitDir}
-	if !c.isOpen() {
-		return []string{"Nothing is left to finish there."}, nil
-	}
-	for c.isOpen() {
+	for {
 		unlock, err := lockCommits(ctx, place.GitDir)
 		if err != nil {
-			return notes, err
+			return err
 		}
-		more, err := c.finishEarlier(ctx)
+		ended, err := finishLocked(ctx, runner, place, over)
 		unlock()
-		notes = append(notes, more...)
-		if err != nil {
-			return notes, err
-		}
-		if !c.isOpen() {
-			break
+		if ended || err != nil {
+			return err
 		}
 		select { // it is not known yet whether git is at work
 		case <-ctx.Done():
-			return notes, ctx.Err()
+			return ctx.Err()
 		case <-time.After(time.Second):
 		}
 	}
-	return notes, nil
+}
+
+func finishLocked(ctx context.Context, runner GitRunner, place commitPlace, over func(notes []string)) (ended bool, err error) {
+	top := place.now(ctx, runner)
+	c := stepCommit{runner: runner, top: top, gitDir: place.GitDir}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if !c.isOpen() {
+		over([]string{"Nothing is left to finish there."})
+		return true, nil
+	}
+	if top == "" {
+		over([]string{"The worktree is not there any more, so nothing was done."})
+		return true, nil
+	}
+	notes, err := c.finishEarlier(ctx)
+	if err != nil {
+		return false, err
+	}
+	if c.isOpen() {
+		return false, c.free(ctx)
+	}
+	over(notes)
+	return true, nil
+}
+
+// now is where the worktree is now: it can have moved, and another repo can be at its old place.
+// It is empty when the worktree is not found.
+func (p commitPlace) now(ctx context.Context, runner GitRunner) string {
+	tops := []string{p.Top}
+	if raw, err := os.ReadFile(filepath.Join(p.GitDir, "gitdir")); err == nil { // of a linked worktree
+		link := strings.TrimSpace(string(raw))
+		if !filepath.IsAbs(link) {
+			link = filepath.Join(p.GitDir, link)
+		}
+		tops = append(tops, filepath.Dir(link))
+	}
+	for _, top := range tops {
+		if out, err := runner(ctx, top, "rev-parse", "--absolute-git-dir"); err == nil && strings.TrimSpace(out) == p.GitDir {
+			return top
+		}
+	}
+	return ""
 }
