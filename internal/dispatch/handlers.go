@@ -55,7 +55,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "coordination.take_turn", "coordination.end_turn", "coordination.free_turn":
 		return d.dispatchTurnOfOne(ctx, actionID, args)
 
-	case "queue.add", "queue.take", "queue.give_back", "queue.close", "queue.hold", "queue.start":
+	case "queue.add", "queue.take", "queue.give_back", "queue.done", "queue.put_back", "queue.use_commit", "queue.close", "queue.hold", "queue.start":
 		return d.dispatchQueue(ctx, actionID, args)
 
 	case "branch.check_clash", "branch.merge_set", "branch.bring_in", "branch.touches", "branch.next_tag", "branch.push", "branch.find_breaking":

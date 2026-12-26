@@ -1,0 +1,250 @@
+// Package queue gathers entries, has each one made ready, and starts a pipeline with those that
+// are. It knows nothing of what the entries are for. What it knows is in the store only, so a
+// command can use it without a daemon, and nothing is lost when the daemon stops.
+package queue
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"hash/fnv"
+	"slices"
+	"strings"
+	"time"
+
+	"bright/internal/domain"
+	"bright/internal/store"
+)
+
+const kind = "queue_entry"
+
+// Entry is one thing to hand in, such as a branch.
+type Entry struct {
+	QueueID, Title, Branch, Commit, Text string
+
+	Values                       map[string]any
+	LaneID, PaneID, TaskID, Path string
+	RepoID                       string
+	At                           time.Time // zero: now
+}
+
+// Try is one step on the way to a reason.
+type Try struct {
+	What    string  `json:"what"`
+	OK      bool    `json:"ok"`
+	Result  string  `json:"result"`
+	Seconds float64 `json:"seconds"`
+}
+
+// Head says which commit the branch of an entry has now.
+type Head func(ctx context.Context, entry domain.Record) (string, error)
+
+// Add hands in. A branch that waits in the queue already keeps its place and gets the new text;
+// with a newer commit than the one that is ready it is made ready again. A branch that is in no
+// queue any more, or that a run has taken with an older commit, comes in as new work.
+func Add(ctx context.Context, st *store.Store, e Entry) (domain.Record, error) {
+	if _, err := st.Get(ctx, domain.Ref{Kind: "queue", ID: e.QueueID}); err != nil {
+		return domain.Record{}, fmt.Errorf("queue %q: %w", e.QueueID, err)
+	}
+	if e.Title = cmp.Or(e.Title, e.Branch, domain.FirstLine(e.Text)); e.Title == "" {
+		return domain.Record{}, errors.New("say what you hand in: a branch, a title or a text")
+	}
+	if e.At.IsZero() {
+		e.At = time.Now()
+	}
+	for range 20 {
+		rec, err := e.add(ctx, st)
+		if !errors.Is(err, errAgain) {
+			return rec, err
+		}
+	}
+	return domain.Record{}, errAgain
+}
+
+var errAgain = errors.New("somebody else changes this entry at the same time, try again")
+
+func (e Entry) add(ctx context.Context, st *store.Store) (domain.Record, error) {
+	if e.Branch == "" {
+		return st.Create(ctx, kind, "", e.fresh(""))
+	}
+	all, err := entriesOf(ctx, st, e.QueueID, true)
+	if err != nil {
+		return domain.Record{}, err
+	}
+	earlier := slices.DeleteFunc(all, func(r domain.Record) bool {
+		return r.StringProp("branch") != e.Branch || r.StringProp("repoId") != e.RepoID
+	})
+	last := ""
+	if n := len(earlier); n > 0 {
+		rec := earlier[n-1]
+		state := rec.StringProp("state")
+		if state == domain.EntryTaken && (e.Commit == "" || e.Commit == rec.StringProp("readyCommit")) {
+			return rec, nil // nothing new since it was taken
+		}
+		if domain.EntryWaits(state) {
+			rec, err := change(ctx, st, rec.ID, e.update(rec), state)
+			if errors.As(err, new(*StateError)) {
+				err = errAgain
+			}
+			return rec, err
+		}
+		last = rec.ID
+	}
+	// The ID counts the hand-ins of the branch, so that two at the same moment are one.
+	h := fnv.New64a()
+	fmt.Fprintf(h, "%s\x00%s\x00%s", e.QueueID, e.RepoID, e.Branch)
+	id := ""
+	for n := len(earlier) + 1; id == ""; n++ {
+		next := fmt.Sprintf("entry-%x-%d", h.Sum64(), n)
+		if !slices.ContainsFunc(earlier, func(r domain.Record) bool { return r.ID == next }) {
+			id = next
+		}
+	}
+	rec, err := st.Create(ctx, kind, id, e.fresh(last))
+	if err != nil {
+		if _, there := st.Get(ctx, domain.Ref{Kind: kind, ID: id}); there == nil {
+			err = errAgain
+		}
+	}
+	return rec, err
+}
+
+// given is what the caller said, without what he left out.
+func (e Entry) given() map[string]any {
+	props := map[string]any{"title": e.Title}
+	for key, value := range map[string]string{
+		"text": e.Text, "path": e.Path, "laneId": e.LaneID, "paneId": e.PaneID, "taskId": e.TaskID,
+	} {
+		if value != "" {
+			props[key] = value
+		}
+	}
+	if len(e.Values) > 0 {
+		props["values"] = e.Values
+	}
+	return props
+}
+
+// fresh is a new entry. replaces is the hand-in before it, which keeps its reason and its tries.
+func (e Entry) fresh(replaces string) map[string]any {
+	props := e.given()
+	for key, value := range map[string]string{"branch": e.Branch, "commit": e.Commit, "repoId": e.RepoID, "replacesId": replaces} {
+		if value != "" {
+			props[key] = value
+		}
+	}
+	props["queueId"], props["state"] = e.QueueID, domain.EntryGettingReady
+	props["handedInAt"], props["askedAt"], props["stateAt"] = stamp(e.At), stamp(e.At), stamp(e.At)
+	return props
+}
+
+// update is for an entry that waits in the queue. While a run makes it ready that goes on: a
+// commit that comes too late for it is seen when it ends.
+func (e Entry) update(rec domain.Record) map[string]any {
+	props := e.given()
+	atWork := rec.StringProp("state") == domain.EntryGettingReady || rec.StringProp("readyRunId") != "" && rec.StringProp("readyAt") == ""
+	if atWork || e.Commit == "" || e.Commit == cmp.Or(rec.StringProp("readyCommit"), rec.StringProp("commit")) {
+		return props
+	}
+	for key, value := range again(rec, e.Commit, "", e.At) {
+		props[key] = value
+	}
+	props["state"], props["timesAgain"], props["reason"] = domain.EntryGettingReady, nil, nil // somebody asked for it
+	return props
+}
+
+// timesAgain is how often an entry is made ready again by itself before it waits for a person.
+const timesAgain = 3
+
+const newerCommit = "The branch has a newer commit than the one that was ready"
+
+// again is a patch that has an entry made ready again, with the commit that it has now.
+func again(e domain.Record, commit, reason string, at time.Time) map[string]any {
+	times := e.IntProp("timesAgain") + 1
+	props := to(domain.EntryGettingReady, reason, at)
+	if times > timesAgain {
+		props = to(domain.EntryWaitsForYou, strings.TrimSpace(fmt.Sprintf("Made ready again %d times already\n%s", timesAgain, reason)), at)
+	}
+	if commit != "" {
+		props["commit"] = commit
+	}
+	props["timesAgain"], props["askedAt"] = times, stamp(at)
+	for _, key := range []string{"readyAt", "readyRunId", "readyCommit", "goesAlong"} {
+		props[key] = nil
+	}
+	return props
+}
+
+// entriesOf are the entries of a queue, the oldest first.
+func entriesOf(ctx context.Context, st *store.Store, queueID string, archived bool) ([]domain.Record, error) {
+	all, err := st.List(ctx, domain.Query{Kind: kind, Filters: map[string]string{"queueId": queueID}, IncludeArchived: archived})
+	slices.SortStableFunc(all, func(a, b domain.Record) int {
+		return cmp.Or(domain.EntryTime(a, "handedInAt").Compare(domain.EntryTime(b, "handedInAt")), a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
+	})
+	return all, err
+}
+
+// StateError means that an entry is not in a state in which this can be done.
+type StateError struct{ title, state string }
+
+func (e *StateError) Error() string {
+	return fmt.Sprintf("%q is %s, so this cannot be done with it now", e.title, strings.ReplaceAll(cmp.Or(e.state, "in no state"), "_", " "))
+}
+
+// change writes to an entry only while it is in one of the states from. Two that want the same
+// entry at the same time get it one after the other, and the second one finds it changed.
+func change(ctx context.Context, st *store.Store, id string, props map[string]any, from ...string) (domain.Record, error) {
+	return st.PatchIf(ctx, domain.Ref{Kind: kind, ID: id}, props, func(now domain.Record) error {
+		if state := now.StringProp("state"); !slices.Contains(from, state) {
+			return &StateError{title: now.Title(), state: state}
+		}
+		return nil
+	})
+}
+
+func stamp(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
+
+// to is a patch that brings an entry into a state.
+func to(state, reason string, at time.Time) map[string]any {
+	props := map[string]any{"state": state, "stateAt": stamp(at), "reason": nil}
+	if reason != "" {
+		props["reason"] = reason
+	}
+	return props
+}
+
+const triesForm = `tries has to be a list such as [{"what": "The tests alone", "ok": false, "result": "2 of 40 failed", "seconds": 3.5}]`
+
+// ParseTries reads a list of tries, also as JSON text. Another form is refused.
+func ParseTries(v any) ([]Try, error) {
+	if v == nil || v == "" {
+		return nil, nil
+	}
+	raw, isText := v.(string)
+	if !isText {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", triesForm, err)
+		}
+		raw = string(b)
+	}
+	var given []struct {
+		What    string  `json:"what"`
+		OK      *bool   `json:"ok"`
+		Result  string  `json:"result"`
+		Seconds float64 `json:"seconds"`
+	}
+	if err := json.Unmarshal([]byte(raw), &given); err != nil {
+		return nil, fmt.Errorf("%s: %w", triesForm, err)
+	}
+	out := make([]Try, len(given))
+	for i, g := range given {
+		if strings.TrimSpace(g.What) == "" || g.OK == nil {
+			return nil, fmt.Errorf("%s: number %d has no what or no ok", triesForm, i+1)
+		}
+		out[i] = Try{What: g.What, OK: *g.OK, Result: g.Result, Seconds: g.Seconds}
+	}
+	return out, nil
+}

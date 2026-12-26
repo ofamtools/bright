@@ -1,14 +1,23 @@
 package catalog
 
+// entryParams name an entry, or the ones with these branches that a run took.
+func entryParams() []ParamSpec {
+	return []ParamSpec{
+		{Name: "id", Type: "ref", TargetKind: "queue_entry"},
+		{Name: "branches", Type: "json", Description: "Instead of id: a list of branches that the run took. An empty list does nothing"},
+		{Name: "runId", Type: "ref", TargetKind: "run", Description: "The run that took them. Default: $BRIGHT_RUN_ID"},
+	}
+}
+
 // queueActions gather entries and start a pipeline with them.
 func queueActions() []ActionSpec {
-	return notBuilt([]ActionSpec{
+	return []ActionSpec{
 		{
 			ID: "queue.add", Noun: "queue", Verb: "add", Tier: "atomic", Mode: "normal",
 			Title: "Hand in to a queue", ShortLabel: "hand in",
-			Description: "Hand in one thing, such as a branch with its exact commit. The queue makes it ready and takes it when it is its turn.",
+			Description: "Hand in one thing, such as a branch. The queue makes it ready and takes it when it is its turn. A branch that waits there already gets the new text, and with a newer commit it is made ready again.",
 			Params: []ParamSpec{
-				{Name: "queueId", Type: "ref", TargetKind: "queue", Description: "Default: the queue of the repo"},
+				{Name: "queueId", Type: "ref", TargetKind: "queue", Description: "Default: the queue of the repo that the folder is in"},
 				{Name: "title", Type: "string"},
 				{Name: "branch", Type: "string", Description: "Default: the branch you are on"},
 				{Name: "commit", Type: "string", Description: "Default: the last commit of the branch"},
@@ -23,7 +32,7 @@ func queueActions() []ActionSpec {
 		{
 			ID: "queue.take", Noun: "queue", Verb: "take", Tier: "atomic", Mode: "normal", Answers: true,
 			Title: "Take what is ready", ShortLabel: "take",
-			Description: "Take the entries that are ready, the oldest first, for a run.",
+			Description: "Take the entries that are ready, the oldest first, for a run. One whose branch has a newer commit is made ready again instead. The run says with queue.done what is in, and with queue.put_back what it did not use.",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "queue", Required: true},
 				{Name: "runId", Type: "ref", TargetKind: "run", Description: "Default: $BRIGHT_RUN_ID"},
@@ -33,9 +42,30 @@ func queueActions() []ActionSpec {
 			ID: "queue.give_back", Noun: "queue", Verb: "give_back", Tier: "atomic", Mode: "normal", Sends: true,
 			Title: "Give an entry back", ShortLabel: "give back",
 			Description: "Give an entry back to the one who handed it in, with the reason.",
+			Params: append(entryParams(),
+				ParamSpec{Name: "reason", Type: "string", Required: true, Description: "Its first line is the short reason"},
+				ParamSpec{Name: "tries", Type: "json", Description: `How it was found out: [{"what": text, "ok": true or false, "result": text, "seconds": number}]`},
+			),
+		},
+		{
+			ID: "queue.done", Noun: "queue", Verb: "done", Tier: "atomic", Mode: "normal",
+			Title: "Say that an entry is in", ShortLabel: "is in",
+			Description: "Say that the work with an entry is over and it is in. A run says it of each entry that it used. What it says nothing about stays in the queue.",
+			Params:      entryParams(),
+		},
+		{
+			ID: "queue.put_back", Noun: "queue", Verb: "put_back", Tier: "atomic", Mode: "normal",
+			Title: "Put an entry back for the next run", ShortLabel: "put back",
+			Description: "Say that this run does not use an entry that it took. It is made ready again and goes into the next one. After 3 times it waits for you.",
+			Params:      append(entryParams(), ParamSpec{Name: "reason", Type: "string"}),
+		},
+		{
+			ID: "queue.use_commit", Noun: "queue", Verb: "use_commit", Tier: "atomic", Mode: "normal",
+			Title: "Say for which commit an entry is ready", ShortLabel: "use commit",
+			Description: "Say for which commit an entry becomes ready, such as the one that was accepted. The pipeline that makes it ready says it. Without it that is the one which the branch has when that pipeline ends.",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "queue_entry", Required: true},
-				{Name: "reason", Type: "string", Required: true},
+				{Name: "commit", Type: "string", Required: true, Description: "On the branch of the entry, and the one that was handed in or a later one"},
 			},
 		},
 		{
@@ -63,5 +93,5 @@ func queueActions() []ActionSpec {
 				{Name: "id", Type: "ref", TargetKind: "queue", Required: true},
 			},
 		},
-	})
+	}
 }
