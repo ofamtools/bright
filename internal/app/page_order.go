@@ -72,7 +72,7 @@ func (a *App) pageOrderView() domain.PageOrderView {
 	}
 	v := domain.PageOrderView{
 		Own: a.ownPageOrder(), Text: a.ui.settingString(domain.PageOrderSetting, ""),
-		Numbers: a.ui.settingValue(domain.PageNumbersSetting, domain.NumberOfPlace),
+		Numbers: a.pageNumbers(),
 		Closed:  lines(domain.PageGroupsClosedSetting), Opened: lines(domain.PagesOpenedSetting),
 	}
 	if a.moves.moving() != "" {
@@ -487,15 +487,30 @@ func (a *App) wayToPage(id pageID) string {
 
 // bindingLabel says what a key does. For the key of a number that is the page there now.
 func (a *App) bindingLabel(b keymap.Binding) string {
-	if b.Action != "ui.page.place" {
+	number := a.numberOf(b)
+	if number == "" {
 		return b.Label
 	}
 	for _, p := range a.pageRows() {
-		if p.Key != "" && p.Key == domain.FormatValue(b.Args["place"]) {
+		if p.Key == number {
 			return p.Title
 		}
 	}
 	return b.Label
+}
+
+// numberOf is the number in the list of pages that a key goes to, or empty. The keys that a
+// daemon from before v0.3.119 saved name it as the page.
+func (a *App) numberOf(b keymap.Binding) string {
+	switch {
+	case b.Action == "ui.page.place":
+		return domain.FormatValue(b.Args["place"])
+	case b.Action == "ui.page.goto" && a.about.savedKeys().fixedPages():
+		if page := domain.FormatValue(b.Args["page"]); len(page) == 1 && page >= "1" && page <= "9" {
+			return page
+		}
+	}
+	return ""
 }
 
 // takenNumbers are the numbers whose key g 1 to g 9 you gave to something else.
@@ -505,7 +520,7 @@ func (a *App) takenNumbers() map[string]bool {
 		taken[strconv.Itoa(n)] = true
 	}
 	for _, b := range a.keymap.AllBindings() {
-		if n, ok := strings.CutPrefix(b.Key, "g "); ok && b.Action == "ui.page.place" && domain.FormatValue(b.Args["place"]) == n {
+		if n, ok := strings.CutPrefix(b.Key, "g "); ok && a.numberOf(b) == n {
 			delete(taken, n)
 		}
 	}

@@ -17,12 +17,18 @@ import (
 
 	"bright/internal/buildinfo"
 	"bright/internal/mux"
+	"bright/internal/store"
 )
 
 // EnvDaemonHandoff points a freshly exec'd daemon binary at its mode-0600 JSON
 // state handoff file so it inherits the Unix socket listener and every live PTY
 // master FD without killing any running panes or child processes.
 const EnvDaemonHandoff = "BRIGHT_DAEMON_HANDOFF"
+
+// startWithin is how long a new daemon may take until it answers. One that ends is noticed at once.
+const startWithin = 30 * time.Second
+
+const unknownMethod = "unknown daemon method"
 
 // ErrLegacyDaemonHasLivePanes is returned when UpgradeIfNeeded encounters an
 // older daemon binary that predates in-place exec handoff (`daemon.upgrade`)
@@ -35,6 +41,7 @@ type daemonHandoff struct {
 	UnixFD     int               `json:"unixFD"`
 	Generation int               `json:"generation"`
 	StartedAt  time.Time         `json:"startedAt,omitempty"`
+	DBPath     string            `json:"dbPath,omitempty"`
 	Panes      []mux.HandoffPane `json:"panes,omitempty"`
 }
 
@@ -57,11 +64,20 @@ func SetUpgradeStartHook(fn func(dbPath, sockPath, exePath string) (*Client, err
 	}
 }
 
+// EnsureRunning is EnsureRunningWithExe with this program.
+func EnsureRunning(dbPath, sockPath string) (*Client, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("resolve executable: %w", err)
+	}
+	return EnsureRunningWithExe(dbPath, sockPath, exe)
+}
+
 // EnsureRunningWithExe connects to the daemon for (dbPath, sockPath), automatically
 // launching a detached background `<exePath> daemon serve` process if none is listening yet.
 func EnsureRunningWithExe(dbPath, sockPath, exePath string) (*Client, error) {
-	if c, err := Dial(sockPath); err == nil {
-		return c, nil
+	if c, err := Dial(sockPath); err == nil || errors.Is(err, ErrNoAnswer) {
+		return c, err
 	}
 	if strings.TrimSpace(exePath) == "" {
 		var err error
@@ -89,20 +105,68 @@ func EnsureRunningWithExe(dbPath, sockPath, exePath string) (*Client, error) {
 		_ = logFile.Close()
 		return nil, fmt.Errorf("spawn bright daemon (%s): %w", exePath, err)
 	}
-	_ = cmd.Process.Release()
 	_ = logFile.Close()
+	ended := make(chan struct{})
+	go func() { _ = cmd.Wait(); close(ended) }()
 
-	deadline := time.Now().Add(3 * time.Second)
-	var lastErr error
-	for time.Now().Before(deadline) {
+	// It moves the saved data on before it answers, and that can take a while after many releases.
+	deadline := time.Now().Add(startWithin)
+	for {
 		c, derr := Dial(sockPath)
-		if derr == nil {
-			return c, nil
+		if derr == nil || errors.Is(derr, ErrNoAnswer) {
+			return c, derr
 		}
-		lastErr = derr
-		time.Sleep(35 * time.Millisecond)
+		select {
+		case <-ended:
+			if c, err := Dial(sockPath); err == nil { // another one was first
+				return c, nil
+			}
+			return nil, fmt.Errorf("the bright daemon ended at once; %s says why", LogPath(sockPath))
+		case <-time.After(35 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("the bright daemon does not answer after %s: %w", startWithin, derr)
+		}
 	}
-	return nil, fmt.Errorf("bright daemon did not start within 3s: %w", lastErr)
+}
+
+// daemonPeer knows the version of the daemon at the other end of a connection.
+type daemonPeer struct {
+	conn    net.Conn
+	version string
+}
+
+// at asks once for each connection: an upgrade closes it.
+func (p *daemonPeer) at(conn net.Conn, ask func() string) string {
+	if p.conn != conn {
+		p.conn, p.version = conn, ask()
+	}
+	return p.version
+}
+
+// refused is the error of a call. A daemon that is older than this program does not know all
+// of its calls, and then the error says so. The caller holds reqMu.
+func (c *Client) refused(text string) error {
+	if !strings.HasPrefix(text, unknownMethod) {
+		return errors.New(text)
+	}
+	its := c.peer.at(c.reqConn, func() string {
+		var resp rpcResp
+		var st Status
+		if c.reqEnc.Encode(rpcReq{Method: "daemon.status"}) != nil {
+			return ""
+		}
+		line, err := c.reqRdr.ReadBytes('\n')
+		if err != nil || json.Unmarshal(line, &resp) != nil || json.Unmarshal(resp.Data, &st) != nil {
+			return ""
+		}
+		return st.Version
+	})
+	here := buildinfo.Current().Release()
+	if !buildinfo.Newer(here, its) {
+		return errors.New(text)
+	}
+	return fmt.Errorf("%s (%s)", store.Follows("this", here, its), text)
 }
 
 func startDaemonForUpgrade(dbPath, sockPath, exePath string) (*Client, error) {
@@ -119,7 +183,8 @@ func startDaemonForUpgrade(dbPath, sockPath, exePath string) (*Client, error) {
 // binary version/commit WITHOUT killing any live PTY panes or losing SQLite data.
 //
 //   - If no daemon is running, it starts one with exePath and returns restarted=true.
-//   - If the running daemon is already up-to-date, it leaves it untouched (restarted=false).
+//   - If the running daemon is already up-to-date, it leaves it untouched (restarted=false). If
+//     its data are not of its version yet, it has the daemon try that now.
 //   - If the running daemon is older, it performs a zero-loss in-place exec upgrade
 //     via `daemon.upgrade`, preserving the Unix socket, daemon PID, all live PTY FDs,
 //     running child processes, and full VT100 screen buffers.
@@ -128,6 +193,9 @@ func startDaemonForUpgrade(dbPath, sockPath, exePath string) (*Client, error) {
 //   - With live panes running, it refuses to kill them and returns ErrLegacyDaemonHasLivePanes.
 func UpgradeIfNeeded(dbPath, sockPath, exePath, installedVersion, installedCommit string) (restarted bool, st Status, err error) {
 	dc, dialErr := Dial(sockPath)
+	if errors.Is(dialErr, ErrNoAnswer) {
+		return false, Status{}, dialErr
+	}
 	if dialErr != nil {
 		nc, startErr := startDaemonForUpgrade(dbPath, sockPath, exePath)
 		if startErr != nil {
@@ -145,8 +213,17 @@ func UpgradeIfNeeded(dbPath, sockPath, exePath, installedVersion, installedCommi
 	}
 
 	if !buildinfo.IsOlderVersion(st.Version, st.Commit, installedVersion, installedCommit) {
-		_ = dc.Detach()
-		return false, st, nil
+		defer dc.Detach()
+		if st.Waiting {
+			return false, st, errors.New(st.DataNotReady)
+		}
+		if st.DataNotReady != "" {
+			if err := dc.MoveDataOn(); err != nil {
+				return false, st, err
+			}
+			st, err = dc.Status()
+		}
+		return false, st, err
 	}
 
 	newStatus, err := execUpgradeWithClient(dc, dbPath, sockPath, exePath, st)
@@ -161,6 +238,9 @@ func UpgradeIfNeeded(dbPath, sockPath, exePath, installedVersion, installedCommi
 // If no daemon is running, it starts one with exePath.
 func ExecUpgrade(dbPath, sockPath, exePath string) (Status, error) {
 	dc, dialErr := Dial(sockPath)
+	if errors.Is(dialErr, ErrNoAnswer) {
+		return Status{}, dialErr
+	}
 	if dialErr != nil {
 		nc, startErr := startDaemonForUpgrade(dbPath, sockPath, exePath)
 		if startErr != nil {
@@ -182,7 +262,7 @@ func execUpgradeWithClient(dc *Client, dbPath, sockPath, exePath string, st Stat
 	resp, uerr := dc.UpgradeDaemon(exePath)
 	if uerr == nil {
 		_ = dc.Detach()
-		now, err := waitDaemonGeneration(sockPath, resp.Generation, 5*time.Second)
+		now, err := waitDaemonGeneration(sockPath, resp.Generation, startWithin)
 		if err == nil && now.NotUpgraded != "" {
 			err = errors.New(now.NotUpgraded)
 		}
@@ -195,6 +275,13 @@ func execUpgradeWithClient(dc *Client, dbPath, sockPath, exePath string, st Stat
 	}
 
 	// Legacy daemon binary (predates `daemon.upgrade`): NEVER kill live panes!
+	// It is asked again, for a pane can have started since. No answer counts as a live pane.
+	if now, err := dc.Status(); err != nil {
+		_ = dc.Detach()
+		return Status{}, fmt.Errorf("%w (%s does not say which): %w", ErrLegacyDaemonHasLivePanes, st.Version, err)
+	} else {
+		st = now
+	}
 	if live := countLivePanes(st); live > 0 {
 		_ = dc.Detach()
 		return Status{}, fmt.Errorf("%w (%s, %d live pane(s)); live panes left running", ErrLegacyDaemonHasLivePanes, st.Version, live)
@@ -221,7 +308,7 @@ func isUnknownUpgradeMethod(err error) bool {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "unknown daemon method") && strings.Contains(msg, "daemon.upgrade")
+	return strings.Contains(msg, unknownMethod) && strings.Contains(msg, "daemon.upgrade")
 }
 
 func countLivePanes(st Status) int {
@@ -237,8 +324,11 @@ func countLivePanes(st Status) int {
 	return st.PaneCount
 }
 
+// openWithin is how long an upgrade waits for the new daemon to open its data.
+const openWithin = 20 * time.Second
+
 func waitDaemonGeneration(sockPath string, beforeGen int, timeout time.Duration) (Status, error) {
-	deadline := time.Now().Add(timeout)
+	deadline, answered := time.Now().Add(timeout), false
 	backoff := 20 * time.Millisecond
 	var lastErr error
 	for time.Now().Before(deadline) {
@@ -246,10 +336,16 @@ func waitDaemonGeneration(sockPath string, beforeGen int, timeout time.Duration)
 		if derr == nil {
 			st, serr := c.Status()
 			_ = c.Detach()
-			if serr == nil && st.Generation > beforeGen {
+			if serr == nil && st.Generation > beforeGen && !st.Waiting {
 				return st, nil
 			}
 			lastErr = serr
+			if st.Waiting {
+				lastErr = errors.New(st.DataNotReady)
+				if !answered {
+					deadline, answered = time.Now().Add(openWithin), true
+				}
+			}
 		} else {
 			lastErr = derr
 		}
@@ -258,10 +354,13 @@ func waitDaemonGeneration(sockPath string, beforeGen int, timeout time.Duration)
 			backoff += 15 * time.Millisecond
 		}
 	}
-	if lastErr != nil {
-		return Status{}, fmt.Errorf("upgraded daemon did not answer (gen > %d): %w", beforeGen, lastErr)
+	if answered && lastErr != nil {
+		return Status{}, lastErr
 	}
-	return Status{}, fmt.Errorf("upgraded daemon remained at generation %d after exec", beforeGen)
+	if lastErr != nil {
+		return Status{}, fmt.Errorf("the daemon began the upgrade, but the new one did not answer within %s: %w", timeout, lastErr)
+	}
+	return Status{}, fmt.Errorf("the daemon began the upgrade, but still runs as before after %s", timeout)
 }
 
 func waitSocketDown(sockPath string, timeout time.Duration) {
@@ -349,7 +448,7 @@ func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, pane
 	ln := s.listener
 	gen := s.generation
 	startedAt := s.startedAt
-	sockPath := s.sockPath
+	sockPath, dbPath := s.sockPath, s.dbPath
 	s.mu.RUnlock()
 
 	ul, ok := ln.(*net.UnixListener)
@@ -382,6 +481,7 @@ func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, pane
 		UnixFD:     unixFD,
 		Generation: gen,
 		StartedAt:  startedAt,
+		DBPath:     dbPath,
 		Panes:      panes,
 	}
 	raw, err := json.Marshal(payload)

@@ -447,4 +447,11 @@ func TestOwnerSeesWhyTheDaemonWasNotUpgraded(t *testing.T) {
 	if text := screenPlainText(a.screen); !strings.Contains(text, why) {
 		t.Errorf("About does not say it:\n%s", text)
 	}
+	const old = "The saved data are still of v0.3.4, not of v0.3.5: locked"
+	a.about.finishProbe(buildinfo.VersionStatus{DaemonRunning: true, DaemonVersion: "v0.3.5", DataNotReady: old}, nil)
+	a.screen.BeginFrame(pal.Bg)
+	a.drawAboutModal(render.Rect{X: 0, Y: 0, W: 160, H: 50}, pal)
+	if text := screenPlainText(a.screen); !strings.Contains(text, old) {
+		t.Errorf("About does not say that the data are older:\n%s", text)
+	}
 }

@@ -62,6 +62,12 @@ var defaults = sync.OnceValue(func() map[domain.Ref]domain.Builtin {
 		rec := domain.Record{Kind: "setting", ID: id, Props: props}
 		out[rec.Ref()] = builtinOf(rec)
 	}
+	for _, n := range slices.Concat(defaultNouns(), checklistNouns(), queueNouns(), []domain.NounSchema{
+		messageNoun(), changeNoun(), topicNoun(), systemSourceNoun(), decisionNoun(), dataVersionNoun(), checkInNoun(),
+	}) {
+		ref := domain.Ref{Kind: "noun", ID: n.Kind}
+		out[ref] = domain.Builtin{ID: n.Kind, Title: cmp.Or(n.Plural, n.Kind)}
+	}
 	for _, a := range catalog.BuiltinActions() {
 		if a.DefaultKey != "" {
 			id := "spec." + a.ID
@@ -74,7 +80,7 @@ var defaults = sync.OnceValue(func() map[domain.Ref]domain.Builtin {
 	return out
 })
 
-// Default is a setting or binding as it comes with this build.
+// Default is a setting, binding or noun as it comes with this build.
 func Default(ref domain.Ref) (domain.Builtin, bool) {
 	b, ok := defaults()[ref]
 	return b, ok

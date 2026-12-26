@@ -56,7 +56,7 @@ func lateNounProps() map[string][]map[string]any {
 // offerFilterModeWhereItWorks updates the saved ctrl+r and m keys of an older database: they were
 // offered in every dialog and search, also where no filter mode is used. A guard that the user
 // changed stays.
-func offerFilterModeWhereItWorks(ctx context.Context, s *Store) {
+func offerFilterModeWhereItWorks(ctx context.Context, s *Store) error {
 	for id, was := range map[string]string{
 		"bind.modal.filter_mode.insert":   "overlayOpen || filtering",
 		"bind.filter.mode.normal":         "filtering",
@@ -65,17 +65,22 @@ func offerFilterModeWhereItWorks(ctx context.Context, s *Store) {
 	} {
 		rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: id})
 		if err == nil && rec.BoolProp("builtin") && rec.StringProp("when") == was {
-			_, _ = s.SetProperty(ctx, rec.Ref(), "when", "filterByMode")
+			if _, err := s.SetProperty(ctx, rec.Ref(), "when", "filterByMode"); lockedOut(err) != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 // hideCleanupOnWorkTabs updates the saved x key of an older database: the Dirty, Worktrees
 // and Repos tabs only read, so they must not offer it. A guard that the user changed stays.
-func hideCleanupOnWorkTabs(ctx context.Context, s *Store) {
+func hideCleanupOnWorkTabs(ctx context.Context, s *Store) error {
 	rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.worktree.cleanup"})
 	const first, second = "focusedKind==worktree", "focusedKind==worktree && page!=worktrees && page!=repos"
 	if when := rec.StringProp("when"); err == nil && rec.BoolProp("builtin") && (when == first || when == second) {
-		_, _ = s.SetProperty(ctx, rec.Ref(), "when", second+" && page!=dirty")
+		_, err = s.SetProperty(ctx, rec.Ref(), "when", second+" && page!=dirty")
+		return lockedOut(err)
 	}
+	return nil
 }

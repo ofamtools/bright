@@ -84,6 +84,14 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 			if ref.Kind == "noun" { // a new version adds fields to nouns
 				continue
 			}
+			if ref.Kind == "harness" { // it learns once if a program keeps what is typed; what stood there stays
+				for name, was := range old.Props {
+					if !reflect.DeepEqual(was, now.Props[name]) {
+						t.Errorf("start %d: %s has another %s", start, ref, name)
+					}
+				}
+				continue
+			}
 			if !there || !reflect.DeepEqual(old.Props, now.Props) || !old.UpdatedAt.Equal(now.UpdatedAt) {
 				t.Errorf("start %d: %s was changed or is gone", start, ref)
 			}

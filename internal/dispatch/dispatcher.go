@@ -278,7 +278,7 @@ func (d *Dispatcher) resolveTargetRef(ctx context.Context, kind, query string, a
 	live := kind == "pane" && d.mux != nil
 	if !live && !allowNew {
 		rec, err := d.store.ResolveRef(ctx, kind, query)
-		return rec.ID, err
+		return rec.ID, d.store.NotAnother(ctx, domain.Ref{Kind: kind, ID: strings.TrimPrefix(query, kind+":")}, rec, err)
 	}
 	rows, err := d.store.List(ctx, domain.Query{Kind: kind})
 	if err != nil {

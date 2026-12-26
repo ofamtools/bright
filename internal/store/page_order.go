@@ -72,7 +72,7 @@ func (s *Store) TakeBack(ctx context.Context, ref domain.Ref, seq int64, props m
 // numbersNameThePlace updates the saved keys g 1 to g 9 and alt+1 to alt+9 of an older database:
 // they named a page by its old number, and now mean the page that shows the number. A key that
 // the user changed stays.
-func numbersNameThePlace(ctx context.Context, s *Store) {
+func numbersNameThePlace(ctx context.Context, s *Store) error {
 	for _, b := range catalog.BuiltinBindings() {
 		place, ok := b.Args["place"].(string)
 		if !ok || b.Action != "ui.page.place" {
@@ -84,9 +84,12 @@ func numbersNameThePlace(ctx context.Context, s *Store) {
 		}
 		args, ok := rec.Props["args"].(map[string]any)
 		if ok && len(args) == 1 && domain.FormatValue(args["page"]) == place {
-			_ = s.NoteOn(ctx, rec.Ref(), map[string]any{"action": b.Action, "args": b.Args})
+			if err := lockedOut(s.NoteOn(ctx, rec.Ref(), map[string]any{"action": b.Action, "args": b.Args})); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 func pageOrderSettings() map[string]map[string]any {
