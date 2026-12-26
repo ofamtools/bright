@@ -42,6 +42,10 @@ func TestAValueIsOnlyText(t *testing.T) {
 		`case a in a) printf %s {{v}} ;; esac`,
 		`if [ -n {{v}} ]; then (printf %s {{v}}); fi`,
 		`true "${HOME:-"}"}" $((1 + (2))) <<<x; printf %s {{v}}`,
+		"true <<'EOF'\nit's $((\nEOF\nprintf %s {{v}}",
+		"cat <<'EOF' >/dev/null; printf %s {{v}}\nx\nEOF",
+		"true <<-A <<- B\n\tA\nx\n\tB\nprintf %s {{v}}",
+		`[[ a == a ]] && eval true && printf %s {{v}}`,
 	} {
 		step, err := ExpandStep(StepSpec{Command: command}, scope)
 		if err != nil {
