@@ -1,4 +1,31 @@
 [
+{
+  "version": "v0.3.114",
+  "date": "2026-12-26",
+  "summary": "Show in Finder, and approving a pull request asks first",
+  "changes": [
+    {
+      "text": "Show in Finder, on everything that has a place on disk",
+      "where": "Files",
+      "open": "files",
+      "steps": [
+        {"key": "g F", "does": "opens the Finder with the file or folder selected"}
+      ],
+      "expect": "Works on repos, worktrees, panes, tasks, documents and runs too. If the file is gone, Bright says so.",
+      "feature": "Files"
+    },
+    {
+      "text": "Approving a pull request asks first",
+      "where": "Data",
+      "open": "data",
+      "steps": [
+        {"key": "a", "does": "on a pull request: asks, with Not Now chosen first"}
+      ],
+      "expect": "Before, it was sent at once. Agents cannot approve. It says approved only when GitHub took it.",
+      "feature": "Pull requests"
+    }
+  ]
+},
   {
     "version": "v0.3.113",
     "date": "2026-12-26",
