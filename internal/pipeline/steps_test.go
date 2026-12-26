@@ -11,18 +11,23 @@ import (
 
 // A field that StepSpecs forgets is one that neither the page nor a run knows of.
 func TestEveryFieldOfAStepComesThrough(t *testing.T) {
+	ten := 10
 	want := StepSpec{
 		ID: "s", Name: "Wash", Kind: "shell", Command: "c", Expect: "e", Harness: "h", Prompt: "p", Action: "a", Args: map[string]any{"n": "1"},
 		LoopBackTo: "x", MaxRetries: 2, RequireCleanTree: true, CommitAfterStep: true, LockedFiles: []string{"f"}, ContractSHA: "sha",
 		StepFields: domain.StepFields{
 			Answers: map[string]domain.StepAnswer{"clean": {Go: "on", To: "x", NeedsReason: true, Times: 2, Then: "end", Skip: []string{"y"}}},
 			NotBy:   []string{"x"}, Remember: "commit", OnlyWhenSent: true, PaneID: "pane-1", CleanEnv: true,
-			Handoff: true, Model: "m", WhenDone: "stop", CheckInFields: domain.CheckInFields{NoCheckIns: true},
+			Handoff: true, Model: "small", WhenDone: "stop",
+			CheckInFields: domain.CheckInFields{
+				NoCheckIns: true, AskDoneAfter: []int{1}, AskDoneText: "d", AskLongAfter: 2, AskLongEvery: 3, AskLongText: "l",
+				AskStuckAfter: &ten, AskStuckEvery: &ten, AskStuckAgain: &ten, AskStuckText: "s",
+			},
 		},
 	}
-	for _, part := range []reflect.Value{reflect.ValueOf(want), reflect.ValueOf(want.StepFields)} {
+	for _, part := range []reflect.Value{reflect.ValueOf(want), reflect.ValueOf(want.StepFields), reflect.ValueOf(want.CheckInFields)} {
 		for i := range part.NumField() {
-			if f := part.Type().Field(i); f.IsExported() && f.Tag.Get("json") != "-" && part.Field(i).IsZero() {
+			if f := part.Type().Field(i); f.Tag.Get("json") != "-" && part.Field(i).IsZero() {
 				t.Errorf("this test has nothing in the field %s", f.Name)
 			}
 		}

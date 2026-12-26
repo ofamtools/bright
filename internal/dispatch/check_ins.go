@@ -237,7 +237,7 @@ func (k *checkInKeeper) patchWaiting(ctx context.Context, rec domain.Record, pro
 
 // follows reports whether somebody waits for the steps of a run.
 func (d *Dispatcher) follows(runID string) bool {
-	busy, ok := d.pipeline.(interface{ Active() ([]string, error) })
+	busy, ok := d.pipeline.(pipeline.Follower)
 	if !ok {
 		return true
 	}
