@@ -297,7 +297,7 @@ func (d *Dispatcher) coordinationReport(ctx context.Context, actionID string, ar
 		if err != nil {
 			return Result{}, err
 		}
-		lane = made.Data.(domain.Record)
+		lane = made.Done.(domain.Record)
 	} else {
 		adopt := w.paneID() != "" && w.records().PaneOf(lane) == ""
 		if adopt { // a lane that nobody has yet
@@ -336,7 +336,7 @@ func (d *Dispatcher) coordinationReport(ctx context.Context, actionID string, ar
 	res := Result{ActionID: actionID, Message: fmt.Sprintf("%s %s: %s (%s)", did, lane.Ref(), lane.Title(), domain.LaneStatus(lane))}
 	for _, it := range recs.Board(ctx, repo).Trim(coordinationFilesShown).Items {
 		if it.LaneID == lane.ID {
-			res.Data = map[string]any{"entry": it}
+			res.Done = map[string]any{"entry": it}
 			res.Warnings = overlapSentences(it)
 			res.Message += ", " + domain.CountFiles(it.ChangedN) + " changed"
 		}
@@ -366,7 +366,7 @@ func (d *Dispatcher) coordinationDone(ctx context.Context, actionID string, args
 	if lane, err = d.store.Patch(ctx, lane.Ref(), patch); err != nil {
 		return Result{}, err
 	}
-	res := Result{ActionID: actionID, Message: fmt.Sprintf("Closed %s: %s (%s)", lane.Ref(), lane.Title(), domain.LaneStatus(lane)), Data: map[string]any{"lane": lane}}
+	res := Result{ActionID: actionID, Message: fmt.Sprintf("Closed %s: %s (%s)", lane.Ref(), lane.Title(), domain.LaneStatus(lane)), Done: map[string]any{"lane": lane}}
 	if w.hasTurn() {
 		res.Warnings = append(res.Warnings, "you still have the release turn: coordination release_done gives it back")
 	}
@@ -402,7 +402,7 @@ func (d *Dispatcher) claimRelease(ctx context.Context, actionID string, args map
 	}
 	return Result{
 		ActionID: actionID, Message: fmt.Sprintf("You have the release turn of %s. Give it back with: bright coordination release_done", repo.Title()),
-		Data: map[string]any{"release": w.records().Release(repo)},
+		Done: map[string]any{"release": w.records().Release(repo)},
 	}, nil
 }
 

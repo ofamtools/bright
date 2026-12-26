@@ -19,7 +19,7 @@ func messageActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "message.list", Answers: true, Noun: "message", Verb: "list", Tier: "atomic", Mode: "normal",
+			ID: "message.list", Noun: "message", Verb: "list", Tier: "atomic", Mode: "normal",
 			Title: "List messages", ShortLabel: "messages",
 			Description: "List the messages to panes with their state: waiting, approved, sent or dropped. The note says what a message waits for.",
 			Params: []ParamSpec{

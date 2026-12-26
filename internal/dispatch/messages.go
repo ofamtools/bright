@@ -65,7 +65,7 @@ func (s Sending) Note() string {
 
 func (s Sending) result(actionID string) Result {
 	note := s.Note()
-	return Result{ActionID: actionID, Message: strings.ToUpper(note[:1]) + note[1:], Data: s.Message, Warnings: []string{note}}
+	return Result{ActionID: actionID, Message: strings.ToUpper(note[:1]) + note[1:], Done: s.Message, Warnings: []string{note}}
 }
 
 // deliverer types a text into a pane, unless its input box holds unsent text.
@@ -270,7 +270,7 @@ func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string,
 			return sending.result(actionID), nil
 		}
 		turn, err := d.recordTurn(ctx, t)
-		return Result{ActionID: actionID, Message: "Sent to " + d.paneName(ctx, t.PaneID), Data: turn}, err
+		return Result{ActionID: actionID, Message: "Sent to " + d.paneName(ctx, t.PaneID), Done: turn}, err
 
 	case "message.list":
 		filters := map[string]string{}
@@ -302,7 +302,7 @@ func (d *Dispatcher) dispatchMessageAction(ctx context.Context, actionID string,
 		if on {
 			msg = "Messages go through without your okay until you are back"
 		}
-		return Result{ActionID: actionID, Message: msg, Data: rec}, err
+		return Result{ActionID: actionID, Message: msg, Done: rec}, err
 	}
 
 	rec, err := d.store.Get(ctx, domain.Ref{Kind: "message", ID: strArg(args, "id")})
@@ -361,7 +361,7 @@ func (d *Dispatcher) approveMessage(ctx context.Context, rec domain.Record, args
 	if now {
 		msg = "Sends now: "
 	}
-	return Result{ActionID: "message.approve", Message: msg + rec.Title(), Data: rec}, err
+	return Result{ActionID: "message.approve", Message: msg + rec.Title(), Done: rec}, err
 }
 
 // holdMessage takes the okay back, so the courier leaves the message alone.
@@ -374,7 +374,7 @@ func (d *Dispatcher) holdMessage(ctx context.Context, rec domain.Record, actionI
 		patch[k] = v
 	}
 	rec, err := d.store.Patch(ctx, rec.Ref(), patch)
-	return Result{ActionID: actionID, Message: done + rec.Title(), Data: rec}, err
+	return Result{ActionID: actionID, Message: done + rec.Title(), Done: rec}, err
 }
 
 func (d *Dispatcher) paneName(ctx context.Context, paneID string) string {

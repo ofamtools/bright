@@ -167,7 +167,7 @@ func TestActionsForSeveralHaveAHandler(t *testing.T) {
 	h := newUI(t)
 	for _, sp := range h.a.catalog.All() {
 		args := commandArgs(sp, domain.Record{Kind: sp.Noun, ID: "no-such-record"}, true)
-		if args["id"] == nil || sp.Single || sp.Answers {
+		if args["id"] == nil || sp.Single {
 			continue
 		}
 		if _, err := h.a.dispatcher.Execute(context.Background(), sp.ID, args); err != nil && strings.Contains(err.Error(), "no handler") {

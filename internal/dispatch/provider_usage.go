@@ -123,7 +123,7 @@ func (d *Dispatcher) handleUsageRefresh(ctx context.Context, args map[string]any
 	return Result{
 		ActionID: "usage.refresh",
 		Message:  msg,
-		Data: map[string]any{
+		Done: map[string]any{
 			"providers":   specs,
 			"records":     records,
 			"warnings":    warnings,

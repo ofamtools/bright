@@ -292,7 +292,7 @@ func (d snapshotData) bindingToEntry(b domain.Record, bucket string, shared bool
 		title:       title,
 		description: spec.Description,
 		tier:        cmp.Or(spec.Tier, "atomic"),
-		marks:       marksOf(spec.Answers, spec.Single, spec.Sends),
+		marks:       marksOf(spec.Single, spec.Sends),
 		binding:     b,
 		hasBinding:  true,
 		key:         strings.TrimSpace(b.StringProp("key")),
@@ -452,7 +452,7 @@ func (d snapshotData) entriesFor(row nounRow) []actionEntry {
 			title:       cmp.Or(a.Title, a.ID),
 			description: a.Description,
 			tier:        cmp.Or(a.Tier, "atomic"),
-			marks:       marksOf(a.Answers, a.Single, a.Sends),
+			marks:       marksOf(a.Single, a.Sends),
 			mode:        a.Mode,
 			when:        a.When,
 			bucket:      bucket,
@@ -687,12 +687,12 @@ func pluralWord(n int, word string) string {
 }
 
 // marksOf says what is special about an action, as the catalog has it.
-func marksOf(answers, single, sends bool) string {
+func marksOf(single, sends bool) string {
 	text := ""
 	for _, m := range []struct {
 		on   bool
 		name string
-	}{{answers, "answers"}, {single, "one at a time"}, {sends, "sends"}} {
+	}{{single, "one at a time"}, {sends, "sends"}} {
 		if m.on {
 			text += " · " + m.name
 		}

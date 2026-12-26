@@ -146,6 +146,7 @@ type uiState struct {
 	inspectorPinRef     domain.Ref
 	yankRec             *domain.Record
 	yankText            string
+	kept                *ranAction // an answer that waits for the owner to open the Result page
 	winPrefixPending    bool
 	searchBuf           *textedit.Buffer
 	searchEditing       bool

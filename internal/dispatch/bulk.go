@@ -91,7 +91,7 @@ func (d *Dispatcher) dispatchRecordToggleMark(ctx context.Context, actionID stri
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("%s marked=%v", rec.Ref(), next),
-		Data:     updated,
+		Done:     updated,
 	}, nil
 }
 
@@ -119,7 +119,7 @@ func (d *Dispatcher) dispatchRecordClearMarks(ctx context.Context, actionID stri
 	return Result{
 		ActionID: actionID,
 		Message:  msg,
-		Data: map[string]any{
+		Done: map[string]any{
 			"count": len(clearedRefs),
 			"refs":  clearedRefs,
 		},
@@ -298,7 +298,7 @@ func (d *Dispatcher) dispatchBulkApply(ctx context.Context, actionID string, arg
 		return Result{
 			ActionID: actionID,
 			Message:  "No marked records to process",
-			Data:     summary,
+			Done:     summary,
 		}, nil
 	}
 
@@ -365,7 +365,7 @@ func (d *Dispatcher) dispatchBulkApply(ctx context.Context, actionID string, arg
 	return Result{
 		ActionID: actionID,
 		Message:  msg,
-		Data:     summary,
+		Done:     summary,
 	}, nil
 }
 
@@ -483,7 +483,7 @@ func (d *Dispatcher) dispatchCompanionPaneSpawn(ctx context.Context, actionID st
 	}
 	if rec, ok := res.Data.(domain.Record); ok {
 		if patched, perr := d.store.Patch(ctx, rec.Ref(), map[string]any{"sideRole": sideRole}); perr == nil {
-			res.Data = patched
+			res.Done = patched
 		}
 		if parentID != "" {
 			_, _ = d.store.Relate(ctx, rec.Ref(), "child_of", domain.Ref{Kind: "pane", ID: parentID}, nil)

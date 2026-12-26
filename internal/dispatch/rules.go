@@ -286,7 +286,7 @@ func (d *Dispatcher) dispatchRuleAction(ctx context.Context, actionID string, ar
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Created rule %s (%s.%s -> %s)", rec.Title(), targetKind, property, toValue),
-			Data:     rec,
+			Done:     rec,
 		}, nil
 
 	case "rule.toggle":
@@ -310,7 +310,7 @@ func (d *Dispatcher) dispatchRuleAction(ctx context.Context, actionID string, ar
 		return Result{
 			ActionID: actionID,
 			Message:  fmt.Sprintf("Rule %s enabled=%v", updated.Title(), next),
-			Data:     updated,
+			Done:     updated,
 		}, nil
 
 	case "rule.test":

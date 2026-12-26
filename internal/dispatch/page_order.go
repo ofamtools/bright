@@ -93,7 +93,7 @@ func (d *Dispatcher) changeOrder(ctx context.Context, pin *pinEdit, change func(
 	if _, err := d.store.Patch(ctx, pageOrderRef, props); err != nil {
 		return Result{}, err
 	}
-	return Result{Message: message, Data: view.Text}, nil
+	return Result{Message: message, Done: view.Text}, nil
 }
 
 // whoOrders names who changes the order: you with your keys, or the agent of a pane.
@@ -178,7 +178,7 @@ func (d *Dispatcher) takeBackOrder(ctx context.Context) (res Result, ok bool, er
 		return Result{}, true, err
 	}
 	view.Text = text
-	return Result{Message: takenBack(c.After, view.Layout(rows)), Data: c.After.StringProp("moved")}, true, nil
+	return Result{Message: takenBack(c.After, view.Layout(rows)), Done: c.After.StringProp("moved")}, true, nil
 }
 
 func cutPin(text string) (back bool, seq, token string, ok bool) {

@@ -137,7 +137,7 @@ func (d *Dispatcher) dispatchQuestionAskBatch(ctx context.Context, actionID stri
 	return Result{
 		ActionID: actionID,
 		Message:  fmt.Sprintf("Created batch questionnaire %q (%s · %d question(s))", batchTitle, batchID, len(created)),
-		Data:     data,
+		Done:     data,
 	}, nil
 }
 
@@ -337,7 +337,7 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 	return Result{
 		ActionID: actionID,
 		Message:  msg,
-		Data:     bundle,
+		Done:     bundle,
 		Warnings: warnings,
 		Meta:     meta,
 	}, nil

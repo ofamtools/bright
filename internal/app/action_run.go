@@ -3,6 +3,7 @@ package app
 import (
 	"sync"
 
+	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/page"
 )
@@ -13,6 +14,7 @@ type actionRun struct {
 	mu      sync.Mutex
 	from    page.Page // the page that started it, nil when nothing runs
 	out     page.Outcome
+	answers map[string]any // what it answered, by the title of the record
 	news    bool
 	stopped bool
 }
@@ -25,7 +27,7 @@ func (r *actionRun) begin(from page.Page, out page.Outcome) bool {
 		return false
 	}
 	out.Running = true
-	r.from, r.out, r.news, r.stopped = from, out, true, false
+	r.from, r.out, r.news, r.stopped, r.answers = from, out, true, false, map[string]any{}
 	return true
 }
 
@@ -59,6 +61,22 @@ func (r *actionRun) stop() {
 	if r.from != nil && r.out.Running {
 		r.stopped, r.out.Stopping, r.news = true, true, true
 	}
+}
+
+func (r *actionRun) gave(rec domain.Record, answer any) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	title := rec.Title()
+	if _, same := r.answers[title]; same {
+		title += " (" + rec.ID + ")"
+	}
+	r.answers[title] = answer
+}
+
+func (r *actionRun) given() map[string]any {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.answers
 }
 
 func (r *actionRun) end() {
@@ -105,6 +123,20 @@ func (w *windowCalls) hand(run, wake func()) {
 	<-done
 }
 
+// leave has the window do run before its next frame, without waiting for it.
+func (w *windowCalls) leave(run, wake func()) {
+	w.mu.Lock()
+	w.list = append(w.list, run)
+	w.mu.Unlock()
+	wake()
+}
+
+func (w *windowCalls) waiting() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.list) > 0
+}
+
 func (w *windowCalls) take() []func() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -148,6 +180,7 @@ func (a *App) followRun() {
 	for _, do := range a.calls.take() {
 		do()
 	}
+	a.followKept()
 	from, out, ok := a.run.take()
 	if !ok {
 		return
@@ -165,4 +198,7 @@ func (a *App) followRun() {
 		text += ". The rows say why."
 	}
 	a.setStatus(text, none)
+	if answers := a.run.given(); len(answers) > 0 {
+		a.finishedLate(ranAction{ID: out.Action, Res: dispatch.Result{Message: text, Data: answers}, From: pageResult})
+	}
 }

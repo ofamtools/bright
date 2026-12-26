@@ -33,7 +33,6 @@ type Action struct {
 	Tier, Mode, DefaultKey, ShortLabel string
 	When                               string
 	TargetKinds                        []string
-	Answers                            bool // people run it for what it returns
 	Single, Sends                      bool // one record at a time; asks before it goes to several
 }
 

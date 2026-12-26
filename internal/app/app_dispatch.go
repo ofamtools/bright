@@ -140,6 +140,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		if target == string(pageResult) {
 			a.switchPage(pageResult)
+			a.openKept()
 			return dispatch.Result{Message: "Page -> Result"}, true, nil
 		}
 		if target == string(pageSystem) {
@@ -360,7 +361,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if err != nil {
 			return dispatch.Result{}, true, err
 		}
-		return dispatch.Result{Message: formatAttachmentToast(recs), Data: recs}, true, nil
+		return dispatch.Result{Message: formatAttachmentToast(recs), Done: recs}, true, nil
 	case "scope.pick":
 		if id := strings.TrimSpace(domain.FormatValue(args["id"])); id != "" {
 			a.switchScope(id)

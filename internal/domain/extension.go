@@ -41,11 +41,9 @@ type ExtensionActionSpec struct {
 	OutputMode  string              `json:"outputMode,omitempty"`
 	Params      []catalog.ParamSpec `json:"params,omitempty"`
 	Destructive bool                `json:"destructive,omitempty"`
-	// Answers means that people run it for what it returns, so Bright shows that on a page.
-	Answers bool     `json:"answers,omitempty"`
-	Single  bool     `json:"single,omitempty"`
-	Sends   bool     `json:"sends,omitempty"`
-	Tags    []string `json:"tags,omitempty"`
+	Single      bool                `json:"single,omitempty"`
+	Sends       bool                `json:"sends,omitempty"`
+	Tags        []string            `json:"tags,omitempty"`
 }
 
 // ExtensionSpec is the pure value object for a discovered or configured `bright-*` CLI extension.
@@ -79,7 +77,6 @@ type CLIActionSpec struct {
 	Enabled         bool                `json:"enabled"`
 	TimeoutSeconds  int                 `json:"timeoutSeconds,omitempty"`
 	Params          []catalog.ParamSpec `json:"params,omitempty"`
-	Answers         bool                `json:"answers,omitempty"`
 	Single          bool                `json:"single,omitempty"`
 	Sends           bool                `json:"sends,omitempty"`
 	Tags            []string            `json:"tags,omitempty"`
@@ -311,7 +308,6 @@ func normalizeExtensionAction(extName string, act ExtensionActionSpec) (Extensio
 		OutputMode:  NormalizeCLIActionOutputMode(act.OutputMode),
 		Params:      params,
 		Destructive: act.Destructive,
-		Answers:     act.Answers,
 		Single:      act.Single,
 		Sends:       act.Sends,
 		Tags:        slices.Clone(act.Tags),
@@ -437,7 +433,6 @@ func (a ExtensionActionSpec) ToCLIActionSpec(ext ExtensionSpec) CLIActionSpec {
 		OutputMode:      NormalizeCLIActionOutputMode(a.OutputMode),
 		Enabled:         ext.Enabled,
 		Params:          slices.Clone(a.Params),
-		Answers:         a.Answers,
 		Single:          a.Single,
 		Sends:           a.Sends,
 		Tags:            slices.Clone(a.Tags),
@@ -467,7 +462,6 @@ func ParseCLIAction(rec Record) CLIActionSpec {
 		Enabled:         enabled,
 		TimeoutSeconds:  rec.IntProp("timeoutSeconds"),
 		Params:          ParseCLIActionParams(rec.Props["params"]),
-		Answers:         rec.BoolProp("answers"),
 		Single:          rec.BoolProp("single"),
 		Sends:           rec.BoolProp("sends"),
 		Tags:            Strings(rec.Props["tags"]),
@@ -483,7 +477,6 @@ func (c CLIActionSpec) ToProps() map[string]any {
 		"description": c.Description,
 		"enabled":     c.Enabled,
 		"outputMode":  NormalizeCLIActionOutputMode(c.OutputMode),
-		"answers":     c.Answers,
 		"single":      c.Single,
 		"sends":       c.Sends,
 	}
@@ -526,7 +519,6 @@ func (c CLIActionSpec) ToActionSpec() catalog.ActionSpec {
 		Mode:        "normal",
 		ShortLabel:  cmp.Or(strings.TrimSpace(c.Title), id),
 		Params:      slices.Clone(c.Params),
-		Answers:     c.Answers,
 		Single:      c.Single,
 		Sends:       c.Sends,
 	}

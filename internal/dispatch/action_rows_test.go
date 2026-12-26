@@ -236,8 +236,12 @@ func TestActions(t *testing.T) {
 				}
 			}
 			before := dataNow(t, st)
-			if _, err := New(st, cat, nil, nil).Execute(t.Context(), row.action, row.args); err != nil {
+			res, err := New(st, cat, nil, nil).Execute(t.Context(), row.action, row.args)
+			if err != nil {
 				t.Fatal(err)
+			}
+			if _, answered := res.Answer(); answered {
+				t.Error("it changes data, and gives that as an answer: the owner would be taken to another page. Set Done, not Data")
 			}
 			checkRow(t, row, changesOf(before, dataNow(t, st)))
 		})

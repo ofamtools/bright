@@ -54,7 +54,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Saved command %s (%s)", rec.Title(), rec.ID), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Saved command %s (%s)", rec.Title(), rec.ID), Done: rec}, true, nil
 
 	case "command.list", "command.pick":
 		recs, err := d.store.List(ctx, domain.Query{Kind: "command", Limit: 500})
@@ -183,7 +183,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if fresh, ferr := d.store.Get(ctx, rec.Ref()); ferr == nil {
 			rec = fresh
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Created page %s (%s)", rec.Title(), rec.ID), Data: rec, UIEffect: "page.open"}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created page %s (%s)", rec.Title(), rec.ID), Done: rec, UIEffect: "page.open"}, true, nil
 
 	case "page.update":
 		id := strings.TrimSpace(strArg(args, "id"))
@@ -211,7 +211,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Updated page %s (%s)", rec.Title(), rec.ID), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Updated page %s (%s)", rec.Title(), rec.ID), Done: rec}, true, nil
 
 	case "page.list":
 		recs, err := d.store.List(ctx, domain.Query{Kind: "page", Limit: 500})
@@ -253,7 +253,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 				return Result{}, true, err
 			}
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Opened page %s", rec.Title()), Data: rec, UIEffect: "page.open"}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Opened page %s", rec.Title()), Done: rec, UIEffect: "page.open"}, true, nil
 
 	case "page.tabs":
 		list, err := d.pageTabs(ctx)
@@ -277,7 +277,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if rec.BoolProp("pinned") {
 			message = rec.Title() + " is pinned: g b on the page takes its tab off"
 		}
-		return Result{ActionID: actionID, Message: message, Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: message, Done: rec}, true, nil
 
 	case "web.open":
 		url := strings.TrimSpace(strArg(args, "url"))
@@ -289,7 +289,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		}
 		if url != "" {
 			openExternalAsync(url)
-			return Result{ActionID: actionID, Message: "Opened Web UI -> " + url, Data: map[string]any{"url": url}, UIEffect: "web.open"}, true, nil
+			return Result{ActionID: actionID, Message: "Opened Web UI -> " + url, Done: map[string]any{"url": url}, UIEffect: "web.open"}, true, nil
 		}
 		return Result{ActionID: actionID, Message: "Web UI not running (run `bright web open` or `bright web serve`)", UIEffect: "web.open"}, true, nil
 
@@ -322,7 +322,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 			return Result{}, true, err
 		}
 		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "task", ID: strArg(args, "taskId")})
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Created schedule %s (every %ds)", rec.Title(), every), Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Created schedule %s (every %ds)", rec.Title(), every), Done: rec}, true, nil
 
 	case "schedule.toggle":
 		ref := domain.Ref{Kind: "schedule", ID: strArg(args, "id")}
@@ -343,7 +343,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Schedule %s enabled=%v", rec.Title(), next), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Schedule %s enabled=%v", rec.Title(), next), Done: updated}, true, nil
 
 	case "schedule.run_now":
 		ref := domain.Ref{Kind: "schedule", ID: strArg(args, "id")}
@@ -428,7 +428,7 @@ func (d *Dispatcher) dispatchWorkspaceAction(ctx context.Context, actionID strin
 		if err != nil {
 			return Result{}, true, err
 		}
-		return Result{ActionID: actionID, Message: fmt.Sprintf("Pomodoro %s -> %s", updated.Title(), state), Data: updated}, true, nil
+		return Result{ActionID: actionID, Message: fmt.Sprintf("Pomodoro %s -> %s", updated.Title(), state), Done: updated}, true, nil
 	}
 	return Result{}, false, nil
 }
@@ -479,7 +479,7 @@ func (d *Dispatcher) updatePomodoro(ctx context.Context, id, target string) (Res
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{ActionID: "pomodoro." + target, Message: fmt.Sprintf("Pomodoro %s -> %s", updated.Title(), updated.StringProp("state")), Data: updated}, nil
+	return Result{ActionID: "pomodoro." + target, Message: fmt.Sprintf("Pomodoro %s -> %s", updated.Title(), updated.StringProp("state")), Done: updated}, nil
 }
 
 func parseBlocksArg(raw any) any {
