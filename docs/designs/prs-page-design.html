@@ -33,7 +33,8 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <tr><td>One page, both lists</td><td>Everything on one screen.</td><td>Two different sets of columns under each other. At 132 columns the second list is below the fold as soon as you have ten of your own.</td><td class="d">no</td></tr>
 <tr><td>Two pages</td><td>Simple.</td><td>Two places in the side list for one subject, two reads, two signs.</td><td class="d">no</td></tr></table></div>
 <p>The tab line shows both counts and the sign for new, so the other list is never out of sight: <code>[Mine 9]  To review 6 ● 2</code>. A third tab, <b>Reading</b>, shows what Bright did by itself (see <a href="#reading">Reading</a>).</p>
-<p>The page is built like the Worktrees tab of Work: a line of tabs, one summary line, a grouped list on the left and the detail of the row in focus on the right. On a narrow screen the detail takes the place of the list, as on Decisions.</p>
+<p><b>The tabs are at the side.</b> Mine, To review and Reading are entries under "Pull requests" in the side list, as the tabs of other pages are now, each with its count. The pictures still show the older row of tabs on top; the real page has no such row.</p>
+<p>The page is built like the Worktrees tab of Work: one summary line, a grouped list on the left and the detail of the row in focus on the right. On a narrow screen the detail takes the place of the list, as on Decisions.</p>
 
 <h2 id="mine">Mine</h2>
 <p>Groups, in this order. A pull request is in the first group whose reason holds. The reason is written in the WHY column, never only a colour.</p>
@@ -132,8 +133,9 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <tr><td><kbd>R</kbd></td><td>reads now</td><td class="g">new</td></tr></table></div>
 <h3>Others see the result: asks first</h3>
 <p>Approve (<kbd>a</kbd>), ask for changes (<kbd>X</kbd>), comment or answer a comment (<kbd>C</kbd>), merge, mark ready, close. These three have keys; merge, ready and close are in the action list (<kbd>;</kbd>) only, so that no single key merges.</p>
-<p>Each opens the same question (picture 4). It shows: the pull request, whose it is, the account it is sent as, the state read a moment ago, how much of the diff and the comments you opened, and the exact text that is sent, in a box. <kbd>enter</kbd> sends, <kbd>e</kbd> changes the text, <kbd>esc</kbd> leaves it. If the pull request changed since the text was written (new commits, new comments), the question says so before you can send.</p>
-<div class="warn"><b>Found while reading the code:</b> the action <code>pr.approve</code> that exists (key <kbd>a</kbd> on a pull request) sends the approval to GitHub at once, without a question. Step 1 puts the question in front of it.</div>
+<p>Each opens the same question (picture 4). It shows: the pull request, whose it is, the account it is sent as, the state read a moment ago, how much of the diff and the comments you opened, and the exact text that is sent, in a box. <b>The safe button, "Not now", is chosen first</b>, as in Bright's other questions, and yes has no key of its own: <kbd>a</kbd> and then <kbd>enter</kbd> sends nothing. You move to "Send" and press <kbd>enter</kbd>; <kbd>e</kbd> changes the text, <kbd>esc</kbd> leaves it. (Picture 4 still shows "Send" chosen first; that is wrong.) If the pull request changed since the text was written (new commits, new comments), the question says so before you can send.</p>
+<div class="warn"><b>Found while reading the code:</b> the action <code>pr.approve</code> (key <kbd>a</kbd> on a pull request) sent the approval to GitHub at once, without a question. This is fixed on its own, on the branch <code>fix/approve-asks</code>: it asks first, and a call by an agent is refused.</div>
+<div class="warn"><b>Still open, yours to decide:</b> <code>pr.babysit</code> marks a draft pull request ready when its checks pass (<code>readyOnGreen</code>, on unless told otherwise) and adds reviewers, without asking. <code>pr.create</code> pushes the branch and opens the pull request without asking. Both are used by pipeline steps that run alone. Step 4 decides whether they ask too.</div>
 <h3>Agents</h3>
 <ul>
 <li>An agent may read: files, commits, diff, checks, logs, comments. It may write in its own worktree and write a draft of a review or an answer into a Bright document.</li>
@@ -189,10 +191,10 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 
 <h2 id="steps">Steps</h2>
 <ol class="flow">
-<li><b>See them</b><span>The reader for both accounts, the new properties, the page with Mine and To review, the summary line and the Reading tab, the sign for new, open in the browser, the setting. Also: the question in front of <code>pr.approve</code>. After this step you no longer miss a review or a failed check.</span></li>
+<li><b>See them</b><span>The reader for both accounts, the new properties, the page with Mine and To review, the summary line and the Reading tab, the sign for new, open in the browser, the setting. After this step you no longer miss a review or a failed check.</span></li>
 <li><b>Look inside</b><span>One pull request: files and commits with the two shared lists, the diff from a row, only what is new since you looked, then checks and logs and comments. The links to task, worktree, lane and pane. This step waits for the two shared lists.</span></li>
 <li><b>Let agents help</b><span>Review by an agent in its own worktree, fix by an agent in the branch's worktree, check out in a worktree, drafts as documents, the marked block for text from other people.</span></li>
-<li><b>Answer from Bright</b><span>Approve, ask for changes, comment, merge, ready, close, each behind the question with the exact text and the account.</span></li>
+<li><b>Answer from Bright</b><span>Approve, ask for changes, comment, merge, ready, close, each behind the question with the exact text and the account. To decide here: <code>pr.babysit</code> with <code>readyOnGreen</code> marks a pull request ready without asking today; whether it and <code>pr.create</code> ask as well is your decision.</span></li>
 </ol>
 
 <h2 id="ask">Questions for you</h2>
