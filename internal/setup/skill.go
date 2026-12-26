@@ -47,8 +47,35 @@ bright project assign --kind task --id "$BRIGHT_TASK_ID" --add "$BRIGHT_PROJECT_
 bright task assign --kind document --id <doc-id> --add "$BRIGHT_TASK_ID"
 ` + "```" + `
 
-## Custom TUI Pages (` + "`page`" + ` noun)
-Publish rich reports, audits, dashboards, or guides as first-class custom TUI pages (` + "`g v`" + ` or ` + "`g j`" + ` in bright):
+## Pages (` + "`page`" + ` noun)
+**Put it on a page when the owner will read it again:** a report, a comparison, a plan, a list to work through, or anything longer than about 10 lines. Then say in chat, in one or two lines, what the page is about.
+**Not for short answers.** What fits in a few lines stays in chat.
+- **It finds the owner by itself:** the page gets a tab in the top bar of every open window, marked as new until the owner has looked at it. Do not pin it, and do not ask the owner to open it.
+- **Update the same page, do not make a second one.** Give each page a ` + "`--slug`" + `. ` + "`page create`" + ` with the same slug, or ` + "`page update`" + `, changes it in place, and the tab then shows that it was updated.
+- **Title:** two or three words, the most important first. The tab has room for about 12 letters.
+- **First lines of the page:** the result, or what the owner has to do.
+
+Example: the owner asked which database to use.
+` + "```bash" + `
+bright page create --title "Database choice" --slug "db-choice" \
+  --summary "SQLite fits; Postgres only for several machines" \
+  --body "$(cat <<'MD'
+# Use SQLite
+
+One file, no server, fast enough for 50 times our load.
+
+| | SQLite | Postgres |
+|---|---|---|
+| Setup | none | a server |
+| Several machines | no | yes |
+
+## Next
+- [ ] Say yes, and I move the two tables
+MD
+)"
+# Later, with new numbers: the same page
+bright page update --id db-choice --body "..."
+` + "```" + `
 
 ### 1. Markdown Page
 ` + "```bash" + `
@@ -57,8 +84,7 @@ bright page create \
   --slug "arch-audit" \
   --kind markdown \
   --summary "Key findings and next steps" \
-  --body "# Audit\n\n- Finding 1\n- Finding 2" \
-  --pinned
+  --body "# Audit\n\n- Finding 1\n- Finding 2"
 ` + "```" + `
 
 ### 2. Declarative Blocks Page (with Live SQLite Queries)
@@ -78,11 +104,7 @@ bright page create \
   ]'
 ` + "```" + `
 
-Update an existing page in place (or pass the same ` + "`--slug`" + ` to ` + "`page create`" + `):
-` + "```bash" + `
-bright page update --id arch-audit --body "# Updated Audit\n..."
-bright page list --json
-` + "```" + `
+All pages: ` + "`bright page list --json`" + `. The owner sees them with ` + "`g v`" + `.
 
 ## Decisions and Questions (` + "`decision`" + ` and ` + "`question`" + ` nouns)
 There are two nouns, and each has its own page:
@@ -220,6 +242,7 @@ const PrimePointerBlock = `<!-- bright:begin -->
 When ` + "`BRIGHT_PANE_ID`" + ` is set, run ` + "`bright prime`" + ` at session start for live pane, current project, task tree, and CLI/MCP context.
 When in a project (` + "`BRIGHT_PROJECT_ID`" + ` or shown by ` + "`bright prime`" + `), fetch it via ` + "`bright project context`" + ` (or MCP ` + "`project.context`" + `) for important saved project context.
 Run ` + "`bright skill`" + ` for the full bright playbook (projects, saved context, lanes & orchestrator/worker pane tracking, custom TUI pages via ` + "`bright page create`" + `, questions, tasks, panes, and MCP).
+Put a report, a comparison, a plan, a list to work through, or anything longer than about 10 lines on a page (` + "`bright page create --slug`" + `), not in chat. It shows up in the owner's tabs by itself. Update the same page instead of making a second one. Short answers stay in chat.
 When starting or orchestrating a lane, make sure you populate ` + "`lane.orchestratorPaneId`" + `, ` + "`lane.paneId`" + `, and ` + "`pane.laneId`" + ` (or pass ` + "`--lane-id`" + ` to ` + "`bright pane spawn`" + `) so root and child lanes maintain the many-to-many pane graph (non-blocking soft warnings remind you if omitted).
 Whenever the owner asks an informational question, log it with their exact words as the title, and your answer, to **My Questions** (` + "`questionKind=\"my_question\"`" + `, ` + "`direction=\"from_user\"`" + `) via ` + "`bright question ask`" + ` or ` + "`bright record create --kind question`" + ` (it never counts as waiting). When you need the owner to decide, use ` + "`bright decision ask`" + ` with details, choices and the one you recommend.
 <!-- bright:end -->`

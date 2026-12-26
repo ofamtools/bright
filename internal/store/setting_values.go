@@ -57,5 +57,6 @@ const settingValues = `{
   "ui.tasks_drawer_width_pct":     {"min": 25, "max": 70, "unit": "%"},
   "ui.tasks_expand_max_lines":     {"unit": "lines"},
   "ui.tasks_modal_width_pct":      {"min": 50, "max": 95, "unit": "%"},
+  "ui.page_tabs_keep_minutes":    {"unit": "minutes"},
   "whatsnew.new_versions":        {"unit": "versions"}
 }`

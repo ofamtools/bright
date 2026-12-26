@@ -1,0 +1,268 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"bright/internal/catalog"
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/store"
+)
+
+// pageTabsUI is a window, and an agent that writes to the same store from outside it.
+type pageTabsUI struct {
+	*hubUI
+	agent *dispatch.Dispatcher
+}
+
+func newPageTabsUI(t *testing.T, w int) *pageTabsUI {
+	t.Setenv("BRIGHT_PANE_ID", "")
+	t.Setenv("BRIGHT_TASK_ID", "")
+	u := newHub(t, w, 30)
+	return &pageTabsUI{hubUI: u, agent: dispatch.New(u.st, catalog.NewDefault(), nil, nil)}
+}
+
+func (u *pageTabsUI) write(action string, args map[string]any) {
+	u.t.Helper()
+	if _, err := u.agent.Execute(context.Background(), action, args); err != nil {
+		u.t.Fatal(err)
+	}
+}
+
+func (u *pageTabsUI) make(names ...string) {
+	u.t.Helper()
+	for _, name := range names {
+		u.write("page.create", map[string]any{"title": name, "slug": strings.ToLower(name), "body": "# " + name})
+	}
+}
+
+func (u *pageTabsUI) bar() string {
+	u.t.Helper()
+	return strings.TrimRight(strings.SplitN(u.screen(), "\n", 2)[0], " ")
+}
+
+func (u *pageTabsUI) want(has string, not ...string) {
+	u.t.Helper()
+	bar := u.bar()
+	if !strings.Contains(bar, has) {
+		u.t.Fatalf("%q is missing:\n%s", has, bar)
+	}
+	for _, s := range not {
+		if strings.Contains(bar, s) {
+			u.t.Fatalf("%q must not be there:\n%s", s, bar)
+		}
+	}
+}
+
+// later moves everything that was kept about a page into the past.
+func (u *pageTabsUI) later(id string, by time.Duration) {
+	u.t.Helper()
+	rec, err := u.st.Get(context.Background(), domain.Ref{Kind: "page", ID: id})
+	if err != nil {
+		u.t.Fatal(err)
+	}
+	past := map[string]any{}
+	for _, prop := range []string{"newsAt", "seenAt", "tabClosedAt"} {
+		if at, err := time.Parse(time.RFC3339Nano, rec.StringProp(prop)); err == nil {
+			past[prop] = at.Add(-by).Format(time.RFC3339Nano)
+		}
+	}
+	if err := u.st.NoteOnPage(context.Background(), id, past); err != nil {
+		u.t.Fatal(err)
+	}
+}
+
+func TestAgentPageHasASignUntilYouLookAtIt(t *testing.T) {
+	u := newPageTabsUI(t, 200)
+	u.add("page", "old", map[string]any{"title": "Oldpage"})
+	u.set("page", "old", "unread", true)
+	u.make("Audit")
+	u.want("● Audit", "Oldpage", "new")
+	if u.a.ui.page != pageTasks {
+		t.Fatalf("the new page moved the owner to %q", u.a.ui.page)
+	}
+
+	clickHitCenter(u.a, findHitZone(t, u.a, "shell", "tab", "custom:audit", -1))
+	u.want("▤ Audit", "●")
+	u.press("g", "4")
+	u.want("▤ Audit", "●")
+
+	u.write("page.update", map[string]any{"id": "audit", "body": "# Audit"}) // the same text
+	u.want("▤ Audit", "↻")
+	u.write("page.update", map[string]any{"id": "audit", "body": "# Two"})
+	u.write("page.update", map[string]any{"id": "audit", "body": "# Three"})
+	u.want("↻ Audit", "▤ Audit", "+")
+
+	u.a.openCustomPage("audit")
+	u.press("g", "4")
+	if err := u.a.runAction("page.update", map[string]any{"id": "audit", "body": "# By me"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.a.runAction("record.create", map[string]any{"kind": "page", "props": map[string]any{"title": "Mine", "unread": true}}); err != nil {
+		t.Fatal(err)
+	}
+	u.want("▤ Audit", "↻", "●", "Mine")
+
+	u.set("setting", domain.PageTabsSetting, "value", false)
+	u.write("page.update", map[string]any{"id": "audit", "body": "# Four"})
+	u.want("Tasks", "Audit")
+}
+
+func TestPageTabGoesByItselfOrWhenClosed(t *testing.T) {
+	u := newPageTabsUI(t, 200)
+	u.make("Audit")
+	u.a.openCustomPage("audit")
+	u.press("g", "4")
+	u.later("audit", 59*time.Minute)
+	u.want("▤ Audit")
+	u.later("audit", 2*time.Minute)
+	u.want("Tasks", "Audit")
+
+	u.write("page.update", map[string]any{"id": "audit", "body": "# Two"})
+	u.a.openCustomPage("audit")
+	u.press("g", "b")
+	u.later("audit", 48*time.Hour)
+	u.press("g", "4")
+	u.want("📌 Audit")
+	u.a.openCustomPage("audit")
+	u.press("g", "b", "g", "4") // the pin key once more takes the tab off
+	u.want("Tasks", "Audit")
+
+	u.write("page.update", map[string]any{"id": "audit", "body": "# Three"})
+	u.want("↻ Audit")
+	if err := u.a.runAction("page.close_tab", map[string]any{"id": "audit"}); err != nil {
+		t.Fatal(err)
+	}
+	u.want("Tasks", "Audit")
+	if rec, err := u.st.Get(context.Background(), domain.Ref{Kind: "page", ID: "audit"}); err != nil || !rec.BoolProp("unread") {
+		t.Fatalf("closing the tab must leave the page, still unread: %v %v", rec.Props, err)
+	}
+}
+
+func TestPageTabsNeverPushOthersAway(t *testing.T) {
+	for _, w := range []int{180, 132, 80} {
+		var before string
+		for _, n := range []int{0, 1, 3, 8} {
+			t.Run(fmt.Sprintf("%d columns, %d pages", w, n), func(t *testing.T) {
+				u := newPageTabsUI(t, w)
+				for i := range n {
+					u.make(fmt.Sprintf("Report%d", i+1))
+				}
+				bar := u.bar()
+				t.Log("\n" + bar)
+				if n == 0 {
+					before = bar
+					return
+				}
+				core, _, _ := strings.Cut(before, "Prototypes")
+				if w < 180 {
+					core, _, _ = strings.Cut(before, " 9 ")
+				}
+				if !strings.HasPrefix(bar, core) {
+					t.Errorf("the core tabs moved:\n%s\n%s", before, bar)
+				}
+				for _, badge := range []string{"✦", "NORMAL"} {
+					if strings.Contains(before, badge) && !strings.Contains(bar, badge) {
+						t.Errorf("%s is gone:\n%s", badge, bar)
+					}
+				}
+				tabs := strings.Count(bar, "●")
+				more := 0
+				if at := strings.Index(bar, "+"); at >= 0 {
+					fmt.Sscanf(bar[at:], "+%d new", &more)
+				}
+				if tabs > 3 || tabs+more != n {
+					t.Errorf("%d tabs and +%d for %d new pages:\n%s", tabs, more, n, bar)
+				}
+				if more > 0 {
+					clickHitCenter(u.a, findHitZone(t, u.a, "shell", "badge", "pages", -1))
+					if screen := u.screen(); !strings.Contains(screen, "● new") || !strings.Contains(screen, fmt.Sprintf("%d not opened yet", n)) {
+						t.Errorf("+N new opens the list of pages:\n%s", screen)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestPageTabsKeepTheirPlace(t *testing.T) {
+	bar := &pageTabs{}
+	for _, step := range []struct{ chosen, want string }{
+		{"a", "a"},
+		{"b a", "a b"},
+		{"c b a", "a b c"},
+		{"d c b", "d b c"}, // a goes, d takes its place
+		{"b d c", "d b c"},
+		{"b c", "b c"},
+	} {
+		bar.place(strings.Fields(step.chosen), 0, time.Time{})
+		if got := strings.Join(bar.shown(), " "); got != step.want {
+			t.Fatalf("after %q the tabs are %q, want %q", step.chosen, got, step.want)
+		}
+	}
+}
+
+func TestOtherWindowsSeeThatAPageWasLookedAt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bright.db")
+	open := func() (*App, *store.Store) {
+		st, err := store.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+		if err := store.SeedDefaults(t.Context(), st); err != nil {
+			t.Fatal(err)
+		}
+		cat := catalog.NewDefault()
+		a := New(Options{Store: st, Catalog: cat, Mux: &hubMux{recent: map[string][]string{}}, Dispatcher: dispatch.New(st, cat, nil, nil)})
+		a.SetSize(200, 30)
+		return a, st
+	}
+	draw := func(a *App) string {
+		if _, _, err := a.RenderFrame(io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		return screenText(a)
+	}
+	first, st := open()
+	second, other := open()
+	notice := func() bool {
+		new, err := other.CheckOutside(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return new
+	}
+	notice()
+	if _, err := dispatch.New(st, catalog.NewDefault(), nil, nil).Execute(t.Context(), "page.create", map[string]any{"title": "Audit", "slug": "audit"}); err != nil {
+		t.Fatal(err)
+	}
+	notice() // a running window does this twice a second
+	if bar := draw(second); !strings.Contains(bar, "● Audit") {
+		t.Fatalf("the second window has no new tab:\n%s", bar)
+	}
+	events := func() int {
+		evs, err := st.Events(t.Context(), 5000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(evs)
+	}
+	was := events()
+	first.openCustomPage("audit")
+	if now := events(); now != was {
+		t.Errorf("looking at a page wrote %d history rows", now-was)
+	}
+	if !notice() {
+		t.Fatal("the second window did not notice")
+	}
+	if bar := draw(second); strings.Contains(bar, "●") || !strings.Contains(bar, "▤ Audit") {
+		t.Fatalf("the second window still shows the sign:\n%s", bar)
+	}
+}

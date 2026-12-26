@@ -4,6 +4,9 @@ import "context"
 
 type originKey struct{}
 
+// OriginWebPage is the origin of what is done on the web page.
+const OriginWebPage = "Web page"
+
 // WithOrigin names the machinery that runs an action by itself: a schedule, a pipeline or a
 // rule. The outermost name wins, because that is what the user recognizes.
 func WithOrigin(ctx context.Context, name string) context.Context {

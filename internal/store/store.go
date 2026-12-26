@@ -223,6 +223,7 @@ func (s *Store) Create(ctx context.Context, kind, id string, props map[string]an
 		stampTaskCompletedAt(false, cleanProps, cleanProps, now)
 	}
 	stampSetBy(kind, nil, cleanProps, cleanProps)
+	stampPageNews(ctx, kind, nil, cleanProps, cleanProps, now)
 	ep := s.epoch.Add(1)
 	s.mu.Lock()
 	db, err := s.openDBLocked()

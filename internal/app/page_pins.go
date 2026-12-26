@@ -21,7 +21,16 @@ type topTab struct {
 	num      string
 	label    string
 	pinned   bool
+	sign     string // what an agent did that you have not looked at
 	color    string
+}
+
+// tabTarget is the page that a click on the tab opens, as an ID of its hit zone.
+func tabTarget(t topTab) string {
+	if t.id == pageCustom && t.customID != "" {
+		return "custom:" + t.customID
+	}
+	return string(t.id)
 }
 
 type auxPageMeta struct {
@@ -136,6 +145,9 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 		if _, err := a.store.SetProperty(ctx, rec.Ref(), "pinned", next); err != nil {
 			return false, "", err
 		}
+		if !next {
+			a.closePageTab(id)
+		}
 		a.refreshCacheIfNeeded()
 		if next {
 			return true, "Pinned page " + rec.Title() + " to top bar", nil
@@ -180,8 +192,12 @@ func (a *App) togglePinPage(token string) (bool, string, error) {
 }
 
 // topBarTabs returns the ordered list of permanent top-bar tabs: core pages followed by
-// pinned auxiliary pages and pinned custom pages so pinned pages never disappear.
-func (a *App) topBarTabs() []topTab {
+// pinned auxiliary pages and pinned custom pages so pinned pages never disappear, and then the
+// pages of agents that have a tab for now.
+func (a *App) topBarTabs() []topTab { return append(a.lastingTabs(), a.agentPageTabs()...) }
+
+// lastingTabs are the tabs that stay: core pages and pins.
+func (a *App) lastingTabs() []topTab {
 	tabs := make([]topTab, 0, len(pageOrder)+4)
 	for _, p := range pageOrder {
 		tabs = append(tabs, topTab{
@@ -206,24 +222,21 @@ func (a *App) topBarTabs() []topTab {
 			}
 		}
 	}
-	seenCustom := map[string]bool{}
-	for _, cp := range a.customPagesList() {
-		if !cp.BoolProp("pinned") || seenCustom[cp.ID] {
-			continue
-		}
-		seenCustom[cp.ID] = true
-		tabs = append(tabs, topTab{
-			id:       pageCustom,
-			customID: cp.ID,
-			label:    "📌 " + truncateTitle(cmp.Or(cp.Title(), cp.ID), 16),
-			pinned:   true,
-			color:    "violet",
-		})
+	pages := slices.DeleteFunc(slices.Clone(a.findRecords("page", "")), func(rec domain.Record) bool { return !rec.BoolProp("pinned") })
+	// In the order they were made, so that an update does not move them.
+	slices.SortFunc(pages, func(x, y domain.Record) int {
+		return cmp.Or(x.CreatedAt.Compare(y.CreatedAt), cmp.Compare(x.ID, y.ID))
+	})
+	for _, rec := range pages {
+		tabs = append(tabs, a.pageTab(rec, true, 16))
 	}
 	return tabs
 }
 
-func (a *App) isTabActive(tab topTab) bool {
+func (a *App) isTabActive(tab topTab) bool { return a.tabShows(tab, a.openPageID()) }
+
+// tabShows is isTabActive for somebody who knows which custom page is open.
+func (a *App) tabShows(tab topTab, open string) bool {
 	if tabs := a.shownWorkTabs(); len(tabs) > 0 && tab.id == tabs[0].id {
 		return a.onWorkTab() >= 0
 	}
@@ -231,7 +244,7 @@ func (a *App) isTabActive(tab topTab) bool {
 		return false
 	}
 	if tab.id == pageCustom {
-		return tab.customID != "" && tab.customID == a.activeCustomPageID()
+		return tab.customID != "" && tab.customID == open
 	}
 	return true
 }

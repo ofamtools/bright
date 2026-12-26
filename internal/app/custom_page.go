@@ -3,6 +3,8 @@ package app
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -48,7 +50,7 @@ func (a *App) openCustomPage(pageIDStr string) {
 		return
 	}
 	if rec.BoolProp("unread") {
-		_, _ = a.store.SetProperty(context.Background(), rec.Ref(), "unread", false)
+		a.sawPage(rec.ID)
 	}
 	if shown, _ := a.hostedFacts(); a.ui.page != pageCustom || shown.Focused.ID != rec.ID {
 		a.pushNavHistory()
@@ -59,13 +61,24 @@ func (a *App) openCustomPage(pageIDStr string) {
 
 func (a *App) openCustomPagesPicker() {
 	pages := a.customPagesList()
+	slices.SortStableFunc(pages, func(x, y domain.Record) int { // what you have not opened first
+		return cmp.Compare(domain.FormatValue(y.BoolProp("unread")), domain.FormatValue(x.BoolProp("unread")))
+	})
+	unread := 0
 	items := make([]picker.Item, 0, len(pages)+1)
 	for _, p := range pages {
 		badge := cmp.Or(p.StringProp("pageKind"), "markdown")
 		if p.BoolProp("pinned") {
 			badge = "📌 " + badge
-		} else if p.BoolProp("unread") {
-			badge = "● " + badge
+		}
+		color := "violet"
+		if p.BoolProp("unread") {
+			unread++
+			sign := cmp.Or(a.pageSign(p), "unread")
+			badge, color = pageTabIcon(a.pageSign(p), false)+sign, "gold"
+			if a.pageSign(p) == "" {
+				badge = "● " + sign
+			}
 		}
 		detail := strings.TrimSpace(p.StringProp("summary"))
 		if detail == "" {
@@ -80,7 +93,7 @@ func (a *App) openCustomPagesPicker() {
 			Label:  "▤ " + p.Title(),
 			Badge:  badge,
 			Detail: truncateTitle(detail, 48),
-			Color:  "violet",
+			Color:  color,
 		})
 	}
 	items = append(items, picker.Item{
@@ -91,10 +104,14 @@ func (a *App) openCustomPagesPicker() {
 		Color:  "emerald",
 	})
 	hint := "Choose a custom page (Enter open · ctrl+s/alt+n quick create)"
+	title := "Custom Pages (g v)"
+	if unread > 0 {
+		title += fmt.Sprintf(" · %d not opened yet", unread)
+	}
 	if len(pages) == 0 {
 		hint = "No custom pages yet · Enter to create one, or let agents publish via `bright page create`"
 	}
-	a.openPicker("Custom Pages (g v)", hint, items, func(it picker.Item) {
+	a.openPicker(title, hint, items, func(it picker.Item) {
 		if it.ID == "__new_page__" {
 			a.createForm("page")
 			return

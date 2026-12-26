@@ -65,6 +65,7 @@ type App struct {
 	boards      *backgroundRead[page.ShowBoards]
 	checkouts   *backgroundRead[page.ShowRepos]
 	steps       *stepsStrip
+	pageTabs    *pageTabs
 	localWebSrv *web.Server
 	demo        bool
 
@@ -122,6 +123,7 @@ func New(opts Options) *App {
 		boards:      &backgroundRead[page.ShowBoards]{},
 		checkouts:   &backgroundRead[page.ShowRepos]{},
 		steps:       &stepsStrip{},
+		pageTabs:    &pageTabs{},
 		demo:        opts.Demo,
 		dirtyCh:     make(chan struct{}, 1),
 		remoteKeyCh: make(chan []keymap.Key, 64),
@@ -365,7 +367,7 @@ func (a *App) Run(ctx context.Context) error {
 		case <-frameTick.C:
 			now := time.Now()
 			moved := a.reply.Tick(now)
-			if a.tickPaneQueue(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
+			if a.tickPaneQueue(now) || a.pageTabs.over(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}

@@ -122,6 +122,7 @@
   .page-index-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; cursor: pointer; transition: border-color 0.12s, background 0.12s; }
   .page-index-card:hover { border-color: var(--accent); background: var(--surface-hi); }
   .page-index-main { min-width: 0; flex: 1; }
+  .page-news { color: #facc15; font-weight: 700; }
   .page-index-title { font-size: 15px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 8px; }
   .page-index-summary { font-size: 13px; color: var(--dim); margin-top: 4px; }
   .page-index-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
@@ -311,8 +312,23 @@ function setView(v, opts = {}) {
   renderView();
 }
 
+// sawPage takes the sign off, also in the windows of Bright.
+function sawPage(id) {
+  api('/api/action', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action: 'page.open', args: {id}})}).catch(() => {});
+}
+
+// pageMark is the sign of a page: what an agent wrote that you have not looked at, or its pin.
+function pageMark(p) {
+  if (prop(p,'unread') && prop(p,'newsAt')) {
+    const updated = prop(p,'news') === 'updated';
+    return `<span class="page-news" title="${updated ? 'Updated since you read it' : 'New: not opened yet'}">${updated ? '↻' : '●'}</span>`;
+  }
+  return `<span>${prop(p,'pinned')?'📌':'▤'}</span>`;
+}
+
 function openPage(id) {
   if (!id) { setView('pages'); return; }
+  sawPage(id);
   state.selectedPageId = id;
   setView(state.pagesSplit ? 'pages' : 'page');
 }
@@ -523,7 +539,7 @@ async function renderOverview(put) {
         <div class="panel-body">
           ${(pages.records||[]).map(p => `
             <div class="row-item" onclick="openPage(${esc(JSON.stringify(p.id))})">
-              <div class="row-main"><span>${prop(p,'pinned')?'📌':'▤'}</span><span class="row-title">${esc(titleOf(p))}</span></div>
+              <div class="row-main">${pageMark(p)}<span class="row-title">${esc(titleOf(p))}</span></div>
               <span class="badge">${esc(prop(p,'pageKind','markdown'))}</span>
             </div>`).join('')}
           ${openQ.map(q => `
@@ -1007,8 +1023,8 @@ async function renderPages(put) {
           </div>
           <div class="panel-body">
             ${pages.map(p => `
-              <div class="row-item ${active && active.id===p.id?'selected':''}" onclick="state.selectedPageId=${esc(JSON.stringify(p.id))};renderView()">
-                <div class="row-main"><span>${prop(p,'pinned')?'📌':'▤'}</span><span class="row-title">${esc(titleOf(p))}</span></div>
+              <div class="row-item ${active && active.id===p.id?'selected':''}" onclick="openPage(${esc(JSON.stringify(p.id))})">
+                <div class="row-main">${pageMark(p)}<span class="row-title">${esc(titleOf(p))}</span></div>
                 <span class="badge">${esc(prop(p,'pageKind','markdown'))}</span>
               </div>`).join('') || '<div class="muted">No pages yet.</div>'}
           </div>
@@ -1035,7 +1051,7 @@ async function renderPages(put) {
         return `
           <div class="page-index-card" onclick="openPage(${esc(JSON.stringify(p.id))})">
             <div class="page-index-main">
-              <div class="page-index-title"><span>${prop(p,'pinned')?'📌':'▤'}</span><span>${esc(titleOf(p))}</span></div>
+              <div class="page-index-title">${pageMark(p)}<span>${esc(titleOf(p))}</span></div>
               ${prop(p,'summary') ? `<div class="page-index-summary">${esc(prop(p,'summary'))}</div>` : ''}
             </div>
             <div class="page-index-meta">

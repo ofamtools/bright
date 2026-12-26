@@ -91,6 +91,12 @@ func (d *Dispatcher) byOwner(ctx context.Context) bool {
 	return fn != nil && fn()
 }
 
+// ownersHand is byOwner, or a click on the web page. That page cannot send messages in the
+// owner's name, but what is made or read there is made or read by the owner.
+func (d *Dispatcher) ownersHand(ctx context.Context) bool {
+	return d.byOwner(ctx) || domain.Origin(ctx) == domain.OriginWebPage
+}
+
 func (d *Dispatcher) queueMode(ctx context.Context, paneID string) string {
 	return domain.QueueMode(d.settingText(ctx, domain.MessageQueueSetting), d.paneRecord(ctx, paneID).StringProp("messageQueue"))
 }

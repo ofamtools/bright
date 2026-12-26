@@ -121,6 +121,7 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		stampTaskCompletedAt(before.Kind == "task" && before.StringProp("status") == "done", patch, after.Props, now)
 	}
 	stampSetBy(after.Kind, before.Props, patch, after.Props)
+	stampPageNews(ctx, after.Kind, before.Props, patch, after.Props, now)
 	keepOldTopicName(before, after)
 	if domain.SupportsInlineAutoTags(after.Kind) {
 		if inlineTags := domain.ExtractInlineHashtagsFromProps(patch); len(inlineTags) > 0 && s.inlineAutoTagEnabledLocked(ctx) {
