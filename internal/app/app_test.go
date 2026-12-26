@@ -373,10 +373,10 @@ func TestPromptNeverLostDraftUndoPasteAndHistory(t *testing.T) {
 		t.Fatalf("bracketed paste broke prompt: mode=%s buf=%q", a.ui.majorMode, a.composer.Text())
 	}
 
-	// 2. Accidental ctrl+u in INSERT is recoverable with ctrl+_ undo
+	// 2. Accidental ctrl+u in INSERT kills only the current line (preserving prior lines) and is recoverable with ctrl+_ undo
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+u"})
-	if a.composer.Text() != "" {
-		t.Fatalf("expected ctrl+u to clear before undo, got %q", a.composer.Text())
+	if a.composer.Text() != "line one\n" {
+		t.Fatalf("expected ctrl+u to clear current line before undo, got %q", a.composer.Text())
 	}
 	a.HandleKeyForTest(keymap.Key{Name: "ctrl+_"})
 	if a.composer.Text() != "line one\nline two" {
