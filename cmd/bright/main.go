@@ -141,6 +141,7 @@ func run(args []string) error {
 		var pipe pipeline.Runner
 		var sched *scheduler.Engine
 		var ownPanes *mux.Multiplexer // set when no daemon holds the panes
+		notice := ""
 
 		if demo || local {
 			_ = os.Setenv(agenthook.SocketEnv, agenthook.SocketOff)
@@ -153,7 +154,9 @@ func run(args []string) error {
 			_, _ = setup.AutoSync(setup.Options{SkipHooks: !hooksOn(ctx, st)})
 			if cur := buildinfo.Current(); cur.Version != "" && cur.Version != "dev" {
 				if exePath, eerr := os.Executable(); eerr == nil && exePath != "" {
-					_, _, _ = daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, cur.Version, cur.Commit)
+					if _, _, uerr := daemon.UpgradeIfNeeded(dbPath, sockPath, exePath, cur.Version, cur.Commit); uerr != nil {
+						notice = uerr.Error()
+					}
 				}
 			}
 			dc, derr := daemon.EnsureRunning(dbPath, sockPath)
@@ -188,6 +191,7 @@ func run(args []string) error {
 			Scheduler:  sched,
 			Dispatcher: disp,
 			Demo:       demo,
+			Notice:     notice,
 		})
 		err = ui.Run(ctx)
 		var re *app.ErrReloadExec
@@ -245,26 +249,34 @@ func runDaemonCommand(ctx context.Context, dbPath, sockPath string, args []strin
 	}
 
 	switch sub {
+	case "check": // of a new binary, before an upgrade; it must not touch the database
+		if len(args) != 3 || args[1] != "--handoff" {
+			return errors.New("usage: bright daemon check --handoff FILE")
+		}
+		return daemon.CheckHandoff(os.Stdout, args[2])
+
 	case "serve":
 		// Detached daemon host: SIGHUP does nothing, so closing parent terminals never kills panes.
 		// It is caught, not ignored: programs in panes would inherit that, and what a shell runs
 		// would go on after its pane is closed.
 		signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP)
-		st, err := store.Open(dbPath)
-		if err != nil {
-			return err
-		}
-		defer st.Close()
-		if err := store.SeedDefaults(ctx, st); err != nil {
-			return err
+		open := func() (*store.Store, error) {
+			st, err := store.Open(dbPath)
+			if err != nil {
+				return nil, err
+			}
+			if err := store.SeedDefaults(ctx, st); err != nil {
+				_ = st.Close()
+				return nil, err
+			}
+			return st, nil
 		}
 		sigCtx, cancel := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 		defer cancel()
 		if abs, err := filepath.Abs(sockPath); err == nil {
 			_ = os.Setenv(agenthook.SocketEnv, abs) // for the hooks of agents in its panes
 		}
-		srv := daemon.NewServer(st, sockPath)
-		return srv.Start(sigCtx)
+		return daemon.Serve(sigCtx, open, sockPath)
 
 	case "start":
 		dc, err := daemon.EnsureRunning(dbPath, sockPath)

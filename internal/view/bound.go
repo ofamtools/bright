@@ -47,6 +47,8 @@ type Spot struct {
 	prop   string
 	open   domain.Ref
 	change *domain.ChangeSet
+	file   *domain.ChangedFile
+	source domain.FileSource
 	enter  action
 }
 
@@ -170,7 +172,7 @@ func (b Bound) SpotHeight(i int, first bool, w int) int {
 		if !first {
 			h++
 		}
-		if b.sections[sec].text != "" {
+		if !b.sections[sec].empty() {
 			h += 2
 		}
 	}
@@ -202,12 +204,11 @@ func (b Bound) Draw(f Frame) int {
 			if last != -1 {
 				y++
 			}
-			if h := b.sections[sec]; h.text != "" {
+			if h := b.sections[sec]; !h.empty() {
 				if y+2 >= bottom {
 					break
 				}
-				scr.DrawText(a.X, y, a.W, h.text, paint(pal, h.color), pal.Bg, vt.AttrBold)
-				scr.DrawHLine(a.X, y+1, a.W, pal.Border, pal.Bg)
+				h.draw(f, y)
 				y += 2
 			}
 			last = sec
@@ -254,6 +255,8 @@ type row struct {
 	prop    string
 	open    domain.Ref
 	change  *domain.ChangeSet
+	file    *domain.ChangedFile
+	source  domain.FileSource
 	enter   action
 }
 
@@ -265,7 +268,7 @@ func (r row) shows(match func(string) bool) bool {
 }
 
 func (r row) spot() Spot {
-	return Spot{rec: r.rec, prop: r.prop, open: r.open, change: r.change, enter: r.enter}
+	return Spot{rec: r.rec, prop: r.prop, open: r.open, change: r.change, file: r.file, source: r.source, enter: r.enter}
 }
 
 func (r row) below(root domain.Ref) domain.Ref {
@@ -315,6 +318,8 @@ func (r row) draw(f Frame, x, y, right, bottom int, bg vt.Color) int {
 			render.DrawDotDetail(scr, x, y+1, right-x, *f.FocusedDot, pal, bg)
 		}
 		return rows
+	case showsFile:
+		r.drawFile(f, x, y, right, bg)
 	case "rule":
 		scr.DrawHLine(x, y, right-x, pal.Border, bg)
 	case "markdown":

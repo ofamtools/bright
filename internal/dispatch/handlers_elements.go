@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os/exec"
 	"sort"
 	"strings"
@@ -80,6 +81,20 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 	case "pr.approve":
 		res, err := d.askPullApproval(ctx, actionID, args)
 		return res, true, err
+
+	case "prs.read_now":
+		if err := d.store.AskSourceRead(ctx, domain.PullsSource, time.Now(), true); err != nil {
+			return Result{}, true, err
+		}
+		return Result{ActionID: actionID, Message: "Asked the reader to read your pull requests now"}, true, nil
+
+	case "prs.open_link":
+		u, err := url.Parse(strings.TrimSpace(strArg(args, "url")))
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return Result{}, true, errors.New("that is no web address, so nothing is opened")
+		}
+		openExternalAsync(u.String()) // handed to the opener as one argument, never through a shell
+		return Result{ActionID: actionID, Message: "Opened " + domain.OthersText(u.String()), Data: u.String()}, true, nil
 
 	case "pr.open":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})

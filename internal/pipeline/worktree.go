@@ -286,6 +286,7 @@ func prepareAutoWorktree(ctx context.Context, st *store.Store, pipeRec, runRec d
 			"status":     "active",
 			"autoDelete": true,
 			"runId":      runRec.ID,
+			"madeForRun": runRec.ID,
 		}
 		if taskID != "" {
 			wtProps["taskId"] = taskID

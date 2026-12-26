@@ -15,11 +15,11 @@ const (
 	pagePipelinesBefore pageID = "pipelines_before"
 )
 
-// pipelineTabs are the tabs behind the number key of Pipelines.
+// pipelineTabs are the tabs behind the number key of Pipelines. A setting says in which order they stand.
 var pipelineTabs = []workTab{
-	{pagePipelines, "Pipelines", ""},
-	{pageHelpers, "Helpers", domain.HelpersPageSetting},
-	{pageLanes, "Lanes", ""},
+	{id: pagePipelines, label: "Pipelines"},
+	{id: pageHelpers, label: "Helpers", setting: domain.HelpersPageSetting},
+	{id: pageLanes, label: "Lanes"},
 }
 
 func (a *App) pipelinesPageOn() bool {
@@ -30,9 +30,23 @@ func (a *App) shownPipelineTabs() []workTab {
 	if !a.pipelinesPageOn() {
 		return nil
 	}
-	return slices.DeleteFunc(slices.Clone(pipelineTabs), func(t workTab) bool {
-		return t.setting != "" && !a.settingBool(t.setting, true)
-	})
+	return a.shownTabs(pipelineTabs, a.ui.settingValue(domain.PipelinesTabsSetting, domain.DefaultPipelinesTabs))
+}
+
+// frontTab is what opens for a page of the list of pages or its number key: the first tab of
+// Pipelines that has no tab of its own in the list, or the page itself. Who means one tab names
+// it and does not ask here.
+func (a *App) frontTab(id pageID) pageID {
+	if id != pagePipelines {
+		return id
+	}
+	listed := a.topBarTabs()
+	for _, tab := range a.shownPipelineTabs() {
+		if tab.id == id || !slices.ContainsFunc(listed, func(t topTab) bool { return t.id == tab.id }) {
+			return tab.id
+		}
+	}
+	return id
 }
 
 func (a *App) onPipelineTab() int {

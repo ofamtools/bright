@@ -203,8 +203,10 @@ func (a *App) clickTopBarTab(z render.HitZone) {
 		a.openCustomPage(cid)
 		return
 	}
-	if z.ID != "" {
+	if z.ID != "" && z.Sub == tabOfPage {
 		a.switchPage(pageID(z.ID))
+	} else if z.ID != "" {
+		a.switchPage(a.frontTab(pageID(z.ID)))
 	}
 }
 

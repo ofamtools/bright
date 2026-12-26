@@ -469,3 +469,26 @@ func TestTriggerLocalUpgradePreservesSQLiteAndUpgradesOutdatedDaemon(t *testing.
 		t.Fatalf("expected flushed pane record in SQLite after daemon handoff, got rec=%+v err=%v", flushedPane, err)
 	}
 }
+
+// The owner sees that the daemon stayed on the old version, right after the start and in About.
+func TestOwnerSeesWhyTheDaemonWasNotUpgraded(t *testing.T) {
+	const why = "The daemon stays on v0.3.5 and all panes live on: exec format error"
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	cat := catalog.NewDefault()
+	a := New(Options{Store: st, Catalog: cat, Dispatcher: dispatch.New(st, cat, nil, nil), Notice: why})
+	if a.ui.statusMsg != why || !a.ui.statusIsErr {
+		t.Errorf("after the start: %q", a.ui.statusMsg)
+	}
+	a.about.finishProbe(buildinfo.VersionStatus{DaemonRunning: true, DaemonVersion: "v0.3.5", NotUpgraded: why}, nil)
+	a.screen.Resize(160, 50)
+	pal := render.DefaultPalette()
+	a.screen.BeginFrame(pal.Bg)
+	a.drawAboutModal(render.Rect{X: 0, Y: 0, W: 160, H: 50}, pal)
+	if text := screenPlainText(a.screen); !strings.Contains(text, why) {
+		t.Errorf("About does not say it:\n%s", text)
+	}
+}

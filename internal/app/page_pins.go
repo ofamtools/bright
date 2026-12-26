@@ -215,23 +215,25 @@ func (a *App) lastingTabs() []topTab {
 	return tabs
 }
 
-func (a *App) isTabActive(tab topTab) bool { return a.tabShows(tab, a.openPageID()) }
-
-// tabShows is isTabActive for somebody who knows which custom page is open.
-func (a *App) tabShows(tab topTab, open string) bool {
-	if tabs := a.shownWorkTabs(); len(tabs) > 0 && tab.id == tabs[0].id {
-		return a.onWorkTab() >= 0
+// currentTab is the one tab of a list that the page on the screen belongs to, or -1: its own if
+// it has one, or else that of the page whose tab it is. Everything that marks a tab or goes on
+// from it asks here. open is the page made in Bright that is on the screen.
+func (a *App) currentTab(tabs []topTab, open string) int {
+	own := slices.IndexFunc(tabs, func(t topTab) bool {
+		return a.ui.onPage(t.id) && (t.id != pageCustom || t.customID != "" && t.customID == open)
+	})
+	if own >= 0 {
+		return own
 	}
-	if tab.id == pagePipelines && a.onPipelineTab() >= 0 {
-		return true
+	name, row, at := a.tabRow()
+	if at < 0 {
+		return -1
 	}
-	if !a.ui.onPage(tab.id) {
-		return false
+	parent := pagePipelines
+	if name == "Work" {
+		parent = row[homeTab(row)].id
 	}
-	if tab.id == pageCustom {
-		return tab.customID != "" && tab.customID == open
-	}
-	return true
+	return slices.IndexFunc(tabs, func(t topTab) bool { return t.id == parent })
 }
 
 // openPagePinsEditor lists the pages that can be pinned to the top bar. Enter goes to a page,

@@ -26,6 +26,8 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
+	u.set("setting", domain.WhatsNewOwnPageSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
 	menu := func() []string {
 		u.a.refreshCacheIfNeeded()
 		u.press("g", "j")
@@ -45,7 +47,7 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 		key  string
 		page pageID
 		text string
-	}{{")", pageWorktrees, "◇ waiting"}, {")", pageRepos, "└ "}, {")", pageWhatsNew, "New and broken"}, {")", pageCoordination, "New cart"}, {"(", pageWhatsNew, "New and broken"}, {"(", pageRepos, "└ "}, {"(", pageWorktrees, "NOT MERGED"}} {
+	}{{")", pageDirty, "could not be read"}, {")", pageWorktrees, "◇ waiting"}, {")", pageRepos, "└ "}, {")", pageWhatsNew, "New and broken"}, {")", pageCoordination, "New cart"}, {"(", pageWhatsNew, "New and broken"}, {"(", pageRepos, "└ "}, {"(", pageWorktrees, "NOT MERGED"}} {
 		u.press(step.key)
 		on(step.page, step.text)
 		if !strings.Contains(u.screen(), "Coordination") || !strings.Contains(u.screen(), "Repos") {
@@ -56,6 +58,22 @@ func TestWorkTabsAndTheirSetting(t *testing.T) {
 	if got := menu(); len(got) != len(workTabs) {
 		t.Errorf("the page picker has %v", got)
 	}
+
+	// What's new is a page of its own: no tabs above it, and the last tab of Work is Repos.
+	u.set("setting", domain.WhatsNewOwnPageSetting, "value", true)
+	u.a.refreshCacheIfNeeded()
+	if got := menu(); len(got) != len(workTabs) {
+		t.Errorf("the page picker has %v with What's new as a page", got)
+	}
+	u.press("g", "u", "(")
+	on(pageRepos, "└ ")
+	u.a.openWhatsNew()
+	on(pageWhatsNew, "New and broken")
+	if strings.Contains(u.screen(), "Worktrees") {
+		t.Errorf("What's new still has the tabs of Work:\n%s", u.screen())
+	}
+	u.a.navBack()
+	on(pageRepos, "└ ")
 
 	// Without Coordination the page starts with Worktrees.
 	u.set("setting", domain.CoordinationPageSetting, "value", false)

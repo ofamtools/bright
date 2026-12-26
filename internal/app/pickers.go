@@ -171,6 +171,18 @@ func (a *App) openPageJumpPicker() {
 			Detail: "Your questions in your own words, with the answers", Color: "cyan",
 		})
 	}
+	if a.pullsInNavigation() {
+		items = append(items, picker.Item{
+			ID: "page:" + string(pagePulls), Label: "⑂ Pull requests (Yours and To Review)", Badge: "g h",
+			Detail: "Your pull requests: what needs you first", Color: "pink",
+		})
+	}
+	if a.noiseInNavigation() {
+		items = append(items, picker.Item{
+			ID: "page:" + string(pageNoise), Label: "◉ " + a.noiseTitle() + " (What Others Want From You)", Badge: "g J",
+			Detail: "Noise, urusai, うるさい: reviews that others ask of you, what needs you first, and every read that Bright made", Color: "orange",
+		})
+	}
 	if a.byPaneInNavigation() {
 		items = append(items, picker.Item{
 			ID:     "page:" + string(pageByPane),

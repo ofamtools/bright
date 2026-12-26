@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -31,6 +31,7 @@ const EnvDaemonHandoff = "BRIGHT_DAEMON_HANDOFF"
 var ErrLegacyDaemonHasLivePanes = errors.New("running daemon predates zero-loss exec upgrade and has live panes")
 
 type daemonHandoff struct {
+	Format     int               `json:"format,omitempty"`
 	UnixFD     int               `json:"unixFD"`
 	Generation int               `json:"generation"`
 	StartedAt  time.Time         `json:"startedAt,omitempty"`
@@ -181,12 +182,16 @@ func execUpgradeWithClient(dc *Client, dbPath, sockPath, exePath string, st Stat
 	resp, uerr := dc.UpgradeDaemon(exePath)
 	if uerr == nil {
 		_ = dc.Detach()
-		return waitDaemonGeneration(sockPath, resp.Generation, 5*time.Second)
+		now, err := waitDaemonGeneration(sockPath, resp.Generation, 5*time.Second)
+		if err == nil && now.NotUpgraded != "" {
+			err = errors.New(now.NotUpgraded)
+		}
+		return now, err
 	}
 
 	if !isUnknownUpgradeMethod(uerr) {
 		_ = dc.Detach()
-		return Status{}, fmt.Errorf("in-place daemon upgrade: %w", uerr)
+		return Status{}, uerr
 	}
 
 	// Legacy daemon binary (predates `daemon.upgrade`): NEVER kill live panes!
@@ -318,16 +323,9 @@ func (s *Server) takeHandoffPath() string {
 }
 
 func loadHandoff(path string) (*daemonHandoff, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read daemon handoff %s: %w", path, err)
-	}
+	h, err := readHandoff(path)
 	_ = os.Remove(path)
-	var h daemonHandoff
-	if err := json.Unmarshal(raw, &h); err != nil {
-		return nil, fmt.Errorf("parse daemon handoff %s: %w", path, err)
-	}
-	return &h, nil
+	return h, err
 }
 
 func adoptUnixListener(fd int) (net.Listener, error) {
@@ -345,8 +343,7 @@ func adoptUnixListener(fd int) (net.Listener, error) {
 }
 
 // ExportHandoff snapshots the listening Unix socket FD and all live PTY master
-// FDs + lossless VT states into a mode-0600 JSON handoff file with FD_CLOEXEC
-// cleared on every inherited FD.
+// FDs + lossless VT states into a mode-0600 JSON handoff file.
 func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, paneCount int, err error) {
 	s.mu.RLock()
 	ln := s.listener
@@ -364,9 +361,10 @@ func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, pane
 	if err != nil {
 		return "", nil, 0, fmt.Errorf("dup unix listener: %w", err)
 	}
-	if err := mux.ClearCloseOnExec(unixFile.Fd()); err != nil {
+	unixFD, err := onFD(unixFile, func(uintptr) error { return nil })
+	if err != nil {
 		_ = unixFile.Close()
-		return "", nil, 0, fmt.Errorf("clear cloexec on unix listener: %w", err)
+		return "", nil, 0, fmt.Errorf("fd of the unix listener: %w", err)
 	}
 	keepFiles = append(keepFiles, unixFile)
 
@@ -380,7 +378,8 @@ func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, pane
 	keepFiles = append(keepFiles, paneFiles...)
 
 	payload := daemonHandoff{
-		UnixFD:     int(unixFile.Fd()),
+		Format:     handoffFormat,
+		UnixFD:     unixFD,
 		Generation: gen,
 		StartedAt:  startedAt,
 		Panes:      panes,
@@ -401,6 +400,20 @@ func (s *Server) ExportHandoff() (handoffPath string, keepFiles []*os.File, pane
 		return "", nil, 0, fmt.Errorf("write daemon handoff: %w", err)
 	}
 	return handoffPath, keepFiles, len(panes), nil
+}
+
+// onFD gives the descriptor of a file to do and returns it. File.Fd would make the socket
+// blocking for all who share it: then the listener is closed only after one more client has
+// connected.
+func onFD(f *os.File, do func(fd uintptr) error) (fd int, err error) {
+	conn, err := f.SyscallConn()
+	if err != nil {
+		return -1, err
+	}
+	cerr := conn.Control(func(sysfd uintptr) {
+		fd, err = int(sysfd), do(sysfd)
+	})
+	return fd, cmp.Or(cerr, err)
 }
 
 func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq) {
@@ -424,15 +437,19 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 		return
 	}
 
-	if !s.upgrading.CompareAndSwap(false, true) {
+	if s.upgrading.Load() || !s.checking.CompareAndSwap(false, true) {
 		errResp(errors.New("daemon upgrade already in progress"))
 		return
 	}
+	defer s.checking.Store(false)
 
-	handoffPath, keepFiles, paneCount, err := s.ExportHandoff()
+	handoffPath, keepFiles, paneCount, err := s.checkedHandoff(bin)
 	if err != nil {
-		s.upgrading.Store(false)
-		errResp(err)
+		errResp(errors.New(s.refuse(err)))
+		return
+	}
+	if s.stopping.Load() || !s.upgrading.CompareAndSwap(false, true) {
+		discard(handoffPath, keepFiles)
 		return
 	}
 	s.flushPanesToStore()
@@ -453,33 +470,80 @@ func (s *Server) handleUpgradeConn(conn net.Conn, enc *json.Encoder, req rpcReq)
 	go s.execUpgrade(bin, handoffPath, keepFiles)
 }
 
+// checkedHandoff shows that this daemon can hand over its panes and that binary can take them.
+func (s *Server) checkedHandoff(binary string) (path string, files []*os.File, panes int, err error) {
+	path, files, panes, err = s.ExportHandoff()
+	if err != nil {
+		return "", nil, 0, err
+	}
+	s.mu.RLock()
+	started := s.execFn == nil // a test that replaces the exec starts no binary
+	s.mu.RUnlock()
+	if started {
+		err = checkBinary(context.Background(), binary, path, panes)
+	}
+	if err != nil {
+		discard(path, files)
+	}
+	return path, files, panes, err
+}
+
+func discard(handoffPath string, files []*os.File) {
+	for _, f := range files {
+		_ = f.Close()
+	}
+	_ = os.Remove(handoffPath)
+}
+
+func (s *Server) refuse(reason error) string {
+	text := notUpgraded(reason)
+	fmt.Fprintln(os.Stderr, "bright daemon:", text)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.notUpgraded = text
+	return text
+}
+
+// holdWithin is how long an upgrade waits until no pane is read any more.
+const holdWithin = time.Second
+
+// lastHandoff replaces the handoff that showed that the upgrade can be done. The panes went on
+// since then. If it fails now, there is still the first one.
+func (s *Server) lastHandoff(firstPath string, firstFiles []*os.File) (string, []*os.File) {
+	path, files, _, err := s.ExportHandoff()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "bright daemon: the upgrade uses an older picture of the panes: %v\n", err)
+		return firstPath, firstFiles
+	}
+	discard(firstPath, firstFiles)
+	return path, files
+}
+
 func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	// Stop background monitors/scheduler/web server without killing ANY live PTY sessions.
-	s.scheduler.Stop()
-	s.stopGitWatch()
-	s.stopCourier()
-	s.settler.Stop()
+	defer close(s.stopped)
+	s.stopWork()
 	s.mux.StopMonitorOnly()
+	if late := s.mux.HoldOutput(holdWithin); late > 0 {
+		fmt.Fprintf(os.Stderr, "bright daemon: %d panes are still read, some of their output can be lost\n", late)
+	}
+	handoffPath, keepFiles = s.lastHandoff(handoffPath, keepFiles)
 
 	s.mu.Lock()
 	ln := s.listener
 	s.listener = nil
-	ws := s.webSrv
-	s.webSrv = nil
 	for ch := range s.subs {
 		close(ch)
 		delete(s.subs, ch)
+	}
+	for ch := range s.appSubs {
+		close(ch)
+		delete(s.appSubs, ch)
 	}
 	execFn := s.execFn
 	dbPath := s.dbPath
 	sockPath := s.sockPath
 	s.mu.Unlock()
-
-	if ws != nil {
-		shutCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = ws.Stop(shutCtx)
-		cancel()
-	}
 
 	if ln != nil {
 		if ul, ok := ln.(*net.UnixListener); ok {
@@ -506,19 +570,37 @@ func (s *Server) execUpgrade(binary, handoffPath string, keepFiles []*os.File) {
 	if execFn == nil {
 		execFn = syscall.Exec
 	}
-	err := execFn(binary, argv, env)
-	runtime.KeepAlive(keepFiles)
+	var err error
+	for _, f := range keepFiles {
+		if _, cerr := onFD(f, mux.ClearCloseOnExec); cerr != nil {
+			err = cerr
+		}
+	}
+	if err == nil {
+		err = execFn(binary, argv, env)
+	}
+	s.handedOver = keepFiles
 
 	// Reached only in tests (mock execFn) or if syscall.Exec failed.
 	// On nil error in an in-process test, the adopting server now owns the inherited FDs.
 	if err != nil {
-		for _, f := range keepFiles {
-			_ = f.Close()
-		}
-		_ = os.Remove(handoffPath)
+		s.fail(err, keepFiles)
+		discard(handoffPath, keepFiles)
 	}
 	select {
 	case s.upgradeDone <- err:
 	default:
 	}
+}
+
+// fail keeps what the Server that follows in this process needs. The first file is the socket.
+func (s *Server) fail(reason error, files []*os.File) {
+	fmt.Fprintf(os.Stderr, "bright daemon: the exec of the upgrade failed: %v\n", reason)
+	var ln net.Listener
+	if len(files) > 0 {
+		ln, _ = net.FileListener(files[0])
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failed, s.listener = reason, ln
 }

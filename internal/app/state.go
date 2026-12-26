@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -385,8 +386,10 @@ func (u *uiState) exitTransientModes() {
 }
 func (u *uiState) isSearchEditing() bool          { return u.searchEditing }
 func (c *dataCache) laneRecords() []domain.Record { return c.lanes }
+func (c *dataCache) pullRecords() []domain.Record { return c.prs }
 func (u *uiState) isWinPrefixPending() bool       { return u.winPrefixPending }
 func (u *uiState) cachedLanes() []domain.Record   { return u.cache.laneRecords() }
+func (u *uiState) cachedPulls() []domain.Record   { return u.cache.pullRecords() }
 func (u *uiState) resetOverlayScroll()            { u.overlayScroll = 0 }
 
 func (u *uiState) settleOverlayScroll(cur, n, visible, scrolloff int) (top, bottom int) {
@@ -493,6 +496,13 @@ func (a *App) baseFacts() domain.Facts {
 	}
 	if _, _, at := a.tabRow(); at >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
+	}
+	if on, ok := a.hostedFacts(); ok && on.Extra["file"] != "" {
+		f.Extra = maps.Clone(f.Extra)
+		if f.Extra == nil {
+			f.Extra = map[string]string{}
+		}
+		f.Extra["changedFile"] = "true"
 	}
 	f.Extra = a.withPlace(f.Extra, rec, here.Places)
 	if a.sideTabsFocused() {

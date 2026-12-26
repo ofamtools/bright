@@ -3,8 +3,6 @@ package mux
 import (
 	"path/filepath"
 	"strings"
-	"syscall"
-	"unsafe"
 )
 
 // ShellState says what a pane that was started as a shell runs now. It is empty for agents.
@@ -17,23 +15,16 @@ const (
 
 func (s *paneSession) shellState() ShellState {
 	s.mu.RLock()
-	file, pid, command, alive := s.ptmx, s.pid, s.command, s.alive
+	pid, command, alive := s.pid, s.command, s.alive
 	s.mu.RUnlock()
-	if !alive || file == nil || !s.isShell() {
+	if !alive || !s.isShell() {
 		return ""
 	}
-	raw, err := file.SyscallConn()
-	if err != nil {
+	front := s.front()
+	if front == 0 {
 		return ""
 	}
-	var front int32
-	var problem syscall.Errno
-	if raw.Control(func(fd uintptr) {
-		_, _, problem = syscall.Syscall(syscall.SYS_IOCTL, fd, syscall.TIOCGPGRP, uintptr(unsafe.Pointer(&front)))
-	}) != nil || problem != 0 {
-		return ""
-	}
-	if int(front) == pid && onlyShell(command) {
+	if front == pid && onlyShell(command) {
 		return ShellPrompt
 	}
 	return ShellProgram

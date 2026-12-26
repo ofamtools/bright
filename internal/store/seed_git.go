@@ -47,6 +47,7 @@ func gitNounProps() map[string][]map[string]any {
 			spec("trackedAt", domain.PropString),
 		},
 		"worktree": {
+			spec("madeForRun", domain.PropRef, "targetKind", "run", "description", "The run that has this worktree for itself. Its commits take everything in it"),
 			spec("workDone", domain.PropBool, "default", false),
 			spec("workDoneSetBy", domain.PropEnum, "options", setBy),
 			spec("merged", domain.PropBool, "default", false),
@@ -58,6 +59,8 @@ func gitNounProps() map[string][]map[string]any {
 			spec("commitsAhead", domain.PropInt),
 			spec("dirty", domain.PropBool),
 			spec("mainCheckout", domain.PropBool),
+			spec("keptCopy", domain.PropText),
+			spec("removing", domain.PropJSON),
 		},
 	}
 }

@@ -155,17 +155,17 @@ func treeColumns(x, w int) columns {
 	case w >= 130:
 		name, lanes, agent = 24, 11, 18
 	}
-	return fitColumns(x, w, []column{
-		{id: "tree", head: "WORKTREE", w: name},
-		{id: "repo", head: "REPO", w: 11, need: 74},
-		{id: "task", head: "TASK"},
-		{id: "lanes", head: "LANES", w: lanes, need: 110},
-		{id: "agent", head: "AGENT", w: agent, need: 90},
-		{id: "ahead", head: "AHEAD", w: 5, need: 100, right: true},
-		{id: "edits", head: "EDITS", w: 5, need: 60, right: true},
-		{id: "done", head: "DONE", w: 4},
-		{id: "merged", head: "MERGED", w: 9},
-		{id: "age", head: "AGE", w: 4, need: 54},
+	return list.FitColumns(x, w, []column{
+		{ID: "tree", Head: "WORKTREE", W: name},
+		{ID: "repo", Head: "REPO", W: 11, Need: 74},
+		{ID: "task", Head: "TASK"},
+		{ID: "lanes", Head: "LANES", W: lanes, Need: 110},
+		{ID: "agent", Head: "AGENT", W: agent, Need: 90},
+		{ID: "ahead", Head: "AHEAD", W: 5, Need: 100, Right: true},
+		{ID: "edits", Head: "EDITS", W: 5, Need: 60, Right: true},
+		{ID: "done", Head: "DONE", W: 4},
+		{ID: "merged", Head: "MERGED", W: 9},
+		{ID: "age", Head: "AGE", W: 4, Need: 54},
 	})
 }
 
@@ -256,15 +256,15 @@ func (r row) tree(cols columns, t domain.WorkTree, s page.Snapshot) {
 	if t.Removed {
 		name, dim = pal.Muted, pal.Muted
 	}
-	if col := cols.of("tree"); t.Removed && col.w >= 20 {
-		r.text(col.x, col.w-10, t.Branch, r.name(name), 0)
-		r.text(col.x+col.w-9, 9, "· removed", pal.Muted, 0)
+	if col := cols.Of("tree"); t.Removed && col.W >= 20 {
+		r.text(col.X, col.W-10, t.Branch, r.name(name), 0)
+		r.text(col.X+col.W-9, 9, "· removed", pal.Muted, 0)
 	} else {
 		fg, attr := render.StarredText(r.starred, r.name(name), r.attr(), pal)
-		r.text(col.x, col.w, t.Branch, fg, attr)
+		r.text(col.X, col.W, t.Branch, fg, attr)
 	}
-	r.cell(cols.of("repo"), t.Repo, dim)
-	switch col := cols.of("task"); {
+	r.cell(cols.Of("repo"), t.Repo, dim)
+	switch col := cols.Of("task"); {
 	case t.Main:
 		r.cell(col, "main checkout", pal.Muted)
 	case t.TaskID != "":
@@ -274,28 +274,28 @@ func (r row) tree(cols columns, t domain.WorkTree, s page.Snapshot) {
 	default:
 		r.badge(col, "NO TASK", pal.Bg, pal.NoProject)
 	}
-	r.bar(cols.of("lanes"), laneStates(t.Lanes))
-	r.agents(cols.of("agent"), t.Panes)
+	r.bar(cols.Of("lanes"), laneStates(t.Lanes))
+	r.agents(cols.Of("agent"), t.Panes)
 	if t.Ahead > 0 && !t.Main {
-		r.cell(cols.of("ahead"), fmt.Sprintf("↑%d", t.Ahead), pal.Cyan)
+		r.cell(cols.Of("ahead"), fmt.Sprintf("↑%d", t.Ahead), pal.Cyan)
 	}
 	if t.Edits != 0 {
 		text := "~"
 		if t.Edits > 0 {
 			text = fmt.Sprintf("~%d", t.Edits)
 		}
-		r.cell(cols.of("edits"), text, pal.Amber)
+		r.cell(cols.Of("edits"), text, pal.Amber)
 	}
-	r.cell(cols.of("age"), domain.AgeSince(t.Since, s.Now()), dim)
+	r.cell(cols.Of("age"), domain.AgeSince(t.Since, s.Now()), dim)
 	if t.Main {
 		return
 	}
 	if t.Done {
-		r.cell(cols.of("done"), "✔", pal.Emerald)
+		r.cell(cols.Of("done"), "✔", pal.Emerald)
 	} else {
-		r.cell(cols.of("done"), "○", pal.Muted)
+		r.cell(cols.Of("done"), "○", pal.Muted)
 	}
-	switch col := cols.of("merged"); {
+	switch col := cols.Of("merged"); {
 	case t.Merged:
 		r.cell(col, "◆ "+mergedInto(t), pal.Teal)
 	case t.Done && !t.Removed:

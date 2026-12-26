@@ -1,4 +1,51 @@
 [
+{"version":"v0.3.116","since":"v0.3.115",
+"keys":[
+{"what":"new","now":{"id":"spec.ui.files.copy_path","title":"copy path","action":"ui.files.copy_path","key":"y p","mode":"normal","when":"changedFile==true"}}
+,{"what":"new","now":{"id":"spec.ui.files.copy_paths","title":"copy all paths","action":"ui.files.copy_paths","key":"y P","mode":"normal","when":"changedFile==true"}}
+,{"what":"new","now":{"id":"spec.ui.page.dirty","title":"dirty files","action":"ui.page.dirty","key":"g ~","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.ui.page.noise","title":"noise","action":"ui.page.noise","key":"g J","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.ui.page.prs","title":"pull requests","action":"ui.page.prs","key":"g h","mode":"normal"}}
+,{"what":"changed","now":{"id":"spec.worktree.cleanup","title":"cleanup worktree","action":"worktree.cleanup","key":"x","mode":"minor.worktree","when":"focusedKind==worktree && page!=worktrees && page!=repos && page!=dirty"},"was":{"id":"spec.worktree.cleanup","title":"cleanup worktree","action":"worktree.cleanup","key":"x","mode":"minor.worktree","when":"focusedKind==worktree && page!=worktrees && page!=repos"}}
+],
+"settings":[
+{"what":"new","now":{"id":"prs.accounts","title":"GitHub Accounts for Pull Requests","value":""}}
+,{"what":"new","now":{"id":"prs.group","title":"Group Pull Requests By","value":"account"}}
+,{"what":"new","now":{"id":"prs.read_every","title":"Read Pull Requests Every (Minutes)","value":5}}
+,{"what":"new","now":{"id":"prs.repos","title":"Repos for Pull Requests","value":"all"}}
+,{"what":"new","now":{"id":"prs.sizes","title":"Pull Request Sizes","value":"50,300,1000"}}
+,{"what":"new","now":{"id":"prs.sort","title":"Sort Pull Requests By","value":"need"}}
+,{"what":"new","now":{"id":"ui.dirty_on_records","title":"Dirty Files on Record Pages","value":true}}
+,{"what":"new","now":{"id":"ui.dirty_page","title":"Dirty Page","value":true}}
+,{"what":"new","now":{"id":"ui.noise_page","title":"Noise Page","value":true}}
+,{"what":"new","now":{"id":"ui.noise_title","title":"Title of the Noise Page","value":"うるさい"}}
+,{"what":"new","now":{"id":"ui.prs_page","title":"Pull Requests Page","value":true}}
+,{"what":"new","now":{"id":"ui.whatsnew_own_page","title":"What's New as a Page of Its Own","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"changed_file.diff","title":"Show what changed in a file"}}
+,{"what":"new","now":{"id":"changed_file.list","title":"List dirty files"}}
+,{"what":"new","now":{"id":"prs.open_link","title":"Open a link of a pull request"}}
+,{"what":"new","now":{"id":"prs.read_now","title":"Read pull requests now"}}
+,{"what":"new","now":{"id":"ui.files.copy_path","title":"Copy the path of the file","key":"y p"}}
+,{"what":"new","now":{"id":"ui.files.copy_paths","title":"Copy the paths of all files here","key":"y P"}}
+,{"what":"new","now":{"id":"ui.files.diff","title":"Open the diff of a file"}}
+,{"what":"new","now":{"id":"ui.page.dirty","title":"Open dirty files","key":"g ~"}}
+,{"what":"new","now":{"id":"ui.page.noise","title":"Open Noise (urusai, うるさい)","key":"g J"}}
+,{"what":"new","now":{"id":"ui.page.prs","title":"Open Pull requests","key":"g h"}}
+,{"what":"new","now":{"id":"ui.page.pull","title":"Open one pull request"}}
+],
+"pages":[
+{"what":"new","now":{"id":"dirty","title":"Dirty"}}
+,{"what":"new","now":{"id":"noise","title":"うるさい"}}
+,{"what":"new","now":{"id":"prs","title":"Pull requests"}}
+]},
+{"version":"v0.3.115","since":"v0.3.114",
+"settings":[
+{"what":"new","now":{"id":"pane.program_keys","title":"Keys as the Program in a Pane Asks","value":true}}
+,{"what":"new","now":{"id":"ui.pipelines_tabs","title":"Order of the Pipelines Tabs","value":"lanes, helpers, pipelines"}}
+,{"what":"new","now":{"id":"ui.zoom_covers","title":"Zoom Covers","value":"page"}}
+]},
 {"version":"v0.3.114","since":"v0.3.113",
 "keys":[
 {"what":"new","now":{"id":"spec.record.show_in_finder","title":"show in Finder","action":"record.show_in_finder","key":"g F","mode":"normal","when":"hasPlace"}}

@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/filelist"
 	"bright/internal/page/list"
 	"bright/internal/page/searchbox"
 	"bright/internal/view"
@@ -45,6 +46,7 @@ type Page struct {
 	loadedDepth       int
 	loadedNounDefault bool
 	loadedFilter      string
+	loadedDirty       int64
 	loaded            bool
 }
 
@@ -110,7 +112,8 @@ func (p *Page) fresh(s page.Snapshot) bool {
 		p.loadedEpoch == s.Epoch() &&
 		p.loadedDepth == p.depth(s) &&
 		p.loadedNounDefault == p.nounDefaultEnabled(s) &&
-		p.loadedFilter == p.filter(s)
+		p.loadedFilter == p.filter(s) &&
+		p.loadedDirty == dirtyIn(s, p.ref).Stamp
 }
 
 // refresh binds again when the record, the store, the depth, or the noun-default setting
@@ -121,9 +124,13 @@ func (p *Page) refresh(s page.Snapshot) {
 	}
 	ep, d, nd := s.Epoch(), p.depth(s), p.nounDefaultEnabled(s)
 	p.syncSchemas(s)
+	files, same := len(filesOf(p.bound)), p.loaded && p.loadedRef == p.ref
 	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, p.schemas, p.schemasByKind)
 	p.bound, p.crumb, p.kept = p.filtered(p.bound, p.crumb, s)
-	p.loadedFilter = p.filter(s)
+	p.loadedFilter, p.loadedDirty = p.filter(s), dirtyIn(s, p.ref).Stamp
+	if at := p.cursor.At(p.bound.Len()); same && at >= files && at > 0 {
+		p.cursor.Select(at+len(filesOf(p.bound))-files, p.bound.Len()) // the files are above it
+	}
 	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loaded = p.ref, ep, d, nd, true
 }
 
@@ -217,7 +224,12 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Badge = page.Badge{Text: sIcon + " " + sTitle, Color: sCol}
 	}
 	if b.Len() > 0 {
-		f.Focused, f.HasFocused = b.Spots()[at].Record(), true
+		spot := b.Spots()[at]
+		f.Focused, f.HasFocused = spot.Record(), true
+		if file, from, ok := spot.File(); ok {
+			f.Extra["file"] = file.Path
+			f.Places = []string{filelist.OnDisk(from, file)}
+		}
 	} else if g.Root.ID != "" {
 		f.Focused, f.HasFocused = g.Root, true
 	}
@@ -320,6 +332,9 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 
 func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 	switch in.Name {
+	case filelist.CopyPath, filelist.CopyPaths:
+		p.refresh(s)
+		return onFile(p.bound, p.cursor.At(p.bound.Len()), in.Name)
 	case "back":
 		return p.pop(s)
 	case "activate":

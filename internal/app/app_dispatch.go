@@ -9,6 +9,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/feed"
+	"bright/internal/page/filelist"
 	"bright/internal/page/sandbox"
 	"bright/internal/page/tasks"
 )
@@ -74,8 +75,15 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		target := string(a.shownPage(pageID(strings.ToLower(domain.FormatValue(args["page"])))))
 		for _, p := range pageOrder {
 			if string(p.id) == target || p.num == target {
-				a.switchPage(p.id)
-				return dispatch.Result{Message: "Page -> " + a.mainLabel(p.id, p.label)}, true, nil
+				id, label := p.id, a.mainLabel(p.id, p.label)
+				if p.num == target { // the key means the page, a name means that tab
+					id = a.frontTab(id)
+				}
+				if id != p.id {
+					label += " › " + pageName(id)
+				}
+				a.switchPage(id)
+				return dispatch.Result{Message: "Page -> " + label}, true, nil
 			}
 		}
 		if target == string(pageFiles) {
@@ -104,7 +112,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if target == string(pageCoordination) {
 			return a.openWorkTab(pageCoordination), true, nil
 		}
-		if target == string(pageWorktrees) || target == string(pageRepos) {
+		if target == string(pageDirty) || target == string(pageWorktrees) || target == string(pageRepos) {
 			return a.openWorkTab(pageID(target)), true, nil
 		}
 		if target == string(pageWhatsNew) {
@@ -116,6 +124,12 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		}
 		if target == string(pageByPane) {
 			return a.openByPane(), true, nil
+		}
+		if target == string(pagePulls) {
+			return a.openPulls(), true, nil
+		}
+		if target == string(pageNoise) {
+			return a.openNoise(), true, nil
 		}
 		if target == string(pageNouns) {
 			return a.openNouns(), true, nil
@@ -150,6 +164,13 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Opened Today modal"}, true, nil
 	case "ui.page.coordination":
 		return a.openWork(), true, nil
+	case "ui.page.dirty", filelist.OpenDiff:
+		res, err := a.dirtyAction(actionID, args)
+		return res, true, err
+	case "ui.files.copy_path":
+		return a.fileAction(filelist.CopyPath), true, nil
+	case "ui.files.copy_paths":
+		return a.fileAction(filelist.CopyPaths), true, nil
 	case "ui.page.worktrees":
 		return a.openWorkTab(pageWorktrees), true, nil
 	case "ui.page.repos":
@@ -170,6 +191,13 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.openTopics(), true, nil
 	case "ui.page.by_pane":
 		return a.openByPane(), true, nil
+	case "ui.page.prs":
+		return a.openPulls(), true, nil
+	case "ui.page.noise":
+		return a.openNoise(), true, nil
+	case "ui.page.pull":
+		res, err := a.openPull(domain.FormatValue(args["id"]))
+		return res, true, err
 	case "ui.page.nouns":
 		return a.openNouns(), true, nil
 	case "ui.page.schedules":

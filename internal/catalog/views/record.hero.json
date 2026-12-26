@@ -7,7 +7,8 @@
     { "name": "heading", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
       { "name": "title", "show": "text", "value": "@label", "style": { "bold": true, "max": -18 } },
-      { "name": "status", "show": "badge", "value": ["status", "runStatus"], "style": { "color": "status", "bold": true } }
+      { "name": "status", "show": "badge", "value": ["status", "runStatus"], "style": { "color": "status", "bold": true } },
+      { "name": "dirty", "show": "badge", "when": "{@dirty}", "text": "{@dirty} DIRTY", "style": { "color": "orange", "bold": true } }
     ]},
     { "name": "links", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "counts", "show": "text", "text": "{@linked} direct · {@nearby} 2-hop  │  e edit · @ projects · g c context · # tags · g r relate", "style": { "color": "muted" } },

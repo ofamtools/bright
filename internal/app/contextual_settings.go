@@ -86,6 +86,7 @@ var pageRenderedNouns = map[string][]string{
 	"coordination": {"lane", "worktree", "repo", "pane"},
 	"whatsnew":     {"change"},
 	"my_questions": {"question"},
+	"dirty":        {"worktree", "repo", "lane", "pane"},
 	"worktrees":    {"worktree", "repo", "lane", "pane"},
 	"repos":        {"repo", "worktree", "lane", "pane"},
 }

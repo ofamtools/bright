@@ -1,0 +1,41 @@
+package show
+
+import (
+	"path/filepath"
+
+	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/page/filelist"
+	"bright/internal/view"
+)
+
+// dirtyIn is what is dirty in the worktrees of a record, where the shell knows it.
+func dirtyIn(s page.Snapshot, ref domain.Ref) page.Dirty {
+	if src, ok := s.(page.DirtyFiles); ok {
+		return src.Dirty(ref)
+	}
+	return page.Dirty{}
+}
+
+// filesOf are the full paths of the changed files on the page.
+func filesOf(b view.Bound) []string {
+	var out []string
+	for _, spot := range b.Spots() {
+		if file, from, ok := spot.File(); ok {
+			out = append(out, filepath.Join(from.Dir, file.Path))
+		}
+	}
+	return out
+}
+
+// onFile does something with the changed file on a spot, as every list of files does it.
+func onFile(b view.Bound, at int, command string) []page.Effect {
+	if at >= b.Len() {
+		return nil
+	}
+	file, from, ok := b.Spots()[at].File()
+	if !ok {
+		return nil
+	}
+	return filelist.Act(command, from, file, filesOf(b))
+}

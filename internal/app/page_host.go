@@ -30,10 +30,13 @@ import (
 	"bright/internal/page/focus"
 	"bright/internal/page/form"
 	"bright/internal/page/helpers"
+	"bright/internal/page/noise"
 	"bright/internal/page/nouns"
 	"bright/internal/page/picker"
 	"bright/internal/page/pipelines"
 	"bright/internal/page/prompts"
+	"bright/internal/page/prs"
+	"bright/internal/page/pull"
 	"bright/internal/page/questions"
 	"bright/internal/page/replay"
 	"bright/internal/page/result"
@@ -100,7 +103,11 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageWhatsNew:     whatsnew.Spec(),
 		pageWorktrees:    worktreesPage,
 		pageRepos:        reposPage,
+		pageDirty:        checkouts.DirtySpec(),
 		pageByPane:       bypane.Spec(),
+		pagePulls:        prs.Spec(),
+		pageNoise:        noise.Spec(),
+		pagePull:         pull.Spec(),
 		pageNouns:        nouns.Spec(),
 		pageTopics:       topics.Spec(),
 		pageHelpers:      helpers.Spec(),
@@ -786,7 +793,10 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedCoordination()
 	a.feedCheckouts()
+	a.feedDirty(time.Now())
 	a.feedSystem(time.Now())
+	a.feedPulls()
+	a.feedPull()
 	a.feedHelpers(time.Now())
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.page); ok {

@@ -215,11 +215,81 @@ func TestStepPageFollowsThePlaceOfTheTabs(t *testing.T) {
 		u.set("setting", domain.TabsPlaceSetting, "value", place)
 		u.screen()
 		u.press("g", "9", "]")
+		for range 9 { // the pages of Bright without a number
+			if u.a.ui.onPage(pageCustom) {
+				break
+			}
+			u.press("]")
+		}
 		first := u.a.openPageID()
 		u.press("]")
 		if got := first + " " + u.a.openPageID(); got != want {
 			t.Errorf("%s: ] opened %q, want %q", place, got, want)
 		}
+	}
+}
+
+// lit are the names of the rows that are drawn as the open page.
+func (u *pageTabsUI) lit(w int) []string {
+	u.t.Helper()
+	lines := strings.Split(u.side(w-1), "\n")
+	var out []string
+	for y := 1; y < u.h-1; y++ {
+		if u.a.screen.CellAt(1, y).BG == render.DefaultPalette().Accent {
+			out = append(out, strings.TrimSpace(lines[y]))
+		}
+	}
+	return out
+}
+
+// Every page of the list is one stop of ] and [, and one row is lit on each, also for a page
+// that is a tab of Work or Pipelines and has a row of its own.
+func TestStepPageVisitsEveryRowOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name, tabs string
+		ownPage    bool
+		pins       string
+	}{
+		{"pinned", domain.DefaultPipelinesTabs, true, "by_pane,coordination,whatsnew"},
+		{"not pinned", domain.DefaultPipelinesTabs, true, "by_pane"},
+		{"tabs of Work and Pipelines pinned", "helpers, lanes, pipelines", false, "by_pane,whatsnew,helpers"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := newSideTabsUI(t, 180, 60)
+			u.make("Audit", "Roadmap")
+			u.set("page", "roadmap", "pinned", true)
+			u.set("setting", "ui.pinned_pages", "value", tc.pins)
+			u.set("setting", domain.WhatsNewOwnPageSetting, "value", tc.ownPage)
+			u.set("setting", domain.PipelinesTabsSetting, "value", tc.tabs)
+			u.a.refreshCacheIfNeeded()
+			u.press("g", "1")
+			var want []string
+			for _, p := range u.a.pageRows() {
+				want = append(want, p.Title)
+			}
+			all := strings.Join(want, ", ")
+			for _, name := range []string{"Work", "Pull requests", u.a.noiseTitle(), "What's new", "By pane", "Roadmap"} {
+				if strings.Count(all, name) != 1 {
+					t.Fatalf("%s is not in the list once: %s", name, all)
+				}
+			}
+			for key, step := range map[string]int{"]": 1, "[": -1} {
+				for i := range len(want) + 1 {
+					row := want[((i*step)%len(want)+len(want))%len(want)]
+					if got := u.lit(22); len(got) != 1 || !strings.Contains(got[0], row) {
+						t.Fatalf("stop %d of %s: lit is %q, want %s:\n%s", i, key, got, row, u.screen())
+					}
+					if i < len(want) {
+						u.press(key)
+					}
+				}
+			}
+			u.a.openWhatsNew()
+			u.a.sideTabs.toggle(domain.PagesPinned)
+			if got := u.lit(22); len(got) != 1 || strings.Contains(tc.pins, "whatsnew") != strings.Contains(got[0], "PINNED") {
+				t.Errorf("with the group closed %q is lit", got)
+			}
+		})
 	}
 }
 
@@ -230,16 +300,17 @@ func TestWindowLeftEntersTheListOnlyFromTheEdge(t *testing.T) {
 	u.add("task", "t-1", map[string]any{"title": "Ship it", "status": "todo"})
 	u.mux.add("p-1", "One", "t-1", "running")
 	u.mux.add("p-2", "Two", "t-1", "running")
-	page := func() string {
+	// Only where the focus is: the numbers of the system page change by themselves.
+	focus := func() string {
 		var out strings.Builder
 		u.screen()
 		pal := render.DefaultPalette()
 		for y := 1; y < 38; y++ {
 			for x := 22; x < 144; x++ {
-				c := u.a.screen.CellAt(x, y)
-				out.WriteRune(c.Rune)
-				if c.FG == pal.Focus || c.BG == pal.FocusBg {
-					out.WriteRune('*')
+				if c := u.a.screen.CellAt(x, y); c.FG == pal.Focus || c.BG == pal.FocusBg {
+					out.WriteByte('*')
+				} else {
+					out.WriteByte(' ')
 				}
 			}
 			out.WriteByte('\n')
@@ -252,19 +323,22 @@ func TestWindowLeftEntersTheListOnlyFromTheEdge(t *testing.T) {
 	}
 	for _, p := range pages {
 		u.a.switchPage(p.id)
-		u.uiHarness.waitFor(func() bool { return !strings.Contains(u.screen(), "Reading the") })
+		u.uiHarness.waitFor(func() bool {
+			screen := u.screen()
+			return !strings.Contains(screen, "Reading the") && !strings.Contains(screen, "Measuring…")
+		})
 		for range 4 {
 			u.press("ctrl+w", "l")
 		}
 		for range 6 {
-			before := page()
+			before := focus()
 			u.press("ctrl+w", "h")
 			if !u.a.sideTabs.hasKeys() {
 				continue
 			}
 			u.press("ctrl+w", "l")
-			if after := page(); after != before {
-				t.Errorf("%s: ctrl+w h moved in the page and into the list:\n%s\n%s", p.id, before, after)
+			if after := focus(); after != before {
+				t.Errorf("%s: ctrl+w h moved in the page and into the list:\n%s\n%s\n%s", p.id, before, after, u.screen())
 			}
 			u.press("ctrl+w", "h")
 			break
