@@ -120,7 +120,7 @@ func (e *Engine) askAgent(ctx context.Context, step StepSpec, pipeTitle string, 
 	}
 	if anew != "" {
 		prompt += "\n\n" + anew
-	} else if look := e.lastLook(ctx, step, cwd, now.commit); look != "" {
+	} else if look := e.lastLook(ctx, step, cwd, now.head()); look != "" {
 		prompt += "\n\n" + look
 	}
 	if len(step.Answers) > 0 && now.inGit() && now.about() == "" {

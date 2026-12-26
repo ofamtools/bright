@@ -93,6 +93,12 @@ func (r codeReader) after(words []string) (next int, readsInput bool) {
 	return next, readsInput
 }
 
+// begins reports whether a word that has begun so has code in it.
+func (r codeReader) begins(word string) bool { return r.inside.MatchString(word) }
+
+// advice is what to write instead, for the program with this name.
+func (r codeReader) advice(name string) string { return strings.ReplaceAll(r.instead, "NAME", name) }
+
 func readerOf(word string) (codeReader, bool) {
 	name := path.Base(word)
 	i := slices.IndexFunc(codeReaders, func(r codeReader) bool { return r.names.MatchString(name) })
@@ -123,10 +129,10 @@ func besideCode(words []string, begun string) refusal {
 			continue
 		}
 		name := path.Base(word)
-		instead := strings.ReplaceAll(r.instead, "NAME", name)
+		instead := r.advice(name)
 		switch next, _ := r.after(words[i+1:]); {
 		case next == atArguments:
-		case next == needsCode, r.inside.MatchString(begun):
+		case next == needsCode, r.begins(begun):
 			return refusal{"in the code for " + name, instead}
 		case begun == "" || begun == "-" || begun == "+":
 			return refusal{"directly after " + name + ", because one that begins with - can be code", "put -- before it: " + name + " -- {{value}}. After code, " + instead}

@@ -21,6 +21,13 @@ type workNow struct {
 	changes       string // what is not
 }
 
+func (w workNow) head() string        { return w.commit }
+func (w workNow) checksum() string    { return w.files }
+func (w workNow) uncommitted() string { return w.changes }
+
+// allIn is true when everything is in the commit.
+func (w workNow) allIn() bool { return w.clean }
+
 func (w workNow) inGit() bool { return w.files != "" }
 
 // about is the commit that an answer is about: none when there are changes that are in no commit.
@@ -31,15 +38,13 @@ func (w workNow) about() string {
 	return ""
 }
 
-func (e *Engine) workNow(ctx context.Context, cwd string) (w workNow) {
+func (e *Engine) workNow(ctx context.Context, cwd string) workNow {
 	changes, err := e.gitOut(ctx, cwd, "-c", allUntracked, "status", "--porcelain")
 	if err != nil {
-		return w
+		return workNow{}
 	}
-	w.changes = strings.TrimSpace(changes)
-	w.clean = w.changes == ""
-	w.commit, w.files = e.head(ctx, cwd), e.workState(ctx, domain.RememberFiles, cwd)
-	return w
+	changes = strings.TrimSpace(changes)
+	return workNow{commit: e.head(ctx, cwd), files: e.workState(ctx, domain.RememberFiles, cwd), clean: changes == "", changes: changes}
 }
 
 // noteBegin saves what a step begins with, until it begins again.
@@ -54,7 +59,7 @@ func (e *Engine) noteBegin(ctx context.Context, step StepSpec, m RunManifest) (b
 		_, err := e.store.Upsert(store.Automatic(ctx), "step_signal", beginRef(m.RunID, step.ID).ID, map[string]any{
 			"title": step.Name + " began", "runId": m.RunID, "stepId": step.ID, "status": "began",
 			"about": begin.about, "state": begin.state, "cwd": begin.cwd,
-			"commit": now.about(), "files": now.files, "clean": now.clean,
+			"commit": now.about(), "files": now.checksum(), "clean": now.allIn(),
 		})
 		return err
 	})
@@ -79,11 +84,7 @@ func (r *readAnew) needed(ctx context.Context, e *Engine, step StepSpec, m RunMa
 	if step.Remember == "" || said.Person || step.Answers[said.Answer].Go != domain.AnswerOn {
 		return false, nil
 	}
-	var began domain.Record
-	err := e.whenFree("what "+step.Name+" began with", func() (err error) {
-		began, err = e.store.Get(ctx, beginRef(m.RunID, step.ID))
-		return err
-	})
+	began, err := e.recordWhenFree(ctx, beginRef(m.RunID, step.ID))
 	files := began.StringProp("files")
 	if errors.Is(err, store.ErrNotFound) || err == nil && files == "" { // not in git
 		return false, nil
@@ -93,22 +94,22 @@ func (r *readAnew) needed(ctx context.Context, e *Engine, step StepSpec, m RunMa
 	}
 	cwd, read := began.StringProp("cwd"), began.StringProp("commit")
 	now := e.workNow(ctx, cwd)
-	if now.files == files && (now.about() == read || step.Remember == domain.RememberFiles) {
+	if now.checksum() == files && (now.about() == read || step.Remember == domain.RememberFiles) {
 		return false, nil
 	}
-	if read != "" && now.clean && now.commit != read {
-		if _, err := e.gitOut(ctx, cwd, "merge-base", "--is-ancestor", read, now.commit); err == nil {
+	if read != "" && now.allIn() && now.head() != read {
+		if _, err := e.gitOut(ctx, cwd, "merge-base", "--is-ancestor", read, now.head()); err == nil {
 			e.keep(ctx, step, stepEnd{runID: m.RunID, steps: []StepSpec{step}, data: data, output: output, logs: []StepResult{{PaneID: paneID}}, manifest: &m}, said)
-			r.text = fmt.Sprintf("This step has read the commit %s in this run and said %s. That is kept for that commit. Newer ones came while it was reading. Read only what is new, and answer for that: git diff %s..%s", read, said.Answer, read, now.commit)
+			r.text = fmt.Sprintf("This step has read the commit %s in this run and said %s. That is kept for that commit. Newer ones came while it was reading. Read only what is new, and answer for that: git diff %s..%s", read, said.Answer, read, now.head())
 			return true, nil
 		}
 	}
 	if r.changes++; r.changes >= mostChanges {
-		return false, fmt.Errorf("the files in %s changed %d times while %s was reading them, so its answer %s counts for nothing. Changed now: %s", cwd, r.changes, step.Name, said.Answer, firstLineCompact(orNothing(now.changes), 300))
+		return false, fmt.Errorf("the files in %s changed %d times while %s was reading them, so its answer %s counts for nothing. Changed now: %s", cwd, r.changes, step.Name, said.Answer, firstLineCompact(orNothing(now.uncommitted()), 300))
 	}
 	r.text = fmt.Sprintf("This step was asked before and said %s, but files changed while it was reading, so that does not count. Read everything as it is now.", said.Answer)
-	if now.changes != "" {
-		r.text += " These changes are in no commit:\n\n" + inOwnWords(lastNonEmptyLines(now.changes, 40))
+	if now.uncommitted() != "" {
+		r.text += " These changes are in no commit:\n\n" + inOwnWords(lastNonEmptyLines(now.uncommitted(), 40))
 	}
 	return true, nil
 }

@@ -167,11 +167,11 @@ func (e *Engine) goesOnIn(ctx context.Context, parent *cutRun, started domain.Re
 	}
 	e.startMu.Lock()
 	defer e.startMu.Unlock()
-	e.goOn = append(e.goOn, childRun{by.ID, newID, started.StringProp("pipelineId"), whatIsAsked(started.StringProp("taskId"), values), parent.startedNow(started)})
+	e.goOn = append(e.goOn, childRun{by.ID, newID, started.StringProp("pipelineId"), whatIsAsked(started.StringProp("taskId"), values), startedNow(parent, started)})
 }
 
-// startedNow reports whether a run is from the step at which this one goes on.
-func (c *cutRun) startedNow(run domain.Record) bool {
+// startedNow reports whether a run is from the step at which the other one goes on.
+func startedNow(c *cutRun, run domain.Record) bool {
 	return c != nil && c.work != nil && c.work.started(run)
 }
 
@@ -250,7 +250,7 @@ func (e *Engine) startAgain(ctx context.Context, c, parent *cutRun) (begin func(
 	}
 	end("cancelled", "A restart cut it off. It goes on as the run "+newID, newID)
 	if by := p.run.StringProp("startedByRunId"); by != "" {
-		now := parent.startedNow(old)
+		now := startedNow(parent, old)
 		e.startMu.Lock()
 		e.goOn = append(e.goOn, childRun{by, newID, pipe.ID, whatIsAsked(p.taskID, p.values), now})
 		e.startMu.Unlock()
