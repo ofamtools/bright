@@ -204,7 +204,7 @@ func (d *Dispatcher) queueText(ctx context.Context, t PaneText, state string) (d
 	// The okay comes first: a record that says approved without one goes back to waiting.
 	id := domain.NewID("message")
 	if state == domain.MessageApproved {
-		if err := d.store.OkayMessage(ctx, id, store.MessageOkay{Text: text, Urgent: true}); err != nil {
+		if err := d.store.OkayMessage(ctx, id, store.MessageOkay{Text: text, PaneID: t.PaneID, Urgent: true}); err != nil {
 			return domain.Record{}, err
 		}
 	}
@@ -345,7 +345,7 @@ func (d *Dispatcher) approveMessage(ctx context.Context, rec domain.Record, args
 	now := boolArg(args, "now", false)
 	// What the user okays is what is sent, so no control character may be left in it.
 	text = cleanText(text)
-	if err := d.store.OkayMessage(ctx, rec.ID, store.MessageOkay{Text: text, Urgent: now, Force: now}); err != nil {
+	if err := d.store.OkayMessage(ctx, rec.ID, store.MessageOkay{Text: text, PaneID: rec.StringProp("paneId"), Urgent: now, Force: now}); err != nil {
 		return Result{}, err
 	}
 	rec, err := d.store.Patch(ctx, rec.Ref(), map[string]any{

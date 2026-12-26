@@ -92,3 +92,26 @@ func TestOldMessageForAPlainShellNeedsAnOkayAgain(t *testing.T) {
 		t.Fatalf("it is %s", got)
 	}
 }
+
+// The courier has listed the message for the old pane when the user moves it.
+func TestMovedMessageNeverReachesTheOldPane(t *testing.T) {
+	for _, mode := range []string{domain.QueueAsk, domain.QueueAway} {
+		t.Run(mode, func(t *testing.T) {
+			r := newAnswerRig(t)
+			r.set("setting", domain.MessageQueueSetting, "value", mode)
+			id := r.must(false, "pane.send", map[string]any{"id": "codex", "text": "hello"}).Data.(domain.Record).ID
+			if mode == domain.QueueAsk {
+				r.must(true, "message.approve", map[string]any{"id": id})
+			}
+			moved := false
+			r.desk.during = func() {
+				moved = true
+				r.must(true, "message.move", map[string]any{"id": id, "paneId": "claude"})
+			}
+			r.rounds("hello")
+			if got := strings.Join(r.desk.to, " "); !moved || got != "claude" || r.state(id) != domain.MessageSent {
+				t.Fatalf("moved %v, it went to %q and is %s", moved, got, r.state(id))
+			}
+		})
+	}
+}

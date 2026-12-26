@@ -87,7 +87,12 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 	limit := c.d.shellLimit(ctx)
 	held, needed := map[string]bool{}, map[string]bool{}
 	defer func() { c.putDraftsBack(ctx, needed, now) }()
-	for _, rec := range open {
+	for _, listed := range open {
+		// The work on earlier messages can take long, so the list can be old.
+		rec, err := c.store.Get(ctx, listed.Ref())
+		if state := rec.StringProp("state"); err != nil || state != domain.MessageWaiting && state != domain.MessageApproved {
+			continue
+		}
 		paneID := rec.StringProp("paneId")
 		okay, has, err := c.store.MessageOkayFor(ctx, rec.ID)
 		if err != nil {
@@ -105,11 +110,16 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 			}
 			continue
 		}
-		if approved && (!has || okay.Text != rec.StringProp("text")) {
+		if approved && (!has || !okayFits(okay, rec)) {
+			if has {
+				_ = c.store.TakeBackOkayFrom(ctx, rec.ID, okay.PaneID)
+			}
 			c.hold(ctx, rec, "Changed after the okay")
 			continue
 		}
-		rec = c.noteShell(ctx, rec, info)
+		if rec = c.noteShell(ctx, rec, info); rec.StringProp("paneId") != paneID {
+			continue // moved just now
+		}
 		if !okay.Force && domain.TooLateForShell(rec, limit, now) {
 			if approved {
 				c.hold(ctx, rec, domain.NoteTooLate)
@@ -147,13 +157,16 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 				c.explain(ctx, rec, why)
 				continue
 			}
-			okay = store.MessageOkay{Text: rec.StringProp("text")}
-			if c.store.OkayMessage(ctx, rec.ID, okay) != nil {
+			if has && !okayFits(okay, rec) { // left over from before a change
+				_ = c.store.TakeBackOkayFrom(ctx, rec.ID, okay.PaneID)
+			}
+			okay = store.MessageOkay{Text: rec.StringProp("text"), PaneID: paneID}
+			if c.store.OkayIfNone(ctx, rec.ID, okay) != nil {
 				continue
 			}
 			if !c.send(ctx, rec, okay) {
 				held[paneID] = true
-				_ = c.store.TakeBackOkay(ctx, rec.ID)
+				_ = c.store.TakeBackOkayFrom(ctx, rec.ID, paneID)
 			}
 			continue
 		}
@@ -231,9 +244,18 @@ func (c *Courier) ended(ctx context.Context, paneID string, here bool) bool {
 }
 
 func (c *Courier) hold(ctx context.Context, rec domain.Record, why string) {
-	if c.store.TakeBackOkay(ctx, rec.ID) == nil {
+	paneID := rec.StringProp("paneId")
+	if now, err := c.store.Get(ctx, rec.Ref()); err != nil || now.StringProp("paneId") != paneID {
+		return // the reason was about the old pane
+	}
+	if c.store.TakeBackOkayFrom(ctx, rec.ID, paneID) == nil {
 		_, _ = c.store.Patch(ctx, rec.Ref(), map[string]any{"state": domain.MessageWaiting, "approvedAt": "", "note": why})
 	}
+}
+
+// okayFits is false if the text or the pane changed after the okay.
+func okayFits(okay store.MessageOkay, rec domain.Record) bool {
+	return okay.Text == rec.StringProp("text") && (okay.PaneID == "" || okay.PaneID == rec.StringProp("paneId"))
 }
 
 // mayGo reports whether a message goes without an okay. If it does, but not now, why says so.
@@ -250,7 +272,7 @@ func (c *Courier) mayGo(ctx context.Context, paneID string) (may bool, why strin
 func (c *Courier) send(ctx context.Context, rec domain.Record, okay store.MessageOkay) bool {
 	paneID := rec.StringProp("paneId")
 	// The claim comes before the send: after a crash, a lost message beats a double one.
-	if claimed, err := c.store.ClaimMessage(ctx, rec.ID, okay.Text); err != nil || !claimed {
+	if claimed, err := c.store.ClaimMessage(ctx, rec.ID, okay.Text, paneID); err != nil || !claimed {
 		return false
 	}
 	sent, err := c.desk.Deliver(paneID, okay.Text, rec.BoolProp("submit"), okay.Force)

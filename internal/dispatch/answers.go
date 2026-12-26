@@ -110,8 +110,7 @@ func (d *Dispatcher) askerOf(ctx context.Context, q domain.Record) (paneID strin
 	}
 	p, _ := d.mux.Get(seen)
 	// An agent that the user started in a shell can ask too, but not by text on its screen.
-	offScreen := strings.HasPrefix(q.ID, "qst-") && q.StringProp("source") != "hook"
-	if isAgent(p) || p.Alive && p.Shell == mux.ShellProgram && !offScreen {
+	if isAgent(p) || p.Alive && p.Shell == mux.ShellProgram && domain.AskKind(q) != domain.AskOffScreen {
 		return seen, false
 	}
 	if q.StringProp("direction") == "from_user" {
@@ -178,19 +177,33 @@ func (d *Dispatcher) moveMessage(ctx context.Context, rec domain.Record, args ma
 	if err := d.canTake(ctx, paneID); err != nil {
 		return Result{}, err
 	}
-	// The old okay goes first, so that the text cannot reach the old pane any more.
+	// First the old okay goes, then the pane changes, and only then the new okay comes. The
+	// message is not approved in between, so nobody misses an okay there.
 	if err := d.store.TakeBackOkay(ctx, rec.ID); err != nil {
 		return Result{}, err
 	}
-	text := cleanText(rec.StringProp("text"))
-	if err := d.store.OkayMessage(ctx, rec.ID, store.MessageOkay{Text: text}); err != nil {
+	from, text := rec.StringProp("paneId"), cleanText(rec.StringProp("text"))
+	rec, err := d.store.Patch(ctx, rec.Ref(), map[string]any{
+		"paneId": paneID, "toShell": false, "text": text, "state": domain.MessageWaiting, "approvedAt": "", "note": domain.NoteOkayed,
+	})
+	if err != nil {
 		return Result{}, err
 	}
-	rec, err := d.store.Patch(ctx, rec.Ref(), map[string]any{
-		"paneId": paneID, "toShell": false, "text": text, "state": domain.MessageApproved,
-		"approvedAt": time.Now().UTC().Format(time.RFC3339), "note": domain.NoteOkayed,
+	name := d.paneName(ctx, paneID)
+	if err := d.store.OkayMessage(ctx, rec.ID, store.MessageOkay{Text: text, PaneID: paneID}); err != nil {
+		okay, _, _ := d.store.MessageOkayFor(ctx, rec.ID)
+		if errors.Is(err, store.ErrMessageSent) && okay.PaneID == paneID { // when away, it can go at once
+			return Result{ActionID: "message.move", Message: "Sent to " + name, Data: rec}, nil
+		}
+		if errors.Is(err, store.ErrMessageSent) { // it went out just before the move
+			_, _ = d.store.Patch(ctx, rec.Ref(), map[string]any{"paneId": from, "state": domain.MessageSent, "note": ""})
+		}
+		return Result{}, err
+	}
+	rec, err = d.store.Patch(ctx, rec.Ref(), map[string]any{
+		"state": domain.MessageApproved, "approvedAt": time.Now().UTC().Format(time.RFC3339),
 	})
-	return Result{ActionID: "message.move", Message: "Goes to " + d.paneName(ctx, paneID) + " as soon as it is free", Data: rec}, err
+	return Result{ActionID: "message.move", Message: "Goes to " + name + " as soon as it is free", Data: rec}, err
 }
 
 // canTake refuses a pane that can never get a message, so that an okay is not lost.

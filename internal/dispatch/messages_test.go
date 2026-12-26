@@ -23,6 +23,7 @@ type fakeDesk struct {
 	draft           string         // what typed stands for, if it is known exactly
 	panes           []mux.PaneInfo // instead of p1
 	to              []string       // the pane of each sent text
+	during          func()         // runs once, right before the courier sends
 }
 
 func (f *fakeDesk) Get(id string) (mux.PaneInfo, bool) {
@@ -39,9 +40,15 @@ func (f *fakeDesk) List() []mux.PaneInfo {
 	}
 	return []mux.PaneInfo{{ID: "p1", Title: "Worker", Alive: true}}
 }
-func (f *fakeDesk) Attended(string) bool        { return f.at }
-func (f *fakeDesk) Ready(string) bool           { return !f.busy && !f.asks }
-func (f *fakeDesk) BoxEmpty(string) bool        { return !f.typed }
+func (f *fakeDesk) Attended(string) bool { return f.at }
+func (f *fakeDesk) Ready(string) bool    { return !f.busy && !f.asks }
+func (f *fakeDesk) BoxEmpty(string) bool {
+	if run := f.during; run != nil {
+		f.during = nil
+		run()
+	}
+	return !f.typed
+}
 func (f *fakeDesk) Asking(string) bool          { return f.asks }
 func (f *fakeDesk) AwayFor() time.Duration      { return f.away }
 func (f *fakeDesk) Draft(string) (string, bool) { return f.draft, f.typed && f.draft != "" }
