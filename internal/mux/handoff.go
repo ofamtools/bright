@@ -235,7 +235,7 @@ func newAdoptedPaneSession(hp HandoffPane, ptmx *os.File) *paneSession {
 		needsInput: hp.NeedsInput,
 		lastStatus: hp.LastStatus,
 		lastScanEp: hp.LastScanEp,
-		readDone:   make(chan struct{}),
+		reading:    newReading(),
 		input:      newInputBox(hp.Box, hp.Unsent, hp.Exact),
 	}
 	sess.term.SetReplyHandler(sess.replyToPTY)
@@ -246,16 +246,16 @@ func (s *paneSession) reapInherited(onExit func(*paneSession)) {
 	s.mu.RLock()
 	pid := s.pid
 	alive := s.alive
-	readDone := s.readDone
+	code := s.exitCode // known if the program ended just before the upgrade
 	s.mu.RUnlock()
 	if !alive {
 		return
 	}
 
 	finish := func(code int) {
+		s.drainOutput(code)
 		s.mu.Lock()
 		ptmx := s.detachLocked()
-		s.exitCode = code
 		s.mu.Unlock()
 		if ptmx != nil {
 			_ = ptmx.Close()
@@ -264,8 +264,8 @@ func (s *paneSession) reapInherited(onExit func(*paneSession)) {
 	}
 
 	if pid <= 0 {
-		<-readDone
-		finish(0)
+		<-s.reading.done()
+		finish(code)
 		return
 	}
 
@@ -281,18 +281,18 @@ func (s *paneSession) reapInherited(onExit func(*paneSession)) {
 			defer t.Stop()
 			for {
 				select {
-				case <-readDone:
-					finish(0)
+				case <-s.reading.done():
+					finish(code)
 					return
 				case <-t.C:
 					if kerr := syscall.Kill(pid, 0); errors.Is(kerr, syscall.ESRCH) {
-						finish(0)
+						finish(code)
 						return
 					}
 				}
 			}
 		}
-		code := 0
+		code = 0
 		if err != nil {
 			code = -1
 		} else if ws.Exited() {
