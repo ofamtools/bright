@@ -28,5 +28,6 @@ func groupedActions() []ActionSpec {
 		offLimitsActions(),
 		finderActions(),
 		laneArchiveActions(),
+		fileActions(),
 	)
 }

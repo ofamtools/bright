@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"bright/internal/domain"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -75,7 +76,10 @@ func (p *Page) drawTree(s *render.Screen, r render.Rect, pal render.Palette, liv
 	}
 
 	if rightW >= 18 {
-		infoH := min(6, max(4, r.H/4))
+		infoH := min(8, max(6, r.H/3))
+		if infoH > r.H-4 {
+			infoH = max(4, r.H/2)
+		}
 		p.drawInspectorCard(s, render.Rect{X: r.X + leftW, Y: r.Y, W: rightW, H: infoH}, pal)
 		p.drawPreviewPane(s, render.Rect{X: r.X + leftW, Y: r.Y + infoH, W: rightW, H: r.H - infoH}, pal, "Content")
 	}
@@ -91,19 +95,53 @@ func (p *Page) drawInspectorCard(s *render.Screen, r render.Rect, pal render.Pal
 		s.DrawTruncated(inner.X, inner.Y, inner.W, "Nothing focused", pal.Muted, pal.Surface, vt.AttrItalic)
 		return
 	}
-	s.DrawTruncated(inner.X, inner.Y, inner.W, shortPath(fp, p.st.home()), pal.Text, pal.Surface, vt.AttrBold)
-	if inner.H >= 2 {
-		pv := p.st.currentPreview()
-		s.DrawTruncated(inner.X, inner.Y+1, inner.W,
-			fmt.Sprintf("size: %s · modified: %s · marked: %d", formatBytes(pv.Size()), formatAge(pv.ModTime()), p.st.markedCount()),
-			pal.Muted, pal.Surface, 0)
+	cur, hasCur := p.st.focusedEntry(p.items())
+	isDir := hasCur && cur.isDir
+	fullPath, dirName, baseName, ext := domain.FSPathParts(fp, isDir)
+
+	// Row 0: basename + kind/ext + tracked/marked status badges
+	x := inner.X
+	end := inner.X + inner.W
+	x = s.DrawTruncated(x, inner.Y, max(8, inner.W-20), baseName, pal.Text, pal.Surface, vt.AttrBold) + 1
+	if ext != "" && x < end {
+		x = s.DrawBadge(x, inner.Y, end, ext, pal.Bg, pal.Cyan, false) + 1
+	} else if isDir && x < end {
+		x = s.DrawBadge(x, inner.Y, end, "dir", pal.Bg, pal.Amber, false) + 1
 	}
+	if p.st.isMarked(fp) && x < end {
+		x = s.DrawBadge(x, inner.Y, end, "✓ marked", pal.Bg, pal.Emerald, true) + 1
+	} else if p.st.isTracked(fp) && x < end {
+		s.DrawBadge(x, inner.Y, end, "● tracked", pal.Bg, pal.Blue, false)
+	}
+
+	// Row 1: dirname
+	if inner.H >= 2 {
+		lx := s.DrawText(inner.X, inner.Y+1, 6, "dir  ", pal.Muted, pal.Surface, 0)
+		s.DrawTruncated(lx, inner.Y+1, max(1, end-lx), dirName, pal.TextDim, pal.Surface, 0)
+	}
+	// Row 2: full path
 	if inner.H >= 3 {
-		if picked := p.st.lastPickedPath(); picked != "" {
-			s.DrawTruncated(inner.X, inner.Y+2, inner.W, "last picked: "+shortPath(picked, p.st.home()), pal.Emerald, pal.Surface, 0)
-		} else {
-			s.DrawTruncated(inner.X, inner.Y+2, inner.W, "space marks across expanded folders · enter picks", pal.TextDim, pal.Surface, vt.AttrItalic)
+		lx := s.DrawText(inner.X, inner.Y+2, 6, "path ", pal.Muted, pal.Surface, 0)
+		s.DrawTruncated(lx, inner.Y+2, max(1, end-lx), fullPath, pal.Cyan, pal.Surface, 0)
+	}
+	// Row 3: size, modified, permissions, mark count
+	if inner.H >= 4 {
+		pv := p.st.currentPreview()
+		meta := fmt.Sprintf("%s · %s", formatBytes(pv.Size()), formatAge(pv.ModTime()))
+		if isDir {
+			meta = fmt.Sprintf("dir · %s", formatAge(pv.ModTime()))
 		}
+		if hasCur && cur.mode != 0 {
+			meta += " · " + cur.mode.String()
+		}
+		if n := p.st.markedCount(); n > 0 {
+			meta += fmt.Sprintf(" · %d marked", n)
+		}
+		s.DrawTruncated(inner.X, inner.Y+3, inner.W, meta, pal.Muted, pal.Surface, 0)
+	}
+	// Row 4: quick actions hint
+	if inner.H >= 5 {
+		s.DrawTruncated(inner.X, inner.Y+4, inner.W, "o bright · O OS · r reveal · Y path · D dir · B base · space mark", pal.TextDim, pal.Surface, vt.AttrItalic)
 	}
 }
 
@@ -188,7 +226,7 @@ func (p *Page) drawMarkedBasket(s *render.Screen, r render.Rect, pal render.Pale
 	if len(marked) == 0 {
 		s.DrawTruncated(inner.X, inner.Y, inner.W, "Press space to mark files", pal.Muted, pal.Bg, vt.AttrItalic)
 		if inner.H >= 2 {
-			s.DrawTruncated(inner.X, inner.Y+1, inner.W, "Marks carry across prototypes!", pal.TextDim, pal.Bg, 0)
+			s.DrawTruncated(inner.X, inner.Y+1, inner.W, "Marks are tracked in Bright!", pal.TextDim, pal.Bg, 0)
 		}
 		return
 	}

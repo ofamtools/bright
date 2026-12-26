@@ -167,6 +167,31 @@ func (p *Page) FocusedPath() string { return p.st.focused() }
 // MarkedPaths returns all multi-selected paths in sorted order.
 func (p *Page) MarkedPaths() []string { return p.st.markedPaths() }
 
+func (p *Page) focusedRecord(s page.Snapshot) (domain.Record, bool) {
+	items := p.items()
+	cur, ok := p.st.focusedEntry(items)
+	if !ok || cur.path == "" {
+		return domain.Record{}, false
+	}
+	kind := "file"
+	id := domain.FileRecordID(cur.path)
+	if cur.isDir {
+		kind = "dir"
+		id = domain.DirRecordID(cur.path)
+	}
+	var existing *domain.Record
+	if s != nil {
+		if stored, found := s.Record(domain.Ref{Kind: kind, ID: id}); found {
+			existing = &stored
+		}
+	}
+	rec := domain.BuildFSRecord(cur.path, cur.isDir, entryFileInfo{e: cur}, existing)
+	if p.st.isMarked(cur.path) {
+		rec.Props["marked"] = true
+	}
+	return rec, true
+}
+
 func (p *Page) Facts(s page.Snapshot) page.Facts {
 	items := p.items()
 	at := p.st.focusedIndex(items)
@@ -214,8 +239,11 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	} else if len(p.st.scopeRootsList()) > 0 {
 		extra["hasScopeRoot"] = "true"
 	}
+	focusedRec, hasFocused := p.focusedRecord(s)
 	sb := p.st.searchFacts()
 	f := page.Facts{
+		Focused:    focusedRec,
+		HasFocused: hasFocused,
 		Cursor: page.Cursor{
 			At:          at,
 			Size:        len(items),
@@ -337,7 +365,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 			}
 		}
 	case page.Column:
-		return p.handleColumn(in.Step)
+		return p.handleColumn(in.Step, s)
 	case page.Type:
 		if p.modal && p.searching {
 			if p.st.searchDo(page.Search{Rune: in.Rune}) {
@@ -393,6 +421,7 @@ func (p *Page) syncFromSnapshot(s page.Snapshot) {
 		p.cursor.Reset()
 		p.syncCursor()
 	}
+	p.st.syncTrackedFromSnapshot(s)
 }
 
 func (p *Page) settle(w, h int) {
@@ -501,12 +530,12 @@ func (p *Page) switchProto(nextIdx int) []page.Effect {
 	p.settleCursor(p.lastH)
 	m := prototypes[p.protoIdx]
 	return []page.Effect{page.Status{
-		Text: fmt.Sprintf("File Picker [%s/%d] %s — %s · %s (%d marked)",
+		Text: fmt.Sprintf("Files [%s/%d] %s — %s · %s (%d marked)",
 			m.num, n, m.name, shortPath(p.st.currentDir(), p.st.home()), filepath.Base(p.st.focused()), p.st.markedCount()),
 	}}
 }
 
-func (p *Page) handleColumn(step int) []page.Effect {
+func (p *Page) handleColumn(step int, s page.Snapshot) []page.Effect {
 	items := p.items()
 	if p.protoIdx == protoGrid {
 		idx := p.st.focusedIndex(items) + step
@@ -517,7 +546,7 @@ func (p *Page) handleColumn(step int) []page.Effect {
 	if step < 0 {
 		return p.goLeft()
 	}
-	return p.goRight(false)
+	return p.goRight(false, s)
 }
 
 func (p *Page) goLeft() []page.Effect {
@@ -535,7 +564,7 @@ func (p *Page) goLeft() []page.Effect {
 	return nil
 }
 
-func (p *Page) goRight(fromEnter bool) []page.Effect {
+func (p *Page) goRight(fromEnter bool, s page.Snapshot) []page.Effect {
 	items := p.items()
 	cur, ok := p.st.focusedEntry(items)
 	if !ok {
@@ -553,8 +582,19 @@ func (p *Page) goRight(fromEnter bool) []page.Effect {
 		p.syncCursor()
 		return []page.Effect{page.Status{Text: "Dir -> " + shortPath(p.st.currentDir(), p.st.home())}}
 	}
-	if p.modal && !fromEnter {
-		return nil
+	if p.modal {
+		if !fromEnter {
+			return nil
+		}
+		return p.pickCurrent(cur)
+	}
+	if fromEnter && s != nil {
+		p.st.markPicked(cur.path)
+		args := map[string]any{"path": cur.path}
+		if pid := activeScopeProjectID(s); pid != "" {
+			args["projectId"] = pid
+		}
+		return []page.Effect{page.Run{Action: "file.open_bright", Args: args}}
 	}
 	return p.pickCurrent(cur)
 }
@@ -616,13 +656,13 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	case "proto_5":
 		return p.switchProto(protoGrid)
 	case "enter":
-		return p.goRight(true)
+		return p.goRight(true, s)
 	case "up":
 		return p.goLeft()
 	case "col_left":
-		return p.handleColumn(-1)
+		return p.handleColumn(-1, s)
 	case "col_right":
-		return p.handleColumn(1)
+		return p.handleColumn(1, s)
 	case "move_down":
 		p.moveCursor(1, false)
 	case "move_up":
@@ -675,12 +715,41 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		if added {
 			verb = "Marked"
 		}
-		return []page.Effect{page.Status{
+		effs := []page.Effect{}
+		if s != nil && s.Flag(settingTrackMarks, true) {
+			action := "file.track"
+			if cur.isDir {
+				action = "dir.track"
+			}
+			args := map[string]any{"path": cur.path, "marked": added}
+			if pid := activeScopeProjectID(s); pid != "" {
+				args["projectId"] = pid
+			}
+			p.st.markTrackedLocally(cur.path, added)
+			effs = append(effs, page.Run{Action: action, Args: args})
+		}
+		effs = append(effs, page.Status{
 			Text: fmt.Sprintf("%s %s (%d marked)", verb, cur.name, p.st.markedCount()),
-		}}
+		})
+		return effs
 	case "clear_marks":
+		prev := p.st.markedPaths()
 		n := p.st.clearMarks()
-		return []page.Effect{page.Status{Text: fmt.Sprintf("Cleared %d mark(s)", n)}}
+		effs := []page.Effect{}
+		if s != nil && s.Flag(settingTrackMarks, true) {
+			for _, mp := range prev {
+				action := "file.track"
+				if info, err := os.Stat(mp); err == nil && info.IsDir() {
+					action = "dir.track"
+				} else if _, found := s.Record(domain.Ref{Kind: "dir", ID: domain.DirRecordID(mp)}); found {
+					action = "dir.track"
+				}
+				p.st.markTrackedLocally(mp, false)
+				effs = append(effs, page.Run{Action: action, Args: map[string]any{"path": mp, "marked": false}})
+			}
+		}
+		effs = append(effs, page.Status{Text: fmt.Sprintf("Cleared %d mark(s)", n)})
+		return effs
 	case "toggle_hidden":
 		p.st.toggleHidden(p.protoIdx, p.st.searchText())
 		p.syncCursor()
@@ -721,8 +790,15 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 				Text: fmt.Sprintf("Selection (%d): %s", n, strings.Join(p.st.markedPaths(), "  ")),
 			}}
 		}
-		if fp := p.st.focused(); fp != "" {
-			return []page.Effect{page.Status{Text: "Path: " + fp}}
+		if cur, ok := p.st.focusedEntry(p.items()); ok && cur.path != "" {
+			if s != nil {
+				action := "file.copy_path"
+				if cur.isDir {
+					action = "dir.copy_path"
+				}
+				return []page.Effect{page.Run{Action: action, Args: map[string]any{"path": cur.path}}}
+			}
+			return []page.Effect{page.Status{Text: "Path: " + cur.path}}
 		}
 	case "close":
 		if p.modal {

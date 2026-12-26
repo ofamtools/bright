@@ -861,6 +861,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.contextList())
 	case "dir":
 		return slices.Values(c.dirList())
+	case "file":
+		return slices.Values(c.fileList())
 	case "document":
 		return slices.Values(c.documents)
 	case "lane":

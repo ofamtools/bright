@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
 )
@@ -52,6 +54,16 @@ type entry struct {
 	depth    int
 	expanded bool
 }
+
+// entryFileInfo adapts a cached directory entry to os.FileInfo without extra stat calls.
+type entryFileInfo struct{ e entry }
+
+func (i entryFileInfo) Name() string       { return i.e.name }
+func (i entryFileInfo) Size() int64        { return i.e.size }
+func (i entryFileInfo) Mode() fs.FileMode  { return i.e.mode }
+func (i entryFileInfo) ModTime() time.Time { return i.e.modTime }
+func (i entryFileInfo) IsDir() bool        { return i.e.isDir }
+func (i entryFileInfo) Sys() any           { return nil }
 
 type previewData struct {
 	path      string
@@ -125,6 +137,10 @@ type pickerState struct {
 	alignedScopeID string
 	scopeRoots     []scopeRoot
 	scopeRootIdx   int
+	tracked        map[string]bool
+	storeMarked    map[string]bool
+	lastSyncEpoch  int64
+	hasSyncedEpoch bool
 }
 
 func newPickerState() *pickerState {
@@ -141,6 +157,8 @@ func newPickerState() *pickerState {
 		cursorByDir: map[string]string{},
 		marked:      map[string]bool{},
 		expanded:    map[string]bool{},
+		tracked:     map[string]bool{},
+		storeMarked: map[string]bool{},
 		search:      searchbox.New(),
 	}
 	st.setDir(wd, "")
@@ -156,8 +174,71 @@ func (s *pickerState) isRecursive() bool        { return s.recursive }
 func (s *pickerState) previewOffset() int       { return s.previewScroll }
 func (s *pickerState) markedCount() int         { return len(s.marked) }
 func (s *pickerState) isMarked(p string) bool   { return s.marked[p] }
+func (s *pickerState) isTracked(p string) bool  { return s.tracked[p] }
 func (s *pickerState) isExpanded(p string) bool { return s.expanded[p] }
 func (s *pickerState) lastPickedPath() string   { return s.lastPicked }
+
+// syncTrackedFromSnapshot reconciles tracked file/dir records and persisted
+// marks from Bright's store whenever the snapshot epoch advances.
+func (s *pickerState) syncTrackedFromSnapshot(snap page.Snapshot) {
+	if snap == nil {
+		return
+	}
+	ep := snap.Epoch()
+	if s.hasSyncedEpoch && ep == s.lastSyncEpoch {
+		return
+	}
+	s.lastSyncEpoch = ep
+	s.hasSyncedEpoch = true
+
+	nextTracked := map[string]bool{}
+	nextStoreMarked := map[string]bool{}
+	collect := func(kind string) {
+		for rec := range snap.Records(kind) {
+			if rec.BoolProp("archived") {
+				continue
+			}
+			p := domain.CleanFSPath(rec.StringProp("path"))
+			if p == "" {
+				continue
+			}
+			nextTracked[p] = true
+			if rec.BoolProp("marked") {
+				nextStoreMarked[p] = true
+			}
+		}
+	}
+	collect("file")
+	collect("dir")
+
+	if snap.Flag("files.track_marks", true) {
+		// Remove marks that were previously synced from store and have now been unmarked there.
+		for p := range s.storeMarked {
+			if !nextStoreMarked[p] {
+				delete(s.marked, p)
+			}
+		}
+		// Add any marks persisted in the store (from previous sessions, g M, or CLI/MCP).
+		for p := range nextStoreMarked {
+			s.marked[p] = true
+		}
+	}
+	s.tracked = nextTracked
+	s.storeMarked = nextStoreMarked
+}
+
+func (s *pickerState) markTrackedLocally(p string, marked bool) {
+	clean := domain.CleanFSPath(p)
+	if clean == "" {
+		return
+	}
+	s.tracked[clean] = true
+	if marked {
+		s.storeMarked[clean] = true
+	} else {
+		delete(s.storeMarked, clean)
+	}
+}
 
 func (s *pickerState) searchText() string {
 	if s.search == nil {

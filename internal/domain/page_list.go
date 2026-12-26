@@ -66,7 +66,7 @@ func MorePages() []BuiltinPage {
 		{Token: "replay", ID: "replay", Title: "Replay", Icon: "▶", Color: "emerald", Hint: "Prompt Replay Player & Checklist Editor (g R)"},
 		{Token: "activity", ID: "activity", Title: "Activity", Icon: "≡", Color: "cyan", Hint: "Unified Chronological Activity & Background History (g x)"},
 		{Token: "prompts", ID: "prompts", Title: "Prompts", Icon: "✦", Color: "violet", Hint: "Saved Prompts & Summarize Templates (g S)"},
-		{Token: "files", ID: "files", Title: "Files", Icon: "▤", Color: "cyan", Hint: "5 Switchable File Picker Prototypes (g f)"},
+		{Token: "files", ID: "files", Title: "Files", Icon: "▤", Color: "cyan", Hint: "Browse, inspect, mark & track files and directories (g f)"},
 		{Token: "today", ID: "today", Title: "Today", Icon: "☀", Color: "amber", Hint: "Daily Today Mode & Rollovers (g y)"},
 		{Token: "checklists", ID: "checklists", Title: "Checklists", Icon: "☑", Color: "emerald", Hint: "Custom Named Checklists with Per-List States (g O)"},
 		{Token: "schedules", ID: "schedules", Title: "Schedules", Icon: "⏱", Color: "cyan", Hint: "Recurring Schedules & Background Monitor (g s)"},

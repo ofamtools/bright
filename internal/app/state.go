@@ -110,6 +110,7 @@ type dataCache struct {
 	documents      []domain.Record
 	contexts       []domain.Record
 	dirs           []domain.Record
+	files          []domain.Record
 	snippets       []domain.Record
 	questions      []domain.Record
 	decisions      []domain.Record
@@ -215,6 +216,7 @@ func newUIState() *uiState {
 func (c *dataCache) projectList() []domain.Record       { return c.projects }
 func (c *dataCache) contextList() []domain.Record       { return c.contexts }
 func (c *dataCache) dirList() []domain.Record           { return c.dirs }
+func (c *dataCache) fileList() []domain.Record          { return c.files }
 func (c *dataCache) viewList() []domain.Record          { return c.views }
 func (c *dataCache) promptList() []domain.Record        { return c.prompts }
 func (c *dataCache) scopeList() []domain.Record         { return c.scopes }
@@ -236,6 +238,7 @@ func (c *dataCache) setProjectExtras(contexts, dirs []domain.Record) {
 	c.contexts = contexts
 	c.dirs = dirs
 }
+func (c *dataCache) setFiles(files []domain.Record) { c.files = files }
 func (c *dataCache) projectMembers(id string) map[domain.Ref]bool {
 	return c.projectSet[id]
 }
@@ -314,6 +317,7 @@ func (c *dataCache) filterByProject(projFilter string, match func(domain.Record)
 	c.documents = keep(c.documents)
 	c.contexts = keep(c.contexts)
 	c.dirs = keep(c.dirs)
+	c.files = keep(c.files)
 	c.snippets = keep(c.snippets)
 	c.questions = keep(c.questions)
 	c.decisions = keep(c.decisions)
