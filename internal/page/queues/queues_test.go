@@ -309,6 +309,38 @@ func TestKeysAskForActions(t *testing.T) {
 	}
 }
 
+// A sock that came back gets a fresh agent, and the page goes along with it.
+func TestWhatCameBackIsFollowedToItsNextAgent(t *testing.T) {
+	d := open(t, laundry(), 140, 50)
+	d.on("queue_entry", "d")
+	d.do(page.Command{Name: "open"})
+	d.wants("Start a fresh agent on it", "See the output")
+	if strings.Contains(strings.Join(d.screen(), "\n"), "Open the agent") {
+		t.Error("its agent is shut down")
+	}
+
+	d.s.found.Stamp++
+	d.s.found.Queues[0].Props["readyPipelineId"] = "soak"
+	d.s.found.Entries = append(d.s.found.Entries, sock("d2", "getting_ready", 0, map[string]any{"branch": "drawer/d", "paneId": "p2", "replacesId": "d", "readyRunId": "m1"}))
+	d.s.found.Runs = append(d.s.found.Runs,
+		rec("run", "m1", time.Minute, map[string]any{"title": "Soak", "pipelineId": "soak", "status": "cancelled", "goesOnAs": "m2"}),
+		rec("run", "m2", 0, map[string]any{"title": "Soak", "pipelineId": "soak", "status": "running", "goesOnFrom": "m1", "values": map[string]any{"queueId": "basket"}}))
+	d.s.steps["m2"] = []page.StepResult{{ID: "mend", Name: "Mend", Status: "running", Pane: "p1"}}
+	d.do(page.Settle{W: d.w, H: d.h})
+	d.wants("Sock d2", "WHY IT CAME BACK BEFORE", "a hole", "Mend")
+	for _, from := range []string{"d2", "d"} { // by the newest hand-in, and by the one before
+		d.p.enter(place{onEntry, from})
+		if got := d.do(page.Command{Name: "its_agent"}); !reflect.DeepEqual(got, []page.Effect{page.Attach{Pane: "p1", OnAgents: true}}) {
+			t.Errorf("the agent of %s: %+v", from, got)
+		}
+	}
+	d.p.home()
+	d.do(page.Settle{W: d.w, H: d.h})
+	if list := strings.Join(d.screen(), "\n"); strings.Contains(list, "Sock d ") || strings.Contains(list, "Soak  ") {
+		t.Errorf("the old hand-in or the run of one entry stands in the list:\n%s", list)
+	}
+}
+
 func TestAnEmptyQueueSaysHowSomethingGetsIn(t *testing.T) {
 	s := laundry()
 	s.found.Entries, s.found.Runs = nil, nil

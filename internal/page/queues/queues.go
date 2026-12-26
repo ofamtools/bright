@@ -195,7 +195,11 @@ func (p *Page) refresh(s page.Snapshot) {
 	if !ready || p.loaded && found.Stamp == p.stamp {
 		return
 	}
+	before := p.data
 	p.data, p.stamp, p.loaded, p.drawn = readBoard(found, s), found.Stamp, true, ""
+	if again, ok := p.data.next(p.data.entry(p.open.ID)); ok && p.open.Kind == onEntry && before.entry(again.ID).ID == "" {
+		p.open.ID = again.ID // it was handed in again just now, and goes on as that one
+	}
 	if p.queueID == "" {
 		p.queueID = p.queue().ID
 	}

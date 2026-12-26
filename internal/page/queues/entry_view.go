@@ -119,6 +119,12 @@ func (v view) entryLines(e domain.Record) []line {
 		section("WHY", ink)
 		out = append(out, wrapped(reason, x, iw, "dim")...)
 	}
+	if last := v.b.entry(e.StringProp("replacesId")); last.ID != "" && last.StringProp("reason") != "" {
+		section("WHY IT CAME BACK BEFORE", "amber", ago(since(last), now))
+		for _, l := range wrapped(strings.TrimSpace(last.StringProp("reason")), x, iw, "dim") {
+			out = append(out, l.on(margin-1, w+2, target{onEntry, last.ID}))
+		}
+	}
 	if said := strings.TrimSpace(e.StringProp("text")); said != "" {
 		section("WHAT IS NEW IN IT", "cyan")
 		out = append(out, wrapped(said, x, iw, "dim")...)

@@ -218,7 +218,7 @@ func (v view) table(q domain.Record, runs []run, now time.Time) []line {
 		titles, branches, agents = append(titles, e.Title()), append(branches, e.StringProp("branch")), append(agents, agentOf(e, v.s))
 	}
 	for _, r := range past {
-		titles, agents = append(titles, r.name()), append(agents, plural(len(v.b.entriesOf(r.id())), "entry", "entries"))
+		titles, agents = append(titles, r.name()), append(agents, v.entriesIn(r))
 	}
 	entry := says.Entry
 	if entry == "" {
@@ -288,13 +288,22 @@ func (v view) table(q domain.Record, runs []run, now time.Time) []line {
 			}
 			out = append(out, row(cols, map[string]cell{
 				"title": {text: r.name(), ink: "text"},
-				"agent": {text: plural(len(v.b.entriesOf(r.id())), "entry", "entries"), ink: "dim"},
+				"agent": {text: v.entriesIn(r), ink: "dim"},
 				"how":   {text: how, ink: ink},
 				"age":   {text: domain.AgeSince(r.ended(), now), ink: "muted"},
 			}).on(margin-1, w+2, target{onRun, r.id()}))
 		}
 	}
 	return out
+}
+
+// entriesIn is how many entries a run brought to its end, or nothing.
+func (v view) entriesIn(r run) string {
+	n := len(v.b.entriesOf(r.id()))
+	if n == 0 {
+		return ""
+	}
+	return plural(n, "entry", "entries")
 }
 
 // noteOn is the remark beside a group when the queue has none of its own.
