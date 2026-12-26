@@ -39,35 +39,54 @@ func (r *resting) hook(ex *signals.Extractor, event map[string]any) {
 	ex.IngestHook(context.Background(), ev)
 }
 
-func TestAnAgentWhoseBackgroundWorkRunsIsAtWork(t *testing.T) {
+// restingStep runs a step whose agent was seen at work and has a turn. stop ends that turn, with the
+// background work that still runs.
+func restingStep(t *testing.T, silent time.Duration) (r *resting, stop func(tasks ...any)) {
 	was := silentFor
-	silentFor = 300 * time.Millisecond
-	t.Cleanup(func() { silentFor = was })
-
-	r := &resting{crew: newCrew(t, nil)}
+	silentFor = silent
+	r = &resting{crew: newCrew(t, nil)}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { defer close(done); _, _ = NewEngine(r.st, r, nil).Run(ctx, "laundry") }()
-	defer func() { cancel(); <-done }()
+	t.Cleanup(func() { cancel(); <-done; silentFor = was })
 	r.until("the step has an agent", func() bool { _, step := r.log(); return step.PaneID != "" })
 	time.Sleep(700 * time.Millisecond) // it is seen at work
 
 	ex := signals.NewExtractor(r.st)
-	stop := func(tasks ...any) {
+	r.hook(ex, map[string]any{"hook_event_name": "UserPromptSubmit", "prompt_id": "a", "prompt": "Wash it"})
+	return r, func(tasks ...any) {
 		r.hook(ex, map[string]any{"hook_event_name": "Stop", "prompt_id": "a", "last_assistant_message": "The test runs.", "background_tasks": append([]any{}, tasks...)})
 	}
-	r.hook(ex, map[string]any{"hook_event_name": "UserPromptSubmit", "prompt_id": "a", "prompt": "Wash it"})
+}
+
+const waitsForWork = "running: claude waits for its background work, which still runs"
+
+func TestAnAgentWhoseBackgroundWorkRunsIsAtWork(t *testing.T) {
+	r, stop := restingStep(t, 300*time.Millisecond)
 	stop(map[string]any{"id": "test"})
 	r.let(func() { r.rests = true })
-	r.until("the step says why it waits", func() bool {
-		return r.says() == "running: claude waits for its background work, which still runs"
-	})
+	r.until("the step says why it waits", func() bool { return r.says() == waitsForWork })
 	time.Sleep(backgroundEvery + time.Second)
 	if says := r.says(); !strings.HasPrefix(says, "running: ") {
 		t.Errorf("the background work still runs: %s", says)
 	}
 	stop()
 	r.until("the owner is called", func() bool { return strings.HasPrefix(r.says(), "needs_input: ") })
+}
+
+// The work ends before the agent was silent for long, and the agent is never seen at work in between.
+func TestShortBackgroundWorkGivesTheAgentItsTimeToGoOn(t *testing.T) {
+	r, stop := restingStep(t, 3*time.Second)
+	stop(map[string]any{"id": "test"})
+	r.let(func() { r.rests = true })
+	r.until("the step says why it waits", func() bool { return r.says() == waitsForWork })
+	time.Sleep(time.Second)
+	stop()
+	over := time.Now()
+	r.until("the owner is called", func() bool { return strings.HasPrefix(r.says(), "needs_input: ") })
+	if had := time.Since(over); had < silentFor {
+		t.Errorf("the agent had only %s to go on after its work was over", had)
+	}
 }
 
 func TestOnlyAStoppedAgentThatSaysSoWaitsForBackgroundWork(t *testing.T) {

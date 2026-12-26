@@ -30,10 +30,11 @@ func (s *silence) goesOn(now time.Time) {
 	}
 }
 
-// look asks still, now and then, whether background work of the agent runs. When that is over, the
-// agent gets the usual time to go on by itself.
+// look asks still, now and then, whether background work of the agent runs. It does so from the start
+// of the silence, so that it also sees work which is over before the owner would be called. When the
+// work is over, the agent gets the usual time to go on by itself.
 func (s *silence) look(now time.Time, still func() bool) {
-	if !s.long(now) || now.Sub(s.looked) < backgroundEvery {
+	if s.since.IsZero() || now.Sub(s.looked) < backgroundEvery {
 		return
 	}
 	before := s.works
