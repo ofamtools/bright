@@ -34,6 +34,25 @@ func (a *App) executeActionForTarget(actionID string, staticArgs map[string]any,
 		args[k] = v
 	}
 	if ok {
+		if (rec.Kind == "file" || rec.Kind == "dir") && rec.StringProp("path") != "" {
+			if strings.HasPrefix(actionID, "file.") || strings.HasPrefix(actionID, "dir.") {
+				if _, hasPath := args["path"]; !hasPath {
+					args["path"] = rec.StringProp("path")
+				}
+				if _, hasProj := args["projectId"]; !hasProj {
+					if pid := a.activeProjectID(); pid != "" {
+						args["projectId"] = pid
+					}
+				}
+			} else {
+				switch actionID {
+				case "record.show", "record.set", "record.toggle_star", "record.toggle_pin",
+					"record.toggle_mark", "record.copy", "record.delete",
+					"relation.add", "tag.set", "project.assign", "project.capture", "task.assign":
+					rec = a.ensureFocusedFSRecord(rec)
+				}
+			}
+		}
 		spec, hasSpec := a.catalog.Get(actionID)
 		nounMatches := !hasSpec || spec.Noun == "" || spec.Noun == "record" || spec.Noun == "relation" || spec.Noun == rec.Kind ||
 			(spec.Noun == "slack" && rec.Kind == "slack_message")
@@ -746,6 +765,19 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 		} else {
 			a.openCustomPagesPicker()
 		}
+	} else if res.UIEffect == "record.show" {
+		if rec, ok := res.Data.(domain.Record); ok && !rec.Ref().IsZero() {
+			a.reloadCache()
+			a.openRecordShow(rec.Ref())
+		}
+	} else if res.UIEffect == "files.open_dir" {
+		dirPath := domain.FormatValue(res.Meta["path"])
+		if dirPath == "" {
+			if rec, ok := res.Data.(domain.Record); ok {
+				dirPath = rec.StringProp("path")
+			}
+		}
+		a.openDirInFilesPage(dirPath)
 	}
 	return nil
 }

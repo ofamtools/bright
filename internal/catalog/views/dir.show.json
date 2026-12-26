@@ -1,0 +1,35 @@
+{
+  "id": "dir.show",
+  "title": "Directory page",
+  "noun": "dir",
+  "shape": "show",
+  "nounDefault": true,
+  "description": "A tracked directory: basename, full path, parent dirname, tracked files inside it, linked records, and all properties.",
+  "layout": { "show": "stack", "parts": [
+    { "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "noun", "show": "badge", "text": "{icon|@icon} {kind}", "style": { "color": "{color|@color}", "bold": true, "upper": true } },
+      { "name": "title", "show": "text", "value": ["basename", "@label"], "style": { "bold": true, "max": -36 } },
+      { "name": "marked", "show": "badge", "when": "marked==true", "text": "✓ MARKED", "style": { "color": "emerald", "bold": true } }
+    ]},
+    { "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "path", "show": "text", "value": "path", "style": { "color": "amber" } }
+    ]},
+    { "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "dirname", "show": "text", "when": "dirname", "text": "parent: {dirname}", "style": { "color": "dim" } },
+      { "name": "mode", "show": "text", "when": "mode", "text": "{mode}", "style": { "color": "muted" } }
+    ]},
+    { "show": "line", "style": { "gap": 2 }, "parts": [
+      { "name": "hints", "show": "text", "text": "f open in Files · O open in OS · r reveal · Y copy path · D copy dir · B copy base · e edit", "style": { "color": "muted" } }
+    ]},
+    { "show": "dots" },
+    { "name": "files", "show": "section", "text": "TRACKED FILES ({@count})", "style": { "color": "cyan" }, "each": { "kind": "file", "filters": { "dirname": "$path" }, "sortBy": "title" }, "parts": [
+      { "show": "line", "parts": [
+        { "show": "glyph" },
+        { "name": "title", "show": "text", "value": ["basename", "@label"], "style": { "bold": true, "width": 32 } },
+        { "name": "size", "show": "text", "value": "size", "style": { "color": "muted", "width": 10 } },
+        { "name": "marked", "show": "text", "when": "marked==true", "text": "✓ marked", "style": { "color": "emerald", "width": 10 } }
+      ]}
+    ]},
+    { "use": "record.details" }
+  ]}
+}

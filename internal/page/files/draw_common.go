@@ -176,15 +176,19 @@ func (p *Page) drawFooter(s *render.Screen, r render.Rect, pal render.Palette) {
 		}
 	} else {
 		hints = []struct{ k, l string }{
-			{"tab/v/1-5", "switch view"},
-			{"j/k", "move"},
-			{"h/l", "parent/open"},
+			{"o", "bright"},
+			{"O", "OS"},
+			{"r", "reveal"},
 			{"space", "mark"},
+			{"Y/D/B", "path/dir/base"},
+			{"I", "inspector"},
+			{"tab/1-5", "view"},
+			{"j/k", "move"},
+			{"h/l", "dir"},
 			{"/", "filter"},
 			{"s", "sort"},
 			{".", "hidden"},
-			{"J/K", "scroll preview"},
-			{"~/-", "home/prev"},
+			{"J/K", "scroll"},
 		}
 	}
 	if len(p.st.scopeRootsList()) > 0 {

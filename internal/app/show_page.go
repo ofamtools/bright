@@ -193,6 +193,8 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 		}
 	}
 
+	g.Root = enrichFSShowRoot(g.Root)
+
 	hist, _ := a.store.RecordHistory(ctx, ref, 30)
 	out := page.Graph{
 		Root:     g.Root,

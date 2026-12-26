@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -31,6 +32,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 		return res, err
 	}
 	if res, handled, err := d.dispatchQuestionBatchAction(ctx, actionID, args); handled {
+		return res, err
+	}
+	if res, handled, err := d.dispatchFileAction(ctx, actionID, args); handled {
 		return res, err
 	}
 	switch actionID {
@@ -262,6 +266,39 @@ func noExec() bool {
 	return testing.Testing()
 }
 
+func openOSAsync(target string) {
+	if target == "" || noExec() {
+		return
+	}
+	go func() {
+		opener := "open"
+		if runtime.GOOS == "linux" {
+			opener = "xdg-open"
+		}
+		_ = exec.Command(opener, target).Run()
+	}()
+}
+
+func revealExternalAsync(target string) {
+	if target == "" || noExec() {
+		return
+	}
+	go func() {
+		if runtime.GOOS == "darwin" {
+			_ = exec.Command("open", "-R", target).Run()
+			return
+		}
+		dir := target
+		if info, err := os.Stat(target); err != nil || !info.IsDir() {
+			dir = filepath.Dir(target)
+		}
+		opener := "xdg-open"
+		if runtime.GOOS == "windows" {
+			opener = "explorer"
+		}
+		_ = exec.Command(opener, dir).Run()
+	}()
+}
 func openExternalAsync(target string) {
 	if target == "" || noExec() {
 		return
@@ -338,7 +375,7 @@ func RecordCopyText(rec domain.Record) string {
 		return cmp.Or(rec.StringProp("code"), rec.Title())
 	case "link", "pr", "service":
 		return cmp.Or(rec.StringProp("url"), rec.Title())
-	case "document", "video":
+	case "document", "video", "file", "dir":
 		return cmp.Or(rec.StringProp("path"), rec.StringProp("body"), rec.Title())
 	case "question", "decision":
 		return cmp.Or(rec.StringProp("answer"), rec.StringProp("details"), rec.Title())

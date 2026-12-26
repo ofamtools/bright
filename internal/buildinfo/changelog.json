@@ -1,5 +1,37 @@
 [
 {
+  "version": "v0.3.126",
+  "date": "2026-12-26",
+  "summary": "[[Files]] inspects focused files and dirs, tracks marks, and opens or reveals them",
+  "changes": [
+    {
+      "text": "Focusing any file or folder on [[Files]] (`g f`) now populates the live [[Inspector]] (`I`) with full `path`, `dirname`, `basename`, extension, size, permissions, and `minor.file`/`minor.dir` actions",
+      "where": "Files (`g f`)",
+      "open": "files",
+      "steps": [
+        {"key": "j", "does": "moves focus across files and directories in the tree"},
+        {"key": "Y", "does": "copies the full path (`D` copies dirname, `B` copies basename)"},
+        {"key": "o", "does": "opens the file or directory in Bright's Show page with live content preview"},
+        {"key": "O", "does": "opens in the OS default app (`r` reveals in Finder)"}
+      ],
+      "expect": "Inspector shows the focused file or dir with full path, dirname, basename, and working actions instead of 'No focused item'.",
+      "feature": "Files"
+    },
+    {
+      "text": "Marking files or directories with `space` on [[Files]] tracks them as persistent `file` and `dir` records in Bright (controlled by `files.track_marks`)",
+      "where": "Files (`g f`)",
+      "open": "files",
+      "steps": [
+        {"key": "space", "does": "marks the focused file or directory and tracks it as a first-class record"},
+        {"key": "o", "does": "opens its Show page with properties, dots, and history"}
+      ],
+      "expect": "Marked files and dirs appear as tracked `file`/`dir` records across sessions, Inspector, Show, and Data.",
+      "setting": "files.track_marks",
+      "feature": "Files"
+    }
+  ]
+},
+{
   "version": "v0.3.125",
   "date": "2026-12-26",
   "summary": "Every message has its own answer and one summary",

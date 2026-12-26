@@ -258,10 +258,13 @@ func (d *Dispatcher) assignDirToProject(ctx context.Context, projRef domain.Ref,
 			title = cleanPath
 		}
 	}
+	_, dirName, baseName, _ := domain.FSPathParts(cleanPath, true)
 	existing, getErr := d.store.Get(ctx, domain.Ref{Kind: "dir", ID: dirID})
 	props := map[string]any{
-		"title": title,
-		"path":  cleanPath,
+		"title":    title,
+		"path":     cleanPath,
+		"dirname":  dirName,
+		"basename": baseName,
 	}
 	if getErr == nil {
 		if existingTitle := strings.TrimSpace(existing.StringProp("title")); existingTitle != "" {

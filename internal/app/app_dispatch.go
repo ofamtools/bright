@@ -235,7 +235,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return dispatch.Result{Message: "Page -> Schedules & Background Monitor"}, true, nil
 	case "ui.page.files":
 		a.switchPage(pageFiles)
-		return dispatch.Result{Message: "Page -> File Picker Prototypes (tab/v/1-5 cycle)"}, true, nil
+		return dispatch.Result{Message: "Page -> Files (tab/v/1-5 view · o bright · O OS · r reveal · space mark)"}, true, nil
 	case "ui.page.replay":
 		a.switchPage(pageReplay)
 		return dispatch.Result{Message: "Page -> Replay Player & Checklist Editor (o setup · e checklist)"}, true, nil

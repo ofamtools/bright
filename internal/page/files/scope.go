@@ -15,7 +15,16 @@ import (
 const (
 	settingPageDefaultView  = "ui.files_page_default_view"
 	settingModalDefaultView = "ui.files_modal_default_view"
+	settingTrackMarks       = "files.track_marks"
 )
+
+func activeScopeProjectID(s page.Snapshot) string {
+	sc, ok := page.ActiveScope(s)
+	if !ok || sc.IsEmpty() || len(sc.ProjectIDs) == 0 {
+		return ""
+	}
+	return strings.TrimSpace(sc.ProjectIDs[0])
+}
 
 // scopeRoot is a validated filesystem root directory resolved from the active
 // workspace scope (e.g. a bound project's cwd/path or a bound task's cwd).
