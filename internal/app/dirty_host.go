@@ -186,7 +186,7 @@ func (a *App) feedDirty(now time.Time) {
 			out.Diff.Path = file
 		}
 		if !wt.BoolProp("mainCheckout") {
-			out.Commits, _ = gittrack.UnmergedCommits(ctx, from.Dir, repo.StringProp("defaultBranch"))
+			out.Commits, _ = gittrack.ListUnmerged(ctx, from.Dir, repo.StringProp("defaultBranch"))
 		}
 		a.dirty.finishDiff(out)
 		a.markDirty()

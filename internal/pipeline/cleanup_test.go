@@ -30,7 +30,8 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 
 func write(t *testing.T, dir, name, text string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o755); err != nil {
+	path, old := filepath.Join(dir, name), time.Now().Add(-time.Hour) // a fresh file means that somebody is there
+	if err := errors.Join(os.WriteFile(path, []byte(text), 0o755), os.Chtimes(path, old, old)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -351,6 +352,44 @@ func TestNoTimedCleanupBeginsAfterTheStop(t *testing.T) {
 		if _, err := os.Lstat(wt); (err == nil) != stopped {
 			t.Errorf("stopped %v, and the folder: %v", stopped, err)
 		}
+	}
+}
+
+func TestATimedCleanupWaitsForWhoWorksThere(t *testing.T) {
+	st, repo, wt := trackedTree(t)
+	gitIn(t, repo, "merge", "-q", "work")
+	talk := filepath.Join(filepath.Dir(repo), "talk.jsonl")
+	helper := filepath.Join(filepath.Dir(repo), "talk", "subagents")
+	if err := os.MkdirAll(helper, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Dir(talk), "talk.jsonl", "")
+	write(t, helper, "agent-1.jsonl", fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"content":[{"type":"tool_use","id":"1","name":"Bash","input":{"command":"cd %s && make"}}]}}`+"\n", time.Now().UTC().Format(time.RFC3339), wt))
+	for kind, props := range map[string]map[string]any{
+		"pane": {"title": "claude", "runStatus": "running"},
+		"turn": {"paneId": "pane", "status": "working", "harness": "claude", "transcriptPath": talk},
+	} {
+		if _, err := st.Create(t.Context(), kind, kind, props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tree := domain.Ref{Kind: "worktree", ID: "wt-1"}
+	if _, err := st.Patch(t.Context(), tree, map[string]any{"autoDelete": true}); err != nil {
+		t.Fatal(err)
+	}
+	e := NewEngine(st, nil, nil)
+	e.cleanups.schedule(st, "wt-1", time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	if !e.StopCleanups(30 * time.Second) {
+		t.Fatal("it did not wait")
+	}
+	rec, err := st.Get(t.Context(), tree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, _ := time.Parse(time.RFC3339, rec.StringProp("deleteAfter"))
+	if _, err := os.Lstat(wt); err != nil || time.Until(next) < 9*time.Minute {
+		t.Errorf("the folder: %v, the next try: %v", err, next)
 	}
 }
 
