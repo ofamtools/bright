@@ -49,33 +49,69 @@ func newRepo(t *testing.T) string {
 	return repo
 }
 
-func TestForcedCleanupKeepsACopyOrRemovesNothing(t *testing.T) {
-	repo := newRepo(t)
+// trackedTree adds a worktree on the branch "work" with one commit that is not merged, and its records.
+func trackedTree(t *testing.T) (st *store.Store, repo, wt string) {
+	t.Helper()
+	repo = newRepo(t)
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.Close()
-	wt := repo + "-work"
+	t.Cleanup(func() { _ = st.Close() })
+	wt = repo + "-work"
 	gitIn(t, repo, "worktree", "add", "-q", "-b", "work", wt)
 	write(t, wt, "a", "1\n")
 	gitIn(t, wt, "add", "a")
 	gitIn(t, wt, "commit", "-qm", "not merged")
-	write(t, wt, "idea.md", "one\ntwo\n")
-	for id, props := range map[string]map[string]any{
-		"repo-1": {"path": repo},
-		"wt-1":   {"title": "work", "path": wt, "branch": "work", "baseBranch": "main", "repoId": "repo-1", "status": "active"},
-	} {
-		kind := map[bool]string{true: "repo", false: "worktree"}[id == "repo-1"]
-		if _, err := st.Create(t.Context(), kind, id, props); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := st.Create(t.Context(), "repo", "repo-1", map[string]any{"path": repo}); err != nil {
+		t.Fatal(err)
 	}
+	props := map[string]any{"title": "work", "path": wt, "branch": "work", "baseBranch": "main", "repoId": "repo-1", "status": "active"}
+	if _, err := st.Create(t.Context(), "worktree", "wt-1", props); err != nil {
+		t.Fatal(err)
+	}
+	return st, repo, wt
+}
+
+func TestCleanupOfAFolderThatIsGoneNamesTheBranch(t *testing.T) {
+	st, repo, wt := trackedTree(t)
+	if err := os.RemoveAll(wt); err != nil {
+		t.Fatal(err)
+	}
+	msg, err := CleanupWorktreeNow(t.Context(), st, "wt-1", false)
+	if err != nil || !strings.Contains(msg, "The branch work is still there, with 1 commit not merged") {
+		t.Errorf("%q, %v", msg, err)
+	}
+	gitIn(t, repo, "rev-parse", "--verify", "work")
+}
+
+func TestCleanupThatStopsHalfWaySaysHowToGetItBack(t *testing.T) {
+	st, repo, wt := trackedTree(t)
+	write(t, wt, "idea.md", "one\n")
+	// Git cannot delete what it knows of the worktree.
+	logs := filepath.Join(repo, ".git", "worktrees", filepath.Base(wt), "logs")
+	if err := os.Chmod(logs, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(logs, 0o700) })
+	_, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true)
+	if err == nil || !strings.Contains(err.Error(), "half way") || !strings.Contains(err.Error(), "worktree add --detach") {
+		t.Errorf("got %v", err)
+	}
+	rec, err := st.Get(t.Context(), domain.Ref{Kind: "worktree", ID: "wt-1"})
+	if err != nil || rec.StringProp("status") == "removed" || !strings.Contains(rec.StringProp("keptCopy"), "worktree add --detach") {
+		t.Errorf("the record says %v, %v", rec.Props, err)
+	}
+}
+
+func TestForcedCleanupKeepsACopyOrRemovesNothing(t *testing.T) {
+	st, repo, wt := trackedTree(t)
+	write(t, wt, "idea.md", "one\ntwo\n")
 
 	// The place for the copy is taken by a file, so git cannot make it.
 	blocked := filepath.Join(repo, ".git", "refs", "bright")
 	write(t, filepath.Dir(blocked), "bright", "x")
-	_, err = CleanupWorktreeNow(t.Context(), st, "wt-1", true)
+	_, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true)
 	if err == nil || !strings.Contains(err.Error(), "nothing is removed") {
 		t.Errorf("without a copy: %v", err)
 	}

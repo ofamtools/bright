@@ -2,6 +2,7 @@ package gittrack
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,13 +23,21 @@ func (l *lab) put(dir, name, text string) {
 	}
 }
 
-// back follows the commands that Keep gives, after the worktree and its branch are gone.
-func (l *lab) back(wt, branch string, kept Kept) string {
+// remove removes a worktree by force.
+func (l *lab) remove(wt, branch string) (Kept, error) {
+	return Remove(l.Context(), Removal{Worktree: wt, Branch: branch, Base: "main", Name: "wt-1", Force: true})
+}
+
+// back follows the commands that Remove gives.
+func (l *lab) back(wt string, kept Kept) string {
 	l.Helper()
-	l.git(l.repo, "worktree", "remove", "--force", wt)
-	l.git(l.repo, "branch", "-D", branch)
+	if _, err := os.Lstat(wt); err == nil {
+		l.Fatalf("%s is still there", wt)
+	}
 	for _, command := range kept.Restore {
-		l.git(l.repo, strings.Fields(command)[3:]...)
+		if out, err := exec.Command("sh", "-c", command).CombinedOutput(); err != nil {
+			l.Fatalf("%s: %v\n%s", command, err, out)
+		}
 	}
 	return wt + "-kept"
 }
@@ -57,17 +66,13 @@ func TestKeepBringsBackEveryKindOfUnsavedFile(t *testing.T) {
 	}
 	// Git would turn the line ends of this file around. The copy has them as they are.
 	l.git(l.repo, "config", "core.autocrlf", "input")
-	before := l.git(wt, "status", "--porcelain")
 
-	kept, err := Keep(t.Context(), wt, "work", "main", "wt-1")
+	kept, err := l.remove(wt, "work")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if kept.What.Files != 6 || kept.What.Ignored != 1 || kept.What.Commits != 0 || !strings.HasPrefix(kept.Ref, KeptRefs+"wt-1-") {
 		t.Errorf("kept %+v", kept)
-	}
-	if now := l.git(wt, "status", "--porcelain"); now != before {
-		t.Errorf("the worktree changed from\n%s\nto\n%s", before, now)
 	}
 	if got := l.git(l.repo, "show", kept.Ref+"/files^2:staged"); got != "staged" {
 		t.Errorf("the staged version is %q", got)
@@ -75,7 +80,7 @@ func TestKeepBringsBackEveryKindOfUnsavedFile(t *testing.T) {
 	if n := l.git(l.repo, "cat-file", "-s", kept.Ref+"/files:changed"); n != "10" {
 		t.Errorf("the changed file has %s bytes in the copy, not 10", n)
 	}
-	got := l.back(wt, "work", kept)
+	got := l.back(wt, kept)
 	for name, want := range map[string]string{"changed": "one\r\ntwo\r\n", "staged": "newer\n", "new file*.txt": "a\nb", "link": "one\r\ntwo\r\n"} {
 		if text, err := os.ReadFile(filepath.Join(got, name)); err != nil || string(text) != want {
 			t.Errorf("%s came back as %q, %v", name, text, err)
@@ -97,11 +102,11 @@ func TestKeepBringsBackAnUnmergedBranch(t *testing.T) {
 	l.commit(wt, "a", "1")
 	l.commit(wt, "b", "2")
 	tip := l.git(wt, "rev-parse", "HEAD")
-	kept, err := Keep(t.Context(), wt, "work", "main", "wt-1")
+	kept, err := l.remove(wt, "work")
 	if err != nil || kept.What.Commits != 2 || kept.What.Files != 0 {
 		t.Fatalf("kept %+v, %v", kept, err)
 	}
-	l.back(wt, "work", kept)
+	l.back(wt, kept)
 	if got := l.git(l.repo, "rev-parse", "work"); got != tip {
 		t.Errorf("the branch came back at %s, not at %s", got, tip)
 	}
@@ -111,11 +116,11 @@ func TestKeepBringsBackAnUnmergedBranch(t *testing.T) {
 	l.git(loose, "checkout", "-q", "--detach")
 	l.commit(loose, "c", "3")
 	tip = l.git(loose, "rev-parse", "HEAD")
-	kept, err = Keep(t.Context(), loose, "loose", "main", "wt-2")
+	kept, err = l.remove(loose, "loose")
 	if err != nil || kept.What.Commits != 1 {
 		t.Fatalf("kept %+v, %v", kept, err)
 	}
-	l.back(loose, "loose", kept)
+	l.back(loose, kept)
 	if got := l.git(l.repo, "rev-parse", "loose-kept"); got != tip {
 		t.Errorf("the loose commit came back at %s, not at %s", got, tip)
 	}
@@ -128,7 +133,7 @@ func TestKeepRefusesWhatItCannotCopy(t *testing.T) {
 	if err := os.Chmod(filepath.Join(wt, "secret"), 0); err != nil {
 		t.Fatal(err)
 	}
-	if kept, err := Keep(t.Context(), wt, "work", "main", "wt-1"); err == nil {
+	if kept, err := l.remove(wt, "work"); err == nil {
 		t.Errorf("a file that cannot be read counts as kept: %+v", kept)
 	}
 	_ = os.Remove(filepath.Join(wt, "secret"))
@@ -139,7 +144,7 @@ func TestKeepRefusesWhatItCannotCopy(t *testing.T) {
 	}
 	l.git(inner, "init", "-q")
 	l.commit(inner, "a", "1")
-	if _, err := Keep(t.Context(), wt, "work", "main", "wt-1"); err == nil || !strings.Contains(err.Error(), "inner") {
+	if _, err := l.remove(wt, "work"); err == nil || !strings.Contains(err.Error(), "inner") {
 		t.Errorf("a repo inside the worktree: %v", err)
 	}
 }

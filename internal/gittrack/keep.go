@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,8 +25,9 @@ const keepTimeout = 5 * time.Minute // for one git command; a large file takes l
 // Unsaved is what is lost when a worktree and its branch are removed by force.
 type Unsaved struct {
 	Files, Added, Removed int
+	Commits               int // that are not in the branch they were to be merged into
 	Ignored               int // files and folders that git ignores: they are never kept
-	Commits               int // of the branch, and in no other place that it was to be merged into
+	Empty                 int // folders with nothing in them, which git cannot keep
 }
 
 // Any reports whether there is something to keep.
@@ -36,114 +38,275 @@ type Kept struct {
 	What    Unsaved
 	Ref     string   // the start of the names of its refs
 	Restore []string // the git commands that bring everything back
+	Notes   []string // what else to know
 }
 
-// WhatIsUnsaved reads what a forced removal of the worktree and the branch would lose.
+// WhatIsUnsaved reads what a forced removal of the worktree and the branch would lose. An error
+// is the reason why it would be refused.
 func WhatIsUnsaved(ctx context.Context, worktree, branch, base string) (Unsaved, error) {
 	k, err := openKeeper(ctx, worktree, branch, base)
 	if err != nil {
 		return Unsaved{}, err
 	}
-	return k.unsaved(ctx)
+	r, err := k.read(ctx)
+	return r.what, err
 }
 
-// Keep copies the files of a worktree that are not committed, and the tips that are not in base,
-// into the git store of its repo. name tells the copy apart from others. When Keep returns an
-// error the worktree is as it was, and must not be removed.
-func Keep(ctx context.Context, worktree, branch, base, name string) (Kept, error) {
-	k, err := openKeeper(ctx, worktree, branch, base)
+// UnmergedCommits is how many commits of a branch are not in base. It is 0 without the branch.
+func UnmergedCommits(ctx context.Context, repo, branch, base string) int {
+	out, err := newGitDir(repo).run(ctx, "rev-list", "--count", "refs/heads/"+branch, "--not", base)
 	if err != nil {
-		return Kept{}, err
+		return 0
 	}
-	return k.keep(ctx, name)
+	n, _ := strconv.Atoi(out)
+	return n
 }
 
-func (k keeper) keep(ctx context.Context, name string) (Kept, error) {
-	what, err := k.unsaved(ctx)
-	if err != nil || !what.Any() {
-		return Kept{What: what}, err
+// reading is all that can be lost with a worktree, at one moment.
+type reading struct {
+	disk   snapshot
+	files  map[string]diskFile // that are not committed
+	staged string              // the index, as git lists it
+	tips   tips
+	what   Unsaved
+}
+
+func (k keeper) read(ctx context.Context) (reading, error) {
+	var r reading
+	if err := k.settled(); err != nil {
+		return r, err
 	}
-	tips, err := k.tips(ctx)
-	if err != nil {
-		return Kept{}, err
+	// The folder is looked at first. What changes while git reads it shows in the next look.
+	var err error
+	if r.disk, err = k.look(ctx, true); err != nil {
+		return r, err
 	}
-	kept := Kept{What: what, Ref: KeptRefs + refName(name) + "-" + time.Now().UTC().Format("20060102-150405.000")}
+	if r.staged, err = k.git.output(ctx, "", "ls-files", "-s", "-z"); err != nil {
+		return r, err
+	}
+	index := parseIndex(r.staged)
+	if err := k.noSubmodules(index); err != nil {
+		return r, err
+	}
+	if r.files, err = k.changed(ctx, index); err != nil {
+		return r, err
+	}
+	if err := k.allKnown(r.disk, index, r.files); err != nil {
+		return r, err
+	}
+	if r.tips, err = k.tips(ctx); err != nil {
+		return r, err
+	}
+	r.what, err = k.count(ctx, r)
+	return r, err
+}
+
+func (k keeper) keep(ctx context.Context, r reading, name string) (Kept, error) {
+	kept := Kept{What: r.what}
+	if !r.what.Any() {
+		return kept, nil
+	}
+	kept.Ref = KeptRefs + refName(name) + "-" + time.Now().UTC().Format("20060102-150405.000")
 	refs := map[string]string{}
-	var files map[string]diskFile
-	if what.Files > 0 {
-		if files, err = k.changed(ctx, true); err != nil {
+	if len(r.files) > 0 {
+		if err := k.hash(ctx, r.files, true); err != nil {
 			return Kept{}, err
 		}
-		if refs[kept.Ref+"/files"], err = k.commit(ctx, files, tips.head); err != nil {
+		commit, err := k.commit(ctx, r.files, r.tips.head)
+		if err != nil {
 			return Kept{}, err
 		}
+		refs[kept.Ref+"/files"] = commit
 	}
-	if tips.branchOpen {
-		refs[kept.Ref+"/branch"] = tips.branch
+	if r.tips.branchOpen {
+		refs[kept.Ref+"/branch"] = r.tips.branch
 	}
-	if tips.headOpen {
-		refs[kept.Ref+"/head"] = tips.head
+	if r.tips.headOpen {
+		refs[kept.Ref+"/head"] = r.tips.head
 	}
 	if err := k.write(ctx, refs); err != nil {
 		return Kept{}, err
 	}
-	// An agent can have gone on while the copy was made.
-	if err := k.check(ctx, refs, files, tips); err != nil {
+	if err := k.check(ctx, refs, r.files); err != nil {
 		return Kept{}, fmt.Errorf("%w; what was copied is under %s", err, kept.Ref)
 	}
-	kept.Restore = k.restore(kept.Ref, refs)
+	kept.Restore = k.restore(ctx, kept.Ref, refs)
+	kept.Notes = k.notes(ctx, kept.Ref, r)
 	return kept, nil
 }
 
 // restore are the commands that undo the removal of the worktree and its branch.
-func (k keeper) restore(start string, refs map[string]string) []string {
-	git, name := "git -C "+shellWord(k.repo), k.path+"-kept"
+func (k keeper) restore(ctx context.Context, start string, refs map[string]string) []string {
+	git, folder := "git -C "+shellWord(k.repo), freeName(k.home+"-kept", func(name string) bool {
+		_, err := os.Lstat(name)
+		return err != nil
+	})
 	var out []string
 	if ref := start + "/files"; refs[ref] != "" {
-		out = append(out, fmt.Sprintf("%s worktree add --detach %s %s", git, shellWord(name), ref))
+		out = append(out, fmt.Sprintf("%s worktree add --detach %s %s", git, shellWord(folder), ref))
 	}
 	if ref := start + "/branch"; refs[ref] != "" {
 		out = append(out, fmt.Sprintf("%s branch %s %s", git, shellWord(k.branch), ref))
 	}
 	if ref := start + "/head"; refs[ref] != "" {
-		out = append(out, fmt.Sprintf("%s branch %s %s", git, shellWord(filepath.Base(name)), ref))
+		branch := freeName(refName(filepath.Base(k.home))+"-kept", func(name string) bool {
+			return k.commitOf(ctx, k.git, "refs/heads/"+name) == ""
+		})
+		out = append(out, fmt.Sprintf("%s branch %s %s", git, branch, ref))
 	}
 	return out
+}
+
+func freeName(name string, free func(string) bool) string {
+	try := name
+	for i := 2; !free(try) && i < 100; i++ {
+		try = fmt.Sprintf("%s-%d", name, i)
+	}
+	return try
+}
+
+// notes say what the commands of restore do not bring back by themselves.
+func (k keeper) notes(ctx context.Context, start string, r reading) []string {
+	var out []string
+	git := "git -C " + shellWord(k.repo)
+	for _, f := range r.files {
+		if f.staged {
+			parent := "^2"
+			if r.tips.head == "" {
+				parent = "^1"
+			}
+			out = append(out, fmt.Sprintf("what was staged is in %s/files%s: %s show %s/files%s:FILE", start, parent, git, start, parent))
+			break
+		}
+	}
+	if altered := k.alteredByCheckout(ctx, r.files); len(altered) > 0 {
+		out = append(out, fmt.Sprintf("git changes %s when it checks it out (line endings, a filter or ident); the exact bytes: %s show %s", some(altered), git, shellWord(start+"/files:"+altered[0])))
+	}
+	if mode, _ := k.git.run(ctx, "config", "--type=bool", "core.fileMode"); mode == "false" {
+		out = append(out, "this repo does not follow which files are programs (core.fileMode), so such a change alone is not kept")
+	}
+	return out
+}
+
+// alteredByCheckout names the files that git does not write to disk as it has them.
+func (k keeper) alteredByCheckout(ctx context.Context, files map[string]diskFile) []string {
+	var in strings.Builder
+	for path, f := range files {
+		if !f.gone && f.mode != "120000" {
+			in.WriteString(path + "\x00")
+		}
+	}
+	out, err := k.git.output(ctx, in.String(), "check-attr", "-z", "--stdin", "text", "eol", "ident", "filter", "working-tree-encoding")
+	if err != nil {
+		return nil
+	}
+	crlf, _ := k.git.run(ctx, "config", "core.autocrlf")
+	eol, _ := k.git.run(ctx, "config", "core.eol")
+	crlfHere := strings.EqualFold(crlf, "true") || strings.EqualFold(eol, "crlf")
+	altered, text := map[string]bool{}, map[string]string{}
+	cells := strings.Split(out, "\x00")
+	for i := 0; i+2 < len(cells); i += 3 {
+		path, name, value := cells[i], cells[i+1], cells[i+2]
+		none := value == "unspecified" || value == "unset"
+		switch name {
+		case "text":
+			text[path] = value
+		case "eol":
+			altered[path] = altered[path] || value == "crlf" || value != "lf" && crlfHere && text[path] != "unset" && (text[path] != "unspecified" || strings.EqualFold(crlf, "true"))
+		default:
+			altered[path] = altered[path] || !none
+		}
+	}
+	maps.DeleteFunc(altered, func(_ string, yes bool) bool { return !yes })
+	return slices.Sorted(maps.Keys(altered))
 }
 
 // keeper reads one worktree and writes only into the git store.
 type keeper struct {
 	git          gitDir
-	path         string // the worktree
+	path         string // where the worktree is now
+	home         string // where it belongs
+	admin        string // what git knows of this worktree alone
 	repo         string // the main checkout, or the store of a bare repo
 	branch, base string
 }
 
 func openKeeper(ctx context.Context, worktree, branch, base string) (keeper, error) {
-	top, err := newGitDir(worktree).output(ctx, "", "rev-parse", "--show-toplevel")
+	out, err := newGitDir(worktree).output(ctx, "", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir")
 	if err != nil {
 		return keeper{}, err
 	}
-	path := strings.TrimSuffix(top, "\n")
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(lines) != 3 {
+		return keeper{}, fmt.Errorf("the name of %s or its repo has a line break in it", worktree)
+	}
+	path, admin, repo := lines[0], lines[1], lines[2]
 	if canonical(path) != canonical(worktree) {
 		return keeper{}, fmt.Errorf("%s is not a worktree of its own, but a folder in %s", worktree, path)
 	}
-	common, err := newGitDir(path).output(ctx, "", "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil {
-		return keeper{}, err
+	if canonical(admin) == canonical(repo) {
+		return keeper{}, fmt.Errorf("%s is the main checkout of its repo, and cannot be removed", path)
 	}
-	repo := strings.TrimSuffix(common, "\n")
 	if filepath.Base(repo) == ".git" {
 		repo = filepath.Dir(repo)
 	}
-	return keeper{git: newGitDir(path), path: path, repo: repo, branch: branch, base: base}, nil
+	return keeper{git: newGitDir(path), path: path, home: path, admin: admin, repo: repo, branch: branch, base: base}, nil
+}
+
+// settled refuses while git is in the middle of something: what it needs to go on is lost with
+// the worktree.
+func (k keeper) settled() error {
+	for name, what := range map[string]string{
+		"rebase-merge": "a rebase", "rebase-apply": "a rebase", "MERGE_HEAD": "a merge", "CHERRY_PICK_HEAD": "a cherry-pick", "REVERT_HEAD": "a revert",
+	} {
+		if _, err := os.Lstat(filepath.Join(k.admin, name)); err == nil {
+			return fmt.Errorf("%s is not finished in %s: finish or abort it first", what, k.path)
+		}
+	}
+	if entries, _ := os.ReadDir(filepath.Join(k.admin, "modules")); len(entries) > 0 {
+		return fmt.Errorf("%s has a submodule with a git store of its own, and commits in it would be lost: push them, then run git submodule deinit and delete %s", k.path, filepath.Join(k.admin, "modules"))
+	}
+	return nil
+}
+
+type indexEntry struct{ mode, hash string }
+
+func parseIndex(text string) map[string]indexEntry {
+	index := map[string]indexEntry{}
+	for line := range strings.SplitSeq(text, "\x00") {
+		meta, path, ok := strings.Cut(line, "\t")
+		if f := strings.Fields(meta); ok && len(f) == 3 {
+			index[path] = indexEntry{f[0], f[1]}
+		}
+	}
+	return index
+}
+
+func (k keeper) noSubmodules(index map[string]indexEntry) error {
+	for path, e := range index {
+		if e.mode != "160000" {
+			continue
+		}
+		if entries, _ := os.ReadDir(filepath.Join(k.path, path)); len(entries) > 0 {
+			return fmt.Errorf("%s is a submodule and has files, which are not kept: take them out first", path)
+		}
+	}
+	return nil
+}
+
+// allKnown makes sure that git spoke of every file there is.
+func (k keeper) allKnown(disk snapshot, index map[string]indexEntry, files map[string]diskFile) error {
+	if odd := disk.unknown(k.path, maps.Keys(index), maps.Keys(files)); len(odd) > 0 {
+		return fmt.Errorf("git does not say what this is, so it would be lost: %s", some(odd))
+	}
+	return nil
 }
 
 // output is what a command prints, to the byte. stdin may be empty.
 func (g gitDir) output(ctx context.Context, stdin string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, keepTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", g.path}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append(g.global(), args...)...)
 	cmd.Env, cmd.WaitDelay = g.env, time.Second
 	cmd.Stdin = strings.NewReader(stdin)
 	var stderr bytes.Buffer
@@ -170,9 +333,9 @@ type tips struct {
 }
 
 func (k keeper) tips(ctx context.Context) (tips, error) {
-	t := tips{head: k.commitOf(ctx, "HEAD")}
+	t := tips{head: k.commitOf(ctx, k.git, "HEAD")}
 	if k.branch != "" && k.branch != k.base {
-		t.branch = k.commitOf(ctx, "refs/heads/"+k.branch)
+		t.branch = k.commitOf(ctx, k.git, "refs/heads/"+k.branch)
 	}
 	t.branchOpen = t.branch != "" && !k.merged(ctx, t.branch)
 	if t.head != "" && t.head != t.branch && !k.git.ok(ctx, "symbolic-ref", "--quiet", "HEAD") {
@@ -180,14 +343,14 @@ func (k keeper) tips(ctx context.Context) (tips, error) {
 		if err != nil {
 			return t, err
 		}
-		// The branch that goes too does not hold it.
-		t.headOpen = held == "" || t.branch != "" && !k.merged(ctx, t.head)
+		// Held by the branch that goes too is enough: that is merged, or copied itself.
+		t.headOpen = held == ""
 	}
 	return t, nil
 }
 
-func (k keeper) commitOf(ctx context.Context, name string) string {
-	out, _ := k.git.run(ctx, "rev-parse", "--verify", "--quiet", name+"^{commit}")
+func (k keeper) commitOf(ctx context.Context, git gitDir, name string) string {
+	out, _ := git.run(ctx, "rev-parse", "--verify", "--quiet", name+"^{commit}")
 	return out
 }
 
@@ -196,26 +359,26 @@ func (k keeper) merged(ctx context.Context, commit string) bool {
 	return k.base != "" && k.git.ok(ctx, "merge-base", "--is-ancestor", commit, k.base)
 }
 
-func (k keeper) unsaved(ctx context.Context) (Unsaved, error) {
-	var u Unsaved
-	files, err := k.changed(ctx, false)
-	if err != nil {
-		return u, err
-	}
-	u.Files = len(files)
-	for _, f := range files {
-		if f.added {
-			u.Added += f.lines
+func (k keeper) count(ctx context.Context, r reading) (Unsaved, error) {
+	u := Unsaved{Files: len(r.files)}
+	u.Ignored, u.Empty = r.disk.notKept()
+	for path, f := range r.files {
+		if f.added && !f.gone && r.disk.isFile(path) {
+			n, err := countLines(filepath.Join(k.path, path))
+			if err != nil {
+				return u, err
+			}
+			u.Added += n
 		}
 	}
-	if head := k.commitOf(ctx, "HEAD"); head != "" {
-		stat, err := k.git.output(ctx, "", "diff", "--numstat", "--no-renames", "--no-ext-diff", "--ignore-submodules", "-z", head, "--")
+	if r.tips.head != "" && len(r.files) > 0 {
+		stat, err := k.git.output(ctx, "", "diff", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "--ignore-submodules", "-z", r.tips.head, "--")
 		if err != nil {
 			return u, err
 		}
 		for line := range strings.SplitSeq(stat, "\x00") {
 			cells := strings.SplitN(line, "\t", 3)
-			if len(cells) < 3 || files[cells[2]].added {
+			if len(cells) < 3 || r.files[cells[2]].added {
 				continue
 			}
 			plus, _ := strconv.Atoi(cells[0]) // "-" for a file that is not text
@@ -223,27 +386,17 @@ func (k keeper) unsaved(ctx context.Context) (Unsaved, error) {
 			u.Added, u.Removed = u.Added+plus, u.Removed+minus
 		}
 	}
-	ignored, err := k.git.output(ctx, "", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
-	if err != nil {
-		return u, err
-	}
-	u.Ignored = strings.Count(ignored, "\x00")
-
-	t, err := k.tips(ctx)
-	if err != nil {
-		return u, err
-	}
 	args := []string{"rev-list", "--count"}
-	if t.branchOpen {
-		args = append(args, t.branch)
+	if r.tips.branchOpen {
+		args = append(args, r.tips.branch)
 	}
-	if t.headOpen {
-		args = append(args, t.head)
+	if r.tips.headOpen {
+		args = append(args, r.tips.head)
 	}
 	if len(args) == 2 {
 		return u, nil
 	}
-	if base := k.commitOf(ctx, k.base); k.base != "" && base != "" {
+	if base := k.commitOf(ctx, k.git, k.base); k.base != "" && base != "" {
 		args = append(args, "--not", base)
 	}
 	n, err := k.git.run(ctx, args...)
@@ -251,20 +404,21 @@ func (k keeper) unsaved(ctx context.Context) (Unsaved, error) {
 		return u, err
 	}
 	u.Commits, err = strconv.Atoi(n)
+	// A commit that base does not have is there, whatever the count says.
+	u.Commits = max(1, u.Commits)
 	return u, err
 }
 
-// diskFile is a changed file as it is on disk.
+// diskFile is a file that is not committed, as it is on disk.
 type diskFile struct {
-	mode, hash string // both empty when the file is gone
+	gone       bool
+	mode, hash string // empty when it is gone, and before hash
 	staged     bool   // the index differs from the last commit
 	added      bool   // git has never had it
-	lines      int    // of an added file
 }
 
-// changed are the files that are not committed, by path from the top folder. write also puts
-// their content into the git store.
-func (k keeper) changed(ctx context.Context, write bool) (map[string]diskFile, error) {
+// changed are the files that are not committed, by path from the top folder.
+func (k keeper) changed(ctx context.Context, index map[string]indexEntry) (map[string]diskFile, error) {
 	out, err := k.git.output(ctx, "", "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
 		return nil, err
@@ -275,86 +429,81 @@ func (k keeper) changed(ctx context.Context, write bool) (map[string]diskFile, e
 			continue
 		}
 		state, path := entry[:2], entry[3:]
-		if strings.Contains(state, "U") || state == "AA" || state == "DD" {
+		switch {
+		case strings.Contains(state, "U") || state == "AA" || state == "DD":
 			return nil, fmt.Errorf("%s has a merge conflict: finish or abort the merge first", path)
+		case strings.HasSuffix(path, "/"):
+			return nil, fmt.Errorf("%s is a git repo of its own: take it out of the worktree first", path)
 		}
-		files[path] = diskFile{staged: state[0] != ' ' && state[0] != '?', added: state == "??" || state[0] == 'A'}
+		// A file that was taken out of the index and is still on disk has two entries.
+		f, twice := files[path]
+		f.gone = (state[1] == 'D' || state == "D ") && (!twice || f.gone)
+		f.staged = f.staged || state[0] != ' ' && state[0] != '?'
+		f.added = state == "??" && !twice || state[0] == 'A'
+		files[path] = f
 	}
-	// Files that git was told not to look at do not show in its status.
+	return files, k.unwatched(ctx, index, files)
+}
+
+// unwatched adds the files that git was told not to look at, when they are changed after all.
+func (k keeper) unwatched(ctx context.Context, index map[string]indexEntry, files map[string]diskFile) error {
 	flags, err := k.git.output(ctx, "", "ls-files", "-v", "-z")
 	if err != nil {
-		return nil, err
+		return err
 	}
+	var names []string
+	var in strings.Builder
 	for entry := range strings.SplitSeq(flags, "\x00") {
 		if len(entry) < 3 || entry[0] != 'S' && (entry[0] < 'a' || entry[0] > 'z') {
 			continue
 		}
-		if _, known := files[entry[2:]]; known {
+		path := entry[2:]
+		if _, known := files[path]; known || !k.onDisk(path) {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(k.path, entry[2:])); err == nil {
-			files[entry[2:]] = diskFile{}
-		}
-	}
-	for path, f := range files {
-		if err := k.read(ctx, path, &f, write); err != nil {
-			return nil, err
-		}
-		files[path] = f
-	}
-	return files, nil
-}
-
-func (k keeper) read(ctx context.Context, path string, f *diskFile, write bool) error {
-	full := filepath.Join(k.path, path)
-	info, err := os.Lstat(full)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	args := []string{"hash-object", "--no-filters"} // to the byte, whatever git would do to it
-	if write {
-		args = append(args, "-w")
-	}
-	stdin := ""
-	switch {
-	case info.Mode().IsRegular():
-		f.mode = "100644"
-		if info.Mode()&0o100 != 0 {
-			f.mode = "100755"
-		}
-		args = append(args, "--", full)
-	case info.Mode()&os.ModeSymlink != 0:
-		f.mode = "120000"
-		if stdin, err = os.Readlink(full); err != nil {
-			return err
-		}
-		args = append(args, "--stdin")
-	case info.IsDir():
-		return fmt.Errorf("%s is a git repo of its own with changes: take it out of the worktree first", path)
-	default:
-		return fmt.Errorf("%s is not a file that git can keep", path)
-	}
-	out, err := k.git.output(ctx, stdin, args...)
-	if err != nil {
-		return err
-	}
-	f.hash = strings.TrimSpace(out)
-	if f.added && !write && f.mode != "120000" {
-		data, err := os.ReadFile(full)
+		info, err := os.Lstat(filepath.Join(k.path, path))
 		if err != nil {
 			return err
 		}
-		if !bytes.Contains(data[:min(len(data), 8000)], []byte{0}) {
-			f.lines = bytes.Count(data, []byte("\n"))
-			if len(data) > 0 && data[len(data)-1] != '\n' {
-				f.lines++
-			}
+		if !info.Mode().IsRegular() || index[path].mode == "120000" {
+			files[path] = diskFile{}
+			continue
+		}
+		names = append(names, path)
+		in.WriteString(quoted(path) + "\n")
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	// With the filters of the repo: that is how git compares.
+	out, err := k.git.output(ctx, in.String(), "hash-object", "--stdin-paths")
+	if err != nil {
+		return err
+	}
+	hashes := strings.Fields(out)
+	if len(hashes) != len(names) {
+		return errors.New("git did not read all files")
+	}
+	for i, path := range names {
+		if hashes[i] != index[path].hash {
+			files[path] = diskFile{}
 		}
 	}
 	return nil
+}
+
+// onDisk is false for a path that leads through a link: that is a file of somewhere else.
+func (k keeper) onDisk(path string) bool {
+	info, err := os.Lstat(filepath.Join(k.path, path))
+	if err != nil || info.IsDir() {
+		return false
+	}
+	for dir := filepath.Dir(path); dir != "."; dir = filepath.Dir(dir) {
+		if info, err := os.Lstat(filepath.Join(k.path, dir)); err != nil || !info.IsDir() {
+			return false
+		}
+	}
+	return true
 }
 
 // commit makes a commit of the worktree as it is on disk. When something was staged, its second
@@ -397,7 +546,7 @@ func (k keeper) commit(ctx context.Context, files map[string]diskFile, head stri
 	}
 	for _, f := range files {
 		if f.staged {
-			staged, err := save("What was staged in "+k.path+"\n", parents)
+			staged, err := save("What was staged in "+k.home+"\n", parents)
 			if err != nil {
 				return "", err
 			}
@@ -408,7 +557,7 @@ func (k keeper) commit(ctx context.Context, files map[string]diskFile, head stri
 	none := strings.Repeat("0", max(40, len(head))) // longer in a repo with SHA-256
 	var gone, there strings.Builder
 	for path, f := range files {
-		if f.mode == "" {
+		if f.gone {
 			fmt.Fprintf(&gone, "0 %s\t%s\x00", none, path)
 		} else {
 			fmt.Fprintf(&there, "%s %s\t%s\x00", f.mode, f.hash, path)
@@ -418,7 +567,7 @@ func (k keeper) commit(ctx context.Context, files map[string]diskFile, head stri
 	if _, err := g.output(ctx, gone.String()+there.String(), "update-index", "--add", "--replace", "-z", "--index-info"); err != nil {
 		return "", err
 	}
-	return save("Files that were not committed in "+k.path+"\n\nKept by Bright before the worktree was removed.\n", parents)
+	return save("Files that were not committed in "+k.home+"\n\nKept by Bright before the worktree was removed.\n", parents)
 }
 
 // write makes all refs, or none.
@@ -433,14 +582,12 @@ func (k keeper) write(ctx context.Context, refs map[string]string) error {
 	return err
 }
 
-// check reads the copy back, and compares it with what is on disk now.
-func (k keeper) check(ctx context.Context, refs map[string]string, files map[string]diskFile, before tips) error {
+// check reads the copy back from the git store.
+func (k keeper) check(ctx context.Context, refs map[string]string, files map[string]diskFile) error {
 	for ref, commit := range refs {
-		if got := k.commitOf(ctx, ref); got == "" || got != commit {
+		if got := k.commitOf(ctx, k.git, ref); got == "" || got != commit {
 			return fmt.Errorf("the copy %s cannot be read back", ref)
 		}
-	}
-	for ref, commit := range refs {
 		if !strings.HasSuffix(ref, "/files") {
 			continue
 		}
@@ -457,7 +604,7 @@ func (k keeper) check(ctx context.Context, refs map[string]string, files map[str
 		var blobs strings.Builder
 		for path, f := range files {
 			want := ""
-			if f.mode != "" {
+			if !f.gone {
 				want = f.mode + " blob " + f.hash
 				blobs.WriteString(f.hash + "\n")
 			}
@@ -472,22 +619,6 @@ func (k keeper) check(ctx context.Context, refs map[string]string, files map[str
 		if strings.Contains(found, " missing") {
 			return errors.New("a file is missing from the copy")
 		}
-	}
-	now, err := k.changed(ctx, false)
-	if err != nil {
-		return err
-	}
-	same := len(now) == len(files)
-	for path, f := range now {
-		old, ok := files[path]
-		same = same && ok && old.mode == f.mode && old.hash == f.hash && old.staged == f.staged
-	}
-	after, err := k.tips(ctx)
-	if err != nil {
-		return err
-	}
-	if !same || after != before {
-		return errors.New("something in the worktree changed while the copy was made: is an agent at work there?")
 	}
 	return nil
 }

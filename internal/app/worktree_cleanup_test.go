@@ -16,10 +16,14 @@ func TestForcedCleanupSaysWhatGoesAndWhereTheCopyIs(t *testing.T) {
 			t.Fatalf("%v: %s", err, out)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(repo, "idea.md"), []byte("one\ntwo\n"), 0o644); err != nil {
+	tree := filepath.Join(t.TempDir(), "work")
+	if out, err := exec.Command("git", "-C", repo, "worktree", "add", "-q", "-b", "work", tree).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := os.WriteFile(filepath.Join(tree, "idea.md"), []byte("one\ntwo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.a.store.Create(t.Context(), "worktree", "wt-1", map[string]any{"title": "work", "path": repo, "branch": "main"}); err != nil {
+	if _, err := h.a.store.Create(t.Context(), "worktree", "wt-1", map[string]any{"title": "work", "path": tree, "branch": "work"}); err != nil {
 		t.Fatal(err)
 	}
 	sp, _ := h.a.catalog.Get("worktree.cleanup")
