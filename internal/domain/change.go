@@ -16,6 +16,7 @@ const (
 // Settings of the What's new page.
 const (
 	WhatsNewPageSetting     = "ui.whatsnew_page"      // in the page picker and the pins
+	WhatsNewOwnPageSetting  = "ui.whatsnew_own_page"  // off: a tab of Work, as before
 	WhatsNewCountSetting    = "ui.whatsnew_count"     // count of new entries in the top bar
 	WhatsNewStripSetting    = "ui.whatsnew_strip"     // steps stay on screen after "take me there"
 	WhatsNewHereSetting     = "ui.whatsnew_here"      // where the version of this window is in the list

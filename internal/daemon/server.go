@@ -206,6 +206,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.sources = s.startSourceWatch()
 	s.mu.Unlock()
 
+	s.pipeline.FinishCommits()
 	s.scheduler.Start()
 	s.startCourier()
 	if os.Getenv("BRIGHT_NO_WEB") != "1" {

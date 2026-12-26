@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/gittrack"
+	"bright/internal/pipeline"
 )
 
 // handleWorktreeRegister records a worktree for a pipeline run or an agent. Git says what the
@@ -45,6 +46,10 @@ func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string
 	}
 	if runID != "" {
 		patch["runId"] = runID
+	}
+	own, there := worktreeForRun(ctx, wtRec, runID)
+	if own {
+		patch["madeForRun"] = runID
 	}
 	if taskID != "" {
 		patch["taskId"] = taskID
@@ -85,9 +90,37 @@ func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string
 	}
 	return Result{
 		ActionID: actionID,
-		Message:  fmt.Sprintf("Registered worktree %s (%s at %s)", wtRec.ID, branch, wtRec.StringProp("path")),
+		Message:  fmt.Sprintf("Registered worktree %s (%s at %s)%s", wtRec.ID, branch, wtRec.StringProp("path"), there),
 		Data:     map[string]any{"worktree": wtRec, "repo": repoRec},
 	}, nil
+}
+
+// worktreeForRun decides whether a run gets a worktree for itself, so that its commits take all
+// that is in it. That is so when nothing is in it yet that somebody could miss, and no other run
+// has it. text says it, with the number of files that were there before.
+func worktreeForRun(ctx context.Context, wt domain.Record, runID string) (own bool, text string) {
+	n, err := pipeline.CountUncommitted(ctx, wt.StringProp("path"))
+	text = fmt.Sprintf(". Files in it that are not committed: %d", n)
+	if err != nil {
+		text = ". What is not committed in it cannot be read: " + err.Error()
+	}
+	if runID == "" {
+		return false, text
+	}
+	other := wt.StringProp("madeForRun")
+	switch {
+	case other == runID:
+		return true, text + ". It is there for this run: a step that commits takes everything in it"
+	case wt.BoolProp("mainCheckout"):
+		text += ". It is shared, because it is the main checkout"
+	case other != "":
+		text += ". It is shared, because the run " + other + " has it"
+	case err != nil || n > 0:
+		text += ". It is shared, because of what is in it already"
+	default:
+		return true, text + ". It is there for this run: a step that commits takes everything in it"
+	}
+	return false, text + ": a step that commits takes only what changed while a step was at work"
 }
 
 // worktreeRow is one line of what repo.sync answers.

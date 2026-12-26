@@ -1,4 +1,4 @@
-{"version":"v0.3.115",
+{"version":"v0.3.116",
 "keys":[
 {"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
@@ -271,6 +271,8 @@
 ,{"id":"spec.ui.actions.open","title":"actions","action":"ui.actions.open","key":";","mode":"normal"}
 ,{"id":"spec.ui.change.steps_close","title":"close steps","action":"ui.change.steps_close","key":"_","mode":"normal"}
 ,{"id":"spec.ui.contextual_settings","title":"page settings","action":"ui.contextual_settings","key":"g ,","mode":"normal"}
+,{"id":"spec.ui.files.copy_path","title":"copy path","action":"ui.files.copy_path","key":"y p","mode":"normal","when":"changedFile==true"}
+,{"id":"spec.ui.files.copy_paths","title":"copy all paths","action":"ui.files.copy_paths","key":"y P","mode":"normal","when":"changedFile==true"}
 ,{"id":"spec.ui.filter_project","title":"project filter","action":"ui.filter_project","key":"g @","mode":"normal"}
 ,{"id":"spec.ui.filter_tag","title":"tag filter","action":"ui.filter_tag","key":"g #","mode":"normal"}
 ,{"id":"spec.ui.help.open","title":"help","action":"ui.help.open","key":"?","mode":"normal"}
@@ -282,13 +284,16 @@
 ,{"id":"spec.ui.nav.forward","title":"nav fwd","action":"ui.nav.forward","key":"g >","mode":"normal"}
 ,{"id":"spec.ui.page.activity","title":"activity","action":"ui.page.activity","key":"g x","mode":"normal"}
 ,{"id":"spec.ui.page.coordination","title":"work","action":"ui.page.coordination","key":"g u","mode":"normal"}
+,{"id":"spec.ui.page.dirty","title":"dirty files","action":"ui.page.dirty","key":"g ~","mode":"normal"}
 ,{"id":"spec.ui.page.files","title":"files","action":"ui.page.files","key":"g f","mode":"normal"}
 ,{"id":"spec.ui.page.next","title":"next page","action":"ui.page.next","key":"]","mode":"normal"}
+,{"id":"spec.ui.page.noise","title":"noise","action":"ui.page.noise","key":"g J","mode":"normal"}
 ,{"id":"spec.ui.page.pick","title":"pick page","action":"ui.page.pick","key":"g j","mode":"normal"}
 ,{"id":"spec.ui.page.pin","title":"pin page","action":"ui.page.pin","key":"g b","mode":"normal"}
 ,{"id":"spec.ui.page.pins","title":"page editor","action":"ui.page.pins","key":"g e","mode":"normal"}
 ,{"id":"spec.ui.page.prev","title":"prev page","action":"ui.page.prev","key":"[","mode":"normal"}
 ,{"id":"spec.ui.page.prompts","title":"prompts","action":"ui.page.prompts","key":"g S","mode":"normal"}
+,{"id":"spec.ui.page.prs","title":"pull requests","action":"ui.page.prs","key":"g h","mode":"normal"}
 ,{"id":"spec.ui.page.replay","title":"replay","action":"ui.page.replay","key":"g R","mode":"normal"}
 ,{"id":"spec.ui.page.schedules","title":"schedules","action":"ui.page.schedules","key":"g s","mode":"normal"}
 ,{"id":"spec.ui.page.system","title":"system","action":"ui.page.system","key":"g %","mode":"normal"}
@@ -316,7 +321,7 @@
 ,{"id":"spec.view.open","title":"its view","action":"view.open","key":"g E","mode":"normal"}
 ,{"id":"spec.view.use","title":"view","action":"view.use","key":"g V","mode":"normal","when":"page==show"}
 ,{"id":"spec.web.open","title":"web UI","action":"web.open","key":"g W","mode":"normal"}
-,{"id":"spec.worktree.cleanup","title":"cleanup worktree","action":"worktree.cleanup","key":"x","mode":"minor.worktree","when":"focusedKind==worktree && page!=worktrees && page!=repos"}
+,{"id":"spec.worktree.cleanup","title":"cleanup worktree","action":"worktree.cleanup","key":"x","mode":"minor.worktree","when":"focusedKind==worktree && page!=worktrees && page!=repos && page!=dirty"}
 ],
 "settings":[
 {"id":"agent.default_harness","title":"Default Agent Harness","value":"claude"}
@@ -346,6 +351,12 @@
 ,{"id":"pipeline.worktree_cleanup_delay_sec","title":"Worktree Auto-Cleanup Delay (sec)","value":300}
 ,{"id":"project.active","title":"Active Default Project","value":""}
 ,{"id":"project.inherit_pane_cwd","title":"Inherit Pane Working Directories Into Project","value":true}
+,{"id":"prs.accounts","title":"GitHub Accounts for Pull Requests","value":""}
+,{"id":"prs.group","title":"Group Pull Requests By","value":"account"}
+,{"id":"prs.read_every","title":"Read Pull Requests Every (Minutes)","value":5}
+,{"id":"prs.repos","title":"Repos for Pull Requests","value":"all"}
+,{"id":"prs.sizes","title":"Pull Request Sizes","value":"50,300,1000"}
+,{"id":"prs.sort","title":"Sort Pull Requests By","value":"need"}
 ,{"id":"rules.enabled","title":"Enable Property-Transition Rules","value":true}
 ,{"id":"scope.active","title":"Active Workspace Scope","value":""}
 ,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
@@ -406,6 +417,8 @@
 ,{"id":"ui.decision_border_movement","title":"New Decisions: Colour Runs","value":true}
 ,{"id":"ui.decision_top_row","title":"New Decisions: Top Row","value":"words"}
 ,{"id":"ui.decisions_page","title":"Decisions and My Questions Pages","value":true}
+,{"id":"ui.dirty_on_records","title":"Dirty Files on Record Pages","value":true}
+,{"id":"ui.dirty_page","title":"Dirty Page","value":true}
 ,{"id":"ui.dot_container_focus","title":"Directional Container Focus","value":true}
 ,{"id":"ui.dot_excluded_kinds","title":"Excluded Dot Noun Kinds","value":""}
 ,{"id":"ui.dot_max","title":"Max Dots Per Row","value":8}
@@ -434,6 +447,8 @@
 ,{"id":"ui.modal_width_pct","title":"Modal Width (%)","value":60}
 ,{"id":"ui.mouse","title":"Mouse Support (Click & Scroll)","value":true}
 ,{"id":"ui.multiline_compact_fields","title":"Compact Multi-Line Text Fields","value":true}
+,{"id":"ui.noise_page","title":"Noise Page","value":true}
+,{"id":"ui.noise_title","title":"Title of the Noise Page","value":"うるさい"}
 ,{"id":"ui.noun_default_show_view","title":"Use Per-Noun Default Show View","value":true}
 ,{"id":"ui.nouns_page","title":"Nouns Page","value":true}
 ,{"id":"ui.page_tabs_keep_minutes","title":"Tabs for the Pages of Agents: Keep (minutes)","value":60}
@@ -457,6 +472,7 @@
 ,{"id":"ui.prompts_page","title":"Saved Prompts Nested Navigation","value":true}
 ,{"id":"ui.prototypes_rich_theme","title":"Prototypes Rich Theme","value":true}
 ,{"id":"ui.prototypes_work_pages_first","title":"Work Pages First on Prototypes","value":true}
+,{"id":"ui.prs_page","title":"Pull Requests Page","value":true}
 ,{"id":"ui.questions_grouped","title":"Group Questions on Questions Page","value":true}
 ,{"id":"ui.questions_split_sections","title":"Split Questions into For Me & My Questions","value":true}
 ,{"id":"ui.readline_wrap","title":"Wrap Readline List Navigation","value":true}
@@ -507,6 +523,7 @@
 ,{"id":"ui.topics_page","title":"Topics Page","value":true}
 ,{"id":"ui.whatsnew_count","title":"What's New Count","value":true}
 ,{"id":"ui.whatsnew_here","title":"What's New: Where You Are","value":true}
+,{"id":"ui.whatsnew_own_page","title":"What's New as a Page of Its Own","value":true}
 ,{"id":"ui.whatsnew_page","title":"What's New Page","value":true}
 ,{"id":"ui.whatsnew_release","title":"What's New: A Page for Each Release","value":true}
 ,{"id":"ui.whatsnew_strip","title":"What's New Steps Strip","value":true}
@@ -529,6 +546,8 @@
 ,{"id":"catalog.list","title":"Inspect action catalog"}
 ,{"id":"change.check","title":"Check the changes of a release"}
 ,{"id":"change.mark","title":"Mark a change"}
+,{"id":"changed_file.diff","title":"Show what changed in a file"}
+,{"id":"changed_file.list","title":"List dirty files"}
 ,{"id":"cli_action.run","title":"Run CLI action"}
 ,{"id":"command.create","title":"Save CLI command"}
 ,{"id":"command.list","title":"List saved CLI commands"}
@@ -650,6 +669,8 @@
 ,{"id":"project.create","title":"Create project"}
 ,{"id":"project.items","title":"List project items","key":"v"}
 ,{"id":"project.list","title":"List projects"}
+,{"id":"prs.open_link","title":"Open a link of a pull request"}
+,{"id":"prs.read_now","title":"Read pull requests now"}
 ,{"id":"question.answer","title":"Answer question","key":"a"}
 ,{"id":"question.answer_batch","title":"Submit grouped question answers"}
 ,{"id":"question.ask","title":"Record question or Q&A"}
@@ -783,6 +804,9 @@
 ,{"id":"ui.change.steps_close","title":"Close the steps strip","key":"_"}
 ,{"id":"ui.change.try","title":"Take me there"}
 ,{"id":"ui.contextual_settings","title":"Contextual settings","key":"g ,"}
+,{"id":"ui.files.copy_path","title":"Copy the path of the file","key":"y p"}
+,{"id":"ui.files.copy_paths","title":"Copy the paths of all files here","key":"y P"}
+,{"id":"ui.files.diff","title":"Open the diff of a file"}
 ,{"id":"ui.filter_mode.cycle","title":"Cycle filter mode"}
 ,{"id":"ui.filter_project","title":"Filter by project","key":"g @"}
 ,{"id":"ui.filter_tag","title":"Filter by tag","key":"g #"}
@@ -799,16 +823,20 @@
 ,{"id":"ui.page.by_pane","title":"Open By pane"}
 ,{"id":"ui.page.checklists","title":"Open Checklists page"}
 ,{"id":"ui.page.coordination","title":"Open Work","key":"g u"}
+,{"id":"ui.page.dirty","title":"Open dirty files","key":"g ~"}
 ,{"id":"ui.page.files","title":"Open File Picker Prototypes","key":"g f"}
 ,{"id":"ui.page.goto","title":"Jump to page"}
 ,{"id":"ui.page.helpers","title":"Open Helpers"}
 ,{"id":"ui.page.next","title":"Next page","key":"]"}
+,{"id":"ui.page.noise","title":"Open Noise (urusai, うるさい)","key":"g J"}
 ,{"id":"ui.page.nouns","title":"Open Nouns"}
 ,{"id":"ui.page.pick","title":"Pick page / tab / noun","key":"g j"}
 ,{"id":"ui.page.pin","title":"Pin or unpin page to top bar","key":"g b"}
 ,{"id":"ui.page.pins","title":"Open Page Pin & Tailored Editors","key":"g e"}
 ,{"id":"ui.page.prev","title":"Previous page","key":"["}
 ,{"id":"ui.page.prompts","title":"Open Saved Prompts page","key":"g S"}
+,{"id":"ui.page.prs","title":"Open Pull requests","key":"g h"}
+,{"id":"ui.page.pull","title":"Open one pull request"}
 ,{"id":"ui.page.release","title":"Open a release"}
 ,{"id":"ui.page.replay","title":"Open Replay Player & Editor","key":"g R"}
 ,{"id":"ui.page.repos","title":"Open Repos"}
@@ -891,7 +919,10 @@
 ,{"id":"system","title":"System"}
 ,{"id":"helpers","title":"Helpers"}
 ,{"id":"topics","title":"Topics"}
+,{"id":"prs","title":"Pull requests"}
+,{"id":"noise","title":"うるさい"}
 ,{"id":"my_questions","title":"My questions"}
+,{"id":"dirty","title":"Dirty"}
 ,{"id":"worktrees","title":"Worktrees"}
 ,{"id":"repos","title":"Repos"}
 ,{"id":"lanes","title":"Lanes"}

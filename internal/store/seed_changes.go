@@ -47,6 +47,10 @@ func changeSettings() map[string]map[string]any {
 			"title": "What's New Page", "value": true, "valueType": "bool", "category": "display",
 			"description": "Show the What's new page in the page picker and the page pins. Off: only the palette opens it.",
 		},
+		domain.WhatsNewOwnPageSetting: {
+			"title": "What's New as a Page of Its Own", "value": true, "valueType": "bool", "category": "display",
+			"description": "What's new stands once in the list of pages: where you pinned it, or below the last page of Bright. Off: it is the last tab of the Work page, as before.",
+		},
 		domain.WhatsNewCountSetting: {
 			"title": "What's New Count", "value": true, "valueType": "bool", "category": "display",
 			"description": "Show the number of new What's new entries in the top bar.",

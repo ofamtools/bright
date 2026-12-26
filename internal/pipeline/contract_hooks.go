@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -11,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/store"
@@ -23,8 +26,26 @@ const (
 	HardCapLoopBackMaxRetries = domain.MostGoBacks
 )
 
-// GitRunner executes a git command inside cwd and returns its combined output.
+// GitRunner executes a git command inside cwd and returns what it prints. When it fails, that
+// includes the reason that git or a hook gave.
 type GitRunner func(ctx context.Context, cwd string, args ...string) (string, error)
+
+type indexKey struct{}
+
+// withIndex has git work with another index file than that of the worktree.
+func withIndex(ctx context.Context, file string) context.Context {
+	return context.WithValue(ctx, indexKey{}, file)
+}
+
+type startedKey struct{}
+
+// whenStarted tells which process git is, as soon as it runs.
+func whenStarted(ctx context.Context, tell func(pid int)) context.Context {
+	return context.WithValue(ctx, startedKey{}, tell)
+}
+
+// gitGrace is how long git and its hooks have to clean up when they are to stop.
+const gitGrace = 5 * time.Second
 
 func defaultGitRunner(ctx context.Context, cwd string, args ...string) (string, error) {
 	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
@@ -32,8 +53,29 @@ func defaultGitRunner(ctx context.Context, cwd string, args ...string) (string, 
 	}
 	fullArgs := append([]string{"-C", cwd}, args...)
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
-	out, err := cmd.CombinedOutput()
-	return strings.TrimSpace(string(out)), err
+	if index, ok := ctx.Value(indexKey{}).(string); ok {
+		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+index)
+	}
+	// Git is asked to stop, not killed, so that it takes its lock files away. Its hooks are too.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	cmd.WaitDelay = gitGrace
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Start()
+	if err == nil {
+		if tell, ok := ctx.Value(startedKey{}).(func(int)); ok {
+			tell(cmd.Process.Pid)
+		}
+		err = cmd.Wait()
+	}
+	if ctx.Err() != nil && cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // a hook that does not listen
+	}
+	if err != nil {
+		return strings.TrimSpace(stdout.String() + "\n" + stderr.String()), err
+	}
+	return stdout.String(), nil
 }
 
 func normalizeLockedFiles(lockedFiles []string) []string {
@@ -181,34 +223,6 @@ func CheckpointCommitMessage(runID, stepID, stepName string) string {
 	return fmt.Sprintf("checkpoint(%s/%s): %s", strings.TrimSpace(runID), strings.TrimSpace(stepID), label)
 }
 
-// CheckpointCommit stages and commits pending changes after a step succeeds using a structured
-// checkpoint message. If the working tree is clean (or BRIGHT_NO_EXEC=1 with default runner),
-// it returns (false, "", nil) without creating an empty commit.
-func CheckpointCommit(ctx context.Context, cwd, runID, stepID, stepName string, runner GitRunner) (committed bool, msg string, err error) {
-	msg = CheckpointCommitMessage(runID, stepID, stepName)
-	if runner == nil {
-		if os.Getenv("BRIGHT_NO_EXEC") == "1" {
-			return false, "", nil
-		}
-		runner = defaultGitRunner
-	}
-	dir := domain.ResolveCwd(cwd)
-	statusOut, err := runner(ctx, dir, "status", "--porcelain")
-	if err != nil {
-		return false, msg, fmt.Errorf("commitAfterStep: git status failed: %w", err)
-	}
-	if strings.TrimSpace(statusOut) == "" {
-		return false, "", nil
-	}
-	if _, err := runner(ctx, dir, "add", "-A"); err != nil {
-		return false, msg, fmt.Errorf("commitAfterStep: git add failed: %w", err)
-	}
-	if _, err := runner(ctx, dir, "commit", "-m", msg); err != nil {
-		return false, msg, fmt.Errorf("commitAfterStep: git commit failed: %w", err)
-	}
-	return true, msg, nil
-}
-
 // enrichStepsFromStore populates hook properties (loopBackTo, maxRetries, requireCleanTree,
 // commitAfterStep, lockedFiles, contractSHA) from standalone kind="step" records when present.
 func enrichStepsFromStore(ctx context.Context, st *store.Store, steps []StepSpec) []StepSpec {
@@ -275,13 +289,19 @@ type contractGuard struct {
 	pipeLockedFiles []string
 	pipeContractSHA string
 	gitRunner       GitRunner
+	files           *runFiles
 }
 
-func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec domain.Record, cwd string, gitRunner GitRunner) (contractGuard, error) {
+func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec domain.Record, cwd string, steps []StepSpec, gitRunner GitRunner) (contractGuard, error) {
+	files, err := newRunFiles(st, runRec.Ref(), steps, gitRunner)
+	if err != nil {
+		return contractGuard{}, err
+	}
 	cg := contractGuard{
 		pipeLockedFiles: parseStringList(pipeRec.Props["lockedFiles"]),
 		pipeContractSHA: strings.TrimSpace(pipeRec.StringProp("contractSHA")),
 		gitRunner:       gitRunner,
+		files:           files,
 	}
 	if len(cg.pipeLockedFiles) == 0 {
 		return cg, nil
@@ -305,6 +325,9 @@ func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec doma
 }
 
 func (cg contractGuard) preStep(ctx context.Context, stepCwd string, step StepSpec) (stepLocked []string, stepSHA string, err error) {
+	if err := cg.files.begin(ctx, stepCwd, step.CommitAfterStep); err != nil {
+		return nil, "", err
+	}
 	if step.RequireCleanTree {
 		if err := CheckCleanTree(ctx, stepCwd, cg.gitRunner); err != nil {
 			return nil, "", err
@@ -333,7 +356,13 @@ func (cg contractGuard) preStep(ctx context.Context, stepCwd string, step StepSp
 	return stepLocked, stepSHA, nil
 }
 
-func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, step StepSpec, stepLocked []string, stepSHA string, log *StepResult, out string) (string, error) {
+// waits is told when a step waits for a person, and when it goes on.
+func (cg contractGuard) waits(ctx context.Context, waiting bool) { cg.files.waits(ctx, waiting) }
+
+// stepDone comes after every step, also after one that failed.
+func (cg contractGuard) stepDone(ctx context.Context) error { return cg.files.end(ctx) }
+
+func (cg contractGuard) postStep(ctx context.Context, stepCwd, nowCwd, runID string, step StepSpec, stepLocked []string, stepSHA string, log *StepResult, out string) (string, error) {
 	if len(cg.pipeLockedFiles) > 0 && cg.pipeContractSHA != "" {
 		if err := VerifyContractSHA(stepCwd, cg.pipeContractSHA, cg.pipeLockedFiles); err != nil {
 			return "", err
@@ -345,7 +374,9 @@ func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, ste
 		}
 	}
 	if step.CommitAfterStep {
-		committed, msg, err := CheckpointCommit(ctx, stepCwd, runID, step.ID, step.Name, cg.gitRunner)
+		msg := CheckpointCommitMessage(runID, step.ID, step.Name)
+		cg.files.commitsFor(step.ID)
+		committed, notes, err := cg.files.commit(ctx, stepCwd, nowCwd, msg)
 		if err != nil {
 			return "", err
 		}
@@ -354,6 +385,10 @@ func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, ste
 			if strings.TrimSpace(out) == "" {
 				out = msg
 			}
+		}
+		for _, note := range notes {
+			log.AttemptLog = append(log.AttemptLog, note)
+			out = strings.TrimSpace(out + "\n\n" + note)
 		}
 	}
 	return out, nil

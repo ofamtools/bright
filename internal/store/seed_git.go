@@ -65,6 +65,7 @@ func gitNounProps() map[string][]map[string]any {
 			spec("branchesMovedAt", domain.PropDateTime),
 		},
 		"worktree": {
+			spec("madeForRun", domain.PropRef, "targetKind", "run", "description", "The run that has this worktree for itself. Its commits take everything in it"),
 			spec("workDone", domain.PropBool, "default", false),
 			spec("workDoneSetBy", domain.PropEnum, "options", setBy),
 			spec("merged", domain.PropBool, "default", false),

@@ -62,20 +62,21 @@ func badgesWidth(badges ...topBadge) (w int) {
 // get shorter, then pinned pages go one by one, then the tabs of the pages of agents.
 func (a *App) planTopBar(sw int, open string, badges []topBadge, pal render.Palette) topBar {
 	lasting := a.lastingTabs()
+	current := a.currentTab(lasting, open)
 	core, pins := lasting[:len(pageOrder)], lasting[len(pageOrder):]
 	// An open tab is a badge, which is one wider. The widest main tab counts as open, so that
 	// going to another page moves nothing.
 	fixed, active, widest := 1+badgesWidth(topBadge{label: brandLabel}), 1, 1
 	named := false
-	for _, tab := range core {
+	for i, tab := range core {
 		w := textWidth(a.topTabLabel(tab.num, tab.label, false, sw))
 		more := textWidth(a.topTabLabel(tab.num, tab.label, true, sw)) + 1 - w
 		fixed, widest = fixed+w, max(widest, more)
-		if a.tabShows(tab, open) {
+		if i == current {
 			named, active = true, more
 		}
 	}
-	openPin := slices.IndexFunc(pins, func(tab topTab) bool { return a.tabShows(tab, open) })
+	openPin := max(-1, current-len(core))
 	right := badgesWidth(badges...)
 
 	// The pages of agents get what is left when the pinned ones are only a count.

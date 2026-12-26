@@ -106,9 +106,16 @@ func PinTokens(text string) []string {
 	return out
 }
 
+// WhatsNewInWork is whether What's new is a tab of Work instead of a page of its own.
+func WhatsNewInWork(on func(setting string) bool) bool {
+	return on(WorkPageSetting) && !on(WhatsNewOwnPageSetting)
+}
+
 // ListedPages are the pages of Bright that the list shows: the main ones with Today and Work,
 // and those that are pinned. on tells whether a setting is on.
+// What's new stands below them, unless it is pinned or a tab of Work.
 func ListedPages(pins []string, on func(setting string) bool) (main, pinned []BuiltinPage) {
+	var last []BuiltinPage
 	main = MainPages()
 	for i := range main {
 		if main[i].ID == "questions" && !on(DecisionsPageSetting) {
@@ -130,9 +137,11 @@ func ListedPages(pins []string, on func(setting string) bool) (main, pinned []Bu
 			main = append(main, p)
 		case slices.Contains(pins, p.Token):
 			pinned = append(pinned, p)
+		case p.Token == "whatsnew" && !WhatsNewInWork(on):
+			last = append(last, p)
 		}
 	}
-	return main, pinned
+	return append(main, last...), pinned
 }
 
 // PageRow is one row of the list of pages. Sign says what an agent did that you have not looked

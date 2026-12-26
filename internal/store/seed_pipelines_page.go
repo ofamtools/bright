@@ -10,7 +10,7 @@ func pipelinesPageSettings() map[string]map[string]any {
 		},
 		domain.PipelinesTabsSetting: {
 			"title": "Order of the Pipelines Tabs", "value": domain.DefaultPipelinesTabs, "valueType": "string", "category": "pipelines",
-			"description": "The tabs of page 5 from left to right, with commas between: lanes, helpers, pipelines. g 5 opens the first one. A tab that is not named comes at the end. As it was before: pipelines, helpers, lanes.",
+			"description": "The tabs of page 5 from left to right, with commas between: lanes, helpers, pipelines. g 5 opens the first one that you did not pin. A tab that is not named comes at the end. As it was before: pipelines, helpers, lanes.",
 		},
 	}
 }
