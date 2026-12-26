@@ -44,7 +44,7 @@ func (d *Dispatcher) handleWorktreeRegister(ctx context.Context, actionID string
 		patch["baseBranch"] = base
 	}
 	if runID != "" {
-		patch["runId"] = runID
+		patch["runId"], patch["madeForRun"] = runID, runID
 	}
 	if taskID != "" {
 		patch["taskId"] = taskID

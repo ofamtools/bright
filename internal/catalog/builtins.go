@@ -1012,7 +1012,7 @@ func BuiltinActions() []ActionSpec {
 		},
 		{
 			ID: "worktree.register", Noun: "worktree", Verb: "register",
-			Title: "Register git worktree for run", Description: "Register a git worktree and its parent repo, attach them to the active pipeline run and task, and associate all run artifacts with them.",
+			Title: "Register git worktree for run", Description: "Register a git worktree and its parent repo, attach them to the active pipeline run and task, and associate all run artifacts with them. The worktree is then there for that run: a step that commits takes everything in it.",
 			Tier: "atomic", Mode: "minor.worktree",
 			Params: []ParamSpec{
 				{Name: "path", Type: "string", Required: true, Description: "Absolute path to the created git worktree directory"},

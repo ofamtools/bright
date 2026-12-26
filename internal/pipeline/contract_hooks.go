@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/store"
@@ -28,15 +30,35 @@ const (
 // includes the reason that git or a hook gave.
 type GitRunner func(ctx context.Context, cwd string, args ...string) (string, error)
 
+type indexKey struct{}
+
+// withIndex has git work with another index file than that of the worktree.
+func withIndex(ctx context.Context, file string) context.Context {
+	return context.WithValue(ctx, indexKey{}, file)
+}
+
+// gitGrace is how long git and its hooks have to clean up when they are to stop.
+const gitGrace = 5 * time.Second
+
 func defaultGitRunner(ctx context.Context, cwd string, args ...string) (string, error) {
 	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
 		return "", nil
 	}
 	fullArgs := append([]string{"-C", cwd}, args...)
 	cmd := exec.CommandContext(ctx, "git", fullArgs...)
+	if index, ok := ctx.Value(indexKey{}).(string); ok {
+		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+index)
+	}
+	// Git is asked to stop, not killed, so that it takes its lock files away. Its hooks are too.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	cmd.WaitDelay = gitGrace
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
+	if ctx.Err() != nil && cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // a hook that does not listen
+	}
 	if err != nil {
 		return strings.TrimSpace(string(out) + "\n" + stderr.String()), err
 	}
@@ -258,7 +280,7 @@ type contractGuard struct {
 }
 
 func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec domain.Record, cwd string, steps []StepSpec, gitRunner GitRunner) (contractGuard, error) {
-	files, err := newRunFiles(ctx, st, runRec.Ref(), steps, gitRunner)
+	files, err := newRunFiles(st, runRec.Ref(), steps, gitRunner)
 	if err != nil {
 		return contractGuard{}, err
 	}
@@ -290,7 +312,7 @@ func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec doma
 }
 
 func (cg contractGuard) preStep(ctx context.Context, stepCwd string, step StepSpec) (stepLocked []string, stepSHA string, err error) {
-	if err := cg.files.note(ctx, stepCwd, step.CommitAfterStep); err != nil {
+	if err := cg.files.begin(ctx, stepCwd, step.CommitAfterStep); err != nil {
 		return nil, "", err
 	}
 	if step.RequireCleanTree {
@@ -321,6 +343,12 @@ func (cg contractGuard) preStep(ctx context.Context, stepCwd string, step StepSp
 	return stepLocked, stepSHA, nil
 }
 
+// waits is told when a step waits for a person, and when it goes on.
+func (cg contractGuard) waits(ctx context.Context, waiting bool) { cg.files.waits(ctx, waiting) }
+
+// stepDone comes after every step, also after one that failed.
+func (cg contractGuard) stepDone(ctx context.Context) error { return cg.files.end(ctx) }
+
 func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, step StepSpec, stepLocked []string, stepSHA string, log *StepResult, out string) (string, error) {
 	if len(cg.pipeLockedFiles) > 0 && cg.pipeContractSHA != "" {
 		if err := VerifyContractSHA(stepCwd, cg.pipeContractSHA, cg.pipeLockedFiles); err != nil {
@@ -334,7 +362,7 @@ func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, ste
 	}
 	if step.CommitAfterStep {
 		msg := CheckpointCommitMessage(runID, step.ID, step.Name)
-		committed, left, err := cg.files.commit(ctx, stepCwd, msg)
+		committed, notes, err := cg.files.commit(ctx, stepCwd, msg)
 		if err != nil {
 			return "", err
 		}
@@ -344,8 +372,7 @@ func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, ste
 				out = msg
 			}
 		}
-		if len(left) > 0 {
-			note := leftOutText(left)
+		for _, note := range notes {
 			log.AttemptLog = append(log.AttemptLog, note)
 			out = strings.TrimSpace(out + "\n\n" + note)
 		}

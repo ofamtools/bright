@@ -290,6 +290,9 @@ func TestRequireCleanTreeAndCommitAfterStepHooks(t *testing.T) {
 			}
 			return "", nil
 		}
+		if len(args) >= 2 && args[1] == "--show-toplevel" {
+			return dir + "\n" + dir, nil
+		}
 		if len(args) >= 1 && args[0] == "commit" {
 			dirty = false
 		}

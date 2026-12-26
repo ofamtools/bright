@@ -8,11 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
+	"syscall"
 
 	"bright/internal/domain"
 	"bright/internal/store"
@@ -20,21 +21,15 @@ import (
 
 // uncommitted are the files of a worktree that are changed and not committed, at one moment.
 type uncommitted struct {
-	top   string            // the top folder
 	files map[string]string // by path from the top: what is on disk, or "" for a file that is gone
-	fresh map[string]bool   // files that git does not follow yet
+	repos []string          // git repos inside this one, which no commit takes
 }
 
 // readUncommitted asks git which files are changed, and reads them. The branch line that it asks
 // for too keeps the first entry whole, whatever the runner trims.
-func readUncommitted(ctx context.Context, cwd string, runner GitRunner) (uncommitted, error) {
-	u := uncommitted{files: map[string]string{}, fresh: map[string]bool{}}
-	top, err := runner(ctx, cwd, "rev-parse", "--show-toplevel")
-	if err != nil {
-		return u, gitTrouble("rev-parse", top, err)
-	}
-	u.top = strings.TrimSpace(top)
-	out, err := runner(ctx, cwd, "status", "--porcelain", "--branch", "-z", "--no-renames", "--untracked-files=all")
+func readUncommitted(ctx context.Context, top string, runner GitRunner) (uncommitted, error) {
+	u := uncommitted{files: map[string]string{}}
+	out, err := runner(ctx, top, "status", "--porcelain", "--branch", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty")
 	if err != nil {
 		return u, gitTrouble("status", out, err)
 	}
@@ -42,12 +37,22 @@ func readUncommitted(ctx context.Context, cwd string, runner GitRunner) (uncommi
 		if len(entry) < 4 || strings.HasPrefix(entry, "## ") {
 			continue
 		}
-		path := entry[3:]
-		if u.files[path], err = onDisk(filepath.Join(u.top, path)); err != nil {
-			return u, err
-		}
-		if entry[:2] == "??" {
-			u.fresh[path] = true
+		state, path := entry[:2], entry[3:]
+		switch {
+		case strings.Contains(state, "U"), state == "AA", state == "DD":
+			return u, fmt.Errorf("commitAfterStep: %s has a merge conflict in %s. Finish the merge there, or stop it with git merge --abort, and start the run again", path, top)
+		case strings.HasSuffix(path, "/"):
+			u.repos = append(u.repos, path)
+		// What git calls gone is gone, also when the disk has another file for that name: where
+		// upper and lower case are one, that is the new name of a file that was renamed.
+		case state[1] == 'D', state == "D ":
+			if _, again := u.files[path]; !again {
+				u.files[path] = ""
+			}
+		default:
+			if u.files[path], err = onDisk(filepath.Join(top, path)); err != nil {
+				return u, err
+			}
 		}
 	}
 	return u, nil
@@ -57,7 +62,7 @@ func readUncommitted(ctx context.Context, cwd string, runner GitRunner) (uncommi
 func onDisk(path string) (string, error) {
 	info, err := os.Lstat(path)
 	switch {
-	case errors.Is(err, os.ErrNotExist):
+	case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR): // a folder became a file
 		return "", nil
 	case err != nil:
 		return "", err
@@ -94,30 +99,89 @@ func gitTrouble(command, out string, err error) error {
 	return fmt.Errorf("commitAfterStep: git %s failed: %w", command, err)
 }
 
-// filesBefore is the property of a run with the files that were changed before it.
-const filesBefore = "filesBefore"
-
-// notedFiles is what was changed in one worktree when a run began to use it. It is part of the
-// run record, so it is still there after a restart.
-type notedFiles struct {
-	Worktree string            `json:"worktree"`
-	At       time.Time         `json:"at"`
-	Files    map[string]string `json:"files"` // by path: the start of a hash, never the content
+// sharedFolder is what a run knows of a folder that it does not have for itself.
+type sharedFolder struct {
+	Mine  map[string]string `json:"mine"`  // changed while a step was at work: what it left, as a hash
+	Mixed map[string]bool   `json:"mixed"` // changed by a step and by others too
 }
 
-// runFiles commits what the steps of a run changed, and nothing else.
+func newSharedFolder() *sharedFolder {
+	return &sharedFolder{Mine: map[string]string{}, Mixed: map[string]bool{}}
+}
+
+// learn takes over what changed between two looks, while a step was at work.
+func (s *sharedFolder) learn(before, after map[string]string) {
+	for path := range s.Mixed {
+		if _, still := after[path]; !still {
+			delete(s.Mixed, path)
+		}
+	}
+	for path, left := range s.Mine {
+		if was, open := before[path]; !open {
+			delete(s.Mine, path) // somebody committed it, or took it back
+		} else if was != left {
+			delete(s.Mine, path)
+			s.Mixed[path] = true
+		}
+	}
+	for path, now := range after {
+		was, open := before[path]
+		_, mine := s.Mine[path]
+		switch {
+		case open && was == now, s.Mixed[path]:
+		case open && !mine:
+			s.Mixed[path] = true
+		default:
+			s.Mine[path] = now
+		}
+	}
+	maps.DeleteFunc(s.Mine, func(path, _ string) bool { _, still := after[path]; return !still })
+}
+
+// toCommit are the files that are still as a step left them, and those that are not.
+// The others were changed before the run came, or while it waited.
+func (s *sharedFolder) toCommit(now map[string]string) (files, left, others []string) {
+	for path, state := range now {
+		if was, mine := s.Mine[path]; mine && was == state {
+			files = append(files, path)
+		} else if mine || s.Mixed[path] {
+			left = append(left, path)
+		} else {
+			others = append(others, path)
+		}
+	}
+	return files, left, others
+}
+
+// committed forgets files, but not one that a hook changed after it was committed.
+func (s *sharedFolder) committed(files []string, now map[string]string) {
+	for _, path := range files {
+		delete(s.Mine, path)
+		if state, still := now[path]; still {
+			s.Mine[path] = state
+		}
+	}
+}
+
+// runFiles commits what the steps of a run changed. In a worktree that is there for this run,
+// that is everything. Any other folder is shared: only what changed while a step was at work
+// counts, and not what changes while the run waits for a person.
 type runFiles struct {
 	store  *store.Store
 	run    domain.Ref
-	began  time.Time
 	runner GitRunner // nil when nothing is to be noted
-	noted  []notedFiles
+	saved  string    // a file with shared; only the latest is kept
+	shared map[string]*sharedFolder
+
+	top    string            // the shared folder that a step is at work in now
+	before map[string]string // what was changed there when it began, or went on
+	failed error             // of a look between
 }
 
 // newRunFiles takes over what the run has noted already. A run without a step that commits notes
 // nothing, and so does one that BRIGHT_NO_EXEC=1 keeps from running git.
-func newRunFiles(ctx context.Context, st *store.Store, run domain.Ref, steps []StepSpec, runner GitRunner) (*runFiles, error) {
-	r := &runFiles{store: st, run: run}
+func newRunFiles(st *store.Store, run domain.Ref, steps []StepSpec, runner GitRunner) (*runFiles, error) {
+	r := &runFiles{store: st, run: run, shared: map[string]*sharedFolder{}}
 	if !slices.ContainsFunc(steps, func(s StepSpec) bool { return s.CommitAfterStep }) {
 		return r, nil
 	}
@@ -127,147 +191,199 @@ func newRunFiles(ctx context.Context, st *store.Store, run domain.Ref, steps []S
 		}
 		runner = defaultGitRunner
 	}
-	rec, err := st.Get(ctx, run)
-	if err != nil {
-		return nil, err
+	r.runner, r.saved = runner, filepath.Join(RunArtifactsDir(st, run.ID), "changed-files.json")
+	raw, err := os.ReadFile(r.saved)
+	if errors.Is(err, os.ErrNotExist) {
+		return r, nil
 	}
-	r.runner, r.began = runner, rec.CreatedAt
-	if old, ok := rec.Props[filesBefore]; ok {
-		raw, err := json.Marshal(old)
-		if err == nil {
-			err = json.Unmarshal(raw, &r.noted)
-		}
-		if err != nil {
-			return nil, fmt.Errorf("read which files were changed before the run: %w", err)
-		}
+	if err == nil {
+		err = json.Unmarshal(raw, &r.shared)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read which files the run changed: %w", err)
 	}
 	return r, nil
 }
 
-func (r *runFiles) in(top string) (notedFiles, bool) {
-	i := slices.IndexFunc(r.noted, func(n notedFiles) bool { return n.Worktree == top })
-	if i < 0 {
-		return notedFiles{}, false
+// owns reports whether a worktree is there for this run. Its record says so. That a run did
+// something in a worktree, which its runId tells, is not enough.
+func (r *runFiles) owns(ctx context.Context, top string) (bool, error) {
+	if !InspectGitDir(top).IsWorktree {
+		return false, nil
 	}
-	return r.noted[i], true
+	recs, err := r.store.List(ctx, domain.Query{Kind: "worktree", Filters: map[string]string{"madeForRun": r.run.ID}})
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(recs, func(wt domain.Record) bool {
+		path := domain.ResolveCwd(wt.StringProp("path"))
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			path = real
+		}
+		return path == top && wt.StringProp("status") != "removed"
+	}), nil
 }
 
-// note writes down which files are changed already, when the run comes to a worktree for the
-// first time. They can be the work of someone else.
-func (r *runFiles) note(ctx context.Context, cwd string, commits bool) error {
+// begin looks at the folder before a step. commits is whether the step needs a repo there.
+func (r *runFiles) begin(ctx context.Context, cwd string, commits bool) error {
+	r.top, r.before, r.failed = "", nil, nil
 	if r.runner == nil {
 		return nil
 	}
-	top, err := r.runner(ctx, cwd, "rev-parse", "--show-toplevel")
+	top, _, err := r.where(ctx, cwd)
 	if err != nil {
 		if commits {
-			return gitTrouble("rev-parse", top, err)
-		}
-		return nil // no repo here, and this step does not need one
-	}
-	top = strings.TrimSpace(top)
-	if _, ok := r.in(top); ok {
-		return nil
-	}
-	n := notedFiles{Worktree: top, At: time.Now().UTC(), Files: map[string]string{}}
-	// A step can make a worktree, work in it, and register it last. All in it is from this run.
-	if !r.madeSince(top) {
-		now, err := readUncommitted(ctx, cwd, r.runner)
-		if err != nil {
 			return err
 		}
-		n.Files = now.files
+		return nil
 	}
-	noted := append(slices.Clone(r.noted), n)
-	if _, err := r.store.Patch(store.Automatic(ctx), r.run, map[string]any{filesBefore: noted}); err != nil {
-		return fmt.Errorf("note which files were changed before the run: %w", err)
+	if own, err := r.owns(ctx, top); own || err != nil {
+		return err
 	}
-	r.noted = noted
+	now, err := readUncommitted(ctx, top, r.runner)
+	if err != nil {
+		return err
+	}
+	r.top, r.before = top, now.files
 	return nil
 }
 
-// madeSince reports whether a worktree was added after the run began: git writes its .git file
-// then, and leaves it alone afterwards.
-func (r *runFiles) madeSince(top string) bool {
-	info, err := os.Lstat(filepath.Join(top, ".git"))
-	return err == nil && info.Mode().IsRegular() && info.ModTime().After(r.began)
+// waits is told whenever a step begins or stops waiting for a person. What changes meanwhile is
+// not from the step.
+func (r *runFiles) waits(ctx context.Context, waiting bool) {
+	if r.top == "" || r.failed != nil || waiting == (r.before == nil) {
+		return
+	}
+	if waiting {
+		r.failed = r.look(ctx)
+		return
+	}
+	now, err := readUncommitted(ctx, r.top, r.runner)
+	r.before, r.failed = now.files, err
 }
 
-// commit commits every file that is changed now and was not before the run, whichever of its
-// steps did it. left are files that were changed before the run and again since: nobody can tell
-// whose lines are whose, so they stay as they are, not committed. The repo's own hooks run, and
-// can refuse.
-func (r *runFiles) commit(ctx context.Context, cwd, msg string) (committed bool, left []string, err error) {
+// look takes over what changed since the last look.
+func (r *runFiles) look(ctx context.Context) error {
+	now, err := readUncommitted(ctx, r.top, r.runner)
+	if err != nil {
+		return err
+	}
+	if r.shared[r.top] == nil {
+		r.shared[r.top] = newSharedFolder()
+	}
+	r.shared[r.top].learn(r.before, now.files)
+	r.before = nil
+	return r.save()
+}
+
+// end looks at the folder after a step, also after one that failed: a later one can commit.
+func (r *runFiles) end(ctx context.Context) error {
+	if r.top == "" {
+		return nil
+	}
+	err := r.failed
+	if err == nil && r.before != nil {
+		err = r.look(ctx)
+	}
+	r.top, r.before, r.failed = "", nil, nil
+	return err
+}
+
+func (r *runFiles) save() error {
+	raw, err := json.Marshal(r.shared)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(r.saved+".new", raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(r.saved+".new", r.saved)
+}
+
+// where gives the top folder of the worktree, and the folder with what git knows of it alone.
+func (r *runFiles) where(ctx context.Context, cwd string) (top, gitDir string, err error) {
+	out, err := r.runner(ctx, cwd, "rev-parse", "--show-toplevel", "--absolute-git-dir")
+	if err != nil {
+		return "", "", gitTrouble("rev-parse", out, err)
+	}
+	top, gitDir, ok := strings.Cut(strings.TrimSpace(out), "\n")
+	if !ok || strings.Contains(gitDir, "\n") {
+		return "", "", fmt.Errorf("commitAfterStep: git does not say where %s belongs: %s", cwd, truncate(out, 200))
+	}
+	return top, gitDir, nil
+}
+
+// commit commits the work of the run in the folder. notes say what is not in the commit, what is
+// in it besides, and what can be in it. The repo's own hooks run, and can refuse.
+func (r *runFiles) commit(ctx context.Context, cwd, msg string) (committed bool, notes []string, err error) {
 	if r.runner == nil {
 		return false, nil, nil
 	}
-	now, err := readUncommitted(ctx, cwd, r.runner)
+	top, gitDir, err := r.where(ctx, cwd)
 	if err != nil {
 		return false, nil, err
 	}
-	before, ok := r.in(now.top)
-	if !ok {
-		return false, nil, fmt.Errorf("commitAfterStep: nobody noted what was changed in %s before the run", now.top)
-	}
-	var files, fresh []string
-	for path, state := range now.files {
-		old, known := before.Files[path]
-		switch {
-		case known && old != state, strings.HasSuffix(path, "/"): // or a repo inside this one
-			left = append(left, path)
-		case known:
-		default:
-			files = append(files, path)
-			if now.fresh[path] {
-				fresh = append(fresh, path)
-			}
-		}
-	}
-	slices.Sort(left)
-	if len(files) == 0 {
-		return false, left, nil
-	}
-	if len(fresh) > 0 {
-		if out, err := r.git(ctx, cwd, fresh, "add"); err != nil {
-			return false, left, gitTrouble("add", out, err)
-		}
-	}
-	// --only leaves out what someone else has staged.
-	if out, err := r.git(ctx, cwd, files, "commit", "--only", "-m", msg); err != nil {
-		if len(fresh) > 0 {
-			_, _ = r.git(ctx, cwd, fresh, "rm", "--cached", "--force", "--quiet")
-		}
-		return false, left, gitTrouble("commit", out, err)
-	}
-	return true, left, nil
-}
-
-// git runs a command on exactly these files. They go in a file: there can be thousands.
-func (r *runFiles) git(ctx context.Context, cwd string, files []string, args ...string) (string, error) {
-	f, err := os.CreateTemp("", "bright-step-files-")
+	own, err := r.owns(ctx, top)
 	if err != nil {
-		return "", err
+		return false, nil, err
 	}
-	defer os.Remove(f.Name())
-	slices.Sort(files)
-	for _, path := range files {
-		if _, err := f.WriteString(":(top,literal)" + path + "\x00"); err != nil {
-			f.Close()
-			return "", err
+	unlock, err := lockCommits(ctx, gitDir)
+	if err != nil {
+		return false, nil, err
+	}
+	defer unlock()
+	now, err := readUncommitted(ctx, top, r.runner)
+	if err != nil {
+		return false, nil, err
+	}
+	var files, left, others []string
+	shared := r.shared[top]
+	switch {
+	case own:
+		files = slices.Collect(maps.Keys(now.files))
+	case shared != nil:
+		files, left, others = shared.toCommit(now.files)
+	}
+	if len(left) > 0 {
+		notes = append(notes, "Not in the commit of this step: "+someFiles(left)+". Changed by others too, before the step or while the run waited. It is still on disk, not committed.")
+	}
+	if len(others) > 0 {
+		notes = append(notes, "Not in the commit of this step, because no step of this run changed it: "+someFiles(others)+".")
+	}
+	if own && len(now.repos) > 0 {
+		notes = append(notes, "Not in the commit of this step: "+someFiles(now.repos)+". That is a git repo of its own.")
+	}
+	if len(files) == 0 {
+		return false, notes, nil
+	}
+	c := stepCommit{runner: r.runner, top: top, gitDir: gitDir, files: files}
+	in, more, err := c.make(ctx, now.files, msg)
+	if err != nil {
+		return false, notes, err
+	}
+	notes = append(notes, more...)
+	if !own && shared != nil {
+		if len(in) > 0 {
+			notes = append(notes, "Others can work in this folder too. What they changed while a step was at work is in the commit as well. A worktree of its own keeps a run apart.")
+		}
+		after, err := readUncommitted(context.WithoutCancel(ctx), top, r.runner)
+		if err == nil {
+			shared.committed(files, after.files)
+			err = r.save()
+		}
+		if err != nil {
+			return len(in) > 0, notes, err
 		}
 	}
-	if err := f.Close(); err != nil {
-		return "", err
-	}
-	return r.runner(ctx, cwd, append(args, "--pathspec-from-file="+f.Name(), "--pathspec-file-nul")...)
+	return len(in) > 0, notes, nil
 }
 
-// leftOutText says which files are not in the commit of a step, and why.
-func leftOutText(files []string) string {
+func someFiles(files []string) string {
 	const most = 10
+	slices.Sort(files)
 	names := strings.Join(files[:min(len(files), most)], ", ")
 	if len(files) > most {
 		names += fmt.Sprintf(" and %d more", len(files)-most)
 	}
-	return "Not in the commit of this step: " + names + ". Changed before this run and again since, so it can hold work of someone else. It is still on disk, not committed."
+	return names
 }

@@ -324,6 +324,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 					}
 					onProgress := func(stepStatus, paneID, token, summary, output string) {
 						if stepStatus != "" {
+							guard.waits(stepCtx, stepStatus == "needs_input")
 							logs[i].Status = stepStatus
 						}
 						if paneID != "" {
@@ -351,6 +352,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						prevOutputPath: prevOutputPath,
 					}
 					data, out, err := e.executeStep(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
+					if derr := guard.stepDone(stepCtx); err == nil {
+						err = derr
+					}
 					if err != nil {
 						return data, out, err
 					}
