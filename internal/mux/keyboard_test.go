@@ -59,44 +59,63 @@ func TestShellNeverGetsTheKeysOfADeadProgram(t *testing.T) {
 	waitForText(t, m, pane.ID, "so42")
 }
 
-// A program does not ask again after an upgrade from a Bright that kept no record.
+// A program does not ask again after an upgrade from a Bright that kept no record. Not every
+// shell gives its place to the last command, so the program can be a child of the one in front.
 func TestKeyboardOfAPaneFromAnOlderBright(t *testing.T) {
 	claude := filepath.Join(t.TempDir(), "claude")
 	if err := os.WriteFile(claude, []byte("#!/bin/sh\nstty raw\necho ready\ncat -v\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	old := New(nil)
-	pane, err := old.Spawn(SpawnOptions{ID: "p", Harness: "shell", Command: claude})
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitForText(t, old, pane.ID, "ready")
-	old.StopMonitorOnly()
-	handed, files, err := old.ExportForUpgrade()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		for _, f := range files {
-			_ = f.Close()
+	for _, command := range []string{claude, claude + "; true"} {
+		old := New(nil)
+		pane, err := old.Spawn(SpawnOptions{ID: "p", Harness: "shell", Command: command})
+		if err != nil {
+			t.Fatal(err)
 		}
-	}()
-	defer old.StopAll()
-	handed[0].TermState.Keyboard = nil
+		defer old.StopAll()
+		waitForText(t, old, pane.ID, "ready")
+		old.StopMonitorOnly()
+		handed, files, err := old.ExportForUpgrade()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			for _, f := range files {
+				_ = f.Close()
+			}
+		}()
+		handed[0].TermState.Keyboard = nil
+		m := New(nil)
+		defer m.StopAll()
+		if err := m.AdoptFromUpgrade(handed); err != nil {
+			t.Fatal(err)
+		}
+		sess, _ := m.session(pane.ID)
+		kitty := 0
+		for end := time.Now().Add(5 * time.Second); kitty == 0 && time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			kitty, _, _ = sess.term.Keyboard()
+		}
+		if kitty != 5 {
+			t.Errorf("%q has the keyboard %d after the upgrade", command, kitty)
+		}
+	}
+}
 
-	m := New(nil)
-	defer m.StopAll()
-	if err := m.AdoptFromUpgrade(handed); err != nil {
-		t.Fatal(err)
-	}
-	sess, _ := m.session(pane.ID)
-	for range 100 {
-		if kitty, _, _ := sess.term.Keyboard(); kitty != 0 {
-			break
+func TestKnownProgramIsNeverAnArgument(t *testing.T) {
+	for _, tc := range []struct{ processes, want string }{
+		{"7 claude --resume", "claude"},
+		{"7 /bin/sh /usr/local/bin/claude", "claude"},
+		{"7 node --no-warnings --enable-source-maps /opt/bin/codex -m x", "codex"},
+		{"  7 sh -c /opt/bin/claude\n  7 /bin/sh /opt/bin/claude\n  7 cat -v", "claude"},
+		{"7 sh -c claude", ""},
+		{"7 cat claude", ""},
+		{"7 grep claude /tmp/claude", ""},
+		{"7 bash /tmp/run.sh claude", ""},
+		{"7 node -r claude x.js", ""},
+		{"8 claude\n7 -zsh\n77 nvim", ""},
+	} {
+		if got := knownProgram(tc.processes, 7); got != tc.want {
+			t.Errorf("%q: got %q, want %q", tc.processes, got, tc.want)
 		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if st := sess.term.ExportState(); st.Keyboard == nil || len(st.Keyboard.Main) != 1 || st.Keyboard.Main[0] != knownKeyboards["claude"].Main[0] {
-		t.Fatalf("the keyboard is %+v", st.Keyboard)
 	}
 }

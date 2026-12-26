@@ -178,19 +178,53 @@ func (s *paneSession) recallKeyboard() {
 	if group == 0 || s.atPrompt() {
 		return
 	}
-	out, err := exec.Command("ps", "-o", "args=", "-p", strconv.Itoa(group)).Output()
+	out, err := exec.Command("ps", "-e", "-ww", "-o", "pgid=", "-o", "args=").Output()
 	if err != nil {
 		return
 	}
-	words := strings.Fields(string(out))
-	for _, word := range words[:min(2, len(words))] { // a script has its interpreter in front
-		if known, ok := knownKeyboards[filepath.Base(word)]; ok {
-			s.term.SetKeyboard(known)
-			s.keys.adopt(group)
-			return
-		}
+	if known, ok := knownKeyboards[knownProgram(string(out), group)]; ok {
+		s.term.SetKeyboard(known)
+		s.keys.adopt(group)
 	}
 }
+
+// knownProgram finds a program of knownKeyboards in a process group. It is not always the
+// group's first process: a shell can wait in front of it until it ends.
+func knownProgram(processes string, group int) string {
+	for line := range strings.Lines(processes) {
+		words := strings.Fields(line)
+		if len(words) < 2 || words[0] != strconv.Itoa(group) {
+			continue
+		}
+		name := programName(words[1:])
+		if _, ok := knownKeyboards[name]; ok {
+			return name
+		}
+	}
+	return ""
+}
+
+// programName is the program that a command line runs, or the script if that is an interpreter.
+// Any other argument only looks like a program.
+func programName(words []string) string {
+	name := baseName(words[0])
+	switch name {
+	case "sh", "bash", "dash", "zsh", "ksh", "node", "bun", "python", "python3", "ruby":
+	default:
+		return name
+	}
+	for _, word := range words[1:] {
+		// Settings of node, as in the first line of a script; other options can take a value.
+		if strings.HasPrefix(word, "--no-") || strings.HasPrefix(word, "--enable-") {
+			continue
+		}
+		return baseName(word)
+	}
+	return name
+}
+
+// baseName also takes the dash off that marks a login shell.
+func baseName(word string) string { return strings.TrimPrefix(filepath.Base(word), "-") }
 
 func (p *paneKeys) adopt(asker int) {
 	p.mu.Lock()
