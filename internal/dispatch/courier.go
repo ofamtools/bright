@@ -15,6 +15,8 @@ const (
 	// courierGap is the least time between two messages to one pane. It must be longer than a
 	// tool needs to show that it began to work on the first one.
 	courierGap = 2 * time.Second
+	// leastSleep is less than any real sleep, and more than a correction of the clock.
+	leastSleep = 10 * time.Second
 )
 
 // paneDesk is what the courier needs from the panes. Only the process that runs them knows it.
@@ -47,6 +49,7 @@ type Courier struct {
 	topics *topicSorter
 	sums   *turnSummarizer
 	asks   *checkInKeeper
+	last   time.Time // the last tick
 }
 
 // StartCourier runs next to the panes: in the daemon, or in an app that has its own panes.
@@ -84,9 +87,21 @@ func (c *Courier) run() {
 		case <-tidy.C:
 			_ = tidyAICalls(context.Background(), c.store, time.Now())
 		case <-tick.C:
-			c.round(context.Background(), time.Now())
+			now := time.Now()
+			c.tick(context.Background(), now, now.Sub(c.last))
 		}
 	}
+}
+
+// tick is a round that first looks if the computer slept since the last one. awake is how long it ran
+// since then: the clock in a time.Time that measures how long something takes stands still in a sleep,
+// and the clock on the wall goes on. So a round that takes long, or a restart, is not a sleep.
+func (c *Courier) tick(ctx context.Context, now time.Time, awake time.Duration) {
+	if slept := now.Round(0).Sub(c.last.Round(0)) - awake; !c.last.IsZero() && slept >= leastSleep {
+		c.asks.sleptUntil(now, slept)
+	}
+	c.last = now
+	c.round(ctx, now)
 }
 
 // round goes once over the open messages, the oldest first.

@@ -26,13 +26,13 @@ type stepNews struct {
 }
 
 // tellOfSilence tells the owner once about a question that got no answer in time.
-func (k *checkInKeeper) tellOfSilence(ctx context.Context, run domain.Record, step pipeline.StepSpec, silent domain.Record, rest, now time.Time) {
+func (k *checkInKeeper) tellOfSilence(ctx context.Context, run domain.Record, step pipeline.StepSpec, silent domain.Record, rest, now time.Time, slept domain.Sleeps) {
 	asked := domain.CheckInTime(silent, "askedAt")
 	busy, could := notReadYet(silent), asked
 	if at := domain.CheckInTime(silent, "freeAt"); at.After(could) {
 		could = at
 	}
-	if silent.ID == "" || asked.Before(rest) || now.Sub(could) < step.AnswerWithin(silent.BoolProp("asksIfStuck")) {
+	if silent.ID == "" || asked.Before(rest) || slept.Awake(could, now) < step.AnswerWithin(silent.BoolProp("asksIfStuck")) {
 		return
 	}
 	if open, is, err := k.d.stepDecision(ctx, silent.StringProp("token")); err != nil || is && (busy || !silent.BoolProp("toldBusy") || open.ID != silent.StringProp("decisionId")) {
@@ -53,14 +53,14 @@ func (k *checkInKeeper) tellOfSilence(ctx context.Context, run domain.Record, st
 
 // tellNotAsked tells the owner about an agent that works without a break and cannot be asked. That
 // comes once for each step.
-func (k *checkInKeeper) tellNotAsked(ctx context.Context, run domain.Record, step pipeline.StepSpec, past []domain.Record, waits domain.Record, pane mux.PaneInfo, now time.Time) {
+func (k *checkInKeeper) tellNotAsked(ctx context.Context, run domain.Record, step pipeline.StepSpec, past []domain.Record, waits domain.Record, pane mux.PaneInfo, now time.Time, slept domain.Sleeps) {
 	if !waits.BoolProp("wantsAnswer") || pane.Status == "needs_input" || k.desk.Asking(pane.ID) ||
 		slices.ContainsFunc(past, func(rec domain.Record) bool { return rec.BoolProp("notAsked") }) {
 		return
 	}
 	why := "Its program does not keep what is typed while it works, so Bright typed nothing."
 	if k.d.keepsTyping(ctx, pane) {
-		if now.Sub(domain.CheckInTime(waits, "dueAt")) < step.AnswerWithin(waits.BoolProp("asksIfStuck")) {
+		if slept.Awake(domain.CheckInTime(waits, "dueAt"), now) < step.AnswerWithin(waits.BoolProp("asksIfStuck")) {
 			return // its box can be empty soon
 		}
 		message, _ := k.store.Get(ctx, domain.Ref{Kind: "message", ID: waits.StringProp("messageId")})
@@ -72,7 +72,7 @@ func (k *checkInKeeper) tellNotAsked(ctx context.Context, run domain.Record, ste
 	_ = k.d.tellOwnerAboutStep(ctx, stepNews{about: waits, run: run, step: step, now: now,
 		title: step.Name + ": its agent is busy and could not be asked",
 		text: fmt.Sprintf("It has been busy for %s without a break and could not be asked: %s\n\n%s This goes away when the agent is free and gets the question.",
-			minutesLong(now.Sub(k.busySince(past, waits))), waits.StringProp("text"), why),
+			minutesLong(slept.Awake(k.busySince(past, waits), now)), waits.StringProp("text"), why),
 		mark: map[string]any{"notAsked": true, "note": "It worked without a break and could not be asked"},
 	})
 }
@@ -203,7 +203,11 @@ func (d *Dispatcher) letStepGoOn(ctx context.Context, runID, stepID string) (Res
 		return Result{}, err
 	}
 	rest := pipeline.StepNow(ctx, d.store, run, stepID).Rest()
-	plan, err = d.store.Patch(store.Automatic(ctx), plan.Ref(), map[string]any{"restUntil": time.Now().Add(rest).UTC().Format(time.RFC3339)})
+	from := time.Now().UTC().Truncate(time.Second)
+	plan, err = d.store.Patch(store.Automatic(ctx), plan.Ref(), map[string]any{
+		"restFrom":  from.Format(time.RFC3339),
+		"restUntil": from.Add(rest).Format(time.RFC3339),
+	})
 	if err != nil {
 		return Result{}, err
 	}

@@ -31,10 +31,27 @@ type checkInKeeper struct {
 	desk  paneDesk
 	next  time.Time
 	free  map[string]time.Time // when an agent was last seen free, by token; at first, when it was seen first
+	slept domain.Sleeps        // since this keeper began; each plan notes those of its step
 }
 
 func newCheckInKeeper(d *Dispatcher, st *store.Store, desk paneDesk) *checkInKeeper {
 	return &checkInKeeper{d: d, store: st, desk: desk, free: map[string]time.Time{}}
+}
+
+// sleptUntil notes that the computer slept.
+func (k *checkInKeeper) sleptUntil(woke time.Time, long time.Duration) {
+	k.slept = append(k.slept, domain.Sleep{From: woke.Add(-long).UTC().Truncate(time.Second), To: woke.UTC().Truncate(time.Second)})
+}
+
+// newSleeps are those since the step started that its plan does not have yet.
+func (k *checkInKeeper) newSleeps(plan domain.Record) (out domain.Sleeps) {
+	noted, started := domain.SleepsOf(plan), domain.CheckInTime(plan, "startedAt")
+	for _, one := range k.slept {
+		if one.To.After(started) && !slices.ContainsFunc(noted, func(s domain.Sleep) bool { return s.To.Equal(one.To) }) {
+			out = append(out, one)
+		}
+	}
+	return out
 }
 
 func (k *checkInKeeper) round(ctx context.Context, now time.Time) {
@@ -46,6 +63,9 @@ func (k *checkInKeeper) round(ctx context.Context, now time.Time) {
 		return
 	}
 	k.next = now.Add(checkInEvery)
+	if len(open) == 0 {
+		k.slept = nil
+	}
 	maps.DeleteFunc(k.free, func(token string, _ time.Time) bool {
 		return !slices.ContainsFunc(open, func(rec domain.Record) bool { return rec.StringProp("token") == token })
 	})
@@ -102,10 +122,28 @@ func (k *checkInKeeper) look(ctx context.Context, plan, waits domain.Record, now
 		return
 	}
 	step := pipeline.StepNow(ctx, k.store, run, plan.StringProp("stepId"))
-	started, since, rest := domain.CheckInTime(plan, "startedAt"), domain.CheckInTime(plan, "since"), domain.CheckInTime(plan, "restUntil")
-	next := pipeline.NextCheckIn(step, started, since, rest)
+	started, since := domain.CheckInTime(plan, "startedAt"), domain.CheckInTime(plan, "since")
+	restFrom, rest := domain.CheckInTime(plan, "restFrom"), domain.CheckInTime(plan, "restUntil")
+	slept, fresh := domain.SleepsOf(plan), k.newSleeps(plan)
+	for _, one := range fresh {
+		slept = append(slept, one)
+		if one.From.Before(rest) && one.To.After(restFrom) { // the rest that the owner gave the agent stood still as well
+			begin := one.From
+			if begin.Before(restFrom) {
+				begin = restFrom
+			}
+			rest = rest.Add(one.To.Sub(begin))
+		}
+	}
+	next := pipeline.NextCheckIn(step, started, since, rest, slept)
 	next["runId"] = run.ID
-	if differs(plan, next) { // the step was changed, or its run goes on under another ID
+	if len(fresh) > 0 { // in one change, so that no sleep counts twice
+		next["slept"] = slept
+		if !rest.IsZero() {
+			next["restUntil"] = rest.UTC().Format(time.RFC3339)
+		}
+	}
+	if len(fresh) > 0 || differs(plan, next) { // the step was changed, or its run goes on under another ID
 		if plan, err = k.patch(ctx, plan, next); err != nil {
 			return
 		}
@@ -122,15 +160,15 @@ func (k *checkInKeeper) look(ctx context.Context, plan, waits domain.Record, now
 		past = k.sawBreak(ctx, past, now)
 	}
 	heard := hear(past)
-	k.tellOfSilence(ctx, run, step, heard.silent, rest, now)
+	k.tellOfSilence(ctx, run, step, heard.silent, rest, now, slept)
 	if waits.ID != "" && !ready {
-		k.tellNotAsked(ctx, run, step, past, waits, pane, now)
+		k.tellNotAsked(ctx, run, step, past, waits, pane, now, slept)
 	}
-	question, due := step.Last(now.Sub(started))
+	question, due := step.Last(slept.Awake(started, now))
 	if dueAt := domain.CheckInTime(plan, "dueAt"); !due || dueAt.IsZero() || now.Before(dueAt) {
 		return
 	}
-	later := func() { _, _ = k.patch(ctx, plan, pipeline.NextCheckIn(step, started, now, rest)) }
+	later := func() { _, _ = k.patch(ctx, plan, pipeline.NextCheckIn(step, started, now, rest, slept)) }
 	gap := step.Next(question.After).After - question.After
 	switch {
 	case pane.Shell == mux.ShellPrompt: // it would run the question as a command
@@ -142,7 +180,7 @@ func (k *checkInKeeper) look(ctx context.Context, plan, waits domain.Record, now
 	case heard.unread.BoolProp("askedAtWork") && !ready: // it could not read that one yet, and one is enough
 		later()
 		return
-	case !heard.at.IsZero() && now.Sub(heard.at) < gap/2: // that was only just now
+	case !heard.at.IsZero() && slept.Awake(heard.at, now) < gap/2: // that was only just now
 		later()
 		return
 	}
@@ -155,7 +193,9 @@ func (k *checkInKeeper) look(ctx context.Context, plan, waits domain.Record, now
 func (k *checkInKeeper) ask(ctx context.Context, plan domain.Record, step pipeline.StepSpec, question domain.CheckInQuestion, now time.Time) {
 	if _, err := pipeline.PlanCheckIn(ctx, k.store, step, pipeline.CheckInPlan{
 		RunID: plan.StringProp("runId"), TaskID: plan.StringProp("taskId"), PaneID: plan.StringProp("paneId"), Token: plan.StringProp("token"),
-		Number: plan.IntProp("number") + 1, Started: domain.CheckInTime(plan, "startedAt"), Since: now, RestUntil: domain.CheckInTime(plan, "restUntil"),
+		Number: plan.IntProp("number") + 1, Started: domain.CheckInTime(plan, "startedAt"), Since: now,
+		RestFrom: domain.CheckInTime(plan, "restFrom"), RestUntil: domain.CheckInTime(plan, "restUntil"),
+		Slept: domain.SleepsOf(plan),
 	}); err != nil {
 		return
 	}

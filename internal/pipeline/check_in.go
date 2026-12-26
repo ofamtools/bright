@@ -33,7 +33,8 @@ type CheckInPlan struct {
 	RunID, TaskID, PaneID, Token string
 	Number                       int
 	Started, Since               time.Time
-	RestUntil                    time.Time // the owner let the agent go on until then
+	RestFrom, RestUntil          time.Time // the owner let the agent go on from then until then
+	Slept                        domain.Sleeps
 }
 
 // PlanCheckIn writes down the next question for an agent. Planning the same one twice makes one.
@@ -47,21 +48,28 @@ func PlanCheckIn(ctx context.Context, st *store.Store, step StepSpec, p CheckInP
 		"runId": p.RunID, "stepId": step.ID, "paneId": p.PaneID, "taskId": p.TaskID, "token": p.Token,
 		"startedAt": stamp(p.Started),
 	}
+	if !p.RestFrom.IsZero() {
+		props["restFrom"] = stamp(p.RestFrom)
+	}
 	if !p.RestUntil.IsZero() {
 		props["restUntil"] = stamp(p.RestUntil)
 	}
-	maps.Copy(props, NextCheckIn(step, p.Started, p.Since, p.RestUntil))
+	if len(p.Slept) > 0 {
+		props["slept"] = p.Slept
+	}
+	maps.Copy(props, NextCheckIn(step, p.Started, p.Since, p.RestUntil, p.Slept))
 	return st.Create(store.Automatic(ctx), ref.Kind, ref.ID, props)
 }
 
 // NextCheckIn is what a planned check-in says about the first question after since, or about the
-// one that stands at the end of the rest that the owner gave the agent.
-func NextCheckIn(step StepSpec, started, since, restUntil time.Time) map[string]any {
-	next := step.Next(since.Truncate(time.Second).Sub(started.Truncate(time.Second)))
-	at := started.Add(next.After)
+// one that stands at the end of the rest that the owner gave the agent. Time in which the computer
+// slept does not count.
+func NextCheckIn(step StepSpec, started, since, restUntil time.Time, slept domain.Sleeps) map[string]any {
+	next := step.Next(slept.Awake(started.Truncate(time.Second), since.Truncate(time.Second)))
+	at := slept.After(started, next.After)
 	if next.After > 0 && restUntil.After(at) {
 		at = restUntil
-		if last, ok := step.Last(restUntil.Sub(started)); ok {
+		if last, ok := step.Last(slept.Awake(started, restUntil)); ok {
 			next = last
 		}
 	}

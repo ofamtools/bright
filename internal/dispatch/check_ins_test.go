@@ -48,8 +48,12 @@ func (r *stepRig) create(kind, id string, props map[string]any) {
 
 // at goes to a minute of the step, second by second around it, and says what the pane got there.
 func (r *stepRig) at(minute float64) string {
+	return r.atTime(r.start.Add(time.Duration(minute * float64(time.Minute))))
+}
+
+// atTime goes to a timestamp, second by second around it, and says what the pane got there.
+func (r *stepRig) atTime(at time.Time) string {
 	r.desk.sent = nil
-	at := r.start.Add(time.Duration(minute * float64(time.Minute)))
 	for second := range 6 {
 		r.courier.round(r.t.Context(), at.Add(time.Duration(second)*time.Second))
 	}
@@ -422,4 +426,121 @@ func TestARunThatARestartLeftBehindIsNotAsked(t *testing.T) {
 	r.expect("nobody follows it", r.at(10), "")
 	r.d.pipeline = following{runs: []string{"r1"}}
 	r.expect("somebody follows it", r.at(11), askDone)
+}
+
+// sleep lets the computer sleep from one minute of the step to another.
+func (r *stepRig) sleep(from, to float64) {
+	for _, minute := range []float64{from, to} {
+		r.courier.tick(r.t.Context(), r.start.Add(time.Duration(minute*float64(time.Minute))), courierEvery)
+	}
+}
+
+func TestTheTimeOfASleepDoesNotCountAsWaiting(t *testing.T) {
+	r := newStepRig(t, nil)
+	r.expect("before the sleep", r.at(30), askLong)
+	r.sleep(31, 331)
+	r.expect("awake again", r.at(331.5)+r.decisions(), "")
+	r.courier = r.d.newCourier(r.desk) // the sleep stands in the records
+	r.expect("9 minutes of it were awake", r.at(339)+r.decisions(), "")
+	r.expect("the next question comes in its time", r.at(340), isStuck)
+	r.expect("and now it is silent", r.decisions(), "Wash: its agent does not answer")
+
+	// The rest that the owner gave the agent stands still in a sleep as well.
+	plans, _ := r.st.OpenCheckIns(t.Context())
+	r.set("check_in", plans[0].ID, "restUntil", r.start.Add(380*time.Minute).UTC().Format(time.RFC3339))
+	r.sleep(350, 450)
+	r.expect("it rests", r.at(451)+r.at(479), "")
+	r.expect("and is asked again", r.at(480), isStuck)
+}
+
+func TestARoundThatComesLateIsNoSleep(t *testing.T) {
+	r := newStepRig(t, nil)
+	r.at(30)
+	r.courier.tick(t.Context(), r.start.Add(31*time.Minute), courierEvery)
+	r.courier.tick(t.Context(), r.start.Add(41*time.Minute), 10*time.Minute) // the computer was awake all the time
+	r.expect("a silent agent is reported", r.decisions(), "Wash: its agent does not answer")
+}
+
+func TestBusyTimeAcrossASleepDoesNotSubtractSleepTwice(t *testing.T) {
+	r := newStepRig(t, nil)
+	r.set("harness", "codex", domain.KeepsTyping, false)
+	r.desk.panes = []mux.PaneInfo{{ID: "p1", Alive: true, Harness: "codex", Status: "running"}}
+	r.desk.busy = true
+
+	// The first tick keeps a live monotonic timestamp in k.free.
+	t0 := r.clock
+	r.courier.tick(t.Context(), t0, courierEvery)
+	t1 := t0.Add(10 * time.Minute)
+	r.courier.tick(t.Context(), t1, t1.Sub(t0))
+
+	// Five hours of sleep: wall time jumps five hours while awake time is one tick.
+	t2 := t1.Add(5*time.Hour + courierEvery)
+	r.courier.tick(t.Context(), t2, courierEvery)
+
+	// Twenty more awake minutes (30 awake total): askLong waits and tellNotAsked reports busy time.
+	t3 := t2.Add(20 * time.Minute)
+	r.courier.tick(t.Context(), t3, t3.Sub(t2))
+	t4 := t3.Add(2 * time.Second)
+	r.courier.tick(t.Context(), t4, t4.Sub(t3))
+
+	r.expect("the owner is told", r.decisions(), "Wash: its agent is busy and could not be asked")
+	if text := r.details(); !strings.Contains(text, "busy for 30 minutes without a break") {
+		t.Errorf("busy notice subtracted sleep twice: %s", text)
+	}
+}
+
+func TestRestGrantedAfterWakeDoesNotInheritPreviousSleep(t *testing.T) {
+	r := newStepRig(t, nil)
+	// Place the step start ~331 minutes ago so the sleep before grant is 5 hours.
+	r.start = time.Now().UTC().Truncate(time.Second).Add(-331 * time.Minute)
+	plans, _ := r.st.OpenCheckIns(t.Context())
+	r.set("check_in", plans[0].ID, "startedAt", r.start.Format(time.RFC3339))
+	r.set("check_in", plans[0].ID, "since", r.start.Format(time.RFC3339))
+	r.set("check_in", plans[0].ID, "dueAt", r.start.Add(10*time.Minute).Format(time.RFC3339))
+
+	r.expect("before the sleep", r.at(30), askLong)
+	r.courier.tick(t.Context(), r.start.Add(31*time.Minute), courierEvery)
+
+	// The computer sleeps for 5 hours and wakes. Before the next courier scan processes that sleep,
+	// the owner grants a 40-minute rest.
+	r.must(true, "check_in.go_on", map[string]any{"runId": "r1", "stepId": "wash"})
+
+	plans, _ = r.st.OpenCheckIns(t.Context())
+	restFrom, restUntil := domain.CheckInTime(plans[0], "restFrom"), domain.CheckInTime(plans[0], "restUntil")
+	if restFrom.IsZero() {
+		t.Fatal("restFrom was not recorded")
+	}
+	if got := restUntil.Sub(restFrom); got != 40*time.Minute {
+		t.Fatalf("initial rest duration = %v, want 40m", got)
+	}
+
+	// Now the keeper scans at wake (<= restFrom) and learns of the 5-hour sleep that ended before
+	// the rest began.
+	r.courier.tick(t.Context(), restFrom, courierEvery)
+
+	plans, _ = r.st.OpenCheckIns(t.Context())
+	restFrom, restUntil = domain.CheckInTime(plans[0], "restFrom"), domain.CheckInTime(plans[0], "restUntil")
+	if got := restUntil.Sub(restFrom); got != 40*time.Minute {
+		t.Fatalf("rest duration = %v, want 40m (previous sleep leaked into rest)", got)
+	}
+	r.expect("it rests for 40 minutes, not 5 hours and 40 minutes", r.atTime(restUntil.Add(-time.Minute))+r.decisions(), "")
+	r.expect("and is asked right after the 40-minute rest", r.atTime(restUntil), isStuck)
+
+	// A sleep that overlaps an active rest lengthens it only by the overlapping time.
+	plans, _ = r.st.OpenCheckIns(t.Context())
+	restFrom2 := restUntil.Add(20 * time.Minute)
+	restUntil2 := restFrom2.Add(40 * time.Minute)
+	r.set("check_in", plans[0].ID, "restFrom", restFrom2.Format(time.RFC3339))
+	r.set("check_in", plans[0].ID, "restUntil", restUntil2.Format(time.RFC3339))
+	sleepStart := restFrom2.Add(-10 * time.Minute)
+	sleepEnd := restFrom2.Add(90 * time.Minute)
+	r.courier.tick(t.Context(), sleepStart, sleepStart.Sub(restFrom))
+	r.courier.tick(t.Context(), sleepEnd, courierEvery) // 10m before restFrom2, 90m overlapping the active rest
+	extended := restUntil2.Add(90 * time.Minute)
+	plans, _ = r.st.OpenCheckIns(t.Context())
+	if got := domain.CheckInTime(plans[0], "restUntil"); !got.Equal(extended) {
+		t.Fatalf("extended restUntil = %v, want %v", got, extended)
+	}
+	r.expect("only the overlapping sleep extends the rest", r.atTime(sleepEnd.Add(time.Minute))+r.atTime(extended.Add(-time.Minute)), "")
+	r.expect("and is asked after the extended rest", r.atTime(extended), isStuck)
 }
