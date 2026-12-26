@@ -63,6 +63,7 @@ func (p *picture) draw() {
 	p.workers()
 	p.marks()
 	p.cursor()
+	p.aside()
 	p.titles()
 	p.more()
 }
@@ -452,6 +453,32 @@ func (p *picture) cursor() {
 			cell.FG, cell.BG, cell.Attrs = p.pal.Text, p.pal.FocusBg, bold
 		}
 		p.screen.SetCell(x, y, cell)
+	}
+}
+
+// aside says on an empty line at which side its commits are.
+func (p *picture) aside() {
+	room := p.x1 - p.x0
+	left, right := "◂ older", "newer ▸"
+	if p.walk.Mirrored() {
+		left, right = "◂ newer", "older ▸"
+	}
+	for i := range p.lines.Shown {
+		stops, y := p.layout.Line(i), p.y(i)
+		if len(stops) == 0 || !p.free(p.sx, room, y, "│┃") {
+			continue
+		}
+		text, x, step := left, p.sx, 1
+		if stops[0].X >= p.sx {
+			text, x, step = right, p.sx+room-len([]rune(right)), -1
+		}
+		for range room / 2 { // beside the lines that go down here
+			if p.free(x-1, len([]rune(text))+2, y, "") {
+				p.text(x, y, text, p.pal.Muted, 0)
+				break
+			}
+			x += step
+		}
 	}
 }
 

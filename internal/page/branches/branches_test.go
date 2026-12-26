@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/page"
+	"bright/internal/render"
 )
 
 // repo makes a graph by hand: main with a long run, a branch that stands on another one, one that
@@ -248,6 +251,43 @@ func TestNewCommitsKeepYourPlace(t *testing.T) {
 		}
 		if n := len(w.Selected().Range.Commits); n != 3 {
 			t.Errorf("the range has %d commits, want 3", n)
+		}
+	})
+}
+
+func TestAnEmptyLineSaysWhereItsCommitsAre(t *testing.T) {
+	bothWays(t, func(t *testing.T, newestLeft bool) {
+		w := walker(t, newestLeft, 40)
+		w.All()
+		line := func(name string) string {
+			c := page.Canvas{Screen: render.NewScreen(60, 24), Palette: render.DefaultPalette()}
+			at := plan{names: 17, tree: render.Rect{W: 60, H: 21}, shown: 20}
+			newPicture(c, w, nil, nil, at).draw()
+			for y := range 24 {
+				var row []rune
+				for x := range 60 {
+					row = append(row, max(' ', c.Screen.CellAt(x, y).Rune))
+				}
+				if rest, ok := strings.CutPrefix(string(row), name+" "); ok {
+					return strings.Trim(rest, " │") // without the lines that go past
+				}
+			}
+			t.Fatalf("no line %s", name)
+			return ""
+		}
+		older, newer := "◂ older", "newer ▸"
+		if newestLeft {
+			older, newer = "older ▸", "◂ newer"
+		}
+		if got := line("fix/p"); got != older {
+			t.Errorf("at HEAD the merged branch says %q, want %q", got, older)
+		}
+		if got := line("feat/a"); !strings.Contains(got, "[●]") || strings.Contains(got, "older") {
+			t.Errorf("a line with commits has no hint: %q", got)
+		}
+		w.GoTo(0)
+		if got := line("feat/a"); got != newer {
+			t.Errorf("at the first commit the new branch says %q, want %q", got, newer)
 		}
 	})
 }
