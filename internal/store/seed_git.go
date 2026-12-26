@@ -74,7 +74,7 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 		return err
 	}
 	hideCleanupOnWorkTabs(ctx, s)
-	if err := repairOwnerQuestions(ctx, s); err != nil {
+	if err := seedDecisions(ctx, s); err != nil {
 		return err
 	}
 	for noun, specs := range lateNounProps() {

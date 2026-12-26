@@ -897,7 +897,7 @@ func (p *Page) records(s page.Snapshot) []domain.Record {
 func kinds(s page.Snapshot) []string {
 	schemas := s.Schemas()
 	if len(schemas) == 0 {
-		return []string{"project", "task", "pane", "turn", "pipeline", "step", "document", "snippet", "question", "pr", "slack_message", "video", "link", "schedule", "pomodoro", "profile", "noun"}
+		return []string{"project", "task", "pane", "turn", "pipeline", "step", "document", "snippet", "decision", "question", "pr", "slack_message", "video", "link", "schedule", "pomodoro", "profile", "noun"}
 	}
 	out := make([]string, 0, len(schemas))
 	for _, sc := range schemas {

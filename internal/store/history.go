@@ -47,6 +47,7 @@ func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([
 		return nil, err
 	}
 
+	inKinds := func(query string) string { return strings.Replace(query, "ref_kind = ?", eventKinds(ref), 1) }
 	batchSize := limit + 20
 	var (
 		out     []domain.ChangeSet
@@ -56,10 +57,10 @@ func (s *Store) RecordHistory(ctx context.Context, ref domain.Ref, limit int) ([
 	for len(out) < limit {
 		var rows *sql.Rows
 		if first {
-			rows, err = db.QueryContext(ctx, recordHistoryQuery+" LIMIT ?", ref.Kind, ref.ID, batchSize)
+			rows, err = db.QueryContext(ctx, inKinds(recordHistoryQuery)+" LIMIT ?", ref.Kind, ref.ID, batchSize)
 			first = false
 		} else {
-			rows, err = db.QueryContext(ctx, recordHistoryBeforeQuery, ref.Kind, ref.ID, lastSeq, batchSize)
+			rows, err = db.QueryContext(ctx, inKinds(recordHistoryBeforeQuery), ref.Kind, ref.ID, lastSeq, batchSize)
 		}
 		if err != nil {
 			return nil, err
@@ -186,7 +187,7 @@ func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 	err = db.QueryRowContext(ctx,
 		`SELECT ts, kind, ref_kind, ref_id, payload_json
 		 FROM events
-		 WHERE seq = ? AND ref_kind = ? AND ref_id = ?`,
+		 WHERE seq = ? AND `+eventKinds(ref)+` AND ref_id = ?`,
 		seq, ref.Kind, ref.ID,
 	).Scan(&tsStr, &kind, &rk, &ri, &payloadRaw)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -207,7 +208,7 @@ func (s *Store) findChangeSet(ctx context.Context, ref domain.Ref, seq int64) (d
 }
 
 func loadUndoneSeqsForRefLocked(ctx context.Context, db *sql.DB, ref domain.Ref) (map[int64]bool, error) {
-	rows, err := db.QueryContext(ctx, undoneSeqsForRefQuery, ref.Kind, ref.ID)
+	rows, err := db.QueryContext(ctx, strings.Replace(undoneSeqsForRefQuery, "ref_kind = ?", eventKinds(ref), 1), ref.Kind, ref.ID)
 	if err != nil {
 		return nil, err
 	}

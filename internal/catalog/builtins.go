@@ -1236,7 +1236,7 @@ func BuiltinActions() []ActionSpec {
 		// 7) Questions & Q&A (minor.question)
 		{
 			ID: "question.ask", Noun: "question", Verb: "ask",
-			Title: "Record question or Q&A", Description: "Capture one or a grouped batch of agent questions awaiting input or a user Q&A linked to a task and pane.",
+			Title: "Record question or Q&A", Description: "Log a question of the owner with its answer (direction from_user, title: the owner's exact words). With direction from_agent or choices it makes a decision, like decision.ask.",
 			Tier: "atomic", Mode: "normal",
 			Params: []ParamSpec{
 				{Name: "title", Type: "string"},
@@ -1479,7 +1479,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "worktrees", "repos", "whatsnew", "by_pane", "topics"}}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "worktrees", "repos", "whatsnew", "by_pane", "topics"}}},
 		},
 		{
 			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",
@@ -2373,5 +2373,5 @@ func BuiltinActions() []ActionSpec {
 				{Name: "edge", Type: "string", Default: "plan", Description: "Relation edge label (default 'plan')"},
 			},
 		},
-	}, append(append(append(append(gitActions(), messageActions()...), checklistActions()...), coordinationActions()...), append(append(append(changeActions(), byPaneActions()...), nounsActions()...), topicActions()...)...)...)
+	}, append(append(append(append(gitActions(), messageActions()...), checklistActions()...), coordinationActions()...), append(append(append(append(changeActions(), decisionActions()...), byPaneActions()...), nounsActions()...), topicActions()...)...)...)
 }

@@ -46,6 +46,7 @@ var structuralTagSet = map[string]bool{
 	"project":        true,
 	"prompt":         true,
 	"question":       true,
+	"decision":       true,
 	"record":         true,
 	"schedule":       true,
 	"service":        true,

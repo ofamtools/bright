@@ -29,10 +29,19 @@ func AskKind(q Record) string {
 // NeedsAnswer is true for a decision that the owner has not made yet. The owner's own
 // questions and text read off a screen never need the owner.
 func NeedsAnswer(q Record) bool {
-	return AskKind(q) == AskDecision && strings.EqualFold(q.StringProp("status"), "open") && !q.BoolProp("archived")
+	return (q.Kind == "decision" || q.Kind == "question") && AskKind(q) == AskDecision && strings.EqualFold(q.StringProp("status"), "open") && !q.BoolProp("archived")
 }
 
 var capturedID = regexp.MustCompile(`^qst-[0-9a-f]{8}$`)
+
+// FiledAs is the noun that a new record belongs to. A question from an agent is a decision,
+// whatever name it was saved under.
+func FiledAs(kind, id string, props map[string]any) string {
+	if kind == "question" && AskKind(Record{Kind: kind, ID: id, Props: props}) == AskDecision {
+		return "decision"
+	}
+	return kind
+}
 
 // readOffScreen is true for text that was only seen in a terminal. A question tool saves its
 // questions under the same kind of ID, but with a source or with choices.
@@ -75,3 +84,13 @@ func hasChoices(q Record) bool {
 	list := Strings(q.Props["choices"])
 	return len(list) > 0 && list[0] != "[]"
 }
+
+// DecisionsPageSetting off brings the one Questions page back, for decisions and questions.
+const DecisionsPageSetting = "ui.decisions_page"
+
+// A decision can allow several options. PickedProp has the chosen ones as a list; the answer
+// has them as text, with the owner's notes in a property of their own.
+const (
+	SeveralProp = "several"
+	PickedProp  = "picked"
+)

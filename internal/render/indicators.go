@@ -307,7 +307,7 @@ func AggregateIndicatorList(items []RenderedIndicator) []IndicatorGroup {
 
 func indicatorCategoryRank(cat string) int {
 	switch cat {
-	case "lane", "task", "pane", "run", "pr", "question", "worktree":
+	case "lane", "task", "pane", "run", "pr", "question", "decision", "worktree":
 		return 0
 	case "priority":
 		return 1

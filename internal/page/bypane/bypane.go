@@ -329,7 +329,8 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		}
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Hid %s that you did not send · f shows them", plural(others, "text"))}}
 	case "question":
-		if rec, ok := s.Record(domain.Ref{Kind: "question", ID: in.Arg}); ok {
+		kind, id, _ := strings.Cut(in.Arg, ":")
+		if rec, ok := s.Record(domain.Ref{Kind: kind, ID: id}); ok {
 			return []page.Effect{page.Follow{Record: rec}}
 		}
 		return nil
@@ -392,11 +393,11 @@ func (p *Page) open(s page.Snapshot) []page.Effect {
 			if len(groups) == 1 {
 				return []page.Effect{page.Follow{Record: b.recs[0]}}
 			}
-			// Questions shows one group at a time, so the owner picks which one.
-			pick := page.Pick{Title: b.label + " of " + p.det.pane().title, Hint: "enter opens that group in Questions", Arg: "question"}
+			// Decisions shows one group at a time, so the owner picks which one.
+			pick := page.Pick{Title: b.label + " of " + p.det.pane().title, Hint: "enter opens that group in Decisions", Arg: "question"}
 			for _, g := range groups {
 				pick.Choices = append(pick.Choices, page.Choice{
-					ID: g[0].ID, Label: questionGroupTitle(g[0]), Detail: g[0].Title(), Badge: plural(len(g), "question"),
+					ID: g[0].Ref().String(), Label: questionGroupTitle(g[0]), Detail: g[0].Title(), Badge: plural(len(g), "decision"),
 				})
 			}
 			return []page.Effect{pick}

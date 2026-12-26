@@ -24,6 +24,9 @@ func (s *Store) readLocked(ctx context.Context, ref domain.Ref) (rec domain.Reco
 		`SELECT props_json, created_at, updated_at, epoch FROM records WHERE kind = ? AND id = ?`,
 		ref.Kind, ref.ID,
 	).Scan(&stored, &createdStr, &updatedStr, &ep)
+	if errors.Is(err, sql.ErrNoRows) && ref.Kind == "question" {
+		return s.readLocked(ctx, domain.Ref{Kind: "decision", ID: ref.ID}) // it may have moved
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return domain.Record{}, "", ErrNotFound
 	}

@@ -45,6 +45,7 @@ var relinkSingleRefTargets = map[string]string{
 	"todayChecklistDocId": "document",
 	"prId":                "pr",
 	"questionId":          "question",
+	"decisionId":          "decision",
 	"scheduleId":          "schedule",
 	"pomodoroId":          "pomodoro",
 	"repoId":              "repo",

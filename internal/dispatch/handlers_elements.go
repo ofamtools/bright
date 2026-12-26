@@ -263,7 +263,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		groupID := strArg(args, "groupId")
 		groupTitle := strArg(args, "groupTitle")
 
-		if batch, ok := args["questions"].([]any); ok && len(batch) > 0 {
+		if batch := askedTogether(args); len(batch) > 0 {
 			if groupID == "" {
 				groupID = fmt.Sprintf("grp-%d", time.Now().UnixNano())
 			}
@@ -297,8 +297,10 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 					"details":      strArg(item, "details"),
 					"questionKind": itemKind,
 					"direction":    itemDir,
-					"choices":      item["choices"],
+					"choices":      choicesOf(item),
 					"recommended":  strArg(item, "recommended"),
+					"several":      several(item),
+					"laneId":       laneOf(args),
 					"groupId":      groupID,
 					"groupTitle":   groupTitle,
 					"groupOrder":   idx + 1,
@@ -307,7 +309,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 					"taskId":       taskID,
 					"paneId":       paneID,
 				}
-				rec, err := d.store.Create(ctx, "question", "", props)
+				rec, err := d.store.Create(ctx, domain.FiledAs("question", "", props), "", props)
 				if err != nil {
 					return Result{}, true, err
 				}
@@ -336,20 +338,23 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if ans != "" {
 			st = "answered"
 		}
-		rec, err := d.store.Create(ctx, "question", "", map[string]any{
+		props := map[string]any{
 			"title":        title,
 			"details":      strArg(args, "details"),
 			"questionKind": qKind,
 			"direction":    dir,
-			"choices":      args["choices"],
+			"choices":      choicesOf(args),
 			"recommended":  strArg(args, "recommended"),
+			"several":      several(args),
+			"laneId":       laneOf(args),
 			"groupId":      groupID,
 			"groupTitle":   groupTitle,
 			"status":       st,
 			"answer":       ans,
 			"taskId":       taskID,
 			"paneId":       paneID,
-		})
+		}
+		rec, err := d.store.Create(ctx, domain.FiledAs("question", "", props), "", props)
 		if err != nil {
 			return Result{}, true, err
 		}
@@ -360,21 +365,19 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			_, _ = d.store.Relate(ctx, domain.Ref{Kind: "pane", ID: paneID}, "captured", rec.Ref(), nil)
 		}
 		d.applyInheritedProjects(ctx, rec, parseStringListArg(args["projectId"]), domain.Ref{Kind: "task", ID: taskID}, domain.Ref{Kind: "pane", ID: paneID})
-		return Result{ActionID: actionID, Message: "Recorded question " + rec.ID, Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: "Recorded " + rec.Kind + " " + rec.ID, Data: rec}, true, nil
 
 	case "question.answer":
 		ref := domain.Ref{Kind: "question", ID: strArg(args, "id")}
-		ans := strArg(args, "answer")
+		ans, patch := readAnswer(args)
 		if ans == "" {
 			return Result{}, true, errors.New("answer is required")
 		}
-		rec, err := d.patchWithRules(ctx, ref, map[string]any{
-			"answer": ans,
-			"status": "answered",
-		})
+		rec, err := d.patchWithRules(ctx, ref, patch)
 		if err != nil {
 			return Result{}, true, err
 		}
+		ans = replyText(rec)
 		d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), ans)
 		if rec.StringProp("paneId") != "" && d.mux != nil {
 			if sending, err := d.answerQuestion(ctx, rec, PaneText{Text: ans, TaskID: rec.StringProp("taskId")}); err == nil && sending.Note() != "" {
@@ -387,6 +390,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		type answerPair struct {
 			id     string
 			answer string
+			patch  map[string]any
 		}
 		var pairs []answerPair
 		switch raw := args["answers"].(type) {
@@ -397,9 +401,9 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 					continue
 				}
 				id := strArg(m, "id")
-				ans := strings.TrimSpace(strArg(m, "answer"))
+				ans, patch := readAnswer(m)
 				if id != "" && ans != "" {
-					pairs = append(pairs, answerPair{id: id, answer: ans})
+					pairs = append(pairs, answerPair{id: id, answer: ans, patch: patch})
 				}
 			}
 		case map[string]any:
@@ -434,10 +438,11 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		byPane := map[string][]domain.Record{}
 		var paneOrder []string
 		for _, p := range pairs {
-			rec, err := d.store.Patch(ctx, domain.Ref{Kind: "question", ID: p.id}, map[string]any{
-				"answer": p.answer,
-				"status": "answered",
-			})
+			patch := p.patch
+			if patch == nil {
+				patch = map[string]any{"answer": p.answer, "status": "answered"}
+			}
+			rec, err := d.store.Patch(ctx, domain.Ref{Kind: "question", ID: p.id}, patch)
 			if err != nil {
 				return Result{}, true, err
 			}
@@ -460,14 +465,14 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 				qs := byPane[pid]
 				var msg string
 				if len(qs) == 1 {
-					msg = qs[0].StringProp("answer")
+					msg = replyText(qs[0])
 				} else {
 					var b strings.Builder
 					for i, q := range qs {
 						if i > 0 {
 							b.WriteByte('\n')
 						}
-						fmt.Fprintf(&b, "%d. %s -> %s", i+1, q.Title(), q.StringProp("answer"))
+						fmt.Fprintf(&b, "%d. %s -> %s", i+1, q.Title(), replyText(q))
 					}
 					msg = b.String()
 				}

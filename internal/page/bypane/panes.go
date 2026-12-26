@@ -102,7 +102,7 @@ func load(s page.Snapshot) records {
 	for _, turns := range r.turns {
 		slices.SortStableFunc(turns, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	}
-	r.questions = byPane(s.Records("question"), domain.NeedsAnswer)
+	r.questions = byPane(page.Asks(s), domain.NeedsAnswer)
 	for _, qs := range r.questions {
 		slices.SortStableFunc(qs, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	}
@@ -167,7 +167,7 @@ func (r records) paneRows(s page.Snapshot) []paneRow {
 			row.group = groupWorking
 		}
 		if n := len(r.questions[rec.ID]); row.open && n > 0 {
-			row.group, row.need = groupNeedsYou, plural(n, "question")
+			row.group, row.need = groupNeedsYou, plural(n, "decision")
 		} else if row.open && row.waiting > 0 {
 			row.group, row.need = groupNeedsYou, plural(row.waiting, "message")
 		}
@@ -240,7 +240,7 @@ func (r records) detail(s page.Snapshot, row paneRow) detail {
 			badges = append(badges, badge{kind: kind, label: label, urgent: urgent, recs: recs})
 		}
 	}
-	questions := plural(len(r.questions[id]), "question")
+	questions := plural(len(r.questions[id]), "decision")
 	if n := len(questionGroups(r.questions[id])); n > 1 {
 		questions += fmt.Sprintf(" in %d groups", n)
 	}

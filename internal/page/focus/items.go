@@ -60,8 +60,8 @@ func items(f filter, s page.Snapshot) []item {
 		return out
 	}
 
-	for q := range s.Records("question") {
-		if domain.NeedsAnswer(q) && !ignored.has("question", q.ID) {
+	for q := range page.Asks(s) {
+		if domain.NeedsAnswer(q) && !ignored.has(q.Kind, q.ID) && !ignored.has("question", q.ID) {
 			out = append(out, item{section: input, record: q})
 		}
 	}

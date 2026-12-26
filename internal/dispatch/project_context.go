@@ -520,7 +520,7 @@ func (d *Dispatcher) dispatchProjectContext(ctx context.Context, actionID string
 			if p := rec.StringProp("path"); p != "" && !slices.Contains(dirs, p) {
 				dirs = append(dirs, p)
 			}
-		case "context", "document", "page", "link", "snippet", "command", "repo", "pr", "question", "video", "slack_message", "service":
+		case "context", "document", "page", "link", "snippet", "command", "repo", "pr", "question", "decision", "video", "slack_message", "service":
 			ctxItems = append(ctxItems, toProjectContextItem(rec))
 		}
 	}

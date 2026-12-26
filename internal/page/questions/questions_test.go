@@ -21,13 +21,15 @@ type data struct {
 	flags         map[string]bool
 }
 
-func (d data) Records(string) iter.Seq[domain.Record] { return slices.Values(d.questions) }
-func (d data) Style(string) (string, string)          { return "?", "amber" }
-func (d data) Starred(rec domain.Record) bool         { return rec.BoolProp("starred") }
-func (d data) Now() time.Time                         { return time.Time{} }
-func (d data) TaskTitle(id string) string             { return id }
-func (d data) PaneTitle(id string) string             { return id }
-func (d data) Search() string                         { return d.search }
+func (d data) Records(kind string) iter.Seq[domain.Record] {
+	return slices.Values(slices.DeleteFunc(slices.Clone(d.questions), func(q domain.Record) bool { return q.Kind != kind }))
+}
+func (d data) Style(string) (string, string)  { return "?", "amber" }
+func (d data) Starred(rec domain.Record) bool { return rec.BoolProp("starred") }
+func (d data) Now() time.Time                 { return time.Time{} }
+func (d data) TaskTitle(id string) string     { return id }
+func (d data) PaneTitle(id string) string     { return id }
+func (d data) Search() string                 { return d.search }
 func (d data) Flag(name string, fallback bool) bool {
 	if d.flags != nil {
 		if v, ok := d.flags[name]; ok {
@@ -44,7 +46,7 @@ func twoGroups() data {
 		if len(choices) > 0 {
 			props["choices"] = choices
 		}
-		return domain.Record{Kind: "question", ID: id, Props: props}
+		return domain.Record{Kind: "decision", ID: id, Props: props}
 	}
 	return data{questions: []domain.Record{q("a1", "A", 1, "Red", "Blue"), q("a2", "A", 2), q("b1", "B", 1)}}
 }

@@ -174,7 +174,7 @@ func TestPanesAreSortedByWhoNeedsTheOwner(t *testing.T) {
 		if len(ages) != 1 {
 			t.Errorf("width %d: the ages end in columns %v:\n%s", w, ages, text)
 		}
-		if !strings.Contains(text, "1 question") || !strings.Contains(text, "3 documents") {
+		if !strings.Contains(text, "1 decision") || !strings.Contains(text, "3 documents") {
 			t.Errorf("width %d: the badges of the first pane are missing:\n%s", w, text)
 		}
 	}
@@ -284,7 +284,7 @@ func TestBadgesAndKeysOpenTheRightPlace(t *testing.T) {
 
 	d.add("question", "ques-2", 5*time.Minute, map[string]any{"paneId": "pane-ask", "status": "open", "direction": "from_agent", "title": "Which tax rate?", "groupId": "grp-tax", "groupTitle": "Tax"})
 	p = open(d, 132, 30)
-	if got := strings.Join(frame(p, d, 132, 30), "\n"); !strings.Contains(got, "2 questions in 2 groups") {
+	if got := strings.Join(frame(p, d, 132, 30), "\n"); !strings.Contains(got, "2 decisions in 2 groups") {
 		t.Fatalf("the badge says that its questions are in two groups:\n%s", got)
 	}
 	press(p, d, "open", "k")
@@ -292,7 +292,7 @@ func TestBadgesAndKeysOpenTheRightPlace(t *testing.T) {
 	if len(pick.Choices) != 2 || pick.Arg != "question" {
 		t.Fatalf("questions in two groups open as a list of the groups, got %#v", pick)
 	}
-	if got := p.Do(page.Command{Name: "question", Arg: "ques-2"}, d); got[0].(page.Follow).Record.ID != "ques-2" {
+	if got := p.Do(page.Command{Name: "question", Arg: "question:ques-2"}, d); got[0].(page.Follow).Record.ID != "ques-2" {
 		t.Errorf("the chosen group opens on its question, got %#v", got)
 	}
 }

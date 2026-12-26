@@ -29,6 +29,7 @@ var statusLifecycles = map[string][]string{
 	"run":      {"queued", "running", "passed", "failed", "cancelled", "gate_api"},
 	"pr":       {"draft", "open", "approved", "merged", "closed"},
 	"question": {"open", "answered", "closed"},
+	"decision": {"open", "answered", "dismissed"},
 	"worktree": {"active", "merged", "cleanup_scheduled", "removed"},
 }
 

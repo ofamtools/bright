@@ -269,8 +269,10 @@ func (m *messageChecker) facts(ctx context.Context, rec domain.Record, now time.
 func (m *messageChecker) answered(ctx context.Context, rec domain.Record, now time.Time) bool {
 	from, since := rec.StringProp("fromPaneId"), now.Add(-24*time.Hour)
 	task := cmp.Or(m.d.paneRecord(ctx, from).StringProp("taskId"), rec.StringProp("taskId"))
-	questions, _ := m.store.List(ctx, domain.Query{Kind: "question", Filters: map[string]string{"status": "answered"}})
-	for _, q := range questions {
+	filter := map[string]string{"status": "answered"}
+	asked, _ := m.store.List(ctx, domain.Query{Kind: "decision", Filters: filter})
+	questions, _ := m.store.List(ctx, domain.Query{Kind: "question", Filters: filter})
+	for _, q := range append(asked, questions...) {
 		mine := from != "" && q.StringProp("paneId") == from || task != "" && q.StringProp("taskId") == task
 		if mine && q.StringProp("direction") != "from_user" && q.UpdatedAt.After(since) {
 			return true

@@ -700,7 +700,7 @@ func isContinuation(kind, prev, next string) bool {
 		}
 		return cp >= 3
 
-	case "question":
+	case "question", "decision":
 		if len(prev) >= 6 && strings.HasPrefix(next, prev) {
 			return true
 		}

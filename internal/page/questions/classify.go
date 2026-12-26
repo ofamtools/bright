@@ -35,7 +35,7 @@ func IsForMe(q domain.Record) bool { return Classify(q) == KindForMe }
 // Owner-asked "my_question" / "qa" records are never included.
 func UnreadDecisionCount(s page.Snapshot) int {
 	n := 0
-	for q := range s.Records("question") {
+	for q := range page.Asks(s) {
 		if domain.NeedsAnswer(q) {
 			n++
 		}

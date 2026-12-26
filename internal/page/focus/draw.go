@@ -70,7 +70,7 @@ func (p *Page) drawHeader(c page.Canvas, x, y, w int, s page.Snapshot) {
 	pal, now := c.Palette, s.Now()
 	reports, running := unread(s), len(domain.RunningServices(s.Records("service")))
 	open := 0
-	for q := range s.Records("question") {
+	for q := range page.Asks(s) {
 		if domain.NeedsAnswer(q) {
 			open++
 		}
@@ -79,7 +79,7 @@ func (p *Page) drawHeader(c page.Canvas, x, y, w int, s page.Snapshot) {
 	today := len(page.TodayTasks(s, now.Local().Format(domain.DateISO)).Rows(tasks, tasks))
 
 	c.Screen.DrawText(x, y, w, greeting(now.Hour())+" · Status Updates", pal.Text, pal.Bg, vt.AttrBold)
-	c.Screen.DrawText(x, y+1, w, fmt.Sprintf("bright · %s · %d unread reports · %d running services · %d Today tasks · %d open Q",
+	c.Screen.DrawText(x, y+1, w, fmt.Sprintf("bright · %s · %d unread reports · %d running services · %d Today tasks · %d decisions",
 		now.Format("Monday, 2 January"), reports, running, today, open), pal.Muted, pal.Bg, vt.AttrItalic)
 
 	fx := x

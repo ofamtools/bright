@@ -33,7 +33,7 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 	splitSections := s.Flag("ui.questions_split_sections", true)
 
 	var matching []domain.Record
-	for q := range s.Records("question") {
+	for q := range page.Asks(s) {
 		kind := Classify(q)
 		st := q.StringProp("status")
 		if (kind == KindOffScreen) != (filter == filterOffScreen) {

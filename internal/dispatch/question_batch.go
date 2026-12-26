@@ -91,7 +91,7 @@ func (d *Dispatcher) dispatchQuestionAskBatch(ctx context.Context, actionID stri
 			props["laneId"] = laneID
 		}
 
-		rec, err := d.store.Create(ctx, "question", "", props)
+		rec, err := d.store.Create(ctx, domain.FiledAs("question", "", props), "", props)
 		if err != nil {
 			return Result{}, err
 		}
@@ -152,7 +152,7 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 	}
 
 	rawQs, err := d.store.List(ctx, domain.Query{
-		Kind:    "question",
+		Kind:    "decision",
 		Filters: map[string]string{"batchId": batchID},
 		Limit:   500,
 	})
@@ -204,12 +204,12 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 		}
 
 		if ans, ok := answerMap[q.ID]; ok && strings.TrimSpace(ans) != "" {
-			patched, err := d.patchWithRules(ctx, q.Ref(), map[string]any{
+			patched, err := d.patchWithRules(ctx, q.Ref(), withExtras(args["answers"], q.ID, map[string]any{
 				"answer":           strings.TrimSpace(ans),
 				"status":           "answered",
 				"unread":           false,
 				"batchSubmittedAt": submittedAt,
-			})
+			}))
 			if err != nil {
 				return Result{}, err
 			}
@@ -226,7 +226,7 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 
 	items := make([]domain.BatchAnswerItem, 0, len(updatedQs))
 	for i, q := range updatedQs {
-		ans := strings.TrimSpace(q.StringProp("answer"))
+		ans := replyText(q)
 		if ans == "" {
 			continue
 		}
@@ -341,16 +341,4 @@ func (d *Dispatcher) dispatchQuestionSubmitBatch(ctx context.Context, actionID s
 		Warnings: warnings,
 		Meta:     meta,
 	}, nil
-}
-
-// askMarks gives the kind and direction to save a question with. One mark is enough to say
-// that the owner asked it.
-func askMarks(args map[string]any) (kind, direction string) {
-	asked := domain.Record{Kind: "question", Props: map[string]any{
-		"questionKind": strArg(args, "questionKind"), "direction": strArg(args, "direction"),
-	}}
-	if domain.AskKind(asked) == domain.AskQuestion {
-		return "my_question", "from_user"
-	}
-	return "for_me", "from_agent"
 }

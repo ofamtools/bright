@@ -55,7 +55,7 @@ func (d *Dispatcher) dispatchRecordAction(ctx context.Context, actionID string, 
 		if title := strArg(args, "title"); title != "" {
 			props["title"] = title
 		}
-		rec, err := d.store.Create(ctx, kind, strArg(args, "id"), props)
+		rec, err := d.store.Create(ctx, domain.FiledAs(kind, strArg(args, "id"), props), strArg(args, "id"), props)
 		if err != nil {
 			return Result{}, true, err
 		}

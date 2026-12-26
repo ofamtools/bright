@@ -377,7 +377,7 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		projID, projTitle := projectForRefs(ctx, st, tk.Ref())
 		in := domain.AssembleTaskSummaryInput(tk, projTitle,
 			listKind(ctx, st, "task"), listKind(ctx, st, "pane"), listKind(ctx, st, "turn"),
-			listKind(ctx, st, "question"), listKind(ctx, st, "document"), listKind(ctx, st, "link"), listKind(ctx, st, "service"))
+			append(listKind(ctx, st, "question"), listKind(ctx, st, "decision")...), listKind(ctx, st, "document"), listKind(ctx, st, "link"), listKind(ctx, st, "service"))
 		return scopeData{
 			targetRef: tk.Ref(), targetTitle: cmp.Or(tk.Title(), tk.ID),
 			taskID: tk.ID, projectID: projID, cwd: tk.StringProp("cwd"),
@@ -761,7 +761,7 @@ func RunTodaySweep(ctx context.Context, st *store.Store, now time.Time) (map[str
 	}
 
 	allTasks, allPanes := listKind(ctx, st, "task"), listKind(ctx, st, "pane")
-	allQuestions, allServices := listKind(ctx, st, "question"), listKind(ctx, st, "service")
+	allQuestions, allServices := append(listKind(ctx, st, "question"), listKind(ctx, st, "decision")...), listKind(ctx, st, "service")
 	todayTasksUpdated := 0
 	for _, tk := range allTasks {
 		// Only the tasks marked themselves: a subtask on Today through a parent gets no checklist.

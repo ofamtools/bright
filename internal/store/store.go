@@ -343,6 +343,7 @@ func (s *Store) Delete(ctx context.Context, ref domain.Ref) error {
 		s.mu.Unlock()
 		return err
 	}
+	ref = before.Ref()
 	incidentRels, _ := s.relatedLocked(ctx, ref)
 	db, err := s.openDBLocked()
 	if err != nil {
@@ -585,6 +586,7 @@ func (s *Store) Relate(ctx context.Context, from domain.Ref, edge string, to dom
 		s.mu.Unlock()
 		return domain.Relation{}, err
 	}
+	from, to = s.movedLocked(ctx, from), s.movedLocked(ctx, to)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -627,6 +629,7 @@ func (s *Store) Unrelate(ctx context.Context, from domain.Ref, edge string, to d
 		s.mu.Unlock()
 		return err
 	}
+	from, to = s.movedLocked(ctx, from), s.movedLocked(ctx, to)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -670,6 +673,7 @@ func (s *Store) Related(ctx context.Context, ref domain.Ref, edge string) ([]dom
 	if err != nil {
 		return nil, err
 	}
+	ref = s.movedLocked(ctx, ref)
 	var rows *sql.Rows
 	if edge != "" {
 		rows, err = db.QueryContext(ctx,
@@ -897,6 +901,7 @@ func (s *Store) applyUndoRestoreRecord(ctx context.Context, undoneSeq int64, rec
 		s.mu.Unlock()
 		return err
 	}
+	rec.Kind = s.movedLocked(ctx, rec.Ref()).Kind
 	var schema domain.NounSchema
 	if nRec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: rec.Kind}); err == nil {
 		schema = nRec.NounSchema()
@@ -961,6 +966,7 @@ func (s *Store) applyUndoDeleteRecord(ctx context.Context, undoneSeq int64, ref 
 		s.mu.Unlock()
 		return err
 	}
+	ref = s.movedLocked(ctx, ref)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		s.mu.Unlock()
@@ -1259,7 +1265,11 @@ func (s *Store) ResolveRef(ctx context.Context, kind, query string) (domain.Reco
 	if err != nil {
 		return domain.Record{}, err
 	}
-	return ResolveCandidates(kind, labelProp, query, allRecords)
+	rec, err = ResolveCandidates(kind, labelProp, query, allRecords)
+	if kind == "question" && errors.Is(err, ErrNotFound) {
+		return s.ResolveRef(ctx, "decision", query)
+	}
+	return rec, err
 }
 
 func (s *Store) appendEventTx(ctx context.Context, tx *sql.Tx, kind string, ref domain.Ref, payload map[string]any) (domain.Event, error) {

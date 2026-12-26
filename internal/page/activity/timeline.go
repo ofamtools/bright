@@ -115,6 +115,7 @@ func collectTimeline(s page.Snapshot, cat category, query string) timeline {
 		{"summary_report", catSummaries},
 		{"run", catRuns},
 		{"turn", catTurns},
+		{"decision", catSignals},
 		{"question", catSignals},
 		{"link", catSignals},
 		{"pr", catSignals},
@@ -224,7 +225,7 @@ func entryStatus(rec domain.Record) (label, colorName string) {
 	case "turn":
 		st := normStatus(rec.StringProp("status"), "queued")
 		return st, statusColorName(st)
-	case "question":
+	case "question", "decision":
 		st := normStatus(rec.StringProp("status"), "open")
 		if domain.NeedsAnswer(rec) {
 			return "open", "amber"
@@ -347,7 +348,7 @@ func entrySummary(rec domain.Record, s page.Snapshot) string {
 			parts = append(parts, body)
 		}
 		return strings.Join(parts, " · ")
-	case "question":
+	case "question", "decision":
 		var parts []string
 		if owner := cmp.Or(s.TaskTitle(rec.StringProp("taskId")), s.PaneTitle(rec.StringProp("paneId"))); owner != "" {
 			parts = append(parts, owner)
@@ -603,7 +604,7 @@ func entryPreviewText(e entry, s page.Snapshot) string {
 		addBlock("Summary:", rec.StringProp("summary"))
 		addBlock("Prompt:", rec.StringProp("prompt"))
 		addBlock("Response:", rec.StringProp("response"))
-	case "question":
+	case "question", "decision":
 		addBlock("Details:", rec.StringProp("details"))
 		addBlock("Answer:", rec.StringProp("answer"))
 	case "document":

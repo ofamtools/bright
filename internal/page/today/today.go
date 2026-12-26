@@ -284,5 +284,5 @@ func progress(task domain.Record, s page.Snapshot) domain.TodayTaskProgress {
 		}
 		return out
 	}
-	return domain.BuildTodayTaskProgress(task, panes, linked("turn"), linked("question"), linked("service"))
+	return domain.BuildTodayTaskProgress(task, panes, linked("turn"), append(linked("question"), linked("decision")...), linked("service"))
 }

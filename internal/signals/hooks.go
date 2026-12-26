@@ -286,7 +286,12 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 				props["groupOrder"] = idx + 1
 			}
 			seenKey := "q:" + paneID + ":" + title
-			if item, ok := e.persistSignal(ctx, paneID, taskID, "question", shortID("qst", paneID+title), title, seenKey, props, nil, true); ok {
+			id := shortID("qst", paneID+title)
+			kind := domain.FiledAs("question", id, props)
+			if kind == "decision" {
+				e.moveToDecision(ctx, id)
+			}
+			if item, ok := e.persistSignal(ctx, paneID, taskID, kind, id, title, seenKey, props, nil, true); ok {
 				recordItem(item)
 			}
 		}
@@ -452,7 +457,7 @@ func kindPrefix(kind string) string {
 		return "lnk"
 	case "snippet":
 		return "snp"
-	case "question":
+	case "question", "decision":
 		return "qst"
 	case "service":
 		return "svc"
@@ -463,5 +468,14 @@ func kindPrefix(kind string) string {
 			return kind[:3]
 		}
 		return "sig"
+	}
+}
+
+// moveToDecision turns the text that was read off the screen into the decision that a
+// question tool now reports, so that it is not there twice.
+func (e *Extractor) moveToDecision(ctx context.Context, id string) {
+	ref := domain.Ref{Kind: "question", ID: id}
+	if rec, err := e.store.Get(ctx, ref); err == nil && rec.Kind == ref.Kind {
+		_, _ = e.store.Patch(ctx, ref, map[string]any{"kind": "decision"})
 	}
 }

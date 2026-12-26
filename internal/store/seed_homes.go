@@ -24,7 +24,7 @@ func homeNounProps() map[string][]map[string]any {
 // nounHomes is where enter takes the records of the nouns that come with Bright.
 func nounHomes() map[string]string {
 	return map[string]string{
-		"pane": "feed", "turn": "feed", "question": "questions", "task": "tasks",
+		"pane": "feed", "turn": "feed", "question": "my_questions decisions", "decision": "decisions", "task": "tasks",
 		"page": domain.HomeSelf, "summary_report": domain.HomeSource,
 		"lane": "tasks pipelines", "message": "by_pane", "service": "schedules",
 		"worktree": "worktrees", "repo": "repos", "change": "whatsnew",

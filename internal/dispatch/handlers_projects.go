@@ -281,7 +281,7 @@ func (d *Dispatcher) detachPair(ctx context.Context, target, item domain.Ref) {
 
 func isContextAttachableKind(kind string) bool {
 	switch kind {
-	case "context", "page", "link", "document", "pr", "snippet", "video", "question", "slack_message", "command", "service", "repo", "worktree":
+	case "context", "page", "link", "document", "pr", "snippet", "video", "question", "decision", "slack_message", "command", "service", "repo", "worktree":
 		return true
 	default:
 		return false

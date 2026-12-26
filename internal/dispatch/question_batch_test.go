@@ -278,8 +278,9 @@ func TestDirectionAloneMakesAnOwnerQuestion(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rec := res.Data.(domain.Record); rec.StringProp("questionKind") != want {
-			t.Errorf("direction %q was saved as %q, want %q", direction, rec.StringProp("questionKind"), want)
+		noun := map[string]string{"my_question": "question", "for_me": "decision"}[want]
+		if rec := res.Data.(domain.Record); rec.StringProp("questionKind") != want || rec.Kind != noun {
+			t.Errorf("direction %q was saved as %s %q, want %s %q", direction, rec.Kind, rec.StringProp("questionKind"), noun, want)
 		}
 	}
 }

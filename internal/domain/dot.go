@@ -25,6 +25,7 @@ var standardRefTargets = map[string]string{
 	"documentId":        "document",
 	"prId":              "pr",
 	"questionId":        "question",
+	"decisionId":        "decision",
 	"scheduleId":        "schedule",
 	"pomodoroId":        "pomodoro",
 	"repoId":            "repo",
@@ -34,7 +35,7 @@ var standardRefTargets = map[string]string{
 // HubRank sorts operational records first and shared metadata last.
 func HubRank(kind string) int {
 	switch kind {
-	case "project", "task", "pane", "turn", "run", "pipeline", "step", "document", "pr", "question", "snippet", "link", "slack_message", "video", "repo", "worktree":
+	case "project", "task", "pane", "turn", "run", "pipeline", "step", "document", "pr", "question", "decision", "snippet", "link", "slack_message", "video", "repo", "worktree":
 		return 0
 	case "tag", "harness", "profile", "mode", "binding", "theme", "setting":
 		return 2

@@ -109,7 +109,7 @@ func TestModalClosesBeforeItLeaves(t *testing.T) {
 func TestChecklistStartsFromLinkedWork(t *testing.T) {
 	s := sample()
 	s.records = append(s.records,
-		domain.Record{Kind: "question", ID: "q", Props: map[string]any{"title": "Which?", "status": "open", "paneId": "p-live"}})
+		domain.Record{Kind: "decision", ID: "q", Props: map[string]any{"title": "Which?", "status": "open", "paneId": "p-live"}})
 	s.live = []domain.Record{{Kind: "pane", ID: "p-live", Props: map[string]any{"title": "Live", "taskId": "a", "alive": true}}}
 	full, _ := views()
 	open := do(full, s, "checklist")[0].(page.Open)

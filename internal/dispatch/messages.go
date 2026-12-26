@@ -435,7 +435,7 @@ func (d *Dispatcher) messageSent(ctx context.Context, rec domain.Record) error {
 		}
 	}
 	if batch := rec.StringProp("batchId"); batch != "" {
-		questions, err := d.store.List(ctx, domain.Query{Kind: "question", Filters: map[string]string{"batchId": batch, "status": "answered"}})
+		questions, err := d.store.List(ctx, domain.Query{Kind: "decision", Filters: map[string]string{"batchId": batch, "status": "answered"}})
 		problem = errors.Join(problem, err)
 		for _, q := range questions {
 			_, _ = d.store.Patch(ctx, q.Ref(), map[string]any{"deliveredAt": now})

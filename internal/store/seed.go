@@ -108,7 +108,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("noun", map[string]any{"name": "showView", "type": string(domain.PropRef), "targetKind": "view"})
 	ensureNounProp("page", map[string]any{"name": "showView", "type": string(domain.PropRef), "targetKind": "view"})
 	ensureNounProp("page", map[string]any{"name": "showViews", "type": string(domain.PropJSON)})
-	ensureNounProp("question", map[string]any{"name": "questionKind", "type": string(domain.PropEnum), "options": []string{"for_me", "my_question"}, "default": "for_me"})
+	ensureNounProp("question", map[string]any{"name": "questionKind", "type": string(domain.PropEnum), "options": []string{"for_me", "my_question"}, "default": "my_question"})
 	ensureNounProp("question", map[string]any{"name": "batchId", "type": string(domain.PropString)})
 	ensureNounProp("question", map[string]any{"name": "batchTitle", "type": string(domain.PropString)})
 	ensureNounProp("question", map[string]any{"name": "batchIndex", "type": string(domain.PropInt)})
@@ -1296,17 +1296,17 @@ func defaultNouns() []domain.NounSchema {
 		{
 			Kind:        "question",
 			LabelProp:   "title",
-			Plural:      "Questions & Q&A",
+			Plural:      "My Questions",
 			Icon:        "?",
 			Color:       "amber",
-			Description: "Open questions agents need answered from you, plus recorded Q&As you asked.",
+			Description: "What you asked, in your own words, with the answer. What agents ask you is a decision.",
 			MinorMode:   "minor.question",
-			Columns:     []string{"title", "questionKind", "direction", "status", "taskId", "paneId"},
+			Columns:     []string{"title", "answer", "status", "taskId", "paneId"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
 				{Name: "details", Type: domain.PropText},
-				{Name: "questionKind", Type: domain.PropEnum, Options: []string{"for_me", "my_question"}, Default: "for_me"},
-				{Name: "direction", Type: domain.PropEnum, Options: []string{"from_agent", "from_user"}, Default: "from_agent"},
+				{Name: "questionKind", Type: domain.PropEnum, Options: []string{"for_me", "my_question"}, Default: "my_question"},
+				{Name: "direction", Type: domain.PropEnum, Options: []string{"from_agent", "from_user"}, Default: "from_user"},
 				{Name: "status", Type: domain.PropEnum, Options: []string{"open", "answered", "dismissed"}, Default: "open"},
 				{Name: "answer", Type: domain.PropText},
 				{Name: "choices", Type: domain.PropJSON},
@@ -1711,7 +1711,7 @@ func defaultNouns() []domain.NounSchema {
 			Columns:     []string{"title", "sourceKind", "read", "turnCount", "serviceCount"},
 			Properties: []domain.PropertySpec{
 				{Name: "title", Type: domain.PropString},
-				{Name: "sourceKind", Type: domain.PropEnum, Options: []string{"pane", "pr", "task", "project", "question", "document", "link", "service", "other"}, Default: "pane"},
+				{Name: "sourceKind", Type: domain.PropEnum, Options: []string{"pane", "pr", "task", "project", "decision", "question", "document", "link", "service", "other"}, Default: "pane"},
 				{Name: "sourceId", Type: domain.PropString},
 				{Name: "projectId", Type: domain.PropRef, TargetKind: "project"},
 				{Name: "taskId", Type: domain.PropRef, TargetKind: "task"},

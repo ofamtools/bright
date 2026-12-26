@@ -26,6 +26,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	if res, handled, err := d.dispatchMarkAndBulkAction(ctx, actionID, args); handled {
 		return res, err
 	}
+	if res, handled, err := d.dispatchDecisionAction(ctx, actionID, args); handled {
+		return res, err
+	}
 	if res, handled, err := d.dispatchQuestionBatchAction(ctx, actionID, args); handled {
 		return res, err
 	}
@@ -283,7 +286,7 @@ func RecordCopyText(rec domain.Record) string {
 		return cmp.Or(rec.StringProp("url"), rec.Title())
 	case "document", "video":
 		return cmp.Or(rec.StringProp("path"), rec.StringProp("body"), rec.Title())
-	case "question":
+	case "question", "decision":
 		return cmp.Or(rec.StringProp("answer"), rec.StringProp("details"), rec.Title())
 	case "turn":
 		return cmp.Or(rec.StringProp("response"), rec.StringProp("prompt"), rec.Title())

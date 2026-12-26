@@ -299,7 +299,7 @@ func (p *Page) signalRecords(s page.Snapshot) []domain.Record {
 		return r.StringProp("taskId") == taskID || slices.Contains(s.LinkedTasks(r.Ref()), taskID)
 	}
 	var out []domain.Record
-	for _, kind := range []string{"question", "pr", "document", "snippet", "link"} {
+	for _, kind := range []string{"decision", "question", "pr", "document", "snippet", "link"} {
 		for rec := range s.Records(kind) {
 			if matchTask(rec) && page.ScopeMatches(s, rec) {
 				out = append(out, rec)

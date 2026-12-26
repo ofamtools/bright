@@ -34,7 +34,7 @@ func BatchGroupForRecord(rec domain.Record, s page.Snapshot) (domain.QuestionBat
 		return domain.QuestionBatchGroup{}, false
 	}
 	var matched []domain.Record
-	for q := range s.Records("question") {
+	for q := range page.Asks(s) {
 		if strings.TrimSpace(q.StringProp("batchId")) == bid {
 			matched = append(matched, q)
 		}

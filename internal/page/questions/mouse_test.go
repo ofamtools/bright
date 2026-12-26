@@ -106,8 +106,8 @@ func TestMouseWheelScrollsTallCardAndClickResetsScroll(t *testing.T) {
 	longDetails := strings.Repeat("Extra context detail line for scrolling inside a tall question card. ", 20)
 	s := data{
 		questions: []domain.Record{
-			{Kind: "question", ID: "q1", Props: map[string]any{"title": "Tall Q", "details": longDetails, "status": "open", "groupId": "G", "groupTitle": "Group G", "groupOrder": 1}},
-			{Kind: "question", ID: "q2", Props: map[string]any{"title": "Short Q", "status": "open", "groupId": "G", "groupTitle": "Group G", "groupOrder": 2}},
+			{Kind: "decision", ID: "q1", Props: map[string]any{"title": "Tall Q", "details": longDetails, "status": "open", "groupId": "G", "groupTitle": "Group G", "groupOrder": 1}},
+			{Kind: "decision", ID: "q2", Props: map[string]any{"title": "Short Q", "status": "open", "groupId": "G", "groupTitle": "Group G", "groupOrder": 2}},
 		},
 	}
 	p := Spec().New().(*Page)

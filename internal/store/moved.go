@@ -1,0 +1,27 @@
+package store
+
+import (
+	"context"
+
+	"bright/internal/domain"
+)
+
+// movedLocked follows an old name. What an agent asks was saved as a question before there
+// were decisions, so agents, links and history can still say question:ID.
+func (s *Store) movedLocked(ctx context.Context, ref domain.Ref) domain.Ref {
+	if ref.Kind != "question" {
+		return ref
+	}
+	if rec, err := s.getLocked(ctx, ref); err == nil {
+		return rec.Ref()
+	}
+	return ref
+}
+
+// eventKinds is the condition for the events of a record, also those from before it moved.
+func eventKinds(ref domain.Ref) string {
+	if ref.Kind == "decision" {
+		return "ref_kind IN ('question', ?)"
+	}
+	return "ref_kind = ?"
+}
