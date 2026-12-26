@@ -14,7 +14,8 @@
       { "name": "notDone", "show": "badge", "when": "workDone!=true && mainCheckout!=true", "text": "NOT DONE", "style": { "color": "muted" } },
       { "name": "merged", "show": "badge", "when": "merged==true", "text": "◆ MERGED", "style": { "color": "teal", "bold": true } },
       { "name": "notMerged", "show": "badge", "when": "merged!=true && mainCheckout!=true", "text": "NOT MERGED", "style": { "color": "muted" } },
-      { "name": "removed", "show": "badge", "when": "status==removed", "text": "REMOVED FROM DISK", "style": { "color": "muted" } }
+      { "name": "removed", "show": "badge", "when": "status==removed", "text": "REMOVED FROM DISK", "style": { "color": "muted" } },
+      { "name": "unsaved", "show": "badge", "when": "{@unsaved}", "text": "{@unsaved} NOT SAVED", "style": { "color": "orange", "bold": true } }
     ]},
     { "name": "place", "show": "line", "style": { "gap": 2 }, "parts": [
       { "name": "path", "show": "text", "text": "{repoId.title}  {path}", "style": { "color": "dim" } },
@@ -23,6 +24,7 @@
       { "name": "into", "show": "text", "when": "merged==true && mergedInto", "text": "merged into {mergedInto}", "style": { "color": "teal" } }
     ]},
     { "name": "dots", "show": "dots" },
+    { "name": "unsaved", "use": "unsaved.files" },
     { "name": "task", "show": "section", "text": "TASK ({@count})", "style": { "color": "blue" }, "each": { "of": "linked" }, "when": "kind==task", "parts": [
       { "name": "row", "show": "line", "parts": [
         { "name": "icon", "show": "glyph" },

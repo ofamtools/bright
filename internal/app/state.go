@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -482,6 +483,13 @@ func (a *App) baseFacts() domain.Facts {
 	}
 	if _, _, at := a.tabRow(); at >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
+	}
+	if on, ok := a.hostedFacts(); ok && on.Extra["file"] != "" {
+		f.Extra = maps.Clone(f.Extra)
+		if f.Extra == nil {
+			f.Extra = map[string]string{}
+		}
+		f.Extra["changedFile"] = "true"
 	}
 	if a.sideTabsFocused() {
 		// The list has only its own mode. The modes of the record of a row are in its actions (;).

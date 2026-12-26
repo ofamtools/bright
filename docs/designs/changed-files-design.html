@@ -16,13 +16,13 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 @media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
 figure{margin:1.2rem 0}img{width:100%;border-radius:8px;border:1px solid var(--line);display:block}figcaption{color:var(--dim);font-size:.9rem;margin-top:.4rem}.tag{font-size:.75rem;font-weight:700;border-radius:4px;padding:.1em .5em;margin-left:.4em;background:#222739;color:var(--gold)}</style></head><body>
 <h1>Files and unsaved changes</h1>
-<p class="lead">See what is not saved anywhere, whose it is, and whether it can be lost. Then commit it, or throw it away with a copy kept. This is a design: nothing is built.</p>
+<p class="lead">See what is not saved anywhere, whose it is, and whether it can be lost. Then commit it, or throw it away with a copy kept. Step 1 is built; the rest is a design.</p>
 <nav><a href="#answer">In short</a><a href="#list">The list</a><a href="#now">What exists</a><a href="#twice">Same thing twice</a><a href="#store">What is stored</a><a href="#who">Who changed it</a><a href="#commit">Stage and commit</a><a href="#reset">Throw away</a><a href="#both">Same file, two agents</a><a href="#seen">What Bright does itself</a><a href="#keys">Keys</a><a href="#settings">Settings</a><a href="#steps">Steps</a><a href="#open">For the owner</a></nav>
 
 <h2 id="answer">In short</h2>
 <div class="v"><div><b>One list</b><span>A tab "Unsaved" on Work, over all worktrees. Files that nobody is working on come first.</span></div>
 <div><b>Read, not stored</b><span>git is asked when the list is shown. A record is written when a file is left behind and when something becomes of it.</span></div>
-<div><b>Nothing is lost</b><span>Throwing away asks first, names every file, and keeps a copy for 30 days.</span></div></div>
+<div><b>Nothing is lost</b><span>Throwing away asks first, names every file, and keeps a copy for 7 days.</span></div></div>
 <p>Measured on 26 December in the 18 worktrees that git lists for ~/proj/bright, read only:</p>
 <div class="scroll"><table><tr><th>What</th><th>Now</th><th>Where</th></tr><tr><td>Changed files</td><td>11</td><td>9 in the main checkout, 2 in proto-fable. The other 16 worktrees are clean</td></tr><tr><td>Of these, new to git</td><td>8</td><td>7 in the main checkout, 178 KB. git has no version of them. The oldest is from 21 December</td></tr><tr><td>Commits on no remote</td><td>3</td><td>1 and 2, in two old pipeline worktrees</td></tr><tr><td>Set aside (git: stash)</td><td>1</td><td>made by a git pull on 25 December, still there</td></tr><tr><td>Time to ask git</td><td>0.16 s</td><td>all 18 one after the other, about 9 ms each</td></tr></table></div>
 <p>So the list is short, and most of what can be lost is new files in the main checkout, some of them days old. That is what the page has to say first.</p>
@@ -64,7 +64,7 @@ figure{margin:1.2rem 0}img{width:100%;border-radius:8px;border:1px solid var(--l
 <figure><a href="../../../handoff/designs/changed-files-pictures/3-commit-180.png"><img src="../../../handoff/designs/changed-files-pictures/3-commit-180.png" alt="Four files chosen, and what will happen."></a><figcaption>Four files chosen, and what will happen. <a href="../../../handoff/designs/changed-files-pictures/3-commit-132.png">At 132 columns</a></figcaption></figure>
 <ul><li><b>Whose worktree:</b> the one the files are in. Files from two worktrees become two commits, each with its own box and message.</li>
 <li><b>Exactly the chosen files,</b> as they are on disk (<code>git commit --only</code>). What an agent had staged stays staged. Tried in a scratch repo: a new file has to be added first, and is taken out again if the commit fails.</li>
-<li><b>An agent is at work there now:</b> the page says who, and which file changed when. "Ask it to commit" is chosen; "Commit now" is beside it. Nobody at work: only "Commit".</li>
+<li><b>An agent is at work there now:</b> the page says who, and which file changed when. "Ask the agent to commit" is chosen first; "Commit now" is beside it. Nobody at work: only "Commit".</li>
 <li><b>The files changed after you looked:</b> it stops, shows the new numbers, and asks again.</li>
 <li><b>Checks of the repo</b> (git hooks) always run. There is no way around them in Bright, for you or an agent: no <code>--no-verify</code>. If one refuses, nothing is committed, the message is kept, and its output is shown.</li>
 <li><b>Refused, with the reason:</b> a merge or rebase is half done, a file has a conflict, or git is locked by another command.</li>
@@ -76,12 +76,20 @@ figure{margin:1.2rem 0}img{width:100%;border-radius:8px;border:1px solid var(--l
 <div class="scroll"><table><tr><th>The file is</th><th>What happens</th><th>What is kept</th></tr><tr><td>changed</td><td>back to the last commit</td><td>the file as it is on disk</td></tr><tr><td>changed and staged</td><td>back to the last commit, no longer staged</td><td>the file on disk, and the staged version when it differs</td></tr><tr><td>new</td><td>the file goes away</td><td>the file. This is its only copy</td></tr><tr><td>new and staged</td><td>the file goes away, no longer staged</td><td>the file, and the staged version when it differs</td></tr><tr><td>deleted</td><td>the file comes back</td><td>nothing is lost, and the question says so</td></tr><tr><td>in conflict</td><td>refused</td><td></td></tr></table></div>
 <ul><li><b>First the copy, then the change.</b> If the copy cannot be made, nothing is thrown away.</li>
 <li><b>Where:</b> in the repo's own git store, under <code>refs/bright/kept/…</code>. It is packed, keeps every byte, does not appear as a branch, is not sent by a normal push, and is still there when the worktree is removed. Tried in a scratch repo. It does show in <code>git log --all</code>, and <code>git push --mirror</code> would send it.</li>
-<li><b>How long:</b> 30 days. The Kept copies view shows the date. Star one to keep it.</li>
+<li><b>How long:</b> 7 days, a setting. The Kept copies view shows how long each copy still has. Star one to keep it.</li>
 <li><b>How big:</b> the files of one commit are 8 KB packed in the middle, under 90 KB in 95 of 100, and 7 MB at most. Above 50 MB the question says the size and that it will take a moment.</li>
 <li><b>Put back:</b> if the file has not changed since, it is written back, staged version too. If it has, Bright asks, and keeps a copy of what is there now.</li>
 <li><b>An agent is at work there:</b> the question names it. After a yes, that agent gets a message.</li>
 <li><b>Same copy before every removal.</b> Removing a worktree with force today deletes unsaved files without one, and its branch even when it is not merged. It has to keep both: the files, and the last commit of the branch.</li>
-<li><b>An agent asks for it through MCP:</b> it waits for your yes, as messages do. An agent cannot answer the question.</li></ul>
+<li><b>An agent asks for it through MCP:</b> without your yes only for files that it changed itself, by the rules below. Anything else waits for your yes, as messages do. An agent cannot answer the question.</li></ul>
+<h3 id="agent-reset">When an agent may do it without your yes</h3>
+<p>All of these must be true for every file it chose:</p>
+<ul><li><b>Its own change, for sure:</b> its edit tool named the file, so the file record says "sure". "Likely" is not enough.</li>
+<li><b>Nobody else's work is in it:</b> neither you nor another agent changed the file since, or had unsaved changes in it before the agent did.</li>
+<li><b>Its own worktree:</b> the one it works in, no other.</li></ul>
+<ul><li><b>One file does not pass:</b> nothing is thrown away. It asks you, and names the files that did not pass.</li>
+<li><b>In doubt:</b> it asks you. "Sure" comes with step 4; until then an agent always asks.</li>
+<li><b>The copy comes first</b>, as always. The history and the page show who threw what away, with put back.</li></ul>
 
 <h2 id="both">The same file, two agents</h2>
 <ul><li><b>Two kinds:</b> in one worktree they overwrite each other now; in two worktrees they meet at the merge. The message says which.</li>
@@ -91,7 +99,7 @@ figure{margin:1.2rem 0}img{width:100%;border-radius:8px;border:1px solid var(--l
 <li><b>Seen on:</b> the row (⚠), Coordination, and Messages.</li></ul>
 
 <h2 id="seen">What Bright does by itself, and where you see it</h2>
-<div class="scroll"><table><tr><th>Bright does</th><th>You see it</th></tr><tr><td>writes that a file was left unsaved</td><td>the row, and history of the record</td></tr><tr><td>tells two agents about a file</td><td>Messages, and the line under the file</td></tr><tr><td>removes a copy after 30 days</td><td>Kept copies says the date before; the record then says "copy removed"</td></tr><tr><td>removes records of committed files</td><td>the cleanup list on System</td></tr><tr><td>cannot read a worktree</td><td>a row in the list with the reason, never a shorter list</td></tr></table></div>
+<div class="scroll"><table><tr><th>Bright does</th><th>You see it</th></tr><tr><td>writes that a file was left unsaved</td><td>the row, and history of the record</td></tr><tr><td>tells two agents about a file</td><td>Messages, and the line under the file</td></tr><tr><td>removes a copy after 7 days</td><td>Kept copies shows how long each one still has; the record then says "copy removed"</td></tr><tr><td>removes records of committed files</td><td>the cleanup list on System</td></tr><tr><td>cannot read a worktree</td><td>a row in the list with the reason, never a shorter list</td></tr></table></div>
 
 <h2 id="keys">Keys</h2>
 <p>No existing key changes. All of these work only on the new tab and in the part on record pages. I compared them with the bindings in the program and in the live database.</p>
@@ -99,15 +107,16 @@ figure{margin:1.2rem 0}img{width:100%;border-radius:8px;border:1px solid var(--l
 <p>Edit a file is <kbd>e</kbd>, as elsewhere. Every action is also in the action list (<kbd>;</kbd>) and in MCP: <code>changed_file.list</code>, <code>diff</code>, <code>stage</code>, <code>unstage</code>, <code>commit</code>, <code>reset</code>, <code>restore</code>; <code>file.open</code>, <code>edit</code>, <code>preview</code>, <code>copy_path</code>, <code>history</code>.</p>
 
 <h2 id="settings">Settings</h2>
-<div class="scroll"><table><tr><th>Setting</th><th>Default</th><th>Off, or other</th></tr><tr><td><code>ui.unsaved_page</code></td><td>on</td><td>no tab, no count in the side list</td></tr><tr><td><code>ui.unsaved_on_records</code></td><td>on</td><td>no files on worktree, repo, lane and pane pages</td></tr><tr><td><code>files.keep_copies_days</code></td><td>30</td><td>0 keeps them until you remove them</td></tr><tr><td><code>coordination.tell_both</code></td><td>on</td><td>only shown, as today</td></tr><tr><td><code>coordination.shared_files</code></td><td>CHANGELOG.md</td><td>files that never count as overlap</td></tr></table></div>
+<div class="scroll"><table><tr><th>Setting</th><th>Default</th><th>Off, or other</th></tr><tr><td><code>ui.unsaved_page</code></td><td>on</td><td>no tab, no count in the side list</td></tr><tr><td><code>ui.unsaved_on_records</code></td><td>on</td><td>no files on worktree, repo, lane and pane pages</td></tr><tr><td><code>files.keep_copies_days</code></td><td>7</td><td>0 keeps them until you remove them</td></tr><tr><td><code>coordination.tell_both</code></td><td>on</td><td>only shown, as today</td></tr><tr><td><code>coordination.shared_files</code></td><td>CHANGELOG.md</td><td>files that never count as overlap</td></tr></table></div>
 
 <h2 id="steps">Steps, each useful alone</h2>
 <ol class="flow"><li><b>See</b><span>The tab, one worktree with its diff, the part on record pages, counts. Reads only and stores nothing. "Changed by" says likely, several or not known.</span></li>
 <li><b>Keep</b><span>Kept copies, throw away with its question, put back. Removing a worktree with force makes a copy first. This closes a place where Bright itself can lose files today.</span></li>
 <li><b>Commit</b><span>Choose several, stage, commit, ask the agent to commit. The pipeline step uses the same function.</span></li>
 <li><b>Remember and tell</b><span>Records with their last state, "sure" from the conversation, the file noun, and the message to both agents.</span></li></ol>
+<p><b>Step 1 as built.</b> The list of files is one part, <code>internal/page/filelist</code>, over one value, <code>domain.FileList</code>. Every page and <code>changed_file.list</code> use it. A new source (a commit, two points) needs one reader in <code>gittrack</code>. <kbd>y p</kbd> copies the path of a file and <kbd>y P</kbd> all paths. The keys of later steps are neither shown nor bound.</p>
 <p>Step 2 needs a small part of step 4: the record of a thrown away file, because the copy hangs on it.</p>
 
-<h2 id="open">For the owner</h2>
-<div class="scroll"><table><tr><th>Question</th><th>My advice</th></tr><tr><td>How long does Bright keep a copy of what was thrown away?</td><td>30 days, and starred ones for good</td></tr><tr><td>May an agent throw away changes without your yes?</td><td>No. It asks, and you answer in Bright</td></tr><tr><td>You commit while an agent is at work in that worktree. What is chosen first?</td><td>"Ask it to commit". "Commit now" stays one key away</td></tr></table></div>
+<h2 id="open">What the owner decided</h2>
+<div class="scroll"><table><tr><th>Question</th><th>Answer</th></tr><tr><td>Build it as pictured?</td><td>Yes</td></tr><tr><td>How long does Bright keep a copy of what was thrown away?</td><td>7 days, a setting. The page shows how long each copy still has</td></tr><tr><td>May an agent throw away changes without your yes?</td><td>Only files that it surely changed itself, see <a href="#agent-reset">the rules</a>. In doubt it asks</td></tr><tr><td>You commit while an agent is at work in that worktree. What is chosen first?</td><td>"Ask the agent to commit"</td></tr></table></div>
 </body></html>

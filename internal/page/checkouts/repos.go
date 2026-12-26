@@ -205,15 +205,15 @@ func repoColumns(x, w int) columns {
 	if w >= 130 {
 		turn, trees = 26, 24
 	}
-	return fitColumns(x, w, []column{
-		{id: "name", head: "REPO · WORKTREE"},
-		{id: "project", head: "PROJECT", w: 12, need: 110},
-		{id: "branch", head: "DEFAULT", w: 8, need: 98},
-		{id: "turn", head: "RELEASE TURN", w: turn, need: 60},
-		{id: "trees", head: "WORKTREES", w: trees, need: 84},
-		{id: "agents", head: "AGENTS", w: 6, right: true},
-		{id: "lanes", head: "LANES", w: 5, need: 50, right: true},
-		{id: "tasks", head: "TASKS", w: 5, need: 66, right: true},
+	return list.FitColumns(x, w, []column{
+		{ID: "name", Head: "REPO · WORKTREE"},
+		{ID: "project", Head: "PROJECT", W: 12, Need: 110},
+		{ID: "branch", Head: "DEFAULT", W: 8, Need: 98},
+		{ID: "turn", Head: "RELEASE TURN", W: turn, Need: 60},
+		{ID: "trees", Head: "WORKTREES", W: trees, Need: 84},
+		{ID: "agents", Head: "AGENTS", W: 6, Right: true},
+		{ID: "lanes", Head: "LANES", W: 5, Need: 50, Right: true},
+		{ID: "tasks", Head: "TASKS", W: 5, Need: 66, Right: true},
 	})
 }
 
@@ -279,29 +279,29 @@ func (p *Repos) summary() string {
 }
 
 func (r row) repo(cols columns, repo domain.WorkRepo, mark page.ProjectMark, folded bool, now time.Time) {
-	pal, name := r.pal, cols.of("name")
+	pal, name := r.pal, cols.Of("name")
 	fold := "▾ "
 	if folded {
 		fold = "▸ "
 	}
 	fg, _ := render.StarredText(r.starred, r.name(pal.Text), 0, pal)
-	x := r.text(name.x, 2, fold, pal.TextDim, 0)
-	x = r.text(x, name.x+name.w-x, repo.Name, fg, bold) + 2
-	if room := name.x + name.w - x; room > 12 {
+	x := r.text(name.X, 2, fold, pal.TextDim, 0)
+	x = r.text(x, name.X+name.W-x, repo.Name, fg, bold) + 2
+	if room := name.X + name.W - x; room > 12 {
 		r.text(x, room, domain.ShortCwd(repo.Path), pal.Muted, 0)
 	}
 	if mark.Title != "" {
-		r.cell(cols.of("project"), mark.Title, mark.Color)
+		r.cell(cols.Of("project"), mark.Title, mark.Color)
 	}
-	r.cell(cols.of("branch"), "⑂ "+repo.Branch, pal.TextDim)
+	r.cell(cols.Of("branch"), "⑂ "+repo.Branch, pal.TextDim)
 	if turn := repo.Release; turn.Held() {
 		col := pal.Emerald
 		if turn.Freeable(now) {
 			col = pal.Orange
 		}
-		r.cell(cols.of("turn"), domain.AgeSince(turn.Since, now)+" "+turn.Pane, col)
+		r.cell(cols.Of("turn"), domain.AgeSince(turn.Since, now)+" "+turn.Pane, col)
 	} else {
-		r.cell(cols.of("turn"), "free", pal.Muted)
+		r.cell(cols.Of("turn"), "free", pal.Muted)
 	}
 	var states []string
 	for _, t := range repo.Trees {
@@ -309,13 +309,13 @@ func (r row) repo(cols columns, repo domain.WorkRepo, mark page.ProjectMark, fol
 			states = append(states, t.State())
 		}
 	}
-	r.bar(cols.of("trees"), states)
+	r.bar(cols.Of("trees"), states)
 	number := func(id string, n int) {
 		fg := pal.TextDim
 		if n == 0 {
 			fg = pal.Muted
 		}
-		r.cell(cols.of(id), fmt.Sprint(n), fg)
+		r.cell(cols.Of(id), fmt.Sprint(n), fg)
 	}
 	number("agents", len(repo.Panes()))
 	number("lanes", len(repo.Lanes))
@@ -323,21 +323,21 @@ func (r row) repo(cols columns, repo domain.WorkRepo, mark page.ProjectMark, fol
 }
 
 func (r row) child(cols columns, t domain.WorkTree, last bool, s page.Snapshot) {
-	pal, name := r.pal, cols.of("name")
+	pal, name := r.pal, cols.Of("name")
 	branch := "├ "
 	if last {
 		branch = "└ "
 	}
-	x := r.text(name.x+1, 2, branch, pal.Border, 0)
+	x := r.text(name.X+1, 2, branch, pal.Border, 0)
 	x = r.mark(x, t.State())
 	fg := pal.TextDim
 	if t.Removed {
 		fg = pal.Muted
 	}
 	// With room to spare, what the worktree is for sits on a second edge.
-	if at := name.x + 38; name.w >= 64 {
+	if at := name.X + 38; name.W >= 64 {
 		r.text(x, at-x-2, t.Branch, r.name(fg), 0)
-		rest := column{x: at, w: name.x + name.w - at}
+		rest := column{X: at, W: name.X + name.W - at}
 		switch {
 		case t.Main:
 			r.cell(rest, "main checkout", pal.Muted)
@@ -347,16 +347,16 @@ func (r row) child(cols columns, t domain.WorkTree, last bool, s page.Snapshot) 
 			r.badge(rest, "NO TASK", pal.Bg, pal.NoProject)
 		}
 	} else {
-		r.text(x, name.x+name.w-x, t.Branch, r.name(fg), 0)
+		r.text(x, name.X+name.W-x, t.Branch, r.name(fg), 0)
 	}
 	if t.Ahead > 0 && !t.Main {
-		r.cell(cols.of("branch"), fmt.Sprintf("↑%d", t.Ahead), pal.Cyan)
+		r.cell(cols.Of("branch"), fmt.Sprintf("↑%d", t.Ahead), pal.Cyan)
 	}
 	if t.Merged {
-		r.cell(cols.of("turn"), "◆ "+mergedInto(t), pal.Teal)
+		r.cell(cols.Of("turn"), "◆ "+mergedInto(t), pal.Teal)
 	}
-	if col := cols.of("trees"); col.w > 0 {
-		x, end := col.x, col.x+col.w
+	if col := cols.Of("trees"); col.W > 0 {
+		x, end := col.X, col.X+col.W
 		say := func(text string, fg vt.Color) { x = r.text(x, end-x, text, fg, 0) + 2 }
 		if t.Done && !t.Main {
 			say("✔ done", pal.Emerald)
@@ -372,9 +372,9 @@ func (r row) child(cols columns, t domain.WorkTree, last bool, s page.Snapshot) 
 		}
 	}
 	if n := len(t.Panes); n > 0 {
-		r.cell(cols.of("agents"), fmt.Sprint(n), pal.Cyan)
+		r.cell(cols.Of("agents"), fmt.Sprint(n), pal.Cyan)
 	}
 	if n := len(t.Lanes); n > 0 {
-		r.cell(cols.of("lanes"), fmt.Sprint(n), pal.Muted)
+		r.cell(cols.Of("lanes"), fmt.Sprint(n), pal.Muted)
 	}
 }

@@ -12,9 +12,17 @@ func coordinationSettings() map[string]map[string]any {
 			"title": "Coordination Page", "value": true, "valueType": "bool", "category": "display",
 			"description": "Show Coordination (who works on what in a repo) as a tab of the Work page. While the Work page is off: in the page picker and the page pins.",
 		},
+		domain.UnsavedPageSetting: {
+			"title": "Unsaved Page", "value": true, "valueType": "bool", "category": "display",
+			"description": "Show Unsaved (files that are in no commit, in all worktrees) as a tab of the Work page, and beside Work in the list of pages how many of them nobody is working on.",
+		},
+		domain.UnsavedOnRecordsSetting: {
+			"title": "Unsaved Files on Record Pages", "value": true, "valueType": "bool", "category": "display",
+			"description": "Show the files that are in no commit on the pages of worktrees, repos, lanes and panes.",
+		},
 		domain.WorkPageSetting: {
 			"title": "Work Page", "value": true, "valueType": "bool", "category": "display",
-			"description": "One Work page (g u) with tabs for Coordination, Worktrees, Repos and What's new. Off: g u opens Coordination alone, without tabs.",
+			"description": "One Work page (g u) with tabs for Coordination, Unsaved, Worktrees, Repos and What's new. Off: g u opens Coordination alone, without tabs.",
 		},
 	}
 }
@@ -62,11 +70,12 @@ func offerFilterModeWhereItWorks(ctx context.Context, s *Store) {
 	}
 }
 
-// hideCleanupOnWorkTabs updates the saved x key of an older database: the Worktrees and Repos
-// tabs only read, so they must not offer it. A guard that the user changed stays.
+// hideCleanupOnWorkTabs updates the saved x key of an older database: the Unsaved, Worktrees
+// and Repos tabs only read, so they must not offer it. A guard that the user changed stays.
 func hideCleanupOnWorkTabs(ctx context.Context, s *Store) {
 	rec, err := s.Get(ctx, domain.Ref{Kind: "binding", ID: "spec.worktree.cleanup"})
-	if err == nil && rec.BoolProp("builtin") && rec.StringProp("when") == "focusedKind==worktree" {
-		_, _ = s.SetProperty(ctx, rec.Ref(), "when", "focusedKind==worktree && page!=worktrees && page!=repos")
+	const first, second = "focusedKind==worktree", "focusedKind==worktree && page!=worktrees && page!=repos"
+	if when := rec.StringProp("when"); err == nil && rec.BoolProp("builtin") && (when == first || when == second) {
+		_, _ = s.SetProperty(ctx, rec.Ref(), "when", second+" && page!=unsaved")
 	}
 }
