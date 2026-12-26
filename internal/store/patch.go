@@ -44,9 +44,17 @@ func (s *Store) Patch(ctx context.Context, ref domain.Ref, patch map[string]any)
 	return s.PatchIf(ctx, ref, patch, nil)
 }
 
+// SetProperty updates a single property on a record.
+func (s *Store) SetProperty(ctx context.Context, ref domain.Ref, key string, value any) (domain.Record, error) {
+	return s.Patch(ctx, ref, map[string]any{key: value})
+}
+
 // PatchIf changes a record only when check accepts it as it is at that moment. Reading, checking
 // and writing count as one step, also when several processes do it at the same time.
 func (s *Store) PatchIf(ctx context.Context, ref domain.Ref, patch map[string]any, check func(domain.Record) error) (domain.Record, error) {
+	if err := s.guardChange(ctx, ref, patch); err != nil {
+		return domain.Record{}, err
+	}
 	for range 50 {
 		after, err := s.tryPatch(ctx, ref, patch, check)
 		if !errors.Is(err, errChanged) {
