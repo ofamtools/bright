@@ -57,8 +57,18 @@ figure{margin:1.2rem 0}img{width:100%;border-radius:8px;border:1px solid var(--l
 <h3>Runs</h3>
 <ul><li>After a restart a run with <code>afterRestart: again</code> goes on as a new run. The old one has <code>goesOnAs</code>, the new one <code>goesOnFrom</code> and <code>restarts</code>: how often it had to begin again because of one. Whoever has the ID of the old run gets the new one.</li>
 <li><code>pipeline run</code> waits for the end; with <code>wait: false</code> it does not. A run can be given its ID when it is started, so that asking twice starts one.</li>
-<li><code>runs: one</code> and <code>runs: alone</code> hold inside one daemon only. A run that waits says for whom.</li>
+<li><code>runs: one</code> and <code>runs: alone</code> need the daemon: without it such a run is refused. A run that waits says for whom. No later run begins before one that wants to be alone.</li>
 <li>A step that reads a field which an earlier step did not give ends as failed. The git actions always give all their fields, empty or not.</li></ul>
+<h3>What an author of a pipeline has to know</h3>
+<ul><li>A step that starts a run and waits for it fails when that run ends other than <code>passed</code>. With the answer <code>failed</code> it can go on. <code>{{step.status}}</code> says how it ended.</li>
+<li>A command, and an action without an <code>answer</code> of its own, says <code>passed</code> or <code>failed</code>. An action needs one of the two in its <code>answers</code> for that.</li>
+<li><code>needs: ["branch", "commit"]</code> on a pipeline refuses a run without these values. Without it, a run that gets no values at all begins, and <code>{{name}}</code> stays as it is.</li>
+<li>With <code>remember</code>, a yes counts only for what was read. Files that changed meanwhile: the agent is asked again, and after the third time the step fails. So nothing may write into the folder of a review, and what a build makes belongs into <code>.gitignore</code>. A newer commit: the yes is kept for the old one, and the agent looks at what is new.</li>
+<li>A review of changes that are in no commit has an empty <code>{{review.commit}}</code>. <code>requireCleanTree</code> refuses to begin then.</li>
+<li>A step to which an answer sends the work back does not use what it said before.</li>
+<li>Beside a program that runs code, a value may stand only where it is certainly an argument: after a script, after <code>--</code>, or after the code of <code>-c</code>, as in <code>bash -c 'go test "$1"' - {{what}}</code>. It must not come in to such a program through a pipe, <code>&lt;&lt;&lt;</code> or <code>&lt;( )</code>, and not be a variable of <code>make</code>.</li>
+<li>Not found, so take care: <code>ssh</code>, <code>awk</code>, <code>sed</code>, <code>xargs</code> and <code>find -exec</code> read some of their arguments as code too. Give them a file, or a variable that their code reads.</li>
+<li>A command has no time limit. One that can hang, such as a push or a signature, needs its own.</li></ul>
 <h3>Queues</h3>
 <ul><li>A message to an agent whose pane is closed, or to a shell, is not typed anywhere. The entry says "Nobody: ..." in its place.</li>
 <li>Times on the page are those of the entry: <code>handedInAt</code> and <code>stateSince</code>.</li></ul>
