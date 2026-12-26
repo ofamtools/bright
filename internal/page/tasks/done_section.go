@@ -97,12 +97,36 @@ func fullyDoneRootTrees(base, fullTree []domain.Record, fv taskFoldView) map[str
 		return okDone
 	}
 
+	// Walk up to the true root in fullTree when a filtered view omits a task's parent,
+	// so a done subtask of an unfinished root is never misclassified as a done root tree.
+	trueRootOf := func(id string) string {
+		cur := id
+		visited := map[string]bool{}
+		for !visited[cur] {
+			visited[cur] = true
+			rec, ok := byID[cur]
+			if !ok {
+				return cur
+			}
+			pid := strings.TrimSpace(rec.StringProp("parentId"))
+			if pid == "" || pid == cur {
+				return cur
+			}
+			if _, hasParent := byID[pid]; !hasParent {
+				return cur
+			}
+			cur = pid
+		}
+		return cur
+	}
+
 	out := map[string]bool{}
 	for _, t := range base {
 		if fv.parent(t.ID) != "" {
 			continue
 		}
-		if isTaskStatusDone(t) && subtreeDone(t.ID) {
+		rootID := trueRootOf(t.ID)
+		if rootRec, ok := byID[rootID]; ok && isTaskStatusDone(rootRec) && subtreeDone(rootID) {
 			out[t.ID] = true
 		}
 	}

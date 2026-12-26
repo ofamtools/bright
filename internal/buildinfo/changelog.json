@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.84",
+    "date": "2026-12-25",
+    "summary": "Custom [[Checklists]], [[Pane Rearrange]] & default `P2` priority",
+    "changes": [
+      "`g O` opens [[Checklists]] with per-list custom states (`S`/`space`)",
+      "Reorder detached panes on `[3] Agents` via `<`/`>` or `alt+h`/`l`",
+      "Tasks default to `p2` normal; fixed filtered [[Done Section]] order"
+    ]
+  },
+  {
     "version": "v0.3.83",
     "date": "2026-12-25",
     "summary": "Full-surface [[Prompt Artifacts]] capture, schemas & pinned-first sorting across views",
