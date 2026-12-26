@@ -1027,7 +1027,7 @@ func BuiltinActions() []ActionSpec {
 		{
 			ID: "worktree.cleanup", Noun: "worktree", Verb: "cleanup",
 			Title: "Clean up git worktree", Description: "Safely remove a clean, merged git worktree and its branch (refuses dirty/unmerged unless force=true).",
-			Tier: "atomic", Mode: "minor.worktree", DefaultKey: "x", ShortLabel: "cleanup worktree", Destructive: true,
+			Tier: "atomic", Mode: "minor.worktree", DefaultKey: "x", ShortLabel: "cleanup worktree", Destructive: true, Single: true,
 			When: "focusedKind==worktree && page!=worktrees && page!=repos",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "worktree", Required: true},

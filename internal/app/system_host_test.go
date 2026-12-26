@@ -453,3 +453,33 @@ func TestMetersLeadToTheSystemPage(t *testing.T) {
 		t.Errorf("the page is off, but it is in the meters (%v) or the pins (%v)", ok, inPicker)
 	}
 }
+
+// What takes something away asks about one thing at a time, with all that is lost with it. One
+// yes for several rows of the Result page would hide most of that.
+func TestNothingIsRemovedForSeveralRowsAtOnce(t *testing.T) {
+	h := newUI(t)
+	var trees []domain.Record
+	for _, name := range []string{"one", "two"} {
+		rec, err := h.a.store.Create(t.Context(), "worktree", "wt-"+name, map[string]any{"title": "tree " + name, "path": t.TempDir(), "branch": name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		trees = append(trees, rec)
+	}
+	p, _ := h.a.hosted.page(pageResult)
+	for _, id := range []string{"system.stop", "system.free", "system.trim", "system.allow", "system.revoke", "worktree.cleanup"} {
+		if h.a.runEach(p, page.Each{Action: id, Records: trees}); h.a.dialogOpen() || h.a.run.isOn() || !strings.Contains(h.a.ui.statusMsg, "one at a time") {
+			t.Errorf("%s starts for two rows: %q", id, h.a.ui.statusMsg)
+		}
+	}
+	for _, f := range h.a.fitsFor(trees) {
+		if f.Action == "worktree.cleanup" && !f.Single {
+			t.Error("the list of actions offers the cleanup for several rows")
+		}
+	}
+	h.a.runEach(p, page.Each{Action: "worktree.cleanup", Records: trees[:1]})
+	h.line("tree one")
+	if !h.a.dialogOpen() {
+		t.Error("one row does not lead to the question")
+	}
+}

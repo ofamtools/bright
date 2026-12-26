@@ -32,7 +32,7 @@ func systemActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "system.stop", Noun: "system", Verb: "stop", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true,
+			ID: "system.stop", Noun: "system", Verb: "stop", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true, Single: true,
 			Title: "Stop a program", ShortLabel: "stop",
 			Description: "Ask one program to end. The owner always gets a question first that names it. By force only after it was asked nicely and still runs.",
 			Params: []ParamSpec{
@@ -41,25 +41,25 @@ func systemActions() []ActionSpec {
 			},
 		},
 		{
-			ID: "system.free", Noun: "system", Verb: "free", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true,
+			ID: "system.free", Noun: "system", Verb: "free", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true, Single: true,
 			Title: "Free a place on the disk", ShortLabel: "free",
 			Description: "Clear one cache, or remove one merged worktree. The owner always gets a question first with the paths, the size and what is lost.",
 			Params:      []ParamSpec{row},
 		},
 		{
-			ID: "system.trim", Noun: "system", Verb: "trim", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true,
+			ID: "system.trim", Noun: "system", Verb: "trim", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true, Single: true,
 			Title: "Trim a place on the disk", ShortLabel: "trim",
 			Description: "Remove only what is too old by the rule of the tool that knows the place. The owner always gets a question first with the paths and the size.",
 			Params:      []ParamSpec{row},
 		},
 		{
-			ID: "system.allow", Noun: "system", Verb: "allow", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true,
+			ID: "system.allow", Noun: "system", Verb: "allow", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true, Single: true,
 			Title: "Allow the commands of a system source", ShortLabel: "allow",
 			Description: "Let a tool from a system_source record run its commands. The owner always gets a question first that shows them. Until then nothing of it runs.",
 			Params:      []ParamSpec{row},
 		},
 		{
-			ID: "system.revoke", Noun: "system", Verb: "revoke", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true,
+			ID: "system.revoke", Noun: "system", Verb: "revoke", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true, Single: true,
 			Title: "Take back a yes to a system source", ShortLabel: "take back",
 			Description: "Stop running the commands of a tool that the owner allowed. The owner always gets a question first that shows them. The record of the tool stays.",
 			Params:      []ParamSpec{row},

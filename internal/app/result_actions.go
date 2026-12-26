@@ -107,6 +107,10 @@ func (a *App) runEach(p page.Page, e page.Each) {
 		a.paletteActionForTarget(sp, e.Records[0], true)
 		return
 	}
+	if sp.Single { // its question is about one thing, with all that is lost with it
+		a.setStatus(sp.Title+" works on one at a time", true)
+		return
+	}
 	if a.run.isOn() {
 		a.stillRunning()
 		return
