@@ -22,10 +22,15 @@ func (v view) choicesFor(e domain.Record) []choice {
 	}
 	back := choice{"give_back", "Give it back", "its agent gets your words"}
 	shut := choice{"close_entry", "Close it", "it leaves the queue, and its branch stays"}
+	_, asked := v.decision(e)
 	switch groupOf(e) {
+	case groupNext:
+		if asked {
+			return []choice{{"answer", "Answer it", "opens the decision"}, back}
+		}
 	case groupWaits:
 		answer := choice{"answer", "Answer it", "opens the step that asks you"}
-		if _, ok := v.decision(e); ok {
+		if asked {
 			answer.what = "opens the decision"
 		}
 		return []choice{answer, back, {"back", "Leave it for later", "it stays here, and everything else goes on"}}
@@ -71,7 +76,7 @@ func (v view) isAgent(paneID string) bool {
 // decision is the open decision that an entry waits for: one of the run that makes it ready, or
 // of its pane.
 func (v view) decision(e domain.Record) (domain.Record, bool) {
-	if e.StringProp("state") != domain.EntryWaitsForYou {
+	if st := e.StringProp("state"); st != domain.EntryWaitsForYou && st != domain.EntryGettingReady {
 		return domain.Record{}, false
 	}
 	run := e.StringProp("readyRunId")
@@ -118,6 +123,12 @@ func (v view) entryLines(e domain.Record) []line {
 	if reason := strings.TrimSpace(e.StringProp("reason")); reason != "" {
 		section("WHY", ink)
 		out = append(out, wrapped(reason, x, iw, "dim")...)
+	}
+	if last := v.b.entry(e.StringProp("replacesId")); last.ID != "" && last.StringProp("reason") != "" {
+		section("WHY IT CAME BACK BEFORE", "amber", ago(since(last), now))
+		for _, l := range wrapped(strings.TrimSpace(last.StringProp("reason")), x, iw, "dim") {
+			out = append(out, l.on(margin-1, w+2, target{onEntry, last.ID}))
+		}
 	}
 	if said := strings.TrimSpace(e.StringProp("text")); said != "" {
 		section("WHAT IS NEW IN IT", "cyan")

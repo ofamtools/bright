@@ -181,9 +181,6 @@ func readLaundry(t *testing.T, file string, madeUp func(name string) any) (do fu
 	do = func(action string, args map[string]any) Result {
 		t.Helper()
 		res, err := d.Execute(t.Context(), action, args)
-		if err != nil && strings.HasSuffix(err.Error(), "is not built yet") {
-			t.Skipf("this can only run when all parts are together: %v", err)
-		}
 		if err != nil {
 			t.Fatalf("%s: %v", action, err)
 		}

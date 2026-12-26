@@ -353,12 +353,13 @@ func timeOf(e domain.Record, prop string, or time.Time) time.Time {
 func handedIn(e domain.Record) time.Time { return timeOf(e, "handedInAt", e.CreatedAt) }
 func since(e domain.Record) time.Time    { return timeOf(e, "stateSince", e.UpdatedAt) }
 
-// runsOf are the runs with the entries of a queue, the newest first.
+// runsOf are the runs with the entries of a queue, the newest first. Those that make one entry
+// ready stand at that entry.
 func (b *board) runsOf(queue domain.Record) []run {
-	pipe := queue.StringProp("runPipelineId")
+	pipe, ready := queue.StringProp("runPipelineId"), queue.StringProp("readyPipelineId")
 	var out []run
 	for _, r := range b.runs {
-		if b.goesOn(r) {
+		if b.goesOn(r) || r.of() == ready && ready != pipe {
 			continue
 		}
 		if from := queueOf(r.record()); from == queue.ID || from == "" && pipe != "" && r.of() == pipe {
