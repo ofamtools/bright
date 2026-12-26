@@ -25,7 +25,7 @@ type node struct {
 	on                                map[string]action
 	color, align                      string
 	width, max, lines, gap            int
-	bold, dim, italic, upper          bool
+	bold, dim, italic, upper, tight   bool
 }
 
 // action is what a key does on a spot.
@@ -99,6 +99,7 @@ func parseNode(raw any, path string) (node, error) {
 		n.dim, _ = st["dim"].(bool)
 		n.italic, _ = st["italic"].(bool)
 		n.upper, _ = st["upper"].(bool)
+		n.tight, _ = st["tight"].(bool)
 	}
 	if on, ok := m["on"].(map[string]any); ok {
 		n.on = map[string]action{}

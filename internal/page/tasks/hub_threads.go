@@ -17,9 +17,7 @@ import (
 )
 
 const (
-	peekEdgeReserve    = 3 // 2 cells peeking card edge + 1 cell gap
-	cardPromptMaxLines = 2
-	cardRespMaxLines   = 6
+	peekEdgeReserve = 3 // 2 cells peeking card edge + 1 cell gap
 )
 
 func threadCardsEnabled(s page.Snapshot) bool {
@@ -52,13 +50,13 @@ func threadCardTurnNumber(c threadCard) int {
 	return len(c.turns) - c.turnIdx
 }
 
+// threadCardLine is one line of a card's text: a line of the turn's view, or a line that
+// the page puts between turns.
 type threadCardLine struct {
-	prefix     string
-	prefixCol  vt.Color
-	prefixAttr vt.Attr
-	text       string
-	fg         vt.Color
-	attr       vt.Attr
+	text   string
+	fg     vt.Color
+	attr   vt.Attr
+	viewed *view.Line
 }
 
 type threadCardItem struct {
@@ -189,28 +187,11 @@ func threadCardMatches(card threadCard, matcher domain.FilterMatcher, s page.Sna
 			}
 		}
 	}
-	if card.hasSummary {
-		if _, ok := matcher.MatchRecord(card.summaryRec, "headline"); ok {
-			return true
-		}
-		for _, prop := range []string{"headline", "summary", "outline", "nextStep", "body", "title"} {
-			if v := strings.TrimSpace(card.summaryRec.StringProp(prop)); v != "" {
-				if _, ok := matcher.MatchText(v); ok {
-					return true
-				}
-			}
-		}
-		for _, b := range domain.RecordStringSlice(card.summaryRec.Props["bullets"]) {
-			if _, ok := matcher.MatchText(b); ok {
-				return true
-			}
-		}
-	}
 	for _, tr := range card.turns {
 		if _, ok := matcher.MatchRecord(tr, "prompt"); ok {
 			return true
 		}
-		for _, prop := range []string{"headline", "summary", "prompt", "response", "title"} {
+		for _, prop := range []string{"prompt", "response", "title"} {
 			if v := strings.TrimSpace(tr.StringProp(prop)); v != "" {
 				if _, ok := matcher.MatchText(v); ok {
 					return true
@@ -353,230 +334,6 @@ func wrapPrefixedLines(text string, firstW, restW, maxLines int) []string {
 	return out
 }
 
-func agentSpeakerPrefix(tr domain.Record, iw int) string {
-	if iw < 28 {
-		return "[Agent] "
-	}
-	return "[Agent · " + cmp.Or(tr.StringProp("harness"), "agent") + "] "
-}
-
-// threadCardSummaryLines builds the card body lines:
-// unflipped shows up to 2 lines for prompt ([You] ) + up to 6 lines for response/summary;
-// expanded shows full summary + full chronological conversation turns.
-func threadCardSummaryLines(card threadCard, iw int, expanded bool, pal render.Palette, s page.Snapshot) ([]threadCardLine, bool) {
-	iw = max(8, iw)
-	var lines []threadCardLine
-	fromSummary := false
-
-	appendWrapped := func(prefix string, prefixCol vt.Color, prefixAttr vt.Attr, text string, fg vt.Color, attr vt.Attr, maxLines int) int {
-		pw := runewidth.StringWidth(prefix)
-		firstW := max(8, iw-pw)
-		restW := iw
-		contPrefix := ""
-		if pw > 0 {
-			contPrefix = "  "
-			restW = max(8, iw-2)
-		}
-		wrapped := wrapPrefixedLines(text, firstW, restW, maxLines)
-		added := 0
-		for i, wl := range wrapped {
-			if maxLines > 0 && strings.TrimSpace(wl) == "" {
-				continue
-			}
-			if i == 0 {
-				lines = append(lines, threadCardLine{
-					prefix: prefix, prefixCol: prefixCol, prefixAttr: prefixAttr,
-					text: wl, fg: fg, attr: attr,
-				})
-			} else {
-				lines = append(lines, threadCardLine{
-					prefix: contPrefix, prefixCol: pal.Muted,
-					text: wl, fg: fg, attr: attr,
-				})
-			}
-			added++
-		}
-		return added
-	}
-
-	appendSummaryBlock := func(budget int) int {
-		used := 0
-		rem := func(capN int) int {
-			if expanded {
-				return 0
-			}
-			left := budget - used
-			if left <= 0 {
-				return -1
-			}
-			if capN > 0 && capN < left {
-				return capN
-			}
-			return left
-		}
-
-		if card.hasSummary {
-			rep := card.summaryRec
-			headline := strings.TrimSpace(rep.StringProp("headline"))
-			summary := strings.TrimSpace(rep.StringProp("summary"))
-			bullets := domain.RecordStringSlice(rep.Props["bullets"])
-			outline := strings.TrimSpace(rep.StringProp("outline"))
-			nextStep := strings.TrimSpace(rep.StringProp("nextStep"))
-			body := strings.TrimSpace(rep.StringProp("body"))
-
-			if headline != "" || summary != "" || len(bullets) > 0 || outline != "" || body != "" {
-				fromSummary = true
-				if headline != "" && headline != summary {
-					if lim := rem(1); lim >= 0 {
-						used += appendWrapped("", 0, 0, headline, pal.Text, vt.AttrBold, lim)
-					}
-				}
-				switch {
-				case summary != "":
-					capN := 3
-					if headline == "" {
-						capN = 4
-					}
-					if lim := rem(capN); lim >= 0 {
-						fg := pal.TextDim
-						if headline == "" {
-							fg = pal.Text
-						}
-						used += appendWrapped("", 0, 0, summary, fg, 0, lim)
-					}
-				case len(bullets) > 0:
-					for bi, b := range bullets {
-						if !expanded && (bi >= 3 || used >= budget) {
-							break
-						}
-						lim := 1
-						if expanded {
-							lim = 0
-						}
-						used += appendWrapped("• ", pal.Muted, 0, b, pal.TextDim, 0, lim)
-					}
-				case outline != "":
-					if lim := rem(3); lim >= 0 {
-						used += appendWrapped("", 0, 0, outline, pal.TextDim, 0, lim)
-					}
-				case body != "":
-					if lim := rem(3); lim >= 0 {
-						used += appendWrapped("", 0, 0, firstSummaryBodySnippet(body), pal.TextDim, 0, lim)
-					}
-				}
-				if expanded && len(bullets) > 0 && summary != "" {
-					for _, b := range bullets {
-						used += appendWrapped("• ", pal.Muted, 0, b, pal.TextDim, 0, 0)
-					}
-				}
-				if nextStep != "" {
-					if lim := rem(1); lim >= 0 {
-						used += appendWrapped("→ ", pal.Cyan, vt.AttrBold, nextStep, pal.Cyan, 0, lim)
-					}
-				}
-			}
-		}
-
-		if !fromSummary {
-			headline := strings.TrimSpace(card.rep.StringProp("headline"))
-			summary := strings.TrimSpace(card.rep.StringProp("summary"))
-			if headline != "" || summary != "" {
-				fromSummary = true
-				if headline != "" && headline != summary {
-					if lim := rem(1); lim >= 0 {
-						used += appendWrapped("", 0, 0, headline, pal.Text, vt.AttrBold, lim)
-					}
-				}
-				if summary != "" {
-					if lim := rem(3); lim >= 0 {
-						fg := pal.TextDim
-						if headline == "" {
-							fg = pal.Text
-						}
-						used += appendWrapped("", 0, 0, summary, fg, 0, lim)
-					}
-				}
-			}
-		}
-		return used
-	}
-
-	if expanded {
-		appendSummaryBlock(0)
-		if len(lines) > 0 {
-			lines = append(lines, threadCardLine{text: strings.Repeat("─", min(iw, 36)), fg: pal.Border})
-		}
-		// card.turns is newest-first; slices.Backward iterates oldest-to-newest (chronological).
-		for ti, tr := range slices.Backward(card.turns) {
-			if ti < len(card.turns)-1 {
-				lines = append(lines, threadCardLine{text: strings.Repeat("·", min(iw, 24)), fg: pal.Border})
-			}
-			if pr := strings.TrimSpace(tr.StringProp("prompt")); pr != "" {
-				appendWrapped("[You] ", pal.Cyan, vt.AttrBold, pr, pal.Text, vt.AttrBold, 0)
-			}
-			resp := strings.TrimSpace(tr.StringProp("response"))
-			if resp == "" && ti == 0 && card.paneID != "" {
-				if tail := s.RecentLines(card.paneID, 6); len(tail) > 0 {
-					resp = strings.Join(tail, "\n")
-				}
-			}
-			if resp != "" && domain.AnswerFromAgent(tr) {
-				lines = append(lines, threadCardLine{prefix: agentSpeakerPrefix(tr, iw), prefixCol: pal.Emerald, prefixAttr: vt.AttrBold})
-				for _, ml := range view.Markdown(resp, max(8, iw-2), pal, pal.TextDim) {
-					ln := threadCardLine{prefix: "  ", prefixCol: pal.Muted, text: ml.Text, fg: ml.FG}
-					if ml.Bold {
-						ln.attr = vt.AttrBold
-					}
-					lines = append(lines, ln)
-				}
-			} else if resp != "" {
-				appendWrapped(agentSpeakerPrefix(tr, iw), pal.Emerald, vt.AttrBold, resp, pal.TextDim, 0, 0)
-			}
-		}
-	} else {
-		// Unflipped card: up to 2 lines for prompt ([You] ) + up to 6 lines for response/summary.
-		if prompt := strings.TrimSpace(card.rep.StringProp("prompt")); prompt != "" {
-			appendWrapped("[You] ", pal.Cyan, vt.AttrBold, prompt, pal.Text, vt.AttrBold, cardPromptMaxLines)
-		}
-
-		respBudget := cardRespMaxLines
-		respBudget -= appendSummaryBlock(respBudget)
-
-		if respBudget > 0 {
-			resp := domain.TurnAnswer(card.rep)
-			st := effectiveThreadStatus(card, s)
-			if (resp == "" || st == "running" || st == "working") && card.paneID != "" && card.turnIdx == 0 {
-				if tail := s.RecentLines(card.paneID, respBudget); len(tail) > 0 {
-					resp = strings.Join(tail, "\n")
-				}
-			}
-			if resp != "" {
-				appendWrapped(agentSpeakerPrefix(card.rep, iw), pal.Emerald, vt.AttrBold, resp, pal.TextDim, 0, respBudget)
-			}
-		}
-	}
-
-	if len(lines) == 0 {
-		lines = []threadCardLine{{text: cmp.Or(card.rep.Title(), "(empty thread)"), fg: pal.Muted, attr: vt.AttrItalic}}
-	}
-	return lines, fromSummary
-}
-
-func firstSummaryBodySnippet(body string) string {
-	var kept []string
-	for _, raw := range strings.Split(body, "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" || strings.HasPrefix(line, "## ") || strings.HasPrefix(line, "# ") {
-			continue
-		}
-		kept = append(kept, line)
-		if len(kept) >= 4 {
-			break
-		}
-	}
-	return strings.Join(kept, "\n")
-}
-
 func (p *Page) buildThreadCardList(taskID string, w int, turns []domain.Record, pal render.Palette, s page.Snapshot) (threadCardList, hubPage) {
 	open, byRef := p.threadCardPage(taskID, turns, s)
 	rows := open.rows()
@@ -607,7 +364,7 @@ func (p *Page) buildThreadCardList(taskID string, w int, turns []domain.Record, 
 		cardW := max(8, w-leftRes-rightRes)
 		iw := max(8, cardW-4)
 		expanded := p.expanded[rec.Ref()]
-		bodyLines, _ := threadCardSummaryLines(card, iw, expanded, pal, s)
+		bodyLines := p.index.cardLines(card, iw, expanded, pal, s)
 		item.bodyLines = bodyLines
 		item.hasTags = len(rec.Tags()) > 0
 		tagRow := 0
@@ -878,14 +635,6 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 						rightEnd--
 					}
 				}
-				if card.hasSummary {
-					badge := "SUM"
-					if rightEnd-len(badge)-1 > hx+8 {
-						rightEnd -= len(badge)
-						c.Screen.DrawText(rightEnd, hy, len(badge), badge, pal.Emerald, bg, vt.AttrBold)
-						rightEnd--
-					}
-				}
 				if pTitle := threadPaneTitle(cmp.Or(card.paneID, noPane), s); pTitle != "" && hx < rightEnd-4 {
 					hx = drawCardHighlighted(c.Screen, hx, hy, max(4, min(26, rightEnd-hx)), "▸ "+pTitle, pal.Cyan, bg, vt.AttrBold, matcher, pal, highlight) + 1
 				}
@@ -905,15 +654,11 @@ func (l threadCardList) draw(c page.Canvas, area render.Rect, start int, active 
 					continue
 				}
 				ry := area.Y + (vy - start)
-				tx := ix
-				if bl.prefix != "" {
-					pCol := bl.prefixCol
-					if pCol.IsDefault() {
-						pCol = pal.Muted
-					}
-					tx = c.Screen.DrawTruncated(tx, ry, max(0, maxX-tx), bl.prefix, pCol, bg, bl.prefixAttr)
+				if spans := matcher.Spans(bl.text); bl.viewed != nil && (!highlight || matcher.IsEmpty() || len(spans) == 0) {
+					bl.viewed.Draw(c.Screen, ix, ry, max(0, maxX-ix), bg, pal)
+					continue
 				}
-				drawCardHighlighted(c.Screen, tx, ry, max(0, maxX-tx), bl.text, bl.fg, bg, bl.attr, matcher, pal, highlight)
+				drawCardHighlighted(c.Screen, ix, ry, max(0, maxX-ix), bl.text, bl.fg, bg, bl.attr, matcher, pal, highlight)
 			}
 
 			// Optional tags row.

@@ -228,6 +228,8 @@ func (b Bound) Below(i int) domain.Ref {
 // strip. In a section it is also a spot.
 type row struct {
 	kind    string
+	name    string
+	tight   bool
 	cells   []cell
 	text    string
 	color   string
@@ -256,8 +258,15 @@ func (r row) below(root domain.Ref) domain.Ref {
 }
 
 func (r row) wrapped(w int) []textLine {
-	lines := markdown(r.text, w)
-	if r.lines > 0 && len(lines) > r.lines {
+	lines := markdownTop(r.text, w, r.lines, r.tight)
+	if r.lines > 0 && len(lines) > r.lines && r.tight {
+		lines = lines[:r.lines] // a tight text ends its last line with the mark
+		last := &lines[r.lines-1]
+		last.text, last.spans = strings.TrimRight(last.text, " ")+" …", append(last.spans, inlineSpan{text: " …"})
+		if len(last.spans) == 1 {
+			last.spans = nil
+		}
+	} else if r.lines > 0 && len(lines) > r.lines {
 		lines = append(lines[:r.lines-1], textLine{text: "…", tone: "muted"})
 	}
 	return lines
@@ -425,13 +434,21 @@ type textLine struct {
 // markdown wraps a text to w columns. It is plain reading text: headings are bold, code
 // and quotes are toned down, and **bold** and `code` inside a line lose their marks and keep
 // their look on every line they wrap to. Code blocks and tables keep their spaces.
-func markdown(text string, w int) []textLine {
+func markdown(text string, w int) []textLine { return markdownTop(text, w, 0, false) }
+
+// markdownTop is markdown that stops soon after limit lines (0: no limit), so that a card
+// does not lay out a whole long answer. tight leaves the blank lines out.
+func markdownTop(text string, w, limit int, tight bool) []textLine {
 	var out []textLine
 	code := false
-	for _, raw := range strings.Split(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), "\n") {
+	for _, raw := range tables(strings.Split(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), "\n")) {
 		trim := strings.TrimSpace(raw)
 		l := textLine{}
+		table := false
 		switch {
+		case strings.HasPrefix(raw, tableRow), strings.HasPrefix(raw, tableHead):
+			table, l.bold = true, strings.HasPrefix(raw, tableHead)
+			raw = raw[len(tableRow):]
 		case strings.HasPrefix(trim, "```"):
 			code = !code
 			continue
@@ -445,7 +462,7 @@ func markdown(text string, w int) []textLine {
 		var wrapped []string
 		var spans [][]inlineSpan
 		indent := min(len(raw)-len(strings.TrimLeft(raw, " ")), w/3)
-		if code || strings.HasPrefix(trim, "|") {
+		if code || table {
 			wrapped, _, _ = render.WrapCells(strings.ReplaceAll(strings.TrimRight(raw, " \t"), "\t", "    "), 0, w)
 			indent = 0
 		} else {
@@ -459,7 +476,13 @@ func markdown(text string, w int) []textLine {
 			wrapped = []string{""}
 		}
 		pad := strings.Repeat(" ", indent)
+		if limit > 0 && len(out) > limit {
+			break
+		}
 		for i, line := range wrapped {
+			if tight && strings.TrimSpace(line) == "" {
+				continue
+			}
 			tl := textLine{text: line, tone: l.tone, bold: l.bold}
 			if line != "" {
 				tl.text = pad + line

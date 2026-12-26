@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/signals"
 	"bright/internal/store"
 	"bright/internal/turntext"
 )
@@ -22,6 +23,7 @@ type turnTexts struct {
 	store   *store.Store
 	limit   int
 	texts   map[string]turnCopy
+	plain   map[string]plainAnswer // answers read from the screen, without the tool's own lines
 	size    int
 	busy    bool
 	arrived bool
@@ -73,18 +75,24 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 	out := turns
 	var missing []domain.Record
 	for i, turn := range turns {
-		if !turntext.Missing(turn) {
-			continue
+		if turntext.Missing(turn) {
+			have, ok := t.texts[turn.ID]
+			if !ok || !have.of.Equal(turn.UpdatedAt) {
+				missing = append(missing, turn)
+			}
+			if ok {
+				if &out[0] == &turns[0] {
+					out = slices.Clone(turns)
+				}
+				out[i] = withText(turn, have.turn)
+			}
 		}
-		have, ok := t.texts[turn.ID]
-		if !ok || !have.of.Equal(turn.UpdatedAt) {
-			missing = append(missing, turn)
-		}
-		if ok {
+		if text, changed := t.screenAnswer(out[i]); changed {
 			if &out[0] == &turns[0] {
 				out = slices.Clone(turns)
 			}
-			out[i] = withText(turn, have.turn)
+			out[i] = out[i].Clone()
+			out[i].Props["response"] = text
 		}
 	}
 	if len(missing) > 0 && !t.busy && t.store != nil {
@@ -92,6 +100,30 @@ func (t *turnTexts) shown(turns []domain.Record) []domain.Record {
 		go t.read(missing)
 	}
 	return out
+}
+
+// plainAnswer is a screen answer as it was cleaned, for the turn as it was then.
+type plainAnswer struct {
+	text string
+	of   time.Time
+}
+
+// screenAnswer is the answer of a turn that was read from the screen, without the rules and
+// status bars of the agent tool. An answer that the agent gave itself stays as it is.
+func (t *turnTexts) screenAnswer(turn domain.Record) (string, bool) {
+	answer := turn.StringProp("response")
+	if answer == "" || domain.AnswerFromAgent(turn) {
+		return answer, false
+	}
+	have, ok := t.plain[turn.ID]
+	if !ok || !have.of.Equal(turn.UpdatedAt) {
+		if t.plain == nil || len(t.plain) > 4000 {
+			t.plain = map[string]plainAnswer{}
+		}
+		have = plainAnswer{text: signals.CleanTerminalCapture(answer, 0), of: turn.UpdatedAt}
+		t.plain[turn.ID] = have
+	}
+	return have.text, have.text != answer
 }
 
 // withText puts what was read into a copy of the turn as it is now, with a note at the

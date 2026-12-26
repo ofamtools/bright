@@ -94,20 +94,13 @@ func collapseSingleLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
-func dockPromptSummary(pane domain.Record, latestTurn domain.Record, hasTurn bool, sumRec domain.Record, hasSum bool, s page.Snapshot) (string, bool) {
+func dockPromptSummary(pane domain.Record, latestTurn domain.Record, hasTurn bool, s page.Snapshot) (string, bool) {
 	if hasTurn {
 		if prompt := collapseSingleLine(latestTurn.StringProp("prompt")); prompt != "" {
 			return prompt, false
 		}
 		if title := collapseSingleLine(latestTurn.StringProp("title")); title != "" {
 			return title, false
-		}
-	}
-	if hasSum {
-		for _, prop := range []string{"headline", "summary", "outline"} {
-			if txt := collapseSingleLine(sumRec.StringProp(prop)); txt != "" {
-				return txt, false
-			}
 		}
 	}
 	if lines := s.RecentLines(pane.ID, 3); len(lines) > 0 {
@@ -180,13 +173,6 @@ func (p *Page) activePaneRows(s page.Snapshot) []activePaneRow {
 		if hasPromptTurn {
 			summaryTurn, hasSummaryTurn = latestPromptTurn, true
 		}
-		var sumRec domain.Record
-		var hasSum bool
-		if hasSummaryTurn {
-			sumRec, hasSum = p.index.summaryFor(summaryTurn, 1)
-		} else {
-			sumRec, hasSum = p.index.summaryForPane(rec.ID)
-		}
 		taskID := cmp.Or(strings.TrimSpace(wp.Task), strings.TrimSpace(rec.StringProp("taskId")), p.index.taskForPane(rec.ID))
 		if taskID == "" && hasPromptTurn {
 			taskID = strings.TrimSpace(latestPromptTurn.StringProp("taskId"))
@@ -194,7 +180,7 @@ func (p *Page) activePaneRows(s page.Snapshot) []activePaneRow {
 		if taskID == "" && hasTurn {
 			taskID = strings.TrimSpace(latestTurn.StringProp("taskId"))
 		}
-		summary, isEmpty := dockPromptSummary(rec, summaryTurn, hasSummaryTurn, sumRec, hasSum, s)
+		summary, isEmpty := dockPromptSummary(rec, summaryTurn, hasSummaryTurn, s)
 		since, hasSince := dockElapsedStart(rec, latestPromptTurn, hasPromptTurn)
 		promptTime := time.Time{}
 		hasPromptTime := hasPromptTurn && !latestPromptTurn.CreatedAt.IsZero()

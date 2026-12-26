@@ -14,7 +14,7 @@ Design: `docs/designs/view-record-design.html`.
 |---|---|
 | `title` | Its name in pickers. |
 | `noun` | The noun it was made for. It sorts pickers; it is never a limit. Any view draws any record. |
-| `shape` | Where it is meant to go: `show` (a record page), `dots` (which linked records become dots), `lanes` (lane squares under a row), `part` (a piece for `use`), or your own word. |
+| `shape` | Where it is meant to go: `show` (a record page), `dots` (which linked records become dots), `lanes` (lane squares under a row), `part` (a piece for `use`), `card` (a closed card of Tasks > Turns), `open` (the same record in an open card), or your own word. |
 | `layout` | One node. Everything else is nodes inside it. |
 | `builtin`, `seeded`, `nounDefault` | Set on built-ins. A built-in you have not edited is refreshed when bright changes it; one you have edited is never overwritten. |
 
@@ -25,7 +25,7 @@ or `--shape lanes` for other shapes; MCP `view.use`), or `g V` on a record page.
 `record.show` is the way back to the plain page.
 
 Built-ins: `record.show` (= `record.hero` + `record.details`), `task.show`, `record.dots`,
-`task.dots`, and `task.lanes`.
+`task.dots`, `task.lanes`, `turn.card` and `turn.open`.
 
 ## A node
 
@@ -40,19 +40,20 @@ Every key is optional.
 | `parts` | The nodes inside, in order. On `spots`, `parts` select each square's glyph and colour per item with `when`. |
 | `use` | Draw another view here: `{"use":"record.details"}`. A view that uses itself is an error. |
 | `when` | Show it only if this holds. The key bindings' grammar (`a && !b && c==x && d!=y`); names are the record's properties, `@names`, `focused`, and the app's facts. `{path}` is filled in first (including on the left of `==`/`!=`, e.g. `{@live\|kind}!=pane`). With `each`, it is asked of every item. |
-| `style` | `color` (a palette name, `noun`, `status` = the colour of what the spot says, `spot` = that colour as the squares of a `spots` have it, or a `{path}`), `width` (a column; negative = all but that many), `max` (the most a value without a column takes), `align` (`right`), `lines`, `gap` (between a line's parts or a `spots`'s groups), `bold`, `dim`, `italic`, `upper`. The focus colour cannot be named: it belongs to focus. |
+| `style` | `color` (a palette name, `noun`, `status` = the colour of what the spot says, `spot` = that colour as the squares of a `spots` have it, or a `{path}`), `width` (a column; negative = all but that many), `max` (the most a value without a column takes), `align` (`right`), `lines` (the most lines of a `markdown`), `tight` (a `markdown` without blank lines, whose cut ends the last line with `…`), `gap` (between a line's parts or a `spots`'s groups), `bold`, `dim`, `italic`, `upper`. The focus colour cannot be named: it belongs to focus. |
 | `on` | Key to action, for this spot: `{"enter":"task.cycle_status"}` or `{"enter":{"action":"record.show","args":{"id":"$id"}}}`. Only `enter` so far. Without it, enter opens the spot's change set, the record it leads to, or the form of its record. |
 | `name` | What to call the spot. Error messages use it. |
 
 `@names` are what a record or an `each` item offers besides its properties:
 
-- any record: `@label` (its name in lists), `@icon` and `@color` (its noun's), `@linked` and `@nearby` (counts)
+- any record: `@answer` (the last part of its `response`: of an answer in several parts, the outcome), `@label` (its name in lists), `@icon` and `@color` (its noun's), `@linked` and `@nearby` (counts)
 - `properties`: `@name`, `@text`, `@link`
 - `linked`: `@edge`; in the section title `@plural`, `@icon`, `@color`
 - `links`: `@edge`, `@live` (`"true"` for a pane alive in the mux), `@owner` (the owning record's ID)
 - `lanes`: `@own` (`"true"` when the lane belongs to the record), `@root` (root lane or run ID), `@depth` (`"0"`, `"1"`, …)
 - `nearby`: `@via` · `history`: `@seq`, `@time`, `@event`, `@fields`, `@undone` · `tags`: `@name`, `@color`
 - a section title or a `count`: `@count`
+- what the place offers: a card of a turn offers `@tail`, the last lines on the screen of its pane, for the newest turn of that pane
 
 ## How a page is laid out
 
@@ -63,6 +64,25 @@ section with `each` makes one section per group (`linked` gives one per noun).
 
 A layout that cannot be drawn (unknown component, bad JSON, a missing `use`) never leaves
 the page blank: `record.show` is drawn, under a line that names the node that is wrong.
+
+## Cards of turns
+
+What a card in Tasks > Turns says of a turn is `turn.card`; an open card draws `turn.open`
+for each of its turns. By default both show the prompt, then the agent's answer, then the
+pane's last lines, then "no answer yet". To put another text on the cards, change the
+record, for example the summary in place of the answer:
+
+```bash
+bright record show --kind view --id turn.card      # the layout as it is
+bright record set --kind view --id turn.card --key layout --value '{"show":"stack","parts":[
+  {"show":"markdown","text":"**[You]** {prompt}","style":{"lines":2,"tight":true,"bold":true}},
+  {"show":"markdown","text":"{summary|@answer|@tail}","style":{"lines":7,"tight":true,"color":"dim"}}]}'
+bright record delete --kind view --id turn.card --permanent   # back to the built-in
+```
+
+The cards follow at once: no build, no restart. After the delete the built-in view is
+used at once, and its record is there again, to change, after the next start. A Markdown table in a text is drawn as
+columns, without pipes.
 
 ## An example to copy
 
@@ -104,6 +124,7 @@ bright view use --kind question --view question.show
 | `Bound.Spots()` | The focusable spots in order, each with its record and property. |
 | `Bound.Dots()` | The linked records kept by a `dots` view, in order. |
 | `Bound.Draw(frame)` / `Bound.DrawInline(...)` | Draws. It has no Source: it reads no data. |
+| `Bound.Lines(w)` | The view as lines, for a place that lays them out itself (a card that scrolls line by line). |
 
 A page binds when the store epoch or live panes change, never per frame.
 

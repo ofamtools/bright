@@ -148,7 +148,12 @@ func (b *binder) path(p string, it item) string {
 		if v, ok := it.vars[name]; ok {
 			return v
 		}
+		if v, ok := b.facts.Extra[p]; ok {
+			return v // what the place offers, such as @tail on a card
+		}
 		switch name {
+		case "answer":
+			return domain.LastAnswerPart(it.rec.StringProp("response"))
 		case "label":
 			return it.rec.Title()
 		case "icon":

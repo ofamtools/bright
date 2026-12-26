@@ -152,3 +152,61 @@ func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attr
 		x = scr.DrawText(x, y, right-x, sp.text, spFG, bg, spAttrs)
 	}
 }
+
+// tableRow and tableHead mark a line that tables has laid out. They have the same length.
+const (
+	tableRow  = "\x00r"
+	tableHead = "\x00h"
+)
+
+// tables lays out each Markdown table in lines as columns: no pipes, no rule under the
+// head, every column as wide as its widest value. Lines inside a code block are kept.
+func tables(lines []string) []string {
+	out := make([]string, 0, len(lines))
+	code := false
+	for i := 0; i < len(lines); i++ {
+		trim := strings.TrimSpace(lines[i])
+		if strings.HasPrefix(trim, "```") {
+			code = !code
+		}
+		if code || !strings.HasPrefix(trim, "|") {
+			out = append(out, lines[i])
+			continue
+		}
+		var rows [][]string
+		var widths []int
+		head := -1
+		for ; i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), "|"); i++ {
+			body := strings.Trim(strings.TrimSpace(lines[i]), "|")
+			if strings.Trim(body, "-:| ") == "" {
+				head = len(rows) - 1 // the rule: what is above it is the head
+				continue
+			}
+			cells := strings.Split(body, "|")
+			for c := range cells {
+				cells[c] = plainText(inlineSpans(strings.TrimSpace(cells[c])))
+				if c == len(widths) {
+					widths = append(widths, 0)
+				}
+				widths[c] = max(widths[c], render.StringWidth(cells[c]))
+			}
+			rows = append(rows, cells)
+		}
+		i--
+		for r, cells := range rows {
+			var b strings.Builder
+			for c, cell := range cells {
+				b.WriteString(cell)
+				if c < len(cells)-1 {
+					b.WriteString(strings.Repeat(" ", widths[c]-render.StringWidth(cell)+2))
+				}
+			}
+			mark := tableRow
+			if r == head {
+				mark = tableHead
+			}
+			out = append(out, mark+b.String())
+		}
+	}
+	return out
+}
