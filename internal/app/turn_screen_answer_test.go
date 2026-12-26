@@ -11,7 +11,7 @@ import (
 // bars of the agent tool. An answer that the agent gave itself is not touched.
 func TestScreenAnswersLoseTheToolsOwnLines(t *testing.T) {
 	texts := newTurnTexts(nil, 1<<20, func() {})
-	screen := "The tax lookup runs twice.\n────────────────\n-- INSERT --\nopus · ctx 13% · main\n? for shortcuts"
+	screen := "The tax lookup runs twice, says ctx 60% of the log.\n────────────────\n-- INSERT --\n──── ctx 13% ──\n? for shortcuts"
 	turns := []domain.Record{
 		{Kind: "turn", ID: "seen", Props: map[string]any{"prompt": "Why?", "response": screen}},
 		{Kind: "turn", ID: "said", Props: map[string]any{"prompt": "Why?", "response": "Line\n---\nctx 13% is in my answer", "captureSource": domain.FromHook, "promptSource": domain.FromHook, domain.TextStateProp: domain.TextWhole}},
@@ -21,7 +21,7 @@ func TestScreenAnswersLoseTheToolsOwnLines(t *testing.T) {
 	if got := shown[2].StringProp("response"); got != "" {
 		t.Errorf("an answer of bars only = %q, want none, so that the view shows the pane's last lines or 'no answer yet'", got)
 	}
-	if got := shown[0].StringProp("response"); got != "The tax lookup runs twice." {
+	if got := shown[0].StringProp("response"); got != "The tax lookup runs twice, says ctx 60% of the log." {
 		t.Errorf("screen answer = %q", got)
 	}
 	if got := shown[1].StringProp("response"); !strings.Contains(got, "ctx 13% is in my answer") {
