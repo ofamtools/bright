@@ -1,4 +1,5 @@
 [
+{"version":"v0.3.132","since":"v0.3.131"},
 {"version":"v0.3.131","since":"v0.3.130",
 "settings":[
 {"what":"new","now":{"id":"agent.trust_worktrees","title":"Trust the Worktrees of Trusted Repos","value":true}}

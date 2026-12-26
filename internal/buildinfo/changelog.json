@@ -1,5 +1,19 @@
 [
 {
+  "version": "v0.3.132",
+  "date": "2026-12-26",
+  "summary": "Bright no longer hitches when something is saved",
+  "changes": [
+    {
+      "text": "After a save, Bright reads only what changed so pages stay quick while agents work",
+      "where": "Everywhere",
+      "look": "Nothing to press. Before, each save read every record and link again, which could pause the window on a large store. Now Bright reads only what changed and updates only the lists it touches, so moving around stays quick while agents write.",
+      "feature": "Speed"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.131",
   "date": "2026-12-26",
   "summary": "[[Trusted Folders]] for branch worktrees, and panes say when an agent asks you something",
