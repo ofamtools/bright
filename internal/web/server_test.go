@@ -111,4 +111,16 @@ func TestWebServerEndpointsAndActions(t *testing.T) {
 	if detResp.StatusCode != 200 || !strings.Contains(string(rawDet), "Hello Web") {
 		t.Fatalf("unexpected page detail (%d): %s", detResp.StatusCode, string(rawDet))
 	}
+
+	// 6. GET /page/<slug> serves the dedicated single-pane Web UI page route
+	pageResp, err := http.Get(baseURL + "/page/web-audit")
+	if err != nil {
+		t.Fatalf("GET /page/web-audit: %v", err)
+	}
+	pageHTML, _ := io.ReadAll(pageResp.Body)
+	_ = pageResp.Body.Close()
+	body := string(pageHTML)
+	if pageResp.StatusCode != 200 || !strings.Contains(body, "renderPageDetail") || !strings.Contains(body, "renderInlineMarkdown") || !strings.Contains(body, "md-table") {
+		t.Fatalf("unexpected GET /page/web-audit: status=%d", pageResp.StatusCode)
+	}
 }

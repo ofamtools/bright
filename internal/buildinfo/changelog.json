@@ -1,5 +1,15 @@
 [
   {
+    "version": "v0.3.87",
+    "date": "2026-12-25",
+    "summary": "[[Bright Web]] full GFM Markdown renderer & single-pane [[Custom Pages]] layout",
+    "changes": [
+      "Full GFM Markdown in [[Bright Web]]: tables with alignment, inline code/bold/italic/links, nested lists, checklists, blockquotes & fenced code headers",
+      "Dedicated full-width `/page/<slug>` view without a cramping left list pane; [[Custom Pages]] is a dedicated index page (opt-in `Split view` toggle via `bright.web.pages.split`)",
+      "Fixed [[Live Panes]] auto-poll variable shadowing and enabled Markdown rendering on [[Questions]] answers"
+    ]
+  },
+  {
     "version": "v0.3.86",
     "date": "2026-12-25",
     "summary": "[[Coordination]]: one page with who works on what in each repo, read live from the lanes",

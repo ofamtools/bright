@@ -196,7 +196,7 @@ func (s *Server) routes() http.Handler {
 }
 
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path != "/" {
+	if r.URL.Path != "/" && !strings.HasPrefix(r.URL.Path, "/page/") {
 		http.NotFound(w, r)
 		return
 	}

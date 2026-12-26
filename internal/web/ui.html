@@ -106,12 +106,59 @@
   .callout.warn { border-left-color: var(--amber); }
   .callout.danger { border-left-color: var(--rose); }
   .kv-grid { display: grid; grid-template-columns: 160px 1fr; gap: 6px 12px; margin: 8px 0; }
-  pre.code { background: #07090e; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; color: var(--emerald); }
-  .md h1 { color: var(--amber); margin: 8px 0; font-size: 20px; }
-  .md h2 { color: var(--accent); margin: 14px 0 6px; font-size: 16px; }
-  .md h3 { color: var(--cyan); margin: 10px 0 4px; font-size: 14px; }
-  .md ul { margin: 6px 0; padding-left: 20px; }
-  .md blockquote { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--amber); background: var(--surface-hi); border-radius: 4px; }
+  pre.code { background: #07090e; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; color: #dbe7f5; margin: 12px 0; }
+  .code-block { margin: 14px 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #07090e; }
+  .code-block-head { padding: 5px 12px; font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--surface-hi); border-bottom: 1px solid var(--border); text-transform: lowercase; }
+  .code-block pre.code { margin: 0; border: 0; border-radius: 0; }
+
+  .page-shell { max-width: 1060px; margin: 0 auto; }
+  .page-nav-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .page-nav-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .page-article { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 26px 32px; }
+  .page-article-head { padding-bottom: 16px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+  .page-article-title { margin: 0 0 8px; font-size: 24px; line-height: 1.25; color: var(--text); }
+  .page-article-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .pages-index { max-width: 1060px; margin: 0 auto; }
+  .page-index-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 10px; cursor: pointer; transition: border-color 0.12s, background 0.12s; }
+  .page-index-card:hover { border-color: var(--accent); background: var(--surface-hi); }
+  .page-index-main { min-width: 0; flex: 1; }
+  .page-index-title { font-size: 15px; font-weight: 600; color: var(--text); display: flex; align-items: center; gap: 8px; }
+  .page-index-summary { font-size: 13px; color: var(--dim); margin-top: 4px; }
+  .page-index-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+  .md { color: var(--text); font-size: 14.5px; line-height: 1.7; overflow-wrap: anywhere; }
+  .md > :first-child { margin-top: 0; }
+  .md > :last-child { margin-bottom: 0; }
+  .md h1 { color: var(--text); margin: 22px 0 12px; font-size: 23px; line-height: 1.3; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .md h2 { color: var(--accent); margin: 24px 0 10px; font-size: 18px; line-height: 1.35; padding-bottom: 6px; border-bottom: 1px solid rgba(37,47,66,0.75); }
+  .md h3 { color: var(--cyan); margin: 18px 0 8px; font-size: 15.5px; line-height: 1.4; }
+  .md h4, .md h5, .md h6 { color: var(--amber); margin: 14px 0 6px; font-size: 14px; }
+  .md p { margin: 0 0 12px; }
+  .md strong { color: #f8fafc; font-weight: 650; }
+  .md em { color: var(--dim); font-style: italic; }
+  .md del { color: var(--muted); text-decoration: line-through; }
+  .md a { color: var(--cyan); text-decoration: none; border-bottom: 1px solid rgba(56,189,248,0.35); }
+  .md a:hover { border-bottom-color: var(--cyan); }
+  .md code { font-family: var(--mono); font-size: 0.88em; background: rgba(167,139,250,0.12); color: #e2d9ff; border: 1px solid rgba(167,139,250,0.22); padding: 1px 5px; border-radius: 5px; }
+  .md pre code { background: transparent; border: 0; padding: 0; color: inherit; font-size: inherit; }
+  .md .md-wiki { display: inline-block; padding: 0 6px; border-radius: 5px; background: rgba(56,189,248,0.14); color: var(--cyan); font-weight: 500; }
+  .md ul, .md ol { margin: 8px 0 14px; padding-left: 24px; }
+  .md li { margin: 4px 0; }
+  .md li > ul, .md li > ol { margin: 4px 0 4px; }
+  .md ul.md-checklist { list-style: none; padding-left: 4px; }
+  .md li.md-check { display: flex; align-items: baseline; gap: 8px; }
+  .md li.md-check.done { color: var(--emerald); }
+  .md blockquote { margin: 14px 0; padding: 10px 16px; border-left: 3px solid var(--amber); background: rgba(251,191,36,0.07); border-radius: 0 8px 8px 0; color: var(--text); }
+  .md blockquote p:last-child { margin-bottom: 0; }
+  .md hr { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
+  .md-table-wrap { width: 100%; overflow-x: auto; margin: 14px 0 18px; border: 1px solid var(--border); border-radius: 10px; background: #10151f; }
+  .md table.md-table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.45; }
+  .md table.md-table th, .md table.md-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .md table.md-table th { background: var(--surface-hi); color: var(--amber); font-weight: 600; font-size: 11.5px; letter-spacing: 0.03em; white-space: nowrap; }
+  .md table.md-table tbody tr:nth-child(even) td { background: rgba(255,255,255,0.015); }
+  .md table.md-table tbody tr:hover td { background: rgba(167,139,250,0.06); }
+  .md table.md-table tbody tr:last-child td { border-bottom: 0; }
+  .md table.md-table .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .toast { position: fixed; bottom: 16px; right: 20px; background: var(--surface-hi); border: 1px solid var(--accent); color: var(--text); padding: 8px 14px; border-radius: 8px; font-size: 13px; display: none; z-index: 99; }
   dialog { background: var(--surface); color: var(--text); border: 1px solid var(--accent); border-radius: 12px; padding: 18px; width: min(560px, 92vw); }
   dialog::backdrop { background: rgba(5, 8, 13, 0.7); }
@@ -161,6 +208,7 @@
 <dialog id="modal"></dialog>
 
 <script>
+const PAGE_SPLIT_KEY = 'bright.web.pages.split';
 const state = {
   view: 'overview',
   overview: null,
@@ -169,6 +217,7 @@ const state = {
   selectedTaskId: '',
   selectedPaneId: '',
   selectedPageId: '',
+  pagesSplit: (() => { try { return localStorage.getItem(PAGE_SPLIT_KEY) === '1'; } catch { return false; } })(),
   selectedNoun: 'task',
   selectedRecord: null,
   panePollTimer: null,
@@ -220,14 +269,64 @@ async function refreshAll() {
   await renderView();
 }
 
-function setView(v) {
+function syncHash() {
+  const next = state.view === 'page' && state.selectedPageId
+    ? '#page/' + encodeURIComponent(state.selectedPageId)
+    : '#' + state.view;
+  if (location.hash !== next) {
+    try { history.pushState(null, '', '/' + next); } catch { location.hash = next; }
+  }
+}
+
+function applyRouteFromLocation() {
+  const pathMatch = location.pathname.match(/^\/page\/(.+)$/);
+  if (pathMatch) {
+    state.selectedPageId = decodeURIComponent(pathMatch[1]);
+    state.view = 'page';
+    return;
+  }
+  const raw = (location.hash || '').replace(/^#\/?/, '');
+  if (!raw) { state.view = 'overview'; return; }
+  if (raw.startsWith('page/')) {
+    const id = decodeURIComponent(raw.slice(5));
+    if (id) { state.selectedPageId = id; state.view = 'page'; return; }
+  }
+  const valid = new Set(['overview', 'tasks', 'panes', 'feed', 'pages', 'questions', 'services', 'data']);
+  state.view = valid.has(raw) ? raw : 'overview';
+}
+
+function updateNavChrome() {
+  const activeNav = state.view === 'page' ? 'pages' : state.view;
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === activeNav));
+  const titles = {overview:'Overview', tasks:'Tasks', panes:'Live Panes', feed:'Feed', pages:'Custom Pages', page:'Page', questions:'Questions', services:'Running Services', data:'Data Browser'};
+  document.getElementById('viewTitle').textContent = titles[state.view] || state.view;
+}
+
+function setView(v, opts = {}) {
   state.view = v;
   clearInterval(state.panePollTimer);
   state.panePollTimer = null;
-  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-  const titles = {overview:'Overview', tasks:'Tasks', panes:'Live Panes', feed:'Feed', pages:'Custom Pages', questions:'Questions', services:'Running Services', data:'Data Browser'};
-  document.getElementById('viewTitle').textContent = titles[v] || v;
+  updateNavChrome();
+  if (!opts.fromRoute) syncHash();
   renderView();
+}
+
+function openPage(id) {
+  if (!id) { setView('pages'); return; }
+  state.selectedPageId = id;
+  setView(state.pagesSplit ? 'pages' : 'page');
+}
+
+function togglePagesSplit() {
+  state.pagesSplit = !state.pagesSplit;
+  try { localStorage.setItem(PAGE_SPLIT_KEY, state.pagesSplit ? '1' : '0'); } catch {}
+  if (state.pagesSplit) {
+    setView('pages');
+  } else if (state.selectedPageId && state.view === 'pages') {
+    setView('page');
+  } else {
+    renderView();
+  }
 }
 
 // live owns the view's HTML: every redraw goes through the put() it hands out,
@@ -381,6 +480,7 @@ async function renderView(auto = false) {
     else if (state.view === 'panes') await renderPanes(put);
     else if (state.view === 'feed') await renderFeed(put);
     else if (state.view === 'pages') await renderPages(put);
+    else if (state.view === 'page') await renderPageDetail(put);
     else if (state.view === 'questions') await renderQuestions(put);
     else if (state.view === 'services') await renderServices(put);
     else if (state.view === 'data') await renderData(put);
@@ -420,8 +520,8 @@ async function renderOverview(put) {
         <div class="panel-head"><span>Custom Pages & Open Questions</span><button class="btn sm" onclick="setView('pages')">Pages</button></div>
         <div class="panel-body">
           ${(pages.records||[]).map(p => `
-            <div class="row-item" onclick="state.selectedPageId='${esc(p.id)}';setView('pages')">
-              <div class="row-main"><span>▤</span><span class="row-title">${esc(titleOf(p))}</span></div>
+            <div class="row-item" onclick="openPage(${esc(JSON.stringify(p.id))})">
+              <div class="row-main"><span>${prop(p,'pinned')?'📌':'▤'}</span><span class="row-title">${esc(titleOf(p))}</span></div>
               <span class="badge">${esc(prop(p,'pageKind','markdown'))}</span>
             </div>`).join('')}
           ${openQ.map(q => `
@@ -503,9 +603,9 @@ async function renderTasks(put) {
 
 async function renderPanes(put) {
   const data = await api('/api/panes');
-  const live = data.live || [];
-  if (!state.selectedPaneId && live.length) state.selectedPaneId = live[0].id;
-  const active = live.find(p => p.id === state.selectedPaneId) || live[0] || null;
+  const livePanes = data.live || [];
+  if (!state.selectedPaneId && livePanes.length) state.selectedPaneId = livePanes[0].id;
+  const active = livePanes.find(p => p.id === state.selectedPaneId) || livePanes[0] || null;
   let snapText = 'No live pane selected.';
   if (active) {
     const snap = await api(`/api/panes/${encodeURIComponent(active.id)}/snapshot`).catch(() => ({text:''}));
@@ -514,9 +614,9 @@ async function renderPanes(put) {
   put(`
     <div class="split">
       <div class="panel">
-        <div class="panel-head"><span>Live Panes (${live.length})</span><button class="btn sm amber" onclick="openRunShellModal()">! New Shell</button></div>
+        <div class="panel-head"><span>Live Panes (${livePanes.length})</span><button class="btn sm amber" onclick="openRunShellModal()">! New Shell</button></div>
         <div class="panel-body">
-          ${live.map(p => `
+          ${livePanes.map(p => `
             <div class="row-item ${active && active.id===p.id?'selected':''}" onclick="state.selectedPaneId='${esc(p.id)}';renderView()">
               <div class="row-main"><span class="badge ${esc(p.runStatus)}">${esc(p.runStatus)}</span><span class="row-title">${esc(p.title||p.id)}</span></div>
               <span class="muted mono" style="font-size:11px">${esc(p.harness)}</span>
@@ -583,27 +683,229 @@ async function renderFeed(put) {
     </div>`).join('') || '<div class="muted">No feed turns yet.</div>');
 }
 
+function safeHref(url) {
+  const u = String(url || '').trim();
+  if (/^(https?:\/\/|mailto:|#|\/)/i.test(u)) return u;
+  return '';
+}
+
+function renderInlineMarkdown(text) {
+  const tokens = [];
+  const hold = html => {
+    const idx = tokens.length;
+    tokens.push(html);
+    return `\u0000${idx}\u0000`;
+  };
+  let s = String(text || '');
+  // 1. Protect inline code spans before escaping/formatting.
+  s = s.replace(/`([^`\n]+)`/g, (_, code) => hold(`<code>${esc(code)}</code>`));
+  // 2. Escape remaining raw HTML.
+  s = esc(s);
+  // 3. Markdown links [label](url).
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+    const href = safeHref(url.replace(/&amp;/g, '&'));
+    if (!href) return m;
+    const ext = /^https?:\/\//i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '';
+    return hold(`<a href="${esc(href)}"${ext}>${label}</a>`);
+  });
+  // 4. Wiki-style [[Term]] chips.
+  s = s.replace(/\[\[([^\]]+)\]\]/g, (_, term) => hold(`<span class="md-wiki">${term}</span>`));
+  // 5. Bold + italic, bold, italic, strikethrough.
+  s = s.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[\s(>])__([^_\n]+)__(?=[\s.,;:!?)<]|$)/g, '$1<strong>$2</strong>');
+  s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  s = s.replace(/(^|[\s(>])_([^_\n]+)_(?=[\s.,;:!?)<]|$)/g, '$1<em>$2</em>');
+  s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>');
+  // 6. Restore protected tokens.
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => tokens[Number(i)] || '');
+}
+
+function splitTableRow(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  if (s.endsWith('|')) s = s.slice(0, -1);
+  const cells = [];
+  let cur = '', inCode = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '\\' && i + 1 < s.length && s[i + 1] === '|') { cur += '|'; i++; continue; }
+    if (ch === '`') inCode = !inCode;
+    if (ch === '|' && !inCode) { cells.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+function parseTableSeparator(line) {
+  const t = line.trim();
+  if (!t.includes('|') && !t.includes('-')) return null;
+  const cells = splitTableRow(t);
+  if (!cells.length) return null;
+  const aligns = [];
+  for (const c of cells) {
+    if (!/^:?-{3,}:?$/.test(c)) return null;
+    if (c.startsWith(':') && c.endsWith(':')) aligns.push('center');
+    else if (c.endsWith(':')) aligns.push('right');
+    else aligns.push('left');
+  }
+  return aligns;
+}
+
 function renderMarkdownHTML(md) {
-  const lines = String(md || '').replace(/\r\n/g,'\n').split('\n');
-  let out = [], inCode = false, codeBuf = [];
-  for (const raw of lines) {
+  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  let i = 0;
+
+  const isBlockStart = idx => {
+    if (idx >= lines.length) return true;
+    const raw = lines[idx];
     const t = raw.trim();
-    if (t.startsWith('```')) {
-      if (inCode) { out.push(`<pre class="code">${esc(codeBuf.join('\n'))}</pre>`); codeBuf = []; inCode = false; }
-      else { inCode = true; }
+    if (!t) return true;
+    if (/^```/.test(t)) return true;
+    if (/^#{1,6}\s+/.test(t)) return true;
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) return true;
+    if (/^>\s?/.test(t)) return true;
+    if (/^\s*([-*+]\s+|\d+\.\s+)/.test(raw)) return true;
+    if (t.includes('|') && idx + 1 < lines.length && parseTableSeparator(lines[idx + 1])) return true;
+    return false;
+  };
+
+  while (i < lines.length) {
+    const raw = lines[i];
+    const t = raw.trim();
+    if (!t) { i++; continue; }
+
+    // Fenced code block.
+    const fenceMatch = t.match(/^```(.*)$/);
+    if (fenceMatch) {
+      const lang = fenceMatch[1].trim();
+      const codeLines = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i].trim())) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++;
+      out.push(`<div class="code-block">${lang ? `<div class="code-block-head">${esc(lang)}</div>` : ''}<pre class="code"><code>${esc(codeLines.join('\n'))}</code></pre></div>`);
       continue;
     }
-    if (inCode) { codeBuf.push(raw); continue; }
-    if (!t) { out.push('<div style="height:6px"></div>'); continue; }
-    if (t === '---') { out.push('<hr style="border:0;border-top:1px solid var(--border)">'); continue; }
-    if (t.startsWith('### ')) out.push(`<h3>${esc(t.slice(4))}</h3>`);
-    else if (t.startsWith('## ')) out.push(`<h2>${esc(t.slice(3))}</h2>`);
-    else if (t.startsWith('# ')) out.push(`<h1>${esc(t.slice(2))}</h1>`);
-    else if (t.startsWith('> ')) out.push(`<blockquote>${esc(t.slice(2))}</blockquote>`);
-    else if (t.startsWith('- [x] ') || t.startsWith('- [X] ')) out.push(`<div style="color:var(--emerald)">✓ ${esc(t.slice(6))}</div>`);
-    else if (t.startsWith('- [ ] ')) out.push(`<div>○ ${esc(t.slice(6))}</div>`);
-    else if (t.startsWith('- ') || t.startsWith('* ')) out.push(`<div>• ${esc(t.slice(2))}</div>`);
-    else out.push(`<p style="margin:4px 0">${esc(raw)}</p>`);
+
+    // Horizontal rule.
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) {
+      out.push('<hr>');
+      i++;
+      continue;
+    }
+
+    // Heading h1..h6.
+    const headMatch = t.match(/^(#{1,6})\s+(.*)$/);
+    if (headMatch) {
+      const lvl = headMatch[1].length;
+      out.push(`<h${lvl}>${renderInlineMarkdown(headMatch[2].trim())}</h${lvl}>`);
+      i++;
+      continue;
+    }
+
+    // GFM Table.
+    if (t.includes('|') && i + 1 < lines.length) {
+      const aligns = parseTableSeparator(lines[i + 1]);
+      if (aligns) {
+        const headers = splitTableRow(raw);
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+          rows.push(splitTableRow(lines[i]));
+          i++;
+        }
+        const ths = headers.map((h, col) => {
+          const al = aligns[col] || 'left';
+          return `<th style="text-align:${al}">${renderInlineMarkdown(h)}</th>`;
+        }).join('');
+        const trs = rows.map(row => {
+          const tds = headers.map((_, col) => {
+            const al = aligns[col] || 'left';
+            const cls = al === 'right' ? ' class="num"' : '';
+            return `<td${cls} style="text-align:${al}">${renderInlineMarkdown(row[col] || '')}</td>`;
+          }).join('');
+          return `<tr>${tds}</tr>`;
+        }).join('');
+        out.push(`<div class="md-table-wrap"><table class="md-table"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table></div>`);
+        continue;
+      }
+    }
+
+    // Blockquote (group consecutive > lines).
+    if (/^>\s?/.test(t)) {
+      const bqLines = [];
+      while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+        bqLines.push(lines[i].trim().replace(/^>\s?/, ''));
+        i++;
+      }
+      out.push(`<blockquote>${renderMarkdownHTML(bqLines.join('\n'))}</blockquote>`);
+      continue;
+    }
+
+    // Lists (unordered, ordered, checklists, with nesting).
+    if (/^\s*([-*+]\s+|\d+\.\s+)/.test(raw)) {
+      const items = [];
+      while (i < lines.length) {
+        const m = lines[i].match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+        if (!m) break;
+        const indent = m[1].replace(/\t/g, '  ').length;
+        const ordered = /\d+\./.test(m[2]);
+        let content = m[3];
+        let check = null;
+        if (!ordered) {
+          const cm = content.match(/^\[([ xX])\]\s+(.*)$/);
+          if (cm) { check = cm[1].toLowerCase() === 'x'; content = cm[2]; }
+        }
+        items.push({indent, ordered, check, content});
+        i++;
+      }
+      const stack = [];
+      let html = '';
+      for (const it of items) {
+        const tag = it.ordered ? 'ol' : 'ul';
+        const isChecklist = it.check !== null;
+        while (stack.length > 1 && it.indent < stack[stack.length - 1].indent) {
+          html += `</li></${stack.pop().tag}>`;
+        }
+        if (!stack.length || it.indent > stack[stack.length - 1].indent) {
+          const cls = isChecklist ? ' class="md-checklist"' : '';
+          html += `<${tag}${cls}>`;
+          stack.push({tag, indent: it.indent, openLi: false});
+        } else {
+          if (stack[stack.length - 1].openLi) html += '</li>';
+          if (stack[stack.length - 1].tag !== tag) {
+            html += `</${stack.pop().tag}><${tag}>`;
+            stack.push({tag, indent: it.indent, openLi: false});
+          }
+        }
+        if (isChecklist) {
+          html += `<li class="md-check${it.check ? ' done' : ''}"><span>${it.check ? '✓' : '○'}</span><span>${renderInlineMarkdown(it.content)}</span>`;
+        } else {
+          html += `<li>${renderInlineMarkdown(it.content)}`;
+        }
+        stack[stack.length - 1].openLi = true;
+      }
+      while (stack.length) {
+        const top = stack.pop();
+        if (top.openLi) html += '</li>';
+        html += `</${top.tag}>`;
+      }
+      out.push(html);
+      continue;
+    }
+
+    // Paragraph (group consecutive plain lines).
+    const para = [];
+    while (i < lines.length && !isBlockStart(i)) {
+      para.push(lines[i].trim());
+      i++;
+    }
+    if (para.length) out.push(`<p>${renderInlineMarkdown(para.join(' '))}</p>`);
   }
   return `<div class="md">${out.join('')}</div>`;
 }
@@ -631,38 +933,116 @@ async function renderBlocksHTML(blocks) {
   return parts.join('');
 }
 
+async function renderPageBody(active) {
+  if (!active) return '<div class="muted">No custom page found. Agents can publish via <code>bright page create</code> or click <b>+ Page</b>.</div>';
+  const pk = prop(active, 'pageKind', 'markdown');
+  const rendered = (pk === 'blocks' && prop(active, 'blocks'))
+    ? await renderBlocksHTML(prop(active, 'blocks'))
+    : renderMarkdownHTML(prop(active, 'body') || prop(active, 'summary'));
+  const updated = (active.updatedAt || '').slice(0, 19).replace('T', ' ');
+  return `
+    <div class="page-article-head">
+      <h1 class="page-article-title">${esc(titleOf(active))}</h1>
+      <div class="page-article-meta">
+        <span class="badge">${esc(pk)}</span>
+        <span class="mono">${esc(active.id)}</span>
+        ${updated ? `<span>· updated ${esc(updated)}</span>` : ''}
+        ${prop(active, 'summary') ? `<span>· ${esc(prop(active, 'summary'))}</span>` : ''}
+      </div>
+    </div>
+    ${rendered}`;
+}
+
+async function renderPageDetail(put) {
+  let active = null;
+  if (state.selectedPageId) {
+    try {
+      const det = await api(`/api/record/page/${encodeURIComponent(state.selectedPageId)}`);
+      active = det.record || null;
+    } catch {}
+  }
+  if (!active) {
+    const data = await api('/api/records?kind=page&limit=1');
+    active = (data.records || [])[0] || null;
+    if (active) state.selectedPageId = active.id;
+  }
+  document.getElementById('viewTitle').textContent = active ? titleOf(active) : 'Page';
+  const articleHTML = await renderPageBody(active);
+  put(`
+    <div class="page-shell">
+      <div class="page-nav-bar">
+        <div class="page-nav-left">
+          <button class="btn sm" onclick="setView('overview')">← Overview</button>
+          <button class="btn sm" onclick="setView('pages')">← All Pages</button>
+        </div>
+        <div class="page-nav-left">
+          <button class="btn sm" onclick="togglePagesSplit()" title="Opt-in side-by-side split view">Split view</button>
+        </div>
+      </div>
+      <article class="page-article">${articleHTML}</article>
+    </div>`, active ? active.id : '');
+}
+
 async function renderPages(put) {
   const qs = new URLSearchParams({kind:'page', limit:'200'});
   if (state.search) qs.set('q', state.search);
   const data = await api('/api/records?' + qs.toString());
   const pages = data.records || [];
-  if (!state.selectedPageId && pages.length) state.selectedPageId = pages[0].id;
-  const active = pages.find(p => p.id === state.selectedPageId) || pages[0] || null;
-  let bodyHTML = '<div class="muted">No custom pages yet. Agents can publish via <code>bright page create</code> or click <b>+ Page</b>.</div>';
-  if (active) {
-    const pk = prop(active, 'pageKind', 'markdown');
-    const rendered = (pk === 'blocks' && prop(active, 'blocks')) ? await renderBlocksHTML(prop(active, 'blocks')) : renderMarkdownHTML(prop(active, 'body') || prop(active, 'summary'));
-    bodyHTML = `
-      <div style="margin-bottom:12px">
-        <h2 style="margin:0 0 4px">${esc(titleOf(active))}</h2>
-        <div class="muted mono" style="font-size:12px">${esc(active.id)} · ${esc(pk)}${prop(active,'summary')?' · '+esc(prop(active,'summary')):''}</div>
-      </div>
-      ${rendered}`;
+
+  if (state.pagesSplit) {
+    if (!state.selectedPageId && pages.length) state.selectedPageId = pages[0].id;
+    const active = pages.find(p => p.id === state.selectedPageId) || pages[0] || null;
+    const bodyHTML = await renderPageBody(active);
+    put(`
+      <div class="split">
+        <div class="panel">
+          <div class="panel-head">
+            <span>Custom Pages (${pages.length})</span>
+            <div style="display:flex;gap:6px">
+              <button class="btn sm" onclick="togglePagesSplit()">Single pane</button>
+              <button class="btn sm emerald" onclick="openNewPageModal()">+ Page</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            ${pages.map(p => `
+              <div class="row-item ${active && active.id===p.id?'selected':''}" onclick="state.selectedPageId=${esc(JSON.stringify(p.id))};renderView()">
+                <div class="row-main"><span>${prop(p,'pinned')?'📌':'▤'}</span><span class="row-title">${esc(titleOf(p))}</span></div>
+                <span class="badge">${esc(prop(p,'pageKind','markdown'))}</span>
+              </div>`).join('') || '<div class="muted">No pages yet.</div>'}
+          </div>
+        </div>
+        <div class="panel"><div class="panel-head"><span>Page View</span></div><div class="panel-body">${bodyHTML}</div></div>
+      </div>`, active ? active.id : '');
+    return;
   }
+
   put(`
-    <div class="split">
-      <div class="panel">
-        <div class="panel-head"><span>Custom Pages (${pages.length})</span><button class="btn sm emerald" onclick="openNewPageModal()">+ Page</button></div>
-        <div class="panel-body">
-          ${pages.map(p => `
-            <div class="row-item ${active && active.id===p.id?'selected':''}" onclick="state.selectedPageId='${esc(p.id)}';renderView()">
-              <div class="row-main"><span>${prop(p,'pinned')?'📌':'▤'}</span><span class="row-title">${esc(titleOf(p))}</span></div>
-              <span class="badge">${esc(prop(p,'pageKind','markdown'))}</span>
-            </div>`).join('') || '<div class="muted">No pages yet.</div>'}
+    <div class="pages-index">
+      <div class="page-nav-bar">
+        <div class="page-nav-left">
+          <button class="btn sm" onclick="setView('overview')">← Overview</button>
+          <span class="dim">${pages.length} custom page${pages.length === 1 ? '' : 's'}</span>
+        </div>
+        <div class="page-nav-left">
+          <button class="btn sm" onclick="togglePagesSplit()" title="Opt-in side-by-side split view">Split view</button>
+          <button class="btn sm emerald" onclick="openNewPageModal()">+ Page</button>
         </div>
       </div>
-      <div class="panel"><div class="panel-head"><span>Page View</span></div><div class="panel-body">${bodyHTML}</div></div>
-    </div>`, active ? active.id : '');
+      ${pages.map(p => {
+        const updated = (p.updatedAt || '').slice(0, 16).replace('T', ' ');
+        return `
+          <div class="page-index-card" onclick="openPage(${esc(JSON.stringify(p.id))})">
+            <div class="page-index-main">
+              <div class="page-index-title"><span>${prop(p,'pinned')?'📌':'▤'}</span><span>${esc(titleOf(p))}</span></div>
+              ${prop(p,'summary') ? `<div class="page-index-summary">${esc(prop(p,'summary'))}</div>` : ''}
+            </div>
+            <div class="page-index-meta">
+              ${updated ? `<span class="mono muted" style="font-size:11px">${esc(updated)}</span>` : ''}
+              <span class="badge">${esc(prop(p,'pageKind','markdown'))}</span>
+            </div>
+          </div>`;
+      }).join('') || '<div class="card muted">No custom pages yet. Agents can publish via <code>bright page create</code> or click <b>+ Page</b>.</div>'}
+    </div>`);
 }
 
 async function renderQuestions(put) {
@@ -677,8 +1057,8 @@ async function renderQuestions(put) {
         <h3>${esc(titleOf(q))}</h3>
         <span class="badge ${esc(st)}">${esc(st)}</span>
       </div>
-      ${prop(q,'details') ? `<p class="dim">${esc(prop(q,'details'))}</p>` : ''}
-      ${ans ? `<div class="callout success"><strong>Answer:</strong> ${esc(ans)}</div>` : `
+      ${prop(q,'details') ? `<div class="dim" style="margin:6px 0">${renderMarkdownHTML(prop(q,'details'))}</div>` : ''}
+      ${ans ? `<div class="callout success"><div style="font-weight:600;margin-bottom:6px">Answer</div>${renderMarkdownHTML(ans)}</div>` : `
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
           ${choices.map(c => `<button class="btn sm emerald" onclick="runAction('question.answer',{id:'${esc(q.id)}',answer:${JSON.stringify(String(c))}})">${esc(c)}</button>`).join('')}
         </div>
@@ -779,8 +1159,8 @@ function openNewPageModal() {
     const fd = new FormData(e.target);
     dlg.close();
     const res = await runAction('page.create', {title: fd.get('title'), summary: fd.get('summary'), body: fd.get('body'), kind: 'markdown'});
-    if (res.data?.id) state.selectedPageId = res.data.id;
-    setView('pages');
+    if (res.data?.id) openPage(res.data.id);
+    else setView('pages');
   };
 }
 
@@ -821,6 +1201,19 @@ document.getElementById('btnNewPage').onclick = openNewPageModal;
 document.getElementById('btnRunShell').onclick = openRunShellModal;
 document.getElementById('searchBox').oninput = e => { state.search = e.target.value; renderView(); };
 
+window.addEventListener('hashchange', () => {
+  applyRouteFromLocation();
+  updateNavChrome();
+  renderView();
+});
+window.addEventListener('popstate', () => {
+  applyRouteFromLocation();
+  updateNavChrome();
+  renderView();
+});
+
+applyRouteFromLocation();
+updateNavChrome();
 connectSSE();
 refreshAll();
 </script>
