@@ -79,6 +79,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "tag.list", "tag.create", "tag.add", "tag.remove", "tag.set", "tag.records", "tag.run_action":
 		return d.dispatchTagAction(ctx, actionID, args)
 
+	case "record.show_in_finder":
+		return d.showInFinder(ctx, actionID, args)
+
 	case "view.use":
 		return d.useView(ctx, actionID, args)
 

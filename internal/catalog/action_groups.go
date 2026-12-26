@@ -21,5 +21,6 @@ func groupedActions() []ActionSpec {
 		sideTabActions(),
 		systemActions(),
 		helperActions(),
+		finderActions(),
 	)
 }

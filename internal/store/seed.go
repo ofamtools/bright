@@ -31,7 +31,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s)); err != nil {
+	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s)); err != nil {
 		return err
 	}
 	if err := seedTaskBodies(ctx, s); err != nil {
@@ -104,7 +104,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("pane", map[string]any{"name": "projectId", "type": string(domain.PropRef), "targetKind": "project"})
 	ensureNounProp("pane", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
 	ensureNounProp("turn", map[string]any{"name": "laneId", "type": string(domain.PropRef), "targetKind": "lane"})
-	ensureNounProp("project", map[string]any{"name": "dirs", "type": string(domain.PropJSON)})
+	ensureNounProp("project", map[string]any{"name": "dirs", "type": string(domain.PropJSON), "listOf": domain.ListOfFolders})
 	ensureNounProp("noun", map[string]any{"name": "views", "type": string(domain.PropJSON)})
 	ensureNounProp("noun", map[string]any{"name": "showView", "type": string(domain.PropRef), "targetKind": "view"})
 	ensureNounProp("page", map[string]any{"name": "showView", "type": string(domain.PropRef), "targetKind": "view"})
@@ -653,7 +653,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "status", Type: domain.PropEnum, Options: []string{"active", "paused", "done"}, Default: "active"},
 				{Name: "description", Type: domain.PropText},
 				{Name: "cwd", Type: domain.PropPath},
-				{Name: "dirs", Type: domain.PropJSON},
+				{Name: "dirs", Type: domain.PropJSON, ListOf: domain.ListOfFolders},
 			},
 		},
 		{

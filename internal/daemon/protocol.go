@@ -76,10 +76,11 @@ type rpcResp struct {
 }
 
 type pushEvent struct {
-	Event  string         `json:"event"` // "dirty", "store", "panes", "app_subscribed", "app_keys"
+	Event  string         `json:"event"` // "dirty", "store", "panes", "app_subscribed", "app_keys", "notice"
 	PaneID string         `json:"paneId,omitempty"`
 	Panes  []mux.PaneInfo `json:"panes,omitempty"`
 	Keys   []keymap.Key   `json:"keys,omitempty"`
+	Text   string         `json:"text,omitempty"`
 }
 
 type snapshotWire struct {
