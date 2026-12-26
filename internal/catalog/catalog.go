@@ -51,6 +51,10 @@ type ActionSpec struct {
 	Destructive bool              `json:"destructive,omitempty"`
 	// Answers means that people run it for what it returns, so Bright shows that on a page.
 	Answers bool `json:"answers,omitempty"`
+	// Single means that it runs on one record at a time, not on a selection.
+	Single bool `json:"single,omitempty"`
+	// Sends means that it gives work or words to somebody: for several records it asks first.
+	Sends bool `json:"sends,omitempty"`
 }
 
 // Catalog holds the live registry of all ActionSpecs. Strictly encapsulated.

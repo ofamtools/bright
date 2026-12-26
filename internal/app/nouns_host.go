@@ -54,6 +54,8 @@ func (a *App) catalogActions() []page.Action {
 			When:        sp.When,
 			TargetKinds: targets,
 			Answers:     sp.Answers,
+			Single:      sp.Single,
+			Sends:       sp.Sends,
 		}
 	}
 	return out
