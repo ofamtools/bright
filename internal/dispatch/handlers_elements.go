@@ -376,6 +376,9 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if d.answersSystemAsk(ctx, rec) {
 			return Result{ActionID: actionID, Message: "Look at it once more", Data: rec}, true, nil
 		}
+		if handled, message, err := d.answersStep(ctx, rec); handled {
+			return Result{ActionID: actionID, Message: message, Data: rec}, true, err
+		}
 		ans = replyText(rec)
 		d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), ans)
 		if rec.StringProp("paneId") != "" && d.mux != nil {
@@ -436,7 +439,7 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		}
 		updated := make([]domain.Record, 0, len(pairs))
 		byPane := map[string][]domain.Record{}
-		var paneOrder []string
+		var paneOrder, held []string
 		for _, p := range pairs {
 			patch := p.patch
 			if patch == nil {
@@ -450,6 +453,12 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			if d.answersSystemAsk(ctx, rec) {
 				continue
 			}
+			if handled, _, err := d.answersStep(ctx, rec); handled {
+				if err != nil {
+					held = append(held, rec.Title()+": "+err.Error())
+				}
+				continue
+			}
 			d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), p.answer)
 			if pid := rec.StringProp("paneId"); pid != "" {
 				asker, _ := d.askerOf(ctx, rec)
@@ -461,7 +470,6 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			}
 		}
 		forwarded := 0
-		var held []string
 		var waiting []Sending
 		if d.mux != nil {
 			for _, pid := range paneOrder {

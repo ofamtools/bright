@@ -19,6 +19,7 @@ type fakeDesk struct {
 	sent            []string
 	typed, busy, at bool
 	asks            bool
+	typedAtWork     int // how many texts went to a busy agent
 	away            time.Duration
 	draft           string         // what typed stands for, if it is known exactly
 	panes           []mux.PaneInfo // instead of p1
@@ -72,6 +73,10 @@ func (f *fakeDesk) Deliver(pane, text string, _, force bool) (bool, error) {
 	f.to = append(f.to, pane)
 	f.sent = append(f.sent, text)
 	return true, nil
+}
+func (f *fakeDesk) DeliverAtWork(pane, text string) (bool, error) {
+	f.typedAtWork++
+	return f.Deliver(pane, text, true, false)
 }
 func (f *fakeDesk) SendLine(_, text string, _ bool) error {
 	f.sent = append(f.sent, "raw "+text)

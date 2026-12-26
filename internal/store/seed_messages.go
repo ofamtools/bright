@@ -39,6 +39,8 @@ func messageNoun() domain.NounSchema {
 			{Name: "batchId", Label: "Questionnaire", Type: domain.PropString},
 			{Name: "questionPaneId", Label: "Question Seen In", Type: domain.PropRef, TargetKind: "pane"},
 			{Name: "toShell", Label: "For a Plain Shell", Type: domain.PropBool},
+			{Name: domain.AlsoAtWork, Label: "Also While It Works", Type: domain.PropBool, Description: alsoAtWorkHelp},
+			{Name: domain.SentAtWork, Label: "Went Out While It Worked", Type: domain.PropBool},
 		},
 	}
 }
@@ -114,6 +116,8 @@ func seedPaneQueueProp(ctx context.Context, s *Store) error {
 	if err := addProperties(ctx, s, "message", []map[string]any{
 		{"name": "questionPaneId", "label": "Question Seen In", "type": string(domain.PropRef), "targetKind": "pane"},
 		{"name": "toShell", "label": "For a Plain Shell", "type": string(domain.PropBool)},
+		{"name": domain.AlsoAtWork, "label": "Also While It Works", "type": string(domain.PropBool), "description": alsoAtWorkHelp},
+		{"name": domain.SentAtWork, "label": "Went Out While It Worked", "type": string(domain.PropBool)},
 	}); err != nil {
 		return err
 	}

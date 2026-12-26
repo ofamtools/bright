@@ -64,7 +64,7 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "file.add_texts", "file.replace":
 		return d.dispatchFile(ctx, actionID, args)
 
-	case "check_in.answer", "check_in.list":
+	case "check_in.answer", "check_in.list", "check_in.go_on":
 		return d.dispatchCheckIn(ctx, actionID, args)
 
 	case "pipeline.read_file":

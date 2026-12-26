@@ -29,6 +29,7 @@ type paneDesk interface {
 	Draft(paneID string) (text string, exact bool)
 	ClearDraft(paneID, want string) bool
 	PutDraft(paneID, text string) bool
+	DeliverAtWork(paneID, text string) (bool, error)
 }
 
 // Courier sends the messages that may go, one at a time and in order.
@@ -141,6 +142,11 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 			}
 			continue
 		}
+		// What goes to an agent at work does not wait behind what waits for the end of the work.
+		lane, atWork := paneID, c.goesAtWork(ctx, rec, info) && !okay.Force && !okay.Urgent
+		if atWork {
+			lane += " at work"
+		}
 		if !approved {
 			may, why := c.mayGo(ctx, paneID)
 			if !may && why == "" {
@@ -150,23 +156,25 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 			case holds: // only this one; what comes after it goes on
 				continue
 			case thinking:
-				held[paneID] = true
+				held[lane] = true
 				continue
 			}
 			needed[paneID] = true
-			if held[paneID] { // the order stays
+			if held[lane] { // the order stays
 				c.explain(ctx, rec, "An earlier message goes first")
 				continue
 			}
 			if now.Before(c.next[paneID]) {
-				held[paneID] = true
+				held[lane] = true
 				continue
 			}
-			if may {
+			if may && atWork {
+				why = c.blockedAtWork(info)
+			} else if may {
 				why = c.blocked(ctx, info, false)
 			}
 			if why != "" {
-				held[paneID] = true
+				held[lane] = true
 				c.explain(ctx, rec, why)
 				continue
 			}
@@ -177,9 +185,12 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 			if c.store.OkayIfNone(ctx, rec.ID, okay) != nil {
 				continue
 			}
-			if !c.send(ctx, rec, okay) {
-				held[paneID] = true
+			if !c.send(ctx, rec, okay, atWork) {
+				held[lane] = true
 				_ = c.store.TakeBackOkayFrom(ctx, rec.ID, paneID)
+				if atWork {
+					c.explain(ctx, rec, "Its input box is not there to type in")
+				}
 			}
 			continue
 		}
@@ -188,7 +199,6 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 			continue
 		}
 		// The user's own text does not wait behind an agent's text, only behind their own.
-		lane := paneID
 		if okay.Urgent {
 			lane += " urgent"
 		}
@@ -197,10 +207,12 @@ func (c *Courier) round(ctx context.Context, now time.Time) {
 		case okay.Force: // the user looked, so nothing holds it up
 		case held[lane]:
 			why = "An earlier message goes first"
+		case atWork:
+			why = c.blockedAtWork(info)
 		default:
 			why = c.blocked(ctx, info, okay.Urgent)
 		}
-		if why == "" && !c.send(ctx, rec, okay) {
+		if why == "" && !c.send(ctx, rec, okay, atWork) {
 			why = "Bright could not type it in yet and tries again"
 		}
 		if why != "" {
@@ -218,7 +230,7 @@ func (c *Courier) blocked(ctx context.Context, pane mux.PaneInfo, urgent bool) s
 	case !urgent && c.desk.Asking(pane.ID):
 		return "That agent is asking the owner something"
 	case !urgent && !ready:
-		return "That agent is at work"
+		return domain.NoteAtWork
 	case c.desk.BoxEmpty(pane.ID) || ready && c.makeRoom(ctx, pane.ID):
 		return ""
 	case pane.Box != mux.BoxUnsure:
@@ -282,18 +294,27 @@ func (c *Courier) mayGo(ctx context.Context, paneID string) (may bool, why strin
 	return true, ""
 }
 
-func (c *Courier) send(ctx context.Context, rec domain.Record, okay store.MessageOkay) bool {
+func (c *Courier) send(ctx context.Context, rec domain.Record, okay store.MessageOkay, atWork bool) bool {
 	paneID := rec.StringProp("paneId")
 	// The claim comes before the send: after a crash, a lost message beats a double one.
 	if claimed, err := c.store.ClaimMessage(ctx, rec.ID, okay.Text, paneID); err != nil || !claimed {
 		return false
 	}
-	sent, err := c.desk.Deliver(paneID, okay.Text, rec.BoolProp("submit"), okay.Force)
+	var sent bool
+	var err error
+	if atWork {
+		sent, err = c.desk.DeliverAtWork(paneID, okay.Text)
+	} else {
+		sent, err = c.desk.Deliver(paneID, okay.Text, rec.BoolProp("submit"), okay.Force)
+	}
 	if err != nil || !sent {
 		_ = c.store.ReleaseMessage(ctx, rec.ID)
 		return false
 	}
 	c.next[paneID] = time.Now().Add(courierGap)
+	if atWork {
+		_, _ = c.store.Patch(ctx, rec.Ref(), map[string]any{domain.SentAtWork: true})
+	}
 	_ = c.d.messageSent(ctx, rec)
 	return true
 }

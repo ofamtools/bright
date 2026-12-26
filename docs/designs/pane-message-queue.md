@@ -177,7 +177,7 @@ There is no question when you leave a pane, and no corner notice. The mark stays
 | Your text is not known exactly | The pane stays blocked, with the mark. The sender reads "Unsent text is in that input box". |
 | Codex takes the enter for a part of a pasted text, so a message stays in the box | Bright waits longer before the enter, looks if the box is empty, and presses enter again if not. |
 | A tool's status line changes all the time | The tool's own "my turn is over" counts more than output. This needs its hooks. |
-| The agent is in a very long turn | The message waits for the end of the turn. The sender reads "That agent is at work". |
+| The agent is in a very long turn | The message waits for the end of the turn. The sender reads "That agent is at work". Only the question to the agent of a pipeline step what takes so long is typed in before that, into an empty box, and only if the program keeps what is typed while it works (`keepsTypingAtWork` on its harness). |
 
 "Known exactly" means that the keys and the screen tell the same text, and the caret is at its end. Pasted text that the tool shows as one sign, a recalled prompt, or an escape in the text make it not exact. A shell pane never qualifies. `pane.set_draft_aside` turns it off.
 

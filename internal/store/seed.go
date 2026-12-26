@@ -32,7 +32,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s)); err != nil {
+	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s), seedFolderLists(ctx, s), seedRunProperties(ctx, s), seedStepCheckIns(ctx, s), seedTypingAtWork(ctx, s)); err != nil {
 		return err
 	}
 	if err := seedTaskBodies(ctx, s); err != nil {
@@ -1782,6 +1782,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "mode", Type: domain.PropString},
 				{Name: "interactiveArgs", Type: domain.PropString},
 				{Name: "batchArgs", Type: domain.PropString},
+				{Name: domain.KeepsTyping, Label: keepsTypingLabel, Type: domain.PropBool, Description: keepsTypingHelp},
 			},
 		},
 		{
@@ -2022,6 +2023,8 @@ func defaultHarnesses() map[string]map[string]any {
 			"interactiveArgs": "",
 			"batchArgs":       "-p --output-format text",
 			"description":     "Anthropic Claude Code CLI agent",
+
+			domain.KeepsTyping: true,
 		},
 		"codex": {
 			"title":           "OpenAI Codex",
@@ -2032,6 +2035,8 @@ func defaultHarnesses() map[string]map[string]any {
 			"interactiveArgs": "",
 			"batchArgs":       "exec",
 			"description":     "OpenAI Codex CLI coding agent",
+
+			domain.KeepsTyping: true,
 		},
 		"antigravity": {
 			"title":           "Antigravity (agy)",
@@ -2042,6 +2047,8 @@ func defaultHarnesses() map[string]map[string]any {
 			"interactiveArgs": "",
 			"batchArgs":       "-p --output-format text",
 			"description":     "Google Antigravity CLI agent",
+
+			domain.KeepsTyping: true,
 		},
 		"omp": {
 			"title":           "Oh My Pi (omp)",
@@ -2052,6 +2059,8 @@ func defaultHarnesses() map[string]map[string]any {
 			"interactiveArgs": "",
 			"batchArgs":       "-p",
 			"description":     "Oh My Pi multi-model CLI agent",
+
+			domain.KeepsTyping: true,
 		},
 		"shell": {
 			"title":           "Interactive Shell",
@@ -2062,6 +2071,8 @@ func defaultHarnesses() map[string]map[string]any {
 			"interactiveArgs": "-l",
 			"batchArgs":       "-lc",
 			"description":     "Local interactive shell pane",
+
+			domain.KeepsTyping: false,
 		},
 	}
 }

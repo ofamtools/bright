@@ -48,6 +48,7 @@ const (
 
 // Notes that the app also reads.
 const (
+	NoteAtWork    = "That agent is at work"
 	NoteOkayed    = "It goes as soon as that pane is free"
 	NotePaneEnded = "The pane has ended"
 	NoteNoPane    = "Choose which agent gets it"
@@ -134,3 +135,10 @@ func WaitingMark(pane Record) string {
 	}
 	return ""
 }
+
+// How a message goes to an agent that works.
+const (
+	AlsoAtWork  = "alsoAtWork"        // on a message: it does not wait for the end of the work
+	SentAtWork  = "sentAtWork"        // on a message: the agent worked when it was typed in
+	KeepsTyping = "keepsTypingAtWork" // on a harness: its program keeps what is typed then
+)

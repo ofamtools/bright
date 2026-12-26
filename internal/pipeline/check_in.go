@@ -33,6 +33,7 @@ type CheckInPlan struct {
 	RunID, TaskID, PaneID, Token string
 	Number                       int
 	Started, Since               time.Time
+	RestUntil                    time.Time // the owner let the agent go on until then
 }
 
 // PlanCheckIn writes down the next question for an agent. Planning the same one twice makes one.
@@ -46,18 +47,29 @@ func PlanCheckIn(ctx context.Context, st *store.Store, step StepSpec, p CheckInP
 		"runId": p.RunID, "stepId": step.ID, "paneId": p.PaneID, "taskId": p.TaskID, "token": p.Token,
 		"startedAt": stamp(p.Started),
 	}
-	maps.Copy(props, NextCheckIn(step, p.Started, p.Since))
+	if !p.RestUntil.IsZero() {
+		props["restUntil"] = stamp(p.RestUntil)
+	}
+	maps.Copy(props, NextCheckIn(step, p.Started, p.Since, p.RestUntil))
 	return st.Create(store.Automatic(ctx), ref.Kind, ref.ID, props)
 }
 
-// NextCheckIn is what a planned check-in says about the first question after since.
-func NextCheckIn(step StepSpec, started, since time.Time) map[string]any {
+// NextCheckIn is what a planned check-in says about the first question after since, or about the
+// one that stands at the end of the rest that the owner gave the agent.
+func NextCheckIn(step StepSpec, started, since, restUntil time.Time) map[string]any {
 	next := step.Next(since.Truncate(time.Second).Sub(started.Truncate(time.Second)))
-	due := stamp(started.Add(next.After))
-	if step.NoCheckIns {
+	at := started.Add(next.After)
+	if next.After > 0 && restUntil.After(at) {
+		at = restUntil
+		if last, ok := step.Last(restUntil.Sub(started)); ok {
+			next = last
+		}
+	}
+	due := stamp(at)
+	if step.NoCheckIns || next.After == 0 {
 		due = ""
 	}
-	return map[string]any{"since": stamp(since), "dueAt": due, "text": next.Text, "wantsAnswer": next.Long}
+	return map[string]any{"since": stamp(since), "dueAt": due, "text": next.Text, "wantsAnswer": next.Long, "asksIfStuck": next.Stuck}
 }
 
 // stamp leaves out what is smaller than a second, always in the same way, so that a question that
@@ -121,7 +133,16 @@ func CheckInMessage(step StepSpec, plan domain.Record) string {
 		}
 		return text + "\n\nTo hand it in:\n  bright pipeline complete_step" + ids + end
 	}
-	return text + "\n\nAnswer with this command, a text here is not read:\n  bright check_in answer" + ids +
-		" --doing \"<what you do now>\" --holdup \"<what holds it up, or nothing>\" --left \"<what is still to do>\"" +
-		"\nAdd --stuck if you cannot go on or need something from the owner. Then keep going."
+	command := "\n  bright check_in answer" + ids +
+		" --doing \"<what you do now>\" --holdup \"<what holds it up, or nothing>\" --left \"<what is still to do>\""
+	if !plan.BoolProp("asksIfStuck") {
+		return text + "\n\nAnswer with this command, a text here is not read:" + command +
+			"\nAdd --stuck if you cannot go on or need something from the owner. Then keep going."
+	}
+	return text + "\n\nIf you are stuck, send a stuck status now with Bright's MCP tool check_in.answer: " +
+		fmt.Sprintf(`{"stuck": true, "doing": "<what you do now>", "holdup": "<what you need>", "left": "<what is still to do>", "runId": %q, "stepId": %q, "paneId": %q, "token": %q}`,
+			plan.StringProp("runId"), step.ID, plan.StringProp("paneId"), plan.StringProp("token")) +
+		"\nIf you are not stuck, answer the same way without stuck: what is left." +
+		"\nWithout MCP, use this command, with --stuck if you are stuck:" + command +
+		"\nA text here is not read. After that go on with your work. When you are done, hand it in as usual."
 }
