@@ -537,3 +537,23 @@ func TestGoingOnWithoutTheCopyKeepsWhatOnlyThatHad(t *testing.T) {
 	}
 	gitIn(t, repo, "rev-parse", "--verify", "work")
 }
+
+func TestCleanupTakesItsFolderOffTheTrustedOnes(t *testing.T) {
+	st, _, wt := trackedTree(t)
+	file := filepath.Join(t.TempDir(), "settings.json")
+	real := gittrack.Canonical(wt)
+	if err := os.WriteFile(file, []byte(`{"trustedWorkspaces":["/mine","`+real+`"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Upsert(t.Context(), domain.TrustedFolderKind, "one", map[string]any{
+		"state": domain.TrustAdded, "program": "antigravity", "folder": real, "worktreePath": real, "file": file,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CleanupWorktreeNow(t.Context(), st, record(t, st).ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(file); string(got) != `{"trustedWorkspaces":["/mine"]}` {
+		t.Fatalf("the list: %s", got)
+	}
+}

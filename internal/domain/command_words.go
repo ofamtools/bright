@@ -305,6 +305,9 @@ func startedBy(words, sets []string, depth int) ([]CommandWords, bool) {
 	if name == "function" {
 		return nil, false
 	}
+	if name == "command" && onlyLooksUp(words[1:]) {
+		return nil, true
+	}
 	if withValue, ok := starters[name]; ok {
 		rest, sure := pastFlags(words[1:], withValue, strings.HasSuffix(name, "timeout"))
 		if !sure {
@@ -313,23 +316,80 @@ func startedBy(words, sets []string, depth int) ([]CommandWords, bool) {
 		return startedBy(rest, sets, depth)
 	}
 	if slices.Contains(shellNames, name) {
-		for i, arg := range words[1:] {
-			if !strings.HasPrefix(arg, "-") {
-				break
+		if script, ok := shellScript(name, words[1:]); ok {
+			found, sure := programsIn(script, depth+1)
+			for n := range found {
+				found[n].Sets = append(slices.Clone(sets), found[n].Sets...)
 			}
-			if !strings.HasPrefix(arg, "--") && strings.Contains(arg, "c") {
-				if i+2 >= len(words) {
-					break
-				}
-				found, sure := programsIn(words[i+2], depth+1)
-				for n := range found {
-					found[n].Sets = append(slices.Clone(sets), found[n].Sets...)
-				}
-				return found, sure
-			}
+			return found, sure
 		}
 	}
 	return []CommandWords{{Program: words[0], Args: words[1:], Sets: sets}}, true
+}
+
+// onlyLooksUp reports whether command has -v or -V among its flags, alone or in a group such as
+// -pv. Then it only says where a program is.
+func onlyLooksUp(args []string) bool {
+	for _, arg := range args {
+		if arg == "--" || len(arg) < 2 || arg[0] != '-' {
+			return false
+		}
+		if arg[1] != '-' && strings.ContainsAny(arg, "vV") {
+			return true
+		}
+	}
+	return false
+}
+
+// shellScript is the text that a shell runs because of -c: the first word after all flags. ok is
+// false when there is none, and when the shell only checks the text (-n, noexec).
+func shellScript(shell string, args []string) (script string, ok bool) {
+	hasScript, onlyChecks := false, false
+	option := func(name string, on bool) {
+		switch strings.ToLower(strings.NewReplacer("-", "", "_", "").Replace(name)) {
+		case "noexec", "noexecute":
+			onlyChecks = on
+		case "exec": // zsh and ksh know each option by its opposite too
+			onlyChecks = !on
+		}
+	}
+	for len(args) > 0 && len(args[0]) > 1 && (args[0][0] == '-' || args[0][0] == '+') {
+		arg, on := args[0], args[0][0] == '-'
+		args = args[1:]
+		if arg == "--" {
+			break
+		}
+		if strings.HasPrefix(arg, "--") {
+			option(arg, true)
+			continue
+		}
+	letters:
+		for i, letter := range arg[1:] {
+			switch letter {
+			case 'c':
+				hasScript = true // +c does the same
+			case 'n':
+				onlyChecks = on
+			case 'o':
+				// The name of an option: the next word, or in some shells the rest of this one.
+				if rest := arg[i+2:]; rest != "" && slices.Contains([]string{"zsh", "ksh", "fish"}, shell) {
+					option(rest, on)
+					break letters
+				}
+				if len(args) > 0 {
+					option(args[0], on)
+					args = args[1:]
+				}
+			}
+		}
+	}
+	if len(args) > 0 && args[0] == "-" { // the same as --
+		args = args[1:]
+	}
+	if !hasScript || onlyChecks || len(args) == 0 {
+		return "", false
+	}
+	return args[0], true
 }
 
 // pastFlags goes to the program after env, sudo and the like. number is true when a number

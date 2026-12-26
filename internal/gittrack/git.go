@@ -51,6 +51,12 @@ func (g gitDir) global() []string {
 }
 
 func (g gitDir) run(ctx context.Context, args ...string) (string, error) {
+	out, err := g.exact(ctx, args...)
+	return strings.TrimSpace(out), err
+}
+
+// exact is run with every space that git wrote, for a name that can begin or end with one.
+func (g gitDir) exact(ctx context.Context, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append(g.global(), args...)...)
@@ -60,7 +66,7 @@ func (g gitDir) run(ctx context.Context, args ...string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return strings.TrimSuffix(string(out), "\n"), nil
 }
 
 func (g gitDir) ok(ctx context.Context, args ...string) bool {

@@ -62,7 +62,7 @@ var defaults = sync.OnceValue(func() map[domain.Ref]domain.Builtin {
 		rec := domain.Record{Kind: "setting", ID: id, Props: props}
 		out[rec.Ref()] = builtinOf(rec)
 	}
-	for _, n := range slices.Concat(defaultNouns(), checklistNouns(), queueNouns(), []domain.NounSchema{
+	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), checklistNouns(), queueNouns(), []domain.NounSchema{
 		messageNoun(), changeNoun(), topicNoun(), systemSourceNoun(), decisionNoun(), dataVersionNoun(), checkInNoun(), fileNoun(),
 	}) {
 		ref := domain.Ref{Kind: "noun", ID: n.Kind}

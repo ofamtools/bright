@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/mux"
+	"bright/internal/setup"
 	"bright/internal/store"
 )
 
@@ -48,6 +49,9 @@ func (g startGate) mayStart(ctx context.Context, start domain.ProgramStart) erro
 func (d *Dispatcher) guardStarts() {
 	if panes, ok := d.mux.(*mux.Multiplexer); ok && d.store != nil {
 		panes.SetStartRules(d.store.StartRules())
+		if trust := setup.InstalledTrust(d.store); trust != nil {
+			panes.SetBeforeStart(trust.BeforeStart)
+		}
 	}
 }
 

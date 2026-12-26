@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -512,6 +513,8 @@ func backupsOf(path string) []string {
 	return out
 }
 
+var errFileChanged = errors.New("the file changed while setup was at work; run setup again")
+
 // replaceFile writes next in place of was, in one step, keeping the mode of the file and a
 // link to it. It gives up when somebody else changed the file in the meantime.
 func replaceFile(path string, was, next []byte, keep bool) (backup string, err error) {
@@ -533,20 +536,48 @@ func replaceFile(path string, was, next []byte, keep bool) (backup string, err e
 			return "", err
 		}
 	}
+	return backup, putInPlace(target, next, mode, func() error {
+		if now, err := os.ReadFile(target); existed && (err != nil || !bytes.Equal(now, was)) {
+			return errFileChanged
+		}
+		return nil
+	})
+}
+
+// replaceExisting is replaceFile for a file that must be there: one that is gone, or that cannot
+// be read any more, stays as it is and gives the error.
+func replaceExisting(path string, was, next []byte) error {
+	target, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	st, err := os.Stat(target)
+	if err != nil {
+		return err
+	}
+	return putInPlace(target, next, st.Mode().Perm(), func() error {
+		now, err := os.ReadFile(target)
+		if err == nil && !bytes.Equal(now, was) {
+			err = errFileChanged
+		}
+		return err
+	})
+}
+
+// putInPlace writes a file beside the target and renames it, if check still agrees right before.
+func putInPlace(target string, data []byte, mode os.FileMode, check func() error) error {
 	tmp := fmt.Sprintf("%s.bright-tmp-%d", target, os.Getpid())
-	if err := writeSynced(tmp, next, mode); err != nil {
-		_ = os.Remove(tmp)
-		return backup, err
+	err := writeSynced(tmp, data, mode)
+	if err == nil {
+		err = check()
 	}
-	if now, err := os.ReadFile(target); existed && (err != nil || !bytes.Equal(now, was)) {
-		_ = os.Remove(tmp)
-		return backup, fmt.Errorf("the file changed while setup was at work; run setup again")
+	if err == nil {
+		err = os.Rename(tmp, target)
 	}
-	if err := os.Rename(tmp, target); err != nil {
+	if err != nil {
 		_ = os.Remove(tmp)
-		return backup, err
 	}
-	return backup, nil
+	return err
 }
 
 func writeSynced(path string, data []byte, mode os.FileMode) error {

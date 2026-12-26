@@ -59,6 +59,7 @@ func StatefulStructs() map[string][]string {
 		"internal/page/branches/layout.go":       {"Layout"},
 		"internal/daemon/git_tracking.go":        {"gitWatch"},
 		"internal/dispatch/dispatcher.go":        {"Dispatcher"},
+		"internal/setup/trust.go":                {"Trust"},
 		"internal/render/screen.go":              {"Screen"},
 		"internal/textedit/buffer.go":            {"Buffer"},
 		"internal/cli/cli.go":                    {"Runner"},
