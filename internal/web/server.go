@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -23,6 +25,7 @@ import (
 	"bright/internal/catalog"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
+	"bright/internal/mdweb"
 	"bright/internal/mux"
 	"bright/internal/store"
 )
@@ -46,6 +49,7 @@ type Server struct {
 	url        string
 	listener   net.Listener
 	httpSrv    *http.Server
+	mdWeb      *mdweb.Handler
 	subs       map[chan domain.Event]struct{}
 	stopCh     chan struct{}
 	stopOnce   sync.Once
@@ -56,12 +60,23 @@ func NewServer(st *store.Store, cat *catalog.Catalog, m mux.Backend, disp *dispa
 	if strings.TrimSpace(addr) == "" {
 		addr = DefaultAddr
 	}
+	indexPath := "memory"
+	if st != nil && st.Path() != "" && st.Path() != ":memory:" {
+		indexPath = filepath.Join(filepath.Dir(st.Path()), "mdweb-index.json")
+	}
+	md := mdweb.NewHandler(mdweb.Config{
+		BasePath:             "/md",
+		AllowAnyLocalFile:    true,
+		IndexPath:            indexPath,
+		IndexRefreshInterval: mdweb.DefaultIndexRefreshInterval,
+	})
 	s := &Server{
 		store:      st,
 		catalog:    cat,
 		mux:        m,
 		dispatcher: disp,
 		wantAddr:   addr,
+		mdWeb:      md,
 		subs:       make(map[chan domain.Event]struct{}),
 		stopCh:     make(chan struct{}),
 	}
@@ -93,8 +108,12 @@ func (s *Server) Start() (string, error) {
 		return "", fmt.Errorf("web listen %s: %w", addr, err)
 	}
 
+	var handler http.Handler = s.routes()
+	if s.mdWeb != nil {
+		handler = s.mdWeb.WrapHostDispatch(handler)
+	}
 	httpSrv := &http.Server{
-		Handler:           s.routes(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	u := "http://" + ln.Addr().String()
@@ -119,6 +138,7 @@ func (s *Server) Stop(ctx context.Context) error {
 		s.mu.Lock()
 		srv := s.httpSrv
 		ln := s.listener
+		md := s.mdWeb
 		s.httpSrv = nil
 		s.listener = nil
 		s.url = ""
@@ -127,6 +147,9 @@ func (s *Server) Stop(ctx context.Context) error {
 			delete(s.subs, ch)
 		}
 		s.mu.Unlock()
+		if md != nil {
+			md.Close()
+		}
 		if srv != nil {
 			err = srv.Shutdown(ctx)
 		} else if ln != nil {
@@ -191,6 +214,16 @@ func (s *Server) broadcast(ev domain.Event) {
 
 func (s *Server) routes() http.Handler {
 	muxHTTP := http.NewServeMux()
+	if s.mdWeb != nil {
+		muxHTTP.Handle("/md", http.RedirectHandler("/md/", http.StatusMovedPermanently))
+		muxHTTP.Handle("/md/", s.mdWeb)
+		filesAlias := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			target := (&url.URL{Path: "/md" + r.URL.Path, RawQuery: r.URL.RawQuery}).String()
+			http.Redirect(w, r, target, http.StatusTemporaryRedirect)
+		})
+		muxHTTP.Handle("/files", filesAlias)
+		muxHTTP.Handle("/files/", filesAlias)
+	}
 	muxHTTP.HandleFunc("/", s.handleIndex)
 	muxHTTP.HandleFunc("/api/overview", s.handleOverview)
 	muxHTTP.HandleFunc("/api/live", s.handleEvents)

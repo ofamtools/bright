@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -258,7 +257,7 @@ func (r *Runner) printHelp(w io.Writer, nounFilter string) {
 	fmt.Fprintln(w, "  bright <noun> <verb> [--param val]   Execute any catalog action via CLI")
 	fmt.Fprintln(w, "  bright action run <id> [--param val] Execute any action by full catalog ID")
 	fmt.Fprintln(w, "  bright mcp serve|list|call           JSON-RPC 2.0 MCP gateway (100% catalog parity)")
-	fmt.Fprintln(w, "  bright web open|url|serve            Open or serve the live local Web UI dashboard")
+	fmt.Fprintln(w, "  bright web [PATH|open|url|serve|actions] Open a file/dir or the live local Web UI")
 	fmt.Fprintln(w, "  bright setup [sync|status|purge]     Install/sync the bright agent skill & guidance")
 	fmt.Fprintln(w, "  bright turns texts ID                All that the agent wrote for a turn, from its own file")
 	fmt.Fprintln(w, "  bright skill | bright prime          Print agent playbook or live pane/task context")
@@ -626,45 +625,5 @@ func writeAbout(w io.Writer, res dispatch.Result) error {
 			fmt.Fprintf(w, "  %-12s %-8s  %s (%s)\n", h.ID, st, h.Title, h.Binary)
 		}
 	}
-	return nil
-}
-
-func writeWarnings(w io.Writer, warnings []string) {
-	for _, msg := range warnings {
-		if strings.TrimSpace(msg) != "" {
-			fmt.Fprintf(w, "warning: %s\n", msg)
-		}
-	}
-}
-
-func writeResult(w io.Writer, res dispatch.Result, asJSON bool) error {
-	if asJSON {
-		b, err := json.MarshalIndent(res, "", "  ")
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(w, string(b))
-		return err
-	}
-	if recs, ok := res.Data.([]domain.Record); ok {
-		for _, rec := range recs {
-			fmt.Fprintf(w, "%-16s %-14s %-12s %s\n", rec.ID, rec.Kind, cmp.Or(rec.StringProp("status"), rec.StringProp("state")), rec.Title())
-		}
-		fmt.Fprintf(w, "\n%s\n", res.Message)
-		writeWarnings(w, res.Warnings)
-		return nil
-	}
-	if rec, ok := res.Data.(domain.Record); ok {
-		fmt.Fprintf(w, "%s  %s\n", rec.Ref(), rec.Title())
-		writeWarnings(w, res.Warnings)
-		return nil
-	}
-	if table, ok := res.Data.(interface{ Table() string }); ok {
-		fmt.Fprintln(w, table.Table())
-	}
-	if _, err := fmt.Fprintln(w, res.Message); err != nil {
-		return err
-	}
-	writeWarnings(w, res.Warnings)
 	return nil
 }
