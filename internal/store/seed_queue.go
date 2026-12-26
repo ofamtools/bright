@@ -88,6 +88,8 @@ func queueNouns() []domain.NounSchema {
 				{Name: "harness", Type: domain.PropRef, TargetKind: "harness"},
 				{Name: "output", Type: domain.PropText},
 				{Name: "handoff", Type: domain.PropText, Description: "What the next one has to know"},
+				{Name: "byPerson", Type: domain.PropBool, Label: "By You", Description: "You let the step pass, and no agent read it"},
+				{Name: "replacedById", Type: domain.PropRef, Label: "Newer Answer", TargetKind: "answer", Description: "What the step said later about the same commit or files. That one counts"},
 			},
 		},
 	}
@@ -111,6 +113,7 @@ func runProperties() map[string][]domain.PropertySpec {
 			{Name: "runs", Type: domain.PropEnum, Options: []string{domain.RunsAny, domain.RunsOne, domain.RunsAlone}, Default: domain.RunsAny, Description: "How many at a time: any, one, or alone without any other pipeline"},
 			{Name: "afterRestart", Type: domain.PropEnum, Label: "After a Restart", Options: []string{domain.RestartLeave, domain.RestartAgain}, Default: domain.RestartLeave, Description: "What happens with a run that a restart of the daemon cut off"},
 			{Name: "restartTimes", Type: domain.PropInt, Label: "Restart Times", Description: "At most so often"},
+			{Name: "needs", Type: domain.PropJSON, Label: "Needs", Description: "The names of the values that a run cannot begin without"},
 		},
 		"repo": {
 			{Name: "pushKey", Type: domain.PropPath, Label: "Key for Pushing", Description: "The file with the key that Bright pushes with. Without one: your own login"},

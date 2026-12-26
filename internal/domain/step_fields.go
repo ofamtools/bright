@@ -54,9 +54,10 @@ type StepFields struct {
 
 // PipelineFields are the fields of a pipeline that say how it runs.
 type PipelineFields struct {
-	Runs         string `json:"runs,omitempty"`         // any, one or alone
-	AfterRestart string `json:"afterRestart,omitempty"` // leave or again
-	RestartTimes int    `json:"restartTimes,omitempty"` // at most so often
+	Runs         string   `json:"runs,omitempty"`         // any, one or alone
+	AfterRestart string   `json:"afterRestart,omitempty"` // leave or again
+	RestartTimes int      `json:"restartTimes,omitempty"` // at most so often
+	Needs        []string `json:"needs,omitempty"`        // the values that a run cannot begin without
 }
 
 // ReadStepFields reads them from the record of a step.
@@ -78,6 +79,7 @@ func ReadStepFields(rec Record) StepFields {
 // ReadPipelineFields reads them from the record of a pipeline. What is not set is as it always was.
 func ReadPipelineFields(rec Record) PipelineFields {
 	f := PipelineFields{Runs: rec.StringProp("runs"), AfterRestart: rec.StringProp("afterRestart"), RestartTimes: rec.IntProp("restartTimes")}
+	readProp(rec, "needs", &f.Needs)
 	if f.Runs == "" {
 		f.Runs = RunsAny
 	}
