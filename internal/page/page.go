@@ -49,14 +49,14 @@ type PageTarget struct {
 	Kinds                  []string
 }
 
-// Unsaved is what is not saved in the worktrees of a record. Stamp changes with every read.
-type Unsaved struct {
-	Trees []domain.UnsavedTree
+// Dirty is what is dirty in the worktrees of a record. Stamp changes with every read.
+type Dirty struct {
+	Trees []domain.DirtyTree
 	Stamp int64
 }
 
 // Count is how many files that are.
-func (u Unsaved) Count() int {
+func (u Dirty) Count() int {
 	n := 0
 	for _, t := range u.Trees {
 		n += t.List.Count
@@ -64,10 +64,10 @@ func (u Unsaved) Count() int {
 	return n
 }
 
-// UnsavedFiles is an optional Snapshot capability: what git said last about the worktrees of a
+// DirtyFiles is an optional Snapshot capability: what git said last about the worktrees of a
 // record. It never asks git itself.
-type UnsavedFiles interface {
-	Unsaved(ref domain.Ref) Unsaved
+type DirtyFiles interface {
+	Dirty(ref domain.Ref) Dirty
 }
 
 // PageDirectory is an optional Snapshot capability exposing all built-in and custom pages.

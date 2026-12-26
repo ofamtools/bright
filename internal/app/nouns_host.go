@@ -79,7 +79,7 @@ func (d pageSnapshot) PageTargets() []page.PageTarget {
 		{ID: string(pageCoordination), Label: "Coordination", Icon: "⇄", Color: "cyan", Kinds: []string{"lane", "pane", "worktree", "repo"}},
 		{ID: string(pageNoise), Label: domain.NoiseTitle, Icon: "◉", Color: "orange", Kinds: []string{"pr"}},
 		{ID: string(pagePulls), Label: "Pull requests", Icon: "⑂", Color: "pink", Kinds: []string{"pr"}},
-		{ID: string(pageUnsaved), Label: "Unsaved", Icon: "~", Color: "orange", Kinds: []string{"worktree", "lane", "pane"}},
+		{ID: string(pageDirty), Label: "Dirty", Icon: "~", Color: "orange", Kinds: []string{"worktree", "lane", "pane"}},
 		{ID: string(pageWorktrees), Label: "Worktrees", Icon: "⌥", Color: "emerald", Kinds: []string{"worktree", "lane", "pane"}},
 		{ID: string(pageRepos), Label: "Repos", Icon: "⎇", Color: "cyan", Kinds: []string{"repo", "worktree", "lane"}},
 		{ID: string(pageWhatsNew), Label: "What's new", Icon: "✦", Color: "sky", Kinds: []string{"change"}},

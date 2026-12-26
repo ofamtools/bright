@@ -5,7 +5,7 @@
   "description": "The generic page for any record of any noun: heading, then every property, link and change.",
   "layout": { "show": "stack", "parts": [
     { "name": "hero", "use": "record.hero" },
-    { "name": "unsaved", "use": "unsaved.files" },
+    { "name": "dirty", "use": "dirty.files" },
     { "name": "details", "use": "record.details" }
   ]}
 }

@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"bright/internal/catalog"
+	"bright/internal/coordination"
 	"bright/internal/domain"
 	"bright/internal/gittrack"
 	"bright/internal/mux"
@@ -46,6 +47,7 @@ type Dispatcher struct {
 	scheduler     *scheduler.Engine
 	signals       *signals.Extractor
 	git           *gittrack.Reconciler
+	where         *coordination.Whereabouts
 	uiHook        UIEffectHandler
 	focusProvider func() any
 	owner         func() bool
@@ -85,6 +87,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 		pipeline: pipe,
 		signals:  signals.NewExtractor(st),
 		git:      gittrack.NewReconciler(st),
+		where:    coordination.NewWhereabouts(),
 	}
 	if st != nil {
 		st.GuardWrites("view", d.checkView)

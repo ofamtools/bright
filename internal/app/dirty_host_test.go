@@ -6,14 +6,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/gittrack"
 	"bright/internal/page/filelist"
 )
 
-// newUnsaved is a repo with three files that are not saved, and nobody at work.
-func newUnsaved(t *testing.T) (u *hubUI, repo string) {
+// newDirty is a repo with three dirty files, and nobody at work.
+func newDirty(t *testing.T) (u *hubUI, repo string) {
 	t.Helper()
 	for _, kv := range os.Environ() {
 		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") {
@@ -44,6 +45,12 @@ func newUnsaved(t *testing.T) (u *hubUI, repo string) {
 	write("cart.go", "one\nthe new line\n")
 	write("menu.go", "one\nmore\n")
 	write("pay.go", "pay\n")
+	old := time.Now().Add(-time.Hour) // a fresh change means that somebody is there
+	for _, name := range []string{"cart.go", "menu.go", "pay.go"} {
+		if err := os.Chtimes(filepath.Join(repo, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	u = newHub(t, 132, 40)
 	u.add("repo", "r", map[string]any{"title": "shop", "path": repo, "defaultBranch": "main"})
@@ -51,11 +58,11 @@ func newUnsaved(t *testing.T) (u *hubUI, repo string) {
 	return u, repo
 }
 
-func TestUnsavedPageKeepsTheFileAndIsOptional(t *testing.T) {
-	u, _ := newUnsaved(t)
+func TestDirtyPageKeepsTheFileAndIsOptional(t *testing.T) {
+	u, repo := newDirty(t)
 	u.press("g", "~")
-	u.waitFor("3 files that nobody is working on")
-	if n := u.a.unsavedCount(); n != 3 {
+	u.waitFor("3 dirty files that nobody is working on")
+	if n := u.a.dirtyCount(); n != 3 {
 		t.Errorf("the number beside Work is %d, want 3", n)
 	}
 	file := func(want string) {
@@ -77,19 +84,24 @@ func TestUnsavedPageKeepsTheFileAndIsOptional(t *testing.T) {
 	file("menu.go")
 	u.press("x")
 	u.waitFor("This page only reads")
+	u.press("k", "k", "g", "F") // the line of the worktree
+	if got := u.choices(); len(got) != 4 || got[0].ID != repo {
+		t.Errorf("g F on a worktree offers %v", got)
+	}
+	u.press("esc", "esc")
 
-	u.set("setting", domain.UnsavedPageSetting, "value", false)
+	u.set("setting", domain.DirtyPageSetting, "value", false)
 	u.press("g", "u")
-	if strings.Contains(u.screen(), "Unsaved") || u.a.unsavedCount() != 0 {
+	if strings.Contains(u.screen(), "Dirty") || u.a.dirtyCount() != 0 {
 		t.Errorf("the tab or its number is there with the setting off:\n%s", u.screen())
 	}
 }
 
-func TestRecordPageListsUnsavedFiles(t *testing.T) {
-	u, repo := newUnsaved(t)
+func TestRecordPageListsDirtyFiles(t *testing.T) {
+	u, repo := newDirty(t)
 	show := func() { u.press("g", "~"); u.waitFor("NOBODY"); u.press("g", "o") }
 	show()
-	u.waitFor("NOT SAVED (3)")
+	u.waitFor("DIRTY (3)")
 	for range 40 {
 		if f, _ := u.a.hostedFacts(); f.Extra["file"] == "cart.go" {
 			break
@@ -97,14 +109,18 @@ func TestRecordPageListsUnsavedFiles(t *testing.T) {
 		u.press("j")
 		u.screen()
 	}
+	u.press("g", "F")
+	if !strings.Contains(u.a.ui.statusMsg, "cart.go") {
+		t.Errorf("g F says %q", u.a.ui.statusMsg)
+	}
 	u.press("enter")
 	u.waitFor("the new line")
 	u.press("esc")
-	u.waitFor("NOT SAVED (3)")
+	u.waitFor("DIRTY (3)")
 
-	u.set("setting", domain.UnsavedOnRecordsSetting, "value", false)
+	u.set("setting", domain.DirtyOnRecordsSetting, "value", false)
 	show()
-	u.wantNoText("the page", u.screen(), "NOT SAVED")
+	u.wantNoText("the page", u.screen(), "DIRTY")
 
 	// The same facts for agents, as values and as text.
 	res, err := u.a.dispatcher.Execute(t.Context(), "changed_file.list", map[string]any{"path": repo})
@@ -114,7 +130,7 @@ func TestRecordPageListsUnsavedFiles(t *testing.T) {
 	if text := res.Data.(interface{ Table() string }).Table(); !strings.Contains(text, "pay.go") || !strings.Contains(text, "whole file") {
 		t.Errorf("list = %s", text)
 	}
-	res, err = u.a.dispatcher.Execute(t.Context(), "changed_file.diff", map[string]any{"source": "unsaved:w", "file": "cart.go"})
+	res, err = u.a.dispatcher.Execute(t.Context(), "changed_file.diff", map[string]any{"source": "dirty:w", "file": "cart.go"})
 	if err != nil {
 		t.Fatal(err)
 	}

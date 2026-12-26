@@ -87,13 +87,13 @@ func Act(command string, from domain.FileSource, file domain.ChangedFile, all []
 	case CopyPaths:
 		return []page.Effect{page.Copy{Text: strings.Join(all, "\n"), What: fmt.Sprintf("%d paths", len(all))}}
 	case GoToWorktree:
-		if from.Kind == domain.FilesUnsaved {
+		if from.Kind == domain.FilesDirty {
 			return []page.Effect{page.Open{Ref: domain.Ref{Kind: "worktree", ID: from.ID}}}
 		}
 		return no("This list is not from a worktree")
 	case GoToAgent:
-		if len(file.By.Panes) == 1 {
-			return GoTo(file.By.Panes[0])
+		if one, ok := file.By.Pane(); ok {
+			return GoTo(one)
 		} else if len(file.By.Panes) > 1 {
 			return no("It is not known which one changed it: " + file.By.Text())
 		}
@@ -127,6 +127,14 @@ func Paths(rows []Row) []string {
 		}
 	}
 	return out
+}
+
+// OnDisk is where a file is on the disk: the file, or the worktree of one that was deleted.
+func OnDisk(from domain.FileSource, f domain.ChangedFile) string {
+	if f.Letter == domain.LetterDeleted {
+		return from.Dir
+	}
+	return filepath.Join(from.Dir, f.Path)
 }
 
 // List is the place of the cursor. The page keeps the rows and passes them in.

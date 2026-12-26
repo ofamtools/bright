@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,14 +14,8 @@ import (
 	"bright/internal/store"
 )
 
-func TestUnsavedSaysWhatIsOnlyHereAndNeverMoreThanItKnowsAboutWho(t *testing.T) {
-	for _, kv := range os.Environ() {
-		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") {
-			t.Setenv(name, "")
-			_ = os.Unsetenv(name)
-		}
-	}
-	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+func TestDirtySaysWhatIsOnlyHereAndNeverMoreThanItKnowsAboutWho(t *testing.T) {
+	ownGit(t)
 	dir := gittrack.Canonical(t.TempDir())
 	repo, other := filepath.Join(dir, "shop"), filepath.Join(dir, "a")
 	if err := os.Mkdir(repo, 0o755); err != nil {
@@ -77,7 +72,11 @@ func TestUnsavedSaysWhatIsOnlyHereAndNeverMoreThanItKnowsAboutWho(t *testing.T) 
 		t.Fatal(err)
 	}
 	write(t, filepath.Join(repo, "cart.go"), "one\n")
-	write(t, filepath.Join(repo, "menu.go"), "saved\n")
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(filepath.Join(repo, "cart.go"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(repo, "menu.go"), "committed\n")
 	git(t, repo, "commit", "-qm", "menu", "menu.go")
 	index, err := os.ReadFile(filepath.Join(repo, ".git", "worktrees", "a", "index"))
 	if err != nil {
@@ -88,7 +87,7 @@ func TestUnsavedSaysWhatIsOnlyHereAndNeverMoreThanItKnowsAboutWho(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := recs.Unsaved(t.Context())
+	b, err := recs.Dirty(t.Context(), NewWhereabouts())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +98,7 @@ func TestUnsavedSaysWhatIsOnlyHereAndNeverMoreThanItKnowsAboutWho(t *testing.T) 
 	if want := []string{"w-main", "w-gone", "w-a"}; !slices.Equal(order, want) {
 		t.Fatalf("the worktrees are %v, want %v", order, want)
 	}
-	if n := b.Counts(); n != (domain.UnsavedCounts{Nobody: 1, Worked: 4, Commits: 1, Unread: 1}) {
+	if n := b.Counts(); n != (domain.DirtyCounts{Nobody: 1, Worked: 4, Commits: 1, Unread: 1}) {
 		t.Errorf("counts = %+v", n)
 	}
 	a, _ := b.Tree("w-a")
@@ -142,5 +141,84 @@ func TestUnsavedSaysWhatIsOnlyHereAndNeverMoreThanItKnowsAboutWho(t *testing.T) 
 	}
 	if after, _ := os.ReadFile(filepath.Join(repo, ".git", "worktrees", "a", "index")); string(after) != string(index) {
 		t.Error("reading wrote the index of the worktree")
+	}
+}
+
+// ownGit keeps the settings of whoever runs the tests out of git.
+func ownGit(t *testing.T) {
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "GIT_") {
+			t.Setenv(name, "")
+			_ = os.Unsetenv(name)
+		}
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+}
+
+func TestDirtyFindsSubagentsByTheirCallsAndNeverCallsAFreshWorktreeLeft(t *testing.T) {
+	ownGit(t)
+	dir := gittrack.Canonical(t.TempDir())
+	st, err := store.Open(filepath.Join(dir, "bright.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	now := time.Now()
+	stamp := func(before time.Duration) string { return now.Add(-before).UTC().Format(time.RFC3339Nano) }
+	// shop-a begins with the path of shop; both are worktrees.
+	for name, age := range map[string]time.Duration{"shop": time.Hour, "shop-a": 3 * time.Minute, "fresh": time.Minute, "left": time.Hour} {
+		tree := filepath.Join(dir, name)
+		if err := os.Mkdir(tree, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		git(t, tree, "init", "-qb", "main")
+		write(t, filepath.Join(tree, "cart.go"), "one\n")
+		if err := os.Chtimes(filepath.Join(tree, "cart.go"), now.Add(-age), now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.Upsert(t.Context(), "worktree", name, map[string]any{"path": tree, "branch": "main", "status": "active"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	talk := filepath.Join(dir, "talk.jsonl")
+	helper := filepath.Join(dir, "talk", "subagents", "agent-1")
+	if err := os.MkdirAll(filepath.Dir(helper), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write(t, talk, "")
+	write(t, helper+".meta.json", `{"description":"Build the cart"}`)
+	write(t, helper+".jsonl", `{"type":"assistant","timestamp":"`+stamp(4*time.Minute)+`","cwd":"`+filepath.Join(dir, "left")+`","message":{"content":[{"type":"tool_use","id":"1","name":"Bash","input":{"command":"cd `+filepath.Join(dir, "shop-a")+` && make"}}]}}
+{"type":"user","timestamp":"`+stamp(2*time.Minute)+`","message":{"content":[{"type":"tool_result","tool_use_id":"1"}]}}
+`)
+	for kind, props := range map[string]map[string]any{
+		"pane": {"title": "claude", "runStatus": "running", "worktreeId": "shop"},
+		"turn": {"paneId": "pane", "status": "working", "harness": "claude", "transcriptPath": talk, "prompt": "go"},
+	} {
+		if _, err := st.Upsert(t.Context(), kind, kind, props); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recs, err := Load(t.Context(), st, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := recs.Dirty(t.Context(), NewWhereabouts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{
+		"shop":   "true|claude, not at work now|not known",
+		"shop-a": "true|claude › Build the cart, at work for 4m|likely claude › Build the cart",
+		"fresh":  "true|somebody, not known who, 1m ago|not known",
+		"left":   "false|no agent that Bright knows of|not known",
+	} {
+		tree, _ := b.Tree(id)
+		got := fmt.Sprintf("%v|%s|", tree.WorkedOn(), tree.AgentText(now))
+		for _, f := range tree.List.Files {
+			got += f.By.Text()
+		}
+		if got != want {
+			t.Errorf("%s = %q, want %q", id, got, want)
+		}
 	}
 }

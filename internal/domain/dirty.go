@@ -9,10 +9,10 @@ import (
 )
 
 const (
-	// UnsavedPageSetting shows the tab Unsaved on Work, and its count in the list of pages.
-	UnsavedPageSetting = "ui.unsaved_page"
-	// UnsavedOnRecordsSetting shows unsaved files on worktree, repo, lane and pane pages.
-	UnsavedOnRecordsSetting = "ui.unsaved_on_records"
+	// DirtyPageSetting shows the tab Dirty on Work, and its count in the list of pages.
+	DirtyPageSetting = "ui.dirty_page"
+	// DirtyOnRecordsSetting shows dirty files on worktree, repo, lane and pane pages.
+	DirtyOnRecordsSetting = "ui.dirty_on_records"
 )
 
 // How sure it is who changed a file.
@@ -30,8 +30,18 @@ type ChangedBy struct {
 }
 
 // Text names all who can have done it. A guess is never written like a fact.
-func (b ChangedBy) Text() string {
-	names := paneNames(b.Panes)
+func (b ChangedBy) Text() string { return b.named(paneNames(b.Panes)) }
+
+// Short is Text for a narrow column: a subagent goes without the name of its pane.
+func (b ChangedBy) Short() string {
+	names := make([]string, len(b.Panes))
+	for i, p := range b.Panes {
+		names[i] = cmp.Or(p.Helper, p.Name)
+	}
+	return b.named(names)
+}
+
+func (b ChangedBy) named(names []string) string {
 	switch {
 	case b.Sureness == WhoLikely && len(names) > 0:
 		return "likely " + names[0]
@@ -46,10 +56,18 @@ func (b ChangedBy) Is(paneID string) bool {
 	return slices.ContainsFunc(b.Panes, func(p WorkPane) bool { return p.ID == paneID })
 }
 
+// Pane is the pane to go to. Subagents of one pane are in that pane.
+func (b ChangedBy) Pane() (WorkPane, bool) {
+	if len(b.Panes) == 0 || slices.ContainsFunc(b.Panes, func(p WorkPane) bool { return p.ID != b.Panes[0].ID }) {
+		return WorkPane{}, false
+	}
+	return b.Panes[0], true
+}
+
 func paneNames(panes []WorkPane) []string {
 	out := make([]string, len(panes))
 	for i, p := range panes {
-		out[i] = p.Name
+		out[i] = p.Label()
 	}
 	return out
 }
@@ -61,16 +79,16 @@ type SavedCommit struct {
 	At      time.Time `json:"at"`
 }
 
-// SetAside is a bundle of changes that git keeps out of sight (git: stash).
-type SetAside struct {
+// Stash is one entry of git stash: changes that git keeps out of sight.
+type Stash struct {
 	Title string    `json:"title"`
 	Files int       `json:"files"`
 	ByGit bool      `json:"byGit,omitempty"` // a pull or a rebase made it, not a person
 	At    time.Time `json:"at"`
 }
 
-// UnsavedTree is one worktree with all in it that is not saved, or is only on this Mac.
-type UnsavedTree struct {
+// DirtyTree is one worktree with all in it that is dirty or not pushed.
+type DirtyTree struct {
 	WorktreeID string        `json:"worktreeId"`
 	RepoID     string        `json:"repoId"`
 	Repo       string        `json:"repo"`
@@ -82,23 +100,27 @@ type UnsavedTree struct {
 	TaskID     string        `json:"taskId,omitempty"`
 	Lanes      []WorkLane    `json:"lanes,omitempty"`
 	Panes      []WorkPane    `json:"panes,omitempty"`  // open ones
-	AtWork     []WorkPane    `json:"atWork,omitempty"` // those of them with a turn running
+	AtWork     []WorkPane    `json:"atWork,omitempty"` // who works there now, also subagents
 	WorkSince  time.Time     `json:"workSince,omitzero"`
-	LastWork   time.Time     `json:"lastWork,omitzero"`         // the end of the last turn there
-	List       FileList      `json:"list"`                      // the oldest change first
-	Commits    []SavedCommit `json:"commitsOnlyHere,omitempty"` // the newest first
-	CommitsN   int           `json:"commitsOnlyHereCount"`
+	LastWork   time.Time     `json:"lastWork,omitzero"`          // the last time that an agent was at work there
+	Somebody   time.Time     `json:"somebodyWroteAt,omitzero"`   // a change a moment ago, and it is not known whose
+	List       FileList      `json:"list"`                       // the oldest change first
+	Commits    []SavedCommit `json:"commitsNotPushed,omitempty"` // the newest first
+	CommitsN   int           `json:"commitsNotPushedCount"`
 	NoRemote   bool          `json:"noRemote,omitempty"` // the repo has no other place at all
-	Aside      []SetAside    `json:"setAside,omitempty"`
+	Stashes    []Stash       `json:"stashes,omitempty"`
 }
 
-// WorkedOn reports whether an open pane uses the worktree.
-func (t UnsavedTree) WorkedOn() bool { return len(t.Panes) > 0 }
+// WorkedOn reports whether somebody works in the worktree: an open pane uses it, an agent is at
+// work there, or files changed a moment ago.
+func (t DirtyTree) WorkedOn() bool {
+	return len(t.Panes) > 0 || len(t.AtWork) > 0 || !t.Somebody.IsZero()
+}
 
-// OnlyThisMac reports whether the worktree has something saved that is nowhere else.
-func (t UnsavedTree) OnlyThisMac() bool { return t.CommitsN > 0 || len(t.Aside) > 0 }
+// NotPushed reports whether the worktree has commits or stashes that are only on this Mac.
+func (t DirtyTree) NotPushed() bool { return t.CommitsN > 0 || len(t.Stashes) > 0 }
 
-func (t UnsavedTree) oldest() time.Time {
+func (t DirtyTree) oldest() time.Time {
 	var at time.Time
 	for _, f := range t.List.Files {
 		if !f.ChangedAt.IsZero() && (at.IsZero() || f.ChangedAt.Before(at)) {
@@ -109,10 +131,12 @@ func (t UnsavedTree) oldest() time.Time {
 }
 
 // AgentText says who is in the worktree, in a few words.
-func (t UnsavedTree) AgentText(now time.Time) string {
+func (t DirtyTree) AgentText(now time.Time) string {
 	switch {
 	case len(t.AtWork) > 0:
 		return joinAnd(paneNames(t.AtWork)) + ", at work for " + strings.Replace(ShortAge(now.Sub(t.WorkSince)), "now", "less than 1m", 1)
+	case !t.Somebody.IsZero():
+		return "somebody, not known who, " + Ago(t.Somebody, now)
 	case t.WorkedOn() && t.LastWork.IsZero():
 		return joinAnd(paneNames(t.Panes)) + ", not at work now"
 	case t.WorkedOn():
@@ -135,29 +159,32 @@ func joinAnd(names []string) string {
 	if len(names) > 3 {
 		return fmt.Sprintf("%s and %d more", strings.Join(names[:2], ", "), len(names)-2)
 	}
-	return strings.Join(names, " and ")
+	if last := len(names) - 1; last > 0 {
+		return strings.Join(names[:last], ", ") + " and " + names[last]
+	}
+	return strings.Join(names, "")
 }
 
-// UnsavedBoard is all of that for the worktrees that Bright knows, at one moment. Worktrees where
-// all is saved are only counted.
-type UnsavedBoard struct {
-	Trees  []UnsavedTree `json:"worktrees"`
+// DirtyBoard is all of that for the worktrees that Bright knows, at one moment. Worktrees where
+// nothing is dirty are only counted.
+type DirtyBoard struct {
+	Trees  []DirtyTree   `json:"worktrees"`
 	Looked int           `json:"worktreesRead"`
 	ReadAt time.Time     `json:"readAt"`
 	Took   time.Duration `json:"-"`
 }
 
-// NewUnsavedBoard puts the worktrees in their order (nobody is working on it, then being worked
-// on, each with the oldest change first) and marks files that are unsaved in two worktrees.
-func NewUnsavedBoard(trees []UnsavedTree, now time.Time) UnsavedBoard {
-	b := UnsavedBoard{Looked: len(trees), ReadAt: now}
+// NewDirtyBoard puts the worktrees in their order (nobody is working on it, then being worked
+// on, each with the oldest change first) and marks files that are dirty in two worktrees.
+func NewDirtyBoard(trees []DirtyTree, now time.Time) DirtyBoard {
+	b := DirtyBoard{Looked: len(trees), ReadAt: now}
 	for _, t := range trees {
-		if t.List.Count > 0 || t.OnlyThisMac() || t.Problem != "" {
+		if t.List.Count > 0 || t.NotPushed() || t.Problem != "" {
 			t.List.OldestFirst()
 			b.Trees = append(b.Trees, t)
 		}
 	}
-	slices.SortStableFunc(b.Trees, func(x, y UnsavedTree) int {
+	slices.SortStableFunc(b.Trees, func(x, y DirtyTree) int {
 		if x.WorkedOn() != y.WorkedOn() {
 			if y.WorkedOn() {
 				return -1
@@ -181,7 +208,7 @@ func oldFirst(x, y time.Time) int {
 	return -1
 }
 
-func (b UnsavedBoard) markSame() {
+func (b DirtyBoard) markSame() {
 	type place struct{ tree, file int }
 	at := map[string][]place{}
 	for i, t := range b.Trees {
@@ -203,27 +230,27 @@ func (b UnsavedBoard) markSame() {
 	}
 }
 
-// Tree finds a worktree. It is missing when all in it is saved.
-func (b UnsavedBoard) Tree(id string) (UnsavedTree, bool) {
-	i := slices.IndexFunc(b.Trees, func(t UnsavedTree) bool { return t.WorktreeID == id })
+// Tree finds a worktree. It is missing when nothing in it is dirty or waits for a push.
+func (b DirtyBoard) Tree(id string) (DirtyTree, bool) {
+	i := slices.IndexFunc(b.Trees, func(t DirtyTree) bool { return t.WorktreeID == id })
 	if i < 0 {
-		return UnsavedTree{}, false
+		return DirtyTree{}, false
 	}
 	return b.Trees[i], true
 }
 
-// UnsavedCounts are the numbers over a whole board.
-type UnsavedCounts struct {
+// DirtyCounts are the numbers over a whole board.
+type DirtyCounts struct {
 	Nobody  int `json:"filesNobodyIsWorkingOn"`
 	Worked  int `json:"filesBeingWorkedOn"`
-	Commits int `json:"commitsOnlyOnThisMac"`
-	Aside   int `json:"setAside"`
+	Commits int `json:"commitsNotPushed"`
+	Stashes int `json:"stashes"`
 	Unread  int `json:"worktreesNotRead"`
 }
 
 // Counts adds the board up. A commit that two worktrees have counts once.
-func (b UnsavedBoard) Counts() UnsavedCounts {
-	var n UnsavedCounts
+func (b DirtyBoard) Counts() DirtyCounts {
+	var n DirtyCounts
 	seen := map[string]bool{}
 	for _, t := range b.Trees {
 		if t.WorkedOn() {
@@ -231,7 +258,7 @@ func (b UnsavedBoard) Counts() UnsavedCounts {
 		} else {
 			n.Nobody += t.List.Count
 		}
-		n.Aside += len(t.Aside)
+		n.Stashes += len(t.Stashes)
 		if t.Problem != "" {
 			n.Unread++
 		}
@@ -247,23 +274,23 @@ func (b UnsavedBoard) Counts() UnsavedCounts {
 }
 
 // Text is the board in one line.
-func (n UnsavedCounts) Text() string {
+func (n DirtyCounts) Text() string {
 	return strings.Join(slices.DeleteFunc([]string{n.NobodyText(), n.RestText()}, func(s string) bool { return s == "" }), " · ")
 }
 
 // NobodyText is the part that can be lost while nobody looks.
-func (n UnsavedCounts) NobodyText() string {
+func (n DirtyCounts) NobodyText() string {
 	switch n.Nobody {
 	case 0:
 		return ""
 	case 1:
-		return "1 file that nobody is working on"
+		return "1 dirty file that nobody is working on"
 	}
-	return fmt.Sprintf("%d files that nobody is working on", n.Nobody)
+	return fmt.Sprintf("%d dirty files that nobody is working on", n.Nobody)
 }
 
 // RestText is all the others.
-func (n UnsavedCounts) RestText() string {
+func (n DirtyCounts) RestText() string {
 	var out []string
 	add := func(n int, one, many string) {
 		if n == 1 {
@@ -273,18 +300,18 @@ func (n UnsavedCounts) RestText() string {
 		}
 	}
 	add(n.Worked, "being worked on", "being worked on")
-	add(n.Commits, "commit only on this Mac", "commits only on this Mac")
-	add(n.Aside, "bundle set aside", "bundles set aside")
+	add(n.Commits, "commit not pushed", "commits not pushed")
+	add(n.Stashes, "stash", "stashes")
 	add(n.Unread, "worktree could not be read", "worktrees could not be read")
 	if len(out) == 0 && n.Nobody == 0 {
-		return "Everything is saved"
+		return "Nothing is dirty and everything is pushed"
 	}
 	return strings.Join(out, " · ")
 }
 
 // Of is the part of a board that belongs to a record: a worktree, a repo, a lane, a task or a
 // pane. ok is false for a record that has no worktrees.
-func (b UnsavedBoard) Of(ref Ref) (out []UnsavedTree, ok bool) {
+func (b DirtyBoard) Of(ref Ref) (out []DirtyTree, ok bool) {
 	for _, t := range b.Trees {
 		mine := false
 		switch ref.Kind {
@@ -310,8 +337,8 @@ func (b UnsavedBoard) Of(ref Ref) (out []UnsavedTree, ok bool) {
 
 // ofPane leaves the files that a pane can have changed. Where it works now that is also a file of
 // which nobody knows who changed it.
-func (t UnsavedTree) ofPane(id string) (UnsavedTree, bool) {
-	here := slices.ContainsFunc(t.Panes, func(p WorkPane) bool { return p.ID == id })
+func (t DirtyTree) ofPane(id string) (DirtyTree, bool) {
+	here := slices.ContainsFunc(slices.Concat(t.Panes, t.AtWork), func(p WorkPane) bool { return p.ID == id })
 	t.List = t.List.Only(func(f ChangedFile) bool { return f.By.Is(id) || here && f.By.Sureness == WhoUnknown })
-	return t, t.List.Count > 0 || here && t.OnlyThisMac()
+	return t, t.List.Count > 0 || here && t.NotPushed()
 }

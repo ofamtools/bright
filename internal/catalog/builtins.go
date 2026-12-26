@@ -1028,7 +1028,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "worktree.cleanup", Noun: "worktree", Verb: "cleanup",
 			Title: "Clean up git worktree", Description: "Safely remove a clean, merged git worktree and its branch (refuses dirty/unmerged unless force=true).",
 			Tier: "atomic", Mode: "minor.worktree", DefaultKey: "x", ShortLabel: "cleanup worktree", Destructive: true, Single: true,
-			When: "focusedKind==worktree && page!=worktrees && page!=repos && page!=unsaved",
+			When: "focusedKind==worktree && page!=worktrees && page!=repos && page!=dirty",
 			Params: []ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "worktree", Required: true},
 				{Name: "force", Type: "bool", Default: false, Description: "Override clean/merged safety checks"},
@@ -1479,7 +1479,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "ui.page.goto", Noun: "ui", Verb: "page_goto",
 			Title: "Jump to page", Description: "Switch directly to a named or numbered workspace page.",
 			Tier: "atomic", Mode: "normal",
-			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "unsaved", "worktrees", "repos", "whatsnew", "by_pane", "topics", "system", "helpers", "lanes"}}},
+			Params: []ParamSpec{{Name: "page", Type: "string", Required: true, Enum: []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "questions", "decisions", "my_questions", "prototypes", "files", "replay", "today", "schedules", "coordination", "dirty", "worktrees", "repos", "whatsnew", "by_pane", "topics", "system", "helpers", "lanes"}}},
 		},
 		{
 			ID: "ui.page.pick", Noun: "ui", Verb: "page_pick",

@@ -1,10 +1,10 @@
 {
-  "id": "unsaved.files",
-  "title": "Unsaved files",
+  "id": "dirty.files",
+  "title": "Dirty files",
   "shape": "part",
   "description": "The files of a worktree, lane or pane that are in no commit. enter opens the diff.",
   "layout": { "show": "stack", "parts": [
-    { "name": "files", "show": "section", "text": "NOT SAVED ({@total})  {@lines}  {@branch}  {@leftOut}", "style": { "color": "orange" }, "each": { "of": "unsaved" }, "parts": [
+    { "name": "files", "show": "section", "text": "DIRTY ({@total})  {@lines}  {@branch}  {@leftOut}", "style": { "color": "orange" }, "each": { "of": "dirty" }, "parts": [
       { "name": "file", "show": "file", "on": { "enter": { "action": "ui.files.diff", "args": { "source": "$@source", "file": "$@path" } } } }
     ]}
   ]}

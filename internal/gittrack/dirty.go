@@ -21,13 +21,13 @@ const (
 	newFileRead     = 2 << 20  // of one
 	listBytesRead   = 8 << 20
 	commitsRead     = 50
-	asideRead       = 10
-	unsavedTimeout  = 6 * time.Second
+	stashesRead     = 10
+	dirtyTimeout    = 6 * time.Second
 	headLogTailRead = 64 << 10
 )
 
-// Unsaved is what git says about one worktree.
-type Unsaved struct {
+// Dirty is what git says about one worktree.
+type Dirty struct {
 	list     domain.FileList
 	commits  []domain.SavedCommit
 	commitsN int
@@ -36,38 +36,38 @@ type Unsaved struct {
 }
 
 // List is the changed files.
-func (u Unsaved) List() domain.FileList { return u.list }
+func (u Dirty) List() domain.FileList { return u.list }
 
 // Commits are the newest commits that no remote has, and how many there are.
-func (u Unsaved) Commits() ([]domain.SavedCommit, int) { return u.commits, u.commitsN }
+func (u Dirty) Commits() ([]domain.SavedCommit, int) { return u.commits, u.commitsN }
 
 // NoRemote reports whether the repo has no other place to send commits to.
-func (u Unsaved) NoRemote() bool { return u.noRemote }
+func (u Dirty) NoRemote() bool { return u.noRemote }
 
 // GitWrote reports whether a checkout, a merge or another git command ran in that second. Such a
 // command sets the time of files, so the time says nothing about who changed them.
-func (u Unsaved) GitWrote(at time.Time) bool {
+func (u Dirty) GitWrote(at time.Time) bool {
 	return u.gitMoved[at.Unix()] || u.gitMoved[at.Unix()-1]
 }
 
-// ReadUnsaved asks git what is not committed in a worktree, and which commits no remote has. It
+// ReadDirty asks git what is not committed in a worktree, and which commits no remote has. It
 // writes nothing and takes no lock. base is the default branch: a repo without a remote has only
 // that to compare a worktree with.
-func ReadUnsaved(ctx context.Context, from domain.FileSource, base string, main bool) (Unsaved, error) {
-	ctx, cancel := context.WithTimeout(ctx, unsavedTimeout)
+func ReadDirty(ctx context.Context, from domain.FileSource, base string, main bool) (Dirty, error) {
+	ctx, cancel := context.WithTimeout(ctx, dirtyTimeout)
 	defer cancel()
-	list, noCommit, err := listUnsaved(ctx, from)
+	list, noCommit, err := listDirty(ctx, from)
 	if err != nil {
-		return Unsaved{}, err
+		return Dirty{}, err
 	}
-	u := Unsaved{list: list, gitMoved: gitTimes(from.Dir)}
+	u := Dirty{list: list, gitMoved: gitTimes(from.Dir)}
 	if noCommit {
 		return u, nil
 	}
 	return u, u.readCommits(ctx, newGitDir(from.Dir), base, main)
 }
 
-func listUnsaved(ctx context.Context, from domain.FileSource) (list domain.FileList, noCommit bool, err error) {
+func listDirty(ctx context.Context, from domain.FileSource) (list domain.FileList, noCommit bool, err error) {
 	if fi, err := os.Stat(from.Dir); err != nil || !fi.IsDir() {
 		return list, false, errors.New("the folder is not there")
 	}
@@ -238,7 +238,7 @@ func countLines(path string) (n int, uncounted string) {
 func isBinary(data []byte) bool { return bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 }
 
 // readCommits finds the commits of this worktree that no remote has.
-func (u *Unsaved) readCommits(ctx context.Context, g gitDir, base string, main bool) error {
+func (u *Dirty) readCommits(ctx context.Context, g gitDir, base string, main bool) error {
 	remotes, err := g.run(ctx, "remote")
 	if err != nil {
 		return plainError(ctx, err)
@@ -306,20 +306,20 @@ func UnmergedCommits(ctx context.Context, worktree, base string) ([]domain.Saved
 	return listCommits(ctx, g, commitsRead, not...)
 }
 
-// SetAside lists what git keeps out of sight in a repo (git: stash). All its worktrees share it.
-func SetAside(ctx context.Context, repo string) ([]domain.SetAside, error) {
+// Stashes lists the stashes of a repo. All its worktrees share it.
+func Stashes(ctx context.Context, repo string) ([]domain.Stash, error) {
 	g := newGitDir(repo)
-	out, err := g.run(ctx, "stash", "list", "-n", strconv.Itoa(asideRead), "--format=%H%x1f%ct%x1f%gs")
+	out, err := g.run(ctx, "stash", "list", "-n", strconv.Itoa(stashesRead), "--format=%H%x1f%ct%x1f%gs")
 	if err != nil {
 		return nil, err
 	}
-	var list []domain.SetAside
+	var list []domain.Stash
 	for line := range strings.SplitSeq(out, "\n") {
 		hash, at, title, ok := threeParts(line)
 		if !ok {
 			continue
 		}
-		s := domain.SetAside{Title: title, ByGit: strings.Contains(title, "autostash"), At: at}
+		s := domain.Stash{Title: title, ByGit: strings.Contains(title, "autostash"), At: at}
 		if files, err := g.run(ctx, "diff", "--name-only", "--no-renames", hash+"^1", hash); err == nil && files != "" {
 			s.Files = strings.Count(files, "\n") + 1
 		}

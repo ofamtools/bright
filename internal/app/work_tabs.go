@@ -22,7 +22,7 @@ type workTab struct {
 // nothing of the others, so a new tab is one line here.
 var workTabs = []workTab{
 	{id: pageCoordination, label: "Coordination", setting: domain.CoordinationPageSetting},
-	{id: pageUnsaved, label: "Unsaved", setting: domain.UnsavedPageSetting, key: "g ~"},
+	{id: pageDirty, label: "Dirty", setting: domain.DirtyPageSetting, key: "g ~"},
 	{id: pageWorktrees, label: "Worktrees"},
 	{id: pageRepos, label: "Repos"},
 	{id: pageWhatsNew, label: "What's new", setting: domain.WhatsNewPageSetting},
@@ -145,7 +145,7 @@ func (a *App) workPickerItems() []picker.Item {
 	news := cmp.Or(a.whatsNewBadge(), "page")
 	details := map[pageID]string{
 		pageCoordination: "Agents and lanes of each repo, overlapping files and the release turn",
-		pageUnsaved:      "Files that are in no commit: whose they are, and what is lost if the folder goes",
+		pageDirty:        "Unsaved work: files that are not saved in a commit, whose they are, and what is lost if the folder goes",
 		pageWorktrees:    "Every branch and folder: who works in it, what is not committed, merged or finished",
 		pageRepos:        "Every repo with its worktrees, agents, open lanes and release turn",
 		pageWhatsNew:     "What each release changed, how to get there and which keys to try",
