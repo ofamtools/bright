@@ -415,7 +415,8 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			for _, id := range keys {
 				ans := strings.TrimSpace(domain.FormatValue(raw[id]))
 				if id != "" && ans != "" {
-					pairs = append(pairs, answerPair{id: id, answer: ans})
+					_, patch := readAnswer(map[string]any{"answer": ans})
+					pairs = append(pairs, answerPair{id: id, answer: ans, patch: patch})
 				}
 			}
 		case map[string]string:

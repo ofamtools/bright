@@ -54,8 +54,10 @@ func (d *Dispatcher) likely(ctx context.Context, rec domain.Record) likelyAgents
 		}
 	}
 	seen := d.paneRecord(ctx, cmp.Or(rec.StringProp("questionPaneId"), rec.StringProp("paneId")))
-	same, _ := d.store.List(ctx, domain.Query{Kind: "question", Filters: map[string]string{"title": rec.Title()}})
-	for _, q := range same {
+	filter := map[string]string{"title": rec.Title()}
+	same, _ := d.store.List(ctx, domain.Query{Kind: "decision", Filters: filter})
+	offScreen, _ := d.store.List(ctx, domain.Query{Kind: "question", Filters: filter})
+	for _, q := range append(same, offScreen...) {
 		id := q.StringProp("paneId")
 		if _, ok := agents[id]; ok && !slices.Contains(sameText, id) {
 			sameText = append(sameText, id)
