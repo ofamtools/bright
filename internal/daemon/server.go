@@ -55,6 +55,8 @@ type Server struct {
 	stopCh      chan struct{}
 	stopOnce    sync.Once
 	stopping    atomic.Bool
+	stopped     chan struct{} // closed when Stop is through
+	work        work
 	upgrading   atomic.Bool
 	upgradeDone chan error
 	handoffPath string
@@ -92,6 +94,7 @@ func NewServer(st *store.Store, sockPath string) *Server {
 		subs:        make(map[chan pushEvent]struct{}),
 		appSubs:     make(map[chan []keymap.Key]struct{}),
 		stopCh:      make(chan struct{}),
+		stopped:     make(chan struct{}),
 		upgradeDone: make(chan error, 1),
 	}
 
@@ -220,7 +223,11 @@ func (s *Server) Start(ctx context.Context) error {
 				// without closing inherited PTYs or unlinking the socket.
 				return <-s.upgradeDone
 			}
-			if s.stopping.Load() || errors.Is(err, net.ErrClosed) {
+			if s.stopping.Load() {
+				<-s.stopped // the caller closes the store and ends the process
+				return nil
+			}
+			if errors.Is(err, net.ErrClosed) {
 				return nil
 			}
 			continue
@@ -236,14 +243,11 @@ func (s *Server) Stop() {
 		return
 	}
 	s.stopOnce.Do(func() {
+		defer close(s.stopped)
 		s.flushPanesToStore()
 		s.stopping.Store(true)
 		close(s.stopCh)
-		s.scheduler.Stop()
-		s.stopGitWatch()
-		s.stopHistoryTidy()
-		s.stopCourier()
-		s.settler.Stop()
+		s.stopWork()
 
 		s.mu.Lock()
 		ln := s.listener
@@ -323,11 +327,14 @@ func (s *Server) handleConn(conn net.Conn) {
 			s.handleUpgradeConn(conn, enc, req)
 			return
 		}
-		resp := s.dispatchRPC(req)
-		if err := enc.Encode(resp); err != nil {
+		if !s.work.begin() {
+			return // the client asks the next daemon again
+		}
+		err = enc.Encode(s.answer(req))
+		if err != nil {
 			return
 		}
-		if req.Method == "daemon.stop" && resp.Error == "" {
+		if req.Method == "daemon.stop" {
 			go func() {
 				time.Sleep(40 * time.Millisecond)
 				s.Stop()
@@ -413,6 +420,12 @@ func (s *Server) countRuns(now time.Time) (active, leftBehind int) {
 	followed, _ := s.pipeline.Active()
 	runs, _ := s.store.List(context.Background(), domain.Query{Kind: "run"})
 	return len(followed), domain.RunsLeftBehind(runs, followed, now)
+}
+
+// answer needs a begin of the work before.
+func (s *Server) answer(req rpcReq) rpcResp {
+	defer s.work.end()
+	return s.dispatchRPC(req)
 }
 
 func (s *Server) dispatchRPC(req rpcReq) rpcResp {
@@ -772,9 +785,10 @@ func (s *Server) flushPanesToStore() {
 const activeEvery = 5 * time.Second
 
 func (s *Server) onPaneStateChange(info mux.PaneInfo, plainText string) {
-	if s.stopping.Load() {
+	if s.stopping.Load() || !s.work.begin() {
 		return
 	}
+	defer s.work.end()
 	ctx := context.Background()
 	paneRec, _ := s.store.Upsert(ctx, "pane", info.ID, s.paneRuntimeProps(ctx, info))
 	if time.Since(paneRec.UpdatedAt) >= activeEvery {

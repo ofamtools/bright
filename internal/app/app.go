@@ -267,7 +267,7 @@ func (a *App) Run(ctx context.Context) error {
 		a.StopPaneArchiver()
 		a.stopSysStats()
 		if a.scheduler != nil {
-			a.scheduler.Stop()
+			a.scheduler.StopWithin(time.Second) // the caller closes the store next
 		}
 		if a.mux != nil {
 			if a.mux.IsRemote() {

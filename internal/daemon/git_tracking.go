@@ -17,7 +17,7 @@ const outsideEvery = 500 * time.Millisecond
 type gitWatch struct {
 	tracker  *gittrack.Tracker
 	listener *gittrack.Listener
-	unwatch  context.CancelFunc
+	unwatch  func()
 }
 
 func (w *gitWatch) stop() {
@@ -54,8 +54,12 @@ func (s *Server) startGitWatch() *gitWatch {
 	}
 	tracker.Start(open)
 	ctx, cancel := context.WithCancel(context.Background())
-	go s.store.WatchOutside(ctx, outsideEvery)
-	return &gitWatch{tracker: tracker, listener: listener, unwatch: cancel}
+	unwatched := make(chan struct{})
+	go func() {
+		defer close(unwatched)
+		s.store.WatchOutside(ctx, outsideEvery)
+	}()
+	return &gitWatch{tracker: tracker, listener: listener, unwatch: func() { cancel(); <-unwatched }}
 }
 
 // stopGitWatch ends git tracking. It waits for a running look at git, because the store is
