@@ -93,6 +93,17 @@ func (s *Store) readChanged(ctx context.Context, kind string, known map[int64]ke
 }
 
 func (s *Store) readRows(ctx context.Context, into map[int64]keptRecord, which string, args ...any) error {
+	return s.eachRowLocked(ctx, which, args, func(row storedRow, err error) error {
+		if err == nil {
+			into[row.number()] = keptRecord{changed: row.changedAt(), rec: row.record()}
+		}
+		return err
+	})
+}
+
+// eachRowLocked reads the records that a condition is true for, in no order. found also gets the
+// error of a record that can not be read, and can go on by giving nil back.
+func (s *Store) eachRowLocked(ctx context.Context, which string, args []any, found func(storedRow, error) error) error {
 	db, err := s.openDBLocked()
 	if err != nil {
 		return err
@@ -109,10 +120,9 @@ func (s *Store) readRows(ctx context.Context, into map[int64]keptRecord, which s
 			return err
 		}
 		rec, err := decodeRecord(kind, id, raw, created, updated, epoch)
-		if err != nil {
+		if err := found(storedRow{row: row, changed: updated, rec: rec}, err); err != nil {
 			return err
 		}
-		into[row] = keptRecord{changed: updated, rec: rec}
 	}
 	return rows.Err()
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -12,6 +13,9 @@ import (
 )
 
 const noProjectLabel = "NO PROJECT"
+
+// projectEdges are the links that put a record into a project.
+var projectEdges = []string{"in_project", "projectId"}
 
 type projectResolveKey struct {
 	ref       domain.Ref
@@ -41,24 +45,35 @@ type projectIndex struct {
 	marks     map[projectMarkKey]page.ProjectMark
 }
 
-func (x *projectIndex) load(version int64, projects []domain.Record, records map[domain.Ref]domain.Record, rels []domain.Relation, tasks *taskIndex) {
+// load takes the records as they are now. moved says whether a project or a link to one may be
+// another; without that, who is in which project by a link stays.
+func (x *projectIndex) load(version int64, moved bool, projects []domain.Record, records map[domain.Ref]domain.Record, rels []domain.Relation, tasks *taskIndex) {
 	x.version = version
+	x.records = records
+	x.taskLinks = tasks
+	x.resolved = map[projectResolveKey]domain.ResolvedProject{}
+	x.marks = map[projectMarkKey]page.ProjectMark{}
+	if moved {
+		x.link(projects, rels)
+	}
+}
+
+func (x *projectIndex) link(projects []domain.Record, rels []domain.Relation) {
 	x.projects = make(map[string]domain.Record, len(projects))
 	for _, p := range projects {
 		x.projects[p.ID] = p
 	}
-	for _, rec := range records {
+	for _, rec := range x.records {
 		if rec.Kind == "project" {
 			if _, ok := x.projects[rec.ID]; !ok {
 				x.projects[rec.ID] = rec
 			}
 		}
 	}
-	x.records = records
 	x.inProject = make(map[domain.Ref][]domain.Record)
 	seen := map[domain.Ref]map[string]bool{}
 	for _, rel := range rels {
-		if rel.Edge != "in_project" && rel.Edge != "projectId" {
+		if !slices.Contains(projectEdges, rel.Edge) {
 			continue
 		}
 		var pid string
@@ -88,9 +103,6 @@ func (x *projectIndex) load(version int64, projects []domain.Record, records map
 			return strings.ToLower(x.inProject[ref][i].Title()) < strings.ToLower(x.inProject[ref][j].Title())
 		})
 	}
-	x.taskLinks = tasks
-	x.resolved = map[projectResolveKey]domain.ResolvedProject{}
-	x.marks = map[projectMarkKey]page.ProjectMark{}
 }
 
 func (x *projectIndex) lookup() domain.ProjectLookup {

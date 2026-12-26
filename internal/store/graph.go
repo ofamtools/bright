@@ -120,7 +120,13 @@ func (s *Store) BackfillRefRelations(ctx context.Context) error {
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	s.moveEpochBlindLocked()
+	if err := s.signalTx(ctx, tx, anyRecord); err != nil {
+		_ = tx.Rollback()
+		s.mu.Unlock()
+		return err
+	}
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return err
 	}
@@ -212,6 +218,7 @@ func (s *Store) linkStepTx(ctx context.Context, tx *sql.Tx, before, after domain
 		rel.From.Kind, rel.From.ID, rel.Edge, rel.To.Kind, rel.To.ID, string(meta), rel.CreatedAt.Format(time.RFC3339Nano)); err != nil {
 		return nil, err
 	}
+	s.moveEpochLocked(linked(rel.From))
 	ev, err := s.appendEventTx(Automatic(ctx), tx, "relation.created", rel.From, map[string]any{"relation": rel}) // it goes with the step, also when that is undone
 	return []domain.Event{ev}, err
 }
@@ -371,34 +378,41 @@ func (s *Store) RelationsOf(ctx context.Context, edge string) ([]domain.Relation
 }
 
 func (s *Store) relationsLocked(ctx context.Context, where string, args ...any) ([]domain.Relation, error) {
+	var out []domain.Relation
+	if err := s.eachLinkLocked(ctx, where, args, func(link storedLink) { out = append(out, link.relation()) }); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// eachLinkLocked reads relations, the newest first.
+func (s *Store) eachLinkLocked(ctx context.Context, where string, args []any, found func(storedLink)) error {
 	db, err := s.openDBLocked()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	rows, err := db.QueryContext(ctx, `SELECT from_kind, from_id, edge, to_kind, to_id, meta_json, created_at FROM relations`+where+" ORDER BY created_at DESC, from_kind, from_id, edge, to_kind, to_id", args...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-
-	var out []domain.Relation
 	for rows.Next() {
 		var fk, fi, e, tk, ti, metaRaw, tsStr string
 		if err := rows.Scan(&fk, &fi, &e, &tk, &ti, &metaRaw, &tsStr); err != nil {
-			return nil, err
+			return err
 		}
 		meta := map[string]any{}
 		_ = json.Unmarshal([]byte(metaRaw), &meta)
 		ts, _ := time.Parse(time.RFC3339Nano, tsStr)
-		out = append(out, domain.Relation{
+		found(storedLink{made: tsStr, rel: domain.Relation{
 			From:      domain.Ref{Kind: fk, ID: fi},
 			Edge:      e,
 			To:        domain.Ref{Kind: tk, ID: ti},
 			Meta:      meta,
 			CreatedAt: ts,
-		})
+		}})
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
 
 func sortConnectedNodes(nodes []ConnectedNode) {

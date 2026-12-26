@@ -61,14 +61,14 @@ func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.R
 		return nil, err
 	}
 
-	batchID := fmt.Sprintf("batch-%d-%d", now.UnixNano(), s.epoch.Add(1))
+	batchID := fmt.Sprintf("batch-%d-%d", now.UnixNano(), s.moveEpochLocked())
 	archived := make([]domain.Record, 0, len(befores))
 	events := make([]domain.Event, 0, len(befores))
 
 	for _, before := range befores {
 		after := before.Clone()
 		after.UpdatedAt = now
-		after.Epoch = s.epoch.Add(1)
+		after.Epoch = s.moveEpochLocked(wrote(after.Ref()))
 		after.Props["archived"] = true
 		after.Props["archivedAt"] = archivedAt
 
@@ -100,7 +100,7 @@ func (s *Store) ArchiveBatch(ctx context.Context, refs []domain.Ref) ([]domain.R
 		events = append(events, ev)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (s *Store) undoBatchRecordUpdates(ctx context.Context, batchID string, even
 			rec.CreatedAt = now
 		}
 		rec.UpdatedAt = now
-		rec.Epoch = s.epoch.Add(1)
+		rec.Epoch = s.moveEpochLocked(wrote(rec.Ref()))
 		raw, err := json.Marshal(rec.Props)
 		if err != nil {
 			_ = tx.Rollback()
@@ -203,7 +203,7 @@ func (s *Store) undoBatchRecordUpdates(ctx context.Context, batchID string, even
 		emitted = append(emitted, ev)
 	}
 
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return "", err
 	}

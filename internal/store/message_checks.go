@@ -38,21 +38,28 @@ const checkTime = "2006-01-02T15:04:05.000Z" // sorts as text
 func (s *Store) SaveCheck(ctx context.Context, c MessageCheck) error {
 	_, err := s.execMessage(ctx, `INSERT OR REPLACE INTO message_checks(message_id, text_sum, kind, reason, held, checked_at) VALUES(?,?,?,?,?,?)`,
 		c.MessageID, c.TextSum, c.Kind, c.Reason, c.Held, c.At.UTC().Format(checkTime))
-	s.BumpEpoch()
+	s.checksChanged()
 	return err
+}
+
+// checksChanged moves the epoch for who shows the checks. No record is another by it.
+func (s *Store) checksChanged() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.moveEpochLocked()
 }
 
 // MarkCheckSeen takes a flag off the user's list.
 func (s *Store) MarkCheckSeen(ctx context.Context, messageID string) error {
 	_, err := s.execMessage(ctx, `UPDATE message_checks SET seen=1 WHERE message_id=?`, messageID)
-	s.BumpEpoch()
+	s.checksChanged()
 	return err
 }
 
 // RemoveCheck forgets a check whose text is not there any more.
 func (s *Store) RemoveCheck(ctx context.Context, messageID string) error {
 	_, err := s.execMessage(ctx, `DELETE FROM message_checks WHERE message_id=?`, messageID)
-	s.BumpEpoch()
+	s.checksChanged()
 	return err
 }
 

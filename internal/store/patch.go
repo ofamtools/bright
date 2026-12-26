@@ -145,7 +145,11 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		s.mu.Unlock()
 		return before, nil // nothing changed, so there is nothing to write
 	}
-	after.Epoch = s.epoch.Add(1)
+	if after.Ref() == before.Ref() {
+		after.Epoch = s.moveEpochLocked(wrote(after.Ref()))
+	} else {
+		after.Epoch = s.moveEpochLocked(replaced(before.Ref()), replaced(after.Ref()))
+	}
 
 	db, err := s.openDBLocked()
 	if err != nil {
@@ -195,7 +199,7 @@ func (s *Store) tryPatch(ctx context.Context, ref domain.Ref, patch map[string]a
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
-	if err := tx.Commit(); err != nil {
+	if err := s.commitLocked(tx); err != nil {
 		s.mu.Unlock()
 		return domain.Record{}, err
 	}
