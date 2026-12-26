@@ -54,11 +54,29 @@ func WithLastReply(turn Record) Record {
 	return repliesCopy(turn, false)
 }
 
-// WithEarlierReplies is the copy with the earlier replies opened: each under a line that
-// says which one it is and when it came, then the answer. LastReply of it is still the answer.
+// WithEarlierReplies is the copy with the earlier replies opened: each reply under a quiet
+// line that says which one it is and when it came, the answer last.
 func WithEarlierReplies(turn Record) Record {
 	return repliesCopy(turn, true)
 }
+
+// AnswerOf is the answer of a turn, or of a copy of it for reading.
+func AnswerOf(turn Record) string {
+	if answer := turn.StringProp(lastReplyProp); answer != "" {
+		return answer
+	}
+	return LastReply(turn.StringProp("response"))
+}
+
+const (
+	// lastReplyProp is on a copy for reading: the answer, also while the earlier replies
+	// are open and the response holds all of them.
+	lastReplyProp = "lastReply"
+	// EarlierShortProp is on a closed copy whose answer is one short line: "+2 earlier",
+	// for a card that has no room for more.
+	EarlierShortProp = "earlierShort"
+	shortAnswer      = 100
+)
 
 func repliesCopy(turn Record, open bool) Record {
 	replies := Replies(turn.StringProp("response"))
@@ -71,22 +89,29 @@ func repliesCopy(turn Record, open bool) Record {
 		said = "1 earlier reply"
 	}
 	out := turn.Clone()
+	out.Props[lastReplyProp] = replies[n]
 	if !open {
 		out.Props["response"] = replies[n]
 		out.Props[EarlierRepliesProp] = "▸ " + said + " (" + RepliesKey + " opens)"
+		if len(replies[n]) < shortAnswer && !strings.Contains(replies[n], "\n") {
+			out.Props[EarlierShortProp] = fmt.Sprintf("+%d earlier", n)
+		}
 		return out
 	}
 	times := RecordStringSlice(turn.Props[ReplyTimesProp])
-	for i := range replies[:n] { // the answer has no line above it: it stays the last reply
-		head := fmt.Sprintf("*Reply %d of %d", i+1, len(replies))
+	for i := range replies {
+		head := fmt.Sprintf("Reply %d of %d", i+1, len(replies))
+		if i == n {
+			head = "Answer"
+		}
 		if len(times) == len(replies) {
 			if at, err := time.Parse(time.RFC3339, times[i]); err == nil {
 				head += " · " + at.Local().Format("15:04")
 			}
 		}
-		replies[i] = head + "*\n\n" + replies[i]
+		replies[i] = "*" + head + "*\n\n" + replies[i]
 	}
-	out.Props["response"] = strings.Join(replies, answerGoesOn)
+	out.Props["response"] = strings.Join(replies, "\n\n")
 	out.Props[EarlierRepliesProp] = "▾ " + said + " (" + RepliesKey + " closes)"
 	return out
 }

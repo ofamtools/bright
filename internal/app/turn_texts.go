@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/signals"
 	"bright/internal/store"
 	"bright/internal/turntext"
@@ -42,11 +43,49 @@ func newTurnTexts(st *store.Store, limit int, redraw func()) *turnTexts {
 	return &turnTexts{store: st, limit: limit, texts: map[string]turnCopy{}, redraw: redraw}
 }
 
-// shownTurns are turns for the pages, with their whole texts as far as they were read.
-func (a *App) shownTurns(ctx context.Context, q domain.Query) []domain.Record {
-	turns, _ := a.store.List(ctx, q)
-	return a.turnTexts.shown(turns)
+// shownTurns are turns as they are stored, and the copies of them for the pages that show
+// a conversation: with their whole texts as far as they were read, and the last reply as the
+// answer.
+func (a *App) shownTurns(ctx context.Context, q domain.Query) (stored, shown []domain.Record) {
+	stored, _ = a.store.List(ctx, q)
+	return stored, a.turnTexts.shown(stored)
 }
+
+// storedOf is the record as it is stored. A page that shows a conversation has a copy of a
+// turn, whose texts are made for reading. What leaves a page, to the inspector, a form or
+// an action, is the stored record again, so that a copy is never shown as the record's
+// properties and never saved.
+func (a *App) storedOf(rec domain.Record) domain.Record {
+	if rec.Kind == "turn" {
+		if stored, ok := a.storedRecord(rec.Ref()); ok {
+			return stored
+		}
+	}
+	return rec
+}
+
+// storedFacts are a page's facts with the stored record in focus.
+func (a *App) storedFacts(f page.Facts) page.Facts {
+	if f.HasFocused {
+		f.Focused = a.storedOf(f.Focused)
+	}
+	return f
+}
+
+// setTurns takes the turns as they are stored and the copies of them for reading.
+func (c *dataCache) setTurns(stored, shown []domain.Record) { c.storedTurns, c.turns = stored, shown }
+
+// turnList is the turns as they are stored, or the copies for reading.
+func (c *dataCache) turnList(stored bool) []domain.Record {
+	if stored {
+		return c.storedTurns
+	}
+	return c.turns
+}
+
+// showsProperties reports whether the page in front lists the properties of records: such a
+// page gets turns as they are stored.
+func (a *App) showsProperties() bool { return a.ui.onPage(pageData) || a.ui.onPage(pageShow) }
 
 // shownRecord is a record for the pages. Forms and actions use storedRecord.
 func (a *App) shownRecord(ref domain.Ref) (domain.Record, bool) {
@@ -55,7 +94,7 @@ func (a *App) shownRecord(ref domain.Ref) (domain.Record, bool) {
 }
 
 func (a *App) shownCopy(rec domain.Record) domain.Record {
-	if rec.Kind == "turn" {
+	if rec.Kind == "turn" && !a.showsProperties() {
 		return a.turnTexts.shown([]domain.Record{rec})[0]
 	}
 	return rec

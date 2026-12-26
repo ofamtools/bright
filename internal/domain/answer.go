@@ -83,9 +83,8 @@ func AnswerPreview(md string) string {
 // TurnAnswer is a turn's answer for a card. What was read from the screen is short and
 // plain already, and stays as it is.
 func TurnAnswer(turn Record) string {
-	answer := strings.TrimSpace(turn.StringProp("response"))
 	if !AnswerFromAgent(turn) {
-		return answer
+		return strings.TrimSpace(turn.StringProp("response"))
 	}
-	return AnswerPreview(answer)
+	return AnswerPreview(AnswerOf(turn))
 }

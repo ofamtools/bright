@@ -126,7 +126,7 @@ func TestPagesGetTheLastReplyAsTheAnswer(t *testing.T) {
 	if got := shown(); got.StringProp("response") != "Done: 3 files changed." || !strings.Contains(got.StringProp(domain.EarlierRepliesProp), "1 earlier reply") {
 		t.Errorf("closed: %v", got.Props)
 	}
-	if !texts.toggleReplies("a") || !strings.Contains(shown().StringProp("response"), "*Reply 1 of 2*\n\nI start the build.") {
+	if !texts.toggleReplies("a") || !strings.Contains(shown().StringProp("response"), "*Reply 1 of 2*\n\nI start the build.\n\n*Answer*\n\nDone") {
 		t.Errorf("opened: %q", shown().StringProp("response"))
 	}
 	texts.toggleReplies("a")

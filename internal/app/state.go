@@ -96,7 +96,8 @@ type dataCache struct {
 	taskTree       []domain.Record
 	tracks         map[domain.Ref][]string
 	tasks          []domain.Record
-	turns          []domain.Record
+	turns          []domain.Record // copies for the pages that show a conversation
+	storedTurns    []domain.Record // the same turns as they are stored
 	pipelines      []domain.Record
 	steps          []domain.Record
 	runs           []domain.Record
@@ -293,7 +294,7 @@ func (c *dataCache) filterByProject(projFilter string, match func(domain.Record)
 		return out
 	}
 	c.tasks = keep(c.tasks)
-	c.turns = keep(c.turns)
+	c.turns, c.storedTurns = keep(c.turns), keep(c.storedTurns)
 	c.prs = keep(c.prs)
 	c.slackMsgs = keep(c.slackMsgs)
 	c.videos = keep(c.videos)

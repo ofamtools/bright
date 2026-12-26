@@ -189,6 +189,7 @@ var alwaysSays = map[string]string{
 	"answer":  "the last part of its response: of an answer in several parts, the outcome",
 	"tail":    "the last lines on the screen of its pane, where the place offers them (cards of turns do)",
 	"note":    "of a turn whose text could not be read from the agent's file: why, and what is shown in its place",
+	"more":    "of a turn with several replies whose answer is one short line: '+2 earlier', for a closed card",
 	"earlier": "of a turn with several replies: how many came before the answer, and the key that opens them",
 }
 

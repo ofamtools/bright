@@ -21,10 +21,15 @@ func TestTheLastReplyIsTheAnswer(t *testing.T) {
 	if closed.StringProp("response") != "Done: 3 files changed." || !strings.Contains(closed.StringProp(EarlierRepliesProp), "2 earlier replies") {
 		t.Errorf("closed: %v", closed.Props)
 	}
-	open := WithEarlierReplies(turn).StringProp("response")
+	opened := WithEarlierReplies(turn)
+	open := opened.StringProp("response")
 	second := "*Reply 2 of 3 · " + at.Add(time.Minute).Local().Format("15:04") + "*\n\nThe build runs."
-	if !strings.Contains(open, second) || LastReply(open) != "Done: 3 files changed." {
+	last := "*Answer · " + at.Add(2*time.Minute).Local().Format("15:04") + "*\n\nDone: 3 files changed."
+	if !strings.Contains(open, second) || !strings.HasSuffix(open, last) || strings.Contains(open, "Continued") || AnswerOf(opened) != "Done: 3 files changed." {
 		t.Errorf("open: %q", open)
+	}
+	if closed.StringProp(EarlierShortProp) != "+2 earlier" {
+		t.Errorf("a short answer says %q", closed.StringProp(EarlierShortProp))
 	}
 	if turn.StringProp("response") != response {
 		t.Error("the record was changed")
