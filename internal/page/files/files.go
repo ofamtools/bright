@@ -231,6 +231,9 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		Search: sb,
 		Extra:  extra,
 	}
+	if at := cmp.Or(p.st.focused(), p.st.currentDir()); at != "" {
+		f.Places = []string{at}
+	}
 	if p.modal && p.searching && sb != nil {
 		f.Editing = true
 		f.Caret = sb.Caret

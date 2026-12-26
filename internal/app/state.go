@@ -7,6 +7,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/keymap"
+	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/render"
 	"bright/internal/textedit"
@@ -440,12 +441,18 @@ func (a *App) focusedRecord() (domain.Record, bool) {
 // pageRecord is the record that has the focus in the page, also while the keys are in the list
 // of pages beside it.
 func (a *App) pageRecord() (domain.Record, bool) {
+	f := a.focusFacts()
+	return f.Focused, f.HasFocused
+}
+
+// focusFacts are those of the page, or of the Tasks window over it.
+func (a *App) focusFacts() page.Facts {
 	if a.tasksModalOpen() {
 		f, _ := a.modalFacts(overlayTasks)
-		return f.Focused, f.HasFocused
+		return f
 	}
 	f, _ := a.hostedFacts()
-	return f.Focused, f.HasFocused
+	return f
 }
 
 func (a *App) currentFacts() domain.Facts {
@@ -467,7 +474,11 @@ func (a *App) currentFacts() domain.Facts {
 }
 
 func (a *App) baseFacts() domain.Facts {
-	rec, hasFocus := a.focusedRecord()
+	here := a.focusFacts()
+	rec, hasFocus := here.Focused, here.HasFocused
+	if a.sideTabs.hasKeys() && !a.tasksModalOpen() {
+		rec, hasFocus = a.sideTabRecord()
+	}
 	dot, focused := a.ui.dots.Focused()
 	f := domain.Facts{
 		DotFocused: focused, DotCount: a.ui.dots.Count(), DotKind: dot.Kind, DotID: dot.Ref.ID,
@@ -491,6 +502,7 @@ func (a *App) baseFacts() domain.Facts {
 		}
 		f.Extra["changedFile"] = "true"
 	}
+	f.Extra = a.withPlace(f.Extra, rec, here.Places)
 	if a.sideTabsFocused() {
 		// The list has only its own mode. The modes of the record of a row are in its actions (;).
 		f.Page, f.Extra = sideTabsPage, map[string]string{"sideTabs": "keys"}

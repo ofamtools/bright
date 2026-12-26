@@ -259,6 +259,9 @@ type Facts struct {
 	Caret, TextLen int
 	// CaretMotions means that column motions move the caret when the page is not Editing.
 	CaretMotions bool
+	// Places are the full paths on the disk that Show in Finder offers here, the first one
+	// first. Without any it is the place of the Focused record.
+	Places []string
 	// Badge names the page in the top bar, if it has no tab there.
 	Badge Badge
 	// Search is the page's own search box, or nil if it uses the shared one.

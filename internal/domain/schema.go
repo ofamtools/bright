@@ -44,7 +44,8 @@ type PropertySpec struct {
 	History string `json:"history,omitempty"`
 
 	// ListOf makes a string hold several things of one sort, separated by commas: "noun",
-	// "page" or any other word. ValueOf is what a free value is, such as "model". Suggestions
+	// "page" or any other word. A JSON list can say it too, and with ListOfFolders its entries
+	// are places on the disk. ValueOf is what a free value is, such as "model". Suggestions
 	// are known values where others are possible too. Unit, Min and Max describe a number.
 	// None of them refuses a value.
 	ListOf      string   `json:"listOf,omitempty"`
