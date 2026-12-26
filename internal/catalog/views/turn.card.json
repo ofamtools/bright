@@ -4,13 +4,52 @@
   "noun": "turn",
   "shape": "card",
   "nounDefault": true,
-  "description": "A closed card of a turn: what you asked, then what the agent answered. Without an answer it shows the last lines of the pane (@tail), then 'no answer yet'. @answer is the last part of the response.",
+  "description": "A closed card of a turn: what you asked, then what the agent answered. Without an answer it shows the last lines of the pane (@tail), then 'no answer yet'. @answer is the last part of the response. When the text could not be read from the agent's file, @note says why.",
   "layout": {
     "show": "stack",
     "parts": [
-      { "name": "prompt", "show": "markdown", "when": "{prompt}", "text": "**[You]** {prompt}", "style": { "lines": 2, "tight": true, "bold": true } },
-      { "name": "answer", "show": "markdown", "when": "{@answer|@tail}", "text": "`[Agent · {harness|'agent'}]`\n{@answer|@tail}", "style": { "lines": 7, "tight": true, "color": "dim" } },
-      { "name": "waiting", "show": "markdown", "when": "!{@answer|@tail} && {status}!=done && {status}!=failed", "text": "`[Agent · {harness|'agent'}]` *no answer yet*", "style": { "color": "muted" } }
+      {
+        "name": "prompt",
+        "show": "markdown",
+        "when": "{prompt}",
+        "text": "**[You]** {prompt}",
+        "style": {
+          "lines": 2,
+          "tight": true,
+          "bold": true
+        }
+      },
+      {
+        "name": "answer",
+        "show": "markdown",
+        "when": "{@answer|@tail}",
+        "text": "`[Agent · {harness|'agent'}]`\n{@answer|@tail}",
+        "style": {
+          "lines": 7,
+          "tight": true,
+          "color": "dim"
+        }
+      },
+      {
+        "name": "note",
+        "show": "markdown",
+        "when": "!{@answer|@tail} && {@note}",
+        "text": "*({@note})*",
+        "style": {
+          "color": "muted",
+          "lines": 2,
+          "tight": true
+        }
+      },
+      {
+        "name": "waiting",
+        "show": "markdown",
+        "when": "!{@answer|@tail} && !{@note} && {status}!=done && {status}!=failed",
+        "text": "`[Agent · {harness|'agent'}]` *no answer yet*",
+        "style": {
+          "color": "muted"
+        }
+      }
     ]
   }
 }

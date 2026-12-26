@@ -393,6 +393,9 @@ func cardPreviewLines(tr domain.Record, width int, s page.Snapshot) (promptLines
 
 // exchangeLines is the whole turn as its view says it (turn.open), for the modal.
 func exchangeLines(tr domain.Record, width int, s page.Snapshot) []string {
+	if shown, ok := s.Record(tr.Ref()); ok && tr.Kind == "turn" {
+		tr = shown // the copy for pages: the whole text, or the note that it could not be read
+	}
 	bound := view.Shaped(s, tr, "open", turnOpenView, turnTail(tr, unflippedRespMaxLines, s))
 	return view.Said(bound.Lines(max(width, 10)))
 }
@@ -438,7 +441,7 @@ func buildConversationLines(turns []domain.Record, width int, pal render.Palette
 			out = append(out, turnViewLine{prefix: pref, text: pl, fg: pal.Text, attrs: vt.AttrBold})
 		}
 
-		resp := strings.TrimSpace(t.StringProp("response"))
+		resp := strings.TrimSpace(domain.AnswerWithNote(t))
 		if resp == "" && ti == 0 {
 			if pid := t.StringProp("paneId"); pid != "" {
 				if tail := s.RecentLines(pid, 8); len(tail) > 0 {

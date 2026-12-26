@@ -126,8 +126,10 @@ func (t *turnTexts) screenAnswer(turn domain.Record) (string, bool) {
 	return have.text, have.text != answer
 }
 
-// withText puts what was read into a copy of the turn as it is now, with a note at the
-// top when there was nothing to read: a card shows only the first lines.
+// withText puts what was read into a copy of the turn as it is now. When there was nothing
+// to read, the answer that Bright stored stays the answer, and the reason goes into the
+// note (turntext.NoteProp), which says plainly what the reader is looking at. A view shows
+// the note after the answer; a place of one line leaves it out.
 func withText(turn, read domain.Record) domain.Record {
 	out := turn.Clone()
 	for _, key := range []string{"prompt", "promptSource", "response", "captureSource"} {
@@ -136,7 +138,16 @@ func withText(turn, read domain.Record) domain.Record {
 		}
 	}
 	if note := read.StringProp(turntext.NoteProp); note != "" {
-		out.Props["response"] = strings.TrimSpace("(" + note + ")\n\n" + turn.StringProp("response"))
+		why := strings.TrimSpace(strings.TrimSuffix(note, "This is what Bright stored."))
+		switch stored := turn.StringProp("response"); {
+		case strings.TrimSpace(stored) == "":
+			why += " Bright has no answer saved for this turn."
+		case turntext.CutShort(stored):
+			why += " This is the text that Bright had saved; it is cut short."
+		default:
+			why += " This is the text that Bright had saved."
+		}
+		out.Props[turntext.NoteProp] = why
 	}
 	return out
 }

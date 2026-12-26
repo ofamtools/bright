@@ -96,7 +96,7 @@ type speaker struct {
 }
 
 func (v rowView) speakers(r domain.Record) []speaker {
-	answer := r.StringProp("response")
+	answer := domain.AnswerWithNote(r)
 	if !v.expanded {
 		answer = domain.TurnAnswer(r)
 	}

@@ -72,7 +72,7 @@ func TestTurnTextsHaveALimit(t *testing.T) {
 		return domain.Record{ID: id, Kind: "turn", Props: map[string]any{"harness": "claude", "status": "done", "response": "stored"}}
 	}
 	got := texts.shown([]domain.Record{turn("a"), turn("b")})
-	if len(got[0].StringProp("response")) != 80 || !strings.HasPrefix(got[1].StringProp("response"), "(Too many") || !strings.HasSuffix(got[1].StringProp("response"), "stored") {
+	if len(got[0].StringProp("response")) != 80 || got[1].StringProp("response") != "stored" || !strings.HasPrefix(got[1].StringProp(domain.TextNoteProp), "Too many") {
 		t.Errorf("%v", got)
 	}
 }

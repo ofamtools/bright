@@ -4,13 +4,46 @@
   "noun": "turn",
   "shape": "open",
   "nounDefault": true,
-  "description": "A turn in an open card or in a modal: the whole prompt and the whole response. Without a response it shows the last lines of the pane (@tail), then 'no answer yet'.",
+  "description": "A turn in an open card or in a modal: the whole prompt and the whole response. Without a response it shows the last lines of the pane (@tail), then 'no answer yet'. When the text could not be read from the agent's file, @note says why.",
   "layout": {
     "show": "stack",
     "parts": [
-      { "name": "prompt", "show": "markdown", "when": "{prompt}", "text": "**[You]** {prompt}", "style": { "bold": true } },
-      { "name": "answer", "show": "markdown", "when": "{response|@tail}", "text": "`[Agent · {harness|'agent'}]`\n{response|@tail}", "style": { "color": "dim" } },
-      { "name": "waiting", "show": "markdown", "when": "!{response|@tail} && {status}!=done && {status}!=failed", "text": "`[Agent · {harness|'agent'}]` *no answer yet*", "style": { "color": "muted" } }
+      {
+        "name": "prompt",
+        "show": "markdown",
+        "when": "{prompt}",
+        "text": "**[You]** {prompt}",
+        "style": {
+          "bold": true
+        }
+      },
+      {
+        "name": "answer",
+        "show": "markdown",
+        "when": "{response|@tail}",
+        "text": "`[Agent · {harness|'agent'}]`\n{response|@tail}",
+        "style": {
+          "color": "dim"
+        }
+      },
+      {
+        "name": "note",
+        "show": "markdown",
+        "when": "{@note}",
+        "text": "*({@note})*",
+        "style": {
+          "color": "muted"
+        }
+      },
+      {
+        "name": "waiting",
+        "show": "markdown",
+        "when": "!{response|@tail} && !{@note} && {status}!=done && {status}!=failed",
+        "text": "`[Agent · {harness|'agent'}]` *no answer yet*",
+        "style": {
+          "color": "muted"
+        }
+      }
     ]
   }
 }

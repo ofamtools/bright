@@ -95,6 +95,7 @@ Every key is optional.
 - `slots`: `@slot` (its address), `@row` (indented), `@show`, `@now`, `@when`, `@style`, `@says` (for a real record), `@view`, `@used`
 - `samples`: `@view`
 - a section title or a `count`: `@count`
+- a turn whose text could not be read from the agent's file: `@note` says why, and that the answer is the text Bright had saved (and when that is cut short). The views that show a whole turn put it after the answer; the views of one line leave it out
 - what the place offers: a card of a turn offers `@tail`, the last lines on the screen of its pane, for the newest turn of that pane
 
 ## How a page is laid out
