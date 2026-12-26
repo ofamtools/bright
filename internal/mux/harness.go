@@ -3,6 +3,7 @@ package mux
 import (
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
@@ -17,6 +18,7 @@ type HarnessSpec struct {
 	Effort          string `json:"effort"`
 	InteractiveArgs string `json:"interactiveArgs"`
 	BatchArgs       string `json:"batchArgs"`
+	TakesModel      string `json:"modelArgs,omitempty"` // how it is given a model, such as --model {model}
 	Installed       bool   `json:"installed"`
 }
 
@@ -27,22 +29,22 @@ func BuiltinHarness(id string) HarnessSpec {
 	case "claude":
 		spec = HarnessSpec{
 			ID: "claude", Title: "Claude Code", Binary: "claude", Model: "default", Effort: "high",
-			InteractiveArgs: "", BatchArgs: "-p --output-format text",
+			InteractiveArgs: "", BatchArgs: "-p --output-format text", TakesModel: "--model {model}",
 		}
 	case "codex":
 		spec = HarnessSpec{
 			ID: "codex", Title: "OpenAI Codex", Binary: "codex", Model: "default", Effort: "high",
-			InteractiveArgs: "", BatchArgs: "exec",
+			InteractiveArgs: "", BatchArgs: "exec", TakesModel: "--model {model}",
 		}
 	case "antigravity", "agy":
 		spec = HarnessSpec{
 			ID: "antigravity", Title: "Antigravity (agy)", Binary: "agy", Model: "default", Effort: "high",
-			InteractiveArgs: "", BatchArgs: "-p --output-format text",
+			InteractiveArgs: "", BatchArgs: "-p --output-format text", TakesModel: "--model {model}",
 		}
 	case "omp":
 		spec = HarnessSpec{
 			ID: "omp", Title: "Oh My Pi (omp)", Binary: "omp", Model: "default", Effort: "high",
-			InteractiveArgs: "", BatchArgs: "-p",
+			InteractiveArgs: "", BatchArgs: "-p", TakesModel: "--model {model}",
 		}
 	default:
 		bin := "zsh"
@@ -85,6 +87,9 @@ func HarnessFromRecord(rec domain.Record) HarnessSpec {
 	if v := rec.StringProp("batchArgs"); v != "" {
 		base.BatchArgs = v
 	}
+	if v := rec.StringProp(domain.ModelArgsProp); v != "" {
+		base.TakesModel = v
+	}
 	_, err := exec.LookPath(base.Binary)
 	base.Installed = err == nil
 	return base
@@ -102,32 +107,34 @@ func SupportedHarnesses() []HarnessSpec {
 
 // ModelArgs are the arguments that start this program with a model. "default" is its own choice.
 func (h HarnessSpec) ModelArgs(model string) ([]string, error) {
-	model = strings.TrimSpace(model)
-	if model == "" || strings.EqualFold(model, "default") {
-		return nil, nil
+	takes := h.TakesModel
+	if takes == "" {
+		takes = BuiltinHarness(h.ID).TakesModel // a client of an older version does not send it
 	}
-	switch h.ID {
-	case "claude", "codex", "antigravity", "omp":
-		return []string{"--model", model}, nil
+	args, err := domain.ModelArguments(takes, model)
+	if err != nil {
+		return nil, fmt.Errorf("Bright does not know how %s takes a model, so it cannot be started with %s. Its record says it in “%s”: %w", h.Title, model, domain.ModelArgsProp, err)
 	}
-	return nil, fmt.Errorf("Bright does not know how %s takes a model, so it cannot be started with %s", h.Title, model)
+	return args, nil
 }
 
-// start is the command of a new pane, with the model that it asks for. A pane that asks for none
-// shows the one of the harness.
+// start is the command of a new pane, with the model that it asks for: that takes the place of
+// one in the arguments of the program. A pane that asks for none shows the one of the harness.
 func (h HarnessSpec) start(opts *SpawnOptions) (bin string, args []string, err error) {
-	model, err := h.ModelArgs(opts.Model)
-	if err != nil {
-		return "", nil, err
-	}
+	asked := opts.Model
 	if opts.Model == "" {
 		opts.Model = h.Model
 	}
 	bin, args = h.BuildCommand(opts.Command, opts.InitialPrompt)
-	if strings.TrimSpace(opts.Command) == "" {
-		args = append(model, args...)
+	if strings.TrimSpace(opts.Command) != "" {
+		return bin, args, nil // the command runs instead of the program
 	}
-	return bin, args, nil
+	model, err := h.ModelArgs(asked)
+	if err != nil || len(model) == 0 {
+		return bin, args, err
+	}
+	own := len(strings.Fields(h.InteractiveArgs))
+	return bin, slices.Concat(domain.WithoutModel(args[:own]), model, args[own:]), nil
 }
 
 // BuildCommand constructs the argv slice for launching a harness interactively in a PTY.

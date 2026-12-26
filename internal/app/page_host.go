@@ -907,6 +907,8 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.themes)
 	case "profile":
 		return slices.Values(c.profiles)
+	case "harness":
+		return slices.Values(c.harnessList())
 	case "video":
 		return slices.Values(c.videos)
 	case "worktree":

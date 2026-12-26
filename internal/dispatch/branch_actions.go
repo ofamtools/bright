@@ -50,6 +50,9 @@ func (d *Dispatcher) branchWork(ctx context.Context, args map[string]any) (branc
 	git := gitwork.In(dir, domain.ResolveCwd(rec.StringProp("pushKey")))
 	git.MainIs(rec.StringProp("defaultBranch"))
 	git.KeepIn(pipeline.KeptFolder(d.store))
+	git.AskFirst(func(ctx context.Context, command string) error {
+		return d.store.MayStart(ctx, domain.ProgramStart{Text: command})
+	})
 	return branchWork{git: git, recs: recs, dir: dir, pane: pane}, nil
 }
 

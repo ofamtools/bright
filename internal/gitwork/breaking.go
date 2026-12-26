@@ -52,6 +52,7 @@ type trial struct {
 	base    point
 	list    []point
 	command string
+	gate    Gate
 	dir     string // holds the folders
 	out     io.Writer
 	limit   time.Duration // of each try
@@ -95,7 +96,7 @@ func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string,
 	if err != nil {
 		return none, err
 	}
-	t := &trial{repo: r, bench: b, base: on, list: list, command: command, dir: dir, out: r.out, limit: limit, known: map[string]outcome{}, got: none}
+	t := &trial{repo: r, bench: b, base: on, list: list, command: command, gate: r.gate, dir: dir, out: r.out, limit: limit, known: map[string]outcome{}, got: none}
 	defer t.clean(context.WithoutCancel(ctx))
 	if err := t.addFolder(ctx, t.baseFolder(), on.commit); err != nil {
 		return none, err
@@ -213,6 +214,9 @@ func (t *trial) try(ctx context.Context, what string, with []int) (outcome, erro
 }
 
 func (t *trial) runIn(ctx context.Context, folder string) (string, error) {
+	if err := t.gate.mayStart(ctx, t.command); err != nil {
+		return "", err
+	}
 	cmd := exec.CommandContext(ctx, "sh", "-c", t.command)
 	cmd.Dir = folder
 	for _, kv := range os.Environ() {

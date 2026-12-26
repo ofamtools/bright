@@ -62,7 +62,7 @@ func TestTabsWrapAndStartAtTheFirstRow(t *testing.T) {
 		kind string
 	}{
 		{page.Column{Step: 1}, "binding"},
-		{page.Column{Step: -2}, "filter_mode"},
+		{page.Column{Step: -2}, "harness"},
 		{page.Column{Step: 1}, "mode"},
 		{Tab(3), "setting"},
 		{Tab(7), "filter_mode"},

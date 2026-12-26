@@ -23,6 +23,9 @@ func (r run) standing() string {
 		if r.needs != "" {
 			return fmt.Sprintf("needs a look at step %d of %d", r.on+1, n)
 		}
+		if r.mayNotStart() {
+			return fmt.Sprintf("waits at step %d of %d, which is off limits here", r.on+1, n)
+		}
 		return fmt.Sprintf("its agent waits for you at step %d of %d", r.on+1, n)
 	case paused:
 		return fmt.Sprintf("you paused it at step %d of %d", r.on+1, n)

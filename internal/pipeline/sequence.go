@@ -118,6 +118,7 @@ type SequenceOptions struct {
 	Env        []string
 	Invoker    ActionInvoker
 	ExecStep   StepExecFunc
+	MayStart   startGate // asked before a shell step starts; without it none does
 	BeforeStep func(ctx context.Context, index int, step StepSpec, scope *Scope)
 	AfterStep  func(ctx context.Context, index int, step StepSpec, outcome StepOutcome, err error)
 	// StopAfter, asked after a step that passed, ends the sequence there.
@@ -193,6 +194,7 @@ func RunSequence(ctx context.Context, steps []StepSpec, opts SequenceOptions) (S
 			res.Status = "cancelled"
 			return res, ctx.Err()
 		}
+		stepErr = afterOthers(i, stepErr)
 		if stepErr != nil {
 			outcome.Status = "failed"
 			if outcome.Output == "" {
@@ -273,7 +275,7 @@ func executeDefaultStep(ctx context.Context, step StepSpec, scope Scope, opts Se
 		return data, stringifyStepData(data), nil
 
 	case "shell":
-		out, err := runCommand(ctx, step, domain.ResolveCwd(opts.Cwd), opts.Env, nil)
+		out, err := runCommand(ctx, opts.MayStart, step, domain.ResolveCwd(opts.Cwd), opts.Env, nil)
 		return out, out, err
 
 	case "gate":

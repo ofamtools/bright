@@ -41,6 +41,7 @@ const (
 	LetMessagesSetting    = "pane.let_messages_through"
 	CheckerSetting        = "agent.message_checker"
 	CheckerModelSetting   = "agent.message_checker_model"
+	CheckerHarnessSetting = "agent.message_checker_harness"
 	SetDraftAsideSetting  = "pane.set_draft_aside"
 	PaneQueueThemeSetting = "ui.pane_queue_theme"
 	ShellLimitSetting     = "pane.shell_message_minutes"

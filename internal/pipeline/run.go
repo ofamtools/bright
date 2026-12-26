@@ -185,7 +185,7 @@ func (e *Engine) execute(ctx context.Context, p *preparedRun) (domain.Record, er
 					if i == reasonFor {
 						handoff.reason = reason
 					}
-					data, out, err := e.executeStep(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
+					data, out, err := e.executeWhenAllowed(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
 					if derr := guard.stepDone(stepCtx); err == nil {
 						err = derr
 					}

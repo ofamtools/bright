@@ -579,7 +579,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "harness", Type: "ref", TargetKind: "harness"},
 				{Name: "title", Type: "string"},
 				{Name: "command", Type: "string", Description: "Optional explicit command override"},
-				{Name: "cwd", Type: "string"},
+				{Name: "model", Type: "string", Description: "Optional model that the program starts with, such as opus. Empty: its own choice"}, {Name: "cwd", Type: "string"},
 				{Name: "taskId", Type: "ref", TargetKind: "task"},
 				{Name: "laneId", Type: "ref", TargetKind: "lane", Description: "Optional lane ID this pane is working on (also injected as $BRIGHT_LANE_ID)"},
 				{Name: "projectId", Type: "ref", TargetKind: "project"},

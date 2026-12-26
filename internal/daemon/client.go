@@ -529,7 +529,7 @@ func (c *Client) Get(paneID string) (mux.PaneInfo, bool) {
 func (c *Client) Spawn(opts mux.SpawnOptions) (mux.PaneInfo, error) {
 	var info mux.PaneInfo
 	if err := c.call("mux.spawn", opts, &info); err != nil {
-		return mux.PaneInfo{}, err
+		return mux.PaneInfo{}, domain.AsOffLimits(err)
 	}
 	if list, err := c.fetchList(); err == nil {
 		c.cacheMu.Lock()

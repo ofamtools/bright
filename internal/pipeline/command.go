@@ -27,17 +27,21 @@ const stopGrace = time.Second
 const tailBytes = 1900
 
 // runCommand runs the command of a step with sh and gives back what it wrote. When ctx ends, all
-// programs that it started end too. tell gets the last lines while it runs, and can be nil.
-func runCommand(ctx context.Context, step StepSpec, cwd string, env []string, tell func(tail string)) (string, error) {
-	return runCommandInto(ctx, step, cwd, env, newLiveOutput(tell))
+// programs that it started end too. gate is asked first whether it may start. tell gets the last
+// lines while it runs, and can be nil.
+func runCommand(ctx context.Context, gate startGate, step StepSpec, cwd string, env []string, tell func(tail string)) (string, error) {
+	return runCommandInto(ctx, gate, step, cwd, env, newLiveOutput(tell))
 }
 
-func runCommandInto(ctx context.Context, step StepSpec, cwd string, env []string, out *liveOutput) (text string, err error) {
+func runCommandInto(ctx context.Context, gate startGate, step StepSpec, cwd string, env []string, out *liveOutput) (text string, err error) {
 	defer func() { text = strings.TrimSpace(out.finish()) }()
 	if err := domain.CheckCwd(cwd); err != nil {
 		return "", err
 	}
 	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := gate.mayStart(ctx, domain.ProgramStart{Text: step.Command}); err != nil {
 		return "", err
 	}
 	r, w, err := os.Pipe()

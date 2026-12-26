@@ -66,6 +66,7 @@ func allSettings() map[string]map[string]any {
 	maps.Copy(all, pageOrderSettings())
 	maps.Copy(all, resultSettings())
 	maps.Copy(all, decisionNewsSettings())
+	maps.Copy(all, offLimitsSettings())
 	describeSettingValues(all)
 	return all
 }

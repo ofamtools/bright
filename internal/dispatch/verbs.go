@@ -342,6 +342,7 @@ func (d *Dispatcher) executeSteps(ctx context.Context, callerID, title string, s
 	var last Result // an answer of the last step is the answer of all
 	var warned []string
 	seqRes, err := pipeline.RunSequence(ctx, runSteps, pipeline.SequenceOptions{
+		MayStart: mayStart,
 		CallerID: callerID,
 		Scope:    scope,
 		Cwd:      cwd,

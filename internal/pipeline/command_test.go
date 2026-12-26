@@ -8,6 +8,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"bright/internal/domain"
 )
 
 func TestWhatACommandWritesIsToldWhileItRuns(t *testing.T) {
@@ -18,7 +20,7 @@ func TestWhatACommandWritesIsToldWhileItRuns(t *testing.T) {
 	told := make(chan string, 9)
 	ended := make(chan string, 1)
 	go func() {
-		out, err := runCommand(t.Context(), StepSpec{Command: "echo first; read x < go; echo $x"}, dir, nil, func(tail string) { told <- tail })
+		out, err := runCommand(t.Context(), anyStart, StepSpec{Command: "echo first; read x < go; echo $x"}, dir, nil, func(tail string) { told <- tail })
 		if err != nil {
 			t.Error(err)
 		}
@@ -32,7 +34,7 @@ func TestWhatACommandWritesIsToldWhileItRuns(t *testing.T) {
 		t.Fatal("it did not wait")
 	default:
 	}
-	if out, err := runCommand(t.Context(), StepSpec{Command: "echo second > go"}, dir, nil, nil); err != nil {
+	if out, err := runCommand(t.Context(), anyStart, StepSpec{Command: "echo second > go"}, dir, nil, nil); err != nil {
 		t.Fatal(err, out)
 	}
 	if out := <-ended; out != "first\nsecond" {
@@ -58,7 +60,7 @@ wait`
 	}()
 	ended := make(chan error, 1)
 	go func() {
-		_, err := runCommandInto(ctx, StepSpec{Command: command}, t.TempDir(), nil, out)
+		_, err := runCommandInto(ctx, anyStart, StepSpec{Command: command}, t.TempDir(), nil, out)
 		ended <- err
 	}()
 	<-three
@@ -89,8 +91,11 @@ func TestACleanEnvironment(t *testing.T) {
 	step := StepSpec{Command: `echo "$BRIGHT_PANE_ID$BRIGHT_RUN_ID" "${RUN_VALUE_1}" "${HOME:+home}"`, ValueEnv: []string{"RUN_VALUE_1=v"}}
 	for clean, want := range map[bool]string{true: "v home", false: "of-the-daemonr v home"} {
 		step.CleanEnv = clean
-		if out, err := runCommand(t.Context(), step, t.TempDir(), []string{"BRIGHT_RUN_ID=r"}, nil); err != nil || out != want {
+		if out, err := runCommand(t.Context(), anyStart, step, t.TempDir(), []string{"BRIGHT_RUN_ID=r"}, nil); err != nil || out != want {
 			t.Errorf("clean %v: %q, %v", clean, out, err)
 		}
 	}
 }
+
+// anyStart lets every command start.
+func anyStart(context.Context, domain.ProgramStart) error { return nil }

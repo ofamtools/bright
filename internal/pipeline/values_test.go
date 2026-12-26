@@ -52,7 +52,7 @@ func TestAValueIsOnlyText(t *testing.T) {
 			t.Errorf("%s: %v", command, err)
 			continue
 		}
-		if out, err := runCommand(t.Context(), step, dir, nil, nil); err != nil || out != hostile {
+		if out, err := runCommand(t.Context(), anyStart, step, dir, nil, nil); err != nil || out != hostile {
 			t.Errorf("%s\nbecame %s\nand gave %q, %v", command, step.Command, out, err)
 		}
 	}

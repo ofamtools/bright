@@ -398,7 +398,7 @@ func (a *App) openReplaySetupDialog(e page.ReplaySetup) {
 		},
 		{
 			Name:    "target",
-			Label:   "Target (Terminal / Harness)",
+			Label:   "Target (Terminal / Harness" + a.offLimitsAmong(targetOpts) + ")",
 			Type:    domain.PropEnum,
 			Options: targetOpts,
 			Value:   curTarget,

@@ -41,7 +41,7 @@ func BuildTurnSummary(turn Record) string {
 	if !TurnCanBeSummarized(turn) {
 		return ""
 	}
-	out := []string{trimLine(firstMeaningfulLine(turn.StringProp("prompt")), 120)}
+	out := []string{trimLine(firstMeaningfulLine(WithoutOffLimitsNote(turn.StringProp("prompt"))), 120)}
 	answer := meaningfulLines(TurnAnswer(turn))
 	for _, line := range answer[:min(2, len(answer))] {
 		if line = trimLine(line, 120); line != out[0] {
@@ -75,7 +75,7 @@ func tellingTurns(turns []Record) (telling []Record, others int) {
 
 // RenderTurnSummaryContext is all that a model gets of a turn: the prompt and the answer.
 func RenderTurnSummaryContext(turn Record) string {
-	return "Prompt:\n" + middleOut(HideLikelySecrets(strings.TrimSpace(turn.StringProp("prompt"))), summaryPromptLength) +
+	return "Prompt:\n" + middleOut(HideLikelySecrets(strings.TrimSpace(WithoutOffLimitsNote(turn.StringProp("prompt")))), summaryPromptLength) +
 		"\n\nResponse:\n" + middleOut(HideLikelySecrets(strings.TrimSpace(turn.StringProp("response"))), summaryAnswerLength)
 }
 

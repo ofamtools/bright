@@ -195,7 +195,7 @@ func TestACommandIsNotRunTwiceForTheSameFiles(t *testing.T) {
 
 func TestSequenceEndsAfterAStepThatPassed(t *testing.T) {
 	steps := []StepSpec{{Kind: "shell", Command: "echo a"}, {Kind: "shell", Command: "echo b"}, {Kind: "shell", Command: "echo c"}}
-	res, err := RunSequence(context.Background(), steps, SequenceOptions{StopAfter: func(i int) bool { return i == 1 }})
+	res, err := RunSequence(context.Background(), steps, SequenceOptions{MayStart: anyStart, StopAfter: func(i int) bool { return i == 1 }})
 	if err != nil || len(res.Steps) != 2 || res.Output != "b" {
 		t.Errorf("it ran %d steps, the last one said %q: %v", len(res.Steps), res.Output, err)
 	}

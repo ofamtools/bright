@@ -37,7 +37,21 @@ type Repo struct {
 	// main is the main branch as the user set it, without the remote. Without it git says which.
 	main string
 	kept string // where copies go of what git ignores
+	gate Gate
 }
+
+// Gate says whether a command may start on this machine.
+type Gate func(ctx context.Context, command string) error
+
+func (g Gate) mayStart(ctx context.Context, command string) error {
+	if g == nil {
+		return errors.New("nothing was started: nobody asked whether this command is off limits")
+	}
+	return g(ctx, command)
+}
+
+// AskFirst sets who is asked before a command of somebody else starts. Without it none does.
+func (r *Repo) AskFirst(gate Gate) { r.gate = gate }
 
 // In is the repo that a folder is in. pushKey may be empty.
 func In(dir, pushKey string) *Repo { return &Repo{dir: dir, key: pushKey, out: io.Discard} }
@@ -52,7 +66,7 @@ func (r *Repo) keeps() string { return r.kept }
 
 // at is the same repo from another folder.
 func (r *Repo) at(dir string) *Repo {
-	return &Repo{dir: dir, key: r.key, out: r.out, main: r.main, kept: r.kept}
+	return &Repo{dir: dir, key: r.key, out: r.out, main: r.main, kept: r.kept, gate: r.gate}
 }
 
 // gitError is a git command that failed, with the reason that git gave.

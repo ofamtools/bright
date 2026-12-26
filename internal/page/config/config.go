@@ -36,6 +36,7 @@ func tabs() []tab {
 		{"Schedules", "schedule", "title"},
 		{"Pomodoros", "pomodoro", "title"},
 		{"Filter Modes", "filter_mode", "name"},
+		{"Programs", "harness", "title"},
 	}
 }
 
@@ -106,6 +107,11 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		switch in.Kind {
 		case "tab":
 			p.show(in.Index)
+		case offLimitsMark:
+			if rows := p.records(s); in.Index < len(rows) {
+				p.rows.Select(in.Index, len(rows))
+				return switchOffLimits(rows[in.Index])
+			}
 		case "row":
 			rows := p.records(s)
 			p.rows.Select(in.Index, len(rows))

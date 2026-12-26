@@ -101,7 +101,7 @@ func (a *App) formRefPickerItems(targetKind string) []picker.Item {
 			Color:  "cyan",
 		})
 	}
-	return items
+	return a.markOffLimits(targetKind, items)
 }
 
 func (a *App) openRecordForm(rec domain.Record) {

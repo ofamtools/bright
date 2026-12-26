@@ -17,11 +17,12 @@ func TestEveryFieldOfAStepComesThrough(t *testing.T) {
 		StepFields: domain.StepFields{
 			Answers: map[string]domain.StepAnswer{"clean": {Go: "on", To: "x", NeedsReason: true, Times: 2, Then: "end", Skip: []string{"y"}}},
 			NotBy:   []string{"x"}, Remember: "commit", OnlyWhenSent: true, PaneID: "pane-1", CleanEnv: true,
+			Handoff: true, Model: "m", WhenDone: "stop", CheckInFields: domain.CheckInFields{NoCheckIns: true},
 		},
 	}
 	for _, part := range []reflect.Value{reflect.ValueOf(want), reflect.ValueOf(want.StepFields)} {
 		for i := range part.NumField() {
-			if f := part.Type().Field(i); f.IsExported() && part.Field(i).IsZero() {
+			if f := part.Type().Field(i); f.IsExported() && f.Tag.Get("json") != "-" && part.Field(i).IsZero() {
 				t.Errorf("this test has nothing in the field %s", f.Name)
 			}
 		}

@@ -231,6 +231,10 @@ func (t *topicSorter) sort(ctx context.Context, turns []domain.Record) error {
 		return ctx.Err() // Bright stops; the turns go on waiting
 	}
 	note, now := "", time.Now()
+	if domain.IsOffLimits(err) {
+		t.rests = now.Add(blockedRest)
+		return err // the turns go on waiting
+	}
 	if err != nil {
 		note = err.Error()
 	}
@@ -522,14 +526,11 @@ func topicLink(ctx context.Context, st *store.Store, turnID, topicID string) (do
 	return domain.TopicLink{}, false
 }
 
-// askForTopics uses the summary harness like the message checker: without tools, settings or
-// memory, and in an empty place.
+// askForTopics asks a program like the message checker: without tools, settings or memory, as
+// far as it can do that, and in an empty place.
 func (d *Dispatcher) askForTopics(ctx context.Context, input string, call aiCall) (string, error) {
-	resp, err := askAI(ctx, d.store, nil, AgentSummaryRequest{
-		Scope: "topics", Harness: "claude", Model: cmp.Or(strings.TrimSpace(d.settingText(ctx, domain.TopicsModelSetting)), "haiku"),
-		System: topics.System, Prompt: input, Cwd: os.TempDir(), Timeout: sortTime,
-	}, call)
-	if errors.Is(err, errAIStopped) {
+	resp, err := askAI(ctx, d.store, nil, d.topicRequest(ctx, input), call)
+	if errors.Is(err, errAIStopped) || domain.IsOffLimits(err) {
 		return "", err
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -539,4 +540,11 @@ func (d *Dispatcher) askForTopics(ctx context.Context, input string, call aiCall
 		return "", fmt.Errorf("%w: %s", topics.ErrNoAnswer, domain.FirstLine(domain.HideLikelySecrets(err.Error())))
 	}
 	return resp.Stdout, nil
+}
+
+func (d *Dispatcher) topicRequest(ctx context.Context, input string) AgentSummaryRequest {
+	return AgentSummaryRequest{
+		Scope: "topics", Harness: d.settingText(ctx, domain.TopicsHarnessSetting), Model: d.settingText(ctx, domain.TopicsModelSetting),
+		System: topics.System, Prompt: input, Cwd: os.TempDir(), Timeout: sortTime,
+	}
 }

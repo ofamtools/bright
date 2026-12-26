@@ -83,6 +83,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 				Title:         title,
 				Harness:       harness,
 				HarnessSpec:   hSpec,
+				Model:         strArg(args, "model"),
 				Command:       cmdOverride,
 				Cwd:           cwd,
 				TaskID:        taskID,
@@ -93,6 +94,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			if err != nil {
 				return Result{}, true, err
 			}
+			prompt = cmp.Or(info.Prompt, prompt)
 			paneProps := map[string]any{
 				"title":     info.Title,
 				"harness":   info.Harness,
@@ -127,7 +129,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			paneProps := map[string]any{
 				"title":     title,
 				"harness":   harness,
-				"model":     h.Model,
+				"model":     cmp.Or(strArg(args, "model"), h.Model),
 				"runStatus": "idle",
 				"command":   h.Binary,
 				"cwd":       cwd,
@@ -172,7 +174,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 			d.applyInheritedProjects(ctx, turnRec, projIDs, paneRec.Ref())
 			d.scanUserPrompt(ctx, paneRec.ID, taskID, prompt)
 		}
-		warnings := d.paneSoftWarnings(ctx, paneRec, skipLaneWarn)
+		warnings := append(d.paneSoftWarnings(ctx, paneRec, skipLaneWarn), d.modelNotKnown(ctx, harness, strArg(args, "model"), cmdOverride)...)
 		return Result{ActionID: actionID, Message: fmt.Sprintf("Spawned %s (%s)", paneRec.ID, harness), Done: paneRec, Warnings: warnings}, true, nil
 
 	case "pane.run_shell":

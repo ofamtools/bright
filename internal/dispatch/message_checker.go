@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"bright/internal/checker"
@@ -144,6 +143,9 @@ func (m *messageChecker) look(ctx context.Context, rec domain.Record, now time.T
 const (
 	tooMany  = ". Not held, because five others were held within the hour"
 	noAnswer = ". The model did not answer, so it was not held"
+	// judgeOffLimits stands for an answer when no program may be asked on this machine.
+	judgeOffLimits = "off limits"
+	isOffLimits    = ". Not held, because every program that could check it is off limits on this machine"
 )
 
 func (m *messageChecker) read(message domain.Record, input string, answer chan<- string) {
@@ -176,6 +178,9 @@ func (m *messageChecker) decide(ctx context.Context, rec domain.Record, sum stri
 			}
 		}
 		return m.pass(rec, sum)
+	}
+	if answer == judgeOffLimits {
+		return m.flag(ctx, rec, sum, found[at], isOffLimits, now)
 	}
 	return m.flag(ctx, rec, sum, found[at], noAnswer, now)
 }
@@ -296,10 +301,7 @@ func (m *messageChecker) answered(ctx context.Context, rec domain.Record, now ti
 // from an agent, so the harness runs without tools, and in an empty place.
 func (d *Dispatcher) askClaude(ctx context.Context, input string, message domain.Record) string {
 	answer := ""
-	_, err := askAI(ctx, d.store, nil, AgentSummaryRequest{
-		Scope: "message", Harness: "claude", Model: cmp.Or(strings.TrimSpace(d.settingText(ctx, domain.CheckerModelSetting)), "haiku"),
-		System: checker.JudgeSystem, Prompt: input, Cwd: os.TempDir(), Timeout: judgeTime,
-	}, aiCall{
+	_, err := askAI(ctx, d.store, nil, d.judgeRequest(ctx, input), aiCall{
 		kind: domain.AIMessageCheck, secret: true, refs: []domain.Ref{message.Ref()},
 		about: fmt.Sprintf("a message from “%s” to “%s”", cmp.Or(message.StringProp("from"), "an agent"), d.paneName(ctx, message.StringProp("paneId"))),
 		read: func(resp AgentSummaryResponse) (string, error) {
@@ -309,6 +311,9 @@ func (d *Dispatcher) askClaude(ctx context.Context, input string, message domain
 			return map[string]string{checker.Hold: "held it", checker.Flag: "marked it", checker.Fine: "found it fine"}[answer], nil
 		},
 	})
+	if domain.IsOffLimits(err) {
+		return judgeOffLimits
+	}
 	if err != nil {
 		return ""
 	}
@@ -317,3 +322,10 @@ func (d *Dispatcher) askClaude(ctx context.Context, input string, message domain
 
 // held reports whether the message waits for the user although others go by themselves.
 func (s Sending) held() bool { return s.Message.StringProp("note") == domain.HeldNote }
+
+func (d *Dispatcher) judgeRequest(ctx context.Context, input string) AgentSummaryRequest {
+	return AgentSummaryRequest{
+		Scope: "message", Harness: d.settingText(ctx, domain.CheckerHarnessSetting), Model: d.settingText(ctx, domain.CheckerModelSetting),
+		System: checker.JudgeSystem, Prompt: input, Cwd: os.TempDir(), Timeout: judgeTime,
+	}
+}

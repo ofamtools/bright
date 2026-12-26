@@ -191,6 +191,10 @@ func (p *Page) listHint(l line) string {
 		case asking:
 			out += " · a it is good"
 		case stuck:
+			if r.mayNotStart() {
+				out += " · a go on without this step"
+				break
+			}
 			out += " · v answer the agent"
 		case paused:
 			out += " · P go on"
@@ -350,6 +354,9 @@ func (r run) came(i int) string {
 	case "needs_input":
 		if r.st == asking {
 			return "it waits for you"
+		}
+		if r.mayNotStart() {
+			return "off limits on this machine"
 		}
 		return "it asks you something"
 	case "running":

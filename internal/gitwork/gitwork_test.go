@@ -1,6 +1,7 @@
 package gitwork
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -334,6 +335,7 @@ func TestFindBreaking(t *testing.T) {
 	l.branch("left", "left", "x\n")
 	l.branch("right", "right", "x\n")
 	r := In(l.repo, "")
+	r.AskFirst(anyStart)
 	tries := func(got Broken) (text string) {
 		for _, try := range got.Tries {
 			text += try.What + " " + try.Result + "; "
@@ -359,3 +361,6 @@ func TestFindBreaking(t *testing.T) {
 		t.Errorf("folders are left:\n%s", list)
 	}
 }
+
+// anyStart lets every command start.
+func anyStart(context.Context, string) error { return nil }

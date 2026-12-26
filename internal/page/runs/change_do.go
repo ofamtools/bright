@@ -107,8 +107,13 @@ func (p *Page) set(s page.Snapshot) []page.Effect {
 		return p.setDoer(value, step)
 	case "agent":
 		choices := []page.Choice{{ID: "usual", Label: "The usual one", Detail: "What Bright starts when nothing is said", Color: "muted"}}
+		list := page.OffLimits(s)
 		for _, h := range s.Find("harness", "") {
-			choices = append(choices, page.Choice{ID: h.ID, Label: upper(h.Title()), Color: "violet"})
+			choice := page.Choice{ID: h.ID, Label: upper(h.Title()), Color: "violet"}
+			if why := list.Mark(h); why != "" {
+				choice.Detail, choice.Color = "⊘ "+why, "rose"
+			}
+			choices = append(choices, choice)
 		}
 		return []page.Effect{page.Pick{Title: "Which agent does it?", Hint: recordName(step), Arg: "set-agent", Choices: choices}}
 	case "does":

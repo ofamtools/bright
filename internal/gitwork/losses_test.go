@@ -35,6 +35,7 @@ func (l *lab) takenApart() (moved string) {
 func TestAClashWithoutAFileIsAClash(t *testing.T) {
 	l, ctx := newLab(t), t.Context()
 	moved, r := l.takenApart(), In(l.repo, "")
+	r.AskFirst(anyStart)
 	const says = "directory rename split"
 	clashes, err := r.CheckClash(ctx, "", []string{"moved", "add"})
 	if err != nil || len(clashes) != 1 || !strings.Contains(clashes[0].Why, says) || clashes[0].Files == nil {
@@ -100,6 +101,7 @@ func TestATryThatTakesTooLongBlamesNobody(t *testing.T) {
 	l.branch("slow", "slow", "x\n")
 	l.branch("bad", "bad", "x\n")
 	r, command := In(l.repo, ""), "! test -e bad || exit 1; ! test -e slow || exec sleep 100"
+	r.AskFirst(anyStart)
 	got, err := r.FindBreaking(ctx, "", []string{"slow"}, command, 500*time.Millisecond)
 	l.refused(err, "the try with slow took too long")
 	if len(got.Breaking) != 0 || len(got.Tries) != 2 || got.Tries[1].Result != "took too long" || got.Tries[1].OK {

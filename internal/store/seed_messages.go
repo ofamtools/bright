@@ -102,7 +102,11 @@ func messageSettings() map[string]map[string]any {
 		},
 		domain.CheckerModelSetting: {
 			"title": "Model That Checks Messages", "value": "haiku", "valueType": "string", "category": "agents",
-			"description": "The Claude model that reads a message when a rule suspects something, with your Claude login and without any tools. Without Claude, only secrets are held.",
+			"description": checkerModelHelp,
+		},
+		domain.CheckerHarnessSetting: {
+			"title": "Program That Checks Messages", "value": domain.AnyProgram, "valueType": "string", "category": "agents",
+			"description": "The program that reads a message when a rule suspects something. auto: the first that may do it, in the order of the setting Helpers: Order of Programs. Its record on Config › Programs says how it is asked.",
 		},
 		domain.PaneQueueThemeSetting: {
 			"title": "Theme for a Pane With Messages", "value": QueueTheme, "valueType": "ref", "targetKind": "theme", "category": "appearance",

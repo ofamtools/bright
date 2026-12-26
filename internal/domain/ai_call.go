@@ -158,8 +158,10 @@ func (c AICall) AnswerText() string {
 type AIKindState struct {
 	Kind     string   `json:"kind"`
 	On       bool     `json:"on"`
-	Note     string   `json:"note"`     // when it runs
-	Settings []string `json:"settings"` // the titles of the settings that turn it on or off
+	Note     string   `json:"note"`              // when it runs
+	Blocked  string   `json:"blocked,omitempty"` // why it does nothing although it is on: what is off limits
+	Asks     string   `json:"asks,omitempty"`    // the program and the model that it would ask now
+	Settings []string `json:"settings"`          // the titles of the settings that turn it on or off or choose the program
 	Today    int      `json:"today"`
 	Tokens   int      `json:"tokensToday"`
 }
