@@ -14,7 +14,7 @@ Design: `docs/designs/view-record-design.html`.
 |---|---|
 | `title` | Its name in pickers. |
 | `noun` | The noun it was made for. It sorts pickers; it is never a limit. Any view draws any record. |
-| `shape` | Where it is meant to go: `show` (a record page), `dots` (which linked records become dots), `lanes` (lane squares under a row), `part` (a piece for `use`), `card` (a closed card of Tasks > Turns), `open` (the same record in an open card), or your own word. |
+| `shape` | Where it is meant to go: `show` (a record page), `dots` (which linked records become dots), `lanes` (lane squares under a row), `part` (a piece for `use`), `card` (a closed card of Tasks > Turns), `open` (the same record in an open card), `feed`, `line` and `answer` (see Where a turn is shown), or your own word. |
 | `layout` | One node. Everything else is nodes inside it. |
 | `builtin`, `seeded`, `nounDefault` | Set on built-ins. A built-in you have not edited is refreshed when bright changes it; one you have edited is never overwritten. |
 
@@ -25,7 +25,7 @@ or `--shape lanes` for other shapes; MCP `view.use`), or `g V` on a record page.
 `record.show` is the way back to the plain page.
 
 Built-ins: `record.show` (= `record.hero` + `record.details`), `task.show`, `record.dots`,
-`task.dots`, `task.lanes`, `repo.show`, `worktree.show`, `turn.card`, `turn.open`, and `view.show` (the page of a view).
+`task.dots`, `task.lanes`, `repo.show`, `worktree.show`, `turn.card`, `turn.open`, `turn.feed`, `turn.line`, `turn.answer`, and `view.show` (the page of a view).
 
 ## Change one slot
 
@@ -107,23 +107,29 @@ section with `each` makes one section per group (`linked` gives one per noun).
 A layout that cannot be drawn (unknown component, bad JSON, a missing `use`) never leaves
 the page blank: `record.show` is drawn, under a line that names the node that is wrong.
 
-## Cards of turns
+## Where a turn is shown
 
-What a card in Tasks > Turns says of a turn is `turn.card`; an open card draws `turn.open`
-for each of its turns. By default both show the prompt, then the agent's answer, then the
-pane's last lines, then "no answer yet". To put another text on the cards, change the
-record, for example the summary in place of the answer:
+What a place says of a turn is a view record. None of them shows the summary.
+
+| View | Shape | Where |
+|---|---|---|
+| `turn.card` | `card` | a closed card in Tasks > Turns |
+| `turn.open` | `open` | each turn of an open card; the modal from Focus; the first view of Feed's modal; the detail in Activity |
+| `turn.feed` | `feed` | a card in Feed (the slot `prompt` is drawn bold, the others as the answer) |
+| `turn.line` | `line` | the line of a turn in Activity |
+| `turn.answer` | `answer` | Agents, noise free: a turn that has no answer of its own |
+
+By default they show the prompt, then the agent's answer, then the pane's last lines
+(`@tail`), then "no answer yet". To show another text, change the record, for example the
+summary in place of the answer on the cards of Tasks:
 
 ```bash
-bright record show --kind view --id turn.card      # the layout as it is
-bright record set --kind view --id turn.card --key layout --value '{"show":"stack","parts":[
-  {"show":"markdown","text":"**[You]** {prompt}","style":{"lines":2,"tight":true,"bold":true}},
-  {"show":"markdown","text":"{summary|@answer|@tail}","style":{"lines":7,"tight":true,"color":"dim"}}]}'
-bright record delete --kind view --id turn.card --permanent   # back to the built-in
+bright view slots turn.card                         # its slots, and what they show
+bright view set turn.card --slot answer --text '{summary|@answer|@tail}'
+bright view reset turn.card                         # back to the built-in
 ```
 
-The cards follow at once: no build, no restart. After the delete the built-in view is
-used at once, and its record is there again, to change, after the next start. A Markdown table in a text is drawn as
+The place follows at once: no build, no restart. A Markdown table in a text is drawn as
 columns, without pipes.
 
 ## An example to copy
@@ -169,6 +175,7 @@ bright view use --kind question --view question.show
 | `Bound.Spots()` | The focusable spots in order, each with its record and property. |
 | `Bound.Dots()` | The linked records kept by a `dots` view, in order. |
 | `Bound.Draw(frame)` / `Bound.DrawInline(...)` | Draws. It has no Source: it reads no data. |
+| `view.Shaped(src, rec, shape, fallback, facts)` | Binds a record with its noun's view for a shape of a place (`card`, `line`); `view.Tail` makes the facts that offer `@tail`. |
 | `Bound.Lines(w)` | The view as lines, for a place that lays them out itself (a card that scrolls line by line). |
 
 A page binds when the store epoch or live panes change, never per frame.

@@ -1,0 +1,44 @@
+{
+  "id": "turn.feed",
+  "title": "Turn on a Feed card",
+  "noun": "turn",
+  "shape": "feed",
+  "nounDefault": true,
+  "description": "A turn on a card of Feed: the prompt, then the agent's answer. Without an answer it shows the last lines of the pane (@tail), then 'no answer yet'. Feed draws the lines named prompt in bold and marks the others as the answer.",
+  "layout": {
+    "show": "stack",
+    "parts": [
+      {
+        "name": "prompt",
+        "show": "markdown",
+        "when": "{prompt|title}",
+        "text": "{prompt|title}",
+        "style": {
+          "lines": 2,
+          "tight": true,
+          "bold": true
+        }
+      },
+      {
+        "name": "answer",
+        "show": "markdown",
+        "when": "{@answer|@tail}",
+        "text": "{@answer|@tail}",
+        "style": {
+          "lines": 6,
+          "tight": true,
+          "color": "dim"
+        }
+      },
+      {
+        "name": "waiting",
+        "show": "markdown",
+        "when": "!{@answer|@tail} && {prompt}",
+        "text": "*no answer yet*",
+        "style": {
+          "color": "muted"
+        }
+      }
+    ]
+  }
+}

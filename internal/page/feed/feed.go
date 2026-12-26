@@ -36,7 +36,7 @@ type Page struct {
 	sigList                list.List
 	composing              bool
 	expanded               map[string]bool
-	cardViews              map[string]int // 0=summary, 1=turns
+	cardViews              map[string]int // 0=answer, 1=turns
 	cardScroll             map[string]int
 	paneTurnIdx            map[string]int // per-pane turn page offset (0 = newest)
 	unreadOnly             bool
@@ -696,7 +696,7 @@ func collapsedViewLabel(mode int) string {
 	case viewTurns:
 		return "2/2 Turns"
 	default:
-		return "1/2 Summary"
+		return "1/2 Answer"
 	}
 }
 
@@ -716,7 +716,7 @@ func modalViewLabel(mode int) string {
 	case viewPTY:
 		return "3/3 PTY"
 	default:
-		return "1/3 Summary"
+		return "1/3 Answer"
 	}
 }
 

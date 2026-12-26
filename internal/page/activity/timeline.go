@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/view"
 )
 
 const artifactFetchLimit = 100
@@ -344,7 +345,7 @@ func entrySummary(rec domain.Record, s page.Snapshot) string {
 		if owner := cmp.Or(s.TaskTitle(rec.StringProp("taskId")), s.PaneTitle(rec.StringProp("paneId"))); owner != "" {
 			parts = append(parts, owner)
 		}
-		if body := singleLine(cmp.Or(rec.StringProp("summary"), rec.StringProp("response"), rec.StringProp("prompt"))); body != "" {
+		if body := singleLine(strings.Join(turnSays(rec, "line", "turn.line", s), " ")); body != "" {
 			parts = append(parts, body)
 		}
 		return strings.Join(parts, " · ")
@@ -601,9 +602,7 @@ func entryPreviewText(e entry, s page.Snapshot) string {
 		}
 		addBlock("", strings.Join(lines, "\n"))
 	case "turn":
-		addBlock("Summary:", rec.StringProp("summary"))
-		addBlock("Prompt:", rec.StringProp("prompt"))
-		addBlock("Response:", rec.StringProp("response"))
+		addBlock("", strings.Join(turnSays(rec, "open", "turn.open", s), "\n"))
 	case "question", "decision":
 		addBlock("Details:", rec.StringProp("details"))
 		addBlock("Answer:", rec.StringProp("answer"))
@@ -654,4 +653,14 @@ func joinNonEmpty(sep string, parts ...string) string {
 		}
 	}
 	return strings.Join(out, sep)
+}
+
+// turnSays is a turn as its view for a shape says it (turn.line for the list, turn.open for
+// the detail), as unwrapped lines. The place offers @tail, the last lines of the pane.
+func turnSays(rec domain.Record, shape, fallback string, s page.Snapshot) []string {
+	var tail []string
+	if pane := rec.StringProp("paneId"); pane != "" {
+		tail = s.RecentLines(pane, 8)
+	}
+	return view.Said(view.Shaped(s, rec, shape, fallback, view.Tail("activity", tail)).Lines(1 << 12))
 }

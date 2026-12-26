@@ -1,0 +1,35 @@
+package focus
+
+import (
+	"strings"
+	"testing"
+
+	"bright/internal/domain"
+)
+
+func (d data) Schemas() []domain.NounSchema            { return nil }
+func (d data) RecentLines(string, int) []string        { return nil }
+func (d data) Record(domain.Ref) (domain.Record, bool) { return domain.Record{}, false }
+
+// The modal of a turn, and of a report about a turn, shows the prompt and the agent's
+// answer as the turn's view says it (turn.open), not the summary.
+func TestPreviewOfATurnShowsWhatTheTurnViewSays(t *testing.T) {
+	turn := domain.Record{Kind: "turn", ID: "tr1", Props: map[string]any{
+		"prompt": "Why is checkout slow?", "response": "The **tax lookup** runs twice.", "summary": "Agent looked into performance.", "status": "running",
+	}}
+	report := domain.Record{Kind: "summary_report", ID: "rep1", Props: map[string]any{"sourceKind": "turn", "sourceId": "tr1", "summary": "A report text.", "headline": "Perf review"}}
+	s := data{records: []domain.Record{turn, report}}
+	for _, shown := range []domain.Record{turn, report} {
+		got := strings.Join(body(shown, 80, s), "\n")
+		if !strings.Contains(got, "[You] Why is checkout slow?") || !strings.Contains(got, "The tax lookup runs twice.") || strings.Contains(got, "Agent looked") || strings.Contains(got, "A report text") {
+			t.Errorf("modal of %s:\n%s", shown.Kind, got)
+		}
+		if title := heading(shown, s); title != "Why is checkout slow?" {
+			t.Errorf("title of %s = %q, want the prompt", shown.Kind, title)
+		}
+	}
+	turn.Props["response"] = ""
+	if got := strings.Join(body(turn, 80, s), "\n"); !strings.Contains(got, "no answer yet") || strings.Contains(got, "Agent looked") {
+		t.Errorf("modal of a turn without an answer:\n%s", got)
+	}
+}

@@ -1,0 +1,28 @@
+{
+  "id": "turn.answer",
+  "title": "Answer of a turn",
+  "noun": "turn",
+  "shape": "answer",
+  "nounDefault": true,
+  "description": "Only the answer of a turn, for a place that draws the prompt itself, such as the noise free view of Agents. Without a response it shows the last lines of the pane (@tail), then 'no answer yet'.",
+  "layout": {
+    "show": "stack",
+    "parts": [
+      {
+        "name": "answer",
+        "show": "markdown",
+        "when": "{response|@tail}",
+        "text": "{response|@tail}"
+      },
+      {
+        "name": "waiting",
+        "show": "markdown",
+        "when": "!{response|@tail}",
+        "text": "*no answer yet*",
+        "style": {
+          "color": "muted"
+        }
+      }
+    ]
+  }
+}

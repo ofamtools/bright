@@ -3,11 +3,13 @@ package focus
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -245,8 +247,85 @@ func shape(box render.Rect, dotFocused bool) frame {
 
 func textWidth(box int) int { return max(12, box-4) }
 
+// talkOf are the turns that a record is about, oldest first: a turn itself, and for a
+// report on a turn or a pane the turns it was written from. None for any other record.
+func talkOf(rec domain.Record, s page.Snapshot) []domain.Record {
+	switch rec.Kind {
+	case "turn":
+		return []domain.Record{rec}
+	case "summary_report":
+	default:
+		return nil
+	}
+	ids := domain.RecordStringSlice(rec.Props["turnIds"])
+	if kind := cmp.Or(rec.StringProp("sourceKind"), rec.StringProp("scope")); len(ids) == 0 && kind == "turn" {
+		ids = []string{rec.StringProp("sourceId")}
+	}
+	var out []domain.Record
+	for turn := range s.Records("turn") {
+		if slices.Contains(ids, turn.ID) || (len(ids) == 0 && rec.StringProp("paneId") != "" && turn.StringProp("paneId") == rec.StringProp("paneId")) {
+			out = append(out, turn)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b domain.Record) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	const newest = 20
+	return out[max(0, len(out)-newest):]
+}
+
+// heading is the title of the modal: for a record about turns, the newest prompt.
+func heading(rec domain.Record, s page.Snapshot) string {
+	if talk := talkOf(rec, s); len(talk) > 0 {
+		first, _, _ := strings.Cut(strings.TrimSpace(talk[len(talk)-1].Title()), "\n")
+		return cmp.Or(first, rec.Title())
+	}
+	return rec.Title()
+}
+
+// talkLine is one line of the modal of a record about turns: a line of a turn's view, or a
+// line that the modal puts between turns.
+type talkLine struct {
+	text   string
+	viewed *view.Line
+}
+
+// talkLines are the turns that a record is about, each as its view says it (turn.open).
+// What is shown of a turn is the view's to decide; the modal offers @tail for the newest.
+func talkLines(rec domain.Record, w int, s page.Snapshot) []talkLine {
+	talk := talkOf(rec, s)
+	var out []talkLine
+	for i, turn := range talk {
+		if i > 0 {
+			out = append(out, talkLine{}, talkLine{text: strings.Repeat("─", min(textWidth(w), 36))}, talkLine{})
+		}
+		var tail []string
+		if pane := turn.StringProp("paneId"); pane != "" && i == len(talk)-1 {
+			tail = s.RecentLines(pane, 12)
+		}
+		for _, l := range view.Shaped(s, turn, "open", "turn.open", view.Tail("focus", tail)).Lines(textWidth(w)) {
+			out = append(out, talkLine{text: l.Text(), viewed: &l})
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	if svcs := servicesOf(rec.StringProp("paneId"), s); len(svcs) > 0 {
+		out = append(out, talkLine{}, talkLine{text: "## Running Services"})
+		for _, svc := range svcs {
+			out = append(out, talkLine{text: fmt.Sprintf("- %s: %s (x stop · X ask agent)", svc.Title(), cmp.Or(svc.StringProp("url"), svc.StringProp("command")))})
+		}
+	}
+	return out
+}
+
 // body is the text of a record, wrapped for a modal of width w.
 func body(rec domain.Record, w int, s page.Snapshot) []string {
+	if talk := talkLines(rec, w, s); len(talk) > 0 {
+		out := make([]string, len(talk))
+		for i, line := range talk {
+			out[i] = line.text
+		}
+		return out
+	}
 	text := strings.TrimSpace(rec.StringProp("body"))
 	if text == "" {
 		text = strings.TrimSpace(cmp.Or(rec.StringProp("summary"), rec.StringProp("outline"), rec.StringProp("prompt"), rec.Title()))
@@ -282,7 +361,7 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		x = c.Screen.DrawBadge(x, f.header, maxX, label, pal.Bg, bg, true) + 1
 	}
-	c.Screen.DrawTruncated(x, f.header, max(8, maxX-x), rec.Title(), pal.Text, pal.Surface, vt.AttrBold)
+	c.Screen.DrawTruncated(x, f.header, max(8, maxX-x), heading(rec, s), pal.Text, pal.Surface, vt.AttrBold)
 	c.Screen.DrawHLine(f.x, f.header+1, f.w, pal.Border, pal.Surface)
 
 	lines := body(rec, box.W, s)
@@ -291,7 +370,12 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 		Scope: "modal", Kind: "region", ID: "body",
 	})
 	shown := lines[min(v.scroll, len(lines)):min(v.scroll+f.rows, len(lines))]
+	talk := talkLines(rec, box.W, s)
 	for i, line := range shown {
+		if at := v.scroll + i; at < len(talk) && talk[at].viewed != nil {
+			talk[at].viewed.Draw(c.Screen, f.x, f.body+i, f.w, pal.Surface, pal)
+			continue
+		}
 		fg, attr := lineStyle(line, pal)
 		c.Screen.DrawTruncated(f.x, f.body+i, f.w, line, fg, pal.Surface, attr)
 	}

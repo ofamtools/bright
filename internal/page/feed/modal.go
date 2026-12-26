@@ -401,7 +401,7 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 
 	// View switcher bar.
 	vx := x
-	for i, lbl := range []string{"1 Summary", "2 Turns", "3 PTY"} {
+	for i, lbl := range []string{"1 Answer", "2 Turns", "3 PTY"} {
 		startX := vx
 		if i == viewMode {
 			vx = c.Screen.DrawBadge(vx, y, maxX, lbl, pal.Bg, pal.Accent, true) + 1
@@ -448,9 +448,9 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 			drawTagChips(c.Screen, tx, rowY, mainBody.X+mainBody.W, tags, pal, s)
 			rowY += 2
 		}
-		c.Screen.DrawText(mainBody.X, rowY, mainBody.W, "TOPIC SUMMARY", pal.Blue, pal.Surface, vt.AttrBold)
+		c.Screen.DrawText(mainBody.X, rowY, mainBody.W, "LAST EXCHANGE", pal.Blue, pal.Surface, vt.AttrBold)
 		rowY++
-		for _, sl := range summaryLines(rec, mainBody.W, s) {
+		for _, sl := range exchangeLines(rec, mainBody.W, s) {
 			if rowY >= mainBody.Y+mainBody.H {
 				break
 			}

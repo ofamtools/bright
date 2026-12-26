@@ -742,8 +742,9 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 		// 4. Agent Response block (pal.Emerald accent)
 		if opts.responses {
 			resp := cleanResp
-			if resp == "" {
-				resp = strings.TrimSpace(tr.StringProp("summary"))
+			if resp == "" && len(inlineTools) == 0 {
+				// No answer of its own: what the turn's view says (turn.answer).
+				resp = strings.Join(view.Said(view.Shaped(s, tr, "answer", "turn.answer", view.Tail("agents", nil)).Lines(1<<12)), "\n")
 			}
 			harness := strings.TrimSpace(cmp.Or(tr.StringProp("harness"), pane.Record.StringProp("harness")))
 			agentLabel := "AGENT"

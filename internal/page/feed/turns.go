@@ -362,59 +362,39 @@ func wrapCapped(text string, width, maxLines int) []string {
 	return lines
 }
 
-// cardPreviewLines returns up to 2 wrapped prompt lines and up to 6 wrapped response/summary/live-tail
-// lines for unflipped Feed cards (both columns and stacked layouts).
+// The views that say what Feed shows of a turn: on a card, and in the first view of its modal.
+const (
+	turnFeedView = "turn.feed"
+	turnOpenView = "turn.open"
+)
+
+// turnTail is what a place offers a turn's view as @tail: the last lines of its pane.
+func turnTail(tr domain.Record, n int, s page.Snapshot) domain.Facts {
+	var tail []string
+	if pid := tr.StringProp("paneId"); pid != "" {
+		tail = s.RecentLines(pid, n)
+	}
+	return view.Tail("feed", tail)
+}
+
+// cardPreviewLines is the text of a card as the turn's view says it (turn.feed): the lines
+// of the slot named prompt, and the lines of every other slot as the answer.
 func cardPreviewLines(tr domain.Record, width int, s page.Snapshot) (promptLines, respLines []string) {
-	w := max(width, 10)
-	prompt := strings.TrimSpace(tr.StringProp("prompt"))
-	summary := strings.TrimSpace(tr.StringProp("summary"))
-	resp := domain.TurnAnswer(tr)
-	pid := tr.StringProp("paneId")
-	st := effectiveCardStatus(tr, s)
-	liveRunning := pid != "" && (st == "running" || st == "working")
-
-	body := resp
-	if (body == "" || liveRunning) && pid != "" {
-		if tail := s.RecentLines(pid, unflippedRespMaxLines); len(tail) > 0 {
-			body = strings.Join(tail, "\n")
-		}
-	}
-	if body == "" {
-		body = summary
-	}
-
-	promptLines = wrapCapped(prompt, w, unflippedPromptMaxLines)
-	respLines = wrapCapped(body, max(w-2, 10), unflippedRespMaxLines)
-	if len(promptLines) == 0 && len(respLines) == 0 {
-		if title := strings.TrimSpace(tr.Title()); title != "" {
-			promptLines = wrapCapped(title, w, unflippedPromptMaxLines)
+	bound := view.Shaped(s, tr, "feed", turnFeedView, turnTail(tr, unflippedRespMaxLines, s))
+	for _, l := range bound.Lines(max(width-2, 10)) {
+		if l.Name() == "prompt" {
+			promptLines = append(promptLines, l.Text())
+		} else {
+			respLines = append(respLines, l.Text())
 		}
 	}
 	return promptLines, respLines
 }
 
-func summaryLines(tr domain.Record, width int, s page.Snapshot) []string {
-	src := strings.TrimSpace(tr.StringProp("summary"))
-	if src == "" {
-		prompt := strings.TrimSpace(tr.StringProp("prompt"))
-		resp := domain.TurnAnswer(tr)
-		pid := tr.StringProp("paneId")
-		st := effectiveCardStatus(tr, s)
-		liveRunning := pid != "" && (st == "running" || st == "working")
-		if (resp == "" || liveRunning) && pid != "" {
-			if tail := s.RecentLines(pid, unflippedRespMaxLines); len(tail) > 0 {
-				resp = strings.Join(tail, "\n")
-			}
-		}
-		if prompt != "" && resp != "" {
-			src = prompt + "\n" + resp
-		} else if prompt != "" {
-			src = prompt
-		} else {
-			src = resp
-		}
-	}
-	return render.Wrap(src, max(width, 10))
+// exchangeLines is the whole turn as its view says it (turn.open), for the modal.
+func exchangeLines(tr domain.Record, width int, s page.Snapshot) []string {
+	bound := view.Shaped(s, tr, "open", turnOpenView, turnTail(tr, unflippedRespMaxLines, s))
+	return view.Said(bound.Lines(max(width, 10)))
 }
 
 type turnViewLine struct {

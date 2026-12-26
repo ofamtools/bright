@@ -1,0 +1,23 @@
+{
+  "id": "turn.line",
+  "title": "Turn in one line",
+  "noun": "turn",
+  "shape": "line",
+  "nounDefault": true,
+  "description": "A turn where there is room for one line, such as Activity: the start of the agent's answer, or the prompt while there is none.",
+  "layout": {
+    "show": "stack",
+    "parts": [
+      {
+        "name": "says",
+        "show": "text",
+        "value": [
+          "@answer",
+          "@tail",
+          "prompt",
+          "title"
+        ]
+      }
+    ]
+  }
+}
