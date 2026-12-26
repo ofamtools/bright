@@ -1,4 +1,21 @@
 [
+{"version":"v0.3.113","since":"v0.3.110",
+"settings":[
+{"what":"new","now":{"id":"history.remove_steps","title":"Remove Old Steps from the History","value":true}}
+,{"what":"new","now":{"id":"history.step_days","title":"Remove Steps Older Than Days","value":4}}
+,{"what":"new","now":{"id":"ui.decision_border","title":"New Decisions: Border of the Pane","value":"gradient"}}
+,{"what":"new","now":{"id":"ui.decision_border_movement","title":"New Decisions: Colour Runs","value":true}}
+,{"what":"new","now":{"id":"ui.decision_top_row","title":"New Decisions: Top Row","value":"words"}}
+,{"what":"new","now":{"id":"ui.dot_pill_blocks","title":"Legacy Pill Blocks for Dots","value":false}}
+,{"what":"new","now":{"id":"ui.pipelines_page","title":"New Pipelines Page","value":true}}
+,{"what":"changed","now":{"id":"signals.screen_questions","title":"Collect Questions From the Screen","value":false},"was":{"id":"signals.screen_questions","title":"Collect Questions From the Screen","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"system.history_steps","title":"Show old steps in the history"}}
+],
+"pages":[
+{"what":"new","now":{"id":"lanes","title":"Lanes"}}
+]},
 {"version":"v0.3.110","since":"v0.3.107",
 "keys":[
 {"what":"new","now":{"id":"spec.summary.toggle_replies","title":"earlier replies","action":"summary.toggle_replies","key":"Z","mode":"minor.summary_report","when":"focusedKind==summary_report"}}

@@ -1,5 +1,74 @@
 [
   {
+    "version": "v0.3.113",
+    "date": "2026-12-26",
+    "summary": "A new Pipelines page, a sign for new decisions, and a history that cleans up",
+    "changes": [
+      {
+        "text": "Pipelines: what needs you, why it stopped, what you can do",
+        "where": "Pipelines",
+        "open": "pipelines",
+        "steps": [
+          { "key": "enter", "does": "opens a run: its steps, why it stopped and what now" },
+          { "key": "space", "does": "shows the steps of a run in the list" },
+          { "key": "( )", "does": "go between Pipelines, Helpers and Lanes" }
+        ],
+        "expect": "Runs that were left behind say no sign of life. The old page is back when ui.pipelines_page is off.",
+        "setting": "ui.pipelines_page",
+        "feature": "Pipelines"
+      },
+      {
+        "text": "Change a pipeline by choosing, step by step",
+        "where": "Pipelines",
+        "open": "pipelines",
+        "steps": [
+          { "key": "e", "does": "opens the pipeline to change it" },
+          { "key": "h l", "does": "move between the choices, enter picks one" },
+          { "key": "a", "does": "adds a step" },
+          { "key": "u", "does": "takes the last change back" }
+        ],
+        "expect": "A sentence at the top says what the pipeline will do. A step that fails can stop, try again, or go back to an earlier step.",
+        "setting": "ui.pipelines_page",
+        "feature": "Pipelines"
+      },
+      {
+        "text": "New decisions stand out",
+        "where": "Everywhere",
+        "open": "questions",
+        "steps": [
+          { "key": "g 8", "does": "opens Decisions; new ones have a mark" },
+          { "key": "N", "does": "goes to the next new one" }
+        ],
+        "expect": "For 5 seconds a gradient runs over the row Decisions and the border of the pane that asks. Then they stand still until you have seen it. ui.decision_border has other colours, plain and off.",
+        "setting": "ui.decision_border",
+        "feature": "Decisions"
+      },
+      {
+        "text": "Old steps of answers can leave the history, after your yes",
+        "where": "System",
+        "open": "system",
+        "steps": [
+          { "key": "g %", "does": "opens System; the row is under Disk" },
+          { "key": "x", "does": "shows how much would go, with examples, and asks" },
+          { "key": "t", "does": "takes your yes back" }
+        ],
+        "expect": "Finished answers stay forever. Steps in between stay for 4 days. Nothing goes without your yes.",
+        "setting": "history.step_days",
+        "feature": "System"
+      },
+      {
+        "text": "Bright says how many runs are really at work",
+        "where": "Schedules, daemon status",
+        "open": "schedules",
+        "steps": [
+          { "key": "g s", "does": "opens Schedules, without the runs that were left behind" }
+        ],
+        "expect": "bright daemon status says active runs: 0 · left behind: 5 instead of 5 active ones. Also: the last words of a program that ends at once are kept, and messages sent almost at once keep their order.",
+        "feature": "Runs"
+      }
+    ]
+  },
+  {
     "version": "v0.3.112",
     "date": "2026-12-26",
     "summary": "Compact foreground-colored [[Dots]] icons with zero padding or gaps",
