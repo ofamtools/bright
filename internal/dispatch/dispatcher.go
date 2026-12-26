@@ -47,6 +47,7 @@ type Dispatcher struct {
 	scheduler     *scheduler.Engine
 	signals       *signals.Extractor
 	git           *gittrack.Reconciler
+	graphs        *gittrack.Graphs
 	where         *coordination.Whereabouts
 	uiHook        UIEffectHandler
 	focusProvider func() any
@@ -87,6 +88,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 		pipeline: pipe,
 		signals:  signals.NewExtractor(st),
 		git:      gittrack.NewReconciler(st),
+		graphs:   gittrack.NewGraphs(st, nil),
 		where:    coordination.NewWhereabouts(),
 	}
 	if st != nil {

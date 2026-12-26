@@ -215,6 +215,11 @@ func seedLatestOnly(ctx context.Context, s *Store) error {
 	}); err != nil {
 		return err
 	}
+	if err := markLatestOnly(ctx, s, "history-branches-moved-v1", "The History Leaves Out When a Branch Moved", map[string][]map[string]any{
+		"repo": {{"name": "branchesMovedAt", "type": string(domain.PropDateTime)}},
+	}); err != nil {
+		return err
+	}
 	return markHistory(ctx, s, domain.HistoryFinished, "history-finished-only-v1", "Old Steps of an Answer Can Go from the History", map[string][]map[string]any{
 		"turn": {{"name": "response", "type": string(domain.PropText)}},
 	})

@@ -1,4 +1,27 @@
 [
+{"version":"v0.3.117","since":"v0.3.116",
+"keys":[
+{"what":"new","now":{"id":"spec.ui.branches.copy_command","title":"copy git command","action":"ui.branches.copy_command","key":"y g","mode":"normal","when":"page==branches"}}
+,{"what":"new","now":{"id":"spec.ui.branches.copy_files","title":"copy file names","action":"ui.branches.copy_files","key":"y f","mode":"normal","when":"page==branches"}}
+,{"what":"new","now":{"id":"spec.ui.page.branches","title":"branches","action":"ui.page.branches","key":"g G","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"branches.comparisons","title":"Branches: Comparisons","value":"fork point, main, main has more, origin/main, origin/main has more"}}
+,{"what":"new","now":{"id":"branches.direction","title":"Branches: Direction","value":"oldest left"}}
+,{"what":"new","now":{"id":"branches.lines","title":"Branches: Lines","value":8}}
+,{"what":"new","now":{"id":"ui.branches_page","title":"Branches Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"commit.compare","title":"Compare a branch"}}
+,{"what":"new","now":{"id":"commit.list","title":"List the commits of a range"}}
+,{"what":"new","now":{"id":"ui.branches.copy_command","title":"Copy the range as a git command","key":"y g"}}
+,{"what":"new","now":{"id":"ui.branches.copy_files","title":"Copy the names of the files of the range","key":"y f"}}
+,{"what":"new","now":{"id":"ui.branches.step_repo","title":"Show the next repo on Branches"}}
+,{"what":"new","now":{"id":"ui.page.branches","title":"Open Branches","key":"g G"}}
+],
+"pages":[
+{"what":"new","now":{"id":"branches","title":"Branches"}}
+]},
 {"version":"v0.3.116","since":"v0.3.115",
 "keys":[
 {"what":"new","now":{"id":"spec.ui.files.copy_path","title":"copy path","action":"ui.files.copy_path","key":"y p","mode":"normal","when":"changedFile==true"}}

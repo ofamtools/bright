@@ -263,13 +263,19 @@ func (w *worker) runDue(ctx context.Context) {
 			continue
 		}
 		delete(w.waiting, common)
-		_, err := w.rec.Sync(ctx, v.req)
+		synced, err := w.rec.Sync(ctx, v.req)
 		w.lastRun[common] = time.Now()
 		if err != nil {
 			w.fail(ctx, err)
 			continue
 		}
+		before := w.prints[common]
 		w.prints[common], _ = fingerprint(ctx, common)
+		if before != "" && w.prints[common] != before {
+			if err := w.rec.branchesMoved(ctx, synced.Repo.Ref()); err != nil {
+				w.fail(ctx, err)
+			}
+		}
 	}
 }
 

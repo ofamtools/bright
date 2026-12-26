@@ -28,6 +28,23 @@ func gitSettings() map[string]map[string]any {
 			"title": "Create Projects for Repos", "value": true, "valueType": "bool", "category": "git",
 			"description": "Create a project for a newly tracked repo when no project has its folder.",
 		},
+		domain.BranchesPageSetting: {
+			"title": "Branches Page", "value": true, "valueType": "bool", "category": "display",
+			"description": "Show the Branches page (the commits of a repo as lines of dots) in the list of pages, the page picker and the page pins. g G opens it. Off: the page is gone.",
+		},
+		domain.BranchesLinesSetting: {
+			"title": "Branches: Lines", "value": domain.DefaultBranchLines, "valueType": "int", "category": "display",
+			"description": "How many branches the Branches page shows before it folds the rest.",
+		},
+		domain.BranchesDirectionSetting: {
+			"title": "Branches: Direction", "value": domain.OldestLeft, "valueType": "enum", "category": "display",
+			"options":     []string{domain.OldestLeft, domain.NewestLeft},
+			"description": "Which way the commits of a branch go on the Branches page. The keys always go by what you see: l moves to the right.",
+		},
+		domain.BranchesComparisonsSetting: {
+			"title": "Branches: Comparisons", "value": domain.DefaultComparisons, "valueType": "string", "category": "display",
+			"description": "What a branch is compared with, separated by commas: fork point, main, origin/main, remote (the branch as its remote has it), or a branch, tag or commit. Add \"has more\" to see what that one has and the branch lacks.",
+		},
 	}
 }
 
@@ -45,6 +62,7 @@ func gitNounProps() map[string][]map[string]any {
 		"repo": {
 			spec("defaultBranchSetBy", domain.PropEnum, "options", setBy),
 			spec("trackedAt", domain.PropString),
+			spec("branchesMovedAt", domain.PropDateTime),
 		},
 		"worktree": {
 			spec("madeForRun", domain.PropRef, "targetKind", "run", "description", "The run that has this worktree for itself. Its commits take everything in it"),
