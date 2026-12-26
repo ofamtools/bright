@@ -5,16 +5,13 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
 	"bright/internal/domain"
-	"bright/internal/gittrack"
 	"bright/internal/store"
 )
 
@@ -337,149 +334,6 @@ func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, pane
 
 // allUntracked has git count new files, also when the owner's git settings leave them out.
 const allUntracked = "status.showUntrackedFiles=all"
-
-// CleanupWorktreeNow verifies a registered worktree is clean and merged into its baseBranch
-// (unless force=true), removes the git worktree + local branch, and marks the record removed.
-// With force, what is not committed or not merged is copied first; without a copy nothing goes.
-// See gittrack.Remove.
-func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string, force bool) (string, error) {
-	if st == nil || strings.TrimSpace(worktreeID) == "" {
-		return "", fmt.Errorf("worktree id is required")
-	}
-	wt, err := st.Get(ctx, domain.Ref{Kind: "worktree", ID: worktreeID})
-	if err != nil {
-		return "", err
-	}
-	if wt.StringProp("status") == "removed" {
-		return "Worktree already removed: " + wt.Title(), nil
-	}
-	wtPath := domain.ResolveCwd(wt.StringProp("path"))
-	branch := strings.TrimSpace(wt.StringProp("branch"))
-	baseBranch := strings.TrimSpace(wt.StringProp("baseBranch"))
-	if baseBranch == "" {
-		baseBranch = "main"
-	}
-	repoPath := ""
-	var kept gittrack.Kept
-	if rid := wt.StringProp("repoId"); rid != "" {
-		if repoRec, rerr := st.Get(ctx, domain.Ref{Kind: "repo", ID: rid}); rerr == nil {
-			repoPath = domain.ResolveCwd(repoRec.StringProp("path"))
-		}
-	}
-
-	extra := ""
-	if wtPath != "" {
-		// Bright may have been stopped in the middle of an earlier removal.
-		if _, err := gittrack.PutBack(ctx, wtPath); err != nil {
-			return "", err
-		}
-		if _, statErr := os.Stat(wtPath); statErr == nil {
-			kept, err = gittrack.Remove(ctx, gittrack.Removal{Worktree: wtPath, Branch: branch, Base: baseBranch, Name: wt.ID, Force: force})
-			if err != nil {
-				if kept.Ref == "" {
-					return "", err
-				}
-				_, perr := st.Patch(ctx, wt.Ref(), map[string]any{"keptCopy": keptCopy(kept)})
-				return "", errors.Join(fmt.Errorf("the removal stopped half way: %w%s", err, keptText(kept)), perr)
-			}
-		} else if n := gittrack.UnmergedCommits(ctx, repoPath, branch, baseBranch); branch != "" && repoPath != "" && n > 0 {
-			extra = fmt.Sprintf(". Its folder was gone already. The branch %s is still there, with %s not merged", branch, plural(n, "commit", "commits"))
-		}
-	}
-
-	props := map[string]any{"status": "removed", "deleteAfter": ""}
-	if kept.Ref != "" {
-		props["keptCopy"] = keptCopy(kept)
-	}
-	done := fmt.Sprintf("Removed worktree %s (%s)%s%s", wt.Title(), wtPath, keptText(kept), extra)
-	if _, err := st.Patch(ctx, wt.Ref(), props); err != nil {
-		return "", fmt.Errorf("%s. But its record could not be changed: %w", done, err)
-	}
-	return done, nil
-}
-
-// keptCopy is what the record of a worktree says of its copy: commands, and notes as comments.
-func keptCopy(kept gittrack.Kept) string {
-	lines := slices.Clone(kept.Restore)
-	for _, note := range kept.Notes {
-		lines = append(lines, "# "+strings.ReplaceAll(note, "\n", " "))
-	}
-	return strings.Join(lines, "\n")
-}
-
-// keptText says what was kept of a removed worktree, how to get it back, and what was not kept.
-func keptText(kept gittrack.Kept) string {
-	text := ""
-	if kept.Ref != "" {
-		text = ". Kept a copy of " + UnsavedText(kept.What) + ". Get it back with: " + strings.Join(kept.Restore, " ; ")
-	}
-	for _, note := range kept.Notes {
-		text += ". Note: " + note
-	}
-	if not := NotKeptText(kept.What); not != "" {
-		text += ". Not kept: " + not
-	}
-	return text
-}
-
-// NotKeptText counts what is in a worktree and in no copy of it.
-func NotKeptText(u gittrack.Unsaved) string {
-	var parts []string
-	if u.Ignored > 0 {
-		parts = append(parts, plural(u.Ignored, "file or folder", "files or folders")+" that git ignores")
-	}
-	if u.Empty > 0 {
-		parts = append(parts, plural(u.Empty, "empty folder", "empty folders"))
-	}
-	return strings.Join(parts, " and ")
-}
-
-// UnsavedText counts what a worktree has that is not committed or not merged.
-func UnsavedText(u gittrack.Unsaved) string {
-	var parts []string
-	if u.Files > 0 {
-		parts = append(parts, fmt.Sprintf("%s not committed (+%d −%d lines)", plural(u.Files, "file", "files"), u.Added, u.Removed))
-	}
-	if u.Commits > 0 {
-		parts = append(parts, plural(u.Commits, "commit", "commits")+" not merged")
-	}
-	return strings.Join(parts, " and ")
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %s", n, many)
-}
-
-// ScheduleWorktreeCleanup marks a worktree `cleanup_scheduled` with a grace delay so the
-// owner can inspect it or flip `autoDelete=false` before automatic clean+merged removal.
-func ScheduleWorktreeCleanup(st *store.Store, worktreeID string, delay time.Duration) {
-	if st == nil || worktreeID == "" || delay <= 0 {
-		return
-	}
-	ctx := context.Background()
-	wt, err := st.Get(ctx, domain.Ref{Kind: "worktree", ID: worktreeID})
-	if err != nil || !wt.BoolProp("autoDelete") || wt.StringProp("status") == "removed" {
-		return
-	}
-	deleteAt := time.Now().UTC().Add(delay).Format(time.RFC3339)
-	_, _ = st.Patch(ctx, wt.Ref(), map[string]any{
-		"status":      "cleanup_scheduled",
-		"deleteAfter": deleteAt,
-	})
-	go func() {
-		timer := time.NewTimer(delay)
-		defer timer.Stop()
-		<-timer.C
-		fresh, err := st.Get(context.Background(), domain.Ref{Kind: "worktree", ID: worktreeID})
-		if err != nil || !fresh.BoolProp("autoDelete") || fresh.StringProp("status") == "removed" {
-			return
-		}
-		_, _ = CleanupWorktreeNow(context.Background(), st, worktreeID, false)
-	}()
-}
 
 func slugify(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))

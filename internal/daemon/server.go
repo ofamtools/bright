@@ -229,6 +229,10 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 }
 
+// cleanupsWithin is how long a stop waits for the removal of a worktree. The upgrade has to
+// answer again within 5 seconds.
+const cleanupsWithin = 2 * time.Second
+
 // Stop gracefully shuts down the daemon listener, scheduler, subscribers, and live PTYs.
 // It is a no-op once an in-place exec upgrade has begun so inherited PTYs are never killed.
 func (s *Server) Stop() {
@@ -240,6 +244,7 @@ func (s *Server) Stop() {
 		s.stopping.Store(true)
 		close(s.stopCh)
 		s.scheduler.Stop()
+		s.pipeline.StopCleanups(cleanupsWithin)
 		s.stopGitWatch()
 		s.stopHistoryTidy()
 		s.stopCourier()

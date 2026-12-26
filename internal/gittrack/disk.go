@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"iter"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,10 +37,13 @@ func stampOf(info fs.FileInfo) stamp {
 type snapshot struct {
 	files   map[string]stamp // without what git ignores, and without .git
 	ignored []string         // folders end in a slash
+	repos   []string         // git repos within what git ignores
 	empty   int              // folders with nothing in them, which git cannot keep
 }
 
 func (s *snapshot) add(path string, info fs.FileInfo) { s.files[path] = stampOf(info) }
+
+func (s *snapshot) nested(paths []string) { s.repos = append(s.repos, paths...) }
 
 func (s *snapshot) ignore(path string) { s.ignored = append(s.ignored, path) }
 
@@ -56,7 +60,9 @@ func (s *snapshot) countEmpty(entries map[string]int) {
 func (s snapshot) isFile(path string) bool { return s.files[path].mode.IsRegular() }
 
 // notKept counts what no copy has.
-func (s snapshot) notKept() (ignored, empty int) { return len(s.ignored), s.empty }
+func (s snapshot) notKept() (ignored, empty int, repos []string) {
+	return len(s.ignored), s.empty, s.repos
+}
 
 // unknown are the files and links that are not in either of two lists. The names are compared
 // by file too: git and the disk can write the same name in two ways.
@@ -84,20 +90,33 @@ func (s snapshot) unknown(top string, known ...iter.Seq[string]) []string {
 	return slices.DeleteFunc(odd, func(path string) bool { return inodes[s.files[path].ino] })
 }
 
-// deleteFrom deletes the files that are still as they were, and what git ignores.
+// only keeps the files that are in a list.
+func (s *snapshot) only(right map[string]bool) {
+	maps.DeleteFunc(s.files, func(path string, _ stamp) bool { return !right[path] })
+}
+
+func (s snapshot) paths() iter.Seq[string] { return maps.Keys(s.files) }
+
+// deleteFrom deletes what git ignores, and the files that are still as they were. What says
+// that something is ignored goes last: a removal that is cut off needs it to go on.
 func (s snapshot) deleteFrom(top string) {
-	for path, was := range s.files {
-		full := filepath.Join(top, path)
-		if info, err := os.Lstat(full); err == nil && stampOf(info) == was {
-			_ = remove(full)
-		}
-	}
 	for _, path := range s.ignored {
 		_ = removeAll(filepath.Join(top, path))
 	}
+	for _, last := range []bool{false, true} {
+		for path, was := range s.files {
+			if last != (filepath.Base(path) == ".gitignore") {
+				continue
+			}
+			full := filepath.Join(top, path)
+			if info, err := os.Lstat(full); err == nil && stampOf(info) == was {
+				_ = remove(full)
+			}
+		}
+	}
 }
 
-// look walks through the folder. inside also looks for worktrees within what git ignores.
+// look walks through the folder. inside also looks for repos and worktrees within what git ignores.
 func (k keeper) look(ctx context.Context, inside bool) (snapshot, error) {
 	s := snapshot{files: map[string]stamp{}}
 	out, err := k.git.output(ctx, "", "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
@@ -137,9 +156,11 @@ func (k keeper) look(ctx context.Context, inside bool) (snapshot, error) {
 				return nil
 			}
 			if inside {
-				if err := noWorktreeIn(full, path); err != nil {
+				repos, err := reposIn(full, path)
+				if err != nil {
 					return err
 				}
+				s.nested(repos)
 			}
 			return fs.SkipDir
 		case d.IsDir():
@@ -157,18 +178,37 @@ func (k keeper) look(ctx context.Context, inside bool) (snapshot, error) {
 	return s, err
 }
 
-// noWorktreeIn looks for a checkout that belongs to a repo elsewhere. Its .git is a file.
-func noWorktreeIn(full, path string) error {
-	return filepath.WalkDir(full, func(at string, d fs.DirEntry, err error) error {
+// reposIn finds the git repos in a folder. A checkout that belongs to a repo elsewhere, which has
+// a file as its .git, is an error.
+func reposIn(full, path string) (repos []string, err error) {
+	err = filepath.WalkDir(full, func(at string, d fs.DirEntry, err error) error {
+		rel, _ := filepath.Rel(full, at)
 		if err == nil && d.Name() == ".git" && d.Type().IsRegular() {
-			rel, _ := filepath.Rel(full, filepath.Dir(at))
-			return fmt.Errorf("%s is a worktree of its own: remove that one first", filepath.Join(path, rel))
+			return fmt.Errorf("%s is a worktree of its own: remove that one first", filepath.Join(path, filepath.Dir(rel)))
+		}
+		if err == nil && d.IsDir() && strings.HasSuffix(d.Name(), ".git") && isStore(at) {
+			if d.Name() == ".git" {
+				rel = filepath.Dir(rel)
+			}
+			repos = append(repos, filepath.Join(path, rel))
+			return fs.SkipDir
 		}
 		if err != nil && d != nil && d.IsDir() {
 			return fs.SkipDir // ignored, and not readable: git would not keep it either
 		}
 		return nil
 	})
+	return repos, err
+}
+
+// isStore reports whether a folder is where git keeps the commits of a repo.
+func isStore(dir string) bool {
+	for _, name := range []string{"HEAD", "objects", "refs"} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // differs names a file that is not as it was, or nothing.

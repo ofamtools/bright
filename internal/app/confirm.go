@@ -170,6 +170,9 @@ func (a *App) worktreeCleanupQuestion(id string, force bool) string {
 	if u.Any() {
 		text = ask + "\n\nThis goes with it: " + pipeline.UnsavedText(u) + ".\n\nA copy is made first, in the git store of the repo under " + gittrack.KeptRefs + ". If that fails, nothing is removed."
 	}
+	if len(u.Repos) > 0 {
+		text += "\n\nIn folders that git ignores are git repos of their own. They go too, and no copy has their commits: " + strings.Join(u.Repos, ", ") + "."
+	}
 	if not := pipeline.NotKeptText(u); not != "" {
 		text += "\n\nNot kept: " + not + "."
 	}

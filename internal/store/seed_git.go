@@ -59,6 +59,7 @@ func gitNounProps() map[string][]map[string]any {
 			spec("dirty", domain.PropBool),
 			spec("mainCheckout", domain.PropBool),
 			spec("keptCopy", domain.PropText),
+			spec("removing", domain.PropJSON),
 		},
 	}
 }

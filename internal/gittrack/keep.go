@@ -2,6 +2,7 @@ package gittrack
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,9 +26,10 @@ const keepTimeout = 5 * time.Minute // for one git command; a large file takes l
 // Unsaved is what is lost when a worktree and its branch are removed by force.
 type Unsaved struct {
 	Files, Added, Removed int
-	Commits               int // that are not in the branch they were to be merged into
-	Ignored               int // files and folders that git ignores: they are never kept
-	Empty                 int // folders with nothing in them, which git cannot keep
+	Commits               int      // that are not in the branch they were to be merged into
+	Ignored               int      // files and folders that git ignores: they are never kept
+	Empty                 int      // folders with nothing in them, which git cannot keep
+	Repos                 []string // git repos of their own in folders that git ignores: not kept either
 }
 
 // Any reports whether there is something to keep.
@@ -103,6 +105,9 @@ func (k keeper) read(ctx context.Context) (reading, error) {
 
 func (k keeper) keep(ctx context.Context, r reading, name string) (Kept, error) {
 	kept := Kept{What: r.what}
+	if len(r.what.Repos) > 0 {
+		kept.Notes = append(kept.Notes, "git repos of their own in ignored folders go too, and no copy has their commits: "+some(r.what.Repos))
+	}
 	if !r.what.Any() {
 		return kept, nil
 	}
@@ -131,7 +136,7 @@ func (k keeper) keep(ctx context.Context, r reading, name string) (Kept, error) 
 		return Kept{}, fmt.Errorf("%w; what was copied is under %s", err, kept.Ref)
 	}
 	kept.Restore = k.restore(ctx, kept.Ref, refs)
-	kept.Notes = k.notes(ctx, kept.Ref, r)
+	kept.Notes = append(kept.Notes, k.notes(ctx, kept.Ref, r)...)
 	return kept, nil
 }
 
@@ -241,7 +246,7 @@ func openKeeper(ctx context.Context, worktree, branch, base string) (keeper, err
 		return keeper{}, fmt.Errorf("the name of %s or its repo has a line break in it", worktree)
 	}
 	path, admin, repo := lines[0], lines[1], lines[2]
-	if canonical(path) != canonical(worktree) {
+	if !sameFolder(path, worktree) { // the names can differ in upper and lower case, or in accents
 		return keeper{}, fmt.Errorf("%s is not a worktree of its own, but a folder in %s", worktree, path)
 	}
 	if canonical(admin) == canonical(repo) {
@@ -250,12 +255,37 @@ func openKeeper(ctx context.Context, worktree, branch, base string) (keeper, err
 	if filepath.Base(repo) == ".git" {
 		repo = filepath.Dir(repo)
 	}
+	// Git wants the name that it knows the folder by.
+	if raw, err := os.ReadFile(filepath.Join(admin, "gitdir")); err == nil {
+		known := filepath.Dir(strings.TrimSpace(string(raw)))
+		if !filepath.IsAbs(known) {
+			known = filepath.Join(admin, known)
+		}
+		if sameFolder(known, path) {
+			path = known
+		}
+	}
 	return keeper{git: newGitDir(path), path: path, home: path, admin: admin, repo: repo, branch: branch, base: base}, nil
 }
 
+func sameFolder(a, b string) bool {
+	one, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	two, err := os.Stat(b)
+	return err == nil && os.SameFile(one, two)
+}
+
 // settled refuses while git is in the middle of something: what it needs to go on is lost with
-// the worktree.
+// the worktree. It also refuses what would stop a removal later on, after the copy.
 func (k keeper) settled() error {
+	if reason, locked := k.lock(); locked && !strings.HasPrefix(reason, lockReason) {
+		return fmt.Errorf("%s is locked (%s). To unlock it: git -C %s worktree unlock %s", k.home, cmp.Or(reason, "no reason given"), shellWord(k.repo), shellWord(k.home))
+	}
+	if _, err := os.Lstat(k.home + asideSuffix); err == nil {
+		return fmt.Errorf("%s is in the way: look at what is in it, and move it", k.home+asideSuffix)
+	}
 	for name, what := range map[string]string{
 		"rebase-merge": "a rebase", "rebase-apply": "a rebase", "MERGE_HEAD": "a merge", "CHERRY_PICK_HEAD": "a cherry-pick", "REVERT_HEAD": "a revert",
 	} {
@@ -361,7 +391,7 @@ func (k keeper) merged(ctx context.Context, commit string) bool {
 
 func (k keeper) count(ctx context.Context, r reading) (Unsaved, error) {
 	u := Unsaved{Files: len(r.files)}
-	u.Ignored, u.Empty = r.disk.notKept()
+	u.Ignored, u.Empty, u.Repos = r.disk.notKept()
 	for path, f := range r.files {
 		if f.added && !f.gone && r.disk.isFile(path) {
 			n, err := countLines(filepath.Join(k.path, path))

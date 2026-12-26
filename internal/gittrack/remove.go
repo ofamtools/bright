@@ -2,6 +2,8 @@ package gittrack
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,11 +16,17 @@ import (
 // asideSuffix is added to the name of a folder while it is being removed.
 const asideSuffix = ".bright-removing"
 
+// lockReason begins the reason of the lock that git's record of a worktree has meanwhile.
+const lockReason = "Bright is removing it"
+
 // Removal says which worktree and branch go.
 type Removal struct {
 	Worktree, Branch, Base string
 	Name                   string // tells its copy apart from others
 	Force                  bool   // also with work that is nowhere else, after a copy of it
+
+	// Save is called after the copy and before the first change. When it fails, nothing changes.
+	Save func(Unfinished) error
 }
 
 // Remove removes a worktree and its branch. What is not committed or not merged is copied into
@@ -49,6 +57,11 @@ func Remove(ctx context.Context, r Removal) (Kept, error) {
 	if kept, err = k.keep(ctx, before, r.Name); err != nil {
 		return Kept{}, untouched(fmt.Errorf("no copy could be made: %w", err), kept)
 	}
+	if r.Save != nil {
+		if err := r.Save(k.unfinished(before, kept)); err != nil {
+			return Kept{}, untouched(err, kept)
+		}
+	}
 	// From here on it is finished or undone, also when the caller has gone.
 	ctx = context.WithoutCancel(ctx)
 	aside, err := k.moveAside(ctx)
@@ -61,7 +74,7 @@ func Remove(ctx context.Context, r Removal) (Kept, error) {
 	if err != nil {
 		return Kept{}, untouched(errors.Join(err, aside.moveBack(ctx)), kept)
 	}
-	return aside.delete(ctx, before, kept)
+	return aside.delete(ctx, before.disk, before.tips.branch, kept)
 }
 
 // refuse is what stops a removal without force.
@@ -71,6 +84,9 @@ func (k keeper) refuse(u Unsaved) error {
 	}
 	if u.Commits > 0 {
 		return fmt.Errorf("refusing to remove %s with work that is not merged (commits not in %s: %d; use force=true to override)", k.path, k.base, u.Commits)
+	}
+	if len(u.Repos) > 0 {
+		return fmt.Errorf("refusing to remove %s: in folders that git ignores are git repos of their own, and their commits would be lost: %s (use force=true to override)", k.path, some(u.Repos))
 	}
 	return nil
 }
@@ -82,37 +98,39 @@ func untouched(err error, kept Kept) error {
 	return fmt.Errorf("nothing is removed: %w", err)
 }
 
-// PutBack undoes a removal that was cut off, by a crash for example, after the folder was moved
-// aside. It reports whether there was one.
-func PutBack(ctx context.Context, worktree string) (bool, error) {
-	if _, err := os.Lstat(worktree); err == nil || !missing(worktree) {
-		return false, nil
+// lock is the reason why git's record of the worktree is locked, if it is.
+func (k keeper) lock() (reason string, locked bool) {
+	text, err := os.ReadFile(filepath.Join(k.admin, "locked"))
+	return strings.TrimSpace(string(text)), err == nil
+}
+
+// unlock takes only the lock of Bright away.
+func (k keeper) unlock(ctx context.Context) error {
+	if reason, locked := k.lock(); !locked || !strings.HasPrefix(reason, lockReason) {
+		return nil
 	}
-	aside := worktree + asideSuffix
-	if _, err := os.Lstat(filepath.Join(aside, ".git")); err != nil {
-		return false, nil
+	_, err := newGitDir(k.repo).output(ctx, "", "worktree", "unlock", k.home)
+	if _, locked := k.lock(); !locked {
+		return nil // a git of a Bright that was killed can have been faster
 	}
-	if err := os.Rename(aside, worktree); err != nil {
-		return false, err
-	}
-	_, err := newGitDir(worktree).output(ctx, "", "worktree", "unlock", worktree)
-	return true, err
+	return err
 }
 
 // moveAside gives the folder another name. Git keeps its record of the worktree, locked, so
 // that nobody else cleans that up while the folder is not where the record says.
 func (k keeper) moveAside(ctx context.Context) (keeper, error) {
-	to := k.path + asideSuffix
-	if _, err := os.Lstat(to); err == nil {
-		return k, fmt.Errorf("%s is in the way: look at what is in it, and move it", to)
-	}
-	reason := "Bright is removing it. Its folder is now " + to
-	if _, err := k.git.output(ctx, "", "worktree", "lock", "--reason", reason, k.path); err != nil {
+	to := k.home + asideSuffix
+	if err := k.unlock(ctx); err != nil { // left by a removal that was cut off
 		return k, err
 	}
+	if _, err := k.git.output(ctx, "", "worktree", "lock", "--reason", lockReason+". Its folder is "+k.home+" or "+to, k.home); err != nil {
+		return k, err
+	}
+	if _, err := os.Lstat(to); err == nil {
+		return k, errors.Join(fmt.Errorf("%s is in the way: look at what is in it, and move it", to), k.unlock(ctx))
+	}
 	if err := os.Rename(k.path, to); err != nil {
-		_, uerr := k.git.output(ctx, "", "worktree", "unlock", k.path)
-		return k, errors.Join(err, uerr)
+		return k, errors.Join(err, k.unlock(ctx))
 	}
 	k.path, k.git = to, newGitDir(to)
 	return k, nil
@@ -121,25 +139,33 @@ func (k keeper) moveAside(ctx context.Context) (keeper, error) {
 func (k keeper) moveBack(ctx context.Context) error {
 	late, err := k.clear()
 	if err != nil {
-		return err
-	}
-	if err := os.Rename(k.path, k.home); err != nil {
 		return fmt.Errorf("the folder is now %s and could not be put back: %w", k.path, err)
 	}
-	if _, err := newGitDir(k.home).output(ctx, "", "worktree", "unlock", k.home); err != nil {
+	if late != "" {
+		late = fmt.Sprintf("a program made %s again meanwhile: what it wrote is in %s", k.home, late)
+	}
+	if err := os.Rename(k.path, k.home); err != nil {
+		err = fmt.Errorf("the folder is now %s and could not be put back: %w", k.path, err)
+		if late != "" {
+			err = fmt.Errorf("%w; %s", err, late)
+		}
 		return err
 	}
+	err = k.unlock(ctx)
 	if late != "" {
-		return fmt.Errorf("a program made %s again meanwhile: what it wrote is in %s", k.home, late)
+		err = errors.Join(err, errors.New(late))
 	}
-	return nil
+	return err
 }
 
 // clear makes room when a program made the folder again under its old name, and says where that
-// is now.
+// is now. It never moves the worktree itself.
 func (k keeper) clear() (string, error) {
 	if _, err := os.Lstat(k.home); errors.Is(err, fs.ErrNotExist) {
 		return "", nil
+	}
+	if k.isIn(k.home) {
+		return "", fmt.Errorf("%s is there already", k.home)
 	}
 	for i := 1; ; i++ {
 		to := fmt.Sprintf("%s.written-%d", k.home, i)
@@ -147,6 +173,19 @@ func (k keeper) clear() (string, error) {
 			return to, os.Rename(k.home, to)
 		}
 	}
+}
+
+// isIn reports whether a folder has the .git file of this worktree.
+func (k keeper) isIn(folder string) bool {
+	text, err := os.ReadFile(filepath.Join(folder, ".git"))
+	to, ok := strings.CutPrefix(strings.TrimSpace(string(text)), "gitdir:")
+	if err != nil || !ok {
+		return false
+	}
+	if to = strings.TrimSpace(to); !filepath.IsAbs(to) {
+		to = filepath.Join(folder, to)
+	}
+	return canonical(to) == canonical(k.admin) || sameFolder(to, k.admin)
 }
 
 // same compares the folder, the index and the commits with what they were before the copy.
@@ -194,42 +233,66 @@ func (k keeper) unlink(ctx context.Context, before reading) error {
 	return nil
 }
 
+func hashOf(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
 // delete deletes what is still as it was copied, and then what git knows of the worktree.
-func (k keeper) delete(ctx context.Context, before reading, kept Kept) (Kept, error) {
-	before.disk.deleteFrom(k.path)
+func (k keeper) delete(ctx context.Context, disk snapshot, branch string, kept Kept) (Kept, error) {
+	disk.deleteFrom(k.path)
 	left, err := removeEmpty(k.path)
 	if err != nil {
 		return kept, fmt.Errorf("the folder is now %s, and part of it is still there: %w", k.path, err)
 	}
-	late, err := k.clear()
-	if err != nil {
+	git := newGitDir(k.repo)
+	_, err = os.Lstat(k.home)
+	again := err == nil
+	if err := k.forget(ctx, again); err != nil {
 		return kept, err
 	}
-	git := newGitDir(k.repo)
-	_, _ = git.output(ctx, "", "worktree", "unlock", k.home)
-	_, err = git.output(ctx, "", "worktree", "remove", "--force", k.home)
-	if late != "" {
-		err = errors.Join(err, os.Rename(late, k.home))
-		kept.Notes = append(kept.Notes, "a program made "+k.home+" again meanwhile, and what it wrote is still there")
+	if again {
+		kept.Notes = append(kept.Notes, "there are still files in "+k.home+", which a program wrote at the last moment")
 	}
 	if len(left) > 0 {
 		where := k.path
-		if late == "" && os.Rename(k.path, k.home) == nil {
+		if !again && os.Rename(k.path, k.home) == nil {
 			where = k.home
 		}
 		kept.Notes = append(kept.Notes, fmt.Sprintf("still in %s, because a program wrote it at the last moment or it could not be deleted: %s", where, some(left)))
 	}
-	if err != nil {
-		return kept, err
-	}
-	if before.tips.branch != "" {
-		if now := k.commitOf(ctx, git, "refs/heads/"+k.branch); now != before.tips.branch {
+	if branch != "" {
+		switch now := k.commitOf(ctx, git, "refs/heads/"+k.branch); now {
+		case "": // gone already
+		case branch:
+			if _, err := git.output(ctx, "", "branch", "-D", "--", k.branch); err != nil {
+				kept.Notes = append(kept.Notes, "the branch "+k.branch+" is still there: "+err.Error())
+			}
+		default:
 			kept.Notes = append(kept.Notes, "the branch "+k.branch+" got new commits meanwhile, and is still there")
-		} else if _, err := git.output(ctx, "", "branch", "-D", "--", k.branch); err != nil {
-			kept.Notes = append(kept.Notes, "the branch "+k.branch+" is still there: "+err.Error())
 		}
 	}
 	return kept, nil
+}
+
+// forget deletes what git knows of the worktree. With another folder in its place git would
+// delete that too, so then it is done here.
+func (k keeper) forget(ctx context.Context, again bool) error {
+	if _, err := os.Lstat(k.admin); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if again {
+		if filepath.Base(filepath.Dir(k.admin)) != "worktrees" {
+			return fmt.Errorf("%s is not where git keeps a worktree", k.admin)
+		}
+		return os.RemoveAll(k.admin)
+	}
+	// Twice, because it is locked.
+	_, err := newGitDir(k.repo).output(ctx, "", "worktree", "remove", "--force", "--force", k.home)
+	if _, serr := os.Lstat(k.admin); errors.Is(serr, fs.ErrNotExist) {
+		return nil // here too another git can have been faster
+	}
+	return err
 }
 
 func some(names []string) string {
@@ -267,6 +330,9 @@ func removeAll(path string) error {
 func removeEmpty(top string) (left []string, err error) {
 	var dirs []string
 	err = filepath.WalkDir(top, func(at string, d fs.DirEntry, err error) error {
+		if at == top && errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}

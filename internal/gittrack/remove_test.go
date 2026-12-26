@@ -87,7 +87,7 @@ func TestWhatIsWrittenAtTheLastMomentStaysOnDisk(t *testing.T) {
 	}
 	l.put(wt, "again", "again")
 
-	kept, err = aside.delete(t.Context(), before, kept)
+	kept, err = aside.delete(t.Context(), before.disk, before.tips.branch, kept)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,31 +97,99 @@ func TestWhatIsWrittenAtTheLastMomentStaysOnDisk(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(wt+asideSuffix, "new")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a file that was copied is still there: %v", err)
 	}
-	if notes := strings.Join(kept.Notes, "\n"); !strings.Contains(notes, "late, open") || !strings.Contains(notes, "again") {
+	if notes := strings.Join(kept.Notes, "\n"); !strings.Contains(notes, "late, open") || !strings.Contains(notes, "still files in "+wt+",") {
 		t.Errorf("the notes are\n%s", notes)
 	}
 }
 
-func TestARemovalThatWasCutOffIsPutBack(t *testing.T) {
+func TestARemovalThatGoesOnLeavesWhatIsInNoCopy(t *testing.T) {
+	l := newLab(t)
+	l.commit(l.repo, ".gitignore", "build/")
+	l.commit(l.repo, ".gitattributes", "*.bat text eol=crlf")
+	l.commit(l.repo, "committed.bat", "1")
+	wt := l.tree("work")
+	l.put(wt, "new", "1")
+	l.put(wt, "open", "1")
+	if err := os.Mkdir(filepath.Join(wt, "build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l.put(wt, "build/out", "1")
+	stop := errors.New("stop here")
+	var u Unfinished
+	_, err := Remove(t.Context(), Removal{Worktree: wt, Branch: "work", Base: "main", Name: "wt-1", Force: true, Save: func(saved Unfinished) error {
+		u = saved
+		return stop
+	}})
+	if !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	l.git(l.repo, "worktree", "lock", "--reason", lockReason, wt)
+	if err := errors.Join(os.Rename(u.Home, u.Aside), os.Remove(filepath.Join(u.Aside, ".git")), os.Remove(filepath.Join(u.Aside, "readme"))); err != nil {
+		t.Fatal(err)
+	}
+	l.put(u.Aside, "open", "2")
+	l.put(u.Aside, "late", "1")
+	back, kept, err := Resume(t.Context(), u)
+	if back || err != nil {
+		t.Fatalf("back %v, %v", back, err)
+	}
+	if notes := strings.Join(kept.Notes, "\n"); !strings.Contains(notes, "still in "+wt) || !strings.HasSuffix(notes, ": late, open") {
+		t.Errorf("the notes are\n%s", notes)
+	}
+	if left, _ := os.ReadDir(wt); len(left) != 2 {
+		t.Errorf("left are %v", left)
+	}
+}
+
+func TestALockAndAFolderInTheWayRefuseBeforeTheCopy(t *testing.T) {
 	l := newLab(t)
 	wt := l.tree("work")
 	l.put(wt, "new", "1")
-	k, err := openKeeper(t.Context(), wt, "work", "main")
-	if err != nil {
+	l.git(l.repo, "worktree", "lock", "--reason", "on a stick", wt)
+	_, err := l.remove(wt, "work")
+	l.refused(wt, err, "is locked (on a stick). To unlock it: git -C "+l.repo+" worktree unlock "+wt)
+	l.git(l.repo, "worktree", "unlock", wt)
+	if err := os.Mkdir(wt+asideSuffix, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := k.moveAside(t.Context()); err != nil {
+	_, err = l.remove(wt, "work")
+	l.refused(wt, err, "in the way")
+	if got := l.git(l.repo, "for-each-ref", KeptRefs); got != "" {
+		t.Errorf("a copy was left: %s", got)
+	}
+}
+
+func TestAReposOwnReposInIgnoredFolders(t *testing.T) {
+	l := newLab(t)
+	l.commit(l.repo, ".gitignore", "cache/")
+	wt := l.tree("work")
+	inner := filepath.Join(wt, "cache", "lib")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	l.git(l.repo, "worktree", "prune", "--expire=now")
-	if back, err := PutBack(t.Context(), wt); !back || err != nil {
-		t.Fatalf("put back: %v, %v", back, err)
+	l.git(inner, "init", "-q")
+	l.commit(inner, "a", "1")
+	_, err := Remove(t.Context(), Removal{Worktree: wt, Branch: "work", Base: "main", Name: "wt-1"})
+	l.refused(wt, err, "cache/lib")
+	kept, err := l.remove(wt, "work")
+	if err != nil || !strings.Contains(strings.Join(kept.Notes, "\n"), "no copy has their commits: cache/lib") {
+		t.Errorf("%+v, %v", kept, err)
 	}
-	if got := l.git(wt, "status", "--porcelain"); got != "?? new" {
-		t.Errorf("the status is %q", got)
+}
+
+func TestAnotherSpellingIsTheSameFolder(t *testing.T) {
+	l := newLab(t)
+	wt := l.tree("caf\u00e9")
+	other := filepath.Join(l.dir, "CAFE\u0301")
+	if !sameFolder(wt, other) {
+		t.Skip("here these are two folders")
 	}
-	if _, err := l.remove(wt, "work"); err != nil {
-		t.Errorf("after that it cannot be removed: %v", err)
+	l.put(wt, "new", "1")
+	if kept, err := l.remove(other, "caf\u00e9"); err != nil || kept.What.Files != 1 {
+		t.Errorf("%+v, %v", kept, err)
+	}
+	if _, err := os.Lstat(wt); err == nil {
+		t.Error("it is still there")
 	}
 }
 

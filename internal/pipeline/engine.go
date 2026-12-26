@@ -95,6 +95,7 @@ type Engine struct {
 	advancers       map[string]chan string
 	paused          map[string]bool
 	resumeCh        map[string]chan struct{}
+	cleanups        timedCleanups
 }
 
 // NewEngine creates a strictly encapsulated Pipeline Engine.
@@ -461,7 +462,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		if wtID := updatedRun.StringProp("worktreeId"); wtID != "" {
 			delay := e.worktreeCleanupDelay(ctx)
 			if delay > 0 {
-				ScheduleWorktreeCleanup(e.store, wtID, delay)
+				e.cleanups.schedule(e.store, wtID, delay)
 			}
 		}
 	}
