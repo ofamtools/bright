@@ -17,7 +17,6 @@ import (
 
 const (
 	doneFor   = 24 * time.Hour // how long finished work stays on the board
-	doneLimit = 8
 	gitAtOnce = 8
 )
 
@@ -34,10 +33,11 @@ type Records struct {
 	panes     map[string]domain.Record
 	worktrees map[string]domain.Record
 	links     map[string]links // by worktree
+	places    map[string]place // by lane
 }
 
 // links are the records that say they use a worktree.
-type links struct{ lanes, panes []string }
+type links struct{ lanes, panes, tasks []string }
 
 // Load reads the records. paneOpen may be nil: then the pane records say what is running.
 func Load(ctx context.Context, st *store.Store, paneOpen PaneOpen) (*Records, error) {
@@ -69,10 +69,12 @@ func Load(ctx context.Context, st *store.Store, paneOpen PaneOpen) (*Records, er
 			l.lanes = append(l.lanes, rel.From.ID)
 		case "pane":
 			l.panes = append(l.panes, rel.From.ID)
+		case "task":
+			l.tasks = append(l.tasks, rel.From.ID)
 		}
 		r.links[rel.To.ID] = l
 	}
-	return r, nil
+	return r, r.placeLanes(ctx)
 }
 
 // IsOpen reports whether a pane is running.
@@ -138,7 +140,8 @@ func active(wt domain.Record) bool {
 	return wt.StringProp("status") != "removed" && !wt.BoolProp("archived")
 }
 
-// Busy lists a board without changed files for every repo that has work, the busiest first.
+// Busy lists a board without changed files for every repo that has work, the busiest first. Lanes
+// of no known repo are on a board of their own at the end.
 func (r *Records) Busy() []domain.WorkBoard {
 	var out []domain.WorkBoard
 	for _, repo := range r.repos {
@@ -149,6 +152,10 @@ func (r *Records) Busy() []domain.WorkBoard {
 	slices.SortStableFunc(out, func(a, b domain.WorkBoard) int {
 		return cmp.Or(cmp.Compare(len(b.Group(domain.WorkNow)), len(a.Group(domain.WorkNow))), cmp.Compare(a.Repo, b.Repo))
 	})
+	loose := domain.Record{Kind: "repo", ID: domain.NoRepo, Props: map[string]any{"title": "No repo"}}
+	if b := r.outline(loose, false); len(b.Items) > 0 {
+		out = append(out, b)
+	}
 	return out
 }
 
@@ -216,13 +223,7 @@ func (r *Records) outline(repo domain.Record, all bool) domain.WorkBoard {
 	slices.SortStableFunc(b.Items, func(x, y domain.WorkItem) int {
 		return cmp.Or(cmp.Compare(rank(x), rank(y)), created[y.LaneID].Compare(created[x.LaneID]), cmp.Compare(x.LaneID+x.WorktreeID, y.LaneID+y.WorktreeID))
 	})
-	done := 0
-	b.Items = slices.DeleteFunc(b.Items, func(it domain.WorkItem) bool {
-		if it.Group == domain.WorkDone {
-			done++
-		}
-		return done > doneLimit
-	})
+	b.Items = r.tree(b.Items, created)
 	return b
 }
 
@@ -255,16 +256,14 @@ func (r *Records) paneName(id string) string {
 
 // laneItem is the line of a lane, when the lane is about this repo.
 func (r *Records) laneItem(repo, lane domain.Record, turn domain.ReleaseTurn) (domain.WorkItem, bool) {
+	at := r.places[lane.ID]
+	if at.repoID != repo.ID {
+		return domain.WorkItem{}, false
+	}
 	pane := r.PaneOf(lane)
-	wt, ok := r.WorktreeOf(lane)
-	if ok && wt.StringProp("repoId") != repo.ID {
-		return domain.WorkItem{}, false
-	}
-	if !ok && r.worktrees[r.panes[pane].StringProp("worktreeId")].StringProp("repoId") != repo.ID {
-		return domain.WorkItem{}, false
-	}
+	wt, _ := r.WorktreeOf(lane)
 	it := domain.WorkItem{
-		LaneID: lane.ID, ParentID: lane.StringProp("parentId"), Title: lane.Title(), Status: domain.LaneStatus(lane), Note: strings.TrimSpace(lane.StringProp("summary")), WaitingFor: strings.TrimSpace(lane.StringProp("waitingFor")),
+		LaneID: lane.ID, RepoBy: at.by, ParentID: lane.StringProp("parentId"), Title: lane.Title(), Status: domain.LaneStatus(lane), Note: strings.TrimSpace(lane.StringProp("summary")), WaitingFor: strings.TrimSpace(lane.StringProp("waitingFor")),
 		PaneID: pane, Pane: r.paneName(pane), PaneOpen: r.IsOpen(pane),
 		TaskID: lane.StringProp("taskId"), WorktreeID: wt.ID, Path: wt.StringProp("path"), Branch: cmp.Or(wt.StringProp("branch"), lane.StringProp("branch")),
 		Declared: domain.ParsePaths(lane.StringProp("files"), cmp.Or(wt.StringProp("path"), repo.StringProp("path"))), UpdatedAt: lane.UpdatedAt,

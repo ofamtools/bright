@@ -1,6 +1,7 @@
 package coordination
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -104,4 +105,41 @@ func TestPageShowsTheBoardAtEveryWidth(t *testing.T) {
 	if out := p.Do(page.Command{Name: "open"}, s); len(out) != 1 || out[0].(page.Open).Ref.ID != "l-3" {
 		t.Errorf("enter gives %v", out)
 	}
+}
+
+func TestPageShowsTheTreeAndAllFinishedWork(t *testing.T) {
+	s := data{now: time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)}
+	items := []domain.WorkItem{
+		{Group: domain.WorkPlanned, LaneID: "p", Title: "Table scopes"},
+		{Group: domain.WorkPlanned, LaneID: "c", Title: "Cursor", ParentID: "p", Depth: 1},
+		{Group: domain.WorkPlanned, LaneID: "x", Title: "Colors", Parent: "Big plan"},
+	}
+	for i := range 11 {
+		items = append(items, domain.WorkItem{Group: domain.WorkDone, LaneID: fmt.Sprint("d", i), Title: fmt.Sprintf("Finished %02d", i)})
+	}
+	p := &Page{}
+	p.Do(page.ShowBoards{Boards: []domain.WorkBoard{{RepoID: "r", Repo: "shop", Items: items}, {RepoID: domain.NoRepo, Repo: "No repo", Items: items[:3]}}}, s)
+	lines := frame(p, s, 180, 40)
+	if a, b := column(t, lines, "Table scopes", "Table"), column(t, lines, "Cursor", "Cursor"); b != a+3 {
+		t.Errorf("the parent starts at %d, its child at %d", a, b)
+	}
+	has := func(when string, want ...string) {
+		t.Helper()
+		text := strings.Join(frame(p, s, 180, 40), "\n")
+		for _, w := range want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s: no %q in\n%s", when, w, text)
+			}
+		}
+	}
+	has("at first", "Colors  in Big plan", "DONE IN THE LAST DAY (8 OF 11)  o shows all", "Finished 07", "No repo 3")
+	p.Do(page.Command{Name: "all_done"}, s)
+	has("after o", "DONE IN THE LAST DAY  o shows fewer", "Finished 10")
+	p.Do(page.Select{Index: 13}, s)
+	p.Do(page.Command{Name: "all_done"}, s)
+	if n := p.Facts(s).Cursor.Size; n != 11 {
+		t.Errorf("after o again there are %d lines", n)
+	}
+	p.Do(page.Column{Step: 1}, s)
+	has("in the last tab", "No known repo.")
 }

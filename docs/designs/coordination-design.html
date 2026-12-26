@@ -21,7 +21,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 
 <h2 id="see">What you see</h2>
 <pre>
- Coordination   <span class="c">[bright 5]</span>  matomeru 2
+ Coordination   <span class="c">[bright 5]</span>  matomeru 2  No repo 1
 
  Release turn   <span class="g">Handoffs page</span> has had it for 4m, to release v0.3.84
 
@@ -31,18 +31,25 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
       claude queue       Message queue                 <span class="m">review</span>     feat/pane-messages     61  <span class="o">Coordination … 2</span>    12m
       codex tweaks       <span class="d">no lane yet</span>                   <span class="d">-</span>          feat/ui-tweaks          6                       1h
 
+      <span class="c">PLANNED</span>
+      claude tables      Table scopes                  planned    main                    -                       3d
+      <span class="d">nobody</span>                Table cursor               planned    -                       -                       3d
+      <span class="d">nobody</span>                Edit a cell                planned    -                       -                       3d
+
       <span class="c">OPEN, BUT NO AGENT ON IT</span>
       <span class="d">gemini… (closed)   Old import work               running    feat/import             3                       2d</span>
 
-      <span class="c">DONE IN THE LAST DAY</span>
+      <span class="c">DONE IN THE LAST DAY (8 OF 22)</span>  <span class="d">o shows all</span>
       gemini colors      Project colors                <span class="c">merged</span>     feat/colors                                    5h
 
- <kbd>enter</kbd> lane  <kbd>a</kbd> agent  <kbd>t</kbd> task  <kbd>e</kbd> edit  <kbd>tab</kbd> next repo
+ <kbd>enter</kbd> lane  <kbd>a</kbd> agent  <kbd>t</kbd> task  <kbd>e</kbd> edit  <kbd>o</kbd> all done  <kbd>tab</kbd> repo
 </pre>
 <ul>
 <li>Each tab is one repo. The one with the most work comes first.</li>
 <li>Below the list you read the whole line you are on: the note, what it waits for, and which files overlap with whom.</li>
-<li>You reach the page with <kbd>g j</kbd> (pick page), with <kbd>g e</kbd> (pin it to the top bar) or from the palette. It has no key of its own yet.</li>
+<li>Child lanes are below their parent. When the parent is in another group, the line names it: "in Table scopes".</li>
+<li>Finished work stops at 8 lines and says how many there are. <kbd>o</kbd> shows all of it.</li>
+<li><kbd>g u</kbd> opens the page. It is also in the page picker (<kbd>g j</kbd>), the pins (<kbd>g e</kbd>) and the palette.</li>
 </ul>
 
 <h2 id="agents">What agents do</h2>
@@ -63,6 +70,8 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 <tr><td>Changed files</td><td>git, read at that moment</td><td>no</td></tr>
 <tr><td>Is the agent still there</td><td>its pane</td><td>no</td></tr></table></div>
 <p><b>An agent that forgets still shows up.</b> A worktree with changes and an open pane, but without an open lane, is listed as "no lane yet". It is read from the worktree and pane records each time, so nothing is written and nothing can go out of date.</p>
+
+<p><b>No open lane is missing.</b> A lane without a worktree gets its repo from the folder of its pane, then its parent or child lanes, then its task, then its project. The line below the list says which one it was. Lanes that name no repo, or several, are in the last tab, "No repo", and <code>coordination check</code> counts them.</p>
 
 <h2 id="why">Why no new record</h2>
 <p>A lane already says who works on what, in which worktree, for which task. A second record with the same facts would have to be kept equal to the first, and one of the two would be wrong. What was missing is one place where agents look at the lanes of the others. So Coordination is a page and a few actions over the lanes, and the release turn is three properties of the repo.</p>
@@ -89,7 +98,7 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 
 <h2 id="settings">Settings</h2>
 <div class="scroll"><table><tr><th>Setting</th><th>Default</th><th>Does</th></tr>
-<tr><td><code>ui.coordination_page</code></td><td>on</td><td>Off takes the page out of the page picker and the pins. The palette still opens it.</td></tr></table></div>
+<tr><td><code>ui.coordination_page</code></td><td>on</td><td>Off takes the page out of the page picker and the pins. <kbd>g u</kbd> and the palette still open it.</td></tr></table></div>
 <p>A setting for automatic entries is not needed: there are none.</p>
 
 <h2 id="code">Code</h2>
@@ -104,6 +113,5 @@ ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{count
 
 <h2 id="ask">Your choices</h2>
 <div class="scroll"><table><tr><th>Question</th><th>I would</th><th>Other way</th></tr>
-<tr><td>A key for the page?</td><td><kbd>g u</kbd>, which is free</td><td>Pin it to the top bar only</td></tr>
 <tr><td>Should an agent see an overlap without asking?</td><td>Not yet. Its hooks could add one line when a new overlap starts</td><td>Leave it to check and report</td></tr></table></div>
 </body></html>

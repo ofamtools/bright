@@ -21,6 +21,7 @@ type Page struct {
 	repoID       string
 	problem      string
 	loaded       bool
+	allDone      bool // also the finished work that a board leaves out at first
 	wake         time.Time
 	lastW, lastH int
 }
@@ -37,6 +38,7 @@ func Spec() page.Spec {
 			key("a", page.Command{Name: "agent"}),
 			key("t", page.Command{Name: "task"}),
 			key("r", page.Command{Name: "refresh"}),
+			key("o", page.Command{Name: "all_done"}),
 			key("tab", page.Column{Step: 1}),
 			key("backtab", page.Column{Step: -1}),
 		},
@@ -49,7 +51,10 @@ func (p *Page) board() (domain.WorkBoard, int) {
 	if i >= len(p.boards) {
 		return domain.WorkBoard{}, 0
 	}
-	return p.boards[i], i
+	if p.allDone {
+		return p.boards[i], i
+	}
+	return p.boards[i].ShortDone(), i
 }
 
 func (p *Page) focused() (domain.WorkItem, bool) {
@@ -130,12 +135,8 @@ func (p *Page) show(in page.ShowBoards, now time.Time) {
 	p.boards = in.Boards
 	b, _ := p.board()
 	p.repoID = b.RepoID
-	if !had {
-		return
-	}
-	// The cursor stays on its line when lines come and go above it.
-	if i := slices.IndexFunc(b.Items, func(it domain.WorkItem) bool { return it.Ref() == old.Ref() }); i >= 0 {
-		p.cursor.Select(i, len(b.Items))
+	if had {
+		p.stayOn(old, b)
 	}
 }
 
@@ -156,6 +157,9 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 	if !ok {
 		return nil
 	}
+	if name == "all_done" {
+		return p.toggleDone(it)
+	}
 	switch name {
 	case "open":
 		return []page.Effect{page.Open{Ref: it.Ref()}}
@@ -171,6 +175,27 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return []page.Effect{page.Follow{Record: domain.Record{Kind: "task", ID: it.TaskID}}}
 	}
 	return nil
+}
+
+// toggleDone shows all finished work, or only the first lines of it.
+func (p *Page) toggleDone(on domain.WorkItem) []page.Effect {
+	was, _ := p.board()
+	p.allDone = !p.allDone
+	b, _ := p.board()
+	if len(b.Items) == len(was.Items) {
+		p.allDone = false
+		return []page.Effect{page.Status{Text: "All work that was finished in the last day is already shown"}}
+	}
+	p.stayOn(on, b)
+	p.settle()
+	return nil
+}
+
+// stayOn keeps the cursor on its line when lines come and go above it.
+func (p *Page) stayOn(old domain.WorkItem, b domain.WorkBoard) {
+	if i := slices.IndexFunc(b.Items, func(it domain.WorkItem) bool { return it.Ref() == old.Ref() }); i >= 0 {
+		p.cursor.Select(i, len(b.Items))
+	}
 }
 
 func (p *Page) settle() {

@@ -28,14 +28,23 @@ const (
 	WorkDone    WorkGroup = "done"
 )
 
-// WorkBoard is who works on what in one repo at one moment.
+// NoRepo is the RepoID of the board with the lanes that Bright cannot place in a repo.
+const NoRepo = "no-repo"
+
+// doneShown is how much finished work a board shows at first.
+const doneShown = 8
+
+// WorkBoard is who works on what in one repo at one moment. Within a group the lines are a tree:
+// a lane comes before its child lanes.
 type WorkBoard struct {
 	RepoID  string      `json:"repoId"`
 	Repo    string      `json:"repo"`
 	Path    string      `json:"path"`
 	Release ReleaseTurn `json:"release"`
 	Items   []WorkItem  `json:"items"`
-	ReadAt  time.Time   `json:"readAt"`
+	// DoneMore counts finished lines that ShortDone left out.
+	DoneMore int       `json:"doneMore,omitempty"`
+	ReadAt   time.Time `json:"readAt"`
 }
 
 // ReleaseTurn is who may release now. Without a PaneID it is free.
@@ -65,6 +74,9 @@ type WorkItem struct {
 	Group      WorkGroup     `json:"group"`
 	LaneID     string        `json:"laneId,omitempty"`
 	ParentID   string        `json:"parentId,omitempty"`
+	Parent     string        `json:"parent,omitempty"` // title of the parent lane when it is not in this group
+	Depth      int           `json:"depth,omitempty"`  // how deep below other lanes of this group
+	RepoBy     string        `json:"repoBy,omitempty"` // what told the repo, when it was not a worktree
 	Title      string        `json:"title,omitempty"`
 	Status     string        `json:"status,omitempty"`
 	Note       string        `json:"note,omitempty"`
@@ -249,8 +261,20 @@ func (w WorkItem) overlapFor(files []string, same bool) WorkOverlap {
 	return WorkOverlap{With: w.Ref(), Name: w.Name(), PaneID: w.PaneID, Who: w.Who(), Files: files, FilesN: len(files), SameFolder: same}
 }
 
-// Trim shortens long file lists for reading. The counts stay.
+// ShortDone leaves out all finished lines but the first few, and counts them.
+func (b WorkBoard) ShortDone() WorkBoard {
+	first := slices.IndexFunc(b.Items, func(it WorkItem) bool { return it.Group == WorkDone })
+	if first < 0 || len(b.Items) <= first+doneShown {
+		return b
+	}
+	b.DoneMore += len(b.Items) - first - doneShown
+	b.Items = b.Items[:first+doneShown]
+	return b
+}
+
+// Trim shortens the finished work and long file lists for reading. The counts stay.
 func (b WorkBoard) Trim(limit int) WorkBoard {
+	b = b.ShortDone()
 	cut := func(files []string) []string { return files[:min(limit, len(files))] }
 	b.Items = slices.Clone(b.Items)
 	for i := range b.Items {

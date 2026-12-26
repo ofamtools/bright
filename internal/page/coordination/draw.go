@@ -10,6 +10,8 @@ import (
 	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
+
+	"github.com/mattn/go-runewidth"
 )
 
 const (
@@ -110,7 +112,10 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		}
 		if height > 1 {
 			y += height - 2
-			c.Screen.DrawTruncated(inner, y, w, strings.ToUpper(domain.WorkGroupTitle(b.Items[i].Group)), pal.Cyan, pal.Bg, vt.AttrBold)
+			end := c.Screen.DrawTruncated(inner, y, w, strings.ToUpper(b.Heading(b.Items[i].Group)), pal.Cyan, pal.Bg, vt.AttrBold)
+			if hint := p.doneHint(b); hint != "" && b.Items[i].Group == domain.WorkDone {
+				c.Screen.DrawTruncated(end+2, y, x+w-end-2, hint, pal.Muted, pal.Bg, 0)
+			}
 			y++
 		}
 		p.drawRow(c, s, render.Rect{X: x, Y: y, W: w, H: 1}, cols, b.Items[i], i, i == cur && c.Live)
@@ -121,6 +126,17 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	if lay.detail > 0 {
 		p.drawDetail(c, s, render.Rect{X: inner, Y: r.Y + r.H - lay.detail, W: w - render.StarGutterWidth, H: lay.detail}, b.Items[cur])
 	}
+}
+
+// doneHint names the key that shows more or less of the finished work.
+func (p *Page) doneHint(b domain.WorkBoard) string {
+	switch {
+	case b.DoneMore > 0:
+		return "o shows all"
+	case p.allDone && b.ShortDone().DoneMore > 0:
+		return "o shows fewer"
+	}
+	return ""
 }
 
 // drawHead shows the repos and the release turn.
@@ -138,10 +154,18 @@ func (p *Page) drawHead(c page.Canvas, now time.Time, x, y, w int) {
 			break
 		}
 		start := left
-		left = c.Screen.DrawFilterChip(left, y, x+w, fmt.Sprintf("%s %d", b.Repo, len(b.Group(domain.WorkNow))), b.RepoID == board.RepoID, pal)
+		n := len(b.Group(domain.WorkNow))
+		if b.RepoID == domain.NoRepo { // all open lanes: this tab is there so that none is missed
+			n += len(b.Group(domain.WorkPlanned)) + len(b.Group(domain.WorkNobody))
+		}
+		left = c.Screen.DrawFilterChip(left, y, x+w, fmt.Sprintf("%s %d", b.Repo, n), b.RepoID == board.RepoID, pal)
 		c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: y, W: left - start - 1, H: 1}, Scope: "page", Kind: "tab", ID: b.RepoID, Index: i})
 	}
 	if board.RepoID == "" {
+		return
+	}
+	if board.RepoID == domain.NoRepo {
+		c.Screen.DrawTruncated(x, y+1, w, "No known repo. To link one, run in it: bright coordination report --lane-id ID", pal.Muted, pal.Bg, 0)
 		return
 	}
 	turn, col := board.Release, pal.Muted
@@ -207,7 +231,12 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 		cell(cols.what, cols.whatW, it.Name(), pal.Orange, vt.AttrItalic)
 	} else {
 		fg, attr := render.StarredText(starred, text, 0, pal)
-		cell(cols.what, cols.whatW, it.Name(), fg, attr)
+		at, width := indented(it.Depth, cols.what, cols.whatW)
+		cell(at, width, it.Name(), fg, attr)
+		used := runewidth.StringWidth(it.Name()) + 2
+		if room := width - used; it.Parent != "" && room >= 10 {
+			cell(at+used, room, "in "+it.Parent, pal.Muted, 0)
+		}
 	}
 	cell(cols.status, cols.statusW, it.State(), statusCol, 0)
 	cell(cols.branch, cols.branchW, it.Branch, dim, 0)
@@ -219,6 +248,16 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 	cell(cols.overlap, cols.overW, it.OverlapText(), pal.Orange, 0)
 	cell(cols.age, cols.ageW, domain.AgeSince(it.UpdatedAt, s.Now()), dim, 0)
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X - 1, Y: y, W: r.W + 2, H: 1}, Scope: "page", Kind: "row", ID: it.Ref().ID, Index: i})
+}
+
+// indented is where the title of a lane starts below its parent, like in the outline of Tasks.
+func indented(depth, at, width int) (int, int) {
+	step := 3
+	if width < 40 {
+		step = 2
+	}
+	in := max(0, min(depth*step, width-12))
+	return at + in, width - in
 }
 
 // whoCell keeps "closed" in view when the name of the pane is long. In a narrow column the name
@@ -248,6 +287,9 @@ func (p *Page) drawDetail(c page.Canvas, s page.Snapshot, r render.Rect, it doma
 		y++
 	}
 	title := it.Name()
+	if it.Parent != "" {
+		title += "  ·  in " + it.Parent
+	}
 	if it.TaskID != "" {
 		title += "  ·  task: " + s.TaskTitle(it.TaskID)
 	}
@@ -277,5 +319,8 @@ func (p *Page) drawDetail(c page.Canvas, s page.Snapshot, r render.Rect, it doma
 		line("Files", strings.Join(it.Declared, ", "), pal.TextDim)
 	}
 	line("Folder", domain.ShortCwd(it.Path), pal.TextDim)
-	c.Screen.DrawTruncated(r.X, end, r.W, "enter lane · a agent · t task · e edit · tab next repo · r read again", pal.Muted, pal.Bg, 0)
+	if it.RepoBy != "" {
+		line("Repo", "known from "+it.RepoBy, pal.TextDim)
+	}
+	c.Screen.DrawTruncated(r.X, end, r.W, "enter lane · a agent · t task · e edit · o all done · tab repo · r reread", pal.Muted, pal.Bg, 0)
 }

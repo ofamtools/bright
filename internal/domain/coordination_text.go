@@ -21,6 +21,14 @@ func WorkGroupTitle(g WorkGroup) string {
 	return "Done in the last day"
 }
 
+// Heading is the title of a group on this board. It says when finished work is left out.
+func (b WorkBoard) Heading(g WorkGroup) string {
+	if shown := len(b.Group(g)); g == WorkDone && b.DoneMore > 0 {
+		return fmt.Sprintf("%s (%d of %d)", WorkGroupTitle(g), shown, shown+b.DoneMore)
+	}
+	return WorkGroupTitle(g)
+}
+
 // Text says who has the release turn.
 func (r ReleaseTurn) Text(now time.Time) string {
 	if !r.Held() {
@@ -117,6 +125,7 @@ func (b WorkBoard) Table() string { return b.Lines(0) }
 
 // Lines is the board as text with at most limit rows; 0 means all.
 func (b WorkBoard) Lines(limit int) string {
+	b = b.ShortDone()
 	var out strings.Builder
 	fmt.Fprintf(&out, "%s, release turn: %s\n", b.Repo, b.Release.Text(b.ReadAt))
 	if len(b.Items) == 0 {
@@ -132,7 +141,11 @@ func (b WorkBoard) Lines(limit int) string {
 			hidden++
 			continue
 		}
-		rows = append(rows, []string{it.Who(), it.Name(), it.State(), cmp.Or(it.Branch, "-"), it.FilesText(), it.OverlapText(), AgeSince(it.UpdatedAt, b.ReadAt), it.Ref().String()})
+		name := strings.Repeat("  ", it.Depth) + it.Name()
+		if it.Parent != "" {
+			name = shorten(name, 20) + " (in " + it.Parent + ")"
+		}
+		rows = append(rows, []string{it.Who(), name, it.State(), cmp.Or(it.Branch, "-"), it.FilesText(), it.OverlapText(), AgeSince(it.UpdatedAt, b.ReadAt), it.Ref().String()})
 		groups = append(groups, it.Group)
 	}
 	width := make([]int, len(header))
@@ -144,7 +157,7 @@ func (b WorkBoard) Lines(limit int) string {
 	}
 	for i, row := range rows {
 		if i > 0 && groups[i] != groups[i-1] {
-			fmt.Fprintf(&out, "\n%s\n", WorkGroupTitle(groups[i]))
+			fmt.Fprintf(&out, "\n%s\n", b.Heading(groups[i]))
 		}
 		line := ""
 		for c, cell := range row {
@@ -153,13 +166,14 @@ func (b WorkBoard) Lines(limit int) string {
 		out.WriteString("  " + strings.TrimRight(line, " ") + "\n")
 	}
 	if hidden > 0 {
-		fmt.Fprintf(&out, "  and %d more\n", hidden)
+		fmt.Fprintf(&out, "  and %d more\n", hidden+b.DoneMore)
 	}
 	return out.String()
 }
 
 func shorten(s string, limit int) string {
-	s = strings.Join(strings.Fields(s), " ")
+	indent := s[:len(s)-len(strings.TrimLeft(s, " "))]
+	s = indent + strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > limit {
 		return string(r[:limit-1]) + "…"
 	}
