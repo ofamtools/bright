@@ -10,6 +10,7 @@ const (
 
 	BorderGradient      = "gradient"
 	BorderGradientAmber = "gradient_amber"
+	BorderGradientTeal  = "gradient_teal"
 	BorderPlain         = "plain"
 	BorderOff           = "off"
 
@@ -18,7 +19,7 @@ const (
 )
 
 // gradientStarts are the theme colours where the gradients start. All of them end in pink.
-var gradientStarts = map[string]string{BorderGradient: "violet", BorderGradientAmber: "amber"}
+var gradientStarts = map[string]string{BorderGradient: "violet", BorderGradientAmber: "amber", BorderGradientTeal: "teal"}
 
 // GradientStart is false for a border that has one colour.
 func GradientStart(border string) (string, bool) {
