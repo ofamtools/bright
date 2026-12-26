@@ -1,5 +1,46 @@
 [
   {
+    "version": "v0.3.103",
+    "date": "2026-12-25",
+    "summary": "Decisions and your own questions have a page each",
+    "changes": [
+      {
+        "text": "What agents want you to decide, with the explanation, the options and a place for your notes",
+        "where": "Decisions",
+        "open": "questions",
+        "steps": [
+          {"key": "g q", "does": "opens Decisions, also with 8"},
+          {"key": "enter", "does": "goes to the options"},
+          {"key": "1", "does": "picks the first option"},
+          {"key": "ctrl+s", "does": "sends all answers of the group"}
+        ],
+        "expect": "The options and the suggested one are on the right. Nothing is sent before ctrl+s.",
+        "setting": "ui.decisions_page",
+        "feature": "Decisions"
+      },
+      {
+        "text": "Everything you asked, in your own words, with the whole answer",
+        "where": "My questions",
+        "open": "my_questions",
+        "steps": [
+          {"key": "g Q", "does": "opens My questions"},
+          {"key": "f", "does": "changes between by day and by pane"},
+          {"key": "/", "does": "searches"}
+        ],
+        "expect": "Enter on a question opens the place in the conversation where you asked it.",
+        "setting": "ui.decisions_page",
+        "feature": "My questions"
+      },
+      {
+        "text": "Artifacts of a task list decisions and questions under two headings, and answers are drawn without raw signs",
+        "where": "Tasks, Artifacts",
+        "open": "tasks",
+        "look": "Artifacts of a task with a question: headings Decisions and My questions",
+        "feature": "Artifacts"
+      }
+    ]
+  },
+  {
     "version": "v0.3.102",
     "date": "2026-12-25",
     "summary": "What's New shows which version you are on",
