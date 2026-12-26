@@ -30,9 +30,12 @@ CREATE TABLE IF NOT EXISTS history_runs (
 `
 
 const (
-	stepLasts  = time.Minute // a text that stood this long was finished
-	stepRead   = 100         // entries read at once, so that a save never waits long
-	stepRemove = 200         // entries removed at once
+	stepLasts = time.Minute // a text that stood this long was finished
+	// stepWay is the version of how a step is recognised. Raise it when stepLasts or goesOn
+	// change, or anything else in stepFinder, so that an old yes does not cover the new way.
+	stepWay    = 1
+	stepRead   = 100 // entries read at once, so that a save never waits long
+	stepRemove = 200 // entries removed at once
 )
 
 // StepRule says which properties lose their old steps, and after how many days. Its state is
@@ -104,7 +107,11 @@ func (r StepRule) Of() string {
 }
 
 // Name changes with everything that decides what goes.
-func (r StepRule) Name() string { return fmt.Sprintf("older than %d days: %s", r.days, r.Of()) }
+func (r StepRule) Name() string { return r.name(stepWay) }
+
+func (r StepRule) name(way int) string {
+	return fmt.Sprintf("older than %d days: %s (way %d)", r.days, r.Of(), way)
+}
 
 // historyEntry is what the rule has to know of a row of the history.
 type historyEntry struct {
@@ -190,7 +197,9 @@ func (f *stepFinder) settle(at time.Time, changed []string, before, after map[st
 			was, _ := plainText(before[name])
 			now, ok := plainText(after[name])
 			// After an undo the text before is not the one that this entry wrote.
-			if !ok || was != text || at.Sub(o.at) >= stepLasts || !goesOn(text, now) {
+			// A clock that was set back does not say how long it stood.
+			stood := at.Sub(o.at)
+			if !ok || was != text || stood < 0 || stood >= stepLasts || !goesOn(text, now) {
 				return true // it was finished, or something else replaced it
 			}
 			delete(o.waits, name)

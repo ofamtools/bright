@@ -60,7 +60,7 @@
 </ul>
 <ul>
   <li>Each entry holds the whole record before and after, so the ones that stay can be read and undone without their neighbours. They are never changed.</li>
-  <li><b>Your yes.</b> The System page has the row "Old steps in the history" (<code>bright:history-steps</code>). <code>x</code> shows how many go, how big, since when and examples; <code>t</code> takes the yes back. The yes is for one rule: other days or another marked property need a new one. It is checked again before each piece.</li>
+  <li><b>Your yes.</b> The System page has the row "Old steps in the history" (<code>bright:history-steps</code>). <code>x</code> shows how many go, how big, since when and examples; <code>t</code> takes the yes back. The yes is for one rule: other days, another marked property or a new way to recognise a step (<code>stepWay</code>) need a new one. It is checked again before each piece, and a run ends when the rule is not the one it started with.</li>
   <li><b>Runs.</b> The daemon looks once a day without a yes, and removes every six hours with one: 100 entries read or 200 removed at a time. <code>history_runs</code> keeps each run, and the row shows the last five.</li>
   <li><b>Only look.</b> <code>bright system history_steps</code> removes nothing.</li>
   <li><b>Off.</b> <code>history.remove_steps</code> off, <code>history.step_days</code> 0, or <code>history.keep_all</code> on.</li>

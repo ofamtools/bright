@@ -179,15 +179,16 @@ func (d *Dispatcher) TidyHistory(ctx context.Context) error {
 		_, err = d.lookForSteps(ctx, rule)
 		return err
 	}
-	_, err = d.store.RemoveSteps(ctx, rule, time.Now(), d.stepsMay)
+	_, err = d.store.RemoveSteps(ctx, rule, time.Now(), func(ctx context.Context) error { return d.stepsMay(ctx, rule.Name()) })
 	if errors.Is(err, errStepsNotAllowed) {
-		return nil // taken back while it ran
+		return nil // taken back or changed while it ran
 	}
 	return err
 }
 
-// stepsMay is asked before each piece: the yes and the settings still have to be there.
-func (d *Dispatcher) stepsMay(ctx context.Context) error {
+// stepsMay is asked before each piece: the yes and the settings still have to be there, and be
+// about the rule that the run started with. A yes to another rule starts another run.
+func (d *Dispatcher) stepsMay(ctx context.Context, started string) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -197,7 +198,7 @@ func (d *Dispatcher) stepsMay(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, _, counts := d.stepsYes(rule); !counts {
+	if _, _, counts := d.stepsYes(rule); !counts || rule.Name() != started {
 		return errStepsNotAllowed
 	}
 	return nil

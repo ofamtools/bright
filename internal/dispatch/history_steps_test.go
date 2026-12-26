@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -91,4 +92,40 @@ func TestStepsStayUntilTheOwnerSaysYes(t *testing.T) {
 	answer(domain.SystemAllow)
 	left(2)
 	row(domain.SystemRevoke, "removed 4 entries")
+}
+
+// A yes to a gentler rule ends the run of the rule before it.
+func TestStepsRunEndsWhenTheRuleChanges(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := store.SeedDefaults(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	d := New(st, catalog.NewDefault(), nil, nil)
+	yes := func() store.StepRule {
+		t.Helper()
+		rule, err := st.StepRule(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		consent := stepsConsent(rule)
+		if err := d.system.say(domain.HistoryStepsRow, &consent); err != nil {
+			t.Fatal(err)
+		}
+		return rule
+	}
+	started := yes().Name()
+	if err := d.stepsMay(t.Context(), started); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Upsert(t.Context(), "setting", domain.HistoryStepDaysSetting, map[string]any{"value": 30}); err != nil {
+		t.Fatal(err)
+	}
+	yes()
+	if err := d.stepsMay(t.Context(), started); !errors.Is(err, errStepsNotAllowed) {
+		t.Errorf("the run for %q goes on: %v", started, err)
+	}
 }

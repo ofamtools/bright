@@ -132,3 +132,38 @@ func TestTheRuleForStepsCanBeTurnedOff(t *testing.T) {
 		save(t, st, setting, map[string]any{"value": was.Props["value"]})
 	}
 }
+
+// Nobody knows how long a text stood when the clock was set back after it, so it stays.
+func TestATextBeforeTheClockWentBackStays(t *testing.T) {
+	st, _ := ledgerStore(t)
+	turn, now := domain.Ref{Kind: "turn", ID: "turn-1"}, time.Now()
+	for i := range 4 {
+		save(t, st, turn, map[string]any{"response": fmt.Sprintf("Reading\nLooking\nWorking %d", i)})
+	}
+	entries, err := st.entriesAfter(t.Context(), turn, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`UPDATE events SET ts=?`, now.AddDate(0, 0, -6).UTC().Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries[2:] {
+		if _, err := st.db.Exec(`UPDATE events SET ts=? WHERE seq=?`, now.AddDate(0, 0, -6).Add(-time.Hour).UTC().Format(time.RFC3339Nano), e.seq); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rule, err := st.StepRule(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found, err := st.LookForSteps(t.Context(), rule, now); err != nil || found.Entries != 1 { // only the one after it
+		t.Errorf("%d entries go, want 1, %v", found.Entries, err)
+	}
+}
+
+func TestTheNameOfTheRuleHoldsTheWay(t *testing.T) {
+	rule := StepRule{days: 4, props: map[string][]string{"turn": {"response"}}}
+	if rule.Name() != rule.name(stepWay) || rule.name(stepWay) == rule.name(stepWay+1) {
+		t.Errorf("a new way would keep the old yes: %q", rule.Name())
+	}
+}
