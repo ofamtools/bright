@@ -19,21 +19,21 @@ import (
 // PipelineFile is pipelines with their steps, queues, nouns and tags, as they stand in a file.
 // Each field has the name that it has on the record.
 type PipelineFile struct {
-	nouns, loose, pipelines, queues, tags []fileRecord
-	steps                                 map[string]fileRecord // every step that the file describes
+	Nouns, Loose, Pipelines, Queues, Tags []FileRecord
+	Described                             map[string]FileRecord // every step that the file describes
 }
 
-// fileRecord is a record as the file has it. steps are the IDs of those of a pipeline, in order.
-type fileRecord struct {
-	ref   domain.Ref
-	props map[string]any
-	steps []string
+// FileRecord is a record as the file has it. Steps are the IDs of those of a pipeline, in order.
+type FileRecord struct {
+	Ref   domain.Ref
+	Props map[string]any
+	Steps []string
 }
 
-func (r fileRecord) title() string {
-	title, _ := r.props["title"].(string)
-	name, _ := r.props["name"].(string)
-	return cmp.Or(title, name, r.ref.ID)
+func titleInFile(r FileRecord) string {
+	title, _ := r.Props["title"].(string)
+	name, _ := r.Props["name"].(string)
+	return cmp.Or(title, name, r.Ref.ID)
 }
 
 // ParsePipelineFile reads such a file, and says what is wrong with it.
@@ -53,88 +53,97 @@ func ParsePipelineFile(raw []byte) (PipelineFile, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return PipelineFile{}, errors.New("there is something after the end of the data")
 	}
-	f := PipelineFile{steps: map[string]fileRecord{}}
+	f := PipelineFile{Described: map[string]FileRecord{}}
 	for _, part := range []struct {
 		kind string
 		from []map[string]any
-		into *[]fileRecord
+		into *[]FileRecord
 	}{
-		{"noun", in.Nouns, &f.nouns}, {"step", in.Steps, &f.loose}, {"pipeline", in.Pipelines, &f.pipelines},
-		{"queue", in.Queues, &f.queues}, {"tag", in.Tags, &f.tags},
+		{"noun", in.Nouns, &f.Nouns}, {"step", in.Steps, &f.Loose}, {"pipeline", in.Pipelines, &f.Pipelines},
+		{"queue", in.Queues, &f.Queues}, {"tag", in.Tags, &f.Tags},
 	} {
 		seen := map[string]bool{}
 		for _, props := range part.from {
-			rec, err := f.read(part.kind, props)
+			rec, err := readFileRecord(f, part.kind, props)
 			if err != nil {
 				return PipelineFile{}, err
 			}
-			if seen[rec.ref.ID] {
-				return PipelineFile{}, fmt.Errorf("%s %q is there twice", part.kind, rec.ref.ID)
+			if seen[rec.Ref.ID] {
+				return PipelineFile{}, fmt.Errorf("%s %q is there twice", part.kind, rec.Ref.ID)
 			}
-			seen[rec.ref.ID] = true
+			seen[rec.Ref.ID] = true
 			*part.into = append(*part.into, rec)
 		}
 	}
 	return f, nil
 }
 
-func (f PipelineFile) read(kind string, props map[string]any) (fileRecord, error) {
+// StepsInFile are all steps that the file describes, by ID.
+func StepsInFile(f PipelineFile) []domain.Record {
+	var out []domain.Record
+	for _, id := range slices.Sorted(maps.Keys(f.Described)) {
+		out = append(out, domain.Record{Kind: "step", ID: id, Props: maps.Clone(f.Described[id].Props)})
+	}
+	return out
+}
+
+func readFileRecord(f PipelineFile, kind string, props map[string]any) (FileRecord, error) {
 	id, _ := props["id"].(string)
 	if kind == "noun" && id == "" {
 		id, _ = props["kind"].(string)
 	}
-	rec := fileRecord{ref: domain.Ref{Kind: kind, ID: strings.TrimSpace(id)}, props: maps.Clone(props)}
-	if rec.ref.ID == "" {
-		return rec, fmt.Errorf("%s %q has no id", kind, rec.title())
+	rec := FileRecord{Ref: domain.Ref{Kind: kind, ID: strings.TrimSpace(id)}, Props: maps.Clone(props)}
+	if rec.Ref.ID == "" {
+		return rec, fmt.Errorf("%s %q has no id", kind, titleInFile(rec))
 	}
-	delete(rec.props, "id")
+	delete(rec.Props, "id")
 	switch kind {
 	case "noun":
-		delete(rec.props, "kind")
-		schema := domain.Record{Kind: kind, ID: rec.ref.ID, Props: rec.props}.NounSchema()
+		delete(rec.Props, "kind")
+		schema := domain.Record{Kind: kind, ID: rec.Ref.ID, Props: rec.Props}.NounSchema()
 		for name, value := range map[string]any{"title": schema.Plural, "plural": schema.Plural, "labelProp": schema.EffectiveLabelProp()} {
-			if _, has := rec.props[name]; !has {
-				rec.props[name] = value
+			if _, has := rec.Props[name]; !has {
+				rec.Props[name] = value
 			}
 		}
 	case "step":
-		return rec, f.describe(rec)
+		return rec, describeStep(f, rec)
 	case "pipeline":
-		list, isList := rec.props["steps"].([]any)
-		if rec.props["steps"] != nil && !isList {
-			return rec, fmt.Errorf("the steps of %q are not a list", rec.title())
+		list, isList := rec.Props["steps"].([]any)
+		if rec.Props["steps"] != nil && !isList {
+			return rec, fmt.Errorf("the steps of %q are not a list", titleInFile(rec))
 		}
-		delete(rec.props, "steps")
+		delete(rec.Props, "steps")
 		for _, one := range list {
 			fields, ok := one.(map[string]any)
 			if !ok {
-				return rec, fmt.Errorf("a step of %q is not an object with an id", rec.title())
+				return rec, fmt.Errorf("a step of %q is not an object with an id", titleInFile(rec))
 			}
-			step, err := f.read("step", fields)
+			step, err := readFileRecord(f, "step", fields)
 			if err != nil {
-				return rec, fmt.Errorf("%q: %w", rec.title(), err)
+				return rec, fmt.Errorf("%q: %w", titleInFile(rec), err)
 			}
-			if slices.Contains(rec.steps, step.ref.ID) {
-				return rec, fmt.Errorf("the step %q is in %q twice", step.ref.ID, rec.title())
+			if slices.Contains(rec.Steps, step.Ref.ID) {
+				return rec, fmt.Errorf("the step %q is in %q twice", step.Ref.ID, titleInFile(rec))
 			}
-			rec.steps = append(rec.steps, step.ref.ID)
+			rec.Steps = append(rec.Steps, step.Ref.ID)
 		}
 	}
 	return rec, nil
 }
 
-// describe keeps what the file says about a step. One with only an ID is described elsewhere.
-func (f PipelineFile) describe(step fileRecord) error {
-	if len(step.props) == 0 {
+// describeStep keeps what the file says about a step. One with only an ID is described elsewhere.
+func describeStep(f PipelineFile, step FileRecord) error {
+	if len(step.Props) == 0 {
 		return nil
 	}
-	if _, has := step.props["title"]; !has && step.props["name"] != nil {
-		step.props["title"] = step.props["name"]
+	if _, has := step.Props["title"]; !has && step.Props["name"] != nil {
+		step.Props["title"] = step.Props["name"]
 	}
-	if have, ok := f.steps[step.ref.ID]; ok && !reflect.DeepEqual(have.props, step.props) {
-		return fmt.Errorf("the step %q is described twice, and not the same", step.ref.ID)
+	if have, ok := f.Described[step.Ref.ID]; ok && !reflect.DeepEqual(have.Props, step.Props) {
+		return fmt.Errorf("the step %q is described twice, and not the same", step.Ref.ID)
 	}
-	f.steps[step.ref.ID] = step
+	f.Described[step.Ref.ID] = step
 	return nil
 }
 
@@ -144,13 +153,16 @@ func (s *Store) AddPipelineFile(ctx context.Context, f PipelineFile) (added, kep
 	if err := s.checkSteps(ctx, f); err != nil {
 		return nil, nil, err
 	}
-	for _, rec := range slices.Concat(f.nouns, f.loose, f.pipelines, f.queues, f.tags) {
-		has, err := s.has(ctx, rec.ref)
+	for _, rec := range slices.Concat(f.Nouns, f.Pipelines, f.Loose, f.Queues, f.Tags) {
+		if slices.Contains(added, rec.Ref) { // a pipeline brought this step
+			continue
+		}
+		has, err := s.has(ctx, rec.Ref)
 		if err != nil {
 			return added, kept, err
 		}
 		if has {
-			kept = append(kept, rec.ref)
+			kept = append(kept, rec.Ref)
 			continue
 		}
 		more, err := s.addFileRecord(ctx, f, rec, nil)
@@ -164,13 +176,13 @@ func (s *Store) AddPipelineFile(ctx context.Context, f PipelineFile) (added, kep
 
 // checkSteps looks if every step is described in the file or there already, before anything is added.
 func (s *Store) checkSteps(ctx context.Context, f PipelineFile) error {
-	for _, rec := range slices.Concat(f.loose, f.pipelines) {
-		ids := rec.steps
-		if rec.ref.Kind == "step" {
-			ids = []string{rec.ref.ID}
+	for _, rec := range slices.Concat(f.Loose, f.Pipelines) {
+		ids := rec.Steps
+		if rec.Ref.Kind == "step" {
+			ids = []string{rec.Ref.ID}
 		}
 		for _, id := range ids {
-			if _, ok := f.steps[id]; ok {
+			if _, ok := f.Described[id]; ok {
 				continue
 			}
 			has, err := s.has(ctx, domain.Ref{Kind: "step", ID: id})
@@ -187,11 +199,11 @@ func (s *Store) checkSteps(ctx context.Context, f PipelineFile) error {
 
 // addFileRecord adds one record, and a pipeline with its steps. The pipeline itself comes last: if
 // something stops this in between, the next try does the rest. leaveOut can pass over a step.
-func (s *Store) addFileRecord(ctx context.Context, f PipelineFile, rec fileRecord, leaveOut func(domain.Ref) (bool, error)) (added []domain.Ref, err error) {
-	if rec.ref.Kind == "step" {
-		rec = f.steps[rec.ref.ID]
+func (s *Store) addFileRecord(ctx context.Context, f PipelineFile, rec FileRecord, leaveOut func(domain.Ref) (bool, error)) (added []domain.Ref, err error) {
+	if rec.Ref.Kind == "step" {
+		rec = f.Described[rec.Ref.ID]
 	}
-	for i, id := range rec.steps {
+	for i, id := range rec.Steps {
 		step := domain.Ref{Kind: "step", ID: id}
 		has, err := s.has(ctx, step)
 		if err != nil {
@@ -205,19 +217,19 @@ func (s *Store) addFileRecord(ctx context.Context, f PipelineFile, rec fileRecor
 					continue
 				}
 			}
-			if err := s.createOnce(ctx, step, f.steps[id].props); err != nil {
+			if err := s.createOnce(ctx, step, f.Described[id].Props); err != nil {
 				return added, err
 			}
 			added = append(added, step)
 		}
-		if _, err := s.Relate(ctx, rec.ref, "has_step", step, map[string]any{"order": (i + 1) * 10}); err != nil {
+		if _, err := s.Relate(ctx, rec.Ref, "has_step", step, map[string]any{"order": (i + 1) * 10}); err != nil {
 			return added, err
 		}
 	}
-	if err := s.createOnce(ctx, rec.ref, rec.props); err != nil {
+	if err := s.createOnce(ctx, rec.Ref, rec.Props); err != nil {
 		return added, err
 	}
-	return append(added, rec.ref), nil
+	return append(added, rec.Ref), nil
 }
 
 // createOnce makes a record. That another process made it a moment ago is no failure.

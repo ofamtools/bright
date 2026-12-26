@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -101,67 +102,45 @@ func TestPipelinesComeFromAFileAndRun(t *testing.T) {
 	if _, err := d.Execute(ctx, "pipeline.read_file", map[string]any{"path": path + ".gone"}); err == nil || !strings.Contains(err.Error(), "laundry.json.gone") {
 		t.Errorf("a file that is not there: %v", err)
 	}
+	for command, refused := range map[string]bool{`bash -c 'cat {{what}}'`: true, `bash -c 'cat "$1"' - {{what}}`: false} {
+		raw, _ := json.Marshal(map[string]any{"steps": []any{map[string]any{"id": "iron", "name": "Iron", "stepKind": "shell", "command": command}}})
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := d.Execute(ctx, "pipeline.read_file", map[string]any{"path": path})
+		_, gone := st.Get(ctx, domain.Ref{Kind: "step", ID: "iron"})
+		if (err != nil) != refused || (gone != nil) != refused || refused && !strings.Contains(err.Error(), `"Iron"`) {
+			t.Errorf("%s: %v, step: %v", command, err, gone)
+		}
+		_ = st.Delete(ctx, domain.Ref{Kind: "step", ID: "iron"})
+	}
 }
 
-const laundryWithAnswers = `{
-  "pipelines": [
-    {"id": "wash", "title": "Wash", "steps": [
-      {"id": "soak", "name": "Soak", "stepKind": "record", "action": "made_up.soak"},
-      {"id": "look", "name": "Look", "stepKind": "record", "action": "made_up.look",
-       "answers": {"clean": {"go": "on"}, "dirty": {"go": "back", "to": "soak", "times": 2, "then": "granny"}}},
-      {"id": "granny", "name": "Ask Granny", "stepKind": "record", "action": "made_up.granny", "onlyWhenSent": true,
-       "answers": {"clean": {"go": "on"}, "dirty": {"go": "end"}}}]},
-    {"id": "dry", "title": "Dry", "steps": [
-      {"id": "fill", "name": "Fill", "stepKind": "record", "action": "queue.take", "args": {"id": "basket", "runId": "{{runId}}"}}]}],
-  "queues": [{"id": "basket", "title": "Basket", "starts": "by_key", "readyPipelineId": "wash", "runPipelineId": "dry"}]
-}`
-
-// The whole way with made-up names: back twice, the third time another step decides, into a queue,
-// taken by a run, given back. If this works, no name matters.
-func TestMadeUpNamesGoTheWholeWay(t *testing.T) {
-	ctx := context.Background()
-	st, err := store.Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-	if err := store.SeedDefaults(ctx, st); err != nil {
-		t.Fatal(err)
-	}
-	eng := pipeline.NewEngine(st, nil, nil)
-	d := New(st, catalog.NewDefault(), nil, eng)
-	do := func(action string, args map[string]any) Result {
-		t.Helper()
-		res, err := d.Execute(ctx, action, args)
-		if err != nil && strings.HasSuffix(err.Error(), "is not built yet") {
-			t.Skipf("this can only run when the parts of Bright builds itself are together: %v", err)
-		}
-		if err != nil {
-			t.Fatalf("%s: %v", action, err)
-		}
-		return res
-	}
+// A step sends the work back twice, and the third time another step decides, whatever they are called.
+func TestMadeUpAnswersLeadTheWay(t *testing.T) {
 	var did []string
-	eng.SetInvoker(func(ctx context.Context, action string, args map[string]any) (any, error) {
-		name, madeUp := strings.CutPrefix(action, "made_up.")
-		if !madeUp {
-			res, err := d.Execute(ctx, action, args)
-			return res.Data, err
-		}
+	do, _ := readLaundry(t, `{"pipelines": [{"id": "wash", "title": "Wash", "steps": [
+		{"id": "soak", "name": "Soak", "stepKind": "record", "action": "made_up.soak"},
+		{"id": "look", "name": "Look", "stepKind": "record", "action": "made_up.look",
+		 "answers": {"clean": {"go": "on"}, "dirty": {"go": "back", "to": "soak", "times": 2, "then": "granny"}}},
+		{"id": "granny", "name": "Ask Granny", "stepKind": "record", "action": "made_up.granny", "onlyWhenSent": true,
+		 "answers": {"clean": {"go": "on"}, "dirty": {"go": "end"}}}]}]}`, func(name string) any {
 		did = append(did, name)
-		return map[string]any{"answer": map[string]string{"look": "dirty", "granny": "clean"}[name]}, nil
+		return map[string]any{"answer": map[string]string{"look": "dirty", "granny": "clean"}[name]}
 	})
-	path := filepath.Join(t.TempDir(), "laundry.json")
-	if err := os.WriteFile(path, []byte(laundryWithAnswers), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	do("pipeline.read_file", map[string]any{"path": path})
-
 	run := do("pipeline.run", map[string]any{"id": "wash"}).Data.(domain.Record)
 	if want := []string{"soak", "look", "soak", "look", "soak", "look", "granny"}; run.StringProp("status") != "passed" || !slices.Equal(did, want) {
 		t.Fatalf("the run is %s, the steps were %v, want %v", run.StringProp("status"), did, want)
 	}
+}
 
+// An entry goes into a queue from a file, a run takes it, and it is given back.
+func TestAMadeUpQueueGivesAndTakes(t *testing.T) {
+	do, st := readLaundry(t, `{
+		"pipelines": [{"id": "wash", "title": "Wash"}, {"id": "dry", "title": "Dry", "steps": [
+			{"id": "fill", "name": "Fill", "stepKind": "record", "action": "queue.take", "args": {"id": "basket", "runId": "$args.runId"}}]}],
+		"queues": [{"id": "basket", "title": "Basket", "starts": "by_key", "readyPipelineId": "wash", "runPipelineId": "dry"}]}`, nil)
+	ctx := t.Context()
 	do("queue.add", map[string]any{"queueId": "basket", "title": "Socks", "branch": "socks", "commit": "abc"})
 	entries, err := st.List(ctx, domain.Query{Kind: "queue_entry"})
 	if err != nil || len(entries) != 1 {
@@ -169,7 +148,7 @@ func TestMadeUpNamesGoTheWholeWay(t *testing.T) {
 	}
 	entry := entries[0].Ref()
 	do("record.set", map[string]any{"kind": entry.Kind, "id": entry.ID, "key": "state", "value": domain.EntryReady})
-	run = do("pipeline.run", map[string]any{"id": "dry"}).Data.(domain.Record)
+	run := do("pipeline.run", map[string]any{"id": "dry"}).Data.(domain.Record)
 	if got, _ := st.Get(ctx, entry); got.StringProp("state") != domain.EntryTaken || got.StringProp("runId") != run.ID {
 		t.Fatalf("the run is %s, and the entry has %v", run.StringProp("status"), got.Props)
 	}
@@ -177,4 +156,43 @@ func TestMadeUpNamesGoTheWholeWay(t *testing.T) {
 	if got, _ := st.Get(ctx, entry); got.StringProp("state") != domain.EntryGivenBack || got.StringProp("reason") != "a red sock" {
 		t.Errorf("given back: %v", got.Props)
 	}
+}
+
+// readLaundry reads a file with pipelines into a new Bright. madeUp does the actions made_up.NAME.
+func readLaundry(t *testing.T, file string, madeUp func(name string) any) (do func(string, map[string]any) Result, st *store.Store) {
+	t.Helper()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	if err := store.SeedDefaults(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	eng := pipeline.NewEngine(st, nil, nil)
+	d := New(st, catalog.NewDefault(), nil, eng)
+	eng.SetInvoker(func(ctx context.Context, action string, args map[string]any) (any, error) {
+		if name, ok := strings.CutPrefix(action, "made_up."); ok {
+			return madeUp(name), nil
+		}
+		res, err := d.Execute(ctx, action, args)
+		return res.Data, err
+	})
+	do = func(action string, args map[string]any) Result {
+		t.Helper()
+		res, err := d.Execute(t.Context(), action, args)
+		if err != nil && strings.HasSuffix(err.Error(), "is not built yet") {
+			t.Skipf("this can only run when all parts are together: %v", err)
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+		return res
+	}
+	path := filepath.Join(t.TempDir(), "laundry.json")
+	if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	do("pipeline.read_file", map[string]any{"path": path})
+	return do, st
 }

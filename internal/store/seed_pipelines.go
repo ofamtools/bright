@@ -31,11 +31,11 @@ func seedPipelines(ctx context.Context, s *Store) error {
 		return fmt.Errorf("pipelines.json: %w", err)
 	}
 	ctx = Automatic(ctx)
-	for _, rec := range slices.Concat(f.nouns, f.loose, f.pipelines, f.queues) {
-		marker := domain.Ref{Kind: "seed", ID: "came-with-bright." + rec.ref.Kind + "." + rec.ref.ID}
-		_, err := ApplySeedBatchOnce(ctx, s, marker.ID, rec.title()+" (came with Bright)", "1", func() (int, error) {
+	for _, rec := range slices.Concat(f.Nouns, f.Pipelines, f.Loose, f.Queues) {
+		marker := domain.Ref{Kind: "seed", ID: "came-with-bright." + rec.Ref.Kind + "." + rec.Ref.ID}
+		_, err := ApplySeedBatchOnce(ctx, s, marker.ID, titleInFile(rec)+" (came with Bright)", "1", func() (int, error) {
 			// A version before these seed records can have added it, and the owner can have deleted it since.
-			if known, err := s.everThere(ctx, rec.ref); err != nil || known {
+			if known, err := s.everThere(ctx, rec.Ref); err != nil || known {
 				return 0, err
 			}
 			added, err := s.addFileRecord(ctx, f, rec, func(step domain.Ref) (bool, error) { return s.everThere(ctx, step) })
@@ -57,8 +57,8 @@ func seedPipelineTags(ctx context.Context, s *Store) (int, error) {
 		return 0, err
 	}
 	created := 0
-	for _, tag := range f.tags {
-		added, err := ensureCounted(ctx, s, "tag", tag.ref.ID, tag.props)
+	for _, tag := range f.Tags {
+		added, err := ensureCounted(ctx, s, "tag", tag.Ref.ID, tag.Props)
 		if err != nil {
 			return created, err
 		}
@@ -90,8 +90,8 @@ func seedDemoPipelines(ctx context.Context, s *Store, cwd string) error {
 	if err != nil {
 		return fmt.Errorf("demo_pipelines.json: %w", err)
 	}
-	for _, pipe := range f.pipelines {
-		pipe.props["cwd"] = cwd
+	for _, pipe := range f.Pipelines {
+		pipe.Props["cwd"] = cwd
 	}
 	if _, _, err := s.AddPipelineFile(ctx, f); err != nil {
 		return err
@@ -119,9 +119,9 @@ func seedDemoPipelines(ctx context.Context, s *Store, cwd string) error {
 		}
 	}
 	_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: demo.TaskID}, "automates", pipe, nil)
-	for _, pipe := range f.pipelines {
-		if task, _ := pipe.props["taskId"].(string); task != "" {
-			_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: task}, "automates", pipe.ref, nil)
+	for _, pipe := range f.Pipelines {
+		if task, _ := pipe.Props["taskId"].(string); task != "" {
+			_, _ = s.Relate(ctx, domain.Ref{Kind: "task", ID: task}, "automates", pipe.Ref, nil)
 		}
 	}
 	return nil
