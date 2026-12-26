@@ -90,6 +90,10 @@ func stateLook(state string, pal render.Palette) (rune, string, vt.Color) {
 
 func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	r, pal := c.Area, c.Palette
+	if p.release.shown() {
+		p.drawRelease(c, s)
+		return
+	}
 	lay, ok := layoutFor(r.W, r.H)
 	if !ok {
 		c.Screen.DrawTruncated(r.X, r.Y, r.W, "What's new needs more room", pal.Muted, pal.Bg, 0)
@@ -186,7 +190,11 @@ func (p *Page) drawHead(c page.Canvas, s page.Snapshot, x, y, w int, win window)
 			c.Screen.DrawText(at, y, x+w-at, sign, pal.Muted, pal.Bg, 0)
 		}
 	}
-	hint := "enter opens an entry · t takes you there · w works · b broken · tab new and broken only"
+	release := ""
+	if _, ok := releasesOn(s); ok {
+		release = " · l its release"
+	}
+	hint := "enter opens an entry" + release + " · t takes you there · w works · b broken · tab new and broken only"
 	if p.open {
 		hint = "enter takes you there · j k next and previous · w works · b broken · u new again · S its setting · esc list"
 	}
@@ -212,6 +220,7 @@ func (p *Page) drawVersion(c page.Canvas, recs []domain.Record, i, x, y, w int, 
 	if win.newer(version) {
 		col, attr, fresh = pal.TextDim, 0, 0
 	}
+	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: x, Y: y, W: w, H: 1}, Scope: "page", Kind: "version", ID: version})
 	at := c.Screen.DrawText(x, y, w, version, col, pal.Bg, attr) + 2
 	if win.runs(version) {
 		at = drawHere(c, at, y, x+w) + 1

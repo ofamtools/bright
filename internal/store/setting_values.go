@@ -1,0 +1,61 @@
+package store
+
+import (
+	"encoding/json"
+	"maps"
+
+	"bright/internal/domain"
+)
+
+// describeSettingValues adds to each setting what its value is, where the type alone does not
+// say so. The stored values keep their form: a list stays a text with commas.
+func describeSettingValues(all map[string]map[string]any) {
+	var rows map[string]map[string]any
+	if err := json.Unmarshal([]byte(settingValues), &rows); err != nil {
+		panic(err)
+	}
+	for id, props := range rows {
+		if setting, ok := all[id]; ok {
+			maps.Copy(setting, props)
+		}
+	}
+	all["usage.providers_enabled"]["suggestions"] = domain.KnownProviders()
+}
+
+const settingValues = `{
+  "ui.pinned_pages":               {"listOf": "page"},
+  "usage.providers_enabled":       {"listOf": "provider"},
+  "ui.dot_excluded_kinds":         {"listOf": "noun"},
+  "ui.relate_top_nouns":           {"listOf": "noun"},
+  "summary.ignored_types":         {"listOf": "noun"},
+  "ui.dot_props":                  {"listOf": "reference"},
+  "git.ignore_paths":              {"listOf": "folder"},
+  "summary.ignored_sources":       {"listOf": "record"},
+
+  "topics.model":                  {"valueOf": "model", "suggestions": ["haiku", "sonnet", "opus"]},
+  "agent.message_checker_model":   {"valueOf": "model", "suggestions": ["haiku", "sonnet", "opus"]},
+  "summary.model":                 {"valueOf": "model", "suggestions": ["haiku", "sonnet", "opus", "flash"]},
+
+  "feed.summary_debounce_sec":     {"unit": "seconds"},
+  "input.chord_timeout_ms":        {"unit": "ms"},
+  "pane.shell_message_minutes":    {"unit": "minutes"},
+  "pipeline.worktree_cleanup_delay_sec": {"unit": "seconds"},
+  "summary.timeout_sec":           {"unit": "seconds"},
+  "topics.calls_per_hour":         {"unit": "per hour"},
+  "summary.calls_per_hour":        {"unit": "per hour"},
+  "ui.dot_max":                    {"min": 1, "max": 24},
+  "ui.expand_modal_height_pct":    {"min": 40, "max": 95, "unit": "%"},
+  "ui.expand_modal_width_pct":     {"min": 40, "max": 95, "unit": "%"},
+  "ui.fps_cap":                    {"unit": "per second"},
+  "ui.modal_height_pct":           {"min": 30, "max": 95, "unit": "%"},
+  "ui.modal_width_pct":            {"min": 30, "max": 95, "unit": "%"},
+  "ui.pane_safe_archive_sec":      {"unit": "seconds"},
+  "ui.scrolloff":                  {"unit": "rows"},
+  "ui.sys_stats_error_pct":        {"unit": "%"},
+  "ui.sys_stats_warn_pct":         {"unit": "%"},
+  "ui.tasks_active_done_minutes":  {"unit": "minutes"},
+  "ui.tasks_drawer_width_pct":     {"min": 25, "max": 70, "unit": "%"},
+  "ui.tasks_expand_max_lines":     {"unit": "lines"},
+  "ui.tasks_modal_width_pct":      {"min": 50, "max": 95, "unit": "%"},
+  "whatsnew.new_versions":        {"unit": "versions"}
+}`

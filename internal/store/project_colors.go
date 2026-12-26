@@ -61,19 +61,19 @@ func projectColorCountsLocked(ctx context.Context, db *sql.DB) map[string]int {
 	return counts
 }
 
-// seedProjectColorDefaults registers ui.project_colors, updates noun:project color options,
-// and exposes noProject on noun:theme and default themes without touching existing projects.
-func seedProjectColorDefaults(ctx context.Context, s *Store) error {
-	if err := ensure(ctx, s, "setting", "ui.project_colors", map[string]any{
+func projectColorSettings() map[string]map[string]any {
+	return map[string]map[string]any{"ui.project_colors": {
 		"title":       "Project Colors on Panes & Tasks",
 		"value":       true,
 		"valueType":   "bool",
 		"category":    "appearance",
 		"description": "Color Agents pane borders and headers (and task indicators) by their resolved project, or warning orange when unassigned.",
-	}); err != nil {
-		return err
-	}
+	}}
+}
 
+// seedProjectColorDefaults updates noun:project color options, and exposes noProject on
+// noun:theme and default themes without touching existing projects.
+func seedProjectColorDefaults(ctx context.Context, s *Store) error {
 	if nRec, err := s.Get(ctx, domain.Ref{Kind: "noun", ID: "project"}); err == nil {
 		if rawProps, ok := nRec.Props["properties"].([]any); ok {
 			wantOpts := domain.ProjectColorOptions()

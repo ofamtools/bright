@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Release page: design</title>
+<style>
+  body { font: 15px/1.5 -apple-system, "Segoe UI", sans-serif; background: #12131c; color: #d9dcef; max-width: 1040px; margin: 0 auto; padding: 28px 22px 80px; }
+  h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 34px 0 8px; color: #8be9fd; }
+  p { margin: 6px 0; } .dim { color: #8a8fa8; }
+  code, kbd { font: 13px Menlo, monospace; background: #1f2130; padding: 1px 5px; border-radius: 4px; }
+  kbd { color: #ffcb6b; } code { color: #c3e88d; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid #262838; vertical-align: top; }
+  th { color: #8a8fa8; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .b { display: inline-block; font: 11px Menlo, monospace; padding: 0 6px; border-radius: 3px; margin-left: 6px; background: #2a2d40; color: #8be9fd; }
+  .card { background: #181a26; border-left: 3px solid #8be9fd; padding: 10px 14px; margin: 10px 0; }
+  .card b { color: #fff; }
+  pre { background: #181a26; padding: 12px 14px; overflow-x: auto; font: 13px/1.45 Menlo, monospace; }
+  a { color: #8be9fd; }
+</style>
+</head>
+<body>
+<h1>Release page</h1>
+<p class="dim">Everything about one release on one page, and every row of it usable there. Part of What's new, not a second system.</p>
+
+<h2>Index</h2>
+<table>
+<tr><th>Where</th><th>What</th><th>Tags</th></tr>
+<tr><td><a href="#compare"><code>internal/domain/release.go</code></a></td><td><code>Builtins</code>, <code>Release</code>, <code>CompareBuiltins</code></td><td><span class="b">PURE</span></td></tr>
+<tr><td><a href="#compare"><code>internal/store/builtins.go</code></a></td><td><code>Builtins</code> (seeds a database in memory), <code>Default</code></td><td><span class="b">CROSS-SUBSYSTEM</span> catalog</td></tr>
+<tr><td><a href="#compare"><code>internal/buildinfo/releases.go</code></a></td><td><code>Release</code>, <code>StoreRelease</code></td><td><span class="b">CROSS-SUBSYSTEM</span> domain, files</td></tr>
+<tr><td><a href="#compare"><code>cmd/bright/release.go</code></a></td><td><code>bright release compare</code></td><td><span class="b">CROSS-SUBSYSTEM</span></td></tr>
+<tr><td><a href="#value"><code>internal/domain/value_view.go</code></a></td><td><code>ValueSpec</code>, <code>ViewValue</code>, <code>MergeList</code></td><td><span class="b">PURE</span></td></tr>
+<tr><td><a href="#value"><code>internal/page/value</code></a></td><td><code>OfSetting</code>, <code>Draw</code></td><td>release page and Config</td></tr>
+<tr><td><a href="#page"><code>internal/page/keybind</code></a></td><td><code>Rebind</code>, <code>Bind</code>, <code>Toggle</code></td><td>release page and Nouns</td></tr>
+<tr><td><a href="#page"><code>internal/page/whatsnew/release*.go</code></a></td><td><code>releaseView</code></td><td><span class="b">ZERO EXPORTED FIELDS</span></td></tr>
+<tr><td><a href="#page"><code>internal/app/release_host.go</code></a></td><td><code>Release</code>, <code>Default</code>, <code>Members</code>, <code>openRelease</code></td><td><span class="b">CROSS-SUBSYSTEM</span> store, buildinfo</td></tr>
+</table>
+
+<h2 id="compare">1. The sections come from comparing</h2>
+<p><code>bright release compare --version vX</code> seeds a database in memory, lists what comes with this build (bindings, settings, actions, pages, nouns), compares it with <code>builtins.json</code> and writes two files in <code>internal/buildinfo</code>. It opens no other database and needs no git.</p>
+<table>
+<tr><th>File</th><th>Holds</th><th>In the build</th></tr>
+<tr><td><code>releases.json</code></td><td>what each release added, changed and removed, newest first</td><td>yes</td></tr>
+<tr><td><code>builtins.json</code></td><td>everything in the newest release, to compare the next one with</td><td>no</td></tr>
+</table>
+<div class="card"><b>Twice is safe.</b> The same version again changes nothing. A build that differs from the stored version is refused, because its baseline is overwritten already: take both files back from git first.</div>
+<p>A key counts as changed when its key, mode, guard or action differs. Of actions, pages and nouns only new and removed ones count. Keys that a page handles itself (its <code>Spec.Keys</code>) are no binding records, so they are not compared.</p>
+
+<h2 id="value">2. One way to show a value</h2>
+<table>
+<tr><th>The setting says</th><th>Shown</th><th>Enter</th></tr>
+<tr><td><code>bool</code>, or <code>options</code></td><td>every choice: the present one filled in, the default with °</td><td><kbd>h</kbd> <kbd>l</kbd> and <kbd>space</kbd> pick there</td></tr>
+<tr><td><code>options</code> without room</td><td>the present one and the count</td><td>picker</td></tr>
+<tr><td><code>listOf: "noun"</code></td><td>how many, and which</td><td>picker with several choices; the order stays</td></tr>
+<tr><td><code>suggestions</code>, <code>valueOf: "model"</code></td><td>the value, "model, or type one"</td><td>picker, or a text of your own</td></tr>
+<tr><td><code>targetKind</code></td><td>the title of the record, and its noun</td><td>picker</td></tr>
+<tr><td><code>int</code> with <code>unit</code>, <code>min</code>, <code>max</code></td><td>the value, "number 1–24"</td><td>text</td></tr>
+<tr><td>nothing else</td><td>the value, "text"</td><td>text</td></tr>
+</table>
+<p>The words are data in <code>internal/store/setting_values.go</code> and are added to the settings of an existing database. Stored values keep their form, and none of the words refuses a value.</p>
+
+<h2 id="page">3. The page</h2>
+<table>
+<tr><th>Key</th><th>Does</th></tr>
+<tr><td><kbd>l</kbd> in the list, or a click on a version</td><td>opens the release</td></tr>
+<tr><td><kbd>J</kbd> <kbd>K</kbd></td><td>older and newer release (an open change scrolls, as before)</td></tr>
+<tr><td><kbd>{</kbd> <kbd>}</kbd></td><td>sections</td></tr>
+<tr><td><kbd>enter</kbd></td><td>opens a change, sets a marked choice, picks a value, or goes to where the row is worked on</td></tr>
+<tr><td><kbd>h</kbd> <kbd>l</kbd> <kbd>space</kbd></td><td>choices of a setting; <kbd>space</kbd> also turns a binding on and off</td></tr>
+<tr><td><kbd>b</kbd> <kbd>r</kbd></td><td>gives a key, runs an action with its usual questions</td></tr>
+<tr><td><kbd>t</kbd> <kbd>w</kbd> <kbd>b</kbd> <kbd>u</kbd> <kbd>S</kbd></td><td>on a change: as in the list</td></tr>
+</table>
+<p>≠ marks a value or key that is not the default. A release newer than the window shows its changes only: the window has no data about it until it is updated. <code>ui.whatsnew_release</code> turns the page off.</p>
+</body>
+</html>

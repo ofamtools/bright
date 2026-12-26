@@ -1,0 +1,857 @@
+{"version":"v0.3.105",
+"keys":[
+{"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
+,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
+,{"id":"bind.feed.empty.pick_target","title":"pick target","action":"feed.pick_target","key":"t","mode":"normal","when":"page==feed && !hasFocus"}
+,{"id":"bind.feed.empty.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"normal","when":"page==feed && !hasFocus"}
+,{"id":"bind.filter.mode.normal","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"normal","when":"filtering"}
+,{"id":"bind.modal.filter_mode.insert","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"insert","when":"overlayOpen || filtering"}
+,{"id":"bind.modal.filter_mode.picker","title":"filter mode","action":"ui.filter_mode.cycle","key":"ctrl+r","mode":"picker","when":"overlayOpen"}
+,{"id":"bind.modal.filter_mode.picker_m","title":"filter mode","action":"ui.filter_mode.cycle","key":"m","mode":"picker","when":"overlayOpen"}
+,{"id":"bind.motion.normal.down","title":"down","action":"ui.motion","key":"j","mode":"normal"}
+,{"id":"bind.motion.normal.down_arrow","title":"down","action":"ui.motion","key":"down","mode":"normal"}
+,{"id":"bind.motion.normal.end","title":"end","action":"ui.motion","key":"$","mode":"normal"}
+,{"id":"bind.motion.normal.first","title":"top","action":"ui.motion","key":"g g","mode":"normal"}
+,{"id":"bind.motion.normal.half_down","title":"half down","action":"ui.motion","key":"ctrl+d","mode":"normal"}
+,{"id":"bind.motion.normal.half_up","title":"half up","action":"ui.motion","key":"ctrl+u","mode":"normal"}
+,{"id":"bind.motion.normal.last","title":"bottom","action":"ui.motion","key":"G","mode":"normal"}
+,{"id":"bind.motion.normal.left","title":"left","action":"ui.motion","key":"h","mode":"normal"}
+,{"id":"bind.motion.normal.left_arrow","title":"left","action":"ui.motion","key":"left","mode":"normal"}
+,{"id":"bind.motion.normal.pgdn","title":"half down","action":"ui.motion","key":"pgdn","mode":"normal"}
+,{"id":"bind.motion.normal.pgup","title":"half up","action":"ui.motion","key":"pgup","mode":"normal"}
+,{"id":"bind.motion.normal.right","title":"right","action":"ui.motion","key":"l","mode":"normal"}
+,{"id":"bind.motion.normal.right_arrow","title":"right","action":"ui.motion","key":"right","mode":"normal"}
+,{"id":"bind.motion.normal.rl_next","title":"next (readline)","action":"ui.motion","key":"ctrl+n","mode":"normal"}
+,{"id":"bind.motion.normal.rl_prev","title":"prev (readline)","action":"ui.motion","key":"ctrl+p","mode":"normal"}
+,{"id":"bind.motion.normal.root_next","title":"next root","action":"ui.motion","key":"}","mode":"normal"}
+,{"id":"bind.motion.normal.root_prev","title":"prev root","action":"ui.motion","key":"{","mode":"normal"}
+,{"id":"bind.motion.normal.screen_down","title":"page down","action":"ui.motion","key":"ctrl+f","mode":"normal"}
+,{"id":"bind.motion.normal.screen_up","title":"page up","action":"ui.motion","key":"ctrl+b","mode":"normal"}
+,{"id":"bind.motion.normal.start","title":"start","action":"ui.motion","key":"0","mode":"normal"}
+,{"id":"bind.motion.normal.start_caret","title":"start","action":"ui.motion","key":"^","mode":"normal"}
+,{"id":"bind.motion.normal.up","title":"up","action":"ui.motion","key":"k","mode":"normal"}
+,{"id":"bind.motion.normal.up_arrow","title":"up","action":"ui.motion","key":"up","mode":"normal"}
+,{"id":"bind.motion.normal.vbot","title":"view bottom","action":"ui.motion","key":"L","mode":"normal"}
+,{"id":"bind.motion.normal.vmid","title":"view mid","action":"ui.motion","key":"M","mode":"normal"}
+,{"id":"bind.motion.normal.vtop","title":"view top","action":"ui.motion","key":"H","mode":"normal"}
+,{"id":"bind.motion.picker.down","title":"down","action":"ui.motion","key":"j","mode":"picker"}
+,{"id":"bind.motion.picker.down_arrow","title":"down","action":"ui.motion","key":"down","mode":"picker"}
+,{"id":"bind.motion.picker.end","title":"end","action":"ui.motion","key":"$","mode":"picker"}
+,{"id":"bind.motion.picker.first","title":"top","action":"ui.motion","key":"g g","mode":"picker"}
+,{"id":"bind.motion.picker.half_down","title":"half down","action":"ui.motion","key":"ctrl+d","mode":"picker"}
+,{"id":"bind.motion.picker.half_up","title":"half up","action":"ui.motion","key":"ctrl+u","mode":"picker"}
+,{"id":"bind.motion.picker.last","title":"bottom","action":"ui.motion","key":"G","mode":"picker"}
+,{"id":"bind.motion.picker.left","title":"left","action":"ui.motion","key":"h","mode":"picker"}
+,{"id":"bind.motion.picker.left_arrow","title":"left","action":"ui.motion","key":"left","mode":"picker"}
+,{"id":"bind.motion.picker.pgdn","title":"half down","action":"ui.motion","key":"pgdn","mode":"picker"}
+,{"id":"bind.motion.picker.pgup","title":"half up","action":"ui.motion","key":"pgup","mode":"picker"}
+,{"id":"bind.motion.picker.right","title":"right","action":"ui.motion","key":"l","mode":"picker"}
+,{"id":"bind.motion.picker.right_arrow","title":"right","action":"ui.motion","key":"right","mode":"picker"}
+,{"id":"bind.motion.picker.rl_next","title":"next (readline)","action":"ui.motion","key":"ctrl+n","mode":"picker"}
+,{"id":"bind.motion.picker.rl_prev","title":"prev (readline)","action":"ui.motion","key":"ctrl+p","mode":"picker"}
+,{"id":"bind.motion.picker.root_next","title":"next root","action":"ui.motion","key":"}","mode":"picker"}
+,{"id":"bind.motion.picker.root_prev","title":"prev root","action":"ui.motion","key":"{","mode":"picker"}
+,{"id":"bind.motion.picker.screen_down","title":"page down","action":"ui.motion","key":"ctrl+f","mode":"picker"}
+,{"id":"bind.motion.picker.screen_up","title":"page up","action":"ui.motion","key":"ctrl+b","mode":"picker"}
+,{"id":"bind.motion.picker.start","title":"start","action":"ui.motion","key":"0","mode":"picker"}
+,{"id":"bind.motion.picker.start_caret","title":"start","action":"ui.motion","key":"^","mode":"picker"}
+,{"id":"bind.motion.picker.up","title":"up","action":"ui.motion","key":"k","mode":"picker"}
+,{"id":"bind.motion.picker.up_arrow","title":"up","action":"ui.motion","key":"up","mode":"picker"}
+,{"id":"bind.motion.picker.vbot","title":"view bottom","action":"ui.motion","key":"L","mode":"picker"}
+,{"id":"bind.motion.picker.vmid","title":"view mid","action":"ui.motion","key":"M","mode":"picker"}
+,{"id":"bind.motion.picker.vtop","title":"view top","action":"ui.motion","key":"H","mode":"picker"}
+,{"id":"bind.page.alt1","title":"page 1","action":"ui.page.goto","key":"alt+1","mode":"normal"}
+,{"id":"bind.page.alt2","title":"page 2","action":"ui.page.goto","key":"alt+2","mode":"normal"}
+,{"id":"bind.page.alt3","title":"page 3","action":"ui.page.goto","key":"alt+3","mode":"normal"}
+,{"id":"bind.page.alt4","title":"page 4","action":"ui.page.goto","key":"alt+4","mode":"normal"}
+,{"id":"bind.page.alt5","title":"page 5","action":"ui.page.goto","key":"alt+5","mode":"normal"}
+,{"id":"bind.page.alt6","title":"page 6","action":"ui.page.goto","key":"alt+6","mode":"normal"}
+,{"id":"bind.page.alt7","title":"page 7","action":"ui.page.goto","key":"alt+7","mode":"normal"}
+,{"id":"bind.page.alt8","title":"page 8","action":"ui.page.goto","key":"alt+8","mode":"normal"}
+,{"id":"bind.page.alt9","title":"page 9","action":"ui.page.goto","key":"alt+9","mode":"normal"}
+,{"id":"bind.page.checklists","title":"checklists","action":"ui.page.goto","key":"g O","mode":"normal"}
+,{"id":"bind.page.g1","title":"page 1","action":"ui.page.goto","key":"g 1","mode":"normal"}
+,{"id":"bind.page.g2","title":"page 2","action":"ui.page.goto","key":"g 2","mode":"normal"}
+,{"id":"bind.page.g3","title":"page 3","action":"ui.page.goto","key":"g 3","mode":"normal"}
+,{"id":"bind.page.g4","title":"page 4","action":"ui.page.goto","key":"g 4","mode":"normal"}
+,{"id":"bind.page.g5","title":"page 5","action":"ui.page.goto","key":"g 5","mode":"normal"}
+,{"id":"bind.page.g6","title":"page 6","action":"ui.page.goto","key":"g 6","mode":"normal"}
+,{"id":"bind.page.g7","title":"page 7","action":"ui.page.goto","key":"g 7","mode":"normal"}
+,{"id":"bind.page.g8","title":"page 8","action":"ui.page.goto","key":"g 8","mode":"normal"}
+,{"id":"bind.page.g9","title":"page 9","action":"ui.page.goto","key":"g 9","mode":"normal"}
+,{"id":"bind.page.gQ","title":"my questions","action":"ui.page.goto","key":"g Q","mode":"normal"}
+,{"id":"bind.page.gm","title":"prototypes","action":"ui.page.goto","key":"g m","mode":"normal"}
+,{"id":"bind.page.gq","title":"decisions","action":"ui.page.goto","key":"g q","mode":"normal"}
+,{"id":"bind.pane.attach_a","title":"attach","action":"pane.attach","key":"a","mode":"minor.pane","when":"focusedKind==pane && !dotFocused"}
+,{"id":"bind.pane.attach_i","title":"attach","action":"pane.attach","key":"i","mode":"minor.pane","when":"focusedKind==pane && !dotFocused"}
+,{"id":"bind.pane.live.copy_mode","title":"copy mode","action":"pane.copy_mode","key":"ctrl+a [","mode":"minor.pane.live","when":"liveAttach"}
+,{"id":"bind.pane.live.detach","title":"detach","action":"pane.detach","key":"ctrl+a d","mode":"minor.pane.live","when":"liveAttach"}
+,{"id":"bind.pane.live.detach_f14","title":"detach","action":"pane.detach","key":"f14","mode":"minor.pane.live","when":"liveAttach"}
+,{"id":"bind.pane.live.zoom","title":"zoom/unzoom","action":"pane.zoom","key":"ctrl+a z","mode":"minor.pane.live","when":"liveAttach"}
+,{"id":"bind.prototype.leave","title":"back to browsing","action":"ui.prototype.live","key":"ctrl+g","mode":"live"}
+,{"id":"bind.prototype.model_next","title":"next model","action":"ui.motion","key":"L","mode":"normal","when":"page==prototypes && !hasFocus"}
+,{"id":"bind.prototype.model_prev","title":"prev model","action":"ui.motion","key":"H","mode":"normal","when":"page==prototypes && !hasFocus"}
+,{"id":"bind.rl.backspace","title":"backspace","action":"ui.readline","key":"backspace","mode":"insert"}
+,{"id":"bind.rl.backspace_ctrl","title":"backspace","action":"ui.readline","key":"ctrl+h","mode":"insert"}
+,{"id":"bind.rl.delete","title":"delete","action":"ui.readline","key":"delete","mode":"insert"}
+,{"id":"bind.rl.delete_ctrl","title":"delete","action":"ui.readline","key":"ctrl+d","mode":"insert"}
+,{"id":"bind.rl.end","title":"line end","action":"ui.readline","key":"ctrl+e","mode":"insert"}
+,{"id":"bind.rl.end_key","title":"line end","action":"ui.readline","key":"end","mode":"insert"}
+,{"id":"bind.rl.home","title":"line start","action":"ui.readline","key":"home","mode":"insert"}
+,{"id":"bind.rl.kill_end","title":"kill end","action":"ui.readline","key":"ctrl+k","mode":"insert"}
+,{"id":"bind.rl.kill_next","title":"kill next","action":"ui.readline","key":"alt+d","mode":"insert"}
+,{"id":"bind.rl.kill_next_alt","title":"kill next","action":"ui.readline","key":"alt+delete","mode":"insert"}
+,{"id":"bind.rl.kill_next_ctrl","title":"kill next","action":"ui.readline","key":"ctrl+delete","mode":"insert"}
+,{"id":"bind.rl.kill_start","title":"kill start","action":"ui.readline","key":"ctrl+u","mode":"insert"}
+,{"id":"bind.rl.kill_word","title":"kill word","action":"ui.readline","key":"ctrl+w","mode":"insert"}
+,{"id":"bind.rl.kill_word_alt","title":"kill word","action":"ui.readline","key":"alt+backspace","mode":"insert"}
+,{"id":"bind.rl.kill_word_ctrl","title":"kill word","action":"ui.readline","key":"ctrl+backspace","mode":"insert"}
+,{"id":"bind.rl.left","title":"char left","action":"ui.readline","key":"ctrl+b","mode":"insert"}
+,{"id":"bind.rl.left_arrow","title":"char left","action":"ui.readline","key":"left","mode":"insert"}
+,{"id":"bind.rl.newline_alt","title":"newline","action":"ui.readline","key":"alt+enter","mode":"insert"}
+,{"id":"bind.rl.newline_ctrl_j","title":"newline","action":"ui.readline","key":"ctrl+j","mode":"insert"}
+,{"id":"bind.rl.newline_shift","title":"newline","action":"ui.readline","key":"shift+enter","mode":"insert"}
+,{"id":"bind.rl.next","title":"next","action":"ui.readline","key":"ctrl+n","mode":"insert"}
+,{"id":"bind.rl.next_arrow","title":"next","action":"ui.readline","key":"down","mode":"insert"}
+,{"id":"bind.rl.prev","title":"previous","action":"ui.readline","key":"ctrl+p","mode":"insert"}
+,{"id":"bind.rl.prev_arrow","title":"previous","action":"ui.readline","key":"up","mode":"insert"}
+,{"id":"bind.rl.right","title":"char right","action":"ui.readline","key":"ctrl+f","mode":"insert"}
+,{"id":"bind.rl.right_arrow","title":"char right","action":"ui.readline","key":"right","mode":"insert"}
+,{"id":"bind.rl.start","title":"line start","action":"ui.readline","key":"ctrl+a","mode":"insert"}
+,{"id":"bind.rl.transpose","title":"transpose","action":"ui.readline","key":"ctrl+t","mode":"insert"}
+,{"id":"bind.rl.undo","title":"undo","action":"ui.readline","key":"ctrl+_","mode":"insert"}
+,{"id":"bind.rl.word_left","title":"word left","action":"ui.readline","key":"alt+b","mode":"insert"}
+,{"id":"bind.rl.word_left_alt","title":"word left","action":"ui.readline","key":"alt+left","mode":"insert"}
+,{"id":"bind.rl.word_left_ctrl","title":"word left","action":"ui.readline","key":"ctrl+left","mode":"insert"}
+,{"id":"bind.rl.word_right","title":"word right","action":"ui.readline","key":"alt+f","mode":"insert"}
+,{"id":"bind.rl.word_right_alt","title":"word right","action":"ui.readline","key":"alt+right","mode":"insert"}
+,{"id":"bind.rl.word_right_ctrl","title":"word right","action":"ui.readline","key":"ctrl+right","mode":"insert"}
+,{"id":"bind.rl.yank","title":"yank","action":"ui.readline","key":"ctrl+y","mode":"insert"}
+,{"id":"bind.task.fold_close","title":"collapse tree","action":"task.fold","key":"z c","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"bind.task.fold_close_all","title":"collapse all","action":"task.fold","key":"z M","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"bind.task.fold_open","title":"expand tree","action":"task.fold","key":"z o","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"bind.task.fold_open_all","title":"expand all","action":"task.fold","key":"z R","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"bind.task.fold_toggle","title":"toggle fold","action":"task.fold","key":"z a","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"bind.tasks.hub_artifacts","title":"hub artifacts","action":"task.hub_cycle_tab","key":"g h a","mode":"normal","when":"page==tasks"}
+,{"id":"bind.tasks.hub_lanes","title":"hub lanes","action":"task.hub_cycle_tab","key":"g h l","mode":"normal","when":"page==tasks"}
+,{"id":"bind.tasks.hub_overview","title":"hub overview","action":"task.hub_cycle_tab","key":"g h o","mode":"normal","when":"page==tasks"}
+,{"id":"bind.tasks.hub_panes","title":"hub panes","action":"task.hub_cycle_tab","key":"g h p","mode":"normal","when":"page==tasks"}
+,{"id":"bind.tasks.hub_thread","title":"hub thread","action":"task.hub_cycle_tab","key":"g h t","mode":"normal","when":"page==tasks"}
+,{"id":"spec.app.about","title":"about","action":"app.about","key":"g A","mode":"normal"}
+,{"id":"spec.app.upgrade","title":"upgrade","action":"app.upgrade","key":"g U","mode":"normal"}
+,{"id":"spec.artifacts.browse","title":"artifacts","action":"artifacts.browse","key":"V","mode":"normal"}
+,{"id":"spec.bulk.apply","title":"bulk actions","action":"bulk.apply","key":"g B","mode":"normal"}
+,{"id":"spec.command.pick","title":"starred cmds","action":"command.pick","key":"g !","mode":"normal"}
+,{"id":"spec.command.run","title":"run cmd","action":"command.run","key":"r","mode":"minor.command","when":"focusedKind==command"}
+,{"id":"spec.context.attach","title":"attach context","action":"context.attach","key":"g c","mode":"normal"}
+,{"id":"spec.decision.answer","title":"answer","action":"decision.answer","key":"a","mode":"minor.decision","when":"focusedKind==decision"}
+,{"id":"spec.decision.dismiss","title":"dismiss","action":"decision.dismiss","key":"x","mode":"minor.decision","when":"focusedKind==decision"}
+,{"id":"spec.document.open","title":"open doc","action":"document.open","key":"o","mode":"minor.document","when":"focusedKind==document"}
+,{"id":"spec.dot.cycle_style","title":"cycle dot style","action":"dot.cycle_style","key":"g D","mode":"normal"}
+,{"id":"spec.dot.next","title":"focus next dot","action":"dot.next","key":".","mode":"normal"}
+,{"id":"spec.dot.open","title":"open dot","action":"dot.open","key":"g d","mode":"normal"}
+,{"id":"spec.dot.prev","title":"focus previous dot","action":"dot.prev","key":",","mode":"normal"}
+,{"id":"spec.feed.expand_all","title":"expand all","action":"feed.expand_all","key":"E","mode":"normal","when":"page==feed"}
+,{"id":"spec.feed.filter_active","title":"filter active","action":"feed.filter_active","key":"F w","mode":"normal","when":"page==feed"}
+,{"id":"spec.feed.filter_live","title":"filter live","action":"feed.filter_live","key":"F l","mode":"normal","when":"page==feed"}
+,{"id":"spec.feed.filter_reset","title":"clear filters","action":"feed.filter_reset","key":"F 0","mode":"normal","when":"page==feed"}
+,{"id":"spec.feed.filter_starred","title":"filter starred","action":"feed.filter_starred","key":"F s","mode":"normal","when":"page==feed"}
+,{"id":"spec.feed.filter_task","title":"filter task","action":"feed.filter_task","key":"F k","mode":"normal","when":"page==feed"}
+,{"id":"spec.feed.filter_unread","title":"filter unread","action":"feed.filter_unread","key":"F u","mode":"normal","when":"page==feed"}
+,{"id":"spec.feed.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && focusedKind==turn"}
+,{"id":"spec.feed.pick_target","title":"pick target","action":"feed.pick_target","key":"t","mode":"normal","when":"page==feed && focusedKind==turn"}
+,{"id":"spec.feed.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"normal","when":"page==feed && focusedKind==turn"}
+,{"id":"spec.feed.toggle_signals","title":"signals/Q&A","action":"feed.toggle_signals","key":"Q","mode":"normal","when":"page==feed"}
+,{"id":"spec.link.attach_task","title":"attach task","action":"link.attach_task","key":"t","mode":"minor.link","when":"focusedKind==link"}
+,{"id":"spec.link.open","title":"open link","action":"link.open","key":"o","mode":"minor.link","when":"focusedKind==link"}
+,{"id":"spec.link.summarize","title":"summarize link","action":"link.summarize","key":"s","mode":"minor.link","when":"focusedKind==link"}
+,{"id":"spec.message.approve","title":"send","action":"message.approve","key":"S","mode":"minor.message","when":"focusedKind==message"}
+,{"id":"spec.message.drop","title":"drop","action":"message.drop","key":"x","mode":"minor.message","when":"focusedKind==message"}
+,{"id":"spec.message.let_through","title":"let messages through","action":"message.let_through","key":"g z","mode":"normal"}
+,{"id":"spec.message.wait","title":"wait","action":"message.wait","key":"w","mode":"minor.message","when":"focusedKind==message"}
+,{"id":"spec.noun.define","title":"new noun","action":"noun.define","key":"g N","mode":"normal"}
+,{"id":"spec.page.open","title":"custom pages","action":"page.open","key":"g v","mode":"normal"}
+,{"id":"spec.pane.assign_task","title":"assign task","action":"pane.assign_task","key":"A","mode":"minor.pane","when":"focusedKind==pane"}
+,{"id":"spec.pane.attach","title":"attach","action":"pane.attach","key":"enter","mode":"minor.pane","when":"focusedKind==pane && !dotFocused"}
+,{"id":"spec.pane.copy_mode","title":"copy mode","action":"pane.copy_mode","key":"ctrl+a [","mode":"normal"}
+,{"id":"spec.pane.cycle_layout","title":"layout","action":"pane.cycle_layout","key":"g L","mode":"normal"}
+,{"id":"spec.pane.cycle_view","title":"cycle view","action":"pane.cycle_view","key":"f","mode":"minor.pane","when":"focusedKind==pane"}
+,{"id":"spec.pane.pick","title":"pick pane","action":"pane.pick","key":"g a","mode":"normal"}
+,{"id":"spec.pane.pick_layout","title":"pick layout","action":"pane.pick_layout","key":"g l","mode":"normal"}
+,{"id":"spec.pane.run_shell","title":"run shell cmd","action":"pane.run_shell","key":"!","mode":"normal"}
+,{"id":"spec.pane.send","title":"prompt pane","action":"pane.send","key":"r","mode":"minor.pane","when":"focusedKind==pane"}
+,{"id":"spec.pane.spawn","title":"spawn pane","action":"pane.spawn","key":"s","mode":"minor.pane"}
+,{"id":"spec.pane.stop","title":"stop pane","action":"pane.stop","key":"x","mode":"minor.pane","when":"focusedKind==pane"}
+,{"id":"spec.pane.switch_workspace","title":"workspace","action":"pane.switch_workspace","key":"W","mode":"normal","when":"page==agents"}
+,{"id":"spec.pane.toggle_expand","title":"expand","action":"pane.toggle_expand","key":"space","mode":"minor.pane","when":"focusedKind==pane"}
+,{"id":"spec.pane.zoom","title":"zoom","action":"pane.zoom","key":"z","mode":"minor.pane","when":"focusedKind==pane"}
+,{"id":"spec.pipeline.advance","title":"approve step","action":"pipeline.advance","key":"a","mode":"minor.pipeline","when":"focusedKind==pipeline"}
+,{"id":"spec.pipeline.attach_step","title":"attach step","action":"pipeline.attach_step","key":"A","mode":"minor.step","when":"focusedKind==step"}
+,{"id":"spec.pipeline.cancel","title":"cancel run","action":"pipeline.cancel","key":"x","mode":"minor.pipeline","when":"focusedKind==pipeline"}
+,{"id":"spec.pipeline.detach_step","title":"detach step","action":"pipeline.detach_step","key":"x","mode":"minor.step","when":"focusedKind==step"}
+,{"id":"spec.pipeline.open_pane","title":"view pane","action":"pipeline.open_pane","key":"v","mode":"minor.pipeline","when":"focusedKind==pipeline"}
+,{"id":"spec.pipeline.pause","title":"pause run","action":"pipeline.pause","key":"P","mode":"minor.pipeline","when":"focusedKind==pipeline"}
+,{"id":"spec.pipeline.pick","title":"pick pipeline","action":"pipeline.pick","key":"g k","mode":"normal"}
+,{"id":"spec.pipeline.resume","title":"resume run","action":"pipeline.resume","key":"R","mode":"minor.pipeline","when":"focusedKind==pipeline"}
+,{"id":"spec.pipeline.run","title":"run pipeline","action":"pipeline.run","key":"r","mode":"minor.pipeline","when":"focusedKind==pipeline"}
+,{"id":"spec.pomodoro.pause","title":"pause pomo","action":"pomodoro.pause","key":"P","mode":"minor.pomodoro","when":"focusedKind==pomodoro"}
+,{"id":"spec.pomodoro.pick","title":"pick pomo","action":"pomodoro.pick","key":"g P","mode":"normal"}
+,{"id":"spec.pomodoro.reset","title":"reset pomo","action":"pomodoro.reset","key":"R","mode":"minor.pomodoro","when":"focusedKind==pomodoro"}
+,{"id":"spec.pomodoro.start","title":"start pomo","action":"pomodoro.start","key":"s","mode":"minor.pomodoro","when":"focusedKind==pomodoro"}
+,{"id":"spec.pomodoro.stop","title":"stop pomo","action":"pomodoro.stop","key":"x","mode":"minor.pomodoro","when":"focusedKind==pomodoro"}
+,{"id":"spec.pomodoro.toggle","title":"pomodoro","action":"pomodoro.toggle","key":"g p","mode":"normal"}
+,{"id":"spec.pr.approve","title":"approve PR","action":"pr.approve","key":"a","mode":"minor.pr","when":"focusedKind==pr"}
+,{"id":"spec.pr.diff","title":"PR diff","action":"pr.diff","key":"D","mode":"minor.pr","when":"focusedKind==pr"}
+,{"id":"spec.pr.open","title":"open PR","action":"pr.open","key":"o","mode":"minor.pr","when":"focusedKind==pr"}
+,{"id":"spec.pr.review","title":"PR review","action":"pr.review","key":"r","mode":"minor.pr","when":"focusedKind==pr"}
+,{"id":"spec.project.add_context","title":"add context","action":"project.add_context","key":"c","mode":"minor.project","when":"focusedKind==project"}
+,{"id":"spec.project.assign","title":"projects","action":"project.assign","key":"@","mode":"normal"}
+,{"id":"spec.project.capture","title":"add to project","action":"project.capture","key":"g C","mode":"normal","when":"hasFocus"}
+,{"id":"spec.project.context","title":"project context","action":"project.context","key":"C","mode":"minor.project","when":"focusedKind==project"}
+,{"id":"spec.project.items","title":"project items","action":"project.items","key":"v","mode":"minor.project","when":"focusedKind==project"}
+,{"id":"spec.question.answer","title":"answer","action":"question.answer","key":"a","mode":"minor.question","when":"focusedKind==question"}
+,{"id":"spec.question.dismiss","title":"dismiss","action":"question.dismiss","key":"x","mode":"minor.question","when":"focusedKind==question"}
+,{"id":"spec.record.clear_marks","title":"clear marks","action":"record.clear_marks","key":"g X","mode":"normal"}
+,{"id":"spec.record.copy","title":"copy","action":"record.copy","key":"y y","mode":"normal"}
+,{"id":"spec.record.create","title":"new","action":"record.create","key":"n","mode":"normal"}
+,{"id":"spec.record.delete","title":"archive","action":"record.delete","key":"d","mode":"normal"}
+,{"id":"spec.record.paste","title":"paste","action":"record.paste","key":"p","mode":"normal"}
+,{"id":"spec.record.set","title":"edit","action":"record.set","key":"e","mode":"normal"}
+,{"id":"spec.record.show","title":"show page","action":"record.show","key":"g o","mode":"normal"}
+,{"id":"spec.record.toggle_mark","title":"mark","action":"record.toggle_mark","key":"g M","mode":"normal","when":"hasFocus"}
+,{"id":"spec.record.toggle_pin","title":"pin","action":"record.toggle_pin","key":"g *","mode":"normal","when":"hasFocus"}
+,{"id":"spec.record.toggle_star","title":"star","action":"record.toggle_star","key":"*","mode":"normal","when":"hasFocus"}
+,{"id":"spec.record.undo","title":"undo","action":"record.undo","key":"u","mode":"normal"}
+,{"id":"spec.relation.add","title":"relate","action":"relation.add","key":"g r","mode":"normal"}
+,{"id":"spec.schedule.run_now","title":"run now","action":"schedule.run_now","key":"r","mode":"minor.schedule","when":"focusedKind==schedule"}
+,{"id":"spec.schedule.toggle","title":"toggle","action":"schedule.toggle","key":"space","mode":"minor.schedule","when":"focusedKind==schedule"}
+,{"id":"spec.scope.pick","title":"switch scope","action":"scope.pick","key":"g w","mode":"normal"}
+,{"id":"spec.service.ask_stop","title":"ask stop","action":"service.ask_stop","key":"X","mode":"minor.service","when":"focusedKind==service"}
+,{"id":"spec.service.open","title":"open url","action":"service.open","key":"o","mode":"minor.service","when":"focusedKind==service"}
+,{"id":"spec.service.stop","title":"stop svc","action":"service.stop","key":"x","mode":"minor.service","when":"focusedKind==service"}
+,{"id":"spec.slack.promote_task","title":"-> task","action":"slack.promote_task","key":"t","mode":"minor.slack_message","when":"focusedKind==slack_message"}
+,{"id":"spec.slack.reply","title":"reply Slack","action":"slack.reply","key":"r","mode":"minor.slack_message","when":"focusedKind==slack_message"}
+,{"id":"spec.slack.resolve","title":"resolve","action":"slack.resolve","key":"x","mode":"minor.slack_message","when":"focusedKind==slack_message"}
+,{"id":"spec.snippet.copy","title":"copy code","action":"snippet.copy","key":"c","mode":"minor.snippet","when":"focusedKind==snippet"}
+,{"id":"spec.summary.dont_care","title":"don't care","action":"summary.dont_care","key":"D","mode":"minor.summary_report","when":"focusedKind==summary_report"}
+,{"id":"spec.summary.toggle_read","title":"toggle read","action":"summary.toggle_read","key":"U","mode":"minor.summary_report","when":"focusedKind==summary_report"}
+,{"id":"spec.tag.records","title":"tagged items","action":"tag.records","key":"v","mode":"minor.tag","when":"focusedKind==tag"}
+,{"id":"spec.tag.run_action","title":"run on tag","action":"tag.run_action","key":"r","mode":"minor.tag","when":"focusedKind==tag"}
+,{"id":"spec.tag.set","title":"tags","action":"tag.set","key":"#","mode":"normal"}
+,{"id":"spec.task.add_subtask","title":"subtask","action":"task.add_subtask","key":"c","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.assign","title":"assign task","action":"task.assign","key":"g K","mode":"normal","when":"hasFocus"}
+,{"id":"spec.task.cycle_status","title":"cycle status","action":"task.cycle_status","key":"s","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.dispatch_agent","title":"dispatch agent","action":"task.dispatch_agent","key":"a","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.fold","title":"fold/unfold","action":"task.fold","key":"space","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.hub_compose","title":"message agent","action":"task.hub_compose","key":"m","mode":"normal","when":"page==tasks"}
+,{"id":"spec.task.hub_cycle_tab","title":"hub tab","action":"task.hub_cycle_tab","key":"alt+t","mode":"normal","when":"page==tasks"}
+,{"id":"spec.task.hub_cycle_view","title":"work view","action":"task.hub_cycle_view","key":"alt+v","mode":"normal","when":"page==tasks"}
+,{"id":"spec.task.hub_pick_target","title":"target pane","action":"task.hub_pick_target","key":"W","mode":"normal","when":"page==tasks"}
+,{"id":"spec.task.hub_toggle_dock","title":"toggle dock","action":"task.hub_toggle_dock","key":"g h d","mode":"normal","when":"page==tasks"}
+,{"id":"spec.task.hub_toggle_split","title":"toggle hub","action":"task.hub_toggle_split","key":"g H","mode":"normal","when":"page==tasks"}
+,{"id":"spec.task.indent","title":"indent","action":"task.indent","key":">","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.mark_today","title":"today","action":"task.mark_today","key":"t","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.outdent","title":"outdent","action":"task.outdent","key":"<","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.pick_priority","title":"pick priority","action":"task.pick_priority","key":"P","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.pick_status","title":"pick status","action":"task.pick_status","key":"S","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.rollover_today","title":"rollover","action":"task.rollover_today","key":"R","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.task.run_pipeline","title":"run pipeline","action":"task.run_pipeline","key":"r","mode":"minor.task","when":"focusedKind==task"}
+,{"id":"spec.today.open_modal","title":"today modal","action":"today.open_modal","key":"g Y","mode":"normal"}
+,{"id":"spec.today.open_page","title":"today","action":"today.open_page","key":"g y","mode":"normal"}
+,{"id":"spec.turn.cycle_view","title":"cycle view","action":"turn.cycle_view","key":"f","mode":"minor.turn","when":"focusedKind==turn"}
+,{"id":"spec.turn.open_pane","title":"open pane","action":"turn.open_pane","key":"v","mode":"minor.turn","when":"focusedKind==turn"}
+,{"id":"spec.turn.reply","title":"reply","action":"turn.reply","key":"r","mode":"minor.turn","when":"focusedKind==turn"}
+,{"id":"spec.turn.summarize","title":"summarize","action":"turn.summarize","key":"S","mode":"minor.turn","when":"focusedKind==turn"}
+,{"id":"spec.turn.toggle_expand","title":"expand","action":"turn.toggle_expand","key":"space","mode":"minor.turn","when":"focusedKind==turn"}
+,{"id":"spec.turn.toggle_read","title":"toggle read","action":"turn.toggle_read","key":"U","mode":"minor.turn","when":"focusedKind==turn"}
+,{"id":"spec.ui.actions.open","title":"actions","action":"ui.actions.open","key":";","mode":"normal"}
+,{"id":"spec.ui.change.steps_close","title":"close steps","action":"ui.change.steps_close","key":"_","mode":"normal"}
+,{"id":"spec.ui.contextual_settings","title":"page settings","action":"ui.contextual_settings","key":"g ,","mode":"normal"}
+,{"id":"spec.ui.filter_project","title":"project filter","action":"ui.filter_project","key":"g @","mode":"normal"}
+,{"id":"spec.ui.filter_tag","title":"tag filter","action":"ui.filter_tag","key":"g #","mode":"normal"}
+,{"id":"spec.ui.help.open","title":"help","action":"ui.help.open","key":"?","mode":"normal"}
+,{"id":"spec.ui.indicators.help","title":"indicators","action":"ui.indicators.help","key":"g ?","mode":"normal"}
+,{"id":"spec.ui.inspector.pin","title":"pin inspector","action":"ui.inspector.pin","key":"g i","mode":"normal"}
+,{"id":"spec.ui.inspector.toggle","title":"inspector","action":"ui.inspector.toggle","key":"I","mode":"normal"}
+,{"id":"spec.ui.message.review","title":"waiting messages","action":"ui.message.review","key":"g n","mode":"normal"}
+,{"id":"spec.ui.nav.back","title":"nav back","action":"ui.nav.back","key":"g <","mode":"normal"}
+,{"id":"spec.ui.nav.forward","title":"nav fwd","action":"ui.nav.forward","key":"g >","mode":"normal"}
+,{"id":"spec.ui.page.activity","title":"activity","action":"ui.page.activity","key":"g x","mode":"normal"}
+,{"id":"spec.ui.page.coordination","title":"work","action":"ui.page.coordination","key":"g u","mode":"normal"}
+,{"id":"spec.ui.page.files","title":"files","action":"ui.page.files","key":"g f","mode":"normal"}
+,{"id":"spec.ui.page.next","title":"next page","action":"ui.page.next","key":"]","mode":"normal"}
+,{"id":"spec.ui.page.pick","title":"pick page","action":"ui.page.pick","key":"g j","mode":"normal"}
+,{"id":"spec.ui.page.pin","title":"pin page","action":"ui.page.pin","key":"g b","mode":"normal"}
+,{"id":"spec.ui.page.pins","title":"page editor","action":"ui.page.pins","key":"g e","mode":"normal"}
+,{"id":"spec.ui.page.prev","title":"prev page","action":"ui.page.prev","key":"[","mode":"normal"}
+,{"id":"spec.ui.page.prompts","title":"prompts","action":"ui.page.prompts","key":"g S","mode":"normal"}
+,{"id":"spec.ui.page.replay","title":"replay","action":"ui.page.replay","key":"g R","mode":"normal"}
+,{"id":"spec.ui.page.schedules","title":"schedules","action":"ui.page.schedules","key":"g s","mode":"normal"}
+,{"id":"spec.ui.palette.open","title":"commands","action":"ui.palette.open","key":":","mode":"normal"}
+,{"id":"spec.ui.prototype.full","title":"full stage","action":"ui.prototype.full","key":"f","mode":"normal","when":"page==prototypes && !hasFocus"}
+,{"id":"spec.ui.prototype.live","title":"play","action":"ui.prototype.live","key":"enter","mode":"normal","when":"page==prototypes && !hasFocus"}
+,{"id":"spec.ui.prototype.reset","title":"reset","action":"ui.prototype.reset","key":"r","mode":"normal","when":"page==prototypes && !hasFocus"}
+,{"id":"spec.ui.quit","title":"quit","action":"ui.quit","key":"ctrl+q","mode":"normal"}
+,{"id":"spec.ui.sandbox.open","title":"binding sandbox","action":"ui.sandbox.open","key":"g ;","mode":"normal"}
+,{"id":"spec.ui.search.open","title":"search","action":"ui.search.open","key":"/","mode":"normal"}
+,{"id":"spec.ui.tasks_drawer.toggle","title":"tasks modal","action":"ui.tasks_drawer.toggle","key":"T","mode":"normal"}
+,{"id":"spec.ui.theme.cycle","title":"theme","action":"ui.theme.cycle","key":"g t","mode":"normal"}
+,{"id":"spec.ui.theme.pick","title":"pick theme","action":"ui.theme.pick","key":"g T","mode":"normal"}
+,{"id":"spec.ui.work.next_tab","title":"next tab","action":"ui.work.next_tab","key":")","mode":"normal","when":"workTab==true"}
+,{"id":"spec.ui.work.prev_tab","title":"prev tab","action":"ui.work.prev_tab","key":"(","mode":"normal","when":"workTab==true"}
+,{"id":"spec.video.extract_frames","title":"keyframes","action":"video.extract_frames","key":"f","mode":"minor.video","when":"focusedKind==video"}
+,{"id":"spec.video.play","title":"play video","action":"video.play","key":"o","mode":"minor.video","when":"focusedKind==video"}
+,{"id":"spec.video.transcribe","title":"transcribe","action":"video.transcribe","key":"x","mode":"minor.video","when":"focusedKind==video"}
+,{"id":"spec.view.use","title":"view","action":"view.use","key":"g V","mode":"normal","when":"page==show"}
+,{"id":"spec.web.open","title":"web UI","action":"web.open","key":"g W","mode":"normal"}
+,{"id":"spec.worktree.cleanup","title":"cleanup worktree","action":"worktree.cleanup","key":"x","mode":"minor.worktree","when":"focusedKind==worktree && page!=worktrees && page!=repos"}
+],
+"settings":[
+{"id":"agent.default_harness","title":"Default Agent Harness","value":"claude"}
+,{"id":"agent.hooks","title":"Agent Hooks","value":true}
+,{"id":"agent.lane_soft_warnings","title":"Lane Tracking Soft Warnings","value":true}
+,{"id":"agent.message_checker","title":"Check Messages Between Agents","value":"off"}
+,{"id":"agent.message_checker_model","title":"Model That Checks Messages","value":"haiku"}
+,{"id":"extensions.enabled","title":"Enable CLI Extensions & Actions","value":true}
+,{"id":"feed.hide_exited_panes","title":"Hide Exited Panes in Feed","value":false}
+,{"id":"feed.summary_debounce_sec","title":"Feed Summary Debounce (sec)","value":30}
+,{"id":"git.create_projects","title":"Create Projects for Repos","value":true}
+,{"id":"git.ignore_paths","title":"Ignored Git Folders","value":""}
+,{"id":"git.track_repos","title":"Track Git Repos","value":true}
+,{"id":"history.keep_all","title":"Keep Every Change in the History","value":false}
+,{"id":"input.chord_timeout_ms","title":"Chord Sequence Timeout (ms)","value":0}
+,{"id":"mux.layout","title":"Multiplexer Layout","value":"grid"}
+,{"id":"mux.leader","title":"Terminal Leader Key","value":"ctrl+a"}
+,{"id":"pane.let_messages_through","title":"Let Messages Through Until I Am Back","value":false}
+,{"id":"pane.message_queue","title":"Messages to Panes","value":"when away"}
+,{"id":"pane.set_draft_aside","title":"Set Your Draft Aside While You Are Away","value":true}
+,{"id":"pane.shell_message_minutes","title":"Ask Again for a Plain Shell After (minutes)","value":60}
+,{"id":"pipeline.auto_worktree","title":"Auto-Isolate Pipeline Runs in Git Worktree","value":true}
+,{"id":"pipeline.worktree_cleanup_delay_sec","title":"Worktree Auto-Cleanup Delay (sec)","value":300}
+,{"id":"project.active","title":"Active Default Project","value":""}
+,{"id":"project.inherit_pane_cwd","title":"Inherit Pane Working Directories Into Project","value":true}
+,{"id":"rules.enabled","title":"Enable Property-Transition Rules","value":true}
+,{"id":"scope.active","title":"Active Workspace Scope","value":""}
+,{"id":"shell.default_output_mode","title":"Default Shell Output Mode","value":"interactive"}
+,{"id":"signals.coalesce_continuations","title":"Coalesce Rapid Signal Continuations","value":true}
+,{"id":"signals.pin_prompt_artifacts","title":"Auto-Star & Pin Prompt Artifacts","value":true}
+,{"id":"signals.turn_text","title":"Text of Agent Turns","value":"agent"}
+,{"id":"summary.auto_summarize","title":"Auto-Summarize Prompts & Completions","value":true}
+,{"id":"summary.auto_tag","title":"Auto-Apply Summarizer Tags","value":true}
+,{"id":"summary.calls_per_hour","title":"Summary Calls per Hour","value":60}
+,{"id":"summary.harness","title":"Summarization Agent Harness","value":"auto"}
+,{"id":"summary.ignored_sources","title":"Summary Don't-Care Sources","value":""}
+,{"id":"summary.ignored_types","title":"Summary Don't-Care Types","value":""}
+,{"id":"summary.mode","title":"Summarization Mode","value":"agent"}
+,{"id":"summary.model","title":"Summarization Model Override","value":""}
+,{"id":"summary.timeout_sec","title":"Summarization Timeout (sec)","value":45}
+,{"id":"summary.write_mode","title":"Summarization Write Mode","value":"json"}
+,{"id":"task.cascade_done","title":"Cascade Done to Subtasks","value":true}
+,{"id":"topics.calls_per_hour","title":"Topic Calls per Hour","value":60}
+,{"id":"topics.model","title":"Model That Sorts by Topic","value":"haiku"}
+,{"id":"topics.sort","title":"Sort Conversations by Topic","value":true}
+,{"id":"ui.about_changelog","title":"Show Changelog in About Modal","value":true}
+,{"id":"ui.activity_page","title":"Enable Activity & Background History Page","value":true}
+,{"id":"ui.agents_focus_strip","title":"Agents Focus Strip","value":"dots"}
+,{"id":"ui.agents_pipeline_single_slot","title":"Collapse Pipeline Panes to Single Slot","value":true}
+,{"id":"ui.agents_side_dock","title":"Agents Side-Pane Dock","value":true}
+,{"id":"ui.artifacts_by_kind","title":"Separate Artifact Sections by Type","value":true}
+,{"id":"ui.attachment_pills","title":"Compact Attachment Pills","value":true}
+,{"id":"ui.bulk_marks_enabled","title":"Enable Universal Bulk Marks","value":true}
+,{"id":"ui.by_pane_page","title":"By Pane Page","value":true}
+,{"id":"ui.by_pane_topics","title":"Topics in By Pane","value":true}
+,{"id":"ui.changelog_rich_terms","title":"Style Key Terms in Changelog","value":true}
+,{"id":"ui.checklists_split","title":"Checklists Split Sidebar","value":true}
+,{"id":"ui.command_keys_first","title":"Command List Shows Keys First","value":true}
+,{"id":"ui.command_target","title":"Command List Shows Its Target","value":true}
+,{"id":"ui.confirm_destructive","title":"Confirm Destructive Actions","value":true}
+,{"id":"ui.contextual_settings","title":"Scope Contextual Settings Modal (g ,)","value":true}
+,{"id":"ui.coordination_page","title":"Coordination Page","value":true}
+,{"id":"ui.copy_mode_inline","title":"Inline Terminal Copy Mode","value":true}
+,{"id":"ui.custom_tag_views","title":"Tasks Custom Multi-Tag Views","value":true}
+,{"id":"ui.data_cell_focus","title":"Cell-First Focus on Data Tables","value":true}
+,{"id":"ui.data_tree_default","title":"Default Hierarchical Nouns to Tree View","value":false}
+,{"id":"ui.decisions_page","title":"Decisions and My Questions Pages","value":true}
+,{"id":"ui.dot_container_focus","title":"Directional Container Focus","value":true}
+,{"id":"ui.dot_excluded_kinds","title":"Excluded Dot Noun Kinds","value":""}
+,{"id":"ui.dot_max","title":"Max Dots Per Row","value":8}
+,{"id":"ui.dot_noun_glyphs","title":"Dot Noun Glyphs & Colors","value":true}
+,{"id":"ui.dot_props","title":"Dot Reference Properties","value":"paneId,taskId,runId,pipelineId,worktreeId,repoId,prId,documentId,questionId,parentId"}
+,{"id":"ui.dot_scroll_margin","title":"Dot Stepper Scroll Margin","value":3}
+,{"id":"ui.dot_style","title":"Dot Strip Style","value":"blocks"}
+,{"id":"ui.dynamic_verbs","title":"Expose Live Composed Verbs","value":true}
+,{"id":"ui.enter_opens_home","title":"Enter Opens a Record Where You Work on It","value":true}
+,{"id":"ui.enum_widget","title":"Enum Field Style","value":"radio"}
+,{"id":"ui.expand_modal_height_pct","title":"Expanded Card Modal Height (%)","value":70}
+,{"id":"ui.expand_modal_width_pct","title":"Expanded Card Modal Width (%)","value":70}
+,{"id":"ui.feed_layout","title":"Feed Card Layout","value":"columns"}
+,{"id":"ui.feed_side_focus","title":"Feed Interactive Side Terminals","value":true}
+,{"id":"ui.files_modal_default_view","title":"File Picker Modal Default View","value":"commander"}
+,{"id":"ui.files_page_default_view","title":"Files Page Default View","value":"tree"}
+,{"id":"ui.filter_highlight","title":"Highlight Filter Matches","value":true}
+,{"id":"ui.fps_cap","title":"Frame Rate Cap (Hz)","value":60}
+,{"id":"ui.indicators_help","title":"Rendered Indicators Help Modal","value":true}
+,{"id":"ui.inline_autotag","title":"Inline #tag Auto-Extraction","value":true}
+,{"id":"ui.inspector","title":"Show Inspector Drawer","value":true}
+,{"id":"ui.modal_filter_mode","title":"Modal Filter Mode","value":"fuzzy"}
+,{"id":"ui.modal_height_pct","title":"Modal Height (%)","value":60}
+,{"id":"ui.modal_width_pct","title":"Modal Width (%)","value":60}
+,{"id":"ui.mouse","title":"Mouse Support (Click & Scroll)","value":true}
+,{"id":"ui.multiline_compact_fields","title":"Compact Multi-Line Text Fields","value":true}
+,{"id":"ui.noun_default_show_view","title":"Use Per-Noun Default Show View","value":true}
+,{"id":"ui.nouns_page","title":"Nouns Page","value":true}
+,{"id":"ui.pane_noise_free_artifacts","title":"Noise-Free: Show Artifacts","value":false}
+,{"id":"ui.pane_noise_free_default","title":"Noise-Free Pane View Default","value":false}
+,{"id":"ui.pane_noise_free_prompts","title":"Noise-Free: Show Prompts","value":true}
+,{"id":"ui.pane_noise_free_responses","title":"Noise-Free: Show Responses","value":true}
+,{"id":"ui.pane_noise_free_thinking","title":"Noise-Free: Show Thinking","value":false}
+,{"id":"ui.pane_noise_free_tools","title":"Noise-Free: Show Tools & Commands","value":false}
+,{"id":"ui.pane_on_exit","title":"Pane Exit Behavior","value":"remove"}
+,{"id":"ui.pane_queue_theme","title":"Theme for a Pane With Messages","value":"waiting-messages"}
+,{"id":"ui.pane_safe_archive_sec","title":"Pane Safe Archive Delay (sec)","value":10}
+,{"id":"ui.pinned_pages","title":"Pinned Top-Bar Pages","value":""}
+,{"id":"ui.pipelines_lanes_first","title":"Pipelines Page Lanes-First Accordion","value":true}
+,{"id":"ui.project_colors","title":"Project Colors on Panes & Tasks","value":true}
+,{"id":"ui.project_theme","title":"Apply Active Project Theme","value":true}
+,{"id":"ui.prompts_page","title":"Saved Prompts Nested Navigation","value":true}
+,{"id":"ui.prototypes_rich_theme","title":"Prototypes Rich Theme","value":true}
+,{"id":"ui.prototypes_work_pages_first","title":"Work Pages First on Prototypes","value":true}
+,{"id":"ui.questions_grouped","title":"Group Questions on Questions Page","value":true}
+,{"id":"ui.questions_split_sections","title":"Split Questions into For Me & My Questions","value":true}
+,{"id":"ui.readline_wrap","title":"Wrap Readline List Navigation","value":true}
+,{"id":"ui.relate_top_nouns","title":"Relate Picker Top Nouns","value":"task,project,pane,lane,document,pr,question,command"}
+,{"id":"ui.reply_slide","title":"Slide the Reply Box Out","value":true}
+,{"id":"ui.scope_enabled","title":"Enable Workspace Scopes","value":true}
+,{"id":"ui.scrolloff","title":"Scrolloff Margin","value":3}
+,{"id":"ui.show_2hop","title":"Show 2-Hop Connected Graph","value":true}
+,{"id":"ui.show_archived","title":"Show Archived Records","value":false}
+,{"id":"ui.sys_stats","title":"Status Bar System Stats","value":true}
+,{"id":"ui.sys_stats_error_pct","title":"System Stats Error Threshold (%)","value":92}
+,{"id":"ui.sys_stats_warn_pct","title":"System Stats Warning Threshold (%)","value":80}
+,{"id":"ui.tag_filter_active_only","title":"Filter Tag Pickers to Active Tags","value":true}
+,{"id":"ui.tasks_active_done_minutes","title":"Active View: Keep Done Tasks (minutes)","value":30}
+,{"id":"ui.tasks_active_in_progress_only","title":"Active View: In Progress Only","value":true}
+,{"id":"ui.tasks_active_panes_dock","title":"Tasks Active Panes Dock","value":true}
+,{"id":"ui.tasks_cmd_strip","title":"Tasks Command Strip","value":"focused"}
+,{"id":"ui.tasks_detail_right","title":"Show Full Task Body in Right Column","value":false}
+,{"id":"ui.tasks_drawer_width_pct","title":"Tasks Drawer Width (%)","value":42}
+,{"id":"ui.tasks_expand_max_lines","title":"Focused Task Max Lines","value":8}
+,{"id":"ui.tasks_gutter_styling","title":"Tasks Gutter & Priority Styling","value":true}
+,{"id":"ui.tasks_hub_filter_bar","title":"Show Task Hub Filters","value":true}
+,{"id":"ui.tasks_hub_page_size","title":"Task Hub Page Size","value":10}
+,{"id":"ui.tasks_hub_split","title":"Show Tasks Hub","value":true}
+,{"id":"ui.tasks_hub_style","title":"Task Hub Style","value":"modern"}
+,{"id":"ui.tasks_keep_spacers","title":"Keep Tasks Blank Spacers","value":true}
+,{"id":"ui.tasks_lane_grouping","title":"Tasks > Lanes Grouping Mode","value":"auto"}
+,{"id":"ui.tasks_lane_strip","title":"Show task lane progress","value":true}
+,{"id":"ui.tasks_layout","title":"Tasks Page Layout","value":"lanes"}
+,{"id":"ui.tasks_modal_width_pct","title":"Tasks Modal Width (%)","value":86}
+,{"id":"ui.tasks_root_spacing","title":"Tasks Root Whitespace","value":true}
+,{"id":"ui.tasks_stay_on_spawn","title":"Stay on Tasks When Spawning Panes","value":true}
+,{"id":"ui.tasks_sticky_ancestors","title":"Sticky Task Ancestor Headers","value":true}
+,{"id":"ui.tasks_thread_cards","title":"Tasks > Threads Boxed Cards","value":true}
+,{"id":"ui.tasks_tree_folding","title":"Fold task trees","value":true}
+,{"id":"ui.tasks_tree_layout","title":"Tasks Tree Layout","value":"classic"}
+,{"id":"ui.tasks_wrap","title":"Wrap Tasks Without Ellipsis","value":true}
+,{"id":"ui.theme","title":"Active Theme","value":"obsidian"}
+,{"id":"ui.today_includes_subtasks","title":"Today Includes Subtasks","value":true}
+,{"id":"ui.topics_page","title":"Topics Page","value":true}
+,{"id":"ui.whatsnew_count","title":"What's New Count","value":true}
+,{"id":"ui.whatsnew_here","title":"What's New: Where You Are","value":true}
+,{"id":"ui.whatsnew_page","title":"What's New Page","value":true}
+,{"id":"ui.whatsnew_strip","title":"What's New Steps Strip","value":true}
+,{"id":"ui.work_page","title":"Work Page","value":true}
+,{"id":"usage.providers_enabled","title":"Tracked Usage Providers","value":"google,anthropic,openai"}
+,{"id":"whatsnew.new_versions","title":"What's New: Versions That Start As New","value":3}
+],
+"actions":[
+{"id":"agent.event","title":"Report agent lifecycle event"}
+,{"id":"app.about","title":"About bright","key":"g A"}
+,{"id":"app.send","title":"Send keystrokes to app"}
+,{"id":"app.upgrade","title":"Upgrade local bright instance","key":"g U"}
+,{"id":"app.version","title":"Show version"}
+,{"id":"artifacts.browse","title":"Browse & act on artifacts","key":"V"}
+,{"id":"attachment.paste","title":"Paste clipboard attachment"}
+,{"id":"bulk.apply","title":"Bulk actions on marked set","key":"g B"}
+,{"id":"bulk.archive","title":"Bulk archive marked records"}
+,{"id":"bulk.tag","title":"Bulk tag marked records"}
+,{"id":"catalog.list","title":"Inspect action catalog"}
+,{"id":"change.check","title":"Check the changes of a release"}
+,{"id":"change.mark","title":"Mark a change"}
+,{"id":"cli_action.run","title":"Run CLI action"}
+,{"id":"command.create","title":"Save CLI command"}
+,{"id":"command.list","title":"List saved CLI commands"}
+,{"id":"command.pick","title":"Starred CLI commands","key":"g !"}
+,{"id":"command.run","title":"Run saved CLI command","key":"r"}
+,{"id":"context.attach","title":"Search & attach context","key":"g c"}
+,{"id":"coordination.check","title":"Check Coordination"}
+,{"id":"coordination.claim_release","title":"Take the release turn"}
+,{"id":"coordination.done","title":"Report your work done"}
+,{"id":"coordination.free_release","title":"Free a left release turn"}
+,{"id":"coordination.release_done","title":"Give the release turn back"}
+,{"id":"coordination.report","title":"Report your work"}
+,{"id":"decision.answer","title":"Answer a decision","key":"a"}
+,{"id":"decision.ask","title":"Ask the owner to decide"}
+,{"id":"decision.dismiss","title":"Dismiss a decision","key":"x"}
+,{"id":"decision.reopen","title":"Open a decision again"}
+,{"id":"document.open","title":"Open document","key":"o"}
+,{"id":"dot.clear","title":"Clear dot focus"}
+,{"id":"dot.cycle_style","title":"Cycle dot style","key":"g D"}
+,{"id":"dot.list","title":"List linked dots"}
+,{"id":"dot.next","title":"Focus next dot","key":"."}
+,{"id":"dot.open","title":"Open dot","key":"g d"}
+,{"id":"dot.prev","title":"Focus previous dot","key":","}
+,{"id":"extension.discover","title":"Discover PATH extensions"}
+,{"id":"extension.run","title":"Run extension action"}
+,{"id":"feed.expand_all","title":"Expand / collapse all cards","key":"E"}
+,{"id":"feed.filter_active","title":"Filter Feed: Active/Working","key":"F w"}
+,{"id":"feed.filter_live","title":"Filter Feed: Live panes only","key":"F l"}
+,{"id":"feed.filter_reset","title":"Reset Feed filters","key":"F 0"}
+,{"id":"feed.filter_starred","title":"Filter Feed: Starred only","key":"F s"}
+,{"id":"feed.filter_task","title":"Filter Feed: This Task","key":"F k"}
+,{"id":"feed.filter_unread","title":"Filter Feed: Unread only","key":"F u"}
+,{"id":"feed.pick_profile","title":"Pick model profile","key":"m"}
+,{"id":"feed.pick_target","title":"Pick target pane","key":"t"}
+,{"id":"feed.pick_task","title":"Pick task for prompt","key":"K"}
+,{"id":"feed.toggle_signals","title":"Toggle Signals & Q&A view","key":"Q"}
+,{"id":"integration.check","title":"Check integrations"}
+,{"id":"lane.attach","title":"Attach artifact to lane"}
+,{"id":"lane.claim","title":"Claim lane on pane"}
+,{"id":"lane.create","title":"Create lane"}
+,{"id":"lane.status","title":"Update lane status"}
+,{"id":"lane.sublane","title":"Create child sublane"}
+,{"id":"link.attach_task","title":"Attach link to task","key":"t"}
+,{"id":"link.open","title":"Open link","key":"o"}
+,{"id":"link.summarize","title":"Summarize link with agent","key":"s"}
+,{"id":"message.approve","title":"Give the okay for a message","key":"S"}
+,{"id":"message.drop","title":"Drop message","key":"x"}
+,{"id":"message.edit","title":"Edit message"}
+,{"id":"message.let_through","title":"Let messages through until I am back","key":"g z"}
+,{"id":"message.list","title":"List messages"}
+,{"id":"message.move","title":"Send message to another pane"}
+,{"id":"message.send","title":"Send message to pane"}
+,{"id":"message.wait","title":"Let a message wait","key":"w"}
+,{"id":"noun.define","title":"Define new noun","key":"g N"}
+,{"id":"noun.list","title":"List noun schemas"}
+,{"id":"noun.missing_action","title":"Add missing action for noun"}
+,{"id":"noun.sync_tailors","title":"Sync tailor tasks and lanes for every noun"}
+,{"id":"page.create","title":"Create custom page"}
+,{"id":"page.list","title":"List custom pages"}
+,{"id":"page.open","title":"Open custom page","key":"g v"}
+,{"id":"page.update","title":"Update custom page"}
+,{"id":"pane.assign_task","title":"Assign pane to task","key":"A"}
+,{"id":"pane.attach","title":"Attach live terminal","key":"enter"}
+,{"id":"pane.copy_mode","title":"Enter terminal copy mode","key":"ctrl+a ["}
+,{"id":"pane.cycle_layout","title":"Cycle mux layout","key":"g L"}
+,{"id":"pane.cycle_view","title":"Cycle pane card view","key":"f"}
+,{"id":"pane.detach","title":"Detach live PTY pane"}
+,{"id":"pane.list","title":"List agent panes"}
+,{"id":"pane.pick","title":"Pick live agent pane","key":"g a"}
+,{"id":"pane.pick_layout","title":"Pick mux layout","key":"g l"}
+,{"id":"pane.run_shell","title":"Run shell command","key":"!"}
+,{"id":"pane.send","title":"Send prompt to pane","key":"r"}
+,{"id":"pane.snapshot","title":"Snapshot pane screen"}
+,{"id":"pane.spawn","title":"Spawn agent pane","key":"s"}
+,{"id":"pane.spawn_editor","title":"Spawn companion editor pane"}
+,{"id":"pane.spawn_shell","title":"Spawn companion shell pane"}
+,{"id":"pane.stop","title":"Stop pane","key":"x"}
+,{"id":"pane.switch_workspace","title":"Switch pane workspace","key":"W"}
+,{"id":"pane.toggle_expand","title":"Expand / collapse pane modal","key":"space"}
+,{"id":"pane.zoom","title":"Toggle pane zoom","key":"z"}
+,{"id":"pipeline.add_step","title":"Add pipeline step"}
+,{"id":"pipeline.advance","title":"Approve / advance pipeline step","key":"a"}
+,{"id":"pipeline.attach_step","title":"Attach reusable step to pipeline","key":"A"}
+,{"id":"pipeline.cancel","title":"Cancel active pipeline run","key":"x"}
+,{"id":"pipeline.complete_step","title":"Report pipeline step completion"}
+,{"id":"pipeline.detach_step","title":"Detach step from pipeline","key":"x"}
+,{"id":"pipeline.list","title":"List pipelines"}
+,{"id":"pipeline.move_step","title":"Reorder pipeline step"}
+,{"id":"pipeline.open_pane","title":"Open active stage pane","key":"v"}
+,{"id":"pipeline.pause","title":"Pause pipeline run","key":"P"}
+,{"id":"pipeline.pick","title":"Pick pipeline","key":"g k"}
+,{"id":"pipeline.remove_step","title":"Remove step from pipeline"}
+,{"id":"pipeline.report_artifact","title":"Report stage artifact file"}
+,{"id":"pipeline.resume","title":"Resume pipeline run","key":"R"}
+,{"id":"pipeline.run","title":"Run pipeline","key":"r"}
+,{"id":"pipeline.status","title":"Inspect pipeline run"}
+,{"id":"pomodoro.pause","title":"Pause Pomodoro","key":"P"}
+,{"id":"pomodoro.pick","title":"Pick Pomodoro mode / timer","key":"g P"}
+,{"id":"pomodoro.reset","title":"Reset Pomodoro","key":"R"}
+,{"id":"pomodoro.start","title":"Start Pomodoro focus","key":"s"}
+,{"id":"pomodoro.stop","title":"Stop Pomodoro","key":"x"}
+,{"id":"pomodoro.toggle","title":"Toggle Pomodoro focus/pause","key":"g p"}
+,{"id":"pr.approve","title":"Approve PR","key":"a"}
+,{"id":"pr.babysit","title":"Babysit PR CI -> ready & reviewers"}
+,{"id":"pr.create","title":"Create GitHub PR (optional draft)"}
+,{"id":"pr.diff","title":"Inspect PR diff","key":"D"}
+,{"id":"pr.open","title":"Open PR URL","key":"o"}
+,{"id":"pr.review","title":"Review PR with agent","key":"r"}
+,{"id":"project.add_context","title":"Save context item to project","key":"c"}
+,{"id":"project.add_dir","title":"Assign directory to project"}
+,{"id":"project.assign","title":"Assign to projects","key":"@"}
+,{"id":"project.capture","title":"Add to project","key":"g C"}
+,{"id":"project.context","title":"Fetch project context","key":"C"}
+,{"id":"project.create","title":"Create project"}
+,{"id":"project.items","title":"List project items","key":"v"}
+,{"id":"project.list","title":"List projects"}
+,{"id":"question.answer","title":"Answer question","key":"a"}
+,{"id":"question.answer_batch","title":"Submit grouped question answers"}
+,{"id":"question.ask","title":"Record question or Q&A"}
+,{"id":"question.ask_batch","title":"Ask batch questionnaire"}
+,{"id":"question.dismiss","title":"Dismiss question","key":"x"}
+,{"id":"question.submit_batch","title":"Submit batch questionnaire answers"}
+,{"id":"record.clear_marks","title":"Clear all marks","key":"g X"}
+,{"id":"record.copy","title":"Copy (yank) record","key":"y y"}
+,{"id":"record.create","title":"Create record","key":"n"}
+,{"id":"record.delete","title":"Archive / delete record","key":"d"}
+,{"id":"record.duplicate","title":"Duplicate record"}
+,{"id":"record.graph","title":"Inspect connected record graph"}
+,{"id":"record.list","title":"List records"}
+,{"id":"record.paste","title":"Paste copied record or text","key":"p"}
+,{"id":"record.rename","title":"Rename / relink record"}
+,{"id":"record.restore","title":"Restore archived record"}
+,{"id":"record.set","title":"Set property","key":"e"}
+,{"id":"record.show","title":"Open record Show page","key":"g o"}
+,{"id":"record.toggle_mark","title":"Toggle mark","key":"g M"}
+,{"id":"record.toggle_pin","title":"Toggle pin","key":"g *"}
+,{"id":"record.toggle_star","title":"Toggle star","key":"*"}
+,{"id":"record.undo","title":"Undo last change","key":"u"}
+,{"id":"relation.add","title":"Relate records","key":"g r"}
+,{"id":"relation.list","title":"List relations"}
+,{"id":"relation.remove","title":"Unrelate records"}
+,{"id":"repo.sync","title":"Sync git repo"}
+,{"id":"rule.create_guided","title":"Create transition rule (guided)"}
+,{"id":"rule.test","title":"Dry-run transition rule"}
+,{"id":"rule.toggle","title":"Toggle transition rule"}
+,{"id":"schedule.create","title":"Create recurring schedule / loop"}
+,{"id":"schedule.run_now","title":"Run schedule now","key":"r"}
+,{"id":"schedule.toggle","title":"Enable / disable schedule","key":"space"}
+,{"id":"scope.active","title":"Active scope"}
+,{"id":"scope.bind","title":"Bind to scope"}
+,{"id":"scope.clear","title":"Clear scope"}
+,{"id":"scope.create","title":"Create scope"}
+,{"id":"scope.list","title":"List scopes"}
+,{"id":"scope.pick","title":"Pick scope","key":"g w"}
+,{"id":"scope.unbind","title":"Unbind from scope"}
+,{"id":"scope.use","title":"Use scope"}
+,{"id":"service.ask_stop","title":"Ask agent to stop service","key":"X"}
+,{"id":"service.create","title":"Register running service"}
+,{"id":"service.list","title":"List services"}
+,{"id":"service.open","title":"Open service URL","key":"o"}
+,{"id":"service.stop","title":"Stop service","key":"x"}
+,{"id":"shell.run","title":"Run shell command (mode-aware)"}
+,{"id":"slack.promote_task","title":"Promote Slack message to task","key":"t"}
+,{"id":"slack.reply","title":"Reply to Slack message","key":"r"}
+,{"id":"slack.resolve","title":"Resolve Slack thread","key":"x"}
+,{"id":"snippet.copy","title":"Copy code snippet","key":"c"}
+,{"id":"step.create","title":"Create reusable pipeline step"}
+,{"id":"step.move","title":"Reorder pipeline step"}
+,{"id":"summary.care","title":"Re-enable summary type"}
+,{"id":"summary.dont_care","title":"Mark summary type don't care","key":"D"}
+,{"id":"summary.mark_read","title":"Mark summary read"}
+,{"id":"summary.refresh","title":"Refresh summary reports"}
+,{"id":"summary.toggle_read","title":"Toggle summary read status","key":"U"}
+,{"id":"tag.add","title":"Add tag to record"}
+,{"id":"tag.create","title":"Create tag"}
+,{"id":"tag.list","title":"List tags"}
+,{"id":"tag.records","title":"List records with tag","key":"v"}
+,{"id":"tag.remove","title":"Remove tag from record"}
+,{"id":"tag.run_action","title":"Run action on tagged records","key":"r"}
+,{"id":"tag.set","title":"Edit record tags","key":"#"}
+,{"id":"task.add_subtask","title":"Add child subtask","key":"c"}
+,{"id":"task.assign","title":"Assign to task","key":"g K"}
+,{"id":"task.complete","title":"Complete task tree"}
+,{"id":"task.create","title":"Create task"}
+,{"id":"task.cycle_status","title":"Cycle task status","key":"s"}
+,{"id":"task.dispatch_agent","title":"Dispatch agent to task","key":"a"}
+,{"id":"task.fold","title":"Fold or unfold task tree","key":"space"}
+,{"id":"task.hub_compose","title":"Compose a prompt for the selected task","key":"m"}
+,{"id":"task.hub_create_tag_view","title":"Create custom multi-tag view"}
+,{"id":"task.hub_custom_view","title":"Pick or manage custom tag views"}
+,{"id":"task.hub_cycle_lane_scope","title":"Cycle lane parent grouping view"}
+,{"id":"task.hub_cycle_tab","title":"Switch the task hub tab","key":"alt+t"}
+,{"id":"task.hub_cycle_tag","title":"Cycle lane tag filter"}
+,{"id":"task.hub_cycle_view","title":"Switch the task work view","key":"alt+v"}
+,{"id":"task.hub_filter_artifacts","title":"Show one type of a task's artifacts"}
+,{"id":"task.hub_filter_threads","title":"Filter a task's threads by pane"}
+,{"id":"task.hub_page","title":"Go to a page of artifacts or threads"}
+,{"id":"task.hub_pick_target","title":"Choose a target pane for task prompts","key":"W"}
+,{"id":"task.hub_toggle_dock","title":"Toggle the Active Panes dock","key":"g h d"}
+,{"id":"task.hub_toggle_split","title":"Toggle the task hub split","key":"g H"}
+,{"id":"task.indent","title":"Indent into subtask","key":">"}
+,{"id":"task.list","title":"List tasks"}
+,{"id":"task.mark_today","title":"Toggle task for Today","key":"t"}
+,{"id":"task.outdent","title":"Outdent subtask","key":"<"}
+,{"id":"task.pick_priority","title":"Pick task priority","key":"P"}
+,{"id":"task.pick_status","title":"Pick task status","key":"S"}
+,{"id":"task.rollover_today","title":"Roll over past Today task","key":"R"}
+,{"id":"task.run_pipeline","title":"Run pipeline on task","key":"r"}
+,{"id":"task.send_prompt","title":"Send task prompt"}
+,{"id":"task.tree","title":"Inspect task & subtasks"}
+,{"id":"today.open_modal","title":"Open Today modal","key":"g Y"}
+,{"id":"today.open_page","title":"Open Today page","key":"g y"}
+,{"id":"today.sweep","title":"Run Today progress sweep"}
+,{"id":"topic.change","title":"Change the topic of an exchange"}
+,{"id":"topic.create","title":"New topic"}
+,{"id":"topic.link","title":"Link an exchange to a topic"}
+,{"id":"topic.list","title":"List topics"}
+,{"id":"topic.merge","title":"Merge topic into another"}
+,{"id":"topic.move","title":"Move topic below another"}
+,{"id":"topic.rename","title":"Rename topic"}
+,{"id":"topic.sort","title":"Sort an exchange by topic again"}
+,{"id":"topic.sort_older","title":"Sort older conversations by topic"}
+,{"id":"topic.status","title":"How the sorting by topic goes"}
+,{"id":"topic.turns","title":"List what was said about a topic"}
+,{"id":"topic.unlink","title":"Take a topic off an exchange"}
+,{"id":"turn.create","title":"Create feed turn"}
+,{"id":"turn.cycle_view","title":"Cycle card view","key":"f"}
+,{"id":"turn.open_pane","title":"Open turn live pane","key":"v"}
+,{"id":"turn.reply","title":"Reply to turn","key":"r"}
+,{"id":"turn.summarize","title":"Summarize turn","key":"S"}
+,{"id":"turn.toggle_expand","title":"Expand / collapse turn card","key":"space"}
+,{"id":"turn.toggle_read","title":"Toggle read state","key":"U"}
+,{"id":"turn.toggle_star","title":"Toggle star"}
+,{"id":"ui.actions.open","title":"Contextual actions","key":";"}
+,{"id":"ui.change.steps_close","title":"Close the steps strip","key":"_"}
+,{"id":"ui.change.try","title":"Take me there"}
+,{"id":"ui.contextual_settings","title":"Contextual settings","key":"g ,"}
+,{"id":"ui.filter_mode.cycle","title":"Cycle filter mode"}
+,{"id":"ui.filter_project","title":"Filter by project","key":"g @"}
+,{"id":"ui.filter_tag","title":"Filter by tag","key":"g #"}
+,{"id":"ui.help.open","title":"Contextual help","key":"?"}
+,{"id":"ui.indicators.help","title":"Rendered indicators help","key":"g ?"}
+,{"id":"ui.inspector.pin","title":"Pin / freeze inspector","key":"g i"}
+,{"id":"ui.inspector.toggle","title":"Toggle inspector","key":"I"}
+,{"id":"ui.message.review","title":"Review waiting messages","key":"g n"}
+,{"id":"ui.minor_mode.toggle","title":"Toggle minor mode"}
+,{"id":"ui.motion","title":"Move selection"}
+,{"id":"ui.nav.back","title":"Navigate history back","key":"g <"}
+,{"id":"ui.nav.forward","title":"Navigate history forward","key":"g >"}
+,{"id":"ui.page.activity","title":"Open Activity & Background History","key":"g x"}
+,{"id":"ui.page.by_pane","title":"Open By pane"}
+,{"id":"ui.page.checklists","title":"Open Checklists page"}
+,{"id":"ui.page.coordination","title":"Open Work","key":"g u"}
+,{"id":"ui.page.files","title":"Open File Picker Prototypes","key":"g f"}
+,{"id":"ui.page.goto","title":"Jump to page"}
+,{"id":"ui.page.next","title":"Next page","key":"]"}
+,{"id":"ui.page.nouns","title":"Open Nouns"}
+,{"id":"ui.page.pick","title":"Pick page / tab / noun","key":"g j"}
+,{"id":"ui.page.pin","title":"Pin or unpin page to top bar","key":"g b"}
+,{"id":"ui.page.pins","title":"Open Page Pin & Tailored Editors","key":"g e"}
+,{"id":"ui.page.prev","title":"Previous page","key":"["}
+,{"id":"ui.page.prompts","title":"Open Saved Prompts page","key":"g S"}
+,{"id":"ui.page.replay","title":"Open Replay Player & Editor","key":"g R"}
+,{"id":"ui.page.repos","title":"Open Repos"}
+,{"id":"ui.page.schedules","title":"Open Schedules & Monitor","key":"g s"}
+,{"id":"ui.page.topics","title":"Open Topics"}
+,{"id":"ui.page.whatsnew","title":"Open What's new"}
+,{"id":"ui.page.worktrees","title":"Open Worktrees"}
+,{"id":"ui.palette.open","title":"Command palette","key":":"}
+,{"id":"ui.prototype.full","title":"Toggle full stage","key":"f"}
+,{"id":"ui.prototype.live","title":"Play with prototype","key":"enter"}
+,{"id":"ui.prototype.reset","title":"Reset prototype","key":"r"}
+,{"id":"ui.prototype.show","title":"Show prototype"}
+,{"id":"ui.quit","title":"Quit bright","key":"ctrl+q"}
+,{"id":"ui.readline","title":"Readline text edit"}
+,{"id":"ui.sandbox.open","title":"Open Binding Sandbox","key":"g ;"}
+,{"id":"ui.search.open","title":"Search / filter","key":"/"}
+,{"id":"ui.tasks_drawer.toggle","title":"Toggle tasks modal","key":"T"}
+,{"id":"ui.theme.cycle","title":"Cycle theme","key":"g t"}
+,{"id":"ui.theme.pick","title":"Pick theme","key":"g T"}
+,{"id":"ui.work.next_tab","title":"Next Work tab","key":")"}
+,{"id":"ui.work.prev_tab","title":"Previous Work tab","key":"("}
+,{"id":"usage.refresh","title":"Refresh provider usage"}
+,{"id":"usage.summary","title":"Provider usage summary"}
+,{"id":"verb.create","title":"Create Composed Verb"}
+,{"id":"verb.list","title":"List Composed Verbs"}
+,{"id":"verb.run","title":"Run Composed Verb"}
+,{"id":"verb.validate","title":"Validate Composed Verb"}
+,{"id":"video.extract_frames","title":"Extract video keyframes","key":"f"}
+,{"id":"video.play","title":"Play video","key":"o"}
+,{"id":"video.transcribe","title":"Transcribe video","key":"x"}
+,{"id":"view.use","title":"Use view","key":"g V"}
+,{"id":"web.open","title":"Open Web UI in browser","key":"g W"}
+,{"id":"worktree.cleanup","title":"Clean up git worktree","key":"x"}
+,{"id":"worktree.link","title":"Link worktree"}
+,{"id":"worktree.register","title":"Register git worktree for run"}
+,{"id":"worktree.unlink","title":"Unlink worktree"}
+],
+"pages":[
+{"id":"focus","title":"Focus"}
+,{"id":"feed","title":"Feed"}
+,{"id":"agents","title":"Agents"}
+,{"id":"tasks","title":"Tasks"}
+,{"id":"pipelines","title":"Pipelines"}
+,{"id":"data","title":"Data"}
+,{"id":"config","title":"Config"}
+,{"id":"questions","title":"Decisions"}
+,{"id":"prototypes","title":"Prototypes"}
+,{"id":"replay","title":"Replay"}
+,{"id":"activity","title":"Activity"}
+,{"id":"prompts","title":"Prompts"}
+,{"id":"files","title":"Files"}
+,{"id":"today","title":"Today"}
+,{"id":"checklists","title":"Checklists"}
+,{"id":"schedules","title":"Schedules"}
+,{"id":"coordination","title":"Coordination"}
+,{"id":"whatsnew","title":"What's new"}
+,{"id":"by_pane","title":"By pane"}
+,{"id":"nouns","title":"Nouns"}
+,{"id":"topics","title":"Topics"}
+,{"id":"my_questions","title":"My questions"}
+,{"id":"worktrees","title":"Worktrees"}
+,{"id":"repos","title":"Repos"}
+],
+"nouns":[
+{"id":"attachment","title":"Attachments"}
+,{"id":"binding","title":"Keybindings"}
+,{"id":"change","title":"Changes"}
+,{"id":"checklist","title":"Checklists"}
+,{"id":"checklist_item","title":"Checklist Items"}
+,{"id":"cli_action","title":"CLI Actions"}
+,{"id":"command","title":"CLI Commands"}
+,{"id":"context","title":"Context Items"}
+,{"id":"decision","title":"Decisions"}
+,{"id":"dir","title":"Directories"}
+,{"id":"document","title":"Documents & Artifacts"}
+,{"id":"extension","title":"Extensions"}
+,{"id":"filter_mode","title":"Filter Modes"}
+,{"id":"harness","title":"Agent Harnesses"}
+,{"id":"integration","title":"Integrations"}
+,{"id":"lane","title":"Lanes"}
+,{"id":"link","title":"Links"}
+,{"id":"message","title":"Messages"}
+,{"id":"mode","title":"Minor Modes"}
+,{"id":"noun","title":"Noun Schemas"}
+,{"id":"page","title":"Custom Pages"}
+,{"id":"pane","title":"Agent Panes"}
+,{"id":"pipeline","title":"Pipelines"}
+,{"id":"pomodoro","title":"Pomodoros"}
+,{"id":"pr","title":"Pull Requests"}
+,{"id":"profile","title":"Model Profiles"}
+,{"id":"project","title":"Projects"}
+,{"id":"prompt","title":"Saved Prompts"}
+,{"id":"provider_usage","title":"Provider Usage"}
+,{"id":"question","title":"My Questions"}
+,{"id":"repo","title":"Git Repos"}
+,{"id":"rule","title":"Rules"}
+,{"id":"run","title":"Pipeline Runs"}
+,{"id":"schedule","title":"Schedules & Loops"}
+,{"id":"scope","title":"Scopes"}
+,{"id":"seed","title":"Seed Batches"}
+,{"id":"service","title":"Running Services"}
+,{"id":"setting","title":"Settings"}
+,{"id":"slack_message","title":"Slack Messages"}
+,{"id":"snippet","title":"Code Snippets"}
+,{"id":"step","title":"Pipeline Steps"}
+,{"id":"summary_report","title":"Summary Reports"}
+,{"id":"tag","title":"Tags"}
+,{"id":"task","title":"Tasks"}
+,{"id":"theme","title":"Themes"}
+,{"id":"topic","title":"Topics"}
+,{"id":"turn","title":"Feed Turns"}
+,{"id":"verb","title":"Composed Verbs"}
+,{"id":"video","title":"Videos"}
+,{"id":"view","title":"Views"}
+,{"id":"worktree","title":"Git Worktrees"}
+]}

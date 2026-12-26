@@ -2,7 +2,6 @@ package data
 
 import (
 	"cmp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -70,19 +69,7 @@ func propertySpecFor(sc domain.NounSchema, rec domain.Record, prop string) (doma
 	if !ok {
 		ps = domain.PropertySpec{Name: prop}
 	}
-	if rec.Kind == "setting" && prop == "value" {
-		if vt := strings.TrimSpace(rec.StringProp("valueType")); vt != "" {
-			ps.Type = domain.PropertyType(vt)
-		}
-		if tk := strings.TrimSpace(rec.StringProp("targetKind")); tk != "" {
-			ps.TargetKind = tk
-		}
-		if opts := stringSliceProp(rec.Props["options"]); len(opts) > 0 {
-			ps.Options = opts
-		}
-		ok = true
-	}
-	return ps, ok
+	return domain.ValueSpec(rec, ps), ok || rec.Kind == "setting" && prop == "value"
 }
 
 // propertyTypeLabel formats a concise type badge for a column/cell (e.g. "ref->task", "enum").
@@ -111,23 +98,6 @@ func propertyTypeLabel(sc domain.NounSchema, rec domain.Record, prop string) str
 		}
 	}
 	return "string"
-}
-
-// stringSliceProp extracts a []string from a record property stored as []string or []any.
-func stringSliceProp(v any) []string {
-	switch t := v.(type) {
-	case []string:
-		return slices.Clone(t)
-	case []any:
-		out := make([]string, 0, len(t))
-		for _, item := range t {
-			if s := strings.TrimSpace(domain.FormatValue(item)); s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-	return nil
 }
 
 // cellTextSingleLine returns a single-line representation of rec's prop value for grid cells

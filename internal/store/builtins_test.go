@@ -1,0 +1,53 @@
+package store
+
+import (
+	"context"
+	"testing"
+
+	"bright/internal/domain"
+)
+
+// What Default says without a database is what a new database gets.
+func TestDefaultsAreWhatANewDatabaseGets(t *testing.T) {
+	all, err := Builtins(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, items := range map[string][]domain.Builtin{"binding": all.Keys, "setting": all.Settings} {
+		for _, want := range items {
+			got, ok := Default(domain.Ref{Kind: kind, ID: want.ID})
+			if !ok || got.Key != want.Key || got.Mode != want.Mode || got.When != want.When || !domain.SameValue(got.Value, want.Value) {
+				t.Errorf("%s %s: %+v, a new database has %+v", kind, want.ID, got, want)
+			}
+		}
+	}
+}
+
+// A database that has the user's own g I row already keeps that one, and existing settings
+// learn what their value is without losing it.
+func TestSeedingAgainKeepsRowsAndDescribesValues(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	topics := map[string]any{"key": "g I", "mode": "normal", "action": "ui.page.topics", "label": "topics", "when": "", "priority": 10, "enabled": true, "builtin": true}
+	if _, err := s.Upsert(ctx, "binding", "bind.page.topics", topics); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Upsert(ctx, "setting", "ui.pinned_pages", map[string]any{"value": "topics,by_pane", "valueType": "string"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedDefaults(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := s.List(ctx, domain.Query{Kind: "binding", Filters: map[string]string{"action": "ui.page.topics"}})
+	if err != nil || len(recs) != 1 || recs[0].StringProp("key") != "g I" {
+		t.Fatalf("one row opens Topics with g I: %v %v", recs, err)
+	}
+	pins, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: "ui.pinned_pages"})
+	if err != nil || pins.StringProp("listOf") != "page" || pins.StringProp("value") != "topics,by_pane" {
+		t.Fatalf("the pins are described and kept: %+v %v", pins.Props, err)
+	}
+}

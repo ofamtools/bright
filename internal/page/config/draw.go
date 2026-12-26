@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/searchbox"
+	"bright/internal/page/value"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -92,7 +93,20 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 
 		searchbox.DrawHighlighted(c.Screen, gx+2, y, 20, titleText, titleFG, bg, titleAttr, titleSpans, pal, highlight)
 		searchbox.DrawHighlighted(c.Screen, gx+23, y, 26, rec.ID, pal.Muted, bg, 0, idSpans, pal, highlight)
-		searchbox.DrawHighlighted(c.Screen, gx+50, y, max(8, padX+contentW-(gx+50)), sumText, pal.TextDim, bg, 0, sumSpans, pal, highlight)
+		sumX, right := gx+50, padX+contentW
+		if rec.Kind == "setting" {
+			st := value.Style{BG: bg, Palette: pal, Marked: -1}
+			if highlight && !matcher.IsEmpty() {
+				st.Find = func(text string) []domain.Span { return matcher.SpansForField("value", text) }
+				st.Found = len(st.Find(domain.FormatValue(rec.Props["value"]))) > 0
+			}
+			sumX = drawSettingValue(c, s, rec, sumX, y, right, st)
+			sumText = rec.StringProp("description")
+			sumSpans = matcher.SpansForField("description", sumText)
+		}
+		if rec.Kind != "setting" || sumX+8 <= right {
+			searchbox.DrawHighlighted(c.Screen, sumX, y, max(8, right-sumX), sumText, pal.TextDim, bg, 0, sumSpans, pal, highlight)
+		}
 		c.Screen.AddHit(render.HitZone{
 			Rect:  render.Rect{X: padX - 1, Y: y, W: contentW + 2, H: 1},
 			Scope: "page", Kind: "row", ID: rec.ID, Index: i,
@@ -100,6 +114,21 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		y++
 	}
 	c.Screen.DrawScrollBadge(padX+contentW, r.Y+2, start, rendered, len(rows), pal, pal.Bg)
+}
+
+// drawSettingValue shows a setting as the page of a release does, and returns where the
+// description starts.
+func drawSettingValue(c page.Canvas, s page.Snapshot, rec domain.Record, x, y, right int, st value.Style) int {
+	w := min(40, right-x)
+	if w < 4 {
+		return x
+	}
+	_, view := value.OfSetting(s, rec)
+	if view.Changed() {
+		c.Screen.SetCell(x-2, y, vt.Cell{Rune: '≠', FG: c.Palette.Amber, BG: st.BG, Width: 1})
+	}
+	value.Draw(c.Screen, x, y, w, value.Shown(s, view), st)
+	return x + w + 2
 }
 
 func titleMatchSpans(titleProp, titleText string, matcher domain.FilterMatcher) []domain.Span {

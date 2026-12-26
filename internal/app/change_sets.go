@@ -102,28 +102,12 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 		}
 	}
 
-	resolveSettingValueSpec := func(base domain.PropertySpec) domain.PropertySpec {
-		if preview.Kind != "setting" || base.Name != "value" {
-			return base
-		}
-		if vt := strings.TrimSpace(preview.StringProp("valueType")); vt != "" {
-			base.Type = domain.PropertyType(vt)
-		}
-		if tk := strings.TrimSpace(preview.StringProp("targetKind")); tk != "" {
-			base.TargetKind = tk
-		}
-		if opts := extractStringSlice(preview.Props["options"]); len(opts) > 0 {
-			base.Options = opts
-		}
-		return base
-	}
-
 	fields := make([]form.Field, 0, len(schema.Properties)+len(preview.Props)+3)
 	seen := map[string]bool{}
 
 	if hasSchema {
 		for _, ps := range schema.Properties {
-			ps = resolveSettingValueSpec(ps)
+			ps = domain.ValueSpec(preview, ps)
 			val, exists := preview.Props[ps.Name]
 			if !exists {
 				val, _ = preview.Prop(ps.Name)
@@ -156,7 +140,7 @@ func (a *App) openEditFormFromChange(current domain.Record, oldValues map[string
 	sort.Strings(extraKeys)
 	for _, k := range extraKeys {
 		val := preview.Props[k]
-		ps := resolveSettingValueSpec(domain.PropertySpec{Name: k})
+		ps := domain.ValueSpec(preview, domain.PropertySpec{Name: k})
 		fields = append(fields, form.Field{
 			Name:       k,
 			Label:      k,

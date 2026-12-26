@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/keybind"
 )
 
 func (p *Page) pickColor() []page.Effect {
@@ -175,54 +176,26 @@ func (p *Page) applyRebind(rawKey string) []page.Effect {
 	if !ok {
 		return nil
 	}
-	key := strings.TrimSpace(rawKey)
 	if e.hasBinding {
-		if key == "" {
-			p.pendingStatus = "Disabled binding for " + e.actionID
-			return []page.Effect{
-				page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"enabled": false}, Status: true, Action: "binding.disable"},
-			}
-		}
-		use := p.data.keyUseOf(e.mode, key, e.binding.StringProp("when"), e.binding.ID)
-		if refused, no := use.refusal(key, e.mode); no {
-			return refused
-		}
-		p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)%s", key, e.actionID, e.mode, use.note())
-		return []page.Effect{
-			page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"key": key, "enabled": true}, Status: true, Action: "binding.rebind"},
-		}
+		return p.saying(keybind.Rebind(p.data.allBindings(), e.binding, rawKey))
 	}
-	if key == "" {
-		return nil
-	}
-	mode := p.targetModeForEntry(e)
-	prio := 10
-	if strings.HasPrefix(mode, "minor.") {
-		prio = 60
-	}
-	when := e.when
+	return p.bind(e.actionID, e.title, e.when, p.targetModeForEntry(e), rawKey)
+}
+
+// bind gives an action a key in mode. In a minor mode it works on this noun.
+func (p *Page) bind(actionID, label, when, mode, key string) []page.Effect {
 	if when == "" && strings.HasPrefix(mode, "minor.") {
 		when = "focusedKind==" + p.kind
 	}
-	use := p.data.keyUseOf(mode, key, when, "")
-	if refused, no := use.refusal(key, mode); no {
-		return refused
+	return p.saying(keybind.Bind(p.data.allBindings(), page.Action{ID: actionID, Title: label, Mode: mode, When: when}, key))
+}
+
+// saying keeps what to say once the effects are done.
+func (p *Page) saying(said string, out []page.Effect) []page.Effect {
+	if said != "" {
+		p.pendingStatus = said
 	}
-	p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)%s", key, e.actionID, mode, use.note())
-	return []page.Effect{
-		page.Create{
-			Kind: "binding",
-			Props: map[string]any{
-				"key":      key,
-				"mode":     mode,
-				"action":   e.actionID,
-				"label":    e.title,
-				"when":     when,
-				"priority": prio,
-				"enabled":  true,
-			},
-		},
-	}
+	return out
 }
 
 func (p *Page) toggleSelectedBinding() []page.Effect {
@@ -233,15 +206,7 @@ func (p *Page) toggleSelectedBinding() []page.Effect {
 	if !e.hasBinding {
 		return p.rebindSelected()
 	}
-	next := !e.enabled // turning one on again is never refused: shared keys are told apart by their guards
-	state := "off"
-	if next {
-		state = "on"
-	}
-	p.pendingStatus = fmt.Sprintf("Binding %s (%s) -> %s", e.key, e.actionID, state)
-	return []page.Effect{
-		page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"enabled": next}, Status: true, Action: "binding.toggle"},
-	}
+	return p.saying(keybind.Toggle(e.binding))
 }
 
 func (p *Page) removeSelectedBinding() []page.Effect {
@@ -311,33 +276,9 @@ func (p *Page) applyCreateBinding(raw string) []page.Effect {
 		return nil
 	}
 	mode := p.targetModeForEntry(actionEntry{actionID: actID})
-	prio := 10
-	when := ""
-	if strings.HasPrefix(mode, "minor.") {
-		prio = 60
-		when = "focusedKind==" + p.kind
-	}
-	use := p.data.keyUseOf(mode, key, when, "")
-	if refused, no := use.refusal(key, mode); no {
-		return refused
-	}
 	label := actID
 	if spec, has := p.data.actionSpec(actID); has {
 		label = cmp.Or(spec.ShortLabel, spec.Title, actID)
 	}
-	p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)%s", key, actID, mode, use.note())
-	return []page.Effect{
-		page.Create{
-			Kind: "binding",
-			Props: map[string]any{
-				"key":      key,
-				"mode":     mode,
-				"action":   actID,
-				"label":    label,
-				"when":     when,
-				"priority": prio,
-				"enabled":  true,
-			},
-		},
-	}
+	return p.bind(actID, label, "", mode, key)
 }

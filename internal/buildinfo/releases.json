@@ -1,0 +1,267 @@
+[
+{"version":"v0.3.105","since":"v0.3.104",
+"settings":[
+{"what":"new","now":{"id":"history.keep_all","title":"Keep Every Change in the History","value":false}}
+]},
+{"version":"v0.3.104","since":"v0.3.103",
+"settings":[
+{"what":"new","now":{"id":"summary.calls_per_hour","title":"Summary Calls per Hour","value":60}}
+]},
+{"version":"v0.3.103","since":"v0.3.102",
+"keys":[
+{"what":"new","now":{"id":"bind.page.gQ","title":"my questions","action":"ui.page.goto","key":"g Q","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.decision.answer","title":"answer","action":"decision.answer","key":"a","mode":"minor.decision","when":"focusedKind==decision"}}
+,{"what":"new","now":{"id":"spec.decision.dismiss","title":"dismiss","action":"decision.dismiss","key":"x","mode":"minor.decision","when":"focusedKind==decision"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.decisions_page","title":"Decisions and My Questions Pages","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"decision.answer","title":"Answer a decision","key":"a"}}
+,{"what":"new","now":{"id":"decision.ask","title":"Ask the owner to decide"}}
+,{"what":"new","now":{"id":"decision.dismiss","title":"Dismiss a decision","key":"x"}}
+,{"what":"new","now":{"id":"decision.reopen","title":"Open a decision again"}}
+],
+"pages":[
+{"what":"new","now":{"id":"my_questions","title":"My questions"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"decision","title":"Decisions"}}
+]},
+{"version":"v0.3.102","since":"v0.3.101",
+"settings":[
+{"what":"new","now":{"id":"ui.whatsnew_here","title":"What's New: Where You Are","value":true}}
+]},
+{"version":"v0.3.101","since":"v0.3.100"},
+{"version":"v0.3.100","since":"v0.3.99",
+"settings":[
+{"what":"new","now":{"id":"topics.calls_per_hour","title":"Topic Calls per Hour","value":60}}
+,{"what":"new","now":{"id":"topics.model","title":"Model That Sorts by Topic","value":"haiku"}}
+,{"what":"new","now":{"id":"topics.sort","title":"Sort Conversations by Topic","value":true}}
+,{"what":"new","now":{"id":"ui.by_pane_topics","title":"Topics in By Pane","value":true}}
+,{"what":"new","now":{"id":"ui.topics_page","title":"Topics Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"topic.change","title":"Change the topic of an exchange"}}
+,{"what":"new","now":{"id":"topic.create","title":"New topic"}}
+,{"what":"new","now":{"id":"topic.link","title":"Link an exchange to a topic"}}
+,{"what":"new","now":{"id":"topic.list","title":"List topics"}}
+,{"what":"new","now":{"id":"topic.merge","title":"Merge topic into another"}}
+,{"what":"new","now":{"id":"topic.move","title":"Move topic below another"}}
+,{"what":"new","now":{"id":"topic.rename","title":"Rename topic"}}
+,{"what":"new","now":{"id":"topic.sort","title":"Sort an exchange by topic again"}}
+,{"what":"new","now":{"id":"topic.sort_older","title":"Sort older conversations by topic"}}
+,{"what":"new","now":{"id":"topic.status","title":"How the sorting by topic goes"}}
+,{"what":"new","now":{"id":"topic.turns","title":"List what was said about a topic"}}
+,{"what":"new","now":{"id":"topic.unlink","title":"Take a topic off an exchange"}}
+,{"what":"new","now":{"id":"ui.page.topics","title":"Open Topics"}}
+],
+"pages":[
+{"what":"new","now":{"id":"topics","title":"Topics"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"topic","title":"Topics"}}
+]},
+{"version":"v0.3.99","since":"v0.3.98",
+"settings":[
+{"what":"new","now":{"id":"ui.nouns_page","title":"Nouns Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"noun.missing_action","title":"Add missing action for noun"}}
+,{"what":"new","now":{"id":"noun.sync_tailors","title":"Sync tailor tasks and lanes for every noun"}}
+,{"what":"new","now":{"id":"ui.page.nouns","title":"Open Nouns"}}
+],
+"pages":[
+{"what":"new","now":{"id":"nouns","title":"Nouns"}}
+]},
+{"version":"v0.3.98","since":"v0.3.97",
+"settings":[
+{"what":"new","now":{"id":"pane.shell_message_minutes","title":"Ask Again for a Plain Shell After (minutes)","value":60}}
+],
+"actions":[
+{"what":"new","now":{"id":"message.move","title":"Send message to another pane"}}
+]},
+{"version":"v0.3.97","since":"v0.3.96"},
+{"version":"v0.3.96","since":"v0.3.95",
+"settings":[
+{"what":"new","now":{"id":"ui.enter_opens_home","title":"Enter Opens a Record Where You Work on It","value":true}}
+]},
+{"version":"v0.3.95","since":"v0.3.94",
+"settings":[
+{"what":"new","now":{"id":"signals.turn_text","title":"Text of Agent Turns","value":"agent"}}
+]},
+{"version":"v0.3.94","since":"v0.3.93"},
+{"version":"v0.3.93","since":"v0.3.92",
+"settings":[
+{"what":"new","now":{"id":"ui.by_pane_page","title":"By Pane Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.page.by_pane","title":"Open By pane"}}
+],
+"pages":[
+{"what":"new","now":{"id":"by_pane","title":"By pane"}}
+]},
+{"version":"v0.3.92","since":"v0.3.91",
+"keys":[
+{"what":"new","now":{"id":"spec.ui.work.next_tab","title":"next tab","action":"ui.work.next_tab","key":")","mode":"normal","when":"workTab==true"}}
+,{"what":"new","now":{"id":"spec.ui.work.prev_tab","title":"prev tab","action":"ui.work.prev_tab","key":"(","mode":"normal","when":"workTab==true"}}
+,{"what":"changed","now":{"id":"spec.worktree.cleanup","title":"cleanup worktree","action":"worktree.cleanup","key":"x","mode":"minor.worktree","when":"focusedKind==worktree && page!=worktrees && page!=repos"},"was":{"id":"spec.worktree.cleanup","title":"cleanup worktree","action":"worktree.cleanup","key":"x","mode":"minor.worktree","when":"focusedKind==worktree"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.work_page","title":"Work Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.page.repos","title":"Open Repos"}}
+,{"what":"new","now":{"id":"ui.page.worktrees","title":"Open Worktrees"}}
+,{"what":"new","now":{"id":"ui.work.next_tab","title":"Next Work tab","key":")"}}
+,{"what":"new","now":{"id":"ui.work.prev_tab","title":"Previous Work tab","key":"("}}
+],
+"pages":[
+{"what":"new","now":{"id":"repos","title":"Repos"}}
+,{"what":"new","now":{"id":"worktrees","title":"Worktrees"}}
+]},
+{"version":"v0.3.91","since":"v0.3.90",
+"settings":[
+{"what":"new","now":{"id":"agent.message_checker","title":"Check Messages Between Agents","value":"off"}}
+,{"what":"new","now":{"id":"agent.message_checker_model","title":"Model That Checks Messages","value":"haiku"}}
+]},
+{"version":"v0.3.90","since":"v0.3.89",
+"keys":[
+{"what":"new","now":{"id":"spec.ui.change.steps_close","title":"close steps","action":"ui.change.steps_close","key":"_","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.whatsnew_count","title":"What's New Count","value":true}}
+,{"what":"new","now":{"id":"ui.whatsnew_page","title":"What's New Page","value":true}}
+,{"what":"new","now":{"id":"ui.whatsnew_strip","title":"What's New Steps Strip","value":true}}
+,{"what":"new","now":{"id":"whatsnew.new_versions","title":"What's New: Versions That Start As New","value":3}}
+],
+"actions":[
+{"what":"new","now":{"id":"change.check","title":"Check the changes of a release"}}
+,{"what":"new","now":{"id":"change.mark","title":"Mark a change"}}
+,{"what":"new","now":{"id":"ui.change.steps_close","title":"Close the steps strip","key":"_"}}
+,{"what":"new","now":{"id":"ui.change.try","title":"Take me there"}}
+,{"what":"new","now":{"id":"ui.page.whatsnew","title":"Open What's new"}}
+],
+"pages":[
+{"what":"new","now":{"id":"whatsnew","title":"What's new"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"change","title":"Changes"}}
+]},
+{"version":"v0.3.89","since":"v0.3.88",
+"keys":[
+{"what":"new","now":{"id":"spec.ui.page.coordination","title":"coordination","action":"ui.page.coordination","key":"g u","mode":"normal"}}
+]},
+{"version":"v0.3.88","since":"v0.3.87",
+"settings":[
+{"what":"new","now":{"id":"pane.set_draft_aside","title":"Set Your Draft Aside While You Are Away","value":true}}
+,{"what":"changed","now":{"id":"pane.message_queue","title":"Messages to Panes","value":"when away"},"was":{"id":"pane.message_queue","title":"Messages to Panes","value":"ask"}}
+]},
+{"version":"v0.3.87","since":"v0.3.86"},
+{"version":"v0.3.86","since":"v0.3.85",
+"settings":[
+{"what":"new","now":{"id":"ui.coordination_page","title":"Coordination Page","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"coordination.check","title":"Check Coordination"}}
+,{"what":"new","now":{"id":"coordination.claim_release","title":"Take the release turn"}}
+,{"what":"new","now":{"id":"coordination.done","title":"Report your work done"}}
+,{"what":"new","now":{"id":"coordination.free_release","title":"Free a left release turn"}}
+,{"what":"new","now":{"id":"coordination.release_done","title":"Give the release turn back"}}
+,{"what":"new","now":{"id":"coordination.report","title":"Report your work"}}
+,{"what":"new","now":{"id":"ui.page.coordination","title":"Open Coordination"}}
+],
+"pages":[
+{"what":"new","now":{"id":"coordination","title":"Coordination"}}
+]},
+{"version":"v0.3.85","since":"v0.3.84"},
+{"version":"v0.3.84","since":"v0.3.83",
+"keys":[
+{"what":"new","now":{"id":"bind.page.checklists","title":"checklists","action":"ui.page.goto","key":"g O","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.checklists_split","title":"Checklists Split Sidebar","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"ui.page.checklists","title":"Open Checklists page"}}
+],
+"pages":[
+{"what":"new","now":{"id":"checklists","title":"Checklists"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"checklist","title":"Checklists"}}
+,{"what":"new","now":{"id":"checklist_item","title":"Checklist Items"}}
+]},
+{"version":"v0.3.83","since":"v0.3.82",
+"settings":[
+{"what":"new","now":{"id":"signals.pin_prompt_artifacts","title":"Auto-Star & Pin Prompt Artifacts","value":true}}
+]},
+{"version":"v0.3.82","since":"v0.3.81",
+"keys":[
+{"what":"new","now":{"id":"spec.message.approve","title":"send","action":"message.approve","key":"S","mode":"minor.message","when":"focusedKind==message"}}
+,{"what":"new","now":{"id":"spec.message.drop","title":"drop","action":"message.drop","key":"x","mode":"minor.message","when":"focusedKind==message"}}
+,{"what":"new","now":{"id":"spec.message.let_through","title":"let messages through","action":"message.let_through","key":"g z","mode":"normal"}}
+,{"what":"new","now":{"id":"spec.message.wait","title":"wait","action":"message.wait","key":"w","mode":"minor.message","when":"focusedKind==message"}}
+,{"what":"new","now":{"id":"spec.ui.message.review","title":"waiting messages","action":"ui.message.review","key":"g n","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"pane.let_messages_through","title":"Let Messages Through Until I Am Back","value":false}}
+,{"what":"new","now":{"id":"pane.message_queue","title":"Messages to Panes","value":"ask"}}
+,{"what":"new","now":{"id":"ui.pane_queue_theme","title":"Theme for a Pane With Messages","value":"waiting-messages"}}
+],
+"actions":[
+{"what":"new","now":{"id":"message.approve","title":"Give the okay for a message","key":"S"}}
+,{"what":"new","now":{"id":"message.drop","title":"Drop message","key":"x"}}
+,{"what":"new","now":{"id":"message.edit","title":"Edit message"}}
+,{"what":"new","now":{"id":"message.let_through","title":"Let messages through until I am back","key":"g z"}}
+,{"what":"new","now":{"id":"message.list","title":"List messages"}}
+,{"what":"new","now":{"id":"message.send","title":"Send message to pane"}}
+,{"what":"new","now":{"id":"message.wait","title":"Let a message wait","key":"w"}}
+,{"what":"new","now":{"id":"ui.message.review","title":"Review waiting messages","key":"g n"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"message","title":"Messages"}}
+]},
+{"version":"v0.3.81","since":"v0.3.80",
+"settings":[
+{"what":"new","now":{"id":"ui.pane_noise_free_artifacts","title":"Noise-Free: Show Artifacts","value":false}}
+,{"what":"new","now":{"id":"ui.pane_noise_free_default","title":"Noise-Free Pane View Default","value":false}}
+,{"what":"new","now":{"id":"ui.pane_noise_free_prompts","title":"Noise-Free: Show Prompts","value":true}}
+,{"what":"new","now":{"id":"ui.pane_noise_free_responses","title":"Noise-Free: Show Responses","value":true}}
+,{"what":"new","now":{"id":"ui.pane_noise_free_thinking","title":"Noise-Free: Show Thinking","value":false}}
+,{"what":"new","now":{"id":"ui.pane_noise_free_tools","title":"Noise-Free: Show Tools & Commands","value":false}}
+]},
+{"version":"v0.3.80","since":"v0.3.79"},
+{"version":"v0.3.79","since":"v0.3.78"},
+{"version":"v0.3.78","since":"v0.3.77"},
+{"version":"v0.3.77","since":"v0.3.76",
+"settings":[
+{"what":"new","now":{"id":"git.create_projects","title":"Create Projects for Repos","value":true}}
+,{"what":"new","now":{"id":"git.ignore_paths","title":"Ignored Git Folders","value":""}}
+,{"what":"new","now":{"id":"git.track_repos","title":"Track Git Repos","value":true}}
+,{"what":"new","now":{"id":"ui.prototypes_work_pages_first","title":"Work Pages First on Prototypes","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"repo.sync","title":"Sync git repo"}}
+,{"what":"new","now":{"id":"worktree.link","title":"Link worktree"}}
+,{"what":"new","now":{"id":"worktree.unlink","title":"Unlink worktree"}}
+]},
+{"version":"v0.3.76","since":"v0.3.75",
+"settings":[
+{"what":"new","now":{"id":"agent.hooks","title":"Agent Hooks","value":true}}
+]},
+{"version":"v0.3.75","since":"v0.3.74"},
+{"version":"v0.3.74","since":"v0.3.73",
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_layout","title":"Tasks Page Layout","value":"lanes"}}
+]},
+{"version":"v0.3.73","since":"v0.3.72"},
+{"version":"v0.3.72","since":"v0.3.71",
+"settings":[
+{"what":"new","now":{"id":"ui.project_colors","title":"Project Colors on Panes & Tasks","value":true}}
+]},
+{"version":"v0.3.71","since":"v0.3.70",
+"settings":[
+{"what":"new","now":{"id":"ui.today_includes_subtasks","title":"Today Includes Subtasks","value":true}}
+]}
+]
