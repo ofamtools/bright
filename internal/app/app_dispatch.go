@@ -183,6 +183,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 	case "ui.page.pin":
 		_, msg, err := a.togglePinPage(domain.FormatValue(args["page"]))
 		return dispatch.Result{Message: msg}, true, err
+	case "ui.tabs.focus", "ui.tabs.fold", "ui.tabs.open", "ui.tabs.pin", "ui.tabs.close", "ui.tabs.group":
+		return a.sideTabsAction(actionID, args), true, nil
 	case "ui.page.pins":
 		a.openPagePinsEditor()
 		return dispatch.Result{Message: "Opened Page Pins & Tailored Editors"}, true, nil

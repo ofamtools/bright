@@ -67,6 +67,7 @@ type App struct {
 	system      *systemHost
 	steps       *stepsStrip
 	pageTabs    *pageTabs
+	sideTabs    *sideTabs
 	run         *actionRun
 	calls       *windowCalls
 	localWebSrv *web.Server
@@ -128,6 +129,7 @@ func New(opts Options) *App {
 		system:      &systemHost{},
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
+		sideTabs:    &sideTabs{},
 		run:         &actionRun{},
 		calls:       &windowCalls{},
 		demo:        opts.Demo,

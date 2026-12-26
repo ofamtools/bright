@@ -19,6 +19,17 @@ type pageTabs struct {
 	hidden int       // pages with a sign that are not in the bar
 	here   string    // the page that the owner is on
 	ends   time.Time // when the next tab goes
+	news   string    // a page that was new when it was opened and is still on the screen
+}
+
+// opened records that a page with a sign is looked at now.
+func (t *pageTabs) opened(id string) { t.news = id }
+
+func (t *pageTabs) reading() string {
+	if t.news != t.here {
+		return ""
+	}
+	return t.news
 }
 
 func (t *pageTabs) shown() []string { return t.ids }
@@ -184,6 +195,7 @@ func (a *App) notePageLook() {
 		return
 	}
 	if rec, ok := a.storedRecord(domain.Ref{Kind: "page", ID: here}); ok && rec.BoolProp("unread") {
+		a.pageTabs.opened(here)
 		a.sawPage(here)
 	}
 }

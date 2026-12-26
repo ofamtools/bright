@@ -34,20 +34,20 @@ const (
 	pageChecklists pageID = "checklists"
 )
 
-var pageOrder = []struct {
+type mainPage struct {
 	id    pageID
 	num   string
 	label string
-}{
-	{pageFocus, "1", "Focus"},
-	{pageFeed, "2", "Feed"},
-	{pageAgents, "3", "Agents"},
-	{pageTasks, "4", "Tasks"},
-	{pagePipelines, "5", "Pipelines"},
-	{pageData, "6", "Data"},
-	{pageConfig, "7", "Config"},
-	{pageQuestions, "8", "Decisions"},
-	{pagePrototypes, "9", "Prototypes"},
+}
+
+var pageOrder = mainPages()
+
+func mainPages() []mainPage {
+	var out []mainPage
+	for _, p := range domain.MainPages() {
+		out = append(out, mainPage{id: pageID(p.ID), num: p.Key, label: p.Title})
+	}
+	return out
 }
 
 type overlayKind string
@@ -245,6 +245,14 @@ func (c *dataCache) settingValue(id, missing string) string {
 	return missing
 }
 
+func (c *dataCache) setting(id string) (domain.Record, bool) {
+	i := slices.IndexFunc(c.settings, func(rec domain.Record) bool { return rec.ID == id })
+	if i < 0 {
+		return domain.Record{}, false
+	}
+	return c.settings[i], true
+}
+
 func (c *dataCache) theme(id string) (domain.Record, bool) {
 	i := slices.IndexFunc(c.themes, func(rec domain.Record) bool { return rec.ID == id })
 	if i < 0 {
@@ -342,9 +350,11 @@ func (u *uiState) projectMembers(id string) map[domain.Ref]bool {
 func (u *uiState) settingString(id, fallback string) string {
 	return u.cache.settingString(id, fallback)
 }
-func (u *uiState) settingValue(id, missing string) string { return u.cache.settingValue(id, missing) }
-func (u *uiState) theme(id string) (domain.Record, bool)  { return u.cache.theme(id) }
-func (u *uiState) cacheEpoch() int64                      { return u.cache.loadedEpoch() }
+func (u *uiState) settingValue(id, missing string) string  { return u.cache.settingValue(id, missing) }
+func (u *uiState) setting(id string) (domain.Record, bool) { return u.cache.setting(id) }
+func (u *uiState) setWinPrefix()                           { u.winPrefixPending = true }
+func (u *uiState) theme(id string) (domain.Record, bool)   { return u.cache.theme(id) }
+func (u *uiState) cacheEpoch() int64                       { return u.cache.loadedEpoch() }
 func (u *uiState) cachedRecords(kind string, keep func(domain.Record) bool) []domain.Record {
 	return u.cache.records(kind, keep)
 }
@@ -413,6 +423,9 @@ func (a *App) activeSearchBuf() *textedit.Buffer {
 }
 
 func (a *App) focusedRecord() (domain.Record, bool) {
+	if a.sideTabs.isActing() {
+		return domain.Record{}, false
+	}
 	if a.tasksModalOpen() {
 		f, _ := a.modalFacts(overlayTasks)
 		return f.Focused, f.HasFocused
@@ -456,6 +469,10 @@ func (a *App) baseFacts() domain.Facts {
 	}
 	if a.onWorkTab() >= 0 {
 		f.Extra = map[string]string{"workTab": "true"}
+	}
+	if a.sideTabs.hasKeys() {
+		f.Page, f.FocusedKind, f.FocusedID, f.HasFocus = sideTabsPage, "", "", false
+		f.Extra = map[string]string{"sideTabs": "keys"}
 	}
 	f.MinorModes = a.minorModesForFacts(f)
 	return f

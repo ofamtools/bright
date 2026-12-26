@@ -1,0 +1,519 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"bright/internal/dispatch"
+	"bright/internal/domain"
+	"bright/internal/keymap"
+	"bright/internal/page"
+	"bright/internal/page/agents"
+)
+
+const (
+	foldedTabs    = 6
+	sideTabsPage  = "side_tabs" // the page name in the facts while the keys are in the list
+	groupTarget   = "group:"
+	taskTarget    = "task:"
+	allPanes      = taskTarget + "all"
+	sideTabsFixed = 6 // rows that the list must have left to scroll below the main pages
+)
+
+// The three window sizes and the width of the list, in the order in which a window keeps them.
+var sideTabsKept = [4]string{domain.SideTabsWideSetting, domain.SideTabsMiddleSetting, domain.SideTabsSmallSetting, domain.SideTabsWidthSetting}
+
+const sideWidth = 3
+
+// sideTabs is the list of pages at the side of this window. What it keeps is its own: folding
+// the list here changes no other open window.
+type sideTabs struct {
+	loaded bool
+	kept   [4]string
+	opened map[string]bool // groups that are not as they are at first
+	keys   bool            // the keys are in the list
+	acting bool            // one of these keys is at work
+	at     int
+	on     string // the row with the keys
+	top    int
+	drags  bool
+}
+
+func (t *sideTabs) isLoaded() bool  { return t.loaded }
+func (t *sideTabs) row() string     { return t.on }
+func (t *sideTabs) goTo(row string) { t.on = row }
+func (t *sideTabs) hasKeys() bool   { return t.keys }
+func (t *sideTabs) isActing() bool  { return t.acting }
+
+// adopt takes what changed from one moment to the other, or everything at first.
+func (t *sideTabs) adopt(before, after [4]string) {
+	for i := range after {
+		if !t.loaded || before[i] != after[i] {
+			t.kept[i] = after[i]
+		}
+	}
+	t.loaded = true
+}
+
+func (t *sideTabs) keep(i int, value string) { t.kept[i] = value }
+func (t *sideTabs) keptFor(i int) string     { return t.kept[i] }
+
+func (t *sideTabs) width() int {
+	n, _ := strconv.Atoi(t.kept[sideWidth])
+	return max(16, min(cmp.Or(n, 22), 40))
+}
+
+func (t *sideTabs) enter(row string) { t.keys, t.on, t.at = true, row, -1 }
+func (t *sideTabs) leave()           { t.keys = false }
+
+// isOpen is whether a group shows its rows. The tasks are closed at first, the others open.
+func (t *sideTabs) isOpen(group string) bool { return t.opened[group] == (group == domain.PagesTask) }
+
+func (t *sideTabs) toggle(group string) {
+	if t.opened == nil {
+		t.opened = map[string]bool{}
+	}
+	t.opened[group] = !t.opened[group]
+}
+
+func (t *sideTabs) act(run func()) {
+	t.acting = true
+	defer func() { t.acting = false }()
+	run()
+}
+
+// place finds the row with the keys. When that row is gone, the one at its place gets them.
+func (t *sideTabs) place(targets []string) int {
+	if i := slices.Index(targets, t.on); i >= 0 {
+		t.at = i
+	} else if len(targets) > 0 {
+		t.at = clampIdx(t.at, len(targets))
+		t.on = targets[t.at]
+	}
+	return t.at
+}
+
+func (t *sideTabs) choose(targets []string, i int) {
+	if i >= 0 && i < len(targets) {
+		t.at, t.on = i, targets[i]
+	}
+}
+
+func (t *sideTabs) scroll(delta int) { t.top += delta }
+
+// settleScroll gives the first of n rows to show in h, with row at in sight if it is not -1.
+func (t *sideTabs) settleScroll(at, n, h int) int {
+	if at >= 0 {
+		t.top = max(min(t.top, at), at-h+1)
+	}
+	t.top = max(0, min(t.top, n-h))
+	return t.top
+}
+
+func (t *sideTabs) drag(on bool) (was bool) {
+	was, t.drags = t.drags, on
+	return was
+}
+
+// sideRow is a line of the list: a page, a task, or the head of a group.
+type sideRow struct {
+	page   domain.PageRow
+	target string
+	head   bool
+	rows   int // of the group of a head
+}
+
+func sideTarget(p domain.PageRow) string {
+	switch p.Kind {
+	case "page":
+		return "page:" + p.ID
+	case "task":
+		return taskTarget + p.ID
+	}
+	return p.ID
+}
+
+func (a *App) sideTabsOn() bool {
+	return a.ui.settingValue(domain.TabsPlaceSetting, domain.TabsAtSide) != domain.TabsAtTop
+}
+
+func (a *App) savedSideTabs() (saved [4]string) {
+	for i, id := range sideTabsKept {
+		if rec, ok := a.ui.setting(id); ok {
+			saved[i] = domain.SettingChosen(rec)
+		}
+	}
+	return saved
+}
+
+// windowSize is the place in sideTabsKept of what holds for a window this wide.
+func (a *App) windowSize(sw int) int {
+	switch {
+	case sw >= a.settingInt(domain.SideTabsOpenSetting, 150):
+		return 0
+	case sw >= a.settingInt(domain.SideTabsFoldSetting, 100):
+		return 1
+	}
+	return 2
+}
+
+// sideTabsState is how the list stands beside the page. A zoomed pane has the whole window.
+func (a *App) sideTabsState(sw int) string {
+	if !a.sideTabs.isLoaded() {
+		a.sideTabs.adopt([4]string{}, a.savedSideTabs())
+	}
+	if a.ui.onPage(pageAgents) && a.agentsZoomed() || a.prototypeFullStage() {
+		return domain.SideTabsHidden
+	}
+	return cmp.Or(a.sideTabs.keptFor(a.windowSize(sw)), domain.SideTabsOpen)
+}
+
+// sideTabsWidth is the room that the list takes from the page. It is the same on every page and
+// while the list lies over the page, so that no pane changes its size for that.
+func (a *App) sideTabsWidth(sw int) int {
+	if !a.sideTabsOn() {
+		return 0
+	}
+	switch a.sideTabsState(sw) {
+	case domain.SideTabsOpen:
+		return min(a.sideTabs.width(), sw/2)
+	case domain.SideTabsFolded:
+		return foldedTabs
+	}
+	return 0
+}
+
+// sideTabsOverWidth is the width of the list while it lies over the page: it is not open, but
+// has the keys. Otherwise it is 0.
+func (a *App) sideTabsOverWidth(sw int) int {
+	if a.sideTabsOn() && a.sideTabs.hasKeys() && a.sideTabsState(sw) != domain.SideTabsOpen {
+		return min(a.sideTabs.width(), sw-1)
+	}
+	return 0
+}
+
+// pageRows is the list of pages, as page.tabs gives it to agents. The titles of the tasks are
+// only looked up while that group is open.
+func (a *App) pageRows() []domain.PageRow {
+	in := domain.PageListInput{
+		Pages: a.findRecords("page", ""), Asks: a.openAgentQuestionCount(),
+		Now: time.Now(), Keep: a.pageTabsKeep(), NewTabs: a.pageTabsOn(),
+		Here: a.openPageID(), Reading: a.pageTabs.reading(),
+	}
+	in.Main, in.Pinned = domain.ListedPages(a.pinnedPageTokens(), func(id string) bool { return a.settingBool(id, true) })
+	tasks := a.sideTabs.isOpen(domain.PagesTask)
+	if tasks {
+		in.TaskTitle = a.taskTitleByID
+	}
+	if a.mux != nil {
+		for _, p := range a.mux.List() {
+			if p.Status == "exited" {
+				continue
+			}
+			if tasks {
+				p = a.enrichPaneInfo(p)
+			}
+			in.Panes = append(in.Panes, domain.PaneWork{Task: p.TaskID, Status: p.Status})
+		}
+	}
+	return domain.PageList(in)
+}
+
+// sideRows are the lines of the list, with a head above the new and the pinned pages.
+func (a *App) sideRows() []sideRow {
+	pages := a.pageRows()
+	rows := make([]sideRow, 0, len(pages)+4)
+	for i, p := range pages {
+		if p.Group == domain.PagesNew || p.Group == domain.PagesPinned {
+			if i == 0 || pages[i-1].Group != p.Group {
+				n := 0
+				for _, other := range pages[i:] {
+					if other.Group == p.Group {
+						n++
+					}
+				}
+				rows = append(rows, sideRow{page: domain.PageRow{Group: p.Group}, target: groupTarget + p.Group, head: true, rows: n})
+			}
+			if !a.sideTabs.isOpen(p.Group) {
+				if p.Sign != "" {
+					rows[len(rows)-1].page.Sign = p.Sign
+				}
+				continue
+			}
+		}
+		rows = append(rows, sideRow{page: p, target: sideTarget(p)})
+		if p.ID == string(pageAgents) && p.Kind == "builtin" && a.sideTabs.isOpen(domain.PagesTask) {
+			rows = append(rows, sideRow{page: domain.PageRow{Group: domain.PagesTask, Kind: "task", Title: "All panes"}, target: allPanes})
+		}
+	}
+	return rows
+}
+
+// sideTargets are the rows that the keys can be on.
+func (a *App) sideTargets(rows []sideRow) []string {
+	var out []string
+	for _, row := range rows {
+		if !row.head || !a.sideTabs.isOpen(row.page.Group) {
+			out = append(out, row.target)
+		}
+	}
+	return out
+}
+
+// sideTabsAsTabs are the pages for [ and ], in the order of the list. As in the top bar, Today
+// and Work are among them when they are pinned.
+func (a *App) sideTabsAsTabs() []topTab {
+	var tabs []topTab
+	for _, p := range a.pageRows() {
+		t, ok := sideTopTab(p)
+		if ok && (p.Group != domain.PagesMain || p.Key != "" || a.isPageTokenPinned(p.Token)) {
+			tabs = append(tabs, t)
+		}
+	}
+	return tabs
+}
+
+// sideTopTab is the tab of a row. A task has none.
+func sideTopTab(p domain.PageRow) (topTab, bool) {
+	switch p.Kind {
+	case "page":
+		return topTab{id: pageCustom, customID: p.ID, label: p.Title, pinned: true, sign: p.Sign}, true
+	case "builtin":
+		return topTab{id: pageID(p.ID), num: p.Key, label: p.Title, pinned: p.Token != ""}, true
+	}
+	return topTab{}, false
+}
+
+func (a *App) sideRowShows(row sideRow, open string) bool {
+	switch row.page.Kind {
+	case "page":
+		return a.ui.onPage(pageCustom) && row.page.ID == open
+	case "task":
+		return a.ui.onPage(pageAgents) && a.agentsFacts().Extra["workspace"] == row.page.ID
+	}
+	return !row.head && a.tabShows(topTab{id: pageID(row.page.ID)}, open)
+}
+
+func (a *App) sideTabsMotion() motionTarget {
+	targets := a.sideTargets(a.sideRows())
+	_, h := a.screen.Size()
+	return motionTarget{
+		get: func() int { return a.sideTabs.place(targets) }, set: func(i int) { a.sideTabs.choose(targets, i) },
+		size: len(targets), rows: max(1, h-6), cols: 1,
+		viewTop: 0, viewBottom: max(0, len(targets)-1), hasViewport: true,
+	}
+}
+
+// focusSideTabs puts the keys on the row of the page that is open.
+func (a *App) focusSideTabs() {
+	open, row := a.openPageID(), ""
+	for _, r := range a.sideRows() {
+		if r.page.Kind != "task" && a.sideRowShows(r, open) {
+			row = r.target
+		}
+	}
+	a.sideTabs.enter(row)
+}
+
+// sideTabsKey handles a key while the list has the keys. Everything but the ways out goes
+// through the bindings. The record that has the focus in the page is not theirs.
+func (a *App) sideTabsKey(k keymap.Key) {
+	switch {
+	case a.ui.isWinPrefixPending():
+		a.resetPrefixes()
+		if slices.Contains([]string{"l", "right", "w", "ctrl+w"}, k.Name) {
+			a.sideTabs.leave()
+		}
+	case k.Name == "esc":
+		if a.keymap.Pending() == "" {
+			a.sideTabs.leave()
+		}
+		a.resetPrefixes()
+	case k.Name == "ctrl+w":
+		a.resetPrefixes()
+		a.ui.setWinPrefix()
+	case k.Name == "backspace" || k.Name == "ctrl+o":
+		a.navBack()
+	default:
+		a.sideTabs.act(func() { a.resolveKey(k) })
+	}
+}
+
+// windowLeft is ctrl+w h: the page goes one part to the left, and from its left edge the keys
+// go into the list.
+func (a *App) windowLeft() {
+	before, _ := a.hostedFacts()
+	a.tellShown(page.Window{Step: -1})
+	if after, _ := a.hostedFacts(); a.sideTabsOn() && !movedInPage(before, after) {
+		a.focusSideTabs()
+	}
+}
+
+// movedInPage is whether the page put its focus somewhere else.
+func movedInPage(before, after page.Facts) bool {
+	if before.Cursor != after.Cursor || before.Pane != after.Pane || before.Focused.Ref() != after.Focused.Ref() || before.Editing != after.Editing || len(before.Extra) != len(after.Extra) {
+		return true
+	}
+	for name, value := range before.Extra {
+		if after.Extra[name] != value {
+			return true
+		}
+	}
+	return false
+}
+
+// settleSideTabs runs after every key and click. A setting that was changed in this window
+// counts here at once, and the keys leave the list when the page or the mode is another one.
+func (a *App) settleSideTabs(saved [4]string, shown string) {
+	if a.sideTabs.isLoaded() {
+		a.sideTabs.adopt(saved, a.savedSideTabs())
+	}
+	if a.sideTabs.hasKeys() && (!a.sideTabsOn() || a.shownPageKey() != shown || a.ui.hasOverlay() || a.ui.isSearchEditing() || a.inputMode() != "normal") {
+		a.sideTabs.leave()
+	}
+}
+
+func (a *App) shownPageKey() string { return string(a.ui.currentPage()) + ":" + a.openPageID() }
+
+// keepSideTabs changes what this window keeps and what a new window starts with.
+func (a *App) keepSideTabs(i int, value string) {
+	a.sideTabs.keep(i, value)
+	if rec, ok := a.ui.setting(sideTabsKept[i]); ok {
+		if err := a.store.KeepChosen(context.Background(), rec.ID, value); err != nil {
+			a.setStatus(err.Error(), true)
+		}
+	}
+}
+
+// foldSideTabs folds an open list, or hides it where hidden is what the setting says, and opens
+// it otherwise.
+func (a *App) foldSideTabs(state string) {
+	sw, _ := a.screen.Size()
+	if state == "" {
+		state = domain.SideTabsOpen
+		if a.sideTabsState(sw) == domain.SideTabsOpen {
+			state = domain.SideTabsFolded
+			if a.ui.settingValue(sideTabsKept[a.windowSize(sw)], "") == domain.SideTabsHidden {
+				state = domain.SideTabsHidden
+			}
+		}
+	}
+	a.keepSideTabs(a.windowSize(sw), state)
+}
+
+func (a *App) sideTabsAction(actionID string, args map[string]any) dispatch.Result {
+	if !a.sideTabsOn() {
+		return dispatch.Result{Message: "The tabs are at the top. The setting “Place of the Tabs” puts them at the side"}
+	}
+	tab := strings.TrimSpace(domain.FormatValue(args["tab"]))
+	if tab == "" {
+		a.sideTabs.place(a.sideTargets(a.sideRows()))
+		tab = a.sideTabs.row()
+	}
+	switch actionID {
+	case "ui.tabs.focus":
+		if a.sideTabs.hasKeys() {
+			a.sideTabs.leave()
+			return dispatch.Result{Message: "The keys are in the page"}
+		}
+		a.focusSideTabs()
+		return dispatch.Result{Message: "The keys are in the list of pages"}
+	case "ui.tabs.fold":
+		a.foldSideTabs(domain.FormatValue(args["state"]))
+		sw, _ := a.screen.Size()
+		return dispatch.Result{Message: "List of pages: " + a.sideTabsState(sw)}
+	case "ui.tabs.group":
+		return a.toggleSideGroup(tab)
+	case "ui.tabs.pin":
+		return a.pinSideTab(tab)
+	case "ui.tabs.close":
+		return a.closeSideTab(tab)
+	}
+	a.openSideTab(tab)
+	return dispatch.Result{}
+}
+
+// openSideTab opens what a row stands for and gives the keys back to the page.
+func (a *App) openSideTab(target string) {
+	if strings.HasPrefix(target, groupTarget) {
+		a.toggleSideGroup(target)
+		return
+	}
+	a.sideTabs.leave()
+	if id, ok := strings.CutPrefix(target, "page:"); ok {
+		a.openCustomPage(id)
+	} else if id, ok := strings.CutPrefix(target, taskTarget); ok {
+		if target == allPanes {
+			id = ""
+		}
+		a.switchPage(pageAgents)
+		a.tell(pageAgents, agents.Workspace(id))
+	} else if target != "" {
+		a.switchPage(pageID(target))
+	}
+}
+
+// toggleSideGroup shows or hides the group of a row. On Agents these are its tasks.
+func (a *App) toggleSideGroup(target string) dispatch.Result {
+	group, ok := strings.CutPrefix(target, groupTarget)
+	for _, row := range a.sideRows() {
+		if !ok && row.target == target {
+			group = row.page.Group
+		}
+	}
+	switch {
+	case target == string(pageAgents) || group == domain.PagesTask:
+		group, target = domain.PagesTask, string(pageAgents)
+	case group == domain.PagesNew || group == domain.PagesPinned:
+		target = groupTarget + group
+	default:
+		return dispatch.Result{Message: "This row has no group: space works on Agents, on new and on pinned pages"}
+	}
+	first := ""
+	a.sideTabs.toggle(group)
+	if a.sideTabs.isOpen(group) && group != domain.PagesTask {
+		for _, row := range a.sideRows() {
+			if first == "" && !row.head && row.page.Group == group {
+				first = row.target
+			}
+		}
+	}
+	a.sideTabs.goTo(cmp.Or(first, target))
+	return dispatch.Result{}
+}
+
+func (a *App) pinSideTab(target string) dispatch.Result {
+	for _, row := range a.sideRows() {
+		if row.target != target || row.page.Token == "" {
+			continue
+		}
+		if row.page.Group == domain.PagesMain {
+			break
+		}
+		_, msg, err := a.togglePinPage(row.page.Token)
+		if err != nil {
+			a.setStatus(err.Error(), true)
+			return dispatch.Result{}
+		}
+		return dispatch.Result{Message: msg}
+	}
+	return dispatch.Result{Message: "Only new and pinned pages can be pinned here. The main pages are always in the list"}
+}
+
+func (a *App) closeSideTab(target string) dispatch.Result {
+	id, ok := strings.CutPrefix(target, "page:")
+	rec, found := a.pageByID(id)
+	switch {
+	case !ok || !found:
+		return dispatch.Result{Message: "Only the tabs of pages of agents can be closed"}
+	case rec.BoolProp("pinned"):
+		return dispatch.Result{Message: rec.Title() + " is pinned: p takes its pin off"}
+	}
+	a.closePageTab(id)
+	a.refreshCacheIfNeeded()
+	return dispatch.Result{Message: "Closed the tab of " + rec.Title() + ". The page is still in g v"}
+}
