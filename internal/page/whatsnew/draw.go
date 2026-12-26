@@ -34,8 +34,8 @@ type columns struct {
 	changeW, featureW, stepsW, stateW   int
 }
 
-func columnsFor(x, w int) columns {
-	c := columns{stepsW: 5, stateW: 6}
+func columnsFor(x, w, stateW int) columns {
+	c := columns{stepsW: 5, stateW: stateW}
 	switch {
 	case w >= 150:
 		c.featureW = 28
@@ -96,8 +96,8 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		return
 	}
 	x, w := r.X+3, r.W-6
-	recs := p.entries(s)
-	p.drawHead(c, s, x, r.Y+1, w, len(recs))
+	recs, win := p.entries(s), windowOf(s)
+	p.drawHead(c, s, x, r.Y+1, w, win)
 	listY := r.Y + headLines
 	c.Screen.AddHit(render.HitZone{Rect: render.Rect{X: r.X, Y: listY, W: r.W, H: lay.rows}, Scope: "page", Kind: "region", ID: "list"})
 	if len(recs) == 0 {
@@ -112,7 +112,12 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	}
 
 	inner := x + render.StarGutterWidth
-	cols := columnsFor(inner, w-render.StarGutterWidth)
+	border, stateW := win.border(recs), 6
+	if border >= 0 && w >= 56 {
+		stateW = len("after update")
+	}
+	newer := win.newerReleases(recs)
+	cols := columnsFor(inner, w-render.StarGutterWidth, stateW)
 	head := func(at, width int, text string) {
 		if width > 0 {
 			c.Screen.DrawTruncated(at, listY-1, width, text, pal.Muted, pal.Bg, 0)
@@ -126,29 +131,35 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 	cur, top := p.cursor.At(len(recs)), p.cursor.Top()
 	y, bottom, drawn := listY, listY+lay.rows, 0
 	for i := top; i < len(recs); i++ {
-		height := rowHeight(recs, i, i == top)
+		height := rowHeight(recs, border, i, i == top)
 		if y+height > bottom {
 			break
 		}
 		if height > 1 {
 			y += height - 2
-			p.drawVersion(c, recs, i, inner, y, w-render.StarGutterWidth)
+			if i == border {
+				win.drawBorder(c, y-min(2, height-2), newer)
+			}
+			p.drawVersion(c, recs, i, inner, y, w-render.StarGutterWidth, win)
 			y++
 		}
-		p.drawRow(c, s, render.Rect{X: x, Y: y, W: w, H: 1}, cols, recs[i], i, i == cur && c.Live && !p.open, i == cur && p.open)
+		p.drawRow(c, s, render.Rect{X: x, Y: y, W: w, H: 1}, cols, recs[i], i, i == cur && c.Live && !p.open, i == cur && p.open, win)
 		y++
 		drawn++
+	}
+	if border == len(recs) && top+drawn == len(recs) && y+1 < bottom {
+		win.drawBorder(c, y+1, newer) // the filter left nothing that this window has
 	}
 	c.Screen.DrawScrollBadge(x+w, listY-2, top, drawn, len(recs), pal, pal.Bg)
 	if p.open {
 		dw, _, _ := entrySize(r.W, r.H)
 		area := render.Rect{X: r.X + r.W - dw, Y: listY - 1, W: dw, H: lay.rows + 2}
-		p.drawEntry(c, s, area, recs[cur])
+		p.drawEntry(c, s, area, recs[cur], win)
 	}
 }
 
 // drawHead shows the name of the page, how much is new and which entries are listed.
-func (p *Page) drawHead(c page.Canvas, s page.Snapshot, x, y, w, listed int) {
+func (p *Page) drawHead(c page.Canvas, s page.Snapshot, x, y, w int, win window) {
 	pal := c.Palette
 	fresh, broken, all := 0, 0, 0
 	for _, rec := range s.Find("change", "") {
@@ -169,16 +180,21 @@ func (p *Page) drawHead(c page.Canvas, s page.Snapshot, x, y, w, listed int) {
 	if broken > 0 && left < x+w-12 {
 		c.Screen.DrawTruncated(left+1, y, x+w-left-1, fmt.Sprintf("✖ %d broken", broken), pal.Rose, pal.Bg, 0)
 	}
+	if win.known() {
+		sign := win.sign(win.newerReleases(s.Find("change", "")))
+		if at := x + w - utf8.RuneCountInString(sign); at > left+14 {
+			c.Screen.DrawText(at, y, x+w-at, sign, pal.Muted, pal.Bg, 0)
+		}
+	}
 	hint := "enter opens an entry · t takes you there · w works · b broken · tab new and broken only"
 	if p.open {
 		hint = "enter takes you there · j k next and previous · w works · b broken · u new again · S its setting · esc list"
 	}
 	c.Screen.DrawTruncated(x, y+1, w, hint, pal.Muted, pal.Bg, 0)
-	_ = listed
 }
 
 // drawVersion is the heading of a release: its version, its day and how much of it is new.
-func (p *Page) drawVersion(c page.Canvas, recs []domain.Record, i, x, y, w int) {
+func (p *Page) drawVersion(c page.Canvas, recs []domain.Record, i, x, y, w int, win window) {
 	pal := c.Palette
 	rec := recs[i]
 	version := rec.StringProp("version")
@@ -192,7 +208,14 @@ func (p *Page) drawVersion(c page.Canvas, recs []domain.Record, i, x, y, w int) 
 			fresh++
 		}
 	}
-	at := c.Screen.DrawText(x, y, w, version, pal.Cyan, pal.Bg, vt.AttrBold) + 2
+	col, attr := pal.Cyan, vt.AttrBold
+	if win.newer(version) {
+		col, attr, fresh = pal.TextDim, 0, 0
+	}
+	at := c.Screen.DrawText(x, y, w, version, col, pal.Bg, attr) + 2
+	if win.runs(version) {
+		at = drawHere(c, at, y, x+w) + 1
+	}
 	at = c.Screen.DrawText(at, y, x+w-at, rec.StringProp("releasedAt"), pal.Muted, pal.Bg, 0) + 2
 	if fresh > 0 {
 		at = c.Screen.DrawText(at, y, x+w-at, fmt.Sprintf("%d new", fresh), pal.Sky, pal.Bg, vt.AttrBold) + 2
@@ -202,7 +225,7 @@ func (p *Page) drawVersion(c page.Canvas, recs []domain.Record, i, x, y, w int) 
 	}
 }
 
-func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols columns, rec domain.Record, i int, selected, opened bool) {
+func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols columns, rec domain.Record, i int, selected, opened bool, win window) {
 	pal, bg, y := c.Palette, c.Palette.Bg, r.Y
 	if selected {
 		bg = pal.FocusBg
@@ -215,11 +238,14 @@ func (p *Page) drawRow(c page.Canvas, s page.Snapshot, r render.Rect, cols colum
 	starred := s.Starred(rec)
 	c.Screen.DrawStarGutter(r.X, y, starred, bg, pal)
 	state := stateOf(rec)
-	mark, word, col := stateLook(state, pal)
+	mark, word, col := win.look(rec, pal)
 	c.Screen.SetCell(cols.mark, y, vt.Cell{Rune: mark, FG: col, BG: bg, Width: 1})
 	// New entries stand out; what has been seen steps back.
 	fg, attr := pal.TextDim, vt.Attr(0)
-	if state == domain.ChangeNew {
+	switch {
+	case win.afterUpdate(rec):
+		fg = pal.Muted
+	case state == domain.ChangeNew:
 		fg, attr = pal.Text, vt.AttrBold
 	}
 	fg, attr = render.StarredText(starred, fg, attr, pal)
@@ -312,12 +338,12 @@ func entryLines(s page.Snapshot, rec domain.Record, width int, pal render.Palett
 }
 
 // drawEntry draws the open entry over the list, or over its right part.
-func (p *Page) drawEntry(c page.Canvas, s page.Snapshot, r render.Rect, rec domain.Record) {
+func (p *Page) drawEntry(c page.Canvas, s page.Snapshot, r render.Rect, rec domain.Record, win window) {
 	pal, bg := c.Palette, c.Palette.Surface
 	c.Screen.FillRect(r, ' ', pal.Text, bg, 0)
 	c.Screen.AddHit(render.HitZone{Rect: r, Scope: "page", Kind: "entry", ID: rec.ID})
 	x, w := r.X+2, r.W-4
-	mark, word, col := stateLook(stateOf(rec), pal)
+	mark, word, col := win.look(rec, pal)
 	at := c.Screen.DrawBadge(x, r.Y, x+w, string(mark)+" "+strings.ToUpper(word), pal.Bg, col, true) + 1
 	if c.Live {
 		c.Screen.SetCell(r.X, r.Y, vt.Cell{Rune: '▌', FG: pal.Focus, BG: bg, Width: 1})
@@ -340,7 +366,9 @@ func (p *Page) drawEntry(c page.Canvas, s page.Snapshot, r render.Rect, rec doma
 		c.Screen.DrawRichText(tx, y, x+w-tx, l.text, l.fg, bg, pal)
 	}
 	foot := "enter or t: take me there"
-	if rec.StringProp("open") == "" {
+	if win.newer(rec.StringProp("version")) {
+		foot = win.updateHint()
+	} else if rec.StringProp("open") == "" {
 		foot = "This change has no page of its own"
 	}
 	if len(lines) > body.H {

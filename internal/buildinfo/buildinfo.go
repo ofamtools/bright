@@ -3,6 +3,7 @@ package buildinfo
 import (
 	"fmt"
 	"runtime"
+	"strings"
 )
 
 // Set via -ldflags at release build time.
@@ -36,6 +37,22 @@ func Current() Info {
 		RepoURL:   "https://github.com/ofamtools/bright",
 		Summary:   "Zero-lag multi-agent TUI, terminal multiplexer, extensible schema-free admin dashboard & MCP server",
 	}
+}
+
+// Release is the version of a released build, such as v0.3.86, and empty for any other build.
+func (i Info) Release() string {
+	if v, ok := parseSemver(i.Version); !ok || v.pre != "" || !strings.HasPrefix(i.Version, "v") || strings.Contains(i.Version, "+") {
+		return ""
+	}
+	return i.Version
+}
+
+// NewerThanRunning is true for a release that came after this one. No release is newer than a
+// development build.
+func NewerThanRunning(version string) bool {
+	here, ok := parseSemver(Current().Release())
+	v, known := parseSemver(version)
+	return ok && known && compareSemver(v, here) > 0
 }
 
 // VersionLine returns a concise single-line version banner.

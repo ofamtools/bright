@@ -52,6 +52,13 @@ type PageDirectory interface {
 	PageTargets() []PageTarget
 }
 
+// RunningWindow is an optional Snapshot capability: the release that this window runs, or ""
+// for a development build, and the key that an action has now, or "".
+type RunningWindow interface {
+	RunningVersion() string
+	KeyFor(action string) string
+}
+
 // Spec registers a page with the shell.
 type Spec struct {
 	New  func() Page

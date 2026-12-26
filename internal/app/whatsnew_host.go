@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"bright/internal/buildinfo"
 	"bright/internal/dispatch"
 	"bright/internal/domain"
 	"bright/internal/render"
@@ -82,6 +83,21 @@ func (s *stepsStrip) lines() (title string, marks []rune, steps []domain.ChangeS
 
 func (s *stepsStrip) finished() bool { return s.shown() && s.next() >= len(s.steps) }
 
+// RunningVersion is the release that this window runs, which is older than the entries on the
+// page once Bright was updated underneath it. KeyFor is the key that an action has now.
+func (d pageSnapshot) RunningVersion() string { return buildinfo.Current().Release() }
+
+func (d pageSnapshot) KeyFor(action string) string { return d.app.normalKeyOf(action) }
+
+func (a *App) normalKeyOf(action string) string {
+	for _, b := range a.keymap.AllBindings() {
+		if b.Action == action && b.Mode == "normal" {
+			return b.Key
+		}
+	}
+	return ""
+}
+
 func (a *App) whatsNewInNavigation() bool { return a.settingBool(domain.WhatsNewPageSetting, true) }
 
 func (a *App) openWhatsNew() dispatch.Result {
@@ -115,6 +131,9 @@ func (a *App) tryChange(id string) (dispatch.Result, error) {
 	rec, ok := a.storedRecord(domain.Ref{Kind: "change", ID: id})
 	if !ok {
 		return dispatch.Result{}, fmt.Errorf("no change %q", id)
+	}
+	if a.settingBool(domain.WhatsNewHereSetting, true) && buildinfo.NewerThanRunning(rec.StringProp("version")) {
+		return dispatch.Result{}, fmt.Errorf("%s is not in this window yet: it runs %s (%s updates it)", rec.StringProp("version"), buildinfo.Version, a.normalKeyOf("app.upgrade"))
 	}
 	target := strings.TrimSpace(rec.StringProp("open"))
 	var err error

@@ -112,7 +112,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 	case page.Select:
 		p.shown = domain.Ref{}
 		p.cursor.Select(in.Index, n)
-		out = p.see(recs)
+		out = p.see(recs, s)
 	case page.Reveal:
 		p.shown = in.Record.Ref()
 		recs = p.entries(s)
@@ -121,7 +121,7 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.JumpRoot:
 		p.cursor.Select(list.JumpRootIndex(p.cursor.At(n), n, in.Delta, func(i int) bool { return firstOfVersion(recs, i) }), n)
-		out = p.see(recs)
+		out = p.see(recs, s)
 	case page.Show:
 		if i := slices.IndexFunc(recs, func(r domain.Record) bool { return r.ID == in.Record.ID }); i >= 0 {
 			p.cursor.Select(i, n)
@@ -130,9 +130,9 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Kind == "row" {
 			p.cursor.Select(in.Index, n)
 			if in.Double {
-				out = p.command("open", recs)
+				out = p.command("open", recs, s)
 			} else {
-				out = p.see(recs)
+				out = p.see(recs, s)
 			}
 		}
 	case page.Wheel:
@@ -142,9 +142,15 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.cursor.SetScrolloff(in.Scrolloff)
 	case page.Command:
 		p.scrollBy(map[string]int{"down": 3, "up": -3}[in.Name], recs, s)
-		out = p.command(in.Name, recs)
+		if in.Name == "update" {
+			if in.Arg == "update" {
+				out = []page.Effect{page.Run{Action: updateAction}}
+			}
+			break
+		}
+		out = p.command(in.Name, recs, s)
 	}
-	p.settle(len(p.entries(s)), recs)
+	p.settle(len(p.entries(s)), recs, windowOf(s))
 	return out
 }
 
@@ -159,17 +165,18 @@ func (p *Page) scrollBy(delta int, recs []domain.Record, s page.Snapshot) {
 	p.scroll = max(0, min(p.scroll+delta, last))
 }
 
-// see marks the entry under the cursor as seen while entries are read one after the other.
-func (p *Page) see(recs []domain.Record) []page.Effect {
+// see marks the entry under the cursor as seen while entries are read one after the other. What
+// this window does not have yet stays new: nobody could try it.
+func (p *Page) see(recs []domain.Record, s page.Snapshot) []page.Effect {
 	p.scroll = 0
 	rec, ok := p.focused(recs)
-	if !ok || !p.open || stateOf(rec) != domain.ChangeNew {
+	if !ok || !p.open || stateOf(rec) != domain.ChangeNew || windowOf(s).newer(rec.StringProp("version")) {
 		return nil
 	}
 	return []page.Effect{page.Patch{Ref: rec.Ref(), Props: map[string]any{"state": domain.ChangeSeen}}}
 }
 
-func (p *Page) command(name string, recs []domain.Record) []page.Effect {
+func (p *Page) command(name string, recs []domain.Record, s page.Snapshot) []page.Effect {
 	switch name {
 	case "filter":
 		p.onlyToTry = !p.onlyToTry
@@ -192,11 +199,14 @@ func (p *Page) command(name string, recs []domain.Record) []page.Effect {
 	switch name {
 	case "open":
 		if p.open {
-			return p.command("try", recs)
+			return p.command("try", recs, s)
 		}
 		p.open = true
-		return p.see(recs)
+		return p.see(recs, s)
 	case "try":
+		if w := windowOf(s); w.newer(rec.StringProp("version")) {
+			return w.updateFirst(rec.StringProp("version"))
+		}
 		if rec.StringProp("open") == "" {
 			return []page.Effect{page.Status{Text: "This change has no page of its own: see what to look for", IsErr: true}}
 		}
@@ -217,13 +227,14 @@ func (p *Page) command(name string, recs []domain.Record) []page.Effect {
 	return nil
 }
 
-func (p *Page) settle(n int, recs []domain.Record) {
+func (p *Page) settle(n int, recs []domain.Record, win window) {
 	if n == 0 {
 		p.open = false
 	}
 	if lay, ok := layoutFor(p.lastW, p.lastH); ok {
+		border := win.border(recs)
 		p.cursor.SettleHeightsWithScrolloff(len(recs), lay.rows, p.cursor.Scrolloff(), func(row int, first bool) int {
-			return rowHeight(recs, row, first)
+			return rowHeight(recs, border, row, first)
 		})
 	}
 }
@@ -232,11 +243,16 @@ func firstOfVersion(recs []domain.Record, i int) bool {
 	return i == 0 || i < len(recs) && recs[i].StringProp("version") != recs[i-1].StringProp("version")
 }
 
-// rowHeight is one line, and more for the version heading above it.
-func rowHeight(recs []domain.Record, row int, first bool) int {
+// rowHeight is one line, and more for the version heading above it and for the line between
+// what this window has, from row border on, and what it does not.
+func rowHeight(recs []domain.Record, border, row int, first bool) int {
 	switch {
+	case first && row == border:
+		return 3
 	case first:
 		return 2
+	case row == border:
+		return 5
 	case firstOfVersion(recs, row):
 		return 3
 	}

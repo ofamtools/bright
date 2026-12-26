@@ -55,6 +55,10 @@ func changeSettings() map[string]map[string]any {
 			"title": "What's New Steps Strip", "value": true, "valueType": "bool", "category": "display",
 			"description": "After \"take me there\", keep the steps on the screen in a small strip that ticks off the keys you press. Off: only the page opens.",
 		},
+		domain.WhatsNewHereSetting: {
+			"title": "What's New: Where You Are", "value": true, "valueType": "bool", "category": "display",
+			"description": "On What's new, mark the release that this window runs and draw a line below the releases that it gets only with its next update. Off: every release looks the same.",
+		},
 		domain.WhatsNewVersionsSetting: {
 			"title": "What's New: Versions That Start As New", "value": 3, "valueType": "int", "category": "display",
 			"description": "When Bright makes the What's new entries, those of this many of the last versions start as new; older ones start as seen.",

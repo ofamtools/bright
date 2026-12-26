@@ -18,6 +18,7 @@ const (
 	WhatsNewPageSetting     = "ui.whatsnew_page"      // in the page picker and the pins
 	WhatsNewCountSetting    = "ui.whatsnew_count"     // count of new entries in the top bar
 	WhatsNewStripSetting    = "ui.whatsnew_strip"     // steps stay on screen after "take me there"
+	WhatsNewHereSetting     = "ui.whatsnew_here"      // where the version of this window is in the list
 	WhatsNewVersionsSetting = "whatsnew.new_versions" // how many of the last versions start as new
 )
 
