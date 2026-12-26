@@ -392,23 +392,20 @@ func TestFeedDotsRenderDirectlyUnderThreadCardBox(t *testing.T) {
 					t.Fatalf("dots must render below box, not inside at y=%d", y)
 				}
 			}
-			// First dot block starts at cardX: [space][P][space] then gap [space] with pal.Bg.
-			if scr.CellAt(cardX+1, dotsY).Rune != 'P' || scr.CellAt(cardX+1, dotsY).BG != pal.Emerald {
-				t.Fatalf("expected PR dot directly under card at (%d,%d), got %+v", cardX+1, dotsY, scr.CellAt(cardX+1, dotsY))
+			// First dot starts directly at cardX: compact 1-cell colored icons with zero space gap (P then D).
+			if scr.CellAt(cardX, dotsY).Rune != 'P' || scr.CellAt(cardX, dotsY).FG != pal.Emerald || scr.CellAt(cardX, dotsY).BG != pal.Bg {
+				t.Fatalf("expected PR dot directly under card at (%d,%d), got %+v", cardX, dotsY, scr.CellAt(cardX, dotsY))
 			}
-			if scr.CellAt(cardX+3, dotsY).BG != pal.Bg {
-				t.Fatalf("expected pal.Bg row background between dots under card, got BG=%v want %v", scr.CellAt(cardX+3, dotsY).BG, pal.Bg)
-			}
-			if scr.CellAt(cardX+5, dotsY).Rune != 'D' || scr.CellAt(cardX+5, dotsY).BG != pal.Cyan {
-				t.Fatalf("expected Doc dot directly under card at (%d,%d), got %+v", cardX+5, dotsY, scr.CellAt(cardX+5, dotsY))
+			if scr.CellAt(cardX+1, dotsY).Rune != 'D' || scr.CellAt(cardX+1, dotsY).FG != pal.Cyan || scr.CellAt(cardX+1, dotsY).BG != pal.Bg {
+				t.Fatalf("expected adjacent Doc dot directly under card at (%d,%d), got %+v", cardX+1, dotsY, scr.CellAt(cardX+1, dotsY))
 			}
 
 			// 2. Focused dot: dot strip at botY+1 and detail row ("↳ PR #1") at botY+2.
 			s.dotFocus = 0
 			scr, _, botY = draw()
 			dotsY = botY + 1
-			if scr.CellAt(cardX+1, dotsY).BG != pal.Focus {
-				t.Fatalf("focused dot block must use pal.Focus at (%d,%d), got %+v", cardX+1, dotsY, scr.CellAt(cardX+1, dotsY))
+			if scr.CellAt(cardX, dotsY).BG != pal.Focus || scr.CellAt(cardX, dotsY).FG != pal.Bg {
+				t.Fatalf("focused dot must use pal.Focus at (%d,%d), got %+v", cardX, dotsY, scr.CellAt(cardX, dotsY))
 			}
 			detailRow := renderFeedRow(scr, dotsY+1)
 			if !strings.Contains(detailRow, "↳") || !strings.Contains(detailRow, "PR #1") {

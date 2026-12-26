@@ -195,6 +195,9 @@ func (a *App) dotMax() int               { return min(24, max(1, a.settingInt("u
 func (a *App) dotNounGlyphsEnabled() bool {
 	return a.settingBool("ui.dot_noun_glyphs", true)
 }
+func (a *App) dotPillBlocksEnabled() bool {
+	return a.settingBool("ui.dot_pill_blocks", false)
+}
 func (a *App) dotContainerFocusEnabled() bool {
 	return a.settingBool("ui.dot_container_focus", true)
 }
@@ -400,7 +403,7 @@ func (a *App) dotStrip(rec domain.Record, isSelected bool) ([]domain.DotSpec, re
 }
 
 func (a *App) dotStripWithContainer(rec domain.Record, isSelected bool) ([]domain.DotSpec, render.DotRenderOptions, bool) {
-	opts := render.DotRenderOptions{Style: a.dotStyle(), MaxDots: a.dotMax(), FocusIdx: -1, ErrMsg: a.ui.cache.dotLoadErr}
+	opts := render.DotRenderOptions{Style: a.dotStyle(), PillBlocks: a.dotPillBlocksEnabled(), MaxDots: a.dotMax(), FocusIdx: -1, ErrMsg: a.ui.cache.dotLoadErr}
 	strip := a.ui.dots
 	if !isSelected || strip.Owner() != rec.Ref() {
 		opts.ErrMsg = a.ui.cache.dotLoadErr
