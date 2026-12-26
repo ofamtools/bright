@@ -55,6 +55,8 @@ type ActionSpec struct {
 	Single bool `json:"single,omitempty"`
 	// Sends means that it gives work or words to somebody: for several records it asks first.
 	Sends bool `json:"sends,omitempty"`
+	// AlwaysAsks marks an action that asks its own question each time, whatever the settings say.
+	AlwaysAsks bool `json:"alwaysAsks,omitempty"`
 }
 
 // Catalog holds the live registry of all ActionSpecs. Strictly encapsulated.

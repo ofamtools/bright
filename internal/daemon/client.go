@@ -277,6 +277,15 @@ func (c *Client) Status() (Status, error) {
 	return st, err
 }
 
+// DaemonPID is the process that runs the panes, or 0 when it does not answer.
+func (c *Client) DaemonPID() int {
+	st, err := c.Status()
+	if err != nil {
+		return 0
+	}
+	return st.PID
+}
+
 // WebURL returns the daemon's active local Web UI URL, if running.
 func (c *Client) WebURL() string {
 	st, err := c.Status()

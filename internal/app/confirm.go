@@ -16,6 +16,10 @@ import (
 // reusable modal confirmation dialog unless the user opts out via `ui.confirm_destructive`.
 func (a *App) confirmOrRunAction(actionID string, args map[string]any) {
 	sp, ok := a.catalog.Get(actionID)
+	if ok && sp.AlwaysAsks { // it opens its own question, with the facts of that moment
+		a.runAction(actionID, args)
+		return
+	}
 	if ok && sp.Destructive && a.settingBool("ui.confirm_destructive", true) {
 		a.openConfirmForAction(sp, args)
 		return

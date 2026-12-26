@@ -18,6 +18,7 @@ import (
 	"bright/internal/scheduler"
 	"bright/internal/signals"
 	"bright/internal/store"
+	"bright/internal/sysmon"
 )
 
 // Result is the immutable structured response returned by every catalog action.
@@ -48,6 +49,7 @@ type Dispatcher struct {
 	uiHook        UIEffectHandler
 	focusProvider func() any
 	owner         func() bool
+	system        systemDesk
 }
 
 // SetScheduler attaches the recurring schedule/loop/pomodoro engine to the dispatcher.
@@ -85,6 +87,7 @@ func New(st *store.Store, cat *catalog.Catalog, m mux.Backend, pipe pipeline.Run
 	if st != nil {
 		st.GuardWrites("view", d.checkView)
 	}
+	d.UseMachine(sysmon.Host{})
 	if eng, ok := pipe.(*pipeline.Engine); ok && eng != nil {
 		eng.SetInvoker(func(ctx context.Context, actionID string, args map[string]any) (any, error) {
 			res, err := d.Execute(ctx, actionID, args)

@@ -1,0 +1,420 @@
+package dispatch
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"bright/internal/coordination"
+	"bright/internal/domain"
+	"bright/internal/mux"
+	"bright/internal/pipeline"
+	"bright/internal/sysmon"
+	"bright/internal/sysstats"
+)
+
+const (
+	// systemSizes is the file with the last known sizes, next to the database. They are not
+	// records: a measurement is worth nothing once there is a newer one.
+	systemSizes = "system-sizes.json"
+	systemRows  = 20 // rows of each part on the command line
+	// systemYes is the answer to an agent's question that leads to the real question.
+	systemYes = "Show it to me first"
+	systemNo  = "Leave it alone"
+)
+
+// systemDesk measures the computer and remembers which worktrees can go, because asking git
+// about all of them takes too long to do each time.
+type systemDesk struct {
+	monitor *sysmon.Monitor
+	mu      sync.Mutex
+	trees   []sysmon.Place
+	looked  bool
+}
+
+func (s *systemDesk) use(m *sysmon.Monitor) { s.monitor = m }
+
+func (s *systemDesk) watching() *sysmon.Monitor { return s.monitor }
+
+func (s *systemDesk) known() ([]sysmon.Place, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.trees, s.looked
+}
+
+func (s *systemDesk) keep(trees []sysmon.Place) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.trees, s.looked = trees, true
+}
+
+// UseMachine says which computer the system actions look at. Tests give one that is made up.
+func (d *Dispatcher) UseMachine(m sysmon.Machine) {
+	file := ""
+	if d.store != nil {
+		file = d.store.Path()
+	}
+	if file != "" && !strings.HasPrefix(file, ":") && !strings.HasPrefix(file, "file:") {
+		file = filepath.Join(filepath.Dir(file), systemSizes)
+	} else {
+		file = ""
+	}
+	d.system.use(sysmon.New(m, file))
+}
+
+// SystemView is what uses the computer now, with the last known sizes on the disk.
+func (d *Dispatcher) SystemView(ctx context.Context) (domain.SystemView, error) {
+	look, err := d.systemLook(ctx)
+	if err != nil {
+		return domain.SystemView{}, err
+	}
+	trees, _ := d.system.known()
+	disk, err := d.systemDisk(ctx, trees)
+	if err != nil {
+		return domain.SystemView{}, err
+	}
+	return d.system.watching().View(ctx, look, disk), nil
+}
+
+// SystemSizesDue reports whether MeasureSystem has something to do.
+func (d *Dispatcher) SystemSizesDue(ctx context.Context) bool {
+	trees, looked := d.system.known()
+	disk, err := d.systemDisk(ctx, trees)
+	return err == nil && (!looked || d.system.watching().Due(disk, time.Now()))
+}
+
+// MeasureSystem measures the sizes on the disk again. It can take a minute.
+func (d *Dispatcher) MeasureSystem(ctx context.Context, force bool) error {
+	trees, err := d.systemTrees(ctx)
+	if err != nil {
+		return err
+	}
+	d.system.keep(trees)
+	disk, err := d.systemDisk(ctx, trees)
+	if err != nil {
+		return err
+	}
+	d.system.watching().Measure(ctx, disk, time.Now(), force)
+	return ctx.Err()
+}
+
+// PlanSystem says exactly what an action would do. It changes nothing.
+func (d *Dispatcher) PlanSystem(ctx context.Context, ask domain.SystemAsk) (domain.SystemPlan, error) {
+	look, disk, err := d.systemNow(ctx, ask)
+	if err != nil {
+		return domain.SystemPlan{}, err
+	}
+	return d.system.watching().Plan(ctx, look, disk, ask)
+}
+
+// DoSystem carries out a plan that the owner said yes to. No action of the catalog leads here:
+// only the question on the screen does.
+func (d *Dispatcher) DoSystem(ctx context.Context, plan domain.SystemPlan) (domain.SystemDone, error) {
+	look, disk, err := d.systemNow(ctx, plan.Ask)
+	if err != nil {
+		return domain.SystemDone{}, err
+	}
+	return d.system.watching().Do(ctx, look, disk, plan)
+}
+
+// systemNow reads everything again for one action. Git is asked only when it is about a worktree.
+func (d *Dispatcher) systemNow(ctx context.Context, ask domain.SystemAsk) (sysmon.Look, sysmon.Disk, error) {
+	look, err := d.systemLook(ctx)
+	if err != nil || ask.Row == "" {
+		return look, sysmon.Disk{}, err
+	}
+	var trees []sysmon.Place
+	if strings.HasPrefix(ask.Row, domain.SystemBright+":") {
+		if trees, err = d.systemTrees(ctx); err != nil {
+			return look, sysmon.Disk{}, err
+		}
+	}
+	disk, err := d.systemDisk(ctx, trees)
+	return look, disk, err
+}
+
+func (d *Dispatcher) systemLook(ctx context.Context) (sysmon.Look, error) {
+	set := func(id string, fallback int) time.Duration {
+		var n int
+		if _, err := fmt.Sscan(d.settingText(ctx, id), &n); err != nil || n < 0 {
+			n = fallback
+		}
+		return time.Duration(n)
+	}
+	look := sysmon.Look{
+		Now: time.Now(), Self: os.Getpid(), UID: os.Getuid(),
+		KeepPaths:   sysmon.Folders(d.settingText(ctx, domain.SystemKeepSetting)),
+		SystemPaths: sysmon.Folders(d.settingText(ctx, domain.SystemOwnSetting)),
+		TempPaths:   sysmon.Folders(d.settingText(ctx, domain.SystemTempSetting)),
+		Quiet:       set(domain.SystemQuietSetting, 10) * time.Minute,
+		LeftoverAge: set(domain.SystemLeftoverSetting, 60) * time.Minute,
+		StopWait:    max(1, set(domain.SystemWaitSetting, 8)) * time.Second,
+	}
+	for _, h := range mux.SupportedHarnesses() {
+		look.Agents = append(look.Agents, h.Binary)
+	}
+	if d.mux != nil {
+		if daemon, ok := d.mux.(interface{ DaemonPID() int }); ok {
+			look.Daemon = daemon.DaemonPID()
+		}
+		for _, p := range d.mux.List() {
+			if !p.Alive {
+				continue
+			}
+			pane := sysmon.Pane{ID: p.ID, Title: cmp.Or(d.paneRecord(ctx, p.ID).Title(), p.Title, "a pane"), Agent: p.Harness, TaskID: p.TaskID, PID: p.PID, Working: p.Status != "idle"}
+			if p.TaskID != "" {
+				task, _ := d.store.Get(ctx, domain.Ref{Kind: "task", ID: p.TaskID})
+				pane.Task = task.StringProp("title")
+			}
+			look.Panes = append(look.Panes, pane)
+		}
+	}
+	services, err := d.store.List(ctx, domain.Query{Kind: "service"})
+	if err != nil {
+		return look, err
+	}
+	for _, rec := range services {
+		if rec.StringProp("status") == "running" {
+			look.Services = append(look.Services, sysmon.Service{Title: rec.Title(), PID: rec.IntProp("pid"), Port: rec.StringProp("port")})
+		}
+	}
+	return look, nil
+}
+
+// systemDisk is every tool that knows about sizes, and the places that Bright knows by itself.
+func (d *Dispatcher) systemDisk(ctx context.Context, trees []sysmon.Place) (sysmon.Disk, error) {
+	recs, err := d.store.List(ctx, domain.Query{Kind: domain.SystemSourceKind})
+	if err != nil {
+		return sysmon.Disk{}, err
+	}
+	var disk sysmon.Disk
+	for _, rec := range recs {
+		disk.Sources = append(disk.Sources, domain.ParseSystemSource(rec))
+	}
+	if db := d.store.Path(); filepath.IsAbs(db) {
+		dir := filepath.Dir(db)
+		own := []sysmon.Place{
+			{ID: "database", Name: "Bright's database", Purpose: "Every task, pane, turn and setting", Paths: []string{db, db + "-wal", db + "-shm"}, Keep: "It holds everything you did in Bright"},
+			{ID: "runs", Name: "Job folders", Purpose: "What the jobs of pipelines made", Paths: []string{filepath.Dir(pipeline.RunArtifactsDir(d.store, "x"))}, Keep: "Results of jobs cannot be made again"},
+			{ID: "attachments", Name: "Attachments", Purpose: "Pictures and files that you pasted", Paths: []string{filepath.Join(dir, "attachments")}, Keep: "They cannot be made again"},
+		}
+		for _, p := range own {
+			p.Paths = slices.DeleteFunc(p.Paths, func(path string) bool { _, err := os.Lstat(path); return err != nil })
+			if len(p.Paths) > 0 {
+				disk.Places = append(disk.Places, p)
+				disk.Data = append(disk.Data, p.Paths...)
+			}
+		}
+	}
+	disk.Places = append(disk.Places, trees...)
+	return disk, nil
+}
+
+// systemTrees are the worktrees that are merged, have nothing uncommitted and where no pane works.
+func (d *Dispatcher) systemTrees(ctx context.Context) ([]sysmon.Place, error) {
+	recs, err := coordination.Load(ctx, d.store, d.PaneOpen())
+	if err != nil {
+		return nil, err
+	}
+	var out []sysmon.Place
+	for _, repo := range recs.Checkouts(ctx) {
+		for _, t := range repo.Trees {
+			if t.Main || t.Removed || !t.Merged || t.Edits != 0 || len(t.Panes) > 0 || d.paneInside(t.Path) {
+				continue
+			}
+			if _, err := os.Stat(t.Path); err != nil {
+				continue
+			}
+			p := sysmon.Place{
+				ID: "worktree-" + t.ID, Name: t.Branch, Purpose: "Worktree of " + t.Repo + ", its work is merged", Paths: []string{t.Path},
+				Rebuild: "Its work is merged, and nobody works in it", Loses: "The folder and the branch go. The commits stay in " + cmp.Or(t.MergedInto, repo.Branch, "the main branch") + ".",
+				Clear: func(ctx context.Context) error {
+					_, err := pipeline.CleanupWorktreeNow(ctx, d.store, t.ID, false)
+					return err
+				},
+			}
+			p.Careful = lostWithTree(ctx, t.Path)
+			if p.Careful == "" && len(t.Lanes) > 0 {
+				p.Careful = "A lane for it is still open"
+			}
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (d *Dispatcher) paneInside(dir string) bool {
+	return d.mux != nil && slices.ContainsFunc(d.mux.List(), func(p mux.PaneInfo) bool {
+		cwd := domain.ResolveCwd(p.Cwd)
+		return p.Alive && (cwd == dir || strings.HasPrefix(cwd, dir+"/"))
+	})
+}
+
+// lostWithTree names what git would remove without a word: the files that it ignores.
+func lostWithTree(ctx context.Context, dir string) string {
+	out, err := sysmon.Host{}.Run(ctx, []string{"git", "-C", dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"})
+	if err != nil {
+		return "Git does not say what else is in it"
+	}
+	names := strings.Fields(strings.ReplaceAll(strings.TrimSpace(string(out)), " ", "_"))
+	switch {
+	case len(names) == 0:
+		return ""
+	case len(names) > 3:
+		return fmt.Sprintf("Files that git ignores go too: %s and %d more", strings.Join(names[:3], ", "), len(names)-3)
+	}
+	return "Files that git ignores go too: " + strings.Join(names, ", ")
+}
+
+func (d *Dispatcher) dispatchSystem(ctx context.Context, actionID string, args map[string]any) (Result, error) {
+	switch actionID {
+	case "system.status":
+		view := domain.SystemView{At: time.Now(), Meters: d.systemMeters(ctx)}
+		return Result{ActionID: actionID, Message: "Measured now", Data: view}, nil
+	case "system.list":
+		return d.listSystem(ctx, args)
+	}
+	ask := domain.SystemAsk{Verb: strings.TrimPrefix(actionID, "system."), Row: strArg(args, "row"), PID: intArg(args, "pid")}
+	if at := strArg(args, "started"); at != "" {
+		var err error
+		if ask.Started, err = time.Parse(time.RFC3339, at); err != nil {
+			return Result{}, fmt.Errorf("started is not a time like 2026-01-31T15:04:05Z: %w", err)
+		}
+	}
+	if ask.Verb == domain.SystemStop && ask.PID <= 0 {
+		return Result{}, errors.New("say which program with pid")
+	}
+	if ask.Verb == domain.SystemStop && boolArg(args, "force", false) {
+		ask.Verb = domain.SystemKill
+	}
+	if ask.Verb != domain.SystemStop && ask.Verb != domain.SystemKill && ask.Row == "" {
+		return Result{}, errors.New("say which place with row: system.list names them")
+	}
+	if d.byOwner(ctx) {
+		if handled, err := d.showSystemAsk(ask, ""); handled || err != nil {
+			return Result{ActionID: actionID, Message: "Looking at it"}, err
+		}
+	}
+	return d.askOwnerSystem(ctx, actionID, ask)
+}
+
+// showSystemAsk opens the question for the owner on the screen, if there is one.
+func (d *Dispatcher) showSystemAsk(ask domain.SystemAsk, question string) (bool, error) {
+	d.mu.RLock()
+	hook := d.uiHook
+	d.mu.RUnlock()
+	if hook == nil {
+		return false, nil
+	}
+	_, handled, err := hook("system.ask", map[string]any{"ask": ask, "question": question})
+	return handled, err
+}
+
+// askOwnerSystem leaves a question for the owner. Nothing happens until the owner answered it, saw
+// the facts of that moment, and said yes to those.
+func (d *Dispatcher) askOwnerSystem(ctx context.Context, actionID string, ask domain.SystemAsk) (Result, error) {
+	plan, err := d.PlanSystem(ctx, ask)
+	if err != nil {
+		return Result{}, err
+	}
+	title := map[string]string{
+		domain.SystemStop: "Stop %s?", domain.SystemKill: "End %s by force?", domain.SystemFree: "Free %s?", domain.SystemTrim: "Trim %s?",
+	}[ask.Verb]
+	res, err := d.Execute(ctx, "decision.ask", map[string]any{
+		"title": fmt.Sprintf(title, plan.Row.Name), "details": plan.Head + "\n\n" + plan.Text,
+		"choices": []any{systemYes, systemNo}, "paneId": d.currentStorePaneID(ctx),
+	})
+	if err != nil {
+		return res, err
+	}
+	rec, ok := res.Data.(domain.Record)
+	if !ok {
+		return res, errors.New("the question was not saved")
+	}
+	asked := map[string]any{"wants": plan.Ask.Verb}
+	if plan.Ask.PID > 0 {
+		asked["programId"], asked["programStarted"] = plan.Ask.PID, plan.Ask.Started.Format(time.RFC3339)
+	} else {
+		asked["placeId"] = plan.Ask.Row
+	}
+	if rec, err = d.store.Patch(ctx, rec.Ref(), asked); err != nil {
+		return Result{}, err
+	}
+	return Result{ActionID: actionID, Message: "Nothing was done yet. The owner is asked on the Decisions page, and the answer comes to your pane", Data: rec}, nil
+}
+
+// answersSystemAsk opens the real question when the owner wants to see it. An answer that did not
+// come from the owner's own keys is an answer like any other, and does nothing here.
+func (d *Dispatcher) answersSystemAsk(ctx context.Context, rec domain.Record) bool {
+	ask := domain.SystemAsk{Verb: rec.StringProp("wants"), Row: rec.StringProp("placeId"), PID: rec.IntProp("programId")}
+	if ask.Verb == "" || rec.StringProp("answer") != systemYes || !d.byOwner(ctx) {
+		return false
+	}
+	ask.Started, _ = time.Parse(time.RFC3339, rec.StringProp("programStarted"))
+	if ask.PID > 0 && ask.Started.IsZero() { // without it, another program could have the pid now
+		return false
+	}
+	handled, err := d.showSystemAsk(ask, rec.ID)
+	return handled && err == nil
+}
+
+// SystemAnswered tells the agent that asked what came of it.
+func (d *Dispatcher) SystemAnswered(ctx context.Context, questionID, text string) error {
+	if questionID == "" {
+		return nil
+	}
+	rec, err := d.store.Patch(ctx, domain.Ref{Kind: "question", ID: questionID}, map[string]any{"answer": text, "status": "answered"})
+	if err != nil || rec.StringProp("paneId") == "" || d.mux == nil {
+		return err
+	}
+	_, err = d.answerQuestion(ctx, rec, PaneText{Text: text, TaskID: rec.StringProp("taskId")})
+	return err
+}
+
+func (d *Dispatcher) systemMeters(ctx context.Context) []domain.SystemMeter {
+	s := sysstats.New(0)
+	first := s.SampleOnce(ctx) // the processor needs two readings
+	select {
+	case <-ctx.Done():
+	case <-time.After(300 * time.Millisecond):
+		first = s.SampleOnce(ctx)
+	}
+	return sysmon.Meters(first, 80, 92)
+}
+
+func (d *Dispatcher) listSystem(ctx context.Context, args map[string]any) (Result, error) {
+	part := strArg(args, "part")
+	if _, looked := d.system.known(); !looked && (part == "" || part == domain.PartDisk) {
+		trees, err := d.systemTrees(ctx)
+		if err != nil {
+			return Result{}, err
+		}
+		d.system.keep(trees)
+	}
+	if boolArg(args, "fresh", false) {
+		if err := d.MeasureSystem(ctx, true); err != nil {
+			return Result{}, err
+		}
+	}
+	view, err := d.SystemView(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	limit := cmp.Or(intArg(args, "limit"), systemRows)
+	list := domain.SystemList{SystemView: view, Parts: map[string][]domain.SystemRow{}}
+	for _, p := range []string{domain.PartCPU, domain.PartMemory, domain.PartDisk} {
+		if part == "" || part == p {
+			rows := view.Of(p)
+			list.Parts[p] = rows[:min(limit, len(rows))]
+		}
+	}
+	list.Rows = nil
+	return Result{ActionID: "system.list", Message: "Measured " + view.At.Format("15:04:05"), Data: list, Warnings: view.Problems}, nil
+}

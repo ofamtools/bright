@@ -14,7 +14,7 @@ import (
 // theme, and setting exists in the store as inspectable, editable data.
 // Existing records are preserved so user edits are never overwritten.
 func SeedDefaults(ctx context.Context, s *Store) error {
-	for _, n := range append(defaultNouns(), messageNoun(), changeNoun(), topicNoun()) {
+	for _, n := range append(defaultNouns(), messageNoun(), changeNoun(), topicNoun(), systemSourceNoun()) {
 		if err := ensure(ctx, s, "noun", n.Kind, map[string]any{
 			"title":       n.Plural,
 			"labelProp":   n.EffectiveLabelProp(),
@@ -31,7 +31,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 		}
 	}
 
-	if err := seedMissingLabels(ctx, s); err != nil {
+	if err := errors.Join(seedSystemSources(ctx, s), seedMissingLabels(ctx, s)); err != nil {
 		return err
 	}
 	if err := seedTaskBodies(ctx, s); err != nil {

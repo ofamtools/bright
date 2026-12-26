@@ -128,6 +128,12 @@ func (d *Dialog) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 	return nil
 }
 
+// frameLines is what the dialog needs around its text.
+const frameLines = 12
+
+// Height is how many lines a box of this width needs to show the whole text.
+func (d *Dialog) Height(w int) int { return len(render.Wrap(d.body, w-4)) + frameLines }
+
 func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 	screen := c.Screen
 	box := c.Area
@@ -156,7 +162,10 @@ func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 	// Wrapped explanation
 	bodyLines := render.Wrap(d.body, iw)
 	maxBodyH := max(1, footerY-y-4)
-	for i := 0; i < len(bodyLines) && i < maxBodyH; i++ {
+	if len(bodyLines) > maxBodyH {
+		bodyLines = append(bodyLines[:maxBodyH-1:maxBodyH-1], "… there is more: make the window larger to read it")
+	}
+	for i := range bodyLines {
 		screen.DrawText(x, y, iw, bodyLines[i], pal.TextDim, pal.Surface, 0)
 		y++
 	}

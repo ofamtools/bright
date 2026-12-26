@@ -60,6 +60,7 @@ type PaneInfo struct {
 	Status     string     `json:"runStatus"` // running, idle, needs_input, exited
 	Alive      bool       `json:"alive"`
 	ExitCode   int        `json:"exitCode"`
+	PID        int        `json:"pid,omitempty"` // the program that the pane started
 	Cols       int        `json:"cols"`
 	Rows       int        `json:"rows"`
 	StartedAt  time.Time  `json:"startedAt"`
@@ -817,6 +818,7 @@ func (s *paneSession) info() PaneInfo {
 	rows := s.rows
 	startedAt := s.startedAt
 	id := s.id
+	pid := s.pid
 	s.mu.RUnlock()
 
 	status := "idle"
@@ -851,6 +853,7 @@ func (s *paneSession) info() PaneInfo {
 		ExitCode:   exitCode,
 		Cols:       cols,
 		Rows:       rows,
+		PID:        pid,
 		StartedAt:  startedAt,
 		LastOutput: lastOut,
 		Epoch:      s.term.Epoch(),

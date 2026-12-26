@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>System page</title>
+<style>
+:root{--bg:#0f1119;--panel:#161925;--line:#272c3f;--text:#dfe2ec;--dim:#989fb6;--cyan:#38bdf8;--green:#34d399;--orange:#ff8a4c;--violet:#a78bfa;--gold:#facc15}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,"Segoe UI",sans-serif;margin:0 auto;max-width:1040px;padding:2.5rem 1.25rem 5rem}
+h1{font-size:2rem;line-height:1.2;margin:0 0 .4rem;letter-spacing:-.01em}h2{font-size:1.35rem;margin:3.2rem 0 .7rem;scroll-margin-top:1rem}h3{font-size:1.02rem;margin:1.6rem 0 .4rem}
+p,li{max-width:70ch}.lead{font-size:1.12rem;color:var(--dim)}a{color:var(--cyan)}
+nav{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;margin:1.2rem 0 0;font-size:.95rem}nav a{text-decoration:none}
+code,pre,kbd{font-family:"SF Mono",Menlo,monospace;font-size:.85em}code{color:#e3b8f5}kbd{background:#222739;border-radius:4px;padding:.1em .45em;color:var(--gold)}
+pre{background:#0a0c13;border-radius:8px;padding:1rem 1.1rem;overflow-x:auto;line-height:1.45;font-size:13px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;vertical-align:top;padding:.55rem .8rem .55rem 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:.86rem}
+td:first-child{font-weight:600}.v{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin:1.6rem 0}.v div{background:var(--panel);border-radius:10px;padding:1rem 1.1rem}.v b{display:block;font-size:1.3rem;margin-bottom:.15rem}.v span{color:var(--dim);font-size:.95rem}
+.s{color:var(--green)}.m{color:var(--gold)}.l{color:var(--orange)}.d{color:var(--dim)}.c{color:var(--cyan)}.p{color:var(--violet)}.o{color:var(--orange)}.g{color:var(--green)}
+ol.flow{list-style:none;margin:1rem 0;padding:0;counter-reset:n}ol.flow li{counter-increment:n;display:grid;grid-template-columns:2rem 7.5rem 1fr;gap:.6rem;padding:.6rem 0;border-bottom:1px solid var(--line);max-width:none}ol.flow li::before{content:counter(n);color:var(--dim)}ol.flow b{color:var(--cyan)}
+@media(max-width:720px){.v{grid-template-columns:1fr}ol.flow li{grid-template-columns:1.6rem 1fr}ol.flow li span{grid-column:2}}
+</style></head><body>
+<h1>System page</h1>
+<p class="lead">What uses the processor, the memory and the disk, what it belongs to, and what is safe to stop or free. Nothing goes without a question that names it.</p>
+<nav><a href="#page">Page</a><a href="#keys">Keys</a><a href="#safe">How safe</a><a href="#act">Stop and free</a><a href="#tools">Add a tool</a><a href="#agents">Agents</a><a href="#measure">Measuring</a><a href="#settings">Settings</a><a href="#code">Code</a></nav>
+
+<h2 id="page">Page</h2>
+<pre>
+ <b>System</b>   <span class="d">what uses the computer, the biggest first</span>
+
+   CPU      <span class="c">27%  ████░░░░░░░░░░░░</span>    <span class="c"><b>PROGRAM</b>             WHAT IT IS            BELONGS TO              SHARE  RUNS  SAFE?</span>
+   <span class="d">18 cores, Bright 3.0%</span>             ▸ claude +2         <span class="d">Claude agent</span>          <span class="p">claude in Cart, …</span>         23%    3h  <span class="d">keep</span>
+                                   <b class="m">▌ ▾ Arc               App                   Arc                       13%    2d  careful</b>
+   Memory   <span class="c">61%  ██████████░░░░░░</span>        Browser Helper    <span class="d">Part of Arc           Arc</span>                      7.2%   20h  <span class="m">careful</span>
+   <span class="d">39G of 64G</span>                          devserver         <span class="d">Program in /tmp/…</span>     <span class="g">nobody, left over …</span>      0.0%   30h  <span class="g">safe</span>
+
+   Disk     <span class="c">88%  ██████████████░░</span>    ─────────────────────────────────────────────────────────────────────────────────
+   <span class="d">118G free of 994G</span>                 <b class="m">careful</b>  An open app: it may ask to save, or lose what is not saved
+                                     <span class="d">Arc · pid 830 · runs 2d · CPU 13% · memory 3.2G (1.2G its own, 1 below it)</span>
+
+ <span class="d">j/k row · enter open, close · x stop · f only what can go · h parts · r measure again</span>
+</pre>
+<p>On a page narrower than 110 columns the three parts are three lines above the list. What a program started is added up below it.</p>
+
+<h2 id="keys">Keys</h2>
+<div class="scroll"><table><tr><th>Key</th><th>What it does</th></tr>
+<tr><td><kbd>g %</kbd></td><td>Opens the page. So does a click on a meter in the bottom bar, which also opens its part.</td></tr>
+<tr><td><kbd>h</kbd> <kbd>l</kbd> <kbd>tab</kbd></td><td>Between the parts and the list. In the list, l and h open and close a row.</td></tr>
+<tr><td><kbd>x</kbd></td><td>Stop the program, or free the place. Always asks.</td></tr>
+<tr><td><kbd>t</kbd></td><td>Trim: only what is too old goes. Always asks.</td></tr>
+<tr><td><kbd>f</kbd></td><td>Show only what can go.</td></tr>
+<tr><td><kbd>a</kbd></td><td>Go to the pane that it belongs to.</td></tr>
+<tr><td><kbd>r</kbd></td><td>Measure again now, also the disk.</td></tr></table></div>
+
+<h2 id="safe">How safe</h2>
+<p>The word comes from facts and from what a tool says, never from a list of names. What is not known makes a row careful.</p>
+<div class="scroll"><table><tr><th></th><th class="s">safe</th><th class="m">careful</th><th>keep: nothing is offered</th></tr>
+<tr><td>Program</td><td>Its parent is gone, it came from a folder for temporary work, it is older than an hour, does nothing, has no port, socket or terminal, is no agent and no known service. The same is true for all below it.</td><td>An app, an idle pane, what a pane at work started, a leftover with any doubt, and all that Bright does not know.</td><td>The system, another user, Bright's daemon, a window of Bright and what it runs in, a pane at work and its agent.</td></tr>
+<tr><td>Place</td><td>The tool says it can be made again, how, and that it can go; and it was not used for ten minutes.</td><td>In use now, the tool says to keep it or to do something first, or it does not say enough. A place that cannot be made again but has a rule for old copies can only be trimmed.</td><td>It cannot be made again, Bright's own data is in it, or it is on <code>/Volumes/yaba</code>, also through a link.</td></tr>
+<tr><td>Worktree</td><td>Merged, nothing uncommitted, no pane in it.</td><td>Files that git ignores would go too, or a lane is still open.</td><td>All others are not listed.</td></tr></table></div>
+
+<h2 id="act">Stop and free</h2>
+<ol class="flow"><li><b>Look</b><span>Bright measures that one thing again.</span></li>
+<li><b>Ask</b><span>The question names the program or the paths, the size, what is lost and the command that runs. No setting takes it away, and Cancel is chosen.</span></li>
+<li><b>Check</b><span>After the yes, all is read again. Another start time, another path, or a row that is now kept: nothing happens.</span></li>
+<li><b>Act</b><span>TERM to one program, or the tool's own command. A program that still runs after 8 seconds leads to a second question about force.</span></li>
+<li><b>Say</b><span>What was really freed: the size before minus the size after.</span></li></ol>
+
+<h2 id="tools">Add a tool</h2>
+<p>A tool is a <code>system_source</code> record. This one adds a row for each model that a made up tool keeps:</p>
+<pre>bright record create --kind system_source --props '{
+  "title": "models", "part": "disk", "enabled": true,
+  "list": ["models", "ls", "--json"],            <span class="d">answers {"models":[{"name":…,"dir":…,"size":…}]}</span>
+  "one":  ["models", "show", "{id}", "--json"],  <span class="d">the same facts for one, asked again before anything goes</span>
+  "rowsAt": "models[]",
+  "fields": {"id":"name", "name":"name", "paths":"dir", "bytes":"size", "used":"last_used",
+             "rebuildable":"can_download", "advice":"advice", "rebuild":"how"},
+  "free": ["models", "rm", "{id}"],
+  "busy": {"llama": "ollama"}
+}'</pre>
+<p>Without <code>one</code> or <code>free</code> its rows are only shown. With <code>plan</code> and <code>trim</code> it can be trimmed. <code>part</code> can also be cpu or memory. Commands run without a shell.</p>
+
+<h2 id="agents">Agents</h2>
+<p><code>system.status</code> and <code>system.list</code> read freely, on the command line and over MCP. <code>system.stop</code>, <code>system.free</code> and <code>system.trim</code> refuse what is kept, and otherwise leave a decision on the Decisions page. When you choose to see it, the same dialog opens with the facts of that moment. The agent gets the result as the answer.</p>
+
+<h2 id="measure">Measuring</h2>
+<p>Programs are read only while the page is open. Sizes are measured in the background, at most every ten minutes, and kept in <code>system-sizes.json</code> next to the database with their time. Nothing that is measured becomes a record. The memory of a program counts what it shares with others too, so the rows add up to more than the meter.</p>
+
+<h2 id="settings">Settings</h2>
+<div class="scroll"><table><tr><th>Setting</th><th>What it does</th></tr>
+<tr><td><code>ui.system_page</code></td><td>Off: not in the page picker, the pins and the meters.</td></tr>
+<tr><td><code>system.measure_seconds</code></td><td>How often to measure: 3.</td></tr>
+<tr><td><code>system.quiet_minutes</code></td><td>A place used more recently is careful: 10.</td></tr>
+<tr><td><code>system.leftover_minutes</code></td><td>A younger leftover is careful: 60.</td></tr>
+<tr><td><code>system.stop_wait_seconds</code></td><td>Until force is offered: 8.</td></tr>
+<tr><td><code>system.keep_paths</code>, <code>system.system_paths</code>, <code>system.leftover_paths</code></td><td>Folders that are kept, that belong to the system, and that leftovers come from.</td></tr></table></div>
+
+<h2 id="code">Code</h2>
+<div class="scroll"><table><tr><th>Where</th><th>What</th></tr>
+<tr><td><code>internal/sysmon</code></td><td>Reads the computer, builds the tree of programs, decides how safe, plans and acts. <code>Machine</code> is the only way to the computer, and tests have a made up one.</td></tr>
+<tr><td><code>internal/dispatch/system.go</code></td><td>Adds what Bright knows: panes, tasks, services, worktrees, settings. The actions.</td></tr>
+<tr><td><code>internal/app/system_host.go</code></td><td>Measures in the background, and asks.</td></tr>
+<tr><td><code>internal/page/system</code></td><td>The page: gets a view, gives back actions.</td></tr></table></div>
+</body></html>

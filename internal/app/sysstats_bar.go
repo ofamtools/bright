@@ -79,6 +79,7 @@ type sysStatsSegment struct {
 	label       string
 	value       string
 	severityPct float64
+	part        int // which part of the System page shows more
 }
 
 func roundSysStatsPct(v float64) int {
@@ -107,6 +108,7 @@ func formatSysStatsSegments(snap sysstats.Snapshot, diskFree bool) []sysStatsSeg
 			label:       "RAM ",
 			value:       val,
 			severityPct: max(snap.AppRAMPct, snap.SysRAMPct),
+			part:        1,
 		})
 	}
 	if snap.HasDisk {
@@ -123,6 +125,7 @@ func formatSysStatsSegments(snap sysstats.Snapshot, diskFree bool) []sysStatsSeg
 			label:       "DSK ",
 			value:       val,
 			severityPct: snap.DiskUsedPct,
+			part:        2,
 		})
 	}
 	return segs
@@ -184,7 +187,7 @@ func (a *App) sysStatsSnapshot() (sysstats.Snapshot, bool) {
 		return sysstats.Snapshot{}, false
 	}
 	s, created := sysStatsSamplers.getOrCreate(a, func() *sysstats.Sampler {
-		sampler := sysstats.New(sysstats.DefaultInterval)
+		sampler := sysstats.New(a.systemInterval())
 		sampler.SetOnUpdate(a.markDirty)
 		return sampler
 	})
@@ -207,6 +210,13 @@ func (a *App) setSysStatsForTest(snap sysstats.Snapshot) {
 func (a *App) stopSysStats() {
 	if s := sysStatsSamplers.remove(a); s != nil {
 		s.Stop()
+	}
+}
+
+// dropSysStats lets the sampler end by itself, because Stop waits for the measurement at hand.
+func (a *App) dropSysStats() {
+	if s := sysStatsSamplers.remove(a); s != nil {
+		go s.Stop()
 	}
 }
 
@@ -245,8 +255,12 @@ func (a *App) drawBottomLeftSysStats(x, y, maxW int, pal render.Palette) int {
 			cx = a.screen.DrawText(cx, y, limit-cx, sysStatsSegSep, pal.Muted, pal.Surface, 0)
 		}
 		labelFG, valFG, attrs := sysStatsColors(seg.severityPct, warnPct, errPct, pal)
+		start := cx
 		cx = a.screen.DrawText(cx, y, limit-cx, seg.label, labelFG, pal.Surface, attrs)
 		cx = a.screen.DrawText(cx, y, limit-cx, seg.value, valFG, pal.Surface, attrs)
+		if a.systemInNavigation() {
+			a.screen.AddHit(render.HitZone{Rect: render.Rect{X: start, Y: y, W: cx - start, H: 1}, Scope: "shell", Kind: "badge", ID: "meters", Index: seg.part})
+		}
 	}
 	cx = a.screen.DrawText(cx, y, limit-cx, sysStatsEndSep, pal.Muted, pal.Surface, 0)
 	return cx

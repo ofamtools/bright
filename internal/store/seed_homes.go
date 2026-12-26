@@ -30,7 +30,7 @@ func nounHomes() map[string]string {
 		"worktree": "worktrees", "repo": "repos", "change": "whatsnew",
 		"checklist": "checklists", "checklist_item": "checklists",
 		"pipeline": "pipelines", "step": "pipelines", "run": "pipelines",
-		"schedule": "schedules", "prompt": "prompts", "topic": "topics",
+		"schedule": "schedules", "prompt": "prompts", "topic": "topics", domain.SystemSourceKind: "system",
 		"setting": "config", "binding": "config", "mode": "config", "theme": "config",
 		"profile": "config", "pomodoro": "config", "filter_mode": "config",
 		"noun": "nouns",

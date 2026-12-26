@@ -376,6 +376,9 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		if err != nil {
 			return Result{}, true, err
 		}
+		if d.answersSystemAsk(ctx, rec) {
+			return Result{ActionID: actionID, Message: "Look at it once more", Data: rec}, true, nil
+		}
 		ans = replyText(rec)
 		d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), ans)
 		if rec.StringProp("paneId") != "" && d.mux != nil {
@@ -446,8 +449,11 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 			if err != nil {
 				return Result{}, true, err
 			}
-			d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), p.answer)
 			updated = append(updated, rec)
+			if d.answersSystemAsk(ctx, rec) {
+				continue
+			}
+			d.scanUserPrompt(ctx, rec.StringProp("paneId"), rec.StringProp("taskId"), p.answer)
 			if pid := rec.StringProp("paneId"); pid != "" {
 				asker, _ := d.askerOf(ctx, rec)
 				pid += " " + asker // one shell can show the questions of two agents

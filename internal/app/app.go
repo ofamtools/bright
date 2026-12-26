@@ -64,6 +64,7 @@ type App struct {
 	queue       *paneQueue
 	boards      *backgroundRead[page.ShowBoards]
 	checkouts   *backgroundRead[page.ShowRepos]
+	system      *systemHost
 	steps       *stepsStrip
 	pageTabs    *pageTabs
 	run         *actionRun
@@ -124,6 +125,7 @@ func New(opts Options) *App {
 		queue:       newPaneQueue(),
 		boards:      &backgroundRead[page.ShowBoards]{},
 		checkouts:   &backgroundRead[page.ShowRepos]{},
+		system:      &systemHost{},
 		steps:       &stepsStrip{},
 		pageTabs:    &pageTabs{},
 		run:         &actionRun{},
@@ -371,7 +373,7 @@ func (a *App) Run(ctx context.Context) error {
 		case <-frameTick.C:
 			now := time.Now()
 			moved := a.reply.Tick(now)
-			if a.tickPaneQueue(now) || a.pageTabs.over(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
+			if a.systemDue(now) || a.tickPaneQueue(now) || a.pageTabs.over(now) || a.tickPrototypes(now) || moved || needsRender || a.hostedWakeDue(now) {
 				a.renderAndFlush(os.Stdout)
 				needsRender = false
 			}

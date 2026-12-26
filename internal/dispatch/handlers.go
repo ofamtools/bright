@@ -55,6 +55,9 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "topic.list", "topic.create", "topic.rename", "topic.merge", "topic.move", "topic.link", "topic.unlink", "topic.change", "topic.turns", "topic.sort", "topic.sort_older", "topic.status":
 		return d.dispatchTopic(ctx, actionID, args)
 
+	case "system.status", "system.list", "system.stop", "system.free", "system.trim":
+		return d.dispatchSystem(ctx, actionID, args)
+
 	case "change.check", "change.mark":
 		return d.dispatchChange(ctx, actionID, args)
 

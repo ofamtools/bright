@@ -20,6 +20,7 @@ import (
 	"bright/internal/page/checkouts"
 	"bright/internal/page/composer"
 	"bright/internal/page/config"
+	"bright/internal/page/confirm"
 	"bright/internal/page/coordination"
 	"bright/internal/page/custom"
 	"bright/internal/page/data"
@@ -38,6 +39,7 @@ import (
 	"bright/internal/page/sandbox"
 	"bright/internal/page/schedules"
 	"bright/internal/page/show"
+	"bright/internal/page/system"
 	"bright/internal/page/tasks"
 	"bright/internal/page/today"
 	"bright/internal/page/topics"
@@ -102,6 +104,7 @@ func newPageHost(comp *composer.Box) *pageHost {
 		pageResult:       result.Spec(),
 		pageMyQuestions:  minePage,
 		pageAsksBefore:   questions.Spec(),
+		pageSystem:       system.Spec(),
 	} {
 		h.pages[id], h.keys[id], h.first[id] = spec.New(), spec.Keys, spec.KeysFirst
 	}
@@ -563,6 +566,10 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 		box = tasks.ModalBox(r, newPageSnapshot(a))
 	} else if a.dialogOpen() {
 		box = a.formBox(r, a.modalBox(r))
+		if d, ok := p.(*confirm.Dialog); ok { // what somebody says yes to has to be readable
+			h := max(box.H, min(r.H-2, d.Height(box.W)))
+			box.Y, box.H = r.Y+(r.H-h)/2, h
+		}
 	}
 	a.do(p, page.Settle{W: box.W, H: box.H, Scrolloff: a.scrolloff()})
 	if a.ui.overlay != kind {
@@ -749,6 +756,7 @@ func cursorTarget(c page.Cursor, body int, set func(int)) motionTarget {
 func (a *App) drawHostedPage(r render.Rect, pal render.Palette) {
 	a.feedCoordination()
 	a.feedCheckouts()
+	a.feedSystem(time.Now())
 	r, tabbed := a.drawWorkTabs(r, pal)
 	if p, ok := a.hosted.page(a.ui.page); ok {
 		a.tellShown(page.Settle{W: r.W, H: r.H, Covered: a.tasksModalOpen(), Scrolloff: a.scrolloff()})

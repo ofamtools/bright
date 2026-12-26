@@ -222,6 +222,11 @@ func (a *App) clickTopBarBadge(z render.HitZone) {
 		a.ui.exitTransientModes()
 		a.resetPrefixes()
 		a.runAction("ui.message.review", nil)
+	case "meters":
+		a.dismissOverlayOnMouse()
+		a.ui.exitTransientModes()
+		a.resetPrefixes()
+		a.setStatus(a.openSystem(partOfMeter(z.Index)).Message, false)
 	case "questions":
 		a.dismissOverlayOnMouse()
 		a.ui.exitTransientModes()

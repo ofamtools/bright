@@ -133,6 +133,10 @@ func StatefulStructs() map[string][]string {
 		"internal/page/result/choice.go":             {"choice"},
 		"internal/page/result/ask.go":                {"ask"},
 		"internal/page/result/strip.go":              {"strip"},
+		"internal/page/system/system.go":             {"Page"},
+		"internal/app/system_host.go":                {"systemHost"},
+		"internal/sysmon/monitor.go":                 {"Monitor"},
+		"internal/dispatch/system.go":                {"systemDesk"},
 	}
 }
 

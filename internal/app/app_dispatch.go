@@ -121,6 +121,9 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageResult)
 			return dispatch.Result{Message: "Page -> Result"}, true, nil
 		}
+		if target == string(pageSystem) {
+			return a.openSystem(""), true, nil
+		}
 		if target == string(pageTopics) {
 			return a.openTopics(), true, nil
 		}
@@ -151,6 +154,8 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		return a.stepWorkTab(-1), true, nil
 	case "ui.page.whatsnew", "ui.page.release", "ui.change.try", "ui.change.steps_close":
 		return a.whatsNewAction(actionID, args)
+	case "ui.page.system", "ui.system.measure", "system.ask":
+		return a.systemAction(actionID, args)
 	case "ui.page.topics":
 		return a.openTopics(), true, nil
 	case "ui.page.by_pane":
