@@ -206,3 +206,117 @@ func TestNounsPageLayoutSortModesAndInPlaceEdits(t *testing.T) {
 		t.Fatalf("expected ui.change.try to match noun change, got %+v", acts)
 	}
 }
+
+// TestNounsPagePropertyRowsEmptyModesRebindClashAndMultiHome covers review items #1, #2, #5, #7:
+// - propIcon starts at 0 so enter on each of the 5 property rows works via real j/enter commands.
+// - Empty normal / own mode views do NOT fall back to shared filter bindings.
+// - Multi-home opensOn ("tasks pipelines") marks both as home and preserves other homes.
+// - Rebinding detects key clashes in the same mode and only reports "Bound" after Finished/Created.
+func TestNounsPagePropertyRowsEmptyModesRebindClashAndMultiHome(t *testing.T) {
+	if propIcon != 0 || propCount != 5 {
+		t.Fatalf("propIcon=%d propCount=%d, want 0 and 5", propIcon, propCount)
+	}
+	s := sampleSnap()
+	// Add a multi-home noun ("lane" -> "tasks repos") with NO actions in normal or own mode.
+	s.addNoun(domain.NounSchema{Kind: "lane", Plural: "Lanes", Icon: "∥", Color: "cyan"}, "tasks repos", 2)
+
+	p := Spec().New().(*Page)
+	p.Do(page.Settle{W: 120, H: 36}, s)
+
+	// Enter goes from left list to right side, starting on propIcon (0).
+	p.Do(page.Command{Name: "open"}, s) // enters right side on Git Repos
+	if p.side != sideContent || p.stop != stopProps || p.propIdx != propIcon {
+		t.Fatalf("after entering right side: side=%q stop=%q propIdx=%d", p.side, p.stop, p.propIdx)
+	}
+	// Row 0 (Icon): enter -> Prompt
+	if eff := p.Do(page.Command{Name: "open"}, s); len(eff) != 1 {
+		t.Fatalf("enter on Icon = %#v", eff)
+	} else if _, ok := eff[0].(page.Prompt); !ok {
+		t.Fatalf("enter on Icon want Prompt, got %T", eff[0])
+	}
+	// Row 1 (Color): j then enter -> Pick
+	p.Do(page.Command{Name: "move", N: 1}, s)
+	if eff := p.Do(page.Command{Name: "open"}, s); len(eff) != 1 {
+		t.Fatalf("enter on Color = %#v", eff)
+	} else if pk, ok := eff[0].(page.Pick); !ok || pk.Arg != "set_color" {
+		t.Fatalf("enter on Color want set_color Pick, got %#v", eff[0])
+	}
+	// Row 2 (Opens on): j then enter -> multi-select Pick
+	p.Do(page.Command{Name: "move", N: 1}, s)
+	if eff := p.Do(page.Command{Name: "open"}, s); len(eff) != 1 {
+		t.Fatalf("enter on Opens on = %#v", eff)
+	} else if pk, ok := eff[0].(page.Pick); !ok || pk.Arg != "set_opens_on" || !pk.Many {
+		t.Fatalf("enter on Opens on want Many set_opens_on Pick, got %#v", eff[0])
+	}
+	// Row 3 (Mode): j then enter -> ui.minor_mode.toggle
+	p.Do(page.Command{Name: "move", N: 1}, s)
+	if eff := p.Do(page.Command{Name: "open"}, s); len(eff) != 1 {
+		t.Fatalf("enter on Mode = %#v", eff)
+	} else if run, ok := eff[0].(page.Run); !ok || run.Action != "ui.minor_mode.toggle" {
+		t.Fatalf("enter on Mode want ui.minor_mode.toggle, got %#v", eff[0])
+	}
+	// Row 4 (Tailor): j then enter -> Follow tailor task
+	p.Do(page.Command{Name: "move", N: 1}, s)
+	if eff := p.Do(page.Command{Name: "open"}, s); len(eff) != 1 {
+		t.Fatalf("enter on Tailor = %#v", eff)
+	} else if f, ok := eff[0].(page.Follow); !ok || f.Record.ID != "task-tailor-repo" {
+		t.Fatalf("enter on Tailor want Follow task-tailor-repo, got %#v", eff[0])
+	}
+	// One more j moves cleanly into SHOWS UP ON (stopPages).
+	p.Do(page.Command{Name: "move", N: 1}, s)
+	if p.stop != stopPages {
+		t.Fatalf("j past Tailor want stopPages, got %q", p.stop)
+	}
+
+	// Empty normal and own views for "lane" must be empty (not bleed shared filter bindings).
+	p.Do(page.Show{Record: domain.Record{Kind: "noun", ID: "lane"}}, s)
+	p.modeFilter = modeNormal
+	if got := p.shownActions(); len(got) != 0 {
+		t.Fatalf("empty normal view leaked bindings: %+v", got)
+	}
+	p.modeFilter = modeOwn
+	if got := p.shownActions(); len(got) != 0 {
+		t.Fatalf("empty own view leaked bindings: %+v", got)
+	}
+	// Multi-home "tasks repos" marks BOTH tasks and repos as home badges and preserves order when adding "config".
+	homeCount := 0
+	for _, pg := range p.det.pageList() {
+		if pg.isHome {
+			homeCount++
+		}
+	}
+	if homeCount != 2 {
+		t.Fatalf("expected 2 home badges for 'tasks repos', got %d: %+v", homeCount, p.det.pageList())
+	}
+	if merged := mergeOpensOnChoice("tasks repos", "config,tasks,repos"); merged != "tasks repos config" {
+		t.Fatalf("mergeOpensOnChoice = %q, want %q", merged, "tasks repos config")
+	}
+
+	// Rebinding clash detection & post-write confirmation:
+	p.Do(page.Show{Record: domain.Record{Kind: "noun", ID: "repo"}}, s)
+	p.modeFilter = modeOwn
+	p.sortMode = sortWithoutKeysFirst // selects unbound repo.status first
+	// Try binding repo.status to "f" (already bound to repo.fetch in minor.repo) -> clash error, no Create!
+	clashEff := p.Do(page.Command{Name: "apply_rebind", Arg: "f"}, s)
+	if len(clashEff) != 1 {
+		t.Fatalf("clash rebind effects = %#v", clashEff)
+	}
+	if st, ok := clashEff[0].(page.Status); !ok || !st.IsErr || !strings.Contains(st.Text, "already bound") {
+		t.Fatalf("expected conflict error status, got %#v", clashEff[0])
+	}
+	// Binding to free key "z" emits ONLY Create (no premature "Bound" status), then Created emits "Bound".
+	okEff := p.Do(page.Command{Name: "apply_rebind", Arg: "z"}, s)
+	if len(okEff) != 1 {
+		t.Fatalf("expected only Create effect before write completes, got %#v", okEff)
+	}
+	if _, ok := okEff[0].(page.Create); !ok {
+		t.Fatalf("expected page.Create, got %T", okEff[0])
+	}
+	afterEff := p.Do(page.Created{Record: domain.Record{Kind: "binding", ID: "b-new"}}, s)
+	if len(afterEff) != 1 {
+		t.Fatalf("expected confirmation Status after Created, got %#v", afterEff)
+	}
+	if st, ok := afterEff[0].(page.Status); !ok || st.IsErr || !strings.Contains(st.Text, "Bound z") {
+		t.Fatalf("expected 'Bound z' status after Created, got %#v", afterEff[0])
+	}
+}

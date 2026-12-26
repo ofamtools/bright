@@ -25,7 +25,9 @@ const (
 	stopPages   = "pages"
 	stopActions = "actions"
 	stopMissing = "missing"
+)
 
+const (
 	propIcon = iota
 	propColor
 	propOpensOn
@@ -53,6 +55,7 @@ type Page struct {
 	sortMode      string
 	modeFilter    string
 	pendingAction string
+	pendingStatus string
 
 	lastW, lastH int
 }
@@ -72,13 +75,11 @@ func Spec() page.Spec {
 		key("i", "", page.Command{Name: "edit_icon"}),
 		key("c", "", page.Command{Name: "edit_color"}),
 		key("o", "", page.Command{Name: "edit_opens_on"}),
-		key("M", "", page.Command{Name: "toggle_mode"}),
 		key("s", "", page.Command{Name: "toggle_sort"}),
 		key("m", "", page.Command{Name: "cycle_mode"}),
 		key("tab", "side==content", page.Command{Name: "cycle_mode"}),
 		key("w", "", page.Command{Name: "add_wish"}),
 		key("a", "", page.Command{Name: "add_binding"}),
-		key("e", "", page.Command{Name: "edit_record"}),
 		key("b", "side==content && stop==actions", page.Command{Name: "rebind"}),
 		key("space", "side==content && stop==actions", page.Command{Name: "toggle_binding"}),
 		key("x", "side==content && stop==actions", page.Command{Name: "remove_binding"}),
@@ -129,6 +130,17 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		return f
 	}
 	switch p.stop {
+	case stopProps:
+		switch p.propIdx {
+		case propMode:
+			if m, ok := p.det.mode(); ok {
+				f.Focused, f.HasFocused = m, true
+			}
+		case propTailor:
+			if t, ok := p.det.tailor(); ok {
+				f.Focused, f.HasFocused = t, true
+			}
+		}
 	case stopActions:
 		acts := p.shownActions()
 		if len(acts) > 0 {
@@ -188,9 +200,23 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		}
 	case page.Command:
 		out = p.command(in, s)
-	case page.Finished, page.Created:
+	case page.Finished:
 		p.stamp = ""
 		p.refresh(s)
+		msg := p.pendingStatus
+		p.pendingStatus = ""
+		if in.Err != nil {
+			out = []page.Effect{page.Status{Text: in.Err.Error(), IsErr: true}}
+		} else if msg != "" {
+			out = []page.Effect{page.Status{Text: msg}}
+		}
+	case page.Created:
+		p.stamp = ""
+		p.refresh(s)
+		if msg := p.pendingStatus; msg != "" {
+			p.pendingStatus = ""
+			out = []page.Effect{page.Status{Text: msg}}
+		}
 	}
 	p.settle()
 	return out
@@ -244,6 +270,8 @@ func (p *Page) choose(i int) {
 		return
 	}
 	p.kind = row.kind
+	p.stop = stopProps
+	p.propIdx = 0
 	p.pageIdx = 0
 	p.actions.Reset()
 	p.missing.Reset()
@@ -448,9 +476,9 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if val == "" {
 			return []page.Effect{page.Status{Text: "Icon cannot be empty", IsErr: true}}
 		}
+		p.pendingStatus = fmt.Sprintf("%s icon -> %s", row.plural, val)
 		return []page.Effect{
 			page.Patch{Ref: domain.Ref{Kind: "noun", ID: p.kind}, Props: map[string]any{"icon": val}, Status: true, Action: "noun.set_icon"},
-			page.Status{Text: fmt.Sprintf("%s icon -> %s", row.plural, val)},
 		}
 	case "edit_color":
 		return p.pickColor()
@@ -459,25 +487,23 @@ func (p *Page) command(in page.Command, s page.Snapshot) []page.Effect {
 		if col == "" {
 			return nil
 		}
+		p.pendingStatus = fmt.Sprintf("%s color -> %s", row.plural, col)
 		return []page.Effect{
 			page.Patch{Ref: domain.Ref{Kind: "noun", ID: p.kind}, Props: map[string]any{"color": col}, Status: true, Action: "noun.set_color"},
-			page.Status{Text: fmt.Sprintf("%s color -> %s", row.plural, col)},
 		}
 	case "edit_opens_on":
 		return p.pickOpensOn()
 	case "set_opens_on":
-		home := strings.TrimSpace(in.Arg)
+		home := mergeOpensOnChoice(row.opensOn, in.Arg)
 		if home == "" {
 			return nil
 		}
+		p.pendingStatus = fmt.Sprintf("%s now opens on %s", row.plural, home)
 		return []page.Effect{
 			page.Patch{Ref: domain.Ref{Kind: "noun", ID: p.kind}, Props: map[string]any{domain.NounOpensOnKey: home}, Status: true, Action: "noun.set_opens_on"},
-			page.Status{Text: fmt.Sprintf("%s now opens on %s", row.plural, home)},
 		}
 	case "toggle_mode":
 		return p.toggleMinorMode()
-	case "edit_record":
-		return p.editFocusedRecord()
 	case "rebind":
 		return p.rebindSelected()
 	case "apply_rebind":
@@ -583,11 +609,11 @@ func (p *Page) pickColor() []page.Effect {
 
 func (p *Page) pickOpensOn() []page.Effect {
 	row := p.det.noun()
-	cur := row.opensOn
+	current := strings.Fields(row.opensOn)
 	var choices []page.Choice
 	add := func(id, label, detail, color string) {
 		badge := id
-		if id == cur {
+		if slices.Contains(current, id) {
 			badge = "current"
 		}
 		choices = append(choices, page.Choice{ID: id, Label: label, Detail: detail, Badge: badge, Color: color})
@@ -603,11 +629,54 @@ func (p *Page) pickOpensOn() []page.Effect {
 	add(domain.NounHomeSource, "↗ Source record", "Follow the record this one summarizes", "sky")
 	add(domain.NounHomeShow, "◇ Show page (last resort)", "Fall back to the generic record page", "amber")
 	return []page.Effect{page.Pick{
-		Title:   "Where enter goes for " + row.plural,
-		Hint:    "Show page is the last resort · Enter saves opensOn",
-		Choices: choices,
-		Arg:     "set_opens_on",
+		Title:    "Where enter goes for " + row.plural,
+		Hint:     "Space checks/unchecks pages without losing others · Enter saves · Show is last resort",
+		Choices:  choices,
+		Arg:      "set_opens_on",
+		Many:     true,
+		Selected: current,
 	}}
+}
+
+// mergeOpensOnChoice parses comma- or space-separated home IDs returned from the multi-picker
+// or command, keeping existing home order first so other configured homes are never lost.
+func mergeOpensOnChoice(existing, raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return domain.NounHomeShow
+	}
+	tokens := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' })
+	if len(tokens) == 0 {
+		return domain.NounHomeShow
+	}
+	chosen := map[string]bool{}
+	for _, tok := range tokens {
+		if tok != "" {
+			chosen[tok] = true
+		}
+	}
+	// If concrete pages are selected alongside "show", drop "show" because show is the last resort.
+	if len(chosen) > 1 {
+		delete(chosen, domain.NounHomeShow)
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, prev := range strings.Fields(existing) {
+		if chosen[prev] && !seen[prev] {
+			seen[prev] = true
+			out = append(out, prev)
+		}
+	}
+	for _, tok := range tokens {
+		if chosen[tok] && !seen[tok] {
+			seen[tok] = true
+			out = append(out, tok)
+		}
+	}
+	if len(out) == 0 {
+		return domain.NounHomeShow
+	}
+	return strings.Join(out, " ")
 }
 
 func (p *Page) toggleMinorMode() []page.Effect {
@@ -617,6 +686,7 @@ func (p *Page) toggleMinorMode() []page.Effect {
 		return []page.Effect{page.Run{Action: "ui.minor_mode.toggle", Args: map[string]any{"mode": m.ID}}}
 	}
 	// Create the minor mode record with its exact ID and attach it to the noun.
+	p.pendingStatus = "Created & enabled " + modeID
 	return []page.Effect{
 		page.Run{
 			Action: "record.create",
@@ -633,31 +703,7 @@ func (p *Page) toggleMinorMode() []page.Effect {
 			},
 		},
 		page.Patch{Ref: domain.Ref{Kind: "noun", ID: p.kind}, Props: map[string]any{"minorMode": modeID}, Status: true, Action: "noun.set_mode"},
-		page.Status{Text: "Created & enabled " + modeID},
 	}
-}
-
-func (p *Page) editFocusedRecord() []page.Effect {
-	row := p.det.noun()
-	switch p.stop {
-	case stopProps:
-		if m, ok := p.det.mode(); p.propIdx == propMode && ok {
-			return []page.Effect{page.Form{Record: m}}
-		}
-		return []page.Effect{page.Form{Record: row.rec}}
-	case stopActions:
-		if e, ok := p.selectedAction(); ok && e.hasBinding {
-			return []page.Effect{page.Form{Record: e.binding}}
-		}
-		return p.rebindSelected()
-	case stopMissing:
-		missing := p.det.missingList()
-		idx := p.missing.At(len(missing) + 1)
-		if idx < len(missing) {
-			return []page.Effect{page.Form{Record: missing[idx].rec}}
-		}
-	}
-	return []page.Effect{page.Form{Record: row.rec}}
 }
 
 func (p *Page) selectedAction() (actionEntry, bool) {
@@ -709,20 +755,32 @@ func (p *Page) applyRebind(rawKey string) []page.Effect {
 	key := strings.TrimSpace(rawKey)
 	if e.hasBinding {
 		if key == "" {
+			p.pendingStatus = "Disabled binding for " + e.actionID
 			return []page.Effect{
 				page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"enabled": false}, Status: true, Action: "binding.disable"},
-				page.Status{Text: "Disabled binding for " + e.actionID},
 			}
 		}
+		if clash, hasClash := p.data.findKeyConflict(e.mode, key, e.binding.ID); hasClash {
+			return []page.Effect{page.Status{
+				Text:  fmt.Sprintf("Key %q is already bound to %s in %s — unbind it first or pick another key", key, cmp.Or(clash.StringProp("action"), clash.ID), e.mode),
+				IsErr: true,
+			}}
+		}
+		p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)", key, e.actionID, e.mode)
 		return []page.Effect{
 			page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"key": key, "enabled": true}, Status: true, Action: "binding.rebind"},
-			page.Status{Text: fmt.Sprintf("Bound %s -> %s (%s)", key, e.actionID, e.mode)},
 		}
 	}
 	if key == "" {
 		return nil
 	}
 	mode := p.targetModeForEntry(e)
+	if clash, hasClash := p.data.findKeyConflict(mode, key, ""); hasClash {
+		return []page.Effect{page.Status{
+			Text:  fmt.Sprintf("Key %q is already bound to %s in %s — unbind it first or pick another key", key, cmp.Or(clash.StringProp("action"), clash.ID), mode),
+			IsErr: true,
+		}}
+	}
 	prio := 10
 	if strings.HasPrefix(mode, "minor.") {
 		prio = 60
@@ -731,6 +789,7 @@ func (p *Page) applyRebind(rawKey string) []page.Effect {
 	if when == "" && strings.HasPrefix(mode, "minor.") {
 		when = "focusedKind==" + p.kind
 	}
+	p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)", key, e.actionID, mode)
 	return []page.Effect{
 		page.Create{
 			Kind: "binding",
@@ -744,7 +803,6 @@ func (p *Page) applyRebind(rawKey string) []page.Effect {
 				"enabled":  true,
 			},
 		},
-		page.Status{Text: fmt.Sprintf("Bound %s -> %s (%s)", key, e.actionID, mode)},
 	}
 }
 
@@ -757,13 +815,21 @@ func (p *Page) toggleSelectedBinding() []page.Effect {
 		return p.rebindSelected()
 	}
 	next := !e.enabled
+	if next {
+		if clash, hasClash := p.data.findKeyConflict(e.mode, e.key, e.binding.ID); hasClash {
+			return []page.Effect{page.Status{
+				Text:  fmt.Sprintf("Cannot enable: key %q is already bound to %s in %s", e.key, cmp.Or(clash.StringProp("action"), clash.ID), e.mode),
+				IsErr: true,
+			}}
+		}
+	}
 	state := "off"
 	if next {
 		state = "on"
 	}
+	p.pendingStatus = fmt.Sprintf("Binding %s (%s) -> %s", e.key, e.actionID, state)
 	return []page.Effect{
 		page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"enabled": next}, Status: true, Action: "binding.toggle"},
-		page.Status{Text: fmt.Sprintf("Binding %s (%s) -> %s", e.key, e.actionID, state)},
 	}
 }
 
@@ -773,9 +839,9 @@ func (p *Page) removeSelectedBinding() []page.Effect {
 		return []page.Effect{page.Status{Text: "This action has no binding to remove", IsErr: true}}
 	}
 	if e.binding.BoolProp("builtin") {
+		p.pendingStatus = "Disabled built-in binding " + e.key + " (space re-enables)"
 		return []page.Effect{
 			page.Patch{Ref: e.binding.Ref(), Props: map[string]any{"enabled": false}, Status: true, Action: "binding.disable"},
-			page.Status{Text: "Disabled built-in binding " + e.key + " (space re-enables)"},
 		}
 	}
 	return []page.Effect{
@@ -834,6 +900,12 @@ func (p *Page) applyCreateBinding(raw string) []page.Effect {
 		return nil
 	}
 	mode := p.targetModeForEntry(actionEntry{actionID: actID})
+	if clash, hasClash := p.data.findKeyConflict(mode, key, ""); hasClash {
+		return []page.Effect{page.Status{
+			Text:  fmt.Sprintf("Key %q is already bound to %s in %s — unbind it first or pick another key", key, cmp.Or(clash.StringProp("action"), clash.ID), mode),
+			IsErr: true,
+		}}
+	}
 	prio := 10
 	when := ""
 	if strings.HasPrefix(mode, "minor.") {
@@ -844,6 +916,7 @@ func (p *Page) applyCreateBinding(raw string) []page.Effect {
 	if spec, has := p.data.actionSpec(actID); has {
 		label = cmp.Or(spec.ShortLabel, spec.Title, actID)
 	}
+	p.pendingStatus = fmt.Sprintf("Bound %s -> %s (%s)", key, actID, mode)
 	return []page.Effect{
 		page.Create{
 			Kind: "binding",
@@ -857,7 +930,6 @@ func (p *Page) applyCreateBinding(raw string) []page.Effect {
 				"enabled":  true,
 			},
 		},
-		page.Status{Text: fmt.Sprintf("Bound %s -> %s (%s)", key, actID, mode)},
 	}
 }
 

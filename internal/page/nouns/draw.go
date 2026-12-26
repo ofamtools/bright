@@ -147,7 +147,7 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 }
 
 func (p *Page) hint() string {
-	quick := " · i icon · c color · o opens on · M mode · s sort · m modes · w wish"
+	quick := " · i icon · c color · o opens on · s sort · m modes · w wish"
 	if p.side == sideNouns {
 		return "j/k noun · / filter · enter tailor" + quick
 	}
@@ -320,7 +320,7 @@ func (p *Page) drawProps(c page.Canvas, lay layout) {
 		{"Icon", row.icon, "i change", nounCol},
 		{"Color", "● " + row.colorName, "c pick", nounCol},
 		{"Opens on", d.opensOnLabel(p.data.pageTargets(), p.data.customPageList()), "o pick", homeCol},
-		{"Mode", d.modeLabel(), "M toggle · e edit", modeCol},
+		{"Mode", d.modeLabel(), "enter toggle · e edit", modeCol},
 		{"Tailor", d.tailorLabel(), "enter open task", tailorCol},
 	}
 

@@ -283,6 +283,30 @@ func (d snapshotData) actionSpec(id string) (page.Action, bool) {
 func (d snapshotData) pageTargets() []page.PageTarget  { return d.pages }
 func (d snapshotData) customPageList() []domain.Record { return d.customPages }
 
+// findKeyConflict reports another enabled binding in mode that already uses key.
+func (d snapshotData) findKeyConflict(mode, key, excludeID string) (domain.Record, bool) {
+	wantMode := strings.ToLower(strings.TrimSpace(mode))
+	wantKey := strings.TrimSpace(key)
+	if wantKey == "" {
+		return domain.Record{}, false
+	}
+	for _, b := range d.bindings {
+		if excludeID != "" && b.ID == excludeID {
+			continue
+		}
+		if raw, has := b.Prop("enabled"); has {
+			if v, ok := raw.(bool); ok && !v {
+				continue
+			}
+		}
+		if strings.ToLower(strings.TrimSpace(b.StringProp("mode"))) == wantMode &&
+			strings.TrimSpace(b.StringProp("key")) == wantKey {
+			return b, true
+		}
+	}
+	return domain.Record{}, false
+}
+
 func (d snapshotData) bindingToEntry(b domain.Record, bucket string, shared bool) actionEntry {
 	actID := strings.TrimSpace(b.StringProp("action"))
 	spec := d.actionByID[actID]
@@ -345,21 +369,23 @@ func (d snapshotData) pagesFor(row nounRow) []pageBadge {
 		out = append(out, b)
 	}
 
-	// 1. The noun's opensOn home page comes first when it is a concrete page.
-	if cid, ok := strings.CutPrefix(row.opensOn, domain.NounHomeCustomPrefix); ok && cid != "" {
-		label := cid
-		for _, cp := range d.customPages {
-			if cp.ID == cid {
-				label = cmp.Or(cp.Title(), cid)
-				break
+	// 1. The noun's opensOn home page(s) come first (space-separated list).
+	for _, home := range strings.Fields(row.opensOn) {
+		if cid, ok := strings.CutPrefix(home, domain.NounHomeCustomPrefix); ok && cid != "" {
+			label := cid
+			for _, cp := range d.customPages {
+				if cp.ID == cid {
+					label = cmp.Or(cp.Title(), cid)
+					break
+				}
 			}
-		}
-		add(pageBadge{id: row.opensOn, label: "★ " + label, icon: "▤", color: "violet", isHome: true, custom: true})
-	} else if row.opensOn != domain.NounHomeShow && row.opensOn != domain.NounHomeSelf && row.opensOn != domain.NounHomeSource {
-		for _, pt := range d.pages {
-			if pt.ID == row.opensOn {
-				add(pageBadge{id: pt.ID, label: "★ " + pt.Label, icon: pt.Icon, color: pt.Color, isHome: true})
-				break
+			add(pageBadge{id: home, label: "★ " + label, icon: "▤", color: "violet", isHome: true, custom: true})
+		} else if home != domain.NounHomeShow && home != domain.NounHomeSelf && home != domain.NounHomeSource {
+			for _, pt := range d.pages {
+				if pt.ID == home {
+					add(pageBadge{id: pt.ID, label: "★ " + pt.Label, icon: pt.Icon, color: pt.Color, isHome: true})
+					break
+				}
 			}
 		}
 	}
@@ -517,18 +543,18 @@ func classifyModeBucket(mode, kind, ownMode, ownPrefix string) string {
 }
 
 // filteredActions returns the Actions & Bindings rows for the active mode filter and sort order.
-func (d detail) filteredActions(modeFilter, sortMode string) []actionEntry {
+func (d detail) filteredActions(wantMode, sortMode string) []actionEntry {
 	var out []actionEntry
 	for _, e := range d.entries {
-		if modeFilter == modeAll || e.bucket == modeFilter {
+		if wantMode == modeAll || e.bucket == wantMode {
 			out = append(out, e)
 		}
 	}
 	// When viewing insert or filter mode and this noun has no noun-specific bindings there,
 	// show the shared insert/filter bindings so the view stays concrete and inspectable.
-	if len(out) == 0 && modeFilter == modeInsert {
+	if len(out) == 0 && wantMode == modeInsert {
 		out = append(out, d.sharedInsert...)
-	} else if len(out) == 0 && modeFilter == modeFilter {
+	} else if len(out) == 0 && wantMode == modeFilter {
 		out = append(out, d.sharedFilter...)
 	}
 
@@ -570,7 +596,18 @@ func entrySortRank(e actionEntry, sortMode string) int {
 }
 
 func (d detail) opensOnLabel(pages []page.PageTarget, customPages []domain.Record) string {
-	v := d.row.opensOn
+	homes := strings.Fields(d.row.opensOn)
+	if len(homes) == 0 {
+		return "Show page (last resort)"
+	}
+	parts := make([]string, 0, len(homes))
+	for _, v := range homes {
+		parts = append(parts, formatSingleHome(v, pages, customPages))
+	}
+	return strings.Join(parts, " → ")
+}
+
+func formatSingleHome(v string, pages []page.PageTarget, customPages []domain.Record) string {
 	switch v {
 	case "", domain.NounHomeShow:
 		return "Show page (last resort)"

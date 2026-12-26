@@ -11,8 +11,9 @@ import (
 	"bright/internal/domain"
 )
 
-// EnsureTailorRoot returns the root task and root lane for "Tailor every noun",
-// creating whichever is missing.
+// EnsureTailorRoot returns the active root task and root lane for "Tailor every noun",
+// creating whichever is missing. If a root exists in archived form, it is unarchived
+// rather than duplicated.
 func (s *Store) EnsureTailorRoot(ctx context.Context, projectID string) (taskRec, laneRec domain.Record, err error) {
 	tasks, err := s.List(ctx, domain.Query{Kind: "task", IncludeArchived: true})
 	if err != nil {
@@ -20,9 +21,16 @@ func (s *Store) EnsureTailorRoot(ctx context.Context, projectID string) (taskRec
 	}
 	var hasTask bool
 	for _, t := range tasks {
-		if domain.IsTailorRoot(t) && !t.BoolProp("archived") {
+		if domain.IsTailorRoot(t) {
 			taskRec, hasTask = t, true
-			break
+			if !t.BoolProp("archived") {
+				break
+			}
+		}
+	}
+	if hasTask && taskRec.BoolProp("archived") {
+		if unarchived, uerr := s.Unarchive(ctx, taskRec.Ref()); uerr == nil {
+			taskRec = unarchived
 		}
 	}
 	if !hasTask {
@@ -50,9 +58,16 @@ func (s *Store) EnsureTailorRoot(ctx context.Context, projectID string) (taskRec
 	}
 	var hasLane bool
 	for _, l := range lanes {
-		if domain.IsTailorRoot(l) && !l.BoolProp("archived") {
+		if domain.IsTailorRoot(l) {
 			laneRec, hasLane = l, true
-			break
+			if !l.BoolProp("archived") {
+				break
+			}
+		}
+	}
+	if hasLane && laneRec.BoolProp("archived") {
+		if unarchived, uerr := s.Unarchive(ctx, laneRec.Ref()); uerr == nil {
+			laneRec = unarchived
 		}
 	}
 	if !hasLane {
@@ -70,110 +85,129 @@ func (s *Store) EnsureTailorRoot(ctx context.Context, projectID string) (taskRec
 	return taskRec, laneRec, nil
 }
 
-// findTailorRoot looks up the active Tailor every noun root task and lane without creating them.
-func (s *Store) findTailorRoot(ctx context.Context) (taskRec domain.Record, hasTask bool, laneRec domain.Record, hasLane bool, err error) {
-	tasks, err := s.List(ctx, domain.Query{Kind: "task"})
+// tailorIndex holds a single-pass snapshot of the Tailor root and existing child tasks/lanes
+// (including archived entries so archived Tailor items are never resurrected).
+type tailorIndex struct {
+	rootTask     domain.Record
+	hasRootTask  bool
+	rootLane     domain.Record
+	hasRootLane  bool
+	tasksByKind  map[string]domain.Record
+	lanesByKind  map[string]domain.Record
+}
+
+func (s *Store) loadTailorIndex(ctx context.Context) (tailorIndex, error) {
+	idx := tailorIndex{
+		tasksByKind: map[string]domain.Record{},
+		lanesByKind: map[string]domain.Record{},
+	}
+	tasks, err := s.List(ctx, domain.Query{Kind: "task", IncludeArchived: true})
 	if err != nil {
-		return domain.Record{}, false, domain.Record{}, false, err
+		return idx, err
 	}
 	for _, t := range tasks {
-		if domain.IsTailorRoot(t) {
-			taskRec, hasTask = t, true
+		if domain.IsTailorRoot(t) && !t.BoolProp("archived") {
+			idx.rootTask, idx.hasRootTask = t, true
 			break
 		}
 	}
-	lanes, err := s.List(ctx, domain.Query{Kind: "lane"})
+	if idx.hasRootTask {
+		for _, t := range tasks {
+			if t.StringProp("parentId") != idx.rootTask.ID {
+				continue
+			}
+			nk := strings.TrimSpace(t.StringProp(domain.TailorNounKindProp))
+			if nk == "" {
+				continue
+			}
+			// Prefer an active record if both active and archived exist, but still record archived
+			// entries so we never recreate something the owner archived.
+			if prev, exists := idx.tasksByKind[nk]; !exists || (prev.BoolProp("archived") && !t.BoolProp("archived")) {
+				idx.tasksByKind[nk] = t
+			}
+		}
+	}
+
+	lanes, err := s.List(ctx, domain.Query{Kind: "lane", IncludeArchived: true})
 	if err != nil {
-		return taskRec, hasTask, domain.Record{}, false, err
+		return idx, err
 	}
 	for _, l := range lanes {
-		if domain.IsTailorRoot(l) {
-			laneRec, hasLane = l, true
+		if domain.IsTailorRoot(l) && !l.BoolProp("archived") {
+			idx.rootLane, idx.hasRootLane = l, true
 			break
 		}
 	}
-	return taskRec, hasTask, laneRec, hasLane, nil
+	if idx.hasRootLane {
+		for _, l := range lanes {
+			if l.StringProp("parentId") != idx.rootLane.ID {
+				continue
+			}
+			nk := strings.TrimSpace(l.StringProp(domain.TailorNounKindProp))
+			if nk == "" {
+				continue
+			}
+			if prev, exists := idx.lanesByKind[nk]; !exists || (prev.BoolProp("archived") && !l.BoolProp("archived")) {
+				idx.lanesByKind[nk] = l
+			}
+		}
+	}
+	return idx, nil
 }
 
 // EnsureNounTailor ensures that nounRec has its own child task and child lane under
-// "Tailor every noun" whenever a Tailor root already exists in the store.
-// When no Tailor root exists yet, it is a no-op so fresh test stores stay clean.
+// "Tailor every noun" whenever an active Tailor root already exists in the store.
+// Archived Tailor roots or children are respected and never recreated unasked.
 func (s *Store) EnsureNounTailor(ctx context.Context, nounRec domain.Record) (taskRec, laneRec domain.Record, err error) {
 	if nounRec.Kind != "noun" || strings.TrimSpace(nounRec.ID) == "" {
 		return domain.Record{}, domain.Record{}, nil
 	}
-	rootTask, hasRootTask, rootLane, hasRootLane, err := s.findTailorRoot(ctx)
-	if err != nil || (!hasRootTask && !hasRootLane) {
+	idx, err := s.loadTailorIndex(ctx)
+	if err != nil || (!idx.hasRootTask && !idx.hasRootLane) {
 		return domain.Record{}, domain.Record{}, err
 	}
-	return s.ensureNounTailorUnder(ctx, nounRec, rootTask, hasRootTask, rootLane, hasRootLane)
+	taskRec, laneRec, _, err = s.ensureNounTailorFromIndex(ctx, nounRec, &idx)
+	return taskRec, laneRec, err
 }
 
-func (s *Store) ensureNounTailorUnder(
-	ctx context.Context,
-	nounRec domain.Record,
-	rootTask domain.Record, hasRootTask bool,
-	rootLane domain.Record, hasRootLane bool,
-) (taskRec, laneRec domain.Record, err error) {
+func (s *Store) ensureNounTailorFromIndex(ctx context.Context, nounRec domain.Record, idx *tailorIndex) (taskRec, laneRec domain.Record, createdAny bool, err error) {
 	kind := strings.TrimSpace(nounRec.ID)
 	plural := nounPluralTitle(nounRec)
 	title := "Tailor " + plural
 
-	if hasRootTask {
-		tasks, err := s.List(ctx, domain.Query{Kind: "task", IncludeArchived: true})
-		if err != nil {
-			return domain.Record{}, domain.Record{}, err
-		}
-		var found bool
-		for _, t := range tasks {
-			if t.BoolProp("archived") {
-				continue
-			}
-			if t.StringProp("parentId") == rootTask.ID && t.StringProp(domain.TailorNounKindProp) == kind {
-				taskRec, found = t, true
-				break
-			}
-		}
-		if !found {
+	if idx.hasRootTask {
+		if existing, ok := idx.tasksByKind[kind]; ok {
+			taskRec = existing
+		} else {
 			props := map[string]any{
 				"title":                   title,
 				"body":                    fmt.Sprintf("Look, where enter goes, pages, actions, bindings and mode of the noun `%s`.", kind),
-				"parentId":                rootTask.ID,
+				"parentId":                idx.rootTask.ID,
 				"level":                   2,
 				"status":                  "todo",
 				"priority":                "p2",
 				domain.TailorNounKindProp: kind,
 			}
-			if pid := strings.TrimSpace(rootTask.StringProp("projectId")); pid != "" {
+			if pid := strings.TrimSpace(idx.rootTask.StringProp("projectId")); pid != "" {
 				props["projectId"] = pid
 			}
 			taskRec, err = s.Create(ctx, "task", "", props)
 			if err != nil {
-				return domain.Record{}, domain.Record{}, err
+				return domain.Record{}, domain.Record{}, createdAny, err
 			}
+			idx.tasksByKind[kind] = taskRec
+			createdAny = true
 		}
 	}
 
-	if hasRootLane {
-		lanes, err := s.List(ctx, domain.Query{Kind: "lane", IncludeArchived: true})
-		if err != nil {
-			return taskRec, domain.Record{}, err
-		}
-		var found bool
-		for _, l := range lanes {
-			if l.BoolProp("archived") {
-				continue
-			}
-			if l.StringProp("parentId") == rootLane.ID && l.StringProp(domain.TailorNounKindProp) == kind {
-				laneRec, found = l, true
-				break
-			}
-		}
-		if !found {
+	if idx.hasRootLane {
+		if existing, ok := idx.lanesByKind[kind]; ok {
+			laneRec = existing
+		} else {
 			props := map[string]any{
 				"title":                   title,
 				"summary":                 fmt.Sprintf("Its own page and actions for the noun %s.", kind),
-				"parentId":                rootLane.ID,
+				"parentId":                idx.rootLane.ID,
 				"laneStatus":              "planned",
 				domain.TailorNounKindProp: kind,
 			}
@@ -182,46 +216,45 @@ func (s *Store) ensureNounTailorUnder(
 			}
 			laneRec, err = s.Create(ctx, "lane", "", props)
 			if err != nil {
-				return taskRec, domain.Record{}, err
+				return taskRec, domain.Record{}, createdAny, err
 			}
+			idx.lanesByKind[kind] = laneRec
+			createdAny = true
 		}
 	}
 
-	return taskRec, laneRec, nil
+	return taskRec, laneRec, createdAny, nil
 }
 
 // SyncAllNounTailors ensures every noun record in the store has a child task and lane
-// under "Tailor every noun". When createRoot is false, it only runs if a Tailor root
+// under "Tailor every noun" using a single scan of tasks and lanes (zero writes when
+// nothing is missing). When createRoot is false, it only runs if an active Tailor root
 // already exists.
 func (s *Store) SyncAllNounTailors(ctx context.Context, createRoot bool, projectID string) (int, error) {
-	var rootTask, rootLane domain.Record
-	var hasTask, hasLane bool
-	var err error
 	if createRoot {
-		rootTask, rootLane, err = s.EnsureTailorRoot(ctx, projectID)
-		if err != nil {
-			return 0, err
-		}
-		hasTask, hasLane = true, true
-	} else {
-		rootTask, hasTask, rootLane, hasLane, err = s.findTailorRoot(ctx)
-		if err != nil || (!hasTask && !hasLane) {
+		if _, _, err := s.EnsureTailorRoot(ctx, projectID); err != nil {
 			return 0, err
 		}
 	}
-
+	idx, err := s.loadTailorIndex(ctx)
+	if err != nil || (!idx.hasRootTask && !idx.hasRootLane) {
+		return 0, err
+	}
 	nouns, err := s.List(ctx, domain.Query{Kind: "noun", SortBy: "id"})
 	if err != nil {
 		return 0, err
 	}
-	count := 0
+	created := 0
 	for _, n := range nouns {
-		if _, _, err := s.ensureNounTailorUnder(ctx, n, rootTask, hasTask, rootLane, hasLane); err != nil {
-			return count, err
+		_, _, made, err := s.ensureNounTailorFromIndex(ctx, n, &idx)
+		if err != nil {
+			return created, err
 		}
-		count++
+		if made {
+			created++
+		}
 	}
-	return count, nil
+	return len(nouns), nil
 }
 
 // AddMissingAction creates a missing-action task under the noun's Tailor task (creating
@@ -241,13 +274,22 @@ func (s *Store) AddMissingAction(ctx context.Context, nounKind, title, details s
 		return domain.Record{}, fmt.Errorf("noun %q not found: %w", nounKind, err)
 	}
 
-	rootTask, rootLane, err := s.EnsureTailorRoot(ctx, "")
+	rootTask, _, err := s.EnsureTailorRoot(ctx, "")
 	if err != nil {
 		return domain.Record{}, err
 	}
-	nounTask, _, err := s.ensureNounTailorUnder(ctx, nounRec, rootTask, true, rootLane, true)
+	idx, err := s.loadTailorIndex(ctx)
 	if err != nil {
 		return domain.Record{}, err
+	}
+	nounTask, _, _, err := s.ensureNounTailorFromIndex(ctx, nounRec, &idx)
+	if err != nil {
+		return domain.Record{}, err
+	}
+	if nounTask.BoolProp("archived") {
+		if unarchived, uerr := s.Unarchive(ctx, nounTask.Ref()); uerr == nil {
+			nounTask = unarchived
+		}
 	}
 
 	shortTitle, body := splitMissingActionText(rawTitle, strings.TrimSpace(details), nounKind)
