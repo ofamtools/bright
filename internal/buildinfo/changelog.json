@@ -67,6 +67,7 @@
       "text": "Removing a worktree loses nothing written meanwhile",
       "where": "Data",
       "open": "data",
+      "look": "Clean up a worktree on the Work page: Bright says what it kept before the folder went.",
       "expect": "Only files that are in the copy or in git are deleted. If a removal is cut off, the next cleanup finishes it or puts the worktree back.",
       "feature": "Worktrees"
     }
