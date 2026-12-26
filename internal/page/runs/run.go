@@ -44,8 +44,9 @@ type run struct {
 	st     state
 	reason why
 	quiet  time.Duration
-	open   bool // the terminal of the step's agent is still open
-	hidden bool // a newer run took its place
+	open   bool   // the terminal of the step's agent is still open
+	hidden bool   // a newer run took its place
+	said   string // the last thing that its agent said about the step
 }
 
 func (r run) record() domain.Record      { return r.rec }
@@ -184,6 +185,9 @@ func readRun(rec, pipe domain.Record, plan []page.Step, known reasons, busy foll
 		r.open = s.PaneAlive(pane)
 	}
 	r.st = r.readState(busy)
+	if r.live() || r.st == lost {
+		r.said = readGoings(rec, s).of(r.step().ID).newest(r.step().Started)
+	}
 	if r.st == failed && known != nil {
 		r.reason = r.findReason(known, s)
 	}
@@ -302,7 +306,7 @@ func (r run) doing() string {
 	case "a command":
 		return "the command runs"
 	default:
-		return doer + " is at work"
+		return doer + " is at work" + with(", ", r.said)
 	}
 }
 

@@ -356,7 +356,7 @@ func (r run) came(i int) string {
 		if r.st == lost {
 			return "no sign of life"
 		}
-		return "at work"
+		return cmp.Or(r.said, "at work")
 	}
 	return ""
 }

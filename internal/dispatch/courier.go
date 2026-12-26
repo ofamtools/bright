@@ -45,6 +45,7 @@ type Courier struct {
 	check  *messageChecker
 	topics *topicSorter
 	sums   *turnSummarizer
+	asks   *checkInKeeper
 }
 
 // StartCourier runs next to the panes: in the daemon, or in an app that has its own panes.
@@ -55,7 +56,7 @@ func (d *Dispatcher) StartCourier(desk paneDesk) *Courier {
 }
 
 func (d *Dispatcher) newCourier(desk paneDesk) *Courier {
-	return &Courier{d: d, store: d.store, desk: desk, stop: make(chan struct{}), done: make(chan struct{}), next: map[string]time.Time{}, check: newMessageChecker(d, d.store), topics: newTopicSorter(d, d.store), sums: newTurnSummarizer(d.store)}
+	return &Courier{d: d, store: d.store, desk: desk, stop: make(chan struct{}), done: make(chan struct{}), next: map[string]time.Time{}, check: newMessageChecker(d, d.store), topics: newTopicSorter(d, d.store), sums: newTurnSummarizer(d.store), asks: newCheckInKeeper(d, d.store, desk)}
 }
 
 // Stop returns after the message that is on its way.
@@ -89,6 +90,7 @@ func (c *Courier) run() {
 
 // round goes once over the open messages, the oldest first.
 func (c *Courier) round(ctx context.Context, now time.Time) {
+	c.asks.round(ctx, now) // first, so that no question goes out for a step that has ended
 	open, err := c.store.OpenMessages(ctx)
 	if err != nil {
 		return
