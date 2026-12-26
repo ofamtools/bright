@@ -1,6 +1,7 @@
 package mux
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,11 +80,12 @@ func TestKeyboardOfAPaneFromAnOlderBright(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() {
-			for _, f := range files {
-				_ = f.Close()
-			}
-		}()
+		// The exec of an upgrade gives the new Bright descriptors of its own. Here both are one
+		// process, and a number that both close can be that of another file by then.
+		handed[0].FD, err = dupInheritFD(files[0])
+		if err := errors.Join(err, files[0].Close()); err != nil {
+			t.Fatal(err)
+		}
 		handed[0].TermState.Keyboard = nil
 		m := New(nil)
 		defer m.StopAll()
