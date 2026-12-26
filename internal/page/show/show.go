@@ -12,6 +12,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/page/searchbox"
 	"bright/internal/view"
 )
 
@@ -27,6 +28,8 @@ type Page struct {
 	originOverrides map[string]string
 	nounShowViews   map[string]string
 	cursor          list.List
+	search          *searchbox.Box
+	kept            []int // where the spots that pass the filter are among all of them
 
 	graph             page.Graph
 	bound             view.Bound
@@ -41,6 +44,7 @@ type Page struct {
 	loadedEpoch       int64
 	loadedDepth       int
 	loadedNounDefault bool
+	loadedFilter      string
 	loaded            bool
 }
 
@@ -52,7 +56,7 @@ func Spec() page.Spec {
 	for _, name := range []string{"backspace", "ctrl+o", "alt+o", "ctrl+shift+o"} {
 		keys = append(keys, page.Key{Name: name, Mode: "normal", EndsCount: true, Intent: page.Command{Name: "back"}})
 	}
-	return page.Spec{New: func() page.Page { return &Page{} }, Keys: keys}
+	return page.Spec{New: func() page.Page { return &Page{search: searchbox.New()} }, Keys: keys}
 }
 
 // Pop pops one entry from the Show breadcrumb stack (or returns to the previous page).
@@ -105,7 +109,8 @@ func (p *Page) fresh(s page.Snapshot) bool {
 		p.loadedRef == p.ref &&
 		p.loadedEpoch == s.Epoch() &&
 		p.loadedDepth == p.depth(s) &&
-		p.loadedNounDefault == p.nounDefaultEnabled(s)
+		p.loadedNounDefault == p.nounDefaultEnabled(s) &&
+		p.loadedFilter == p.filter()
 }
 
 // refresh binds again when the record, the store, the depth, or the noun-default setting
@@ -117,6 +122,8 @@ func (p *Page) refresh(s page.Snapshot) {
 	ep, d, nd := s.Epoch(), p.depth(s), p.nounDefaultEnabled(s)
 	p.syncSchemas(s)
 	p.graph, p.bound, p.crumb, p.resolvedSource = p.bindWith(s, p.schemas, p.schemasByKind)
+	p.bound, p.crumb, p.kept = p.filtered(p.bound, p.crumb, s)
+	p.loadedFilter = p.filter()
 	p.loadedRef, p.loadedEpoch, p.loadedDepth, p.loadedNounDefault, p.loaded = p.ref, ep, d, nd, true
 }
 
@@ -134,7 +141,9 @@ func (p *Page) currentWithSource(s page.Snapshot) (page.Graph, view.Bound, strin
 		return p.graph, p.bound, p.crumb, p.resolvedSource
 	}
 	schemas, byKind := p.schemasSnapshot(s)
-	return p.bindWith(s, schemas, byKind)
+	g, b, crumb, source := p.bindWith(s, schemas, byKind)
+	b, crumb, _ = p.filtered(b, crumb, s)
+	return g, b, crumb, source
 }
 
 func (p *Page) resolveShowView(s page.Snapshot, kind string, byKind map[string]domain.NounSchema) (string, string) {
@@ -176,6 +185,8 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			ViewTop: vt, ViewBottom: vb, HasViewport: true,
 		},
 		Insets: true,
+		View:   b.View(),
+		Search: p.search.Facts(),
 		Extra: map[string]string{
 			"refKind": p.ref.Kind,
 			"refId":   p.ref.ID,
@@ -183,6 +194,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			"view":    b.View(),
 		},
 	}
+	p.filterFacts(f.Extra, s)
 	if viewSource != "" {
 		f.Extra["viewSource"] = viewSource
 	}
@@ -249,6 +261,8 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		if in.Record.Ref() == p.ref && len(spots) > 0 && spots[p.cursor.At(len(spots))].Record().Ref() != p.ref {
 			p.cursor.Select(0, len(spots))
 		}
+	case page.Search:
+		p.find(in, s)
 	case page.Settle:
 		p.settle(in, s)
 	case page.Command:
@@ -286,6 +300,9 @@ func (p *Page) open(in page.OpenRecord, s page.Snapshot) []page.Effect {
 			p.stackOverrides = p.stackOverrides[len(p.stackOverrides)-32:]
 		}
 		p.viewOverride = ""
+	}
+	if p.ref != in.Ref {
+		p.search.Do(page.Search{Op: "clear"})
 	}
 	p.ref = in.Ref
 	p.cursor.Reset()
@@ -360,6 +377,7 @@ func (p *Page) pop(s page.Snapshot) []page.Effect {
 			p.viewOverride = ""
 		}
 		p.ref = prev
+		p.search.Do(page.Search{Op: "clear"})
 		p.cursor.Reset()
 		p.loaded = false
 		p.refresh(s)

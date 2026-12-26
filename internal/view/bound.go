@@ -90,6 +90,20 @@ func (b Bound) Spots() []Spot {
 	return out
 }
 
+// Only is the view with only the spots that show a text that match accepts, and the places
+// they had among all the spots.
+func (b Bound) Only(match func(text string) bool) (Bound, []int) {
+	var at []int
+	rows := b.rows
+	b.rows = nil
+	for i, r := range rows {
+		if r.shows(match) {
+			b.rows, at = append(b.rows, r), append(at, i)
+		}
+	}
+	return b, at
+}
+
 // Len is the number of spots.
 func (b Bound) Len() int { return len(b.rows) }
 
@@ -245,6 +259,10 @@ type row struct {
 
 func (r row) in() int     { return r.section }
 func (r row) empty() bool { return r.kind == "line" && len(r.cells) == 0 }
+
+func (r row) shows(match func(string) bool) bool {
+	return r.text != "" && match(r.text) || slices.ContainsFunc(r.cells, func(c cell) bool { return c.said() != "" && match(c.said()) })
+}
 
 func (r row) spot() Spot {
 	return Spot{rec: r.rec, prop: r.prop, open: r.open, change: r.change, enter: r.enter}

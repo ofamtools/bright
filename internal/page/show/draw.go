@@ -51,6 +51,8 @@ func (p *Page) Draw(c page.Canvas, s page.Snapshot) {
 		b.Draw(f)
 		if g.Root.ID == "" {
 			c.Screen.DrawText(padX, y, contentW, "Record not found — press backspace to go back.", pal.Muted, pal.Bg, vt.AttrItalic)
+		} else if p.filter() != "" {
+			c.Screen.DrawText(padX, y, contentW, "Nothing here matches. esc shows all.", pal.Muted, pal.Bg, vt.AttrItalic)
 		}
 		return
 	}
