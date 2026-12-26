@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os/exec"
 	"sort"
 	"strings"
 	"time"
@@ -24,20 +23,28 @@ func (d *Dispatcher) dispatchElementAction(ctx context.Context, actionID string,
 		}
 		repo := rec.StringProp("repo")
 		num := rec.StringProp("number")
+		var warnings []string
 		if !noExec() && repo != "" && num != "" {
-			if ghBin, err := exec.LookPath("gh"); err == nil {
-				cmdCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-				defer cancel()
-				out, err := exec.CommandContext(cmdCtx, ghBin, "pr", "diff", num, "-R", repo, "--stat").CombinedOutput()
-				if err == nil && len(bytes.TrimSpace(out)) > 0 {
+			cwd := d.resolvePRCwd(ctx, strArg(args, "cwd"), rec, true)
+			cmdCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			defer cancel()
+			cmd, ghBin, err := d.ghCommand(cmdCtx, cwd, "pr", "diff", num, "-R", repo, "--stat")
+			if err == nil {
+				out, runErr := cmd.CombinedOutput()
+				if runErr == nil && len(bytes.TrimSpace(out)) > 0 {
 					diffTxt := strings.TrimSpace(string(out))
 					_, _ = d.store.SetProperty(ctx, rec.Ref(), "diffStat", diffTxt)
 					return Result{ActionID: actionID, Message: fmt.Sprintf("PR #%s diff loaded (%d bytes)", num, len(diffTxt)), Data: diffTxt}, true, nil
 				}
+				if runErr != nil {
+					warnings = append(warnings, fmt.Sprintf("gh pr diff failed (bin=%s, dir=%s): %s", ghBin, cmd.Dir, strings.TrimSpace(string(out))))
+				}
+			} else if strings.TrimSpace(d.settingText(ctx, domain.GHBinSetting)) != "" {
+				warnings = append(warnings, err.Error())
 			}
 		}
 		msg := fmt.Sprintf("PR #%s (%s) on branch %s · checks=%s", num, repo, rec.StringProp("branch"), rec.StringProp("checks"))
-		return Result{ActionID: actionID, Message: msg, Data: rec}, true, nil
+		return Result{ActionID: actionID, Message: msg, Data: rec, Warnings: warnings}, true, nil
 
 	case "pr.review":
 		rec, err := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: strArg(args, "id")})

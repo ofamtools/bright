@@ -186,3 +186,31 @@ func TestOneThingIsReadWhenAskedFor(t *testing.T) {
 		t.Fatal("reading one pull request writes no record")
 	}
 }
+
+type failingAccountsSource struct{ fakeSource }
+
+func (f *failingAccountsSource) Accounts(context.Context) ([]string, error) {
+	return nil, errors.New("no hosts.yml")
+}
+
+func TestExplicitAccountsSkipHostsFileDiscovery(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	src := &failingAccountsSource{fakeSource: fakeSource{items: []Item{pullItem("Configured login")}}}
+	w := New(st, src, func(context.Context) Options {
+		return Options{On: true, Every: 5 * time.Minute, Accounts: []string{"explicit-user"}}
+	})
+	if err := w.Step(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if src.reads != 1 {
+		t.Fatalf("expected 1 read for explicit account, got %d", src.reads)
+	}
+	recs, _ := st.List(t.Context(), domain.Query{Kind: "pr"})
+	if len(recs) != 1 || recs[0].StringProp("account") != "explicit-user" {
+		t.Fatalf("records = %+v", recs)
+	}
+}

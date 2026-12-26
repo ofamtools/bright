@@ -7,15 +7,33 @@ import (
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/ghcli"
 	"bright/internal/watch"
 	"bright/internal/watch/github"
 )
 
 // startSourceWatch reads the owner's pull requests in the background: once for all windows.
 func (s *Server) startSourceWatch() *watch.Watcher {
-	w := watch.New(s.store, github.New(), s.pullOptions)
+	w := watch.New(s.store, github.NewWithConfig(s.ghConfig), s.pullOptions)
 	w.Start()
 	return w
+}
+
+// ghConfig reads the gh.* settings before each call, so changes take effect without a restart.
+func (s *Server) ghConfig(ctx context.Context) ghcli.Config {
+	value := func(id string) string {
+		rec, err := s.store.Get(ctx, domain.Ref{Kind: "setting", ID: id})
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(rec.StringProp("value"))
+	}
+	return ghcli.Config{
+		Bin:       value(domain.GHBinSetting),
+		Cwd:       value(domain.GHCwdSetting),
+		ConfigDir: value(domain.GHConfigDirSetting),
+		Host:      value(domain.GHHostSetting),
+	}
 }
 
 func (s *Server) stopSourceWatch() {

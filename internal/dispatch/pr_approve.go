@@ -5,13 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/ghcli"
 )
 
 // An approval is seen by other people, so it goes out only after the owner said yes to a question
@@ -55,7 +53,7 @@ func (d *Dispatcher) PlanPullApproval(ctx context.Context, id string) (PullAppro
 	if err != nil {
 		return plan, err
 	}
-	plan.Account = ghAccount()
+	plan.Account = d.ghAccount(ctx)
 	return plan, nil
 }
 
@@ -149,7 +147,13 @@ func (d *Dispatcher) SendPullApproval(ctx context.Context, id string) (wait func
 	send := d.pullApprover
 	d.mu.Unlock()
 	if send == nil {
-		send = ghApprove
+		var cwd string
+		if rec, rerr := d.store.Get(ctx, domain.Ref{Kind: "pr", ID: plan.ID}); rerr == nil {
+			cwd = d.resolvePRCwd(ctx, "", rec, true)
+		}
+		send = func(callCtx context.Context, repo, number string) error {
+			return d.ghApprove(callCtx, cwd, repo, number)
+		}
 	}
 	type outcome struct {
 		res Result
@@ -175,15 +179,15 @@ func (d *Dispatcher) SendPullApproval(ctx context.Context, id string) (wait func
 	return func() (Result, error) { out := <-done; return out.res, out.err }, nil
 }
 
-func ghApprove(ctx context.Context, repo, number string) error {
+func (d *Dispatcher) ghApprove(ctx context.Context, cwd, repo, number string) error {
 	if noExec() {
 		return errors.New("Bright may not run gh here")
 	}
-	bin, err := exec.LookPath("gh")
+	cmd, bin, err := d.ghCommand(ctx, cwd, "pr", "review", number, "-R", repo, "--approve")
 	if err != nil {
 		return errors.New("gh is not installed")
 	}
-	out, err := exec.CommandContext(ctx, bin, "pr", "review", number, "-R", repo, "--approve").CombinedOutput()
+	out, err := cmd.CombinedOutput()
 	if err == nil {
 		return nil
 	}
@@ -192,46 +196,19 @@ func ghApprove(ctx context.Context, repo, number string) error {
 	case ctx.Err() != nil:
 		return fmt.Errorf("GitHub did not answer in %d seconds", int(pullSendLimit.Seconds()))
 	case strings.Contains(text, "gh auth login"):
-		return errors.New("gh is not logged in (gh auth login)")
+		return fmt.Errorf("gh is not logged in (gh=%s, dir=%s; run gh auth login or set gh.bin / gh.cwd / gh.config_dir)", bin, cmd.Dir)
 	case text == "":
-		return fmt.Errorf("gh failed (%v)", err)
+		return fmt.Errorf("gh failed (gh=%s, dir=%s): %v", bin, cmd.Dir, err)
 	}
 	line, _, _ := strings.Cut(text, "\n")
 	return errors.New("GitHub refused: " + line)
 }
 
+func (d *Dispatcher) ghAccount(ctx context.Context) string {
+	return ghcli.ActiveLogin(d.ghConfig(ctx), !noExec())
+}
+
 // ghAccount is the login gh uses for github.com, read from its own file: no call to GitHub.
 func ghAccount() string {
-	if os.Getenv("GH_TOKEN") != "" || os.Getenv("GITHUB_TOKEN") != "" {
-		return "" // a token from the environment wins, and does not say whose it is
-	}
-	dir := os.Getenv("GH_CONFIG_DIR")
-	if dir == "" {
-		if noExec() {
-			return ""
-		}
-		if dir = os.Getenv("XDG_CONFIG_HOME"); dir == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return ""
-			}
-			dir = filepath.Join(home, ".config")
-		}
-		dir = filepath.Join(dir, "gh")
-	}
-	data, err := os.ReadFile(filepath.Join(dir, "hosts.yml"))
-	if err != nil {
-		return ""
-	}
-	inHost := false
-	for _, line := range strings.Split(string(data), "\n") {
-		if line != "" && line[0] != ' ' && line[0] != '\t' {
-			inHost = strings.TrimSpace(line) == "github.com:"
-			continue
-		}
-		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "user:"); ok && inHost {
-			return strings.Trim(strings.TrimSpace(name), `"'`)
-		}
-	}
-	return ""
+	return ghcli.ActiveLogin(ghcli.Config{}, !noExec())
 }

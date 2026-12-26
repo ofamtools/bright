@@ -220,18 +220,19 @@ func (w *Watcher) ReadAll(ctx context.Context, opts Options, byHand bool) error 
 	w.last = w.now()
 	w.mu.Unlock()
 	name := w.source.Name()
-	accounts, err := w.source.Accounts(ctx)
-	if err == nil && len(accounts) == 0 {
-		err = errors.New("no login to read as")
-	}
-	if err != nil {
-		return w.store.AddSourceRead(ctx, domain.SourceRead{Source: name, At: w.now(), Error: err.Error()})
+	accounts := opts.Accounts
+	if len(accounts) == 0 {
+		var err error
+		accounts, err = w.source.Accounts(ctx)
+		if err == nil && len(accounts) == 0 {
+			err = errors.New("no login to read as")
+		}
+		if err != nil {
+			return w.store.AddSourceRead(ctx, domain.SourceRead{Source: name, At: w.now(), Error: err.Error()})
+		}
 	}
 	slow := false
 	for _, account := range accounts {
-		if len(opts.Accounts) > 0 && !containsFold(opts.Accounts, account) {
-			continue
-		}
 		if !byHand && w.leftAlone(account) {
 			continue
 		}
@@ -265,15 +266,6 @@ func (w *Watcher) ReadAll(ctx context.Context, opts Options, byHand bool) error 
 	w.slow = slow
 	w.mu.Unlock()
 	return nil
-}
-
-func containsFold(list []string, s string) bool {
-	for _, x := range list {
-		if strings.EqualFold(strings.TrimSpace(x), s) {
-			return true
-		}
-	}
-	return false
 }
 
 // openKeys are the pull requests of an account that the records call open.

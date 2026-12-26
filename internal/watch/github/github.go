@@ -11,13 +11,13 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"bright/internal/domain"
+	"bright/internal/ghcli"
 	"bright/internal/watch"
 )
 
@@ -27,23 +27,65 @@ const endpoint = "https://api.github.com/graphql"
 type Source struct {
 	url    string
 	client *http.Client
+	config func(context.Context) ghcli.Config
 	token  func(ctx context.Context, login string) (string, error)
-	logins func() ([]string, error)
+	logins func(ctx context.Context) ([]string, error)
 }
 
 // New is GitHub with the logins and tokens of gh.
 func New() *Source {
-	return &Source{url: endpoint, client: &http.Client{Timeout: 40 * time.Second}, token: ghToken, logins: ghLogins}
+	return NewWithConfig(nil)
+}
+
+// NewWithConfig is GitHub using gh settings read dynamically before each call.
+func NewWithConfig(cfg func(context.Context) ghcli.Config) *Source {
+	s := &Source{client: &http.Client{Timeout: 40 * time.Second}, config: cfg}
+	s.token = s.ghToken
+	s.logins = s.ghLogins
+	return s
 }
 
 // NewWith is a Source for tests: another address, and logins and tokens that are made up.
 func NewWith(url string, logins func() ([]string, error), token func(context.Context, string) (string, error)) *Source {
-	return &Source{url: url, client: &http.Client{Timeout: 10 * time.Second}, token: token, logins: logins}
+	var fn func(context.Context) ([]string, error)
+	if logins != nil {
+		fn = func(context.Context) ([]string, error) { return logins() }
+	}
+	return &Source{url: url, client: &http.Client{Timeout: 10 * time.Second}, token: token, logins: fn}
 }
 
 func (s *Source) Name() string { return domain.PullsSource }
 
-func (s *Source) Accounts(context.Context) ([]string, error) { return s.logins() }
+func (s *Source) Accounts(ctx context.Context) ([]string, error) { return s.logins(ctx) }
+
+func (s *Source) cfg(ctx context.Context) ghcli.Config {
+	if s.config == nil {
+		return ghcli.Config{}
+	}
+	return s.config(ctx)
+}
+
+func (s *Source) graphqlURL(ctx context.Context) string {
+	if s.url != "" {
+		return s.url
+	}
+	host := ghcli.Host(s.cfg(ctx))
+	if host == "github.com" {
+		return endpoint
+	}
+	return "https://" + host + "/api/graphql"
+}
+
+func (s *Source) restBaseURL(ctx context.Context) string {
+	if s.url != "" {
+		return strings.TrimSuffix(s.url, "/graphql")
+	}
+	host := ghcli.Host(s.cfg(ctx))
+	if host == "github.com" {
+		return "https://api.github.com"
+	}
+	return "https://" + host + "/api/v3"
+}
 
 // mayRun is false in tests, which never start gh or reach GitHub unless they say so.
 func mayRun() bool {
@@ -57,86 +99,57 @@ func mayRun() bool {
 }
 
 // ghLogins reads the logins from gh's own file, without a call to GitHub.
-func ghLogins() ([]string, error) {
+func (s *Source) ghLogins(ctx context.Context) ([]string, error) {
 	if !mayRun() {
 		return nil, errors.New("Bright may not run gh here")
 	}
-	if _, err := exec.LookPath("gh"); err != nil {
+	cfg := s.cfg(ctx)
+	if _, err := ghcli.ResolveBin(cfg); err != nil {
 		return nil, errors.New("gh is not installed, so nothing is read")
 	}
-	dir := os.Getenv("GH_CONFIG_DIR")
-	if dir == "" {
-		if dir = os.Getenv("XDG_CONFIG_HOME"); dir == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return nil, err
-			}
-			dir = filepath.Join(home, ".config")
-		}
-		dir = filepath.Join(dir, "gh")
+	dir, err := ghcli.ConfigDir(cfg)
+	if err != nil {
+		return nil, err
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "hosts.yml"))
 	if err != nil {
-		return nil, errors.New("gh is not logged in (gh auth login)")
+		return nil, fmt.Errorf("gh is not logged in (no hosts.yml in %s; run gh auth login or set gh.config_dir)", dir)
 	}
-	if out := HostLogins(string(data)); len(out) > 0 {
+	host := ghcli.Host(cfg)
+	if out := ghcli.HostLogins(string(data), host); len(out) > 0 {
 		return out, nil
 	}
-	return nil, errors.New("gh is not logged in to github.com (gh auth login)")
+	return nil, fmt.Errorf("gh is not logged in to %s (checked %s; run gh auth login or set gh.config_dir / gh.host)", host, dir)
 }
 
 // HostLogins are the logins of github.com in the text of gh's hosts file, the active one first.
 func HostLogins(hosts string) []string {
-	var out []string
-	active, inHost, inUsers := "", false, false
-	for _, line := range strings.Split(hosts, "\n") {
-		trim := strings.TrimSpace(line)
-		indent := len(line) - len(strings.TrimLeft(line, " \t"))
-		switch {
-		case trim == "" || strings.HasPrefix(trim, "#"):
-		case indent == 0:
-			inHost, inUsers = trim == "github.com:", false
-		case !inHost:
-		case trim == "users:":
-			inUsers = true
-		case strings.HasPrefix(trim, "user:"):
-			active, inUsers = strings.Trim(strings.TrimSpace(strings.TrimPrefix(trim, "user:")), `"'`), false
-		case inUsers && indent >= 8 && strings.HasSuffix(trim, ":") && !strings.Contains(strings.TrimSuffix(trim, ":"), ":"):
-			out = append(out, strings.TrimSuffix(trim, ":"))
-		case inUsers && indent < 8:
-			inUsers = false
-		}
-	}
-	if active != "" {
-		rest := []string{active}
-		for _, name := range out {
-			if name != active {
-				rest = append(rest, name)
-			}
-		}
-		out = rest
-	}
-	return out
+	return ghcli.HostLogins(hosts, "github.com")
 }
 
 // ghToken asks gh for the token of one login. The login is an argument; the token comes back on
 // a pipe and is never an argument. The active login of gh stays as it is.
-func ghToken(ctx context.Context, login string) (string, error) {
+func (s *Source) ghToken(ctx context.Context, login string) (string, error) {
 	if !mayRun() {
 		return "", errors.New("Bright may not run gh here")
 	}
-	bin, err := exec.LookPath("gh")
-	if err != nil {
+	cfg := s.cfg(ctx)
+	if _, err := ghcli.ResolveBin(cfg); err != nil {
 		return "", errors.New("gh is not installed, so nothing is read")
 	}
 	if strings.HasPrefix(login, "-") || strings.ContainsAny(login, " \t\n") {
 		return "", errors.New("that is no login")
 	}
-	out, err := exec.CommandContext(ctx, bin, "auth", "token", "--hostname", "github.com", "--user", login).Output()
+	host := ghcli.Host(cfg)
+	cmd, bin, err := ghcli.Command(ctx, cfg, "", "auth", "token", "--hostname", host, "--user", login)
+	if err != nil {
+		return "", errors.New("gh is not installed, so nothing is read")
+	}
+	out, err := cmd.Output()
 	if token := strings.TrimSpace(string(out)); err == nil && token != "" {
 		return token, nil
 	}
-	return "", fmt.Errorf("gh is not logged in as %s (gh auth login)", login)
+	return "", fmt.Errorf("gh is not logged in as %s on %s (gh=%s, dir=%s; run gh auth login or set gh.bin / gh.cwd / gh.config_dir)", login, host, bin, cmd.Dir)
 }
 
 // Read reads the open pull requests of one login: its own, and those that ask it for a review or
@@ -220,7 +233,7 @@ func (s *Source) Read(ctx context.Context, login string, open []string) (watch.R
 // call sends one question to GitHub. The token is only in the header of this request.
 func (s *Source) call(ctx context.Context, token, query string, vars map[string]any, into any, res *watch.Result) error {
 	body, _ := json.Marshal(map[string]any{"query": query, "variables": vars})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.graphqlURL(ctx), bytes.NewReader(body))
 	if err != nil {
 		return errors.New("could not ask GitHub")
 	}

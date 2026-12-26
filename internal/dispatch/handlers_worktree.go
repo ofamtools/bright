@@ -119,10 +119,7 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 			cwd = tk.StringProp("cwd")
 		}
 	}
-	cwd = domain.ResolveCwd(cwd)
-	if cwd == "" {
-		cwd, _ = os.Getwd()
-	}
+	cwd = resolveGHDir(cwd, d.settingText(ctx, domain.GHCwdSetting))
 
 	title := strings.TrimSpace(strArg(args, "title"))
 	if title == "" && taskID != "" {
@@ -161,11 +158,13 @@ func (d *Dispatcher) handlePRCreate(ctx context.Context, actionID string, args m
 		if draft {
 			ghArgs = append(ghArgs, "--draft")
 		}
-		cmd := exec.CommandContext(ctx, "gh", ghArgs...)
-		cmd.Dir = cwd
+		cmd, ghBin, err := d.ghCommand(ctx, cwd, ghArgs...)
+		if err != nil {
+			return Result{}, fmt.Errorf("gh pr create failed: %w", err)
+		}
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			return Result{}, fmt.Errorf("gh pr create failed: %s (%w)", strings.TrimSpace(string(out)), err)
+			return Result{}, fmt.Errorf("gh pr create failed (bin=%s, dir=%s): %s (%w)", ghBin, cmd.Dir, strings.TrimSpace(string(out)), err)
 		}
 		prURL = strings.TrimSpace(string(out))
 	}
@@ -221,10 +220,7 @@ func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args 
 	if err != nil {
 		return Result{}, err
 	}
-	cwd := domain.ResolveCwd(prRec.StringProp("cwd"))
-	if cwd == "" {
-		cwd, _ = os.Getwd()
-	}
+	cwd := d.resolvePRCwd(ctx, strArg(args, "cwd"), prRec, false)
 	prTarget := prRec.StringProp("url")
 	if prTarget == "" {
 		prTarget = prRec.StringProp("branch")
@@ -264,11 +260,15 @@ func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args 
 		Bucket string `json:"bucket"`
 		Link   string `json:"link"`
 	}
+	lastCheckErr := ""
 	for {
-		cmd := exec.CommandContext(ctx, "gh", "pr", "checks", prTarget, "--json", "name,state,bucket,link")
-		cmd.Dir = cwd
+		cmd, ghBin, err := d.ghCommand(ctx, cwd, "pr", "checks", prTarget, "--json", "name,state,bucket,link")
+		if err != nil {
+			return Result{}, fmt.Errorf("gh pr checks failed: %w", err)
+		}
 		out, err := cmd.Output()
 		if err == nil {
+			lastCheckErr = ""
 			var checks []ghCheck
 			if jerr := json.Unmarshal(out, &checks); jerr == nil && len(checks) > 0 {
 				pending, failed := 0, []string(nil)
@@ -290,8 +290,18 @@ func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args 
 					break
 				}
 			}
+		} else {
+			detail := err.Error()
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) && len(exitErr.Stderr) > 0 {
+				detail = strings.TrimSpace(string(exitErr.Stderr))
+			}
+			lastCheckErr = fmt.Sprintf("bin=%s, dir=%s: %s", ghBin, cmd.Dir, detail)
 		}
 		if time.Now().After(deadline) {
+			if lastCheckErr != "" {
+				return Result{}, fmt.Errorf("timed out waiting for CI on %s after %ds (last gh error: %s)", prTarget, timeoutSec, lastCheckErr)
+			}
 			return Result{}, fmt.Errorf("timed out waiting for CI on %s after %ds", prTarget, timeoutSec)
 		}
 		select {
@@ -303,19 +313,23 @@ func (d *Dispatcher) handlePRBabysit(ctx context.Context, actionID string, args 
 
 	patch := map[string]any{"checks": "passing"}
 	if readyOnGreen && prRec.BoolProp("draft") {
-		readyCmd := exec.CommandContext(ctx, "gh", "pr", "ready", prTarget)
-		readyCmd.Dir = cwd
+		readyCmd, ghBin, err := d.ghCommand(ctx, cwd, "pr", "ready", prTarget)
+		if err != nil {
+			return Result{}, fmt.Errorf("gh pr ready failed: %w", err)
+		}
 		if out, err := readyCmd.CombinedOutput(); err != nil {
-			return Result{}, fmt.Errorf("gh pr ready failed: %s (%w)", strings.TrimSpace(string(out)), err)
+			return Result{}, fmt.Errorf("gh pr ready failed (bin=%s, dir=%s): %s (%w)", ghBin, readyCmd.Dir, strings.TrimSpace(string(out)), err)
 		}
 		patch["draft"] = false
 		patch["status"] = "open"
 	}
 	if reviewers != "" {
-		revCmd := exec.CommandContext(ctx, "gh", "pr", "edit", prTarget, "--add-reviewer", reviewers)
-		revCmd.Dir = cwd
+		revCmd, ghBin, err := d.ghCommand(ctx, cwd, "pr", "edit", prTarget, "--add-reviewer", reviewers)
+		if err != nil {
+			return Result{}, fmt.Errorf("gh pr edit --add-reviewer failed: %w", err)
+		}
 		if out, err := revCmd.CombinedOutput(); err != nil {
-			return Result{}, fmt.Errorf("gh pr edit --add-reviewer failed: %s (%w)", strings.TrimSpace(string(out)), err)
+			return Result{}, fmt.Errorf("gh pr edit --add-reviewer failed (bin=%s, dir=%s): %s (%w)", ghBin, revCmd.Dir, strings.TrimSpace(string(out)), err)
 		}
 		patch["reviewers"] = reviewers
 	}

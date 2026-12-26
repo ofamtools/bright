@@ -287,7 +287,7 @@ func (f changedFile) file(patches map[string]string) domain.ChangedFile {
 
 // get asks GitHub's other door for one page. The token is only in the header of this request.
 func (s *Source) get(ctx context.Context, token, path string, into any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(s.url, "/graphql")+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.restBaseURL(ctx)+path, nil)
 	if err != nil {
 		return errors.New("could not ask GitHub")
 	}

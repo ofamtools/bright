@@ -1,6 +1,5 @@
 {
   "programs": {
-    "gh": "GitHub's tool, no agent program",
     "git": "no agent program",
     "open": "macOS opens a file or a page",
     "osascript": "macOS reads the clipboard",
@@ -23,13 +22,11 @@
     "internal/dispatch/handlers.go openExternalAsync": "mtm web open or the system's opener, for a file or a page",
     "internal/dispatch/handlers.go openOSAsync": "the system's opener, for a file or a folder",
     "internal/dispatch/handlers.go revealExternalAsync": "the system's file browser",
-    "internal/dispatch/handlers_elements.go dispatchElementAction": "gh, found on the PATH",
-    "internal/dispatch/pr_approve.go ghApprove": "gh, found on the PATH",
     "internal/dispatch/show_in_finder.go openPlace": "the system's file browser",
     "internal/dispatch/views_editor.go editInTerminal": "the person's own editor, in the person's terminal",
     "internal/domain/provider_usage.go runLocalCLI": "asks agy how much of the plan is used; no model",
+    "internal/ghcli/ghcli.go Command": "gh, from gh.bin or PATH",
     "internal/mdweb/proxy_headless.go startProxyChrome": "Chrome without a window, for a preview",
-    "internal/sysmon/machine.go run": "commands of system tools such as docker, which the person allowed one by one on the System page",
-    "internal/watch/github/github.go ghToken": "gh, found on the PATH"
+    "internal/sysmon/machine.go run": "commands of system tools such as docker, which the person allowed one by one on the System page"
   }
 }

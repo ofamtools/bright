@@ -44,6 +44,8 @@ var pageSettingPrefixes = map[string][]string{
 	"coordination": {"ui.coordination_"},
 	"whatsnew":     {"ui.whatsnew_", "whatsnew."},
 	"branches":     {"ui.branches_", "branches."},
+	"prs":          {"ui.prs_", "prs.", "gh."},
+	"noise":        {"ui.noise_", "noise.", "prs.", "gh."},
 }
 
 var pageSettingCategories = map[string][]string{

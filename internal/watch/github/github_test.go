@@ -6,8 +6,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"bright/internal/ghcli"
 )
 
 const hosts = `example.test:
@@ -98,5 +102,61 @@ func TestTroubleIsSaidInPlainWordsWithoutTheToken(t *testing.T) {
 	_, err = src.Read(t.Context(), "jo-work", nil)
 	if err == nil || !strings.Contains(err.Error(), "could not be reached") || strings.Contains(err.Error(), "sekret") {
 		t.Fatalf("offline: %v", err)
+	}
+}
+
+func TestConfiguredBinCwdConfigDirAndHostForWatcher(t *testing.T) {
+	t.Setenv("BRIGHT_NO_EXEC", "0")
+	tmp := t.TempDir()
+	if eval, err := filepath.EvalSymlinks(tmp); err == nil {
+		tmp = eval
+	}
+	binDir := filepath.Join(tmp, "bin")
+	workDir := filepath.Join(tmp, "work")
+	cfgDir := filepath.Join(tmp, "cfg")
+	for _, d := range []string{binDir, workDir, cfgDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(cfgDir, "hosts.yml"), []byte("ghe.corp.test:\n    user: corp-user\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logPath := filepath.Join(tmp, "gh.log")
+	script := "#!/bin/sh\nprintf 'PWD=%s\\nCFG=%s\\nHOST=%s\\nARGS=%s\\n' \"$PWD\" \"$GH_CONFIG_DIR\" \"$GH_HOST\" \"$*\" > \"" + logPath + "\"\necho tok-from-custom-gh\n"
+	if err := os.WriteFile(filepath.Join(binDir, "gh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := NewWithConfig(func(context.Context) ghcli.Config {
+		return ghcli.Config{Bin: binDir, Cwd: workDir, ConfigDir: cfgDir, Host: "ghe.corp.test"}
+	})
+	accounts, err := src.Accounts(t.Context())
+	if err != nil || strings.Join(accounts, ",") != "corp-user" {
+		t.Fatalf("Accounts() = (%v, %v), want [corp-user]", accounts, err)
+	}
+	tok, err := src.ghToken(t.Context(), "corp-user")
+	if err != nil || tok != "tok-from-custom-gh" {
+		t.Fatalf("ghToken() = (%q, %v)", tok, err)
+	}
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(raw)
+	for _, want := range []string{
+		"PWD=" + workDir,
+		"CFG=" + cfgDir,
+		"HOST=ghe.corp.test",
+		"ARGS=auth token --hostname ghe.corp.test --user corp-user",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("gh log missing %q:\n%s", want, got)
+		}
+	}
+	if gotURL := src.graphqlURL(t.Context()); gotURL != "https://ghe.corp.test/api/graphql" {
+		t.Errorf("graphqlURL = %q", gotURL)
+	}
+	if gotREST := src.restBaseURL(t.Context()); gotREST != "https://ghe.corp.test/api/v3" {
+		t.Errorf("restBaseURL = %q", gotREST)
 	}
 }
