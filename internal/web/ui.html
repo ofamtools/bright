@@ -379,7 +379,7 @@ const live = (() => {
     const focus = document.activeElement, sel = getSelection();
     return modal.open
       || areas().some(el => el.scrollTop > 1 && !following(el))
-      || fields().some(el => el.value !== (el.defaultValue ?? el.value))
+      || fields().some(el => el.value !== (el.defaultValue ?? el.value) || el.checked !== el.defaultChecked)
       || (root.contains(focus) && focus.matches('input, textarea, select'))
       || (!sel.isCollapsed && root.contains(sel.anchorNode));
   }
@@ -388,7 +388,7 @@ const live = (() => {
     const focus = document.activeElement;
     return {
       scroll: areas().filter(el => el.scrollTop || el.scrollLeft).map(el => ({key: keyOf(el), top: el.scrollTop, left: el.scrollLeft, following: following(el)})),
-      fields: fields().map(el => ({key: keyOf(el), value: el.value, start: el.selectionStart, end: el.selectionEnd})),
+      fields: fields().map(el => ({key: keyOf(el), value: el.value, checked: el.checked, start: el.selectionStart, end: el.selectionEnd})),
       focus: root.contains(focus) && focus !== root ? keyOf(focus) : '',
     };
   }
@@ -405,7 +405,9 @@ const live = (() => {
     }
     for (const f of saved.fields) {
       const el = find(f.key);
-      if (!kept(el) || !('value' in el) || el.value === f.value) continue;
+      if (!kept(el) || !('value' in el)) continue;
+      if (el.name === 'pick') { el.checked = f.checked; continue; } // its value is the option
+      if (el.value === f.value) continue;
       el.value = f.value;
       try { el.setSelectionRange(f.start, f.end); } catch {}
     }
@@ -1071,7 +1073,7 @@ async function renderQuestions(put) {
     const choices = Array.isArray(prop(q,'choices')) ? prop(q,'choices') : [];
     const type = prop(q,'several') ? 'checkbox' : 'radio';
     return `<form style="margin-top:8px" onsubmit="answerDecision(event, ${esc(JSON.stringify(q.id))})">
-      ${choices.map(c => `<label style="display:block;margin:4px 0"><input type="${type}" name="pick" value="${esc(c)}"> ${esc(c)}${c === prop(q,'recommended') ? ' <span class="badge emerald">suggested</span>' : ''}</label>`).join('')}
+      ${choices.map((c, i) => `<label style="display:block;margin:4px 0"><input type="${type}" name="pick" data-keep="pick-${esc(q.id)}-${i}" value="${esc(c)}"> ${esc(c)}${c === prop(q,'recommended') ? ' <span class="badge emerald">suggested</span>' : ''}</label>`).join('')}
       <div style="display:flex;gap:8px;margin-top:8px"><input type="text" name="notes" data-keep="answer-${esc(q.id)}" placeholder="${choices.length ? 'Your notes, or your own answer' : 'Your answer'}" style="flex:1"><button class="btn sm primary" type="submit">Send</button></div>
     </form>`;
   };
@@ -1081,7 +1083,7 @@ async function renderQuestions(put) {
         <span class="badge ${esc(prop(q,'status','open'))}">${esc(prop(q,'status','open'))}</span>
       </div>
       ${prop(q,'details') ? `<div class="dim" style="margin:6px 0">${renderMarkdownHTML(prop(q,'details'))}</div>` : ''}
-      ${prop(q,'answer') ? answered(q) : waits.has(q.id) ? form(q) : ''}
+      ${waits.has(q.id) ? form(q) : prop(q,'answer') ? answered(q) : ''}
     </div>`;
   const section = (title, list, none) => `<h2 style="margin:12px 0 8px">${title} (${list.length})</h2>` + (list.map(card).join('') || `<div class="muted">${none}</div>`);
   const decisions = all.filter(isDecision).sort((a, b) => waits.has(b.id) - waits.has(a.id));
