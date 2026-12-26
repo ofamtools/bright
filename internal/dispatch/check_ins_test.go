@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unsafe"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
@@ -49,8 +48,12 @@ func (r *stepRig) create(kind, id string, props map[string]any) {
 
 // at goes to a minute of the step, second by second around it, and says what the pane got there.
 func (r *stepRig) at(minute float64) string {
+	return r.atTime(r.start.Add(time.Duration(minute * float64(time.Minute))))
+}
+
+// atTime goes to a timestamp, second by second around it, and says what the pane got there.
+func (r *stepRig) atTime(at time.Time) string {
 	r.desk.sent = nil
-	at := r.start.Add(time.Duration(minute * float64(time.Minute)))
 	for second := range 6 {
 		r.courier.round(r.t.Context(), at.Add(time.Duration(second)*time.Second))
 	}
@@ -458,31 +461,6 @@ func TestARoundThatComesLateIsNoSleep(t *testing.T) {
 	r.expect("a silent agent is reported", r.decisions(), "Wash: its agent does not answer")
 }
 
-// sleptClock returns a monotonic timestamp whose wall clock advanced by awake+slept while its
-// monotonic clock advanced only by awake, as on macOS across a system sleep.
-func sleptClock(t *testing.T, base time.Time, awake, slept time.Duration) time.Time {
-	t.Helper()
-	at := base.Add(awake)
-	type rawTime struct {
-		wall uint64
-		ext  int64
-		loc  *time.Location
-	}
-	raw := (*rawTime)(unsafe.Pointer(&at))
-	const hasMonotonic = 1 << 63
-	if raw.wall&hasMonotonic == 0 {
-		t.Fatal("base has no monotonic clock reading")
-	}
-	raw.wall += uint64(slept/time.Second) << 30
-	if got := at.Sub(base); got != awake {
-		t.Fatalf("monotonic elapsed = %v, want %v", got, awake)
-	}
-	if got := at.Round(0).Sub(base.Round(0)); got != awake+slept {
-		t.Fatalf("wall elapsed = %v, want %v", got, awake+slept)
-	}
-	return at
-}
-
 func TestBusyTimeAcrossASleepDoesNotSubtractSleepTwice(t *testing.T) {
 	r := newStepRig(t, nil)
 	r.set("harness", "codex", domain.KeepsTyping, false)
@@ -495,9 +473,9 @@ func TestBusyTimeAcrossASleepDoesNotSubtractSleepTwice(t *testing.T) {
 	t1 := t0.Add(10 * time.Minute)
 	r.courier.tick(t.Context(), t1, t1.Sub(t0))
 
-	// Five hours of sleep: wall time jumps five hours while the monotonic clock stands still.
-	t2 := sleptClock(t, t1, courierEvery, 5*time.Hour)
-	r.courier.tick(t.Context(), t2, t2.Sub(t1))
+	// Five hours of sleep: wall time jumps five hours while awake time is one tick.
+	t2 := t1.Add(5*time.Hour + courierEvery)
+	r.courier.tick(t.Context(), t2, courierEvery)
 
 	// Twenty more awake minutes (30 awake total): askLong waits and tellNotAsked reports busy time.
 	t3 := t2.Add(20 * time.Minute)
@@ -513,7 +491,7 @@ func TestBusyTimeAcrossASleepDoesNotSubtractSleepTwice(t *testing.T) {
 
 func TestRestGrantedAfterWakeDoesNotInheritPreviousSleep(t *testing.T) {
 	r := newStepRig(t, nil)
-	// Place the step start so that minute 331 (after a 5-hour sleep from 31 to 331) is right now.
+	// Place the step start ~331 minutes ago so the sleep before grant is 5 hours.
 	r.start = time.Now().UTC().Truncate(time.Second).Add(-331 * time.Minute)
 	plans, _ := r.st.OpenCheckIns(t.Context())
 	r.set("check_in", plans[0].ID, "startedAt", r.start.Format(time.RFC3339))
@@ -523,12 +501,9 @@ func TestRestGrantedAfterWakeDoesNotInheritPreviousSleep(t *testing.T) {
 	r.expect("before the sleep", r.at(30), askLong)
 	r.courier.tick(t.Context(), r.start.Add(31*time.Minute), courierEvery)
 
-	// The computer sleeps for 5 hours and wakes at minute 331. Before the next courier scan
-	// processes that sleep, the owner grants a 40-minute rest.
+	// The computer sleeps for 5 hours and wakes. Before the next courier scan processes that sleep,
+	// the owner grants a 40-minute rest.
 	r.must(true, "check_in.go_on", map[string]any{"runId": "r1", "stepId": "wash"})
-
-	// Now the keeper scans and learns of the 5-hour sleep that ended before the rest began.
-	r.courier.tick(t.Context(), r.start.Add(331*time.Minute), courierEvery)
 
 	plans, _ = r.st.OpenCheckIns(t.Context())
 	restFrom, restUntil := domain.CheckInTime(plans[0], "restFrom"), domain.CheckInTime(plans[0], "restUntil")
@@ -536,16 +511,36 @@ func TestRestGrantedAfterWakeDoesNotInheritPreviousSleep(t *testing.T) {
 		t.Fatal("restFrom was not recorded")
 	}
 	if got := restUntil.Sub(restFrom); got != 40*time.Minute {
+		t.Fatalf("initial rest duration = %v, want 40m", got)
+	}
+
+	// Now the keeper scans at wake (<= restFrom) and learns of the 5-hour sleep that ended before
+	// the rest began.
+	r.courier.tick(t.Context(), restFrom, courierEvery)
+
+	plans, _ = r.st.OpenCheckIns(t.Context())
+	restFrom, restUntil = domain.CheckInTime(plans[0], "restFrom"), domain.CheckInTime(plans[0], "restUntil")
+	if got := restUntil.Sub(restFrom); got != 40*time.Minute {
 		t.Fatalf("rest duration = %v, want 40m (previous sleep leaked into rest)", got)
 	}
-	r.expect("it rests for 40 minutes, not 5 hours and 40 minutes", r.at(370)+r.decisions(), "")
-	r.expect("and is asked right after the 40-minute rest", r.at(371), isStuck)
+	r.expect("it rests for 40 minutes, not 5 hours and 40 minutes", r.atTime(restUntil.Add(-time.Minute))+r.decisions(), "")
+	r.expect("and is asked right after the 40-minute rest", r.atTime(restUntil), isStuck)
 
 	// A sleep that overlaps an active rest lengthens it only by the overlapping time.
 	plans, _ = r.st.OpenCheckIns(t.Context())
-	r.set("check_in", plans[0].ID, "restFrom", r.start.Add(390*time.Minute).Format(time.RFC3339))
-	r.set("check_in", plans[0].ID, "restUntil", r.start.Add(430*time.Minute).Format(time.RFC3339))
-	r.sleep(380, 480) // 10m before restFrom, 90m overlapping the active rest
-	r.expect("only the overlapping sleep extends the rest", r.at(481)+r.at(519), "")
-	r.expect("and is asked after the extended rest", r.at(520), isStuck)
+	restFrom2 := restUntil.Add(20 * time.Minute)
+	restUntil2 := restFrom2.Add(40 * time.Minute)
+	r.set("check_in", plans[0].ID, "restFrom", restFrom2.Format(time.RFC3339))
+	r.set("check_in", plans[0].ID, "restUntil", restUntil2.Format(time.RFC3339))
+	sleepStart := restFrom2.Add(-10 * time.Minute)
+	sleepEnd := restFrom2.Add(90 * time.Minute)
+	r.courier.tick(t.Context(), sleepStart, sleepStart.Sub(restFrom))
+	r.courier.tick(t.Context(), sleepEnd, courierEvery) // 10m before restFrom2, 90m overlapping the active rest
+	extended := restUntil2.Add(90 * time.Minute)
+	plans, _ = r.st.OpenCheckIns(t.Context())
+	if got := domain.CheckInTime(plans[0], "restUntil"); !got.Equal(extended) {
+		t.Fatalf("extended restUntil = %v, want %v", got, extended)
+	}
+	r.expect("only the overlapping sleep extends the rest", r.atTime(sleepEnd.Add(time.Minute))+r.atTime(extended.Add(-time.Minute)), "")
+	r.expect("and is asked after the extended rest", r.atTime(extended), isStuck)
 }
