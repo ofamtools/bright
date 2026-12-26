@@ -86,6 +86,7 @@
           "id": "ready-repair",
           "name": "Repair",
           "stepKind": "agent",
+          "harness": "claude",
           "prompt": "Repair the branch {{branch}} in the folder {{ready-folder.path}}. Below stands why it needs that. You are new on this branch: read what the ones before you left, then the difference `git diff origin/main...HEAD`.\n\nWhat it is for:\n{{text}}\n\nWhat the one who handed it in left for you:\n{{handoff}}\n\n- Change only what the reason asks for, and what has to change with it. AGENTS.md of the repo has the rules.\n- When a merge is open, the places that clash are marked. Keep what both sides wanted, then finish the merge with `git commit`.\n- Files that are not committed and do not belong to the branch: move them out of the repo, do not delete them.\n- Test what you changed once, with `~/bin/heavy`, and not the full test: that runs once for the whole release.\n- Commit all of it on this branch. Do not merge, push, tag or install.",
           "whenDone": "stop",
           "handoff": true,
