@@ -39,8 +39,8 @@ func TestShellNeverGetsTheKeysOfADeadProgram(t *testing.T) {
 	}
 	press(`bash -c 'printf "\033[>5uready\n"; stty raw; exec cat -v'` + "\r")
 	waitForText(t, m, pane.ID, "\nready")
-	press("one" + shiftEnter + "two\x1b[200~a\x1bb\x1b[201~")
-	waitForText(t, m, pane.ID, "one^[[13;2utwo^[[200~a^[b^[[201~")
+	press("one" + shiftEnter + "two")
+	waitForText(t, m, pane.ID, "one^[[13;2utwo")
 	if info, _ := m.Get(pane.ID); info.Box != BoxTyped {
 		t.Fatalf("shift+enter made the box %s", info.Box)
 	}

@@ -66,6 +66,7 @@ type App struct {
 	boards      *backgroundRead[page.ShowBoards]
 	checkouts   *backgroundRead[page.ShowRepos]
 	system      *systemHost
+	paste       panePaste
 	steps       *stepsStrip
 	pageTabs    *pageTabs
 	decisions   *decisionNews
@@ -309,11 +310,13 @@ func (a *App) Run(ctx context.Context) error {
 	// Non-blocking input reader goroutine.
 	keyCh := make(chan []keymap.Key, 64)
 	go func() {
-		buf := make([]byte, 4096)
+		var decoder keymap.Decoder
+		buf := make([]byte, 64*1024)
 		for {
+			asked := time.Now()
 			n, err := os.Stdin.Read(buf)
 			if n > 0 {
-				keys := keymap.DecodeKeys(buf[:n])
+				keys := decoder.Decode(buf[:n], time.Since(asked))
 				if len(keys) > 0 {
 					keyCh <- keys
 				}

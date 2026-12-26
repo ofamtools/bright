@@ -59,43 +59,37 @@ func (s *paneSession) pressKeys(raw []byte) error {
 	s.input.lock()
 	defer s.input.unlock()
 	asked := s.keyProtocol()
+	var sent, meant []byte
 	for _, k := range keymap.DecodeKeys(raw) {
-		sent, meant := k.RawFor(asked), k.LegacyRaw()
-		if s.keys.inPaste(k.Name) {
-			sent = meant // the text of a paste is no typing
-		}
-		if len(sent) == 0 {
+		send, means := k.RawFor(asked), k.LegacyRaw()
+		if len(send) == 0 {
 			continue
 		}
 		if k.NewLine() && asked != (keymap.Protocol{}) {
-			meant = []byte("\x1b\r")
+			means = []byte("\x1b\r")
 		}
-		if err := s.typeLocked(sent, meant); err != nil {
-			return err
+		// Only a write of its own tells the esc key from the start of a sequence.
+		if len(sent) > 0 && (isEsc(means) || isEsc(meant)) {
+			if err := s.typeLocked(sent, meant); err != nil {
+				return err
+			}
+			sent, meant = nil, nil
 		}
+		sent, meant = append(sent, send...), append(meant, means...)
 	}
-	return nil
+	if len(sent) == 0 {
+		return nil
+	}
+	return s.typeLocked(sent, meant)
 }
+
+func isEsc(keys []byte) bool { return len(keys) == 1 && keys[0] == 0x1b }
 
 // paneKeys remembers whose wish the keyboard mode of a pane is.
 type paneKeys struct {
-	mu      sync.Mutex
-	seen    uint64 // requests that the terminal counted so far
-	asker   int    // the process group in front at the last request
-	pasting bool
-}
-
-func (p *paneKeys) inPaste(name string) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	was := p.pasting
-	switch name {
-	case "paste_start":
-		p.pasting = true
-	case "paste_end":
-		p.pasting = false
-	}
-	return was
+	mu    sync.Mutex
+	seen  uint64 // requests that the terminal counted so far
+	asker int    // the process group in front at the last request
 }
 
 // note records who is in front if there was a new request.

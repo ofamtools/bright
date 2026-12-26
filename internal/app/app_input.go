@@ -18,6 +18,9 @@ import (
 func (a *App) handleKey(k keymap.Key) {
 	a.refreshCacheIfNeeded()
 	a.noteUserKey(time.Now())
+	if a.pasteKey(k) {
+		return
+	}
 	defer a.settlePaneQueue()
 	defer a.notePageLook()
 	defer a.settleSideTabs(a.savedSideTabs(), a.shownPageKey())
@@ -205,6 +208,9 @@ func (a *App) handleTerminalKey(k keymap.Key) {
 		a.resetPrefixes()
 		a.setStatus("Detached from "+pane.Title, false)
 		return
+	}
+	if k.Name == "paste_start" {
+		a.paste.begin(pane.ID)
 	}
 	a.typeIntoPane(pane.ID, k.Raw)
 	a.trackLiveTerminalTurnInput(pane, k)
