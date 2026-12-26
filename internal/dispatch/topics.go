@@ -159,7 +159,7 @@ func (b topicBook) turns(ctx context.Context, ref domain.Ref, paneID string, bel
 		}
 		row := saidRow{TurnID: turn.ID, PaneID: turn.StringProp("paneId"), At: turn.CreatedAt, Topic: wanted[link.TopicID], By: link.By}
 		for _, part := range link.Parts {
-			text := turn.StringProp(part.In)
+			text := domain.TurnText(turn, part.In)
 			from, to, ok := part.Find(text)
 			if !ok {
 				continue
@@ -381,7 +381,7 @@ func (b topicBook) link(ctx context.Context, turnID, name, words string) (Result
 	}
 	var parts []domain.TopicPart
 	if words != "" {
-		text := turn.StringProp("prompt")
+		text := domain.TurnText(turn, "prompt")
 		from, to, ok := domain.FindWords(text, words, 0)
 		if !ok {
 			return Result{}, errors.New("these words are not in the text")
@@ -398,24 +398,27 @@ func (b topicBook) save(ctx context.Context, turn domain.Record, name string, pa
 		return Result{}, err
 	}
 	link := domain.TopicLink{Parts: parts}
-	if old, has := topicLink(ctx, b.store, turn.ID, topic.ID); has {
+	old, has := topicLink(ctx, b.store, turn.ID, topic.ID)
+	if has {
 		link = old.With(parts)
 	}
 	link.By = domain.TopicByOwner
+	if has && old.Same(link) {
+		return Result{Message: "It is linked to " + topic.Title() + " already"}, nil
+	}
 	rel, err := b.store.Relate(ctx, turn.Ref(), domain.TopicEdge, topic.Ref(), link.Meta())
 	return Result{Message: "Linked to " + topic.Title(), Data: rel}, err
 }
 
 // takeOff removes a link, or the parts of it that hold the words, and returns these parts.
-func (b topicBook) takeOff(ctx context.Context, turnID string, topic domain.Record, words string) ([]domain.TopicPart, error) {
-	link, has := topicLink(ctx, b.store, turnID, topic.ID)
+func (b topicBook) takeOff(ctx context.Context, turn domain.Record, topic domain.Record, words string) ([]domain.TopicPart, error) {
+	link, has := topicLink(ctx, b.store, turn.ID, topic.ID)
 	if !has {
 		return nil, fmt.Errorf("this exchange is not linked to %s", topic.Title())
 	}
-	turn := domain.Ref{Kind: "turn", ID: turnID}
 	var off, keep []domain.TopicPart
 	for _, part := range link.Parts {
-		if _, _, holds := domain.FindWords(part.Words, words, 0); words == "" || holds {
+		if words == "" || partHolds(turn, part, words) {
 			off = append(off, part)
 		} else {
 			keep = append(keep, part)
@@ -425,19 +428,32 @@ func (b topicBook) takeOff(ctx context.Context, turnID string, topic domain.Reco
 		return nil, fmt.Errorf("no part with these words is linked to %s", topic.Title())
 	}
 	if len(keep) == 0 {
-		return off, b.store.Unrelate(ctx, turn, domain.TopicEdge, topic.Ref())
+		return off, b.store.Unrelate(ctx, turn.Ref(), domain.TopicEdge, topic.Ref())
 	}
 	link.By, link.Parts = domain.TopicByOwner, keep
-	_, err := b.store.Relate(ctx, turn, domain.TopicEdge, topic.Ref(), link.Meta())
+	_, err := b.store.Relate(ctx, turn.Ref(), domain.TopicEdge, topic.Ref(), link.Meta())
 	return off, err
 }
 
+func partHolds(turn domain.Record, part domain.TopicPart, words string) bool {
+	text := domain.TurnText(turn, part.In)
+	from, to, ok := part.Find(text)
+	if ok {
+		_, _, ok = domain.FindWords(text[from:to], words, 0)
+	}
+	return ok
+}
+
 func (b topicBook) unlink(ctx context.Context, turnID string, ref domain.Ref, words string) (Result, error) {
+	turn, err := b.store.Get(ctx, domain.Ref{Kind: "turn", ID: turnID})
+	if err != nil {
+		return Result{}, err
+	}
 	topic, err := b.store.Get(ctx, ref)
 	if err != nil {
 		return Result{}, err
 	}
-	if _, err := b.takeOff(ctx, turnID, topic, words); err != nil {
+	if _, err := b.takeOff(ctx, turn, topic, words); err != nil {
 		return Result{}, err
 	}
 	return Result{Message: "It is not about " + topic.Title()}, nil
@@ -457,7 +473,7 @@ func (b topicBook) change(ctx context.Context, turnID string, ref domain.Ref, na
 	} else if right.ID == topic.ID {
 		return Result{Message: "It is linked to " + topic.Title() + " already"}, nil
 	}
-	parts, err := b.takeOff(ctx, turnID, topic, words)
+	parts, err := b.takeOff(ctx, turn, topic, words)
 	if err != nil {
 		return Result{}, err
 	}

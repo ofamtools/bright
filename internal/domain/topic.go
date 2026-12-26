@@ -55,14 +55,14 @@ func ReadTopicLink(rel Relation) (TopicLink, bool) {
 
 func readTopicPart(m map[string]any) TopicPart {
 	text := func(key string) string { s, _ := m[key].(string); return s }
-	p := TopicPart{In: text("in"), Words: text("words"), Last: text("last")}
-	switch at := m["at"].(type) {
-	case float64:
-		p.At = int(at)
-	case int:
-		p.At = at
+	number := func(key string) int {
+		if n, ok := m[key].(float64); ok {
+			return int(n)
+		}
+		n, _ := m[key].(int)
+		return n
 	}
-	return p
+	return TopicPart{In: text("in"), At: number("at"), Len: number("len"), Words: text("words"), Last: text("last")}
 }
 
 // Meta is how the link is kept in its relation.
@@ -72,6 +72,11 @@ func (l TopicLink) Meta() map[string]any {
 		meta["parts"] = l.Parts
 	}
 	return meta
+}
+
+// Same reports whether another link of the same turn and topic says the same.
+func (l TopicLink) Same(other TopicLink) bool {
+	return l.By == other.By && slices.Equal(l.Parts, other.Parts)
 }
 
 // With adds the parts of another link of the same turn and topic. All of the turn and a part

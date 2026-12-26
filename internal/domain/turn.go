@@ -52,9 +52,24 @@ func NewestTurns(turns []Record) map[string]Record {
 	return newest
 }
 
+// TurnTexts is a turn's prompt and answer. All that sorts or shows turns by topic reads them
+// here, so that they can come from the saved conversation instead of the record.
+func TurnTexts(turn Record) (prompt, response string) {
+	return turn.StringProp("prompt"), turn.StringProp("response")
+}
+
+// TurnText is one of the two texts: "prompt" or "response".
+func TurnText(turn Record, which string) string {
+	prompt, response := TurnTexts(turn)
+	if which == "response" {
+		return response
+	}
+	return prompt
+}
+
 // SaidText is a turn's text without the note of who sent it.
 func SaidText(turn Record) string {
-	text := strings.TrimSpace(turn.StringProp("prompt"))
+	text := strings.TrimSpace(TurnText(turn, "prompt"))
 	if strings.HasPrefix(text, "[From ") {
 		if _, rest, ok := strings.Cut(text, "]"); ok {
 			return strings.TrimSpace(rest)

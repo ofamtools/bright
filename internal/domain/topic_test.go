@@ -50,9 +50,16 @@ func TestAPartIsFoundAgain(t *testing.T) {
 		t.Error("found in a text that does not have it")
 	}
 	long := strings.Repeat("Größe zählt hier. ", 300) + "The end of it."
-	from, to, ok := NewTopicPart("response", long, 0, len(long)).Find(long)
+	place := NewTopicPart("response", long, 0, len(long))
+	if raw, _ := json.Marshal(place); len(raw) > 220 {
+		t.Errorf("a long text is copied: %d bytes", len(raw))
+	}
+	from, to, ok := place.Find(long)
 	if !ok || from != 0 || to != len(long) {
 		t.Errorf("a long part is %d to %d of %d", from, to, len(long))
+	}
+	if from, to, ok := place.Find("Well. " + long); !ok || from != 6 || to != len(long)+6 {
+		t.Errorf("moved, a long part is %d to %d of %d", from, to, len(long))
 	}
 	if _, to, ok := FindWords(text, "make the footers smaller", 0); !ok || to != len(text) {
 		t.Error("the nearest words were not found")

@@ -116,10 +116,11 @@ func mayBeSorted(turn domain.Record, now time.Time) bool {
 // topicTexts are the texts that the model sorts. A message sent while the agent was at work
 // has the answer of the turn that started the work, so its own answer is left out.
 func topicTexts(turn domain.Record) (prompt, answer string) {
-	if turn.StringProp("answeredWith") == "" {
-		answer = turn.StringProp("response")
+	prompt, answer = domain.TurnTexts(turn)
+	if turn.StringProp("answeredWith") != "" {
+		answer = ""
 	}
-	return turn.StringProp("prompt"), answer
+	return prompt, answer
 }
 
 // bundle takes the turns for one call. Turns that need no model are done here. A pane whose
@@ -265,7 +266,7 @@ func (t *topicSorter) known(ctx context.Context, turns []domain.Record) []topics
 	var text strings.Builder
 	projects := map[string]bool{}
 	for _, turn := range turns {
-		text.WriteString(strings.ToLower(turn.StringProp("prompt")) + " ")
+		text.WriteString(strings.ToLower(domain.TurnText(turn, "prompt")) + " ")
 		projects[t.project(ctx, turn)] = true
 	}
 	delete(projects, "")
@@ -304,11 +305,10 @@ func (t *topicSorter) project(ctx context.Context, turn domain.Record) string {
 // apply stores what was found for a turn. It leaves every link alone that was made by hand,
 // and does not bring back one that was taken off.
 func (t *topicSorter) apply(ctx context.Context, turn domain.Record, found topics.Sorted, made map[*topics.New]string) {
-	links := topicLinksOf(ctx, t.store, turn.ID)
-	byHand := map[string]bool{}
-	for _, link := range links {
+	byHand, earlier := map[string]bool{}, map[string]domain.TopicLink{}
+	for _, link := range topicLinksOf(ctx, t.store, turn.ID) {
 		if link.By == domain.TopicByModel {
-			_ = t.store.Unrelate(ctx, turn.Ref(), domain.TopicEdge, domain.Ref{Kind: "topic", ID: link.TopicID})
+			earlier[link.TopicID] = link
 		} else {
 			byHand[link.TopicID] = true
 		}
@@ -326,7 +326,7 @@ func (t *topicSorter) apply(ctx context.Context, turn domain.Record, found topic
 			}
 		}
 	}
-	linked := 0
+	links := map[string]domain.TopicLink{}
 	for _, c := range choices {
 		topic, ok := all.named(c)
 		if !ok && c.New != nil {
@@ -336,18 +336,31 @@ func (t *topicSorter) apply(ctx context.Context, turn domain.Record, found topic
 			continue
 		}
 		link := domain.TopicLink{By: domain.TopicByModel, Parts: c.Parts}
-		if old, has := topicLink(ctx, t.store, turn.ID, topic.ID); has {
+		if old, has := links[topic.ID]; has {
 			link = old.With(c.Parts)
 		}
-		if _, err := t.store.Relate(ctx, turn.Ref(), domain.TopicEdge, topic.Ref(), link.Meta()); err == nil {
-			linked++
-		}
+		links[topic.ID] = link
 	}
+	t.write(ctx, turn, earlier, links)
 	note := ""
-	if linked == 0 {
+	if len(links) == 0 {
 		note = "no topic"
 	}
 	_ = t.store.SaveTopicSort(ctx, turn.ID, store.TopicSortDone, note, time.Now())
+}
+
+// write keeps the links that did not change, so each link is written once.
+func (t *topicSorter) write(ctx context.Context, turn domain.Record, earlier, links map[string]domain.TopicLink) {
+	for id := range earlier {
+		if _, stays := links[id]; !stays {
+			_ = t.store.Unrelate(ctx, turn.Ref(), domain.TopicEdge, domain.Ref{Kind: "topic", ID: id})
+		}
+	}
+	for id, link := range links {
+		if old, has := earlier[id]; !has || !old.Same(link) {
+			_, _ = t.store.Relate(ctx, turn.Ref(), domain.TopicEdge, domain.Ref{Kind: "topic", ID: id}, link.Meta())
+		}
+	}
 }
 
 // create makes a proposed topic, unless one of that name was deleted: then nobody wants it.

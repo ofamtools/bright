@@ -6,46 +6,53 @@ import (
 	"unicode/utf8"
 )
 
-// TopicPart is a part of a turn's prompt or response. At is where it begins, in bytes. Words
-// are its exact words, so it is found again after the text was corrected. A long part keeps
-// only its beginning in Words and its end in Last.
+// TopicPart is the place of a part in a turn's prompt or response: where it begins and how
+// long it is, in bytes. The text itself is not copied. Words are its first words and Last its
+// last ones, just enough to find it again after the text was corrected.
 type TopicPart struct {
 	In    string `json:"in"`
 	At    int    `json:"at"`
+	Len   int    `json:"len"`
 	Words string `json:"words"`
 	Last  string `json:"last,omitempty"`
 }
 
 const (
-	wholePartBytes = 2000
-	partEndBytes   = 300
+	partWordsBytes = 80
+	partLastBytes  = 40
 )
 
 // NewTopicPart is text[from:to] of a turn's property.
 func NewTopicPart(in, text string, from, to int) TopicPart {
 	words := text[from:to]
-	if len(words) <= wholePartBytes {
-		return TopicPart{In: in, At: from, Words: words}
+	p := TopicPart{In: in, At: from, Len: len(words), Words: words}
+	if len(words) <= partWordsBytes+partLastBytes {
+		return p
 	}
-	head, tail := partEndBytes, len(words)-partEndBytes
+	head, tail := partWordsBytes, len(words)-partLastBytes
 	for !utf8.RuneStart(words[head]) {
 		head--
 	}
 	for !utf8.RuneStart(words[tail]) {
 		tail++
 	}
-	return TopicPart{In: in, At: from, Words: words[:head], Last: words[tail:]}
+	if at := strings.LastIndexAny(words[:head], " \n"); at > 0 {
+		head = at
+	}
+	if at := strings.IndexAny(words[tail:], " \n"); at >= 0 && tail+at+1 < len(words) {
+		tail += at + 1
+	}
+	p.Words, p.Last = words[:head], words[tail:]
+	return p
 }
 
 // Find says where the part is in the text as it is now.
 func (p TopicPart) Find(text string) (from, to int, ok bool) {
-	if p.At >= 0 && p.At <= len(text) && p.Words != "" && strings.HasPrefix(text[p.At:], p.Words) {
-		from, to, ok = p.At, p.At+len(p.Words), true
-	} else {
-		from, to, ok = FindWords(text, p.Words, p.At)
+	if end := p.At + p.Len; p.At >= 0 && p.Len > 0 && end <= len(text) && strings.HasPrefix(text[p.At:end], p.Words) && strings.HasSuffix(text[p.At:end], p.Last) {
+		return p.At, end, true
 	}
-	if ok && p.Last != "" {
-		if _, end, found := FindWords(text[to:], p.Last, 0); found {
+	if from, to, ok = FindWords(text, p.Words, p.At); ok && p.Last != "" {
+		if _, end, found := FindWords(text[to:], p.Last, max(0, p.Len-len(p.Words)-len(p.Last))); found {
 			to += end
 		}
 	}

@@ -112,6 +112,25 @@ func TestFinishedTurnsAreSortedOnce(t *testing.T) {
 	r.expect(again, "Project export by model")
 }
 
+// Sorted again with the same outcome, a turn adds nothing to the history.
+func TestALinkIsWrittenOnce(t *testing.T) {
+	r := newTopicRig(t)
+	turn := r.turn("the export makes a zip", nil)
+	r.round(newTopicAnswer("Project export"))
+	written := 0
+	defer r.st.Subscribe(func(ev domain.Event) {
+		if strings.HasPrefix(ev.Kind, "relation.") {
+			written++
+		}
+	})()
+	r.must(true, "topic.sort", map[string]any{"turnId": turn.ID})
+	r.round(newTopicAnswer("Project export"))
+	r.expect(turn, "Project export by model")
+	if written != 0 {
+		t.Errorf("the same link was written %d more times", written)
+	}
+}
+
 func TestWhatYouChangeStays(t *testing.T) {
 	r := newTopicRig(t)
 	turn := r.turn("the export makes a zip, and the footer is too tall", nil)
