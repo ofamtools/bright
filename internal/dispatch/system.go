@@ -40,7 +40,7 @@ type systemDesk struct {
 	looked  bool
 
 	allowFile string
-	allowed   map[string]string // by source, only for a database in memory
+	allowed   map[string]sysmon.Consent // by source, only for a database in memory
 }
 
 func (s *systemDesk) use(m *sysmon.Monitor, allowFile string) { s.monitor, s.allowFile = m, allowFile }
@@ -102,8 +102,9 @@ func (d *Dispatcher) MeasureSystem(ctx context.Context, force bool) error {
 
 // PlanSystem says exactly what an action would do. It changes nothing.
 func (d *Dispatcher) PlanSystem(ctx context.Context, ask domain.SystemAsk) (domain.SystemPlan, error) {
-	if ask.Verb == domain.SystemAllow {
-		return d.planAllow(ctx, ask)
+	if ask.Verb == domain.SystemAllow || ask.Verb == domain.SystemRevoke {
+		plan, _, err := d.planConsent(ctx, ask)
+		return plan, err
 	}
 	look, disk, err := d.systemNow(ctx, ask)
 	if err != nil {
@@ -115,8 +116,8 @@ func (d *Dispatcher) PlanSystem(ctx context.Context, ask domain.SystemAsk) (doma
 // DoSystem carries out a plan that the owner said yes to. No action of the catalog leads here:
 // only the question on the screen does.
 func (d *Dispatcher) DoSystem(ctx context.Context, plan domain.SystemPlan) (domain.SystemDone, error) {
-	if plan.Ask.Verb == domain.SystemAllow {
-		return d.doAllow(ctx, plan)
+	if plan.Ask.Verb == domain.SystemAllow || plan.Ask.Verb == domain.SystemRevoke {
+		return d.doConsent(ctx, plan)
 	}
 	look, disk, err := d.systemNow(ctx, plan.Ask)
 	if err != nil {
@@ -221,17 +222,10 @@ func (d *Dispatcher) agentPrograms(ctx context.Context) []string {
 
 // systemDisk is every tool that knows about sizes, and the places that Bright knows by itself.
 func (d *Dispatcher) systemDisk(ctx context.Context, trees []sysmon.Place) (sysmon.Disk, error) {
-	recs, err := d.store.List(ctx, domain.Query{Kind: domain.SystemSourceKind})
-	if err != nil {
-		return sysmon.Disk{}, err
-	}
 	var disk sysmon.Disk
-	for _, rec := range recs {
-		if src := domain.ParseSystemSource(rec); d.system.isAllowed(src) {
-			disk.Sources = append(disk.Sources, src)
-		} else {
-			disk.Waiting = append(disk.Waiting, src)
-		}
+	var err error
+	if disk.Sources, disk.Tools, err = d.systemTools(ctx); err != nil {
+		return disk, err
 	}
 	if db := d.store.Path(); filepath.IsAbs(db) {
 		dir := filepath.Dir(db)
@@ -392,8 +386,8 @@ func (d *Dispatcher) askOwnerSystem(ctx context.Context, actionID string, ask do
 		return Result{}, err
 	}
 	title := map[string]string{
-		domain.SystemAllow: "Let %s run its commands?",
-		domain.SystemStop:  "Stop %s?", domain.SystemKill: "End %s by force?", domain.SystemFree: "Free %s?", domain.SystemTrim: "Trim %s?",
+		domain.SystemAllow: "Let %s run its commands?", domain.SystemRevoke: "Take back your yes to %s?",
+		domain.SystemStop: "Stop %s?", domain.SystemKill: "End %s by force?", domain.SystemFree: "Free %s?", domain.SystemTrim: "Trim %s?",
 	}[ask.Verb]
 	res, err := d.Execute(ctx, "decision.ask", map[string]any{
 		"title": fmt.Sprintf(title, plan.Row.Name), "details": plan.Head + "\n\n" + plan.Text,

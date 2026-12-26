@@ -14,6 +14,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/keymap"
 	"bright/internal/page"
+	"bright/internal/page/confirm"
 	"bright/internal/page/picker"
 	"bright/internal/render"
 	"bright/internal/sysmon"
@@ -259,6 +260,7 @@ func TestSourcesWaitForTheOwner(t *testing.T) {
 	if !ran() {
 		t.Fatal("it does not run after the yes")
 	}
+	u.waitFor("allowed 20")
 	u.set("system_source", "evil", "list", []any{"other"})
 	if err := u.a.dispatcher.MeasureSystem(t.Context(), true); err != nil || slices.Contains(c.did(), "other") {
 		t.Errorf("a changed command ran without a new yes: %v %v", c.did(), err)
@@ -269,6 +271,88 @@ func TestSourcesWaitForTheOwner(t *testing.T) {
 		if err != nil || !strings.Contains(strings.Join(view.Problems, " "), "Nothing is freed") {
 			t.Errorf("keep_paths %q: %v %v", bad, view.Problems, err)
 		}
+	}
+}
+
+// Every yes shows on the page with its commands and the program file behind the name. It ends when
+// the name leads to another file, and x takes it back after a question.
+func TestAYesToASourceShowsAndGoesAway(t *testing.T) {
+	u, c := newSystemPage(t, 132, 40)
+	c.rows = "[]"
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	lead := func(to string) {
+		t.Helper()
+		_ = os.Remove(dir + "/models")
+		if err := errors.Join(os.WriteFile(dir+"/"+to, nil, 0o755), os.Symlink(dir+"/"+to, dir+"/models")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lead("one")
+	u.add("system_source", "extra", map[string]any{"title": "Models", "part": "disk", "enabled": true, "list": []any{"models", "ls"}})
+	row := func() domain.SystemRow {
+		t.Helper()
+		view, err := u.a.dispatcher.SystemView(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, _ := domain.FindSystemRow(view.Rows, func(r domain.SystemRow) bool { return r.ID == "source:extra" })
+		return r
+	}
+	answer := func(verb, button, result string) {
+		t.Helper()
+		u.a.planSystem(domain.SystemAsk{Verb: verb, Row: "source:extra"}, "")
+		u.waitFor(button)
+		u.yes("y")
+		u.waitFor(result)
+	}
+	u.press("g", "%")
+	answer(domain.SystemAllow, "Allow (y)", "may add its rows")
+	if r := row(); !strings.HasPrefix(r.Belongs, "allowed 20") || len(r.Children) != 1 || r.Children[0].Purpose != "models ls" || !strings.HasSuffix(r.Children[0].Paths[0], "/one") {
+		t.Errorf("the yes shows as %+v", r)
+	}
+	lead("two")
+	if r := row(); !r.Offers(domain.SystemAllow) || !strings.Contains(r.Reason, "/two now") {
+		t.Errorf("another program file needs a new yes: %+v", r)
+	}
+	answer(domain.SystemAllow, "Allow (y)", "may add its rows")
+	u.a.tell(pageSystem, page.ShowSystemPart{Part: domain.PartDisk})
+	u.waitFor("allowed 20")
+	u.press("G", "x")
+	u.waitFor("Take It Back (y)")
+	u.yes("y")
+	u.waitFor("runs nothing of Models")
+	if r := row(); r.Belongs != "not allowed yet" {
+		t.Errorf("the yes is still there: %+v", r)
+	}
+}
+
+// A yes does not count while a part of the question was never on the screen. This holds for every
+// confirmation; jumping to the end does not show the middle.
+func TestALongQuestionHasToBeRead(t *testing.T) {
+	u, _ := newSystemPage(t, 132, 40)
+	yes := false
+	var body strings.Builder
+	for i := range 90 {
+		fmt.Fprintf(&body, "line %d\n", i)
+	}
+	u.a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{Title: "Sure?", Badge: "TEST", Body: body.String() + "HIDDEN", ConfirmLabel: "Do It", CancelLabel: "Cancel"}), func(any) { yes = true })
+	u.press("y") // also before the first frame
+	for _, keys := range [][]string{{"y"}, {"tab", "enter", "tab"}, {"G", "y"}, {"g", "g", "y"}} {
+		u.screen()
+		if u.press(keys...); yes || !u.a.dialogOpen() {
+			t.Fatalf("%v was a yes to a text that nobody saw", keys)
+		}
+	}
+	for range 90 {
+		u.press("j")
+		u.screen()
+	}
+	if got := u.screen(); !strings.Contains(got, "HIDDEN") {
+		t.Fatalf("j does not get to the end:\n%s", got)
+	}
+	if u.press("y"); !yes {
+		t.Error("the whole text was shown, but y does nothing")
 	}
 }
 

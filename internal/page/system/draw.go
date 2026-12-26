@@ -94,6 +94,9 @@ func (p *Page) hints() string {
 	case row.Offers(domain.SystemFree):
 		out = append(out, "x free")
 	}
+	if row.Offers(domain.SystemRevoke) {
+		out = append(out, "t take back your yes")
+	}
 	if row.Offers(domain.SystemTrim) {
 		out = append(out, "t trim")
 	}
@@ -337,7 +340,11 @@ func (p *Page) drawDetail(c page.Canvas, s page.Snapshot, lay layout) {
 			}
 			put(where, pal.TextDim)
 		} else {
-			put(row.Purpose+" · belongs to "+row.Belongs, pal.TextDim)
+			whose := " · belongs to "
+			if row.Group == "tool" {
+				whose = " · "
+			}
+			put(row.Purpose+whose+row.Belongs, pal.TextDim)
 		}
 	}
 	if len(p.view.Problems) > 0 {

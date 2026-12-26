@@ -62,7 +62,7 @@ func New(machine Machine, file string) *Monitor {
 // Disk is what adds rows about places: the tools, and what Bright knows by itself.
 type Disk struct {
 	Sources []domain.SystemSource
-	Waiting []domain.SystemSource // the owner did not allow their commands yet: they never run
+	Tools   []Tool // sources that Bright did not bring, with the owner's yes or without
 	Places  []Place
 	Data    []string // the files and folders with Bright's own data
 }
@@ -101,10 +101,8 @@ func (m *Monitor) View(ctx context.Context, look Look, disk Disk) domain.SystemV
 			v.Rows = append(v.Rows, row)
 		}
 	}
-	for _, src := range disk.Waiting {
-		if src.Enabled {
-			v.Rows = append(v.Rows, waitingRow(src))
-		}
+	for _, tool := range disk.Tools {
+		v.Rows = append(v.Rows, tool.row())
 	}
 	own, sizing := m.last(domain.SystemBright)
 	v.Sizing = v.Sizing || sizing
@@ -165,7 +163,8 @@ func (m *Monitor) workDirs(ctx context.Context, now time.Time) map[int]string {
 }
 
 func (m *Monitor) guard(look Look, disk Disk, t *tree, dirs map[int]string) guard {
-	return guard{look: look, machine: m.machine, running: t.names(), uses: t.workplaces(dirs), data: disk.Data}
+	where := newWhereabouts(m.machine)
+	return guard{look: look, where: where, running: t.names(), uses: t.workplaces(dirs, where), data: disk.Data}
 }
 
 // Due reports whether some sizes are old enough to measure them again.

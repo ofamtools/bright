@@ -1,12 +1,14 @@
 package dispatch
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/pipeline"
 	"bright/internal/store"
 )
 
@@ -41,6 +43,18 @@ func TestAWorktreeWithNewWorkStays(t *testing.T) {
 		}
 	}
 	check("")
+	// The owner's git may leave new files out. They still keep the worktree.
+	git(repo, "config", "status.showUntrackedFiles", "no")
+	note := filepath.Join(tree, "note.txt")
+	if err := os.WriteFile(note, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pipeline.CleanupWorktreeNow(t.Context(), st, rec.ID, false); err == nil || !strings.Contains(err.Error(), "dirty") {
+		t.Errorf("a worktree with a new file was not refused: %v", err)
+	}
+	if _, err := os.Stat(note); err != nil {
+		t.Fatal(err)
+	}
 	git(tree, "commit", "-q", "--allow-empty", "-m", "two")
 	check("not in main")
 	git(tree, "checkout", "-q", "--detach", "main")

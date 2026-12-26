@@ -68,7 +68,7 @@ func newTree(look Look, programs []Program, cores int, asked map[int]time.Time) 
 			t.oldPanes = true
 		}
 	}
-	if look.Daemon > 0 && len(look.Panes) == 0 { // or the daemon did not answer
+	if len(look.Panes) == 0 { // or the daemon did not answer
 		t.oldPanes = true
 	}
 	for _, s := range look.Services {
@@ -146,24 +146,39 @@ func (t *tree) names() map[string]bool {
 	return out
 }
 
-// workplace is every folder and file that a program is known to use, in small letters.
+// workplace is every folder and file that a program is known to use, as whereabouts names them.
 type workplace struct {
 	name  string
 	paths []string
 }
 
 // workplaces is nil when the programs or their folders are not known.
-func (t *tree) workplaces(cwd map[int]string) []workplace {
+func (t *tree) workplaces(cwd map[int]string, where *whereabouts) []workplace {
 	if t == nil || cwd == nil {
 		return nil
 	}
 	out := make([]workplace, 0, len(t.programs))
 	for _, pid := range slices.Sorted(maps.Keys(t.programs)) {
-		p := t.programs[pid]
-		w := workplace{name: programName(p), paths: []string{strings.ToLower(executable(p)), strings.ToLower(cwd[pid])}}
-		for _, word := range strings.Fields(p.Args) { // node /the/folder/server.js, or --dir=/the/folder
-			if at := strings.Index(word, "/"); at >= 0 {
-				w.paths = append(w.paths, strings.ToLower(word[at:]))
+		p, dir := t.programs[pid], cwd[pid]
+		w := workplace{name: programName(p)}
+		add := func(path string) {
+			if !filepath.IsAbs(path) && dir != "" {
+				path = dir + "/" + path
+			}
+			w.paths = append(w.paths, where.names(path)...)
+		}
+		add(dir)
+		if exe := executable(p); strings.Contains(exe, "/") {
+			add(exe)
+		}
+		for _, word := range strings.Fields(p.Args) {
+			if at := strings.Index(word, "/"); at >= 0 { // node /the/folder/server.js, or -I/the/folder
+				add(word[at:])
+			}
+			for _, part := range strings.FieldsFunc(word, func(r rune) bool { return strings.ContainsRune(`=:,;"'`, r) }) {
+				if strings.Contains(part, "/") { // --dir=/the/folder, /the/folder:/data, ../folder/server
+					add(part)
+				}
 			}
 		}
 		out = append(out, w)
@@ -392,6 +407,8 @@ func (t *tree) judge(p Program, exe string, of belongs) (safety, reason, loses s
 func (t *tree) judgePane(p Program, of belongs) (safety, reason, loses string) {
 	_, root := t.panes[p.PID]
 	switch {
+	case root && t.isAgent(p) && !t.atWork(of.pane):
+		return domain.SystemKeep, "An agent is open in it, and may be thinking", ""
 	case t.atWork(of.pane) && (root || t.isAgent(p) || t.agentBelow(p.PID)):
 		return domain.SystemKeep, "The pane is at work", ""
 	case t.atWork(of.pane):

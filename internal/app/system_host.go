@@ -11,6 +11,7 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/confirm"
 	"bright/internal/page/picker"
+	"bright/internal/render"
 	"bright/internal/sysmon"
 )
 
@@ -275,6 +276,11 @@ func (a *App) planSystem(ask domain.SystemAsk, question string) {
 func (a *App) tellConfirm(key string) {
 	if p, ok := a.hosted.modal(a.ui.currentOverlay()); ok {
 		if d, ok := p.(*confirm.Dialog); ok {
+			if !d.Placed() { // the key came before the first frame
+				w, h := a.screen.Size()
+				box := a.confirmBox(render.Rect{Y: 1, W: w, H: max(4, h-2)}, d)
+				a.do(p, page.Settle{W: box.W, H: box.H})
+			}
 			d.Pressed(key, time.Now())
 		}
 	}
@@ -286,7 +292,7 @@ func (a *App) systemAway(actionID string, args map[string]any) bool {
 	agents := !a.queue.byUser()
 	switch actionID {
 	case "system.list", "system.status":
-	case "system.stop", "system.free", "system.trim", "system.allow":
+	case "system.stop", "system.free", "system.trim", "system.allow", "system.revoke":
 		if !agents { // it only opens the question, and that looks in the background
 			return false
 		}
@@ -318,8 +324,8 @@ func (a *App) askSystem(plan domain.SystemPlan, question string) {
 	size := domain.SystemSize(plan.Bytes)
 	words := map[string][2]string{
 		domain.SystemStop: {"Stop ", "Stop It"}, domain.SystemKill: {"End by force: ", "End by Force"},
-		domain.SystemAllow: {"Let it run these commands: ", "Allow"},
-		domain.SystemFree:  {"Free ", "Free " + size}, domain.SystemTrim: {"Trim ", "Trim " + size},
+		domain.SystemAllow: {"Let it run these commands: ", "Allow"}, domain.SystemRevoke: {"Take back your yes to ", "Take It Back"},
+		domain.SystemFree: {"Free ", "Free " + size}, domain.SystemTrim: {"Trim ", "Trim " + size},
 	}[plan.Ask.Verb]
 	a.setStatus("", false)
 	a.openDialog(overlayConfirm, confirm.Spec(confirm.Options{
@@ -341,7 +347,7 @@ func (a *App) askSystem(plan domain.SystemPlan, question string) {
 
 func (a *App) doSystem(plan domain.SystemPlan, question string) {
 	a.setStatus(map[string]string{
-		domain.SystemStop: "Asked it to end…", domain.SystemKill: "Ending it…", domain.SystemFree: "Freeing it…", domain.SystemTrim: "Trimming it…", domain.SystemAllow: "",
+		domain.SystemStop: "Asked it to end…", domain.SystemKill: "Ending it…", domain.SystemFree: "Freeing it…", domain.SystemTrim: "Trimming it…", domain.SystemAllow: "", domain.SystemRevoke: "",
 	}[plan.Ask.Verb], false)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), systemSizeLimit)

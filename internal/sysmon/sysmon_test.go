@@ -82,6 +82,7 @@ func testLook() Look {
 			{ID: "p1", Title: "Cart", Agent: "claude", Task: "Make the cart", PID: 30, Working: true},
 			{ID: "p2", Title: "Notes", Agent: "claude", PID: 40},
 			{ID: "p3", Title: "Silent", Agent: "shell", PID: 41},
+			{ID: "p4", Title: "Quiet", Agent: "antigravity", PID: 44},
 		},
 		Services: []Service{{Title: "Shop preview", PID: 52}},
 		Agents:   []string{"agent", "claude", "agy"}, Waits: []string{"sh", "zsh", "python", "sleep"},
@@ -103,7 +104,7 @@ func testPrograms() []Program {
 		program(12, 10, "/Applications/Term.app/Contents/MacOS/Helper", day),
 		program(20, 1, "/Users/x/bin/bright", day), program(21, 20, "/usr/bin/git", time.Second),
 		program(30, 20, "/bin/zsh", day), program(31, 30, "/opt/claude/versions/2.1.3", day), program(32, 31, "/usr/local/bin/node", time.Minute),
-		program(40, 20, "/bin/zsh", day), program(41, 20, "/bin/zsh", day), program(42, 41, "/opt/bin/agy", day), program(43, 41, "/usr/bin/make", day),
+		program(40, 20, "/bin/zsh", day), program(41, 20, "/bin/zsh", day), program(42, 41, "/opt/bin/agy", day), program(43, 41, "/usr/bin/make", day), program(44, 20, "/opt/bin/agy", day),
 		program(61, 1, "/tmp/a/script", day), program(62, 61, "/bin/sleep", day),
 		program(50, 1, "/tmp/a/idle", day), program(51, 50, "/tmp/a/idle-child", day),
 		program(52, 1, "/tmp/a/service", day), program(53, 1, "/tmp/a/young", time.Minute), program(54, 1, "/tmp/a/listens", day),
@@ -141,6 +142,7 @@ func TestHowSafeAProgramIs(t *testing.T) {
 		41: {"keep", "pane", "zsh", "at work"},
 		42: {"keep", "pane", "agy", "at work"},
 		43: {"careful", "pane", "make", "at work"},
+		44: {"keep", "pane", "agy", "may be thinking"},
 		61: {"careful", "leftover", "script", "sleep runs in it"},
 		50: {"safe", "leftover", "idle", "Its parent is gone"},
 		51: {"safe", "leftover", "idle-child", "Its parent is gone"},
@@ -428,6 +430,46 @@ func TestAPlaceInUseIsNotSafe(t *testing.T) {
 	}
 	if kept, err := KeptFolders("/x, ,/y"); err == nil || !slices.Contains(kept, AlwaysKept) {
 		t.Errorf("a gap in the setting gives %v %v", kept, err)
+	}
+}
+
+// linked is a made up computer with the real links of this one.
+type linked struct{ *fakeMachine }
+
+func (linked) Real(path string) (string, error) { return Host{}.Real(path) }
+
+// A program can name a folder by another way than the tool does. /tmp is such a way on macOS.
+func TestAPlaceInUseByAnotherName(t *testing.T) {
+	real, link := t.TempDir(), filepath.Join(t.TempDir(), "link")
+	if err := errors.Join(os.Mkdir(filepath.Join(real, "x"), 0o755), os.Symlink(real, link)); err != nil {
+		t.Fatal(err)
+	}
+	disk := Disk{Sources: []domain.SystemSource{fakeSource()}}
+	for _, place := range []string{real + "/x", link + "/x"} {
+		for _, args := range []string{link + "/x/server", real + "/x/server", "/bin/node " + link + "/x/gone/server.js", "/bin/node " + link + "/../" + filepath.Base(real) + "/none/../x/a.js", "/bin/node --dir=../x/a", "/bin/node /else/a.js"} {
+			exe, _, _ := strings.Cut(args, " ")
+			p := program(90, 1, exe, 24*time.Hour)
+			p.Args = args
+			f := &fakeMachine{dirs: map[int]string{90: link + "/y"}, programs: []Program{p}, answers: map[string]string{"fakedf show a": fakeRow("a", place, goes)}}
+			plan, err := New(linked{f}, "").Plan(t.Context(), testLook(), disk, domain.SystemAsk{Verb: domain.SystemFree, Row: "fakedf:a"})
+			if used := !strings.Contains(args, "/else"); err != nil || used != strings.Contains(plan.Row.Reason, "In use now") {
+				t.Errorf("%s used by %q: %s %q %v", place, args, plan.Row.Safety, plan.Row.Reason, err)
+			}
+		}
+	}
+}
+
+// Measuring takes a while. What starts to use the place meanwhile, after the yes, saves it.
+func TestAPlaceTakenAfterTheYesStays(t *testing.T) {
+	f := &fakeMachine{dirs: map[int]string{}, answers: map[string]string{"fakedf show free": fakeRow("free", "/c/free", goes), "fakedf clean free": ""}}
+	m, disk := New(f, ""), Disk{Sources: []domain.SystemSource{fakeSource()}}
+	plan, err := m.Plan(t.Context(), testLook(), disk, domain.SystemAsk{Verb: domain.SystemFree, Row: "fakedf:free"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.onRun = func(string) { f.programs = []Program{program(91, 1, "/c/free/build", time.Second)} }
+	if _, err = m.Do(t.Context(), testLook(), disk, plan); !errors.Is(err, errChanged) || !strings.Contains(err.Error(), "build runs from it") || slices.Contains(f.runs, "fakedf clean free") {
+		t.Errorf("got %v after %v", err, f.runs)
 	}
 }
 

@@ -307,6 +307,9 @@ func RegisterArtifacts(ctx context.Context, st *store.Store, runID, taskID, pane
 	return registered
 }
 
+// allUntracked has git count new files, also when the owner's git settings leave them out.
+const allUntracked = "status.showUntrackedFiles=all"
+
 // CleanupWorktreeNow verifies a registered worktree is clean and merged into its baseBranch
 // (unless force=true), removes the git worktree + local branch, and marks the record removed.
 func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string, force bool) (string, error) {
@@ -336,7 +339,7 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 	if wtPath != "" {
 		if _, statErr := os.Stat(wtPath); statErr == nil {
 			if !force {
-				out, err := exec.CommandContext(ctx, "git", "-C", wtPath, "status", "--porcelain").Output()
+				out, err := exec.CommandContext(ctx, "git", "-C", wtPath, "-c", allUntracked, "status", "--porcelain").Output()
 				if err != nil {
 					return "", fmt.Errorf("git status check failed on %s: %w", wtPath, err)
 				}
@@ -354,7 +357,7 @@ func CleanupWorktreeNow(ctx context.Context, st *store.Store, worktreeID string,
 			if gitDir == "" {
 				gitDir = wtPath
 			}
-			args := []string{"-C", gitDir, "worktree", "remove"}
+			args := []string{"-C", gitDir, "-c", allUntracked, "worktree", "remove"}
 			if force {
 				args = append(args, "--force")
 			}

@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/store"
@@ -17,42 +20,39 @@ import (
 // said yes to. It is not in the record: whoever can write the record must not say yes to it.
 const systemAllowed = "system-allowed.json"
 
-func (s *systemDesk) isAllowed(src domain.SystemSource) bool {
-	print := src.Fingerprint()
-	if own, ok := store.BuiltinSystemSource(src.ID); ok && own.Fingerprint() == print {
-		return true
-	}
+// consents is every yes, by source. The caller gets its own copy.
+func (s *systemDesk) consents() map[string]sysmon.Consent {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.readAllowed()[src.ID] == print
+	return s.readAllowed()
 }
 
 // readAllowed falls back to what this Bright heard itself. The caller holds the lock.
-func (s *systemDesk) readAllowed() map[string]string {
-	if s.allowFile != "" {
-		if raw, err := os.ReadFile(s.allowFile); err == nil {
-			var kept map[string]string
-			if json.Unmarshal(raw, &kept) == nil && kept != nil {
-				return kept
-			}
-		}
-		return map[string]string{}
-	}
-	if s.allowed == nil {
-		s.allowed = map[string]string{}
-	}
-	return s.allowed
-}
-
-func (s *systemDesk) allow(src domain.SystemSource) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	kept := s.readAllowed()
-	kept[src.ID] = src.Fingerprint()
+func (s *systemDesk) readAllowed() map[string]sysmon.Consent {
 	if s.allowFile == "" {
+		return maps.Clone(s.allowed)
+	}
+	kept := map[string]sysmon.Consent{}
+	if raw, err := os.ReadFile(s.allowFile); err != nil || json.Unmarshal(raw, &kept) != nil {
 		return nil
 	}
-	raw, err := json.Marshal(kept)
+	return kept
+}
+
+// say keeps a yes, or takes it away when it is nil.
+func (s *systemDesk) say(id string, yes *sysmon.Consent) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := map[string]sysmon.Consent{}
+	maps.Copy(kept, s.readAllowed())
+	if delete(kept, id); yes != nil {
+		kept[id] = *yes
+	}
+	if s.allowFile == "" {
+		s.allowed = kept
+		return nil
+	}
+	raw, err := json.MarshalIndent(kept, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -70,38 +70,56 @@ func (d *Dispatcher) systemFile(name string) string {
 	return ""
 }
 
-// waitingSource reads the source of an ask again, so that the yes is about what is there now.
-func (d *Dispatcher) waitingSource(ctx context.Context, row string) (domain.SystemSource, error) {
-	id := strings.TrimPrefix(row, "source:")
-	rec, err := d.store.Get(ctx, domain.Ref{Kind: domain.SystemSourceKind, ID: id})
+// systemTools splits the sources into those that may run and all that has to do with a yes.
+func (d *Dispatcher) systemTools(ctx context.Context) (runs []domain.SystemSource, tools []sysmon.Tool, err error) {
+	recs, err := d.store.List(ctx, domain.Query{Kind: domain.SystemSourceKind})
 	if err != nil {
-		return domain.SystemSource{}, err
+		return nil, nil, err
 	}
-	src := domain.ParseSystemSource(rec)
-	if d.system.isAllowed(src) {
-		return src, fmt.Errorf("the commands of %s are allowed already", src.Title)
+	consents := d.system.consents()
+	for _, rec := range recs {
+		src := domain.ParseSystemSource(rec)
+		own, ok := store.BuiltinSystemSource(src.ID)
+		t := sysmon.Tool{ID: src.ID, Record: true, Off: !src.Enabled, Now: sysmon.NewConsent(src, time.Now()), Own: ok && own.Fingerprint() == src.Fingerprint()}
+		t.Yes, t.Said = consents[src.ID]
+		delete(consents, src.ID)
+		if t.Own || t.Allowed() {
+			runs = append(runs, src)
+		}
+		if t.Said || !t.Own {
+			tools = append(tools, t)
+		}
 	}
-	return src, nil
+	for _, id := range slices.Sorted(maps.Keys(consents)) {
+		tools = append(tools, sysmon.Tool{ID: id, Yes: consents[id], Said: true})
+	}
+	return runs, tools, nil
 }
 
-func (d *Dispatcher) planAllow(ctx context.Context, ask domain.SystemAsk) (domain.SystemPlan, error) {
-	src, err := d.waitingSource(ctx, ask.Row)
+// planConsent reads everything again, so that the answer is about what is there now.
+func (d *Dispatcher) planConsent(ctx context.Context, ask domain.SystemAsk) (domain.SystemPlan, sysmon.Tool, error) {
+	_, tools, err := d.systemTools(ctx)
 	if err != nil {
-		return domain.SystemPlan{}, err
+		return domain.SystemPlan{}, sysmon.Tool{}, err
 	}
-	return sysmon.AllowPlan(src), nil
+	i := slices.IndexFunc(tools, func(t sysmon.Tool) bool { return domain.SystemToolRow+t.ID == ask.Row })
+	if i < 0 {
+		return domain.SystemPlan{}, sysmon.Tool{}, fmt.Errorf("%q is not a tool that needs your yes: system.list names them", ask.Row)
+	}
+	plan, err := tools[i].Plan(ask.Verb)
+	return plan, tools[i], err
 }
 
-func (d *Dispatcher) doAllow(ctx context.Context, plan domain.SystemPlan) (domain.SystemDone, error) {
-	src, err := d.waitingSource(ctx, plan.Ask.Row)
+func (d *Dispatcher) doConsent(ctx context.Context, agreed domain.SystemPlan) (domain.SystemDone, error) {
+	plan, tool, err := d.planConsent(ctx, agreed.Ask)
 	if err != nil {
 		return domain.SystemDone{}, err
 	}
-	if src.Fingerprint() != plan.Command {
-		return domain.SystemDone{}, fmt.Errorf("%s was changed since the question, so nothing was allowed. Look again", src.Title)
+	if plan.Command != agreed.Command {
+		return domain.SystemDone{}, fmt.Errorf("%s was changed since the question, so nothing was done. Look again", plan.Row.Name)
 	}
-	if err := d.system.allow(src); err != nil {
-		return domain.SystemDone{}, err
+	if plan.Ask.Verb == domain.SystemRevoke {
+		return domain.SystemDone{Text: "Bright runs nothing of " + plan.Row.Name + " any more"}, d.system.say(tool.ID, nil)
 	}
-	return domain.SystemDone{Text: src.Title + " may add its rows now"}, nil
+	return domain.SystemDone{Text: plan.Row.Name + " may add its rows now"}, d.system.say(tool.ID, &tool.Now)
 }

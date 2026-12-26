@@ -554,6 +554,14 @@ func (a *App) modalMotion(kind overlayKind, boxH int) motionTarget {
 	return cursorTarget(f.Cursor, boxH, func(i int) { a.tellModal(kind, page.Select{Index: i}) })
 }
 
+// confirmBox gives a confirmation the room that its text needs, as far as there is any.
+func (a *App) confirmBox(r render.Rect, d *confirm.Dialog) render.Rect {
+	box := a.modalBox(r)
+	h := max(box.H, min(r.H-2, d.Height(box.W)))
+	box.Y, box.H = r.Y+(r.H-h)/2, h
+	return box
+}
+
 // drawHostedModal is false when no hosted modal is open.
 func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 	kind := a.ui.overlay
@@ -567,8 +575,7 @@ func (a *App) drawHostedModal(r render.Rect, pal render.Palette) bool {
 	} else if a.dialogOpen() {
 		box = a.formBox(r, a.modalBox(r))
 		if d, ok := p.(*confirm.Dialog); ok { // what somebody says yes to has to be readable
-			h := max(box.H, min(r.H-2, d.Height(box.W)))
-			box.Y, box.H = r.Y+(r.H-h)/2, h
+			box = a.confirmBox(r, d)
 			d.Shown(time.Now())
 		}
 	}

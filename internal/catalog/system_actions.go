@@ -58,5 +58,11 @@ func systemActions() []ActionSpec {
 			Description: "Let a tool from a system_source record run its commands. The owner always gets a question first that shows them. Until then nothing of it runs.",
 			Params:      []ParamSpec{row},
 		},
+		{
+			ID: "system.revoke", Noun: "system", Verb: "revoke", Tier: "atomic", Mode: "normal", Destructive: true, AlwaysAsks: true,
+			Title: "Take back a yes to a system source", ShortLabel: "take back",
+			Description: "Stop running the commands of a tool that the owner allowed. The owner always gets a question first that shows them. The record of the tool stays.",
+			Params:      []ParamSpec{row},
+		},
 	}
 }

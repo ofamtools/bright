@@ -4,6 +4,7 @@ package confirm
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"bright/internal/page"
@@ -54,6 +55,12 @@ type Dialog struct {
 	quietSince   time.Time // the first drawing or the last key
 	lastKey      string
 	early        bool // the key at hand came too soon to be a yes
+
+	w, h  int
+	lines []string // the text, wrapped for w
+	top   int      // the first line that shows
+	seen  int      // the lines from the start that were on the screen
+	drawn bool
 }
 
 // New creates a confirmation Dialog with Cancel selected by default.
@@ -113,10 +120,82 @@ func (d *Dialog) Shown(now time.Time) {
 }
 
 func (d *Dialog) accept() []page.Effect {
+	if d.unread() {
+		if d.room() < 1 {
+			return []page.Effect{page.Status{Text: "Make the window larger first: this question does not fit in it"}}
+		}
+		return []page.Effect{page.Status{Text: "You did not see all of it yet: j scrolls to the end, then answer"}}
+	}
 	if d.early {
 		return []page.Effect{page.Status{Text: "Too soon to count: read it, wait a moment, answer again"}}
 	}
 	return []page.Effect{page.Close{}, page.Result{Value: Accepted{}}}
+}
+
+// Placed reports whether the dialog knows how much room it has.
+func (d *Dialog) Placed() bool { return d.w > 0 }
+
+// place wraps the text again for another width. Lines that were seen are other ones then.
+func (d *Dialog) place(w, h int) {
+	if w != d.w {
+		read := d.drawn && d.seen >= len(d.lines)
+		d.lines, d.seen = d.text(w), 0
+		if read {
+			d.seen = len(d.lines)
+		}
+	}
+	d.w, d.h = w, h
+	d.scroll(d.top)
+}
+
+// text is all that the dialog has to say. What the lines above it have to cut is in it too.
+func (d *Dialog) text(w int) []string {
+	iw := w - 4
+	var cut []string
+	for _, line := range []struct {
+		text string
+		room int
+	}{{d.title, iw - render.StringWidth(d.badge) - 6}, {d.targetLabel, iw - 4}, {d.targetMeta, iw - 4}} {
+		if render.StringWidth(line.text) > max(line.room, 8) {
+			cut = append(cut, line.text)
+		}
+	}
+	body := strings.Join(append(cut, d.body), "\n")
+	if body == "" {
+		return nil
+	}
+	var out []string
+	for para := range strings.SplitSeq(body, "\n") {
+		lines, _, _ := render.WrapCells(para, 0, iw)
+		for i := range lines[1:] { // the space between two words does not start a line
+			lines[i+1] = strings.TrimPrefix(lines[i+1], " ")
+		}
+		out = append(out, lines...)
+	}
+	return out
+}
+
+func (d *Dialog) room() int { return d.h - frameLines }
+
+// long reports whether the text needs scrolling.
+func (d *Dialog) long() bool { return d.Placed() && len(d.lines) > max(0, d.room()) }
+
+// rows is how many lines of the text show. A long one leaves a line to say so.
+func (d *Dialog) rows() int {
+	if d.long() {
+		return max(1, d.room()-1)
+	}
+	return len(d.lines)
+}
+
+func (d *Dialog) scroll(top int) { d.top = max(0, min(top, len(d.lines)-d.rows())) }
+
+// unread reports whether a part of the text was never on the screen.
+func (d *Dialog) unread() bool {
+	if !d.drawn {
+		return d.long()
+	}
+	return d.seen < len(d.lines)
 }
 
 // Accent is the colour of the dialog's border, badge and focused confirm button.
@@ -132,7 +211,12 @@ func (d *Dialog) SetChoice(idx int) { d.selected = max(0, min(idx, 1)) }
 func (d *Dialog) Toggle()           { d.selected = (d.selected + 1) % 2 }
 func (d *Dialog) Confirming() bool  { return d.selected == 1 }
 
+// Facts has the text under the cursor when it is long: then every motion scrolls it, and tab, h
+// and l go between the buttons. A short one has the buttons there.
 func (d *Dialog) Facts(_ page.Snapshot) page.Facts {
+	if d.long() {
+		return page.Facts{Cursor: page.Cursor{At: d.top, Size: len(d.lines) - d.rows() + 1, RowHeight: 1, Chrome: d.h - d.rows()}}
+	}
 	return page.Facts{
 		Cursor: page.Cursor{At: d.selected, Size: 2, RowHeight: 1},
 	}
@@ -140,7 +224,13 @@ func (d *Dialog) Facts(_ page.Snapshot) page.Facts {
 
 func (d *Dialog) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 	switch in := in.(type) {
+	case page.Settle:
+		d.place(in.W, in.H)
 	case page.Select:
+		if d.long() {
+			d.scroll(in.Index)
+			return nil
+		}
 		d.SetChoice(in.Index)
 	case page.Click:
 		if in.Kind == "choice" {
@@ -173,7 +263,7 @@ func (d *Dialog) Do(in page.Intent, _ page.Snapshot) []page.Effect {
 const frameLines = 12
 
 // Height is how many lines a box of this width needs to show the whole text.
-func (d *Dialog) Height(w int) int { return len(render.Wrap(d.body, w-4)) + frameLines }
+func (d *Dialog) Height(w int) int { return len(d.text(w)) + frameLines }
 
 func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 	screen := c.Screen
@@ -200,14 +290,23 @@ func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 	}
 	y += 3
 
-	// Wrapped explanation
-	bodyLines := render.Wrap(d.body, iw)
-	maxBodyH := max(1, footerY-y-4)
-	if len(bodyLines) > maxBodyH {
-		bodyLines = append(bodyLines[:maxBodyH-1:maxBodyH-1], "… there is more: make the window larger to read it")
+	d.place(box.W, box.H)
+	d.drawn = true
+	if d.room() >= 1 || len(d.lines) == 0 {
+		if end := d.top + d.rows(); d.top <= d.seen {
+			d.seen = max(d.seen, end)
+		}
 	}
-	for i := range bodyLines {
-		screen.DrawText(x, y, iw, bodyLines[i], pal.TextDim, pal.Surface, 0)
+	for _, line := range d.lines[d.top : d.top+d.rows()] {
+		screen.DrawText(x, y, iw, line, pal.TextDim, pal.Surface, 0)
+		y++
+	}
+	if d.long() {
+		more := "↑ k scrolls back"
+		if left := len(d.lines) - d.top - d.rows(); left > 0 {
+			more = fmt.Sprintf("↓ %d more lines · j scrolls", left)
+		}
+		screen.DrawTruncated(x, y, iw, more, d.Accent(pal), pal.Surface, vt.AttrBold)
 		y++
 	}
 	y++
@@ -222,6 +321,9 @@ func (d *Dialog) Draw(c page.Canvas, _ page.Snapshot) {
 	confirmLabel, help := fmt.Sprintf("  %s (y)  ", d.confirmLabel), "y confirm · n/esc cancel · h/l, j/k or tab switch · enter select"
 	if d.byChoice {
 		confirmLabel, help = "  "+d.confirmLabel+"  ", "tab chooses, enter does it · n/esc cancel"
+	}
+	if d.long() {
+		help = "j/k scroll · tab choose · n/esc cancel · " + map[bool]string{true: "a yes counts after the end", false: "you saw all of it"}[d.unread()]
 	}
 	cancelX := x
 	var cancelEnd, confirmX, confirmEnd int

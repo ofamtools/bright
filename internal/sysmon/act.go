@@ -1,6 +1,7 @@
 package sysmon
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -88,6 +89,7 @@ func programText(plan domain.SystemPlan, now time.Time) (head, text string) {
 type clearing struct {
 	do    func(context.Context) error
 	again func(context.Context) (uint64, error) // the size now
+	inUse func(context.Context) string          // what uses it right now, or ""
 }
 
 func (m *Monitor) planPlace(ctx context.Context, look Look, disk Disk, ask domain.SystemAsk) (domain.SystemPlan, clearing, error) {
@@ -170,6 +172,18 @@ func (m *Monitor) planPlace(ctx context.Context, look Look, disk Disk, ask domai
 			}
 		}
 	}
+	how.inUse = func(ctx context.Context) string {
+		return m.usesNow(ctx, look, func(g guard) string {
+			used := g.usedBy(plan.Paths)
+			if ask.Verb == domain.SystemFree {
+				used = cmp.Or(used, g.busy(tool, id))
+			}
+			return used
+		})
+	}
+	if ask.Verb == domain.SystemTrim {
+		plan.Row.Reason = also(plan.Row.Reason, g.usedBy(plan.Paths))
+	}
 	plan.Paths = slices.Sorted(slices.Values(plan.Paths))
 	plan.Real = make([]string, len(plan.Paths))
 	for i, path := range plan.Paths {
@@ -179,6 +193,16 @@ func (m *Monitor) planPlace(ctx context.Context, look Look, disk Disk, ask domai
 	}
 	plan.Head, plan.Text = placeText(plan)
 	return plan, how, nil
+}
+
+// usesNow looks at the programs again, and at nothing that takes long.
+func (m *Monitor) usesNow(ctx context.Context, look Look, used func(guard) string) string {
+	var t *tree
+	if programs, err := m.machine.Programs(ctx); err == nil {
+		t = newTree(look, programs, m.cores, nil)
+	}
+	dirs, _ := m.machine.Dirs(ctx) // nil says that nobody knows
+	return used(m.guard(look, Disk{}, t, dirs))
 }
 
 // dryRun asks the tool what a trim would remove.
@@ -279,10 +303,11 @@ func (m *Monitor) Do(ctx context.Context, look Look, disk Disk, agreed domain.Sy
 	if err := sameAsShown(agreed, plan); err != nil {
 		return domain.SystemDone{}, err
 	}
-	before, err := how.again(ctx)
-	if err != nil {
-		return domain.SystemDone{}, err
+	// The last look, right before it goes: measuring took a while.
+	if used := how.inUse(ctx); !strings.Contains(plan.Row.Reason, used) {
+		return domain.SystemDone{}, fmt.Errorf("%w. %s", errChanged, used)
 	}
+	before := plan.Row.Bytes
 	failed := how.do(ctx)
 	after, err := how.again(ctx)
 	done := domain.SystemDone{Failed: failed != nil}

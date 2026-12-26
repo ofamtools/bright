@@ -256,6 +256,8 @@ func act(row domain.SystemRow, trim bool) []page.Effect {
 	}
 	place := map[string]any{"row": row.ID}
 	switch {
+	case row.Offers(domain.SystemRevoke) && (trim || !row.Offers(domain.SystemAllow)):
+		return run("system.revoke", place)
 	case trim && row.Offers(domain.SystemTrim):
 		return run("system.trim", place)
 	case trim && len(row.Verbs) > 0:

@@ -58,7 +58,7 @@ func decisionNoun() domain.NounSchema {
 			{Name: "batchSubmittedAt", Type: domain.PropDateTime},
 			{Name: "deliveredAt", Type: domain.PropDateTime},
 			{Name: "source", Type: domain.PropString},
-			{Name: "wants", Label: "Wants To", Type: domain.PropString, Description: "What an agent wants to do with a program or a place on the disk: stop, free or trim"},
+			{Name: "wants", Label: "Wants To", Type: domain.PropString, Description: "What an agent wants to do with a program or a place on the disk: stop, kill, free or trim, or allow or revoke the commands of a tool"},
 			{Name: "programId", Label: "Program Number", Type: domain.PropInt},
 			{Name: "programStarted", Label: "Program Started", Type: domain.PropDateTime},
 			{Name: "placeId", Label: "Place on the Disk", Type: domain.PropString},

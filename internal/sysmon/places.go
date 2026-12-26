@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -137,7 +136,7 @@ func follow(value any, path string) any {
 // guard knows what is true right now about places on the disk.
 type guard struct {
 	look    Look
-	machine Machine
+	where   *whereabouts
 	running map[string]bool // the names of all programs
 	uses    []workplace     // nil when it is not known where programs work
 	data    []string        // Bright's own data
@@ -151,19 +150,17 @@ func (g guard) keepsPath(path string) string {
 	if !filepath.IsAbs(path) {
 		return "Bright cannot tell where it is"
 	}
-	real, err := g.machine.Real(path)
-	if err != nil {
-		real = path
-	}
-	for _, p := range []string{filepath.Clean(path), real} {
+	for _, p := range g.where.names(path) {
 		for _, keep := range g.look.KeepPaths {
 			if insideFold(p, []string{keep}) || insideFold(keep, []string{p}) {
 				return domain.ShortCwd(keep) + " is always kept"
 			}
 		}
-		for _, own := range g.data {
-			if insideFold(p, []string{own}) || insideFold(own, []string{p}) {
-				return "Bright's own data is in it"
+		for _, data := range g.data {
+			for _, own := range g.where.names(data) {
+				if insideFold(p, []string{own}) || insideFold(own, []string{p}) {
+					return "Bright's own data is in it"
+				}
 			}
 		}
 	}
@@ -175,18 +172,23 @@ func (g guard) usedBy(paths []string) string {
 	if g.uses == nil {
 		return "Bright cannot see if something uses it now"
 	}
-	all := slices.Clone(paths)
+	var all []string
 	for _, path := range paths {
-		if real, err := g.machine.Real(path); err == nil {
-			all = append(all, real)
-		}
-	}
-	for i := range all {
-		all[i] = strings.ToLower(all[i])
+		all = append(all, g.where.names(path)...)
 	}
 	for _, w := range g.uses {
 		if slices.ContainsFunc(w.paths, func(path string) bool { return inside(path, all) != "" }) {
 			return "In use now: " + w.name + " runs from it or works in it"
+		}
+	}
+	return ""
+}
+
+// busy names a program that runs now and that the source says uses the row, or gives "".
+func (g guard) busy(src domain.SystemSource, id string) string {
+	for _, name := range src.Busy[id] {
+		if g.running[strings.ToLower(name)] {
+			return "In use now: " + name + " is running"
 		}
 	}
 	return ""
@@ -238,15 +240,12 @@ func (g guard) judge(src domain.SystemSource, f fact) domain.SystemRow {
 
 // doubt is why a row that can be made again is not simply safe, or "".
 func (g guard) doubt(src domain.SystemSource, f fact) string {
-	if used := g.usedBy(f.Paths); used != "" {
+	if used := cmp.Or(g.usedBy(f.Paths), g.busy(src, f.ID)); used != "" {
 		return used
 	}
-	busy := slices.IndexFunc(src.Busy[f.ID], func(name string) bool { return g.running[strings.ToLower(name)] })
 	switch {
 	case f.Rebuildable != "true":
 		return src.Title + " does not say if it can be made again"
-	case busy >= 0:
-		return "In use now: " + src.Busy[f.ID][busy] + " is running"
 	case f.Advice != "delete":
 		return src.Title + " says to keep it"
 	case f.Rebuild == "":
@@ -263,44 +262,12 @@ func (g guard) doubt(src domain.SystemSource, f fact) string {
 	return ""
 }
 
-// waitingRow stands for a source whose commands wait for the owner's yes.
-func waitingRow(src domain.SystemSource) domain.SystemRow {
-	return domain.SystemRow{
-		ID: "source:" + src.ID, Source: src.ID, Part: src.Part, Name: src.Title, Purpose: "A tool that wants to add rows", Group: "tool", Belongs: "not allowed yet",
-		Safety: domain.SystemCareful, Reason: "Its commands never run before you saw them and said yes", Verbs: []string{domain.SystemAllow},
+// also puts two reasons together. Either can be empty.
+func also(a, b string) string {
+	if a == "" || b == "" {
+		return a + b
 	}
-}
-
-// AllowPlan is the question about the commands of a source.
-func AllowPlan(src domain.SystemSource) domain.SystemPlan {
-	plan := domain.SystemPlan{
-		Ask: domain.SystemAsk{Verb: domain.SystemAllow, Row: "source:" + src.ID}, Row: waitingRow(src), Command: src.Fingerprint(), Head: "adds rows to " + src.Part,
-	}
-	var b strings.Builder
-	b.WriteString("Bright will run these commands, as you, without a shell:\n")
-	for _, c := range []struct {
-		when  string
-		words []string
-	}{{"To list", src.List}, {"To look at one", src.One}, {"To free one", src.Free}, {"To see what a trim removes", src.Plan}, {"To trim one", src.Trim}} {
-		if len(c.words) > 0 {
-			fmt.Fprintf(&b, "%s: %s\n", c.when, commandText(c.words))
-		}
-	}
-	b.WriteString("Freeing and trimming still ask each time. When something in this record changes, Bright asks again.")
-	plan.Text = b.String()
-	return plan
-}
-
-// commandText shows where each word ends, and nothing that a terminal would act on.
-func commandText(words []string) string {
-	out := make([]string, len(words))
-	for i, w := range words {
-		out[i] = w
-		if quoted := strconv.Quote(w); w == "" || strings.ContainsAny(w, " \t") || quoted != `"`+w+`"` {
-			out[i] = quoted
-		}
-	}
-	return strings.Join(out, " ")
+	return a + ". " + b
 }
 
 func (g guard) judgePlace(p Place, u Usage) domain.SystemRow {
@@ -321,7 +288,7 @@ func (g guard) judgePlace(p Place, u Usage) domain.SystemRow {
 	}
 	r.Verbs = []string{domain.SystemFree}
 	r.Safety, r.Reason = domain.SystemSafe, p.Rebuild
-	if doubt := cmp.Or(p.Careful, g.usedBy(p.Paths)); doubt != "" {
+	if doubt := also(g.usedBy(p.Paths), p.Careful); doubt != "" {
 		r.Safety, r.Reason = domain.SystemCareful, doubt
 	} else if g.look.Now.Sub(u.Changed) < g.look.Quiet {
 		r.Safety, r.Reason = domain.SystemCareful, "Something in it changed "+ago(max(0, g.look.Now.Sub(u.Changed)))+" ago"

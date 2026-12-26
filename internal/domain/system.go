@@ -45,10 +45,15 @@ const (
 	SystemTrim = "trim"
 	// SystemAllow lets the commands of a source run.
 	SystemAllow = "allow"
+	// SystemRevoke takes that back.
+	SystemRevoke = "revoke"
 )
 
 // SystemBright is the source of the rows that Bright knows by itself.
 const SystemBright = "bright"
+
+// SystemToolRow starts the ID of the row about a source itself.
+const SystemToolRow = "source:"
 
 // SystemRow is a program with its children, or a place on the disk.
 type SystemRow struct {
