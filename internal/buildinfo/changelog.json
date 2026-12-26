@@ -1,5 +1,50 @@
 [
   {
+    "version": "v0.3.92",
+    "date": "2026-12-25",
+    "summary": "One [[Work]] page: Coordination, Worktrees, Repos and What's new",
+    "changes": [
+      {
+        "text": "[[Work]] is one page with tabs: Coordination, Worktrees, Repos and What's new",
+        "where": "`g u` from any page",
+        "open": "coordination",
+        "steps": [
+          {"key": "g u", "does": "opens Work"},
+          {"key": ")", "does": "goes to the next tab"},
+          {"key": "(", "does": "goes back"}
+        ],
+        "expect": "The tab line stays at the top and the marked tab changes.",
+        "setting": "ui.work_page",
+        "feature": "Work"
+      },
+      {
+        "text": "Worktrees shows every branch and folder: who works in it, what is not committed, done or merged",
+        "where": "`g u`, then `)`",
+        "open": "worktrees",
+        "steps": [
+          {"key": "tab", "does": "shows the next view, such as Needs merging"},
+          {"key": "enter", "does": "opens the worktree"},
+          {"key": "backspace", "does": "goes back"}
+        ],
+        "expect": "Done and merged are two columns. This page never changes or removes a worktree.",
+        "setting": "ui.work_page",
+        "feature": "Work"
+      },
+      {
+        "text": "Repos shows each repo with its worktrees, agents, open lanes and release turn",
+        "where": "`g u`, then `)` twice",
+        "open": "repos",
+        "steps": [
+          {"key": "tab", "does": "goes to the next repo"},
+          {"key": "h", "does": "folds it"}
+        ],
+        "expect": "The line of a repo counts its agents, open lanes and tasks.",
+        "setting": "ui.work_page",
+        "feature": "Work"
+      }
+    ]
+  },
+  {
     "version": "v0.3.91",
     "date": "2026-12-25",
     "summary": "A checker for [[Messages]] between agents, off until you turn it on",
