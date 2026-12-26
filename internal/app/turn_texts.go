@@ -216,7 +216,9 @@ func withText(turn, read domain.Record) domain.Record {
 			out.Props[key] = v
 		}
 	}
-	if note := read.StringProp(turntext.NoteProp); note != "" {
+	if note := read.StringProp(turntext.NoteProp); turn.StringProp(domain.AnsweredWithProp) != "" && note != "" {
+		out.Props[turntext.NoteProp] = note // where the answer is
+	} else if note != "" {
 		why := strings.TrimSpace(strings.TrimSuffix(note, "This is what Bright stored."))
 		switch stored := turn.StringProp("response"); {
 		case strings.TrimSpace(stored) == "":

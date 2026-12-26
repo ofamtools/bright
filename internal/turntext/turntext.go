@@ -34,8 +34,12 @@ func Clip(text string, limit int) string {
 // store.
 func CutShort(text string) bool { return strings.HasSuffix(strings.TrimSpace(text), cutMark) }
 
-// Missing reports whether the agent's file has more of a finished turn than is stored.
+// Missing reports whether the copy of a finished turn for reading has more, or less, than is
+// stored: the agent's file has more text, or the answer is with another turn.
 func Missing(turn domain.Record) bool {
+	if turn.StringProp(domain.AnsweredWithProp) != "" {
+		return true
+	}
 	if !transcript.Saves(turn.StringProp("harness")) || domain.UnfinishedStatus(turn.StringProp("status")) {
 		return false
 	}
@@ -57,13 +61,19 @@ func Read(ctx context.Context, st *store.Store, turn domain.Record) domain.Recor
 
 // ReadAll is Read for many turns.
 func ReadAll(ctx context.Context, st *store.Store, turns []domain.Record) []domain.Record {
-	out := All(ctx, st, turns)
+	return Answered(ctx, st, All(ctx, st, turns))
+}
+
+// Answered leaves of several replies only the last one, the answer, unless the setting shows all
+// of them. Give it turns with their whole texts.
+func Answered(ctx context.Context, st *store.Store, turns []domain.Record) []domain.Record {
+	out := turns
 	if rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: domain.AllRepliesSetting}); err == nil && rec.BoolProp("value") {
 		return out
 	}
 	for i, turn := range out {
 		if domain.SeveralReplies(turn.StringProp("response")) {
-			if &out[0] == &turns[0] {
+			if &out[0] == &turns[0] { // not the slice of the caller
 				out = append([]domain.Record(nil), out...)
 			}
 			out[i] = domain.WithLastReply(turn)
@@ -76,27 +86,55 @@ func ReadAll(ctx context.Context, st *store.Store, turns []domain.Record) []doma
 func All(ctx context.Context, st *store.Store, turns []domain.Record) []domain.Record {
 	out := turns
 	var f *Finder
+	stored := false // nothing but what is stored
 	for i, turn := range turns {
 		if !Missing(turn) {
 			continue
 		}
 		if f == nil {
-			if f = NewFinder(ctx, st, 0); f.blind() || ScreenOnly(ctx, st) {
-				return turns
-			}
+			f = NewFinder(ctx, st, 0)
+			stored = f.blind() || ScreenOnly(ctx, st)
 			out = append([]domain.Record(nil), turns...)
 		}
-		out[i] = f.whole(turn)
+		id, own := turn.StringProp(domain.AnsweredWithProp), false
+		if !stored && (id == "" || !domain.PromptFromAgent(turn)) {
+			out[i], own = f.whole(turn)
+		}
+		// own: the agent went on with this message later, and no hook told Bright.
+		if id != "" && !own {
+			if with, err := st.Get(ctx, domain.Ref{Kind: "turn", ID: id}); err == nil {
+				out[i] = shared(out[i], with)
+			}
+		}
 	}
 	return out
 }
 
-func (f *Finder) whole(turn domain.Record) domain.Record {
+// shared is the copy of a message that was answered together with another one. It says where the
+// answer is, so that no page shows the same answer twice.
+func shared(turn, with domain.Record) domain.Record {
 	copied := turn.Clone()
+	copied.Props["response"] = ""
+	copied.Props[NoteProp] = "Answered together with “" + title(domain.SaidText(with)) + "”. The answer is there."
+	return copied
+}
+
+func title(text string) string {
+	line := []rune(domain.FirstLine(text))
+	if len(line) > 60 {
+		return string(line[:59]) + "…"
+	}
+	return string(line)
+}
+
+// whole is the turn with the texts of the agent's file. own reports an answer to this message
+// only.
+func (f *Finder) whole(turn domain.Record) (copied domain.Record, own bool) {
+	copied = turn.Clone()
 	found, err := f.Find(turn)
 	if err != nil {
 		copied.Props[NoteProp] = err.Error() + " This is what Bright stored."
-		return copied
+		return copied, false
 	}
 	x := found.Exchange()
 	copied.Props["prompt"], copied.Props["promptSource"] = x.Prompt(), domain.FromTranscript
@@ -106,7 +144,7 @@ func (f *Finder) whole(turn domain.Record) domain.Record {
 	case !domain.AnswerFromAgent(turn) && turn.StringProp("response") != "":
 		copied.Props[NoteProp] = "The agent saved no answer to this. This is what Bright stored."
 	}
-	return copied
+	return copied, x.With() == "" && x.Answer() != ""
 }
 
 // ScreenOnly reads the setting that keeps turns to what the screen shows.

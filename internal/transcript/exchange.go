@@ -86,8 +86,13 @@ func (x *Exchange) interrupt(at time.Time) {
 	x.stopped = true
 }
 
-// goOn marks an exchange that has more to say than the one it was answered with.
-func (x *Exchange) goOn() { x.with = "" }
+// goOn marks an exchange that has more to say than the one it was answered with. The answer to
+// both stays with that one.
+func (x *Exchange) goOn() {
+	if x.with != "" {
+		x.with, x.finals, x.last, x.final = "", nil, "", false
+	}
+}
 
 // conversation puts the lines of a tool together to exchanges.
 type conversation struct {

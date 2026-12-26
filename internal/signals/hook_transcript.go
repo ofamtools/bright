@@ -1,18 +1,65 @@
 package signals
 
 import (
+	"cmp"
+	"context"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/transcript"
+	"bright/internal/turntext"
+)
+
+// The file of a tool can be a moment behind its event.
+const (
+	fileTries = 3
+	fileWait  = 150 * time.Millisecond
 )
 
 // lastTranscriptAnswer reads the final text of the last turn from a tool's own transcript,
-// for tools that do not send it with the event. The file can be a moment behind.
+// for tools that do not send it with the event.
 func lastTranscriptAnswer(tool, path string) string {
 	for try := 0; ; try++ {
-		if text := transcript.LastAnswer(tool, path); text != "" || try == 3 {
+		if text := transcript.LastAnswer(tool, path); text != "" || try == fileTries {
 			return text
 		}
-		time.Sleep(150 * time.Millisecond)
+		time.Sleep(fileWait)
 	}
+}
+
+// answerInFile reads what the agent answered to this turn, for a tool that does not say it with
+// its Stop event. The person may have sent more messages since, so the last answer of the file
+// can belong to one of those; last reports whether this turn is the last. The patch gets the
+// place of the turn in the file, by which later messages find it.
+func (e *Extractor) answerInFile(ctx context.Context, turn domain.Record, ev HookEvent, patch map[string]any) (answer string, last bool) {
+	turn = turn.Clone()
+	turn.Props["harness"] = ev.Harness
+	turn.Props["transcriptPath"] = cmp.Or(ev.TranscriptPath, turn.StringProp("transcriptPath"))
+	for try := 0; ; try++ {
+		finder := turntext.NewFinder(ctx, e.store, transcript.Tail)
+		if try == fileTries {
+			finder.AtRest()
+		}
+		found, err := finder.Find(turn)
+		if err != nil {
+			return lastTranscriptAnswer(ev.Harness, turn.StringProp("transcriptPath")), true
+		}
+		if x := found.Exchange(); try == fileTries || x.Done() && !beforeItWentOn(turn, x) {
+			for key, value := range found.Pointer() {
+				patch[key] = value
+			}
+			if x.With() != "" {
+				return "", found.Last() // the answer belongs to the turn that began the work
+			}
+			return x.Answer(), found.Last()
+		}
+		time.Sleep(fileWait)
+	}
+}
+
+// beforeItWentOn reports whether an exchange is still as it was when the turn was whole the last
+// time. A tool says first that the agent goes on, and writes its text later.
+func beforeItWentOn(turn domain.Record, x transcript.Exchange) bool {
+	was, err := time.Parse(time.RFC3339Nano, turn.StringProp("wholeAt"))
+	return err == nil && turn.BoolProp(domain.HookOpenProp) && !x.End().After(was)
 }

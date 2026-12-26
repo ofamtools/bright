@@ -51,6 +51,7 @@ func readToolEvent(m map[string]any, ev *HookEvent) {
 		idle, told := m["fullyIdle"].(bool)
 		// Antigravity leaves out fullyIdle when it is false.
 		ev.background = len(tasks) > 0 || (ev.Harness == "antigravity" && !(told && idle))
+		ev.final = !ev.background && saysWhenOver(ev.Harness)
 		switch firstString(m, "terminationReason") {
 		case "ERROR":
 			ev.State = "failed"
@@ -75,6 +76,13 @@ func readToolEvent(m map[string]any, ev *HookEvent) {
 	case "PreToolUse", "PostToolUse", "PostToolUseFailure", "BeforeTool", "AfterTool", "PostInvocation":
 		ev.State = "running"
 	}
+}
+
+// saysWhenOver reports whether the Stop event of a tool tells if helpers that the agent started
+// still run. Codex and Gemini do not tell; omp has no hooks.
+func saysWhenOver(tool string) bool {
+	tool = hookTool(tool)
+	return tool == "claude" || tool == "antigravity"
 }
 
 // hookTool is the plain name of a tool, or "" for one that has no hooks of ours.

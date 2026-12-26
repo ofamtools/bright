@@ -121,3 +121,22 @@ func TestWhatIsStoredStaysWhenNoFileFits(t *testing.T) {
 		t.Errorf("with the setting on screen: %v", got.Props)
 	}
 }
+
+func TestASharedAnswerIsShownOnce(t *testing.T) {
+	w := newWorld(t)
+	talk := faketalk.New(t, w.home, "s1")
+	talk.Ask("p1", "Please draw the map", time.Now())
+	talk.Queue("q1", "And quickly please", time.Now())
+	talk.Answer("m1", "It is drawn.")
+	w.turn("first", map[string]any{"prompt": "Please draw the map", "transcriptPath": talk.Path(), "promptId": "p1"})
+	second := w.turn("second", map[string]any{"prompt": "And quickly", "transcriptPath": talk.Path(), "promptId": "q1", "answeredWith": "first"})
+	got := Whole(context.Background(), w.st, second)
+	if got.StringProp("prompt") != "And quickly please" || got.StringProp("response") != "" || !strings.Contains(got.StringProp(NoteProp), "Please draw the map") {
+		t.Errorf("answered with another: %v", got.Props)
+	}
+	// Without hooks only the file tells that the agent went on with the last message.
+	talk.Answer("m2", "And coloured.")
+	if got = Whole(context.Background(), w.st, second); got.StringProp("response") != "And coloured." {
+		t.Errorf("went on: %v", got.Props)
+	}
+}

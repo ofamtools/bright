@@ -100,6 +100,7 @@ type HookEvent struct {
 	subagent   bool   // it is about a subagent, not the main conversation
 	step       string // what it says about the main conversation
 	background bool   // work goes on after this answer, so more may follow
+	final      bool   // the tool said that no work goes on
 }
 
 // HookIngestResult summarizes everything persisted by Extractor.IngestHook.

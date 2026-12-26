@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"bright/internal/domain"
 	"bright/internal/mux"
@@ -481,6 +482,7 @@ func (d *Dispatcher) dispatchPaneAndTurnAction(ctx context.Context, actionID str
 		if err != nil {
 			return Result{}, true, err
 		}
+		_ = d.store.SaveSummaryCall(ctx, store.SummaryCall{TurnID: id, Result: store.SummaryByHand, At: time.Now()})
 		if pid := rec.StringProp("paneId"); pid != "" {
 			_, _, _ = UpsertPaneSummaryReport(d.forSender(ctx), d.store, pid)
 		}

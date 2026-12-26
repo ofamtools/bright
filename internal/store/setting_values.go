@@ -45,6 +45,7 @@ const settingValues = `{
   "topics.calls_per_hour":         {"unit": "per hour"},
   "history.step_days":             {"min": 0, "unit": "days"},
   "summary.calls_per_hour":        {"unit": "per hour"},
+  "summary.again_per_turn":        {"min": 0, "unit": "times"},
   "ui.dot_max":                    {"min": 1, "max": 24},
   "ui.expand_modal_height_pct":    {"min": 40, "max": 95, "unit": "%"},
   "ui.expand_modal_width_pct":     {"min": 40, "max": 95, "unit": "%"},

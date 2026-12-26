@@ -122,18 +122,24 @@ func (r *Reader) take(part []byte) {
 	}
 }
 
-// finishedText is the newest answer, also when the last line has no line break yet.
-func (r *Reader) finishedText() string {
+// AtRest takes what was read as all there is, because the agent stopped: also a last line
+// without a line break, and a last text that is not marked as final.
+func (r *Reader) AtRest() {
 	if len(r.rest) > 0 {
 		formats[r.tool].read(r.talk, r.rest)
+		r.rest = nil
 	}
+	r.talk.finish()
+}
+
+// finishedText is the newest answer.
+func (r *Reader) finishedText() string {
+	r.AtRest()
 	all := r.talk.exchanges()
 	if len(all) == 0 {
 		return ""
 	}
-	x := all[len(all)-1]
-	x.finish(x.End())
-	return x.Answer()
+	return all[len(all)-1].Answer()
 }
 
 // LastAnswer reads the answer to the last prompt of a conversation, as far as it goes.

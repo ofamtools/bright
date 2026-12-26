@@ -19,8 +19,6 @@ import (
 
 const (
 	sortTopicsEvery = 3 * time.Second
-	// sortQuiet is how long a finished turn must stay unchanged before it is sorted.
-	sortQuiet = 20 * time.Second
 	// One call takes several exchanges when many wait, but not more text than this.
 	sortBundle      = 6
 	sortBundleBytes = 20000
@@ -111,21 +109,11 @@ func topicCallsPerHour(ctx context.Context, st *store.Store) int {
 	return rec.IntProp("value")
 }
 
-// mayBeSorted reports whether a turn is finished and its texts will not change any more. Texts
-// off the screen, and a turn that does not say, count when they stayed the same for a while.
-func mayBeSorted(turn domain.Record, now time.Time) bool {
-	if domain.TurnIsWhole(turn) {
-		return true
-	}
-	return turn.StringProp(domain.TextStateProp) != domain.TextOpen &&
-		!domain.UnfinishedStatus(turn.StringProp("status")) && now.Sub(turn.UpdatedAt) >= sortQuiet
-}
-
 // topicTexts are the texts that the model sorts. A message sent while the agent was at work
 // has the answer of the turn that started the work, so its own answer is left out.
 func topicTexts(turn domain.Record) (prompt, answer string) {
 	prompt, answer = domain.TurnTexts(turn)
-	if turn.StringProp("answeredWith") != "" {
+	if turn.StringProp(domain.AnsweredWithProp) != "" {
 		answer = ""
 	}
 	return prompt, answer
@@ -137,10 +125,11 @@ func (t *topicSorter) whole(ctx context.Context, waiting []domain.Record, now ti
 	out, kept := slices.Clone(waiting), map[string]readTurn{}
 	var ask []domain.Record
 	var at []int
+	quiet := turnQuiet(ctx, t.store)
 	for i, turn := range waiting {
 		have, ok := t.texts[turn.ID]
 		switch {
-		case !mayBeSorted(turn, now) || turn.BoolProp("archived") || !turntext.Missing(turn):
+		case !domain.TurnIsOver(turn, now, quiet) || turn.BoolProp("archived") || !turntext.Missing(turn):
 		case ok && have.of.Equal(turn.UpdatedAt):
 			out[i], kept[turn.ID] = have.turn, have
 		default:
@@ -158,7 +147,7 @@ func (t *topicSorter) whole(ctx context.Context, waiting []domain.Record, now ti
 // turn is not finished waits, so its later turns do not overtake it.
 func (t *topicSorter) bundle(ctx context.Context, waiting []domain.Record, now time.Time) []domain.Record {
 	var out []domain.Record
-	size := 0
+	size, quiet := 0, turnQuiet(ctx, t.store)
 	blocked := map[string]bool{}
 	for _, turn := range waiting {
 		pane := turn.StringProp("paneId")
@@ -166,7 +155,7 @@ func (t *topicSorter) bundle(ctx context.Context, waiting []domain.Record, now t
 		switch {
 		case blocked[pane] && pane != "":
 			continue
-		case !mayBeSorted(turn, now):
+		case !domain.TurnIsOver(turn, now, quiet):
 			blocked[pane] = true
 			continue
 		case text == "" || turn.BoolProp("archived"):

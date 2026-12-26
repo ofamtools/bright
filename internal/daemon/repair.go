@@ -35,6 +35,9 @@ func (s *Server) repairSavedStatuses(ctx context.Context) error {
 	for paneID, turn := range newest {
 		info, ok := known[paneID]
 		status := turn.StringProp("status")
+		if !info.Alive {
+			s.signals.PaneEnded(ctx, turn)
+		}
 		if info.Alive || !domain.UnfinishedStatus(status) {
 			continue
 		}

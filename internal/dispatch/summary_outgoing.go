@@ -159,6 +159,28 @@ func mergeTagsIntoRecord(ctx context.Context, st *store.Store, ref domain.Ref, t
 	return merged, true
 }
 
+// removeTagsFromRecord takes tags off a record, with their edges.
+func removeTagsFromRecord(ctx context.Context, st *store.Store, ref domain.Ref, tags []string) {
+	rec, err := st.Get(ctx, ref)
+	if err != nil || len(tags) == 0 {
+		return
+	}
+	goes := func(tag string) bool {
+		return slices.ContainsFunc(tags, func(gone string) bool {
+			return strings.EqualFold(domain.NormalizeTagName(gone), domain.NormalizeTagName(tag))
+		})
+	}
+	if _, err := st.SetProperty(ctx, ref, "tags", slices.DeleteFunc(slices.Clone(rec.Tags()), goes)); err != nil {
+		return
+	}
+	edges, _ := st.Related(ctx, ref, "tagged")
+	for _, edge := range edges {
+		if tag, err := st.Get(ctx, edge.To); edge.From == ref && err == nil && goes(cmp.Or(tag.StringProp("name"), tag.Title())) {
+			_ = st.Unrelate(ctx, ref, "tagged", edge.To)
+		}
+	}
+}
+
 func isActiveLaneStatus(status string) bool {
 	return domain.ParseLaneState(status).Active()
 }

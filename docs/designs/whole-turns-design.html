@@ -34,7 +34,9 @@
 </table>
 <ul>
   <li><b><code>wholeAt</code>:</b> when the text last became whole (RFC 3339). An agent that goes on after background work sets the turn to <code>open</code> and later to <code>whole</code> again, with a later <code>wholeAt</code>. Work is due when <code>wholeAt</code> is later than the time of your last look.</li>
-  <li><b><code>answeredWith</code>:</b> a message sent while the agent was at work has a turn of its own with the same answer. This names the turn that started the work. Skip its answer to avoid doubles; its prompt is new.</li>
+  <li><b><code>answeredWith</code>:</b> a message sent while the agent was at work has a turn of its own, but its answer is with another turn: the one that started the work, or, when Claude gives several messages one prompt id, the last of them. This names that turn. <code>turntext.Whole</code> gives the message no answer, only a line that says where the answer is.</li>
+  <li><b>When it is over:</b> <code>domain.TurnIsOver</code> is the only place that decides it, for summaries and for topics. <code>whole</code> is not enough: an agent stops while helpers that it started still run (<code>hookOpen</code>), and goes on in the same turn later. <code>overBy</code> says how Bright knows: <code>agent</code> (its Stop says that nothing goes on), <code>next</code> (it began with a later message; that also ends a wait for a server that never ends) or <code>pane</code> (the pane ended). Empty: nothing said so, and the turn is over after <code>feed.summary_debounce_sec</code> without a change.</li>
+  <li><b>Who says it:</b> Claude (<code>background_tasks</code>) and Antigravity (<code>fullyIdle</code>). Codex, Gemini and omp do not.</li>
   <li><b>In Go:</b> <code>domain.TurnIsWhole(turn)</code> says when, <code>turntext.Whole</code> gives the text, and <code>turntext.All</code> does it for many turns. They read files, so not in the goroutine that draws. The copy is not to be written back.</li>
 </ul>
 
@@ -108,7 +110,9 @@
 <ul>
   <li><b>Made from:</b> the prompt and the answer, both from the agent (<code>domain.TurnCanBeSummarized</code>). Never the screen, a shell or a single key. In every scope: a report of a pane, task or lane only counts its other turns.</li>
   <li><b>Who makes them:</b> <code>dispatch.turnSummarizer</code>, next to the topic sorter, in the process that has the panes. Before, only a window with its own panes did, so with the daemon nobody did.</li>
-  <li><b>When:</b> once for each turn, after it stayed unchanged for <code>feed.summary_debounce_sec</code>. Turns from before this came are left alone.</li>
+  <li><b>When:</b> once for each turn, when it is over (see above). Turns from before this came are left alone.</li>
+  <li><b>Again:</b> when a turn went on after its summary and has another answer, at most <code>summary.again_per_turn</code> times. The new summary is made from all replies, and the tags of the old one go. One that somebody wrote or asked for stays.</li>
+  <li><b>Never twice:</b> an answer that another turn of the session has already is not sent to the model.</li>
   <li><b>Limit:</b> <code>summary.calls_per_hour</code>. After a problem of the model it rests for 10 minutes; a turn without a usable answer is tried three times. The table <code>summary_calls</code> keeps each try and its price.</li>
   <li><b>The model:</b> Claude runs without tools, settings, hooks or memory. It gets at most 2,000 letters of the prompt and 6,000 of the answer, the beginning and the end.</li>
 </ul>

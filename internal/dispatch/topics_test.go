@@ -39,7 +39,7 @@ func newTopicRig(t *testing.T) *topicRig {
 func (r *topicRig) turn(text string, more map[string]any) domain.Record {
 	r.t.Helper()
 	r.at = r.at.Add(time.Second)
-	props := map[string]any{"prompt": text, "response": "Done.", "paneId": "p1", "status": "answered", "textState": "whole"}
+	props := map[string]any{"prompt": text, "response": "Done.", "paneId": "p1", "status": "answered", "textState": "whole", "overBy": "agent"}
 	for k, v := range more {
 		props[k] = v
 	}

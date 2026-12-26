@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // TurnTextSetting says where the texts of agent turns come from.
 const (
@@ -15,6 +18,22 @@ const (
 	TextOpen      = "open"   // the agent is at work, or Bright still looks for its texts
 	TextWhole     = "whole"  // finished; the agent has all of prompt and answer: stored, or in its file
 	TextScreen    = "screen" // finished, but read off the screen: maybe cut
+)
+
+// AnsweredWithProp names the turn that has the answer to a message which the agent took in while
+// it was at work, and answered together with another one. The message has no answer of its own.
+const AnsweredWithProp = "answeredWith"
+
+// HookOpenProp is on while the agent works on a turn, or waits for helpers that it started.
+const HookOpenProp = "hookOpen"
+
+// The property overBy says how Bright knows that a turn is over. It is empty when nothing said
+// so; then the turn is over when it stayed unchanged for a while.
+const (
+	OverByProp  = "overBy"
+	OverByAgent = "agent" // the agent stopped, and nothing goes on in the background
+	OverByNext  = "next"  // the agent has begun with a later message
+	OverByPane  = "pane"  // the pane ended
 )
 
 // The properties promptSource and captureSource say who gave the prompt and the answer.
@@ -47,6 +66,20 @@ func AnswerWithNote(turn Record) string {
 // always stored: turntext.Whole gives them. The property wholeAt has the time; an agent that
 // goes on later makes the turn whole again.
 func TurnIsWhole(turn Record) bool { return turn.StringProp(TextStateProp) == TextWhole }
+
+// TurnIsOver reports whether nothing more is to come in a turn, so that it can be summarized and
+// sorted. It is the only place that decides this. quiet counts for agents that do not say
+// whether helpers of theirs still run, and for texts off the screen.
+func TurnIsOver(turn Record, now time.Time, quiet time.Duration) bool {
+	rested := now.Sub(turn.UpdatedAt) >= quiet
+	switch turn.StringProp(TextStateProp) {
+	case TextOpen:
+		return false
+	case TextWhole:
+		return !turn.BoolProp(HookOpenProp) && (turn.StringProp(OverByProp) != "" || rested)
+	}
+	return !UnfinishedStatus(turn.StringProp("status")) && rested
+}
 
 // AnswerFromAgent reports whether the agent itself gave the answer, whole and in Markdown.
 func AnswerFromAgent(turn Record) bool { return fromAgent(turn.StringProp("captureSource")) }

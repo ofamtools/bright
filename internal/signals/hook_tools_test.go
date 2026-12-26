@@ -16,10 +16,10 @@ import (
 func TestToolEventsAreRead(t *testing.T) {
 	for _, tc := range []struct {
 		name, payload, step, state, prompt, response string
-		background, subagent                         bool
+		background, final, subagent                  bool
 	}{
 		{name: "claude prompt", payload: `{"harness":"claude","hook_event_name":"UserPromptSubmit","prompt_id":"p1","prompt":"fix it"}`, step: stepPrompt, state: "running", prompt: "fix it"},
-		{name: "claude stop", payload: `{"harness":"claude","hook_event_name":"Stop","last_assistant_message":"Fixed."}`, step: stepAnswer, state: "done", response: "Fixed."},
+		{name: "claude stop", payload: `{"harness":"claude","hook_event_name":"Stop","last_assistant_message":"Fixed."}`, step: stepAnswer, state: "done", response: "Fixed.", final: true},
 		{name: "claude stop with work left", payload: `{"harness":"claude","hook_event_name":"Stop","last_assistant_message":"Wait.","background_tasks":[{"id":"b"}]}`, step: stepAnswer, state: "done", response: "Wait.", background: true},
 		{name: "claude subagent", payload: `{"harness":"claude","hook_event_name":"SubagentStop","agent_id":"a1","last_assistant_message":"Sub."}`, subagent: true},
 		{name: "claude permission", payload: `{"harness":"claude","hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission"}`, state: "needs_input"},
@@ -32,14 +32,16 @@ func TestToolEventsAreRead(t *testing.T) {
 		{name: "gemini answer", payload: `{"harness":"gemini","hook_event_name":"AfterAgent","prompt":"hi","prompt_response":"Hello."}`, step: stepAnswer, state: "done", prompt: "hi", response: "Hello."},
 		{name: "agy prompt", payload: `{"harness":"antigravity","hookEventName":"PreInvocation","conversationId":"c","lastUserInput":"hi"}`, step: stepPrompt, state: "running", prompt: "hi"},
 		{name: "agy later call", payload: `{"harness":"antigravity","hookEventName":"PreInvocation","invocationNum":2,"lastUserInput":"hi"}`, state: "running"},
-		{name: "agy cancelled", payload: `{"harness":"antigravity","hookEventName":"Stop","terminationReason":"USER_CANCELED","fullyIdle":true}`, step: stepInterrupt, state: "idle"},
+		{name: "agy stop with helpers at work", payload: `{"harness":"antigravity","hookEventName":"Stop"}`, step: stepAnswer, state: "done", background: true},
+		{name: "agy stop", payload: `{"harness":"antigravity","hookEventName":"Stop","fullyIdle":true}`, step: stepAnswer, state: "done", final: true},
+		{name: "agy cancelled", payload: `{"harness":"antigravity","hookEventName":"Stop","terminationReason":"USER_CANCELED","fullyIdle":true}`, step: stepInterrupt, state: "idle", final: true},
 	} {
 		ev, err := ParseHookPayload(json.RawMessage(tc.payload))
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		if ev.step != tc.step || ev.State != tc.state || ev.Prompt != tc.prompt || ev.Response != tc.response ||
-			ev.background != tc.background || ev.subagent != tc.subagent || ev.Summary != "" || len(ev.CommandResults) > 0 {
+			ev.background != tc.background || ev.final != tc.final || ev.subagent != tc.subagent || ev.Summary != "" || len(ev.CommandResults) > 0 {
 			t.Errorf("%s: got %+v", tc.name, ev)
 		}
 	}

@@ -9,16 +9,27 @@ import (
 const (
 	summaryTagHelp    = "Apply the tags that a summary suggests. An automatic summary of a turn tags that turn only. A summary that you start by hand also tags its target and, for a turn or a pane, the task and the active lanes."
 	summaryTagHelpOld = "Automatically apply tags suggested by the summarizer agent to turns, panes, tasks, and lanes."
+
+	summaryQuietHelp    = "Seconds a finished turn must stay unchanged before it is summarized and sorted into topics, when the agent does not say whether helpers of its own still run (Codex, Gemini, omp, and turns without hooks). Claude and Antigravity say it, so their turns do not wait for this."
+	summaryQuietHelpOld = "Seconds a finished turn must stay unchanged before its summary is written."
 )
 
-// seedSummaryTagHelp corrects the help of summary.auto_tag, unless the user wrote another one.
-func seedSummaryTagHelp(ctx context.Context, s *Store) error {
-	rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: "summary.auto_tag"})
-	if err != nil || rec.StringProp("description") != summaryTagHelpOld {
-		return nil // deleted, or not the first text
+// seedSummaryHelp corrects the help of settings about summaries, unless the user wrote another
+// one.
+func seedSummaryHelp(ctx context.Context, s *Store) error {
+	for id, text := range map[string]struct{ old, now string }{
+		"summary.auto_tag":          {summaryTagHelpOld, summaryTagHelp},
+		"feed.summary_debounce_sec": {summaryQuietHelpOld, summaryQuietHelp},
+	} {
+		rec, err := s.Get(ctx, domain.Ref{Kind: "setting", ID: id})
+		if err != nil || rec.StringProp("description") != text.old {
+			continue // deleted, or not the first text
+		}
+		if _, err = s.SetProperty(Automatic(ctx), rec.Ref(), "description", text.now); err != nil {
+			return err
+		}
 	}
-	_, err = s.SetProperty(Automatic(ctx), rec.Ref(), "description", summaryTagHelp)
-	return err
+	return nil
 }
 
 // summarySettings say how summaries are made, and by which model.
@@ -68,6 +79,13 @@ func summarySettings() map[string]map[string]any {
 			"valueType":   "int",
 			"category":    "summary",
 			"description": "At most this many model calls in an hour for the summaries that Bright makes by itself. More turns than that wait. 0 stops the calls.",
+		},
+		domain.SummaryRemakesSetting: {
+			"title":       "Summaries Made Again per Turn",
+			"value":       2,
+			"valueType":   "int",
+			"category":    "summary",
+			"description": "When an agent goes on with a turn after its summary was written, Bright makes the summary again, at most this many times for one turn. It never replaces a summary that you wrote or asked for. 0: never again.",
 		},
 		"summary.auto_tag": {
 			"title":       "Auto-Apply Summarizer Tags",

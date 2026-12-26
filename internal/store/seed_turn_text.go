@@ -21,7 +21,8 @@ func turnTextProps() []map[string]any {
 	return []map[string]any{
 		{"name": domain.TextStateProp, "type": string(domain.PropEnum), "options": []string{domain.TextOpen, domain.TextWhole, domain.TextScreen}},
 		{"name": "wholeAt", "type": string(domain.PropString)},
-		{"name": "answeredWith", "type": string(domain.PropRef), "targetKind": "turn"},
+		{"name": domain.OverByProp, "type": string(domain.PropEnum), "options": []string{domain.OverByAgent, domain.OverByNext, domain.OverByPane}},
+		{"name": domain.AnsweredWithProp, "type": string(domain.PropRef), "targetKind": "turn"},
 		{"name": "promptSource", "type": string(domain.PropString)},
 		{"name": "captureSource", "type": string(domain.PropString)},
 		{"name": "sessionId", "type": string(domain.PropString)},

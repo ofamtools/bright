@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 const (
 	summarizeEvery  = 3 * time.Second
 	summaryRest     = 10 * time.Minute
-	summariesAtHand = 10
+	summariesAtHand = 50 // some of them still wait for the end of their turn
 
 	nothingToSummarize = "Nothing to summarize: there is no finished answer from the agent"
 
@@ -71,7 +72,7 @@ func (t *turnSummarizer) round(ctx context.Context, now time.Time) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	waiting, err := t.store.TurnsToSummarize(ctx, since, now.Add(-t.quiet(ctx)), now, summariesAtHand)
+	waiting, err := t.waiting(ctx, since, now)
 	if err != nil || len(waiting) == 0 {
 		return false, err
 	}
@@ -81,16 +82,69 @@ func (t *turnSummarizer) round(ctx context.Context, now time.Time) (bool, error)
 		}
 	}
 	for _, turn := range waiting {
-		sd := turnScope(ctx, t.store, turntext.Read(ctx, t.store, turn))
-		if sd.empty || IsSummaryIgnored(ctx, t.store, "turn", turn.ID) {
-			if err := t.store.SaveSummaryCall(ctx, turn.ID, store.SummaryNoText, 0, "", now); err != nil {
-				return false, err
-			}
-			continue
+		job, why, err := t.job(ctx, turn, now)
+		if err != nil {
+			return false, err
 		}
-		return true, t.summarize(ctx, cfg, turn.Ref(), sd, now)
+		switch {
+		case why == "":
+			return true, t.summarize(ctx, cfg, job)
+		case job.again():
+			err = t.store.SummaryFits(ctx, turn) // nothing new in it, until it changes again
+		default:
+			err = t.store.SaveSummaryCall(ctx, store.SummaryCall{TurnID: turn.ID, Result: why, At: now})
+		}
+		if err != nil {
+			return false, err
+		}
 	}
 	return false, nil
+}
+
+// waiting are the turns that are over and need a summary: first those that have none, then those
+// that went on after theirs.
+func (t *turnSummarizer) waiting(ctx context.Context, since, now time.Time) ([]domain.Record, error) {
+	turns, err := t.store.TurnsToSummarize(ctx, since, now, summariesAtHand)
+	if err != nil {
+		return nil, err
+	}
+	if rec, err := t.store.Get(ctx, domain.Ref{Kind: "setting", ID: domain.SummaryRemakesSetting}); err == nil && rec.IntProp("value") > 0 {
+		again, err := t.store.TurnsToSummarizeAgain(ctx, since, now, rec.IntProp("value"), summariesAtHand)
+		if err != nil {
+			return nil, err
+		}
+		turns = append(turns, again...)
+	}
+	quiet := turnQuiet(ctx, t.store)
+	return slices.DeleteFunc(turns, func(turn domain.Record) bool { return !domain.TurnIsOver(turn, now, quiet) }), nil
+}
+
+// job prepares a turn. When no summary is to be made, why is the reason.
+func (t *turnSummarizer) job(ctx context.Context, turn domain.Record, now time.Time) (j summaryJob, why string, err error) {
+	before := store.SummaryCall{}
+	if turn.StringProp("summary") != "" {
+		if before, err = t.store.LastSummary(ctx, turn.ID); err != nil {
+			return j, "", err
+		}
+	}
+	whole := turntext.Whole(ctx, t.store, turn)
+	text := turntext.Answered(ctx, t.store, []domain.Record{whole})[0]
+	if before.TurnID != "" {
+		text = whole // all replies, so that nothing is lost which the first summary told
+	}
+	sd := turnScope(ctx, t.store, text)
+	j = newSummaryJob(turn, whole, sd, before, now)
+	if sd.empty || IsSummaryIgnored(ctx, t.store, "turn", turn.ID) {
+		return j, store.SummaryNoText, nil
+	}
+	if j.nothingNew() {
+		return j, store.SummarySame, nil
+	}
+	call := j.call("", 0, "")
+	if asked, err := t.store.AnswerWasAsked(ctx, turn.ID, call.Session, call.Answer); err != nil || asked {
+		return j, store.SummarySame, err
+	}
+	return j, "", nil
 }
 
 // since is when the summaries were turned on, or when Bright learned to make them this way.
@@ -109,51 +163,75 @@ func (t *turnSummarizer) since(ctx context.Context) (since time.Time, mostCalls 
 	return since, limit.IntProp("value"), nil
 }
 
-func (t *turnSummarizer) quiet(ctx context.Context) time.Duration {
-	rec, err := t.store.Get(ctx, domain.Ref{Kind: "setting", ID: "feed.summary_debounce_sec"})
+// turnQuiet is how long a turn must stay unchanged when nothing said that it is over.
+func turnQuiet(ctx context.Context, st *store.Store) time.Duration {
+	rec, err := st.Get(ctx, domain.Ref{Kind: "setting", ID: "feed.summary_debounce_sec"})
 	if err != nil {
 		return 30 * time.Second
 	}
 	return time.Duration(max(0, rec.IntProp("value"))) * time.Second
 }
 
-func (t *turnSummarizer) summarize(ctx context.Context, cfg SummaryConfig, turn domain.Ref, sd scopeData, now time.Time) error {
+func (t *turnSummarizer) summarize(ctx context.Context, cfg SummaryConfig, job summaryJob) error {
+	turn, sd := job.about()
 	tags := collectExistingTagNames(ctx, t.store)
 	text, out, cost := sd.turnSum, domain.AgentSummaryOutput{}, 0.0
 	if cfg.Mode == domain.SummaryModeAgent {
 		var result string
 		var err error
-		out, cost, result, err = t.ask(ctx, cfg, turn, sd, tags)
+		out, cost, result, err = t.ask(ctx, cfg, job, tags)
 		if ctx.Err() != nil {
 			return ctx.Err() // Bright stops; the turn goes on waiting
 		}
 		if err != nil {
 			if result == store.SummaryRefused {
-				t.rests = now.Add(summaryRest)
+				t.rests = job.call(result, cost, "").At.Add(summaryRest)
 			}
 			note := domain.FirstLine(domain.HideLikelySecrets(err.Error()))
-			return errors.Join(err, t.store.SaveSummaryCall(ctx, turn.ID, result, cost, note, now))
+			return errors.Join(err, t.store.SaveSummaryCall(ctx, job.call(result, cost, note)))
 		}
 		text = domain.FormatAgentTurnSummary(out)
 	}
-	if err := t.store.SaveSummaryCall(ctx, turn.ID, store.SummaryMade, cost, "", now); err != nil {
+	rec, err := t.store.Get(ctx, turn)
+	if err != nil {
+		return errors.Join(err, t.store.SaveSummaryCall(ctx, job.call(store.SummaryMade, cost, "")))
+	}
+	made := job.call(store.SummaryMade, cost, "")
+	made.Summary = text
+	var gone []string
+	if cfg.AutoTag {
+		// The turn only: the task and its lanes get tags from a summary that somebody asked for.
+		made.Tags, gone = job.tagChanges(rec.Tags(), domain.FilterSemanticTags(summaryTags(out, sd, tags)))
+	}
+	if err := t.store.SaveSummaryCall(ctx, made); err != nil {
 		return err // without this there is no limit
 	}
-	if rec, err := t.store.Get(ctx, turn); err != nil || strings.TrimSpace(rec.StringProp("summary")) != "" {
-		return err // deleted, or summarized by hand in the meantime
+	if !job.mayReplace(rec) {
+		return nil // written by hand in the meantime
 	}
 	if _, err := t.store.SetProperty(ctx, turn, "summary", text); err != nil {
 		return err
 	}
 	if cfg.AutoTag {
-		// The turn only: the task and its lanes get tags from a summary that somebody asked for.
-		mergeTagsIntoRecord(ctx, t.store, turn, domain.FilterSemanticTags(summaryTags(out, sd, tags)))
+		removeTagsFromRecord(ctx, t.store, turn, gone)
+		mergeTagsIntoRecord(ctx, t.store, turn, made.Tags)
 	}
-	return nil
+	if job.changed(rec) {
+		return nil // it changed while the model wrote, so it is looked at again
+	}
+	if rec, err = t.store.Get(ctx, turn); err != nil {
+		return err
+	}
+	return t.store.SummaryFits(ctx, rec)
 }
 
 // ask is one call. When it gives no summary, result says whether that is due to the model.
-func (t *turnSummarizer) ask(ctx context.Context, cfg SummaryConfig, turn domain.Ref, sd scopeData, tags []string) (out domain.AgentSummaryOutput, cost float64, result string, err error) {
+func (t *turnSummarizer) ask(ctx context.Context, cfg SummaryConfig, job summaryJob, tags []string) (out domain.AgentSummaryOutput, cost float64, result string, err error) {
+	turn, sd := job.about()
+	about := inPane(ctx, t.store, "a turn", sd.paneID)
+	if job.again() {
+		about += ", made again: the turn went on"
+	}
 	saved := resolveSummaryPrompt(ctx, t.store, domain.SummaryScopeTurn, turn, sd.projectID, "")
 	harness := cmp.Or(saved.Harness, cfg.Harness)
 	binary := ""
@@ -174,7 +252,7 @@ func (t *turnSummarizer) ask(ctx context.Context, cfg SummaryConfig, turn domain
 	}
 	var unusable error
 	_, err = askAI(ctx, t.store, nil, req.withoutTools(), aiCall{
-		kind: domain.AITurnSummary, about: inPane(ctx, t.store, "a turn", sd.paneID), refs: []domain.Ref{turn},
+		kind: domain.AITurnSummary, about: about, refs: []domain.Ref{turn},
 		read: func(resp AgentSummaryResponse) (string, error) {
 			_ = json.Unmarshal([]byte(resp.Stdout), &envelope) // other harnesses answer without it
 			if out, unusable = domain.ParseAgentSummaryJSON(resp.Stdout); envelope.IsError {

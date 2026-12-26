@@ -37,6 +37,17 @@ type Found struct {
 
 func (f *Found) Exchange() transcript.Exchange { return f.exchange }
 
+// Last reports whether the person has asked nothing after this in the conversation. What the
+// agent says later belongs to the last exchange.
+func (f *Found) Last() bool {
+	for _, x := range slices.Backward(f.talk.Exchanges()) {
+		if !x.Local() {
+			return x.ID() == f.exchange.ID()
+		}
+	}
+	return false
+}
+
 // Pointer is what a turn keeps to find its text again: the file, the session and the prompt.
 func (f *Found) Pointer() map[string]any {
 	return map[string]any{"transcriptPath": f.talk.Path(), "sessionId": f.talk.Session(), "promptId": f.exchange.ID()}
@@ -48,6 +59,7 @@ type Finder struct {
 	store  *store.Store
 	home   string
 	tail   int64
+	atRest bool
 	talks  map[string]*transcript.Reader // nil for a file that cannot be read
 	owners map[string]string
 }
@@ -56,6 +68,9 @@ type Finder struct {
 func NewFinder(ctx context.Context, st *store.Store, tail int64) *Finder {
 	return &Finder{ctx: ctx, store: st, home: homeOf(st.Path()), tail: tail, talks: map[string]*transcript.Reader{}}
 }
+
+// AtRest says that the agents stopped, so that their last text counts as the answer.
+func (f *Finder) AtRest() { f.atRest = true }
 
 // blind reports a database that is nobody's work, such as one of a trial.
 func (f *Finder) blind() bool { return f.home == "" }
@@ -144,6 +159,8 @@ func (f *Finder) talk(tool, path string) *transcript.Reader {
 	talk, err := transcript.Open(tool, path)
 	if err != nil || talk.Read(f.tail) != nil {
 		talk = nil
+	} else if f.atRest {
+		talk.AtRest()
 	}
 	f.talks[path] = talk
 	return talk
