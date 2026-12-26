@@ -1,5 +1,39 @@
 [
   {
+    "version": "v0.3.90",
+    "date": "2026-12-25",
+    "summary": "[[What's New]]: see what each release changed, and try it",
+    "changes": [
+      {
+        "text": "[[What's New]] lists every change by version, with the way there, the keys and what should happen",
+        "where": "`g j`, then What's new",
+        "open": "whatsnew",
+        "steps": [
+          {"key": "j", "does": "goes to the next change"},
+          {"key": "enter", "does": "opens it; it counts as seen from now on"},
+          {"key": "esc", "does": "goes back to the list"}
+        ],
+        "expect": "The number in the top bar goes down with every new entry you open.",
+        "setting": "ui.whatsnew_page"
+      },
+      {
+        "text": "Take me there opens the real page, and a small strip ticks off the keys as you press them",
+        "where": "What's new, on an entry with steps",
+        "look": "Press `t` on an entry with a number under STEPS. `_` closes the strip.",
+        "expect": "The strip only watches: every key still does its normal work on the page.",
+        "setting": "ui.whatsnew_strip",
+        "feature": "What's New"
+      },
+      {
+        "text": "Mark a change as broken with a note, and the note becomes a task",
+        "where": "What's new, on any entry",
+        "look": "`w` marks it as working, `b` as broken. You never have to mark anything.",
+        "expect": "After `b` and a note there is a task that starts with Fix.",
+        "feature": "What's New"
+      }
+    ]
+  },
+  {
     "version": "v0.3.89",
     "date": "2026-12-25",
     "summary": "The web page no longer hangs with many tabs open, and `g u` opens [[Coordination]]",
