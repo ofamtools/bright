@@ -36,8 +36,7 @@
       {
         "text": "A busy agent no longer saves its turn again and again, so the database grows more slowly",
         "where": "everywhere",
-        "steps": [],
-        "expect": "Nothing to see. The history has far fewer entries for a working agent."
+        "look": "Nothing to press: the history of a working agent just has far fewer entries."
       }
     ]
   },
