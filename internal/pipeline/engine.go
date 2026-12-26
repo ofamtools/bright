@@ -275,7 +275,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	finalStatus := "passed"
 	finalSummary := fmt.Sprintf("Completed all %d steps.", len(steps))
 
-	guard, preflightErr := newContractGuard(ctx, e.store, pipeRec, runRec, cwd, gitRunner)
+	guard, preflightErr := newContractGuard(ctx, e.store, pipeRec, runRec, cwd, steps, gitRunner)
 	seqScope := Scope{
 		Args: map[string]any{
 			"pipelineId": pipelineID,
@@ -327,6 +327,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 					}
 					onProgress := func(stepStatus, paneID, token, summary, output string) {
 						if stepStatus != "" {
+							guard.waits(stepCtx, stepStatus == "needs_input")
 							logs[i].Status = stepStatus
 						}
 						if paneID != "" {
@@ -354,10 +355,15 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						prevOutputPath: prevOutputPath,
 					}
 					data, out, err := e.executeStep(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
+					if derr := guard.stepDone(stepCtx); err == nil {
+						err = derr
+					}
 					if err != nil {
 						return data, out, err
 					}
-					out, err = guard.postStep(stepCtx, stepCwd, manifest.RunID, expanded, stepLocked, stepSHA, &logs[i], out)
+					// The step can have made a worktree for the run, and the work is there then.
+					nowCwd := domain.ResolveCwd(refreshManifest(ctx, e.store, manifest, cwd).Cwd)
+					out, err = guard.postStep(stepCtx, stepCwd, nowCwd, manifest.RunID, expanded, stepLocked, stepSHA, &logs[i], out)
 					if err != nil {
 						return nil, "", err
 					}
@@ -662,7 +668,7 @@ func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, last
 				m.ProjectTitle, m.ProjectID, m.ProjectID, prompt)
 		}
 		if handoff.stepIndex == 0 && m.WorktreePath == "" {
-			prompt += "\n\nGit Worktree Policy: If this pipeline changes code in a git repo, create an isolated git worktree first and register it with bright:\n" +
+			prompt += "\n\nGit Worktree Policy: If this pipeline changes code in a git repo, create an isolated git worktree first and register it with bright before you change anything in it:\n" +
 				"  bright worktree register --path <worktree-path> --branch <branch>\n" +
 				"(auto-reads $BRIGHT_RUN_ID and $BRIGHT_TASK_ID; all downstream stages will run inside that worktree and attach their artifacts to it)."
 		}
