@@ -59,6 +59,9 @@ func TestARegisteredWorktreeIsForTheRunOnlyWhenNothingIsInItYet(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "used", "secret.env"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("BRIGHT_NO_EXEC", "1")
+	register("clean", "run-1", "cannot be read: BRIGHT_NO_EXEC=1 keeps Bright from running git. It is shared", "")
+	t.Setenv("BRIGHT_NO_EXEC", "")
 	register("used", "run-1", "not committed: 1. It is shared, because of what is in it already", "")
 	register("clean", "run-1", "not committed: 0. It is there for this run", "run-1")
 	register("clean", "run-2", "It is shared, because the run run-1 has it", "run-1")
