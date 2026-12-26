@@ -13,8 +13,8 @@ import (
 	"strings"
 )
 
-// asideSuffix is added to the name of a folder while it is being removed.
-const asideSuffix = ".bright-removing"
+// AsideSuffix is added to the name of a folder while it is being removed.
+const AsideSuffix = ".bright-removing"
 
 // lockReason begins the reason of the lock that git's record of a worktree has meanwhile.
 const lockReason = "Bright is removing it"
@@ -119,7 +119,7 @@ func (k keeper) unlock(ctx context.Context) error {
 // moveAside gives the folder another name. Git keeps its record of the worktree, locked, so
 // that nobody else cleans that up while the folder is not where the record says.
 func (k keeper) moveAside(ctx context.Context) (keeper, error) {
-	to := k.home + asideSuffix
+	to := k.home + AsideSuffix
 	if err := k.unlock(ctx); err != nil { // left by a removal that was cut off
 		return k, err
 	}
@@ -248,7 +248,10 @@ func (k keeper) delete(ctx context.Context, disk snapshot, branch string, kept K
 	git := newGitDir(k.repo)
 	_, err = os.Lstat(k.home)
 	again := err == nil
-	if err := k.forget(ctx, again); err != nil {
+	if _, err := os.Lstat(k.admin); err == nil && !k.isOurs() {
+		kept.Notes = append(kept.Notes, "another worktree has the place of this one in git now. Its record "+k.admin+" and the branch "+k.branch+" are left alone")
+		branch = ""
+	} else if err := k.forget(ctx, again); err != nil {
 		return kept, err
 	}
 	if again {
@@ -275,6 +278,23 @@ func (k keeper) delete(ctx context.Context, disk snapshot, branch string, kept K
 	return kept, nil
 }
 
+// isOurs reports whether git's record is still that of the worktree which is being removed. Git
+// can have given its name to another one, and somebody can have made a new one in its place.
+func (k keeper) isOurs() bool { return k.names(k.home) && !k.isIn(k.home) }
+
+// names reports whether git's record is of a worktree in this folder.
+func (k keeper) names(folder string) bool {
+	text, err := os.ReadFile(filepath.Join(k.admin, "gitdir"))
+	if err != nil || filepath.Base(filepath.Dir(k.admin)) != "worktrees" {
+		return false
+	}
+	known := filepath.Dir(strings.TrimSpace(string(text)))
+	if !filepath.IsAbs(known) {
+		known = filepath.Join(k.admin, known)
+	}
+	return canonical(known) == canonical(folder) || sameFolder(known, folder)
+}
+
 // forget deletes what git knows of the worktree. With another folder in its place git would
 // delete that too, so then it is done here.
 func (k keeper) forget(ctx context.Context, again bool) error {
@@ -282,9 +302,6 @@ func (k keeper) forget(ctx context.Context, again bool) error {
 		return nil
 	}
 	if again {
-		if filepath.Base(filepath.Dir(k.admin)) != "worktrees" {
-			return fmt.Errorf("%s is not where git keeps a worktree", k.admin)
-		}
 		return os.RemoveAll(k.admin)
 	}
 	// Twice, because it is locked.

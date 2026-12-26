@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // stamp changes with every write to a file, also with one that sets its time back.
@@ -93,6 +94,24 @@ func (s snapshot) unknown(top string, known ...iter.Seq[string]) []string {
 // only keeps the files that are in a list.
 func (s *snapshot) only(right map[string]bool) {
 	maps.DeleteFunc(s.files, func(path string, _ stamp) bool { return !right[path] })
+}
+
+// spare leaves out of what git ignores all that has a file from after a moment.
+func (s *snapshot) spare(top string, since time.Time) {
+	s.ignored = slices.DeleteFunc(s.ignored, func(path string) bool {
+		newer := false
+		_ = filepath.WalkDir(filepath.Join(top, path), func(_ string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return nil
+			}
+			if info, err := d.Info(); err == nil && stampOf(info).change > since.UnixNano() {
+				newer = true
+				return fs.SkipAll
+			}
+			return nil
+		})
+		return newer
+	})
 }
 
 func (s snapshot) paths() iter.Seq[string] { return maps.Keys(s.files) }

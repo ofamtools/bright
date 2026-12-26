@@ -95,7 +95,7 @@ func (c *cleanup) run(ctx context.Context) (string, error) {
 		return msg, err
 	}
 	if c.wt.StringProp("status") == "removed" {
-		return "Worktree already removed: " + c.wt.Title() + c.earlierCopy(), nil
+		return "Worktree already removed: " + c.wt.Title() + c.earlierCopy(ctx), nil
 	}
 	if c.path == "" {
 		return "", fmt.Errorf("nothing is removed: the record of %s does not say which folder it is", c.wt.Title())
@@ -120,17 +120,30 @@ func (c *cleanup) resume(ctx context.Context) (done bool, msg string, err error)
 	if err == nil {
 		err = json.Unmarshal(raw, &u)
 	}
+	if err == nil {
+		err = u.Check(ctx)
+	}
+	if err == nil && gittrack.HoldsWorktree(c.path) && !u.Is(c.path) {
+		err = fmt.Errorf("it is about %s", u.Home)
+	}
 	if err != nil {
-		return false, "", fmt.Errorf("an earlier removal of %s was cut off, and what it left on the record cannot be read: %w", c.path, err)
+		// Nothing can be done with it. What is on disk now decides.
+		c.first = fmt.Sprintf("What an earlier removal left on the record is of no use (%v), and was taken away. ", err)
+		c.wt, err = c.store.Patch(ctx, c.wt.Ref(), map[string]any{removingProp: nil})
+		return false, "", err
 	}
 	back, kept, err := gittrack.Resume(ctx, u)
+	copied := ""
+	if back && u.Kept.Ref != "" && gittrack.CopyIsThere(ctx, u.Repo, strings.Join(u.Kept.Restore, "\n")) {
+		copied = "Its copy is still under " + u.Kept.Ref + ". "
+	}
 	switch {
 	case err != nil && back && u.InPlace(): // back, and there is something to say
-		c.first = "An earlier removal was cut off. The worktree was put back first: " + err.Error() + ". "
+		c.first = "An earlier removal was cut off. The worktree is in its place: " + err.Error() + ". " + copied
 	case err != nil:
 		return false, "", fmt.Errorf("an earlier removal was cut off, and cannot be brought to an end: %w. What is left of the worktree is in %s%s", err, u.Where(), keptText(u.Kept))
 	case back:
-		c.first = "An earlier removal was cut off. The worktree was put back first. "
+		c.first = "An earlier removal was cut off. The worktree is in its place. " + copied
 	default:
 		c.first = "An earlier removal was cut off, and is finished now. "
 		msg, err = c.removed(ctx, kept, "")
@@ -143,13 +156,16 @@ func (c *cleanup) resume(ctx context.Context) (done bool, msg string, err error)
 func (c *cleanup) remove(ctx context.Context) (string, error) {
 	branch, base := strings.TrimSpace(c.wt.StringProp("branch")), cmp.Or(strings.TrimSpace(c.wt.StringProp("baseBranch")), "main")
 	if _, err := os.Stat(c.path); errors.Is(err, fs.ErrNotExist) {
+		if aside := c.leftAside(); aside != "" {
+			return "", fmt.Errorf("nothing is removed: %s is not there, but %s is. Look at what is in it, and move it back or away", c.path, aside)
+		}
 		extra := ". Its folder was gone already"
 		if repo := c.repo(ctx); repo != "" && branch != "" {
 			if n := gittrack.UnmergedCommits(ctx, repo, branch, base); n > 0 {
 				extra += fmt.Sprintf(". The branch %s is still there, with %s not merged", branch, plural(n, "commit", "commits"))
 			}
 		}
-		return c.removed(ctx, gittrack.Kept{}, extra+c.earlierCopy())
+		return c.removed(ctx, gittrack.Kept{}, extra+c.earlierCopy(ctx))
 	} else if err != nil {
 		return "", fmt.Errorf("nothing is removed: %w", err)
 	}
@@ -188,9 +204,29 @@ func (c *cleanup) repo(ctx context.Context) string {
 	return domain.ResolveCwd(rec.StringProp("path"))
 }
 
+// leftAside is a folder that a removal left under another name, also beside the target of a link.
+func (c *cleanup) leftAside() string {
+	names := []string{c.path}
+	if to, err := os.Readlink(c.path); err == nil {
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(filepath.Dir(c.path), to)
+		}
+		names = append(names, to)
+	}
+	for _, name := range names {
+		if _, err := os.Lstat(name + gittrack.AsideSuffix); err == nil {
+			return name + gittrack.AsideSuffix
+		}
+	}
+	return ""
+}
+
 // earlierCopy shows the commands that are on the record.
-func (c *cleanup) earlierCopy() string {
-	if text := c.wt.StringProp("keptCopy"); strings.Contains(text, gittrack.KeptRefs) {
+func (c *cleanup) earlierCopy(ctx context.Context) string {
+	if text := c.wt.StringProp("keptCopy"); strings.Contains(text, "worktree add") || strings.Contains(text, " branch ") {
+		if repo := c.repo(ctx); repo != "" && !gittrack.CopyIsThere(ctx, repo, text) {
+			return ". Somebody deleted its earlier copy, or a part of it"
+		}
 		return ". From an earlier copy it can be brought back:\n" + text
 	}
 	return ""

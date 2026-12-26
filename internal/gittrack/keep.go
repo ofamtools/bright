@@ -38,9 +38,10 @@ func (u Unsaved) Any() bool { return u.Files > 0 || u.Commits > 0 }
 // Kept says where a copy is.
 type Kept struct {
 	What    Unsaved
-	Ref     string   // the start of the names of its refs
-	Restore []string // the git commands that bring everything back
-	Notes   []string // what else to know
+	Ref     string            // the start of the names of its refs
+	Refs    map[string]string // their commits, by full name
+	Restore []string          // the git commands that bring everything back
+	Notes   []string          // what else to know
 }
 
 // WhatIsUnsaved reads what a forced removal of the worktree and the branch would lose. An error
@@ -135,7 +136,7 @@ func (k keeper) keep(ctx context.Context, r reading, name string) (Kept, error) 
 	if err := k.check(ctx, refs, r.files); err != nil {
 		return Kept{}, fmt.Errorf("%w; what was copied is under %s", err, kept.Ref)
 	}
-	kept.Restore = k.restore(ctx, kept.Ref, refs)
+	kept.Refs, kept.Restore = refs, k.restore(ctx, kept.Ref, refs)
 	kept.Notes = append(kept.Notes, k.notes(ctx, kept.Ref, r)...)
 	return kept, nil
 }
@@ -283,8 +284,8 @@ func (k keeper) settled() error {
 	if reason, locked := k.lock(); locked && !strings.HasPrefix(reason, lockReason) {
 		return fmt.Errorf("%s is locked (%s). To unlock it: git -C %s worktree unlock %s", k.home, cmp.Or(reason, "no reason given"), shellWord(k.repo), shellWord(k.home))
 	}
-	if _, err := os.Lstat(k.home + asideSuffix); err == nil {
-		return fmt.Errorf("%s is in the way: look at what is in it, and move it", k.home+asideSuffix)
+	if _, err := os.Lstat(k.home + AsideSuffix); err == nil {
+		return fmt.Errorf("%s is in the way: look at what is in it, and move it", k.home+AsideSuffix)
 	}
 	for name, what := range map[string]string{
 		"rebase-merge": "a rebase", "rebase-apply": "a rebase", "MERGE_HEAD": "a merge", "CHERRY_PICK_HEAD": "a cherry-pick", "REVERT_HEAD": "a revert",

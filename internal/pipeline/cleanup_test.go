@@ -316,7 +316,7 @@ func TestCleanupThroughALinkFindsItsFolderAgain(t *testing.T) {
 	if _, err := st.Patch(t.Context(), domain.Ref{Kind: "worktree", ID: "wt-1"}, map[string]any{removingProp: u}); err != nil {
 		t.Fatal(err)
 	}
-	if msg, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true); err != nil || !strings.Contains(msg, "was put back first") {
+	if msg, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true); err != nil || !strings.Contains(msg, "is in its place") {
 		t.Fatalf("%q, %v", msg, err)
 	}
 	comesBack(t, st, wt)
@@ -352,4 +352,128 @@ func TestNoTimedCleanupBeginsAfterTheStop(t *testing.T) {
 			t.Errorf("stopped %v, and the folder: %v", stopped, err)
 		}
 	}
+}
+
+// cutOff is a forced removal that stopped after its files were deleted, or before. It gives what
+// is on the record.
+func cutOff(t *testing.T, st *store.Store, wt string) gittrack.Unfinished {
+	t.Helper()
+	stop := errors.New("stop here")
+	var u gittrack.Unfinished
+	if _, err := gittrack.Remove(t.Context(), gittrack.Removal{Worktree: wt, Branch: "work", Base: "main", Name: "wt-1", Force: true, Save: func(saved gittrack.Unfinished) error {
+		u = saved
+		return stop
+	}}); !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	if err := errors.Join(os.Rename(u.Home, u.Aside), os.Remove(filepath.Join(u.Aside, ".git"))); err != nil {
+		t.Fatal(err)
+	}
+	onRecord(t, st, u)
+	return u
+}
+
+func onRecord(t *testing.T, st *store.Store, saved any) {
+	t.Helper()
+	if _, err := st.Patch(t.Context(), domain.Ref{Kind: "worktree", ID: "wt-1"}, map[string]any{removingProp: saved}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGoingOnLeavesAnotherWorktreeAlone(t *testing.T) {
+	t.Run("at the old path", func(t *testing.T) {
+		st, repo, wt := fullTree(t)
+		u := cutOff(t, st, wt)
+		gitIn(t, repo, "worktree", "add", "-q", "-f", "-f", wt, "work")
+		write(t, wt, "fresh", "x\n")
+		_, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true)
+		if err == nil || !strings.Contains(err.Error(), u.Aside+" is in the way") {
+			t.Errorf("got %v", err)
+		}
+		if got := gitIn(t, wt, "status", "--porcelain"); got != "?? fresh" {
+			t.Errorf("the new one says %q", got)
+		}
+		if _, err := os.Lstat(filepath.Join(u.Aside, "idea.md")); err != nil || record(t, st).StringProp("status") == "removed" {
+			t.Errorf("the old one: %v, %v", err, record(t, st).Props)
+		}
+	})
+	t.Run("with the old name in git", func(t *testing.T) {
+		st, repo, wt := fullTree(t)
+		u := cutOff(t, st, wt)
+		if err := os.RemoveAll(u.Admin); err != nil {
+			t.Fatal(err)
+		}
+		other := filepath.Join(t.TempDir(), filepath.Base(wt))
+		gitIn(t, repo, "worktree", "add", "-q", other, "work")
+		if err := os.Mkdir(wt, 0o755); err != nil { // so that git itself would not be asked
+			t.Fatal(err)
+		}
+		msg, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true)
+		if err != nil || !strings.Contains(msg, "are left alone") {
+			t.Errorf("%q, %v", msg, err)
+		}
+		if got := gitIn(t, other, "status", "--porcelain", "--branch"); got != "## work" {
+			t.Errorf("the other one says %q", got)
+		}
+	})
+}
+
+func TestARecordThatIsOfNoUseDeletesNothing(t *testing.T) {
+	st, repo, wt := fullTree(t)
+	other := repo + "-other"
+	gitIn(t, repo, "worktree", "add", "-q", "-b", "other", other)
+	good := cutOff(t, st, wt)
+	changed := func(change func(*gittrack.Unfinished)) gittrack.Unfinished {
+		u := good
+		change(&u)
+		return u
+	}
+	admin := gitIn(t, other, "rev-parse", "--absolute-git-dir")
+	for name, saved := range map[string]any{
+		"nothing": "", "null": "null", "empty": "{}", "no object": "[1]",
+		"aside": changed(func(u *gittrack.Unfinished) { u.Aside = other }),
+		"admin": changed(func(u *gittrack.Unfinished) { u.Admin = filepath.Join(repo, ".git") }),
+		"repo":  changed(func(u *gittrack.Unfinished) { u.Repo = t.TempDir() }),
+	} {
+		onRecord(t, st, saved)
+		msg, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true)
+		if err == nil || strings.Contains(err.Error(), "of no use") != (saved != "") || !strings.Contains(err.Error(), gittrack.AsideSuffix+" is.") {
+			t.Errorf("%s: %q, %v", name, msg, err)
+		}
+	}
+	// The worktree is there, and the record is about another one whose folder is gone.
+	if err := errors.Join(os.WriteFile(filepath.Join(good.Aside, ".git"), []byte("gitdir: "+good.Admin+"\n"), 0o644), os.Rename(good.Aside, wt), os.Rename(other, other+"-moved")); err != nil {
+		t.Fatal(err)
+	}
+	onRecord(t, st, changed(func(u *gittrack.Unfinished) { u.Home, u.Aside, u.Admin = other, other+gittrack.AsideSuffix, admin }))
+	if msg, err := CleanupWorktreeNow(t.Context(), st, "wt-1", false); err == nil || !strings.Contains(err.Error(), "dirty") {
+		t.Errorf("%q, %v", msg, err)
+	}
+	for _, still := range []string{filepath.Join(wt, "idea.md"), admin} {
+		if _, err := os.Lstat(still); err != nil {
+			t.Error(err)
+		}
+	}
+	if record(t, st).StringProp("status") == "removed" {
+		t.Error("the record says removed")
+	}
+}
+
+func TestGoingOnWithoutTheCopyKeepsWhatOnlyThatHad(t *testing.T) {
+	st, repo, wt := fullTree(t)
+	u := cutOff(t, st, wt)
+	for ref := range u.Kept.Refs {
+		gitIn(t, repo, "update-ref", "-d", ref)
+	}
+	msg, err := CleanupWorktreeNow(t.Context(), st, "wt-1", true)
+	if err != nil || !strings.Contains(msg, "somebody deleted the copy") || strings.Contains(msg, "worktree add") || strings.Contains(record(t, st).StringProp("keptCopy"), "worktree add") {
+		t.Errorf("%q, %v", msg, err)
+	}
+	if text, err := os.ReadFile(filepath.Join(wt, "idea.md")); string(text) != "one\ntwo\n" {
+		t.Errorf("idea.md: %q, %v", text, err)
+	}
+	if _, err := os.Lstat(filepath.Join(wt, "old")); err == nil {
+		t.Error("a file that is committed is still there")
+	}
+	gitIn(t, repo, "rev-parse", "--verify", "work")
 }

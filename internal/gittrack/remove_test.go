@@ -80,8 +80,8 @@ func TestWhatIsWrittenAtTheLastMomentStaysOnDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Programs that have the folder as their working folder, and one that knows it by name.
-	l.put(wt+asideSuffix, "late", "late")
-	l.put(wt+asideSuffix, "open", "more")
+	l.put(wt+AsideSuffix, "late", "late")
+	l.put(wt+AsideSuffix, "open", "more")
 	if err := os.Mkdir(wt, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -91,10 +91,10 @@ func TestWhatIsWrittenAtTheLastMomentStaysOnDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := l.text(wt+asideSuffix, "late") + l.text(wt+asideSuffix, "open") + l.text(wt, "again"); got != "latemoreagain" {
+	if got := l.text(wt+AsideSuffix, "late") + l.text(wt+AsideSuffix, "open") + l.text(wt, "again"); got != "latemoreagain" {
 		t.Errorf("on disk is %q", got)
 	}
-	if _, err := os.Stat(filepath.Join(wt+asideSuffix, "new")); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(wt+AsideSuffix, "new")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a file that was copied is still there: %v", err)
 	}
 	if notes := strings.Join(kept.Notes, "\n"); !strings.Contains(notes, "late, open") || !strings.Contains(notes, "still files in "+wt+",") {
@@ -129,14 +129,18 @@ func TestARemovalThatGoesOnLeavesWhatIsInNoCopy(t *testing.T) {
 	}
 	l.put(u.Aside, "open", "2")
 	l.put(u.Aside, "late", "1")
+	if err := os.Mkdir(filepath.Join(u.Aside, "build", "more"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l.put(u.Aside, "build/more/late", "1")
 	back, kept, err := Resume(t.Context(), u)
 	if back || err != nil {
 		t.Fatalf("back %v, %v", back, err)
 	}
-	if notes := strings.Join(kept.Notes, "\n"); !strings.Contains(notes, "still in "+wt) || !strings.HasSuffix(notes, ": late, open") {
+	if notes := strings.Join(kept.Notes, "\n"); !strings.Contains(notes, "still in "+wt) || !strings.HasSuffix(notes, ": build/more/late, build/out, late, open") {
 		t.Errorf("the notes are\n%s", notes)
 	}
-	if left, _ := os.ReadDir(wt); len(left) != 2 {
+	if left, _ := os.ReadDir(wt); len(left) != 3 {
 		t.Errorf("left are %v", left)
 	}
 }
@@ -149,7 +153,7 @@ func TestALockAndAFolderInTheWayRefuseBeforeTheCopy(t *testing.T) {
 	_, err := l.remove(wt, "work")
 	l.refused(wt, err, "is locked (on a stick). To unlock it: git -C "+l.repo+" worktree unlock "+wt)
 	l.git(l.repo, "worktree", "unlock", wt)
-	if err := os.Mkdir(wt+asideSuffix, 0o755); err != nil {
+	if err := os.Mkdir(wt+AsideSuffix, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	_, err = l.remove(wt, "work")
