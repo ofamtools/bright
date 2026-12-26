@@ -159,6 +159,8 @@ func StepSpecs(recs []domain.Record) []StepSpec {
 			Prompt:  rec.StringProp("prompt"),
 			Action:  rec.StringProp("action"),
 			Args:    stepArgs,
+
+			StepFields: domain.ReadStepFields(rec),
 		})
 	}
 	return out

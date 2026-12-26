@@ -40,6 +40,9 @@ func (d *Dispatcher) dispatchPipelineAnswers(ctx context.Context, actionID strin
 		return Result{ActionID: actionID, Message: "Advanced pipeline run " + runID}, true, nil
 
 	case "pipeline.complete_step":
+		if strArg(args, "answer") != "" || strArg(args, "reason") != "" {
+			return Result{}, true, domain.NotBuilt("an answer of a step")
+		}
 		runID := strArg(args, "runId")
 		if runID == "" {
 			runID = strings.TrimSpace(os.Getenv("BRIGHT_RUN_ID"))

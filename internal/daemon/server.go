@@ -207,7 +207,9 @@ func (s *Server) Start(ctx context.Context) error {
 	s.mu.Unlock()
 
 	s.pipeline.FinishCommits()
+	s.pipeline.AgainAfterRestart()
 	s.scheduler.Start()
+	s.startQueues()
 	s.startCourier()
 	if os.Getenv("BRIGHT_NO_WEB") != "1" {
 		ws := web.NewServer(s.store, s.catalog, s.mux, s.dispatcher, os.Getenv("BRIGHT_WEB_ADDR"))

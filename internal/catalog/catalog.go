@@ -57,6 +57,8 @@ type ActionSpec struct {
 	Sends bool `json:"sends,omitempty"`
 	// AlwaysAsks marks an action that asks its own question each time, whatever the settings say.
 	AlwaysAsks bool `json:"alwaysAsks,omitempty"`
+	// NotBuilt means that it has its name and its place, and only answers that it is not built yet.
+	NotBuilt bool `json:"notBuilt,omitempty"`
 }
 
 // Catalog holds the live registry of all ActionSpecs. Strictly encapsulated.

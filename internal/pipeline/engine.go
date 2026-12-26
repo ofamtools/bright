@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"bright/internal/domain"
 	"bright/internal/mux"
 	"bright/internal/store"
 )
@@ -28,6 +29,7 @@ type StepSpec struct {
 	CommitAfterStep  bool           `json:"commitAfterStep,omitempty"`
 	LockedFiles      []string       `json:"lockedFiles,omitempty"`
 	ContractSHA      string         `json:"contractSHA,omitempty"`
+	domain.StepFields
 }
 
 // StepResult captures the outcome of a single executed step.

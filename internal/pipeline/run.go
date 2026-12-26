@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"path/filepath"
@@ -15,6 +16,14 @@ import (
 // Run executes a pipeline synchronously (for CLI/MCP/tests) and persists live `run` state.
 func (e *Engine) Run(ctx context.Context, pipelineID string) (domain.Record, error) {
 	return e.RunForTask(ctx, pipelineID, "")
+}
+
+// Start runs a pipeline with values that its steps can read.
+func (e *Engine) Start(ctx context.Context, req RunRequest) (domain.Record, error) {
+	if len(req.Values) > 0 {
+		return domain.Record{}, domain.NotBuilt("a run with values")
+	}
+	return e.RunForTask(ctx, req.PipelineID, req.TaskID)
 }
 
 // RunForTask executes a reusable pipeline template against a specific task (optional).
@@ -33,6 +42,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		return domain.Record{}, fmt.Errorf("load pipeline %s: %w", pipelineID, err)
 	}
 	steps := enrichStepsFromStore(ctx, e.store, LoadSteps(ctx, e.store, pipeRec))
+	if err := cmp.Or(answersNotBuilt(steps), runsNotBuilt(pipeRec, steps)); err != nil {
+		return domain.Record{}, err
+	}
 	if taskID == "" {
 		taskID = pipeRec.StringProp("taskId")
 	}
@@ -161,13 +173,15 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 		Task:   taskSnap,
 		Record: pipeRec,
 	}
-	retriesByStep := make(map[int]int)
+	memory := &stepMemory{}
+	first := e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: -1, memory: memory, logs: logs, manifest: &manifest})
+	reasonFor, reason := first.to, first.reason
 	var seqErr error
 	if preflightErr != nil {
 		finalStatus = "failed"
 		finalSummary = preflightErr.Error()
 	} else {
-		for startIdx := 0; startIdx < len(steps); {
+		for startIdx := first.to; startIdx < len(steps); {
 			loopNextIdx := -1
 			loopLastOutput := ""
 			var segRes SequenceResult
@@ -229,6 +243,9 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						manifestPath:   manifestPath,
 						prevOutputPath: prevOutputPath,
 					}
+					if i == reasonFor {
+						handoff.reason = reason
+					}
 					data, out, err := e.executeStep(stepCtx, expanded, pipeRec.Title(), sc.LastOutput, handoff, advanceCh, onProgress)
 					if derr := guard.stepDone(stepCtx); err == nil {
 						err = derr
@@ -275,25 +292,29 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 						e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
 						return
 					}
-					if stepErr != nil {
-						if targetIdx, retryNum, limit, ok := tryStepLoopBack(steps, i, stepErr, retriesByStep, logs, &manifest); ok {
-							WriteManifest(artifactsDir, manifest)
-							loopNextIdx = targetIdx
-							loopLastOutput = outcome.Output
-							e.persistRun(ctx, runRec.Ref(), "running", steps[targetIdx].Name,
-								fmt.Sprintf("Looping back from %s to %s (retry %d/%d)", step.Name, steps[targetIdx].Name, retryNum, limit), logs)
-							return
-						}
+					next := e.nextStep(ctx, stepEnd{runID: runRec.ID, steps: steps, at: i, data: outcome.Data, output: outcome.Output, err: stepErr, memory: memory, logs: logs, manifest: &manifest})
+					reasonFor, reason = next.to, next.reason
+					if next.back {
+						WriteManifest(artifactsDir, manifest)
+						loopNextIdx = next.to
+						loopLastOutput = outcome.Output
+						e.persistRun(ctx, runRec.Ref(), "running", steps[next.to].Name, next.say, logs)
+						return
+					}
+					if next.to < 0 {
 						logs[i].Status = "failed"
 						manifest.Steps[i].Status = "failed"
 						WriteManifest(artifactsDir, manifest)
 						if logs[i].Output == "" {
-							logs[i].Output = stepErr.Error()
+							logs[i].Output = next.why.Error()
 						}
 						finalStatus = "failed"
-						finalSummary = fmt.Sprintf("Failed at %s: %v", step.Name, stepErr)
+						finalSummary = fmt.Sprintf("Failed at %s: %v", step.Name, next.why)
 						e.persistRun(ctx, runRec.Ref(), finalStatus, step.Name, finalSummary, logs)
 						return
+					}
+					if next.to != i+1 {
+						loopNextIdx = next.to
 					}
 					logs[i].Status = "passed"
 					logs[i].AttemptLog = append(logs[i].AttemptLog, fmt.Sprintf("attempt %d: passed", logs[i].Attempts))
@@ -308,6 +329,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 					}
 					e.persistRun(ctx, runRec.Ref(), nextRunStatus, step.Name, nextSummary, logs)
 				},
+				StopAfter: func(int) bool { return loopNextIdx >= 0 || finalStatus != "passed" },
 			})
 			seqScope.Last = segRes.Last
 			seqScope.LastOutput = segRes.Output
@@ -402,10 +424,14 @@ type stepHandoff struct {
 	manifest       RunManifest
 	manifestPath   string
 	prevOutputPath string
+	reason         string // why the work came back to this step
 }
 
 func (e *Engine) executeStep(ctx context.Context, step StepSpec, pipeTitle, lastOutput string, handoff stepHandoff, advanceCh <-chan string, onProgress func(stepStatus, paneID, token, summary, output string)) (any, string, error) {
 	m := handoff.manifest
+	if out, ok := e.remembered(ctx, step, m); ok {
+		return out, out, nil
+	}
 	runID, pipelineID, taskID, cwd := m.RunID, m.PipelineID, m.TaskID, domain.ResolveCwd(m.Cwd)
 	stepOutTarget := filepath.Join(m.ArtifactsDir, fmt.Sprintf("%02d-%s.md", handoff.stepIndex+1, slugify(step.Name)))
 	baseEnv := []string{

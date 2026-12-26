@@ -67,7 +67,10 @@ func (s *Server) stopWork() {
 		fmt.Fprintf(os.Stderr, "bright daemon: stopping does not wait any longer for %s\n", what)
 	}
 	webStopped := s.stopWeb(end)
-	if !s.pipeline.Stop(time.Until(end)) { // first, because schedules and requests wait for runs
+	if !s.stopQueues(time.Until(end)) { // before the pipelines, because it starts them
+		late("a queue")
+	}
+	if !s.pipeline.Stop(time.Until(end)) { // early, because schedules and requests wait for runs
 		late("a pipeline")
 	}
 	if !s.scheduler.StopWithin(time.Until(end)) {

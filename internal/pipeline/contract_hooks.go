@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -396,20 +397,24 @@ func (cg contractGuard) postStep(ctx context.Context, stepCwd, nowCwd, runID str
 
 // tryStepLoopBack records a failed attempt and determines whether execution should loop back
 // to an earlier step index bounded by EffectiveLoopBackMaxRetries.
-func tryStepLoopBack(steps []StepSpec, idx int, stepErr error, retries map[int]int, logs []StepResult, manifest *RunManifest) (targetIdx int, retryNum, limit int, ok bool) {
+func tryStepLoopBack(steps []StepSpec, idx int, stepErr error, memory *stepMemory, logs []StepResult, manifest *RunManifest) (targetIdx int, retryNum, limit int, ok bool) {
 	targetIdx, found := ResolveLoopBackTarget(steps, idx, steps[idx].LoopBackTo)
 	if !found {
 		logs[idx].AttemptLog = append(logs[idx].AttemptLog, fmt.Sprintf("attempt %d: failed: %v", logs[idx].Attempts, stepErr))
 		return -1, 0, 0, false
 	}
 	limit = EffectiveLoopBackMaxRetries(steps[idx].MaxRetries)
-	if retries[idx] >= limit {
+	key := strconv.Itoa(idx)
+	if memory.Counts[key] >= limit {
 		logs[idx].AttemptLog = append(logs[idx].AttemptLog,
 			fmt.Sprintf("attempt %d: failed (maxRetries %d exhausted): %v", logs[idx].Attempts, limit, stepErr))
-		return -1, retries[idx], limit, false
+		return -1, memory.Counts[key], limit, false
 	}
-	retries[idx]++
-	retryNum = retries[idx]
+	if memory.Counts == nil {
+		memory.Counts = map[string]int{}
+	}
+	memory.Counts[key]++
+	retryNum = memory.Counts[key]
 	logs[idx].AttemptLog = append(logs[idx].AttemptLog,
 		fmt.Sprintf("attempt %d: failed (%v) -> loopBackTo %s (retry %d/%d)",
 			logs[idx].Attempts, stepErr, steps[targetIdx].ID, retryNum, limit))

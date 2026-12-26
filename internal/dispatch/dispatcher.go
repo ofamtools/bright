@@ -162,6 +162,9 @@ func (d *Dispatcher) Execute(ctx context.Context, actionID string, args map[stri
 		dynSteps = steps
 		isDynamic = true
 	}
+	if spec.NotBuilt { // before the names in args are looked up
+		return Result{}, domain.NotBuilt(actionID)
+	}
 	if args == nil {
 		args = map[string]any{}
 	}

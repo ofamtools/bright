@@ -52,6 +52,21 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "coordination.check", "coordination.report", "coordination.done", "coordination.claim_release", "coordination.release_done", "coordination.free_release":
 		return d.dispatchCoordination(ctx, actionID, args)
 
+	case "coordination.take_turn", "coordination.end_turn", "coordination.free_turn":
+		return d.dispatchTurnOfOne(ctx, actionID, args)
+
+	case "queue.add", "queue.take", "queue.give_back", "queue.close", "queue.hold", "queue.start":
+		return d.dispatchQueue(ctx, actionID, args)
+
+	case "branch.check_clash", "branch.merge_set", "branch.bring_in", "branch.touches", "branch.next_tag", "branch.push", "branch.find_breaking":
+		return d.dispatchBranch(ctx, actionID, args)
+
+	case "file.add_texts", "file.replace":
+		return d.dispatchFile(ctx, actionID, args)
+
+	case "pipeline.read_file":
+		return d.readPipelineFile(ctx, actionID, args)
+
 	case "commit.list", "commit.compare":
 		return d.dispatchCommit(ctx, actionID, args)
 

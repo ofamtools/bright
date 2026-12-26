@@ -26,5 +26,10 @@ func groupedActions() []ActionSpec {
 		systemActions(),
 		helperActions(),
 		finderActions(),
+		queueActions(),
+		branchActions(),
+		fileActions(),
+		pipelineFileActions(),
+		coordinationTurnActions(),
 	)
 }

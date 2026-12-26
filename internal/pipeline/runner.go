@@ -15,6 +15,19 @@ type Runner interface {
 	Cancel(runID string) bool
 }
 
+// RunRequest is a start of a pipeline. Values are what its steps can read as {{name}}.
+type RunRequest struct {
+	PipelineID string         `json:"pipelineId"`
+	TaskID     string         `json:"taskId,omitempty"`
+	Values     map[string]any `json:"values,omitempty"`
+}
+
+// Starter is optionally implemented by pipeline runners that start a pipeline with values. It
+// answers when the run has ended, as RunForTask does.
+type Starter interface {
+	Start(ctx context.Context, req RunRequest) (domain.Record, error)
+}
+
 // Pauser is optionally implemented by pipeline runners (such as *Engine) that support
 // pausing and resuming individual runs cleanly between steps.
 type Pauser interface {

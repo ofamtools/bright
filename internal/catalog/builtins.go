@@ -924,10 +924,10 @@ func BuiltinActions() []ActionSpec {
 			Title: "Run pipeline", Description: "Execute a reusable pipeline's deterministic shell/gate/record steps and AI agent steps (optionally bound to a task).",
 			Tier: "high", Mode: "minor.pipeline", DefaultKey: "r", ShortLabel: "run pipeline",
 			When: "focusedKind==pipeline",
-			Params: []ParamSpec{
+			Params: append([]ParamSpec{
 				{Name: "id", Type: "ref", TargetKind: "pipeline", Required: true},
 				{Name: "taskId", Type: "ref", TargetKind: "task"},
-			},
+			}, runParams()...),
 		},
 		{
 			ID: "pipeline.status", Answers: true, Noun: "pipeline", Verb: "status",
@@ -987,7 +987,7 @@ func BuiltinActions() []ActionSpec {
 			ID: "pipeline.complete_step", Noun: "pipeline", Verb: "complete_step",
 			Title: "Report pipeline step completion", Description: "Signal completion of a pipeline stage via MCP or CLI using BRIGHT_RUN_ID, BRIGHT_STEP_ID, BRIGHT_PANE_ID, and BRIGHT_STEP_TOKEN, with optional artifact file paths.",
 			Tier: "atomic", Mode: "minor.pipeline",
-			Params: []ParamSpec{
+			Params: append([]ParamSpec{
 				{Name: "runId", Type: "ref", TargetKind: "run", Description: "Pipeline run ID (defaults to $BRIGHT_RUN_ID)"},
 				{Name: "stepId", Type: "string", Description: "Pipeline step ID (defaults to $BRIGHT_STEP_ID)"},
 				{Name: "paneId", Type: "ref", TargetKind: "pane", Description: "Agent pane ID (defaults to $BRIGHT_PANE_ID)"},
@@ -995,7 +995,7 @@ func BuiltinActions() []ActionSpec {
 				{Name: "status", Type: "string", Enum: []string{"passed", "failed"}, Default: "passed"},
 				{Name: "summary", Type: "string", Description: "Concise stage outcome passed as {{lastOutput}} to the next step"},
 				{Name: "artifacts", Type: "string", Description: "Comma- or newline-separated file paths created by this stage (registered as linked documents & handed off to next stages)"},
-			},
+			}, answerParams()...),
 		},
 		{
 			ID: "pipeline.report_artifact", Noun: "pipeline", Verb: "report_artifact",

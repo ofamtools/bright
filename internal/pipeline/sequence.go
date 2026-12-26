@@ -123,6 +123,8 @@ type SequenceOptions struct {
 	ExecStep   StepExecFunc
 	BeforeStep func(ctx context.Context, index int, step StepSpec, scope *Scope)
 	AfterStep  func(ctx context.Context, index int, step StepSpec, outcome StepOutcome, err error)
+	// StopAfter, asked after a step that passed, ends the sequence there.
+	StopAfter func(index int) bool
 }
 
 // RunSequence is the single unified step runner shared by composed verbs and pipelines.
@@ -221,6 +223,9 @@ func RunSequence(ctx context.Context, steps []StepSpec, opts SequenceOptions) (S
 		scope.LastOutput = out
 		res.Last = scope.Last
 		res.Output = out
+		if opts.StopAfter != nil && opts.StopAfter(i) {
+			return res, nil
+		}
 	}
 	return res, nil
 }

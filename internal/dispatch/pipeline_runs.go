@@ -25,6 +25,9 @@ func (d *Dispatcher) dispatchPipelineRuns(ctx context.Context, actionID string, 
 		if d.pipeline == nil {
 			return Result{}, true, errors.New("pipeline engine not configured")
 		}
+		if len(jsonMapArg(args, "values")) > 0 {
+			return Result{}, true, domain.NotBuilt("a run with values")
+		}
 		runRec, err := d.pipeline.RunForTask(ctx, id, taskID)
 		if err != nil {
 			return Result{}, true, err
