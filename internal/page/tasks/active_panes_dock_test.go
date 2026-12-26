@@ -568,7 +568,7 @@ func TestActivePanesDockStatusAndConversationGutter(t *testing.T) {
 	s.records["turn"] = []domain.Record{
 		{Kind: "turn", ID: "tr-ask-1", CreatedAt: now.Add(-5 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-ask", "prompt": "Need your call", "status": "needs_input"}},
 		{Kind: "turn", ID: "tr-run-1", CreatedAt: now.Add(-4 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-run", "prompt": "Build gutter", "status": "running"}},
-		{Kind: "turn", ID: "tr-run-2", CreatedAt: now.Add(-2 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-run", "prompt": "Add tests", "status": "running"}},
+		{Kind: "turn", ID: "tr-run-2", CreatedAt: now.Add(-2 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-run", "prompt": "Add tests", "status": "working", "unread": true}},
 		{Kind: "turn", ID: "tr-unr-1", CreatedAt: now.Add(-3 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-unread", "prompt": "Audit diff", "response": "2 findings ready", "unread": true, "status": "done"}},
 		{Kind: "turn", ID: "tr-rep-1", CreatedAt: now.Add(-8 * time.Minute), Props: map[string]any{"taskId": "t1", "paneId": "p-replied", "prompt": "Format code", "response": "Formatted cleanly", "unread": false, "status": "done"}},
 	}

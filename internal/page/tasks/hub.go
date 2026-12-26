@@ -492,14 +492,15 @@ func buildHubIndex(s page.Snapshot) (map[string]hubGroups, map[string][]domain.R
 					latestTurnByPane[pid] = r
 					st := paneConvByID[pid]
 					st.turns++
-					if r.BoolProp("unread") {
+					// A prompt that was just sent is unread too; only an answer is a reply to read.
+					st.hasResponse = strings.TrimSpace(domain.TurnAnswer(r)) != ""
+					if st.hasResponse && r.BoolProp("unread") {
 						st.unread++
 					}
 					if strings.TrimSpace(r.StringProp("prompt")) != "" {
 						latestPromptTurnByPane[pid] = r
 						st.hasPrompt = true
 					}
-					st.hasResponse = strings.TrimSpace(domain.TurnAnswer(r)) != ""
 					paneConvByID[pid] = st
 					if paneTaskByID[pid] == "" {
 						if tid := strings.TrimSpace(r.StringProp("taskId")); tid != "" {

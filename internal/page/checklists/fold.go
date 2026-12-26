@@ -4,11 +4,15 @@ import (
 	"cmp"
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
 	"bright/internal/vt"
+
+	"github.com/mattn/go-runewidth"
 )
 
 const (
@@ -405,8 +409,13 @@ func (p *Page) foldAction(state, itemID string, active domain.Record, hasList bo
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Collapsed all checklist trees (%d)", len(parents))}}
 
 	case "expand_all":
-		n := len(p.collapsed)
-		clear(p.collapsed)
+		n := 0
+		for _, it := range p.allItemsFor(active, s) {
+			if p.isCollapsed(it.ID) {
+				p.setCollapsed(it.ID, false)
+				n++
+			}
+		}
 		if cur.ID != "" {
 			selectID(cur.ID)
 		}
@@ -482,17 +491,17 @@ func drawDoneSectionDivider(scr *render.Screen, x, y, w, count int, finalLabel s
 		return
 	}
 	name := cmp.Or(strings.TrimSpace(finalLabel), "Done")
-	if len(name) > 0 {
-		name = strings.ToUpper(name[:1]) + name[1:]
-	}
+	first, size := utf8.DecodeRuneInString(name)
+	name = string(unicode.ToUpper(first)) + name[size:]
 	label := fmt.Sprintf("%s (%d)", name, count)
+	labelW := runewidth.StringWidth(label)
 	col := nonFocusGutterColor(pal.Cyan, pal)
-	if w < len(label)+7 {
+	if w < labelW+7 {
 		scr.DrawTruncated(x, y, w, label, col, bg, vt.AttrBold)
 		return
 	}
 	cx := scr.DrawText(x, y, 4, "─── ", col, bg, 0)
-	cx = scr.DrawText(cx, y, len(label), label, col, bg, vt.AttrBold)
+	cx = scr.DrawText(cx, y, labelW, label, col, bg, vt.AttrBold)
 	cx = scr.DrawText(cx, y, 1, " ", col, bg, 0)
 	if rem := x + w - cx; rem > 0 {
 		scr.DrawText(cx, y, rem, strings.Repeat("─", rem), col, bg, 0)

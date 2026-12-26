@@ -41,7 +41,10 @@ func (s stubSnap) Records(kind string) iter.Seq[domain.Record] {
 	}
 }
 
-func (s stubSnap) Search() string                 { return s.search }
+func (s stubSnap) Search() string { return s.search }
+func (s stubSnap) FilterMode(string) domain.FilterModeSpec {
+	return domain.ResolveFilterMode(nil, "")
+}
 func (s stubSnap) Starred(rec domain.Record) bool { return rec.BoolProp("starred") }
 func (s stubSnap) Flag(k string, def bool) bool {
 	if s.flags == nil {
@@ -688,5 +691,144 @@ func TestChecklistsTasksTreeParityFoldMergeWrapIndentAndOutline(t *testing.T) {
 	}
 	if focusCells != 1 {
 		t.Errorf("expected exactly 1 pal.Focus cell in outline mode, got %d", focusCells)
+	}
+}
+
+// chainSnap is a checklist with the chain A > B > C > D and a second list with one fold.
+func chainSnap() stubSnap {
+	item := func(id, title, list, parent string, level int) domain.Record {
+		return domain.Record{Kind: "checklist_item", ID: id, Props: map[string]any{
+			"title": title, "checklistId": list, "parentId": parent, "state": "open", "level": level, "order": 10,
+		}}
+	}
+	list := func(id, title string, order int) domain.Record {
+		return domain.Record{Kind: "checklist", ID: id, Props: map[string]any{"title": title, "states": []string{"open", "done"}, "order": order}}
+	}
+	return stubSnap{
+		lists: []domain.Record{list("l1", "First", 10), list("l2", "Second", 20)},
+		items: []domain.Record{
+			item("a", "Alpha", "l1", "", 1), item("b", "Bravo", "l1", "a", 2),
+			item("c", "Needle", "l1", "b", 3), item("d", "Delta", "l1", "c", 4),
+			item("x", "Other", "l2", "", 1), item("y", "Under other", "l2", "x", 2),
+		},
+	}
+}
+
+func focusedItems(s stubSnap) page.Page {
+	p := Spec().New()
+	p.Do(page.Settle{W: 110, H: 26}, s)
+	p.Do(page.Command{Name: "focus_items"}, s)
+	return p
+}
+
+func patchOf(effects []page.Effect, id, prop string) any {
+	for _, e := range effects {
+		if pe, ok := e.(page.Patch); ok && pe.Ref.ID == id {
+			if v, ok := pe.Props[prop]; ok {
+				return v
+			}
+		}
+	}
+	return nil
+}
+
+func TestBackspaceKeepsAnEmptiedItemWithFoldedChildren(t *testing.T) {
+	s := chainSnap()
+	p := focusedItems(s)
+	p.Do(page.Select{Index: 1}, s)
+	p.Do(Fold("collapse", ""), s)
+	p.Do(page.Command{Name: "edit_item", Arg: "A"}, s)
+	p.Do(page.Edit{Op: "kill-start"}, s)
+	for _, e := range p.Do(page.Edit{Op: "backspace"}, s) {
+		if _, ok := e.(page.Delete); ok {
+			t.Fatal("deleted an item that has nested items")
+		}
+	}
+	if got := p.Facts(s).Extra["editID"]; got != "b" {
+		t.Fatalf("editing %q, want the kept item b", got)
+	}
+}
+
+func TestOutdentWhileSearchingUsesTheCompleteChecklist(t *testing.T) {
+	s := chainSnap()
+	s.search = "needle"
+	effects := focusedItems(s).Do(page.Command{Name: "outdent_item"}, s)
+	if got := patchOf(effects, "c", "parentId"); got != "a" {
+		t.Errorf("c moved under %v, want a", got)
+	}
+	if c, d := patchOf(effects, "c", "level"), patchOf(effects, "d", "level"); c != 2 || d != 3 {
+		t.Errorf("levels c=%v d=%v, want 2 and 3", c, d)
+	}
+}
+
+func TestEditingWhileSearchingStaysOnTheEditedItem(t *testing.T) {
+	s := chainSnap()
+	s.search = "needle"
+	p := focusedItems(s)
+	p.Do(page.Command{Name: "edit_item", Arg: "A"}, s)
+	p.Do(page.Settle{W: 110, H: 26}, s)
+	if got := p.Facts(s).Focused.ID; got != "c" {
+		t.Fatalf("focused %q while editing, want c", got)
+	}
+	var made page.Create
+	for _, e := range p.Do(page.Command{Name: "commit_item_and_new"}, s) {
+		if ce, ok := e.(page.Create); ok {
+			made = ce
+		}
+	}
+	if made.AnchorID != "c" || made.ParentID != "b" {
+		t.Errorf("new item beside %q under %q, want beside c under b", made.AnchorID, made.ParentID)
+	}
+	if got := p.Facts(s).Focused.ID; got != "c" {
+		t.Errorf("focused %q after the edit, want c", got)
+	}
+}
+
+func TestDrawLeavesTheEditBufferAlone(t *testing.T) {
+	s := chainSnap()
+	p := focusedItems(s).(*Page)
+	p.Do(page.Command{Name: "edit_item", Arg: "A"}, s)
+	typeString(p, s, strings.Repeat(" word", 40))
+	p.editBuf.SetWrapWidth(7)
+	scr := render.NewScreen(110, 26)
+	p.Draw(page.Canvas{Screen: scr, Area: render.Rect{W: 110, H: 26}, Palette: render.DefaultPalette(), Live: true}, s)
+	if got := p.editBuf.WrapWidth(); got != 7 {
+		t.Fatalf("Draw changed the wrap width to %d", got)
+	}
+	// A line operation uses the drawn width: it kills the last visible line, not all.
+	before := p.editBuf.Len()
+	p.Do(page.Edit{Op: "kill-start"}, s)
+	if after := p.editBuf.Len(); after == 0 || after >= before {
+		t.Errorf("kill-start left %d of %d characters, want the lines above to stay", after, before)
+	}
+	if got := p.editBuf.WrapWidth(); got <= 7 {
+		t.Errorf("wrap width %d, want the width of the row", got)
+	}
+}
+
+func TestExpandAllKeepsTheFoldsOfOtherChecklists(t *testing.T) {
+	s := chainSnap()
+	p := focusedItems(s).(*Page)
+	p.setCollapsed("a", true)
+	p.setCollapsed("x", true)
+	effects := p.Do(Fold("expand_all", ""), s)
+	if p.isCollapsed("a") || !p.isCollapsed("x") {
+		t.Errorf("a collapsed=%v, x collapsed=%v, want only x", p.isCollapsed("a"), p.isCollapsed("x"))
+	}
+	if st, ok := effects[0].(page.Status); !ok || !strings.Contains(st.Text, "(1)") {
+		t.Errorf("status %+v, want a count of 1", effects[0])
+	}
+}
+
+func TestDoneDividerKeepsMultibyteLabels(t *testing.T) {
+	pal := render.DefaultPalette()
+	for label, want := range map[string]string{"完了": "完", "élu": "Élu (2) ─", "done": "Done (2) ─"} {
+		scr := render.NewScreen(30, 1)
+		scr.BeginFrame(pal.Bg)
+		drawDoneSectionDivider(scr, 0, 0, 30, 2, label, pal.Bg, pal)
+		out := renderText(scr)
+		if !strings.Contains(out, want) || strings.ContainsRune(out, '\uFFFD') || scr.CellAt(29, 0).Rune != '─' {
+			t.Errorf("label %q drawn as %q", label, out)
+		}
 	}
 }

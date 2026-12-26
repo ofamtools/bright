@@ -250,7 +250,7 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 	case "new_list":
 		var effects []page.Effect
 		if p.editing != editNone {
-			effects = append(effects, p.commitCurrentEdit(lists, items, false)...)
+			effects = append(effects, p.commitCurrentEdit(lists, items, false, s)...)
 		}
 		p.pendingKind = "checklist"
 		p.pendingAbove = false
@@ -308,23 +308,23 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if !hasList {
 			return nil
 		}
-		return p.insertItem(active, items, false)
+		return p.insertItem(active, p.itemAtCursor(items), false)
 
 	case "insert_item_above":
 		if !hasList {
 			return nil
 		}
-		return p.insertItem(active, items, true)
+		return p.insertItem(active, p.itemAtCursor(items), true)
 
 	case "edit_item":
 		if !hasList {
 			return nil
 		}
 		if len(items) == 0 {
-			return p.insertItem(active, items, false)
+			return p.insertItem(active, domain.Record{}, false)
 		}
 		cur := p.itemCursor.At(len(items))
-		return p.startItemEdit(items[cur], c.Arg, false)
+		return p.startItemEdit(items[cur], c.Arg, false, s)
 
 	case "edit_space":
 		if p.editing != editNone {
@@ -333,17 +333,21 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		return nil
 
 	case "commit_item":
-		return p.commitItemEdit(items, true)
+		return p.commitItemEdit(items, true, s)
 
 	case "commit_item_and_new":
 		if !checklistsKeepSpacersEnabled(s) && p.editing == editItemText && p.editCreated && strings.TrimSpace(p.editBuf.String()) == "" {
-			return p.commitItemEdit(items, true)
+			return p.commitItemEdit(items, true, s)
 		}
-		effects := p.commitItemEdit(items, false)
+		anchor, ok := itemByID(items, p.editID)
+		if !ok {
+			anchor = p.itemAtCursor(items)
+		}
+		effects := p.commitItemEdit(items, false, s)
 		if !hasList {
 			return effects
 		}
-		return append(effects, p.insertItem(active, items, false)...)
+		return append(effects, p.insertItem(active, anchor, false)...)
 
 	case "cycle_state":
 		if !hasList || len(items) == 0 {
@@ -407,13 +411,13 @@ func (p *Page) command(c page.Command, s page.Snapshot) []page.Effect {
 		if !hasList || len(items) == 0 {
 			return nil
 		}
-		return p.indentItem(base, items)
+		return p.indentItem(p.allItemsFor(active, s), items)
 
 	case "outdent_item":
 		if !hasList || len(items) == 0 {
 			return nil
 		}
-		return p.outdentItem(base, items)
+		return p.outdentItem(p.allItemsFor(active, s), items)
 	}
 	return nil
 }
@@ -682,9 +686,17 @@ func (p *Page) activeList(lists []domain.Record) (domain.Record, bool) {
 	return lists[at], true
 }
 
-// baseItemsFor returns all items of active in depth-first tree order, applying search
-// filtering with insert-mode immunity so an edited/created item and its ancestors stay visible.
-func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Record {
+// itemAtCursor is the item under the cursor, or an empty record when there is none.
+func (p *Page) itemAtCursor(items []domain.Record) domain.Record {
+	if len(items) == 0 {
+		return domain.Record{}
+	}
+	return items[p.itemCursor.At(len(items))]
+}
+
+// allItemsFor returns the complete checklist in depth-first tree order, whatever the search
+// or the folds hide.
+func (p *Page) allItemsFor(active domain.Record, s page.Snapshot) []domain.Record {
 	if s == nil || active.ID == "" {
 		return nil
 	}
@@ -694,7 +706,16 @@ func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Reco
 			raw = append(raw, it)
 		}
 	}
-	ordered := orderItemTree(raw)
+	return orderItemTree(raw)
+}
+
+// baseItemsFor returns the items of active in depth-first tree order, applying search
+// filtering with insert-mode immunity so an edited/created item and its ancestors stay visible.
+func (p *Page) baseItemsFor(active domain.Record, s page.Snapshot) []domain.Record {
+	if s == nil || active.ID == "" {
+		return nil
+	}
+	ordered := p.allItemsFor(active, s)
 	q := strings.ToLower(strings.TrimSpace(s.Search()))
 	if q == "" || listMatchesSearch(active, q) {
 		return ordered

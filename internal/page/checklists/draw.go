@@ -215,40 +215,32 @@ type itemOutlineLayout struct {
 	curCol       int
 }
 
-func (p *Page) layoutItemRow(r render.Rect, active domain.Record, it domain.Record, fv itemFoldView, states []string, outline, folding, selected, editing, wrap, keepSpacers bool, maxLines int, visualLines bool) itemOutlineLayout {
+// itemRowGeometry places the fold mark, the state mark and the text of an item's row, and
+// returns the column where the row ends.
+func itemRowGeometry(r render.Rect, it domain.Record, fv itemFoldView, outline, folding bool) (itemOutlineLayout, int) {
 	depth := itemTreeDepth(it, fv)
 	kind := nodeKindFor(depth, fv.hasChildren(it.ID), outline)
-	indent := outlineIndent(depth, kind, max(0, r.W-26))
 	foldW := 0
 	if folding && fv.hasTree() {
 		foldW = 2
 	}
-	foldX := r.X + 1 + render.StarGutterWidth + indent
+	foldX := r.X + 1 + render.StarGutterWidth + outlineIndent(depth, kind, max(0, r.W-26))
 	glyphX := foldX + foldW
 	markerW := outlineMarkerWidth(kind)
-	textX := glyphX + markerW
-	end := r.X + r.W - 1
+	return itemOutlineLayout{kind: kind, foldX: foldX, glyphX: glyphX, markerW: markerW, textX: glyphX + markerW}, r.X + r.W - 1
+}
+
+func (p *Page) layoutItemRow(r render.Rect, it domain.Record, fv itemFoldView, states []string, outline, folding, selected, editing, wrap, keepSpacers bool, maxLines int) itemOutlineLayout {
+	lay, end := itemRowGeometry(r, it, fv, outline, folding)
+	textX := lay.textX
 
 	if editing {
-		textW := max(1, end-textX)
-		p.setEditWrap(textW, visualLines)
-		lines, curRow, curCol := render.WrapCells(p.editBuf.String(), p.editBuf.Cursor(), textW)
-		return itemOutlineLayout{
-			kind:    kind,
-			foldX:   foldX,
-			glyphX:  glyphX,
-			markerW: markerW,
-			textX:   textX,
-			textW:   textW,
-			lines:   lines,
-			curRow:  curRow,
-			curCol:  curCol,
-		}
+		lay.textW = max(1, end-textX)
+		lay.lines, lay.curRow, lay.curCol = render.WrapCells(p.editBuf.String(), p.editBuf.Cursor(), lay.textW)
+		return lay
 	}
 
 	rightEnd := end
-	var pill string
-	pillX := 0
 	state := EffectiveState(it, states)
 	isFinal := IsFinalState(state, states)
 	blank := keepSpacers && isBlankSpacerItem(it)
@@ -257,42 +249,26 @@ func (p *Page) layoutItemRow(r render.Rect, active domain.Record, it domain.Reco
 		pw := runewidth.StringWidth(cand)
 		if rightEnd-pw-1 > textX+6 {
 			rightEnd -= pw + 1
-			pill = cand
-			pillX = rightEnd + 1
+			lay.pill = cand
+			lay.pillX = rightEnd + 1
 		}
 	}
 
-	var foldBadge string
-	foldBadgeX := 0
 	if folding && p.isCollapsed(it.ID) {
 		if hidden := fv.descendantCount(it.ID); hidden > 0 {
 			lbl := fmt.Sprintf("(+%d)", hidden)
 			lw := runewidth.StringWidth(lbl)
 			if rightEnd-lw-1 > textX+6 {
 				rightEnd -= lw + 1
-				foldBadge = lbl
-				foldBadgeX = rightEnd + 1
+				lay.foldBadge = lbl
+				lay.foldBadgeX = rightEnd + 1
 			}
 		}
 	}
 
-	textW := max(1, rightEnd-textX)
-	lines, truncate, overflowLine := itemDisplayLines(it, textW, selected, wrap, keepSpacers, maxLines)
-	return itemOutlineLayout{
-		kind:         kind,
-		foldX:        foldX,
-		glyphX:       glyphX,
-		markerW:      markerW,
-		textX:        textX,
-		textW:        textW,
-		pill:         pill,
-		pillX:        pillX,
-		foldBadge:    foldBadge,
-		foldBadgeX:   foldBadgeX,
-		lines:        lines,
-		truncate:     truncate,
-		overflowLine: overflowLine,
-	}
+	lay.textW = max(1, rightEnd-textX)
+	lay.lines, lay.truncate, lay.overflowLine = itemDisplayLines(it, lay.textW, selected, wrap, keepSpacers, maxLines)
+	return lay
 }
 
 func (p *Page) measureItemOutline(r render.Rect, active domain.Record, items []domain.Record, curIdx int, fv itemFoldView, folding, itemsFocused bool, s page.Snapshot) ([]outlineSpan, int, int) {
@@ -302,7 +278,6 @@ func (p *Page) measureItemOutline(r render.Rect, active domain.Record, items []d
 	wrap := itemsWrapEnabled(s)
 	keepSpacers := checklistsKeepSpacersEnabled(s)
 	maxLines := itemsExpandMaxLines(s)
-	visualLines := readlineVisualLines(s)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(items),
@@ -319,7 +294,7 @@ func (p *Page) measureItemOutline(r render.Rect, active domain.Record, items []d
 			it := items[i]
 			selected := i == curIdx && itemsFocused
 			editing := p.editing == editItemText && p.editID == it.ID
-			lay := p.layoutItemRow(r, active, it, fv, states, outline, folding, selected, editing, wrap, keepSpacers, maxLines, visualLines)
+			lay := p.layoutItemRow(r, it, fv, states, outline, folding, selected, editing, wrap, keepSpacers, maxLines)
 			if editing {
 				caretRow = lay.curRow
 			}
@@ -391,7 +366,6 @@ func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record
 	wrap := itemsWrapEnabled(s)
 	keepSpacers := checklistsKeepSpacersEnabled(s)
 	maxLines := itemsExpandMaxLines(s)
-	visualLines := readlineVisualLines(s)
 	gutterStyled := checklistsGutterStylingEnabled(s)
 	strikeDone := checklistsDoneStrikethroughEnabled(s)
 	focusPlain := checklistsFocusPlainTitleEnabled(s)
@@ -460,7 +434,7 @@ func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record
 			bg = pal.Surface
 		}
 
-		lay := p.layoutItemRow(listRect, active, it, fv, states, outline, folding, selFocused, editing, wrap, keepSpacers, maxLines, visualLines)
+		lay := p.layoutItemRow(listRect, it, fv, states, outline, folding, selFocused, editing, wrap, keepSpacers, maxLines)
 		state := EffectiveState(it, states)
 		st := resolveItemStyle(lay.kind, state, states, starred, selFocused, editing, strikeDone, focusPlain, pal)
 
