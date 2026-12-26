@@ -302,7 +302,7 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 	// 5. Questions (agent-asked and owner-asked; grouped when multiple agent questions arrive together)
 	// Skip when scanning user-submitted prompts so user questions like "Which approach should I use
 	// for docs/foo.md?" never create starred/pinned open from_agent decision questions.
-	if !opts.fromUserPrompt {
+	if !opts.fromUserPrompt && e.boolSetting(ctx, domain.ScreenQuestionsSetting, false) {
 		questions := ExtractQuestions(text)
 		qSet := make(map[string]bool, len(questions))
 		agentNewCount := 0

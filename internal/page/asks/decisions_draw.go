@@ -161,7 +161,7 @@ func (p *Decisions) Draw(c page.Canvas, s page.Snapshot) {
 	}
 	e, ok := p.side.current(rows)
 	if !ok {
-		c.Screen.DrawTruncated(r.X+3, r.Y+lay.Top, r.W-5, p.nothing(s), pal.Muted, pal.Bg, 0)
+		c.Screen.DrawTruncated(r.X+3, r.Y+lay.Top, r.W-5, strings.TrimSpace(p.nothing(s)+" "+p.collecting(s)), pal.Muted, pal.Bg, 0)
 		c.Screen.DrawTruncated(r.X+3, r.Y+lay.FootY, r.W-5, "f next view", pal.Muted, pal.Bg, 0)
 		return
 	}
@@ -171,7 +171,22 @@ func (p *Decisions) Draw(c page.Canvas, s page.Snapshot) {
 	if !lay.Single || p.side.reading() {
 		p.side.drawText(c, p.text(e.rec, s, lay.W, pal, p.draftsIn(e.group, rows)), p.stop)
 	}
-	c.Screen.DrawTruncated(r.X+3, r.Y+lay.FootY, r.W-5, p.hint(e.rec), pal.Muted, pal.Bg, 0)
+	foot := p.hint(e.rec)
+	if note := p.collecting(s); note != "" {
+		foot = note + " · " + foot
+	}
+	c.Screen.DrawTruncated(r.X+3, r.Y+lay.FootY, r.W-5, foot, pal.Muted, pal.Bg, 0)
+}
+
+// collecting says, in the view of what was read off the screen, that nothing new comes in.
+func (p *Decisions) collecting(s page.Snapshot) string {
+	if p.view != viewOffScreen {
+		return ""
+	}
+	if rec, ok := s.Record(domain.Ref{Kind: "setting", ID: domain.ScreenQuestionsSetting}); ok && rec.BoolProp("value") {
+		return ""
+	}
+	return "Collecting is off (setting: Collect Questions From the Screen)."
 }
 
 func (p *Decisions) lookOf(e entry, pal render.Palette) look {
