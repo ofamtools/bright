@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/page/tasks"
 )
 
@@ -102,4 +103,30 @@ func TestTheViewOfWhatIsInFront(t *testing.T) {
 	}
 	press(a, "g", "E")
 	at("a turn's card", "view:turn.card")
+	press(a, "backspace")
+	if rec, _ := a.focusedRecord(); !a.ui.onPage(pageTasks) || rec.ID != "turn-1" {
+		t.Fatalf("backspace went to %s of page %s, want the turn in Tasks", rec.Ref(), a.ui.page)
+	}
+
+	// The modals have E, because g goes to their top. What closed is not in front any more.
+	turn, _ := a.storedRecord(domain.Ref{Kind: "turn", ID: "turn-1"})
+	for _, modal := range []overlayKind{overlayCard, overlaySummary} {
+		a.ui.page = pageFeed
+		a.openModal(modal, page.Show{Record: turn})
+		press(a, "E")
+		at("the modal "+string(modal), "view:turn.open")
+		if a.ui.hasOverlay() {
+			t.Errorf("the modal %s is still open", modal)
+		}
+	}
+
+	// Activity draws a turn twice: its row and the detail beside it.
+	a.openHostedPage(pageActivity, page.Show{Record: turn})
+	frame(a)
+	press(a, "g", "E")
+	if got := pickerItems(a); len(got) != 2 || got[0].ID != "turn.line" || got[1].ID != "turn.open" {
+		t.Fatalf("views of an Activity row: %+v\n%s", got, frame(a))
+	}
+	press(a, "enter")
+	at("the row in Activity", "view:turn.line")
 }

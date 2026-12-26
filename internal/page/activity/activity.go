@@ -11,6 +11,14 @@ import (
 	"bright/internal/page"
 	"bright/internal/page/list"
 	"bright/internal/page/searchbox"
+	"bright/internal/render"
+	"bright/internal/view"
+)
+
+// The views that say what Activity shows of a turn: in its row, and in the detail.
+const (
+	turnLineView = "turn.line"
+	turnOpenView = "turn.open"
 )
 
 // Page holds the strictly encapsulated UI state for the Activity page.
@@ -62,6 +70,22 @@ func (p *Page) timeline(s page.Snapshot) timeline {
 	return collectTitled(s, p.category, p.searchText(), func(rec domain.Record) string { return p.titleOf(rec, s) })
 }
 
+// viewsOf are the IDs of the views that draw a row and the detail beside it, "" where no
+// view does.
+func (p *Page) viewsOf(rec domain.Record, s page.Snapshot) (row, detail string) {
+	switch rec.Kind {
+	case "turn":
+		row = view.ShapedID(s, rec.Kind, "line", turnLineView)
+		if _, _, shown := splitLayout(render.Rect{W: p.lastW, H: p.lastH}); shown {
+			detail = view.ShapedID(s, rec.Kind, "open", turnOpenView)
+		}
+	case "summary_report":
+		turn, about := p.reports.Newest(s.Epoch(), rec, s.Records("turn"))
+		row = view.ReportTitleView(s, turn, about)
+	}
+	return row, detail
+}
+
 func (p *Page) settle(s page.Snapshot) {
 	if !fits(p.lastW, p.lastH) {
 		return
@@ -104,6 +128,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	if n > 0 {
 		f.Focused, f.HasFocused = tl.entries[at].rec, true
 		f.Extra["focused"] = "true"
+		f.View, f.DetailView = p.viewsOf(f.Focused, s)
 	}
 	return f
 }

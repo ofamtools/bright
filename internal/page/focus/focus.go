@@ -8,6 +8,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/page/list"
+	"bright/internal/view"
 )
 
 type Page struct {
@@ -58,6 +59,10 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		f.Focused, f.HasFocused = all[at].record, true
 		if !p.inFilterBar() {
 			extra["focused"] = "true"
+			if f.Focused.Kind == "summary_report" {
+				turn, about := p.reports.Newest(s.Epoch(), f.Focused, s.Records("turn"))
+				f.View = view.ReportTitleView(s, turn, about)
+			}
 		}
 	}
 	if p.inFilterBar() {

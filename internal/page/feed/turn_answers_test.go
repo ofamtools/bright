@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"bright/internal/domain"
+	"bright/internal/page/composer"
 )
 
 func (f fakeSnap) Schemas() []domain.NounSchema { return nil }
@@ -37,5 +38,23 @@ func TestFeedCardsShowWhatTheTurnViewSays(t *testing.T) {
 	}}}}
 	if got := text(turn); !strings.HasPrefix(got, " / Agent looked into performance. //") {
 		t.Errorf("the changed view points at the summary: %q", got)
+	}
+}
+
+// The page names the view that says what the card with the focus shows, so that g E opens it.
+func TestFeedNamesTheViewOfACard(t *testing.T) {
+	s := fakeSnap{records: map[string][]domain.Record{"turn": {{Kind: "turn", ID: "tr1", Props: map[string]any{"prompt": "Why?", "paneId": "p1"}}}}}
+	full, modal := Specs(composer.New())
+	p, m := full.New().(*Page), modal.New()
+	if got := p.Facts(s).View; got != "turn.feed" {
+		t.Errorf("a card is drawn by %q, want turn.feed", got)
+	}
+	if got := m.Facts(s).View; got != "turn.open" {
+		t.Errorf("the modal is drawn by %q, want turn.open", got)
+	}
+	m.Do(CycleView(), s)
+	p.cycleKeyView(cardViewKey(s.records["turn"][0]))
+	if card, open := p.Facts(s).View, m.Facts(s).View; card != "" || open != "" {
+		t.Errorf("a conversation is drawn by %q and %q, want no view", card, open)
 	}
 }

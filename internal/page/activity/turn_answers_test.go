@@ -61,3 +61,25 @@ func TestReportRowIsTitledByItsTurn(t *testing.T) {
 		t.Errorf("row of a report about no turn = %q, want its own title %q", got, alone.Title())
 	}
 }
+
+// The page names the views that draw the row with the focus and the detail beside it.
+func TestActivityNamesTheViewsOfARow(t *testing.T) {
+	s := sampleSnapshot()
+	s.records = append(s.records, domain.Record{Kind: "turn", ID: "tr1", Props: map[string]any{"paneId": "px"}})
+	wide, narrow := &Page{lastW: 200, lastH: 50}, &Page{lastW: 60, lastH: 50}
+	for _, c := range []struct {
+		p           *Page
+		rec         domain.Record
+		row, detail string
+	}{
+		{wide, domain.Record{Kind: "turn", ID: "tr1"}, "turn.line", "turn.open"},
+		{narrow, domain.Record{Kind: "turn", ID: "tr1"}, "turn.line", ""},
+		{wide, domain.Record{Kind: "summary_report", ID: "rep-x", Props: map[string]any{"paneId": "px"}}, "turn.title", ""},
+		{wide, domain.Record{Kind: "summary_report", ID: "rep-y"}, "", ""},
+		{wide, domain.Record{Kind: "run", ID: "run-1"}, "", ""},
+	} {
+		if row, detail := c.p.viewsOf(c.rec, s); row != c.row || detail != c.detail {
+			t.Errorf("%s is drawn by %q and %q, want %q and %q", c.rec.Ref(), row, detail, c.row, c.detail)
+		}
+	}
+}

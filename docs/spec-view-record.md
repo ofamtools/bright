@@ -48,6 +48,10 @@ bright view edit repo.show                         # in $VISUAL or $EDITOR
 bright view export repo.show > v.json; bright view apply --file v.json
 ```
 
+`g E` works on a record page, a turn in Tasks, Feed and Activity, a report about a turn in Focus and
+Activity, and the lane squares of a task. In the modals of Feed and Focus the key is `E`. A page
+says which view it draws with in `page.Facts.View`.
+
 MCP has the same actions (`view.set` and so on). On screen, enter on a slot of a view's record
 page opens the same choices, `/` leaves only the rows that match, and TRY IT ON shows a real record with the view.
 

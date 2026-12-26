@@ -34,3 +34,20 @@ func TestPreviewOfATurnShowsWhatTheTurnViewSays(t *testing.T) {
 		t.Errorf("modal of a turn without an answer:\n%s", got)
 	}
 }
+
+// The page names the view that draws the row with the focus, and the modal its own.
+func TestFocusNamesTheViewOfARow(t *testing.T) {
+	turn := domain.Record{Kind: "turn", ID: "tr1", Props: map[string]any{"prompt": "Why?"}}
+	about := domain.Record{Kind: "summary_report", ID: "rep1", Props: map[string]any{"sourceKind": "turn", "sourceId": "tr1"}}
+	alone := domain.Record{Kind: "summary_report", ID: "rep2", Props: map[string]any{"headline": "Weekly digest"}}
+	for _, c := range []struct {
+		rec        domain.Record
+		row, modal string
+	}{{about, "turn.title", "turn.open"}, {alone, "", ""}} {
+		s := data{records: []domain.Record{turn, c.rec}}
+		full, preview := Specs()
+		if row, modal := full.New().Facts(s).View, preview.New().Facts(s).View; row != c.row || modal != c.modal {
+			t.Errorf("%s: row drawn by %q and modal by %q, want %q and %q", c.rec.ID, row, modal, c.row, c.modal)
+		}
+	}
+}

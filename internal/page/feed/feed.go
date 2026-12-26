@@ -219,6 +219,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 			}
 		} else {
 			f.Focused, f.HasFocused = tr, true
+			f.View = p.cardView(tr, s)
 		}
 	}
 	return f

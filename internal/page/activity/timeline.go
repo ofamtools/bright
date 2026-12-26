@@ -357,7 +357,7 @@ func entrySummary(rec domain.Record, s page.Snapshot) string {
 		if owner := cmp.Or(s.TaskTitle(rec.StringProp("taskId")), s.PaneTitle(rec.StringProp("paneId"))); owner != "" {
 			parts = append(parts, owner)
 		}
-		if body := singleLine(strings.Join(turnSays(rec, "line", "turn.line", s), " ")); body != "" {
+		if body := singleLine(strings.Join(turnSays(rec, "line", turnLineView, s), " ")); body != "" {
 			parts = append(parts, body)
 		}
 		return strings.Join(parts, " · ")
@@ -614,7 +614,7 @@ func entryPreviewText(e entry, s page.Snapshot) string {
 		}
 		addBlock("", strings.Join(lines, "\n"))
 	case "turn":
-		addBlock("", strings.Join(turnSays(rec, "open", "turn.open", s), "\n"))
+		addBlock("", strings.Join(turnSays(rec, "open", turnOpenView, s), "\n"))
 	case "question", "decision":
 		addBlock("Details:", rec.StringProp("details"))
 		addBlock("Answer:", rec.StringProp("answer"))

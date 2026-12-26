@@ -9,6 +9,7 @@ import (
 
 	"bright/internal/dispatch"
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/page/agents"
 	"bright/internal/page/picker"
 	"bright/internal/view"
@@ -33,23 +34,36 @@ func (a *App) viewAction(actionID string, args map[string]any) (dispatch.Result,
 // openViewInFront opens the page of a view: the one that args name, or else the one that
 // draws what is in front.
 func (a *App) openViewInFront(args map[string]any) (dispatch.Result, bool, error) {
-	id := ""
-	if len(args) == 0 {
-		f, _ := a.hostedFacts()
-		if a.tasksModalOpen() {
-			f, _ = a.modalFacts(overlayTasks)
-		}
-		if id = f.View; id == "" {
-			return dispatch.Result{}, true, errors.New("no view draws this. Record pages and the cards of turns have one")
-		}
-	} else {
-		var err error
-		if id, err = a.dispatcher.ViewFor(a.ctxBG(), args); err != nil {
+	if len(args) > 0 {
+		id, err := a.dispatcher.ViewFor(a.ctxBG(), args)
+		if err != nil {
 			return dispatch.Result{}, true, err
 		}
+		return dispatch.Result{Message: a.openViewPage(id)}, true, nil
 	}
+	f, inModal := a.modalFacts(a.ui.currentOverlay())
+	if !inModal {
+		f, _ = a.hostedFacts()
+	}
+	switch {
+	case f.View == "":
+		return dispatch.Result{}, true, errors.New("no view draws this. Record pages and the texts of turns have one")
+	case f.DetailView != "" && f.DetailView != f.View:
+		a.openPicker("Which view?", "Two views draw this", []picker.Item{
+			{ID: f.View, Label: f.View, Detail: "the row"},
+			{ID: f.DetailView, Label: f.DetailView, Detail: "the detail beside it"},
+		}, func(it picker.Item) { a.setStatus(a.openViewPage(it.ID), false) })
+		return dispatch.Result{Message: "The row and its detail have a view each"}, true, nil
+	}
+	if inModal {
+		a.tellOpenModal(page.Command{Name: "close"})
+	}
+	return dispatch.Result{Message: a.openViewPage(f.View)}, true, nil
+}
+
+func (a *App) openViewPage(id string) string {
 	a.openRecordShow(domain.Ref{Kind: "view", ID: id})
-	return dispatch.Result{Message: "View " + id + " · enter on a slot changes it · backspace goes back"}, true, nil
+	return "View " + id + " · enter on a slot changes it · backspace goes back"
 }
 
 // openSlotMenu lists what can be done with one slot of a view.

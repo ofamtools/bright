@@ -391,6 +391,15 @@ func cardPreviewLines(tr domain.Record, width int, s page.Snapshot) (promptLines
 	return promptLines, respLines
 }
 
+// cardView is the ID of the view that says what a card shows, "" while the card shows its
+// conversation, its terminal or, in the stacked layout, everything.
+func (p *Page) cardView(tr domain.Record, s page.Snapshot) string {
+	if columns := feedLayoutMode(s) == "columns"; columns && p.cardViewMode(tr) != viewSummary || !columns && p.expanded[tr.ID] {
+		return ""
+	}
+	return view.ShapedID(s, tr.Kind, "feed", turnFeedView)
+}
+
 // exchangeLines is the whole turn as its view says it (turn.open), for the modal.
 func exchangeLines(tr domain.Record, width int, s page.Snapshot) []string {
 	if shown, ok := s.Record(tr.Ref()); ok && tr.Kind == "turn" {

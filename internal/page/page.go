@@ -228,6 +228,8 @@ type Facts struct {
 	Insets bool
 	// View is the ID of the view that draws what has the focus, or the whole page, if one does.
 	View string
+	// DetailView is the ID of the view that draws the focused row once more, in a detail beside it.
+	DetailView string
 	// Extra holds the page's own guard names for Key.When.
 	Extra map[string]string
 }

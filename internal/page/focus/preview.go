@@ -13,7 +13,11 @@ import (
 	"bright/internal/vt"
 )
 
-const jump = 8 // lines of a half-page scroll
+const (
+	jump = 8 // lines of a half-page scroll
+
+	turnOpenView = "turn.open" // says what the modal shows of a turn
+)
 
 // Preview is the modal that shows one item in full, with a focusable Linked Items dot bar container.
 type Preview struct {
@@ -50,6 +54,7 @@ func previewKeys() []page.Key {
 	add(page.Command{Name: "stop"}, "x")
 	add(page.Command{Name: "ask"}, "X")
 	add(page.Command{Name: "open"}, "enter")
+	add(page.Command{Name: "its_view"}, "E")
 	return keys
 }
 
@@ -58,6 +63,9 @@ func (v *Preview) Facts(s page.Snapshot) page.Facts {
 	f := page.Facts{Focused: rec, HasFocused: ok}
 	if ok {
 		f.Extra = map[string]string{"hasRecord": "true"}
+		if len(talkOf(rec, s)) > 0 {
+			f.View = view.ShapedID(s, "turn", "open", turnOpenView)
+		}
 	}
 	return f
 }
@@ -199,6 +207,8 @@ func (v *Preview) command(in page.Command, rec domain.Record, s page.Snapshot) [
 		return []page.Effect{page.Run{Action: "summary.dont_care", Args: args}, page.Close{}}
 	case "delete":
 		return []page.Effect{page.Bound{Action: "record.delete"}}
+	case "its_view":
+		return []page.Effect{page.Bound{Action: "view.open"}}
 	case "visit":
 		if rec.Kind == "service" {
 			return run("service.open", rec)
@@ -301,7 +311,7 @@ func talkLines(rec domain.Record, w int, s page.Snapshot) []talkLine {
 		if pane := turn.StringProp("paneId"); pane != "" && i == len(talk)-1 {
 			tail = s.RecentLines(pane, 12)
 		}
-		for _, l := range view.Shaped(s, turn, "open", "turn.open", view.Tail("focus", tail)).Lines(textWidth(w)) {
+		for _, l := range view.Shaped(s, turn, "open", turnOpenView, view.Tail("focus", tail)).Lines(textWidth(w)) {
 			out = append(out, talkLine{text: l.Text(), viewed: &l})
 		}
 	}
@@ -406,7 +416,7 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 		}
 	}
 
-	footer := "enter deep-link · U toggle read · D don't care · j/k scroll · ,/. dots · space/esc close"
+	footer := "enter deep-link · U toggle read · D don't care · E its view · j/k scroll · ,/. dots · space/esc close"
 	if rec.Kind == "service" {
 		footer = "o open URL · x stop service · X ask agent to stop · enter show · space/esc close"
 	}

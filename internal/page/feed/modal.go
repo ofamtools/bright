@@ -9,6 +9,7 @@ import (
 	"bright/internal/domain"
 	"bright/internal/page"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 )
 
@@ -56,6 +57,7 @@ func cardKeys() []page.Key {
 	add("", page.Command{Name: "bottom"}, "G")
 	add("", page.Command{Name: "enter"}, "enter")
 	add("", page.Command{Name: "attach"}, "i", "a")
+	add("", page.Command{Name: "its_view"}, "E")
 	return keys
 }
 
@@ -81,7 +83,11 @@ func (m *Card) Facts(s page.Snapshot) page.Facts {
 			extra["pane"] = paneID
 		}
 	}
-	return page.Facts{Focused: rec, HasFocused: ok, Extra: extra}
+	f := page.Facts{Focused: rec, HasFocused: ok, Extra: extra}
+	if ok && m.view == viewSummary {
+		f.View = view.ShapedID(s, rec.Kind, "open", turnOpenView)
+	}
+	return f
 }
 
 func (m *Card) record(s page.Snapshot) (domain.Record, bool) {
@@ -259,6 +265,8 @@ func (m *Card) command(c page.Command, rec domain.Record, s page.Snapshot) []pag
 	case "cycle_view_status":
 		next := m.cycleView()
 		return []page.Effect{page.Status{Text: "Expanded card view -> " + modalViewLabel(next)}}
+	case "its_view":
+		return []page.Effect{page.Bound{Action: "view.open"}}
 	case "zoom_status":
 		m.zoom = !m.zoom
 		return []page.Effect{page.Status{Text: fmt.Sprintf("Expanded card zoom=%v", m.zoom)}}
@@ -517,7 +525,7 @@ func (m *Card) Draw(c page.Canvas, s page.Snapshot) {
 		}
 	}
 
-	footer := "r reply · f cycle view (3) · z zoom · j/k scroll · ,/. focus dots · enter open/attach · * star · space collapse"
+	footer := "r reply · f cycle view (3) · E its view · z zoom · j/k scroll · ,/. focus dots · enter open/attach · * star · space collapse"
 	if viewMode == viewPTY {
 		sideHint := ""
 		if primaryShell != nil {
