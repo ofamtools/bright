@@ -1,4 +1,24 @@
 [
+{"version":"v0.3.135","since":"v0.3.134",
+"keys":[
+{"what":"new","now":{"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+,{"what":"new","now":{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+,{"what":"new","now":{"id":"bind.checklist_item.fold_open","title":"expand tree","action":"checklist_item.fold","key":"z o","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+,{"what":"new","now":{"id":"bind.checklist_item.fold_open_all","title":"expand all","action":"checklist_item.fold","key":"z R","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+,{"what":"new","now":{"id":"bind.checklist_item.fold_toggle","title":"toggle fold","action":"checklist_item.fold","key":"z a","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.checklists_done_bottom","title":"Checklists Completed Section at Bottom","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_gutter_styling","title":"Checklists Left-Gutter Status Bar","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_keep_spacers","title":"Keep Checklists Blank Spacers","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_root_spacing","title":"Checklists Root Group Spacing","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_sticky_ancestors","title":"Checklists Sticky Ancestor Headers","value":true}}
+,{"what":"new","now":{"id":"ui.checklists_tree_folding","title":"Checklists Tree Folding","value":true}}
+,{"what":"new","now":{"id":"ui.tasks_dock_gutter","title":"Tasks Dock Status & Conversation Gutter","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"checklist_item.fold","title":"Fold or unfold checklist subtree"}}
+]},
 {"version":"v0.3.134","since":"v0.3.133"},
 {"version":"v0.3.133","since":"v0.3.132"},
 {"version":"v0.3.132","since":"v0.3.131"},

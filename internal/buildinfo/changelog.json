@@ -1,5 +1,70 @@
 [
 {
+  "version": "v0.3.135",
+  "date": "2026-12-26",
+  "summary": "[[Checklists]] matches the [[Tasks]] tree, and the [[Active Panes]] dock gets a status and conversation gutter",
+  "changes": [
+    {
+      "text": "[[Checklists]] items now indent with `tab`/`backtab`, fold with `z a`/`z c`/`z o`/`z M`/`z R`, and merge empty rows with `backspace` (`ui.checklists_tree_folding`)",
+      "where": "Checklists ({page:checklists})",
+      "open": "checklists",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "moves from the list sidebar into its items"
+        },
+        {
+          "key": "o",
+          "does": "adds a new item below and starts typing"
+        },
+        {
+          "key": "tab",
+          "does": "nests the item and its children under the item above without losing typed text (backtab moves it out)"
+        },
+        {
+          "key": "esc",
+          "does": "leaves typing"
+        },
+        {
+          "key": "z a",
+          "does": "folds or opens the nested tree (`z c`/`z o` close or open one, `z M`/`z R` fold or open all in this list)"
+        }
+      ],
+      "expect": "Nested children move with their parent on indent/outdent, folding hides nested items with a count, and backspace on an empty item merges into the line above unless it has children.",
+      "setting": "ui.checklists_tree_folding",
+      "feature": "Checklists"
+    },
+    {
+      "text": "[[Checklists]] wraps long items, pins scrolled-off parents, shows a left state bar, and groups finished trees at the bottom (`ui.checklists_done_bottom`)",
+      "where": "Checklists ({page:checklists})",
+      "open": "checklists",
+      "steps": [
+        {
+          "key": "enter",
+          "does": "focuses the items in a checklist"
+        },
+        {
+          "key": "space",
+          "does": "cycles a root item to its final state"
+        }
+      ],
+      "expect": "Finished root trees move under a bottom divider, unfocused items show a left status bar (`ui.checklists_gutter_styling`), long text wraps, and scrolling pins parent items at the top (`ui.checklists_sticky_ancestors`).",
+      "setting": "ui.checklists_done_bottom",
+      "feature": "Checklists"
+    },
+    {
+      "text": "The [[Active Panes]] dock on [[Tasks]] now shows a left status rail and conversation gutter (`ui.tasks_dock_gutter`)",
+      "where": "Tasks ({page:tasks}), Active Panes at the bottom",
+      "open": "tasks",
+      "look": "Each live pane row has a left status rail and an aligned column before the pane name: `?` for open asks, `●` for unread replies, `◷` for a queued message, `✓` when read, `…` waiting for a reply, and `≡N` for turn count. The dock header also adds unread and ask counts.",
+      "expect": "Columns line up across all live panes, and only turns that have an answer count as unread.",
+      "setting": "ui.tasks_dock_gutter",
+      "feature": "Active Panes"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.134",
   "date": "2026-12-26",
   "summary": "[[Pipelines]] wait while an agent's background work still runs",

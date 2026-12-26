@@ -1,6 +1,11 @@
-{"version":"v0.3.134",
+{"version":"v0.3.135",
 "keys":[
-{"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
+{"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
+,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
+,{"id":"bind.checklist_item.fold_open","title":"expand tree","action":"checklist_item.fold","key":"z o","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
+,{"id":"bind.checklist_item.fold_open_all","title":"expand all","action":"checklist_item.fold","key":"z R","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
+,{"id":"bind.checklist_item.fold_toggle","title":"toggle fold","action":"checklist_item.fold","key":"z a","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
+,{"id":"bind.dot.open.enter","title":"open dot","action":"dot.open","key":"enter","mode":"normal","when":"dotFocused"}
 ,{"id":"bind.feed.empty.pick_profile","title":"pick profile","action":"feed.pick_profile","key":"m","mode":"normal","when":"page==feed && !hasFocus"}
 ,{"id":"bind.feed.empty.pick_target","title":"pick target","action":"feed.pick_target","key":"t","mode":"normal","when":"page==feed && !hasFocus"}
 ,{"id":"bind.feed.empty.pick_task","title":"pick task","action":"feed.pick_task","key":"K","mode":"normal","when":"page==feed && !hasFocus"}
@@ -446,7 +451,13 @@
 ,{"id":"ui.by_pane_topic_rows","title":"Topic Rows in By Pane","value":true}
 ,{"id":"ui.by_pane_topics","title":"Topics in By Pane","value":true}
 ,{"id":"ui.changelog_rich_terms","title":"Style Key Terms in Changelog","value":true}
+,{"id":"ui.checklists_done_bottom","title":"Checklists Completed Section at Bottom","value":true}
+,{"id":"ui.checklists_gutter_styling","title":"Checklists Left-Gutter Status Bar","value":true}
+,{"id":"ui.checklists_keep_spacers","title":"Keep Checklists Blank Spacers","value":true}
+,{"id":"ui.checklists_root_spacing","title":"Checklists Root Group Spacing","value":true}
 ,{"id":"ui.checklists_split","title":"Checklists Split Sidebar","value":true}
+,{"id":"ui.checklists_sticky_ancestors","title":"Checklists Sticky Ancestor Headers","value":true}
+,{"id":"ui.checklists_tree_folding","title":"Checklists Tree Folding","value":true}
 ,{"id":"ui.command_keys_first","title":"Command List Shows Keys First","value":true}
 ,{"id":"ui.command_target","title":"Command List Shows Its Target","value":true}
 ,{"id":"ui.confirm_destructive","title":"Confirm Destructive Actions","value":true}
@@ -548,6 +559,7 @@
 ,{"id":"ui.tasks_active_panes_dock","title":"Tasks Active Panes Dock","value":true}
 ,{"id":"ui.tasks_cmd_strip","title":"Tasks Command Strip","value":"focused"}
 ,{"id":"ui.tasks_detail_right","title":"Show Full Task Body in Right Column","value":false}
+,{"id":"ui.tasks_dock_gutter","title":"Tasks Dock Status & Conversation Gutter","value":true}
 ,{"id":"ui.tasks_drawer_width_pct","title":"Tasks Drawer Width (%)","value":42}
 ,{"id":"ui.tasks_expand_max_lines","title":"Focused Task Max Lines","value":8}
 ,{"id":"ui.tasks_gutter_styling","title":"Tasks Gutter & Priority Styling","value":true}
@@ -608,6 +620,7 @@
 ,{"id":"check_in.fresh_agent","title":"Give a step to a fresh agent"}
 ,{"id":"check_in.go_on","title":"Let a step go on"}
 ,{"id":"check_in.list","title":"List the check-ins of a run"}
+,{"id":"checklist_item.fold","title":"Fold or unfold checklist subtree"}
 ,{"id":"cli_action.run","title":"Run CLI action"}
 ,{"id":"command.create","title":"Save CLI command"}
 ,{"id":"command.list","title":"List saved CLI commands"}
