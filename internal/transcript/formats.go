@@ -84,14 +84,16 @@ var reSession = regexp.MustCompile(`[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$
 
 func readClaude(c *conversation, line []byte) {
 	var l struct {
-		Type      string    `json:"type"`
-		Subtype   string    `json:"subtype"`
-		Sidechain bool      `json:"isSidechain"`
-		Meta      bool      `json:"isMeta"`
-		Compact   bool      `json:"isCompactSummary"`
-		UUID      string    `json:"uuid"`
-		PromptID  string    `json:"promptId"`
-		At        time.Time `json:"timestamp"`
+		Type      string          `json:"type"`
+		Subtype   string          `json:"subtype"`
+		Sidechain bool            `json:"isSidechain"`
+		Meta      bool            `json:"isMeta"`
+		Compact   bool            `json:"isCompactSummary"`
+		UUID      string          `json:"uuid"`
+		PromptID  string          `json:"promptId"`
+		At        time.Time       `json:"timestamp"`
+		Operation string          `json:"operation"`
+		Content   json.RawMessage `json:"content"`
 		Origin    struct {
 			Kind string `json:"kind"`
 		} `json:"origin"`
@@ -117,8 +119,20 @@ func readClaude(c *conversation, line []byte) {
 	}
 	byPerson := func(kind string) bool { return kind == "" || kind == "human" }
 	switch l.Type {
+	case "queue-operation": // a line of its own, before the message is anywhere else
+		switch prompt := Typed(messageText(l.Content)); l.Operation {
+		case "enqueue":
+			c.enqueue(prompt, l.At)
+		case "remove":
+			c.dequeue(prompt)
+		case "popAll": // the person took them back to change them
+			c.dequeueAll()
+		}
 	case "user":
 		c.now(l.At)
+		if l.PromptID != "" {
+			c.run(l.PromptID)
+		}
 		text := messageText(l.Message.Content)
 		switch {
 		case strings.HasPrefix(text, "[Request interrupted by user"):

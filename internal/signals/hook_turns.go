@@ -83,6 +83,13 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 		return "", !busy && ev.step == ""
 	}
 	target, ok := answeredTurn(turns, *ev)
+	var owners *owners
+	var ended *stopped
+	known := true
+	if ev.step == stepAnswer || ev.step == stepFailure || ev.step == stepInterrupt {
+		owners, ended, ok = e.stoppedOn(ctx, turns, *ev)
+		target, known = ended.work()
+	}
 	if !ok {
 		return "", true
 	}
@@ -93,13 +100,21 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 	if ev.step != "" {
 		patch[domain.StoppedAtProp] = e.now().UTC().Format(time.RFC3339Nano)
 	}
+	if owners != nil {
+		if id := owners.ownID(target); id != "" {
+			patch["promptId"] = id
+		}
+	}
 	switch ev.step {
 	case stepAnswer, stepFailure:
-		before, last := "", true
+		before, last := "", !ended.goesOn()
+		if !known {
+			ev.Response = "" // a wrong answer is worse than none
+		}
 		if hasOwnAnswer(target) {
 			before = strings.TrimSpace(target.StringProp("response"))
 		}
-		if ev.step == stepAnswer && ev.Response == "" {
+		if ev.step == stepAnswer && ev.Response == "" && known {
 			ev.Response, last = e.answerInFile(ctx, turns, target, *ev, patch)
 			defer func() { e.settle(ctx, pane.ID, &ending{open: ev.background, final: ev.final}) }()
 		}
@@ -128,7 +143,14 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 			if tr.ID == target.ID {
 				continue
 			}
+			lost := owners.lost(tr)
+			if ended.before(tr) && !lost {
+				continue // it has its own answer, or none yet
+			}
 			patch := map[string]any{}
+			if lost {
+				patch["status"], patch[domain.TextStateProp] = "idle", domain.TextScreen
+			}
 			if tr.BoolProp(domain.HookOpenProp) {
 				patch[domain.HookOpenProp], patch[domain.OverByProp] = false, domain.OverByNext
 			}
@@ -138,7 +160,7 @@ func (e *Extractor) recordToolTurn(ctx context.Context, pane domain.Record, ev *
 				if open && len(patch) > 0 {
 					e.markWhole(patch)
 				}
-			case sameRun(tr, target) && tr.StringProp(domain.AnsweredWithProp) == "" && ev.Response != "":
+			case !lost && owners.sameRun(tr, target) && tr.StringProp(domain.AnsweredWithProp) == "" && ev.Response != "":
 				answeredWith(patch, target.ID)
 				patch[domain.OverByProp] = domain.OverByNext
 				e.markWhole(patch)
@@ -176,10 +198,6 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 		return resume()
 	}
 	repeated := hasCurrent && !otherSession && current.StringProp("prompt") == text
-	if repeated && ev.PromptID != "" && ev.PromptID == current.StringProp("promptId") {
-		return resume() // the same event a second time
-	}
-
 	typed, found := typedTurn(turns, text, e.now())
 	for waited := time.Duration(0); !found && waited < typedTurnWait; waited += typedTurnPoll {
 		time.Sleep(typedTurnPoll)
@@ -188,6 +206,8 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 	switch {
 	case !found && otherSession && busy:
 		return "", false // nobody typed it here: an agent run by the agent of this pane
+	case repeated && ev.PromptID != "" && ev.PromptID == current.StringProp("promptId") && !(found && typedPrompt(typed.StringProp("prompt")) == text):
+		return resume() // the same event a second time, not the same words sent again
 	case !found && repeated && ev.PromptID == "":
 		return resume() // Antigravity repeats the last prompt when it wakes itself up
 	}
@@ -228,6 +248,9 @@ func (e *Extractor) recordToolPrompt(ctx context.Context, pane domain.Record, ev
 			if typed.StringProp(key) != "" {
 				props[key] = ""
 			}
+		}
+		if typed.StringProp("harness") == "" { // without it nobody can read the file
+			props["harness"] = ev.Harness
 		}
 		if typed.StringProp("prompt") != text {
 			if _, titled := typed.Props["title"]; titled {

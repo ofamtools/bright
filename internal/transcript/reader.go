@@ -54,6 +54,13 @@ func (r *Reader) Path() string          { return r.path }
 func (r *Reader) Session() string       { return SessionOf(r.tool, r.path) }
 func (r *Reader) Exchanges() []Exchange { return r.talk.exchanges() }
 
+// Began is the place of a run among all runs of the conversation, from 1; 0 is an unknown one.
+func (r *Reader) Began(run string) int { return r.talk.began(run) }
+
+// Waiting are the messages that the person sent and the agent has not begun with. One that is
+// stopped left the line without that.
+func (r *Reader) Waiting() []Exchange { return r.talk.waiting() }
+
 // Read takes in what is new. The first time that is at most the last tail bytes; 0 means all.
 func (r *Reader) Read(tail int64) error {
 	f, err := os.Open(r.path)

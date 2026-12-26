@@ -44,7 +44,9 @@ func Missing(turn domain.Record) bool {
 		return false
 	}
 	cut := func(key string) bool { return strings.HasSuffix(turn.StringProp(key), cutMark) }
-	return !domain.PromptFromAgent(turn) || !domain.AnswerFromAgent(turn) || cut("prompt") || cut("response")
+	state := turn.StringProp(domain.TextStateProp)
+	empty := strings.TrimSpace(turn.StringProp("response")) == "" && (state == domain.TextWhole || state == domain.TextScreen)
+	return empty || !domain.PromptFromAgent(turn) || !domain.AnswerFromAgent(turn) || cut("prompt") || cut("response")
 }
 
 // Whole is the turn with its whole prompt and response, from the store or from the file of
@@ -133,7 +135,10 @@ func (f *Finder) whole(turn domain.Record) (copied domain.Record, own bool) {
 	copied = turn.Clone()
 	found, err := f.Find(turn)
 	if err != nil {
-		copied.Props[NoteProp] = err.Error() + " This is what Bright stored."
+		copied.Props[NoteProp] = err.Error()
+		if turn.StringProp("response") != "" {
+			copied.Props[NoteProp] = err.Error() + " This is what Bright stored."
+		}
 		return copied, false
 	}
 	x := found.Exchange()

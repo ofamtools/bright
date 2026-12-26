@@ -46,6 +46,16 @@ func (f Talk) Ask(id, text string, at time.Time) {
 	f.line(map[string]any{"type": "user", "promptId": id, "timestamp": stamp(at), "message": map[string]any{"content": text}})
 }
 
+// Wait puts a prompt in line while the agent works. Ask or Queue takes it out.
+func (f Talk) Wait(text string, at time.Time) {
+	f.line(map[string]any{"type": "queue-operation", "operation": "enqueue", "content": text, "timestamp": stamp(at)})
+}
+
+// TakeBack is the person who takes all waiting prompts out of the line.
+func (f Talk) TakeBack() {
+	f.line(map[string]any{"type": "queue-operation", "operation": "popAll", "timestamp": stamp(time.Now())})
+}
+
 // Queue is a prompt that was sent while the agent worked.
 func (f Talk) Queue(id, text string, at time.Time) {
 	f.line(map[string]any{"type": "attachment", "uuid": id, "timestamp": stamp(at),
