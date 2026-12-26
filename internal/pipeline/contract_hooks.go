@@ -254,15 +254,19 @@ type contractGuard struct {
 	pipeLockedFiles []string
 	pipeContractSHA string
 	gitRunner       GitRunner
-	commits         map[string]*StepCommit // of steps that began and did not commit yet
+	files           *runFiles
 }
 
-func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec domain.Record, cwd string, gitRunner GitRunner) (contractGuard, error) {
+func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec domain.Record, cwd string, steps []StepSpec, gitRunner GitRunner) (contractGuard, error) {
+	files, err := newRunFiles(ctx, st, runRec.Ref(), steps, gitRunner)
+	if err != nil {
+		return contractGuard{}, err
+	}
 	cg := contractGuard{
 		pipeLockedFiles: parseStringList(pipeRec.Props["lockedFiles"]),
 		pipeContractSHA: strings.TrimSpace(pipeRec.StringProp("contractSHA")),
 		gitRunner:       gitRunner,
-		commits:         map[string]*StepCommit{},
+		files:           files,
 	}
 	if len(cg.pipeLockedFiles) == 0 {
 		return cg, nil
@@ -285,11 +289,10 @@ func newContractGuard(ctx context.Context, st *store.Store, pipeRec, runRec doma
 	return cg, nil
 }
 
-func commitKey(stepCwd string, step StepSpec) string {
-	return stepCwd + "\x00" + step.ID + "\x00" + step.Name
-}
-
 func (cg contractGuard) preStep(ctx context.Context, stepCwd string, step StepSpec) (stepLocked []string, stepSHA string, err error) {
+	if err := cg.files.note(ctx, stepCwd, step.CommitAfterStep); err != nil {
+		return nil, "", err
+	}
 	if step.RequireCleanTree {
 		if err := CheckCleanTree(ctx, stepCwd, cg.gitRunner); err != nil {
 			return nil, "", err
@@ -315,13 +318,6 @@ func (cg contractGuard) preStep(ctx context.Context, stepCwd string, step StepSp
 			stepSHA = baseSHA
 		}
 	}
-	// When a step fails and is tried again, what the first try changed is its own work too.
-	if key := commitKey(stepCwd, step); step.CommitAfterStep && cg.commits[key] == nil {
-		if cg.commits[key], err = BeginStepCommit(ctx, stepCwd, cg.gitRunner); err != nil {
-			delete(cg.commits, key)
-			return nil, "", err
-		}
-	}
 	return stepLocked, stepSHA, nil
 }
 
@@ -337,12 +333,11 @@ func (cg contractGuard) postStep(ctx context.Context, stepCwd, runID string, ste
 		}
 	}
 	if step.CommitAfterStep {
-		msg, key := CheckpointCommitMessage(runID, step.ID, step.Name), commitKey(stepCwd, step)
-		committed, left, err := cg.commits[key].Commit(ctx, msg)
+		msg := CheckpointCommitMessage(runID, step.ID, step.Name)
+		committed, left, err := cg.files.commit(ctx, stepCwd, msg)
 		if err != nil {
 			return "", err
 		}
-		delete(cg.commits, key)
 		if committed {
 			log.AttemptLog = append(log.AttemptLog, "checkpoint: "+msg)
 			if strings.TrimSpace(out) == "" {

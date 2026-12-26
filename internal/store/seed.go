@@ -123,6 +123,7 @@ func SeedDefaults(ctx context.Context, s *Store) error {
 	ensureNounProp("run", map[string]any{"name": "useWorktree", "type": string(domain.PropBool)})
 	ensureNounProp("run", map[string]any{"name": "worktreeId", "type": string(domain.PropRef), "targetKind": "worktree"})
 	ensureNounProp("run", map[string]any{"name": "worktreePath", "type": string(domain.PropPath)})
+	ensureNounProp("run", map[string]any{"name": "filesBefore", "type": string(domain.PropJSON)})
 	ensureNounProp("run", map[string]any{"name": "branch", "type": string(domain.PropString)})
 	if err := seedDefaultPrompts(ctx, s); err != nil {
 		return err
@@ -847,6 +848,7 @@ func defaultNouns() []domain.NounSchema {
 				{Name: "worktreePath", Type: domain.PropPath},
 				{Name: "branch", Type: domain.PropString},
 				{Name: "stepLogs", Type: domain.PropJSON},
+				{Name: "filesBefore", Type: domain.PropJSON, Description: "Files that were changed and not committed when the run came to a worktree. Its commits leave them out"},
 				{Name: "artifactsDir", Type: domain.PropPath},
 				{Name: "manifestPath", Type: domain.PropPath},
 			},

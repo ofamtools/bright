@@ -272,7 +272,7 @@ func (e *Engine) RunForTask(ctx context.Context, pipelineID, taskID string) (dom
 	finalStatus := "passed"
 	finalSummary := fmt.Sprintf("Completed all %d steps.", len(steps))
 
-	guard, preflightErr := newContractGuard(ctx, e.store, pipeRec, runRec, cwd, gitRunner)
+	guard, preflightErr := newContractGuard(ctx, e.store, pipeRec, runRec, cwd, steps, gitRunner)
 	seqScope := Scope{
 		Args: map[string]any{
 			"pipelineId": pipelineID,

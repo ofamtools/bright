@@ -230,15 +230,6 @@ func TestRequireCleanTreeAndCommitAfterStepHooks(t *testing.T) {
 	if err := CheckCleanTree(ctx, t.TempDir(), nil); err != nil {
 		t.Fatalf("CheckCleanTree under BRIGHT_NO_EXEC=1 should skip cleanly, got %v", err)
 	}
-	step, err := BeginStepCommit(ctx, t.TempDir(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	committed, _, err := step.Commit(ctx, "checkpoint")
-	if err != nil || committed {
-		t.Fatalf("StepCommit under BRIGHT_NO_EXEC=1 should skip cleanly, got committed=%v err=%v", committed, err)
-	}
-
 	// Injectable runner: dirty tree blocks requireCleanTree.
 	dirtyRunner := func(_ context.Context, _ string, args ...string) (string, error) {
 		if len(args) >= 2 && args[0] == "status" && args[1] == "--porcelain" {
