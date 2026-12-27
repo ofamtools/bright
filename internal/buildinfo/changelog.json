@@ -1,5 +1,51 @@
 [
 {
+  "version": "v0.3.146",
+  "date": "2026-12-27",
+  "summary": "[[Resume After Update]] brings you back to the same page after `g U`, and the [[Update Badge]] flags waiting updates",
+  "changes": [
+    {
+      "text": "[[Resume After Update]] brings Bright back to your page, filters, selected row, back history, and drafts after `g U` (`ui.resume_after_update`)",
+      "where": "Any page, such as Tasks ({page:tasks}), before pressing g U",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "j or k",
+          "does": "moves to a task row (or open a filter, detail view, or draft)"
+        },
+        {
+          "key": "g U",
+          "does": "reloads Bright into the installed version"
+        }
+      ],
+      "expect": "Bright reopens on the same page, selected row, filters, search, back history, and unsaved drafts instead of Focus; turning `ui.resume_after_update` off or starting Bright fresh opens on Focus.",
+      "setting": "ui.resume_after_update",
+      "feature": "Resume After Update"
+    },
+    {
+      "text": "The `bright` [[Update Badge]] shows moving colors while a newer version waits, and opens About when clicked (`ui.update_badge`)",
+      "where": "Top bar or side tabs, and Config ({page:config}) for `ui.update_badge`",
+      "open": "config",
+      "steps": [
+        {
+          "does": "click the `bright` badge in the top bar (or unfolded side tabs) to open About"
+        },
+        {
+          "key": "esc",
+          "does": "closes About"
+        },
+        {
+          "does": "set `ui.update_badge` in Config to `animated`, `gradient`, `plain`, or `off`"
+        }
+      ],
+      "expect": "Clicking the `bright` badge opens About; while a newer Bright is installed than the running app or daemon, the badge (and folded `br`) shifts through colors without redrawing the window and returns to normal once updated.",
+      "setting": "ui.update_badge",
+      "feature": "Update Badge"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.145",
   "date": "2026-12-27",
   "summary": "Collision-safe [[Code Files]] upgrades, no duplicate hook files, and a [[Release]] data-ready check",
