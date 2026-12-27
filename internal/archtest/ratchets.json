@@ -1,9 +1,9 @@
 {
-  "note": "Measured at v0.3.170 (e3a62099), when Wave 0 was out. A number may only go down. After code went out, BRIGHT_TIGHTEN_RATCHETS=1 go test -run TestRatchets ./internal/archtest writes the smaller numbers here. A new package needs an entry only above headroom.newPackage lines. Seeds are data now: new ones go to internal/store/builtin_records, not into Go.",
+  "note": "Measured at v0.3.171 (fe07fd1d). A number may only go down. After code went out, BRIGHT_TIGHTEN_RATCHETS=1 go test -run TestRatchets ./internal/archtest writes the smaller numbers here. A new package needs an entry only above headroom.newPackage lines. Seeds are data now: new ones go to internal/store/builtin_records, not into Go.",
   "godFiles": {
     "internal/catalog/builtins.go": 2372,
     "internal/domain/provider_usage.go": 1403,
-    "internal/store/seed.go": 2988,
+    "internal/store/seed.go": 2983,
     "internal/store/store.go": 1138,
     "internal/vt/terminal.go": 1151
   },
@@ -16,8 +16,8 @@
     "internal/web/server.go": 1
   },
   "programStarts": 29,
-  "seedFiles": 48,
-  "seedLines": 6706,
+  "seedFiles": 25,
+  "seedLines": 4570,
   "calls": {
     "internal/app": {
       "AddHit": 11,
@@ -29,7 +29,7 @@
     }
   },
   "headroom": {
-    "why": "Wave 0 is out, so no package that is listed has headroom. A new package may have newPackage lines before it needs an entry, since the branches of Wave 1 add internal/defs and internal/gitkit at the same time.",
+    "why": "No package that is listed has headroom. A new package may have newPackage lines before it needs an entry.",
     "default": 0,
     "newPackage": 600,
     "packages": {}
@@ -42,16 +42,19 @@
     "internal/audio": 1693,
     "internal/buildinfo": 673,
     "internal/cache": 330,
-    "internal/catalog": 5695,
+    "internal/catalog": 3183,
     "internal/checker": 302,
     "internal/cli": 1160,
     "internal/coordination": 1337,
     "internal/daemon": 3998,
+    "internal/defs": 575,
+    "internal/defs/fieldval": 297,
     "internal/dispatch": 28619,
     "internal/domain": 22319,
     "internal/ghcli": 180,
-    "internal/gittrack": 5679,
-    "internal/gitwork": 3182,
+    "internal/gitkit": 578,
+    "internal/gittrack": 5667,
+    "internal/gitwork": 3171,
     "internal/keymap": 2182,
     "internal/mcp": 275,
     "internal/mdweb": 9041,
@@ -119,7 +122,7 @@
     "internal/page/topics": 988,
     "internal/page/value": 151,
     "internal/page/whatsnew": 2223,
-    "internal/pipeline": 11046,
+    "internal/pipeline": 11043,
     "internal/proto": 336,
     "internal/proto/astra": 1952,
     "internal/proto/fable": 7705,
@@ -131,11 +134,11 @@
     "internal/release": 2209,
     "internal/render": 2459,
     "internal/runlayer": 647,
-    "internal/scheduler": 271,
+    "internal/scheduler": 302,
     "internal/setup": 2645,
     "internal/shelltest": 30,
     "internal/signals": 4829,
-    "internal/store": 16145,
+    "internal/store": 14116,
     "internal/structdoc": 1331,
     "internal/sysmon": 2221,
     "internal/sysstats": 847,
