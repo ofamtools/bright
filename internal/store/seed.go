@@ -15,7 +15,7 @@ import (
 // theme, and setting exists in the store as inspectable, editable data.
 // Existing records are preserved so user edits are never overwritten.
 func SeedDefaults(ctx context.Context, s *Store) error {
-	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), compositionNouns(), []domain.NounSchema{messageNoun(), changeNoun(), topicNoun(), systemSourceNoun(), checkInNoun(), dataVersionNoun(), fileNoun(), codeFileNoun()}, queueNouns()) {
+	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), compositionNouns(), []domain.NounSchema{messageNoun(), changeNoun(), topicNoun(), systemSourceNoun(), checkInNoun(), dataVersionNoun(), fileNoun(), codeFileNoun(), queryNoun()}, queueNouns()) {
 		props := map[string]any{
 			"title":       n.Plural,
 			"labelProp":   n.EffectiveLabelProp(),
@@ -2439,6 +2439,14 @@ func defaultSettings() map[string]map[string]any {
 			"category":    "layout",
 			"description": "Tasks tree style: classic (indented tree) or outline (low-indent Markdown H1/H2 headings with bulleted leaves).",
 		},
+		"ui.tasks_list": {
+			"title":       "Tasks List",
+			"value":       "tree",
+			"valueType":   "enum",
+			"options":     []string{"tree", "roots"},
+			"category":    "layout",
+			"description": "What the Tasks page lists: tree (all tasks with their subtasks) or roots (only the root tasks that are not done; l or space opens one with all of its tasks in the same place; there l unfolds, h folds or goes back, and backspace goes back at once; ctrl+w l goes to the hub).",
+		},
 		"ui.tasks_root_spacing": {
 			"title":       "Tasks Root Whitespace",
 			"value":       true,
@@ -2480,7 +2488,7 @@ func defaultSettings() map[string]map[string]any {
 			"value":       "",
 			"valueType":   "string",
 			"category":    "appearance",
-			"description": "Comma-separated noun kinds excluded from dot strips and dot.list (e.g. pane,harness,turn). Leave empty to follow view defaults.",
+			"description": "Comma-separated noun kinds left out of dot strips and dot.list everywhere, on top of what each noun says in its own showInDotBar (always, live, never). Leave empty to follow the nouns.",
 		},
 		"ui.dot_container_focus": {
 			"title":       "Directional Container Focus",
@@ -2537,7 +2545,7 @@ func defaultSettings() map[string]map[string]any {
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "signals",
-			"description": "Update recent artifacts from the same pane in place during rapid typing or streaming instead of creating duplicate records.",
+			"description": "Update recent artifacts from the same pane in place during typing or streaming instead of creating duplicate records, and capture nothing that is still being typed.",
 		},
 		"ui.dynamic_verbs": {
 			"title":       "Expose Live Composed Verbs",

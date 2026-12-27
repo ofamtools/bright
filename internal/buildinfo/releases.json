@@ -1,4 +1,59 @@
 [
+{"version":"v0.3.161","since":"v0.3.160",
+"keys":[
+{"what":"new","now":{"id":"spec.pane.toggle_active_scope","title":"active panes","action":"pane.toggle_active_scope","key":"F a","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"signals.coalesce_seconds","title":"Seconds in Which an Edit Updates a Capture","value":15}}
+,{"what":"new","now":{"id":"ui.pane_noise_free_input_rows","title":"Noise-Free: Terminal Rows While Attached","value":8}}
+,{"what":"new","now":{"id":"ui.pane_tail_clean","title":"Last Lines of a Pane Without the Agent's Own Bars","value":true}}
+,{"what":"new","now":{"id":"ui.panes_active_only","title":"Only Active Panes","value":false}}
+,{"what":"new","now":{"id":"ui.panes_active_window","title":"How Long a Pane Stays Active","value":"10m"}}
+,{"what":"new","now":{"id":"ui.thread_card_summary","title":"Tasks > Threads: What Happened in the Thread First","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"pane.toggle_active_scope","title":"Show only active panes","key":"F a"}}
+]},
+{"version":"v0.3.160","since":"v0.3.159",
+"keys":[
+{"what":"new","now":{"id":"spec.query.open","title":"open in explorer","action":"query.open","key":"o","mode":"minor.query"}}
+,{"what":"new","now":{"id":"spec.query.run","title":"run query","action":"query.run","key":"r","mode":"minor.query"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.config_cell_focus","title":"Cell-First Focus on Config Tables","value":true}}
+,{"what":"new","now":{"id":"ui.data_query_bar","title":"Show Query Builder Bar on Data Explorer","value":true}}
+,{"what":"new","now":{"id":"ui.table_auto_expand_col","title":"Auto-Expand Focused Table Column","value":true}}
+,{"what":"changed","now":{"id":"files.track_marks","title":"Track Marked Files & Directories","value":false},"was":{"id":"files.track_marks","title":"Track Marked Files & Directories","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"query.list","title":"List saved queries"}}
+,{"what":"new","now":{"id":"query.open","title":"Open query in Data Explorer","key":"o"}}
+,{"what":"new","now":{"id":"query.run","title":"Run JSON property query","key":"r"}}
+,{"what":"new","now":{"id":"query.save","title":"Save reusable query"}}
+],
+"nouns":[
+{"what":"new","now":{"id":"query","title":"Queries"}}
+]},
+{"version":"v0.3.159","since":"v0.3.158",
+"keys":[
+{"what":"new","now":{"id":"bind.tasks.list_back","title":"all tasks","action":"task.leave_list","key":"h","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_back_arrow","title":"all tasks","action":"task.leave_list","key":"left","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded!=true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_back_now","title":"all tasks","action":"task.leave_list","key":"backspace","mode":"normal","when":"page==tasks && tasksList==one"}}
+,{"what":"new","now":{"id":"bind.tasks.list_fold","title":"fold","action":"task.fold","key":"h","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_fold_arrow","title":"fold","action":"task.fold","key":"left","mode":"normal","when":"page==tasks && tasksList==one && taskUnfolded==true && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_open","title":"open task","action":"task.fold","key":"l","mode":"normal","when":"page==tasks && tasksList==roots && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_open_arrow","title":"open task","action":"task.fold","key":"right","mode":"normal","when":"page==tasks && tasksList==roots && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_unfold","title":"unfold","action":"task.fold","key":"l","mode":"normal","when":"page==tasks && tasksList==one && !dotFocused"}}
+,{"what":"new","now":{"id":"bind.tasks.list_unfold_arrow","title":"unfold","action":"task.fold","key":"right","mode":"normal","when":"page==tasks && tasksList==one && !dotFocused"}}
+],
+"settings":[
+{"what":"new","now":{"id":"ui.tasks_list","title":"Tasks List","value":"tree"}}
+],
+"actions":[
+{"what":"new","now":{"id":"page.cycle_template","title":"Cycle page template"}}
+,{"what":"new","now":{"id":"task.leave_list","title":"Back to all root tasks"}}
+,{"what":"new","now":{"id":"task.open_list","title":"Open a task's own list"}}
+]},
 {"version":"v0.3.158","since":"v0.3.157",
 "keys":[
 {"what":"new","now":{"id":"spec.task.move","title":"move in tree","action":"task.move","key":"alt+m","mode":"minor.task","when":"focusedKind==task"}}

@@ -287,6 +287,8 @@ type Facts struct {
 	// Places are the full paths on the disk that Show in Finder offers here, the first one
 	// first. Without any it is the place of the Focused record.
 	Places []string
+	// Guards are what the when of a binding can read about this page, such as tasksList==roots.
+	Guards map[string]string
 	// Badge names the page in the top bar, if it has no tab there.
 	Badge Badge
 	// Search is the page's own search box, or nil if it uses the shared one.
@@ -362,10 +364,12 @@ type Canvas struct {
 
 // Terminal is a request for a pane's screen in Area. Header is an optional 1-row strip
 // where the shell paints live/detached/copy-mode status. Focused marks the one that keys
-// go to once it is attached.
+// go to once it is attached. Window is the part of Area that shows the terminal, empty for all
+// of it: the last rows that have text, and the cursor. The terminal keeps the size of Area.
 type Terminal struct {
 	Pane    string
 	Area    render.Rect
+	Window  render.Rect
 	Header  render.Rect
 	Focused bool
 }
@@ -378,6 +382,7 @@ type Pane struct {
 	Scrolled, History int
 	Waiting           Waiting
 	Edge              render.Edge // of its border, while its agent has a new decision
+	Attached          bool        // the keys go to it
 }
 
 // Waiting is the messages that wait for a pane, and how to mark it. Bg is the background of

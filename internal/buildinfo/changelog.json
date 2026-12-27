@@ -1,5 +1,230 @@
 [
 {
+  "version": "v0.3.161",
+  "date": "2026-12-27",
+  "summary": "[[Active Panes Scope]] (`F a`) & 1-slot pipeline runs, [[Noise-Free Live Attach]], [[Thread Summaries & Smarter Capture]], [[No Pane Dots by Default]], and unstuck [[Topic Sorting]]",
+  "changes": [
+    {
+      "text": "[[Active Panes Scope]] (`F a`, `ui.panes_active_only`) filters to panes in use, and all terminals of a pipeline run share one slot (`ui.agents_pipeline_single_slot`)",
+      "where": "Agents ({page:agents}), By pane ({page:by_pane}), and the Active Panes dock on Tasks ({page:tasks})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "F a",
+          "does": "shows only panes whose agent is running, waiting for input, or worked within `ui.panes_active_window` (default `10m`); press `F a` again to show all panes"
+        },
+        {
+          "key": ">",
+          "does": "cycles forward through stages and child terminals inside a pipeline run's shared slot (`<` cycles back)"
+        }
+      ],
+      "expect": "Looking at or attaching to a pane does not mark it active, the active-only badge appears across Agents, By pane, and the Active Panes dock, and every terminal of a pipeline run stays in one slot without pulling focus away while attached. Change `ui.panes_active_window` (`5m`, `10m`, `30m`, `1h`, `today`) or turn off `ui.panes_active_only` / `ui.agents_pipeline_single_slot` on Config ({page:config}).",
+      "setting": "ui.panes_active_only",
+      "feature": "Agents"
+    },
+    {
+      "text": "[[Noise-Free Live Attach]] keeps the clean chat above the terminal input box while attached (`ui.pane_noise_free_input_rows`)",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "N",
+          "does": "switches the focused pane to Noise-Free chat view"
+        },
+        {
+          "key": "enter",
+          "does": "attaches live inside Noise-Free view, keeping the chat on top and showing the terminal input box below"
+        },
+        {
+          "key": "ctrl+a d",
+          "does": "detaches back to normal mode"
+        }
+      ],
+      "expect": "Keystrokes go straight to the agent while the clean chat stays readable and scrollable with the mouse wheel. Adjust the bottom input height with `ui.pane_noise_free_input_rows` (default `8`, `0` for chat only) on Config ({page:config}).",
+      "setting": "ui.pane_noise_free_input_rows",
+      "feature": "Agents"
+    },
+    {
+      "text": "[[Thread Card Summaries & Smarter Capture]] lead multi-turn thread cards with recent turns (`ui.thread_card_summary`), clean pane tails (`ui.pane_tail_clean`), and skip half-typed paths and links (`signals.coalesce_seconds`)",
+      "where": "Tasks ({page:tasks}) hub thread cards; Config ({page:config}) for `ui.thread_card_summary`, `ui.pane_tail_clean`, and `signals.coalesce_seconds`",
+      "open": "tasks",
+      "look": "Look at a closed multi-turn thread card on Tasks ({page:tasks}) or type a link or file path into a pane without sending it yet.",
+      "expect": "Closed multi-turn thread cards begin with a summary of the last 4 turns, pane tails shown before an answer drop the agent tool's own bars and input box, half-typed links and paths wait until sent, and edits update the existing capture (`signals.coalesce_seconds`, default `15`; off via `signals.coalesce_continuations`).",
+      "setting": "ui.thread_card_summary",
+      "feature": "Threads & Capture"
+    },
+    {
+      "text": "[[No Pane Dots by Default]] hides running and exited panes from dot bars (`noun:pane` `showInDotBar` defaults to `never`)",
+      "where": "Nouns ({page:nouns}), under `pane`",
+      "open": "nouns",
+      "steps": [
+        {
+          "does": "select `pane` on Nouns ({page:nouns})"
+        },
+        {
+          "key": "e",
+          "does": "edits `pane` if you want to set `showInDotBar` back to `live` or `always`"
+        }
+      ],
+      "expect": "Panes no longer appear as dots by default, existing stores still on `live` migrate to `never` once (leaving explicit `always` untouched), and you can opt pane dots back in anytime.",
+      "feature": "Dot Bars"
+    },
+    {
+      "text": "[[Topic Sorting]] no longer stalls behind open or stuck shell turns",
+      "where": "Topics ({page:topics})",
+      "open": "topics",
+      "look": "Check Topics ({page:topics}) while shell panes and agent panes are both open.",
+      "expect": "Unfinished or stuck shell turns no longer fill the topic-sorting queue and starve newer agent turns, and superseded or exited shell turns close cleanly from `open` to `screen`.",
+      "feature": "Topics"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.160",
+  "date": "2026-12-27",
+  "summary": "[[JSON Query Builder]] on Data Explorer (`ui.data_query_bar`), [[Auto-Expanding Tables & Config Cell Focus]] (`ui.table_auto_expand_col`, `ui.config_cell_focus`), and [[In-Memory Files & Sorted Tags Fields]] (`files.track_marks`)",
+  "changes": [
+    {
+      "text": "[[JSON Query Builder]] filters, sorts, saves, and runs JSON property queries on Data Explorer (`ui.data_query_bar`) and via CLI/MCP",
+      "where": "Data ({page:data}) table, or CLI `bright query run|save|list|open`",
+      "open": "data",
+      "steps": [
+        {
+          "key": "tab",
+          "does": "moves focus from the noun list into the table (`enter` or `l` also works)"
+        },
+        {
+          "key": "F",
+          "does": "adds a property filter across any schema or JSON property (`=`, `!=`, `contains`, `>`, `<`, `exists`, `empty`, `in`)"
+        },
+        {
+          "key": "q",
+          "does": "opens the Query Builder menu to filter by the focused cell, switch AND/OR, sort, save, clear, or open the Schema Inspector"
+        },
+        {
+          "key": "Q",
+          "does": "loads a saved `query` record into Data Explorer"
+        }
+      ],
+      "expect": "Active filters show in the query bar above the table and stay when you return; saved `query` records also run from CLI and MCP (`query.run`, `query.save`, `query.list`, `query.open`). Turn off `ui.data_query_bar` on Config ({page:config}) to hide the query bar.",
+      "setting": "ui.data_query_bar",
+      "feature": "Data Explorer"
+    },
+    {
+      "text": "[[Auto-Expanding Tables & Config Cell Focus]] expand focused columns across Data and Config and add cell navigation and direct cell edit on Config (`ui.table_auto_expand_col`, `ui.config_cell_focus`)",
+      "where": "Config ({page:config}) tabs (such as Profiles or Settings) and Data ({page:data})",
+      "open": "config",
+      "steps": [
+        {
+          "key": ">",
+          "does": "moves cell focus right across title, ID, and value columns (`<` moves left)"
+        },
+        {
+          "key": "m",
+          "does": "cycles focus between `cell`, `row`, and `column`"
+        },
+        {
+          "key": "E",
+          "does": "locks or unlocks an expanded column (`+` / `-` resize it, `=` resets it)"
+        },
+        {
+          "key": "O",
+          "does": "edits the focused cell directly (`ctrl+e` also works)"
+        }
+      ],
+      "expect": "Long titles like Profiles no longer clip when space is available, focused columns widen to fit, nested JSON cells show clean counts instead of raw JSON, and Config tables support cell editing and resizing just like Data ({page:data}). Turn off `ui.table_auto_expand_col` or `ui.config_cell_focus` on Config ({page:config}) for fixed widths or row-only focus.",
+      "setting": "ui.table_auto_expand_col",
+      "feature": "Tables"
+    },
+    {
+      "text": "[[In-Memory Files & Sorted Tags Fields]] keep browsed and marked files out of SQLite until a real action (`files.track_marks`), and sort shared fields alphabetically under Tags",
+      "where": "Files ({page:files}) for in-memory browsing/marking, and Tags ({page:tags}) under `Every noun`",
+      "open": "files",
+      "steps": [
+        {
+          "key": "space",
+          "does": "marks a file or directory in memory without creating a SQLite record (`c` clears marks)"
+        },
+        {
+          "key": "enter",
+          "does": "opens a file or folder in memory; only a real action (star, pin, tag, edit, relate, or track) saves it to the store"
+        },
+        {
+          "does": "open Tags ({page:tags}) and select `Every noun` to see shared field names sorted alphabetically"
+        }
+      ],
+      "expect": "Browsing, viewing, and marking files no longer fill Data ({page:data}) with untracked `file`/`dir` records, adding a property on an untracked file saves it first, and Tags > `Every noun` lists shared fields in alphabetical order (filled fields first). Turn on `files.track_marks` on Config ({page:config}) to save marked files automatically again.",
+      "setting": "files.track_marks",
+      "feature": "Files & Tags"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.159",
+  "date": "2026-12-27",
+  "summary": "[[Root Tasks List]] (`ui.tasks_list`), [[Noun Dots & Nav Template]] with record container focus, and [[Closed Pane]] hand-in fixes",
+  "changes": [
+    {
+      "text": "[[Root Tasks List]] shows only open root tasks on Tasks and opens one task's tree in place (`ui.tasks_list`)",
+      "where": "Tasks ({page:tasks}), with `ui.tasks_list` set to `roots` on Config ({page:config})",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "l",
+          "does": "opens the selected root task with all of its subtasks in the same pane (`right` or `space` also opens it)"
+        },
+        {
+          "key": "l",
+          "does": "unfolds a subtask inside the opened task (`h` or `left` folds it, or goes back when nothing is unfolded)"
+        },
+        {
+          "key": "backspace",
+          "does": "goes back to all root tasks at once"
+        }
+      ],
+      "expect": "Only open root tasks appear on the main screen with done-ratio counts; opening one shows its full tree in place, and `ctrl+w l` moves to the hub. Set `ui.tasks_list` back to `tree` on Config ({page:config}) for the full tree.",
+      "setting": "ui.tasks_list",
+      "feature": "Tasks"
+    },
+    {
+      "text": "[[Noun Dots, Container Focus & Nav Template]] let each noun set `showInDotBar` and `showPage`, let `k` reach record dots (`ui.dot_container_focus`), and add left-nav layouts (`record.nav`, `page.cycle_template`)",
+      "where": "Nouns ({page:nouns}) for `showInDotBar`/`showPage`, any record page (`g o`) for dots and `g V` (`record.nav`), or `bright page cycle_template` on custom pages",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "g o",
+          "does": "opens the selected record on its record page"
+        },
+        {
+          "key": "k",
+          "does": "at the top spot, moves focus up to the header dots (`up` also works; `enter` steps in with `h`/`l`, `esc` or `j` leaves)"
+        },
+        {
+          "key": "g V",
+          "does": "opens the view picker to switch to `record.nav`, putting sections in a left-hand list (`j`/`k` pick, `enter`/`l` enter, `esc`/`h` return)"
+        },
+        {
+          "does": "open Nouns ({page:nouns}) and press `e` to set `showInDotBar` (`always`, `live`, `never`) or `showPage`, or run `bright page cycle_template` on a custom page"
+        }
+      ],
+      "expect": "Built-in dot bars follow each noun's `showInDotBar` (`pane` defaults to `live`, internal nouns to `never`), links follow `showPage`/`showPages`, `k` reaches record dots cleanly (turn off via `ui.dot_container_focus`), and `record.nav` or `page.cycle_template` show a left `SECTIONS` rail.",
+      "setting": "ui.dot_container_focus",
+      "feature": "Record Pages"
+    },
+    {
+      "text": "Missing record IDs are simply not found (never matched to a similar record), and a [[Closed Pane]] no longer stops a hand-in or release",
+      "where": "Queues ({page:queues}), or CLI `bright queue add`",
+      "open": "queues",
+      "look": "Hand in a branch with `bright queue add` from a closed pane or with a gone pane, lane, or task, or check Queues ({page:queues}).",
+      "expect": "A missing ID returns not found instead of matching another record, `queue.add` goes on without a pane, lane, or task that is gone and says which ones were left out, archived panes still resolve by ID for hand-in, and messages still refuse archived panes.",
+      "feature": "Queues"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.158",
   "date": "2026-12-27",
   "summary": "[[Reference Pills]] & `/ref` picker, `ctrl+x !` command output, stricter [[Sigil Input]], and [[Task Reorder & Tree Move]] with archive cascade",

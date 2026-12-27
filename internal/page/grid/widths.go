@@ -44,12 +44,15 @@ func ScopeLabel(scope string) string {
 
 // Fit says how wide the columns want to be.
 type Fit struct {
-	Body    int  // the cells in all
-	Even    bool // columns share the width when there is room for all of them
-	Plain   func(col int) int
-	Chosen  func(col int) int // the width that somebody gave it, or 0
-	Wide    func(col int) bool
-	Content func(col int) int // the width that it needs, for a wide one
+	Body       int  // the cells in all
+	Even       bool // columns share the width when there is room for all of them
+	AutoExpand bool // content-aware sizing & auto-expand focused column when truncated
+	FocusCol   int  // focused column index (used when HasFocus is true)
+	HasFocus   bool // whether FocusCol is active
+	Plain      func(col int) int
+	Chosen     func(col int) int // the width that somebody gave it, or 0
+	Wide       func(col int) bool
+	Content    func(col int) int // the width that it needs, for a wide one
 }
 
 // Widths are the widths of n columns, each with one cell of space at its end.
@@ -65,6 +68,9 @@ func (f Fit) Widths(n int) []int {
 	}
 	even := body / n
 	if !touched && f.Even && (even >= EvenWidth || n <= 6 && even >= MinWidth) {
+		if f.AutoExpand && f.Content != nil {
+			return f.fitContentBalanced(n, body, even)
+		}
 		for i := range out {
 			out[i] = even
 		}
@@ -75,6 +81,13 @@ func (f Fit) Widths(n int) []int {
 		if f.Even && even >= EvenWidth {
 			w = even
 		}
+		if f.AutoExpand && f.HasFocus && i == f.FocusCol && f.Content != nil && f.Chosen(i) == 0 && !f.Wide(i) {
+			need := f.Content(i)
+			capW := max(w, min(body, max(body/2, 42)))
+			if need > w {
+				w = min(need, capW)
+			}
+		}
 		if chosen := f.Chosen(i); chosen > 0 {
 			w = Clamp(chosen, MinWidth, body)
 		}
@@ -82,6 +95,76 @@ func (f Fit) Widths(n int) []int {
 			w = Clamp(max(f.Content(i), min(body, max(w+14, 28))), EvenWidth, body)
 		}
 		out[i] = Clamp(w, MinWidth, body)
+	}
+	return out
+}
+
+// fitContentBalanced starts from balanced widths, reclaims unused slack from
+// compact columns (such as bools/short IDs), and allocates it to columns whose
+// values would otherwise be truncated — prioritizing FocusCol when space is tight.
+func (f Fit) fitContentBalanced(n, body, even int) []int {
+	out := make([]int, n)
+	want := make([]int, n)
+	totalWant := 0
+	for i := range out {
+		want[i] = Clamp(f.Content(i), MinWidth, body)
+		totalWant += want[i]
+	}
+	// If all columns fit at full content width, give every column what it needs
+	// and distribute remaining slack evenly so nothing truncates.
+	if totalWant <= body {
+		slack := body - totalWant
+		add := slack / n
+		rem := slack % n
+		for i := range out {
+			w := want[i] + add
+			if i < rem {
+				w++
+			}
+			out[i] = Clamp(w, MinWidth, body)
+		}
+		return out
+	}
+
+	// Otherwise, reclaim slack from columns shorter than `even` and give it
+	// to columns that need more room, prioritizing FocusCol first.
+	slack := 0
+	for i := range out {
+		if want[i] < even {
+			out[i] = max(MinWidth, want[i])
+			slack += even - out[i]
+		} else {
+			out[i] = even
+		}
+	}
+	slack += body - even*n
+
+	give := func(i int) {
+		if slack <= 0 {
+			return
+		}
+		need := want[i] - out[i]
+		if need <= 0 {
+			return
+		}
+		take := min(need, slack)
+		out[i] += take
+		slack -= take
+	}
+	if f.HasFocus && f.FocusCol >= 0 && f.FocusCol < n {
+		give(f.FocusCol)
+	}
+	for i := range out {
+		if f.HasFocus && i == f.FocusCol {
+			continue
+		}
+		give(i)
+	}
+	// If focused column is still truncated and narrow, let it expand up to a
+	// readable cap (scrolling horizontally cleanly if needed).
+	if f.HasFocus && f.FocusCol >= 0 && f.FocusCol < n && want[f.FocusCol] > out[f.FocusCol] {
+		capW := max(out[f.FocusCol], min(body, max(body/2, 42)))
+		out[f.FocusCol] = min(want[f.FocusCol], capW)
 	}
 	return out
 }

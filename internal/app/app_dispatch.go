@@ -318,6 +318,7 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		if !ok {
 			return dispatch.Result{Message: "Nothing focused to pin in Inspector"}, true, nil
 		}
+		a.rememberVirtualFS(rec)
 		a.ui.inspectorOpen = true
 		a.ui.inspectorPinned = true
 		a.ui.inspectorPinRef = rec.Ref()
@@ -443,14 +444,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		res, err := a.execAppSend(args)
 		return res, true, err
 	case "pane.attach":
-		panes := a.visibleWorkspacePanes()
-		if len(panes) == 0 && a.mux != nil {
-			panes = a.mux.List()
-		}
-		if len(panes) == 0 {
+		target, ok := a.selectedAgentPane()
+		if !ok {
 			return dispatch.Result{}, true, fmt.Errorf("no live panes to attach (press n to spawn)")
 		}
-		target := panes[clampIdx(a.agentPane(), len(panes))]
 		if id := domain.FormatValue(args["id"]); id != "" {
 			if p, ok := a.mux.Get(id); ok {
 				target = p
@@ -540,6 +537,15 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		} else {
 			a.tell(pageTasks, tasks.Fold(state, taskID))
 		}
+		return dispatch.Result{}, true, nil
+	case "task.open_list":
+		if a.tasksModalOpen() {
+			a.closeTasksModal()
+		}
+		a.openHostedPage(pageTasks, tasks.OpenList(strings.TrimSpace(domain.FormatValue(args["id"]))))
+		return dispatch.Result{}, true, nil
+	case "task.leave_list":
+		a.tell(pageTasks, tasks.LeaveList())
 		return dispatch.Result{}, true, nil
 	case "checklist_item.fold":
 		state := strings.TrimSpace(domain.FormatValue(args["state"]))

@@ -232,6 +232,16 @@ func TestThreadsBoxedPaneUniqueCardsShowPromptAndAnswer(t *testing.T) {
 		}
 	}
 
+	// The card of several turns begins with what happened in all of them, unless that is off.
+	if !strings.Contains(right, "[Thread · 3 turns]") || !strings.Contains(right, "Old resp 1") || strings.Contains(right, "[Thread · 1") {
+		t.Fatalf("the card of the thread does not sum it up:\n%s", right)
+	}
+	s.flags[domain.ThreadCardSummarySetting] = false
+	s.version++
+	if off := renderPageText(p, s, 140, 38); strings.Contains(off, "[Thread ·") {
+		t.Fatalf("summary off, but it shows:\n%s", off)
+	}
+
 	// Inline expand (enter / hub_activate) reveals the underlying conversation turns.
 	p.Do(page.Select{Index: 0}, s)
 	p.Do(page.Command{Name: "hub_activate"}, s)
@@ -524,6 +534,7 @@ func TestThreadsCardsDefaultPagingPeekingHeightDotsAndFlipModal(t *testing.T) {
 	base.w, base.h, base.fw = 140, 46, 140
 	base.flags["ui.tasks_hub_split"] = true
 	base.flags["ui.dot_container_focus"] = false
+	base.flags[domain.ThreadCardSummarySetting] = false // the size of a card without it
 	// Intentionally DO NOT set ui.tasks_thread_cards — it must default to true!
 	delete(base.flags, "ui.tasks_thread_cards")
 

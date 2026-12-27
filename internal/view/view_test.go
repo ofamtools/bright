@@ -178,7 +178,7 @@ func TestChooseFallbackDotsAndLanes(t *testing.T) {
 		t.Fatalf("Choose(widget, unknown) = %q, want %s", got, Generic)
 	}
 
-	// record.dots drops harnesses, turns and ended panes, while keeping live panes and other links;
+	// record.dots keeps what the noun of a link says in showInDotBar: no harnesses and turns, and panes that run;
 	// task.dots also drops the task's own subtasks while keeping its parent task.
 	owner := domain.Record{Kind: "task", ID: "t1", Props: map[string]any{"title": "Owner", "parentId": "t0"}}
 	mkLink := func(kind, id string, live bool, props map[string]any) Link {
@@ -187,7 +187,12 @@ func TestChooseFallbackDotsAndLanes(t *testing.T) {
 	}
 	reads := 0
 	src = fake{
-		schemas:   []domain.NounSchema{{Kind: "task", Views: map[string]string{"dots": "task.dots"}}},
+		schemas: []domain.NounSchema{
+			{Kind: "task", Views: map[string]string{"dots": "task.dots"}},
+			{Kind: "harness", ShowInDotBar: domain.DotBarNever},
+			{Kind: "turn", ShowInDotBar: domain.DotBarNever},
+			{Kind: "pane", ShowInDotBar: domain.DotBarLive},
+		},
 		viewReads: &reads,
 		links: []Link{
 			mkLink("pr", "pr-1", false, nil),

@@ -93,7 +93,7 @@ var offers = map[string]offer{
 	"history":    {same: true, vars: []string{"seq", "time", "event", "fields", "undone"}},
 	"tags":       {kinds: []string{"tag"}, vars: []string{"name", "color"}},
 	"projects":   {kinds: []string{"project"}},
-	"links":      {vars: []string{"edge", "live", "owner"}},
+	"links":      {vars: []string{"edge", "live", "owner", "dotbar"}},
 	"lanes":      {kinds: []string{"lane", "run"}, vars: []string{"own", "root", "depth"}, title: []string{"root"}},
 	"slots":      {same: true, vars: []string{"slot", "row", "show", "now", "when", "style", "says", "view", "used"}},
 	"samples":    {vars: []string{"view"}},
@@ -103,7 +103,7 @@ var offers = map[string]offer{
 
 var (
 	// always are the @names of any record.
-	always = []string{"label", "icon", "color", "linked", "nearby", "answer", "tail", "note", "earlier", "more", "dirty", "release"}
+	always = []string{"label", "icon", "color", "linked", "nearby", "answer", "tail", "note", "earlier", "more", "thread", "turns", "dirty", "release"}
 	// common are the properties that any record can have without its noun declaring them.
 	common = []string{"id", "kind", "createdAt", "updatedAt", "epoch", "title", "icon", "color", "tags", "starred", "pinned", "archived"}
 	// known to `when` besides properties. See keymap.EvalWhen.

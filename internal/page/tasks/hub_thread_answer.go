@@ -3,6 +3,7 @@ package tasks
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"bright/internal/domain"
@@ -17,6 +18,8 @@ const (
 	turnOpenView = "turn.open"
 	// laneStripView is the lane squares under a task.
 	laneStripView = "task.lanes"
+	// threadDigestTurns is how many of the last turns the card of a thread sums up.
+	threadDigestTurns = 4
 )
 
 // viewOf is the ID of the view that draws a row of the page: a card of a turn, or the lane
@@ -43,7 +46,8 @@ func (m *hubMemo) chosenView(rec domain.Record, shape, fallback string, s page.S
 
 // cardLines is the text of a card. What it shows of a turn is not decided here: the turn's
 // view says it (turn.card closed, turn.open for every turn of an open card). The page only
-// offers @tail, the last lines of the pane, for the newest turn.
+// offers @tail, the last lines of the pane, for the newest turn, and on the closed card of a
+// thread that shows its newest turn @thread, what happened in all of it, and @turns.
 func (m *hubMemo) cardLines(card threadCard, iw int, open bool, pal render.Palette, s page.Snapshot) []threadCardLine {
 	iw = max(8, iw)
 	var lines []threadCardLine
@@ -51,6 +55,10 @@ func (m *hubMemo) cardLines(card threadCard, iw int, open bool, pal render.Palet
 		facts := domain.Facts{Page: "tasks"}
 		if newest && card.paneID != "" {
 			facts.Extra = map[string]string{"@tail": strings.Join(s.RecentLines(card.paneID, 6), "\n")}
+			if !open && s.Flag(domain.ThreadCardSummarySetting, true) {
+				facts.Extra["@thread"] = domain.ThreadDigest(card.turns, threadDigestTurns)
+				facts.Extra["@turns"] = strconv.Itoa(len(card.turns))
+			}
 		}
 		bound := m.viewCache.ForWithFallback(m.gen, s, turn, shape, "", fallback, facts)
 		for _, l := range bound.Lines(iw) {

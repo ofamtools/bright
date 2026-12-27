@@ -161,7 +161,7 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 	ctx := context.Background()
 	g, err := a.store.ConnectedGraph(ctx, ref, depth)
 	if err != nil {
-		// Fallback for ephemeral live mux panes not yet persisted in SQLite.
+		// Fallback for ephemeral live mux panes or in-memory file/dir records not yet persisted in SQLite.
 		if ref.Kind == "pane" && a.mux != nil {
 			if p, ok := a.mux.Get(ref.ID); ok {
 				g = store.ConnectedGraph{Root: paneToRecord(p)}
@@ -173,6 +173,8 @@ func (a *App) showGraphFor(ref domain.Ref, depth int) page.Graph {
 					}
 				}
 			}
+		} else if vrec, ok := a.virtualFSRecord(ref); ok {
+			g = store.ConnectedGraph{Root: vrec}
 		}
 	}
 
@@ -235,6 +237,9 @@ func (a *App) labelForRef(ref domain.Ref) string {
 			a.ui.cache.labels[ref] = lbl
 		}
 		return lbl
+	}
+	if vrec, ok := a.virtualFSRecord(ref); ok {
+		return vrec.Title()
 	}
 	return ref.ID
 }

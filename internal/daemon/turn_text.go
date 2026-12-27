@@ -22,6 +22,7 @@ func (s *Server) updateTurn(ctx context.Context, info mux.PaneInfo, plainText st
 	}
 	unlock := s.signals.LockTurns(info.ID)
 	newest, _ := s.store.SettleTurns(ctx, info.ID)
+	s.signals.CloseSupersededOpenScreenTurns(ctx, info.ID, info.Harness, newest)
 	tr, ok := newest[info.ID]
 	look := false
 	if ok {

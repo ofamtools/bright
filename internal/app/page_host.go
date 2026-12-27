@@ -459,14 +459,7 @@ func (a *App) do(p page.Page, in page.Intent) {
 		case page.ScrollPane:
 			a.scrollCardPane(e.Pane, e.Delta, e.Full)
 		case page.Patch:
-			_, err := a.store.Patch(context.Background(), e.Ref, e.Props)
-			if err != nil && e.Status {
-				a.setStatus(a.store.NotSaved(context.Background(), e.Ref, err).Error(), true)
-			}
-			a.refreshCacheIfNeeded()
-			if e.Action != "" {
-				a.do(p, page.Finished{Action: e.Action, Err: err})
-			}
+			a.applyPagePatch(p, e)
 		case page.Change:
 			a.changeForPage(e)
 		case page.AskFirst:
@@ -895,7 +888,7 @@ func (a *App) cachedRecords(kind string) iter.Seq[domain.Record] {
 		return slices.Values(c.checklistList())
 	case "checklist_item":
 		return slices.Values(c.checklistItemList())
-	case "release", "release_part", "queue", "queue_entry", "repo":
+	case "release", "release_part", "queue", "queue_entry", "repo", "query":
 		return slices.Values(c.storedList(kind))
 	}
 	panic("page snapshot: no cached list for noun " + kind)
@@ -911,8 +904,10 @@ func (a *App) recordFor(ref domain.Ref) (domain.Record, bool) {
 	if rec, ok := a.ui.cache.dotRecords[ref]; ok {
 		return rec, true
 	}
-	rec, err := a.store.Get(a.ctxBG(), ref)
-	return rec, err == nil
+	if rec, err := a.store.Get(a.ctxBG(), ref); err == nil {
+		return rec, true
+	}
+	return a.virtualFSRecord(ref)
 }
 
 func (a *App) livePanes() iter.Seq[domain.Record] {

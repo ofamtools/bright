@@ -12,10 +12,92 @@ import (
 	"bright/internal/view"
 )
 
+// rememberVirtualFS registers a browsed/viewed `file` or `dir` record in memory
+// so Show, Inspector, and subsequent real actions can resolve it without writing
+// a SQLite record just for browsing or viewing.
+func (a *App) rememberVirtualFS(rec domain.Record) {
+	if rec.Kind != "file" && rec.Kind != "dir" {
+		return
+	}
+	clean := domain.CleanFSPath(rec.StringProp("path"))
+	if clean == "" || rec.ID == "" {
+		return
+	}
+	if a.virtualFS == nil {
+		a.virtualFS = map[domain.Ref]string{}
+	}
+	a.virtualFS[rec.Ref()] = clean
+}
+
+// virtualFSRecord builds an in-memory `file` or `dir` record for a previously
+// remembered filesystem ref when it has not been materialized into SQLite.
+func (a *App) virtualFSRecord(ref domain.Ref) (domain.Record, bool) {
+	if (ref.Kind != "file" && ref.Kind != "dir") || a.virtualFS == nil {
+		return domain.Record{}, false
+	}
+	rawPath, ok := a.virtualFS[ref]
+	if !ok || rawPath == "" {
+		return domain.Record{}, false
+	}
+	info, _ := os.Stat(rawPath)
+	return domain.BuildFSRecord(rawPath, ref.Kind == "dir", info, nil), true
+}
+
+// materializeVirtualFS persists an in-memory file/dir ref into SQLite when the
+// user performs a real write action on it.
+func (a *App) materializeVirtualFS(ref domain.Ref) (domain.Record, bool) {
+	if (ref.Kind != "file" && ref.Kind != "dir") || a.store == nil {
+		return domain.Record{}, false
+	}
+	if existing, err := a.store.Get(context.Background(), ref); err == nil {
+		return existing, true
+	}
+	vrec, ok := a.virtualFSRecord(ref)
+	if !ok {
+		return domain.Record{}, false
+	}
+	return a.ensureFocusedFSRecord(vrec), true
+}
+
+// applyPagePatch persists a page.Patch effect, materializing in-memory file/dir
+// records on first write and routing single-property edits through record.set.
+func (a *App) applyPagePatch(p page.Page, e page.Patch) {
+	if e.Ref.Kind == "file" || e.Ref.Kind == "dir" {
+		a.materializeVirtualFS(e.Ref)
+	}
+	var err error
+	routed := false
+	if a.dispatcher != nil && len(e.Props) == 1 {
+		if _, nounErr := a.store.Get(context.Background(), domain.Ref{Kind: "noun", ID: e.Ref.Kind}); nounErr == nil {
+			for k, v := range e.Props {
+				if v != nil {
+					_, err = a.dispatcher.Execute(context.Background(), "record.set", map[string]any{
+						"kind":  e.Ref.Kind,
+						"id":    e.Ref.ID,
+						"key":   k,
+						"value": v,
+					})
+					routed = true
+				}
+			}
+		}
+	}
+	if !routed {
+		_, err = a.store.Patch(context.Background(), e.Ref, e.Props)
+	}
+	if err != nil && e.Status {
+		a.setStatus(a.store.NotSaved(context.Background(), e.Ref, err).Error(), true)
+	}
+	a.refreshCacheIfNeeded()
+	if e.Action != "" {
+		a.do(p, page.Finished{Action: e.Action, Err: err})
+	}
+}
+
 // ensureFocusedFSRecord materializes an untracked focused `file` or `dir`
-// record into the store before running universal record actions (edit, show,
-// star, pin, mark, tag, relate, project/task assign, copy, archive) so every
-// Bright capability works seamlessly from the Files page.
+// record into the store before running real mutating record actions (edit,
+// star, pin, mark, tag, relate, project/task assign) so every Bright capability
+// works seamlessly from Files and Show without persisting merely browsed files.
 func (a *App) ensureFocusedFSRecord(rec domain.Record) domain.Record {
 	if (rec.Kind != "file" && rec.Kind != "dir") || a.store == nil {
 		return rec

@@ -166,10 +166,11 @@ func (p *Page) activePaneRows(s page.Snapshot) []activePaneRow {
 	if len(ws) == 0 {
 		return nil
 	}
+	active := page.NewActivePanes(s)
 	rows := make([]activePaneRow, 0, len(ws))
 	for _, wp := range ws {
 		rec := wp.Record
-		if !rec.BoolProp("alive") {
+		if !rec.BoolProp("alive") || !active.Shows(rec) {
 			continue
 		}
 		if !page.ScopeMatches(s, dockPaneRecordForScope(wp)) {
@@ -378,6 +379,7 @@ func (p *Page) dockJumpToTaskAndThread(row activePaneRow, s page.Snapshot) []pag
 		p.todayView = ""
 		p.view = 0
 		p.expandAncestors(taskID, all)
+		p.bringHome(taskID, s)
 	}
 	p.b.selectByID(p.visible(s), taskID)
 
@@ -548,6 +550,9 @@ func (p *Page) drawActivePanesDock(c page.Canvas, r render.Rect, s page.Snapshot
 		start := clamp(p.dockScroll, max(1, len(rows)-visRows+1))
 		end := min(len(rows), start+visRows)
 		hint = fmt.Sprintf("%d-%d/%d · %s", start+1, end, len(rows), hint)
+	}
+	if page.NewActivePanes(s).Only() {
+		hint = "only active (F a) · " + hint
 	}
 	hintW := runewidth.StringWidth(hint)
 	if hx+2+hintW <= maxX {

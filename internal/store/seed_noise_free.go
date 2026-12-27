@@ -8,6 +8,7 @@ const (
 	SettingPaneNoiseFreeArtifacts = "ui.pane_noise_free_artifacts"
 	SettingPaneNoiseFreeTools     = "ui.pane_noise_free_tools"
 	SettingPaneNoiseFreeThinking  = "ui.pane_noise_free_thinking"
+	SettingPaneNoiseFreeInputRows = "ui.pane_noise_free_input_rows"
 )
 
 func noiseFreeSettings() map[string]map[string]any {
@@ -18,6 +19,10 @@ func noiseFreeSettings() map[string]map[string]any {
 			"valueType":   "bool",
 			"category":    "agents",
 			"description": "Open agent panes in Noise-Free chat view by default (toggle any pane with N).",
+		},
+		SettingPaneNoiseFreeInputRows: {
+			"title": "Noise-Free: Terminal Rows While Attached", "value": 8, "valueType": "int", "category": "agents",
+			"description": "How many rows of the terminal stay visible below the chat while you type in a pane in Noise-Free view, at most half of the pane. 0: none, only the chat.",
 		},
 		SettingPaneNoiseFreePrompts: {
 			"title":       "Noise-Free: Show Prompts",
