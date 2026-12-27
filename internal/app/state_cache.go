@@ -356,9 +356,20 @@ func (a *App) artifactsForPaneOrTask(paneID, taskID string) []domain.Record {
 			out = append(out, pr)
 		}
 	}
+	showCodeFiles := a.settingBool(domain.CodeFileInArtifactsSetting, false)
 	for _, d := range a.ui.cache.documents {
+		if !showCodeFiles && domain.ShouldFileAsCodeFile(d) {
+			continue
+		}
 		if match(d) {
 			out = append(out, d)
+		}
+	}
+	if showCodeFiles {
+		for cf := range a.cachedRecords(domain.CodeFileKind) {
+			if match(cf) {
+				out = append(out, cf)
+			}
 		}
 	}
 	for _, cx := range a.ui.cachedContexts() {

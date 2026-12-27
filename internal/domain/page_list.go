@@ -112,18 +112,47 @@ func WhatsNewInWork(on func(setting string) bool) bool {
 	return on(WorkPageSetting) && !on(WhatsNewOwnPageSetting)
 }
 
+// StandardMainPages returns the standard core navigation pages for the current settings.
+// When ByPanePageSetting and ByPaneStandardPageSetting are both on, By pane takes position 2
+// (right after Focus) and the first nine standard pages carry keys 1 through 9.
+func StandardMainPages(on func(setting string) bool) []BuiltinPage {
+	main := MainPages()
+	if on == nil || !on(ByPanePageSetting) || !on(ByPaneStandardPageSetting) {
+		return main
+	}
+	byPane := BuiltinPage{Token: "by_pane", ID: "by_pane", Title: "By pane", Icon: "◫", Color: "cyan", Setting: ByPanePageSetting}
+	for _, p := range MorePages() {
+		if p.ID == "by_pane" {
+			byPane = p
+			break
+		}
+	}
+	main = slices.Insert(main, 1, byPane)
+	for i := range main {
+		if i < 9 {
+			main[i].Key = string(rune('1' + i))
+		} else {
+			main[i].Key = ""
+		}
+	}
+	return main
+}
+
 // ListedPages are the pages of Bright that the list shows: the main ones with Today and Work,
 // and those that are pinned. on tells whether a setting is on.
 // What's new stands below them, unless it is pinned or a tab of Work.
 func ListedPages(pins []string, on func(setting string) bool) (main, pinned []BuiltinPage) {
 	var last []BuiltinPage
-	main = MainPages()
+	main = StandardMainPages(on)
 	for i := range main {
 		if main[i].ID == "questions" && !on(DecisionsPageSetting) {
 			main[i].Title = "Questions"
 		}
 	}
 	for _, p := range MorePages() {
+		if slices.ContainsFunc(main, func(m BuiltinPage) bool { return m.ID == p.ID }) {
+			continue
+		}
 		shown := p.Setting == "" || on(p.Setting)
 		if p.ID == "coordination" && on(WorkPageSetting) {
 			p.Title = "Work"

@@ -61,3 +61,87 @@ func TestByPanePageItsSettingAndTheQuestionsBadge(t *testing.T) {
 		t.Fatalf("esc returns to the panes: facts %v", f.Extra)
 	}
 }
+
+func TestByPaneStandardPagePosition2AndLiveTerminalDrawer(t *testing.T) {
+	u := newHub(t, 132, 40)
+	u.mux.add("pane-a", "Alpha", "", "running")
+	u.add("turn", "turn-1", map[string]any{"paneId": "pane-a", "prompt": "Check", "response": "Ready."})
+
+	// Standard page #2 opens with g 2 by default.
+	u.press("g", "2")
+	if u.a.ui.page != pageByPane {
+		t.Fatalf("g 2 opened %q, want %q", u.a.ui.page, pageByPane)
+	}
+
+	// v opens the live terminal drawer right on By pane.
+	u.press("v")
+	if f, _ := u.a.factsOf(pageByPane); f.Extra["drawer"] != "open" || f.Extra["side"] != "terminal" {
+		t.Fatalf("v did not open/focus drawer: %+v", f.Extra)
+	}
+	if got := u.screen(); !strings.Contains(got, "TERMINAL · Alpha") {
+		t.Fatalf("drawer header not visible:\n%s", got)
+	}
+
+	// enter inside drawer attaches live PTY in-place without leaving By pane.
+	u.press("enter")
+	if u.a.ui.page != pageByPane || u.a.ui.majorMode != "terminal" || u.a.ui.activeTermPaneID != "pane-a" {
+		t.Fatalf("attach in drawer failed: page=%q mode=%q active=%q", u.a.ui.page, u.a.ui.majorMode, u.a.ui.activeTermPaneID)
+	}
+
+	// ctrl+a z zooms the By pane terminal drawer while staying attached.
+	u.press("ctrl+a", "z")
+	if f, _ := u.a.factsOf(pageByPane); u.a.ui.majorMode != "terminal" || f.Extra["drawerZoom"] != "true" {
+		t.Fatalf("ctrl+a z failed: mode=%q facts=%+v", u.a.ui.majorMode, f.Extra)
+	}
+
+	// ctrl+a d detaches cleanly back to By pane with drawer still open & focused.
+	u.press("ctrl+a", "d")
+	if u.a.ui.page != pageByPane || u.a.ui.majorMode != "normal" || u.a.ui.activeTermPaneID != "" {
+		t.Fatalf("ctrl+a d failed: page=%q mode=%q active=%q", u.a.ui.page, u.a.ui.majorMode, u.a.ui.activeTermPaneID)
+	}
+	if f, _ := u.a.factsOf(pageByPane); f.Extra["drawer"] != "open" || f.Extra["side"] != "terminal" {
+		t.Fatalf("drawer state after detach: %+v", f.Extra)
+	}
+
+	// v closes the drawer cleanly.
+	u.press("v")
+	if f, _ := u.a.factsOf(pageByPane); f.Extra["drawer"] != "" || f.Extra["side"] == "terminal" {
+		t.Fatalf("v did not close drawer: %+v", f.Extra)
+	}
+
+	// Opt-out ui.by_pane_standard_page=false returns g 2 to Feed.
+	u.set("setting", domain.ByPaneStandardPageSetting, "value", false)
+	u.a.refreshCacheIfNeeded()
+	u.press("g", "2")
+	if u.a.ui.page != pageFeed {
+		t.Fatalf("opt-out g 2 opened %q, want %q", u.a.ui.page, pageFeed)
+	}
+}
+
+func TestCodeFilesExcludedFromArtifactAndDocumentListsWithOptOut(t *testing.T) {
+	u := newHub(t, 132, 40)
+	u.add("task", "task-1", map[string]any{"title": "Ship", "status": "in_progress"})
+	u.mux.add("pane-a", "Alpha", "task-1", "idle")
+	u.add("document", "doc-spec", map[string]any{"title": "design.md", "path": "docs/design.md", "format": "md", "taskId": "task-1", "paneId": "pane-a"})
+	u.add(domain.CodeFileKind, "code-1", map[string]any{"title": "scroll.go", "path": "internal/app/scroll.go", "language": "go", "format": "go", "taskId": "task-1", "paneId": "pane-a"})
+	u.add("document", "doc-legacy-go", map[string]any{"title": "legacy.go", "path": "internal/app/legacy.go", "format": "go", "taskId": "task-1", "paneId": "pane-a"})
+	u.a.refreshCacheIfNeeded()
+
+	// Default: only design.md appears in artifactsForPaneOrTask and By pane documents badge.
+	arts := u.a.artifactsForPaneOrTask("pane-a", "task-1")
+	if len(arts) != 1 || arts[0].ID != "doc-spec" {
+		t.Fatalf("default artifactsForPaneOrTask = %+v, want only doc-spec", arts)
+	}
+	u.press("g", "2")
+	if got := u.screen(); !strings.Contains(got, "1 document") {
+		t.Fatalf("By pane should show 1 document (excluding code files):\n%s", got)
+	}
+
+	// Opt-out ui.code_files_in_artifacts=true includes code files in artifacts/doc lists.
+	u.set("setting", domain.CodeFileInArtifactsSetting, "value", true)
+	u.a.refreshCacheIfNeeded()
+	artsOpt := u.a.artifactsForPaneOrTask("pane-a", "task-1")
+	if len(artsOpt) != 3 {
+		t.Fatalf("opt-out artifactsForPaneOrTask len = %d, want 3 (%+v)", len(artsOpt), artsOpt)
+	}
+}

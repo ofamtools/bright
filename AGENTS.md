@@ -26,13 +26,13 @@ bright queue add --title "What is new, in one short line" --text "What the owner
 
 ### Who tests what, and when
 
-Owner's rule (2026-12-25): **no test suites until the feature is done. The full test runs once per release, over all branches together.** `~/bin/heavy` lets only a few checks run at a time, so each run that is not needed makes everybody wait.
+Owner's rule (2026-12-25 / 2026-12-27): **no testing until a feature is done, and when multiple branches finish around the same time, merge them into one combined test branch and run the test suite once.** Only get fine-grained per branch if something breaks. `~/bin/heavy` lets only a few checks run at a time, so redundant per-branch runs jam every other agent.
 
 | | While building | When you think it is done | Full test |
 |---|---|---|---|
-| **Agent that builds or repairs** | compile, vet, the one test you are writing | tests of the packages you changed, once | never |
+| **Agent that builds or repairs** | compile/vet only (no test suites while coding) | solo branch: changed packages once; **multi-branch wave: `gofmt` + commit only (let orchestrator test combined)** | never |
 | **Agent that reviews** | nothing | reads the diff; a single test if in doubt | never |
-| **Orchestrator** | nothing | hands in, or sees that it is handed in | never |
+| **Orchestrator** | nothing | merges finished branches into one combined test branch and runs the suite **once** (preferring `vps2` if available); isolates per branch only on failure | once over combined branch (or via release queue) |
 | **Bright** | nothing | nothing | once per release |
 
 - While building: `go build` and `go vet` of the packages you edit, and `go test -run NAME` for the test you are writing.

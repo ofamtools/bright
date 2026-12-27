@@ -32,22 +32,22 @@ func (u *pageTabsUI) wantTitles(want string) {
 	}
 }
 
-const firstPages = "1 Focus, 2 Feed, 3 Agents, 4 Tasks, 5 Pipelines, 6 Data, 7 Config, 8 Decisions, 9 Prototypes"
+const firstPages = "1 Focus, 2 By pane, 3 Feed, 4 Agents, 5 Tasks, 6 Pipelines, 7 Data, 8 Config, 9 Decisions"
 
 func TestPageOrderMovesAreOneChangeAndGoBack(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.wantTitles(firstPages)
 	before := u.titles()
 
-	u.press("g", "4", "g", "\\", "2", "K", "K")
-	if !strings.Contains(u.a.ui.statusMsg, "Tasks is at the top, 3 places up, now g 1") {
+	u.press("g", "5", "g", "\\", "3", "K", "K")
+	if !strings.Contains(u.a.ui.statusMsg, "Tasks is at the top, 4 places up, now g 1") {
 		t.Fatalf("status: %s", u.a.ui.statusMsg)
 	}
 	if text := u.get("setting", domain.PageOrderSetting).StringProp("value"); text != "" {
 		t.Fatalf("saved before the presses ended: %q", text)
 	}
 	u.a.tickPageOrder(time.Now().Add(time.Second))
-	u.wantTitles("1 Tasks, 2 Focus, 3 Feed, 4 Agents, 5 Pipelines")
+	u.wantTitles("1 Tasks, 2 Focus, 3 By pane, 4 Feed, 5 Agents")
 	u.wantSide(22, "▌1 Tasks", "2 Focus", "J K move", "- hide")
 
 	// Somebody else moves a page in between: only yours goes back.
@@ -59,7 +59,7 @@ func TestPageOrderMovesAreOneChangeAndGoBack(t *testing.T) {
 		t.Fatalf("nobody said who moved Data: %s", u.a.ui.statusMsg)
 	}
 	u.press("u")
-	u.wantTitles("1 Focus, 2 Data, 3 Feed, 4 Agents, 5 Tasks")
+	u.wantTitles("1 Focus, 2 Data, 3 By pane, 4 Feed, 5 Agents, 6 Tasks")
 	if msg := u.a.ui.statusMsg; msg != "Tasks is back under Agents" {
 		t.Fatalf("status: %s", msg)
 	}
@@ -109,20 +109,20 @@ func TestPageGroupsAndHiddenPages(t *testing.T) {
 	u := newSideTabsUI(t, 180, 40)
 	u.press("g", "1", "g", "\\", "j", "j", "N")
 	u.press("D", "a", "i", "l", "y", "enter")
-	u.wantTitles("1 Focus, 2 Feed, (Daily), 3 Agents, 4 Tasks")
+	u.wantTitles("1 Focus, 2 By pane, (Daily), 3 Feed, 4 Agents")
 	if u.a.sideTabs.row() != groupTarget+"=Daily" {
 		t.Fatalf("the keys are on %s", u.a.sideTabs.row())
 	}
 	u.press("j", "k", "space")
-	u.wantTitles("1 Focus, 2 Feed, (Daily)")
-	u.wantSide(22, "2 Feed", "▸ DAILY")
+	u.wantTitles("1 Focus, 2 By pane, (Daily)")
+	u.wantSide(22, "2 By pane", "▸ DAILY")
 	u.press("space", "k", "-")
-	u.wantTitles("1 Focus, (Daily), 2 Agents")
+	u.wantTitles("1 Focus, (Daily), 2 Feed")
 	u.wantSide(22, "1 hidden")
 	u.press("+", "enter")
-	u.wantTitles("1 Focus, 2 Feed, (Daily), 3 Agents")
+	u.wantTitles("1 Focus, 2 By pane, (Daily), 3 Feed")
 	u.press("u", "u")
-	u.wantTitles("1 Focus, 2 Feed, (Daily), 3 Agents")
+	u.wantTitles("1 Focus, 2 By pane, (Daily), 3 Feed")
 	u.press("u")
 	u.wantTitles(firstPages)
 }
@@ -133,7 +133,7 @@ func TestFixedPageOrderStays(t *testing.T) {
 	u.set("setting", domain.PageOwnOrderSetting, "value", false)
 	u.a.refreshCacheIfNeeded()
 	u.wantTitles(firstPages)
-	u.press("g", "4", "g", "\\", "K")
+	u.press("g", "5", "g", "\\", "K")
 	u.wantTitles(firstPages)
 	u.press("esc", "g", "1")
 	if !u.a.ui.onPage(pageFocus) {
@@ -146,9 +146,9 @@ func TestFixedPageOrderStays(t *testing.T) {
 
 func TestPageOrderInTheLineAtTheTop(t *testing.T) {
 	u := newPageTabsUI(t, 180)
-	u.press("g", "4")
+	u.press("g", "5")
 	u.want("[1] Focus")
-	u.press("g", "\\", "2", "H")
+	u.press("g", "\\", "3", "H")
 	u.press("esc")
 	u.want("[2] Tasks")
 	u.press("g", "2")
@@ -170,18 +170,18 @@ func TestRowsAreDraggedWithTheMouse(t *testing.T) {
 		u.screen()
 	}
 	u.press("g", "1")
-	pointer("mouse:left", keymap.MousePress, 5) // Tasks
+	pointer("mouse:left", keymap.MousePress, 6) // Tasks
 	pointer("mouse:motion", keymap.MouseRelease, 3)
 	pointer("mouse:release", keymap.MouseRelease, 3)
-	u.wantTitles("1 Focus, 2 Tasks, 3 Feed")
+	u.wantTitles("1 Focus, 2 Tasks, 3 By pane")
 	if !u.a.ui.onPage(pageFocus) {
 		t.Fatal("a drag opened a page")
 	}
 	pointer("mouse:left", keymap.MousePress, 2)
-	pointer("mouse:motion", keymap.MouseRelease, 5)
+	pointer("mouse:motion", keymap.MouseRelease, 6)
 	u.press("esc")
-	pointer("mouse:release", keymap.MouseRelease, 5)
-	u.wantTitles("1 Focus, 2 Tasks, 3 Feed")
+	pointer("mouse:release", keymap.MouseRelease, 6)
+	u.wantTitles("1 Focus, 2 Tasks, 3 By pane")
 	clickAt(u.a, 4, 3)
 	if !u.a.ui.onPage(pageTasks) {
 		t.Fatalf("a click opened %s", u.a.ui.page)

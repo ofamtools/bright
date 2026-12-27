@@ -45,13 +45,14 @@ func artifactNounProps() map[string][]map[string]any {
 		spec("paneId", domain.PropRef, "targetKind", "pane"),
 	)
 	return map[string][]map[string]any{
-		"document": common(),
-		"link":     linkProps,
-		"pr":       prProps,
-		"snippet":  common(),
-		"service":  common(),
-		"question": common(),
-		"turn":     turnTextProps(),
+		"document":          common(),
+		domain.CodeFileKind: common(),
+		"link":              linkProps,
+		"pr":                prProps,
+		"snippet":           common(),
+		"service":           common(),
+		"question":          common(),
+		"turn":              turnTextProps(),
 		"context": {
 			spec("starred", domain.PropBool, "default", false),
 		},

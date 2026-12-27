@@ -215,26 +215,33 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		}
 	}
 
-	// 5. Structured Touched Files -> document records
+	// 5. Structured Touched Files -> code_file or document records
 	for _, rawPath := range ev.TouchedFiles {
 		pathPart, loc := splitLineCol(strings.TrimSpace(rawPath))
 		clean := normalizeFilePath(pathPart)
 		if clean == "" {
 			continue
 		}
+		format := docFormat(clean)
+		kind, idPrefix := e.fileKindForPath(ctx, clean, format)
 		props := map[string]any{
 			"title":  filepath.Base(clean),
 			"path":   clean,
-			"format": docFormat(clean),
+			"format": format,
 			"status": "captured",
 			"source": "hook",
 			"paneId": paneID,
 			"taskId": taskID,
 		}
+		if kind == domain.CodeFileKind {
+			if lang := domain.CodeLanguage(clean, format); lang != "" {
+				props["language"] = lang
+			}
+		}
 		if loc != "" {
 			props["location"] = loc
 		}
-		if item, ok := e.persistSignal(ctx, paneID, taskID, "document", shortID("doc", clean), clean, "doc:"+clean, props, nil, true); ok {
+		if item, ok := e.persistSignal(ctx, paneID, taskID, kind, shortID(idPrefix, clean), clean, kind+":"+clean, props, nil, true); ok {
 			recordItem(item)
 		}
 	}
@@ -382,8 +389,16 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 	// 9. Generic Structured Artifacts
 	for _, art := range ev.Artifacts {
 		kind := strings.TrimSpace(art.Kind)
+		format := ""
+		if art.Path != "" {
+			format = cmp.Or(strings.TrimSpace(art.Format), docFormat(art.Path))
+		}
 		if kind == "" {
-			kind = "document"
+			if art.Path != "" && strings.TrimSpace(art.Body) == "" {
+				kind, _ = e.fileKindForPath(ctx, art.Path, format)
+			} else {
+				kind = "document"
+			}
 		}
 		val := cmp.Or(strings.TrimSpace(art.Path), strings.TrimSpace(art.URL), strings.TrimSpace(art.Title))
 		if val == "" {
@@ -397,8 +412,13 @@ func (e *Extractor) IngestHook(ctx context.Context, ev HookEvent) HookIngestResu
 		}
 		if art.Path != "" {
 			props["path"] = art.Path
-			props["format"] = cmp.Or(strings.TrimSpace(art.Format), docFormat(art.Path))
+			props["format"] = format
 			props["status"] = "captured"
+			if kind == domain.CodeFileKind {
+				if lang := domain.CodeLanguage(art.Path, format); lang != "" {
+					props["language"] = lang
+				}
+			}
 		}
 		if art.URL != "" {
 			props["url"] = art.URL
@@ -461,6 +481,8 @@ func kindPrefix(kind string) string {
 	switch kind {
 	case "document":
 		return "doc"
+	case domain.CodeFileKind:
+		return "code"
 	case "link":
 		return "lnk"
 	case "snippet":

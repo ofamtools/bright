@@ -109,7 +109,11 @@ func (p *Page) topicsHeight(most caps) int {
 // share gives each list its rows, so that a good part of the page is left for reading. The
 // list that shows all of its rows takes what is left, but never all of it.
 func (p *Page) share(lay layout) (caps, int) {
-	room := lay.footY - 1 - lay.workY
+	contentEnd := lay.footY - 1
+	if lay.termOpen && !lay.termFull {
+		contentEnd = lay.termY - 1
+	}
+	room := max(0, contentEnd-lay.workY)
 	badges := 0
 	if places := placeBadges(p.det.chips(), lay.w); len(places) > 0 {
 		badges = places[len(places)-1].line + 2
@@ -133,6 +137,9 @@ func (p *Page) share(lay layout) (caps, int) {
 		case chipMore:
 			most.topics = min(most.topics+spare, len(p.topicUses()))
 		}
+	}
+	if lay.termOpen {
+		return most, max(0, left(most))
 	}
 	return most, max(1, left(most))
 }

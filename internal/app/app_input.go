@@ -13,6 +13,7 @@ import (
 	"bright/internal/mux"
 	"bright/internal/page"
 	"bright/internal/page/agents"
+	"bright/internal/page/bypane"
 	"bright/internal/page/feed"
 )
 
@@ -226,6 +227,10 @@ func (a *App) runLivePaneAction(pane mux.PaneInfo, leader string, b keymap.Bindi
 		if a.ui.overlay == overlayCard {
 			a.tellModal(overlayCard, feed.Zoom())
 			a.setStatus(fmt.Sprintf("Live modal zoom=%v (%s z toggle · %s d detach)", a.cardModalZoomed(), leader, leader), false)
+		} else if a.ui.page == pageByPane {
+			a.tell(pageByPane, bypane.Zoom())
+			f, _ := a.factsOf(pageByPane)
+			a.setStatus(fmt.Sprintf("By pane terminal zoom=%v (%s z toggle · %s d detach)", f.Extra["drawerZoom"] == "true", leader, leader), false)
 		} else {
 			a.setStatus(fmt.Sprintf("Live pane zoom=%v (%s z toggle · %s d detach)", a.toggleAgentsZoom(), leader, leader), false)
 		}

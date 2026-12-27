@@ -357,11 +357,13 @@ type Canvas struct {
 	Inset Inset
 }
 
-// Terminal is a request for a pane's screen in Area. Focused marks the one that keys go to
-// once it is attached.
+// Terminal is a request for a pane's screen in Area. Header is an optional 1-row strip
+// where the shell paints live/detached/copy-mode status. Focused marks the one that keys
+// go to once it is attached.
 type Terminal struct {
 	Pane    string
 	Area    render.Rect
+	Header  render.Rect
 	Focused bool
 }
 

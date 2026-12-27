@@ -130,7 +130,7 @@ func TestNoBindingClashes(t *testing.T) {
 	all := res.AllBindings()
 
 	pages := []string{"focus", "feed", "agents", "tasks", "pipelines", "data", "config", "prototypes", "files"}
-	kinds := []string{"task", "pane", "turn", "pipeline", "step", "pr", "slack_message", "video", "link", "document", "snippet", "question", "schedule", "pomodoro", "file", "dir", ""}
+	kinds := []string{"task", "pane", "turn", "pipeline", "step", "pr", "slack_message", "video", "link", "document", "code_file", "snippet", "question", "schedule", "pomodoro", "file", "dir", ""}
 
 	for _, page := range pages {
 		for _, kind := range kinds {

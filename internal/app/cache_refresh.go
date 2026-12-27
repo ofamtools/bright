@@ -206,6 +206,7 @@ func (c *dataCache) lists() []cachedList {
 		{kind: "video", into: &c.videos, tagged: true},
 		{kind: "link", into: &c.links, tagged: true},
 		{kind: "document", into: &c.documents, tagged: true},
+		{kind: domain.CodeFileKind, into: &c.codeFiles, tagged: true},
 		{kind: "context", into: &c.contexts, tagged: true},
 		{kind: "dir", into: &c.dirs, tagged: true},
 		{kind: "file", into: &c.files, tagged: true},

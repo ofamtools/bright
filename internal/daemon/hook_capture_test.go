@@ -159,17 +159,17 @@ func TestDaemonFallbackVTCaptureStripsANSIAndPromptChrome(t *testing.T) {
 		t.Fatalf("fallback VT capture dropped meaningful lines: %q", resp)
 	}
 
-	// Verify taskId was inherited from stored pane record onto extracted document!
-	docs, _ := st.List(ctx, domain.Query{Kind: "document"})
+	// Verify taskId was inherited from stored pane record onto extracted code_file!
+	codeFiles, _ := st.List(ctx, domain.Query{Kind: domain.CodeFileKind})
 	found := false
-	for _, d := range docs {
+	for _, d := range codeFiles {
 		if d.StringProp("path") == "internal/daemon/server.go" && d.StringProp("taskId") == "task-vt" {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Fatalf("expected document internal/daemon/server.go wired to task-vt, got %+v", docs)
+		t.Fatalf("expected code_file internal/daemon/server.go wired to task-vt, got %+v", codeFiles)
 	}
 
 	// Chrome-only screen update later must NOT clobber the meaningful captured response!

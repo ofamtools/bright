@@ -155,11 +155,11 @@ func TestAppVimMotionsAndReadlineInsert(t *testing.T) {
 		t.Fatalf("gg expected top=0, got %d", got.At)
 	}
 
-	// Jump to Feed with `g 2`
+	// Jump to Feed with `g 3` (position 2 is By pane)
 	a.HandleKeyForTest(keymap.Key{Name: "g", Rune: 'g'})
-	a.HandleKeyForTest(keymap.Key{Name: "2", Rune: '2'})
+	a.HandleKeyForTest(keymap.Key{Name: "3", Rune: '3'})
 	if a.ui.page != pageFeed {
-		t.Fatalf("g 2 expected pageFeed, got %s", a.ui.page)
+		t.Fatalf("g 3 expected pageFeed, got %s", a.ui.page)
 	}
 
 	// Enter INSERT mode (`i`), type text, use Readline (`ctrl+a`, `alt+f`, `ctrl+k`, `ctrl+y`, `ctrl+w`)
@@ -355,7 +355,8 @@ func TestPromptNeverLostDraftUndoPasteAndHistory(t *testing.T) {
 	var sink bytes.Buffer
 	a.RenderFrame(&sink)
 
-	// Switch to Feed and enter INSERT mode
+	// Switch to Feed (Focus -> By pane -> Feed) and enter INSERT mode
+	a.HandleKeyForTest(keymap.Key{Name: "]", Rune: ']'})
 	a.HandleKeyForTest(keymap.Key{Name: "]", Rune: ']'})
 	a.HandleKeyForTest(keymap.Key{Name: "i", Rune: 'i'})
 

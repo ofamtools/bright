@@ -141,12 +141,15 @@ func TestCoalescingRapidFilePathPRAndQuestionTyping(t *testing.T) {
 	now = now.Add(500 * time.Millisecond)
 	ext.Scan(ctx, "pane-1", "task-1", "edit ~/proj/internal/extractor.go:42:8")
 
-	docs, _ := st.List(ctx, domain.Query{Kind: "document"})
-	if len(docs) != 1 {
-		t.Fatalf("expected 1 coalesced document, got %d: %+v", len(docs), docs)
+	codeFiles, _ := st.List(ctx, domain.Query{Kind: domain.CodeFileKind})
+	if len(codeFiles) != 1 {
+		t.Fatalf("expected 1 coalesced code_file, got %d: %+v", len(codeFiles), codeFiles)
 	}
-	if docs[0].StringProp("path") != "~/proj/internal/extractor.go" {
-		t.Fatalf("doc path = %q, want ~/proj/internal/extractor.go", docs[0].StringProp("path"))
+	if codeFiles[0].StringProp("path") != "~/proj/internal/extractor.go" {
+		t.Fatalf("code_file path = %q, want ~/proj/internal/extractor.go", codeFiles[0].StringProp("path"))
+	}
+	if leftoverDocs, _ := st.List(ctx, domain.Query{Kind: "document"}); len(leftoverDocs) != 0 {
+		t.Fatalf("expected 0 leftover partial documents after code_file promotion, got %+v", leftoverDocs)
 	}
 
 	// 2. Typing a PR number incrementally: pull/1 -> pull/12 -> pull/123

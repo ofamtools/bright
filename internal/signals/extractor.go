@@ -53,6 +53,7 @@ type ScanReport struct {
 
 // recentCapture is a pure value snapshot of a recently captured artifact for one (pane, kind).
 type recentCapture struct {
+	Kind      string
 	ID        string
 	Value     string
 	SeenKey   string
@@ -163,6 +164,19 @@ func (e *Extractor) coalesceEnabled(ctx context.Context) bool {
 // pinPromptArtifactsEnabled reads `setting:signals.pin_prompt_artifacts` (default true).
 func (e *Extractor) pinPromptArtifactsEnabled(ctx context.Context) bool {
 	return e.boolSetting(ctx, SettingPinPromptArtifacts, true)
+}
+
+// separateCodeFilesEnabled reads `setting:signals.separate_code_files` (default true).
+func (e *Extractor) separateCodeFilesEnabled(ctx context.Context) bool {
+	return e.boolSetting(ctx, domain.CodeFileSeparateNounSetting, true)
+}
+
+// fileKindForPath classifies a captured file path as either code_file or document.
+func (e *Extractor) fileKindForPath(ctx context.Context, path, format string) (kind, idPrefix string) {
+	if e.separateCodeFilesEnabled(ctx) && (domain.IsCodeFilePath(path) || domain.IsCodeFormat(format)) {
+		return domain.CodeFileKind, "code"
+	}
+	return "document", "doc"
 }
 
 // Scan parses text from a pane/turn and persists any newly discovered PRs, links,
@@ -289,13 +303,14 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 		record(item, ok)
 	}
 
-	// 3. Documents / Files (absolute, home, relative, file:// URIs, bare filenames)
+	// 3. Documents / Code Files (absolute, home, relative, file:// URIs, bare filenames)
 	docs := ExtractDocuments(text)
 	docSet := make(map[string]bool, len(docs))
 	for _, d := range docs {
 		docSet[d.Path] = true
 	}
 	for _, d := range docs {
+		kind, idPrefix := e.fileKindForPath(ctx, d.Path, d.Format)
 		props := map[string]any{
 			"title":  d.Title,
 			"path":   d.Path,
@@ -304,11 +319,16 @@ func (e *Extractor) scan(ctx context.Context, paneID, taskID, text string, opts 
 			"paneId": paneID,
 			"taskId": taskID,
 		}
+		if kind == domain.CodeFileKind {
+			if lang := domain.CodeLanguage(d.Path, d.Format); lang != "" {
+				props["language"] = lang
+			}
+		}
 		if d.Location != "" {
 			props["location"] = d.Location
 		}
 		applyPromptProps(props)
-		item, ok := e.persistSignalOpts(ctx, paneID, taskID, "document", shortID("doc", d.Path), d.Path, "doc:"+d.Path, props, docSet, coalesce, opts)
+		item, ok := e.persistSignalOpts(ctx, paneID, taskID, kind, shortID(idPrefix, d.Path), d.Path, kind+":"+d.Path, props, docSet, coalesce, opts)
 		record(item, ok)
 	}
 
@@ -425,7 +445,11 @@ func (e *Extractor) persistSignalOpts(
 ) (CapturedItem, bool) {
 	now := e.now()
 	win := e.window()
-	rk := paneID + "\x00" + kind
+	bucket := kind
+	if kind == "document" || kind == domain.CodeFileKind {
+		bucket = "file"
+	}
+	rk := paneID + "\x00" + bucket
 
 	e.mu.Lock()
 	if _, exists := e.seen[seenKey]; exists {
@@ -545,12 +569,16 @@ func (e *Extractor) persistSignalOpts(
 
 		// For PRs, IDs are semantic (`pr-<number>`); if the PR number itself changed while typing
 		// (e.g. `pull/1` -> `pull/123`), migrate cleanly to the new semantic ID.
-		migrateID := kind == "pr" && matched.ID != defaultID
+		// Likewise if typing a path completed a code file extension (`~/proj/ex` -> `~/proj/ex.go`),
+		// migrate cleanly from document to code_file without leaving a partial document behind.
+		migrateKind := matched.Kind != "" && matched.Kind != kind
+		migrateID := (kind == "pr" && matched.ID != defaultID) || migrateKind
 		targetID := matched.ID
 		if migrateID {
 			targetID = defaultID
 		}
 		e.recent[rk][matchIdx] = recentCapture{
+			Kind:      kind,
 			ID:        targetID,
 			Value:     value,
 			SeenKey:   seenKey,
@@ -559,7 +587,11 @@ func (e *Extractor) persistSignalOpts(
 		e.mu.Unlock()
 
 		if migrateID {
-			_ = e.store.Delete(ctx, domain.Ref{Kind: kind, ID: matched.ID})
+			oldKind := matched.Kind
+			if oldKind == "" {
+				oldKind = kind
+			}
+			_ = e.store.Delete(ctx, domain.Ref{Kind: oldKind, ID: matched.ID})
 			rec, err := e.store.Upsert(ctx, kind, targetID, props)
 			if err != nil {
 				return CapturedItem{}, false
@@ -604,6 +636,7 @@ func (e *Extractor) persistSignalOpts(
 	if paneID != "" {
 		entries := pruneRecent(e.recent[rk], now, win)
 		entries = append(entries, recentCapture{
+			Kind:      kind,
 			ID:        defaultID,
 			Value:     value,
 			SeenKey:   seenKey,
@@ -713,7 +746,7 @@ func isContinuation(kind, prev, next string) bool {
 		nNum := next[nIdx+6:]
 		return strings.HasPrefix(nNum, pNum) || strings.HasPrefix(pNum, nNum)
 
-	case "document":
+	case "document", domain.CodeFileKind:
 		if len(prev) >= 3 && strings.HasPrefix(next, prev) {
 			return true
 		}

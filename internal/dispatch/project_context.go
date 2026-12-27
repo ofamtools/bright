@@ -554,6 +554,7 @@ func (d *Dispatcher) dispatchProjectContext(ctx context.Context, actionID string
 	var ctxItems []ProjectContextItem
 	var tasks []domain.Record
 
+	showCodeFiles := d.settingText(ctx, domain.CodeFileInArtifactsSetting) == "true"
 	for _, rel := range rels {
 		if rel.Edge != EdgeInProject && rel.Edge != "projectId" {
 			continue
@@ -577,7 +578,16 @@ func (d *Dispatcher) dispatchProjectContext(ctx context.Context, actionID string
 			if p := rec.StringProp("path"); p != "" && !slices.Contains(dirs, p) {
 				dirs = append(dirs, p)
 			}
-		case "context", "document", "page", "link", "snippet", "command", "repo", "pr", "question", "decision", "video", "slack_message", "service":
+		case "document":
+			if !showCodeFiles && domain.ShouldFileAsCodeFile(rec) {
+				continue
+			}
+			ctxItems = append(ctxItems, toProjectContextItem(rec))
+		case domain.CodeFileKind:
+			if showCodeFiles {
+				ctxItems = append(ctxItems, toProjectContextItem(rec))
+			}
+		case "context", "page", "link", "snippet", "command", "repo", "pr", "question", "decision", "video", "slack_message", "service":
 			ctxItems = append(ctxItems, toProjectContextItem(rec))
 		}
 	}

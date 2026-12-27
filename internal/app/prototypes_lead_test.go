@@ -11,7 +11,7 @@ import (
 func TestWorkPagesLeadThePrototypesPage(t *testing.T) {
 	h := newUI(t)
 	h.resize(150, 44)
-	h.press("g", "9")
+	h.press("g", "m")
 	h.wantScreen("Work pages", "Worktrees", "1 · Worktrees", "2 · Worktree page", "feat/tasks-lanes")
 	scr := h.screen()
 	if work, neon := strings.Index(scr, "Work pages"), strings.Index(scr, "Neon"); neon >= 0 && work > neon {
@@ -31,7 +31,7 @@ func TestWorkPagesLeadThePrototypesPage(t *testing.T) {
 	off.a.refreshCacheIfNeeded()
 	tabsAtTop(t, off.a)
 	off.resize(150, 44)
-	off.press("g", "9")
+	off.press("g", "m")
 	if strings.Contains(off.screen(), "1 · Worktrees") {
 		t.Fatalf("with the setting off the page still opens on Work pages:\n%s", off.screen())
 	}
