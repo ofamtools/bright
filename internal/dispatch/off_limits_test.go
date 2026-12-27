@@ -19,6 +19,7 @@ func TestHelpersTakeOnlyAnAllowedProgram(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", bin)
+	r.set("setting", domain.HelperOrderSetting, "value", "claude,codex")
 	asked := ""
 	run := func(_ context.Context, req AgentSummaryRequest) (AgentSummaryResponse, error) {
 		asked = req.Harness
