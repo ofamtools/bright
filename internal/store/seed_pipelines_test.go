@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"bright/internal/catalog"
 	"bright/internal/domain"
 )
 
@@ -112,6 +113,10 @@ func TestAnOldDatabaseKeepsWhatIsInIt(t *testing.T) {
 		for ref, old := range before {
 			now, there := after[ref]
 			if ref.Kind == "noun" { // a new version adds fields to nouns
+				continue
+			}
+			// A view that nobody edited gets the parts that a new version adds to it.
+			if ref.Kind == "view" && there && catalog.ViewMark(old.Props) == old.StringProp("seeded") {
 				continue
 			}
 			// A new version says more about a program, and explains a setting in other words. What stood there stays.
