@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// PropertyType describes the UI/validation hint for a property.
+// PropertyType describes the UI/validation hint for a property: the ID of a form field.
 // It never restricts composition — any property can still be inspected or edited anywhere.
 type PropertyType string
 
@@ -29,6 +29,10 @@ const (
 	PropFile      PropertyType = "file"
 	PropDir       PropertyType = "dir"
 	PropURL       PropertyType = "url"
+	PropMarkdown  PropertyType = "markdown"
+	PropDate      PropertyType = "date"    // a day without a time
+	PropQuery     PropertyType = "query"   // a filter, as in a search field
+	PropCommand   PropertyType = "command" // a line for the shell
 )
 
 // PropertySpec defines metadata for a property on a noun schema.
@@ -228,7 +232,7 @@ func (n NounSchema) Finished() []string {
 
 func (n NounSchema) HasLabelProp() bool {
 	p, ok := n.PropertySpec(n.EffectiveLabelProp())
-	return ok && (p.Type == PropString || p.Type == PropText)
+	return ok && p.Type.IsText()
 }
 
 // MatchesFilters checks equality constraints, JSON query conditions, archive visibility, and optional tag filter without interpreting search text.

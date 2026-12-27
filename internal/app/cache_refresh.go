@@ -336,10 +336,10 @@ func (c *dataCache) takeSettings(changed store.Changes) {
 	if changed.Kind("setting") {
 		c.settings = c.stored.List(domain.Query{Kind: "setting", SortBy: "id"})
 	}
-	if changed.Kind("noun") {
+	if changed.Kind("noun") || changed.Kind(domain.FormFieldKind) {
 		c.schemas = []domain.NounSchema{}
 		for _, rec := range c.stored.List(domain.Query{Kind: "noun", SortBy: "id"}) {
-			c.schemas = append(c.schemas, store.RecordToNounSchema(rec))
+			c.schemas = append(c.schemas, domain.ResolveFields(rec.NounSchema(), c.stored.Record))
 		}
 	}
 }

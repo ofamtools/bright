@@ -158,9 +158,9 @@ func freeWord(spec PropertySpec) string {
 		return "file"
 	case PropDir:
 		return "folder"
-	case PropDateTime:
+	case PropDateTime, PropDate:
 		return "date"
-	case PropString, PropText, "":
+	case PropString, PropText, PropMarkdown, "":
 		return "text"
 	}
 	return string(spec.Type)

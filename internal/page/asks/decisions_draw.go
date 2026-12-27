@@ -31,7 +31,7 @@ func (p *Decisions) text(rec domain.Record, s page.Snapshot, w int, pal render.P
 	case domain.AskKind(rec) == domain.AskOffScreen:
 		about = append(about, wrapped("This line was read off the terminal. It only looked like a question.", w, pal.Muted, 0)...)
 	case details != "":
-		about = append(about, markdown(details, w, pal)...)
+		about = append(about, written(s, details, w, pal)...)
 	default:
 		about = append(about, line{text: "The agent gave no explanation.", fg: pal.Muted})
 	}

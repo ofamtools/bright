@@ -5,8 +5,10 @@ import (
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page"
 	"bright/internal/page/refpill"
 	"bright/internal/render"
+	"bright/internal/view"
 	"bright/internal/vt"
 
 	"github.com/mattn/go-runewidth"
@@ -103,6 +105,16 @@ func firstLine(text string) string {
 type hubDetailLine struct {
 	text   string
 	isBody bool
+	rich   view.RichLine // how a line of the body looks
+}
+
+// bodyDetailLines lays out the text of a task below its heading.
+func bodyDetailLines(s page.Snapshot, pills refpill.Set, text string, w int) []hubDetailLine {
+	var out []hubDetailLine
+	for _, ln := range view.Rich(s, pills, text, w) {
+		out = append(out, hubDetailLine{text: ln.Text(), isBody: true, rich: ln})
+	}
+	return out
 }
 
 // wrapFirstThenRest wraps the first line at firstW (leaving room for right-aligned status
@@ -137,9 +149,9 @@ func wrapFirstThenRest(text string, firstW, restW int) []string {
 // without duplicating the abbreviated title.
 //
 // References in the text become pills.
-func hubDetailLines(t domain.Record, pills refpill.Set, firstW, bodyW int) []hubDetailLine {
+func hubDetailLines(s page.Snapshot, t domain.Record, pills refpill.Set, firstW, bodyW int) []hubDetailLine {
 	rawTitle := pills.Show(strings.TrimSpace(t.StringProp("title")))
-	rawBody := pills.Show(strings.TrimSpace(t.StringProp("body")))
+	rawBody := strings.TrimSpace(t.StringProp("body"))
 	firstW = max(1, firstW)
 	bodyW = max(1, bodyW)
 
@@ -155,32 +167,23 @@ func hubDetailLines(t domain.Record, pills refpill.Set, firstW, bodyW int) []hub
 
 	if hasDistinctTitle(t) {
 		titleLines := wrapFirstThenRest(rawTitle, firstW, bodyW)
-		bodyLines, _, _ := render.WrapCells(rawBody, 0, bodyW)
-		refpill.Carry(bodyLines)
-		out := make([]hubDetailLine, 0, len(titleLines)+len(bodyLines))
+		out := make([]hubDetailLine, 0, len(titleLines))
 		for _, ln := range titleLines {
 			out = append(out, hubDetailLine{text: ln, isBody: false})
 		}
-		for _, ln := range bodyLines {
-			out = append(out, hubDetailLine{text: strings.TrimRight(ln, " "), isBody: true})
-		}
-		return out
+		return append(out, bodyDetailLines(s, pills, rawBody, bodyW)...)
 	}
 
 	// Single unified body (title is absent or an abbreviated prefix of body): render first
 	// paragraph bold as the heading and any subsequent paragraphs as body lines.
 	firstPara, restParas, hasNL := strings.Cut(rawBody, "\n")
-	headLines := wrapFirstThenRest(firstPara, firstW, bodyW)
+	headLines := wrapFirstThenRest(pills.Show(firstPara), firstW, bodyW)
 	out := make([]hubDetailLine, 0, len(headLines))
 	for _, ln := range headLines {
 		out = append(out, hubDetailLine{text: ln, isBody: false})
 	}
 	if hasNL && strings.TrimSpace(restParas) != "" {
-		bodyLines, _, _ := render.WrapCells(restParas, 0, bodyW)
-		refpill.Carry(bodyLines)
-		for _, ln := range bodyLines {
-			out = append(out, hubDetailLine{text: strings.TrimRight(ln, " "), isBody: true})
-		}
+		out = append(out, bodyDetailLines(s, pills, restParas, bodyW)...)
 	}
 	return out
 }

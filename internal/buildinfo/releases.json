@@ -1,4 +1,27 @@
 [
+{"version":"v0.3.162","since":"v0.3.161",
+"settings":[
+{"what":"new","now":{"id":"ui.form_layout","title":"Form Layout","value":"scaffold"}}
+,{"what":"new","now":{"id":"ui.markdown_text","title":"Show Texts as Markdown","value":true}}
+],
+"nouns":[
+{"what":"new","now":{"id":"form_field","title":"Form Fields"}}
+]},
+{"version":"v0.3.161","since":"v0.3.160",
+"keys":[
+{"what":"new","now":{"id":"spec.pane.toggle_active_scope","title":"active panes","action":"pane.toggle_active_scope","key":"F a","mode":"normal"}}
+],
+"settings":[
+{"what":"new","now":{"id":"signals.coalesce_seconds","title":"Seconds in Which an Edit Updates a Capture","value":15}}
+,{"what":"new","now":{"id":"ui.pane_noise_free_input_rows","title":"Noise-Free: Terminal Rows While Attached","value":8}}
+,{"what":"new","now":{"id":"ui.pane_tail_clean","title":"Last Lines of a Pane Without the Agent's Own Bars","value":true}}
+,{"what":"new","now":{"id":"ui.panes_active_only","title":"Only Active Panes","value":false}}
+,{"what":"new","now":{"id":"ui.panes_active_window","title":"How Long a Pane Stays Active","value":"10m"}}
+,{"what":"new","now":{"id":"ui.thread_card_summary","title":"Tasks > Threads: What Happened in the Thread First","value":true}}
+],
+"actions":[
+{"what":"new","now":{"id":"pane.toggle_active_scope","title":"Show only active panes","key":"F a"}}
+]},
 {"version":"v0.3.160","since":"v0.3.159",
 "keys":[
 {"what":"new","now":{"id":"spec.query.open","title":"open in explorer","action":"query.open","key":"o","mode":"minor.query"}}

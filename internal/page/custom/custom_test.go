@@ -290,3 +290,26 @@ func TestAnActionOfAPageIsAskedForAndARecordOpensByItsTab(t *testing.T) {
 		t.Errorf("a record on another tab is not in sight:\n%s", got)
 	}
 }
+
+func TestTheTextInASectionIsIndented(t *testing.T) {
+	rec := doc("notes", map[string]any{"pageKind": "blocks", "blocks": []any{
+		map[string]any{"type": "text", "text": "Outside"},
+		map[string]any{"type": "section", "title": "More", "blocks": []any{map[string]any{"type": "text", "text": "Inside **bold**"}}},
+	}})
+	s := data{pages: map[string]domain.Record{"notes": rec}}
+	p := &Page{}
+	p.Do(page.Show{Record: rec}, s)
+	p.Do(page.Settle{W: 80, H: 40}, s)
+	column := func(text string) int {
+		for _, row := range strings.Split(shown(p, s), "\n") {
+			if at := strings.Index(row, text); at >= 0 {
+				return len([]rune(row[:at]))
+			}
+		}
+		t.Fatalf("no %q in\n%s", text, shown(p, s))
+		return 0
+	}
+	if in, out := column("Inside bold"), column("Outside"); in != out+2 {
+		t.Errorf("the text in the section begins at %d, the one outside at %d", in, out)
+	}
+}

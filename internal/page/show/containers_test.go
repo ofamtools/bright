@@ -65,6 +65,9 @@ func TestADirectionReachesTheDotsOfTheRecordPage(t *testing.T) {
 	if got := p.Do(page.Command{Name: "activate"}, w); len(got) == 0 || got[0] != (page.StepDots{Delta: 1}) {
 		t.Fatalf("enter must go into the dots, got %v", got)
 	}
+	if prop, ok := p.Facts(w).Extra["property"]; ok {
+		t.Errorf("e on the dots is for the record, not for its property %q", prop)
+	}
 	w.dot = 0
 	if got := p.Do(page.Column{Step: 1}, w); len(got) != 1 || got[0] != (page.StepDots{Delta: 1}) {
 		t.Fatalf("l must step, got %v", got)
@@ -81,6 +84,9 @@ func TestTheNavTemplateListsTheSections(t *testing.T) {
 	f := p.Facts(w)
 	if f.Extra["inNav"] != "true" || f.Cursor.Size < 2 {
 		t.Fatalf("the list must have the focus: %v %+v", f.Extra, f.Cursor)
+	}
+	if prop, ok := f.Extra["property"]; ok {
+		t.Errorf("e on the list is for the record, not for its property %q", prop)
 	}
 	sections := f.Cursor.Size
 	p.Do(page.Select{Index: 1}, w)

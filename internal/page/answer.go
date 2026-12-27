@@ -156,8 +156,8 @@ func (o Outcome) Verdict() string {
 // Asking tells the Result page that the form of an action opens on it.
 type Asking struct {
 	Answer Answer // the action, without an answer yet
-	Fields int
-	Over   bool // it is for rows of the list, which stays
+	Rows   int    // that the fields of the form need
+	Over   bool   // it is for rows of the list, which stays
 }
 
 func (Asking) intent() {}

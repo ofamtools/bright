@@ -8,6 +8,10 @@ import (
 
 func artifactSettings() map[string]map[string]any {
 	return map[string]map[string]any{
+		"signals.coalesce_seconds": {
+			"title": "Seconds in Which an Edit Updates a Capture", "value": 15, "valueType": "int", "category": "signals",
+			"description": "How long after Bright captured a link, a path or a PR a longer or corrected form of it from the same pane still updates that record. What stood in the input box of a pane has at least 3 minutes. Coalesce Rapid Signal Continuations switches all of it off.",
+		},
 		"signals.pin_prompt_artifacts": {
 			"title":       "Auto-Star & Pin Prompt Artifacts",
 			"value":       true,

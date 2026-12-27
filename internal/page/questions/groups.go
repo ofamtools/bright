@@ -23,6 +23,7 @@ type group struct {
 	questions []domain.Record
 	openCount int
 	latestAt  time.Time
+	from      page.Snapshot
 }
 
 // groupQuestions puts the questions that match the filter and search into batches, so a
@@ -70,6 +71,7 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 			title:     "All Questions",
 			kind:      KindForMe,
 			questions: matching,
+			from:      s,
 		}
 		allMine := true
 		for _, q := range matching {
@@ -144,6 +146,7 @@ func groupQuestions(filter string, s page.Snapshot) []group {
 				kind:    kind,
 				taskID:  taskID,
 				paneID:  paneID,
+				from:    s,
 			}
 			byID[mapKey] = grp
 			order = append(order, mapKey)

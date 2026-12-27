@@ -38,10 +38,11 @@ func (d data) Record(ref domain.Ref) (domain.Record, bool) {
 	}
 	return d.records[at], true
 }
-func (d data) Now() time.Time             { return noon }
-func (d data) Search() string             { return d.search }
-func (d data) PaneTitle(id string) string { return "Pane " + id }
-func (d data) TaskTitle(id string) string { return "Task " + id }
+func (d data) Flag(_ string, on bool) bool { return on }
+func (d data) Now() time.Time              { return noon }
+func (d data) Search() string              { return d.search }
+func (d data) PaneTitle(id string) string  { return "Pane " + id }
+func (d data) TaskTitle(id string) string  { return "Task " + id }
 
 var noon = time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 

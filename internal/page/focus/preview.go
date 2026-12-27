@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view"
 	"bright/internal/vt"
@@ -301,6 +302,7 @@ func heading(rec domain.Record, s page.Snapshot) string {
 type talkLine struct {
 	text   string
 	viewed *view.Line
+	rich   *view.RichLine
 }
 
 // talkLines are the turns that a record is about, each as its view says it (turn.open).
@@ -334,12 +336,17 @@ func talkLines(rec domain.Record, w int, s page.Snapshot) []talkLine {
 
 // body is the text of a record, wrapped for a modal of width w.
 func body(rec domain.Record, w int, s page.Snapshot) []string {
+	lines := bodyLines(rec, w, s, refpill.For(s))
+	out := make([]string, len(lines))
+	for i, line := range lines {
+		out[i] = line.text
+	}
+	return out
+}
+
+func bodyLines(rec domain.Record, w int, s page.Snapshot, pills refpill.Set) []talkLine {
 	if talk := talkLines(rec, w, s); len(talk) > 0 {
-		out := make([]string, len(talk))
-		for i, line := range talk {
-			out[i] = line.text
-		}
-		return out
+		return talk
 	}
 	text := strings.TrimSpace(rec.StringProp("body"))
 	if text == "" {
@@ -351,7 +358,11 @@ func body(rec domain.Record, w int, s page.Snapshot) []string {
 			text += fmt.Sprintf("- %s: %s (x stop · X ask agent)\n", svc.Title(), cmp.Or(svc.StringProp("url"), svc.StringProp("command")))
 		}
 	}
-	return render.Wrap(text, textWidth(w))
+	var out []talkLine
+	for _, line := range view.Rich(s, pills, text, textWidth(w)) {
+		out = append(out, talkLine{text: line.Text(), rich: &line})
+	}
+	return out
 }
 
 func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
@@ -379,20 +390,23 @@ func (v *Preview) Draw(c page.Canvas, s page.Snapshot) {
 	c.Screen.DrawTruncated(x, f.header, max(8, maxX-x), heading(rec, s), pal.Text, pal.Surface, vt.AttrBold)
 	c.Screen.DrawHLine(f.x, f.header+1, f.w, pal.Border, pal.Surface)
 
-	lines := body(rec, box.W, s)
+	pills := refpill.For(s)
+	lines := bodyLines(rec, box.W, s, pills)
 	c.Screen.AddHit(render.HitZone{
 		Rect:  render.Rect{X: f.x - 1, Y: f.body, W: f.w + 2, H: f.rows},
 		Scope: "modal", Kind: "region", ID: "body",
 	})
 	shown := lines[min(v.scroll, len(lines)):min(v.scroll+f.rows, len(lines))]
-	talk := talkLines(rec, box.W, s)
 	for i, line := range shown {
-		if at := v.scroll + i; at < len(talk) && talk[at].viewed != nil {
-			talk[at].viewed.Draw(c.Screen, f.x, f.body+i, f.w, pal.Surface, pal)
-			continue
+		fg, attr := lineStyle(line.text, pal)
+		switch {
+		case line.viewed != nil:
+			line.viewed.Draw(c.Screen, f.x, f.body+i, f.w, pal.Surface, pal)
+		case line.rich != nil:
+			line.rich.Draw(c.Screen, f.x, f.body+i, f.w, pills, refpill.Look{FG: fg, BG: pal.Surface, Attrs: attr}, pal)
+		default:
+			c.Screen.DrawTruncated(f.x, f.body+i, f.w, line.text, fg, pal.Surface, attr)
 		}
-		fg, attr := lineStyle(line, pal)
-		c.Screen.DrawTruncated(f.x, f.body+i, f.w, line, fg, pal.Surface, attr)
 	}
 	c.Screen.DrawScrollBadge(f.x+f.w, f.body, v.scroll, len(shown), len(lines), pal, pal.Surface)
 

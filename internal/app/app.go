@@ -252,6 +252,9 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 		if _, hasTask := existing.Props["taskId"]; !hasTask && info.TaskID != "" {
 			props["taskId"] = info.TaskID
 		}
+		if info.Status != "running" && existing.StringProp("runStatus") == "running" {
+			props[domain.LastWorkProp] = time.Now().UTC().Format(time.RFC3339Nano)
+		}
 		statusOrMetaChanged := existing.StringProp("runStatus") != info.Status ||
 			existing.StringProp("harness") != info.Harness ||
 			existing.StringProp("model") != info.Model ||
@@ -267,14 +270,14 @@ func (a *App) onPaneStateChange(info mux.PaneInfo, plainText string) {
 	if tr, ok := newest[info.ID]; ok {
 		tail := cleanTailLines(plainText, 12)
 		patch := map[string]any{"status": domain.TurnStatus(tr.StringProp("status"), info.Status, info.ExitCode)}
-		if tail != "" {
+		if holds, _ := signals.HookHolds(tr); tail != "" && !holds {
 			patch["response"] = tail
 		}
 		_, _ = a.store.Patch(ctx, tr.Ref(), patch)
 	}
 
 	if a.signals != nil && plainText != "" {
-		a.signals.Scan(ctx, info.ID, info.TaskID, plainText)
+		a.signals.ScanScreen(ctx, info.ID, info.TaskID, plainText, signals.NewTyping(info.Unsent, info.Box == mux.BoxUnsure))
 	}
 	a.markDirty()
 }

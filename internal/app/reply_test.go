@@ -94,12 +94,12 @@ func TestReplyBoxOpensBelowItsThreadOnEveryPage(t *testing.T) {
 		page   pageID
 		thread int
 		w, h   int
-		tail   string // the last thing drawn of the thread
+		tail   string // the last thing drawn of the thread: its dots, where the page has them (panes are none)
 	}{
-		{pageFeed, 7, 140, 42, "▸"},
-		{pageFeed, 0, 80, 24, "▸"},
-		{pageTasks, 7, 140, 42, "▸"},
-		{pageTasks, 3, 140, 42, "▸"},
+		{pageFeed, 7, 140, 42, "◆"},
+		{pageFeed, 0, 80, 24, "◆"},
+		{pageTasks, 7, 140, 42, "◆"},
+		{pageTasks, 3, 140, 42, "◆"},
 		{pageFocus, 5, 80, 24, "Question 5"},
 		{pageData, 0, 80, 24, "turn-0"},
 		{pageShow, 2, 80, 24, "Question 2"},

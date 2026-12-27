@@ -93,7 +93,7 @@ type historyRule struct {
 func (s *Store) historyRuleLocked(ctx context.Context, kind string) historyRule {
 	var schema domain.NounSchema
 	if rec, err := s.getLocked(ctx, domain.Ref{Kind: "noun", ID: kind}); err == nil {
-		schema = rec.NounSchema()
+		schema = s.nounSchemaLocked(ctx, rec)
 	}
 	setting, err := s.getLocked(ctx, domain.Ref{Kind: "setting", ID: KeepAllHistorySetting})
 	return historyRule{schema: schema, all: err == nil && setting.BoolProp("value")}
@@ -236,6 +236,11 @@ func seedLatestOnly(ctx context.Context, s *Store) error {
 			"default":     "quiet",
 			"description": "Raw pseudo-terminal output activity (active, quiet, exited), separate from agent or shell command status.",
 		}},
+	}); err != nil {
+		return err
+	}
+	if err := markLatestOnly(ctx, s, "history-pane-last-work-v1", "The History Leaves Out When a Pane Last Worked", map[string][]map[string]any{
+		"pane": {{"name": domain.LastWorkProp, "type": string(domain.PropString), "description": "When the program in the pane last stopped working."}},
 	}); err != nil {
 		return err
 	}

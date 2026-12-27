@@ -3,6 +3,7 @@ package store
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"bright/internal/domain"
@@ -265,5 +266,31 @@ func TestAnotherStartWritesNoHistory(t *testing.T) {
 	}
 	if n := number(t, st, `SELECT COUNT(*) FROM events`); n != rows {
 		t.Errorf("%d history rows", n-rows)
+	}
+}
+
+// A database from before the property gets it with its mark: the first batch ran there long ago.
+func TestAnOlderDatabaseLeavesOutWhenAPaneLastWorked(t *testing.T) {
+	st, _ := ledgerStore(t)
+	noun := domain.Ref{Kind: "noun", ID: "pane"}
+	rec, err := st.Get(t.Context(), noun)
+	if err != nil {
+		t.Fatal(err)
+	}
+	isIt := func(p any) bool { return p.(map[string]any)["name"] == domain.LastWorkProp }
+	save(t, st, noun, map[string]any{"properties": slices.DeleteFunc(rec.Props["properties"].([]any), isIt)})
+	if _, err := st.db.Exec(`DELETE FROM records WHERE kind='seed' AND id='history-pane-last-work-v1'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := SeedDefaults(t.Context(), st); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err = st.Get(t.Context(), noun); err != nil {
+		t.Fatal(err)
+	}
+	props := rec.Props["properties"].([]any)
+	at := slices.IndexFunc(props, isIt)
+	if at < 0 || props[at].(map[string]any)["history"] != domain.HistoryLatest {
+		t.Errorf("%s is not marked: %v", domain.LastWorkProp, at)
 	}
 }

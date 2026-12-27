@@ -1,5 +1,149 @@
 [
 {
+  "version": "v0.3.162",
+  "date": "2026-12-27",
+  "summary": "[[Markdown & Pills Everywhere]] (`ui.markdown_text`), [[Three Form Layouts & Edit in Place]] (`alt+v`, `ui.form_layout`), compact-until-insert text fields, and [[Form Fields Noun & Typed Properties]]",
+  "changes": [
+    {
+      "text": "[[Three Form Layouts & Edit in Place]] (`alt+v`, `ui.form_layout`) switches forms between `scaffold`, `bottom`, and `editorial` — in `editorial`, `e` edits a Show-page property where it stands, and text fields stay on one line until insert mode (`ui.multiline_compact_fields`)",
+      "where": "Any record form (`e`) or Show page (`g o` from Tasks {page:tasks} or Data {page:data}); Config ({page:config}) for `ui.form_layout` and `ui.multiline_compact_fields`",
+      "open": "tasks",
+      "steps": [
+        {
+          "key": "e",
+          "does": "opens the record form; multiline text fields stay on one line until insert mode (also in batch questions and the launch prompt)"
+        },
+        {
+          "key": "alt+v",
+          "does": "cycles `ui.form_layout` through `scaffold`, `bottom`, and `editorial`"
+        },
+        {
+          "key": "esc",
+          "does": "closes the form"
+        },
+        {
+          "key": "g o",
+          "does": "opens the Show page for the focused record"
+        },
+        {
+          "key": "e",
+          "does": "in `editorial`, edits the focused property in place (or flips a switch directly, saving untracked files first)"
+        }
+      ],
+      "expect": "All three form layouts share one renderer (`scaffold` default, `bottom` bar, `editorial` prose view), `e` on a Show-page property in `editorial` flips only that field where it stands, and multiline inputs expand only while typing. Change `ui.form_layout` or turn off `ui.multiline_compact_fields` on Config ({page:config}).",
+      "setting": "ui.form_layout",
+      "feature": "Forms"
+    },
+    {
+      "text": "[[Markdown & Pills Everywhere]] (`ui.markdown_text`) draws long texts as Markdown with clickable file and record pills across pages, cards, and dialogs",
+      "where": "Tasks ({page:tasks}) hub and drawer, Today ({page:today}), Feed ({page:feed}), Asks ({page:questions}), Agents ({page:agents}), Topics ({page:topics}), and custom pages; Config ({page:config}) for `ui.markdown_text`",
+      "open": "tasks",
+      "look": "Look at long text such as task notes, thread replies, ask details, or custom page text on Tasks ({page:tasks}), Feed ({page:feed}), or Asks ({page:questions}).",
+      "expect": "Headings, bold text, lists, and code render as Markdown while `@file` paths and record links show as pills. Turn off `ui.markdown_text` on Config ({page:config}) to show plain text (file and record pills stay on; `ui.attachment_pills` turns off file pills).",
+      "setting": "ui.markdown_text",
+      "feature": "Markdown & Pills"
+    },
+    {
+      "text": "[[Form Fields Noun & Typed Properties]] turns property types into first-class `form_field` records and gives 58 built-in properties their real type (`markdown`, `date`, `datetime`, `command`, `query`)",
+      "where": "Data ({page:data}) under `Form Fields` (`form_field`) and Nouns ({page:nouns})",
+      "open": "data",
+      "steps": [
+        {
+          "does": "select `Form Fields` on Data ({page:data}) to browse the 19 built-in field types"
+        },
+        {
+          "key": "n",
+          "does": "creates a new `form_field` based on an existing type with its own noun, options, file picker mode, or unit"
+        }
+      ],
+      "expect": "Each property's type is the ID of a `form_field` record, custom field types work across forms, relinking, tag programs, and batch undo, and existing stores migrate plain-text built-in properties once without overriding your own choices.",
+      "feature": "Form Fields"
+    }
+  ]
+}
+,
+{
+  "version": "v0.3.161",
+  "date": "2026-12-27",
+  "summary": "[[Active Panes Scope]] (`F a`) & 1-slot pipeline runs, [[Noise-Free Live Attach]], [[Thread Summaries & Smarter Capture]], [[No Pane Dots by Default]], and unstuck [[Topic Sorting]]",
+  "changes": [
+    {
+      "text": "[[Active Panes Scope]] (`F a`, `ui.panes_active_only`) filters to panes in use, and all terminals of a pipeline run share one slot (`ui.agents_pipeline_single_slot`)",
+      "where": "Agents ({page:agents}), By pane ({page:by_pane}), and the Active Panes dock on Tasks ({page:tasks})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "F a",
+          "does": "shows only panes whose agent is running, waiting for input, or worked within `ui.panes_active_window` (default `10m`); press `F a` again to show all panes"
+        },
+        {
+          "key": ">",
+          "does": "cycles forward through stages and child terminals inside a pipeline run's shared slot (`<` cycles back)"
+        }
+      ],
+      "expect": "Looking at or attaching to a pane does not mark it active, the active-only badge appears across Agents, By pane, and the Active Panes dock, and every terminal of a pipeline run stays in one slot without pulling focus away while attached. Change `ui.panes_active_window` (`5m`, `10m`, `30m`, `1h`, `today`) or turn off `ui.panes_active_only` / `ui.agents_pipeline_single_slot` on Config ({page:config}).",
+      "setting": "ui.panes_active_only",
+      "feature": "Agents"
+    },
+    {
+      "text": "[[Noise-Free Live Attach]] keeps the clean chat above the terminal input box while attached (`ui.pane_noise_free_input_rows`)",
+      "where": "Agents ({page:agents})",
+      "open": "agents",
+      "steps": [
+        {
+          "key": "N",
+          "does": "switches the focused pane to Noise-Free chat view"
+        },
+        {
+          "key": "enter",
+          "does": "attaches live inside Noise-Free view, keeping the chat on top and showing the terminal input box below"
+        },
+        {
+          "key": "ctrl+a d",
+          "does": "detaches back to normal mode"
+        }
+      ],
+      "expect": "Keystrokes go straight to the agent while the clean chat stays readable and scrollable with the mouse wheel. Adjust the bottom input height with `ui.pane_noise_free_input_rows` (default `8`, `0` for chat only) on Config ({page:config}).",
+      "setting": "ui.pane_noise_free_input_rows",
+      "feature": "Agents"
+    },
+    {
+      "text": "[[Thread Card Summaries & Smarter Capture]] lead multi-turn thread cards with recent turns (`ui.thread_card_summary`), clean pane tails (`ui.pane_tail_clean`), and skip half-typed paths and links (`signals.coalesce_seconds`)",
+      "where": "Tasks ({page:tasks}) hub thread cards; Config ({page:config}) for `ui.thread_card_summary`, `ui.pane_tail_clean`, and `signals.coalesce_seconds`",
+      "open": "tasks",
+      "look": "Look at a closed multi-turn thread card on Tasks ({page:tasks}) or type a link or file path into a pane without sending it yet.",
+      "expect": "Closed multi-turn thread cards begin with a summary of the last 4 turns, pane tails shown before an answer drop the agent tool's own bars and input box, half-typed links and paths wait until sent, and edits update the existing capture (`signals.coalesce_seconds`, default `15`; off via `signals.coalesce_continuations`).",
+      "setting": "ui.thread_card_summary",
+      "feature": "Threads & Capture"
+    },
+    {
+      "text": "[[No Pane Dots by Default]] hides running and exited panes from dot bars (`noun:pane` `showInDotBar` defaults to `never`)",
+      "where": "Nouns ({page:nouns}), under `pane`",
+      "open": "nouns",
+      "steps": [
+        {
+          "does": "select `pane` on Nouns ({page:nouns})"
+        },
+        {
+          "key": "e",
+          "does": "edits `pane` if you want to set `showInDotBar` back to `live` or `always`"
+        }
+      ],
+      "expect": "Panes no longer appear as dots by default, existing stores still on `live` migrate to `never` once (leaving explicit `always` untouched), and you can opt pane dots back in anytime.",
+      "feature": "Dot Bars"
+    },
+    {
+      "text": "[[Topic Sorting]] no longer stalls behind open or stuck shell turns",
+      "where": "Topics ({page:topics})",
+      "open": "topics",
+      "look": "Check Topics ({page:topics}) while shell panes and agent panes are both open.",
+      "expect": "Unfinished or stuck shell turns no longer fill the topic-sorting queue and starve newer agent turns, and superseded or exited shell turns close cleanly from `open` to `screen`.",
+      "feature": "Topics"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.160",
   "date": "2026-12-27",
   "summary": "[[JSON Query Builder]] on Data Explorer (`ui.data_query_bar`), [[Auto-Expanding Tables & Config Cell Focus]] (`ui.table_auto_expand_col`, `ui.config_cell_focus`), and [[In-Memory Files & Sorted Tags Fields]] (`files.track_marks`)",

@@ -11,6 +11,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/view"
 	"bright/internal/vt"
@@ -127,7 +128,8 @@ func (p *Page) noiseFreeMaxOffset(paneID string, w, h int, s page.Snapshot) int 
 	if !ok || inner.W < 4 || inner.H < 2 {
 		return 0
 	}
-	viewH := max(1, inner.H-1) // bottom 1 row is the Noise-Free footer
+	chat, _ := noiseFreeParts(inner, pane, s)
+	viewH := max(1, chat.H-1) // bottom 1 row is the Noise-Free footer
 	lines := buildNoiseFreeLines(pane, inner.W, render.DefaultPalette(), s)
 	return max(0, len(lines)-viewH)
 }
@@ -202,6 +204,7 @@ type nfLine struct {
 	rule       bool
 	ruleTitle  string
 	ruleMeta   string
+	md         *view.MarkdownLine
 }
 
 type nfToolEntry struct {
@@ -762,11 +765,11 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 					prefixFG:   pal.Emerald,
 					prefixAttr: vt.AttrBold,
 				})
-				for _, ml := range view.Markdown(resp, contentW, pal, pal.Text) {
-					fg := ml.FG
-					if fg == pal.Focus || fg == pal.FocusBg {
-						fg = pal.Text
+				for _, ml := range view.Written(view.MarkdownOn(s), refpill.For(s), resp, contentW, pal, pal.Text) {
+					if ml.FG == pal.Focus || ml.FG == pal.FocusBg {
+						ml.FG = pal.Text
 					}
+					fg := ml.FG
 					var attr vt.Attr
 					if ml.Bold {
 						attr = vt.AttrBold
@@ -776,6 +779,7 @@ func buildNoiseFreeLines(pane page.Pane, width int, pal render.Palette, s page.S
 						gutter:   "│ ",
 						gutterFG: pal.Emerald,
 						text:     ml.Text,
+						md:       &ml,
 						textFG:   fg,
 						textAttr: attr,
 					})
@@ -869,7 +873,9 @@ func (p *Page) drawNoiseFreePane(c page.Canvas, inner render.Rect, pane page.Pan
 		if ln.prefix != "" && x < maxX {
 			x = c.Screen.DrawText(x, y, maxX-x, ln.prefix, ln.prefixFG, rowBG, ln.prefixAttr)
 		}
-		if ln.text != "" && x < maxX {
+		if ln.md != nil && x < maxX {
+			ln.md.Draw(c.Screen, x, y, maxX-x, rowBG, pal)
+		} else if ln.text != "" && x < maxX {
 			c.Screen.DrawTruncated(x, y, maxX-x, ln.text, ln.textFG, rowBG, ln.textAttr)
 		}
 	}
@@ -887,11 +893,7 @@ func (p *Page) drawNoiseFreePane(c page.Canvas, inner render.Rect, pane page.Pan
 		badge := fmt.Sprintf("↓ %d lines below", off)
 		fx = c.Screen.DrawBadge(fx, footerY, fmax, badge, pal.Bg, pal.Amber, true) + 1
 	}
-	hintFG := pal.Muted
-	if focused {
-		hintFG = pal.TextDim
-	}
-	hint := "N live · J/K scroll · g , settings (prompts/responses/artifacts/tools/thinking)"
+	hint, hintFG := noiseFreeHint(pane, focused, pal, s)
 	if fx < fmax {
 		c.Screen.DrawTruncated(fx, footerY, fmax-fx, hint, hintFG, pal.Surface, 0)
 	}

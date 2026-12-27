@@ -79,6 +79,9 @@ func TestTagCommandOpensTheTagPickerForTheSelection(t *testing.T) {
 func TestExpandActsOnTheFocusedDot(t *testing.T) {
 	h := newDotsUI(t)
 	h.a.mux.SetStateChangeCallback(nil)
+	if _, err := h.st.SetProperty(context.Background(), domain.Ref{Kind: "noun", ID: "pane"}, domain.ShowInDotBarProp, domain.DotBarLive); err != nil {
+		t.Fatal(err)
+	}
 	pane := domain.Ref{Kind: "pane", ID: "dots-live"}
 	mustCreate(t, h.st, "pane", pane.ID, map[string]any{"title": "Live linked pane", "taskId": dotsOwner.ID})
 	if _, err := h.a.mux.Spawn(mux.SpawnOptions{ID: pane.ID, Title: "Live linked pane", TaskID: dotsOwner.ID, Command: "cat", Cwd: t.TempDir()}); err != nil {

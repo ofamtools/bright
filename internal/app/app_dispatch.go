@@ -448,14 +448,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 		res, err := a.execAppSend(args)
 		return res, true, err
 	case "pane.attach":
-		panes := a.visibleWorkspacePanes()
-		if len(panes) == 0 && a.mux != nil {
-			panes = a.mux.List()
-		}
-		if len(panes) == 0 {
+		target, ok := a.selectedAgentPane()
+		if !ok {
 			return dispatch.Result{}, true, fmt.Errorf("no live panes to attach (press n to spawn)")
 		}
-		target := panes[clampIdx(a.agentPane(), len(panes))]
 		if id := domain.FormatValue(args["id"]); id != "" {
 			if p, ok := a.mux.Get(id); ok {
 				target = p
