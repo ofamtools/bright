@@ -44,10 +44,11 @@ type run struct {
 	st     state
 	reason why
 	quiet  time.Duration
-	open   bool   // the terminal of the step's agent is still open
-	hidden bool   // a newer run took its place
-	said   string // the last thing that its agent said about the step
-	needs  string // what its agent needs, who said that it is stuck
+	waited time.Duration // since it began to wait for its turn
+	open   bool          // the terminal of the step's agent is still open
+	hidden bool          // a newer run took its place
+	said   string        // the last thing that its agent said about the step
+	needs  string        // what its agent needs, who said that it is stuck
 }
 
 func (r run) record() domain.Record      { return r.rec }
@@ -181,7 +182,7 @@ func readRun(rec, pipe domain.Record, plan []page.Step, known reasons, busy foll
 		r.title, r.pipe = cmp.Or(r.pipe, "A run"), ""
 	}
 	r.on = r.whereIs(rec.StringProp("currentStep"))
-	r.quiet = s.Now().Sub(rec.UpdatedAt)
+	r.quiet, r.waited = s.Now().Sub(rec.UpdatedAt), s.Now().Sub(domain.RunWaitsSince(rec))
 	if pane := r.step().Pane; pane != "" {
 		r.open = s.PaneAlive(pane)
 	}
@@ -270,9 +271,12 @@ func (r run) whereIs(current string) int {
 	return max(0, len(r.steps)-1)
 }
 
-// waitsFor says for whom a run waits that has not begun.
+// waitsFor says for whom a run waits that has not begun, and for how long already.
 func (r run) waitsFor() string {
 	if why := oneLine(r.rec.StringProp("summary")); why != "" {
+		if after, ok := strings.CutPrefix(why, "Waits "); ok && r.waited >= time.Minute {
+			return "Waits " + long(r.waited) + " " + after
+		}
 		return why
 	}
 	return "starts soon"

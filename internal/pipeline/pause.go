@@ -20,6 +20,7 @@ func (e *Engine) Pause(runID string) bool {
 		e.resumeCh[runID] = make(chan struct{})
 	}
 	e.mu.Unlock()
+	e.turns.pause(runID, true)
 	if e.store != nil {
 		_, _ = e.store.Patch(store.Automatic(context.Background()), domain.Ref{Kind: "run", ID: runID}, map[string]any{
 			"status":  "paused",
@@ -48,6 +49,7 @@ func (e *Engine) Resume(runID string) bool {
 			"summary": "Resumed pipeline run...",
 		})
 	}
+	e.turns.pause(runID, false)
 	e.turns.tell(runID)
 	return true
 }

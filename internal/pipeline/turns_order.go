@@ -16,36 +16,14 @@ func (k *turnKeeper) inTheWay(t *turn) []*turn {
 	return slices.DeleteFunc(k.before(t), func(w *turn) bool { return k.waitsFor(w, t, map[string]bool{}) })
 }
 
-// before are those that go before a run that waits: the ones at work that it does not go with, and
-// one that wants to be alone and came earlier. The second does not hold for a run that a step waits
-// for, because the run with that step is one that the lone one waits for.
+// before are the runs at work that a run which waits does not go with.
 func (k *turnKeeper) before(t *turn) (others []*turn) {
 	for _, id := range slices.Sorted(maps.Keys(k.working)) {
 		if w := k.working[id]; !t.goesWith(w) {
 			others = append(others, w)
 		}
 	}
-	if k.isCalled(t.run()) {
-		return others
-	}
-	for _, w := range k.waiting {
-		if w == t {
-			break
-		}
-		if w.alone() {
-			others = append(others, w)
-		}
-	}
 	return others
-}
-
-func (k *turnKeeper) isCalled(runID string) bool {
-	for _, called := range k.calls {
-		if slices.Contains(called, runID) {
-			return true
-		}
-	}
-	return false
 }
 
 // waitsFor reports whether a run cannot go on before the other one has ended.
