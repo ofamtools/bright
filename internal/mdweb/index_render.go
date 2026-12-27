@@ -55,6 +55,7 @@ func RenderIndexView(opts IndexRenderOptions) string {
         <h1>Document Index</h1>
         <p class="index-lead">Browse paired Markdown &amp; HTML documents sorted newest-first, or add files, directories, and base-directory scans.</p>
       </div>
+      <button type="button" class="index-submit" id="index-browse-btn">Browse folders…</button>
     </div>
 
     <div class="index-controls-grid">
@@ -107,10 +108,25 @@ func RenderIndexView(opts IndexRenderOptions) string {
     %s
   </section>
 </main>
+<dialog class="picker" id="index-picker" aria-label="Add folders and documents">
+  <div class="picker-head">
+    <nav class="picker-crumbs" id="picker-crumbs" aria-label="Folder"></nav>
+    <button type="button" class="mini-btn" id="picker-close">Close</button>
+  </div>
+  <input class="index-input" id="picker-filter" type="text" autocomplete="off" spellcheck="false" placeholder="Filter, or type a path (/ or ~/) and press enter" aria-label="Filter this folder or type a path">
+  <div class="picker-list" id="picker-list"></div>
+  <div class="picker-note" id="picker-note" role="status"></div>
+  <div class="picker-foot">
+    <label class="index-check-label"><input type="checkbox" id="picker-recursive" checked> With all folders inside</label>
+    <span class="picker-keys">↑↓ move · enter open · space mark · backspace up · ⌘/ctrl+enter add</span>
+    <button type="button" class="index-submit" id="picker-add">Add this folder</button>
+  </div>
+</dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>window.__MD_LIVE__ = %s;</script>
 <script src="%s/static/app.js%s"></script>
 <script src="%s/static/index.js%s"></script>
+<script src="%s/static/index_picker.js%s"></script>
 </body>
 </html>`,
 		base, query, renderCustomStylesheet(base, query, opts.CustomStylesheet),
@@ -119,7 +135,7 @@ func RenderIndexView(opts IndexRenderOptions) string {
 		renderIndexEntriesHTML(base, opts.Snapshot.Entries),
 		escapeHTML(base),
 		renderRecentSectionHTML(base, opts.RecentFiles, opts.Snapshot.Entries),
-		bootstrap, base, query, base, query)
+		bootstrap, base, query, base, query, base, query)
 }
 
 func renderIndexSourcesHTML(sources []IndexSource) string {

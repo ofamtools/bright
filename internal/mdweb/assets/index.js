@@ -182,6 +182,9 @@
     });
   }
 
+  // What the picker (index_picker.js) needs from this page.
+  window.__MD_INDEX__ = { apiUrl, postJSON, showToast, snapshot: () => snapshot };
+
   if (refreshBtn) {
     refreshBtn.addEventListener('click', () => {
       postJSON('/api/index/refresh', {}, 'Refreshed index from disk');

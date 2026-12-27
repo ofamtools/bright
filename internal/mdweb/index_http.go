@@ -40,6 +40,9 @@ func (h *Handler) handleIndexRoute(w http.ResponseWriter, r *http.Request, path 
 	case "/api/index":
 		h.handleAPIIndex(w, r)
 		return true
+	case "/api/index/browse":
+		h.handleAPIIndexBrowse(w, r)
+		return true
 	case "/api/index/add":
 		h.handleAPIIndexAdd(w, r)
 		return true
