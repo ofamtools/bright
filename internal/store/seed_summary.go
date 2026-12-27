@@ -7,6 +7,9 @@ import (
 )
 
 const (
+	turnPromptText    = "Answer directly what the person asked, in short plain sentences. If the agent went on after that, say in one more sentence how it ended."
+	turnPromptTextOld = "Write a crisp 1-line outcome summary of this turn focused on observable results."
+
 	summaryTagHelp    = "Apply the tags that a summary suggests. An automatic summary of a turn tags that turn only. A summary that you start by hand also tags its target and, for a turn or a pane, the task and the active lanes."
 	summaryTagHelpOld = "Automatically apply tags suggested by the summarizer agent to turns, panes, tasks, and lanes."
 
@@ -14,8 +17,9 @@ const (
 	summaryQuietHelpOld = "Seconds a finished turn must stay unchanged before its summary is written."
 )
 
-// seedSummaryHelp corrects the help of settings about summaries, unless the user wrote another
-// one.
+// seedSummaryHelp corrects the help of settings about summaries, and what the model is told
+// about a turn, unless the user wrote another text. The old one asked for the outcome only, so the
+// answer was lost when a turn went on after it.
 func seedSummaryHelp(ctx context.Context, s *Store) error {
 	for id, text := range map[string]struct{ old, now string }{
 		"summary.auto_tag":          {summaryTagHelpOld, summaryTagHelp},
@@ -29,7 +33,12 @@ func seedSummaryHelp(ctx context.Context, s *Store) error {
 			return err
 		}
 	}
-	return nil
+	rec, err := s.Get(ctx, domain.Ref{Kind: "prompt", ID: "prompt-summary-turn"})
+	if err != nil || rec.StringProp("body") != turnPromptTextOld {
+		return nil // deleted, or the owner wrote another one
+	}
+	_, err = s.SetProperty(Automatic(ctx), rec.Ref(), "body", turnPromptText)
+	return err
 }
 
 // summarySettings say how summaries are made, and by which model.
@@ -86,6 +95,13 @@ func summarySettings() map[string]map[string]any {
 			"valueType":   "int",
 			"category":    "summary",
 			"description": "When an agent goes on with a turn after its summary was written, Bright makes the summary again, at most this many times for one turn. It never replaces a summary that you wrote or asked for. 0: never again.",
+		},
+		domain.QuestionFirstSetting: {
+			"title":       "Question First in Summaries of Turns",
+			"value":       true,
+			"valueType":   "bool",
+			"category":    "summary",
+			"description": "The summary of a turn begins with what you asked, in your words, then a blank line, then the answer and how it ended. Off: only the answer. Summaries that are there already stay as they are.",
 		},
 		"summary.auto_tag": {
 			"title":       "Auto-Apply Summarizer Tags",

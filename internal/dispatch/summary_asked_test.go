@@ -137,7 +137,7 @@ func TestAnOldSummaryComesBackFromTheHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, step := range steps {
-		if step.After.StringProp("summary") == "New" && step.Before.StringProp("summary") == "Old" {
+		if domain.SummaryAnswer(step.After) == "New" && domain.SummaryAnswer(step.Before) == "Old" {
 			if _, err := r.st.UndoFieldChange(t.Context(), ref, step.Seq, "summary"); err != nil {
 				t.Fatal(err)
 			}

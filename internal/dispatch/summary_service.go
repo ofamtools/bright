@@ -28,6 +28,7 @@ type SummaryConfig struct {
 	Timeout                         time.Duration
 	AutoTag                         bool
 	AutoSummarize                   bool
+	QuestionFirst                   bool
 }
 
 // AgentSummaryRequest describes one headless summarization CLI invocation.
@@ -122,7 +123,7 @@ func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 	cfg := SummaryConfig{
 		Mode: domain.SummaryModeHeuristic, Harness: "auto",
 		WriteMode: domain.SummaryWriteJSON, Timeout: defaultSummaryTimeout,
-		AutoTag: true, AutoSummarize: true,
+		AutoTag: true, AutoSummarize: true, QuestionFirst: true,
 	}
 	if st == nil {
 		return cfg
@@ -152,6 +153,7 @@ func LoadSummaryConfig(ctx context.Context, st *store.Store) SummaryConfig {
 	}
 	cfg.AutoTag = settingBool(ctx, st, "summary.auto_tag", true)
 	cfg.AutoSummarize = settingBool(ctx, st, "summary.auto_summarize", true)
+	cfg.QuestionFirst = questionFirst(ctx, st)
 	return cfg
 }
 
@@ -300,6 +302,15 @@ type scopeData struct {
 	contextText                                                  string
 	runningSvcs                                                  []domain.Record
 	empty                                                        bool
+	asked                                                        *domain.Record // the turn, when its summary begins with the question
+}
+
+// summaryOfTurn is what is saved of the answer of a model about a turn.
+func summaryOfTurn(sd scopeData, out domain.AgentSummaryOutput) string {
+	if sd.asked != nil {
+		return cmp.Or(domain.QuestionFirstSummary(*sd.asked, out), sd.turnSum)
+	}
+	return cmp.Or(domain.FormatAgentTurnSummary(out), sd.turnSum)
 }
 
 func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID string) (scopeData, error) {
@@ -309,7 +320,12 @@ func collectSummaryScope(ctx context.Context, st *store.Store, scope, targetID s
 		if err != nil {
 			return scopeData{}, err
 		}
-		return turnScope(ctx, st, turntext.Read(ctx, st, turn)), nil
+		if questionFirst(ctx, st) {
+			turn = turntext.Whole(ctx, st, turn) // the answer can be in an early reply
+		} else {
+			turn = turntext.Read(ctx, st, turn)
+		}
+		return turnScope(ctx, st, turn), nil
 
 	case domain.SummaryScopePane:
 		paneRec, err := st.Get(ctx, domain.Ref{Kind: "pane", ID: targetID})
@@ -498,7 +514,7 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 			Scope: scope, TargetRef: sd.targetRef, TargetTitle: sd.targetTitle,
 			WriteMode: cfg.WriteMode, ReportID: saved.ID,
 			CustomTemplate: savedPrompt.Template, ContextBlock: sd.contextText,
-			ExistingTags: existingTags,
+			ExistingTags: existingTags, AnswerOnly: cfg.QuestionFirst,
 		})
 		binary := ""
 		if hRec, herr := st.Get(ctx, domain.Ref{Kind: "harness", ID: cfg.Harness}); herr == nil {
@@ -558,7 +574,7 @@ func Summarize(ctx context.Context, st *store.Store, req SummaryRequest) (Summar
 	if scope == domain.SummaryScopeTurn {
 		turnSum := sd.turnSum
 		if cfg.Mode != domain.SummaryModeHeuristic && !usedFallback {
-			turnSum = cmp.Or(domain.FormatAgentTurnSummary(finalOut), sd.turnSum)
+			turnSum = summaryOfTurn(sd, finalOut)
 		}
 		if strings.TrimSpace(turnSum) != "" {
 			if cfg.WriteMode != domain.SummaryWriteMCP {

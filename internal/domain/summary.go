@@ -53,6 +53,7 @@ type SummaryPromptInput struct {
 	CustomTemplate string
 	ContextBlock   string
 	ExistingTags   []string
+	AnswerOnly     bool // of a turn: Bright writes the question, and the model the answer
 }
 
 // NormalizeSummaryMode normalizes summary.mode setting values.
@@ -201,6 +202,11 @@ func BuildSummaryPrompt(in SummaryPromptInput) string {
 		base = WrapSummaryPrompt(b.String())
 	}
 
+	contract := `"headline":"1-line takeaway","summary":"2-3 concise lines"`
+	if in.AnswerOnly && scope == SummaryScopeTurn {
+		base += answerOnlyRule
+		contract = `"headline":"the direct answer to the question","summary":"how it ended, or empty"`
+	}
 	tagHints := PromptTagHints(in.ExistingTags)
 	tagDirective := fmt.Sprintf(
 		"\n\nAuto-Tagging: Always include 1-4 concise lowercase feature/topic tags in `tags` (no leading `#`, no structural tags like `turn`/`pane`/`task`). Prefer reusing relevant tags from: %s.",
@@ -215,7 +221,7 @@ func BuildSummaryPrompt(in SummaryPromptInput) string {
 		base += tagDirective + fmt.Sprintf("\n\nWrite Mode (MCP): Persist the summary directly via bright MCP (update `%s` with `title`, `headline`, `summary`, `bullets`, `nextStep`, `highlights`, `tags`, `outline`, `body`). After writing, output a short confirmation JSON object with `{\"title\": ..., \"summary\": ..., \"tags\": [\"...\"], \"status\": \"done\"}`.", targetHint)
 	} else {
 		base += tagDirective + "\n\nOutput Mode (JSON): Respond ONLY with a single valid JSON object (no markdown fences, no commentary) matching:\n" +
-			`{"title":"short title","headline":"1-line takeaway","summary":"2-3 concise lines","bullets":["key point 1","key point 2"],"status":"done|in_progress|blocked|needs_input|failed","nextStep":"next concrete action","highlights":["notable artifact, file, URL, or result"],"tags":["tag1","tag2"]}`
+			`{"title":"short title",` + contract + `,"bullets":["key point 1","key point 2"],"status":"done|in_progress|blocked|needs_input|failed","nextStep":"next concrete action","highlights":["notable artifact, file, URL, or result"],"tags":["tag1","tag2"]}`
 	}
 	return strings.TrimSpace(base)
 }
@@ -474,12 +480,13 @@ func extractBalancedJSONObject(text string) string {
 	return ""
 }
 
-// FormatAgentTurnSummary formats structured agent summary output into up to 3 crisp lines for turn.summary.
+// FormatAgentTurnSummary formats structured agent summary output into up to 3 lines for the
+// summary of a lane, or of a turn without its question. The lines are whole: a view cuts them.
 func FormatAgentTurnSummary(out AgentSummaryOutput) string {
 	out = normalizeAgentSummaryOutput(out)
 	var lines []string
 	add := func(s string) {
-		t := trimLine(s, 120)
+		t := strings.TrimSpace(s)
 		if t == "" || slices.Contains(lines, t) {
 			return
 		}
