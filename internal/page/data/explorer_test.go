@@ -8,6 +8,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/grid"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -394,8 +395,8 @@ func TestExpandableColumnsAllColumnsAndHorizontalScroll(t *testing.T) {
 	}
 	baseW := dp.computeWidths(s, cols, rows, bodyW)[pathIdx]
 	p.Do(page.Command{Name: "widen_col"}, s)
-	if gotW := dp.computeWidths(s, cols, rows, bodyW)[pathIdx]; gotW != min(bodyW, baseW+widthStep) {
-		t.Fatalf("widen_col = %d, want %d", gotW, min(bodyW, baseW+widthStep))
+	if gotW := dp.computeWidths(s, cols, rows, bodyW)[pathIdx]; gotW != min(bodyW, baseW+grid.Step) {
+		t.Fatalf("widen_col = %d, want %d", gotW, min(bodyW, baseW+grid.Step))
 	}
 	p.Do(page.Command{Name: "narrow_col"}, s)
 	if gotW := dp.computeWidths(s, cols, rows, bodyW)[pathIdx]; gotW != baseW {

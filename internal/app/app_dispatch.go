@@ -95,6 +95,10 @@ func (a *App) handleUIAction(actionID string, args map[string]any) (dispatch.Res
 			a.switchPage(pageFiles)
 			return dispatch.Result{Message: "Page -> File Picker Prototypes"}, true, nil
 		}
+		if target == string(pageEditor) {
+			a.switchPage(pageEditor)
+			return dispatch.Result{Message: "Page -> Editor"}, true, nil
+		}
 		if target == string(pageReplay) {
 			a.switchPage(pageReplay)
 			return dispatch.Result{Message: "Page -> Replay Player & Editor"}, true, nil

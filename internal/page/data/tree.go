@@ -1,10 +1,13 @@
 package data
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	"bright/internal/domain"
+	"bright/internal/page/grid"
+	"bright/internal/render"
 )
 
 // treeRow is one flattened row of a hierarchical noun rendered in Tree view.
@@ -15,6 +18,20 @@ type treeRow struct {
 	hasChildren bool
 	descendants int
 	collapsed   bool
+}
+
+// mark puts the lines and the fold sign of the tree before the first cell.
+func (r treeRow) mark(v *grid.Value, pal render.Palette) {
+	v.Before, v.Mark, v.MarkFG = r.prefix, "· ", pal.Muted
+	switch {
+	case r.hasChildren && r.collapsed:
+		v.Mark, v.MarkFG = "▸ ", pal.Amber
+	case r.hasChildren:
+		v.Mark, v.MarkFG = "▾ ", pal.Cyan
+	}
+	if r.collapsed && r.descendants > 0 {
+		v.Text = fmt.Sprintf("%s (+%d)", v.Text, r.descendants)
+	}
 }
 
 // parentPropOf returns the parent reference property for a noun: its declared ParentProp,

@@ -1,12 +1,10 @@
 package textedit
 
 import (
+	_ "embed"
+	"encoding/json"
 	"sync"
 	"unicode"
-
-	"bright/internal/catalog"
-	"bright/internal/domain"
-	"bright/internal/keymap"
 )
 
 type undoSnap struct {
@@ -206,25 +204,33 @@ func (b *Buffer) ClampNormal() {
 	}
 }
 
+//go:embed readline.json
+var readlineJSON []byte
+
+// defaultReadline is the operation of each key, for programs with no bindings of their own.
 var defaultReadline = sync.OnceValue(func() map[string]string {
-	r := keymap.NewResolver(catalog.NewDefault(), nil)
 	ops := map[string]string{}
-	for _, binding := range r.ActiveBindings(domain.Facts{MajorMode: "insert"}) {
-		if binding.Action == "ui.readline" {
-			ops[binding.Key], _ = binding.Args["operation"].(string)
-		}
+	if err := json.Unmarshal(readlineJSON, &ops); err != nil {
+		panic("textedit: readline.json: " + err.Error())
 	}
 	return ops
 })
 
+// Key is a key as it was pressed: its name, such as ctrl+a, and the character that it types,
+// or 0.
+type Key interface {
+	Pressed() (name string, char rune)
+}
+
 // HandleReadline is the standalone buffer entry point. Application input
 // resolves live user bindings before calling ApplyReadline directly.
-func (b *Buffer) HandleReadline(k keymap.Key) bool {
-	if op, ok := defaultReadline()[k.Name]; ok {
+func (b *Buffer) HandleReadline(k Key) bool {
+	name, char := k.Pressed()
+	if op, ok := defaultReadline()[name]; ok {
 		return b.ApplyReadline(op)
 	}
-	if k.Rune != 0 {
-		b.insertRunes([]rune{k.Rune})
+	if char != 0 {
+		b.insertRunes([]rune{char})
 		return true
 	}
 	return false

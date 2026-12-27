@@ -63,9 +63,14 @@ func (a *App) handleKey(k keymap.Key) {
 	}
 	if k.Name == "paste_end" {
 		a.ui.pasting = false
+		a.insertPasted()
 		if a.ui.page == pageFeed && a.ui.majorMode == "insert" {
 			a.saveComposerDraft()
 		}
+		return
+	}
+
+	if a.collectPasted(k) {
 		return
 	}
 
@@ -411,6 +416,9 @@ func (a *App) handleNormalKey(k keymap.Key) {
 	// User-defined custom bindings always outrank page-local keys and hardcoded defaults.
 	if k.Name != "esc" && !a.ui.isWinPrefixPending() && a.keymap.HasCustomMatch(k.Name, a.currentFacts()) {
 		a.resolveKey(k)
+		return
+	}
+	if a.pressPage(k) {
 		return
 	}
 	if !a.ui.isWinPrefixPending() && a.keymap.Pending() == "" && a.hosted.keysFirst(a.ui.page) && a.pageKey(k.Name, "normal") {

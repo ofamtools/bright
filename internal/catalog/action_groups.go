@@ -35,6 +35,7 @@ func groupedActions() []ActionSpec {
 		coordinationTurnActions(),
 		laneArchiveActions(),
 		fileChangeActions(),
+		fileEditActions(),
 		todayViewActions(),
 		bindingGapActions(),
 		tagsActions(),

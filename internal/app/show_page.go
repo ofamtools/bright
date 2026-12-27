@@ -442,3 +442,16 @@ func (a *App) nounColorName(kind string) string {
 	}
 	return "cyan"
 }
+
+func (a *App) showRef() domain.Ref {
+	f, ok := a.factsOf(pageShow)
+	if !ok {
+		return domain.Ref{}
+	}
+	return domain.Ref{Kind: f.Extra["refKind"], ID: f.Extra["refId"]}
+}
+
+func (a *App) showHasStack() bool {
+	f, ok := a.factsOf(pageShow)
+	return ok && f.Extra["stack"] != "" && f.Extra["stack"] != "0"
+}

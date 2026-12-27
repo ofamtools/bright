@@ -710,6 +710,8 @@ func (a *App) showOutcome(actionID string, args map[string]any, res dispatch.Res
 			}
 		}
 		a.openDirInFilesPage(dirPath)
+	} else if res.UIEffect == "file.edit" {
+		a.openFileEditor(domain.FormatValue(res.Meta["path"]))
 	}
 	return nil
 }

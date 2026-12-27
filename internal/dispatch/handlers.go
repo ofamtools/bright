@@ -68,8 +68,11 @@ func (d *Dispatcher) dispatchBuiltin(ctx context.Context, actionID string, args 
 	case "branch.check_clash", "branch.merge_set", "branch.bring_in", "branch.touches", "branch.next_tag", "branch.push", "branch.find_breaking":
 		return d.dispatchBranch(ctx, actionID, args)
 
-	case "file.add_texts", "file.replace":
+	case "file.add_texts", "file.replace", "file.write", "file.set_value":
 		return d.dispatchFile(ctx, actionID, args)
+
+	case "file.edit", "file.query":
+		return d.dispatchFileEdit(ctx, actionID, args)
 
 	case "check_in.answer", "check_in.list", "check_in.go_on", "check_in.fresh_agent":
 		return d.dispatchCheckIn(ctx, actionID, args)
