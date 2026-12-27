@@ -15,7 +15,7 @@ import (
 // theme, and setting exists in the store as inspectable, editable data.
 // Existing records are preserved so user edits are never overwritten.
 func SeedDefaults(ctx context.Context, s *Store) error {
-	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), compositionNouns(), []domain.NounSchema{messageNoun(), commentNoun(), changeNoun(), topicNoun(), systemSourceNoun(), checkInNoun(), dataVersionNoun(), fileNoun(), codeFileNoun()}, queueNouns()) {
+	for _, n := range slices.Concat(nounsInFiles(), defaultNouns(), compositionNouns(), []domain.NounSchema{messageNoun(), commentNoun(), changeNoun(), topicNoun(), systemSourceNoun(), checkInNoun(), dataVersionNoun(), fileNoun(), codeFileNoun(), queryNoun()}, queueNouns()) {
 		props := map[string]any{
 			"title":       n.Plural,
 			"labelProp":   n.EffectiveLabelProp(),

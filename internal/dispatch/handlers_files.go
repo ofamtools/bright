@@ -53,10 +53,11 @@ func (d *Dispatcher) dispatchFileAction(ctx context.Context, actionID string, ar
 		}
 		rec := existing
 		if rec.Ref().IsZero() {
-			rec, err = d.trackFSPath(ctx, kind, fullPath, false, false, strArg(args, "projectId"), "")
-			if err != nil {
-				return Result{}, true, err
+			info, statErr := os.Stat(fullPath)
+			if statErr != nil {
+				return Result{}, true, statErr
 			}
+			rec = domain.BuildFSRecord(fullPath, kind == "dir", info, nil)
 		}
 		return Result{
 			ActionID: actionID,
