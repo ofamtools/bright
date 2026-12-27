@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"bright/internal/dispatch"
 	"bright/internal/domain"
@@ -662,6 +663,11 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 		}
 	}
 	if a.systemAway(actionID, args) {
+		return nil
+	}
+	if actionID == "shell.output" { // it can take long, and stops by itself
+		a.setStatus("Running…", false)
+		a.runAway(actionID, args, time.Hour)
 		return nil
 	}
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)

@@ -74,7 +74,7 @@ func (p *Page) drawEditor(c page.Canvas, x, y, w, footer int, snap page.Snapshot
 	p.text.SetWrapWidth(width)
 	p.text.SetWrapMode(textedit.WrapInput)
 	p.text.SetVisualLines(visualLinesEnabled(snap))
-	pills := composer.AttachmentPillsEnabled(snap)
+	pills := composer.PillsFor(snap)
 	lines, row, col := composer.WrapRichInput(text, p.text.Cursor(), width, pills)
 
 	mode, fg, bg := "NORMAL", pal.Cyan, pal.SurfaceHi

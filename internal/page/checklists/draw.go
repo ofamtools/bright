@@ -6,6 +6,7 @@ import (
 
 	"bright/internal/domain"
 	"bright/internal/page"
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 
@@ -231,7 +232,7 @@ func itemRowGeometry(r render.Rect, it domain.Record, fv itemFoldView, outline, 
 	return itemOutlineLayout{kind: kind, foldX: foldX, glyphX: glyphX, markerW: markerW, textX: glyphX + markerW}, r.X + r.W - 1
 }
 
-func (p *Page) layoutItemRow(r render.Rect, it domain.Record, fv itemFoldView, states []string, outline, folding, selected, editing, wrap, keepSpacers bool, maxLines int) itemOutlineLayout {
+func (p *Page) layoutItemRow(r render.Rect, it domain.Record, fv itemFoldView, states []string, outline, folding, selected, editing, wrap, keepSpacers bool, maxLines int, pills refpill.Set) itemOutlineLayout {
 	lay, end := itemRowGeometry(r, it, fv, outline, folding)
 	textX := lay.textX
 
@@ -268,7 +269,7 @@ func (p *Page) layoutItemRow(r render.Rect, it domain.Record, fv itemFoldView, s
 	}
 
 	lay.textW = max(1, rightEnd-textX)
-	lay.lines, lay.truncate, lay.overflowLine = itemDisplayLines(it, lay.textW, selected, wrap, keepSpacers, maxLines)
+	lay.lines, lay.truncate, lay.overflowLine = itemDisplayLines(it, pills, lay.textW, selected, wrap, keepSpacers, maxLines)
 	return lay
 }
 
@@ -279,6 +280,7 @@ func (p *Page) measureItemOutline(r render.Rect, active domain.Record, items []d
 	wrap := itemsWrapEnabled(s)
 	keepSpacers := checklistsKeepSpacersEnabled(s)
 	maxLines := itemsExpandMaxLines(s)
+	pills := refpill.For(s)
 	caretRow := 0
 	spans, total := computeOutlineSpans(
 		len(items),
@@ -295,7 +297,7 @@ func (p *Page) measureItemOutline(r render.Rect, active domain.Record, items []d
 			it := items[i]
 			selected := i == curIdx && itemsFocused
 			editing := p.editing == editItemText && p.editID == it.ID
-			lay := p.layoutItemRow(r, it, fv, states, outline, folding, selected, editing, wrap, keepSpacers, maxLines)
+			lay := p.layoutItemRow(r, it, fv, states, outline, folding, selected, editing, wrap, keepSpacers, maxLines, pills)
 			if editing {
 				caretRow = lay.curRow
 			}
@@ -367,6 +369,7 @@ func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record
 	wrap := itemsWrapEnabled(s)
 	keepSpacers := checklistsKeepSpacersEnabled(s)
 	maxLines := itemsExpandMaxLines(s)
+	pills := refpill.For(s)
 	gutterStyled := checklistsGutterStylingEnabled(s)
 	strikeDone := checklistsDoneStrikethroughEnabled(s)
 	focusPlain := checklistsFocusPlainTitleEnabled(s)
@@ -435,7 +438,7 @@ func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record
 			bg = pal.Surface
 		}
 
-		lay := p.layoutItemRow(listRect, it, fv, states, outline, folding, selFocused, editing, wrap, keepSpacers, maxLines)
+		lay := p.layoutItemRow(listRect, it, fv, states, outline, folding, selFocused, editing, wrap, keepSpacers, maxLines, pills)
 		state := EffectiveState(it, states)
 		st := resolveItemStyle(lay.kind, state, states, starred, selFocused, editing, strikeDone, focusPlain, pal)
 
@@ -502,6 +505,9 @@ func (p *Page) drawItemsPanel(c page.Canvas, r render.Rect, active domain.Record
 				}
 			} else if lay.overflowLine && li == len(lay.lines)-1 {
 				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], pal.Muted, bg, vt.AttrItalic)
+			} else if refpill.Has(lay.lines[li]) {
+				look := refpill.Look{FG: st.titleFG, BG: bg, Attrs: st.titleAttr, Live: selFocused, Cut: lay.truncate, Scope: "page"}
+				pills.Draw(c.Screen, lay.textX, ry, lay.textW, lay.lines[li], look, pal)
 			} else if lay.truncate {
 				c.Screen.DrawTruncated(lay.textX, ry, lay.textW, lay.lines[li], st.titleFG, bg, st.titleAttr)
 			} else {

@@ -29,7 +29,7 @@ func (t *inputTriggerState) badgeText() string {
 	if !t.active() {
 		return ""
 	}
-	return "INSERT-X: f file picker · c context · r register · @ path · / cmd · $ skill · # tag · ? menu · esc cancel"
+	return "INSERT-X: f file picker · c context · r register · ! command output · @ path · / cmd · $ skill · # tag · ? menu · esc cancel"
 }
 
 // filesDialogSpec constructs a stacked dialog spec for the shared File Picker modal.
@@ -46,7 +46,7 @@ func (a *App) enterInputSubmode() {
 }
 
 // handleInputSubmodeKey handles the second key of the universal `ctrl+x` insert/modal
-// sub-mode: f=file picker, c=insert from context, r=register picker, @/$//# = prefix.
+// sub-mode: f=file picker, c=insert from context, r=register picker, !=output of a shell command, @/$//# = sigil.
 func (a *App) handleInputSubmodeKey(k keymap.Key) bool {
 	if a.triggers == nil || !a.triggers.active() {
 		return false
@@ -65,6 +65,9 @@ func (a *App) handleInputSubmodeKey(k keymap.Key) bool {
 	case "r", "ctrl+r":
 		a.openRegisterPicker(true)
 		return true
+	case "!":
+		a.askInputCommand()
+		return true
 	case "@":
 		a.triggerInputPrefix(domain.PrefixPath)
 		return true
@@ -81,7 +84,7 @@ func (a *App) handleInputSubmodeKey(k keymap.Key) bool {
 		a.openInputActionsMenu()
 		return true
 	default:
-		a.setStatus("Insert sub-mode: f file picker · c context · r register · @ / $ # prefix", false)
+		a.setStatus("Insert sub-mode: f file picker · c context · r register · ! command output · @ / $ # sigil", false)
 		return true
 	}
 }
@@ -91,6 +94,8 @@ func (a *App) openInputActionsMenu() {
 		{ID: "file", Label: "▤ Pick File(s) from File Picker", Badge: "ctrl+x f", Detail: "Open 5-view File Picker modal and insert @path mentions", Color: "cyan"},
 		{ID: "context", Label: "◈ Insert from Context", Badge: "ctrl+x c", Detail: "Insert a document, link, snippet, attachment, command, or context note", Color: "emerald"},
 		{ID: "register", Label: "⎘ Insert from Register", Badge: "ctrl+x r", Detail: "Pick from Vim registers (\"@ attachment, \"0 yank, \"1-9 history, \"a-z, \"+ clipboard)", Color: "violet"},
+		{ID: "output", Label: "! Insert the Output of a Command", Badge: "ctrl+x !", Detail: "Run a shell command and put what it writes at the cursor", Color: "amber"},
+		{ID: "ref", Label: "/ref Insert a Reference", Badge: "/ref", Detail: "Choose a noun and a record; the reference shows as a pill that opens it", Color: "cyan"},
 		{ID: "@", Label: "@ Path / Attachment Autocomplete", Badge: "@", Detail: "Inline autocomplete for workspace files, tracked files, and attachments", Color: "cyan"},
 		{ID: "/", Label: "/ Command & Saved Prompt Autocomplete", Badge: "/", Detail: "Inline autocomplete for saved commands, prompts, and slash commands", Color: "amber"},
 		{ID: "$", Label: "$ Skill Autocomplete", Badge: "$", Detail: "Inline autocomplete for installed AI CLI skills", Color: "violet"},
@@ -110,6 +115,10 @@ func (a *App) openInputActionsMenu() {
 			a.triggerInputInsertContext()
 		case "register":
 			a.openRegisterPicker(true)
+		case "output":
+			a.askInputCommand()
+		case "ref":
+			a.openRefPicker(0, "")
 		case "@":
 			a.triggerInputPrefix(domain.PrefixPath)
 		case "/":
@@ -278,8 +287,8 @@ func (a *App) recordInProject(ref domain.Ref, projID string) bool {
 	return false
 }
 
-// triggerInputPrefix ensures the requested prefix sigil (@, /, $, #) is at the caret
-// and immediately opens the universal prefix autocomplete popup.
+// triggerInputPrefix ensures the requested sigil (@, /, $, #) is at the caret
+// and immediately opens the sigil popup.
 func (a *App) triggerInputPrefix(kind domain.InputPrefixKind) {
 	tgt, ok := a.activeTextTarget(true)
 	if !ok {

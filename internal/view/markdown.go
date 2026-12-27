@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"bright/internal/page/refpill"
 	"bright/internal/render"
 	"bright/internal/vt"
 )
@@ -132,7 +133,7 @@ func spreadSpans(spans []inlineSpan, lines []string) [][]inlineSpan {
 // drawLine paints the line: bold parts bold, code parts in the colour of code blocks.
 func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attrs vt.Attr, pal render.Palette) {
 	if len(l.spans) == 0 {
-		scr.DrawText(x, y, w, l.text, fg, bg, attrs)
+		refpill.Set{}.Draw(scr, x, y, w, l.text, refpill.Look{FG: fg, BG: bg, Attrs: attrs}, pal)
 		return
 	}
 	right := x + w
@@ -152,7 +153,7 @@ func drawLine(l textLine, scr *render.Screen, x, y, w int, fg, bg vt.Color, attr
 		default: // the parts of a file have the name of their colour
 			spFG = paint(pal, sp.look)
 		}
-		x = scr.DrawText(x, y, right-x, sp.text, spFG, bg, spAttrs)
+		x = refpill.Set{}.Draw(scr, x, y, right-x, sp.text, refpill.Look{FG: spFG, BG: bg, Attrs: spAttrs}, pal)
 	}
 }
 
