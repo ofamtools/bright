@@ -1,5 +1,63 @@
 [
 {
+  "version": "v0.3.170",
+  "date": "2026-12-27",
+  "summary": "[[Contextual Settings Enum Picker]] (`g ,`) matching Config, [[Audio Reload Memory]] (`g &`, `g U`), and honest errors for `video.transcribe` and `video.extract_frames`",
+  "changes": [
+    {
+      "text": "[[Contextual Settings Enum Picker]] lets you pick enum choices right inside Contextual Settings (`g ,`) and matches Config toggle and picker behavior",
+      "where": "Contextual Settings (`g ,` from any page) and Config ({page:config}) on the Settings tab",
+      "open": "config",
+      "steps": [
+        {
+          "key": "g ,",
+          "does": "opens Contextual Settings for the current page"
+        },
+        {
+          "key": "enter",
+          "does": "on an enum setting opens a choice picker with `current` marked and `Edit full setting record…` at the bottom, or toggles a bool setting inline"
+        },
+        {
+          "key": "O",
+          "does": "on a setting's Value cell on Config ({page:config}) (after `>` to the Value column; `ctrl+e` also works) toggles bools and opens the same choice picker for enum settings"
+        }
+      ],
+      "expect": "Picking an enum option in `g ,` saves it right away and returns to Contextual Settings, and bool badges (`ON`/`OFF`) and enum pickers work the same in `g ,` and Config ({page:config}).",
+      "feature": "Settings"
+    },
+    {
+      "text": "[[Audio Reload Memory]] keeps your Audio (`g &`) section, side, and selected device or dictation across `g U` window reloads",
+      "where": "Audio ({page:audio}, or `g &` from anywhere)",
+      "open": "audio",
+      "steps": [
+        {
+          "key": "g &",
+          "does": "opens Audio ({page:audio})"
+        },
+        {
+          "key": "h",
+          "does": "moves to the sections list to pick `Output`, `Input`, or `Dictation Bank`, then `l` into rows and `j` / `k` to pick an item"
+        },
+        {
+          "key": "g U",
+          "does": "reloads the window"
+        }
+      ],
+      "expect": "After the reload, Audio returns to the same section, side, and selected row instead of resetting to the top of Media.",
+      "feature": "Audio"
+    },
+    {
+      "text": "[[Honest Video Action Errors]] makes `video.transcribe` and `video.extract_frames` report not implemented yet instead of writing fake status and placeholder text",
+      "where": "Data ({page:data}) on a `video` record (`x` for `video.transcribe`, `f` for `video.extract_frames`), or the command palette (`:`)",
+      "open": "data",
+      "look": "Focus a `video` record on Data ({page:data}) and run `video.transcribe` (`x`) or `video.extract_frames` (`f`), or run either action from `:` or the CLI.",
+      "expect": "Bright reports that the action is not implemented yet and leaves the video's `status`, `transcript`, and `keyframesNote` unchanged.",
+      "feature": "Video"
+    }
+  ]
+}
+,
+{
   "version": "v0.3.169",
   "date": "2026-12-27",
   "summary": "[[Document Index Folder Picker]] in Bright Web (`Browse folders…`) and [[Agent Markdown Link Guidance]] for clickable file and web links",
