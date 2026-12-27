@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -84,22 +85,58 @@ type pageMux struct {
 
 func (m *pageMux) SetPageCallback(fn func(page string)) { m.ask = fn }
 
-// A page that an agent asks for comes up at the next frame, and no key goes on into what the owner
-// typed in before.
-func TestAPageFromOutsideOpensInThisWindow(t *testing.T) {
-	a, _, _ := newReplyRig(t, 140, 42)
+// askedFromOutside is a window, and what asks it for a page and draws the next frame.
+func askedFromOutside(t *testing.T) (*App, func(page string)) {
+	a, st, _ := newReplyRig(t, 140, 42)
+	mustCreate(t, st, "page", "p1", map[string]any{"title": "Road map", "slug": "road"})
+	a.refreshCacheIfNeeded()
 	outside := &pageMux{Backend: a.mux}
 	a.mux = outside
 	a.hearPages()
-	a.ui.majorMode = "insert"
-	outside.ask("tasks")
-	a.RenderFrame(io.Discard)
-	if a.ui.page != pageTasks || a.ui.typing() {
-		t.Fatalf("on %q, still typing %v", a.ui.page, a.ui.typing())
+	return a, func(page string) {
+		outside.ask(page)
+		a.RenderFrame(io.Discard)
 	}
-	outside.ask("nowhere")
-	a.RenderFrame(io.Discard)
-	if a.ui.page != pageTasks || !strings.Contains(a.ui.statusMsg, "nowhere") {
+}
+
+// A page that an agent asks for comes up at the next frame.
+func TestAPageFromOutsideOpensInThisWindow(t *testing.T) {
+	a, ask := askedFromOutside(t)
+	if ask("tasks"); a.ui.page != pageTasks {
+		t.Fatalf("on %q", a.ui.page)
+	}
+	if ask("nowhere"); a.ui.page != pageTasks || !strings.Contains(a.ui.statusMsg, "nowhere") {
 		t.Fatalf("a wrong name leads to %q and says %q", a.ui.page, a.ui.statusMsg)
+	}
+}
+
+// Who types, or has something open, stays there with all of it, and reads which page it is about.
+func TestAPageFromOutsideLeavesTheOwnerAtWhatHeTypes(t *testing.T) {
+	for name, begin := range map[string]func(a *App){
+		"reply":     func(a *App) { showAt(t, a, pageFeed, "turn-3"); press(a, "r", "h", "e") },
+		"filter":    func(a *App) { a.openReleases(); press(a, "/", "h", "e") },
+		"palette":   func(a *App) { press(a, ":", "h", "e") },
+		"live pane": func(a *App) { a.ui.page, a.ui.majorMode, a.ui.activeTermPaneID = pageAgents, "terminal", "pane-3" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, ask := askedFromOutside(t)
+			begin(a)
+			a.RenderFrame(io.Discard)
+			state := func() string {
+				return fmt.Sprint(a.ui.page, a.inputMode(), a.ui.overlay, a.ui.activeTermPaneID, a.reply.Text(), a.pageSearch(), a.ui.overlayBuf.String())
+			}
+			before := state()
+			if a.takesPage() || name != "live pane" && !strings.Contains(before, "he") {
+				t.Fatalf("nothing is typed: %s", before)
+			}
+			for page, want := range map[string]string{
+				"tasks": "An agent asks you to look at Tasks", "releases": "An agent asks you to look at Releases",
+				"page:p1": "An agent asks you to look at Road map", "nowhere": "not there: nowhere",
+			} {
+				if ask(page); state() != before || !strings.Contains(a.ui.statusMsg, want) {
+					t.Errorf("%s: %s, was %s; it says %q", page, state(), before, a.ui.statusMsg)
+				}
+			}
+		})
 	}
 }
