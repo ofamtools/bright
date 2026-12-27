@@ -305,7 +305,7 @@ func fromBefore(old domain.Record, work *atWork) map[string]any {
 	if old.StringProp("status") == "queued" {
 		props["waitsSince"] = domain.RunWaitsSince(old).Format(time.RFC3339)
 	}
-	keep := []string{"startedByRunId", "memory", "contractSHA", "artifacts"}
+	keep := []string{"startedByRunId", "after", "memory", "contractSHA", "artifacts"}
 	if wt := strings.TrimSpace(old.StringProp("worktreePath")); wt != "" {
 		if info, err := os.Stat(wt); err == nil && info.IsDir() {
 			keep = append(keep, "useWorktree", "repoId", "worktreeId", "worktreePath", "branch")

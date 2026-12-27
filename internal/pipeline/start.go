@@ -161,6 +161,11 @@ func (e *Engine) prepareOnce(ctx context.Context, req RunRequest) (*preparedRun,
 // the run that asked last, when the one that started it is over: people look for it there.
 func (e *Engine) askedAgain(ctx context.Context, req RunRequest, runID string) (domain.Record, error) {
 	run, err := e.store.Get(ctx, domain.Ref{Kind: "run", ID: runID})
+	if err == nil && len(req.After) > 0 {
+		if run, err = e.store.Patch(store.Automatic(ctx), run.Ref(), map[string]any{"after": req.After}); err == nil {
+			e.turns.waitOnlyFor(runID, req.After)
+		}
+	}
 	by := e.startedBy(ctx, req)
 	if err != nil || by == "" {
 		return run, err
@@ -257,6 +262,13 @@ func (e *Engine) prepare(ctx context.Context, req RunRequest, old *domain.Record
 	}
 	if len(values) > 0 {
 		runProps["values"] = values
+	}
+	after := req.After
+	if len(after) == 0 {
+		after = e.turns.waitsOnlyFor(pipelineID) // of the one that it takes the place of
+	}
+	if len(after) > 0 {
+		runProps["after"] = after
 	}
 	if by := e.startedBy(ctx, req); by != "" {
 		runProps["startedByRunId"] = by

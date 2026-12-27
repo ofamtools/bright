@@ -3,6 +3,12 @@ package domain
 // RecordReleasesSetting turns the records of releases on and off.
 const RecordReleasesSetting = "releases.record"
 
+// What the daemon does when it is asked for an update while a release runs.
+const (
+	WaitForReleaseSetting = "daemon.wait_for_release" // off: it restarts at once
+	UpdatePipelineSetting = "daemon.update_pipeline"  // what it starts to update itself after the release
+)
+
 // PipelinesGroupSetting makes one row of all runs for the same version, and of those that make the same
 // branch ready. Off: a row for each run.
 const PipelinesGroupSetting = "ui.pipelines_group_releases"

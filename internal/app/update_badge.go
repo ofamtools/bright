@@ -225,7 +225,8 @@ func (a *App) askableDaemon() (daemonStatus, bool) {
 	return d, ok
 }
 
-// daemonChanged asks the daemon only while an update waits, which is when it can change.
+// daemonChanged asks the daemon only while an update waits, which is when it can change. It can also
+// have been asked to follow after a release.
 func (a *App) daemonChanged() bool {
 	d, ok := a.askableDaemon()
 	if !ok || !a.about.outdated() {
@@ -236,5 +237,5 @@ func (a *App) daemonChanged() bool {
 		return false
 	}
 	st, _ := a.versionStatusSnapshot()
-	return now.Version != st.DaemonVersion || now.Commit != st.DaemonCommit
+	return now.Version != st.DaemonVersion || now.Commit != st.DaemonCommit || now.Later != st.Later
 }

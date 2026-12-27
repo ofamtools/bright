@@ -56,6 +56,9 @@ type Status struct {
 	NotUpgraded  string `json:"notUpgraded,omitempty"`  // why the last upgrade did not happen
 	DataNotReady string `json:"dataNotReady,omitempty"` // why the data are not open, or not of this version
 	Waiting      bool   `json:"waiting,omitempty"`      // the data are not open, so only status and stop work
+
+	ReleaseAtWork string `json:"releaseAtWork,omitempty"` // the names of the runs that make a release now
+	Later         string `json:"later,omitempty"`         // that the daemon follows after the release, when somebody asked for it
 }
 
 // UpgradeResponse is returned by `daemon.upgrade` immediately before the daemon
@@ -65,6 +68,7 @@ type UpgradeResponse struct {
 	Generation int    `json:"generation"`
 	PaneCount  int    `json:"paneCount"`
 	ExePath    string `json:"exePath"`
+	Later      string `json:"later,omitempty"` // why nothing is replaced yet, and when it will be
 }
 
 type rpcReq struct {

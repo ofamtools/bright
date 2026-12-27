@@ -454,4 +454,11 @@ func TestOwnerSeesWhyTheDaemonWasNotUpgraded(t *testing.T) {
 	if text := screenPlainText(a.screen); !strings.Contains(text, old) {
 		t.Errorf("About does not say that the data are older:\n%s", text)
 	}
+	const later = "Bright's background program follows after the release that is running"
+	a.about.finishProbe(buildinfo.VersionStatus{DaemonRunning: true, DaemonVersion: "v0.3.5", DaemonOutdated: true, Later: later}, nil)
+	a.screen.BeginFrame(pal.Bg)
+	a.drawAboutModal(render.Rect{X: 0, Y: 0, W: 160, H: 50}, pal)
+	if text := screenPlainText(a.screen); !strings.Contains(text, later) {
+		t.Errorf("About does not say that the daemon follows:\n%s", text)
+	}
 }

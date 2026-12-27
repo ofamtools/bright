@@ -30,6 +30,9 @@ type RunRequest struct {
 	// StartedByRunID is the run that has a step which starts this one, if it still goes on. What a
 	// step calls inside the engine needs no word of it.
 	StartedByRunID string `json:"startedByRunId,omitempty"`
+	// After are the IDs of pipelines. With them the run waits only until none of these is at work,
+	// whatever else runs, and none of them begins before it.
+	After []string `json:"after,omitempty"`
 }
 
 // Starter is optionally implemented by pipeline runners that start a pipeline with values. It

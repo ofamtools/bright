@@ -221,6 +221,7 @@ func (a *App) probeVersionStatus(ctx context.Context) (buildinfo.VersionStatus, 
 			st.DaemonUptime = dst.UptimeSec
 			st.NotUpgraded = dst.NotUpgraded
 			st.DataNotReady = dst.DataNotReady
+			st.Later = dst.Later
 		}
 	} else if a.store != nil {
 		dbPath := a.store.Path()
@@ -235,6 +236,7 @@ func (a *App) probeVersionStatus(ctx context.Context) (buildinfo.VersionStatus, 
 					st.DaemonUptime = dst.UptimeSec
 					st.NotUpgraded = dst.NotUpgraded
 					st.DataNotReady = dst.DataNotReady
+					st.Later = dst.Later
 				}
 				_ = dc.Detach()
 			}
@@ -316,6 +318,8 @@ func (a *App) triggerLocalUpgrade() (string, error) {
 			}
 		} else if restarted {
 			daemonNote = fmt.Sprintf(" · daemon upgraded in-place to %s (pid=%d, %d panes preserved)", cmp.Or(st.Version, "new"), st.PID, st.PaneCount)
+		} else if st.Later != "" {
+			daemonNote = " · " + st.Later
 		} else {
 			daemonNote = fmt.Sprintf(" · daemon %s already current", cmp.Or(st.Version, "current"))
 		}

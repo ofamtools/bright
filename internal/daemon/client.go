@@ -296,8 +296,17 @@ func (c *Client) WebURL() string {
 // UpgradeDaemon requests an in-place zero-loss exec upgrade of the running
 // daemon to exePath while keeping all live PTY panes and child processes alive.
 func (c *Client) UpgradeDaemon(exePath string) (UpgradeResponse, error) {
-	var resp UpgradeResponse
-	err := c.call("daemon.upgrade", map[string]string{"exePath": exePath}, &resp)
+	return c.askUpgrade(exePath, false)
+}
+
+// UpgradeAfterRelease is UpgradeDaemon, but while a release runs the daemon only says that it
+// follows later (UpgradeResponse.Later). A daemon that is too old to know this upgrades at once.
+func (c *Client) UpgradeAfterRelease(exePath string) (UpgradeResponse, error) {
+	return c.askUpgrade(exePath, true)
+}
+
+func (c *Client) askUpgrade(exePath string, wait bool) (resp UpgradeResponse, err error) {
+	err = c.call("daemon.upgrade", map[string]any{"exePath": exePath, "wait": wait}, &resp)
 	return resp, err
 }
 

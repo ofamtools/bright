@@ -142,6 +142,9 @@ func daemonForWindow(dbPath, sockPath string) (dc *daemon.Client, notice string)
 	if err != nil || here.Release() == "" || !buildinfo.IsOlderVersion(st.Version, st.Commit, here.Version, here.Commit) {
 		return dc, ""
 	}
+	if st.Later != "" {
+		return dc, st.Later
+	}
 	// The top row shows only half a line of it.
-	return dc, "The daemon is still " + cmp.Or(st.Version, "older") + ": g U updates it now, else it follows by itself"
+	return dc, "The daemon is still " + cmp.Or(st.Version, "older") + ": g U updates it now, or right after a release that runs"
 }
