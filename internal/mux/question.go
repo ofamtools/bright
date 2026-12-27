@@ -28,7 +28,7 @@ func (s *paneSession) asking() bool {
 	if s.dialogShown() {
 		return true
 	}
-	if s.info().Status != "needs_input" || s.atPrompt() {
+	if s.info().Status != "needs_input" || s.shellIdle() {
 		return false
 	}
 	_, found := s.shownBox()
@@ -36,7 +36,7 @@ func (s *paneSession) asking() bool {
 }
 
 // dialogShown is a question of a program that takes the user's keys.
-func (s *paneSession) dialogShown() bool { return s.questionShown() && !s.atPrompt() }
+func (s *paneSession) dialogShown() bool { return s.questionShown() && !s.shellIdle() }
 
 func (s *paneSession) questionShown() bool {
 	if _, found := s.shownBox(); found {

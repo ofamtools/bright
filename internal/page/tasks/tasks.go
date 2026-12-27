@@ -295,6 +295,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 		extra["editText"] = p.hubBuf.String()
 	}
 	if p.todayOnly {
+		extra["todayOnly"] = "true"
 		extra["todayDate"] = cmp.Or(p.todayDate, todayISO(s))
 		extra["todayView"] = p.activeTodayView(s)
 	}

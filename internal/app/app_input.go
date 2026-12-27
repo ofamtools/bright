@@ -262,13 +262,14 @@ func (a *App) trackLiveTerminalTurnInput(pane mux.PaneInfo, k keymap.Key) {
 		if len([]rune(submitted)) < 2 {
 			return
 		}
+		harness := cmp.Or(pane.Harness, "shell")
 		props := map[string]any{
 			"title":   truncateTitle(submitted, 64),
 			"prompt":  submitted,
 			"status":  "working",
-			"harness": cmp.Or(pane.Harness, "shell"),
+			"harness": harness,
 			"paneId":  pane.ID,
-			"unread":  true,
+			"unread":  !domain.IsShellHarness(harness),
 		}
 		if pane.TaskID != "" {
 			props["taskId"] = pane.TaskID

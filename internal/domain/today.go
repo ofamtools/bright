@@ -51,6 +51,78 @@ func TaskTouchedOnDate(task Record, date string, loc *time.Location) bool {
 	return false
 }
 
+// TodayMembership describes why a task belongs to a local calendar date across
+// the Assigned and Created & Modified Today views.
+type TodayMembership struct {
+	Date        string
+	AssignedOwn bool
+	Inherited   bool
+	ParentTitle string
+	Created     bool
+	Modified    bool
+}
+
+// IsAssigned reports whether the task is in the Assigned view on Date.
+func (m TodayMembership) IsAssigned() bool { return m.AssignedOwn || m.Inherited }
+
+// IsActivity reports whether the task is in the Created & Modified view on Date.
+func (m TodayMembership) IsActivity() bool { return m.Created || m.Modified }
+
+// Any reports whether the task belongs to either Today view on Date.
+func (m TodayMembership) Any() bool { return m.IsAssigned() || m.IsActivity() }
+
+// ActivityLabel returns a concise human-readable label for Created & Modified status.
+func (m TodayMembership) ActivityLabel() string {
+	switch {
+	case m.Created && m.Modified:
+		return "created & modified"
+	case m.Created:
+		return "created"
+	case m.Modified:
+		return "modified"
+	default:
+		return ""
+	}
+}
+
+// AssignedLabel returns a concise human-readable label for Assigned status.
+func (m TodayMembership) AssignedLabel() string {
+	switch {
+	case m.AssignedOwn:
+		return "assigned"
+	case m.Inherited:
+		return "via parent"
+	default:
+		return ""
+	}
+}
+
+// TaskTodayMembership computes whether task belongs to Assigned (own mark or via parent)
+// and/or Created & Modified on date in loc.
+func TaskTodayMembership(task Record, date string, assigned DayTasks, loc *time.Location) TodayMembership {
+	date = strings.TrimSpace(date)
+	m := TodayMembership{Date: date}
+	if date == "" {
+		return m
+	}
+	if loc == nil {
+		loc = time.Local
+	}
+	if TaskOnDate(task, date) {
+		m.AssignedOwn = true
+	} else if parent, ok := assigned.MarkedAbove(task.ID); ok {
+		m.Inherited = true
+		m.ParentTitle = parent.Title()
+	}
+	if !task.CreatedAt.IsZero() && task.CreatedAt.In(loc).Format(DateISO) == date {
+		m.Created = true
+	}
+	if !task.UpdatedAt.IsZero() && task.UpdatedAt.In(loc).Format(DateISO) == date {
+		m.Modified = true
+	}
+	return m
+}
+
 // TaskDates returns the days a task was on a Today list, the current one first.
 func TaskDates(task Record) []string {
 	days := []string{task.StringProp("todayDate")}

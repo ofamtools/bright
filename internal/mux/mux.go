@@ -827,7 +827,7 @@ func (s *paneSession) info() PaneInfo {
 	status := "idle"
 	if !alive {
 		status = "exited"
-	} else if needsInput {
+	} else if needsInput && !s.shellIdle() {
 		status = "needs_input"
 	} else {
 		since := time.Since(lastOut)

@@ -137,7 +137,7 @@ func (r records) paneRows(s page.Snapshot) []paneRow {
 		switch {
 		case !row.open:
 			row.group = groupClosed
-		case rec.StringProp("runStatus") == "needs_input":
+		case rec.StringProp("runStatus") == "needs_input" && !domain.IsShellHarness(rec.StringProp("harness")):
 			row.group, row.need = groupNeedsYou, "waits for you"
 		case rec.StringProp("runStatus") == "running":
 			row.group = groupWorking

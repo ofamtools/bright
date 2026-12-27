@@ -14,6 +14,7 @@ import (
 // board is the state that the page and the modal share. An empty date follows today.
 type board struct {
 	date        string
+	view        string
 	full, modal list.List
 }
 
@@ -29,6 +30,13 @@ func (b *board) cursor(modal bool) *list.List {
 // show switches both views to a day.
 func (b *board) show(date string) {
 	b.date = date
+	b.full.Reset()
+	b.modal.Reset()
+}
+
+// setView switches both the full page and modal between Assigned and Created & Modified.
+func (b *board) setView(view string) {
+	b.view = domain.NormalizeTodayView(view)
 	b.full.Reset()
 	b.modal.Reset()
 }
@@ -66,9 +74,31 @@ func key(name, command string) page.Key {
 func keys() []page.Key {
 	return []page.Key{
 		key("h", "older"), key("left", "older"), key("l", "newer"), key("right", "newer"),
+		key("alt+y", "switch_view"),
 		key("a", "add"), key("t", "toggle"), key("R", "rollover"), key("S", "sweep"),
 		key("enter", "checklist"),
 	}
+}
+
+func todayViewsEnabled(s page.Snapshot) bool {
+	if s == nil {
+		return true
+	}
+	return s.Flag(domain.TodayViewsSetting, true)
+}
+
+func todayViewLabel(view string) string {
+	if domain.NormalizeTodayView(view) == domain.TodayViewCreatedModified {
+		return "Created & Modified"
+	}
+	return "Assigned"
+}
+
+func (p *Page) activeView(s page.Snapshot) string {
+	if !todayViewsEnabled(s) {
+		return domain.TodayViewAssigned
+	}
+	return domain.NormalizeTodayView(p.board.view)
 }
 
 func readlineWrap(s page.Snapshot) bool {
@@ -84,7 +114,7 @@ func (p *Page) Facts(s page.Snapshot) page.Facts {
 	cur := p.board.cursor(p.modal)
 	at := cur.At(len(tasks))
 	vt, vb := cur.ViewRange(len(tasks))
-	extra := map[string]string{"date": p.day(s)}
+	extra := map[string]string{"date": p.day(s), "todayView": p.activeView(s)}
 	if len(tasks) > 0 {
 		extra["hasTask"] = "true"
 	}
@@ -110,9 +140,12 @@ func (p *Page) Do(in page.Intent, s page.Snapshot) []page.Effect {
 		p.board.cursor(p.modal).Select(in.Index, len(p.tasks(s)))
 		p.settle(s)
 	case page.Click:
-		if in.Kind == "row" {
+		switch in.Kind {
+		case "row":
 			p.board.cursor(p.modal).Select(in.Index, len(p.tasks(s)))
 			p.settle(s)
+		case "today_tab":
+			return p.switchView(in.ID, s)
 		}
 	case page.Show:
 		tasks := p.tasks(s)
@@ -132,6 +165,8 @@ func (p *Page) command(name string, s page.Snapshot) []page.Effect {
 		return p.step(1, s)
 	case "newer":
 		return p.step(-1, s)
+	case "switch_view":
+		return p.switchView("", s)
 	case "next":
 		p.board.cursor(p.modal).Move(1, len(p.tasks(s)))
 		p.settle(s)
@@ -202,20 +237,55 @@ func (p *Page) step(delta int, s page.Snapshot) []page.Effect {
 	return []page.Effect{page.Status{Text: "Today list -> " + date}}
 }
 
+func (p *Page) switchView(target string, s page.Snapshot) []page.Effect {
+	if !todayViewsEnabled(s) {
+		return []page.Effect{page.Status{Text: "Today filter views are disabled (setting ui.tasks_today_views)"}}
+	}
+	next := domain.NormalizeTodayView(target)
+	if target == "" {
+		if p.activeView(s) == domain.TodayViewAssigned {
+			next = domain.TodayViewCreatedModified
+		} else {
+			next = domain.TodayViewAssigned
+		}
+	}
+	p.board.setView(next)
+	p.settle(s)
+	rows := p.tasks(s)
+	return []page.Effect{page.Status{Text: "Today view: " + todayViewLabel(next) + " (" + p.day(s) + ", " + itoa(len(rows)) + ")"}}
+}
+
 func (p *Page) day(s page.Snapshot) string { return p.board.day(today(s)) }
 
-func (p *Page) tasks(s page.Snapshot) []domain.Record {
+func (p *Page) tasksForView(s page.Snapshot, view string) []domain.Record {
 	all := slices.Collect(s.Records("task"))
+	if domain.NormalizeTodayView(view) == domain.TodayViewCreatedModified {
+		return page.TodayActivityTasks(s, p.day(s)).Rows(all, all)
+	}
 	return page.TodayTasks(s, p.day(s)).Rows(all, all)
+}
+
+func (p *Page) tasks(s page.Snapshot) []domain.Record {
+	return p.tasksForView(s, p.activeView(s))
 }
 
 func today(s page.Snapshot) string { return s.Now().Local().Format(domain.DateISO) }
 
-// days lists today and every day with a Today list, newest first.
+// days lists today and every day with a Today list (or task activity when Today views are enabled), newest first.
 func days(s page.Snapshot) []string {
 	out := []string{today(s)}
+	loc := s.Now().Local().Location()
+	withActivity := todayViewsEnabled(s)
 	for t := range s.Records("task") {
 		out = append(out, domain.TaskDates(t)...)
+		if withActivity {
+			if !t.CreatedAt.IsZero() {
+				out = append(out, t.CreatedAt.In(loc).Format(domain.DateISO))
+			}
+			if !t.UpdatedAt.IsZero() {
+				out = append(out, t.UpdatedAt.In(loc).Format(domain.DateISO))
+			}
+		}
 	}
 	slices.SortFunc(out, func(a, b string) int { return cmp.Compare(b, a) })
 	return slices.Compact(out)

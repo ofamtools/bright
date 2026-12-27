@@ -22,7 +22,7 @@ func allSettings() map[string]map[string]any {
 			"value":       true,
 			"valueType":   "bool",
 			"category":    "tasks",
-			"description": "Show switchable Assigned and Created & Modified tabs when the Tasks Today filter (Y) is active.",
+			"description": "Show switchable Assigned and Created & Modified views on Tasks Today (Y), Today page/modal (g y / g Y), Task drawer, and Inspector.",
 		},
 		"ui.prototypes_work_pages_first": {
 			"title":       "Work Pages First on Prototypes",
