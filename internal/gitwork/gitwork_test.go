@@ -347,15 +347,32 @@ func TestFindBreaking(t *testing.T) {
 		{"left right good", "right", "only origin/main passed; with left passed; with right passed; with good passed; with all of them failed; without good failed; without right passed; "},
 		{"good left", "", "only origin/main passed; with good passed; with left passed; with all of them passed; "},
 	} {
-		got, err := r.FindBreaking(ctx, "", strings.Fields(c.branches), `sh "$BASE_FOLDER/check.sh"`, 0)
+		got, err := r.FindBreaking(ctx, "", strings.Fields(c.branches), "", `sh "$BASE_FOLDER/check.sh"`, 0)
 		if err != nil || strings.Join(got.Breaking, " ") != c.breaking || tries(got) != c.tries || (c.breaking != "") != strings.Contains(got.Output, "looking at") {
 			t.Errorf("%s: %+v, %v", c.branches, got, err)
 		}
 	}
-	got, err := r.FindBreaking(ctx, "", []string{"good"}, "exit 3", 0)
+	got, err := r.FindBreaking(ctx, "", []string{"good"}, "", "exit 3", 0)
 	l.refused(err, "no branch is to blame")
 	if tries(got) != "only origin/main failed; " || got.FailsOn != (Place{"origin/main", l.git(l.repo, "rev-parse", "origin/main")}) {
 		t.Errorf("%+v", got)
+	}
+
+	// A commit on all of them is tried last, and no branch gets the blame for it.
+	set, err := r.MergeSet(ctx, "", []string{"good", "left"}, filepath.Join(t.TempDir(), "together"), Claim{})
+	l.must(err)
+	fine := l.commit(set.Folder, "words", "x\n")
+	wrong := l.commit(set.Folder, "bad", "x\n")
+	all := "only origin/main passed; with good passed; with left passed; with all of them passed; with all of them and "
+	for commit, want := range map[string][2]string{fine: {"", `"words" passed; `}, wrong: {"bad", `"bad" failed; `}} {
+		got, err := r.FindBreaking(ctx, "", []string{"good", "left"}, commit, `sh "$BASE_FOLDER/check.sh"`, 0)
+		if err != nil || len(got.Breaking) != 0 || got.OnTop != want[0] || tries(got) != all+want[1] {
+			t.Errorf("on top %s: %+v, %v", want[1], got, err)
+		}
+	}
+	got, err = r.FindBreaking(ctx, "", []string{"good", "bad"}, wrong, `sh "$BASE_FOLDER/check.sh"`, 0)
+	if err != nil || !slices.Equal(got.Breaking, []string{"bad"}) || got.OnTop != "" {
+		t.Errorf("a branch that fails alone: %+v, %v", got, err)
 	}
 	if list := l.git(l.repo, "worktree", "list"); strings.Contains(list, "bright-try-") {
 		t.Errorf("folders are left:\n%s", list)

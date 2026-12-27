@@ -286,7 +286,8 @@ func (w *worker) fail(ctx context.Context, err error) {
 }
 
 // checkKnown looks at every tracked repo. Unless all is set it skips those without an open pane
-// where no worktree or branch moved, which takes a few short git reads.
+// where no worktree or branch moved, which takes a few short git reads, but not those whose main
+// folder could not be moved on.
 func (w *worker) checkKnown(ctx context.Context, all bool) {
 	if !readPolicy(ctx, w.store).tracks() {
 		return
@@ -300,6 +301,15 @@ func (w *worker) checkKnown(ctx context.Context, all bool) {
 	for _, pane := range w.seen {
 		busy[w.common[domain.ResolveCwd(pane.cwd)]] = true
 	}
+	// Files that are in the way can go without a branch moving.
+	stuck := map[string]bool{}
+	if trees, err := w.store.List(ctx, domain.Query{Kind: "worktree", Filters: map[string]string{"mainCheckout": "true"}}); err == nil {
+		for _, wt := range trees {
+			if wt.StringProp("status") != "removed" && wt.StringProp("notMovedOn") != "" {
+				stuck[wt.StringProp("repoId")] = true
+			}
+		}
+	}
 	clear(w.common) // folders can have become other repos
 	for _, repo := range repos {
 		path := repo.StringProp("path")
@@ -310,7 +320,7 @@ func (w *worker) checkKnown(ctx context.Context, all bool) {
 		if err != nil {
 			continue
 		}
-		if !all && !busy[common] {
+		if !all && !busy[common] && !stuck[repo.ID] {
 			if print, err := fingerprint(ctx, common); err != nil || print == w.prints[common] {
 				continue
 			}

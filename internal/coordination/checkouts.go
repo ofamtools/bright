@@ -70,6 +70,7 @@ func (r *Records) workTree(wt domain.Record, repo string, lanes []domain.Record)
 		ID: wt.ID, RepoID: wt.StringProp("repoId"), Repo: repo, Branch: cmp.Or(wt.StringProp("branch"), "no branch"), Path: wt.StringProp("path"),
 		Main: wt.BoolProp("mainCheckout"), Removed: !active(wt), Done: wt.BoolProp("workDone"), Merged: wt.BoolProp("merged"),
 		MergedInto: wt.StringProp("mergedInto"), MergedAt: merged, Ahead: wt.IntProp("commitsAhead"),
+		Behind: wt.IntProp("behind"), NotMovedOn: wt.StringProp("notMovedOn"),
 		TaskID: wt.StringProp("taskId"), Since: wt.CreatedAt, ChangedAt: wt.UpdatedAt,
 	}
 	if wt.BoolProp("dirty") {

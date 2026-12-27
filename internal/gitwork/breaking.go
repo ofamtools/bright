@@ -41,6 +41,7 @@ type Try struct {
 // Broken is what came of trying a command with branches.
 type Broken struct {
 	Breaking []string `json:"breaking"`
+	OnTop    string   `json:"onTop"` // the first line of the commit on top, when it is the one that breaks it
 	Output   string   `json:"output"`
 	Tries    []Try    `json:"tries"`
 	FailsOn  Place    `json:"failsOn"` // the base, when the command fails there without any branch
@@ -58,6 +59,7 @@ type trial struct {
 	bench   *bench
 	base    point
 	list    []point
+	top     *point // goes on all of them together
 	command string
 	gate    Gate
 	dir     string // holds the folders
@@ -75,15 +77,22 @@ func (r *Repo) ShowOutput(to io.Writer) { r.out = to }
 // alone, then all, then all without one. When all pass, there is none, and what failed before was
 // an accident. An error says that no single branch is to blame; the tries are given back with it.
 //
+// onTop, if any, is a commit that was made on all of them together and that no branch has. It is
+// tried last, on all of them, when they pass without it. When that fails, no branch is to blame.
+//
 // The command gets MERGED_FOLDER, where it runs, and BASE_FOLDER, which has the base alone: a
 // script that judges the branches is taken from there. It gets no value of Bright. A try that
 // takes longer than limit is stopped, and no branch is blamed for it.
-func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string, command string, limit time.Duration) (Broken, error) {
+func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string, onTop, command string, limit time.Duration) (Broken, error) {
 	none := Broken{Breaking: []string{}, Tries: []Try{}}
 	if strings.TrimSpace(command) == "" {
 		return none, errors.New("say which command to try")
 	}
 	list, err := r.findAll(ctx, branches)
+	if err != nil {
+		return none, err
+	}
+	top, err := r.onTop(ctx, onTop)
 	if err != nil {
 		return none, err
 	}
@@ -103,13 +112,26 @@ func (r *Repo) FindBreaking(ctx context.Context, base string, branches []string,
 	if err != nil {
 		return none, err
 	}
-	t := &trial{repo: r, bench: b, base: on, list: list, command: command, gate: r.gate, dir: dir, out: r.out, limit: limit, known: map[string]outcome{}, got: none}
+	t := &trial{repo: r, bench: b, base: on, list: list, top: top, command: command, gate: r.gate, dir: dir, out: r.out, limit: limit, known: map[string]outcome{}, got: none}
 	defer t.clean(context.WithoutCancel(ctx))
 	if err := t.addFolder(ctx, t.baseFolder(), on.commit); err != nil {
 		return none, err
 	}
 	err = t.search(ctx)
 	return t.result(), err
+}
+
+// onTop is the commit, named by its first line, or nil when none is asked for.
+func (r *Repo) onTop(ctx context.Context, name string) (*point, error) {
+	if name == "" {
+		return nil, nil
+	}
+	p, err := r.find(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	p.name, err = r.git(ctx, "log", "-1", "--format=%s", p.commit)
+	return &p, err
 }
 
 func (t *trial) result() Broken { return t.got }
@@ -144,6 +166,16 @@ func (t *trial) search(ctx context.Context) error {
 	}
 	if got, err = t.try(ctx, "with all of them", all); err != nil {
 		return err
+	}
+	if got == passed && t.top != nil {
+		t.list = append(t.list, *t.top)
+		if got, err = t.try(ctx, fmt.Sprintf("with all of them and %q", t.top.name), append(slices.Clone(all), len(all))); err != nil {
+			return err
+		}
+		if got == failed {
+			t.got.OnTop = t.top.name
+			return nil
+		}
 	}
 	if got != failed {
 		return t.undecided()

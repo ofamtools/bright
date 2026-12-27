@@ -13,7 +13,9 @@ import (
 )
 
 // turnKeeper says which runs are at work and which wait, as the field runs of their pipelines
-// wants it: any, one of this pipeline at a time, or alone without any other run.
+// wants it: any, one of this pipeline at a time, or alone without any other run. One that wants to be
+// alone holds up nobody while it waits. It takes the first moment when nothing else is at work, also
+// before those that came earlier, because with steady work such a moment is rare.
 type turnKeeper struct {
 	mu      sync.Mutex
 	working map[string]*turn // by the ID of the run
@@ -31,6 +33,7 @@ type turn struct {
 	begin             chan struct{} // closed when it may begin
 	news              chan struct{} // it waits for others than before
 	waitsFor          string
+	paused            bool
 }
 
 func newTurnKeeper() *turnKeeper {
@@ -72,6 +75,11 @@ func (t *turn) longName() string {
 }
 
 func (t *turn) alone() bool { return t.runs == domain.RunsAlone }
+
+// staysOut is a paused run that would hold up all others if it took its turn.
+func (t *turn) staysOut() bool { return t.paused && t.alone() }
+
+func (t *turn) pause(on bool) { t.paused = on }
 
 // goesWith reports whether both runs can be at work at the same time.
 func (t *turn) goesWith(other *turn) bool {
@@ -178,6 +186,18 @@ func (k *turnKeeper) tell(runID string) {
 	}
 }
 
+// pause notes that a run that waits was paused, or goes on.
+func (k *turnKeeper) pause(runID string, on bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, t := range k.waiting {
+		if t.run() == runID {
+			t.pause(on)
+		}
+	}
+	k.grant()
+}
+
 func (k *turnKeeper) reasonOf(t *turn) string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -186,19 +206,26 @@ func (k *turnKeeper) reasonOf(t *turn) string {
 
 // grant lets all begin that may.
 func (k *turnKeeper) grant() {
-	for i := 0; i < len(k.waiting); {
+	for i := k.mayBegin(); i >= 0; i = k.mayBegin() { // each one changes who is in the way of the others
 		t := k.waiting[i]
-		others := k.inTheWay(t)
-		if len(others) == 0 {
-			k.waiting = slices.Delete(k.waiting, i, i+1)
-			k.working[t.run()] = t
-			t.comes()
-			i = 0 // it changes who is in the way of the others
-			continue
-		}
-		t.waits("Waits until " + strings.Join(namesOf(others), " and ") + " is done")
-		i++
+		k.waiting = slices.Delete(k.waiting, i, i+1)
+		k.working[t.run()] = t
+		t.comes()
 	}
+	for _, t := range k.waiting {
+		if others := k.inTheWay(t); len(others) > 0 {
+			t.waits("Waits until " + strings.Join(namesOf(others), " and ") + " is done")
+		}
+	}
+}
+
+// mayBegin is the next one that begins, or -1.
+func (k *turnKeeper) mayBegin() int {
+	free := func(t *turn) bool { return !t.staysOut() && len(k.inTheWay(t)) == 0 }
+	if i := slices.IndexFunc(k.waiting, func(t *turn) bool { return t.alone() && free(t) }); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(k.waiting, free)
 }
 
 func (t *turn) isNews() {

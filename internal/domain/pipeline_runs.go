@@ -30,3 +30,12 @@ func RunsLeftBehind(runs []Record, followed []string, now time.Time) int {
 	}
 	return n
 }
+
+// RunWaitsSince is when a run that waits for its turn began to wait, also when a restart gave it
+// another record since.
+func RunWaitsSince(run Record) time.Time {
+	if at, err := time.Parse(time.RFC3339, run.StringProp("waitsSince")); err == nil {
+		return at
+	}
+	return run.CreatedAt
+}

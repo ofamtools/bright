@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"bright/internal/domain"
 )
@@ -98,6 +100,12 @@ func queueNouns() []domain.NounSchema {
 	}
 }
 
+// runsHelp says what the field runs of a pipeline means, and runsHelpOld is how it was said first.
+const (
+	runsHelp    = "How many at a time. any: as many as are started. one: one of this pipeline. alone: it begins at the first moment when no other pipeline is at work, and the others wait until it is done. While it waits itself, they go on"
+	runsHelpOld = "How many at a time: any, one, or alone without any other pipeline"
+)
+
 // runProperties are later fields of nouns that exist already.
 func runProperties() map[string][]domain.PropertySpec {
 	return map[string][]domain.PropertySpec{
@@ -120,7 +128,7 @@ func runProperties() map[string][]domain.PropertySpec {
 			{Name: "whenDone", Type: domain.PropEnum, Label: "When Done", Options: []string{domain.WhenDoneKeep, domain.WhenDoneStop}, Default: domain.WhenDoneKeep, Description: "stop: the agent that Bright started for this step is shut down once it has said how the step ended, unless somebody typed into its pane"},
 		},
 		"pipeline": {
-			{Name: "runs", Type: domain.PropEnum, Options: []string{domain.RunsAny, domain.RunsOne, domain.RunsAlone}, Default: domain.RunsAny, Description: "How many at a time: any, one, or alone without any other pipeline"},
+			{Name: "runs", Type: domain.PropEnum, Options: []string{domain.RunsAny, domain.RunsOne, domain.RunsAlone}, Default: domain.RunsAny, Description: runsHelp},
 			{Name: "afterRestart", Type: domain.PropEnum, Label: "After a Restart", Options: []string{domain.RestartLeave, domain.RestartAgain}, Default: domain.RestartLeave, Description: "What happens with a run that a restart of the daemon cut off"},
 			{Name: "restartTimes", Type: domain.PropInt, Label: "Restart Times", Description: "At most so often"},
 			{Name: "needs", Type: domain.PropJSON, Label: "Needs", Description: "The names of the values that a run cannot begin without"},
@@ -136,6 +144,7 @@ func runProperties() map[string][]domain.PropertySpec {
 			{Name: "goesOnAs", Type: domain.PropRef, Label: "Goes On As", TargetKind: "run", Description: "The run that goes on from it after a restart"},
 			{Name: "restarts", Type: domain.PropInt, Label: "Began Again", Description: "How often it began with its first step again after a restart"},
 			{Name: "heldByQueueId", Type: domain.PropRef, Label: "Held By", TargetKind: "queue", Description: "The queue that paused it. It goes on when the queue does"},
+			{Name: "waitsSince", Type: domain.PropDateTime, Label: "Waits Since", Description: "When it began to wait for its turn, if a restart gave it a new record since"},
 			{Name: "startedByRunId", Type: domain.PropRef, Label: "Started By", TargetKind: "run", Description: "The run that started this one"},
 		},
 	}
@@ -149,13 +158,13 @@ func seedRunProperties(ctx context.Context, s *Store) error {
 			return err
 		}
 		have, _ := noun.Props["properties"].([]any)
-		all := have
+		all, better := correctRunsHelp(have)
 		for _, spec := range specs {
 			if _, has := noun.NounSchema().PropertySpec(spec.Name); !has {
 				all = append(all, spec)
 			}
 		}
-		if len(have) == 0 || len(all) == len(have) {
+		if len(have) == 0 || len(all) == len(have) && !better {
 			continue
 		}
 		if _, err := s.Patch(ctx, noun.Ref(), map[string]any{"properties": all}); err != nil {
@@ -163,4 +172,17 @@ func seedRunProperties(ctx context.Context, s *Store) error {
 		}
 	}
 	return nil
+}
+
+// correctRunsHelp gives the field runs its new help, unless the user wrote another one.
+func correctRunsHelp(have []any) (all []any, changed bool) {
+	all = slices.Clone(have)
+	for i, item := range all {
+		if spec, ok := item.(map[string]any); ok && spec["name"] == "runs" && spec["description"] == runsHelpOld {
+			spec = maps.Clone(spec)
+			spec["description"] = runsHelp
+			all[i], changed = spec, true
+		}
+	}
+	return all, changed
 }

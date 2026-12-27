@@ -20,6 +20,9 @@ func TestFieldsOfRunsComeToOldData(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := s.Create(ctx, "noun", "pipeline", map[string]any{"title": "Pipelines", "properties": []any{map[string]any{"name": "runs", "type": "enum", "description": runsHelpOld}}}); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := SeedDefaults(ctx, s); err != nil {
 			t.Fatal(err)
@@ -28,6 +31,10 @@ func TestFieldsOfRunsComeToOldData(t *testing.T) {
 	queue, _ := s.Get(ctx, domain.Ref{Kind: "noun", ID: "queue"})
 	if _, there := queue.NounSchema().PropertySpec("waitForOthers"); !there {
 		t.Error("an old queue cannot be told to wait for the others")
+	}
+	pipe, _ := s.Get(ctx, domain.Ref{Kind: "noun", ID: "pipeline"})
+	if spec, _ := pipe.NounSchema().PropertySpec("runs"); spec.Description != runsHelp {
+		t.Errorf("runs is explained as %q", spec.Description)
 	}
 	step, _ := s.Get(ctx, domain.Ref{Kind: "noun", ID: "step"})
 	names := map[string]int{}

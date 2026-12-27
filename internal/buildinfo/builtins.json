@@ -1,4 +1,4 @@
-{"version":"v0.3.148",
+{"version":"v0.3.149",
 "keys":[
 {"id":"bind.checklist_item.fold_close","title":"collapse tree","action":"checklist_item.fold","key":"z c","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
 ,{"id":"bind.checklist_item.fold_close_all","title":"collapse all","action":"checklist_item.fold","key":"z M","mode":"minor.checklist_item","when":"focusedKind==checklist_item"}
@@ -401,9 +401,10 @@
 ,{"id":"gh.host","title":"GitHub CLI Host","value":""}
 ,{"id":"git.create_projects","title":"Create Projects for Repos","value":true}
 ,{"id":"git.ignore_paths","title":"Ignored Git Folders","value":""}
+,{"id":"git.main_folder_notice","title":"Ask About a Main Folder That Is Stuck","value":true}
 ,{"id":"git.track_repos","title":"Track Git Repos","value":true}
 ,{"id":"helpers.keep_text_days","title":"Helpers: Keep Texts for Days","value":30}
-,{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,codex,gemini,antigravity,omp"}
+,{"id":"helpers.programs","title":"Helpers: Order of Programs","value":"claude,gemini,antigravity,omp"}
 ,{"id":"history.keep_all","title":"Keep Every Change in the History","value":false}
 ,{"id":"history.remove_steps","title":"Remove Old Steps from the History","value":true}
 ,{"id":"history.step_days","title":"Remove Steps Older Than Days","value":4}
@@ -881,6 +882,7 @@
 ,{"id":"relation.add","title":"Relate records","key":"g r"}
 ,{"id":"relation.list","title":"List relations"}
 ,{"id":"relation.remove","title":"Unrelate records"}
+,{"id":"repo.move_on","title":"Move the main folder on"}
 ,{"id":"repo.sync","title":"Sync git repo"}
 ,{"id":"rule.create_guided","title":"Create transition rule (guided)"}
 ,{"id":"rule.test","title":"Dry-run transition rule"}

@@ -1,7 +1,7 @@
 // Package gitwork does what git does the same way every time: it says which branches clash, puts
 // branches together, brings one into another, finds the next number, pushes all or nothing, and
 // finds the branch that breaks a command. It never forces a push over somebody's commits, and it
-// never writes into a folder that has something in it which is not committed.
+// never writes over something in a folder that is not committed.
 package gitwork
 
 import (
@@ -40,6 +40,7 @@ type Repo struct {
 	// limit is for one git command.
 	limit time.Duration
 	gate  Gate
+	index string // the file that git takes as the index, when it is not the one of the folder
 }
 
 // Gate says whether a command may start on this machine.
@@ -127,6 +128,9 @@ func (r *Repo) run(ctx context.Context, c call, args ...string) (string, error) 
 	}
 	cmd := exec.CommandContext(ctx, "git", append(global, args...)...)
 	cmd.Env = append(gitEnv(), c.env...)
+	if r.index != "" {
+		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+r.index)
+	}
 	cmd.Stdin = strings.NewReader(c.stdin)
 	var out, problem bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &problem

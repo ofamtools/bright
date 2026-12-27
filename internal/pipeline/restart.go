@@ -302,6 +302,9 @@ func fromBefore(old domain.Record, work *atWork) map[string]any {
 	if beginsAnew(old, work) {
 		props["restarts"] = old.IntProp("restarts") + 1
 	}
+	if old.StringProp("status") == "queued" {
+		props["waitsSince"] = domain.RunWaitsSince(old).Format(time.RFC3339)
+	}
 	keep := []string{"startedByRunId", "memory", "contractSHA", "artifacts"}
 	if wt := strings.TrimSpace(old.StringProp("worktreePath")); wt != "" {
 		if info, err := os.Stat(wt); err == nil && info.IsDir() {

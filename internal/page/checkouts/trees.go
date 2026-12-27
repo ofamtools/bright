@@ -251,6 +251,15 @@ func count(n int, what string) string {
 	return fmt.Sprintf("%d %ss", n, what)
 }
 
+// main says of the main folder what it is, or what keeps it behind.
+func (r row) main(col column, t domain.WorkTree) {
+	fg := r.pal.Muted
+	if t.NotMovedOn != "" {
+		fg = r.pal.Orange
+	}
+	r.cell(col, t.MainText(), fg)
+}
+
 // tree draws one worktree. Done and merged are two marks in two columns.
 func (r row) tree(cols columns, t domain.WorkTree, s page.Snapshot) {
 	pal := r.pal
@@ -268,7 +277,7 @@ func (r row) tree(cols columns, t domain.WorkTree, s page.Snapshot) {
 	r.cell(cols.Of("repo"), t.Repo, dim)
 	switch col := cols.Of("task"); {
 	case t.Main:
-		r.cell(col, "main checkout", pal.Muted)
+		r.main(col, t)
 	case t.TaskID != "":
 		r.cell(col, s.TaskTitle(t.TaskID), dim)
 	case t.Removed:
@@ -280,6 +289,8 @@ func (r row) tree(cols columns, t domain.WorkTree, s page.Snapshot) {
 	r.agents(cols.Of("agent"), t.Panes)
 	if t.Ahead > 0 && !t.Main {
 		r.cell(cols.Of("ahead"), fmt.Sprintf("↑%d", t.Ahead), pal.Cyan)
+	} else if t.Main && t.Behind > 0 {
+		r.cell(cols.Of("ahead"), fmt.Sprintf("↓%d", t.Behind), pal.Muted)
 	}
 	if t.Edits != 0 {
 		text := "~"
