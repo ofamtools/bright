@@ -39,6 +39,7 @@ func (s *Server) repairSavedStatuses(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	s.signals.CloseSupersededOpenScreenTurns(ctx, "", "", newest)
 	for paneID, turn := range newest {
 		info, ok := known[paneID]
 		status := turn.StringProp("status")
