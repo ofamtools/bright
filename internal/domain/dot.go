@@ -61,7 +61,7 @@ func HubRank(kind string) int {
 	case "task", "lane", "pane", "run", "pipeline", "queue", "queue_entry", "worktree", "repo", "project", "topic", "prompt", "schedule", "command", "pomodoro", "turn", "step":
 		return 1
 	case "file", "code_file", "dir", "snippet", "checklist_item", "check_in", "message", "answer", "change", "attachment", "image", "clipboard",
-		"tag", "harness", "profile", "mode", "binding", "theme", "setting", "view", "noun", "rule", "scope", "verb", "filter_mode", "seed", "data_version", "provider_usage", "trusted_folder", "cli_action", "extension", "integration", "system_source":
+		"tag", "harness", "profile", "mode", "binding", "theme", "setting", "view", "noun", "rule", "scope", "verb", "filter_mode", "seed", "data_version", "provider_usage", "trusted_folder", "cli_action", "extension", "integration", "connector", "system_source":
 		return 2
 	default:
 		return 1

@@ -664,6 +664,11 @@ func (a *App) runAction(actionID string, args map[string]any) error {
 	if a.systemAway(actionID, args) {
 		return nil
 	}
+	if sp, ok := a.actionSpec(actionID); ok && sp.Slow {
+		a.setStatus(sp.Title+"…", false)
+		a.runAway(actionID, args, slowActionLimit)
+		return nil
+	}
 	res, err := a.dispatcher.Execute(context.Background(), actionID, args)
 	return a.finished(actionID, args, res, err)
 }

@@ -16,17 +16,23 @@ const updateAction = "app.upgrade"
 // window is the version that this window runs and the key that updates it. Bright's daemon
 // updates first and makes the entries, so the list can hold releases this window does not have
 // yet. Without a version (a development build, or the setting is off) nothing counts as newer.
-type window struct{ version, key string }
+type window struct {
+	version, key string
+	highlight    bool // what is newer has a look of its own
+}
 
 func windowOf(s page.Snapshot) window {
 	w, ok := s.(page.RunningWindow)
 	if !ok || !s.Flag(domain.WhatsNewHereSetting, true) {
 		return window{}
 	}
-	return window{version: w.RunningVersion(), key: w.KeyFor(updateAction)}
+	return window{version: w.RunningVersion(), key: w.KeyFor(updateAction), highlight: s.Flag(domain.WhatsNewIncomingSetting, true)}
 }
 
-func (w window) updatedBy(key string) window { return window{version: w.version, key: key} }
+func (w window) updatedBy(key string) window {
+	w.key = key
+	return w
+}
 
 func (w window) known() bool              { return w.version != "" }
 func (w window) runs(version string) bool { return w.known() && w.version == version }
@@ -106,6 +112,32 @@ func drawHere(c page.Canvas, x, y, right int) int {
 	return c.Screen.DrawBadge(x, y, right, "you are here", c.Palette.Bg, c.Palette.Amber, true) + 1
 }
 
+// drawVersion draws the name of a release in a heading, up to right, and gives the next column. One
+// that comes only with the next update says so.
+func (w window) drawVersion(c page.Canvas, x, y, right int, version string, col vt.Color, attr vt.Attr) int {
+	if !w.newer(version) {
+		return c.Screen.DrawText(x, y, right-x, version, col, c.Palette.Bg, attr) + 2
+	}
+	if !w.highlight {
+		return c.Screen.DrawText(x, y, right-x, version, c.Palette.TextDim, c.Palette.Bg, 0) + 2
+	}
+	text := "NEW IN " + version
+	if long := text + " · pending update"; right-x >= 70 {
+		text = long
+	}
+	if at := c.Screen.DrawBadge(x, y, right, text, c.Palette.Bg, c.Palette.Incoming, true); at > x {
+		return at + 2
+	}
+	return c.Screen.DrawText(x, y, right-x, version, c.Palette.Incoming, c.Palette.Bg, vt.AttrBold) + 2
+}
+
+// drawBar marks a line of a release that comes with the next update, left of its text.
+func (w window) drawBar(c page.Canvas, x, y int, version string, bg vt.Color) {
+	if w.highlight && w.newer(version) {
+		c.Screen.SetCell(x, y, vt.Cell{Rune: '┃', FG: c.Palette.Incoming, BG: bg, Width: 1})
+	}
+}
+
 // afterUpdate is the look of an entry that nobody here has tried or marked, because this
 // window does not have it.
 func (w window) afterUpdate(rec domain.Record) bool {
@@ -115,6 +147,9 @@ func (w window) afterUpdate(rec domain.Record) bool {
 
 func (w window) look(rec domain.Record, pal render.Palette) (rune, string, vt.Color) {
 	if w.afterUpdate(rec) {
+		if w.highlight {
+			return '⇡', "after update", pal.Incoming
+		}
 		return '○', "after update", pal.Muted
 	}
 	return stateLook(stateOf(rec), pal)

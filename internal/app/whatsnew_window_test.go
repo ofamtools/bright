@@ -37,6 +37,15 @@ func TestWhatsNewSaysWhichReleasesThisWindowLacks(t *testing.T) {
 	if at < 0 || strings.Index(screen, "Change of v9.0.3") > at || strings.Index(screen, "Change of v9.0.2") < at || strings.Count(screen, "after update") != 2 {
 		t.Fatalf("the line stands between v9.0.3 and v9.0.2:\n%s", screen)
 	}
+	const badge = "NEW IN v9.0.4 · pending update"
+	if !strings.Contains(screen[:at], badge) || strings.Contains(screen, "NEW IN v9.0.2") {
+		t.Fatalf("only what the update brings has the badge:\n%s", screen)
+	}
+	u.set("setting", domain.WhatsNewIncomingSetting, "value", false)
+	if plain := list("v9.0.2"); strings.Contains(plain, "NEW IN") || strings.Count(plain, "after update") != 2 {
+		t.Fatalf("%s is off, no badge:\n%s", domain.WhatsNewIncomingSetting, plain)
+	}
+	u.set("setting", domain.WhatsNewIncomingSetting, "value", true)
 	if !strings.Contains(screen[at:], "v9.0.2  "+" "+here) || !strings.Contains(screen, "you're running v9.0.2 · 2 newer") {
 		t.Fatalf("the heading and the top line name the version that runs:\n%s", screen)
 	}

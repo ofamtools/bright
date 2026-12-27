@@ -47,6 +47,7 @@ type Palette struct {
 	Zinc        vt.Color // Cancelled/exited/closed status (distinct from Slate)
 	RunningBg   vt.Color
 	NoProject   vt.Color // Strong orange warning (#FF5C1A) used only for unassigned records
+	Incoming    vt.Color // What the next update brings, and nothing else
 }
 
 // DefaultPalette returns the Obsidian Violet palette with an exclusive, high-contrast Focus color.
@@ -86,6 +87,7 @@ func DefaultPalette() Palette {
 		Zinc:        Hex("#71717A"),
 		RunningBg:   Hex("#231D15"),
 		NoProject:   Hex("#FF5C1A"),
+		Incoming:    Hex("#C084FC"),
 	}
 }
 
@@ -120,6 +122,10 @@ func PaletteFromRecord(rec domain.Record) Palette {
 	if c, ok := parseHex(rec.StringProp("noProject")); ok {
 		p.NoProject = c
 	}
+	if c, ok := parseHex(rec.StringProp("incoming")); ok {
+		p.Incoming = c
+	}
+	p.Incoming = p.guardNonFocus(p.Incoming)
 	return p
 }
 

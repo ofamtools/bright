@@ -8,6 +8,9 @@ import (
 	"bright/internal/domain"
 )
 
+// slowActionLimit ends an action that waits for another machine. Most have a shorter limit of their own.
+const slowActionLimit = 30 * time.Second
+
 // ranAction is an action that somebody started, with what it gave back.
 type ranAction struct {
 	ID   string

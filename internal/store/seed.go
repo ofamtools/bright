@@ -2846,7 +2846,7 @@ func seedDefaultProviderUsageAndIntegrations(ctx context.Context, s *Store) (int
 				"syncIntervalSec": 300,
 				"lastSyncAt":      "",
 				"status":          domain.IntegrationStatusDisabled,
-				"notes":           "Opt-in Runlayer integration template. Set RUNLAYER_API_KEY in your environment and toggle enabled=true.",
+				"notes":           olderRunlayerNotes,
 			},
 		},
 		{
@@ -2862,7 +2862,7 @@ func seedDefaultProviderUsageAndIntegrations(ctx context.Context, s *Store) (int
 				"syncIntervalSec": 300,
 				"lastSyncAt":      "",
 				"status":          domain.IntegrationStatusDisabled,
-				"notes":           "Opt-in Slack integration template. Set SLACK_BOT_TOKEN in your environment, set channelOrScope, and toggle enabled=true.",
+				"notes":           olderSlackNotes,
 			},
 		},
 	}

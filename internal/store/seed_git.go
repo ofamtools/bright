@@ -173,5 +173,11 @@ func seedLateDefaults(ctx context.Context, s *Store) error {
 	if err := seedCodeFileDefaults(ctx, s); err != nil {
 		return err
 	}
+	if err := seedRecordsInFiles(ctx, s); err != nil {
+		return err
+	}
+	if err := seedRunlayerEndpoint(ctx, s); err != nil {
+		return err
+	}
 	return seedChanges(ctx, s)
 }

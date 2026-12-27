@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Connectors: design</title>
+<style>
+  body { font: 15px/1.5 -apple-system, "Segoe UI", sans-serif; background: #12131c; color: #d9dcef; max-width: 1040px; margin: 0 auto; padding: 28px 22px 80px; }
+  h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 18px; margin: 34px 0 8px; color: #8be9fd; }
+  p { margin: 6px 0; } .dim { color: #8a8fa8; }
+  code, kbd { font: 13px Menlo, monospace; background: #1f2130; padding: 1px 5px; border-radius: 4px; }
+  kbd { color: #ffcb6b; } code { color: #c3e88d; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  th, td { text-align: left; padding: 5px 10px 5px 0; border-bottom: 1px solid #262838; vertical-align: top; }
+  th { color: #8a8fa8; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .b { display: inline-block; font: 11px Menlo, monospace; padding: 0 6px; border-radius: 3px; margin-left: 6px; background: #2a2d40; color: #8be9fd; }
+  .card { background: #181a26; border-left: 3px solid #8be9fd; padding: 10px 14px; margin: 10px 0; }
+  .card b { color: #fff; }
+  pre { background: #181a26; padding: 12px 14px; overflow-x: auto; font: 13px/1.45 Menlo, monospace; }
+  a { color: #8be9fd; }
+</style>
+</head>
+<body>
+<h1>Connectors</h1>
+<p class="dim">Slack, Linear and others come into Bright through the Runlayer proxy, after the pattern of mtm-v2.</p>
+<div class="card"><b>In short.</b> Go code knows how to talk to the proxy and how to turn an answer into records. Which service, which tool, which fields: all of that is a <code>connector</code> record. A new service is a new record. The proxy keeps the logins; Bright keeps none.</div>
+<h2>Index</h2>
+<table>
+<tr><th>Section</th><th>Answers</th></tr>
+<tr><td><a href="#on">1. Turn it on</a></td><td>what the owner sets</td></tr>
+<tr><td><a href="#files">2. Files and symbols</a></td><td>what is where</td></tr>
+<tr><td><a href="#noun">3. The connector noun</a></td><td>what a record says</td></tr>
+<tr><td><a href="#actions">4. Actions</a></td><td>three tiers</td></tr>
+<tr><td><a href="#safe">5. What cannot happen by itself</a></td><td>sending, keys, channels</td></tr>
+<tr><td><a href="#cross">6. Calls across boundaries</a></td><td>who calls whom</td></tr>
+<tr><td><a href="#open">7. Left out</a></td><td>and why</td></tr>
+</table>
+<h2 id="on">1. Turn it on</h2>
+<pre>bright record set --kind integration --id int-runlayer --key enabled --value true
+bright runlayer find --query "slack search messages"        # which tools there are, and what they take
+bright record set --kind connector --id slack --key channels --value "#ops, #dev"
+bright record set --kind connector --id slack --key enabled --value true
+bright connector sync --id slack</pre>
+<p>After that the schedule <code>sched-connector-sync</code> does it every 5 minutes. The status and the note on the connector say what is missing.</p>
+<h2 id="files">2. Files and symbols</h2>
+<table>
+<tr><th>File</th><th>Symbols</th><th>Does</th></tr>
+<tr><td><code>internal/runlayer/client.go</code></td><td><code>Client</code><span class="b">ZERO EXPORTED FIELDS</span> <code>Open</code> <code>Find</code> <code>Run</code> <code>Close</code></td><td>one MCP session with the proxy</td></tr>
+<tr><td><code>internal/runlayer/answer.go</code></td><td><code>Answer</code></td><td>unwraps the answer of a tool, finds the list in it</td></tr>
+<tr><td><code>internal/runlayer/mapping.go</code></td><td><code>FieldMap</code> <code>Fill</code> <code>PickReader</code> <code>Watched</code><span class="b">PURE</span></td><td>paths, templates, channels</td></tr>
+<tr><td><code>internal/dispatch/connectors.go</code></td><td><code>dispatchConnector</code></td><td>the four actions, the records</td></tr>
+<tr><td><code>internal/store/builtin_records/connectors.json</code></td><td>noun, setting, fields, records</td><td>everything that is data</td></tr>
+</table>
+<h2 id="noun">3. The connector noun</h2>
+<table>
+<tr><th>Property</th><th>Says</th></tr>
+<tr><td><code>integrationId</code></td><td>the proxy it goes through</td></tr>
+<tr><td><code>server</code> <code>searchQuery</code> <code>pollTool</code></td><td>how the tool to read with is found; an exact name wins</td></tr>
+<tr><td><code>pollArgs</code></td><td>what the tool gets; <code>{{channels}}</code> is filled in</td></tr>
+<tr><td><code>channels</code> <code>needsChannels</code></td><td>the watched channels; <code>*</code> is all</td></tr>
+<tr><td><code>targetKind</code> <code>fieldMap</code> <code>newProps</code></td><td>which record it becomes, and how</td></tr>
+<tr><td><code>replyTool</code> <code>replyArgs</code></td><td>how a reply goes out</td></tr>
+<tr><td><code>status</code> <code>statusNote</code> <code>lastSyncAt</code></td><td>how the last sync went</td></tr>
+</table>
+<h2 id="actions">4. Actions</h2>
+<table>
+<tr><th>Action</th><th>Tier</th><th>Does</th></tr>
+<tr><td><code>runlayer.find</code></td><td>atomic</td><td>lists tools, skills or agents</td></tr>
+<tr><td><code>runlayer.run</code></td><td>atomic</td><td>runs one tool</td></tr>
+<tr><td><code>connector.sync</code></td><td>mid</td><td>reads what is new into records</td></tr>
+<tr><td><code>slack.send_reply</code></td><td>high</td><td>replies in the thread and marks the message replied</td></tr>
+</table>
+<p>None has a key. A window runs them in the background (<code>Slow</code> on the action).</p>
+<h2 id="safe">5. What cannot happen by itself</h2>
+<table>
+<tr><th>Risk</th><th>Guard</th></tr>
+<tr><td>An agent writes to others as the owner</td><td><code>runlayer.run</code> and <code>slack.send_reply</code> are refused outside the window of the owner, unless <code>runlayer.others_run_tools</code> is on. Agents can change settings, so this stops accidents, not intent</td></tr>
+<tr><td>The wrong tool sends</td><td>the reply tool is never guessed; the tool to read with is one that does not write, by its name</td></tr>
+<tr><td>Every channel is read</td><td>a connector that needs channels waits until one is named</td></tr>
+<tr><td>A key leaks</td><td>only the name of the environment variable is stored; the key goes over https or to this machine, and no redirect is followed</td></tr>
+<tr><td>Owner work is overwritten</td><td>a sync changes only mapped properties, only when the source changed, and never an archived record</td></tr>
+</table>
+<h2 id="cross">6. Calls across boundaries</h2>
+<table>
+<tr><th>From</th><th>To</th><th>Tag</th></tr>
+<tr><td><code>Dispatcher</code></td><td><code>runlayer.Open/Find/Run/Close</code></td><td><span class="b">CROSS-SUBSYSTEM</span></td></tr>
+<tr><td><code>Dispatcher</code></td><td><code>store.Get/List/Create/Patch</code></td><td><span class="b">CROSS-SUBSYSTEM</span></td></tr>
+<tr><td>scheduler</td><td><code>connector.sync</code></td><td><span class="b">CROSS-SUBSYSTEM</span></td></tr>
+</table>
+<h2 id="open">7. Left out</h2>
+<table>
+<tr><th>What</th><th>Why</th></tr>
+<tr><td>GitHub</td><td>Bright follows pull requests with gh already</td></tr>
+<tr><td>OpsGenie, on call</td><td>can be a connector record, once a noun for it is wanted</td></tr>
+<tr><td>Exact tool names</td><td>they depend on the proxy; the arguments in the two records are a first guess</td></tr>
+</table>
+</body>
+</html>
