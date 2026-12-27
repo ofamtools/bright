@@ -337,13 +337,14 @@ func openExternalAsync(target string) {
 }
 
 // CopyClipboard writes text asynchronously to the OS clipboard (macOS pbcopy,
-// or Linux wl-copy/xclip/xsel), skipping execution when BRIGHT_NO_EXEC=1.
+// or Linux wl-copy/xclip/xsel), skipping execution under noExec() (BRIGHT_NO_EXEC=1
+// or inside `go test` unless BRIGHT_NO_EXEC=0).
 func CopyClipboard(text string) {
 	copyClipboardAsync(text)
 }
 
 func copyClipboardAsync(text string) {
-	if text == "" || os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if text == "" || noExec() {
 		return
 	}
 	go func() {
@@ -367,9 +368,10 @@ func copyClipboardAsync(text string) {
 }
 
 // ReadClipboard reads plain text from the OS clipboard (macOS pbpaste), returning
-// empty string when unavailable or when BRIGHT_NO_EXEC=1 in headless tests.
+// empty string when unavailable or under noExec() (BRIGHT_NO_EXEC=1 or inside
+// `go test` unless BRIGHT_NO_EXEC=0).
 func ReadClipboard() string {
-	if os.Getenv("BRIGHT_NO_EXEC") == "1" {
+	if noExec() {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)

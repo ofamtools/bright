@@ -421,5 +421,5 @@ func copiedElsewhere(t *testing.T, text string) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	t.Setenv("BRIGHT_NO_EXEC", "")
+	t.Setenv("BRIGHT_NO_EXEC", "0")
 }
